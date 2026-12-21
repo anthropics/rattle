@@ -1,107 +1,108 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where the iterators of `split.rt` cut a slice.
+//! Copying many elements in one operation.
 
-pub fn first_match<T, P>(items: &[T], matches: &mut P) -> Option<usize>
-where
-    P: FnMut(&T) -> bool + Unconditional,
-    ensures { specs.splitting.first_match P-FnMut.post items.now matches.old result matches.new }
+use super::views::to_mut_array;
+use super::{MutSlice, RefSlice, empty_mut};
+use crate::intrinsics;
+use crate::mem::size_of;
+
+#[inline]
+pub(super) fn copy_all<T: Copy>(target: &mut [T], source: &[T])
+    requires { 0 < length source.now × (length target.old ≡ length source.now) }
+    ensures { target.new ≡ source.now }
 {
-    let mut index = 0;
-    while index < items.len() {
-        if (*matches)(&items[index]) {
-            return Some(index);
-        }
-        index += 1;
+    let MutSlice { start: to, len } = target;
+    let RefSlice { start: from, len: _ } = source;
+    unsafe {
+        let to: *mut T = intrinsics::retype(to);
+        let from: *const T = intrinsics::retype(from);
+        intrinsics::copy_nonoverlapping(to, from, len * intrinsics::size_of::<T>())
     }
-    None
 }
 
-/// Among the first `count`.
-pub fn last_match<T, P>(items: &[T], count: usize, matches: &mut P) -> Option<usize>
-where
-    P: FnMut(&T) -> bool + Unconditional,
-    requires { count ≤ length items.now }
+/// Copies the elements into empty places. The slice is only borrowed, so it stays as it is.
+#[inline]
+pub unsafe fn copy_to_raw<T: Copy>(source: &[T], target: *mut T)
+    requires* { specs.rooms_at T-name target (length (specs.unlisted source-model)) }
+    ensures* { specs.values_at T-name target (specs.unlisted source-model) }
+{
+    let RefSlice { start, len } = source;
+    unsafe {
+        let start: *const T = intrinsics::retype(start);
+        intrinsics::copy_nonoverlapping(target, start, len * intrinsics::size_of::<T>())
+    }
+}
+
+/// `copy_within`, for a caller that proves that both ranges fit.
+#[inline]
+pub fn copy_run<T: Copy>(items: &mut [T], source: usize, target: usize, count: usize)
+    requires { source + count ≤ length items.old × target + count ≤ length items.old }
     ensures {
-        specs.splitting.FindsLast (specs.splitting.OfElement P-FnMut.post items.now) true count
-            matches.old result matches.new
+        items.new ≡ take target items.old ++ (take count (drop source items.old) ++ drop (target + count) items.old)
     }
 {
-    let mut index = count;
-    while index > 0 {
-        index -= 1;
-        if (*matches)(&items[index]) {
-            return Some(index);
-        }
+    let MutSlice { start, len: _ } = items;
+    unsafe {
+        let start: *mut T = intrinsics::retype(start);
+        let from = intrinsics::with_addr(start, intrinsics::addr(start) + source * intrinsics::size_of::<T>());
+        let to = intrinsics::with_addr(start, intrinsics::addr(start) + target * intrinsics::size_of::<T>());
+        intrinsics::copy_bytes(to, from, count * intrinsics::size_of::<T>())
     }
-    None
 }
 
-// ---- A break is after an element that doesn't belong with the next.
-
-pub fn first_break<T, P>(items: &[T], are_together: &mut P) -> Option<usize>
-where
-    P: FnMut(&T, &T) -> bool + Unconditional,
-    ensures { specs.splitting.first_break P-FnMut.post items.now are_together.old result are_together.new }
+/// `fill`, in one operation.
+#[inline]
+pub fn fill_bytes(items: &mut [u8], byte: u8)
+    ensures { items.new ≡ specs.slice.replicate (length items.old) byte }
 {
-    let pairs = items.len().saturating_sub(1);
-    let mut index = 0;
-    while index < pairs {
-        if !(*are_together)(&items[index], &items[index + 1]) {
-            return Some(index);
-        }
-        index += 1;
-    }
-    None
+    let MutSlice { start, len } = items;
+    unsafe { intrinsics::fill_bytes(intrinsics::retype(start), byte, len) }
 }
 
-pub fn last_break<T, P>(items: &[T], are_together: &mut P) -> Option<usize>
-where
-    P: FnMut(&T, &T) -> bool + Unconditional,
-    ensures { specs.splitting.last_break P-FnMut.post items.now are_together.old result are_together.new }
+/// A copy is worth its call from this many elements.
+const FIRST_COPIED: usize = 8;
+
+/// What a copy reads stays in the processor's cache.
+const MOST_BYTES: usize = 8192;
+
+/// Like `fill`, but it never calls `clone`. Each copy doubles what is filled.
+pub fn fill_copies<T: Copy>(items: &mut [T], value: T)
+    ensures { items.new ≡ specs.slice.replicate (length items.old) value }
 {
-    let mut index = items.len().saturating_sub(1);
-    while index > 0 {
-        index -= 1;
-        if !(*are_together)(&items[index], &items[index + 1]) {
-            return Some(index);
+    let len = items.len();
+    let most = FIRST_COPIED + MOST_BYTES / size_of::<T>().max(1);
+    let mut done = 0;
+    while done < len {
+        if done < FIRST_COPIED {
+            items[done] = value;
+            done += 1;
+        } else {
+            let step = done.min(len - done).min(most);
+            copy_run(items, 0, done, step);
+            done += step;
         }
     }
-    None
-}
-
-/// One loop, which doesn't branch on the answers.
-#[partial]
-pub fn count_groups<T, P>(items: &[T], are_together: &mut P) -> usize
-where
-    P: FnMut(&T, &T) -> bool + Unconditional,
-    ensures {
-        specs.iter.Folds
-            (specs.splitting.Groups specs.splitting.shared true (specs.splitting.first_break P-FnMut.post))
-            (specs.iter.Plain specs.results.Tallies)
-            (record { rest = Some items; function = are_together.old }) tt 0 result
-    }
-{
-    if items.is_empty() {
-        return 0;
-    }
-    let pairs = items.len() - 1;
-    let (mut index, mut breaks) = (0, 0);
-    while index < pairs {
-        breaks += !(*are_together)(&items[index], &items[index + 1]) as usize;
-        index += 1;
-    }
-    breaks + 1
 }
 
 #[inline]
-pub fn after_or(otherwise: usize, found: Option<usize>, len: usize) -> usize
-    requires { (place : ℕ) → found ≡ Some place → place < len }
-    ensures { result ≡ specs.splitting.after_or otherwise found }
+pub(crate) fn read_array<T: Copy, const N: usize>(items: &[T]) -> [T; N]
+    requires { length items.now ≡ N }
+    ensures { result ≡ items.now }
 {
-    match found {
-        Some(place) => place + 1,
-        None => otherwise,
-    }
+    if N == 0 { *to_mut_array(empty_mut()) } else { *to_array(items) }
+}
+
+/// Only an element that can be read shows that a slice is aligned.
+#[inline]
+fn to_array<T: Copy, const N: usize>(items: &[T]) -> &[T; N]
+    requires { 0 < N × (length items.now ≡ N) }
+    ensures { result.now ≡ items.now }
+{
+    // This aborts if `T` nests too deeply to be in an array.
+    intrinsics::size_of::<[T; N]>();
+
+    let RefSlice { start, len: _ } = items;
+    unsafe { intrinsics::retype(start) }
 }

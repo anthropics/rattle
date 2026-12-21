@@ -2,352 +2,323 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Outlines {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Packed {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.base.contracts {𝓁} use
+    boxed-Boxed-read-Hidden, id-IdVec-read-Hidden, item_index-ItemIndex-read-Hidden,
+    name-Name-read-Hidden
+from Rattle.core.specs.Lemmas.Text.Pattern use same_bytes
+from Rattle.encoding.contracts {𝓁} use shared-SharedBytes-read-Hidden, words-Words-read-Hidden
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.memo.contracts {𝓁} use Memo-read-Hidden
 use Rattle.types.crate.needs {𝓁} as goal
+from Rattle.types.specs.Closure.Closed use KnowsItem
 use Rattle.types.specs.Internal.Stored as spec
-from Rattle.types.specs.Internal.Stored use like_at, listed_at, own_at
-from Rattle.types.specs.Lemmas.Fitting use fits_is_exact
 from Rattle.types.specs.Lemmas.Stored use
-    admits_table-exact, are_all_bounds-exact, are_bounds-exact, are_plain_parts-exact, have_likes,
-    lists_all-exact, lists_conditions-exact, lists_ids-exact, lists_markers-exact, own-beyond
-from RattleLemmas.Proofs.Rules use common_steps, elements
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+    get-beyond, item_in-known, item_in-names, or_stand_in-outline, own-met
+from RattleLemmas.Proofs.Lists.Appending use drop-append_at, take-append_at
+from RattleLemmas.Proofs.Quantifiers use AllWithin_next, HoldsAt_of_read
+from RattleLemmas.Proofs.Rules use elements, bounds as rules, common_steps
+from native.List use length, length-append
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub library-outlines-are_all_bounds-returns-then-not-is_bound_if_any :
-    goal.library-outlines-are_all_bounds-returns-then-not-is_bound_if_any-goal
-library-outlines-are_all_bounds-returns-then-not-is_bound_if_any known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+pub library-packed-all_have_traits-loop-item-preserved :
+    goal.library-packed-all_have_traits-loop-item-preserved-goal
+library-packed-all_have_traits-loop-item-preserved known =
+    let item-loop = known.loop-item.invariant in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    grind (are_all_bounds-exact known.args.table.now known.args.all.now)
+    loops.counted_step item-loop item-steps (grind (usual, common_steps))
 
-pub library-outlines-are_all_bounds-loop-it-preserved :
-    goal.library-outlines-are_all_bounds-loop-it-preserved-goal
-library-outlines-are_all_bounds-loop-it-preserved known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    loops.counted_step it-loop it-steps (grind (usual, elements))
+pub library-packed-between-returns-then-end-len :
+    goal.library-packed-between-returns-then-end-len-goal
+unfolding spec.between
+library-packed-between-returns-then-end-len known = grind
 
-pub library-outlines-are_all_bounds-returns : goal.library-outlines-are_all_bounds-returns-goal
-library-outlines-are_all_bounds-returns known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let it-test = loops.counted_ended it-loop it-same it-steps in
-    grind (are_all_bounds-exact known.args.table.now known.args.all.now)
+pub library-packed-between-returns : goal.library-packed-between-returns-goal
+unfolding spec.between
+library-packed-between-returns known =
+    bridge.but known.len.result (simp known.len.ensures.value (grind, refl))
 
-pub library-outlines-are_bounds-returns-then-not-is_bound_if_any :
-    goal.library-outlines-are_bounds-returns-then-not-is_bound_if_any-goal
-library-outlines-are_bounds-returns-then-not-is_bound_if_any known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    grind (are_bounds-exact known.args.table.now known.args.all.now)
+pub library-packed-impl-Packed-decode-returns-in_err-id :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-decode-returns-in_err-id-goal
+unfolding spec.item_in
+library-packed-impl-Packed-decode-returns-in_err-id generics known = grind
 
-pub library-outlines-are_bounds-loop-it-preserved :
-    goal.library-outlines-are_bounds-loop-it-preserved-goal
-library-outlines-are_bounds-loop-it-preserved known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    loops.counted_step it-loop it-steps (grind (usual, elements))
+pub library-packed-impl-Packed-decode-returns-in_err-like :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-decode-returns-in_err-like-goal
+unfolding spec.item_in
+library-packed-impl-Packed-decode-returns-in_err-like generics known = grind
 
-pub library-outlines-are_bounds-returns : goal.library-outlines-are_bounds-returns-goal
-library-outlines-are_bounds-returns known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let it-test = loops.counted_ended it-loop it-same it-steps in
-    grind (are_bounds-exact known.args.table.now known.args.all.now)
+pub library-packed-impl-Packed-decode-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-decode-returns-goal
+unfolding spec.item_in
+library-packed-impl-Packed-decode-returns generics known = grind
 
-pub library-outlines-are_plain_parts-returns-then-not-is_plain_part :
-    goal.library-outlines-are_plain_parts-returns-then-not-is_plain_part-goal
-library-outlines-are_plain_parts-returns-then-not-is_plain_part known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    grind (are_plain_parts-exact known.args.table.now known.args.all.now)
-
-pub library-outlines-are_plain_parts-loop-it-preserved :
-    goal.library-outlines-are_plain_parts-loop-it-preserved-goal
-library-outlines-are_plain_parts-loop-it-preserved known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    loops.counted_step it-loop it-steps (grind (usual, elements))
-
-pub library-outlines-are_plain_parts-returns : goal.library-outlines-are_plain_parts-returns-goal
-library-outlines-are_plain_parts-returns known =
-    let it-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let it-test = loops.counted_ended it-loop it-same it-steps in
-    grind (are_plain_parts-exact known.args.table.now known.args.all.now)
-
-pub library-outlines-has_traits-loop-it-preserved :
-    goal.library-outlines-has_traits-loop-it-preserved-goal
-library-outlines-has_traits-loop-it-preserved known =
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step it-loop it-steps (grind (usual, common_steps))
-
-pub library-outlines-impl-Outlines-admit-returns :
-    goal.library-outlines-impl-Outlines-admit-returns-goal
-unfolding spec.admits
-library-outlines-impl-Outlines-admit-returns known =
-    grind ((fits_is_exact known.args.item.now).1 known.own_table-table.ensures.fits)
-
-pub library-outlines-impl-Outlines-admit_entry-returns :
-    goal.library-outlines-impl-Outlines-admit_entry-returns-goal
-unfolding spec.admits_node
-library-outlines-impl-Outlines-admit_entry-returns known = grind
-
-pub library-outlines-impl-Outlines-admit_table-returns-then-not-admit_entry :
-    goal.library-outlines-impl-Outlines-admit_table-returns-then-not-admit_entry-goal
-library-outlines-impl-Outlines-admit_table-returns-then-not-admit_entry known =
-    grind (admits_table-exact known.args.self.now known.args.table.now)
-
-pub library-outlines-impl-Outlines-admit_table-returns :
-    goal.library-outlines-impl-Outlines-admit_table-returns-goal
-library-outlines-impl-Outlines-admit_table-returns known =
-    grind (admits_table-exact known.args.self.now known.args.table.now)
-
-pub library-outlines-impl-Outlines-are_whole-returns :
-    goal.library-outlines-impl-Outlines-are_whole-returns-goal
-library-outlines-impl-Outlines-are_whole-returns known =
-    λ are. have_likes known.args.self.now (grind usual) (grind usual) (grind usual)
-
-pub library-outlines-impl-Outlines-like_at-returns-in_err-class :
-    goal.library-outlines-impl-Outlines-like_at-returns-in_err-class-goal
-unfolding like_at
-library-outlines-impl-Outlines-like_at-returns-in_err-class known = grind usual
-
-pub library-outlines-impl-Outlines-like_at-returns-in_err-kept :
-    goal.library-outlines-impl-Outlines-like_at-returns-in_err-kept-goal
-unfolding like_at
-library-outlines-impl-Outlines-like_at-returns-in_err-kept known = grind usual
-
-pub library-outlines-impl-Outlines-like_at-returns-in_err-item :
-    goal.library-outlines-impl-Outlines-like_at-returns-in_err-item-goal
-unfolding like_at
-library-outlines-impl-Outlines-like_at-returns-in_err-item known = grind usual
-
-pub library-outlines-impl-Outlines-like_at-returns :
-    goal.library-outlines-impl-Outlines-like_at-returns-goal
-unfolding like_at
-library-outlines-impl-Outlines-like_at-returns known = grind_qf
-
-pub library-outlines-impl-Outlines-list-returns :
-    goal.library-outlines-impl-Outlines-list-returns-goal
-unfolding spec.lists
-library-outlines-impl-Outlines-list-returns known = grind
-
-pub library-outlines-impl-Outlines-list_all-returns-then-not-list :
-    goal.library-outlines-impl-Outlines-list_all-returns-then-not-list-goal
-library-outlines-impl-Outlines-list_all-returns-then-not-list known =
-    let id-same : known.into_iter.result ≡ known.args.ids.now = grind_qf in
-    let id-loop = known.loop-id.invariant in
-    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let id-test = loops.counted_inside id-loop id-same id-steps in
-    let id-item = loops.counted_item id-loop id-same id-steps known.in-Some.field-0.now in
-    grind (lists_all-exact known.args.self.now known.args.sort known.args.ids.now)
-
-pub library-outlines-impl-Outlines-list_all-loop-id-preserved :
-    goal.library-outlines-impl-Outlines-list_all-loop-id-preserved-goal
-library-outlines-impl-Outlines-list_all-loop-id-preserved known =
-    let id-loop = known.loop-id.invariant in
-    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step id-loop id-steps (grind (usual, common_steps))
-
-pub library-outlines-impl-Outlines-list_all-returns :
-    goal.library-outlines-impl-Outlines-list_all-returns-goal
-library-outlines-impl-Outlines-list_all-returns known =
-    let id-same : known.into_iter.result ≡ known.args.ids.now = grind_qf in
-    let id-loop = known.loop-id.invariant in
-    let id-steps : known.loop-id.id-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let id-test = loops.counted_ended id-loop id-same id-steps in
-    grind (lists_all-exact known.args.self.now known.args.sort known.args.ids.now)
-
-pub library-outlines-impl-Outlines-list_conditions-returns-then-not-list :
-    goal.library-outlines-impl-Outlines-list_conditions-returns-then-not-list-goal
-library-outlines-impl-Outlines-list_conditions-returns-then-not-list known =
-    let it-same : known.into_iter.result ≡ known.args.pairs.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    grind (lists_conditions-exact known.args.self.now known.args.pairs.now)
-
-pub library-outlines-impl-Outlines-list_conditions-loop-it-preserved :
-    goal.library-outlines-impl-Outlines-list_conditions-loop-it-preserved-goal
-library-outlines-impl-Outlines-list_conditions-loop-it-preserved known =
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step it-loop it-steps (grind (usual, common_steps))
-
-pub library-outlines-impl-Outlines-list_conditions-returns :
-    goal.library-outlines-impl-Outlines-list_conditions-returns-goal
-library-outlines-impl-Outlines-list_conditions-returns known =
-    let it-same : known.into_iter.result ≡ known.args.pairs.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let it-test = loops.counted_ended it-loop it-same it-steps in
-    grind (lists_conditions-exact known.args.self.now known.args.pairs.now)
-
-pub library-outlines-impl-Outlines-list_id-returns :
-    goal.library-outlines-impl-Outlines-list_id-returns-goal
-unfolding spec.lists_id
-library-outlines-impl-Outlines-list_id-returns known = grind
-
-pub library-outlines-impl-Outlines-list_ids-returns-then-not-list_id :
-    goal.library-outlines-impl-Outlines-list_ids-returns-then-not-list_id-goal
-library-outlines-impl-Outlines-list_ids-returns-then-not-list_id known =
-    let id-same : known.into_iter.result ≡ known.args.ids.now = grind_qf in
-    let id-loop = known.loop-id.invariant in
-    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let id-test = loops.counted_inside id-loop id-same id-steps in
-    let id-item = loops.counted_item id-loop id-same id-steps known.in-Some.field-0.now in
-    grind (lists_ids-exact known.args.self.now known.args.ids.now)
-
-pub library-outlines-impl-Outlines-list_ids-loop-id-preserved :
-    goal.library-outlines-impl-Outlines-list_ids-loop-id-preserved-goal
-library-outlines-impl-Outlines-list_ids-loop-id-preserved known =
-    let id-loop = known.loop-id.invariant in
-    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step id-loop id-steps (grind (usual, common_steps))
-
-pub library-outlines-impl-Outlines-list_ids-returns :
-    goal.library-outlines-impl-Outlines-list_ids-returns-goal
-library-outlines-impl-Outlines-list_ids-returns known =
-    let id-same : known.into_iter.result ≡ known.args.ids.now = grind_qf in
-    let id-loop = known.loop-id.invariant in
-    let id-steps : known.loop-id.id-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let id-test = loops.counted_ended id-loop id-same id-steps in
-    grind (lists_ids-exact known.args.self.now known.args.ids.now)
-
-pub library-outlines-impl-Outlines-list_markers-returns-then-not-list_conditions :
-    goal.library-outlines-impl-Outlines-list_markers-returns-then-not-list_conditions-goal
-library-outlines-impl-Outlines-list_markers-returns-then-not-list_conditions known =
-    let it-same : known.into_iter.result ≡ known.args.rules.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let it-test = loops.counted_inside it-loop it-same it-steps in
-    let it-item = loops.counted_item it-loop it-same it-steps known.in-Some.field-0.now in
-    grind (lists_markers-exact known.args.self.now known.args.rules.now)
-
-pub library-outlines-impl-Outlines-list_markers-loop-it-preserved :
-    goal.library-outlines-impl-Outlines-list_markers-loop-it-preserved-goal
-library-outlines-impl-Outlines-list_markers-loop-it-preserved known =
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step it-loop it-steps (grind (usual, common_steps))
-
-pub library-outlines-impl-Outlines-list_markers-returns :
-    goal.library-outlines-impl-Outlines-list_markers-returns-goal
-library-outlines-impl-Outlines-list_markers-returns known =
-    let it-same : known.into_iter.result ≡ known.args.rules.now = grind_qf in
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let it-test = loops.counted_ended it-loop it-same it-steps in
-    grind (lists_markers-exact known.args.self.now known.args.rules.now)
-
-pub library-outlines-impl-Outlines-listed_at-returns-in_err-position :
-    goal.library-outlines-impl-Outlines-listed_at-returns-in_err-position-goal
-unfolding listed_at
-library-outlines-impl-Outlines-listed_at-returns-in_err-position known = grind_qf
-
-pub library-outlines-impl-Outlines-listed_at-returns :
-    goal.library-outlines-impl-Outlines-listed_at-returns-goal
-unfolding listed_at
-library-outlines-impl-Outlines-listed_at-returns known = grind usual
-
-pub library-outlines-impl-Outlines-own_are_met-returns :
-    goal.library-outlines-impl-Outlines-own_are_met-returns-goal
-library-outlines-impl-Outlines-own_are_met-returns known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
+pub library-packed-impl-Packed-entry-returns-then-position-saturating_sub :
+    goal.library-packed-impl-Packed-entry-returns-then-position-saturating_sub-goal
+unfolding spec.entry_at
+library-packed-impl-Packed-entry-returns-then-position-saturating_sub known =
     bridge.but known.len.result (
       simp known.len.ensures.value
-        (λ _ position. grind (own-beyond known.args.self.now position,
-            ((simp known.len.ensures.value at (bridge.beside known.len.result position-holds)).0)
-              position),
-          refl))
+        (grind (get-beyond known.args.self.now.starts (known.args.position + 1) grind), refl))
 
-pub library-outlines-impl-Outlines-own_at-returns-in_err-id :
-    goal.library-outlines-impl-Outlines-own_at-returns-in_err-id-goal
-unfolding own_at
-library-outlines-impl-Outlines-own_at-returns-in_err-id known = grind usual
+pub library-packed-impl-Packed-entry-returns : goal.library-packed-impl-Packed-entry-returns-goal
+unfolding spec.entry_at
+library-packed-impl-Packed-entry-returns known = bridge.but known.len.result (
+    simp known.len.ensures.value
+      (grind only (known.get.ensures.value, known.get-2.ensures.value), refl))
 
-pub library-outlines-impl-Outlines-own_at-returns-in_err-like :
-    goal.library-outlines-impl-Outlines-own_at-returns-in_err-like-goal
-unfolding own_at
-library-outlines-impl-Outlines-own_at-returns-in_err-like known = grind_qf
+pub library-packed-impl-Packed-has_traits_in-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : item_index-ItemIndex-read-Hidden⦄
+    ⦃hidden-4 : shared-SharedBytes-read-Hidden⦄ ⦃hidden-5 : words-Words-read-Hidden⦄
+    ⦃hidden-6 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-has_traits_in-returns-goal
+library-packed-impl-Packed-has_traits_in-returns generics known =
+    elim known.after-if-traits_are_met.branch [
+      | inl way ↦ λ _.
+          item_in-names generics.R-Reader.meaning known.args.items.now known.args.self.now
+            (known.traits_are_met.ensures.value way.if-traits_are_met.is)
+            (rw way.kept.ensures.value at
+              (way.all_have_traits.ensures.value way.if-all_have_traits.is))
+      | inr way ↦ elim way.not-then-traits_are_met.branch [
+        | inl way_2 ↦ grind_qf
+        | inr way_2 ↦ grind_qf
+      ]
+    ]
 
-pub library-outlines-impl-Outlines-own_at-returns :
-    goal.library-outlines-impl-Outlines-own_at-returns-goal
-unfolding own_at
-library-outlines-impl-Outlines-own_at-returns known = grind_qf
+pub library-packed-impl-Packed-is_known_to-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : item_index-ItemIndex-read-Hidden⦄
+    ⦃hidden-4 : shared-SharedBytes-read-Hidden⦄ ⦃hidden-5 : words-Words-read-Hidden⦄
+    ⦃hidden-6 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-is_known_to-returns-goal
+library-packed-impl-Packed-is_known_to-returns generics known = elim known.after-if-are_met.branch [
+  | inl way ↦ λ _.
+      item_in-known generics.R-Reader.meaning known.args.items.now known.args.self.now
+        (known.are_met.ensures.value way.if-are_met.is)
+        (rw way.kept.ensures.value at (way.knows_all.ensures.value way.if-knows_all.is))
+  | inr way ↦ elim way.not-then-are_met.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+]
 
-pub library-outlines-impl-Outlines-own_traits_are_met-returns :
-    goal.library-outlines-impl-Outlines-own_traits_are_met-returns-goal
-library-outlines-impl-Outlines-own_traits_are_met-returns known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    bridge.but known.len.result (
-      simp known.len.ensures.value
-        (λ _ position. grind (own-beyond known.args.self.now position,
-            ((simp known.len.ensures.value at (bridge.beside known.len.result position-holds)).0)
-              position),
-          refl))
+pub library-packed-impl-Packed-is_known_where_found-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : item_index-ItemIndex-read-Hidden⦄
+    ⦃hidden-4 : shared-SharedBytes-read-Hidden⦄ ⦃hidden-5 : words-Words-read-Hidden⦄
+    ⦃hidden-6 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-is_known_where_found-returns-goal
+library-packed-impl-Packed-is_known_where_found-returns generics known =
+    elim known.after-if-has_sorts.branch [
+      | inl way ↦ λ _.
+          let read = generics.R-Reader.meaning in
+          item_in-known read known.args.items.now known.args.self.now
+            (own-met read known.args.items.now known.args.self.now known.requires,
+              rw known.needs.ensures.value at (known.has_sorts.ensures.value way.if-has_sorts.is))
+            (rw way.kept.ensures.value at (way.knows_all.ensures.value way.if-knows_all.is))
+      | inr way ↦ λ passed. absurd (cc only (passed, way.value-is))
+    ]
 
-pub library-outlines-is_common-returns : goal.library-outlines-is_common-returns-goal
-unfolding spec.is_common
-library-outlines-is_common-returns known = grind
+pub library-packed-impl-Packed-new-needs-preserved :
+    goal.library-packed-impl-Packed-new-needs-preserved-goal
+library-packed-impl-Packed-new-needs-preserved known =
+    let needs-loop = known.needs.invariant in
+    let needs-steps : known.needs.needs-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step needs-loop needs-steps grind_qf
 
-pub library-outlines-is_plain-returns-then-not-has_its_parameters :
-    goal.library-outlines-is_plain-returns-then-not-has_its_parameters-goal
-unfolding spec.is_plain
-library-outlines-is_plain-returns-then-not-has_its_parameters known = grind
+pub library-packed-impl-Packed-or_stand_in-returns :
+    goal.library-packed-impl-Packed-or_stand_in-returns-goal
+unfolding spec.or_stand_in
+library-packed-impl-Packed-or_stand_in-returns known = search rules
 
-pub library-outlines-is_plain-returns : goal.library-outlines-is_plain-returns-goal
-unfolding spec.is_plain
-library-outlines-is_plain-returns known = grind
+pub library-packed-impl-Packed-outline-returns-in_err-id :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-outline-returns-in_err-id-goal
+unfolding spec.item_in
+library-packed-impl-Packed-outline-returns-in_err-id generics known = grind
+
+pub library-packed-impl-Packed-outline-returns-in_err-like :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-outline-returns-in_err-like-goal
+unfolding spec.item_in
+library-packed-impl-Packed-outline-returns-in_err-like generics known = grind
+
+pub library-packed-impl-Packed-outline-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-outline-returns-goal
+unfolding spec.item_in
+library-packed-impl-Packed-outline-returns generics known =
+    let file = known.args.self.now in
+    grind (
+      or_stand_in-outline file.outlines
+        (spec.read_at generics.R-Reader.meaning file known.args.position
+          known.in_ok-id.field-0)
+        known.in_ok-id.field-0 known.in_ok-like.field-0)
+
+pub library-packed-impl-Packed-read_at-returns-in_err-entry :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-read_at-returns-in_err-entry-goal
+unfolding spec.read_at spec.parts_at
+library-packed-impl-Packed-read_at-returns-in_err-entry generics known = grind
+
+pub library-packed-impl-Packed-read_at-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    → goal.library-packed-impl-Packed-read_at-returns-goal
+unfolding spec.read_at spec.parts_at
+library-packed-impl-Packed-read_at-returns generics known = grind
+
+pub library-packed-is_like-returns : goal.library-packed-is_like-returns-goal
+unfolding spec.is_like
+library-packed-is_like-returns known = grind
+
+pub library-packed-knows_all-loop-item-preserved :
+    goal.library-packed-knows_all-loop-item-preserved-goal
+library-packed-knows_all-loop-item-preserved known =
+    let item-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
+    let item-loop = known.loop-item.invariant in
+    let item-holds = item-loop.holds in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let item-test = loops.counted_inside item-loop item-same item-steps in
+    let item-item = loops.counted_item item-loop item-same item-steps known.in-Some.field-0.now in
+    loops.counted_step item-loop item-steps
+      let all = known.args.all.now in
+        AllWithin_next (KnowsItem known.args.items.now) all 0 _ item-holds
+          (HoldsAt_of_read (KnowsItem known.args.items.now) all _ _ item-test item-item grind)
+
+pub library-packed-knows_all-returns : goal.library-packed-knows_all-returns-goal
+library-packed-knows_all-returns known =
+    let item-same : known.into_iter.result ≡ known.args.all.now = grind_qf in
+    let item-loop = known.loop-item.invariant in
+    let item-steps : known.loop-item.item-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let item-test = loops.counted_ended item-loop item-same item-steps in grind_qf
+
+pub library-packed-pack-narrowest-preserved : goal.library-packed-pack-narrowest-preserved-goal
+library-packed-pack-narrowest-preserved known =
+    let narrowest-loop = known.narrowest.invariant in
+    let narrowest-steps : known.narrowest.narrowest-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step narrowest-loop narrowest-steps grind_qf
+
+pub library-packed-read-returns-in_err-between-2 :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.library-packed-read-returns-in_err-between-2-goal
+unfolding spec.parts_in
+library-packed-read-returns-in_err-between-2 generics known = grind
+
+pub library-packed-read-returns-in_err-between :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.library-packed-read-returns-in_err-between-goal
+unfolding spec.parts_in
+library-packed-read-returns-in_err-between generics known = grind
+
+pub library-packed-read-returns-in_err-form :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.library-packed-read-returns-in_err-form-goal
+unfolding spec.parts_in
+library-packed-read-returns-in_err-form generics known = grind
+
+pub library-packed-read-returns-then-form-eq0 :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.library-packed-read-returns-then-form-eq0-goal
+unfolding spec.parts_in
+library-packed-read-returns-then-form-eq0 generics known = grind
+
+pub library-packed-read-returns-in_err-whole :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.library-packed-read-returns-in_err-whole-goal
+unfolding spec.parts_in
+library-packed-read-returns-in_err-whole generics known = grind
+
+pub library-packed-read-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.library-packed-read-returns-goal
+unfolding spec.parts_in
+library-packed-read-returns generics known = grind
+
+pub library-packed-read_whole-returns :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.library-packed-read_whole-returns-goal
+unfolding spec.split_whole
+library-packed-read_whole-returns generics known = grind
+
+pub library-packed-words_of-loop-path-preserved :
+    goal.library-packed-words_of-loop-path-preserved-goal
+library-packed-words_of-loop-path-preserved known =
+    let path-loop = known.loop-path.invariant in
+    let path-steps : known.loop-path.path-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step path-loop path-steps grind_qf
+
+pub library-packed-impl-Packed-slices_at-returns :
+    goal.library-packed-impl-Packed-slices_at-returns-goal
+unfolding spec.parts_at spec.parts_in
+library-packed-impl-Packed-slices_at-returns known = grind (usual, elements)
+
+pub library-packed-are_same-returns : goal.library-packed-are_same-returns-goal
+library-packed-are_same-returns known = λ is.
+    (same_bytes known.args.one.now known.args.other.now).0 (sym known.eq.ensures.value ∙ is)
+
+pub library-packed-impl-Packed-packs_like-returns-in-Some :
+    goal.library-packed-impl-Packed-packs_like-returns-in-Some-goal
+library-packed-impl-Packed-packs_like-returns-in-Some known =
+    let own = (rw known.in-Some-3.is at known.slices_at.ensures.value) known.in-Some.field-0 in
+    let theirs =
+      (rw known.in-Some-4.is at known.slices_at-2.ensures.value) known.in-Some-2.field-0 in
+    grind usual
+
+pub library-packed-impl-Packed-text_at-returns-in-Some :
+    goal.library-packed-impl-Packed-text_at-returns-in-Some-goal
+unfolding spec.split_whole
+library-packed-impl-Packed-text_at-returns-in-Some known =
+    let path = known.in-Some.field-0.0.now in
+    let rest = known.in-Some.field-0.1.now in
+    let given = (rw known.in-Some.is at known.slices_at.ensures.value) known.args.id in
+    let whole : known.borrow-extend_from_slice-in-Some.new ≡ rest ++ path =
+      grind (usual, common_steps) in
+    let cut : length (rest ++ path) - length path ≡ length rest =
+      omega only (length-append rest path) in
+    let front = take-append_at rest path _ refl in
+    let back = drop-append_at rest path _ refl in
+    grind usual
+
+pub library-packed-impl-Packed-text_at-returns : goal.library-packed-impl-Packed-text_at-returns-goal
+unfolding spec.parts_at spec.parts_in
+library-packed-impl-Packed-text_at-returns known = grind (usual, common_steps)

@@ -1,61 +1,28 @@
-error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
- --> type_bounds.rt:7:1
-  |
-7 | fn in_signature(sent: &Sent<*mut u8>) {}
-  | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
- --> type_bounds.rt:9:1
-  |
-9 | fn in_generic_signature<T>(sent: Option<&Sent<T>>) {}
-  | ^
+// No body may be lowered against these impls, though it names neither.
 
-error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
-  --> type_bounds.rt:11:1
-   |
-11 | impl<T> Sent<T> {
-   | ^
+use core::ops::Deref;
 
-error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
-  --> type_bounds.rt:15:1
-   |
-15 | static IN_STATIC: Option<fn(Sent<*mut u8>)> = None;
-   | ^
+struct Owner(u8);
 
-error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
-  --> type_bounds.rt:17:1
-   |
-17 | struct InField(Sent<*mut u8>);
-   | ^
+impl<T> Drop for Owner {
+    fn drop(&mut self) {
+        let Owner(_) = *self;
+    }
+}
 
-error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
-  --> type_bounds.rt:19:1
-   |
-19 | enum InVariant<T> {
-   | ^
+impl<T> Deref for Owner {
+    type Target = u8;
 
-error: a bound here names a trait without meeting that trait's bounds
-  --> type_bounds.rt:25:1
-   |
-25 | fn in_bound<T, C: Carries<T>>() {}
-   | ^
+    fn deref(&self) -> &u8 {
+        &self.0
+    }
+}
 
-error: a bound here names a trait without meeting that trait's bounds
-  --> type_bounds.rt:27:1
-   |
-27 | trait InSupertrait: Carries<*mut u8> {}
-   | ^
+fn drops(owner: Owner) {}
 
-error: an associated type here has an argument that lacks one of its bounds
-  --> type_bounds.rt:29:1
-   |
-29 | fn at_known_impl(value: <i8 as Family>::Of<*mut u8>) {}
-   | ^
-
-error: an associated type here has an argument that lacks one of its bounds
-  --> type_bounds.rt:31:1
-   |
-31 | struct AtKnownImpl<T>(<i8 as Family>::Of<T>);
-   | ^
-
-found 10 errors
+fn derefs(owner: &Owner) -> u8 {
+    **owner
+}

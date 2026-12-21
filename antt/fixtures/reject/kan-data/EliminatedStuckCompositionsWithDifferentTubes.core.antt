@@ -1,14 +1,15 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- At a plain sort hcom on a neutral cap is stuck, and an eliminator applied to it is a neutral whose head is that composite
--- (docs/kernel/kan-data.md "Composition"). Two such are equal when the composites are, tubes too: p, q differ.
--- Twin: accept/kan-data/EliminatedStuckCompositionsWithDifferentTubesTwin.
+-- At a higher sort hcom is the value fhcom (docs/kernel/kan-data.md "Composition"; Cavallo–Harper
+-- Fig. 7), equal to another only if r, s, the cap and the TUBES agree. The two composites share
+-- their cap base and their faces; on i = 0 one runs round loop and the other stays at base. At i
+-- = 0 they are loop 1 and base, which agree, so no boundary rule separates them: only the
+-- comparison of tubes does.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
 
-bad : (n m : ℕ) (p q : Path ℕ n m) (Q : ℕ → Type 0) (l : 𝕀)
-  → Q (elim ℕ {0} (λ u. ℕ) zero (λ k ih. k) (hcom 0 1 ℕ [l = 0 ↦ z. p @ z] n)) → Q (elim ℕ {0} (λ u. ℕ) zero (λ k ih. k) (hcom 0 1 ℕ [l = 0 ↦ z. q @ z] n))
-bad = λ n m p q Q (l : 𝕀) u. u
+bad : (i : 𝕀) → Path S¹ (hcom 0 1 S¹ [i = 0 ↦ k. loop k | i = 1 ↦ k. base] base) (hcom 0 1 S¹ [i = 0 ↦ k. base | i = 1 ↦ k. base] base)
+bad = λ (i : 𝕀). ⟨_⟩ hcom 0 1 S¹ [i = 0 ↦ k. loop k | i = 1 ↦ k. base] base

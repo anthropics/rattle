@@ -1,15 +1,13 @@
--- expect: reject [TypeMismatch] w
--- message: must be a type in some `Type ℓ`, but what was found for it is `𝕀`, which is not a type
+-- expect: reject [BoundaryMismatch] bad
+-- message: but the earlier tube on `i = 1` is `true` there
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `𝕀`, `𝔽` and `[φ]` are not types (docs/kernel/cubical.md, "The judgmental layer"), so none of them solves an
--- implicit argument `{X : Type ℓ}`, whatever `ℓ` turns out to be (docs/elaborator/s5-metavariables.md §5.9, the sort step).
--- Here `X → ℕ` meets `𝕀 → ℕ`, and `zero` determines `ℓ`. The refusal is the elaborator's, at the argument `f`.
--- Accepted with a function from a type: accept/cubical/TheIntervalSolvesTheDomainOfAnArgumentsTypeTwin.antt.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-abbrev k2 {ℓ} : {X Y : Type ℓ} → (X → ℕ) → Y → ℕ
-k2 f y = zero
-abbrev w : (𝕀 → ℕ) → ℕ
-w f = k2 f zero
+-- A tube is held to every earlier tube where both hold, in EACH branch of the earlier tube's face (docs/elaborator/
+-- s4-bidirectional-rules.md §4.8). The first tube stands on `i = 0 ∨ i = 1`. The second agrees with it where `i = 0`, by `q`'s
+-- own boundary, and not where `i = 1`, so the refusal is the elaborator's, at the second tube, and names that branch.
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+abbrev bad : (q : (i k : 𝕀) → Bool [ i = 0 ↦ true | k = 0 ↦ true ]) (i j : 𝕀) → Bool
+bad q i j = hcom 0 1 true [ i = 0 ∨ i = 1 ↦ _. true | j = 0 ↦ k. q i k ]

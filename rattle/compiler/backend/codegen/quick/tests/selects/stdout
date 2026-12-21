@@ -1,21 +1,21 @@
-min: true
-min: 0
-max: true
-max: 0
-signed_min: true
-signed_min: 0
-signed_max: true
-signed_max: 0
-narrow_max: true
-narrow_max: 0
-max_of_small: true
-max_of_small: 0
-min_of_large: true
-min_of_large: 0
-abs: true
-abs: 0
-narrow_abs: true
-narrow_abs: 0
-saturating_sub: true
-saturating_sub: 0
-declined: 0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "flat_settled",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/backend/codegen/baseline/tests/programs:test_programs",
+        "//compiler/backend/codegen/baseline:x64_backend",
+        "//compiler/backend/codegen/quick:flat",
+        "//compiler/base",
+        "//compiler/mir",
+        "//library/std",
+    ],
+)

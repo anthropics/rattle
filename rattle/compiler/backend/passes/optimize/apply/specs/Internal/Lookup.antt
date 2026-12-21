@@ -1,39 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Tables of items by id.
+-- The new crates.
 
 from Prim.Native.Nat use ℕ
-from Rattle.codegen.specs.Internal.Index use AreDistinct
-from Rattle.codegen.types use unit-Named as Named
+from Rattle.apply.specs.Internal.Lookup use lookup
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.rewrite.specs.Internal.Rewrite use Item
+from Rattle.rewrite.specs.Rewrite use Rewrite
 from Rattle.std.specs.Collections.Hashed use Map
-from Rattle.std_lemmas.specs.Maps use get
+from RattleLanguage.Options use is_some, without
 from RattleOwnership.References use RefValue as Bor
-from RattleTables.Table use IsIn
-from native.Bool use eqb
-from std.List use List, ◌++◌
-from std.Option use Option, Option as prelude-Option, none, none as None, some, some as Some
-from std.Path use ◌≡◌
+from std.Bool use Bool
+from std.List use []
 
-abbrev pub found : {T : Type 0} → prelude-Option (Bor T) → Option T
-found (Some it) = some it.now
-found None = none
+abbrev pub crate_of : Rewrite → Crate
+crate_of it = record { functions = it.changed; declarations = [] }
 
-mod _ {T : Type 0} (table : Map ℕ (Bor T)) where
-  abbrev pub lookup : (id : ℕ) → Option T
-  lookup id = found (get eqb table id)
+mod _ (changed : Map ℕ (Bor Function)) where
+  abbrev pub is_listed : Item → Bool
+  is_listed it = is_some (lookup changed it.id)
 
-  abbrev pub Has : Named T → Type 0
-  Has it = lookup it.id ≡ some it.item
-
-  abbrev pub HasId : (id : ℕ) → Type 0
-  HasId id = (item : T) × (lookup id ≡ some item)
-
-  pub record Lists (items : List (Named T)) : Type 0 where
-    pub are_distinct : AreDistinct (λ (it : Named T). it.id) items
-    pub has_each : (it : Named T) → IsIn it items → Has it
-    pub are_listed : (id : ℕ) → HasId id → (it : Named T) × IsIn it items × (it.id ≡ id)
-
-pub record ListsMore {T : Type 0} (old : Map ℕ (Bor T)) (more : List (Named T))
-    (new : Map ℕ (Bor T)) : Type 0 where
-  pub after : (before : List (Named T)) → Lists old before → Lists new (before ++ more)
+  abbrev pub rest_of : Crate → Crate
+  rest_of it = record { functions = without is_listed it.functions; declarations = it.declarations }

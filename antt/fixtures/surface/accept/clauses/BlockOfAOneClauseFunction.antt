@@ -1,11 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function of one clause of variables only, or `f = e`, never reaches the clause compiler: its `where` block is elaborated under
--- the binders its clause peels off the type (docs/elaborator/s4 §4.12, matches §9.7). Those may be the dimensions of an extension type
--- (`pp`) or be followed by a proof (`pf`), which a clause that is stated as an equation cannot have; nothing is stated of
--- such a clause, and the helpers' own clauses are checked where they stand. `aa` has no pattern at all and a bare `elim` for its body:
--- its cases are stated, and a helper's name means there what it means in the block.
+-- A clause whose body is an empty `elim` states no equation (its patterns have no values), but the clauses of its `where` block's
+-- functions state theirs, and are checked (matches §9.7). `f`: one clause of variables. `g`: compiled clauses.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -17,23 +14,20 @@ data Vec (A : Type 0) : ℕ → Type 0 where
   vnil : Vec A zero
   vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev pp : (i : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ zero ]
-pp i = go true
+data EqN : ℕ → ℕ → Type 0 where
+  rfn : {b : ℕ} → EqN b b
+
+abbrev f : (n : ℕ) → EqN zero (suc n) → ℕ
+f n = elim [ ]
   where
     go : Bool → ℕ
-    go true = zero
+    go true = n
     go false = zero
 
-abbrev pf : (i : 𝕀) → [ i = 0 ] → ℕ
-pf i = go true
+abbrev g : Bool → (n : ℕ) → EqN zero (suc n) → ℕ
+g true n = elim [ ]
   where
     go : Bool → ℕ
-    go true = zero
+    go true = n
     go false = zero
-
-abbrev aa : Bool → ℕ
-aa = elim [ true ↦ go true | false ↦ go false ]
-  where
-    go : Bool → ℕ
-    go true = zero
-    go false = suc zero
+g false n = elim [ ]

@@ -1,163 +1,202 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Gives each item its slot, and each section its size.
+//! Finds an item by its symbol. The table is in shards, which threads fill apart.
 
-ghost { from Rattle.link.specs.Internal.Measure use IsMeasured, definitions_in };
-ghost {
-  from Rattle.link.specs.Link use CanLayOut, IsPlaceable, IsWellFormed, definitions_of, suits
-};
-ghost { from RattleLemmas.Lists use flat_map };
-ghost { from RattleLemmas.Results use IsOk, OnErr, OnOk };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from Rattle.link.specs.Internal.Measure use IsMeasureOf, definitions_in };
+ghost { from Rattle.link.specs.Internal.Shards use AreNumbers, IsCount, shard_of };
 
-use crate::section::{Section, Sizes};
-use crate::{Error, contents};
-use base::ItemId;
-use object::{Contents, Definition, Object, Runtime, Symbol};
+use super::Placed;
+use crate::Error;
+use crate::section::{Site, Sizes};
+use limits::{CHEAP_STEPS_PER_TASK, MAX_SHARDS};
+use object::{Declaration, Symbol};
+use pool::Pool;
+use std::collections::HashMap;
 
-/// An item, and how far into its section its slot is.
 #[derive(Clone, Copy)]
-pub struct Placed<'a> {
-    pub(crate) definition: &'a Definition,
-    pub(crate) slot: u64,
+pub struct Entry<'a> {
+    pub(crate) declaration: &'a Declaration,
+    /// How many items come before it.
+    pub(crate) index: usize,
+    pub(crate) site: Site,
+}
+
+/// Two items with one symbol, and the later one's index.
+#[derive(Clone, Copy)]
+struct Conflict<'a> {
+    first: &'a Declaration,
+    second: &'a Declaration,
+    index: usize,
 }
 
 #[derive(Drop)]
-pub struct Measure<'a> {
-    pub(crate) sizes: Sizes,
-    pub(crate) items: Vec<Placed<'a>>,
+struct Shard<'a> {
+    entries: HashMap<u128, Entry<'a>>,
+    /// The first among this shard's symbols, where it stopped.
+    conflict: Option<Conflict<'a>>,
 }
 
-impl<'a> Measure<'a> {
-    /// It stops at the first item that is refused.
-    pub fn of(objects: &'a [Object]) -> (Self, Result<(), Error>)
-        ensures measured { IsMeasured result.0 }
-        ensures ok {
-            OnOk result.1 (definitions_in result.0.items ≡ definitions_of objects.now)
-        }
-        ensures err { OnErr result.1 (¬ CanLayOut (definitions_of objects.now)) }
+#[derive(Drop)]
+pub struct Table<'a> {
+    shards: Vec<Shard<'a>>,
+    ghost has_shards: { IsCount (length shards) },
+}
+
+impl<'a> Table<'a> {
+    ghost { from Rattle.link.specs.Internal.Table use AreFilled, IsFilled, Tabulates, find_in };
+
+    #[partial]
+    pub fn new(items: &[Placed<'a>], sizes: &Sizes, pool: &Pool) -> Result<Self, Error>
+        requires { IsMeasureOf sizes.now items.now }
+        ensures { Tabulates sizes.now (definitions_in items.now) result }
     {
-        let batches = contents::batches(objects);
-        let mut measure = Measure {
-            sizes: Sizes::new(),
-            items: Vec::with_capacity(definition_count(batches.as_slice())),
-        };
-        let outcome = measure.add_batches(batches.as_slice());
-        (measure, outcome)
+        let count = shard_count(items.len(), pool.threads());
+        let shards = pool.map(
+            numbers(count).as_slice(),
+            |shard: &usize| -> Shard<'a>
+                requires count { IsCount count.now }
+                requires measured { IsMeasureOf sizes.now items.now }
+                ensures {
+                    IsFilled sizes.now (definitions_in items.now) count.now shard.now result
+                }
+            { Shard::filled(*shard, count, items, sizes) },
+        );
+        Self::of_shards(shards)
     }
 
-    fn add_batches(&mut self, batches: &[&'a [Definition]]) -> Result<(), Error>
-        requires { IsMeasured self.old }
-        ensures measured { IsMeasured self.new }
-        ensures ok {
-            OnOk result (
-              definitions_in self.new.items
-              ≡ definitions_in self.old.items ++ flat_map (λ batch. batch.now) batches.now)
-        }
-        ensures err {
-            OnErr result (
-              ¬ CanLayOut
-                (definitions_in self.old.items ++ flat_map (λ batch. batch.now) batches.now))
-        }
+    pub fn alone(items: &[Placed<'a>], sizes: &Sizes) -> Result<Self, Error>
+        requires { IsMeasureOf sizes.now items.now }
+        ensures { Tabulates sizes.now (definitions_in items.now) result }
     {
-        for batch in batches {
-            self.add_all(*batch)?;
-        }
-        Ok(())
+        Self::of_shards(vec![Shard::filled(0, 1, items, sizes)])
     }
 
-    fn add_all(&mut self, definitions: &'a [Definition]) -> Result<(), Error>
-        requires { IsMeasured self.old }
-        ensures measured { IsMeasured self.new }
-        ensures ok {
-            OnOk result (
-              definitions_in self.new.items
-              ≡ definitions_in self.old.items ++ definitions.now)
-        }
-        ensures err {
-            OnErr result (¬ CanLayOut (definitions_in self.old.items ++ definitions.now))
+    fn of_shards(shards: Vec<Shard<'a>>) -> Result<Self, Error>
+        requires { IsCount (length shards) }
+        ensures {
+            (sizes : _) (definitions : _)
+            → AreFilled sizes definitions shards
+            → Tabulates sizes definitions result
         }
     {
-        for definition in definitions {
-            self.add(definition)?;
+        match Shard::first_conflict(shards.as_slice()) {
+            Some(conflict) => Err(conflict.error()),
+            None => Ok(Table { shards }),
         }
-        Ok(())
     }
 
-    #[inline]
-    fn add(&mut self, definition: &'a Definition) -> Result<(), Error>
-        requires { IsMeasured self.old }
-        ensures measured { IsMeasured self.new }
-        ensures ok {
-            OnOk result (
-              definitions_in self.new.items
-              ≡ definitions_in self.old.items ++ definition.now ∷ [])
-        }
-        ensures err {
-            OnErr result (¬ CanLayOut (definitions_in self.old.items ++ definition.now ∷ []))
-        }
+    #[inline(always)]
+    pub fn find(&self, symbol: Symbol) -> Option<Entry<'a>>
+        ensures { result ≡ find_in self.now symbol }
     {
-        check_placeable(definition)?;
-
-        let contents = definition.contents();
-        let Some(sizes) = self.sizes.with(contents) else {
-            return Err(Error::TooLarge);
-        };
-        let slot = self.sizes.size(Section::of(contents));
-        self.items.push(Placed { definition, slot });
-        self.sizes = sizes;
-        Ok(())
+        let key = symbol.key();
+        let shard = &self.shards[shard_of(key, self.shards.len())];
+        shard.entries.get(&key).copied()
     }
 }
 
-fn definition_count(batches: &[&[Definition]]) -> usize {
-    let mut count = 0usize;
-    for batch in batches {
-        count = count.saturating_add(batch.len());
+impl<'a> Shard<'a> {
+    ghost { from Rattle.link.specs.Internal.Table use HasConflict, IsFilled };
+    ghost { from RattleLemmas.Quantifiers use All, Any };
+    ghost { from RattleLemmas.Options use MatchOption };
+
+    fn filled(shard: usize, count: usize, items: &[Placed<'a>], sizes: &Sizes) -> Self
+        requires count { IsCount count }
+        requires measured { IsMeasureOf sizes.now items.now }
+        ensures { IsFilled sizes.now (definitions_in items.now) count shard result }
+    {
+        let mut entries = HashMap::with_capacity(items.len() / count);
+        for index in 0..items.len() {
+            let item = items[index];
+            let key = item.definition.symbol().key();
+            if shard_of(key, count) != shard {
+                continue;
+            }
+
+            let declaration = item.definition.declaration();
+            let entry = Entry {
+                declaration,
+                index,
+                site: sizes.site(item.definition.contents(), item.slot),
+            };
+            if let Some(earlier) = entries.insert(key, entry) {
+                let conflict = Conflict {
+                    first: earlier.declaration,
+                    second: declaration,
+                    index,
+                };
+                return Shard {
+                    entries,
+                    conflict: Some(conflict),
+                };
+            }
+        }
+        Shard {
+            entries,
+            conflict: None,
+        }
     }
-    count
+
+    fn first_conflict(shards: &[Self]) -> Option<Conflict<'a>>
+        ensures {
+            MatchOption result
+              (All (λ it. it.conflict ≡ None) shards.now)
+              λ _. Any HasConflict shards.now
+        }
+    {
+        let mut first: Option<Conflict<'a>> = None;
+        for shard in shards {
+            if let Some(conflict) = shard.conflict {
+                first = Some(conflict.or_earlier(first));
+            }
+        }
+        first
+    }
 }
 
-fn check_placeable(definition: &Definition) -> Result<(), Error>
-    ensures { IsOk result ↔ IsPlaceable definition.now }
+impl<'a> Conflict<'a> {
+    fn or_earlier(self, other: Option<Self>) -> Self {
+        match other {
+            Some(other) if other.index < self.index => other,
+            _ => self,
+        }
+    }
+
+    fn error(self) -> Error {
+        if self.first.name() == self.second.name() {
+            Error::Duplicate(self.first.name().clone())
+        } else {
+            Error::Collision(self.first.name().clone(), self.second.name().clone())
+        }
+    }
+}
+
+fn shard_count(items: usize, threads: usize) -> usize
+    ensures { IsCount result }
 {
-    let name = definition.declaration().name();
-    let align = definition.contents().align();
-
-    if !is_well_formed(definition) {
-        Err(Error::Malformed(name.clone()))
-    } else if align == 0 || (1 << 63) % align != 0 {
-        Err(Error::BadAlignment(name.clone()))
-    } else {
-        Ok(())
-    }
+    (items / CHEAP_STEPS_PER_TASK)
+        .min(threads)
+        .min(MAX_SHARDS)
+        .max(1)
 }
 
-fn is_well_formed(definition: &Definition) -> bool
-    ensures { IsTrue result ↔ IsWellFormed definition.now }
+/// Most of a key is a hash, so this scales a byte of it, which is faster than dividing.
+#[inline(always)]
+fn shard_of(key: u128, count: usize) -> usize
+    requires { IsCount count }
+    ensures value { result ≡ shard_of key count }
+    ensures inside { result < count }
 {
-    let contents = definition.contents();
-    if !suits(definition.symbol(), contents) {
-        return false;
-    }
-
-    let size = contents.size() as u128;
-    contents.pointers().iter().all(|it| it.offset() as u128 + 8 <= size
-        && it.addend() <= limits::MAX_IMAGE_BYTES)
+    (key & 0xfff) as usize / 16 * count / 256
 }
 
-fn suits(symbol: Symbol, contents: &Contents) -> bool
-    ensures { result ≡ suits symbol contents.now }
+fn numbers(count: usize) -> Vec<usize>
+    ensures { AreNumbers count result }
 {
-    match symbol {
-        Symbol::Marker(_) => false,
-        Symbol::Static(id) if id.to_bits() == ItemId::input_bytes().to_bits() => false,
-        Symbol::Static(id) if id.to_bits() == ItemId::input_pointers().to_bits() => false,
-        Symbol::Function(_) | Symbol::Runtime(Runtime::Start) =>
-            matches!(contents, Contents::Code(_)),
-        Symbol::Shortcut(_) => matches!(contents, Contents::Cache(_, _)),
-        Symbol::ThreadLocal(_) => matches!(contents, Contents::ThreadLocal(_, _)),
-        _ => !matches!(contents, Contents::ThreadLocal(_, _)),
+    let mut all = Vec::with_capacity(count);
+    for index in 0..count {
+        all.push(index);
     }
+    all
 }

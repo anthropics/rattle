@@ -1,278 +1,298 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Runs of bytes: parting them by a mask, and gathering them again.
-mod Runs {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Ghost {𝓁} use each_below
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use Share, half, whole
-from RattleLanguage.Bytes use Bytes, Range, end_of, from_offset, in_range
-from RattleLanguage.Value use Byte, Pointer
-from RattleOwnership.Place {𝓁} use bytes_with
-from RattleOwnership.Values use AreBytes
-from RattleSep.Ghost {𝓁} use apart, each_mono, each_out
-from RattleSep.Memory {𝓁} use byte_agree, byte_join, byte_split
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Shapes use either_way
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, applied, assoc, assoc', assuming, comm, drop_emp, first, forget, itself,
-    mono, rotate, same, second, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use give
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, ◌>>=◌, ◌>>◌
-from RattleTriples.Locations use offset_by
-from RattleTriples.Memory {𝓁} use Machine, byte_at
-from native.Decide use ℕ_discrete
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use [], ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌≡◌
+-- The alignment and bytes of the layouts that have no fields. `Aggregates.antt` has the others.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≤◌
+from RattleIeee.Bits use nan_bits
+from RattleIeee.Float use Format, binary32, binary64
+from RattleLanguage.Bytes use Bytes, Range, digits, from_list, in_range, number_bytes, overwrite
+from RattleLanguage.Floats use float_size, is_pattern, some_nan
+from RattleLanguage.Layout.Scalars use
+    Layout, bool_layout, is_byte, maybe_uninit_layout, no_niche, pattern_bytes, pointer_layout,
+    scalar_layout
+from RattleLanguage.Layout.Shapes use Field, encode_fields, field_range
+from RattleLanguage.Options use all, bind, only_if
+from RattleLanguage.Proofs.Layout use both_true
+from RattleLanguage.Proofs.Options use All
+from RattleLanguage.Syntax use IntTy, Ty
+from RattleLanguage.Target use
+    Endianness, PointerSize, big_endian, bits32, bits64, int_align, little_endian, word_bytes
+from RattleLanguage.Types use Concrete, Declarations, same_type
+from RattleLanguage.Value use
+    Byte, Provenance, Value, Values, any_bytes, bits_type, bool, eqb_Format, eqb_IntTy, fits, int,
+    next_value, no_provenance, no_values, ptr, to_bits, unit, width
+from RattleOwnership.Place.Alignments use IsAlignment
+from RattleOwnership.Values use AreBytes, IsValidTarget
+from RattleSep.Places.Alignments use
+    align_4, align_8, aligned_field, alignment_bounds, as_alignment, capped, int_alignment,
+    less_aligned
+pub from RattleSep.Places.Plans use IfAny, either_way, if_bound, if_found, if_only
+from RattleSep.Typing use tag_align
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, ◌≡◌
 
--- `ap`, with ends that can be named for a tactic.
-pub ap_at : {A B : Type 0} {x y : A} (f : A → B) → x ≡ y → f x ≡ f y
-ap_at f e = ap f e
+-- ---- Regular layouts
 
-abbrev pub mixed : (ℕ → Bool) → Bytes → Bytes → Bytes
-mixed mask a b i = cond (mask i) (a i) (b i)
+abbrev pub GivesBytes : Option Bytes → Type 0
+GivesBytes found = (b : Bytes) × (found ≡ some b) × AreBytes b
 
-pub mixed_are_bytes :
-    (mask : ℕ → Bool) (a b : Bytes) → AreBytes a → AreBytes b → AreBytes (mixed mask a b)
-mixed_are_bytes mask a b p q i =
-    either_way (λ x. RattleLanguage.Layout.Scalars.is_byte x ≡ true) (mask i) (a i) (b i) (λ _. p i)
-      λ _. q i
+-- A value that has the first encoding has the second, which differs only in its NaNs' bits.
+abbrev pub AlsoGives : (first second : Option Bytes) → Type 0
+AlsoGives first second = IfAny (λ _. GivesBytes second) first
 
-pub offset_twice : (p : Pointer) (m n : ℕ) → offset_by (offset_by p m) n ≡ offset_by p (m + n)
-offset_twice p m n =
-    λ j. record { address = native.Nat.add_assoc p.address m n j; provenance = p.provenance }
+pub when_both : (test : Bool) (first second : Option Bytes)
+    → (test ≡ true → AlsoGives first second)
+    → AlsoGives (cond test first none) (cond test second none)
+when_both true _ _ h = h refl
+when_both false _ _ _ = tt
 
-mod _ ⦃R : Resources⦄ where
-  pub each_split : (n : ℕ) (P Q : ℕ → Assertion)
-      → each_below n (λ i. P i ∗ Q i) ⊢ each_below n P ∗ each_below n Q
-  each_split zero P Q = add_emp
-  each_split (suc n) P Q =
-      assoc _ _ _ ⨾ mono itself (mono itself (each_split n P Q) ⨾ rotate _ _ _) ⨾ assoc' _ _ _
+given_that : (test : Bool) (b : Bytes)
+    → (test ≡ true → AreBytes b)
+    → AlsoGives (only_if test b) (only_if test b)
+given_that test b h = when_both test (some b) (some b) λ passed. (b, refl, h passed)
 
-  pub each_join :
-      (n : ℕ) (P Q : ℕ → Assertion) → each_below n P ∗ each_below n Q ⊢ each_below n λ i. P i ∗ Q i
-  each_join zero P Q = forget
-  each_join (suc n) P Q =
-      assoc _ _ _ ⨾ mono itself (rotate _ _ _ ⨾ mono itself (each_join n P Q)) ⨾ assoc' _ _ _
+pub nan_is_pattern :
+    (format : Format) (choice : ℕ) → is_pattern format (some_nan format choice) ≡ true
+nan_is_pattern binary32 choice =
+    either_way (λ bits. is_pattern binary32 bits ≡ true) (nan_bits binary32 (choice % 256 ^ 4))
+      (choice % 256 ^ 4) _ (λ _. grind_qf) λ _. refl
+nan_is_pattern binary64 choice =
+    either_way (λ bits. is_pattern binary64 bits ≡ true) (nan_bits binary64 (choice % 256 ^ 8))
+      (choice % 256 ^ 8) _ (λ _. grind_qf) λ _. refl
 
-  pub each_parted : (n : ℕ) (P A B : ℕ → Assertion)
-      → ((i : ℕ) → i < n → P i ⊢ A i ∗ B i)
-      → each_below n P ⊢ each_below n A ∗ each_below n B
-  each_parted n P A B h = each_mono n P (λ i. A i ∗ B i) h ⨾ each_split n A B
+digits_give_bytes : (i n : ℕ) (origin : Provenance) → is_byte (digits n origin i) ≡ true
+digits_give_bytes zero n origin = grind_qf
+digits_give_bytes (suc i) n origin = digits_give_bytes i (n / 256) origin
 
-  pub each_merged : (n : ℕ) (P A B : ℕ → Assertion)
-      → ((i : ℕ) → i < n → A i ∗ B i ⊢ P i)
-      → each_below n A ∗ each_below n B ⊢ each_below n P
-  each_merged n P A B h = each_join n A B ⨾ each_mono n (λ i. A i ∗ B i) P h
+pub number_gives_bytes : (order : Endianness) (size n : ℕ) (origin : Provenance)
+    → AreBytes (number_bytes order size n origin)
+number_gives_bytes little_endian _ n origin i = digits_give_bytes i n origin
+number_gives_bytes big_endian size n origin i = digits_give_bytes (size - 1 - i) n origin
 
-  pub one_below : (n i : ℕ) (P : ℕ → Assertion) → i < n → each_below n P ⊢ P i
-  one_below n i P l = each_out n i P P l (λ _ _. itself) ⨾ first _
+mod _ ⦃D : Declarations⦄ where
+  pub word_alignment : IsAlignment (word_bytes D.target)
+  word_alignment =
+      elim D.target.pointer_size
+        as (λ (size : PointerSize).
+          IsAlignment (word_bytes (record D.target { pointer_size = size }))) [
+            | bits32 ↦ align_4
+            | bits64 ↦ align_8
+          ]
 
-  recount : (m n : ℕ) (P : ℕ → Assertion) → m ≡ n → each_below m P ⊢ each_below n P
-  recount m n P = along λ k. each_below k P
+  pub pointer_alignment : IsValidTarget D.target → IsAlignment D.target.pointer_align
+  pointer_alignment valid = as_alignment valid.pointer_align
 
-  pub each_cut : (m n : ℕ) (P : ℕ → Assertion)
-      → each_below (m + n) P ⊢ each_below m P ∗ each_below n λ j. P (m + j)
-  each_cut m zero P = recount (m + 0) m P omega ⨾ alone
-  each_cut m (suc n) P =
-      recount (m + suc n) (suc (m + n)) P omega ⨾ mono itself (each_cut m n P) ⨾ rotate _ _ _
+  pub any_tag_alignment :
+      (size : ℕ) → IsValidTarget D.target → IsAlignment size → IsAlignment (tag_align size)
+  any_tag_alignment size valid aligned =
+      let it = capped (capped aligned valid.int_max_align) valid.pointer_align in
+      subst IsAlignment (omega only (alignment_bounds it).0) it
 
-  pub each_append : (m n : ℕ) (P : ℕ → Assertion)
-      → each_below m P ∗ each_below n (λ j. P (m + j)) ⊢ each_below (m + n) P
-  each_append m zero P = first _ ⨾ recount m (m + 0) P omega
-  each_append m (suc n) P =
-      rotate _ _ _ ⨾ mono itself (each_append m n P) ⨾ recount (suc (m + n)) (m + suc n) P omega
+  -- These bytes can be read as a tag, in a place with this alignment.
+  abbrev pub NicheAligned : (align : ℕ) → Range → Type 0
+  NicheAligned align gap =
+      IsValidTarget D.target → (a : ℕ) → a % align ≡ 0 → (a + gap.start) % tag_align gap.size ≡ 0
 
-  pub each_free : (n : ℕ) (P : ℕ → Assertion) → ((i : ℕ) → i < n → emp ⊢ P i) → emp ⊢ each_below n P
-  each_free zero P h = itself
-  each_free (suc n) P h = add_emp ⨾ mono (h n omega) (each_free n P λ i l. h i omega)
+  small_niche_aligned : (align : ℕ) (gap : Range) → gap.size ≤ 1 → NicheAligned align gap
+  small_niche_aligned align gap small _ a _ =
+      let one : 1 ≡ tag_align gap.size = omega only small in
+      subst (λ n. (a + gap.start) % n ≡ 0) one omega
 
-  -- ---- Masks
+  pub no_niche_aligned : (align : ℕ) → NicheAligned align no_niche.bytes
+  no_niche_aligned align = small_niche_aligned align no_niche.bytes omega
 
-  abbrev pub masked : ℕ → (ℕ → Bool) → (ℕ → Assertion) → Assertion
-  masked n mask P = each_below n λ i. cond (mask i) (P i) emp
+  pub record Regular (layout : Layout) : Type 0 where
+    pub size_aligned : IsValidTarget D.target → layout.size % layout.align ≡ 0
+    pub niche_aligned : NicheAligned layout.align layout.niche.bytes
+    pub gives_bytes :
+        (first nans : ℕ) (v : Value) → AlsoGives (layout.encode first v) (layout.encode nans v)
 
-  pub if_true : {b : Bool} (P : Assertion) → b ≡ true → cond b P emp ⊢ P
-  if_true P = along λ t. cond t P emp
+  -- An address that is a multiple of a scalar's size suits it on every target.
+  pub int_aligned :
+      IsValidTarget D.target
+      → (ty : IntTy) (a : ℕ) → a % (width ty / 8) ≡ 0
+      → a % int_align D.target (width ty / 8) ≡ 0
+  int_aligned valid ty a =
+      less_aligned a (capped (int_alignment ty) valid.int_max_align) (int_alignment ty) omega
 
-  pub if_wanted : (b : Bool) (Q P : Assertion) → (b ≡ true → Q ⊢ P) → Q ⊢ cond b P emp
-  if_wanted true Q P h = h refl
-  if_wanted false Q P h = forget
+  pub pointer_aligned :
+      IsValidTarget D.target
+      → (a : ℕ) → a % word_bytes D.target ≡ 0
+      → a % D.target.pointer_align ≡ 0
+  pointer_aligned valid a =
+      less_aligned a (pointer_alignment valid) word_alignment valid.pointers_fit
 
-  one_parted : (P : Assertion) (m a b : Bool)
-      → (a && b) ≡ false
-      → ((a || b) ≡ true → m ≡ true)
-      → cond m P emp ⊢ cond a P emp ∗ cond b P emp
-  one_parted P m true true apart inside = absurd cc
-  one_parted P m true false apart inside = if_true P (inside refl) ⨾ alone
-  one_parted P m false true apart inside = if_true P (inside refl) ⨾ add_emp
-  one_parted P m false false apart inside = forget ⨾ add_emp
+  pointer_regular : (lowest : ℕ) → Regular (pointer_layout D.target lowest)
+  pointer_regular lowest = record {
+    size_aligned =
+        λ valid. pointer_aligned valid (word_bytes D.target) (alignment_bounds word_alignment).2;
+    niche_aligned = λ valid a h.
+        let own = any_tag_alignment (word_bytes D.target) valid word_alignment in
+        let aligned = pointer_alignment valid in
+        aligned_field a 0 aligned own (omega only (alignment_bounds aligned).0) h
+          (alignment_bounds own).1;
+    gives_bytes = λ _ _. elim [
+      | ptr p ↦
+          let size = word_bytes D.target in
+          given_that (leb lowest p.address && ltb p.address (256 ^ size))
+            (number_bytes D.target.endianness size p.address p.provenance)
+            λ _. number_gives_bytes D.target.endianness size p.address p.provenance
+      | _ ↦ tt
+    ];
+  }
 
-  pub masked_parted : (n : ℕ) (P : ℕ → Assertion) (mask a b : ℕ → Bool)
-      → ((i : ℕ) → (a i && b i) ≡ false)
-      → ((i : ℕ) → (a i || b i) ≡ true → mask i ≡ true)
-      → masked n mask P ⊢ masked n a P ∗ masked n b P
-  masked_parted n P mask a b apart inside =
-      each_parted _ _ _ _ λ i _. one_parted (P i) (mask i) (a i) (b i) (apart i) (inside i)
+  pattern_gives : (format : Format) (bits : ℕ)
+      → AlsoGives (pattern_bytes D.target format bits) (pattern_bytes D.target format bits)
+  pattern_gives format bits =
+      given_that (is_pattern format bits)
+        (number_bytes D.target.endianness (float_size format) bits no_provenance)
+        λ _. number_gives_bytes D.target.endianness (float_size format) bits no_provenance
 
-  pub range_out : (n : ℕ) (r : Range) (P : ℕ → Assertion)
-      → end_of r ≤ n
-      → masked n (in_range r) P ⊢ each_below r.size λ j. P (r.start + j)
-  range_out n r P inside =
-      let Q = λ (i : ℕ). cond (in_range r i) (P i) emp in
-      along {x = n} {y = end_of r + (n - end_of r)} (λ m. each_below m Q) omega
-      ⨾ each_cut (end_of r) (n - end_of r) Q
-      ⨾ first _
-      ⨾ each_cut r.start r.size Q
-      ⨾ second _
-      ⨾ each_mono r.size _ _
-          λ j l. if_true {b = in_range r (r.start + j)} (P (r.start + j)) (grind_qf only l)
+  nan_gives : (format : Format) (first nans : ℕ)
+      → AlsoGives
+          (pattern_bytes D.target format (some_nan format first))
+          (pattern_bytes D.target format (some_nan format nans))
+  nan_gives format first nans =
+      let bytes = λ (choice : ℕ).
+        number_bytes D.target.endianness (float_size format) (some_nan format choice)
+          no_provenance in
+      if_only (λ _. GivesBytes (pattern_bytes D.target format (some_nan format nans)))
+        (is_pattern format (some_nan format first)) (some (bytes first))
+        λ _. (bytes nans, ap (λ test. only_if test (bytes nans)) (nan_is_pattern format nans),
+          number_gives_bytes D.target.endianness (float_size format) (some_nan format nans)
+            no_provenance)
 
-  pub range_in : (n : ℕ) (r : Range) (P : ℕ → Assertion)
-      → end_of r ≤ n
-      → each_below r.size (λ j. P (r.start + j)) ⊢ masked n (in_range r) P
-  range_in n r P inside =
-      let Q = λ (i : ℕ). cond (in_range r i) (P i) emp in
-      each_mono r.size _ (λ j. Q (r.start + j))
-        (λ j _. if_wanted (in_range r (r.start + j)) _ _ λ _. same (P (r.start + j)))
-      ⨾ add_emp
-      ⨾ mono
-          (each_free r.start Q
-            λ i l. if_wanted (in_range r i) emp (P i) λ h. absurd (grind_qf only (h, l)))
-          itself
-      ⨾ each_append r.start r.size Q
-      ⨾ alone
-      ⨾ mono itself (
-          each_free (n - end_of r) (λ j. Q (end_of r + j))
-            λ j _.
-              if_wanted (in_range r (end_of r + j)) emp (P (end_of r + j))
-                λ h. absurd (grind_qf only h))
-      ⨾ each_append (end_of r) (n - end_of r) Q
-      ⨾ along {x = end_of r + (n - end_of r)} {y = n} (λ m. each_below m Q) omega
+  float_sized : (format : Format)
+      → IsValidTarget D.target
+      → float_size format % int_align D.target (float_size format) ≡ 0
+  float_sized format valid =
+      int_aligned valid (bits_type format) (float_size format)
+        (alignment_bounds (int_alignment (bits_type format))).2
 
-  one_merged : (Φ : Byte → Assertion) (x y : Byte) (a b : Bool)
-      → cond a (Φ x) emp ∗ cond b (Φ y) emp ⊢ cond (a || b) (Φ (cond a x y)) emp
-  one_merged Φ x y true b = first _
-  one_merged Φ x y false b = second _
+  pub scalar_regular : (ty : Ty) → IfAny Regular (scalar_layout D.target ty)
+  scalar_regular Ty.unit = record {
+    size_aligned = λ _. refl;
+    niche_aligned = no_niche_aligned 1;
+    gives_bytes = λ _ _. elim [ unit ↦ (_, refl, λ _. refl) | _ ↦ tt ];
+  }
+  scalar_regular Ty.bool = record {
+    size_aligned = λ _. refl;
+    niche_aligned = small_niche_aligned 1 (bool_layout D.target).niche.bytes omega;
+    gives_bytes = λ _ _. elim [
+      | bool c ↦ (_, refl, number_gives_bytes D.target.endianness 1 (cond c 1 0) no_provenance)
+      | _ ↦ tt
+    ];
+  }
+  scalar_regular (Ty.int ty) = record {
+    size_aligned =
+        λ valid. int_aligned valid ty (width ty / 8) (alignment_bounds (int_alignment ty)).2;
+    niche_aligned = no_niche_aligned (int_align D.target (width ty / 8));
+    gives_bytes = λ _ _. elim [
+      | int own n ↦
+          given_that (eqb_IntTy own ty && fits ty n)
+            (number_bytes D.target.endianness (width ty / 8) (to_bits ty n) no_provenance)
+            λ _. number_gives_bytes D.target.endianness (width ty / 8) (to_bits ty n) no_provenance
+      | _ ↦ tt
+    ];
+  }
+  scalar_regular (Ty.float format) = record {
+    size_aligned = float_sized format;
+    niche_aligned = no_niche_aligned (int_align D.target (float_size format));
+    gives_bytes = λ _ _. elim [
+      | Value.float own bits ↦
+          let pattern_of = pattern_bytes D.target format bits in
+          when_both (eqb_Format own format) pattern_of pattern_of λ _. pattern_gives format bits
+      | _ ↦ tt
+    ];
+  }
+  scalar_regular (Ty.maybe_nan format) = record {
+    size_aligned = float_sized format;
+    niche_aligned = no_niche_aligned (int_align D.target (float_size format));
+    gives_bytes = λ first nans. elim [
+      | Value.maybe_nan own (some bits) ↦
+          let unless = λ (is_nan : Bool). cond is_nan none (pattern_bytes D.target format bits) in
+          when_both (eqb_Format own format) (unless (nan_bits format bits))
+            (unless (nan_bits format bits))
+            λ _. elim (nan_bits format bits) as (λ b. AlsoGives (unless b) (unless b)) [
+              | true ↦ tt
+              | false ↦ pattern_gives format bits
+            ]
+      | Value.maybe_nan own none ↦
+          when_both (eqb_Format own format) (pattern_bytes D.target format (some_nan format first))
+            (pattern_bytes D.target format (some_nan format nans)) λ _. nan_gives format first nans
+      | _ ↦ tt
+    ];
+  }
+  scalar_regular Ty.raw_pointer = pointer_regular 0
+  scalar_regular Ty.non_null = pointer_regular 1
+  scalar_regular _ = tt
 
-  pub masked_merged : (n : ℕ) (Φ : ℕ → Byte → Assertion) (a b : ℕ → Bool) (x y : Bytes)
-      → masked n a (λ i. Φ i (x i)) ∗ masked n b (λ i. Φ i (y i))
-        ⊢ masked n (λ i. a i || b i) λ i. Φ i (mixed a x y i)
-  masked_merged n Φ a b x y = each_merged _ _ _ _ λ i _. one_merged (Φ i) (x i) (y i) (a i) (b i)
+  list_gives_bytes : (list : List Byte) → all is_byte list ≡ true → AreBytes (from_list list)
+  list_gives_bytes [] h i = refl
+  list_gives_bytes (b ∷ rest) h zero = (both_true D.target (is_byte b) _ h).0
+  list_gives_bytes (b ∷ rest) h (suc i) =
+      list_gives_bytes rest (both_true D.target (is_byte b) _ h).1 i
 
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  abbrev pub byte_of : (ℕ → Share) → Pointer → ℕ → Byte → Assertion
-  byte_of shares p i = byte_at (shares i) (offset_by p i)
+  pub maybe_uninit_regular :
+      (ty : Concrete) (inner : Layout) → Regular inner → Regular (maybe_uninit_layout ty inner)
+  maybe_uninit_regular ty inner regular = record {
+    size_aligned = regular.size_aligned;
+    niche_aligned = no_niche_aligned inner.align;
+    gives_bytes = λ _ _. elim [
+      | any_bytes own list ↦
+          let sized = eqb (length list) inner.size && all is_byte list in
+          when_both (same_type own ty) (only_if sized (from_list list))
+            (only_if sized (from_list list))
+            λ _.
+              given_that sized (from_list list)
+                λ h. list_gives_bytes list (both_true D.target (eqb (length list) inner.size) _ h).1
+      | _ ↦ tt
+    ];
+  }
 
-  abbrev pub some_bytes : (ℕ → Bool) → (ℕ → Share) → Pointer → (size : ℕ) → Bytes → Assertion
-  some_bytes mask shares p size b = masked size mask λ i. byte_of shares p i (b i)
+  pub overwritten_bytes :
+      (r : Range) (new old : Bytes) → AreBytes new → AreBytes old → AreBytes (overwrite r new old)
+  overwritten_bytes r new old p q i =
+      elim (in_range r i)
+        as (λ b. is_byte (elim b [ true ↦ new (i - r.start) | false ↦ old i ]) ≡ true) [
+          | true ↦ p (i - r.start)
+          | false ↦ q i
+        ]
 
-  pub same_bytes : (s t : ℕ → Share) (p : Pointer) (size : ℕ) (a b : Bytes)
-      → ((i : ℕ) → i < size → (s i ≡ t i) × (a i ≡ b i))
-      → bytes_with s p size a ⊢ bytes_with t p size b
-  same_bytes s t p size a b h = each_mono size _ _ λ i l.
-      along (λ q. byte_at q (offset_by p i) (a i)) (h i l).0 ⨾ along (byte_of t p i) (h i l).1
+  pub fields_give_bytes : (first nans : ℕ) (fields : List Field) (values : Values)
+      → All (λ (field : Field). Regular field.layout) fields
+      → AlsoGives (encode_fields first fields values) (encode_fields nans fields values)
+  fields_give_bytes _ _ [] no_values _ = (_, refl, λ _. refl)
+  fields_give_bytes first nans (field ∷ fields) (next_value v values) suited =
+      let own = λ (all : ℕ). all / 256 ^ field.offset in
+      let joined = overwrite (field_range field) in
+      let P =
+        λ (_ : Bytes). GivesBytes (encode_fields nans (field ∷ fields) (next_value v values)) in
+      if_bound P (field.layout.encode (own first) v) _ λ old e.
+        if_bound P (encode_fields first fields values) (λ tail. some (joined old tail))
+          λ _ f.
+            let head =
+              if_found (λ _. GivesBytes (field.layout.encode (own nans) v)) e
+                (suited.0.gives_bytes (own first) (own nans) v) in
+            let tail =
+              if_found (λ _. GivesBytes (encode_fields nans fields values)) f
+                (fields_give_bytes first nans fields values suited.1) in
+            (joined head.0 tail.0, λ j. bind (head.1 j) λ a. bind (tail.1 j) λ b. some (joined a b),
+              overwritten_bytes (field_range field) head.0 tail.0 head.2 tail.2)
+  fields_give_bytes _ _ _ _ _ = tt
 
-  pub bytes_out : (shares : ℕ → Share) (p : Pointer) (size : ℕ) (b : Bytes) (r : Range)
-      → end_of r ≤ size
-      → some_bytes (in_range r) shares p size b
-        ⊢ bytes_with
-            (λ j. shares (r.start + j))
-            (offset_by p r.start)
-            r.size
-            (from_offset r.start b)
-  bytes_out shares p size b r inside =
-      range_out size r (λ i. byte_of shares p i (b i)) inside
-      ⨾ each_mono r.size _ _ λ j _.
-        along (λ x. byte_at (shares (r.start + j)) x (b (r.start + j)))
-          (sym (offset_twice p r.start j))
+-- The fields have these types' layouts.
+abbrev pub Matches : (Concrete → Option Layout) → List Concrete → List Field → Type 0
+Matches f [] [] = Unit {0}
+Matches f (c ∷ types) (field ∷ fields) = (f c ≡ some field.layout) × Matches f types fields
+Matches _ _ _ = ⊥
 
-  pub bytes_in : (shares : ℕ → Share) (p : Pointer) (size : ℕ) (b : Bytes) (r : Range)
-      → end_of r ≤ size
-      → bytes_with (λ j. shares (r.start + j)) (offset_by p r.start) r.size b
-        ⊢ some_bytes (in_range r) shares p size λ i. b (i - r.start)
-  bytes_in shares p size b r inside =
-      each_mono r.size _ (λ j. byte_of shares p (r.start + j) (b (r.start + j - r.start)))
-        (λ j _.
-          along (λ x. byte_at (shares (r.start + j)) x (b j)) (offset_twice p r.start j)
-          ⨾ along {x = j} {y = r.start + j - r.start} (λ i. byte_of shares p (r.start + j) (b i))
-              omega)
-      ⨾ range_in size r (λ i. byte_of shares p i (b (i - r.start))) inside
-
-  pub bytes_are_alike : (s t : ℕ → Share) (p : Pointer) (size : ℕ) (a b : Bytes)
-      → bytes_with s p size a ∗ bytes_with t p size b ⊢ truth ((i : ℕ) → i < size → a i ≡ b i)
-  bytes_are_alike s t p zero a b = forget ⨾ give λ i l. absurd omega
-  bytes_are_alike s t p (suc n) a b = by do
-    from [ "a", "b" ]
-    last ← learn [ "a", "b" ] (mono (first _) (first _) ⨾ byte_agree _ _ _ _ _)
-    rest ← learn [ "a", "b" ] (mono (second _) (second _) ⨾ bytes_are_alike s t p n a b)
-    exact [] (
-        give λ i l. elim (ℕ_discrete n i) [
-          | yes e ↦ subst (λ j. a j ≡ b j) e last
-          | no e ↦ rest i omega
-        ])
-
-  pub byte_rejoin : (q : Share) (p : Pointer) (x y : Byte)
-      → byte_at (half q) p x ∗ byte_at (half q) p y ⊢ byte_at q p x
-  byte_rejoin q p x y = by do
-    from [ "x", "y" ]
-    e ← learn [ "y", "x" ] (byte_agree _ _ _ _ _)
-    exact [ "x", "y" ] (mono itself (along (byte_at (half q) p) e) ⨾ byte_join _ _ _)
-
-  -- Any smaller share can be taken from the whole, and put back.
-  pub byte_lend : (r : Share) (p : Pointer) (x : Byte)
-      → byte_at whole p x ⊢ byte_at r p x ∗ (byte_at r p x -∗ byte_at whole p x)
-  byte_lend whole p x = alone ⨾ mono itself (assuming _ _ _ drop_emp)
-  byte_lend (half r) p x =
-      byte_lend r p x
-      ⨾ mono (byte_split _ _ _) itself
-      ⨾ assoc _ _ _
-      ⨾ mono itself
-          (comm _ _ ⨾ assuming _ _ _ (assoc _ _ _ ⨾ mono itself (byte_join _ _ _) ⨾ applied _))
-
-  -- ---- Half of the bytes in a range, apart from the rest
-
-  abbrev pub thinned : Range → (ℕ → Share) → ℕ → Share
-  thinned r shares i = cond (in_range r i) (half (shares i)) (shares i)
-
-  thin_one : (q : Share) (p : Pointer) (x : Byte) (b : Bool)
-      → byte_at q p x ⊢ byte_at (cond b (half q) q) p x ∗ cond b (byte_at (half q) p x) emp
-  thin_one q p x true = byte_split _ _ _
-  thin_one q p x false = alone
-
-  thicken_one : (q : Share) (p : Pointer) (x y : Byte) (b : Bool)
-      → byte_at (cond b (half q) q) p x ∗ cond b (byte_at (half q) p y) emp ⊢ byte_at q p x
-  thicken_one q p x y true = byte_rejoin q p x y
-  thicken_one q p x y false = first _
-
-  mod _ (shares : ℕ → Share) (q : Share) (p : Pointer) (size : ℕ) (r : Range)
-      (inside : end_of r ≤ size) (even : (j : ℕ) → j < r.size → shares (r.start + j) ≡ q)
-      (b : Bytes) where
-    pub thin :
-        bytes_with shares p size b
-        ⊢ bytes_with (thinned r shares) p size b
-          ∗ bytes_with (λ _. half q) (offset_by p r.start) r.size (from_offset r.start b)
-    thin =
-        each_parted _ _ (λ i. byte_of (thinned r shares) p i (b i))
-          (λ i. cond (in_range r i) (byte_of (λ j. half (shares j)) p i (b i)) emp)
-          (λ i _. thin_one (shares i) (offset_by p i) (b i) (in_range r i))
-        ⨾ mono itself (
-            bytes_out (λ i. half (shares i)) p size b r inside
-            ⨾ same_bytes (λ j. half (shares (r.start + j))) (λ _. half q) (offset_by p r.start)
-                r.size (from_offset r.start b) (from_offset r.start b)
-                λ j l. (ap half (even j l), refl))
-
-    pub thicken : (other : Bytes)
-        → bytes_with (thinned r shares) p size b
-            ∗ bytes_with (λ _. half q) (offset_by p r.start) r.size other
-          ⊢ bytes_with shares p size b
-    thicken other =
-        mono itself (
-          same_bytes (λ _. half q) (λ j. half (shares (r.start + j))) (offset_by p r.start) r.size
-            other other (λ j l. (ap half (sym (even j l)), refl))
-          ⨾ bytes_in (λ i. half (shares i)) p size other r inside)
-        ⨾ each_merged _ _ _ _
-            λ i _. thicken_one (shares i) (offset_by p i) (b i) (other (i - r.start)) (in_range r i)
+abbrev pub VariantMatches :
+    (Concrete → Option Layout) → Option (List Concrete) → Option (List Field) → Type 0
+VariantMatches f (some types) (some fields) = Matches f types fields
+VariantMatches f none none = Unit {0}
+VariantMatches _ _ _ = ⊥

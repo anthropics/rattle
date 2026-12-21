@@ -1,7 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this macro's arguments or its expansion have a syntax error
+ --> format_arguments.rs:6:5
+  |
+6 |     println!("{a}", a = = x);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn main() {
-    let x = 1;
-    println!("{a}", a = = x);
-}
+found 1 error

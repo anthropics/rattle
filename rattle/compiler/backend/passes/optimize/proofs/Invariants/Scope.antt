@@ -2,40 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Scope {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+mod Table {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Left use tagged_left
+from Rattle.mir.contracts {𝓁} use bytes-Writer-read-Hidden
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Walks use AllTame, AllWhole
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use IsTyped, StatementIn
-from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped, NamesOnly, below
-from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
+from RattleLanguage.Options use repeat
 from native.List use get_elem?
-from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub scope-are_below : goal.scope-are_below-given {0}
-scope-are_below = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index local : ℕ)
-          → index < index-at
-          → get_elem? now.locals.now index ≡ Some local
-          → local < now.count;
+abbrev pub table-impl-Table-T-filled :
+    (generics : _) → goal.table-impl-Table-T-filled-given {0} generics
+table-impl-Table-T-filled generics = record {
+  loop-counter = λ now.
+      loops.Ranged now.counter-initial
+        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
+        λ counter-at. now.items ≡ repeat counter-at now.value;
 }
 
-abbrev pub scope-fits : goal.scope-fits-given {0}
-scope-fits = record {
-  loop-left = λ now.
-      let rest = tagged_left now.left in
-      let whole = body_of now.args.body in
-      record {
-        scoped : AllWhole (NamesOnly (below now.own.locals)) rest → IsScoped now.own.locals whole;
-        typed : AllWhole (StatementIn now.own.terms) rest → IsTyped now.own.terms whole;
-        tame : AllTame rest → IsTame now.args.depth whole;
-      };
+abbrev pub table-nth :
+    ⦃hidden-0 : bytes-Writer-read-Hidden⦄ (generics : _) → goal.table-nth-given {0} generics
+table-nth generics = record {
+  loop-list = λ now. get_elem? now.args.list now.args.index ≡ get_elem? now.list now.left;
 }

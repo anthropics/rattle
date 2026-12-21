@@ -1,251 +1,216 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a function returns.
+//! Calls on words.
 
-ghost { from Prim.Native.Nat use suc };
-ghost { from Rattle.mid.specs.Meaning use operand };
-ghost { from Rattle.mid.types use Base, Operand as Word };
-ghost { from Rattle.mir.specs.Meaning use operand_of, ty_of };
-ghost { from Rattle.o3_tracking.specs.Arguments use result_places };
-ghost { from Rattle.to_mid.specs.Internal.Calls use GivesBack };
+ghost { from Rattle.mid.types use Operand as Word };
+ghost { from Rattle.o3_graph.types use Target };
+ghost { from Rattle.object.types use symbol-Symbol as Symbol };
 ghost {
-  from Rattle.to_mid.specs.Internal.Calls.Invoking use IsRoom, Lends, SuitsResult, TakesResult
+  from Rattle.to_mid.specs.Internal.Builtins.Acting use
+    CallsForWord, CallsPlainly, DividesByCall, is_wide
 };
-ghost { from Rattle.to_mid.specs.Internal.Calls.Parameters use IsReturnedAs };
+ghost {
+  from Rattle.to_mid.specs.Internal.Calls use
+    CallsRowAs, CallsWithWords, Converts, ListsOperands, MakesCall, TakesRegisters
+};
+ghost { from Rattle.to_mid.specs.Internal.Calls.Usable use CanGive, CanSend };
+ghost { from Rattle.to_mid.specs.Internal.Code use Writes };
 ghost {
   from Rattle.to_mid.specs.Internal.Existing use
-    Grows, HasAnyAddress, HasRegister, HasValue, HasWords, IsSet as IsSet_, Knows, MakesAddress,
-    Stays, named_by
+    Calls, CallsFor, Grows, Has, HasRegisters, HasWords, IsSound, MakesWords
 };
-ghost { from Rattle.to_mid.specs.Internal.Locals use at_base };
-ghost { from Rattle.to_mid.specs.Internal.Moves use AddressesIn };
-ghost { from Rattle.to_mid.specs.Internal.Places use is_based };
-ghost { from Rattle.to_mid.specs.Internal.Shaped use HasLayout, IsSized };
-ghost { from Rattle.to_mid.specs.Internal.Statements use IsAtAnchor, LowersStatement };
-ghost { from Rattle.to_mid.specs.Internal.Words.Kinds use covers_slot };
-ghost { from Rattle.to_mid.types use value-Source as Source };
-ghost { from Rattle.x64_backend.specs.Meaning use passing_from };
-ghost { from Rattle.x64_backend.types use signature-Passing as Passing };
-ghost { use RattleLanguage.Syntax as Mir };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from std.List use map };
 
-use crate::builder::{Builder, Word, word};
+use crate::builder::{Builder, Word, number, word};
 use crate::call::arguments::Arguments;
-use crate::call::convention::{RESULT_ADDRESS, passing_in, result_locations};
-use crate::call::{convention, handing, plain, words};
-use crate::function::Lowering;
-use crate::pair::{is_slot, words_in};
-use crate::place::address;
-use crate::place::pieces::Zone;
-use crate::value::{Source, Value};
-use crate::{Declined, value};
-use ids::Class;
-use mid::{Addr, Base, Index, Reg, Term};
-use mir::{Local, Operand, Ty};
-use x64_backend::Passing;
+use crate::call::callees;
+use crate::call::convention::{FIRST_RESULT, class_at, passing_in, result_locations};
+use crate::call::handing::plain_arguments;
+use base::ItemId;
+use ids::{At, Class, Run};
+use machine::Float;
+use mid::{Inst, Reg};
+use o3_graph::Target;
+use object::{Runtime, Symbol};
 
-/// Where a callee is to write a local's value.
-pub(crate) fn room_for(out: &mut Builder, home: Value) -> Addr
-    requires { HasValue out.old home }
-    ensures value { IsRoom out.old out.new home result }
-    ensures exists { MakesAddress out.old out.new result }
+pub(crate) fn call_runtime(out: &mut Builder, routine: Runtime, words: &[Word]) -> Word
+    requires { HasWords out.old words.now × IsSound out.old }
+    ensures value {
+        CallsForWord out.old out.new (Target.Symbol (Symbol.Runtime routine)) words.now result
+    }
+    ensures exists { CallsFor out.old out.new result }
 {
-    match home.source {
-        Source::Memory(address) => address,
-        _ => out.allocate(home.size.max(1) as u64),
+    call_with_words(out, Target::Symbol(Symbol::Runtime(routine)), words)
+}
+
+/// No instruction gives the remainder of floats.
+pub(crate) fn float_remainder(out: &mut Builder, format: Float, left: Word, right: Word) -> Word
+    requires { Has out.old left × Has out.old right × IsSound out.old }
+    ensures value { DividesByCall out.old out.new format left right result }
+    ensures exists { CallsFor out.old out.new result }
+{
+    let first = out.in_class(Class::Int, left);
+    let second = out.in_class(Class::Int, right);
+    let which = number(is_wide(format));
+    call_runtime(out, Runtime::Remainder, &[first, second, which])
+}
+
+fn is_wide(format: Float) -> u64
+    ensures { result ≡ is_wide format }
+{
+    match format {
+        Float::F32 => 0,
+        Float::F64 => 1,
     }
 }
 
-pub(crate) fn lend(
+/// The words are in general registers.
+pub(crate) fn call_with_words(out: &mut Builder, target: Target, words: &[Word]) -> Word
+    requires { HasWords out.old words.now × IsSound out.old }
+    ensures value { CallsForWord out.old out.new target words.now result }
+    ensures exists { CallsFor out.old out.new result }
+{
+    let arguments = plain_arguments(words);
+    let answer = out.fresh(Class::Int);
+    call_row(
+        out,
+        target,
+        arguments.locations.as_slice(),
+        &[FIRST_RESULT],
+        words,
+        &[answer],
+        false,
+    );
+    word(answer)
+}
+
+pub(crate) fn call_for_effect(out: &mut Builder, target: Target, words: &[Word])
+    requires { HasWords out.old words.now × IsSound out.old }
+    ensures value { Writes out.old out.new (CallsPlainly target words.now [] []) }
+    ensures exists { Calls out.old out.new }
+{
+    let arguments = plain_arguments(words);
+    let locations = arguments.locations.as_slice();
+    call_row(out, target, locations, &[], words, &[], false);
+}
+
+/// Gives the words that come back, each in a new register.
+pub(crate) fn call(
     out: &mut Builder,
-    arguments: &mut Arguments,
-    passing: Passing,
-    home: Value,
-) -> Option<Addr>
-    requires { HasValue out.old home × HasWords out.old arguments.old.words }
+    target: Target,
+    arguments: &Arguments,
+    returned: &[At],
+) -> Vec<Word>
+    requires exist { HasWords out.old arguments.now.words × IsSound out.old }
+    requires places { CanSend arguments.now.locations × CanGive returned.now }
     ensures value {
-        Lends out.old out.new arguments.old arguments.new (passing_from passing) home result
+        MakesCall out.old out.new target arguments.now.locations returned.now
+          arguments.now.words result
     }
-    ensures exists {
-        Grows out.old out.new
-        × HasWords out.new arguments.new.words
-        × HasAnyAddress out.new result
-    }
+    ensures count { length result ≡ length returned.now }
+    ensures exists { Calls out.old out.new × HasWords out.new result }
 {
-    let Passing::Address = passing else {
-        return None;
-    };
-    let address = room_for(out, home);
-    let pointer = address::pointer(out, address);
-    arguments.add_at(RESULT_ADDRESS, pointer);
-    Some(address)
+    let operands = in_classes(out, arguments.locations.as_slice(), &arguments.words);
+    let registers = fresh_for(out, returned);
+    call_row(
+        out,
+        target,
+        arguments.locations.as_slice(),
+        returned,
+        &operands,
+        &registers,
+        false,
+    );
+    words_of(&registers)
 }
 
-pub(crate) fn take(pass: &mut Lowering<'_>, local: Local, room: Option<Addr>, words: &[Word])
-    requires {
-        IsSet_ pass.old
-        × HasWords pass.old.out words.now
-        × HasAnyAddress pass.old.out room
-        × Knows pass.old (suc local)
-        × (length words.now ≤ 7)
-    }
-    ensures value { TakesResult pass.old pass.new local room words.now }
-    ensures exists { Stays pass.old pass.new }
-{
-    let Some(address) = room else {
-        return pass.set_words(local, words);
-    };
-    let home = pass.home(local);
-    if let Source::Memory(_) = home.source {
-        return;
-    }
-    pass.set(local, Value::new(Source::Memory(address), home.size));
-}
-
-pub(crate) fn suits(passing: Passing, size: u32) -> bool
-    ensures { IsTrue result → SuitsResult (passing_from passing) size }
-{
-    match passing {
-        Passing::Nothing => size == 0,
-        Passing::ManyWords(count) => size <= 8 * count.min(7) as u32,
-        _ => handing::suits(passing, size as u64),
-    }
-}
-
-pub(crate) fn returning(pass: &Lowering<'_>, ty: Ty) -> Passing
-    requires { HasLayout pass.now.layouts.now ty }
-    ensures slot { covers_slot pass.now.layouts.now (ty_of ty) ≡ true → result ≢ Passing.Address }
-    ensures passed { IsReturnedAs pass.now.layouts.now ty (passing_from result) }
-{
-    if is_slot(pass.layouts, ty) {
-        return passing_in(words_in(pass.layouts, ty));
-    }
-    convention::direct_result(pass, pass.shape(ty))
-}
-
-pub(crate) fn return_value<level l>(pass: &mut Lowering<'_>, operand: Operand)
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by operand) × IsSized pass.old operand }
-    ensures value { LowersStatement pass.old pass.new (Mir.return (operand_of operand)) }
-    ensures exists { Stays pass.old pass.new }
-{
-    if !plain::return_value(pass, operand) {
-        return_any(pass, operand);
-    }
-}
-
-fn return_any<level l>(pass: &mut Lowering<'_>, operand: Operand)
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by operand) × IsSized pass.old operand }
-    ensures value { LowersStatement pass.old pass.new (Mir.return (operand_of operand)) }
-    ensures exists { Stays pass.old pass.new }
-{
-    match pass.result_address {
-        Some(address) => return_by_address(pass, address, operand),
-        None => return_in_registers(pass, operand),
-    }
-}
-
-fn return_by_address<level l>(pass: &mut Lowering<'_>, address: Reg, operand: Operand)
-where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old
-        × HasRegister pass.old.out address
-        × Knows pass.old (named_by operand)
-        × IsSized pass.old operand
-    }
+fn call_row(
+    out: &mut Builder,
+    target: Target,
+    parameters: &[At],
+    returned: &[At],
+    operands: &[Word],
+    registers: &[Reg],
+    leaves: bool,
+)
+    requires exist { HasWords out.old operands.now × IsSound out.old }
+    requires places { CanSend parameters.now × CanGive returned.now }
     ensures value {
-        pass.old.result_address ≡ Some address
-        → LowersStatement pass.old pass.new (Mir.return (operand_of operand))
+        Writes out.old out.new
+          (CallsRowAs leaves target parameters.now returned.now operands.now registers.now)
     }
-    ensures exists { Stays pass.old pass.new }
+    ensures exists { Calls out.old out.new }
 {
-    let value = pass.value(operand);
-    let to = place_for(pass, address, value);
-    value::write(&mut pass.out, to, value);
-    let values = pass.out.list_words(&[]);
-    pass.out.end(Term::Return { values });
+    let callee = callees::callee_as(out, target, parameters, returned, leaves);
+    let args = out.list_words(operands);
+    let results = out.list_registers(registers);
+    out.push(Inst::Call {
+        callee,
+        args,
+        results,
+    });
 }
 
-/// A value that is in the result's place names it as its home does, so that nothing is copied.
-fn place_for(pass: &mut Lowering<'_>, address: Reg, value: Value) -> Addr
-    requires { IsSet_ pass.old × HasRegister pass.old.out address × HasValue pass.old.out value }
-    ensures value {
-        AddressesIn pass.old.out pass.new.out result (λ _ regs. operand regs (Word.Reg address))
-        ⊎ ((pass.new.out ≡ pass.old.out) × IsAtAnchor pass.old value result)
-    }
-    ensures based { is_based result ≡ true }
-    ensures same { pass.new ≡ record pass.old { out = pass.new.out } }
-    ensures exists { MakesAddress pass.old.out pass.new.out result }
+/// Puts each word in a register of its location's class.
+pub(crate) fn in_classes(out: &mut Builder, locations: &[At], words: &[Word]) -> Vec<Word>
+    requires { HasWords out.old words.now × (length locations.now ≡ length words.now) }
+    ensures converts { Converts out.old out.new words.now result }
+    ensures count { length result ≡ length locations.now }
+    ensures exists { MakesWords out.old out.new result }
 {
-    match at_anchor(pass.zone, value) {
-        Some(home) => home,
-        None => address::at(&mut pass.out, word(address)),
+    let mut operands = Vec::new();
+    for index in 0..words.len() {
+        operands.push(out.in_class(class_at(locations[index]), words[index]));
     }
+    operands
 }
 
-fn at_anchor(zone: Zone, value: Value) -> Option<Addr>
-    ensures {
-        IfSome result λ home.
-          (0 < zone.room)
-          × (home ≡ at_base (Base.Reg zone.anchor) 0)
-          × (value.source ≡ Source.Memory home)
-    }
+pub(crate) fn list_operands(out: &mut Builder, locations: &[At], words: &[Word]) -> Run
+    requires { HasWords out.old words.now × (length locations.now ≡ length words.now) }
+    ensures value { ListsOperands out.old out.new words.now (length locations.now) result }
+    ensures exists { Grows out.old out.new }
 {
-    let Source::Memory(home) = value.source else {
-        return None;
-    };
-    match (home.base, home.index) {
-        (Base::Reg { reg }, Index::None)
-            if zone.room > 0 && reg.id == zone.anchor.id && home.disp == 0 => { Some(home) }
-        _ => None,
-    }
+    let operands = in_classes(out, locations, words);
+    out.list_words(&operands)
 }
 
-fn give_back(out: &mut Builder, passing: Passing, value: Value) -> Vec<Word>
-    requires { HasValue out.old value × (passing ≢ Passing.Address) }
-    ensures value { GivesBack out.old out.new (passing_from passing) value result }
-    ensures count { length result ≡ length (result_places (passing_from passing)) }
-    ensures exists { Grows out.old out.new × HasWords out.new result }
+fn fresh_for(out: &mut Builder, locations: &[At]) -> Vec<Reg>
+    ensures value { TakesRegisters out.old out.new (length locations.now) result }
+    ensures exists { Grows out.old out.new × HasRegisters out.new result }
 {
-    match passing {
-        Passing::Nothing => Vec::new(),
-        Passing::Word => vec![value::read(out, value, Class::Int)],
-        Passing::Float => vec![handing::float_word(out, value)],
-        Passing::TwoWords => {
-            let both = value::read_long(out, value);
-            vec![both.low, both.high]
-        }
-        Passing::ManyWords(count) => value::read_words(out, value, count.min(7) as u32),
-        Passing::Address => unreachable!(),
+    let mut registers = Vec::new();
+    for &location in locations {
+        registers.push(out.fresh(class_at(location)));
     }
+    registers
 }
 
-fn return_in_registers<level l>(pass: &mut Lowering<'_>, operand: Operand)
-where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by operand) × IsSized pass.old operand }
-    ensures value {
-        pass.old.result_address ≡ None
-        → LowersStatement pass.old pass.new (Mir.return (operand_of operand))
-    }
-    ensures exists { Stays pass.old pass.new }
+pub(crate) fn words_of(registers: &[Reg]) -> Vec<Word>
+    ensures { result ≡ map Word.Reg registers.now }
 {
-    let passing = convention::direct_result(pass, pass.shape_of(operand));
-    if let Passing::Address = passing {
-        return pass.out.declined = Some(Declined::IllTyped);
+    let mut words = Vec::new();
+    for &each in registers {
+        words.push(word(each));
     }
-    let value = pass.value(operand);
-    let results = give_back(&mut pass.out, passing, value);
-    let values = words::list_operands(&mut pass.out, &result_locations(passing), &results);
-    pass.out.end(Term::Return { values });
+    words
+}
+
+/// Calls a function whose words all travel in general registers, or on the stack.
+pub(crate) fn call_function(
+    out: &mut Builder,
+    id: ItemId,
+    words: &[Word],
+    returned: &[Reg],
+    leaves: bool,
+)
+    requires { HasWords out.old words.now × IsSound out.old }
+    ensures value { Writes out.old out.new (CallsWithWords leaves id words.now returned.now) }
+    ensures exists { Calls out.old out.new }
+{
+    let arguments = plain_arguments(words);
+    let results = result_locations(passing_in(returned.len() as u64));
+    let target = Target::Symbol(Symbol::Function(id));
+    let locations = arguments.locations.as_slice();
+    call_row(out, target, locations, &results, words, returned, leaves);
 }

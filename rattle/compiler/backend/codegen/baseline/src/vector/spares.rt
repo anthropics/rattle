@@ -1,261 +1,267 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Spare locals. A vector's spare holds one of its lanes, so that the code for scalars can work on it.
+//! A scalar that is gathered from a vector's lanes.
 
-ghost { from Rattle.mir.specs.Items use generics_of };
-ghost { from Rattle.mir.specs.Meaning use term_of, ty_of };
-ghost { from Rattle.x64_backend.specs.Meaning use repr_from };
-ghost {
-  from Rattle.x64_backend.specs.Frames.Spares use
-    AreKept, AreScopeSpares, AreSpares, AreVectors, IsLaneOf, IsSpare, LacksSpares, MakesLanes
-};
-ghost {
-  from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanes use HasLanes, IsLane, ShowsLanes
-};
-ghost { from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of };
-ghost { use RattleLanguage.Syntax };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from std.List use List as Items, map };
+ghost { from Rattle.mir.specs.Meaning use binary_op_of, mask_of, operand_of };
+ghost { from Rattle.x64_backend.specs.Emits use Emits, EmitsUsing, Settles };
+ghost { from Rattle.x64_backend.specs.Meaning use repr_from, scalar_from };
+ghost { from Rattle.x64_backend.specs.Statements.Vectors use AddBit, AddLane, AddPair };
+ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan };
+ghost { from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use EachLane };
+ghost { use Rattle.x64_refinement.specs.Internal.Intrinsic.Vector as spec };
+ghost { from RattleLemmas.Results use OnOk };
 
-use crate::frame::Repr;
-use layout::{Kind, Layouts};
-use mir::{Function, Generics, IntTy, List, Term, Ty};
+use crate::codegen::Codegen;
+use crate::frame::{Repr, Scalar};
+use crate::long::Long;
+use crate::long::values::is_long;
+use crate::refusal::Refusal;
+use crate::vector::lanes::{Lanes, end_lanes, fetch, lane_repr, start_lanes, test_mask, vector_in};
+use assembler::Instruction::*;
+use assembler::Register::*;
+use assembler::Source::{Imm, Mem};
+use assembler::{Address, AluOp, ShiftOp};
+use mir::{BinaryOp, IntTy, Local, Mask, Operand};
 
-/// A term that is a vector type.
-#[derive(Clone, Copy)]
-pub struct VectorTerm {
-    /// Its place among the terms, which come after the generic parameters.
-    pub position: usize,
-    pub lane: Ty,
-}
-
-/// A type for each local's spare. A spare of type `()` is unused.
-pub fn spare_types(function: &Function<'_>, layouts: &Layouts<'_>) -> Vec<Ty>
+pub fn to_bitmask(pass: &mut Codegen<'_>, target: Local, source: Operand) -> Result<(), Refusal>
     ensures {
-        AreSpares
-          (shapes_of layouts.now)
-          (generics_of function.now.generics)
-          (map ty_of function.now.parameters ++ map ty_of function.now.variables)
-          (map ty_of result)
+        OnOk result (
+          EmitsUsing pass.old pass.new
+            (λ plan. spec.ToBitmask plan pass.old.depth target (operand_of source)))
     }
 {
-    let generics = &function.generics;
-    let vectors = vector_terms(generics);
-    let mut spare = Vec::new();
+    let from = vector_in(pass, source)?;
+    let mask = mask_for(lane_repr(pass, from)?, source);
 
-    add_spares(
-        &mut spare,
-        function.parameters.clone(),
-        &vectors,
-        generics,
-        layouts,
-    );
-    add_spares(
-        &mut spare,
-        function.variables.clone(),
-        &vectors,
-        generics,
-        layouts,
-    );
-    spare
+    let lanes = start_lanes(pass, from)?;
+    pass.emit(Mov(Rax, Imm(0)));
+    let total = pass.spill(Rax)?;
+    add_bits(pass, lanes, total, mask)?;
+    pass.emit(Mov(Rax, Mem(total)));
+    pass.store_scalar(target)?;
+    Ok(())
 }
 
-/// The same inside a scope. The `count` locals from outside keep theirs.
-pub fn scope_spare_types(
-    outer: &[Ty],
-    count: u32,
-    variables: List<'_, Ty>,
-    generics: &Generics<'_>,
-    layouts: &Layouts<'_>,
-) -> Vec<Ty>
+fn mask_for(lane: Repr, source: Operand) -> Mask
     ensures {
-        AreScopeSpares
-          (shapes_of layouts.now)
-          (generics_of generics.now)
-          (map ty_of outer.now)
-          count
-          (map ty_of variables)
-          (map ty_of result)
+        (plan : Plan) → mask_of result ≡ spec.mask_for plan (repr_from lane) (operand_of source)
     }
 {
-    let vectors = vector_terms(generics);
-    let mut more = Vec::new();
-    add_spares(&mut more, variables, &vectors, generics, layouts);
-
-    let mut spare = kept_spares(outer, count);
-    spare.extend_from_slice(&more);
-    spare
+    match lane {
+        Repr::Scalar(Scalar::Bool) => Mask::TrueLanes(source),
+        _ => Mask::TopBits(source),
+    }
 }
 
-fn kept_spares(outer: &[Ty], count: u32) -> Vec<Ty>
-    ensures { AreKept (map ty_of outer.now) count (map ty_of result) }
-{
-    let mut kept = outer.to_vec();
-    kept.resize(count as usize, Ty::Unit);
-    kept
-}
-
-fn add_spares(
-    spare: &mut Vec<Ty>,
-    types: List<'_, Ty>,
-    vectors: &[VectorTerm],
-    generics: &Generics<'_>,
-    layouts: &Layouts<'_>,
-)
-    requires { AreVectors (generics_of generics.now) vectors.now }
+fn add_bits(pass: &mut Codegen<'_>, lanes: Lanes, total: Address, mask: Mask) -> Result<(), Refusal>
     ensures {
-        (all rest : Items Syntax.Ty)
-        → LacksSpares
-            (shapes_of layouts.now)
-            (generics_of generics.now)
-            all
-            (map ty_of spare.old)
-            (map ty_of types ++ rest)
-        → LacksSpares
-            (shapes_of layouts.now)
-            (generics_of generics.now)
-            all
-            (map ty_of spare.new)
-            rest
+        OnOk result (
+          Emits pass.old pass.new
+            (λ plan. EachLane lanes.depth (AddBit plan lanes.depth total (mask_of mask))))
     }
 {
-    for ty in types {
-        spare.push(spare_type(ty, vectors, generics, layouts));
-    }
+    let start = pass.fresh_label();
+    let to_start = start.label();
+
+    pass.bind_label(start);
+    test_mask(pass, lanes, mask)?;
+    pass.emit(Mov(Rcx, Mem(lanes.index)));
+    pass.emit(Shift(ShiftOp::Shl, Rax));
+    pass.emit(Alu(AluOp::Or, Rax, Mem(total)));
+    pass.store(total, Rax);
+    end_lanes(pass, lanes, to_start);
+    Ok(())
 }
 
-fn spare_type(ty: Ty, vectors: &[VectorTerm], generics: &Generics<'_>, layouts: &Layouts<'_>) -> Ty
-    requires { AreVectors (generics_of generics.now) vectors.now }
-    ensures { IsSpare (shapes_of layouts.now) (generics_of generics.now) (ty_of ty) (ty_of result) }
+pub fn fold(
+    pass: &mut Codegen<'_>,
+    target: Local,
+    op: BinaryOp,
+    start: Operand,
+    source: Operand,
+) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          EmitsUsing pass.old pass.new (λ plan.
+            spec.Fold plan pass.old.depth target
+              (binary_op_of op)
+              (operand_of start)
+              (operand_of source)))
+    }
 {
-    let Some(lane) = lane_of(ty, vectors, generics, layouts) else {
-        return Ty::Unit;
-    };
-    if is_lane(Repr::of(lane, layouts), layouts) {
-        lane
+    if is_long(pass, pass.operand_repr(start)?) {
+        fold_pairs(pass, target, op, start, source)?;
     } else {
-        Ty::Unit
+        fold_words(pass, target, op, start, source)?;
     }
+    Ok(())
 }
 
-fn lane_of(
-    ty: Ty,
-    vectors: &[VectorTerm],
-    generics: &Generics<'_>,
-    layouts: &Layouts<'_>,
-) -> Option<Ty>
-    requires { AreVectors (generics_of generics.now) vectors.now }
+fn fold_words(
+    pass: &mut Codegen<'_>,
+    target: Local,
+    op: BinaryOp,
+    start: Operand,
+    source: Operand,
+) -> Result<(), Refusal>
     ensures {
-        IfSome result λ lane.
-          IsLaneOf (shapes_of layouts.now) (generics_of generics.now) (ty_of ty) (ty_of lane)
+        OnOk result (
+          EmitsUsing pass.old pass.new (λ plan.
+            spec.FoldWords plan pass.old.depth target
+              (binary_op_of op)
+              (operand_of start)
+              (operand_of source)))
     }
 {
-    match lane_type(ty, vectors, generics) {
-        Some(lane) => Some(lane),
-        None => shown_lane(ty, layouts),
-    }
+    let from = vector_in(pass, source)?;
+    let scalar = pass.operand_repr(start)?.expect_scalar()?;
+    check_kind(pass, op, scalar)?;
+
+    let lanes = start_lanes(pass, from)?;
+    pass.load_scalar(Rax, start)?;
+    let total = pass.spill(Rax)?;
+    add_lanes(pass, lanes, total, op, scalar, source)?;
+    pass.emit(Mov(Rax, Mem(total)));
+    pass.store_scalar(target)?;
+    Ok(())
 }
 
-/// For a vector that its term doesn't spell out, such as a witness's associated type.
-fn shown_lane(ty: Ty, layouts: &Layouts<'_>) -> Option<Ty>
-    ensures { IfSome result λ lane. ShowsLanes (shapes_of layouts.now) (ty_of ty) (ty_of lane) }
-{
-    let whole = layouts.shape(ty)?;
-    let Kind::Simd(_) = layouts.kind(whole) else {
-        return None;
-    };
-    let element = layouts.element(whole)?;
-    let Kind::Scalar(lane) = layouts.kind(element) else {
-        return None;
-    };
-    if layouts.shape(lane)? == element {
-        Some(lane)
-    } else {
-        None
-    }
-}
-
-/// Whether the layouts say that it is a vector.
-#[inline(always)]
-pub fn shows_lanes(repr: Repr, layouts: &Layouts<'_>) -> bool {
-    match repr {
-        Repr::Fixed(_, shape) => matches!(layouts.kind(shape), Kind::Simd(_)),
-        Repr::Open(term) => shown_lane(Ty::Term(term), layouts).is_some(),
-        Repr::Unit | Repr::Scalar(_) => false,
-    }
-}
-
-pub fn name_vectors<'a>(terms: List<'a, Term<'a>>) -> bool {
-    for term in terms {
-        if matches!(term, Term::Simd(..) | Term::FixedSimd(..)) {
-            return true;
-        }
-    }
-    false
-}
-
-/// No spares take more room than these.
-pub fn widest_spares(count: usize) -> Vec<Ty> {
-    let mut spare = Vec::new();
-    spare.resize(count, Ty::Int(IntTy::U128));
-    spare
-}
-
-fn is_lane(repr: Repr, layouts: &Layouts<'_>) -> bool
-    ensures { result ≡ true → IsLane (shapes_of layouts.now) (repr_from repr) }
-{
-    match repr {
-        Repr::Scalar(_) => true,
-        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => repr.is_long(layouts),
-    }
-}
-
-/// A term's parts are earlier terms, so one pass finds every vector.
-fn vector_terms(generics: &Generics<'_>) -> Vec<VectorTerm>
-    ensures { AreVectors (generics_of generics.now) result }
-{
-    let mut vectors = Vec::new();
-    let mut terms = generics.terms.clone();
-    let count = terms.len();
-
-    while let Some(term) = terms.next() {
-        let position = count - terms.len() - 1;
-        if let Some(lane) = lane_of_term(term, &vectors, generics) {
-            vectors.push(VectorTerm { position, lane });
-        }
-    }
-    vectors
-}
-
-fn lane_of_term(term: Term<'_>, earlier: &[VectorTerm], generics: &Generics<'_>) -> Option<Ty>
-    requires { AreVectors (generics_of generics.now) earlier.now }
+/// A total of 128 bits is kept in the target.
+fn fold_pairs(
+    pass: &mut Codegen<'_>,
+    target: Local,
+    op: BinaryOp,
+    start: Operand,
+    source: Operand,
+) -> Result<(), Refusal>
     ensures {
-        IfSome result
-          λ lane. MakesLanes (generics_of generics.now) (term_of term) (ty_of lane)
+        OnOk result (
+          EmitsUsing pass.old pass.new (λ plan.
+            spec.FoldPairs plan pass.old.depth target
+              (binary_op_of op)
+              (operand_of start)
+              (operand_of source)))
     }
 {
-    match term {
-        Term::Simd(lane, _) => Some(Ty::Term(lane)),
-        Term::FixedSimd(lane, _) => Some(lane),
-        Term::Type(ty) => lane_type(ty, earlier, generics),
-        _ => None,
+    let from = vector_in(pass, source)?;
+    if !keeps_kind(op, Scalar::Int(IntTy::U64)) {
+        pass.unproved()?;
+        return compare_lane(pass, target, op, start, from);
     }
+    let Some(long) = pass.as_long(pass.operand_repr(Operand::Copy(target))?) else {
+        return Err(Refusal::IllTyped);
+    };
+
+    let lanes = start_lanes(pass, from)?;
+    pass.load_long(Rax, Rdx, start)?;
+    pass.store_long(target)?;
+    add_pairs(pass, lanes, target, op, long, source)?;
+    Ok(())
 }
 
-fn lane_type(ty: Ty, vectors: &[VectorTerm], generics: &Generics<'_>) -> Option<Ty>
-    requires { AreVectors (generics_of generics.now) vectors.now }
-    ensures { IfSome result λ lane. HasLanes (generics_of generics.now) (ty_of ty) (ty_of lane) }
+fn keeps_kind(op: BinaryOp, scalar: Scalar) -> bool
+    ensures { result ≡ spec.keeps_kind (binary_op_of op) (scalar_from scalar) }
 {
-    let Ty::Term(term) = ty else {
-        return None;
-    };
-    let position = term.checked_sub(generics.parameter_count)?;
-
-    for vector in vectors {
-        if vector.position == position as usize {
-            return Some(vector.lane);
-        }
+    if let Scalar::Bool = scalar {
+        return true;
     }
-    None
+    !matches!(
+        op,
+        BinaryOp::Eq
+            | BinaryOp::Ne
+            | BinaryOp::Lt
+            | BinaryOp::Le
+            | BinaryOp::Gt
+            | BinaryOp::Ge
+            | BinaryOp::ThreeWay
+    )
+}
+
+/// A comparison of words takes the same code, which has no proof.
+fn check_kind(pass: &Codegen<'_>, op: BinaryOp, scalar: Scalar) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          pass.now.proved_only ≡ true
+          → spec.keeps_kind (binary_op_of op) (scalar_from scalar) ≡ true)
+    }
+{
+    if !keeps_kind(op, scalar) {
+        pass.unproved()?;
+    }
+    Ok(())
+}
+
+fn add_lanes(
+    pass: &mut Codegen<'_>,
+    lanes: Lanes,
+    total: Address,
+    op: BinaryOp,
+    scalar: Scalar,
+    source: Operand,
+) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          Emits pass.old pass.new (λ plan. EachLane lanes.depth (
+            AddLane plan lanes.depth total
+              (binary_op_of op)
+              (scalar_from scalar)
+              (operand_of source))))
+    }
+{
+    let start = pass.fresh_label();
+    let to_start = start.label();
+
+    pass.bind_label(start);
+    let lane = fetch(pass, lanes, source)?;
+    pass.emit(Mov(Rax, Mem(total)));
+    pass.binary(op, scalar, lane)?;
+    pass.store(total, Rax);
+    end_lanes(pass, lanes, to_start);
+    Ok(())
+}
+
+fn add_pairs(
+    pass: &mut Codegen<'_>,
+    lanes: Lanes,
+    target: Local,
+    op: BinaryOp,
+    long: Long,
+    source: Operand,
+) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          EmitsUsing pass.old pass.new (λ plan. EachLane lanes.depth (
+            AddPair plan lanes.depth pass.old.depth target
+              (binary_op_of op)
+              long.signed
+              (operand_of source))))
+    }
+{
+    let start = pass.fresh_label();
+    let to_start = start.label();
+
+    pass.bind_label(start);
+    let lane = fetch(pass, lanes, source)?;
+    pass.long_binary(op, long, Operand::Copy(target), lane)?;
+    pass.store_long(target)?;
+    end_lanes(pass, lanes, to_start);
+    Ok(())
+}
+
+/// The result is narrower than the start, so the vector has a single lane.
+fn compare_lane(
+    pass: &mut Codegen<'_>,
+    target: Local,
+    op: BinaryOp,
+    start: Operand,
+    from: Local,
+) -> Result<(), Refusal>
+    ensures { OnOk result (Settles pass.old pass.new) }
+{
+    let lanes = start_lanes(pass, from)?;
+    let lane = fetch(pass, lanes, Operand::Copy(from))?;
+
+    pass.any_binary(op, pass.operand_repr(start)?, start, lane)?;
+    pass.store_long(target)
 }

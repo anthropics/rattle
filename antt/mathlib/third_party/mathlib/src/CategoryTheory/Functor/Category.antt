@@ -1,753 +1,348 @@
--- Copyright (c) 2017 Kim Morrison. All rights reserved.
+-- Copyright (c) 2018 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Tim Baumann, Stephen Morgan, Kim Morrison, Floris van Doorn
+-- Authors: Kim Morrison, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of functors and natural transformations between two fixed categories.
+-- # The constant functor
 --
--- We provide the category structure on `𝒞 ⥤ 𝒟`, with morphisms the natural transformations.
+-- `const J : 𝒞 ⥤ (𝒥 ⥤ 𝒞)` is the functor that sends an object `X : C` to the functor `𝒥 ⥤ 𝒞`
+-- sending every object in `J` to `X`, and every morphism to `𝟙ᶜ X`.
 --
--- At the end of the file, we provide the left and right unitors, and the associator, for functor
--- composition.
+-- When `J` is nonempty, `const` is faithful.
 --
--- ## Universes
---
--- If `C` and `D` are both small categories at the same universe level,
--- this is another small category at that level.
--- However if `C` and `D` are both large categories at the same universe level,
--- this is a small category at the next higher level.
+-- We have `(const J).obj X ⋙ F ≅ (const J).obj (F.obj X)` for any `F : 𝒞 ⥤ 𝒟`.
 
+use mathlib.Basic.Nonempty.Classical
+from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Epi, Mono,
-    cancel_Epi, cancel_Mono, 𝟙ᶜ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    CategoryStruct-to_quiver, 𝟙ᶜ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Epi
-use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.Functor.Basic use Functor-coded, 𝟭, ◌$₁◌, ◌⋙◌, ◌⥤◌
-from mathlib.CategoryTheory.Iso use IsIso, Iso, ◌≅⟨◌⟩◌
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.NatTrans use NatTrans, NatTrans-coded
+from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⋙◌, ◌⥤◌
+from mathlib.CategoryTheory.Functor.Category use Functor-category, 𝟙ᶠ, ◌≅ᶠ◌, ◌⟹◌, ◌⥤ᶜ◌
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.NatTrans.NatTrans use mk as NatTrans-mk
+from mathlib.CategoryTheory.Opposites use
+    Category-opposite, CategoryStruct-opposite, unop-id-op, ◌ᵒᵖᶜ
 from mathlib.Combinatorics.Quiver.Basic use
-    Quiver-Hom, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌⟶q⟨◌⟩◌
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast
 use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Base use basics, class_codes
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, enc, fun_ext, in_all₃, in_eq, law, out_eq, refl, sym, Π_encodes, ⇑, ⇓,
-    ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id, mk
-pub mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id-map, inv-hom-id-map
-pub mod NatTrans where
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use mk
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use ext, id, naturality, vcomp
+    Coded, Nonempty, enc, fun_ext, in_all₃, in_eq, in_refl, law, out_eq, refl, ⇑, ⇓, ◌≐◌, ◌≡◌
 
 pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ where
-    pub category-id-comp :
-        (X Y : 𝒞 ⥤ 𝒟) (f : X ⟶q⟨ Quiver.mk (λ (F G : 𝒞 ⥤ 𝒟). ⟨ NatTrans F G ⟩) ⟩ Y)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-              id = λ F. ⇑ (NatTrans.id F);
-              comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-            }⦄
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-                id = λ F. ⇑ (NatTrans.id F);
-                comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-              }⦄
-              X)
-            f
-          ≐ f
-    unfolding CategoryStruct-comp CategoryStruct-id
-    category-id-comp x x' x'' =
-        in_eq (ap (λ (x : NatTrans x x'). ⇑ x) (NatTrans.ext (fun_ext λ _. Category.id-comp _)))
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id, mk
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
+  pub from mathlib.CategoryTheory.Opposites.Functor use left_op, op
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whiskering_left, whiskering_right
 
-    pub category-comp-id :
-        (X Y : 𝒞 ⥤ 𝒟) (f : X ⟶q⟨ Quiver.mk (λ (F G : 𝒞 ⥤ 𝒟). ⟨ NatTrans F G ⟩) ⟩ Y)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-              id = λ F. ⇑ (NatTrans.id F);
-              comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-            }⦄
-            f
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-                id = λ F. ⇑ (NatTrans.id F);
-                comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-              }⦄
-              Y)
-          ≐ f
-    unfolding CategoryStruct-comp CategoryStruct-id
-    category-comp-id x x' x'' =
-        in_eq (ap (λ (x : NatTrans x x'). ⇑ x) (NatTrans.ext (fun_ext λ _. Category.comp-id _)))
-
-    pub category-assoc :
-        (W X Y Z : 𝒞 ⥤ 𝒟) (f : W ⟶q⟨ Quiver.mk (λ (F G : 𝒞 ⥤ 𝒟). ⟨ NatTrans F G ⟩) ⟩ X)
-        (g : X ⟶q⟨ Quiver.mk (λ (F G : 𝒞 ⥤ 𝒟). ⟨ NatTrans F G ⟩) ⟩ Y)
-        (h : Y ⟶q⟨ Quiver.mk (λ (F G : 𝒞 ⥤ 𝒟). ⟨ NatTrans F G ⟩) ⟩ Z)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-              id = λ F. ⇑ (NatTrans.id F);
-              comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-            }⦄
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-                id = λ F. ⇑ (NatTrans.id F);
-                comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-              }⦄
-              f g)
-            h
-          ≐ ◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-                id = λ F. ⇑ (NatTrans.id F);
-                comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-              }⦄
-              f
-              (◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-                  id = λ F. ⇑ (NatTrans.id F);
-                  comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-                }⦄
-                g h)
-    unfolding CategoryStruct-comp
-    category-assoc x _ _ x' x'' x₃ x₄ = in_eq (
-        ap (λ (x : NatTrans x x'). ⇑ x)
-          (NatTrans.ext
-            (fun_ext λ x. Category.assoc ((⇓ x'').app x) ((⇓ x₃).app x) ((⇓ x₄).app x))))
-
-    -- `category` gives the category structure on functors and natural transformations between
-    -- categories `C` and `D`.
-    --
-    -- Notice that if `C` and `D` are both small categories at the same universe level,
-    -- this is another small category at that level.
-    -- However if `C` and `D` are both large categories at the same universe level,
-    -- this is a small category at the next higher level.
-    instance abbrev pub category : Category {ℓ ⊔ μ ⊔ κ ⊔ ν, ℓ ⊔ ν} (𝒞 ⥤ 𝒟)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ F G. ⟨ NatTrans F G ⟩ };
-        id = λ F. ⇑ (NatTrans.id F);
-        comp = λ _ _ _ α β. ⇑ (NatTrans.vcomp (⇓ α) (⇓ β));
-      };
-      id_comp' = category-id-comp;
-      comp_id' = category-comp-id;
-      assoc' = category-assoc;
-    }
-
-pub from Functor use category as Functor-category
-
-infixr 10 ◌⟹◌
-abbrev pub ◌⟹◌ {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {D : Type μ} ⦃cD : Coded D⦄
-    {𝒟 : Category {μ, ν} D} (F G : 𝒞 ⥤ 𝒟)
-    → Type (ℓ ⊔ ν)
-◌⟹◌ {𝒞} {𝒟} F G = Quiver-Hom (Functor.category ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄).to_quiver F G
-
-pub mod NatTrans where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} where
-    pub ext' : {α β : F ⟹ G} (w : (⇓ α).app ≡ (⇓ β).app) → α ≡ β
-    ext' {α} {β} w i = ⇑ (ext {x = ⇓ α} {y = ⇓ β} w i)
-
-    pub ext'_iff : {α β : F ⟹ G} → α ≡ β ↔ (⇓ α).app ≡ (⇓ β).app
-    ext'_iff = (ap λ a. (⇓ a).app, ext')
-
-    pub vcomp-eq-comp : {H : 𝒞 ⥤ 𝒟} (α : F ⟹ G) (β : G ⟹ H) → vcomp (⇓ α) (⇓ β) ≡ ⇓ (α ≫ β)
-    unfolding CategoryStruct-comp
-    vcomp-eq-comp α β = refl
-
-    pub vcomp-app' :
-        {H : 𝒞 ⥤ 𝒟} (α : F ⟹ G) (β : G ⟹ H) (X : C) → (⇓ (α ≫ β)).app X ≡ (⇓ α).app X ≫ (⇓ β).app X
-    unfolding CategoryStruct-comp
-    vcomp-app' α β X = refl
-
-    pub congr_app : {α β : F ⟹ G} (h : α ≡ β) (X : C) → (⇓ α).app X ≡ (⇓ β).app X
-    congr_app h X = search
-
-abbrev pub 𝟙ᶠ {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {D : Type μ} ⦃cD : Coded D⦄
-    {𝒟 : Category {μ, ν} D} (F : 𝒞 ⥤ 𝒟)
-    → F ⟶⟨ Functor.category ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄ ⟩ F
-𝟙ᶠ {𝒞} {𝒟} F = CategoryStruct-id (Functor.category ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄).to_category_struct F
-
-pub mod NatTrans where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ where
-    pub id-app : (F : 𝒞 ⥤ 𝒟) (X : C) → (⇓ (𝟙ᶠ F)).app X ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-    unfolding CategoryStruct-id
-    id-app F X = refl
-
-    pub comp-app : {F G H : 𝒞 ⥤ 𝒟} (α : F ⟹ G) (β : G ⟹ H) (X : C)
-        → (⇓ (α ≫ β)).app X ≡ (⇓ α).app X ≫ (⇓ β).app X
-    unfolding CategoryStruct-comp
-    comp-app α β X = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D₁ : Type ℓ₃}
-      ⦃cD₁ : Coded D₁⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₄} D₁⦄ {F₁ G H : 𝒞 ⥤ 𝒟₁} (α : F₁ ⟹ G) (β : G ⟹ H)
-      (X : C) {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄ ⦃𝒟₂ : Category {ℓ₅, ℓ₆} D₂⦄ (F₂ : 𝒟₁ ⥤ 𝒟₂) where
-    pub comp-app-map : F₂ $₁ (⇓ (α ≫ β)).app X ≡ F₂ $₁ (⇓ α).app X ≫ F₂ $₁ (⇓ β).app X
-    comp-app-map = ap (λ k. F₂ $₁ k) (comp-app α β X) ∙ Functor.map-comp F₂ _ _
-
-    pub comp-app-map_assoc : {Z : D₂} (h : F₂.obj (H.obj X) ⟶⟨ 𝒟₂ ⟩ Z)
-        → F₂ $₁ (⇓ (α ≫ β)).app X ≫ h ≡ F₂ $₁ (⇓ α).app X ≫ F₂ $₁ (⇓ β).app X ≫ h
-    comp-app-map_assoc h = Reassoc.eq-whisker' comp-app-map h ∙ Category.assoc _ _ h
-
-  pub comp-app_assoc {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F G H : 𝒞 ⥤ 𝒟} (α : F ⟹ G) (β : G ⟹ H) (X : C) {Z : D}
-      (h : H.obj X ⟶⟨ 𝒟 ⟩ Z)
-      → (⇓ (α ≫ β)).app X ≫ h ≡ (⇓ α).app X ≫ (⇓ β).app X ≫ h
-  comp-app_assoc α β X h = rw (comp-app α β X) (Category.assoc ((⇓ α).app X) ((⇓ β).app X) h)
-
-infixr 26 ◌⥤ᶜ◌
-abbrev pub ◌⥤ᶜ◌ {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ (𝒞 : Category {ℓ, μ} C)
-    (𝒟 : Category {κ, ν} D)
-    → Category {ℓ ⊔ κ ⊔ μ ⊔ ν, ℓ ⊔ ν} (𝒞 ⥤ 𝒟)
-◌⥤ᶜ◌ 𝒞 𝒟 = Functor.category ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄
-
-pub mod NatTrans where
-  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅}
-        ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {F G : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ} (T : F ⟹ G) where
-      pub app_naturality : (X : C) {Y Z : D} (f : Y ⟶⟨ 𝒟 ⟩ Z)
-          → F.obj X $₁ f ≫ (⇓ ((⇓ T).app X)).app Z ≡ (⇓ ((⇓ T).app X)).app Y ≫ G.obj X $₁ f
-      app_naturality X f = simp naturality
-
-      pub app_naturality_assoc :
-          (X : C) {Y Z₁ : D} (f : Y ⟶⟨ 𝒟 ⟩ Z₁) {Z₂ : E} (h : (G.obj X).obj Z₁ ⟶⟨ ℰ ⟩ Z₂)
-          → F.obj X $₁ f ≫ (⇓ ((⇓ T).app X)).app Z₁ ≫ h ≡ (⇓ ((⇓ T).app X)).app Y ≫ G.obj X $₁ f ≫ h
-      app_naturality_assoc X f h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (app_naturality X f) h
-          ∙ Category.assoc _ _ h
-
-      pub naturality_app : (Z : D) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → (⇓ (F $₁ f)).app Z ≫ (⇓ ((⇓ T).app Y)).app Z
-            ≡ (⇓ ((⇓ T).app X)).app Z ≫ (⇓ (G $₁ f)).app Z
-      naturality_app Z {X} {Y} f =
-          sym (comp-app (F $₁ f) ((⇓ T).app Y) Z)
-          ∙ ap (λ t. (⇓ t).app Z) (naturality (⇓ T) f)
-          ∙ comp-app ((⇓ T).app X) (G $₁ f) Z
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {D₁ : Type ℓ₃} ⦃cD₁ : Coded D₁⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₄} D₁⦄ {E : Type ℓ₅}
-        ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {F₁ G : 𝒞 ⥤ 𝒟₁ ⥤ᶜ ℰ} (T : F₁ ⟹ G) where
-      pub naturality_app-map {ℓ₇ ℓ₈} :
-          (Z : D₁) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {D₂ : Type ℓ₇} ⦃cD₂ : Coded D₂⦄
-          ⦃𝒟₂ : Category {ℓ₇, ℓ₈} D₂⦄ (F₂ : ℰ ⥤ 𝒟₂)
-          → F₂ $₁ (⇓ (F₁ $₁ f)).app Z ≫ F₂ $₁ (⇓ ((⇓ T).app Y)).app Z
-            ≡ F₂ $₁ (⇓ ((⇓ T).app X)).app Z ≫ F₂ $₁ (⇓ (G $₁ f)).app Z
-      naturality_app-map Z f F₂ =
-          sym (Functor.map-comp F₂ _ _)
-          ∙ ap (F₂ $₁◌) (naturality_app T Z f)
-          ∙ Functor.map-comp F₂ _ _
-
-      pub naturality_app-map_assoc {ℓ₇ ℓ₈} :
-          (Z₁ : D₁) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {D₂ : Type ℓ₇} ⦃cD₂ : Coded D₂⦄
-          ⦃𝒟₂ : Category {ℓ₇, ℓ₈} D₂⦄ (F₂ : ℰ ⥤ 𝒟₂) {Z₂ : D₂}
-          (h : F₂.obj ((G.obj Y).obj Z₁) ⟶⟨ 𝒟₂ ⟩ Z₂)
-          → F₂ $₁ (⇓ (F₁ $₁ f)).app Z₁ ≫ F₂ $₁ (⇓ ((⇓ T).app Y)).app Z₁ ≫ h
-            ≡ F₂ $₁ (⇓ ((⇓ T).app X)).app Z₁ ≫ F₂ $₁ (⇓ (G $₁ f)).app Z₁ ≫ h
-      naturality_app-map_assoc Z₁ f F₂ h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (naturality_app-map Z₁ f F₂) h
-          ∙ Category.assoc _ _ h
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅}
-        ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ where
-      pub naturality_app_assoc :
-          {F G : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ} (T : F ⟹ G) (Z₁ : D) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {Z₂ : E}
-          (h : (G.obj Y).obj Z₁ ⟶⟨ ℰ ⟩ Z₂)
-          → (⇓ (F $₁ f)).app Z₁ ≫ (⇓ ((⇓ T).app Y)).app Z₁ ≫ h
-            ≡ (⇓ ((⇓ T).app X)).app Z₁ ≫ (⇓ (G $₁ f)).app Z₁ ≫ h
-      naturality_app_assoc T Z₁ f h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (naturality_app T Z₁ f) h
-          ∙ Category.assoc _ _ h
-
-      pub naturality_app-app {ℓ₇ ℓ₈} :
-          {E' : Type ℓ₇} ⦃cE' : Coded E'⦄ ⦃ℰ' : Category {ℓ₇, ℓ₈} E'⦄ {F G : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ ⥤ᶜ ℰ'}
-          (α : F ⟹ G) {X₁ Y₁ : C} (f : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (X₂ : D) (X₃ : E)
-          → (⇓ ((⇓ (F $₁ f)).app X₂)).app X₃ ≫ (⇓ ((⇓ ((⇓ α).app Y₁)).app X₂)).app X₃
-            ≡ (⇓ ((⇓ ((⇓ α).app X₁)).app X₂)).app X₃ ≫ (⇓ ((⇓ (G $₁ f)).app X₂)).app X₃
-      naturality_app-app {F} {G} α {X₁} {Y₁} f X₂ X₃ =
-          sym (comp-app ((⇓ (F $₁ f)).app X₂) ((⇓ ((⇓ α).app Y₁)).app X₂) X₃)
-          ∙ congr_app (naturality_app α X₂ f) X₃
-          ∙ comp-app ((⇓ ((⇓ α).app X₁)).app X₂) ((⇓ (G $₁ f)).app X₂) X₃
-
-      pub naturality_app-app_assoc {ℓ₇ ℓ₈} :
-          {E' : Type ℓ₇} ⦃cE' : Coded E'⦄ ⦃ℰ' : Category {ℓ₇, ℓ₈} E'⦄ {F G : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ ⥤ᶜ ℰ'}
-          (α : F ⟹ G) {X₁ Y₁ : C} (f : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (X₂ : D) (X₃ : E) {Z : E'}
-          (h : ((G.obj Y₁).obj X₂).obj X₃ ⟶⟨ ℰ' ⟩ Z)
-          → (⇓ ((⇓ (F $₁ f)).app X₂)).app X₃ ≫ (⇓ ((⇓ ((⇓ α).app Y₁)).app X₂)).app X₃ ≫ h
-            ≡ (⇓ ((⇓ ((⇓ α).app X₁)).app X₂)).app X₃ ≫ (⇓ ((⇓ (G $₁ f)).app X₂)).app X₃ ≫ h
-      naturality_app-app_assoc α f X₂ X₃ h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (naturality_app-app α f X₂ X₃) h
-          ∙ Category.assoc _ _ h
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} where
-      pub naturality_inv :
-          (α : F ⟹ G) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoαX : IsIso ((⇓ α).app X)⦄
-          ⦃isoαY : IsIso ((⇓ α).app Y)⦄
-          → CategoryTheory.inv ((⇓ α).app X) ≫ F $₁ f ≡ G $₁ f ≫ CategoryTheory.inv ((⇓ α).app Y)
-      naturality_inv α {X} {Y} f =
-          (IsIso.inv-comp-eq ((⇓ α).app X)).1
-            (rw (← Category.assoc) ((IsIso.eq-comp-inv ((⇓ α).app Y)).1 (naturality (⇓ α) f)))
-
-      pub naturality_inv_assoc :
-          (α : F ⟹ G) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoαX : IsIso ((⇓ α).app X)⦄
-          ⦃isoαY : IsIso ((⇓ α).app Y)⦄ {Z : D} (h : F.obj Y ⟶⟨ 𝒟 ⟩ Z)
-          → CategoryTheory.inv ((⇓ α).app X) ≫ F $₁ f ≫ h
-            ≡ G $₁ f ≫ CategoryTheory.inv ((⇓ α).app Y) ≫ h
-      naturality_inv_assoc α f h =
-          rw (Category.assoc, Category.assoc) at (Reassoc.eq-whisker' (naturality_inv α f) h)
-
-      -- A natural transformation is an epimorphism if each component is.
-      pub Epi-of_Epi-app : (α : F ⟹ G) ⦃epiα : (X : C) → Epi ((⇓ α).app X)⦄ → Epi α
-      Epi-of_Epi-app α = Epi.intro λ Z g h eq. ext' (
-          fun_ext λ X.
-            (cancel_Epi ((⇓ α).app X)).0
-              (sym (comp-app α g X) ∙ ap (λ t. (⇓ t).app X) eq ∙ comp-app α h X))
-
-      -- A natural transformation is a monomorphism if each component is.
-      pub Mono-of_Mono-app : (α : G ⟹ F) ⦃monoα : (X : C) → Mono ((⇓ α).app X)⦄ → Mono α
-      Mono-of_Mono-app α = Mono.intro λ Z g h eq. ext' (
-          fun_ext λ X.
-            (cancel_Mono ((⇓ α).app X)).0
-              (sym (comp-app g α X) ∙ ap (λ t. (⇓ t).app X) eq ∙ comp-app h α X))
-
-    -- The monoid of natural transformations of the identity is commutative.
-    pub id_comm : (α β : 𝟭 𝒞 ⟹ 𝟭 𝒞) → α ≫ β ≡ β ≫ α
-    id_comm α β = ext' (fun_ext λ X. rw (comp-app, comp-app) (sym (naturality (⇓ α) ((⇓ β).app X))))
-
-  -- `hcomp α β` is the horizontal composition of natural transformations.
-  --
-  -- There are two possible definitions that are equivalent and dual to each other.
-  unfoldable pub hcomp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {F G : 𝒞 ⥤ 𝒟}
-      {H I : 𝒟 ⥤ ℰ} (α : F ⟹ G) (β : H ⟹ I)
-      → F ⋙ H ⟹ G ⋙ I
-  hcomp {F} {I} α β = ⇑ (record {
-    app = λ X. (⇓ β).app (F.obj X) ≫ I $₁ (⇓ α).app X;
-    naturality' = in_all₃ λ X Y f. in_eq (
-        sym (Category.assoc _ _ _)
-        ∙ ap (λ u. u ≫ I $₁ (⇓ α).app Y) (naturality (⇓ β) (F $₁ f))
-        ∙ Category.assoc _ _ _
-        ∙ ap (λ u. (⇓ β).app (F.obj X) ≫ u)
-            (sym (Functor.map-comp I _ _)
-              ∙ ap (λ u. I $₁ u) (naturality (⇓ α) f)
-              ∙ Functor.map-comp I _ _)
-        ∙ sym (Category.assoc _ _ _));
-  })
-
-infixl 80 ◌◫◌
-abbrev pub ◌◫◌ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ₁, ℓ₂} C} {D : Type ℓ₃} ⦃cD : Coded D⦄
-    {𝒟 : Category {ℓ₃, ℓ₄} D} {E : Type ℓ₅} ⦃cE : Coded E⦄ {ℰ : Category {ℓ₅, ℓ₆} E} {F G : 𝒞 ⥤ 𝒟}
-    {H I : 𝒟 ⥤ ℰ} (α : F ⟹ G) (β : H ⟹ I)
-    → F ⋙ H ⟹ G ⋙ I
-◌◫◌ {𝒞} {𝒟} {ℰ} α β = NatTrans.hcomp ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄ ⦃ℰ = ℰ⦄ α β
-
-pub mod NatTrans where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ where
-    pub hcomp-app : {F G : 𝒞 ⥤ 𝒟} {H I : 𝒟 ⥤ ℰ} (α : F ⟹ G) (β : H ⟹ I) (X : C)
-        → (⇓ (α ◫ β)).app X ≡ (⇓ β).app (F.obj X) ≫ I $₁ (⇓ α).app X
-    unfolding CategoryStruct-comp hcomp
-    hcomp-app α β X = refl
-
-    pub hcomp-id-app :
-        {F G : 𝒞 ⥤ 𝒟} {H : 𝒟 ⥤ ℰ} (α : F ⟹ G) (X : C) → (⇓ (α ◫ 𝟙ᶠ H)).app X ≡ H $₁ (⇓ α).app X
-    unfolding CategoryStruct-id
-    hcomp-id-app α X = simp (hcomp-app, Category.id-comp)
-
-    pub id-hcomp-app :
-        {F G : 𝒞 ⥤ 𝒟} {H : ℰ ⥤ 𝒞} (α : F ⟹ G) (X : E) → (⇓ (𝟙ᶠ H ◫ α)).app X ≡ (⇓ α).app (H.obj X)
-    unfolding CategoryStruct-id hcomp
-    id-hcomp-app α X = simp (Functor.map-id, Category.comp-id)
-
-    pub exchange : {F G H : 𝒞 ⥤ 𝒟} {I J K : 𝒟 ⥤ ℰ} (α : F ⟹ G) (β : G ⟹ H) (γ : I ⟹ J) (δ : J ⟹ K)
-        → (α ≫ β) ◫ (γ ≫ δ) ≡ (α ◫ γ) ≫ (β ◫ δ)
-    exchange {F} {K} α β γ δ = ext' (
-        fun_ext λ X.
-          rw (comp-app, hcomp-app, hcomp-app, hcomp-app, comp-app, comp-app, Functor.map-comp)
-            (Category.assoc _ _ _
-              ∙ ap ((⇓ γ).app (F.obj X) ≫◌) (
-                  sym (Category.assoc _ _ _)
-                  ∙ ap (◌≫ K $₁ (⇓ β).app X) (sym (naturality (⇓ δ) ((⇓ α).app X)))
-                  ∙ Category.assoc _ _ _)
-              ∙ sym (Category.assoc _ _ _)))
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
 
 pub mod Functor where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄
-      (F : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ) where
-    pub flip-app-map-id : (k : D) (X : C) → (⇓ (F $₁ 𝟙⟨ 𝒞 ⟩ X)).app k ≐ 𝟙⟨ ℰ ⟩ ((F.obj X).obj k)
-    flip-app-map-id k X =
-        in_eq (ap (λ g. (⇓ g).app k) (out_eq (F.map_id' X)) ∙ NatTrans.id-app (F.obj X) k)
+  pub const-map-id {ℓ κ μ} :
+      (J : Type ℓ) {C : Type κ} ⦃𝒞 : Category {κ, μ} C⦄ (X : C) → J → 𝟙⟨ 𝒞 ⟩ X ≐ 𝟙⟨ 𝒞 ⟩ X
+  const-map-id J X _ = in_refl
 
-    pub flip-app-map-comp : (k : D) {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → (⇓ (F $₁ (f ≫ g))).app k ≐ (⇓ (F $₁ f)).app k ≫ (⇓ (F $₁ g)).app k
-    flip-app-map-comp k {X} {Y} {Z} f g = in_eq (
-        ap (λ t. (⇓ t).app k) (out_eq (F.map_comp' X Y Z f g))
-        ∙ NatTrans.comp-app (F $₁ f) (F $₁ g) k)
+  mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃𝒞 : Category {μ, ν} C⦄ where
+    pub const-map-comp :
+        (X : C) (X' Y Z : J) → (X' ⟶⟨ 𝒥 ⟩ Y) → (Y ⟶⟨ 𝒥 ⟩ Z) → 𝟙⟨ 𝒞 ⟩ X ≐ 𝟙⟨ 𝒞 ⟩ X ≫ 𝟙⟨ 𝒞 ⟩ X
+    const-map-comp X _ _ _ _ _ = in_eq (rw (out_eq (𝒞.comp_id' X X (𝟙⟨ 𝒞 ⟩ X))))
 
-    pub flip-map-comp : (k : D) (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → (⇓ (F $₁ (f ≫ g))).app k ≐ (⇓ (F $₁ f)).app k ≫ (⇓ (F $₁ g)).app k
-    flip-map-comp k _ _ _ = flip-app-map-comp k
-
-    pub flip-naturality : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y) (X' Y' : C) (f' : X' ⟶⟨ 𝒞 ⟩ Y')
+    pub const-naturality : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (X' Y' : J) (f' : X' ⟶⟨ 𝒥 ⟩ Y')
         → mk
-                (λ j. (F.obj j).obj X)
-                (λ _ _ f. (⇓ (F $₁ f)).app X)
-                (flip-app-map-id X)
-                (λ _ _ _. flip-app-map-comp X)
+                (λ (_ : J). X)
+                (λ _ _ _. 𝟙⟨ 𝒞 ⟩ X)
+                (λ _. in_refl)
+                (unfold law in λ _ _ _ _ _. in_eq (rw (out_eq (𝒞.comp_id' X X (𝟙⟨ 𝒞 ⟩ X)))))
               $₁ f'
-            ≫ F.obj Y' $₁ f
-          ≐ F.obj X' $₁ f
+            ≫ f
+          ≐ f
             ≫ mk
-                (λ j. (F.obj j).obj Y)
-                (λ _ _ f. (⇓ (F $₁ f)).app Y)
-                (flip-app-map-id Y)
-                (λ _ _ _. flip-app-map-comp Y)
+                (λ (_ : J). Y)
+                (λ _ _ _. 𝟙⟨ 𝒞 ⟩ Y)
+                (λ _. in_refl)
+                (unfold law in λ _ _ _ _ _. in_eq (rw (out_eq (𝒞.comp_id' Y Y (𝟙⟨ 𝒞 ⟩ Y)))))
               $₁ f'
-    flip-naturality f X' Y' f' = in_eq (sym (NatTrans.naturality (⇓ (F $₁ f')) f))
+    const-naturality {X} {Y} f _ _ _ =
+        in_eq (simp (out_eq (𝒞.id_comp' X Y f), out_eq (𝒞.comp_id' X Y f)))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ) where
-    pub flip-map-id-Nat : (X : D)
+  mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ where
+    pub const-map-id-Nat : (X : C)
         → ⇑
-            {F = mk
-                (λ j. (F.obj j).obj X)
-                (λ _ _ f. (⇓ (F $₁ f)).app X)
-                (flip-app-map-id F X)
-                (λ _ _ _. flip-app-map-comp F X)
+            {F = mk ⦃𝒞 = 𝒥⦄
+                (λ (_ : J). X)
+                (λ _ _ _. 𝟙⟨ 𝒞 ⟩ X)
+                (λ _. in_refl)
+                (unfold law in λ _ _ _ _ _. in_eq (rw Category.comp-id))
               ⟹ record {
-                obj = λ j. (F.obj j).obj X;
-                map = λ _ _ f. (⇓ (F $₁ f)).app X;
-                map_id' = flip-app-map-id F X;
-                map_comp' = λ _ _ _. flip-app-map-comp F X;
+                obj = λ _. X;
+                map = λ _ _ _. 𝟙⟨ 𝒞 ⟩ X;
+                map_id' = λ _. in_refl;
+                map_comp' = unfold law in λ _ _ _ _ _. in_eq (rw Category.comp-id);
               }}
-            (NatTrans.mk (λ j. F.obj j $₁ 𝟙⟨ 𝒟 ⟩ X) (enc (flip-naturality F (𝟙⟨ 𝒟 ⟩ X))))
+            (NatTrans-mk (λ _. 𝟙⟨ 𝒞 ⟩ X) (enc (const-naturality J ⦃𝒥 = 𝒥⦄ (𝟙⟨ 𝒞 ⟩ X))))
           ≐ 𝟙ᶠ (record {
-            obj = λ j. (F.obj j).obj X;
-            map = λ _ _ f. (⇓ (F $₁ f)).app X;
-            map_id' = flip-app-map-id F X;
-            map_comp' = λ _ _ _. flip-app-map-comp F X;
+            obj = λ _. X;
+            map = λ _ _ _. 𝟙⟨ 𝒞 ⟩ X;
+            map_id' = λ _. in_refl;
+            map_comp' = unfold law in λ _ _ _ _ _. in_eq (rw Category.comp-id);
           })
-    flip-map-id-Nat X = in_eq (NatTrans.ext' (fun_ext λ x. rw NatTrans.id-app (map-id (F.obj x) X)))
+    unfolding CategoryStruct-id
+    const-map-id-Nat _ = in_refl
 
-    pub flip-map-comp-Nat : (X Y Z : D) (f : X ⟶⟨ 𝒟 ⟩ Y) (g : Y ⟶⟨ 𝒟 ⟩ Z)
+    pub const-map-comp-Nat : (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
         → ⇑
-            {F = mk
-                (λ j. (F.obj j).obj X)
-                (λ _ _ f. (⇓ (F $₁ f)).app X)
-                (flip-app-map-id F X)
-                (λ _ _ _. flip-app-map-comp F X)
+            {F = mk ⦃𝒞 = 𝒥⦄ ⦃𝒟 = 𝒞⦄
+                (λ (_ : J). X)
+                (λ _ _ _. 𝟙⟨ 𝒞 ⟩ X)
+                (λ _. in_refl)
+                (unfold law in λ _ _ _ _ _. in_eq (rw Category.comp-id))
               ⟹ record {
-                obj = λ j. (F.obj j).obj Z;
-                map = λ _ _ f. (⇓ (F $₁ f)).app Z;
-                map_id' = flip-app-map-id F Z;
-                map_comp' = λ _ _ _. flip-app-map-comp F Z;
+                obj = λ _. Z;
+                map = λ _ _ _. 𝟙⟨ 𝒞 ⟩ Z;
+                map_id' = λ _. in_refl;
+                map_comp' = unfold law in λ _ _ _ _ _. in_eq (rw Category.comp-id);
               }}
-            (NatTrans.mk (λ j. F.obj j $₁ (f ≫ g)) (enc (flip-naturality F (f ≫ g))))
+            (record { app = λ _. f ≫ g; naturality' = enc (const-naturality J ⦃𝒥 = 𝒥⦄ (f ≫ g)) })
           ≐ ⇑
-              {F = mk
-                  (λ j. (F.obj j).obj X)
-                  (λ _ _ f. (⇓ (F $₁ f)).app X)
-                  (flip-app-map-id F X)
-                  (λ _ _ _. flip-app-map-comp F X)
+              {F = mk ⦃𝒞 = 𝒥⦄ ⦃𝒟 = 𝒞⦄
+                  (λ (_ : J). X)
+                  (λ _ _ _. 𝟙⟨ 𝒞 ⟩ X)
+                  (λ _. in_refl)
+                  (unfold law in λ _ _ _ _ _. in_eq (rw Category.comp-id))
                 ⟹ record {
-                  obj = λ j. (F.obj j).obj Y;
-                  map = λ _ _ f. (⇓ (F $₁ f)).app Y;
-                  map_id' = flip-app-map-id F Y;
-                  map_comp' = λ _ _ _. flip-app-map-comp F Y;
+                  obj = λ _. Y;
+                  map = λ _ _ _. 𝟙⟨ 𝒞 ⟩ Y;
+                  map_id' = λ _. in_refl;
+                  map_comp' = unfold law in λ _ _ _ _ _. in_eq (rw Category.comp-id);
                 }}
-              (record { app = λ j. F.obj j $₁ f; naturality' = enc (flip-naturality F f) })
-            ≫ ⇑ (record { app = λ j. F.obj j $₁ g; naturality' = enc (flip-naturality F g) })
+              (record { app = λ _. f; naturality' = enc (const-naturality J ⦃𝒥 = 𝒥⦄ f) })
+            ≫ ⇑ (record { app = λ _. g; naturality' = enc (const-naturality J ⦃𝒥 = 𝒥⦄ g) })
     unfolding CategoryStruct-comp
-    flip-map-comp-Nat X Y Z f g = in_eq (NatTrans.ext' (fun_ext λ j. map-comp (F.obj j) f g))
+    const-map-comp-Nat _ _ _ _ _ = in_refl
 
-    -- Flip the arguments of a bifunctor. See also `mathlib.CategoryTheory.Functor.Currying`.
-    abbrev pub flip : 𝒟 ⥤ 𝒞 ⥤ᶜ ℰ
-    flip = record {
-      obj = λ k. record {
-        obj = λ j. (F.obj j).obj k;
-        map = λ _ _ f. (⇓ (F $₁ f)).app k;
-        map_id' = flip-app-map-id F k;
-        map_comp' = flip-map-comp F k;
-      };
-      map =
-          λ _ _ f. ⇑ (record { app = λ j. F.obj j $₁ f; naturality' = enc (flip-naturality F f) });
-      map_id' = flip-map-id-Nat;
-      map_comp' = flip-map-comp-Nat;
-    }
-
-    pub flip-obj-map : (k : D) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → flip.obj k $₁ f ≡ (⇓ (F $₁ f)).app k
-    flip-obj-map k f = refl
-
-    pub flip-obj-obj : (k : D) (j : C) → (flip.obj k).obj j ≡ (F.obj j).obj k
-    flip-obj-obj k j = refl
-
-    pub flip-map-app : {d d' : D} (f : d ⟶⟨ 𝒟 ⟩ d') (c : C) → (⇓ (flip $₁ f)).app c ≡ F.obj c $₁ f
-    flip-map-app f c = refl
-
-infixr 10 ◌≅ᶠ◌
-abbrev pub ◌≅ᶠ◌ {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {D : Type μ} ⦃cD : Coded D⦄
-    {𝒟 : Category {μ, ν} D} (F G : 𝒞 ⥤ 𝒟)
-    → Type (ℓ ⊔ ν)
-◌≅ᶠ◌ {𝒞} {𝒟} F G = Iso (Functor.category ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄) F G
-
-pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
-    pub left_unitor-naturality :
-        (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → (𝟭 𝒞 ⋙ F) $₁ f ≫ 𝟙⟨ 𝒟 ⟩ (F.obj Y) ≐ 𝟙⟨ 𝒟 ⟩ (F.obj X) ≫ F $₁ f
-    left_unitor-naturality _ _ f =
-        in_eq (Category.comp-id ((𝟭 𝒞 ⋙ F) $₁ f) ∙ sym (Category.id-comp (F $₁ f)))
-
-    pub left_unitor-inv_naturality :
-        (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → F $₁ f ≫ 𝟙⟨ 𝒟 ⟩ (F.obj Y) ≐ 𝟙⟨ 𝒟 ⟩ (F.obj X) ≫ (𝟭 𝒞 ⋙ F) $₁ f
-    left_unitor-inv_naturality _ _ f =
-        in_eq (Category.comp-id (F $₁ f) ∙ sym (Category.id-comp (F $₁ f)))
-
-    pub left_unitor-hom-inv-id :
-        ⇑ {F = 𝟭 𝒞 ⋙ F ⟹ F}
-            (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc left_unitor-naturality })
-          ≫ ⇑ (NatTrans.mk (λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X)) (enc left_unitor-inv_naturality))
-        ≐ 𝟙ᶠ (𝟭 𝒞 ⋙ F)
-    left_unitor-hom-inv-id = in_eq (NatTrans.ext'
-          (fun_ext λ X. rw (NatTrans.comp-app, NatTrans.id-app, Category.comp-id)))
-
-    pub left_unitor-inv-hom-id :
-        ⇑ {F = F ⟹ 𝟭 𝒞 ⋙ F} (NatTrans.mk (λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X)) (enc left_unitor-inv_naturality))
-          ≫ ⇑ (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc left_unitor-naturality })
-        ≐ 𝟙ᶠ F
-    left_unitor-inv-hom-id = in_eq (NatTrans.ext'
-          (fun_ext λ X. rw (NatTrans.comp-app, NatTrans.id-app, Category.comp-id)))
-
-    -- The left unitor, a natural isomorphism `((𝟭 _) ⋙ F) ≅ F`.
-    abbrev pub left_unitor : 𝟭 𝒞 ⋙ F ≅ᶠ F
-    left_unitor = record {
-      hom = ⇑ (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc left_unitor-naturality });
-      inv =
-          ⇑ (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc left_unitor-inv_naturality });
-      hom_inv_id' = left_unitor-hom-inv-id;
-      inv_hom_id' = left_unitor-inv-hom-id;
-    }
-
-    pub left_unitor-inv-app : (X : C) → (⇓ left_unitor.inv).app X ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-    left_unitor-inv-app X = refl
-
-    pub left_unitor-hom-app : (X : C) → (⇓ left_unitor.hom).app X ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-    left_unitor-hom-app X = refl
-
-    pub right_unitor-inv_naturality :
-        (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → F $₁ f ≫ 𝟙⟨ 𝒟 ⟩ (F.obj Y) ≐ 𝟙⟨ 𝒟 ⟩ (F.obj X) ≫ (F ⋙ 𝟭 𝒟) $₁ f
-    right_unitor-inv_naturality _ _ f =
-        in_eq (Category.comp-id (F $₁ f) ∙ sym (Category.id-comp (F $₁ f)))
-
-    pub right_unitor-naturality :
-        (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → (F ⋙ 𝟭 𝒟) $₁ f ≫ 𝟙⟨ 𝒟 ⟩ (F.obj Y) ≐ 𝟙⟨ 𝒟 ⟩ (F.obj X) ≫ F $₁ f
-    right_unitor-naturality _ _ f =
-        in_eq (Category.comp-id ((F ⋙ 𝟭 𝒟) $₁ f) ∙ sym (Category.id-comp (F $₁ f)))
-
-    pub right_unitor-hom-inv-id :
-        ⇑ {F = F ⋙ 𝟭 𝒟 ⟹ F}
-            (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc right_unitor-naturality })
-          ≫ ⇑ (NatTrans.mk (λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X)) (enc right_unitor-inv_naturality))
-        ≐ 𝟙ᶠ (F ⋙ 𝟭 𝒟)
-    right_unitor-hom-inv-id = in_eq (NatTrans.ext'
-          (fun_ext λ X. rw (NatTrans.comp-app, NatTrans.id-app, Category.comp-id)))
-
-    pub right_unitor-inv-hom-id :
-        ⇑ {F = F ⟹ F ⋙ 𝟭 𝒟} (NatTrans.mk (λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X)) (enc right_unitor-inv_naturality))
-          ≫ ⇑ (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc right_unitor-naturality })
-        ≐ 𝟙ᶠ F
-    right_unitor-inv-hom-id = in_eq (NatTrans.ext'
-          (fun_ext λ X. rw (NatTrans.comp-app, NatTrans.id-app, Category.comp-id)))
-
-    -- The right unitor, a natural isomorphism `(F ⋙ (𝟭 B)) ≅ F`.
-    abbrev pub right_unitor : F ⋙ 𝟭 𝒟 ≅ᶠ F
-    right_unitor = record {
-      hom = ⇑ (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc right_unitor-naturality });
-      inv =
-          ⇑ (record { app = λ X. 𝟙⟨ 𝒟 ⟩ (F.obj X); naturality' = enc right_unitor-inv_naturality });
-      hom_inv_id' = right_unitor-hom-inv-id;
-      inv_hom_id' = right_unitor-inv-hom-id;
-    }
-
-    pub right_unitor-inv-app : (X : C) → (⇓ right_unitor.inv).app X ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-    right_unitor-inv-app X = refl
-
-    pub right_unitor-hom-app : (X : C) → (⇓ right_unitor.hom).app X ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-    right_unitor-hom-app X = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
-      {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {E' : Type ℓ₇} ⦃cE' : Coded E'⦄ ⦃ℰ' : Category {ℓ₇, ℓ₈} E'⦄
-      (F : 𝒞 ⥤ 𝒟) (G : 𝒟 ⥤ ℰ) (H : ℰ ⥤ ℰ') where
-    pub associator-inv_naturality : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (F ⋙ G ⋙ H) $₁ f ≫ 𝟙⟨ ℰ' ⟩ ((F ⋙ G ⋙ H).obj Y)
-          ≐ 𝟙⟨ ℰ' ⟩ ((F ⋙ G ⋙ H).obj X) ≫ ((F ⋙ G) ⋙ H) $₁ f
-    associator-inv_naturality _ _ f =
-        in_eq (Category.comp-id ((F ⋙ G ⋙ H) $₁ f) ∙ sym (Category.id-comp (((F ⋙ G) ⋙ H) $₁ f)))
-
-    pub associator-naturality : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → ((F ⋙ G) ⋙ H) $₁ f ≫ 𝟙⟨ ℰ' ⟩ (((F ⋙ G) ⋙ H).obj Y)
-          ≐ 𝟙⟨ ℰ' ⟩ (((F ⋙ G) ⋙ H).obj X) ≫ (F ⋙ G ⋙ H) $₁ f
-    associator-naturality _ _ f =
-        in_eq (Category.comp-id (((F ⋙ G) ⋙ H) $₁ f) ∙ sym (Category.id-comp ((F ⋙ G ⋙ H) $₁ f)))
-
-    pub associator-inv-hom-id :
-        ⇑ {F = F ⋙ G ⋙ H ⟹ (F ⋙ G) ⋙ H}
-            (NatTrans.mk (λ x. 𝟙⟨ ℰ' ⟩ ((F ⋙ G ⋙ H).obj x)) (enc associator-inv_naturality))
-          ≫ ⇑ (record {
-            app = λ x. 𝟙⟨ ℰ' ⟩ (((F ⋙ G) ⋙ H).obj x);
-            naturality' = enc associator-naturality;
-          })
-        ≐ 𝟙ᶠ (F ⋙ G ⋙ H)
-    associator-inv-hom-id = in_eq (NatTrans.ext'
-          (fun_ext λ x. rw (NatTrans.comp-app, NatTrans.id-app) (Category.comp-id _)))
-
-    pub associator-hom-inv-id :
-        ⇑ {F = (F ⋙ G) ⋙ H ⟹ F ⋙ G ⋙ H} (record {
-          app = λ x. 𝟙⟨ ℰ' ⟩ (((F ⋙ G) ⋙ H).obj x);
-          naturality' = enc associator-naturality;
-        })
-          ≫ ⇑ (NatTrans.mk (λ x. 𝟙⟨ ℰ' ⟩ ((F ⋙ G ⋙ H).obj x)) (enc associator-inv_naturality))
-        ≐ 𝟙ᶠ ((F ⋙ G) ⋙ H)
-    associator-hom-inv-id = in_eq (NatTrans.ext'
-          (fun_ext λ x. rw (NatTrans.comp-app, NatTrans.id-app) (Category.comp-id _)))
-
-    -- The associator for functors, a natural isomorphism `((F ⋙ G) ⋙ H) ≅ (F ⋙ (G ⋙ H))`.
-    abbrev pub associator : (F ⋙ G) ⋙ H ≅ᶠ F ⋙ G ⋙ H
-    associator = record {
-      hom = ⇑ (record {
-        app = λ x. 𝟙⟨ ℰ' ⟩ (((F ⋙ G) ⋙ H).obj x);
-        naturality' = enc associator-naturality;
-      });
-      inv = ⇑ (record {
-        app = λ x. 𝟙⟨ ℰ' ⟩ ((F ⋙ G ⋙ H).obj x);
-        naturality' = enc associator-inv_naturality;
-      });
-      hom_inv_id' = associator-hom-inv-id;
-      inv_hom_id' = associator-inv-hom-id;
-    }
-
-    pub associator-hom-app : (x : C) → (⇓ associator.hom).app x ≡ 𝟙⟨ ℰ' ⟩ (((F ⋙ G) ⋙ H).obj x)
-    associator-hom-app x = refl
-
-    pub associator-inv-app : (x : C) → (⇓ associator.inv).app x ≡ 𝟙⟨ ℰ' ⟩ ((F ⋙ G ⋙ H).obj x)
-    associator-inv-app x = refl
-
-    pub assoc : (F ⋙ G) ⋙ H ≡ F ⋙ G ⋙ H
-    assoc = refl
-
--- The functor `(𝒞 ⥤ 𝒟 ⥤ ℰ) ⥤ 𝒟 ⥤ 𝒞 ⥤ ℰ` which flips the variables.
-abbrev pub flip_functor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) {D : Type ℓ₃} ⦃cD : Coded D⦄
-    (𝒟 : Category {ℓ₃, ℓ₄} D) {E : Type ℓ₅} ⦃cE : Coded E⦄ (ℰ : Category {ℓ₅, ℓ₆} E)
-    → (𝒞 ⥤ᶜ 𝒟 ⥤ᶜ ℰ) ⥤ 𝒟 ⥤ᶜ 𝒞 ⥤ᶜ ℰ
-flip_functor {C} 𝒞 {D} 𝒟 {E} ℰ =
-    let instance i𝒞 = 𝒞 in
-    let instance i𝒟 = 𝒟 in
-    let instance iℰ = ℰ in
-    record {
-      obj = Functor.flip ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄ ⦃ℰ = ℰ⦄;
-      map = λ _ _ φ. record {
-        out = record {
-          app = λ Y. record {
-            out = record {
-              app = λ X. (⇓ ((⇓ φ).app X)).app Y;
-              naturality' =
-                  unfold law in
-                  in_all₃ λ _ _ f. in_eq (
-                    simp (Functor.flip-obj-map {C = C} {D = D} {E = E})
-                      (NatTrans.naturality_app φ Y f));
-            };
-          };
-          naturality' =
-              unfold law in
-              in_all₃ λ _ _ f. in_eq (NatTrans.ext' (
-                  fun_ext λ X.
-                    simp (NatTrans.comp-app, Functor.flip-map-app {C = C} {D = D} {E = E})
-                      (NatTrans.naturality (⇓ ((⇓ φ).app X)) f)));
+  -- The functor sending `X : C` to the constant functor `𝒥 ⥤ 𝒞` sending everything to `X`.
+  abbrev pub const {ℓ κ μ ν} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄
+      (𝒞 : Category {μ, ν} C)
+      → 𝒞 ⥤ 𝒥 ⥤ᶜ 𝒞
+  const {J} 𝒥 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      record {
+        obj = λ X. record {
+          obj = λ _. X;
+          map = λ _ _ _. 𝟙⟨ 𝒞 ⟩ X;
+          map_id' = const-map-id J ⦃𝒞 = 𝒞⦄ X;
+          map_comp' = const-map-comp J ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ X;
         };
-      };
-      map_id' =
-          unfold law in
-          λ X. in_eq (NatTrans.ext'
-              (fun_ext λ Y. NatTrans.ext' (fun_ext λ X'. simp NatTrans.id-app refl)));
-      map_comp' =
-          unfold law in
-          λ X Y Z f g. in_eq (NatTrans.ext'
-              (fun_ext λ W. NatTrans.ext' (fun_ext λ V. simp NatTrans.comp-app refl)));
-    }
+        map =
+            λ _ _ f. ⇑ (record { app = λ _. f; naturality' = enc (const-naturality J ⦃𝒥 = 𝒥⦄ f) });
+        map_id' = const-map-id-Nat J ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄;
+        map_comp' = const-map-comp-Nat J ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄;
+      }
 
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (D : Type ℓ₃)
-    ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (E : Type ℓ₅) ⦃cE : Coded E⦄
-    ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ where
-  pub flip_functor-map-app-app : {F₁ F₂ : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ} (φ : F₁ ⟹ F₂) (Y : D) (X : C)
-      → (⇓ ((⇓ (flip_functor 𝒞 𝒟 ℰ $₁ φ)).app Y)).app X ≡ (⇓ ((⇓ φ).app X)).app Y
-  flip_functor-map-app-app φ Y X = refl
+  mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ where
+    pub const-obj-obj : (X : C) (x : J) → ((const 𝒥 𝒞).obj X).obj x ≡ X
+    const-obj-obj X x = refl
 
-  pub flip_functor-obj : (F : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ) → (flip_functor 𝒞 𝒟 ℰ).obj F ≡ Functor.flip F
-  flip_functor-obj F = refl
+    pub const-map-app : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : J) → (⇓ (const 𝒥 𝒞 $₁ f)).app x ≡ f
+    const-map-app f x = refl
 
-pub mod Iso where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
-      ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) (F : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ) where
-    pub map-hom-inv-id-app :
-        (Z : D) → (⇓ (F $₁ e.hom)).app Z ≫ (⇓ (F $₁ e.inv)).app Z ≡ 𝟙⟨ ℰ ⟩ ((F.obj X).obj Z)
-    map-hom-inv-id-app Z =
-        rw (← NatTrans.comp-app)
-          (ap (λ t. (⇓ t).app Z) (hom-inv-id-map e F) ∙ NatTrans.id-app (F.obj X) Z)
+    pub const-obj-map : (X₁ : C) {X₂ Y : J} (x : X₂ ⟶⟨ 𝒥 ⟩ Y) → (const 𝒥 𝒞).obj X₁ $₁ x ≡ 𝟙⟨ 𝒞 ⟩ X₁
+    const-obj-map X₁ x = refl
 
-    pub map-hom-inv-id-app_assoc : (Z₁ : D) {Z₂ : E} (h : (F.obj X).obj Z₁ ⟶⟨ ℰ ⟩ Z₂)
-        → (⇓ (F $₁ e.hom)).app Z₁ ≫ (⇓ (F $₁ e.inv)).app Z₁ ≫ h ≡ h
-    map-hom-inv-id-app_assoc Z₁ h = rw (← Category.assoc, map-hom-inv-id-app Z₁, Category.id-comp)
+  -- The constant functor `𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ` sending everything to `X ᵒᵖ₀` is (naturally isomorphic to)
+  -- the opposite of the constant functor `𝒥 ⥤ 𝒞` sending everything to `X`.
+  unfoldable pub const-op_obj_op {ℓ κ μ ν} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄
+      (𝒞 : Category {μ, ν} C) (X : C)
+      → (const (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ)).obj (X ᵒᵖ₀) ≅ᶠ op ⦃𝒞 = 𝒥⦄ ⦃𝒟 = 𝒞⦄ ((const 𝒥 𝒞).obj X)
+  unfolding CategoryStruct-id
+  const-op_obj_op 𝒥 𝒞 X =
+      let instance i𝒥 = 𝒥 in
+      let instance i𝒞 = 𝒞 in
+      record {
+        hom = ⇑ (record {
+          app = λ x. 𝟙ᶜ (((const (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ)).obj (record { unop = X })).obj x);
+          naturality' = in_all₃ λ _ _ _. in_refl;
+        });
+        inv = ⇑ (record {
+          app = λ x. 𝟙ᶜ ((op ((const 𝒥 𝒞).obj X)).obj x);
+          naturality' = in_all₃ λ _ _ _. in_refl;
+        });
+        hom_inv_id' = in_eq (NatTrans.ext' (
+              fun_ext λ _. Quiver.Hom-unop_ext (
+                simp (unop-id-op {μ, ν} {X = X}, NatTrans.comp-app,
+                  Category.comp-id ⦃i = 𝒞 ᵒᵖᶜ⦄ {X = _}))));
+        inv_hom_id' = in_eq (NatTrans.ext' (
+              fun_ext λ _. Quiver.Hom-unop_ext (
+                simp (unop-id-op {μ, ν} {X = X}, NatTrans.comp-app,
+                  Category.comp-id ⦃i = 𝒞 ᵒᵖᶜ⦄ {X = _}))));
+      }
 
-    pub map-inv-hom-id-app :
-        (Z : D) → (⇓ (F $₁ e.inv)).app Z ≫ (⇓ (F $₁ e.hom)).app Z ≡ 𝟙⟨ ℰ ⟩ ((F.obj Y).obj Z)
-    map-inv-hom-id-app Z =
-        rw (← NatTrans.comp-app)
-          (ap (λ t. (⇓ t).app Z) (inv-hom-id-map e F) ∙ NatTrans.id-app (F.obj Y) Z)
+  mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ where
+    mod _ {κ μ ν} ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
+        (X : C) (x : J ᵒᵖ) where
+      pub const-op_obj_op-hom-app :
+          (⇓ (const-op_obj_op 𝒥 𝒞 X).hom).app x ≡ 𝟙ᶜ (((const (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ)).obj (X ᵒᵖ₀)).obj x)
+      unfolding CategoryStruct-id const-op_obj_op
+      const-op_obj_op-hom-app = refl
 
-    pub map-inv-hom-id-app_assoc : (Z₁ : D) {Z₂ : E} (h : (F.obj Y).obj Z₁ ⟶⟨ ℰ ⟩ Z₂)
-        → (⇓ (F $₁ e.inv)).app Z₁ ≫ (⇓ (F $₁ e.hom)).app Z₁ ≫ h ≡ h
-    map-inv-hom-id-app_assoc Z₁ h = rw (← Category.assoc, map-inv-hom-id-app Z₁, Category.id-comp)
+      pub const-op_obj_op-inv-app :
+          (⇓ (const-op_obj_op 𝒥 𝒞 X).inv).app x ≡ 𝟙ᶜ ((op ((const 𝒥 𝒞).obj X)).obj x)
+      unfolding CategoryStruct-id const-op_obj_op
+      const-op_obj_op-inv-app = refl
 
-pub mod NatTrans where
-  -- The natural transformation `(Functor.flip G).obj Y ⟶ (Functor.flip G').obj Y` induced by
-  -- a natural transformation `τ : G ⟶ G'` between bifunctors.
-  abbrev pub flip_app {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄
-      {G G' : 𝒞 ⥤ 𝒟 ⥤ᶜ ℰ} (τ : G ⟹ G') (Y : D)
-      → (Functor.flip G).obj Y ⟹ (Functor.flip G').obj Y
-  flip_app ⦃𝒞⦄ ⦃𝒟⦄ ⦃ℰ⦄ τ Y = (⇓ (flip_functor 𝒞 𝒟 ℰ $₁ τ)).app Y
+    -- The constant functor `𝒥 ᵒᵖᶜ ⥤ 𝒞` sending everything to `X.unop` is (naturally isomorphic to)
+    -- the opposite of the constant functor `𝒥 ⥤ 𝒞 ᵒᵖᶜ` sending everything to `X`.
+    unfoldable pub const-op_obj_unop {κ μ ν} :
+        (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄ (𝒞 : Category {μ, ν} C) (X : C ᵒᵖ)
+        → (const (𝒥 ᵒᵖᶜ) 𝒞).obj X.unop ≅ᶠ left_op ⦃𝒞 = 𝒥⦄ ⦃𝒟 = 𝒞⦄ ((const 𝒥 (𝒞 ᵒᵖᶜ)).obj X)
+    unfolding CategoryStruct-id
+    const-op_obj_unop 𝒥 𝒞 X =
+        let instance i𝒥 = 𝒥 in
+        let instance i𝒞 = 𝒞 in
+        record {
+          hom = ⇑ (record {
+            app = λ x. 𝟙⟨ 𝒞 ⟩ (((const (𝒥 ᵒᵖᶜ) 𝒞).obj X.unop).obj x);
+            naturality' = in_all₃ λ _ _ _. in_refl;
+          });
+          inv = ⇑ (record {
+            app = λ x. 𝟙⟨ 𝒞 ⟩ ((left_op ((const 𝒥 (𝒞 ᵒᵖᶜ)).obj X)).obj x);
+            naturality' = in_all₃ λ _ _ _. in_refl;
+          });
+          hom_inv_id' = in_eq (NatTrans.ext'
+                (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+          inv_hom_id' = in_eq (NatTrans.ext'
+                (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+        }
+
+    mod _ {κ μ ν} ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄
+        (X : C ᵒᵖ) where
+      pub const-op_obj_unop-hom-app : (j : J ᵒᵖ)
+          → (⇓ (const-op_obj_unop 𝒥 𝒞 X).hom).app j ≡ 𝟙⟨ 𝒞 ⟩ (((const (𝒥 ᵒᵖᶜ) 𝒞).obj X.unop).obj j)
+      unfolding CategoryStruct-id const-op_obj_unop
+      const-op_obj_unop-hom-app j = refl
+
+      pub const-op_obj_unop-inv-app : (j : J ᵒᵖ)
+          → (⇓ (const-op_obj_unop 𝒥 𝒞 X).inv).app j
+            ≡ 𝟙⟨ 𝒞 ⟩ ((left_op ((const 𝒥 (𝒞 ᵒᵖᶜ)).obj X)).obj j)
+      unfolding CategoryStruct-id const-op_obj_unop
+      const-op_obj_unop-inv-app j = refl
+
+      pub const-unop-Functor-op-obj-map :
+          {j₁ j₂ : J} (f : j₁ ⟶⟨ 𝒥 ⟩ j₂) → ((op (const 𝒥 𝒞)).obj X).unop $₁ f ≡ 𝟙⟨ 𝒞 ⟩ X.unop
+      const-unop-Functor-op-obj-map f = refl
+
+  -- These are actually equal, of course (the equality requires `F $₁ (𝟙ᶜ _) ≡ 𝟙ᶜ _`). A natural
+  -- isomorphism is more convenient than an equality between functors.
+  unfoldable pub const_comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {J : Type ℓ₁} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ₁, ℓ₂} J) {C : Type ℓ₃} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (X : C)
+      (F : 𝒞 ⥤ 𝒟)
+      → (const 𝒥 𝒞).obj X ⋙ F ≅ᶠ (const 𝒥 𝒟).obj (F.obj X)
+  const_comp 𝒥 ⦃𝒞⦄ ⦃𝒟⦄ X F = record {
+    hom = ⇑ (record {
+      app = λ _. 𝟙⟨ 𝒟 ⟩ _;
+      naturality' = in_all₃ λ _ _ _. in_eq (simp (map-id, Category.comp-id));
+    });
+    inv = ⇑ (record {
+      app = λ _. 𝟙⟨ 𝒟 ⟩ _;
+      naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, map-id));
+    });
+    hom_inv_id' = in_eq (
+        NatTrans.ext' ⦃𝒞 = _⦄
+          (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+    inv_hom_id' = in_eq (
+        NatTrans.ext' ⦃𝒞 = _⦄
+          (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+  }
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (J : Type ℓ₁) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
+      ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (X : C) (F : 𝒞 ⥤ 𝒟) (x : J) where
+    pub const_comp-inv-app :
+        (⇓ (const_comp 𝒥 X F).inv).app x ≡ 𝟙⟨ 𝒟 ⟩ (((const 𝒥 𝒟).obj (F.obj X)).obj x)
+    unfolding CategoryStruct-id const_comp
+    const_comp-inv-app = refl
+
+    pub const_comp-hom-app :
+        (⇓ (const_comp 𝒥 X F).hom).app x ≡ 𝟙⟨ 𝒟 ⟩ (((const 𝒥 𝒞).obj X ⋙ F).obj x)
+    unfolding CategoryStruct-id const_comp
+    const_comp-hom-app = refl
+
+  -- If `J` is nonempty, then the constant functor over `J` is faithful.
+  instance pub faithful_const {ℓ κ μ ν} :
+      (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ ⦃neJ : Nonempty J⦄
+      → Faithful (const 𝒥 𝒞)
+  faithful_const J =
+      Faithful.mk λ _ _. Injective.fold λ _ _ e i. (⇓ (e i)).app (Classical.arbitrary J)
+
+  -- The canonical isomorphism
+  -- `F ⋙ const 𝒥 𝒟 ≅ const 𝒥 𝒞 ⋙ (whiskering_right 𝒥 𝒞 𝒟).obj F`.
+  unfoldable pub comp_const_iso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {J : Type ℓ₁} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ₁, ℓ₂} J) {C : Type ℓ₃} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (F : 𝒞 ⥤ 𝒟)
+      → F ⋙ const 𝒥 𝒟 ≅ᶠ const 𝒥 𝒞 ⋙ (whiskering_right 𝒥 𝒞 𝒟).obj F
+  comp_const_iso 𝒥 ⦃𝒟⦄ F =
+      let instance i𝒥 = 𝒥 in
+      NatIso.of_components
+        (λ X.
+          NatIso.of_components (λ x. Iso.refl 𝒟 (((F ⋙ const 𝒥 𝒟).obj X).obj x))
+            λ _ _ _. in_eq (simp (Category.comp-id, map-id)))
+        λ _ _ _. in_eq (NatTrans.ext'
+            (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} (J : Type ℓ₁) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
+      ⦃cC : Coded C⦄ where
+    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+        ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (F : 𝒞 ⥤ 𝒟) (X₁ : C) (X₂ : J) where
+      pub comp_const_iso-hom-app-app :
+          (⇓ ((⇓ (comp_const_iso 𝒥 F).hom).app X₁)).app X₂ ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X₁)
+      unfolding CategoryStruct-id comp_const_iso
+      comp_const_iso-hom-app-app = refl
+
+      pub comp_const_iso-inv-app-app :
+          (⇓ ((⇓ (comp_const_iso 𝒥 F).inv).app X₁)).app X₂ ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X₁)
+      unfolding CategoryStruct-id comp_const_iso
+      comp_const_iso-inv-app-app = refl
+
+    -- The canonical isomorphism
+    -- `const D ⋙ (whiskering_left J _ _).obj F ≅ const J`
+    unfoldable pub const_comp_whiskering_left_iso {ℓ₄ ℓ₅ ℓ₆} :
+        (𝒞 : Category {ℓ₃, ℓ₄} C) {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (F : 𝒥 ⥤ 𝒟)
+        → const 𝒟 𝒞 ⋙ (whiskering_left 𝒥 𝒟 𝒞).obj F ≅ᶠ const 𝒥 𝒞
+    const_comp_whiskering_left_iso 𝒞 F =
+        let instance i𝒞 = 𝒞 in
+        NatIso.of_components (λ X. NatIso.of_components (λ Y. Iso.refl 𝒞 _) λ _ _ _. in_refl)
+          λ _ _ _. in_eq (NatTrans.ext'
+              (fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp)))
+
+    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+        ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (F : 𝒥 ⥤ 𝒟) (X₁ : C) (X₂ : J) where
+      pub const_comp_whiskering_left_iso-hom-app-app :
+          (⇓ ((⇓ (const_comp_whiskering_left_iso 𝒞 F).hom).app X₁)).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ X₁
+      unfolding CategoryStruct-id const_comp_whiskering_left_iso
+      const_comp_whiskering_left_iso-hom-app-app = refl
+
+      pub const_comp_whiskering_left_iso-inv-app-app :
+          (⇓ ((⇓ (const_comp_whiskering_left_iso 𝒞 F).inv).app X₁)).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ X₁
+      unfolding CategoryStruct-id const_comp_whiskering_left_iso
+      const_comp_whiskering_left_iso-inv-app-app = refl
+
+pub from Functor use faithful_const as Functor-faithful_const
 
 -- ── rulesets
-pub ruleset simps = (NatTrans.id-app, NatTrans.comp-app, NatTrans.hcomp-app,
-    NatTrans.naturality_app, Iso.map-inv-hom-id-app, Iso.map-inv-hom-id-app_assoc,
-    Iso.map-hom-inv-id-app, NatTrans.naturality_app-map, NatTrans.naturality_app-map_assoc,
-    NatTrans.naturality_app_assoc, Iso.map-hom-inv-id-app_assoc, NatTrans.vcomp-eq-comp)
+pub ruleset simps = (Functor.const_comp-inv-app, Functor.const-op_obj_unop-hom-app,
+    Functor.const_comp-hom-app, Functor.const_comp_whiskering_left_iso-hom-app-app,
+    Functor.comp_const_iso-hom-app-app, Functor.const-op_obj_op-hom-app,
+    Functor.const-op_obj_op-inv-app, Functor.const-op_obj_unop-inv-app,
+    Functor.comp_const_iso-inv-app-app, Functor.const_comp_whiskering_left_iso-inv-app-app)

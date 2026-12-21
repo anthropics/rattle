@@ -1,122 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a loop's head says of a place that may be missing. The checker marks each part that is given up.
+//! A type with no lifetime may still hold a `&'static mut` or a `dyn`, whose values have last values in them.
 
-use crate::builder::Builder;
-use crate::flow::flags::Flag;
-use crate::handles::Place;
-use crate::handles::steps::Rule;
-use crate::terms::expr::{Expr, count};
+use crate::terms::forms::lang_of;
+use crate::terms::instances::Type;
 use crate::walks::Pending;
+use base::ItemId;
+use types::{Access, Head, HeadRef, LangItem, ProofView, TypeRef};
 
-impl<'a> Builder<'a> {
-    /// Marks the place, and all that may have been given up with it. What a set flag is for stays.
-    pub(crate) fn with_given_up(
-        &mut self,
-        moved: Place<'a>,
-        flags: &[(Flag<'a>, bool)],
-        mut loans: Expr<'a>,
-    ) -> Expr<'a> {
-        loans = self.with_missing(moved, flags, loans);
-        let mut pending = Pending::of(self.lost_with(moved));
-        while let Some(place) = pending.next() {
-            if self.has_flag_around(place, flags) {
-                continue;
-            }
-            if place != moved {
-                loans = self.with_missing(place, flags, loans);
-            }
-            for (variant, index) in self.fields_with_muts(place) {
-                match self.field_place(place, variant, index) {
-                    Some(field) => pending.enter_one(field),
-                    None => loans = self.with_missing_field(place, variant, index, loans),
-                }
-            }
+/// Whether the type leads to one of those, or to another crate's private fields.
+pub(super) fn may_hide_last_values<'a>(whole: &Type<'a>) -> bool {
+    let (mut parts, mut seen, mut fields) = (Pending::of(whole.clone()), Vec::new(), Vec::new());
+    while let Some(ty) = parts.next() {
+        if !add_fields(ty.named, &mut seen, &mut fields) {
+            return true;
         }
-        loans
+        parts.enter(ty.parts.clone());
     }
 
-    /// The outermost enum that a join gives up with the field, or else the field.
-    fn lost_with(&self, field: Place<'a>) -> Place<'a> {
-        let mut lost = field;
-        for step in self.derivation.steps() {
-            if let Rule::DiscardPart(whole) = *step.rule()
-                && self.contains(whole, lost)
-                && self.variant_count(whole) > 1
-                && self.state.variant_at(whole).is_none()
-            {
-                lost = whole;
+    while let Some(field) = fields.pop() {
+        if may_borrow_mutably(field) || !add_fields(field.head_ref(), &mut seen, &mut fields) {
+            return true;
+        }
+        if !matches!(field.head(), Head::Pointer { .. } | Head::Function { .. }) {
+            for part in field.children() {
+                fields.push(part);
             }
         }
-        lost
+    }
+    false
+}
+
+/// Gives whether they are all known.
+fn add_fields<'a>(
+    head: HeadRef<'a>,
+    seen: &mut Vec<ItemId>,
+    fields: &mut Vec<TypeRef<'a>>,
+) -> bool {
+    let HeadRef::Named(it) = head else {
+        return !matches!(head, HeadRef::Plain(Head::Dyn));
+    };
+    if is_read_by_arguments(head) || seen.contains(&it.id()) {
+        return true;
     }
 
-    fn with_missing(
-        &mut self,
-        place: Place<'a>,
-        flags: &[(Flag<'a>, bool)],
-        mut loans: Expr<'a>,
-    ) -> Expr<'a> {
-        if self.has_flag_around(place, flags) || self.has_flag_inside(place, flags) {
-            return loans;
+    seen.push(it.id());
+    for (variant, mut types) in it.variants() {
+        if variant.has_hidden_fields() {
+            return false;
         }
-        let (x, moved) = (self.exprs, self.exprs.library("maybe_moved"));
-        self.note_moved(place);
-
-        // A `&mut` that is released is moved from inside its place.
-        let is_slice = self.slice_access(self.named_at(place)) == Some(true);
-        if is_slice || (self.is_mut(place) && self.is_in_memory(place)) {
-            let inside = self.from_root(place, x.call("on_contents", &[moved]));
-            loans = x.apply(inside, &[loans]);
-        }
-        x.apply(self.from_root(place, moved), &[loans])
+        fields.append(&mut types);
     }
+    true
+}
 
-    fn with_missing_field(
-        &self,
-        place: Place<'a>,
-        variant: u32,
-        index: u32,
-        loans: Expr<'a>,
-    ) -> Expr<'a> {
-        let (x, moved) = (self.exprs, self.exprs.library("maybe_moved"));
-        let change = x.call("on_field", &[x.number(variant), x.number(index), moved]);
-        x.apply(self.from_root(place, change), &[loans])
-    }
+/// A slice, a string or a type that defines what it owns. Its value shows none of its fields.
+fn is_read_by_arguments(head: HeadRef<'_>) -> bool {
+    matches!(
+        lang_of(head),
+        Some(LangItem::RefSlice | LangItem::MutSlice | LangItem::RefStr)
+    ) || matches!(head, HeadRef::Named(it) if it.get().proof_view() == ProofView::Custom)
+}
 
-    /// Each one's variant and index.
-    fn fields_with_muts(&mut self, place: Place<'a>) -> Vec<(u32, u32)> {
-        let (ty, mut found) = (self.type_of(place), Vec::new());
-        if !self.has_mut(&ty, &self.lifetimes_in(&ty)) {
-            return found;
-        }
-        let variants = self.field_types(&ty);
-        for (variant, fields) in variants.iter().enumerate() {
-            for (index, field) in fields.iter().enumerate() {
-                if self.has_mut(field, &self.lifetimes_in(field)) {
-                    found.push((count(variant), count(index)));
-                }
-            }
-        }
-        found
+fn may_borrow_mutably(ty: TypeRef<'_>) -> bool {
+    let head = ty.head_ref();
+    if is_read_by_arguments(head) {
+        let is_shared = matches!(lang_of(head), Some(LangItem::RefSlice | LangItem::RefStr));
+        return !is_shared && !ty.lifetimes().is_empty();
     }
-
-    fn has_flag_around(&self, place: Place<'a>, flags: &[(Flag<'a>, bool)]) -> bool {
-        for (flag, is_set) in flags {
-            if *is_set && self.contains(flag.place, place) {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn has_flag_inside(&self, place: Place<'a>, flags: &[(Flag<'a>, bool)]) -> bool {
-        for (flag, is_set) in flags {
-            if *is_set && self.contains(place, flag.place) {
-                return true;
-            }
-        }
-        false
-    }
+    matches!(ty.head(), Head::Reference(Access::Unique | Access::Pinned))
 }

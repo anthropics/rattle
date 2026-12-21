@@ -1,87 +1,99 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The points, places and variables that steps name are the body's.
+-- The handles inside paths, lifetimes, contexts and changes.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Ranges use HasPoint
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.types use handle-Point as Point
+from Prim.Native.Nat use max, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.types use place-Place as Place, statement-Operand as Operand
+from Rattle.borrowck.types use solution-Origin as Origin
 from Rattle.derivation.specs.Handles.Sizes use PathCount
-from Rattle.derivation.specs.Handles.Tables use projection_needs
-from Rattle.derivation.specs.Types.Join use Join
-from Rattle.derivation.specs.Types.Step use Step
-from Rattle.derivation.specs.Types.StepRule use Rule
-from Rattle.derivation.types use join-Part as Part, step-Rule as Rule-variants
-from RattleLemmas.Options use ForSome
-from RattleLemmas.Proofs.Rules use props
-from RattleLemmas.Quantifiers use All
-from std.List use List
-from std.Logic use ◌⊎◌
+from Rattle.derivation.types use
+    Exact, Inside, Unknown, changes-Entry as ChangeEntry, context-Slot as Slot,
+    context-State as State, lifetime-Entry as LifetimeEntry, lifetime-Lifetime as Lifetime,
+    path-Entry as PathEntry, path-Path as Path, path-Projection as Projection, path-Route as Route
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Options use IfSome, MatchOption
+from native.List use get_or, length
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none as None, some as Some
-from std.Path use ◌≡◌
 
--- An ill-formed body is blamed at its start, which it may lack.
-abbrev pub IsBlamed : Function → Point → Type 0
-IsBlamed body point = (point.field-0 ≡ 0) ⊎ HasPoint body point
+abbrev pub HasPath : PathCount → Path → Type 0
+HasPath paths path = path.field-0 < paths.len
 
-abbrev pub points_needed : Rule → ℕ
-points_needed (Rule-variants.ByHand cause _) = cause.point.field-0 + 1
-points_needed _ = 0
+abbrev pub IsOperandOf : PathCount → Operand → Type 0
+IsOperandOf paths (Operand.Copy variable) = variable.field-0 < paths.variables
+IsOperandOf paths (Operand.Move variable) = variable.field-0 < paths.variables
+IsOperandOf _ _ = ⊤
 
-abbrev pub variables_needed : Rule → ℕ
-variables_needed (Rule-variants.Discard variable) = variable.field-0 + 1
-variables_needed (Rule-variants.Release variable _) = variable.field-0 + 1
-variables_needed (Rule-variants.Pin variable) = variable.field-0 + 1
-variables_needed (Rule-variants.Shorten variable _) = variable.field-0 + 1
-variables_needed (Rule-variants.ShowExists _ projection) = projection_needs projection
-variables_needed _ = 0
+abbrev pub route_needs : Route → ℕ
+route_needs (Exact path) = path.field-0 + 1
+route_needs (Inside path) = path.field-0 + 1
+route_needs (Unknown _) = 0
 
-abbrev pub places_needed : Rule → ℕ
-places_needed (Rule-variants.DiscardPart place) = place.field-0 + 1
-places_needed (Rule-variants.ShowExists place _) = place.field-0 + 1
-places_needed (Rule-variants.RestoreInvariant place) = place.field-0 + 1
-places_needed _ = 0
+abbrev pub HasRoute : PathCount → Route → Type 0
+HasRoute paths route = route_needs route ≤ paths.len
 
-abbrev pub join_in : Rule → Option Join
-join_in (Rule-variants.Branch (Some join)) = Some join
-join_in (Rule-variants.Switch (Some join)) = Some join
-join_in (Rule-variants.Block (Some join)) = Some join
-join_in (Rule-variants.Loop join _) = Some join
-join_in (Rule-variants.Await join _) = Some join
-join_in (Rule-variants.ByHand _ (Some join)) = Some join
-join_in _ = None
+abbrev pub projection_needs : Projection → ℕ
+projection_needs (Projection.AtIndex index) = index.field-0 + 1
+projection_needs _ = 0
 
-mod _ (variables places : ℕ) where
-  abbrev pub IsPart : Part → Type 0
-  IsPart it = (it.variable.field-0 < variables) × (it.place.field-0 < places)
+-- A part, with the place that it is in and the step to it.
+abbrev pub CanShow : PathCount → Path × Place × Projection → Type 0
+CanShow paths (part, whole, projection) =
+    HasPath paths part
+    × (whole.field-0 < paths.places)
+    × (projection_needs projection ≤ paths.variables)
 
-  abbrev pub IsJoin : Join → Type 0
-  IsJoin it = All (λ state. IsPart state.0) it.may_be × All IsPart it.changed
+abbrev pub IsPathEntry : PathCount → ℕ → PathEntry → Type 0
+IsPathEntry paths index entry =
+    MatchOption entry.from (index < paths.variables) (λ from.
+      (paths.variables ≤ index)
+      × HasPath paths from.0
+      × (projection_needs from.1 ≤ paths.variables))
+    × IfSome entry.last_child (HasPath paths)
+    × IfSome entry.earlier_sibling (HasPath paths)
+    × HasPath paths entry.shape
+    × (entry.root.field-0 < paths.variables)
+    × (entry.place.field-0 < paths.places)
+    × (entry.borrows ≤ index)
 
-  abbrev pub IsRule : (points : ℕ) → Rule → Type 0
-  IsRule points rule =
-      (points_needed rule ≤ points)
-      × (variables_needed rule ≤ variables)
-      × (places_needed rule ≤ places)
-      × ForSome (join_in rule) IsJoin
+abbrev pub IsPathTable : PathCount → List PathEntry → Type 0
+IsPathTable paths entries =
+    (index : ℕ) (other : PathEntry)
+    → index < length entries
+    → IsPathEntry paths index (get_or entries index other)
 
-  unfoldable pub IsStep : (points : ℕ) → Step → Type 0
-  IsStep points step = (step.point.field-0 < points) × IsRule points step.rule
+abbrev pub HasLifetime : ℕ → Lifetime → Type 0
+HasLifetime count lifetime = lifetime.field-0 < count
 
-mod _ (paths : PathCount) where
-  abbrev pub HasPart : Part → Type 0
-  HasPart = IsPart paths.variables paths.places
+abbrev pub IsLifetimeEntry : ℕ → LifetimeEntry → Type 0
+IsLifetimeEntry count entry =
+    IfSome entry.parts (λ parts. HasLifetime count parts.1)
+    × IfSome entry.earlier (HasLifetime count)
 
-  abbrev pub HasJoin : Join → Type 0
-  HasJoin = IsJoin paths.variables paths.places
+-- The smallest table that has every item's handle.
+unfoldable pub most : {Item : Type 0} → (Item → ℕ) → List Item → ℕ
+most needs [] = 0
+most needs (item ∷ items) = max (needs item) (most needs items)
 
-mod _ (points : ℕ) (paths : PathCount) where
-  abbrev pub HasRule : Rule → Type 0
-  HasRule = IsRule paths.variables paths.places points
+abbrev pub path_needs : Path → ℕ
+path_needs path = path.field-0 + 1
 
-  abbrev pub HasStep : Step → Type 0
-  HasStep = IsStep paths.variables paths.places points
+abbrev pub state_needs : Path × State → ℕ
+state_needs state = path_needs state.0
 
-  abbrev pub AreSteps : List Step → Type 0
-  AreSteps = All HasStep
+abbrev pub origin_needs : Origin × Lifetime → ℕ
+origin_needs slot = slot.1.field-0 + 1
+
+abbrev pub slot_needs : Slot → ℕ
+slot_needs slot = elim slot.lifetime [ None ↦ 0 | Some lifetime ↦ lifetime.field-0 + 1 ]
+
+abbrev pub owner_needs : Slot → ℕ
+owner_needs slot = slot.variable.field-0 + 1
+
+abbrev pub option_needs : Option Path → ℕ
+option_needs None = 0
+option_needs (Some path) = path.field-0 + 1
+
+abbrev pub change_needs : ChangeEntry → ℕ
+change_needs change = option_needs change.path

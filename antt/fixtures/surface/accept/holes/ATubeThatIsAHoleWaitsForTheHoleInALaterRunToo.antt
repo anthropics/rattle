@@ -2,34 +2,42 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACompositionOnAHoleWaitsForTheHoleInALaterRunToo, in one function. The wait: `f q0` is a `_` that the last clause's face decides. The hole is a tube of
--- the composition in the `lq` case, through a `where`-bound `g`. Filled, the text also needs its `_` written out (`f q0 = zero`): the face of the last clause
--- decides it only while a hole stands.
+-- message: atZero -> p
+-- message: atOne -> p
+-- message: stuckSelf -> k
+-- An assumed definition is a rigid HEAD, but the frames applied to it behave as on any neutral
+-- (docs/kernel/interface.md `add_assumed_definition`; the kernel's `force_cut`): a
+-- holed PATH `p`, admitted by its signature `Path ℕ zero (suc zero)`, still takes its endpoints
+-- from its type — `p 0` is `zero` and `p 1` is `suc zero` by the extension application's faces,
+-- which fire on the assumed head as on a variable —, so `atZero`/`atOne` are admitted; and an
+-- eliminator stuck on an assumed scrutinee (`isZero k`, `k` holed) is a neutral convertible
+-- with itself (`stuckSelf`), while `p` away from its endpoints and `isZero k` against a
+-- constructor stay rigid (the reject twin is AnAssumedDefinitionDoesNotCompute).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero x = x
-sel (suc n) x = suc x
+data Bool : Type 0 where
+  true false : Bool
 
-data T : Type 0 where
-  q0 : T
-  q1 : T
-  pt : T
-  nd : T → T → T
-  lq : (i : 𝕀) → T [ i = 0 ↦ pt | i = 1 ↦ pt ]
-  sq : (i j : 𝕀) → T [ i = 0 ↦ nd q0 (lq j) | i = 1 ↦ nd q0 (lq j) | j = 0 ↦ nd q0 pt | j = 1 ↦ nd q0 pt ]
-  lr : (i : 𝕀) → T [ i = 0 ↦ q0 | i = 1 ↦ q1 ]
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev f : T → ℕ
-f q0 = _
-f q1 = zero
-f pt = suc zero
-f (nd x y) = sel (f x) (f y)
-f (lq i) = hcom 0 1 (suc zero) [ i = 0 ↦ _. suc zero | i = 1 ↦ k. g k ]
-  where
-    g : (k : 𝕀) → ℕ [ k = 0 ↦ suc zero | k = 1 ↦ suc zero ]
-    g = ?
-f (sq i j) = suc zero
-f (lr i) = zero
+abbrev p : Path ℕ zero (suc zero)
+p i = ?
+
+abbrev atZero : Path ℕ (p 0) zero
+atZero i = zero
+
+abbrev atOne : Path ℕ (suc zero) (p 1)
+atOne i = suc zero
+
+abbrev k : ℕ
+k = ?
+
+abbrev isZero : ℕ → Bool
+isZero zero = true
+isZero (suc n) = false
+
+abbrev stuckSelf : Path Bool (isZero k) (isZero k)
+stuckSelf i = isZero k

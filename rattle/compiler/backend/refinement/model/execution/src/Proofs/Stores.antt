@@ -1,233 +1,294 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each piece of a store gives some bytes their final values. So a byte that is right stays right,
--- and it doesn't matter in what order the pieces land, or how often.
+-- However the machine cuts, shuffles or repeats an access, its pieces cover the same bytes.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from RattleLemmas.Memory use store_bytes
-from RattleLemmas.Proofs.Memory use store_bytes_inside, store_bytes_outside
-from RattleLemmas.Proofs.Tests use by_equality
-from RattleLists.Cases use by_test
-from RattleX86Execution.Environment use
-    CanFaultAfterStores, Environment, HasBytes, IsMapped, Permits, place_of, places_of
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleX86Execution.Environment use CanPage, Environment, Permits
 from RattleX86Execution.Pieces use
-    Covers, IsPiece, Span, also, in_range, nothing, place_from, whole_span
-from RattleX86Execution.Proofs.Places use Permits-IsMapped, Permits_at, places_of_from_start
+    Covers, FindsPiece, IsPiece, Span, also, in_range, nothing, piece_of, place_from, whole_span
+from RattleX86Execution.Proofs.Places use Permits_part, places_of_by_index, places_of_from_start
 from RattleX86Execution.Proofs.Sharing use
-    Becomes_refl, Becomes_trans, SharedWp-Finds, SharedWp_in_order, SharedWp_weaken
-from RattleX86Execution.Proofs.Tearing use Finds-linearPieces, Finds-mayRepeat, Finds-split
-from RattleX86Execution.Sharing use
-    Becomes, HasByte, SharedWp, StoresAll, approaching, asks, returns
-from RattleX86Execution.Trees use IsOrdered
+    Finds-anyUpTo, Finds-reorders, Finds-ret, Finds-shows, Finds-showsIf, SharedWp-Finds,
+    SharedWp-if, SharedWp_either_way, SharedWp_weaken
+from RattleX86Execution.Proofs.Translation use Finds-locate, toNat-add_of_Permits
+from RattleX86Execution.Sharing use Finds, FromNowOn, Rely
 from RattleX86Execution.User use user_access
-from RattleX86Words.Lists use Every
-from RattleX86Words.Proofs.Equality use get-set_of_ne
-from RattleX86Words.Proofs.Lanes use lane-shr
-from RattleX86Words.Proofs.Lists use Every-map, range'_bounds
-from RattleX86Words.Proofs.Numbers use two-pow-bytes
-from RattleX86Words.Proofs.Words use toNat-lane
-from X86.Base.Address use Contents, Contents-write, Loc-place, PAddr
-from X86.Base.Bits use Bits, Byte, lane, toNat
-use X86.Base.Table
+from RattleX86Words.Proofs.Lists use length-range'
+from X86.Base.Address use Contents, PAddr
+from X86.Base.Bits use Bits, toNat
+from X86.Config.Choice use Choice
 from X86.Config.Config use CpuModel
-from X86.Init use Bool, List, eqNat, true, ◌>>>◌, ◌≢◌
-from X86.Machine.Memory use StoreKind
+from X86.Init use Bool, List, [], false, refl, true, ◌++◌, ◌||◌, ◌∷◌, ◌≡◌
 use X86.Machine.Prog
 from X86.Machine.Prog use Prog
-from X86.Proofs.Basics use get_set_same
-from X86.Proofs.Bytes use Loc-place_loc
-from X86.Sem.Physical use Atomicity, Piece, mayRepeat, store, storeLinear, storePiece, storePieces
+from X86.Proofs.Basics use add_one, by_option
+from X86.Sem.Interleave use Prog-permute, Prog-reorder, Prog-shuffle
+from X86.Sem.Physical use
+    Atomicity, Atomicity-isSingle, arrange, cut, fineGrain, grain, groups, join, linearPieces,
+    locate, locateGroup, mayRepeat, split, tearing, tears, words
 from X86.State.Translation use AccessKind
-from X86.Std.List use map, range', zipIdxFrom
-from std.Path use sym, ◌∙◌, ◌≡◌
+from X86.Std.List use drop, map, range', take
+from std.List use map-id
+from std.Path use subst⁻¹, ◌∙◌
 
-pub toNat-lane-store_bytes :
-    (bytes : ℕ → ℕ) (size address : ℕ) {width : ℕ} (value : Bits width) (index : ℕ)
-    → index < size
-    → toNat (lane value 8 index) ≡ store_bytes bytes size address (toNat value) (address + index)
-toNat-lane-store_bytes bytes size address value index inside =
-    rw (store_bytes_inside bytes size address (toNat value) index inside, toNat-lane,
-      two-pow-bytes index)
+-- ## Lists that cover
 
--- The bytes that aren't written were right from the start.
-pub HasBytes-store_bytes :
-    {env : Environment} {bytes : ℕ → ℕ} {old new : Contents} (is_written : ℕ → Bool)
-    (size address value : ℕ)
-    → let goal = store_bytes bytes size address value in
-      HasBytes env bytes old
-      → Becomes (approaching env is_written goal) old new
-      → ((index : ℕ) → index < size → HasByte env goal (address + index) new)
-      → HasBytes env goal new
-HasBytes-store_bytes {bytes} _ size address value had_bytes step stored = record {
-  out = λ it is_mapped.
-      by_test (in_range address size it)
-        (λ inside. grind_qf only (inside, stored (it - address) (grind_qf only inside)))
-        λ outside. step.out.1 it is_mapped (
-          had_bytes.out it is_mapped
-          ∙ sym (store_bytes_outside bytes size address value it (grind_qf only outside)));
-}
+mod _ {A : Type 0} {size : ℕ} {StandsFor : A → Span size → Type 0} where
+  pub Covers_congr : {items : List A} {old wanted : ℕ → Bool}
+      → Covers size StandsFor items old
+      → ((index : ℕ) → wanted index ≡ old index)
+      → Covers size StandsFor items wanted
+  Covers_congr (nothing none) same = nothing λ index. same index ∙ none index
+  Covers_congr (also span stands rest union) same =
+      also span stands rest λ index. same index ∙ union index
 
-mod _ {env : Environment} (is_written : ℕ → Bool) (goal : ℕ → ℕ) {address size : ℕ}
-    (permitted : Permits env AccessKind.write address size)
-    (is_listed : (index : ℕ) → index < size → is_written (address + index) ≡ true) where
-  abbrev Approaches : Contents → Contents → Type 0
-  Approaches = Becomes (approaching env is_written goal)
+  Covers_single : {item : A} (span : Span size)
+      → StandsFor item span
+      → Covers size StandsFor [ item ] (in_range span.first span.count)
+  Covers_single span stands =
+      also {others = λ _. false} span stands (nothing λ _. refl) λ _. grind_qf only tt
 
-  abbrev HasStored : (wanted : ℕ → Bool) → Contents → Type 0
-  HasStored wanted memory =
-      (index : ℕ) → index < size → wanted index ≡ true → HasByte env goal (address + index) memory
+  pub Covers-append : {front back : List A} {left right : ℕ → Bool}
+      → Covers size StandsFor front left
+      → Covers size StandsFor back right
+      → Covers size StandsFor (front ++ back) λ index. left index || right index
+  Covers-append (nothing none) back = Covers_congr back λ index. grind_qf only (none index)
+  Covers-append (also span stands rest union) back =
+      also span stands (Covers-append rest back) λ index. grind_qf only (union index)
 
-  stays_stored : {old new : Contents}
-      → Approaches old new
-      → (index : ℕ) → index < size
-      → HasByte env goal (address + index) old
-      → HasByte env goal (address + index) new
-  stays_stored step index inside = step.out.1 _ (Permits-IsMapped permitted index inside)
+  Covers_insert : {item : A} {items : List A} {others : ℕ → Bool} (span : Span size)
+      → StandsFor item span
+      → Covers size StandsFor items others
+      → (at : ℕ)
+      → Covers size StandsFor
+          (take at items ++ item ∷ drop at items)
+          λ index. in_range span.first span.count index || others index
+  Covers_insert span stands covers zero = also span stands covers λ _. refl
+  Covers_insert span stands (nothing none) (suc _) = also span stands (nothing none) λ _. refl
+  Covers_insert span stands (also head is_head rest union) (suc at) =
+      also head is_head (Covers_insert span stands rest at) λ index. grind_qf only (union index)
 
-  -- ## One request
+  pub Covers-map :
+      {B : Type 0} {New : B → Span size → Type 0} (f : A → B) {items : List A} {wanted : ℕ → Bool}
+      → Covers size StandsFor items wanted
+      → ((item : A) (span : Span size) → StandsFor item span → New (f item) span)
+      → Covers size New (map f items) wanted
+  Covers-map _ (nothing none) _ = nothing none
+  Covers-map f (also span stands rest union) keeps =
+      also span (keeps _ span stands) (Covers-map f rest keeps) union
 
-  -- A writable byte has no alias, so setting it leaves every other address alone.
-  Approaches-set : (memory : Contents) (index : ℕ) (byte : Byte)
-      → index < size
-      → toNat byte ≡ goal (address + index)
-      → Approaches memory (Table.set memory (place_from env address index) byte)
-  Approaches-set memory index byte inside is_final =
-      let place = place_from env address index in
-      let is_unchanged = λ (it : ℕ) (is_mapped : IsMapped env it) (differs : address + index ≢ it).
-        get-set_of_ne memory place (place_of env it) byte λ alias.
-          differs (env.no_aliases _ it (Permits_at permitted index inside) is_mapped (sym alias)) in
-      record {
-        out =
-            (record {
-              out = λ it is_mapped unlisted.
-                  is_unchanged it is_mapped
-                    λ same. grind_qf only (same, unlisted, is_listed index inside);
-            },
-              λ it is_mapped was_right.
-                by_equality (address + index) it
-                  (λ same. rw (← same, get_set_same memory place byte) is_final)
-                  λ differs. rw (is_unchanged it is_mapped differs) was_right);
-      }
+  -- ## Shuffling and repeating
 
-  writes_in_turn : (byte_at : ℕ → Byte) (count first label : ℕ) (memory : Contents)
+  mod _ {env : Environment} {rely : Rely} {now : Contents} where
+    Finds-reorder : (passes : A → A → Bool) {items : List A} {wanted : ℕ → Bool}
+        → Covers size StandsFor items wanted
+        → Finds env rely now (Prog-reorder passes items) λ found. Covers size StandsFor found wanted
+    unfolding Prog-reorder
+    Finds-reorder _ (nothing none) = Finds-ret (nothing none)
+    Finds-reorder passes (also span stands rest union) =
+        SharedWp-Finds (Finds-reorder passes rest) λ _ later.
+          SharedWp-Finds (Finds-anyUpTo _)
+            λ at _. Finds-ret (Covers_congr (Covers_insert span stands later at) union)
+
+    mod _ {items : List A} {wanted : ℕ → Bool} (covers : Covers size StandsFor items wanted) where
+      unfolding Prog-permute Prog-shuffle arrange mayRepeat
+
+      pub Finds-shuffle : (choice : Choice)
+          → Finds env rely now
+              (Prog-shuffle choice items)
+              λ found. Covers size StandsFor found wanted
+      Finds-shuffle choice =
+          SharedWp_either_way (Finds-reorders choice items) (Finds-reorder _ covers)
+            (Finds-ret covers)
+
+      Finds-arrange : (atomicity : Atomicity) (is_store : Bool)
+          → Finds env rely now
+              (arrange atomicity is_store items)
+              λ found. Covers size StandsFor found wanted
+      Finds-arrange atomicity _ =
+          SharedWp-if (Atomicity-isSingle atomicity) (λ _. Finds-shuffle _)
+            λ _. Finds-reorder _ covers
+
+      pub Finds-mayRepeat : (width : ℕ)
+          → Finds env rely now (mayRepeat width items) λ found. Covers size StandsFor found wanted
+      Finds-mayRepeat _ =
+          SharedWp_either_way (Finds-showsIf _ _)
+            (Finds-ret (Covers_congr (Covers-append covers covers) λ _. grind_qf))
+            (Finds-ret covers)
+
+-- ## Cutting
+
+mod _ {A : Type 0} (item_at : ℕ → A) (size : ℕ) (starts : ℕ → Bool) where
+  abbrev IsGroup : ℕ × List A → Span size → Type 0
+  IsGroup group span =
+      (group ≡ (span.first, map item_at (range' span.first span.count))) × 0 < span.count
+
+  -- The first group has the first item and `extra` more. The other groups cover the rest.
+  abbrev StartsWithGroup : (first count : ℕ) → List (ℕ × List A) → Type 0
+  StartsWithGroup first count found =
+      (extra : ℕ) × extra ≤ count
+      × (rest : List (ℕ × List A)) × (found ≡ (first, map item_at (range' first (suc extra)))
+            ∷ rest)
+      × Covers size IsGroup rest (in_range (first + suc extra) (count - extra))
+
+  Covers_of_StartsWithGroup : (first count : ℕ) (found : List (ℕ × List A))
+      → first + count < size
+      → StartsWithGroup first count found
+      → Covers size IsGroup found (in_range first (suc count))
+  Covers_of_StartsWithGroup first count _ inside (extra, few, _, is_cons, rest) = rw is_cons (
+      also (record { first = first; count = suc extra; is_inside = omega }) (refl, omega) rest
+        λ _. grind_qf only few)
+
+  StartsWithGroup-join : (first count : ℕ) (later : List (ℕ × List A)) (is_alone : Bool)
+      → suc first + count < size
+      → StartsWithGroup (suc first) count later
+      → StartsWithGroup first (suc count) (join is_alone first (item_at first) later)
+  unfolding join
+  StartsWithGroup-join first count later true inside next = (0, omega, later, rw next.3,
+      Covers_congr (Covers_of_StartsWithGroup (suc first) count later inside next)
+        λ _. grind_qf only tt)
+  StartsWithGroup-join _ _ _ false _ (extra, few, rest, is_cons, covers) =
+      (suc extra, omega, rest, rw is_cons, Covers_congr covers λ _. grind_qf only tt)
+
+  StartsWithGroup-groups : (first count : ℕ)
+      → first + count < size
+      → StartsWithGroup first count (groups starts first (map item_at (range' first (suc count))))
+  unfolding groups join
+  StartsWithGroup-groups _ zero _ = (0, omega, [], refl, nothing λ _. grind_qf)
+  StartsWithGroup-groups first (suc count) inside =
+      subst⁻¹
+        (λ next. StartsWithGroup first (suc count) (
+          join (starts next) first (item_at first)
+            (groups starts next (map item_at (range' (suc first) (suc count))))))
+        (add_one first)
+        (StartsWithGroup-join first count _ (starts (suc first)) omega
+          (StartsWithGroup-groups (suc first) count omega))
+
+  Covers-groups : (first count : ℕ)
       → first + count ≤ size
-      → ((i : ℕ) → i < count → toNat (byte_at (label + i)) ≡ goal (address + (first + i)))
-      → let new = Contents-write memory (
-          map
-            (λ (it : PAddr × ℕ). (it.0, byte_at it.1))
-            (zipIdxFrom (map (place_from env address) (range' first count)) label)) in
-        Approaches memory new × HasStored (in_range first count) new
-  unfolding Contents-write
-  writes_in_turn _ zero _ _ memory _ _ =
-      (Becomes_refl memory, λ _ _ never. absurd (grind_qf only never))
-  writes_in_turn byte_at (suc count) first label memory inside are_final =
-      let place = place_from env address first in
-      let is_final : toNat (byte_at label) ≡ goal (address + first) =
-        grind_qf only (are_final 0 omega) in
-      let rest =
-        writes_in_turn byte_at count (suc first) (suc label)
-          (Table.set memory place (byte_at label)) omega
-          λ i later. grind_qf only (are_final (suc i) omega) in
-      (Becomes_trans (Approaches-set memory first (byte_at label) omega is_final) rest.0,
-        λ index in_operand in_piece.
-          by_equality index first
-            (λ same. rw same (
-              stays_stored rest.0 first omega
-                (rw (get_set_same memory place (byte_at label)) is_final)))
-            λ differs. rest.1 index in_operand (grind_qf only (differs, in_piece)))
+      → Covers size IsGroup
+          (groups starts first (map item_at (range' first count)))
+          (in_range first count)
+  unfolding groups
+  Covers-groups _ zero _ = nothing λ _. grind_qf
+  Covers-groups first (suc count) inside =
+      Covers_of_StartsWithGroup first count _ omega (StartsWithGroup-groups first count omega)
 
-  pub Contents-write-places_of : {width : ℕ} (value : Bits width) (memory : Contents)
-      → ((index : ℕ) → index < size → toNat (lane value 8 index) ≡ goal (address + index))
-      → let new = Contents-write memory (Loc-place (places_of env address size) value) in
-        Becomes (approaching env is_written goal) memory new
-        × ((index : ℕ) → index < size → HasByte env goal (address + index) new)
-  unfolding Loc-place
-  Contents-write-places_of value memory are_final =
-      let written =
-        writes_in_turn (lane value 8) size 0 0 memory omega
-          λ index inside. grind_qf only (are_final index inside) in
-      rw places_of_from_start
-        (written.0, λ index inside. written.1 index inside (grind_qf only inside))
+Covers-cut : (place_at : ℕ → PAddr) (size : ℕ) (starts : ℕ → Bool) (first count : ℕ)
+    → first + count ≤ size
+    → Covers size
+        (IsPiece place_at size)
+        (cut starts (piece_of place_at first count))
+        (in_range first count)
+unfolding cut
+Covers-cut place_at size _ first count inside =
+    Covers-map _ (Covers-groups place_at size _ first count inside) λ _ _ is_group. rw is_group.0
 
-  -- ## A torn store
+mod _ {env : Environment} {rely : Rely} {now : Contents} (cpu : CpuModel) where
+  -- The proofs don't depend on whether an access tears, or where.
 
-  mod _ (kind : StoreKind) (is_ordered : IsOrdered kind) {width : ℕ} (value : Bits width)
-      (are_final : (index : ℕ) → index < size → toNat (lane value 8 index) ≡ goal (address + index))
-      {now : Contents} where
-    abbrev Stores : Prog Unit → (wanted : ℕ → Bool) → Type 0
-    Stores tree wanted =
-        SharedWp env (approaching env is_written goal) (λ _. HasStored wanted) tree now
+  Finds-tears : (atomicity : Atomicity) (start size : ℕ)
+      → Finds env rely now (tears cpu atomicity start size) λ _. Unit
+  unfolding tears
+  Finds-tears atomicity start size =
+      by_option (tearing cpu atomicity start size) (λ never. rw never (Finds-ret tt))
+        λ choice may. rw may (Finds-shows choice)
 
-    Stores-storePiece : (piece : Piece) (span : Span size)
-        → IsPiece (place_from env address) size piece span
-        → Stores (storePiece kind value piece) (in_range span.first span.count)
-    unfolding storePiece Prog.request Loc-place
-    Stores-storePiece _ (record { first = first; count = count; is_inside = inside }) is_piece =
-        let places = map (place_from env address) (range' first count) in
-        let is_writable : Every places env.space.IsWritable =
-          Every-map _ _ (range' first count) λ index listed.
-            env.writable _
-              (Permits_at permitted index (omega (range'_bounds first count listed).1)) in
-        let written = λ (memory : Contents).
-          writes_in_turn (lane (value >>> (8 * first)) 8) count first 0 memory inside
-            λ i in_piece. rw lane-shr (grind_qf only (are_final (first + i) omega)) in
-        rw is_piece (
-          asks (is_ordered, rw (Loc-place_loc places (value >>> (8 * first))) is_writable)
-            (λ memory. (written memory).0)
-            λ later _ _ _. returns λ _ step index in_operand in_piece.
-              stays_stored step index in_operand ((written later).1 index in_operand in_piece))
+  Finds-words : (choice : Choice) (skew : ℕ) → Finds env rely now (words choice skew) λ _. Unit
+  unfolding words
+  Finds-words choice _ = SharedWp-Finds (Finds-shows choice) λ _ _. Finds-ret tt
 
-    mod _ {A : Type 0} {StandsFor : A → Span size → Type 0} (store_item : A → Prog Unit)
-        (stores : (item : A) (span : Span size)
-          → StandsFor item span
-          → Stores (store_item item) (in_range span.first span.count)) where
-      Stores-forM : {items : List A} {wanted : ℕ → Bool}
-          → Covers size StandsFor items wanted
-          → Stores (Prog.forM store_item items) wanted
-      unfolding Prog.forM
-      Stores-forM (nothing none) =
-          returns λ _ _ index _ never. absurd (grind_qf only (never, none index))
-      Stores-forM (also span stands rest union) =
-          SharedWp_in_order (stores _ span stands) (λ _. Stores-forM rest)
-            λ _ _ _ own others index inside is_wanted.
-              by_test (in_range span.first span.count index) (own index inside)
-                λ elsewhere. others index inside (grind_qf only (is_wanted, elsewhere, union index))
+  Finds-fineGrain : (atomicity : Atomicity) (skew size : ℕ)
+      → Finds env rely now (fineGrain atomicity skew size) λ _. Unit
+  unfolding fineGrain
+  Finds-fineGrain Atomicity.bytewise _ _ = Finds-ret tt
+  Finds-fineGrain Atomicity.direct _ _ = SharedWp-Finds (Finds-anyUpTo _) λ _ _. Finds-ret tt
+  Finds-fineGrain Atomicity.lane skew _ = Finds-words _ skew
+  Finds-fineGrain _ skew _ = SharedWp-Finds (Finds-words _ skew) λ _ _. Finds-ret tt
 
-      stores_whole_operand : {items : List A}
-          → Covers size StandsFor items (in_range 0 size)
-          → StoresAll env is_written goal address size
-              (Prog.bind (mayRepeat width items) (Prog.forM store_item))
-              now
-      stores_whole_operand covers = SharedWp-Finds (Finds-mayRepeat covers width) λ _ repeated.
-          SharedWp_weaken (Stores-forM repeated)
-            λ _ _ _ stored index inside. stored index inside (grind_qf only inside)
+  mod _ (atomicity : Atomicity) (is_store : Bool) where
+    Finds-grain :
+        (skew size : ℕ) → Finds env rely now (grain atomicity is_store skew size) λ _. Unit
+    unfolding grain
+    Finds-grain skew size =
+        SharedWp_either_way
+          (SharedWp-if (Atomicity-isSingle atomicity) (λ _. Finds-shows _) λ _. Finds-ret tt)
+          (Finds-fineGrain atomicity skew size)
+          (SharedWp-Finds (Finds-showsIf _ is_store) λ _ _. Finds-ret tt)
 
-    mod _ (cpu : CpuModel) (atomicity : Atomicity) where
-      pub StoresAll-store :
-          StoresAll env is_written goal address size
-            (store cpu atomicity kind (places_of env address size) value)
-            now
-      unfolding store storePieces
-      StoresAll-store = rw places_of_from_start (
-          SharedWp-Finds (Finds-split cpu atomicity true (place_from env address) (whole_span size))
-            λ _. stores_whole_operand (storePiece kind value) Stores-storePiece)
+    -- ## An access whose places are known
 
-      pub StoresAll-storeLinear : (linear : Bits 64)
-          → width / 8 ≡ size
-          → toNat linear ≡ address
-          → 0 < size
-          → size ≤ 4096
-          → CanFaultAfterStores env is_written now
-          → StoresAll env is_written goal address size
-              (storeLinear cpu atomicity kind (user_access AccessKind.write) linear value)
-              now
-      unfolding storeLinear
-      StoresAll-storeLinear linear has_size is_at not_empty fits_page can_fault = rw has_size (
-          SharedWp-Finds
-            (Finds-linearPieces cpu atomicity true
-              (λ later step. (can_fault.out later step.out.0).can_page) linear is_at permitted
-              not_empty fits_page _)
-            λ _.
-              stores_whole_operand _
-                λ _ span finds. SharedWp-Finds finds λ piece. Stores-storePiece piece span)
+    pub Finds-split : (place_at : ℕ → PAddr) {size : ℕ} (span : Span size)
+        → Finds env rely now
+            (split cpu atomicity is_store (piece_of place_at span.first span.count))
+            λ pieces. Covers size (IsPiece place_at size) pieces (in_range span.first span.count)
+    unfolding split
+    Finds-split place_at {size} span =
+        SharedWp_either_way (Finds-tears atomicity _ _)
+          (SharedWp-Finds (Finds-grain _ _) λ starts _.
+            Finds-arrange (Covers-cut place_at size starts span.first span.count span.is_inside)
+              atomicity is_store)
+          (Finds-ret (Covers_single span refl))
+
+    -- ## An access whose pieces find their own places
+
+    mod _ (can_page : FromNowOn rely now (CanPage env)) {kind : AccessKind} {address size : ℕ}
+        (linear : Bits 64) (is_at : toNat linear ≡ address)
+        (permitted : Permits env kind address size) (not_empty : 0 < size)
+        (fits_page : size ≤ 4096) where
+      FindsPiece-locateGroup : (span : Span size)
+          → 0 < span.count
+          → FindsPiece env rely now
+              (place_from env address)
+              size
+              (locateGroup (user_access kind) linear (span.first, range' span.first span.count))
+              span
+      unfolding locateGroup
+      FindsPiece-locateGroup (record { first = first; count = count; is_inside = inside })
+            has_bytes =
+          rw length-range' (
+            SharedWp-Finds
+              (Finds-locate can_page _ (toNat-add_of_Permits linear is_at permitted first omega)
+                (Permits_part permitted (address + first) count omega omega) has_bytes omega)
+              λ _ found. Finds-ret (rw (found, places_of_by_index)))
+
+      pub Finds-linearPieces : (choice : Choice)
+          → Finds env rely now
+              (linearPieces cpu atomicity is_store choice (user_access kind) linear size)
+              λ trees.
+                Covers size
+                  (FindsPiece env rely now (place_from env address) size)
+                  trees
+                  (in_range 0 size)
+      unfolding linearPieces
+      Finds-linearPieces choice =
+          let locates = Finds-locate can_page linear is_at permitted not_empty fits_page in
+          let whole : Finds env rely now
+              (Prog.bind (locate linear size (user_access kind))
+                λ places. Prog.ret (record { offset = 0; loc = places }))
+              (◌≡ piece_of (place_from env address) 0 size) =
+            SharedWp-Finds locates λ _ found. Finds-ret (rw (found, places_of_from_start)) in
+          SharedWp_either_way (Finds-tears atomicity _ size)
+            (SharedWp-Finds (Finds-showsIf choice _) λ is_late _.
+              SharedWp-Finds (Finds-grain _ size) λ starts _.
+                SharedWp-if is_late
+                  (λ _. SharedWp-Finds (Finds-shows _) λ skips _.
+                    SharedWp-Finds {Fact = λ _. Unit}
+                      (SharedWp-if skips (λ _. Finds-ret tt)
+                        λ _. SharedWp_weaken locates λ _ _ _ _. tt)
+                      λ _ _.
+                        Finds-arrange
+                          (Covers-map _
+                            (rw (map-id (range' 0 size)) at
+                              (Covers-groups (λ index. index) size starts 0 size omega))
+                            λ _ span is_group.
+                              rw (is_group.0, map-id) (FindsPiece-locateGroup span is_group.1))
+                          atomicity is_store)
+                  λ _. SharedWp-Finds whole λ _ is_whole. rw is_whole (
+                    Finds-arrange
+                      (Covers-map Prog.ret
+                        (Covers-cut (place_from env address) size starts 0 size omega)
+                        λ _ _ is_piece. Finds-ret is_piece)
+                      atomicity is_store))
+            (Finds-ret (Covers_single (whole_span size) whole))

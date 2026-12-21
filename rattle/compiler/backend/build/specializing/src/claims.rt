@@ -1,46 +1,96 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which thread visits an item or makes an instance. No proof relies on it.
+//! Which of the copies that were bought are declared. A mistake here only makes the verdict fail.
 
+use crate::direct;
+use crate::reach::Scope;
+use crate::worker::Made;
 use base::ItemId;
-use specializer::Locks;
+use codegen::{BuildError, Piece, have_values};
+use mir::PackedFunction;
+use specializer::{Library, Policy};
 use std::collections::HashSet;
 
-#[derive(Drop)]
-pub(crate) struct Claims {
-    /// Each item and instance that some code names.
-    reached: Locks<HashSet<u64>>,
-    /// An instance may be named well before it is made.
-    made: Locks<HashSet<u64>>,
+pub(crate) fn may_be_bought(policy: Policy) -> bool {
+    policy.buys_exposed && policy.fuel > 0
 }
 
-impl Claims {
-    pub(crate) fn new(threads: usize) -> Self {
-        Claims {
-            reached: Locks::new(threads),
-            made: Locks::new(threads),
+pub(crate) fn without(policy: Policy) -> Policy {
+    Policy {
+        buys_exposed: false,
+        ..policy
+    }
+}
+
+/// None, unless `main`'s thunk can make their descriptors.
+pub(crate) fn to_declare(scope: &Scope, made: &[Made], library: &Library<'_, '_>) -> HashSet<u64> {
+    if let Some(main) = scope.main
+        && let Some(header) = latest(main, made, library)
+        && have_values(&header.get().generics)
+    {
+        return with_thunks(scope.declared(), made, library);
+    }
+    HashSet::new()
+}
+
+/// One that was compiled directly can do without a thunk, and nothing then leads to it.
+fn with_thunks(
+    mut declared: HashSet<u64>,
+    made: &[Made],
+    library: &Library<'_, '_>,
+) -> HashSet<u64> {
+    for it in made {
+        let id = it.shown.id().to_bits();
+        if it.code.is_some() && declared.contains(&id) && !direct::has_thunk(&it.shown, library) {
+            declared.remove(&id);
         }
     }
+    declared
+}
 
-    /// Says whether it is this thread's to list.
-    pub(crate) fn reach(&self, id: ItemId) -> bool {
-        self.reached.of(id).lock().insert(id.to_bits())
-    }
-
-    /// Gives those that nobody had reached.
-    pub(crate) fn reach_all(&self, ids: &[ItemId]) -> Vec<ItemId> {
-        let mut reached = Vec::new();
-        for &id in ids {
-            if self.reach(id) {
-                reached.push(id);
-            }
+fn latest<'a>(
+    id: ItemId,
+    made: &'a [Made],
+    library: &Library<'a, '_>,
+) -> Option<&'a PackedFunction> {
+    for it in made {
+        if it.shown.id().to_bits() == id.to_bits() {
+            return Some(it.shown.item());
         }
-        reached
     }
+    library.function(id)?.body
+}
 
-    /// Says whether the instance is this thread's to make.
-    pub(crate) fn make(&self, id: ItemId) -> bool {
-        self.made.of(id).lock().insert(id.to_bits())
+/// The thunks and recipes that their descriptors are made from.
+pub(crate) fn wanted_by(made: &[Made], declared: &HashSet<u64>) -> Vec<ItemId> {
+    let mut ids = Vec::new();
+    for it in made {
+        if let Some(description) = &it.description
+            && declared.contains(&it.shown.id().to_bits())
+        {
+            ids.push(it.shown.id());
+            pruning::add_function(description.get(), &mut ids);
+        }
     }
+    ids
+}
+
+/// Only the verdict would find that code is missing, and it may be missing because of a copy.
+pub(crate) fn check_compiled(
+    policy: Policy,
+    pieces: &[Piece],
+    wanted: &[ItemId],
+) -> Result<(), BuildError> {
+    if !may_be_bought(policy) {
+        return Ok(());
+    }
+    let mut ids = HashSet::with_capacity(wanted.len());
+    'wanted: for id in wanted {
+        ids.insert(id.to_bits());
+    }
+    'pieces: for piece in pieces {
+        piece.check_whole(&ids)?;
+    }
+    Ok(())
 }

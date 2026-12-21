@@ -1,44 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a cell shows, given a table of the cells that it reads.
-from Prim.Native.Nat use max, ℕ
-from Rattle.engine.specs.Table use Has, Table
-from Rattle.spreadsheet.types use
-    Constant, Indirect, Max, Number, Shown, Text, Typed, cells-Formula as Formula, cells-Key as Key,
-    cells-Value as Value
-from RattleGenerated.Prelude use ⊤
-from std.Logic use ◌⊎◌
-from std.Path use ◌≡◌
+-- Keys that compare equal are the same key.
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Traits.Cmp use is_eq, nat_cmp
+from Rattle.spreadsheet.types use cells-Key as Key
+from RattleLemmas.Tests use IsTrue
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Path use ap, ◌≡◌
 
-abbrev pub CanSet : Key → Value → Type 0
-CanSet (Typed _) (Text _) = ⊤
-CanSet _ _ = ⊥
+abbrev pub same_cell : ℕ → ℕ → Bool
+same_cell x y = is_eq (nat_cmp x y) && true
 
-mod _ (reads : Table Key Value) where
-  abbrev pub Shows : ℕ → ℕ → Type 0
-  Shows cell number = Has reads (Shown cell) (Number number)
-
-  abbrev pub Evaluates : Formula → ℕ → Type 0
-  Evaluates (Constant constant) number = number ≡ constant
-  Evaluates (Max left right) number =
-      (a : ℕ) × (b : ℕ) × Shows left a × Shows right b × (number ≡ max a b)
-  Evaluates (Indirect pointer) number = (target : ℕ) × Shows pointer target × Shows target number
-
-  abbrev pub Mentions : Formula → Key → Type 0
-  Mentions (Constant _) key = ⊥
-  Mentions (Max left right) key = (key ≡ Shown left) ⊎ (key ≡ Shown right)
-  Mentions (Indirect pointer) key =
-      (key ≡ Shown pointer) ⊎ ((target : ℕ) × Shows pointer target × (key ≡ Shown target))
-
-  abbrev pub Computes : Key → Value → Type 0
-  Computes (Typed _) (Text formula) = formula ≡ Constant 0
-  Computes (Shown cell) (Number number) =
-      (formula : Formula) × Has reads (Typed cell) (Text formula) × Evaluates formula number
-  Computes _ _ = ⊥
-
-  abbrev pub Needs : Key → Key → Type 0
-  Needs (Typed _) next = ⊥
-  Needs (Shown cell) next =
-      (next ≡ Typed cell)
-      ⊎ ((formula : Formula) × Has reads (Typed cell) (Text formula) × Mentions formula next)
+pub is_exact : {test : Key → Key → Bool}
+    → ((x y : ℕ) → test (Key.Typed x) (Key.Typed y) ≡ same_cell x y)
+    → ((x y : ℕ) → test (Key.Shown x) (Key.Shown y) ≡ same_cell x y)
+    → ((x y : ℕ) → test (Key.Typed x) (Key.Shown y) ≡ false)
+    → ((x y : ℕ) → test (Key.Shown x) (Key.Typed y) ≡ false)
+    → (a b : Key) → IsTrue (test a b)
+    → a ≡ b
+is_exact typed _ _ _ (Key.Typed x) (Key.Typed y) equal =
+    ap (λ it. Key.Typed it) (grind_qf only (typed x y, equal))
+is_exact _ shown _ _ (Key.Shown x) (Key.Shown y) equal =
+    ap (λ it. Key.Shown it) (grind_qf only (shown x y, equal))
+is_exact _ _ other _ (Key.Typed x) (Key.Shown y) equal = absurd (cc only (other x y, equal))
+is_exact _ _ _ other (Key.Shown x) (Key.Typed y) equal = absurd (cc only (other x y, equal))

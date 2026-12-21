@@ -1,113 +1,270 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The file prints what the code computes.
+-- The code that prints a number.
 from RattleGenerated.Prelude use ThisTarget
-mod Link {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Print
-mod Rules
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌
+mod Print {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Numbers
+mod Steps
+from Numbers use
+    absolute, depth, empty_if_short, length-slots, low_byte, more_digits, negated, one_byte_fewer,
+    one_digit, short_digits, short_text, sign_and_digits, some_digit, text_back, unsigned-slot
+from Prim.Native.Nat use ◌%◌, ◌+◌, ◌/◌, ◌≤◌
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Rattle.core.specs.Numbers.Int use signed
 from Rattle.exprc.crate.proofs.Lists use appended
+use Rattle.exprc.crate.proofs.Machine.Rules as rule
+from Rattle.exprc.crate.proofs.Machine.Rules use Finishes, chain, later, triple
+from Steps use last, next, pushes, state
 use Rattle.exprc.crate.needs {𝓁} as needs
-from Rattle.exprc.crate.proofs.Machine use Printed, file_prints
-from Rattle.exprc.crate.proofs.Machine.Rules use Ends, EndsWith, Finishes, Runs, chain, triple
-from Rattle.exprc.specs.Elf use Fits, Parses
-from Rattle.exprc.specs.Machine use
-    Computes, Process, Registers, Setting, U64, is_negative, rax, value
-from Rattle.exprc.specs.Numbers use line
-from Rattle.exprc.specs.Process use Prints, Wrote
-from Rattle.exprc.types use elf-HEADERS
-from Rules use ends, exits, loops, skips, starts, stops
-from X86.State.Control use Flags
-from native.List use length, length-append
-from std.Bool use true
-from std.List use List, [], append-nil, append_assoc, ◌++◌
+from Rattle.exprc.specs.Assembler use Gpr
+from Rattle.exprc.specs.Machine use U64, is_negative, low_bytes, pointer, rax, slot, slots, unsigned
+from Rattle.exprc.specs.Numbers use decimal
+from Rattle.exprc.specs.Process use Wrote, output
+from X86.Arith.Scalar use AluOp-apply
+from X86.Base.Table use get, set
+from X86.State.Regs use eqGpr
+use X86.Std.BitVec
+from X86User.Proofs.Basics use ofNat_add, ofNat_toNat
+from native.List use length, length-append, take
+from std.Bool use false, true
+from std.List use List, [], append-nil, append_assoc, map-append, ◌++◌, ◌∷◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub link-exit-returns-clause-runs : needs.link-exit-returns-clause-runs-goal
-link-exit-returns-clause-runs it = exits _ it.args.status it.assemble.ensures.value
+pub link-push_char-returns-clause-runs : needs.link-push_char-returns-clause-runs-goal
+unfolding get set
+link-push_char-returns-clause-runs it = triple _ _ _ _ λ p Goal rest s _ free k here _.
+    let a = it.assemble.ensures.value in
+    let b = a.4 in
+    next p a.0 a.1 rest a.2 (
+      rule.mov_imm _ _ a.3 λ f. last p b.0 rest b.2 b.4 (
+        pushes p rest Gpr.rdx (slot it.args.c) b.3 refl s.at_top omega
+          (k (state _ _ _ refl) (refl, refl, refl) (later p _ rest here) f)))
 
-pub link-if_negative-returns-clause-runs : needs.link-if_negative-returns-clause-runs-goal
-link-if_negative-returns-clause-runs ghosts it = rw (appended it.extend_from_slice.ensures.value) (
-    triple ghosts.pre (it.assemble-code.result ++ it.args.body.now) ghosts.depth ghosts.post
-      λ p Goal rest now holds room k.
-        skips it.args.r _ it.args.body.now
-          (rw it.len.ensures.value at it.assemble-code.ensures.value) p Goal rest now
-          (λ set.
-            chain (λ s. ghosts.pre s × (is_negative (value s it.args.r) ≡ true)) it.args.body.now
-              ghosts.depth ghosts.post it.requires.taken p Goal rest now (holds, set) room k)
-          λ clear. k now (it.requires.skipped now holds clear))
+pub link-push_digit-returns-clause-runs : needs.link-push_digit-returns-clause-runs-goal
+unfolding get set AluOp-apply
+link-push_digit-returns-clause-runs it = triple _ _ _ _ λ p Goal rest s _ free k here _.
+    let a = it.assemble.ensures.value in
+    let b = a.4 in
+    let c = b.4 in
+    let d = c.4 in
+    let e = d.4 in
+    let z = e.4 in
+    let n = unsigned (rax s) in
+    let swapped : n % 10 + 48 ≡ 48 + n % 10 = omega in
+    next p a.0 a.1 rest a.2 (
+      rule.mov_imm _ _ a.3 λ _. next p b.0 b.1 rest b.2 (
+        rule.mov_imm _ _ b.3 λ _. next p c.0 c.1 rest c.2 (
+          rule.div_ten n c.3 (BitVec.toNat_lt (rax s)) (sym (ofNat_toNat (rax s))) refl refl λ _.
+            next p d.0 d.1 rest d.2 (
+              rule.mov_imm _ _ d.3 λ _. next p e.0 e.1 rest e.2 (
+                rule.alu _ _ _ e.3 λ f. last p z.0 rest z.2 z.4 (
+                  pushes p rest Gpr.rdx (slot (48 + n % 10)) z.3
+                    (sym (ofNat_add (n % 10) 48) ∙ ap slot swapped) s.at_top omega
+                    (k (state _ _ _ refl) (refl, refl, refl, refl) (later p _ rest here) f)))))))
 
-pub link-repeat_until_zero-returns-clause-runs :
-    needs.link-repeat_until_zero-returns-clause-runs-goal
-link-repeat_until_zero-returns-clause-runs ghosts it =
-    let (test, tested, tests) = it.encode.ensures.value in
-    let (jump, jumped, jumps) = it.encode-2.ensures.value in
-    rw (jumped, tested)
-      (triple (λ s. ghosts.invariant s s) (it.args.body ++ test ++ jump) ghosts.depth ghosts.post
-        λ p Goal rest start holds room k.
-          loops it.args.r it.args.body test jump (ghosts.invariant start) (ghosts.post start)
-            ghosts.measure ghosts.need p Goal rest tests
-            (rw (it.distance.is, it.len.ensures.value, tested) at jumps)
-            (chain _ _ _ _ (it.requires.turn start))
-            (λ now kept. omega only (room, it.requires.room start now kept)) k
-            (suc (ghosts.measure start)) start omega holds)
+-- ---- Numbers
 
-linked : (file code body : List ℕ)
-    → ((value : U64)
-        → Computes body value
-        → (x : Setting) → EndsWith x code
-        → elf-HEADERS + length code ≤ length x.file
-        → (g : Registers) (f : Flags) → Runs x (Ends x (Printed (line value))) code g f [] [])
-    → (head : List ℕ) × (stack : ℕ) × (file ≡ head ++ code)
-      × (length head ≡ elf-HEADERS)
-      × Fits (length file) stack
-      × Parses file stack
-    → (value : U64) → Computes body value
-    → Prints file (line value)
-linked file code _ runs (head, stack, is, sized, fits, parses) value computes =
-    subst (λ it. Prints it (line value)) (sym is)
-      (file_prints head code stack (line value) sized (subst (λ it. Fits (length it) stack) is fits)
-        (subst (λ it. Parses it stack) is parses)
-        λ x whole start g.
-          ends x (Printed (line value)) code g
-            (runs value computes x (head, whole)
-              (omega only (ap length whole, length-append head code, sized)) g)
-            start)
+pub link-push_number-if_negative-requires-clause-taken :
+    needs.link-push_number-if_negative-requires-clause-taken-goal
+unfolding get set
+link-push_number-if_negative-requires-clause-taken it =
+    triple _ _ _ _ λ p Goal rest s (same, negative) _ k here _.
+      let a = it.assemble.ensures.value in
+      let is_set : is_negative (rax s) ≡ true = ap is_negative (sym same) ∙ negative in
+      last p a.0 rest (it.deref.ensures.value ∙ a.2) a.4 (
+        rule.neg _ a.3 (
+          k (state _ s.stack s.trace s.at_top)
+            (negated (rax s) is_set ∙ rw is_set, refl, refl, refl) (later p _ rest here)))
 
-pub link-link-returns : needs.link-link-returns-goal
-link-link-returns it =
-    let start = it.assemble-code.result in
-    let body = it.args.body.now in
-    let tail = it.print.result ++ it.exit.result in
-    let parts : it.deref-3.result.now ≡ start ++ (body ++ tail) =
-      rw (it.deref-3.ensures.value, appended it.extend_from_slice-3.ensures.value,
-          appended it.extend_from_slice-2.ensures.value,
-          appended it.extend_from_slice.ensures.value, it.deref-2.ensures.value,
-          it.deref.ensures.value)
-        (simp append_assoc) in
-    let size : length it.deref-3.result.now
-        ≡ length start + length body + length it.print.result + length it.exit.result =
-      rw parts (simp length-append omega) in
-    linked it.elf.result it.deref-3.result.now body
-      (λ value computes x top room.
-        rw parts
-          let Goal : Process → Type 0 = Ends x (Printed (line value)) in
-            starts x Goal start (body ++ tail) it.assemble-code.ensures.value (rw parts at top)
-              λ s empty silent.
-                chain (λ _. Unit {0}) body (length body)
-                  (λ before after.
-                    (rax after ≡ value)
-                    × (after.stack ≡ before.stack)
-                    × (after.trace ≡ before.trace))
-                  computes x Goal tail s tt (omega only (ap length empty, room, size))
-                  λ s₁ (got, kept, quiet).
-                    chain (λ before. (before.stack ≡ []) × (before.trace ≡ [])) it.print.result 21
-                      (λ before after. Wrote (line (rax before)) after.trace) it.print.ensures.runs
-                      x Goal it.exit.result s₁ (kept ∙ empty, quiet ∙ silent)
-                      (omega only (ap length (kept ∙ empty), room))
-                      λ s₂ wrote.
-                        subst (λ code. Finishes x Goal code s₂) (append-nil it.exit.result)
-                          (stops x (Printed (line value)) _ 0 it.exit.ensures.runs s₂
-                            (rw (← got) wrote, refl)))
-      it.elf.ensures.value
+pub link-push_number-if_negative-requires-clause-skipped :
+    needs.link-push_number-if_negative-requires-clause-skipped-goal
+link-push_number-if_negative-requires-clause-skipped _ s same clear =
+    let is_clear : is_negative (rax s) ≡ false = ap is_negative (sym same) ∙ clear in
+    (rw is_clear, refl, refl, refl)
+
+pub link-push_number-repeat_until_zero-requires-clause-turn :
+    needs.link-push_number-repeat_until_zero-requires-clause-turn-goal
+link-push_number-repeat_until_zero-requires-clause-turn it start =
+    triple _ _ _ _ λ p Goal rest s (short, so_far, same, quiet) free k.
+      let n = unsigned (rax s) in
+      chain _ _ _ _ it.push_digit.ensures.runs p Goal rest s tt free λ a (stack, tenth, kept, out).
+        let left : unsigned (rax a) ≡ n / 10 =
+          ap unsigned tenth ∙ unsigned-slot (n / 10) (omega only (BitVec.toNat_lt (rax s))) in
+        k a
+          (λ more.
+              let large : 10 ≤ n = omega only (more, left) in
+              ((short,
+                  rw (left, stack) (rw (more_digits n large, map-append, append_assoc) at so_far),
+                  kept ∙ same, out ∙ quiet),
+                omega only (left, large)),
+            λ none. (stack ∙ (rw (one_digit n (omega only (none, left))) at so_far), kept ∙ same,
+              out ∙ quiet))
+
+pub link-push_number-repeat_until_zero-requires-clause-room :
+    needs.link-push_number-repeat_until_zero-requires-clause-room-goal
+link-push_number-repeat_until_zero-requires-clause-room _ start now (short, so_far, _, _) =
+    let all = of_natural (unsigned (rax start)) in
+    let left = of_natural (unsigned (rax now)) in
+    omega only (short, ap length so_far, some_digit (unsigned (rax now)),
+      length-append (slots all) start.stack, length-slots all, length-append (slots left) now.stack,
+      length-slots left)
+
+pub link-push_number-if_negative-2-requires-clause-taken :
+    needs.link-push_number-if_negative-2-requires-clause-taken-goal
+link-push_number-if_negative-2-requires-clause-taken it =
+    triple _ _ _ _ λ p Goal rest s (_, negative) free k. rw it.deref-4.ensures.value (
+      chain _ _ _ _ it.push_char.ensures.runs p Goal rest s tt free
+        λ a (stack, _, out). k a (rw negative stack, out))
+
+pub link-push_number-if_negative-2-requires-clause-skipped :
+    needs.link-push_number-if_negative-2-requires-clause-skipped-goal
+link-push_number-if_negative-2-requires-clause-skipped _ s _ clear = (rw clear, refl)
+
+pub link-push_number-returns-clause-runs : needs.link-push_number-returns-clause-runs-goal
+unfolding get set
+link-push_number-returns-clause-runs it = triple _ _ _ _ λ p Goal rest s _ free k.
+    let x = rax s in
+    let a = it.assemble-code.ensures.value in
+    let sign = it.if_negative-2.result ++ rest in
+    let loop = it.repeat_until_zero.result ++ sign in
+    let tail = it.if_negative.result ++ loop in
+    let digits = of_natural (absolute x) in
+    let whole : Finishes p Goal (it.assemble-code.result ++ tail) s = λ here _.
+      last p a.0 tail a.2 a.4 (
+        rule.mov _ _ a.3 (
+          chain _ _ _ _ it.if_negative.ensures.runs p Goal loop
+            (state (set s.registers Gpr.rbx x) s.stack s.trace s.at_top) refl (omega only free)
+            (λ t (size, kept, stack, out).
+              chain _ _ _ _ it.repeat_until_zero.ensures.runs p Goal sign t
+                (rw size (short_digits x), refl, refl, refl) (omega only (free, ap length stack))
+                λ u (pushed, kept', out').
+                  let all : u.stack ≡ slots digits ++ s.stack = rw (size, stack) at pushed in
+                  chain _ _ _ _ it.if_negative-2.ensures.runs p Goal rest u tt
+                    (omega only (free, ap length all, short_digits x,
+                      length-append (slots digits) s.stack, length-slots digits))
+                    λ v (signed, out'').
+                      k v
+                        (rw (sign_and_digits x, map-append, append_assoc)
+                            (rw (kept' ∙ kept, all) at signed),
+                          out'' ∙ out' ∙ out))
+            (later p _ tail here))) in
+    rw (appended it.extend_from_slice-3.ensures.value,
+        appended it.extend_from_slice-2.ensures.value, appended it.extend_from_slice.ensures.value,
+        it.deref-5.ensures.value, it.deref-3.ensures.value, it.deref-2.ensures.value, append_assoc,
+        append_assoc, append_assoc)
+      whole
+
+-- ---- Output
+
+pub link-print_and_pop-if_negative-requires-clause-taken :
+    needs.link-print_and_pop-if_negative-requires-clause-taken-goal
+link-print_and_pop-if_negative-requires-clause-taken _ _ _ _ _ _ (fine, failed) =
+    absurd (cc only (sym fine ∙ failed))
+
+pub link-print_and_pop-returns-clause-runs : needs.link-print_and_pop-returns-clause-runs-goal
+unfolding get set AluOp-apply
+link-print_and_pop-returns-clause-runs it done =
+    triple _ _ _ _ λ p Goal rest s (some, wrote) room k.
+      let from : (stack : List U64)
+          → s.stack ≡ stack
+          → Finishes p Goal
+              (it.assemble-code.result ++ (it.if_negative.result ++ (it.assemble.result ++ rest)))
+              s =
+        elim [
+          | [] ↦ λ is. absurd (some is)
+          | top ∷ stack ↦ λ is here _.
+              let a = it.assemble-code.ensures.value in
+              let b = a.4 in
+              let c = b.4 in
+              let d = c.4 in
+              let e = d.4 in
+              let o = e.4 in
+              let u = it.assemble.ensures.value in
+              let v = u.4 in
+              let w = v.4 in
+              let tail = it.if_negative.result ++ (it.assemble.result ++ rest) in
+              let at_top = s.at_top ∙ ap pointer is in
+              rw is (
+                next p a.0 a.1 tail a.2 (
+                  rule.mov_imm _ _ a.3 λ _. next p b.0 b.1 tail b.2 (
+                    rule.mov_imm _ _ b.3 λ _. next p c.0 c.1 tail c.2 (
+                      rule.mov _ _ c.3 λ _. next p d.0 d.1 tail d.2 (
+                        rule.mov_imm _ _ d.3 λ _. next p e.0 e.1 tail e.2 (
+                          rule.write top done e.3 refl refl at_top refl wrote
+                            λ g _ trace kept fine took. last p o.0 tail o.2 o.4 (
+                              rule.alu _ _ _ o.3 λ f.
+                                chain _ _ _ _ it.if_negative.ensures.runs p Goal
+                                  (it.assemble.result ++ rest) (state _ _ _ (kept ∙ at_top)) fine
+                                  (rw is at room)
+                                  (λ t (same, quiet) there _. rw same (
+                                    next p u.0 u.1 rest u.2 (
+                                      rule.pop _ top u.3 (t.at_top ∙ ap pointer same) (
+                                        next p v.0 v.1 rest v.2 (
+                                          rule.mov_imm _ _ v.3 λ _. last p w.0 rest w.2 w.4 (
+                                            rule.alu _ _ _ w.3 (
+                                              k (state _ stack t.trace refl) (rw (is, quiet) took,
+                                                  rw is,
+                                                  depth stack
+                                                    (omega only (room, ap length is, p.fits)))
+                                                (later p _ rest there))))))))
+                                  (later p _ tail here) f)))))))
+        ] in
+      rw (appended it.extend_from_slice-2.ensures.value,
+          appended it.extend_from_slice.ensures.value, it.deref-3.ensures.value,
+          it.deref-2.ensures.value, append_assoc, append_assoc)
+        (from s.stack refl)
+
+pub link-print_stack-repeat_until_zero-requires-clause-turn :
+    needs.link-print_stack-repeat_until_zero-requires-clause-turn-goal
+link-print_stack-repeat_until_zero-requires-clause-turn it start =
+    triple _ _ _ _ λ p Goal rest s (some, (done, so_far, wrote), short) room k.
+      let (split, fewer) = one_byte_fewer s.stack some in
+      chain _ _ _ _ (it.print_and_pop.ensures.runs done) p Goal rest s (some, wrote) room
+        λ a (more_text, popped, size).
+          let now = done ++ low_bytes (take 1 s.stack) in
+          let moved : now ++ low_bytes a.stack ≡ low_bytes start.stack =
+            rw (popped, append_assoc, split) so_far in
+          let shorter = ap length popped in
+          k a
+            (λ more. ((λ none. omega only (more, size, ap length none), (now, moved, more_text),
+                  omega only (shorter, fewer, short)),
+                omega only (shorter, fewer)),
+              λ none.
+                subst (λ text. Wrote text a.trace)
+                  (rw (empty_if_short a.stack (omega only (none, size)), append-nil) at moved)
+                  more_text)
+
+pub link-print_stack-returns-clause-runs : needs.link-print_stack-returns-clause-runs-goal
+unfolding output
+link-print_stack-returns-clause-runs it p rest s start at (some, silent) =
+    it.repeat_until_zero.ensures.runs p rest s start at
+      (some, ([], refl, rw silent (refl, refl)), omega)
+
+pub link-print-returns-clause-runs : needs.link-print-returns-clause-runs-goal
+link-print-returns-clause-runs it = triple _ _ _ _ λ p Goal rest s (empty, fresh) free k.
+    let newline = it.push_char-code.result in
+    let number = it.push_number.result in
+    let loop = it.print_stack.result in
+    let text = decimal (rax s) in
+    let whole : Finishes p Goal (newline ++ (number ++ (loop ++ rest))) s =
+      chain _ _ _ _ it.push_char-code.ensures.runs p Goal (number ++ (loop ++ rest)) s tt
+        (omega only free)
+        λ a (one, kept, quiet).
+          chain _ _ _ _ it.push_number.ensures.runs p Goal (loop ++ rest) a tt
+            (omega only (free, ap length one))
+            λ b (pushed, silent).
+              let stack : b.stack ≡ slots text ++ [ slot 10 ] = rw (kept, one, empty) at pushed in
+              let size : length b.stack ≡ length text + 1 =
+                omega only
+                  (ap length stack, length-append (slots text) [ slot 10 ], length-slots text) in
+              let line : low_bytes b.stack ≡ text ++ [ 10 ] =
+                rw (stack, map-append, text_back (signed 64 (unsigned (rax s))),
+                  low_byte 10 omega) in
+              chain _ _ _ _ it.print_stack.ensures.runs p Goal rest b
+                (λ none. omega only (size, ap length none), silent ∙ quiet ∙ fresh)
+                (omega only (size, free, short_text (rax s)))
+                λ c wrote. k c (subst (λ it. Wrote it c.trace) line wrote) in
+    rw (appended it.extend_from_slice-2.ensures.value, appended it.extend_from_slice.ensures.value,
+        it.deref-2.ensures.value, it.deref.ensures.value, append_assoc, append_assoc)
+      whole

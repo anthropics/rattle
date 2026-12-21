@@ -1,15 +1,16 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The local definition's type well typed.
--- Twin of reject/core/LetAtAnIllTypedType.core.antt.
+-- Two references with the same four, or five, level arguments are one type.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
+data T {a b c d} : Type 0 where
+  t : T {a, b, c, d}
 
-K : (A : Type 0) → Bool → Type 0
-K = λ A b. A
+four : T {0, 0, 0, 1} → T {0, 0, 0, 1}
+four = λ x. x
 
-ok : Bool
-ok = let x : K Bool false = true in x
+data U {a b c d e} : Type 0 where
+  u : U {a, b, c, d, e}
+
+five : U {0, 0, 0, 0, 1} → U {0, 0, 0, 0, 1}
+five = λ x. x

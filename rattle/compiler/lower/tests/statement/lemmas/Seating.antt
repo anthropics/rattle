@@ -1,196 +1,144 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The samples' traits have the headers that are written out, and MIR's type checker takes them.
+-- `keep` passes each test of a body, among the sample's items.
 
 from Prim.Native.Nat use ℕ
-from Rattle.lower.specs.Items use listing_for
-from Rattle.lower.specs.Order use entries_below, reads, visit
-from Rattle.lower.specs.Refusals use IsUncomputed
-from Rattle.lower.specs.Terms use is_marker, number, shows, term_of
-from Rattle.lower.specs.Traits use LacksSeats, family_trait, plain_trait
-from Rattle.lower.specs.Typing use bound_to
-from Rattle.lower.types use context-Error as Error
-from Rattle.lower_statement_tests.specs.Bounded use source_trait, turns_trait
-from Rattle.lower_statement_tests.specs.Build use ty
-from Rattle.lower_statement_tests.specs.Crate use drop_trait
-from Rattle.lower_statement_tests.specs.Lemmas.Lists use nowhere
-from Rattle.lower_statement_tests.specs.Seated use
-    bounds_family, holds, holds_item, holds_trait, known, of_bounds, of_bounds_item, of_type,
-    of_type_item, steers, steers_item, steers_trait, type_family, waits_item, world
-from Rattle.types.specs.Table use node_at
-from RattleLanguage.Options use all, bind, find
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Declarations
-from RattleTypeCheck.Headers use FixedPart, Headers, Kind, Trait, a_family, a_type, a_witness
-from RattleTypeCheck.Items use trait_ok
-from native.Bool use eqb
-from std.Bool use false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none, some, some as Some
+from Rattle.body.specs.Ranges use CanStart, IsInRange, Walks, arrives, bodies_in, steps
+from Rattle.body.specs.Structure use IsStructured, has_address, is_indexed, is_readable
+from Rattle.body.specs.Typing use Instantiates, IsInScope, IsScoped, IsWellTyped, on_path
+from Rattle.body.types use function-Node as Node, statement-Statement as Statement
+from Rattle.lower_statement_tests.specs.Build use extent, node, var
+from Rattle.lower_statement_tests.specs.Crate use global, lang, show_item
+from Rattle.lower_statement_tests.specs.Lemmas.Kinded use arguments, asks_plainly, keep_has_scope
+from Rattle.lower_statement_tests.specs.Lemmas.Lists use EachAt, at, each_type, every
+from Rattle.lower_statement_tests.specs.Sample use keep
+from Rattle.types.specs.Checks.Kinds use shows
+from Rattle.types.specs.Checks.Settled use FitsFamilies, IsSettled
+from Rattle.types.specs.Table use Has, node_at
+from Rattle.types.types use head-Head as Head, table-Ty as Ty
+from native.List use get_elem?, get_or
+from std.Bool use false
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none as None, some as Some
 from std.Path use refl, ◌≡◌
 
-abbrev over : (parameter_count : ℕ) → List Mir.Term → Mir.Generics
-over count terms = record { parameter_count = count; terms = terms }
-
-abbrev fixing : (path : List ℕ) (term : ℕ) → FixedPart
-fixing path term = record { path = path; term = term }
-
-abbrev part : (whole index : ℕ) → Mir.Term
-part = Mir.part_term
-
-abbrev no_type : Mir.Term
-no_type = Mir.type_term Mir.unit
-
-abbrev drops : (self : ℕ) → Kind
-drops self = a_witness drop_trait [ fixing [ 0 ] self ]
-
--- ## What the samples lower to
-
--- `argument` is the part that has `T`.
-abbrev mir_steers : (argument : ℕ) → Trait
-mir_steers argument = record {
-  generics = over 1 [ part 0 0, part 0 argument, no_type ];
-  parts = [ a_type, a_witness source_trait [ fixing [ 0 ] 1 ], a_type ];
-  methods = [
-    record {
-      scope = record {
-        generics =
-            over 3 [ part 0 0, part 0 argument, no_type, part 0 1, part 6 1,
-              Mir.type_term Mir.non_null ];
-        kinds = [ a_witness steers_trait [], a_type,
-            a_witness turns_trait [ fixing [ 0 ] 1, fixing [ 2 ] 4 ] ];
-      };
-      parameters = [ Mir.generic 3, Mir.generic 1 ];
-      result = Mir.generic 7;
-    },
-  ];
+pub keep_is_in_range : IsInRange keep
+keep_is_in_range = record {
+  has_point = omega;
+  point_count = omega;
+  variable_count = omega;
+  place_count = omega;
+  parameters = omega;
+  body = omega;
+  result = omega;
+  statements = every 7 _ grind;
+  sites = refl;
+  declarations = every 5 _ grind;
+  entries = every 5 _ grind;
+  roots = every 5 _ grind;
+  root_count = refl;
+  operands = every 2 _ grind;
+  variables = every 2 _ grind;
+  types = every 5 _ grind;
+  callees = every 1 _ grind;
+  flagged = every 1 _ grind;
+  must_move = every 0 _ tt;
+  keys = every 0 _ tt;
 }
 
--- `count` is how many arguments each family takes.
-abbrev mir_holds : (count : ℕ) → Trait
-mir_holds count = record {
-  generics = over 1 [ part 0 0, part 0 3, no_type ];
-  parts = [ a_type, a_family type_family count [ fixing [ count ] 0 ],
-      a_family bounds_family count [ fixing [ count ] 0 ], a_type ];
-  methods = [];
-}
+mod _ {State : Type 0} (Allows : State → Statement → Type 0)
+    (inside : State → Statement → State) where
+  step : (around : State) (start end : ℕ) (node : Node)
+      → get_elem? keep.tables.nodes start ≡ Some node
+      → Allows around node.statement
+      → EachAt
+          (λ _ inner.
+            Walks keep Allows inside
+              (inside around node.statement)
+              inner.field-0.start inner.field-0.end)
+          (bodies_in keep node.statement)
+      → Walks keep Allows inside around node.end.field-0 end
+      → Walks keep Allows inside around start end
+  step _ _ _ node found allows inner later =
+      steps node found allows (at _ (bodies_in keep node.statement) inner) later
 
--- The outer witness, `Self`, `X`, `T` and its `Drop`.
-abbrev seats : List Mir.Term
-seats = [ part 0 2, part 1 0, part 1 3, part 0 0, part 0 1 ]
+  abbrev at_point : ℕ → Statement
+  at_point point = (get_or keep.tables.nodes point (node 0 Statement.Unreachable)).statement
 
-abbrev hidden : List Kind
-hidden = [ a_type, drops 4, a_witness holds_trait [] ]
+  walks : (outer : State)
+      → (let scoped = inside outer (at_point 0) in
+          Allows outer (at_point 0)
+          × Allows scoped (at_point 1)
+          × Allows (inside scoped (at_point 1)) (at_point 2)
+          × Allows scoped (at_point 3)
+          × Allows scoped (at_point 4)
+          × Allows scoped (at_point 5)
+          × Allows outer (at_point 6))
+      → Walks keep Allows inside outer 0 7
+  walks outer (scope, branch, write, call, note, drop, return) =
+      let scoped = inside outer (at_point 0) in
+      let on_true = step (inside scoped (at_point 1)) 2 3 _ refl write tt arrives in
+      let from_drop = step scoped 5 6 _ refl drop tt arrives in
+      let from_call = step scoped 3 6 _ refl call tt (step scoped 4 6 _ refl note tt from_drop) in
+      let in_scope = step scoped 1 6 _ refl branch (on_true, (arrives, tt)) from_call in
+      step outer 0 7 _ refl scope (in_scope, tt) (step outer 6 7 _ refl return tt arrives)
 
-abbrev mir_of_type : Trait
-mir_of_type = record {
-  generics = over 1 (seats ++ [ part 0 4, no_type ]);
-  parts = hidden ++ [ a_type, a_type ];
-  methods = [];
-}
+pub keep_starts : CanStart keep
+keep_starts = (walks _ _ 0 grind, arrives)
 
--- `declared` is the part that has the witness of `Source`.
-abbrev mir_of_bounds : (declared : ℕ) → Trait
-mir_of_bounds declared = record {
-  generics = over 1 (
-      seats
-      ++ [ part 0 declared, no_type, part 1 1, Mir.apply_term 8 [ 4, 5 ], part 9 4, part 6 1 ]);
-  parts =
-      hidden
-      ++ [ a_type, a_witness source_trait [ fixing [ 0 ] 10, fixing [ 1 ] 3 ], a_type, drops 11 ];
-  methods = [];
-}
+pub keep_is_scoped : IsScoped global keep
+unfolding on_path
+keep_is_scoped =
+    let x : IsInScope global keep [ var 3, var 4 ] (var 3) = inr (0, var 3, omega, refl, refl) in
+    let shown : IsInScope global keep [ var 3, var 4 ] (var 4) =
+      inr (1, var 4, omega, refl, refl) in
+    let a : IsInScope global keep [ var 3, var 4 ] (var 0) = inl omega in
+    let b : IsInScope global keep [ var 3, var 4 ] (var 1) = inl omega in
+    let c : IsInScope global keep [ var 3, var 4 ] (var 2) = inl omega in
+    (walks _ _ [] ((grind, every 2 _ grind, grind), (every 1 _ assumption, grind, grind),
+        (every 2 _ assumption, grind, grind), (every 3 _ assumption, grind, grind),
+        (every 1 _ assumption, grind, grind), (every 1 _ assumption, grind, grind), grind),
+      arrives)
 
-mod _ (spare : ℕ) where
-  unfolding listing_for reads visit number shows is_marker term_of node_at bound_to
+mod _ where
+  unfolding node_at shows IsSettled FitsFamilies has_address is_indexed is_readable
 
-  pub steers_has_a_header :
-      plain_trait world known spare world steers_item steers ≡ Some (mir_steers 2)
-  steers_has_a_header = refl
+  calls_show :
+      Instantiates global keep show_item None
+        (record { lifetimes = extent 0 0; terms = extent 0 5 })
+  calls_show = record {
+    lifetimes = omega;
+    terms = arguments keep.table keep.generics show_item 0 keep.tables.types 0 refl assumption;
+  }
 
-  pub holds_has_a_header : plain_trait world known spare world holds_item holds ≡ Some (mir_holds 2)
-  holds_has_a_header = refl
+  pub keep_is_typed : IsWellTyped global keep
+  keep_is_typed = record {
+    scope = keep_has_scope;
+    plain = asks_plainly keep.table keep.generics 2 assumption;
+    lifetimes = every 0 _ tt;
+    places = every 5 _ grind;
+    statements = every 7 _ (assumption calls_show);
+  }
 
-  pub the_type_has_a_header : family_trait world known spare of_type_item of_type ≡ Some mir_of_type
-  the_type_has_a_header = refl
+  has_no_built_in : (trait : ℕ) (it : Ty)
+      → Has keep.table it
+      → (node_at keep.table it).head ≡ Head.BuiltIn trait
+      → ⊥
+  has_no_built_in trait = each_type keep.table _ grind
 
-  pub the_bounds_have_a_header :
-      family_trait world known spare of_bounds_item of_bounds ≡ Some (mir_of_bounds 4)
-  the_bounds_have_a_header = refl
-
--- ## A refusal
-
-pub waits_is_refused : LacksSeats known waits_item 1 Error.Uncomputed
-unfolding node_at
-waits_is_refused = (3, ty 3, omega, refl, tt)
-
-pub waits_has_few_parameters : ¬ LacksSeats known waits_item 1 Error.TooManyGenerics
-unfolding node_at
-waits_has_few_parameters many = omega
-
-pub the_bounds_are_computed : ¬ LacksSeats known of_bounds_item 6 Error.Uncomputed
-unfolding node_at
-the_bounds_are_computed =
-    nowhere (IsUncomputed known of_bounds_item.generics of_bounds_item.table) (entries_below 20)
-      assumption
-
--- ## What the type checker says
-
-abbrev with_parts : List Kind → Trait
-with_parts parts = record { generics = over 1 [ part 0 0 ]; parts = parts; methods = [] }
-
-abbrev traits : (argument count declared : ℕ) → List (ℕ × Trait)
-traits argument count declared = [
-  (drop_trait, with_parts [ a_type ]),
-  (source_trait, with_parts [ a_type, a_type, drops 1 ]),
-  (turns_trait, with_parts [ a_type, drops 1, a_type ]),
-  (steers_trait, mir_steers argument),
-  (holds_trait, mir_holds count),
-  (type_family, mir_of_type),
-  (bounds_family, mir_of_bounds declared),
-]
-
-abbrev declarations : Declarations
-declarations = record {
-  target = x86_64;
-  limits = record { max_type_depth = 128 };
-  types = λ _. none;
-  impls = λ _. none;
-  any_trait = drop_trait;
-  thread_locals = λ _. none;
-}
-
-abbrev headers : List (ℕ × Trait) → Headers
-headers its = record {
-  functions = λ _. none;
-  traits = λ id. bind (find (λ (it : ℕ × Trait). eqb it.0 id) its) λ it. some it.1;
-  type_kinds = λ _. [];
-  impl_kinds = λ _. [];
-  is_static = λ _. false;
-}
-
-abbrev Pass : List (ℕ × Trait) → Type 0
-Pass its = all (λ (it : ℕ × Trait). trait_ok declarations (headers its) it.0 it.1) its ≡ true
-
-abbrev Fail : List (ℕ × Trait) → Type 0
-Fail its = all (λ (it : ℕ × Trait). trait_ok declarations (headers its) it.0 it.1) its ≡ false
-
-traits_pass : Pass (traits 2 2 4)
-traits_pass = refl
-
-an_argument_is_not_among_the_declared : Fail (traits 1 2 4)
-an_argument_is_not_among_the_declared = refl
-
-an_argument_is_right_after_them : Fail (traits 3 2 4)
-an_argument_is_right_after_them = refl
-
-a_marker_is_no_argument : Fail (traits 2 3 4)
-a_marker_is_no_argument = refl
-
-a_declared_part_is_past_the_arguments : Fail (traits 2 2 1)
-a_declared_part_is_past_the_arguments = refl
-
-a_declared_part_is_past_the_outer_witness : Fail (traits 2 2 3)
-a_declared_part_is_past_the_outer_witness = refl
+  pub keep_is_structured : IsStructured global lang keep false
+  keep_is_structured = record {
+    settled = each_type keep.table _ grind;
+    families = each_type keep.table _ grind;
+    drops = λ it drop has is_built_in _. absurd (has_no_built_in drop it has is_built_in);
+    result = refl;
+    values = every 5 _ assumption;
+    operands = every 2 _ assumption;
+    callees = every 1 _ assumption;
+    flags = every 1 _ assumption;
+    homes = every 5 _ grind;
+    statements = every 7 _ grind;
+    layouts = every 7 _ grind;
+  }

@@ -1,208 +1,152 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The layout of declarations. All brackets are LIST nodes. The loader hands over, with texts numbered as on the wire:
-//!
-//! ```text
-//! data    aux id        [NAT number of levels, UNIV, [parameters], [[indices] of each sort], [constructors]]
-//! con     aux sort      [[fields], [target indices], NAT dimensions, [faces], [their terms]]
-//! field   aux 0 [type], or aux 1 + sort [[domains], [indices]]
-//! record  aux id        [NAT number of levels, UNIV, [parameters], [NAT labels], [fields]]
-//! ```
-//!
-//! derive.rs makes of that the one tree `d` that stands in the table, with a row `c` for each constructor. Its texts are those of
-//! the proof's rules at variables, under the declaration's levels.
+//! The typing of declarations: S1 to S5 over the table, and the faces with the declaration open.
+use crate::open_text::{shift, tuple, tuple_type};
 use crate::prelude::*;
+use crate::scope::*;
+use crate::{cof, decl, level};
 
-/// Of a record too.
-#[inline(always)]
-pub fn levels(d: T) -> u64 {
-    aux(kid(d, 0))
+/// The text names nothing but the `n` variables in scope.
+fn within(n: usize, t: T) {
+    want(loose(t) <= n, UNBOUND_VARIABLE)
 }
 
-/// Of a record too.
-#[inline(always)]
-pub fn np(d: T) -> usize {
-    len(kid(d, 2))
-}
-
-#[inline(always)]
-pub fn ns(d: T) -> usize {
-    len(kid(d, 3))
-}
-
-#[inline(always)]
-pub fn nc(d: T) -> usize {
-    len(kid(d, 4))
-}
-
-/// Parameters, motives and methods.
-#[inline(always)]
-pub fn ne(d: T) -> usize {
-    np(d) + ns(d) + nc(d)
-}
-
-#[inline(always)]
-pub fn ni(d: T, k: usize) -> usize {
-    len(kid(kid(d, 3), k))
-}
-
-#[inline(always)]
-pub fn is_plain(d: T) -> bool {
-    aux(kid(d, 5)) == 1
-}
-
-#[inline(always)]
-pub fn is_closed(d: T) -> bool {
-    aux(kid(d, 6)) == 1
-}
-
-/// `paramTy`, closed.
-#[inline(always)]
-pub fn param_type(d: T) -> T {
-    kid(d, 7)
-}
-
-/// `formerTy`, closed.
-#[inline(always)]
-pub fn former_type(d: T, k: usize) -> T {
-    kid(kid(kid(d, 8), k), 0)
-}
-
-/// `elimTy`, closed, with one more level.
-#[inline(always)]
-pub fn elim_type(d: T, k: usize) -> T {
-    kid(kid(kid(d, 8), k), 1)
-}
-
-/// `indexTy k p`, under the tuple p.
-#[inline(always)]
-pub fn index_type(d: T, k: usize) -> T {
-    kid(kid(kid(d, 8), k), 2)
-}
-
-/// `pis (envTele κ) (univ 0)`, closed, with one more level.
-#[inline(always)]
-pub fn methods_obligation(d: T) -> T {
-    kid(d, 9)
-}
-
-#[inline(always)]
-pub fn con(d: T, c: usize) -> T {
-    kid(kid(d, 4), c)
-}
-
-#[inline(always)]
-pub fn sort(c: T) -> usize {
-    aux(c) as usize
-}
-
-#[inline(always)]
-pub fn nf(c: T) -> usize {
-    len(kid(c, 0))
-}
-
-/// As the loader wrote it: its aux is 0, or 1 + the sort of a recursive field.
-#[inline(always)]
-pub fn field(c: T, j: usize) -> T {
-    kid(kid(c, 0), j)
-}
-
-/// A recursive field has neither domain nor index.
-#[inline(always)]
-pub fn is_simple(field: T) -> bool {
-    len(kid(field, 0)) == 0 && len(kid(field, 1)) == 0
-}
-
-#[inline(always)]
-pub fn dims(c: T) -> usize {
-    aux(kid(c, 2)) as usize
-}
-
-/// Under the dimensions; BOT just if there is no face.
-#[inline(always)]
-pub fn face(c: T) -> T {
-    kid(c, 3)
-}
-
-/// A LIST of NAT: 1 where G1 composes the field by `com`, else 0.
-#[inline(always)]
-pub fn com_marks(c: T) -> T {
-    kid(c, 5)
-}
-
-/// `(x̄ : fields) → X p̄ ē`, under the parameters.
-#[inline(always)]
-pub fn con_text(c: T) -> T {
-    kid(c, 6)
-}
-
-/// `fieldsTy p`, a TUPLETY under the tuple p.
-#[inline(always)]
-pub fn fields_type(c: T) -> T {
-    kid(c, 7)
-}
-
-/// `target p x`, under the tuples p and x.
-#[inline(always)]
-pub fn target(c: T) -> T {
-    kid(c, 8)
-}
-
-/// `bdryAt`, under the parameters, the fields and the dimensions.
-#[inline(always)]
-pub fn boundary(c: T) -> T {
-    kid(c, 9)
-}
-
-/// `pathConTy`, closed.
-#[inline(always)]
-pub fn path_type(c: T) -> T {
-    kid(c, 10)
-}
-
-/// `conObligation`, closed.
-#[inline(always)]
-pub fn obligation(c: T) -> T {
-    kid(c, 11)
-}
-
-/// Of a recursive field x: `λ ȳ. F ē (x ȳ)`, under the parameters, all fields, and F, the eliminator of x's sort at its shared arguments.
-#[inline(always)]
-pub fn hypothesis(c: T, j: usize) -> T {
-    kid(kid(c, 12), j)
-}
-
-/// Of a record: its closed type.
-#[inline(always)]
-pub fn record_former(r: T) -> T {
-    kid(r, 5)
-}
-
-/// Its RECTY, under the parameters.
-#[inline(always)]
-pub fn record_fields(r: T) -> T {
-    kid(r, 6)
-}
-
-#[inline(always)]
-pub fn has_levels(c: T, n: u64) {
-    assert!(!is_none(kid(c, 0)));
-    want(len(kid(c, 0)) as u64 == n, LEVEL_ARITY)
-}
-
-/// The type of a DATA, ELIM or PATHCON constant of the declaration, which has its number of levels.
-pub fn constant_type(d: T, c: T) -> T {
-    let k = (aux(c) % PAIR) as usize;
-    if tag(c) == ELIM {
-        has_levels(c, levels(d) + 1);
-        return elim_type(d, k);
+/// The text is a type, which fits in the universe `bound` if that is not none.
+fn fitting(m: &mut M, g: &G, cx: T, s: &mut Scope, n: usize, t: T, bound: T) {
+    within(n, t);
+    let k = kan_type(m, g, cx, s, t, EXPECTED_TYPE);
+    if !is_none(bound) {
+        let most = level::normal(m, none(), kid(kid(bound, 0), 0));
+        want(level::at_most(kid(kid(k, 0), 0), most), INVALID_SIGNATURE)
     }
-    has_levels(c, levels(d));
-    if tag(c) == DATA {
-        return former_type(d, k);
+}
+
+/// So is each entry, which is then assumed.
+fn telescope(m: &mut M, g: &G, cx: T, s: &mut Scope, n: usize, tele: T, bound: T) {
+    let mut i = 0;
+    while i < len(tele) {
+        fitting(m, g, cx, s, n + i, kid(tele, i), bound);
+        let a = val(m, s, tele, i);
+        assume(m, cx, s, a, a);
+        i += 1;
     }
-    assert!(tag(c) == PATHCON);
-    want(dims(con(d, k)) != 0, CONSTRUCTOR_ARITY);
-    path_type(con(d, k))
+}
+
+fn parameters(m: &mut M, g: &G, cx: T, d: T) -> Scope {
+    let mut s = scope_of(m, none(), none());
+    telescope(m, g, cx, &mut s, 0, kid(d, 2), none());
+    s
+}
+
+fn sorts(m: &mut M, g: &G, cx: T, d: T) {
+    let mut k = 0;
+    while k < decl::ns(d) {
+        let mut s = parameters(m, g, cx, d);
+        telescope(m, g, cx, &mut s, decl::np(d), kid(kid(d, 3), k), kid(d, 1));
+        end_scope(m, s);
+        k += 1;
+    }
+}
+
+/// Under the parameters, `tele` is a telescope in the declaration's universe, and under it stand indices of the sort `k`.
+fn family(m: &mut M, g: &G, cx: T, d: T, tele: T, k: usize, indices: T) {
+    let mut s = parameters(m, g, cx, d);
+    telescope(m, g, cx, &mut s, decl::np(d), tele, kid(d, 1));
+    let (ty, by) = (tuple_type(m, kid(kid(d, 3), k)), shift(m, len(tele)));
+    let (ty, t) = (knot::subst(m, none(), ty, by), tuple(m, indices));
+    within(decl::np(d) + len(tele), ty);
+    within(decl::np(d) + len(tele), t);
+    let ty = later(m, &s.terms, ty);
+    knot::check(m, g, cx, &mut s, t, ty);
+    end_scope(m, s)
+}
+
+/// The external fields before field `n`, then `more`.
+fn externals(m: &mut M, c: T, n: usize, more: T) -> T {
+    let mut out = buffer(m);
+    let mut j = 0;
+    while j < n {
+        if aux(decl::field(c, j)) == 0 {
+            out.push(kid(decl::field(c, j), 0));
+        }
+        j += 1;
+    }
+    push_kids(&mut out, more, 0, len(more));
+    finish(m, LIST, 0, out)
+}
+
+fn recursive_fields(m: &mut M, g: &G, cx: T, d: T, c: T) {
+    let mut j = 0;
+    while j < decl::nf(c) {
+        let f = decl::field(c, j);
+        if aux(f) != 0 && !decl::is_simple(f) {
+            let tele = externals(m, c, j, kid(f, 0));
+            family(m, g, cx, d, tele, aux(f) as usize - 1, kid(f, 1));
+        }
+        j += 1;
+    }
+}
+
+fn constructors(m: &mut M, g: &G, cx: T, d: T) {
+    let mut k = 0;
+    while k < decl::nc(d) {
+        let c = decl::con(d, k);
+        recursive_fields(m, g, cx, d, c);
+        let tele = externals(m, c, decl::nf(c), none());
+        family(m, g, cx, d, tele, decl::sort(c), kid(c, 1));
+        k += 1;
+    }
+}
+
+/// The closed text is a pretype, with the declaration open at this stage.
+fn at_stage(m: &mut M, g: &mut G, d: T, stage: usize, t: T) {
+    let (draft, was) = (g.draft, g.stage);
+    g.draft = d;
+    g.stage = stage as u64;
+    store::forget(&mut m.memo);
+    let cx = cof::outermost(m);
+    crate::check::is_type(m, g, cx, t);
+    store::forget(&mut m.memo);
+    g.draft = draft;
+    g.stage = was;
+}
+
+/// Whether any constructor has a face.
+fn faces(m: &mut M, g: &mut G, d: T) -> bool {
+    let mut any = false;
+    let mut k = 0;
+    while k < decl::nc(d) {
+        if tag(decl::face(decl::con(d, k))) != BOT {
+            at_stage(m, g, d, k, decl::obligation(decl::con(d, k)));
+            any = true;
+        }
+        k += 1;
+    }
+    any
+}
+
+/// The row `d`, which does not stand yet, may be admitted.
+pub fn data(m: &mut M, g: &mut G, d: T) {
+    let cx = cof::outermost(m);
+    sorts(m, g, cx, d);
+    constructors(m, g, cx, d);
+    if faces(m, g, d) {
+        at_stage(m, g, d, decl::nc(d) + 1, decl::methods_obligation(d))
+    }
+}
+
+pub fn record(m: &mut M, g: &G, r: T) {
+    let cx = cof::outermost(m);
+    let mut s = parameters(m, g, cx, r);
+    fitting(
+        m,
+        g,
+        cx,
+        &mut s,
+        decl::np(r),
+        decl::record_fields(r),
+        kid(r, 1),
+    );
+    end_scope(m, s)
 }

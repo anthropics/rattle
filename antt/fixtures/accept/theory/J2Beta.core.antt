@@ -1,9 +1,10 @@
 -- expect: accept
--- theory: J2.β
+-- theory: J2.η
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row J2: β at a product whose domain is no type.
+-- docs/kernel/theory.md, row J2: η at a product whose domain is no type. The product is no type
+-- either, so the two sides are compared through a function k into a type.
 
-row : (φ : 𝔽) (A B : Type 0) (h : ([φ] → A) → ([φ] → A) → B) (u : [φ] → A) →
-  Path B ((the (([φ] → A) → B) (λ v. h v v)) u) (h u u)
-row = λ (φ : 𝔽) A B h u. ⟨_⟩ h u u
+row : (φ : 𝔽) (A B C : Type 0) (k : (([φ] → A) → B) → C) (f : ([φ] → A) → B) →
+  Path C (k f) (k (λ v. f v))
+row = λ (φ : 𝔽) A B C k f. ⟨_⟩ k f

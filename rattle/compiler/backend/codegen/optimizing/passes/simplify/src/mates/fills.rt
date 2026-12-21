@@ -1,196 +1,163 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Runs of stores of one number, which take it from both halves of a vector register.
+//! How two neighboring lines go together.
 
-ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.mid.specs.Shape use Within as Within_ };
-ghost { from Rattle.simplify.specs.Kept use Good };
-
-use crate::mates::copied::Place;
-use crate::mates::joints::{Joint, joint_of};
-use crate::mates::{Seat, Source, Tables, line, next_line};
-use ids::Run;
+use crate::mates::kinds::packs;
 use machine::Width;
-use mid::{Func, Inst, Operand, Reg};
-use mid_func::operand;
+use mid::{Addr, BinOp, Both, Inst, LaneOp, Operand};
+use mid_func::{lanes, operand};
+use select_base::joints::{Sides, go_together};
 
-/// The table is read at each store of a number, so it is small.
-const MAX_FILLS: usize = 64;
-
-/// The fewest pairs of stores of 0 that pay for the register, and of another number.
-const MIN_ZEROS: u32 = 1;
-
-const MIN_OTHERS: u32 = 4;
-
-/// The rows from `first` up to `end` store one number, which the halves of `low` hold.
+/// How two lines go together.
 #[derive(Clone, Copy)]
-pub struct Fill {
-    pub first: u32,
-    pub end: u32,
-    pub low: Reg,
+pub enum Joint {
+    Apart,
+    Loads,
+    Stores,
+    /// Each works on its own words.
+    Wordwise,
+    /// Both read the same two words.
+    Zips,
+    /// Each reads the two words of one register.
+    Packs,
+    /// Each looks in one half of a table, and `high` says that the first looks in the high one.
+    Lookups { high: bool },
+    /// They read three words, of which they share the middle one.
+    Slides,
+    /// The low and the high word of one `Block`.
+    Blocks,
 }
 
-#[derive(Drop)]
-pub struct Fills {
-    pub runs: [Fill; MAX_FILLS],
-    pub len: usize,
-    pub calls_in_loop: bool,
+fn follows(low: Addr, high: Addr) -> bool {
+    operand::same_start(low, high) && low.disp as i64 + 8 == high.disp as i64
 }
 
-impl Fills {
-    fn push(&mut self, run: Fill) {
-        if self.len < MAX_FILLS {
-            self.runs[self.len] = run;
-            self.len += 1;
-        }
+fn lane_joint(op: LaneOp, lhs: Operand, rhs: Operand, w: Width, second: Inst) -> Joint {
+    let Inst::Lanes {
+        op: other,
+        w: width,
+        lhs: a,
+        rhs: b,
+        ..
+    } = second
+    else {
+        return Joint::Apart;
+    };
+    if w != width {
+        return Joint::Apart;
     }
-
-    /// The run that holds the row.
-    pub fn at(&self, row: u32) -> Option<Fill> {
-        for k in 0..MAX_FILLS {
-            if k >= self.len {
-                return None;
+    if let LaneOp::Pick { .. } = op {
+        if let LaneOp::Pick { .. } = other {
+            if lanes::same(op, other) || (operand::same(lhs, a) && operand::same(rhs, b)) {
+                return Joint::Packs;
             }
-            let run = self.runs[k];
-            if run.first <= row && row < run.end {
-                return Some(run);
-            }
         }
-        None
+        return Joint::Apart;
     }
-
-    pub fn starts_at(&self, row: u32) -> bool {
-        match self.at(row) {
-            Some(run) => run.first == row,
-            None => false,
-        }
+    if !go_together(op, other, Sides { lhs, rhs }, Sides { lhs: a, rhs: b }) {
+        return Joint::Apart;
+    }
+    match op {
+        LaneOp::Lookup { high } => Joint::Lookups { high },
+        LaneOp::Slide { .. } if operand::same(rhs, a) => Joint::Slides,
+        LaneOp::Slide { .. } => Joint::Apart,
+        _ if !lanes::same(op, other) => Joint::Zips,
+        _ if operand::is_imm(rhs) && !operand::same(rhs, b) => Joint::Apart,
+        _ if packs(op) => Joint::Packs,
+        _ => Joint::Wordwise,
     }
 }
 
-/// The number that the line stores as a word.
-fn number(inst: Inst) -> Option<u64> {
-    match inst {
+fn same_both(x: Both, y: Both) -> bool {
+    x.low.id == y.low.id && x.high.id == y.high.id
+}
+
+pub fn joint_of(first: Inst, second: Inst) -> Joint {
+    match first {
+        Inst::Load {
+            w: Width::W64,
+            addr,
+            ..
+        } => match second {
+            Inst::Load {
+                w: Width::W64,
+                addr: next,
+                ..
+            } if follows(addr, next) => Joint::Loads,
+            _ => Joint::Apart,
+        },
         Inst::Store {
             w: Width::W64,
-            src: Operand::Imm { bits },
+            addr,
             ..
-        } => Some(bits),
-        _ => None,
+        } => match second {
+            Inst::Store {
+                w: Width::W64,
+                addr: next,
+                ..
+            } if follows(addr, next) => Joint::Stores,
+            _ => Joint::Apart,
+        },
+        Inst::Lanes {
+            op,
+            w,
+            lhs,
+            rhs,
+            ..
+        } => lane_joint(op, lhs, rhs, w, second),
+        Inst::Block {
+            op,
+            high: false,
+            a,
+            b,
+            c,
+            ..
+        } => match second {
+            Inst::Block {
+                op: other,
+                high: true,
+                a: same_a,
+                b: same_b,
+                c: same_c,
+                ..
+            } if op == other
+                && same_both(a, same_a)
+                && same_both(b, same_b)
+                && same_both(c, same_c) => { Joint::Blocks }
+            _ => Joint::Apart,
+        },
+        _ => Joint::Apart,
     }
 }
 
-/// The fewest pairs of stores of `bits` that make a run.
-fn least_pairs(bits: u64) -> u32 {
-    if bits == 0 { MIN_ZEROS } else { MIN_OTHERS }
-}
-
-/// Whether the two rows store `bits` side by side.
-fn fill_both(f: &Func, row: u32, next: u32, bits: u64) -> bool {
-    let (first, second) = (line(f, row), line(f, next));
-    let Joint::Stores = joint_of(first, second) else {
-        return false;
-    };
-    number(first) == Some(bits) && number(second) == Some(bits)
-}
-
-/// Whether the row and the next store one register side by side.
-fn repeats(f: &Func, row: u32) -> bool {
-    let (first, second) = (line(f, row), line(f, row.saturating_add(1)));
-    match (joint_of(first, second), first, second) {
-        (Joint::Stores, Inst::Store { src, .. }, Inst::Store { src: other, .. }) => {
-            !operand::is_imm(src) && operand::same(src, other)
+/// Whether the third line joins two look-ups into one word. Selection makes one instruction of such
+/// lines, unless the two are mates. Only the next line is read.
+pub fn make_one_word(first: Inst, second: Inst, third: Inst) -> bool {
+    match (first, second, third) {
+        (
+            Inst::Lanes {
+                op: LaneOp::Lookup { .. },
+                dst: a,
+                rhs: at,
+                ..
+            },
+            Inst::Lanes {
+                op: LaneOp::Lookup { .. },
+                dst: b,
+                rhs: other,
+                ..
+            },
+            Inst::Lanes {
+                op: LaneOp::Each { op: BinOp::Or },
+                lhs,
+                rhs,
+                ..
+            },
+        ) => {
+            operand::same(at, other)
+                && operand::same_pair(lhs, rhs, operand::reg(a), operand::reg(b))
         }
         _ => false,
-    }
-}
-
-/// Whether four rows of the block do.
-pub fn fills_four(f: &Func, rows: Run, row: u32) -> bool {
-    let end = rows.first.saturating_add(rows.len);
-    row.saturating_add(4) <= end && (0..3).all(|k| repeats(f, row.saturating_add(k)))
-}
-
-impl Tables {
-    /// Rows fill words with one that may lie in a general register. No call keeps a vector register.
-    pub fn want_kept(&mut self, f: &Func, at: Place, row: u32) {
-        let Inst::Store {
-            src: Operand::Reg { reg: x },
-            ..
-        } = line(f, row)
-        else {
-            return;
-        };
-        let is_own = matches!(self.seat(x), Seat::Own);
-        let is_kept = is_own && self.word(x).depth <= at.depth && self.has_room();
-        let from = match self.word(x).source {
-            Source::Row { row, .. } => row,
-            _ => 0,
-        };
-        let calls = |other: u32| matches!(line(f, other), Inst::Call { .. });
-        if !is_kept
-            || (at.depth > 0 && self.fills.calls_in_loop)
-            || !fills_four(f, at.rows, row)
-            || !self.has_scans()
-        {
-            return;
-        }
-        self.scans = self.scans.saturating_add(1);
-        if !(from..row).any(calls) {
-            let low = self.new_pair();
-            self.set_seat(x, Seat::Both { low });
-        }
-    }
-
-    /// Notes the run that starts at `first` if it is long enough, and returns the row after it.
-    fn take_fill(&mut self, f: &Func, first: u32, end: u32, bits: u64) -> u32 {
-        let mut row = first;
-        let mut pairs: u32 = 0;
-        while row < end {
-            let next = next_line(f, row + 1, end);
-            if next >= end || !fill_both(f, row, next, bits) {
-                break;
-            }
-            pairs = pairs.saturating_add(1);
-            row = next_line(f, next + 1, end);
-        }
-        // One more store of the number is shorter from the register.
-        if pairs > 0 && row < end && number(line(f, row)) == Some(bits) {
-            row += 1;
-        }
-        if pairs >= least_pairs(bits) && self.fills.len < MAX_FILLS && self.has_room() {
-            let low = self.new_pair();
-            self.fills.push(Fill {
-                first,
-                end: row,
-                low,
-            });
-        }
-        row
-    }
-
-    fn find_fills_in(&mut self, f: &Func, rows: Run)
-        requires { Sized f.now × Within_ rows f.now.ninsts }
-    {
-        let end = rows.first + rows.len;
-        let mut from = rows.first;
-        for row in rows.first..end {
-            if row >= from {
-                if let Some(bits) = number(line(f, row)) {
-                    from = self.take_fill(f, row, end, bits);
-                }
-            }
-        }
-    }
-
-    /// Gives each run its register, and says whether there is one.
-    pub fn find_fills(&mut self, f: &Func) -> bool
-        requires { Good f.now }
-    {
-        self.fills.len = 0;
-        for b in 0..f.nblocks {
-            self.find_fills_in(f, f.blocks[b].insts);
-        }
-        self.fills.len > 0
     }
 }

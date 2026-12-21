@@ -1,803 +1,571 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rounds, passes of three rounds, and the wider means that follow when a pass rewrites nothing.
+//! Refusals, notes and the hover. They speak of the attempt that stands.
 
-pub use super::loops::Endless;
+use super::apply::Why;
+use super::call::{A_LOOK, Attempt, Call, may_be_a_loop};
+use super::rounds::{Endless, Plan, Refused, Short};
+use super::{bounds, not_closed, once};
+use crate::added::*;
+use crate::fields;
+use crate::no::{Class, Fields, Part};
+use crate::rules::{Gives, quoted};
+use crate::{No, Tc};
+use antt_tree::call::Remark;
+use antt_tree::finding::Kind;
+use antt_tree::syntax::TmId;
+use antt_values::{Cx, DefId, Node, Set, Tm, Val};
 
-use super::apply::{Applies, Instance, Place};
-use super::loops::Watch;
-use super::places::{Again, Over};
-use super::{Told, add_new, once};
-use crate::matcher::Costly;
-use crate::no::{Part, Res};
-use crate::rules::{Marks, Round, Rules};
-use crate::tc::Tc;
-use crate::walk::{IN_THE_CASES, Way};
-use antt_values::{Cx, Level, Machine, Node, Sort, Tm, Val};
+/// How many missing arguments are named at most.
+const WANTED: usize = 3;
 
-/// The reading and wishes of the rewriting in progress. A side condition sets the outer one aside and begins with a new one.
-#[derive(Default)]
-pub struct Rounds {
-    /// the context of the type that the round rewrites, with the round's dimension if it goes by paths
-    pub root: Option<Cx>,
-    /// The reading under binders is on; it was wanted while it was off. The search for a side condition goes by these too.
-    pub second: bool,
-    pub left_open: bool,
-    /// the equation whose arguments are being filled
-    pub trying: Option<usize>,
-    /// how many rounds are paused around these
-    pub(super) depth: u32,
-    /// the wider means that are on, and those that were wanted
-    pub(super) on: Means,
-    pub(super) wanted: Means,
-    /// something has fitted by η since the last rewrite
-    pub(super) met_eta: bool,
-    /// the equations that [`Rounds::may_differ`] has named since the last rewrite, and whether it has named all
-    differ: (Vec<usize>, bool),
-    /// only those are tried, since the others have just been tried at the same places
-    only_those: bool,
-    /// the equations that fit by η only before the first rewrite, and whether at one place alone
-    eta_first: (Vec<usize>, bool),
-    /// by the call's own rounds
-    rewritten: bool,
-    /// whether function parts are wanted is of interest also after a rewrite
-    parts_matter: bool,
+/// What one attempt leaves to be told.
+#[derive(Clone, Default)]
+pub struct Told {
+    /// of the call's own rounds, each equation with each kind of reason once, in the order met
+    pub not_applied: Vec<(usize, Why)>,
+    /// a look-up waited for the reading under binders
+    pub put_off: bool,
+    /// equations that a numeral kept out
+    pub at_a_numeral: Vec<usize>,
+    /// equations that would have been applied at a place which was left alone, and the givens that they would have used
+    pub left_alone: Vec<usize>,
+    pub left_alone_with: Vec<usize>,
+    /// the first of the call's own rounds that was refused at every place
+    pub refused: Option<Refused>,
+    /// side conditions that would never end, with the equation that wanted them
+    pub endless: Vec<(Option<usize>, Endless)>,
 }
 
-/// The means after the reading under binders, in their order. Cases, calls as they compute and calls as written are the *late stages*.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub(super) struct Means {
-    /// functions that are applied further are places
-    pub parts: bool,
-    /// the cases of stuck eliminators are entered
-    pub cases: bool,
-    /// an applied variable of a lemma fits
-    pub applied: bool,
-    /// calls are read as they compute
-    pub computed: bool,
-    /// calls are read as they are written
-    pub held: bool,
-}
-
-impl Means {
-    fn or(self, other: Means) -> Means {
-        Means {
-            parts: self.parts || other.parts,
-            cases: self.cases || other.cases,
-            applied: self.applied || other.applied,
-            computed: self.computed || other.computed,
-            held: self.held || other.held,
+impl Told {
+    pub fn not_applied(&mut self, equation: usize, why: Why) {
+        let kind = std::mem::discriminant(&why);
+        let met = |it: &(usize, Why)| it.0 == equation && std::mem::discriminant(&it.1) == kind;
+        if !self.not_applied.iter().any(met) {
+            self.not_applied.push((equation, why));
         }
     }
 }
 
-impl Rounds {
-    /// The reading under binders is to try this equation again; `None`: all of them.
-    pub fn may_differ(&mut self, equation: Option<usize>) {
-        add_new(&mut self.differ.0, equation);
-        self.differ.1 |= equation.is_none();
-    }
-
-    pub(super) fn tries(&self, n: usize) -> bool {
-        !self.only_those || self.differ.1 || self.differ.0.contains(&n)
-    }
-
-    /// It is to be found out whether function parts are wanted.
-    pub(super) fn asks_for_parts(&self) -> bool {
-        !self.wanted.parts && (self.parts_matter || !self.rewritten)
-    }
-
-    /// `first`: the round has rewritten no other place yet.
-    pub(super) fn holds_eta_back(&self, n: usize, first: bool) -> bool {
-        (self.rewritten || self.eta_first.1 && !first) && self.eta_first.0.contains(&n)
-    }
-
-    /// After a round that has rewritten something, the plain places come first again.
-    fn anew(&mut self) {
-        (self.second, self.left_open, self.only_those) = (false, false, false);
-        (self.on.parts, self.met_eta) = (false, false);
-        self.rewritten |= self.depth == 0;
-        self.differ = Default::default();
+/// What is rewritten: as a finding's `Rewritten`, and in words.
+pub(super) fn names_of(a_hypothesis: bool) -> (&'static str, &'static str) {
+    match a_hypothesis {
+        true => ("TheTypeOfAHypothesis", "the hypothesis's type"),
+        false => ("TheGoal", "the goal"),
     }
 }
 
-/// One instance that a round has put, with where it stands.
-pub struct Fired {
-    pub equation: usize,
-    pub at: Place,
-    pub way: Way,
-    /// of an ↔ step: the place around it, by its number among the ways of the round; past their end if there is none
-    pub around: usize,
-    pub by: Instance,
-    /// Of a step by a path: the term that stands at the place in the line, and what replaces it in the goal that is left.
-    pub put: Tm,
-    pub end: Tm,
+/// What has come of an entry.
+#[derive(Clone, Copy, Default)]
+struct Use {
+    /// it gives an equation by a path or by `↔`
+    rewrites: bool,
+    /// that, or it is a fact for which `Unit` may be put
+    steps: bool,
+    a_given: bool,
+    a_fact: bool,
+    applied: bool,
+    /// it has filled an argument or fitted a side condition
+    lent: bool,
+    /// it would have served at a place that was left alone
+    held: bool,
 }
 
-/// A round that stands: what carries a term across it, and the type that it leaves.
-#[derive(Clone)]
-pub struct Turn {
-    by: Evidence,
-    left: Val,
-}
-
-#[derive(Clone, Copy)]
-enum Evidence {
-    /// A line of types under its dimension. What stood is at 0, or, `back`, at 1.
-    Line {
-        line: Tm,
-        back: bool,
-    },
-    Map(Tm),
-}
-
-/// A round that is ill typed.
-#[derive(Clone)]
-pub struct Refused {
-    /// the equations of the round, each once
-    pub by: Vec<usize>,
-    /// it is one of ↔ steps
-    pub a_function: bool,
-    /// a `Part::Kernel`, for the fields `refusal` and `line`
-    pub kernel: Part,
-}
-
-/// Why rounds ended before they came to rest.
-pub enum Short {
-    Refused(Refused),
-    Endless(Endless),
-    /// `Rules::most_rounds` are made, and another would rewrite
-    Rounds,
-}
-
-/// At rest: the rounds that stand, in their order, and what the last one leaves.
-pub type Came = Result<(Vec<Turn>, Val), Short>;
-
-/// What an attempt of the call asks of its rounds.
-#[derive(Default)]
-pub(super) struct Plan {
-    /// `at h`: the evidence leads from what stood to what is left
-    pub forward: bool,
-    /// a bare `simp L`, which serves only if the constant path closes what is left
-    pub closes: bool,
-    /// function parts follow the reading under binders
-    pub parts: bool,
-    /// the late stages may follow, with or without that of the cases
-    pub late: bool,
-    pub skips_cases: bool,
-    /// as `walk::How` has it
-    pub not_inside: Option<u64>,
-    /// the count of steps past which rounds that are a try give up
-    pub a_try_until: u64,
-    /// calls are read as they are written from the start
-    pub held: bool,
-    /// these fit by η only before the first rewrite, and at the first place of such a round
-    pub alone: Vec<usize>,
-    /// what `tc.doing` calls the type
-    pub whole: &'static str,
-}
-
-impl Plan {
-    /// A look-up has been left out for `not_inside`. Then no late stage begins.
-    fn is_a_try(&self, tc: &Tc) -> bool {
-        self.not_inside.is_some() && tc.matcher.lacked > 0
+impl Use {
+    fn served(self) -> bool {
+        self.applied || self.lent
     }
 }
 
-/// What the call learns of its rounds besides what they came to.
-#[derive(Default)]
-pub(super) struct Seen {
-    /// the means that were wanted at the last rest; function parts, at any rest
-    pub wanted: Means,
-    /// the late stage that was stopped and undone
-    pub stopped: Means,
-    /// the equations for whose fits by η the rounds were begun again
-    pub begun_again_for_eta: Vec<usize>,
-    /// the calls as written gave a rewrite
-    pub kept_the_calls: bool,
-    /// under `Plan::closes`, if something was rewritten: the constant path for what is left
-    pub closed: Option<Tm>,
-}
-
-/// The steps that a round costs besides its work, so that a share of steps bounds the number of rounds.
-const A_TURN: u64 = 80;
-/// How often the stage of computed calls begins anew. What it has computed is kept, so it may get further each time.
-const AGAIN: u32 = 3;
-
-/// The means that may follow at rest.
-struct May {
-    second: bool,
-    iff: bool,
-    wider: Means,
-}
-
-/// One rewriting under way.
-#[derive(Clone)]
-struct Run {
-    turns: Vec<Turn>,
-    goal: Val,
-    watch: Watch,
-    /// the last round's line, if it went by paths
-    written: Option<(Over, Tm)>,
-    /// for each kind of round, the reading in which it has found nothing in `goal`, and what it wanted
-    rested: [Option<((bool, bool, Means), Means)>; 3],
-    /// a round was refused at all its places
-    refused: bool,
-    /// the equations that were applied by η and are not held back; whether the steps for η have been granted a second time
-    by_eta: (Vec<usize>, bool),
-    /// the constant path for `goal`, if that was asked
-    closed: Option<Option<Tm>>,
-}
-
-/// All that is put back if what follows is undone. The note on what is open, which is made once a call, stays.
-struct Stood {
-    run: Run,
-    marks: Marks,
-    told: Told,
-    cut: Vec<(bool, Option<usize>)>,
-    on: Means,
-    wanted: Means,
-}
-
-/// The late stages of a rewriting.
-#[derive(Default)]
-struct Late {
-    /// `give_up_at` outside them
-    outer: u64,
-    /// what stood before the first
-    before: Option<Stood>,
-    /// the one in progress, and how many turns stood when it began
-    stage: Means,
-    begun: Option<usize>,
-    /// how often the stage of computed calls has begun
-    computed: u32,
-}
-
-impl Late {
-    fn within(outer: u64) -> Late {
-        Late {
-            outer,
-            ..Late::default()
+impl Call {
+    fn uses(&self, it: &Attempt) -> Vec<Use> {
+        let (mut all, told) = (vec![Use::default(); self.listed.len()], &it.rules.told);
+        for (n, equation) in self.lists.equations.iter().enumerate() {
+            let of = &mut all[equation.of.entry];
+            of.rewrites |= equation.gives != Gives::Proof;
+            of.steps = true;
+            of.applied |= it.marks.0[n];
+            of.held |= told.left_alone.contains(&n);
         }
-    }
-}
-
-/// What a round or a pass came to.
-enum Went {
-    Rest,
-    On,
-    Short(Short),
-    /// the rounds are to begin again, with these held back
-    ByEta(Vec<usize>),
-}
-
-/// What a round rewrites, before it stands.
-struct Made {
-    by: Evidence,
-    left: Val,
-    fired: Vec<Fired>,
-    ways: Vec<(Way, usize)>,
-    written: Option<(Over, Tm)>,
-}
-
-impl Run {
-    fn over(goal: Val) -> Run {
-        Run {
-            turns: Vec::new(),
-            goal,
-            watch: Watch::default(),
-            written: None,
-            rested: [None; 3],
-            refused: false,
-            by_eta: Default::default(),
-            closed: None,
-        }
-    }
-
-    fn closes(&mut self, tc: &mut Tc, cx: Cx) -> bool {
-        let goal = self.goal;
-        (self.closed.get_or_insert_with(|| tc.refl(cx, goal))).is_some()
-    }
-}
-
-impl Rules {
-    /// The call's own rounds over the type `ty` of `cx`.
-    pub(super) fn rounds(&mut self, tc: &mut Tc, it: (Cx, Val), plan: &Plan) -> Res<(Came, Seen)> {
-        let may = May {
-            second: true,
-            iff: true,
-            wider: Means {
-                parts: plan.parts,
-                cases: plan.late && !plan.skips_cases,
-                applied: false,
-                computed: plan.late,
-                held: plan.late,
-            },
-        };
-        (self.kept.places, self.kept.overrun) = Default::default();
-        self.rounds = Rounds {
-            eta_first: (plan.alone.clone(), !plan.alone.is_empty()),
-            parts_matter: plan.closes || plan.parts || tc.seeks_advice(),
-            ..Rounds::default()
-        };
-        (self.rounds.on.held, self.rounds.second) = (plan.held, plan.held);
-        self.run(tc, it, plan, &may)
-    }
-
-    /// Rounds by paths over `ty`, for a side condition or for `search`. The rounds around them learn which means were wanted.
-    pub fn rounds_of_their_own(&mut self, tc: &mut Tc, cx: Cx, ty: Val) -> Res<Came> {
-        tc.m.meter.probe();
-        let outer = std::mem::take(&mut self.rounds);
-        let may = May {
-            second: match self.rewrites {
-                true => self.late.as_ref().is_none_or(|it| it.on),
-                false => outer.second,
-            },
-            iff: false,
-            wider: Means {
-                parts: !self.rewrites && outer.on.parts,
-                computed: !self.rewrites && outer.on.computed,
-                held: self.rewrites,
-                ..Means::default()
-            },
-        };
-        let plan = Plan {
-            closes: !self.rewrites,
-            whole: "the goal",
-            ..Plan::default()
-        };
-        self.rounds.depth = outer.depth + 1;
-        (self.rounds.eta_first, self.rounds.rewritten) = (outer.eta_first.clone(), outer.rewritten);
-        self.rounds.parts_matter = outer.parts_matter || !outer.rewritten;
-        let (doing, give_up_at) = (tc.doing.clone(), self.give_up_at);
-        let came = self.run(tc, (cx, ty), &plan, &may);
-        (tc.doing, self.give_up_at) = (doing, give_up_at);
-        let inner = std::mem::replace(&mut self.rounds, outer);
-        if inner.left_open && !may.second {
-            if self.rewrites {
-                self.reads_late();
+        for (n, given) in self.lists.givens.iter().enumerate() {
+            if let Some(of) = given.entry.map(|k| &mut all[self.roles[k].first]) {
+                of.a_given = true;
+                of.lent |= it.marks.1[n];
+                of.held |= told.left_alone_with.contains(&n);
             }
-            self.rounds.left_open = true;
-            self.rounds.may_differ(self.rounds.trying);
         }
-        self.rounds.wanted.parts |= inner.wanted.parts;
-        self.rounds.wanted.computed |= inner.wanted.computed;
-        Ok(came?.0)
+        for fact in self.lists.facts.iter() {
+            all[fact.of.entry].a_fact = true;
+            all[fact.of.entry].lent |= fact.fitted.get();
+        }
+        all
     }
 
-    fn stood(&self, run: &Run) -> Stood {
-        Stood {
-            run: run.clone(),
-            marks: self.marks(),
-            told: self.told.clone(),
-            cut: self.cut.clone(),
-            on: self.rounds.on,
-            wanted: self.rounds.wanted,
+    /// The places in the list from which these equations come, without repeats.
+    fn entries_of(&self, equations: &[usize]) -> Vec<usize> {
+        once(equations.iter().map(|&n| self.lists.equations[n].of.entry))
+    }
+
+    fn written(&self, entries: &[usize]) -> Part {
+        Part::List(entries.iter().map(|&k| self.listed[k].written()).collect())
+    }
+
+    fn parts(&self, equations: &[usize]) -> Part {
+        let entries = self.entries_of(equations).into_iter();
+        Part::List(entries.map(|k| self.listed[k].part()).collect())
+    }
+
+    fn written_equation(&self, equation: Option<usize>) -> Part {
+        let entry = equation.map(|n| self.lists.equations[n].of.entry);
+        entry.map_or(Part::Absent, |k| self.listed[k].written())
+    }
+
+    /// Notes that are told however the call ends.
+    pub(super) fn tells_of_the_rounds(&self, tc: &mut Tc, it: &Attempt) {
+        for (whose, how) in &it.rules.told.endless {
+            let fields = vec![
+                ("entry", self.written_equation(*whose)),
+                ("how", how.part(&it.rules)),
+            ];
+            tc.note(tc.at, "simp-a-side-condition-would-never-end", fields);
+        }
+        if it.seen.kept_the_calls {
+            tc.note(tc.at, "tactic-kept-the-calls", Vec::new());
+        }
+        if it.came.is_ok() && !it.seen.begun_again_for_eta.is_empty() {
+            let entries = self.written(&self.entries_of(&it.seen.begun_again_for_eta));
+            let entries = vec![("entries", entries)];
+            tc.note(tc.at, "simp-started-again-for-eta", entries);
         }
     }
 
-    fn back_to(&mut self, it: Stood) -> Run {
-        self.put_marks(it.marks);
-        (self.told, self.cut) = (it.told, it.cut);
-        self.rounds.anew();
-        (self.rounds.on, self.rounds.wanted) = (it.on, it.wanted);
-        self.rounds.rewritten &= self.rounds.depth > 0 || !it.run.turns.is_empty();
-        it.run
+    /// The entries, but for those that repeat an earlier one.
+    fn firsts(&self) -> impl Iterator<Item = usize> {
+        (0..self.roles.len()).filter(|&k| self.roles[k].first == k)
     }
 
-    /// Passes, until one rewrites nothing and no further means is due.
-    fn run(
-        &mut self,
-        tc: &mut Tc,
-        (cx, ty): (Cx, Val),
-        plan: &Plan,
-        may: &May,
-    ) -> Res<(Came, Seen)> {
-        let (mut run, mut seen) = (Run::over(ty), Seen::default());
-        let (top, outer) = (self.rounds.depth == 0, self.give_up_at);
-        seen.begun_again_for_eta.clone_from(&plan.alone);
-        if top {
-            self.tells_what_it_does(tc, plan.whole, 0, &[]);
-        }
-        let mut start = top.then(|| self.stood(&run));
-        let mut late = Late::within(outer);
-        let mut short = loop {
-            self.limits_a_try(tc, plan);
-            if tc.steps() > self.give_up_at {
-                self.gives_up();
-                break None;
-            }
-            match self.pass(tc, cx, &mut run, plan, may)? {
-                Went::Short(it) => break Some(it),
-                Went::ByEta(held) => {
-                    let it = start.take().expect("the call's own rounds");
-                    run = self.back_to(it);
-                    self.rounds.second = plan.held;
-                    self.rounds.eta_first.0.extend(&held);
-                    seen.begun_again_for_eta.extend(held);
-                    (start, late) = (Some(self.stood(&run)), Late::within(outer));
-                    (self.give_up_at, self.gave_up, self.kept.overrun) = (outer, false, false);
-                }
-                _ if self.is_stopped() => break None,
-                Went::On => {}
-                Went::Rest => {
-                    if !self.goes_on(tc, (cx, &mut run, &mut late), (plan, may), &mut seen) {
-                        break None;
-                    }
-                }
-            }
+    /// The equations that have not served. A set is told as one entry, if none of its members has served.
+    fn never_applied(&self, uses: &[Use]) -> Vec<Part> {
+        let live = |j: usize| match &self.roles[j] {
+            role if role.first != j => uses[role.first].served(),
+            role => uses[j].applied || !role.written && (uses[j].lent || role.opens.is_some()),
         };
-        self.give_up_at = outer;
-        let badly = short.is_some() || self.gave_up || self.kept.overrun;
-        (tc.matcher.cut_short).update(|was| was || badly || self.is_stopped());
-        if let Some(before) = late.before.filter(|_| badly) {
-            run = self.before_the_late_stages(tc, before);
-            (short, seen.stopped) = (None, late.stage);
-        }
-        seen.wanted = Means {
-            parts: seen.wanted.parts,
-            ..self.rounds.wanted
-        };
-        seen.kept_the_calls = top && self.rounds.on.held && !run.turns.is_empty();
-        if top && plan.closes && short.is_none() && !(self.gave_up || run.turns.is_empty()) {
-            // (of a try the call asks this itself, within a bound)
-            if !plan.is_a_try(tc) {
-                run.closes(tc, cx);
-            }
-            seen.closed = run.closed.flatten();
-        }
-        Ok((short.map_or(Ok((run.turns, run.goal)), Err), seen))
-    }
-
-    /// The share of a try holds from the first look-up that is left out.
-    fn limits_a_try(&mut self, tc: &Tc, plan: &Plan) {
-        if plan.is_a_try(tc) {
-            self.give_up_at = self.give_up_at.min(plan.a_try_until);
-        }
-    }
-
-    /// Undoes late stages that have not ended well. The searches that they cut short are still told.
-    fn before_the_late_stages(&mut self, tc: &mut Tc, before: Stood) -> Run {
-        let (computed, cut) = (self.rounds.wanted.computed, std::mem::take(&mut self.cut));
-        let run = self.back_to(before);
-        let wanted = &mut self.rounds.wanted.computed;
-        *wanted = self.rounds.depth == 0 && (*wanted || computed);
-        (self.cut, self.kept.overrun) = (cut, false);
-        if self.gave_up && tc.steps() <= self.give_up_at {
-            (self.gave_up, self.spent) = (false, false);
-        }
-        run
-    }
-
-    /// At rest: turns on the next means, if one is due.
-    fn goes_on(
-        &mut self,
-        tc: &mut Tc,
-        (cx, run, late): (Cx, &mut Run, &mut Late),
-        (plan, may): (&Plan, &May),
-        seen: &mut Seen,
-    ) -> bool {
-        let (top, now) = (self.rounds.depth == 0, &mut self.rounds);
-        if top && !run.by_eta.0.is_empty() && !run.by_eta.1 && !tc.is_still_paid(Costly::ByEta) {
-            // (the rest may be owed to the steps for η, which have run out: they are granted once more)
-            tc.counts_anew();
-            (run.by_eta.1, run.rested) = (true, [None; 3]);
-            self.kept.places = Default::default();
-            return true;
-        }
-        let parts = may.wider.parts && now.wanted.parts && !now.on.parts;
-        let rewritten = !run.turns.is_empty();
-        if (now.met_eta || parts) && plan.closes && rewritten && run.closes(tc, cx) {
-            return false;
-        }
-        if !now.second && now.left_open && may.second {
-            (now.second, now.only_those) = (true, true);
-            return true;
-        }
-        seen.wanted.parts |= now.wanted.parts;
-        if parts {
-            (now.on.parts, now.second, now.only_those) = (true, true, false);
-            return true;
-        }
-        if now.wanted.applied && !now.on.applied && late.begun == Some(run.turns.len()) {
-            (now.on.applied, now.second, now.only_those) = (true, may.second, false);
-            return true;
-        }
-        let a_try = plan.is_a_try(tc);
-        let again = late.computed <= AGAIN;
-        let Some(next) = self.next_stage(tc, run, (may, again)).filter(|_| !a_try) else {
-            return false;
-        };
-        // A late stage comes only where the call would be refused, and on a share of steps.
-        if top && rewritten && (!plan.closes || run.closes(tc, cx)) {
-            return false;
-        }
-        if late.before.is_none() {
-            late.before = Some(self.stood(run));
-        }
-        if tc.steps() <= late.outer {
-            self.kept.overrun |= std::mem::take(&mut self.gave_up);
-        }
-        self.give_up_at = (late.outer).min(tc.steps().saturating_add(IN_THE_CASES));
-        (late.stage, late.begun, run.rested) = (next, Some(run.turns.len()), [None; 3]);
-        late.computed += u32::from(next.computed);
-        let now = &mut self.rounds;
-        (now.on.cases, now.on.computed, now.on.held) = (!next.held, next.computed, next.held);
-        (now.second, now.only_those) = (may.second, false);
-        true
-    }
-
-    /// The first of the late stages that is wanted and may come.
-    /// `again`: the stage of computed calls may begin once more.
-    fn next_stage(&mut self, tc: &mut Tc, run: &Run, (may, again): (&May, bool)) -> Option<Means> {
-        let (on, wanted, may) = (self.rounds.on, self.rounds.wanted, may.wider);
-        let mut next = Means::default();
-        let past = self.gave_up || tc.steps() > self.give_up_at;
-        if may.cases && (wanted.cases || wanted.applied) && !(on.cases || on.held) {
-            next.cases = true;
-        } else if may.computed && wanted.computed && !on.held && (!on.computed || past) {
-            // (anew, if a condition's rounds were cut short of it)
-            next.computed = again;
-        } else if may.held && !on.held && run.refused && run.turns.is_empty() {
-            next.held = !self.rewrites || tc.matcher.last_try.asked();
-        }
-        Some(next).filter(|it| *it != Means::default())
-    }
-
-    /// A round of each kind, each over what the one before has left.
-    fn pass(&mut self, tc: &mut Tc, cx: Cx, run: &mut Run, plan: &Plan, may: &May) -> Res<Went> {
-        let (mut went, now) = (Went::Rest, &mut self.rounds);
-        let mut wanted = Means {
-            parts: (run.rested.iter().flatten()).any(|it| it.1.parts),
-            applied: now.wanted.applied && now.only_those,
-            ..Means::default()
-        };
-        for round in [Round::Unmarked, Round::Marked, Round::Iff] {
-            let k = round as usize;
-            let now = (self.rounds.second, self.rounds.only_those, self.rounds.on);
-            let idle = round == Round::Iff && !may.iff || !self.has.equations.has(round);
-            if idle || self.is_stopped() {
+        let (mut never, mut sets) = (Vec::new(), Vec::new());
+        for k in self.firsts().filter(|&k| uses[k].steps) {
+            let Some(set) = self.listed[k].by else {
+                never.extend((!uses[k].served()).then(|| self.listed[k].written()));
                 continue;
-            }
-            if let Some((_, had)) = run.rested[k].filter(|it| it.0 == now) {
-                wanted = wanted.or(had);
-                continue;
-            }
-            self.rounds.wanted = Means {
-                parts: wanted.parts && matches!(went, Went::Rest),
-                ..Means::default()
             };
-            let made = match round {
-                Round::Iff => self.by_functions(tc, cx, run, plan)?,
-                _ => self.by_paths(tc, cx, run, plan, round)?,
+            if !sets.contains(&set) {
+                sets.push(set);
+                let mut members = (0..uses.len()).filter(|&j| self.listed[j].by == Some(set));
+                never.extend((!members.any(live)).then(|| quoted(set)));
+            }
+        }
+        never
+    }
+
+    /// Notes and the hover of rounds that have rewritten something.
+    pub(super) fn tells_what_served(&self, tc: &mut Tc, it: &Attempt) {
+        let (uses, told) = (self.uses(it), &it.rules.told);
+        let rounds = || {
+            let rounds = it.came.as_ref().map_or(0, |it| it.0.len());
+            ("rounds", Part::Number(rounds as i128))
+        };
+        let opens = |k: usize| self.roles[k].opens.is_some();
+        let of_no_use = |&k: &usize| {
+            let (role, of) = (&self.roles[k], uses[k]);
+            let told = (of.a_given || of.a_fact && !opens(k)) && role.shut.is_none();
+            told && role.written && !(of.steps || of.served())
+        };
+        let of_no_use = Vec::from_iter(self.firsts().filter(of_no_use));
+        if !of_no_use.is_empty() {
+            let entries = vec![("entries", self.written(&of_no_use))];
+            tc.note(tc.at, "simp-made-no-use-of", entries);
+        }
+        let never = self.never_applied(&uses);
+        if !never.is_empty() {
+            let mut kept_out = self.entries_of(&told.at_a_numeral);
+            kept_out.retain(|&k| self.listed[k].by.is_none() && !uses[k].served());
+            let whole = names_of(self.subject.is_some()).1;
+            let fields = vec![
+                rounds(),
+                ("whole", Part::Word(whole)),
+                ("entries", Part::List(never)),
+                ("at_a_numeral", self.written(&kept_out)),
+            ];
+            tc.note(tc.at, "simp-never-applied", fields);
+        }
+        if !told.left_alone.is_empty() {
+            let entries = self.written(&self.entries_of(&told.left_alone));
+            tc.note(tc.at, "simp-left-a-place-alone", vec![("entries", entries)]);
+        }
+        if !it.rules.cut.is_empty() {
+            let row = |(count, whose)| {
+                let entry = self.written_equation(whose);
+                Part::Row(vec![("entry", entry), ("bound", bounds(tc, count))])
             };
-            match made.map_or_else(|it| it, |it| self.stands(tc, (cx, round), run, plan, it)) {
-                Went::Rest => run.rested[k] = Some((now, self.rounds.wanted)),
-                Went::On => went = Went::On,
-                other => {
-                    self.rounds.wanted = wanted.or(self.rounds.wanted);
-                    return Ok(other);
-                }
+            let cut = once(it.rules.cut.iter().copied()).into_iter().map(row);
+            let cut = vec![("cut", Part::List(cut.collect()))];
+            tc.note(tc.at, "simp-a-search-was-cut-short", cut);
+        }
+        tc.hover("simp", |tc| {
+            let used = (self.firsts()).filter(|&k| uses[k].served() || uses[k].held || opens(k));
+            let used = used.map(|k| Part::Row(self.as_an_entry(tc, k)));
+            vec![
+                ("used", Part::List(used.collect())),
+                rounds(),
+                ("of", Part::Number(self.firsts().count() as i128)),
+            ]
+        });
+    }
+
+    /// For the hover. A set's member comes with what its `use` line passes to it.
+    fn as_an_entry(&self, tc: &mut Tc, k: usize) -> Fields {
+        let mut row = vec![("whole", Part::Text(self.listed[k].whole))];
+        if let ([head], Some(_)) = (&self.roles[k].heads[..], self.listed[k].by)
+            && !(head.args.is_empty() && head.levels.is_empty())
+            && let Some((d, _)) = tc.definition(head)
+        {
+            let (own, zero) = (tc.own_levels(head), tc.m.level_nat(0));
+            let term = tc.def_at(head, d, &vec![zero; own as usize]);
+            row.push(("term", Part::Tm(tc.cx, term)));
+            row.push(("own", Part::Number(own.into())));
+        }
+        row
+    }
+
+    /// The names that cannot be opened here and have served nothing: the facts first, whose calls were most likely meant.
+    fn shut(&self, it: &Attempt) -> impl Iterator<Item = (usize, &No)> {
+        let uses = self.uses(it);
+        let idle = |&k: &usize| !(uses[k].served() || uses[k].rewrites);
+        let mut all = Vec::from_iter(self.firsts().filter(idle));
+        all.sort_by_key(|&k| !uses[k].a_fact);
+        (all.into_iter()).filter_map(|k| Some((k, &**self.roles[k].shut.as_ref()?)))
+    }
+
+    /// The first of these that the list writes, or that one of the types names.
+    fn shut_and_named(&self, tc: &mut Tc, it: &Attempt, types: &[Val]) -> Option<&No> {
+        let mut named = None;
+        let mut is_named = |tc: &mut Tc, k: usize| {
+            let all = named.get_or_insert_with(|| definitions_in(tc, types));
+            let mut heads = self.roles[k].heads.iter();
+            heads.any(|head| tc.definition(head).is_some_and(|it| all.contains(&it.0)))
+        };
+        let told = |it: &(usize, _)| self.roles[it.0].written || is_named(tc, it.0);
+        self.shut(it).find(told).map(|it| it.1)
+    }
+
+    /// After a success.
+    pub(super) fn tells_what_is_shut(&self, tc: &mut Tc, it: &Attempt) {
+        for (_, no) in self.shut(it).filter(|it| self.roles[it.0].written) {
+            tc.note(tc.at, "shut-and-idle", refusal(no));
+        }
+    }
+
+    /// Equations that were never applied, and lacked an argument whose type can be shown.
+    fn wanted(&self, tc: &mut Tc, it: &Attempt) -> Vec<Fields> {
+        if tc.stands.tried {
+            return Vec::new();
+        }
+        let wants = |(n, why): &(usize, Why)| match *why {
+            Why::NotSupplied {
+                of_type, differs, ..
+            } if !it.marks.0[*n] && differs != Some(true) => {
+                let ty = Part::Tm(tc.cx, shown(tc, of_type)?);
+                Some(vec![("entry", self.written_equation(Some(*n))), ("ty", ty)])
             }
-            wanted = wanted.or(self.rounds.wanted);
-        }
-        self.rounds.wanted = wanted;
-        Ok(went)
-    }
-
-    fn by_functions(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        run: &Run,
-        plan: &Plan,
-    ) -> Res<Result<Made, Went>> {
-        self.rounds.root = Some(cx);
-        // (a variable that the last line names counts as named, also if what is left does not name it)
-        let goal = (run.written).map_or(run.goal, |(over, line)| over.at_its_end(tc, line));
-        Ok(
-            match crate::iff::round(tc, self, (cx, goal), plan.forward)? {
-                None => Err(Went::Rest),
-                Some(Err(no)) => Err(Went::Short(Short::Refused(no))),
-                Some(Ok(it)) => Ok(Made {
-                    by: Evidence::Map(it.map),
-                    left: it.left,
-                    fired: it.fired,
-                    ways: it.ways,
-                    written: None,
-                }),
-            },
-        )
-    }
-
-    fn by_paths(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        run: &mut Run,
-        plan: &Plan,
-        round: Round,
-    ) -> Res<Result<Made, Went>> {
-        let over = Over {
-            line: tc.m.assume(cx, Val::INTERVAL).0,
-            goal: run.goal,
-            round,
-            not_inside: plan.not_inside,
-            began: tc.steps(),
+            _ => None,
         };
-        self.rounds.root = Some(over.line);
-        let fits = self.left.1;
-        self.limits_a_try(tc, plan);
-        let Some(first) = self.walk(tc, over, &Again::default())? else {
-            return Ok(Err(Went::Rest));
-        };
-        self.limits_a_try(tc, plan);
-        Ok(match self.typed(tc, over, first, fits)? {
-            Ok(_) if self.is_stopped() => Err(Went::Rest),
-            Ok(walked) => {
-                let (line, back) = (walked.body, round == Round::Marked);
-                Ok(Made {
-                    by: Evidence::Line { line, back },
-                    left: walked.left(tc, over),
-                    fired: walked.fired,
-                    ways: Vec::new(),
-                    written: Some((over, line)),
-                })
-            }
-            Err((no, true)) => Err(Went::Short(Short::Refused(no))),
-            Err((no, false)) => {
-                run.refused = true;
-                if self.rounds.depth == 0 {
-                    self.told.refused.get_or_insert(no);
-                }
-                Err(Went::Rest)
-            }
-        })
+        let all = it.rules.told.not_applied.iter();
+        all.filter_map(wants).take(WANTED).collect()
     }
 
-    /// Keeps the round, marks what has served in it, and looks whether the rounds go on for ever.
-    fn stands(
-        &mut self,
-        tc: &mut Tc,
-        (cx, round): (Cx, Round),
-        run: &mut Run,
-        plan: &Plan,
-        made: Made,
-    ) -> Went {
-        if run.turns.len() >= self.most_rounds {
-            return Went::Short(Short::Rounds);
+    /// Whether means that were wanted and not tried would rewrite what is left.
+    fn a_second_call_goes_on(&mut self, tc: &mut Tc, it: &Attempt, left: Val) -> bool {
+        let (wanted, on) = (it.seen.wanted, it.rules.rounds.on);
+        let untried = wanted.cases && !on.cases || wanted.computed && !on.computed || wanted.parts;
+        if !untried || tc.stands.tried || tc.refused_a_line {
+            return false;
         }
-        let (was, top) = (run.goal, self.rounds.depth == 0);
-        if top && self.rounds.on.held && run.turns.is_empty() {
-            self.told.left_alone.clear();
-        }
-        let (by, left, fired) = (made.by, made.left, &made.fired);
-        for it in fired {
-            let [applied, filled] = &it.by.served;
-            (applied.iter().chain([&it.equation])).for_each(|&n| self.applied[n] = true);
-            // (a search may have used givens of its own, which it has taken off again)
-            let lent = (filled.iter().chain(&it.by.used)).filter_map(|&n| self.has.givens.get(n));
-            lent.for_each(|it| it.filled.set(true));
-        }
-        let free = |it: &&Fired| it.by.by_eta && !self.rounds.eta_first.0.contains(&it.equation);
-        let by_eta = once(fired.iter().filter(free).map(|it| it.equation));
-        let (Evidence::Line { line: evidence, .. } | Evidence::Map(evidence)) = by;
-        tc.spend(A_TURN);
-        run.turns.push(Turn { by, left });
-        (run.goal, run.written, run.rested, run.closed) = (left, made.written, [None; 3], None);
-        let last = once(fired.iter().map(|it| it.equation));
-        self.tells_what_it_does(tc, plan.whole, run.turns.len(), &last);
-        let endless = (run.watch).after(tc, self, (cx, round), evidence, (fired, made.ways));
-        self.rounds.anew();
-        add_new(&mut run.by_eta.0, by_eta.iter().copied());
-        let due = endless.is_some() || run.by_eta.1 && !by_eta.is_empty();
-        if !(top && due && !run.by_eta.0.is_empty()) {
-            return endless.map_or(Went::On, |it| Went::Short(Short::Endless(it)));
-        }
-        // An equation that runs on by η is not refused but held back: from the start, or from here if what is left converts with what stood.
-        let held = match endless.is_some() && !by_eta.is_empty() {
-            true => by_eta.clone(),
-            false => std::mem::take(&mut run.by_eta.0),
-        };
-        let same = |tc: &mut Tc| tc.m.conv_ty(cx.depth as usize, was, left);
-        if by_eta.is_empty() || tc.a_look(IN_THE_CASES, same) != Some(true) {
-            return Went::ByEta(held);
-        }
-        run.by_eta.0.retain(|n| !held.contains(n));
-        self.rounds.eta_first.0.extend(held);
-        run.watch = Watch::default();
-        Went::On
-    }
-
-    /// For the words of a call that breaks off.
-    fn tells_what_it_does(&self, tc: &mut Tc, whole: &'static str, rounds: usize, last: &[usize]) {
-        let inner = self.rounds.depth > 0 && !self.rewrites;
-        let whole = match &tc.doing {
-            Part::Form("simp-rounds", it) if inner => it[0].1.clone(),
-            _ => Part::Word(whole),
-        };
-        let written = |&n: &usize| self.listed_as(n).written();
-        let fields = vec![
-            ("whole", whole),
-            ("in_a_condition", Part::Flag(inner)),
-            ("rounds", Part::Number(rounds as i128)),
-            ("last", Part::List(last.iter().map(written).collect())),
-        ];
-        tc.doing = Part::Form("simp-rounds", fields);
-    }
-}
-
-pub trait Carries {
-    /// Carries a term of what the rounds left back to the type of `cx` at which they began. The term comes with the number of variables
-    /// that it has beyond `cx`, and so has the result. `level`: that of the first type, for `rw::coerced`.
-    fn carried_back(&mut self, cx: Cx, turns: &[Turn], level: Option<Level>, _: (Tm, u32)) -> Tm;
-    /// The other way, by rounds that were made `forward`.
-    fn carried_on(&mut self, turns: &[Turn], term: Tm) -> Tm;
-}
-
-impl Carries for Tc<'_, '_> {
-    fn carried_back(
-        &mut self,
-        cx: Cx,
-        turns: &[Turn],
-        mut level: Option<Level>,
-        (mut term, more): (Tm, u32),
-    ) -> Tm {
-        let mut levels = Vec::new();
-        for (k, it) in turns.iter().enumerate() {
-            levels.push(level);
-            if let (Evidence::Map(_), Some(_), true) = (it.by, level, k + 1 < turns.len()) {
-                level = match self.m.sort_of(cx.depth, it.left) {
-                    Sort::Kan(l) => Some(l),
-                    _ => None,
+        let goes_on = |tc: &mut Tc| {
+            let mut rewrites = |parts| {
+                let plan = Plan {
+                    parts,
+                    ..self.plan()
                 };
-            }
-        }
-        for (it, level) in turns.iter().zip(levels).rev() {
-            term = carried(self, it.by, (true, level), (term, more));
-        }
-        term
+                let again = self.attempt(tc, left, &plan, false);
+                again.is_ok_and(|it| it.came.is_ok_and(|it| !it.0.is_empty()))
+            };
+            rewrites(false) || wanted.parts && rewrites(true)
+        };
+        let goes_on = tc.for_a_note(A_LOOK, goes_on) == Some(true);
+        // (a line that this look has refused is none of the call's)
+        tc.refused_a_line = false;
+        goes_on
     }
 
-    fn carried_on(&mut self, turns: &[Turn], term: Tm) -> Tm {
-        (turns.iter()).fold(term, |term, it| {
-            carried(self, it.by, (false, None), (term, 0))
+    /// What is told if the last term is refused.
+    pub(super) fn tells_later(&mut self, tc: &mut Tc, it: &Attempt, rest: TmId) {
+        let Ok((_, left)) = it.came else { return };
+        if !tc.advises() {
+            return;
+        }
+        let at = tc.at;
+        for fields in self.wanted(tc, it) {
+            let wanted = (at, "simp-an-argument-was-wanted", fields);
+            tc.later.push((Remark::Later, wanted));
+        }
+        if self.a_second_call_goes_on(tc, it, left) {
+            let again = (at, "simp-a-second-call", vec![("rest", Part::Text(rest))]);
+            tc.later.push((Remark::Later, again));
+        }
+        let fired = &it.rules.at_what_fired;
+        if fired.wanted.get() && !fired.on {
+            let advice = (at, "at-the-recursive-call", Vec::new());
+            tc.later.push((Remark::Advice, advice));
+        }
+        if let Some(no) = self.shut_and_named(tc, it, &[self.whole, left]) {
+            (tc.later).push((Remark::Advice, (at, "besides", refusal(no))));
+        }
+    }
+
+    /// The refusal of rounds that came to no rest.
+    pub(super) fn cut_short(&self, tc: &Tc, it: &Attempt, short: &Short) -> Box<No> {
+        match short {
+            Short::Endless(how) => {
+                let code = "simp-goes-on-for-ever";
+                No::new(Kind::RewriteUndetermined, Class::EntryUnusable, code, tc.at)
+                    .with("how", how.part(&it.rules))
+            }
+            Short::Refused(refused) => {
+                let gives = match refused.a_function {
+                    true => "AFunction",
+                    false => "ALineOfTypes",
+                };
+                by_the_kernel(tc, "simp-kernel-refuses-a-round", refused)
+                    .with("by", self.parts(&refused.by))
+                    .with("gives", Part::Word(gives))
+            }
+            Short::Rounds => unreachable!("the call's rounds are not counted"),
+        }
+    }
+
+    /// The refusal of a bare call that has rewritten something and is not closed.
+    pub(super) fn left_open(&self, tc: &mut Tc, it: &Attempt, left: Val) -> Box<No> {
+        let no = not_closed(tc, "simp", left);
+        tc.has_refused(&no);
+        for fields in self.wanted(tc, it) {
+            tc.note(tc.at, "simp-an-argument-was-wanted", fields);
+        }
+        let shut = self.shut_and_named(tc, it, &[self.whole, left]);
+        no.with("@more", besides(shut))
+    }
+
+    pub(super) fn nothing_was_rewritten(&self, tc: &mut Tc, it: &Attempt) -> Box<No> {
+        let (told, whole) = (&it.rules.told, self.whole);
+        for given in &self.lists.givens {
+            if let Some(k) = given.entry.filter(|&k| self.roles[k].heads.is_empty()) {
+                tc.tells_of_an_open_entry(tc.at, self.listed[k].whole, given.ty);
+            }
+        }
+        let passed = !told.not_applied.is_empty();
+        let wants = |it: &(usize, Why)| matches!(it.1, Why::NotSupplied { .. });
+        let lacked = told.not_applied.iter().any(wants);
+        let brackets = (self.lists.equations.iter()).any(|it| it.of.in_brackets.contains(&true));
+        let looked_up = |shut: bool| match brackets && !tc.refused_a_line && (passed || !shut) {
+            true => Part::Word("looked-up"),
+            false => Part::Absent,
+        };
+        let [beside_a_name, alone] = [true, false].map(looked_up);
+        let written = self.shut(it).find(|it| self.roles[it.0].written);
+        if let Some((_, shut)) = written.filter(|_| !lacked) {
+            // (the name that cannot be opened is the likely cause)
+            let mut no = Box::new(shut.clone()).with("@more", beside_a_name);
+            no.says_little = Some(3);
+            if !tc.refused_a_line {
+                no.class = Class::NothingFound;
+            }
+            return no;
+        }
+        let rewrites = Part::Word(names_of(self.subject.is_some()).0);
+        let no = match (&told.refused, passed) {
+            (Some(refused), _) => {
+                let by = [&told.left_alone[..], &refused.by].concat();
+                by_the_kernel(tc, "simp-applies-only-where-the-kernel-refuses", refused)
+                    .with("could_apply", self.parts(&by))
+                    .with("rewrites", rewrites.clone())
+            }
+            (None, true) => found_nothing(tc, "simp-no-equation-applies"),
+            (None, false) => found_nothing(tc, "simp-no-instance"),
+        };
+        tc.has_refused(&no);
+        let shut = self.shut_and_named(tc, it, &[whole]);
+        let mut no = no.with("@more", alone);
+        if lacked || passed || shut.is_none() {
+            let first = self.shut(it).next();
+            let marks = first.iter().flat_map(|it| &it.1.fields);
+            (no.fields).extend(marks.filter(|it| it.0 == "@abstract").cloned());
+        }
+        if told.refused.is_some() {
+            return no.with("@more", besides(shut.filter(|_| !lacked)));
+        }
+        let looked = Part::Row(vec![
+            ("rewrites", rewrites),
+            ("whole", Part::says(tc.cx, whole)),
+            ("of_iff", Part::Word(self.of_iff())),
+        ]);
+        if passed {
+            let besides = shut.map_or(Part::Absent, |it| Part::No(it.clone().into()));
+            let none = vec![
+                ("looked", looked),
+                ("not_applied", self.not_applied(tc, it)),
+                ("besides", besides),
+            ];
+            no = no.with("none", Part::Row(none));
+        } else {
+            no = no.with("looked", looked).with("@more", besides(shut));
+        }
+        if tc.stands.tried {
+            return no;
+        }
+        let holds = |tc: &mut Tc| {
+            (!self.may_try_last(tc) || may_be_a_loop(tc, whole)) && tc.refl(tc.cx, whole).is_some()
+        };
+        if self.subject.is_none() && tc.for_a_note(A_LOOK, holds) == Some(true) {
+            tc.note(tc.at, "refl-proves-the-goal", Vec::new());
+        }
+        no.with("@vain", Part::Val(tc.cx, whole))
+    }
+
+    /// How many of the equations end in `↔`.
+    fn of_iff(&self) -> &'static str {
+        let has = |gives| self.lists.equations.iter().any(|it| it.gives == gives);
+        match (has(Gives::Iff), has(Gives::Path)) {
+            (false, _) => "NoEquation",
+            (true, false) => "EveryEquation",
+            (true, true) => "SomeEquations",
+        }
+    }
+
+    fn not_applied(&self, tc: &mut Tc, it: &Attempt) -> Part {
+        let row = |(n, why): &(usize, Why)| {
+            let why = self.why(tc, it, *n, why);
+            Part::Row(vec![("entry", it.rules.entry(*n)), ("why", why)])
+        };
+        Part::List(it.rules.told.not_applied.iter().map(row).collect())
+    }
+
+    /// As a finding's `WhyNot`.
+    fn why(&self, tc: &mut Tc, it: &Attempt, n: usize, why: &Why) -> Part {
+        Part::Word(match *why {
+            Why::NotOfItsType => "ArgumentNotOfItsType",
+            Why::CongruenceNotShown => "ArgumentOfACongruenceNotShown",
+            Why::CongruenceDoesNotTake => "CongruenceDoesNotTakeTheResult",
+            Why::LevelNotShown => "LevelNotShown",
+            Why::AsWritten => "WouldLeaveItAsWritten",
+            Why::NotSmaller => "WouldNotMakeItSmaller",
+            Why::IllTypedAsSettled => {
+                let of = &self.lists.equations[n].of;
+                let by = (of.settled_by.iter()).filter_map(|&g| self.lists.givens[g].entry);
+                let by = self.written(&once(by.filter(|&k| k != of.entry)));
+                return Part::Form("IllTypedAsSettled", vec![("by", by)]);
+            }
+            Why::NotSupplied {
+                of_type, a_premise, ..
+            } => {
+                let at_a_numeral = it.rules.told.at_a_numeral.contains(&n);
+                let cut = it.rules.cut.iter().filter(|it| it.1 == Some(n));
+                let cut = once(cut.map(|it| it.0)).into_iter();
+                let cut = Part::List(cut.map(|count| bounds(tc, count)).collect());
+                let ty = shown(tc, of_type);
+                let field = ty.filter(|_| a_premise);
+                let field = field.and_then(|ty| a_field_of_type(tc, ty));
+                let fields = vec![
+                    ("of_type", ty.map_or(Part::Absent, |it| Part::Tm(tc.cx, it))),
+                    ("cut_short_by", cut),
+                    ("at_a_numeral", Part::Flag(at_a_numeral)),
+                    ("a_field_has_it", field.unwrap_or(Part::Absent)),
+                ];
+                return Part::Form("ArgumentNotSupplied", fields);
+            }
         })
     }
 }
 
-/// Over one turn: from what is left to what stood, if `home`.
-fn carried(
-    tc: &mut Tc,
-    by: Evidence,
-    (home, level): (bool, Option<Level>),
-    (term, more): (Tm, u32),
-) -> Tm {
-    match by {
-        Evidence::Map(f) => {
-            let f = tc.m.shift(f, more);
-            crate::iff::applied(tc, f, term, !home)
-        }
-        Evidence::Line { line, back } => {
-            let line = tc.m.shifted(line, more, 1);
-            let [zero, one] = [Node::Zero, Node::One].map(|end| tc.mk(end));
-            let [r, s] = match home == back {
-                true => [zero, one],
-                false => [one, zero],
-            };
-            crate::rw::coerced(tc, level, [r, s, line, term])
-        }
-    }
+fn found_nothing(tc: &Tc, code: &'static str) -> Box<No> {
+    No::new(Kind::RewriteNoOccurrence, Class::NothingFound, code, tc.at)
 }
 
-/// Whether `t` may name the variable of index `x`, by what the store knows of `t` at no cost. A no is sure.
-pub fn may_name(m: &Machine, t: Tm, x: u32) -> bool {
-    let listed = |far: &[u32]| far.binary_search(&x).is_ok();
-    x < m.terms.loose(t)
-        && (m.terms.rooted(t)
-            || match x {
-                ..63 => m.terms.mask(t) >> x & 1 == 1,
-                _ => m.terms.far(t).is_none_or(listed),
-            })
+fn refusal(shut: &No) -> Fields {
+    vec![("refusal", Part::No(shut.clone().into()))]
+}
+
+/// What a refusal adds of a name that cannot be opened.
+fn besides(shut: Option<&No>) -> Part {
+    shut.map_or(Part::Absent, |it| Part::Form("besides", refusal(it)))
+}
+
+fn by_the_kernel(tc: &Tc, code: &'static str, refused: &Refused) -> Box<No> {
+    let class = Class::KernelRefusedWhatWasBuilt;
+    No::new(Kind::RewriteMotiveIllTyped, class, code, tc.at)
+        .with("refusal", refused.kernel.clone())
+        .with("line", refused.kernel.clone())
+}
+
+/// The type as a term of the call's context, if it names nothing that is bound inside.
+fn shown(tc: &mut Tc, (cx, ty): (Cx, Val)) -> Option<Tm> {
+    let tm = tc.reading(cx, ty)?;
+    let it = tc.m.strengthen(antt_values::At { tm, cx }, tc.cx.depth)?;
+    // (it may be a type under a face alone)
+    let faced = tc.m.outer(cx, tc.cx.depth).env != tc.cx.env;
+    (!faced || tc.sort(tc.cx, it).is_ok()).then_some(it)
+}
+
+/// A field of a hypothesis in reach that has this type, the innermost first, as a finding's `FieldToList`.
+fn a_field_of_type(tc: &mut Tc, ty: Tm) -> Option<Part> {
+    if tc.may_be_passed_over() {
+        return None;
+    }
+    let cx = tc.cx;
+    tc.needs_the_hypotheses();
+    let levels = Vec::from_iter(tc.reach.iter().rev().copied());
+    let root = |&l: &u32| (tc.m.value_at(cx, l), tc.m.type_at(cx, l));
+    let roots = Vec::from_iter(levels.iter().map(root));
+    let look = |tc: &mut Tc| {
+        let ty = tc.m.eval_in(cx.env, ty);
+        let all = fields::of_any_universe(tc, cx.depth, &roots);
+        let has = |it: &&fields::Field| tc.m.conv_ty(cx.depth as usize, ty, it.ty);
+        let field = all.fields.iter().find(has)?;
+        let root = tc.var(cx, levels[field.root]);
+        let path = all.path(field).into_iter().map(Part::Name).collect();
+        let written = vec![("of", Part::Tm(cx, root)), ("path", Part::List(path))];
+        Some(Part::Row(vec![
+            ("field", Part::Tm(cx, all.projected(tc, field, root))),
+            ("written", Part::Form("@field", written)),
+        ]))
+    };
+    tc.for_a_note(fields::STEPS, look)?
+}
+
+/// The definitions that types of the call's context name, also behind what unfolds here.
+fn definitions_in(tc: &mut Tc, types: &[Val]) -> Vec<DefId> {
+    let look = |tc: &mut Tc| {
+        let (mut found, mut seen) = (Vec::new(), Set::default());
+        let mut todo = Vec::from_iter(types.iter().map(|&ty| tc.m.quote(tc.cx, ty)));
+        while let Some(t) = todo.pop() {
+            tc.m.tick();
+            match tc.m.node(t) {
+                Node::Def(d, _) if !found.contains(&d) => {
+                    found.push(d);
+                    todo.extend(tc.m.body_text(d, tc.cx.held()));
+                }
+                _ if seen.insert(t) => todo.extend(tc.m.terms.children(t)),
+                _ => {}
+            }
+        }
+        found
+    };
+    tc.for_a_note(A_LOOK, look).unwrap_or_default()
 }

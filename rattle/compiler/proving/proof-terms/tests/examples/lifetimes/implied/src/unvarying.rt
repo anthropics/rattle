@@ -1,42 +1,56 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A closure assumes what an invariant type in its header implies, since its body can't shorten that.
+//! What holds of a type holds of each lifetime in it.
 
-use core::cell::Cell;
-
-trait Window {
-    fn whole(self) -> Self;
-}
-
-impl<T> Window for &[T] {
-    fn whole(self) -> Self {
-        self
+pub fn first(all: &'static [&str]) -> &'static str {
+    match all {
+        [first, ..] => *first,
+        _ => "",
     }
 }
 
-fn empty<S: Window>() -> Cell<Option<S>> {
-    Cell::new(None)
+pub trait Pick {
+    fn pick(&self, all: &'static [&str]) -> &'static str;
 }
 
-fn made_by_a_closure<'a, 'b>() -> Cell<Option<&'a [&'b u8]>> {
-    let make = || empty::<&[&u8]>();
-    make()
+impl Pick for u8 {
+    fn pick(&self, all: &'static [&str]) -> &'static str {
+        first(all)
+    }
 }
 
-fn made_by_two<'a, 'b>() -> Cell<Option<&'a [&'b u8]>> {
-    let outer = || {
-        let inner = || empty::<&[&u8]>();
-        inner()
-    };
-    outer()
+#[derive(Drop)]
+pub struct Reader<'b>(&'b u8);
+
+impl<'b> Reader<'b> {
+    fn into_byte<'a>(self) -> &'a u8
+    where
+        Self: 'a,
+    {
+        self.0
+    }
 }
 
-fn nowhere<S: Window>() -> *mut S {
-    core::ptr::null_mut()
+pub trait Peek {
+    fn peek(&self) -> &u8;
 }
 
-fn behind_a_pointer<'a, 'b>() -> *mut &'a [&'b u8] {
-    let make = || nowhere::<&[&u8]>();
-    make()
+impl<'b> Peek for Reader<'b> {
+    fn peek(&self) -> &u8 {
+        self.0
+    }
+}
+
+fn with_no_type_parameter<'b>(reader: &Reader<'b>) -> u8
+where
+    Reader<'b>: Peek,
+{
+    *reader.peek()
+}
+
+pub fn callers(byte: u8) -> u8 {
+    let reader = Reader(&byte);
+    first(&["one"]);
+    with_no_type_parameter(&reader) ^ *reader.into_byte()
 }

@@ -1,343 +1,208 @@
--- Copyright (c) 2021 Kyle Miller. All rights reserved.
+-- Copyright (c) 2024 Quang Dao. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kyle Miller
+-- Authors: Quang Dao
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sorting tuples by their values
+-- # Take operations on tuples
 --
--- Given an `n`-tuple `f : Fin n → α` where `α` is ordered,
--- we may want to turn it into a sorted `n`-tuple.
--- This file provides an API for doing so, with the sorted `n`-tuple given by
--- `f ∘ Tuple.sort f`.
+-- We define the `Fin.take` operation on `n`-tuples, which restricts a tuple to its first `m`
+-- elements.
 --
--- ## Main declarations
---
--- * `Tuple.sort`: given `f : Fin n → α`, produces a permutation on `Fin n`
--- * `Tuple.Monotone-sort`: `f ∘ Tuple.sort f` is `Monotone`
+-- * `Fin.take`: Given `h : m ≤ n`, `Fin.take m h v` for an `n`-tuple v = (v 0, ..., v (n - 1)) is
+--   the `m`-tuple (v 0, ..., v (m - 1)).
 
-from mathlib.Algebra.Group.End use
-    Equiv-Perm-has_inv, Equiv-Perm-has_mul, Equiv-Perm-has_one, Equiv-Perm-perm_group
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-from mathlib.Core.Wf use Prod-Lex-encodes
-use mathlib.Data.Fintype.Fin.Fin
-from mathlib.Instances.Parts.Data use basics, class_codes, equivs, fins, finsets, lattices
-use mathlib.Logic.Function.Defs.Function
-use mathlib.Order.Basic.Eq
-from mathlib.Order.Hom.Set use OrderIso-subsingleton_of_well_founded_gt'
-from mathlib.Order.Lex use
-    Lex, Lex-coded, Lex-decidable_eq, Lex-unwrap-cast, Lex-wrap-cast, to_lex, ◌×ₗ◌
-from mathlib.Order.Prod.Lex.Basic use Prod-Lex-has_le, Prod-Lex-linear_order, Prod-Lex-preorder
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Prelude.Algebra use Group-to_division_monoid, Nat-has_lt, inv-eq-one
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Instances.Parts.Order use lattices
+use mathlib.Logic.Function.Basic.Function
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, logic, obtain, or_elim, or_inl,
-    or_inr, refl, subst, suppose_not, sym, ℕ, ∃₂, 𝟙, ↥◌, ◌<ᵖ◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
-    ⟦◌⟧
+    Coded, El-mere, Fin, List, ap, by_em, eq-true, fun_ext, in_eq, law, refl, subst, suc, sym, ℕ,
+    ≡_mere, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌
 from mathlib.Prelude.Basic use
-    Antitone, DecidableLe, DecidableLt, Finite-of_fintype, Finite-to_well_founded_gt, Finset,
-    Le-le-antisymm_ge, LinearOrder, LinearOrder-to_decidable_eq, Monotone, OrderIso-fun_like-coe,
-    PartialOrder, Preorder, Prod-decidable_eq, RelIso-coded, SemilatticeInf-to_partial_order,
-    StrictMono, Subtype-linear_order, Subtype-preorder, eq-or-lt_of_le, exists_apply_eq_apply,
-    has_antisymm_le, le_of_lt, le_refl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_lt, not-lt,
-    ◌∘◌, ◌≃o◌, ♯◌
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Antitone where
-  pub from mathlib.Data.List.Sort.Antitone use SortedGe-of_fn
-  pub from mathlib.Order.Monotone.Defs.Antitone use «unfold»
-
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      Perm, apply_symm_apply, eq_symm_apply, mk, self_comp_symm, surjective, symm
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
-
-  pub mod Perm where
-    pub from mathlib.Algebra.Group.End.Equiv.Perm use coe-mul, one_def
-    pub from mathlib.Data.List.FinRange.Equiv.Perm use of_fn-comp-perm
-    pub from mathlib.Logic.Equiv.Defs.Equiv.Perm use ext
-
-  pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use univ
-
-mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use card-image_of_Injective
-  pub from mathlib.Data.Finset.Filter.Finset use filter
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Finset.Sort.Finset use order_iso_of_fin
-  pub from mathlib.Data.Fintype.Card.Finset use card-Fin
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-
+    Fin-coded, Fin-decidable_eq, Nat-dec_lt, Nat-distrib_lattice, Nat-preorder,
+    dite-eq_left_of_eq-true, inf_of_le_left, infer_instance, le_of_lt, le_refl, ◌∘◌
+pub mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast, cast_add, cast_le, elim0, nat_add, ne_of_val-ne
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use
+      add_cases_left, add_cases_right, cast_succ-cast_lt, eq-last_of_not-lt, ext
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use law, mk
+  pub from mathlib.Data.Fin.SuccPred.Fin use cast_le_inj
+  pub from mathlib.Data.Fin.Tuple.Basic.Fin use snoc, snoc-cast_succ, snoc-last
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use add_cases
+  unfoldable pub from mathlib.Batteries.Data.Fin.Basic.Fin use mod_nat
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use append, init, repeat
 mod List where
-  pub from mathlib.Data.List.OfFn.List use of_fn-Injective
+  pub from mathlib.Core.Data.List.Basic.List use take
+  pub from mathlib.Core.Data.List.Lemmas.List use ext_get
+  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
+      get_elem-take, length-take, length-take_of_le
+  pub from mathlib.Core.Data.List.OfFn.List use get_elem-of_fn, length-of_fn, of_fn
+  pub from mathlib.Core.Prelude.List use get, length
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-le-add_left, le-add_left, le-add_right_of_le, mul-le-mul_right, ne_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le-succ, le-succ_of_le, le_trans, lt_of_lt_of_le, zero-le
 
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Basic.List.Perm use trans
-    pub from mathlib.Core.Data.List.Perm.List.Perm use symm
-    pub from mathlib.Data.List.Sort.List.Perm use eq_of_Pairwise'
+pub mod Fin where
+  -- Take the first `m` elements of an `n`-tuple where `m ≤ n`, returning an `m`-tuple.
+  unfoldable pub take {ℓ} :
+      {n : ℕ} {α : Fin n → Type ℓ} (m : ℕ) (h : m ≤ n) (v : (i : Fin n) → α i) (i : Fin m)
+      → α (cast_le h i)
+  take m h v i = v (cast_le h i)
 
-  pub mod SortedGe where
-    pub from mathlib.Data.List.Sort.List.SortedGe use pairwise
+  mod _ {ℓ} {n : ℕ} {α : Fin (n + 1) → Type ℓ} ⦃cα : (a : Fin (n + 1)) → Coded (α a)⦄
+      (v : (i : Fin (n + 1)) → α i) where
+    pub take-one : take 1 (Nat.le-add_left 1 n) v ≡ λ i. v (cast_le (Nat.le-add_left 1 n) i)
+    unfolding take
+    take-one = refl
 
-  pub mod SortedLe where
-    pub from mathlib.Data.List.Sort.List.SortedLe use pairwise
+    pub take-eq-init : take n (Nat.le-succ n) v ≡ init v
+    unfolding take init
+    take-eq-init = refl
 
-mod Monotone where
-  pub from mathlib.Data.List.Sort.Monotone use SortedLe-of_fn
-  pub from mathlib.Order.Monotone.Defs.Monotone use comp, fold, id, iff_forall_lt, «unfold»
+  mod _ {ℓ} {n : ℕ} {α : Fin n → Type ℓ} ⦃cα : (a : Fin n) → Coded (α a)⦄ where
+    pub take_apply :
+        (m : ℕ) (h : m ≤ n) (v : (i : Fin n) → α i) (i : Fin m) → take m h v i ≡ v (cast_le h i)
+    unfolding take
+    take_apply m h v i = refl
 
-mod OrderIso where
-  pub from mathlib.Order.Hom.Basic.OrderIso use monotone, strict_mono
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use trans
-  unfoldable pub from mathlib.Order.Hom.Set.OrderIso use Set-univ
+    pub take-zero : (v : (i : Fin n) → α i) → take 0 (Nat.zero-le n) v ≡ λ i. elim0 i
+    take-zero v = fun_ext λ i. elim0 i
 
-mod Prod where
-  pub mod Lex where
-    pub from mathlib.Core.Wf.Prod.Lex use «unfold»
-    pub from mathlib.Order.Prod.Lex.Basic.Prod.Lex use to_lex-lt-to_lex
+    pub take-eq_self : (v : (i : Fin n) → α i) → take n (le_refl n) v ≡ v
+    unfolding take
+    take-eq_self v = refl
 
-mod Set where
-  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
-  unfoldable pub from mathlib.Order.Hom.Set.Set use order_iso_of_eq
+    pub take-take : {m n' : ℕ} (h : m ≤ n') (h' : n' ≤ n) (v : (i : Fin n) → α i)
+        → take m h (take n' h' v) ≡ take m (Nat.le_trans h h') v
+    unfolding take
+    take-take h h' v = refl
 
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, monotone, «unfold»
-  unfoldable pub from mathlib.Order.Hom.Set.StrictMono use order_iso, order_iso_of_surjective
+  pub take-init {ℓ} :
+      {n : ℕ} {α : Fin (n + 1) → Type ℓ} ⦃cα : (a : Fin (n + 1)) → Coded (α a)⦄ (m : ℕ) (h : m ≤ n)
+      (v : (i : Fin (n + 1)) → α i)
+      → take m h (init v) ≡ take m (Nat.le-succ_of_le h) v
+  unfolding take init
+  take-init m h v = refl
 
-pub mod Tuple where
-  -- `graph f` produces the finset of pairs `(f i, i)`
-  -- equipped with the lexicographic order.
-  unfoldable pub graph {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {n : ℕ} (f : Fin n → α) → Finset (α ×ₗ Fin n)
-  unfolding Lex
-  graph {n} f = Finset.image (λ (i : Fin n). (f i, i)) Finset.univ
+  pub take-repeat {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {n n' : ℕ} (m : ℕ) (h : m ≤ n) (a : Fin n' → α)
+      → take (m * n') (Nat.mul-le-mul_right n' h) (repeat n a) ≡ repeat m a
+  unfolding take mod_nat repeat
+  take-repeat m h a = fun_ext λ i. ap a (ext refl)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {n : ℕ} where
-    -- Given `p : α ×ₗ (Fin n) = (f i, i)` with `p ∈ graph f`,
-    -- `graph-proj p` is defined to be `f i`.
-    unfoldable pub graph-proj : {f : Fin n → α} → ↥ (graph f) → α
-    unfolding Lex
-    graph-proj a = a.0.0
+  mod _ {ℓ} {n : ℕ} {α : Fin n → Type ℓ} ⦃cα : (a : Fin n) → Coded (α a)⦄ (m : ℕ) where
+    -- Taking `m + 1` elements is equal to taking `m` elements and adding the `(m + 1)`th one.
+    pub take-succ-eq-snoc : (h : m < n) (v : (i : Fin n) → α i)
+        → take (suc m) (unfold ◌<ᵖ◌ ◌≤ᵖ◌ in h) v ≡ snoc (take m (le_of_lt h) v) (v (mk m h))
+    unfolding take
+    take-succ-eq-snoc h v = fun_ext λ i.
+        let k : suc m ≤ n = unfold ◌<ᵖ◌ ◌≤ᵖ◌ in h in
+        let A = λ (j : Fin (suc m)). α (cast_le k j) in
+        let P = λ (j : Fin (suc m)).
+          v (cast_le k j) ≡ snoc {α = A} (take m (le_of_lt h) v) (v (mk m h)) j in
+        by_em (i.val < m)
+          (λ e. subst P (cast_succ-cast_lt i e) (sym (snoc-cast_succ {α = A} _ _ _)))
+          λ e. subst P (sym (eq-last_of_not-lt e)) (sym (snoc-last {α = A} _ _))
 
-    pub graph-card : (f : Fin n → α) → ♯ (graph f) ≡ n
-    unfolding graph
-    graph-card f =
-        rw (Finset.card-image_of_Injective _ (Injective.fold λ x y. ap λ p. p.1), Finset.card-Fin n)
+    -- `take` commutes with `update` for indices in the range of `take`.
+    pub take-update_of_lt : (h : m ≤ n) (v : (i : Fin n) → α i) (i : Fin m) (x : α (cast_le h i))
+        → take m h (Function.update v (cast_le h i) x) ≡ Function.update (take m h v) i x
+    unfolding take
+    take-update_of_lt h v i x = fun_ext λ j.
+        by_em (j ≡ i) (λ e. rw (e, Function.update_self, Function.update_self))
+          λ ne.
+            rw (Function.update_of_ne (λ q. ne (cast_le_inj.0 q)) x v, Function.update_of_ne ne x _)
 
-  -- `graph_equiv₁ f` is the natural equivalence between `Fin n` and `graph f`,
-  -- mapping `i` to `(f i, i)`.
-  unfoldable pub graph_equiv₁ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {n : ℕ} (f : Fin n → α) → Fin n ≃ ↥ (graph f)
-  unfolding graph
-  graph_equiv₁ {α} {n} f =
-      Equiv.mk
-        (λ i. ((f i, i),
-          simp (Finset.mem-image, Finset.mem-univ, logic)
-            (exists_apply_eq_apply (λ i. (f i, i)) i)))
-        (λ p. p.0.1) (in_all λ _. in_refl)
-        (in_all λ x.
-          obtain ((Finset.mem-image ⦃dβ = _⦄).0 x.1)
-            λ a h. in_eq (Subtype.ext (subst (λ j. (f j, j) ≡ x.0) (ap (λ p. p.1) h.1) h.1)))
+    -- `take` is the same after `update` for indices outside the range of `take`.
+    pub take-update_of_ge :
+        (h : m ≤ n) (v : (i : Fin n) → α i) (i : Fin n) (hi : i.val ≥ m) (x : α i)
+        → take m h (Function.update v i x) ≡ take m h v
+    unfolding take
+    take-update_of_ge h v i hi x = fun_ext λ j.
+        Function.update_of_ne (ne_of_val-ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le (is_lt j) hi))) x v
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {n : ℕ} (f : Fin n → α) where
-    pub proj-equiv₁' : graph-proj ∘ ⟦ graph_equiv₁ f ⟧ ≡ f
-    unfolding DFunLike.coe graph-proj graph_equiv₁
-    proj-equiv₁' = refl
+  -- Taking the first `m ≤ n` elements of an `Fin.add_cases u v`, where `u` is an `n`-tuple, is the
+  -- same as taking the first `m` elements of `u`.
+  pub take-add_cases_left {ℓ} :
+      {n n' : ℕ} {motive : Fin (n + n') → Type ℓ} ⦃c_motive : (a : Fin (n + n')) → Coded (motive a)⦄
+      (m : ℕ) (h : m ≤ n) (u : (i : Fin n) → motive (cast_add n' i))
+      (v : (i : Fin n') → motive (nat_add n i))
+      → take m (Nat.le-add_right_of_le h) (λ i. add_cases {motive = motive} u v i) ≡ take m h u
+  unfolding take add_cases
+  take-add_cases_left m h u v =
+      fun_ext λ i.
+        dite-eq_left_of_eq-true {dc = infer_instance} (eq-true (Nat.lt_of_lt_of_le (is_lt i) h))
 
-    pub graph_equiv₂-card-graph : ♯ (graph f) ≐ n
-    graph_equiv₂-card-graph = in_eq (graph-card f)
+  -- Version of `take-add_cases_left` that specializes `Fin.add_cases` to `append`.
+  pub take-append_left {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {n n' : ℕ} (m : ℕ) (h : m ≤ n) (u : Fin n → α) (v : Fin n' → α)
+      → take m (Nat.le-add_right_of_le h) (append u v) ≡ take m h u
+  unfolding append
+  take-append_left {α} m h u v = take-add_cases_left {motive = λ x. α} m h u v
 
-  -- `graph_equiv₂ f` is an equivalence between `Fin n` and `graph f` that respects the
-  -- order.
-  unfoldable pub graph_equiv₂ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {n : ℕ} (f : Fin n → α)
-      → Fin n ≃o ↥ (graph f)
-  graph_equiv₂ f = Finset.order_iso_of_fin (graph f) (graph_equiv₂-card-graph f)
+  -- Taking the first `n + m` elements of an `Fin.add_cases u v`, where `v` is a `n'`-tuple and
+  -- `m ≤ n'`, is the same as appending `u` with the first `m` elements of `v`.
+  pub take-add_cases_right {ℓ} :
+      {n n' : ℕ} {motive : Fin (n + n') → Type ℓ} ⦃c_motive : (a : Fin (n + n')) → Coded (motive a)⦄
+      (m : ℕ) (h : m ≤ n') (u : (i : Fin n) → motive (cast_add n' i))
+      (v : (i : Fin n') → motive (nat_add n i))
+      → take (n + m) (Nat.add-le-add_left h n) (λ i. add_cases {motive = motive} u v i) ≡ λ i.
+          add_cases {motive = λ x. motive (cast_le (Nat.add-le-add_left h n) x)} u (take m h v) i
+  unfolding take
+  take-add_cases_right {n} {motive} m h u v = fun_ext (
+      add_cases
+        (λ j.
+          add_cases_left {motive = motive} j
+          ∙ sym (add_cases_left {motive = λ i. motive (cast_le (Nat.add-le-add_left h n) i)} j))
+        λ j.
+          add_cases_right {motive = motive} (cast_le h j)
+          ∙ sym (add_cases_right {motive = λ i. motive (cast_le (Nat.add-le-add_left h n) i)} j))
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃oα : LinearOrder α⦄ {n : ℕ} (f : Fin n → α) where
-      -- `sort f` is the permutation that orders `Fin n` according to the order of the outputs of
-      -- `f`.
-      unfoldable pub sort : Equiv.Perm (Fin n)
-      sort = Equiv.trans (graph_equiv₂ f).to_equiv (Equiv.symm (graph_equiv₁ f))
+    -- Version of `take-add_cases_right` that specializes `Fin.add_cases` to `append`.
+    pub take-append_right : {n n' : ℕ} (m : ℕ) (h : m ≤ n') (u : Fin n → α) (v : Fin n' → α)
+        → take (n + m) (Nat.add-le-add_left h n) (append u v) ≡ append u (take m h v)
+    unfolding append
+    take-append_right m h u v = take-add_cases_right {motive = λ x. α} m h u v
 
-      pub graph_equiv₂_apply : (i : Fin n) → ⟦ graph_equiv₂ f ⟧ i ≡ ⟦ graph_equiv₁ f ⟧ (⟦ sort ⟧ i)
-      unfolding DFunLike.coe Equiv.trans sort
-      graph_equiv₂_apply i = sym (Equiv.apply_symm_apply (graph_equiv₁ f) _)
+    -- `take` intertwines with `List.take` via `List.of_fn`.
+    pub of_fn-take-eq-take-of_fn :
+        {n m : ℕ} (h : m ≤ n) (v : Fin n → α) → List.of_fn (take m h v) ≡ List.take m (List.of_fn v)
+    unfolding take
+    of_fn-take-eq-take-of_fn h v =
+        List.ext_get (rw (List.length-of_fn, List.length-take, List.length-of_fn, inf_of_le_left h))
+          λ k h1 h2. rw (List.get_elem-of_fn h1, List.get_elem-take, List.get_elem-of_fn) refl
 
-      pub self_comp-sort : f ∘ ⟦ sort ⟧ ≡ graph-proj ∘ ⟦ graph_equiv₂ f ⟧
-      unfolding DFunLike.coe Equiv.trans graph-proj graph_equiv₁ sort
-      self_comp-sort = fun_ext λ i.
-          ap graph-proj (fun_ext⁻ (Equiv.self_comp_symm (graph_equiv₁ f)) (⟦ graph_equiv₂ f ⟧ i))
+    -- Alternative version, with `l : List α` instead of `v : Fin n → α`, of the corresponding
+    -- statement for tuples.
+    pub of_fn-take-get : {m : ℕ} (l : List α) (h : m ≤ List.length l)
+        → List.of_fn (take m h (List.get l)) ≡ List.take m l
+    unfolding take
+    of_fn-take-get l h =
+        List.ext_get (rw (List.length-of_fn, List.length-take_of_le h))
+          λ k h1 h2. rw (List.get_elem-of_fn h1, List.get_elem-take) refl
 
-      pub Monotone-proj : Monotone (graph-proj {f = f})
-      unfolding Lex graph-proj ◌≤ᵖ◌
-      Monotone-proj = Monotone.fold {β = α} λ a b h.
-          Prod.Lex.unfold _ _ a.0 b.0 h (λ x y. x.0 ≤ᵖ y.0) (λ a₁ b₁ a₂ b₂. le_of_lt)
-            λ c b₁ b₂ r. le_refl c
+    -- `take` intertwines with `List.take` via `List.get`.
+    pub get-take-eq-take-get-comp-cast : {m : ℕ} (l : List α) (h : m ≤ List.length l)
+        → List.get (List.take m l) ≡ take m h (List.get l) ∘ cast (in_eq (List.length-take_of_le h))
+    unfolding take
+    get-take-eq-take-get-comp-cast l h = fun_ext λ i. grind only (List.get_elem-take {h = is_lt i})
 
-      pub Monotone-sort : Monotone (f ∘ ⟦ sort ⟧)
-      Monotone-sort =
-          rw self_comp-sort (Monotone.comp Monotone-proj (OrderIso.monotone (graph_equiv₂ f)))
-
-    mod _ ⦃oα : Preorder α⦄ ⦃dα : DecidableLe α⦄ {n : ℕ} {j : Fin n} {f : Fin n → α} {a : α} where
-      -- If f₀ ≤ f₁ ≤ f₂ ≤ ⋯ is a sorted `n`-tuple of elements of `α`, then for any `j : Fin n` and
-      -- `a : α` we have j < #{i | f i ≤ a} iff `f j ≤ a`.
-      pub lt-card-le_iff_apply_le_of_Monotone : (h_sorted : Monotone f)
-          → j.val < ♯ (Finset.filter (λ (i : Fin n). f i ≤ᵖ a) Finset.univ) ↔ f j ≤ a
-      lt-card-le_iff_apply_le_of_Monotone h_sorted =
-          let e =
-            Fin.lt-card-filter-univ_iff_apply_of_imp (λ i. f i ≤ᵖ a)
-              λ i k hki. le_trans (Monotone.unfold h_sorted k i hki) in
-          e
-
-      pub lt-card-ge_iff_apply_ge_of_Antitone : (h_sorted : Antitone f)
-          → j.val < ♯ (Finset.filter (λ (i : Fin n). a ≤ᵖ f i) Finset.univ) ↔ a ≤ f j
-      lt-card-ge_iff_apply_ge_of_Antitone h_sorted =
-          let e =
-            Fin.lt-card-filter-univ_iff_apply_of_imp (λ i. a ≤ᵖ f i)
-              λ i k hki h. le_trans h (Antitone.unfold h_sorted k i hki) in
-          e
-
-    mod _ ⦃oα : Preorder α⦄ ⦃dα : DecidableLt α⦄ {n : ℕ} {j : Fin n} {f : Fin n → α} {a : α} where
-      pub lt-card-lt_iff_apply_lt_of_Monotone : (h_sorted : Monotone f)
-          → j.val < ♯ (Finset.filter (λ (i : Fin n). f i <ᵖ a) Finset.univ) ↔ f j < a
-      lt-card-lt_iff_apply_lt_of_Monotone h_sorted =
-          let e =
-            Fin.lt-card-filter-univ_iff_apply_of_imp (λ i. f i <ᵖ a)
-              λ i k hki. lt_of_le_of_lt (Monotone.unfold h_sorted k i hki) in
-          e
-
-      pub lt-card-gt_iff_apply_gt_of_Antitone : (h_sorted : Antitone f)
-          → j.val < ♯ (Finset.filter (λ (i : Fin n). a <ᵖ f i) Finset.univ) ↔ a < f j
-      lt-card-gt_iff_apply_gt_of_Antitone h_sorted =
-          let e =
-            Fin.lt-card-filter-univ_iff_apply_of_imp (λ i. a <ᵖ f i)
-              λ i k hki h. lt_of_lt_of_le h (Antitone.unfold h_sorted k i hki) in
-          e
-
-    mod _ ⦃oα : PartialOrder α⦄ {n : ℕ} {f : Fin n → α} {σ τ : Equiv.Perm (Fin n)} where
-      -- If two permutations of a tuple `f` are both monotone, then they are equal.
-      pub unique_Monotone :
-          (hfσ : Monotone (f ∘ ⟦ σ ⟧)) (hfτ : Monotone (f ∘ ⟦ τ ⟧)) → f ∘ ⟦ σ ⟧ ≡ f ∘ ⟦ τ ⟧
-      unique_Monotone hfσ hfτ = Injective.unfold List.of_fn-Injective _ _ (
-          List.Perm.eq_of_Pairwise' (List.SortedLe.pairwise (Monotone.SortedLe-of_fn hfσ))
-            (List.SortedLe.pairwise (Monotone.SortedLe-of_fn hfτ))
-            (List.Perm.trans (Equiv.Perm.of_fn-comp-perm σ f)
-              (List.Perm.symm (Equiv.Perm.of_fn-comp-perm τ f))))
-
-      -- If two permutations of a tuple `f` are both antitone, then they are equal.
-      pub unique_Antitone :
-          (hfσ : Antitone (f ∘ ⟦ σ ⟧)) (hfτ : Antitone (f ∘ ⟦ τ ⟧)) → f ∘ ⟦ σ ⟧ ≡ f ∘ ⟦ τ ⟧
-      unique_Antitone hfσ hfτ = Injective.unfold List.of_fn-Injective _ _ (
-          List.Perm.eq_of_Pairwise' (List.SortedGe.pairwise (Antitone.SortedGe-of_fn hfσ))
-            (List.SortedGe.pairwise (Antitone.SortedGe-of_fn hfτ))
-            (List.Perm.trans (Equiv.Perm.of_fn-comp-perm σ f)
-              (List.Perm.symm (Equiv.Perm.of_fn-comp-perm τ f))))
-
-    mod _ ⦃oα : LinearOrder α⦄ {n : ℕ} {f : Fin n → α} where
-      -- A permutation `σ` equals `sort f` if and only if the map `λ i. (f (σ i), σ i)` is
-      -- strictly monotone (w.r.t. the lexicographic ordering on the target).
-      pub eq-sort_iff' :
-          {σ : Equiv.Perm (Fin n)} → σ ≡ sort f ↔ StrictMono ⟦ Equiv.trans σ (graph_equiv₁ f) ⟧
-      unfolding DFunLike.coe Equiv.Set.univ Equiv.of_injective Equiv.refl Equiv.subtype_equiv
-          Equiv.subtype_equiv_prop Equiv.trans OrderIso.Set-univ OrderIso.trans RelIso.trans
-          Set.equiv_of_eq Set.order_iso_of_eq StrictMono.order_iso
-          StrictMono.order_iso_of_surjective sort
-      eq-sort_iff' {σ} =
-          (λ h.
-              subst (λ τ. StrictMono ⟦ Equiv.trans τ (graph_equiv₁ f) ⟧) (sym h)
-                (subst (λ g. StrictMono (g ∘ ⟦ graph_equiv₂ f ⟧))
-                  (sym (Equiv.self_comp_symm (graph_equiv₁ f)))
-                  (OrderIso.strict_mono (graph_equiv₂ f))),
-            λ h.
-              let this : graph_equiv₂ f
-                  ≡ StrictMono.order_iso_of_surjective ⟦ Equiv.trans σ (graph_equiv₁ f) ⟧ h
-                      (Equiv.surjective (Equiv.trans σ (graph_equiv₁ f))) =
-                Subsingleton.elim _ _ in
-              Equiv.Perm.ext λ x.
-                (Equiv.eq_symm_apply (graph_equiv₁ f)).1
-                  (sym (ap (λ (e : Fin n ≃o ↥ (graph f)). ⟦ e ⟧ x) this)))
-
-      -- A permutation `σ` equals `sort f` if and only if `f ∘ σ` is monotone and whenever `i < j`
-      -- and `f (σ i) ≡ f (σ j)`, then `σ i < σ j`. This means that `sort f` is the
-      -- lexicographically smallest permutation `σ` such that `f ∘ σ` is monotone.
-      pub eq-sort_iff : {σ : Equiv.Perm (Fin n)}
-          → σ ≡ sort f
-            ↔ Monotone (f ∘ ⟦ σ ⟧)
-              × ((i j : Fin n) → i < j → f (⟦ σ ⟧ i) ≡ f (⟦ σ ⟧ j) → ⟦ σ ⟧ i < ⟦ σ ⟧ j)
-      unfolding DFunLike.coe Equiv.refl Equiv.trans graph-proj graph_equiv₁ to_lex ◌<ᵖ◌
-      eq-sort_iff =
-          let P = λ (i j : Fin n). Prod.Lex.to_lex-lt-to_lex in
-          Iff.trans eq-sort_iff'
-            (λ h. (Monotone.comp (Monotone-proj f) (StrictMono.monotone h),
-                λ i j hij hfij.
-                  or_elim ((P i j).0 (StrictMono.unfold h i j hij)) (λ l. absurd (Eq.not-lt hfij l))
-                    λ q. q.1),
-              λ h. StrictMono.fold λ i j hij. (P i j).1 (
-                or_elim (eq-or-lt_of_le (Monotone.unfold h.0 i j (le_of_lt hij)))
-                  (λ he. or_inr (he, h.1 i j hij he)) or_inl))
-
-      -- The permutation that sorts `f` is the identity if and only if `f` is monotone.
-      pub sort-eq_refl_iff_Monotone : sort f ≡ Equiv.refl (Fin n) ↔ Monotone f
-      unfolding DFunLike.coe Equiv.refl
-      sort-eq_refl_iff_Monotone =
-          (λ h. (eq-sort_iff.0 (sym h)).0, λ h. sym (eq-sort_iff.1 (h, λ i j hij _. hij)))
-
-      -- A permutation of a tuple `f` is `f` sorted if and only if it is monotone.
-      pub comp-sort-eq-comp_iff_Monotone :
-          {σ : Equiv.Perm (Fin n)} → f ∘ ⟦ σ ⟧ ≡ f ∘ ⟦ sort f ⟧ ↔ Monotone (f ∘ ⟦ σ ⟧)
-      comp-sort-eq-comp_iff_Monotone = (λ h. subst Monotone (sym h) (Monotone-sort f),
-          λ h. unique_Monotone {f = f} h (Monotone-sort f))
-
-      -- The sorted versions of a tuple `f` and of any permutation of `f` agree.
-      pub comp-Perm-comp-sort-eq-comp-sort :
-          {σ : Equiv.Perm (Fin n)} → (f ∘ ⟦ σ ⟧) ∘ ⟦ sort (f ∘ ⟦ σ ⟧) ⟧ ≡ f ∘ ⟦ sort f ⟧
-      comp-Perm-comp-sort-eq-comp-sort {σ} =
-          rw (Function.comp_assoc f ⟦ σ ⟧ ⟦ sort (f ∘ ⟦ σ ⟧) ⟧,
-              ← Equiv.Perm.coe-mul σ (sort (f ∘ ⟦ σ ⟧)))
-            (unique_Monotone {f = f}
-              (rw (Function.comp_assoc f ⟦ σ ⟧ ⟦ sort (f ∘ ⟦ σ ⟧) ⟧,
-                  ← Equiv.Perm.coe-mul σ (sort (f ∘ ⟦ σ ⟧)))
-                at (Monotone-sort (f ∘ ⟦ σ ⟧)))
-              (Monotone-sort f))
-
-      -- If a permutation `f ∘ σ` of the tuple `f` is not the same as `f ∘ sort f`, then `f ∘ σ`
-      -- has a pair of strictly decreasing entries.
-      pub antitone_pair_of_not_sorted' : {σ : Equiv.Perm (Fin n)} (h : f ∘ ⟦ σ ⟧ ≢ f ∘ ⟦ sort f ⟧)
-          → ∃₂ λ (i j : Fin n). i < j × (f ∘ ⟦ σ ⟧) j < (f ∘ ⟦ σ ⟧) i
-      antitone_pair_of_not_sorted' h = suppose_not λ nn. h (
-          (comp-sort-eq-comp_iff_Monotone).1 (
-            Monotone.iff_forall_lt.1
-              λ a b hab. not-lt.0 λ hlt. nn (∣ (a, ∣ (b, (hab, hlt)) ∣₁) ∣₁)))
-
-    -- If the tuple `f` is not the same as `f ∘ sort f`, then `f` has a pair of strictly decreasing
-    -- entries.
-    pub antitone_pair_of_not_sorted :
-        ⦃oα : LinearOrder α⦄ {n : ℕ} {f : Fin n → α} (h : f ≢ f ∘ ⟦ sort f ⟧)
-        → ∃₂ λ (i j : Fin n). i < j × f j < f i
-    unfolding DFunLike.coe Equiv.refl
-    antitone_pair_of_not_sorted {n} h = antitone_pair_of_not_sorted' {σ = Equiv.refl (Fin n)} h
-
-  -- The sorted version of a permutation `σ` is its inverse `σ ⁻¹`.
-  pub sort-Perm : {n : ℕ} (σ : Equiv.Perm (Fin n)) → sort ⟦ σ ⟧ ≡ σ ⁻¹
-  sort-Perm σ = sym (
-      eq-sort_iff.1 (rw (Equiv.self_comp_symm σ) Monotone.id,
-        λ i j hij e.
-          absurd (ne_of_lt hij (rw (Equiv.apply_symm_apply σ, Equiv.apply_symm_apply σ) at e))))
-
-pub mod Equiv where
-  pub mod Perm where
-    pub Monotone-iff : {n : ℕ} (σ : Perm (Fin n)) → Monotone ⟦ σ ⟧ ↔ σ ≡ 𝟙
-    Monotone-iff σ =
-        Iff.trans (Iff.symm Tuple.sort-eq_refl_iff_Monotone)
-          (rw (Tuple.sort-Perm σ, ← one_def) inv-eq-one)
+    -- Alternative version, with `v : Fin n → α` instead of `l : List α`, of the corresponding
+    -- statement for lists.
+    pub get-take-of_fn-eq-take-comp-cast : {n m : ℕ} (v : Fin n → α) (h : m ≤ n)
+        → List.get (List.take m (List.of_fn v))
+          ≡ take m h v
+            ∘ cast
+                unfold mathlib.Prelude.Base.law in
+                  in_eq (simp (List.length-take, List.length-of_fn, inf_of_le_left h))
+    unfolding take
+    get-take-of_fn-eq-take-comp-cast v h =
+        fun_ext λ i. grind only (List.get_elem-take {h = law i}, List.get_elem-of_fn)
 
 -- ── rulesets
-pub ruleset simps = (Tuple.graph-card, Tuple.sort-Perm, Tuple.proj-equiv₁')
+pub ruleset simps = (Fin.take-update_of_lt, Fin.take-eq-init, Fin.take-one, Fin.take-take,
+    Fin.take-init, Fin.take-eq_self, Fin.take-update_of_ge, Fin.take_apply, Fin.take-zero)

@@ -1,402 +1,470 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The passes over all items. The first finds what signatures and bodies must unfold, and so which definitions are open everywhere.
-//! The second translates. The third drops what isn't used, names closed terms and writes the text. OUT gets one draft for each module (a JSON line for each declaration), fail.tsv and changed.tsv.
-use crate::base;
-use crate::decl::*;
+//! How a constant is presented: the binders of its signature, which types bring their codes, and the shape of each proof.
+//! A signature is computed once for each item and shared by all threads.
 use crate::env::*;
-use crate::items;
-use crate::level::{self, ItemId};
-use crate::out::*;
-use crate::print;
-use crate::prune::*;
+use crate::level::{self, ItemId, Use};
+use crate::names::names;
+use crate::out::Mode;
+use crate::term::{N::*, *};
 use crate::tr::*;
 use crate::util::*;
-use std::io::Write;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 
-/// The module of each public name of the base.
-fn scan_base(dir: &std::path::Path, module: &str, m: &mut Map<String, String>) {
-    for e in std::fs::read_dir(dir).unwrap().flatten() {
-        let (p, n) = (e.path(), e.file_name().to_string_lossy().to_string());
-        if p.is_dir() { scan_base(&p, &format!("{module}.{n}"), m); continue }
-        let Some(n) = n.strip_suffix(".antt") else { continue };
-        let here = format!("{module}.{n}");
-        for l in std::fs::read_to_string(&p).unwrap().lines() {
-            let w: Vec<&str> = l.split_whitespace().collect();
-            let Some(k) = w.iter().take(4).position(|&x| x == "pub") else { continue };
-            if w[..k].iter().any(|x| !["instance", "pattern", "unfoldable", "abbrev", "axiom"].contains(x)) { continue }
-            let name = match w.get(k + 1) { Some(&"from" | &"use" | &"mod") | None => continue, Some(&"data" | &"record" | &"ruleset") => w[k + 2], Some(x) => x };
-            if base::open_module(&here) { m.insert(name.into(), here.clone()); }
-        }
+pub type Sh = u32;
+/// The outer structure of a proof's AnTT type. It goes with a Lean proposition that has this structure as written (see Tr::view).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Shape {
+    El,
+    /// the record of the head constant
+    Rec,
+    /// the domain's shape if it is a proof
+    Pi(Option<Sh>, Sh),
+    Path,
+    And(Sh, Sh), Iff(Sh, Sh), Or(Sh, Sh), Not(Sh),
+    /// the body's; a bound proof is El
+    Ex(Sh),
+    True, False,
+}
+pub const EL: Sh = 0;
+static SHAPES: LazyLock<RwLock<(Vec<Shape>, Map<Shape, Sh>)>> = LazyLock::new(|| {
+    let mut m = Map::default();
+    m.insert(Shape::El, 0);
+    RwLock::new((vec![Shape::El], m))
+});
+#[derive(Default)]
+pub struct Shapes { v: Vec<Shape>, m: Map<Shape, Sh> }
+impl Shapes {
+    pub fn get(&mut self, s: Sh) -> Shape {
+        if s as usize >= self.v.len() { self.v = SHAPES.read().unwrap().0.clone() }
+        self.v[s as usize]
+    }
+    pub fn mk(&mut self, s: Shape) -> Sh {
+        if let Some(&i) = self.m.get(&s) { return i }
+        let mut g = SHAPES.write().unwrap();
+        let n = g.0.len() as Sh;
+        let i = *g.1.entry(s).or_insert(n);
+        if i == n { g.0.push(s) }
+        self.m.insert(s, i);
+        i
     }
 }
-/// The size of the item's value; 0 if it has none.
-fn size(i: ItemId) -> usize { match decl(level::item_mask(i).0).kind { Kind::Thm(v) | Kind::Def(v, _) | Kind::Opaque(v) => env().size(v), _ => 0 } }
-/// f on each of todo, in chunks that don't depend on the number of threads.
-fn each(threads: usize, todo: &[ItemId], deep: bool, open: Option<&'static Set<ItemId>>, f: impl Fn(&mut Tr, usize) + Sync) {
-    chunked(threads, todo.len(), |k| 500 + if deep { size(todo[k]) } else { 0 }, 400_000, || { let mut t = Tr::new(); t.open = open; t }, f)
+
+/// The kind of a parameter.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PK {
+    Data,
+    /// A type, or a family with so many arguments, given as its carrier and, apart, its code.
+    Type { arity: u32 },
+    Proof(Sh),
 }
-/// The largest first, so that none is left for the end; the rest in order, for the caches.
-fn by_size(todo: &mut Vec<ItemId>) {
-    todo.sort_by_cached_key(|&i| std::cmp::Reverse(Some(size(i)).filter(|&s| s > 20_000)));
+#[derive(Clone, Debug)]
+pub struct Param {
+    pub name: String, pub mode: Mode, pub kind: PK,
+    /// The name and mode of its code, for a Type.
+    pub code: String, pub code_mode: Mode,
+    /// In a code that is written by hand: the mode and name, and those of its code.
+    pub coded: Option<(Mode, String, Option<(Mode, String)>)>,
 }
-fn module_of(i: ItemId) -> u32 { decl(level::item_mask(i).0).module }
-
-/// A proof takes long if it has more than LARGE nodes, or if its item took more than DEAR steps to translate.
-const LARGE: usize = 3000;
-const DEAR: u64 = 300_000;
-
-pub fn main(args: &[String]) {
-    let t0 = std::time::Instant::now();
-    let (out, base_dir) = (&args[0], &args[1]);
-    let asked = args[2..].iter().map(|s| find(s).unwrap_or_else(|| { eprintln!("{s} isn't in the dump"); std::process::exit(2) })).collect();
-    let _ = crate::sig::ASKED.set(asked);
-    base::load(&format!("{base_dir}/NAMES.tsv"));
-    level::load_base(&format!("{base_dir}/NAMES.tsv"));
-    crate::names::init(base_dir);
-    let mut fixed: Map<String, String> = Map::default();
-    scan_base(std::path::Path::new(&format!("{base_dir}/src")), "ml", &mut fixed);
-    for n in ["Path", "Unit", "tt", "⊥", "∥◌∥₁", "∣◌∣₁"] { fixed.insert(n.into(), "Prim".into()); }
-    fixed.insert("◌≡◌".into(), "std.Path".into());
-    for n in ["◌↔◌", "◌∨₁◌"] { fixed.insert(n.into(), "std.Logic".into()); }
-    for c in items::all_constants() { for r in base::all(c) { if r.part != "fields" { fixed.insert(r.antt.clone(), r.module.clone()); } } }
-    let roots: Vec<ItemId> = if sigs::on() { sigs::roots() } else { items::all_constants().into_iter().filter(|c| !env().twinned.contains_key(c)).collect() };
-    let threads = items::threads();
-    let cl = items::closure_of(&roots, threads, &base::is_base);
-    let mut order = cl.order;
-    eprintln!("{} items to translate ({:.1} s)", order.len(), t0.elapsed().as_secs_f64());
-    let renew = |t: &mut Tr| if t.cx.nodes.len() > 20_000_000 { let o = t.open; *t = Tr::new(); t.open = o };
-
-    let running: &'static Mutex<Map<ItemId, (std::time::Instant, &str)>> = Box::leak(Default::default());
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(20));
-        for (&i, s) in running.lock().unwrap().iter() { if s.0.elapsed().as_secs() > 15 { eprintln!("  running {} s: {} ({})", s.0.elapsed().as_secs(), level::show_item(i), s.1) } }
-    });
-    // Pass 1: what signatures and bodies need. Items that the translation names beyond the closure join it.
-    let mut needs: Map<ItemId, (Vec<ItemId>, Vec<ItemId>)> = Map::default();
-    let mut known: Set<ItemId> = order.iter().copied().collect();
-    let mut todo = order.clone();
-    // the items that 'used' brings beyond those known
-    let more = |used: Vec<ItemId>, known: &mut Set<ItemId>| -> Vec<ItemId> {
-        let new: Vec<ItemId> = used.into_iter().filter(|i| !known.contains(i)).collect();
-        if new.is_empty() { return new }
-        items::closure_of(&new, threads, &base::is_base).order.into_iter().filter(|&i| known.insert(i)).collect()
-    };
-    let first_pass = |todo: &[ItemId], needs: &mut Map<ItemId, (Vec<ItemId>, Vec<ItemId>)>| -> Vec<ItemId> {
-        let res = Mutex::new((vec![], Set::default()));
-        each(threads, todo, false, None, |t, k| {
-            renew(t);
-            running.lock().unwrap().insert(todo[k], (std::time::Instant::now(), "needs"));
-            let d = t.translate(todo[k], false);
-            running.lock().unwrap().remove(&todo[k]);
-            let mut g = res.lock().unwrap();
-            g.0.push((todo[k], (d.sig_needs, d.data_needs)));
-            g.1.extend(t.l.used.iter().map(|u| u.0));
-        });
-        let (r, used) = res.into_inner().unwrap();
-        needs.extend(r);
-        used.into_iter().collect()
-    };
-    while !todo.is_empty() {
-        let used = first_pass(&todo, &mut needs);
-        todo = more(used, &mut known);
-        order.extend(&todo);
+/// What the constant gives at all its parameters: a datum, a type, a proposition or a proof.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Res { Data, Former, Pred, Proof(Sh) }
+#[derive(Clone, Debug)]
+pub struct Sig {
+    pub params: Vec<Param>,
+    pub res: Res,
+    /// For each parameter: whether the part "main" (or "code" and "form") takes its code, and whether the part "coded" does.
+    pub takes: Vec<bool>,
+    pub coded_takes: Vec<bool>,
+    /// A predicate has a record.
+    pub form: bool,
+    /// At a use in a proof: the type parameters that get a proposition's form in this shape, where they would get El of it.
+    pub forms: Vec<(usize, Sh)>,
+}
+impl Sig {
+    /// The mode of a parameter, in the code instance or not.
+    pub fn mode(&self, p: &Param, coded: bool) -> Mode { if coded && p.mode == Mode::Explicit { Mode::Implicit } else { p.mode } }
+    /// A use has at least so many arguments.
+    pub fn least(&self) -> usize {
+        if self.res == Res::Former { return self.params.len() }
+        self.params.iter().rposition(|p| p.mode != Mode::Explicit || match p.kind { PK::Data => false, PK::Proof(s) => s != EL, _ => true }).map_or(0, |k| k + 1)
     }
-    // the least set with what Lean doesn't mark irreducible, what signatures need, and what the bodies of its members need
-    let close = |needs: &Map<ItemId, (Vec<ItemId>, Vec<ItemId>)>, order: &[ItemId]| {
-        let mut open: Set<ItemId> = Set::default();
-        let mut stack: Vec<ItemId> = order.iter().copied().filter(|&i| { let c = level::item_mask(i).0; open_by_mark(c) || matches!(decl(c).kind, Kind::Def(..)) && decl(c).red != Red::Irreducible }).collect();
-        let marked = stack.len();
-        stack.extend(needs.values().flat_map(|n| &n.0));
-        while let Some(i) = stack.pop() { if open.insert(i) { if let Some(n) = needs.get(&i) { stack.extend(&n.1) } } }
-        eprintln!("{} items, {} unfold everywhere ({marked} because Lean doesn't mark them irreducible) ({:.1} s)", order.len(), open.len(), t0.elapsed().as_secs_f64());
-        &*Box::leak(Box::new(open))
-    };
-    let mut open: &'static Set<ItemId> = close(&needs, &order);
-    crate::kernel::set_open(open.iter().map(|&i| level::item_mask(i).0));
+}
 
-    // Pass 2: the terms.
-    struct Text { unit: Mutex<Option<(Unit, Vec<(ItemId, &'static str)>)>>, lines: Vec<String>, deps: Vec<ItemId>, extra: Vec<ItemId>, fail: Option<Fail>, micros: u64 }
-    let mut texts: Map<ItemId, Text> = Map::default();
-    let homes: OnceLock<Map<String, String>> = OnceLock::new();
-    let emit = |i: ItemId, u: &mut Unit, used: &[(ItemId, &'static str)], fail: &mut Option<Fail>| -> Vec<String> {
-        // A theorem that is shut is three items for antt's kernel, each with the statement; one that is open is one.
-        // But what comes after an open theorem waits for its proof, so proofs that take long stay shut.
-        if !crate::sig::shown(level::item_mask(i).0) {
-            for s in &mut u.slots {
-                let (true, Body::Term(b)) = (matches!(s.kind, "thm" | "aux" | "opaque") && s.unfolding.is_empty(), &s.body) else { continue };
-                s.abbrev = u.o.steps <= DEAR && u.o.dag_size(&[*b]) <= LARGE;
+/// Native: as a theorem states it. Flat: where any two proofs must convert, as in a record: Π, ¬ and × over El and records.
+/// Stored: El for these too, in other constructors, in the base, and where a Π would be too large for its record.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Style { Native, Stored, Flat }
+/// The names on the command line.
+pub static ASKED: OnceLock<Vec<Name>> = OnceLock::new();
+/// The final theorems: those that are asked for, and Bridge.model. They stay shut, with all their codes.
+pub fn shown(c: Name) -> bool { ASKED.get().unwrap().contains(&c) || show(c) == "Bridge.model" }
+
+type Cell = Arc<OnceLock<Result<Arc<Sig>, Fail>>>;
+static SIGS: LazyLock<Vec<Mutex<Map<ItemId, Cell>>>> = LazyLock::new(|| (0..64).map(|_| Default::default()).collect());
+fn cell(k: ItemId) -> Cell { SIGS[k as usize % 64].lock().unwrap().entry(k).or_default().clone() }
+
+/// A proof that Lean took out of a definition.
+pub fn is_aux_proof(c: Name) -> bool {
+    let s = show(c).rsplit('.').next().unwrap();
+    (s.starts_with("_proof_") || s.starts_with("proof_")) && decl(c).range.is_none()
+}
+/// It takes the codes that its proof mentions. Other theorems take all, until prune.rs drops those that they don't use.
+fn takes_by_proof(c: Name) -> bool { is_aux_proof(c) || decl(c).instance }
+
+impl Tr {
+    pub fn sh(&mut self, s: Shape) -> Sh { self.shapes.mk(s) }
+    pub fn shape(&mut self, s: Sh) -> Shape { self.shapes.get(s) }
+
+    /// The written proposition, with ≠ ≥ > read as what they abbreviate.
+    pub fn view(&mut self, p: E) -> E {
+        let Some(c) = self.cx.head_const(p) else { return p };
+        let k = &self.known;
+        if c == k.ne || c == k.ge || c == k.gt {
+            let (f, xs) = self.cx.spine(p);
+            let Const(_, ls) = self.cx.n(f) else { unreachable!() };
+            if xs.len() == if c == k.ne { 3 } else { 4 } {
+                let v = self.cx.const_value(c, ls).unwrap();
+                return self.cx.beta(v, &xs);
             }
         }
-        let mut here: Map<String, String> = Map::default();
-        let own = crate::names::module_of(i);
-        for &(u, part) in used { if base::row(u, part).is_some() { continue } here.insert(base::item_name(u, part), crate::names::module_of(u)); }
-        let unfold_names = |k: u32| u.unfolds[k as usize].clone();
-        let opts = print::Opts::new(&unfold_names);
-        let module = |n: &str| here.get(n).or(fixed.get(n)).or(homes.get().and_then(|h| h.get(n))).cloned().or_else(|| crate::names::names().home(n)).unwrap_or(own.clone());
-        let mut lines = vec![];
-        let mut k = 0;
-        while k < u.slots.len() {
-            let g = u.slots[k].mutual;
-            let n = if g == 0 { 1 } else { u.slots[k..].iter().take_while(|s| s.mutual == g).count() };
-            let one = |ss: &[Slot]| attempt(|| if g == 0 { print::emit(&u.o, &ss[0], &opts) } else { print::emit_mutual(&u.o, &ss.iter().collect::<Vec<_>>(), &opts) });
-            let e = one(&u.slots[k..k + n]).or_else(|f| { *fail = Some(f); u.slots[k].body = Body::Hole; u.slots[k].abbrev = false; one(&u.slots[k..k + n]) });
-            if let Ok(e) = e { lines.push(print::json(&e, &module)) }
-            k += n;
-        }
-        let bytes: usize = lines.iter().map(|l: &String| l.len()).sum();
-        if bytes > 1_500_000 { eprintln!("  large: {} {bytes} bytes, {} Lean nodes, {} AnTT nodes, {} variables", level::show_item(i), size(i), u.o.nodes.len(), u.o.vars.len()) }
-        lines
-    };
-    let one_item = |t: &mut Tr, i: ItemId| -> Text {
-        renew(t);
-        let start = std::time::Instant::now();
-        running.lock().unwrap().insert(i, (start, "term"));
-        clock(true);
-        let mut d = crate::split::translate(t, i);
-        if d.fail.is_none() && t.l.dear && matches!(decl(level::item_mask(i).0).kind, Kind::Thm(_)) && !env().twinned.contains_key(&level::item_mask(i).0) {
-            let u = t.other.get_or_insert_with(|| Box::new(Tr::new()));
-            renew(u);
-            (u.open, u.cx.k.low) = (t.open, true);
-            let e = crate::split::translate(u, i);
-            if e.fail.is_none() && u.l.o.nodes.len() < t.l.o.nodes.len() * 2 + 2000 { d = e; std::mem::swap(&mut t.l, &mut u.l) }
-        }
-        clock(false);
-        t.l.o.steps = t.cx.k.steps;
-        let mut u = Unit { o: std::mem::take(&mut t.l.o), slots: std::mem::take(&mut d.slots), unfolds: t.l.split.unfolds.clone() };
-        let used: Vec<_> = t.l.used.iter().copied().collect();
-        u.rebuild(&Map::default());
-        running.lock().unwrap().remove(&i);
-        let mut deps: Vec<ItemId> = t.l.used.iter().map(|u| u.0).filter(|&u| u != i).collect();
-        deps.sort(); deps.dedup();
-        Text { unit: Mutex::new(Some((u, used))), lines: vec![], deps, extra: d.extra_needs, fail: d.fail, micros: start.elapsed().as_micros() as u64 }
-    };
-    todo = order.clone();
-    while !todo.is_empty() {
-        by_size(&mut todo);
-        let res: Vec<OnceLock<Text>> = todo.iter().map(|_| OnceLock::new()).collect();
-        each(threads, &todo, true, Some(open), |t, k| { let _ = res[k].set(one_item(t, todo[k])); });
-        let mut used: Set<ItemId> = Set::default();
-        for (k, r) in res.into_iter().enumerate() { let r = r.into_inner().unwrap(); used.extend(&r.deps); needs.entry(todo[k]).or_default().0.extend(&r.extra); texts.insert(todo[k], r); }
-        todo = more(used.into_iter().collect(), &mut known);
-        let mut fresh = todo.clone();
-        while !fresh.is_empty() { let used = first_pass(&fresh, &mut needs); fresh = more(used, &mut known); todo.extend(&fresh) }
-        order.extend(&todo);
-        // A name that has become open does no harm on an unfolding line, so only its own text is made again.
-        let again = close(&needs, &order);
-        todo.extend(order.iter().filter(|i| texts.contains_key(i) && again.contains(i) && !open.contains(i)));
-        open = again;
+        p
     }
-    // The files: in each module every item after what it names.
-    let mut by_module: Map<u32, Vec<ItemId>> = Map::default();
-    let mut seen: Set<ItemId> = Set::default();
-    for &r in &order {
-        if !seen.insert(r) { continue }
-        let mut stack = vec![(r, 0)];
-        while let Some((i, k)) = stack.pop() {
-            match texts[&i].deps.get(k) {
-                Some(&d) => { stack.push((i, k + 1)); if module_of(d) == module_of(i) && seen.insert(d) { stack.push((d, 0)) } }
-                None => by_module.entry(module_of(i)).or_default().push(i),
-            }
-        }
+    /// p is a predicate with a record, at all its arguments.
+    pub fn has_form(&mut self, p: E) -> bool {
+        let (f, xs) = self.cx.spine(p);
+        let Const(c, ls) = self.cx.n(f) else { return false };
+        let (_, s) = self.use_sig(c, ls);
+        s.res == Res::Pred && s.form && s.params.len() == xs.len()
     }
-    // Pass 3: unused codes and declarations are dropped, closed terms get names, and the text is written.
-    {
-        eprintln!("terms translated ({:.1} s)", t0.elapsed().as_secs_f64());
-        let (mut all, mut seen): (Vec<ItemId>, Set<ItemId>) = Default::default();
-        for &r in &order {
-            if !seen.insert(r) { continue }
-            let mut stack = vec![(r, 0)];
-            while let Some((i, k)) = stack.pop() {
-                match texts[&i].deps.get(k) { Some(&d) => { stack.push((i, k + 1)); if seen.insert(d) { stack.push((d, 0)) } } None => all.push(i) }
-            }
+    /// The shape of a written proposition. inst: it is the type of an instance argument.
+    pub fn shape_of(&mut self, p: E, style: Style, inst: bool) -> Sh {
+        let p = if style != Style::Stored { self.view(p) } else { p };
+        if let Pi(a, b) = self.cx.n(p) {
+            if style == Style::Stored && !inst { return EL }
+            let d = if self.cx.is_prop(a) { Some(if style != Style::Stored { self.shape_of(a, Style::Native, false) } else { EL }) } else { None };
+            let l = self.cx.above(&[p]);
+            let x = self.cx.local(l, a, 0);
+            let b = self.cx.inst(b, &[x]);
+            let c = self.shape_of(b, style, inst);
+            if style == Style::Stored && c == EL { return EL }
+            return self.sh(Shape::Pi(d, c));
         }
-        // A name that became open after its user was translated leaves the unfolding line.
-        let free: Set<String> = all.iter().flat_map(|i| texts[i].unit.lock().unwrap().as_ref().unwrap().0.slots.iter().filter(|s| s.abbrev && s.unfolding.is_empty()).map(|s| s.name.clone()).collect::<Vec<_>>()).collect();
-        for i in &all { let mut g = texts[i].unit.lock().unwrap(); let u = &mut g.as_mut().unwrap().0; for l in u.slots.iter_mut().map(|s| &mut s.unfolding).chain(&mut u.unfolds) { l.retain(|x| !free.contains(x)) } }
-        let mut dropped = Dropped::default();
-        let shown = |i: ItemId| crate::sig::shown(level::item_mask(i).0);
-        for i in &all { texts[i].unit.lock().unwrap().as_ref().unwrap().0.analyze(&mut dropped, shown(*i) || sigs::on()) }
-        eprintln!("{} declarations lose {} unused codes ({:.1} s)", dropped.len(), dropped.values().flatten().filter(|&&x| x).count(), t0.elapsed().as_secs_f64());
-        let (mut ids, mut first, mut n): (Map<String, u32>, Vec<u32>, u32) = Default::default();
-        let (mut owner, mut helper): (Vec<(ItemId, bool, u32)>, Vec<bool>) = Default::default();
-        for i in &all {
-            first.push(n);
-            for s in &texts[i].unit.lock().unwrap().as_ref().unwrap().0.slots {
-                ids.insert(s.name.clone(), n);
-                if let Body::Data { ctors, .. } = &s.body { for c in ctors { ids.insert(c.0.clone(), n); } }
-                owner.push((*i, s.kind == "thm", s.mutual));
-                helper.push(s.kind == "aux");
-                n += 1
+        let (f, xs) = self.cx.spine(p);
+        let Const(c, _) = self.cx.n(f) else { return EL };
+        let k = self.known.clone();
+        if [k.eq, k.and, k.iff, k.or, k.not, k.exists, k.tru, k.fals].contains(&c) {
+            if style == Style::Stored { return EL }
+            if style == Style::Flat {
+                let s = if c == k.not && xs.len() == 1 { Shape::Not(self.shape_of(xs[0], Style::Native, false)) }
+                    else if c == k.and && xs.len() == 2 { Shape::And(self.shape_of(xs[0], style, false), self.shape_of(xs[1], style, false)) } else { Shape::El };
+                return self.sh(s);
             }
+            let n = xs.len();
+            let s = if c == k.eq && n == 3 { Shape::Path }
+                else if c == k.tru { Shape::True } else if c == k.fals { Shape::False }
+                else if c == k.not && n == 1 { Shape::Not(self.shape_of(xs[0], style, false)) }
+                else if c == k.exists && n == 2 {
+                    if let Lam(a, b) = self.cx.n(xs[1]) {
+                        let l = self.cx.above(&[p]);
+                        let x = self.cx.local(l, a, 0);
+                        let b = self.cx.inst(b, &[x]);
+                        Shape::Ex(self.shape_of(b, style, false))
+                    } else { Shape::Ex(EL) }
+                } else if n == 2 {
+                    let (a, b) = (self.shape_of(xs[0], style, false), self.shape_of(xs[1], style, false));
+                    if c == k.and { Shape::And(a, b) } else if c == k.iff { Shape::Iff(a, b) } else { Shape::Or(a, b) }
+                } else { Shape::El };
+            return self.sh(s);
         }
-        let _ = print::PLAIN.set(ids.iter().filter(|x| owner[*x.1 as usize].1 && !shown(owner[*x.1 as usize].0)).map(|x| x.0.clone()).collect());
-        let names: Vec<OnceLock<Vec<[Vec<u32>; 2]>>> = all.iter().map(|_| OnceLock::new()).collect();
-        parallel(threads, all.len(), || (), |_, k| { let mut g = texts[&all[k]].unit.lock().unwrap(); let u = &mut g.as_mut().unwrap().0; u.rebuild(&dropped); let _ = names[k].set(u.names(&|x| ids.get(x).copied())); });
-        let names: Vec<[Vec<u32>; 2]> = names.into_iter().flat_map(|x| x.into_inner().unwrap()).collect();
-        let reach = |roots: Vec<u32>| {
-            let (mut todo, mut seen) = (roots, vec![false; n as usize]);
-            while let Some(s) = todo.pop() {
-                if std::mem::replace(&mut seen[s as usize], true) { continue }
-                todo.extend(names[s as usize].iter().flatten());
-                let o = owner[s as usize];
-                if o.2 != 0 { for t in [s.wrapping_sub(1), s + 1] { if owner.get(t as usize).is_some_and(|p| p.0 == o.0 && p.2 == o.2) { todo.push(t) } } }
+        if self.has_form(p) { self.sh(Shape::Rec) } else { EL }
+    }
+    /// The shape of a proof of a that a constructor holds. room: the sort of the type, if it is data. flat: it is a record.
+    pub fn field_shape(&mut self, a: E, room: Option<L>, flat: bool) -> Sh {
+        for style in [Style::Flat, Style::Stored] {
+            if style == Style::Flat && !flat { continue }
+            let s = self.shape_of(a, style, false);
+            let Some(room) = room else { return s };
+            if self.form_sort(s, a).is_none_or(|l| level::fits(&self.cx, l, room)) { return s }
+        }
+        EL
+    }
+    /// g is data for the generic item, and t, the same text at the use's levels, is a proposition.
+    fn shape_both(&mut self, g: E, t: E) -> Sh {
+        let (Pi(a, b), Pi(a2, b2)) = (self.cx.n(g), self.cx.n(t)) else { return EL };
+        let d = if self.cx.is_prop(a) { Some(EL) } else if self.cx.is_prop(a2) { Some(self.shape_both(a, a2)) } else { None };
+        let (l, l2) = (self.cx.above(&[g]), self.cx.above(&[t]));
+        let (x, x2) = (self.cx.local(l, a, 0), self.cx.local(l2, a2, 0));
+        let (b, b2) = (self.cx.inst(b, &[x]), self.cx.inst(b2, &[x2]));
+        let c = self.shape_both(b, b2);
+        self.sh(Shape::Pi(d, c))
+    }
+    /// The generic shape s of the proposition g, at the use's levels, where t is its text.
+    fn shape_again(&mut self, s: Sh, g: E, t: E) -> Sh {
+        let (g, t) = if matches!(self.shape(s), Shape::El | Shape::Rec) { return s } else { (self.view(g), self.view(t)) };
+        let parts = |c: &mut Tr, e| c.cx.spine(e).1;
+        let r = match self.shape(s) {
+            Shape::Pi(d, c) => {
+                let (Pi(a, b), Pi(a2, b2)) = (self.cx.n(g), self.cx.n(t)) else { unreachable!() };
+                let d = match d { Some(d) => Some(self.shape_again(d, a, a2)), None => if self.cx.is_prop(a2) { Some(self.shape_both(a, a2)) } else { None } };
+                let (l, l2) = (self.cx.above(&[g]), self.cx.above(&[t]));
+                let (x, x2) = (self.cx.local(l, a, 0), self.cx.local(l2, a2, 0));
+                let (b, b2) = (self.cx.inst(b, &[x]), self.cx.inst(b2, &[x2]));
+                Shape::Pi(d, self.shape_again(c, b, b2))
             }
-            seen
+            Shape::And(a, b) | Shape::Iff(a, b) | Shape::Or(a, b) => {
+                let (x, y) = (parts(self, g), parts(self, t));
+                let (a, b) = (self.shape_again(a, x[0], y[0]), self.shape_again(b, x[1], y[1]));
+                match self.shape(s) { Shape::And(..) => Shape::And(a, b), Shape::Iff(..) => Shape::Iff(a, b), _ => Shape::Or(a, b) }
+            }
+            Shape::Not(a) => { let (x, y) = (parts(self, g), parts(self, t)); Shape::Not(self.shape_again(a, x[0], y[0])) }
+            Shape::Ex(b) if b != EL => {
+                let (x, y) = (parts(self, g), parts(self, t));
+                let (Lam(a, p), Lam(a2, q)) = (self.cx.n(x[1]), self.cx.n(y[1])) else { unreachable!() };
+                let (l, l2) = (self.cx.above(&[g]), self.cx.above(&[t]));
+                let (u, v) = (self.cx.local(l, a, 0), self.cx.local(l2, a2, 0));
+                let (p, q) = (self.cx.inst(p, &[u]), self.cx.inst(q, &[v]));
+                Shape::Ex(self.shape_again(b, p, q))
+            }
+            o => o,
         };
-        let narrow = args.len() > 2;
-        let wanted = reach((0..n).filter(|&s| if narrow { shown(owner[s as usize].0) } else { !helper[s as usize] }).collect());
-        eprintln!("{n} declarations, {} needed ({:.1} s)", wanted.iter().filter(|&&x| x).count(), t0.elapsed().as_secs_f64());
-        // A proof that Lean took out of a definition goes back, if it has one call, whose arguments are distinct variables.
-        let mut kept = wanted.clone();
-        {
-            let units: Vec<(Unit, Vec<(ItemId, &'static str)>)> = all.iter().map(|i| texts[i].unit.lock().unwrap().take().unwrap()).collect();
-            let steps: Set<&str> = fixed.iter().filter(|x| ["Cases", "Short", "Lemmas", "Explicit"].iter().any(|m| x.1.ends_with(m)) && !x.0.ends_with('ᵖ') && !x.0.contains("coded")).map(|x| &**x.0).collect();
-            let proves = |x: &str| ids.get(x).map_or(steps.contains(x), |&s| owner[s as usize].1);
-            let calls: Vec<OnceLock<Vec<(u32, u32, String, usize)>>> = all.iter().map(|_| OnceLock::new()).collect();
-            parallel(threads, all.len(), || (), |_, k| { let _ = calls[k].set(units[k].0.calls(&|j| wanted[first[k] as usize + j], &|x| ids.get(x).copied(), &proves)); });
-            let unwritten = |c: Name| show(c).rsplit('.').next().unwrap().starts_with("_proof_") && decl(c).range.is_none();
-            let (mut count, mut from) = (vec![0u32; n as usize], Map::default());
-            for (k, c) in calls.iter().enumerate() { for x in c.get().unwrap() { count[x.0 as usize] += 1; from.insert(x.0, (k, x)); } }
-            let (mut moved, mut more, mut grown): (Map<&str, (usize, usize)>, Map<usize, Vec<usize>>, Map<u32, usize>) = Default::default();
-            for (k, u) in units.iter().enumerate() {
-                for (j, s) in u.0.slots.iter().enumerate() {
-                    let id = first[k] + j as u32;
-                    if count[id as usize] != 1 || shown(all[k]) || !unwritten(level::item_mask(all[k]).0) { continue }
-                    let (user, call) = from[&id];
-                    let (to, plain) = (first[user] + call.3 as u32, s.levels.is_empty() || call.2.split(", ").all(|l| l.starts_with('ℓ') && !l.contains(' ')));
-                    if call.1 as usize != s.binders.len() || !plain { continue }
-                    let Some(size) = u.0.movable(j).map(|x| x + grown.get(&id).unwrap_or(&0)) else { continue };
-                    let (room, own) = (grown.entry(to).or_default(), units[user].0.size(call.3));
-                    if size > LARGE || u.0.o.steps > DEAR || *room + size + own > if owner[to as usize].1 && own <= LARGE { LARGE } else { 4 * LARGE } { continue }
-                    *room += size;
-                    let inner = more.get(&k).cloned().unwrap_or_default();
-                    moved.insert(&s.name, (k, j)); more.entry(user).or_default().extend([&[k], &inner[..]].concat()); kept[id as usize] = false;
-                }
-            }
-            println!("tr: {} auxiliary proofs replace their one call", moved.len());
-            let again: Vec<usize> = more.keys().copied().collect();
-            let made: Vec<OnceLock<_>> = again.iter().map(|_| OnceLock::new()).collect();
-            parallel(threads, again.len(), || (), |_, i| {
-                let k = again[i];
-                let used: Vec<_> = units[k].1.iter().chain(more[&k].iter().flat_map(|&j| &units[j].1)).copied().collect();
-                let _ = made[i].set((units[k].0.with_bodies(&|x| moved.get(x).map(|&(k, j)| (&units[k].0, j))), used));
-            });
-            let mut made: Map<usize, _> = again.into_iter().zip(made.into_iter().map(|x| x.into_inner().unwrap())).collect();
-            for (k, u) in units.into_iter().enumerate() { *texts[&all[k]].unit.lock().unwrap() = Some(made.remove(&k).unwrap_or(u)) }
-        }
-        parallel(threads, all.len(), || (), |_, k| {
-            let mut s = first[k];
-            texts[&all[k]].unit.lock().unwrap().as_mut().unwrap().0.slots.retain(|_| { s += 1; kept[s as usize - 1] });
-        });
-        let (mut entries, mut made, least): (crate::closed::Entries, Vec<_>, u32) = (Default::default(), vec![], crate::closed::PLACES);
-        if !sigs::on() {
-            // for each term: in how many slots, and the smallest item that has it
-            let tally = |stop: &(dyn Fn(u64) -> bool + Sync)| {
-                let sum: Mutex<Map<u64, (u32, (usize, usize))>> = Default::default();
-                parallel(threads, all.len(), || (), |_, k| {
-                    let (xs, size) = { let g = texts[&all[k]].unit.lock().unwrap(); let u = &g.as_ref().unwrap().0; (crate::closed::found(u, stop), u.o.nodes.len()) };
-                    let mut g = sum.lock().unwrap();
-                    for x in xs { let e = g.entry(x).or_insert((0, (size, k))); *e = (e.0 + 1, e.1.min((size, k))) }
-                });
-                sum.into_inner().unwrap()
-            };
-            let mut set = tally(&|_| false);
-            set.retain(|_, e| e.0 >= least);
-            for _ in 0..2 { let hits = tally(&|x| set.contains_key(&x)); set.retain(|x, _| hits.get(x).is_some_and(|e| e.0 * 2 >= least)) }
-            let mut by: std::collections::BTreeMap<usize, Set<u64>> = Default::default();
-            for (&x, e) in &set { by.entry(e.1.1).or_default().insert(x); }
-            let from: Vec<ItemId> = by.keys().map(|&k| all[k]).collect();
-            let (by, res): (Vec<Set<u64>>, Vec<OnceLock<_>>) = (by.into_values().collect(), from.iter().map(|_| OnceLock::new()).collect());
-            each(threads, &from, true, Some(open), |t, k| {
-                renew(t);
-                crate::split::translate(t, from[k]);
-                let (xs, slots): (Vec<u64>, Vec<Slot>) = t.closed_slots(&by[k], &dropped).into_iter().unzip();
-                let mut u = Unit { o: std::mem::take(&mut t.l.o), slots, unfolds: vec![] };
-                u.rebuild(&dropped);
-                let _ = res[k].set(Mutex::new((from[k], u, xs, t.l.used.iter().copied().collect::<Vec<_>>())));
-            });
-            let place: Map<ItemId, (u32, usize)> = by_module.iter().flat_map(|(&m, is)| is.iter().enumerate().map(move |(k, &i)| (i, (m, k)))).collect();
-            made = res.into_iter().map(|x| x.into_inner().unwrap()).collect();
-            for m in &mut made {
-                let (_, u, xs, _) = m.get_mut().unwrap();
-                let named = u.names(&|x| ids.get(x).copied());
-                for (k, &x) in xs.iter().enumerate() {
-                    let Some(after) = u.settle(k).and_then(|gs| gs.iter().filter_map(|g| ids.get(g)).map(|&s| owner[s as usize].0).max_by_key(|i| place[i])) else { continue };
-                    if named[k].iter().flatten().all(|&s| kept[s as usize] && place[&owner[s as usize].0] <= place[&after]) {
-                        let Body::Term(b) = u.slots[k].body else { unreachable!() };
-                        entries.add(x, crate::closed::Entry { levels: u.slots[k].levels.join(", "), after }, &u.o, b);
-                    }
-                }
-            }
-            eprintln!("{} closed terms repeat, {} get names ({:.1} s)", set.len(), entries.by_hash.len(), t0.elapsed().as_secs_f64());
-        }
-        let _ = homes.set(entries.by_hash.iter().map(|(&x, e)| (crate::closed::name(x), crate::names::module_of(e.after))).collect());
-        let res: Vec<OnceLock<(Vec<String>, Option<Fail>)>> = all.iter().map(|_| OnceLock::new()).collect();
-        parallel(threads, all.len(), || (), |_, k| {
-            let (mut u, used) = texts[&all[k]].unit.lock().unwrap().take().unwrap();
-            if !entries.by_hash.is_empty() && !shown(all[k]) { u.name_closed(&entries, all[k]) }
-            let mut fail = None;
-            let lines = emit(all[k], &mut u, &used, &mut fail);
-            let _ = res[k].set((lines, fail));
-        });
-        for (k, r) in res.into_iter().enumerate() { let (r, t) = (r.into_inner().unwrap(), texts.get_mut(&all[k]).unwrap()); t.lines = r.0; if r.1.is_some() { t.fail = r.1 } }
-        let mut more = vec![];
-        for m in made {
-            let (i, mut u, xs, used) = m.into_inner().unwrap();
-            let sizes = crate::closed::shapes(&u.o, &[]);
-            let size: Vec<u32> = u.slots.iter().map(|s| if let Body::Term(b) = s.body { sizes[b as usize].1 } else { 0 }).collect();
-            u.name_closed(&entries, ItemId::MAX);
-            for (k, l) in emit(i, &mut u, &used, &mut None).into_iter().enumerate() { if let Some(e) = entries.by_hash.get(&xs[k]) { more.push((size[k], xs[k], e.after, l)) } }
-        }
-        more.sort();
-        let at: Map<String, usize> = more.iter().enumerate().map(|(k, m)| (crate::closed::name(m.1), k)).collect();
-        let mut done = vec![false; more.len()];
-        for k in 0..more.len() {
-            let mut stack = vec![(k, false)];
-            while let Some((k, ready)) = stack.pop() {
-                if ready { texts.get_mut(&more[k].2).unwrap().lines.push(more[k].3.clone()); continue }
-                if std::mem::replace(&mut done[k], true) { continue }
-                stack.push((k, true));
-                stack.extend(more[k].3.match_indices("closed-").filter_map(|(i, _)| at.get(more[k].3.get(i..i + 19)?)).map(|&j| (j, false)));
-            }
-        }
+        self.sh(r)
     }
-    eprintln!("text made ({:.1} s)", t0.elapsed().as_secs_f64());
+    /// The written type ends in a Sort after so many Π.
+    pub fn family(&self, mut t: E) -> Option<(u32, L)> {
+        let mut n = 0;
+        while let Pi(_, b) = self.cx.n(t) { t = b; n += 1 }
+        if let Sort(l) = self.cx.n(t) { Some((n, l)) } else { None }
+    }
 
-    let _ = std::fs::remove_dir_all(format!("{out}/draft"));
-    std::fs::create_dir_all(format!("{out}/draft")).unwrap();
-    let mods: Vec<u32> = by_module.keys().copied().collect();
-    parallel(threads, mods.len(), || (), |_, k| {
-        let is = &by_module[&mods[k]];
-        if is.iter().all(|i| texts[i].lines.is_empty()) { return }
-        let name = crate::names::names().module_at(mods[k]);
-        let mut f = std::io::BufWriter::new(std::fs::File::create(format!("{out}/draft/{name}.jsonl")).unwrap());
-        writeln!(f, "{{\"module\":\"{name}\"}}").unwrap();
-        for i in is { for l in &texts[i].lines { writeln!(f, "{l}").unwrap() } }
-    });
-    let mut f = std::io::BufWriter::new(std::fs::File::create(format!("{out}/fail.tsv")).unwrap());
-    let mut kinds: Map<&str, u32> = Map::default();
-    for &i in &order {
-        if let Some(x) = &texts[&i].fail {
-            *kinds.entry(x.kind).or_default() += 1;
-            let fail_name = base::item_name(i, "main");
-            writeln!(f, "{}\t{}\t{}\t{fail_name}", level::show_item(i), x.kind, x.msg.replace(['\n', '\t'], " ").chars().take(400).collect::<String>()).unwrap()
-        }
+    /// The item that serves c at the levels ls, and its signature as that use sees it.
+    pub fn use_sig(&mut self, c: Name, ls: Ls) -> (Use, Arc<Sig>) {
+        if let Some(r) = self.uses.get(&(c, ls)) { return r.clone() }
+        let u = level::resolve(&mut self.cx, c, ls);
+        let s = if u.uniform { self.sig_at(&u, c, ls) } else { self.sig(u.item) };
+        self.uses.insert((c, ls), (u.clone(), s.clone()));
+        (u, s)
     }
-    std::fs::write(format!("{out}/changed.tsv"), crate::decast::changed()).unwrap();
-    let bytes: usize = texts.values().flat_map(|t| &t.lines).map(|l| l.len()).sum();
-    let mut slow: Vec<(u64, ItemId)> = texts.iter().map(|(&i, t)| (t.micros, i)).collect();
-    slow.sort_by(|a, b| b.cmp(a));
-    // A field needs no draft, nor does what the base has, and the first type of a block declares the others.
-    let drafted = |c: Name| texts.get(&c).is_some_and(|t| t.fail.is_none() && !t.lines.is_empty());
-    let written: Vec<Name> = items::all_constants().into_iter().filter(|&c| decl(c).range.is_some()).collect();
-    let done = written.iter().filter(|&&c| drafted(c) || base::is_base(c) || match &decl(c).kind {
-        Kind::Ind(i) => drafted(i.all[0]),
-        _ => decl(c).proj.is_some_and(|p| matches!(decl(p.ctor).kind, Kind::Ctor { ind, .. } if drafted(ind) || base::is_base(ind))),
-    }).count();
-    println!("tr: {} items, {} MB, drafts for {done} of {} declarations with a source range, failures by kind {:?} (see fail.tsv), {:.1} s; slowest {}", order.len(), bytes >> 20, written.len(), kinds, t0.elapsed().as_secs_f64(),
-        slow.iter().take(5).map(|s| format!("{} {:.1} s", level::show_item(s.1), s.0 as f64 / 1e6)).collect::<Vec<_>>().join(", "));
+    pub fn sig(&mut self, item: ItemId) -> Arc<Sig> {
+        let r = cell(item).get_or_init(|| self.aside(|t| t.make_sig(item)).map(Arc::new)).clone();
+        r.unwrap_or_else(|f| crate::fail!("blocked", "{}: {} {}", show(level::item_const(item).0), f.kind, f.msg))
+    }
+    /// The generic item's signature, as a use at zeros sees it.
+    fn sig_at(&mut self, u: &Use, c: Name, ls: Ls) -> Arc<Sig> {
+        let mut s = (*self.sig(u.item)).clone();
+        let own = level::own_levels(&mut self.cx, u.item);
+        let own = self.cx.levels(&own);
+        let (g, t) = (self.cx.const_type(c, own), self.cx.const_type(c, ls));
+        let n = s.params.len();
+        let ((xs, r), (ys, r2)) = (self.cx.open_pis(g, 1, n), self.cx.open_pis(t, 1, n));
+        for i in 0..n {
+            let (a, b) = (self.cx.local_type(xs[i]), self.cx.local_type(ys[i]));
+            s.params[i].kind = match s.params[i].kind {
+                PK::Type { arity } => PK::Type { arity },
+                PK::Data => if self.cx.is_prop(b) { PK::Proof(self.shape_both(a, b)) } else { PK::Data },
+                PK::Proof(h) => PK::Proof(self.shape_again(h, a, b)),
+            }
+        }
+        s.res = match s.res {
+            Res::Data if self.cx.is_prop(r2) => Res::Proof(self.shape_both(r, r2)),
+            Res::Proof(h) => Res::Proof(self.shape_again(h, r, r2)),
+            o => o,
+        };
+        Arc::new(s)
+    }
+    /// The local m stands in g only at the head of what a Π binds or gives.
+    fn only_leaves(&mut self, g: E, m: E) -> bool {
+        if let Pi(a, b) = self.cx.n(g) {
+            let l = self.cx.above(&[g]);
+            let x = self.cx.local(l, a, 0);
+            let b = self.cx.inst(b, &[x]);
+            return self.only_leaves(a, m) && self.only_leaves(b, m);
+        }
+        let (f, mut xs) = self.cx.spine(g);
+        if f != m { xs.push(f) }
+        xs.iter().all(|&x| self.cx.abstr(x, &[m]) == x)
+    }
+    fn with_forms(&mut self, s: Sh, g: E, ms: &[(E, Sh)]) -> Sh {
+        if let (Shape::Pi(d, c), Pi(a, b)) = (self.shape(s), self.cx.n(g)) {
+            let l = self.cx.above(&[g]);
+            let x = self.cx.local(l, a, 0);
+            let b = self.cx.inst(b, &[x]);
+            let r = Shape::Pi(d.map(|d| self.with_forms(d, a, ms)), self.with_forms(c, b, ms));
+            return self.sh(r);
+        }
+        let f = self.cx.head(g);
+        ms.iter().find(|m| s == EL && m.0 == f).map_or(s, |m| m.1)
+    }
+    /// The type parameters of c that may get a form at the levels ls, each with the place of its level among the item's.
+    fn may_get_forms(&mut self, u: &Use, s: &Sig, c: Name, ls: Ls) -> Vec<(usize, usize)> {
+        let own = level::own_levels(&mut self.cx, u.item);
+        let zeros = level::item_const(u.item).1;
+        let (g, at) = (self.cx.levels(&own), self.cx.ls(ls));
+        let g = self.cx.const_type(c, g);
+        let (xs, r) = self.cx.open_pis(g, 1, s.params.len());
+        let mut found = vec![];
+        for (i, p) in s.params.iter().enumerate() {
+            if !matches!(p.kind, PK::Type { .. }) || s.takes[i] { continue }
+            let Some(k) = self.family(self.cx.local_type(xs[i])).and_then(|f| own.iter().position(|&l| l == f.1)) else { continue };
+            if !self.cx.is_zero(at[k]) { continue }
+            // The level stands nowhere else: with another level there, only this binder changes.
+            let mut other = own.clone();
+            other[k] = self.cx.lsucc(own[k]);
+            let other = self.cx.levels(&other);
+            let (mut t, mut t2, mut alone) = (g, self.cx.const_type(c, other), true);
+            for j in 0..xs.len() { let (Pi(a, b), Pi(a2, b2)) = (self.cx.n(t), self.cx.n(t2)) else { unreachable!() }; alone &= j == i || a == a2; (t, t2) = (b, b2) }
+            if !alone || t != t2 { continue }
+            let rest: Vec<E> = xs[i + 1..].iter().map(|&x| self.cx.local_type(x)).chain([r]).collect();
+            // Only proofs change their shape, so no other parameter may name it.
+            if (i + 1..xs.len()).any(|j| !matches!(s.params[j].kind, PK::Proof(_)) && self.cx.abstr(rest[j - i - 1], &xs[i..=i]) != rest[j - i - 1]) { continue }
+            if rest.iter().all(|&a| self.only_leaves(a, xs[i])) { found.push((i, zeros[..k].iter().filter(|&&z| !z).count())) }
+        }
+        found
+    }
+    /// As use_sig, for a proof with the arguments xs: a proposition that stands for a type keeps its shape where the item allows it.
+    pub fn use_sig_at(&mut self, c: Name, ls: Ls, xs: &[E]) -> (Use, Arc<Sig>) {
+        let (mut u, s) = self.use_sig(c, ls);
+        if !u.uniform || crate::lines::OFF.get() { return (u, s) }
+        let may = match self.may_form.get(&(c, ls)) { Some(m) => m.clone(), None => { let m = self.may_get_forms(&u, &s, c, ls); self.may_form.insert((c, ls), m.clone()); m } };
+        let (mut forms, mut levels, t) = (vec![], u.alevels.split(", ").map(String::from).collect::<Vec<_>>(), self.cx.const_type(c, ls));
+        for (i, k) in may {
+            let (PK::Type { arity }, true) = (s.params[i].kind, i < xs.len()) else { continue };
+            let mut d = t;
+            for _ in 0..i { let Pi(_, b) = self.cx.n(d) else { unreachable!() }; d = b }
+            let Pi(d, _) = self.cx.n(d) else { unreachable!() };
+            let d = self.cx.inst(d, &xs[..i]);
+            let l = self.cx.above(&[d, xs[i]]);
+            let ys = self.cx.open_pis(d, l, arity as usize).0;
+            let b = self.cx.beta(xs[i], &ys);
+            let h = self.shape_of(b, Style::Native, false);
+            let mut lams = (xs[i], 0);
+            while let Lam(_, b) = self.cx.n(lams.0) { lams = (b, lams.1 + 1) }
+            if h != EL && lams.1 >= arity { forms.push((i, h)); levels[k] = self.form_lev(h, b) }
+        }
+        if forms.is_empty() { return (u, s) }
+        u.alevels = levels.join(", ");
+        let key = (c, ls, forms.clone());
+        if let Some(s) = self.formed.get(&key) { return (u, s.clone()) }
+        let own = level::own_levels(&mut self.cx, u.item);
+        let g = self.cx.levels(&own);
+        let g = self.cx.const_type(c, g);
+        let (ys, r) = self.cx.open_pis(g, 1, s.params.len());
+        let (mut s, ms) = ((*s).clone(), forms.iter().map(|f| (ys[f.0], f.1)).collect::<Vec<_>>());
+        for (i, &y) in ys.iter().enumerate() { if let PK::Proof(h) = s.params[i].kind { let a = self.cx.local_type(y); s.params[i].kind = PK::Proof(self.with_forms(h, a, &ms)) } }
+        if let Res::Proof(h) = s.res { s.res = Res::Proof(self.with_forms(h, r, &ms)) }
+        s.forms = forms;
+        let s = Arc::new(s);
+        self.formed.insert(key, s.clone());
+        (u, s)
+    }
+    /// A closed number above some thousands stands in t. antt runs a sum with it in unary where it looks for what determines an implicit argument.
+    fn large_number(&mut self, t: E) -> bool {
+        let (mut todo, mut seen) = (vec![t], Set::default());
+        while let Some(e) = todo.pop() {
+            if !seen.insert(e) { continue }
+            if self.cx.loose(e) == 0 && matches!(self.cx.n(e), App(..) | Nat(_) | Const(..)) {
+                let (f, xs) = self.cx.spine(e);
+                let number = match self.cx.n(f) {
+                    Nat(_) => true,
+                    Const(c, _) if xs.is_empty() => matches!(decl(c).kind, Kind::Def(..)) && { let u = self.cx.infer(e); self.cx.head_const(u) == Some(self.known.nat) },
+                    Const(c, _) => xs.len() == 2 && ["Nat.pow", "Nat.mul", "Nat.add"].contains(&show(c)) || xs.len() == 6 && ["HPow.hPow", "HMul.hMul", "HAdd.hAdd"].contains(&show(c)) && self.cx.head_const(xs[2]) == Some(self.known.nat),
+                    _ => false,
+                };
+                if number {
+                    let w = self.cx.quiet(|c| c.whnf(e));
+                    if let Nat(n) = self.cx.n(w) { if self.cx.nats[n as usize].small().is_none_or(|n| n > 3000) { return true } }
+                }
+            }
+            self.cx.n(e).map(|x, _| { todo.push(x); x });
+        }
+        false
+    }
+    /// The telescope as written, with all codes taken.
+    pub fn plain_sig(&mut self, item: ItemId) -> Sig { self.sig_of(item, usize::MAX, true) }
+    /// most: the number of binders, for a row of the base.
+    fn sig_of(&mut self, item: ItemId, most: usize, native: bool) -> Sig {
+        let c = level::item_const(item).0;
+        let d = decl(c);
+        let own = level::own_levels(&mut self.cx, item);
+        let own = self.cx.levels(&own);
+        let t = self.cx.const_type(c, own);
+        let proof = self.cx.is_prop(t);
+        let bs = env().binders(d.ty);
+        let mut n = bs.len().min(most);
+        let aux = proof && is_aux_proof(c);
+        if aux { n = n.min(level::aux_arity(&mut self.cx, c)) }
+        let style = if proof && !aux && native { Style::Native } else { Style::Stored };
+        // a constructor's fields are stored, but for those of an inductive predicate or of a proposition of the base
+        let fields_from = match &d.kind {
+            Kind::Ctor { ind, params, .. } if !proof || most == usize::MAX && matches!(&decl(*ind).kind, Kind::Ind(i) if i.structure_like()) => *params,
+            _ => usize::MAX,
+        };
+        let explicit = bs.iter().any(|b| matches!(b.1, Bi::Implicit | Bi::Strict)) && self.apart(|s| s.large_number(t)).unwrap_or(true);
+        let (xs, r) = self.cx.open_pis(t, 1, n);
+        let record = matches!(&d.kind, Kind::Ctor { ind, .. } if matches!(&decl(*ind).kind, Kind::Ind(i) if i.structure_like()))
+            && (!proof || xs[fields_from.min(xs.len())..].iter().all(|&x| { let a = self.cx.local_type(x); self.cx.is_prop(a) }));
+        let room = (fields_from != usize::MAX && !proof).then(|| self.cx.sort_of(r));
+        let flat = if most == usize::MAX { Style::Flat } else { Style::Stored };
+        let mut params: Vec<Param> = vec![];
+        let mut taken: Set<String> = level::level_params(item).into_iter().collect();
+        let mut k = 0;
+        for (i, &x) in xs.iter().enumerate() {
+            let a = self.cx.local_type(x);
+            let (raw, bi) = (show(bs[i].0), bs[i].1);
+            let mode = match bi { Bi::Explicit => Mode::Explicit, Bi::Inst => Mode::Inst, _ if explicit => Mode::Explicit, _ => Mode::Implicit };
+            let kind = match self.family(a) {
+                Some((arity, l)) if !self.cx.is_zero(l) && i < fields_from => PK::Type { arity },
+                Some(_) => PK::Data,
+                None => if self.cx.is_prop(a) { PK::Proof(if i >= fields_from { self.field_shape(a, room, record) } else { self.shape_of(a, if style == Style::Stored { flat } else { style }, bi == Bi::Inst) }) } else { PK::Data },
+            };
+            let plain = raw.is_empty() || raw.starts_with('_') || raw.starts_with("inst") || raw == "[anonymous]";
+            let mut name = if !plain { names().param(raw) } else if mode == Mode::Inst { k += 1; names().param(&format!("i{k}")) } else { names().param(if matches!(kind, PK::Proof(_)) { "h" } else { "a" }) };
+            while !taken.insert(name.clone()) { name = names().param(&format!("{name}'")) }
+            params.push(Param { name, mode, kind, code: String::new(), code_mode: Mode::Inst, coded: None });
+        }
+        for p in &mut params {
+            if let PK::Type { .. } = p.kind {
+                let mut name = names().param(&format!("c{}", p.name));
+                while !taken.insert(name.clone()) { name = names().param(&format!("{name}'")) }
+                p.code = name;
+            }
+        }
+        let res = if proof { Res::Proof(self.shape_of(r, if aux { flat } else { style }, false)) }
+            else if let Sort(l) = self.cx.n(r) { if self.cx.is_zero(l) { Res::Pred } else { Res::Former } } else { Res::Data };
+        let all: Vec<bool> = params.iter().map(|p| matches!(p.kind, PK::Type { .. })).collect();
+        Sig { params, res, takes: all.clone(), coded_takes: all, form: res == Res::Pred, forms: vec![] }
+    }
+    fn make_sig(&mut self, item: ItemId) -> Sig {
+        let c = level::item_const(item).0;
+        let mut s = self.plain_sig(item);
+        if let Some(row) = crate::base::row(item, "main") {
+            if row.binders.len() > s.params.len() { crate::fail!("base", "{} has {} binders", show(c), s.params.len()) }
+            s = self.sig_of(item, row.binders.len(), row.native);
+            let coded = crate::base::row(item, "coded");
+            for (i, b) in row.binders.iter().enumerate() {
+                let p = &mut s.params[i];
+                (p.mode, p.name) = (b.0, b.1.clone());
+                s.takes[i] = b.2.is_some();
+                let cb = coded.and_then(|r| r.binders.get(i)).and_then(|b| b.2.as_ref());
+                s.coded_takes[i] = cb.is_some();
+                if let Some(x) = b.2.as_ref() { (p.code_mode, p.code) = x.clone() }
+                p.coded = coded.and_then(|r| r.binders.get(i)).cloned();
+                if let (PK::Proof(_), false) = (p.kind, row.native) { p.kind = PK::Proof(EL) }
+            }
+            if let (Res::Proof(_), false) = (s.res, row.native) { s.res = Res::Proof(EL) }
+            s.form = crate::base::row(item, "form").is_some();
+            return s;
+        }
+        match decl(c).kind {
+            Kind::Ind(_) | Kind::Ctor { .. } | Kind::Rec(_) => crate::ind::takes(self, item, &mut s),
+            Kind::Thm(_) | Kind::Def(..) | Kind::Opaque(_) => {
+                if matches!(s.res, Res::Proof(_)) && !takes_by_proof(c) { return s }
+                // where the body can't be translated, all codes are taken
+                if let Ok((a, b)) = attempt(|| self.body_takes(item, &s)) { (s.takes, s.coded_takes) = (a, b) }
+            }
+            _ => {}
+        }
+        s
+    }
 }

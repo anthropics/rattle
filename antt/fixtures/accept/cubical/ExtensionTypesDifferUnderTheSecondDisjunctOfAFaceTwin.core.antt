@@ -1,9 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The same face, its disjuncts written the other way round, with the same component (docs/kernel/theory.md, P4.q).
--- Twin of reject/cubical/ExtensionTypesDifferUnderTheSecondDisjunctOfAFace.core.antt.
+-- The two systems are compared "extensionally on the cover at `A`" (docs/kernel/extension-types.md §3), A being the family
+-- THERE: under i = 0 ∧ j = 0 the family P @ i is X → X, where f and λ x. f x are equal by η. At a generic i it is no
+-- function type, and f would not even be an element of it.
 
-good : (A : Type 0) (x : A) (p q : Path A x x) →
-  Ext (i j. A) [i = 0 ∨ j = 0 ↦ p @ i] → Ext (i j. A) [j = 0 ∨ i = 0 ↦ p @ i]
-good = λ A x p q e. e
+ok : (X : Type 0) (P : Path (Type 0) (X → X) (X → X)) (f : X → X)
+  → Ext (i j. P @ i) [i = 0 ∧ j = 0 ↦ f] → Ext (i j. P @ i) [i = 0 ∧ j = 0 ↦ λ x. f x]
+ok = λ X P f s. s

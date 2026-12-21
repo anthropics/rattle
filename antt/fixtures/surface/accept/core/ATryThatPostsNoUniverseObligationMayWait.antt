@@ -1,31 +1,53 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The scrutinee's `both g nat1 r` solves `{X}` by `?C → ℕ`, at a comparison of two values (`Box`'s argument, at `Type 0`). That
--- solution, which still mentions `?C`, posts no universe obligation. A try that has posted a constraint may not wait, so with one posted the `elim`'s refusal for
--- its motive would stand (`CannotInfer`). As nothing is posted, the try is dropped, and the `elim` waits for the later argument, which decides `{B}`.
--- `t'`, with `{C}` written, is the control. The twin of ATryThatHasMadeSomethingWaits.
+-- Nothing but the tuple patterns says what `{G}` is. At the outermost application's end, where nothing else can
+-- decide it any more, a pattern says that it is a `×` type with as many components, and their types are decided by their uses.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Box (A : Type 0) : Type 0 where
-  box : A → Box A
+abbrev plus : ℕ → ℕ → ℕ
+plus a b = a
 
-abbrev g : {C : Type 0} → Box (C → ℕ)
-g = box (λ c. zero)
+abbrev both : {G : Type 0} → (G → ℕ) → (G → ℕ) → ℕ
+both f g = zero
 
-abbrev nat1 : Box (ℕ → ℕ)
-nat1 = box (λ n. n)
+abbrev app : {A : Type 0} → (A → ℕ) → A → ℕ
+app f a = f a
 
-abbrev both : {X : Type 0} → Box X → Box X → ℕ → ℕ
-both a b n = n
+abbrev two : ℕ
+two = both (λ (x, y). x) (λ (x, y). suc y)
 
-abbrev ap'' : {A B : Type 0} (f : A → B) → B → ℕ
-ap'' f b = zero
+abbrev three : ℕ
+three = both (λ (x, y, z). plus x z) (λ (x, y, z). y)
 
-abbrev t : ℕ
-t = ap'' (λ (r : ℕ). elim (both g nat1 r) [ zero ↦ zero | suc n ↦ n ]) zero
+abbrev nested : ℕ
+nested = both (λ ((x, y), z). plus x z) (λ ((x, y), z). y)
 
-abbrev t' : ℕ
-t' = ap'' (λ (r : ℕ). elim (both (g {C = ℕ}) nat1 r) [ zero ↦ zero | suc n ↦ n ]) zero
+abbrev a-let-pattern : ℕ
+a-let-pattern = both (λ q. let (x, y) = q in x) (λ (x, y). suc y)
+
+-- outside every application nothing waits
+abbrev at-once : ℕ
+at-once = let f : _ → ℕ = λ (x, y). plus x y in f (zero, zero)
+
+-- the inner pattern waits for its own call's later argument, also while the outer one is refined
+abbrev an-inner-one-waits : ℕ × ℕ → ℕ
+an-inner-one-waits q = both (λ (x, y). app (λ (u, v). u) q) (λ (x, y). plus x y)
+
+-- the unifier's part by itself: `y : ?B p.0` for the pair's unseen variable `p`, and `?B p.0 ≟ ℕ` is solved
+abbrev written-as-blanks : ℕ
+written-as-blanks = both {G = _ × _} (λ (x, y). x) (λ (x, y). suc y)
+
+abbrev R : Type 0
+R = record { x : ℕ }
+
+-- the tuple `(s, n)`, which gives the type of the record's pattern, waited in the `let` outside the call
+abbrev a_tuple_further_out : R → ℕ → ℕ
+a_tuple_further_out s n = let p : _ = (s, n) in app (λ (record { x = c }, a). c) p
+
+-- here the λ bound to `h` gives that type, and it waited outside the call too
+abbrev a_lambda_further_out : R → ℕ → ℕ
+a_lambda_further_out s n =
+    let h : _ → _ = λ record { x = y }. s in app (λ (record { x = c }, a). c) (h s, n)

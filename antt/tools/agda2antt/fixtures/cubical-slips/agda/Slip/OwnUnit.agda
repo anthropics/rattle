@@ -2,31 +2,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 {-# OPTIONS --cubical --guardedness #-}
-module Slip.OwnUnit where
+module Slip.Pointwise where
 
 open import Cubical.Foundations.Prelude
-open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
-import Cubical.Data.Unit.Base as U
+open import Cubical.Data.Nat.Base
+open import Slip.PointwiseDep
 
--- This module's own Unit, with a level as antt's built-in one has and with two elements, and
--- its 'tt', beside Agda's unit type, for which the converter writes antt's 'Unit' and 'tt'.
-data Unit {ℓ : Level} : Type ℓ where
-  tt : Unit
-  tt2 : Unit
+five : ℕ → ℕ
+five n = f.pointwise n
 
-g : Unit {ℓ-zero} → ℕ
-g tt = zero
-g tt2 = suc zero
+gg : ℕ → ℕ
+gg zero = five zero
+gg (suc n) = n
 
-c : U.Unit
-c = U.tt
+-- A path between functions given by clauses on the function's argument: the converter makes a
+-- private definition that takes the argument before the dimension, for which 'f-pointwise' is
+-- the first name it would take; the imported 'f.pointwise' is spelled so.
+f : gg ≡ gg
+f i zero = five zero
+f i (suc n) = n
 
-conv : U.Unit → Unit {ℓ-zero}
-conv u = tt2
+test-f : f i0 zero ≡ suc (suc (suc (suc (suc zero))))
+test-f = refl
 
--- Agda's unit type has η, and the own type has not.
-test-η : (x : U.Unit) → x ≡ U.tt
-test-η x = refl
+-- A use of the import that is emitted after the helper's declaration.
+use : ℕ
+use = f.pointwise zero
 
-test-g : g (conv c) ≡ suc zero
-test-g = refl
+test-use : use ≡ suc (suc (suc (suc (suc zero))))
+test-use = refl

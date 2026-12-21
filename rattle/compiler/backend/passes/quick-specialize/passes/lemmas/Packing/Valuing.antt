@@ -1,279 +1,458 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An assignment, and the move into a variable that may follow it.
+-- All that is written follows what the listing spells, by induction on the writing.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Order use arms_begin
+from Rattle.specializer_passes.specs.Lemmas.Packing.Acting use packed_act, packed_gap
+from Rattle.specializer_passes.specs.Lemmas.Packing.Enclosing use
+    PackedArms, loop_lands, one_more_arm, only_arm, packed_abort, packed_arm, packed_block,
+    packed_cond, packed_exit, packed_fault, packed_loop, packed_return, packed_storage,
+    packed_switch
 from Rattle.specializer_passes.specs.Lemmas.Packing.Packed use
-    Ends, Packed, Scope, both_keep_to, over_is_no_set
-from Rattle.specializer_passes.specs.Lemmas.Packing.State use
-    InStep, IsPacking, both_write, new_side, old_side, set_next, widened
+    CanLeave, Packed, Scope, can_leave_earlier, can_leave_inside, in_turn, inside, lands_later,
+    nothing_left, targets_of
+from Rattle.specializer_passes.specs.Lemmas.Packing.Rows use is_inside
+from Rattle.specializer_passes.specs.Lemmas.Packing.State use IsPacking
+from Rattle.specializer_passes.specs.Lemmas.Packing.Valuing use Step
 from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
 use Rattle.specializer_passes.specs.Packing as New
 from Rattle.specializer_passes.specs.Packing use
-    HasHome, IsSetNext, MayShare, Packing, gives_value, new_context, no_home
-from Rattle.specializer_rules.specs.Following use Side, run
-from Rattle.specializer_rules.specs.Lemmas.Alike.Inverting use acts_by, body_in_order, goes_from
-from Rattle.specializer_rules.specs.Lemmas.Alike.Rows use IsPlain
-from Rattle.specializer_rules.specs.Lemmas.Sharing use both_run, value_is_confined
-from Rattle.specializer_rules.specs.Lemmas.Steps use fits_alike
-from Rattle.specializer_rules.specs.Source use StartsWith, a_statement, an_idle_row
-from RattleDenotation.Context use concrete, gives
-from RattleDenotation.Denotation use
-    Flow, and_then, finish_with, normally, reserving, run_rvalue, run_statement
-from RattleDenotation.Expressions use Locals, evaluate, update
-from RattleDenotation.Operations use for_tables
-from RattleLanguage.Options use bind, is_some
+    IsAfter, IsOver, Packing, Packs, Writes, WritesArms, WritesOne
+from Rattle.specializer_rules.specs.Lemmas.Alike.Inverting use
+    acts_by, arms_in_order, body_in_order, goes_from, is_over
+from Rattle.specializer_rules.specs.Source use StartsWith, a_statement, an_idle_row, closes, opens
+from RattleDenotation.Coroutine use append
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Body, Local, Operand, Rvalue, Statement, skip, ◌⨾◌
-from RattleLanguage.Value use Value
-from RattleMirOptimizer.Copying use local_type
-from RattleMirOptimizer.Proofs.Copying.Agreement use update-same
-from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at, hides_fault
-from RattleMirOptimizer.Proofs.Hiding.Relation use Hides, KnowsValue, Relation, Secrets
-from RattleMirOptimizer.Proofs.Locals.Running use assign_faults
-from RattleMirOptimizer.Proofs.Locals.Simulation use Fits, finish_with-fits, run_assign
-from RattleMirOptimizer.Proofs.Promote.Assignments use accepts, finish_with-accepts
-from RattleMirOptimizer.Proofs.Promote.Matching use accepted_fits
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Setting
-from RattleMirOptimizer.Sleeping use body_keeps_to
-from RattleSpecializer.Code use Op, is_address
+from RattleLanguage.Syntax use Arms, Body, Statement, skip, ◌⨾◌
+from RattleLists.Elements use mapped_at
+from RattleSpecializer.Code use Instruction, Op, blank, is_address
 use RattleSpecializer.Meaning as Old
-from RattleSpecializer.Meaning use CanRun, Frame, HasType, Ready, also, at, local_of, variable
-from RattleTrees.Node use fault
-from RattleTrees.Proofs.Tree use bind_assoc, fault-bind, pure-bind
-from RattleTrees.Tree use node, pure, ◌>>=◌
+from RattleSpecializer.Meaning use CanRun, Ready, Target, also, at
 from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, false, false≢true, true, true≢false
-from std.List use [], ◌∷◌
+from native.List use get_or-eq_default, length
+from std.Bool use false, false≢true, true, true≢false
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use none, none-ne-some, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
-mod _ (side : Side) where
-  abbrev finishing : Locals → Local → Body → Value → Code Flow
-  finishing locals x rest value =
-      finish_with side.context side.types locals x value >>= and_then (run side rest)
-
-  runs_plainly : (it : Frame) (x : Local) (e : Rvalue) (rest : Body) (locals : Locals)
-      → IsPlain it e
-      → run side (Mir.assign x e ⨾ rest) locals ≡ (
-          run_rvalue side.context.declarations.target e (evaluate side.context locals e)
-          >>= finishing locals x rest)
-  runs_plainly _ x e rest locals plain =
-      (λ i.
-        reserving (is_some (plain.0 x i)) for_tables
-          (run_statement side.context side.types (Mir.assign x e) locals)
-        >>= and_then (run side rest))
-      ∙ bind_assoc _ _ _
-
-  finishes : (locals : Locals) (x : Local) (rest : Body) (value : Value)
-      → Fits side.context side.types x value
-      → finishing locals x rest value ≡ run side rest (update locals x value)
-  finishes locals x rest value fit =
-      ap (λ t. t >>= and_then (run side rest))
-        (finish_with-fits side.context side.types locals x value fit)
-      ∙ pure-bind (normally (update locals x value)) (and_then (run side rest))
-
-  refuses : (locals : Locals) (x : Local) (rest : Body) (value : Value)
-      → accepts side.context side.types x value ≡ false
-      → finishing locals x rest value ≡ node fault
-  refuses locals x rest value refused =
-      ap (λ t. t >>= and_then (run side rest))
-        (finish_with-accepts side.context side.types locals x value ∙ λ i.
-          cond (refused i) (pure (normally (update locals x value))) (node fault))
-      ∙ fault-bind _
-
-  moves_nothing : (locals : Locals) (x y : Local) (rest : Body)
-      → locals y ≡ none
-      → run side (Mir.assign x (Mir.operand (Mir.copy y)) ⨾ rest) locals ≡ node fault
-  moves_nothing locals x y rest unset =
-      ap (λ t. t >>= and_then (run side rest))
-        (assign_faults side.context side.types locals x (Mir.operand (Mir.copy y))
-          λ i. bind (unset i) gives)
-      ∙ fault-bind _
-
-  moves_wrongly : (locals : Locals) (x y : Local) (rest : Body) (value : Value)
-      → locals y ≡ some value
-      → accepts side.context side.types x value ≡ false
-      → run side (Mir.assign x (Mir.operand (Mir.copy y)) ⨾ rest) locals ≡ node fault
-  moves_wrongly locals x y rest value holds refused =
-      ap (λ t. t >>= and_then (run side rest))
-        (run_assign side.context side.types x (Mir.operand (Mir.copy y)) locals value
-          (record { is_given = λ i. bind (holds i) gives }))
-      ∙ refuses locals x rest value refused
-
-pub typed_as : (it : Frame) (x : Local) (term : ℕ)
-    → HasType it x term
-    → local_type it.context it.types x ≡ it.reading.value term
-typed_as it _ _ (_, found, (_, value, is, _, _)) =
-    (λ i. bind (found i) (concrete it.context)) ∙ is ∙ sym value
+from std.Option use none-ne-some
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
 mod _ (it : Packing) (is : IsPacking it) where
-  pub variable_is_alike : (number : ℕ)
-      → number < it.old.variable_count
-      → local_type (new_context it) it.types (variable it.old number)
-        ≡ local_type it.old.context it.old.types (variable it.old number)
-  variable_is_alike number within =
-      let (term, _, typed, new) = is.variables number within in
-      new ∙ sym (typed_as it.old _ term typed)
+  abbrev Spells : Scope it → (before : Ready) (from to : ℕ) → Body → (after : Ready) → Type 0
+  Spells scope = Old.Spells it.old scope.around
 
-  -- One instruction, and what follows it.
-  pub record Step (scope : Scope it) (before : Ready) (here to : ℕ) (new old : Body) (after : Ready)
-      : Type 1 where
-    pub can : CanRun it.old before here
-    pub is_inside : it.old.parameter_count ≤ here
-    pub is_over : New.IsOver it to
-    pub spelled : Old.Spells it.old scope.around (also here before) (suc here) to old after
-    pub rest : Packed it scope (also here before) (suc here) to new old after
+  past_is_blank : (here : ℕ) → length it.old.listing ≤ here → (at it.old here).op ≡ Op.nothing
+  past_is_blank _ past =
+      ap (λ (i : Instruction). i.op) (get_or-eq_default it.old.listing blank past)
 
-  mod _ {scope : Scope it} {before after : Ready} {here to : ℕ} {a b : Body}
-      (step : Step scope before here to a b after) where
-    abbrev local : Local
-    local = local_of it.old here
+  says_something : {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
+      → Old.Says it.old around before here next first after
+      → ¬ ((at it.old here).op ≡ Op.nothing)
+  says_something {here} (Old.acts act) idle = (acts_by it.old here Op.nothing idle act).2
+  says_something (Old.leaves (Old.exits own _ _)) idle = cc only (own, idle)
+  says_something (Old.leaves (Old.returns own _)) idle = cc only (own, idle)
+  says_something (Old.leaves (Old.aborts own)) idle = cc only (own, idle)
+  says_something (Old.leaves (Old.faults own)) idle = cc only (own, idle)
+  says_something (Old.allocates own _ _ _ _) idle = cc only (own, idle)
+  says_something (Old.encloses own _ _) idle = cc only (own, idle)
+  says_something (Old.repeats own _ _ _) idle = cc only (own, idle)
+  says_something (Old.tests own _ _ _ _ _) idle = cc only (own.0, idle)
+  says_something (Old.switches own _ _) idle = cc only (own.0, idle)
 
-    abbrev home : Local
-    home = it.homes.home here
+  stops_when_over : {around : List Target} {before after : Ready} {from to : ℕ} {body : Body}
+      → Old.Spells it.old around before from to body after
+      → IsOver it from
+      → to ≤ from
+  stops_when_over (Old.ends _) _ = omega
+  stops_when_over (Old.skips _ within _ _) (inr past) = absurd (omega (within, past))
+  stops_when_over {from} (Old.goes_on _ _ first _) (inr past) =
+      absurd (says_something first (past_is_blank from past))
+  stops_when_over {from} {to} spelled (inl closer) =
+      by_cases (ltb from to)
+        (λ p. absurd (true≢false (sym closer ∙ (goes_from spelled (grind_qf only p)).1)))
+        λ p. grind_qf only p
 
-    moves_next : (number : ℕ)
-        → IsSetNext it.old here number
-        → (rest : Body) × (b ≡ (
-              Mir.assign (variable it.old number) (Mir.operand (Mir.copy local)) ⨾ rest))
-    moves_next number (sets, same, source, small) =
-        let order = body_in_order step.spelled in
-        let early : suc here < to =
-          by_cases (eqb to (suc here))
-            (λ p.
-              let last : to ≡ suc here = grind_qf only p in
-              absurd (over_is_no_set it to step.is_over (ap (λ n. (at it.old n).op) last ∙ sets)))
-            λ p. grind_qf only (p, order) in
-        elim (goes_from step.spelled early).0 [
-          | an_idle_row (inl idle) _ _ ↦ absurd (cc only (idle, sets))
-          | an_idle_row (inr idle) _ _ ↦ absurd (false≢true (ap is_address (sym sets) ∙ idle.0))
-          | a_statement first rest next middle shape _ starts _ ↦
-              let act =
-                (subst
-                  (StartsWith it.old scope.around (also here before) (suc here) next first middle)
-                  sets starts).1.0 in
-              let (operand, made, _, given) = acts_by it.old (suc here) Op.set sets act in
-              let copied : operand ≡ Mir.copy local =
-                by_operand operand (subst (λ v. Old.IsOperand it.old v operand) source given) in
-              (rest,
-                shape
-                  ∙ ap (λ (s : Statement). s ⨾ rest)
-                      (made ∙ λ j. Mir.assign (variable it.old (same j)) (Mir.operand (copied j))))
+  begins_before : (here end : ℕ)
+      → here ≤ end
+      → IsOver it end
+      → closes (at it.old here).op ≡ false
+      → here < length it.old.listing
+      → here < end
+  begins_before here end order over goes_on inside =
+      by_cases (eqb here end)
+        (λ p.
+          let same : end ≡ here = grind_qf only p in
+          elim over [
+            | inl closer ↦
+                absurd (true≢false (sym closer ∙ ap (λ n. closes (at it.old n).op) same ∙ goes_on))
+            | inr past ↦ absurd (omega (past, same, inside))
+          ])
+        λ p. grind_qf only (p, order)
+
+  -- What the induction knows of a body's surroundings.
+  record IsPlaced (scope : Scope it) (targets : List ℕ) (from end : ℕ) : Type 0 where
+    has_targets : targets ≡ targets_of it scope
+    is_later : it.old.parameter_count ≤ from
+    over : IsOver it end
+    can_leave : CanLeave it scope end
+
+  abbrev Result :
+      Scope it → (before : Ready) (from to end : ℕ) (new old : Body) (after : Ready) → Type 1
+  Result scope before from to end new old after =
+      (to ≡ end) × Packed it scope before from end new old after
+
+  abbrev Rest : Scope it → (from to end : ℕ) (new : Body) (after : Ready) → Type 1
+  Rest scope from to end new after =
+      (middle : Ready) (old : Body)
+      → Spells scope middle from end old after
+      → Result scope middle from to end new old after
+
+  further_on : {scope : Scope it} {targets : List ℕ} {from end : ℕ} (next : ℕ)
+      → from ≤ next
+      → IsPlaced scope targets from end
+      → IsPlaced scope targets next end
+  further_on _ later placed = record {
+    has_targets = placed.has_targets;
+    is_later = omega (later, placed.is_later);
+    over = placed.over;
+    can_leave = placed.can_leave;
+  }
+
+  within : {scope : Scope it} {targets : List ℕ} {from end : ℕ} (start stop : ℕ) {op : Op}
+      → from ≤ start × stop ≤ end
+      → (at it.old stop).op ≡ op
+      → closes op ≡ true
+      → IsPlaced scope targets from end
+      → IsPlaced scope targets start stop
+  within _ stop order closed closer placed = record {
+    has_targets = placed.has_targets;
+    is_later = omega (order.0, placed.is_later);
+    over = inl (ap closes closed ∙ closer);
+    can_leave = can_leave_earlier it stop order.1 placed.can_leave;
+  }
+
+  comes_after : {to end next : ℕ} {op : Op}
+      → to ≡ end
+      → (at it.old end).op ≡ op
+      → closes op ≡ true
+      → IsAfter it to next
+      → next ≡ suc end
+  comes_after {end} same closed closer after =
+      let real = is_inside it.old end λ p. false≢true (ap closes (sym p ∙ closed) ∙ closer) in
+      after (omega (same, real)) ∙ ap suc same
+
+  mod _ {scope : Scope it} {targets : List ℕ} {after : Ready} {here to end : ℕ} (before : Ready)
+      (first : Body) {rest : Body} (placed : IsPlaced scope targets here end) (early : here < end)
+      (later : Rest scope (suc here) to end rest after) where
+    abbrev Whole : Body → Type 1
+    Whole old = Result scope before here to end (append first rest) old after
+
+    step_of : {old : Body}
+        → CanRun it.old before here
+        → Spells scope (also here before) (suc here) end old after
+        → Step it is scope before here end rest old after
+    step_of {old} can spelled = record {
+      can = can;
+      is_inside = placed.is_later;
+      is_over = placed.over;
+      spelled = spelled;
+      rest = (later _ old spelled).1;
+    }
+
+    mod _ (s : Statement) (more : Body) (next : ℕ) (middle : Ready)
+        (can : CanRun it.old before here) (spelled : Spells scope middle next end more after) where
+      leaving : (new old : Statement)
+          → (first ≡ (new ⨾ skip)) × (s ≡ old) × (next ≡ suc here)
+          → Packed it scope before here (suc here) (new ⨾ skip) (old ⨾ skip) middle
+          → Whole (s ⨾ more)
+      leaving _ _ (made, was, single) start =
+          let (same, packed) =
+            later middle more (subst (λ n. Spells scope middle n end more after) single spelled) in
+          rw (made, was) (same, in_turn it packed start)
+
+      by_op : (op : Op)
+          → (at it.old here).op ≡ op
+          → (closes op ≡ false) × (opens op ≡ false)
+          → Packs it here (targets_of it scope) op first
+          → StartsWith it.old scope.around before here next s middle op
+          → Whole (s ⨾ more)
+      by_op Op.storage _ kind _ = absurd (true≢false kind.1)
+      by_op Op.block _ kind _ = absurd (true≢false kind.1)
+      by_op Op.loop _ kind _ = absurd (true≢false kind.1)
+      by_op Op.switch _ kind _ = absurd (true≢false kind.1)
+      by_op Op.exit own _ packs = λ (single, (depth, there, was, found, among)).
+          let listed = mapped_at (λ (target : Target). target.0) scope.around depth found in
+          leaving _ _ (packs depth listed, was, single)
+            (packed_exit it is scope before middle here depth _ own found among
+              (can_leave_earlier it here (omega early) placed.can_leave))
+      by_op Op.return own _ packs = λ (single, (_, was, y)).
+          let (_, x, made) = packs in
+          leaving _ _ (made, was, single) (packed_return it is scope before middle here own can x y)
+      by_op (Op.abort kind) _ _ made = λ (single, was).
+          leaving _ _ (made, was, single) (packed_abort it is scope before middle here kind)
+      by_op Op.unreachable _ _ made = λ (single, was).
+          leaving _ _ (made, was, single) (packed_fault it is scope before middle here)
+      by_op op own _ packs = λ (single, (act, ready)).
+          let on = subst₂ (λ r n. Spells scope r n end more after) ready single spelled in
+          ((later _ more on).0,
+            packed_act it is (step_of can on) first
+              (subst (λ o. Packs it here (targets_of it scope) o first) (sym own) packs) act)
+
+    one_row : {old : Body}
+        → (closes (at it.old here).op ≡ false) × (opens (at it.old here).op ≡ false)
+        → Packs it here targets (at it.old here).op first
+        → Spells scope before here end old after
+        → Whole old
+    one_row {old} kind written spelled =
+        let packs =
+          subst (λ t. Packs it here t (at it.old here).op first) placed.has_targets written in
+        elim (goes_from spelled early).0 [
+          | an_idle_row idle can on ↦
+              ((later _ old on).0, packed_gap it is (step_of can on) first idle packs)
+          | a_statement s more next middle shape (_, can) starts on ↦
+              subst Whole (sym shape) (by_op s more next middle can on _ refl kind packs starts)
         ]
-      where
-        by_operand :
-            (operand : Operand) → Old.IsOperand it.old here operand → operand ≡ Mir.copy local
-        by_operand _ (Old.of_position _ _) = refl
-        by_operand _ (Old.of_constant own _ found _) =
-            let less : ltb here (2 ^ 31) ≡ true = grind_qf only small in
-            absurd (none-ne-some own (rw less at found))
 
-    abbrev After : Relation Flow Flow
-    After = Ends it scope to after
+  -- One statement with bodies, whichever way the listing spells it.
+  abbrev One : Scope it → (before : Ready) (here next end : ℕ) → Statement → Type 1
+  One scope before here next end new =
+      (old : Statement) (old_next : ℕ) (middle : Ready)
+      → old_next ≤ end
+      → CanRun it.old before here
+      → StartsWith it.old scope.around before here old_next old middle (at it.old here).op
+      → (next ≡ old_next)
+        × (here ≤ old_next)
+        × Packed it scope before here old_next (new ⨾ skip) (old ⨾ skip) middle
 
-    -- The instruction gives no value, so it has no home or the old side faults next.
-    pub after_no_value : (setting : Setting) (now : Secrets) (l m : Locals)
-        → gives_value (at it.old here).op ≡ false
-        → m local ≡ none
-        → (home ≡ no_home → InStep it (suc here) (also here before) now l m)
-        → Hides setting After now (run (new_side it) a l) (run (old_side it) b m)
-    after_no_value setting now l m idle unset next = elim (is.homes.each here) [
-      | inl nowhere ↦ (step.rest.follows setting).runs now l m (next nowhere)
-      | inr (inr own) ↦ absurd (true≢false (sym own.gives ∙ idle))
-      | inr (inl (number, _, _, shares)) ↦
-          let (rest, shape) = moves_next number (
-            set_next it.old it.variables here number (at it.old here).op shares.may
-              λ get. true≢false (ap gives_value (sym get) ∙ idle)) in
-          hides_at refl
-            (ap (λ body. run (old_side it) body m) shape
-              ∙ moves_nothing (old_side it) m _ local rest unset)
-            hides_fault
-    ]
+  starts_body : {targets : List ℕ} {here next : ℕ} {new : Statement}
+      → WritesOne it targets here next new
+      → (opens (at it.old here).op ≡ true) × (closes (at it.old here).op ≡ false)
+  starts_body (New.allocates own _ _ _ _) = (ap opens own, ap closes own)
+  starts_body (New.encloses own _ _) = (ap opens own, ap closes own)
+  starts_body (New.repeats own _ _) = (ap opens own, ap closes own)
+  starts_body (New.tests own _ _ _ _ _) = (ap opens own.0, ap closes own.0)
+  starts_body (New.switches own _ _) = (ap opens own.0, ap closes own.0)
 
-    mod _ (gives_one : gives_value (at it.old here).op ≡ true) (plain : it.homes.folds here ≡ false)
-        (no_copy : (at it.old here).op ≡ Op.get → ¬ (home ≡ variable it.old (at it.old here).c))
-        (housed : HasHome it here (local_type it.old.context it.old.types local)) where
-      written : (setting : Setting) (now : Secrets) (l m : Locals) (value : Value)
-          → InStep it here before now l m
-          → KnowsValue now.known value
-          → Fits (new_context it) it.types home value
-          → Hides setting After now
-              (finishing (new_side it) l home a value)
-              (run (old_side it) b (update m local value))
-      written setting now l m value h known fit =
-          hides_at (finishes (new_side it) l home a value fit) refl (
-            (step.rest.follows setting).runs now _ _ (
-              both_write it is h step.can step.is_inside value gives_one housed.0 no_copy known
-                plain))
+  address_opens_nothing : (op : Op) → is_address op ≡ true → opens op ≡ false
+  address_opens_nothing Op.field _ = refl
+  address_opens_nothing Op.element _ = refl
+  address_opens_nothing Op.further _ = refl
+  address_opens_nothing _ never = absurd (false≢true never)
 
-      both_finish : (setting : Setting) (now : Secrets) (l m : Locals) (value : Value)
-          → InStep it here before now l m
-          → KnowsValue now.known value
-          → Fits it.old.context it.old.types local value
-          → Hides setting After now
-              (finishing (new_side it) l home a value)
-              (run (old_side it) b (update m local value))
-      both_finish setting now l m value h known fit = elim housed.1 [
-        | inr typed ↦
-            written setting now l m value h known
-              (fits_alike (new_side it) (old_side it) home local value typed refl fit)
-        | inl (number, within, is_home, shares) ↦
-            let x = variable it.old number in
-            by_cases (accepts it.old.context it.old.types x value)
-              (λ accepted. written setting now l m value h known (
-                subst (λ y. Fits (new_context it) it.types y value) (sym is_home)
-                  (fits_alike (new_side it) (old_side it) x x value
-                    (variable_is_alike number within) refl
-                    (accepted_fits it.old.context it.old.types x value accepted))))
-              λ refused.
-                let (rest, shape) = moves_next number (
-                  set_next it.old it.variables here number (at it.old here).op shares.may λ get.
-                    let same : (at it.old here).c ≡ number =
-                      subst (MayShare it.old it.variables here number) get shares.may in
-                    no_copy get (is_home ∙ ap (variable it.old) (sym same))) in
-                hides_at refl
-                  (ap (λ body. run (old_side it) body (update m local value)) shape
-                    ∙ moves_wrongly (old_side it) _ x local rest value
-                        (update-same m local local value refl) refused)
-                  hides_fault
+  one_statement :
+      {scope : Scope it} {targets : List ℕ} {before after : Ready} {here next to end : ℕ}
+      {first : Statement} {rest old : Body}
+      → IsPlaced scope targets here end
+      → (opens (at it.old here).op ≡ true) × (closes (at it.old here).op ≡ false)
+      → One scope before here next end first
+      → (here ≤ next → Rest scope next to end rest after)
+      → Spells scope before here end old after
+      → Result scope before here to end (first ⨾ rest) old after
+  one_statement {scope} {before} {after} {here} {next} {to} {end} {first} {rest} placed kind one
+        later spelled =
+      let real = is_inside it.old here λ p. false≢true (ap opens (sym p) ∙ kind.0) in
+      let early = begins_before here end (body_in_order spelled) placed.over kind.1 real in
+      elim (goes_from spelled early).0 [
+        | an_idle_row (inl idle) _ _ ↦ absurd (false≢true (ap opens (sym idle) ∙ kind.0))
+        | an_idle_row (inr idle) _ _ ↦
+            absurd (true≢false (sym kind.0 ∙ address_opens_nothing _ idle.0))
+        | a_statement s more old_next middle shape (_, can) starts on ↦
+            let (same, order, start) = one s old_next middle (body_in_order on) can starts in
+            let (last, packed) =
+              later (omega (same, order)) middle more
+                (subst (λ n. Spells scope middle n end more after) (sym same) on) in
+            subst (λ old. Result scope before here to end (first ⨾ rest) old after) (sym shape)
+              (last,
+                in_turn it (subst (λ n. Packed it scope middle n end rest more after) same packed)
+                  start)
       ]
 
-      pub both_assign : (e f : Rvalue)
-          → IsPlain it.old e × IsPlain it.old f
-          → ((may : Bool) → body_keeps_to may (Mir.assign home e ⨾ skip) ≡ true)
-          → ((now : Secrets) (l m : Locals)
-              → InStep it here before now l m
-              → evaluate (new_context it) l e ≡ evaluate it.old.context m f)
-          → Packed it scope before here to (Mir.assign home e ⨾ a) (Mir.assign local f ⨾ b) after
-      both_assign e f (new_plain, old_plain) keeps alike = record {
-        follows = λ setting. record {
-          runs = λ now l m h.
-              let target = it.old.context.declarations.target in
-              hides_at
-                (runs_plainly (new_side it) it.old home e a l new_plain
-                  ∙ ap (λ t. t >>= finishing (new_side it) l home a)
-                      (new_plain.1 target _
-                        ∙ ap RattleDenotation.Denotation.run_action (alike now l m h)
-                        ∙ sym (old_plain.1 target _)))
-                (runs_plainly (old_side it) it.old local f b m old_plain)
-                (both_run
-                  (value_is_confined it.old.context it.old.types (Mir.assign local f) m now.known
-                    refl h.knows)
-                  _ _
-                  λ more value widens known.
-                    by_cases (accepts it.old.context it.old.types local value)
-                      (λ accepted.
-                        let fit = accepted_fits it.old.context it.old.types local value accepted in
-                        hides_at refl (finishes (old_side it) m local b value fit) (
-                          both_finish setting _ l m value (widened it more widens.keeps h)
-                            (known fit) fit))
-                      λ refused.
-                        hides_at refl (refuses (old_side it) m local b value refused) hides_fault);
-        };
-        keeps_to =
-            both_keep_to it step.rest (Mir.assign home e ⨾ skip) (Mir.assign local f ⨾ skip)
-              λ may _. keeps may;
-      }
+  has_an_arm :
+      {around : List Target} {before after : Ready} {start first count here end : ℕ} {arms : Arms}
+      → Old.SpellsArms it.old start around before first count here end arms after
+      → 0 < count
+  has_an_arm (Old.last_arm _ _ _ _) = omega
+  has_an_arm (Old.next_arm _ _ _ _) = omega
+
+  mutual
+    packed_body :
+        {targets : List ℕ} {from to : ℕ} {new : Body} (scope : Scope it) (end : ℕ) (after : Ready)
+        → Writes it targets from to new
+        → IsPlaced scope targets from end
+        → Rest scope from to end new after
+    packed_body scope end after (New.ends {here} over) placed before old spelled =
+        let last = stops_when_over spelled over in
+        let same : here ≡ end = omega (last, body_in_order spelled) in
+        let (empty, among) = is_over spelled last in
+        (same,
+          subst₂ (λ n body. Packed it scope before here n skip body after) same (sym empty)
+            (nothing_left it over among))
+    packed_body scope end after (New.acts {here} first kind listed packs rest) placed before old
+          spelled =
+        one_row before first placed
+          (begins_before here end (body_in_order spelled) placed.over kind.0 listed)
+          (packed_body scope end after rest (further_on (suc here) omega placed)) kind packs spelled
+    packed_body scope end after (New.goes_on {next} first rest) placed before old spelled =
+        one_statement placed (starts_body first) (packed_statement scope end before first placed)
+          (λ order. packed_body scope end after rest (further_on next order placed)) spelled
+
+    packed_statement :
+        {targets : List ℕ} {here next : ℕ} {new : Statement} (scope : Scope it) (end : ℕ)
+        (before : Ready)
+        → WritesOne it targets here next new
+        → IsPlaced scope targets here end
+        → One scope before here next end new
+    packed_statement scope end before (New.allocates {here} own typed housed body is_after) placed
+          old old_next middle order can starts =
+        let (stop, _, inner, was, types, spelled, (single, closed)) =
+          subst (StartsWith it.old scope.around before here old_next old middle) own starts in
+        let (same, packed) =
+          packed_body scope stop middle body
+            (within (suc here) stop (omega, omega (order, single)) closed.0 refl placed) _ inner
+            spelled in
+        rw (was, single) (comes_after same closed.0 refl is_after, omega (body_in_order spelled),
+            packed_storage it is scope before middle here stop own (can, placed.is_later)
+              (typed, housed) types closed packed)
+    packed_statement scope end before (New.encloses {here} own body is_after) placed old old_next
+          middle order _ starts =
+        let (stop, inner, was, spelled, (single, closed)) =
+          subst (StartsWith it.old scope.around before here old_next old middle) own starts in
+        let outer = within (suc here) stop (omega, omega (order, single)) closed.0 refl placed in
+        let (same, packed) =
+          packed_body (inside it scope (here, middle) (suc stop)) stop middle body
+            (record {
+              has_targets = ap (λ t. here ∷ t) outer.has_targets;
+              is_later = outer.is_later;
+              over = outer.over;
+              can_leave =
+                  can_leave_inside it (here, middle) (suc stop)
+                    (lands_later it middle (suc stop) stop omega) outer.can_leave;
+            })
+            before inner spelled in
+        rw (was, single) (comes_after same closed.0 refl is_after, omega (body_in_order spelled),
+            packed_block it is scope before middle here stop own closed packed)
+    packed_statement scope end before (New.repeats {here} own body is_after) placed old old_next
+          middle order _ starts =
+        let (stop, inner, head, was, (among, earlier), spelled, (single, closed)) =
+          subst (StartsWith it.old scope.around before here old_next old middle) own starts in
+        let outer = within (suc here) stop (omega, omega (order, single)) closed.0 refl placed in
+        let (same, packed) =
+          packed_body (inside it scope (here, head) (suc here)) stop head body
+            (record {
+              has_targets = ap (λ t. here ∷ t) outer.has_targets;
+              is_later = outer.is_later;
+              over = outer.over;
+              can_leave =
+                  can_leave_inside it (here, head) (suc here)
+                    (loop_lands it is scope before middle here stop head own closed earlier)
+                    outer.can_leave;
+            })
+            head inner spelled in
+        rw (was, single) (comes_after same closed.0 refl is_after, omega (body_in_order spelled),
+            packed_loop it is scope before middle here stop head own closed earlier among packed)
+    packed_statement scope end before
+          (New.tests {here} {second} {on_false} (own, zeroth) x one after_one two after_two) placed
+          old old_next middle order can starts =
+        elim (subst (StartsWith it.old scope.around before here old_next old middle) own starts) [
+          | inr keyed ↦ absurd (omega (keyed.0, zeroth))
+          | inl (_, _, between, stop, _, p, q, was, y, cases, a, b, (single, closed)) ↦
+              let low = body_in_order a in
+              let high = body_in_order b in
+              let first_place =
+                within (suc (suc here)) between (omega, omega (order, single, high)) cases.1.0 refl
+                  placed in
+              let (same, packed) = packed_body scope between middle one first_place before p a in
+              let resumes = comes_after same cases.1.0 refl after_one in
+              let second_place =
+                within second stop (omega (resumes, low), omega (order, single)) closed.0 refl
+                  placed in
+              let (also_same, also_packed) =
+                packed_body scope stop middle two second_place before q
+                  (subst (λ n. Spells scope before n stop q middle) (sym resumes) b) in
+              rw (was, single) (comes_after also_same closed.0 refl after_two, omega (low, high),
+                  packed_cond it is scope before middle here own stop can x y
+                    (packed_arm it is scope before middle here own stop (omega, omega high)
+                      first_place.over packed)
+                    (packed_arm it is scope before middle here own stop
+                      (omega (resumes, low), omega) second_place.over also_packed))
+        ]
+    packed_statement scope end before (New.switches {here} (own, keyed) x arms) placed old old_next
+          middle order can starts =
+        elim (subst (StartsWith it.old scope.around before here old_next old middle) own starts) [
+          | inl tested ↦ absurd (omega (tested.0, keyed))
+          | inr (_, stop, _, _, was, y, olds, single) ↦
+              let (same, packed) =
+                packed_arms scope end before middle here own arms olds refl refl omega
+                  (omega (order, single)) placed in
+              rw (was, single) (same, omega (arms_in_order olds),
+                  packed_switch it is scope before middle here own stop can x y packed)
+        ]
+
+    packed_arms :
+        {targets : List ℕ} {first count from next : ℕ} {news : Arms} (scope : Scope it) (end : ℕ)
+        (before after : Ready) (start : ℕ) (own : (at it.old start).op ≡ Op.switch)
+        → WritesArms it targets first count from next news
+        → {old_count here stop : ℕ} {olds : Arms}
+        → Old.SpellsArms it.old start scope.around before first old_count here stop olds after
+        → count ≡ old_count - 1
+        → from ≡ suc here
+        → start ≤ here
+        → stop ≤ end
+        → IsPlaced scope targets start end
+        → (next ≡ suc stop) × PackedArms it is scope before after start own stop news olds
+    packed_arms scope _ before after start own (New.last_arm {from} body is_after)
+          (Old.last_arm {end = stop} {body = old} _ _ spelled closed) _ begins later order placed =
+        let inner = within from stop (omega (begins, later), order) closed.0 refl placed in
+        let (same, packed) =
+          packed_body scope stop after body inner before old
+            (subst (λ n. Spells scope before n stop old after) (sym begins) spelled) in
+        (comes_after same closed.0 refl is_after,
+          only_arm it is scope before after start own stop (
+            packed_arm it is scope before after start own stop (omega (begins, later), omega)
+              inner.over packed))
+    packed_arms scope end before after start own
+          (New.next_arm {from} {body = new} {rest = news} listed body is_after rest)
+          (Old.next_arm {next} {end = stop} {keys} {body = old} {rest = olds} _
+            (found, fits)
+            spelled more)
+          counts begins later order placed =
+        let case = arms_begin it.old more in
+        let low = body_in_order spelled in
+        let high = arms_in_order more in
+        let inner =
+          within from next (omega (begins, later), omega (order, high)) case.0 refl placed in
+        let (same, packed) =
+          packed_body scope next after body inner before old
+            (subst (λ n. Spells scope before n next old after) (sym begins) spelled) in
+        let (last, others) =
+          packed_arms scope end before after start own rest more (omega counts)
+            (comes_after same case.0 refl is_after) (omega (later, low)) order placed in
+        (last,
+          rw (listed keys found fits) (
+            one_more_arm it is scope before after start own stop _
+              (packed_arm it is scope before after start own stop
+                (omega (begins, later), omega high) inner.over packed)
+              others))
+    packed_arms _ _ _ _ _ _ (New.last_arm _ _) (Old.next_arm _ _ _ more) counts _ _ _ _ =
+        absurd (omega (counts, has_an_arm more))
+    packed_arms _ _ _ _ _ _ (New.next_arm _ _ _ _) (Old.last_arm _ _ _ _) counts _ _ _ _ =
+        absurd (omega counts)
+
+  abbrev pub outermost : Scope it
+  outermost = record { around = []; resume = λ _. 0 }
+
+  pub packed_whole : {to : ℕ} {new old : Body} {before after : Ready}
+      → Writes it [] it.old.parameter_count to new
+      → Old.Spells it.old [] before it.old.parameter_count (length it.old.listing) old after
+      → (to ≡ length it.old.listing)
+        × Packed it outermost before it.old.parameter_count (length it.old.listing) new old after
+  packed_whole {old} {before} {after} written spelled =
+      packed_body outermost (length it.old.listing) after written
+        (record {
+          has_targets = refl;
+          is_later = omega;
+          over = inr omega;
+          can_leave = record { each = λ _ target never. absurd (none-ne-some target never) };
+        })
+        before old spelled

@@ -1,180 +1,177 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- MIR's rules for NaNs and for casts. The `ieee` library tests the arithmetic.
+-- Sizes, padding and niches.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌
-from RattleIeee.Float use binary32, binary64
-from RattleIntegers.Integer use negative, pos
-from RattleLanguage.Operators use
-    binary_value, cast_value, reinterpreted_value, rounded_value, saturated_value, truncated_value,
-    unary_value
-from RattleLanguage.Options use traverse
+from Prim.Native.Nat use ℕ
+from RattleIeee.Float use binary32
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use
+    byte_number, digits, overwrite, range, read_digits, read_provenance, to_list
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Layout.Scalars use int_layout
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Proofs.Sizes use AlignsByPowers, power_found
 from RattleLanguage.Syntax use
-    add, canonical, copy_sign, div, float, ge, i8, int, is_nan, maximum, maybe_nan, min, minimum,
-    ne, neg, strict, u128, u32, u64, u8, wrapping
-from RattleLanguage.Value use Value, bool, float, int, maybe_nan
+    Ty, TypeDefinition, array, bool, const_term, default_repr, int, maybe_nan, maybe_uninit, named,
+    non_null, raw_pointer, simd, u16, u32, u64, u8
+from RattleLanguage.Target use Target, x86_64
+from RattleLanguage.Types use
+    Declarations, a_const, array_of, concrete_type, instance_of, instantiate, no_args, scalar
+from RattleLanguage.Value use
+    Provenance, aggregate, int, maybe_nan, no_provenance, to_function, to_values
+from RattleLanguageTests.Targets use narrow, reversed, usual_limits
+from native.List use get_elem?
 from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Option use none, some
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
 
-abbrev f32 : (bits : ℕ) → Value
-f32 = float binary32
+abbrev pub enum : List (List Ty) → TypeDefinition
+enum variants = record {
+  generics = record { parameter_count = 0; terms = [] };
+  variants = variants;
+  repr = default_repr;
+  hides_niche = false;
+}
 
-abbrev f64 : (bits : ℕ) → Value
-f64 = float binary64
+abbrev pub struct : List Ty → TypeDefinition
+struct fields = enum [ fields ]
 
-abbrev one : Value
-one = f32 0x3f800000
+abbrev pub types : List TypeDefinition
+types = [
+  struct [ int u8, int u64, int u16 ],  -- 0
+  enum [ [], [ non_null ] ],  -- 1: Option<&T>
+  enum [ [], [ raw_pointer ] ],  -- 2: Option<*const T>
+  enum [ [], [ bool ] ],  -- 3: Option<bool>
+  enum [ [], [ named 3 ] ],  -- 4: Option<Option<bool>>
+  enum [ [], [ named 1 ] ],  -- 5: Option<Option<&T>>
+  enum [ [ int u32 ], [ int u64, non_null ] ],  -- 6
+  enum [],  -- 7
+  struct [ named 8 ],  -- 8
+  record (struct [ bool ]) { hides_niche = true },  -- 9: Cell<bool>
+  enum [ [], [ named 9 ] ],  -- 10: Option<Cell<bool>>
+]
 
-abbrev signaling_nan : Value
-signaling_nan = f32 0x7f800001
+abbrev pub declarations : Target → Declarations
+declarations target = record {
+  target = target;
+  limits = usual_limits;
+  types = get_elem? types;
+  impls = λ _. none;
+  any_trait = 0;
+  thread_locals = λ _. none;
+}
 
-abbrev bare_nan : Value
-bare_nan = maybe_nan binary32 none
+-- A type's size and alignment.
+abbrev measure : Target → Ty → Option (ℕ × ℕ)
+measure target ty =
+    bind (bind (concrete_type target [] ty) (layout_of (declarations target)))
+      λ layout. some (layout.size, layout.align)
 
-division_by_zero_is_infinite : binary_value (div strict) one (f32 0) ≡ some (f32 0x7f800000)
-division_by_zero_is_infinite = refl
+fields_are_padded : measure x86_64 (named 0) ≡ some (24, 8)
+fields_are_padded = refl
 
-making_a_nan_faults : binary_value (div strict) (f32 0) (f32 0) ≡ none
-making_a_nan_faults = refl
+null_is_a_niche : measure x86_64 (named 1) ≡ some (8, 8)
+null_is_a_niche = refl
 
-so_does_using_one : binary_value (add strict) one signaling_nan ≡ none
-so_does_using_one = refl
+words_can_be_32_bits : measure narrow (named 1) ≡ some (4, 4)
+words_can_be_32_bits = refl
 
-maybe_nan_makes_one :
-    binary_value (div strict) (maybe_nan binary32 (some 0)) (maybe_nan binary32 (some 0))
-    ≡ some bare_nan
-maybe_nan_makes_one = refl
+integers_can_be_less_aligned : measure narrow (named 0) ≡ some (16, 4)
+integers_can_be_less_aligned = refl
 
-a_maybe_nan_takes_a_float :
-    binary_value (add strict) signaling_nan (maybe_nan binary32 (some 0)) ≡ some bare_nan
-a_maybe_nan_takes_a_float = refl
+so_can_pointers : measure reversed (named 1) ≡ some (8, 2)
+so_can_pointers = refl
 
-formats_do_not_mix : binary_value (add strict) one (f64 0) ≡ none
-formats_do_not_mix = refl
+abbrev bytes_of_258 : Target → Option (List ℕ)
+bytes_of_258 target =
+    bind ((int_layout target u16).encode 0 (int u16 (pos 258)))
+      λ bytes. traverse byte_number (to_list 2 bytes)
 
-comparisons_are_total : binary_value ge signaling_nan one ≡ some (bool false)
-comparisons_are_total = refl
+byte_order : (bytes_of_258 x86_64 ≡ some [ 2, 1 ]) × (bytes_of_258 reversed ≡ some [ 1, 2 ])
+byte_order = (refl, refl)
 
-a_nan_differs_from_itself : binary_value ne bare_nan bare_nan ≡ some (bool true)
-a_nan_differs_from_itself = refl
+each_nan_gets_its_own_bits :
+    let pair = array_of (scalar (maybe_nan binary32)) 2 in
+    let value = aggregate pair 0 (to_values [ maybe_nan binary32 none, maybe_nan binary32 none ]) in
+    bind
+      (bind (layout_of (declarations x86_64) pair) λ layout. layout.encode 0xffc000027f800001 value)
+      (read_digits 8)
+    ≡ some 0xffc000027f800001
+each_nan_gets_its_own_bits = refl
 
-testing_for_a_nan :
-    traverse
-      (unary_value is_nan)
-      [ bare_nan, signaling_nan, maybe_nan binary32 (some 0), f32 0x7f800000 ]
-    ≡ some [ bool true, bool true, bool false, bool false ]
-testing_for_a_nan = refl
+a_small_constant_needs_no_target : (target : Target)
+    → instantiate
+        (declarations target)
+        (record { parameter_count = 0; terms = [ const_term 16 ] })
+        []
+      ≡ some [ some (a_const 16) ]
+a_small_constant_needs_no_target _ = refl
 
-negation_keeps_a_payload : unary_value neg signaling_nan ≡ some (f32 0xff800001)
-negation_keeps_a_payload = refl
+raw_pointers_need_a_tag : measure x86_64 (named 2) ≡ some (16, 8)
+raw_pointers_need_a_tag = refl
 
-a_float_has_every_pattern :
-    reinterpreted_value (float binary32) (int u32 (pos 0x7f800001)) ≡ some signaling_nan
-a_float_has_every_pattern = refl
+niches_nest : measure x86_64 (named 4) ≡ some (1, 1)
+niches_nest = refl
 
-a_maybe_nan_has_none : reinterpreted_value (int u32) (maybe_nan binary32 (some 0)) ≡ none
-a_maybe_nan_has_none = refl
+niches_run_out : measure x86_64 (named 5) ≡ some (16, 8)
+niches_run_out = refl
 
-an_integer_at_the_bound :
-    cast_value (float binary32) (int u32 (pos (2 ^ 24))) ≡ some (f32 0x4b800000)
-an_integer_at_the_bound = refl
+fields_fit_beside_a_niche : measure x86_64 (named 6) ≡ some (16, 8)
+fields_fit_beside_a_niche = refl
 
-an_exact_one_past_it_faults : cast_value (float binary32) (int u32 (pos (2 ^ 25))) ≡ none
-an_exact_one_past_it_faults = refl
+empty_enums_take_no_room : measure x86_64 (named 7) ≡ some (0, 1)
+empty_enums_take_no_room = refl
 
-a_whole_number : cast_value (int i8) (f32 0xc3000000) ≡ some (int i8 (negative 128))
-a_whole_number = refl
+arrays_repeat : measure x86_64 (array (named 0) 3) ≡ some (72, 8)
+arrays_repeat = refl
 
-a_fraction_faults : cast_value (int u8) (f32 0x3fc00000) ≡ none
-a_fraction_faults = refl
+empty_arrays_are_aligned : measure x86_64 (array (int u64) 0) ≡ some (0, 8)
+empty_arrays_are_aligned = refl
 
-so_does_negative_zero : cast_value (int u8) (f32 0x80000000) ≡ none
-so_does_negative_zero = refl
+a_vector_is_aligned_to_its_size : measure x86_64 (simd (int u32) 16) ≡ some (64, 64)
+a_vector_is_aligned_to_its_size = refl
 
-and_a_nan : cast_value (float binary64) signaling_nan ≡ none
-and_a_nan = refl
+however_many_lanes_it_has : measure x86_64 (simd (int u8) 8192) ≡ some (8192, 8192)
+however_many_lanes_it_has = refl
 
-a_subnormal_widens : cast_value (float binary64) (f32 1) ≡ some (f64 0x36a0000000000000)
-a_subnormal_widens = refl
+its_count_is_a_power_of_two : measure x86_64 (simd (int u32) 3) ≡ none
+its_count_is_a_power_of_two = refl
 
-an_infinity_narrows : cast_value (float binary32) (f64 0x7ff0000000000000) ≡ some (f32 0x7f800000)
-an_infinity_narrows = refl
+its_lanes_are_scalars : measure x86_64 (simd (named 0) 2) ≡ none
+its_lanes_are_scalars = refl
 
-a_tenth_does_not : cast_value (float binary32) (f64 0x3fb999999999999a) ≡ none
-a_tenth_does_not = refl
+maybe_uninit_keeps_alignment : measure x86_64 (maybe_uninit (int u64)) ≡ some (8, 8)
+maybe_uninit_keeps_alignment = refl
 
-but_it_rounds :
-    rounded_value strict (float binary32) (f64 0x3fb999999999999a) ≡ some (f32 0x3dcccccd)
-but_it_rounds = refl
+cells_hide_niches : measure x86_64 (named 10) ≡ some (2, 1)
+cells_hide_niches = refl
 
-rounding_forgets_a_nans_bits :
-    rounded_value strict (maybe_nan binary32) signaling_nan ≡ some bare_nan
-rounding_forgets_a_nans_bits = refl
+infinite_types_have_no_layout : measure x86_64 (named 8) ≡ none
+infinite_types_have_no_layout = refl
 
-but_never_invents_them : rounded_value strict (float binary32) bare_nan ≡ none
-but_never_invents_them = refl
+-- Half of a pointer to function 1, and half of one to `other` at the same address.
+abbrev spliced : (other : ℕ) → Provenance
+spliced other =
+    let pointer = λ (id : ℕ). digits 64 (to_function 64 (record { id = id; generic_args = [] })) in
+    read_provenance 8 (overwrite (range 0 4) (pointer 1) (pointer other))
 
-a_tie_rounds_to_even :
-    rounded_value strict (float binary32) (int u32 (pos (2 ^ 24 + 1))) ≡ some (f32 0x4b800000)
-a_tie_rounds_to_even = refl
+two_functions_do_not_mix : spliced 2 ≡ no_provenance
+two_functions_do_not_mix = refl
 
-truncating_drops_a_fraction : truncated_value (int i8) (f32 0xbfc00000) ≡ some (int i8 (negative 1))
-truncating_drops_a_fraction = refl
+x86_64_aligns_by_powers : AlignsByPowers x86_64
+x86_64_aligns_by_powers = record {
+  pointers = power_found 62 8 refl;
+  integers = power_found 62 16 refl;
+}
 
-even_just_below_zero : truncated_value (int u8) (f32 0xbf000000) ≡ some (int u8 (pos 0))
-even_just_below_zero = refl
+an_empty_array_of_never_has_a_value :
+    bind (layout_of (declarations x86_64) (array_of (instance_of 7 no_args) 0))
+      (λ it. some it.inhabited)
+    ≡ some true
+an_empty_array_of_never_has_a_value = refl
 
-but_does_not_saturate : truncated_value (int u64) (f32 0x7f800000) ≡ none
-but_does_not_saturate = refl
-
-or_take_a_nan : truncated_value (int u8) signaling_nan ≡ none
-or_take_a_nan = refl
-
-copying_a_sign : binary_value copy_sign signaling_nan (f32 0x80000000) ≡ some (f32 0xff800001)
-copying_a_sign = refl
-
-a_bare_nan_has_no_sign : binary_value copy_sign one bare_nan ≡ none
-a_bare_nan_has_no_sign = refl
-
-the_canonical_nan : unary_value canonical bare_nan ≡ some (f32 0x7fc00000)
-the_canonical_nan = refl
-
-floats_do_not_wrap : binary_value (add wrapping) one one ≡ none
-floats_do_not_wrap = refl
-
-min_ignores_a_nan : binary_value (min strict) signaling_nan one ≡ some one
-min_ignores_a_nan = refl
-
-of_two_zeros_it_gives_the_first : binary_value (min strict) (f32 0) (f32 0x80000000) ≡ some (f32 0)
-of_two_zeros_it_gives_the_first = refl
-
-minimum_keeps_a_nan : binary_value (minimum strict) one bare_nan ≡ some bare_nan
-minimum_keeps_a_nan = refl
-
-and_orders_the_zeros :
-    binary_value (minimum strict) (f32 0) (f32 0x80000000) ≡ some (f32 0x80000000)
-and_orders_the_zeros = refl
-
-as_maximum_does : binary_value (maximum strict) (f32 0x80000000) (f32 0) ≡ some (f32 0)
-as_maximum_does = refl
-
-the_greater_number : binary_value (maximum strict) one (f32 0) ≡ some one
-the_greater_number = refl
-
-an_infinity_saturates : saturated_value (int u8) (f32 0x7f800000) ≡ some (int u8 (pos 255))
-an_infinity_saturates = refl
-
-and_a_nan_gives_0 : saturated_value (int i8) bare_nan ≡ some (int i8 (pos 0))
-and_a_nan_gives_0 = refl
-
-truncating_to_128_bits :
-    truncated_value (int u128) (f32 0x7f000000) ≡ some (int u128 (pos (2 ^ 127)))
-truncating_to_128_bits = refl
-
-saturating_at_128_bits :
-    saturated_value (int u128) (f32 0x7f800000)
-    ≡ some (int u128 (pos 0xffffffffffffffffffffffffffffffff))
-saturating_at_128_bits = refl
+arguments_are_counted :
+    instantiate (declarations x86_64) (record { parameter_count = 1; terms = [] }) [] ≡ none
+arguments_are_counted = refl

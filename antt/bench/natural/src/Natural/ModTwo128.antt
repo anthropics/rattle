@@ -23,14 +23,14 @@ down : (n : ℕ) → cls zero ≡ cls (n + n)
 down zero = refl
 down (suc n) = down n ∙ step (n + n) ∙ ap (λ k. cls (suc k)) (sym (suc-add n n))
 
-chain : cls 0 ≡ cls 256
-chain = down 128
+chain : cls 0 ≡ cls 64
+chain = down 32
 
 chain-parity : ap parity chain ≡ refl
 unfolding chain down not-not
 chain-parity = refl
 
-odd-chain : cls 1 ≡ cls 257
+odd-chain : cls 1 ≡ cls 65
 unfolding shift
 odd-chain = ap shift chain
 

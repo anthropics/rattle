@@ -2,540 +2,464 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Lines {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Room {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Meaning use effect
-use Rattle.mid.types as mid-types
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.Checking.VersionedBlocks use
-    Passed-call, Passed-held, Passed-moved, Passed-renewed, Passed-same, in_rows, past_difference,
-    past_idle, past_load, past_row
+from Rattle.simplify.specs.Lemmas.Checking.Versioning use is_living, reg_is
+use Rattle.simplify.types as simplify-types
+from Rattle.simplify.types use motion-versions-plan-Fact as Fact
+from Rattle.versions_theory.specs.Lemmas.Room use
+    Decides-Sge, Decides-Slt, Decides-Uge, Decides-Ugt, Decides-Ule, Decides-Ult, NotAbove-above,
+    NotAbove-flip, above-Add, flip-Not, is_low, most-And, most-CountOnes, most-Load, most-Move,
+    most-Mul, most-Select, most-Set, most-Shr, most-Zext, room-Add, room-Move, room-Select,
+    room-spend, room-start
+from Rattle.versions_theory.specs.Versioned use flip, most, room, tested
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from RattleLemmas.Proofs.Tests use le_of_Passes-leb
+from RattleLemmas.Proofs.Tests use Passes-eqb_self, le_of_Passes-leb, true_of_Passes
+from RattleLemmas.Tests use Passes
+from native.Bool use eqb
+from native.List use set
+from std.Bool use not, true
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
+from std.Option use some-injective
 from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub motion-versions-check-lines-adds-loop-y-preserved :
-    goal.motion-versions-check-lines-adds-loop-y-preserved-goal
-motion-versions-check-lines-adds-loop-y-preserved known =
-    let y-loop = known.loop-y.invariant in
-    let y-holds = y-loop.holds in
-    let y-starts = y-loop.starts in
-    let y-stays = y-loop.stays in
-    loops.ranged_at (known.loop-y.y + 1) (first_of (grind_qf, grind usual)) (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let same_0 = sym (
-            bridge.element_is known.args.s.now.target.now.blocks known.args.s.now.block
-              known.element-s-target-blocks.value
-              (record {
-                insts = record { first = 0; len = 0 };
-                term = mid-types.Jump (record { id = 0 });
-              })
-              known.element-s-target-blocks.is) in
-          let same_1 = sym (
-            bridge.element_is known.args.s.now.target.now.insts known.loop-y.y
-              known.element-s-target-insts.value mid-types.Nop known.element-s-target-insts.is) in
-          bridge.but known.element-s-target-blocks.value (
-            simp (same_0, same_1)
-              ((rw
-                    ((simp (same_0, same_1) at
-                      (bridge.beside known.element-s-target-blocks.value
-                        known.step-alive.ensures.value.0)).0)
-                    ((simp (same_0, same_1) at
-                        (bridge.beside known.element-s-target-blocks.value y-holds)).0
-                      ).0,
-                  λ p up.
-                    ((simp (same_0, same_1) at
-                      (bridge.beside known.element-s-target-blocks.value y-holds)).0
-                    ).1
-                      p
-                      ((rw known.if-not-is_added.is at known.is_added.ensures.value) tt
-                        known.step-alive.result p
-                        ((simp (same_0, same_1) at
-                          (bridge.beside known.element-s-target-blocks.value
-                            known.step-alive.ensures.value)).0)
-                        up)),
-                refl));
-    })
+pub motion-versions-check-room-adds_in_room-returns :
+    goal.motion-versions-check-room-adds_in_room-returns-goal
+motion-versions-check-room-adds_in_room-returns known =
+    let m = known.in-Some.field-0 in
+    let s = known.args.space in
+    let (has, parts) = rw known.in-Some.is at known.sum-made.ensures.value in
+    let (turns, each, top) = (rw known.if-not-is_like.is at known.is_like.ensures.value) tt in
+    λ t x e.
+      rw (← some-injective _ x e, known.in-Bin.is, known.in-Add.is,
+          reg_is known.in-Bin.dst known.args.of known.if-id-id.is)
+        (room-Add _ known.in-Bin.s known.args.of m.of s.turns known.in-Bin.lhs known.in-Bin.rhs
+          s.each m.space.extra s.extra s.top m.part (rw (turns, each, top) at has) parts
+          (omega (le_of_Passes-leb _ _ t, known.if-id-id.is))
+          ((rw known.if-not-is_in_size.is at known.is_in_size.ensures.value) tt)
+          λ q. known.if-id-id-else-id-id.is (known.if-id-id.is ∙ sym q))
 
-pub motion-versions-check-lines-adds-returns : goal.motion-versions-check-lines-adds-returns-goal
-motion-versions-check-lines-adds-returns known =
-    let y-loop = known.loop-y.invariant in
-    let y-holds = y-loop.holds in
-    let y-starts = y-loop.starts in
-    let y-stays = y-loop.stays in
-    let same_0 = sym (
-      bridge.element_is known.args.s.now.target.now.blocks known.args.s.now.block
-        known.element-s-target-blocks.value
-        (record {
-          insts = record { first = 0; len = 0 };
-          term = mid-types.Jump (record { id = 0 });
-        })
-        known.element-s-target-blocks.is) in
-    let done : known.loop-y.y ≡ known.args.stop =
-      omega (y-stays let said = known.requires.2.0 in first_of (grind_qf, grind usual),
-        known.loop-y-test.is) in
-    bridge.but known.element-s-target-blocks.value (
-      simp (same_0, known.end-alive)
-        ((((simp (same_0, known.end-alive) at
-                (bridge.beside known.element-s-target-blocks.value y-holds)).0
-              ).0,
-            λ t.
-              rw done at
-                ((simp (same_0, known.end-alive) at
-                    (bridge.beside known.element-s-target-blocks.value y-holds)).0
-                  ).1),
-          refl))
+pub motion-versions-check-room-below_flip_at-returns :
+    goal.motion-versions-check-room-below_flip_at-returns-goal
+motion-versions-check-room-below_flip_at-returns known =
+    let it = known.in-Flip in
+    let made = known.in-Some.field-0 in
+    let (has, parts) = rw known.in-Some.is at known.sum-made.ensures.value in
+    let is_on =
+      bridge.element_is known.args.a.now.on known.args.k _ bridge.no known.element-a-on.is
+      ∙ known.if-not-on.is in
+    let is_flip =
+      bridge.element_is known.args.plan.now.facts (known.args.a.now.set.first + known.args.k) _
+        Fact.Nothing known.element-plan-facts.is
+      ∙ it.is in
+    let at =
+      is_living known.args.plan.now known.args.a.now known.args.k (flip it.dst it.of it.s)
+        known.requires.1 is_on (rw is_flip refl) in
+    λ fits.
+      NotAbove-flip _ known.args.k known.args.w it.s known.args.x known.args.high it.of made.of
+        made.space.turns made.space.each made.space.extra made.space.top made.part
+        (rw (← reg_is it.dst known.args.high known.if-id-id.is) at)
+        (known.is_width.ensures.value (rw known.if-not-is_width.is tt)) has
+        (rw (known.reg.ensures.value, known.reg-2.ensures.value) at parts) known.if-part-extra.is
+        (known.is_in_size.ensures.value fits)
 
-pub motion-versions-check-lines-both-loop-x-preserved :
-    goal.motion-versions-check-lines-both-loop-x-preserved-goal
-motion-versions-check-lines-both-loop-x-preserved known = elim known.if-not-is_idle.branch [
+pub motion-versions-check-room-below_sum-returns :
+    goal.motion-versions-check-room-below_sum-returns-goal
+motion-versions-check-room-below_sum-returns known = elim known.match-room.branch [
   | inl way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.blocks known.args.block.id
-          known.element-s-source-blocks.value
-          (record {
-            insts = record { first = 0; len = 0 };
-            term = mid-types.Jump (record { id = 0 });
-          })
-          known.element-s-source-blocks.is) in
-      let same_1 = sym (
-        bridge.element_is known.args.s.now.target.now.blocks known.args.s.now.block
-          known.element-s-target-blocks.value
-          (record {
-            insts = record { first = 0; len = 0 };
-            term = mid-types.Jump (record { id = 0 });
-          })
-          known.element-s-target-blocks.is) in
-      let s = known.args.s.now in
-      let near = known.requires.2.0 in
-      let (fits, passed) = rw way.in_ok-y.is at way.pass-y.ensures.value in
-      bridge.but known.element-s-source-blocks.value (
-        simp (same_0, same_1, known.y.is, known.x.is)
-          (rw (way.alive-is, way.y-is) (fits, grind usual, passed.1,
-                λ up.
-                  ((simp (same_0, same_1, known.y.is, known.x.is) at
-                      (bridge.beside known.element-s-source-blocks.value
-                        known.loop-x.invariant.3)).0)
-                    (past_row s known.requires.0 known.loop-x.alive way.borrow-pass.new
-                      known.args.block known.loop-x.x known.loop-x.y way.in_ok-y.field-0
-                      known.args.stop near
-                      ((simp (same_0, same_1, known.y.is, known.x.is) at
-                        (bridge.beside known.element-s-source-blocks.value known.loop-x-test.is)).0)
-                      passed up)),
+      let s = way.in-Some.field-0 in
+      let (k, at) = (rw known.if-not-finds.is at known.finds.ensures.value) tt _ std.Path.refl in
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (λ t.
+              NotAbove-above _ k known.args.w known.args.x known.args.high s.turns s.each s.extra
+                s.top at (rw way.in-Some.is at known.room.ensures.value)
+                (way.is_in_width.ensures.value t),
             refl))
-  | inr way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.blocks known.args.block.id
-          known.element-s-source-blocks.value
-          (record {
-            insts = record { first = 0; len = 0 };
-            term = mid-types.Jump (record { id = 0 });
-          })
-          known.element-s-source-blocks.is) in
-      let same_1 = sym (
-        bridge.element_is known.args.s.now.target.now.blocks known.args.s.now.block
-          known.element-s-target-blocks.value
-          (record {
-            insts = record { first = 0; len = 0 };
-            term = mid-types.Jump (record { id = 0 });
-          })
-          known.element-s-target-blocks.is) in
-      let s = known.args.s.now in
-      let near = known.requires.2.0 in
-      bridge.but known.element-s-source-blocks.value (
-        simp (same_0, same_1, known.y.is, known.x.is)
-          (rw (way.alive-is, way.y-is)
-              ((simp (same_0, same_1, known.y.is, known.x.is) at
-                  (bridge.beside known.element-s-source-blocks.value known.loop-x.invariant.0)).0,
-                grind usual,
-                (simp (same_0, same_1, known.y.is, known.x.is) at
-                  (bridge.beside known.element-s-source-blocks.value known.loop-x.invariant.2)).0,
-                λ up.
-                  ((simp (same_0, same_1, known.y.is, known.x.is) at
-                      (bridge.beside known.element-s-source-blocks.value
-                        known.loop-x.invariant.3)).0)
-                    (past_idle s known.requires.0 known.loop-x.alive known.args.block known.loop-x.x
-                      known.loop-x.y near
-                      ((simp (same_0, same_1, known.y.is, known.x.is) at
-                        (bridge.beside known.element-s-source-blocks.value known.loop-x-test.is)).0)
-                      (known.is_idle.ensures.value (rw way.if-not-is_idle.is tt)) up)),
-            refl))
-]
-
-pub motion-versions-check-lines-both-returns : goal.motion-versions-check-lines-both-returns-goal
-motion-versions-check-lines-both-returns known = elim known.if-y-stop-2.branch [
-  | inl way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.blocks known.args.block.id
-          known.element-s-source-blocks.value
-          (record {
-            insts = record { first = 0; len = 0 };
-            term = mid-types.Jump (record { id = 0 });
-          })
-          known.element-s-source-blocks.is) in
-      let same_1 = sym (
-        bridge.element_is known.args.s.now.target.now.blocks known.args.s.now.block
-          known.element-s-target-blocks.value
-          (record {
-            insts = record { first = 0; len = 0 };
-            term = mid-types.Jump (record { id = 0 });
-          })
-          known.element-s-target-blocks.is) in
-      let same_4 = (way).value-is in
-      let i =
-        (simp (same_0, same_1, known.y.is, known.end-alive, same_4) at
-          (bridge.beside known.element-s-source-blocks.value known.loop-x.invariant)).0 in
-      bridge.but known.element-s-source-blocks.value (
-        simp (same_0, same_1, known.y.is, known.end-alive, same_4)
-          ((i.0, rw way.if-y-stop-2.is at i.3), refl))
   | inr way ↦
       first_of
         (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 ]
 
-pub motion-versions-check-lines-is_added-in_bounds-s-target-insts :
-    goal.motion-versions-check-lines-is_added-in_bounds-s-target-insts-goal
-motion-versions-check-lines-is_added-in_bounds-s-target-insts known =
-    let r = known.requires in omega (in_rows known.args.s.now r.0 _ _ r.2 r.3, r.0.1.0.insts)
-
-pub motion-versions-check-lines-is_added-returns :
-    goal.motion-versions-check-lines-is_added-returns-goal
-motion-versions-check-lines-is_added-returns known = elim known.after-match-inst.branch [
-  | inl way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.target.now.insts known.args.y
-          known.element-s-target-insts.value mid-types.Nop known.element-s-target-insts.is) in
-      let r = known.requires in
-      bridge.but known.element-s-target-insts.value (
-        simp (same_0, way.value-is)
-          (λ t a p.
-              past_load known.args.s.now r.0 known.args.alive.now a p known.args.y known.args.stop
-                way.in-Load.w way.in-Load.dst way.in-Load.addr r.3 r.2
-                ((simp (same_0, way.value-is) at
-                  (bridge.beside known.element-s-target-insts.value way.in-Load.is)).0)
-                way.if-id-nregs.is (way.finds.ensures.value t),
-            refl))
-  | inr (inl way) ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.target.now.insts known.args.y
-          known.element-s-target-insts.value mid-types.Nop known.element-s-target-insts.is) in
-      let r = known.requires in
-      bridge.but known.element-s-target-insts.value (
-        simp (same_0, way.value-is)
-          (λ t a p.
-              past_difference known.args.s.now r.0 known.args.alive.now a p known.args.y
-                known.args.stop way.in-Bin.dst way.in-Bin.lhs way.in-Bin.rhs r.3 r.2
-                ((rw way.if-is_difference.is at (
-                    (simp (same_0, way.value-is) at
-                      (bridge.beside known.element-s-target-insts.value
-                        way.is_difference.ensures.value)).0))
-                  tt)
-                (le_of_Passes-leb _ _ t),
-            refl))
-  | inr (inr way) ↦ elim way.after-match-inst-2.branch [
+pub motion-versions-check-room-bounds-returns : goal.motion-versions-check-room-bounds-returns-goal
+motion-versions-check-room-bounds-returns known = elim known.after-match-inst.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            rw (← some-injective _ x e, way.in-Move.is,
+                reg_is way.in-Move.dst known.args.of way.if-id-id.is)
+              (most-Move _ known.args.of way.in-Move.src known.args.top
+                (way.is_under.ensures.value t)),
+          refl))
+  | inr (inl way) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            rw (← some-injective _ x e, way.in-Load.is,
+                reg_is way.in-Load.dst known.args.of way.if-id-id-in-Load.is)
+              (most-Load _ way.in-Load.w known.args.of way.in-Load.addr known.args.top
+                (way.covers.ensures.value t)),
+          refl))
+  | inr (inr (inl way)) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            rw (← some-injective _ x e, way.in-Zext.is,
+                reg_is way.in-Zext.dst known.args.of way.if-id-id-in-Zext.is)
+              (most-Zext _ way.in-Zext.from known.args.of way.in-Zext.src known.args.top
+                (way.covers-then-id-id.ensures.value t)),
+          refl))
+  | inr (inr (inr (inl way))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            rw (← some-injective _ x e, way.in-Set.is,
+                reg_is way.in-Set.dst known.args.of way.if-id-id-in-Set.is)
+              (most-Set _ way.in-Set.test known.args.of known.args.top (le_of_Passes-leb _ _ t)),
+          refl))
+  | inr (inr (inr (inr (inl way)))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            let (one, other) = way.are_under.ensures.value t in
+            rw (← some-injective _ x e, way.in-Select.is,
+                reg_is way.in-Select.dst known.args.of way.if-id-id-in-Select.is)
+              (most-Select _ way.in-Select.test known.args.of way.in-Select.yes way.in-Select.no
+                known.args.top one other),
+          refl))
+  | inr (inr (inr (inr (inr (inl way))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            rw (← some-injective _ x e, way.in-Bin.is, way.in-And.is,
+                reg_is way.in-Bin.dst known.args.of way.if-id-id-in-And.is)
+              (most-And _ way.in-Bin.s known.args.of way.in-Bin.lhs way.in-Bin.rhs known.args.top
+                (way.is_under-then-id-id.ensures.value t)),
+          refl))
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            let (few, wide) = way.covers_shifted.ensures.value t in
+            rw (← some-injective _ x e, way.in-Bin.is, way.in-Shr.is, way.in-Imm.is,
+                reg_is way.in-Bin.dst known.args.of way.if-id-id-in-Imm.is)
+              (most-Shr _ way.in-Bin.s known.args.of way.in-Bin.lhs way.in-Imm.bits known.args.top
+                few wide),
+          refl))
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            rw (← some-injective _ x e, way.in-Un.is, way.in-CountOnes.is,
+                reg_is way.in-Un.dst known.args.of way.if-id-id-in-CountOnes.is)
+              (most-CountOnes _ way.in-Un.s known.args.of way.in-Un.src known.args.top
+                (le_of_Passes-leb _ _ t)),
+          refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr way))))))) ↦ elim way.match-inst.branch [
     | inl way_2 ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
-    | inr (inl way_2) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr (inr way_2) ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ]
-]
-
-pub motion-versions-check-lines-new_taker-in_bounds-s-target-insts :
-    goal.motion-versions-check-lines-new_taker-in_bounds-s-target-insts-goal
-motion-versions-check-lines-new_taker-in_bounds-s-target-insts known =
-    let l = known.requires.0 in
-    omega
-      (in_rows known.args.s.now l known.args.row _ known.requires.1 (omega known.if-row-stop.is),
-        l.1.0.insts)
-
-pub motion-versions-check-lines-pass-in_bounds-s-target-insts :
-    goal.motion-versions-check-lines-pass-in_bounds-s-target-insts-goal
-motion-versions-check-lines-pass-in_bounds-s-target-insts known =
-    let same_0 = sym (
-      bridge.element_is known.args.s.now.source.now.insts known.args.x
-        known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-    let l = known.requires.0 in
-    bridge.but known.element-s-source-insts.value (
-      simp same_0
-        (omega (in_rows known.args.s.now l known.args.y _ known.requires.4 known.requires.3,
-            l.1.0.insts),
-          refl))
-
-pub motion-versions-check-lines-pass-returns-in-Some :
-    goal.motion-versions-check-lines-pass-returns-in-Some-goal
-motion-versions-check-lines-pass-returns-in-Some known =
-    let same_0 = sym (
-      bridge.element_is known.args.s.now.source.now.insts known.args.x
-        known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.s.now.target.now.insts known.args.y
-        known.element-s-target-insts.value mid-types.Nop known.element-s-target-insts.is) in
-    let r = known.requires in
-    bridge.but known.element-s-source-insts.value (
-      simp (same_0, same_1, known.end-alive)
-        ((rw
-              ((simp (same_0, same_1, known.end-alive) at
-                (bridge.beside known.element-s-source-insts.value
-                  known.step-alive.ensures.value.0)).0)
-              r.1,
-            Passed-held known.args.s.now r.0 known.args.alive.old known.step-alive.result
-              known.args.x known.args.y known.args.stop r.2 r.3 r.4 known.in-Load.w
-              known.in-Load.dst known.in-Some.field-0 known.in-Load.addr
-              ((simp (same_0, same_1, known.end-alive) at
-                (bridge.beside known.element-s-source-insts.value known.in-Load.is)).0)
-              (rw known.in-Some.is at (
-                (simp (same_0, same_1, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.moved_from.ensures.value)).0))
-              ((rw known.if-not-finds.is at (
-                  (simp (same_0, same_1, known.end-alive) at
-                    (bridge.beside known.element-s-source-insts.value
-                      known.finds.ensures.value)).0))
-                tt)
-              ((simp (same_0, same_1, known.end-alive) at
-                (bridge.beside known.element-s-source-insts.value
-                  known.step-alive.ensures.value)).0)),
-          refl))
-
-pub motion-versions-check-lines-pass-inst-requires :
-    goal.motion-versions-check-lines-pass-inst-requires-goal
-motion-versions-check-lines-pass-inst-requires known = elim known.after-match-inst.branch [
-  | inl way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.insts known.args.x
-          known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-      let same_1 = sym (
-        bridge.element_is known.args.s.now.target.now.insts known.args.y
-          way.element-s-target-insts.value mid-types.Nop way.element-s-target-insts.is) in
-      let l = known.requires.0 in
-      bridge.but known.element-s-source-insts.value (
-        simp (same_0, same_1) ((omega (known.requires.2, l.0.0.ninsts),
-              omega (in_rows known.args.s.now l known.args.y _ known.requires.4 known.requires.3,
-                l.1.0.insts)),
-            refl))
-  | inr way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.insts known.args.x
-          known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-      let l = known.requires.0 in
-      bridge.but known.element-s-source-insts.value (
-        simp same_0 ((omega (known.requires.2, l.0.0.ninsts),
-            omega (in_rows known.args.s.now l known.args.y _ known.requires.4 known.requires.3,
-              l.1.0.insts)),
-          refl))
-]
-
-pub motion-versions-check-lines-pass-returns-in-Call :
-    goal.motion-versions-check-lines-pass-returns-in-Call-goal
-motion-versions-check-lines-pass-returns-in-Call known = elim known.after-match-inst.branch [
-  | inl way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.insts known.args.x
-          known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-      let same_2 = sym (
-        bridge.element_is known.args.s.now.target.now.insts known.args.y
-          way.element-s-target-insts.value mid-types.Nop way.element-s-target-insts.is) in
-      let r = known.requires in
-      bridge.but known.element-s-source-insts.value (
-        simp (same_0, known.end-alive, same_2)
-          ((rw
-                ((simp (same_0, known.end-alive, same_2) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.past_call-alive.ensures.value.0)).0)
-                r.1,
-              Passed-call known.args.s.now r.0 known.args.alive.old known.past_call-alive.result
-                known.args.x known.args.y known.args.stop r.2 r.3 r.4 known.in-Call.callee
-                known.in-Call.args known.in-Call.results
-                ((simp (same_0, known.end-alive, same_2) at
-                  (bridge.beside known.element-s-source-insts.value known.in-Call.is)).0)
-                ((rw known.if-not-inst.is at known.inst.ensures.value) refl)
-                ((simp (same_0, known.end-alive, same_2) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.past_call-alive.ensures.value)).0)),
-            refl))
-  | inr way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.insts known.args.x
-          known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-      let r = known.requires in
-      bridge.but known.element-s-source-insts.value (
-        simp (same_0, known.end-alive)
-          ((rw
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.past_call-alive.ensures.value.0)).0)
-                r.1,
-              Passed-call known.args.s.now r.0 known.args.alive.old known.past_call-alive.result
-                known.args.x known.args.y known.args.stop r.2 r.3 r.4 known.in-Call.callee
-                known.in-Call.args known.in-Call.results
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value known.in-Call.is)).0)
-                ((rw known.if-not-inst.is at known.inst.ensures.value) refl)
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.past_call-alive.ensures.value)).0)),
-            refl))
-]
-
-pub motion-versions-check-lines-pass-returns-in-Some-2 :
-    goal.motion-versions-check-lines-pass-returns-in-Some-2-goal
-motion-versions-check-lines-pass-returns-in-Some-2 known = elim known.after-match-inst.branch [
-  | inl way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.insts known.args.x
-          known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-      let r = known.requires in
-      bridge.but known.element-s-source-insts.value (
-        simp (same_0, known.end-alive)
-          ((rw (known.renewed-alive.ensures.value.0,
-                  (simp (same_0, known.end-alive) at
-                    (bridge.beside known.element-s-source-insts.value
-                      known.step-alive-2.ensures.value.0)).0)
-                r.1,
-              Passed-renewed known.args.s.now r.0 known.args.alive.old known.renewed-alive.result
-                known.args.x known.args.y known.args.stop r.2 r.3 r.4 known.step-alive-2.result
-                known.in-Store.w known.in-Store.addr known.in-Store.src
-                known.in-Some-new_taker.field-0
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value known.in-Store.is)).0)
-                ((rw known.if-not-inst.is at known.inst.ensures.value) refl)
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.step-alive-2.ensures.value)).0)
-                (rw known.in-Some-new_taker.is at known.new_taker.ensures.value)
-                known.renewed-alive.ensures.value),
-            refl))
-]
-
-pub motion-versions-check-lines-pass-returns : goal.motion-versions-check-lines-pass-returns-goal
-motion-versions-check-lines-pass-returns known = elim known.after-match-inst-3.branch [
-  | inl way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.insts known.args.x
-          known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-      let r = known.requires in
-      bridge.but known.element-s-source-insts.value (
-        simp (same_0, known.end-alive)
-          ((rw
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.step-alive-2.ensures.value.0)).0)
-                r.1,
-              Passed-same known.args.s.now r.0 known.args.alive.old known.step-alive-2.result
-                known.args.x known.args.y known.args.stop r.2 r.3 r.4 grind_qf
-                ((rw known.if-not-inst.is at known.inst.ensures.value) refl)
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.step-alive-2.ensures.value)).0)),
-            refl))
-  | inr way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.s.now.source.now.insts known.args.x
-          known.element-s-source-insts.value mid-types.Nop known.element-s-source-insts.is) in
-      let r = known.requires in
-      bridge.but known.element-s-source-insts.value (
-        simp (same_0, known.end-alive)
-          ((rw
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.step-alive-2.ensures.value.0)).0)
-                r.1,
-              Passed-same known.args.s.now r.0 known.args.alive.old known.step-alive-2.result
-                known.args.x known.args.y known.args.stop r.2 r.3 r.4 grind_qf
-                ((rw known.if-not-inst.is at known.inst.ensures.value) refl)
-                ((simp (same_0, known.end-alive) at
-                  (bridge.beside known.element-s-source-insts.value
-                    known.step-alive-2.ensures.value)).0)),
-            refl))
-]
-
-pub motion-versions-check-lines-taker-returns : goal.motion-versions-check-lines-taker-returns-goal
-unfolding effect
-motion-versions-check-lines-taker-returns known = elim known.after-match.branch [
-  | inl way ↦
-      let same : way.in-Zext.from ≡ known.args.w = first_of (grind_qf, grind usual) in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (way.in-Zext.is, way.in-Reg.is, same, ← way.if-id-id.is)
-              (λ area ρ m. refl, λ f. refl),
-            refl))
-  | inr (inl way) ↦ elim way.not-in-Zext.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (way.in-Move.is, way.in-Imm-2.is, (rw way.if-same.is at way.same.ensures.value).0 tt,
-                way.imm.ensures.value, way.low.ensures.value)
-              (λ area ρ m. refl, λ f. refl),
-            refl))
     | inr (inl way_2) ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
     | inr (inr (inl way_2)) ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
-    | inr (inr (inr way_2)) ↦
+    | inr (inr (inr (inl way_2))) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inr (inl way_2)))) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inr (inr (inl way_2))))) ↦ elim way_2.match-op.branch [
+      | inl way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+      | inr (inl way_3) ↦ elim way_3.not-in-Imm.branch [
+        | inl way_4 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+            grind (usual, elements))
+        | inr way_4 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+            grind (usual, elements))
+      ]
+      | inr (inr way_3) ↦ first_of (grind_qf, grind usual, search bounds,
+          grind (usual, common_steps), grind (usual, elements))
+    ]
+    | inr (inr (inr (inr (inr (inr (inl way_2)))))) ↦ elim way_2.not-in-CountOnes.branch [
+      | inl way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+      | inr way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    ]
+    | inr (inr (inr (inr (inr (inr (inr way_2)))))) ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
   ]
-  | inr (inr way) ↦ elim way.not-in-Move.branch [
+]
+
+pub motion-versions-check-room-bounds_product-returns :
+    goal.motion-versions-check-room-bounds_product-returns-goal
+motion-versions-check-room-bounds_product-returns known = elim known.match-product.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ t x e.
+            rw (← some-injective _ x e, known.in-Bin.is, known.in-Mul.is,
+                reg_is known.in-Bin.dst known.args.of known.if-id-id.is)
+              (most-Mul _ known.in-Bin.s known.args.of known.in-Bin.lhs known.in-Bin.rhs
+                known.in-Some.field-0 known.in-Some-most.field-0 known.args.top
+                (rw known.in-Some.is at known.most-x.ensures.value)
+                (rw known.in-Some-most.is at known.most-y.ensures.value)
+                (omega (le_of_Passes-leb _ _ t,
+                  rw way.in-Some-product.is at known.product.ensures.value))),
+          refl))
+  | inr way ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+]
+
+pub motion-versions-check-room-decides-returns :
+    goal.motion-versions-check-room-decides-returns-goal
+motion-versions-check-room-decides-returns known = elim known.after-match-cond.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (rw (known.in-Int.is, way.in-Ugt.is)
+            (Decides-Ugt _ known.in-Int.w known.in-Int.lhs known.in-Int.rhs
+              ((rw way.if-is_not_above.is at way.is_not_above.ensures.value) tt)),
+          refl))
+  | inr (inl way) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (rw (known.in-Int.is, way.in-Ule.is)
+            (Decides-Ule _ known.in-Int.w known.in-Int.lhs known.in-Int.rhs
+              ((rw way.if-is_not_above-in-Ule.is at way.is_not_above-in-Ule.ensures.value) tt)),
+          refl))
+  | inr (inr (inl way)) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (rw (known.in-Int.is, way.in-Ult.is)
+            (Decides-Ult _ known.in-Int.w known.in-Int.lhs known.in-Int.rhs
+              ((rw way.if-is_not_above-in-Ult.is at way.is_not_above-in-Ult.ensures.value) tt)),
+          refl))
+  | inr (inr (inr (inl way))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (rw (known.in-Int.is, way.in-Uge.is)
+            (Decides-Uge _ known.in-Int.w known.in-Int.lhs known.in-Int.rhs
+              ((rw way.if-is_not_above-in-Uge.is at way.is_not_above-in-Uge.ensures.value) tt)),
+          refl))
+  | inr (inr (inr (inr (inl way)))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (rw (known.in-Int.is, way.in-Slt.is)
+            (Decides-Slt _ known.in-Int.w known.in-Int.lhs known.in-Int.rhs
+              ((rw way.if-is_not_above-then-is_plain.is at
+                  way.is_not_above-then-is_plain.ensures.value)
+                tt)
+              ((rw way.if-is_plain.is at way.is_plain.ensures.value) tt)),
+          refl))
+  | inr (inr (inr (inr (inr (inl way))))) ↦
+      let it = known.in-Int in
+      rw (way.value-is, it.is, way.in-Sge.is)
+        (Decides-Sge _ it.w it.lhs it.rhs
+          (way.is_not_above-then-is_plain-2.ensures.value
+            (rw way.if-is_not_above-then-is_plain-2.is tt))
+          (way.is_plain-in-Sge.ensures.value (rw way.if-is_plain-in-Sge.is tt)))
+  | inr (inr (inr (inr (inr (inr way))))) ↦ elim way.after-match-cond-2.branch [
     | inl way_2 ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
     | inr (inl way_2) ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
-    | inr (inr way_2) ↦
+    | inr (inr (inl way_2)) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inl way_2))) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inr (inl way_2)))) ↦ elim way_2.not-then-is_plain.branch [
+      | inl way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+      | inr way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    ]
+    | inr (inr (inr (inr (inr (inl way_2))))) ↦ elim way_2.not-then-is_plain-in-Sge.branch [
+      | inl way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+      | inr way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    ]
+    | inr (inr (inr (inr (inr (inr way_2))))) ↦
         first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
           grind (usual, elements))
   ]
 ]
 
-pub motion-versions-check-lines-moves_same-returns :
-    goal.motion-versions-check-lines-moves_same-returns-goal
-motion-versions-check-lines-moves_same-returns known =
-    let source =
-      bridge.element_is known.args.s.now.source.now.insts known.args.x _ mid-types.Nop
-        known.element-s-source-insts.is in
-    let target =
-      bridge.element_is known.args.s.now.target.now.insts known.args.y _ mid-types.Nop
-        known.element-s-target-insts.is in
-    λ holds. (known.in-Move.dst, known.in-Reg.reg, known.in-Some.field-0,
-      source ∙ rw (← known.in-Reg.is) known.in-Move.is,
-      rw target (rw known.in-Some.is at known.moved_from-by.ensures.value),
-      known.are_same.ensures.value holds)
+pub motion-versions-check-room-flips-returns : goal.motion-versions-check-room-flips-returns-goal
+motion-versions-check-room-flips-returns known = elim known.after-match-inst.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (let other : Passes (not (eqb known.args.of.id known.args.turned.id))
+                → ¬ (known.args.of.id ≡ known.args.turned.id) =
+              λ t q. rw (q, true_of_Passes _ (Passes-eqb_self known.args.turned.id)) at t in
+            λ t x e.
+              rw (← some-injective _ x e, way.in-Un.is, way.in-Not.is,
+                  let same : way.in-Un.s ≡ known.args.size = first_of (grind_qf, grind usual) in
+                    same,
+                  reg_is way.in-Un.dst known.args.turned way.if-id-id.is,
+                  reg_is way.in-Un.src known.args.of way.if-id-id-then-id-id.is)
+                (flip-Not _ known.args.size known.args.turned known.args.of (other t)),
+          refl))
+  | inr way ↦ elim way.not-in-Un.branch [
+    | inl way_2 ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inl way_2) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inl way_2)) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inl way_2))) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inr way_2))) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+  ]
+]
 
-pub motion-versions-check-lines-pass-moves_same-requires :
-    goal.motion-versions-check-lines-pass-moves_same-requires-goal
-motion-versions-check-lines-pass-moves_same-requires known =
-    let later = known.requires.0 in
-    (known.requires.1, omega (known.requires.2, later.0.0.ninsts),
-      omega (in_rows known.args.s.now later known.args.y _ known.requires.4 known.requires.3,
-        later.1.0.insts))
+pub motion-versions-check-room-low_at-returns : goal.motion-versions-check-room-low_at-returns-goal
+motion-versions-check-room-low_at-returns known = elim known.after-match-test.branch [
+  | inl way ↦
+      let same_0 = sym (
+        bridge.element_is known.args.plan.now.facts (known.args.a.now.set.first + known.args.k)
+          known.element-plan-facts.value simplify-types.Nothing known.element-plan-facts.is) in
+      let same_1 = sym (
+        bridge.element_is known.args.a.now.on known.args.k known.element-a-on.value bridge.no
+          known.element-a-on.is) in
+      let x = tested (is_low known.args.x way.in-Imm.bits) true in
+      let left = (rw way.if-same.is at way.same.ensures.value).0 tt ∙ way.reg.ensures.value in
+      let at =
+        is_living known.args.plan.now known.args.a.now known.args.k x known.requires.1
+          ((simp (same_0, same_1, way.value-is) at
+            (bridge.beside known.element-plan-facts.value known.if-not-on.is)).0)
+          (rw
+            ((simp (same_0, same_1, way.value-is) at
+                (bridge.beside known.element-plan-facts.value known.in-Tested.is)).0,
+              known.if-not-out.is, way.in-Int.is, way.in-Ule.is, way.in-W64.is, way.in-Imm.is, left)
+            refl) in
+      bridge.but known.element-plan-facts.value
+        (simp (same_0, same_1, way.value-is) (λ area ρ m knows. knows.0 known.args.k x at, refl))
+  | inr way ↦ elim way.not-in-Int.branch [
+    | inl way_2 ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inl way_2) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inl way_2)) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inl way_2))) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+    | inr (inr (inr (inr way_2))) ↦
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          grind (usual, elements))
+  ]
+]
 
-pub motion-versions-check-lines-pass-returns-then-moves_same :
-    goal.motion-versions-check-lines-pass-returns-then-moves_same-goal
-motion-versions-check-lines-pass-returns-then-moves_same known =
-    let r = known.requires in
-    let source =
-      bridge.element_is known.args.s.now.source.now.insts known.args.x _ mid-types.Nop
-        known.element-s-source-insts.is in
-    let stepped = known.step-alive-then-moves_same in
-    rw known.end-alive (rw stepped.ensures.value.0 r.1,
-      Passed-moved known.args.s.now r.0 known.args.alive.old stepped.result known.args.x
-        known.args.y known.args.stop r.2 r.3 r.4
-        ((rw known.if-moves_same.is at known.moves_same.ensures.value) tt)
-        (rw source stepped.ensures.value))
+pub motion-versions-check-room-most_at-returns :
+    goal.motion-versions-check-room-most_at-returns-goal
+motion-versions-check-room-most_at-returns known =
+    let same_0 = sym (
+      bridge.element_is known.args.plan.now.facts (known.args.a.now.set.first + known.args.k)
+        known.element-plan-facts.value simplify-types.Nothing known.element-plan-facts.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.a.now.on known.args.k known.element-a-on.value bridge.no
+        known.element-a-on.is) in
+    let x = most known.in-Most.of known.in-Most.top in
+    let at =
+      is_living known.args.plan.now known.args.a.now known.args.k x known.requires.1
+        ((simp (same_0, same_1) at
+          (bridge.beside known.element-plan-facts.value known.if-not-on.is)).0)
+        (rw
+          ((simp (same_0, same_1) at
+            (bridge.beside known.element-plan-facts.value known.in-Most.is)).0)
+          refl) in
+    bridge.but known.element-plan-facts.value (
+      simp (same_0, same_1)
+        (λ area ρ m knows. rw (← known.if-id-id.is) (knows.0 known.args.k x at), refl))
+
+pub motion-versions-check-room-moves_room-returns :
+    goal.motion-versions-check-room-moves_room-returns-goal
+motion-versions-check-room-moves_room-returns known =
+    let s = known.args.space in
+    λ t x e.
+      let (from, is_from, had) = known.has_room.ensures.value t in
+      rw (← some-injective _ x e, known.in-Move.is, is_from,
+          reg_is known.in-Move.dst known.args.of known.if-id-id.is)
+        (room-Move _ known.args.of from s.turns s.each s.extra s.extra s.top had (omega only)
+          λ q. known.if-id-id-else-id-id.is (known.if-id-id.is ∙ sym q))
+
+pub motion-versions-check-room-picks_room-returns :
+    goal.motion-versions-check-room-picks_room-returns-goal
+motion-versions-check-room-picks_room-returns known =
+    let s = known.args.space in
+    let (x, is_x, one) = (rw known.if-not-has_room.is at known.has_room.ensures.value) tt in
+    λ t z e.
+      let (y, is_y, other) = known.has_room-2.ensures.value t in
+      rw (← some-injective _ z e, known.in-Select.is, is_x, is_y,
+          reg_is known.in-Select.dst known.args.of known.if-id-id.is)
+        (room-Select _ known.in-Select.test known.args.of x y s.turns s.each s.extra s.top one other
+          λ q. known.if-id-id-else-id-id.is (known.if-id-id.is ∙ sym q))
+
+pub motion-versions-check-room-raises-returns : goal.motion-versions-check-room-raises-returns-goal
+motion-versions-check-room-raises-returns known =
+    let m = known.in-Some.field-0 in
+    let (has, parts) = rw known.in-Some.is at known.sum-made.ensures.value in
+    λ t x e.
+      rw (← some-injective _ x e, known.in-Bin.is, known.in-Add.is,
+          reg_is known.in-Bin.dst known.args.high known.if-id-id.is,
+          ← reg_is m.of known.args.of known.if-id-id-2.is)
+        (above-Add _ known.in-Bin.s known.args.high m.of m.space.turns known.in-Bin.lhs
+          known.in-Bin.rhs m.space.each m.space.extra m.space.top m.part has parts
+          known.if-part-extra.is (known.is_in_size.ensures.value t)
+          λ q. known.if-id-id-else-id-id.is (sym known.if-id-id-2.is ∙ q ∙ sym known.if-id-id.is))
+
+pub motion-versions-check-room-room_at-returns :
+    goal.motion-versions-check-room-room_at-returns-goal
+motion-versions-check-room-room_at-returns known =
+    let same_0 = sym (
+      bridge.element_is known.args.plan.now.facts (known.args.a.now.set.first + known.args.k)
+        known.element-plan-facts.value simplify-types.Nothing known.element-plan-facts.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.a.now.on known.args.k known.element-a-on.value bridge.no
+        known.element-a-on.is) in
+    let s = known.in-Room.space in
+    let x = room known.in-Room.of s.turns s.each s.extra s.top in
+    let at =
+      is_living known.args.plan.now known.args.a.now known.args.k x known.requires.1
+        ((simp (same_0, same_1) at
+          (bridge.beside known.element-plan-facts.value known.if-not-on.is)).0)
+        (rw
+          ((simp (same_0, same_1) at
+            (bridge.beside known.element-plan-facts.value known.in-Room.is)).0)
+          refl) in
+    bridge.but known.element-plan-facts.value (
+      simp (same_0, same_1)
+        (λ area ρ m knows. rw (← known.if-id-id.is) (knows.0 known.args.k x at), refl))
+
+pub motion-versions-check-room-spends-returns : goal.motion-versions-check-room-spends-returns-goal
+motion-versions-check-room-spends-returns known =
+    let s = known.args.space in
+    let (turns, each, top) = (rw known.if-not-is_like.is at known.is_like.ensures.value) tt in
+    let (k, at) = (rw known.if-not-finds.is at known.finds.ensures.value) tt _ std.Path.refl in
+    λ t x e. rw (← some-injective _ x e) (
+      room-spend _ known.args.of s.turns s.each known.in-Some.field-0.extra s.extra s.top
+        (rw (turns, each, top) at (rw known.in-Some.is at known.room-had.ensures.value))
+        (λ area ρ m knows. rw known.has_turns-test.ensures.value at (knows.0 k _ at))
+        (omega (le_of_Passes-leb _ _ t)) known.requires.1)
+
+pub motion-versions-check-room-starts-returns : goal.motion-versions-check-room-starts-returns-goal
+motion-versions-check-room-starts-returns known =
+    let s = known.args.space in
+    λ t x e. rw (← some-injective _ x e) (
+      room-start _ known.args.of s.turns known.in-Some.field-0 known.args.turns s.each s.extra s.top
+        (rw known.in-Some.is at known.low-c.ensures.value)
+        (omega (le_of_Passes-leb _ _ t,
+          rw known.in-Some-product.is at known.product-all.ensures.value, known.if-all-top.is,
+          known.if-c-top.is))
+        (first_of (grind_qf, grind usual)) known.requires.1)

@@ -2,40 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Packed {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Shelf {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.base.contracts {𝓁} use
+    boxed-Boxed-read-Hidden, id-IdVec-read-Hidden, name-Name-read-Hidden
+from Rattle.encoding.contracts {𝓁} use shared-SharedBytes-read-Hidden, words-Words-read-Hidden
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.memo.contracts {𝓁} use Memo-kept_invariants-Hidden, Memo-read-Hidden
 use Rattle.types.crate.given {𝓁} as goal
-from Rattle.types.specs.Closure.Closed use HasItsTraits, KnowsItem
-from RattleLemmas.Quantifiers use AllWithin
+from Rattle.types.specs.Internal.Shelved use AreFirstRows, ArePlaces
+from native.List use length, take
+from std.Path use ◌≡◌
 
-abbrev pub library-packed-all_have_traits : goal.library-packed-all_have_traits-given {0}
-library-packed-all_have_traits = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. AllWithin (HasItsTraits now.items.now) now.all.now 0 item-index;
+abbrev pub library-shelf-impl-Shelf-first : goal.library-shelf-impl-Shelf-first-given {0}
+library-shelf-impl-Shelf-first = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. now.items ≡ take position-at now.self.now;
 }
 
-abbrev pub library-packed-impl-Packed-new : goal.library-packed-impl-Packed-new-given {0}
-library-packed-impl-Packed-new = record {
-  needs = λ now. loops.Counted now.needs-iterator-initial now.needs-iterator λ needs-index. Unit;
-}
-
-abbrev pub library-packed-knows_all : goal.library-packed-knows_all-given {0}
-library-packed-knows_all = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. AllWithin (KnowsItem now.items.now) now.all.now 0 item-index;
-}
-
-abbrev pub library-packed-pack : goal.library-packed-pack-given {0}
-library-packed-pack = record {
-  narrowest = λ now.
-      loops.Counted now.narrowest-iterator-initial now.narrowest-iterator λ narrowest-index. Unit;
-  items = λ now. Unit;
-}
-
-abbrev pub library-packed-words_of : goal.library-packed-words_of-given {0}
-library-packed-words_of = record {
-  loop-path = λ now. loops.Counted now.path-iterator-initial now.path-iterator λ path-index. Unit;
+abbrev pub library-shelf-memos :
+    ⦃hidden-0 : boxed-Boxed-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : shared-SharedBytes-read-Hidden⦄
+    ⦃hidden-4 : words-Words-read-Hidden⦄ ⦃hidden-5 : Memo-read-Hidden⦄
+    ⦃hidden-6 : Memo-kept_invariants-Hidden⦄ (generics : _)
+    → goal.library-shelf-memos-given {0} generics
+library-shelf-memos generics = record {
+  loop-_number = λ now.
+      loops.Ranged now._number-initial
+        (λ at. now._number-initial ≤ now._number-end → at ≤ now._number-end) now._number
+        λ _number-at.
+          (length now.memos ≡ _number-at)
+          × (now.position ≡ now.first + _number-at * now.step)
+          × ArePlaces now.file.now now.first now.step now.memos;
 }

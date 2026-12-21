@@ -1,17 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The fixture's own naturals, booleans and equality: no builtin is used, so that the emitted
--- text does not depend on where Agda keeps its primitive modules.
-module Base where
+-- Records for InnerOpen: a box, and a record over the two parameters that InnerOpen's module
+-- Packed has before its record argument.
+module Boxes where
 
-data ℕ : Set where
-  zero : ℕ
-  suc  : ℕ → ℕ
+record Box (X : Set) : Set where
+  constructor box
+  field get : X
 
-data Bool : Set where
-  false : Bool
-  true  : Bool
+record Pack (A : Set) (a : Box (Box A → A)) : Set where
+  constructor pack
+  field item : A
 
-data _≡_ {A : Set} (x : A) : A → Set where
-  refl : x ≡ x
+-- a record over a parameter whose type is the type parameter itself
+record Tag (A : Set) (x : A) : Set where
+  constructor tag
+  field lab : A
+
+-- a record that opens its field's own record publicly inside itself: Cell's module has a 'get'
+-- of its own, a copy of Box's, whose record argument Agda names r
+record Cell (A : Set) (x : A) : Set where
+  constructor cell
+  field inner : Box A
+  open Box inner public

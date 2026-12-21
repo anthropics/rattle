@@ -1,713 +1,317 @@
--- Copyright (c) 2023 Adrian Wüthrich. All rights reserved.
+-- Copyright (c) 2024 Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Adrian Wüthrich
+-- Authors: Bhavik Mehta, Snir Broshi
 -- Modified by Anthropic, 2026-12-13
 --
--- # Laplacian Matrix
+-- # LineGraph
 --
--- This module defines the Laplacian matrix of a graph, and proves some of its elementary
--- properties.
+-- ## Main definitions
 --
--- ## Main definitions & Results
+-- * `SimpleGraph.line_graph` is the line graph of a simple graph `G`, with vertices as the edges of
+--   `G` and two vertices of the line graph adjacent if the corresponding edges share a vertex in
+--   `G`.
 --
--- * `SimpleGraph.deg_matrix`: The degree matrix of a simple graph
--- * `SimpleGraph.lap_matrix`: The Laplacian matrix of a simple graph, defined as the difference
---   between the degree matrix and the adjacency matrix.
--- * `SimpleGraph.PosSemidef-lap_matrix`: The Laplacian matrix is positive semidefinite.
--- * `SimpleGraph.card-ConnectedComponent-eq-finrank-ker-to_lin'-lap_matrix`:
---   The number of connected components in a graph
---   is the dimension of the nullspace of its Laplacian matrix.
+-- ## Tags
+--
+-- line graph
 
-from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum, spectrum-zero-mem
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Basic use add_self_div-two
-use mathlib.Algebra.Group.Submonoid.BigOperators.AddSubmonoid
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.GroupWithZero.Pi use Pi-mul_zero_one_class
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
-from mathlib.Algebra.Order.Star.Real use Real-star_ordered_ring
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Algebra.Star.Pi use Pi-trivial_star
-use mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint
-from mathlib.Base.Notation use ⟦◌⟧
-from mathlib.Base.Steps use in_all₂
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Nontrivial.Basic use Function-nontrivial
-from mathlib.Basic.Real.Basic use
-    Real-field, Real-is_strict_ordered_ring, Real-linear_order, Real-nontrivial, ℝ
-from mathlib.Basic.Real.Star use Real-star_ring, Real-trivial_star
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Combinatorics.SimpleGraph.Basic use
-    SimpleGraph, SimpleGraph-Adj, SimpleGraph-top-adj_decidable
-from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected use
-    SimpleGraph-ConnectedComponent-coded
-from mathlib.Combinatorics.SimpleGraph.Connectivity.Finite use
-    SimpleGraph-ConnectedComponent-fintype
-from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph use Walk as SimpleGraph-Walk
-use mathlib.Core.Classical.Classical
+from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
+from mathlib.Combinatorics.SimpleGraph.Copy use
+    SimpleGraph-Copy-coded, SimpleGraph-Copy-fun_like-coe, ◌⊑◌
+from mathlib.Combinatorics.SimpleGraph.Maps use ◌↪g◌, ◌≃g◌
 use mathlib.Core.Core.Subtype
-from mathlib.Data.ENat.Basic use ENat-has_one
-from mathlib.Data.Matrix.Diagonal use Matrix-add_group_with_one, Matrix-has_nat_cast
-from mathlib.Data.Matrix.Mul use Matrix-ring, dot_product, dot_product-sub, ◌*ᵥ◌, ◌⬝ᵥ◌
-from mathlib.Instances.Parts.Ring use
-    algebras, basics, complete_lattices, direct_sums, functions, graphs, matrices, naturals,
-    ordered_rings, rings, star_rings, submodules, submonoids
-use mathlib.LinearAlgebra.Basis.Basic.Basis
-from mathlib.LinearAlgebra.Basis.Defs use Basis
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix
+use mathlib.Core.Data.Function.Function
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Basic.SetCoe
+from mathlib.Data.Sym.Sym2 use Sym2, Sym2-set_like, Sym2-set_like-coe
+use mathlib.Data.Sym.Sym2.Sym2
+from mathlib.Instances.Parts.Ring use basics, complete_lattices, equivs, graphs, sets
+use mathlib.Logic.Embedding.Basic.Embedding
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne, AddCommMonoidWithOne-to_add_comm_monoid,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne, AddGroupWithOne-to_add_group, AddMonoidWithOne,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra-id, CharZero, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_non_unital_comm_semiring, DivInvMonoid-to_div, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field,
-    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
-    IsUnit, LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-has_module,
-    LinearMap-smul_comm_class, Monoid-to_semigroup, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-comm_semiring,
-    Nat-star_ring, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring, NonAssocRing,
-    NonAssocRing-to_non_assoc_semiring, NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    Pi-Function-has_module, Pi-add_comm_group, Pi-add_comm_monoid, Pi-has_one,
-    Ring-to_add_comm_group, RingHomInvPair-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    StarRing, SubNegMonoid-to_sub, Submodule-add_comm_group, SubmonoidClass-to_one_mem_class,
-    SubtractionCommMonoid-to_add_comm_monoid, SubtractionMonoid-to_sub_neg_monoid, TrivialStar,
-    add-zero, div-eq-zero_iffᵖ, is_domain_of_semifield, is_proper_star_of_no_zero_divisors,
-    ite-add-ite, ite-mul, ite-sub-ite, mul-ite, mul-one, mul-zero, mul_assoc, mul_comm,
-    nsmul-eq-mul, nsmul-zero, one-mem, one-mul, one-ne-zero, pow-eq-zero_iffᵖ, star-one, star-zero,
-    star_trivial, sub-eq-zeroᵖ, sub-zero, sub_self, zero-mul, zero-ne-one, zero-sub, ℕ↑, ∑∈, #◌, ∑◌,
-    ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
+use mathlib.Order.Hom.Basic.OrderEmbedding
+use mathlib.Order.RelIso.Basic.RelEmbedding
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, Nonempty, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, iff_by, in_true, is_false, logic, logicᵖ,
-    nonempty_elim, obtain, or_elim, out_eq, propext, refl, subst, subst⁻¹, sym, ℕ, ↔_symm, ↔_trans,
-    𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Coded, El, Subtype, ap, dec, enc, enc_iff, eq_self, fun_ext, fun_ext⁻, in_all, in_all₃, in_and,
+    in_eq, in_not, logic, obtain, obtain₂, out_and, out_eq, out_iff, out_not, refl, sym, witness₂,
+    ∀ᵖ, ∃, ∥∥₁_map, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, DecidableRel, EquivLike-to_fun_like, False-decidable, Finset-set_like, Fintype,
-    LinearOrder, Nat-nontrivial, Nontrivial, SemilatticeInf-to_partial_order, Set-has_membership,
-    Subtype-fintype, eq-or-ne, if_congr, ite, ite-eq_left, ite-eq_left_of_eq-true, ite-eq_right,
-    ite-eq_right_iffᵖ, ite_congr, le_rfl, ne_of_gt, not-false-eq-true, ⊤, ⊥ₒ, if◌then◌else◌
-from mathlib.SolverAdapter.Linarith use by_numbers
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
-mod Even where
-  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
-  pub from mathlib.Algebra.Ring.Parity.Even use two-mul
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-const, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul, sum_boole
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      sum-eq-zero_iff_of_nonnegᵖ, sum_nonneg
-  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, mem-univᵖ, univ
-mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card, card-pos_iff
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype use LinearIndependent-iff
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Pi.Units.IsUnit use apply
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use ne-zero, zero_iff
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, map-coe-ker, mem-ker
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix'
-
-pub mod Matrix where
-  pub from mathlib.Combinatorics.SimpleGraph.AdjMatrix.Matrix use IsAdjMatrix
-  pub from mathlib.Data.Matrix.Diagonal.Matrix use
-      diagonal, diagonal-zero, nat_cast_apply, one_apply_eq
-  pub from mathlib.Data.Matrix.Mul.Matrix use mul_vec-diagonal, sub-mul_vec
-  pub from mathlib.LinearAlgebra.Eigenspace.Matrix.Matrix use spectrum-to_lin'
-  pub from mathlib.LinearAlgebra.Matrix.Adjugate.Matrix use
-      det-eq-zero_of_mul_vec-eq-zero_of_mem-non_zero_divisors
-  pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use
-      conj_transpose-eq-transpose_of_trivial
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, of·
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det
-  pub from mathlib.LinearAlgebra.Matrix.Hermitian.Matrix use IsHermitian
-  pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix use PosSemidef
-  pub from mathlib.LinearAlgebra.Matrix.SesquilinearForm.Matrix use
-      to_linear_map₂', to_linear_map₂'_apply'
-  pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix use IsSymm
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin'_apply
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use conj_transpose
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, transpose
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix use IsSymmᵖ
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use mul_vec_bilin, to_lin'
-
-  pub mod IsAdjMatrix where
-    pub from mathlib.Combinatorics.SimpleGraph.AdjMatrix.Matrix.IsAdjMatrix use symm, zero-or-one
-
-  pub mod IsHermitian where
-    pub from mathlib.LinearAlgebra.Matrix.Hermitian.Matrix.IsHermitian use diagonal_iff, fold, sub
-
-  pub mod IsSymm where
-    pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix.IsSymm use apply, diagonal, sub
-
-  pub mod IsUnit where
-    pub from mathlib.LinearAlgebra.Matrix.NonsingularInverse.Matrix.IsUnit use
-        diagonal, iff_IsUnit-det
-
-  pub mod PosSemidef where
-    pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix.PosSemidef use
-        of_dot_product-mul_vec_nonneg, to_linear_map₂'-zero_iff
-
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use finrank-eq-card-Basis
-
-  pub mod End where
-    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use mem-gen_eigenspace-one
-
-    pub mod HasEigenvalue where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use
-          mem-spectrum, of_HasEigenvector
-
-    pub mod HasUnifEigenvector where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasUnifEigenvector use fold
-
-mod Nat where
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-pred
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
+    RelEmbedding-coded, RelHom-fun_like-coe, Set, false-and, irrefl_def, ne_commᵖ,
+    not-true-eq-false, ⊥ₒ, ◌''◌, ◌↪◌, ⟮◌，◌⟯
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
-
-mod Positivity where
-  pub from mathlib.Algebra.Order.Field.Basic.Positivity use div_nonneg_of_nonneg_of_pos
-  pub from mathlib.Tactic.Positivity.Basic.Positivity use ite_nonneg
-  pub from mathlib.Tactic.Positivity.Core.Positivity use pos_of_IsNat
-
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 mod Quot where
-  pub from mathlib.Base.Quot.Quot use lift
-  pub from mathlib.Core.Core.Quot use exists_rep
+  pub from mathlib.Base.Quot.Quot use ind
+  unfoldable pub from mathlib.Data.Quot.Quot use map
+
+mod Relation where
+  pub mod Map where
+    pub from mathlib.Logic.Relation.Relation.Map use fold, «unfold»
 
 mod Set where
-  pub from mathlib.Data.Fintype.Sets.Set use to_finset-of_pred
-  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Basic.Set use inter_comm, inter_self, mem-empty_iff_false, mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Image.Set use image-Nonempty, image-inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
 
 pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.AdjMatrix.SimpleGraph use
-      IsAdjMatrix-adj_matrix, IsSymm-adj_matrix, adj_matrix-bot, adj_matrix-mul_vec_apply,
-      dot_product-mul_vec-adj_matrix
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use Adj-comm, IsIsolated, irrefl
-  pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
-      Adj-reachable, Reachable
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use IsRegularOfDegree
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.AdjMatrix.SimpleGraph use adj_matrix
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use neighbor_set
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
-      ConnectedComponent, Reachableᵖ, connected_component_mk
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
-      degree, neighbor_finset
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use edge_set, edge_set-bot, ext
+  pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph use Copy, IsIndContained
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use edge_set_embedding
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph use IsIndContainedᵖ
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph use map
 
-  pub mod ConnectedComponent where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.ConnectedComponent use
-        eq
+  pub mod Copy where
+    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Copy use coe-to_hom, injective
 
-  pub mod IsIsolated where
-    pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph.IsIsolated use bot
-    pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph.IsIsolated use degree-eq-zero
+  pub mod Embedding where
+    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Embedding use to_copy
 
-  pub mod IsRegularOfDegree where
-    pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph.IsRegularOfDegree use
-        degree-eq, top
+  pub mod Hom where
+    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Hom use map-Adj, map-mem-edge_set
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_group, has_module
-  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Submodule use
-      mem-span-range_iff_exists_fun
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+  pub mod Iso where
+    pub from mathlib.Combinatorics.SimpleGraph.Copy.SimpleGraph.Iso use to_copy
+    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Iso use symm
 
-pub mod Matrix where
-  pub mod IsAdjMatrix where
-    pub is_hermitian {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃sα : NonAssocSemiring α⦄
-        ⦃rα : StarRing α⦄ {A : Matrix V V α} (h : IsAdjMatrix A)
-        → IsHermitian A
-    unfolding DFunLike.coe Equiv.refl conj_transpose map of transpose
-    is_hermitian {α} h = IsHermitian.fold (
-        ext λ i j.
-          let s = IsSymm.apply (symm h) i j in
-          or_elim (zero-or-one h i j) (λ e. rw (s, e, star-zero α) refl)
-            λ e. rw (s, e, star-one α) refl)
+mod Std where
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
+
+mod Root where
+  pub mod Embedding where
+    pub from mathlib.Logic.Embedding.Basic.Embedding use mk, subtype
 
 pub mod SimpleGraph where
-  pub IsHermitian-adj_matrix {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (R : Type κ) ⦃cR : Coded R⦄ (G : SimpleGraph V)
-      ⦃sR : NonAssocSemiring R⦄ ⦃rR : StarRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-      → Matrix.IsHermitian (adj_matrix R G)
-  IsHermitian-adj_matrix R G = Matrix.IsAdjMatrix.is_hermitian (IsAdjMatrix-adj_matrix R G)
-
-  pub mod IsRegularOfDegree where
-    pub mem-spectrum-adj_matrix {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄
-        (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃neV : Nonempty V⦄ ⦃ntR : Nontrivial R⦄
-        ⦃rR : CommRing R⦄ ⦃dG : DecidableRel G.Adj⦄ {d : ℕ} (hd : IsRegularOfDegree G d)
-        → ℕ↑ {R = R} d ∈ spectrum R (adj_matrix R G)
-    unfolding DFunLike.coe LinearMap.to_matrix' Matrix.mul_vec_bilin Matrix.to_lin' degree
-    mem-spectrum-adj_matrix R G hd = rw (← Matrix.spectrum-to_lin') (
-        Module.End.HasEigenvalue.mem-spectrum (
-          Module.End.HasEigenvalue.of_HasEigenvector {x = 𝟙} (
-            dec (
-              Module.End.HasUnifEigenvector.fold
-                (Module.End.mem-gen_eigenspace-one.1 (
-                    fun_ext λ v.
-                      adj_matrix-mul_vec_apply G v _
-                      ∙ Finset.sum-const 𝟙
-                      ∙ nsmul-eq-mul _ _
-                      ∙ ap (λ k. ℕ↑ k * 𝟙) (degree-eq hd v)),
-                  one-ne-zero ⦃h = NeZero.one⦄)))))
-
   mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    pub degree-eq-sum_if_Adj {κ} :
-        ⦃ftV : Fintype V⦄ (G : SimpleGraph V) {R : Type κ} ⦃cR : Coded R⦄
-        ⦃mR : AddCommMonoidWithOne R⦄ ⦃dG : DecidableRel G.Adj⦄ (i : V)
-        → ℕ↑ {R = R} (degree G i) ≡ ∑ λ (j : V). if G.Adj i j then 𝟙 else 𝟘
-    unfolding degree neighbor_finset neighbor_set
-    degree-eq-sum_if_Adj G i = rw (Finset.sum_boole, Set.to_finset-of_pred)
+    -- The line graph of a simple graph `G` has its vertex set as the edges of `G`, and two vertices
+    -- of the line graph are adjacent if the corresponding edges share a vertex in `G`.
+    unfoldable pub line_graph : (G : SimpleGraph V) → SimpleGraph (↥ (edge_set G))
+    line_graph G = record {
+      Adj = λ e₁ e₂. e₁ ≢ᵖ e₂ ∧ᵖ Set.Nonemptyᵖ (⟦ e₁.0 ⟧ ∩ ⟦ e₂.0 ⟧);
+      symm' = Std.Symm.mk λ _ _ hadj. rw (ne_commᵖ, Set.inter_comm) hadj;
+      loopless' =
+          simp (irrefl_def, eq_self, not-true-eq-false, Set.inter_self, false-and, logic) tt;
+    }
 
-    mod _ {κ} (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄ (G : SimpleGraph V)
-        ⦃dV : DecidableEq V⦄ where
-      -- The diagonal matrix consisting of the degrees of the vertices in the graph.
-      unfoldable pub deg_matrix : ⦃mR : AddMonoidWithOne R⦄ ⦃dG : DecidableRel G.Adj⦄ → Matrix V V R
-      deg_matrix = Matrix.diagonal λ x. ℕ↑ (degree G x)
+    pub line_graph-Adj_iff_exists : {G : SimpleGraph V} {e₁ e₂ : ↥ (edge_set G)}
+        → SimpleGraph-Adj (line_graph G) e₁ e₂ ↔ e₁ ≢ e₂ × ∃ λ (v : V). v ∈ e₁.0 × v ∈ e₂.0
+    unfolding Set.Nonemptyᵖ line_graph
+    line_graph-Adj_iff_exists {e₁} {e₂} =
+        (λ h.
+            let h' : El (e₁ ≢ᵖ e₂ ∧ᵖ Set.Nonemptyᵖ (⟦ e₁.0 ⟧ ∩ ⟦ e₂.0 ⟧)) = enc h in
+            (λ e. out_not (h' ⬝₀) (in_eq e),
+              let k : ∃ (λ (v : V). v ∈ ⟦ e₁.0 ⟧ ∩ ⟦ e₂.0 ⟧) = dec (h' ⬝₁) in
+                ∥∥₁_map k λ (v, hv).
+                  let w = (Set.mem-inter_iff v ⟦ e₁.0 ⟧ ⟦ e₂.0 ⟧).0 hv in
+                  (v, (SetLike.mem-coe.0 w.0, SetLike.mem-coe.0 w.1))),
+          λ h.
+            let r : El (e₁ ≢ᵖ e₂ ∧ᵖ Set.Nonemptyᵖ (⟦ e₁.0 ⟧ ∩ ⟦ e₂.0 ⟧)) =
+              in_and (in_not λ q. h.0 (out_eq q)) (in_ex' h.1) in
+            dec r)
+      where
+        in_ex' : ∃ (λ (v : V). v ∈ e₁.0 × v ∈ e₂.0) → El (Set.Nonemptyᵖ (⟦ e₁.0 ⟧ ∩ ⟦ e₂.0 ⟧))
+        in_ex' k =
+            let r : ∃ (λ (v : V). v ∈ ⟦ e₁.0 ⟧ ∩ ⟦ e₂.0 ⟧) = ∥∥₁_map k λ (v, hv). (v,
+              (Set.mem-inter_iff v ⟦ e₁.0 ⟧ ⟦ e₂.0 ⟧).1
+                (SetLike.mem-coe.1 hv.0, SetLike.mem-coe.1 hv.1)) in
+            enc r
 
-      -- The *Laplacian matrix* `lap_matrix R G` of a graph `G` is the matrix `L ≡ D - A`
-      -- where `D` is the degree and `A` the adjacency matrix of `G`.
-      unfoldable pub lap_matrix : ⦃gR : AddGroupWithOne R⦄ ⦃dG : DecidableRel G.Adj⦄ → Matrix V V R
-      lap_matrix = deg_matrix - adj_matrix R G
+    pub line_graph-bot : line_graph ⊥ₒ ≡ ⊥ₒ
+    line_graph-bot =
+        ext (fun_ext λ x. absurd ((Set.mem-empty_iff_false x.0).0 (rw edge_set-bot at x.1)))
 
-      pub IsSymm-deg_matrix :
-          ⦃mR : AddMonoidWithOne R⦄ ⦃dG : DecidableRel G.Adj⦄ → Matrix.IsSymm deg_matrix
-      unfolding deg_matrix
-      IsSymm-deg_matrix = Matrix.IsSymm.diagonal _
+  pub mod Copy where
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {V' : Type κ} ⦃cV' : Coded V'⦄ {G : SimpleGraph V}
+        {G' : SimpleGraph V'} (f : Copy G G') where
+      pub to_line_graph_embedding-map-mem-edge_set :
+          (e : ↥ (edge_set G)) → Sym2.map ⟦ f ⟧ e.0 ∈ edge_set G'
+      unfolding DFunLike.coe Function.uncurry OrderEmbedding.of_map_le_iff Quot.map
+          RelEmbedding.of_map_rel_iff Set edge_set_embedding Sym2.from_rel Sym2.lift Sym2.map ◌∈ᵖ◌
+      to_line_graph_embedding-map-mem-edge_set e =
+          let (v', h) = e in
+          dec (
+            Quot.ind {β = λ v'. ∀ᵖ λ (h : El (v' ∈ᵖ edge_set G)). Sym2.map ⟦ f ⟧ v' ∈ᵖ edge_set G'}
+              (λ a. in_all λ h. Hom.map-Adj {G = G} {G' = G'} f.to_hom (dec h)) v'
+            ⬝ h)
 
-      pub IsHermitian-deg_matrix :
-          ⦃sR : NonAssocSemiring R⦄ ⦃rR : StarRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-          → Matrix.IsHermitian deg_matrix
-      unfolding deg_matrix
-      IsHermitian-deg_matrix = Matrix.IsHermitian.diagonal_iff.1 λ i. IsSelfAdjoint.nat_cast _
+      pub to_line_graph_embedding-map-rel_iff' : (a b : ↥ (edge_set G))
+          → El (
+              (SimpleGraph.line_graph G').Adj
+                (⟦ Root.Embedding.mk {β = ↥ (edge_set G')}
+                    (λ (e : ↥ (edge_set G)).
+                      (Sym2.map ⟦ f ⟧ e.0, to_line_graph_embedding-map-mem-edge_set e))
+                    (unfold DFunLike.coe Function.uncurry OrderEmbedding.of_map_le_iff Quot.map
+                        RelEmbedding.of_map_rel_iff Set edge_set_embedding Sym2.from_rel Sym2.lift
+                        Sym2.map ◌∈ᵖ◌ in
+                      Injective.fold λ x x' h. SetCoe.ext (
+                        Injective.unfold
+                          (Sym2.map-injective (injective f))
+                          x.0 x'.0
+                          (Subtype.mk-inj h))) ⟧
+                  a)
+                (⟦ Root.Embedding.mk {β = ↥ (edge_set G')}
+                    (λ (e : ↥ (edge_set G)).
+                      (Sym2.map ⟦ f ⟧ e.0, to_line_graph_embedding-map-mem-edge_set e))
+                    (unfold DFunLike.coe Function.uncurry OrderEmbedding.of_map_le_iff Quot.map
+                        RelEmbedding.of_map_rel_iff Set edge_set_embedding Sym2.from_rel Sym2.lift
+                        Sym2.map ◌∈ᵖ◌ in
+                      Injective.fold λ x x' h. SetCoe.ext {s = edge_set G} (
+                        Injective.unfold
+                          (Sym2.map-injective (injective f))
+                          x.0 x'.0
+                          (Subtype.mk-inj h))) ⟧
+                  b))
+            ↔ El ((SimpleGraph.line_graph G).Adj a b)
+      unfolding DFunLike.coe Function.uncurry OrderEmbedding.of_map_le_iff Quot.map
+          RelEmbedding.of_map_rel_iff Set SimpleGraph.line_graph edge_set_embedding Sym2.from_rel
+          Sym2.lift Sym2.map ◌∈ᵖ◌
+      to_line_graph_embedding-map-rel_iff' =
+          let instance ccV = Sym2.coded {α = V} in
+          let instance ccV' = Sym2.coded {α = V'} in
+          simp Sym2.coe-map λ a b.
+            let ha = to_line_graph_embedding-map-mem-edge_set a in
+            let hb = to_line_graph_embedding-map-mem-edge_set b in
+            out_iff (
+              enc_iff
+                {P = ⟮◌，◌⟯ {p = ◌∈ᵖ edge_set G'} (Sym2.map ⟦ f ⟧ a.0) ha ≢ (Sym2.map ⟦ f ⟧ b.0, hb)
+                  × Set.Nonempty (⟦ f ⟧ '' ⟦ a.0 ⟧ ∩ ⟦ f ⟧ '' ⟦ b.0 ⟧)}
+                {Q = a ≢ b × Set.Nonempty (⟦ a.0 ⟧ ∩ ⟦ b.0 ⟧)}
+                (mathlib.Basic.Logic.Basic.Iff.and
+                  (mathlib.Basic.Logic.Basic.Iff.not
+                    (λ e. SetCoe.ext {s = edge_set G} (
+                        Injective.unfold (Sym2.map-injective (injective f)) a.0 b.0
+                          (ap (λ z. z.0) e)),
+                      λ e.
+                        ap (λ z. (Sym2.map ⟦ f ⟧ z.0, to_line_graph_embedding-map-mem-edge_set z))
+                          e))
+                  (simp (← coe-to_hom) (rw (← Set.image-inter (injective f)) Set.image-Nonempty))))
 
-      pub IsSymm-lap_matrix :
-          ⦃gR : AddGroupWithOne R⦄ ⦃dG : DecidableRel G.Adj⦄ → Matrix.IsSymm lap_matrix
-      unfolding lap_matrix
-      IsSymm-lap_matrix = Matrix.IsSymm.sub IsSymm-deg_matrix (IsSymm-adj_matrix G)
-
-      pub IsHermitian-lap_matrix :
-          ⦃rR : NonAssocRing R⦄ ⦃rR' : StarRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-          → Matrix.IsHermitian lap_matrix
-      unfolding lap_matrix
-      IsHermitian-lap_matrix =
-          Matrix.IsHermitian.sub IsHermitian-deg_matrix (IsHermitian-adj_matrix R G)
-
-    pub deg_matrix-mul_vec_apply {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄
-        ⦃sR : NonAssocSemiring R⦄ ⦃dG : DecidableRel G.Adj⦄ (v : V) (vec : V → R)
-        → (deg_matrix R G *ᵥ vec) v ≡ ℕ↑ (degree G v) * vec v
-    unfolding deg_matrix
-    deg_matrix-mul_vec_apply G v vec = Matrix.mul_vec-diagonal _ vec v
-
-  pub mod IsRegularOfDegree where
-    pub deg_matrix-eq {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄
-        (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃mR : AddMonoidWithOne R⦄ ⦃dG : DecidableRel G.Adj⦄
-        {d : ℕ} (hd : IsRegularOfDegree G d)
-        → deg_matrix R G ≡ ℕ↑ d
-    unfolding deg_matrix
-    deg_matrix-eq R G hd = ap Matrix.diagonal (fun_ext λ x. ap ℕ↑ (degree-eq hd x))
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄
-      ⦃dV : DecidableEq V⦄ ⦃mR : AddMonoidWithOne R⦄ where
-    pub deg_matrix-bot : deg_matrix {V = V} R ⊥ₒ ≡ 𝟘
-    unfolding deg_matrix
-    deg_matrix-bot =
-        ap Matrix.diagonal
-          (fun_ext λ x. ap ℕ↑ (IsIsolated.degree-eq-zero ⊥ₒ x IsIsolated.bot) ∙ Nat.cast-zero)
-        ∙ Matrix.diagonal-zero
-
-    pub deg_matrix-top : deg_matrix {V = V} R ⊤ ≡ ℕ↑ (Fintype.card V - 1)
-    deg_matrix-top = IsRegularOfDegree.deg_matrix-eq R ⊤ IsRegularOfDegree.top
-
-  pub mod IsIsolated where
-    pub not-IsUnit-deg_matrix {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄
-        (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : CommRing R⦄
-        ⦃dG : DecidableRel G.Adj⦄ {v : V} (h : IsIsolated G v)
-        → ¬ IsUnit (deg_matrix R G)
-    unfolding deg_matrix
-    not-IsUnit-deg_matrix R G {v} h u =
-        IsUnit.ne-zero (IsUnit.apply (Matrix.IsUnit.diagonal.0 u) v)
-          (ap ℕ↑ (degree-eq-zero G v h) ∙ Nat.cast-zero)
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄
-      (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃rR : NonAssocRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-      (v : V) (vec : V → R) where
-    pub lap_matrix-mul_vec_apply :
-        (lap_matrix R G *ᵥ vec) v ≡ ℕ↑ (degree G v) * vec v - ∑∈ (neighbor_finset G v) vec
-    unfolding lap_matrix
-    lap_matrix-mul_vec_apply =
-        rw Matrix.sub-mul_vec
-          (ap₂ ◌-◌ (deg_matrix-mul_vec_apply G v vec) (adj_matrix-mul_vec_apply G v vec))
-
-    pub lap_matrix-mul_vec_apply' :
-        (lap_matrix R G *ᵥ vec) v ≡ ∑∈ (neighbor_finset G v) λ u. vec v - vec u
-    unfolding degree
-    lap_matrix-mul_vec_apply' = rw (lap_matrix-mul_vec_apply,
-        Finset.sum-sub_distrib (λ _. vec v) vec, Finset.sum-const (vec v), nsmul-eq-mul)
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄ where
-    mod _ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ where
-      pub lap_matrix-mul_vec-one-eq-zero :
-          ⦃rR : NonAssocRing R⦄ ⦃dG : DecidableRel G.Adj⦄ → lap_matrix R G *ᵥ 𝟙 ≡ 𝟘
-      lap_matrix-mul_vec-one-eq-zero = fun_ext λ i.
-          lap_matrix-mul_vec_apply' G i 𝟙
-          ∙ rw (Finset.sum_congr {g = λ _. 𝟘} refl λ x _. sub_self 𝟙, Finset.sum-const 𝟘,
-              nsmul-zero {M = R})
-
-      pub det-lap_matrix-eq-zero : ⦃neV : Nonempty V⦄ ⦃rR : CommRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-          → Matrix.det (lap_matrix R G) ≡ 𝟘
-      det-lap_matrix-eq-zero ⦃neV⦄ = nonempty_elim neV λ v'.
-          Matrix.det-eq-zero_of_mul_vec-eq-zero_of_mem-non_zero_divisors
-            lap_matrix-mul_vec-one-eq-zero {i = v'} (one-mem _)
-
-      pub not-IsUnit-lap_matrix :
-          ⦃neV : Nonempty V⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : CommRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-          → ¬ IsUnit (lap_matrix R G)
-      not-IsUnit-lap_matrix h =
-          zero-ne-one ⦃h = NeZero.one⦄ (
-            IsUnit.zero_iff.0 (rw det-lap_matrix-eq-zero at ((Matrix.IsUnit.iff_IsUnit-det _).0 h)))
-
-      -- `𝟘` is an eigenvalue of the Laplacian matrix of any graph.
-      pub zero-mem-spectrum-lap_matrix :
-          ⦃neV : Nonempty V⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : CommRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-          → 𝟘 {α = R} ∈ spectrum R (lap_matrix R G)
-      zero-mem-spectrum-lap_matrix = spectrum-zero-mem R not-IsUnit-lap_matrix
-
-    pub lap_matrix-bot : ⦃dV : DecidableEq V⦄ ⦃gR : AddGroupWithOne R⦄ → lap_matrix {V = V} R ⊥ₒ ≡ 𝟘
-    unfolding lap_matrix
-    lap_matrix-bot = rw (deg_matrix-bot R, adj_matrix-bot, sub_self _)
-
-  pub lap_matrix-top {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄ ⦃dV : DecidableEq V⦄
-      ⦃gR : AddGroupWithOne R⦄
-      → lap_matrix {V = V} R ⊤ ≡ ℕ↑ (Fintype.card V) - Matrix.of· 𝟙
-  unfolding DFunLike.coe Equiv.refl Matrix.of lap_matrix adj_matrix
-  lap_matrix-top {V} R = Matrix.ext λ i j.
-      or_elim (eq-or-ne i j)
-        (λ h. rw (← h) (
-          simp (deg_matrix-top,
-            Nat.cast-pred {R = Matrix V V R} (Fintype.card-pos_iff.1 (Nonempty.intro i)),
-            Matrix.one_apply_eq, ite-eq_right (λ x. irrefl ⊤ {v = i} (dec x)) {α = R},
-            sub-zero {G = R} _)))
-        λ h. simp (deg_matrix-top, Matrix.nat_cast_apply, ite-eq_right λ x. h (dec x),
-          Nat.cast-zero {R = R},
-          ite-eq_left {c = (⊤ {α = SimpleGraph V}).Adj i j}
-            (simp (is_false h, not-false-eq-true, logic) tt) {α = R},
-          zero-sub {G = R} _)
-
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    pub dot_product-mul_vec-deg_matrix {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄
-        ⦃sR : CommSemiring R⦄ ⦃dG : DecidableRel G.Adj⦄ (x : V → R)
-        → x ⬝ᵥ deg_matrix R G *ᵥ x ≡ ∑ λ (i : V). ℕ↑ (degree G i) * x i * x i
-    unfolding deg_matrix dot_product
-    dot_product-mul_vec-deg_matrix {R} G x =
-        Finset.sum_congr refl
-          λ i _. rw (Matrix.mul_vec-diagonal, ← mul_assoc {G = R}, mul_comm (x i))
-
-    mod _ {κ} (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄
-        ⦃fR : Field R⦄ where
-      -- Let `L` be the graph Laplacian and let `x ∈ ℝ`, then
-      -- x^⊤ L x = ∑_{i ∼ j} (xᵢ-xⱼ)²,
-      -- where ∼ denotes the adjacency relation
-      pub lap_matrix-to_linear_map₂' : ⦃czR : CharZero R⦄ ⦃dG : DecidableRel G.Adj⦄ (x : V → R)
-          → ⟦ ⟦ Matrix.to_linear_map₂' R {S₁ = R} {S₂ = R} {N₂ = R} {n = V} {m = V} ⟧
-                (lap_matrix R G) ⟧₂
-              x x
-            ≡ ∑ (λ (i : V). ∑ λ (j : V). if G.Adj i j then (x i - x j) ^ₙ 2 else 𝟘) / # 2
-      unfolding lap_matrix
-      lap_matrix-to_linear_map₂' x =
-          Matrix.to_linear_map₂'_apply' _ x x
-          ∙ ap (dot_product x) (Matrix.sub-mul_vec _ _ x)
-          ∙ dot_product-sub x _ _
-          ∙ ap₂ ◌-◌ (dot_product-mul_vec-deg_matrix G x) (dot_product-mul_vec-adj_matrix x x)
-          ∙ sym (Finset.sum-sub_distrib _ _)
-          ∙ h1
-          ∙ sym (add_self_div-two ⦃h = CharZero.NeZero-two⦄ _)
-          ∙ ap (λ t. t / # 2) h2
+      -- Lift a copy between graphs to an embedding between their line graphs
+      unfoldable pub to_line_graph_embedding : SimpleGraph.line_graph G ↪g SimpleGraph.line_graph G'
+      unfolding DFunLike.coe
+      to_line_graph_embedding = record {
+        to_embedding = emb;
+        map_rel_iff'' = to_line_graph_embedding-map-rel_iff';
+      }
         where
-          hr : (a b : R) → a * a - a * b + (b * b - b * a) ≡ (a - b) ^ₙ 2
-          hr a b = by_ring (reify terms) tt
+          emb : ↥ edge_set G ↪ ↥ edge_set G'
+          emb = record {
+            to_fun = λ e. (Sym2.map ⟦ f ⟧ e.0,
+                rw coe-to_hom at (Hom.map-mem-edge_set {G' = G'} f.to_hom e.1));
+            inj'' = Injective.fold λ x x' h.
+                SetCoe.ext
+                  (Injective.unfold (Sym2.map-injective (injective f)) x.0 x'.0 (Subtype.mk-inj h));
+          }
 
-          hi : (i : V)
-              → ℕ↑ (degree G i) * x i * x i - ∑ (λ j. if G.Adj i j then x i * x j else 𝟘)
-                ≡ ∑ λ j. if G.Adj i j then x i * x i - x i * x j else 𝟘
-          hi i =
-              ap (λ t. t * x i * x i - ∑ λ j. if G.Adj i j then x i * x j else 𝟘)
-                (degree-eq-sum_if_Adj G i)
-              ∙ ap (λ t. t * x i - ∑ λ j. if G.Adj i j then x i * x j else 𝟘)
-                  (Finset.sum-mul _ _ (x i))
-              ∙ ap (◌- ∑ λ j. if G.Adj i j then x i * x j else 𝟘) (Finset.sum-mul _ _ (x i))
-              ∙ sym (Finset.sum-sub_distrib _ _)
-              ∙ Finset.sum_congr refl λ j _.
-                ap (◌- (if G.Adj i j then x i * x j else 𝟘)) (
-                  ap (◌* x i) (ite-mul (G.Adj i j) 𝟙 𝟘 (x i))
-                  ∙ ite-mul (G.Adj i j) (𝟙 * x i) (𝟘 * x i) (x i))
-                ∙ ite-sub-ite (G.Adj i j) _ _ _ _
-                ∙ ap₂ (λ a b. if G.Adj i j then a else b)
-                    (ap (λ t. t * x i - x i * x j) (one-mul (x i)))
-                    (ap (◌- 𝟘) (ap (◌* x i) (zero-mul (x i)) ∙ zero-mul (x i)) ∙ sub-zero 𝟘)
+          ex : (x y : Sym2 V)
+              → ∃ (λ (v : V'). v ∈ Sym2.map ⟦ f ⟧ x × v ∈ Sym2.map ⟦ f ⟧ y)
+                ↔ ∃ λ (v : V). v ∈ x × v ∈ y
+          ex x y =
+              (λ h. obtain h λ v h. obtain (Sym2.mem-map.0 h.0) λ u hu.
+                  obtain (Sym2.mem-map.0 h.1) λ u' hu'. ∣ (u, (hu.0,
+                    rw
+                      (Injective.unfold (injective f) u u' (
+                        fun_ext⁻ (coe-to_hom f) u
+                        ∙ hu.1
+                        ∙ sym hu'.1
+                        ∙ sym (fun_ext⁻ (coe-to_hom f) u')))
+                      hu'.0)) ∣₁,
+                λ h. ∥∥₁_map h λ (v, h). (⟦ f ⟧ v, (Sym2.mem-map.1 (∣ (v, (h.0, refl)) ∣₁),
+                  Sym2.mem-map.1 (∣ (v, (h.1, refl)) ∣₁))))
 
-          h1 :
-              ∑ (λ i. ℕ↑ (degree G i) * x i * x i - ∑ λ j. if G.Adj i j then x i * x j else 𝟘)
-              ≡ ∑ λ i. ∑ λ j. if G.Adj i j then x i * x i - x i * x j else 𝟘
-          h1 = Finset.sum_congr refl λ i _. hi i
+  pub mod IsIndContained where
+    pub line_graph {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {V' : Type κ} ⦃cV' : Coded V'⦄ {G : SimpleGraph V}
+        {G' : SimpleGraph V'} (h : IsIndContained G G')
+        → IsIndContained (SimpleGraph.line_graph G) (SimpleGraph.line_graph G')
+    unfolding IsIndContainedᵖ
+    line_graph h =
+        Nonempty.intro (Copy.to_line_graph_embedding (Embedding.to_copy (Nonempty.some h)))
 
-          hij : (i j : V)
-              → (if G.Adj i j then x i * x i - x i * x j else 𝟘)
-                  + (if G.Adj j i then x j * x j - x j * x i else 𝟘)
-                ≡ (if G.Adj i j then (x i - x j) ^ₙ 2 else 𝟘)
-          hij i j =
-              ap (λ t. (if G.Adj i j then x i * x i - x i * x j else 𝟘) + t)
-                (if_congr {u = x j * x j - x j * x i} {v = 𝟘} (Adj-comm G j i) refl refl)
-              ∙ ite-add-ite (G.Adj i j) _ _ _ _
-              ∙ ap₂ (λ a b. if G.Adj i j then a else b) (hr (x i) (x j)) (add-zero 𝟘)
+  pub mod IsContained where
+    pub IsIndContained-line_graph {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {V' : Type κ} ⦃cV' : Coded V'⦄ {G : SimpleGraph V}
+        {G' : SimpleGraph V'} (h : G ⊑ G')
+        → IsIndContained (SimpleGraph.line_graph G) (SimpleGraph.line_graph G')
+    unfolding IsIndContainedᵖ
+    IsIndContained-line_graph h =
+        Nonempty.intro (Copy.to_line_graph_embedding (Nonempty.some h.out))
 
-          hc :
-              ∑ (λ i. ∑ λ j. if G.Adj i j then x i * x i - x i * x j else 𝟘)
-              ≡ ∑ λ j. ∑ λ i. if G.Adj i j then x i * x i - x i * x j else 𝟘
-          hc = Finset.sum_comm
+  pub mod Copy where
+    -- Lift a copy between graphs to a copy between their line graphs
+    unfoldable pub line_graph {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {V' : Type κ} ⦃cV' : Coded V'⦄ {G : SimpleGraph V}
+        {G' : SimpleGraph V'} (f : Copy G G')
+        → Copy (SimpleGraph.line_graph G) (SimpleGraph.line_graph G')
+    line_graph f = Embedding.to_copy (to_line_graph_embedding f)
 
-          h2 :
-              ∑ (λ i. ∑ λ j. if G.Adj i j then x i * x i - x i * x j else 𝟘)
-                + ∑ (λ i. ∑ λ j. if G.Adj i j then x i * x i - x i * x j else 𝟘)
-              ≡ ∑ λ i. ∑ λ j. if G.Adj i j then (x i - x j) ^ₙ 2 else 𝟘
-          h2 =
-              ap (λ t. ∑ (λ i. ∑ λ j. if G.Adj i j then x i * x i - x i * x j else 𝟘) + t) hc
-              ∙ sym Finset.sum-add_distrib
-              ∙ Finset.sum_congr refl
-                  λ i _. sym Finset.sum-add_distrib ∙ Finset.sum_congr refl λ j _. hij i j
+  pub mod IsContained where
+    pub line_graph {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {V' : Type κ} ⦃cV' : Coded V'⦄ {G : SimpleGraph V}
+        {G' : SimpleGraph V'} (h : G ⊑ G')
+        → SimpleGraph.line_graph G ⊑ SimpleGraph.line_graph G'
+    line_graph h = record { out = Nonempty.intro (Copy.line_graph (Nonempty.some h.out)) }
 
-      -- The Laplacian matrix is positive semidefinite
-      pub PosSemidef-lap_matrix :
-          ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃rR : StarRing R⦄
-          ⦃tsR : TrivialStar R⦄ ⦃dG : DecidableRel G.Adj⦄
-          → Matrix.PosSemidef (lap_matrix R G)
-      unfolding Matrix.IsSymmᵖ
-      PosSemidef-lap_matrix =
-          Matrix.PosSemidef.of_dot_product-mul_vec_nonneg
-            (Matrix.IsHermitian.fold
-              (rw Matrix.conj_transpose-eq-transpose_of_trivial (out_eq (IsSymm-lap_matrix R G))))
-            λ x. rw (star_trivial x) (
-              subst (λ t. 𝟘 ≤ t) (Matrix.to_linear_map₂'_apply' (lap_matrix R G) x x)
-                (rw (lap_matrix-to_linear_map₂' x) (
-                  Positivity.div_nonneg_of_nonneg_of_pos
-                    (Finset.sum_nonneg λ i _. Finset.sum_nonneg λ j _.
-                      Positivity.ite_nonneg (G.Adj i j)
-                        (Even.pow_nonneg (Even.two-mul 1) (x i - x j)) le_rfl)
-                    (by_numbers (over_field R) (reify terms) tt))))
+  pub mod Iso where
+    -- Lift an isomorphism between graphs to an isomorphism between their line graphs
+    unfoldable pub line_graph {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {V' : Type κ} ⦃cV' : Coded V'⦄ {G : SimpleGraph V}
+        {G' : SimpleGraph V'} (f : G ≃g G')
+        → SimpleGraph.line_graph G ≃g SimpleGraph.line_graph G'
+    unfolding DFunLike.coe Function.uncurry OrderEmbedding.of_map_le_iff Quot.map
+        RelEmbedding.of_map_rel_iff Set Copy.line_graph Copy.to_line_graph_embedding
+        edge_set_embedding Sym2.from_rel Sym2.lift Sym2.map ◌∈ᵖ◌
+    line_graph {V} {V'} {G} {G'} f = record {
+      to_equiv =
+          Equiv.mk ⟦ Copy.line_graph (to_copy {G = G'} {H = G} f) ⟧
+            ⟦ Copy.line_graph (to_copy {G = G} {H = G'} (symm {G = G} {G' = G'} f)) ⟧
+            (in_all λ x.
+              let a : Sym2.map ⟦ symm {G = G} {G' = G'} f ⟧ (Sym2.map ⟦ f ⟧ x.0) ≡ x.0 =
+                rw (Sym2.map-map, Sym2.map_congr {s = x.0} λ y _. RelIso.symm_apply_apply f y,
+                  Sym2.map-id' {α = V}) in
+              in_eq (Subtype.ext ⦃cα = Sym2.coded⦄ a))
+            (in_all λ x.
+              let a : Sym2.map ⟦ f ⟧ (Sym2.map ⟦ symm {G = G} {G' = G'} f ⟧ x.0) ≡ x.0 =
+                rw (Sym2.map-map, Sym2.map_congr {s = x.0} λ y _. RelIso.apply_symm_apply f y,
+                  Sym2.map-id' {α = V'}) in
+              in_eq (Subtype.ext ⦃cα = Sym2.coded⦄ a));
+      map_rel_iff'' = λ a b.
+          RelEmbedding.map-rel_iff (Copy.to_line_graph_embedding (to_copy {G = G'} {H = G} f))
+            {a = a} {b = b};
+    }
 
-      pub lap_matrix-to_linear_map₂'_apply'_eq-zero_iff_forall_Adj :
-          ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃dG : DecidableRel G.Adj⦄ (x : V → R)
-          → ⟦ ⟦ Matrix.to_linear_map₂' R {S₁ = R} {S₂ = R} {N₂ = R} {n = V} {m = V} ⟧
-                  (lap_matrix R G) ⟧₂
-                x x
-              ≡ 𝟘
-            ↔ ((i j : V) → SimpleGraph-Adj G i j → x i ≡ x j)
-      lap_matrix-to_linear_map₂'_apply'_eq-zero_iff_forall_Adj ⦃dG⦄ x =
-          rw (lap_matrix-to_linear_map₂' x) (
-            iff_by (
-              simp (div-eq-zero_iffᵖ,
-                Finset.sum-eq-zero_iff_of_nonnegᵖ
-                  {f = λ i. ∑ λ (j : V). if G.Adj i j then (x i - x j) ^ₙ 2 else 𝟘}
-                  λ (i : V) _. Finset.sum_nonneg λ j _.
-                    Positivity.ite_nonneg (G.Adj i j) (Even.pow_nonneg (Even.two-mul 1) (x i - x j))
-                      (by_numbers (over_field R) (reify terms) tt),
-                λ (i : V). Finset.mem-univᵖ i,
-                λ (i : V). Finset.sum-eq-zero_iff_of_nonnegᵖ {s = Finset.univ} λ (j : V) _.
-                  Positivity.ite_nonneg (G.Adj i j) {b = 𝟘}
-                    (Even.pow_nonneg (Even.two-mul 1) (x i - x j))
-                    (by_numbers (over_field R) (reify terms) tt),
-                λ (i j : V). ite-eq_right_iffᵖ ⦃dp = dG i j⦄ {x = (x i - x j) ^ₙ 2} {y = 𝟘},
-                λ (i j : V).
-                  pow-eq-zero_iffᵖ {a = x i - x j}
-                    (ne_of_gt (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℕ {n = 2} refl) refl)),
-                λ (i j : V). sub-eq-zeroᵖ {a = x i} {b = x j}, OfNat.of_nat-ne-zeroᵖ 2, logicᵖ)))
-
-    pub lap_matrix-mul_vec-eq-zero_iff_forall_Adj :
-        ⦃ftV : Fintype V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃dG : DecidableRel G.Adj⦄
-        {x : V → ℝ}
-        → lap_matrix ℝ G *ᵥ x ≡ 𝟘 ↔ ((i j : V) → SimpleGraph-Adj G i j → x i ≡ x j)
-    lap_matrix-mul_vec-eq-zero_iff_forall_Adj G {x} =
-        ↔_trans (↔_symm (Matrix.PosSemidef.to_linear_map₂'-zero_iff (PosSemidef-lap_matrix ℝ G)))
-          (lap_matrix-to_linear_map₂'_apply'_eq-zero_iff_forall_Adj ℝ G x)
-
-    pub lap_matrix-to_linear_map₂'_apply'_eq-zero_iff_forall_Reachable {κ} :
-        (R : Type κ) ⦃cR : Coded R⦄ ⦃ftV : Fintype V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄
-        ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃dG : DecidableRel G.Adj⦄
-        (x : V → R)
-        → ⟦ ⟦ Matrix.to_linear_map₂' R {S₁ = R} {S₂ = R} {N₂ = R} {n = V} {m = V} ⟧
-                (lap_matrix R G) ⟧₂
-              x x
-            ≡ 𝟘
-          ↔ ((i j : V) → Reachable G i j → x i ≡ x j)
-    unfolding Reachableᵖ
-    lap_matrix-to_linear_map₂'_apply'_eq-zero_iff_forall_Reachable R G x =
-        ↔_trans (lap_matrix-to_linear_map₂'_apply'_eq-zero_iff_forall_Adj _ _ _)
-          (λ h _ _ h'. nonempty_elim h' λ w. elim w as (λ i j _. x i ≡ x j) [
-            | SimpleGraph-Walk.nil ↦ refl
-            | SimpleGraph-Walk.cons hA (_ → h') ↦ h _ _ hA ∙ h'
-          ],
-            λ h i j hA. h i j (Adj-reachable hA))
-
-    pub lap_matrix-mul_vec-eq-zero_iff_forall_Reachable :
-        ⦃ftV : Fintype V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃dG : DecidableRel G.Adj⦄
-        {x : V → ℝ}
-        → lap_matrix ℝ G *ᵥ x ≡ 𝟘 ↔ ((i j : V) → Reachable G i j → x i ≡ x j)
-    lap_matrix-mul_vec-eq-zero_iff_forall_Reachable G {x} =
-        ↔_trans (↔_symm (Matrix.PosSemidef.to_linear_map₂'-zero_iff (PosSemidef-lap_matrix ℝ G)))
-          (lap_matrix-to_linear_map₂'_apply'_eq-zero_iff_forall_Reachable ℝ G x)
-
-    pub mem-ker-to_lin'-lap_matrix_of_ConnectedComponent :
-        ⦃ftV : Fintype V⦄ ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} ⦃dG : DecidableRel G.Adj⦄
-        ⦃dG' : DecidableEq (ConnectedComponent G)⦄ (c : ConnectedComponent G)
-        → ◌∈◌ {α = V → ℝ}
-            (λ i. if connected_component_mk G i ≡ᵖ c then 𝟙 else 𝟘)
-            (LinearMap.ker (⟦ Matrix.to_lin' {R = ℝ} {m = V} {n = V} ⟧ (lap_matrix ℝ G)))
-    unfolding DFunLike.coe connected_component_mk ◌≡ᵖ◌
-    mem-ker-to_lin'-lap_matrix_of_ConnectedComponent {G} c = LinearMap.mem-ker.1 (
-        rw Matrix.to_lin'_apply (
-          (lap_matrix-mul_vec-eq-zero_iff_forall_Reachable G).1
-            λ i j r. ap (λ y. if y ≡ᵖ c then 𝟙 else 𝟘) (ConnectedComponent.eq.1 r)))
-
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃ftV : Fintype V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄
-      ⦃dG : DecidableRel G.Adj⦄ where
-    mod _ ⦃dG' : DecidableEq (ConnectedComponent G)⦄ where
-      -- Given a connected component `c` of a graph `G`, `lap_matrix_ker_basis_aux G c` is
-      -- the map `V → ℝ` which is `𝟙` on the vertices in `c` and `𝟘` elsewhere. The family of these
-      -- maps indexed by the connected components of `G` proves to be a basis of the kernel of
-      -- `lap_matrix R G`
-      unfoldable pub lap_matrix_ker_basis_aux : (c : ConnectedComponent G)
-          → ↥ (LinearMap.ker (⟦ Matrix.to_lin' {R = ℝ} {m = V} {n = V} ⟧ (lap_matrix ℝ G)))
-      lap_matrix_ker_basis_aux c = (λ i. if connected_component_mk G i ≡ᵖ c then 𝟙 else 𝟘,
-          mem-ker-to_lin'-lap_matrix_of_ConnectedComponent c)
-
-      pub LinearIndependent-lap_matrix-ker-basis_aux : LinearIndependent ℝ lap_matrix_ker_basis_aux
-      unfolding Cut.one Cut.zero Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub
-          SetLike.coe lap_matrix_ker_basis_aux connected_component_mk ◌∈ᵖ◌
-      LinearIndependent-lap_matrix-ker-basis_aux =
-          (Fintype.LinearIndependent-iff
-              ⦃gM = Submodule.add_comm_group {R = ℝ} (
-                LinearMap.ker (
-                  DFunLike.coe {β = λ _. (V → ℝ) →ₗ⟨ ℝ ⟩ (V → ℝ)} Matrix.to_lin' (lap_matrix ℝ G)))⦄
-              ⦃modRM = _⦄ {v = lap_matrix_ker_basis_aux}).1
-            λ g h0 c. obtain (unfold ConnectedComponent in Quot.exists_rep c) λ i h'.
-              let k = connected_component_mk G i in
-              let h'' : connected_component_mk G i ≡ c = unfold ConnectedComponent in h' in
-              rw (← h'') (
-                sym (
-                  Finset.sum_apply {M = λ _. ℝ} i Finset.univ
-                    (λ c. g c • λ y. if connected_component_mk G y ≡ᵖ c then 𝟙 else 𝟘)
-                  ∙ Finset.sum_congr {M = ℝ}
-                      {f = λ c.
-                        ◌•◌ {α = V → ℝ} (g c)
-                          (λ y. if connected_component_mk G y ≡ᵖ c then 𝟙 else 𝟘) i}
-                      {g = λ c. if k ≡ᵖ c then g c else 𝟘} refl
-                      (λ c _.
-                        mul-ite (k ≡ᵖ c) (g c) 𝟙 𝟘
-                        ∙ ite_congr {b = k ≡ᵖ c} refl (λ _. mul-one (g c)) λ _. mul-zero (g c))
-                  ∙ Finset.sum-ite-eq {M = ℝ} Finset.univ k g
-                  ∙ ite-eq_left_of_eq-true {dc = _} (g k) 𝟘
-                      (propext (λ _. in_true, λ _. Finset.mem-univ k)))
-                ∙ fun_ext⁻
-                    (sym (
-                        AddSubmonoid.coe-finset_sum
-                          (LinearMap.ker (
-                            DFunLike.coe {β = λ _. (V → ℝ) →ₗ⟨ ℝ ⟩ (V → ℝ)} Matrix.to_lin'
-                              (lap_matrix ℝ G))).to_add_submonoid
-                          _ Finset.univ)
-                      ∙ ap (λ s. s.0) h0)
-                    i)
-
-      pub top-le-span-range-lap_matrix-ker-basis_aux :
-          ⊤ ≤ Submodule.span ℝ (Set.range lap_matrix_ker_basis_aux)
-      unfolding Cut.one Cut.zero Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub
-          SetLike.coe lap_matrix_ker_basis_aux connected_component_mk ◌∈ᵖ◌ ◌≤ᵖ◌
-      top-le-span-range-lap_matrix-ker-basis_aux = dec (
-          in_all₂ λ x _.
-            let f =
-              DFunLike.coe {β = λ _. (V → ℝ) →ₗ⟨ ℝ ⟩ (V → ℝ)} Matrix.to_lin' (lap_matrix ℝ G) in
-            let s = Submodule.has_module (LinearMap.ker f) in
-            let h = enc (
-              (lap_matrix-mul_vec-eq-zero_iff_forall_Reachable G {x = x.0}).0 (
-                subst (◌≡ 𝟘) (Matrix.to_lin'_apply (lap_matrix ℝ G) x.0)
-                  (subst⁻¹ (◌≡ 𝟘) (LinearMap.map-coe-ker f x) refl))) in
-            let q = Quot.lift x.0 h in
-            (Submodule.mem-span-range_iff_exists_fun ℝ ⦃mM = _⦄ ⦃modRM = s⦄
-                {v = lap_matrix_ker_basis_aux} {x = x}).1
-              (∣ (q,
-                Subtype.ext (
-                  fun_ext λ j.
-                    let k = connected_component_mk G j in
-                    ap (λ (y : V → ℝ). y j)
-                      (AddSubmonoid.coe-finset_sum (LinearMap.ker f).to_add_submonoid _ Finset.univ)
-                    ∙ Finset.sum_apply {M = λ _. ℝ} j Finset.univ _
-                    ∙ Finset.sum_congr refl (λ c _.
-                      mul-ite (k ≡ᵖ c) (q c) 𝟙 𝟘
-                      ∙ ap₂ (ite (k ≡ᵖ c)) (mul-one (q c)) (mul-zero (q c)))
-                    ∙ Finset.sum-ite-eq Finset.univ k q
-                    ∙ ite-eq_left {h = Finset.decidable_mem k Finset.univ}
-                        (Finset.mem-univ k))) ∣₁))
-
-      -- `lap_matrix_ker_basis G` is a basis of the nullspace indexed by its connected
-      -- components, the basis is made up of the functions `V → ℝ` which are `𝟙` on the vertices of
-      -- the given connected component and `𝟘` elsewhere.
-      unfoldable pub lap_matrix_ker_basis :
-          Basis
-            (ConnectedComponent G)
-            ℝ
-            (↥ (LinearMap.ker (⟦ Matrix.to_lin' {R = ℝ} {m = V} {n = V} ⟧ (lap_matrix ℝ G))))
-      lap_matrix_ker_basis =
-          Basis.mk LinearIndependent-lap_matrix-ker-basis_aux
-            top-le-span-range-lap_matrix-ker-basis_aux
-
-    -- The number of connected components in `G` is the dimension of the nullspace of its Laplacian.
-    pub card-ConnectedComponent-eq-finrank-ker-to_lin'-lap_matrix :
-        Fintype.card (ConnectedComponent G)
-        ≡ finrank ℝ
-            (↥ (LinearMap.ker (⟦ Matrix.to_lin' {R = ℝ} {m = V} {n = V} ⟧ (lap_matrix ℝ G))))
-    card-ConnectedComponent-eq-finrank-ker-to_lin'-lap_matrix = sym (
-        Module.finrank-eq-card-Basis ⦃mM = _⦄
-          (lap_matrix_ker_basis ⦃dG' = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄))
+  pub map-line_graph-le_of_le {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G G' : SimpleGraph V} (h : G ≤ G')
+      → map ⟦ Root.Embedding.subtype (λ (x : Sym2 V). x ∈ᵖ edge_set G) ⟧ (line_graph G)
+        ≤ map ⟦ Root.Embedding.subtype (λ (x : Sym2 V). x ∈ᵖ edge_set G') ⟧ (line_graph G')
+  unfolding DFunLike.coe mathlib.Logic.Embedding.Basic.Embedding.subtype Function.uncurry
+      OrderEmbedding.of_map_le_iff RelEmbedding.of_map_rel_iff Set line_graph edge_set_embedding map
+      Sym2.from_rel Sym2.lift ◌∈ᵖ◌ ◌≤ᵖ◌
+  map-line_graph-le_of_le {V} {G} {G'} h =
+      let m : (e : Sym2 V) → El (e ∈ᵖ edge_set G) → El (e ∈ᵖ edge_set G') = λ e k.
+        Quot.ind {β = λ e. e ∈ᵖ edge_set G →ᵖ e ∈ᵖ edge_set G'} (λ p. in_all λ k. h ⬝ p.0 ⬝ p.1 ⬝ k)
+          e
+        ⬝ k in
+      dec (
+        in_all₃ λ v w a.
+          let (hne', r) = out_and a in
+          obtain₂ (Relation.Map.unfold r) λ a' b' q.
+            let (hab, (e1, e2)) = q in
+            in_and hne' (
+              Relation.Map.fold (
+                witness₂ (a'.0, m a'.0 a'.1) (b'.0, m b'.0 b'.1)
+                  (in_and
+                      (in_all λ x.
+                        hab ⬝₀
+                        ⬝ in_eq (Subtype.ext (
+                            ap (λ (z : Subtype λ (y : Sym2 V). y ∈ᵖ edge_set G'). z.0) (out_eq x))))
+                      (hab ⬝₁),
+                    (e1, e2)))))
 
 -- ── rulesets
-pub ruleset simps = (SimpleGraph.det-lap_matrix-eq-zero, SimpleGraph.deg_matrix-bot,
-    SimpleGraph.lap_matrix-bot, Matrix.IsAdjMatrix.is_hermitian, SimpleGraph.deg_matrix-top,
-    SimpleGraph.lap_matrix-top)
+pub ruleset simps = (SimpleGraph.line_graph-bot)

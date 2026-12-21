@@ -1,198 +1,162 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Between what the tests find and `IsAdmissible`, in both directions.
+-- From what the tests found to what the handles hold.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.body.specs.Internal.Testing use AreStructured, IsFit, read_body
-from Rattle.body.specs.Lemmas.Passing use All-unmap
-from Rattle.body.specs.Ranges use IsInRange
+use Rattle.body.specs.Admission
+from Rattle.body.specs.Admission use IsInView, IsTyped
+from Rattle.body.specs.Internal.Testing use IsFit
+from Rattle.body.specs.Ranges use CanStart, IsInRange
 from Rattle.body.specs.Reading use read
-from Rattle.body.specs.Structure use IsStructured
-from Rattle.body.specs.Types.Function use Function
 from Rattle.body.specs.Types.Ranged use Ranged
 from Rattle.body.types use statement-Callee as Callee
-from Rattle.known.specs.Admissible use
-    CanBeErased, CanBeLowered, CanBeRead, HaveStructure, IsAdmissible, inherited_from, reach_within
-from Rattle.known.specs.Bodies use AllStart, bodies_of
-from Rattle.known.specs.Calls use IsReached, SeesCallee, SeesMethod, method_id
+from Rattle.known.specs.Admitting use IsAdmitted
+from Rattle.known.specs.Bodies use bodies_of
+from Rattle.known.specs.Calls use IsReached, SeesCallee
 from Rattle.known.specs.Declaring use IsErasable
-from Rattle.known.specs.Handles use awaits_in, function_in, functions_in, may_await
-from Rattle.known.specs.Internal.Accepting use AreAccepted, FindsCallees, present
+from Rattle.known.specs.Handles use AreOn, IsOn, SeesLibrary, function_in, functions_in
 from Rattle.known.specs.World use IsSound, is_reached, reach_of
-from Rattle.known.types use items-handles-Source as Source
-from Rattle.types.specs.Checks.Kinds use World
-from Rattle.types.specs.Checks.Reachable use HasLibrary, has_passed, or_local
-from Rattle.types.specs.Checks.Tested use StayMarked, is_marked, is_seen
+from Rattle.known.types use items-handles-Body as Body, items-handles-Source as Source
+from Rattle.types.specs.Checks.Kinds use IsKindedItem
+from Rattle.types.specs.Checks.Locals use MayComeFirst
+from Rattle.types.specs.Checks.Tested use Follows, StayMarked, is_marked, is_seen
 from Rattle.types.specs.Internal.Library use MarksLibrary
-from Rattle.types.specs.Items use lang_id
-from Rattle.types.specs.Layout.Lookup use Items
-from Rattle.types.specs.Lemmas.Checks.Growing.Views use world_of-nil
-from Rattle.types.specs.Lemmas.Checks.Passed use library_has_passed, names_passed, seen_has_passed
-from Rattle.types.specs.Lemmas.Closure.Closed use has_its_id
-from Rattle.types.specs.Lemmas.Options use IsSomeAnd-value
+from Rattle.types.specs.Layout.Lookup use Items, item_at
+from Rattle.types.specs.Lemmas.Checks.Growing.Views use stay_seen
+from Rattle.types.specs.Lemmas.Checks.Reals use real_or_added
+from Rattle.types.specs.Lemmas.Closure.Closed use All-found
 from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Views use world_of
-from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd
+from Rattle.types.specs.Views use real_count, world_of
+from RattleLemmas.Options use IfSome, IsSome
 from RattleLemmas.Proofs.Options use IfSome_weaken
-from RattleLemmas.Proofs.Quantifiers use All-map
 from RattleLemmas.Proofs.Rules use elements
 from RattleLemmas.Quantifiers use All
 from RattleLemmas.Tests use IsTrue
-from native.List use drop, get_or, length
+from native.List use drop, get_elem?, length, take
 from std.Bool use Bool
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none as None, some as Some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none as None, some as Some
+from std.Path use ◌≡◌
 
 mod _ (items : Items) (marks : List Bool) (local : List Header) where
-  method_has_passed : (trait index : ℕ)
-      → SeesMethod (reach_of items marks local) trait index
-      → SeesMethod (present items local) trait index
-      → SeesMethod (reach_within items (has_passed items marks) local) trait index
-  unfolding is_reached
-  method_has_passed trait index seen found =
-      (seen_has_passed items marks local trait seen.0 found.0,
-        if_any (method_id (world_of items local) trait index) seen.1 found.1)
-    where
-      if_any : (method : Option ℕ)
-          → IfSome method (λ id. IsTrue (is_seen items marks local id))
-          → IfSome method (λ id. IsSome (world_of items local id))
-          → IfSome method λ id. IsTrue (or_local (has_passed items marks) local id)
-      if_any (Some id) = seen_has_passed items marks local id
-      if_any None = λ _ _. tt
-
-  callee_has_passed : (callee : Callee)
+  sees_callee : (callee : Callee)
       → SeesCallee (reach_of items marks local) callee
-      → SeesCallee (present items local) callee
-      → SeesCallee (reach_within items (has_passed items marks) local) callee
+      → Admission.SeesCallee (world_of items local) (is_seen items marks local) callee
   unfolding is_reached
-  callee_has_passed (Callee.Function id _) = seen_has_passed items marks local id
-  callee_has_passed (Callee.Method _ trait index _) = method_has_passed trait index
-  callee_has_passed (Callee.DynMethod _ trait index _) = method_has_passed trait index
-  callee_has_passed (Callee.Indirect _) = λ _ _. tt
+  sees_callee (Callee.Function _ _) sees = sees
+  sees_callee (Callee.Method _ _ _ _) sees = sees
+  sees_callee (Callee.DynMethod _ _ _ _) sees = sees
+  sees_callee (Callee.Indirect _) sees = sees
 
-  body_has_passed : (body : Function)
-      → IsReached (reach_of items marks local) body
-      → FindsCallees items local body
-      → IsReached (reach_within items (has_passed items marks) local) body
+  pub is_typed : (inherited : ℕ) (bodies : List (ℕ × Ranged)) (index : ℕ) (it : ℕ × Ranged)
+      → IsInRange (read it.1)
+      → IsAdmitted items marks local inherited bodies
+      → get_elem? bodies index ≡ Some it
+      → IsTyped items marks local (read it.1)
   unfolding is_reached
-  body_has_passed body is found = record {
-    table = names_passed items marks local body.table body.generics is.scope is.table;
-    scope = is.scope;
-    callees = λ k default within.
-        callee_has_passed _ (is.callees k default within) (found k default within);
-  }
-
-  pub bodies_have_passed : (bodies : List (ℕ × Ranged))
-      → All (λ (it : ℕ × Ranged). IsReached (reach_of items marks local) (read it.1)) bodies
-      → All (λ (it : ℕ × Ranged). FindsCallees items local (read it.1)) bodies
-      → All
-          (λ (it : ℕ × Function).
-            IsReached (reach_within items (has_passed items marks) local) it.1)
-          (bodies_of bodies)
-  bodies_have_passed bodies reached found =
-      All-map
-        (λ (it : ℕ × Function). IsReached (reach_within items (has_passed items marks) local) it.1)
-        read_body bodies
-        λ k default within. body_has_passed _ (reached k default within) (found k default within)
-
-pub are_readable : (world : World) (inherited : ℕ) (bodies : List (ℕ × Ranged))
-    → All (λ (it : ℕ × Ranged). IsInRange (read it.1)) bodies
-    → AllStart bodies
-    → All (IsFit world inherited) bodies
-    → All (λ (it : ℕ × Function). CanBeRead world it.1) (bodies_of bodies)
-are_readable world _ bodies ranged start fit =
-    All-map (λ (it : ℕ × Function). CanBeRead world it.1) read_body bodies
-      λ k default within. record {
-        in_range = ranged k default within;
-        starts = start k default within;
-        scoped = (fit k default within).scoped;
+  is_typed inherited bodies index it ranged admitted found =
+      let fit = All-found (IsFit (world_of items local) inherited) _ index it admitted.fit found in
+      let reached =
+        All-found (λ (body : ℕ × Ranged). IsReached (reach_of items marks local) (read body.1)) _
+          index it admitted.reached found in
+      record {
+        in_range = ranged;
+        starts =
+            All-found (λ (body : ℕ × Ranged). CanStart (read body.1)) _ index it admitted.start
+              found;
+        scoped = fit.scoped;
+        typed = fit.typed;
+        reached = record {
+          table = reached.table;
+          callees = λ at default within. sees_callee _ (reached.callees at default within);
+        };
       }
 
-mod _ (items : Items) (good : ℕ → Bool) (local : List Header) where
-  pub each_is_reached : (inherited : ℕ) (bodies : List (ℕ × Ranged))
-      → AreAccepted items good local inherited (bodies_of bodies)
-      → All (λ (it : ℕ × Ranged). IsReached (reach_within items good local) (read it.1)) bodies
-  each_is_reached _ bodies are =
-      All-unmap (λ (it : ℕ × Function). IsReached (reach_within items good local) it.1) read_body
-        bodies are.reached
-
-  pub has_first :
-      (bodies : List (ℕ × Function)) → IsAdmissible items good local bodies → 0 < length bodies
-  has_first [] is = absurd is.typed
-  has_first (_ ∷ _) _ = omega
-
-  abbrev inherited_by : ℕ × Ranged → ℕ
-  inherited_by it = inherited_from items (read_body it)
-
-  pub is_accepted : (bodies : List (ℕ × Ranged)) (any : ℕ × Ranged)
-      → IsAdmissible items good local (bodies_of bodies)
-      → AreAccepted items good local (inherited_by (get_or bodies 0 any)) (bodies_of bodies)
-  is_accepted [] _ is = absurd is.typed
-  is_accepted (_ ∷ _) _ is = record { world = is.world; reached = is.reached; typed = is.typed }
-
-  pub is_admissible : (bodies : List (ℕ × Ranged)) (any : ℕ × Ranged)
-      → All (λ (it : ℕ × Function). CanBeRead (world_of items local) it.1) (bodies_of bodies)
-      → AreAccepted items good local (inherited_by (get_or bodies 0 any)) (bodies_of bodies)
-      → IsAdmissible items good local (bodies_of bodies)
-  is_admissible [] _ _ are = let some = are.typed.some in absurd omega
-  is_admissible (_ ∷ _) _ readable are = record {
-    world = are.world;
-    readable = readable;
-    reached = are.reached;
-    typed = are.typed;
+  pub is_in_view :
+      IsSound items marks local
+      → SeesLibrary items marks local
+      → All (MayComeFirst items) (take (real_count local) local)
+      → All (λ (item : Header). item_at items item.path.id ≡ None) (drop (real_count local) local)
+      → IsInView items marks local
+  unfolding IsSound
+  is_in_view (closed, seen) library hides fresh = record {
+    closed = closed;
+    seen = seen;
+    hides = hides;
+    fresh = fresh;
+    drop_is_seen = library.drop;
+    future_is_seen = library.future;
+    impls_are_seen = library.impls;
   }
 
-pub library_is_good : (items : Items) (local : List Header) (old new : List Bool)
-    → IsSound items new local
+  pub erasable_is_kinded : (item : Header)
+      → IsInView items marks local
+      → IsErasable items marks local item
+      → IsKindedItem (world_of items local) item
+        × Follows (is_seen items marks local) (world_of items local) item
+  erasable_is_kinded item view it = view.seen.kinded _ item it.is_there it.seen
+
+pub same_at :
+    (bodies : List (ℕ × Ranged)) (sources : List (ℕ × Source)) (index : ℕ) (body : ℕ × Ranged)
+    (source : ℕ × Source)
+    → bodies_of bodies ≡ functions_in sources
+    → get_elem? bodies index ≡ Some body
+    → get_elem? sources index ≡ Some source
+    → read body.1 ≡ function_in source.1
+same_at [] _ _ _ _ _ never _ = absurd (grind_qf only never)
+same_at (_ ∷ _) [] _ _ _ _ _ never = absurd (grind_qf only never)
+same_at (first ∷ _) (other ∷ _) zero _ _ same here there = cc
+same_at (_ ∷ bodies) (_ ∷ sources) (suc index) body source same here there =
+    same_at bodies sources index body source cc here there
+
+pub one_more_on :
+    (items : Items) (local : List Header) (sources : List (ℕ × Source)) (bodies : List (ℕ × Body))
+    (next : ℕ × Source) (its : ℕ × Body)
+    → AreOn items local sources bodies
+    → get_elem? sources (length bodies) ≡ Some next
+    → (its.0 ≡ next.0) × IsOn items local next.1 its.1
+    → AreOn items local sources (bodies ++ its ∷ [])
+one_more_on items local sources bodies next its earlier found on index source body here there =
+    let cases : (index < length bodies) ⊎ (length bodies ≤ index) = omega in
+    elim cases [
+      | inl before ↦ earlier index source body here (grind elements)
+      | inr after ↦
+          let last : (index ≡ length bodies) × (body ≡ its) = grind elements in
+          let same : source ≡ next = cc in rw (same, last.1) on
+    ]
+
+pub library_stays : (items : Items) (local : List Header) (old new : List Bool)
     → StayMarked items old new
-    → MarksLibrary items old
-    → HasLibrary items (has_passed items new)
-unfolding IsSound
-library_is_good items _ old new sound stay marked =
-    let Marked = λ (id : ℕ). IsTrue (is_marked items new id) in
-    library_has_passed items new sound.0 (record {
-      drop = IfSome_weaken _ {Q = Marked} marked.drop stay;
-      future = IfSome_weaken _ {Q = Marked} marked.future stay;
-      impls = λ at default within there. stay _ (marked.impls at default within there);
-    })
+    → SeesLibrary items old local
+    → SeesLibrary items new local
+library_stays items local old new stay sees =
+    let Seen = λ (id : ℕ). IsTrue (is_seen items new local id) in
+    let stays = stay_seen items local old new stay in
+    record {
+      drop = IfSome_weaken _ {Q = Seen} sees.drop stays;
+      future = IfSome_weaken _ {Q = Seen} sees.future stays;
+      impls = λ at default within there. stays _ (sees.impls at default within there);
+    }
 
-pub if_some : {X Fact : Type 0} (it : Option X) → (IsSome it → Fact) → IfSome it λ _. Fact
-if_some (Some _) fact = fact refl
-if_some None _ = tt
+mod _ (items : Items) (marks : List Bool) (local : List Header) where
+  marked_is_seen :
+      (id : ℕ) → IsTrue (is_marked items marks id) → IsTrue (is_seen items marks local id)
+  marked_is_seen id marked = grind only marked
 
-pub can_be_erased : (items : Items) (marks : List Bool) (id : ℕ)
-    → IsSomeAnd (world_of items [] id) (IsErasable items marks [])
-    → CanBeErased items (has_passed items marks) id
-can_be_erased items marks id is =
-    let (item, found, erasable) =
-      IsSomeAnd-value (world_of items [] id) (IsErasable items marks []) is in
-    let there = sym (world_of-nil items id) ∙ found in
-    let seen = rw (has_its_id items id item there) at erasable.seen in
-    (grind_qf only (seen, there), rw there erasable.settled)
+  present_is_seen : (id : ℕ)
+      → (IsSome (item_at items id) → IsTrue (is_marked items marks id))
+      → IsSome (world_of items local id)
+      → IsTrue (is_seen items marks local id)
+  unfolding world_of
+  present_is_seen id marked there = grind_qf only (marked, there, real_or_added local id)
 
-mod _ (items : Items) (local : List Header) where
-  pub are_structured : (bodies : List (ℕ × Ranged)) (awaits : List Bool)
-      → HaveStructure items local (bodies_of bodies) awaits
-      → AreStructured (world_of items local) (lang_id items) bodies awaits
-  are_structured bodies _ have = record {
-    at = λ index it awaits found. have index (read_body it) awaits (grind elements);
-  }
-
-  has_structure : (source : Source)
-      → CanBeLowered items local source
-      → IsStructured (world_of items local) (lang_id items) (function_in source) (may_await source)
-  has_structure (Source.Function _) can = can
-  has_structure (Source.Coroutine _) can = can.1.function
-
-  pub have_structure : (sources : List (ℕ × Source))
-      → All (λ (it : ℕ × Source). CanBeLowered items local it.1) sources
-      → HaveStructure items local (functions_in sources) (awaits_in sources)
-  have_structure [] _ _ _ _ never _ = absurd (grind_qf only never)
-  have_structure (first ∷ _) all zero it awaits found also =
-      let same : it ≡ (first.0, function_in first.1) = cc only found in
-      let alike : awaits ≡ may_await first.1 = cc only also in
-      rw (same, alike) (has_structure first.1 (all 0 first omega))
-  have_structure (_ ∷ rest) all (suc index) it awaits found also =
-      have_structure rest (λ k other within. all (suc k) other omega) index it awaits found also
+  pub sees_library : MarksLibrary items marks → SeesLibrary items marks local
+  sees_library marked =
+      let Seen = λ (id : ℕ). IsTrue (is_seen items marks local id) in
+      record {
+        drop = IfSome_weaken _ {Q = Seen} marked.drop marked_is_seen;
+        future = IfSome_weaken _ {Q = Seen} marked.future marked_is_seen;
+        impls = λ at default within. present_is_seen _ (marked.impls at default within);
+      }

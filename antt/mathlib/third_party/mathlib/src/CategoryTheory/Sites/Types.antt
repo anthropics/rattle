@@ -1,68 +1,80 @@
--- Copyright (c) 2020 Kenny Lau. All rights reserved.
+-- Copyright (c) 2021 Adam Topaz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau
+-- Authors: Adam Topaz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Grothendieck Topology and Sheaves on the Category of Types
+-- # Whiskering sheaves by a functor
 --
--- In this file we define a Grothendieck topology on the category of types,
--- and construct the canonical functor that sends a type to a sheaf over
--- the category of types, and make this an equivalence of categories.
+-- In this file we construct the functor `Sheaf J A ⥤ Sheaf J B` between sheaf categories
+-- obtained by composition with a functor `F : 𝒜 ⥤ ℬ`.
 --
--- Then we prove that the topology defined is the canonical topology.
+-- In order for the sheaf condition to be preserved, `F` must preserve the correct limits.
+-- Composition with such an `F` indeed preserves the sheaf condition.
+--
+-- The functor between sheaf categories is called `sheaf_compose J F`.
+-- Given a natural transformation `η : F ⟶ G`, we obtain a natural transformation
+-- `sheaf_compose J F ⟶ sheaf_compose J G`, which we call `sheaf_compose_map J η`.
 
-from mathlib.Base.Std.Lifts use ULift
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-use mathlib.CategoryTheory.Functor.Basic.Functor
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
+from mathlib.CategoryTheory.Functor.ReflectsIso.Basic use
+    reflects_isomorphisms_of_full_and_faithful, reflects_isomorphisms_whiskering_right
+use mathlib.CategoryTheory.Functor.ReflectsIso.Basic.IsIso
 use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Cones.Cone
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+    WalkingMulticospan, WalkingMulticospan-coded, WalkingMulticospan-small_category
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
 use mathlib.CategoryTheory.NatIso.NatIso
 use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-from mathlib.CategoryTheory.Products.Basic use evaluation
-use mathlib.CategoryTheory.Sites.Canonical.Sheaf
-from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-coded, GrothendieckTopology-complete_lattice,
-    GrothendieckTopology-dfun_like-coe, GrothendieckTopology-partial_order
-from mathlib.CategoryTheory.Sites.Sheaf use IsSheaf-iff_IsSheaf_of_type, Sheaf, sheaf_to_presheaf
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-coded, Sieve-complete_lattice
-use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
-from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
-from mathlib.CategoryTheory.Yoneda use yoneda
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Bool.Bool
-use mathlib.Core.Prelude.PUnit
-from mathlib.Instances.Parts.Order use basics, orders
+from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
+from mathlib.CategoryTheory.Sites.Sheaf use
+    IsSheaf-iff_IsSheaf_of_type, Sheaf, Sheafᶜ, fully_faithful_sheaf_to_presheaf, sheaf_to_presheaf
 from mathlib.Prelude.Base use
-    Bool, Coded, El, PUnit, U, ap, false, fun_ext, in_all, in_and, in_eq, in_ex, in_refl, in_true,
-    law, obtain, out_eq, out_false, recode, refl, sym, true, Π_encodes, ↔_mp, ⇑, ⇓, ∀ᵖ, ∃, ∃ᵖ, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_complete_semilattice_inf, Equiv-equiv_like-coe, Opposite-coded,
-    OrderTop-to_top, Set, Set-has_membership, le_antisymm, s_inf-le, set_of, ◌''◌, ◌ᵒᵖ, ◌ᵒᵖ₀
+    Coded, El-encodes, El-mere, Enc, U-coded, by_prf, enc, fun_ext, in_eq, nonempty_elim, out_eq,
+    refl, sym, Π_encodes, Ω, ⇑, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, FunLike, Opposite-coded
 from mathlib.Prelude.Category use
-    Category-opposite, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
-    CategoryStruct-to_quiver, FullSubcategoryᶜ, Functor-category, Functor-coded,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category,
-    TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like-coe, op-comp, types, types-comp_apply,
-    types_congr_hom, 𝟙ˡ, 𝟭, ↾◌, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≅ₛ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶◌,
-    ◌⥤ᶜ◌, ◌⥤◌
-from std.Equiv use ◌≃◌
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, ConcreteCategory, Coneᶜ, FullSubcategoryᶜ, Functor-category, Functor-coded,
+    IsLimit-coded, ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    ObjectProperty-faithful_ι, ObjectProperty-full_ι, PreservesLimit, PreservesLimitsOfSize,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, is_limit_of_preserves, types,
+    𝟙ᶠ, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
 
-mod GrothendieckTopology where
-  pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology use
-      Subcanonical, le-canonical
-  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use ext
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, FullyFaithful
+  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      faithful_whiskering_right_obj, full_whiskering_right_obj, iso_whisker_left, whisker_left,
+      whisker_right, whiskering_right
+  pub from mathlib.CategoryTheory.Yoneda.Functor use IsCorepresentable, corepr_w, corepr_x
 
-  pub mod Subcanonical where
-    pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology.Subcanonical use
-        of_IsSheaf-yoneda-obj
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use comp, of_comp
+
+  pub mod Full where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use comp, of_comp-Faithful
+
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
+        comp, of_comp_faithful
+    pub from mathlib.CategoryTheory.Whiskering.Functor.FullyFaithful use whiskering_right
+
+  pub mod ReflectsIsomorphisms where
+    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use mk
+
+pub mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use Cover
+
+  pub mod Cover where
+    pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology.Cover use
+        index, multifork, shape
 
 mod InducedCategory where
   pub mod Hom where
@@ -72,610 +84,359 @@ mod NatTrans where
   pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
   pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
 pub mod Presheaf where
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheaf, IsSheafᵖ
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSeparated, IsSheaf
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
 
-pub mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use IsSheafFor
-  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSheaf
-  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use «unfold» as IsSheaf-unfold
+  pub mod IsSeparated where
+    pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSeparated use fold
 
-  pub mod FamilyOfElements where
-    pub mod Compatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
-          fold, «unfold»
+  pub mod IsSheaf where
+    pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf use comp_of_IsSheaf, iff_multifork
 
-    pub mod IsAmalgamation where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
-          fold, «unfold»
+mod Presieve where
+  pub mod IsSeparated where
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSeparated use «unfold»
 
   pub mod IsSeparatedFor where
     pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSeparatedFor use ext
 
   pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use fold, is_sheaf_for
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use is_separated, iso
 
-  pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use
-        amalgamate, fold, is_separated_for, valid-glue
+mod WalkingMulticospan where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMulticospan use Hom
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+pub mod GrothendieckTopology where
+  -- Describes the property of a functor to "preserve sheaves".
+  pub record HasSheafCompose {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {B : Type ℓ₅}
+      ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄ (J : GrothendieckTopology 𝒞) (F : 𝒜 ⥤ ℬ)
+      : Type (ℓ₁ ⊔ ℓ₃ ⊔ ℓ₂ ⊔ ℓ₄) where
+    -- For every sheaf `P`, `P ⋙ F` is a sheaf.
+    pub is_sheaf' : (P : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → Presheaf.IsSheaf J P → Presheaf.IsSheaf J (P ⋙ F)
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        coded, concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext,
-        to_fun_apply
+  abbrev pub HasSheafComposeᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄
+      ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {B : Type ℓ₅} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄
+      (J : GrothendieckTopology 𝒞) (F : 𝒜 ⥤ ℬ)
+      → Ω
+  HasSheafComposeᵖ J F = ⟪ HasSheafCompose J F ⟫
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Hom use hom
+  pub mod HasSheafCompose where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃}
+        ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {B : Type ℓ₅} ⦃cB : Coded B⦄
+        ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄ {J : GrothendieckTopology 𝒞} {F : 𝒜 ⥤ ℬ} where
+      instance abbrev pub encodes : Enc (HasSheafCompose J F)
+      encodes = by_prf λ x _ _. x
 
-mod ULift where
-  pub from mathlib.Core.Ext.ULift use ext
-  pub from mathlib.Core.Prelude.ULift use up
+      pub mk : (is_sheaf : (P : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → Presheaf.IsSheaf J P → Presheaf.IsSheaf J (P ⋙ F))
+          → HasSheafCompose J F
+      mk is_sheaf = record { is_sheaf' = is_sheaf }
 
--- A Grothendieck topology associated to the category of all types.
--- A sieve is a covering iff it is jointly surjective.
-unfoldable pub types_grothendieck_topology {ℓ} : GrothendieckTopology ⌜ U {ℓ} ⌝
-types_grothendieck_topology = record {
-  sieves = λ α. set_of λ S. ∀ᵖ λ (x : α.carrier). S.arrows ⟨ PUnit ⟩ (↾◌ ⦃cY = α.coded⦄ λ _. x);
-  top_mem'' = unfold Set ◌∈ᵖ◌ in λ _. in_all λ _. in_true;
-  pullback_stable'' =
-      unfold CategoryStruct-comp DFunLike.coe Set Sieve.pullback ◌∈ᵖ◌ in
-      λ _ _ _ f hs. in_all λ x. hs ⬝ ⟦ f ⟧ x;
-  transitive'' =
-      unfold CategoryStruct-comp Set Sieve.pullback ◌∈ᵖ◌ in
-      λ x.
-        let instance cx = x.coded in
-        λ _ hs _ hr. in_all λ x. hr ⟨ PUnit ⟩ (↾ λ _. x) (hs ⬝ x) ⬝ PUnit.unit;
-}
+      pub is_sheaf : ⦃i : HasSheafCompose J F⦄ (P : 𝒞 ᵒᵖᶜ ⥤ 𝒜) (hP : Presheaf.IsSheaf J P)
+          → Presheaf.IsSheaf J (P ⋙ F)
+      is_sheaf ⦃i⦄ P hP = i.is_sheaf' P hP
 
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-  pub discrete_sieve-downward_closed : (Y Z : U {ℓ}) (f : Y ⟶ ⟨ α ⟩)
-      → ∃ (λ (x : α). (y : Y.carrier) → ⟦ f ⟧ y ≡ x)
-      → (g : Z ⟶ Y) → El (∃ᵖ λ (x : α). ∀ᵖ λ (y : Z.carrier). ⟦ g ≫ f ⟧ y ≡ᵖ x)
-  unfolding CategoryStruct-comp DFunLike.coe
-  discrete_sieve-downward_closed _ _ _ x g =
-      obtain x λ x hx. in_ex x (in_all λ y. in_eq (hx (⟦ g ⟧ y)))
+  from HasSheafCompose use encodes as HasSheafCompose-encodes
 
-  -- The discrete sieve on a type, which only includes arrows whose image is a subsingleton.
-  unfoldable pub discrete_sieve : Sieve ⌜ U {ℓ} ⌝ ⟨ α ⟩
-  discrete_sieve = record {
-    arrows = λ x f. ∃ᵖ λ (x' : α). ∀ᵖ λ (y : x.carrier). ⟦ f ⟧ y ≡ᵖ x';
-    downward_closed' =
-        recode ⦃a = Π_encodes ⦃a = λ Y. let instance cY = Y.coded in Π_encodes⦄⦄
-          discrete_sieve-downward_closed;
+pub from GrothendieckTopology.HasSheafCompose use
+    encodes as GrothendieckTopology-HasSheafCompose-encodes
+
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃}
+    ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {B : Type ℓ₅} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄
+    (J : GrothendieckTopology 𝒞) where
+  -- Composing a functor which `GrothendieckTopology.HasSheafCompose`, yields a functor between
+  -- sheaf categories.
+  abbrev pub sheaf_compose :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ → Sheafᶜ J 𝒜 ⥤ Sheafᶜ J ℬ
+  sheaf_compose F =
+      ObjectProperty.lift (Presheaf.IsSheafᵖ J)
+        (sheaf_to_presheaf J 𝒜 ⋙ (Functor.whiskering_right (𝒞 ᵒᵖᶜ) 𝒜 ℬ).obj F)
+        λ P.
+          GrothendieckTopology.HasSheafCompose.is_sheaf {F = F} ((sheaf_to_presheaf J 𝒜).obj P)
+            P.property'
+
+  pub sheaf_compose-map-hom :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ {X Y : Sheaf J 𝒜}
+      (f : X ⟶⟨ Sheafᶜ J 𝒜 ⟩ Y)
+      → (⇓ (sheaf_compose F $₁ f)).hom ≡ Functor.whisker_right (⇓ f).hom F
+  sheaf_compose-map-hom F f = refl
+
+  pub sheaf_compose-obj-obj :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ (X : Sheaf J 𝒜)
+      → ((sheaf_compose F).obj X).obj ≡ X.obj ⋙ F
+  sheaf_compose-obj-obj F X = refl
+
+  pub faithful_sheaf_compose_sheaf_to_presheaf :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ ⦃faiF : Functor.Faithful F⦄
+      → Functor.Faithful (sheaf_compose F ⋙ sheaf_to_presheaf J ℬ)
+  faithful_sheaf_compose_sheaf_to_presheaf F =
+      Functor.Faithful.comp (sheaf_to_presheaf J 𝒜) ((Functor.whiskering_right (𝒞 ᵒᵖᶜ) 𝒜 ℬ).obj F)
+        ⦃faiG = Functor.faithful_whiskering_right_obj {F = F}⦄
+
+  pub full_sheaf_compose_sheaf_to_presheaf :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ ⦃faiF : Functor.Faithful F⦄
+      ⦃fullF : Functor.Full F⦄
+      → Functor.Full (sheaf_compose F ⋙ sheaf_to_presheaf J ℬ)
+  full_sheaf_compose_sheaf_to_presheaf F =
+      Functor.Full.comp (sheaf_to_presheaf J 𝒜) ((Functor.whiskering_right (𝒞 ᵒᵖᶜ) 𝒜 ℬ).obj F)
+        ⦃fullG = Functor.full_whiskering_right_obj {F = F}⦄
+
+  -- If `F : 𝒜 ⥤ ℬ` is fully faithful, then `sheaf_compose J F ⋙ sheaf_to_presheaf J B` is fully
+  -- faithful.
+  unfoldable pub fully_faithful_sheaf_compose_comp_sheaf_to_presheaf :
+      {F : 𝒜 ⥤ ℬ} ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ (hF : Functor.FullyFaithful F)
+      → Functor.FullyFaithful (sheaf_compose F ⋙ sheaf_to_presheaf J ℬ)
+  fully_faithful_sheaf_compose_comp_sheaf_to_presheaf hF =
+      Functor.FullyFaithful.comp (fully_faithful_sheaf_to_presheaf J 𝒜)
+        (Functor.FullyFaithful.whiskering_right hF (𝒞 ᵒᵖᶜ))
+
+  pub faithful_sheaf_sheaf_compose :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ ⦃faiF : Functor.Faithful F⦄
+      → Functor.Faithful (sheaf_compose F)
+  faithful_sheaf_sheaf_compose F =
+      Functor.Faithful.of_comp (sheaf_compose F) (sheaf_to_presheaf J ℬ)
+        ⦃faiFG = faithful_sheaf_compose_sheaf_to_presheaf F⦄
+
+  pub full_sheaf_sheaf_compose_of_faithful :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ ⦃fullF : Functor.Full F⦄
+      ⦃faiF : Functor.Faithful F⦄
+      → Functor.Full (sheaf_compose F)
+  full_sheaf_sheaf_compose_of_faithful F =
+      Functor.Full.of_comp-Faithful (sheaf_compose F) (sheaf_to_presheaf J ℬ)
+        ⦃fullFG = full_sheaf_compose_sheaf_to_presheaf F⦄
+
+  -- If `F : 𝒜 ⥤ ℬ` is fully faithful, then `sheaf_compose J F` is fully faithful.
+  unfoldable pub fully_faithful_sheaf_compose :
+      {F : 𝒜 ⥤ ℬ} ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄ (hF : Functor.FullyFaithful F)
+      → Functor.FullyFaithful (sheaf_compose F)
+  fully_faithful_sheaf_compose hF =
+      Functor.FullyFaithful.of_comp_faithful {G = sheaf_to_presheaf J ℬ}
+        (fully_faithful_sheaf_compose_comp_sheaf_to_presheaf hF)
+
+  pub reflects_isomorphisms_sheaf_sheaf_compose :
+      (F : 𝒜 ⥤ ℬ) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄
+      ⦃riF : Functor.ReflectsIsomorphisms F⦄
+      → Functor.ReflectsIsomorphisms (sheaf_compose F)
+  reflects_isomorphisms_sheaf_sheaf_compose F = Functor.ReflectsIsomorphisms.mk λ G₁ G₂ f x.
+      (IsIso.iff_of_reflects_iso _ (sheaf_to_presheaf J 𝒜)).0 (
+        (IsIso.iff_of_reflects_iso _ ((Functor.whiskering_right (𝒞 ᵒᵖᶜ) 𝒜 ℬ).obj F)
+            ⦃riF = reflects_isomorphisms_whiskering_right F⦄).0
+          (Functor.map_is_iso (sheaf_to_presheaf J ℬ) (sheaf_compose F $₁ f) ⦃isof = x⦄))
+
+  -- If `η : F ⟶ G` is a natural transformation then we obtain a morphism of functors
+  -- `sheaf_compose J F ⟶ sheaf_compose J G` by whiskering with `η` on the level of presheaves.
+  unfoldable pub sheaf_compose_map :
+      {F G : 𝒜 ⥤ ℬ} (η : F ⟹ G) ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄
+      ⦃scJG : GrothendieckTopology.HasSheafCompose J G⦄
+      → sheaf_compose F ⟹ sheaf_compose G
+  sheaf_compose_map {F} {G} η = record {
+    out = record {
+      app =
+          λ x. ⇑ (InducedCategory.Hom.mk (Functor.whisker_left ((sheaf_to_presheaf J 𝒜).obj x) η));
+      naturality' =
+          unfold CategoryStruct-comp in
+          enc
+            {P = (X Y : Sheaf J 𝒜)
+                (f : X ⟶⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J) ⟩ Y)
+              → sheaf_compose F $₁ f
+                  ≫ ⇑
+                      {F = (sheaf_compose F).obj Y
+                        ⟶⟨ FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ℬ) (Presheaf.IsSheafᵖ J) ⟩
+                          (sheaf_compose G).obj Y}
+                      (InducedCategory.Hom.mk
+                        (Functor.whisker_left ((sheaf_to_presheaf J 𝒜).obj Y) η))
+                ≐ ⇑ (InducedCategory.Hom.mk
+                    (Functor.whisker_left ((sheaf_to_presheaf J 𝒜).obj X) η))
+                  ≫ sheaf_compose G $₁ f}
+            λ _ _ _. in_eq (
+              ObjectProperty.hom_ext (Presheaf.IsSheafᵖ J)
+                (NatTrans.ext' (fun_ext λ _. simp (NatTrans.naturality {C = A} {D = B}))));
+    };
   }
 
-  pub discrete_sieve_apply : (x : Type ℓ) ⦃cx : Coded x⦄ (f : ⟨ x ⟩ ⟶ ⟨ α ⟩)
-      → discrete_sieve.arrows ⟨ x ⟩ f ≡ ∃ᵖ λ (x' : α). ∀ᵖ λ (y : x). ⟦ f ⟧ y ≡ᵖ x'
-  unfolding discrete_sieve
-  discrete_sieve_apply x f = refl
+  pub sheaf_compose-id : {F : 𝒜 ⥤ ℬ} ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄
+      → sheaf_compose_map (𝟙ᶠ F) ≡ 𝟙ᶠ (sheaf_compose F)
+  unfolding CategoryStruct-id sheaf_compose_map
+  sheaf_compose-id = refl
 
-  pub discrete_sieve-mem : discrete_sieve ∈ ⟦ types_grothendieck_topology {ℓ} ⟧ ⟨ α ⟩
-  unfolding DFunLike.coe Set discrete_sieve types_grothendieck_topology ◌∈ᵖ◌
-  discrete_sieve-mem = in_all λ x. in_ex x (in_all λ _. in_refl)
+  pub sheaf_compose-comp :
+      {F G : 𝒜 ⥤ ℬ} (H : 𝒜 ⥤ ℬ) (η : F ⟹ G) (γ : G ⟹ H)
+      ⦃scJF : GrothendieckTopology.HasSheafCompose J F⦄
+      ⦃scJG : GrothendieckTopology.HasSheafCompose J G⦄
+      ⦃scJH : GrothendieckTopology.HasSheafCompose J H⦄
+      → sheaf_compose_map (η ≫ γ) ≡ sheaf_compose_map η ≫ sheaf_compose_map γ
+  unfolding CategoryStruct-comp sheaf_compose_map
+  sheaf_compose-comp H η γ = refl
 
-  -- The discrete presieve on a type, which only includes arrows whose domain is a singleton.
-  unfoldable pub discrete_presieve : Presieve ⌜ U {ℓ} ⌝ ⟨ α ⟩
-  discrete_presieve β _ = ∃ᵖ λ (x : β.carrier). ∀ᵖ λ (y : β.carrier). y ≡ᵖ x
+pub mod GrothendieckTopology where
+  pub mod Cover where
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃} where
+      -- The multicospan associated to a cover `S : Cover J X` and a presheaf of
+      -- the form `P ⋙ F` is isomorphic to the composition of the multicospan associated to `S` and
+      -- `P`, composed with `F`.
+      unfoldable pub multicospan_comp {ℓ₄ ℓ₅ ℓ₆} :
+          ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {B : Type ℓ₅} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄
+          {J : GrothendieckTopology 𝒞} (F : 𝒜 ⥤ ℬ) (P : 𝒞 ᵒᵖᶜ ⥤ 𝒜) {X : C} (S : Cover J X)
+          → MulticospanIndex.multicospan (index S (P ⋙ F))
+            ≅ᶠ MulticospanIndex.multicospan (index S P) ⋙ F
+      multicospan_comp ⦃ℬ⦄ F P S = NatIso.of_components ⦃𝒞 = _⦄ e λ x y f. in_eq (m x y f.out)
+        where
+          e : (t : WalkingMulticospan (shape S))
+              → (MulticospanIndex.multicospan (index S (P ⋙ F))).obj t
+                ≅⟨ ℬ ⟩ (MulticospanIndex.multicospan (index S P) ⋙ F).obj t
+          e (WalkingMulticospan.left a) = Iso.refl ℬ _
+          e (WalkingMulticospan.right a) = Iso.refl ℬ _
 
-  pub generate-discrete_presieve-mem :
-      Sieve.generate discrete_presieve ∈ ⟦ types_grothendieck_topology {ℓ} ⟧ ⟨ α ⟩
-  unfolding CategoryStruct-comp DFunLike.coe Set Sieve.generate discrete_presieve
-      types_grothendieck_topology ◌∈ᵖ◌
-  generate-discrete_presieve-mem = in_all λ x. in_ex ⟨ PUnit ⟩ (
-      in_ex (𝟙ˡ ⟨ PUnit ⟩)
-        (in_ex (↾ λ _. x) (in_and (in_ex PUnit.unit (in_all λ _. in_refl)) in_refl)))
+          m : (x y : WalkingMulticospan (shape S)) (g : WalkingMulticospan.Hom x y)
+              → MulticospanIndex.multicospan (index S (P ⋙ F)) $₁ ⇑ g ≫ (e y).hom
+                ≡ (e x).hom ≫ (MulticospanIndex.multicospan (index S P) ⋙ F) $₁ ⇑ g
+          m _ _ (WalkingMulticospan.Hom.id (WalkingMulticospan.left a)) =
+              Category.id-comp _ ∙ sym (Category.id-comp _ ∙ out_eq (F.map_id' _))
+          m _ _ (WalkingMulticospan.Hom.id (WalkingMulticospan.right b)) =
+              Category.id-comp _ ∙ sym (Category.id-comp _ ∙ out_eq (F.map_id' _))
+          m _ _ (WalkingMulticospan.Hom.fst b) = Category.comp-id _ ∙ sym (Category.id-comp _)
+          m _ _ (WalkingMulticospan.Hom.snd b) = Category.comp-id _ ∙ sym (Category.id-comp _)
 
-pub mod Presieve where
-  pub mod IsSheaf where
-    -- The sheaf condition for `yoneda'`.
-    pub yoneda' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄
-        → IsSheaf types_grothendieck_topology ((yoneda ⌜ U {ℓ} ⌝).obj ⟨ α ⟩)
-    unfolding DFunLike.coe Set types_grothendieck_topology ◌∈ᵖ◌
-    yoneda' = fold λ β.
-        let instance cβ'' = (β ᵒᵖ₀).unop.coded in
-        λ _ hs. IsSheafFor.fold λ x hx. ExistsUnique.fold (
-          ∣ (↾ λ y. ⟦ TypeCat.Hom.hom (⇓ (x ⟨ PUnit ⟩ (↾ λ _. y) (hs ⬝ y))) ⟧ PUnit.unit,
-            (FamilyOfElements.IsAmalgamation.fold λ γ f h.
-              let instance cγ' = (γ ᵒᵖ₀).unop.coded in
-              ConcreteCategory.hom_ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _
-                λ z.
-                  unfold CategoryStruct-comp DFunLike.coe in
-                  ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                    (FamilyOfElements.Compatible.unfold hx _ _ _ (𝟙ˡ _) (↾ λ _. z) (↾ λ _. ⟦ f ⟧ z)
-                      f (hs ⬝ ⟦ f ⟧ z) h refl)
-                    PUnit.unit,
-            λ f hf.
-              ConcreteCategory.hom_ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _
-                λ y.
-                  unfold CategoryStruct-comp DFunLike.coe in
-                  ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                    (FamilyOfElements.IsAmalgamation.unfold hf _ (↾ λ _. y) (hs ⬝ y))
-                    PUnit.unit)) ∣₁)
+      mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {B : Type ℓ₅} ⦃cB : Coded B⦄
+          ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄ {J : GrothendieckTopology 𝒞} (F : 𝒜 ⥤ ℬ) (P : 𝒞 ᵒᵖᶜ ⥤ 𝒜) where
+        pub multicospan_comp-inv-app : {X₁ : C} (S : Cover J X₁) (X₂ : WalkingMulticospan (shape S))
+            → (⇓ (multicospan_comp F P S).inv).app X₂
+              ≡ (elim X₂
+                  as (λ t.
+                    (MulticospanIndex.multicospan (index S (P ⋙ F))).obj t
+                    ≅⟨ ℬ ⟩ F.obj ((MulticospanIndex.multicospan (index S P)).obj t)) [
+                      | WalkingMulticospan.left a ↦ Iso.refl ℬ (
+                          (MulticospanIndex.multicospan (index S (P ⋙ F))).obj
+                            (WalkingMulticospan.left a))
+                      | WalkingMulticospan.right a ↦ Iso.refl ℬ (
+                          (MulticospanIndex.multicospan (index S (P ⋙ F))).obj
+                            (WalkingMulticospan.right a))
+                    ]).inv
+        unfolding multicospan_comp
+        multicospan_comp-inv-app S X₂ = refl
+
+        pub multicospan_comp-hom-app : {X₁ : C} (S : Cover J X₁) (X₂ : WalkingMulticospan (shape S))
+            → (⇓ (multicospan_comp F P S).hom).app X₂
+              ≡ (elim X₂
+                  as (λ t.
+                    (MulticospanIndex.multicospan (index S (P ⋙ F))).obj t
+                    ≅⟨ ℬ ⟩ F.obj ((MulticospanIndex.multicospan (index S P)).obj t)) [
+                      | WalkingMulticospan.left a ↦ Iso.refl ℬ (
+                          (MulticospanIndex.multicospan (index S (P ⋙ F))).obj
+                            (WalkingMulticospan.left a))
+                      | WalkingMulticospan.right a ↦ Iso.refl ℬ (
+                          (MulticospanIndex.multicospan (index S (P ⋙ F))).obj
+                            (WalkingMulticospan.right a))
+                    ]).hom
+        unfolding multicospan_comp
+        multicospan_comp-hom-app S X₂ = refl
+
+        -- Mapping the multifork associated to a cover `S : Cover J X` and a
+        -- presheaf `P` with respect to a functor `F` is isomorphic (up to a natural isomorphism of
+        -- the underlying functors) to the multifork associated to `S` and `P ⋙ F`.
+        unfoldable pub map_multifork : {X : C} (S : Cover J X)
+            → Functor.map_cone F (multifork S P)
+              ≅⟨ Coneᶜ (MulticospanIndex.multicospan (index S P) ⋙ F) ⟩
+                (Cone.postcompose (multicospan_comp F P S).hom).obj (multifork S (P ⋙ F))
+        unfolding CategoryStruct-comp multicospan_comp
+        map_multifork S =
+            Cone.ext (Iso.refl ℬ (Functor.map_cone F (multifork S P)).pt)
+              λ j. in_eq (go j ∙ sym (Category.id-comp _))
+          where
+            go : (j : WalkingMulticospan (shape S))
+                → (⇓ (Functor.map_cone F (multifork S P)).π).app j
+                  ≡ (⇓
+                        ((Cone.postcompose (multicospan_comp F P S).hom).obj
+                          (multifork S (P ⋙ F))).π).app
+                      j
+            go (WalkingMulticospan.left a) = sym (Category.comp-id ⦃c_obj = cB⦄ _)
+            go (WalkingMulticospan.right b) =
+                simp (Functor.map-comp F, Category.comp-id ⦃c_obj = cB⦄) refl
+
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃}
+    ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {B : Type ℓ₅} ⦃cB : Coded B⦄
+    ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄ where
+  -- Composing a sheaf with a functor preserving the limit of
+  -- `MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P)` yields a functor between
+  -- sheaf categories.
+  instance pub has_sheaf_compose_of_preserves_multicospan :
+      (J : GrothendieckTopology 𝒞) (F : 𝒜 ⥤ ℬ)
+      ⦃plF : (X : C) (S : GrothendieckTopology.Cover J X) (P : 𝒞 ᵒᵖᶜ ⥤ 𝒜)
+        → PreservesLimit (MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P)) F⦄
+      → GrothendieckTopology.HasSheafCompose J F
+  has_sheaf_compose_of_preserves_multicospan J F ⦃plF⦄ =
+      GrothendieckTopology.HasSheafCompose.mk λ P hP.
+        (Presheaf.IsSheaf.iff_multifork J (P ⋙ F)).1 λ X S.
+          nonempty_elim ((Presheaf.IsSheaf.iff_multifork J P).0 hP X S) λ h. Nonempty.intro (
+            ⟦ IsLimit.postcompose_hom_equiv (GrothendieckTopology.Cover.multicospan_comp F P S)
+                (GrothendieckTopology.Cover.multifork S (P ⋙ F)) ⟧
+              (IsLimit.of_iso_limit (is_limit_of_preserves F h ⦃plKF = plF X S P⦄)
+                (GrothendieckTopology.Cover.map_multifork F P S)))
+
+  -- Composing a sheaf with a functor preserving limits of the same size as the hom sets in `C`
+  -- yields a functor between sheaf categories.
+  --
+  -- Note: the size of the limit that `F` is required to preserve in
+  -- `has_sheaf_compose_of_preserves_multicospan` is in general larger than this.
+  instance pub has_sheaf_compose_of_preserves_limits_of_size :
+      (J : GrothendieckTopology 𝒞) {F : 𝒜 ⥤ ℬ}
+      ⦃plosF : PreservesLimitsOfSize {ℓ₃, ℓ₄, ℓ₅, ℓ₆, ℓ₂, ℓ₁ ⊔ ℓ₂} F⦄
+      → GrothendieckTopology.HasSheafCompose J F
+  has_sheaf_compose_of_preserves_limits_of_size J {F} =
+      GrothendieckTopology.HasSheafCompose.mk λ P. Presheaf.IsSheaf.comp_of_IsSheaf J P F
+
+pub mod Sheaf where
+  pub is_separated {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄
+      ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅} ⦃cFA : (a a' : A) → Coded (FA a a')⦄
+      {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
+      ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+      {J : GrothendieckTopology 𝒞} ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄
+      (F : Sheaf J 𝒜)
+      → Presheaf.IsSeparated J F.obj FA CA
+  unfolding DFunLike.coe
+  is_separated ⦃conAFA⦄ {J} F = Presheaf.IsSeparated.fold λ X S hS _ _.
+      Presieve.IsSeparatedFor.ext (
+        Presieve.IsSeparated.unfold
+          (Presieve.IsSheaf.is_separated (
+            (IsSheaf-iff_IsSheaf_of_type _ _).0
+              ((sheaf_compose J forget⟨ conAFA ⟩).obj F).property'))
+          X S hS)
 
 pub mod Presheaf where
   pub mod IsSheaf where
-    -- The sheaf condition for `yoneda'`.
-    pub yoneda' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄
-        → IsSheaf types_grothendieck_topology ((yoneda ⌜ U {ℓ} ⌝).obj ⟨ α ⟩)
-    yoneda' = (IsSheaf-iff_IsSheaf_of_type _ _).1 Presieve.IsSheaf.yoneda'
+    pub is_separated {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄
+        ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅} ⦃cFA : (a a' : A) → Coded (FA a a')⦄
+        {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
+        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+        {J : GrothendieckTopology 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ 𝒜}
+        ⦃scJA : GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩⦄ (hF : IsSheaf J F)
+        → IsSeparated J F FA CA
+    is_separated {F} hF = Sheaf.is_separated (record { obj = F; property' = enc hF })
 
--- The yoneda functor that sends a type to a sheaf over the category of types.
-abbrev pub yoneda' {ℓ} :
-    ⌜ U {ℓ} ⌝
-    ⥤ FullSubcategoryᶜ (⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) (Presheaf.IsSheafᵖ types_grothendieck_topology)
-yoneda' = record {
-  obj = λ α. record {
-    obj = (yoneda ⌜ U ⌝).obj α;
-    property' = Presheaf.IsSheaf.yoneda' ⦃cα = α.coded⦄;
-  };
-  map = λ _ _ f. ⇑ (InducedCategory.Hom.mk (yoneda ⌜ U ⌝ $₁ f));
-  map_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _. in_refl;
-  map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-}
-
-pub yoneda'-map-hom {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ (f : ⟨ X ⟩ ⟶ ⟨ Y ⟩)
-    → (⇓ (yoneda' $₁ f)).hom ≡ yoneda ⌜ U {ℓ} ⌝ $₁ f
-yoneda'-map-hom f = refl
-
-pub yoneda'-obj-obj {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ → (yoneda'.obj ⟨ α ⟩).obj ≡ (yoneda ⌜ U {ℓ} ⌝).obj ⟨ α ⟩
-yoneda'-obj-obj α = refl
-
-pub yoneda'-comp {ℓ} :
-    yoneda' {ℓ} ⋙ sheaf_to_presheaf types_grothendieck_topology ⌜ U {ℓ} ⌝ ≡ yoneda ⌜ U {ℓ} ⌝
-yoneda'-comp = refl
-
-pub mod CategoryTheory where
-  -- Given a presheaf `P` on the category of types, construct
-  -- a map P(α) → (α → P(*)) for all type `α`.
-  unfoldable pub eval {ℓ} :
-      (P : ⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝) (α : Type ℓ) ⦃cα : Coded α⦄ (s : (P.obj (⟨ α ⟩ ᵒᵖ₀)).carrier)
-      → ⟨ α ⟩ ⟶ P.obj (⟨ PUnit ⟩ ᵒᵖ₀)
-  eval P α ⦃cα⦄ s = ↾◌ ⦃cX = cα⦄ ⦃cY = _⦄ λ x. ⟦ P $₁ (↾ λ (_ : PUnit). x) ᵒᵖ₁ ⟧ s
-
--- Given a sheaf `S` on the category of types, construct a map
--- (α → S(*)) → S(α) that is inverse to `CategoryTheory.eval`.
-unfoldable pub types_glue {ℓ} :
-    (S : ⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝) (hs : Presieve.IsSheaf types_grothendieck_topology S)
-    (α : Type ℓ) ⦃cα : Coded α⦄ (f : α → (S.obj (⟨ PUnit ⟩ ᵒᵖ₀)).carrier)
-    → (S.obj (⟨ α ⟩ ᵒᵖ₀)).carrier
-unfolding CategoryStruct-comp Classical.choose DFunLike.coe discrete_presieve
-types_glue S hs α ⦃cα⦄ f =
-    Presieve.IsSheafFor.amalgamate
-      (Presieve.IsSheaf.is_sheaf_for hs (discrete_presieve α) (generate-discrete_presieve-mem α))
-      (λ x g hg.
-        ⟦ S $₁ ↾◌ ⦃cX = x.coded⦄ {Y = PUnit} (λ _. PUnit.unit) ᵒᵖ₁ ⟧
-          (f (⟦ g ⟧ (Classical.choose ⦃cα = x.coded⦄ hg))))
-      (Presieve.FamilyOfElements.Compatible.fold λ Y₁ Y₂ Z g₁ g₂ f₁ f₂ hf₁ hf₂ h.
-        Presieve.IsSeparatedFor.ext
-          (Presieve.IsSheafFor.is_separated_for (
-            Presieve.IsSheaf.is_sheaf_for hs (discrete_presieve Z.carrier ⦃cα = Z.coded⦄)
-              (generate-discrete_presieve-mem Z.carrier ⦃cα = Z.coded⦄)))
-          λ ε g hε.
-            let x = Classical.choose ⦃cα = ε.coded⦄ hε in
-            ap
-              (λ y. ⟦ S $₁ g ᵒᵖ₁ ⟧ (
-                ⟦ S $₁ g₁ ᵒᵖ₁ ⟧
-                  (⟦ S $₁ ↾◌ ⦃cX = Y₁.coded⦄ {Y = PUnit} (λ _. PUnit.unit) ᵒᵖ₁ ⟧ (f y))))
-              (ap (λ y. ⟦ f₁ ⟧ y)
-                  (sym (
-                    out_eq ⦃c = Y₁.coded⦄ (
-                      Classical.choose_spec ⦃cα = Y₁.coded⦄ {p = λ c. ∀ᵖ λ y. y ≡ᵖ c} hf₁
-                      ⬝ ⟦ g₁ ⟧ (⟦ g ⟧ x))))
-                ∙ ap (λ m. ⟦ m ⟧ (⟦ g ⟧ x)) h
-                ∙ ap (λ y. ⟦ f₂ ⟧ y)
-                    (out_eq ⦃c = Y₂.coded⦄ (
-                      Classical.choose_spec ⦃cα = Y₂.coded⦄ {p = λ c. ∀ᵖ λ y. y ≡ᵖ c} hf₂
-                      ⬝ ⟦ g₂ ⟧ (⟦ g ⟧ x))))
-            ∙ mc g g₁ _
-            ∙ mc (g ≫ g₁) _ _
-            ∙ sym (mc (g ≫ g₂) _ _)
-            ∙ sym (mc g g₂ _))
-  where
-    mc : {A B D : U} (a : A ⟶ B) (b : B ⟶ D) (v : (S.obj (D ᵒᵖ₀)).carrier)
-        → ⟦ S $₁ a ᵒᵖ₁ ⟧ (⟦ S $₁ b ᵒᵖ₁ ⟧ v) ≡ ⟦ S $₁ (a ≫ b) ᵒᵖ₁ ⟧ v
-    mc a b v =
-        sym (types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (S $₁ b ᵒᵖ₁) (S $₁ a ᵒᵖ₁) v)
-        ∙ ap (λ m. ⟦ m ⟧ v)
-            (sym (Functor.map-comp S (b ᵒᵖ₁) (a ᵒᵖ₁))
-              ∙ ap (λ k. S $₁ k) (sym (op-comp {f = a} {g = b})))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {S : ⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝}
-    {hs : Presieve.IsSheaf types_grothendieck_topology S} where
-  pub eval-types_glue : (f : α → (S.obj (⟨ PUnit ⟩ ᵒᵖ₀)).carrier)
-      → ⟦ CategoryTheory.eval S α (types_glue S hs α f) ⟧ ≡ f
-  unfolding CategoryStruct-id CategoryTheory.eval DFunLike.coe types_glue
-  eval-types_glue f = fun_ext λ x.
-      let v : ⟦ S $₁ (↾ λ (_ : PUnit). x) ᵒᵖ₁ ⟧ (types_glue S hs α f)
-          ≡ ⟦ S $₁ (↾ λ (_ : PUnit). PUnit.unit) ᵒᵖ₁ ⟧ (f x) =
-        Presieve.IsSheafFor.valid-glue
-          (Presieve.IsSheaf.is_sheaf_for hs (discrete_presieve α)
-            (generate-discrete_presieve-mem α))
-          _ (↾ λ (_ : PUnit). x) (in_ex PUnit.unit (in_all λ y. in_refl)) in
-      v ∙ types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄ (Functor.map-id S (⟨ PUnit ⟩ ᵒᵖ₀)) (f x)
-
-  pub types_glue-eval :
-      (s : (S.obj (⟨ α ⟩ ᵒᵖ₀)).carrier) → types_glue S hs α ⟦ CategoryTheory.eval S α s ⟧ ≡ s
-  unfolding CategoryStruct-comp CategoryTheory.eval DFunLike.coe types_glue
-  types_glue-eval s = Presieve.IsSeparatedFor.ext (Presieve.IsSheafFor.is_separated_for t) λ β g hg.
-      Presieve.IsSheafFor.valid-glue t _ g hg
-      ∙ mc (↾◌ ⦃cX = β.coded⦄ λ _. PUnit.unit)
-          (↾ λ (_ : PUnit). ⟦ g ⟧ (Classical.choose ⦃cα = β.coded⦄ hg)) s
-      ∙ ap (λ k. ⟦ S $₁ k ᵒᵖ₁ ⟧ s) (eg β g hg)
-    where
-      t : Presieve.IsSheafFor S (discrete_presieve α)
-      t = Presieve.IsSheaf.is_sheaf_for hs _ (generate-discrete_presieve-mem α)
-
-      mc : {A B D : U} (a : A ⟶ B) (b : B ⟶ D) (v : (S.obj (D ᵒᵖ₀)).carrier)
-          → ⟦ S $₁ a ᵒᵖ₁ ⟧ (⟦ S $₁ b ᵒᵖ₁ ⟧ v) ≡ ⟦ S $₁ (a ≫ b) ᵒᵖ₁ ⟧ v
-      mc a b v =
-          sym (types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (S $₁ b ᵒᵖ₁) (S $₁ a ᵒᵖ₁) v)
-          ∙ ap (λ m. ⟦ m ⟧ v)
-              (sym (Functor.map-comp S (b ᵒᵖ₁) (a ᵒᵖ₁)) ∙ ap (λ k. S $₁ k) (sym (op-comp {g = b})))
-
-      eg : (β : U) (g : β ⟶ ⟨ α ⟩) (hg : El (discrete_presieve α β g))
-          → ((↾◌ ⦃cX = β.coded⦄ λ _. PUnit.unit)
-              ≫ (↾ λ (_ : PUnit). ⟦ g ⟧ (Classical.choose ⦃cα = β.coded⦄ hg)))
-            ≡ g
-      eg β g hg = ap (↾◌ ⦃cX = β.coded⦄) (
-          fun_ext λ z.
-            ap (λ y. ⟦ g ⟧ y)
-              (sym (out_eq ⦃c = β.coded⦄ (Classical.choose_spec ⦃cα = β.coded⦄ hg ⬝ z))))
-
-mod _ {ℓ} (S : ⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝) (hs : Presheaf.IsSheaf types_grothendieck_topology S)
-    (α : Type ℓ) ⦃cα : Coded α⦄ where
-  -- Given a sheaf `S`, construct an equivalence S(α) ≃ (α → S(*)).
-  unfoldable pub eval_equiv : (S.obj (⟨ α ⟩ ᵒᵖ₀)).carrier ≃ ⟨ α ⟩ ⟶ S.obj (⟨ PUnit ⟩ ᵒᵖ₀)
-  eval_equiv =
-      Equiv.mk ⦃cα = (S.obj (record { unop = ⟨ α ⟩ })).coded⦄ (CategoryTheory.eval S α)
-        (λ f. types_glue S h α ⟦ f ⟧)
-        (let instance ccα = (S.obj (⟨ α ⟩ ᵒᵖ₀)).coded in
-          in_all (recode (types_glue-eval {α = α} {hs = h})))
-        (in_all λ _.
-          let instance cS = (S.obj (⟨ PUnit ⟩ ᵒᵖ₀)).coded in
-          in_eq (
-            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category⦄
-              (TypeCat.Fun.ext (
-                fun_ext λ _.
-                  simp
-                    (TypeCat.Fun.to_fun_apply {X = (⟨ α ⟩).carrier}
-                        {Y = (S.obj ((⟨ PUnit ⟩) ᵒᵖ₀)).carrier},
-                      eval-types_glue {hs = h})))))
-    where
-      h : Presieve.IsSheaf types_grothendieck_topology S
-      h = ↔_mp (IsSheaf-iff_IsSheaf_of_type _ _) hs
-
-  pub eval_equiv_apply : (s : (S.obj (⟨ α ⟩ ᵒᵖ₀)).carrier)
-      → let instance ccα = (S.obj (⟨ α ⟩ ᵒᵖ₀)).coded in ⟦ eval_equiv ⟧ s ≡ CategoryTheory.eval S α s
-  unfolding eval_equiv DFunLike.coe
-  eval_equiv_apply s = refl
-
-pub eval_equiv_symm_apply {ℓ} :
-    (S : ⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝) (hs : Presheaf.IsSheaf types_grothendieck_topology S)
-    (α : Type ℓ) ⦃cα : Coded α⦄ (f : ⟨ α ⟩ ⟶ S.obj (⟨ PUnit {ℓ} ⟩ ᵒᵖ₀))
-    → let instance ccα = (S.obj (⟨ α ⟩ ᵒᵖ₀)).coded in
-      ⟦ Equiv.symm (eval_equiv S hs α) ⟧ f
-      ≡ types_glue S (unfold law in ↔_mp (IsSheaf-iff_IsSheaf_of_type {ℓ + 1, ℓ, ℓ} _ _) hs) α ⟦ f ⟧
-unfolding eval_equiv DFunLike.coe
-eval_equiv_symm_apply S hs α f = refl
-
-pub mod CategoryTheory where
-  pub eval-map {ℓ} :
-      (S : ⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝) (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type ℓ) ⦃cβ : Coded β⦄
-      (f : ⟨ β ⟩ ⟶ ⟨ α ⟩) (s : (S.obj (⟨ α ⟩ ᵒᵖ₀)).carrier) (x : β)
-      → ⟦ eval S β (⟦ S $₁ f ᵒᵖ₁ ⟧ s) ⟧ x ≡ ⟦ eval S α s ⟧ (⟦ f ⟧ x)
-  unfolding CategoryStruct-comp eval DFunLike.coe
-  eval-map S α β f s x =
-      sym (ap (λ g. ⟦ g ⟧ s) (Functor.map-comp S (f ᵒᵖ₁) ((↾ λ (_ : PUnit). x) ᵒᵖ₁)))
-
-mod _ {ℓ} (S : ⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝)
-    (hs : Presheaf.IsSheaf types_grothendieck_topology S) where
-  -- Given a sheaf `S`, construct an isomorphism S ≅ [-, S(*)].
-  unfoldable pub equiv_yoneda : S ≅ᶠ (yoneda ⌜ U {ℓ} ⌝).obj (S.obj (⟨ PUnit ⟩ ᵒᵖ₀))
-  unfolding CategoryStruct-comp eval_equiv DFunLike.coe Equiv.to_iso
-  equiv_yoneda =
-      NatIso.of_components
-        (λ α.
-          Equiv.to_iso ⦃cX = (S.obj (record { unop = α.unop })).coded⦄
-            (eval_equiv S hs α.unop.carrier ⦃cα = α.unop.coded⦄))
-        λ α β f. in_eq (
-          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄
-            (TypeCat.Fun.ext ⦃cX = (S.obj α).coded⦄ (
-              fun_ext λ s.
-                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                  (TypeCat.Fun.ext ⦃cX = (⟨◌⟩ β.unop.carrier ⦃c = β.unop.coded⦄).coded⦄
-                    ⦃cY = (S.obj (⟨ PUnit ⟩ ᵒᵖ₀)).coded⦄
-                    (fun_ext λ x.
-                      CategoryTheory.eval-map S α.unop.carrier ⦃cα = α.unop.coded⦄ β.unop.carrier
-                        ⦃cβ = β.unop.coded⦄ (◌ᵘⁿᵒᵖ₁ f) s x)))))
-
-  pub equiv_yoneda-hom-app-hom_apply_hom_apply :
-      (X : (U {ℓ}) ᵒᵖ) (x : (S.obj (X.unop ᵒᵖ₀)).carrier) (y : X.unop.carrier)
-      → ⟦ ⟦ (⇓ equiv_yoneda.hom).app X ⟧ x ⟧ y
-        ≡ ⟦ S $₁ (↾◌ ⦃cY = X.unop.coded⦄ λ (_ : PUnit {ℓ}). y) ᵒᵖ₁ ⟧ x
-  unfolding CategoryTheory.eval eval_equiv DFunLike.coe Equiv.to_iso equiv_yoneda
-  equiv_yoneda-hom-app-hom_apply_hom_apply X x y = refl
-
-  pub equiv_yoneda-inv-app-hom_apply : (X : (U {ℓ}) ᵒᵖ) (x : X.unop ⟶ S.obj (⟨ PUnit ⟩ ᵒᵖ₀))
-      → let instance cX' = X.unop.coded in
-        let instance cX'' = (S.obj (X.unop ᵒᵖ₀)).coded in
-        ⟦ (⇓ equiv_yoneda.inv).app X ⟧ x ≡ ⟦ Equiv.symm (eval_equiv S hs X.unop.carrier) ⟧ x
-  unfolding DFunLike.coe Equiv.to_iso equiv_yoneda
-  equiv_yoneda-inv-app-hom_apply X x = refl
-
--- Given a sheaf `S`, construct an isomorphism S ≅ [-, S(*)].
-unfoldable pub equiv_yoneda' {ℓ} : (S : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝)
-    → S ≅ₛ yoneda'.obj (S.obj.obj (⟨ PUnit ⟩ ᵒᵖ₀))
-equiv_yoneda' S = record {
-  hom = ⇑ (InducedCategory.Hom.mk (equiv_yoneda S.obj S.property').hom);
-  inv = ⇑ (InducedCategory.Hom.mk (equiv_yoneda S.obj S.property').inv);
-  hom_inv_id' =
-      unfold CategoryStruct-comp CategoryStruct-id in
-      in_eq (
-        ObjectProperty.hom_ext (Presheaf.IsSheafᵖ ⦃𝒞 = types⦄ types_grothendieck_topology)
-          (Iso.hom-inv-id (equiv_yoneda S.obj S.property')));
-  inv_hom_id' =
-      unfold CategoryStruct-comp CategoryStruct-id in
-      in_eq (
-        ObjectProperty.hom_ext (Presheaf.IsSheafᵖ ⦃𝒞 = types⦄ types_grothendieck_topology)
-          (Iso.inv-hom-id (equiv_yoneda S.obj S.property')));
-}
-
-pub equiv_yoneda'-inv-hom {ℓ} : (S : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝)
-    → (⇓ (equiv_yoneda' S).inv).hom ≡ (equiv_yoneda S.obj S.property').inv
-unfolding equiv_yoneda'
-equiv_yoneda'-inv-hom S = refl
-
-pub equiv_yoneda'-hom-hom {ℓ} : (S : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝)
-    → (⇓ (equiv_yoneda' S).hom).hom ≡ (equiv_yoneda S.obj S.property').hom
-unfolding equiv_yoneda'
-equiv_yoneda'-hom-hom S = refl
-
-pub eval-app {ℓ} :
-    (S₁ S₂ : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝) (f : S₁ ⟶ₛ S₂) (α : Type ℓ)
-    ⦃cα : Coded α⦄ (s : (S₁.obj.obj (⟨ α ⟩ ᵒᵖ₀)).carrier) (x : α)
-    → ⟦ CategoryTheory.eval S₂.obj α (⟦ (⇓ (⇓ f).hom).app (⟨ α ⟩ ᵒᵖ₀) ⟧ s) ⟧ x
-      ≡ ⟦ (⇓ (⇓ f).hom).app (⟨ PUnit ⟩ ᵒᵖ₀) ⟧ (⟦ CategoryTheory.eval S₁.obj α s ⟧ x)
-unfolding CategoryStruct-comp CategoryTheory.eval DFunLike.coe
-eval-app S₁ S₂ f α s x =
-    sym (ap (λ g. ⟦ g ⟧ s) (NatTrans.naturality (⇓ (⇓ f).hom) ((↾ λ (_ : PUnit). x) ᵒᵖ₁)))
-
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-  pub type_equiv-hom-inv-id :
-      ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ (λ x. ↾ λ _. x)
-        ≫ ↾◌
-            ⦃cX = ((yoneda'
-                ⋙ sheaf_to_presheaf types_grothendieck_topology ⌜ U {ℓ} ⌝
-                ⋙ (evaluation (⌜ U {ℓ} ⌝ ᵒᵖᶜ) ⌜ U {ℓ} ⌝).obj (⟨ PUnit ⟩ ᵒᵖ₀)).obj
-              ⟨ α ⟩).coded⦄
-            (λ f. ⟦ TypeCat.Hom.hom (⇓ f) ⟧ PUnit.unit)
-      ≐ 𝟙ˡ ((𝟭 ⌜ U {ℓ} ⌝).obj ⟨ α ⟩)
-  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-  type_equiv-hom-inv-id = in_refl
-
-  pub type_equiv-inv-hom-id :
-      ↾◌ ⦃cX = _⦄ (λ f. ⟦ TypeCat.Hom.hom (⇓ f) ⟧ PUnit.unit) ≫ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ (λ x. ↾ λ _. x)
-      ≐ 𝟙ˡ (
-          (yoneda'
-              ⋙ sheaf_to_presheaf types_grothendieck_topology ⌜ U {ℓ} ⌝
-              ⋙ (evaluation (⌜ U {ℓ} ⌝ ᵒᵖᶜ) ⌜ U {ℓ} ⌝).obj (⟨ PUnit ⟩ ᵒᵖ₀)).obj
-            ⟨ α ⟩)
-  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-  type_equiv-inv-hom-id = in_refl
-
-pub type_equiv-naturality {ℓ} :
-    (S₁ S₂ : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝) (f : S₁ ⟶ₛ S₂)
-    → 𝟭 (
-            FullSubcategoryᶜ
-              (⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
-              (Presheaf.IsSheafᵖ types_grothendieck_topology))
-          $₁ f
-        ≫ (equiv_yoneda' S₂).hom
-      ≐ (equiv_yoneda' S₁).hom
-        ≫ ((sheaf_to_presheaf types_grothendieck_topology ⌜ U {ℓ} ⌝
-              ⋙ (evaluation (⌜ U {ℓ} ⌝ ᵒᵖᶜ) ⌜ U {ℓ} ⌝).obj (⟨ PUnit ⟩ ᵒᵖ₀))
-            ⋙ yoneda')
-          $₁ f
-unfolding equiv_yoneda' eval_equiv Equiv.to_iso equiv_yoneda
-type_equiv-naturality S₁ S₂ f = in_eq (
-    ObjectProperty.hom_ext _ (
-      NatTrans.ext' (
-        fun_ext λ X.
-          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄
-            (TypeCat.Fun.ext ⦃cX = (S₁.obj.obj X).coded⦄ (
-              fun_ext λ s.
-                let point_obj = S₂.obj.obj (⟨ PUnit ⟩ ᵒᵖ₀) in
-                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                  (TypeCat.Fun.ext ⦃cX = X.unop.coded⦄ ⦃cY = point_obj.coded⦄ (
-                    fun_ext λ x'.
-                      unfold CategoryStruct-comp DFunLike.coe in
-                      eval-app S₁ S₂ f X.unop.carrier ⦃cα = X.unop.coded⦄ s x')))))))
-
-pub type_equiv-functor-unit_iso-comp-naturality {ℓ} : (X Y : U {ℓ}) (f : X ⟶ Y)
-    → 𝟭 ⌜ U {ℓ} ⌝ $₁ f ≫ ↾◌ ⦃cX = Y.coded⦄ (λ x. ↾◌ ⦃cY = Y.coded⦄ λ _. x)
-      ≐ ↾◌ ⦃cX = X.coded⦄ (λ x. ↾◌ ⦃cY = X.coded⦄ λ _. x)
-        ≫ (yoneda'
-            ⋙ sheaf_to_presheaf types_grothendieck_topology ⌜ U {ℓ} ⌝
-            ⋙ (evaluation (⌜ U {ℓ} ⌝ ᵒᵖᶜ) ⌜ U {ℓ} ⌝).obj (⟨ PUnit ⟩ ᵒᵖ₀))
-          $₁ f
-unfolding CategoryStruct-comp
-type_equiv-functor-unit_iso-comp-naturality _ _ _ = in_refl
-
--- `yoneda'` induces an equivalence of categories between `Type ℓ` and
--- `Sheaf types_grothendieck_topology (Type ℓ)`.
-abbrev pub type_equiv {ℓ} :
-    ⌜ U {ℓ} ⌝
-    ≌ FullSubcategoryᶜ (⌜ U {ℓ} ⌝ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) (Presheaf.IsSheafᵖ types_grothendieck_topology)
-type_equiv = record {
-  functor = yoneda';
-  inverse =
-      sheaf_to_presheaf types_grothendieck_topology ⌜ U ⌝
-      ⋙ (evaluation (⌜ U ⌝ ᵒᵖᶜ) ⌜ U ⌝).obj (record { unop = ⟨ PUnit ⟩ });
-  unit_iso =
-      NatIso.of_components
-        (λ x.
-          let instance cx = x.coded in
-          record {
-            hom = ↾ λ x. ↾ λ _. x;
-            inv = ↾ λ f. ⟦ TypeCat.Hom.hom (⇓ f) ⟧ PUnit.unit;
-            hom_inv_id' = type_equiv-hom-inv-id x.carrier;
-            inv_hom_id' = type_equiv-inv-hom-id x.carrier;
-          })
-        (type_equiv-functor-unit_iso-comp-naturality {ℓ});
-  counit_iso = Iso.symm (NatIso.of_components (λ S. equiv_yoneda' S) (type_equiv-naturality {ℓ}));
-  functor_unit_iso_comp' =
-      unfold CategoryStruct-comp CategoryStruct-id equiv_yoneda' CategoryTheory.eval eval_equiv
-        DFunLike.coe Equiv.to_iso equiv_yoneda in
-      λ X. in_eq (
-        ObjectProperty.hom_ext _ (
-          NatTrans.ext' (
-            fun_ext λ Y.
-              ConcreteCategory.ext
-                ⦃cFC = λ P Q.
-                  let instance a = P.coded in let instance b = Q.coded in TypeCat.Fun.coded⦄
-                ⦃cCC = λ P. P.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                (TypeCat.Fun.ext (
-                  fun_ext
-                    λ s. types_glue-eval ⦃cα = Y.unop.coded⦄ {S = (yoneda ⌜ U ⌝).obj X} s)))));
-}
-
-pub type_equiv-unit_iso-hom-app-hom_apply_hom_apply {ℓ} :
-    (X : Type ℓ) ⦃cX : Coded X⦄ (x : X) (y : PUnit {ℓ})
-    → ⟦ ⟦ (⇓ (type_equiv {ℓ}).unit_iso.hom).app ⟨ X ⟩ ⟧ x ⟧ y ≡ x
-unfolding DFunLike.coe
-type_equiv-unit_iso-hom-app-hom_apply_hom_apply X x y = refl
-
-pub type_equiv-counit_iso-inv-app-hom-app-hom_apply_hom_apply {ℓ} :
-    (X₁ : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝) (X₂ : (U {ℓ}) ᵒᵖ)
-    (x : (X₁.obj.obj (X₂.unop ᵒᵖ₀)).carrier) (y : X₂.unop.carrier)
-    → ⟦ ⟦ (⇓ (⇓ ((⇓ (type_equiv {ℓ}).counit_iso.inv).app X₁)).hom).app X₂ ⟧ x ⟧ y
-      ≡ ⟦ X₁.obj $₁ (↾◌ ⦃cY = X₂.unop.coded⦄ λ (_ : PUnit {ℓ}). y) ᵒᵖ₁ ⟧ x
-unfolding equiv_yoneda' CategoryTheory.eval eval_equiv DFunLike.coe Equiv.to_iso equiv_yoneda
-type_equiv-counit_iso-inv-app-hom-app-hom_apply_hom_apply X₁ X₂ x y = refl
-
-pub type_equiv-inverse-obj {ℓ} : (X : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝)
-    → type_equiv.inverse.obj X ≡ X.obj.obj (⟨ PUnit ⟩ ᵒᵖ₀)
-type_equiv-inverse-obj X = refl
-
-pub type_equiv-functor-obj-obj-obj {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ (Y : (U {ℓ}) ᵒᵖ)
-    → (type_equiv.functor.obj ⟨ α ⟩).obj.obj Y ≡ ⟨ Y.unop ⟶ ⟨ α ⟩ ⟩
-type_equiv-functor-obj-obj-obj α Y = refl
-
-pub type_equiv-functor-map-hom-app-hom_apply_hom_apply {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ (f : ⟨ X ⟩ ⟶ ⟨ Y ⟩) (x : (U {ℓ}) ᵒᵖ)
-    (g : x.unop ⟶ ⟨ X ⟩) (a : x.unop.carrier)
-    → let instance cx = x.unop.coded in
-      ⟦ ⟦ (⇓ (⇓ (type_equiv.functor $₁ f)).hom).app x ⟧ g ⟧ a ≡ ⟦ (⇓ f).hom' ⟧ (⟦ (⇓ g).hom' ⟧ a)
-unfolding CategoryStruct-comp DFunLike.coe
-type_equiv-functor-map-hom-app-hom_apply_hom_apply f x g a = refl
-
-pub type_equiv-functor-obj-obj-map-hom_apply_hom_apply {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ {X Y : (U {ℓ}) ᵒᵖ} (f : X ⟶ Y) (g : X.unop ⟶ ⟨ α ⟩)
-    (a : Y.unop.carrier)
-    → let instance cY = Y.unop.coded in
-      let instance cX = X.unop.coded in
-      ⟦ ⟦ (type_equiv.functor.obj ⟨ α ⟩).obj $₁ f ⟧ g ⟧ a
-      ≡ ⟦ (⇓ g).hom' ⟧ (⟦ (⇓ (f ᵘⁿᵒᵖ₁)).hom' ⟧ a)
-unfolding CategoryStruct-comp DFunLike.coe
-type_equiv-functor-obj-obj-map-hom_apply_hom_apply α f g a = refl
-
-pub type_equiv-inverse-map {ℓ} :
-    {X Y : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝} (f : X ⟶ₛ Y)
-    → type_equiv.inverse $₁ f ≡ (⇓ (⇓ f).hom).app (⟨ PUnit ⟩ ᵒᵖ₀)
-type_equiv-inverse-map f = refl
-
-pub type_equiv-counit_iso-hom-app-hom-app-hom_apply {ℓ} :
-    (X₁ : Sheaf (types_grothendieck_topology {ℓ}) ⌜ U {ℓ} ⌝) (X₂ : (U {ℓ}) ᵒᵖ)
-    (x : X₂.unop ⟶ X₁.obj.obj (⟨ PUnit {ℓ} ⟩ ᵒᵖ₀))
-    → let instance cX₂' = X₂.unop.coded in
-      let instance cX₂'' = (X₁.obj.obj (X₂.unop ᵒᵖ₀)).coded in
-      ⟦ (⇓ (⇓ ((⇓ (type_equiv {ℓ}).counit_iso.hom).app X₁)).hom).app X₂ ⟧ x
-      ≡ ⟦ Equiv.symm (eval_equiv X₁.obj X₁.property' X₂.unop.carrier) ⟧ x
-unfolding equiv_yoneda' DFunLike.coe Equiv.to_iso equiv_yoneda
-type_equiv-counit_iso-hom-app-hom-app-hom_apply X₁ X₂ x = refl
-
-pub type_equiv-unit_iso-inv-app-hom_apply {ℓ} :
-    (X : Type ℓ) ⦃cX : Coded X⦄ (f : ⟨ PUnit {ℓ} ⟩ ⟶ ⟨ X ⟩)
-    → ⟦ (⇓ (type_equiv {ℓ}).unit_iso.inv).app ⟨ X ⟩ ⟧ f ≡ ⟦ TypeCat.Hom.hom (⇓ f) ⟧ PUnit.unit
-unfolding DFunLike.coe
-type_equiv-unit_iso-inv-app-hom_apply X f = refl
-
-instance pub subcanonical_types_grothendieck_topology {ℓ} :
-    GrothendieckTopology.Subcanonical (types_grothendieck_topology {ℓ})
-subcanonical_types_grothendieck_topology =
-    GrothendieckTopology.Subcanonical.of_IsSheaf-yoneda-obj types_grothendieck_topology
-      λ x. Presieve.IsSheaf.yoneda' ⦃cα = x.coded⦄
-
-pub types_grothendieck_topology-eq-canonical {ℓ} :
-    types_grothendieck_topology ≡ Sheaf.canonical_topology ⌜ U {ℓ} ⌝
-unfolding DFunLike.coe Set Set.image Set.range Sheaf.canonical_topology Sheaf.finest_topology
-    Sheaf.finest_topology_single Sieve.pullback types_grothendieck_topology ◌∈ᵖ◌
-types_grothendieck_topology-eq-canonical = le_antisymm (GrothendieckTopology.le-canonical _) (
-    s_inf-le {s = Sheaf.finest_topology_single {ℓ + 1, ℓ, ℓ} '' Set.range (yoneda ⌜ U {ℓ} ⌝).obj} (
-      in_ex ((yoneda ⌜ U {ℓ} ⌝).obj ⟨ ULift {ℓ, 0} Bool ⟩) (
-        in_and (in_ex ⟨ ULift {ℓ, 0} Bool ⟩ in_refl) (
-          in_eq (GrothendieckTopology.ext (
-            fun_ext λ α.
-              let instance cα = α.coded in
-              Set.ext λ S.
-                (λ hs. in_all λ x. Classical.by_contradiction λ hsx.
-                    let this : ↾◌ {Y = ULift {ℓ, 0} Bool} (λ (_ : PUnit {ℓ}). ULift.up true)
-                        ≡ ↾ λ _. ULift.up false =
-                      Presieve.IsSeparatedFor.ext
-                        (Presieve.IsSheafFor.is_separated_for (hs ⬝ ⟨ PUnit {ℓ} ⟩ ⬝ ↾ λ _. x))
-                        λ β f hf.
-                          let instance cβ = β.coded in
-                          ConcreteCategory.ext ⦃𝒞 = types⦄
-                            ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                            ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄ {X = β}
-                            (TypeCat.Fun.ext ⦃cX = β.coded⦄ (
-                              fun_ext λ y. ULift.ext (absurd (
-                                  hsx
-                                    unfold CategoryStruct-comp in
-                                      S.downward_closed' β _ (f ≫ ↾ λ (_ : PUnit {ℓ}). x) hf
-                                        (↾ λ (_ : PUnit {ℓ}). y))))) in
-                    let e : true ≡ false =
-                      ap (λ (u : ULift {ℓ, 0} Bool). u.lower)
-                        (ConcreteCategory.congr_hom ⦃𝒞 = types⦄
-                          ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                          ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄ this PUnit.unit) in
-                    out_false (rw Bool.true-eq-false at (in_eq e)),
-                  λ hs. in_all₂ λ β f.
-                    Presieve.IsSheaf-unfold (Presieve.IsSheaf.yoneda' {α = ULift {ℓ, 0} Bool}) β
-                      (Sieve.pullback f S)
-                      (in_all λ y. unfold CategoryStruct-comp DFunLike.coe in hs ⬝ ⟦ f ⟧ y))))))))
+instance pub has_sheaf_compose_forget_of_corepresentable {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄
+    ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅} ⦃cFA : (a a' : A) → Coded (FA a a')⦄
+    {CA : A → Type ℓ₄} ⦃cCA : (a : A) → Coded (CA a)⦄
+    ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+    ⦃corA : Functor.IsCorepresentable forget⟨ conAFA ⟩⦄ {J : GrothendieckTopology 𝒞}
+    → GrothendieckTopology.HasSheafCompose J forget⟨ conAFA ⟩
+unfolding Presheaf.IsSheafᵖ
+has_sheaf_compose_forget_of_corepresentable ⦃conAFA⦄ {J} =
+    GrothendieckTopology.HasSheafCompose.mk λ P hP. (IsSheaf-iff_IsSheaf_of_type _ _).1 (
+      Presieve.IsSheaf.iso J (Functor.iso_whisker_left P (Functor.corepr_w forget⟨ conAFA ⟩))
+        (hP ⬝ Functor.corepr_x forget⟨ conAFA ⟩))
 
 -- ── rulesets
-pub ruleset simps = (type_equiv-unit_iso-hom-app-hom_apply_hom_apply,
-    type_equiv-counit_iso-inv-app-hom-app-hom_apply_hom_apply, eval_equiv_apply,
-    discrete_sieve_apply, type_equiv-functor-map-hom-app-hom_apply_hom_apply,
-    type_equiv-functor-obj-obj-map-hom_apply_hom_apply, equiv_yoneda-hom-app-hom_apply_hom_apply,
-    equiv_yoneda'-inv-hom, type_equiv-counit_iso-hom-app-hom-app-hom_apply, equiv_yoneda'-hom-hom,
-    equiv_yoneda-inv-app-hom_apply, eval_equiv_symm_apply, type_equiv-unit_iso-inv-app-hom_apply)
+pub ruleset simps = (GrothendieckTopology.Cover.multicospan_comp-inv-app, sheaf_compose-comp,
+    sheaf_compose-id, GrothendieckTopology.Cover.multicospan_comp-hom-app)
+
+pub ruleset unmarked = (faithful_sheaf_compose_sheaf_to_presheaf, faithful_sheaf_sheaf_compose,
+    reflects_isomorphisms_sheaf_sheaf_compose, full_sheaf_compose_sheaf_to_presheaf,
+    full_sheaf_sheaf_compose_of_faithful)

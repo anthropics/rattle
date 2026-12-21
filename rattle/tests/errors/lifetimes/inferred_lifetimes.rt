@@ -1,23 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a lifetime may not live long enough
+  --> inferred_lifetimes.rt:15:5
+   |
+15 |     short
+   |     ^^^^^
 
-// Inference ignores lifetimes, but it mustn't lose these.
+error: this has to work for every lifetime, and doesn't
+  --> inferred_lifetimes.rt:21:36
+   |
+21 | fn for_every_lifetime() -> fn(&u8) {
+   |                                    ^
 
-trait Lend<'a> {
-    type Item;
-}
-
-impl<'a> Lend<'a> for u8 {
-    type Item = &'a u8;
-}
-
-fn lengthen<'a>(short: <u8 as Lend<'a>>::Item) -> &'static u8 {
-    short
-}
-
-fn ignore<T: Drop>(value: T) {}
-
-// One `T` can't be `&'a u8` for every `'a`.
-fn for_every_lifetime() -> fn(&u8) {
-    ignore
-}
+found 2 errors

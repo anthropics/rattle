@@ -1,874 +1,658 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the refusals of a match share (the matches specification, 18.2 and 18.3): the structs and the small enums that ride on their findings, the words that those have in common, and
-//! [`CODES`], the list of the codes. The findings themselves lie in their kinds' homes, beside this file; most have `of` for their first field.
-//!
-//! A field's name is promised as a code is (18.3, rule C, 4). A field may be added. A form's name, the name of a variant of one of the small enums here, may still change, with a notice: it is
-//! not promised as a code is (docs/elaborator/codes/README.md).
+//! The words that the findings of a match share.
 
-use super::reason::Reason;
-use super::{NamedItem, Quoted, ShownTerm};
-use crate::span::Span;
-
-pub(super) use super::matches_words::{
-    hangs_on, in_the_case, stuck, the_sides_are_one, what_it_hangs_on, where_it_arose,
+use super::matches::{
+    Bar, Call, ClosedBy, ComparedAt, Cut, Entry, EntryKind, Equation, HeadKind, NotBefore, Of,
+    PatPlace, PatStep, ReachStart, Rule, Sides, Skeleton, SkeletonHolds, SkeletonPlace, Stands,
+    WrittenAs,
 };
-
-shaped! {
-/// Of which match a refusal is: every finding's first field, boxed. Whether a refusal is a match's is asked of [`super::Matter::of_a_match`], and never of a code's first letters.
-pub struct Of {
-    /// `f p̄` as it stood where the premise failed
-    pub label: Skeleton,
-    /// Which form of text the match is. Section 18.2 of the matches specification calls this field `form`, a name that the JSON keeps for itself ([`super::may_name_a_field`]).
-    pub written_as: Form,
-}
-}
-shaped! {
-/// The three forms of text that are a match (the matches specification, sections 4, 12, 13).
-pub enum Form {
-    /// a function's clauses
-    Clauses,
-    /// an `elim` expression
-    LocalElim,
-    /// the statement of a clause
-    Statement,
-}
-}
-shaped! {
-/// A label as a clause's left-hand side (the matches specification, 3.5, 4.8). It is FLAT: a pattern nests as deep as its author likes, and no type here nests with it, so that every walk over one is a loop.
-pub struct Skeleton {
-    /// The function, as a clause that stands where its clauses stand writes it before its arguments: `f`, `◌+◌`, and `(x)` where the bare word would be read as a part of an operator's name. None at
-    /// an `elim` expression. SPELLED ONLY: it has no whole name here, since a `where` function is no item of its module, and whether the function is one is not known where a refusal is
-    /// made.
-    pub head: Option<NamedItem>,
-    /// Whether the function's name is an operator's that is sure to be read in operator form there: `a + b`.
-    pub operator: bool,
-    /// how many arguments there are, the implicit ones counted (a missing case of an `elim` can leave out the implicit binders that the form opens)
-    pub arguments: u32,
-    /// The places IN PREORDER: each argument, and after a place that has parts, its parts, each again followed by its own.
-    pub places: Vec<SkeletonPlace>,
-}
-}
-shaped! {
-/// A case that no clause covers (the matches specification, 4.8), as the clause that is to be written for it.
-pub struct Missing {
-    /// the clause's left-hand side; of an `elim` expression, the case's pattern
-    pub case: Skeleton,
-    /// An argument of that case, as `case` names it, whose type has no constructor that fits there: `elim y [ ]` will do for the clause's body. None: an absurd split was tried of each variable
-    /// that `case` can name, and none is admitted.
-    pub empty: Option<NamedItem>,
-    /// For a case missing from a clause or case whose whole body is `elim y [ ]`: the index in `case.places` of the pattern for `y`. None if no place is `y`'s.
-    pub split: Option<u32>,
-}
-}
-shaped! {
-/// An argument's place in a [`Skeleton`].
-pub struct SkeletonPlace {
-    /// at an implicit argument or field, its binder's name: it is written `{x = …}`
-    pub implicit: Option<NamedItem>,
-    /// what stands there
-    pub holds: SkeletonHolds,
-}
-}
-shaped! {
-/// What stands at a place of a [`Skeleton`].
-pub enum SkeletonHolds {
-    /// a live variable; no name where no pattern names it
-    Variable { name: Option<NamedItem> },
-    /// A split put `c Δc` there (the matches specification, 5.1): so many of the places that follow are its fields. In a missing case it may be a definition marked `pattern`, and those places its arguments. `constructor` is spelled as a PATTERN at that place of the text writes it: `(x)`, `D.c`. `operator`: its name is an
-    /// operator's that is sure to be read in operator form there.
-    Con { constructor: NamedItem, parts: u32, operator: bool },
-    /// an opening put a tuple there (the matches specification, 8.1): so many of the places that follow are its components
-    Tuple { parts: u32 },
-    /// an opening put a record there that takes no tuple pattern: one of the places that follow for each label
-    Record { labels: Vec<NamedItem> },
-    /// a dimension
-    Dimension { name: Option<NamedItem> },
-    /// the equations decided it: a clause writes a blank there
-    Decided { value: ShownTerm },
-}
-}
-shaped! {
-/// What a refused comparison compared: the owned twin of a conversion's no (the matches specification, 18.2).
-pub struct ComparedAt {
-    /// the two values
-    pub sides: Sides,
-    /// the type at which they were compared; none where two types were
-    pub ty: Option<ShownTerm>,
-    /// The clauses after the sentence, at a comparison of the text's: what each `?N` that the two sides show stands for, which variables the text cannot name, which definitions stand by
-    /// their signatures alone. Empty at any other comparison.
-    pub reason: Reason,
-}
-}
-shaped! {
-/// The two sides of a [`ComparedAt`].
-pub enum Sides {
-    /// the text at the span gives one, and its surroundings demand the other
-    Demanded { expected: ShownTerm, actual: ShownTerm },
-    /// neither is the expected one
-    EitherWay { one: ShownTerm, other: ShownTerm },
-}
-}
-shaped! {
-/// An entry of the state.
-pub struct Entry {
-    /// as the message's terms show it; none where nothing can name it
-    pub name: Option<NamedItem>,
-    /// none at a cube, and where the crate told no more of the entry than its variable
-    pub ty: Option<ShownTerm>,
-    /// what kind of entry it is
-    pub kind: EntryKind,
-    /// where it stands in the text's patterns; none for what stands at no pattern place (a hypothesis, an equation), and in a refusal that is made with no function's clauses in hand
-    pub stands: Option<Stands>,
-}
-}
-shaped! {
-/// Where an entry of the state stands in the patterns of the function's clauses (the matches specification, 11.1).
-pub struct Stands {
-    /// which argument of the function, from 1, the implicit ones counted
-    pub argument: u32,
-    /// Whether it is that argument whole, which the signature declares. Otherwise it is a part of it: a field of a constructor pattern, a component of a tuple.
-    pub whole: bool,
-    /// Whether the entry's name is one that a clause of the text writes at that place. Otherwise it is the signature's or a declaration's name for it, or is made up.
-    pub named_in_the_text: bool,
-    /// Where the text has a variable and the match has taken its value apart (an opening in the equations, 8.2): that variable, as the text names it.
-    pub part_of: Option<NamedItem>,
-}
-}
-shaped! {
-/// What kind of entry it is.
-pub enum EntryKind {
-    /// a variable
-    Variable,
-    /// an induction hypothesis, or the record of the hypotheses at every smaller part
-    Hypothesis,
-    /// an equation
-    Equation,
-    /// a cube: dimensions with their faces
-    Cube,
-}
-}
-shaped! {
-/// A value with its type.
-pub struct Valued {
-    /// the value
-    pub value: ShownTerm,
-    /// its type
-    pub ty: ShownTerm,
-}
-}
-shaped! {
-/// A call of the function in a clause's body.
-pub struct Call {
-    /// the function that is called: the caller itself, or another member of its block; none in an `elim` expression, where the "call" is a hypothesis's name (the matches specification, 12.4)
-    /// Spelled only, as [`Skeleton::head`] is.
-    pub callee: Option<NamedItem>,
-    /// where the call is written
-    pub at: Span,
-    /// the call as it is written
-    pub written: Quoted,
-}
-}
-shaped! {
-/// A clause, or a case of an `elim` expression.
-pub struct Clause {
-    /// the whole clause, or the whole case
-    pub at: Span,
-    /// from 1, as a reader counts
-    pub number: u32,
-}
-}
-shaped! {
-/// An equation `Id T v u` of a case: by the side, and never as left and right (the matches specification, 3.6).
-pub struct Equation {
-    /// T
-    pub ty: ShownTerm,
-    /// v, the side of the constructor's declared target
-    pub target: ShownTerm,
-    /// u, the side of the type that is matched on
-    pub scrutinee: ShownTerm,
-    /// the index position that it descends from, from 1
-    pub index: u32,
-    /// where v stands in the constructor's declared type, beneath that index: the way down; an equation that a recursion puts has none
-    pub path: Option<Vec<TargetStep>>,
-}
-}
-shaped! {
-/// A place in a constructor's declared target (the matches specification, 3.6).
-pub struct TargetPlace {
-    /// the index position, from 1
-    pub index: u32,
-    /// the way down from that index, through constructors and records
-    pub path: Vec<TargetStep>,
-}
-}
-shaped! {
-/// A step of a [`TargetPlace`].
-pub enum TargetStep {
-    /// a field of a constructor, from 1
-    Con { constructor: NamedItem, field: u32 },
-    /// a record's field, by its name
-    Field { name: NamedItem },
-}
-}
-shaped! {
-/// A hypothesis of the recursion that a refusal's terms show, by the name that they show it by. A clause names none: its author writes the recursive call.
-pub struct Hypothesis {
-    /// the name by which the refusal's terms show it
-    pub shown_as: NamedItem,
-    /// what it is a hypothesis of
-    pub what: HypothesisOf,
-}
-}
-shaped! {
-/// What a [`Hypothesis`] is one of.
-pub enum HypothesisOf {
-    /// of one field of the constructor that the recursion has split on: what the function gives there; `field`: the field as it now stands, where that is known
-    Field { field: Option<ShownTerm> },
-    /// The record of the hypotheses at every smaller part, by which a recursion more than one constructor deep goes.
-    Record,
-}
-}
-shaped! {
-/// A place in the patterns (the matches specification, 11.1): an argument of the function, and a path down through its pattern.
-pub struct PatPlace {
-    /// which argument, from 1, the implicit ones counted
-    pub argument: u32,
-    /// the way down from that argument, through its pattern; empty: the argument itself
-    pub path: Vec<PatStep>,
-}
-}
-shaped! {
-/// A step of a [`PatPlace`].
-pub enum PatStep {
-    /// a field of a constructor pattern
-    Con {
-        /// the constructor
-        constructor: NamedItem,
-        /// among all that the constructor declares, its implicit fields counted, and then its dimensions; from 1
-        field: u32,
-        /// how a pattern writes that field
-        written: WrittenAs,
-    },
-    /// a component of a tuple pattern, from 1
-    Tuple { component: u32 },
-    /// a field of a record's pattern, whose label is not its place
-    Field { field: NamedItem },
-}
-}
-shaped! {
-/// How a pattern writes a field of a constructor.
-pub enum WrittenAs {
-    /// without braces: which, from 1, among the explicit fields and then the dimensions
-    Nth { nth: u32 },
-    /// in braces, by its name: it is an implicit field
-    Named { name: NamedItem },
-}
-}
-shaped! {
-/// What is told where a type or a value was to depend on nothing from a certain variable on (to "live before" it), and does depend on something there (the matches specification, section 6).
-pub struct NotBefore {
-    /// whether the type or the value was asked about
-    pub asked_of: TypeOrValue,
-    /// the value and its copy at fresh variables
-    pub compared: ComparedAt,
-    /// the variable that it was to live before
-    pub before: Entry,
-    /// the rule that asked
-    pub asked: Asked,
-    /// On what it hangs. Sought in the second run of a refused declaration (the matches specification, 18.2): none until then, and none where nothing was found.
-    pub hangs_on: Option<HangsOn>,
-}
-}
-shaped! {
-/// The last entry after `before` that a value or a type depends on, so that it does not live before `before` ([`NotBefore`]).
-pub struct HangsOn {
-    /// the entry
-    pub entry: Entry,
-    /// The entry's own type, read back, names `before`: as the two are declared, the entry cannot be bound before it.
-    pub typed_over_before: bool,
-}
-}
-shaped! {
-/// Whether the type or the value was asked about.
-pub enum TypeOrValue {
-    /// the type
-    Type,
-    /// the value
-    Value,
-}
-}
-shaped! {
-/// Which rule was asking, and which of its premises (the matches specification, 18.3, rule C, 5).
-pub struct Asked {
-    /// the rule
-    pub rule: Rule,
-    /// the premise
-    pub premise: Premise,
-}
-}
-shaped! {
-/// A rule of the specification, by the step's name.
-pub enum Rule {
-    /// the initial state (the matches specification, 3.8)
-    Root,
-    /// the choice of a column (the matches specification, 4.5)
-    Column,
-    /// a pattern at an indirect slot (the matches specification, 4.7)
-    IndirectSlot,
-    /// a split (the matches specification, 5.1)
-    Split,
-    /// an absurd split (the matches specification, 4.8)
-    AbsurdSplit,
-    /// an opening at a tuple pattern (the matches specification, 8.1)
-    Opening,
-    /// One element (the matches specification, 7.1)
-    OneElement,
-    /// Record (the matches specification, 7.2)
-    Record,
-    /// Refute (the matches specification, 7.4)
-    Refute,
-    /// Field (the matches specification, 7.5)
-    Field,
-    /// Binder (the matches specification, 7.6)
-    Binder,
-    /// Heads (the matches specification, 7.7)
-    Heads,
-    /// a leaf (the matches specification, 9.7)
-    Leaf,
-    /// the lowering (the matches specification, section 9)
-    Lowering,
-    /// the search for recursion nodes (the matches specification, 11.3)
-    Search,
-    /// what a node generalizes (the matches specification, 11.5)
-    Reach,
-    /// `ind y` (the matches specification, 11.6)
-    Ind,
-    /// `rec y` (the matches specification, 11.7)
-    Rec,
-    /// how a call is served (the matches specification, 11.8)
-    Call,
-    /// functions declared together (the matches specification, 11.9)
-    Mutual,
-    /// the `elim` expression (the matches specification, section 12)
-    LocalElim,
-    /// the statement of a clause (the matches specification, section 13)
-    Statement,
-    /// a split after a cube (the matches specification, 14.4)
-    InsideACube,
-    /// the face check (the matches specification, 14.5)
-    Face,
-    /// an absurd subtree (the matches specification, 14.6)
-    AbsurdSubtree,
-}
-}
-shaped! {
-/// A premise of a rule, by what it asks.
-pub enum Premise {
-    /// the rule's guard (the matches specification, 7.0)
-    Guard,
-    /// the head form of a type (the matches specification, 2.2)
-    TypeHead,
-    /// the head form of the type that an `elim [ … ]` is checked against (the matches specification, 12.2)
-    GoalHead,
-    /// the head form of a value (the matches specification, 2.3)
-    ValueHead,
-    /// the goal is a Kan type (the matches specification, 15.4)
-    GoalSort,
-    /// the sort of an entry's type (the matches specification, 15.1)
-    EntrySort,
-    /// no cube with a face is crossed (the matches specification, 14.4)
-    Wall,
-    /// the type of what stays lives before the variable in hand (the matches specification, 15.2)
-    Stays,
-    /// the type of what the step leaves out lives before the solved variable (the matches specification, 6.3)
-    LeftOut,
-    /// the equation's type lives before the solved variable (the matches specification, 7.5, 7.6)
-    Type,
-    /// the other side lives before the solved variable (the matches specification, 7.5, 7.6)
-    OtherSide,
-    /// the parameters live before the reach (the matches specification, 11.5)
-    Parameters,
-    /// an index is read down (the matches specification, 11.5)
-    Index,
-    /// a conversion (the matches specification, 2.4)
-    Conversion,
-    /// the witness (the matches specification, 17.2)
-    Witness,
-    /// a declaration is read (the matches specification, 19.5)
-    Declared,
-    /// a state is carried through a substitution (the matches specification, 7.9)
-    Carrying,
-    /// a term is built (the matches specification, 19.6)
-    Emission,
-    /// a clause's body is read (the matches specification, 9.7)
-    Body,
-    /// an invariant of the state (the matches specification, 3.9)
-    Invariant,
-}
-}
-shaped! {
-/// Where an equation arose.
-pub enum Arose {
-    /// in the case of a constructor: between an index of the constructor's declared type and that of the type that is matched on (the matches specification, 5.2, 12.2, 13.4)
-    Case,
-    /// where the recursion goes more than one constructor deep: between an index of the type that is recursed on and its copy (the matches specification, 11.7)
-    RecNode,
-    /// out of an equation at a record type, which was taken apart: with the way down to the component, by the fields' names (the matches specification, 8.2)
-    Opening { path: Vec<NamedItem> },
-}
-}
-shaped! {
-/// A side of an [`Equation`].
-pub enum Side {
-    /// the side of the constructor's declared type
-    Target,
-    /// the side of the type that is matched on
-    Scrutinee,
-}
-}
-shaped! {
-/// A part of a side of an equation that may compute further.
-pub struct FreePart {
-    /// the part
-    pub term: ShownTerm,
-    /// why it may compute further, as far as its head says
-    pub by: MayComputeBy,
-}
-}
-shaped! {
-/// Why a stuck value may compute further: what stands at its head.
-pub enum MayComputeBy {
-    /// a variable that is bound outside the match: it computes at other values of that variable
-    AnOuterVariable { variable: NamedItem },
-    /// a definition that does not unfold here: it computes where that is unfolded; the finding's `reason` says what to do about it
-    ASealedDefinition { definition: NamedItem },
-    /// a definition that stands by its signature alone, since it, or its `mutual` block, has holes: it computes once they are filled
-    ADefinitionWithHoles { definition: NamedItem },
-    /// none of these is seen at its head
-    SomethingElse,
-}
-}
-shaped! {
-/// What is near an equation that no step solves.
-pub enum Near {
-    /// the two sides are one variable, or one component of one: deletion, which is not taken (the matches specification, 7.10)
-    SidesAreOne,
-    /// one head constructor on both sides, of an indexed family, which is not invertible (the matches specification, 7.3)
-    HeadsAtAnIndexedFamily,
-    /// a head constructor on each side, at a type with path constructors (the matches specification, 14.7)
-    HeadsAtPathConstructors,
-    /// a cycle at no live variable (the matches specification, 7.4)
-    CycleAtNoLiveVariable,
-    /// the sides convert (the matches specification, 7.10)
-    SidesConvert,
-}
-}
-shaped! {
-/// The head form of a type.
-pub enum HeadKind {
-    /// a data type
-    Data,
-    /// a record type with no name: a `×` type
-    Record,
-    /// a declared record
-    DeclaredRecord,
-    /// a function type
-    Pi,
-    /// a path or extension type
-    Ext,
-    /// a universe
-    Universe,
-    /// a cubical subtype
-    Subtype,
-    /// another former
-    Former,
-    /// none: it is stuck
-    Stuck,
-}
-}
-shaped! {
-/// A variable at a record type that an equation has solved whole.
-pub struct SolvedWhole {
-    pub variable: Entry,
-    /// the head form of its type: a `×` type, or a declared record
-    pub at: HeadKind,
-}
-}
-shaped! {
-/// The head form of a value.
-pub enum ValueKind {
-    /// a point constructor
-    Con,
-    /// a path constructor
-    PathCon,
-    /// a live variable of the match
-    Variable,
-    /// a component of one
-    Component,
-    /// anything else
-    Other,
-}
-}
-shaped! {
-/// What a cube came from (the matches specification, 14.1).
-pub enum CubeOrigin {
-    /// a path constructor's case
-    Constructor { constructor: Box<NamedItem> },
-    /// a goal that is an extension type, for whose dimensions the clauses write patterns
-    Goal,
-    /// a dimension argument of the declared type
-    Argument,
-}
-}
-shaped! {
-/// The kind of a face that is no earlier constructor's value (the matches specification, 14.1).
-pub enum FaceKind {
-    /// a recursive field, bare or applied
-    Hypothesis,
-    /// a composition
-    Composite,
-    /// a coercion
-    Coercion,
-    /// the goal's own boundary
-    Goal,
-}
-}
-shaped! {
-/// What a call does at a place of the patterns (the matches specification, 11.2).
-pub struct Column {
-    /// the place
-    pub place: PatPlace,
-    /// what the call does there
-    pub does: Descent,
-    /// Where the call gets smaller there: another call that neither does so nor passes its pattern again, so that no recursion there serves both. Sought in the second run of a refused declaration.
-    pub barred_by: Option<Box<Call>>,
-}
-}
-shaped! {
-/// What a call does at a place.
-pub enum Descent {
-    /// its argument is a proper part of the pattern
-    Descends,
-    /// its argument is the pattern again
-    Repeats,
-    /// neither
-    Neither,
-}
-}
-shaped! {
-/// A variable on which the function might have recursed, and was passed over (the matches specification, 11.3).
-pub struct Passed {
-    /// the variable
-    pub candidate: Entry,
-    /// why it was passed over
-    pub why: PassedWhy,
-}
-}
-shaped! {
-/// Why it was passed over.
-pub enum PassedWhy {
-    /// its type is no data type, or is stuck
-    NoHeadForm,
-    /// it is not the variable that is matched on at that point, and its type supports no recursion deeper than one constructor
-    NoBelow { closed_by: ClosedBy },
-}
-}
-shaped! {
-/// Why a function of a `mutual` block cannot recurse on one of its arguments, whatever the block's calls do (the matches specification, 11.9.2).
-pub enum Bar {
-    /// no clause of the function writes a constructor there
-    NoConstructor,
-    /// its type is no data type
-    NoDataType,
-    /// a recursion on it would have to be the function's first match, and is not
-    NoBelow {
-        /// why it would have to be
-        closed_by: ClosedBy,
-        /// every clause writes a constructor there, and at an earlier argument too, which is matched first; else: some clause writes none there
-        in_every_clause: bool,
-    },
-}
-}
-shaped! {
-/// An argument at which some clause of a function of a `mutual` block writes a constructor, and on which it cannot recurse.
-pub struct Barred {
-    /// which argument, from 1, the implicit ones counted
-    pub argument: u32,
-    /// why not
-    pub bar: Bar,
-}
-}
-shaped! {
-/// Where a call in a `mutual` block gets smaller: what it passes at an argument of the function that it calls is a proper part of the pattern at an argument of the function in whose clause it
-/// stands (the matches specification, 11.9.1).
-pub struct Across {
-    /// the argument of the function in whose clause the call stands, from 1, the implicit ones counted
-    pub from: u32,
-    /// why that function cannot recurse on it, if it cannot
-    pub from_barred: Option<Bar>,
-    /// the argument of the function that is called, counted likewise
-    pub to: u32,
-    /// why that function cannot recurse on it, if it cannot
-    pub to_barred: Option<Bar>,
-}
-}
-shaped! {
-/// A call in a `mutual` block, with where it gets smaller.
-pub struct Pulls {
-    /// the call
-    pub call: Call,
-    /// the function in whose clause it stands
-    pub caller: NamedItem,
-    /// it calls another function of the block than that one
-    pub of_a_sibling: bool,
-    /// every pair of arguments between which it gets smaller
-    pub descends: Vec<Across>,
-    /// if the function that is called never calls the caller: the cut that puts it first
-    pub parted: Option<Box<Cut>>,
-}
-}
-shaped! {
-/// How a `mutual` block can be cut in two, going by the calls that its clauses write.
-pub struct Cut {
-    /// the functions that can be declared first: none of them calls one of `then`. In both lists functions that call each other stand together, after the others that they call.
-    pub first: Vec<NamedItem>,
-    /// the other functions
-    pub then: Vec<NamedItem>,
-}
-}
-shaped! {
-/// Why a declaration's shape has no such derived definition (the matches specification, 18.6).
-pub enum ClosedBy {
-    /// the type has an index
-    Index,
-    /// the type has a path constructor
-    PathConstructor,
-    /// the type stands in a `mutual` block
-    Mutual,
-    /// the host that declared the type asked for no derived definitions
-    Host,
-}
-}
-shaped! {
-/// Why a recursion generalizes from the argument from which it does (the matches specification, 11.5).
-pub enum ReachStart {
-    /// a call that counts writes something other than the argument's own variable at this place
-    Call {
-        /// the call
-        call: Call,
-        /// the place
-        place: PatPlace,
-        /// The argument's type has one element, so what the call writes there converts with the variable. Sought in the second run of a refused declaration (the matches specification, 18.2): `false` means either that it
-        /// has not one element or that this has not yet been sought.
-        one_element: bool,
-    },
-    /// an index of the type of the argument that is recursed on names it
-    Index { place: TargetPlace },
-    /// in a block of functions the recursion generalizes all that stands before the argument that is recursed on (the matches specification, 11.9)
-    Block,
-}
-}
-shaped! {
-/// The invariants of a state (the matches specification, 3.9).
-pub enum Invariant {
-    /// the context is a well-typed telescope, and the goal a type over it
-    Telescope,
-    /// no value names a variable that has left
-    NamesWhatHasLeft,
-    /// every slot's value has its slot's type
-    Slots,
-    /// the state's order is the order in which the term binds
-    Order,
-}
-}
-shaped! {
-/// A derived definition of a data type (the matches specification, 9.6).
-pub enum Derived {
-    /// `Y.no_confusion`
-    NoConfusion,
-    /// `Y.ap_c`
-    Ap { constructor: Box<NamedItem> },
-    /// `Y.Below`
-    Below,
-    /// `Y.rec_below`
-    RecBelow,
-}
-}
-shaped! {
-/// For whom a witness was wanted (the matches specification, 17.3).
-pub enum Client {
-    /// the solution of Field or Binder
-    Solution,
-    /// the type of what a step leaves out
-    LeftOut,
-    /// the type of an argument at a pretype
-    Stays,
-    /// the parameters of the type of the argument that is recursed on
-    Parameters,
-}
-}
+use super::{NamedItem, Worded, Wording};
 
 impl Skeleton {
-    /// The position after the place at `at` and all that stands beneath it.
-    pub(crate) fn after(&self, at: usize) -> usize {
-        let (mut owed, mut next) = (1_usize, at);
-        while owed > 0 && next < self.places.len() {
-            owed -= 1;
-            owed += self.places[next].holds.parts() as usize;
-            next += 1;
-        }
-        next
-    }
-
-    /// Puts a tuple of variables, or a record of them with `labels`, under the names `parts` (none: no name), at the place that holds the variable `variable`. Nothing, where no place holds it.
-    pub(crate) fn has_a_tuple_for(
-        &mut self,
-        variable: &NamedItem,
-        parts: Vec<Option<NamedItem>>,
-        labels: Option<Vec<NamedItem>>,
-    ) {
-        let holds_it = |place: &SkeletonPlace| matches!(&place.holds, SkeletonHolds::Variable { name: Some(name) } if name.spelled() == variable.spelled());
-        let Some(at) = self.places.iter().position(holds_it) else {
-            return;
-        };
-        self.places[at].holds = match labels {
-            Some(labels) => SkeletonHolds::Record { labels },
-            None => SkeletonHolds::Tuple {
-                parts: parts.len() as u32,
-            },
-        };
-        let components = parts.into_iter().map(|name| SkeletonPlace {
-            implicit: None,
-            holds: SkeletonHolds::Variable { name },
-        });
-        self.places.splice(at + 1..at + 1, components);
-    }
-
-    /// The same with `_` where it holds the variable `variable`: for an advice, which is printed before the sentence that says what a name that antt has made up stands for.
-    pub(crate) fn with_a_blank_for(&self, variable: &NamedItem) -> Skeleton {
-        let mut blanked = self.clone();
-        for place in &mut blanked.places {
-            if let SkeletonHolds::Variable { name } = &mut place.holds
-                && (name.as_ref()).is_some_and(|name| name.spelled() == variable.spelled())
-            {
-                *name = None;
+    /// The place of each column, in order. (The places are flat: a column's are itself and those of its parts.)
+    pub(super) fn columns_places(&self) -> Vec<&SkeletonPlace> {
+        let (mut found, mut at) = (Vec::new(), 0);
+        for _ in 0..self.arguments {
+            let Some(column) = self.places.get(at) else {
+                break;
+            };
+            found.push(column);
+            let mut left = 1;
+            while left > 0 {
+                let Some(place) = self.places.get(at) else {
+                    return found;
+                };
+                left += place.holds.parts();
+                left -= 1;
+                at += 1;
             }
         }
-        blanked
+        found
     }
 
-    /// The n-th argument, from 1, is shown under `name`, where the equations have decided its value: a clause that writes a name there writes the name still. Nothing, where it holds anything else.
-    pub(crate) fn shows_the_decided_argument_as(&mut self, n: u32, name: NamedItem) {
-        let Some(k) = n.checked_sub(1).filter(|k| *k < self.arguments) else {
-            return;
+    /// What stands at `place`: the column, and then a part for each step. None where the label has no such place, for instance because it has not been taken apart so far down.
+    pub(super) fn at(&self, place: &PatPlace) -> Option<&SkeletonPlace> {
+        // (the places after `at` that make up what stands there, itself counted)
+        let size = |mut at: usize| {
+            let (from, mut left) = (at, 1);
+            while left > 0 {
+                left += self.places.get(at)?.holds.parts();
+                left -= 1;
+                at += 1;
+            }
+            Some(at - from)
         };
-        let at = (0..k).fold(0, |at, _| self.after(at));
-        if let Some(place) = self.places.get_mut(at)
-            && let SkeletonHolds::Decided { .. } = place.holds
-        {
-            place.holds = SkeletonHolds::Variable { name: Some(name) };
+        let mut at = 0;
+        for _ in 1..place.argument {
+            at += size(at)?;
         }
+        for step in &place.path {
+            let (nth, parts) = match (step, &self.places.get(at)?.holds) {
+                (PatStep::Con { field, .. }, SkeletonHolds::Con { parts, .. }) => (*field, *parts),
+                (
+                    PatStep::Tuple { component },
+                    holds @ (SkeletonHolds::Tuple { .. } | SkeletonHolds::Record { .. }),
+                ) => (*component, holds.parts()),
+                (PatStep::Field { field }, SkeletonHolds::Record { labels }) => {
+                    let nth = labels.iter().position(|it| it == field)?;
+                    (nth as u32 + 1, labels.len() as u32)
+                }
+                _ => return None,
+            };
+            if nth == 0 || nth > parts {
+                return None;
+            }
+            at += 1;
+            for _ in 1..nth {
+                at += size(at)?;
+            }
+        }
+        self.places.get(at)
     }
 
-    /// The place of the n-th argument, from 1, as all the data here count.
-    pub fn argument(&self, n: u32) -> Option<&SkeletonPlace> {
-        let k = n.checked_sub(1)?;
-        let at = (0..k).fold(0, |at, _| self.after(at));
-        (k < self.arguments).then(|| self.places.get(at)).flatten()
-    }
-}
-
-impl ComparedAt {
-    /// The same with this reason.
-    pub(crate) fn because(&self, reason: Reason) -> Box<ComparedAt> {
-        Box::new(ComparedAt {
-            reason,
-            ..self.clone()
+    /// Whether a pattern of the constructor `con` stands in it.
+    pub(super) fn holds_a_pattern_of(&self, con: &NamedItem) -> bool {
+        (self.places.iter()).any(|place| {
+            matches!(&place.holds, SkeletonHolds::Con { constructor: held, .. } if held.whole().is_some() && held.whole() == con.whole())
         })
     }
+
+    /// Whether it holds a constructor that no text can write where the match stands: it is shown as a mark, `‹out of reach …›`, and what holds it cannot be pasted.
+    pub(crate) fn holds_what_cannot_be_written(&self) -> bool {
+        (self.places.iter()).any(
+            |place| matches!(&place.holds, SkeletonHolds::Con { constructor, .. } if constructor.is_out_of_reach()),
+        )
+    }
 }
 
-/// Every code under which the compiler of matches tells a refusal: so that no test picks them out of a home by a prefix. Those that do not begin `match-` stood before this compiler, for the same
-/// facts. Not listed: the elaborator's findings on the labels of a record's pattern, which the compiler makes as they are, with nothing of the match in them.
-pub const CODES: &[&str] = &[
-    "match-clauses-differ-in-their-number-of-patterns",
-    "pattern-at-no-function-type",
-    "clause-binds-too-few-dimensions",
-    "match-not-exact-split",
-    "match-name-bound-twice",
-    "match-hypothesis-named-in-a-clause",
-    "match-hypothesis-on-a-nested-pattern",
-    "match-blank-of-a-hypothesis-undecided",
-    "match-overlap",
-    "match-wrong-constructor",
-    "match-constructor-of-two-types",
-    "match-constructor-arity",
-    "match-no-such-implicit-field",
-    "implicit-named-again",
-    "match-implicit-field-named-out-of-order",
-    "match-hypothesis-of-no-recursive-field",
-    "match-hypothesis-where-no-motive-is-written",
-    "match-missing-case",
-    "match-elim-with-no-cases-is-missing-a-case",
-    "match-no-case-for-a-constructor-under-a-written-motive",
-    "match-unreachable-clause",
-    "match-clause-covers-nothing",
-    "match-on-no-data-type",
-    "match-tuple-pattern-at-no-record",
-    "match-records-pattern-at-no-record",
-    "tuple-pattern-of-another-length",
-    "match-constructor-pattern-at-a-decided-value",
-    "match-goal-is-a-pretype",
-    "match-goal-is-no-function",
-    "match-goal-has-no-argument-to-match-on",
-    "match-argument-at-a-pretype-depends-on-what-is-matched-on",
-    "match-equation-changes-the-type-of-an-argument-at-a-pretype",
-    "match-equation-sides-are-the-same",
-    "match-equation-solves-a-field-by-what-stands-after-it",
-    "match-solving-an-equation-leaves-behind-what-depends-on-it",
-    "match-equation-solves-across-a-dimension-with-faces",
-    "match-type-of-an-equation-depends-on-what-it-solves",
-    "match-equation-solves-a-variable-by-what-stands-after-it",
-    "match-side-of-an-equation-at-a-record-type-may-become-a-variable",
-    "match-no-step-solves-the-equation",
-    "match-split-inside-a-cube",
-    "match-pattern-at-a-pretype",
-    "match-pattern-at-a-dimension",
-    "match-proof-among-the-arguments",
-    "match-call-beside-a-dimension-or-an-argument-at-a-pretype",
-    "match-mutual-functions-recurse-on-unrelated-types",
-    "match-mutual-functions-differ-in-parameters",
-    "match-mutual-functions-differ-in-level-arguments",
-    "match-mutual-functions-differ-in-the-kind-of-a-parameter",
-    "match-mutual-function-has-a-dimension-or-an-argument-at-a-pretype",
-    "match-mutual-function-has-no-argument-to-recurse-on",
-    "mutual-functions-in-different-universes",
-    "match-not-structural",
-    "match-no-choice-of-arguments-serves-the-calls",
-    "match-call-too-deep-for-its-type",
-    "match-parameter-depends-on-what-the-recursion-generalizes",
-    "match-recursion-generalizes-a-dimension-or-an-argument-at-a-pretype",
-    "match-index-of-the-recursion-is-neither-fixed-nor-a-variable",
-    "match-call-lacks-the-constructor-of-the-pattern",
-    "match-argument-of-a-call-is-at-no-record-type",
-    "match-call-changes-an-argument-that-the-recursion-keeps",
-    "match-call-leaves-to-a-tactic-an-argument-that-the-recursion-keeps",
-    "match-equation-of-a-call-fails",
-    "match-no-expected-type",
-    "match-needs-what-is-still-open",
-    "match-clause-does-not-hold-by-computation",
-    "match-face-not-met",
-    "match-needs-derived-definitions-that-were-not-admitted",
-    "match-internal-rejected-by-the-kernel",
-    "match-internal-state-breaks-an-invariant",
-    "match-internal-no-witness-found",
-    "match-internal-witness-names-what-it-avoids",
-    "match-internal-witness-differs-from-its-value",
-    "match-internal-value-ill-typed-at-a-judgment",
-    "match-internal-derived-definition-wanting",
-    "match-internal-statement-and-tree-differ-on-a-case",
-    "match-internal-statement-and-term-differ-at-a-clauses-body",
-    "match-internal-first-stop-asked-for-with-none",
-];
+impl Worded for Skeleton {
+    /// As a clause's left-hand side is written where the function's clauses stand, so that it can be pasted there ([`Wording::left_hand_side`]).
+    fn word(&self, to: &mut Wording) {
+        to.left_hand_side(self);
+    }
+}
+
+impl SkeletonHolds {
+    /// How many of the places that follow are its parts.
+    pub(crate) fn parts(&self) -> u32 {
+        match self {
+            SkeletonHolds::Con { parts, .. } | SkeletonHolds::Tuple { parts } => *parts,
+            SkeletonHolds::Record { labels } => labels.len() as u32,
+            _ => 0,
+        }
+    }
+}
+
+impl SkeletonPlace {
+    /// Whether a clause can leave it out: an implicit place at which it would write a blank.
+    pub(super) fn may_be_left_out(&self) -> bool {
+        let blank = matches!(
+            self.holds,
+            SkeletonHolds::Variable { name: None }
+                | SkeletonHolds::Dimension { name: None }
+                | SkeletonHolds::Decided { .. }
+        );
+        self.implicit.is_some() && blank
+    }
+}
+
+impl Worded for Entry {
+    /// `x` between backticks, where the text names it so. An argument that no clause names is said by its number, with the name that the message's terms show it by: "argument 2 (`x`)". What no
+    /// name reaches is said by its kind.
+    fn word(&self, to: &mut Wording) {
+        match (&self.name, &self.kind) {
+            (Some(name), _) => match &self.stands {
+                Some(Stands {
+                    argument,
+                    whole: true,
+                    named_in_the_text: false,
+                    ..
+                }) => to
+                    .words("argument ")
+                    .number(u64::from(*argument))
+                    .words(" (`")
+                    .name(name)
+                    .words("`)"),
+                _ => to.words("`").name(name).words("`"),
+            },
+            (None, EntryKind::Variable) => to.words("a variable that the text does not name"),
+            (None, EntryKind::Hypothesis) => to.words("an induction hypothesis"),
+            (None, EntryKind::Equation) => to.words("an index equation"),
+            (None, EntryKind::Cube) => to.words("a dimension"),
+        };
+    }
+}
+
+impl Worded for Equation {
+    /// `v = u` at `T`, the constructor's side first, as `Id` spells it.
+    fn word(&self, to: &mut Wording) {
+        to.words("`")
+            .term(&self.target)
+            .words("` = `")
+            .term(&self.scrutinee)
+            .words("` (at type `")
+            .term(&self.ty)
+            .words("`)");
+    }
+}
+
+impl NotBefore {
+    /// the entry on which it hangs, if that has been sought and found
+    pub(super) fn first(&self) -> Option<&Entry> {
+        self.hangs_on.as_ref().map(|on| &on.entry)
+    }
+
+    /// whether that entry's own type names `before`
+    pub(super) fn first_is_typed_over_it(&self) -> bool {
+        (self.hangs_on.as_ref()).is_some_and(|on| on.typed_over_before)
+    }
+}
+
+impl Worded for ComparedAt {
+    /// The two sides and the type. (The reason closes the whole sentence: whoever words the finding says it last.)
+    fn word(&self, to: &mut Wording) {
+        match &self.sides {
+            Sides::Demanded { expected, actual } => {
+                to.words("`")
+                    .term(actual)
+                    .words("`, where `")
+                    .term(expected)
+                    .words("` is wanted");
+            }
+            Sides::EitherWay { one, other } => {
+                to.words("`")
+                    .term(one)
+                    .words("` and `")
+                    .term(other)
+                    .words("`");
+            }
+        }
+        if let Some(at) = &self.ty {
+            to.words(" (at type `").term(at).words("`)");
+        }
+    }
+}
+
+impl Worded for HeadKind {
+    /// "its type is …"
+    fn word(&self, to: &mut Wording) {
+        to.words(match self {
+            HeadKind::Data => "a data type",
+            HeadKind::Record => "a record type",
+            HeadKind::DeclaredRecord => "a declared record",
+            HeadKind::Pi => "a function type",
+            HeadKind::Ext => "a path or extension type",
+            HeadKind::Universe => "a universe",
+            HeadKind::Subtype => "a cubical subtype",
+            HeadKind::Former => "no type that has constructors",
+            HeadKind::Stuck => "stuck: it does not compute to a type former here",
+        });
+    }
+}
+
+impl Worded for ClosedBy {
+    /// "because the type …"
+    fn word(&self, to: &mut Wording) {
+        to.words(match self {
+            ClosedBy::Index => "has an index",
+            ClosedBy::PathConstructor => "has a path constructor",
+            ClosedBy::Mutual => "is declared in a `mutual` block that has a path constructor",
+            ClosedBy::Host => "was declared by a program that asked for no derived definitions",
+        });
+    }
+}
+
+/// "declare `g` before the block", or the other part after it if that is the shorter list and `or_after` allows it.
+pub(super) fn cut_the_block(to: &mut Wording, cut: &Cut, or_after: bool) {
+    let (moved, place) = match or_after && cut.then.len() < cut.first.len() {
+        false => (&cut.first, "` before the block"),
+        true => (&cut.then, "` after the block"),
+    };
+    to.words("declare `")
+        .list(moved, "`, `", |to, it| {
+            to.name(it);
+        })
+        .words(place);
+    if moved.len() > 1 {
+        to.words(", in this order, with `mutual` only around those calling each other");
+    }
+}
+
+/// [`cut_the_block`] with its reason.
+pub(super) fn cut_the_block_since(to: &mut Wording, cut: &Cut) {
+    cut_the_block(to, cut, true);
+    to.words(": the block's functions do not all call each other");
+}
+
+/// "no clause of `g` writes a constructor at argument 1": why a function of a `mutual` block cannot recurse on an argument.
+pub(super) fn cannot_recurse_on(to: &mut Wording, function: &NamedItem, argument: u32, bar: &Bar) {
+    let n = u64::from(argument);
+    match bar {
+        Bar::NoConstructor => {
+            to.words("no clause of `")
+                .name(function)
+                .words("` writes a constructor at argument ")
+                .number(n);
+        }
+        Bar::NoDataType => {
+            to.words("the type of argument ")
+                .number(n)
+                .words(" of `")
+                .name(function)
+                .words("` is no data type");
+        }
+        Bar::NoBelow {
+            closed_by,
+            in_every_clause,
+        } => {
+            to.words("a recursion on argument ")
+                .number(n)
+                .words(" of `")
+                .name(function)
+                .words("` would have to be the function's first match, because the type ")
+                .clause(closed_by)
+                .words(match in_every_clause {
+                    true => ", and every clause writes a constructor at an earlier argument too, which is matched first",
+                    false => ", and some clause writes no constructor there",
+                });
+        }
+    }
+}
+
+/// What to write so that the function can recurse on the argument. It stands by itself: an advice is printed before what was found.
+pub(super) fn so_that_it_can_recurse_on(
+    to: &mut Wording,
+    function: &NamedItem,
+    argument: u32,
+    bar: &Bar,
+) {
+    to.words(match bar {
+        Bar::NoConstructor => "match on argument ",
+        Bar::NoDataType => "write a variable at argument ",
+        Bar::NoBelow {
+            in_every_clause: true,
+            ..
+        } => "declare argument ",
+        Bar::NoBelow {
+            in_every_clause: false,
+            ..
+        } => "write a constructor at argument ",
+    });
+    to.number(u64::from(argument));
+    to.words(match bar {
+        Bar::NoConstructor => " in the clauses of `",
+        Bar::NoDataType => " in the clauses of `",
+        Bar::NoBelow {
+            in_every_clause: true,
+            ..
+        } => " before the other arguments of `",
+        Bar::NoBelow {
+            in_every_clause: false,
+            ..
+        } => " in every clause of `",
+    });
+    to.name(function).words(match bar {
+        Bar::NoDataType => "`, and match on an argument whose type is a data type",
+        _ => "`",
+    });
+}
+
+impl Worded for Rule {
+    /// The step's name, for a sentence about antt's own working.
+    fn word(&self, to: &mut Wording) {
+        to.words(match self {
+            Rule::Root => "the initial state",
+            Rule::Column => "the choice of an argument to split",
+            Rule::IndirectSlot => "a pattern on what an equation decided",
+            Rule::Split => "a split",
+            Rule::AbsurdSplit => "an absurd split",
+            Rule::Opening => "the opening of a tuple pattern",
+            Rule::OneElement => "the step for a type with one element",
+            Rule::Record => "the step for an equation at a record type",
+            Rule::Refute => "the refutation of an equation",
+            Rule::Field => "the solution of a constructor's field",
+            Rule::Binder => "the solution of an argument",
+            Rule::Heads => "the step for two sides with one constructor",
+            Rule::Leaf => "a clause's body",
+            Rule::Lowering => "the building of the term",
+            Rule::Search => "the search for the argument of the recursion",
+            Rule::Reach => "what the recursion generalizes",
+            Rule::Ind | Rule::Rec => "the recursion",
+            Rule::Call => "a recursive call",
+            Rule::Mutual => "a `mutual` block of functions",
+            Rule::LocalElim => "an `elim` expression",
+            Rule::Statement => "the statement of a clause",
+            Rule::InsideACube => "a split after a dimension",
+            Rule::Face => "the check of a face",
+            Rule::AbsurdSubtree => "an absurd case under a dimension",
+        });
+    }
+}
+
+/// "argument 2"; "component 1 of the tuple at argument 1"; "field 2 of `cons` in component 1 of the tuple at argument 1".
+pub(super) fn the_place(to: &mut Wording, column: u32, within: &[PatStep]) {
+    for (k, step) in within.iter().rev().enumerate() {
+        match step {
+            // (counted as an author counts: what the pattern writes without braces)
+            PatStep::Con {
+                constructor: con,
+                written: WrittenAs::Named { name },
+                ..
+            } => to
+                .words("the implicit field `")
+                .name(name)
+                .words("` of `")
+                .name(con)
+                .words("`"),
+            PatStep::Con {
+                constructor: con,
+                written: WrittenAs::Nth { nth },
+                ..
+            } => to
+                .words("field ")
+                .number(u64::from(*nth))
+                .words(" of `")
+                .name(con)
+                .words("`"),
+            PatStep::Tuple { component } => to
+                .words("component ")
+                .number(u64::from(*component))
+                .words(" of the tuple"),
+            PatStep::Field { field } => {
+                to.words("the field `").name(field).words("` of the record")
+            }
+        };
+        to.words(if k + 1 == within.len() {
+            " at "
+        } else {
+            " in "
+        });
+    }
+    to.words("argument ").number(u64::from(column));
+}
+
+/// " — in the case `f (suc n) _`": where in the match, for the end of a sentence. (After a dash, as the clauses that follow a sentence are: the lines break there.)
+pub(super) fn in_the_case(to: &mut Wording, of: &Of) {
+    to.words(" — in the case `").clause(&of.label).words("`");
+}
+
+/// "`x`, which is one of them", once that has been sought; until then "one of them". After "depends on ".
+pub(super) fn hangs_on(to: &mut Wording, no: &NotBefore) {
+    match no.first() {
+        Some(first) => to.clause(first).words(", which is one of them"),
+        None => to.words("one of them"),
+    };
+}
+
+/// The entry on which a no of "lives before" hangs, by its name; until it has been sought, in words.
+pub(super) fn what_it_hangs_on(to: &mut Wording, no: &NotBefore) {
+    match no.first() {
+        Some(first) => to.clause(first),
+        None => to.words("a later argument"),
+    };
+}
+
+/// "argument 2 (`a`)": a column of `call` by its number, from 1 and with the implicit ones counted, and by its name where the label has a named variable there. The name is given only
+/// where the call is of the label's own function: another member of a block has columns of its own, at which the label's names would mislead.
+pub(super) fn argument(to: &mut Wording, of: &Of, call: &Call, column: u32) {
+    to.words("argument ").number(u64::from(column));
+    let of_itself = matches!(
+        (&call.callee, &of.label.head),
+        (Some(callee), Some(head)) if callee.spelled() == head.spelled()
+    );
+    let place = of_itself
+        .then_some(column)
+        .and_then(|n| of.label.argument(n));
+    if let Some(SkeletonPlace {
+        holds:
+            SkeletonHolds::Variable { name: Some(name) } | SkeletonHolds::Dimension { name: Some(name) },
+        ..
+    }) = place
+    {
+        to.words(" (`").name(name).words("`)");
+    }
+}
+
+/// ", since the call `f (suc a) t` passes something else at argument 1 (`a`)": why what a recursion generalizes begins where it does, after "from `a` on". (Not "changes": the call's TEXT is read
+/// (11.2), and at a type with one element another text means the same.)
+pub(super) fn why_the_reach_starts_there(to: &mut Wording, of: &Of, starts: &ReachStart) {
+    match starts {
+        ReachStart::Call { call, place, .. } => {
+            to.words(", since the call `")
+                .quoted(&call.written)
+                .words("` passes something else at ");
+            argument(to, of, call, place.argument);
+        }
+        ReachStart::Index { place } => {
+            to.words(", since index ")
+                .number(u64::from(place.index))
+                .words(" of its type names that argument");
+        }
+        ReachStart::Block => {
+            to.words(", since in a block of functions that is all that stands before it");
+        }
+    }
+}
+
+/// Where the reach starts at a call that writes another text for an argument whose type has one element, writes the whole advice and returns true; otherwise returns false.
+pub(super) fn write_the_variable_itself(
+    to: &mut Wording,
+    starts: &ReachStart,
+    first: &Entry,
+) -> bool {
+    let ReachStart::Call {
+        call,
+        one_element: true,
+        ..
+    } = starts
+    else {
+        return false;
+    };
+    to.advice()
+        .words("in the call `")
+        .quoted(&call.written)
+        .words("` pass ")
+        .clause(first)
+        .words(" itself: its type has one element, so the call means the same");
+    true
+}
+
+/// For the end of an advice to match in the body: a clause of names whose whole body is `elim y [ ]` IS a clause's match (3.8, 4.8), so the advice would be said of a text that follows it already.
+pub(super) fn or_the_body_under_a_let(to: &mut Wording) {
+    to.words("; a body that is nothing but `elim y [ ]` counts as such a match: write it under a `let`, as in `let z = … in elim y [ ]`");
+}
+
+/// Whether a no of "lives before" hangs on the very variable that it was asked of: then no order of the arguments helps.
+pub(super) fn on_itself(no: &NotBefore) -> bool {
+    (no.first()).is_some_and(|first| first.name == no.before.name)
+}
+
+/// [`what_it_hangs_on`] for an advice, which stands before the sentence and cannot point back to it.
+pub(super) fn what_to_declare_earlier(to: &mut Wording, no: &NotBefore) {
+    match no.first() {
+        Some(first) => to.clause(first),
+        None => to.words("what the equation's other side depends on"),
+    };
+}
+
+/// Whether `later` and `earlier` are both whole arguments of the function, declared in that order: then, and only then, "declare `later` before `earlier`" can be followed. A field of a pattern, a
+/// component of a tuple and a variable that the match has come to bind in another order than the text's are declared nowhere. (Where a field `d` of an earlier pattern has taken the place of an
+/// implicit argument that it solved, declaring the later argument first leaves the refusal standing: `tests::matches_words_of_texts::a_crossing_at_a_field_of_an_earlier_pattern_is_mended_by_a_helper_and_not_by_the_order`.)
+pub(super) fn declared_in_this_order(later: &Entry, earlier: &Entry) -> bool {
+    match (&later.stands, &earlier.stands) {
+        (Some(later), Some(earlier)) => {
+            later.whole && earlier.whole && later.argument > earlier.argument
+        }
+        // (a refusal that was made with no clauses in hand says nothing of where they stand: it is taken as declared in this order)
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Where `later` is a whole argument of the function, and `earlier` a component of a variable of an earlier argument, which the match has opened: that argument's number.
+pub(super) fn declared_after_the_whole(later: &Entry, earlier: &Entry) -> Option<u32> {
+    let (later, earlier) = (later.stands.as_ref()?, earlier.stands.as_ref()?);
+    (earlier.part_of.is_some() && later.whole && later.argument > earlier.argument)
+        .then_some(earlier.argument)
+}
+
+/// " (`d` is bound in the pattern of argument 2)": of each of `entries` that is no whole argument, what it is; for the end of a sentence that has named them.
+pub(super) fn what_is_no_argument(to: &mut Wording, entries: &[&Entry]) {
+    let mut said = false;
+    for entry in entries {
+        let Some(Stands {
+            argument,
+            whole: false,
+            part_of,
+            ..
+        }) = &entry.stands
+        else {
+            continue;
+        };
+        to.words(if said { "; " } else { " (" }).clause(*entry);
+        said = true;
+        match part_of {
+            Some(whole) => to
+                .words(" is a component of `")
+                .name(whole)
+                .words("`, argument "),
+            None => to.words(" is bound in the pattern of argument "),
+        };
+        to.number(u64::from(*argument));
+    }
+    to.words(if said { ")" } else { "" });
+}
+
+/// What a helper function is passed for `entry`, by its bare name: itself; for a component of a variable that the match opened, that variable. A part of an argument for which
+/// the text has no name goes by the argument's number.
+fn to_pass(to: &mut Wording, entry: &Entry) {
+    if let Some(s) = &entry.stands
+        && !s.whole
+        && !s.named_in_the_text
+        && s.part_of.is_none()
+    {
+        to.words("the part of argument ")
+            .number(s.argument.into())
+            .words(" that has no name yet (name it first)");
+        return;
+    }
+    match (
+        entry.stands.as_ref().and_then(|s| s.part_of.as_ref()),
+        &entry.name,
+    ) {
+        (Some(name), _) | (None, Some(name)) => to.words("`").name(name).words("`"),
+        (None, None) => to.clause(entry),
+    };
+}
+
+/// The advice where `later` must be bound before `earlier`: whole, after [`Wording::advice`]. Where both are declared arguments in that order, their order in the signature, or a helper; otherwise the
+/// helper alone. `constructor`: the pattern at which the equation arose. `typed_over_it`: the later one's type names the earlier. (Each remedy is followed, and the text then admitted, in
+/// `tests::matches_words_of_texts`: `a_crossing_of_two_declared_arguments_is_mended_by_their_order_or_by_a_helper` and the two tests after it.)
+pub(super) fn bind_it_earlier(
+    to: &mut Wording,
+    later: &Entry,
+    earlier: &Entry,
+    constructor: Option<&NamedItem>,
+    typed_over_it: bool,
+) {
+    // (As they are declared the two cannot change places, in the signature or in a helper's. Where the type only SPELLS the earlier one, as an abbreviation that ignores its argument does, it can be stated
+    // without; where it hangs on it in earnest there is no remedy of this kind (the matches specification, 21.2.13).
+    // `tests::matches_words_of_texts::a_crossing_whose_later_argument_is_typed_over_the_earlier_says_so`.)
+    if typed_over_it {
+        to.words("first state the type of ")
+            .clause(later)
+            .words(" without ")
+            .clause(earlier)
+            .words(", if it can be; then ");
+    }
+    if declared_in_this_order(later, earlier) {
+        to.words("declare ")
+            .clause(later)
+            .words(" before ")
+            .clause(earlier)
+            .words(", or keep the signature: ");
+    }
+    match_in_a_helper_that_takes(to, constructor);
+    to_pass(to, later);
+    to.words(" and then ");
+    to_pass(to, earlier);
+    to.words(" as arguments");
+}
+
+/// How the advice to match in a helper function begins. `constructor`: the pattern at which the equation arose.
+pub(super) fn match_in_a_helper_that_takes(to: &mut Wording, constructor: Option<&NamedItem>) {
+    match constructor {
+        Some(c) => to
+            .words("write a variable for the pattern `")
+            .name(c)
+            .words("`"),
+        None => to.words("write a variable for the argument that is matched on here"),
+    };
+    to.words(", and match on that variable in a `where` function that takes ");
+}
+
+/// How every refusal of a stuck equation begins.
+pub(super) fn stuck(to: &mut Wording, equation: &Equation) {
+    to.words("cannot solve the index equation `")
+        .term(&equation.target)
+        .words("` = `")
+        .term(&equation.scrutinee)
+        .words("`");
+}
+
+/// And how it ends: in which case, and at which type.
+pub(super) fn where_it_arose(to: &mut Wording, of: &Of, equation: &Equation) {
+    to.words(" — in the case `")
+        .clause(&of.label)
+        .words("`, at type `")
+        .term(&equation.ty)
+        .words("`");
+}
+
+/// 7.10: deletion is not taken. What to write then: [`at_two_indices`].
+pub(super) fn the_sides_are_one(to: &mut Wording) {
+    to.words(": its two sides are equal already, and antt does not delete an equation (that would be axiom K)");
+}
+
+/// The advice after [`the_sides_are_one`].
+pub(super) fn at_two_indices(to: &mut Wording) {
+    to.advice().words(
+        "state the function at two different indices, as at `Id A a b`, and use it at `a` and `a`",
+    );
+}
+
+/// The advice where a variable at a record type cannot be solved whole: with its parts as arguments the equation goes by fields (the matches specification, 21.2.72 to 21.2.74).
+pub(super) fn its_parts_as_arguments(to: &mut Wording, variable: &Entry) {
+    to.words("declare the parts of ")
+        .clause(variable)
+        .words(" as arguments of their own");
+}
+
+/// The advice where an index cannot be worked on as it stands: it becomes a variable, and what it was an equation.
+pub(super) fn the_index_as_a_variable(to: &mut Wording) {
+    to.words(
+        "state the index as a variable `k`, with an equation `Id _ k (…)` as a further argument",
+    );
+}

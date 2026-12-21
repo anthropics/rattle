@@ -1,58 +1,93 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `WithConv`.
+-- What the library has under `WithInitial`.
 
-pub from mathlib.Algebra.WithConv use WithConv
-pub from mathlib.Algebra.WithConv.WithConv use
-    add_action, add_comm_group, add_comm_monoid, add_equiv_apply, add_equiv_symm_apply_of_conv,
-    add_group, add_monoid, coded, congr_apply, congr_linear_equiv_apply, decidable_eq,
-    distrib_mul_action, equiv_apply, ext, ext_iff, has_module, linear_equiv_apply, mul_action,
-    nontrivial, of_conv-Bijective, of_conv-Injective, of_conv-Surjective, of_conv-add,
-    of_conv-eq-zero, of_conv-list_sum, of_conv-multiset_sum, of_conv-neg, of_conv-smul, of_conv-sub,
-    of_conv-sum, of_conv-to_conv, of_conv-zero, symm_congr, symm_congr_apply,
-    symm_congr_linear_equiv, symm_congr_linear_equiv_apply, symm_equiv_apply,
-    symm_linear_equiv_apply, to_add_equiv-linear_equiv, to_conv, to_conv-Bijective,
-    to_conv-Injective, to_conv-Surjective, to_conv-add, to_conv-eq-zero, to_conv-inj_eq,
-    to_conv-list_sum, to_conv-multiset_sum, to_conv-neg, to_conv-of_conv, to_conv-smul, to_conv-sub,
-    to_conv-sum, to_conv-zero, to_equiv-add_equiv, to_equiv-congr_linear_equiv, unique
-unfoldable pub from mathlib.Algebra.WithConv.WithConv use
-    add_equiv, congr, congr_linear_equiv, equiv, linear_equiv
-pub from mathlib.LinearAlgebra.Matrix.WithConv.WithConv use
-    algebra, comm_magma, comm_monoid, comm_ring, comm_semiring, has_mul, has_one, has_star,
-    involutive_star, matrix_to_lin'_star_alg_equiv_apply, monoid, mul_one_class,
-    non_assoc_comm_ring, non_assoc_comm_semiring, non_assoc_ring, non_assoc_semiring,
-    non_unital_comm_ring, non_unital_comm_semiring, non_unital_non_assoc_comm_ring,
-    non_unital_non_assoc_comm_semiring, non_unital_non_assoc_ring, non_unital_non_assoc_semiring,
-    non_unital_ring, non_unital_semiring, ring, semigroup, semiring, star_add_monoid, star_mul,
-    star_ring, symm_matrix_to_lin'_star_alg_equiv_apply
-unfoldable pub from mathlib.LinearAlgebra.Matrix.WithConv.WithConv use matrix_to_lin'_star_alg_equiv
+pub from mathlib.CategoryTheory.WithTerminal.Basic use WithInitial
+pub from mathlib.CategoryTheory.WithTerminal.Basic.WithInitial use
+    Hom, cases_on, category, coded, down, down-comp, down-id, equiv_comma,
+    equiv_comma-counit_iso-hom-app_left, equiv_comma-counit_iso-hom-app_right_app,
+    equiv_comma-counit_iso-inv-app_left, equiv_comma-counit_iso-inv-app_right_app,
+    equiv_comma-functor-map_left, equiv_comma-functor-map_right_app,
+    equiv_comma-functor-obj-hom-app, equiv_comma-functor-obj_left,
+    equiv_comma-functor-obj_right_map, equiv_comma-functor-obj_right_obj,
+    equiv_comma-inverse-map-app, equiv_comma-inverse-obj-map, equiv_comma-inverse-obj-obj,
+    equiv_comma-unit_iso-hom-app-app, equiv_comma-unit_iso-inv-app-app, faithful_incl,
+    false_of_to_star, false_of_to_star', full_incl, has_initial, hom_to, incl, incl_lift-hom-app,
+    incl_lift-inv-app, incl_lift_to_initial-hom-app, incl_lift_to_initial-inv-app, inhabited,
+    is_iso_of_to_star, lift, lift-map, lift-obj, lift_star-hom, lift_star-inv, lift_star-lift-map,
+    lift_to_initial, lift_to_initial-map, lift_to_initial-obj, lift_to_initial_unique-hom-app,
+    lift_to_initial_unique-inv-app, map, map-map, map-obj, map_comp-hom-app, map_comp-inv-app,
+    map_id-hom-app, map_id-inv-app, map₂-app, mk_comma_morphism, mk_comma_morphism_left,
+    mk_comma_morphism_right_app, mk_comma_object, mk_comma_object-hom-app, mk_comma_object_left,
+    mk_comma_object_right_map, mk_comma_object_right_obj, of_comma_morphism-app, of_comma_object,
+    of_comma_object-map, of_comma_object-obj, op_equiv, op_equiv-counit_iso-hom-app,
+    op_equiv-counit_iso-inv-app, op_equiv-functor-map, op_equiv-functor-obj, op_equiv-inverse-map,
+    op_equiv-inverse-obj, op_equiv-unit_iso-hom-app, op_equiv-unit_iso-inv-app, prelaxfunctor,
+    prelaxfunctor-to_prelax_functor_struct-map₂,
+    prelaxfunctor-to_prelax_functor_struct-to_prefunctor-map,
+    prelaxfunctor-to_prelax_functor_struct-to_prefunctor-obj, pseudofunctor-map_comp,
+    pseudofunctor-map_id, pseudofunctor-to_prelax_functor, rec, star_iso_initial-hom,
+    star_iso_initial-inv, unique_hom_star
+unfoldable pub from mathlib.CategoryTheory.WithTerminal.Basic.WithInitial use
+    comp, id, incl_lift, incl_lift_to_initial, lift_star, lift_to_initial_unique, lift_unique,
+    map_comp, map_id, map₂, of_comma_morphism, pseudofunctor, star_initial, star_iso_initial
+pub from mathlib.CategoryTheory.WithTerminal.Cone.WithInitial use
+    cocone_back, cocone_equiv, cocone_equiv-counit_iso-hom-app-hom,
+    cocone_equiv-counit_iso-inv-app-hom, cocone_equiv-functor-map-hom, cocone_equiv-functor-obj-pt,
+    cocone_equiv-functor-obj-ι-app-star, cocone_equiv-functor-obj-ι-app_of,
+    cocone_equiv-inverse-map-hom_right, cocone_equiv-inverse-obj-pt-hom,
+    cocone_equiv-inverse-obj-pt_left_as, cocone_equiv-inverse-obj-pt_right,
+    cocone_equiv-inverse-obj-ι-app_right, cocone_equiv-unit_iso-hom-app-hom_right,
+    cocone_equiv-unit_iso-inv-app-hom_right, cocone_lift, comma_from_under,
+    comma_from_under-map_left, comma_from_under-map_right, comma_from_under-obj-hom-app,
+    comma_from_under-obj_left, comma_from_under-obj_right, is_colimit_equiv_apply_desc_right,
+    is_colimit_equiv_symm_apply_desc, lift_from_under, lift_from_under-map-app,
+    lift_from_under-obj-map, lift_from_under-obj-obj, lift_from_under_comp-hom-app,
+    lift_from_under_comp-inv-app
+unfoldable pub from mathlib.CategoryTheory.WithTerminal.Cone.WithInitial use
+    is_colimit_equiv, lift_from_under_comp
+pub from mathlib.CategoryTheory.WithTerminal.FinCategory.WithInitial use fin_category, fintype
+unfoldable pub from mathlib.CategoryTheory.WithTerminal.FinCategory.WithInitial use option_equiv
+pub from mathlib.CategoryTheory.WithTerminal.Lemmas.WithInitial use is_filtered
+pub mod Hom where
+  pub from mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.Hom use coded
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.WithConv.WithConv.add_equiv_apply,
-    mathlib.Algebra.WithConv.WithConv.congr_apply,
-    mathlib.Algebra.WithConv.WithConv.congr_linear_equiv_apply,
-    mathlib.Algebra.WithConv.WithConv.equiv_apply,
-    mathlib.Algebra.WithConv.WithConv.linear_equiv_apply,
-    mathlib.Algebra.WithConv.WithConv.of_conv-add,
-    mathlib.Algebra.WithConv.WithConv.of_conv-eq-zero,
-    mathlib.Algebra.WithConv.WithConv.of_conv-list_sum,
-    mathlib.Algebra.WithConv.WithConv.of_conv-multiset_sum,
-    mathlib.Algebra.WithConv.WithConv.of_conv-neg, mathlib.Algebra.WithConv.WithConv.of_conv-smul,
-    mathlib.Algebra.WithConv.WithConv.of_conv-sub, mathlib.Algebra.WithConv.WithConv.of_conv-sum,
-    mathlib.Algebra.WithConv.WithConv.of_conv-zero, mathlib.Algebra.WithConv.WithConv.symm_congr,
-    mathlib.Algebra.WithConv.WithConv.symm_congr_linear_equiv,
-    mathlib.Algebra.WithConv.WithConv.symm_equiv_apply,
-    mathlib.Algebra.WithConv.WithConv.symm_linear_equiv_apply,
-    mathlib.Algebra.WithConv.WithConv.to_add_equiv-linear_equiv,
-    mathlib.Algebra.WithConv.WithConv.to_conv-add,
-    mathlib.Algebra.WithConv.WithConv.to_conv-eq-zero,
-    mathlib.Algebra.WithConv.WithConv.to_conv-list_sum,
-    mathlib.Algebra.WithConv.WithConv.to_conv-multiset_sum,
-    mathlib.Algebra.WithConv.WithConv.to_conv-neg, mathlib.Algebra.WithConv.WithConv.to_conv-smul,
-    mathlib.Algebra.WithConv.WithConv.to_conv-sub, mathlib.Algebra.WithConv.WithConv.to_conv-sum,
-    mathlib.Algebra.WithConv.WithConv.to_conv-zero,
-    mathlib.Algebra.WithConv.WithConv.to_equiv-add_equiv,
-    mathlib.Algebra.WithConv.WithConv.to_equiv-congr_linear_equiv,
-    mathlib.LinearAlgebra.Matrix.WithConv.WithConv.matrix_to_lin'_star_alg_equiv_apply,
-    mathlib.LinearAlgebra.Matrix.WithConv.WithConv.symm_matrix_to_lin'_star_alg_equiv_apply)
+pub ruleset simps = (mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.down-comp,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.down-id,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.equiv_comma-counit_iso-hom-app_left,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.equiv_comma-counit_iso-hom-app_right_app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.equiv_comma-counit_iso-inv-app_left,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.equiv_comma-counit_iso-inv-app_right_app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.equiv_comma-inverse-map-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.equiv_comma-unit_iso-hom-app-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.equiv_comma-unit_iso-inv-app-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.incl_lift-hom-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.incl_lift-inv-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.incl_lift_to_initial-hom-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.incl_lift_to_initial-inv-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.lift_star-hom,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.lift_star-inv,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.lift_to_initial_unique-hom-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.lift_to_initial_unique-inv-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.map_comp-hom-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.map_comp-inv-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.map_id-hom-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.map_id-inv-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.map₂-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.of_comma_morphism-app,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.pseudofunctor-map_comp,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.pseudofunctor-map_id,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.pseudofunctor-to_prelax_functor,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.star_iso_initial-hom,
+    mathlib.CategoryTheory.WithTerminal.Basic.WithInitial.star_iso_initial-inv,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.cocone_equiv-counit_iso-hom-app-hom,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.cocone_equiv-counit_iso-inv-app-hom,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.cocone_equiv-unit_iso-hom-app-hom_right,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.cocone_equiv-unit_iso-inv-app-hom_right,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.is_colimit_equiv_apply_desc_right,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.is_colimit_equiv_symm_apply_desc,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.lift_from_under-map-app,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.lift_from_under_comp-hom-app,
+    mathlib.CategoryTheory.WithTerminal.Cone.WithInitial.lift_from_under_comp-inv-app)

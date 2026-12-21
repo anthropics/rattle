@@ -1,150 +1,306 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a rule matched, as a tree in one flat list.
+//! What a rule writes if its body is `builtin # NAME MODULE`.
+//!
+//! The rule's matcher takes the input apart as usual, and `MODULE` is the path of the library's `fmt`.
 
-ghost { from Rattle.expansion.specs.Nodes use PointsBack };
+mod debug;
+mod format;
+mod stringify;
+mod template;
 
+use crate::bindings::Matched;
 use crate::fragment::Value;
-use crate::rules::Variable;
-use crate::token::Group;
-
-/// What the matcher records for the rule's body.
-#[derive(Clone, Copy)]
-pub(crate) enum Event<'a> {
-    Bind(Variable, Value<'a>),
-    /// Starts a repetition.
-    Enter(Group),
-    /// Starts one of its iterations.
-    Iterate(Group),
-}
-
-impl Event<'_> {
-    /// All the events between the two have to be inside this one.
-    fn is_parent_of(&self, later: &Event<'_>) -> bool {
-        match (self, later) {
-            (Event::Enter(group), Event::Iterate(iterated)) => group.open == iterated.open,
-            (Event::Iterate(group), Event::Bind(variable, _)) => group.holds(variable.name),
-            (Event::Iterate(group), Event::Enter(inner)) => group.holds(inner.open),
-            _ => false,
-        }
-    }
-}
+use crate::rules::Rule;
+use crate::splice::text_of;
+use crate::token::{Group, Tokens, push_one, read};
+use crate::trace::Traces;
+use crate::{Conditions, Error};
+use format::Mode;
+use syntax::{
+    ExprKind, Fragment, Input, Kind, Nonterminal, Origin, Scratch, StatementKind, TokenBuf,
+    TokenKind, Trace,
+};
 
 #[derive(Clone, Copy)]
-struct Node<'a> {
-    event: Event<'a>,
-    /// The nodes inside it are those from this index up to its own.
-    first_inside: usize,
+pub(crate) struct BuiltIn<'a> {
+    tokens: &'a Tokens,
+    body: Group,
+    /// That of what it quotes.
+    trace: Trace,
 }
 
-/// The events of a match, from the last to the first. So a node comes after those inside it.
-#[derive(Drop)]
-pub(crate) struct Matched<'a> {
-    nodes: Vec<Node<'a>>,
-    ghost points_back: { PointsBack nodes },
-}
-
-impl<'a> Matched<'a> {
-    pub(crate) fn new() -> Self {
-        Matched { nodes: Vec::new() }
-    }
-
-    /// Adds the event that came before all those so far.
-    pub(crate) fn add_earlier(&mut self, event: Event<'a>) {
-        let first_inside = self.first_inside(&event);
-        self.nodes.push(Node {
-            event,
-            first_inside,
-        });
-    }
-
-    fn first_inside(&self, earlier: &Event<'_>) -> usize
-        ensures { result ≤ length self.now.nodes }
-    {
-        let mut first = self.nodes.len();
-        while first > 0 && earlier.is_parent_of(&self.nodes[first - 1].event) {
-            first = self.nodes[first - 1].first_inside;
-        }
-        first
-    }
-
-    /// The trees that are in no repetition.
-    pub(crate) fn outermost(&self) -> Trees<'_> {
-        Trees {
-            matched: self,
-            start: 0,
-            end: self.nodes.len(),
+impl<'a> BuiltIn<'a> {
+    pub(crate) fn of(tokens: &'a Tokens, body: Group, trace: Trace) -> Option<Self> {
+        if tokens.spelling(body.open + 1) == "builtin"
+            && tokens.is(body.open + 2, TokenKind::Pound)
+        {
+            Some(BuiltIn {
+                tokens,
+                body,
+                trace,
+            })
+        } else {
+            None
         }
     }
 
-    /// All that a variable matched, in any iteration.
-    pub(crate) fn values_of(&self, variable: Variable) -> Vec<Value<'a>> {
-        let mut values = Vec::new();
-        for node in self.nodes.iter().rev() {
-            if let Event::Bind(bound, value) = node.event
-                && bound == variable
-            {
-                values.push(value);
-            }
-        }
-        values
+    pub(crate) fn name(self) -> &'a str {
+        self.tokens.spelling(self.body.open + 3)
     }
-}
 
-/// A variable's value, a repetition with its iterations, or an iteration with what it matched.
-#[derive(Clone, Copy)]
-pub(crate) struct Tree<'a> {
-    pub(crate) event: &'a Event<'a>,
-    pub(crate) children: Trees<'a>,
-}
+    /// The last name of `MODULE`.
+    fn module(self) -> &'a str {
+        self.tokens.spelling(self.body.close.saturating_sub(1))
+    }
 
-impl Tree<'_> {
-    pub(crate) fn binds(self, variable: Variable) -> bool {
-        match self.event {
-            Event::Bind(bound, _) => *bound == variable,
-            Event::Enter(group) | Event::Iterate(group) => group.holds(variable.name),
+    /// `mark` is a new one, for the variables that this declares.
+    pub(crate) fn write(
+        self,
+        rule: &Rule,
+        matched: &Matched<'_>,
+        mark: u32,
+        conditions: Conditions<'_>,
+        traces: &mut Traces,
+    ) -> Result<TokenBuf, Error> {
+        match self.name() {
+            "compile_error" => return Err(Error::Requested),
+            "stringify" => return stringify::write(&values(rule, matched, 0)),
+            _ => {}
+        }
+
+        let (first, others) = (only(&values(rule, matched, 0))?, &values(rule, matched, 1));
+        if let Some(mode) = Mode::named(self.name()) {
+            let is_in_rs = conditions.allows_any;
+            return format::write(self, mode, first, others, mark, is_in_rs, traces);
+        }
+        match self.name() {
+            "cfg" => condition(first, conditions),
+            "if_debug_assertions" => self.if_debug_assertions(first, conditions),
+            "pin" => self.pin(first),
+            "env" => variable(first, conditions),
+            "option_env" => self.optional_variable(first, conditions),
+            "with_tests" => self.with_tests(first, conditions, false),
+            "with_io_tests" => self.with_tests(first, conditions, true),
+            "derive_debug" => debug::write(self, first),
+            _ => Err(Error::MalformedRules),
         }
     }
-}
 
-/// Trees that have the same parent, by the range of their nodes.
-#[derive(Clone, Copy)]
-pub(crate) struct Trees<'a> {
-    matched: &'a Matched<'a>,
-    start: usize,
-    end: usize,
-    ghost in_range: { end ≤ length matched.now.nodes },
-}
-
-impl<'a> Trees<'a> {
-    /// Takes the one that matched first.
-    fn take_first(&mut self) -> Option<Tree<'a>> {
-        if self.end <= self.start {
+    /// What its output is sure to parse as, if it has only fixed code around plain input.
+    pub(crate) fn plain_form(self, rule: &Rule, matched: &Matched<'_>) -> Option<Nonterminal> {
+        if !self.is_module_path() {
             return None;
         }
-        let (matched, index) = (self.matched, self.end - 1);
-        let node = &matched.nodes[index];
-        self.end = node.first_inside;
-        Some(Tree {
-            event: &node.event,
-            children: Trees {
-                matched,
-                start: node.first_inside,
-                end: index,
-            },
-        })
-    }
-
-    pub(crate) fn add_to(mut self, list: &mut Vec<Tree<'a>>) {
-        while let Some(tree) = self.take_first() {
-            list.push(tree);
+        match self.name() {
+            "format_args"
+            | "format_value"
+            | "format_args_nl"
+            | "print"
+            | "print_nl"
+            | "check_format" => {
+                let are_expressions =
+                    matches!(rule.variables.get(1), Some(it) if it.fragment == Fragment::Expr);
+                let are_plain = values(rule, matched, 1).iter().all(|it| it.is_plain());
+                (are_expressions && are_plain).then_some(Nonterminal::Expression)
+            }
+            "derive_debug" => {
+                let item = values(rule, matched, 0);
+                item.iter()
+                    .all(|it| it.has_plain_header())
+                    .then_some(Nonterminal::Items)
+            }
+            _ => None,
         }
     }
 
-    pub(crate) fn to_vec(self) -> Vec<Tree<'a>> {
-        let mut list = Vec::new();
-        self.add_to(&mut list);
-        list
+    fn is_module_path(self) -> bool {
+        let (first, after) = (self.body.open + 4, self.body.close);
+        let mut index = first + 1;
+        while index < after
+            && self.tokens.is(index, TokenKind::ColonColon)
+            && self.tokens.is(index + 1, TokenKind::Identifier)
+        {
+            index += 2;
+        }
+        index == after && self.tokens.is(first, TokenKind::Crate)
+    }
+
+    /// `callback! { ID => ::krate::name, .. }`, for the tests with `io` clauses or for the others.
+    fn with_tests(
+        self,
+        callback: Value<'_>,
+        conditions: Conditions<'_>,
+        has_io: bool,
+    ) -> Result<TokenBuf, Error> {
+        let mut out = TokenBuf::new();
+        callback.write(&mut out)?;
+        self.quote("! {", &mut out)?;
+        for test in &conditions.configuration.tests_below {
+            if test.has_io != has_io {
+                continue;
+            }
+            let (krate, name) = (test.krate.as_str(), test.name.as_str());
+            self.quote(
+                &format!("{} => ::{krate}::{name},", test.id.to_bits()),
+                &mut out,
+            )?;
+        }
+        self.quote("}", &mut out)?;
+        Ok(out)
+    }
+
+    /// The block never runs without them, but it is still checked.
+    fn if_debug_assertions(
+        self,
+        block: Value<'_>,
+        conditions: Conditions<'_>,
+    ) -> Result<TokenBuf, Error> {
+        let mut out = TokenBuf::new();
+        if !conditions.has_debug_assertions() {
+            self.quote("if false", &mut out)?;
+        }
+        block.write(&mut out)?;
+        Ok(out)
+    }
+
+    /// A `match` moves a place's value out. Unlike a block, it doesn't end the temporaries early.
+    fn pin(self, value: Value<'_>) -> Result<TokenBuf, Error> {
+        let (mut written, mut out) = (TokenBuf::new(), TokenBuf::new());
+        value.write(&mut written)?;
+        let is_place = may_be_place(&written);
+
+        self.quote(
+            if is_place {
+                "&pin mut match ("
+            } else {
+                "&pin mut ("
+            },
+            &mut out,
+        )?;
+        out.append(written.input());
+        self.quote(
+            if is_place {
+                ") { __pinned => __pinned }"
+            } else {
+                ")"
+            },
+            &mut out,
+        )?;
+        Ok(out)
+    }
+
+    /// Here the module is `Option`.
+    fn optional_variable(
+        self,
+        name: Value<'_>,
+        conditions: Conditions<'_>,
+    ) -> Result<TokenBuf, Error> {
+        let mut out = TokenBuf::new();
+        match conditions.configuration.variable(&name_in(name)?) {
+            Some(value) => {
+                self.quote("$::Some(", &mut out)?;
+                push_string(value, &mut out)?;
+                self.quote(")", &mut out)?;
+            }
+            None => self.quote("$::<&'static str>::None", &mut out)?,
+        }
+        Ok(out)
+    }
+
+    /// `#[derived]`, if the module is in `std`. It has the origin of a `$crate`, which no source can give
+    /// another name.
+    fn mark_derived(self, out: &mut TokenBuf) -> Result<(), Error> {
+        let origin = self.tokens.origin(self.body.open + 4);
+        if !matches!(origin, Origin::Crate(root) if root == base::ItemId::root("std")) {
+            return Ok(());
+        }
+        self.quote("#[", out)?;
+        push_one("derived", origin, out)?;
+        self.quote("]", out)
+    }
+
+    /// Appends the tokens of some fixed code, in which a `$` stands for the module.
+    fn quote(self, code: &str, out: &mut TokenBuf) -> Result<(), Error> {
+        for (_, written) in read(Input::source(code))? {
+            let token = &written.into_name();
+            if token.kind() == Kind::Plain(TokenKind::Unknown) {
+                self.tokens.copy(self.body.open + 4, self.body.close, out);
+            } else {
+                out.push_traced(token, Origin::Source, token.is_joint(), self.trace);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether the expression may name a place, as a macro's call may.
+fn may_be_place(expression: &TokenBuf) -> bool {
+    let block = expression.input().surrounded("{(", ")}");
+    let Ok(body) = syntax::parse_body_input(block.input(), &mut Scratch::new()) else {
+        return true;
+    };
+    let Some(statement) = body.block().statements().get(0) else {
+        return true;
+    };
+    let StatementKind::Expr { value, .. } = statement.kind() else {
+        return true;
+    };
+    matches!(
+        value.kind(),
+        ExprKind::Path(_)
+            | ExprKind::Field { .. }
+            | ExprKind::Index { .. }
+            | ExprKind::Deref(_)
+            | ExprKind::Macro { .. }
+    )
+}
+
+fn variable(name: Value<'_>, conditions: Conditions<'_>) -> Result<TokenBuf, Error> {
+    let name = name_in(name)?;
+    let value = conditions.configuration.variable(&name);
+    let mut out = TokenBuf::new();
+    push_string(value.ok_or(Error::NoVariable)?, &mut out)?;
+    Ok(out)
+}
+
+fn name_in(literal: Value<'_>) -> Result<String, Error> {
+    text_of(literal.tokens.spelling(literal.first.index), false).ok_or(Error::NoRuleMatches)
+}
+
+/// `true` or `false`.
+fn condition(value: Value<'_>, conditions: Conditions<'_>) -> Result<TokenBuf, Error> {
+    let mut written = TokenBuf::new();
+    value.write(&mut written)?;
+    let tokens = Tokens::of(written.input())?;
+    let holds = conditions.holds(&tokens, 0, tokens.len())?;
+
+    let mut out = TokenBuf::new();
+    push_one(
+        if holds { "true" } else { "false" },
+        Origin::Source,
+        &mut out,
+    )?;
+    Ok(out)
+}
+
+/// Its origin says that no source has this text.
+pub(crate) fn push_string(text: &str, out: &mut TokenBuf) -> Result<(), Error> {
+    push_one(&format!("{text:?}"), Origin::Mark(0), out)
+}
+
+/// All that the rule's `nth` variable matched, if it has that many.
+fn values<'a>(rule: &Rule, matched: &Matched<'a>, nth: usize) -> Vec<Value<'a>> {
+    match rule.variables.get(nth) {
+        Some(&variable) => matched.values_of(variable),
+        None => Vec::new(),
+    }
+}
+
+fn only<'a>(values: &[Value<'a>]) -> Result<Value<'a>, Error> {
+    match values {
+        [value] => Ok(*value),
+        _ => Err(Error::MalformedRules),
     }
 }

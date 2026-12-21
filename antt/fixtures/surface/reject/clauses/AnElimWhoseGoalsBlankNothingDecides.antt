@@ -1,27 +1,25 @@
--- expect: reject [Unsolved] nobody-decides
--- message: `_` : (n : ℕ) → At 0 n → ℕ was not determined
+-- expect: reject [NotStructural] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The form waits for its goal's blank to the end of the call, and is then read by what is known. Its case does not decide the blank either.
--- twin: accept/clauses/AnElimWaitsForItsGoalAndIsReadByWhatIsKnownAtTheEnd.antt; its `the-case-decides`; broken: the case's body leaves the index to a blank of its own
+-- The scrutinee's index `suc n` is no variable, so the hypothesis takes an index equation, which the call `f (sel m n) v` discharges by `refl` if `suc n ≡ suc (sel ?m n)`
+-- (matches §11.8). That cannot be decided until `m` is, and a metavariable stands for `refl` meanwhile. `e` decides `m` as `suc zero`, `sel m n` is `zero`, and
+-- the call is not at the field's own index: `refl` is never let through, and the call is refused.
+-- The same text with `m` decided as `zero`: accept/clauses/AnIndexEquationThatWaitsAndFailsTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Holds : ℕ → Type 0 where
-  holds : (n : ℕ) → Holds n
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data Same (A : Type 0) (a : A) : A → Type 0 where
-  same : Same A a a
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-data At (a : ℕ) : ℕ → Type 0 where
-  at : (m : ℕ) → At a m
+abbrev sel : ℕ → ℕ → ℕ
+sel zero n = n
+sel (suc m) n = zero
 
-pick : (k : ℕ) → Holds k → ℕ
-pick = λ k h. zero
-
-any : (k : ℕ) → Holds k
-any = λ k. holds k
-
-nobody-decides : (n : ℕ) (v : At zero n) → ℕ
-nobody-decides n v = pick _ (elim v [ at m ↦ any _ ])
+abbrev f : (n : ℕ) → Vec ℕ (suc n) → ℕ
+f zero (cons a v) = zero
+f (suc n) (cons a v) = let m : ℕ = _ in let r : ℕ = f (sel m n) v in let e : Eq ℕ m (suc zero) = rfl in r

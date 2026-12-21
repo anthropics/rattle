@@ -1,39 +1,96 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.map_items.crate.needs {𝓁} as needs
-from Rattle.core.specs.Traits.Iterator use Copies, Lifted, YieldsFirst, YieldsFirstBy
-from Rattle.core.specs.Traits.Iterator.Counted use WhileExact, drains_exact
-from Rattle.core.specs.Lemmas.Traits.Iterator use collects_all, drains_copies
-from Rattle.std.specs.Collections.BTree use now
-from Rattle.std.specs.Collections.Walking use Reads, reads_all
-from native.List use length, lengths
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, ◌∙◌, ◌≡◌
+//! Callers that rely on what the maps' iterators promise, and on which key is stored.
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use std::collections::{BTreeMap, BTreeSet};
 
-pub in_order-returns : needs.in_order-returns-goal
-in_order-returns it =
-    let (all, exact, _) = it.into_iter.ensures.value in
-    let drains = collects_all (Lifted (WhileExact YieldsFirst)) it.into_iter.result _ it.collect.ensures.value in
-    drains_exact {𝓁} it.into_iter.result it.collect.result exact drains ∙ all
+ghost { from Rattle.core.specs.Traits.Cmp use Equal };
+ghost { from Rattle.std.specs.Collections.BTree use keys };
 
-pub keys_in_order-returns : needs.keys_in_order-returns-goal
-keys_in_order-returns it =
-    let steps = Lifted {𝓁} (Reads (YieldsFirstBy now)) in
-    let drains = collects_all (Copies steps) it.copied.result _ it.collect.ensures.value in
-    let (references, rest, copied) = drains_copies steps it.copied.result _ drains in
-    let is_whole = it.copied.ensures.value ∙ it.iter.ensures.all in
-    copied ∙ reads_all now it.copied.result references grind rest ∙ ap (λ keys. keys.left) is_whole
+#[partial]
+pub fn in_order(map: BTreeMap<u8, u8>) -> Vec<(u8, u8)>
+    ensures { result ≡ map }
+{
+    map.into_iter().collect()
+}
 
-is_only : {A : Type 0} (front : List A) (x y : A) → [ y ] ≡ front ++ [ x ] → x ≡ y
-is_only [] _ _ same = grind only same
-is_only (_ ∷ _) _ _ same = absurd (grind only (ap length same, lengths))
+#[partial]
+pub fn has_least(set: &mut BTreeSet<u8>) -> bool
+    ensures { result ≡ false → set.old ≡ [] }
+{
+    set.pop_first().is_some()
+}
 
-pub only_key-returns : needs.only_key-returns-goal
-only_key-returns it key is =
-    let step = (rw is at it.next_back.ensures.value).lower.0 in
-    is_only it.borrow-next_back.new.left key.now 1 (grind step)
+pub fn first_key(map: BTreeMap<u8, u8>) -> Option<u8>
+    ensures { (key value : ℕ) → map ≡ [ (key, value) ] → result ≡ Some key }
+{
+    map.into_keys().next()
+}
+
+#[total]
+pub fn keys_in_order(set: &BTreeSet<u8>) -> Vec<u8>
+    ensures { result ≡ keys set.now }
+{
+    set.iter().copied().collect()
+}
+
+#[total]
+pub fn has_zero(set: &BTreeSet<u8>) -> bool {
+    set.iter().any(|key| *key == 0)
+}
+
+#[total]
+pub fn mixed(map: &BTreeMap<u8, u8>) -> u8 {
+    let mut mixed = 0;
+    for (key, value) in map {
+        mixed ^= *key ^ *value;
+    }
+    mixed
+}
+
+#[total]
+pub fn greatest_value(map: BTreeMap<u8, u8>) -> Option<u8> {
+    map.into_values().rev().max()
+}
+
+#[total]
+pub fn only_key(set: &BTreeSet<u8>) -> Option<&u8>
+    requires { set.now ≡ [ (1, tt) ] }
+    ensures { (key : _) → result ≡ Some key → key.now ≡ 1 }
+{
+    set.iter().next_back()
+}
+
+// ---- Of two keys that tie, the stored one comes back.
+
+pub fn shown_key<'a, K: Ord>(map: &'a BTreeMap<K, u8>, sought: &K) -> Option<(&'a K, &'a u8)>
+    ensures {
+        (stored : K) → map.now ≡ [ (stored, 1) ] → K-Ord.cmp sought.now stored ≡ Equal
+        → elim result [ Some it ↦ it.0.now ≡ stored | None ↦ ⊥ ]
+    }
+{
+    map.get_key_value(sought)
+}
+
+#[partial]
+pub fn first_stays<K: Ord + Drop>(first: K, second: K, sought: &K) -> Option<(K, u8)>
+    requires { (K-Ord.cmp second first ≡ Equal) × (K-Ord.cmp sought.now first ≡ Equal) }
+    ensures { result ≡ Some (first, 2) }
+{
+    let mut map = BTreeMap::new();
+    map.insert(first, 1);
+    map.insert(second, 2);
+    map.remove_entry(sought)
+}
+
+#[partial]
+pub fn replaced<K: Ord + Drop>(first: K, second: K, sought: &K) -> (Option<K>, Option<K>)
+    requires { (K-Ord.cmp second first ≡ Equal) × (K-Ord.cmp sought.now second ≡ Equal) }
+    ensures { result ≡ (Some first, Some second) }
+{
+    let mut set = BTreeSet::new();
+    set.insert(first);
+    let old = set.replace(second);
+    (old, set.take(sought))
+}

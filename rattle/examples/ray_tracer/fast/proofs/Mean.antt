@@ -1,72 +1,83 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each lane sums 32 throws in a row, and then the lanes are summed.
+-- Each pass starts with a cast, and each of its turns takes one packet to the next stage.
 
 from RattleGenerated.Prelude use ThisTarget
-mod Mean ⦃this_target : ThisTarget⦄ where
-use Prim.Native.Nat as Nat
+mod Passes ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 use Rattle.fast.crate.needs
-from Rattle.fast.crate.proofs.Steps use check_lane, quotient, steps
-from Rattle.fast.crate.proofs.Sums use IsSum-all, IsSum-none, IsSum-one, IsSum-plus, term
-from Rattle.fast.specs.Net use throw
-from Rattle.fast.specs.Paths use AreDone
-from Rattle.lemmas.specs.Floats use real
-from Rattle.lemmas.specs.Linear use atom, follows, linear, of_≡, ◌&◌, ◌✕◌
-from Rattle.lemmas.specs.Lists use length-downward
-from Rattle.lemmas.specs.Near use Near, Near-self
-from Rattle.lemmas.specs.Outcomes.Merely use ◌>>=◌
-from Rattle.lemmas.specs.Pixels use as_byte, develops, tone_of
-from Rattle.lemmas.specs.Scalars use Near-step
-from Rattle.optics.specs.Picture use pixel
-from Rattle.optics.specs.Space use whole, ℝ_field, 𝟙, ◌*◌, ◌+◌, ◌/◌
-from std.Path use refl, ◌≡◌
+from Rattle.fast.crate.proofs.Flights use all_flown, all_looked
+from Rattle.fast.crate.proofs.Light.Stages use last_bounce
+from Rattle.fast.specs.Casts use no_rays
+from Rattle.fast.specs.Paths use HaveFlown
+from Rattle.fast.specs.Pixels use IsLive, Lingers, holding, no_paths, nth
+from Rattle.lanes.specs.Loops use rewritten
+from native.List use get_or-set-ne
+from std.Bool use true
+from std.Logic use inl, inr
+from std.Path use refl
 
-pub mean-mean-loop-k-init {𝓁} : needs.mean-mean-loop-k-init-goal {𝓁}
-mean-mean-loop-k-init known = (omega,
-    λ scene at i _ _. rw known.all-totals.ensures.value (IsSum-none (term scene at) (32 Nat.* i) 0))
+pub pixel-impl-Pixel-packet-returns {𝓁} : needs.pixel-impl-Pixel-packet-returns-goal {𝓁}
+pixel-impl-Pixel-packet-returns known =
+    let it = known.args.self.old in
+    grind (get_or-set-ne,
+      rewritten no_paths it.paths _ known.borrow-paths.new known.element-self-paths.is,
+      rewritten no_rays it.rays _ known.borrow-rays.new known.element-self-rays.is,
+      rewritten no_rays it.suns _ known.borrow-suns.new known.element-self-suns.is)
 
-pub mean-mean-loop-k-preserved {𝓁} : needs.mean-mean-loop-k-preserved-goal {𝓁}
-unfolding AreDone
-mean-mean-loop-k-preserved known = (grind_qf,
-    λ scene at i finished small.
-      let path = IsSum-one (term scene at) _ _ (finished _ _ known.element-paths.is i small) in
-      rw known.add-totals.ensures.value
-        (IsSum-plus path (known.loop-k.invariant.1 scene at i finished small) grind_qf))
+pub pixel-impl-Tracer-arrive-loop-k-init {𝓁} : needs.pixel-impl-Tracer-arrive-loop-k-init-goal {𝓁}
+pixel-impl-Tracer-arrive-loop-k-init known =
+    let (ready, early, flying) = known.requires in
+    grind
+      (all_flown known.args.self known.args.pixel.old ready early flying known.cast.ensures.value)
 
-pub mean-mean-loop-lane-init {𝓁} : needs.mean-mean-loop-lane-init-goal {𝓁}
-mean-mean-loop-lane-init known =
-    (omega, λ scene at _. rw known.all-total.ensures.value (IsSum-none (term scene at) 0 32))
+pub pixel-impl-Tracer-arrive-loop-k-preserved {𝓁} :
+    needs.pixel-impl-Tracer-arrive-loop-k-preserved-goal {𝓁}
+pixel-impl-Tracer-arrive-loop-k-preserved known =
+    let k = known.in-Some.field-0 in
+    let it = nth known.args.self k in
+    let b = known.args.bounce in
+    let lent = known.packet-paths.result in
+    let (ready, early, _) = known.requires in
+    let before : IsLive HaveFlown b it (holding lent.0.old lent.1.old lent.2.old) =
+      grind_qf (known.loop-k.invariant.each k) in
+    let escape = known.escape.ensures.value it b early before.2 ready.0.sky in
+    let die = rw known.deref.ensures.value at known.die-die.ensures.value in
+    record {
+      each = λ j. elim known.if-escape.branch [
+        | inr way ↦ grind (known.loop-k.invariant.each j)
+        | inl way ↦
+            let struck =
+              way.strike.ensures.value it b early (rw way.if-escape.is at escape)
+                (way.roll.ensures.value _ die)
+                (way.get-surfaces.ensures.value _ ready.0.surfaces) in
+            let after : Lingers b true way.any.result it
+                (holding lent.0.new lent.1.new lent.2.new) =
+              rw (way.end-paths, way.end-rays, way.start.ensures.value,
+                  way.sunny-wanted.ensures.value)
+                ((rw way.strike.ensures.keeps before.0, before.1, struck), (refl,
+                  λ is. rw (is, way.sunny-wanted.ensures.value) at way.any.ensures.value)) in
+            grind (known.loop-k.invariant.each j)
+      ];
+    }
 
-pub mean-mean-loop-lane-preserved {𝓁} : needs.mean-mean-loop-lane-preserved-goal {𝓁}
-mean-mean-loop-lane-preserved known = (grind_qf,
-    λ scene at finished.
-      let part = known.loop-k.invariant.1 scene at _ finished known.loop-lane-test.is in
-      rw (known.add-total.ensures.value, known.spread.ensures.value)
-        (IsSum-plus part (known.loop-lane.invariant.1 scene at finished) grind_qf))
+pub pixel-impl-Tracer-leave-loop-k-init {𝓁} : needs.pixel-impl-Tracer-leave-loop-k-init-goal {𝓁}
+pixel-impl-Tracer-leave-loop-k-init known =
+    let (ready, _, lingering) = known.requires in
+    grind (all_looked known.args.self known.args.pixel.old ready lingering known.cast.ensures.value)
 
-pub mean-mean-returns {𝓁} : needs.mean-mean-returns-goal {𝓁}
-unfolding pixel
-mean-mean-returns known scene at finished = do
-  let all : known.loop-lane.lane ≡ 8 = omega
-  (total, summed, near) ←
-      IsSum-all 256 40 (rw all at (known.loop-lane.invariant.1 scene at finished))
-  let red = known.develop.ensures.value total.x near.0
-  let green = known.develop-2.ensures.value total.y near.1
-  let blue = known.develop-3.ensures.value total.z near.2
-  ∣ (total, summed, rw (length-downward throw 256) (_, red, (_, green, (_, blue, refl)))) ∣₁
+pub pixel-impl-Tracer-leave-loop-k-preserved {𝓁} :
+    needs.pixel-impl-Tracer-leave-loop-k-preserved-goal {𝓁}
+pixel-impl-Tracer-leave-loop-k-preserved known = record {
+  each = λ j. elim known.if-bounce-lt4.branch [
+    | inl way ↦ grind (known.loop-k.invariant.each j,
+        way.roll.ensures.value _ _
+          (rw known.deref.ensures.value at known.sphere-sphere.ensures.value))
+    | inr way ↦ grind (known.loop-k.invariant.each j, last_bounce)
+  ];
+}
 
--- The same error is above and below the line, so it counts only once.
-pub mean-develop-returns {𝓁} : needs.mean-develop-returns-goal {𝓁}
-unfolding follows
-mean-develop-returns known x (finite, near) =
-    let a = real (known.args.total 0) in
-    let (tone, is, range) = tone_of (x * (𝟙 / 256)) (linear near (reify atom)) in
-    let total = Near-self (x + 𝟙) _ finite (linear near (reify atom)) in
-    let level : Near (whole 256) (whole 12 / 25) known.get.result (whole 255 * tone + 𝟙 / 2) =
-      Near-step _ known.get.ensures.value (
-        check_lane known.add-level.result 0
-          (search (steps, quotient a (a + whole 8) 𝟙 (𝟙 / 550)) depth 16)
-          (linear (near & range & of_≡ is & range.1 ✕ near.1) (reify atom))) in
-    let byte = as_byte known.get.result level.0 (linear (level.1 & range) (reify atom)) in
-    rw known.cast.ensures.value (develops is (linear (byte & level.1) (reify atom)))
+pub pixel-impl-Pixel-render-returns {𝓁} : needs.pixel-impl-Pixel-render-returns-goal {𝓁}
+pixel-impl-Pixel-render-returns known = known.mean.ensures.value _ _ λ k paths found.
+    grind (at_bound _ k found, known.loop-bounce.invariant.1 k, rewritten no_paths _ k paths found)

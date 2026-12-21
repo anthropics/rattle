@@ -1,119 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What each object imports, which is all that it may use of the others.
+//! The room that a whole link leaves for patches. Nothing refers to it.
 
-use super::image::Image;
-use object::{Declaration, Symbol};
-use std::collections::{HashMap, HashSet};
+use crate::contents::PADDING;
+use base::{ItemId, Name};
+use limits::{
+    SPARE_CODE_BYTES, SPARE_DATA_BYTES, SPARE_NAME_BYTES, SPARE_POINTERS, SPARE_SLOT_BYTES,
+    SPARE_SYMBOLS, SPARE_ZEROED_BYTES,
+};
+use object::{Code, Contents, Data, Declaration, Definition, Object, Pointer, Symbol};
 
-/// Each with the number of times that it is listed.
-#[derive(Drop)]
-pub struct Imports {
-    by_symbol: HashMap<u128, (Declaration, usize)>,
+pub const CODE: u64 = 0;
+
+pub const DATA: u64 = 1;
+
+pub const ZEROS: u64 = 2;
+
+pub const SLOTS: u64 = 3;
+
+/// Its pointers reserve entries in the list of pointers. Every entry that isn't in use fills its first word.
+pub const POINTERS: u64 = 4;
+
+/// Each item from here on reserves an entry and a name in the symbol table.
+pub const FIRST_SYMBOL: u64 = 5;
+
+pub fn symbol(index: u64) -> Symbol {
+    Symbol::Static(ItemId::from_bits(ItemId::root("-spare").to_bits().wrapping_add(index)))
 }
 
-/// How the imports differ from those of the last link.
-#[derive(Drop)]
-pub struct Difference {
-    pub added: Vec<Declaration>,
-    pub dropped: HashSet<u128>,
+pub fn object() -> Object {
+    let (name, unused) = (Name::new("_spare"), Pointer::new(0, symbol(POINTERS), 0));
+    let mut all = vec![
+        define(
+            CODE,
+            &name,
+            Contents::Code(Code::new(vec![PADDING; SPARE_CODE_BYTES], Vec::new()))
+        ),
+        define(
+            DATA,
+            &name,
+            Contents::Variable(Data::new(vec![0; SPARE_DATA_BYTES], Vec::new(), 1))
+        ),
+        define(ZEROS, &name, Contents::Zeroed(SPARE_ZEROED_BYTES, 1)),
+        define(SLOTS, &name, Contents::Cache(SPARE_SLOT_BYTES, 1)),
+        define(
+            POINTERS,
+            &name,
+            Contents::Variable(Data::new(vec![0; 8], vec![unused; SPARE_POINTERS], 8))
+        ),
+    ];
+
+    // Tools end a name at its first zero.
+    let long_name = Name::new(&format!("_spare{}", "\0".repeat(SPARE_NAME_BYTES)));
+    for index in FIRST_SYMBOL..FIRST_SYMBOL + SPARE_SYMBOLS {
+        all.push(define(index, &long_name, Contents::Zeroed(1, 1)));
+    }
+    Object::new(all, Vec::new())
 }
 
-impl Imports {
-    /// They have passed a whole link, so a symbol has only one declaration.
-    pub fn new(all: &[Declaration]) -> Self {
-        let mut by_symbol = HashMap::with_capacity(all.len());
-        for import in all {
-            let count = count_in(&by_symbol, import);
-            by_symbol.insert(
-                import.symbol().key(),
-                (import.clone(), count.saturating_add(1)),
-            );
-        }
-        Imports { by_symbol }
-    }
-
-    pub fn has(&self, symbol: Symbol) -> bool {
-        self.by_symbol.contains_key(&symbol.key())
-    }
-
-    pub fn has_any(&self, symbols: &HashSet<u128>) -> bool {
-        if symbols.len() < self.by_symbol.len() {
-            symbols.iter().any(|key| self.by_symbol.contains_key(key))
-        } else {
-            self.by_symbol.keys().any(|key| symbols.contains(key))
-        }
-    }
-
-    /// Takes `new` in place of `old`, which are some of these. It gives `None` if a symbol would have
-    /// two declarations.
-    pub fn replace(
-        &mut self,
-        old: &[Declaration],
-        new: &[Declaration],
-        out: &mut Difference,
-    ) -> Option<()> {
-        'added: for import in new {
-            if count_in(&self.by_symbol, import) == 0 {
-                out.added.push(import.clone());
-            }
-        }
-        'old: for import in old {
-            self.remove(import.symbol())?;
-        }
-        'new: for import in new {
-            self.add(import)?;
-        }
-        'dropped: for import in old {
-            if !self.has(import.symbol()) {
-                out.dropped.insert(import.symbol().key());
-            }
-        }
-        Some(())
-    }
-
-    fn remove(&mut self, symbol: Symbol) -> Option<()> {
-        let (import, count) = self.by_symbol.remove(&symbol.key())?;
-        if count > 1 {
-            self.by_symbol.insert(symbol.key(), (import, count - 1));
-        }
-        Some(())
-    }
-
-    fn add(&mut self, import: &Declaration) -> Option<()> {
-        let count = count_in(&self.by_symbol, import);
-        let listed = (import.clone(), count.saturating_add(1));
-        let earlier = self.by_symbol.insert(import.symbol().key(), listed);
-        if earlier.is_some() && count == 0 {
-            None
-        } else {
-            Some(())
-        }
-    }
-
-    /// Gives `None` unless each of these that is imported is defined with the same name and interface.
-    pub fn check_some(&self, symbols: &[Symbol], image: &Image) -> Option<()> {
-        for symbol in symbols {
-            if let Some((import, _)) = self.by_symbol.get(&symbol.key()) {
-                check(import, image)?;
-            }
-        }
-        Some(())
-    }
-}
-
-fn count_in(all: &HashMap<u128, (Declaration, usize)>, import: &Declaration) -> usize {
-    match all.get(&import.symbol().key()) {
-        Some((listed, count)) if listed.matches(import) => *count,
-        _ => 0,
-    }
-}
-
-pub fn check(import: &Declaration, image: &Image) -> Option<()> {
-    if image.declaration(import.symbol())?.matches(import) {
-        Some(())
-    } else {
-        None
-    }
+fn define(index: u64, name: &Name, contents: Contents) -> Definition {
+    Definition::new(
+        Declaration::new(symbol(index), name.clone(), Vec::new()),
+        contents,
+    )
 }

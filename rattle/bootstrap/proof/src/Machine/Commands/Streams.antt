@@ -1,330 +1,291 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the loops that copy and fill bytes do.
+-- A command's code does what the command means.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.assembler.specs.Instructions use
-    Alu, Below, Bits64, Bits8, Cmp, Imm, Rax, Rdi, Rdx, Rsi, Width
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Instructions use Rax, Rdi, Rdx, Register, Rsi, Width
 from Rattle.assembler.specs.Lemmas.Running use
-    From, Goal, Runner, World, forget_instruction, may_read, run_branch, run_jump, same_address
+    From, Goal, Runner, World, assume_valid, assume_words, same_address
 from Rattle.assembler.specs.Loaded use IsUserAddress, Linked
-from Rattle.assembler.specs.Machine use Core, byte_count, effective, load
+from Rattle.assembler.specs.Machine use Core, byte_count
 from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-load
-from RattleIntegers.Integer use pos
-from RattleMini.Code use below, emit, jump_back, jump_if, jump_if_size, jump_size, size_of, ◌++◌
-from RattleMini.Streams use Way, down, fill, turn, up, while_fits
-from RattleMiniProof.Machine.Commands.Steps use
-    CanTouch, byte_count-range, effective-below, go, go_load, go_store, may_write, saved
-from RattleMiniProof.Machine.Commands.Written use Joins, Written, nothing_written, written_more
+from RattleFunction.Proofs.Blocks use by_test
+from RattleMini.Code use Code, ◌++◌
+from RattleMini.Commands use command_code, copying, jump_over, locate
+from RattleMini.Words use
+    Command, Word, branch, copy, fill_bytes, move_bytes, number, skip, spread, store, store_long,
+    ◌⨾◌
+from RattleMiniProof.Machine.Commands.Addresses use locates
+from RattleMiniProof.Machine.Commands.Bulk use copies_up, fills, moves_either_way, spreads
+from RattleMiniProof.Machine.Commands.Ending use
+    Ends, can_read, can_write, ends, finds, high_bytes, keeps_saved, low_bytes, stored_is_written
+from RattleMiniProof.Machine.Commands.Moves use run_moves
+from RattleMiniProof.Machine.Commands.Registers use in_registers_run, still_hold
+from RattleMiniProof.Machine.Commands.Steps use byte_count-range, go_store
+from RattleMiniProof.Machine.Commands.Written use nothing_written, written_more
+from RattleMiniProof.Machine.Meaning use CanCompute, CanRun, after, joined, value
 from RattleMiniProof.Machine.Placed use
-    At, ends_low, first_of, jumps_back, jumps_if, past, past-join, rest_of, size_of-join, unlabeled
-from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+    At, ends_low, first_of, past, past-join, rest_of, size_of-nothing
+from RattleMiniProof.Machine.Processor use IsAt, KeepsSaved, SameBut, Station, is_saved, still_at
+from RattleMiniProof.Machine.Words use value_is_word
+from RattleMiniProof.Machine.X64.Runs use Runs, is_register, working_is_kept
+from RattleMiniProof.Machine.X64.Steps use step_jump
+from RattleMiniProof.Machine.X64.Theorem use jump_if_zero_runs
+from native.Bool use eqb, leb
+from native.Nat use mod-lt
+from std.Bool use Bool, cond, false, true
+from std.List use [], ◌∷◌
+from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
 
--- ## Where a way has come to, after `count` of `size` bytes
+only_rax : (s t : Core) → SameBut (is_register Rax) s t → KeepsSaved s t
+only_rax _ _ same r is_kept = same r (by_test (is_register Rax r) (never r is_kept) λ it. it)
+  where
+    never : (other : Register)
+        → is_saved other ≡ true
+        → is_register Rax other ≡ true
+        → is_register Rax r ≡ false
+    never Rax is_kept _ = absurd (cc only is_kept)
+    never _ is_kept same = absurd (grind_qf only (is_kept, same))
 
-abbrev pub low_end : Way → (size count : ℕ) → ℕ
-low_end down size count = size - count
-low_end _ _ _ = 0
+mod _ {linked : Linked} {runner : Runner linked} (goal : Goal runner) {w : World runner}
+    (station : Station runner w) where
+  abbrev code_of : Command → Code
+  code_of = command_code station.frame.places
 
-abbrev pub high_end : Way → (size count : ℕ) → ℕ
-high_end down size _ = size
-high_end _ _ count = count
+  abbrev pub Performs : Command → Type 0
+  Performs command =
+      (bytes : ℕ → ℕ) (from : ℕ) (s : Core)
+      → CanRun station.frame station.rights bytes command
+      → At linked.text (command_code station.frame.places command) from
+      → IsAt station.frame station.stack bytes s
+      → Runs goal {w = w} (command_code station.frame.places command) from s
+          (Ends station (after station.frame command bytes) s)
 
--- What the pointers are past the start.
-abbrev pub edge : Way → (size count : ℕ) → ℕ
-edge down size count = size - count
-edge _ _ count = count
+  passes : (distance from : ℕ) (s : Core)
+      → At linked.text (jump_over distance) from
+      → IsUserAddress (past (jump_over distance) from + distance)
+      → From goal w (past (jump_over distance) from + distance) s
+      → From goal w from s
+  unfolding jump_over
+  passes zero _ _ _ _ rest = same_address (omega only size_of-nothing) rest
+  passes (suc less) _ _ code is_low rest =
+      step_jump (suc less) _ code (λ sized. omega only sized) is_low rest
 
--- Where the next `more` bytes start.
-abbrev pub next_start : Way → (size count more : ℕ) → ℕ
-next_start down size count more = size - (count + more)
-next_start _ _ count _ = count
+  branches : (test : Word) (a b : Command) → Performs a → Performs b → Performs (branch test a b)
+  unfolding command_code CanRun after ◌++◌
+  branches test a b first second bytes from s can code at rest =
+      let c1 = rest_of code in
+      let low = ends_low code in
+      let Then = λ (new : ℕ → ℕ) (t : Core). Ends station new s t in
+      let pick = λ (is_zero : Bool).
+        cond is_zero (after station.frame b bytes) (after station.frame a bytes) in
+      jump_if_zero_runs goal station bytes test 0 from s can.0 at _ (first_of code) (omega only low)
+        (λ is_zero t changed.
+          let kept = working_is_kept changed in
+          second bytes _ t (can.2 is_zero) (rest_of c1) (still_at at kept) λ u (now, keeps).
+            same_address (omega only) (
+              rest u (
+                subst⁻¹ (λ it. Then (pick it) u) {y = true} (grind_qf only is_zero)
+                  (now, λ r is_kept. keeps r is_kept ∙ kept.registers r is_kept))))
+        λ not_zero t changed.
+          let kept = working_is_kept changed in
+          first bytes _ t (can.1 not_zero) (first_of (first_of c1)) (still_at at kept)
+            λ u (now, keeps). passes _ _ u (rest_of (first_of c1)) (omega only low) (
+              same_address (omega only) (
+                rest u (
+                  subst⁻¹ (λ it. Then (pick it) u) {y = false} (grind_qf only not_zero)
+                    (now, λ r is_kept. keeps r is_kept ∙ kept.registers r is_kept))))
 
-next_joins : (way : Way) (size count more : ℕ)
-    → count + more ≤ size
-    → Joins
-        (low_end way size count)
-        (high_end way size count)
-        (next_start way size count more)
-        more
-        (low_end way size (count + more))
-        (high_end way size (count + more))
-next_joins up _ _ _ fits = omega only fits
-next_joins down _ _ _ fits = omega only fits
-next_joins fill _ _ _ fits = omega only fits
+  stores : (width : Width) (to a : Word) → Performs (store width to a)
+  unfolding command_code CanRun after
+  stores width to a bytes from s (can_to, can_a, all) code at rest =
+      let place = locates goal station bytes Rdi to refl can_to in
+      let target = value station.frame bytes to in
+      let word = value station.frame bytes a in
+      let size = byte_count width in
+      in_registers_run goal station bytes _ (place.are_free [ (Rax, a) ] (refl, tt) (refl, tt, tt))
+        (place.can_compute [ (Rax, a) ] (can_a, tt)) 0 from s (first_of code) at
+        λ u (held, kept). assume_valid λ valid.
+          let (own, others) = place.rest_holds [ (Rax, a) ] u held in
+          let can = can_write station valid.well_formed target size all in
+          let low = can.is_low (byte_count-range width).0 in
+          go_store 0 (rest_of code) can (omega only)
+            (place.points u 0 (still_at at kept).pointer own (omega only low))
+            (same_address (past-join _ _ from) (
+              rest _ (
+                ends station _ (word_bytes word) _ at kept (λ _ _. refl)
+                  (written_more (nothing_written target 0 0 (word_bytes word) u.bytes (omega only))
+                    0 size (u.register Rax) 0 size (omega only)
+                    λ i _. rw others.0 (ap (word_bytes word) (omega only)))
+                  all (λ _ _. refl) (stored_is_written size target word bytes))))
 
-starts_empty : (way : Way) (size : ℕ) → high_end way size 0 ≤ low_end way size 0
-starts_empty up _ = omega only
-starts_empty down _ = omega only
-starts_empty fill _ = omega only
+  stores_long : (to a b : Word) → Performs (store_long to a b)
+  unfolding command_code CanRun after
+  stores_long to a b bytes from s (can_to, can_a, can_b, all) code at rest =
+      let place = locates goal station bytes Rdi to refl can_to in
+      let target = value station.frame bytes to in
+      let low_word = value station.frame bytes a in
+      let high_word = value station.frame bytes b in
+      let both = joined low_word high_word in
+      let c1 = rest_of code in
+      in_registers_run goal station bytes _
+        (place.are_free [ (Rdx, b), (Rax, a) ] (refl, (refl, tt))
+          (refl, (refl, tt), (refl, tt, tt)))
+        (place.can_compute [ (Rdx, b), (Rax, a) ] (can_b, (can_a, tt))) 0 from s (first_of code) at
+        λ u (held, kept). assume_valid λ valid.
+          let (own, others) = place.rest_holds [ (Rdx, b), (Rax, a) ] u held in
+          let can = can_write station valid.well_formed target 16 all in
+          let low = can.is_low (omega only) in
+          let pointer = (still_at at kept).pointer in
+          go_store 0 (first_of c1) can (omega only) (place.points u 0 pointer own (omega only low))
+            (go_store 8 (rest_of c1) can (omega only)
+              (place.points u 8 pointer own (omega only low))
+              (same_address (rw (past-join, past-join) refl) (
+                rest _ (
+                  ends station _ (word_bytes both) _ at kept (λ _ _. refl)
+                    (written_more
+                      (written_more
+                        (nothing_written target 0 0 (word_bytes both) u.bytes (omega only)) 0 8
+                        (u.register Rax) 0 8 (omega only)
+                        λ i inside. rw others.1.0 (low_bytes low_word high_word i inside))
+                      8 8 (u.register Rdx) 0 16 (omega only)
+                      λ i _.
+                        rw others.0
+                          (high_bytes low_word high_word i (value_is_word station.fits a can_a)))
+                    all (λ _ _. refl) (stored_is_written 16 target both bytes)))))
 
--- The source is an address for a copy, and the word for a fill.
-mod _ {linked : Linked} {runner : Runner linked} (goal : Goal runner) (w : World runner)
-    (first : Core) (target size source : ℕ) (wanted : (i : ℕ) → ℕ) where
-  abbrev pub WrittenBy : Way → (count : ℕ) (now : ℕ → ℕ) → Type 0
-  WrittenBy way count =
-      Written target (low_end way size count) (high_end way size count) wanted first.bytes
+  copies : (is_short : Bool) (size : ℕ) (to origin : Word) (bytes : ℕ → ℕ) (from : ℕ) (s : Core)
+      → CanRun station.frame station.rights bytes (copy size to origin)
+      → At linked.text (copying station.frame.places is_short size to origin) from
+      → IsAt station.frame station.stack bytes s
+      → Runs goal {w = w}
+          (copying station.frame.places is_short size to origin)
+          from s
+          (Ends station (after station.frame (copy size to origin) bytes) s)
+  unfolding copying CanRun CanCompute after value
+  copies true size to origin bytes from s (can_to, can_from, writes, reads, apart) code at rest =
+      let into = locates goal station bytes Rdi to refl can_to in
+      let out_of = locates goal station bytes Rsi origin refl can_from in
+      let target = value station.frame bytes to in
+      let source = value station.frame bytes origin in
+      let wanted = (locate Rsi origin).0 in
+      in_registers_run goal station bytes _
+        (into.are_free wanted (out_of.avoids Rdi refl) out_of.is_free)
+        (into.can_compute wanted out_of.can_compute_own) 0 from s (first_of code) at
+        λ u (held, kept). assume_valid λ valid.
+          let (own, other) = into.rest_holds wanted u held in
+          let now = still_at at kept in
+          let may_write = can_write station valid.well_formed target size writes in
+          let may_read = can_read station valid.well_formed source size reads in
+          run_moves goal w u _ _ target source size may_write may_read
+            (λ t more same inside.
+              into.points t more (same _ refl ∙ now.pointer)
+                (still_hold goal station bytes Rax _ u t (into.avoids Rax refl) same own)
+                (omega only (inside, may_write.is_low (omega only inside))))
+            (λ t more same inside.
+              out_of.points t more (same _ refl ∙ now.pointer)
+                (still_hold goal station bytes Rax _ u t (out_of.avoids Rax refl) same other)
+                (omega only (inside, may_read.is_low (omega only inside))))
+            (omega only apart) _ (rest_of code)
+            λ t (same, whole). same_address (past-join _ _ from) (
+              rest t (
+                ends station t _ _ at kept (only_rax u t same) whole writes
+                  (λ i. finds station source size i now valid.well_formed.has_bytes reads)
+                  λ _. refl))
+  copies false size to origin bytes from s (can_to, can_from, writes, reads, apart) code at rest =
+      let target = value station.frame bytes to in
+      let source = value station.frame bytes origin in
+      in_registers_run goal station bytes [ (Rdx, number size), (Rdi, to), (Rsi, origin) ]
+        (refl, (refl, (refl, tt)), (refl, (refl, tt), (refl, tt, tt)))
+        (tt, (can_to, (can_from, tt))) 0 from s (first_of code) at
+        λ u (held, kept). assume_valid λ valid.
+          let may_write = can_write station valid.well_formed target size writes in
+          let is_small : size < 2 ^ 64 =
+            by_test (eqb size 0) (λ is_empty. grind_qf only is_empty)
+              λ is_some. omega only (may_write.is_low (grind_qf only is_some)) in
+          copies_up goal w u target source size _ may_write
+            (can_read station valid.well_formed source size reads)
+            (held.1.0, held.1.1.0, omega only (held.0, is_small)) (omega only apart) (rest_of code)
+            λ t same whole. same_address (past-join _ _ from) (
+              rest t (
+                ends station t _ _ at kept (keeps_saved u t same) whole writes
+                  (λ i.
+                    finds station source size i (still_at at kept) valid.well_formed.has_bytes
+                      reads)
+                  λ _. refl))
 
-  -- A load finds what is wanted, whatever has been written by then.
-  abbrev pub Finds : Way → (more : ℕ) → Type 0
-  Finds way more =
-      (count : ℕ) (now : ℕ → ℕ)
-      → count + more ≤ size
-      → WrittenBy way count now
-      → (i : ℕ) → i < more
-      → now (source + next_start way size count more + i) % 256
-        ≡ wanted (next_start way size count more + i)
+  moves : (to origin count : Word) → Performs (move_bytes to origin count)
+  unfolding command_code CanRun after
+  moves to origin count bytes from s (can_to, can_from, can_count, writes, reads) code at rest =
+      let target = value station.frame bytes to in
+      let source = value station.frame bytes origin in
+      let size = value station.frame bytes count in
+      in_registers_run goal station bytes [ (Rdi, to), (Rsi, origin), (Rdx, count) ]
+        (refl, (refl, (refl, tt)), (refl, (refl, tt), (refl, tt, tt)))
+        (can_to, (can_from, (can_count, tt))) 0 from s (first_of code) at
+        λ u (held, kept). assume_valid λ valid. assume_words λ words.
+          moves_either_way goal w u target source size _ words
+            (can_write station valid.well_formed target size writes)
+            (can_read station valid.well_formed source size reads) (held.0, held.1.0, held.1.1.0)
+            (rest_of code)
+            λ t same whole. same_address (past-join _ _ from) (
+              rest t (
+                ends station t _ _ at kept (keeps_saved u t same) whole writes
+                  (λ i.
+                    finds station source size i (still_at at kept) valid.well_formed.has_bytes
+                      reads)
+                  λ _. refl))
 
-  abbrev pub CanGo : Way → (more : ℕ) → Type 0
-  CanGo fill _ = (i j : ℕ) → i < 8 → word_bytes source i ≡ wanted j
-  CanGo way more = CanTouch (may_read w) source size × Finds way more
+  fills_in : (to byte count : Word) → Performs (fill_bytes to byte count)
+  unfolding command_code CanRun after
+  fills_in to byte count bytes from s (can_to, can_byte, can_count, writes) code at rest =
+      let target = value station.frame bytes to in
+      let size = value station.frame bytes count in
+      in_registers_run goal station bytes [ (Rdi, to), (Rax, byte), (Rdx, count) ]
+        (refl, (refl, (refl, tt)), (refl, (refl, tt), (refl, tt, tt)))
+        (can_to, (can_byte, (can_count, tt))) 0 from s (first_of code) at
+        λ u (held, kept). assume_valid λ valid.
+          fills goal w u target size _ (can_write station valid.well_formed target size writes)
+            (held.0, held.1.1.0) (rest_of code)
+            λ t same whole. same_address (past-join _ _ from) (
+              rest t (
+                ends station t _ _ at kept (keeps_saved u t same) whole writes
+                  (λ _ _. ap (λ n. n % 256) held.1.0) λ _. refl))
 
-  abbrev pub HasSource : Way → (count : ℕ) → Core → Type 0
-  HasSource fill _ t = t.register Rax ≡ source
-  HasSource way count t = t.register Rsi ≡ source + edge way size count
+  spreads_out : (to : Word) (size count : ℕ) → Performs (spread to size count)
+  unfolding command_code CanRun after
+  spreads_out _ _ zero _ _ _ can _ _ _ = absurd (omega only can.2)
+  spreads_out to size (suc count) bytes from s (can_to, has_size, _, writes, reads) code at rest =
+      let source = value station.frame bytes to in
+      let whole_size = size * suc count in
+      in_registers_run goal station bytes [ (Rsi, to) ] (refl, tt, tt) (can_to, tt) 0 from s
+        (first_of code) at
+        λ u (held, kept). assume_valid λ valid.
+          spreads goal w u source size count _ valid.well_formed.has_bytes has_size
+            (can_write station valid.well_formed source whole_size writes)
+            (can_read station valid.well_formed source whole_size reads) held.0 (rest_of code)
+            λ t same whole. same_address (past-join _ _ from) (
+              rest t (
+                ends station t _ _ at kept (keeps_saved u t same) whole writes
+                  (λ i _.
+                    finds station source whole_size (i % size) (still_at at kept)
+                      valid.well_formed.has_bytes reads (omega only (mod-lt i has_size)))
+                  λ _. refl))
 
-  pub record Progress (way : Way) (count : ℕ) (t : Core) : Type 0 where
-    pub counts : (t.register Rdi ≡ target + edge way size count) × (t.register Rdx + count ≡ size)
-    pub has_source : HasSource way count t
-    pub keeps : saved t ≡ saved first
-    pub written : WrittenBy way count t.bytes
-
-  abbrev pub Then : Way → (count pc : ℕ) → Type 0
-  Then way count pc = (t : Core) → Progress way count t → From goal w pc t
-
-  mod _ (can_write : CanTouch (may_write w) target size) where
-    run_turn : (way : Way) (width : Width) (count from : ℕ)
-        → At linked.text (turn way width) from
-        → CanGo way (byte_count width)
-        → count + byte_count width ≤ size
-        → Then way (count + byte_count width) (past (turn way width) from)
-        → Then way count from
-    run_turn up width count from code (can_read, finds) fits rest s progress =
-        let more = byte_count width in
-        let some_bytes : 0 < size = omega only (fits, byte_count-range width) in
-        let bounds : IsUserAddress (source + size)
-            × IsUserAddress (target + size)
-            × ((s.register Rdi ≡ target + edge up size count) × (s.register Rdx + count ≡ size))
-            × (s.register Rsi ≡ source + edge up size count)
-            × (count + more ≤ size) =
-          (can_read.is_low some_bytes, can_write.is_low some_bytes, progress.counts,
-            progress.has_source, fits) in
-        let word = load more (source + count) s.bytes in
-        let c1 = rest_of code in
-        let c2 = rest_of c1 in
-        let c3 = rest_of c2 in
-        go_load count (first_of code) can_read fits (omega only bounds) (
-          go_store count (first_of c1) can_write fits (omega only bounds) (
-            go _ (first_of c2) tt tt refl (
-              go _ (first_of c3) tt tt refl (
-                go _ (rest_of c3) tt tt refl (
-                  same_address (rw (past-join, past-join, past-join, past-join) refl) (
-                    rest _ (record {
-                      counts = (omega only bounds,
-                          omega only (bounds, effective-below Rdx more s (omega only bounds)));
-                      has_source = omega only bounds;
-                      keeps = progress.keeps;
-                      written =
-                          written_more progress.written count more word _ _
-                            (next_joins up size count more fits)
-                            λ i inside.
-                              word_bytes-load more (source + count) i s.bytes inside
-                              ∙ finds count s.bytes fits progress.written i inside;
-                    })))))))
-    run_turn down width count from code (can_read, finds) fits rest s progress =
-        let more = byte_count width in
-        let start = size - (count + more) in
-        let some_bytes : 0 < size = omega only (fits, byte_count-range width) in
-        let bounds : IsUserAddress (source + size)
-            × IsUserAddress (target + size)
-            × ((s.register Rdi ≡ target + edge down size count) × (s.register Rdx + count ≡ size))
-            × (s.register Rsi ≡ source + edge down size count)
-            × (count + more ≤ size) =
-          (can_read.is_low some_bytes, can_write.is_low some_bytes, progress.counts,
-            progress.has_source, fits) in
-        let lower : (effective (below Rsi more) s ≡ s.register Rsi - more)
-            × (effective (below Rdi more) s ≡ s.register Rdi - more)
-            × (effective (below Rdx more) s ≡ s.register Rdx - more) =
-          (effective-below Rsi more s (omega only bounds),
-            effective-below Rdi more s (omega only bounds),
-            effective-below Rdx more s (omega only bounds)) in
-        let word = load more (source + start) s.bytes in
-        let c1 = rest_of code in
-        let c2 = rest_of c1 in
-        let c3 = rest_of c2 in
-        go_load start (first_of code) can_read (omega only fits) (omega only (bounds, lower)) (
-          go_store start (first_of c1) can_write (omega only fits) (omega only (bounds, lower)) (
-            go _ (first_of c2) tt tt refl (
-              go _ (first_of c3) tt tt refl (
-                go _ (rest_of c3) tt tt refl (
-                  same_address (rw (past-join, past-join, past-join, past-join) refl) (
-                    rest _ (record {
-                      counts = (omega only (bounds, lower), omega only (bounds, lower));
-                      has_source = omega only (bounds, lower);
-                      keeps = progress.keeps;
-                      written =
-                          written_more progress.written start more word _ _
-                            (next_joins down size count more fits)
-                            λ i inside.
-                              word_bytes-load more (source + start) i s.bytes inside
-                              ∙ finds count s.bytes fits progress.written i inside;
-                    })))))))
-    run_turn fill width count from code repeats fits rest s progress =
-        let more = byte_count width in
-        let some_bytes : 0 < size = omega only (fits, byte_count-range width) in
-        let bounds : IsUserAddress (target + size)
-            × ((s.register Rdi ≡ target + count) × (s.register Rdx + count ≡ size))
-            × (count + more ≤ size) =
-          (can_write.is_low some_bytes, progress.counts, fits) in
-        let c1 = rest_of code in
-        go_store count (first_of code) can_write fits (omega only bounds) (
-          go _ (first_of c1) tt tt refl (
-            go _ (rest_of c1) tt tt refl (
-              same_address (rw (past-join, past-join) refl) (
-                rest _ (record {
-                  counts = (omega only bounds,
-                      omega only (bounds, effective-below Rdx more s (omega only bounds)));
-                  has_source = progress.has_source;
-                  keeps = progress.keeps;
-                  written =
-                      written_more progress.written count more (s.register Rax) _ _
-                        (next_joins fill size count more fits)
-                        λ i inside.
-                          ap (λ word. word_bytes word i) progress.has_source
-                          ∙ repeats i (count + i) (omega only (inside, byte_count-range width));
-                })))))
-
-    after_test : {way : Way} {count : ℕ} {s : Core} (flags : _)
-        → Progress way count s
-        → Progress way count (record s { flags = flags })
-    after_test {way = up} _ it = record {
-      counts = it.counts;
-      has_source = it.has_source;
-      keeps = it.keeps;
-      written = it.written;
-    }
-    after_test {way = down} _ it = record {
-      counts = it.counts;
-      has_source = it.has_source;
-      keeps = it.keeps;
-      written = it.written;
-    }
-    after_test {way = fill} _ it = record {
-      counts = it.counts;
-      has_source = it.has_source;
-      keeps = it.keeps;
-      written = it.written;
-    }
-
-    run_turns : (way : Way) (width : Width) (from : ℕ)
-        → At linked.text (while_fits way width) from
-        → CanGo way (byte_count width)
-        → ((count : ℕ)
-            → size < count + byte_count width
-            → Then way count (past (while_fits way width) from))
-        → (turns count : ℕ) → size < count + turns
-        → Then way count from
-    run_turns _ _ _ _ _ _ zero _ has_turns _ progress =
-        absurd (omega only (has_turns, progress.counts.1))
-    run_turns way width from code can_go rest (suc turns) count has_turns s progress =
-        let more = byte_count width in
-        let test = emit (Alu Cmp Rdx (Imm (pos more))) in
-        let body = turn way width in
-        let leave = jump_if Below (size_of body + jump_size) in
-        let distance = size_of test + jump_if_size + size_of body + jump_size in
-        let c1 = rest_of code in
-        let c2 = rest_of c1 in
-        let (leave_size, leaves) = jumps_if {at = unlabeled linked} Below _ (first_of c1) in
-        let (back_size, goes_back) =
-          jumps_back {at = unlabeled linked} distance (rest_of c2) (omega only leave_size) in
-        let whole : size_of (while_fits way width) ≡ distance = omega only (leave_size, back_size,
-          size_of-join test (leave ++ body ++ jump_back distance),
-          size_of-join leave (body ++ jump_back distance),
-          size_of-join body (jump_back distance)) in
-        let low = ends_low code in
-        let left = progress.counts.1 in
-        go _ (first_of code) tt tt refl (
-          run_branch leaves (omega only (low, whole)) refl
-            (λ is_short. same_address (omega only whole) (
-              rest count (omega only ((ltb-eq-true_iff (s.register Rdx) more).0 is_short, left)) _
-                (after_test _ progress)))
-            λ does_fit. same_address (omega only leave_size) (
-              run_turn way width count _ (first_of c2) can_go
-                (omega only ((ltb-eq-false_iff (s.register Rdx) more).0 does_fit, left))
-                (λ u advanced. run_jump goes_back (omega only (low, whole, leave_size)) (
-                  forget_instruction (
-                    same_address (omega only leave_size) (
-                      run_turns way width from code can_go rest turns (count + more)
-                        (omega only (has_turns, byte_count-range width)) u advanced))))
-                _ (after_test _ progress)))
-
-    pub run_while_fits : (way : Way) (width : Width) (from : ℕ)
-        → At linked.text (while_fits way width) from
-        → CanGo way (byte_count width)
-        → ((count : ℕ)
-            → size < count + byte_count width
-            → Then way count (past (while_fits way width) from))
-        → (count : ℕ) → Then way count from
-    run_while_fits way width from code can_go rest count =
-        run_turns way width from code can_go rest (suc size) count (omega only)
-
-    -- All of the bytes are written.
-    abbrev pub Finished : (pc : ℕ) → Type 0
-    Finished pc =
-        (t : Core)
-        → saved t ≡ saved first
-        → Written target 0 size wanted first.bytes t.bytes
-        → From goal w pc t
-
-    finishes : (way : Way) (count : ℕ) (t : Core)
-        → size < count + 1
-        → Progress way count t
-        → Written target 0 size wanted first.bytes t.bytes
-    finishes way count t is_over progress =
-        let ends : (low_end way size count ≡ 0) × (high_end way size count ≡ size) =
-          elim way as (λ it. (low_end it size count ≡ 0) × (high_end it size count ≡ size)) [
-            | up ↦ omega only (is_over, progress.counts.1)
-            | down ↦ omega only (is_over, progress.counts.1)
-            | fill ↦ omega only (is_over, progress.counts.1)
-          ] in
-        record {
-          keeps = λ a outside. progress.written.keeps a (omega only (outside, ends));
-          each =
-              λ i _ inside. progress.written.each i (omega only ends) (omega only (ends, inside));
-        }
-
-    pub run_bytes : (way : Way) (from : ℕ)
-        → At linked.text (while_fits way Bits8) from
-        → CanGo way 1
-        → Finished (past (while_fits way Bits8) from)
-        → (count : ℕ) → Then way count from
-    run_bytes way from code can_go rest =
-        run_while_fits way Bits8 from code can_go
-          λ count is_over t progress. rest t progress.keeps (finishes way count t is_over progress)
-
-    pub run_all : (way : Way) (from : ℕ)
-        → At linked.text (while_fits way Bits64 ++ while_fits way Bits8) from
-        → CanGo way 8
-        → CanGo way 1
-        → Finished (past (while_fits way Bits64 ++ while_fits way Bits8) from)
-        → Then way 0 from
-    run_all way from code by_words by_bytes rest =
-        run_while_fits way Bits64 from (first_of code) by_words
-          (λ count _.
-            run_bytes way _ (rest_of code) by_bytes
-              (λ t keeps whole. same_address (past-join _ _ from) (rest t keeps whole)) count)
-          0
-
-  pub starts : (way : Way)
-      → (first.register Rdi ≡ target + edge way size 0) × (first.register Rdx ≡ size)
-      → HasSource way 0 first
-      → Progress way 0 first
-  starts way counts has_source = record {
-    counts = (counts.0, omega only counts.1);
-    has_source = has_source;
-    keeps = refl;
-    written = nothing_written target _ _ wanted first.bytes (starts_empty way size);
-  }
+  pub command_runs : (command : Command) → Performs command
+  unfolding command_code CanRun after
+  command_runs skip =
+      λ _ _ s _ _ at rest. same_address (omega only size_of-nothing) (rest s (at, λ _ _. refl))
+  command_runs (first ⨾ second) = λ bytes from s can code at rest.
+      command_runs first bytes from s can.0 (first_of code) at λ t (now, keeps).
+        command_runs second _ _ t can.1 (rest_of code) now λ u (last, more).
+          same_address (past-join _ _ from)
+            (rest u (last, λ r is_kept. more r is_kept ∙ keeps r is_kept))
+  command_runs (branch test a b) = branches test a b (command_runs a) (command_runs b)
+  command_runs (store width to a) = stores width to a
+  command_runs (store_long to a b) = stores_long to a b
+  command_runs (copy size to origin) = copies (leb size 64) size to origin
+  command_runs (move_bytes to origin count) = moves to origin count
+  command_runs (fill_bytes to byte count) = fills_in to byte count
+  command_runs (spread to size count) = spreads_out to size count

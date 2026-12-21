@@ -6,5 +6,13 @@
 trait A {
     type X;
 }
-fn h<V: A<X = u8>, U: A<X = V::X>, T: A<X = U::X>>(x: T::X) -> u8 { x }
+impl A for bool {
+    type X = u8;
+}
+fn h(x: <bool as A>::X) -> u8
+where
+    bool: A,
+{
+    x
+}
 fn main() -> u8 { 0 }

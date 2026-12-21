@@ -1,83 +1,127 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A file with its claim's leave for every read, write and seek. It is like the other permits.
+//! A file's system calls, which are proved by hand.
 
-use core::marker::Owns;
 use crate::fs::File;
-use crate::fs::file::other_calls::{SEEK_CUR, SEEK_END, SEEK_SET, to_position};
+use crate::fs::file::AT_FDCWD;
 use crate::intrinsics;
-use crate::io::{self, Error, SeekFrom, message};
+use crate::io::{self, Errno};
 
-pub struct AnyAccess {
-    descriptor: u32,
-}
-
-unsafe impl<level l> Owns for AnyAccess logic l {
-    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
-
-    ghost Value = { specs.fs.OpenFile };
-
-    ghost decode = { specs.owning_files.decode_file };
-
-    ghost definition = { specs.owning_access.access_definition Self-mir AnyAccess-ghosts.allows };
-}
-
-impl AnyAccess {
-    pub(crate) fn new(file: File) -> AnyAccess
-        requires agree { specs.fs.Agree File-ghosts.allows AnyAccess-ghosts.allows }
-        requires allowed {
-            specs.fs.MayGoOn File-ghosts.allows file.session (specs.access.IsAnyAccess file.descriptor)
-        }
-        ensures { result ≡ file }
-    {
-        let descriptor = file.descriptor;
-        intrinsics::forget(file);
-        AnyAccess { descriptor }
+impl File {
+    /// No claim's log has its `openat`, so only unconfined code can make one.
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub(crate) fn adopt(descriptor: u32) -> File {
+        File { descriptor }
     }
 
-    pub(crate) fn into_file(self) -> File
-        requires { specs.fs.Agree AnyAccess-ghosts.allows File-ghosts.allows }
-        ensures same { result ≡ self }
-        ensures allowed {
-            specs.fs.MayGoOn File-ghosts.allows self.session (specs.access.IsAnyAccess self.descriptor)
+    /// Only unconfined code can make a call with this.
+    pub(crate) fn descriptor(&self) -> u32 {
+        self.descriptor
+    }
+
+    #[partial]
+    pub(super) fn call_read(&mut self, buffer: &mut [u8]) -> Result<usize, Errno>
+        requires not_empty { 0 < length buffer.old }
+        requires allowed {
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.fs.IsRead self.old.descriptor (length buffer.old))
         }
+        ensures same_length { length buffer.new ≡ length buffer.old }
+        ensures reads {
+            (call : specs.io.Exchange)
+            × specs.fs.IsRead self.old.descriptor (length buffer.old) call
+            × specs.fs.Made self.old call self.new
+            × specs.io.StartsWith buffer.new call
+            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
+        }
+        panics_only_if { ⊥ }
+    {
+        let len = buffer.len();
+        let start = io::start_for(buffer.as_mut_ptr(), len);
+        io::decode(unsafe { intrinsics::read(self.descriptor, start, len) })
+    }
+
+    #[partial]
+    pub(super) fn call_write(&mut self, bytes: &[u8]) -> Result<usize, Errno>
+        requires not_empty { 0 < length bytes.now }
+        requires allowed {
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.fs.IsWrite self.old.descriptor bytes.now)
+        }
+        ensures {
+            (call : specs.io.Exchange)
+            × specs.fs.IsWrite self.old.descriptor bytes.now call
+            × specs.fs.Made self.old call self.new
+            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
+        }
+        panics_only_if { ⊥ }
+    {
+        let len = bytes.len();
+        let start: *const u8 = io::start_for(bytes.as_ptr(), len);
+        io::decode(unsafe { intrinsics::write(self.descriptor, start, len) })
+    }
+
+    #[partial]
+    pub(super) fn call_status(&mut self, status: &mut [u8]) -> Result<usize, Errno>
+        requires is_whole { length status.old ≡ 144 }
+        requires allowed {
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.status.IsStatus self.old.descriptor)
+        }
+        ensures same_length { length status.new ≡ length status.old }
+        ensures describes {
+            (call : specs.io.Exchange)
+            × specs.status.IsStatus self.old.descriptor call
+            × specs.fs.Made self.old call self.new
+            × specs.status.Fills status.new call
+            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
+        }
+        panics_only_if { ⊥ }
+    {
+        let start = status.as_mut_ptr();
+
+        io::decode(unsafe { intrinsics::fstat(self.descriptor, start) })
+    }
+
+    #[partial]
+    pub(super) fn call_close(self) -> Result<usize, Errno>
+        ensures {
+            (call : specs.io.Exchange)
+            × specs.fs.IsClose self.descriptor call
+            × specs.fs.IsOver (specs.fs.after self.session call)
+            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
+        }
+        panics_only_if { ⊥ }
     {
         let descriptor = self.descriptor;
         intrinsics::forget(self);
-        File { descriptor }
+        io::decode(unsafe { intrinsics::close(descriptor) })
     }
 }
 
-impl Drop for AnyAccess {
-    fn drop(&mut self);
-}
-
-impl File {
-    #[partial]
-    pub(crate) fn seek_once(&mut self, position: SeekFrom) -> io::Result<u64>
-        requires { specs.fs.MayDo File-ghosts.allows self.old.session (specs.access.IsAnySeek self.old.descriptor) }
-        ensures { specs.access.SeeksOnce usize_bits self.old position result self.new }
-        panics_only_if { ⊥ }
-    {
-        let (offset, origin) = for_linux(position);
-        if offset > usize::MAX as u64 {
-            let message = message!(InvalidInput, "the offset doesn't fit in a word");
-            return Err(Error::with_message(message));
-        }
-        match to_position(self.call_seek(offset as usize, origin)) {
-            Ok(position) => return Ok(position as u64),
-            Err(error) => return Err(error),
-        }
+#[partial]
+#[unconfined]
+pub(super) fn open_with(path: &[u8], flags: u32, mode: u32) -> Result<File, Errno>
+    requires { specs.fs.IsString path.now × (specs.fs.may_open flags mode ≡ true) }
+    panics_only_if { ⊥ }
+    requires io { specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.fs.IsOpenWith flags mode path.now) }
+    always io { specs.fs.Follows File-ghosts.allows io.log }
+    ensures io {
+        specs.fs.Opens (λ error. record { field-0 = error }) this-call.ends io.old io.new (specs.fs.IsOpenWith flags mode path.now) result
     }
-}
-
-fn for_linux(position: SeekFrom) -> (u64, u32)
-    ensures { (result.0 ≡ specs.access.offset_of position) × (result.1 ≡ specs.access.origin_of position) }
 {
-    match position {
-        SeekFrom::Start(offset) => (offset, SEEK_SET),
-        SeekFrom::End(offset) => (offset.cast_unsigned(), SEEK_END),
-        SeekFrom::Current(offset) => (offset.cast_unsigned(), SEEK_CUR),
+    let len = path.len();
+    let start = path.as_ptr();
+    let answer = unsafe { intrinsics::openat(AT_FDCWD, start, flags, mode, len) };
+    if answer < 0 {
+        return Err(errno(answer));
     }
+    Ok(File { descriptor: answer as u32 })
+}
+
+fn errno(answer: isize) -> Errno
+    requires { specs.fs.IsError answer }
+    ensures { specs.fs.IsErrorOf answer result.field-0 }
+{
+    Errno(-answer as u16)
 }

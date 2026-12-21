@@ -1,8 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: only a trait's method can be `final`
+ --> misplaced_final.rt:4:10
+  |
+4 | final fn outside_a_trait() {}
+  |          ^^^^^^^^^^^^^^^
 
-final fn outside_a_trait() {}
+error: this needs a body or a value
+ --> misplaced_final.rt:7:14
+  |
+7 |     final fn has_no_body(&self);
+  |              ^^^^^^^^^^^
 
-trait Shape {
-    final fn has_no_body(&self);
-}
+found 2 errors

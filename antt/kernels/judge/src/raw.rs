@@ -1,630 +1,195 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The file with the `unsafe` code, four calls of which term.rs answers for: memory that is reserved whole and committed as it is touched.
+//! Small enough for Miri (miri.sh), which judges each access; those named `threads` run under many schedules.
 
-use crate::globals::Globals;
-use crate::limit::{Limit, Meter, limit, stack_address};
-use crate::machine::{Machine, Memory};
-use std::cell::Cell;
-use std::marker::PhantomData;
-use std::ops::Range;
-use std::sync::atomic::Ordering::{Relaxed, Release};
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize};
-use std::sync::{Arc, Mutex};
+use super::*;
+use crate::term::Tm;
+use crate::value::{Kind, Val};
+use std::sync::atomic::Ordering::{AcqRel, Acquire};
+use std::thread::{scope, spawn};
 
-#[cfg(test)]
-mod tests;
+/// A low part and three chunks.
+const WORDS: usize = 4 * CHUNK;
 
-/// Miri has not these three: what the system may do is done here.
-#[cfg(miri)]
-mod libc {
-    pub use ::libc::*;
-
-    pub const MAP_NORESERVE: c_int = 0;
-
-    pub unsafe fn getrlimit(_: __rlimit_resource_t, limit: *mut rlimit) -> c_int {
-        // SAFETY: the caller's.
-        unsafe { (*limit).rlim_cur = RLIM_INFINITY };
-        0
-    }
-
-    /// Of pages that are free to be taken, every other one is.
-    pub unsafe fn madvise(at: *mut c_void, len: usize, how: c_int) -> c_int {
-        let (page, step) = (super::page(), if how == MADV_FREE { 2 } else { 1 });
-        for k in (0..len / page)
-            .step_by(step)
-            .filter(|_| how != MADV_POPULATE_WRITE)
-        {
-            // SAFETY: the caller's.
-            unsafe { at.byte_add(k * page).write_bytes(0, page) };
-        }
-        0
-    }
+#[test]
+fn words_read_as_written_and_any_place_is_mapped() {
+    let words = Words::new(WORDS);
+    let mut chunk = words.chunk(false, 5).expect("room");
+    let at = words.pushed(&mut chunk, &[1, 2, 3], &[4, 5]) as usize;
+    assert_eq!(words.get(at, 5), [1, 2, 3, 4, 5]);
+    assert_eq!(words.word(at + 4 + 7 * WORDS), 5);
+    assert_eq!(as_words(words_as::<Tm>(words.get(at, 2))), [1, 2]);
+    let longest = words.get(usize::MAX, usize::MAX);
+    assert_eq!((longest.len(), longest.last()), (WORDS - 1, Some(&0)));
+    prefetch(&longest[0]);
+    let near = words.near(at + 3 * WORDS);
+    assert_eq!((near.word(1), near.run(3, 2)), (2, &[4, 5][..]));
+    let last = words.near(usize::MAX);
+    let longest = last.run(usize::MAX, usize::MAX);
+    assert_eq!((last.word(usize::MAX), longest.last()), (0, Some(&0)));
 }
 
-/// The bytes that the process may map, or those that it may write if they are fewer.
-pub fn address_space() -> usize {
-    let [all, written] = [libc::RLIMIT_AS, libc::RLIMIT_DATA].map(|resource| {
-        let mut limit = libc::rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-        // SAFETY: it writes to `limit` alone.
-        unsafe { libc::getrlimit(resource, &mut limit) };
-        limit.rlim_cur as usize
+#[test]
+fn chunks_lie_apart_and_end() {
+    let words = Words::new(WORDS);
+    let low = std::iter::repeat_with(|| words.chunk(true, 1).expect("room"));
+    let low = Vec::from_iter(low.take(32).map(|it| it.next..it.end));
+    assert!(low.is_sorted_by(|a, b| a.end <= b.start));
+    assert!(low[30].end <= CHUNK && low[31].start == CHUNK);
+    assert!(words.chunk(false, 2 * CHUNK).is_some() && words.chunk(false, 1).is_none());
+    assert!(words.top() > WORDS && words.low_taken() == 32 << 10);
+}
+
+#[test]
+fn a_draft_is_mended_taken_back_and_written_again() {
+    let words = Words::new(WORDS);
+    let [mut before, mut draft, mut after] = [(); 3].map(|()| words.chunk(false, 1).expect("room"));
+    before.next = before.end - 1;
+    let edges = [&mut before, &mut after].map(|it| words.pushed(it, &[9], &[]) as usize);
+    let kept = words.pushed(&mut draft, &[7], &[]) as usize;
+    let held = words.get(kept, 1);
+    draft.mark();
+    let at = words.pushed(&mut draft, &[1], &[2; 3000]) as usize;
+    words.mended(&mut draft, at + 3000, 3);
+    assert_eq!(words.get(at + 2999, 2), [2, 3]);
+    draft.take_back();
+    words.recycled(&mut draft);
+    assert_eq!(words.pushed(&mut draft, &[4], &[5; 2000]) as usize, at);
+    assert_eq!((words.word(at), words.word(at + 2000), held[0]), (4, 5, 7));
+    assert_eq!(edges.map(|at| words.word(at)), [9, 9]);
+}
+
+#[test]
+#[should_panic]
+fn what_lies_before_the_mark_is_not_mended() {
+    let words = Words::new(WORDS);
+    let mut chunk = words.chunk(false, 1).expect("room");
+    let at = words.pushed(&mut chunk, &[1], &[]);
+    chunk.mark();
+    words.mended(&mut chunk, at as usize, 2);
+}
+
+/// As term.rs does: a node is found by a row of the table, or by the link of a node that was found.
+#[test]
+fn threads_find_what_others_wrote() {
+    let (words, table) = (Words::new(WORDS), zeroed::<AtomicU64>(4).expect("room"));
+    scope(|s| {
+        for k in 1..4 {
+            let (words, table) = (&words, &table);
+            s.spawn(move || {
+                let mut chunk = words.chunk(false, 1).expect("room");
+                for row in table.iter() {
+                    let own = words.pushed(&mut chunk, &[k, k, 0], &[k]);
+                    let node = row.compare_exchange(0, own.into(), AcqRel, Acquire).err();
+                    let node = node.unwrap_or(own.into()) as usize;
+                    let (head, ops) = (words.get(node, 2), words.get(node + 3, 1));
+                    let over = words.pushed(&mut chunk, &[k, k, 0], &[]);
+                    let link = words.link(node + 2);
+                    let first = link.compare_exchange(0, over, AcqRel, Acquire).err();
+                    let first = first.unwrap_or(over) as usize;
+                    assert!(head == [ops[0]; 2] && words.word(first) == words.word(first + 1));
+                }
+            });
+        }
     });
-    all.min(written)
 }
 
-/// Whether the process may map less than 64 TiB.
-pub fn is_short() -> bool {
-    (address_space() as u64) < 1 << 46
+#[test]
+fn threads_give_back_beside_readers() {
+    let words = Words::new(WORDS);
+    let [mut read, mut draft] = [(); 2].map(|()| words.chunk(false, 1).expect("room"));
+    read.next = read.end - 2;
+    let at = words.pushed(&mut read, &[1, 2], &[]) as usize;
+    scope(|s| {
+        s.spawn(|| assert_eq!(words.get(at, 2), [1, 2]));
+        s.spawn(|| {
+            words.pushed(&mut draft, &[3], &[]);
+            draft.take_back();
+            words.recycled(&mut draft);
+        });
+    });
 }
 
-/// One of 2,048 addresses that lie 32 GiB apart. None at 32 bits.
-fn roomy(k: usize) -> Option<usize> {
-    usize::try_from((1u64 << 45) + ((k as u64 % 2048) << 35)).ok()
-}
-
-/// What Linux alone offers: a mapping at one address or none, pages that read as zero once they are given back, and
-/// pages asked for ahead.
-#[cfg(all(target_os = "linux", not(antt_any_unix)))]
-mod os {
-    pub const THERE: i32 = libc::MAP_FIXED_NOREPLACE;
-    pub const ZEROED: Option<i32> = Some(libc::MADV_DONTNEED);
-    pub const AHEAD: Option<i32> = Some(libc::MADV_POPULATE_WRITE);
-}
-
-#[cfg(not(all(target_os = "linux", not(antt_any_unix))))]
-mod os {
-    pub const THERE: i32 = 0;
-    pub const ZEROED: Option<i32> = None;
-    pub const AHEAD: Option<i32> = None;
-}
-
-/// Zeroed address space for `len` values of `T`, if there is so much.
-fn reserve<T>(len: usize) -> Option<*mut T> {
-    map(0, len.checked_mul(size_of::<T>())?).map(<*mut u8>::cast)
-}
-
-/// The same in bytes, at the address `at` and nowhere else, unless that is 0.
-fn map(at: usize, bytes: usize) -> Option<*mut u8> {
-    let there = if at == 0 { 0 } else { os::THERE };
-    let flags = libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_NORESERVE | there;
-    let hint = std::ptr::without_provenance_mut(at);
-    // SAFETY: a fresh anonymous mapping aliases nothing, and this one replaces none.
-    let p = unsafe {
-        libc::mmap(
-            hint,
-            bytes,
-            libc::PROT_READ | libc::PROT_WRITE,
-            flags,
-            -1,
-            0,
-        )
-    };
-    if p != libc::MAP_FAILED && at != 0 && p != hint {
-        // SAFETY: it was made just now, by a system that took the address for a hint.
-        unsafe { libc::munmap(p, bytes) };
-        return None;
-    }
-    (p != libc::MAP_FAILED).then_some(p.cast())
-}
-
-fn page() -> usize {
-    // SAFETY: it reads a number.
-    unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize }
-}
-
-/// What threads write, on cache lines of its own.
-#[derive(Default)]
-#[repr(align(128))]
-pub struct Apart<T>(pub T);
-
-/// An array of `u32` that threads extend, each through a [`Chunk`] of its own. A word is written before anyone else
-/// learns its place, and not again unless no one else has; but for [`Words::cell`]s, which are atomic from then on.
-pub struct Words {
-    base: *mut u32,
-    /// A power of two, less one. So many words are mapped, as many again, or `LONGEST` if that is less, and 2¹⁴ more.
-    mask: AtomicUsize,
-    /// to how many it may grow
-    most: usize,
-    /// low places lie below this
-    low: usize,
-    /// the first place that no chunk holds, in the low part and above
-    next: Apart<[AtomicUsize; 2]>,
-    /// the words that were asked for in the low part
-    asked: AtomicUsize,
-    growing: Mutex<()>,
-}
-
-// SAFETY: chunks are disjoint, a place is handed to others only after its run was written, and cells are atomic.
-unsafe impl Sync for Words {}
-// SAFETY: it owns its mapping.
-unsafe impl Send for Words {}
-
-/// A part of [`Words`] that one thread may write.
-#[derive(Default)]
-pub struct Chunk {
-    /// what was written from here on may be taken back
-    mark: usize,
-    next: usize,
-    end: usize,
-}
-
-impl Chunk {
-    pub fn room(&self) -> usize {
-        self.end - self.next
-    }
-
-    pub fn mark(&mut self) {
-        self.mark = self.next;
-    }
-
-    pub fn take_back(&mut self) {
-        self.next = self.mark;
-    }
-
-    pub fn since_mark(&self, at: usize) -> bool {
-        (self.mark..self.next).contains(&at)
-    }
-}
-
-/// The longest run.
-pub const LONGEST: usize = 1 << 23;
-const CHUNK: usize = 1 << 16;
-const FEW: usize = 1 << 19;
-
-/// The bytes that are mapped for so many words.
-fn mapped(len: usize) -> usize {
-    4 * (len + len.min(LONGEST) + (1 << 14))
-}
-
-/// A place in [`Words`]. Its readers take `k` modulo 16, so they go at most 15 words past what `get` reaches.
-#[derive(Clone, Copy)]
-pub struct Near<'a>(*const u32, usize, PhantomData<&'a Words>);
-
-impl<'a> Near<'a> {
-    #[inline(always)]
-    pub fn word(self, k: usize) -> u32 {
-        // SAFETY: `mapped` maps 2¹⁴ words past all that `get` reaches, and the writers' callers see to it that it is not being written.
-        unsafe { self.0.add(k % 16).read() }
-    }
-
-    #[inline(always)]
-    pub fn fetch(self) {
-        fetch(self.0);
-    }
-
-    /// The `len` words from the k-th on.
-    #[inline(always)]
-    pub fn run(self, k: usize, len: usize) -> &'a [u32] {
-        // SAFETY: the same.
-        unsafe { std::slice::from_raw_parts(self.0.add(k % 16), (len % LONGEST) & self.1) }
-    }
-}
-
-impl Words {
-    /// At most `most` words, a power of two. Unless address space is free, they begin as a few, at an address with
-    /// much room behind it, and more are mapped there on need.
-    pub fn new(most: usize) -> Words {
-        Words::begin(most, is_short() && most > FEW)
-    }
-
-    fn begin(most: usize, short: bool) -> Words {
-        let first = (stack_address() >> 20) * 61;
-        let few = |k: usize| Some((FEW, most, map(roomy(first + k)?, mapped(FEW))?));
-        let fits = |k: u32| Some((most >> k, most >> k, map(0, mapped(most >> k))?));
-        let (len, most, base) = (short.then(|| (0..2048).find_map(few)).flatten())
-            .or_else(|| (2 * u32::from(short)..most.ilog2()).find_map(fits))
-            .unwrap_or_else(|| limit(Limit::Memory));
-        let low = (len / 4).min(1 << 23);
-        Words {
-            base: base.cast(),
-            mask: AtomicUsize::new(len - 1),
-            most,
-            low,
-            next: Apart([AtomicUsize::new(low), AtomicUsize::new(8)]),
-            asked: AtomicUsize::new(0),
-            growing: Mutex::default(),
-        }
-    }
-
-    /// Whether the places below `end` are there.
-    fn reach(&self, end: usize) -> bool {
-        let _alone = self.growing.lock();
-        let (len, wider) = (self.mask.load(Relaxed) + 1, end.next_power_of_two());
-        if len < wider {
-            let from = self.base.addr() + mapped(len);
-            if wider > self.most || map(from, mapped(wider) - mapped(len)).is_none() {
-                return false;
-            }
-            self.mask.store(wider - 1, Release);
-        }
-        true
-    }
-
-    /// No place has been given from here on.
-    #[cfg(test)]
-    pub fn top(&self) -> usize {
-        self.next.0[0].load(Relaxed)
-    }
-
-    /// All places are given that 31 bits can name.
-    pub fn ended(&self) -> bool {
-        self.next.0[0].load(Relaxed) >= 1 << 31
-    }
-
-    pub fn low_taken(&self) -> usize {
-        self.asked.load(Relaxed)
-    }
-
-    /// Room for `need` words or more; `low`: beside the other lists, while there is room.
-    pub fn chunk(&self, low: bool, need: usize) -> Option<Chunk> {
-        let size = need.max(if low { 1 << 10 } else { CHUNK });
-        let low = low && self.asked.fetch_add(size, Relaxed) + size < self.low / 2;
-        // (a request that is refused moves `next` too, which must not wrap at 32 bits)
-        if self.next.0[usize::from(low)].load(Relaxed) > self.most {
-            return None;
-        }
-        let next = self.next.0[usize::from(low)].fetch_add(size, Relaxed);
-        let end = next + size;
-        let there = if low {
-            end <= self.low
-        } else {
-            self.reach(end)
-        };
-        there.then_some(Chunk {
-            mark: next,
-            next,
-            end,
-        })
-    }
-
-    /// Gives back the pages of a chunk's free part.
-    ///
-    /// # Safety
-    /// No one reads that part, or holds a borrow of it.
-    pub unsafe fn recycle(&self, chunk: &mut Chunk) {
-        let at = |place: usize| self.base.addr() + 4 * place;
-        give_back(self.base, pages(at(chunk.next), at(chunk.end)));
-    }
-
-    /// Writes `head` and `tail`, and gives the place of `head`.
-    ///
-    /// # Safety
-    /// No one reads the chunk's free part, or holds a borrow of it.
-    #[inline]
-    pub unsafe fn push<const N: usize>(&self, c: &mut Chunk, head: &[u32; N], tail: &[u32]) -> u32 {
-        let at = c.next;
-        assert!(N + tail.len() <= c.room() && c.end <= self.mask() + 1);
-        c.next = at + N + tail.len();
-        // SAFETY: at..c.next lies in that part, which is mapped.
-        unsafe {
-            self.base.add(at).cast::<[u32; N]>().write(*head);
-            (tail.iter().zip(at + N..)).for_each(|(&word, k)| self.base.add(k).write(word));
-        }
-        at as u32
-    }
-
-    /// Writes a word again.
-    ///
-    /// # Safety
-    /// No one reads it meanwhile, or holds a borrow of it.
-    pub unsafe fn mend(&self, c: &mut Chunk, at: usize, word: u32) {
-        assert!(c.since_mark(at));
-        // SAFETY: it is mapped, and the rest is the caller's.
-        unsafe { self.base.add(at & self.mask()).write(word) }
-    }
-
-    /// # Safety
-    /// While the borrow lasts, and once others know its place, the word is used in this way alone.
-    #[inline(always)]
-    pub unsafe fn cell(&self, at: usize) -> &AtomicU32 {
-        // SAFETY: it is mapped and aligned, and the rest is the caller's.
-        unsafe { AtomicU32::from_ptr(self.base.add(at & self.mask())) }
-    }
-
-    #[inline(always)]
-    fn mask(&self) -> usize {
-        self.mask.load(Relaxed)
-    }
-
-    /// The `len` words from place `at` on.
-    #[inline(always)]
-    pub fn get(&self, at: usize, len: usize) -> &[u32] {
-        let mask = self.mask();
-        // SAFETY: every such range is mapped, and the writers' callers see to it that it is not written meanwhile.
-        unsafe { std::slice::from_raw_parts(self.base.add(at & mask), (len % LONGEST) & mask) }
-    }
-
-    #[inline(always)]
-    pub fn near(&self, at: usize) -> Near<'_> {
-        let mask = self.mask();
-        Near(self.base.wrapping_add(at & mask), mask, PhantomData)
-    }
-
-    #[inline(always)]
-    pub fn word(&self, at: usize) -> u32 {
-        // SAFETY: as above.
-        unsafe { self.base.add(at & self.mask()).read() }
-    }
-}
-
-/// For the tests, in which Miri judges each call.
-#[cfg(test)]
-impl Words {
-    fn pushed<const N: usize>(&self, c: &mut Chunk, head: &[u32; N], tail: &[u32]) -> u32 {
-        // SAFETY: the test's.
-        unsafe { self.push(c, head, tail) }
-    }
-
-    fn mended(&self, c: &mut Chunk, at: usize, word: u32) {
-        // SAFETY: the same.
-        unsafe { self.mend(c, at, word) }
-    }
-
-    fn recycled(&self, c: &mut Chunk) {
-        // SAFETY: the same.
-        unsafe { self.recycle(c) }
-    }
-
-    fn link(&self, at: usize) -> &AtomicU32 {
-        // SAFETY: the same.
-        unsafe { self.cell(at) }
-    }
-}
-
-impl Drop for Words {
-    fn drop(&mut self) {
-        // SAFETY: the mapping is this value's own, and no borrow of it is left.
-        unsafe { libc::munmap(self.base.cast(), mapped(self.mask() + 1)) };
-    }
-}
-
-/// So many words of a room, and of what is mapped past its end, that no `u16` lies outside.
-pub type Window = [Cell<u64>; 1 << 16];
-
-/// Words for one thread at a time, zero at first; a power of two of them.
-pub struct Cells(*mut Cell<u64>, usize);
-
-// SAFETY: it owns its mapping, and a `Room` cannot leave the thread that borrows it.
-unsafe impl Send for Cells {}
-
-/// A borrow of them, in which a place is cut to their number.
-#[derive(Clone, Copy)]
-pub struct Room<'h> {
-    base: *const Cell<u64>,
-    /// their number, less one
-    mask: usize,
-    of: PhantomData<&'h Cell<u64>>,
-}
-
-impl Cells {
-    /// None: the address space is not to be had.
-    pub fn new(len: usize) -> Option<Cells> {
-        assert!(len.is_power_of_two());
-        reserve(len + size_of::<Window>() / 8).map(|base| Cells(base, len))
-    }
-
-    pub fn room(&self) -> Room<'_> {
-        Room {
-            base: self.0,
-            mask: self.1 - 1,
-            of: PhantomData,
-        }
-    }
-}
-
-impl<'h> Room<'h> {
-    #[inline(always)]
-    pub fn at(self, place: usize) -> &'h Cell<u64> {
-        &self.window(place)[0]
-    }
-
-    #[inline(always)]
-    pub fn all(self) -> &'h [Cell<u64>] {
-        // SAFETY: the mapping lives as long as the borrow, and all zeros is a value.
-        unsafe { std::slice::from_raw_parts(self.base, self.mask + 1) }
-    }
-
-    #[inline(always)]
-    fn window(self, place: usize) -> &'h Window {
-        // SAFETY: the same; the place is cut to the room, and a window more is mapped.
-        unsafe { &*self.base.add(place & self.mask).cast() }
-    }
-
-    /// From a place that needs no cutting, unless the caller is wrong.
-    #[inline(always)]
-    pub fn from(self, place: usize) -> &'h Window {
-        assert!(place <= self.mask);
-        self.window(place)
-    }
-
-    /// Where the window begins.
-    #[inline(always)]
-    pub fn place(self, it: &Window) -> usize {
-        it.as_ptr().addr().wrapping_sub(self.base.addr()) / 8
-    }
-}
-
-/// The whole pages between two addresses.
-fn pages(from: usize, to: usize) -> Range<usize> {
-    let page = page();
-    from.next_multiple_of(page).min(to)..(to / page * page).max(from.next_multiple_of(page).min(to))
-}
-
-/// Whether they were given back, of the memory to which `among` points. On Linux they then read as zero; elsewhere
-/// only if they were zero before.
-fn give_back<T>(among: *const T, pages: Range<usize>) -> bool {
-    let (from, how) = (
-        among.with_addr(pages.start).cast_mut().cast(),
-        os::ZEROED.unwrap_or(libc::MADV_FREE),
+#[test]
+fn a_window_reaches_past_the_last_cell() {
+    let cells = Cells::new(1 << 10).expect("room");
+    let room = cells.room();
+    let (last, all) = (room.from(1023), room.all());
+    last[0].set(5);
+    last[0xffff].set(6);
+    room.at(usize::MAX - 1).set(7);
+    assert_eq!(
+        [all[1023].get(), all[1022].get(), last[0xffff].get()],
+        [5, 7, 6]
     );
-    // SAFETY: each caller names memory that it alone holds and may set to zero.
-    pages.is_empty() || unsafe { libc::madvise(from, pages.len(), how) } == 0
+    assert_eq!((room.place(last), all.len()), (1023, 1024));
 }
 
-/// Asks for the pages at once, which are about to be written. (An older system refuses, and nothing is lost.)
-pub fn commit(words: &[Cell<u64>]) {
-    let all = words.as_ptr_range();
-    let whole = pages(all.start.addr(), all.end.addr());
-    let from = all.start.with_addr(whole.start).cast_mut().cast();
-    if let Some(how) = os::AHEAD {
-        // SAFETY: it changes no content.
-        unsafe { libc::madvise(from, whole.len(), how) };
-    }
+#[test]
+#[should_panic]
+fn a_window_begins_in_its_room() {
+    Cells::new(1 << 10).expect("room").room().from(1 << 10);
 }
 
-/// Sets the words to zero, and gives their whole pages back.
-pub fn release(words: &[Cell<u64>]) {
-    let all = words.as_ptr_range();
-    let whole = pages(all.start.addr(), all.end.addr());
-    let [from, to] = [whole.start, whole.end].map(|at| (at - all.start.addr()) / 8);
-    if os::ZEROED.is_none() {
-        words[from..to].iter().for_each(|w| w.set(0));
-    }
-    let gone = if give_back(all.start, whole) {
-        to
-    } else {
-        from
+#[test]
+fn what_is_released_is_zero_and_no_more() {
+    let cells = Cells::new(4 * page()).expect("room");
+    let all = cells.room().all();
+    let marks = || {
+        (0..all.len())
+            .step_by(61)
+            .chain([99, 100, all.len() - 8, all.len() - 7])
     };
-    words[..from]
-        .iter()
-        .chain(&words[gone..])
-        .for_each(|w| w.set(0));
-}
-
-impl Drop for Cells {
-    fn drop(&mut self) {
-        // SAFETY: the mapping is this value's own, and no borrow of it is left.
-        unsafe { libc::munmap(self.0.cast(), self.1 * 8 + size_of::<Window>()) };
+    for part in [100..all.len() - 7, 100..105, 0..0, 0..all.len()] {
+        marks().for_each(|k| all[k].set(1));
+        commit(&all[part.clone()]);
+        assert!(marks().all(|k| all[k].get() == 1));
+        release(&all[part.clone()]);
+        assert!(marks().all(|k| all[k].get() == u64::from(!part.contains(&k))));
     }
+    spawn(move || cells.room().at(0).set(1))
+        .join()
+        .expect("it ends");
 }
 
-/// A zeroed table whose pages are committed as they are touched.
-pub struct Table<T>(*mut T, usize);
-
-// SAFETY: it holds atomics.
-unsafe impl<T: Atomic> Sync for Table<T> {}
-// SAFETY: it owns its mapping.
-unsafe impl<T: Atomic> Send for Table<T> {}
-
-/// # Safety
-/// All zeros is a value of the type, which threads may share.
-pub unsafe trait Atomic {}
-// SAFETY: it is so.
-unsafe impl Atomic for AtomicU64 {}
-
-pub fn zeroed<T: Atomic>(len: usize) -> Option<Table<T>> {
-    reserve(len).map(|base| Table(base, len))
+#[test]
+fn a_machine_outlives_all_other_holders_of_its_tables() {
+    let g = Arc::new(Globals::new(WORDS));
+    let mut first = Tied::new(g, 1 << 19).expect("room");
+    let made = |m: &mut Machine| {
+        m.begin(1 << 20, 1 << 20, 0);
+        let it = m.mk(Kind::Rec, 0, [Val::nat(1), Val::nat(2)]);
+        m.parts(it).get(1).0
+    };
+    assert_eq!(first.with(made), Val::nat(2).0);
+    let mut second = first.another(1 << 19).expect("room");
+    drop(first);
+    second.meter().begin(1, 0);
+    let ended = spawn(move || {
+        let it = second.with(made);
+        drop(second);
+        it
+    });
+    assert_eq!(ended.join().expect("it ends"), Val::nat(2).0);
 }
 
-impl<T: Atomic> std::ops::Deref for Table<T> {
-    type Target = [T];
-    #[inline(always)]
-    fn deref(&self) -> &[T] {
-        // SAFETY: the mapping lives as long as `self`, and all zeros is such a value.
-        unsafe { std::slice::from_raw_parts(self.0, self.1) }
-    }
-}
-
-impl<T> Drop for Table<T> {
-    fn drop(&mut self) {
-        // SAFETY: the mapping is this value's own, and no borrow of it is left.
-        unsafe { libc::munmap(self.0.cast(), self.1 * size_of::<T>()) };
-    }
-}
-
-#[inline(always)]
-pub fn prefetch<T>(it: &T) {
-    fetch(std::ptr::from_ref(it));
-}
-
-#[inline(always)]
-fn fetch<T>(_at: *const T) {
-    #[cfg(target_arch = "x86_64")]
-    // SAFETY: a hint, which reads nothing.
-    unsafe {
-        use std::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};
-        _mm_prefetch::<_MM_HINT_T0>(_at.cast())
-    }
-}
-
-/// Words read as a type that is one word.
-///
-/// # Safety
-/// The type is `repr(transparent)` over `u32`.
-pub unsafe trait Word: Copy {}
-// SAFETY: `ids!` makes it so.
-unsafe impl Word for crate::term::Tm {}
-// SAFETY: the same.
-unsafe impl Word for crate::term::Name {}
-// SAFETY: the same.
-unsafe impl Word for crate::term::Level {}
-
-#[inline(always)]
-pub fn words_as<T: Word>(w: &[u32]) -> &[T] {
-    // SAFETY: the layouts are the same.
-    unsafe { std::slice::from_raw_parts(w.as_ptr().cast(), w.len()) }
-}
-
-#[inline(always)]
-pub fn as_words<T: Word>(w: &[T]) -> &[u32] {
-    // SAFETY: the layouts are the same.
-    unsafe { std::slice::from_raw_parts(w.as_ptr().cast(), w.len()) }
-}
-
-/// A machine, kept together with what it borrows, which is dropped after it.
-pub struct Tied(
-    Box<Machine<'static>>,
-    #[expect(dead_code)] Box<Memory>,
-    Arc<Globals>,
-    /// the words of its heap
-    usize,
-);
-
-// SAFETY: the machine and the memory, which it alone borrows, move together; the tables are `Sync`.
-unsafe impl Send for Tied {}
-
-impl Tied {
-    /// With a heap of so many words. None: the address space is not to be had, or the session's machines would take
-    /// more than half of it. For a heap past 2³² words it counts as 128 TiB at most, which is what systems give.
-    pub fn new(g: Arc<Globals>, words: usize) -> Option<Tied> {
-        let bits = if words as u64 > 1 << 32 { 47 } else { 63 };
-        let space = (address_space() as u64).min(1 << bits);
-        let fits = |all: usize| words <= 1 << 20 || (all + words) as u64 <= space / 2 / 14;
-        (g.rooms
-            .try_update(Relaxed, Relaxed, |all| fits(all).then_some(all + words)))
-        .ok()?;
-        let Some(memory) = Memory::new(words).map(Box::new) else {
-            g.rooms.fetch_sub(words, Relaxed);
-            return None;
-        };
-        // SAFETY: neither moves, both outlive the machine, and no borrow of them leaves `with`.
-        let machine = unsafe { Machine::new(&*Arc::as_ptr(&g), &*std::ptr::from_ref(&*memory)) };
-        Some(Tied(Box::new(machine), memory, g, words))
-    }
-
-    /// Another over the same tables, which takes this one's room among the terms.
-    pub fn another(&mut self, words: usize) -> Option<Tied> {
-        let mut other = Tied::new(self.2.clone(), words)?;
-        std::mem::swap(&mut other.0.pen, &mut self.0.pen);
-        Some(other)
-    }
-
-    pub fn with<R>(&mut self, f: impl for<'a> FnOnce(&mut Machine<'a>) -> R) -> R {
-        f(&mut self.0)
-    }
-
-    pub fn meter(&mut self) -> &mut Meter {
-        &mut self.0.meter
-    }
-}
-
-impl Drop for Tied {
-    fn drop(&mut self) {
-        self.2.rooms.fetch_sub(self.3, Relaxed);
-    }
+/// (Miri maps nothing at a given address, and other systems need not.)
+#[test]
+#[cfg(all(target_os = "linux", not(miri)))]
+fn words_grow_in_place_under_readers() {
+    let (words, last) = (Words::begin(32 * FEW, true), AtomicU32::new(0));
+    assert!(words.mask() < FEW && map(words.base.addr(), page()).is_none());
+    scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while let Some(mut chunk) = words.chunk(false, 1) {
+                    let place = chunk.next as u32;
+                    let seen = last.swap(words.pushed(&mut chunk, &[place], &[]), AcqRel);
+                    assert_eq!(words.word(seen as usize), seen);
+                }
+            });
+        }
+    });
+    assert_eq!(words.mask() + 1, 32 * FEW);
 }

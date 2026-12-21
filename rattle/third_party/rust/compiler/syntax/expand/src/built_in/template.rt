@@ -1,293 +1,237 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Reads a format string, such as `"{name}: {:>8.2}"`.
+//! A macro sees a doc comment in its arguments as the attribute `#[doc = r".."]`, or as an inner one.
+//! So does a derive, in its type. Anywhere else, a doc comment is only a comment.
 
 use crate::Error;
+use crate::token::{Placed, Tokens, read, stays_joint};
+use crate::trace::Stamp;
 use std::collections::HashSet;
+use syntax::TokenKind::{
+    Bang, CloseBrace, CloseParen, Colon, Enum, FatArrow, OpenBrace, OpenBracket, OpenParen, Plus,
+    Pound, Question, Semicolon, Star, Struct,
+};
+use syntax::{Input, Kind, TokenBuf};
 
-/// Text, and then each hole with the text that follows it.
-#[derive(Drop)]
-pub(super) struct Template {
-    pub(super) start: String,
-    pub(super) holes: Vec<(Hole, String)>,
+/// For a call in the item's own text, whose arguments begin at `offset`. It may give `None` if they
+/// don't change.
+pub(crate) fn in_arguments(input: Input<'_>, offset: usize) -> Result<Option<TokenBuf>, Error> {
+    let text = input.as_str();
+    if !may_have_any(text) {
+        return Ok(None);
+    }
+
+    let (mut list, mut end) = (Vec::new(), 0);
+    for (start, token) in read(input)? {
+        add_attributes(text, end, start, &mut list)?;
+        end = start.saturating_add(token.spelling().len());
+        list.push((start, token));
+    }
+    add_attributes(text, end, text.len(), &mut list)?;
+
+    let (stamp, mut out) = (Stamp::in_item(offset), TokenBuf::new());
+    for (index, placed) in list.iter().enumerate() {
+        let (is_joint, (start, token)) = (
+            stays_joint(placed, list.get(index.saturating_add(1))),
+            placed,
+        );
+        out.push_traced(token, token.origin(), is_joint, stamp.at(*start));
+    }
+    Ok(Some(out))
 }
 
-impl Template {
-    /// Whether it names an argument more than once.
-    pub(super) fn repeats_name(&self) -> bool {
-        let mut names = HashSet::new();
-        for (hole, _) in &self.holes {
-            for name in hole.names().into_iter().flatten() {
-                if !names.insert(name) {
-                    return true;
-                }
+/// For the calls and the types in a macro's rules. `written` has the tokens of their `text`.
+pub(crate) fn in_rules(text: &str, written: Vec<Placed>) -> Result<Vec<Placed>, Error> {
+    if !may_have_any(text) {
+        return Ok(written);
+    }
+
+    let tokens = Tokens::new(written, 0)?;
+    let (mut list, mut around) = (Vec::new(), Around::start(&tokens));
+    for (index, (start, token)) in tokens.all().iter().enumerate() {
+        if around.keeps_docs_before(index) {
+            let end = tokens.at(index.saturating_sub(1)).end;
+            add_attributes(text, end, *start, &mut list)?;
+        }
+        if index >= around.call.max(around.matcher) {
+            around.enter(&tokens, index);
+        }
+        list.push((*start, token.clone()));
+    }
+    Ok(list)
+}
+
+/// The index of the token after this one, past any doc comments.
+pub(crate) fn next_token(tokens: &Tokens, index: usize) -> usize {
+    let mut next = tokens.at(index.saturating_add(1));
+    loop {
+        let open = tokens.at(next.index + 1 + tokens.is(next.index + 1, Bang) as usize);
+        if next.kind != Kind::Plain(Pound) || tokens.spelling(open.index + 1) != "doc" {
+            return next.index;
+        }
+        next = tokens.at(open.after);
+    }
+}
+
+/// Where the latest group of each kind ends, by the index of the token after it.
+#[derive(Drop)]
+struct Around {
+    call: usize,
+    /// Whatever else may turn out to be a call's arguments.
+    possible_call: usize,
+    /// A type's variants or fields, which a derive may read.
+    members: usize,
+    /// Whether a `struct` or an `enum` has begun, and not yet had its braces or its `;`.
+    is_in_type: bool,
+    matcher: usize,
+    /// A rule's body.
+    body: usize,
+    /// The rules of a macro that such a body defines.
+    definition: usize,
+    /// The name of each `$name:tt`.
+    trees: HashSet<String>,
+}
+
+impl Around {
+    fn start(tokens: &Tokens) -> Self {
+        let mut trees = HashSet::new();
+        for index in 0..tokens.len() {
+            if tokens.is(index + 1, Colon) && tokens.spelling(index + 2) == "tt" {
+                trees.insert(String::from(tokens.spelling(index)));
             }
         }
-        false
+        Around {
+            call: 0,
+            possible_call: 0,
+            members: 0,
+            is_in_type: false,
+            matcher: 0,
+            body: 0,
+            definition: 0,
+            trees,
+        }
+    }
+
+    fn keeps_docs_before(&self, index: usize) -> bool {
+        index < self.call.max(self.possible_call).max(self.members) && index >= self.matcher
+    }
+
+    /// Looks at the tree that this token starts.
+    fn enter(&mut self, tokens: &Tokens, index: usize) {
+        let (previous, after) = (index.saturating_sub(1), tokens.at(index).after);
+        let is_among_rules = index >= self.body || index < self.definition;
+
+        if is_among_rules && may_precede_rule(tokens, previous) && tokens.is(after, FatArrow) {
+            self.matcher = after;
+        } else if tokens.is(previous, FatArrow) {
+            self.body = self.body.max(after);
+        } else if names_definition(tokens, previous) {
+            self.definition = self.definition.max(after);
+        } else if tokens.is(previous, Bang) {
+            self.call = after;
+        } else if self.may_write_bang(tokens, previous) {
+            self.possible_call = after;
+        }
+
+        if index >= self.members {
+            self.follow_type(tokens, index);
+        }
+    }
+
+    fn follow_type(&mut self, tokens: &Tokens, index: usize) {
+        let tree = tokens.at(index);
+        match tree.kind {
+            Kind::Plain(Enum | Struct) if !is_variable(tokens, index) => self.is_in_type = true,
+            Kind::Plain(OpenBracket | OpenParen) if self.is_in_type => self.members = tree.after,
+            Kind::Plain(OpenBrace) if self.is_in_type => {
+                (self.members, self.is_in_type) = (tree.after, false);
+            }
+            Kind::Plain(CloseBrace | CloseParen | Semicolon) => self.is_in_type = false,
+            _ => {}
+        }
+    }
+
+    /// Whether what has been written may end in a `!`, after this token. An attribute that reaches no
+    /// macro after all is erased.
+    fn may_write_bang(&self, tokens: &Tokens, index: usize) -> bool {
+        match tokens.at(index).kind {
+            Kind::Plain(Plus | Question | Star) => true,
+            _ => is_variable(tokens, index) && self.trees.contains(tokens.spelling(index)),
+        }
     }
 }
 
-#[derive(Drop)]
-pub(super) enum Argument {
-    Position(usize),
-    Name(String),
+fn may_precede_rule(tokens: &Tokens, index: usize) -> bool {
+    matches!(
+        tokens.spelling(index),
+        "(" | "[" | "{" | ";" | ")" | "*" | "+" | "?"
+    ) || is_variable(tokens, index)
 }
 
-#[derive(Drop)]
-pub(super) enum Count {
-    Written(u16),
-    From(Argument),
+fn is_variable(tokens: &Tokens, index: usize) -> bool {
+    tokens.is_dollar(index.saturating_sub(1))
 }
 
-#[derive(Drop)]
-pub(super) struct Hole {
-    pub(super) argument: Argument,
-    /// The fill, and a variant of `fmt::Alignment`.
-    pub(super) alignment: Option<(char, &'static str)>,
-    pub(super) has_plus: bool,
-    pub(super) is_alternate: bool,
-    pub(super) has_zero: bool,
-    pub(super) width: Option<Count>,
-    pub(super) precision: Option<Count>,
-    /// The methods of `fmt::Arguments` that show the argument.
-    pub(super) method: &'static str,
+/// Whether this token ends a `macro_rules! name` or a `macro_rules! $name`.
+fn names_definition(tokens: &Tokens, index: usize) -> bool {
+    let distance = if is_variable(tokens, index) { 3 } else { 2 };
+    tokens.spelling(index.saturating_sub(distance)) == "macro_rules"
 }
 
-impl Hole {
-    /// Whether an argument gives its width or precision.
-    pub(super) fn reads_count(&self) -> bool {
-        matches!(self.width, Some(Count::From(_))) || matches!(self.precision, Some(Count::From(_)))
-    }
-
-    fn names(&self) -> [Option<&str>; 3] {
-        [
-            name_of(&self.argument),
-            name_in(&self.width),
-            name_in(&self.precision),
-        ]
-    }
+fn may_have_any(text: &str) -> bool {
+    text.contains('/') && (text.contains("///") || text.contains("//!") || text.contains("/*"))
 }
 
-fn name_of(argument: &Argument) -> Option<&str> {
-    match argument {
-        Argument::Name(name) => Some(name.as_str()),
-        Argument::Position(_) => None,
+/// Adds the tokens for the doc comments that lie between two tokens. Each is placed at its comment.
+fn add_attributes(text: &str, from: usize, to: usize, list: &mut Vec<Placed>) -> Result<(), Error> {
+    let mut rest = text.get(from..to).ok_or(Error::UnsupportedInput)?;
+    loop {
+        rest = rest.trim_start();
+        if !rest.starts_with("/") {
+            return Ok(());
+        }
+
+        let len = syntax::unit_len(rest.as_bytes());
+        if let Some(attribute) = &attribute_for(rest.get(..len).ok_or(Error::UnsupportedInput)?) {
+            for (_, token) in read(Input::source(attribute))? {
+                list.push((to.saturating_sub(rest.len()), token));
+            }
+        }
+        rest = rest.get(len..).ok_or(Error::UnsupportedInput)?;
     }
 }
 
-fn name_in(count: &Option<Count>) -> Option<&str> {
-    match count {
-        Some(Count::From(argument)) => name_of(argument),
-        _ => None,
-    }
-}
-
-pub(super) fn read(text: &str, is_in_rs: bool) -> Result<Template, Error> {
-    let mut reader = Reader {
-        rest: text,
-        is_in_rs,
-        next_position: 0,
+/// It is `None` for a plain comment, such as one that starts with `////` or `/***`.
+fn attribute_for(comment: &str) -> Option<String> {
+    let (opener, rest) = (comment.get(..3)?, comment.get(3..)?);
+    let pound = match opener {
+        "//!" | "/*!" => "#!",
+        "///" if !rest.starts_with("/") => "#",
+        "/**" if !rest.starts_with("*") => "#",
+        _ => return None,
     };
-    let (start, mut holes) = (reader.text()?, Vec::new());
-    while reader.eat("{") {
-        holes.push((reader.hole()?, reader.text()?));
-    }
-    Ok(Template { start, holes })
-}
-
-#[derive(Clone, Copy)]
-struct Reader<'a> {
-    rest: &'a str,
-    is_in_rs: bool,
-    /// The argument of the next `{}`.
-    next_position: usize,
-}
-
-impl<'a> Reader<'a> {
-    /// Reads up to the next hole.
-    fn text(&mut self) -> Result<String, Error> {
-        let mut text = String::new();
-        loop {
-            if self.eat("{{") {
-                text.push('{');
-            } else if self.eat("}}") {
-                text.push('}');
-            } else if self.rest.starts_with("{") {
-                return Ok(text);
-            } else {
-                match self.next() {
-                    Some('}') => return Err(Error::MalformedFormat),
-                    Some(character) => text.push(character),
-                    None => return Ok(text),
-                }
-            }
-        }
-    }
-
-    /// Reads what follows a `{`.
-    fn hole(&mut self) -> Result<Hole, Error> {
-        let written = self.argument()?;
-        self.rest = self.rest.trim_start();
-        let has_options = self.eat(":");
-        if !has_options && !self.rest.starts_with("}") {
-            return Err(Error::MalformedFormat);
-        }
-
-        let alignment = if has_options { self.alignment() } else { None };
-        let has_plus = !self.eat("-") && self.eat("+");
-        let is_alternate = self.eat("#");
-        let has_zero = !self.rest.starts_with("0$") && self.eat("0");
-        let width = self.count()?;
-        let precision = if self.eat(".*") {
-            Some(Count::From(self.next_argument()))
-        } else if self.eat(".") {
-            self.count()?
-        } else {
-            None
-        };
-        let method = self.method()?;
-
-        self.rest = self.rest.trim_start();
-        if !self.eat("}") {
-            return Err(Error::MalformedFormat);
-        }
-        let argument = match written {
-            Some(argument) => argument,
-            None => self.next_argument(),
-        };
-        Ok(Hole {
-            argument,
-            alignment,
-            has_plus,
-            is_alternate,
-            has_zero,
-            width,
-            precision,
-            method,
-        })
-    }
-
-    fn argument(&mut self) -> Result<Option<Argument>, Error> {
-        if let Some(position) = self.number()? {
-            return Ok(Some(Argument::Position(position as usize)));
-        }
-        match self.word() {
-            "" => Ok(None),
-            "_" => Err(Error::MalformedFormat),
-            name => Ok(Some(Argument::Name(spelled(name, self.is_in_rs)))),
-        }
-    }
-
-    fn next_argument(&mut self) -> Argument {
-        let position = self.next_position;
-        self.next_position = position.saturating_add(1);
-        Argument::Position(position)
-    }
-
-    fn alignment(&mut self) -> Option<(char, &'static str)> {
-        let mut ahead = *self;
-        let fill = ahead.next()?;
-        if let Some(side) = ahead.side() {
-            *self = ahead;
-            return Some((fill, side));
-        }
-        Some((' ', self.side()?))
-    }
-
-    fn side(&mut self) -> Option<&'static str> {
-        if self.eat("<") {
-            Some("Left")
-        } else if self.eat("^") {
-            Some("Center")
-        } else if self.eat(">") {
-            Some("Right")
-        } else {
-            None
-        }
-    }
-
-    /// `8`, `1$` or `name$`.
-    fn count(&mut self) -> Result<Option<Count>, Error> {
-        let mut ahead = *self;
-        if let Some(argument) = ahead.argument()?
-            && ahead.eat("$")
-        {
-            *self = ahead;
-            return Ok(Some(Count::From(argument)));
-        }
-        Ok(match self.number()? {
-            Some(count) => Some(Count::Written(count)),
-            None => None,
-        })
-    }
-
-    fn method(&mut self) -> Result<&'static str, Error> {
-        let word = self.word();
-        Ok(match (word, self.eat("?")) {
-            ("", false) => "display",
-            ("", true) => "debug",
-            ("b", false) => "binary",
-            ("o", false) => "octal",
-            ("x", false) => "lower_hex",
-            ("X", false) => "upper_hex",
-            ("x", true) => "in_lower_hex().debug",
-            ("X", true) => "in_upper_hex().debug",
-            ("e", false) => "lower_exp",
-            ("E", false) => "upper_exp",
-            ("p", false) => "pointer",
-            _ => return Err(Error::MalformedFormat),
-        })
-    }
-
-    fn number(&mut self) -> Result<Option<u16>, Error> {
-        let length = self
-            .rest
-            .bytes()
-            .take_while(|it| it.is_ascii_digit())
-            .count();
-        match self.take(length) {
-            "" => Ok(None),
-            digits => Ok(Some(digits.parse().map_err(|_| Error::MalformedFormat)?)),
-        }
-    }
-
-    fn word(&mut self) -> &'a str {
-        let length = self
-            .rest
-            .bytes()
-            .take_while(|it| it.is_ascii_alphanumeric() || *it == b'_')
-            .count();
-        self.take(length)
-    }
-
-    fn next(&mut self) -> Option<char> {
-        let first = self.rest.chars().next()?;
-        self.take(first.len_utf8());
-        Some(first)
-    }
-
-    fn eat(&mut self, prefix: &str) -> bool {
-        let is_next = self.rest.starts_with(prefix);
-        if is_next {
-            self.take(prefix.len());
-        }
-        is_next
-    }
-
-    fn take(&mut self, length: usize) -> &'a str {
-        let taken = self.rest.get(..length).unwrap_or("");
-        self.rest = self.rest.get(length..).unwrap_or("");
-        taken
-    }
-}
-
-/// `{type}` stands for `r#type`.
-fn spelled(name: &str, is_in_rs: bool) -> String {
-    let raw = format!("r#{name}");
-    let is_name = is_in_rs && syntax::first_token(name.as_bytes()).0.is_name_in_rs(name);
-    if !is_name && syntax::first_token(raw.as_bytes()).1 == raw.len() {
-        raw
+    let inside = if opener.starts_with("//") {
+        rest.strip_suffix("\r").unwrap_or(rest)
     } else {
-        String::from(name)
+        rest.strip_suffix("*/")?
+    };
+
+    let (text, hashes) = (inside.replace("\r\n", "\n"), hashes_for(inside));
+    Some(format!("{pound}[doc = r{hashes}\"{text}\"{hashes}] "))
+}
+
+/// The fewest with which a raw string can hold this text.
+fn hashes_for(text: &str) -> String {
+    let (mut hashes, mut needed) = (String::new(), 0usize);
+    for &byte in text.as_bytes() {
+        needed = match byte {
+            b'"' => 1,
+            b'#' if needed > 0 => needed.saturating_add(1),
+            _ => 0,
+        };
+        if needed > hashes.len() {
+            hashes.push('#');
+        }
     }
+    hashes
 }

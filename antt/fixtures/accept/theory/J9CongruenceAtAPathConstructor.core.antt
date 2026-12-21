@@ -1,15 +1,12 @@
 -- expect: accept
--- theory: J9.q
+-- theory: J9.q, H4.1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: equals for equals. Off its faces a path constructor does not compute
--- (theory-data.md, N3, N4). On the right its two fields are respelled, and its dimension is equal
--- by a hypothesis.
+-- docs/kernel/theory.md, J9: equals for equals. Along a variable line coe does not compute. On the
+-- right its start is 0 by a hypothesis (C4), and its line and its argument are respelled. P is a
+-- loop of types, so x is in the line at 0 and at 1.
 
-data Tr (A : Type 0) : Type 0 where
-  inc : A → Tr A
-  sq : (x y : Tr A) → (i : 𝕀) → Tr A [i = 0 ↦ x | i = 1 ↦ y]
-
-row : (A : Type 0) (x y : Tr A) (i j : 𝕀) → [i = j] →
-  Path (Tr A) (sq A x y i) (sq A (the (Tr A) x) (the (Tr A) y) j)
-row = λ A x y (i j : 𝕀). λ [i = j]. ⟨_⟩ sq A x y i
+row : (X : Type 0) (P : Path (Type 0) X X) (x : X) (i j : 𝕀) → [i = 0] →
+  Path (P @ j) (coe 0 j (k. P @ k) x)
+    (coe i j (k. (the (Path (Type 0) X X) P) @ k) (the X x))
+row = λ X P x (i j : 𝕀). λ [i = 0]. ⟨_⟩ coe 0 j (k. P @ k) x

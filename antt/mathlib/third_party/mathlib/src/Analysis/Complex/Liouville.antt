@@ -1,371 +1,451 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2022 Vincent Beffara. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Vincent Beffara
 -- Modified by Anthropic, 2026-12-13
 --
--- # Liouville's theorem
+-- # Locally uniform limits of holomorphic functions
 --
--- In this file we prove Liouville's theorem: if `f : E → F` is complex differentiable on the whole
--- space and its range is bounded, then the function is a constant. Various versions of this theorem
--- are formalized in `Differentiable.apply_eq_apply_of_IsBounded`,
--- `Differentiable.exists_const_forall_eq_of_IsBounded`, and
--- `Differentiable.exists_eq-const_of_IsBounded`.
+-- This file gathers some results about locally uniform limits of holomorphic functions on an open
+-- subset of the complex plane.
 --
--- The proof is based on the Cauchy integral formula for the derivative of an analytic function.
+-- ## Main results
+--
+-- * `TendstoLocallyUniformlyOn.differentiable_on`: A locally uniform limit of holomorphic functions
+--   is holomorphic.
+-- * `TendstoLocallyUniformlyOn.deriv`: Locally uniform convergence implies locally uniform
+--   convergence of the derivatives to the derivative of the limit.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
+from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-to_mul_div_cancel_class
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+from mathlib.Analysis.Calculus.Deriv.Add use deriv-fun-sum
 from mathlib.Analysis.Calculus.Deriv.Basic use deriv
-use mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt
-use mathlib.Analysis.Calculus.Deriv.Comp.HasFDerivAt
-from mathlib.Analysis.Calculus.DiffContOnCl use DiffContOnCl
-from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable
-use mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap
-from mathlib.Analysis.Calculus.IteratedDeriv.Defs use iterated_deriv, iterated_deriv-one
-from mathlib.Analysis.Calculus.MeanValue use is_const_of_deriv-eq-zero
+use mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableOn, DifferentiableOnᵖ
+from mathlib.Analysis.Calculus.LogDeriv use log_deriv
 from mathlib.Analysis.Complex.Basic use
-    Complex-densely_normed_field, Complex-normed_field, Complex-rc_like, NormedSpace-complex_to_real
+    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field,
+    Complex-proper_space, Complex-rc_like
 from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
-from mathlib.Analysis.Normed.Group.Bounded use IsBounded-iff_forall_norm-le
-from mathlib.Analysis.Normed.Group.Completion use
-    UniformSpace-Completion-has_norm, UniformSpace-Completion-normed_add_comm_group
-from mathlib.Analysis.Normed.Module.Completion use UniformSpace-Completion-normed_space
+from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+use mathlib.Analysis.Normed.Module.RcLike.Real.NormedSpace
 from mathlib.Analysis.Normed.MulAction use norm-smul
-use mathlib.Analysis.RcLike.Basic.RcLike
+from mathlib.Analysis.Normed.Order.Lattice use
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
 from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-use mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real.Cut use Real-coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Data.Finset.Basic use Finset-is_directed_subset
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Defs.Set
+use mathlib.Data.Set.Operations.EqOn
 from mathlib.MeasureTheory.Integral.CircleIntegral use
-    circle_integral-norm-two-pi-i-inv-smul-integral-le_of_norm-le-const, ∮
+    circle_integral-integral-sub, circle_integral-norm-integral-le_of_norm-le-const, ∮
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Extr use IsMaxFilterᵖ, IsMaxOnᵖ
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-nat_is_scalar_tower, AddCommMonoid-to_add_comm_semigroup,
-    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoid-to_nsmul, AddMonoidWithOne-to_add_monoid, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_group, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring,
+    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
+    DivInvMonoid-to_div, DivisionCommMonoid-to_division_monoid, DivisionRing-to_ring,
     DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, GroupWithZero-to_monoid_with_zero,
-    Int-has_nat_cast, InvOneClass-to_inv, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedRing-to_pos_mul_mono, IsScalarTower-left, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered,
-    Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Monoid-to_mul_one_class,
-    Monoid-to_npow, Monoid-to_semigroup, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action,
-    MulActionWithZero-to_smul_with_zero, MulOne-to_mul, MulOneClass-to_mul_one,
+    FloorRing-to_floor_semiring, FloorSemiring-char_zero, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, Module-to_distrib_mul_action, Monoid-to_npow,
     MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    MulZeroOneClass-to_mul_zero_class, NPow-to_pow, NSMul-to_smul, Nat-has_add, Nat-monoid,
-    Nat-ne_zero_succ, Nat-semiring, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring, Ring-to_add_group_with_one,
-    Ring-to_semiring, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    div-div_cancel₀, div-eq-inv-mul, div-eq-zero_iff, div-le-div_iff_of_pos_right, div-pos, inv-div,
-    mul-eq-zero, mul-le-mul_iff_right₀, mul_comm, nsmul-eq-mul, one-div, one-mul, one-smul, pow-one,
-    pow-pos, smul_assoc, sub-add_cancel, zero-add, zero-lt-one, zero-smul, ℕ↑, #◌
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
+    Nat-ne_zero_succ, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-has_sub, PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    Real-floor_ring, Ring-to_add_comm_group, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, div-le-div₀, div-lt-div_iff_of_pos_right,
+    inv-mul-eq-div, is_reduced_of_no_zero_divisors, mul-div_cancel_right₀, mul-le-mul, mul-pos,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, smul-sub, sq-eq-zero_iff,
+    sq-pos_of_pos, #◌
 from mathlib.Prelude.Analysis use
-    Complex-char_zero, Complex-coded, Complex-div_inv_monoid, Complex-has_nat_cast, Complex-has_one,
-    Complex-non_unital_comm_ring, DenselyNormedField-to_nontrivially_normed_field,
-    InnerProductSpace-to_normed_space, NontriviallyNormedField-to_normed_field,
+    Complex-add_comm_group, Complex-add_group_with_one, Complex-coded, Complex-field,
+    Complex-has_add, Complex-has_inv, Complex-has_mul, Complex-has_nat_cast, Complex-has_sub,
+    Complex-has_zero, Complex-inner_product_space, Complex-non_unital_comm_ring, Complex-nontrivial,
+    Complex-semiring, DenselyNormedField-to_nontrivially_normed_field,
+    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
     NormMulClass-to_no_zero_divisors, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
-    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedAddGroup-to_norm, NormedAlgebra-id, NormedCommRing-to_normed_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_norm_mul_class,
-    NormedDivisionRing-to_norm_one_class, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_ring, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
-    PolynormableSpace-continuous_smul, RcLike-inner_product_space, Real-add_comm_monoid,
-    Real-comm_ring, Real-field, Real-has_inv, Real-has_le, Real-has_lt, Real-has_max, Real-has_mul,
-    Real-has_nat_cast, Real-has_one, Real-is_ordered_add_monoid, Real-is_ordered_ring,
-    Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder,
-    Real-zero_le_one_class, RealNormedSpace-noncompact_space,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedCommRing-to_seminormed_ring,
-    is_normable_space, mem-sphere_iff_norm, norm-inv, norm-le-zero_iff, norm-pow,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-id,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
+    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedRing-to_non_unital_normed_ring, NormedSpace, NormedSpace-to_module,
+    NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul, RcLike-inner_product_space,
+    Real-add_comm_monoid, Real-div_inv_monoid, Real-field, Real-has_inv, Real-has_le, Real-has_lt,
+    Real-has_mul, Real-has_nat_cast, Real-has_one, Real-has_zero, Real-is_ordered_add_monoid,
+    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-monoid,
+    Real-monoid_with_zero, Real-normed_add_comm_group, Real-partial_order, Real-preorder,
+    Real-rc_like, Real-ring, Real-semiring, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, continuous-norm, dist-eq-norm, is_normable_space,
+    is_rc_like_normed_field, mem-sphere_iff_norm, norm-inv, norm-pow, norm-zero, norm_nonneg,
     polynormable_space_of_is_normable_space, ℂ, ℝ, ‖◌‖, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, SameCode-refl, U-coded, ap, fun_ext, le_of_eq_of_le, obtain,
-    or_elim, or_inr, subst, sym, via, Π_coded, Π_encodes, ℕ, ℚ_coded, ∃, ∥∥₁_map, ≡_encodes, ≡_mere,
-    ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⊔◌
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded, Unit-encodes, Unit-mere,
+    VAdd-coded, Zero-coded, ap, dec, enc, fun_ext, in_all₃, obtain, or_elim, out_and, subst, via,
+    ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃,
+    ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌>◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
     ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, LinearOrder-to_partial_order, Nat-at_least_two_hadd,
-    Nontrivial, PartialOrder-to_preorder, Set-coded, Set-complete_atomic_boolean_algebra,
-    Set-has_le, Set-has_membership, le-max_left, le_of_forall_gt_imp_ge_of_dense, le_of_lt, le_refl,
-    le_trans, lt-max_iff, ne_of_gt
+    CompleteBooleanAlgebra-to_complete_lattice, DistribLattice-to_lattice, Finset, Finset-coded,
+    Finset-inhabited_finset, Finset-partial_order, Lattice-to_semilattice_inf,
+    Nat-at_least_two_hadd, PartialOrder-to_preorder, SemilatticeInf-to_partial_order, Set,
+    Set-coded, Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership,
+    distrib_lattice_of_linear_order, le_of_eq, le_of_lt, le_rfl, le_trans, lt_of_le_of_lt, ne_of_gt,
+    ne_of_lt, nonempty_of_inhabited, ◌∘◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousLinearMap-fun_like-coe, EMetricSpace-metrizable_space,
-    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
-    PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_uniform_space, Tendsto,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, ball,
-    cocompact, sphere, 𝓝◌
+    CompleteSpace, ContinuousOn, ContinuousOnᵖ, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, Eventuallyᵖ, Filter, Filter-at_top_ne_bot, Filter-has_bot,
+    IsCompact, IsOpen, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalAddGroup-to_continuous_sub, IsTopologicalRing-to_is_topological_semiring,
+    IsTopologicalSemiring-to_continuous_add, MetricSpace-to_emetric_space, NeBot,
+    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    Real-pseudo_metric_space, Tendsto, UniformSpace-to_topological_space, at_top, closed_ball,
+    closed_ici_topology, interior, interior-mem-nhds, interior-subset, locally_compact_of_proper,
+    nontrivial_topology_of_t0_space, sphere, ∀ᶠ, 𝓝◌
 from mathlib.SolverAdapter.Clearing use field_simp
 from mathlib.SolverAdapter.FieldSimp use in_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.Topology.Algebra.GroupCompletion use
-    UniformSpace-Completion-add_comm_group, UniformSpace-Completion-has_module
-use mathlib.Topology.Bornology.Basic.Bornology
-from mathlib.Topology.Compactness.Compact use ne_bot_cocompact_of_noncompact_space
-use mathlib.Topology.Compactness.Compact.Filter
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-from mathlib.Topology.UniformSpace.Completion use
-    UniformSpace-Completion-coded, UniformSpace-Completion-complete_space,
-    UniformSpace-Completion-uniform_space
+from mathlib.Topology.Algebra.Field use
+    IsTopologicalDivisionRing-to_continuous_inv₀, IsTopologicalDivisionRing-to_is_topological_ring
+use mathlib.Topology.Algebra.GroupWithZero.Tendsto
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵖ, HasSumᵘ, Summableᵘ, ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+from mathlib.Topology.Algebra.Module.ModuleTopology use
+    IsModuleTopology-to_continuous_smul, IsTopologicalSemiring-to_is_module_topology
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+from mathlib.Topology.MetricSpace.Thickening use cthickening
+from mathlib.Topology.Separation.GDelta use T6Space-to_t0_space
+from mathlib.Topology.UniformSpace.LocallyUniformConvergence use TendstoLocallyUniformlyOn
+from mathlib.Topology.UniformSpace.UniformConvergence use TendstoUniformlyOn
+from std.Logic use ◌≢◌
 pub mod Complex where
-  pub from mathlib.Basic.Complex.Basic.Complex use I, I-ne-zero, of_real-eq-zero
-mod DiffContOnCl where
-  pub from mathlib.Analysis.Calculus.DiffContOnCl.DiffContOnCl use differentiable_at
-  pub from mathlib.Analysis.Complex.CauchyIntegral.DiffContOnCl use
-      circle_integral-one-div-sub-center-pow-smul
-pub mod Differentiable where
-  pub from mathlib.Analysis.Calculus.DiffContOnCl.Differentiable use
-      comp-DiffContOnCl, diff_cont_on_cl
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.Differentiable use add-const
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use continuous, id
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.Differentiable use comp
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.Differentiable use smul-const
-mod Function where
-  pub from mathlib.Core.Core.Function use const_apply
-  unfoldable pub from mathlib.Core.Prelude.Function use const
+  pub from mathlib.Analysis.Complex.Basic.Complex use normed_field
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-I, norm-mul, norm-of_nat, norm_real
+  pub from mathlib.Analysis.Complex.RemovableSingularity.Complex use
+      two-pi-I-inv-smul-circle_integral-sub-sq-inv-smul_of_differentiable
+  pub from mathlib.Basic.Complex.Basic.Complex use I, coded
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use fun-pow
+  pub from mathlib.Topology.Continuous.Continuous use const, id'
+  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn, continuous_on
+mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Integral.CircleIntegral.ContinuousOn use circle_integrable
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use sub
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousOn use inv₀
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use fun-smul
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use mono
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableOn use fun-sum
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use
+      continuous_on, differentiable_at, mono
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
+
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use principal
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
+
 mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use image
-  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Bounded.Metric use exists_IsBounded-image_of_Tendsto
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-ball, mem-ball_self
-mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-pos'
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero, factorial-pos
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use union-subset-union
-  pub from mathlib.Data.Set.Image.Set use
-      image-union, image-univ, image_mono, range-comp-subset-range
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self, range
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use union-compl_self
-mod Tendsto where
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique_of_forall
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use differentiable_at
+  pub from mathlib.Analysis.Calculus.UniformLimitsDeriv.HasDerivAt use
+      of_Tendsto_locally_uniformly_on'
 
-mod UniformSpace where
-  pub mod Completion where
-    pub from mathlib.Analysis.Normed.Group.Completion.UniformSpace.Completion use norm-coe
-    unfoldable pub from mathlib.Topology.Algebra.GroupCompletion.UniformSpace.Completion use
-        to_compl
-    unfoldable pub from mathlib.Topology.Algebra.LinearMapCompletion.UniformSpace.Completion use
-        to_compl_l
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.LocallyCompact.IsCompact use basis-nhds
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use sphere
+  pub from mathlib.Topology.MetricSpace.Thickening.IsCompact use
+      cthickening, exists_cthickening-subset-IsOpen
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMaxOn
+
+mod IsOpen where
+  pub from mathlib.Topology.Closure.IsOpen use interior
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Basic.Metric use TendstoUniformlyOn-iff
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      mem-ball_self, sphere-subset-closed_ball
+  pub from mathlib.Topology.MetricSpace.Thickening.Metric use closed_ball-subset-cthickening
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use abs-pi, pi-pos
+  pub from mathlib.Basic.Real.Basic.Real use field, has_lt
+
+pub mod TendstoLocallyUniformlyOn where
+  pub from mathlib.Topology.UniformSpace.LocallyUniformConvergence.TendstoLocallyUniformlyOn use
+      Tendsto-at, iff_forall_IsCompact, mono
+
+pub mod TendstoUniformlyOn where
+  pub from mathlib.Analysis.Normed.Group.FunctionSeries.TendstoUniformlyOn use tsum
+  pub from mathlib.Topology.UniformSpace.LocallyUniformConvergence.TendstoUniformlyOn use
+      tendsto_locally_uniformly_on
+  pub from mathlib.Topology.UniformSpace.UniformApproximation.TendstoUniformlyOn use continuous_on
+  pub from mathlib.Topology.UniformSpace.UniformConvergence.TendstoUniformlyOn use
+      congr, congr_right, fold
+
+mod Root where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic use deriv
 
 pub mod Complex where
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℂ F⦄
-      ⦃cplF : CompleteSpace F⦄ {c : ℂ} {R C : ℝ} {f : ℂ → F} where
-    -- **Cauchy's estimate for derivatives**: If `f` is complex differentiable on an open disc of
-    -- radius `R > 𝟘`, is continuous on its closure, and its values on the boundary circle of this
-    -- disc are bounded from above by `C`, then the norm of its `n`-th derivative at the center is
-    -- at most `n ! * C / R ^ n`.
-    pub norm-iterated_deriv-le_of_forall_mem-sphere-norm-le :
-        (n : ℕ) (hR : 𝟘 < R) (hf : DiffContOnCl ℂ f (ball c R))
-        (hC : (z : ℂ) → z ∈ sphere c R → ‖ f z ‖ ≤ C)
-        → ‖ iterated_deriv n f c ‖ ≤ ℕ↑ (n !) * C / R ^ n
-    norm-iterated_deriv-le_of_forall_mem-sphere-norm-le n hR hf hC =
-        subst (λ y. y ≤ ℕ↑ (n !) * C / R ^ n) (sym e1)
-          (subst (λ y. ℕ↑ (n !) * ‖ X ‖ ≤ y) fin ((mul-le-mul_iff_right₀ pos).1 bound))
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ where
+    -- A circle integral which coincides with `deriv f z` whenever one can apply the Cauchy formula
+    -- for the derivative. It is useful in the proof that locally uniform limits of holomorphic
+    -- functions are holomorphic, because it depends continuously on `f` for the uniform topology.
+    unfoldable pub cderiv : (r : ℝ) (f : ℂ → E) (z : ℂ) → E
+    cderiv r f z = (# 2 * ↑ℂ π * I) ⁻¹ • ∮ z r λ w. ((w - z) ^ₙ 2) ⁻¹ • f w
+
+    pub cderiv-eq-deriv :
+        ⦃cplE : CompleteSpace E⦄ {U : Set ℂ} {z : ℂ} {r : ℝ} {f : ℂ → E} (hU : IsOpen U)
+        (hf : DifferentiableOn ℂ f U) (hr : 𝟘 < r) (hzr : closed_ball z r ⊆ U)
+        → cderiv r f z ≡ deriv f z
+    unfolding cderiv
+    cderiv-eq-deriv hU hf hr hzr =
+        two-pi-I-inv-smul-circle_integral-sub-sq-inv-smul_of_differentiable hU hzr hf
+          (Metric.mem-ball_self hr)
+
+    pub norm-cderiv-le :
+        {z : ℂ} {M r : ℝ} {f : ℂ → E} (hr : 𝟘 < r) (hf : (w : ℂ) → w ∈ sphere z r → ‖ f w ‖ ≤ M)
+        → ‖ cderiv r f z ‖ ≤ M / r
+    unfolding cderiv
+    norm-cderiv-le {z} {M} {r} {f} hr hf =
+        rw (norm-smul ((# 2 * ↑ℂ π * I) ⁻¹) (∮ z r λ w. ((w - z) ^ₙ 2) ⁻¹ • f w)) (
+          le_trans
+            (mul-le-mul le_rfl h2 (norm_nonneg (∮ z r λ w. ((w - z) ^ₙ 2) ⁻¹ • f w))
+              (norm_nonneg ((# 2 * ↑ℂ π * I) ⁻¹)))
+            (le_of_eq e))
       where
-        B : ℂ
-        B = # 2 * ↑ℂ π * I
+        hM : 𝟘 ≤ M
+        hM =
+            obtain (Set.Nonempty.unfold (NormedSpace.sphere-Nonempty.1 (le_of_lt hr)))
+              λ w hw. le_trans (norm_nonneg (f w)) (hf w hw)
 
-        Ig : F
-        Ig = ∮ c R λ z. (𝟙 / (z - c) ^ (n + 1)) • f z
+        h1 : (w : ℂ) → w ∈ sphere z r → ‖ ((w - z) ^ₙ 2) ⁻¹ • f w ‖ ≤ M / r ^ₙ 2
+        h1 w hw =
+            rw (norm-smul (((w - z) ^ₙ 2) ⁻¹) (f w), norm-inv ((w - z) ^ₙ 2), norm-pow (w - z) 2,
+                mem-sphere_iff_norm.0 hw, inv-mul-eq-div (r ^ₙ 2) ‖ f w ‖)
+              (div-le-div₀ hM (hf w hw) (sq-pos_of_pos hr) le_rfl)
 
-        X : F
-        X = (# 2 * ↑ℂ π * I) ⁻¹ • ∮ c R λ z. (𝟙 / (z - c) ^ (n + 1)) • f z
+        h2 : ‖ ∮ z r (λ w. ((w - z) ^ₙ 2) ⁻¹ • f w) ‖ ≤ # 2 * π * r * (M / r ^ₙ 2)
+        h2 = circle_integral-norm-integral-le_of_norm-le-const {E = E} (le_of_lt hr) h1
 
-        ha : # 2 * ↑ℂ π * I / ℕ↑ (n !) ≢ 𝟘
-        ha e =
-            or_elim (div-eq-zero_iff.0 e)
-              (λ e1.
-                or_elim (mul-eq-zero.0 e1)
-                  (λ e2.
-                    or_elim (mul-eq-zero.0 e2) (OfNat.of_nat-ne-zero 2)
-                      λ e3. Real.pi-ne-zero (of_real-eq-zero.0 e3))
-                  I-ne-zero)
-              λ e1. Nat.factorial-ne-zero n (Nat.cast-eq-zero.0 e1)
+        nc : ‖ (# 2 * ↑ℂ π * I) ⁻¹ ‖ ≡ (# 2 * π * 𝟙) ⁻¹
+        nc = rw (norm-inv (# 2 * ↑ℂ π * I), norm-mul (# 2 * ↑ℂ π) I, norm-mul (# 2) (↑ℂ π),
+            norm-of_nat 2, norm_real π, Real.norm-eq-abs π, Real.abs-pi, norm-I)
 
-        cf : (B / ℕ↑ (n !)) ⁻¹ ≡ n ! • B ⁻¹
-        cf =
-            inv-div B (ℕ↑ (n !))
-            ∙ div-eq-inv-mul (ℕ↑ (n !)) B
-            ∙ mul_comm (B ⁻¹) (ℕ↑ (n !))
-            ∙ sym (nsmul-eq-mul (n !) (B ⁻¹))
+        e : ‖ (# 2 * ↑ℂ π * I) ⁻¹ ‖ * (# 2 * π * r * (M / r ^ₙ 2)) ≡ M / r
+        e = rw nc (
+            field_simp (in_field ℝ ⨾ (ne_of_gt Real.pi-pos) ⨾ (ne_of_gt hr)) (reify terms) found tt)
 
-        hq : iterated_deriv n f c ≡ n ! • X
-        hq =
-            sym (inv-smul-smul₀ ha (iterated_deriv n f c))
-            ∙ ap (λ x. (B / ℕ↑ (n !)) ⁻¹ • x)
-                (sym (DiffContOnCl.circle_integral-one-div-sub-center-pow-smul hR n hf))
-            ∙ ap (λ y. y • Ig) cf
-            ∙ smul_assoc (n !) (B ⁻¹) Ig
+    pub cderiv-sub :
+        {z : ℂ} {r : ℝ} {f g : ℂ → E} (hr : 𝟘 < r) (hf : ContinuousOn f (sphere z r))
+        (hg : ContinuousOn g (sphere z r))
+        → cderiv r (f - g) z ≡ cderiv r f z - cderiv r g z
+    unfolding cderiv
+    cderiv-sub {z} {r} hr hf hg =
+        let h1 : ContinuousOn (λ w. ((w - z) ^ₙ 2) ⁻¹) (sphere z r) =
+          ContinuousOn.inv₀
+            (Continuous.continuous_on {s = sphere z r} (
+              Continuous.fun-pow
+                (Continuous.fun-sub {g = λ (_ : ℂ). z} Continuous.id' Continuous.const) 2))
+            λ _ hw h.
+              ne_of_lt hr
+                (rw (sq-eq-zero_iff.0 h, norm-zero {E = ℂ}) at (simp mem-sphere_iff_norm at hw)) in
+        rw (← smul-sub {M = ℂ} {A = E} _) (
+          ap (◌•◌ {M = ℂ} _) (
+            simp (smul-sub {M = ℂ} {A = E} _) (
+              circle_integral-integral-sub
+                (ContinuousOn.circle_integrable (le_of_lt hr) (ContinuousOn.fun-smul h1 hf))
+                (ContinuousOn.circle_integrable (le_of_lt hr) (ContinuousOn.fun-smul h1 hg)))))
 
-        e1 : ‖ iterated_deriv n f c ‖ ≡ ℕ↑ (n !) * ‖ X ‖
-        e1 = ap (λ x. ‖ x ‖) hq ∙ RcLike.norm-nsmul ℂ (n !) X ∙ nsmul-eq-mul (n !) ‖ X ‖
+    pub norm-cderiv-lt :
+        {z : ℂ} {M r : ℝ} {f : ℂ → E} (hr : 𝟘 < r) (hfM : (w : ℂ) → w ∈ sphere z r → ‖ f w ‖ < M)
+        (hf : ContinuousOn f (sphere z r))
+        → ‖ cderiv r f z ‖ < M / r
+    unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    norm-cderiv-lt {z} {r} {f} hr hfM hf =
+        obtain
+          (IsCompact.exists_IsMaxOn (IsCompact.sphere z r)
+            (NormedSpace.sphere-Nonempty.1 (le_of_lt hr))
+            (Continuous.comp-ContinuousOn continuous-norm hf))
+          λ x hxx.
+            lt_of_le_of_lt (norm-cderiv-le {f = f} hr λ w hw. dec (hxx.1 ⬝ w ⬝ enc hw))
+              ((div-lt-div_iff_of_pos_right hr).1 (hfM x hxx.0))
 
-        hp : (z : ℂ) → z ∈ sphere c R → ‖ (𝟙 / (z - c) ^ (n + 1)) • f z ‖ ≤ C / R ^ (n + 1)
-        hp z hz =
-            rw (norm-smul (𝟙 / (z - c) ^ (n + 1)) (f z), one-div ((z - c) ^ (n + 1)),
-                norm-inv ((z - c) ^ (n + 1)), norm-pow (z - c) (n + 1), mem-sphere_iff_norm.0 hz,
-                ← div-eq-inv-mul ‖ f z ‖ (R ^ (n + 1)))
-              ((div-le-div_iff_of_pos_right (pow-pos hR (n + 1))).1 (hC z hz))
+    pub norm-cderiv-sub-lt :
+        {z : ℂ} {M r : ℝ} {f g : ℂ → E} (hr : 𝟘 < r)
+        (hfg : (w : ℂ) → w ∈ sphere z r → ‖ f w - g w ‖ < M) (hf : ContinuousOn f (sphere z r))
+        (hg : ContinuousOn g (sphere z r))
+        → ‖ cderiv r f z - cderiv r g z ‖ < M / r
+    norm-cderiv-sub-lt hr hfg hf hg =
+        rw (← cderiv-sub hr hf hg) (norm-cderiv-lt hr hfg (ContinuousOn.sub hf hg))
 
-        bound : ‖ X ‖ ≤ R * (C / R ^ (n + 1))
-        bound =
-            circle_integral-norm-two-pi-i-inv-smul-integral-le_of_norm-le-const {E = F}
-              (le_of_lt hR) hp
+pub mod TendstoUniformlyOn where
+  pub cderiv {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℂ E⦄ {K : Set ℂ} {δ : ℝ} {φ : Filter ι} {F : ι → ℂ → E} {f : ℂ → E}
+      (hF : TendstoUniformlyOn F f φ (cthickening δ K)) (hδ : 𝟘 < δ)
+      (hFn : ∀ᶠ φ λ n. ContinuousOnᵖ (F n) (cthickening δ K))
+      → TendstoUniformlyOn (Complex.cderiv δ ∘ F) (Complex.cderiv δ f) φ K
+  unfolding Set ◌≤ᵖ◌
+  cderiv {E} {K} {δ} {φ} {F} {f} hF hδ hFn =
+      or_elim (Filter.eq-or-NeBot φ) (λ e. rw e (fold λ _ _. Eventually.bot))
+        λ hne.
+          let e1 : ContinuousOn f (cthickening δ K) =
+            continuous_on hF (Eventually.frequently ⦃nef = hne⦄ hFn) in
+          (Metric.TendstoUniformlyOn-iff).1 λ ε hε. Eventually.mp hFn (
+            Eventually.mono ((Metric.TendstoUniformlyOn-iff).0 hF (ε * δ) (mul-pos hε hδ)) λ n h.
+              in_all₃ λ h' z hz.
+                let c : sphere z δ ⊆ cthickening δ K =
+                  le_trans {α = Set ℂ} (Metric.sphere-subset-closed_ball {x = z} {ε = δ})
+                    (Metric.closed_ball-subset-cthickening (dec hz) δ) in
+                rw (dist-eq-norm (Complex.cderiv δ f z)) (
+                  via
+                    (Complex.norm-cderiv-sub-lt {M = ε * δ} {f = f} {g = F n} hδ
+                      (λ w hw.
+                        via (h ⬝ w ⬝ Set.Subset.unfold c w hw) (simp (dist-eq-norm {E = E} _)))
+                      (ContinuousOn.mono e1 c) (ContinuousOn.mono h' c))
+                    (simp (mul-div_cancel_right₀ _ (Ne.symm (ne_of_lt hδ))))))
 
-        pos : 𝟘 < ℕ↑ {R = ℝ} (n !)
-        pos = (Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 (Nat.factorial-pos n)
+pub mod Complex where
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℂ E⦄ ⦃cplE : CompleteSpace E⦄ {U K : Set ℂ} {φ : Filter ι} {F : ι → ℂ → E}
+      {f : ℂ → E} (hf : TendstoLocallyUniformlyOn F f φ U)
+      (hF : ∀ᶠ φ λ n. DifferentiableOnᵖ ℂ (F n) U) where
+    pub TendstoUniformlyOn-deriv_of_cthickening-subset :
+        {δ : ℝ} (hδ : 𝟘 < δ) (hK : IsCompact K) (hU : IsOpen U) (hKU : cthickening δ K ⊆ U)
+        → TendstoUniformlyOn (deriv ∘ F) (cderiv δ f) φ K
+    TendstoUniformlyOn-deriv_of_cthickening-subset {δ} hδ hK hU hKU =
+        TendstoUniformlyOn.congr
+          (TendstoUniformlyOn.cderiv
+            ((TendstoLocallyUniformlyOn.iff_forall_IsCompact hU).0 hf (cthickening δ K) hKU
+              (IsCompact.cthickening hK))
+            hδ (Eventually.mono hF λ _ h. ContinuousOn.mono (DifferentiableOn.continuous_on h) hKU))
+          (Eventually.mono hF λ _ h. EqOn.fold λ _ hz.
+            cderiv-eq-deriv hU h hδ (le_trans (Metric.closed_ball-subset-cthickening hz δ) hKU))
 
-        fin : ℕ↑ (n !) * (R * (C / R ^ (n + 1))) ≡ ℕ↑ (n !) * C / R ^ n
-        fin = field_simp (in_field ℝ ⨾ (ne_of_gt hR)) (reify terms) found tt
+    pub exists_cthickening-TendstoUniformlyOn : (hK : IsCompact K) (hU : IsOpen U) (hKU : K ⊆ U)
+        → ∃ λ (δ : ℝ).
+          δ > 𝟘 × (cthickening δ K ⊆ U × TendstoUniformlyOn (deriv ∘ F) (cderiv δ f) φ K)
+    exists_cthickening-TendstoUniformlyOn hK hU hKU =
+        obtain (IsCompact.exists_cthickening-subset-IsOpen hK hU hKU) λ δ h.
+          ∣ (δ, (h.0, (h.1, TendstoUniformlyOn-deriv_of_cthickening-subset h.0 hK hU h.1))) ∣₁
 
-    norm-deriv-le_aux :
-        (hR : 𝟘 < R) (hf : DiffContOnCl ℂ f (ball c R))
-        (hC : (z : ℂ) → z ∈ sphere c R → ‖ f z ‖ ≤ C)
-        → ‖ deriv f c ‖ ≤ C / R
-    unfolding Nat.factorial
-    norm-deriv-le_aux hR hf hC =
-        let e : ℕ↑ (1 !) * C / ◌^◌ {β = ℕ} R 1 ≡ C / R =
-          rw (Nat.cast-one {R = ℝ}, one-mul C, pow-one R) in
-        subst (λ t. ‖ deriv f c ‖ ≤ t) e
-          (rw (iterated_deriv-one {f = f}) at
-            (norm-iterated_deriv-le_of_forall_mem-sphere-norm-le 1 hR hf hC))
+pub mod TendstoLocallyUniformlyOn where
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℂ E⦄ ⦃cplE : CompleteSpace E⦄ {U : Set ℂ} {φ : Filter ι} {F : ι → ℂ → E}
+      {f : ℂ → E} where
+    -- A locally uniform limit of holomorphic functions on an open domain of the complex plane is
+    -- holomorphic (the derivatives converge locally uniformly to that of the limit, which is proved
+    -- as `TendstoLocallyUniformlyOn.deriv`).
+    pub differentiable_on :
+        ⦃neφ : NeBot φ⦄ (hf : TendstoLocallyUniformlyOn F f φ U)
+        (hF : ∀ᶠ φ λ n. DifferentiableOnᵖ ℂ (F n) U) (hU : IsOpen U)
+        → DifferentiableOn ℂ f U
+    differentiable_on hf hF hU = DifferentiableOn.fold λ x hx.
+        obtain ((Filter.HasBasis.mem_iff (IsCompact.basis-nhds x)).0 (IsOpen.mem-nhds hU hx))
+          λ K (l, hKU).
+            let (hKx, hK) = out_and l in
+            obtain (Complex.exists_cthickening-TendstoUniformlyOn hf hF hK hU hKU) λ δ (_, (_, h1)).
+              let h2 : interior K ⊆ U = le_trans interior-subset hKU in
+              DifferentiableAt.differentiable_within_at (
+                DifferentiableOn.differentiable_at
+                  (DifferentiableOn.fold λ y hy. DifferentiableAt.differentiable_within_at (
+                    HasDerivAt.differentiable_at (
+                      HasDerivAt.of_Tendsto_locally_uniformly_on' IsOpen.interior
+                        (mono (TendstoUniformlyOn.tendsto_locally_uniformly_on h1) interior-subset)
+                        (Eventually.mono {f = φ} hF λ n h. DifferentiableOn.mono h h2)
+                        (λ z. Tendsto-at (mono hf h2)) hy)))
+                  (interior-mem-nhds.1 hKx))
 
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℂ F⦄ where
-    -- **Cauchy's estimate for the first order derivative**: If `f` is complex differentiable on an
-    -- open disc of radius `R > 𝟘`, is continuous on its closure, and its values on the boundary
-    -- circle of this disc are bounded from above by `C`, then the norm of its derivative at the
-    -- center is at most C / R. Note that this theorem does not require the completeness of the
-    -- codomain of `f`. In contrast, the completeness is needed for
-    -- `norm-iterated_deriv-le_of_forall_mem-sphere-norm-le`.
-    pub norm-deriv-le_of_forall_mem-sphere-norm-le :
-        {c : ℂ} {R C : ℝ} {f : ℂ → F} (hR : 𝟘 < R) (hd : DiffContOnCl ℂ f (ball c R))
-        (hC : (z : ℂ) → z ∈ sphere c R → ‖ f z ‖ ≤ C)
-        → ‖ deriv f c ‖ ≤ C / R
-    unfolding DFunLike.coe UniformSpace.Completion.to_compl UniformSpace.Completion.to_compl_l
-    norm-deriv-le_of_forall_mem-sphere-norm-le {c} {f} hR hd hC =
-        let e = UniformSpace.Completion.to_compl_l {α = F} {S = ℂ} in
-        let k =
-          norm-deriv-le_aux hR
-            (Differentiable.comp-DiffContOnCl (ContinuousLinearMap.differentiable e) hd)
-            λ z hz. le_of_eq_of_le (UniformSpace.Completion.norm-coe (f z)) (hC z hz) in
-        le_of_eq_of_le
-          (rw
-            (HasDerivAt.deriv (
-              HasFDerivAt.comp-HasDerivAt c (ContinuousLinearMap.has_fderiv_at e) (
-                DifferentiableAt.has_deriv_at (
-                  DiffContOnCl.differentiable_at hd Metric.IsOpen-ball (Metric.mem-ball_self hR)))))
-            (sym (UniformSpace.Completion.norm-coe (deriv f c))))
-          k
+    pub deriv :
+        (hf : TendstoLocallyUniformlyOn F f φ U) (hF : ∀ᶠ φ λ n. DifferentiableOnᵖ ℂ (F n) U)
+        (hU : IsOpen U)
+        → TendstoLocallyUniformlyOn (Root.deriv ∘ F) (Root.deriv f) φ U
+    deriv hf hF hU = (iff_forall_IsCompact hU).1 (
+        or_elim (Filter.eq-or-NeBot φ)
+          (λ e K _ _. rw e (TendstoUniformlyOn.fold λ _ _. Eventually.bot))
+          λ hne K hKU hK.
+            obtain (Complex.exists_cthickening-TendstoUniformlyOn hf hF hK hU hKU)
+              λ δ (hδ, (hK4, h')). TendstoUniformlyOn.congr_right h' (
+                EqOn.fold λ _ hz.
+                  Complex.cderiv-eq-deriv hU (differentiable_on ⦃neφ = hne⦄ hf hF hU) hδ
+                    (le_trans (Metric.closed_ball-subset-cthickening hz δ) hK4)))
 
-    -- An auxiliary lemma for Liouville's theorem `Differentiable.apply_eq_apply_of_IsBounded`.
-    pub liouville_theorem_aux :
-        {f : ℂ → F} (hf : Differentiable ℂ f) (hb : Bornology.IsBounded (Set.range f)) (z w : ℂ)
-        → f z ≡ f w
-    liouville_theorem_aux {f} hf hb z w =
-        is_const_of_deriv-eq-zero hf
-          (λ c. obtain (IsBounded-iff_forall_norm-le.0 hb) λ C hC.
-            let C₀ : 𝟘 < C ⊔ 𝟙 = lt-max_iff.1 (or_inr (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) in
-            norm-le-zero_iff.0 (
-              le_of_forall_gt_imp_ge_of_dense λ ε ε₀.
-                let h : ‖ deriv f c ‖ ≤ (C ⊔ 𝟙) / ((C ⊔ 𝟙) / ε) =
-                  norm-deriv-le_of_forall_mem-sphere-norm-le (div-pos C₀ ε₀)
-                    (Differentiable.diff_cont_on_cl hf)
-                    λ z _. le_trans (hC (f z) (Set.mem-range_self z)) (le-max_left C 𝟙) in
-                rw (div-div_cancel₀ (ne_of_gt C₀)) at h))
-          z w
+pub mod Complex where
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℂ E⦄ ⦃cplE : CompleteSpace E⦄ {U : Set ℂ} where
+    -- If the terms in the sum `∑' λ (i : ι). F i` are uniformly bounded on `U` by a
+    -- summable function, and each term in the sum is differentiable on `U`, then so is the sum.
+    pub DifferentiableOn-tsum_of_Summable-norm :
+        {F : ι → ℂ → E} {u : ι → ℝ} (hu : Summableᵘ u) (hf : (i : ι) → DifferentiableOn ℂ (F i) U)
+        (hU : IsOpen U) (hF_le : (i : ι) (w : ℂ) → w ∈ U → ‖ F i w ‖ ≤ u i)
+        → DifferentiableOn ℂ (λ w. ∑' λ (i : ι). F i w) U
+    DifferentiableOn-tsum_of_Summable-norm hu hf hU hF_le =
+        TendstoLocallyUniformlyOn.differentiable_on
+          (TendstoUniformlyOn.tendsto_locally_uniformly_on (TendstoUniformlyOn.tsum hu hF_le))
+          (Eventually.of_forall λ s. enc (DifferentiableOn.fun-sum {u = s} λ i _. hf i)) hU
 
-pub mod Differentiable where
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℂ F⦄ where
-    -- **Liouville's theorem**: a complex differentiable bounded function `f : E → F` is a constant.
-    pub apply_eq_apply_of_IsBounded :
-        {f : E → F} (hf : Differentiable ℂ f) (hb : Bornology.IsBounded (Set.range f)) (z w : E)
-        → f z ≡ f w
-    apply_eq_apply_of_IsBounded {f} hf hb z w =
-        let this =
-          Complex.liouville_theorem_aux (comp hf (add-const z (smul-const (id {E = ℂ}) (w - z))))
-            (Bornology.IsBounded.subset hb (Set.range-comp-subset-range (λ t. t • (w - z) + z) f)) 𝟘
-            𝟙 in
-        simp
-          (zero-smul ℂ {A = E} _, zero-add {M = E} _, one-smul ℂ {α = E} _, sub-add_cancel {G = E})
-          at this
+    -- If the terms in the sum `∑' λ (i : ι). F i` are uniformly bounded on `U` by a
+    -- summable function, then the sum of `deriv F i` at a point in `U` is the derivative of the
+    -- sum.
+    pub HasSum-deriv_of_Summable-norm :
+        {z : ℂ} {F : ι → ℂ → E} {u : ι → ℝ} (hu : Summableᵘ u)
+        (hf : (i : ι) → DifferentiableOn ℂ (F i) U) (hU : IsOpen U)
+        (hF_le : (i : ι) (w : ℂ) → w ∈ U → ‖ F i w ‖ ≤ u i) (hz : z ∈ U)
+        → HasSumᵘ (λ (i : ι). deriv (F i) z) (deriv (λ w. ∑' λ (i : ι). F i w) z)
+    unfolding HasSumᵖ SummationFilter.unconditional
+    HasSum-deriv_of_Summable-norm {z} {F} hu hf hU hF_le hz =
+        subst (λ h. Tendsto h at_top (𝓝 (deriv (λ w. ∑' λ (i : ι). F i w) z)))
+          (fun_ext λ (s : Finset ι).
+            deriv-fun-sum λ i _. DifferentiableOn.differentiable_at (hf i) (IsOpen.mem-nhds hU hz))
+          (TendstoLocallyUniformlyOn.Tendsto-at
+            (TendstoLocallyUniformlyOn.deriv
+              (TendstoUniformlyOn.tendsto_locally_uniformly_on (TendstoUniformlyOn.tsum hu hF_le))
+              (Eventually.of_forall λ _. DifferentiableOn.fun-sum λ i _. hf i) hU)
+            hz)
 
-    -- **Liouville's theorem**: a complex differentiable bounded function is a constant.
-    pub exists_const_forall_eq_of_IsBounded :
-        {f : E → F} (hf : Differentiable ℂ f) (hb : Bornology.IsBounded (Set.range f))
-        → ∃ λ (c : F). (z : E) → f z ≡ c
-    exists_const_forall_eq_of_IsBounded {f} hf hb =
-        ∣ (f 𝟘, λ x. apply_eq_apply_of_IsBounded hf hb x 𝟘) ∣₁
-
-    -- **Liouville's theorem**: a complex differentiable bounded function is a constant.
-    pub exists_eq-const_of_IsBounded :
-        {f : E → F} (hf : Differentiable ℂ f) (hb : Bornology.IsBounded (Set.range f))
-        → ∃ λ (c : F). f ≡ Function.const E c
-    unfolding Function.const
-    exists_eq-const_of_IsBounded hf hb =
-        ∥∥₁_map (exists_const_forall_eq_of_IsBounded hf hb) λ (c, h). (c, fun_ext h)
-
-    -- A corollary of Liouville's theorem where the function tends to a finite value at infinity
-    -- (i.e., along `cocompact`, which in proper spaces coincides with `cobounded`).
-    pub eq-const_of_Tendsto-cocompact :
-        ⦃ntE : Nontrivial E⦄ {f : E → F} (hf : Differentiable ℂ f) {c : F}
-        (hb : Tendsto f (cocompact E) (𝓝 c))
-        → f ≡ Function.const E c
-    eq-const_of_Tendsto-cocompact {f} hf hb =
-        let h_bdd : Bornology.IsBounded (Set.range f) =
-          obtain (Metric.exists_IsBounded-image_of_Tendsto hb) λ _ (hs, hs_bdd).
-            obtain (Filter.mem-cocompact.0 hs) λ t (ht, hts).
-              Bornology.IsBounded.subset
-                (Bornology.IsBounded.union
-                  (IsCompact.is_bounded (IsCompact.image ht (continuous hf))) hs_bdd)
-                (rw (Set.image-univ, Set.image-union) at
-                  (Set.image_mono {f = f} (
-                    le_of_eq_of_le (sym (Set.union-compl_self t))
-                      (Set.union-subset-union (le_refl t) hts)))) in
-        obtain (exists_eq-const_of_IsBounded hf h_bdd) λ c' hc'. via hc' (
-          simp (
-            Tendsto.nhds_unique_of_forall {g = λ _. c'} {b = c'} hb Tendsto.const-nhds
-              λ _. rw (hc', Function.const_apply)))
-
-    -- A corollary of Liouville's theorem where the function tends to a finite value at infinity
-    -- (i.e., along `cocompact`, which in proper spaces coincides with `cobounded`).
-    pub apply_eq_of_Tendsto-cocompact :
-        ⦃ntE : Nontrivial E⦄ {f : E → F} (hf : Differentiable ℂ f) {c : F} (x : E)
-        (hb : Tendsto f (cocompact E) (𝓝 c))
-        → f x ≡ c
-    unfolding Function.const
-    apply_eq_of_Tendsto-cocompact hf x hb = grind eq-const_of_Tendsto-cocompact
+  -- The logarithmic derivative of a sequence of functions converging locally uniformly to a
+  -- function is the logarithmic derivative of the limit function.
+  pub log_deriv-Tendsto {ℓ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {p : Filter ι} {f : ι → ℂ → ℂ} {g : ℂ → ℂ} {s : Set ℂ}
+      (hs : IsOpen s) {x : ℂ} (hx : x ∈ s) (hF : TendstoLocallyUniformlyOn f g p s)
+      (hf : ∀ᶠ p λ n. DifferentiableOnᵖ ℂ (f n) s) (hg : g x ≢ 𝟘)
+      → Tendsto (λ n. log_deriv (f n) x) p (𝓝 (log_deriv g x))
+  unfolding log_deriv
+  log_deriv-Tendsto hs hx hF hf hg =
+      Tendsto.div
+        (TendstoLocallyUniformlyOn.Tendsto-at (TendstoLocallyUniformlyOn.deriv hF hf hs) hx)
+        (TendstoLocallyUniformlyOn.Tendsto-at hF hx) hg

@@ -1,411 +1,470 @@
--- Copyright (c) 2026 Justus Springer. All rights reserved.
+-- Copyright (c) 2025 Peter Pfaffelhuber. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Justus Springer
+-- Authors: Peter Pfaffelhuber
 -- Modified by Anthropic, 2026-12-13
 --
--- # Inner product space structure on exterior powers
+-- # Gram Matrices
 --
--- Given a real inner product space `E`, we construct a canonical inner product on `⋀ ℝ n E` via the
--- Gram determinant formula: on decomposable elements, ⟪v₁ ∧ ⋯ ∧ vₙ, w₁ ∧ ⋯ ∧ wₙ⟫ = det (⟪vⱼ
--- wᵢ⟫)ᵢⱼ.
+-- This file defines Gram matrices and proves their positive semidefiniteness.
+-- Results require `RcLike 𝕜`.
+--
+-- ## Main definition
+--
+-- * `Matrix.gram` : the `Matrix n n 𝕜` with `⟪ v i ， v j ⟫_⟨ 𝕜 ⟩` at `i j : n`, where `v : n → E`
+--   for an `Inner 𝕜 E`.
 --
 -- ## Main results
 --
--- - `exterior_power-inner-ι_multi-ι_multi`: The inner product on decomposable elements equals the
---   Gram determinant.
--- - `exterior_power-inner-ι_multi_self`: ⟪v₁ ∧ ⋯ ∧ vₙ, v₁ ∧ ⋯ ∧ vₙ⟫ is the determinant of the Gram
---   matrix of v.
--- - `OrthonormalBasis.exterior_power`: An orthonormal basis of `E` induces an orthonormal basis of
---   `⋀ ℝ n E`.
+-- * `Matrix.PosSemidef.gram`: Gram matrices are positive semidefinite.
+-- * `Matrix.PosDef.gram_iff_LinearIndependent`: Linear independence of `v` is
+--   equivalent to positive definiteness of `Matrix.gram 𝕜 v`.
 
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
-use mathlib.Algebra.Module.Submodule.Defs.Submodule
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Analysis.InnerProductSpace.Basic.Real
-use mathlib.Analysis.InnerProductSpace.Defs.InnerProductSpace
+use mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp
+use mathlib.Algebra.CharZero.Defs.OfNat
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjoint
+use mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint
 from mathlib.Analysis.InnerProductSpace.Orthonormal use Orthonormal
 use mathlib.Analysis.InnerProductSpace.Orthonormal.Orthonormal
-from mathlib.Analysis.InnerProductSpace.PiL2 use OrthonormalBasis, std_orthonormal_basis
+from mathlib.Analysis.InnerProductSpace.PiL2 use OrthonormalBasis
+use mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis
+from mathlib.Analysis.Normed.Lp.PiLp use PiLp-seminormed_add_comm_group
+from mathlib.Analysis.Normed.Lp.WithLp use WithLp-coded, WithLp-has_module
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-has_op_norm
+from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometryEquiv-equiv_like-coe
 use mathlib.Analysis.RcLike.Basic.RcLike
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Star use Real-trivial_star
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Set.PowersetCard use
-    Set-powerset_card-fintype_elem_finset, Set-powerset_card-set_like_elem_finset
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, equivs, fins, finsets, inner_product_spaces, lattices, linear_maps,
-    ordered_rings, rings, sets, submodules
-from mathlib.LinearAlgebra.Alternating.Basic use AlternatingMap-fun_like-coe
-use mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap
-from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
-from mathlib.LinearAlgebra.CliffordAlgebra.Basic use
-    CliffordAlgebra-algebra, CliffordAlgebra-coded, CliffordAlgebra-ring
-from mathlib.LinearAlgebra.ExteriorAlgebra.Basic use ⋀
-from mathlib.LinearAlgebra.ExteriorPower.Basic use
-    exterior_power-LinearMap-ext, exterior_power-map, exterior_power-map_apply_ι_multi,
-    exterior_power-ι_multi, exterior_power-ι_multi_family
-from mathlib.LinearAlgebra.ExteriorPower.Basis use exterior_power-coe-Basis
-from mathlib.LinearAlgebra.ExteriorPower.Pairing use
-    exterior_power-pairing_dual, exterior_power-pairing_dual-ι_multi-ι_multi
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.QuadraticForm.Basic use QuadraticMap-has_zero
+from mathlib.Basic.Real.Star use Real-star_ring
+from mathlib.Data.Matrix.Diagonal use Matrix-one
+from mathlib.Data.Matrix.Mul use dot_product, ◌*ᵥ◌, ◌*ₘ◌, ◌⬝ᵥ◌
+from mathlib.Instances.Parts.Ring use basics, class_codes, monoids, naturals, real_field
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+from mathlib.LinearAlgebra.Matrix.ConjTranspose use ◌ᴴ
+from mathlib.LinearAlgebra.Matrix.Defs use
+    Matrix, Matrix-coded, Matrix-smul, Matrix-sub, Matrix-unwrap-cast, Matrix-zero
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.RelIso.Basic.RelEmbedding
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, Algebra-id, Algebra-to_module,
-    CommRing-to_comm_semiring, CommRing-to_ring, Field-to_semifield, Finsupp-add_comm_monoid,
-    LinearMap-add_comm_group, NegZeroClass-to_zero,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, Submodule-add_comm_group, conj,
-    conj_trivial, map-sum, mul-ite, mul-one, mul-zero, pow-eq-zero_iff, pow-two, smul-eq-mul, ∑◌,
-    ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ⟦◌⟧₂
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add, AddMonoid-to_add_zero_class,
+    AddMonoid-to_zero, AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-to_smul,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, InvolutiveStar-to_star,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsScalarTower-left, Module-to_distrib_mul_action,
+    Monoid-to_mul_one_class, MonoidWithZeroHomClass-to_monoid_hom_class,
+    MonoidWithZeroHomClass-to_zero_hom_class, MulOne-to_mul, MulZeroClass-to_zero,
+    NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, NonUnitalSemiring-to_semigroup_with_zero,
+    Pi-Function-has_module, Pi-add_comm_group, Pi-has_star, Pi-has_zero, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded, RingHom-fun_like,
+    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
+    RingHomInvPair-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    SemigroupWithZero-to_semigroup, SemilinearMapClass-to_mul_action_semi_hom_class,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, StarAddMonoid-to_involutive_star,
+    StarMul-to_involutive_star, StarRing-to_star_add_monoid, StarRing-to_star_mul,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    algebra_map, algebra_map-coe-pow, conj, distrib_of_semiring, map-mul, map-sum, map-zero,
+    mul-pow, mul_comm, mul_zero_class_of_semiring, pow-le-pow_left₀, pow-succ_nonneg, star,
+    star_ring_end_apply, sub_nonneg, zero-pow, ∑∈, ∑◌, ◌→+*◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
-    NormedAddCommGroup, NormedField-to_field, RcLike-to_star_ring, Real-add_comm_group,
-    Real-add_comm_monoid, Real-comm_ring, Real-division_ring, Real-has_le, Real-has_one,
-    Real-has_zero, Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-linear_order,
-    Real-monoid_with_zero, Real-normed_comm_ring, Real-partial_order, Real-preorder, Real-rc_like,
-    Real-semiring, inner, innerₗ, innerₛₗ, ℝ, 𝟘ℝ, ⟪◌，◌⟫_⟨◌⟩
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field, Inner,
+    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedSpace-to_module, RcLike, RcLike-im, RcLike-re, RcLike-star_module_real,
+    RcLike-to_densely_normed_field, RcLike-to_is_ordered_add_monoid, RcLike-to_normed_algebra,
+    RcLike-to_partial_order, RcLike-to_star_ordered_ring, RcLike-to_star_ring, Real-comm_semiring,
+    Real-normed_field, Real-rc_like, RingHomIsometric-ids, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_ring, fact_one_le_two_ennreal, inner, inner-conj_symm, inner-smul_left,
+    inner-smul_right, inner-sum, inner-zero_left, inner-zero_right, inner_self_eq-norm-sq_to_K,
+    inner_self_eq-zero, norm-zero, norm_nonneg, sum-inner, ℝ, ℝ↑, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, ap₂, by_em, dec, in_eq, in_true, obtain, propext, recode, refl, sym, ℕ, 𝟘, 𝟙,
-    ↥◌, ◌*◌, ◌^ₙ◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    Coded, ap, ap₂, fun_ext⁻, funext, in_all, in_and, in_eq, logic, or_elim, refl, subst,
+    suppose_not, sym, ↔-false, ⇓, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Decidable-coded, Finset-decidable_eq, Finsupp-coded, Finsupp-fun_like-coe, Fintype, LinearOrder,
-    LinearOrder-to_decidable_eq, RelEmbedding-coded, RelEmbedding-fun_like-coe,
-    SemilatticeInf-to_partial_order, Subtype-decidable_eq, classical_eq, ite-eq_left,
-    ite-eq_left_of_eq-true, ite-eq_right, ite_congr, if◌then◌else◌, ◌∘◌
-mod Basis where
-  pub from mathlib.Analysis.InnerProductSpace.PiL2.Basis use
-      to_basis-to_orthonormal_basis, to_orthonormal_basis
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use ext_elem, sum-repr
-  pub from mathlib.LinearAlgebra.ExteriorPower.Basis.Basis use exterior_power
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+    DecidableEq, Finite, Finite-of_fintype, Finsupp-fun_like-coe, Fintype, PartialOrder-to_preorder,
+    Preorder-to_le, Set, Set-Elem-sort, has_trans_eq, lt_of_le_of_ne', lt_self_iff_false, mt,
+    ne-or-eq, smul_of_mul, ◌→₀◌, ◌∘◌
+from mathlib.Prelude.Topology use
+    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
+    ContinuousLinearMap-continuous_semilinear_map_class, ContinuousLinearMap-fun_like,
+    ContinuousLinearMap-fun_like-coe, ContinuousSemilinearMapClass-to_semilinear_map_class,
+    PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space, ◌→L⟨◌⟩◌
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      map-smul
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq'
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      sum-eq-zero_iff_of_nonneg, sum_nonneg
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul, semilinear_map_class
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use map-add₂, map-smul₂, map-sum₂
-  unfoldable pub from mathlib.LinearAlgebra.Alternating.Basic.LinearMap use comp_alternating_map
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
-mod Matrix where
-  pub from mathlib.Analysis.InnerProductSpace.GramMatrix.Matrix use gram-eq-one_iff_Orthonormal
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, of·
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use
-      det, det-eq-zero_of_row-eq-zero, det-one, det-transpose
-  unfoldable pub from mathlib.Analysis.InnerProductSpace.GramMatrix.Matrix use gram
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of, transpose
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum, sum-sub_distrib
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Fintype where
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype use LinearIndependent-iff
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+pub mod Matrix where
+  pub from mathlib.Data.Matrix.Basis.Matrix use single, single_apply_of_ne, single_apply_same
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, ext_iff, of·
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det
+  pub from mathlib.LinearAlgebra.Matrix.Hermitian.Matrix use IsHermitian
+  pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix use PosDef, PosSemidef
+  unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
+  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use mul_vec
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use conj_transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, submatrix, transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Hermitian.Matrix use IsHermitianᵖ
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix use PosSemidefᵖ
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+  pub mod IsHermitian where
+    pub from mathlib.LinearAlgebra.Matrix.Hermitian.Matrix.IsHermitian use smul, sub
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub mod PosDef where
+    pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix.PosDef use
+        dot_product-mul_vec-pos, of_dot_product-mul_vec-pos
 
-pub mod OrthonormalBasis where
-  pub from mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis use
-      coe-to_basis, orthonormal, to_basis
+  pub mod PosSemidef where
+    pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix.PosSemidef use
+        PosDef-iff_det-ne-zero, dot_product-mul_vec_nonneg, of_dot_product-mul_vec_nonneg
 
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range
-  pub from mathlib.Data.Set.PowersetCard.Set use
-      powerset_card, powerset_card-exists_mem-not_mem_iff_ne
-  pub from mathlib.Order.Hom.PowersetCard.Set use
-      powerset_card-mem-range-of_fin_emb_equiv_symm_iff_mem, powerset_card-of_fin_emb_equiv
+mod Root where
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use ne
 
--- The inner product on `↥ (⋀ ℝ n E)` as a bilinear map.
-unfoldable pub exterior_power-inner_product_form {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {n : ℕ}
-    → ↥ (⋀ ℝ n E) →ₗ⟨ ℝ ⟩ ↥ (⋀ ℝ n E) →ₗ⟨ ℝ ⟩ ℝ
-exterior_power-inner_product_form {E} {n} =
-    exterior_power-pairing_dual ℝ E n ∘ₗ exterior_power-map n (innerₗ E)
+pub mod Matrix where
+  -- The entries of a Gram matrix are inner products of vectors in an inner product space.
+  unfoldable pub gram {ℓ κ μ} :
+      {E : Type ℓ} {n : Type κ} ⦃cn : Coded n⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃inner𝕜E : Inner 𝕜 E⦄
+      (v : n → E)
+      → Matrix n n 𝕜
+  gram 𝕜 v = of· λ i j. ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩
 
-exterior_power-inner_product_form-ι_multi-ι_multi {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {n : ℕ}
-    (x y : Fin n → E)
-    → ⟦ exterior_power-inner_product_form ⟧₂
-        (⟦ exterior_power-ι_multi ℝ n {M = E} ⟧ x)
-        (⟦ exterior_power-ι_multi ℝ n {M = E} ⟧ y)
-      ≡ Matrix.det (Matrix.of· λ i j. ⟪ x j ， y i ⟫_⟨ ℝ ⟩)
-unfolding DFunLike.coe LinearMap.mk₂'ₛₗ exterior_power-inner_product_form innerₗ innerₛₗ
-exterior_power-inner_product_form-ι_multi-ι_multi {E} {n} x y =
-    ap (λ z. ⟦ exterior_power-pairing_dual ℝ E n ⟧₂ z (⟦ exterior_power-ι_multi ℝ n {M = E} ⟧ y))
-      (exterior_power-map_apply_ι_multi (innerₗ E) x)
-    ∙ exterior_power-pairing_dual-ι_multi-ι_multi (⟦ innerₗ E ⟧ ∘ x) y
+  mod _ {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ {𝕜 : Type μ}
+      ⦃c𝕜 : Coded 𝕜⦄ where
+    pub gram_apply :
+        ⦃inner𝕜E : Inner 𝕜 E⦄ (v : n → E) (i j : n) → ⇓ (gram 𝕜 v) i j ≡ ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩
+    unfolding DFunLike.coe Equiv.refl gram of
+    gram_apply v i j = refl
 
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-    {n : ℕ} where
-  exterior_power-inner_product_form-ι_multi_self : (x : Fin n → E)
-      → ⟦ exterior_power-inner_product_form ⟧₂
-          (⟦ exterior_power-ι_multi ℝ n {M = E} ⟧ x)
-          (⟦ exterior_power-ι_multi ℝ n {M = E} ⟧ x)
-        ≡ Matrix.det (Matrix.gram ℝ x)
-  unfolding Matrix.gram
-  exterior_power-inner_product_form-ι_multi_self x =
-      simp (exterior_power-inner_product_form-ι_multi-ι_multi, Real.inner_comm {F = E} _)
+    mod _ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+      pub gram-zero : gram 𝕜 (𝟘 {α = n → E}) ≡ 𝟘
+      unfolding DFunLike.coe Equiv.refl gram of
+      gram-zero = ext λ i j. inner-zero_left {E = E} 𝟘
 
-  exterior_power-flip-inner_product_form :
-      LinearMap.flip (exterior_power-inner_product_form {E = E})
-      ≡ exterior_power-inner_product_form {n = n}
-  unfolding DFunLike.coe Equiv.refl LinearMap.comp_alternating_map LinearMap.comp_multilinear_map
-      LinearMap.flip LinearMap.mk₂'ₛₗ Matrix.of Matrix.transpose
-  exterior_power-flip-inner_product_form =
-      let instance i = SMulCommClass.symm ℝ ℝ ℝ in
-      exterior_power-LinearMap-ext (
-        AlternatingMap.ext λ x. exterior_power-LinearMap-ext (
-          AlternatingMap.ext λ x'.
-            grind only (exterior_power-inner_product_form-ι_multi-ι_multi x' x,
-              exterior_power-inner_product_form-ι_multi-ι_multi x x',
-              Matrix.det-transpose
-                (⟦ Matrix.of {m = Fin n} {n = Fin n} {α = ℝ} ⟧ λ i j. ⟪ x' j ， x i ⟫_⟨ ℝ ⟩),
-              ap Matrix.det (Matrix.ext λ i j. Real.inner_comm (x j) (x' i)))))
+      pub gram-single : ⦃dn : DecidableEq n⦄ (i : n) (x : E)
+          → gram 𝕜 (Pi.single₁ i x) ≡ single i i ⟪ x ， x ⟫_⟨ 𝕜 ⟩
+      unfolding DFunLike.coe Equiv.refl gram of
+      gram-single i x = ext λ j k.
+          or_elim (ne-or-eq i j)
+            (λ h. simp (Pi.single-eq_of_ne' {M = λ _. E} h x, inner-zero_left {𝕜 = 𝕜} {E = E},
+              single_apply_of_ne i i _ j k λ p. h p.0))
+            λ h. rw (← h) (
+              or_elim (ne-or-eq i k)
+                (λ h. simp (Pi.single-eq_of_ne' {M = λ _. E} h x, inner-zero_right {𝕜 = 𝕜} {E = E},
+                  single_apply_of_ne i i _ i k λ p. h p.1))
+                λ h. rw (← h) (simp (Pi.single-eq_same, single_apply_same)))
 
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃ipE : InnerProductSpace ℝ E⦄ where
-  exterior_power-inner_product_form_symm : {n : ℕ} (x y : ↥ (⋀ ℝ n E))
-      → ⟦ exterior_power-inner_product_form ⟧₂ y x ≡ ⟦ exterior_power-inner_product_form ⟧₂ x y
-  unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ
-  exterior_power-inner_product_form_symm x y =
-      ap (λ B. ⟦ B ⟧₂ x y) exterior_power-flip-inner_product_form
+      pub submatrix-gram :
+          (v : n → E) {m : Set n} (f : ↥ m → n) → submatrix (gram 𝕜 v) f f ≡ gram 𝕜 (v ∘ f)
+      unfolding DFunLike.coe Equiv.refl gram of submatrix
+      submatrix-gram v f = refl
 
-  pub exterior_power-inner_product_form-ι_multi_family_of_Orthonormal {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ {n : ℕ} {v : ι → E} (hv : Orthonormal ℝ v)
-      (s t : ↥ (Set.powerset_card ι n))
-      → ⟦ exterior_power-inner_product_form ⟧₂
-          (exterior_power-ι_multi_family ℝ n v s)
-          (exterior_power-ι_multi_family ℝ n v t)
-        ≡ (if s ≡ᵖ t then 𝟙 else 𝟘)
-  unfolding DFunLike.coe Equiv.refl Matrix.of exterior_power-ι_multi_family
-  exterior_power-inner_product_form-ι_multi_family_of_Orthonormal {ι} {n} {v} hv s t =
-      by_em (s ≡ t)
-        (λ h.
-          ap
-            (λ u.
-              ⟦ exterior_power-inner_product_form ⟧₂ (exterior_power-ι_multi_family ℝ n v s)
-                (exterior_power-ι_multi_family ℝ n v u))
-            (sym h)
-          ∙ exterior_power-inner_product_form-ι_multi_self _
-          ∙ ap Matrix.det (
-              Matrix.gram-eq-one_iff_Orthonormal.1 (
-                Orthonormal.comp hv _ (
-                  RelEmbedding.injective
-                    (⟦ Equiv.symm (Set.powerset_card-of_fin_emb_equiv {I = ι} {n = n}) ⟧ s))))
-          ∙ Matrix.det-one
-          ∙ sym (ite-eq_left (in_eq h) {e = 𝟘}))
-        λ h.
-          obtain ((Set.powerset_card-exists_mem-not_mem_iff_ne _ _).0 (Ne.symm h)) λ a (hxt, hxs).
-            obtain
-              (Set.mem-range.0
-                ((Set.powerset_card-mem-range-of_fin_emb_equiv_symm_iff_mem t a).1 hxt))
-              λ i e.
-                exterior_power-inner_product_form-ι_multi-ι_multi _ _
-                ∙ Matrix.det-eq-zero_of_row-eq-zero i (λ j. Orthonormal.inner-eq-zero hv λ q. hxs (
-                    (Set.powerset_card-mem-range-of_fin_emb_equiv_symm_iff_mem s a).0
-                      (Set.mem-range.1 (∣ (j, q ∙ e) ∣₁))))
-                ∙ sym (ite-eq_right (λ x. h (dec x)) {t = 𝟙})
+  pub mod IsHermitian where
+    -- A Gram matrix is Hermitian.
+    pub gram {ℓ κ μ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄
+        ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (v : n → E)
+        → IsHermitian (Matrix.gram 𝕜 v)
+    unfolding DFunLike.coe Equiv.refl Matrix.gram IsHermitianᵖ conj_transpose map of transpose
+    gram 𝕜 v = in_eq (ext λ i j. inner-conj_symm (v i) (v j))
 
-exterior_power-inner_product_form-eq-sum {ℓ κ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-    {ι : Type κ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃oι : LinearOrder ι⦄ {n : ℕ}
-    (b : OrthonormalBasis ι ℝ E) (x y : ↥ (⋀ ℝ n E))
-    → ⟦ exterior_power-inner_product_form ⟧₂ x y
-      ≡ ∑ λ (s : ↥ (Set.powerset_card ι n)).
-        ⟦ ⟦ (Basis.exterior_power n (OrthonormalBasis.to_basis b)).repr ⟧ y ⟧ s
-        * ⟦ ⟦ (Basis.exterior_power n (OrthonormalBasis.to_basis b)).repr ⟧ x ⟧ s
-unfolding Cut.one Cut.zero Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-exterior_power-inner_product_form-eq-sum {E} {ι} {n} b x y =
-    core exterior_power-inner_product_form (Basis.exterior_power n (OrthonormalBasis.to_basis b))
-      hv0 x y
-  where
-    hv0 : (s t : ↥ (Set.powerset_card ι n))
-        → ⟦ exterior_power-inner_product_form ⟧₂
-            (⟦ Basis.exterior_power n (OrthonormalBasis.to_basis b) ⟧ᵇ s)
-            (⟦ Basis.exterior_power n (OrthonormalBasis.to_basis b) ⟧ᵇ t)
-          ≡ if◌then◌else◌ (s ≡ᵖ t) ⦃dc = classical_eq {α = ↥ (Set.powerset_card ι n)} s t⦄ 𝟙 𝟘
-    hv0 s t =
-        ap
-          (λ (f : ↥ (Set.powerset_card ι n) → ↥ (⋀ ℝ n E)).
-            ⟦ exterior_power-inner_product_form ⟧₂ (f s) (f t))
-          (exterior_power-coe-Basis ℝ n (OrthonormalBasis.to_basis b)
-            ∙ ap (exterior_power-ι_multi_family ℝ n) (OrthonormalBasis.coe-to_basis b))
-        ∙ exterior_power-inner_product_form-ι_multi_family_of_Orthonormal
-            (OrthonormalBasis.orthonormal b) s t
-        ∙ ite_congr ⦃dc = classical_eq s t⦄ refl (λ _. refl) λ _. refl
-
-    core :
-        (F : ↥ ⋀ ℝ n E →ₗ⟨ ℝ ⟩ ↥ ⋀ ℝ n E →ₗ⟨ ℝ ⟩ ℝ)
-        (B : Basis (↥ Set.powerset_card ι n) ℝ (↥ ⋀ ℝ n E))
-        (hv : (s t : ↥ Set.powerset_card ι n)
-          → ⟦ F ⟧₂ (⟦ B ⟧ᵇ s) (⟦ B ⟧ᵇ t)
-            ≡ if◌then◌else◌ (s ≡ᵖ t) ⦃dc = classical_eq {α = ↥ Set.powerset_card ι n} s t⦄ 𝟙 𝟘)
-        (x y : ↥ ⋀ ℝ n E)
-        → ⟦ F ⟧₂ x y ≡ ∑ λ s. ⟦ ⟦ B.repr ⟧ y ⟧ s * ⟦ ⟦ B.repr ⟧ x ⟧ s
-    core F B hv x y =
-        ap₂ (λ p q. ⟦ F ⟧₂ p q) (sym (Basis.sum-repr ⦃mM = _⦄ B x))
-          (sym (Basis.sum-repr ⦃mM = _⦄ B y))
-        ∙ map-sum
-            ⦃amhG = SemilinearMapClass.add_monoid_hom_class {R = ℝ} {S = ℝ} (↥ ⋀ ℝ n E →ₗ⟨ ℝ ⟩ ℝ)
-              {σ = RingHom.id ℝ}⦄
-            _ _ _
-        ∙ Finset.sum_congr refl λ j _.
-          (LinearMap.map-smul _ _ _ ∙ smul-eq-mul _ _)
-          ∙ ap (⟦ ⟦ B.repr ⟧ y ⟧ j *◌) (
-              LinearMap.map-sum₂ F _ _ (⟦ B ⟧ᵇ j)
-              ∙ Finset.sum_congr refl (λ i _.
-                LinearMap.map-smul₂ F _ _ (⟦ B ⟧ᵇ j)
-                ∙ smul-eq-mul _ _
-                ∙ ap (⟦ ⟦ B.repr ⟧ x ⟧ i *◌) (hv i j))
-              ∙ Finset.sum_congr
-                  {g = λ i. if◌then◌else◌ (i ≡ᵖ j) ⦃dc = classical_eq i j⦄ (⟦ ⟦ B.repr ⟧ x ⟧ i) 𝟘}
-                  refl
-                  (λ i _.
-                    mul-ite (i ≡ᵖ j) ⦃dP = classical_eq i j⦄ _ 𝟙 𝟘
-                    ∙ ap₂ (λ a e. if◌then◌else◌ (i ≡ᵖ j) ⦃dc = classical_eq i j⦄ a e) (mul-one _)
-                        (mul-zero _))
-              ∙ Finset.sum-ite-eq' ⦃dι = classical_eq⦄ Finset.univ j _
-              ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. Finset.mem-univ j)))
-
-pub exterior_power-inner_product_form_self {ℓ κ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {n : ℕ}
-    (x : ↥ (⋀ ℝ n E)) {ι : Type κ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃oι : LinearOrder ι⦄
-    (b : OrthonormalBasis ι ℝ E)
-    → ⟦ exterior_power-inner_product_form ⟧₂ x x
-      ≡ ∑ λ (s : ↥ (Set.powerset_card ι n)).
-        ⟦ ⟦ (Basis.exterior_power n (OrthonormalBasis.to_basis b)).repr ⟧ x ⟧ s ^ₙ 2
-exterior_power-inner_product_form_self x b =
-    exterior_power-inner_product_form-eq-sum b x x ∙ Finset.sum_congr refl λ s _. sym (pow-two _)
-
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃ipE : InnerProductSpace ℝ E⦄ where
-  pub exterior_power-core_real_subtype-smul_left : {n : ℕ} (a a' : ↥ (⋀ ℝ n E)) (a'' : ℝ)
-      → ⟦ exterior_power-inner_product_form ⟧₂ (a'' • a) a'
-        ≐ ⟦ conj ℝ ⟧ a'' * ⟦ exterior_power-inner_product_form ⟧₂ a a'
-  unfolding DFunLike.coe
-  exterior_power-core_real_subtype-smul_left {n} x y r = in_eq (
-      ap (λ g. DFunLike.coe g y)
-        (map-smul
-          ⦃mahF = (LinearMap.semilinear_map_class {M = ↥ ⋀ ℝ n E} {M₃ = ↥ ⋀ ℝ n E →ₗ⟨ ℝ ⟩ ℝ}
-            {σ = RingHom.id ℝ}).to_mul_action_semi_hom_class⦄
-          (exterior_power-inner_product_form {n = n}) r x)
-      ∙ sym (ap (◌* ⟦ exterior_power-inner_product_form ⟧₂ x y) (conj_trivial r)))
-
-  pub exterior_power-core_real_subtype-definite :
-      ⦃fdE : FiniteDimensional ℝ E⦄ {n : ℕ} (x : ↥ (⋀ ℝ n E))
-      → ⟦ exterior_power-inner_product_form ⟧₂ x x ≡ 𝟘ℝ
-      → x ≐ 𝟘
-  unfolding DFunLike.coe
-  exterior_power-core_real_subtype-definite {n} x h =
-      let B = Basis.exterior_power n (OrthonormalBasis.to_basis (std_orthonormal_basis ℝ E)) in
-      in_eq (
-        Basis.ext_elem B λ i.
-          (pow-eq-zero_iff λ e. omega).0 (
-            (Finset.sum-eq-zero_iff_of_nonneg λ j _. sq_nonneg _).0
-              (rw (exterior_power-inner_product_form_self x (std_orthonormal_basis ℝ E)) at h) i
-              (Finset.mem-univ i))
-          ∙ sym (ap (λ f. ⟦ f ⟧ i) (LinearEquiv.map-zero B.repr)))
-
-  pub exterior_power-core_real_subtype-conj_inner_symm : {n : ℕ} (x y : ↥ (⋀ ℝ n E))
-      → ⟦ conj ℝ ⟧ (⟦ exterior_power-inner_product_form ⟧₂ y x)
-        ≐ ⟦ exterior_power-inner_product_form ⟧₂ x y
-  unfolding DFunLike.coe
-  exterior_power-core_real_subtype-conj_inner_symm {n} =
-      recode (exterior_power-inner_product_form_symm {E = E} {n = n})
-
-instance unfoldable pub exterior_power-core_real_subtype {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-    ⦃fdE : FiniteDimensional ℝ E⦄ {n : ℕ}
-    → InnerProductSpace.Core ℝ (↥ (⋀ ℝ n E))
-exterior_power-core_real_subtype {E} = record {
-  to_core = record {
-    to_inner = record { inner = λ x y. ⟦ exterior_power-inner_product_form ⟧₂ x y };
-    conj_inner_symm' = unfold inner in exterior_power-core_real_subtype-conj_inner_symm;
-    re_inner_nonneg' =
-        unfold inner in
-        λ x.
-          rw (RcLike.re_to_real,
-              exterior_power-inner_product_form_self x (std_orthonormal_basis ℝ E))
-            (Finset.sum_nonneg λ _ _. sq_nonneg _);
-    add_left' = unfold inner in λ a b c. in_eq (LinearMap.map-add₂ _ a b c);
-    smul_left' = unfold inner in exterior_power-core_real_subtype-smul_left;
-  };
-  definite' = unfold inner in exterior_power-core_real_subtype-definite;
-}
-
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-    ⦃fdE : FiniteDimensional ℝ E⦄ {n : ℕ} where
-  instance abbrev pub exterior_power-normed_add_comm_group : NormedAddCommGroup (↥ (⋀ ℝ n E))
-  exterior_power-normed_add_comm_group =
-      record (InnerProductSpace.Core.to_normed_add_comm_group ℝ) {
-        to_add_comm_group = Submodule.add_comm_group (⋀ ℝ n E);
-      }
-
-  instance abbrev pub exterior_power-inner_product_space : InnerProductSpace ℝ (↥ (⋀ ℝ n E))
-  exterior_power-inner_product_space =
-      record (InnerProductSpace.of_core
-        (exterior_power-core_real_subtype {E = E} {n = n}).to_core) {
-          to_normed_space = record {
-            to_module = Submodule.has_module (⋀ ℝ n E);
-            norm_smul_le' =
-                (InnerProductSpace.of_core
-                  (exterior_power-core_real_subtype {E = E} {n = n}).to_core).norm_smul_le';
-          };
-        }
-
-  pub exterior_power-inner-ι_multi-ι_multi : (x y : Fin n → E)
-      → ⟪ ⟦ exterior_power-ι_multi ℝ n {M = E} ⟧ x ， ⟦ exterior_power-ι_multi ℝ n {M = E} ⟧
-          y ⟫_⟨ ℝ ⟩
-        ≡ Matrix.det (Matrix.of· λ i j. ⟪ x j ， y i ⟫_⟨ ℝ ⟩)
-  unfolding exterior_power-core_real_subtype inner
-  exterior_power-inner-ι_multi-ι_multi x y = exterior_power-inner_product_form-ι_multi-ι_multi x y
-
-  pub exterior_power-inner-ι_multi_self : (x : Fin n → E)
-      → ⟪ ⟦ exterior_power-ι_multi ℝ n {M = E} ⟧ x ， ⟦ exterior_power-ι_multi ℝ n {M = E} ⟧
-          x ⟫_⟨ ℝ ⟩
-        ≡ Matrix.det (Matrix.gram ℝ x)
-  unfolding exterior_power-core_real_subtype inner
-  exterior_power-inner-ι_multi_self x = exterior_power-inner_product_form-ι_multi_self _
-
-pub mod OrthonormalBasis where
-  -- An orthonormal basis of a finite-dimensional real inner product space `E` induces an
-  -- orthonormal basis of `⋀ ℝ n E`, indexed by `n`-element subsets of the index type.
-  unfoldable pub exterior_power {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃ftI : Fintype I⦄
-      ⦃oI : LinearOrder I⦄ (b : OrthonormalBasis I ℝ E) (n : ℕ)
-      → OrthonormalBasis (↥ (Set.powerset_card I n)) ℝ (↥ (⋀ ℝ n E))
-  unfolding exterior_power-core_real_subtype inner
-  exterior_power {E} {I} b n = Basis.to_orthonormal_basis (Basis.exterior_power n (to_basis b)) (
-      Orthonormal.iff_ite.1 λ i j.
-        ap (λ (x : ↥ (Set.powerset_card I n) → ↥ (⋀ ℝ n E)). ⟪ x i ， x j ⟫_⟨ ℝ ⟩)
-          (exterior_power-coe-Basis ℝ n _)
+  pub star-dot_product-gram-mul_vec {ℓ κ μ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
+      ⦃ftn : Fintype n⦄ (v : n → E) (x y : n → 𝕜)
+      → star x ⬝ᵥ gram 𝕜 v *ᵥ y ≡ ⟪ ∑ (λ (i : n). x i • v i) ， ∑ (λ (i : n). y i • v i) ⟫_⟨ 𝕜 ⟩
+  unfolding DFunLike.coe Equiv.refl gram mul_vec of dot_product inner
+  star-dot_product-gram-mul_vec {𝕜} ⦃ip𝕜E⦄ ⦃ftn⦄ v x y = sym (
+      sum-inner {𝕜 = 𝕜} Finset.univ (λ i. x i • v i) _
+      ∙ Finset.sum_congr refl λ i _.
+        inner-smul_left (v i) _ (x i)
+        ∙ ap (⟦ conj 𝕜 ⟧ (x i) *◌) (
+            inner-sum Finset.univ (λ j. y j • v j) (v i)
+            ∙ Finset.sum_congr refl λ j _. inner-smul_right (v i) (v j) (y j) ∙ mul_comm (y j) _)
         ∙ ap
-            (λ (x : I → E).
-              ⟪ exterior_power-ι_multi_family ℝ n x i ， exterior_power-ι_multi_family ℝ n x
-                j ⟫_⟨ ℝ ⟩)
-            (coe-to_basis b)
-        ∙ exterior_power-inner_product_form-ι_multi_family_of_Orthonormal (orthonormal b) i j)
+            (◌* (
+              Finset.sum (Finset.univ ⦃ftα = ftn⦄)
+                λ x3. mathlib.Core.Prelude.has_hmul.hmul (ip𝕜E.inner (v i) (v x3)) (y x3)))
+            (star_ring_end_apply (x i)))
 
-  pub to_basis-exterior_power {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃ftI : Fintype I⦄
-      ⦃oI : LinearOrder I⦄ (b : OrthonormalBasis I ℝ E) (n : ℕ)
-      → to_basis (exterior_power b n) ≡ Basis.exterior_power n (to_basis b)
-  unfolding exterior_power
-  to_basis-exterior_power b n = Basis.to_basis-to_orthonormal_basis _ _
+  pub mod PosSemidef where
+    -- A Gram matrix is positive semidefinite.
+    pub gram {ℓ κ μ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄
+        ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
+        ⦃finn : Finite n⦄ (v : n → E)
+        → PosSemidef (Matrix.gram 𝕜 v)
+    gram {E} {n} 𝕜 v =
+        let instance ihn = Fintype.of_finite n in
+        of_dot_product-mul_vec_nonneg (IsHermitian.gram 𝕜 v) λ x.
+          subst (λ z. 𝟘 ≤ z) (sym (star-dot_product-gram-mul_vec v x x))
+            (RcLike.le_iff_re-im.1
+              (rw (map-zero {M = 𝕜} {N = ℝ} (RcLike-re {K = 𝕜}),
+                    inner_self_eq-norm-sq_to_K {𝕜 = 𝕜} {E = E}, RcLike.re-of_real-pow)
+                  (pow-succ_nonneg (norm_nonneg {E = E} _) 1),
+                rw (map-zero {M = 𝕜} {N = ℝ} (RcLike-im {K = 𝕜}),
+                    inner_self_eq-norm-sq_to_K {𝕜 = 𝕜} {E = E}, RcLike.im-of_real-pow)
+                  refl))
+
+  mod _ {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+    -- In a normed space, positive definiteness of `gram 𝕜 v` implies linear independence of
+    -- `v`.
+    pub LinearIndependent-of_PosDef-gram :
+        ⦃finn : Finite n⦄ {v : n → E} (h_gram : PosDef (gram 𝕜 v)) → LinearIndependent 𝕜 v
+    LinearIndependent-of_PosDef-gram {v} h_gram =
+        let instance i = Fintype.of_finite n in
+        Fintype.LinearIndependent-iff.1 λ y hy.
+          let e : y ≡ 𝟘 = suppose_not λ h. (lt_self_iff_false _).0 (
+            rw (star-dot_product-gram-mul_vec v y y, hy, inner_self_eq-norm-sq_to_K {𝕜 = 𝕜} {E = E},
+                norm-zero {E = E}, map-zero {M = ℝ} {N = 𝕜} {F = ℝ →+* 𝕜} _,
+                zero-pow {M₀ = 𝕜} {n = 2} (simp (↔-false (OfNat.of_nat-ne-zero 2), logic) tt))
+              at (PosDef.dot_product-mul_vec-pos h_gram h)) in
+          fun_ext⁻ e
+
+    pub LinearIndependent-of_det-gram-ne-zero :
+        ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ {v : n → E} (h : det (gram 𝕜 v) ≢ 𝟘)
+        → LinearIndependent 𝕜 v
+    LinearIndependent-of_det-gram-ne-zero {v} h =
+        LinearIndependent-of_PosDef-gram
+          ((PosSemidef.PosDef-iff_det-ne-zero (PosSemidef.gram 𝕜 v)).1 h)
+
+  pub mod PosDef where
+    mod _ {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ {𝕜 : Type μ}
+        ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
+        ⦃finn : Finite n⦄ {v : n → E} where
+      -- In a normed space, linear independence of `v` implies positive definiteness of
+      -- `gram 𝕜 v`.
+      pub gram_of_LinearIndependent : (h_li : LinearIndependent 𝕜 v) → PosDef (gram 𝕜 v)
+      gram_of_LinearIndependent h_li =
+          let instance ifinn = Fintype.of_finite n in
+          of_dot_product-mul_vec-pos (IsHermitian.gram 𝕜 v) λ x hx.
+            lt_of_le_of_ne' (PosSemidef.dot_product-mul_vec_nonneg (PosSemidef.gram 𝕜 v) x) (
+              rw (star-dot_product-gram-mul_vec v x x) (
+                (Root.Iff.ne inner_self_eq-zero).1
+                  (mt ((simp Fintype.LinearIndependent-iff at h_li) x) (mt funext hx))))
+
+      -- In a normed space, linear independence of `v` is equivalent to positive definiteness of
+      -- `gram 𝕜 v`.
+      pub gram_iff_LinearIndependent : PosDef (gram 𝕜 v) ↔ LinearIndependent 𝕜 v
+      gram_iff_LinearIndependent = (LinearIndependent-of_PosDef-gram, gram_of_LinearIndependent)
+
+  mod _ {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+    pub det-gram-ne-zero_iff_LinearIndependent : ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ {v : n → E}
+        → det (gram 𝕜 v) ≢ 𝟘 ↔ LinearIndependent 𝕜 v
+    det-gram-ne-zero_iff_LinearIndependent {v} =
+        Iff.trans (Iff.symm (PosSemidef.PosDef-iff_det-ne-zero (PosSemidef.gram 𝕜 v)))
+          PosDef.gram_iff_LinearIndependent
+
+    pub gram-eq-conj_transpose-mul {ν} :
+        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (b : OrthonormalBasis ι 𝕜 E) (v : n → E)
+        → gram 𝕜 v
+          ≡ (of· λ (i : ι) (j : n). (⟦ b.repr ⟧ (v j)).of_lp i) ᴴ
+            *ₘ of· λ i j. (⟦ b.repr ⟧ (v j)).of_lp i
+    unfolding DFunLike.coe Equiv.refl gram conj_transpose map of transpose dot_product
+    gram-eq-conj_transpose-mul {ι} b v = ext λ _ _.
+        simp (OrthonormalBasis.repr_apply_apply {ι = ι} {𝕜 = 𝕜} {E = E},
+          inner-conj_symm ⦃ip𝕜E = ip𝕜E⦄ _, OrthonormalBasis.sum-inner-mul-inner)
+
+    pub gram-eq-one_iff_Orthonormal :
+        ⦃dn : DecidableEq n⦄ {v : n → E} → gram 𝕜 v ≡ 𝟙 ↔ Orthonormal 𝕜 v
+    unfolding DFunLike.coe Equiv.refl gram diagonal of
+    gram-eq-one_iff_Orthonormal = simp (← ext_iff, Orthonormal.iff_ite) Iff.rfl
+
+  pub mod PosSemidef where
+    -- Inequality `‖ f x ‖ ≤ ‖ f ‖ * ‖ x ‖` lifted to Gram matrices.
+    pub op_norm-smul-gram-sub-gram {ℓ κ μ ν} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ {n : Type κ} ⦃cn : Coded n⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+        ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {F : Type ν}
+        ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ip𝕜F : InnerProductSpace 𝕜 F⦄ (v : n → E)
+        (f : E →L⟨ 𝕜 ⟩ F)
+        → PosSemidef (‖ f ‖ ^ₙ 2 • Matrix.gram 𝕜 v - Matrix.gram 𝕜 (⟦ f ⟧ ∘ v))
+    unfolding Finsupp.sum PosSemidefᵖ
+    op_norm-smul-gram-sub-gram {n} {𝕜} v f = in_and herm (in_all pos)
+      where
+        sa : IsSelfAdjoint (‖ f ‖)
+        sa = IsSelfAdjoint.fold refl
+
+        herm : IsHermitian (‖ f ‖ ^ₙ 2 • Matrix.gram 𝕜 v - Matrix.gram 𝕜 (⟦ f ⟧ ∘ v))
+        herm =
+            IsHermitian.sub (IsHermitian.smul (IsHermitian.gram 𝕜 v) (IsSelfAdjoint.pow sa 2))
+              (IsHermitian.gram 𝕜 (⟦ f ⟧ ∘ v))
+
+        quad : (c : n →₀ 𝕜)
+            → ∑∈ c.support (λ i. ∑∈ c.support λ j. star (⟦ c ⟧ i) * ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j)
+              ≡ ⟪ ∑∈ c.support (λ i. ⟦ c ⟧ i • v i) ， ∑∈ c.support (λ i. ⟦ c ⟧ i • v i) ⟫_⟨ 𝕜 ⟩
+        quad c = sym (
+            sum-inner c.support (λ i. ⟦ c ⟧ i • v i) _
+            ∙ Finset.sum_congr refl λ i _.
+              inner-smul_left (v i) _ (⟦ c ⟧ i)
+              ∙ ap (⟦ conj 𝕜 ⟧ (⟦ c ⟧ i) *◌) (inner-sum c.support (λ j. ⟦ c ⟧ j • v j) (v i))
+              ∙ Finset.mul-sum c.support _ _
+              ∙ Finset.sum_congr refl λ j _.
+                ap (⟦ conj 𝕜 ⟧ (⟦ c ⟧ i) *◌) (inner-smul_right (v i) (v j) (⟦ c ⟧ j))
+                ∙ ap (λ z. z * (⟦ c ⟧ j * ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩)) (star_ring_end_apply (⟦ c ⟧ i))
+                ∙ by_ring (reify terms) tt)
+
+        quad_f : (c : n →₀ 𝕜)
+            → ∑∈ c.support (λ i.
+              ∑∈ c.support λ j. star (⟦ c ⟧ i) * ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j)
+              ≡ ⟪ ∑∈ c.support (λ i. ⟦ c ⟧ i • (⟦ f ⟧ ∘ v) i) ， ∑∈ c.support
+                  (λ i. ⟦ c ⟧ i • (⟦ f ⟧ ∘ v) i) ⟫_⟨ 𝕜 ⟩
+        quad_f c = sym (
+            sum-inner c.support (λ i. ⟦ c ⟧ i • (⟦ f ⟧ ∘ v) i) _
+            ∙ Finset.sum_congr refl λ i _.
+              inner-smul_left ((⟦ f ⟧ ∘ v) i) _ (⟦ c ⟧ i)
+              ∙ ap (⟦ conj 𝕜 ⟧ (⟦ c ⟧ i) *◌)
+                  (inner-sum c.support (λ j. ⟦ c ⟧ j • (⟦ f ⟧ ∘ v) j) ((⟦ f ⟧ ∘ v) i))
+              ∙ Finset.mul-sum c.support _ _
+              ∙ Finset.sum_congr refl λ j _.
+                ap (⟦ conj 𝕜 ⟧ (⟦ c ⟧ i) *◌)
+                  (inner-smul_right ((⟦ f ⟧ ∘ v) i) ((⟦ f ⟧ ∘ v) j) (⟦ c ⟧ j))
+                ∙ ap (λ z. z * (⟦ c ⟧ j * ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩))
+                    (star_ring_end_apply (⟦ c ⟧ i))
+                ∙ by_ring (reify terms) tt)
+
+        ent : (i j : n)
+            → (‖ f ‖ ^ₙ 2 • Matrix.gram 𝕜 v - Matrix.gram 𝕜 (⟦ f ⟧ ∘ v)) i j
+              ≡ ‖ f ‖ ^ₙ 2 • ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ - ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩
+        ent i j = unfold DFunLike.coe Equiv.refl Matrix.gram of in refl
+
+        pt : (c : n →₀ 𝕜) (i j : n)
+            → star (⟦ c ⟧ i)
+                * (‖ f ‖ ^ₙ 2 • Matrix.gram 𝕜 v - Matrix.gram 𝕜 (⟦ f ⟧ ∘ v)) i j
+                * ⟦ c ⟧ j
+              ≡ ℝ↑ (‖ f ‖ ^ₙ 2) * (star (⟦ c ⟧ i) * ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j)
+                - star (⟦ c ⟧ i) * ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j
+        pt c i j =
+            ap (λ m. star (⟦ c ⟧ i) * m * ⟦ c ⟧ j)
+              (ent i j
+                ∙ ap (λ a. a - ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩)
+                    (RcLike.Real-smul-eq-coe-mul (‖ f ‖ ^ₙ 2) ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩))
+            ∙ (let rl : (s a x y d : 𝕜) → s * (a * x - y) * d ≡ a * (s * x * d) - s * y * d =
+                    λ s a x y d. by_ring (reify terms) tt in
+                  rl)
+                (star (⟦ c ⟧ i)) (ℝ↑ (‖ f ‖ ^ₙ 2)) ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩
+                ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩ (⟦ c ⟧ j)
+
+        rl : (s a x y d : 𝕜) → s * (a * x - y) * d ≡ a * (s * x * d) - s * y * d
+        rl s a x y d = by_ring (reify terms) tt
+
+        step2 : (c : n →₀ 𝕜)
+            → ∑∈ c.support (λ i. ∑∈ c.support λ j.
+              ℝ↑ (‖ f ‖ ^ₙ 2) * (star (⟦ c ⟧ i) * ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j)
+              - star (⟦ c ⟧ i) * ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j)
+              ≡ ℝ↑ (‖ f ‖ ^ₙ 2)
+                  * ∑∈ c.support
+                      (λ i. ∑∈ c.support λ j. star (⟦ c ⟧ i) * ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j)
+                - ∑∈ c.support λ i.
+                  ∑∈ c.support
+                    λ j. star (⟦ c ⟧ i) * ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j
+        step2 c =
+            let a = ℝ↑ {K = 𝕜} (‖ f ‖ ^ₙ 2) in
+            let X = λ (i j : n). star (⟦ c ⟧ i) * ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j in
+            let Y =
+              λ (i j : n). star (⟦ c ⟧ i) * ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j in
+            Finset.sum_congr refl (λ i _. Finset.sum-sub_distrib (λ j. a * X i j) (Y i))
+            ∙ Finset.sum-sub_distrib (λ i. ∑∈ c.support λ j. a * X i j) (λ i. ∑∈ c.support (Y i))
+            ∙ ap (λ z. z - ∑∈ c.support λ i. ∑∈ c.support (Y i))
+                (sym (
+                  Finset.mul-sum c.support (λ i. ∑∈ c.support (X i)) a
+                  ∙ Finset.sum_congr refl λ i _. Finset.mul-sum c.support (X i) a))
+
+        eqn : (c : n →₀ 𝕜)
+            → Finsupp.sum c (λ i xi.
+              Finsupp.sum c λ j xj.
+                star xi * (‖ f ‖ ^ₙ 2 • Matrix.gram 𝕜 v - Matrix.gram 𝕜 (⟦ f ⟧ ∘ v)) i j * xj)
+              ≡ ℝ↑ (‖ f ‖ ^ₙ 2)
+                  * ∑∈ c.support
+                      (λ i. ∑∈ c.support λ j. star (⟦ c ⟧ i) * ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j)
+                - ∑∈ c.support λ i.
+                  ∑∈ c.support
+                    λ j. star (⟦ c ⟧ i) * ⟪ (⟦ f ⟧ ∘ v) i ， (⟦ f ⟧ ∘ v) j ⟫_⟨ 𝕜 ⟩ * ⟦ c ⟧ j
+        eqn c = Finset.sum_congr refl (λ i _. Finset.sum_congr refl λ j _. pt c i j) ∙ step2 c
+
+        fs : (c : n →₀ 𝕜)
+            → ⟦ f ⟧ (∑∈ c.support λ i. ⟦ c ⟧ i • v i) ≡ ∑∈ c.support λ i. ⟦ c ⟧ i • (⟦ f ⟧ ∘ v) i
+        fs c =
+            map-sum f (λ i. ⟦ c ⟧ i • v i) c.support
+            ∙ Finset.sum_congr refl λ i _. ContinuousLinearMap.map-smul f (⟦ c ⟧ i) (v i)
+
+        ineq : (c : n →₀ 𝕜)
+            → ‖ ⟦ f ⟧ (∑∈ c.support λ i. ⟦ c ⟧ i • v i) ‖ ^ₙ 2
+              ≤ ‖ f ‖ ^ₙ 2 * ‖ ∑∈ c.support (λ i. ⟦ c ⟧ i • v i) ‖ ^ₙ 2
+        ineq c =
+            subst (λ z. ‖ ⟦ f ⟧ (∑∈ c.support λ i. ⟦ c ⟧ i • v i) ‖ ^ₙ 2 ≤ z)
+              (mul-pow (‖ f ‖) (‖ ∑∈ c.support (λ i. ⟦ c ⟧ i • v i) ‖) 2)
+              (pow-le-pow_left₀ (norm_nonneg (⟦ f ⟧ (∑∈ c.support λ i. ⟦ c ⟧ i • v i)))
+                (ContinuousLinearMap.le-op_norm f (∑∈ c.support λ i. ⟦ c ⟧ i • v i)) 2)
+
+        mulc : (a b : ℝ) → ℝ↑ {K = 𝕜} a * ℝ↑ b ≡ ℝ↑ (a * b)
+        mulc a b = sym (
+            map-mul ⦃mhF = mathlib.Algebra.Group.Hom.Defs.MonoidHomClass-to_mul_hom_class⦄
+              (algebra_map ℝ 𝕜) a b)
+
+        eq_e : (c : n →₀ 𝕜)
+            → Finsupp.sum c (λ i xi.
+              Finsupp.sum c λ j xj.
+                star xi * (‖ f ‖ ^ₙ 2 • Matrix.gram 𝕜 v - Matrix.gram 𝕜 (⟦ f ⟧ ∘ v)) i j * xj)
+              ≡ ℝ↑ (‖ f ‖ ^ₙ 2 * ‖ ∑∈ c.support (λ i. ⟦ c ⟧ i • v i) ‖ ^ₙ 2)
+                - ℝ↑ (‖ ⟦ f ⟧ (∑∈ c.support λ i. ⟦ c ⟧ i • v i) ‖ ^ₙ 2)
+        eq_e c =
+            let S = ∑∈ c.support λ i. ⟦ c ⟧ i • v i in
+            eqn c
+            ∙ ap₂ (λ a b. ℝ↑ {K = 𝕜} (‖ f ‖ ^ₙ 2) * a - b)
+                (quad c ∙ inner_self_eq-norm-sq_to_K S ∙ sym (algebra_map-coe-pow (‖ S ‖) 2))
+                (quad_f c
+                  ∙ ap (λ x. ⟪ x ， x ⟫_⟨ 𝕜 ⟩) (sym (fs c))
+                  ∙ inner_self_eq-norm-sq_to_K (⟦ f ⟧ S)
+                  ∙ sym (algebra_map-coe-pow (‖ ⟦ f ⟧ S ‖) 2))
+            ∙ ap₂ ◌-◌ (mulc (‖ f ‖ ^ₙ 2) (‖ S ‖ ^ₙ 2)) refl
+
+        pos : (c : n →₀ 𝕜)
+            → 𝟘 ≤ Finsupp.sum c λ i xi.
+              Finsupp.sum c λ j xj.
+                star xi * (‖ f ‖ ^ₙ 2 • Matrix.gram 𝕜 v - Matrix.gram 𝕜 (⟦ f ⟧ ∘ v)) i j * xj
+        pos c =
+            subst (λ y. 𝟘 ≤ y) (sym (eq_e c))
+              (sub_nonneg.1 ((RcLike.of_real-le-of_real {K = 𝕜}).1 (ineq c)))
 
 -- ── rulesets
-pub ruleset simps = (OrthonormalBasis.to_basis-exterior_power)
+pub ruleset simps =
+    (Matrix.gram-zero, Matrix.gram-eq-one_iff_Orthonormal, Matrix.gram-single, Matrix.gram_apply)

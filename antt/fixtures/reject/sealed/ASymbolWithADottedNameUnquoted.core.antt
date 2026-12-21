@@ -1,10 +1,12 @@
 -- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- crates/antt-text/src/lib.rs: after Υ stands ONE name. A name that holds a dot is written in quotes.
--- twin: accept/sealed/ASymbolWithADottedName.core.antt; its `row`; broken: the quotes
+-- crates/antt-text/src/lib.rs: the name after Υ takes no mark.
 
-symbol "x.where.unfolds"
+symbol υa
 
-claim : [Υ x.where.unfolds] → Type 1
-claim = λ [Υ x.where.unfolds]. Type 0
+δa : Type 1
+δa = Type 0
+
+claim : [Υ υa@1] → Type 1
+claim = λ [Υ υa@1]. Type 0

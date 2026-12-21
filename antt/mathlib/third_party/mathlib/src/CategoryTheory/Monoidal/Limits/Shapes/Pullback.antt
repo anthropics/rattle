@@ -1,425 +1,173 @@
--- Copyright (c) 2026 Jack McKoen. All rights reserved.
+-- Copyright (c) 2022 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jack McKoen
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pullbacks and pushouts in a monoidal category
+-- # Linear monoidal categories
 --
--- This file and `mathlib.CategoryTheory.Monoidal.Limits.HasLimits` are needed to define a monoidal
--- category structure in `mathlib.CategoryTheory.Monoidal.Arrow`.
+-- A monoidal category is `MonoidalLinear R` if it is monoidal preadditive and
+-- tensor product of morphisms is `R`-linear in both factors.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPushout, HasPushout-of, HasPushouts, inl-comp-pushout_symmetry-hom,
-    inr-comp-pushout_symmetry-hom, pushout, pushout-condition, pushout-inl, pushout-inr,
-    pushout_symmetry
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPushout
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePushoutShape-category
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use AddZero-to_zero
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid
+from mathlib.CategoryTheory.Linear.Basic use Linear, Linear-hom_module
+use mathlib.CategoryTheory.Linear.Basic.Linear
 from mathlib.CategoryTheory.Monoidal.Category use
-    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, α_, ◌⊗ᶜ⟨◌⟩◌, ◌▷◌, ◌◁◌
-from mathlib.Core.Prelude use Option-coded
-from mathlib.Prelude.Base use Coded, El-encodes, ap, sym, Π_encodes, ◌∙◌, ◌≐◌, ◌≡◌
+    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, ◌▷◌, ◌◁◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Functor use Functor-Monoidal-to_lax_monoidal
+from mathlib.CategoryTheory.Monoidal.Preadditive use MonoidalPreadditive
+from mathlib.Core.Data.Function use Injectiveᵖ
+from mathlib.Instances.Parts.Algebra use add_groups, encodings, modules
+from mathlib.Prelude.Base use
+    Coded, Enc, Mere, by_prf, dec, in_all₅, in_eq, out_eq, recode, Ω, ◌•◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟪◌⟫
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, HasColimit-encodes, WalkingPair-coded,
-    has_colimit_of_has_colimits_of_shape, ◌≫◌, ◌⟶⟨◌⟩◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-pub mod MonoidalCategory where
-  pub from mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory use
-      associator-inv_naturality_right_assoc, associator_naturality_left_assoc, comp-whisker_right,
-      comp-whisker_right_assoc, whisker_exchange_assoc, whisker_left, whisker_left-comp,
-      whisker_left-comp_assoc
+    Category, Preadditive, Preadditive-hom_group, Quiver-Hom-coded, ◌$₁◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, map-Injective
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear, map-smul
+  pub from mathlib.CategoryTheory.Monoidal.Functor.Functor use
+      LaxMonoidal-μ, Monoidal, OplaxMonoidal-δ
+
+  pub mod Linear where
+    pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor.Linear use mk
+
+  pub mod Monoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.Monoidal use
+        map-whisker_left, map-whisker_right
 
 mod Root where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
+  pub from mathlib.Prelude.Base use mere
 
-  pub mod IsPushout where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use
-        desc, inl-desc, inr-desc, iso_pushout, inl-iso_pushout-inv, inr-iso_pushout-inv,
-        inl-iso_pushout-hom, inr-iso_pushout-hom
+-- A category is `MonoidalLinear R` if tensoring is `R`-linear in both factors.
+pub record MonoidalLinear {ℓ κ μ} (R : Type ℓ) ⦃sR : Semiring R⦄ {C : Type κ}
+    (𝒞 : Category {κ, μ} C) ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄
+    ⦃mpC : MonoidalPreadditive 𝒞⦄ : Type (ℓ ⊔ κ ⊔ μ) where
+  pub whisker_left_smul' :
+      let instance i𝒞 = 𝒞 in (X Y Z : C) (r : R) (f : Y ⟶⟨ 𝒞 ⟩ Z) → X ◁ (r • f) ≐ r • X ◁ f
+  pub smul_whisker_right' :
+      let instance i𝒞 = 𝒞 in (r : R) (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ Z) (X : C) → (r • f) ▷ X ≐ r • f ▷ X
 
-pub mod MonoidalCategory where
-  pub mod IsPushout where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        ⦃monC : MonoidalCategory 𝒞⦄ where
-      pub whisker_left-inl-desc :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h ≐ g ≫ k) {Q : C}
-          → Q ◁ inl' ≫ Q ◁ Root.IsPushout.desc hP h k w ≡ Q ◁ h
-      whisker_left-inl-desc hP h k w = rw (← whisker_left-comp, Root.IsPushout.inl-desc hP _ _ w)
+abbrev pub MonoidalLinearᵖ {ℓ κ μ} :
+    (R : Type ℓ) ⦃sR : Semiring R⦄ {C : Type κ} (𝒞 : Category {κ, μ} C) ⦃paC : Preadditive 𝒞⦄
+    ⦃linRC : Linear R 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃mpC : MonoidalPreadditive 𝒞⦄
+    → Ω
+MonoidalLinearᵖ R 𝒞 = ⟪ MonoidalLinear R 𝒞 ⟫
 
-      pub whisker_left-inl-desc_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h₁ : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h₁ ≐ g ≫ k) {Q Z₂ : C} (h₂ : Q ⊗ᶜ⟨ monC ⟩ W ⟶⟨ 𝒞 ⟩ Z₂)
-          → Q ◁ inl' ≫ Q ◁ Root.IsPushout.desc hP h₁ k w ≫ h₂ ≡ Q ◁ h₁ ≫ h₂
-      whisker_left-inl-desc_assoc hP h₁ k w h₂ =
-          rw (← Category.assoc) (Reassoc.eq-whisker' (whisker_left-inl-desc hP h₁ k w) h₂)
+pub mod MonoidalLinear where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃sR : Semiring R⦄ {C : Type κ} where
+    instance abbrev pub encodes {μ} :
+        {𝒞 : Category {κ, μ} C} ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+        ⦃monC : MonoidalCategory 𝒞⦄ ⦃mpC : MonoidalPreadditive 𝒞⦄
+        → Enc (MonoidalLinear R 𝒞)
+    encodes = by_prf λ x _ _. x
 
-      pub whisker_left-inr-desc :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h ≐ g ≫ k) {Q : C}
-          → Q ◁ inr' ≫ Q ◁ Root.IsPushout.desc hP h k w ≡ Q ◁ k
-      whisker_left-inr-desc hP h k w = rw (← whisker_left-comp, Root.IsPushout.inr-desc hP _ _ w)
+    instance pub mere {μ} :
+        {𝒞 : Category {κ, μ} C} ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+        ⦃monC : MonoidalCategory 𝒞⦄ ⦃mpC : MonoidalPreadditive 𝒞⦄
+        → Mere (MonoidalLinear R 𝒞)
+    mere = Root.mere λ x _ _. x
 
-      pub whisker_left-inr-desc_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h₁ : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h₁ ≐ g ≫ k) {Q Z₂ : C} (h₂ : Q ⊗ᶜ⟨ monC ⟩ W ⟶⟨ 𝒞 ⟩ Z₂)
-          → Q ◁ inr' ≫ Q ◁ Root.IsPushout.desc hP h₁ k w ≫ h₂ ≡ Q ◁ k ≫ h₂
-      whisker_left-inr-desc_assoc hP h₁ k w h₂ =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (whisker_left-inr-desc hP h₁ k w) h₂
+    pub mk {μ} :
+        ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+        ⦃monC : MonoidalCategory 𝒞⦄ ⦃mpC : MonoidalPreadditive 𝒞⦄
+        (whisker_left_smul : (X Y Z : C) (r : R) (f : Y ⟶⟨ 𝒞 ⟩ Z) → X ◁ (r • f) ≐ r • X ◁ f)
+        (smul_whisker_right : (r : R) (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ Z) (X : C) → (r • f) ▷ X ≐ r • f ▷ X)
+        → MonoidalLinear R 𝒞
+    mk whisker_left_smul smul_whisker_right = record {
+      whisker_left_smul' = whisker_left_smul;
+      smul_whisker_right' = smul_whisker_right;
+    }
 
-      pub inl-desc-whisker_right :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h ≐ g ≫ k) {Q : C}
-          → inl' ▷ Q ≫ Root.IsPushout.desc hP h k w ▷ Q ≡ h ▷ Q
-      inl-desc-whisker_right hP h k w = rw (← comp-whisker_right, Root.IsPushout.inl-desc hP _ _ w)
+  pub intro {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type κ} ⦃cC : Coded C⦄
+      {𝒞 : Category {κ, μ} C} ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄
+      ⦃mpC : MonoidalPreadditive 𝒞⦄
+      (whisker_left_smul : let instance i𝒞 = 𝒞 in
+        (X Y Z : C) (r : R) (f : Y ⟶⟨ 𝒞 ⟩ Z) → X ◁ (r • f) ≡ r • X ◁ f)
+      (smul_whisker_right : let instance i𝒞 = 𝒞 in
+        (r : R) (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ Z) (X : C) → (r • f) ▷ X ≡ r • f ▷ X)
+      → MonoidalLinear R 𝒞
+  intro whisker_left_smul smul_whisker_right = record {
+    whisker_left_smul' = λ X Y Z r f. in_eq (whisker_left_smul X Y Z r f);
+    smul_whisker_right' = λ r Y Z f X. in_eq (smul_whisker_right r Y Z f X);
+  }
 
-      pub inl-desc-whisker_right_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h₁ : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h₁ ≐ g ≫ k) {Q Z₂ : C} (h₂ : W ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-          → inl' ▷ Q ≫ Root.IsPushout.desc hP h₁ k w ▷ Q ≫ h₂ ≡ h₁ ▷ Q ≫ h₂
-      inl-desc-whisker_right_assoc hP h₁ k w h₂ =
-          rw (← Category.assoc) (Reassoc.eq-whisker' (inl-desc-whisker_right hP h₁ k w) h₂)
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type κ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄
+      ⦃mpC : MonoidalPreadditive 𝒞⦄ ⦃i : MonoidalLinear R 𝒞⦄ where
+    pub whisker_left-smul : (X : C) {Y Z : C} (r : R) (f : Y ⟶⟨ 𝒞 ⟩ Z) → X ◁ (r • f) ≡ r • X ◁ f
+    whisker_left-smul = recode i.whisker_left_smul'
 
-      pub inr-desc-whisker_right :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h ≐ g ≫ k) {Q : C}
-          → inr' ▷ Q ≫ Root.IsPushout.desc hP h k w ▷ Q ≡ k ▷ Q
-      inr-desc-whisker_right hP h k w = rw (← comp-whisker_right, Root.IsPushout.inr-desc hP _ _ w)
+    pub smul-whisker_right : (r : R) {Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ Z) (X : C) → (r • f) ▷ X ≡ r • f ▷ X
+    smul-whisker_right = recode i.smul_whisker_right'
 
-      pub inr-desc-whisker_right_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {W : C} (h₁ : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
-          (w : f ≫ h₁ ≐ g ≫ k) {Q Z₂ : C} (h₂ : W ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-          → inr' ▷ Q ≫ Root.IsPushout.desc hP h₁ k w ▷ Q ≫ h₂ ≡ k ▷ Q ≫ h₂
-      inr-desc-whisker_right_assoc hP h₁ k w h₂ =
-          rw (← Category.assoc) (Reassoc.eq-whisker' (inr-desc-whisker_right hP h₁ k w) h₂)
+pub from MonoidalLinear use encodes as MonoidalLinear-encodes, mere as MonoidalLinear-mere
 
-      pub whisker_left_w :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {Q : C}
-          → Q ◁ f ≫ Q ◁ inl' ≡ Q ◁ g ≫ Q ◁ inr'
-      whisker_left_w {f} {inl'} hP {Q} =
-          rw (← whisker_left-comp Q f inl', CommSq.w hP.to_comm_sq', ← whisker_left-comp)
+mod _ {ℓ κ μ} (R : Type ℓ) ⦃sR : Semiring R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+    ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄
+    ⦃mpC : MonoidalPreadditive 𝒞⦄ ⦃mlRC : MonoidalLinear R 𝒞⦄ (X : C) where
+  pub tensor_left_linear : Functor.Linear R (MonoidalCategory.tensor_left 𝒞 X)
+  tensor_left_linear =
+      Functor.Linear.mk λ X' Y f r. in_eq (simp (out_eq (mlRC.whisker_left_smul' X X' Y r f)))
 
-      pub whisker_left_w_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {Q Z₂ : C} (h : Q ⊗ᶜ⟨ monC ⟩ P ⟶⟨ 𝒞 ⟩ Z₂)
-          → Q ◁ f ≫ Q ◁ inl' ≫ h ≡ Q ◁ g ≫ Q ◁ inr' ≫ h
-      whisker_left_w_assoc hP h =
-          rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' (whisker_left_w hP) h)
+  pub tensor_right_linear : Functor.Linear R (MonoidalCategory.tensor_right 𝒞 X)
+  tensor_right_linear = Functor.Linear.mk λ A B f r.
+      simp MonoidalCategory.curried_tensor-map-app
+        (in_eq (simp (out_eq (mlRC.smul_whisker_right' r A B f X))))
 
-      pub w_whisker_right :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {Q : C}
-          → f ▷ Q ≫ inl' ▷ Q ≡ g ▷ Q ≫ inr' ▷ Q
-      w_whisker_right {f} {inl'} hP {Q} =
-          rw (← comp-whisker_right f inl' Q, CommSq.w hP.to_comm_sq', ← comp-whisker_right)
+  pub tensoring_left_linear : Functor.Linear R ((MonoidalCategory.tensoring_left 𝒞).obj X)
+  tensoring_left_linear =
+      Functor.Linear.mk λ X' Y f r. in_eq (simp (out_eq (mlRC.whisker_left_smul' X X' Y r f)))
 
-      pub w_whisker_right_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') {Q Z₂ : C} (h : P ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-          → f ▷ Q ≫ inl' ▷ Q ≫ h ≡ g ▷ Q ≫ inr' ▷ Q ≫ h
-      w_whisker_right_assoc hP h =
-          simp Category.assoc at (Reassoc.eq-whisker' (w_whisker_right hP) h)
+  pub tensoring_right_linear : Functor.Linear R ((MonoidalCategory.tensoring_right 𝒞).obj X)
+  tensoring_right_linear = Functor.Linear.mk λ A B f r.
+      simp MonoidalCategory.curried_tensor-map-app
+        (in_eq (simp (out_eq (mlRC.smul_whisker_right' r A B f X))))
 
-      pub whisker_left-inl-iso_pushout-inv :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → Q ◁ pushout-inl f g ≫ Q ◁ (Root.IsPushout.iso_pushout hP).inv ≡ Q ◁ inl'
-      whisker_left-inl-iso_pushout-inv hP =
-          rw (← whisker_left-comp, Root.IsPushout.inl-iso_pushout-inv)
-
-      pub whisker_left-inl-iso_pushout-inv_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : Q ⊗ᶜ⟨ monC ⟩ P ⟶⟨ 𝒞 ⟩ Z₂)
-          → Q ◁ pushout-inl f g ≫ Q ◁ (Root.IsPushout.iso_pushout hP).inv ≫ h ≡ Q ◁ inl' ≫ h
-      whisker_left-inl-iso_pushout-inv_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (whisker_left-inl-iso_pushout-inv hP) h
-
-      pub whisker_left-inr-iso_pushout-inv :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → Q ◁ pushout-inr f g ≫ Q ◁ (Root.IsPushout.iso_pushout hP).inv ≡ Q ◁ inr'
-      whisker_left-inr-iso_pushout-inv hP =
-          rw (← whisker_left-comp, Root.IsPushout.inr-iso_pushout-inv)
-
-      pub whisker_left-inr-iso_pushout-inv_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : Q ⊗ᶜ⟨ monC ⟩ P ⟶⟨ 𝒞 ⟩ Z₂)
-          → Q ◁ pushout-inr f g ≫ Q ◁ (Root.IsPushout.iso_pushout hP).inv ≫ h ≡ Q ◁ inr' ≫ h
-      whisker_left-inr-iso_pushout-inv_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (whisker_left-inr-iso_pushout-inv hP) h
-
-      pub whisker_left-inl-iso_pushout-hom :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → Q ◁ inl' ≫ Q ◁ (Root.IsPushout.iso_pushout hP).hom ≡ Q ◁ pushout-inl f g
-      whisker_left-inl-iso_pushout-hom hP =
-          rw (← whisker_left-comp, Root.IsPushout.inl-iso_pushout-hom)
-
-      pub whisker_left-inl-iso_pushout-hom_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : Q ⊗ᶜ⟨ monC ⟩ pushout f g ⟶⟨ 𝒞 ⟩ Z₂)
-          → Q ◁ inl' ≫ Q ◁ (Root.IsPushout.iso_pushout hP).hom ≫ h ≡ Q ◁ pushout-inl f g ≫ h
-      whisker_left-inl-iso_pushout-hom_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (whisker_left-inl-iso_pushout-hom hP) h
-
-      pub whisker_left-inr-iso_pushout-hom :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → Q ◁ inr' ≫ Q ◁ (Root.IsPushout.iso_pushout hP).hom ≡ Q ◁ pushout-inr f g
-      whisker_left-inr-iso_pushout-hom hP =
-          rw (← whisker_left-comp, Root.IsPushout.inr-iso_pushout-hom)
-
-      pub whisker_left-inr-iso_pushout-hom_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : Q ⊗ᶜ⟨ monC ⟩ pushout f g ⟶⟨ 𝒞 ⟩ Z₂)
-          → Q ◁ inr' ≫ Q ◁ (Root.IsPushout.iso_pushout hP).hom ≫ h ≡ Q ◁ pushout-inr f g ≫ h
-      whisker_left-inr-iso_pushout-hom_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (whisker_left-inr-iso_pushout-hom hP) h
-
-      pub inl-iso_pushout-inv-whisker_right :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → pushout-inl f g ▷ Q ≫ (Root.IsPushout.iso_pushout hP).inv ▷ Q ≡ inl' ▷ Q
-      inl-iso_pushout-inv-whisker_right hP =
-          rw (← comp-whisker_right, Root.IsPushout.inl-iso_pushout-inv)
-
-      pub inl-iso_pushout-inv-whisker_right_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : P ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-          → pushout-inl f g ▷ Q ≫ (Root.IsPushout.iso_pushout hP).inv ▷ Q ≫ h ≡ inl' ▷ Q ≫ h
-      inl-iso_pushout-inv-whisker_right_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inl-iso_pushout-inv-whisker_right hP) h
-
-      pub inr-iso_pushout-inv-whisker_right :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → pushout-inr f g ▷ Q ≫ (Root.IsPushout.iso_pushout hP).inv ▷ Q ≡ inr' ▷ Q
-      inr-iso_pushout-inv-whisker_right hP =
-          rw (← comp-whisker_right, Root.IsPushout.inr-iso_pushout-inv)
-
-      pub inr-iso_pushout-inv-whisker_right_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : P ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-          → pushout-inr f g ▷ Q ≫ (Root.IsPushout.iso_pushout hP).inv ▷ Q ≫ h ≡ inr' ▷ Q ≫ h
-      inr-iso_pushout-inv-whisker_right_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inr-iso_pushout-inv-whisker_right hP) h
-
-      pub inl-iso_pushout-hom-whisker_right :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → inl' ▷ Q ≫ (Root.IsPushout.iso_pushout hP).hom ▷ Q ≡ pushout-inl f g ▷ Q
-      inl-iso_pushout-hom-whisker_right hP =
-          rw (← comp-whisker_right, Root.IsPushout.inl-iso_pushout-hom)
-
-      pub inl-iso_pushout-hom-whisker_right_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : pushout f g ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-          → inl' ▷ Q ≫ (Root.IsPushout.iso_pushout hP).hom ▷ Q ≫ h ≡ pushout-inl f g ▷ Q ≫ h
-      inl-iso_pushout-hom-whisker_right_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inl-iso_pushout-hom-whisker_right hP) h
-
-      pub inr-iso_pushout-hom-whisker_right :
-          {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q : C}
-          → inr' ▷ Q ≫ (Root.IsPushout.iso_pushout hP).hom ▷ Q ≡ pushout-inr f g ▷ Q
-      inr-iso_pushout-hom-whisker_right hP =
-          rw (← comp-whisker_right, Root.IsPushout.inr-iso_pushout-hom)
-
-      pub inr-iso_pushout-hom-whisker_right_assoc :
-          {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
-          (hP : Root.IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Q Z₂ : C}
-          (h : pushout f g ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-          → inr' ▷ Q ≫ (Root.IsPushout.iso_pushout hP).hom ▷ Q ≫ h ≡ pushout-inr f g ▷ Q ≫ h
-      inr-iso_pushout-hom-whisker_right_assoc hP h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inr-iso_pushout-hom-whisker_right hP) h
-
-  pub mod Limits where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      mod _ ⦃monC : MonoidalCategory 𝒞⦄ ⦃pusC : HasPushouts 𝒞⦄ where
-        pub pushout-whisker_left_condition : {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X ⟶⟨ 𝒞 ⟩ Z} {Q : C}
-            → Q ◁ f ≫ Q ◁ pushout-inl f g ≡ Q ◁ g ≫ Q ◁ pushout-inr f g
-        pushout-whisker_left_condition {f} {g} {Q} =
-            rw (← whisker_left-comp Q f (pushout-inl f g), pushout-condition, ← whisker_left-comp)
-
-        pub pushout-whisker_left_condition_assoc :
-            {X Y Z₁ : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X ⟶⟨ 𝒞 ⟩ Z₁} {Q Z₂ : C}
-            (h : Q ⊗ᶜ⟨ monC ⟩ pushout f g ⟶⟨ 𝒞 ⟩ Z₂)
-            → Q ◁ f ≫ Q ◁ pushout-inl f g ≫ h ≡ Q ◁ g ≫ Q ◁ pushout-inr f g ≫ h
-        pushout-whisker_left_condition_assoc h =
-            simp Category.assoc at (Reassoc.eq-whisker' pushout-whisker_left_condition h)
-
-        pub pushout-condition_whisker_right : {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X ⟶⟨ 𝒞 ⟩ Z} {Q : C}
-            → f ▷ Q ≫ pushout-inl f g ▷ Q ≡ g ▷ Q ≫ pushout-inr f g ▷ Q
-        pushout-condition_whisker_right {f} {g} {Q} =
-            rw (← comp-whisker_right f (pushout-inl f g) Q, pushout-condition, ← comp-whisker_right)
-
-        pub pushout-condition_whisker_right_assoc :
-            {X Y Z₁ : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X ⟶⟨ 𝒞 ⟩ Z₁} {Q Z₂ : C}
-            (h : pushout f g ⊗ᶜ⟨ monC ⟩ Q ⟶⟨ 𝒞 ⟩ Z₂)
-            → f ▷ Q ≫ pushout-inl f g ▷ Q ≫ h ≡ g ▷ Q ≫ pushout-inr f g ▷ Q ≫ h
-        pushout-condition_whisker_right_assoc h =
-            simp Category.assoc at (Reassoc.eq-whisker' pushout-condition_whisker_right h)
-
-        pub pushout-associator_naturality_left_condition :
-            {A B X Y Z W : C} {f : A ⟶⟨ 𝒞 ⟩ B} {g : X ⟶⟨ 𝒞 ⟩ Y} {h : Z ⊗ᶜ⟨ monC ⟩ W ⟶⟨ 𝒞 ⟩ X}
-            → f ▷ Z ▷ W ≫ (α_ monC B Z W).hom ≫ B ◁ h ≫ pushout-inl (f ▷ X) (A ◁ g)
-              ≡ (α_ monC A Z W).hom ≫ A ◁ (h ≫ g) ≫ pushout-inr (f ▷ X) (A ◁ g)
-        pushout-associator_naturality_left_condition = rw (associator_naturality_left_assoc,
-            ← whisker_exchange_assoc, pushout-condition, ← whisker_left-comp_assoc)
-
-        pub pushout-associator_naturality_left_condition_assoc :
-            {A B X Y Z₁ W : C} {f : A ⟶⟨ 𝒞 ⟩ B} {g : X ⟶⟨ 𝒞 ⟩ Y} {h₁ : Z₁ ⊗ᶜ⟨ monC ⟩ W ⟶⟨ 𝒞 ⟩ X}
-            {Z₂ : C} (h₂ : pushout (f ▷ X) (A ◁ g) ⟶⟨ 𝒞 ⟩ Z₂)
-            → f ▷ Z₁ ▷ W ≫ (α_ monC B Z₁ W).hom ≫ B ◁ h₁ ≫ pushout-inl (f ▷ X) (A ◁ g) ≫ h₂
-              ≡ (α_ monC A Z₁ W).hom ≫ A ◁ (h₁ ≫ g) ≫ pushout-inr (f ▷ X) (A ◁ g) ≫ h₂
-        pushout-associator_naturality_left_condition_assoc {h₁} h₂ =
-            simp Category.assoc at
-              (Reassoc.eq-whisker' (pushout-associator_naturality_left_condition {h = h₁}) h₂)
-
-        pub pushout-associator-inv_naturality_right_condition :
-            {A B X Y Z W : C} {f : A ⟶⟨ 𝒞 ⟩ B} {g : X ⟶⟨ 𝒞 ⟩ Y} {h : Z ⊗ᶜ⟨ monC ⟩ W ⟶⟨ 𝒞 ⟩ A}
-            → Z ◁ W ◁ g ≫ (α_ monC Z W Y).inv ≫ h ▷ Y ≫ pushout-inr (f ▷ X) (A ◁ g)
-              ≡ (α_ monC Z W X).inv ≫ (h ≫ f) ▷ X ≫ pushout-inl (f ▷ X) (A ◁ g)
-        pushout-associator-inv_naturality_right_condition =
-            rw (associator-inv_naturality_right_assoc, whisker_exchange_assoc, ← pushout-condition,
-              ← comp-whisker_right_assoc)
-
-        pub pushout-associator-inv_naturality_right_condition_assoc :
-            {A B X Y Z₁ W : C} {f : A ⟶⟨ 𝒞 ⟩ B} {g : X ⟶⟨ 𝒞 ⟩ Y} {h₁ : Z₁ ⊗ᶜ⟨ monC ⟩ W ⟶⟨ 𝒞 ⟩ A}
-            {Z₂ : C} (h₂ : pushout (f ▷ X) (A ◁ g) ⟶⟨ 𝒞 ⟩ Z₂)
-            → Z₁ ◁ W ◁ g ≫ (α_ monC Z₁ W Y).inv ≫ h₁ ▷ Y ≫ pushout-inr (f ▷ X) (A ◁ g) ≫ h₂
-              ≡ (α_ monC Z₁ W X).inv ≫ (h₁ ≫ f) ▷ X ≫ pushout-inl (f ▷ X) (A ◁ g) ≫ h₂
-        pushout-associator-inv_naturality_right_condition_assoc {h₁} h₂ =
-            simp Category.assoc at
-              (Reassoc.eq-whisker' (pushout-associator-inv_naturality_right_condition {h = h₁}) h₂)
-
-        pub whisker_left-inl-comp-pushout_symmetry-hom :
-            {Q X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
-            → Q ◁ pushout-inl f g ≫ Q ◁ (pushout_symmetry f g).hom ≡ Q ◁ pushout-inr g f
-        whisker_left-inl-comp-pushout_symmetry-hom {Q} f g =
-            sym (whisker_left-comp Q (pushout-inl f g) (pushout_symmetry f g).hom)
-            ∙ ap (whisker_left Q) (inl-comp-pushout_symmetry-hom f g)
-
-      pub inr-comp-pushout_symmetry-hom-whisker_right_assoc-has_pushout :
-          ⦃pusC : HasPushouts 𝒞⦄ {X Y Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z₁) → HasPushout g f
-      inr-comp-pushout_symmetry-hom-whisker_right_assoc-has_pushout f g = HasPushout.symmetry f g
-
-      mod _ ⦃monC : MonoidalCategory 𝒞⦄ ⦃pusC : HasPushouts 𝒞⦄ {Q X Y : C} where
-        pub whisker_left-inl-comp-pushout_symmetry-hom_assoc :
-            {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C}
-            (h : Q
-                ⊗ᶜ⟨ monC ⟩
-                  pushout g f
-                    ⦃pusfg = inr-comp-pushout_symmetry-hom-whisker_right_assoc-has_pushout f g⦄
-              ⟶⟨ 𝒞 ⟩ Z₂)
-            → Q ◁ pushout-inl f g ≫ Q ◁ (pushout_symmetry f g).hom ≫ h ≡ Q ◁ pushout-inr g f ≫ h
-        whisker_left-inl-comp-pushout_symmetry-hom_assoc f g h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (whisker_left-inl-comp-pushout_symmetry-hom f g) h
-
-        pub whisker_left-inr-comp-pushout_symmetry-hom : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
-            → Q ◁ pushout-inr f g ≫ Q ◁ (pushout_symmetry f g).hom ≡ Q ◁ pushout-inl g f
-        whisker_left-inr-comp-pushout_symmetry-hom f g =
-            sym (whisker_left-comp Q (pushout-inr f g) (pushout_symmetry f g).hom)
-            ∙ ap (whisker_left Q) (inr-comp-pushout_symmetry-hom f g)
-
-        pub whisker_left-inr-comp-pushout_symmetry-hom_assoc :
-            {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C}
-            (h : Q
-                ⊗ᶜ⟨ monC ⟩
-                  pushout g f
-                    ⦃pusfg = inr-comp-pushout_symmetry-hom-whisker_right_assoc-has_pushout f g⦄
-              ⟶⟨ 𝒞 ⟩ Z₂)
-            → Q ◁ pushout-inr f g ≫ Q ◁ (pushout_symmetry f g).hom ≫ h ≡ Q ◁ pushout-inl g f ≫ h
-        whisker_left-inr-comp-pushout_symmetry-hom_assoc f g h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (whisker_left-inr-comp-pushout_symmetry-hom f g) h
-
-        pub inl-comp-pushout_symmetry-hom-whisker_right : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
-            → pushout-inl f g ▷ Q ≫ (pushout_symmetry f g).hom ▷ Q ≡ pushout-inr g f ▷ Q
-        inl-comp-pushout_symmetry-hom-whisker_right f g =
-            sym (comp-whisker_right (pushout-inl f g) (pushout_symmetry f g).hom Q) ∙ λ i.
-            MonoidalCategory-to_monoidal_category_struct.whisker_right Y (pushout g f)
-              (inl-comp-pushout_symmetry-hom f g i) Q
-
-        pub inl-comp-pushout_symmetry-hom-whisker_right_assoc :
-            {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C}
-            (h : pushout g f
-                  ⦃pusfg = inr-comp-pushout_symmetry-hom-whisker_right_assoc-has_pushout f g⦄
-                ⊗ᶜ⟨ monC ⟩ Q
-              ⟶⟨ 𝒞 ⟩ Z₂)
-            → pushout-inl f g ▷ Q ≫ (pushout_symmetry f g).hom ▷ Q ≫ h ≡ pushout-inr g f ▷ Q ≫ h
-        inl-comp-pushout_symmetry-hom-whisker_right_assoc f g h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (inl-comp-pushout_symmetry-hom-whisker_right f g) h
-
-        pub inr-comp-pushout_symmetry-hom-whisker_right : {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
-            → pushout-inr f g ▷ Q ≫ (pushout_symmetry f g).hom ▷ Q ≡ pushout-inl g f ▷ Q
-        inr-comp-pushout_symmetry-hom-whisker_right {Z} f g =
-            sym (comp-whisker_right (pushout-inr f g) (pushout_symmetry f g).hom Q) ∙ λ i.
-            MonoidalCategory-to_monoidal_category_struct.whisker_right Z (pushout g f)
-              (inr-comp-pushout_symmetry-hom f g i) Q
-
-        pub inr-comp-pushout_symmetry-hom-whisker_right_assoc :
-            {Z₁ : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : C}
-            (h : pushout g f
-                  ⦃pusfg = inr-comp-pushout_symmetry-hom-whisker_right_assoc-has_pushout f g⦄
-                ⊗ᶜ⟨ monC ⟩ Q
-              ⟶⟨ 𝒞 ⟩ Z₂)
-            → pushout-inr f g ▷ Q ≫ (pushout_symmetry f g).hom ▷ Q ≫ h ≡ pushout-inl g f ▷ Q ≫ h
-        inr-comp-pushout_symmetry-hom-whisker_right_assoc f g h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (inr-comp-pushout_symmetry-hom-whisker_right f g) h
+pub mod MonoidalLinear where
+  -- A faithful linear monoidal functor to a linear monoidal category
+  -- ensures that the domain is linear monoidal.
+  pub of_faithful {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (R : Type ℓ₁) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₂, ℓ₃} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
+      ⦃monC : MonoidalCategory 𝒞⦄ ⦃mpC : MonoidalPreadditive 𝒞⦄ ⦃mlRC : MonoidalLinear R 𝒞⦄
+      {D : Type ℓ₄} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄ ⦃paD : Preadditive 𝒟⦄
+      ⦃linRD : Linear R 𝒟⦄ ⦃monD : MonoidalCategory 𝒟⦄ ⦃mpD : MonoidalPreadditive 𝒟⦄ (F : 𝒟 ⥤ 𝒞)
+      ⦃monF : Functor.Monoidal F⦄ ⦃faiF : Functor.Faithful F⦄ ⦃linRF : Functor.Linear R F⦄
+      → MonoidalLinear R 𝒟
+  unfolding Injectiveᵖ
+  of_faithful R F =
+      mk
+        (dec (
+          in_all₅ λ X Y Z r f.
+            Functor.map-Injective F
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                rw (Functor.Monoidal.map-whisker_left F X (r • f), Functor.map-smul F r f,
+                  Functor.map-smul F r (X ◁ f), Functor.Monoidal.map-whisker_left F X f,
+                  whisker_left-smul (F.obj X) r (F $₁ f),
+                  Linear.smul-comp _ _ _ r (F.obj X ◁ F $₁ f) (Functor.LaxMonoidal-μ F X Z),
+                  Linear.comp-smul _ _ _ (Functor.OplaxMonoidal-δ F ⦃i = _⦄ X Y) r _))))
+        (dec (
+          in_all₅ λ r Y Z f X.
+            Functor.map-Injective F
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                rw (Functor.Monoidal.map-whisker_right F (r • f) X, Functor.map-smul F r f,
+                  Functor.map-smul F r (f ▷ X), Functor.Monoidal.map-whisker_right F f X,
+                  smul-whisker_right r (F $₁ f) (F.obj X),
+                  Linear.smul-comp _ _ _ r (F $₁ f ▷ F.obj X) (Functor.LaxMonoidal-μ F Z X),
+                  Linear.comp-smul _ _ _ (Functor.OplaxMonoidal-δ F ⦃i = _⦄ Y X) r _))))
 
 -- ── rulesets
-pub ruleset simps = (MonoidalCategory.IsPushout.inl-desc-whisker_right,
-    MonoidalCategory.IsPushout.inl-desc-whisker_right_assoc,
-    MonoidalCategory.IsPushout.whisker_left-inr-desc,
-    MonoidalCategory.IsPushout.whisker_left-inr-desc_assoc,
-    MonoidalCategory.IsPushout.inl-iso_pushout-inv-whisker_right,
-    MonoidalCategory.IsPushout.inl-iso_pushout-inv-whisker_right_assoc,
-    MonoidalCategory.IsPushout.inr-desc-whisker_right,
-    MonoidalCategory.Limits.inr-comp-pushout_symmetry-hom-whisker_right,
-    MonoidalCategory.Limits.inr-comp-pushout_symmetry-hom-whisker_right_assoc,
-    MonoidalCategory.IsPushout.whisker_left-inr-iso_pushout-inv,
-    MonoidalCategory.IsPushout.whisker_left-inr-iso_pushout-inv_assoc,
-    MonoidalCategory.Limits.inl-comp-pushout_symmetry-hom-whisker_right,
-    MonoidalCategory.IsPushout.whisker_left-inl-iso_pushout-hom,
-    MonoidalCategory.IsPushout.whisker_left-inl-iso_pushout-hom_assoc,
-    MonoidalCategory.IsPushout.whisker_left-inl-iso_pushout-inv,
-    MonoidalCategory.IsPushout.whisker_left-inl-iso_pushout-inv_assoc,
-    MonoidalCategory.IsPushout.inl-iso_pushout-hom-whisker_right,
-    MonoidalCategory.IsPushout.inl-iso_pushout-hom-whisker_right_assoc,
-    MonoidalCategory.IsPushout.inr-iso_pushout-hom-whisker_right,
-    MonoidalCategory.IsPushout.whisker_left-inl-desc,
-    MonoidalCategory.IsPushout.inr-iso_pushout-hom-whisker_right_assoc,
-    MonoidalCategory.IsPushout.inr-iso_pushout-inv-whisker_right,
-    MonoidalCategory.IsPushout.inr-iso_pushout-inv-whisker_right_assoc,
-    MonoidalCategory.IsPushout.whisker_left-inr-iso_pushout-hom,
-    MonoidalCategory.IsPushout.whisker_left-inl-desc_assoc,
-    MonoidalCategory.IsPushout.inr-desc-whisker_right_assoc,
-    MonoidalCategory.Limits.whisker_left-inl-comp-pushout_symmetry-hom,
-    MonoidalCategory.Limits.whisker_left-inl-comp-pushout_symmetry-hom_assoc,
-    MonoidalCategory.Limits.whisker_left-inr-comp-pushout_symmetry-hom,
-    MonoidalCategory.Limits.inl-comp-pushout_symmetry-hom-whisker_right_assoc,
-    MonoidalCategory.IsPushout.whisker_left-inr-iso_pushout-hom_assoc,
-    MonoidalCategory.Limits.whisker_left-inr-comp-pushout_symmetry-hom_assoc)
+pub ruleset simps = (MonoidalLinear.whisker_left-smul, MonoidalLinear.smul-whisker_right)
+
+pub ruleset unmarked =
+    (tensor_right_linear, tensoring_right_linear, tensoring_left_linear, tensor_left_linear)

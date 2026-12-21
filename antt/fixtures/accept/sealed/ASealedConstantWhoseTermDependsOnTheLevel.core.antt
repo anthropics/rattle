@@ -1,16 +1,18 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": f {ℓ̄} ≡ u[ℓ̄/ᾱ] where the face holds. Here u is another thing at each level: U {0} is Type 0 and U {1} is Type 1, and
--- one definition unfolds both instances.
--- Twin of reject/sealed/ASealedConstantWhoseTermDependsOnTheLevel.core.antt.
+-- docs/kernel/sealed.md: a sealed constant has prenex level parameters as a definition has. The symbol takes no level arguments: one symbol
+-- unfolds every instance. In `row` the instance at level 1 stands in the type and the instance at level 0 in the body.
 
-symbol υU
+symbol υid
 
-δU {α} : Type (α + 1)
-δU = Type α
+δid {α} : (A : Type α) → A → A
+δid = λ A x. x
 
-sealed U {α} : Sub (Type (α + 1)) [Υ υU ↦ δU {α}]
+sealed id {α} : Sub ((A : Type α) → A → A) [Υ υid ↦ δid {α}]
 
-row : [Υ υU] → (k0 : Type 1 → Type 0) (k1 : Type 2 → Type 0) → k0 (U {0}) → k1 (U {1}) → (R : Type 0) → (k0 (Type 0) → k1 (Type 1) → R) → R
-row = λ [Υ υU]. λ k0 k1 x y R f. f x y
+row : [Υ υid] → (A : Type 0) → A → (id {1}) (Type 0) A
+row = λ [Υ υid]. λ A a. (id {0}) A a
+
+stuck : (A : Type 0) → A → A
+stuck = λ A a. (id {0}) A a

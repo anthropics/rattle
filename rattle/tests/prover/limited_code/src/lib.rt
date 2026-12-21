@@ -1,16 +1,16 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Code inside an item that `specs/Allows.antt` limits.
+load("//tests:defs.bzl", "program_test")
 
-fn count() -> usize {
-    let mut all = Vec::new();
-    all.push(1u8);
-    all.len()
-}
-
-pub fn later() -> impl Future<Output = usize> + Drop {
-    async { count() }
-}
-
-pub const COUNT: fn() -> usize = || count();
+program_test(
+    name = "app",
+    status = 35,
+    deps = [
+        "//library/access",
+        "//library/os",
+        "//tests/prover/linked/calls",
+        "//tests/prover/linked/declares",
+        "//tests/prover/linked/helps",
+    ],
+)

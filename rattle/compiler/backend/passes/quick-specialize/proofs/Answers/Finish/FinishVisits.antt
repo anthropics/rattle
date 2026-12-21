@@ -2,83 +2,104 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod FinishVisits {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod GoOn {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.specializer.crate.needs {𝓁} as goal
 from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
-from Rattle.specializer.specs.Lemmas.Sessions.Holding use goes_on, opens
-from Rattle.specializer.specs.Lemmas.Sessions.Lending use
-    lends_itself, lends_then, opens_serves, steps_serves
-from Rattle.specializer.specs.Lemmas.Sessions.Records use follows_twice
-from Rattle.specializer.specs.Valid.Lender use IsValidLender
+from Rattle.specializer.specs.Lemmas.Sessions.Lending use given_serves, lends_itself
+from Rattle.specializer.specs.Lemmas.Sessions.Records use follows_twice, still_ready
 from RattleLemmas.Proofs.Rules use bounds
-from native.List use length
-from std.Path use ap, refl
 
-pub finish-finish_visits-loop-s-init : goal.finish-finish_visits-loop-s-init-goal
-finish-finish_visits-loop-s-init known = search bounds
+pub finish-go_on-complete-requires-clause-held :
+    goal.finish-go_on-complete-requires-clause-held-goal
+finish-go_on-complete-requires-clause-held known = search bounds
 
-pub finish-finish_visits-go_on-requires-clause-serves :
-    goal.finish-finish_visits-go_on-requires-clause-serves-goal
-finish-finish_visits-go_on-requires-clause-serves known =
-    let instance valid-0 : IsValidLender known.args.lender.old = record {
-      are_plain = known.ranges.lender-invariant.are_plain;
-      are_first = known.ranges.lender-invariant.are_first;
-    } in
-    let instance valid-1 : IsValidLender known.loop-s.lender = record {
-      are_plain = known.ranges-loop-s.lender-invariant.are_plain;
-      are_first = known.ranges-loop-s.lender-invariant.are_first;
-    } in
-    let now = (opens_serves known.loop-s.invariant.1 known.loop-s.invariant.2 known.requires).0 in
-    ((rw known.in-Some.is at known.take_visit.ensures).is_record,
-      record {
-        serves =
-            (steps_serves ((rw known.in-Some.is at known.take_visit.ensures).takes _ _)
-              now.serves).0;
-        is_open = now.is_open;
+pub finish-go_on-returns-then-is_done-clause-goes :
+    goal.finish-go_on-returns-then-is_done-clause-goes-goal
+finish-go_on-returns-then-is_done-clause-goes known =
+    rw (ended_at known.args.lender known.end-lender) (record {
+      at = λ program held ((is_open, _), ready).
+          known.complete.ensures.goes.at program held (is_open, ready);
+    })
+
+pub finish-go_on-returns-then-is_done-clause-lends :
+    goal.finish-go_on-returns-then-is_done-clause-lends-goal
+finish-go_on-returns-then-is_done-clause-lends known =
+    rw (ended_at known.args.lender known.end-lender) (lends_itself _)
+
+pub finish-go_on-try_visited-requires-clause-held :
+    goal.finish-go_on-try_visited-requires-clause-held-goal
+finish-go_on-try_visited-requires-clause-held known = search bounds
+
+pub finish-go_on-returns-then-is_done-is_before_trial-clause-goes :
+    goal.finish-go_on-returns-then-is_done-is_before_trial-clause-goes-goal
+finish-go_on-returns-then-is_done-is_before_trial-clause-goes known =
+    rw (ended_at known.args.lender known.end-lender) (record {
+      at = λ program held ((is_open, _), ready).
+          known.try_visited.ensures.goes.at program held (is_open, ready);
+    })
+
+pub finish-go_on-returns-then-is_done-is_before_trial-clause-lends :
+    goal.finish-go_on-returns-then-is_done-is_before_trial-clause-lends-goal
+finish-go_on-returns-then-is_done-is_before_trial-clause-lends known =
+    rw (ended_at known.args.lender known.end-lender) (lends_itself _)
+
+pub finish-go_on-returns-then-waits-drops-clause-goes :
+    goal.finish-go_on-returns-then-waits-drops-clause-goes-goal
+finish-go_on-returns-then-waits-drops-clause-goes known =
+    rw (ended_at known.args.lender known.end-lender, ended_at known.args.s known.end-s)
+      (record {
+        at = λ program held ((is_open, _), ready).
+            let (pushed, follows, _) = (known.put_visit.ensures.visits _ _).at program held ready in
+            (pushed, follows, (is_open, tt));
       })
 
-pub finish-finish_visits-go_on-requires-clause-ready :
-    goal.finish-finish_visits-go_on-requires-clause-ready-goal
-finish-finish_visits-go_on-requires-clause-ready known =
-    let instance valid-0 : IsValidLender known.args.lender.old = record {
-      are_plain = known.ranges.lender-invariant.are_plain;
-      are_first = known.ranges.lender-invariant.are_first;
-    } in
-    let instance valid-1 : IsValidLender known.loop-s.lender = record {
-      are_plain = known.ranges-loop-s.lender-invariant.are_plain;
-      are_first = known.ranges-loop-s.lender-invariant.are_first;
-    } in
-    let now = (opens_serves known.loop-s.invariant.1 known.loop-s.invariant.2 known.requires).0 in
-    (steps_serves ((rw known.in-Some.is at known.take_visit.ensures).takes _ _) now.serves).2
+pub finish-go_on-returns-then-waits-drops-clause-lends :
+    goal.finish-go_on-returns-then-waits-drops-clause-lends-goal
+finish-go_on-returns-then-waits-drops-clause-lends known =
+    rw (ended_at known.args.lender known.end-lender) (lends_itself _)
 
-pub finish-finish_visits-loop-s-preserved : goal.finish-finish_visits-loop-s-preserved-goal
-finish-finish_visits-loop-s-preserved known =
-    (omega only (known.loop-s.invariant.0,
-        ap length (rw known.in-Some.is at known.take_visit.ensures).records,
-        known.go_on.ensures.more),
-      lends_then known.loop-s.invariant.1 known.go_on.ensures.lends,
-      goes_on known.go_on.ensures.lends known.loop-s.invariant.2 (record {
-        at = λ program held is_open.
-            let (middle, follows, ready) =
-              ((rw known.in-Some.is at known.take_visit.ensures).takes _ _).at program held tt in
-            let (last, follows_too, still) =
-              known.go_on.ensures.goes.at program middle (is_open, ready) in
-            (last, follows_twice follows follows_too, still);
-      }))
+pub finish-go_on-enter-requires : goal.finish-go_on-enter-requires-goal
+finish-go_on-enter-requires known =
+    let it = known.requires.serves.1 in
+    (rw known.put_visit-2.ensures.records known.edge.ensures.ends.1,
+      record {
+        serves =
+            (given_serves (known.put_visit-2.ensures.visits _ _) it.serves known.requires.ready).0;
+        is_open = it.is_open;
+      })
 
-pub finish-finish_visits-returns-clause-goes : goal.finish-finish_visits-returns-clause-goes-goal
-finish-finish_visits-returns-clause-goes known =
-    rw (ended_at known.args.lender known.end-lender, ended_at known.args.s known.end-s)
-      (goes_on (lends_itself known.loop-s.lender) known.loop-s.invariant.2
-        (opens refl (known.take_visit.ensures.takes _ _)))
-
-pub finish-finish_visits-returns-clause-lends : goal.finish-finish_visits-returns-clause-lends-goal
-finish-finish_visits-returns-clause-lends known =
-    rw (ended_at known.args.lender known.end-lender) assumption
-
-pub finish-finish_visits-returns-clause-valid : goal.finish-finish_visits-returns-clause-valid-goal
-finish-finish_visits-returns-clause-valid known = rw known.end-lender (record {
-  are_first = known.ranges-loop-s.lender-invariant.are_first;
-  are_plain = known.ranges-loop-s.lender-invariant.are_plain;
+pub finish-go_on-returns-then-enter-clause-goes :
+    goal.finish-go_on-returns-then-enter-clause-goes-goal
+finish-go_on-returns-then-enter-clause-goes known = rw (ended_at known.args.s known.end-s) (record {
+  at = λ program held (is_open, ready).
+      let (pushed, follows, _) = (known.put_visit-2.ensures.visits _ _).at program held ready in
+      let (entered, follows_too, still) = known.enter.ensures.goes.at program pushed is_open in
+      let both = follows_twice follows follows_too in (entered, both, still);
 })
+
+pub finish-go_on-returns-then-enter-clause-lends :
+    goal.finish-go_on-returns-then-enter-clause-lends-goal
+finish-go_on-returns-then-enter-clause-lends known = search bounds
+
+pub finish-go_on-returns-then-enter-clause-valid :
+    goal.finish-go_on-returns-then-enter-clause-valid-goal
+finish-go_on-returns-then-enter-clause-valid known = known.enter.ensures.valid
+
+pub finish-go_on-returns-clause-goes : goal.finish-go_on-returns-clause-goes-goal
+finish-go_on-returns-clause-goes known = rw (ended_at known.args.s known.end-s) (record {
+  at = λ program held (is_open, ready).
+      let (pushed, follows, _) = (known.put_visit-2.ensures.visits _ _).at program held ready in
+      let (entered, follows_too, still) = known.enter.ensures.goes.at program pushed is_open in
+      let both = follows_twice follows follows_too in
+      let (last, follows_last, _) =
+        (known.put_visit-3.ensures.visits _ _).at program entered
+          (still_ready held both.moves known.args.visit.«record» ready) in
+      (last, follows_twice both follows_last, still);
+})
+
+pub finish-go_on-returns-clause-lends : goal.finish-go_on-returns-clause-lends-goal
+finish-go_on-returns-clause-lends known = search bounds
+
+pub finish-go_on-returns-clause-valid : goal.finish-go_on-returns-clause-valid-goal
+finish-go_on-returns-clause-valid known = known.enter.ensures.valid

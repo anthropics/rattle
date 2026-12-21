@@ -1,28 +1,20 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `p.a` was found equal to `p.a`. That says nothing of `p.a` against `p.b`.
--- `id w` against `w` spends the decisions that a step makes in place, so the later pairs wait on the stack.
+-- `c` has kept the record that it unfolds to, whose field is `x`. The other side's field is `y`, so it is judged.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data Nat : Type 0 where
+  zero : Nat
+  suc : Nat → Nat
 
-W1 : Type 0
-W1 = {a : {}; b : {}; c : {}; d : {}}
+N : Type 0
+N = Nat
 
-W2 : Type 0
-W2 = {a : W1; b : W1; c : W1; d : W1}
+R : Type 0
+R = {n : N}
 
-W : Type 0
-W = {a : W2; b : W2; c : W2; d : W2}
+mk : Nat → R
+mk = λ x. record {n = x}
 
-id : W → W
-id = λ w. w
-
-T : Type 0
-T = {a : ℕ; b : ℕ}
-
-bad : (w : W) (line : Ext (l. ℕ → T) []) (l : 𝕀) (m : ℕ) (P : W → ℕ → ℕ → Type 0)
-  → let y : ℕ → T = line @ l in let p : T = y m in P (id w) p.a p.a → P w p.a p.b
-bad = λ w line (l : 𝕀) m P k. k
+bad : (x y : Nat) → (P : R → R → Type 0) → let c : R = mk x in P c c → P (record {n = x}) (record {n = y})
+bad = λ x y P h. h

@@ -1,294 +1,209 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What terms and values name: variables, for the support of a stand-in; blanks, for what is left open beside a hole.
+//! What a `use` line passes to a name for the parameters of its first blocks (s4 §4.12).
 
-use crate::unify::{Pair, Problem};
-use crate::wait::{Mark, On, Role};
-use crate::{El, Named};
-use antt_tree::finding::BlankOrigin;
-use antt_tree::syntax::Origin;
-use antt_values::{BlankId, Entry, FIRST_BLANK, Level, Map, Node, Ren, Set, Tm, Val, View, Way};
+use crate::call::Leading;
+use crate::head::Silent;
+use crate::wait::{Ending, Ends, Mark};
+use crate::{Cx, El, Res};
+use antt_tree::finding::{CannotInfer, DependsOnUnadmitted, LevelTooLarge, Thing};
+use antt_tree::rows::Kernel;
+use antt_tree::syntax::{Level as Written, LevelId, Marks, Passes, Step, Tm as Text, TmId};
+use antt_tree::{Item, Place};
+use antt_values::data::spine;
+use antt_values::level::MAX_WRITTEN;
+use antt_values::{Held, Lenv, Level, Scope, Tm, Val, View};
+
+type Passed = (Vec<Level>, Vec<Val>);
 
 impl El<'_, '_> {
-    /// Marks the levels that a term of this depth names. An open blank names what it may read.
-    pub fn name_levels(&mut self, t: Tm, depth: u32, named: &mut [bool]) {
-        let (mut work, mut seen) = (vec![(t, 0)], Set::default());
-        while let Some((t, under)) = work.pop() {
-            if self.m.terms.loose(t) <= under || !seen.insert((t, under)) {
-                continue;
-            }
-            self.m.meter.walk(1);
-            match self.m.node(t) {
-                Node::Var(x) => named[(depth + under - 1 - x) as usize] = true,
-                Node::Blank(id) if self.m.solution(id).is_some() => {
-                    let (place, its) = (self.m.place(t), self.m.support(id, true));
-                    (its.iter().filter(|&&k| k < place.shared.min(depth)))
-                        .for_each(|&k| named[k as usize] = true);
-                    let read = |x: &(u32, Tm)| its.binary_search(&x.0).is_ok();
-                    work.extend(place.terms().filter(read).map(|x| (x.1, under)));
-                }
-                Node::Blank(id) => {
-                    let place = self.m.place(t);
-                    let own = self.m.row(id).cx;
-                    let read = |k: &u32| {
-                        self.m.row(id).dead().binary_search(k).is_err()
-                            && (*k >= own.depth || self.m.entry_at(own, *k) != Entry::Dead)
-                    };
-                    (0..place.shared.min(depth))
-                        .filter(read)
-                        .for_each(|k| named[k as usize] = true);
-                    work.extend(place.terms().filter(|x| read(&x.0)).map(|x| (x.1, under)));
-                }
-                _ => work.extend(self.m.terms.kids(t).map(|(c, more)| (c, under + more))),
-            }
-        }
+    /// The lines give the terms that the module takes, and not its levels alone.
+    pub fn gives_terms(&self, passes: Passes) -> bool {
+        let last = self.tree[passes.steps].last();
+        matches!(last, Some(Step::Terms(_) | Step::Let(..)))
     }
 
-    /// A term that waits in this type for a hole hangs on no variable that it does not name.
-    pub fn narrow_what_waits(&mut self, ty: Val) {
-        let mut open = Vec::new();
-        if self.sketch {
-            self.open_in_value(ty, &mut open);
-        }
-        for on in open {
-            if let On::Blank(b) = on
-                && self.role(b) == Role::StandIn
-            {
-                self.narrow(b);
+    /// How many parameters of the item's blocks the lines give, if they give terms.
+    pub fn terms_given(&mut self, g: Item, passes: Passes) -> Option<u32> {
+        self.gives_terms(passes).then_some(())?;
+        let mut may = self.looks.row(g).lines_may_give().map(|it| it.1);
+        let least = may.next().unwrap_or(0);
+        let listed = match self.tree[passes.fewest] {
+            [.., Step::Terms(line)] if may.any(|it| it != least) => {
+                self.listed_by(line, Held::NONE)
             }
-        }
-    }
-
-    /// From now on the stand-in ranges over what its term, its type and their types name, and the cube. `false`: that is all it did.
-    pub fn narrow(&mut self, g: BlankId) -> bool {
-        let Some(t) = self
-            .behind(g)
-            .filter(|_| !self.m.is_frozen(g) && self.first_narrowing(g))
-        else {
-            return false;
+            [Step::Let(_, takes)] => return Some(self.looks.row(takes).block_params()),
+            _ => None,
         };
-        let (k, ty) = (self.m.row(g).cx, self.m.row(g).ty);
-        let mut named = vec![false; k.depth as usize];
-        // (a type needs no let: it can be written with the let's value)
-        let mut bare = k;
-        bare.lets = Val::NONE;
-        let t = self.m.zonk(k, t);
-        let (t, mut inner) = (self.m.without_lets(k, t), Vec::new());
-        self.m.open_blanks_of(t, &mut inner);
-        self.m.deeper();
-        inner.into_iter().for_each(|it| _ = self.narrow(it));
-        for t in [t, self.m.quote(bare, ty)] {
-            self.name_levels(t, k.depth, &mut named);
+        let terms = |body| spine(self.m.terms, self.m.terms.lams(body).1).1.len() as u32;
+        Some(listed.map_or(least, terms))
+    }
+
+    /// The value of the `let` `e` has been read since `mark`. If it lists the arguments for a module, it determines them by itself, as a line does.
+    pub fn determined_if_it_lists_arguments(&mut self, e: TmId, mark: Mark) -> Res {
+        if self.tree.marks(e).has(Marks::ARGUMENTS) {
+            self.horizon(mark, Ends::AnEntry(Ending::Text))?;
+            self.levels_hold(mark)?;
+            if let Some((_, at)) = self.first_unsolved(mark) {
+                return Err(CannotInfer::ArgumentsOfAnImportAreNotThere.at(at));
+            }
         }
-        let mut dead = Vec::new();
-        for l in self.m.bound_from(k, 0).into_iter().rev() {
-            match self.m.entry_at(k, l) {
-                Entry::Var if named[l as usize] => {
-                    let ty = self.m.quote(bare, self.m.type_at(k, l));
-                    self.name_levels(ty, k.depth, &mut named);
+        Ok(())
+    }
+
+    fn listed_by(&mut self, line: Item, held: Held) -> Option<Tm> {
+        let Kernel::Def(d) = self.looks.row(line).kernel else {
+            return None;
+        };
+        let d = self.m.def_id(d);
+        self.m.body_text(d, held)
+    }
+
+    pub fn passed_by_lines(
+        &mut self,
+        cx: Cx,
+        g: Item,
+        passes: Passes,
+        it: &mut Silent,
+        at: Place,
+    ) -> Res {
+        let (row, gives_terms) = (self.looks.row(g), self.gives_terms(passes));
+        let fits = |s: &Passed| {
+            let (levels, terms) = (s.0.len() as u32, s.1.len() as u32);
+            (row.lines_may_give()).any(|it| it.0 == levels && (!gives_terms || it.1 == terms))
+        };
+        let found = self.composed(cx, (g, passes), at)?;
+        // (a line gives all the terms that the module takes)
+        if let (Some(&Step::Terms(line)), Some(it)) = (self.tree[passes.steps].last(), &found)
+            && row.lines_may_give().all(|may| may.1 as usize != it.1.len())
+        {
+            let item = Thing::Item(line);
+            return Err(DependsOnUnadmitted::NotAdmitted { item }.at(at));
+        }
+        match found.filter(fits) {
+            None if gives_terms => {
+                let most = MAX_WRITTEN;
+                Err(LevelTooLarge::BeyondTheBoundForWrittenLevels { most }.at(at))
+            }
+            None => Ok(()),
+            Some((levels, terms)) => {
+                // (what the place shares with the item is among them)
+                (it.shared.0, it.levels) = (0, levels);
+                if gives_terms {
+                    (it.shared.1, it.places) = (0, terms.len() as u32);
+                    it.leading = Leading::Passed(self.m.mk_tuple(terms));
                 }
-                Entry::Var => dead.push(l),
-                _ => {}
+                Ok(())
             }
         }
-        dead.reverse();
-        if !dead.is_empty() {
-            self.m.prune(g, &dead);
-            self.m.is_short_of(g, &dead);
-        }
-        !dead.is_empty()
     }
 
-    pub fn open_of_level(&mut self, l: Level, found: &mut Vec<On>) {
-        let l = self.m.solved_level(l);
-        let open = self.m.terms.level_pairs(l).filter(|x| x.0 >= FIRST_BLANK);
-        found.extend(open.map(|x| On::Level(x.0)));
-    }
-
-    /// All the open blanks and levels in a term.
-    pub fn all_open(&mut self, t: Tm, found: &mut Vec<On>) {
-        let mut all = Vec::new();
-        self.m.every_open_in_term(t, &mut Set::default(), &mut all);
-        found.extend(
-            all.into_iter()
-                .map(|it| it.map_or_else(On::Level, On::Blank)),
-        );
-    }
-
-    /// All the open blanks and levels in a value.
-    pub fn open_in_value(&mut self, v: Val, found: &mut Vec<On>) {
-        let mut all = Vec::new();
-        self.m.every_open(v, &mut Set::default(), &mut all);
-        found.extend(
-            all.into_iter()
-                .map(|it| it.map_or_else(On::Level, On::Blank)),
-        );
-    }
-
-    /// The term names the blank, or will when the terms that wait in it are let through.
-    pub fn leads_to(&mut self, t: Tm, b: BlankId) -> bool {
-        let (mut work, mut seen, mut met) = (vec![t], Set::default(), Set::default());
-        while let Some(t) = work.pop() {
-            let mut named = Vec::new();
-            self.m.every_open_in_term(t, &mut seen, &mut named);
-            let new = named.into_iter().flatten().filter(|&g| met.insert(g));
-            work.extend(new.filter_map(|g| self.behind(g)));
-        }
-        met.contains(&b)
-    }
-
-    pub fn is_left_to_a_hole(&mut self, on: On) -> bool {
-        let (cause, theirs) = (self.cause_of(on), |el: &mut Self| {
-            el.belonging_to_holes(Mark::default())
-        });
-        self.hangs_on_a_hole(on) || theirs(self).iter().any(|it| it.0 == cause)
-    }
-
-    /// The side of a comparison with all but its calls computed.
-    fn computed_side(&mut self, v: Val, depth: u32) -> Option<Tm> {
-        let mut whole = Ren::own(self.empty_cx().k);
-        (whole.prefix, whole.src, whole.dst) = (depth, depth, depth);
-        (whole.way, whole.stamp) = (Way::Normal, self.m.stamp());
-        self.m.read(&whole, v).ok()
-    }
-
-    /// What text in the place of a hole may decide, each with that hole (s5 §5.7).
-    pub fn belonging_to_holes(&mut self, since: Mark) -> Vec<(On, BlankId)> {
-        let blanks = (since.blanks..self.mark().blanks).map(BlankId);
-        let holes = blanks.filter(|&b| self.is_open(b) && self.role(b) == Role::Hole);
-        let holes = Vec::from_iter(holes);
-        let (mut found, mut seen, mut held, mut read) =
-            <(Vec<_>, Set<_>, Set<_>, Set<_>)>::default();
-        // what stands in a goal is that hole's, whichever other reaches it first
-        let (mut in_goals, mut owner) = (Set::default(), Map::default());
-        for &h in &holes {
-            let mut new = Vec::new();
-            self.m.every_open(self.m.row(h).ty, &mut in_goals, &mut new);
-            for on in new
-                .into_iter()
-                .map(|it| it.map_or_else(On::Level, On::Blank))
-            {
-                owner.entry(on).or_insert(h);
-            }
-        }
-        // a blank that stands for another, or at a place, has that type too
-        let mut also: Map<_, Vec<_>> = Map::default();
-        let solved = (since.blanks..self.mark().blanks).map(BlankId);
-        let solved = solved.filter_map(|b| Some([self.m.solution(b)?, self.m.row(b).ty]));
-        for [v, ty] in Vec::from_iter(solved.chain(self.told.found_at.iter().copied())) {
-            let v = self.m.peek(v);
-            if let (true, View::Blank(b, _)) = (v.stale(), self.m.view(v)) {
-                also.entry(b).or_default().push(ty);
-            }
-        }
-        // an omitted argument waits for the first hole that its type names
-        let mut typed: Map<_, Vec<_>> = Map::default();
-        for b in (since.blanks..self.mark().blanks).map(BlankId) {
-            let omitted = matches!(self.origin(b).what, BlankOrigin::Implicit { .. });
-            if omitted && self.is_open(b) && self.role(b) == Role::Free {
-                let mut named = Vec::new();
-                (self.m).every_open(self.m.row(b).ty, &mut Set::default(), &mut named);
-                let mut named = named.into_iter().flatten();
-                if let Some(h) = named.find(|&it| self.role(it) == Role::Hole) {
-                    typed.entry(h).or_default().push(Ok(b));
-                }
-            }
-        }
-        let (mut entered, mut compared, mut computed) = <(Set<_>, Set<_>, Set<_>)>::default();
-        for h in holes {
-            let (k, mut values, mut new) = (self.m.row(h).cx, vec![self.m.row(h).ty], vec![Ok(h)]);
-            new.extend(typed.remove(&h).into_iter().flatten());
-            // (what an earlier hole has seen of the context is not looked at again)
-            let cx = self.origin(h).cx;
-            let mut l = k.depth;
-            let first = |el: &Self, n| (el.m.types_of_the_first(k, n), el.m.cut(k.env.list, n));
-            while l > 0 && !entered.contains(&first(self, l)) {
-                l -= 1;
-            }
-            let rows = std::iter::successors(Some(cx.last_row()), |&r| Some(self.names.row(r).0));
-            let (rows, mut met) = (
-                rows.take_while(|&r| self.names.depth_at(r) > l),
-                Set::default(),
-            );
-            let named = rows.filter_map(|r| match self.names.row(r) {
-                (_, Some(x), Named::Level(l), name) => {
-                    (self.tree[x].origin == Origin::Generated || met.insert(name)).then_some(l)
-                }
-                _ => None,
-            });
-            let (named, mut all_seen) = (Set::from_iter(named), true);
-            for l in l..k.depth {
-                match self.m.entry_at(k, l) {
-                    Entry::Var => values.push(self.m.type_at(k, l)),
-                    Entry::Let if named.contains(&l) => {
-                        values.extend([self.m.type_at(k, l), self.m.value_at(k, l)])
+    /// None: the lines come to nothing.
+    fn composed(&mut self, cx: Cx, (g, passes): (Item, Passes), at: Place) -> Res<Option<Passed>> {
+        let mut so_far: Option<Passed> = None;
+        for &step in &self.tree[passes.fewest] {
+            so_far = Some(match step {
+                Step::Same => return Ok(None),
+                Step::Levels(written) => {
+                    let mut levels = Vec::new();
+                    for &l in &self.tree[written] {
+                        let l = match (l, &so_far) {
+                            (Some(l), None) => Some(self.level(cx, l, at)?),
+                            (l, Some(s)) => l.and_then(|l| self.level_at(l, &s.0)),
+                            _ => None,
+                        };
+                        let Some(l) = l else { return Ok(None) };
+                        levels.push(l);
                     }
-                    Entry::Let => all_seen = false,
-                    _ => {}
+                    (levels, Vec::new())
                 }
-                if all_seen {
-                    entered.insert(first(self, l + 1));
-                }
-            }
-            loop {
-                (values.drain(..)).for_each(|v| self.m.every_open(v, &mut read, &mut new));
-                let Some(it) = new.pop() else {
-                    break;
-                };
-                let on = it.map_or_else(On::Level, On::Blank);
-                if it.is_ok_and(|b| self.role(b) == Role::StandIn) || !seen.insert(on) {
-                    continue;
-                }
-                found.push((on, owner.get(&on).copied().unwrap_or(h)));
-                let Ok(b) = it else {
-                    let stood = self.waiting_for(on).into_iter().filter_map(|it| it.1);
-                    let looked_up = |&g: &_| self.is_open(g) && self.role(g) == Role::Instance;
-                    new.extend(stood.filter(looked_up).map(Ok));
-                    continue;
-                };
-                values.push(self.m.row(b).ty);
-                values.extend(also.remove(&b).into_iter().flatten());
-                // down the terms that wait for it: one counts where a value is compared with it
-                let mut waited_for = vec![b];
-                while let Some(x) = waited_for.pop() {
-                    for (problem, stood) in self.waiting_for(On::Blank(x)) {
-                        match problem {
-                            Some(Problem::Pair(p)) => {
-                                // (of a term that waits on a side, the type counts)
-                                let mut sides = Vec::new();
-                                for v in [p.a, p.b] {
-                                    self.m.every_open(v, &mut compared, &mut sides);
-                                }
-                                let terms = (sides.into_iter().flatten())
-                                    .filter(|&g| self.role(g) == Role::StandIn);
-                                values.extend(terms.map(|g| self.m.row(g).ty));
-                                let whole = crate::unify::as_it_was_asked(self, p);
-                                // (two formers or constructors are their parts)
-                                let sides = |p: Pair| [(p.a, p.depth), (p.b, p.depth)];
-                                let unfolded = sides(whole).into_iter().filter(|it| it.0.waits());
-                                let all = unfolded.chain(sides(p));
-                                for (v, depth) in all.filter(|&it| computed.insert(it)) {
-                                    match self.computed_side(v, depth) {
-                                        Some(t) => {
-                                            (self.m).every_open_in_term(t, &mut read, &mut new)
-                                        }
-                                        None => values.push(v),
-                                    }
-                                }
-                                values.push(self.m.row(x).ty);
-                                values.extend(self.built_behind(x).map(|it| it.val));
-                            }
-                            Some(Problem::Sort(of)) => values.push(self.m.row(of).ty),
-                            None => {}
+                Step::Let(x, takes) => {
+                    let Text::Var(x) = self.tree[x] else {
+                        unreachable!("it is made so")
+                    };
+                    let value = self.variable(cx, x, at)?.0.val;
+                    let (value, row) = (self.m.open(value), self.looks.row(takes));
+                    // (they are for the blocks of what takes them)
+                    let its = self.looks.row(match self.tree[passes.fewest] {
+                        [_] => g,
+                        [_, Step::Terms(line), ..] => line,
+                        _ => takes,
+                    });
+                    let all = [its.shared_with(&its.blocks), row.shared_with(&row.blocks)];
+                    let fits = its.shared_with(&row.blocks) == all[0].min(all[1]);
+                    match (self.m.view(value), row.kernel) {
+                        (View::Call(d, lv, terms), Kernel::Def(it))
+                            if d == self.m.def_id(it)
+                                && terms.len() == row.block_params() as usize
+                                && fits =>
+                        {
+                            let levels = Some(lv.levels()).filter(|it| it.0 != 0);
+                            let levels = levels.map_or(&[][..], |it| self.m.terms.levels(it));
+                            (levels.to_vec(), terms.iter().collect())
                         }
-                        let stood = stood.filter(|&g| self.is_open(g) && held.insert(g));
-                        new.extend(stood.filter(|&g| self.role(g) == Role::Instance).map(Ok));
-                        waited_for.extend(stood);
+                        _ => return Err(CannotInfer::ArgumentsOfAnImportAreNotThere.at(at)),
                     }
                 }
-            }
+                Step::Terms(line) => {
+                    let row = self.looks.row(line);
+                    let Some(body) = self.listed_by(line, cx.k.held()) else {
+                        let item = Thing::Item(line);
+                        return Err(DependsOnUnadmitted::NotAdmitted { item }.at(at));
+                    };
+                    let (levels, terms) = match so_far {
+                        Some(s) => s,
+                        None => {
+                            let all = row.shared_with(&self.looks.around().blocks);
+                            let (l, t) = self.shared_here(cx, line, all.unwrap_or_default());
+                            let terms = self.block_parameters_for(cx, line, t, at)?;
+                            ((0..l).map(|p| self.m.level_param(p)).collect(), terms)
+                        }
+                    };
+                    let large = |&l: &Level| self.m.terms.level_constant(l) > MAX_WRITTEN;
+                    if levels.iter().any(large) {
+                        let most = MAX_WRITTEN;
+                        return Err(LevelTooLarge::BeyondTheBoundForWrittenLevels { most }.at(at));
+                    }
+                    // (it may stand in a block further out than the one that was applied)
+                    let takes = (row.level_names.len(), row.block_params() as usize);
+                    let (Some(levels), Some(terms)) = (levels.get(..takes.0), terms.get(..takes.1))
+                    else {
+                        return Ok(None);
+                    };
+                    let (under, value) = self.m.terms.lams(body);
+                    let (head, args) = spine(self.m.terms, value);
+                    if self.m.terms.def(head).is_none() || under != row.block_params() {
+                        let item = Thing::Item(line);
+                        return Err(DependsOnUnadmitted::NotAdmitted { item }.at(at));
+                    }
+                    let lv = Lenv::new(self.m.levels(levels), cx.k.held());
+                    let own = self.m.terms.levels_at(head).filter(|ls| ls.0 != 0);
+                    let own = own.map_or(&[][..], |ls| self.m.terms.levels(ls));
+                    let levels = own.iter().map(|&l| self.m.level_in(lv, l)).collect();
+                    let value = |&u| self.m.later_with(Scope::empty(lv), terms, u);
+                    (levels, args.iter().map(value).collect())
+                }
+            });
         }
-        found
+        Ok(so_far)
+    }
+
+    /// A written level with these for its parameters.
+    fn level_at(&mut self, l: LevelId, params: &[Level]) -> Option<Level> {
+        self.m.meter.probe();
+        Some(match self.tree[l] {
+            Written::Num(n) => self.m.level_nat(n),
+            Written::Param(p) => *params.get(p as usize)?,
+            Written::Plus(l, n) => {
+                let l = self.level_at(l, params)?;
+                self.raised(l, n)
+            }
+            Written::Max(a, b) => {
+                let (a, b) = (self.level_at(a, params)?, self.level_at(b, params)?);
+                self.m.level_max(a, b)
+            }
+            Written::Blank => return None,
+        })
     }
 }

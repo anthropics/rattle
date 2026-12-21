@@ -1,119 +1,90 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! For each key, the first row that has it in each of some files.
+//! The hash at the end of a file.
 
-ghost { use Rattle.encoding.specs.Catalog as spec };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { use Rattle.encoding.specs.Checksum as spec };
+ghost { from RattleLemmas.Digits use read_le };
+ghost { from RattleLemmas.Lists use get_or_zero as slice_index };
+ghost { from RattleLemmas.Widths use w64 };
 
-use crate::paged::Finder;
-use base::{FixedIndex, ItemId};
+// Any two different odd numbers with well mixed bits would do.
 
-#[derive(Drop)]
-pub(super) struct Table {
-    index: FixedIndex,
-    /// For each key in the index.
-    firsts: Vec<Link>,
-    later: Vec<Link>,
-    ghost is_linked: {
-        (length index.ids ≡ length firsts) × spec.AreLinked firsts later
-    },
-}
+const FOR_WORD: u64 = 0xd6b1_4c93_7e25_a8f7;
 
-/// A file's position and its row, and one more than the position in `later` of another, or zero.
+const FOR_STATE: u64 = 0x8f3a_d52c_69e4_1b7d;
+
+const BLOCK_BYTES: usize = 32;
+
+type Block = [u8; BLOCK_BYTES];
+
+/// One for each word of a block. None waits for another, so the processor runs them side by side.
 #[derive(Clone, Copy)]
-pub(super) struct Link {
-    pub first: (usize, usize),
-    pub next: usize,
+struct Lanes(u64, u64, u64, u64);
+
+pub fn hash(bytes: &[u8]) -> u64
+    ensures { result ≡ spec.hash_of bytes.now }
+{
+    let (blocks, rest) = bytes.as_chunks::<BLOCK_BYTES>();
+    let mut lanes = Lanes(FOR_STATE, FOR_STATE, FOR_STATE, FOR_STATE);
+    for block in blocks {
+        lanes = after(lanes, block);
+    }
+
+    let Lanes(first, second, third, fourth) = after(lanes, &padded(rest));
+    let length = bytes.len() as u64;
+    mix(mix(mix(mix(length, first), second), third), fourth)
 }
 
-impl Table {
-    pub fn with_room(count: usize) -> Self
-        ensures { (files : List spec.File) → spec.HaveKeys files result }
-    {
-        Table {
-            index: FixedIndex::with_room(count),
-            firsts: Vec::with_capacity(count),
-            later: Vec::new(),
-        }
-    }
+#[inline(always)]
+fn after(lanes: Lanes, block: &Block) -> Lanes
+    ensures first { result.field-0 ≡ spec.mix lanes.field-0 (read_le w64 block.now 0) }
+    ensures second { result.field-1 ≡ spec.mix lanes.field-1 (read_le w64 block.now 8) }
+    ensures third { result.field-2 ≡ spec.mix lanes.field-2 (read_le w64 block.now 16) }
+    ensures fourth { result.field-3 ≡ spec.mix lanes.field-3 (read_le w64 block.now 24) }
+{
+    Lanes(
+        mix(lanes.0, word_at(block, 0)),
+        mix(lanes.1, word_at(block, 8)),
+        mix(lanes.2, word_at(block, 16)),
+        mix(lanes.3, word_at(block, 24)),
+    )
+}
 
-    pub fn add_file(&mut self, number: usize, finder: &Finder)
-        ensures keeps { spec.StillHas self.old self.new }
-        ensures adds { spec.HasFirsts self.new number finder.now.keys.keys (length finder.now.keys.keys) }
-        ensures keyed {
-            (files : List spec.File)
-            → spec.IsFinderAt files number finder
-            → spec.HaveKeys files self.old
-            → spec.HaveKeys files self.new
-        }
-    {
-        let mut last = None;
-        for row in 0..finder.len() {
-            let key = finder.key(row);
-            if last != Some(key) {
-                self.insert(key, (number, row));
-            }
-            last = Some(key);
-        }
-    }
+#[inline(always)]
+fn word_at(block: &Block, start: usize) -> u64
+    requires { start + 8 ≤ 32 }
+    ensures { result ≡ read_le w64 block.now start }
+{
+    u64::from_le_bytes([
+        block[start],
+        block[start + 1],
+        block[start + 2],
+        block[start + 3],
+        block[start + 4],
+        block[start + 5],
+        block[start + 6],
+        block[start + 7],
+    ])
+}
 
-    fn insert(&mut self, key: u64, first: (usize, usize))
-        ensures keeps { spec.StillHas self.old self.new }
-        ensures adds { spec.Has self.new key first }
-        ensures keyed {
-            (files : List spec.File)
-            → spec.Leads files key first first.1
-            → spec.HaveKeys files self.old
-            → spec.HaveKeys files self.new
-        }
-    {
-        let Table {
-            index,
-            firsts,
-            later,
-        } = self;
-        if index.add(ItemId::from_bits(key)) == Some(true) {
-            firsts.push(Link { first, next: 0 });
-        } else if let Some(at) = index.get(ItemId::from_bits(key)) {
-            let head = firsts[at];
-            later.push(Link {
-                first,
-                next: head.next,
-            });
-            firsts[at] = Link {
-                first: head.first,
-                next: later.len(),
-            };
-        } else {
-            base::table_is_full();
-        }
-    }
+#[inline(always)]
+pub(crate) fn mix(state: u64, word: u64) -> u64
+    ensures { result ≡ spec.mix state word }
+{
+    (state ^ word.wrapping_mul(FOR_WORD))
+        .rotate_left(29)
+        .wrapping_mul(FOR_STATE)
+}
 
-    #[inline]
-    pub fn find(&self, key: u64) -> Option<Link>
-        ensures value { result ≡ spec.head_of self.now key }
-        ensures linked { IfSome result λ it. it.next ≤ length self.now.later }
-        ensures keyed {
-            (files : List spec.File)
-            → spec.HaveKeys files self.now
-            → IfSome result λ it. spec.Leads files key it.first it.first.1
-        }
-    {
-        Some(self.firsts[self.index.get(ItemId::from_bits(key))?])
+/// The bytes, and then zeros.
+fn padded(bytes: &[u8]) -> Block
+    requires { length bytes.now < 32 }
+    ensures { (index : ℕ) → slice_index result index ≡ slice_index bytes.now index }
+{
+    let mut block = [0; BLOCK_BYTES];
+    for index in 0..bytes.len() {
+        block[index] = bytes[index];
     }
-
-    pub fn firsts(&self) -> &[Link]
-        ensures { result.now ≡ self.now.firsts }
-    {
-        &self.firsts
-    }
-
-    #[inline]
-    pub fn later(&self) -> &[Link]
-        ensures value { result.now ≡ self.now.later }
-        ensures linked { spec.GoBack result.now }
-    {
-        &self.later
-    }
+    block
 }

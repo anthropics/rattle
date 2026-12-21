@@ -1,234 +1,367 @@
--- Copyright (c) 2022 Markus Himmel. All rights reserved.
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Kim Morrison, Adam Topaz, Johan Commelin, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Constructing a semiadditive structure from binary biproducts
---
--- We show that any category with zero morphisms and binary biproducts is enriched over the category
--- of commutative monoids.
+-- # If `C` is preadditive, `C ᵒᵖ` has a natural preadditive structure.
 
-from mathlib.Batteries.Logic use congr_fun₂'
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    HasBinaryBiproducts, HasBinaryBiproducts-has_binary_biproduct, biprod-desc, biprod-fst,
-    biprod-hom_ext, biprod-hom_ext', biprod-inl, biprod-inl-desc, biprod-inl-desc_assoc, biprod-inr,
-    biprod-inr-desc, biprod-inr-desc_assoc, biprod-lift, biprod-lift-fst, biprod-lift-fst_assoc,
-    biprod-lift-snd, biprod-lift-snd_assoc, biprod-snd
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone
-from mathlib.Core.Data.Zero use nsmul_rec
-use mathlib.GroupTheory.EckmannHilton.EckmannHilton
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_comm_semigroup,
-    AddCommSemigroup-to_add_comm_magma, Nat-has_add
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, -⟨◌+1⟩, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, neg-add_cancel
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    ZSMul-to_smul, nat_cast-zsmul, neg_succ-zsmul, sub-eq-add-neg, zero-zsmul
+from mathlib.Algebra.Group.Hom.Defs use ◌→+◌
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Monoid-to_semigroup,
+    NSMul-to_smul, succ-nsmul, zero-nsmul
+from mathlib.Algebra.Group.Opposite use MulOpposite-add_comm_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use
+    LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Opposites use
+    MulOpposite, MulOpposite-coded, MulOpposite-unwrap-cast, MulOpposite-wrap-cast, ◌ᵐᵒᵖ
+use mathlib.Algebra.Opposites.MulOpposite
+use mathlib.Algebra.Opposites.PreOpposite
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
+from mathlib.Algebra.Ring.Defs use Semiring-to_add_comm_monoid
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Endomorphism use End, End-coded, End-mul_action_left
+use mathlib.CategoryTheory.Endomorphism.End
+from mathlib.CategoryTheory.Opposites use op_equiv
+from mathlib.Instances.Parts.Algebra use modules, monoid_homs, rings
 from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, in_eq, in_refl, refl, sym, Π_encodes, ≡_encodes, 𝟘, ◌+◌, ◌≡◌
+    Coded, El-encodes, ap, in_all, in_eq, in_refl, law, refl, suc, Π_encodes, ℕ, ℤ, ⇑, ⇓, 𝟘, -◌,
+    ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Finset, Opposite-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, HasZeroMorphisms, HasZeroMorphisms-zero,
-    Quiver-Hom-coded, comp-zero, zero-comp, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-mod Add where
-  pub from mathlib.Base.Notation.Classes.Add use mk
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-to_quiver, Functor-map, HasZeroMorphisms-zero, Preadditive,
+    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, Preadditive-semiring_end,
+    Quiver-Hom-coded, comp-zero, has_zero_morphisms_opposite, zero-comp, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
+    ◌ᵘⁿᵒᵖ₁, ◌⟶⟨◌⟩◌, ◌⥤◌
+mod Equiv where
+  pub from mathlib.Algebra.Group.TransferInstance.Equiv use add, has_neg, smul, zero
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, injective, inv_fun
 
-mod Std where
-  pub mod Associative where
-    pub from mathlib.Core.Core.Std.Associative use assoc
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Opposites.Functor use left_op, op, right_op, unop
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, map-add
 
-  pub mod Commutative where
-    pub from mathlib.Core.Core.Std.Commutative use comm
+  pub mod Additive where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
 
-  pub mod Identity where
-    pub from mathlib.Core.Core.Std.Identity use mk
+mod Injective where
+  pub from mathlib.Algebra.Group.InjSurj.Injective use
+      add_comm_monoid, add_semigroup, add_zero_class
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
 
-  pub mod LawfulIdentity where
-    pub from mathlib.Core.Core.Std.LawfulIdentity use mk
+pub mod Preadditive where
+  pub from mathlib.CategoryTheory.Preadditive.Basic.Preadditive use add-comp, comp-add
 
-  pub mod LawfulLeftIdentity where
-    pub from mathlib.Core.Core.Std.LawfulLeftIdentity use left_id, mk
+mod Quiver where
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-unop_inj
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop
 
-  pub mod LawfulRightIdentity where
-    pub from mathlib.Core.Core.Std.LawfulRightIdentity use mk, right_id
-
-  pub mod LeftIdentity where
-    pub from mathlib.Core.Core.Std.LeftIdentity use mk
-
-  pub mod RightIdentity where
-    pub from mathlib.Core.Core.Std.RightIdentity use mk
-
-pub mod SemiadditiveOfBinaryBiproducts {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃bbC : HasBinaryBiproducts 𝒞⦄
-      (X Y : C) where
-    -- `left_add X Y f g` is the composite X ⟶ Y ⊞ Y ⟶ Y, where the
-    -- first map is (f, g) and the second map is (𝟙 𝟙).
-    unfoldable pub left_add : (f g : X ⟶⟨ 𝒞 ⟩ Y) → X ⟶⟨ 𝒞 ⟩ Y
-    left_add f g = biprod-lift f g ≫ biprod-desc (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y)
-
-    -- `right_add X Y f g` is the composite X ⟶ X ⊞ X ⟶ Y, where the
-    -- first map is (𝟙, 𝟙) and the second map is (f g).
-    unfoldable pub right_add : (f g : X ⟶⟨ 𝒞 ⟩ Y) → X ⟶⟨ 𝒞 ⟩ Y
-    right_add f g = biprod-lift (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) ≫ biprod-desc f g
-
-    pub IsUnital-left_add : EckmannHilton.IsUnital (λ (x₁ x₂ : X ⟶⟨ 𝒞 ⟩ Y). left_add x₁ x₂) 𝟘
-    unfolding left_add
-    IsUnital-left_add = EckmannHilton.IsUnital.mk (
-        Std.LawfulIdentity.mk
-          ⦃to_identity = Std.Identity.mk ⦃to_left_identity = Std.LeftIdentity.mk⦄⦄
-          ⦃to_lawful_left_identity = Std.LawfulLeftIdentity.mk
-            ⦃to_left_identity = Std.LeftIdentity.mk⦄
-            λ f. in_eq (
-              rw (hr f, Category.assoc f (biprod-inr 𝒞) (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y)),
-                biprod-inr-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y), Category.comp-id))⦄
-          ⦃to_lawful_right_identity = Std.LawfulRightIdentity.mk
-            ⦃to_right_identity = Std.RightIdentity.mk⦄
-            λ f. in_eq (
-              rw (hl f, Category.assoc f (biprod-inl 𝒞) (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y)),
-                biprod-inl-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y), Category.comp-id))⦄)
-      where
-        hr : (f : X ⟶⟨ 𝒞 ⟩ Y) → biprod-lift {X = Y} {Y = Y} 𝟘 f ≡ f ≫ biprod-inr 𝒞
-        hr f =
-            biprod-hom_ext _ _
-              (rw (biprod-lift-fst, Category.assoc, BinaryBicone.inr-fst, comp-zero))
-              (rw (biprod-lift-snd, Category.assoc, BinaryBicone.inr-snd, Category.comp-id))
-
-        hl : (f : X ⟶⟨ 𝒞 ⟩ Y) → biprod-lift {Y = Y} f 𝟘 ≡ f ≫ biprod-inl 𝒞
-        hl f =
-            biprod-hom_ext _ _
-              (rw (biprod-lift-fst, Category.assoc, BinaryBicone.inl-fst, Category.comp-id))
-              (rw (biprod-lift-snd, Category.assoc, BinaryBicone.inl-snd, comp-zero))
-
-    pub IsUnital-right_add : EckmannHilton.IsUnital (λ (x₁ x₂ : X ⟶⟨ 𝒞 ⟩ Y). right_add x₁ x₂) 𝟘
-    unfolding right_add
-    IsUnital-right_add = EckmannHilton.IsUnital.mk (
-        Std.LawfulIdentity.mk
-          ⦃to_identity = Std.Identity.mk ⦃to_left_identity = Std.LeftIdentity.mk⦄⦄
-          ⦃to_lawful_left_identity = Std.LawfulLeftIdentity.mk
-            ⦃to_left_identity = Std.LeftIdentity.mk⦄
-            λ f. in_eq (rw (h₂ f, biprod-lift-snd_assoc, Category.id-comp))⦄
-          ⦃to_lawful_right_identity = Std.LawfulRightIdentity.mk
-            ⦃to_right_identity = Std.RightIdentity.mk⦄
-            λ f. in_eq (rw (h₁ f, biprod-lift-fst_assoc, Category.id-comp))⦄)
-      where
-        h₂ : (f : X ⟶⟨ 𝒞 ⟩ Y) → biprod-desc {X = X} 𝟘 f ≡ biprod-snd 𝒞 ≫ f
-        h₂ f =
-            biprod-hom_ext' _ _ (rw (biprod-inl-desc, BinaryBicone.inl-snd_assoc, zero-comp))
-              (rw (biprod-inr-desc, BinaryBicone.inr-snd_assoc))
-
-        h₁ : (f : X ⟶⟨ 𝒞 ⟩ Y) → biprod-desc {Y = X} f 𝟘 ≡ biprod-fst 𝒞 ≫ f
-        h₁ f =
-            biprod-hom_ext' _ _ (rw (biprod-inl-desc, BinaryBicone.inl-fst_assoc))
-              (rw (biprod-inr-desc, BinaryBicone.inr-fst_assoc, zero-comp))
-
-    pub distrib : (f g h k : X ⟶⟨ 𝒞 ⟩ Y)
-        → left_add (right_add f g) (right_add h k) ≡ right_add (left_add f h) (left_add g k)
-    unfolding left_add right_add
-    distrib f g h k =
-        let d = biprod-lift (biprod-desc f g) (biprod-desc h k) in
-        let e₁ : biprod-inl 𝒞 ≫ d ≡ biprod-lift f h =
-          biprod-hom_ext _ _
-            (rw
-              (Category.assoc (biprod-inl 𝒞) (biprod-lift (biprod-desc f g) (biprod-desc h k))
-                  (biprod-fst 𝒞),
-                biprod-lift-fst, biprod-inl-desc f g, biprod-lift-fst))
-            (rw
-              (Category.assoc (biprod-inl 𝒞) (biprod-lift (biprod-desc f g) (biprod-desc h k))
-                  (biprod-snd 𝒞),
-                biprod-lift-snd, biprod-inl-desc h k, biprod-lift-snd)) in
-        let e₂ : biprod-inr 𝒞 ≫ d ≡ biprod-lift g k =
-          biprod-hom_ext _ _
-            (rw
-              (Category.assoc (biprod-inr 𝒞) (biprod-lift (biprod-desc f g) (biprod-desc h k))
-                  (biprod-fst 𝒞),
-                biprod-lift-fst, biprod-inr-desc f g, biprod-lift-fst))
-            (rw
-              (Category.assoc (biprod-inr 𝒞) (biprod-lift (biprod-desc f g) (biprod-desc h k))
-                  (biprod-snd 𝒞),
-                biprod-lift-snd, biprod-inr-desc h k, biprod-lift-snd)) in
-        rw
-          (biprod-hom_ext
-              (biprod-lift (biprod-lift (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) ≫ biprod-desc f g)
-                (biprod-lift (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) ≫ biprod-desc h k))
-              (biprod-lift (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) ≫ d)
-              (rw (biprod-lift-fst,
-                Category.assoc (biprod-lift ((𝟙⟨ 𝒞 ⟩) X) ((𝟙⟨ 𝒞 ⟩) X))
-                  (biprod-lift (biprod-desc f g) (biprod-desc h k)) (biprod-fst 𝒞),
-                biprod-lift-fst))
-              (rw (biprod-lift-snd,
-                Category.assoc (biprod-lift ((𝟙⟨ 𝒞 ⟩) X) ((𝟙⟨ 𝒞 ⟩) X))
-                  (biprod-lift (biprod-desc f g) (biprod-desc h k)) (biprod-snd 𝒞),
-                biprod-lift-snd)),
-            Category.assoc,
-            biprod-hom_ext' (d ≫ biprod-desc (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y))
-              (biprod-desc (biprod-lift f h ≫ biprod-desc (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y))
-                (biprod-lift g k ≫ biprod-desc (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y)))
-              (rw
-                (← Category.assoc (biprod-inl 𝒞) (biprod-lift (biprod-desc f g) (biprod-desc h k))
-                    (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y)),
-                  e₁,
-                  biprod-inl-desc ((biprod-lift f h) ≫ (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y)))
-                    ((biprod-lift g k) ≫ (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y)))))
-              (rw
-                (← Category.assoc (biprod-inr 𝒞) (biprod-lift (biprod-desc f g) (biprod-desc h k))
-                    (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y)),
-                  e₂,
-                  biprod-inr-desc ((biprod-lift f h) ≫ (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y)))
-                    ((biprod-lift g k) ≫ (biprod-desc ((𝟙⟨ 𝒞 ⟩) Y) ((𝟙⟨ 𝒞 ⟩) Y))))))
-
-  -- In a category with binary biproducts, the morphisms form a commutative monoid.
-  abbrev pub add_comm_monoid_hom_of_has_binary_biproducts {κ} :
-      (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃bbC : HasBinaryBiproducts 𝒞⦄ (X Y : C)
-      → AddCommMonoid (X ⟶⟨ 𝒞 ⟩ Y)
-  add_comm_monoid_hom_of_has_binary_biproducts 𝒞 X Y =
-      let instance i𝒞 = 𝒞 in
-      let instance iY = Add.mk (right_add X Y) in
-      let l = IsUnital-left_add X Y in
-      let r = IsUnital-right_add ⦃𝒞 = 𝒞⦄ X Y in
-      let d = distrib X Y in
-      record {
-        to_add_monoid = record {
-          to_zero = HasZeroMorphisms-zero X Y;
-          to_add = iY;
-          add_assoc' =
-              λ a b c. in_eq (Std.Associative.assoc ⦃i = EckmannHilton.mul_assoc l r d⦄ a b c);
-          zero_add' = λ a. in_eq (Std.LawfulLeftIdentity.left_id ⦃i = r.to_lawful_left_identity⦄ a);
-          add_zero' =
-              λ a. in_eq (Std.LawfulRightIdentity.right_id ⦃i = r.to_lawful_right_identity⦄ a);
-          to_nsmul = record { nsmul = nsmul_rec };
-          nsmul_zero' = unfold nsmul_rec in λ _. in_refl;
-          nsmul_succ' = unfold nsmul_rec in λ _ _. in_refl;
+pub mod Opposite where
+  instance abbrev pub preadditive {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      → Preadditive (𝒞 ᵒᵖᶜ)
+  preadditive C ⦃𝒞⦄ = record {
+    hom_group = λ X Y. record {
+      to_add_group = record {
+        to_sub_neg_monoid = record {
+          to_add_monoid = record {
+            to_zero = HasZeroMorphisms-zero X Y;
+            to_add = record {
+              add = λ a a'.
+                  Equiv.inv_fun (op_equiv 𝒞 X Y) ((op_equiv 𝒞 X Y).0 a + (op_equiv 𝒞 X Y).0 a');
+            };
+            add_assoc' =
+                unfold DFunLike.coe in
+                let instance iY = Equiv.add (op_equiv 𝒞 X Y) in
+                (Injective.add_semigroup ⟦ op_equiv 𝒞 X Y ⟧ (Equiv.injective (op_equiv 𝒞 X Y))
+                  λ _ _. in_eq (Equiv.apply_symm_apply (op_equiv 𝒞 X Y) _)).add_assoc';
+            zero_add' =
+                unfold op_equiv DFunLike.coe in
+                let e = op_equiv 𝒞 X Y in
+                (Injective.add_zero_class ⦃addM₁ = Equiv.add e⦄ ⟦ e ⟧ (Equiv.injective e)
+                  (in_eq (Equiv.apply_symm_apply e 𝟘))
+                  λ x y. in_eq (Equiv.apply_symm_apply e (e.0 x + e.0 y))).zero_add';
+            add_zero' =
+                unfold op_equiv DFunLike.coe in
+                let e = op_equiv 𝒞 X Y in
+                (Injective.add_zero_class ⦃addM₁ = Equiv.add e⦄ ⟦ e ⟧ (Equiv.injective e)
+                  (in_eq (Equiv.apply_symm_apply e 𝟘))
+                  λ x y. in_eq (Equiv.apply_symm_apply e (e.0 x + e.0 y))).add_zero';
+            to_nsmul = record {
+              nsmul = λ a a'. Equiv.inv_fun (op_equiv 𝒞 X Y) (a • (op_equiv 𝒞 X Y).0 a');
+            };
+            nsmul_zero' =
+                unfold op_equiv in λ x. in_eq (ap (Equiv.inv_fun (op_equiv 𝒞 X Y)) (zero-nsmul _));
+            nsmul_succ' =
+                unfold DFunLike.coe in
+                λ n x. in_eq (
+                  rw (Equiv.apply_symm_apply (op_equiv 𝒞 X Y) (n • (op_equiv 𝒞 X Y).0 x),
+                      succ-nsmul ((op_equiv 𝒞 X Y).0 x) n)
+                    refl);
+          };
+          to_neg = record { neg = λ a. Equiv.inv_fun (op_equiv 𝒞 X Y) (- (op_equiv 𝒞 X Y).0 a) };
+          to_sub = record {
+            sub = λ a a'.
+                Equiv.inv_fun (op_equiv 𝒞 X Y) ((op_equiv 𝒞 X Y).0 a - (op_equiv 𝒞 X Y).0 a');
+          };
+          to_zsmul = record {
+            zsmul = λ a a'. Equiv.inv_fun (op_equiv 𝒞 X Y) (a • (op_equiv 𝒞 X Y).0 a');
+          };
+          sub_eq_add_neg' =
+              unfold DFunLike.coe in
+              λ a b. in_eq (
+                rw (Equiv.apply_symm_apply (op_equiv 𝒞 X Y) (- (op_equiv 𝒞 X Y).0 b),
+                    sub-eq-add-neg {G = Y.unop ⟶⟨ 𝒞 ⟩ X.unop})
+                  refl);
+          zsmul_zero'' =
+              unfold op_equiv in λ a. in_eq (ap (Equiv.inv_fun (op_equiv 𝒞 X Y)) (zero-zsmul _));
+          zsmul_succ'' =
+              unfold op_equiv in
+              λ n a. in_eq (
+                Injective.unfold Quiver.Hom-unop_inj _ _ (
+                  rw (nat_cast-zsmul {G = Y.unop ⟶⟨ 𝒞 ⟩ X.unop},
+                      nat_cast-zsmul {G = Y.unop ⟶⟨ 𝒞 ⟩ X.unop},
+                      succ-nsmul {M = Y.unop ⟶⟨ 𝒞 ⟩ X.unop})
+                    refl));
+          zsmul_neg'' =
+              unfold DFunLike.coe in
+              let e = op_equiv 𝒞 X Y in
+              let l = Equiv.smul ℤ e in
+              let instance iY = Equiv.has_neg e in
+              λ n x. in_eq (
+                Injective.unfold (Equiv.injective e) (◌•◌ ⦃i = l⦄ -⟨ n +1⟩ x)
+                  (- ◌•◌ ⦃i = l⦄ (↑ℤ suc n) x)
+                  (rw (Equiv.apply_symm_apply e (-⟨ n +1⟩ • e.0 x),
+                    neg_succ-zsmul {G = Y.unop ⟶⟨ 𝒞 ⟩ X.unop},
+                    Equiv.apply_symm_apply e (- e.0 (◌•◌ ⦃i = l⦄ (↑ℤ suc n) x)),
+                    Equiv.apply_symm_apply e (↑ℤ suc n • e.0 x),
+                    nat_cast-zsmul {G = Y.unop ⟶⟨ 𝒞 ⟩ X.unop})));
         };
-        add_comm' = λ a b. in_eq (Std.Commutative.comm ⦃i = EckmannHilton.mul_comm l r d⦄ a b);
+        neg_add_cancel' =
+            unfold op_equiv in
+            λ a. in_eq (Injective.unfold Quiver.Hom-unop_inj _ _ (neg-add_cancel _));
+      };
+      add_comm' =
+          unfold DFunLike.coe in
+          let e = op_equiv 𝒞 X Y in
+          (Injective.add_comm_monoid ⦃addM₁ = Equiv.add e⦄ ⦃zeroM₁ = Equiv.zero e⦄
+            ⦃smulM₁ = Equiv.smul ℕ e⦄ ⟦ e ⟧ (Equiv.injective e) (in_eq (Equiv.apply_symm_apply e 𝟘))
+            (λ x y. in_eq (Equiv.apply_symm_apply e (e.0 x + e.0 y)))
+            λ x n. in_eq (Equiv.apply_symm_apply e (n • e.0 x))).add_comm';
+    };
+    add_comp' =
+        unfold CategoryStruct-comp op_equiv in
+        λ _ _ _ f f' g. in_eq (
+          Injective.unfold Quiver.Hom-unop_inj _ _
+            (Preadditive.comp-add _ _ _ (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁) (f' ᵘⁿᵒᵖ₁)));
+    comp_add' =
+        unfold CategoryStruct-comp op_equiv in
+        λ _ _ _ f g g'. in_eq (
+          Injective.unfold Quiver.Hom-unop_inj _ _
+            (Preadditive.add-comp _ _ _ (g ᵘⁿᵒᵖ₁) (g' ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁)));
+  }
+
+pub from Opposite use preadditive as Opposite-preadditive
+
+instance abbrev pub module_end_left {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+    → Module ((End (𝒞 ˢᵗ) X) ᵐᵒᵖ) (X ⟶⟨ 𝒞 ⟩ Y)
+module_end_left C ⦃𝒞⦄ {X} {Y} = record {
+  to_distrib_mul_action = record {
+    to_mul_action = End.mul_action_left;
+    smul_zero' = unfold law in λ _. in_eq comp-zero;
+    smul_add' =
+        unfold law in
+        λ x x' x''. in_eq (Preadditive.comp-add X X Y (MulOpposite.unop x).as_hom x' x'');
+  };
+  add_smul' =
+      unfold MulOpposite in
+      λ x x' x''. in_eq (
+        Preadditive.add-comp X X Y ((End.hom_equiv (𝒞 ˢᵗ)).0 (MulOpposite.unop x))
+          ((End.hom_equiv (𝒞 ˢᵗ)).0 (MulOpposite.unop x')) x'');
+  zero_smul' = unfold MulOpposite in λ _. in_eq zero-comp;
+}
+
+pub unop-add {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C ᵒᵖ}
+    (f g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+    → (f + g) ᵘⁿᵒᵖ₁ ≡ f ᵘⁿᵒᵖ₁ + g ᵘⁿᵒᵖ₁
+unfolding op_equiv
+unop-add C f g = refl
+
+pub unop-sub {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C ᵒᵖ}
+    (f g : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+    → (f - g) ᵘⁿᵒᵖ₁ ≡ f ᵘⁿᵒᵖ₁ - g ᵘⁿᵒᵖ₁
+unfolding op_equiv
+unop-sub C f g = refl
+
+pub unop-zsmul {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C ᵒᵖ} (k : ℤ)
+    (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+    → (k • f) ᵘⁿᵒᵖ₁ ≡ k • f ᵘⁿᵒᵖ₁
+unfolding op_equiv
+unop-zsmul C k f = refl
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+  pub unop-neg : {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) → (- f) ᵘⁿᵒᵖ₁ ≡ - f ᵘⁿᵒᵖ₁
+  unfolding op_equiv
+  unop-neg f = refl
+
+  pub op-add : {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) → (f + g) ᵒᵖ₁ ≡ f ᵒᵖ₁ + g ᵒᵖ₁
+  unfolding op_equiv
+  op-add f g = refl
+
+  pub op-sub : {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) → (f - g) ᵒᵖ₁ ≡ f ᵒᵖ₁ - g ᵒᵖ₁
+  unfolding op_equiv
+  op-sub f g = refl
+
+pub op-zsmul {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C} (k : ℤ)
+    (f : X ⟶⟨ 𝒞 ⟩ Y)
+    → (k • f) ᵒᵖ₁ ≡ k • f ᵒᵖ₁
+unfolding op_equiv
+op-zsmul C k f = refl
+
+pub op-neg {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+    (f : X ⟶⟨ 𝒞 ⟩ Y)
+    → (- f) ᵒᵖ₁ ≡ - f ᵒᵖ₁
+unfolding op_equiv
+op-neg C f = refl
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- `unop` induces morphisms of monoids on hom groups of a preadditive category
+  unfoldable pub unop_hom {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (X Y : C ᵒᵖ)
+      → let instance i𝒞 = 𝒞 in (X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) →+ (Y.unop ⟶⟨ 𝒞 ⟩ X.unop)
+  unop_hom 𝒞 X Y = let instance i𝒞 = 𝒞 in AddMonoidHom.mk' ◌ᵘⁿᵒᵖ₁ λ f g. in_eq (unop-add C f g)
+
+  pub unop_hom_apply {κ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      → ⟦ unop_hom 𝒞 X Y ⟧ f ≡ f ᵘⁿᵒᵖ₁
+  unfolding AddMonoidHom.mk' DFunLike.coe unop_hom
+  unop_hom_apply X Y f = refl
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  pub unop-sum {κ μ} :
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X Y : C ᵒᵖ) {ι : Type μ} ⦃cι : Coded ι⦄
+      (s : Finset ι) (f : ι → X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      → (∑∈ s f) ᵘⁿᵒᵖ₁ ≡ ∑∈ s λ i. (f i) ᵘⁿᵒᵖ₁
+  unfolding AddMonoidHom.mk' DFunLike.coe unop_hom
+  unop-sum ⦃𝒞⦄ X Y s f = map-sum (unop_hom 𝒞 X Y) f s
+
+  -- `op` induces morphisms of monoids on hom groups of a preadditive category
+  unfoldable pub op_hom {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (X Y : C)
+      → let instance i𝒞 = 𝒞 in (X ⟶⟨ 𝒞 ⟩ Y) →+ (Y ᵒᵖ₀ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X ᵒᵖ₀)
+  op_hom 𝒞 X Y = let instance i𝒞 = 𝒞 in AddMonoidHom.mk' ◌ᵒᵖ₁ λ f g. in_eq (op-add C f g)
+
+pub op_hom_apply {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X Y : C)
+    (f : X ⟶⟨ 𝒞 ⟩ Y)
+    → ⟦ op_hom 𝒞 X Y ⟧ f ≡ f ᵒᵖ₁
+unfolding AddMonoidHom.mk' op_hom DFunLike.coe
+op_hom_apply X Y f = refl
+
+pub op-sum {ℓ κ μ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X Y : C) {ι : Type μ}
+    ⦃cι : Coded ι⦄ (s : Finset ι) (f : ι → X ⟶⟨ 𝒞 ⟩ Y)
+    → (∑∈ s f) ᵒᵖ₁ ≡ ∑∈ s λ i. (f i) ᵒᵖ₁
+unfolding AddMonoidHom.mk' op_hom DFunLike.coe
+op-sum ⦃𝒞⦄ X Y s f = map-sum (op_hom 𝒞 X Y) f s
+
+pub mod Preadditive where
+  unfoldable abbrev pub hom_self_linear_equiv_end_mul_opposite-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃catα₁ : Category {ℓ, κ} α₁⦄ {a : α₁} {α₂ : (End (catα₁ ˢᵗ) a) ᵐᵒᵖ → Type μ}
+      {b : (End (catα₁ ˢᵗ) a) ᵐᵒᵖ} (x : α₂ (⇑ (⇓ b)))
+      → α₂ b
+  unfolding MulOpposite
+  hom_self_linear_equiv_end_mul_opposite-cast x = x
+
+  abbrev pub hom_self_linear_equiv_end_mul_opposite-cases_op {ℓ κ μ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (G : C) (motive : (End (𝒞 ˢᵗ) G) ᵐᵒᵖ → Type μ)
+      (x : (End (𝒞 ˢᵗ) G) ᵐᵒᵖ) (h₁ : (f : End (𝒞 ˢᵗ) G) → motive (⇑ (PreOpposite.op' f)))
+      → motive x
+  hom_self_linear_equiv_end_mul_opposite-cases_op G motive x h₁ =
+      hom_self_linear_equiv_end_mul_opposite-cast {α₂ = motive} (h₁ (⇓ x).unop')
+
+  -- `G ⟶ G` and `(End G) ᵐᵒᵖ` are isomorphic as `(End G) ᵐᵒᵖ`-modules.
+  unfoldable pub hom_self_linear_equiv_end_mul_opposite {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (G : C)
+      → let instance i𝒞 = 𝒞 in (G ⟶⟨ 𝒞 ⟩ G) ≃ₗ⟨ (End (𝒞 ˢᵗ) G) ᵐᵒᵖ ⟩ (End (𝒞 ˢᵗ) G) ᵐᵒᵖ
+  unfolding DFunLike.coe MulOpposite
+  hom_self_linear_equiv_end_mul_opposite 𝒞 G =
+      let instance i𝒞 = 𝒞 in
+      record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = λ f. PreOpposite.op' (End.of f);
+            map_add'' = λ _ _. in_refl;
+          };
+          map_smul'' = in_all₂ λ _ _. in_refl;
+        };
+        inv_fun = λ x.
+            hom_self_linear_equiv_end_mul_opposite-cases_op G (λ _. G ⟶⟨ 𝒞 ⟩ G) x λ f. f.as_hom;
+        left_inv' = in_all λ _. in_refl;
+        right_inv' = in_all λ _. in_refl;
       }
 
-  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃bbC : HasBinaryBiproducts 𝒞⦄ where
-    pub add-eq_right_addition : {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
-        → let instance iY = add_comm_monoid_hom_of_has_binary_biproducts 𝒞 X Y in
-          f + g ≡ biprod-lift (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) ≫ biprod-desc f g
-    unfolding right_add
-    add-eq_right_addition f g = refl
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      (G : C) where
+    pub hom_self_linear_equiv_end_mul_opposite_apply : (f : G ⟶⟨ 𝒞 ⟩ G)
+        → ⇓ (⟦ hom_self_linear_equiv_end_mul_opposite 𝒞 G ⟧ f) ≡ PreOpposite.op' (End.of f)
+    unfolding DFunLike.coe MulOpposite hom_self_linear_equiv_end_mul_opposite
+    hom_self_linear_equiv_end_mul_opposite_apply f = refl
 
-    pub add-eq_left_addition : {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
-        → let instance iY = add_comm_monoid_hom_of_has_binary_biproducts 𝒞 X Y in
-          f + g ≡ biprod-lift f g ≫ biprod-desc (𝟙⟨ 𝒞 ⟩ Y) (𝟙⟨ 𝒞 ⟩ Y)
-    unfolding left_add
-    add-eq_left_addition {X} {Y} f g = sym (
-        congr_fun₂'
-          (EckmannHilton.mul (IsUnital-left_add X Y) (IsUnital-right_add X Y) (distrib X Y)) f g)
+    pub hom_self_linear_equiv_end_mul_opposite_symm_apply : (x : (End (𝒞 ˢᵗ) G) ᵐᵒᵖ)
+        → ⟦ LinearEquiv.symm (hom_self_linear_equiv_end_mul_opposite 𝒞 G) ⟧ x
+          ≡ hom_self_linear_equiv_end_mul_opposite-cases_op G (λ _. G ⟶⟨ 𝒞 ⟩ G) x λ f. f.as_hom
+    unfolding DFunLike.coe hom_self_linear_equiv_end_mul_opposite
+    hom_self_linear_equiv_end_mul_opposite_symm_apply x = refl
 
-    pub add-comp : {X Y Z : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) (h : Y ⟶⟨ 𝒞 ⟩ Z)
-        → let instance iY = add_comm_monoid_hom_of_has_binary_biproducts 𝒞 X Y in
-          let instance iZ = add_comm_monoid_hom_of_has_binary_biproducts 𝒞 X Z in
-          (f + g) ≫ h ≡ f ≫ h + g ≫ h
-    unfolding right_add
-    add-comp f g h = rw (Category.assoc,
-        biprod-hom_ext' (biprod-desc f g ≫ h) (biprod-desc (f ≫ h) (g ≫ h))
-          (rw (biprod-inl-desc_assoc f g h, biprod-inl-desc (f ≫ h) (g ≫ h)))
-          (rw (biprod-inr-desc_assoc f g h, biprod-inr-desc (f ≫ h) (g ≫ h))))
+pub mod Functor where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃paD : Preadditive 𝒟⦄ where
+    pub op_additive : (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ → Additive (op F)
+    op_additive F =
+        Additive.mk
+          λ _ _ f g. in_eq (simp (unop-add C f g, map-add, op-add D (F $₁ f ᵘⁿᵒᵖ₁) (F $₁ g ᵘⁿᵒᵖ₁)))
 
-    pub comp-add : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g h : Y ⟶⟨ 𝒞 ⟩ Z)
-        → let instance iZ = add_comm_monoid_hom_of_has_binary_biproducts 𝒞 Y Z in
-          let instance i = add_comm_monoid_hom_of_has_binary_biproducts 𝒞 X Z in
-          f ≫ (g + h) ≡ f ≫ g + f ≫ h
-    comp-add f g h = rw (add-eq_left_addition g h, add-eq_left_addition (f ≫ g) (f ≫ h),
-        ← Category.assoc,
-        biprod-hom_ext (f ≫ biprod-lift g h) (biprod-lift (f ≫ g) (f ≫ h))
-          (rw (Category.assoc, biprod-lift-fst, biprod-lift-fst))
-          (rw (Category.assoc, biprod-lift-snd, biprod-lift-snd)))
+    pub right_op_additive : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃addF : Additive F⦄ → Additive (right_op F)
+    right_op_additive F ⦃addF⦄ = Additive.mk λ _ _ f g.
+        in_eq (simp (op-add C f g, map-add _ ⦃addF = addF⦄, op-add D (F $₁ f ᵒᵖ₁) (F $₁ g ᵒᵖ₁)))
+
+    instance pub left_op_additive : (F : 𝒞 ⥤ 𝒟 ᵒᵖᶜ) ⦃addF : Additive F⦄ → Additive (left_op F)
+    left_op_additive F = Additive.mk λ X Y f g. in_eq (
+        ap (λ h. Quiver.Hom-unop (Functor-map F h)) (unop-add C f g)
+        ∙ ap Quiver.Hom-unop (map-add F)
+        ∙ unop-add D _ _)
+
+    instance pub unop_additive : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) ⦃addF : Additive F⦄ → Additive (unop F)
+    unop_additive F ⦃addF⦄ = Additive.mk λ _ _ f g.
+        in_eq (simp (op-add C f g, map-add _ ⦃addF = addF⦄, unop-add D (F $₁ f ᵒᵖ₁) (F $₁ g ᵒᵖ₁)))
+
+pub from Functor use
+    left_op_additive as Functor-left_op_additive, unop_additive as Functor-unop_additive
+
+-- ── rulesets
+pub ruleset simps = (unop-add, unop-sum, unop-sub, op-add, op_hom_apply, unop-zsmul, unop_hom_apply,
+    Preadditive.hom_self_linear_equiv_end_mul_opposite_apply, op-neg, op-zsmul,
+    Preadditive.hom_self_linear_equiv_end_mul_opposite_symm_apply, op-sum, op-sub, unop-neg)
+
+pub ruleset unmarked = (Functor.right_op_additive, Functor.op_additive)

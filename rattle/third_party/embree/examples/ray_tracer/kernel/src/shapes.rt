@@ -2,134 +2,187 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modified by Anthropic, 2026-12-14
 
-//! The reference tries one ray against one box or one ball.
+//! Where a ray meets a shape.
 
-use crate::number::Number;
-use crate::words::{Hits, get};
-use crate::{DEAD, END, LANES, Walker};
-use core::hint::select_unpredictable as pick;
+#![dialect(Rust)]
 
-ghost { from Rattle.kernel.specs.Reference use Lists, Tries, after_ball, hit, is_met, key, shape };
-ghost { from Rattle.kernel.specs.Steps use LANES, count, ray_of, words };
-ghost { use Rattle.kernel.specs.Tests as spec };
-ghost { from native.Bool use eqb };
+use crate::EPSILON;
+use crate::numbers::{fixed, point};
+use crate::vector::{Vec3, ZERO};
+use optics::{Point, Shape};
 
-const GRAZE: u32 = 0x2f94_6f1f;
+ghost { use Rattle.optics.specs.Solids as spec };
+ghost { from Rattle.optics.types use Ball, Block };
+ghost {
+  from Rattle.plain.specs.Refines use Cuts, IsAbout, IsAt, IsNonzero, IsNudged, IsSlab, Meets
+};
+ghost { from Rattle.plain.specs.Refines use IsSeen, Tracks, narrow, ε, ◌allows◌, ◌∼◌, ◌≈◌ };
 
-/// Gives a frame's keys, and whether any is live.
-#[inline(always)]
-pub fn try_boxes(w: &Walker, rows: &[[f32; LANES]; 6]) -> ([u32; LANES], bool)
-    ensures keys { Lists LANES result.0 (key rows.now (words w.now)) }
-    ensures any { result.1 ≡ not (eqb (count (is_met rows.now (words w.now))) 0) }
+/// A ray stops halfway through a shape's skin, and the next one starts from the skin's outside.
+/// So rounding can neither let a ray through a shape, nor make it hit the one that it just left.
+const HALFWAY: f64 = EPSILON / 2.0;
+const TINY: f64 = EPSILON / 32.0;
+
+#[derive(Clone, Copy)]
+pub struct Ray {
+    pub from: Vec3,
+    pub toward: Vec3,
+}
+
+/// If `t` isn't positive, the ray started inside.
+#[derive(Clone, Copy)]
+pub struct Hit {
+    pub t: f64,
+    pub point: Vec3,
+    pub normal: Vec3,
+}
+
+/// When a ray is between two opposite faces of a block, and the face that it enters by.
+#[derive(Clone, Copy)]
+pub struct Slab {
+    pub enter: f64,
+    pub exit: f64,
+    pub face: f64,
+    pub normal: f64,
+}
+
+impl<level l> Ray
+where
+    l >= 1,
+    logic l
 {
-    let (mut keys, mut any) = ([DEAD; LANES], false);
-    for lane in 0..LANES {
-        let (met, time) = try_box(w, rows, lane, get(w, END));
-        keys[lane] = pick(met, time, DEAD);
-        any |= met;
+    /// The spec lets us aim a little off, which we spend on never dividing by zero.
+    pub fn aim(from: Vec3, toward: Vec3) -> Ray
+        ensures { (p v : _) → IsAt from p → toward ∼ v → spec.aim ε p v allows Tracks result }
+        ensures sighted {
+            (p v : _) → IsAt from p → IsSeen toward v → spec.aim narrow p v allows Tracks result
+        }
+    {
+        let skew = Vec3 {
+            x: nonzero(toward.x),
+            y: nonzero(toward.y),
+            z: nonzero(toward.z),
+        };
+        Ray {
+            from,
+            toward: skew.unit(),
+        }
     }
-    (keys, any)
-}
 
-/// Says whether the ray meets it before `end`, and gives the bits of that time.
-#[inline(always)]
-fn try_box(w: &Walker, rows: &[[f32; LANES]; 6], lane: usize, end: u32) -> (bool, u32)
-    requires { lane < LANES }
-    ensures { Tries spec.meets_box spec.box_time w.now (shape rows.now lane) end result }
-{
-    let (a, b) = (crossing(w, rows, lane, 0, 0), crossing(w, rows, lane, 0, 3));
-    let (c, d) = (crossing(w, rows, lane, 1, 1), crossing(w, rows, lane, 1, 4));
-    let (e, f) = (crossing(w, rows, lane, 2, 2), crossing(w, rows, lane, 2, 5));
-    let time = a.min(b).max(c.min(d).max(e.min(f))).max(Number::new(0.0));
-    let exit = a.max(b).min(c.max(d).min(e.max(f)));
-    (time.below(exit.min(Number::from_bits(end))), time.to_bits())
-}
-
-#[inline(always)]
-fn crossing(w: &Walker, rows: &[[f32; LANES]; 6], lane: usize, axis: usize, face: usize) -> Number
-    requires { lane < LANES × axis < 3 × face < 6 }
-    ensures { result ≡ spec.crossing (ray_of (words w.now)) (shape rows.now lane) axis face }
-{
-    ray(w, axis).mul_sub(cell(rows, lane, face), ray(w, 3 + axis))
-}
-
-#[inline(always)]
-pub fn try_balls(w: &Walker, rows: &[[f32; LANES]; 4], row: usize, before: Hits) -> Hits
-    ensures {
-        (lane : ℕ) → lane < LANES
-        → hit result lane ≡ after_ball rows.now (words w.now) lane row (hit before lane)
+    pub fn hit(self, shape: Shape) -> Option<Hit>
+        ensures { (r : _) → Tracks self r → Meets r shape result }
+    {
+        match shape {
+            Shape::Ball { center, radius } => self.hit_ball(center, radius),
+            Shape::Block { low, high } => self.hit_block(low, high),
+        }
     }
-{
-    let (mut ends, mut flags) = ([0; LANES], [0; LANES]);
-    for lane in 0..LANES {
-        let end = before.ends[lane];
-        let (met, time) = try_ball(w, rows, lane, end);
-        ends[lane] = pick(met, time, end);
-        flags[lane] = met as u32;
+
+    fn hit_ball(self, center: Point, radius: i16) -> Option<Hit>
+        ensures { (r : _) → Tracks self r → Meets r (Ball center radius) result }
+    {
+        let Some((t, exit)) = self.chord(center, radius) else {
+            return None
+        };
+        if exit <= 0.0 {
+            return None;
+        }
+        let normal = (self.from + self.toward * t - point(center)).unit();
+        Some(Hit {
+            t,
+            point: point(center) + normal * (fixed(radius) + EPSILON),
+            normal,
+        })
     }
-    // As one loop, the two wouldn't be vectorized.
-    let (mut causes, first) = (
-        [0; LANES],
-        (2 * LANES * (row % (0x8000_0000 / LANES))) as u32,
-    );
-    for i in 0..LANES {
-        causes[i] = pick(flags[i] == 1, first + 2 * i as u32, before.causes[i]);
+
+    /// When the ray enters and exits a ball. It may miss one that it only grazes.
+    fn chord(self, center: Point, radius: i16) -> Option<(f64, f64)>
+        ensures { (r : _) → Tracks self r → Cuts r center radius result }
+    {
+        let (center, reach) = (point(center), fixed(radius) + HALFWAY);
+        if reach < 0.0 {
+            return None;
+        }
+        let middle = (center - self.from).dot(self.toward);
+        let closest = self.from + self.toward * middle - center;
+        let square = reach * reach - closest.dot(closest);
+        if square < TINY * TINY {
+            None
+        } else {
+            let half = square.sqrt();
+            Some((middle - half, middle + half))
+        }
     }
-    Hits { ends, causes }
+
+    fn hit_block(self, low: Point, high: Point) -> Option<Hit>
+        ensures { (r : _) → Tracks self r → Meets r (Block low high) result }
+    {
+        let x = Ray::slab(low.x, high.x, self.from.x, self.toward.x);
+        let y = Ray::slab(low.y, high.y, self.from.y, self.toward.y);
+        let z = Ray::slab(low.z, high.z, self.from.z, self.toward.z);
+        let t = x.enter.max(y.enter.max(z.enter));
+        let exit = x.exit.min(y.exit.min(z.exit));
+        let stop = self.from + self.toward * t;
+        if exit <= t.max(0.0) {
+            None
+        } else if t == x.enter {
+            Some(Hit {
+                t,
+                point: Vec3 { x: x.face, ..stop },
+                normal: Vec3 {
+                    x: x.normal,
+                    ..ZERO
+                },
+            })
+        } else if t == y.enter {
+            Some(Hit {
+                t,
+                point: Vec3 { y: y.face, ..stop },
+                normal: Vec3 {
+                    y: y.normal,
+                    ..ZERO
+                },
+            })
+        } else {
+            Some(Hit {
+                t,
+                point: Vec3 { z: z.face, ..stop },
+                normal: Vec3 {
+                    z: z.normal,
+                    ..ZERO
+                },
+            })
+        }
+    }
+
+    fn slab(low: i16, high: i16, from: f64, speed: f64) -> Slab
+        ensures {
+            (f s : _) → IsAbout from f × speed ≈ s × IsNonzero s → IsSlab low high f s result
+        }
+    {
+        let (low, high) = (fixed(low), fixed(high));
+        let at_low = (low - HALFWAY - from) / speed;
+        let at_high = (high + HALFWAY - from) / speed;
+        if speed < 0.0 {
+            Slab {
+                enter: at_high,
+                exit: at_low,
+                face: high + EPSILON,
+                normal: 1.0,
+            }
+        } else {
+            Slab {
+                enter: at_low,
+                exit: at_high,
+                face: low - EPSILON,
+                normal: -1.0,
+            }
+        }
+    }
 }
 
-#[inline(always)]
-fn try_ball(w: &Walker, rows: &[[f32; LANES]; 4], lane: usize, end: u32) -> (bool, u32)
-    requires { lane < LANES }
-    ensures { Tries spec.meets_ball spec.ball_time w.now (shape rows.now lane) end result }
+fn nonzero(x: f64) -> f64
+    ensures { IsNudged x result }
 {
-    let (middle, square) = approach(w, rows, lane);
-    let is_deep = Number::from_bits(GRAZE).below(square);
-    let half = square.sqrt();
-    let time = (middle - half).max(Number::new(0.0));
-    (
-        is_deep & time.below((middle + half).min(Number::from_bits(end))),
-        time.to_bits(),
-    )
-}
-
-#[inline(always)]
-fn approach(w: &Walker, rows: &[[f32; LANES]; 4], lane: usize) -> (Number, Number)
-    requires { lane < LANES }
-    ensures middle { result.0 ≡ spec.middle (ray_of (words w.now)) (shape rows.now lane) }
-    ensures square { result.1 ≡ spec.square (ray_of (words w.now)) (shape rows.now lane) }
-{
-    let (x, dx) = (cell(rows, lane, 0) - ray(w, 6), ray(w, 9));
-    let (y, dy) = (cell(rows, lane, 1) - ray(w, 7), ray(w, 10));
-    let (z, dz) = (cell(rows, lane, 2) - ray(w, 8), ray(w, 11));
-    let middle = z.mul_add(dz, y.mul_add(dy, x * dx));
-    let (x, y, z) = (
-        dx.mul_sub(middle, x),
-        dy.mul_sub(middle, y),
-        dz.mul_sub(middle, z),
-    );
-    let radius = cell(rows, lane, 3);
-    (
-        middle,
-        (radius * radius)
-            .less_square(x)
-            .less_square(y)
-            .less_square(z),
-    )
-}
-
-#[inline(always)]
-fn ray(w: &Walker, index: usize) -> Number
-    requires { index < 12 }
-    ensures { result ≡ ray_of (words w.now) index }
-{
-    Number::from_bits(get(w, index))
-}
-
-#[inline(always)]
-fn cell<const N: usize>(rows: &[[f32; LANES]; N], lane: usize, row: usize) -> Number
-    requires { lane < LANES × row < N }
-    ensures { result ≡ shape rows.now lane row }
-{
-    Number::new(rows[row][lane])
+    if x.abs() < TINY { TINY } else { x }
 }

@@ -1,500 +1,394 @@
--- Copyright (c) 2018 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Yury Kudryashov
+-- Authors: Johannes Hölzl, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # The “almost everywhere” filter of co-null sets.
+-- # Outer Measures
 --
--- If `μ` is an outer measure or a measure on `α`,
--- then `ae μ` is the filter of co-null sets: `s ∈ ae μ ↔ μ (s ᶜ) ≡ 𝟘`.
+-- An outer measure is a function `μ : Set α → ℝ≥0∞`, from the powerset of a type to the extended
+-- nonnegative real numbers that satisfies the following conditions:
+-- 1. `μ ∅ ≡ 𝟘`;
+-- 2. `μ` is monotone;
+-- 3. `μ` is countably subadditive. This means that the outer measure of a countable union is at
+--    most the sum of the outer measure on the individual sets.
 --
--- In this file we define the filter and prove some basic theorems about it.
+-- Note that we do not need `α` to be measurable to define an outer measure.
 --
--- ## Notation
+-- ## References
 --
--- - `∀ᵐ μ λ x. p x`: the predicate `p` holds for `μ`-a.e. all `x`;
--- - `∃ᶠ (ae μ) λ x. p x`: the predicate `p` holds on a set of nonzero measure;
--- - `f =ᵐ⟨ μ ⟩ g`: `f x ≡ g x` for `μ`-a.e. all `x`;
--- - `f ≤ᵐ⟨ μ ⟩ g`: `f x ≤ g x` for `μ`-a.e. all `x`.
---
--- ## Implementation details
---
--- All notation introduced in this file stands for the corresponding definitions about filters, so
--- generic lemmas about `Eventually`, `EventuallyEq` etc. apply. However, we restate some lemmas
--- specifically for `ae`.
+-- <https://en.wikipedia.org/wiki/Outer_measure>
 --
 -- ## Tags
 --
--- outer measure, measure, almost everywhere
+-- outer measure
 
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Basic.Countable.Basic use SetCoe-countable
-from mathlib.Basic.EnnReal.Basic use ℝ≥0∞
-from mathlib.Instances.Parts.Ring use
-    basics, complete_lattices, extended_reals, filters, semirings, sets
-from mathlib.MeasureTheory.OuterMeasure.Basic use
-    measure-empty, measure-s_union_null_iff, measure-union-le, measure-union_null_iff, measure_mono,
-    measure_mono_null, measure_null_iff_singleton
-from mathlib.MeasureTheory.OuterMeasure.Defs use OuterMeasureClass
-use mathlib.Order.Filter.Basic.EventuallyEq
-from mathlib.Order.Filter.CountableInter use CountableInterFilter
-from mathlib.Order.Filter.Defs use
-    EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter, Frequentlyᵖ, ∀ᶠ, ∃ᶠ, ◌=ᶠˢ⟨◌⟩◌, ◌=ᶠ⟨◌⟩◌,
-    ◌≤ᶠᵖ⟨◌⟩◌, ◌≤ᶠ⟨◌⟩◌, ◌⊆ᶠᵖ⟨◌⟩◌, ◌⊆ᶠ⟨◌⟩◌
-from mathlib.Order.SymmDiff use compl-symm_diff-compl, symm_diff, ◌∆◌
+from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid, ℝ≥0∞, ∞
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Data.Subtype.Subtype
+from mathlib.Instances.Parts.Topology use
+    basics, boolean_algebras, extended_real_line, finsets, naturals, order_topologies,
+    ordered_rings, semirings, sets, topological_spaces
+use mathlib.Logic.Function.Basic.Function
+use mathlib.MeasureTheory.OuterMeasure as Up
+from mathlib.MeasureTheory.OuterMeasure.Defs use
+    OuterMeasure, OuterMeasure-coded, OuterMeasure-fun_like, OuterMeasure-fun_like-coe,
+    OuterMeasure-outer_measure_class, OuterMeasureClass
+use mathlib.MeasureTheory.OuterMeasure.Defs.OuterMeasureClass
+use mathlib.Order.BoundedOrder.Basic.Ne
+from mathlib.Order.Disjointed use disjointed, disjointed-subset, i_union-disjointed
 from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, Pi-has_one, Pi-has_zero, add-zero, is_bot_zero_class,
-    nonpos_iff_eq-zero
+    AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_zero, add-le-add,
+    add-zero, nonpos_iff_eq-zero, zero-add, ∑∈, ∑◌
 from mathlib.Prelude.Base use
-    Coded, El, Le, One, Zero, dec, enc, eq-true, eqv, iff_by, in_eq, in_not, logic, obtain, out_eq,
-    out_not, recode, refl, suppose_not, Ω, →_encodes, ∀ᵖ, ∀₂ᵖ, ∅, ⊤ᵖ, 𝟘, 𝟙, ¬ᵖ◌, ◌<ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∉ᵖ◌, ◌∖◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+    Bool, Coded, El, ap, by_em, dec, enc, eqv, false, fun_ext, in_all, in_and, in_eq, in_left,
+    in_right, in_true, insert, le_of_le_of_eq, obtain, or_elim, out_eq, refl, subst, suc,
+    suppose_not, true, zero, ℕ, ∀ᵖ, ∃, ∅, 𝟘, -◌, ↥◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ｛◌｝
 from mathlib.Prelude.Basic use
-    Countable, EqOn, FunLike, Preorder, Set, compl-compl, le_antisymm, le_of_lt, le_trans, not_impᵖ,
-    sdiff-sdiff_right_self, sdiff-sdiff_self, set_of, ⊤, ⋂∈, ⋃∈, ◌ᶜ, ⟦◌⟧⟨◌⟩, ｛◌｝ˢ
+    Bool-countable, Bool-decidable_eq, Bool-fintype, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompletelyDistribLattice-to_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Countable, Finset, Fintype, FunLike, Injective,
+    LinearOrder-to_partial_order, Monotone, Set, Set-inhabited, cond, eq-bot_mono, eq-top_mono,
+    i_sup-le, le-i_sup, le-or-gt, le_antisymm, le_imp_le_of_le_of_le, le_refl, le_trans,
+    lt_imp_lt_of_le_of_le, lt_of_le_of_lt, nonempty_of_inhabited, not-lt, ⋃∈, ⋃₀◌, ⋃◌, ◌ᶜ, ◌⊆◌,
+    ⟦◌⟧⟨◌⟩, ⨆◌, ｛◌｝ˢ, ｛◌｝ᶠ
+from mathlib.Prelude.Topology use
+    Filter, Filter-has_membership, NeBot, SecondCountableTopology, Tendsto, TopologicalSpace,
+    at_top, ge_of_Tendsto', 𝓝◌, 𝓝⟨◌⟩
+from mathlib.Solve.Omega use nat_arith
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-zero
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal
+from mathlib.Topology.Algebra.InfiniteSum.NatInt use rel-i_sup-tsum
+use mathlib.Topology.Algebra.InfiniteSum.Order.Summable
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use iff, mono, of_forall
-  pub from mathlib.Order.Filter.CountableInter.Eventually use Countable-ball, Countable_forall
+mod Disjoint where
+  pub from mathlib.Order.Disjointed.Disjoint use disjointed
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-insert, sum-singleton
+  pub from mathlib.Data.Finset.Insert.Finset use has_insert, mem-singleton
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+  pub from mathlib.Data.Set.Countable.Finset use Countable-to_set
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Finset use tsum-Subtype
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Monotone where
+  pub from mathlib.Order.Monotone.Basic.Monotone use Nat_of_le-succ
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+mod Multiset where
+  unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndinsert
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 
-pub mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use
-      symm_diff as EventuallyEqSet-symm_diff
-  pub from mathlib.Order.Filter.CountableInter.Filter use
-      countable_inter_of_countable_inter, mem-of_countable_union
-  pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ, ext_iff, mem-top
-  unfoldable pub from mathlib.Order.Filter.CountableInter.Filter use
-      of_countable_inter, of_countable_union
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallySubsetᵖ
-
-  pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use
-        diff, empty, inter, rfl, subset, symm, trans, union, univ
-    pub from mathlib.Order.Filter.CountableInter.Filter.EventuallyEqSet use
-        Countable-b_inter, Countable-b_union
-
-  pub mod EventuallySubset where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallySubset use antisymm_iff, inter, union
-
-pub mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator_apply_eq-zeroᵖ, mul_indicator, mul_indicator_apply_eq-oneᵖ
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-inter, empty-union, inter-empty, inter-subset_right, inter-univ,
-      not-Nonempty_iff_eq-empty, subset-union_left, subset-union_right, union-empty, union-univ,
-      union_comm, univ-inter, univ-union
-  pub from mathlib.Data.Set.Countable.Set use Countable, to_Countable
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use singleton-ne-empty, singleton-subset_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use compl-s_inter
-  pub from mathlib.Data.Set.Operations.Set use mem-image
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, inter-subset_right
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, has_singleton, univ
+  pub from mathlib.Data.Set.Image.Set use forall_mem-range
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use
+      bi_union-eq-i_union, bi_union_of_singleton, s_union-eq-bi_union, s_union-range,
+      subset-bi_union_of_mem, union-eq-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      i_union-subset_iff, i_union-true, i_union_congr_Prop, subset-i_union
   pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-empty_iff, compl-subset-compl, compl-univ, compl-univ_iff, sdiff-eq-empty,
-      union-sdiff_right, union-sdiff_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, diff, inter
+      inter-union-sdiff, sdiff-subset, sdiff-subset_iff, union-compl_self
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use diff, union
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
 
   pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use image
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Countable.Set.Countable use range, to_subtype
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ where
-  -- The “almost everywhere” filter of co-null sets.
-  unfoldable pub ae :
-      ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ (μ : F) → Filter α
-  unfolding Set ◌∈ᵖ◌
-  ae ⦃flF⦄ μ =
-      Filter.of_countable_union (λ x. ⟦ μ ⟧⟨ flF ⟩ x ≡ᵖ 𝟘)
-        (λ _ hSc. recode ⦃b = →_encodes⦄ (measure-s_union_null_iff {μ = μ} hSc).1)
-        λ _ ht _ hs. in_eq (measure_mono_null hs (dec ht))
+mod Tendsto where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.Basic.Tendsto use nhds-bot_mono'
 
-  instance pub countable_inter_filter_ae :
-      {flF : FunLike F (Set α) ℝ≥0∞} ⦃omFα : OuterMeasureClass F α ⦃flF = flF⦄⦄ (μ : F)
-      → CountableInterFilter (ae ⦃flF = flF⦄ μ)
-  unfolding Filter.of_countable_union ae ◌≤ᵖ◌
-  countable_inter_filter_ae μ =
-      Filter.countable_inter_of_countable_inter _
-        (λ _ c h. rw Set.compl-s_inter (
-          in_eq (
-            (measure-s_union_null_iff ⦃flF = _⦄ (Set.Countable.image c _)).1 λ _ s.
-              obtain ((Set.mem-image _ _ _).0 s)
-                λ t (r, e). dec (rw (← e) (Set.Subset.unfold h t r)))))
-        λ _ _ r h. in_eq (measure_mono_null ⦃flF = _⦄ (Set.compl-subset-compl.1 h) (dec r))
-
-  mod _ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ where
-    pub mem-ae_iff : {μ : F} {s : Set α} → s ∈ ae μ ↔ ⟦ μ ⟧⟨ flF ⟩ (s ᶜ) ≡ 𝟘
-    unfolding Filter.of_countable_inter Filter.of_countable_union Set.Unwrapᵖ ae ◌∈ᵖ◌ ◌≡ᵖ◌
-    mem-ae_iff = (out_eq, in_eq)
-
-    abbrev pub ∀ᵐ : (μ : F) (p : α → Ω) → Type 0
-    ∀ᵐ μ p = ∀ᶠ (ae μ) p
-
-    pub ae_iff : {μ : F} {p : α → Ω} → ∀ᵐ μ (λ (a : α). p a) ↔ ⟦ μ ⟧⟨ flF ⟩ (set_of λ a. ¬ᵖ p a) ≡ 𝟘
-    unfolding Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union Set.Unwrapᵖ ae ◌∈ᵖ◌
-        ◌≡ᵖ◌
-    ae_iff = (out_eq, in_eq)
-
-    pub mem-ae_iffᵖ : {μ : F} {s : Set α} → s ∈ᵖ ae μ ≡ ⟦ μ ⟧⟨ flF ⟩ (s ᶜ) ≡ᵖ 𝟘
-    mem-ae_iffᵖ {μ} {s} = eqv (mem-ae_iff {μ = μ} {s = s})
-
-    pub compl-mem-ae_iff : {μ : F} {s : Set α} → s ᶜ ∈ ae μ ↔ ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘
-    compl-mem-ae_iff = simp (mem-ae_iff, compl-compl {α = Set α}) Iff.rfl
-
-pub mod Frequently {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {μ : F} where
-  pub ae_iff : {p : α → Ω} → ∃ᶠ (ae μ) p ↔ ⟦ μ ⟧⟨ flF ⟩ (set_of p) ≢ 𝟘
-  unfolding Eventuallyᵖ Frequentlyᵖ Set ◌∈ᵖ◌
-  ae_iff = (λ h e. out_not h (compl-mem-ae_iff.1 e), λ n. in_not λ m. n (compl-mem-ae_iff.0 m))
-
-  pub ae-mem_iff : {s : Set α} → ∃ᶠ (ae μ) (λ (a : α). a ∈ᵖ s) ↔ ⟦ μ ⟧⟨ flF ⟩ s ≢ 𝟘
-  unfolding Eventuallyᵖ Frequentlyᵖ ◌∈ᵖ◌
-  ae-mem_iff = (λ h e. out_not h (compl-mem-ae_iff.1 e), λ n. in_not λ x. n (compl-mem-ae_iff.0 x))
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ where
-  pub measure-eq-zero_iff_ae-not_mem :
-      {μ : F} {s : Set α} → ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘 ↔ ∀ᵐ μ λ (a : α). a ∉ᵖ s
-  unfolding Eventuallyᵖ ◌∈ᵖ◌
-  measure-eq-zero_iff_ae-not_mem = (compl-mem-ae_iff.1, compl-mem-ae_iff.0)
-
-  abbrev pub ∀ᵐᵖ : (μ : F) (p : α → Ω) → Ω
-  ∀ᵐᵖ μ p = Eventuallyᵖ p (ae μ)
-
-  pub ae_of_all : {p : α → Ω} (μ : F) → ((a : α) → El (p a)) → ∀ᵐ μ λ (a : α). p a
-  ae_of_all μ h = grind Eventually.of_forall
-
-mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ where
-  pub ae-all_iff : ⦃cntι : Countable ι⦄ {μ : F} {p : α → ι → Ω}
-      → ∀ᵐ μ (λ (a : α). ∀ᵖ λ (i : ι). p a i) ↔ ((i : ι) → ∀ᵐ μ λ (a : α). p a i)
-  ae-all_iff = Eventually.Countable_forall
-
-  pub all-ae_of : {μ : F} {p : α → ι → Ω} (hp : ∀ᵐ μ λ (a : α). ∀ᵖ λ (i : ι). p a i) (i : ι)
-      → ∀ᵐ μ λ (a : α). p a i
-  all-ae_of hp i = Eventually.mono hp λ _ ha. ha ⬝ i
-
-pub ae_iff_of_Countable {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ ⦃cntα : Countable α⦄ {μ : F} {p : α → Ω}
-    → ∀ᵐ μ (λ (x : α). p x) ↔ ((x : α) → ⟦ μ ⟧⟨ flF ⟩ ｛ x ｝ˢ ≢ 𝟘 → El (p x))
-unfolding Set ◌∈ᵖ◌
-ae_iff_of_Countable = Iff.trans ae_iff (
-    Iff.trans (measure_null_iff_singleton (Set.to_Countable _))
-      (λ h x n. suppose_not λ np. n (h x (enc np)), λ h x m. suppose_not λ n. out_not m (h x n)))
-
-pub ae-ball_iff {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ {μ : F} {S : Set ι}
-    (hS : Set.Countable S) {p : α → (i : ι) → i ∈ S → Ω}
-    → ∀ᵐ μ (λ (x : α). ∀₂ᵖ λ (i : ι) (hi : i ∈ S). p x i hi)
-      ↔ ((i : ι) (hi : i ∈ S) → ∀ᵐ μ λ (x : α). p x i hi)
-ae-ball_iff hS = simp Eventually.Countable-ball Iff.rfl
-
-infix 50 ◌=ᵐ⟨◌⟩◌
-abbrev pub ◌=ᵐ⟨◌⟩◌ {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} {F : Type ℓ₃} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ (f : α → β) (μ : F) (g : α → β)
-    → Type 0
-◌=ᵐ⟨◌⟩◌ f μ g = f =ᶠ⟨ ae μ ⟩ g
-
-pub ae-eq_refl {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {μ : F} (f : α → β)
-    → f =ᵐ⟨ μ ⟩ f
-ae-eq_refl f = EventuallyEq.rfl
-
-infix 50 ◌=ᵐᵖ⟨◌⟩◌
-abbrev pub ◌=ᵐᵖ⟨◌⟩◌ {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} {F : Type ℓ₃} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ (f : α → β) (μ : F) (g : α → β)
-    → Ω
-◌=ᵐᵖ⟨◌⟩◌ f μ g = EventuallyEqᵖ (ae μ) f g
-
-mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {F : Type ℓ₃}
-    ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {μ : F} where
-  pub ae-eq_reflᵖ : (f : α → β) → f =ᵐᵖ⟨ μ ⟩ f ≡ ⊤ᵖ
-  ae-eq_reflᵖ f = eq-true (ae-eq_refl f)
-
-  pub ae-eq_rfl : {f : α → β} → f =ᵐ⟨ μ ⟩ f
-  ae-eq_rfl = EventuallyEq.rfl
-
-  pub ae-eq_comm : {f g : α → β} → f =ᵐ⟨ μ ⟩ g ↔ g =ᵐ⟨ μ ⟩ f
-  ae-eq_comm = EventuallyEq.comm
-
-  pub ae-eq_symm : {f g : α → β} (h : f =ᵐ⟨ μ ⟩ g) → g =ᵐ⟨ μ ⟩ f
-  ae-eq_symm h = search EventuallyEq.symm
-
-  pub ae-eq_trans : {f g h : α → β} (h₁ : f =ᵐ⟨ μ ⟩ g) (h₂ : g =ᵐ⟨ μ ⟩ h) → f =ᵐ⟨ μ ⟩ h
-  ae-eq_trans h₁ h₂ = search EventuallyEq.trans
-
-  pub ae_eq_iff : {f g : α → β} → f =ᵐ⟨ μ ⟩ g ↔ ⟦ μ ⟧⟨ flF ⟩ (set_of λ x. f x ≢ᵖ g x) ≡ 𝟘
-  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union ae ◌∈ᵖ◌
-      ◌≡ᵖ◌
-  ae_eq_iff = (dec, enc)
-
-pub mod EqOn where
-  pub ae_eq {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s : Set α}
-      {f g : α → β} (h : EqOn f g s) (h2 : ⟦ μ ⟧⟨ flF ⟩ (s ᶜ) ≡ 𝟘)
-      → f =ᵐ⟨ μ ⟩ g
-  ae_eq h h2 = EventuallyEq.of_mem (mem-ae_iff.1 h2) h
-
-pub ae-eq-top {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ {μ : F}
-    → ae {α = α} μ ≡ ⊤ ↔ ((a : α) → ⟦ μ ⟧⟨ flF ⟩ ｛ a ｝ˢ ≢ 𝟘)
-ae-eq-top =
-    (λ h a ha. Set.singleton-ne-empty a (
-        Set.compl-univ_iff.0 (Filter.mem-top.0
-          ((Filter.ext_iff.0 h (｛ a ｝ˢ ᶜ)).0 (mem-ae_iff.1 (rw compl-compl ha))))),
-      λ h. Filter.ext_iff.1 λ s.
-        (λ hs. Filter.mem-top.1 (Set.compl-empty_iff.0 (
-              Set.not-Nonempty_iff_eq-empty.0 λ ne.
-                obtain (Set.Nonempty.unfold ne) λ a ha.
-                  h a (measure_mono_null (Set.singleton-subset_iff.1 ha) (mem-ae_iff.0 hs)))),
-          λ hs. mem-ae_iff.1 (rw (Filter.mem-top.0 hs, Set.compl-univ) measure-empty)))
-
-infix 50 ◌≤ᵐ⟨◌⟩◌
-abbrev pub ◌≤ᵐ⟨◌⟩◌ {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃leβ : Le β⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ (f : α → β) (μ : F) (g : α → β)
-    → Type 0
-◌≤ᵐ⟨◌⟩◌ f μ g = f ≤ᶠ⟨ ae μ ⟩ g
-
-infix 50 ◌≤ᵐᵖ⟨◌⟩◌
-abbrev pub ◌≤ᵐᵖ⟨◌⟩◌ {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃leβ : Le β⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ (f : α → β) (μ : F) (g : α → β)
-    → Ω
-◌≤ᵐᵖ⟨◌⟩◌ f μ g = f ≤ᶠᵖ⟨ ae μ ⟩ g
-
-pub ae-le_of_ae-lt {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {μ : F}
-    {f g : α → β} (h : ∀ᵐ μ λ (x : α). f x <ᵖ g x)
-    → f ≤ᵐ⟨ μ ⟩ g
-unfolding EventuallyLeᵖ
-ae-le_of_ae-lt h = Eventually.mono h λ x. le_of_lt
-
-infix 50 ◌=ᵐˢ⟨◌⟩◌
-abbrev pub ◌=ᵐˢ⟨◌⟩◌ {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ (s : Set α) (μ : F) (t : Set α)
-    → Type 0
-◌=ᵐˢ⟨◌⟩◌ s μ t = s =ᶠˢ⟨ ae μ ⟩ t
+mod TopologicalSpace where
+  pub mod Countable where
+    pub from mathlib.Topology.Bases.TopologicalSpace.Countable use cover_nhds_within
 
 mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
     ⦃omFα : OuterMeasureClass F α⦄ {μ : F} where
-  pub ae_iffᵖ : {p : α → Ω} → ∀ᵐᵖ μ (λ (a : α). p a) ≡ ⟦ μ ⟧⟨ flF ⟩ (set_of λ a. ¬ᵖ p a) ≡ᵖ 𝟘
-  ae_iffᵖ {p} = eqv (ae_iff {μ = μ} {p = p})
+  pub measure-empty : ⟦ μ ⟧⟨ flF ⟩ ∅ ≡ 𝟘
+  measure-empty = OuterMeasureClass.measure-empty _
 
-  pub ae-eq-empty : {s : Set α} → s =ᵐˢ⟨ μ ⟩ ∅ ↔ ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘
-  ae-eq-empty = Iff.trans Filter.EventuallyEqSet.empty (Iff.symm measure-eq-zero_iff_ae-not_mem)
+  mod _ {s t : Set α} (h : s ⊆ t) where
+    pub measure_mono : ⟦ μ ⟧⟨ flF ⟩ s ≤ ⟦ μ ⟧⟨ flF ⟩ t
+    measure_mono = search OuterMeasureClass.measure_mono
 
-infix 50 ◌=ᵐˢᵖ⟨◌⟩◌
-abbrev pub ◌=ᵐˢᵖ⟨◌⟩◌ {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ (s : Set α) (μ : F) (t : Set α)
-    → Ω
-◌=ᵐˢᵖ⟨◌⟩◌ s μ t = Filter.EventuallyEqSetᵖ (ae μ) s t
+    pub measure_mono_null : (ht : ⟦ μ ⟧⟨ flF ⟩ t ≡ 𝟘) → ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘
+    measure_mono_null ht = eq-bot_mono measure_mono ht
 
-pub ae-eq-univ {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s : Set α}
-    → s =ᵐˢ⟨ μ ⟩ Set.univ ↔ ⟦ μ ⟧⟨ flF ⟩ (s ᶜ) ≡ 𝟘
-ae-eq-univ = Iff.trans Filter.EventuallyEqSet.univ mem-ae_iff
+    pub pos_mono : (hs : 𝟘 < ⟦ μ ⟧⟨ flF ⟩ s) → 𝟘 < ⟦ μ ⟧⟨ flF ⟩ t
+    pos_mono hs = lt_imp_lt_of_le_of_le (le_refl 𝟘) measure_mono hs
 
-infix 50 ◌⊆ᵐ⟨◌⟩◌
-abbrev pub ◌⊆ᵐ⟨◌⟩◌ {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ (s : Set α) (μ : F) (t : Set α)
-    → Type 0
-◌⊆ᵐ⟨◌⟩◌ s μ t = s ⊆ᶠ⟨ ae μ ⟩ t
+    pub measure-eq-top_mono : (hs : ⟦ μ ⟧⟨ flF ⟩ s ≡ ∞) → ⟦ μ ⟧⟨ flF ⟩ t ≡ ∞
+    measure-eq-top_mono hs = eq-top_mono measure_mono hs
 
-infix 50 ◌⊆ᵐᵖ⟨◌⟩◌
-abbrev pub ◌⊆ᵐᵖ⟨◌⟩◌ {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ (s : Set α) (μ : F) (t : Set α)
-    → Ω
-◌⊆ᵐᵖ⟨◌⟩◌ s μ t = s ⊆ᶠᵖ⟨ ae μ ⟩ t
+    pub measure-lt-top_mono : (ht : ⟦ μ ⟧⟨ flF ⟩ t < ∞) → ⟦ μ ⟧⟨ flF ⟩ s < ∞
+    measure-lt-top_mono ht = search (Up.Basic.measure_mono, lt_of_le_of_lt)
+
+    pub measure-pos_of_superset : (hs : ⟦ μ ⟧⟨ flF ⟩ s ≢ 𝟘) → 𝟘 < ⟦ μ ⟧⟨ flF ⟩ t
+    measure-pos_of_superset hs = search (Up.Basic.pos_mono, Ne.bot-lt)
+
+pub measure-i_union-le {ℓ₁ ℓ₂ ℓ₃} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
+    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ ⦃cntι : Countable ι⦄ {μ : F}
+    (s : ι → Set α)
+    → ⟦ μ ⟧⟨ flF ⟩ (⋃ s) ≤ ∑' λ (i : ι). ⟦ μ ⟧⟨ flF ⟩ (s i)
+unfolding Set.i_union
+measure-i_union-le {μ} s =
+    rel-i_sup-tsum (DFunLike.coe μ) measure-empty (λ a b. a ≤ b)
+      (λ t. le_trans (rw (i_union-disjointed {f = t}) (le_refl _)) (
+        le_trans (OuterMeasureClass.measure-i_union-Nat-le μ (disjointed t) (Disjoint.disjointed t))
+          (Summable.tsum-le-tsum (λ i. measure_mono (disjointed-subset t i)) EnnReal.summable
+            EnnReal.summable)))
+      s
+
+mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ where
+  pub measure-bi_union-le {ℓ₃} :
+      {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄
+      {I : Set ι} (μ : F) (hI : Set.Countable I) (s : ι → Set α)
+      → ⟦ μ ⟧⟨ flF ⟩ (⋃∈ I s) ≤ ∑' λ (i : ↥ I). ⟦ μ ⟧⟨ flF ⟩ (s i.0)
+  measure-bi_union-le {I} μ hI s =
+      rw (Set.bi_union-eq-i_union I λ i _. s i)
+        (measure-i_union-le ⦃cntι = Set.Countable.to_subtype hI⦄ λ i. s i.0)
+
+  mod _ {ℓ₃} {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
+      ⦃omFα : OuterMeasureClass F α⦄ where
+    pub measure-bi_union-Finset-le : {μ : F} (I : Finset ι) (s : ι → Set α)
+        → ⟦ μ ⟧⟨ flF ⟩ (⋃∈ I s) ≤ ∑∈ I λ i. ⟦ μ ⟧⟨ flF ⟩ (s i)
+    unfolding Set SetLike.coe ◌∈ᵖ◌
+    measure-bi_union-Finset-le {μ} I s =
+        le_of_le_of_eq (measure-bi_union-le μ (Finset.Countable-to_set I) s)
+          (Finset.tsum-Subtype I λ i. ⟦ μ ⟧⟨ flF ⟩ (s i))
+
+    pub measure-i_union-Fintype-le : ⦃ftι : Fintype ι⦄ (μ : F) (s : ι → Set α)
+        → ⟦ μ ⟧⟨ flF ⟩ (⋃ s) ≤ ∑ λ (i : ι). ⟦ μ ⟧⟨ flF ⟩ (s i)
+    measure-i_union-Fintype-le μ s = rw e at (measure-bi_union-Finset-le {μ = μ} Finset.univ s)
+      where
+        e : ⋃∈ (Finset.univ {α = ι}) (λ (i : ι). s i) ≡ ⋃ λ (i : ι). s i
+        e = ap ⋃◌ (
+            fun_ext λ i.
+              Set.i_union_congr_Prop (λ _. in_true, λ _. Finset.mem-univ i) (λ x. refl)
+              ∙ Set.i_union-true)
 
 mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
     ⦃omFα : OuterMeasureClass F α⦄ where
-  pub ae-le-Set : {μ : F} {s t : Set α} → s ⊆ᵐ⟨ μ ⟩ t ↔ ⟦ μ ⟧⟨ flF ⟩ (s ∖ t) ≡ 𝟘
-  unfolding EventuallyLeᵖ Filter.EventuallySubsetᵖ Set.diff ◌≤ᵖ◌
-  ae-le-Set = simp (ae_iff, not_impᵖ) Iff.rfl
+  pub measure-union-le :
+      {μ : F} (s t : Set α) → ⟦ μ ⟧⟨ flF ⟩ (s ∪ t) ≤ ⟦ μ ⟧⟨ flF ⟩ s + ⟦ μ ⟧⟨ flF ⟩ t
+  unfolding Finset.univ List.elem List.insert Multiset.cons Multiset.ndinsert Multiset.zero
+  measure-union-le {μ} s t =
+      let h : ⟦ μ ⟧⟨ flF ⟩ (⋃ λ (b : Bool). cond b s t)
+          ≤ ∑∈ (insert ⦃i = Finset.has_insert⦄ true ｛ false ｝ᶠ) (λ b. ⟦ μ ⟧⟨ flF ⟩ (cond b s t)) =
+        measure-i_union-Fintype-le μ λ b. cond b s t in
+      rw Set.union-eq-i_union (
+        rw (Finset.sum-insert λ k. subst (λ b. cond b Unit ⊥) (Finset.mem-singleton.0 k) tt,
+            Finset.sum-singleton)
+          at h)
 
-  pub ae-le-Set-inter :
-      {μ : F} {s t s' t' : Set α} (h : s ⊆ᵐ⟨ μ ⟩ t) (h' : s' ⊆ᵐ⟨ μ ⟩ t') → s ∩ s' ⊆ᵐ⟨ μ ⟩ t ∩ t'
-  ae-le-Set-inter h h' = search Filter.EventuallySubset.inter
+  pub measure-univ-le-add-compl :
+      {μ : F} (s : Set α) → ⟦ μ ⟧⟨ flF ⟩ Set.univ ≤ ⟦ μ ⟧⟨ flF ⟩ s + ⟦ μ ⟧⟨ flF ⟩ (s ᶜ)
+  measure-univ-le-add-compl s = rw (← Set.union-compl_self s) (measure-union-le s (s ᶜ))
 
-  pub ae-le-Set-union :
-      {μ : F} {s t s' t' : Set α} (h : s ⊆ᵐ⟨ μ ⟩ t) (h' : s' ⊆ᵐ⟨ μ ⟩ t') → s ∪ s' ⊆ᵐ⟨ μ ⟩ t ∪ t'
-  ae-le-Set-union h h' = search Filter.EventuallySubset.union
+  pub measure-le-inter-add-sdiff :
+      (μ : F) (s t : Set α) → ⟦ μ ⟧⟨ flF ⟩ s ≤ ⟦ μ ⟧⟨ flF ⟩ (s ∩ t) + ⟦ μ ⟧⟨ flF ⟩ (s ∖ t)
+  measure-le-inter-add-sdiff μ s t =
+      rw (Set.inter-union-sdiff s t) at (measure-union-le {μ = μ} (s ∩ t) (s ∖ t))
 
-  pub union-ae-eq_right : {μ : F} {s t : Set α} → s ∪ t =ᵐˢ⟨ μ ⟩ t ↔ ⟦ μ ⟧⟨ flF ⟩ (s ∖ t) ≡ 𝟘
-  union-ae-eq_right =
-      Iff.trans Filter.EventuallySubset.antisymm_iff
-        (λ h. rw Set.union-sdiff_right at (ae-le-Set.0 h.0),
-          λ e. (ae-le-Set.1 (rw Set.union-sdiff_right e),
-            ae-le-Set.1 (rw (Set.sdiff-eq-empty.1 Set.subset-union_right) measure-empty)))
+  pub measure-sdiff_null :
+      {μ : F} {s t : Set α} (ht : ⟦ μ ⟧⟨ flF ⟩ t ≡ 𝟘) → ⟦ μ ⟧⟨ flF ⟩ (s ∖ t) ≡ ⟦ μ ⟧⟨ flF ⟩ s
+  measure-sdiff_null {μ} {s} {t} ht = le_antisymm (measure_mono Set.sdiff-subset) (
+      le_trans (measure-le-inter-add-sdiff μ s t)
+        (le_of_le_of_eq (add-le-add (measure_mono Set.inter-subset_right) (le_refl _)) e))
+    where
+      e : ⟦ μ ⟧⟨ flF ⟩ t + ⟦ μ ⟧⟨ flF ⟩ (s ∖ t) ≡ ⟦ μ ⟧⟨ flF ⟩ (s ∖ t)
+      e = rw (ht, zero-add {M = ℝ≥0∞}) refl
 
-  pub sdiff-ae-eq_self : {μ : F} {s t : Set α} → s ∖ t =ᵐˢ⟨ μ ⟩ s ↔ ⟦ μ ⟧⟨ flF ⟩ (s ∩ t) ≡ 𝟘
-  sdiff-ae-eq_self =
-      simp (Filter.EventuallySubset.antisymm_iff {α = α}, ae-le-Set, sdiff-sdiff_self {α = Set α},
-          measure-empty, sdiff-sdiff_right_self {α = Set α}, logic)
-        tt
+pub measure-bi_union_null_iff {ℓ₁ ℓ₂ ℓ₃} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
+    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {I : Set ι}
+    (hI : Set.Countable I) {s : ι → Set α}
+    → ⟦ μ ⟧⟨ flF ⟩ (⋃∈ I s) ≡ 𝟘 ↔ ((i : ι) → i ∈ I → ⟦ μ ⟧⟨ flF ⟩ (s i) ≡ 𝟘)
+measure-bi_union_null_iff {μ} hI {s} =
+    (λ h i hi. measure_mono_null (Set.subset-bi_union_of_mem hi) h,
+      λ h. nonpos_iff_eq-zero.0 (
+        le_of_le_of_eq (measure-bi_union-le μ hI s)
+          (ap (λ g. ∑' g) (fun_ext λ i. h i.0 (Subtype.coe_prop i)) ∙ tsum-zero)))
 
-  pub sdiff_null_ae-eq_self : {μ : F} {s t : Set α} (ht : ⟦ μ ⟧⟨ flF ⟩ t ≡ 𝟘) → s ∖ t =ᵐˢ⟨ μ ⟩ s
-  sdiff_null_ae-eq_self ht = grind (sdiff-ae-eq_self, measure_mono_null, Set.inter-subset_right)
-
-  pub ae-eq-Set :
-      {μ : F} {s t : Set α} → s =ᵐˢ⟨ μ ⟩ t ↔ ⟦ μ ⟧⟨ flF ⟩ (s ∖ t) ≡ 𝟘 × ⟦ μ ⟧⟨ flF ⟩ (t ∖ s) ≡ 𝟘
-  ae-eq-Set = Iff.trans Filter.EventuallySubset.antisymm_iff (Iff.and ae-le-Set ae-le-Set)
-
-  pub measure-symm_diff-eq-zero_iff :
-      {μ : F} {s t : Set α} → ⟦ μ ⟧⟨ flF ⟩ (s ∆ t) ≡ 𝟘 ↔ s =ᵐˢ⟨ μ ⟩ t
-  unfolding symm_diff
-  measure-symm_diff-eq-zero_iff = Iff.trans measure-union_null_iff (Iff.symm ae-eq-Set)
-
-  pub ae-eq-Set-compl-compl : {μ : F} {s t : Set α} → s ᶜ =ᵐˢ⟨ μ ⟩ t ᶜ ↔ s =ᵐˢ⟨ μ ⟩ t
-  ae-eq-Set-compl-compl {s} {t} =
-      Iff.trans (Iff.symm measure-symm_diff-eq-zero_iff)
-        (Iff.trans (rw (compl-symm_diff-compl s t) Iff.rfl) measure-symm_diff-eq-zero_iff)
-
-  pub ae-eq-Set-compl : {μ : F} {s t : Set α} → s ᶜ =ᵐˢ⟨ μ ⟩ t ↔ s =ᵐˢ⟨ μ ⟩ t ᶜ
-  ae-eq-Set-compl {s} = Iff.trans (Iff.symm ae-eq-Set-compl-compl) (rw (compl-compl s) Iff.rfl)
-
-  pub ae-eq-Set-inter :
-      {μ : F} {s t s' t' : Set α} (h : s =ᵐˢ⟨ μ ⟩ t) (h' : s' =ᵐˢ⟨ μ ⟩ t') → s ∩ s' =ᵐˢ⟨ μ ⟩ t ∩ t'
-  ae-eq-Set-inter h h' = search Filter.EventuallyEqSet.inter
-
-  pub ae-eq-Set-union :
-      {μ : F} {s t s' t' : Set α} (h : s =ᵐˢ⟨ μ ⟩ t) (h' : s' =ᵐˢ⟨ μ ⟩ t') → s ∪ s' =ᵐˢ⟨ μ ⟩ t ∪ t'
-  ae-eq-Set-union h h' = search Filter.EventuallyEqSet.union
-
-  mod _ {μ : F} {s t : Set α} where
-    pub ae-eq-Set-sdiff :
-        {s' t' : Set α} (h : s =ᵐˢ⟨ μ ⟩ t) (h' : s' =ᵐˢ⟨ μ ⟩ t') → s ∖ s' =ᵐˢ⟨ μ ⟩ t ∖ t'
-    ae-eq-Set-sdiff h h' = search Filter.EventuallyEqSet.diff
-
-    pub ae-eq-Set-symm_diff :
-        {s' t' : Set α} (h : s =ᵐˢ⟨ μ ⟩ t) (h' : s' =ᵐˢ⟨ μ ⟩ t') → s ∆ s' =ᵐˢ⟨ μ ⟩ t ∆ t'
-    ae-eq-Set-symm_diff h h' = search Filter.EventuallyEqSet-symm_diff
-
-    pub union-ae-eq-univ_of_ae-eq-univ_left : (h : s =ᵐˢ⟨ μ ⟩ Set.univ) → s ∪ t =ᵐˢ⟨ μ ⟩ Set.univ
-    union-ae-eq-univ_of_ae-eq-univ_left h =
-        Filter.EventuallyEqSet.trans (ae-eq-Set-union h Filter.EventuallyEqSet.rfl)
-          (rw (Set.univ-union t) Filter.EventuallyEqSet.rfl)
-
-    pub union-ae-eq-univ_of_ae-eq-univ_right : (h : t =ᵐˢ⟨ μ ⟩ Set.univ) → s ∪ t =ᵐˢ⟨ μ ⟩ Set.univ
-    union-ae-eq-univ_of_ae-eq-univ_right h =
-        rw (Set.union-univ s) at (ae-eq-Set-union {t = s} Filter.EventuallyEqSet.rfl h)
-
-    pub union-ae-eq_right_of_ae-eq-empty : (h : s =ᵐˢ⟨ μ ⟩ ∅) → s ∪ t =ᵐˢ⟨ μ ⟩ t
-    union-ae-eq_right_of_ae-eq-empty h =
-        Filter.EventuallyEqSet.trans (ae-eq-Set-union h Filter.EventuallyEqSet.rfl)
-          (rw (Set.empty-union t) Filter.EventuallyEqSet.rfl)
-
-    pub union-ae-eq_left_of_ae-eq-empty : (h : t =ᵐˢ⟨ μ ⟩ ∅) → s ∪ t =ᵐˢ⟨ μ ⟩ s
-    union-ae-eq_left_of_ae-eq-empty h =
-        Filter.EventuallyEqSet.trans (ae-eq-Set-union Filter.EventuallyEqSet.rfl h)
-          (rw (Set.union-empty s) Filter.EventuallyEqSet.rfl)
-
-    pub inter-ae-eq_right_of_ae-eq-univ : (h : s =ᵐˢ⟨ μ ⟩ Set.univ) → s ∩ t =ᵐˢ⟨ μ ⟩ t
-    inter-ae-eq_right_of_ae-eq-univ h =
-        Filter.EventuallyEqSet.trans (ae-eq-Set-inter h Filter.EventuallyEqSet.rfl)
-          (rw (Set.univ-inter t) Filter.EventuallyEqSet.rfl)
-
-    pub inter-ae-eq_left_of_ae-eq-univ : (h : t =ᵐˢ⟨ μ ⟩ Set.univ) → s ∩ t =ᵐˢ⟨ μ ⟩ s
-    inter-ae-eq_left_of_ae-eq-univ h =
-        Filter.EventuallyEqSet.trans (ae-eq-Set-inter Filter.EventuallyEqSet.rfl h)
-          (rw (Set.inter-univ s) Filter.EventuallyEqSet.rfl)
-
-    pub inter-ae-eq-empty_of_ae-eq-empty_left : (h : s =ᵐˢ⟨ μ ⟩ ∅) → s ∩ t =ᵐˢ⟨ μ ⟩ ∅
-    inter-ae-eq-empty_of_ae-eq-empty_left h =
-        rw (← Set.empty-inter t) (ae-eq-Set-inter h Filter.EventuallyEqSet.rfl)
-
-    pub inter-ae-eq-empty_of_ae-eq-empty_right : (h : t =ᵐˢ⟨ μ ⟩ ∅) → s ∩ t =ᵐˢ⟨ μ ⟩ ∅
-    inter-ae-eq-empty_of_ae-eq-empty_right h =
-        rw (← Set.inter-empty s) (ae-eq-Set-inter Filter.EventuallyEqSet.rfl h)
-
-mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {F : Type ℓ₃}
-    ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s : Set β}
-    (hs : Set.Countable s) {t t' : β → Set α} (h : (b : β) → b ∈ s → t b =ᵐˢ⟨ μ ⟩ t' b) where
-  pub ae-eq-Set-bi_inter : ⋂∈ s t =ᵐˢ⟨ μ ⟩ ⋂∈ s t'
-  ae-eq-Set-bi_inter = Filter.EventuallyEqSet.Countable-b_inter hs h
-
-  pub ae-eq-Set-bi_union : ⋃∈ s t =ᵐˢ⟨ μ ⟩ ⋃∈ s t'
-  ae-eq-Set-bi_union = Filter.EventuallyEqSet.Countable-b_union hs h
-
-pub mod Set where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {M : Type ℓ₃}
-      ⦃cM : Coded M⦄ where
-    pub mul_indicator-ae-eq-one : ⦃oneM : One M⦄ {μ : F} {f : α → M} {s : Set α}
-        → mul_indicator s f =ᵐ⟨ μ ⟩ 𝟙 ↔ ⟦ μ ⟧⟨ flF ⟩ (s ∩ Function.mul_support f) ≡ 𝟘
-    unfolding EventuallyEqᵖ Function.mul_support inter ae
-    mul_indicator-ae-eq-one =
-        simp (mul_indicator_apply_eq-oneᵖ, Eventually.iff, Filter.mem-of_countable_union, not_impᵖ)
-          (iff_by refl)
-
-    pub indicator-ae-eq-zero : ⦃zeroM : Zero M⦄ {μ : F} {f : α → M} {s : Set α}
-        → indicator s f =ᵐ⟨ μ ⟩ 𝟘 ↔ ⟦ μ ⟧⟨ flF ⟩ (s ∩ Function.support f) ≡ 𝟘
-    unfolding EventuallyEqᵖ Function.support inter ae
-    indicator-ae-eq-zero =
-        simp (indicator_apply_eq-zeroᵖ, Eventually.iff, Filter.mem-of_countable_union, not_impᵖ)
-          (iff_by refl)
-
--- If `s ⊆ t` modulo a set of measure `𝟘`, then `μ s ≤ μ t`.
-pub measure_mono_ae {ℓ κ} :
+pub measure-s_union_null_iff {ℓ κ} :
     {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s t : Set α} (H : s ⊆ᵐ⟨ μ ⟩ t)
-    → ⟦ μ ⟧⟨ flF ⟩ s ≤ ⟦ μ ⟧⟨ flF ⟩ t
-measure_mono_ae ⦃flF⦄ {μ} {s} {t} H =
-    let h1 : ⟦ μ ⟧⟨ flF ⟩ (t ∪ s ∖ t) ≤ ⟦ μ ⟧⟨ flF ⟩ t =
-      rw ((ae-le-Set {μ = μ} {s = s} {t = t}).0 H, add-zero {M = ℝ≥0∞}) at
-        (measure-union-le {μ = μ} t (s ∖ t)) in
-    let h2 : ⟦ μ ⟧⟨ flF ⟩ (s ∪ t) ≤ ⟦ μ ⟧⟨ flF ⟩ t =
-      rw (Set.union_comm s t, ← Set.union-sdiff_self) h1 in
-    le_trans (measure_mono Set.subset-union_left) h2
+    ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {S : Set (Set α)} (hS : Set.Countable S)
+    → ⟦ μ ⟧⟨ flF ⟩ (⋃₀ S) ≡ 𝟘 ↔ ((s : Set α) → s ∈ S → ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘)
+measure-s_union_null_iff hS = rw Set.s_union-eq-bi_union (measure-bi_union_null_iff hS)
 
-pub mod Filter where
-  pub mod EventuallySubset where
-    pub measure-le {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-        ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s t : Set α} (H : s ⊆ᵐ⟨ μ ⟩ t)
-        → ⟦ μ ⟧⟨ flF ⟩ s ≤ ⟦ μ ⟧⟨ flF ⟩ t
-    measure-le H = search measure_mono_ae
+mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄
+    ⦃flF : FunLike F (Set α) ℝ≥0∞⦄ ⦃omFα : OuterMeasureClass F α⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+    ⦃cntι : Countable ι⦄ {μ : F} {s : ι → Set α} where
+  pub measure-i_union_null_iff : ⟦ μ ⟧⟨ flF ⟩ (⋃ s) ≡ 𝟘 ↔ ((i : ι) → ⟦ μ ⟧⟨ flF ⟩ (s i) ≡ 𝟘)
+  measure-i_union_null_iff =
+      rw (← Set.s_union-range s)
+        let M = measure-s_union_null_iff (Set.Countable.range s) in
+          let R = Set.forall_mem-range in
+          (λ h i. out_eq (R.0 (λ a ha. in_eq (M.0 h a ha)) i),
+            λ h. M.1 λ a ha. out_eq (R.1 (λ i. in_eq (h i)) a ha))
 
--- If two sets are equal modulo a set of measure zero, then `μ s ≡ μ t`.
-pub measure_congr {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s t : Set α} (H : s =ᵐˢ⟨ μ ⟩ t)
-    → ⟦ μ ⟧⟨ flF ⟩ s ≡ ⟦ μ ⟧⟨ flF ⟩ t
-measure_congr H = grind (Filter.EventuallySubset.measure-le, Filter.EventuallyEqSet.subset,
-    Filter.EventuallyEqSet.symm, le_antisymm)
+  pub measure-i_union_null : ((i : ι) → ⟦ μ ⟧⟨ flF ⟩ (s i) ≡ 𝟘) → ⟦ μ ⟧⟨ flF ⟩ (⋃ s) ≡ 𝟘
+  measure-i_union_null h = grind measure-i_union_null_iff
 
-pub mod Filter where
-  pub mod EventuallyEqSet where
-    pub measure-eq {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-        ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s t : Set α} (H : s =ᵐˢ⟨ μ ⟩ t)
-        → ⟦ μ ⟧⟨ flF ⟩ s ≡ ⟦ μ ⟧⟨ flF ⟩ t
-    measure-eq H = search measure_congr
+  pub measure-i_union_null_iffᵖ : ⟦ μ ⟧⟨ flF ⟩ (⋃ s) ≡ᵖ 𝟘 ≡ ∀ᵖ λ (i : ι). ⟦ μ ⟧⟨ flF ⟩ (s i) ≡ᵖ 𝟘
+  measure-i_union_null_iffᵖ = eqv measure-i_union_null_iff
 
-pub measure_mono_null_ae {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
-    ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s t : Set α} (H : s ⊆ᵐ⟨ μ ⟩ t) (ht : ⟦ μ ⟧⟨ flF ⟩ t ≡ 𝟘)
-    → ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘
-measure_mono_null_ae H ht = nonpos_iff_eq-zero.0 (rw ht at (Filter.EventuallySubset.measure-le H))
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
+    ⦃omFα : OuterMeasureClass F α⦄ {μ : F} {s : Set α} where
+  pub measure-union_null_iff :
+      {t : Set α} → ⟦ μ ⟧⟨ flF ⟩ (s ∪ t) ≡ 𝟘 ↔ ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘 × ⟦ μ ⟧⟨ flF ⟩ t ≡ 𝟘
+  measure-union_null_iff {t} =
+      rw Set.union-eq-i_union (Iff.trans measure-i_union_null_iff (λ h. (h true, h false), g))
+    where
+      g : (p : ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘 × ⟦ μ ⟧⟨ flF ⟩ t ≡ 𝟘) (b : Bool) → ⟦ μ ⟧⟨ flF ⟩ (cond b s t) ≡ 𝟘
+      g p false = p.1
+      g p true = p.0
+
+  pub measure-union_null :
+      {t : Set α} (hs : ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘) (ht : ⟦ μ ⟧⟨ flF ⟩ t ≡ 𝟘) → ⟦ μ ⟧⟨ flF ⟩ (s ∪ t) ≡ 𝟘
+  measure-union_null hs ht = grind measure-union_null_iff
+
+  pub measure_null_iff_singleton :
+      (hs : Set.Countable s) → ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘 ↔ ((x : α) → x ∈ s → ⟦ μ ⟧⟨ flF ⟩ ｛ x ｝ˢ ≡ 𝟘)
+  measure_null_iff_singleton hs =
+      rw (Set.bi_union_of_singleton s) at
+        (measure-bi_union_null_iff {μ = μ} hs {s = λ (i : α). ｛◌｝ ⦃i = Set.has_singleton⦄ i})
+
+-- Let `μ` be an (outer) measure; let `s : ι → Set α` be a sequence of sets, `S ≡ ⋃ λ n. s n`.
+-- If `μ (S ∖ s n)` tends to zero along some nontrivial filter (usually `at_top` on `ι ≡ ℕ`),
+-- then `μ S ≡ ⨆ λ n. μ (s n)`.
+pub measure-i_union_of_Tendsto-zero {ℓ₁ ℓ₂ ℓ₃} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
+    ⦃omFα : OuterMeasureClass F α⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ (μ : F) {s : ι → Set α}
+    (l : Filter ι) ⦃nel : NeBot l⦄ (h0 : Tendsto (λ k. ⟦ μ ⟧⟨ flF ⟩ (⋃ s ∖ s k)) l (𝓝 𝟘))
+    → ⟦ μ ⟧⟨ flF ⟩ (⋃ s) ≡ ⨆ λ (n : ι). ⟦ μ ⟧⟨ flF ⟩ (s n)
+measure-i_union_of_Tendsto-zero ⦃flF⦄ {ι} μ {s} l h0 =
+    le_antisymm (ge_of_Tendsto' B A) (i_sup-le λ n. measure_mono (Set.subset-i_union s n))
+  where
+    A : (k : ι)
+        → ⟦ μ ⟧⟨ flF ⟩ (⋃ λ (n : ι). s n)
+          ≤ (⨆ λ (n : ι). ⟦ μ ⟧⟨ flF ⟩ (s n)) + ⟦ μ ⟧⟨ flF ⟩ (⋃ (λ (n : ι). s n) ∖ s k)
+    A k = le_trans (measure-le-inter-add-sdiff μ (⋃ λ (n : ι). s n) (s k)) (
+        add-le-add
+          (le_trans (measure_mono Set.inter-subset_right)
+            (le-i_sup (λ (n : ι). ⟦ μ ⟧⟨ flF ⟩ (s n)) k))
+          (le_refl _))
+
+    B :
+        Tendsto
+          (λ k. (⨆ λ (n : ι). ⟦ μ ⟧⟨ flF ⟩ (s n)) + ⟦ μ ⟧⟨ flF ⟩ (⋃ (λ (n : ι). s n) ∖ s k))
+          l
+          (𝓝 (⨆ λ (n : ι). ⟦ μ ⟧⟨ flF ⟩ (s n)))
+    B =
+        rw (add-zero (⨆ λ (n : ι). ⟦ μ ⟧⟨ flF ⟩ (s n))) at
+          (Tendsto.add {a = ⨆ λ (n : ι). ⟦ μ ⟧⟨ flF ⟩ (s n)} Tendsto.const-nhds h0)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃flF : FunLike F (Set α) ℝ≥0∞⦄
+    ⦃omFα : OuterMeasureClass F α⦄ ⦃tα : TopologicalSpace α⦄ ⦃sctα : SecondCountableTopology α⦄
+    {μ : F} where
+  -- If a set has zero measure in a neighborhood of each of its points, then it has zero measure
+  -- in a second-countable space.
+  pub measure_null_of_locally_null :
+      (s : Set α) (hs : (x : α) → x ∈ s → ∃ λ (u : Set α). u ∈ 𝓝⟨ s ⟩ x × ⟦ μ ⟧⟨ flF ⟩ u ≡ 𝟘)
+      → ⟦ μ ⟧⟨ flF ⟩ s ≡ 𝟘
+  unfolding ◌≤ᵖ◌
+  measure_null_of_locally_null s hs =
+      let u : α → Set α =
+        λ x. Function.sometimes λ (a : El (x ∈ᵖ s)). Classical.choose (enc (hs x (dec a))) in
+      let p : (x : α) → x ∈ s → u x ∈ 𝓝⟨ s ⟩ x × ⟦ μ ⟧⟨ flF ⟩ (u x) ≡ 𝟘 = λ x a. dec (
+        Function.sometimes_spec (λ v. El (v ∈ᵖ 𝓝⟨ s ⟩ x ∧ᵖ ⟦ μ ⟧⟨ flF ⟩ v ≡ᵖ 𝟘))
+          (λ a. Classical.choose (enc (hs x (dec a)))) a (Classical.choose_spec (enc (hs x a)))) in
+      obtain (TopologicalSpace.Countable.cover_nhds_within λ x a. (p x a).0) λ t (ts, (tc, ht)).
+        measure_mono_null ht
+          ((measure-bi_union_null_iff tc).1 λ x hx. (p x (Set.Subset.unfold ts x hx)).1)
+
+  -- If `m s ≢ 𝟘`, then for some point `x ∈ s` and any `t ∈ 𝓝⟨ s ⟩ x` we have `𝟘 < m t`.
+  pub exists_mem_forall_mem-nhds_within-pos-measure : {s : Set α} (hs : ⟦ μ ⟧⟨ flF ⟩ s ≢ 𝟘)
+      → ∃ λ (x : α). x ∈ s × ((t : Set α) → t ∈ 𝓝⟨ s ⟩ x → 𝟘 < ⟦ μ ⟧⟨ flF ⟩ t)
+  exists_mem_forall_mem-nhds_within-pos-measure {s} hs = suppose_not λ n. hs (
+      measure_null_of_locally_null s λ x hx. suppose_not λ m. n (
+        ∣ (x, (hx,
+          λ t ht. suppose_not λ k. m (∣ (t, (ht, nonpos_iff_eq-zero.0 (not-lt.0 k))) ∣₁))) ∣₁))
+
+pub mod OuterMeasure {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  -- If `s : ι → Set α` is a sequence of sets, `S ≡ ⋃ λ n. s n`, and `m (S ∖ s n)` tends to zero
+  -- along some nontrivial filter (usually `at_top` on `ι ≡ ℕ`), then `m S ≡ ⨆ λ n. m (s n)`.
+  pub i_union_of_Tendsto-zero {κ} :
+      {ι : Type κ} ⦃cι : Coded ι⦄ (m : OuterMeasure α) {s : ι → Set α} (l : Filter ι)
+      ⦃nel : NeBot l⦄ (h0 : Tendsto (λ k. ⟦ m ⟧ (⋃ s ∖ s k)) l (𝓝 𝟘))
+      → ⟦ m ⟧ (⋃ s) ≡ ⨆ λ (n : ι). ⟦ m ⟧ (s n)
+  i_union_of_Tendsto-zero m l h0 = measure-i_union_of_Tendsto-zero m l h0
+
+  -- If `s : ℕ → Set α` is a monotone sequence of sets such that
+  -- `∑' (λ k. m (s (k + 1) ∖ s k)) ≢ ∞`, then `m (⋃ λ n. s n) ≡ ⨆ λ n. m (s n)`.
+  pub i_union-Nat_of_monotone_of_tsum-ne-top :
+      (m : OuterMeasure α) {s : ℕ → Set α} (h_mono : (n : ℕ) → s n ⊆ s (n + 1))
+      (h0 : ∑' (λ (k : ℕ). ⟦ m ⟧ (s (k + 1) ∖ s k)) ≢ ∞)
+      → ⟦ m ⟧ (⋃ s) ≡ ⨆ λ (n : ℕ). ⟦ m ⟧ (s n)
+  unfolding Set Set.diff Set.union ◌∈ᵖ◌ ◌≤ᵖ◌
+  i_union-Nat_of_monotone_of_tsum-ne-top m {s} h_mono h0 =
+      measure-i_union_of_Tendsto-zero m at_top (
+        Tendsto.nhds-bot_mono' (EnnReal.Tendsto.sum-Nat-add _ h0) (
+          dec (
+            in_all λ n.
+              le_imp_le_of_le_of_le {α = ℝ≥0∞} (le_refl (⟦ m ⟧ (⋃ s ∖ s n)))
+                (measure-i_union-le λ i. s (i + n + 1) ∖ s (i + n))
+                (measure_mono (
+                  simp (Set.sdiff-subset_iff, Set.i_union-subset_iff)
+                    λ i. dec (Set.Subset.fold (g n i)))))))
+    where
+      mo : Monotone s
+      mo = Monotone.Nat_of_le-succ h_mono
+
+      g : (n i : ℕ) (x : α) → x ∈ s i → x ∈ s n ∪ ⋃ λ k. s (k + n + 1) ∖ s (k + n)
+      g n zero x h =
+          dec (in_left (Set.Subset.unfold (Monotone.unfold mo 0 n (omega nat_arith)) x h))
+      g n (suc i) x h = by_em (x ∈ s i) (g n i x) λ h2.
+          or_elim (le-or-gt (suc i) n)
+            (λ le. dec (in_left (Set.Subset.unfold (Monotone.unfold mo (suc i) n le) x h)))
+            λ gt.
+              let e : i - n + n ≡ i = omega (nat_arith, gt) in
+              dec (in_right (Set.mem-i_union.1
+                (∣ (i - n, dec (in_and (rw e h) (rw e (enc h2)))) ∣₁)))
+
+  pub coe-fn-Injective : Injective λ (μ : OuterMeasure α). ⟦ μ ⟧
+  coe-fn-Injective = DFunLike.coe-Injective
+
+  mod _ {μ₁ μ₂ : OuterMeasure α} where
+    pub ext : (h : (s : Set α) → ⟦ μ₁ ⟧ s ≡ ⟦ μ₂ ⟧ s) → μ₁ ≡ μ₂
+    ext h = DFunLike.ext μ₁ μ₂ h
+
+    pub ext_iff : μ₁ ≡ μ₂ ↔ ((s : Set α) → ⟦ μ₁ ⟧ s ≡ ⟦ μ₂ ⟧ s)
+    ext_iff = (λ e s. ap (λ m. ⟦ m ⟧ s) e, ext)
+
+    -- A version of `ext` that assumes `μ₁ s ≡ μ₂ s` on all *nonempty* sets `s`, and
+    -- gets `μ₁ ∅ ≡ μ₂ ∅` from `measure-empty`.
+    pub ext_Nonempty : (h : (s : Set α) → Set.Nonempty s → ⟦ μ₁ ⟧ s ≡ ⟦ μ₂ ⟧ s) → μ₁ ≡ μ₂
+    ext_Nonempty h = ext λ s.
+        or_elim (Set.eq-empty-or-Nonempty s) (λ he. rw (he, measure-empty, measure-empty)) (h s)
 
 -- ── rulesets
+pub ruleset gcongr = (measure_mono)
+
 pub ruleset simps =
-    (measure-symm_diff-eq-zero_iff, ae-eq-top, ae-eq-empty, ae-eq-Set-compl-compl, ae-eq-univ)
+    (measure-empty, measure-i_union_null_iff, measure-i_union_null_iffᵖ, measure-union_null_iff)

@@ -1,205 +1,383 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
-//! The types that lets state. antt would write out the type that it infers, with little shared, and compare it anew at each use.
-//! So a shared term states the type at which it is most often used, and that type shares its parts with the rest.
-use crate::kernel::T;
-use crate::level::ItemId;
-use crate::out::*;
-use crate::sig::*;
-use crate::term::*;
-use crate::tr::*;
+//! Lean's terms and universe levels. Each thread imports terms from the dump (env.rs) into an arena of its own, a Cx, where equal terms
+//! are equal numbers. The kernel and the translator work on these. Bound variables are de Bruijn indices. A local (a free variable) is
+//! its level, a number above those of the locals in its scope, with its type and a tag, so caches hold across scopes.
+use crate::big::Big;
+use crate::env::*;
+use crate::kernel::Memo;
 use crate::util::*;
 
-/// The type of a translated term, by a term of Lean's: this type, this term's type, Coded of this type, the proposition in this shape, or this type's universe (which no let states).
-#[derive(Clone, Copy, PartialEq)]
-pub enum Has { Type(E), TypeOf(E), Code(E), Form(Sh, E), Universe(E), /** the rest of the type of a constant that is partly applied, which no let states */ Rest(E) }
-/// For each term, the types at which it was checked, each with its trace and the number of such checks.
+/// A term: an index into Cx::nodes.
+pub type E = u32;
+/// A universe level: an index into Cx::lnodes.
+pub type L = u32;
+/// A list of universe levels: an index into Cx::lss.
+pub type Ls = u32;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LN { Zero, Succ(L), Max(L, L), IMax(L, L), Param(Name) }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum N {
+    Var(u32),
+    /// Level, type and tag. The tag is the translator's, and the kernel ignores it.
+    Local(u32, E, u32),
+    /// Level, type, and an index into Cx::lets for the value and the tag.
+    LetLocal(u32, E, u32),
+    Sort(L),
+    Const(Name, Ls),
+    App(E, E),
+    Lam(E, E),
+    Pi(E, E),
+    /// Type, value and body.
+    Let(E, E, E),
+    /// The structure's name, the number of the field, and the term.
+    Proj(Name, u32, E),
+    /// An index into Cx::nats.
+    Nat(u32),
+    /// An index into Cx::strs.
+    Str(u32),
+}
+use N::*;
+
+#[derive(Clone, Copy)]
+pub struct Node {
+    pub n: N, pub loose: u32, pub level: u32,
+    /// The first node that has this one as its highest-numbered part, or 0. mk finds it from here, so it is not in the table.
+    up: E,
+}
+
 #[derive(Default)]
-pub struct Types(Map<A, Vec<(Has, T, u32)>>, /** A type is being written. */ pub bool, /** the type that antt infers, with the term's whole trace */ Map<A, (Has, T)>);
+pub struct Cx {
+    pub nodes: Vec<Node>,
+    /// Open addressing. A slot has a hash in its high half and a node's number + 1 in its low half.
+    table: Vec<u64>,
+    filled: usize,
+    lnodes: Vec<LN>,
+    ltable: Map<LN, L>,
+    pub lss: Vec<Vec<L>>,
+    lstable: Map<Vec<L>, Ls>,
+    pub nats: Vec<Big>,
+    nattable: Map<Big, u32>,
+    pub strs: Vec<String>,
+    strtable: Map<String, u32>,
+    pub lets: Vec<(E, u32)>,
+    lettable: Map<(E, u32), u32>,
+    /// The name and kind of a Lam, Pi or Let, as first seen.
+    pub binder: Map<E, (Name, Bi)>,
+    pub k: crate::kernel::Caches,
+    /// This is a thread's second arena, where results that all threads share are computed.
+    pub side: bool,
+}
 
-/// A let is left out if its type has more nodes than this many times those that it saves.
-const GAIN: f64 = 2.0;
-/// The most steps that serves_all may take.
-const SEARCH: u64 = 250_000;
-/// A type with this many unshared nodes isn't stated.
-const MOST: f64 = 100.0;
+impl N {
+    /// The node with visit applied to each part, from left to right. visit also gets the number of binders between the node and the part.
+    #[inline]
+    pub fn map(self, mut visit: impl FnMut(E, u32) -> E) -> N {
+        match self {
+            App(fun, arg) => App(visit(fun, 0), visit(arg, 0)),
+            Lam(ty, body) => Lam(visit(ty, 0), visit(body, 1)),
+            Pi(ty, body) => Pi(visit(ty, 0), visit(body, 1)),
+            Let(ty, val, body) => Let(visit(ty, 0), visit(val, 0), visit(body, 1)),
+            Proj(of, field, whole) => Proj(of, field, visit(whole, 0)),
+            Var(_) | Local(..) | LetLocal(..) | Sort(_) | Const(..) | Nat(_) | Str(_) => self,
+        }
+    }
+}
 
-impl Tr {
-    pub fn has(&mut self, a: A, h: Has, t: T, n: u32) {
-        if self.open.is_none() || matches!(self.l.o.n(a), AN::Var(_) | AN::Global(..) | AN::Univ(_) | AN::Nat(_) | AN::Dim(_)) { return }
-        let v = self.l.types.0.entry(a).or_default();
-        match v.iter_mut().find(|x| x.0 == h) { Some(x) => x.2 += n, None => if v.len() < 8 { v.push((h, t, n)) } }
-    }
-    /// As has, for a type that follows from the term alone. t is the trace of the whole term.
-    pub fn has_own(&mut self, a: A, h: Has, t: T) { self.has(a, h, t, 0); if self.open.is_some() { self.l.types.2.entry(a).or_insert((h, t)); } }
-    /// The type of the closed term a, if it is small and neither needs a shut definition unfolded.
-    pub fn own_type(&mut self, a: A) -> Option<A> {
-        let (h, t) = *self.l.types.2.get(&a)?;
-        let m = self.cx.mark();
-        (self.l.types.1, self.l.in_proof) = (true, false);
-        let u = attempt(|| self.written(h));
-        self.l.types.1 = false;
-        self.cx.push(t);
-        let t = self.cx.take(m);
-        u.ok().filter(|&u| self.l.o.tree_size(u) < 2000 && self.items_of(t).into_iter().all(|i| self.is_open(i)))
-    }
-    fn is_open(&self, i: ItemId) -> bool { crate::base::row(i, "main").map_or(self.open.unwrap().contains(&i), |r| r.open != "unfoldable") }
-    /// Gives b the types of a, if it has none.
-    pub fn has_as(&mut self, a: A, b: A) { if a != b { if let Some(v) = self.l.types.0.get(&a).cloned() { self.l.types.0.entry(b).or_insert(v); } } }
-    fn written(&mut self, h: Has) -> A {
-        match h {
-            Has::Type(t) => self.ty(t),
-            Has::TypeOf(e) => { let t = self.cx.infer(e); self.ty(t) }
-            Has::Code(t) => { let (l, a) = (self.alev(t), self.ty(t)); self.l.o.call("Coded", &l, &[a]) }
-            Has::Form(s, p) => self.form_ty(s, p),
-            Has::Universe(t) => { let l = self.alev(t); self.l.o.univ(&l) }
-            Has::Rest(_) => unreachable!(),
+impl Cx {
+    #[inline] pub fn n(&self, e: E) -> N { self.nodes[e as usize].n }
+    /// One more than the highest index that is not bound in e, 0 if none.
+    #[inline] pub fn loose(&self, e: E) -> u32 { self.nodes[e as usize].loose }
+    /// The highest level of a local in e, 0 if none.
+    #[inline] pub fn level(&self, e: E) -> u32 { self.nodes[e as usize].level }
+    #[inline]
+    pub fn mk(&mut self, n: N) -> E {
+        let newest = match n {
+            App(a, b) | Lam(a, b) | Pi(a, b) => a.max(b),
+            Let(a, b, c) => a.max(b).max(c),
+            Proj(_, _, a) => a,
+            _ => return self.intern(n),
+        };
+        let up = self.nodes[newest as usize].up;
+        if up == 0 {
+            let e = self.fresh(n);
+            self.nodes[newest as usize].up = e;
+            return e;
         }
+        if self.nodes[up as usize].n == n { up } else { self.intern(n) }
     }
-    /// The term r with each shared part marked: with the type to state, or to be written at each use. The traces are pushed.
-    /// only: the shut definitions that may unfold, if not all may.
-    pub fn state_types(&mut self, r: A, only: Option<&[ItemId]>) -> A { let mut rs = [r]; self.state_all(&mut rs, only); rs[0] }
-    /// The same for terms that share their lets.
-    pub fn state_all(&mut self, rs: &mut [A], only: Option<&[ItemId]>) {
-        let mut out = Map::default();
-        if self.open.is_none() { return }
-        let old = self.l.o.nodes.len() as A;
-        // The parts that occur more than once. A term that no let can bind is written each time, so its parts count each time too.
-        let (mut count, mut todo): (Map<A, u8>, _) = (Map::default(), rs.to_vec());
-        while let Some(a) = todo.pop() {
-            let n = count.entry(a).or_default();
-            if *n == 2 { continue }
-            *n += 1;
-            if *n == 1 || !self.l.types.0.contains_key(&a) { self.l.o.parts(self.l.o.n(a), |x| todo.push(x)); }
-        }
-        let mut shared: Set<A> = count.into_iter().filter(|&(a, n)| n == 2 && self.l.types.0.contains_key(&a)).map(|x| x.0).collect();
-        // Parents come before their parts. For each term: how often it is wanted, how often written, and whether it is in the heap.
-        let (mut uses, mut heap, mut seen): (Map<A, (f64, f64, bool)>, std::collections::BinaryHeap<A>, (Vec<u32>, u32)) = Default::default();
-        fn want(uses: &mut Map<A, (f64, f64, bool)>, heap: &mut std::collections::BinaryHeap<A>, x: A, n: f64) {
-            let u = uses.entry(x).or_default();
-            u.0 += n;
-            if !u.2 && u.1 < 2.0 { u.2 = true; heap.push(x) }
-        }
-        for &r in rs.iter() { want(&mut uses, &mut heap, r, 1.0) }
-        while let Some(a) = heap.pop() {
-            let (m, had, _) = uses[&a];
-            let mut written = m;
-            if m >= 2.0 && a < old && self.l.types.0.contains_key(&a) {
-                written = 1.0;
-                if !out.contains_key(&a) && !matches!(self.l.o.n(a), AN::Ann(..)) {
-                    let (u, size) = self.best_type(a, only, &shared, &out, &mut seen);
-                    if (m - 1.0) * self.down_to(a, &shared, 1e4) * GAIN < size { out.insert(a, NONE); shared.remove(&a); written = m }
-                    else if let Some((u, t)) = u { self.cx.push(t); out.insert(a, u); want(&mut uses, &mut heap, u, 1.0) }
-                } else if out.get(&a) == Some(&NONE) { written = m }
+    fn intern(&mut self, n: N) -> E {
+        if self.filled * 2 >= self.table.len() {
+            let mut t = vec![0u64; (self.table.len() * 2).max(1024)];
+            let mask = t.len() - 1;
+            for &s in self.table.iter().filter(|&&s| s != 0) {
+                let mut i = (s >> 32) as usize & mask;
+                while t[i] != 0 { i = (i + 1) & mask }
+                t[i] = s;
             }
-            uses.insert(a, (uses[&a].0, written.max(had), false));
-            if written > had { self.l.o.parts(self.l.o.n(a), |x| want(&mut uses, &mut heap, x, written - had)); }
+            self.table = t;
         }
-        /// a with its parts marked, without and with its own mark.
-        fn go(o: &mut Out, a: A, types: &Map<A, A>, done: &mut Map<A, (A, A)>) -> (A, A) {
-            if let Some(&r) = done.get(&a) { return r }
-            deep();
-            let n = match o.n(a) {
-                AN::App(f, x) => AN::App(head(o, f, types, done), go(o, x, types, done).1),
-                AN::Named(f, m, l, x) => AN::Named(if let AN::App(..) | AN::Named(..) = o.n(f) { go(o, f, types, done).0 } else { go(o, f, types, done).1 }, m, l, go(o, x, types, done).1),
-                n => o.map(n, &mut |o, x| go(o, x, types, done).1),
-            };
-            let b = o.mk(n);
-            let c = match types.get(&a) {
-                None => b,
-                Some(&NONE) => o.mk(AN::Unfold(INLINE, b)),
-                Some(&t) => { let (t, e) = (go(o, t, types, done).1, o.mk(AN::Unfold(STATED, b))); o.mk(AN::Ann(t, e)) }
-            };
-            done.insert(a, (b, c));
-            (b, c)
+        let (tag, a, b, c) = match n {
+            Var(a) => (0, a, 0, 0), Local(a, b, c) => (1, a, b, c), LetLocal(a, b, c) => (2, a, b, c), Sort(a) => (3, a, 0, 0),
+            Const(a, b) => (4, a, b, 0), App(a, b) => (5, a, b, 0), Lam(a, b) => (6, a, b, 0), Pi(a, b) => (7, a, b, 0),
+            Let(a, b, c) => (8, a, b, c), Proj(a, b, c) => (9, a, b, c), Nat(a) => (10, a, 0, 0), Str(a) => (11, a, 0, 0),
+        };
+        let x = ((a as u64) << 32 | b as u64) ^ ((c as u64) << 4 | tag).wrapping_mul(0x9e3779b97f4a7c15);
+        let x = x as u128 * 0xf1357aea2e62a9c5;
+        let h = ((x >> 64) as u64 ^ x as u64) >> 32;
+        let mask = self.table.len() - 1;
+        let mut i = h as usize & mask;
+        while self.table[i] != 0 {
+            let s = self.table[i];
+            if s >> 32 == h && self.nodes[(s as u32 - 1) as usize].n == n { return s as u32 - 1 }
+            i = (i + 1) & mask;
         }
-        fn head(o: &mut Out, f: A, types: &Map<A, A>, done: &mut Map<A, (A, A)>) -> A { let r = go(o, f, types, done); if matches!(o.n(f), AN::App(..)) { r.0 } else { r.1 } }
-        let mut done = Map::default();
-        if !out.is_empty() { for r in rs { *r = go(&mut self.l.o, *r, &out, &mut done).1 } }
+        let e = self.fresh(n);
+        self.table[i] = h << 32 | (e + 1) as u64;
+        self.filled += 1;
+        e
     }
-    /// The type that a let of a states, with its trace, and the size of the type that the kernel gets.
-    fn best_type(&mut self, a: A, only: Option<&[ItemId]>, shared: &Set<A>, out: &Map<A, A>, seen: &mut (Vec<u32>, u32)) -> (Option<(A, T)>, f64) {
-        let mut hs = self.l.types.0[&a].clone();
-        hs.sort_by_key(|h| std::cmp::Reverse(h.2));
-        let (checked, mut least) = (!self.l.o.inferable(a) || self.constructed(a), 1e9f64);
-        if checked && hs.len() == 8 { return (None, 0.0) }
-        for &(h, t, _) in &hs {
-            if let Has::Rest(t) = h {
-                let (mut todo, mut seen) = (vec![t], Set::default());
-                while let Some(e) = todo.pop() { if seen.insert(e) { self.cx.n(e).map(|x, _| { todo.push(x); x }); } }
-                return (None, seen.len() as f64 * 1.3);
-            }
-            if let Has::Universe(_) = h { return (None, 0.0) }
-            let (m, was) = (self.cx.mark(), self.l.in_proof);
-            self.l.types.1 = true;
-            let u = attempt(|| self.written(h));
-            self.l.types.1 = false;
-            if let Ok(u) = u {
-                let size = self.down_to(u, shared, MOST);
-                if size < MOST && !self.may_reach(u, a, out, seen) && !self.names_replaced(u, a, checked) && (!checked || self.serves_all(h, &hs)) {
-                    self.cx.push(t);
-                    let t = self.cx.take(m);
-                    if only.is_none_or(|only| self.items_of(t).into_iter().all(|i| only.contains(&i) || self.is_open(i))) { return (Some((u, t)), size) }
+    #[inline]
+    fn fresh(&mut self, n: N) -> E {
+        let (mut loose, mut level) = match n { Var(k) => (k + 1, 0), Local(l, ..) | LetLocal(l, ..) => (0, l), _ => (0, 0) };
+        n.map(|x, k| {
+            let part = &self.nodes[x as usize];
+            loose = loose.max(part.loose.saturating_sub(k));
+            level = level.max(part.level);
+            x
+        });
+        let e = self.nodes.len();
+        if e >= 400_000_000 { crate::fail!("too-large", "it needs more than {e} Lean terms in memory") }
+        self.nodes.push(Node { n, loose, level, up: 0 });
+        e as E
+    }
+    /// A node made from old, which keeps old's binder name.
+    pub fn remk(&mut self, old: E, n: N) -> E {
+        let e = self.mk(n);
+        if e != old && matches!(n, Lam(..) | Pi(..) | Let(..)) {
+            if let Some(&b) = self.binder.get(&old) { self.binder.entry(e).or_insert(b); }
+        }
+        e
+    }
+    pub fn local(&mut self, level: u32, ty: E, tag: u32) -> E { self.mk(Local(level, ty, tag)) }
+    pub fn let_local(&mut self, level: u32, ty: E, val: E, tag: u32) -> E {
+        let n = self.lets.len() as u32;
+        let i = *self.lettable.entry((val, tag)).or_insert(n);
+        if i == n { self.lets.push((val, tag)) }
+        self.mk(LetLocal(level, ty, i))
+    }
+    pub fn binder_name(&self, b: E) -> Option<Name> { self.binder.get(&b).map(|x| x.0) }
+    pub fn tag(&self, x: E) -> u32 { match self.n(x) { Local(_, _, t) => t, LetLocal(_, _, i) => self.lets[i as usize].1, _ => unreachable!() } }
+    #[inline] pub fn local_type(&self, x: E) -> E { match self.n(x) { Local(_, t, _) | LetLocal(_, t, _) => t, _ => unreachable!() } }
+    #[inline] pub fn app(&mut self, f: E, x: E) -> E { self.mk(App(f, x)) }
+    #[inline] pub fn apps(&mut self, mut fun: E, args: &[E]) -> E { for &a in args { fun = self.app(fun, a) } fun }
+    pub fn konst(&mut self, c: Name, ls: &[L]) -> E { let ls = self.levels(ls); self.mk(Const(c, ls)) }
+    /// The constant of this name, applied to args.
+    pub fn call(&mut self, global: &str, levels: &[L], args: &[E]) -> E { let fun = self.konst(named(global), levels); self.apps(fun, args) }
+    #[inline] pub fn head(&self, mut term: E) -> E { loop { match self.n(term) { App(fun, _) => term = fun, _ => return term } } }
+    #[inline] pub fn head_const(&self, term: E) -> Option<Name> { let Const(c, _) = self.n(self.head(term)) else { return None }; Some(c) }
+    /// Whether the head of e is the constant of this name.
+    pub fn is(&self, e: E, name: &str) -> bool { self.head_const(e).is_some_and(|c| show(c) == name) }
+    /// The head and the arguments.
+    pub fn spine(&self, mut term: E) -> (E, Vec<E>) {
+        let (top, count) = self.head_n(term);
+        let mut args = vec![0; count];
+        for slot in args.iter_mut().rev() { let App(fun, arg) = self.n(term) else { unreachable!() }; (*slot, term) = (arg, fun) }
+        (top, args)
+    }
+    pub fn nat(&mut self, n: Big) -> E {
+        let k = self.nats.len() as u32;
+        let i = *self.nattable.entry(n.clone()).or_insert(k);
+        if i == k { self.nats.push(n) }
+        self.mk(Nat(i))
+    }
+    pub fn string(&mut self, s: &str) -> E {
+        let k = self.strs.len() as u32;
+        let i = *self.strtable.entry(s.into()).or_insert(k);
+        if i == k { self.strs.push(s.into()) }
+        self.mk(Str(i))
+    }
+    /// A level above those of all locals in es.
+    #[inline] pub fn above(&self, es: &[E]) -> u32 { es.iter().fold(0, |l, &e| l.max(self.level(e))) + 1 }
+
+    /// e with f applied to its parts, once for each e and binder depth d.
+    #[inline]
+    fn walk(&mut self, e: E, d: u32, m: &mut Memo, mut f: impl FnMut(&mut Cx, E, u32, &mut Memo) -> E) -> E {
+        let key = (e as u64) << 32 | d as u64;
+        if let Some(r) = m.get(key) { return r }
+        let n = self.n(e).map(|x, k| f(self, x, d + k, m));
+        let r = self.remk(e, n);
+        m.set(key, r);
+        r
+    }
+    #[inline]
+    fn with_memo(&mut self, f: impl FnOnce(&mut Cx, &mut Memo) -> E) -> E { let mut m = self.memo(); let r = f(self, &mut m); self.k.memos.push(m); r }
+    /// e with its loose indices raised by n.
+    pub(crate) fn shift(&mut self, e: E, n: u32) -> E {
+        fn go(c: &mut Cx, e: E, n: u32, d: u32, m: &mut Memo) -> E {
+            if c.loose(e) <= d { return e }
+            if let Var(k) = c.n(e) { return c.mk(Var(k + n)) }
+            c.walk(e, d, m, |c, x, d, m| go(c, x, n, d, m))
+        }
+        if n == 0 || self.loose(e) == 0 { return e }
+        self.with_memo(|c, m| go(c, e, n, 0, m))
+    }
+    /// e with xs for its loose indices, the last for index 0; the indices past xs are lowered. If xs have no loose indices, an application
+    /// whose head is a variable that becomes a λ is β-reduced. Else xs are shifted under binders and nothing is reduced.
+    pub fn inst(&mut self, e: E, xs: &[E]) -> E {
+        fn go(c: &mut Cx, e: E, xs: &[E], d: u32, m: &mut Memo) -> E {
+            if c.loose(e) <= d { return e }
+            let Var(k) = c.n(e) else { return c.walk(e, d, m, |c, x, d, m| go(c, x, xs, d, m)) };
+            let n = xs.len() as u32;
+            if k - d >= n { return c.mk(Var(k - n)) }
+            let key = (e as u64) << 32 | d as u64;
+            if let Some(r) = m.get(key) { return r }
+            let r = c.shift(xs[(n - 1 - (k - d)) as usize], d);
+            m.set(key, r);
+            r
+        }
+        if self.loose(e) == 0 { return e }
+        if xs.iter().all(|&x| self.loose(x) == 0) { return self.kinst(e, xs) }
+        self.with_memo(|c, m| go(c, e, xs, 0, m))
+    }
+    /// f at xs, with the λs at its head contracted.
+    pub fn beta(&mut self, mut f: E, mut xs: &[E]) -> E {
+        while !xs.is_empty() {
+            let (mut body, mut k) = (f, 0);
+            while k < xs.len() { let Lam(_, b) = self.n(body) else { break }; body = b; k += 1 }
+            if k == 0 { break }
+            f = self.inst(body, &xs[..k]);
+            xs = &xs[k..];
+        }
+        self.apps(f, xs)
+    }
+    pub fn head_beta(&mut self, e: E) -> E {
+        let (h, n) = self.head_n(e);
+        if n == 0 || !matches!(self.n(h), Lam(..)) { return e }
+        let (_, xs) = self.args(e);
+        self.beta(h, &xs)
+    }
+    /// `term` with `locals` as bound variables, the last innermost. The first must have the lowest level.
+    pub fn abstr(&mut self, term: E, locals: &[E]) -> E {
+        fn go(c: &mut Cx, t: E, locals: &[E], low: u32, d: u32, m: &mut Memo) -> E {
+            if c.level(t) < low { return t }
+            if !matches!(c.n(t), Local(..) | LetLocal(..)) { return c.walk(t, d, m, |c, x, d, m| go(c, x, locals, low, d, m)) }
+            match locals.iter().rev().position(|&x| x == t) { Some(back) => c.mk(Var(d + back as u32)), None => t }
+        }
+        let Some(low) = locals.first().map(|&x| self.level(x)).filter(|&low| low <= self.level(term)) else { return term };
+        self.with_memo(|c, m| go(c, term, locals, low, 0, m))
+    }
+    /// Binds the locals by Lam or Pi.
+    pub fn bind(&mut self, binder: fn(E, E) -> N, mut locals: &[E], inner: E) -> E {
+        let mut closed = self.abstr(inner, locals);
+        while let Some((&last, outer)) = locals.split_last() {
+            let ty = self.abstr(self.local_type(last), outer);
+            (closed, locals) = (self.mk(binder(ty, closed)), outer);
+        }
+        closed
+    }
+    /// `term` with `values` for `locals`. No other local in it may have a type that names one of these.
+    pub fn subst(&mut self, term: E, locals: &[E], values: &[E]) -> E { let closed = self.abstr(term, locals); self.inst(closed, values) }
+    /// Opens up to `most` Π binders with no reduction, by locals from level `first` on with tag 0.
+    pub fn open_pis(&mut self, mut ty: E, first: u32, most: usize) -> (Vec<E>, E) {
+        let mut locals = vec![];
+        while locals.len() < most {
+            let Pi(dom, rest) = self.n(ty) else { break };
+            let dom = self.inst(dom, &locals);
+            locals.push(self.local(first + locals.len() as u32, dom, 0));
+            ty = rest;
+        }
+        ty = self.inst(ty, &locals);
+        (locals, ty)
+    }
+}
+
+/// Universe levels.
+impl Cx {
+    pub fn lmk(&mut self, n: LN) -> L {
+        let k = self.lnodes.len() as L;
+        let l = *self.ltable.entry(n).or_insert(k);
+        if l == k { self.lnodes.push(n) }
+        l
+    }
+    #[inline] pub fn ln(&self, l: L) -> LN { self.lnodes[l as usize] }
+    pub fn lzero(&mut self) -> L { self.lmk(LN::Zero) }
+    pub fn lsucc(&mut self, l: L) -> L { self.lmk(LN::Succ(l)) }
+    pub fn levels(&mut self, ls: &[L]) -> Ls {
+        if let Some(&k) = self.lstable.get(ls) { return k }
+        let k = self.lss.len() as Ls;
+        self.lss.push(ls.to_vec());
+        self.lstable.insert(ls.to_vec(), k);
+        k
+    }
+    pub fn ls(&self, ls: Ls) -> Vec<L> { self.lss[ls as usize].clone() }
+    /// Zero for all values of the parameters.
+    pub fn is_zero(&self, l: L) -> bool {
+        match self.ln(l) {
+            LN::Zero => true,
+            LN::Succ(_) | LN::Param(_) => false,
+            LN::Max(a, b) => self.is_zero(a) && self.is_zero(b),
+            LN::IMax(_, b) => self.is_zero(b),
+        }
+    }
+    /// Zero for no value of the parameters.
+    pub fn never_zero(&self, l: L) -> bool {
+        match self.ln(l) {
+            LN::Zero | LN::Param(_) => false,
+            LN::Succ(_) => true,
+            LN::Max(a, b) => self.never_zero(a) || self.never_zero(b),
+            LN::IMax(_, b) => self.never_zero(b),
+        }
+    }
+    pub fn show_level(&self, l: L) -> String {
+        match self.ln(l) {
+            LN::Zero => "0".into(),
+            LN::Succ(a) => format!("{}+1", self.show_level(a)),
+            LN::Max(a, b) => format!("max({},{})", self.show_level(a), self.show_level(b)),
+            LN::IMax(a, b) => format!("imax({},{})", self.show_level(a), self.show_level(b)),
+            LN::Param(n) => show(n).into(),
+        }
+    }
+}
+
+impl Cx {
+    /// For messages. What lies deeper than `limit` is "…".
+    pub fn show(&self, term: E, limit: u32) -> String {
+        use std::fmt::Write;
+        fn go(c: &Cx, t: E, left: u32, s: &mut String) {
+            let binder = |s: &mut String, parts: &[(&str, E)]| { for &(before, x) in parts { s.push_str(before); go(c, x, left - 1, s) } s.push(')') };
+            match c.n(t) {
+                Var(k) => write!(s, "#{k}").unwrap(),
+                Local(l, ..) | LetLocal(l, ..) => write!(s, "x{l}").unwrap(),
+                Sort(l) => write!(s, "Sort({})", c.show_level(l)).unwrap(),
+                Const(k, ls) => {
+                    s.push_str(show(k));
+                    let ls = &c.lss[ls as usize];
+                    for (i, &l) in ls.iter().enumerate() { s.push_str(if i == 0 { ".{" } else { "," }); s.push_str(&c.show_level(l)) }
+                    if !ls.is_empty() { s.push('}') }
                 }
-                least = least.min(size);
+                Nat(i) => s.push_str(&c.nats[i as usize].to_string()),
+                Str(i) => write!(s, "{:?}", c.strs[i as usize]).unwrap(),
+                _ if left == 0 => s.push('…'),
+                App(..) => {
+                    let (top, args) = c.spine(t);
+                    s.push('(');
+                    go(c, top, left - 1, s);
+                    for x in args { s.push(' '); go(c, x, left - 1, s) }
+                    s.push(')')
+                }
+                Lam(ty, body) => binder(s, &[("(λ ", ty), (", ", body)]),
+                Pi(ty, body) => binder(s, &[("(Π ", ty), (", ", body)]),
+                Let(ty, val, body) => binder(s, &[("(let ", ty), (" := ", val), ("; ", body)]),
+                Proj(_, field, whole) => { go(c, whole, left - 1, s); write!(s, ".{}", field + 1).unwrap() }
             }
-            self.cx.drop_to(m);
-            self.l.in_proof = was;
         }
-        (None, if least < 1e9 { least } else { 0.0 })
-    }
-    fn constructed(&self, mut a: A) -> bool {
-        let o = &self.l.o;
-        while let AN::App(f, _) | AN::Named(f, ..) = o.n(a) { a = f }
-        matches!(o.n(a), AN::Global(g, l) if o.text(l).is_empty() && crate::names::is_ctor(o.text(g)))
-    }
-    /// u names a variable that a doesn't, and for which a term was put in. Where a stands, that name may mean another variable.
-    /// If antt can infer the type of a, this matters only where the variable is free in u.
-    fn names_replaced(&self, u: A, a: A, checked: bool) -> bool {
-        let o = &self.l.o;
-        let own = o.variables(&[a]);
-        o.variables(&[u]).into_iter().any(|v| !own.contains(&v) && o.replaced.contains(&v) && (checked || o.is_free(v, u)))
-    }
-    /// antt can't infer the type of the term. Does h describe its type at each use, as a short search shows? The traces are pushed.
-    fn serves_all(&mut self, h: Has, hs: &[(Has, T, u32)]) -> bool {
-        let k = &mut self.cx.k;
-        let (before, end) = ((k.limit, k.mode, k.eager), k.steps + SEARCH);
-        if k.limit == 0 || k.limit > end { k.limit = end }
-        let typed = |tr: &mut Tr, x: Has| if let Has::TypeOf(e) = x { Has::Type(tr.cx.infer(e)) } else { x };
-        let all = attempt(|| hs.iter().all(|&(g, ..)| g == h || match (typed(self, h), typed(self, g)) {
-            (Has::Type(a), Has::Type(b)) | (Has::Code(a), Has::Code(b)) => self.soft(a, b),
-            (Has::Form(s, p), Has::Form(r, q)) => s == r && self.same_form(s, p, q),
-            _ => false,
-        }));
-        (self.cx.k.limit, self.cx.k.mode, self.cx.k.eager) = before;
-        all.unwrap_or(false)
-    }
-    /// The size of u as a tree down to shared parts, or `most` if that is less.
-    fn down_to(&self, u: A, shared: &Set<A>, most: f64) -> f64 {
-        let (o, mut todo, mut n) = (&self.l.o, vec![], 1.0);
-        o.parts(o.n(u), |y| todo.push(y));
-        while let Some(x) = todo.pop() {
-            if n >= most { break }
-            if shared.contains(&x) || matches!(o.n(x), AN::Var(_)) { continue }
-            n += 1.0;
-            o.parts(o.n(x), |y| todo.push(y));
-        }
-        if shared.contains(&u) && matches!(self.l.types.0[&u][0].0, Has::Universe(_)) { 1.0 } else { n }
-    }
-    /// Do the parts of u, and their stated types, lead to a? True also if the walk is long.
-    fn may_reach(&self, u: A, a: A, stated: &Map<A, A>, (seen, walk): &mut (Vec<u32>, u32)) -> bool {
-        let o = &self.l.o;
-        seen.resize(o.nodes.len(), 0);
-        *walk += 1;
-        let (mut todo, mut steps) = (vec![u], 0);
-        while let Some(x) = todo.pop() {
-            if x == a || steps > 20_000 { return true }
-            if std::mem::replace(&mut seen[x as usize], *walk) == *walk { continue }
-            steps += 1;
-            o.parts(o.n(x), |y| todo.push(y));
-            todo.extend(stated.get(&x).filter(|&&t| t != NONE));
-        }
-        false
+        let mut text = String::new();
+        go(self, term, limit, &mut text);
+        text
     }
 }

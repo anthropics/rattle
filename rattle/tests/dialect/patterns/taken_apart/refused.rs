@@ -1,133 +1,93 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this is read while it is mutably borrowed
+  --> refused.rs:42:17
+   |
+42 |         None => number += 1,
+   |                 ^^^^^^^^^^^
+note: the borrow is at refused.rs:40:16
+   |
+40 |     match lock(&mut number) {
+   |                ^^^^^^^^^^^
 
-//! A temporary that a destructor may see keeps its loans, and its place in a future, to the end of the match.
+error: this is read while it is mutably borrowed
+  --> refused.rs:50:13
+   |
+50 |             number += 1;
+   |             ^^^^^^^^^^^
+note: the borrow is at refused.rs:47:16
+   |
+47 |     match lock(&mut number) {
+   |                ^^^^^^^^^^^
 
-use std::future::Future;
-use std::rc::Rc;
+error: this is read while it is mutably borrowed
+  --> refused.rs:59:17
+   |
+59 |         None => number += 1,
+   |                 ^^^^^^^^^^^
+note: the borrow is at refused.rs:57:17
+   |
+57 |     match boxed(&mut number) {
+   |                 ^^^^^^^^^^^
 
-struct Guard<'a>(&'a mut u32);
+error: this is read while it is mutably borrowed
+  --> refused.rs:66:17
+   |
+66 |         None => number += 1,
+   |                 ^^^^^^^^^^^
+note: the borrow is at refused.rs:64:18
+   |
+64 |     match hidden(&mut number) {
+   |                  ^^^^^^^^^^^
 
-impl Drop for Guard<'_> {
-    fn drop(&mut self) {
-        *self.0 += 1;
-    }
-}
+error: this is read while it is mutably borrowed
+  --> refused.rs:73:17
+   |
+73 |         None => number += 1,
+   |                 ^^^^^^^^^^^
+note: the borrow is at refused.rs:71:19
+   |
+71 |     match T::lend(&mut number) {
+   |                   ^^^^^^^^^^^
 
-trait Object {}
+error: this is read while it is mutably borrowed
+  --> refused.rs:88:8
+   |
+88 |     Ok(try_lock(&mut number)? + number)
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-impl Object for Guard<'_> {}
+error: this value may have been moved
+  --> refused.rs:96:14
+   |
+96 |         _ => drop(text),
+   |              ^^^^^^^^^^
+note: the move is at refused.rs:92:5
+   |
+92 |     drop(text);
+   |     ^^^^^^^^^^
 
-trait Lends<'a> {
-    type Lent;
+error: this holds a value from `over_an_await`, but `Option<Rc<u8>>` doesn't implement `Send`, since `Rc<u8>` doesn't implement `Send`
+   --> refused.rs:116:13
+    |
+116 |     is_send(over_an_await());
+    |             ^^^^^^^^^^^^^^^
 
-    fn lend(number: &'a mut u32) -> Option<Self::Lent>;
-}
+error: this is read while it is mutably borrowed
+   --> refused.rs:123:17
+    |
+123 |         None => number += 1,
+    |                 ^^^^^^^^^^^
+note: the borrow is at refused.rs:121:24
+    |
+121 |     match none.or(lock(&mut number)) {
+    |                        ^^^^^^^^^^^
 
-fn lock(number: &mut u32) -> Option<Guard<'_>> {
-    Some(Guard(number))
-}
+error: this is read while it is mutably borrowed
+   --> refused.rs:131:17
+    |
+131 |         None => number += 1,
+    |                 ^^^^^^^^^^^
+note: the borrow is at refused.rs:129:25
+    |
+129 |     match none.or(boxed(&mut number)) {
+    |                         ^^^^^^^^^^^
 
-fn boxed(number: &mut u32) -> Option<Box<dyn Object + '_>> {
-    Some(Box::new(Guard(number)))
-}
-
-fn hidden(number: &mut u32) -> Option<impl Sized + '_> {
-    Some(Guard(number))
-}
-
-fn in_another_arm(mut number: u32) {
-    match lock(&mut number) {
-        Some(guard) => drop(guard),
-        None => number += 1,
-    }
-}
-
-fn after_the_move(mut number: u32) {
-    match lock(&mut number) {
-        Some(guard) => {
-            drop(guard);
-            number += 1;
-        }
-        None => {}
-    }
-}
-
-fn through_an_object(mut number: u32) {
-    match boxed(&mut number) {
-        Some(guard) => drop(guard),
-        None => number += 1,
-    }
-}
-
-fn through_a_hidden_type(mut number: u32) {
-    match hidden(&mut number) {
-        Some(guard) => drop(guard),
-        None => number += 1,
-    }
-}
-
-fn through_a_projection<T: for<'a> Lends<'a>>(mut number: u32) {
-    match T::lend(&mut number) {
-        Some(lent) => drop(lent),
-        None => number += 1,
-    }
-}
-
-fn try_lock(number: &mut u32) -> Result<u32, Guard<'_>> {
-    Err(Guard(number))
-}
-
-impl From<Guard<'_>> for u8 {
-    fn from(_guard: Guard<'_>) -> u8 {
-        0
-    }
-}
-
-fn after_a_question(mut number: u32) -> Result<u32, u8> {
-    Ok(try_lock(&mut number)? + number)
-}
-
-fn in_an_arm_too_many(text: String) {
-    drop(text);
-    match shared() {
-        Some(it) => drop(it),
-        None => {}
-        _ => drop(text),
-    }
-}
-
-fn shared() -> Option<Rc<u8>> {
-    None
-}
-
-async fn pause() {}
-
-async fn over_an_await() {
-    match shared() {
-        Some(it) => drop(it),
-        None => pause().await,
-    }
-}
-
-fn is_send<T: Future + Send>(_future: T) {}
-
-fn main() {
-    is_send(over_an_await());
-}
-
-fn beside_a_static_one(mut number: u32) {
-    let none: Option<Guard<'static>> = None;
-    match none.or(lock(&mut number)) {
-        Some(guard) => drop(guard),
-        None => number += 1,
-    }
-}
-
-fn beside_a_static_object(mut number: u32) {
-    let none: Option<Box<dyn Object + 'static>> = None;
-    match none.or(boxed(&mut number)) {
-        Some(guard) => drop(guard),
-        None => number += 1,
-    }
-}
+found 10 errors

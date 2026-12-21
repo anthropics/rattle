@@ -3,401 +3,453 @@
 -- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ind-objects are closed under filtered colimits
+-- # Ind-objects
 --
--- We show that if `F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ Type κ` is a functor such that `I` is small and filtered and
--- `F.obj i` is an ind-object for all `i`, then `colimit F` is also an ind-object.
+-- For a presheaf `A : 𝒞 ᵒᵖᶜ ⥤ Type κ` we define the type `IndObjectPresentation A` of presentations
+-- of `A` as a small filtered colimit of representable presheaves and define the predicate
+-- `IsIndObject A` asserting that there is at least one such presentation.
 --
--- Our proof is a slight variant of the proof given in Kashiwara-Schapira.
+-- A presheaf is an ind-object if and only if the category `CostructuredArrow (yoneda 𝒞) A` is
+-- filtered and finally small. In this way, `CostructuredArrow (yoneda 𝒞) A` can be thought of the
+-- universal indexing category for the representation of `A` as a small filtered colimit of
+-- representable presheaves.
+--
+-- ## Implementation notes
+--
+-- One might be tempted to introduce another universe parameter and consider being a `μ`-ind-object
+-- as a property of presheaves `𝒞 ⥤ Type (κ ⊔ μ)`. This comes with significant technical hurdles.
+-- The recommended alternative is to consider ind-objects over `ULiftHom {μ} C` instead.
 --
 -- ## References
--- * [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006], Theorem 6.1.8
+-- * [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006], Chapter 6
 
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+use mathlib.Basic.Opposite.Opposite
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Over.Basic use
-    CostructuredArrow-faithful_over_to_over, CostructuredArrow-full_over_to_over, Over,
-    Over-category, Overᶜ
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ
-from mathlib.CategoryTheory.Filtered.Basic use IsFiltered, IsFiltered-to_is_filtered_or_empty
-from mathlib.CategoryTheory.FinCategory.Basic use FinCategory, fin_category_opposite
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use CostructuredArrow, CostructuredArrowᶜ
+use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
+from mathlib.CategoryTheory.EssentiallySmall use essentially_small_self
+from mathlib.CategoryTheory.Filtered.Basic use Discrete-is_filtered, IsFiltered
+from mathlib.CategoryTheory.Filtered.Small use
+    IsFiltered-SmallFilteredIntermediate-coded,
+    IsFiltered-SmallFilteredIntermediate-faithful_inclusion,
+    IsFiltered-SmallFilteredIntermediate-full_inclusion,
+    IsFiltered-SmallFilteredIntermediate-of_nonempty,
+    IsFiltered-SmallFilteredIntermediate-small_category
+use mathlib.CategoryTheory.Iso.CategoryTheory
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Filtered.IsFiltered
-from mathlib.CategoryTheory.Limits.FilteredColimitCommutesFiniteLimit use
-    colimit_limit_iso, filtered_colim_preserves_finite_limits_of_types
+from mathlib.CategoryTheory.Limits.FinallySmall use
+    FinalModel-coded, FinallySmall, final_from_final_model, from_final_model,
+    small_category_final_model
 use mathlib.CategoryTheory.Limits.FinallySmall.FinallySmall
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
-    colimit_iso_flip_comp_colim, functor_category_has_colimit,
-    functor_category_has_colimits_of_size, functor_category_has_limit,
-    limit_obj_iso_limit_comp_evaluation
-use mathlib.CategoryTheory.Limits.FunctorToTypes.FunctorToTypes
-from mathlib.CategoryTheory.Limits.Indization.IndObject use IsIndObject
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Over use
-    Over-has_colimit_of_has_colimit_comp_forget, Over-preserves_colimits_of_size_map,
-    colimit-is_colimit_to_over
-use mathlib.CategoryTheory.Limits.Preserves.Basic as Preserves
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    preserves_limits_of_shape_of_preserves_finite_limits
-from mathlib.CategoryTheory.Limits.Types.Colimits use
-    Types-has_colimit, Types-has_colimits_of_shape, Types-has_colimits_of_size
-from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit, Types-has_limits_of_shape
-from mathlib.CategoryTheory.Products.Basic use flip_comp_evaluation
-from mathlib.CategoryTheory.Yoneda use
-    Yoneda-yoneda_faithful, Yoneda-yoneda_full, yoneda, yoneda_equiv, yoneda_equiv-comp
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
+    PreservesFiniteLimits, PreservesFiniteLimits-encodes, PreservesFiniteLimitsᵖ
+from mathlib.CategoryTheory.Limits.Preserves.Limits use preserves_limit_iso
+use mathlib.CategoryTheory.Limits.Preserves.Presheaf.PreservesFiniteLimits
+use mathlib.CategoryTheory.Limits.Presheaf.Presheaf
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use HasFiniteColimits
+from mathlib.CategoryTheory.Limits.Yoneda use yoneda_functor_preserves_limits
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty
+from mathlib.CategoryTheory.Yoneda use yoneda
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Prelude.PUnit
+from mathlib.Instances.Parts.Limits use basics, categories, limits, type_categories
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Defs use Small, Small-encodes, Small-mere, Smallᵖ
-from mathlib.Logic.Small.Set use small_i_union, small_image
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, H, Nonempty, U, U-coded, ap, dec, enc, in_eq, in_exists,
-    nonempty_elim, obtain, obtain₂, refl, sym, ×_encodes, Π_encodes, ⇓, ∃, ∃_encodes, ∃₂, ∥∥₁_map,
-    ∥∥₁_mere, ≡_encodes, ↥◌, ◌∈◌, ◌∙◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Opposite-coded, Opposite-small, PUnit-coded, Set, Set-Elem-sort,
-    Set-coded, Set-has_membership, ⋃◌, ◌''◌, ◌ᵒᵖ₀
+    Coded, El, Enc, Mere, Nonempty, PUnit, U, by_prf, codes, dec, enc, eqv, in_eq, in_refl, law,
+    mere, nonempty_elim, refl, Ω, ⇓, ◌↔◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp, Cocone,
-    Comma-coded, Discrete-coded, Functor-category, Functor-coded, HasColimit, HasLimit, IsColimit,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, SmallCategory, TypeCat-Fun-concrete_category-coe,
-    colim, colimit, colimit-is_colimit, colimit-ι, discrete_category,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, is_colimit_of_preserves,
-    lim, lim_map, limit, limit-w, limit-π, types, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌,
-    ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-coded, CategoryStruct-comp, CategoryStruct-id, Cocone, Discrete, HasLimit,
+    IsColimit, IsIso, IsIso-inv_is_iso, SmallCategory, discrete_category,
+    has_limit_comp_of_preserves_limit, limit, 𝟙ᶠ, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌,
+    ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+use std.Logic.Iff
 mod Cocone where
   pub from mathlib.CategoryTheory.Limits.ConeCategory.Cocone use to_costructured_arrow
-  pub from mathlib.CategoryTheory.Limits.Cones.Cocone use mk
-mod CostructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.CostructuredArrow use to_over
-  pub from mathlib.CategoryTheory.Comma.Presheaf.Colimit.CostructuredArrow use
-      to_over_comp_yoneda_colimit
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
-      hom_mk, map, map-obj-hom, mk, mk-hom-eq_self, pre
+  pub from mathlib.CategoryTheory.Limits.Cones.Cocone use extend, mk, whisker
+  unfoldable pub from mathlib.CategoryTheory.Limits.Cones.Cocone use extend_iso
+mod Discrete where
+  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use mk
+  pub from mathlib.CategoryTheory.Filtered.Basic.Discrete use is_filtered
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use FullyFaithful-preimage
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      iso_whisker_left, whisker_left, whiskering_left
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-id
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final
+  pub from mathlib.CategoryTheory.PUnit.Functor use from_punit
 
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
-        of_fully_faithful, preimage-comp, preimage-map
+  pub mod Final where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use
+        is_colimit_whisker_equiv, lift, of_comp-Full-Faithful', of_nat_iso
 
-pub mod IsIndObject where
-  pub from mathlib.CategoryTheory.Limits.Indization.IndObject.IsIndObject use finally_small, iff
+mod IsFiltered where
+  pub from mathlib.CategoryTheory.Filtered.Small.IsFiltered use SmallFilteredIntermediate
+  pub from mathlib.CategoryTheory.Limits.Final.IsFiltered use of_Final
+  pub from mathlib.CategoryTheory.Limits.Preserves.Presheaf.IsFiltered use
+      CostructuredArrow-yoneda_of_PreservesFiniteLimits
 
-mod IsTerminal where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use comp_from, from
+  pub mod SmallFilteredIntermediate where
+    pub from mathlib.CategoryTheory.Filtered.Small.IsFiltered.SmallFilteredIntermediate use
+        factoring, factoring_comp_inclusion, inclusion, of_nonempty, small_category
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Over where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use iso_mk, map, mk_id_terminal
-  pub from mathlib.CategoryTheory.Limits.Over.Over use
-      has_colimit_of_has_colimit_comp_forget, is_colimit_to_over, preserves_colimits_of_size_map
-
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-
-mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use jointly_surjective'
-  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use Limit-mk, has_limit
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
 mod Root where
-  pub from mathlib.Prelude.Category use colimit
+  pub from mathlib.CategoryTheory.Yoneda use yoneda
+  pub from mathlib.Prelude.Base use mere
 
-pub mod IndizationClosedUnderFilteredColimitsAux {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃ℐ : SmallCategory I⦄ where
-  -- We start by stating the key interchange property
-  -- `IndizationClosedUnderFilteredColimitsAux.exists_Nonempty-limit-obj_of_IsColimit`. It consists
-  -- of pulling out a colimit out of a hom functor and interchanging a filtered colimit with a
-  -- finite limit.
+-- The data that witnesses that a presheaf `A` is an ind-object. It consists of a small filtered
+-- indexing category `I`, a diagram `F : ℐ ⥤ 𝒞` and the data for a colimit cocone on
+-- `F ⋙ yoneda 𝒞 : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ Type κ` with cocone point `A`.
+pub record IndObjectPresentation {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    (A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) : Type (ℓ ⊔ (κ + 1)) where
+  -- The indexing category of the filtered colimit presentation
+  pub I : U {κ}
+  -- The indexing category of the filtered colimit presentation
+  pub ℐ : SmallCategory I.carrier
+  pub h_i' : IsFiltered ℐ
+  -- The diagram of the filtered colimit presentation
+  pub F : ℐ ⥤ 𝒞
+  -- Use `IndObjectPresentation.cocone` instead.
+  pub ι : let instance cI = I.coded in F ⋙ yoneda 𝒞 ⟹ (Functor.const ℐ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj A
+  -- Use `IndObjectPresentation.cocone_is_colimit` instead.
+  pub is_colimit : let instance cI = I.coded in IsColimit ⦃𝒥 = ℐ⦄ (Cocone.mk ⦃𝒥 = ℐ⦄ A ι)
 
-  pub comp_yoneda_colimit_iso_colimit_comp_yoneda-has_colimit :
-      {F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝} {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      (G : 𝒥 ⥤ CostructuredArrowᶜ (yoneda 𝒞) (colimit F)) {K : Type κ} ⦃cK : Coded K⦄
-      ⦃𝒦 : SmallCategory K⦄ (H : 𝒦 ⥤ Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-      → HasColimit (
-          H
-          ⋙ yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-          ⋙ (Functor.whiskering_left
-                (𝒥 ᵒᵖᶜ)
-                ((Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F)) ᵒᵖᶜ)
-                (types {ℓ ⊔ κ})).obj
-              (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F))))
-  comp_yoneda_colimit_iso_colimit_comp_yoneda-has_colimit {F} ⦃𝒥⦄ G H =
-      let instance i = univ_le_of_max {κ, ℓ ⊔ κ} in
-      functor_category_has_colimit (
-        H
-        ⋙ yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) (colimit F))
-        ⋙ (Functor.whiskering_left (𝒥 ᵒᵖᶜ) ((Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) (colimit F)) ᵒᵖᶜ) (types)).obj
-            (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F))))
+pub mod IndObjectPresentation where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub coded : {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} → Coded (IndObjectPresentation A)
+    coded =
+        hlevel
+          (codes, Category.coded, Functor.coded, Opposite.coded, Quiver.Hom-coded, IsColimit.coded)
 
-  -- (implementation) Pulling out a colimit out of a hom functor is one half of the key lemma. Note
-  --                  that all of the heavy lifting actually happens in
-  --                  `CostructuredArrow.to_over_comp_yoneda_colimit` and `yoneda_yoneda_colimit`.
-  unfoldable pub comp_yoneda_colimit_iso_colimit_comp_yoneda :
-      (F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      (G : 𝒥 ⥤ CostructuredArrowᶜ (yoneda 𝒞) (colimit F)) {K : Type κ} ⦃cK : Coded K⦄
-      ⦃𝒦 : SmallCategory K⦄ (H : 𝒦 ⥤ Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-      → (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-          ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj
-              (colimit H ⦃colF = Over.has_colimit_of_has_colimit_comp_forget H⦄)
-        ≅ᶠ colimit
-            (H
-              ⋙ yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-              ⋙ (Functor.whiskering_left
-                    (𝒥 ᵒᵖᶜ)
-                    ((Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F)) ᵒᵖᶜ)
-                    types).obj
-                  (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F))))
-            ⦃colF = comp_yoneda_colimit_iso_colimit_comp_yoneda-has_colimit G H⦄
-  comp_yoneda_colimit_iso_colimit_comp_yoneda F G ⦃𝒦⦄ H =
-      let instance i = univ_le_of_max {κ, ℓ ⊔ κ} in
-      let op_comp = Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)) in
-      let H_yoneda = H ⋙ yoneda _ in
-      Iso.trans
-        (Iso.trans
-          (Iso.trans
-            (Functor.iso_whisker_left (Functor.op G)
-              (CostructuredArrow.to_over_comp_yoneda_colimit H))
-            (Functor.iso_whisker_left op_comp (colimit_iso_flip_comp_colim H_yoneda)))
-          (Iso.refl _ (op_comp ⋙ Functor.flip H_yoneda ⋙ colim 𝒦 types)))
-        (Iso.symm (colimit_iso_flip_comp_colim _))
+    pub h_i : {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (p : IndObjectPresentation A) → IsFiltered p.ℐ
+    h_i p = p.h_i'
 
-  pub exists_Nonempty-limit-obj_of_colimit-has_limit :
-      {F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝} {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      (G : 𝒥 ⥤ CostructuredArrowᶜ (yoneda 𝒞) (colimit F)) {K : Type κ} ⦃𝒦 : SmallCategory K⦄
-      (H : 𝒦 ⥤ Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F)) (k : K)
-      → HasLimit (
-          (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-          ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj (H.obj k))
-  exists_Nonempty-limit-obj_of_colimit-has_limit {F} G H k =
-      let instance i = univ_le_of_max {κ, ℓ ⊔ κ} in
-      Types.has_limit (
-        (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-        ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) (colimit F))).obj (H.obj k))
+    mod _ {I : Type κ} ⦃cI : Coded I⦄ ⦃ℐ : SmallCategory I⦄ ⦃filI : IsFiltered ℐ⦄ {F : ℐ ⥤ 𝒞}
+        (c : Cocone (F ⋙ Root.yoneda 𝒞)) (hc : IsColimit c) where
+      -- Alternative constructor for `IndObjectPresentation` taking a cocone instead of its defining
+      -- natural transformation.
+      abbrev pub of_cocone : IndObjectPresentation c.pt
+      of_cocone = record { I = ⟨ I ⟩; ℐ = ℐ; h_i' = filI; F = F; ι = c.ι; is_colimit = hc }
 
-  pub exists_Nonempty-limit-obj_of_colimit-has_limit_op_yoneda :
-      {F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝} {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      (G : 𝒥 ⥤ CostructuredArrowᶜ (yoneda 𝒞) (colimit F)) {K : Type κ} ⦃cK : Coded K⦄
-      ⦃𝒦 : SmallCategory K⦄ (H : 𝒦 ⥤ Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-      → HasLimit (
-          (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-          ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj
-              (colimit H ⦃colF = Over.has_colimit_of_has_colimit_comp_forget {X = colimit F} H⦄))
-  exists_Nonempty-limit-obj_of_colimit-has_limit_op_yoneda {F} G H =
-      let instance i = univ_le_of_max {κ, ℓ ⊔ κ} in
-      Types.has_limit (
-        (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-        ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) (colimit F))).obj
-            (colimit H ⦃colF = Over.has_colimit_of_has_colimit_comp_forget H⦄))
+      pub of_cocone-ℐ : of_cocone.ℐ ≡ ℐ
+      of_cocone-ℐ = refl
 
-  pub exists_Nonempty-limit-obj_of_colimit :
-      (F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      ⦃finJ : FinCategory J⦄ (G : 𝒥 ⥤ CostructuredArrowᶜ (yoneda 𝒞) (colimit F)) {K : Type κ}
-      ⦃cK : Coded K⦄ ⦃𝒦 : SmallCategory K⦄ (H : 𝒦 ⥤ Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-      ⦃filK : IsFiltered 𝒦⦄
-      (h : Nonempty
-        (limit
-          ((Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-            ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj (colimit H ⦃colF = _⦄))
-          ⦃limitF = exists_Nonempty-limit-obj_of_colimit-has_limit_op_yoneda G H⦄).carrier)
-      → ∃ λ (k : K).
-        Nonempty
-          (limit
-            ((Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-              ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj (H.obj k))
-            ⦃limitF = exists_Nonempty-limit-obj_of_colimit-has_limit G H k⦄).carrier
-  exists_Nonempty-limit-obj_of_colimit F G {K} ⦃𝒦⦄ H h =
-      let instance i = univ_le_of_max {κ, ℓ ⊔ κ} in
-      let s =
-        H
-        ⋙ yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) (colimit F))
-        ⋙ (Functor.whiskering_left _ _ _).obj
-            (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F))) in
-      let f = Functor.flip s in
-      nonempty_elim h λ t.
-        obtain₂
-          (Types.jointly_surjective' (
-            ⟦ (colimit_limit_iso f).inv ⟧
-              (⟦ lim_map (comp_yoneda_colimit_iso_colimit_comp_yoneda F G H).hom ⟧ t)))
-          λ (k : K) y _. ∣ (k,
-            Nonempty.intro (
-              ⟦ (Functor.map_iso (lim _ _) (flip_comp_evaluation s k)).hom ⟧
-                (⟦ (limit_obj_iso_limit_comp_evaluation f k).hom ⟧ y))) ∣₁
+      pub of_cocone-ι : of_cocone.ι ≡ c.ι
+      of_cocone-ι = refl
 
-  pub exists_Nonempty-limit-obj_of_IsColimit-has_limit :
-      {F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝} {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      (G : 𝒥 ⥤ CostructuredArrowᶜ (yoneda 𝒞) (colimit F))
-      (T : Over (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-      → HasLimit (
-          (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-          ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj T)
-  exists_Nonempty-limit-obj_of_IsColimit-has_limit {F} G T =
-      let instance i = univ_le_of_max {κ, ℓ ⊔ κ} in
-      Types.has_limit (
-        (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-        ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) (colimit F))).obj T)
+      pub of_cocone-I : of_cocone.I ≡ ⟨ I ⟩
+      of_cocone-I = refl
 
-  pub exists_Nonempty-limit-obj_of_IsColimit :
-      (F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) {J : Type κ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄
-      ⦃finJ : FinCategory J⦄ (G : 𝒥 ⥤ CostructuredArrowᶜ (yoneda 𝒞) (colimit F)) {K : Type κ}
-      ⦃cK : Coded K⦄ ⦃𝒦 : SmallCategory K⦄ (H : 𝒦 ⥤ Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-      ⦃filK : IsFiltered 𝒦⦄ {c : Cocone H} (hc : IsColimit c)
-      (T : Over (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))
-      (hT : c.pt ≅⟨ Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F) ⟩ T)
-      (h : Nonempty
-        (limit
-          ((Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-            ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj T)
-          ⦃limitF = exists_Nonempty-limit-obj_of_IsColimit-has_limit G T⦄).carrier)
-      → ∃ λ (k : K).
-        Nonempty
-          (limit
-            ((Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-              ⋙ (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (colimit F))).obj (H.obj k))
-            ⦃limitF = exists_Nonempty-limit-obj_of_colimit-has_limit G H k⦄).carrier
-  exists_Nonempty-limit-obj_of_IsColimit F ⦃𝒥⦄ G H hc T hT h =
-      let instance i = univ_le_of_max {κ, ℓ ⊔ κ} in
-      exists_Nonempty-limit-obj_of_colimit F G H (
-        nonempty_elim h λ h. Nonempty.intro (
-          ⟦ lim (𝒥 ᵒᵖᶜ) types
-              $₁ Functor.whisker_left
-                  (Functor.op G ⋙ Functor.op (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)))
-                  (yoneda (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) (colimit F))
-                    $₁ (Iso.symm hT
-                        ≪≫ IsColimit.cocone_point_unique_up_to_iso hc (
-                            colimit-is_colimit H
-                              ⦃colF = Over.has_colimit_of_has_colimit_comp_forget H⦄)).hom) ⟧
-            h))
+      pub of_cocone-F : of_cocone.F ≡ F
+      of_cocone-F = refl
 
-  pub is_filtered :
-      (F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) ⦃filI : IsFiltered ℐ⦄ (hF : (i : I) → IsIndObject (F.obj i))
-      → IsFiltered (CostructuredArrowᶜ (yoneda 𝒞) (colimit F))
-  is_filtered F hF = IsFiltered.iff_Nonempty-limit.1 λ J i n G.
-      let instance c = J.coded in
-      let instance 𝒥 = i in
-      let instance φ = n in
-      let T = Over.mk_id_terminal (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) {X = colimit F} in
-      obtain
-        (exists_Nonempty-limit-obj_of_IsColimit F G _ (colimit-is_colimit_to_over F) _
-          (Iso.refl _ _)
-          (Nonempty.intro (
-            Types.Limit-mk _ ⦃limitF = _⦄ (λ x. IsTerminal.from T _)
-              λ x y f. unfold DFunLike.coe in in_eq (IsTerminal.comp_from T _))))
-        λ j hj. nonempty_elim (hF j).nonempty_presentation' λ P.
-          let instance cK = P.I.coded in
-          let instance 𝒦 = P.ℐ in
-          let instance filK = P.h_i' in
-          let e = colimit-ι F j in
-          let A = Cocone.to_costructured_arrow (Cocone.mk (F.obj j) P.ι) in
-          obtain
-            (exists_Nonempty-limit-obj_of_IsColimit F G _
-              (is_colimit_of_preserves (Over.map e) (Over.is_colimit_to_over P.is_colimit)
-                ⦃pcKF = Preserves.PreservesColimitsOfShape-preserves_colimit
-                  ⦃i = Preserves.PreservesColimitsOfSize-preserves_colimits_of_shape
-                    ⦃i = Over.preserves_colimits_of_size_map e⦄⦄⦄)
-              _ (Over.iso_mk (Iso.refl _ _) (in_eq refl)) hj)
-            λ k hk.
-              let h =
-                Functor.FullyFaithful.of_fully_faithful
-                  (CostructuredArrow.to_over (yoneda 𝒞) (colimit F)) in
-              let L =
-                exists_Nonempty-limit-obj_of_colimit-has_limit {F = F} G
-                  ((A ⋙ CostructuredArrow.to_over (P.F ⋙ yoneda 𝒞) (F.obj j)) ⋙ Over.map e) k in
-              let p = limit-π _ ⦃limitF = L⦄ in
-              let W =
-                (CostructuredArrow.pre P.F (yoneda 𝒞) (colimit F)).obj
-                  ((CostructuredArrow.map P.ℐ e).obj (A.obj k)) in
-              nonempty_elim hk λ t. ∣ (W,
-                Nonempty.intro (
-                  Types.Limit-mk _
-                    (λ x. Functor.FullyFaithful-preimage h {X = G.obj x.unop} {Y = W} (⟦ p x ⟧ t))
-                    λ x y f.
-                      unfold CategoryStruct-comp DFunLike.coe in
-                      in_eq (
-                        ap
-                          (λ m.
-                            m
-                            ≫ Functor.FullyFaithful-preimage h {X = G.obj x.unop} {Y = W}
-                                (⟦ p x ⟧ t))
-                          (sym (Functor.FullyFaithful.preimage-map h _))
-                        ∙ sym (Functor.FullyFaithful.preimage-comp h _ _)
-                        ∙ ap (Functor.FullyFaithful-preimage h)
-                            (ap (λ m. ⟦ m ⟧ t) (limit-w _ ⦃limitF = L⦄ f))))) ∣₁
+      pub of_cocone-is_colimit : of_cocone.is_colimit ≡ hc
+      of_cocone-is_colimit = refl
+
+    mod _ {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (P : IndObjectPresentation A) where
+      abbrev pub I-small_category : SmallCategory P.I.carrier
+      I-small_category = P.ℐ
+
+      pub I-is_filtered : IsFiltered I-small_category
+      I-is_filtered = P.h_i'
+
+      -- The (colimit) cocone with cocone point `A`.
+      abbrev pub cocone : Cocone ⦃cJ = P.I.coded⦄ ⦃𝒥 = P.ℐ⦄ (P.F ⋙ Root.yoneda 𝒞)
+      cocone = record { pt = A; ι = P.ι }
+
+      pub cocone-pt : cocone.pt ≡ A
+      cocone-pt = refl
+
+      -- `cocone P` is a colimit cocone.
+      unfoldable pub cocone_is_colimit : IsColimit ⦃cJ = P.I.coded⦄ ⦃𝒥 = P.ℐ⦄ cocone
+      cocone_is_colimit = P.is_colimit
+
+    mod _ {A B : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (P : IndObjectPresentation A) (η : A ⟹ B) ⦃isoη : IsIso η⦄ where
+      -- If `A` and `B` are isomorphic, then an ind-object presentation of `A` can be extended to an
+      -- ind-object presentation of `B`.
+      abbrev pub extend : IndObjectPresentation B
+      extend =
+          let instance cP = P.I.coded in
+          let instance iP = P.ℐ in
+          of_cocone ⦃filI = h_i P⦄ (Cocone.extend (cocone P) η)
+            (IsColimit.extend_iso η (cocone_is_colimit P))
+
+      pub extend-I : extend.I ≡ P.I
+      extend-I = refl
+
+      pub extend-is_colimit-desc-app-hom_apply :
+          (s : Cocone ⦃cJ = P.I.coded⦄ ⦃𝒥 = P.ℐ⦄ (P.F ⋙ Root.yoneda 𝒞)) (X : C ᵒᵖ)
+          (a : ((Cocone.extend ⦃cJ = P.I.coded⦄ ⦃𝒥 = P.ℐ⦄ (cocone P) η).pt.obj X).carrier)
+          → let instance cX = (s.pt.obj X).coded in
+            let instance cX' = (A.obj X).coded in
+            let instance cX'' = (B.obj X).coded in
+            let instance iX = NatIso.is_iso_app_of_is_iso η X in
+            ⟦ (⇓ (extend.is_colimit.desc s)).app X ⟧ a
+            ≡ ⟦ (⇓ ((⇓ ((cocone_is_colimit P).desc s)).app X)).hom' ⟧
+                (⟦ (⇓ (CategoryTheory.inv ((⇓ η).app X))).hom' ⟧ a)
+      unfolding CategoryStruct-comp Cocone.extend_iso DFunLike.coe IsColimit.desc_cocone_morphism
+          IsColimit.extend_iso IsColimit.mk_cocone_morphism IsColimit.of_iso_colimit
+      extend-is_colimit-desc-app-hom_apply s X a = simp NatIso.IsIso-inv-app
+
+      pub extend-ℐ : extend.ℐ ≡ P.ℐ
+      extend-ℐ = refl
+
+      pub extend-F : extend.F ≡ P.F
+      extend-F = refl
+
+      pub extend-ι-app-app-hom_apply :
+          (X₁ : P.I.carrier) (X₂ : C ᵒᵖ) (a : (((P.F ⋙ Root.yoneda 𝒞).obj X₁).obj X₂).carrier)
+          → let instance cisoη = extend.I.coded in
+            let instance cX₂ = (A.obj X₂).coded in
+            let instance cX₂' = (B.obj X₂).coded in
+            ⟦ (⇓ ((⇓ extend.ι).app X₁)).app X₂ ⟧ a
+            ≡ ⟦ (⇓ ((⇓ η).app X₂)).hom' ⟧ (⟦ (⇓ ((⇓ ((⇓ (cocone P).ι).app X₁)).app X₂)).hom' ⟧ a)
+      unfolding CategoryStruct-comp DFunLike.coe
+      extend-ι-app-app-hom_apply X₁ X₂ a = refl
+
+    mod _ {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (P : IndObjectPresentation A) where
+      -- The canonical comparison functor between the indexing category of the presentation and the
+      -- comma category `CostructuredArrow (yoneda 𝒞) A`. This functor is always final.
+      abbrev pub to_costructured_arrow : I-small_category P ⥤ CostructuredArrowᶜ (Root.yoneda 𝒞) A
+      to_costructured_arrow =
+          let instance iP = P.ℐ in
+          let instance cP = P.I.coded in
+          Cocone.to_costructured_arrow (cocone P)
+          ⋙ CostructuredArrow.pre P.F (Root.yoneda 𝒞) (cocone P).pt
+
+      pub to_costructured_arrow-obj-hom : (X : P.I.carrier)
+          → let instance cP = P.I.coded in
+            (to_costructured_arrow.obj X).hom ≡ (⇓ (cocone P).ι).app X
+      to_costructured_arrow-obj-hom X = refl
+
+      pub to_costructured_arrow-obj_left :
+          (X : P.I.carrier) → (to_costructured_arrow.obj X).left ≡ P.F.obj X
+      to_costructured_arrow-obj_left X = refl
+
+      pub to_costructured_arrow-obj_right_as :
+          (X : P.I.carrier) → (to_costructured_arrow.obj X).right.as' ≡ PUnit.unit
+      to_costructured_arrow-obj_right_as X = refl
+
+      pub to_costructured_arrow-map_left : {X Y : P.I.carrier} (f : X ⟶⟨ I-small_category P ⟩ Y)
+          → (⇓ (to_costructured_arrow $₁ f)).left ≡ P.F $₁ f
+      to_costructured_arrow-map_left f = refl
+
+  pub final_to_costructured_arrow {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
+      (P : IndObjectPresentation A)
+      → Functor.Final ⦃cC = P.I.coded⦄ ⦃𝒞 = _⦄ (to_costructured_arrow P)
+  final_to_costructured_arrow P =
+      let instance code₁ = P.I.coded in
+      Presheaf.Final-to_costructured_arrow-comp-pre ⦃ℐ = _⦄ _ P.is_colimit
+
+  -- Representable presheaves are (trivially) ind-objects.
+  abbrev pub yoneda {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C)
+      → IndObjectPresentation ⦃𝒞 = 𝒞⦄ ((Root.yoneda 𝒞).obj X)
+  yoneda 𝒞 X = record {
+    I = ⟨ Discrete (PUnit {κ}) ⟩;
+    ℐ = discrete_category (PUnit {κ});
+    h_i' = Discrete.is_filtered;
+    F = Functor.from_punit 𝒞 X;
+    ι = record {
+      out = record {
+        app = λ x. 𝟙ᶠ ((Functor.from_punit {ℓ, κ, κ} 𝒞 X ⋙ Root.yoneda 𝒞).obj x);
+        naturality' =
+            unfold law in
+            enc
+              {P = (X' Y : Discrete (PUnit {κ})) (f : X' ⟶ₛ Y)
+                → (Functor.from_punit {ℓ, κ, κ} 𝒞 X ⋙ Root.yoneda 𝒞) $₁ f
+                    ≫ 𝟙ᶠ ((Functor.from_punit {ℓ, κ, κ} 𝒞 X ⋙ Root.yoneda 𝒞).obj Y)
+                  ≐ 𝟙ᶠ ((Functor.from_punit {ℓ, κ, κ} 𝒞 X ⋙ Root.yoneda 𝒞).obj X')
+                    ≫ (Functor.const ⌜ Discrete (PUnit {κ}) ⌝ₛ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj
+                        ((Root.yoneda 𝒞).obj X)
+                      $₁ f}
+              λ _ _ _. in_eq (
+                simp (Functor.map-id ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝⦄ _,
+                  Category.comp-id ⦃i = 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝⦄ {X = _}));
+      };
+    };
+    is_colimit = record {
+      desc = λ s. (⇓ s.ι).app (record { as' = record {} });
+      fac' = unfold CategoryStruct-comp CategoryStruct-id in λ _ _. in_refl;
+      uniq' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ _ _ h. in_eq (h (Discrete.mk PUnit.unit));
+    };
+  }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (X : C) where
+    pub yoneda-ℐ : (yoneda 𝒞 X).ℐ ≡ discrete_category PUnit
+    yoneda-ℐ = refl
+
+    pub yoneda-I : (yoneda 𝒞 X).I ≡ ⟨ Discrete PUnit ⟩
+    yoneda-I = refl
+
+    pub yoneda-is_colimit-desc : (s : Cocone (Functor.from_punit 𝒞 X ⋙ Root.yoneda 𝒞))
+        → (yoneda 𝒞 X).is_colimit.desc s ≡ (⇓ s.ι).app (Discrete.mk PUnit.unit)
+    yoneda-is_colimit-desc s = refl
+
+    pub yoneda-F : (yoneda 𝒞 X).F ≡ Functor.from_punit 𝒞 X
+    yoneda-F = refl
+
+    pub yoneda-ι-app : (x : Discrete PUnit)
+        → (⇓ (yoneda 𝒞 X).ι).app x ≡ 𝟙ᶠ ((Functor.from_punit 𝒞 X ⋙ Root.yoneda 𝒞).obj x)
+    yoneda-ι-app x = refl
+
+pub from IndObjectPresentation use coded as IndObjectPresentation-coded
+
+-- A presheaf is called an ind-object if it can be written as a filtered colimit of representable
+-- presheaves.
+pub record IsIndObject {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    (A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) : Type 0 where
+  pub nonempty_presentation' : Nonempty (IndObjectPresentation A)
+
+abbrev pub IsIndObjectᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) → Ω
+IsIndObjectᵖ A = ⟪ IsIndObject A ⟫
 
 pub mod IsIndObject where
-  pub colimit {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (I : Type κ) ⦃cI : Coded I⦄
-      ⦃ℐ : SmallCategory I⦄ ⦃filI : IsFiltered ℐ⦄ (F : ℐ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)
-      (hF : (i : I) → IsIndObject (F.obj i))
-      → IsIndObject (Root.colimit F)
-  colimit {C} ⦃𝒞⦄ I F hF =
-      let instance fi = IndizationClosedUnderFilteredColimitsAux.is_filtered F hF in
-      (iff (Root.colimit F)).1 (fi,
-        FinallySmall.of_Small_weakly_terminal-Set
-          (⋃ λ i. (CostructuredArrow.map 𝒞 (colimit-ι F i)).obj '' s i)
-          ⦃smalls = small_i_union _ ⦃smalls = λ i. small_image _ _ ⦃smalls = smi i⦄⦄⦄
-          λ A.
-            let instance c1 = ((Root.colimit F).obj (A.left ᵒᵖ₀)).coded in
-            obtain₂
-              (FunctorToTypes.jointly_surjective' F (A.left ᵒᵖ₀)
-                (⟦ yoneda_equiv 𝒞 {X = A.left} {F = Root.colimit F} ⟧ A.hom))
-              λ i y hy.
-                let instance c2 = ((F.obj i).obj (A.left ᵒᵖ₀)).coded in
-                let m =
-                  CostructuredArrow.mk
-                    (⟦ Equiv.symm (yoneda_equiv 𝒞 {X = A.left} {F = F.obj i}) ⟧ y) in
-                obtain (hs i) λ _ h. obtain (h m) λ j hj. nonempty_elim hj.1 λ x.
-                  ∣ ((CostructuredArrow.map 𝒞 (colimit-ι F i)).obj j,
-                    (Set.mem-i_union.1 (∣ (i, (Set.mem-image _ _ _).1 (∣ (j, (hj.0, refl)) ∣₁)) ∣₁),
-                    Nonempty.intro (
-                      CostructuredArrow.hom_mk (𝟙⟨ 𝒞 ⟩ A.left) (
-                        in_eq (
-                          ap (◌≫ ((CostructuredArrow.map 𝒞 (colimit-ι F i)).obj m).hom)
-                            (Functor.map-id (yoneda 𝒞) A.left)
-                          ∙ Category.id-comp ((CostructuredArrow.map 𝒞 (colimit-ι F i)).obj m).hom
-                          ∙ CostructuredArrow.map-obj-hom {C = C} ⦃𝒞 = 𝒞⦄ (colimit-ι F i) m
-                          ∙ ap (◌≫ colimit-ι F i) (
-                              CostructuredArrow.mk-hom-eq_self {C = C} ⦃𝒞 = 𝒞⦄ {S = yoneda 𝒞}
-                                (⟦ Equiv.symm (yoneda_equiv 𝒞 {X = A.left} {F = F.obj i}) ⟧ y))
-                          ∙ Injective.unfold
-                              (Equiv.injective (yoneda_equiv 𝒞 {X = A.left} {F = Root.colimit F})) _
-                              _
-                              (rw yoneda_equiv-comp (
-                                ap ⟦ (⇓ (colimit-ι F i)).app (A.left ᵒᵖ₀) ⟧ (
-                                  Equiv.apply_symm_apply (yoneda_equiv 𝒞 {X = A.left} {F = F.obj i})
-                                    y)
-                                ∙ sym hy))))
-                      ≫ CostructuredArrow.map 𝒞 (colimit-ι F i) $₁ x))) ∣₁)
-    where
-      ex : (i : I)
-          → ∃₂
-              λ (t : Set (CostructuredArrow (yoneda 𝒞) (F.obj i)))
-                  (_ : El (Smallᵖ {ℓ ⊔ κ, κ} (↥ t))).
-                (A : CostructuredArrow (yoneda 𝒞) (F.obj i))
-                → ∃ λ (j : CostructuredArrow (yoneda 𝒞) (F.obj i)).
-                  j ∈ t × Nonempty (A ⟶⟨ CostructuredArrowᶜ (yoneda 𝒞) (F.obj i) ⟩ j)
-      ex i = FinallySmall.exists_Small_weakly_terminal-Set _ ⦃fsJ = finally_small (hF i)⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} where
+    instance abbrev pub encodes : Enc (IsIndObject A)
+    encodes = by_prf λ x _ _. x
 
-      s : (i : I) → Set (CostructuredArrow (yoneda 𝒞) (F.obj i))
-      s i = Classical.choose (enc (ex i))
+    instance pub mere : Mere (IsIndObject A)
+    mere = Root.mere λ x _ _. x
 
-      hs : (i : I)
-          → ∃ λ (_ : El (Smallᵖ {ℓ ⊔ κ, κ} (↥ (s i)))). (A : CostructuredArrow (yoneda 𝒞) (F.obj i))
-              → ∃ λ (j : CostructuredArrow (yoneda 𝒞) (F.obj i)).
-                j ∈ s i × Nonempty (A ⟶⟨ CostructuredArrowᶜ (yoneda 𝒞) (F.obj i) ⟩ j)
-      hs i = dec (Classical.choose_spec (in_exists (∥∥₁_map (ex i) λ (t, h). (t, enc h))))
+    pub mk' : (nonempty_presentation : Nonempty (IndObjectPresentation A)) → IsIndObject A
+    mk' nonempty_presentation = record { nonempty_presentation' = nonempty_presentation }
 
-      smi : (i : I) → Small {ℓ ⊔ κ, κ} (↥ (s i))
-      smi i = obtain (hs i) λ h _. dec h
+    abbrev pub cases_on {μ} :
+        {motive : El (IsIndObjectᵖ A) → Type μ} (t : IsIndObject A)
+        (mk' : (nonempty_presentation : Nonempty (IndObjectPresentation A))
+          → motive (enc (IsIndObject.mk' nonempty_presentation)))
+        → motive (enc t)
+    cases_on t mk' = mk' t.nonempty_presentation'
+
+    pub mk : (P : IndObjectPresentation A) → IsIndObject A
+    mk P = mk' (Nonempty.intro P)
+
+  pub Nonempty-presentation {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
+      (h : IsIndObject A)
+      → Nonempty (IndObjectPresentation A)
+  Nonempty-presentation h = h.nonempty_presentation'
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    -- Representable presheaves are (trivially) ind-objects.
+    pub yoneda : (X : C) → IsIndObject ((Root.yoneda 𝒞).obj X)
+    yoneda X = mk (IndObjectPresentation.yoneda 𝒞 X)
+
+    pub map : {A B : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (η : A ⟹ B) ⦃isoη : IsIso η⦄ → IsIndObject A → IsIndObject B
+    map η h =
+        nonempty_elim h.nonempty_presentation'
+          λ P. mk' (Nonempty.intro (IndObjectPresentation.extend P η))
+
+    pub iff_of_iso :
+        {A B : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (η : A ⟹ B) ⦃isoη : IsIso η⦄ → IsIndObject A ↔ IsIndObject B
+    iff_of_iso η = (map η, map (CategoryTheory.inv η))
+
+    instance pub is_closed_under_isomorphisms :
+        ObjectProperty.IsClosedUnderIsomorphisms (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) IsIndObjectᵖ
+    is_closed_under_isomorphisms =
+        ObjectProperty.IsClosedUnderIsomorphisms.mk
+          λ X Y i h. enc (map i.hom ⦃isoη = Iso.is_iso_hom i⦄ (dec h))
+
+    -- Pick a presentation for an ind-object using choice.
+    unfoldable pub presentation : {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} → IsIndObject A → IndObjectPresentation A
+    presentation {A} h = cases_on {motive = λ _. IndObjectPresentation A} h Nonempty.some
+
+    pub is_filtered : {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (h : IsIndObject A)
+        → IsFiltered (CostructuredArrowᶜ (Root.yoneda 𝒞) A)
+    is_filtered h =
+        let P = presentation h in
+        IsFiltered.of_Final ⦃cC = _⦄ ⦃𝒞 = _⦄ (IndObjectPresentation.to_costructured_arrow P)
+          ⦃filC = IndObjectPresentation.I-is_filtered P⦄
+          ⦃finalF = IndObjectPresentation.final_to_costructured_arrow P⦄
+
+    pub finally_small : {A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (h : IsIndObject A)
+        → FinallySmall {ℓ ⊔ κ, κ, κ} (CostructuredArrowᶜ (Root.yoneda 𝒞) A)
+    finally_small h =
+        let P = presentation h in
+        FinallySmall.mk' ⦃cS = _⦄ ⦃𝒮 = _⦄ (IndObjectPresentation.to_costructured_arrow P)
+          ⦃finalF = IndObjectPresentation.final_to_costructured_arrow P⦄
+
+    pub of_IsFiltered_of_FinallySmall :
+        (A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃filA : IsFiltered (CostructuredArrowᶜ (Root.yoneda 𝒞) A)⦄
+        ⦃fsA : FinallySmall {ℓ ⊔ κ, κ, κ} (CostructuredArrowᶜ (Root.yoneda 𝒞) A)⦄
+        → IsIndObject A
+    of_IsFiltered_of_FinallySmall A ⦃filA⦄ ⦃fsA⦄ =
+        let G = from_final_model (CostructuredArrowᶜ (Root.yoneda 𝒞) A) ⦃fsJ = fsA⦄ in
+        let ι = IsFiltered.SmallFilteredIntermediate.inclusion G in
+        let h₁ = Functor.Final.of_nat_iso (Iso.symm
+            (IsFiltered.SmallFilteredIntermediate.factoring_comp_inclusion G)) in
+        let h₂ =
+          Functor.Final.of_comp-Full-Faithful' (IsFiltered.SmallFilteredIntermediate.factoring G) ι
+            ⦃finalFG = h₁⦄ in
+        let hq = nonempty_elim filA.nonempty' λ h. Nonempty.intro (Functor.Final.lift G h) in
+        mk' (Nonempty.intro (record {
+          I = ⟨ IsFiltered.SmallFilteredIntermediate G ⟩;
+          ℐ = IsFiltered.SmallFilteredIntermediate.small_category G;
+          h_i' = IsFiltered.SmallFilteredIntermediate.of_nonempty G ⦃neD = hq⦄;
+          F = ι ⋙ CostructuredArrow.proj (Root.yoneda 𝒞) A;
+          ι = (Cocone.whisker ι (Presheaf.tautological_cocone A)).ι;
+          is_colimit =
+              ⟦ Equiv.symm (
+                  Functor.Final.is_colimit_whisker_equiv ι ⦃finalF = h₂⦄
+                    (Presheaf.tautological_cocone A)) ⟧
+                (Presheaf.is_colimit_tautological_cocone A);
+        }))
+
+    -- The recognition theorem for ind-objects: `A : 𝒞 ᵒᵖᶜ ⥤ Type κ` is an ind-object if and only if
+    -- `CostructuredArrow (yoneda 𝒞) A` is filtered and finally `κ`-small. Theorem 6.1.5 of
+    -- [Kashiwara2006]
+    pub iff : (A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝)
+        → IsIndObject A
+          ↔ IsFiltered (CostructuredArrowᶜ (Root.yoneda 𝒞) A)
+            × FinallySmall {ℓ ⊔ κ, κ, κ} (CostructuredArrowᶜ (Root.yoneda 𝒞) A)
+    iff A = (λ h. (is_filtered h, finally_small h),
+        λ (left, right). of_IsFiltered_of_FinallySmall A ⦃filA = left⦄ ⦃fsA = right⦄)
+
+    -- If a limit already exists in `C`, then the limit of the image of the diagram under the Yoneda
+    -- embedding is an ind-object.
+    pub limit-comp-yoneda {μ ν} :
+        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (F : 𝒥 ⥤ 𝒞) ⦃limitF : HasLimit F⦄
+        → IsIndObject (
+            limit
+              (F ⋙ Root.yoneda 𝒞)
+              ⦃limitF = has_limit_comp_of_preserves_limit {F = Root.yoneda 𝒞}⦄)
+    limit-comp-yoneda F =
+        let e = preserves_limit_iso (Root.yoneda _) F in
+        map e.hom ⦃isoη = Iso.is_iso_hom e⦄ (yoneda (limit F))
+
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ ⦃fcC : HasFiniteColimits 𝒞⦄
+      (A : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝) where
+    -- Presheaves over a small finitely cocomplete category `C : Type ℓ` are Ind-objects if and only
+    -- if they are left-exact.
+    pub iff_PreservesFiniteLimits : IsIndObject A ↔ PreservesFiniteLimits A
+    iff_PreservesFiniteLimits =
+        Iff.trans (iff _)
+          (λ (h₁, _). PreservesFiniteLimits.of_IsFiltered-CostructuredArrow-yoneda A ⦃filA = h₁⦄,
+            λ h. (IsFiltered.CostructuredArrow-yoneda_of_PreservesFiniteLimits A ⦃pflA = h⦄,
+              let this = essentially_small_self {ℓ, ℓ, ℓ} (CostructuredArrow (Root.yoneda 𝒞) A) in
+                FinallySmall.of_EssentiallySmall (CostructuredArrow (Root.yoneda 𝒞) A)
+                  ⦃esJ = this⦄))
+
+    pub iff_PreservesFiniteLimitsᵖ : IsIndObjectᵖ A ≡ PreservesFiniteLimitsᵖ A
+    iff_PreservesFiniteLimitsᵖ = eqv iff_PreservesFiniteLimits
+
+pub from IsIndObject use
+    encodes as IsIndObject-encodes, mere as IsIndObject-mere,
+    is_closed_under_isomorphisms as IsIndObject-is_closed_under_isomorphisms
+
+-- ── rulesets
+pub ruleset unmarked = (IndObjectPresentation.I-small_category,
+    IndObjectPresentation.final_to_costructured_arrow, IndObjectPresentation.I-is_filtered)
+
+pub ruleset simps = (IndObjectPresentation.extend-is_colimit-desc-app-hom_apply,
+    IndObjectPresentation.extend-ι-app-app-hom_apply)

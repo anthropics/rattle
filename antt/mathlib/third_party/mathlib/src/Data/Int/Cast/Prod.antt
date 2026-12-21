@@ -3,81 +3,73 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # The product of two `AddGroupWithOne`s.
+-- # Injectivity of `ℤ↑` into characteristic zero rings and fields.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Defs use AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
-    ZSMul-to_smul, neg-add_rev
-from mathlib.Algebra.Group.Monoid use AddMonoid-to_add, AddMonoid-to_zero
-from mathlib.Algebra.Group.Prod use Prod-add_group, Prod-subtraction_monoid
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.Core.Prelude use （◌，◌）
-use mathlib.Data.Int.Cast.Basic.Int
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_nat_cast
-use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Data.Nat.Cast.Prod use Prod-add_monoid_with_one
-from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, in_eq, refl, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ,
-    ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes,
-    ⊥_mere, -◌, ◌+◌, ◌≐◌, ◌≡◌
-pub mod Prod where
-  pub from mathlib.Algebra.Group.Prod.Prod use add_group
-  pub from mathlib.Core.Ext.Prod use ext
-  pub from mathlib.Data.Nat.Cast.Prod.Prod use add_monoid_with_one
+from mathlib.Algebra.Arithmetic.Int use
+    has_dvd as Int-has_dvd, has_nat_cast as Int-has_nat_cast, ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.IntDivMod use has_div
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use
+    DivisionRing, DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring,
+    DivisionRing-to_ring
+from mathlib.Algebra.Group.Defs use AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero
+from mathlib.Algebra.GroupWithZero.Basic use div-zero
+from mathlib.Algebra.Ring.Defs use NonAssocRing, NonAssocRing-to_non_assoc_semiring
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-coded, RingHom-fun_like-coe, ◌→+*◌
+from mathlib.Algebra.Ring.Int.Defs use Int-semiring
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Logic.Basic use eq-or-ne
+use mathlib.Core.Core.Subsingleton
+from mathlib.Core.Data.Function use Injective
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne, AddGroupWithOne-to_add_group
+from mathlib.Data.Int.Cast.Lemmas use RingHom-Int-subsingleton_ring_hom
+from mathlib.Data.Int.Cast.Pi use Pi-has_int_cast
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Algebra use encodings, fields
+from mathlib.Prelude.Base use Coded, or_elim, ℕ, ℤ, ℤ_coded, ≡_mere, ◌/◌, ◌∣◌, ◌≡◌, ⟦◌⟧
+from std.Logic use ◌≢◌
+pub mod Function where
+  pub from mathlib.Algebra.Notation.Support.Function use
+      mul_support, mul_support-const, support, support-const
+pub mod Int where
+  pub from mathlib.Base.Int.Laws.Int use ediv-zero
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use of_nat-dvd
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-zero
+  pub from mathlib.Data.Int.Cast.Field.Int use cast-div
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use
+      cast-Injective, cast-ne-one, cast-ne-zero, cast_ring_hom
 
-pub mod Prod where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : AddGroupWithOne α⦄
-      ⦃gβ : AddGroupWithOne β⦄ where
-    pub add_group_with_one-int_cast-of_nat :
-        (x : ℕ) → （ ℤ↑ {R = α} (↑ℤ x) ， ℤ↑ {R = β} (↑ℤ x) ） ≐ ℕ↑ x
-    add_group_with_one-int_cast-of_nat _ =
-        in_eq (ext (simp Int.cast-nat_cast) (simp Int.cast-nat_cast))
+pub mod Int where
+  mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : DivisionRing k⦄ ⦃czk : CharZero k⦄ where
+    pub cast-div-CharZero : {m n : ℤ} (n_dvd : n ∣ m) → ℤ↑ {R = k} (m / n) ≡ ℤ↑ m / ℤ↑ n
+    cast-div-CharZero {n} n_dvd =
+        or_elim (eq-or-ne n (# 0)) (λ e. rw (e, ediv-zero, cast-zero {R = k}, div-zero {G₀ = k}))
+          λ hn. cast-div n_dvd (cast-ne-zero.1 hn)
 
-    pub add_group_with_one-int_cast-neg_succ :
-        (x : ℕ) → （ ℤ↑ {R = α} -⟨ x +1⟩ ， ℤ↑ {R = β} -⟨ x +1⟩ ） ≐ - ℕ↑ (x + 1)
-    add_group_with_one-int_cast-neg_succ x = in_eq (
-        ext
-          (simp (Int.cast-neg_succ {R = α}, Nat.cast-add {R = α} x 1, Nat.cast-one {R = α},
-            neg-add_rev {G = α} _, Nat.cast-add {R = α × β} x 1, neg-add_rev {G = α × β} _))
-          (simp (Int.cast-neg_succ {R = β}, Nat.cast-add {R = β} x 1, Nat.cast-one {R = β},
-            neg-add_rev {G = β} _, Nat.cast-add {R = α × β} x 1, neg-add_rev {G = α × β} _)))
+    pub cast-div-of_nat-CharZero :
+        {m n : ℕ} (n_dvd : n ∣ m) → ℤ↑ {R = k} (↑ℤ m / ↑ℤ n) ≡ ℕ↑ m / ℕ↑ n
+    cast-div-of_nat-CharZero {m} {n} n_dvd =
+        rw
+          (cast-div-CharZero (of_nat-dvd.1 n_dvd), cast-nat_cast {R = k} m, cast-nat_cast {R = k} n)
 
-    instance abbrev pub add_group_with_one : AddGroupWithOne (α × β)
-    add_group_with_one = record {
-      to_int_cast = record { int_cast = λ n. (ℤ↑ n, ℤ↑ n) };
-      to_add_monoid_with_one = add_monoid_with_one;
-      to_neg = (add_group {G = α} {H = β}).to_neg;
-      to_sub = (add_group {G = α} {H = β}).to_sub;
-      to_zsmul = (add_group {G = α} {H = β}).to_zsmul;
-      sub_eq_add_neg' = (add_group {G = α} {H = β}).sub_eq_add_neg';
-      zsmul_zero'' = (add_group {G = α} {H = β}).zsmul_zero'';
-      zsmul_succ'' = (add_group {G = α} {H = β}).zsmul_succ'';
-      zsmul_neg'' = (add_group {G = α} {H = β}).zsmul_neg'';
-      neg_add_cancel' = (add_group {G = α} {H = β}).neg_add_cancel';
-      int_cast_of_nat' = add_group_with_one-int_cast-of_nat;
-      int_cast_neg_succ' = add_group_with_one-int_cast-neg_succ;
-    }
+pub mod RingHom where
+  pub Injective-Int {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonAssocRing α⦄ (f : ℤ →+* α) ⦃czα : CharZero α⦄
+      → Injective ⟦ f ⟧
+  unfolding DFunLike.coe
+  Injective-Int {α} f = rw (← Subsingleton.elim (Int.cast_ring_hom α) f) Int.cast-Injective
 
-    pub fst-int_cast : (n : ℤ) → (ℤ↑ {R = α × β} n).0 ≡ ℤ↑ n
-    fst-int_cast n = refl
+pub mod Function where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddGroupWithOne β⦄
+      ⦃czβ : CharZero β⦄ {n : ℤ} where
+    pub support-int_cast : (hn : n ≢ # 0) → support (ℤ↑ {R = α → β} n) ≡ Set.univ
+    support-int_cast hn = support-const (Int.cast-ne-zero.1 hn)
 
-    pub snd-int_cast : (n : ℤ) → (ℤ↑ {R = α × β} n).1 ≡ ℤ↑ n
-    snd-int_cast n = refl
+    pub mul_support-int_cast : (hn : n ≢ # 1) → mul_support (ℤ↑ {R = α → β} n) ≡ Set.univ
+    mul_support-int_cast hn = mul_support-const (Int.cast-ne-one.1 hn)
 
-pub from Prod use add_group_with_one as Prod-add_group_with_one
+-- ── rulesets
+pub ruleset simps = (Int.cast-div-CharZero, Int.cast-div-of_nat-CharZero)

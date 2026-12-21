@@ -1,134 +1,146 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library and its clients both use.
-mod Lemmas {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, given₁, ◌∗◌, ◌⊢◌
-from RattleAssertions.Shares use whole
-from RattleContracts.Bounds {𝓁} use bounds_out, fbounds
-from RattleContracts.Crate {𝓁} use Implements, Sees
-from RattleContracts.Steps {0, 𝓁} use implementing, leaving
-from RattleContracts.Witness {𝓁} use fended
-from RattleContractsTests.Async.Library.Code {𝓁} use do_nothing
-from RattleContractsTests.Async.Library.Interface {𝓁} use U8, a_u8, async_exports
-from RattleCoroutines.Functions {𝓁} use Disposal, disposal_contract
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Syntax use u8
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, freferent
-from RattleOwnership.Formula {𝓁} use Bound, Definition, ftrue
-from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean, own, place
-from RattleOwnership.Model use Model, number
-from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of, fixed, item, sub_fixed
-from RattleOwnership.Observations.Tracking {𝓁} use tracks
-from RattleOwnership.Place {𝓁} use points, room
-from RattleOwnership.Place.Pin {𝓁} use pinned_place
-from RattleOwnership.References use scalar_model
+-- A linear future. `close` awaits one, so it uses `finish` and never a drop. It has no drop itself, and
+-- so no proof for being canceled.
+mod Linear {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Crate {𝓁} use Implements, Sees, declares, known_from
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
+from RattleContractsTests.Async.Futures.Contracts {𝓁} use finished, unfinished
+from RattleContractsTests.Async.Futures.Rules {𝓁} use
+    AsyncFn, AsyncRun, Await, async_body, async_type, at_await, at_start, awaiting, completing,
+    droppable, ensuring, lowered_async, newly_pinned, run_of, some_calls
+from RattleContractsTests.Async.Library.Code {𝓁} use
+    close, close_code, close_finish, close_poll, close_type
+from RattleContractsTests.Async.Library.Interface {𝓁} use
+    YieldNow, async_exports, close_future, close_of, making, one_deeper, yield_now_declared,
+    yield_now_finish_declared, yield_now_future, yield_now_poll_declared
+from RattleContractsTests.Async.Library.Lemmas {𝓁} use has_pin
+from RattleCoroutines.Frames {𝓁} use blank, in_use, pointing, slot_address, vacant
+from RattleCoroutines.Functions {𝓁} use BothImplemented, Calls, coroutine_implements
+from RattleCoroutines.Proofs.Frames {𝓁} use making_frame
+from RattleCoroutines.Steps {𝓁} use
+    BodyProof, Stop, entering_slot, leaving_slot, no_states, stops, unstarted
+from RattleCoroutines.Suspending {𝓁} use States, without_labels
+from RattleCoroutines.Types {𝓁} use IsCoroutine, is_coroutine
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Formula {𝓁} use Definition
+from RattleOwnership.Model use nil
+from RattleOwnership.Name {𝓁} use Name, nothing
+from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use HasType, int_type, integer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_room, points_typed
-from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Scalars use in_range_if, typed_int
-from RattleSep.Statements.Steps {𝓁} use returning
-from RattleSpecs.Bounds {𝓁} use AllSatisfied
+from RattleOwnership.Values use bool_type
+from RattleSep.Statements.Accesses {𝓁} use storing
+from RattleSep.Statements.Steps {𝓁} use assigning, returning
+from RattleSep.Statements.Symbolic use directly
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, first, for_each_beside₁, give₁, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Fold use partial_fold
-from RattleTypes.Builtin.Mutable {𝓁} use end_atom, mut_back
-from RattleTypes.Builtin.Owned {𝓁} use scalar_place_out
-from RattleTypes.Pin {𝓁} use HasPin
-from RattleTypes.Rules.Borrows {𝓁} use within
-from RattleTypes.Rules.Ownership {𝓁} use unpack
-from RattleTypes.Setting {𝓁} use lender
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use first, itself, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from std.List use [], ◌∷◌
+from std.Path use refl
 
--- The contract of a `main` that returns n.
-abbrev pub gives : ℕ → Contract
-gives n =
-    contract [] (int_type u8) (Unit {0}) (λ _. []) (λ _. any_caller partial_fold) (λ _. [])
-      (λ _. ftrue) λ _ v. ftruth (a_u8 n ≡ v)
+mod _ ⦃D : Declarations⦄ where
+  abbrev at_first : Unit {0} → Stop
+  at_first _ = at_start nil [] [ (bool_type, vacant) ] []
 
-pub u8_result : (n : ℕ) → n < 256 → RattleLanguage.Operators.exact u8 (pos n) ≡ some (a_u8 n)
-u8_result n small = in_range_if grind
+  abbrev at_yield : Pointer → Unit {0} → Await
+  at_yield p _ = record {
+    start = nil;
+    state = 1;
+    kept = [ pointing 5 0 ];
+    slots = [ (bool_type, in_use) ];
+    lifetimes = [];
+    owns = [];
+    made = nil;
+    address = slot_address close_of p 0;
+  }
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub no_borrows : (b : Bool) → emp ⊢ mean (fended (cond b [] []))
-  no_borrows true = itself
-  no_borrows false = itself
+  abbrev close_states : Pointer → States
+  close_states p =
+      stops close_of p _ at_first
+        λ _. stops close_of p _ (λ z. at_await YieldNow (at_yield p z)) λ _. no_states
 
-  pub nothing_to_drop : (T : Name) (d : Disposal)
-      → ((g : d.Ghost) (p : Pointer)
-          → pinned_place T (d.model g) p ⊢ room (concrete_of T) p ∗ mean (d.post g))
-      → Implements do_nothing [] (row_of (disposal_contract T d))
-  nothing_to_drop T d e =
-      implementing do_nothing [] (disposal_contract T d) nothing_known refl refl
-        λ g τ t _ _. do returning refl; leaving [ "pre" ] refl (e g.0 g.1)
+abbrev pub close_meaning : ⦃D : Declarations⦄ → Name → Definition
+close_meaning _ = async_type close_of close_code [ bool_type ] close_states
 
-  pub with_bounds : (P : Assertion) (bounds : List Bound)
-      → mean (fbounds bounds) ∗ P ⊢ given₁ (AllSatisfied bounds) P
-  with_bounds P bounds =
-      mono (bounds_out bounds) itself ⨾ for_each_beside₁ _ _ λ h. second _ ⨾ give₁ h
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃library : Sees async_exports⦄
+    (defined : Defines close_type close_meaning) where
+  abbrev pub close_fn : AsyncFn
+  close_fn =
+      record (droppable close_future [] close_code close_poll close_finish [ bool_type ]
+        close_states) { Droppable = Unit {0}; dropped_as = λ _. finished }
 
-  -- For a type that is invariant in its arguments.
-  pub unpack_fixed : {id : ℕ} {d : Name → Definition}
-      → Defines id d
-      → (c : Concrete) (a : Name) (m : Model) (v : Value)
-      → own (item c id (fixed a)) m v ⊢ mean ((d (fixed a)).owned m v)
-  unpack_fixed {d} it c a m v = unpack _ _ _ it (fixed a) exactly
-    where
-      exactly :
-          (b : Name) → Subtype b (fixed a) → mean ((d b).owned m v) ⊢ mean ((d (fixed a)).owned m v)
-      exactly _ sub_fixed = itself
+  is_close : IsCoroutine close_future.self (lowered_async close_fn).states
+  is_close = is_coroutine defined close_of nothing _ refl
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  a_number : (n : ℕ) (z : ℤ) → scalar_model (Value.int u8 z) ≡ number n → Value.int u8 z ≡ a_u8 n
-  a_number n (pos k) e = let same_number : k ≡ n = cc in ap a_u8 same_number
-  a_number n _ e = absurd cc
+  pub close_starts : Implements close [] (row_of (making close_future))
+  close_starts =
+      implementing close [] (making close_future) (known_from library) refl refl λ _ τ t _ _.
+        making_frame _ close_of [ blank _ bool_type ] refl λ v is_new. do
+          returning refl
+          update [ "pre" ] [ "made" ] (
+              is_close.created _ (unfinished nil nil) v
+                λ p. unstarted _ v (at_first tt) p is_new ⨾ choosing _ tt (on_left _) ⨾ on_right _)
+          leaving [ "made" ] refl itself
 
-  pub u8_value :
-      (n : ℕ) (v : Value) → HasType (int_type u8) v → scalar_model v ≡ number n → v ≡ a_u8 n
-  u8_value n v typed e =
-      let shown = (typed_int typed).0 in
-      shown ∙ a_number n (integer_of v) (ap scalar_model (sym shown) ∙ e)
+  mod _ (calls : Calls (lowered_async close_fn)) where
+    abbrev this : AsyncRun
+    this = record {
+      it = close_fn;
+      known = known_from library;
+      dispatches = λ _ _ _ _. refl;
+      calls = calls;
+    }
 
-  pub u8_out : (n : ℕ) (p : Pointer) → place U8 (number n) p ⊢ points (int_type u8) whole p (a_u8 n)
-  u8_out n p =
-      scalar_place_out _ _ _
-      ⨾ for_each λ z. by do
-        from [ "cell" ]
-        typed ← learn [ "cell" ] (points_typed _ _ _ _)
-        exact [ "cell" ] (along (points (int_type u8) whole p) (u8_value n z.0 typed z.1))
+    body : BodyProof (run_of this)
+    body = do
+      let may = (one_deeper 0).fold
+      _ ←
+          async_body this at_first (record { code = refl; cut = refl })
+            (λ _. record { code = refl; cut = refl }) λ _ is_dropped. absurd cc
+      _ ←
+          awaiting this (λ _. yield_now_future) (at_yield calls.address)
+            (λ there is_now. do
+              _ ←
+                  invoking _ _ (declares library yield_now_declared) tt [] "made" refl ⊑_static
+                    (tt, tt) may itself
+              entering_slot (run_of this) _ "future" 0 itself refl
+              storing "future" refl itself
+              have [ "future", "made" ] [ "future" ] (newly_pinned YieldNow _ _ _ _)
+              there.reach tt is_now refl itself)
+            (λ _ _. record {
+              label = record { code = refl; cut = refl };
+              polls = refl;
+              returns = refl;
+            })
+            (λ _. record {
+              callee = _;
+              resolves = directly;
+              declared = declares library yield_now_poll_declared;
+              covers = one_deeper 0;
+              lasts = ⊑_static;
+            })
+            λ _ is_dropped. absurd cc
+      without_labels λ is_now _. do
+        _ ←
+            invoking _ _ (declares library yield_now_finish_declared)
+              (tt, slot_address close_of calls.address 0) [ "future" ] "future" refl ⊑_static
+              (tt, tt) may itself
+        leaving_slot (run_of this) _ "future" 0 itself refl (first _)
+        (completing this).stop refl itself
+        assigning refl
+        returning refl
+        ensuring this is_now [] itself itself
 
-  pub loan_ends : (a : ℕ) (κ : Lifetime) (γ : ℕ) (n : Model) (p : Pointer) (τ : Token)
-      → alive (within a τ) ∗ lender 0 (a ∷ κ) (freferent U8 γ p) ∗ tracks γ n
-        ⇛ alive τ ∗ place U8 n p
-  loan_ends a κ γ n p τ = by do
-    begin [ "alive", "lender", "last" ]
-    update [ "alive" ] [ "alive", "dead" ] (end_atom a κ τ)
-    update [ "lender", "dead", "last" ] [ "place", "_" ] (mut_back _ 0 (a ∷ κ) U8 γ n p)
-    finish [ "alive", "place" ] itself
-
-  pub u8_room : (m : Model) (p : Pointer) → place U8 m p ⊢ room (int_type u8) p
-  u8_room m p = for_each λ v. first _ ⨾ points_room _ _ _
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃library : Sees async_exports⦄ where
-  instance abbrev pub has_pin : HasPin
-  has_pin = record { pin_mut = library.defines refl }
+  pub close_meets : BothImplemented (lowered_async close_fn)
+  close_meets =
+      coroutine_implements _ (known_from library) (λ _ _ _ _. refl) (some_calls close_fn tt)
+        is_close body

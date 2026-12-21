@@ -1,21 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected `&mut dyn Future<Output = u8> + Drop`, found `&pin mut dyn Named + Future<Output = u8> + Drop`
+  --> pinned_upcasts.rs:10:5
+   |
+10 |     it
+   |     ^^
 
-use std::future::Future;
-use std::pin::Pin;
+error: expected `PinBox<dyn Future<Output = u8> + Drop + Send>`, found `PinBox<dyn Named + Future<Output = u8> + Drop>`
+  --> pinned_upcasts.rs:14:5
+   |
+14 |     it
+   |     ^^
 
-trait Named: Future<Output = u8> {}
+error: a lifetime may not live long enough
+  --> pinned_upcasts.rs:18:5
+   |
+18 |     it
+   |     ^^
 
-fn unpinned<'a>(it: Pin<&'a mut dyn Named>) -> &'a mut dyn Future<Output = u8> {
-    it
-}
-
-fn sent(it: Pin<Box<dyn Named>>) -> Pin<Box<dyn Future<Output = u8> + Send>> {
-    it
-}
-
-fn longer<'a>(it: Pin<Box<dyn Named + 'a>>) -> Pin<Box<dyn Future<Output = u8>>> {
-    it
-}
-
-fn main() {}
+found 3 errors

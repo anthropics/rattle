@@ -3,371 +3,343 @@
 -- Authors: Rémy Degenne, Lorenzo Luccioli
 -- Modified by Anthropic, 2026-12-13
 --
--- # Chain rule for the Kullback-Leibler divergence
+-- # Data processing inequality for the Kullback-Leibler divergence
 --
--- Suppose that we have two finite joint measures on a product `𝓧 × 𝓨`, which can be decomposed as
--- `μ ⊗ᵐ κ` and `ν ⊗ᵐ η`, where `μ` and `ν` are measures on `𝓧` and `κ` and `η` are Markov kernels
--- from `𝓧` to `𝓨`. Then we can express the Kullback-Leibler divergence between these two joint
--- measures as a sum of `kl_div μ ν` and the conditional Kullback-Leibler divergence between the
--- kernels `κ` and `η`, averaged over `μ`. The resulting equality is most often written as KL(μ ⊗ κ,
--- ν ⊗ η) = KL(μ, ν) + ∫ KL(κ x, η x) dμ(x).
---
--- Here we first prove the following version:
--- `kl_div (μ ⊗ᵐ κ) (ν ⊗ᵐ η) ≡ kl_div μ ν + kl_div (μ ⊗ᵐ κ) (μ ⊗ᵐ η)`. This version avoids the issue
--- of measurability of the function `λ x. kl_div (κ x) (η x)`, which is not always guaranteed, and
--- thus holds for all measurable spaces `𝓧` and `𝓨`, without any assumptions.
+-- The data processing inequality is a way to express the intuition that applying a (possibly
+-- random) transformation to random variables cannot increase the information they contain.
 --
 -- ## Main statements
 --
--- * `kl_div-comp_prod-eq-add`: `kl_div (μ ⊗ᵐ κ) (ν ⊗ᵐ η) ≡ kl_div μ ν + kl_div (μ ⊗ᵐ κ) (μ ⊗ᵐ η)`
--- * `kl_div-comp_prod_left`: `kl_div (μ ⊗ᵐ κ) (ν ⊗ᵐ κ) ≡ kl_div μ ν`
+-- We prove three versions of the data processing inequality for the Kullback-Leibler divergence,
+-- for measurable maps, restrictions to sub-sigma-algebras, and composition with Markov kernels. Let
+-- `μ, ν` be finite measures on `𝓧`, with sigma-algebra `m𝓧`.
 --
--- ## Proof
---
--- The main ingredient is the chain rule for Radon-Nikodym derivatives: ∂(μ ⊗ κ)/∂(ν ⊗ η) = ∂μ/∂ν *
--- ∂(μ ⊗ κ)/∂(μ ⊗ η). Then, omitting edge cases, the Kullback-Leibler divergence is an integral of a
--- logarithm of the derivative on the left, which decomposes into a sum of two integrals of
--- logarithms. We now give a more detailed outline of the proof.
---
--- The Kullback-Leibler divergence `kl_div μ ν` is defined with an if-then-else statement: if the
--- measures are absolutely continuous (`μ ≪ ν`) and the log-likelihood ratio `llr μ ν` is
--- integrable, then it is defined as
--- `∫∂ μ (λ x. llr μ ν x) + Measure.real ν Set.univ - Measure.real μ Set.univ`, otherwise it is
--- defined to be `∞`.
---
--- We first deal with the case in which absolute continuity does not hold. The main observation is
--- that `μ ⊗ᵐ κ ≪ ν ⊗ᵐ η ↔ (μ ≪ ν × μ ⊗ᵐ κ ≪ μ ⊗ᵐ η)`, which means that if one of the two sides of
--- the KL equality is infinite because of lack of absolute continuity, then the other side is also
--- infinite for the same reason.
---
--- Then, we deal with the case in which absolute continuity holds but integrability does not. Again,
--- we can show a similar equivalence for integrability, which allows us to conclude that both sides
--- are infinite. `Integrable (llr (μ ⊗ᵐ κ) (ν ⊗ᵐ η)) (μ ⊗ᵐ κ)` is equivalent to
--- `Integrable (llr μ ν) μ × Integrable (llr (μ ⊗ᵐ κ) (μ ⊗ᵐ η)) (μ ⊗ᵐ κ)`. The proof of this
--- equivalence relies on the convexity of the function `λ x. x * log x`.
---
--- Finally, we prove the equality in the case in which both absolute continuity and integrability
--- hold. In that case, `kl_div μ ν ≡ ∫∂ μ (λ x. llr μ ν x) + Measure.real ν Set.univ - Measure.real
--- μ Set.univ` and similarly for the other terms. It is easy to see that it suffices to prove the
--- equality of the integrals parts. Finally, the computation for the integral of the log-likelihood
--- ratio is as follows: ∫ llr(μ ⊗ κ, ν ⊗ η)(p) d(μ ⊗ κ)(p) = ∫ (d(μ ⊗ κ)/d(ν ⊗ η))(p) · log((d(μ ⊗
--- κ)/d(ν ⊗ η))(p)) d(ν ⊗ η)(p) = ∫ (d(μ ⊗ κ)/d(ν ⊗ η))(p) · (log((dμ/dν)(p.0)) + log((d(μ ⊗ κ)/d(μ
--- ⊗ η))(p))) d(ν ⊗ η)(p) = ∫ (log((dμ/dν)(p.0)) + log((d(μ ⊗ κ)/d(μ ⊗ η))(p))) d(μ ⊗ κ)(p) = ∫
--- log((dμ/dν)(p.0)) d(μ ⊗ κ)(p) + ∫ log((d(μ ⊗ κ)/d(μ ⊗ η))(p)) d(μ ⊗ κ)(p) = ∫ llr(μ, ν)(a) dμ(a)
--- + ∫ llr(μ ⊗ κ, μ ⊗ η)(p) d(μ ⊗ κ)(p).
+-- * `kl_div-map-le`: `kl_div (Measure.map g μ) (Measure.map g ν) ≤ kl_div μ ν` for a measurable
+--   function `g`.
+-- * `kl_div-trim-le`: `kl_div (Measure.trim μ hm) (Measure.trim ν hm) ≤ kl_div μ ν` for a
+--   sub-sigma-algebra `m` of `m𝓧` (with `hm : m ≤ m𝓧`).
+-- * `kl_div-comp_right_le`: `kl_div (κ ∘ₘ μ) (κ ∘ₘ ν) ≤ kl_div μ ν` for a Markov kernel `κ`.
 
-use mathlib.Algebra.Module.Defs.Semiring
-from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
-use mathlib.Analysis.Normed.Module.Basic.NormedField
-use mathlib.Analysis.Normed.Ring.Basic.SeminormedCommRing
-use mathlib.Data.Set.Defs.Set
+from mathlib.Analysis.Convex.Function use ConvexOn
+from mathlib.Base.Solve use ◌&◌
+use mathlib.Core.Prelude.And
 from mathlib.InformationTheory.KullbackLeibler.Basic use
-    integral-llr-add-sub-measure-univ_nonneg, kl_div, kl_div-eq-lintegral-kl_fun_of_ac,
-    kl_div_of_ac_of_Integrable, kl_div_of_not-Integrable, kl_div_of_not-ac
+    kl_div, kl_div-eq-integral-kl_fun, kl_div_of_not-Integrable, kl_div_of_not-ac,
+    to_real-kl_div-eq-integral-kl_fun
+from mathlib.InformationTheory.KullbackLeibler.ChainRule use kl_div-comp_prod_left
 from mathlib.InformationTheory.KullbackLeibler.KlFun use kl_fun
-from mathlib.Instances.Parts.Measure use basics, measures, normed_rings, real_numbers, rings
+from mathlib.Instances.Parts.Measure use
+    basics, measures, normed_rings, ordered_modules, orders, real_numbers, rings
+from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use cond_exp, integral-cond_exp
+from mathlib.MeasureTheory.Function.ConditionalExpectation.RadonNikodym use
+    to_real-rn_deriv-map, to_real-rn_deriv-trim
 from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ, integrable_congr
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
 from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral-add, integral-const, integral_congr_ae, ∫∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-const, lintegral_congr_ae
-from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪◌
-use mathlib.MeasureTheory.Measure.Decomposition.IntegralRnDeriv.ConvexOn
-from mathlib.MeasureTheory.Measure.Decomposition.Lebesgue use
-    Measure-have_lebesgue_decomposition_of_sigma_finite
-from mathlib.MeasureTheory.Measure.Decomposition.RadonNikodym use integral-rn_deriv-smul
-from mathlib.MeasureTheory.Measure.LogLikelihoodRatio use integral-rn_deriv-mul-log, llr
+    integral-map, integral_congr_ae, integral_mono_ae, ∫∂
+use mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use measurable-snd
+from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪ᵖ◌, ◌≪◌
+from mathlib.MeasureTheory.Measure.GiryMonad use ◌∘ₘ◌
+from mathlib.MeasureTheory.Measure.LogLikelihoodRatio use llr
+from mathlib.MeasureTheory.Measure.Trim use ae_of_ae-trim, is_finite_measure_trim, trim-eq-map
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
-    IsProbabilityMeasure-has_ne_zero, measure-univ, prob_real-univ
-from mathlib.Prelude.Algebra use mul-one, mul-zero, one-mul, smul-eq-mul, zero-mul
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Interval.Set.Defs.Set
+from mathlib.Prelude.Algebra use MulZeroClass-to_smul_with_zero, NegZeroClass-to_zero
 from mathlib.Prelude.Analysis use
-    EnnReal-coded, EnnReal-comm_semiring, EnnReal-linear_ordered_add_comm_monoid_with_top,
-    InnerProductSpace-to_normed_space, NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    Real-comm_semiring, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedAddCommGroup-to_pseudo_metric_space, enorm-ne-top, ℝ, ℝ≥0∞, ‖◌‖
+    EnnReal-coded, EnnReal-has_le, EnnReal-order_top, InnerProductSpace-to_normed_space,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedRing-to_ring,
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ, ℝ≥0∞
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, fun_ext, in_eq, in_true, out_eq, propext, refl, subst, sym, Ω, ⊤ᵖ, 𝟘,
-    ◌*◌, ◌+◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Measure use MeasurableSpace, Measure, ae, ae_of_all, ∀ᵐ
-from mathlib.Prelude.Topology use EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ
+    Coded, ap, by_em, in_all, in_and, in_eq, in_refl, obtain₂, out_eq, sym, 𝟘, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Set, classical, ite-eq_left, le-top, smul_of_mul
+from mathlib.Prelude.Measure use
+    Measurable, MeasurableSpace, Measure, ae_of_all, Measure⟬◌⟭, ◌≤ᵐ⟨◌⟩◌
+from mathlib.Prelude.Topology use
+    ContinuousWithinAt, EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, closed_ici_topology
 from mathlib.Probability.Kernel.Composition.MeasureCompProd use
     Measure-is_finite_measure_prod_comp_prod, ◌⊗ᵐ◌
-from mathlib.Probability.Kernel.Composition.RadonNikodym use
-    rn_deriv-comp_prod, rn_deriv-measure-comp_prod_left
 from mathlib.Probability.Kernel.Defs use
-    IsFiniteKernel-is_finite_measure, IsMarkovKernel, IsMarkovKernel-is_probability_measure',
-    Kernel, Kernel-IsFiniteKernel-is_sfinite_kernel
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-use std.Logic.Iff
+    IsMarkovKernel, Kernel, Kernel-IsFiniteKernel-is_sfinite_kernel
+from mathlib.SolverAdapter.Logic use prop, tauto
+use mathlib.Topology.Order.OrderClosed.IsClosed
+use mathlib.Topology.Semicontinuity.Basic.ContinuousOn
 mod Continuous where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Continuous use
-      strongly_measurable
+  pub from mathlib.InformationTheory.KullbackLeibler.KlFun.Continuous use kl_fun
   pub from mathlib.Topology.ContinuousOn.Continuous use continuous_within_at
+pub mod ConvexOn where
+  pub from mathlib.Analysis.Convex.Approximation.ConvexOn use exists_affine-le_real
+  pub from mathlib.Analysis.Convex.Continuous.ConvexOn use ContinuousOn-Ici
+  pub from mathlib.InformationTheory.KullbackLeibler.KlFun.ConvexOn use kl_fun
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondJensen.ConvexOn use
+      map-cond_exp-le-trim
 mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real, to_real
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-add, to_real-mul
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono, true
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real, to_real, to_real_nonneg
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-le-of_real
 pub mod Integrable where
+  pub from mathlib.InformationTheory.KullbackLeibler.KlFun.Integrable use kl_fun-rn_deriv_iff
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.Integrable use cond_exp
   pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
-      add_iff_Integrable_right', const-enorm, norm_iff
-  pub from mathlib.MeasureTheory.Measure.Decomposition.RadonNikodym.Integrable use
-      to_real-rn_deriv-mul_iff
-  pub from mathlib.MeasureTheory.Measure.LogLikelihoodRatio.Integrable use rn_deriv-mul-log_iff
+      add, const, const-mul, map-measure, of_Integrable-trim, of_le_of_le, trim
 mod Measurable where
-  pub from mathlib.InformationTheory.KullbackLeibler.KlFun.Measurable use kl_fun
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use
-      EnnReal-of_real, EnnReal-to_real
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use fst
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use fun-comp, id'
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use comap-le, id''
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use fun-comp
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
 
 mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Decomposition.IntegralRnDeriv.Measure use
+      Integrable-to_real-rn_deriv
   pub from mathlib.MeasureTheory.Measure.Decomposition.Lebesgue.Measure use
       Measurable-rn_deriv, rn_deriv
-  pub from mathlib.Probability.Kernel.Composition.IntegralCompProd.Measure use
-      Integrable-comp_prod_iff, integral-comp_prod
-  pub from mathlib.Probability.Kernel.Composition.MeasureCompProd.Measure use
-      comp_prod_apply_univ, lintegral-comp_prod
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
+  pub from mathlib.Probability.Kernel.Composition.MeasureComp.Measure use snd-comp_prod
+  unfoldable pub from mathlib.MeasureTheory.Measure.Prod.Measure use snd
 
   pub mod AbsolutelyContinuous where
-    pub from mathlib.Probability.Kernel.Composition.MeasureCompProd.Measure.AbsolutelyContinuous use
-        comp_prod_iff, comp_prod_left_iff, comp_prod_left_iffᵖ
-
-mod Real where
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log, log-mul
-  pub from mathlib.Analysis.SpecialFunctions.Log.NegMulLog.Real use
-      ConvexOn-mul-log, continuous-mul-log
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use map
 
 mod StronglyMeasurable where
+  pub from mathlib.InformationTheory.KullbackLeibler.KlFun.StronglyMeasurable use kl_fun
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.StronglyMeasurable use
+      cond_exp
   pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable use
       aestrongly_measurable
   pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
       comp-Measurable
-  pub from mathlib.MeasureTheory.Measure.LogLikelihoodRatio.StronglyMeasurable use llr
+
+pub mod ConvexOn where
+  mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ where
+    pub map-cond_exp-rn_deriv-le :
+        {m m𝓧 : MeasurableSpace 𝓧} {μ ν : Measure⟬ m𝓧 ⟭} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄ {f : ℝ → ℝ} (hm : m ≤ m𝓧) (hf : StronglyMeasurable f)
+        (hf_cvx : ConvexOn ℝ (Set.Ici 𝟘) f) (hf_cont_at : ContinuousWithinAt f (Set.Ici 𝟘) 𝟘)
+        (h_int : Integrable (λ x. f (EnnReal.to_real (Measure.rn_deriv μ ν x))) ν)
+        → (λ x. f (cond_exp m ν (λ x. EnnReal.to_real (Measure.rn_deriv μ ν x)) x))
+          ≤ᵐ⟨ Measure.trim ν hm ⟩ cond_exp m ν λ x. f (EnnReal.to_real (Measure.rn_deriv μ ν x))
+    unfolding Set Set.Ici ◌∈ᵖ◌
+    map-cond_exp-rn_deriv-le {m𝓧} {ν} ⦃fmμ⦄ hm hf hf_cvx hf_cont_at h_int =
+        let instance im𝓧 = m𝓧 in
+        map-cond_exp-le-trim hm hf_cvx
+          (ContinuousOn.lower_semicontinuous_on (ContinuousOn-Ici hf_cvx hf_cont_at)) hf
+          (ae_of_all ν λ _. EnnReal.to_real_nonneg) IsClosed.ici Measure.Integrable-to_real-rn_deriv
+          h_int
+
+    mod _ {κ} {𝓨 : Type κ} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃m𝓨 : MeasurableSpace 𝓨⦄
+        {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {f : ℝ → ℝ}
+        {g : 𝓧 → 𝓨} (hμν : μ ≪ ν) (hg : Measurable g) (hf : StronglyMeasurable f)
+        (hf_cvx : ConvexOn ℝ (Set.Ici 𝟘) f) (hf_cont_at : ContinuousWithinAt f (Set.Ici 𝟘) 𝟘)
+        (h_int : Integrable (λ x. f (EnnReal.to_real (Measure.rn_deriv μ ν x))) ν) where
+      pub comp-rn_deriv-map-le :
+          (λ x. f (EnnReal.to_real (Measure.rn_deriv (Measure.map g μ) (Measure.map g ν) (g x))))
+          ≤ᵐ⟨ ν ⟩
+            cond_exp
+              (MeasurableSpace.comap g m𝓨)
+              ν
+              λ x. f (EnnReal.to_real (Measure.rn_deriv μ ν x))
+      unfolding EventuallyEqᵖ EventuallyLeᵖ
+      comp-rn_deriv-map-le =
+          Eventually.mp
+            (ae_of_ae-trim (Measurable.comap-le hg)
+              (map-cond_exp-rn_deriv-le (Measurable.comap-le hg) hf hf_cvx hf_cont_at h_int))
+            (Eventually.mono (to_real-rn_deriv-map hμν hg) λ a ha1. in_all λ ha2.
+              _
+              ≡≤⟨ rw (out_eq ha1) ⟩
+                f
+                  (cond_exp (MeasurableSpace.comap g m𝓨) ν
+                    (λ x. EnnReal.to_real (Measure.rn_deriv μ ν x)) a) ≤∎⟨ ha2 ⟩)
+
+      pub Integrable-comp-rn_deriv-map :
+          Integrable
+            (λ x. f (EnnReal.to_real (Measure.rn_deriv (Measure.map g μ) (Measure.map g ν) x)))
+            (Measure.map g ν)
+      unfolding EventuallyLeᵖ Set Set.Ici ◌∈ᵖ◌ ◌≤ᵖ◌
+      Integrable-comp-rn_deriv-map =
+          let r = Measure.rn_deriv (Measure.map g μ) (Measure.map g ν) in
+          obtain₂
+            (exists_affine-le_real IsClosed.ici
+              (ContinuousOn.lower_semicontinuous_on (ContinuousOn-Ici hf_cvx hf_cont_at)) hf_cvx)
+            λ c c' h.
+              (Integrable.map-measure
+                  (StronglyMeasurable.aestrongly_measurable (
+                    StronglyMeasurable.comp-Measurable hf (
+                      Measurable.EnnReal-to_real
+                        (Measure.Measurable-rn_deriv (Measure.map g μ) (Measure.map g ν)))))
+                  (Measurable.aemeasurable hg)).1
+                (Integrable.of_le_of_le
+                  (StronglyMeasurable.aestrongly_measurable (
+                    StronglyMeasurable.comp-Measurable hf (
+                      Measurable.EnnReal-to_real (
+                        Measurable.fun-comp
+                          (Measure.Measurable-rn_deriv (Measure.map g μ) (Measure.map g ν)) hg))))
+                  (ae_of_all ν λ x. h (EnnReal.to_real (r (g x))) EnnReal.to_real_nonneg)
+                  comp-rn_deriv-map-le
+                  (Integrable.add
+                    (Integrable.const-mul
+                      ((integrable_congr (to_real-rn_deriv-map hμν hg)).1 Integrable.cond_exp) c)
+                    (Integrable.const c'))
+                  Integrable.cond_exp)
+
+    pub comp-rn_deriv-trim-le :
+        {m m𝓧 : MeasurableSpace 𝓧} {μ ν : Measure⟬ m𝓧 ⟭} ⦃fmμ : IsFiniteMeasure μ⦄
+        ⦃fmν : IsFiniteMeasure ν⦄ {f : ℝ → ℝ} (hm : m ≤ m𝓧) (hμν : μ ≪ ν)
+        (hf : StronglyMeasurable f) (hf_cvx : ConvexOn ℝ (Set.Ici 𝟘) f)
+        (hf_cont_at : ContinuousWithinAt f (Set.Ici 𝟘) 𝟘)
+        (h_int : Integrable (λ x. f (EnnReal.to_real (Measure.rn_deriv μ ν x))) ν)
+        → (λ x. f (EnnReal.to_real (Measure.rn_deriv (Measure.trim μ hm) (Measure.trim ν hm) x)))
+          ≤ᵐ⟨ Measure.trim ν hm ⟩ cond_exp m ν λ x. f (EnnReal.to_real (Measure.rn_deriv μ ν x))
+    unfolding EventuallyEqᵖ EventuallyLeᵖ
+    comp-rn_deriv-trim-le {m𝓧} {μ} hm hμν hf hf_cvx hf_cont_at h_int =
+        let instance im𝓧 = m𝓧 in
+        Eventually.mp (map-cond_exp-rn_deriv-le hm hf hf_cvx hf_cont_at h_int) (
+          Eventually.mono (to_real-rn_deriv-trim hm hμν) λ a ha1. in_all λ ha2. rw (out_eq ha1) ha2)
+
+    mod _ {m : MeasurableSpace 𝓧} ⦃m𝓧 : MeasurableSpace 𝓧⦄ {μ ν : Measure 𝓧}
+        ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {f : ℝ → ℝ} (hm : m ≤ m𝓧) (hμν : μ ≪ ν)
+        (hf : StronglyMeasurable f) (hf_cvx : ConvexOn ℝ (Set.Ici 𝟘) f)
+        (hf_cont_at : ContinuousWithinAt f (Set.Ici 𝟘) 𝟘)
+        (h_int : Integrable (λ x. f (EnnReal.to_real (Measure.rn_deriv μ ν x))) ν) where
+      pub Integrable-comp-rn_deriv-trim :
+          Integrable
+            (λ x. f (EnnReal.to_real (Measure.rn_deriv (Measure.trim μ hm) (Measure.trim ν hm) x)))
+            (Measure.trim ν hm)
+      unfolding EventuallyLeᵖ Set Set.Ici ◌∈ᵖ◌
+      Integrable-comp-rn_deriv-trim =
+          obtain₂
+            (exists_affine-le_real IsClosed.ici
+              (ContinuousOn.lower_semicontinuous_on (ContinuousOn-Ici hf_cvx hf_cont_at)) hf_cvx)
+            λ c c' h.
+              Integrable.of_le_of_le ⦃m = m⦄
+                (StronglyMeasurable.aestrongly_measurable (
+                  StronglyMeasurable.comp-Measurable ⦃msγ = m⦄ hf (
+                    Measurable.EnnReal-to_real ⦃mα = m⦄ (
+                      Measure.Measurable-rn_deriv ⦃m = m⦄ (Measure.trim μ hm)
+                        (Measure.trim ν hm)))))
+                (ae_of_all _ λ x. h _ EnnReal.to_real_nonneg)
+                (comp-rn_deriv-trim-le hm hμν hf hf_cvx hf_cont_at h_int)
+                (Integrable.add ⦃m = m⦄
+                  (Integrable.const-mul ⦃m = m⦄ (Measure.Integrable-to_real-rn_deriv ⦃m𝓧 = m⦄) c)
+                  (Integrable.const ⦃m = m⦄ c'))
+                (Integrable.trim hm Integrable.cond_exp StronglyMeasurable.cond_exp)
+
+      pub Integrable-comp-cond_exp-rn_deriv :
+          Integrable (λ x. f (cond_exp m ν (λ x. EnnReal.to_real (Measure.rn_deriv μ ν x)) x)) ν
+      unfolding EventuallyEqᵖ Eventuallyᵖ
+      Integrable-comp-cond_exp-rn_deriv = Integrable.of_Integrable-trim hm (
+          (integrable_congr ⦃m = _⦄
+              (Eventually.mono (to_real-rn_deriv-trim hm hμν) λ _ ha. in_eq (ap f (out_eq ha)))).0
+            Integrable-comp-rn_deriv-trim)
 
 pub mod Integrable where
-  -- If the log-likelihood ration between two composition-products is integrable, then so is the
-  -- log-likelihood ratio between the two measures on the first space.
-  pub llr_of_Integrable-llr-comp_prod {ℓ₁ ℓ₂} :
-      {𝓧 : Type ℓ₁} ⦃c𝓧 : Coded 𝓧⦄ {𝓨 : Type ℓ₂} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄
-      ⦃m𝓨 : MeasurableSpace 𝓨⦄ {μ ν : Measure 𝓧} {κ η : Kernel 𝓧 𝓨} ⦃fmμ : IsFiniteMeasure μ⦄
-      ⦃fmν : IsFiniteMeasure ν⦄ ⦃mkκ : IsMarkovKernel κ⦄ ⦃mkη : IsMarkovKernel η⦄
-      (h_ac : μ ⊗ᵐ κ ≪ ν ⊗ᵐ η) (h_int : Integrable (llr (μ ⊗ᵐ κ) (ν ⊗ᵐ η)) (μ ⊗ᵐ κ))
-      → Integrable (llr μ ν) μ
-  llr_of_Integrable-llr-comp_prod h_ac h_int =
-      let (hμν_ac, hκη_ac) = Measure.AbsolutelyContinuous.comp_prod_iff.0 h_ac in
-      let h_int' =
-        ConvexOn.Integrable-apply_rn_deriv_of_Integrable-comp_prod
-          (Continuous.strongly_measurable Real.continuous-mul-log) Real.ConvexOn-mul-log
-          (Continuous.continuous_within_at Real.continuous-mul-log)
-          ((rn_deriv-mul-log_iff h_ac).1 h_int) hκη_ac in
-      (rn_deriv-mul-log_iff hμν_ac).0 h_int'
+  pub llr-map {ℓ κ} :
+      {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ {𝓨 : Type κ} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄
+      ⦃m𝓨 : MeasurableSpace 𝓨⦄ {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+      {g : 𝓧 → 𝓨} (hμν : μ ≪ ν) (hg : Measurable g) (h_int : Integrable (llr μ ν) μ)
+      → Integrable (llr (Measure.map g μ) (Measure.map g ν)) (Measure.map g μ)
+  llr-map hμν hg h_int = (kl_fun-rn_deriv_iff (Measure.AbsolutelyContinuous.map hμν hg)).0 (
+      ConvexOn.Integrable-comp-rn_deriv-map hμν hg StronglyMeasurable.kl_fun ConvexOn.kl_fun
+        (Continuous.continuous_within_at Continuous.kl_fun) ((kl_fun-rn_deriv_iff hμν).1 h_int))
 
-pub rn_deriv-comp_prod-mul-log-eq-mul-add {ℓ₁ ℓ₂} :
+mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ where
+  mod _ {κ} {𝓨 : Type κ} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃m𝓨 : MeasurableSpace 𝓨⦄
+      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {g : 𝓧 → 𝓨}
+      (hμν : μ ≪ ν) (hg : Measurable g) where
+    pub to_real-kl_div-map_of_ac :
+        EnnReal.to_real (kl_div (Measure.map g μ) (Measure.map g ν))
+        ≡ ∫∂ ν λ x. kl_fun (
+            cond_exp
+              (MeasurableSpace.comap g m𝓨)
+              ν
+              (λ x. EnnReal.to_real (Measure.rn_deriv μ ν x))
+              x)
+    unfolding EventuallyEqᵖ
+    to_real-kl_div-map_of_ac =
+        rw (to_real-kl_div-eq-integral-kl_fun (Measure.AbsolutelyContinuous.map hμν hg),
+            integral-map (Measurable.aemeasurable hg) (
+              StronglyMeasurable.aestrongly_measurable (
+                StronglyMeasurable.comp-Measurable StronglyMeasurable.kl_fun (
+                  Measurable.EnnReal-to_real
+                    (Measure.Measurable-rn_deriv (Measure.map g μ) (Measure.map g ν))))))
+          (integral_congr_ae
+            (Eventually.mono (to_real-rn_deriv-map hμν hg) λ _ ha. rw (out_eq ha) in_refl))
+
+    pub kl_div-map_of_ac : (h_int : Integrable (llr μ ν) μ)
+        → kl_div (Measure.map g μ) (Measure.map g ν)
+          ≡ EnnReal.of_real (
+              ∫∂ ν λ x. kl_fun (
+                cond_exp
+                  (MeasurableSpace.comap g m𝓨)
+                  ν
+                  (λ x. EnnReal.to_real (Measure.rn_deriv μ ν x))
+                  x))
+    kl_div-map_of_ac h_int =
+        rw (kl_div-eq-integral-kl_fun {α = 𝓨},
+            ite-eq_left {h = _}
+              (in_and (Measure.AbsolutelyContinuous.map hμν hg) (Integrable.llr-map hμν hg h_int))
+              {α = ℝ≥0∞})
+          (ap EnnReal.of_real (
+            sym (to_real-kl_div-eq-integral-kl_fun (Measure.AbsolutelyContinuous.map hμν hg))
+            ∙ to_real-kl_div-map_of_ac))
+
+  pub to_real-kl_div-trim_of_ac :
+      {m : MeasurableSpace 𝓧} ⦃m𝓧 : MeasurableSpace 𝓧⦄ {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄
+      ⦃fmν : IsFiniteMeasure ν⦄ (hm : m ≤ m𝓧) (hμν : μ ≪ ν)
+      → EnnReal.to_real (kl_div (Measure.trim μ hm) (Measure.trim ν hm))
+        ≡ ∫∂ ν λ x. kl_fun (cond_exp m ν (λ x. EnnReal.to_real (Measure.rn_deriv μ ν x)) x)
+  to_real-kl_div-trim_of_ac {m} hm hμν = rw (trim-eq-map hm, trim-eq-map hm,
+      to_real-kl_div-map_of_ac ⦃m𝓨 = _⦄ hμν (Measurable.id'' hm), MeasurableSpace.comap-id {m = m})
+
+  -- **Data processing inequality** for the Kullback-Leibler divergence and measurable functions.
+  pub kl_div-map-le {κ} :
+      {𝓨 : Type κ} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃m𝓨 : MeasurableSpace 𝓨⦄
+      (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {g : 𝓧 → 𝓨}
+      (hg : Measurable g)
+      → kl_div (Measure.map g μ) (Measure.map g ν) ≤ kl_div μ ν
+  unfolding EventuallyLeᵖ
+  kl_div-map-le μ ν hg =
+      by_em (μ ≪ ν)
+        (λ hμν.
+          by_em (Integrable (llr μ ν) μ)
+            (λ h_int.
+              let hi = (Integrable.kl_fun-rn_deriv_iff hμν).1 h_int in
+              rw (kl_div-map_of_ac hμν hg h_int, kl_div-eq-integral-kl_fun,
+                  ite-eq_left {c = μ ≪ᵖ ν ∧ᵖ Integrableᵖ (llr μ ν) μ}
+                    {h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄}
+                    (tauto (◌&◌ hμν h_int) (reify prop) tt) {α = ℝ≥0∞},
+                  ← integral-cond_exp ⦃nE = _⦄ {μ = ν}
+                    {f = λ x. kl_fun (EnnReal.to_real (Measure.rn_deriv μ ν x))}
+                    (Measurable.comap-le hg))
+                (EnnReal.of_real-le-of_real (
+                  integral_mono_ae ⦃nE = _⦄
+                    (ConvexOn.Integrable-comp-cond_exp-rn_deriv (Measurable.comap-le hg) hμν
+                      StronglyMeasurable.kl_fun ConvexOn.kl_fun
+                      (Continuous.continuous_within_at Continuous.kl_fun) hi)
+                    (Integrable.cond_exp ⦃nE = _⦄)
+                    (ae_of_ae-trim (Measurable.comap-le hg) (
+                      ConvexOn.map-cond_exp-rn_deriv-le (Measurable.comap-le hg)
+                        StronglyMeasurable.kl_fun ConvexOn.kl_fun
+                        (Continuous.continuous_within_at Continuous.kl_fun) hi)))))
+            λ h_int. rw (kl_div_of_not-Integrable h_int) le-top)
+        λ hμν. rw (kl_div_of_not-ac hμν) le-top
+
+  -- **Data processing inequality** for the Kullback-Leibler divergence and sub-sigma-algebras.
+  pub kl_div-trim-le :
+      {m : MeasurableSpace 𝓧} ⦃m𝓧 : MeasurableSpace 𝓧⦄ (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄
+      ⦃fmν : IsFiniteMeasure ν⦄ (hm : m ≤ m𝓧)
+      → kl_div (Measure.trim μ hm) (Measure.trim ν hm) ≤ kl_div μ ν
+  kl_div-trim-le μ ν hm =
+      rw (trim-eq-map hm, trim-eq-map hm) (kl_div-map-le ⦃m𝓨 = _⦄ μ ν (Measurable.id'' hm))
+
+-- The **Data Processing Inequality** for the Kullback-Leibler divergence and a Markov kernel.
+pub kl_div-comp_right_le {ℓ₁ ℓ₂} :
     {𝓧 : Type ℓ₁} ⦃c𝓧 : Coded 𝓧⦄ {𝓨 : Type ℓ₂} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄
-    ⦃m𝓨 : MeasurableSpace 𝓨⦄ {μ ν : Measure 𝓧} {κ η : Kernel 𝓧 𝓨} ⦃fmμ : IsFiniteMeasure μ⦄
-    ⦃fmν : IsFiniteMeasure ν⦄ ⦃mkκ : IsMarkovKernel κ⦄ ⦃mkη : IsMarkovKernel η⦄
-    (h_ac : μ ⊗ᵐ κ ≪ μ ⊗ᵐ η)
-    → ∀ᵐ (ν ⊗ᵐ η) λ (p : 𝓧 × 𝓨).
-      EnnReal.to_real (Measure.rn_deriv (μ ⊗ᵐ κ) (ν ⊗ᵐ η) p)
-        * Real.log (EnnReal.to_real (Measure.rn_deriv (μ ⊗ᵐ κ) (ν ⊗ᵐ η) p))
-      ≡ᵖ EnnReal.to_real (Measure.rn_deriv (μ ⊗ᵐ κ) (ν ⊗ᵐ η) p)
-        * (Real.log (EnnReal.to_real (Measure.rn_deriv μ ν p.0))
-            + Real.log (EnnReal.to_real (Measure.rn_deriv (μ ⊗ᵐ κ) (μ ⊗ᵐ η) p)))
-unfolding EventuallyEqᵖ Eventuallyᵖ
-rn_deriv-comp_prod-mul-log-eq-mul-add {𝓧} {𝓨} {μ} {ν} {κ} {η} h_ac =
-    Eventually.mono {α = 𝓧 × 𝓨}
-      {p = λ x.
-        Measure.rn_deriv (μ ⊗ᵐ κ) (ν ⊗ᵐ η) x
-        ≡ᵖ Measure.rn_deriv μ ν x.0 * Measure.rn_deriv (μ ⊗ᵐ κ) (μ ⊗ᵐ η) x}
-      {f = ae (ν ⊗ᵐ η)} (rn_deriv-comp_prod h_ac ν)
-      λ p hp. rw (out_eq hp, EnnReal.to_real-mul) (k _ _)
-  where
-    k : (x y : ℝ) → El (x * y * Real.log (x * y) ≡ᵖ x * y * (Real.log x + Real.log y))
-    k x y =
-        by_em (x ≡ 𝟘) (λ h. in_eq (simp (h, zero-mul {M₀ = ℝ})))
-          λ h.
-            by_em (y ≡ 𝟘) (λ g. in_eq (simp (g, mul-zero {M₀ = ℝ}, zero-mul {M₀ = ℝ})))
-              λ g. in_eq (rw (Real.log-mul h g))
-
-pub mod Integrable where
-  pub llr-comp_prod_iff {ℓ₁ ℓ₂} :
-      {𝓧 : Type ℓ₁} ⦃c𝓧 : Coded 𝓧⦄ {𝓨 : Type ℓ₂} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄
-      ⦃m𝓨 : MeasurableSpace 𝓨⦄ {μ ν : Measure 𝓧} {κ η : Kernel 𝓧 𝓨} ⦃fmμ : IsFiniteMeasure μ⦄
-      ⦃fmν : IsFiniteMeasure ν⦄ ⦃mkκ : IsMarkovKernel κ⦄ ⦃mkη : IsMarkovKernel η⦄
-      (h_ac : μ ⊗ᵐ κ ≪ ν ⊗ᵐ η)
-      → Integrable (llr (μ ⊗ᵐ κ) (ν ⊗ᵐ η)) (μ ⊗ᵐ κ)
-        ↔ Integrable (llr μ ν) μ × Integrable (llr (μ ⊗ᵐ κ) (μ ⊗ᵐ η)) (μ ⊗ᵐ κ)
-  unfolding EventuallyEqᵖ llr
-  llr-comp_prod_iff {𝓧} {𝓨} {μ} {ν} {κ} {η} h_ac =
-      (λ h. let h1 = llr_of_Integrable-llr-comp_prod h_ac h in (h1, (r h1).0 (k.0 h)),
-        λ (h1, h2). k.1 ((r h1).1 h2))
-    where
-      am : AeStronglyMeasurable (llr μ ν) μ
-      am = StronglyMeasurable.aestrongly_measurable (StronglyMeasurable.llr μ ν)
-
-      am2 : AeStronglyMeasurable (λ (x : 𝓧 × 𝓨). llr μ ν x.0) (μ ⊗ᵐ κ)
-      am2 = StronglyMeasurable.aestrongly_measurable (
-          StronglyMeasurable.comp-Measurable (StronglyMeasurable.llr μ ν)
-            (Measurable.fst Measurable.id'))
-
-      q :
-          ◌≡◌ {A = 𝓧 → ℝ}
-            (λ (x : 𝓧). ∫∂ (⟦ κ ⟧ x) λ (y : 𝓨). ‖ llr μ ν x ‖)
-            λ (x : 𝓧). ‖ llr μ ν x ‖
-      q = fun_ext λ x. rw (integral-const, prob_real-univ, smul-eq-mul {α = ℝ}, one-mul {M = ℝ})
-
-      hk : Integrable (llr μ ν) μ ↔ Integrable (λ (x : 𝓧 × 𝓨). llr μ ν x.0) (μ ⊗ᵐ κ)
-      hk =
-          (λ h.
-              (Measure.Integrable-comp_prod_iff am2).1
-                (ae_of_all μ λ x. const-enorm (enorm-ne-top {E = ℝ}),
-                  subst (λ (f : 𝓧 → ℝ). Integrable f μ) (sym q) ((norm_iff am).1 h)),
-            λ h. (norm_iff am).0 (
-              subst (λ (f : 𝓧 → ℝ). Integrable f μ) q
-                ((Measure.Integrable-comp_prod_iff am2).0 h).1))
-
-      k :
-          Integrable (llr (μ ⊗ᵐ κ) (ν ⊗ᵐ η)) (μ ⊗ᵐ κ)
-          ↔ Integrable (λ (x : 𝓧 × 𝓨). llr μ ν x.0 + llr (μ ⊗ᵐ κ) (μ ⊗ᵐ η) x) (μ ⊗ᵐ κ)
-      k = Iff.trans (Iff.symm (rn_deriv-mul-log_iff h_ac)) (
-          Iff.trans
-            (integrable_congr (
-              rn_deriv-comp_prod-mul-log-eq-mul-add
-                (Measure.AbsolutelyContinuous.comp_prod_iff.0 h_ac).1))
-            (to_real-rn_deriv-mul_iff h_ac))
-
-      r : {g : 𝓧 × 𝓨 → ℝ}
-          → Integrable (llr μ ν) μ
-          → Integrable (λ (x : 𝓧 × 𝓨). llr μ ν x.0 + g x) (μ ⊗ᵐ κ) ↔ Integrable g (μ ⊗ᵐ κ)
-      r h = add_iff_Integrable_right' (hk.0 h)
-
-mod _ {ℓ₁ ℓ₂} {𝓧 : Type ℓ₁} ⦃c𝓧 : Coded 𝓧⦄ {𝓨 : Type ℓ₂} ⦃c𝓨 : Coded 𝓨⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄
-    ⦃m𝓨 : MeasurableSpace 𝓨⦄ where
-  -- Chain rule for the integral of the log-likelihood ratio, under absolute continuity and
-  -- integrability assumptions.
-  pub integral-llr-comp_prod-eq-add :
-      {μ ν : Measure 𝓧} {κ η : Kernel 𝓧 𝓨} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      ⦃mkκ : IsMarkovKernel κ⦄ ⦃mkη : IsMarkovKernel η⦄ (h_ac : μ ⊗ᵐ κ ≪ ν ⊗ᵐ η)
-      (h_int : Integrable (llr (μ ⊗ᵐ κ) (ν ⊗ᵐ η)) (μ ⊗ᵐ κ))
-      → ∫∂ (μ ⊗ᵐ κ) (λ p. llr (μ ⊗ᵐ κ) (ν ⊗ᵐ η) p)
-        ≡ ∫∂ μ (λ a. llr μ ν a) + ∫∂ (μ ⊗ᵐ κ) λ p. llr (μ ⊗ᵐ κ) (μ ⊗ᵐ η) p
-  unfolding EventuallyEqᵖ llr
-  integral-llr-comp_prod-eq-add {μ} {ν} {κ} {η} h_ac h_int =
-      sym (integral-rn_deriv-mul-log h_ac)
-      ∙ integral_congr_ae ⦃nG = _⦄ (
-          rn_deriv-comp_prod-mul-log-eq-mul-add
-            (Measure.AbsolutelyContinuous.comp_prod_iff.0 h_ac).1)
-      ∙ integral-rn_deriv-smul ⦃nE = _⦄ h_ac
-      ∙ integral-add ⦃nG = _⦄ h1 hi.1
-      ∙ ap₂ ◌+◌
-          (Measure.integral-comp_prod ⦃nE = _⦄ h1
-            ∙ ap
-                (∫∂
-                  ⦃nG = record {
-                    to_module = Semiring.to_module {R = ℝ};
-                    norm_smul_le' =
-                        (NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring {α = ℝ}
-                          ⦃i = SeminormedCommRing.to_non_unital_seminormed_comm_ring
-                            {α = ℝ}⦄).norm_mul_le';
-                  }⦄
-                  μ)
-                (fun_ext λ x.
-                  rw (integral-const ⦃nE = NormedField.to_normed_space⦄ (llr μ ν x), prob_real-univ,
-                      smul-eq-mul)
-                    (one-mul _)))
-          refl
-    where
-      hi : Integrable (llr μ ν) μ × Integrable (llr (μ ⊗ᵐ κ) (μ ⊗ᵐ η)) (μ ⊗ᵐ κ)
-      hi = (Integrable.llr-comp_prod_iff h_ac).0 h_int
-
-      e1 : ◌≡◌ {A = 𝓧 → Ω} (λ x. Integrableᵖ (λ (y : 𝓨). llr μ ν x) (⟦ κ ⟧ x)) λ _. ⊤ᵖ
-      e1 = fun_ext λ x. propext (λ _. in_true, λ _. Integrable.const-enorm (enorm-ne-top {E = ℝ}))
-
-      ea : ◌≡◌ {A = 𝓧 → ℝ} (λ x. ∫∂ (⟦ κ ⟧ x) λ (y : 𝓨). ‖ llr μ ν x ‖) λ x. ‖ llr μ ν x ‖
-      ea = fun_ext λ x.
-          rw (integral-const ⦃nE = _⦄ (‖ llr μ ν x ‖), prob_real-univ, smul-eq-mul {α = ℝ})
-            (one-mul _)
-
-      h1 : Integrable (λ (p : 𝓧 × 𝓨). llr μ ν p.0) (μ ⊗ᵐ κ)
-      h1 =
-          (Measure.Integrable-comp_prod_iff (StronglyMeasurable.aestrongly_measurable (
-                StronglyMeasurable.comp-Measurable (StronglyMeasurable.llr μ ν)
-                  (Measurable.fst Measurable.id')))).1
-            (subst (λ (P : 𝓧 → Ω). ∀ᵐ μ P) (sym e1) (Eventually.true _),
-              subst (λ (f : 𝓧 → ℝ). Integrable f μ) (sym ea)
-                ((Integrable.norm_iff (StronglyMeasurable.aestrongly_measurable
-                      (StronglyMeasurable.llr μ ν))).1
-                  hi.0))
-
-  pub kl_div-comp_prod_left :
-      (μ ν : Measure 𝓧) (κ : Kernel 𝓧 𝓨) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      ⦃mkκ : IsMarkovKernel κ⦄
-      → kl_div (μ ⊗ᵐ κ) (ν ⊗ᵐ κ) ≡ kl_div μ ν
-  unfolding EventuallyEqᵖ
-  kl_div-comp_prod_left μ ν κ =
-      by_em (μ ⊗ᵐ κ ≪ ν ⊗ᵐ κ)
-        (λ h_ac.
-          rw (kl_div-eq-lintegral-kl_fun_of_ac h_ac,
-              kl_div-eq-lintegral-kl_fun_of_ac
-                (Measure.AbsolutelyContinuous.comp_prod_left_iff.0 h_ac))
-            (lintegral_congr_ae
-                {g = λ p. EnnReal.of_real (kl_fun (EnnReal.to_real (Measure.rn_deriv μ ν p.0)))}
-                (Eventually.mono (rn_deriv-measure-comp_prod_left μ ν κ)
-                  λ _ hp. in_eq (simp (out_eq hp)))
-              ∙ (rw
-                  (Measure.lintegral-comp_prod (Measurable.EnnReal-of_real (
-                      Measurable.fun-comp Measurable.kl_fun (
-                        Measurable.EnnReal-to_real (
-                          Measurable.fun-comp (Measure.Measurable-rn_deriv μ ν)
-                            (Measurable.fst Measurable.id'))))))
-                  (simp (lintegral-const, measure-univ, mul-one {M = ℝ≥0∞} _)))))
-        λ h_ac. rw (kl_div_of_not-ac h_ac,
-          kl_div_of_not-ac (rw Measure.AbsolutelyContinuous.comp_prod_left_iffᵖ at h_ac))
-
-  -- **Chain rule** for the Kullback-Leibler divergence, with conditional KL expressed using
-  -- composition-products.
-  -- This version holds without any assumption on the measurable spaces.
-  pub kl_div-comp_prod-eq-add :
-      (μ ν : Measure 𝓧) (κ η : Kernel 𝓧 𝓨) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      ⦃mkκ : IsMarkovKernel κ⦄ ⦃mkη : IsMarkovKernel η⦄
-      → kl_div (μ ⊗ᵐ κ) (ν ⊗ᵐ η) ≡ kl_div μ ν + kl_div (μ ⊗ᵐ κ) (μ ⊗ᵐ η)
-  kl_div-comp_prod-eq-add μ ν κ η =
-      by_em (μ ⊗ᵐ κ ≪ ν ⊗ᵐ η)
-        (λ hac.
-          by_em (Integrable (llr (μ ⊗ᵐ κ) (ν ⊗ᵐ η)) (μ ⊗ᵐ κ))
-            (λ hint.
-              let (a1, a2) = Measure.AbsolutelyContinuous.comp_prod_iff.0 hac in
-              let (i1, i2) = (Integrable.llr-comp_prod_iff hac).0 hint in
-              let e = integral-llr-comp_prod-eq-add hac hint in
-              let q : Measure.real (μ ⊗ᵐ κ) Set.univ ≡ Measure.real μ Set.univ =
-                unfold Measure.real in ap EnnReal.to_real Measure.comp_prod_apply_univ in
-              let q' : Measure.real (ν ⊗ᵐ η) Set.univ ≡ Measure.real ν Set.univ =
-                unfold Measure.real in ap EnnReal.to_real Measure.comp_prod_apply_univ in
-              let q'' : Measure.real (μ ⊗ᵐ η) Set.univ ≡ Measure.real μ Set.univ =
-                unfold Measure.real in ap EnnReal.to_real Measure.comp_prod_apply_univ in
-              rw (kl_div_of_ac_of_Integrable hac hint, kl_div_of_ac_of_Integrable a1 i1,
-                  kl_div_of_ac_of_Integrable a2 i2,
-                  ← EnnReal.of_real-add (integral-llr-add-sub-measure-univ_nonneg a1 i1)
-                    (integral-llr-add-sub-measure-univ_nonneg a2 i2))
-                (ap EnnReal.of_real (rw e (simp (q, q', q'') (by_ring (reify terms) tt)))))
-            λ ni.
-              by_em (Integrable (llr μ ν) μ)
-                (λ a. rw (kl_div_of_not-Integrable ni,
-                  kl_div_of_not-Integrable λ b. ni ((Integrable.llr-comp_prod_iff hac).1 (a, b)),
-                  add-top {α = ℝ≥0∞}))
-                λ a.
-                  rw (kl_div_of_not-Integrable ni, kl_div_of_not-Integrable a, top-add {α = ℝ≥0∞}))
-        λ na.
-          by_em (μ ≪ ν)
-            (λ a. rw (kl_div_of_not-ac na,
-              kl_div_of_not-ac λ b. na (Measure.AbsolutelyContinuous.comp_prod_iff.1 (a, b)),
-              add-top {α = ℝ≥0∞}))
-            λ a. rw (kl_div_of_not-ac na, kl_div_of_not-ac a, top-add {α = ℝ≥0∞})
-
--- ── rulesets
-pub ruleset simps = (kl_div-comp_prod_left)
+    ⦃m𝓨 : MeasurableSpace 𝓨⦄ (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+    (κ : Kernel 𝓧 𝓨) ⦃mkκ : IsMarkovKernel κ⦄
+    → kl_div (⟦ κ ⟧ ∘ₘ μ) (⟦ κ ⟧ ∘ₘ ν) ≤ kl_div μ ν
+unfolding Measure.snd
+kl_div-comp_right_le μ ν κ =
+    rw (← Measure.snd-comp_prod μ κ, ← Measure.snd-comp_prod ν κ, ← kl_div-comp_prod_left μ ν κ)
+      (kl_div-map-le (μ ⊗ᵐ κ) (ν ⊗ᵐ κ) measurable-snd)

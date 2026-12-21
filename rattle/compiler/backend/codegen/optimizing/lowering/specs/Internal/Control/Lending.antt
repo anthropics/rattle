@@ -1,200 +1,226 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Locals whose values stay in the memory that they were loaded from.
+-- Locals of a function with no generic parameters that share the bytes of their homes.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
-from Rattle.layout.specs.Types.Layouts use Layouts
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Label
 from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
-from Rattle.layout.specs.Types.Shape use Shape
 from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs, address
-from Rattle.mid.types use Addr
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Activation use setting as setting_of
-from Rattle.o3_tracking.specs.Admitting use IsFree, is_closed, place_is_closed
-from Rattle.o3_tracking.specs.Assigning use Assigns, IsAssembly, IsInField, Offers, Takes
-from Rattle.o3_tracking.specs.Homes use IsImage, pointed
-from Rattle.o3_tracking.specs.Known use IsSettled, Known, Run, Scope, base, lending, size_of, types
-from Rattle.o3_tracking.specs.Shared.Delivering use Delivers
-from Rattle.o3_tracking.specs.Shared.Loans use AreOfOthers, Loan, Loans, memory
-from Rattle.o3_tracking.specs.Shared.Open use FindsSource, HasSource, own_loan
-from Rattle.o3_tracking.specs.Shared.Overwriting use HasWritten, IsKept, Overwrites, Store
-from Rattle.o3_tracking.specs.Shared.Spots use memory_loan
-from Rattle.o3_tracking.specs.Statements use Passes, leaving, run_reserved
-from Rattle.to_mid.specs.Internal.Asking use AsksMore
-from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Places.Relaying use then_stored
-from Rattle.to_mid.specs.Internal.Places.Tags use tag_at
+from Rattle.mid.types use Base, Inst, Operand as Word, Reg-Type as Reg
+from Rattle.mir.specs.Meaning use operand_of, place_of, ty_of
+from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
+from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.o3_tracking.specs.Homes use is_overlaid, shared, unread
+from Rattle.o3_tracking.specs.Known use
+    IsInCallers, Run, base, is_home_of, is_spot_of, result_room, size_of, types
+from Rattle.o3_tracking.specs.Shared.Borrowing use Lends
+from Rattle.o3_tracking.specs.Shared.Loans use Loan, Loans
+from Rattle.o3_tracking.specs.Shared.Open use own_loan
+from Rattle.to_mid.specs.Internal.Code use Binds, Fragment, Instructions
+from Rattle.to_mid.specs.Internal.Control.Lending use IsLending
+from Rattle.to_mid.specs.Internal.Locals use at_base
+from Rattle.to_mid.specs.Internal.Operands use HasShape
+from Rattle.to_mid.specs.Internal.Places use offset_of
+from Rattle.to_mid.specs.Internal.Places.Relaying use wrapped
+from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of
 from Rattle.to_mid.specs.Internal.Slots use
-    Fixed, IsReady, fixed, is_lent_in, is_shared_in, mirror_in, setting
-from Rattle.to_mid.specs.Internal.Statements use Achieves, MayWrite, owned_in, scope_of
-from Rattle.to_mid.types use function-Lowering as Lowering, value-Value as Value
-from Rattle.wide_run.specs.Run use Bytes
-from RattleDenotation.Context use has_type
-from RattleDenotation.Denotation use Flow, run_body
-from RattleDenotation.Expressions use Locals
-from RattleDenotation.Operations use Call, Op
-from RattleFunction.Agreement use IsWellFormed
-use RattleLanguage.Bytes as Image
-from RattleLanguage.Options use is_some
+    Fixed, cedes_in, fixed, is_area, is_bare_in, is_below, is_hidden_in, is_lent_in, is_shared_in,
+    is_special_in, is_unread, is_writable
+from Rattle.to_mid.specs.Internal.Statements use loans_in, origin, owned_in
+from Rattle.to_mid.types use
+    function-Lowering as Lowering, place-pieces-Zone as Zone, shared-spots-Spot as Spot,
+    shared-spots-relay-Around as Around, value-Source as Source, value-Value as Value
+from Rattle.x64_refinement.specs.Convention use by_address, padded
+from RattleLanguage.Bytes use end_of
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete
-use RattleLanguage.Value as Values
-from RattleMachine.Thread use Computation
 from RattleTables.Table use IsIn
-from RattleTrees.Node use ◌⊕◌
-from RattleTrees.Tree use Tree
 from native.List use get_elem?
-from std.Bool use Bool, false, true
-from std.List use List, [], map
+from std.Bool use Bool, false, true, ◌||◌
+from std.List use List, [], map, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use none, some, some as Some
+from std.Option use Option as prelude-Option, none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
--- This holds of a call, however a statement sees its spots.
-pub record IsLending (it : Run) (basis : Fixed) : Type 0 where
+pub record IsSpot (basis : Fixed) (spot : Spot) : Type 0 where
+  pub home : Value
+  pub has_home : get_elem? basis.homes spot.local ≡ some home
+  pub is_at : home.source ≡ Source.Memory (at_base spot.base spot.start)
+  pub has_size : home.size ≡ spot.size
+  pub is_inside : is_below basis.zone.end (at_base spot.base spot.start) ≡ true
+
+abbrev pub start_of : Run → Spot → ℕ
+start_of it spot = origin it spot.base + spot.start
+
+abbrev pub LiesAt : Run → Zone → Base → (offset room : ℕ) → Type 0
+LiesAt it _ Base.Area offset room = offset + room ≤ it.call.scene.area
+LiesAt it zone (Base.Reg register) offset room =
+    let start = it.pin register.id + offset in
+    (it.plan.is_pinned register.id ≡ true)
+    × IsInCallers it start room
+    × (is_writable zone (Base.Reg register) ≡ true
+        → (it.result_passing ≡ by_address)
+          × (((result_room it).start ≤ start) × (start + room ≤ end_of (result_room it))))
+
+abbrev pub Anchors : Fixed → Fragment
+Anchors basis graph from to =
+    ((basis.zone.room ≡ 0) × (from ≡ to))
+    ⊎ ((result : Reg) × (basis.result_address ≡ Some result)
+        × Instructions [ Inst.Move basis.zone.anchor (Word.Reg result) ] graph from to)
+
+abbrev pub Starts : Label → Fixed → Fragment
+Starts start basis graph from to =
+    (first : Code) × Binds start graph from first × Anchors basis graph first to
+
+pub record Overlays (it : Run) (basis : Fixed) : Type 0 where
   pub has_types : map ty_of basis.types ≡ types it
-  pub are_pointed :
-      (local : ℕ) → is_lent_in basis local ≡ true → it.plan.home local ≡ pointed local none
-  pub have_sizes : (local : ℕ) (home : Value)
-      → is_lent_in basis local ≡ true
-      → get_elem? basis.homes local ≡ some home
-      → home.size ≡ size_of it local
-  pub has_mirrors : (local : ℕ) → it.plan.mirrors local ≡ mirror_in basis local
+  pub are_open : (local : ℕ)
+      → is_shared_in basis local ≡ false
+      → it.plan.is_open local ≡ is_unread basis local || is_special_in basis local
+  pub is_lending : IsLending it basis
+  pub cedes : (pointer : ℕ) → it.plan.cedes pointer ≡ cedes_in basis pointer
+  pub have_no_home : (local : ℕ)
+      → is_shared_in basis local ≡ false
+      → is_hidden_in basis local ≡ true
+      → it.plan.home local ≡ unread
+  pub are_plain :
+      (local : ℕ) → is_shared_in basis local ≡ false → is_overlaid (it.plan.home local) ≡ false
+  pub are_spots : (spot : Spot)
+      → IsSpot basis spot
+      → (it.plan.home spot.local ≡ shared (start_of it spot))
+        × ((spot.size ≡ size_of it spot.local) × (16 < spot.size))
+        × LiesAt it basis.zone spot.base spot.start (padded spot.size)
+  pub are_apart : (local other address : ℕ)
+      → is_spot_of it local address ≡ true
+      → ¬ (is_home_of it other address ≡ true)
 
--- Loans of memory, and those of the spare locals that a view lets pass.
-abbrev pub IsCarried : Fixed → (is_passed : ℕ → Bool) → Loan → Type 0
-IsCarried basis is_passed loan =
-    ((loan ≡ memory_loan loan.local) × (is_lent_in basis loan.local ≡ true))
-    ⊎ ((loan ≡ own_loan loan.local)
-        × (is_shared_in basis loan.local ≡ true)
-        × (is_passed loan.local ≡ true))
+abbrev pub AreSpotted : Fixed → Loans → Type 0
+AreSpotted basis loans =
+    (loan : Loan)
+    → IsIn loan loans
+    → (loan ≡ own_loan loan.local) × (is_shared_in basis loan.local ≡ true)
 
-abbrev pub AreCarried : Fixed → (is_passed : ℕ → Bool) → Loans → Type 0
-AreCarried basis is_passed loans = (loan : Loan) → IsIn loan loans → IsCarried basis is_passed loan
+-- The code can't read these locals.
+abbrev pub AreGone : Lowering → (is_gone : ℕ → Bool) → Type 0
+AreGone pass is_gone =
+    (local : ℕ)
+    → is_gone local ≡ true
+    → ((is_shared_in (fixed pass) local ≡ true)
+        × ((loan : Loan) → IsIn loan (loans_of pass.loans) → ¬ (loan.local ≡ local)))
+      ⊎ ((is_shared_in (fixed pass) local ≡ false)
+          × (is_unread (fixed pass) local || is_special_in (fixed pass) local ≡ true))
 
--- The code runs with these loans of memory, which the pass holds apart.
-abbrev pub RunsLent :
-    (old new : Lowering) (before after : Loans) (Admits : Run → Type 0)
-    (run : Run → Locals → Tree (Op ⊕ Call) Flow)
-    → Type 1
-RunsLent old new before after Admits run =
-    IsReady old
-    → (is_passed : ℕ → Bool) → AreCarried (fixed old) is_passed before
-    → (AreCarried (fixed old) is_passed after × AsksMore old new)
-      × Achieves old new λ it _ from to.
-        IsLending it (fixed old)
-        → Admits it
-        → Passes it (lending (scope_of old) before) [] (leaving after []) (run it) from to
+abbrev pub named_in : prelude-Option Spot → ℕ
+named_in (Some spot) = suc spot.local
+named_in None = 0
 
--- What the view has to give a statement that names such a local.
-abbrev pub IsUsable : Fixed → Mir.Statement → Run → Type 0
-IsUsable _ (Mir.assign _ (Mir.load place)) it = place_is_closed it.plan.is_open place ≡ true
-IsUsable basis (Mir.assign local _) it = (is_lent_in basis local ≡ true) ⊎ IsFree it local
-IsUsable _ (Mir.store place _) it = place_is_closed it.plan.is_open place ≡ true
-IsUsable _ _ _ = ⊥
+abbrev pub LendsSpot : (old new : Loans) → prelude-Option Spot → Type 0
+LendsSpot old new (Some spot) = Lends old new (own_loan spot.local)
+LendsSpot old new None = new ≡ old
 
-abbrev pub UsesLent : (old new : Lowering) (before after : Loans) → Mir.Statement → Type 1
-UsesLent old new before after statement =
-    MayWrite old statement
-    → RunsLent old new before after (IsUsable (fixed old) statement) λ it. run_reserved it statement
+abbrev pub IsBypassed : Lowering → (local : ℕ) → Type 0
+IsBypassed pass local =
+    (is_lent_in (fixed pass) local ≡ true) × (is_bare_in (fixed pass) local ≡ true)
 
-pub record MayBuild (local lent : ℕ) (sources : List Mir.Operand) (place : Mir.Place) (it : Run)
-    : Type 0 where
-  pub is_idle : it.plan.home local ≡ pointed local none
-  pub finds : place_is_closed it.plan.is_open place ≡ true
-  pub reads : (index : ℕ) (source : Mir.Operand)
-      → get_elem? sources index ≡ some source
-      → ¬ (index ≡ lent)
-      → is_closed it.plan.is_open source ≡ true
+-- The next statement stores the local there, and the code takes both together.
+abbrev pub IsRelayed :
+    Lowering → (local : ℕ) (rest later : Mir.Body) → prelude-Option Place → Type 0
+IsRelayed pass local rest later (Some place) =
+    (rest ≡ Mir.◌⨾◌ (Mir.store (place_of place) (Mir.copy local)) later) × IsBypassed pass local
+IsRelayed _ _ rest later None = later ≡ rest
 
--- A value is built where the next statement stores it, and the field at this index is lent.
-abbrev pub BuildsLent : (old new : Lowering) (before after : Loans) (local variant lent : ℕ)
-    → List Mir.Operand
-    → Mir.Place
-    → Type 1
-BuildsLent old new before after local variant lent sources place =
-    (stated : Mir.Ty)
-    → (owned_in old.owned local ≡ none) × AreOfOthers before local
-    → RunsLent old new before after (MayBuild local lent sources place) λ it.
-      run_body it.context (types it)
-        (then_stored local (Mir.construct stated variant sources) place)
+-- The next statement builds a value around the local, and the third stores that.
+abbrev pub IsWrapped :
+    Lowering → (local : ℕ) (rest later : Mir.Body) → prelude-Option Around → Type 0
+IsWrapped pass local rest later (Some it) =
+    (rest ≡ Mir.◌⨾◌ (Mir.assign it.local (wrapped local (ty_of it.ty) it.variant))
+        (Mir.◌⨾◌ (Mir.store (place_of it.place) (Mir.copy it.local)) later))
+    × (IsBypassed pass local × IsBypassed pass it.local)
+    × (owned_in pass.owned it.local ≡ none)
+IsWrapped _ _ rest later None = later ≡ rest
 
--- ## The pieces of such code
+-- ## What a statement writes over
 
-abbrev pub Lends :
-    (old new : Lowering) (before after : Loans) (Done : Run → (from to : Code) → Type 1) → Type 1
-Lends old new before after Done =
-    (setting new ≡ setting old)
-    × (IsReady old
-        → (is_passed : ℕ → Bool) → AreCarried (fixed old) is_passed before
-        → AreCarried (fixed old) is_passed after
-          × Achieves old new λ it _ from to. IsLending it (fixed old) → Done it from to)
+abbrev pub IsBeside : (target other : Spot) → Type 0
+IsBeside target other =
+    ¬ (is_area target.base ≡ is_area other.base)
+    ⊎ ((other.base ≡ target.base)
+        × ((other.start + other.size ≤ target.start)
+            ⊎ (target.start + padded target.size ≤ other.start)))
 
-abbrev pub TakesThere : (old new : Lowering) (before after : Loans) (local : ℕ) → Addr → Type 1
-TakesThere old new before after local place = Lends old new before after λ it from to.
-    (is_lent_in (fixed old) local ≡ true) ⊎ IsFree it local
-    → (scope : Scope) → scope.loans ≡ before
-    → scope.owned local ≡ none
-    → Takes it scope (taken_by old.out) from to (memory_loan local) place after
+abbrev pub AreApart : (first second : Spot) → Type 0
+AreApart first second = IsBeside first second × IsBeside second first
 
-abbrev pub FindsLent : (old new : Lowering) (lent : Loans) (local : ℕ) → Addr → Type 1
-FindsLent old new lent local result =
-    Lends old new lent lent
-      λ it from to. FindsSource it (taken_by old.out) from to lent (memory_loan local) result
+abbrev pub IsNamed : List Operand → (local : ℕ) → Type 0
+IsNamed fields local = (index : ℕ) × (get_elem? fields index ≡ some (Operand.Copy local))
 
--- The local takes what lies so far into the source.
-abbrev pub TakesPart :
-    (old new : Lowering) (before after : Loans) (local source offset : ℕ) → Type 1
-TakesPart old new before after local source offset = Lends old new before after λ it from to.
-    (is_lent_in (fixed old) local ≡ true) ⊎ IsFree it local
-    → (scope : Scope) → scope.loans ≡ before
-    → scope.owned local ≡ none
-    → (known : Known) (now : MirState) (tree : Computation) (value : Values.Value) (ty : Mir.Ty)
-      (image : Image.Bytes)
-    → IsSettled it scope known now
-    → get_elem? (types it) local ≡ some ty
-    → has_type it.context value ty ≡ true
-    → IsImage it.context.declarations value image
-    → is_some (known.locals source) ≡ true
-    → ((start : ℕ) (later : MirState) (any_bytes : Bytes)
-        → HasSource it known (memory_loan source) start
-        → IsSettled it scope known later
-        → IsWellFormed (setting_of it.call) later.memory any_bytes
-        → Offers it known later image (size_of it local) memory false (start + offset))
-    → Assigns it scope (taken_by old.out) from to known now tree (λ _ _. Unit) local value after
+mod _ (pass : Lowering) (target : Spot) where
+  -- Writing the target leaves the local's value alone.
+  abbrev pub IsSafe : (local : ℕ) → Type 0
+  IsSafe local =
+      (other : Spot)
+      → IsSpot (fixed pass) other
+      → other.local ≡ local
+      → (local ≡ target.local) ⊎ IsBeside target other
 
-abbrev pub DeliversLent : (old new : Lowering) (lent : Loans) → Addr → (source : ℕ) → Type 1
-DeliversLent old new lent place source =
-    Lends old new lent lent
-      λ it from to. Delivers it (taken_by old.out) from to place memory (Mir.copy source) lent
+  abbrev pub StartsAt : (local start : ℕ) → Type 0
+  StartsAt local start =
+      (other : Spot) × IsSpot (fixed pass) other
+      × (other.local ≡ local)
+      × ¬ (local ≡ target.local)
+      × ((other.base ≡ target.base) × (other.start ≡ start))
 
-abbrev pub HasNoTag : Layouts → ShapeId → (variant : ℕ) → Type 0
-HasNoTag layouts id variant =
-    (shape : Shape) × ((answers_of layouts).get id ≡ Some shape) × (tag_at shape variant ≡ none)
+  abbrev pub AreFieldsAt : ShapeId → (variant first : ℕ) → List Operand → Type 0
+  AreFieldsAt shape variant first fields =
+      (index local : ℕ)
+      → get_elem? fields index ≡ some (Operand.Copy local)
+      → IsSafe local
+        ⊎ ((offset : ℕ) × (offset_of pass.layouts.now shape variant (first + index) ≡ some offset)
+            × StartsAt local (target.start + offset))
 
--- MIR has stored a value, and the code writes these fields of it.
-abbrev pub FillsIn : (old new : Lowering)
-    → ShapeId
-    → (variant : ℕ) (whole : Addr) → List Mir.Operand
-    → (Chosen : (index : ℕ) → Type 0) → Type 1
-FillsIn old new shape variant whole sources Chosen =
-    (setting new ≡ setting old)
-    × (IsReady old
-        → Achieves old new λ it _ from to.
-          (stored : Store it) (target : ℕ) (ty : Concrete) (Kept : Regs → Type 0)
-          (WasDone : ℕ → Type 0)
-          → StandsFor old.layouts.now it.context.declarations shape ty
-          → ((index : ℕ) (source : Mir.Operand)
-              → get_elem? sources index ≡ some source
-              → Chosen index
-              → is_closed it.plan.is_open source ≡ true)
-          → ((regs : Regs) → Kept regs → address (base it) regs whole ≡ stored.start)
-          → IsKept stored (taken_by old.out) Kept
-          → stored.size ≡ size_of it target
-          → IsAssembly it stored.known target stored.whole ty variant sources
-          → Overwrites stored Kept (taken_by old.out) from to (HasWritten stored Kept WasDone) λ at.
-            WasDone at ⊎ IsInField it stored.known target stored.whole ty variant sources Chosen at)
+  -- Each of these loans is of a safe local, or of a field.
+  abbrev pub AreSafe : List Operand → (kept : Loans) → Type 0
+  AreSafe fields kept =
+      (loan : Loan) → IsIn loan kept → IsSafe loan.local ⊎ IsNamed fields loan.local
+
+  pub data Spares (statement : Mir.Statement) (kept : Loans) : Type 0 where
+    beside : AreSafe [] kept → Spares statement kept
+    copied : (source : ℕ)
+        → statement ≡ Mir.assign target.local (Mir.operand (Mir.copy source))
+        → StartsAt source target.start
+        → Spares statement kept
+    extracted : (source variant index offset start : ℕ) (shape : ShapeId)
+        → statement ≡ Mir.assign target.local (Mir.extract (Mir.copy source) variant index)
+        → HasShape pass (Operand.Copy source) shape
+        → offset_of pass.layouts.now shape variant index ≡ some offset
+        → StartsAt source start × (target.start ≡ start + offset)
+        → Spares statement kept
+    built : (ty : Mir.Ty) (variant : ℕ) (fields : List Operand) (shape : ShapeId)
+        → statement ≡ Mir.assign target.local (Mir.construct ty variant (map operand_of fields))
+        → HasShape pass (Operand.Copy target.local) shape
+        → AreFieldsAt shape variant 0 fields
+        → AreSafe fields kept
+        → Spares statement kept
+
+-- ## A field that stays where it is
+
+abbrev pub LiesInside : (part whole : Spot) (offset : ℕ) → Type 0
+LiesInside part whole offset =
+    (part.base ≡ whole.base)
+    × (part.start ≡ whole.start + offset)
+    × (offset + padded part.size ≤ padded whole.size)
+
+-- The statement gives the local a field of a value that is in its spot, around the local's.
+pub record IsCut (pass : Lowering) (statement : Mir.Statement) (local : ℕ) : Type 0 where
+  pub part : Spot
+  pub whole : Spot
+  pub variant : ℕ
+  pub index : ℕ
+  pub offset : ℕ
+  pub shape : ShapeId
+  pub is_it : statement ≡ Mir.assign local (Mir.extract (Mir.copy whole.local) variant index)
+  pub has_shape : HasShape pass (Operand.Copy whole.local) shape
+  pub has_offset : offset_of pass.layouts.now shape variant index ≡ some offset
+  pub are_spots : (IsSpot (fixed pass) part × (part.local ≡ local)) × IsSpot (fixed pass) whole
+  pub lies : LiesInside part whole offset
+  pub is_held : IsIn (own_loan whole.local) (loans_in pass)

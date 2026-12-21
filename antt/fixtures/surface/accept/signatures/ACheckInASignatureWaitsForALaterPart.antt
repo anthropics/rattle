@@ -1,78 +1,49 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A look-up or a check in one part of a signature waits for a later part (docs/elaborator/s4 §4.5).
+-- A constructor where no type is expected states its own type: `el (_ × _) _` is checked against `El ?A ?a`. The index `?A` is solved by `?0 × ?1`, which still
+-- holds open blanks, so the check of its universe is put off, and the comparison of the constructor's target type with the stated type answers that it
+-- waits. In a declared type no run of check is in progress to stand for the term. So there the rule has a run of its own
+-- (docs/elaborator/s5-metavariables.md §5.3, "A rule fits a term in hand"). Each declaration below that has such a
+-- constructor in a declared type (all after `body` but `Over`) guards against antt's own error, "a comparison waits, and no run of check is in progress to stand
+-- for its term". In each, what follows the constructor decides the blanks.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-record Mem (γ : Type 0) : Type 1 where
-  holds : ℕ → γ → Type 0
+data El : (A : Type 0) → A → Type 1 where
+  el : (A : Type 0) (a : A) → El A a
 
-infix 50 ◌∈◌
-abbrev ◌∈◌ : {γ : Type 0} ⦃i : Mem γ⦄ → ℕ → γ → Type 0
-◌∈◌ ⦃i⦄ a s = i.holds a s
+data Ix {ℓ} : Type ℓ → Type (ℓ + 1) where
+  ix : (A : Type ℓ) → A → Ix A
 
-record Bag : Type 0 where
-  size : ℕ
+-- the same two `let`s in a body, where the definition's check is in progress: admitted before too
+body : ℕ
+body = let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in zero
 
-instance abbrev bag_mem : Mem Bag
-bag_mem = record { holds = λ a s. Id ℕ a s.size }
+signature : let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ
+signature = zero
 
-Big : Bag → Type 0
-Big s = Id ℕ s.size s.size
+atALevel : let v = ix (_ → _) (λ x. x) in let w : Ix (ℕ → ℕ) = v in ℕ
+atALevel = zero
 
-look_up : (s : _) → zero ∈ s → Big s → Big s
-look_up _ _ h = h
+underABinder : (n : ℕ) → let v = el (_ × _) _ in let w : El (ℕ × ℕ) (n , zero) = v in ℕ
+underABinder n = n
 
-Fixes : (ℕ → ℕ) → Type 0
-Fixes f = Id ℕ (f zero) zero
+data Field : Type 1 where
+  field : (let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ) → Field
 
-application : (f : _) → Id ℕ (f zero) zero → Fixes f → Fixes f
-application _ _ h = h
+record Rec : Type 0 where
+  r : let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ
 
--- What a part needs at once is still tried at once: at the end of a `let`, and where a blank is found under an eliminator.
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+abbrev Over : (x : ℕ × ℕ) → El (ℕ × ℕ) x → Type 0
+Over x e = ℕ
 
-record Tagged (A : Type 0) : Type 0 where
-  mark : ℕ
+asAnArgument : let w = el (_ × _) _ in Over (zero , zero) w
+asAnArgument = zero
 
-instance abbrev of_nat : Tagged ℕ
-of_nat = record { mark = 1 }
-
-abbrev mark_beside : {A : Type 0} ⦃t : Tagged A⦄ → List A → A → ℕ
-mark_beside ⦃t⦄ _ _ = t.mark
-
-abbrev G : ℕ → Type 1
-G zero = Type 0 × Type 0
-G (suc n) = ℕ → Type 0
-
-after_a_let : (p : let f = mark_beside nil in G (f zero)) → p zero → ℕ
-after_a_let _ _ = zero
-
-abbrev length : List ℕ → ℕ
-length nil = zero
-length (cons x xs) = suc (length xs)
-
-data Tag (A : Type 0) (a : A) : Type 0 where
-  tag : Tag A a
-
-compared : {l : List ℕ} → Tag (List ℕ) l → Tag ℕ (length l) → ℕ
-compared _ _ = zero
-
-instance abbrev of_tag : {l : List ℕ} → Tagged (Tag (List ℕ) l)
-of_tag = record { mark = 1 }
-
-abbrev mark_of : {A : Type 0} ⦃t : Tagged A⦄ → A → ℕ
-mark_of ⦃t⦄ _ = t.mark
-
-abbrev second : ℕ → ℕ → ℕ
-second _ b = b
-
-under_an_eliminator :
-    (xs : List ℕ) (t : Tag ℕ (length xs)) (w : Tag (List ℕ) _)
-    (p : G (second (compared w t) (mark_of w)))
-    → Id (Tag (List ℕ) xs) w w → p zero → ℕ
-under_an_eliminator _ _ _ _ _ _ = zero
+inAWhere : ℕ
+inAWhere = go
+  where
+    go : let v = el (_ × _) _ in let w : El (ℕ × ℕ) (zero , zero) = v in ℕ
+    go = zero

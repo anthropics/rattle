@@ -1,21 +1,10 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Stored
-pub mod Steps
-pub mod Render
-pub mod Exports
-pub mod Disk
-pub mod Arguments
-pub from Rattle.cli.crate.invariants.Arguments {𝓁} use arguments-impl-Arguments-a-parse
-pub from Rattle.cli.crate.invariants.Disk {𝓁} use disk-write_executable
-pub from Rattle.cli.crate.invariants.Exports {𝓁} use
-    exports-neighbors, exports-read_chosen, exports-read_directory
-pub from Rattle.cli.crate.invariants.Render {𝓁} use render-error, render-printable
-pub from Rattle.cli.crate.invariants.Steps {𝓁} use
-    steps-check_ids, steps-open_objects, steps-read_interfaces, steps-read_objects
-pub from Rattle.cli.crate.invariants.Stored {𝓁} use
-    stored-impl-ObjectFile-load, stored-impl-ObjectFile-load_imports,
-    stored-impl-ObjectFile-load_some, stored-impl-ObjectFile-open, stored-load_crossings,
-    stored-load_reached, stored-neighbors
+from RattleGenerated.Prelude use ThisTarget
+mod Arguments {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.cli.crate.given {𝓁} as goal
+
+abbrev pub arguments-impl-Arguments-a-parse : goal.arguments-impl-Arguments-a-parse-given {0}
+arguments-impl-Arguments-a-parse = record { loop-words = λ now. Unit }

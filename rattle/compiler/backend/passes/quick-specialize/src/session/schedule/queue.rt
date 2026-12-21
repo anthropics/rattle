@@ -1,255 +1,301 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The work that is left, which all the threads share.
-//!
-//! A thread takes a few items at a time. Once none is left, it waits for a busy thread to find more,
-//! to give back the rest of its turn, or to show the way to the instances that wait there.
+//! One thread's part of the walk.
 
-ghost { from Rattle.specializer.specs.Waiting use MayWait, lock_level };
-
+use super::progress::Progress;
+use super::queue::{Queue, Task, Trail};
 use base::ItemId;
-use limits::{SPECIALIZED_ITEMS_PER_TASK, SPECIALIZED_PER_RUN};
 use std::collections::VecDeque;
-use std::sync::atomic::AtomicU32;
-use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Condvar, Leveled, Mutex};
 
-/// The way from a function to instances that wait. Its code depends only on what it reaches, so any
-/// thread can follow it.
-#[derive(Clone, Drop)]
-pub struct Trail {
-    pub(crate) function: ItemId,
-    /// How many callees the function had looked at.
-    pub(crate) explored: u32,
-    /// How many threads have been let in, and how many of those are still to come. One that knows
-    /// the function repeats little, and needs no room.
-    pub(crate) followers: u32,
-    pub(crate) room: u32,
-    /// Each is called by the function, or by one before it.
-    pub(crate) instances: Vec<ItemId>,
+/// Exploring this many takes longer than asking whether to keep an item.
+const CALLEES_PER_QUESTION: u32 = 32;
+
+/// What became of an instance that waited.
+#[derive(Clone, Copy)]
+pub enum Taken {
+    /// It was made, and this many others waited before its callees.
+    Made(ItemId, u32),
+    /// It is another thread's, and was set aside.
+    Left,
+}
+
+/// Makes code, with a session of its own. Each method that makes some adds to `found` the items that
+/// it names and no thread had claimed.
+pub trait Visitor<level l>
+where
+    l >= 1,
+    logic l
+{
+    type Item: Copy;
+
+    /// What each step keeps true.
+    ghost leads: { Self → Self → Type 1 };
+
+    fn id(item: Self::Item) -> ItemId;
+
+    fn visit(&mut self, item: Self::Item, found: &mut Vec<Self::Item>)
+        ensures { leads self.old self.new };
+
+    /// Makes up to `most` of the waiting instances and of these items, a stage at a time. Says
+    /// whether it took any. What is left goes through the other methods.
+    #[never_panics]
+    fn make_run(
+        &mut self,
+        _turn: &mut VecDeque<Self::Item>,
+        _most: usize,
+        _found: &mut Vec<Self::Item>,
+    ) -> bool
+        ensures { leads self.old self.new }
+    {
+        false
+    }
+
+    /// `None` if no instance waits, or after a failure.
+    fn take_instance(&mut self, found: &mut Vec<Self::Item>) -> Option<Taken>
+        ensures { leads self.old self.new };
+
+    /// Another thread makes this function's code. This only queues the instances that it calls.
+    fn pass_function(&mut self, id: ItemId)
+        ensures { leads self.old self.new };
+
+    /// The same for an instance, if it was set aside.
+    fn pass_instance(&mut self, id: ItemId)
+        ensures { leads self.old self.new };
+
+    /// How many instances wait.
+    fn waiting(&self) -> u32;
+
+    /// How many callees its session has looked at.
+    fn explored(&self) -> u32;
+
+    /// Whether many of those are below this item, so that it had better stay with this thread.
+    #[never_panics]
+    fn has_explored(&self, _id: ItemId) -> bool {
+        false
+    }
+
+    fn has_failed(&self) -> bool;
+
+    ghost stays: { (it : Self) → leads it it };
+
+    ghost chains: { (a b c : Self) → leads a b → leads b c → leads a c };
+}
+
+/// Does this task and further ones, until no thread has anything left or the visitor fails.
+#[never_panics]
+pub fn take_tasks<level l, W: Visitor<l>>(
+    visitor: &mut W,
+    first: Task<W::Item>,
+    queue: &Queue<W::Item>,
+)
+where
+    l >= 1,
+    logic l
+    ensures { W-Visitor.leads visitor.old visitor.new }
+{
+    let mut thread = Thread {
+        queue,
+        progress: Progress::new(),
+        found: Vec::new(),
+        kept: Vec::new(),
+        questions: 0,
+    };
+    let mut next = Some(first);
+    while let Some(task) = next {
+        thread.run(visitor, task);
+        if visitor.has_failed() {
+            return drop(queue.give_up());
+        }
+        queue.add(&mut thread.found);
+        next = queue.next(thread.progress.function());
+    }
 }
 
 #[derive(Drop)]
-pub enum Task<T> {
-    Visit(VecDeque<T>),
-    Follow(Trail),
+struct Thread<'q, T> {
+    queue: &'q Queue<T>,
+    progress: Progress,
+    /// The items that it is yet to add to the queue.
+    found: Vec<T>,
+    /// Those that it found and makes itself, before any instance.
+    kept: Vec<T>,
+    /// How often it may still ask which to keep. Exploring pays for that, so a long chain moves on.
+    questions: u32,
 }
 
-#[derive(Drop)]
-pub struct Queue<T> {
-    threads: usize,
-    pending: Mutex<Pending<T>, Leveled>,
-    changed: Condvar,
-    /// How many threads wait. Busy ones read it often, so it has no lock.
-    idle: AtomicU32,
-    ghost has_level: { pending ≡ lock_level },
-}
-
-#[derive(Drop)]
-struct Pending<T> {
-    /// Going breadth first gives more threads work sooner.
-    items: VecDeque<T>,
-    busy: usize,
-    trail: Option<Trail>,
-    /// How many trails have been shown. An older one than a thread waited for is probably used up.
-    shown: u64,
-}
-
-impl<T: Copy> Queue<T> {
+impl<'q, T: Copy> Thread<'q, T> {
     #[never_panics]
-    pub fn new(roots: Vec<T>, threads: usize) -> Self {
-        let pending = Pending {
-            items: VecDeque::from(roots),
-            busy: 0,
-            trail: None,
-            shown: 0,
-        };
-        Queue {
-            threads,
-            pending: Mutex::with_level(pending),
-            changed: Condvar::new(),
-            idle: AtomicU32::new(0),
-        }
-    }
-
-    /// A thread's first task, which it passes to `take_tasks`. It may get none.
-    #[never_panics]
-    pub fn enter(&self) -> Option<Task<T>> {
-        self.pending.lock().enter();
-        self.next(None)
-    }
-
-    /// `None` once no thread has anything left to do. The caller worked on `known` last.
-    #[never_panics]
-    pub(crate) fn next(&self, known: Option<ItemId>) -> Option<Task<T>> {
-        let mut pending = self.pending.lock();
-        if !pending.items.is_empty() {
-            return Some(Task::Visit(pending.take_turn(self.threads)));
-        }
-
-        let seen = pending.shown;
-        pending.leave();
-        self.idle.fetch_add(1, Relaxed);
-        let mut is_busy = pending.busy > 0;
-        let mut listener = self.changed.listen();
-        pending.unlock();
-
-        while is_busy {
-            listener.wait();
-
-            let mut pending = self.pending.lock();
-            let task = pending.take_task(self.threads, seen, known);
-            if task.is_some() {
-                pending.enter();
-                self.idle.fetch_sub(1, Relaxed);
-                return task;
-            }
-            is_busy = pending.busy > 0;
-            listener = self.changed.listen();
-            pending.unlock();
-        }
-
-        self.changed.notify_all();
-        None
-    }
-
-    /// Adds items to the turn, and gives the length of a run. `None` with other threads, as no trail
-    /// would lead them to the instances that a run leaves.
-    #[never_panics]
-    pub(crate) fn fill_run(&self, turn: &mut VecDeque<T>) -> Option<usize> {
-        if self.threads > 1 {
-            return None;
-        }
-        self.pending.lock().fill_run(turn);
-        Some(SPECIALIZED_PER_RUN)
-    }
-
-    #[total]
-    pub(crate) fn idle_threads(&self) -> u32 {
-        self.idle.load(Relaxed)
-    }
-
-    #[total]
-    pub(crate) fn has_idle_threads(&self) -> bool {
-        self.idle_threads() > 0
-    }
-
-    #[never_panics]
-    pub(crate) fn add(&self, found: &mut Vec<T>) {
-        if !found.is_empty() {
-            let mut all = VecDeque::from(std::mem::replace(found, Vec::new()));
-            self.pending.lock().add(&mut all);
-            self.changed.notify_all();
-        }
-    }
-
-    #[never_panics]
-    pub(crate) fn give_back(&self, turn: &mut VecDeque<T>) {
-        if !turn.is_empty() {
-            self.pending.lock().take_back(turn);
-            self.changed.notify_all();
-        }
-    }
-
-    pub(crate) fn show(&self, trail: Trail)
-        total_if { MayWait this-call.lock_limit }
-        panics_only_if { ⊥ }
+    fn run<level l, W: Visitor<l, Item = T>>(&mut self, visitor: &mut W, task: Task<T>)
+    where
+        l >= 1,
+        logic l
+        ensures { W-Visitor.leads visitor.old visitor.new }
     {
-        self.pending.lock().show(trail);
-        self.changed.notify_all();
-    }
-
-    /// The caller has failed. The others finish what they have started.
-    pub(crate) fn give_up(&self) -> VecDeque<T>
-        total_if { MayWait this-call.lock_limit }
-        panics_only_if { ⊥ }
-    {
-        let left = self.pending.lock().give_up();
-        self.changed.notify_all();
-        left
-    }
-}
-
-impl<T> Pending<T> {
-    #[total]
-    fn enter(&mut self) {
-        self.busy = self.busy.saturating_add(1);
-    }
-
-    #[total]
-    fn leave(&mut self) {
-        self.busy = self.busy.saturating_sub(1);
-    }
-
-    /// Half of a thread's share, so that the threads finish at about the same time. Neighbors
-    /// mostly call the same functions.
-    #[total]
-    fn take_turn(&mut self, threads: usize) -> VecDeque<T>
-        ensures { result ++ self.new.items ≡ self.old.items }
-    {
-        let share = self.items.len() / threads.max(1) / 2;
-        let mut turn = VecDeque::new();
-        for _index in 0..share.min(SPECIALIZED_ITEMS_PER_TASK).max(1) {
-            if let Some(item) = self.items.pop_front() {
-                turn.push_back(item);
+        match task {
+            Task::Visit(mut turn) => self.visit_all(visitor, &mut turn),
+            Task::Follow(trail) => {
+                self.follow(visitor, &trail);
+                self.visit_each(visitor, &mut VecDeque::new());
             }
         }
-        turn
     }
 
-    #[total]
-    fn fill_run(&mut self, turn: &mut VecDeque<T>) {
-        for _ in turn.len()..SPECIALIZED_PER_RUN {
-            let Some(item) = self.items.pop_front() else {
-                break
-            };
+    #[never_panics]
+    fn visit_all<level l, W: Visitor<l, Item = T>>(
+        &mut self,
+        visitor: &mut W,
+        turn: &mut VecDeque<T>,
+    )
+    where
+        l >= 1,
+        logic l
+        ensures { W-Visitor.leads visitor.old visitor.new }
+    {
+        self.make_runs(visitor, turn);
+        self.visit_each(visitor, turn);
+    }
+
+    #[never_panics]
+    fn visit_each<level l, W: Visitor<l, Item = T>>(
+        &mut self,
+        visitor: &mut W,
+        turn: &mut VecDeque<T>,
+    )
+    where
+        l >= 1,
+        logic l
+        ensures { W-Visitor.leads visitor.old visitor.new }
+    {
+        while !visitor.has_failed()
+            && let Some(item) = self.next_item(turn)
+        {
+            let before = visitor.explored();
+            visitor.visit(item, &mut self.found);
+            let explored = visitor.explored().saturating_sub(before);
+            self.questions = self
+                .questions
+                .saturating_add(explored / CALLEES_PER_QUESTION);
+            self.progress
+                .start(W::id(item), explored, 0, visitor.waiting());
+            if self.queue.has_idle_threads() {
+                self.queue.give_back(turn);
+                self.hand_over(&*visitor);
+            }
+            self.take_instances(visitor);
+            self.keep_found(&*visitor, turn);
+        }
+    }
+
+    /// If it is the only thread.
+    #[never_panics]
+    fn make_runs<level l, W: Visitor<l, Item = T>>(
+        &mut self,
+        visitor: &mut W,
+        turn: &mut VecDeque<T>,
+    )
+    where
+        l >= 1,
+        logic l
+        ensures { W-Visitor.leads visitor.old visitor.new }
+    {
+        while let Some(most) = self.queue.fill_run(turn)
+            && visitor.make_run(turn, most, &mut self.found)
+        {
+            self.keep_found(&*visitor, turn);
+        }
+        self.progress.forget();
+        self.take_instances(visitor);
+    }
+
+    /// Its session has looked at them already.
+    #[never_panics]
+    fn keep_found<level l, W: Visitor<l, Item = T>>(&mut self, visitor: &W, turn: &mut VecDeque<T>)
+    where
+        l >= 1,
+        logic l
+    {
+        if self.queue.has_idle_threads() {
+            return self.hand_over(visitor);
+        }
+        while let Some(item) = self.found.pop() {
             turn.push_back(item);
         }
     }
 
-    #[total]
-    fn take_task(&mut self, threads: usize, seen: u64, known: Option<ItemId>) -> Option<Task<T>> {
-        if !self.items.is_empty() {
-            return Some(Task::Visit(self.take_turn(threads)));
+    #[never_panics]
+    fn next_item(&mut self, turn: &mut VecDeque<T>) -> Option<T> {
+        match self.kept.pop() {
+            Some(item) => Some(item),
+            None => turn.pop_front(),
         }
-        if self.shown == seen {
-            return None;
-        }
-        let trail = self.trail.as_mut()?;
-        if known != Some(trail.function) {
-            trail.room = trail.room.checked_sub(1)?;
-        }
-        Some(Task::Follow(trail.clone()))
     }
 
-    #[total]
-    fn add(&mut self, found: &mut VecDeque<T>)
-        ensures added { self.new.items ≡ self.old.items ++ found.old }
-        ensures moved { found.new ≡ [] }
+    /// Gives idle threads what it found, but for what they would have to explore again.
+    #[never_panics]
+    fn hand_over<level l, W: Visitor<l, Item = T>>(&mut self, visitor: &W)
+    where
+        l >= 1,
+        logic l
     {
-        self.items.append(found);
+        let mut others = Vec::new();
+        for &item in &self.found {
+            let asks = self.questions > 0;
+            self.questions = self.questions.saturating_sub(1);
+            if asks && visitor.has_explored(W::id(item)) {
+                self.kept.push(item);
+            } else {
+                others.push(item);
+            }
+        }
+        self.found.clear();
+        self.queue.add(&mut others);
     }
 
-    /// Few items are left while threads are idle.
-    #[total]
-    fn take_back(&mut self, turn: &mut VecDeque<T>)
-        ensures added { self.new.items ≡ turn.old ++ (self.old.items) }
-        ensures moved { turn.new ≡ [] }
+    /// Takes the unclaimed instances nearest to the function first, as they lead to the most work.
+    #[never_panics]
+    fn follow<level l, W: Visitor<l, Item = T>>(&mut self, visitor: &mut W, trail: &Trail)
+    where
+        l >= 1,
+        logic l
+        ensures { W-Visitor.leads visitor.old visitor.new }
     {
-        turn.append(&mut self.items);
-        std::mem::swap(&mut self.items, turn);
+        visitor.pass_function(trail.function);
+        let (explored, followers) = (trail.explored, trail.followers);
+        self.progress
+            .start(trail.function, explored, followers, visitor.waiting());
+        self.take_instances(visitor);
+        for &id in &trail.instances {
+            visitor.pass_instance(id);
+            self.progress.pass(id, visitor.waiting());
+            self.take_instances(visitor);
+        }
     }
 
-    #[total]
-    fn show(&mut self, trail: Trail) {
-        self.trail = Some(trail);
-        self.shown = self.shown.wrapping_add(1);
+    #[never_panics]
+    fn take_instances<level l, W: Visitor<l, Item = T>>(&mut self, visitor: &mut W)
+    where
+        l >= 1,
+        logic l
+        ensures { W-Visitor.leads visitor.old visitor.new }
+    {
+        while self.kept.is_empty()
+            && let Some(taken) = visitor.take_instance(&mut self.found)
+        {
+            if let Taken::Made(id, earlier) = taken {
+                self.progress.enter(id, earlier, visitor.waiting());
+            }
+            if self.queue.has_idle_threads() {
+                self.hand_over(&*visitor);
+                self.share(visitor.waiting());
+            }
+        }
     }
 
-    #[total]
-    fn give_up(&mut self) -> VecDeque<T> {
-        self.leave();
-        std::mem::replace(&mut self.items, VecDeque::new())
+    #[never_panics]
+    fn share(&mut self, waiting: u32) {
+        if let Some(trail) = self.progress.trail(waiting, self.queue.idle_threads()) {
+            self.queue.show(trail);
+        }
     }
 }

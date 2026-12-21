@@ -1,283 +1,166 @@
--- Copyright (c) 2023 Antoine Chambert-Loir and María Inés de Frutos-Fernández. All rights reserved.
+-- Copyright (c) 2026 Weiyi Wang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Chambert-Loir, María Inés de Frutos-Fernández, Eric Wieser, Bhavik Mehta,
---   Yaël Dillies
+-- Authors: Weiyi Wang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Antidiagonal of finitely supported functions as finsets
+-- # Equivalence between `Finset.finsupp_antidiag` and `Sym`
 --
--- This file defines the finset of finitely functions summing to a specific value on a finset. Such
--- finsets should be thought of as the "antidiagonals" in the space of finitely supported functions.
---
--- Precisely, for a commutative monoid `μ` with antidiagonals (see `HasAntidiagonal`),
--- `Finset.finsupp_antidiag s n` is the finset of all finitely supported functions `f : ι →₀ μ` with
--- support contained in `s` and such that the sum of its values equals `n : μ`.
---
--- We define it using `Finset.pi_antidiag s n`, the corresponding antidiagonal in `ι → μ`.
+-- This file collects further results about equivalence and cardinality related to
+-- `Finset.finsupp_antidiag`.
 --
 -- ## Main declarations
---
--- * `Finset.finsupp_antidiag s n`: Finset of all finitely supported functions `f : ι →₀ μ` with
---   support contained in `s` and such that the sum of its values equals `n : μ`.
+-- * `Finset.finsupp_antidiag-Equiv-Subtype`: `Finset.finsupp_antidiag s n` is equivalent to subtype
+--   of `s →₀ μ` whose sum is `n`.
+-- * `Finset.finsupp_antidiag_equiv`: `Finset.finsupp_antidiag s n` is equivalent to `Sym s n` for
+--   natural number `n`.
+-- * `Finset.card-finsupp_antidiag-Nat-eq-choose` and
+--   `Finset.card-finsupp_antidiag-Nat-eq-multichoose`: cardinality formula for
+--   `Finset.finsupp_antidiag s n` for natural number `n`.
 
-from mathlib.Algebra.BigOperators.Finsupp.Basic use map-finsupp_sum
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
-from mathlib.Algebra.Group.Equiv.Defs use
-    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
-    AddEquivClass-add_monoid_hom_class, ◌≃+◌
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_zero
-from mathlib.Algebra.Order.Antidiag.Prod use HasAntidiagonal, antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd
+from mathlib.Algebra.Order.Antidiag.Prod use HasAntidiagonal
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Prod.Prod
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Fintype.Vector use Sym-fintype
+use mathlib.Data.Nat.Choose.Basic.Nat
+from mathlib.Data.Sym.Basic use Sym, Sym-coded
+from mathlib.Instances.Parts.Data use
+    add_monoids, basics, equivs, finsets, finsupps, naturals, orders
 use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Embedding.Basic.Equiv
-use mathlib.Logic.Equiv.Defs.EquivLike
-use mathlib.Logic.Function.Basic.Function
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, by_em, congr_arg₂, decode, enc, in_eq,
-    insert, obtain, obtain₂, or_elim, out_eq, refl, subst, sym, witness₂, ×_mere, Π_coded,
-    Π_encodes, Σ_coded, ∃, ∃_congr, ∅, ∥∥₁_congr, ≡_mere, 𝟘, ↥◌, ◌+◌, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≢ᵖ◌, ◌≤ᵖ◌, ⟦◌⟧
+    Coded, Subtype, ap, dec, in_all, in_eq, logic, refl, via, ℕ, ↔_mp, ↔_mpr, ∀ᵖ, 𝟘, -◌, ↥◌, ◌+◌,
+    ◌-◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Embedding-fun_like-coe, Equiv-equiv_like-coe, EquivLike-to_fun_like, Finset,
-    Finset-coded, Finset-has_empty_collection, Finset-has_insert, Finset-partial_order,
-    Finset-set_like, Finset-set_like-sort, Finsupp-coded, Finsupp-decidable_eq, Finsupp-fun_like,
-    Finsupp-fun_like-coe, Finsupp-has_zero, Injective, Not-decidable, PartialOrder,
-    PartialOrder-to_preorder, Preorder-to_le, SetLike-has_membership, and_iff_right_iff_imp,
-    dite-eq_right, eq-or-ne, ite-eq_left, ite-eq_right, le_trans, mt, ne_of_mem_of_not-mem,
-    subset_trans, if◌then◌else◌, ◌→₀◌, ◌⊆◌, ｛◌｝ᶠ
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+    DecidableEq, Finset, Subtype-decidable_eq, dite, dite-eq_left_of_eq-true, id, ◌→₀◌, ♯◌
+from std.Equiv use ◌≃◌
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 pub mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-insert, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
-  pub from mathlib.Algebra.Order.Antidiag.Pi.Finset use
-      mem-pi_antidiag, pi_antidiag, pi_antidiag-zero
-  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
-  pub from mathlib.Data.Finset.Basic.Finset use subset-insert_iff
-  pub from mathlib.Data.Finset.Defs.Finset use ext, mem_of_subset, subset_iff
-  pub from mathlib.Data.Finset.Empty.Finset use eq-empty_of_forall_not_mem, subset-empty
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use map, mem-map, mem-map-equiv
-  pub from mathlib.Data.Finset.Insert.Finset use insert-subset-insert, mem-singleton
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-subtype-eq-sum-filter
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-map
+  pub from mathlib.Algebra.Order.Antidiag.Finsupp.Finset use
+      finsupp_antidiag, mem-finsupp_antidiag, mem-finsupp_antidiag'
+  pub from mathlib.Data.Finset.Basic.Finset use filter-mem-eq-inter
+  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
+  pub from mathlib.Data.Finset.Image.Finset use image-subset_iff, map-eq-image
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use inter-eq_left
+  pub from mathlib.Data.Fintype.EquivFin.Finset use card-eq_of_equiv-Fintype
 mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      sum, sum-map_range_index, sum_of_support-subset
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      coe-eq-zero, map_range, mem-support_iff, not_mem-support_iff, support-eq-empty,
-      support-map_range
-  pub from mathlib.Data.Finsupp.Single.Finsupp use
-      coe-update, erase, erase-ne, support-erase, support-update-subset, update,
-      update-erase-eq-update, update_self
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use map_range-add_equiv
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range-equiv
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use
+      extend_domain-subtype_domain, extend_domain-support, extend_domain_apply,
+      subtype_domain-extend_domain, support-subtype_domain
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff
+  pub from mathlib.Data.Finsupp.Multiset.Finsupp use count-to_multiset
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use
+      extend_domain, piecewise, subtype_domain
+mod Multiset where
+  pub from mathlib.Data.Multiset.Count.Multiset use count
+  unfoldable pub from mathlib.Data.Finsupp.Multiset.Multiset use to_finsupp
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Data.Subtype.Basic.Subtype use exists
+  pub from mathlib.Data.Subtype.Subtype use coe_eta
+mod Sym where
+  pub from mathlib.Data.Sym.Card.Sym use card-Sym-eq-choose, card-Sym-eq-multichoose
+  unfoldable pub from mathlib.Data.Finsupp.Multiset.Sym use equiv_nat_sum
+  unfoldable pub from mathlib.Data.Sym.Basic.Sym use to_multiset
 
 pub mod Finset where
   mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {μ : Type κ} ⦃cμ : Coded μ⦄ ⦃dι : DecidableEq ι⦄
-      ⦃mμ : AddCommMonoid μ⦄ ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄ where
-    -- The finset of functions `ι →₀ μ` with support contained in `s` and sum equal to `n`.
-    unfoldable pub finsupp_antidiag : (s : Finset ι) (n : μ) → Finset (ι →₀ μ)
-    unfolding DFunLike.coe
-    finsupp_antidiag s n =
-        map
-          (record {
-            to_fun = λ f. record {
-              support = filter (λ x. f.0 x ≢ᵖ 𝟘) s;
-              to_fun = f.0;
-              mem_support_to_fun' =
-                  simp (mem-filter, and_iff_right_iff_imp, decode) (mem-pi_antidiag.0 f.1).1;
-            };
-            inj'' = Injective.fold λ _ _ hfg. Subtype.ext (ap ⟦◌⟧ hfg);
-          })
-          (attach (pi_antidiag s n))
+      ⦃mμ : AddCommMonoid μ⦄ ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄ (s : Finset ι)
+      (n : μ) where
+    -- The equivalence between `Finset.finsupp_antidiag s n` and the subtype of `s →₀ μ` whose sum
+    -- is `n`.
+    unfoldable pub finsupp_antidiag-Equiv-Subtype :
+        ↥ (finsupp_antidiag s n) ≃ Subtype λ (P : ↥ s →₀ μ). Finsupp.sum P (λ _. id) ≡ᵖ n
+    unfolding DFunLike.coe Embedding.subtype Finsupp.subtype_domain Finsupp.sum ∀ᵖ ◌≤ᵖ◌
+    finsupp_antidiag-Equiv-Subtype =
+        Equiv.mk
+          (λ f. (Finsupp.subtype_domain (◌∈ᵖ s) f.0,
+            let h = (mem-finsupp_antidiag' {s = s} {n = n} {f = f.0}).0 (dec f.1) in
+              via h.0 (
+                simp (Finsupp.support-subtype_domain, sum-subtype-eq-sum-filter ⟦ f.0 ⟧,
+                  filter-mem-eq-inter, inter-eq_left.1 h.1))))
+          (λ f. (Finsupp.extend_domain f.0,
+            ↔_mpr mem-finsupp_antidiag'
+              (via f.1 (
+                  simp (Finsupp.extend_domain-support f.0,
+                      λ (x : ι). Finsupp.extend_domain_apply f.0 x,
+                      sum-map f.0.support (Embedding.subtype (◌∈ᵖ s))
+                        λ (x : ι). dite (x ∈ᵖ s) (λ h. ⟦ f.0 ⟧ (x, h)) λ _. 𝟘,
+                      λ (x : ↥ s).
+                        dite-eq_left_of_eq-true
+                          {dc = decidable_mem (⟦ Embedding.subtype (λ (x : ι). x ∈ᵖ s) ⟧ x) s}
+                          {t = λ h. ⟦ f.0 ⟧ (⟦ Embedding.subtype (λ (x : ι). x ∈ᵖ s) ⟧ x, h)}
+                          {e = λ _. 𝟘} (SetLike.coe-memᵖ x),
+                      λ (x : ↥ s). Subtype.coe_eta x (SetLike.coe-mem x))
+                    refl),
+                simp (Finsupp.extend_domain-support, map-eq-image, image-subset_iff,
+                    Finsupp.mem-support_iff, SetLike.coe-mem {A = Finset ι} {B = ι} {p = _}, logic)
+                  tt)))
+          (in_all λ f.
+            let (_, hs) = ↔_mp mem-finsupp_antidiag f.1 in
+            in_eq (Subtype.ext (Finsupp.extend_domain-subtype_domain f.0 (dec hs))))
+          (in_all λ f. in_eq (Subtype.ext
+              (Finsupp.subtype_domain-extend_domain ⦃dP = λ a. decidable_mem a s⦄ f.0)))
 
-    pub mem-finsupp_antidiag : {s : Finset ι} {n : μ} {f : ι →₀ μ}
-        → f ∈ finsupp_antidiag s n ↔ ∑∈ s ⟦ f ⟧ ≡ n × f.support ⊆ s
-    unfolding DFunLike.coe finsupp_antidiag
-    mem-finsupp_antidiag {s} {n} {f} =
-        (λ h. obtain (mem-map.0 h) λ a ha.
-            let m : a.0 ∈ pi_antidiag s n = a.1 in
-            let P = mem-pi_antidiag.0 m in
-            (subst (λ g. ∑∈ s ⟦ g ⟧ ≡ n) ha.1 P.0,
-              subst (λ g. g.support ⊆ s) ha.1 (subset_iff.1 λ x hx. (mem-filter.0 hx).0)),
-          λ hh.
-            let a : ↥ (pi_antidiag s n) = (⟦ f ⟧,
-              mem-pi_antidiag.1
-                (hh.0, λ i hi. subset_iff.0 hh.1 i ((Finsupp.mem-support_iff {f = f}).1 hi))) in
-            mem-map.1
-              (∣ (a, (mem-attach _ a, (DFunLike.coe-fn-eq {α = ι} {β = λ _. μ}).0 refl)) ∣₁))
+    pub finsupp_antidiag-Equiv-Subtype_symm_apply_coe :
+        (f : Subtype λ (P : ↥ s →₀ μ). Finsupp.sum P (λ _. id) ≡ᵖ n)
+        → (⟦ Equiv.symm finsupp_antidiag-Equiv-Subtype ⟧ f).0 ≡ Finsupp.extend_domain f.0
+    unfolding DFunLike.coe finsupp_antidiag-Equiv-Subtype Finsupp.extend_domain Finsupp.piecewise
+    finsupp_antidiag-Equiv-Subtype_symm_apply_coe f = refl
 
-    pub mem-finsupp_antidiag' : {s : Finset ι} {n : μ} {f : ι →₀ μ}
-        → f ∈ finsupp_antidiag s n ↔ Finsupp.sum f (λ _ x. x) ≡ n × f.support ⊆ s
-    mem-finsupp_antidiag' {f} =
-        (λ hf.
-            let h = mem-finsupp_antidiag.0 hf in
-            (Finsupp.sum_of_support-subset f h.1 (λ _ x. x) (λ _ _. refl) ∙ h.0, h.1),
-          λ hp.
-            mem-finsupp_antidiag.1
-              (sym (Finsupp.sum_of_support-subset f hp.1 (λ _ x. x) λ _ _. refl) ∙ hp.0, hp.1))
+    pub finsupp_antidiag-Equiv-Subtype_apply_coe : (f : ↥ (finsupp_antidiag s n))
+        → (⟦ finsupp_antidiag-Equiv-Subtype ⟧ f).0 ≡ Finsupp.subtype_domain (◌∈ᵖ s) f.0
+    unfolding DFunLike.coe finsupp_antidiag-Equiv-Subtype Finsupp.subtype_domain
+    finsupp_antidiag-Equiv-Subtype_apply_coe f = refl
 
-    pub finsupp_antidiag-empty-zero : finsupp_antidiag ∅ 𝟘 ≡ ｛ 𝟘 ｝ᶠ
-    finsupp_antidiag-empty-zero = ext λ f.
-        (λ hf.
-            let hp = mem-finsupp_antidiag.0 hf in
-            mem-singleton.1 (Finsupp.support-eq-empty.0 (subset-empty.0 hp.1)),
-          λ hf.
-            let e = mem-singleton.0 hf in
-            mem-finsupp_antidiag.1 (sum-empty, subset-empty.1 (Finsupp.support-eq-empty.1 e)))
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ where
+    -- The equivalence between `Finset.finsupp_antidiag s n` and `Sym s n`.
+    unfoldable pub finsupp_antidiag_equiv :
+        (s : Finset ι) (n : ℕ) → ↥ (finsupp_antidiag s n) ≃ Sym (↥ s) n
+    finsupp_antidiag_equiv s n =
+        Equiv.trans (finsupp_antidiag-Equiv-Subtype s n) (Equiv.symm (Sym.equiv_nat_sum (↥ s) n))
 
-    pub finsupp_antidiag-empty_of_ne-zero : {n : μ} (hn : n ≢ 𝟘) → finsupp_antidiag ∅ n ≡ ∅
-    finsupp_antidiag-empty_of_ne-zero hn =
-        eq-empty_of_forall_not_mem
-          λ f hf. let hp = mem-finsupp_antidiag.0 hf in hn (sym hp.0 ∙ sum-empty)
+    mod _ {s : Finset ι} (n : ℕ) where
+      pub finsupp_antidiag_equiv_symm_apply_apply : (f : Sym (↥ s) n) (a : ↥ s)
+          → ⟦ (⟦ Equiv.symm (finsupp_antidiag_equiv s n) ⟧ f).0 ⟧ a.0
+            ≡ Multiset.count a (Sym.to_multiset f)
+      unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans finsupp_antidiag_equiv
+          Multiset.to_finsupp Sym.equiv_nat_sum Sym.to_multiset
+      finsupp_antidiag_equiv_symm_apply_apply f a =
+          let g = ⟦ Sym.equiv_nat_sum (↥ s) n ⟧ f in
+          simp (finsupp_antidiag-Equiv-Subtype_symm_apply_coe s n g,
+              Finsupp.extend_domain_apply g.0 a.0, dite-eq_left_of_eq-true (SetLike.coe-memᵖ a))
+            refl
 
-    pub finsupp_antidiag-empty : (n : μ) → finsupp_antidiag ∅ n ≡ (if n ≡ᵖ 𝟘 then ｛ 𝟘 ｝ᶠ else ∅)
-    finsupp_antidiag-empty n =
-        by_em (El (n ≡ᵖ 𝟘)) (λ hz. rw (ite-eq_left hz, out_eq hz) finsupp_antidiag-empty-zero)
-          λ hn. rw (ite-eq_right hn) (finsupp_antidiag-empty_of_ne-zero λ e. hn (in_eq e))
+      pub count-coe-finsupp_antidiag_equiv_apply : (f : ↥ (finsupp_antidiag s n)) (a : ↥ s)
+          → Multiset.count a (Sym.to_multiset (⟦ finsupp_antidiag_equiv s n ⟧ f)) ≡ ⟦ f.0 ⟧ a.0
+      unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans finsupp_antidiag_equiv
+          Finsupp.subtype_domain Multiset.to_finsupp Sym.equiv_nat_sum Sym.to_multiset
+      count-coe-finsupp_antidiag_equiv_apply f a =
+          rw (Finsupp.count-to_multiset, finsupp_antidiag-Equiv-Subtype_apply_coe s n f)
 
-    pub mem-finsupp_antidiag-insert : {a : ι} {s : Finset ι} (h : a ∉ s) (n : μ) {f : ι →₀ μ}
-        → f ∈ finsupp_antidiag (insert a s) n
-          ↔ ∃ λ (m : μ × μ).
-            m ∈ antidiagonal n
-            × ∃ λ (g : ι →₀ μ). f ≡ Finsupp.update g a m.0 × g ∈ finsupp_antidiag s m.1
-    mem-finsupp_antidiag-insert {a} {s} h n {f} =
-        simp (mem-finsupp_antidiag, sum-insert h, HasAntidiagonal.mem-antidiagonal, Prod.exists,
-            ∥∥₁_congr)
-          (λ (left, hsupp). rw (← left) (
-              witness₂ (⟦ f ⟧ a) (∑∈ s ⟦ f ⟧) (refl,
-                ∣ (Finsupp.erase a f, (rw (Finsupp.update-erase-eq-update, Finsupp.update_self),
-                  (sum_congr refl λ _ hx. Finsupp.erase-ne (ne_of_mem_of_not-mem hx h),
-                  rw Finsupp.support-erase (simp (← subset-insert_iff) hsupp)))) ∣₁)),
-            λ a'. obtain₂ a' λ n1 _ (left, right). rw (← left) (
-              obtain right λ g (left', right').
-                rw left'
-                  let (left, hgsupp) = right' in
-                    rw (← left)
-                      (rw (Finsupp.coe-update g a n1) (
-                          congr_arg₂ ◌+◌ (Function.update_self a n1 ⟦ g ⟧) (
-                            sum_congr refl λ (_ : ι) hx.
-                              Function.update_of_ne (ne_of_mem_of_not-mem hx h) n1 ⟦ g ⟧)),
-                        le_trans (Finsupp.support-update-subset g a)
-                          (insert-subset-insert a hgsupp))))
+      pub card-finsupp_antidiag-Nat-eq-choose :
+          ♯ (finsupp_antidiag s n) ≡ Nat.choose (♯ s + n - 1) n
+      card-finsupp_antidiag-Nat-eq-choose =
+          card-eq_of_equiv-Fintype (finsupp_antidiag_equiv s n)
+          ∙ Sym.card-Sym-eq-choose n
+          ∙ ap (λ m. Nat.choose (m + n - 1) n) (Fintype.card-coe s)
 
-    pub finsupp_antidiag-insert-inj : {a : ι} {s : Finset ι} (h : a ∉ s) (p : μ × μ)
-        → Injective λ (f : ↥ (finsupp_antidiag s p.1)). Finsupp.update f.0 a p.0
-    unfolding Function.update
-    finsupp_antidiag-insert-inj {a} {s} h p = Injective.fold λ f g hfg. Subtype.ext (
-        DFunLike.ext_iff.1 λ x.
-          or_elim (eq-or-ne x a) (λ e. rw (e, z f, z g))
-            λ hx.
-              let q =
-                rw (Finsupp.coe-update, Finsupp.coe-update) at
-                  ((DFunLike.ext_iff {β = λ _. μ}).0 hfg x) in
-              let hn : ¬ El (x ≡ᵖ a) = λ r. hx (out_eq r) in
-              sym (dite-eq_right {h = dι x a} hn) ∙ q ∙ dite-eq_right {h = dι x a} hn)
-      where
-        z : (f : ↥ (finsupp_antidiag s p.1)) → ⟦ f.0 ⟧ a ≡ 𝟘
-        z f = Finsupp.not_mem-support_iff.0 (mt (mem_of_subset (mem-finsupp_antidiag.0 f.1).1) h)
-
-    pub finsupp_antidiag-insert : {a : ι} {s : Finset ι} (h : a ∉ s) (n : μ)
-        → finsupp_antidiag (insert a s) n
-          ≡ bi_union (antidiagonal n) λ p.
-            map
-              (Embedding.mk (λ f. Finsupp.update f.0 a p.0) (finsupp_antidiag-insert-inj h p))
-              (attach (finsupp_antidiag s p.1))
-    unfolding DFunLike.coe
-    finsupp_antidiag-insert h n = ext λ f. Iff.trans (mem-finsupp_antidiag-insert h n) (
-        Iff.symm (
-          Iff.trans mem-bi_union (
-            ∃_congr λ m. Iff.and Iff.rfl (
-              Iff.trans mem-map (
-                Iff.trans Subtype.exists (
-                  ∃_congr λ g. (λ q. obtain q λ hg r. (sym r.1, hg),
-                    λ p. ∣ (p.1, (mem-attach _ _, sym p.0)) ∣₁)))))))
-
-    pub finsupp_antidiag_mono :
-        {s t : Finset ι} (h : s ⊆ t) (n : μ) → finsupp_antidiag s n ⊆ finsupp_antidiag t n
-    unfolding ◌≤ᵖ◌
-    finsupp_antidiag_mono {s} {t} h n =
-        let g : (a : ι →₀ μ) → a ∈ finsupp_antidiag s n → a ∈ finsupp_antidiag t n = λ a ha.
-          let p = mem-finsupp_antidiag'.0 ha in
-          mem-finsupp_antidiag'.1 (p.0, le_trans {α = Finset ι} p.1 h) in
-        enc g
-
-  mod _ {ℓ₁} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ where
-    pub map_range-finsupp_antidiag-subset {ℓ₂ ℓ₃} :
-        {μ : Type ℓ₂} ⦃cμ : Coded μ⦄ {μ' : Type ℓ₃} ⦃cμ' : Coded μ'⦄ ⦃dι : DecidableEq ι⦄
-        ⦃mμ : AddCommMonoid μ⦄ ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄
-        ⦃mμ' : AddCommMonoid μ'⦄ ⦃antμ' : HasAntidiagonal μ'⦄ ⦃dμ' : DecidableEq μ'⦄ {e : μ ≃+ μ'}
-        {s : Finset ι} {n : μ}
-        → map (Equiv.to_embedding (Finsupp.map_range-add_equiv e).to_equiv) (finsupp_antidiag s n)
-          ⊆ finsupp_antidiag s (⟦ e ⟧ n)
-    unfolding DFunLike.coe EquivLike.to_equiv Finsupp.map_range-add_equiv Finsupp.map_range-equiv
-    map_range-finsupp_antidiag-subset {e} {s} {n} = subset_iff.1 λ f hf.
-        obtain (mem-map.0 hf) λ g (hg, he).
-          let hs = mem-finsupp_antidiag'.0 hg in
-          let X : Finsupp.map_range ⟦ e ⟧ (in_eq (AddEquiv.map-zero e)) g
-              ∈ finsupp_antidiag s (⟦ e ⟧ n) =
-            mem-finsupp_antidiag'.1
-              (Finsupp.sum-map_range_index {hf = in_eq (AddEquiv.map-zero e)} (λ _. refl)
-                  ∙ sym (map-finsupp_sum e g λ _ x. x)
-                  ∙ ap (λ x. ⟦ e ⟧ x) hs.0,
-                subset_trans (Finsupp.support-map_range {hf = in_eq (AddEquiv.map-zero e)}) hs.1) in
-          subst (λ h. h ∈ finsupp_antidiag s (⟦ e ⟧ n)) he X
-
-    pub map_range-finsupp_antidiag-eq {ℓ₂ ℓ₃} :
-        {μ : Type ℓ₂} ⦃cμ : Coded μ⦄ {μ' : Type ℓ₃} ⦃cμ' : Coded μ'⦄ ⦃dι : DecidableEq ι⦄
-        ⦃mμ : AddCommMonoid μ⦄ ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄
-        ⦃mμ' : AddCommMonoid μ'⦄ ⦃antμ' : HasAntidiagonal μ'⦄ ⦃dμ' : DecidableEq μ'⦄ {e : μ ≃+ μ'}
-        {s : Finset ι} {n : μ}
-        → map (Equiv.to_embedding (Finsupp.map_range-add_equiv e).to_equiv) (finsupp_antidiag s n)
-          ≡ finsupp_antidiag s (⟦ e ⟧ n)
-    unfolding AddEquiv.symm DFunLike.coe EquivLike.to_equiv Finsupp.map_range-add_equiv
-        Finsupp.map_range-equiv
-    map_range-finsupp_antidiag-eq {e} {n} = ext λ f.
-        (subset_iff.0 (map_range-finsupp_antidiag-subset {e = e}) f,
-          λ hf.
-            let t : ⟦ AddEquiv.symm e ⟧ (⟦ e ⟧ n) ≡ n = sym ((AddEquiv.eq_symm_apply e).1 refl) in
-            (mem-map-equiv {f = (Finsupp.map_range-add_equiv e).to_equiv}).1 (
-              rw t at (
-                subset_iff.0 (map_range-finsupp_antidiag-subset {e = AddEquiv.symm e}) _
-                  (mem-map.1 (∣ (f, (hf, refl)) ∣₁)))))
-
-  pub finsupp_antidiag-zero {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {μ : Type κ} ⦃cμ : Coded μ⦄ ⦃dι : DecidableEq ι⦄
-      ⦃dμ : DecidableEq μ⦄ ⦃mμ : AddCommMonoid μ⦄ ⦃oμ : PartialOrder μ⦄
-      ⦃coaμ : CanonicallyOrderedAdd μ⦄ ⦃antμ : HasAntidiagonal μ⦄ (s : Finset ι)
-      → finsupp_antidiag s (𝟘 {α = μ}) ≡ ｛ 𝟘 ｝ᶠ
-  unfolding DFunLike.coe finsupp_antidiag
-  finsupp_antidiag-zero {ι} {μ} s = ext λ f.
-      (λ h. obtain (mem-map.0 h) λ a ha.
-          let m : a.0 ∈ pi_antidiag s 𝟘 = a.1 in
-          let a0 =
-            mem-singleton.0 (subst (λ (t : Finset (ι → μ)). a.0 ∈ t) (pi_antidiag-zero s) m) in
-          let q : ⟦ f ⟧ ≡ 𝟘 = sym (ap (λ (g : ι →₀ μ). ⟦ g ⟧) ha.1) ∙ a0 in
-          mem-singleton.1 (Finsupp.coe-eq-zero.0 q),
-        λ h.
-          let a : ↥ (pi_antidiag {μ = μ} s 𝟘) = (𝟘,
-            subst (λ (t : Finset (ι → μ)). ◌∈◌ {α = ι → μ} 𝟘 t) (sym (pi_antidiag-zero s))
-              (mem-singleton.1 refl)) in
-          let Z : 𝟘 ∈ finsupp_antidiag s 𝟘 =
-            mem-map.1 (∣ (a, (mem-attach _ a, Finsupp.coe-eq-zero.0 refl)) ∣₁) in
-          subst (λ (g : ι →₀ μ). g ∈ finsupp_antidiag s 𝟘) (sym (mem-singleton.0 h)) Z)
+      pub card-finsupp_antidiag-Nat-eq-multichoose :
+          ♯ (finsupp_antidiag s n) ≡ Nat.multichoose (♯ s) n
+      card-finsupp_antidiag-Nat-eq-multichoose =
+          card-eq_of_equiv-Fintype (finsupp_antidiag_equiv s n)
+          ∙ Sym.card-Sym-eq-multichoose (↥ s) n
+          ∙ ap (λ k. Nat.multichoose k n) (Fintype.card-coe s)
 
 -- ── rulesets
-pub ruleset simps = (Finset.mem-finsupp_antidiag, Finset.finsupp_antidiag-zero,
-    Finset.finsupp_antidiag-empty-zero, Finset.finsupp_antidiag-empty_of_ne-zero)
-
-pub ruleset gcongr = (Finset.finsupp_antidiag_mono)
-
-pub ruleset grw_rules = (Finset.finsupp_antidiag_mono)
+pub ruleset simps = (Finset.finsupp_antidiag-Equiv-Subtype_symm_apply_coe,
+    Finset.finsupp_antidiag_equiv_symm_apply_apply, Finset.finsupp_antidiag-Equiv-Subtype_apply_coe,
+    Finset.count-coe-finsupp_antidiag_equiv_apply)

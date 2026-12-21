@@ -1,98 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Sections don't overlap, and each item is in one of them.
+-- Stubs only add room.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.limits.specs.TheConstants use MAX_IMAGE_BYTES
-from Rattle.link.specs.Internal.Elf use rights_in
-from Rattle.link.specs.Internal.Sections use
-    end_of, first_local, locals_end, moved, room_in, same_section, section_of, size_in,
-    slot_address, start_of
-from Rattle.link.specs.Lemmas.Alignment use
-    aligned_for_less, is_pages, padding_aligns, padding_is_less
-from Rattle.link.specs.Link use is_cache, is_code, is_thread_local, slot_size
-from Rattle.link.specs.Memory use rights_of
-from Rattle.link.specs.Types.SectionSizes use Sizes
-from Rattle.link.specs.Types.SectionWidest use Widest
-from Rattle.link.types use Tables, Text, ThreadLocals, section-Section as Section
-from Rattle.object.specs.Contents use align_of
+from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Rattle.limits.specs.TheConstants use MAX_OFFSET
+from Rattle.link.specs.Link use
+    CanLayOut, IsPlaceable, all_relocations, definitions_of, footprint, image_size, suits
+from Rattle.link.specs.Stubs use as_linked, stubbed, stubbed_contents, stubbed_object
+from Rattle.object.specs.Code use Code, has_near
+from Rattle.object.specs.Contents use align_of, relocations_of
+from Rattle.object.specs.Lemmas.Relocate use has_near-append
+from Rattle.object.specs.Lemmas.Stubs use needs_no_stubs, only_grows
+from Rattle.object.specs.Object use Definition, Object, symbol_of
+from Rattle.object.specs.Stubs use with_stubs
 from Rattle.object.specs.Types.Contents use Contents
-from RattleLemmas.Tests use IsTrue, MatchBool
-from std.Bool use true
-from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
-from std.Path use refl, ◌≡◌
+from Rattle.object.types use
+    Runtime, Start, contents-Contents as Contents-variants, symbol-Symbol as Symbol
+from RattleLemmas.Lists use flat_map, sum_by
+from RattleLemmas.Proofs.Lists.Sums use sum_by-cons
+from native.Bool use leb
+from native.List use get_or, get_or-map, length-map
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub sections_are_apart : (sizes : Sizes) (a b : Section)
-    → (a ≡ b) ⊎ (end_of sizes a ≤ start_of sizes b) ⊎ (end_of sizes b ≤ start_of sizes a)
-sections_are_apart sizes a b = grind_qf
+pub by_size {ℓ} : (P : List Object → Type ℓ) (objects : List Object)
+    → (image_size objects ≤ MAX_OFFSET → P objects)
+    → (MAX_OFFSET < image_size objects → P (map stubbed_object objects))
+    → P (as_linked objects)
+unfolding as_linked
+by_size P objects small large = by _ refl
+  where
+    by : (fits : Bool)
+        → leb (image_size objects) MAX_OFFSET ≡ fits
+        → P (cond fits objects (map stubbed_object objects))
+    by true fits = small (grind_qf only fits)
+    by false fits = large (grind_qf only fits)
 
-pub start_of-first : (sizes : Sizes) (section : Section) → 4096 ≤ start_of sizes section
-start_of-first sizes section = grind_qf
+pub stays_small :
+    (objects : List Object) → image_size objects ≤ MAX_OFFSET → as_linked objects ≡ objects
+stays_small objects small =
+    by_size (◌≡ objects) objects (λ _. refl) λ large. absurd (omega only (small, large))
 
-pub end_of-last : (sizes : Sizes) (section : Section) → end_of sizes section < locals_end sizes
-end_of-last sizes section = grind_qf
+pub gets_stubs : (objects : List Object)
+    → MAX_OFFSET < image_size objects
+    → as_linked objects ≡ map stubbed_object objects
+gets_stubs objects large =
+    by_size (◌≡ map stubbed_object objects) objects (λ small. absurd (omega only (small, large)))
+      λ _. refl
 
-pub size_is_small : (sizes : Sizes) (section : Section) → size_in sizes section ≤ MAX_IMAGE_BYTES
-size_is_small sizes section = grind_qf only sizes.fits
+pub stubbed_definitions : (objects : List Object)
+    → definitions_of (map stubbed_object objects) ≡ map stubbed (definitions_of objects)
+stubbed_definitions [] = refl
+stubbed_definitions (first ∷ rest) =
+    ap (map stubbed first.definitions ++◌) (stubbed_definitions rest)
+    ∙ sym (map-append stubbed first.definitions (definitions_of rest))
 
-pub same_section-iff : (a b : Section) → (same_section a b ≡ true) ↔ (a ≡ b)
-same_section-iff a b = grind_qf
+pub stubbed_batches : (batches : List (List Definition))
+    → flat_map (λ it. it) (map (map stubbed) batches) ≡ map stubbed (flat_map (λ it. it) batches)
+stubbed_batches [] = refl
+stubbed_batches (first ∷ rest) =
+    ap (map stubbed first ++◌) (stubbed_batches rest) ∙ sym (map-append stubbed first _)
 
-pub room_in-own :
-    (contents : Contents) → room_in (section_of contents) contents ≡ slot_size contents
-room_in-own contents = grind_qf
+stays : (it : Contents) → has_near (relocations_of it) ≡ false → stubbed_contents it ≡ it
+stays (Contents-variants.Code code) far = ap Contents-variants.Code (needs_no_stubs code far)
+stays _ _ = refl
 
-pub rights_in-own : (contents : Contents) → rights_in (section_of contents) ≡ rights_of contents
-rights_in-own contents = grind_qf
+pub stay : (definitions : List Definition)
+    → has_near (all_relocations definitions) ≡ false
+    → map stubbed definitions ≡ definitions
+stay [] _ = refl
+stay (it ∷ rest) far =
+    let both = has_near-append (relocations_of it.contents) (all_relocations rest) in
+    let first = stays it.contents (grind_qf only (both, far)) in
+    let later = stay rest (grind_qf only (both, far)) in
+    λ i. record it { contents = first i } ∷ later i
 
-pub inside_or_apart : (sizes : Sizes) (chosen section : Section) (start end : ℕ)
-    → (start_of sizes section ≤ start) × (end ≤ end_of sizes section)
-    → MatchBool
-        (same_section chosen section)
-        ((start_of sizes chosen ≤ start) × (end ≤ end_of sizes chosen))
-        ((end ≤ start_of sizes chosen) ⊎ (end_of sizes chosen ≤ start))
-inside_or_apart sizes chosen section start end inside = grind_qf only inside
+suits_any_code : (symbol : Symbol) (a b : Code)
+    → suits symbol (Contents-variants.Code a) ≡ suits symbol (Contents-variants.Code b)
+suits_any_code (Runtime Start) _ _ = refl
+suits_any_code _ _ _ = refl
 
-pub is_code-section :
-    (contents : Contents) → is_code contents ≡ same_section Text (section_of contents)
-is_code-section contents = grind_qf
+was_placeable : (it : Definition) → IsPlaceable (stubbed it) → IsPlaceable it
+was_placeable record { contents = Contents-variants.Code code; declaration = own } can =
+    ((rw (suits_any_code own.symbol code (with_stubs code)) can.0.0, λ _ _ never. absurd omega),
+      can.1)
+was_placeable _ can = can
 
-pub code_is_in_text : (contents : Contents)
-    → IsTrue (is_code contents)
-    → (section_of contents ≡ Text) × (align_of contents ≡ 1)
-code_is_in_text contents passes = grind_qf
+keeps_align : (it : Contents) → align_of (stubbed_contents it) ≡ align_of it
+keeps_align (Contents-variants.Code _) = refl
+keeps_align _ = refl
 
-pub is_cache-section :
-    (contents : Contents) → is_cache contents ≡ same_section Tables (section_of contents)
-is_cache-section contents = grind_qf
+takes_more : (it : Contents) → footprint it ≤ footprint (stubbed_contents it)
+takes_more (Contents-variants.Code code) = omega only (only_grows code)
+takes_more _ = omega only
 
-pub is_thread_local-section : (contents : Contents)
-    → is_thread_local contents ≡ same_section ThreadLocals (section_of contents)
-is_thread_local-section contents = grind_qf
+take_more : (definitions : List Definition)
+    → sum_by (λ it. footprint it.contents) definitions
+      ≤ sum_by (λ it. footprint it.contents) (map stubbed definitions)
+take_more [] = omega only
+take_more (it ∷ rest) =
+    let room = λ (own : Definition). footprint own.contents in
+    rw (sum_by-cons room it rest, sum_by-cons room (stubbed it) (map stubbed rest))
+      (omega only (takes_more it.contents, take_more rest))
 
-pub slot_address-cases : (sizes : Sizes) (section : Section) (slot : ℕ)
-    → (section ≡ ThreadLocals) ⊎ (slot_address sizes section slot ≡ start_of sizes section + slot)
-slot_address-cases _ ThreadLocals _ = inl refl
-slot_address-cases _ _ _ = inr refl
+could_lay_out :
+    (definitions : List Definition) → CanLayOut (map stubbed definitions) → CanLayOut definitions
+could_lay_out all can = record {
+  are_distinct = λ i j d before inside same.
+      can.are_distinct i j (stubbed d) before (omega only (inside, length-map all stubbed)) (
+        ap symbol_of (get_or-map all d i stubbed)
+        ∙ same
+        ∙ sym (ap symbol_of (get_or-map all d j stubbed)));
+  are_placeable = λ k d inside. was_placeable (get_or all k d) (
+      subst IsPlaceable (get_or-map all d k stubbed)
+        (can.are_placeable k (stubbed d) (omega only (inside, length-map all stubbed))));
+  fits = omega only (can.fits, take_more all);
+  can_align = λ k d inside. omega only (take_more all, keeps_align (get_or all k d).contents,
+      rw (get_or-map all d k stubbed) at
+        (can.can_align k (stubbed d) (omega only (inside, length-map all stubbed))));
+}
 
-pub moved-cases : (widest : Widest) (slot : ℕ)
-    → let spare = widest.align - 4096 in
-      ((slot < widest.slot) × (moved widest slot ≡ slot + (widest.room - spare)))
-      ⊎ ((slot ≡ widest.slot) × (moved widest slot ≡ 0))
-      ⊎ ((widest.slot < slot) × (moved widest slot ≡ slot - spare))
-unfolding moved
-moved-cases widest slot = grind_qf
-
-pub first_local-aligned : (sizes : Sizes) → first_local sizes % sizes.widest.align ≡ 0
-first_local-aligned sizes =
-    padding_aligns (start_of sizes ThreadLocals) sizes.widest.align sizes.widest.fits.0.0
-
-pub first_local-near :
-    (sizes : Sizes) → first_local sizes + 4096 ≤ start_of sizes ThreadLocals + sizes.widest.align
-first_local-near sizes =
-    let (is_alignment, is_large, _, _, _) = sizes.widest.fits in
-    omega only (padding_is_less (start_of sizes ThreadLocals) sizes.widest.align is_alignment.0,
-      is_pages sizes.widest.align is_alignment is_large,
-      aligned_for_less (first_local sizes) 4096 sizes.widest.align (omega, refl) is_alignment
-        is_large (first_local-aligned sizes))
+pub can_lay_out_first : (objects : List Object)
+    → CanLayOut (definitions_of (as_linked objects))
+    → CanLayOut (definitions_of objects)
+can_lay_out_first objects =
+    by_size (λ it. CanLayOut (definitions_of it) → CanLayOut (definitions_of objects)) objects
+      (λ _ can. can) λ _ can. could_lay_out _ (subst CanLayOut (stubbed_definitions objects) can)

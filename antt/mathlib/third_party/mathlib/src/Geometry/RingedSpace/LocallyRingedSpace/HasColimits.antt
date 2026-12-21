@@ -1,1040 +1,807 @@
--- Copyright (c) 2021 Andrew Yang. All rights reserved.
+-- Copyright (c) 2024 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Colimits of LocallyRingedSpace
+-- # Residue fields of points
 --
--- We construct the explicit coproducts and coequalizers of `LocallyRingedSpace`.
--- It then follows that `LocallyRingedSpace` has all colimits, and
--- `LocallyRingedSpace.forget_to_sheafed_space` preserves them.
+-- Any point `x` of a locally ringed space `X` comes with a natural residue field, namely the
+-- residue field of the stalk at `x`. Moreover, for every open subset of `X` containing `x`, we have
+-- a canonical evaluation map from Γ(X, U) to the residue field of `X` at `x`.
+--
+-- ## Main definitions
+--
+-- The following are defined:
+--
+-- - `LocallyRingedSpace.residue_field`: the residue field of the stalk at `x`.
+-- - `evaluation`: for open subsets `U` of `X` containing `x`, the evaluation map from sections over
+--   `U` to the residue field at `x`.
+-- - A morphism of locally ringed spaces induces a morphism, i.e. extension, of residue fields.
 
+from mathlib.Algebra.Arithmetic.Rat use ℚ
 from mathlib.Algebra.Category.Ring.Basic use
-    CommRingCat, CommRingCat-carrier-coded, CommRingCat-comm_ring
-from mathlib.Algebra.Category.Ring.Constructions use
-    CommRingCat-comm_ring_cat_has_strict_terminal_objects, CommRingCat-equalizer_ι_is_local_hom'
-from mathlib.Algebra.Category.Ring.Instances use
-    CommRingCat-is_local_hom_comp, is_local_hom_of_is_iso
-from mathlib.Algebra.Category.Ring.Limits use CommRingCat-has_limits_of_shape
-from mathlib.Algebra.Group.Units.Hom use IsLocalHom, IsLocalHom-mere
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded, CommRingCat-comm_ring
+use mathlib.Algebra.Category.Ring.Basic.CommRingCat
+use mathlib.Algebra.Field.Defs.Field
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+use mathlib.Algebra.Ring.Defs.CommRing
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
-use mathlib.Basic.UnivLe.UnivLe
-from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_colimits_of_shape
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-use mathlib.CategoryTheory.Category.Preorder.Quiver
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-from mathlib.CategoryTheory.EqToHom use is_iso_eq_to_hom
-from mathlib.CategoryTheory.EssentiallySmall use Discrete-small
-from mathlib.CategoryTheory.FinCategory.Basic use fin_category_opposite
-use mathlib.CategoryTheory.InducedCategory.InducedCategory
-use mathlib.CategoryTheory.Limits.ConcreteCategory.Basic.Concrete
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Constructions.LimitsOfProductsAndEqualizers.HasColimits
-use mathlib.CategoryTheory.Limits.Constructions.LimitsOfProductsAndEqualizers.PreservesColimits
-from mathlib.CategoryTheory.Limits.Creates use
-    CreatesColimitsOfShape-CreatesColimit, preserves_colimit_of_creates_colimit_and_has_colimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Equalizers use
-    is_colimit_cofork_map_of_is_colimit, is_colimit_map_cocone_cofork_equiv
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Equalizers.PreservesCoequalizer
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    Cofork, HasCoequalizer, HasCoequalizer-encodes, HasCoequalizers, WalkingParallelPair,
-    WalkingParallelPair-coded, coequalizer, coequalizer-condition, coequalizer-desc,
-    coequalizer-hom_ext, coequalizer-π, coequalizer-π-desc, coequalizer-π_epi,
-    coequalizer_comparison, coequalizer_is_coequalizer, diagram-Iso-parallel_pair, parallel_pair,
-    walking_parallel_pair_hom_category, ι-comp-coequalizer_comparison
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.HasCoequalizers
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    WalkingParallelPair-fin_category, has_finite_limits_of_has_limits,
-    has_limits_of_shape_of_has_finite_limits
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproducts-encodes
-use mathlib.CategoryTheory.Limits.Types.Coequalizers.Types
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
-use mathlib.CategoryTheory.Types.Basic.TypeCat
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Geometry.RingedSpace.Basic use RingedSpace
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
+use mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Subtype.Basic.Subtype
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Data.Rat.Init use ℚ≥0
+use mathlib.Data.Set.Defs.Set
 use mathlib.Geometry.RingedSpace.Basic.RingedSpace
 from mathlib.Geometry.RingedSpace.LocallyRingedSpace use
-    LocallyRingedSpace, LocallyRingedSpace-category, LocallyRingedSpace-coded,
-    LocallyRingedSpace-faithful_sheafed_space
-from mathlib.Geometry.RingedSpace.OpenImmersion use
-    SheafedSpace-IsOpenImmersion-sigma_ι_is_open_immersion
-from mathlib.Geometry.RingedSpace.PresheafedSpace use
-    PresheafedSpace, PresheafedSpace-category_of_presheafed_spaces, PresheafedSpace-coded
-from mathlib.Geometry.RingedSpace.PresheafedSpace.HasColimits use
-    PresheafedSpace-has_colimits_of_shape
-from mathlib.Geometry.RingedSpace.SheafedSpace use
-    SheafedSpace, SheafedSpace-category, SheafedSpace-coded,
-    SheafedSpace-creates_colimits_of_shape_presheafed_space, SheafedSpace-has_colimits_of_shape,
-    SheafedSpace-preserves_colimits_of_shape_top_cat_forget, SheafedSpaceᶜ
-from mathlib.Instances.Parts.Commutative use categories, ring_categories
+    LocallyRingedSpace, LocallyRingedSpace-category, LocallyRingedSpace-coded
+use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
+use mathlib.GroupTheory.Congruence.Defs.Con
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+from mathlib.Instances.Parts.Commutative use categories, commutative_algebra, ring_categories
 from mathlib.Instances.Parts.TopCat use opens
-from mathlib.Instances.Parts.Topology use basics, class_codes, ring_homs, semirings, set_like
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Defs use Small
+from mathlib.Instances.Parts.Topology use basics, complete_lattices, semirings, set_like
 use mathlib.Order.Hom.Basic.OrderHom
-from mathlib.Prelude.Algebra use CommRing-to_comm_semiring, IsUnit
+from mathlib.Prelude.Algebra use
+    AddCommMonoid-to_add_monoid, AddMonoid-to_zero, CommRing-to_comm_semiring, CommRing-to_ring,
+    Field, Field-to_semifield, GroupWithZero-to_div, HasQuotient-Quotient-coded, Ideal-is_two_sided,
+    Int-has_nat_cast, Monoid-to_mul, Monoid-to_one, MonoidWithZero-to_monoid, MulOne-to_mul,
+    Ring-to_add_comm_group, Ring-to_int_cast, Ring-to_semiring, RingHom-fun_like,
+    RingHom-fun_like-coe, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid_with_zero, Semiring-to_nat_cast, zpow_rec, ℕ↑, ℤ↑, #◌,
+    -⟨◌+1⟩, ↑ℤ◌
 from mathlib.Prelude.Base use
-    Coded, El, H, ap, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex, law, obtain, obtain₂,
-    obtain₃, out_eq, recode, subst, sym, ⇑, ⇓, ∀ᵖ, ∃₂, ↥₁◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    ap, ap_proof, dec, in_false, in_true, out_false, refl, suc, sym, ℕ, ⇑, ⇓, 𝟘, 𝟙, ↥₁◌, ↥◌, ◌*◌,
+    ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    Equiv-equiv_like-coe, Lattice-to_semilattice_inf, Opposite-small, PartialOrder-to_preorder,
-    Preorder-to_le, Set, ◌''◌, ◌ᵒᵖ₀, ◌⁻¹'◌
+    BoundedOrder-to_order_top, CompleteLattice-to_lattice, HasEquiv-Equivˢ⁰-encodes, Nontrivial,
+    OrderBot-to_bot, OrderTop-to_top, Quotient, Set, Surjective, diteᶜ, eq-bot_iff,
+    has_equiv_of_setoid, not-not, ⊤, ⊥ₒ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, Cocone, Discrete, Epi, HasColimit, HasColimit-encodes,
-    HasColimits, HasColimitsOfShape, HasColimitsOfShape-encodes, HasLimits, HasLimitsOfShape,
-    IsColimit, IsColimit-coded, IsIso-inv_is_iso, PreservesColimits, PreservesColimitsOfShape,
-    PreservesColimitsOfShape-preserves_colimit, TypeCat-Fun-concrete_category, as_iso, colimit,
-    colimit-desc, colimit-is_colimit, colimit-ι, colimit-ι-desc, epi_comp,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, is_colimit_of_preserves,
-    is_iso_op, types, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-from mathlib.Prelude.Topology use ContinuousMap-coded, ContinuousMap-fun_like-coe, IsOpen, ◌→ᶜ◌
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing, IsLocalRing-mere
-from mathlib.RingTheory.LocalRing.RingHom.Basic use RingHom-is_local_hom_comp
-use mathlib.RingTheory.LocalRing.RingHom.Basic.RingEquiv
-from mathlib.Topology.Category.TopCat.Adjunctions use TopCat-is_left_adjoint_forget
-from mathlib.Topology.Category.TopCat.Basic use TopCat, TopCat-carrier-coded, TopCat-str
-from mathlib.Topology.Category.TopCat.Limits.Basic use TopCat-top_cat_has_colimits_of_shape
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
+    CategoryStruct-comp, CategoryStruct-id, Epi, colimit-cocone,
+    has_colimit_of_has_colimits_of_shape, has_colimits_of_shape_of_has_colimits, 𝟙ˡ, ⌜◌⌝, ⌜◌⌝ₛ,
+    ◌ᵒᵖᶜ, ◌≫◌, ◌⟶◌
+from mathlib.RingTheory.Congruence.Defs use RingCon-Quotient-unwrap-cast, RingCon-Quotient-wrap-cast
+from mathlib.RingTheory.Ideal.Quotient.Basic use Ideal-Quotient-group_with_zero
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-ring, Ideal-has_quotient_ring
+from mathlib.RingTheory.LocalRing.ResidueField.Defs use
+    IsLocalRing-ResidueField-unwrap-cast, IsLocalRing-ResidueField-wrap-cast
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier-coded, TopCat-str
+from mathlib.Topology.Category.TopCat.OpenNhds use OpenNhds, OpenNhds-partial_order
+use mathlib.Topology.Category.TopCat.OpenNhds.OpenNhds
+use mathlib.Topology.Category.TopCat.Opens.Opens
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
 from mathlib.Topology.Sets.Opens use Opens
-from mathlib.Topology.Sheaves.Limits use TopCat-Presheaf-has_limits_of_shape
-
-mod CommRingCat where
-  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use
-      category, comp_apply, concrete_category, hom-comp
-  pub from mathlib.Algebra.Category.Ring.Constructions.CommRingCat use equalizer_ι_is_local_hom'
-
-  pub mod Colimits where
-    pub from mathlib.Algebra.Category.Ring.Colimits.CommRingCat.Colimits use
-        has_colimits_comm_ring_cat
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat.Hom use hom
-
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use map-Injective, map_injective_iff
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whiskering_left
 
-mod HasCoequalizer where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.HasCoequalizer use of
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use is_two_sided
 
-mod IsLocalHom where
-  pub from mathlib.Algebra.Group.Units.Hom.IsLocalHom use mk
-  pub from mathlib.RingTheory.LocalRing.RingHom.Basic.IsLocalHom use of_comp
+  pub mod Quotient where
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use
+        mk-Surjective, ring, ring-cast, ring-cast_mul, ring_con
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use lift, mk
 
-mod Iso where
-  pub from mathlib.Algebra.Category.Ring.Basic.Iso use comm_ring_cat_iso_to_ring_equiv
-  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_hom, refl, symm
+mod IsLocalRing where
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing use
+      residue-ne-zero_iff_IsUnit
+  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use
+      ResidueField, residue
+
+  pub mod ResidueField where
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use
+        map-comp, map-id, map-residue
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing.ResidueField use
+        comm_ring, field, field-div-eq-mul-inv, field-exists_mul-eq-one, field-inv-zero,
+        field-mul-inv_cancel, field-nnqsmul_def, field-nnrat_cast_def, field-qsmul_def,
+        field-quotient_exists_mul-eq-one, field-rat_cast_def, field-zpow-neg', field-zpow-succ',
+        field-zpow-zero'
+    unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use
+        map
 
 pub mod LocallyRingedSpace where
   pub from mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace use
-      Hom, comp-to_sh_hom, forget_to_sheafed_space, hom_mk, is_local_hom_val_stalk_map,
-      is_local_ring_carrier_stalk, preimage-basic_open, to_ringed_space, to_top_cat
-  unfoldable pub from mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace use comp
+      is_local_hom_val_stalk_map, is_local_ring_carrier_stalk, stalk_map-comp, stalk_map-germ_apply,
+      stalk_map-id, to_ringed_space, to_top_cat
+  unfoldable pub from mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace use
+      comp, id, stalk_map-id-cast
 
   pub mod Hom where
-    pub from mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace.Hom use
-        ext', prop, to_sh_hom
-    unfoldable pub from mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace.Hom use
-        stalk_map
+    pub from mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace.Hom use stalk_map
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+mod NnRat where
+  pub from mathlib.Algebra.Field.Defs.NnRat use cast_rec
+  pub from mathlib.Data.Rat.Init.NnRat use den, num
 
-mod Opens where
-  pub from mathlib.Topology.Category.TopCat.Opens.Opens use map, map-obj
-  pub from mathlib.Topology.Sets.Opens.Opens use is_open'
+pub mod Quiver where
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unwrap
 
-mod PresheafedSpace where
-  pub from mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace use
-      Hom, c_is_iso_of_iso, category_of_presheafed_spaces, comp-c-app
-  pub from mathlib.Geometry.RingedSpace.PresheafedSpace.HasColimits.PresheafedSpace use
-      colimit_presheaf_obj_iso_componentwise_limit,
-      colimit_presheaf_obj_iso_componentwise_limit-hom-π
-  pub from mathlib.Geometry.RingedSpace.Stalks.PresheafedSpace use
-      stalk_map-comp, stalk_map-germ_apply
-  unfoldable pub from mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace use
-      comp, comp-c-app-cast
-  unfoldable pub from mathlib.Geometry.RingedSpace.Stalks.PresheafedSpace use stalk_map-comp-cast
+mod Quotient where
+  pub from mathlib.Data.Quot.Quotient use map₂
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-  pub mod Hom where
-    pub from mathlib.Geometry.RingedSpace.Stalks.PresheafedSpace.Hom use stalk_map
+mod Rat where
+  pub from mathlib.Algebra.Field.Defs.Rat use cast_rec
+  pub from mathlib.Base.Rat.Rat use den, num
 
 mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use fun_like
-  pub from mathlib.Algebra.Ring.Units.RingHom use IsUnit-map
-  pub from mathlib.RingTheory.LocalRing.RingHom.Basic.RingHom use
-      domain-IsLocalRing, is_local_hom_comp
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use ext
+  unfoldable pub from mathlib.Algebra.Category.Ring.Basic.RingHom use cast_to_comm_ring_cat_of
 
-mod Set where
-  pub from mathlib.Data.Set.Image.Set use image-subset_iff, preimage-comp
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-
-pub mod SheafedSpace where
-  pub from mathlib.Geometry.RingedSpace.SheafedSpace.SheafedSpace use
-      category, forget, forget_to_presheafed_space
-
-  pub mod IsOpenImmersion where
-    pub from mathlib.Geometry.RingedSpace.OpenImmersion.SheafedSpace.IsOpenImmersion use
-        sigma_ι_is_open_immersion, stalk_iso
+mod Submodule where
+  pub mod Quotient where
+    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
 
 mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
-      coe-comp, comp-app, concrete_category, hom_coded, homeo_of_iso, homeo_of_iso_apply
-  pub from mathlib.Topology.Category.TopCat.EpiMono.TopCat use Epi-iff_Surjective
-  pub from mathlib.Topology.Category.TopCat.Limits.Pullbacks.TopCat use coequalizer-IsOpen_iff
-
   pub mod Hom where
     unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
 
   pub mod Presheaf where
     pub from mathlib.Topology.Sheaves.Presheaf.TopCat.Presheaf use pushforward
-    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use
-        exists_germ-eq, germ-res_apply, stalk
-
-mod Root where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers use HasCoequalizer, coequalizer
-
-  pub mod HasCoequalizer where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.HasCoequalizer use of
-
-pub mod SheafedSpace where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ ν} {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ ⦃smallJ : Small {μ, κ} J⦄
-        (F : 𝒥 ⥤ SheafedSpaceᶜ {ℓ, κ, κ} 𝒞) ⦃losJC : HasLimitsOfShape (𝒥 ᵒᵖᶜ) 𝒞⦄ where
-      pub IsColimit-exists_rep : {c : Cocone F} (hc : IsColimit c) (x : ↥₁ c.pt.carrier)
-          → ∃₂ λ (i : J) (y : ↥₁ (F.obj i).carrier). ⟦ (⇓ (⇓ ((⇓ c.ι).app i)).hom).base ⟧ y ≡ x
-      IsColimit-exists_rep hc x =
-          Concrete.IsColimit-exists_rep ⦃cFC = TopCat.hom_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TopCat.concrete_category⦄ (F ⋙ forget 𝒞)
-            (is_colimit_of_preserves (forget 𝒞) hc) x
-
-      pub colimit_exists_rep : (x : ↥₁ (colimit F).carrier)
-          → ∃₂ λ (i : J) (y : ↥₁ (F.obj i).carrier). ⟦ (⇓ (⇓ (colimit-ι F i)).hom).base ⟧ y ≡ x
-      colimit_exists_rep x =
-          Concrete.IsColimit-exists_rep ⦃cFC = TopCat.hom_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TopCat.concrete_category⦄ (F ⋙ forget 𝒞)
-            (is_colimit_of_preserves (forget 𝒞) (colimit-is_colimit F)) x
-
-    mod _ ⦃limC : HasLimits 𝒞⦄ {X Y : SheafedSpace {ℓ, κ, κ} 𝒞} where
-      pub epi_top_cat-has_coequalizer : (f g : X ⟶⟨ SheafedSpaceᶜ 𝒞 ⟩ Y) → HasCoequalizer f g
-      epi_top_cat-has_coequalizer f g =
-          let instance i = univ_le_of_max {0, κ} in
-          recode (has_colimit_of_has_colimits_of_shape (parallel_pair f g))
-
-      instance pub epi_top_cat : (f g : X ⟶⟨ SheafedSpaceᶜ 𝒞 ⟩ Y)
-          → let instance ig = epi_top_cat-has_coequalizer f g in
-            Epi (⇓ (⇓ (coequalizer-π f g)).hom).base
-      epi_top_cat f g =
-          let instance i = univ_le_of_max {0, κ} in
-          let F = forget 𝒞 in
-          let c = has_colimit_of_has_colimits_of_shape (parallel_pair f g) in
-          let colim_top = has_colimit_of_has_colimits_of_shape (parallel_pair (F $₁ f) (F $₁ g)) in
-          let pres_iso =
-            PreservesCoequalizer.iso F f g ⦃coefg = recode c⦄ ⦃coeGf = recode colim_top⦄ in
-          let t0 =
-            epi_comp (coequalizer-π (F $₁ f) (F $₁ g) ⦃coefg = recode colim_top⦄)
-              ⦃epif = coequalizer-π_epi ⦃coefg = recode colim_top⦄⦄ pres_iso.hom
-              ⦃epig = epi_of_effective_epi pres_iso.hom
-                ⦃eef = effective_epi_of_is_iso pres_iso.hom ⦃isof = Iso.is_iso_hom pres_iso⦄⦄⦄ in
-          let t1 =
-            rw (PreservesCoequalizer.iso-hom F f g ⦃coefg = recode c⦄ ⦃coeGf = recode colim_top⦄) at
-              t0 in
-          subst Epi
-            (ι-comp-coequalizer_comparison f g F ⦃coefg = recode c⦄ ⦃coeGf = recode colim_top⦄) t1
-
-pub from SheafedSpace use epi_top_cat as SheafedSpace-epi_top_cat
+    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use germ, stalk
 
 pub mod LocallyRingedSpace where
-  -- The explicit coproduct for `F : ⌜ Discrete ι ⌝ₛ ⥤ ⌜ LocallyRingedSpace ⌝`.
-  abbrev pub coproduct {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃smallι : Small {ℓ, κ} ι⦄
-      (F : ⌜ Discrete ι ⌝ₛ ⥤ ⌜ LocallyRingedSpace {κ} ⌝)
-      → LocallyRingedSpace {κ}
-  coproduct F =
-      let x : SheafedSpace {κ + 1, κ, κ} ⌜ CommRingCat {κ} ⌝ =
-        colimit (F ⋙ forget_to_sheafed_space) in
-      record {
-        to_sheafed_space = x;
-        is_local_ring =
-            unfold law in
-            λ x.
-              let G = F ⋙ forget_to_sheafed_space in
-              obtain₂ (SheafedSpace.colimit_exists_rep G x) λ i y h.
-                subst (λ x. IsLocalRing (↥₁ TopCat.Presheaf.stalk (colimit G).presheaf x)) h
-                  let this = (F.obj i).is_local_ring y in
-                    RingEquiv.is_local_ring ⦃lrA = this⦄ (
-                      Iso.comm_ring_cat_iso_to_ring_equiv (Iso.symm (
-                        as_iso (PresheafedSpace.Hom.stalk_map (⇓ (⇓ (colimit-ι G i)).hom) y)
-                          ⦃isof = SheafedSpace.IsOpenImmersion.stalk_iso (colimit-ι G i)
-                            ⦃H = SheafedSpace.IsOpenImmersion.sigma_ι_is_open_immersion G i⦄ y⦄)));
-      }
+  mod _ {ℓ} (X : LocallyRingedSpace {ℓ}) (x : ↥₁ (to_top_cat X)) where
+    -- The residue field of `X` at a point `x` is the residue field of the stalk of `X`
+    -- at `x`.
+    abbrev pub residue_field : CommRingCat {ℓ}
+    residue_field =
+        let instance ix = is_local_ring_carrier_stalk X x in
+        record {
+          carrier = ⟨ IsLocalRing.ResidueField (↥₁ (TopCat.Presheaf.stalk X.presheaf x)) ⟩;
+          comm_ring = IsLocalRing.ResidueField.comm_ring (↥₁ (TopCat.Presheaf.stalk X.presheaf x));
+        }
 
-  -- The explicit coproduct cofan for a functor `F` from `Discrete ι` to `LocallyRingedSpace`.
-  abbrev pub coproduct_cofan {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃smallι : Small {ℓ, κ} ι⦄
-      (F : ⌜ Discrete ι ⌝ₛ ⥤ ⌜ LocallyRingedSpace {κ} ⌝)
-      → Cocone F
-  coproduct_cofan {ι} F =
-      let c = colimit-ι (F ⋙ forget_to_sheafed_space) in
-      record {
-        pt = coproduct F;
-        ι = Discrete.nat_trans λ j. hom_mk (c j) λ x.
-            is_local_hom_of_is_iso (PresheafedSpace.Hom.stalk_map (⇓ (⇓ (c j)).hom) x)
-              ⦃isof = SheafedSpace.IsOpenImmersion.stalk_iso (c j)
-                ⦃H = SheafedSpace.IsOpenImmersion.sigma_ι_is_open_immersion
-                  (F ⋙ forget_to_sheafed_space) j⦄
-                x⦄;
-      }
+    pub field_carrier_residue_field-qsmul_def :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (a : ℚ) (x' : ↥₁ residue_field)
+        → ⇑ (⇑ (Ideal.Quotient.ring-cast_mul (⇑ (
+            Quotient.map₂ ⦃sa = _⦄ ⦃sb = _⦄
+              ⦃sc = (Ideal.Quotient.ring_con (IsLocalRing.maximal_ideal
+                  (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))).to_setoid⦄
+              ◌*◌
+              (unfold DFunLike.coe in
+                let instance i = is_local_ring_carrier_stalk X x in
+                λ x'' x₃ h1 x₄ x₅ h2. dec (
+                  Con.mul
+                    (Ideal.Quotient.ring_con
+                      (IsLocalRing.maximal_ideal (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))
+                      ⦃tsI = Ideal.is_two_sided (IsLocalRing.maximal_ideal
+                          (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))⦄).to_con
+                    {w = x''}
+                    {x = x₃}
+                    {y = x₄}
+                    {z = x₅}
+                    h1.out h2.out))
+              (⇓ (Ideal.Quotient.ring-cast (
+                  Rat.cast_rec
+                    ⦃icK = (Ideal.Quotient.ring (IsLocalRing.maximal_ideal
+                        (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))).to_int_cast⦄
+                    a)))
+              (⇓ (Ideal.Quotient.ring-cast (⇓ (⇓ x'))))))))
+          ≐ ⇑ (⇑ (Rat.cast_rec a)) * x'
+    field_carrier_residue_field-qsmul_def =
+        let it =
+          IsLocalRing.ResidueField.field-qsmul_def _ ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-  -- The explicit coproduct cofan constructed in `coproduct_cofan` is indeed a
-  -- colimit.
-  unfoldable pub coproduct_cofan_is_colimit {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃smallι : Small {ℓ, κ} ι⦄
-      (F : ⌜ Discrete ι ⌝ₛ ⥤ ⌜ LocallyRingedSpace {κ} ⌝)
-      → IsColimit (coproduct_cofan F)
-  unfolding CategoryStruct-comp DFunLike.coe PresheafedSpace.comp
-  coproduct_cofan_is_colimit {ι} F = record {
-    desc = λ s.
-        hom_mk
-          (colimit-desc (F ⋙ forget_to_sheafed_space)
-            (Functor.map_cocone forget_to_sheafed_space s))
-          λ x. obtain₂ (SheafedSpace.colimit_exists_rep (F ⋙ forget_to_sheafed_space) x) λ i y h.
-            rw (← h) (
-              go (⇓ (colimit-ι (F ⋙ forget_to_sheafed_space) i)).hom
-                (⇓ (
-                  colimit-desc (F ⋙ forget_to_sheafed_space)
-                    (Functor.map_cocone forget_to_sheafed_space s))).hom
-                (⇓ ((⇓ (Functor.map_cocone forget_to_sheafed_space s).ι).app i)).hom
-                (sym (
-                    InducedCategory.comp-hom' (⇓ (colimit-ι (F ⋙ forget_to_sheafed_space) i)) (
-                      ⇓ (
-                        colimit-desc (F ⋙ forget_to_sheafed_space)
-                          (Functor.map_cocone forget_to_sheafed_space s))))
-                  ∙ ap (λ k. (⇓ k).hom)
-                      (colimit-ι-desc (Functor.map_cocone forget_to_sheafed_space s) i))
-                y (Hom.prop (⇓ ((⇓ s.ι).app i)) y));
-    fac' =
-        unfold CategoryStruct-comp comp in
-        λ x x'. in_eq (
-          Injective.unfold
-            (Functor.map-Injective {X = F.obj x'} {Y = x.pt} (forget_to_sheafed_space {κ})) _ _
-            (colimit-ι-desc (Functor.map_cocone forget_to_sheafed_space x) x'));
-    uniq' =
-        unfold CategoryStruct-comp comp colimit-desc in
-        λ s f h. in_eq (
-          Injective.unfold
-            (Functor.map-Injective {X = (coproduct_cofan F).pt} {Y = s.pt}
-              (forget_to_sheafed_space {κ}))
-            _ _
-            (IsColimit.uniq (colimit-is_colimit (F ⋙ forget_to_sheafed_space))
-              (Functor.map_cocone forget_to_sheafed_space s) (Hom.to_sh_hom (⇓ f))
-              λ j i. Hom.to_sh_hom (⇓ (h j i))));
-  }
-    where
-      go :
-          {X Y Z : PresheafedSpace {κ + 1, κ, κ} {C = CommRingCat {κ}} CommRingCat.category}
-          (α : X ⟶⟨ PresheafedSpace.category_of_presheafed_spaces (CommRingCat {κ}) ⟩ Y)
-          (β : Y ⟶⟨ PresheafedSpace.category_of_presheafed_spaces (CommRingCat {κ}) ⟩ Z)
-          (γ : X ⟶⟨ PresheafedSpace.category_of_presheafed_spaces (CommRingCat {κ}) ⟩ Z)
-          → α ≫ β ≡ γ
-          → (y : ↥₁ X.carrier)
-          → IsLocalHom
-              (↥₁ (TopCat.Presheaf.stalk Z.presheaf (⟦ (⇓ γ).base ⟧ y)))
-              (↥₁ (TopCat.Presheaf.stalk X.presheaf y))
-              (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ γ) y)))
-          → IsLocalHom
-              (↥₁ (TopCat.Presheaf.stalk Z.presheaf (⟦ (⇓ β).base ⟧ (⟦ (⇓ α).base ⟧ y))))
-              (↥₁ (TopCat.Presheaf.stalk Y.presheaf (⟦ (⇓ α).base ⟧ y)))
-              (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ β) (⟦ (⇓ α).base ⟧ y))))
-      go {X} {Y} {Z} α β γ e y H =
-          IsLocalHom.of_comp _ (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ α) y)))
-            ⦃lhgf = let H' : IsLocalHom
-                  (↥₁ (TopCat.Presheaf.stalk Z.presheaf (⟦ (⇓ β).base ⟧ (⟦ (⇓ α).base ⟧ y))))
-                  (↥₁ (TopCat.Presheaf.stalk X.presheaf y))
-                  (CommRingCat.Hom.hom (⇓ (
-                      PresheafedSpace.Hom.stalk_map (⇓ β) (⟦ (⇓ α).base ⟧ y)
-                      ≫ PresheafedSpace.Hom.stalk_map (⇓ α) y))) =
-                rw (PresheafedSpace.stalk_map-comp α β y) at (rw (← e) at H) in
-              rw
-                (CommRingCat.hom-comp (PresheafedSpace.Hom.stalk_map (⇓ β) (⟦ (⇓ α).base ⟧ y))
-                  (PresheafedSpace.Hom.stalk_map (⇓ α) y))
-                at H'⦄
+    pub field_carrier_residue_field-mul-inv_cancel :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (a : ↥₁ residue_field)
+        → a ≢ 𝟘
+        → a
+            * ⇑ (⇑ (
+                diteᶜ
+                  (⇓ (⇓ a) ≡ᵖ 𝟘)
+                  (λ _. 𝟘)
+                  λ ha. Classical.choose (
+                    IsLocalRing.ResidueField.field-exists_mul-eq-one
+                      (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                      (⇓ a)
+                      (dec ha))))
+          ≐ 𝟙
+    field_carrier_residue_field-mul-inv_cancel =
+        let it =
+          IsLocalRing.ResidueField.field-mul-inv_cancel (↥₁ TopCat.Presheaf.stalk X.presheaf x)
+            ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-  instance pub has_colimits_of_shape_discrete {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃smallι : Small {ℓ, κ} ι⦄
-      → HasColimitsOfShape ⌜ Discrete ι ⌝ₛ ⌜ LocallyRingedSpace {κ} ⌝
-  has_colimits_of_shape_discrete = HasColimitsOfShape.mk λ F. HasColimit.mk' (
-      Nonempty.intro
-        (record { cocone = coproduct_cofan F; is_colimit = coproduct_cofan_is_colimit F }))
+    pub field_carrier_residue_field-div-eq-mul-inv :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (a b : ↥₁ residue_field)
+        → ⇑ (⇑ (
+            DivInvMonoid.div'
+              ⦃invG = record {
+                inv = λ a.
+                    diteᶜ
+                      (a ≡ᵖ 𝟘)
+                      (λ _. 𝟘)
+                      λ ha. Classical.choose (
+                        IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                          (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                          a
+                          (dec ha));
+              }⦄
+              (⇓ (⇓ a))
+              (⇓ (⇓ b))))
+          ≐ a
+            * ⇑ (⇑ (
+                diteᶜ
+                  (⇓ (⇓ b) ≡ᵖ 𝟘)
+                  (λ _. 𝟘)
+                  λ ha. Classical.choose (
+                    IsLocalRing.ResidueField.field-exists_mul-eq-one
+                      (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                      (⇓ b)
+                      (dec ha))))
+    field_carrier_residue_field-div-eq-mul-inv =
+        let it =
+          IsLocalRing.ResidueField.field-div-eq-mul-inv (↥₁ TopCat.Presheaf.stalk X.presheaf x)
+            ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-  instance pub preserves_colimits_of_shape_sheafed_space {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃smallι : Small {ℓ, κ} ι⦄
-      → PreservesColimitsOfShape ⌜ Discrete ι ⌝ₛ (forget_to_sheafed_space {κ})
-  preserves_colimits_of_shape_sheafed_space = PreservesColimitsOfShape.mk λ G.
-      PreservesColimit.of_PreservesColimit-Cocone (coproduct_cofan_is_colimit G) (
-        IsColimit.of_iso_colimit (colimit-is_colimit (G ⋙ forget_to_sheafed_space))
-          (Cocone.ext (Iso.refl _ _) λ x. in_eq (Category.comp-id _)))
+    pub field_carrier_residue_field-zpow-zero' :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (a : ↥₁ residue_field)
+        → ⇑ {F = ↥₁ residue_field} (
+            ⇑ (
+              zpow_rec
+                ⦃invG = record {
+                  inv = λ a.
+                      diteᶜ
+                        (a ≡ᵖ 𝟘)
+                        (λ _. 𝟘)
+                        λ ha. Classical.choose (
+                          IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                            (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                            a
+                            (dec ha));
+                }⦄
+                npow_rec
+                (# 0)
+                (⇓ (⇓ a))))
+          ≐ 𝟙
+    field_carrier_residue_field-zpow-zero' =
+        let it =
+          IsLocalRing.ResidueField.field-zpow-zero' _ ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-  pub mod HasCoequalizer where
-    pub image_basic_open-has_coequalizer {ℓ} : {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y)
-        → Root.HasCoequalizer (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))
-    image_basic_open-has_coequalizer f g =
-        let instance i = univ_le_of_max {0, ℓ} in
-        recode (has_colimit_of_has_colimits_of_shape
-          (parallel_pair (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))))
+    pub field_carrier_residue_field-zpow-succ' :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (n : ℕ) (a : ↥₁ residue_field)
+        → ⇑ (⇑ (
+            zpow_rec
+              ⦃invG = record {
+                inv = λ a.
+                    diteᶜ
+                      (a ≡ᵖ 𝟘)
+                      (λ _. 𝟘)
+                      λ ha. Classical.choose (
+                        IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                          (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                          a
+                          (dec ha));
+              }⦄
+              npow_rec
+              (↑ℤ (suc n))
+              (⇓ (⇓ a))))
+          ≐ ⇑ (⇑ (
+              zpow_rec
+                ⦃invG = record {
+                  inv = λ a.
+                      diteᶜ
+                        (a ≡ᵖ 𝟘)
+                        (λ _. 𝟘)
+                        λ ha. Classical.choose (
+                          IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                            (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                            a
+                            (dec ha));
+                }⦄
+                npow_rec
+                (↑ℤ n)
+                (⇓ (⇓ a))))
+            * a
+    field_carrier_residue_field-zpow-succ' =
+        let it =
+          IsLocalRing.ResidueField.field-zpow-succ' _ ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-    mod _ {ℓ} {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y)
-        (U : let instance ig = image_basic_open-has_coequalizer f g in
-          Opens (↥₁ (Root.coequalizer (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))).carrier)) where
-      pub coequalizer_π_app_is_local_hom :
-          let instance ig = image_basic_open-has_coequalizer f g in
-          IsLocalHom
-            (↥₁ (
-              (Root.coequalizer (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))).presheaf.obj (U ᵒᵖ₀)))
-            (↥₁ (
-              ((TopCat.Presheaf.pushforward
-                    ⌜ CommRingCat ⌝
-                    (⇓
-                      (⇓ (coequalizer-π (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g)))).hom).base).obj
-                  Y.presheaf).obj
-                (U ᵒᵖ₀)))
-            (CommRingCat.Hom.hom (⇓ (
-                (⇓ (⇓ (⇓ (coequalizer-π (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g)))).hom).c).app
-                  (U ᵒᵖ₀))))
-      unfolding DFunLike.coe OrderHom.of_class PresheafedSpace.comp PresheafedSpace.comp-c-app-cast
-          SetLike.coe TopCat.Hom.frame_hom
-      coequalizer_π_app_is_local_hom =
-          let instance i = univ_le_of_max {0, ℓ} in
-          let a = Hom.to_sh_hom f.out in
-          let b = Hom.to_sh_hom g.out in
-          let G = SheafedSpace.forget_to_presheafed_space ⌜ CommRingCat ⌝ in
-          let instance c : mathlib.CategoryTheory.Limits.Shapes.Equalizers.HasCoequalizer a b =
-            image_basic_open-has_coequalizer f g in
-          let H = parallel_pair (G $₁ a) (G $₁ b) in
-          let instance c' : mathlib.CategoryTheory.Limits.Shapes.Equalizers.HasCoequalizer (G $₁ a)
-              (G $₁ b) =
-            recode (has_colimit_of_has_colimits_of_shape H) in
-          let β = coequalizer_comparison a b G in
-          let α = coequalizer-π (G $₁ a) (G $₁ b) in
-          let V = (Opens.map (⇓ β).base).obj U in
-          let K = PresheafedSpace.colimit_presheaf_obj_iso_componentwise_limit H V in
-          let p = (⇓ (⇓ α).c).app (V ᵒᵖ₀) in
-          let W = U ᵒᵖ₀ in
-          subst
-            (λ h.
-              IsLocalHom (↥₁ ((Root.coequalizer a b).presheaf.obj W))
-                (↥₁ (
-                  ((TopCat.Presheaf.pushforward ⌜ CommRingCat ⌝ (⇓ h).base).obj Y.presheaf).obj W))
-                (CommRingCat.Hom.hom (⇓ ((⇓ (⇓ h).c).app W))))
-            (ι-comp-coequalizer_comparison a b G)
-            (lc ((⇓ (⇓ β).c).app W) p _ (sym (PresheafedSpace.comp-c-app α β W))
-              (is_local_hom_of_is_iso _
-                ⦃isof = NatIso.is_iso_app_of_is_iso _
-                  ⦃isoα = PresheafedSpace.c_is_iso_of_iso β
-                    ⦃isof = rw (← PreservesCoequalizer.iso-hom G a b)
-                      (Iso.is_iso_hom (PreservesCoequalizer.iso G a b))⦄⦄
-                  _⦄)
-              (lc _ _ p
-                (PresheafedSpace.colimit_presheaf_obj_iso_componentwise_limit-hom-π H V
-                  WalkingParallelPair.one)
-                (is_local_hom_of_is_iso K.hom ⦃isof = Iso.is_iso_hom K⦄)
-                (CommRingCat.equalizer_ι_is_local_hom' _)))
-        where
-          lc : {R S T : CommRingCat {ℓ}} (u : R ⟶ S) (v : S ⟶ T) (k : R ⟶ T)
-              → u ≫ v ≡ k
-              → IsLocalHom (↥₁ R) (↥₁ S) (CommRingCat.Hom.hom (⇓ u))
-              → IsLocalHom (↥₁ S) (↥₁ T) (CommRingCat.Hom.hom (⇓ v))
-              → IsLocalHom (↥₁ R) (↥₁ T) (CommRingCat.Hom.hom (⇓ k))
-          lc {R} {T} u v k e lf lg =
-              subst (λ x. IsLocalHom (↥₁ R) (↥₁ T) (CommRingCat.Hom.hom (⇓ x))) e
-                (rw (CommRingCat.hom-comp u v)
-                  (RingHom.is_local_hom_comp _ _ ⦃lhg = lg⦄ ⦃lhf = lf⦄))
+    pub field_carrier_residue_field-zpow-neg' :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (n : ℕ) (a : ↥₁ residue_field)
+        → ⇑ {F = ↥₁ residue_field} (
+            ⇑ (
+              zpow_rec
+                ⦃invG = record {
+                  inv = λ a.
+                      diteᶜ
+                        (a ≡ᵖ 𝟘)
+                        (λ _. 𝟘)
+                        λ ha. Classical.choose (
+                          IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                            (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                            a
+                            (dec ha));
+                }⦄
+                npow_rec
+                -⟨ n +1⟩
+                (⇓ (⇓ a))))
+          ≐ ◌⁻¹
+              ⦃i = record {
+                inv = λ a. ⇑ (⇑ (
+                      diteᶜ
+                        (⇓ (⇓ a) ≡ᵖ 𝟘)
+                        (λ _. 𝟘)
+                        λ ha. Classical.choose (
+                          IsLocalRing.ResidueField.field-exists_mul-eq-one
+                            (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                            (⇓ a)
+                            (dec ha))));
+              }⦄
+              (⇑ (⇑ (
+                  zpow_rec
+                    ⦃invG = record {
+                      inv = λ a.
+                          diteᶜ
+                            (a ≡ᵖ 𝟘)
+                            (λ _. 𝟘)
+                            λ ha. Classical.choose (
+                              IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                                (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                                a
+                                (dec ha));
+                    }⦄
+                    npow_rec
+                    (↑ℤ (suc n))
+                    (⇓ (⇓ a)))))
+    field_carrier_residue_field-zpow-neg' =
+        let it =
+          IsLocalRing.ResidueField.field-zpow-neg' _ ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-      -- We roughly follow the construction given in [MR0302656]. Given a pair `f`, `g` of morphisms
-      -- `X ⟶ Y` of locally ringed spaces, we want to show that the stalk map of `coequalizer-π f g`
-      -- (as sheafed space homs) is a local ring hom. It then follows that `coequalizer f g` is
-      -- indeed a locally ringed space, and `coequalizer-π f g` is a morphism of locally ringed
-      -- space.
-      --
-      -- Given a germ `(U, s)` of `x : coequalizer f g` such that π꙳ x in Y is invertible, we ought
-      -- to show that `(U, s)` is invertible. That is, there exists an open set `U' ⊆ U` containing
-      -- `x` such that the restriction of `s` onto `U'` is invertible. This `U'` is given by
-      -- `π '' V`, where `V` is the basic open set of π꙳ x.
-      --
-      -- Since f ⁻¹' V, the basic open set of (f ≫ π)꙳ x in Y, the basic open set of (g ≫ π)꙳ x in Y
-      -- and g ⁻¹' V are all equal, we have `π ⁻¹' π '' V ≡ V` (as the underlying set map is merely
-      -- the set-theoretic coequalizer). This shows that `π '' V` is indeed open, and `s` is
-      -- invertible on `π '' V` as the components of π꙳ are local ring homs.
+    pub field_carrier_residue_field-inv-zero :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        ◌⁻¹
+          ⦃i = record {
+            inv = λ a. ⇑ (⇑ (
+                  diteᶜ
+                    (⇓ (⇓ a) ≡ᵖ 𝟘)
+                    (λ _. 𝟘)
+                    λ ha. Classical.choose (
+                      IsLocalRing.ResidueField.field-exists_mul-eq-one
+                        (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                        (⇓ a)
+                        (dec ha))));
+          }⦄
+          (𝟘 {α = ↥₁ residue_field})
+        ≐ 𝟘
+    field_carrier_residue_field-inv-zero =
+        let it =
+          IsLocalRing.ResidueField.field-inv-zero _ ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-      -- (Implementation). The basic open set of the section π꙳ s.
-      unfoldable pub image_basic_open :
-          (s : let instance ig = image_basic_open-has_coequalizer f g in
-            ↥₁ (
-              (Root.coequalizer (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))).presheaf.obj (U ᵒᵖ₀)))
-          → Opens (↥₁ (to_top_cat Y))
-      image_basic_open s =
-          let instance ig = image_basic_open-has_coequalizer f g in
-          RingedSpace.basic_open (to_ringed_space Y)
-            {U = (Opens.map
-                (⇓ (⇓ (coequalizer-π (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g)))).hom).base).obj
-              U}
-            (⟦ (⇓ (⇓ (⇓ (coequalizer-π (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g)))).hom).c).app
-                (record { unop = U }) ⟧
-              s)
+    pub field_carrier_residue_field-nnrat_cast_def :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (q : ℚ≥0)
+        → ⇑ {F = ↥₁ residue_field} (⇑ (NnRat.cast_rec q))
+          ≐ ⇑ (⇑ (
+              DivInvMonoid.div'
+                ⦃invG = record {
+                  inv = λ a.
+                      diteᶜ
+                        (a ≡ᵖ 𝟘)
+                        (λ _. 𝟘)
+                        λ ha. Classical.choose (
+                          IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                            (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                            a
+                            (dec ha));
+                }⦄
+                (⇓ (⇓ (ℕ↑ {R = ↥₁ residue_field} (NnRat.num q))))
+                (⇓ (⇓ (ℕ↑ {R = ↥₁ residue_field} (NnRat.den q))))))
+    field_carrier_residue_field-nnrat_cast_def =
+        let it =
+          IsLocalRing.ResidueField.field-nnrat_cast_def (↥₁ TopCat.Presheaf.stalk X.presheaf x)
+            ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-    mod _ {ℓ} {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y)
-        (U : let instance ig = image_basic_open-has_coequalizer f g in
-          Opens (↥₁ (Root.coequalizer (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))).carrier))
-        (s : let instance ig = image_basic_open-has_coequalizer f g in
-          ↥₁ (
-            (Root.coequalizer (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))).presheaf.obj
-              (U ᵒᵖ₀))) where
-      pub image_basic_open-image-preimage :
-          let instance i = univ_le_of_max {0, ℓ} in
-          ⟦ (⇓
-              (⇓ (
-                coequalizer-π
-                  (Hom.to_sh_hom (⇓ f))
-                  (Hom.to_sh_hom (⇓ g))
-                  ⦃coefg = recode (has_colimit_of_has_colimits_of_shape
-                      (parallel_pair (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))))⦄)).hom).base ⟧
-            ⁻¹' (⟦ (⇓
-                  (⇓ (
-                    coequalizer-π
-                      (Hom.to_sh_hom (⇓ f))
-                      (Hom.to_sh_hom (⇓ g))
-                      ⦃coefg = recode (has_colimit_of_has_colimits_of_shape (
-                          parallel_pair (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))))⦄)).hom).base ⟧
-                '' (image_basic_open f g U s).carrier)
-          ≡ (image_basic_open f g U s).carrier
-      image_basic_open-image-preimage =
-          let instance i = univ_le_of_max {0, ℓ} in
-          let ff : Hom X Y = ⇓ f in
-          let gg : Hom X Y = ⇓ g in
-          let F₁ : X.to_sheafed_space ⟶⟨ SheafedSpace.category ⟩ Y.to_sheafed_space =
-            Hom.to_sh_hom ff in
-          let G₁ : X.to_sheafed_space ⟶⟨ SheafedSpace.category ⟩ Y.to_sheafed_space =
-            Hom.to_sh_hom gg in
-          let Q =
-            Root.coequalizer ⦃𝒞 = SheafedSpace.category⦄ F₁ G₁ ⦃coefg = Root.HasCoequalizer.of⦄ in
-          let π₁ : Y.to_sheafed_space ⟶⟨ SheafedSpace.category ⟩ Q =
-            coequalizer-π ⦃𝒞 = SheafedSpace.category⦄ F₁ G₁ ⦃coefg = Root.HasCoequalizer.of⦄ in
-          let pb : PresheafedSpace.Hom Y.to_presheafed_space Q.to_presheafed_space = ⇓ (⇓ π₁).hom in
-          let cond =
-            coequalizer-condition ⦃𝒞 = SheafedSpace.category⦄ F₁ G₁
-              ⦃coefg = Root.HasCoequalizer.of⦄ in
-          let SF = SheafedSpace.forget ⌜ CommRingCat ⌝ in
-          let W = image_basic_open f g U s in
-          let Φ : (X.to_sheafed_space ⟶⟨ SheafedSpace.category ⟩ Q) → Opens (↥₁◌ X.carrier) = λ k.
-            let pk : PresheafedSpace.Hom X.to_presheafed_space Q.to_presheafed_space =
-              ⇓ (⇓ k).hom in
-            RingedSpace.basic_open (to_ringed_space X) {U = (Opens.map pk.base).obj U}
-              (⟦ (⇓ pk.c).app (U ᵒᵖ₀) ⟧ s) in
-          let a : (Opens.map ff.to_hom.base).obj W ≡ Φ (F₁ ≫ π₁) =
-            unfold CategoryStruct-comp DFunLike.coe image_basic_open PresheafedSpace.comp
-              PresheafedSpace.comp-c-app-cast in
-            preimage-basic_open f (⟦ (⇓ pb.c).app (U ᵒᵖ₀) ⟧ s) in
-          let b : (Opens.map gg.to_hom.base).obj W ≡ Φ (G₁ ≫ π₁) =
-            unfold CategoryStruct-comp DFunLike.coe image_basic_open PresheafedSpace.comp
-              PresheafedSpace.comp-c-app-cast in
-            preimage-basic_open g (⟦ (⇓ pb.c).app (U ᵒᵖ₀) ⟧ s) in
-          let H =
-            ap (λ (O : Opens (↥₁◌ X.carrier)). O.carrier)
-              (sym (Opens.map-obj ff.to_hom.base W.carrier W.is_open'')
-                ∙ a
-                ∙ ap Φ cond
-                ∙ sym b
-                ∙ Opens.map-obj gg.to_hom.base W.carrier W.is_open'') in
-          key {A = ↥₁◌ X.carrier} {B = ↥₁◌ Y.carrier} (⟦◌⟧ ff.to_hom.base) (⟦◌⟧ gg.to_hom.base)
-            (⟦◌⟧ pb.base)
-            (λ x.
-              let c =
-                ap
-                  (λ (k : X.to_sheafed_space ⟶⟨ SheafedSpace.category ⟩ Q).
-                    let pk : PresheafedSpace.Hom X.to_presheafed_space Q.to_presheafed_space =
-                      ⇓ (⇓ k).hom in
-                    ⟦◌⟧ pk.base x)
-                  cond in
-              sym (TopCat.comp-app ff.to_hom.base pb.base x)
-              ∙ (unfold CategoryStruct-comp PresheafedSpace.comp in c)
-              ∙ TopCat.comp-app gg.to_hom.base pb.base x)
-            (λ e.
-              is_colimit_cofork_map_of_is_colimit
-                (forget ⌜ TopCat ⌝ (λ A B. ↥₁◌ A →ᶜ ↥₁◌ B) (λ A. ↥₁◌ A)
-                  ⦃flFC = λ A B. ContinuousMap.fun_like⦄)
-                (in_eq (
-                  sym (Functor.map-comp SF F₁ π₁)
-                  ∙ Functor.congr_map SF cond
-                  ∙ Functor.map-comp SF G₁ π₁))
-                (is_colimit_cofork_map_of_is_colimit SF (in_eq cond)
-                  (coequalizer_is_coequalizer F₁ G₁ ⦃coefg = Root.HasCoequalizer.of⦄)))
-            _ H
-        where
-          key :
-              {A B C : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cC' : Coded C⦄ (φ ψ : A → B)
-              (π : B → C) (p : (x : A) → π (φ x) ≡ π (ψ x))
-              (h : (e : TypeCat.of_hom φ ≫ TypeCat.of_hom π ≡ TypeCat.of_hom ψ ≫ TypeCat.of_hom π)
-                → IsColimit (Cofork.of_π (TypeCat.of_hom π) (in_eq e)))
-              (V : Set B) (H : φ ⁻¹' V ≡ ψ ⁻¹' V)
-              → π ⁻¹' (π '' V) ≡ V
-          key φ ψ π p h V H =
-              let e : TypeCat.of_hom φ ≫ TypeCat.of_hom π ≡ TypeCat.of_hom ψ ≫ TypeCat.of_hom π =
-                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  {CC = λ A'. A'.carrier} ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄
-                  ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄
-                  (TypeCat.Fun.ext (fun_ext λ x. unfold CategoryStruct-comp DFunLike.coe in p x)) in
-              simp (TypeCat.Fun.coe-mk, ← TypeCat.Fun.to_fun_apply) at
-                (Types.coequalizer-preimage-image-eq_of_preimage-eq (TypeCat.of_hom φ)
-                  (TypeCat.of_hom ψ) (TypeCat.of_hom π) (in_eq e) (h e) V
-                  (simp (← TypeCat.Fun.to_fun_apply) H))
+    pub field_carrier_residue_field-nnqsmul_def :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (q : ℚ≥0) (a : ↥₁ residue_field)
+        → ⇑ (⇑ (Ideal.Quotient.ring-cast_mul (⇑ (
+            Quotient.map₂ ⦃sa = _⦄ ⦃sb = _⦄
+              ⦃sc = (Ideal.Quotient.ring_con (IsLocalRing.maximal_ideal
+                  (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))).to_setoid⦄
+              ◌*◌
+              (unfold DFunLike.coe in
+                let instance i = is_local_ring_carrier_stalk X x in
+                λ x' x'' h1 x₃ x₄ h2. dec (
+                  Con.mul
+                    (Ideal.Quotient.ring_con
+                      (IsLocalRing.maximal_ideal (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))
+                      ⦃tsI = Ideal.is_two_sided (IsLocalRing.maximal_ideal
+                          (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))⦄).to_con
+                    {w = x'}
+                    {x = x''}
+                    {y = x₃}
+                    {z = x₄}
+                    h1.out h2.out))
+              (⇓ (Ideal.Quotient.ring-cast (
+                  NnRat.cast_rec
+                    ⦃ncK = (Ideal.Quotient.ring (IsLocalRing.maximal_ideal
+                        (↥₁ (TopCat.Presheaf.stalk X.presheaf x)))).to_nat_cast⦄
+                    q)))
+              (⇓ (Ideal.Quotient.ring-cast (⇓ (⇓ a))))))))
+          ≐ ⇑ (⇑ (NnRat.cast_rec q)) * a
+    field_carrier_residue_field-nnqsmul_def =
+        let it =
+          IsLocalRing.ResidueField.field-nnqsmul_def _ ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-      pub image_basic_open-image-IsOpen :
-          let instance i = univ_le_of_max {0, ℓ} in
-          IsOpen (
-            ⟦ (⇓
-              (⇓ (
-                coequalizer-π
-                  (Hom.to_sh_hom (⇓ f))
-                  (Hom.to_sh_hom (⇓ g))
-                  ⦃coefg = recode (has_colimit_of_has_colimits_of_shape
-                      (parallel_pair (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))))⦄)).hom).base ⟧
-            '' (image_basic_open f g U s).carrier)
-      image_basic_open-image-IsOpen =
-          let instance i = univ_le_of_max {0, ℓ} in
-          let G = SheafedSpace.forget ⌜ CommRingCat ⌝ in
-          let a = Hom.to_sh_hom (⇓ f) in
-          let b = Hom.to_sh_hom (⇓ g) in
-          let instance cf : Root.HasCoequalizer a b =
-            recode (has_colimit_of_has_colimits_of_shape (parallel_pair a b)) in
-          let e = PreservesCoequalizer.iso G a b ⦃coeGf = _⦄ in
-          let c =
-            ap (coequalizer-π (G $₁ a) (G $₁ b) ⦃coefg = _⦄ ≫◌)
-              (PreservesCoequalizer.iso-hom G a b ⦃coeGf = _⦄)
-            ∙ ι-comp-coequalizer_comparison a b G ⦃coeGf = _⦄ in
-          let t =
-            subst IsOpen
-              (sym (
-                mathlib.Geometry.RingedSpace.LocallyRingedSpace.HasColimits.LocallyRingedSpace.HasCoequalizer.image_basic_open-image-preimage
-                  f g U s))
-              (Opens.is_open' (image_basic_open f g U s)) in
-          (Homeomorph.IsOpen-preimage (TopCat.homeo_of_iso e)).0 (
-            (TopCat.coequalizer-IsOpen_iff _).1 (
-              aux _ e.hom ⟦ TopCat.homeo_of_iso e ⟧
-                (fun_ext λ x. sym (TopCat.homeo_of_iso_apply e x)) _ c _ t))
-        where
-          aux :
-              {P Q R : TopCat {ℓ}} (u : P ⟶ Q) (v : Q ⟶ R) (v' : ↥₁ Q → ↥₁ R) (hv : ⟦ v ⟧ ≡ v')
-              (w : P ⟶ R) (c : u ≫ v ≡ w) (S : Set (↥₁ R))
-              → IsOpen (⟦ w ⟧ ⁻¹' S)
-              → IsOpen (⟦ u ⟧ ⁻¹' (v' ⁻¹' S))
-          aux u v v' hv w c S t =
-              subst IsOpen
-                (ap (λ k. ⟦ k ⟧ ⁻¹' S) (sym c)
-                  ∙ ap (λ k. k ⁻¹' S) (TopCat.coe-comp u v)
-                  ∙ Set.preimage-comp
-                  ∙ ap (λ k. ⟦ u ⟧ ⁻¹' (k ⁻¹' S)) hv)
-                t
+    pub field_carrier_residue_field-rat_cast_def :
+        let instance ix = is_local_ring_carrier_stalk X x in
+        (q : ℚ)
+        → ⇑ {F = ↥₁ residue_field} (⇑ (Rat.cast_rec q))
+          ≐ ⇑ (⇑ (
+              DivInvMonoid.div'
+                ⦃invG = record {
+                  inv = λ a.
+                      diteᶜ
+                        (a ≡ᵖ 𝟘)
+                        (λ _. 𝟘)
+                        λ ha. Classical.choose (
+                          IsLocalRing.ResidueField.field-quotient_exists_mul-eq-one
+                            (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
+                            a
+                            (dec ha));
+                }⦄
+                (⇓ (⇓ (ℤ↑ {R = ↥₁ residue_field} (Rat.num q))))
+                (⇓ (⇓ (ℕ↑ {R = ↥₁ residue_field} (Rat.den q))))))
+    field_carrier_residue_field-rat_cast_def =
+        let it =
+          IsLocalRing.ResidueField.field-rat_cast_def _ ⦃lrR = is_local_ring_carrier_stalk X x⦄ in
+        unfold CommRingCat-carrier in it
 
-    pub coequalizer_π_stalk_is_local_hom {ℓ} :
-        {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y) (x : ↥₁ (to_top_cat Y))
-        → let instance i = univ_le_of_max {0, ℓ} in
-          let instance ig = image_basic_open-has_coequalizer f g in
-          IsLocalHom
-            (↥₁ (
-              TopCat.Presheaf.stalk
-                (Root.coequalizer (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))).presheaf
-                (⟦ (⇓
-                    (⇓ (
-                      coequalizer-π
-                        (Hom.to_sh_hom (⇓ f))
-                        (Hom.to_sh_hom (⇓ g))
-                        ⦃coefg = recode (has_colimit_of_has_colimits_of_shape (
-                            parallel_pair
-                              (Hom.to_sh_hom (⇓ f))
-                              (Hom.to_sh_hom (⇓ g))))⦄)).hom).base ⟧
-                  x)))
-            (↥₁ (TopCat.Presheaf.stalk Y.presheaf x))
-            (CommRingCat.Hom.hom (⇓ (
-                PresheafedSpace.Hom.stalk_map
-                  (⇓ (⇓ (coequalizer-π (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g)))).hom)
-                  x)))
-    coequalizer_π_stalk_is_local_hom {Y} f g x =
-        let instance i = univ_le_of_max {0, ℓ} in
-        let K = CommRingCat.Colimits.has_colimits_comm_ring_cat in
-        let S = SheafedSpace.category in
-        let F = Hom.to_sh_hom f.out in
-        let G = Hom.to_sh_hom g.out in
-        let c : Root.HasCoequalizer ⦃𝒞 = S⦄ F G =
-          recode (has_colimit_of_has_colimits_of_shape ⦃𝒞 = S⦄ (parallel_pair F G)) in
-        let Z = Root.coequalizer ⦃𝒞 = S⦄ F G ⦃coefg = c⦄ in
-        let p = (coequalizer-π ⦃𝒞 = S⦄ F G ⦃coefg = c⦄).out.hom in
-        let b = (⇓ p).base in
-        let m = ⇓ (⇓ p).c in
-        let Yr = to_ringed_space Y in
-        IsLocalHom.mk λ a ha.
-          obtain₃
-            (TopCat.Presheaf.exists_germ-eq ⦃colC = K⦄ ⦃flFC = λ _ _. RingHom.fun_like⦄
-              ⦃conCFC = CommRingCat.concrete_category⦄ Z.presheaf a)
-            λ U hU s e.
-              let V = image_basic_open f g U s in
-              let t = ⟦ m.app (U ᵒᵖ₀) ⟧ s in
-              let W : Opens (↥₁ Z.carrier) = record {
-                carrier = ⟦ b ⟧ '' V.carrier;
-                is_open'' = image_basic_open-image-IsOpen f g U s;
-              } in
-              let w : W ≤ U =
-                unfold DFunLike.coe image_basic_open OrderHom.of_class Set Set.Subsetᵖ SetLike.coe
-                  TopCat.Hom.frame_hom ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                (Set.image-subset_iff {f = ⟦ b ⟧}).1 (RingedSpace.basic_open-le Yr t) in
-              let eW : (Opens.map b).obj W ≡ V =
-                unfold DFunLike.coe OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom in
-                SetLike.ext' (image_basic_open-image-preimage f g U s) in
-              let H = hom_of_le w in
-              let r = H ᵒᵖ₁ in
-              subst IsUnit
-                (TopCat.Presheaf.germ-res_apply ⦃colC = K⦄ ⦃flFC = λ _ _. RingHom.fun_like⦄
-                    Z.presheaf H _
-                    (unfold image_basic_open RingedSpace.basic_open Set SetLike.coe ◌∈ᵖ◌ in
-                      Set.mem-image_of_mem ⟦ b ⟧ {a = V.carrier} (
-                        in_ex _ (
-                          rw
-                            (PresheafedSpace.stalk_map-germ_apply ⦃colC = K⦄ p U x hU
-                              ⦃f = λ _ _. RingHom.fun_like⦄ ⦃conCF = CommRingCat.concrete_category⦄
-                              s)
-                            at
-                            (subst
-                              (λ y. IsUnit (
-                                ⟦ CommRingCat.Hom.hom (⇓
-                                      (PresheafedSpace.Hom.stalk_map ⦃colC = K⦄ (⇓ p) x)) ⟧
-                                  y))
-                              (sym e) ha))))
-                    ⦃conCFC = CommRingCat.concrete_category⦄ s
-                  ∙ e)
-                (RingHom.IsUnit-map _ (
-                  (coequalizer_π_app_is_local_hom f g W).map_nonunit' _ (
-                    subst IsUnit
-                      (sym (
-                        sym (CommRingCat.comp_apply (Z.presheaf $₁ r) (m.app (W ᵒᵖ₀)) s)
-                        ∙ ap (λ k. ⟦ k ⟧ s) (NatTrans.naturality m r)
-                        ∙ CommRingCat.comp_apply (m.app (U ᵒᵖ₀)) _ s))
-                      (subst
-                        (λ O.
-                          (h : O ≤ (Opens.map b).obj U)
-                          → IsUnit (⟦ Y.presheaf $₁ hom_of_le h ᵒᵖ₁ ⟧ t))
-                        (sym eW)
-                        (unfold image_basic_open in λ h. RingedSpace.IsUnit-res-basic_open Yr t)
-                        (Quiver.Hom-le ((Opens.map b) $₁ H))))))
+    pub field_carrier_residue_field-to_nontrivial : Nontrivial (↥₁ residue_field)
+    field_carrier_residue_field-to_nontrivial =
+        let it =
+          let instance ix = is_local_ring_carrier_stalk X x in
+          mathlib.Algebra.Field.Defs.DivisionRing-to_nontrivial
+            ⦃i = Field.to_division_ring
+              ⦃i = IsLocalRing.ResidueField.field (↥₁ (TopCat.Presheaf.stalk X.presheaf x))⦄⦄ in
+        unfold CommRingCat-carrier IsLocalRing.ResidueField in it
 
-  -- The coequalizer of two locally ringed spaces in the category of sheafed spaces is a locally
-  -- ringed space.
-  abbrev pub coequalizer {ℓ} : {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y) → LocallyRingedSpace {ℓ}
-  coequalizer {Y} f g =
-      let instance i = univ_le_of_max {0, ℓ} in
-      let s = Hom.to_sh_hom (⇓ f) in
-      let t = Hom.to_sh_hom (⇓ g) in
-      let c = recode (has_colimit_of_has_colimits_of_shape (parallel_pair s t)) in
-      let p = coequalizer-π s t ⦃coefg = c⦄ in
-      record {
-        to_sheafed_space = Root.coequalizer s t ⦃coefg = c⦄;
-        is_local_ring =
-            unfold law in
-            λ x.
-              obtain
-                (Surjective.unfold
-                  ((TopCat.Epi-iff_Surjective (⇓ (⇓ p).hom).base).0 (SheafedSpace.epi_top_cat s t))
-                  x)
-                λ y h.
-                  subst
-                    (λ x.
-                      IsLocalRing
-                        (↥₁ TopCat.Presheaf.stalk (Root.coequalizer s t ⦃coefg = c⦄).presheaf x))
-                    h
-                    (RingHom.domain-IsLocalRing ⦃lrS = is_local_ring_carrier_stalk Y y⦄
-                      (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ (⇓ p).hom) y)))
-                      ⦃lhf = HasCoequalizer.coequalizer_π_stalk_is_local_hom f g y⦄);
-      }
-
-  -- The explicit coequalizer cofork of locally ringed spaces.
-  abbrev pub coequalizer_cofork {ℓ} : {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y) → Cofork f g
-  coequalizer_cofork {X} {Y} f g =
-      let instance i = univ_le_of_max {0, ℓ} in
-      let a = Hom.to_sh_hom (⇓ f) in
-      let b = Hom.to_sh_hom (⇓ g) in
-      let instance c : Root.HasCoequalizer a b =
-        recode (has_colimit_of_has_colimits_of_shape (parallel_pair a b)) in
-      let F = forget_to_sheafed_space {ℓ} in
-      let π =
-        hom_mk (coequalizer-π a b)
-          (LocallyRingedSpace.HasCoequalizer.coequalizer_π_stalk_is_local_hom f g) in
-      Cofork.of_π π (
-        in_eq (
-          Injective.unfold (Functor.map-Injective {X = X} {Y = coequalizer f g} F) _ _
-            (Functor.map-comp F f π ∙ coequalizer-condition a b ∙ sym (Functor.map-comp F g π))))
-
-  pub IsLocalHom-stalk_map_congr {ℓ} :
-      {X Y : RingedSpace {ℓ, ℓ}} (f g : X ⟶ Y) (H : f ≡ g) (x : ↥₁ X.carrier)
-      (h : IsLocalHom
-        (↥₁ (TopCat.Presheaf.stalk Y.presheaf (⟦ (⇓ (⇓ f).hom).base ⟧ x)))
-        (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
-        (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ (⇓ f).hom) x))))
-      → IsLocalHom
-          (↥₁ (TopCat.Presheaf.stalk Y.presheaf (⟦ (⇓ (⇓ g).hom).base ⟧ x)))
-          (↥₁ (TopCat.Presheaf.stalk X.presheaf x))
-          (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ (⇓ g).hom) x)))
-  IsLocalHom-stalk_map_congr {X} {Y} f g H x h =
-      subst
-        (λ (k : X ⟶ Y).
-          IsLocalHom (↥₁ TopCat.Presheaf.stalk Y.presheaf (⟦ (⇓ (⇓ k).hom).base ⟧ x))
-            (↥₁ TopCat.Presheaf.stalk X.presheaf x)
-            (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ (⇓ k).hom) x))))
-        H h
-
-  mod _ {ℓ} {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y) (s : Cofork f g) where
-    pub coequalizer_cofork_is_colimit-desc-IsLocalHom :
-        (e : Hom.to_sh_hom (⇓ f) ≫ Hom.to_sh_hom (⇓ (Cofork.π {f = f} {g = g} s))
-          ≐ Hom.to_sh_hom (⇓ g) ≫ Hom.to_sh_hom (⇓ (Cofork.π {f = f} {g = g} s)))
-        → let instance i = univ_le_of_max {0, ℓ} in
-          let instance ig =
-            LocallyRingedSpace.HasCoequalizer.image_basic_open-has_coequalizer f g in
-          (x : ↥₁ (coequalizer_cofork f g).pt.carrier)
-          → IsLocalHom
-              (↥₁ (
-                TopCat.Presheaf.stalk s.pt.presheaf (
-                  ⟦ (⇓
-                      (⇓ (
-                        coequalizer-desc
-                          (Hom.to_sh_hom (⇓ (Cofork.π {f = f} {g = g} s)))
-                          e)).hom).base ⟧
-                    x)))
-              (↥₁ (TopCat.Presheaf.stalk (coequalizer_cofork f g).pt.presheaf x))
-              (CommRingCat.Hom.hom (⇓ (
-                  PresheafedSpace.Hom.stalk_map
-                    (⇓
-                      (⇓ (coequalizer-desc (Hom.to_sh_hom (⇓ (Cofork.π {f = f} {g = g} s))) e)).hom)
-                    x)))
-    unfolding Hom.stalk_map PresheafedSpace.stalk_map-comp-cast
-    coequalizer_cofork_is_colimit-desc-IsLocalHom e x =
-        let instance i = univ_le_of_max {0, ℓ} in
-        let F = Hom.to_sh_hom (⇓ f) in
-        let G = Hom.to_sh_hom (⇓ g) in
-        let K = Hom.to_sh_hom (⇓ (Cofork.π s)) in
-        let instance hc =
-          mathlib.CategoryTheory.Limits.Shapes.Equalizers.HasCoequalizer.of {f = F} {g = G} in
-        let D = coequalizer-desc {f = F} {g = G} K e in
-        obtain
-          (Surjective.unfold ((TopCat.Epi-iff_Surjective _).0 (SheafedSpace.epi_top_cat F G)) x)
-          λ y hy.
-            subst
-              (λ (z : ↥₁ (coequalizer_cofork f g).pt.carrier).
-                IsLocalHom (↥₁ TopCat.Presheaf.stalk s.pt.presheaf (⟦ (⇓ (⇓ D).hom).base ⟧ z))
-                  (↥₁ TopCat.Presheaf.stalk (coequalizer_cofork f g).pt.presheaf z)
-                  (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ (⇓ D).hom) z))))
-              hy
-              (key (⇓ (coequalizer-π F G)).hom (⇓ D).hom y (
-                IsLocalHom-stalk_map_congr _ _ (sym (coequalizer-π-desc {f = F} {g = G} K e)) y
-                  (is_local_hom_val_stalk_map (⇓ (Cofork.π s)) y)))
+    abbrev pub field_carrier_residue_field : Field (↥₁ residue_field)
+    field_carrier_residue_field = record {
+      to_comm_ring = CommRingCat.comm_ring_obj_forget_ring_hom_carrier;
+      to_inv = record { inv = λ a. ⇑ (F.to_inv.inv (⇓ a)) };
+      to_div = record { div = λ a b. ⇑ (F.to_div.div (⇓ a) (⇓ b)) };
+      to_zpow = record { zpow = λ n a. ⇑ (F.to_zpow.zpow n (⇓ a)) };
+      div_eq_mul_inv' = field_carrier_residue_field-div-eq-mul-inv;
+      zpow_zero'' = field_carrier_residue_field-zpow-zero';
+      zpow_succ'' = field_carrier_residue_field-zpow-succ';
+      zpow_neg'' = field_carrier_residue_field-zpow-neg';
+      to_nontrivial' = field_carrier_residue_field-to_nontrivial;
+      to_nn_rat_cast = record { nnrat_cast = λ q. ⇑ (F.to_nn_rat_cast.nnrat_cast q) };
+      to_rat_cast = record { rat_cast = λ q. ⇑ (F.to_rat_cast.rat_cast q) };
+      mul_inv_cancel' = field_carrier_residue_field-mul-inv_cancel;
+      inv_zero' = field_carrier_residue_field-inv-zero;
+      nnrat_cast_def' = field_carrier_residue_field-nnrat_cast_def;
+      nnqsmul = λ q a. ⇑ (F.nnqsmul q (⇓ a));
+      nnqsmul_def' = field_carrier_residue_field-nnqsmul_def;
+      rat_cast_def' = field_carrier_residue_field-rat_cast_def;
+      qsmul = λ q a. ⇑ (F.qsmul q (⇓ a));
+      qsmul_def' = field_carrier_residue_field-qsmul_def;
+    }
       where
-        lc : {R S T : CommRingCat {ℓ}} (A : R ⟶ S) (B : S ⟶ T)
-            → IsLocalHom (↥₁ R) (↥₁ T) (CommRingCat.Hom.hom (⇓ (A ≫ B)))
-            → IsLocalHom (↥₁ R) (↥₁ S) (CommRingCat.Hom.hom (⇓ A))
-        lc A B h =
-            IsLocalHom.of_comp _ (CommRingCat.Hom.hom (⇓ B))
-              ⦃lhgf = rw (CommRingCat.hom-comp A B) at h⦄
+        F : Field (
+            IsLocalRing.ResidueField
+              (↥₁ TopCat.Presheaf.stalk X.presheaf x)
+              ⦃lrR = is_local_ring_carrier_stalk X x⦄)
+        F = IsLocalRing.ResidueField.field _ ⦃lrR = is_local_ring_carrier_stalk X x⦄
 
-        sc :
-            {A B C : PresheafedSpace ⌜ CommRingCat {ℓ} ⌝} (α : A ⟶ B) (β : B ⟶ C) (z : ↥₁ A.carrier)
-            → IsLocalHom
-                (↥₁ TopCat.Presheaf.stalk C.presheaf (⟦ (⇓ (α ≫ β)).base ⟧ z))
-                (↥₁ TopCat.Presheaf.stalk A.presheaf z)
-                (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ (α ≫ β)) z)))
-            → IsLocalHom
-                (↥₁ TopCat.Presheaf.stalk C.presheaf (⟦ (⇓ β).base ⟧ (⟦ (⇓ α).base ⟧ z)))
-                (↥₁ TopCat.Presheaf.stalk A.presheaf z)
-                (CommRingCat.Hom.hom (⇓ (
-                    PresheafedSpace.Hom.stalk_map (⇓ β) (⟦ (⇓ α).base ⟧ z)
-                    ≫ PresheafedSpace.Hom.stalk_map (⇓ α) z)))
-        sc α β z h = simp (PresheafedSpace.stalk_map-comp α β z) at h
+  unfoldable abbrev pub residue-cast {ℓ} :
+      {a : LocallyRingedSpace {ℓ}} {b : ↥₁ (to_top_cat a)}
+      (x : let instance ib = is_local_ring_carrier_stalk a b in
+        CommRingCat.of
+          ⟨ ↥₁ (colimit-cocone (
+            ((Functor.whiskering_left
+                  (⌜ OpenNhds b ⌝ₛ ᵒᵖᶜ)
+                  (⌜ Opens (↥₁ a.carrier) ⌝ₛ ᵒᵖᶜ)
+                  ⌜ CommRingCat {ℓ} ⌝).obj
+                (Functor.op (OpenNhds.inclusion b))).obj
+              a.presheaf)).pt ⟩
+        ⟶ CommRingCat.of ⟨ IsLocalRing.ResidueField (↥₁ (TopCat.Presheaf.stalk a.presheaf b)) ⟩)
+      → TopCat.Presheaf.stalk a.presheaf b ⟶ residue_field a b
+  unfolding CommRingCat-carrier
+  residue-cast x = x
 
-        key :
-            {A B C : PresheafedSpace ⌜ CommRingCat {ℓ} ⌝} (α : A ⟶ B) (β : B ⟶ C) (z : ↥₁ A.carrier)
-            → IsLocalHom
-                (↥₁ TopCat.Presheaf.stalk C.presheaf (⟦ (⇓ (α ≫ β)).base ⟧ z))
-                (↥₁ TopCat.Presheaf.stalk A.presheaf z)
-                (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ (α ≫ β)) z)))
-            → IsLocalHom
-                (↥₁ TopCat.Presheaf.stalk C.presheaf (⟦ (⇓ β).base ⟧ (⟦ (⇓ α).base ⟧ z)))
-                (↥₁ TopCat.Presheaf.stalk B.presheaf (⟦ (⇓ α).base ⟧ z))
-                (CommRingCat.Hom.hom (⇓ (PresheafedSpace.Hom.stalk_map (⇓ β) (⟦ (⇓ α).base ⟧ z))))
-        key α β z h =
-            lc (PresheafedSpace.Hom.stalk_map (⇓ β) (⟦ (⇓ α).base ⟧ z))
-              (PresheafedSpace.Hom.stalk_map (⇓ α) z) (sc α β z h)
+  mod _ {ℓ} (X : LocallyRingedSpace {ℓ}) (x : ↥₁ (to_top_cat X)) where
+    -- The residue map from the stalk to the residue field.
+    unfoldable pub residue : TopCat.Presheaf.stalk X.presheaf x ⟶ residue_field X x
+    residue =
+        let instance ix = is_local_ring_carrier_stalk X x in
+        residue-cast {a = X}
+          (CommRingCat.of_hom (IsLocalRing.residue (↥₁ (TopCat.Presheaf.stalk X.presheaf x))))
 
-    pub coequalizer_cofork_is_colimit-desc-fac :
-        let instance i = univ_le_of_max {0, ℓ} in
-        El (
-          Cofork.π (coequalizer_cofork f g)
-              ≫ ⇑ {F = (coequalizer_cofork f g).pt ⟶ s.pt} (record {
-                to_hom =
-                    ⇓
-                      (⇓ (
-                        coequalizer-desc {f = Hom.to_sh_hom (⇓ f)} {g = Hom.to_sh_hom (⇓ g)}
-                          ⦃coefg = recode (has_colimit_of_has_colimits_of_shape
-                              (parallel_pair (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))))⦄
-                          (Hom.to_sh_hom (⇓ (Cofork.π s)))
-                          unfold law in
-                            simp
-                              (← comp-to_sh_hom {ℓ})
-                              (in_eq (simp (← comp-to_sh_hom {ℓ}, Cofork.condition s))))).hom;
-                prop' =
-                    unfold law in
-                    coequalizer_cofork_is_colimit-desc-IsLocalHom (
-                      simp
-                        (← comp-to_sh_hom {ℓ})
-                        (in_eq (simp (← comp-to_sh_hom {ℓ}, Cofork.condition s))));
-              })
-            ≡ᵖ Cofork.π s
-          ∧ᵖ ∀ᵖ λ (m : (coequalizer_cofork f g).pt ⟶ s.pt).
-            Cofork.π (coequalizer_cofork f g) ≫ m ≡ᵖ Cofork.π s
-            →ᵖ m ≡ᵖ ⇑ (record {
-              to_hom =
-                  ⇓
-                    (⇓ (
-                      coequalizer-desc {f = Hom.to_sh_hom (⇓ f)} {g = Hom.to_sh_hom (⇓ g)}
-                        ⦃coefg = recode (has_colimit_of_has_colimits_of_shape
-                            (parallel_pair (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))))⦄
-                        (Hom.to_sh_hom (⇓ (Cofork.π s)))
-                        unfold law in
-                          simp
-                            (← comp-to_sh_hom {ℓ})
-                            (in_eq (simp (← comp-to_sh_hom {ℓ}, Cofork.condition s))))).hom;
-              prop' =
-                  unfold law in
-                  coequalizer_cofork_is_colimit-desc-IsLocalHom (
-                    simp
-                      (← comp-to_sh_hom {ℓ})
-                      (in_eq (simp (← comp-to_sh_hom {ℓ}, Cofork.condition s))));
-            }))
-    unfolding CategoryStruct-comp comp
-    coequalizer_cofork_is_colimit-desc-fac =
-        in_and
-          (in_eq (Hom.ext' (
-              ap ⇓ (
-                Functor.congr_map (SheafedSpace.forget_to_presheafed_space CommRingCat.category)
-                  {X = Y.to_sheafed_space} (coequalizer-π-desc ⦃coefg = _⦄ _ (in_eq e))))))
-          (in_all λ m. in_all λ hm. in_eq (
-            (Functor.map_injective_iff forget_to_sheafed_space _ _).0 (
-              coequalizer-hom_ext ⦃coefg = _⦄ (
-                Functor.congr_map forget_to_sheafed_space (out_eq hm)
-                ∙ sym (coequalizer-π-desc ⦃coefg = _⦄ _ (in_eq e))))))
-      where
-        e :
-            Hom.to_sh_hom (⇓ f) ≫ Hom.to_sh_hom (⇓ (Cofork.π s))
-            ≡ Hom.to_sh_hom (⇓ g) ≫ Hom.to_sh_hom (⇓ (Cofork.π s))
-        e = ap (λ k. Hom.to_sh_hom (⇓ k)) (Cofork.condition s)
+    pub residue-Surjective : Surjective ⟦ residue ⟧
+    unfolding IsLocalRing.residue residue
+    residue-Surjective =
+        unfold CommRingCat-carrier in
+        let instance ix = is_local_ring_carrier_stalk X x in
+        let S = TopCat.Presheaf.stalk ⦃cC = CommRingCat.coded⦄ X.presheaf x in
+        let instance r = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = S} in
+        Ideal.Quotient.mk-Surjective ⦃cR = _⦄ ⦃rR = r.to_ring⦄
+          ⦃tsI = Ideal.is_two_sided ⦃cα = CommRingCat.carrier-coded {s = S}⦄ ⦃rα = r⦄ (
+            IsLocalRing.maximal_ideal (↥₁ S) ⦃cR = CommRingCat.carrier-coded {s = S}⦄
+              ⦃sR = CommRing.to_comm_semiring ⦃s = r⦄⦄)⦄
 
-  -- The cofork constructed in `coequalizer_cofork` is indeed a colimit cocone.
-  unfoldable pub coequalizer_cofork_is_colimit {ℓ} :
-      {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y) → IsColimit (coequalizer_cofork f g)
-  coequalizer_cofork_is_colimit {X} {Y} f g =
-      let instance i = univ_le_of_max {0, ℓ} in
-      Cofork.IsColimit.mk' {f = f} {g = g} (coequalizer_cofork f g) λ s.
-        (⇑ (record {
-          to_hom =
-              ⇓
-                (⇓ (
-                  coequalizer-desc {f = Hom.to_sh_hom (⇓ f)} {g = Hom.to_sh_hom (⇓ g)}
-                    ⦃coefg = recode (has_colimit_of_has_colimits_of_shape
-                        (parallel_pair (Hom.to_sh_hom (⇓ f)) (Hom.to_sh_hom (⇓ g))))⦄
-                    (Hom.to_sh_hom (⇓ (Cofork.π {f = f} {g = g} s)))
-                    (simp (← comp-to_sh_hom {ℓ}) (
-                      in_eq
-                        (simp (← comp-to_sh_hom {ℓ}, Cofork.condition {f = f} {g = g} s)))))).hom;
-          prop' =
-              coequalizer_cofork_is_colimit-desc-IsLocalHom f g s
-                (simp (← comp-to_sh_hom) (in_eq (simp (← comp-to_sh_hom, Cofork.condition s))));
-        }),
-          coequalizer_cofork_is_colimit-desc-fac f g s)
+  instance pub epi_comm_ring_cat_residue {ℓ} :
+      (X : LocallyRingedSpace {ℓ}) (x : ↥₁ (to_top_cat X)) → Epi (residue X x)
+  epi_comm_ring_cat_residue X x =
+      ConcreteCategory.Epi-of_Surjective ⦃cFC = CommRingCat.hom_coded⦄
+        ⦃cCC = CommRingCat.carrier_coded⦄ _ (residue-Surjective X x)
 
-  instance pub has_coequalizer {ℓ} :
-      {X Y : LocallyRingedSpace {ℓ}} (f g : X ⟶ Y) → Root.HasCoequalizer f g
-  has_coequalizer f g =
-      let h : HasColimit (parallel_pair f g) = HasColimit.mk' (Nonempty.intro (record {
-        cocone = coequalizer_cofork f g;
-        is_colimit = coequalizer_cofork_is_colimit f g;
-      })) in
-      record { out = enc h }
+  -- If `U` is an open of `X` containing `x`, we have a canonical ring map from the sections
+  -- over `U` to the residue field of `x`.
+  --
+  -- If we interpret sections over `U` as functions of `X` defined on `U`, then this ring map
+  -- corresponds to evaluation at `x`.
+  unfoldable pub evaluation {ℓ} :
+      (X : LocallyRingedSpace {ℓ}) {U : Opens (↥₁ (to_top_cat X))} (x : ↥ U)
+      → X.presheaf.obj (U ᵒᵖ₀) ⟶ residue_field X x.0
+  evaluation X {U} x = TopCat.Presheaf.germ X.presheaf U x.0 x.1 ≫ residue X x.0
 
-  instance pub has_coequalizers {ℓ} : HasCoequalizers ⌜ LocallyRingedSpace {ℓ} ⌝
-  has_coequalizers =
-      HasCoequalizers.of_HasColimit-parallel_pair LocallyRingedSpace
-        ⦃h = λ X Y f g. dec (has_coequalizer f g).out⦄
+  -- The global evaluation map from `X.presheaf.obj (⊤ ᵒᵖ₀)` to the residue field at `x`.
+  unfoldable pub Γ_evaluation {ℓ} : (X : LocallyRingedSpace {ℓ}) (x : ↥₁ (to_top_cat X))
+      → X.presheaf.obj (⊤ ᵒᵖ₀) ⟶ residue_field X x
+  unfolding Set Set.univ SetLike.coe ◌∈ᵖ◌
+  Γ_evaluation X x = evaluation X {U = ⊤} (x, in_true)
 
-  instance pub preserves_coequalizer {ℓ} :
-      PreservesColimitsOfShape ⌜ WalkingParallelPair ⌝ₛ (forget_to_sheafed_space {ℓ})
-  unfolding CategoryStruct-comp comp PresheafedSpace.comp
-  preserves_coequalizer =
-      let instance i = univ_le_of_max {0, ℓ} in
-      PreservesColimitsOfShape.mk λ K.
-        PreservesColimit.of_iso_diagram _ (Iso.symm (diagram-Iso-parallel_pair K))
-          ⦃pcK₁F = PreservesColimit.of_PreservesColimit-Cocone (coequalizer_cofork_is_colimit _ _) (
-            Equiv.inv_fun
-              (is_colimit_map_cocone_cofork_equiv forget_to_sheafed_space (
-                in_eq (
-                  Injective.unfold (Functor.map-Injective forget_to_sheafed_space) _ _
-                    (coequalizer-condition _ _ ⦃coefg = Root.HasCoequalizer.of⦄))))
-              (coequalizer_is_coequalizer _ _ ⦃coefg = Root.HasCoequalizer.of⦄))⦄
+  mod _ {ℓ} (X : LocallyRingedSpace {ℓ}) {U : Opens (↥₁ (to_top_cat X))} where
+    pub evaluation-eq-zero_iff_not_mem-basic_open : (x : ↥ U) (f : ↥₁ (X.presheaf.obj (U ᵒᵖ₀)))
+        → ⟦ evaluation X x ⟧ f ≡ 𝟘 ↔ x.0 ∉ RingedSpace.basic_open (to_ringed_space X) f
+    unfolding CategoryStruct-comp DFunLike.coe evaluation residue
+    evaluation-eq-zero_iff_not_mem-basic_open x f =
+        let it =
+          let instance il = is_local_ring_carrier_stalk X x.0 in
+          Iff.trans
+            (Iff.trans (Iff.symm not-not) (Iff.not (IsLocalRing.residue-ne-zero_iff_IsUnit _)))
+            (Iff.not (Iff.symm (RingedSpace.mem-basic_open (to_ringed_space X) f x.0 x.1))) in
+        unfold RingHom.cast_to_comm_ring_cat_of in it
 
-  instance pub has_colimits {ℓ} : HasColimits ⌜ LocallyRingedSpace {ℓ} ⌝
-  has_colimits =
-      HasColimits.of_HasCoequalizers-and-coproducts
-        ⦃copC = record {
-          out = in_all λ J.
-              let instance cJ = J.coded in
-              enc (
-                has_colimits_of_shape_discrete ⦃smallι = UnivLe-small ⦃i = UnivLe.self⦄ J.carrier⦄);
-        }⦄
+    pub evaluation-ne-zero_iff_mem-basic_open : (x : ↥ U) (f : ↥₁ (X.presheaf.obj (U ᵒᵖ₀)))
+        → ⟦ evaluation X x ⟧ f ≢ 𝟘 ↔ x.0 ∈ RingedSpace.basic_open (to_ringed_space X) f
+    evaluation-ne-zero_iff_mem-basic_open x f =
+        Iff.trans (Iff.not (evaluation-eq-zero_iff_not_mem-basic_open x f)) not-not
 
-  instance pub preserves_colimits_forget_to_sheafed_space {ℓ} :
-      PreservesColimits (forget_to_sheafed_space {ℓ})
-  preserves_colimits_forget_to_sheafed_space =
-      PreservesColimits.of_preserves_coequalizers-and-coproducts
-        ⦃copC = dec (
-          in_all λ J.
-            let instance cJ = J.coded in
-            enc (has_colimits_of_shape_discrete {ℓ, ℓ} {ι = J.carrier}))⦄
-        forget_to_sheafed_space
-        ⦃pcosG' = λ J. let instance cJ = J.coded in preserves_colimits_of_shape_sheafed_space⦄
+    pub basic_open-eq-bot_iff_forall_evaluation-eq-zero : (f : ↥₁ (X.presheaf.obj (U ᵒᵖ₀)))
+        → RingedSpace.basic_open (to_ringed_space X) f ≡ ⊥ₒ ↔ ((x : ↥ U) → ⟦ evaluation X x ⟧ f ≡ 𝟘)
+    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    basic_open-eq-bot_iff_forall_evaluation-eq-zero f =
+        simp
+          (mathlib.Geometry.RingedSpace.LocallyRingedSpace.ResidueField.LocallyRingedSpace.evaluation-eq-zero_iff_not_mem-basic_open,
+            Subtype.forall)
+          (λ h. rw h λ _ _. out_false,
+            λ h. eq-bot_iff.1 (
+              in_all₂ λ a ha.
+                in_false (h a (RingedSpace.basic_open-le (to_ringed_space X) f ⬝ a ⬝ ha) ha)))
+
+  mod _ {ℓ} (X : LocallyRingedSpace {ℓ}) (x : ↥₁ (to_top_cat X))
+      (f : ↥₁ (X.presheaf.obj (⊤ ᵒᵖ₀))) where
+    pub Γ_evaluation-eq-zero_iff_not_mem-basic_open :
+        ⟦ Γ_evaluation X x ⟧ f ≡ 𝟘 ↔ x ∉ RingedSpace.basic_open (to_ringed_space X) f
+    unfolding Γ_evaluation
+    Γ_evaluation-eq-zero_iff_not_mem-basic_open =
+        evaluation-eq-zero_iff_not_mem-basic_open X (x, in_true) f
+
+    pub Γ_evaluation-ne-zero_iff_mem-basic_open :
+        ⟦ Γ_evaluation X x ⟧ f ≢ 𝟘 ↔ x ∈ RingedSpace.basic_open (to_ringed_space X) f
+    unfolding Γ_evaluation
+    Γ_evaluation-ne-zero_iff_mem-basic_open = evaluation-ne-zero_iff_mem-basic_open X (x, in_true) f
+
+  mod _ {ℓ} {X Y : LocallyRingedSpace {ℓ}} (f : X ⟶ Y) (x : ↥₁ (to_top_cat X)) where
+    -- If `X ⟶ Y` is a morphism of locally ringed spaces and `x` a point of `X`, we obtain
+    -- a morphism of residue fields in the other direction.
+    unfoldable pub residue_field_map : residue_field Y (⟦ (⇓ f).to_hom.base ⟧ x) ⟶ residue_field X x
+    residue_field_map =
+        let instance ix = is_local_ring_carrier_stalk X x in
+        let instance ix' = is_local_ring_carrier_stalk Y (⟦ (⇓ f).to_hom.base ⟧ x) in
+        CommRingCat.of_hom (
+          IsLocalRing.ResidueField.map (CommRingCat.Hom.hom (⇓ (Hom.stalk_map f x)))
+            ⦃lhf = is_local_hom_val_stalk_map (⇓ f) x⦄)
+
+    pub residue-comp-residue_field_map-eq-stalk_map-comp-residue :
+        residue Y (⟦ (⇓ f).to_hom.base ⟧ x) ≫ residue_field_map ≡ Hom.stalk_map f x ≫ residue X x
+    unfolding CategoryStruct-comp Ideal.Quotient.lift Ideal.Quotient.mk IsLocalRing.ResidueField.map
+        IsLocalRing.residue residue residue-cast residue_field_map Quotient Quotient.lift_on'
+        Quotient.mk QuotientAddGroup.lift RingHom.cast_to_comm_ring_cat_of Submodule.Quotient.mk
+    residue-comp-residue_field_map-eq-stalk_map-comp-residue = refl
+
+    pub residue-comp-residue_field_map-eq-stalk_map-comp-residue_assoc :
+        {Z : CommRingCat {ℓ}} (h : residue_field X x ⟶ Z)
+        → residue Y (⟦ (⇓ f).to_hom.base ⟧ x) ≫ residue_field_map ≫ h
+          ≡ Hom.stalk_map f x ≫ residue X x ≫ h
+    residue-comp-residue_field_map-eq-stalk_map-comp-residue_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' residue-comp-residue_field_map-eq-stalk_map-comp-residue h
+        ∙ Category.assoc _ _ h
+
+  unfoldable abbrev pub residue_field_map-id-cast {ℓ} :
+      {a : LocallyRingedSpace {ℓ}} {b : ↥₁ (to_top_cat a)}
+      (x : residue_field a b ⟶ residue_field a b)
+      → residue_field a (⟦ (⇓ (𝟙ˡ a)).to_hom.base ⟧ b) ⟶ residue_field a b
+  unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe id PresheafedSpace.id
+  residue_field_map-id-cast x = x
+
+  pub residue_field_map-id {ℓ} : {X : LocallyRingedSpace {ℓ}} (x : ↥₁ (to_top_cat X))
+      → residue_field_map (𝟙ˡ X) x ≡ residue_field_map-id-cast (𝟙ˡ (residue_field X x))
+  unfolding residue_field_map stalk_map-id-cast
+  residue_field_map-id {X} x =
+      let instance ix = is_local_ring_carrier_stalk X x in
+      CommRingCat.hom_ext (
+        rw
+          (ap_proof (λ y z. IsLocalRing.ResidueField.map y ⦃lhf = z⦄)
+            (ap (λ f. CommRingCat.Hom.hom (⇓ f)) (stalk_map-id X x))
+            (is_local_hom_val_stalk_map (⇓ (𝟙ˡ X)) x))
+          unfold CommRingCat-carrier in IsLocalRing.ResidueField.map-id ⦃cR = _⦄ ⦃rR = _⦄)
+
+  unfoldable abbrev pub residue_field_map-comp-cast {ℓ} :
+      {a₁ a₂ : LocallyRingedSpace {ℓ}} {a₃ : a₁ ⟶ a₂} {a₄ : LocallyRingedSpace {ℓ}} {a₅ : a₂ ⟶ a₄}
+      {a₆ : ↥₁ (to_top_cat a₁)}
+      (x : residue_field a₄ (⟦ (⇓ a₅).to_hom.base ⟧ (⟦ (⇓ a₃).to_hom.base ⟧ a₆))
+        ⟶ residue_field a₁ a₆)
+      → residue_field a₄ (⟦ (⇓ (a₃ ≫ a₅)).to_hom.base ⟧ a₆) ⟶ residue_field a₁ a₆
+  unfolding CategoryStruct-comp DFunLike.coe comp PresheafedSpace.comp
+  residue_field_map-comp-cast x = x
+
+  mod _ {ℓ} {X Y : LocallyRingedSpace {ℓ}} (f : X ⟶ Y) where
+    pub residue_field_map-comp : {Z : LocallyRingedSpace {ℓ}} (g : Y ⟶ Z) (x : ↥₁ (to_top_cat X))
+        → residue_field_map (f ≫ g) x
+          ≡ residue_field_map-comp-cast
+              (residue_field_map g (⟦ (⇓ f).to_hom.base ⟧ x) ≫ residue_field_map f x)
+    unfolding CategoryStruct-comp DFunLike.coe residue_field_map comp PresheafedSpace.comp
+    residue_field_map-comp {Z} g x =
+        let e =
+          ap_proof
+            (λ y z.
+              IsLocalRing.ResidueField.map ⦃lrR = is_local_ring_carrier_stalk Z _⦄
+                ⦃lrS = is_local_ring_carrier_stalk X x⦄ y ⦃lhf = z⦄)
+            (ap (λ h. CommRingCat.Hom.hom (⇓ h)) (stalk_map-comp f g x))
+            (is_local_hom_val_stalk_map (⇓ (f ≫ g)) x)
+          ∙ IsLocalRing.ResidueField.map-comp ⦃lrR = is_local_ring_carrier_stalk Y _⦄
+              ⦃lrS = is_local_ring_carrier_stalk X x⦄ ⦃lrT = is_local_ring_carrier_stalk Z _⦄
+              (CommRingCat.Hom.hom (⇓ (Hom.stalk_map g (⟦ (⇓ f).to_hom.base ⟧ x))))
+              (CommRingCat.Hom.hom (⇓ (Hom.stalk_map f x)))
+              ⦃lhf = is_local_hom_val_stalk_map (⇓ g) _⦄
+              ⦃lhg = is_local_hom_val_stalk_map (⇓ f) x⦄ in
+        CommRingCat.hom_ext unfold CommRingCat-carrier residue_field_map-comp-cast in e
+
+    pub evaluation_naturality :
+        {V : Opens (↥₁ (to_top_cat Y))} (x : ↥ ((Opens.map (⇓ f).to_hom.base).obj V))
+        → evaluation Y (⟦ (⇓ f).to_hom.base ⟧ x.0,
+              unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
+                x.1)
+            ≫ residue_field_map f x.0
+          ≡ (⇓ (⇓ f).to_hom.c).app (V ᵒᵖ₀) ≫ evaluation X x
+    unfolding evaluation residue residue_field_map OrderHom.of_class TopCat.Hom.frame_hom
+    evaluation_naturality {V} x =
+        let g = ⇓ f in
+        let y = ⟦ g.to_hom.base ⟧ x.0 in
+        let instance ix = is_local_ring_carrier_stalk X x.0 in
+        let instance iy = is_local_ring_carrier_stalk Y y in
+        let instance ih = is_local_hom_val_stalk_map g x.0 in
+        let Sy = TopCat.Presheaf.stalk Y.presheaf y in
+        let Sx = TopCat.Presheaf.stalk X.presheaf x.0 in
+        Category.assoc _ _ _
+        ∙ CommRingCat.hom_ext (
+            RingHom.ext λ a.
+              CommRingCat.comp_apply _ _ a
+              ∙ CommRingCat.comp_apply _ _ _
+              ∙ (unfold CommRingCat-carrier DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ in
+                  IsLocalRing.ResidueField.map-residue ⦃cR = CommRingCat.carrier-coded {s = Sy}⦄
+                    ⦃cS = CommRingCat.carrier-coded {s = Sx}⦄
+                    ⦃rR = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = Sy}⦄
+                    ⦃rS = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = Sx}⦄
+                    (CommRingCat.Hom.hom
+                      (Quiver.Hom-unwrap ⦃cV = CommRingCat.coded⦄ (Hom.stalk_map f x.0)))
+                    (⟦ TopCat.Presheaf.germ ⦃cC = CommRingCat.coded⦄ Y.presheaf V y x.1 ⟧ a))
+              ∙ ap (λ (t : ↥₁ Sx). ⟦ residue X x.0 ⟧ t)
+                  (stalk_map-germ_apply f V x.0 (unfold DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ in x.1) a)
+              ∙ sym (CommRingCat.comp_apply _ _ a ∙ CommRingCat.comp_apply _ _ _))
+
+  mod _ {ℓ} {X Y : LocallyRingedSpace {ℓ}} (f : X ⟶ Y) {V : Opens (↥₁ (to_top_cat Y))}
+      (x : ↥ ((Opens.map (⇓ f).to_hom.base).obj V)) where
+    pub evaluation_naturality_assoc : {Z : CommRingCat {ℓ}} (h : residue_field X x.0 ⟶ Z)
+        → evaluation Y (⟦ (⇓ f).to_hom.base ⟧ x.0,
+              unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
+                x.1)
+            ≫ residue_field_map f x.0
+            ≫ h
+          ≡ (⇓ (⇓ f).to_hom.c).app (V ᵒᵖ₀) ≫ evaluation X x ≫ h
+    evaluation_naturality_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' (evaluation_naturality f x) h
+        ∙ Category.assoc _ _ h
+
+    pub evaluation_naturality_apply : (a : ↥₁ (Y.presheaf.obj (V ᵒᵖ₀)))
+        → ⟦ residue_field_map f x.0 ⟧ (
+            ⟦ evaluation Y {U = V} (⟦ (⇓ f).to_hom.base ⟧ x.0,
+                unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
+                  x.1) ⟧
+              a)
+          ≡ ⟦ evaluation X x ⟧ (⟦ (⇓ (⇓ f).to_hom.c).app (V ᵒᵖ₀) ⟧ a)
+    evaluation_naturality_apply a =
+        sym (CommRingCat.comp_apply _ _ a)
+        ∙ ap (λ k. ⟦ k ⟧ a) (evaluation_naturality f x)
+        ∙ CommRingCat.comp_apply _ _ a
 
 pub from LocallyRingedSpace use
-    has_colimits_of_shape_discrete as LocallyRingedSpace-has_colimits_of_shape_discrete,
-    preserves_colimits_of_shape_sheafed_space as LocallyRingedSpace-preserves_colimits_of_shape_sheafed_space,
-    has_coequalizer as LocallyRingedSpace-has_coequalizer,
-    has_coequalizers as LocallyRingedSpace-has_coequalizers,
-    preserves_coequalizer as LocallyRingedSpace-preserves_coequalizer,
-    has_colimits as LocallyRingedSpace-has_colimits,
-    preserves_colimits_forget_to_sheafed_space as LocallyRingedSpace-preserves_colimits_forget_to_sheafed_space
+    epi_comm_ring_cat_residue as LocallyRingedSpace-epi_comm_ring_cat_residue
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_presheaf {ℓ} :
+      {a b : LocallyRingedSpace {ℓ}} {c : a ⟶ b} {d : ↥₁ (LocallyRingedSpace.to_top_cat a)}
+      (x : a.presheaf.obj (⊤ ᵒᵖ₀) ⟶ LocallyRingedSpace.residue_field a d)
+      → ((TopCat.Presheaf.pushforward ⌜ CommRingCat {ℓ} ⌝ (⇓ c).to_hom.base).obj a.presheaf).obj
+          (⊤ ᵒᵖ₀)
+        ⟶ LocallyRingedSpace.residue_field a d
+  unfolding DFunLike.coe OrderHom.of_class Set Set.univ SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
+  Hom-cast_presheaf x = x
+
+pub mod LocallyRingedSpace where
+  mod _ {ℓ} {X Y : LocallyRingedSpace {ℓ}} (f : X ⟶ Y) (x : ↥₁ (to_top_cat X)) where
+    pub Γ_evaluation_naturality :
+        Γ_evaluation Y (⟦ (⇓ f).to_hom.base ⟧ x) ≫ residue_field_map f x
+        ≡ (⇓ (⇓ f).to_hom.c).app (⊤ ᵒᵖ₀) ≫ Quiver.Hom-cast_presheaf {c = f} (Γ_evaluation X x)
+    unfolding Γ_evaluation Quiver.Hom-cast_presheaf
+    Γ_evaluation_naturality = evaluation_naturality f (x, in_true)
+
+    pub Γ_evaluation_naturality_assoc : {Z : CommRingCat {ℓ}} (h : residue_field X x ⟶ Z)
+        → Γ_evaluation Y (⟦ (⇓ f).to_hom.base ⟧ x) ≫ residue_field_map f x ≫ h
+          ≡ ((⇓ (⇓ f).to_hom.c).app (⊤ ᵒᵖ₀) ≫ Quiver.Hom-cast_presheaf {c = f} (Γ_evaluation X x))
+            ≫ h
+    Γ_evaluation_naturality_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' Γ_evaluation_naturality h
+
+  unfoldable abbrev pub Γ_evaluation_naturality_apply-cast {ℓ} :
+      {a b : LocallyRingedSpace {ℓ}} {c : a ⟶ b}
+      (x : ↥₁ (
+        ((TopCat.Presheaf.pushforward ⌜ CommRingCat {ℓ} ⌝ (⇓ c).to_hom.base).obj a.presheaf).obj
+          (⊤ ᵒᵖ₀)))
+      → ↥₁ (a.presheaf.obj (⊤ ᵒᵖ₀))
+  unfolding DFunLike.coe OrderHom.of_class Set Set.univ SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
+  Γ_evaluation_naturality_apply-cast x = x
+
+  pub Γ_evaluation_naturality_apply {ℓ} :
+      {X Y : LocallyRingedSpace {ℓ}} (f : X ⟶ Y) (x : ↥₁ (to_top_cat X))
+      (a : ↥₁ (Y.presheaf.obj (⊤ ᵒᵖ₀)))
+      → ⟦ residue_field_map f x ⟧ (⟦ Γ_evaluation Y (⟦ (⇓ f).to_hom.base ⟧ x) ⟧ a)
+        ≡ ⟦ Γ_evaluation X x ⟧
+            (Γ_evaluation_naturality_apply-cast {c = f} (⟦ (⇓ (⇓ f).to_hom.c).app (⊤ ᵒᵖ₀) ⟧ a))
+  unfolding DFunLike.coe Γ_evaluation OrderHom.of_class Set Set.Unwrapᵖ Set.univ SetLike.coe
+      TopCat.Hom.frame_hom ◌∈ᵖ◌
+  Γ_evaluation_naturality_apply f x a =
+      sym (CommRingCat.comp_apply _ _ a)
+      ∙ ap (λ k. ⟦ k ⟧ a) (Γ_evaluation_naturality f x)
+      ∙ CommRingCat.comp_apply _ _ a
 
 -- ── rulesets
-pub ruleset unmarked = (LocallyRingedSpace.HasCoequalizer.coequalizer_π_app_is_local_hom,
-    LocallyRingedSpace.HasCoequalizer.coequalizer_π_stalk_is_local_hom)
+pub ruleset simps = (LocallyRingedSpace.residue_field_map-comp,
+    LocallyRingedSpace.evaluation-eq-zero_iff_not_mem-basic_open,
+    LocallyRingedSpace.Γ_evaluation-eq-zero_iff_not_mem-basic_open,
+    LocallyRingedSpace.residue_field_map-id)
+
+pub ruleset unmarked = (LocallyRingedSpace.field_carrier_residue_field)

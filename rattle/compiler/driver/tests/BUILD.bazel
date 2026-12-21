@@ -1,45 +1,28 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//bazel:rules.bzl", "rattle_test")
-load("//tests:defs.bzl", "theorem_test")
+load("//bazel:rules.bzl", "rattle_binary")
 
-rattle_library(
-    name = "driver_tests",
-    proves_on_build = False,
+# Not proved, so run it only in a sandbox.
+rattle_binary(
+    name = "collisions",
     const_eval = True,
-    logic = "//compiler:backend_logic",
+    proved = False,
     deps = [
         "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/build/objects",
         "//compiler/backend/codegen",
+        "//compiler/backend/link/prune:link_prune",
         "//compiler/backend/object",
         "//compiler/base",
+        "//compiler/cli",
         "//compiler/driver",
         "//compiler/driver/files",
         "//compiler/encoding",
         "//compiler/engine",
-        "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/limits",
-        "//compiler/mir",
         "//compiler/pool",
         "//compiler/resolve",
-        "//compiler/types",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "driver_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":driver_tests.tests",
-)
-
-rattle_test(
-    name = "driver_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":driver_tests",
-    proved = False,
 )

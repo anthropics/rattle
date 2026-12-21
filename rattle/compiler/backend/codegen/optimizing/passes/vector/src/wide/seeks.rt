@@ -1,43 +1,56 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A short search, as `contains` makes of a few values.
+//! A loop that only counts, as `nth` and `truncate` do, is passed over: its counters get what the
+//! last turn leaves in them.
 
-ghost { from Rattle.vector.specs.View use InTable };
+ghost { from Rattle.lower_build.specs.Emits use Whole };
+ghost { from Rattle.mid.specs.Grown use Sized };
+ghost { from Rattle.vector.specs.Wide use Plain, Tried, Under };
 
-use crate::Plan;
-use crate::roles::Fold;
+use crate::Tables;
+use crate::ranges::require;
+use crate::roles::SUMS;
 use crate::turn::Turn;
-use mid::{BinOp, Func, Inst};
-use support::word;
+use crate::wide::Try;
+use crate::wide::restoring::{Final, restore};
+use crate::wide::guards::{require_count, require_starts};
+use expand::emit::test;
+use mid::{Cond, Func, Term};
+use mid_func::build;
+use mid_func::operand::imm;
 
-/// Whether the turn loads one value, tests it and stores nothing.
-fn tests_one(f: &Func, t: &Turn) -> bool
-    requires { InTable f.now t.now }
+/// Writes the block that sets the counters, and fills the block of tests. Returns whether that
+/// leads past the loop.
+pub fn write(f: &Func, out: &mut Func, tables: &Tables, t: &Turn, y: Try) -> bool
+    requires {
+        Sized out.old
+        × Plain f.now t.now tables.now y
+        × (tables.now.plan.roles.nsums ≡ 0)
+        × (tables.now.plan.ranges.len ≡ 0)
+        × (Whole out.old
+            → Under f.now t.now tables.now.plan.roles tables.now.plan.ranges y out.old.nregs
+              × (y.tests.id < out.old.nblocks))
+    }
+    ensures {
+        Sized out.new
+        × Tried f.now t.now tables.now.plan.roles tables.now.plan.ranges y out.old out.new true
+    }
 {
-    let mut loads = 0u32;
-    let mut tests = false;
-    for row in 0..t.len() {
-        match t.row(f, row) {
-            Inst::Store { .. } => return false,
-            Inst::Load { .. } => loads = loads.saturating_add(1),
-            Inst::Set { .. } => tests = true,
-            _ => {}
-        }
-    }
-    loads == 1 && tests
-}
-
-/// Whether the loop asks if any value passes a test, and this many values fill one word.
-pub fn fills_word(f: &Func, t: &Turn, p: &Plan, turns: u32) -> bool
-    requires { InTable f.now t.now × (turns ≤ 64) }
-{
-    let w = p.widths.widest;
-    if w != p.widths.narrowest || turns * word::bytes(w) != 8 || p.roles.nsums != 1 {
-        return false;
-    }
-    match p.roles.sums[0].fold {
-        Fold::By { op: BinOp::Or, .. } => tests_one(f, t),
-        _ => false,
-    }
+    let r = &tables.plan.roles;
+    let after = build::label(out);
+    build::start(out, after);
+    let no_sums = Final {
+        tips: [y.all; SUMS],
+        totals: [y.all; SUMS],
+    };
+    let ok = restore(f, t, tables, out, &no_sums, y.all);
+    build::end(out, after, Term::Jump { to: t.exit });
+    build::start(out, y.tests);
+    let some = require(out, y.tests, test(Cond::Ne, y.all, imm(0)), t.head);
+    let counted = require_count(t, r, out, some, y.count);
+    let here = require_starts(f, t, r, out, counted);
+    let to = if ok { after } else { t.head };
+    build::end(out, here, Term::Jump { to });
+    ok
 }

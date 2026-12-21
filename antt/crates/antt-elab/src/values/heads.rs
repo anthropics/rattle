@@ -1,229 +1,408 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What is asked of closed terms, and of the heads of values.
+//! The `let`s of a context that a reading writes by their variables.
 
-use super::read::{A_STEP, Frame, Q, Reader, Unfolding};
-use crate::elab::error::{Call, Then};
-use crate::elab::{HEAD_STEPS, NATIVE_ARGUMENTS, Natives, seen::Seen};
-use antt_terms::globals::DefBody;
-use antt_terms::store::{Limits, Resource, ResourceLimitExceeded};
-use antt_terms::syntax::{DefId, Tm, TmId};
-use antt_values::{Cx, Lenv, Levels, Machine, Scope, Stopped, Val, View};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use super::calls::Asked;
+use super::read::{At, Frame, How, Q, Reader, Spine, Unfolding};
+use super::simplified::{STATEMENT_STEPS, words};
+use crate::hash::Map;
+use antt_terms::syntax::{Ix, Name, Tm, TmId};
+use antt_text::readback::Stands;
+use antt_values::{Kind, Scope, Tag, Val, View};
+use std::cell::RefCell;
 
-/// How [`Reader::call_at_the_head`] copies an argument, given what has been read, and a head.
-pub(crate) type ShowsForAHost<'s> = (
-    &'s dyn Fn(&antt_terms::trace::Trace, TmId) -> crate::message::Part,
-    &'s dyn Fn(TmId) -> antt_text::show::Node,
-);
+/// About a line.
+const LONG_VALUE: usize = 32;
+const FIELDS_DEEP: usize = 3;
+const MOST_PARTS: usize = 4096;
 
-/// What unwinds, but for a limit of the machine's, which the machine is to catch.
-fn but_for_limits<T>(work: impl FnOnce() -> T) -> std::thread::Result<T> {
-    match catch_unwind(AssertUnwindSafe(work)) {
-        Err(limit) if limit.is::<antt_values::Limit>() => resume_unwind(limit),
-        it => it,
+/// The level of a `let`, and the fields that lead to a part of its value.
+type PartOfALet = (u32, Vec<Name>);
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Listed {
+    Value(Val),
+    /// a digest of the spine that a `let`'s value is: what begins with it is written from the variable, `p.n` for `(f x).n`
+    Spine(u64),
+}
+
+/// A mention of a `let` is the cell that it put into the environment, or what that came to. A value that is listed stands only where the variable could, at its type.
+#[derive(Default)]
+pub(crate) struct Lets {
+    listed: Map<Listed, Vec<PartOfALet>>,
+    by_level: Vec<Vec<Listed>>,
+    spines: usize,
+    fields_met: Vec<usize>,
+    /// the cells that are named under no binder of the form, if at all
+    at_the_root: Map<Val, bool>,
+    /// of a value that can stand at several types, that of its variable
+    types: Map<Val, Val>,
+}
+
+impl Lets {
+    fn add(&mut self, key: Listed, part: PartOfALet) {
+        let level = part.0 as usize;
+        if self.by_level.len() <= level {
+            self.by_level.resize_with(level + 1, Vec::new);
+        }
+        self.spines += usize::from(matches!(key, Listed::Spine(_)));
+        self.by_level[level].push(key);
+        self.listed.entry(key).or_default().push(part);
+    }
+
+    fn list(&mut self, v: Val, part: PartOfALet) {
+        if v.tag() > Tag::Lit {
+            self.add(Listed::Value(v), part);
+        }
+    }
+
+    pub(super) fn list_at(&mut self, v: Val, ty: Option<Val>, part: PartOfALet) {
+        ty.inspect(|&ty| _ = self.types.entry(v).or_insert(ty));
+        self.list(v, part);
+    }
+
+    /// Drops the `let`s at this level and above.
+    pub(crate) fn leave_from(&mut self, level: u32) {
+        let from = self.by_level.len().min(level as usize);
+        self.fields_met.truncate(level as usize);
+        for key in self.by_level.drain(from..).flatten() {
+            self.spines -= usize::from(matches!(key, Listed::Spine(_)));
+            if let Some(parts) = self.listed.get_mut(&key) {
+                parts.retain(|part| part.0 < level);
+                if parts.is_empty() {
+                    self.listed.remove(&key);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.listed.is_empty()
     }
 }
 
-impl Reader<'_, '_> {
-    /// Nothing in scope, and these symbols held.
-    pub(crate) fn holding(&mut self, symbols: &[DefId]) -> Scope {
-        let all = symbols.iter().map(|p| self.m.symbol_id(p.0)).collect();
-        Scope::empty(Lenv::new(Levels::NONE, self.m.held_of(all)))
+/// The `let`s that one reading names: those of whose levels `fit` says yes.
+#[derive(Clone, Copy)]
+pub(crate) struct LetsHere<'a> {
+    pub(crate) lets: &'a Lets,
+    pub(crate) fit: &'a dyn Fn(u32) -> bool,
+}
+
+impl<'a> LetsHere<'a> {
+    fn all(lets: &'a Lets) -> Self {
+        LetsHere {
+            lets,
+            fit: &|_| true,
+        }
     }
 
-    /// Whether the closed term, which holds no metavariable, has this type, or with none some type, by the kernel's rules.
-    pub(crate) fn checks(&mut self, at: Scope, t: TmId, ty: Option<Val>) -> bool {
-        let (cx, t) = (Cx::empty(at.lv), super::taken(self.g, self.m, &[t])[0]);
-        self.m.names_lines = false;
-        let checks = match ty {
-            Some(ty) => self.m.check_in(cx, t, ty).is_ok(),
-            None => self.m.infer_in(cx, t).is_ok(),
+    /// A name goes before a projection, and an outer `let` before an inner one.
+    fn under(&self, key: Listed) -> Option<&'a PartOfALet> {
+        let fitting = (self.lets.listed.get(&key)?.iter()).filter(|part| (self.fit)(part.0));
+        fitting.min_by_key(|(x, fields)| (fields.len(), *x))
+    }
+}
+
+/// The variables whose mentions a reading leaves to its caller.
+pub(crate) struct ByPlaces<'a> {
+    pub(crate) levels: std::ops::Range<u32>,
+    /// whether two types are one, each a graph over the given number of variables
+    pub(crate) alike: &'a dyn Fn([TmId; 2], u32) -> bool,
+    /// What is written for a mention, given the variable's level, the number of variables around the mention, and whether its place asks for the variable's own type. That is not found
+    /// where the place tells no type, or the variable is applied, projected from or matched on.
+    pub(crate) written: &'a dyn Fn(u32, u32, bool) -> TmId,
+}
+
+/// What a reading knows of its context's variables beyond their levels.
+#[derive(Clone, Copy)]
+pub(crate) enum Variables<'a> {
+    OfLets(LetsHere<'a>),
+    ByPlaces(&'a ByPlaces<'a>),
+}
+
+/// The written `let`s that a computed form may show by name.
+pub(crate) struct LetsShown<'a> {
+    lets: &'a Lets,
+    /// for a line or a field, in which a `let` that computes to more than [`LONG_VALUE`] words keeps its name
+    in_a_list: bool,
+    /// Whether the name is shown. `None` while that value is read.
+    named: RefCell<Map<PartOfALet, Option<bool>>>,
+}
+
+impl<'a> LetsShown<'a> {
+    pub(crate) fn new(lets: &'a Lets, in_a_list: bool) -> Self {
+        let named = Default::default();
+        LetsShown {
+            lets,
+            in_a_list,
+            named,
+        }
+    }
+}
+
+type Reads<'a, 'r, 'h> = dyn Fn(&mut Reader<'r, 'h>, Q, How<'_>) -> TmId + 'a;
+
+impl<'r, 'h> Reader<'r, 'h> {
+    /// One digest for each beginning of a spine. Values with one digest are taken for one.
+    fn digests(&self, s: &Spine) -> Vec<u64> {
+        use std::hash::{Hash, Hasher};
+        let mut so_far = antt_terms::store::FixedHasher::default();
+        match self.reference(s.head) {
+            Some((d, lv)) => (d, lv.levels()).hash(&mut so_far),
+            None => s.head.hash(&mut so_far),
+        }
+        let with = |frame: &Frame| {
+            match *frame {
+                Frame::App(x) => x.hash(&mut so_far),
+                Frame::Proj(f) => (1u8, f).hash(&mut so_far),
+                Frame::ExtApp(it) | Frame::Elim(it) => {
+                    (2u8, self.m.aux(it), self.m.parts(it).from(1).to_vec()).hash(&mut so_far);
+                }
+            }
+            so_far.finish()
         };
-        self.m.names_lines = true;
-        checks
+        s.frames.iter().map(with).collect()
     }
 
-    /// What `work` gives, or which of the task's `limits` it met.
-    pub(crate) fn catch<T>(
+    /// The `let`s at these levels, each brought to a head form, with their parts.
+    pub(crate) fn lets_at(&mut self, env: Scope, levels: &[u32]) -> Option<Lets> {
+        let mut lets = Lets::default();
+        for &level in levels {
+            let v = self.m.at_level(env, level);
+            let early = self.as_computed(v, drop) == v;
+            self.list_a_let(&mut lets, (level, v), [true; 3]);
+            // (what can stand for something else is named only where it was read before it was computed)
+            let head_form = Listed::Value(self.force(v).v);
+            if !lets.listed.contains_key(&head_form) && self.m.kind_of(v) == Some(Kind::Thunk) {
+                lets.at_the_root.insert(v, early);
+            }
+        }
+        (!lets.is_empty()).then_some(lets)
+    }
+
+    /// Lists the entry `v` of the `let` at `level` as far as it has been computed; with `computes`, up to its head form. With `parts`, the fields of its record and what begins with its
+    /// value are written from the variable too; with `data`, the constructor that it comes to.
+    pub(crate) fn list_a_let(
         &mut self,
-        limits: Limits,
-        work: impl FnOnce(&mut Self) -> T,
-    ) -> Result<T, Resource> {
-        let caught = antt_values::view::catch(self, |r| r.m, |r| but_for_limits(|| work(r)));
-        let found = match caught {
-            Ok(Ok(it)) => Ok(it),
-            Ok(Err(it)) => match it.downcast::<ResourceLimitExceeded>() {
-                Ok(met) => Err(met.resource),
-                Err(bug) => resume_unwind(bug),
-            },
-            Err(Stopped::Limit(it)) => Err(super::met(it, limits, (0, 0)).resource),
-            Err(Stopped::Broke) => unreachable!("caught inside"),
-        };
-        found.inspect_err(|met| self.so_far.1.borrow_mut().push(*met))
-    }
-
-    /// What `work` gives, if it takes no more than so many steps. The task may go on.
-    pub(crate) fn within<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let done = antt_values::view::within(
-            self,
-            |r| r.m,
-            A_STEP * steps,
-            |r| but_for_limits(|| work(r)),
+        lets: &mut Lets,
+        (level, v): (u32, Val),
+        [computes, parts, data]: [bool; 3],
+    ) {
+        let mut todo = std::collections::VecDeque::from([(v, Vec::new())]);
+        lets.fields_met.resize(
+            level as usize + 1,
+            lets.fields_met.last().copied().unwrap_or(0),
         );
-        done.map(|it| it.unwrap_or_else(|other| resume_unwind(other)))
-    }
-
-    /// `v` with its calls folded, if that takes no more than so many steps.
-    pub(crate) fn shown_within(&mut self, depth: u32, v: Val, steps: u64) -> Option<TmId> {
-        let q = Q::new(depth).until(self.steps().saturating_add(steps));
-        let t = self.quote_in(q, v, Unfolding::Nothing);
-        (self.steps() <= q.until).then_some(t)
-    }
-
-    /// The constant that the head of a stuck value is, and whether it is sealed or taken out of its subtype.
-    #[expect(
-        clippy::disallowed_methods,
-        clippy::disallowed_fields,
-        reason = "the value holds it"
-    )]
-    pub(crate) fn rigid(&mut self, head: Val) -> Option<(DefId, bool)> {
-        if let View::OutS(of) = self.m.view(head) {
-            let of = self.m.force(of);
-            return matches!(self.m.view(of), View::Rigid(.., args) if args.is_empty())
-                .then(|| self.reference(of).map(|it| (it.0, true)))?;
-        }
-        let d = self.reference(head)?.0;
-        Some((d, self.g.def(d)?.body == DefBody::Sealed))
-    }
-
-    /// The abstract definition that `v` is stuck on. A call of a native operation is stuck on what the first part of its arguments that is no literal is stuck on,
-    /// or else on the operation.
-    pub(crate) fn stuck_on(&mut self, natives: Natives<'_>, v: Val) -> Option<DefId> {
-        // (what is still to be looked at, the next one last; all but the first are to be literals)
-        let (mut todo, mut operation) = (vec![v], None);
-        for _ in 0..NATIVE_ARGUMENTS {
-            let Some(v) = todo.pop() else { break };
-            let v = self.m.force(v);
-            match self.m.view(v) {
-                _ if Machine::is_literal(v) => {}
-                View::Con(c, fields) if operation.is_some() => {
-                    let c = self.con(c);
-                    let proof = |k| natives.proof_fields.contains(&(c.data, c.con, k));
-                    let fields = fields.iter().zip(0..fields.len() as u32).rev();
-                    todo.extend(fields.filter(|it| !proof(it.1)).map(|it| it.0));
+        while let Some((v, fields)) = todo.pop_front() {
+            self.step();
+            let head_form = (computes && fields.is_empty()).then(|| self.force(v).v);
+            let so_far = self.as_computed(v, |it| lets.list(it, (level, fields.clone())));
+            let v = head_form.unwrap_or(so_far);
+            let spine = (v.neutral() && v.tag() != Tag::Cell).then(|| self.spine(v));
+            // (not what can stand for something else, or at another type)
+            let its_own = match (self.m.view(v), &spine) {
+                (_, Some(s)) => {
+                    let a_path = s.frames.iter().all(|it| matches!(it, Frame::Proj(_)));
+                    !(s.frames.is_empty() || a_path && s.head.tag() == Tag::Var)
                 }
-                _ if v.stuck() => {
-                    let s = self.spine(v);
-                    let Some((d, true)) = self.rigid(s.head) else {
-                        break;
-                    };
-                    if !natives.ops.contains(&d) {
-                        return Some(d);
+                (View::Data(.., args) | View::Record(.., args), _) => !args.is_empty(),
+                (View::Con(c, args), _) => {
+                    data && self.m.con_of(c).1.params.is_empty()
+                        && (args.iter()).any(|x| x.tag() > Tag::Con && x.tag() != Tag::Rec)
+                }
+                _ => !matches!(v.tag(), Tag::Rec | Tag::Lam),
+            };
+            if its_own {
+                lets.list(v, (level, fields.clone()));
+            }
+            let met = &mut lets.fields_met[level as usize];
+            match (self.m.view(v), spine) {
+                _ if !parts => {}
+                (View::Rec(labels, all), _) if fields.len() < FIELDS_DEEP && *met < MOST_PARTS => {
+                    *met += all.len();
+                    for (&label, x) in self.m.terms.labels(labels).iter().zip(all.iter()) {
+                        todo.push_back((x, [&fields[..], &[self.name(label)]].concat()));
                     }
-                    operation = operation.or(Some(d));
-                    todo.clear();
-                    todo.extend(
-                        s.frames[..s.arguments()]
-                            .iter()
-                            .rev()
-                            .filter_map(Frame::argument),
-                    );
                 }
-                _ => break,
+                (_, Some(s)) if fields.is_empty() => {
+                    let digest = self.digests(&s).pop();
+                    digest.inspect(|&it| lets.add(Listed::Spine(it), (level, Vec::new())));
+                }
+                _ => {}
             }
         }
-        operation
     }
 
-    /// `v` unfolded at its head, one definition at a time, until a definition that the host names stands there under arguments and fields alone, or a data type, a record type
-    /// or a universe; and its arguments likewise. The search for one head is given up after a sixteenth of [`HEAD_STEPS`], and the writing out of one argument after half of that.
-    /// Neither begins past `until`.
-    pub(crate) fn call_at_the_head(
+    /// What is listed for `v`, or for what the cell `v` has come to.
+    fn listed<'l>(&self, lets: LetsHere<'l>, v: Val) -> Option<&'l PartOfALet> {
+        let mut found = None;
+        let last = self.as_computed(v, |it| found = found.or(lets.under(Listed::Value(it))));
+        found.or_else(|| lets.under(Listed::Value(last)))
+    }
+
+    /// What `by` writes for the variable `x`; `at`: where it stands, if it stands alone.
+    #[inline(never)]
+    #[expect(clippy::disallowed_methods, reason = "the type holds them")]
+    pub(super) fn written_by_its_caller(
         &mut self,
-        depth: u32,
-        (seen, show): (Seen<'_>, &ShowsForAHost<'_>),
-        v: Val,
-        until: u64,
-    ) -> Option<Call> {
-        const SHARE: u64 = HEAD_STEPS / 16;
-        let found = |r: &mut Self, v| {
-            (r.steps() < until).then_some(())?;
-            r.within(SHARE, |r| {
-                let mut w = r.force(v);
-                while w.glued {
-                    r.step();
-                    let s = r.spine(w.v);
-                    let (d, lv) = r.reference(s.head)?;
-                    if let Some((named, lacks)) = seen.named_by_the_host(d)
-                        && s.frames
-                            .iter()
-                            .all(|it| matches!(it, Frame::App(_) | Frame::Proj(_)))
-                    {
-                        return Some((r.quote_def_ref(named, lv), s.frames, lacks));
-                    }
-                    w = r.unfolding(w);
-                }
-                let (head, args) = match r.m.view(w.v) {
-                    View::Type(l) => (r.ts.add(Tm::Type(r.level(l))), antt_values::Run::EMPTY),
-                    View::Data(..) | View::Record(..) => r.constant(w.v),
-                    _ => return None,
-                };
-                Some((head, args.iter().map(Frame::App).collect(), Vec::new()))
-            })?
-        };
-        // (a copy counts no step, and costs by the size of the context)
-        let a_copy = u64::from(depth).clamp(SHARE / 4, 2 * SHARE);
-        let written = |r: &mut Self, frames: &[Frame]| {
-            Vec::from_iter(frames.iter().map(|frame| match *frame {
-                Frame::Proj(label) => Then::Field(r.m.text_of(label)),
-                Frame::App(x) => {
-                    let read = |r: &mut Self| r.shown_within(depth, x, SHARE / 2);
-                    let read = (r.steps() < until)
-                        .then(|| r.within(SHARE, read))
-                        .flatten()
-                        .flatten();
-                    let term = read.map(|t| {
-                        r.m.meter.tick(A_STEP * a_copy);
-                        (show.0)(&r.reads(), t)
-                    });
-                    Then::Argument { term, call: None }
-                }
-                _ => unreachable!("arguments and fields alone"),
-            }))
-        };
-        let call = |head, mut then: Vec<Then>, lacks: Vec<u32>| {
-            for place in lacks {
-                let (term, call) = (None, None);
-                then.insert(
-                    then.len().min(place as usize),
-                    Then::Argument { term, call },
-                );
+        q: Q,
+        at: &At<'_>,
+        x: Val,
+        by: &ByPlaces<'_>,
+    ) -> TmId {
+        let (ts, g) = (self.ts, self.g);
+        let states_a_type = |d| {
+            let mut ty = g.def(d).map(|def| ts.get(def.ty));
+            while let Some(Tm::Pi(_, _, then)) = ty {
+                ty = Some(ts.get(then));
             }
-            Call {
-                head: (show.1)(head),
-                then,
-            }
+            matches!(ty, Some(Tm::Type(_)))
         };
-        // (all heads are sought before the copies spend the steps)
-        let (head, frames, lacks) = found(self, v)?;
-        let below = Vec::from_iter(frames.iter().map(|it| found(self, it.argument()?)));
-        let mut then = written(self, &frames);
-        for (step, below) in then.iter_mut().zip(below) {
-            if let (Then::Argument { call: its, .. }, Some((head, frames, lacks))) = (step, below) {
-                *its = Some(call(head, written(self, &frames), lacks));
-            }
-        }
-        Some(call(head, then, lacks))
+        let types = (self.m.part(x, 0).some()).and_then(|own| Some([own, self.type_at(at)?]));
+        // (first as they are stated, then with the definitions of types unfolded)
+        let unfolded: [Option<&dyn Fn(_) -> bool>; 2] = [None, Some(&states_a_type)];
+        let fits = types.is_some_and(|both| {
+            unfolded.into_iter().any(|through| {
+                let read = both.map(|ty| {
+                    let ty = self.head_form(ty);
+                    self.quote_to_the_letter(q, ty, &[], (through, None))
+                });
+                (by.alike)(read, q.lvl)
+            })
+        });
+        (by.written)(self.m.aux(x), q.lvl, fits)
     }
-}
 
-impl Frame {
-    pub(crate) fn argument(&self) -> Option<Val> {
-        match self {
-            Frame::App(x) => Some(*x),
-            _ => None,
+    fn path_from(&self, q: Q, (x, fields): &PartOfALet) -> TmId {
+        let variable = self.ts.add(Tm::Var(Ix(q.lvl - 1 - x)));
+        (fields.iter()).fold(variable, |of, field| self.ts.add(Tm::Proj(of, *field)))
+    }
+
+    /// The answer is known, or `v` is one of the call's own arguments.
+    pub(super) fn tells_nothing(&mut self, v: Val, asked: &Asked<'_>) -> bool {
+        asked.fired.get() || asked.own.contains(&v) || asked.own.contains(&self.force(v).v)
+    }
+
+    pub(super) fn variable_of_a_let(
+        &mut self,
+        q: Q,
+        at: &At<'_>,
+        v: Val,
+        how: How<'_>,
+    ) -> Option<TmId> {
+        let names = match how.variables {
+            Some(Variables::OfLets(lets)) => lets,
+            _ => LetsHere::all(how.written_calls?.names?),
+        };
+        let part = self.listed(names, v)?;
+        let own = names.lets.types.get(&self.as_computed(v, drop));
+        let both = own.and_then(|&own| Some((own, self.type_at(at)?)));
+        both.is_none_or(|(own, here)| self.m.conv_ty(q.lvl as usize, own, here))
+            .then(|| self.path_from(q, part))
+    }
+
+    /// If `v` is the value of a `let` that may be shown, or a field of it: the variable with the fields that lead to `v`, or else what `v` computes to, if that has been read to decide.
+    /// Only [`Stands::Inside`], since elsewhere the type tells how a proof begins.
+    #[inline(never)]
+    pub(super) fn a_let(&mut self, q: Q, at: &At<'_>, v: Val, &how: &How<'_>) -> Option<TmId> {
+        let (shown, depth) = (
+            how.written_calls?.lets.as_ref()?,
+            how.written_calls?.spec.depth,
+        );
+        if how.calls.is_some_and(|stands| stands != Stands::Inside)
+            || (shown.lets.at_the_root.get(&v)).is_some_and(|early| !early || q.lvl > depth)
+        {
+            return None;
         }
+        let (now, lets) = (self.force(v).v, LetsHere::all(shown.lets));
+        let part = self.listed(lets, v).or_else(|| self.listed(lets, now))?;
+        let read = |r: &mut Self, q: Q, how: How<'_>| r.quote_at_how(q, at, v, how);
+        match self.keeps_its_name(q, part, how, (&read, true)) {
+            Ok(()) => Some(self.path_from(q, part)),
+            Err(computed) => computed,
+        }
+    }
+
+    /// Whether a part of a `let` is shown by its name; `read` reads its value. Yes where the value would be read as written. Where it would be computed: yes if nothing computes in it,
+    /// if computing takes more than [`STATEMENT_STEPS`], or if the result is long. `Err`: the computed form, if one was read and the caller `takes` it.
+    fn keeps_its_name(
+        &mut self,
+        q: Q,
+        part: &PartOfALet,
+        how: How<'_>,
+        (read, takes): (&Reads<'_, 'r, 'h>, bool),
+    ) -> Result<(), Option<TmId>> {
+        let calls = how.written_calls.ok_or(None)?;
+        let shown = calls.lets.as_ref().ok_or(None)?;
+        let known = |k: usize| {
+            shown
+                .named
+                .borrow()
+                .get(&(part.0, part.1[..k].to_vec()))
+                .copied()
+        };
+        // (a record is not written from its own fields while it is read)
+        if (0..part.1.len()).any(|k| known(k) == Some(None)) {
+            return Err(None);
+        }
+        match (known(part.1.len()), how.calls) {
+            (Some(None), _) | (Some(Some(false)), Some(_)) => return Err(None),
+            (_, None) | (Some(Some(true)), _) => return Ok(()),
+            (None, Some(_)) => {}
+        }
+        let note = |named| shown.named.borrow_mut().insert(part.clone(), named);
+        note(None);
+        let before = (calls.kept.borrow().len(), calls.patterns.get());
+        let drop_what_was_kept = || {
+            calls.kept.borrow_mut().truncate(before.0);
+            calls.patterns.set(before.1);
+        };
+        let as_written = How {
+            eliminators_as_written: how.eliminators_as_written,
+            written_calls: how.written_calls,
+            ..Unfolding::Nothing.into()
+        };
+        let written = read(self, q, as_written);
+        drop_what_was_kept();
+        let within = q.within(self.steps() + STATEMENT_STEPS);
+        let computed = read(self, within, How { asked: None, ..how });
+        let uncounted = &mut crate::elab::termmap::Uncounted::in_a_task(calls.seen.stack());
+        let named = self.steps() > within.until
+            || crate::elab::termmap::alike_where_read(self.ts, uncounted, computed, written)
+            || shown.in_a_list && words((computed, q.lvl), calls, false).0 > LONG_VALUE;
+        note(Some(named));
+        if !named && takes && how.asked.is_none() {
+            return Err(Some(computed));
+        }
+        drop_what_was_kept();
+        named.then_some(()).ok_or(None)
+    }
+
+    /// A spine written from the variable of a `let` whose value it begins with, the longest that keeps its name. `how`: for the whole, and for its parts.
+    #[inline(never)]
+    pub(super) fn begun_by_a_let(
+        &mut self,
+        q: Q,
+        s: &Spine,
+        (this, parts): (&How<'_>, &How<'_>),
+    ) -> Option<TmId> {
+        let shown = this.written_calls.and_then(|calls| calls.lets.as_ref());
+        let lets = match this.variables {
+            Some(Variables::OfLets(lets)) => lets,
+            _ => LetsHere::all(shown?.lets),
+        };
+        let begins_a_proof = this.calls.is_some_and(|it| it != Stands::Inside);
+        let digests = (lets.lets.spines > 0).then(|| self.digests(s))?;
+        let (from, part) = (digests.iter().enumerate().rev()).find_map(|(k, &digest)| {
+            let (from, part) = (k + 1, lets.under(Listed::Spine(digest))?);
+            let read = |r: &mut Self, q: Q, how: How<'_>| r.quote_spine(q, s, from, how);
+            (shown.is_none()
+                || !(begins_a_proof && from == s.frames.len())
+                    && self.keeps_its_name(q, part, *parts, (&read, false)).is_ok())
+            .then_some((from, part))
+        })?;
+        let variable = self.path_from(q, part);
+        Some(self.quote_frames(q, variable, 0, s, from..usize::MAX, *parts))
     }
 }

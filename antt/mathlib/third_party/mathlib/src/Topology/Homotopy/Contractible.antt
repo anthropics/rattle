@@ -1,262 +1,261 @@
--- Copyright (c) 2022 Praneeth Kolichala. All rights reserved.
+-- Copyright (c) 2021 Shing Tak Lam. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Praneeth Kolichala
+-- Authors: Shing Tak Lam
 -- Modified by Anthropic, 2026-12-13
 --
--- # Contractible spaces
+-- # Homotopy equivalences between topological spaces
 --
--- In this file, we define `ContractibleSpace`, a space that is homotopy equivalent to `Unit {0}`.
+-- In this file, we define homotopy equivalences between topological spaces `X` and `Y` as a pair of
+-- functions `f : X →ᶜ Y` and `g : Y →ᶜ X` such that `ContinuousMap.comp f g` and
+-- `ContinuousMap.comp g f` are both homotopic to `ContinuousMap.id`.
+--
+-- ## Main definitions
+--
+-- - `ContinuousMap.HomotopyEquiv` is the type of homotopy equivalences between topological spaces.
+--
+-- ## Notation
+--
+-- We introduce the notation `X ≃ₕ Y` for `ContinuousMap.HomotopyEquiv X Y`.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Interval.Set.Instances use
-    Set-Icc-has_one, Set-Icc-has_zero, Set-Icc-ne_zero_one
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use ℝ
-use mathlib.Core.Prelude.PUnit
-from mathlib.Instances.Parts.Topology use
-    basics, metric_spaces, product_spaces, real_line, rings, sets
-from mathlib.Prelude.Algebra use FloorRing-to_floor_semiring, FloorSemiring-char_zero, one-ne-zero
-from mathlib.Prelude.Base use
-    Coded, El, El-reads, Enc, Mere, Nonempty, Nonemptyᵖ, by_prf, code_of, dec, in_eq, in_ex,
-    in_exists, in_refl, mere, nonempty_elim, obtain, out_ex, Ω, ∃, ∃_reads, ∥∥₁_map, 𝟘, ↥◌, ◌↔◌,
-    ◌≡ᵖ◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    PUnit-unique, Subsingleton, Subtype-decidable_eq, Unit', ite-eq_left, ite-eq_right,
-    if◌then◌else◌
-from mathlib.Prelude.Topology use
-    ContinuousMap-fun_like-coe, ContinuousMap-to_fun, IndiscreteTopology, TopologicalSpace, ◌→ᶜ◌
-from mathlib.Topology.Connected.PathConnected use
-    Joinedᵖ, PathConnectedSpace, PathConnectedSpace-mere
-use mathlib.Topology.Connected.PathConnected.PathConnectedSpace
+from mathlib.Instances.Parts.Topology use coded_types, continuous_maps, product_spaces
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Base use Coded, ap, back, codes, refl, ◌↔◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use EquivLike-to_fun_like, Inhabited
+from mathlib.Prelude.Topology use Continuous, TopologicalSpace, to_continuous_map, ◌→ᶜ◌
 from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-from mathlib.Topology.Homotopy.Equiv use ContinuousMap-HomotopyEquiv-coded, ◌≃ₕ◌
-use mathlib.Topology.Order.Defs.Continuous
-use mathlib.Topology.Path.Path
-from mathlib.Topology.UnitInterval use unit_interval
 
 pub mod ContinuousMap where
   pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded, continuous
   pub from mathlib.Topology.Homotopy.Basic.ContinuousMap use Homotopic
-  pub from mathlib.Topology.Homotopy.Equiv.ContinuousMap use HomotopyEquiv
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, id
-  unfoldable pub from mathlib.Topology.Homotopy.Basic.ContinuousMap use Homotopicᵖ
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use
+      eval, id, pi, pi_map, prod_map
 
   pub mod Homotopic where
-    pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopic use comp, refl, symm
-
-  pub mod Homotopy where
-    pub from mathlib.Topology.Homotopy.Path.ContinuousMap.Homotopy use eval_at
-
-  pub mod HomotopyEquiv where
-    pub from mathlib.Topology.Homotopy.Equiv.ContinuousMap.HomotopyEquiv use
-        left_inv, prod_congr, symm, trans
+    pub from mathlib.Topology.Homotopy.Basic.ContinuousMap.Homotopic use
+        comp, pi_map, prod_map, refl, trans
 
 pub mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use homeomorph_of_unique
-  pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use prod_unique
-  pub from mathlib.Topology.Homotopy.Equiv.Homeomorph use to_homotopy_equiv
-
-mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map
-  pub from mathlib.Basic.Unique.Nonempty use unique
+  pub from mathlib.Topology.ContinuousMap.Basic.Homeomorph use
+      symm_comp-to_continuous_map, to_continuous_map-comp_symm
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm, trans
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub mod Homeomorph where
+    pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl
 
 pub mod ContinuousMap where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (f : X →ᶜ Y) where
-    unfoldable pub Nullhomotopicᵖ : Ω
-    Nullhomotopicᵖ = code_of (∃ λ (y : Y). Homotopic f (const X y))
+  -- A homotopy equivalence between topological spaces `X` and `Y` are a pair of functions
+  -- `to_fun : X →ᶜ Y` and `inv_fun : Y →ᶜ X` such that `ContinuousMap.comp to_fun inv_fun` and
+  -- `ContinuousMap.comp inv_fun to_fun` are both homotopic to corresponding identity maps.
+  pub record HomotopyEquiv {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ : Type (ℓ ⊔ κ) where
+    -- The forward map of a homotopy.
+    pub to_fun : X →ᶜ Y
+    -- The backward map of a homotopy.
+    pub inv_fun : Y →ᶜ X
+    pub left_inv' : Homotopic (comp inv_fun to_fun) (id X)
+    pub right_inv' : Homotopic (comp to_fun inv_fun) (id Y)
 
-    -- A map is nullhomotopic if it is homotopic to a constant map.
-    abbrev pub Nullhomotopic : Type 0
-    Nullhomotopic = El Nullhomotopicᵖ
+  pub mod HomotopyEquiv where
+    instance pub coded {ℓ κ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄
+        → Coded (HomotopyEquiv X Y)
+    coded = hlevel (codes, ContinuousMap.coded)
 
-  pub mod Nullhomotopic where
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ where
-      pub fold : {f : X →ᶜ Y} (h : ∃ λ (y : Y). Homotopic f (const X y)) → Nullhomotopic f
-      unfolding Nullhomotopicᵖ
-      fold h = in_exists h
+    pub right_inv {ℓ κ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄ (s : HomotopyEquiv X Y)
+        → Homotopic (comp s.to_fun s.inv_fun) (id Y)
+    right_inv s = s.right_inv'
 
-      pub «unfold» : {f : X →ᶜ Y} (h : Nullhomotopic f) → ∃ λ (y : Y). Homotopic f (const X y)
-      unfolding Nullhomotopicᵖ
-      «unfold» h = out_ex h
+  from HomotopyEquiv use coded as HomotopyEquiv-coded
 
-      pub of_constant : (y : Y) → Nullhomotopic (const X y)
-      of_constant y = fold (∣ (y, Homotopic.refl _) ∣₁)
+pub from ContinuousMap.HomotopyEquiv use coded as ContinuousMap-HomotopyEquiv-coded
 
-    mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ}
-        ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-        ⦃tZ : TopologicalSpace Z⦄ where
-      pub comp_right : {f : X →ᶜ Y} (hf : Nullhomotopic f) (g : Y →ᶜ Z) → Nullhomotopic (comp g f)
-      unfolding const DFunLike.coe
-      comp_right hf g =
-          fold (∥∥₁_map («unfold» hf) λ (y, hy). (⟦ g ⟧ y, Homotopic.comp (Homotopic.refl g) hy))
-
-      pub comp_left : {f : Y →ᶜ Z} (hf : Nullhomotopic f) (g : X →ᶜ Y) → Nullhomotopic (comp f g)
-      unfolding const DFunLike.coe
-      comp_left hf g =
-          fold (∥∥₁_map («unfold» hf) λ (y, hy). (y, Homotopic.comp hy (Homotopic.refl g)))
-
--- A contractible space is one that is homotopy equivalent to `Unit {0}`.
-pub record ContractibleSpace {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    : Type 0 where
-  pub hequiv_unit'' : Nonempty (X ≃ₕ Unit {0})
-
-abbrev pub ContractibleSpaceᵖ {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Ω
-ContractibleSpaceᵖ X = ⟪ ContractibleSpace X ⟫
-
-pub mod ContractibleSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub encodes : Enc (ContractibleSpace X)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (ContractibleSpace X)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (hequiv_unit' : Nonempty (X ≃ₕ Unit {0})) → ContractibleSpace X
-    mk hequiv_unit' = record { hequiv_unit'' = hequiv_unit' }
-
-    pub hequiv_Unit' : ⦃i : ContractibleSpace X⦄ → Nonempty (X ≃ₕ Unit {0})
-    hequiv_Unit' ⦃i⦄ = dec i.hequiv_unit''
-
-  pub hequiv_Unit {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃conX : ContractibleSpace X⦄
-      → Nonempty (X ≃ₕ Unit {0})
-  hequiv_Unit X = hequiv_Unit'
-
-pub from ContractibleSpace use encodes as ContractibleSpace-encodes, mere as ContractibleSpace-mere
-
-pub id-Nullhomotopic {ℓ} :
-    (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃conX : ContractibleSpace X⦄
-    → ContinuousMap.Nullhomotopic (ContinuousMap.id X)
-unfolding ContinuousMap.Nullhomotopicᵖ ContinuousMap.const DFunLike.coe
-id-Nullhomotopic X =
-    Nonempty.cases_on {motive = λ _. ContinuousMap.Nullhomotopicᵖ (ContinuousMap.id X)}
-      (ContractibleSpace.hequiv_Unit X)
-      λ hv.
-        in_ex (ContinuousMap-to_fun hv.inv_fun PUnit.unit)
-          (ContinuousMap.Homotopic.symm (ContinuousMap.HomotopyEquiv.left_inv hv))
-
-pub contractible_iff_id-Nullhomotopic {ℓ} : (Y : Type ℓ) ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
-    → ContractibleSpace Y ↔ ContinuousMap.Nullhomotopic (ContinuousMap.id Y)
-unfolding ContinuousMap.Nullhomotopicᵖ ContinuousMap.const DFunLike.coe
-contractible_iff_id-Nullhomotopic Y = (λ h. id-Nullhomotopic Y ⦃conX = h⦄,
-    λ h. obtain (out_ex h) λ p hp. ContractibleSpace.mk (
-      Nonempty.intro record {
-        to_fun = ContinuousMap.const Y PUnit.unit;
-        inv_fun = ContinuousMap.const Unit' p;
-        left_inv' = ContinuousMap.Homotopic.symm hp;
-        right_inv' = ContinuousMap.Homotopic.refl (ContinuousMap.id Unit');
-      }))
+infix 0 ◌≃ₕ◌
+abbrev pub ◌≃ₕ◌ {ℓ κ} :
+    (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (Y : Type κ) ⦃cY : Coded Y⦄
+    ⦃tY : TopologicalSpace Y⦄
+    → Type (ℓ ⊔ κ)
+◌≃ₕ◌ X Y = ContinuousMap.HomotopyEquiv X Y
 
 pub mod ContinuousMap where
   pub mod HomotopyEquiv where
-    pub contractible_space {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ ⦃conY : ContractibleSpace Y⦄ (e : X ≃ₕ Y)
-        → ContractibleSpace X
-    contractible_space {Y} e =
-        ContractibleSpace.mk (Nonempty.map (trans e) (ContractibleSpace.hequiv_Unit Y))
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄ where
+      pub ext :
+          {x y : X ≃ₕ Y} (to_fun : x.to_fun ≡ y.to_fun) (inv_fun : x.inv_fun ≡ y.inv_fun) → x ≡ y
+      ext {x} to_fun inv_fun i = record {
+        to_fun = to_fun i;
+        inv_fun = inv_fun i;
+        left_inv' = rw (back to_fun i, back inv_fun i) x.left_inv';
+        right_inv' = rw (back to_fun i, back inv_fun i) x.right_inv';
+      }
 
-    pub ContractibleSpace-iff {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ (e : X ≃ₕ Y)
-        → ContractibleSpace X ↔ ContractibleSpace Y
-    ContractibleSpace-iff e = search contractible_space
+      pub ext_iff : {x y : X ≃ₕ Y} → x ≡ y ↔ x.to_fun ≡ y.to_fun × x.inv_fun ≡ y.inv_fun
+      ext_iff = (λ h. (ap (λ z. z.to_fun) h, ap (λ z. z.inv_fun) h), λ (a, b). ext a b)
+
+      pub left_inv : (e : X ≃ₕ Y) → Homotopic (comp e.inv_fun e.to_fun) (id X)
+      left_inv e = e.left_inv'
+
+      pub continuous : (h : X ≃ₕ Y) → Continuous ⟦ h.to_fun ⟧
+      continuous h = ContinuousMap.continuous _
 
 pub mod Homeomorph where
   mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    pub contractible_space : ⦃conY : ContractibleSpace Y⦄ (e : X ≃ₜ Y) → ContractibleSpace X
-    contractible_space e = ContinuousMap.HomotopyEquiv.contractible_space (to_homotopy_equiv e)
+      ⦃tY : TopologicalSpace Y⦄ (h : X ≃ₜ Y) where
+    -- Any homeomorphism is a homotopy equivalence.
+    unfoldable pub to_homotopy_equiv : X ≃ₕ Y
+    to_homotopy_equiv = record {
+      to_fun = to_continuous_map h;
+      inv_fun = to_continuous_map (symm h);
+      left_inv' =
+          rw symm_comp-to_continuous_map (ContinuousMap.Homotopic.refl (ContinuousMap.id X));
+      right_inv' =
+          rw to_continuous_map-comp_symm (ContinuousMap.Homotopic.refl (ContinuousMap.id Y));
+    }
 
-    pub ContractibleSpace-iff : (e : X ≃ₜ Y) → ContractibleSpace X ↔ ContractibleSpace Y
-    ContractibleSpace-iff e =
-        ContinuousMap.HomotopyEquiv.ContractibleSpace-iff (to_homotopy_equiv e)
+    pub coe-to_homotopy_equiv : ⟦ to_homotopy_equiv.to_fun ⟧ ≡ ⟦ h ⟧
+    unfolding DFunLike.coe to_homotopy_equiv
+    coe-to_homotopy_equiv = refl
 
-abbrev pub Homotopic-of_indiscrete-cases_pair {ℓ κ} :
-    {X : Type ℓ} (motive : ↥ unit_interval × X → Type κ) (x : ↥ unit_interval × X)
-    (h₁ : (t : ↥ unit_interval) (a : X) → motive (t, a))
-    → motive x
-Homotopic-of_indiscrete-cases_pair motive x h₁ = h₁ x.0 x.1
+pub mod ContinuousMap where
+  pub mod HomotopyEquiv where
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄ (h : X ≃ₕ Y) where
+      -- If `X` is homotopy equivalent to `Y`, then `Y` is homotopy equivalent to `X`.
+      unfoldable pub symm : Y ≃ₕ X
+      symm = record {
+        to_fun = h.inv_fun;
+        inv_fun = h.to_fun;
+        left_inv' = h.right_inv';
+        right_inv' = h.left_inv';
+      }
 
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ where
-  pub Homotopic-of_indiscrete :
-      ⦃itY : IndiscreteTopology Y⦄ (f g : X →ᶜ Y) → ContinuousMap.Homotopic f g
-  unfolding ContinuousMap.Homotopicᵖ
-  Homotopic-of_indiscrete f g =
-      let instance i = NeZero.char_zero_one {M = ℝ} in
-      Nonempty.intro (record {
-        to_continuous_map = record {
-          to_fun = λ x.
-              Homotopic-of_indiscrete-cases_pair (λ _. Y) x
-                λ t a. if t ≡ᵖ 𝟘 then ⟦ f ⟧ a else ⟦ g ⟧ a;
-          continuous_to_fun' = Continuous.of_IndiscreteTopology;
-        };
-        map_zero_left' = λ _. in_eq (simp (ite-eq_left in_refl));
-        map_one_left' =
-            λ _. in_eq (simp (ite-eq_right λ x. one-ne-zero {α = ↥ unit_interval} (dec x)));
-      })
+      pub coe-inv_fun : ⟦ h.inv_fun ⟧ ≡ ⟦ symm.to_fun ⟧
+      unfolding symm
+      coe-inv_fun = mathlib.Prelude.Base.refl
 
-  pub Nullhomotopic-of_indiscrete :
-      ⦃neY : Nonempty Y⦄ ⦃itY : IndiscreteTopology Y⦄ (f : X →ᶜ Y) → ContinuousMap.Nullhomotopic f
-  unfolding ContinuousMap.Nullhomotopicᵖ
-  Nullhomotopic-of_indiscrete ⦃neY⦄ f =
-      Nonempty.cases_on neY λ y. in_ex y (Homotopic-of_indiscrete f (ContinuousMap.const X y))
+    mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+      -- Any topological space is homotopy equivalent to itself.
+      unfoldable pub refl : X ≃ₕ X
+      refl = Homeomorph.to_homotopy_equiv (Root.Homeomorph.refl X)
 
-pub mod ContractibleSpace where
-  mod _ {ℓ} {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ ⦃neY : Nonempty Y⦄ where
-    pub of_nonempty_of_subsingleton : ⦃ssY : Subsingleton Y⦄ → ContractibleSpace Y
-    of_nonempty_of_subsingleton = nonempty_elim (Nonempty.unique Y) λ u'. mk (Nonempty.intro (
-        Homeomorph.to_homotopy_equiv (Homeomorph.homeomorph_of_unique Y Unit' ⦃uqX = u'⦄)))
+      pub refl_symm_apply : (a : X) → ⟦ (symm refl).to_fun ⟧ a ≡ a
+      unfolding mathlib.Topology.Homeomorph.Defs.Homeomorph.refl refl symm DFunLike.coe Equiv.refl
+          Homeomorph.to_homotopy_equiv Homeomorph.symm
+      refl_symm_apply a = mathlib.Prelude.Base.refl
 
-    pub of_nonempty_of_indiscrete_topology : ⦃itY : IndiscreteTopology Y⦄ → ContractibleSpace Y
-    of_nonempty_of_indiscrete_topology =
-        grind (contractible_iff_id-Nullhomotopic, Nullhomotopic-of_indiscrete)
+      pub refl_apply : (a : X) → ⟦ refl.to_fun ⟧ a ≡ a
+      unfolding mathlib.Topology.Homeomorph.Defs.Homeomorph.refl refl DFunLike.coe Equiv.refl
+          Homeomorph.to_homotopy_equiv
+      refl_apply a = mathlib.Prelude.Base.refl
 
-  pub hequiv {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃conX : ContractibleSpace X⦄ ⦃conY : ContractibleSpace Y⦄
-      → Nonempty (X ≃ₕ Y)
-  hequiv X Y =
-      Nonempty.cases_on {motive = λ _. Nonemptyᵖ (ContinuousMap.HomotopyEquiv X Y)} (hequiv_Unit X)
-        λ h.
-          Nonempty.cases_on {motive = λ _. Nonemptyᵖ (ContinuousMap.HomotopyEquiv X Y)}
-            (hequiv_Unit Y)
-            λ h'.
-              Nonempty.intro
-                (ContinuousMap.HomotopyEquiv.trans h (ContinuousMap.HomotopyEquiv.symm h'))
+    instance abbrev pub inhabited : Inhabited (Unit {0} ≃ₕ Unit {0})
+    inhabited = record { default = refl Unit }
 
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    instance pub path_connected_space :
-        ⦃tX : TopologicalSpace X⦄ ⦃conX : ContractibleSpace X⦄ → PathConnectedSpace X
-    unfolding ContinuousMap.Nullhomotopicᵖ ContinuousMap.Homotopicᵖ ContinuousMap.const
-        ContinuousMap.id DFunLike.coe Joinedᵖ
-    path_connected_space = obtain (out_ex (id-Nullhomotopic X)) λ p hp.
-        PathConnectedSpace.mk (Nonempty.intro p) λ x y. Nonempty.cases_on hp λ H. Nonempty.intro (
-          Path.trans (ContinuousMap.Homotopy.eval_at H x)
-            (Path.symm (ContinuousMap.Homotopy.eval_at H y)))
+    mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ}
+        ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄
+        (h₁ : X ≃ₕ Y) (h₂ : Y ≃ₕ Z) where
+      -- If `X` is homotopy equivalent to `Y`, and `Y` is homotopy equivalent to `Z`, then `X` is
+      -- homotopy equivalent to `Z`.
+      unfoldable pub trans : X ≃ₕ Z
+      trans = record {
+        to_fun = comp h₂.to_fun h₁.to_fun;
+        inv_fun = comp h₁.inv_fun h₂.inv_fun;
+        left_inv' =
+            unfold id DFunLike.coe in
+            Homotopic.trans
+              (Homotopic.comp (Homotopic.refl h₁.inv_fun)
+                (Homotopic.comp h₂.left_inv' (Homotopic.refl h₁.to_fun)))
+              h₁.left_inv';
+        right_inv' =
+            unfold id DFunLike.coe in
+            Homotopic.trans
+              (Homotopic.comp (Homotopic.refl h₂.to_fun)
+                (Homotopic.comp h₁.right_inv' (Homotopic.refl h₂.inv_fun)))
+              h₂.right_inv';
+      }
 
-    -- The product of two contractible spaces is contractible.
-    instance pub has_prod {κ} :
-        {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-        ⦃conX : ContractibleSpace X⦄ ⦃conY : ContractibleSpace Y⦄
-        → ContractibleSpace (X × Y)
-    has_prod {Y} ⦃conX⦄ ⦃conY⦄ = nonempty_elim (hequiv_Unit' {X = X}) λ conX.
-        nonempty_elim (hequiv_Unit' {X = Y}) λ conY. mk (Nonempty.intro (
-            ContinuousMap.HomotopyEquiv.trans (ContinuousMap.HomotopyEquiv.prod_congr conX conY)
-              (Homeomorph.to_homotopy_equiv (Homeomorph.prod_unique Unit' Unit'))))
+      pub trans_symm_apply :
+          (a : Z) → ⟦ (symm trans).to_fun ⟧ a ≡ ⟦ (symm h₁).to_fun ⟧ (⟦ (symm h₂).to_fun ⟧ a)
+      unfolding symm trans DFunLike.coe
+      trans_symm_apply a = mathlib.Prelude.Base.refl
 
-pub from ContractibleSpace use
-    path_connected_space as ContractibleSpace-path_connected_space,
-    has_prod as ContractibleSpace-has_prod
+      pub trans_apply : (a : X) → ⟦ trans.to_fun ⟧ a ≡ ⟦ h₂.to_fun ⟧ (⟦ h₁.to_fun ⟧ a)
+      unfolding trans DFunLike.coe
+      trans_apply a = mathlib.Prelude.Base.refl
+
+    mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ}
+        ⦃cZ : Coded Z⦄ where
+      pub symm_trans :
+          ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄
+          (h₁ : X ≃ₕ Y) (h₂ : Y ≃ₕ Z)
+          → symm (trans h₁ h₂) ≡ trans (symm h₂) (symm h₁)
+      unfolding symm trans
+      symm_trans h₁ h₂ = mathlib.Prelude.Base.refl
+
+      -- If `X` is homotopy equivalent to `Y` and `Z` is homotopy equivalent to `Z'`, then `X × Z`
+      -- is homotopy equivalent to `Y × Z'`.
+      unfoldable pub prod_congr {ν} :
+          {Z' : Type ν} ⦃cZ' : Coded Z'⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+          ⦃tZ : TopologicalSpace Z⦄ ⦃tZ' : TopologicalSpace Z'⦄ (h₁ : X ≃ₕ Y) (h₂ : Z ≃ₕ Z')
+          → (X × Z) ≃ₕ (Y × Z')
+      prod_congr h₁ h₂ = record {
+        to_fun = prod_map h₁.to_fun h₂.to_fun;
+        inv_fun = prod_map h₁.inv_fun h₂.inv_fun;
+        left_inv' = unfold id prod_map DFunLike.coe in Homotopic.prod_map h₁.left_inv' h₂.left_inv';
+        right_inv' =
+            unfold id prod_map DFunLike.coe in Homotopic.prod_map h₁.right_inv' h₂.right_inv';
+      }
+
+    -- If `X i` is homotopy equivalent to `Y i` for each `i`, then the space of functions (a.k.a.
+    -- the indexed product) `(i : ι) → X i` is homotopy equivalent to `(i : ι) → Y i`.
+    unfoldable pub pi_congr_right {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ {Y : ι → Type μ}
+        ⦃cY : (a : ι) → Coded (Y a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+        ⦃tY : (i : ι) → TopologicalSpace (Y i)⦄ (h : (i : ι) → X i ≃ₕ Y i)
+        → ((i : ι) → X i) ≃ₕ ((i : ι) → Y i)
+    pi_congr_right h = record {
+      to_fun = pi_map λ i. (h i).to_fun;
+      inv_fun = pi_map λ i. (h i).inv_fun;
+      left_inv' = unfold eval id pi pi_map DFunLike.coe in Homotopic.pi_map λ i. (h i).left_inv';
+      right_inv' = unfold eval id pi pi_map DFunLike.coe in Homotopic.pi_map λ i. (h i).right_inv';
+    }
+
+  from HomotopyEquiv use inhabited as HomotopyEquiv-inhabited
+
+pub from ContinuousMap.HomotopyEquiv use inhabited as ContinuousMap-HomotopyEquiv-inhabited
+
+pub mod Homeomorph where
+  pub refl_to_homotopy_equiv {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      → to_homotopy_equiv (Root.Homeomorph.refl X) ≡ ContinuousMap.HomotopyEquiv.refl X
+  unfolding ContinuousMap.HomotopyEquiv.refl
+  refl_to_homotopy_equiv X = refl
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
+    pub symm_to_homotopy_equiv : ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (h : X ≃ₜ Y)
+        → to_homotopy_equiv (symm h) ≡ ContinuousMap.HomotopyEquiv.symm (to_homotopy_equiv h)
+    unfolding ContinuousMap.HomotopyEquiv.symm DFunLike.coe to_homotopy_equiv symm
+    symm_to_homotopy_equiv h = refl
+
+    pub trans_to_homotopy_equiv {μ} :
+        {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+        ⦃tZ : TopologicalSpace Z⦄ (h₀ : X ≃ₜ Y) (h₁ : Y ≃ₜ Z)
+        → to_homotopy_equiv (trans h₀ h₁)
+          ≡ ContinuousMap.HomotopyEquiv.trans (to_homotopy_equiv h₀) (to_homotopy_equiv h₁)
+    unfolding ContinuousMap.HomotopyEquiv.trans DFunLike.coe Equiv.trans to_homotopy_equiv symm
+        trans
+    trans_to_homotopy_equiv h₀ h₁ = refl
 
 -- ── rulesets
-pub ruleset unmarked = (ContractibleSpace.of_nonempty_of_subsingleton,
-    ContractibleSpace.of_nonempty_of_indiscrete_topology)
+pub ruleset simps = (Homeomorph.trans_to_homotopy_equiv, Homeomorph.symm_to_homotopy_equiv,
+    ContinuousMap.HomotopyEquiv.coe-inv_fun, Homeomorph.refl_to_homotopy_equiv,
+    ContinuousMap.HomotopyEquiv.refl_symm_apply, ContinuousMap.HomotopyEquiv.refl_apply,
+    Homeomorph.coe-to_homotopy_equiv, ContinuousMap.HomotopyEquiv.trans_symm_apply,
+    ContinuousMap.HomotopyEquiv.trans_apply)
+
+pub ruleset continuity = (ContinuousMap.HomotopyEquiv.continuous)

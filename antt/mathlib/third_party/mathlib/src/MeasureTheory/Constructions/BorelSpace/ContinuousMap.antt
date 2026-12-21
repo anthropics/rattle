@@ -1,362 +1,453 @@
--- Copyright (c) 2025 Etienne Marion. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Etienne Marion, Rémy Degenne
+-- Authors: Johannes Hölzl, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # A measurable space structure on the type of continuous maps
---
--- In this file we endow the type `X →ᶜ Y` of continuous maps from `X` to `Y` with the Borel
--- sigma-algebra coming from the compact-open topology. We show that, under some assumptions on
--- `X` and `Y`, this is equal to the restriction of the product sigma-algebra over `X → Y`. This
--- means that a function `g : Z → (X →ᶜ Y)` is measurable if and only if, for all `x : X`,
--- `λ z. g z x` is measurable. We then use this to build a measurable equivalence between
--- `Subtype λ (f : X → Y). Continuousᵖ f` and `X →ᶜ Y`.
---
--- ## Main definition
---
--- * `MeasurableEquiv.continuous_map_to_fun X Y`: A measurable equivalence between
---   `X →ᶜ Y` and `Subtype λ (f : X → Y). Continuousᵖ f`.
+-- # Borel sigma algebras on (pseudo-)metric spaces
 --
 -- ## Main statements
 --
--- * `ContinuousMap.borel-eq-i_sup-comap-eval`: The sigma-algebra over `X →ᶜ Y` is the coarsest that
---   makes the maps `λ f. f x` measurable for all `x : X`.
--- * `ContinuousMap.Measurable-iff_eval`: A function `g : Z → (X →ᶜ Y)` is measurable if and only
---   if, for all `x : X`, `λ z. g z x` is measurable.
---
--- ## References
---
--- * <https://math.stackexchange.com/questions/4789531/when-does-the-borel-sigma-algebra-of-compact-convergence-coincide-with-the-pr>
---
--- ## Tags
---
--- continuous map, sigma-algebra
+-- * `measurable-dist`, `measurable-inf_edist`, `measurable-norm`, `measurable-enorm`,
+--   `Measurable.dist`, `Measurable.inf_edist`, `Measurable.norm`, `Measurable.enorm`:
+--   measurability of various metric-related notions;
+-- * `Tendsto.measure-thickening_of_IsClosed`:
+--   the measure of a closed set is the limit of the measure of its ε-thickenings as ε → 0.
+-- * `exists_BorelSpace_of_CountablyGenerated_of_SeparatesPoints`:
+--   if a measurable space is countably generated and separates points, it arises as the Borel sets
+--   of some second countable separable metrizable topology.
 
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Analysis.Normed.Group.Basic use SeminormedAddGroup-to_nnnorm
+from mathlib.Analysis.Normed.Group.Continuity use continuous-nnnorm, continuous-norm
+from mathlib.Analysis.Normed.Group.Defs use
+    ContinuousENorm, ContinuousENorm-to_enorm, NormedAddCommGroup, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_pseudo_metric_space,
+    enorm, nnnorm, norm, ‖◌‖, ‖◌‖₊, ‖◌‖ₑ
+from mathlib.Base.Codes use Bool-coded, ℕ_coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-partial_order, ℝ≥0∞, ∞
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Topology use basics, complete_lattices, continuous_maps, sets
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Basic.NnReal.Defs use NnReal-coded
+from mathlib.Basic.Real.Basic use
+    Real-has_lt, Real-has_one, Real-has_zero, Real-linear_order, Real-partial_order, Real-preorder,
+    Real-ring, Real-zero_le_one_class, ℝ
 use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableEmbedding
 use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.OpensMeasurableSpace
-from mathlib.MeasureTheory.MeasurableSpace.Basic use comap-Measurable
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    MeasurableSpace-pi, Subtype-measurable_space, measurable-Subtype-coe
-from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe, ◌≃ᵐ◌
-from mathlib.MeasureTheory.MeasurableSpace.Instances use Prop-measurable_space
-use mathlib.Order.Directed.DirectedOn
+    MeasurableSpace-pi, Prod-measurable_space, Subtype-measurable_space
+use mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe
+use mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv
+from mathlib.MeasureTheory.MeasurableSpace.Instances use Bool-measurable_space
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasureOnCompacts
+use mathlib.Order.Filter.Defs.Filter
+use mathlib.Order.Interval.Set.Defs.Set
+from mathlib.Prelude.Algebra use
+    AddGroupWithOne-to_add_monoid_with_one, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    Real-floor_ring, Ring-to_add_group_with_one, Ring-to_semiring, zero-lt-one
 from mathlib.Prelude.Base use
-    Coded, Subtype, ap₂, dec, enc, in_all, in_and, in_eq, in_refl, obtain, or_elim, out_eq, refl,
-    subst, ↔_mpr, ∅, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El-coded, El-encodes, in_all, in_refl, nonempty_elim, obtain, subst, sym, ×_encodes,
+    Π_coded, Π_encodes, Σ_coded, ℚ_coded, →_encodes, ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, 𝟘, 𝟙, ◌>◌,
+    ◌∈ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, CompleteSemilatticeInf-to_partial_order,
-    CompleteSemilatticeSup-to_sup_set, Equiv-equiv_like-coe, MapsToᵖ, Prop-countable, Set,
-    i_sup-le_iff, le-i_sup, le_antisymm, le_refl, le_trans, set_of, ⋂∈, ⋃∈, ⋃₀◌, ⋃◌, ◌''◌, ◌⁻¹'◌,
-    ◌⊆ᵖ◌, ◌⊆◌, ⨆◌
+    Bool-countable, Equiv-equiv_like-coe, Nat-countable, PartialOrder-to_preorder, Set,
+    Set-has_membership, le_of_eq, le_trans, ne_of_lt
 from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, Measurable, MeasurableSet, MeasurableSpace,
-    MeasurableSpace-coded, MeasurableSpace-complete_lattice, MeasurableSpace-has_le,
-    MeasurableSpace-partial_order, borel, borel-eq-generate_from_of_subbasis
+    AeMeasurable, Bool-borel_space, BorelSpace, EnnReal-borel_space, EnnReal-measurable_space,
+    Measurable, MeasurableSet, MeasurableSpace, MeasurableSpace-coded,
+    MeasurableSpace-partial_order, Measure, Measure-fun_like-coe, NnReal-borel_space,
+    NnReal-measurable_space, OpensMeasurableSpace, Pi-borel_space, Prod-opens_measurable_space,
+    Real-borel_space, Real-measurable_space, Subtype-borel_space,
+    second_countable_topology_either_of_right
 from mathlib.Prelude.Topology use
-    Continuous-encodes, Continuousᵖ, IsCompact, IsOpen, IsTopologicalBasis, LocallyCompactSpace,
-    SecondCountableTopology, Subtype-topological_space, TopologicalSpace,
-    TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-Subtype-second_countable_topology, closure, closure-union, subset-closure, ◌→ᶜ◌
-use mathlib.Topology.Bases.TopologicalSpace
-use mathlib.Topology.Closure.IsClosed
-from mathlib.Topology.CompactOpen use ContinuousMap-continuous_eval_const
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.ContinuousMap.SecondCountableSpace use
-    ContinuousMap-second_countable_topology_locally_compact
-from mathlib.Topology.Hom.ContinuousEvalConst use continuous-eval-const
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.Separation.Regular use RegularSpace
-use std.Logic.Iff
+    Bool-discrete_topology, Bool-topological_space, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ, IsClosed, IsCompact,
+    MetricSpace-to_emetric_space, MetrizableSpace-to_pseudo_metrizable_space, Pi-t1_space,
+    Pi-topological_space, Prod-topological_space, ProperSpace, PseudoEMetricSpace,
+    PseudoEMetricSpace-to_uniform_space, PseudoEMetricSpace-to_weak_pseudo_emetric_space,
+    PseudoMetricSpace, PseudoMetricSpace-to_dist, PseudoMetricSpace-to_nndist,
+    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    PseudoMetrizableSpace-first_countable_topology, PseudoMetrizableSpace-regular_space,
+    Real-metric_space, Real-order_topology, Real-pseudo_metric_space, SecondCountableTopology,
+    Subtype-t1_space, Subtype-topological_space, Tendsto, TopologicalSpace,
+    TopologicalSpace-DiscreteTopology-metrizable_space,
+    TopologicalSpace-Subtype-second_countable_topology, TopologicalSpace-second_countable_topology,
+    TopologicalSpace-second_countable_topology_forall,
+    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
+    WeakPseudoEMetricSpace-to_edist, ball, closed_ball, closure, dist, eball, edist, nndist, 𝓝>◌, 𝓝◌
+from mathlib.Topology.Compactness.Lindelof.Countable use lindelof_space as Countable-lindelof_space
+use mathlib.Topology.Defs.Induced.Subtype
+use mathlib.Topology.Defs.Induced.TopologicalSpace
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+use mathlib.Topology.Homeomorph.Defs.Equiv
+from mathlib.Topology.Instances.EnnReal.Lemmas use continuous-edist
+use mathlib.Topology.Maps.Basic.IsInducing
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use
+    NnReal-pseudo_metric_space, continuous-dist, continuous-nndist
+from mathlib.Topology.MetricSpace.Thickening use cthickening, thickening
+from mathlib.Topology.NhdsWithin use self_mem-nhds_within
+from mathlib.Topology.Order.LeftRight use nhds_le-sup-nhds_gt
+from mathlib.Topology.Order.Real use EnnReal-topological_space
+from mathlib.Topology.Separation.GDelta use T6Space-to_t5_space
+from mathlib.Topology.Separation.Regular use
+    CompletelyNormalSpace-of_regular_space_second_countable_topology,
+    CompletelyNormalSpace-to_normal_space, Pi-regular_space, Subtype-completely_normal_space,
+    T4Space, T5Space-to_t1_space, t4_space_of_t1_space_of_normal_space
+from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
+from std.Logic use ◌≢◌
+
+mod Bornology where
+  pub mod IsBounded where
+    pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Bornology.IsBounded use measure-lt-top
+    pub from mathlib.Topology.MetricSpace.Thickening.Bornology.IsBounded use cthickening
+
 mod Continuous where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use measurable
-  pub from mathlib.Topology.Continuous.Continuous use id'
-  pub from mathlib.Topology.Hom.ContinuousEvalConst.Continuous use eval-const
-pub mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk
-  pub from mathlib.Topology.CompactOpen.ContinuousMap use compact_open-eq
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use
+      aemeasurable2, measurable, measurable2
+  pub from mathlib.Topology.Continuous.Continuous use const, id'
+  pub from mathlib.Topology.Instances.EnnReal.Lemmas.Continuous use edist
 
-mod Filter where
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
+mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use is_inducing, symm
+  pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use second_countable_topology
+  pub from mathlib.Topology.Separation.Regular.Homeomorph use t4_space
 
-mod IsTopologicalBasis where
-  pub from mathlib.Topology.Bases.IsTopologicalBasis use Finite-s_union, is_open
-  pub from mathlib.Topology.Separation.Regular.IsTopologicalBasis use
-      IsOpen-eq-s_union_of_closure-subset, nhds-basis-closure
+mod IsClosed where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use
+      measurable_set, null_measurable_set
+  pub from mathlib.Topology.Closure.IsClosed use closure-eq
 
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use empty_iff, iff_image-subset, mono_left, mono_right
-  pub from mathlib.Data.Set.Operations.MapsTo use fold, «unfold»
-  pub from mathlib.Topology.Continuous.MapsTo use closure
+mod IsCompact where
+  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
 
-mod Measurable where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use iff_comap-le
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      Subtype-mk, eval, of_eval
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, le
+pub mod Measurable where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use comp-AeMeasurable
 
-pub mod MeasurableEquiv where
-  unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv use symm
+mod Metric where
+  pub from mathlib.Topology.EMetricSpace.Defs.Metric use IsOpen-eball
+  pub from mathlib.Topology.MetricSpace.HausdorffDistance.Metric use
+      Continuous-inf_dist-pt, Continuous-inf_edist, Continuous-inf_nndist-pt, inf_dist, inf_edist,
+      inf_nndist
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-ball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
+  pub from mathlib.Topology.MetricSpace.Thickening.Metric use
+      IsClosed-cthickening, IsOpen-thickening, closure-eq-i_inter-cthickening,
+      closure-eq-i_inter-thickening, cthickening_mono, cthickening_of_nonpos, thickening_mono
 
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableSet use closure
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet use preimage
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use set_of_pred
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use bi_inter, bi_union, i_union
+pub mod Tendsto where
+  pub from mathlib.MeasureTheory.Measure.Continuity.Tendsto use measure-bi_inter-gt
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr', sup
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
 
-mod MeasurableSpace where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use
-      comap, comap-comp, comap-i_sup
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use generate_from-le
+mod Root where
+  pub from mathlib.Prelude.Topology use ball, closed_ball, eball
+  unfoldable pub from mathlib.Prelude.Topology use dist, nndist, edist
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-empty-or-Nonempty, subset-union_left, subset-union_right, union-subset_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image2, mem-of_pred-eq, mem-preimage
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
+pub mod MeasurableSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃omα : OpensMeasurableSpace α⦄ {x : α} {ε : ℝ} where
+    pub ball : MeasurableSet (Root.ball x ε)
+    ball = search (IsOpen.measurable_set, Metric.IsOpen-ball)
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use image, of_pred-Finite-subset
+    pub closed_ball : MeasurableSet (Root.closed_ball x ε)
+    closed_ball = search (IsClosed.measurable_set, Metric.IsClosed-closed_ball)
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use union
+pub measurable-inf_dist {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃omα : OpensMeasurableSpace α⦄ {s : Set α}
+    → Measurable λ (x : α). Metric.inf_dist x s
+measurable-inf_dist {s} = Continuous.measurable (Metric.Continuous-inf_dist-pt s)
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+pub mod Measurable where
+  pub inf_dist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {f : β → α}
+      (hf : Measurable f) {s : Set α}
+      → Measurable λ (x : β). Metric.inf_dist (f x) s
+  inf_dist hf = comp measurable-inf_dist hf
 
-pub mod ContinuousMap where
-  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ where
-    instance abbrev pub measurable_space : MeasurableSpace (X →ᶜ Y)
-    measurable_space = borel (X →ᶜ Y)
+pub measurable-inf_nndist {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃omα : OpensMeasurableSpace α⦄ {s : Set α}
+    → Measurable λ (x : α). Metric.inf_nndist x s
+measurable-inf_nndist {s} = Continuous.measurable (Metric.Continuous-inf_nndist-pt s)
 
-    instance pub borel_space : BorelSpace (X →ᶜ Y)
-    borel_space = BorelSpace.mk in_refl
+pub mod Measurable where
+  pub inf_nndist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {f : β → α}
+      (hf : Measurable f) {s : Set α}
+      → Measurable λ (x : β). Metric.inf_nndist (f x) s
+  inf_nndist hf = comp measurable-inf_nndist hf
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    pub Measurable-eval : ⦃msY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄ (x : X)
-        → Measurable λ (f : X →ᶜ Y). ⟦ f ⟧ x
-    Measurable-eval x = Continuous.measurable (Continuous.eval-const Continuous.id' x)
+pub measurable-dist {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃omα : OpensMeasurableSpace α⦄ ⦃sctα : SecondCountableTopology α⦄
+    → Measurable λ (p : α × α). dist p.0 p.1
+measurable-dist = Continuous.measurable continuous-dist
 
-    -- The coarsest sigma-algebra over `X →ᶜ Y` making the evaluation maps `λ f. f x` measurable is
-    -- smaller than the Borel sigma-algebra coming from the compact-open topology.
-    pub i_sup-comap-le-borel :
-        ⨆ (λ (x : X). MeasurableSpace.comap (λ f. ⟦ f ⟧ x) (borel Y)) ≤ borel (X →ᶜ Y)
-    i_sup-comap-le-borel =
-        let instance m = borel Y in
-        let instance b = BorelSpace.mk {α = Y} in_refl in
-        i_sup-le_iff.1 λ x. Measurable.iff_comap-le.0 (Measurable-eval x)
+pub mod Measurable where
+  pub dist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      ⦃sctα : SecondCountableTopology α⦄ {f g : β → α} (hf : Measurable f) (hg : Measurable g)
+      → Measurable λ (b : β). Root.dist (f b) (g b)
+  dist hf hg = Continuous.measurable2 continuous-dist hf hg
 
-    mod _ ⦃sctX : SecondCountableTopology X⦄ ⦃sctY : SecondCountableTopology Y⦄
-        ⦃lcX : LocallyCompactSpace X⦄ ⦃regY : RegularSpace Y⦄ where
-      -- The sigma-algebra over `X →ᶜ Y` is the coarsest that makes the maps `λ f. f x` measurable
-      -- for all `x : X`.
-      --
-      -- The proof follows the one presented on
-      -- <https://math.stackexchange.com/questions/4789531/when-does-the-borel-sigma-algebra-of-compact-convergence-coincide-with-the-pr>.
-      pub borel-eq-i_sup-comap-eval :
-          borel (X →ᶜ Y) ≡ ⨆ λ (x : X). MeasurableSpace.comap (λ f. ⟦ f ⟧ x) (borel Y)
-      borel-eq-i_sup-comap-eval =
-          le_antisymm
-            (rw (borel-eq-generate_from_of_subbasis {α = X →ᶜ Y} compact_open-eq) (
-              MeasurableSpace.generate_from-le λ t ht. obtain (Set.mem-image2.0 ht) λ K (hK, hU').
-                obtain hU' λ U (hU, e).
-                  rw (← e) (key K (rw Set.mem-of_pred-eq at hK) U (rw Set.mem-of_pred-eq at hU))))
-            i_sup-comap-le-borel
-        where
-          inter : (K Q : Set X) (v : Set Y)
-              → Q ⊆ K
-              → K ⊆ closure Q
-              → set_of (λ (f : X →ᶜ Y). MapsToᵖ ⟦ f ⟧ K (closure v))
-                ≡ ⋂∈ Q λ q. (λ (f : X →ᶜ Y). ⟦ f ⟧ q) ⁻¹' (closure v)
-          inter K Q v hQ dQ = Set.ext λ f.
-              (λ h. Set.mem-i_inter₂.1 λ q hq.
-                  Set.mem-preimage.1
-                    (MapsTo.unfold (MapsTo.mono_left (rw Set.mem-of_pred-eq at h) hQ) q hq),
-                λ h. rw Set.mem-of_pred-eq (
-                  MapsTo.mono_left
-                    (rw (IsClosed.closure-eq IsClosed.closure) at (
-                      MapsTo.closure
-                        (MapsTo.fold λ q hq. Set.mem-preimage.0 (Set.mem-i_inter₂.0 h q hq))
-                        (continuous f)))
-                    dQ))
+pub mod AeMeasurable where
+  pub dist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      ⦃sctα : SecondCountableTopology α⦄ {f g : β → α} {μ : Measure β} (hf : AeMeasurable f μ)
+      (hg : AeMeasurable g μ)
+      → AeMeasurable (λ b. Root.dist (f b) (g b)) μ
+  dist hf hg = Continuous.aemeasurable2 continuous-dist hf hg
 
-          decomp : {V : Set (Set Y)} (K : Set X)
-              → IsCompact K
-              → (U : Set Y) → IsOpen U
-              → Set.Nonempty U
-              → IsTopologicalBasis V
-              → ((a b : Set Y) → a ∈ V → b ∈ V → a ∪ b ∈ V)
-              → set_of (λ (f : X →ᶜ Y). MapsToᵖ ⟦ f ⟧ K U)
-                ≡ ⋃∈ V
-                    λ u. ⋃ λ (_ : closure u ⊆ U). set_of λ (f : X →ᶜ Y). MapsToᵖ ⟦ f ⟧ K (closure u)
-          decomp {V} K hK U hU ne hV hu = Set.ext λ f.
-              (λ h.
-                  obtain
-                    (IsCompact.elim_DirectedOn_cover (IsCompact.image hK (continuous f))
-                      (set_of λ (v : Set Y). v ∈ᵖ V ∧ᵖ closure v ⊆ᵖ U)
-                      (λ u hu'. IsTopologicalBasis.is_open hV ((rw Set.mem-of_pred-eq at hu') ⬝₀))
-                      (subst (λ W. ⟦ f ⟧ '' K ⊆ W)
-                        (IsTopologicalBasis.IsOpen-eq-s_union_of_closure-subset hV hU)
-                        (MapsTo.iff_image-subset.0 (rw Set.mem-of_pred-eq at h)))
-                      (DirectedOn.fold λ a ha b hb.
-                        let ha' = rw Set.mem-of_pred-eq at ha in
-                        let hb' = rw Set.mem-of_pred-eq at hb in
-                        ∣ (a ∪ b,
-                          (rw Set.mem-of_pred-eq (
-                            in_and (hu a b (ha' ⬝₀) (hb' ⬝₀))
-                              (rw closure-union (Set.union-subset_iff.1 (ha' ⬝₁, hb' ⬝₁)))),
-                          (Set.subset-union_left, Set.subset-union_right))) ∣₁)
-                      (obtain (Set.Nonempty.unfold ne) λ x hx.
-                        obtain
-                          ((Filter.HasBasis.mem_iff (IsTopologicalBasis.nhds-basis-closure hV x)).0
-                            (IsOpen.mem-nhds hU hx))
-                          λ v (hv, hv3).
-                            Set.Nonempty.fold
-                              (∣ (v, rw Set.mem-of_pred-eq (in_and (hv ⬝₁) hv3)) ∣₁)))
-                    λ b (hb, hb3).
-                      let hb' = rw Set.mem-of_pred-eq at hb in
-                      Set.mem-i_union.1 (
-                        ∣ (b,
-                          Set.mem-i_union.1 (
-                            ∣ (hb' ⬝₀,
-                              Set.mem-i_union.1 (
-                                ∣ (hb' ⬝₁,
-                                  rw Set.mem-of_pred-eq (
-                                    MapsTo.iff_image-subset.1
-                                      (le_trans hb3 subset-closure))) ∣₁)) ∣₁)) ∣₁),
-                λ h. obtain (Set.mem-i_union.0 h) λ v h1. obtain (Set.mem-i_union.0 h1) λ hv h2.
-                  obtain (Set.mem-i_union.0 h2) λ hcl h3.
-                    rw Set.mem-of_pred-eq (MapsTo.mono_right (rw Set.mem-of_pred-eq at h3) hcl))
+pub measurable-nndist {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃omα : OpensMeasurableSpace α⦄ ⦃sctα : SecondCountableTopology α⦄
+    → Measurable λ (p : α × α). nndist p.0 p.1
+measurable-nndist = Continuous.measurable continuous-nndist
 
-          key : (K : Set X)
-              → IsCompact K
-              → (U : Set Y) → IsOpen U
-              → MeasurableSet
-                  ⦃msα = ⨆ λ (x : X). MeasurableSpace.comap (λ (f : X →ᶜ Y). ⟦ f ⟧ x) (borel Y)⦄
-                  (set_of λ (f : X →ᶜ Y). MapsToᵖ ⟦ f ⟧ K U)
-          key K hK U hU =
-              or_elim (Set.eq-empty-or-Nonempty U)
-                (λ e. rw e (
-                  rw
-                    (Set.ext {a = set_of λ (f : X →ᶜ Y). MapsToᵖ ⟦ f ⟧ K ∅}
-                      {b = set_of λ (_ : X →ᶜ Y). K ≡ᵖ ∅}
-                      λ f.
-                        (λ h.
-                            rw Set.mem-of_pred-eq
-                              (in_eq (MapsTo.empty_iff.0 (rw Set.mem-of_pred-eq at h))),
-                          λ h.
-                            rw Set.mem-of_pred-eq
-                              (MapsTo.empty_iff.1 (out_eq (rw Set.mem-of_pred-eq at h)))))
-                    ((MeasurableSet.set_of_pred ⦃msα = _⦄).1 (Measurable.const ⦃mβ = _⦄))))
-                λ ne.
-                  rw
-                    (decomp K hK U hU ne
-                      (IsTopologicalBasis.Finite-s_union
-                        (TopologicalSpace.IsBasis-countable_basis Y))
-                      λ a b ha hb. obtain ((Set.mem-image ⋃₀◌ _ a).0 ha) λ F (hF, eF).
-                        obtain ((Set.mem-image ⋃₀◌ _ b).0 hb) λ G (hG, eG).
-                          let hF' = rw Set.mem-of_pred-eq at hF in
-                          let hG' = rw Set.mem-of_pred-eq at hG in
-                          (Set.mem-image ⋃₀◌ _ (a ∪ b)).1 (
-                            ∣ (F ∪ G,
-                              (rw Set.mem-of_pred-eq (
-                                in_and (Set.Finite.union (hF' ⬝₀) (hG' ⬝₀))
-                                  (Set.union-subset_iff.1 (hF' ⬝₁, hG' ⬝₁))),
-                              Set.s_union-union F G ∙ ap₂ ◌∪◌ eF eG)) ∣₁))
-                    (MeasurableSet.bi_union ⦃m = _⦄
-                      (Set.Countable.image
-                        (Set.Countable.of_pred-Finite-subset
-                          (TopologicalSpace.Countable.countable_basis Y))
-                        ⋃₀◌)
-                      λ v hv. MeasurableSet.i_union ⦃m = _⦄ λ hv2.
-                        obtain (TopologicalSpace.exists_Countable_dense_subset K)
-                          λ Q (cQ, (hQ, dQ)). rw (inter K Q v hQ dQ) (
-                            MeasurableSet.bi_inter ⦃m = _⦄ cQ λ q hq.
-                              MeasurableSet.preimage ⦃m = _⦄ ⦃mβ = borel Y⦄
-                                (MeasurableSet.closure ⦃msα = borel Y⦄
-                                  ⦃omα = OpensMeasurableSpace.mk ⦃h = borel Y⦄ (le_refl (borel Y))⦄)
-                                (Measurable.le ⦃mβ = _⦄
-                                  (le-i_sup
-                                    (λ (x : X).
-                                      MeasurableSpace.comap (λ (f : X →ᶜ Y). ⟦ f ⟧ x) (borel Y))
-                                    q)
-                                  (comap-Measurable ⦃m = borel Y⦄ λ (f : X →ᶜ Y). ⟦ f ⟧ q))))
+pub mod Measurable where
+  pub nndist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      ⦃sctα : SecondCountableTopology α⦄ {f g : β → α} (hf : Measurable f) (hg : Measurable g)
+      → Measurable λ (b : β). Root.nndist (f b) (g b)
+  nndist hf hg = Continuous.measurable2 continuous-nndist hf hg
 
-      pub measurable_space-eq-i_sup-comap-eval : ⦃mY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄
-          → measurable_space {X = X} {Y = Y} ≡ ⨆ λ (a : X). MeasurableSpace.comap (λ b. ⟦ b ⟧ a) mY
-      measurable_space-eq-i_sup-comap-eval =
-          BorelSpace.measurable_eq
-          ∙ borel-eq-i_sup-comap-eval
-          ∙ rw (← BorelSpace.measurable_eq {α = Y}) refl
+pub mod MeasurableSet where
+  pub eball {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃omα : OpensMeasurableSpace α⦄ {x : α} {ε : ℝ≥0∞}
+      → MeasurableSet (Root.eball x ε)
+  eball = search (IsOpen.measurable_set, Metric.IsOpen-eball)
 
-      -- A function `g : Z → (X →ᶜ Y)` is measurable if and only if,
-      -- for all `x : X`, `λ z. g z x` is measurable.
-      pub Measurable-iff_eval {μ} :
-          ⦃mY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-          ⦃msZ : MeasurableSpace Z⦄ {g : Z → X →ᶜ Y}
-          → Measurable g ↔ ((x : X) → Measurable λ (a : Z). ⟦ g a ⟧ x)
-      Measurable-iff_eval = rw measurable_space-eq-i_sup-comap-eval (
-          simp (Measurable.iff_comap-le, MeasurableSpace.comap-i_sup, i_sup-le_iff,
-              MeasurableSpace.comap-comp)
-            Iff.rfl)
+pub mod Measurable where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃omα : OpensMeasurableSpace α⦄ {x : α} where
+    pub edist_right : Measurable (Root.edist x)
+    edist_right = Continuous.measurable (Continuous.edist Continuous.const Continuous.id')
 
-pub from ContinuousMap use
-    measurable_space as ContinuousMap-measurable_space, borel_space as ContinuousMap-borel_space
+    pub edist_left : Measurable λ (y : α). Root.edist y x
+    edist_left = Continuous.measurable (Continuous.edist Continuous.id' Continuous.const)
 
-pub mod MeasurableEquiv where
-  -- A measurable equivalence between `X →ᶜ Y` and `Subtype λ (f : X → Y). Continuousᵖ f`.
-  unfoldable pub continuous_map_to_fun {ℓ κ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃sctX : SecondCountableTopology X⦄
-      ⦃sctY : SecondCountableTopology Y⦄ ⦃lcX : LocallyCompactSpace X⦄ ⦃regY : RegularSpace Y⦄
-      ⦃msY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄
-      → (X →ᶜ Y) ≃ᵐ Subtype (Continuousᵖ {X = X} {Y = Y})
-  unfolding DFunLike.coe
-  continuous_map_to_fun X Y = record {
-    to_equiv =
-        Equiv.mk (λ f. (⟦ f ⟧, enc (ContinuousMap.continuous f)))
-          (λ f. record { to_fun = f.0; continuous_to_fun' = dec f.1 }) (in_all λ _. in_refl)
-          (in_all λ _. in_refl);
-    measurable_to_fun' =
-        Measurable.Subtype-mk
-          (Measurable.of_eval λ x. Continuous.measurable (continuous-eval-const x));
-    measurable_inv_fun' =
-        ↔_mpr ContinuousMap.Measurable-iff_eval
-          λ x. Measurable.eval {X = λ _. Y} {g = λ a. a.0} measurable-Subtype-coe;
-  }
+pub measurable-inf_edist {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃omα : OpensMeasurableSpace α⦄ {s : Set α}
+    → Measurable λ (x : α). Metric.inf_edist x s
+measurable-inf_edist = grind (Metric.Continuous-inf_edist, Continuous.measurable)
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃sctX : SecondCountableTopology X⦄
-      ⦃sctY : SecondCountableTopology Y⦄ ⦃lcX : LocallyCompactSpace X⦄ ⦃regY : RegularSpace Y⦄
-      ⦃msY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄ where
-    pub continuous_map_to_fun_apply :
-        (f : X →ᶜ Y) → ⟦ continuous_map_to_fun X Y ⟧ f ≡ (⟦ f ⟧, enc (ContinuousMap.continuous f))
-    unfolding DFunLike.coe continuous_map_to_fun
-    continuous_map_to_fun_apply f = refl
+pub mod Measurable where
+  pub inf_edist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoEMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {f : β → α}
+      (hf : Measurable f) {s : Set α}
+      → Measurable λ (x : β). Metric.inf_edist (f x) s
+  inf_edist hf = comp measurable-inf_edist hf
 
-    pub symm_continuous_map_to_fun_apply : (f : Subtype Continuousᵖ)
-        → ⟦ symm (continuous_map_to_fun X Y) ⟧ f ≡ ContinuousMap.mk f.0 (dec f.1)
-    unfolding DFunLike.coe continuous_map_to_fun symm
-    symm_continuous_map_to_fun_apply f = refl
+pub mod Tendsto where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃omα : OpensMeasurableSpace α⦄ {μ : Measure α} {s : Set α} where
+    -- If a set has a closed thickening with finite measure, then the measure of its `r`-closed
+    -- thickenings converges to the measure of its closure as `r` tends to `𝟘`.
+    pub measure-cthickening : (hs : ∃ λ (R : ℝ). R > 𝟘 × ⟦ μ ⟧ (cthickening R s) ≢ ∞)
+        → Tendsto (λ (r : ℝ). ⟦ μ ⟧ (cthickening r s)) (𝓝 𝟘) (𝓝 (⟦ μ ⟧ (closure s)))
+    unfolding EventuallyEqᵖ Eventuallyᵖ Set.Iic
+    measure-cthickening hs =
+        let A : Tendsto (λ (r : ℝ). ⟦ μ ⟧ (cthickening r s)) (𝓝> 𝟘) (𝓝 (⟦ μ ⟧ (closure s))) =
+          rw Metric.closure-eq-i_inter-cthickening (
+            measure-bi_inter-gt (λ _ _. IsClosed.null_measurable_set Metric.IsClosed-cthickening)
+              (λ _ _ _ ij. Metric.cthickening_mono ij s) hs) in
+        let B =
+          congr'
+            (Filter.mp_mem self_mem-nhds_within (
+              Filter.univ-mem'
+                λ _. unfold Set ◌∈ᵖ◌ in in_all λ hr. rw (Metric.cthickening_of_nonpos hr) in_refl))
+            const-nhds in
+        simp (← nhds_le-sup-nhds_gt) (sup B A)
 
-    pub continuous_map_to_fun_apply_apply :
-        (f : X →ᶜ Y) (x : X) → (⟦ continuous_map_to_fun X Y ⟧ f).0 x ≡ ⟦ f ⟧ x
-    unfolding DFunLike.coe continuous_map_to_fun
-    continuous_map_to_fun_apply_apply f x = refl
+    -- If a closed set has a closed thickening with finite measure, then the measure of its closed
+    -- `r`-thickenings converge to its measure as `r` tends to `𝟘`.
+    pub measure-cthickening_of_IsClosed :
+        (hs : ∃ λ (R : ℝ). R > 𝟘 × ⟦ μ ⟧ (cthickening R s) ≢ ∞) (h's : IsClosed s)
+        → Tendsto (λ (r : ℝ). ⟦ μ ⟧ (cthickening r s)) (𝓝 𝟘) (𝓝 (⟦ μ ⟧ s))
+    measure-cthickening_of_IsClosed hs h's =
+        subst (λ t. Tendsto (λ (r : ℝ). ⟦ μ ⟧ (cthickening r s)) (𝓝 𝟘) (𝓝 (⟦ μ ⟧ t)))
+          (IsClosed.closure-eq h's) (measure-cthickening hs)
 
-    pub symm_continuous_map_to_fun_apply_apply :
-        (f : Subtype Continuousᵖ) (x : X) → ⟦ ⟦ symm (continuous_map_to_fun X Y) ⟧ f ⟧ x ≡ f.0 x
-    unfolding DFunLike.coe continuous_map_to_fun symm
-    symm_continuous_map_to_fun_apply_apply f x = refl
+    -- If a set has a thickening with finite measure, then the measures of its `r`-thickenings
+    -- converge to the measure of its closure as `r > 𝟘` tends to `𝟘`.
+    pub measure-thickening : (hs : ∃ λ (R : ℝ). R > 𝟘 × ⟦ μ ⟧ (thickening R s) ≢ ∞)
+        → Tendsto (λ (r : ℝ). ⟦ μ ⟧ (thickening r s)) (𝓝> 𝟘) (𝓝 (⟦ μ ⟧ (closure s)))
+    measure-thickening hs = rw (Metric.closure-eq-i_inter-thickening s) (
+        measure-bi_inter-gt (λ r _. IsOpen.null_measurable_set Metric.IsOpen-thickening)
+          (λ i j _ ij. Metric.thickening_mono ij s) hs)
+
+    -- If a closed set has a thickening with finite measure, then the measure of its
+    -- `r`-thickenings converge to its measure as `r > 𝟘` tends to `𝟘`.
+    pub measure-thickening_of_IsClosed :
+        (hs : ∃ λ (R : ℝ). R > 𝟘 × ⟦ μ ⟧ (thickening R s) ≢ ∞) (h's : IsClosed s)
+        → Tendsto (λ (r : ℝ). ⟦ μ ⟧ (thickening r s)) (𝓝> 𝟘) (𝓝 (⟦ μ ⟧ s))
+    measure-thickening_of_IsClosed hs h's =
+        subst (λ t. Tendsto (λ (r : ℝ). ⟦ μ ⟧ (thickening r s)) (𝓝> 𝟘) (𝓝 (⟦ μ ⟧ t)))
+          (IsClosed.closure-eq h's) (measure-thickening hs)
+
+pub measurable-edist {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃omα : OpensMeasurableSpace α⦄ ⦃sctα : SecondCountableTopology α⦄
+    → Measurable λ (p : α × α). edist p.0 p.1
+measurable-edist = Continuous.measurable continuous-edist
+
+pub mod Measurable where
+  pub edist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoEMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      ⦃sctα : SecondCountableTopology α⦄ {f g : β → α} (hf : Measurable f) (hg : Measurable g)
+      → Measurable λ (b : β). Root.edist (f b) (g b)
+  edist hf hg = Continuous.measurable2 continuous-edist hf hg
+
+pub mod AeMeasurable where
+  pub edist {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoEMetricSpace α⦄
+      ⦃msα : MeasurableSpace α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      ⦃sctα : SecondCountableTopology α⦄ {f g : β → α} {μ : Measure β} (hf : AeMeasurable f μ)
+      (hg : AeMeasurable g μ)
+      → AeMeasurable (λ a. Root.edist (f a) (g a)) μ
+  edist hf hg = Continuous.aemeasurable2 continuous-edist hf hg
+
+pub mod Tendsto where
+  -- Given a compact set in a proper space, the measure of its `r`-closed thickenings converges to
+  -- its measure as `r` tends to `𝟘`.
+  pub measure-cthickening_of_IsCompact {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃omα : OpensMeasurableSpace α⦄ ⦃proα : ProperSpace α⦄ {μ : Measure α}
+      ⦃fmocμ : IsFiniteMeasureOnCompacts μ⦄ {s : Set α} (hs : IsCompact s)
+      → Tendsto (λ (r : ℝ). ⟦ μ ⟧ (cthickening r s)) (𝓝 𝟘) (𝓝 (⟦ μ ⟧ s))
+  measure-cthickening_of_IsCompact hs =
+      measure-cthickening_of_IsClosed
+        (∣ (𝟙, (zero-lt-one ⦃h = NeZero.char_zero_one⦄,
+          ne_of_lt (Bornology.IsBounded.measure-lt-top (Bornology.IsBounded.cthickening
+              (IsCompact.is_bounded hs))))) ∣₁)
+        (IsCompact.is_closed hs)
+
+-- If a measurable space is countably generated and separates points, it arises as
+-- the Borel sets of some second countable t4 topology (i.e. a separable metrizable one).
+pub exists_BorelSpace_of_CountablyGenerated_of_SeparatesPoints {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ ⦃cgα : MeasurableSpace.CountablyGenerated α⦄
+    ⦃spα : MeasurableSpace.SeparatesPoints α⦄
+    → ∃ λ (x : TopologicalSpace α).
+      let instance x' = x in SecondCountableTopology α × (T4Space α × BorelSpace α)
+unfolding DFunLike.coe Equiv.to_homeomorph_of_is_inducing
+exists_BorelSpace_of_CountablyGenerated_of_SeparatesPoints α =
+    obtain (MeasurableSpace.MeasurableEquiv-Nat-Bool_of_CountablyGenerated α) λ _ h.
+      nonempty_elim h λ f.
+        let instance t = TopologicalSpace.induced ⟦ f ⟧ Subtype.topological_space in
+        let F = Equiv.to_homeomorph_of_is_inducing f.to_equiv (IsInducing.induced ⟦ f.to_equiv ⟧) in
+        ∣ (t, (Homeomorph.second_countable_topology F,
+          (Homeomorph.t4_space ⦃t4X = t4_space_of_t1_space_of_normal_space⦄ (Homeomorph.symm F),
+          MeasurableEmbedding.borel_space (MeasurableEquiv.measurable_embedding f)
+            (Homeomorph.is_inducing F)))) ∣₁
+
+-- If a measurable space on `α` is countably generated and separates points, there is some
+-- second countable t4 topology on `α` (i.e. a separable metrizable one) for which every
+-- open set is measurable.
+pub exists_OpensMeasurableSpace_of_CountablySeparated {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ ⦃csα : MeasurableSpace.CountablySeparated α⦄
+    → ∃ λ (x : TopologicalSpace α).
+      let instance x' = x in SecondCountableTopology α × (T4Space α × OpensMeasurableSpace α)
+exists_OpensMeasurableSpace_of_CountablySeparated α =
+    obtain (MeasurableSpace.exists_CountablyGenerated-le_of_CountablySeparated α) λ m' hm.
+      obtain
+        (exists_BorelSpace_of_CountablyGenerated_of_SeparatesPoints α ⦃m = m'⦄ ⦃cgα = hm.0⦄
+          ⦃spα = hm.1.0⦄)
+        λ τ ht. ∣ (τ, (ht.0, (ht.1.0,
+          OpensMeasurableSpace.mk ⦃tα = τ⦄ (
+            le_trans (le_of_eq (sym (BorelSpace.measurable_eq ⦃tα = τ⦄ ⦃msα = m'⦄ ⦃i = ht.1.1⦄)))
+              hm.1.1)))) ∣₁
+
+pub measurable-enorm {ℓ} :
+    {ε : Type ℓ} ⦃cε : Coded ε⦄ ⦃msε : MeasurableSpace ε⦄ ⦃tε : TopologicalSpace ε⦄
+    ⦃cenε : ContinuousENorm ε⦄ ⦃omε : OpensMeasurableSpace ε⦄
+    → Measurable (enorm {E = ε})
+measurable-enorm = search Continuous.measurable
+
+pub mod Measurable where
+  pub enorm {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msε : MeasurableSpace ε⦄
+      ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ ⦃omε : OpensMeasurableSpace ε⦄
+      ⦃msβ : MeasurableSpace β⦄ {f : β → ε} (hf : Measurable f)
+      → Measurable λ (x : β). ‖ f x ‖ₑ
+  enorm hf = grind (measurable-enorm, comp)
+
+pub mod AeMeasurable where
+  pub enorm {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {ε : Type κ} ⦃cε : Coded ε⦄ ⦃msε : MeasurableSpace ε⦄
+      ⦃tε : TopologicalSpace ε⦄ ⦃cenε : ContinuousENorm ε⦄ ⦃omε : OpensMeasurableSpace ε⦄
+      ⦃msβ : MeasurableSpace β⦄ {f : β → ε} {μ : Measure β} (hf : AeMeasurable f μ)
+      → AeMeasurable (λ x. ‖ f x ‖ₑ) μ
+  enorm hf = grind (measurable-enorm, Measurable.comp-AeMeasurable)
+
+pub measurable-norm {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃gα : NormedAddCommGroup α⦄
+    ⦃omα : OpensMeasurableSpace α⦄
+    → Measurable (norm {E = α})
+measurable-norm {α} =
+    let continuous-norm = continuous-norm {E = α} in search (Continuous.measurable, continuous-norm)
+
+pub mod Measurable where
+  pub norm {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃gα : NormedAddCommGroup α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      {f : β → α} (hf : Measurable f)
+      → Measurable λ (a : β). ‖ f a ‖
+  norm {f} hf = comp {f = f} measurable-norm hf
+
+pub mod AeMeasurable where
+  pub norm {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃gα : NormedAddCommGroup α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      {f : β → α} {μ : Measure β} (hf : AeMeasurable f μ)
+      → AeMeasurable (λ a. ‖ f a ‖) μ
+  norm hf = grind (measurable-norm, Measurable.comp-AeMeasurable)
+
+pub measurable-nnnorm {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃gα : NormedAddCommGroup α⦄
+    ⦃omα : OpensMeasurableSpace α⦄
+    → Measurable (nnnorm {E = α})
+measurable-nnnorm {α} =
+    let continuous-nnnorm = continuous-nnnorm {E = α} in
+    search (Continuous.measurable, continuous-nnnorm)
+
+pub mod Measurable where
+  pub nnnorm {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃gα : NormedAddCommGroup α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      {f : β → α} (hf : Measurable f)
+      → Measurable λ (a : β). ‖ f a ‖₊
+  nnnorm hf = comp measurable-nnnorm hf
+
+pub mod AeMeasurable where
+  pub nnnorm {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃gα : NormedAddCommGroup α⦄ ⦃omα : OpensMeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      {f : β → α} {μ : Measure β} (hf : AeMeasurable f μ)
+      → AeMeasurable (λ a. ‖ f a ‖₊) μ
+  nnnorm hf = Measurable.comp-AeMeasurable measurable-nnnorm hf
 
 -- ── rulesets
-pub ruleset simps =
-    (MeasurableEquiv.continuous_map_to_fun_apply, MeasurableEquiv.symm_continuous_map_to_fun_apply)
+pub ruleset fun_prop = (Measurable.nndist, measurable-norm, Measurable.norm, AeMeasurable.norm,
+    Measurable.edist_left, AeMeasurable.edist, Measurable.edist_right, Measurable.nnnorm,
+    measurable-enorm, Measurable.enorm, AeMeasurable.nnnorm, Measurable.edist, Measurable.inf_edist,
+    Measurable.inf_dist, Measurable.inf_nndist, AeMeasurable.dist, AeMeasurable.enorm,
+    Measurable.dist)
+
+pub ruleset measurability_of_borel_space_metric =
+    (MeasurableSet.closed_ball, MeasurableSet.eball, MeasurableSet.ball)

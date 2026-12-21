@@ -2,19 +2,16 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Nesting {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Pins {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.body.specs.Ranges use Leads
+from Rattle.derivation.contracts {𝓁} use chooser-Chooser-invariant-as-written as IsChooser
 use Rattle.derivation.crate.given {𝓁} as goal
-from Rattle.derivation.specs.Handles.Chooser use Grows
-from Rattle.derivation.specs.Handles.Input use body_of
-from native.List use length as vec_len
+from Rattle.derivation.specs.Handles.Chooser use KeepsEdges
+use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub chooser-nesting-impl-Machine-Rest-a-for-Chooser-start :
-    goal.chooser-nesting-impl-Machine-Rest-a-for-Chooser-start-given {0}
-chooser-nesting-impl-Machine-Rest-a-for-Chooser-start = record {
-  loop-self = λ now.
-      Grows now.self-initial.old now.self.old
-      × Leads (body_of now.input.now) (vec_len now.self-initial.old.targets) now.point.field-0
-          now.body.end.field-0;
+abbrev pub chooser-pins-pin_as_in : goal.chooser-pins-pin_as_in-given {0}
+chooser-pins-pin_as_in = record {
+  loop-path = λ now.
+      loops.Counted now.path-iterator-initial now.path-iterator
+        λ path-index. KeepsEdges now.args.chooser.old now.chooser.old × IsChooser now.chooser.old;
 }

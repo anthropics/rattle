@@ -1,25 +1,23 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-antt_library(
-    name = "tests",
-    deps = [
-        "//compiler/backend/abi/tables/model",
-        "//compiler/backend/passes/common/theory",
-        "//compiler/backend/passes/common/theory/tests",
-        "//compiler/backend/passes/recursion/theory",
-        "//compiler/backend/refinement/behavior",
-        "//logic/guarantees",
-        "//logic/linux/calls",
-        "//logic/semantics/denotation",
-        "//logic/semantics/ieee",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/machine",
-        "//logic/semantics/machine/tests",
-        "//logic/semantics/memory",
-        "//logic/semantics/trees",
-    ],
-)
+{
+  "name": "RattleRecursionTests",
+  "mounts": {
+    "RattleBehavior": "../../../refinement/behavior",
+    "RattleDenotation": "../../../../../logic/semantics/denotation",
+    "RattleIeee": "../../../../../logic/semantics/ieee",
+    "RattleIntegers": "../../../../../logic/semantics/integers",
+    "RattleLanguage": "../../../../../logic/semantics/language",
+    "RattleMachine": "../../../../../logic/semantics/machine",
+    "RattleMemory": "../../../../../logic/semantics/memory",
+    "RattleMirOptimizer": "../../common/theory",
+    "RattleGuarantees": "../../../../../logic/guarantees",
+    "RattleLinux": "../../../../../logic/linux/calls",
+    "RattleMachineTests": "../../../../../logic/semantics/machine/tests",
+    "RattleMirOptimizerTests": "../../common/theory/tests",
+    "RattleRecursion": "../theory",
+    "RattleTables": "../../../abi/tables/model",
+    "RattleTrees": "../../../../../logic/semantics/trees",
+    "native": "../../../../../antt/lib/native",
+    "std": "../../../../../antt/lib"
+  },
+  "native-extensions": ["nat", "char", "string"]
+}

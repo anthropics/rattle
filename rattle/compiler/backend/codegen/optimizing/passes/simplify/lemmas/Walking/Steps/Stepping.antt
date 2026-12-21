@@ -1,540 +1,421 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each helper of walk/state.rt does to what the tables tell.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.ids.types use Class, Label
-from Rattle.machine.specs.Sizes use width
-from Rattle.mid.specs.Grown use RowsStay, Sized, block_row, fresh_row, no_block, push_row
-from Rattle.mid.specs.Lemmas.Growing use open_stay
-from Rattle.mid.specs.Shape use InstRuns, TermRuns
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use Block-Type as Block, Func, Inst, Operand, Reg-Type as Reg, Term
-from Rattle.mid_flow.types use dom-Dom as Dom
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling use
-    Defined-more, Has-more, Inside, Knows-Narrowed, Reg-Has, Speaks-more, Tells-more
+-- Which block a switch goes to: what the scan of walk::switch finds of the list of cases.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.specs.Rows use rows
+from Rattle.ids.types use Case, Label, Run
+from Rattle.mid.specs.Edges use case_at, no_case
+from Rattle.mid.specs.Graph use otherwise
+from Rattle.mid.specs.Meaning use Regs, target
+from Rattle.mid.types use Func, Otherwise, Reg-Type as Reg, Term
+from Rattle.mid_func.specs.Fits use get_or-rows
+from Rattle.simplify.specs.Walk.Between use EdgesRead
+from Rattle.simplify.specs.Walk.Ends use OnlyCase, Switched, case_rows
 from Rattle.simplify.specs.Walk.Known use k_of
-from Rattle.simplify.specs.Walk.Table use
-    DomAbove, Grows, KeysFit, Spans, Tabled, Tells, fact_of, row
-from Rattle.simplify.specs.Walk.Told use
-    Defined, Fixed, Has, Knows, Live, Placed, Readable, RowFits, Speaks, Told, WalkOk, dom_of,
-    out_of, roles_of, table_of, values_of
-from Rattle.simplify.specs.Walk.Values use
-    Narrowed, Reset, Undone, Wrote, home_at, known_at, log_at, name_at
-from Rattle.simplify.types use
-    analyses-Analyses as Analyses, link-Link as Link, ssa-roles-Role as Role,
-    values-known-Known as Known, walk-state-Walk as Walk, walk-tables-value_table-Entry as Entry,
-    walk-tables-value_table-Key as Key, walk-tables-value_table-Table as Table,
-    walk-tables-values-Values as Values
-from Rattle.simplify_theory.specs.Lemmas.Uses use All-map
-from Rattle.simplify_theory.specs.Uses use All, inputs
-from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use known, mask_of
-from Rattle.walk_theory.specs.Facts use Fact, Stable, within
-from Rattle.walk_theory.specs.Lemmas.Walks use all_join
-from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from Rattle.simplify.specs.Walk.Told use Knows
+from Rattle.simplify.specs.Walk.Trying use EdgesBelow, TermRead
+from Rattle.simplify.specs.Walk.Values use known_at
+from Rattle.simplify.types use values-known-Known as Known, walk-tables-values-Values as Values
+from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Exact, the_word
+from Rattle.walk_theory.specs.Facts use Fact, Meets, Names
+from Rattle.walk_theory.specs.Leaves use Under
+from Rattle.walk_theory.specs.Walked use ◌∈◌
+from Rattle.wide_run.specs.Run use Mem
+from RattleLanguage.Options use is_some
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Tests use Passes-eqb_self, Passes-ltb, eq_of_Passes-eqb, lt_of_Passes-ltb
 from RattleLemmas.Tests use Passes
-from RattleOwnership.References use RefValue as Bor
-from native.Decide use dec_lt, ℕ_discrete as dec_eq
-from native.List use get_or, get_or-set_same, length
+from native.Bool use eqb, ltb
+from native.Decide use dec_lt
+from native.List use drop, get_or, length, length-drop, length-map, length-take
 from std.Bool use Bool, false, true, true≢false
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], map, ◌∷◌
+use std.List.Memᴰ
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, Option as Maybe, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub rowfits_more :
-    (fs gs : List Fact) (key : Key) (o : Operand) → RowFits fs key o → RowFits (gs ++ fs) key o
-rowfits_more fs gs (Key.Load w a c v) o h =
-    Tells-more fs gs (within o (known 0 (mask_of (width w)) 0)) h
-rowfits_more fs gs (Key.Pure e) o h = tt
-rowfits_more fs gs (Key.Outcome t) o h = tt
-rowfits_more fs gs (Key.Divided op s a b) o h = tt
-rowfits_more fs gs (Key.Chosen t a b) o h = tt
-rowfits_more fs gs (Key.Lanes op w c a b) o h = tt
-rowfits_more fs gs (Key.Moved c a) o h = tt
+abbrev pub no_case₂ : ℕ × ℕ
+no_case₂ = (0, 0)
 
--- narrowing
-pub Told-Narrowed :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v v' : Values) (t : Table) (d : Dom) (b : Label)
-    (o : Operand) (k : Known)
-    → Told fs sc out v t d b
-    → Narrowed v v' o k
-    → Has sc o
-    → Told (within o (k_of k) ∷ fs) sc out v' t d b
-Told-Narrowed fs sc out v v' t d b o k h n has = record {
-  knows = Knows-Narrowed fs sc out v v' o k h.knows n has;
-  rows = λ i l a.
-      Tells-more fs [ within o (k_of k) ] (fact_of (row t i).key (row t i).value) (h.rows i l a);
-  spoken = h.spoken;
-  logged = λ i l. elim (dec_lt i v.nlog) [
-    | yes low ↦ rw (n.kept i low) (h.logged i low)
-    | no high ↦ Reg-Has sc (log_at v' i).reg o (n.new i omega l) has
+abbrev pub key_at : List (ℕ × ℕ) → ℕ → ℕ
+key_at cs j = (get_or cs j no_case₂).0
+
+-- no key among the first n is x
+abbrev pub Missed : List (ℕ × ℕ) → ℕ → ℕ → Type 0
+Missed cs n x = (j : ℕ) → j < n → ¬ (key_at cs j ≡ x)
+
+-- every number from lo up to next is a key among the first n
+abbrev pub Covered : List (ℕ × ℕ) → ℕ → ℕ → ℕ → Type 0
+Covered cs n lo next = (y : ℕ) → lo ≤ y → y < next → (j : ℕ) × (j < n) × (key_at cs j ≡ y)
+
+pub ne_false : (a b : ℕ) → ¬ (a ≡ b) → eqb a b ≡ false
+ne_false a b n = by (eqb a b) refl
+  where
+    by : (t : Bool) → eqb a b ≡ t → eqb a b ≡ false
+    by true e = absurd (n (eq_of_Passes-eqb a b (rw e tt)))
+    by false e = e
+
+pub eq-true : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+eq-true a b e = by (eqb a b) refl
+  where
+    by : (t : Bool) → eqb a b ≡ t → eqb a b ≡ true
+    by true q = q
+    by false q = absurd (subst Passes q (rw e (Passes-eqb_self b)))
+
+-- the first key that is x decides
+pub target_first : (cs : List (ℕ × ℕ)) (n : ℕ) (o : Option ℕ) (x : ℕ)
+    → n < length cs
+    → key_at cs n ≡ x
+    → Missed cs n x
+    → target cs o x ≡ some (get_or cs n no_case₂).1
+target_first [] n o x small e m = absurd omega
+target_first (c ∷ cs) zero o x small e m = rw (eq-true c.0 x e) refl
+target_first (c ∷ cs) (suc n) o x small e m =
+    rw (ne_false c.0 x (m 0 omega)) (target_first cs n o x omega e λ j l. m (suc j) omega)
+
+-- no key is x
+pub target_none :
+    (cs : List (ℕ × ℕ)) (o : Option ℕ) (x : ℕ) → Missed cs (length cs) x → target cs o x ≡ o
+target_none [] o x m = refl
+target_none (c ∷ cs) o x m =
+    rw (ne_false c.0 x (m 0 omega)) (target_none cs o x λ j l. m (suc j) omega)
+
+-- some key is x: what stands for other numbers does not count
+pub target_hit : (cs : List (ℕ × ℕ)) (j : ℕ) (o o' : Option ℕ) (x : ℕ)
+    → j < length cs
+    → key_at cs j ≡ x
+    → target cs o x ≡ target cs o' x
+target_hit [] j o o' x small e = absurd omega
+target_hit (c ∷ cs) zero o o' x small e = rw (eq-true c.0 x e) refl
+target_hit (c ∷ cs) (suc j) o o' x small e = by (eqb c.0 x) refl (target_hit cs j o o' x omega e)
+  where
+    by : (t : Bool)
+        → eqb c.0 x ≡ t
+        → target cs o x ≡ target cs o' x
+        → target (c ∷ cs) o x ≡ target (c ∷ cs) o' x
+    by true q rest = rw q refl
+    by false q rest = rw q rest
+
+pub Covered-start : (cs : List (ℕ × ℕ)) (lo : ℕ) → Covered cs 0 lo lo
+Covered-start cs lo y a b = absurd omega
+
+pub Covered-more :
+    (cs : List (ℕ × ℕ)) (n lo next : ℕ) → Covered cs n lo next → Covered cs (n + 1) lo next
+Covered-more cs n lo next h y a b = let (j, l, e) = h y a b in (j, omega, e)
+
+pub Covered-next : (cs : List (ℕ × ℕ)) (n lo next : ℕ)
+    → Covered cs n lo next
+    → key_at cs n ≡ next
+    → Covered cs (n + 1) lo (next + 1)
+Covered-next cs n lo next h k y a b = by (eqb y next) refl
+  where
+    by : (t : Bool) → eqb y next ≡ t → (j : ℕ) × (j < n + 1) × (key_at cs j ≡ y)
+    by true q = let same = eq_of_Passes-eqb y next (rw q tt) in (n, omega, k ∙ sym same)
+    by false q =
+        let other : ¬ (y ≡ next) = λ g. subst Passes q (rw g (Passes-eqb_self next)) in
+        let (j, l, e) = h y a omega in (j, omega, e)
+
+-- ---- the ends that switch makes
+pub case_row : (l : List Case) (j : ℕ)
+    → j < length l
+    → get_or (map (λ (c : Case). (c.key, c.to.id)) l) j no_case₂
+      ≡ ((get_or l j no_case).key, (get_or l j no_case).to.id)
+case_row [] j s = absurd omega
+case_row (c ∷ l) zero s = refl
+case_row (c ∷ l) (suc j) s = case_row l j omega
+
+-- the word of the register that the switch tests, under the facts
+word_on : (fs : List Fact) (sc : ℕ → Bool) (f : Func) (v : Values) (on : Reg)
+    → Knows fs sc f v
+    → Passes (sc on.id)
+    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
+    → (ρ' on.id % 2 ^ 64 ≡ ρ' on.id) × Meets (k_of (known_at v on.id)) (ρ' on.id)
+word_on fs sc f v on K t area ρ ρ' ε m u =
+    let word = u.0.0 on.id in (omega word, K.known on.id t area ρ ρ' ε m u)
+
+pub Switched-keep : (f : Func) (v : Values) (on : Reg) (cases : Run) (o : Otherwise)
+    → TermRead f (Term.Switch on cases o)
+    → EdgesRead (Term.Switch on cases o)
+    → Switched f v on cases o (Term.Switch on cases o)
+Switched-keep f v on cases o read edges = record {
+  way = λ fs sc K t area ρ ρ' ε m u l e. e;
+  kept = λ t b l h. h;
+  regs = λ fs sc K t x m. elim (Memᴰ.cases_cons m) [
+    | inl e ↦ rw e t
+    | inr q ↦ absurd (Memᴰ.not-nil q)
   ];
-  loads =
-      λ i l a. rowfits_more fs [ within o (k_of k) ] (row t i).key (row t i).value (h.loads i l a);
+  read = read;
+  edges = edges;
+  below = λ g h. h;
+  runs = λ h. h;
+  words = tt;
 }
 
--- a new row, in this block
-pub told_row :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (t t' : Table) (d : Dom) (b : Label)
-    (key : Key) (value : Operand)
-    → Told fs sc out v t d b
-    → Grows t t' key value b
-    → Tells fs (fact_of key value)
-    → Speaks sc (fact_of key value)
-    → Has sc value
-    → RowFits fs key value
-    → Told fs sc out v t' d b
-told_row fs sc out v t t' d b key value h g tells speaks has fits = record {
-  knows = h.knows;
-  rows = λ i l a. elim (dec_lt i t.nentries) [
-    | yes low ↦
-        let e = g.kept i low in
-        subst (λ (r : Entry). Tells fs (fact_of r.key r.value)) (sym e)
-          (h.rows i low (subst (λ (r : Entry). DomAbove d r.block b) e a))
-    | no high ↦ let q = g.added i omega l in rw (q.0, q.1) tells
+-- a case that a switch lists is an edge of it
+pub edge_case : (g f : Func) (on : Reg) (cases : Run) (o : Otherwise) (n : ℕ)
+    → n < cases.len
+    → EdgesBelow g f (Term.Switch on cases o)
+    → case_at f (cases.first + n) < g.nblocks
+edge_case g f on cases Otherwise.Stuck n l h = h n l
+edge_case g f on cases (Otherwise.Goto to) n l h = by (ltb n cases.len) refl
+  where
+    by : (c : Bool) → ltb n cases.len ≡ c → case_at f (cases.first + n) < g.nblocks
+    by true q = rw q at (h n omega)
+    by false q = absurd (subst Passes q (Passes-ltb n cases.len l))
+
+-- the default of a switch is an edge of it
+pub edge_goto : (g f : Func) (on : Reg) (cases : Run) (to : Label)
+    → EdgesBelow g f (Term.Switch on cases (Otherwise.Goto to))
+    → to.id < g.nblocks
+edge_goto g f on cases to h = by (ltb cases.len cases.len) refl
+  where
+    by : (c : Bool) → ltb cases.len cases.len ≡ c → to.id < g.nblocks
+    by true q = absurd (omega (lt_of_Passes-ltb cases.len cases.len (rw q tt)))
+    by false q = rw q at (h cases.len omega)
+
+pub Switched-jump : (f : Func) (v : Values) (on : Reg) (cases : Run) (o : Otherwise) (to : Label)
+    → ((x l : ℕ)
+        → Meets (k_of (known_at v on.id)) x
+        → target (case_rows f cases) (otherwise f o) x ≡ some l
+        → some to.id ≡ some l)
+    → ((to.id ∈ map (λ (c : ℕ × ℕ). c.1) (case_rows f cases)) ⊎ (otherwise f o ≡ some to.id))
+    → ((g : Func) → EdgesBelow g f (Term.Switch on cases o) → to.id < g.nblocks)
+    → Switched f v on cases o (Term.Jump to)
+Switched-jump f v on cases o to hit into edge = record {
+  way = λ fs sc K t area ρ ρ' ε m u l e.
+      let w = word_on fs sc f v on K t area ρ ρ' ε m u in hit (ρ' on.id) l w.1 (rw w.0 at e);
+  kept = λ t b l h. rw h into;
+  regs = λ fs sc K t x m. absurd (Memᴰ.not-nil m);
+  read = tt;
+  edges = (tt, λ k l. tt);
+  below = λ g h k l. edge g h;
+  runs = λ h. tt;
+  words = tt;
+}
+
+edges_Stuck : (on : Reg) (cases : Run) (o : Otherwise)
+    → EdgesRead (Term.Switch on cases o)
+    → EdgesRead (Term.Switch on cases Otherwise.Stuck)
+edges_Stuck on cases Otherwise.Stuck e = e
+edges_Stuck on cases (Otherwise.Goto l) e = (e.0, λ k s. e.1 k omega s)
+
+pub Switched-Stuck : (f : Func) (v : Values) (on : Reg) (cases : Run) (o : Otherwise)
+    → ((x : ℕ)
+        → Meets (k_of (known_at v on.id)) x
+        → target (case_rows f cases) none x ≡ target (case_rows f cases) (otherwise f o) x)
+    → TermRead f (Term.Switch on cases o)
+    → EdgesRead (Term.Switch on cases o)
+    → Switched f v on cases o (Term.Switch on cases Otherwise.Stuck)
+Switched-Stuck f v on cases o same read edges = record {
+  way = λ fs sc K t area ρ ρ' ε m u l e.
+      let w = word_on fs sc f v on K t area ρ ρ' ε m u in
+      rw w.0 (same (ρ' on.id) w.1 ∙ rw (← w.0) e);
+  kept = λ t b l h. elim h [ inl q ↦ inl q | inr q ↦ absurd (none-ne-some _ q) ];
+  regs = λ fs sc K t x m. elim (Memᴰ.cases_cons m) [
+    | inl e ↦ rw e t
+    | inr q ↦ absurd (Memᴰ.not-nil q)
   ];
-  spoken = λ i l a. elim (dec_lt i t.nentries) [
-    | yes low ↦
-        let e = g.kept i low in
-        subst (λ (r : Entry). Speaks sc (fact_of r.key r.value) × Has sc r.value) (sym e)
-          (h.spoken i low (subst (λ (r : Entry). DomAbove d r.block b) e a))
-    | no high ↦ let q = g.added i omega l in rw (q.0, q.1) (speaks, has)
-  ];
-  logged = h.logged;
-  loads = λ i l a. elim (dec_lt i t.nentries) [
-    | yes low ↦
-        let e = g.kept i low in
-        subst (λ (r : Entry). RowFits fs r.key r.value) (sym e)
-          (h.loads i low (subst (λ (r : Entry). DomAbove d r.block b) e a))
-    | no high ↦ let q = g.added i omega l in rw (q.0, q.1) fits
-  ];
+  read = read;
+  edges = edges_Stuck on cases o edges;
+  below = λ g h k l. edge_case g f on cases o k l h;
+  runs = λ h. h;
+  words = tt;
 }
 
--- a scope with one more register
-abbrev pub Joins : (ℕ → Bool) → (ℕ → Bool) → ℕ → Type 0
-Joins sc sc' d = Inside sc sc' × ((x : ℕ) → Passes (sc' x) → Passes (sc x) ⊎ (x ≡ d))
+-- the scan of switch: what each of its exits has found
+pub row_in₂ : (cs : List (ℕ × ℕ)) (n : ℕ)
+    → n < length cs
+    → (get_or cs n no_case₂).1 ∈ map (λ (c : ℕ × ℕ). c.1) cs
+row_in₂ [] n s = absurd omega
+row_in₂ (c ∷ cs) zero s = Memᴰ.head refl
+row_in₂ (c ∷ cs) (suc n) s = Memᴰ.tail (row_in₂ cs n omega)
 
-Link-row : (a b : ℕ) → Link.Row a ≡ Link.Row b → a ≡ b
-Link-row a b e = ap (λ (l : Link). elim l [ Link.End ↦ a | Link.Row n ↦ n ]) e
+-- the value is known: the first case with that key
+pub Switched-hit :
+    (f : Func) (v : Values) (on : Reg) (cases : Run) (o : Otherwise) (n : ℕ) (to : Label)
+    → Exact (k_of (known_at v on.id))
+    → n < length (case_rows f cases)
+    → key_at (case_rows f cases) n ≡ (known_at v on.id).lo
+    → Missed (case_rows f cases) n (known_at v on.id).lo
+    → (get_or (case_rows f cases) n no_case₂).1 ≡ to.id
+    → n < cases.len
+    → to.id ≡ case_at f (cases.first + n)
+    → Switched f v on cases o (Term.Jump to)
+Switched-hit f v on cases o n to exact small key missed goes inside to_is =
+    Switched-jump f v on cases o to
+      (λ x l m e.
+        let found : target (case_rows f cases) (otherwise f o) x ≡ some to.id =
+          rw (the_word (k_of (known_at v on.id)) exact m,
+              target_first (case_rows f cases) n (otherwise f o) (known_at v on.id).lo small key
+                missed,
+              goes)
+            refl in
+        sym found ∙ e)
+      (inl (rw (← goes) (row_in₂ (case_rows f cases) n small)))
+      λ g h. rw to_is (edge_case g f on cases o n inside h)
 
--- a row of the output writes dst, which was out of the scope
-pub Knows-wrote :
-    (fs gs : List Fact) (sc sc' : ℕ → Bool) (out : Func) (v v' : Values) (inst : Inst) (dst : Reg)
-    (k : Known) (b : Label)
-    → Knows fs sc out v
-    → Wrote v v' dst out.ninsts k b
-    → Joins sc sc' dst.id
-    → ¬ Passes (sc dst.id)
-    → dst.id < out.nregs
-    → out.ninsts < length out.insts
-    → All (Speaks sc') gs
-    → All Stable gs
-    → Tells (gs ++ fs) (within (Operand.Reg dst) (k_of k))
-    → Defined (gs ++ fs) sc' dst.id inst
-    → Knows (gs ++ fs) sc' (push_row out inst) v'
-Knows-wrote fs gs sc sc' out v v' inst dst k b h wr joins clear low room speaks stable tells
-      defined =
-    let apart : (x : ℕ) → Passes (sc x) → ¬ (x ≡ dst.id) =
-      λ x t e. clear (subst (λ (n : ℕ). Passes (sc n)) e t) in
-    let more : (x : Fact) → Tells fs x → Tells (gs ++ fs) x = λ x t. Tells-more fs gs x t in
-    record {
-      regs = λ x t. elim (joins.1 x t) [ inl a ↦ h.regs x a | inr e ↦ rw e low ];
-      speaks =
-          all_join (Speaks sc') gs fs speaks
-            (All-map (Speaks sc) (Speaks sc') fs (Speaks-more sc sc' joins.0) h.speaks);
-      stable = all_join Stable gs fs stable h.stable;
-      known = λ x t. elim (joins.1 x t) [
-        | inl a ↦
-            rw (wr.others x (apart x a)).0
-              (more (within (Operand.Reg record { id = x }) (k_of (known_at v x))) (h.known x a))
-        | inr e ↦ rw (e, wr.known) tells
-      ];
-      written = λ x r t e. elim (joins.1 x t) [
-        | inl a ↦ let old = h.written x r a (sym (wr.others x (apart x a)).1 ∙ e) in omega
-        | inr q ↦
-            let same_row : out.ninsts ≡ r = Link-row _ _ (sym wr.writer ∙ (rw (sym q) e)) in omega
-      ];
-      defs = λ x r t e. elim (joins.1 x t) [
-        | inl a ↦
-            let w₀ = sym (wr.others x (apart x a)).1 ∙ e in
-            let old = h.written x r a w₀ in
-            rw (get_or-set_other out.insts out.ninsts r inst Inst.Nop λ z. omega z)
-              (Defined-more fs gs sc sc' x _ joins.0 (h.defs x r a w₀))
-        | inr q ↦
-            let same_row : out.ninsts ≡ r = Link-row _ _ (sym wr.writer ∙ (rw (sym q) e)) in
-            rw (q, sym same_row, get_or-set_same out.insts out.ninsts inst Inst.Nop room) defined
-      ];
-    }
+-- the value is known, no case has it, and there is a default
+pub Switched-other : (f : Func) (v : Values) (on : Reg) (cases : Run) (to : Label)
+    → Exact (k_of (known_at v on.id))
+    → Missed (case_rows f cases) (length (case_rows f cases)) (known_at v on.id).lo
+    → Switched f v on cases (Otherwise.Goto to) (Term.Jump to)
+Switched-other f v on cases to exact missed =
+    Switched-jump f v on cases (Otherwise.Goto to) to
+      (λ x l m e.
+        let found : target (case_rows f cases) (some to.id) x ≡ some to.id =
+          rw (the_word (k_of (known_at v on.id)) exact m)
+            (target_none (case_rows f cases) (some to.id) (known_at v on.id).lo missed) in
+        sym found ∙ e)
+      (inr refl) λ g h. edge_goto g f on cases to h
 
-pub Told-Wrote :
-    (fs gs : List Fact) (sc sc' : ℕ → Bool) (out : Func) (v v' : Values) (t : Table) (d : Dom)
-    (c : Label) (inst : Inst) (dst : Reg) (k : Known) (b : Label)
-    → Told fs sc out v t d c
-    → Wrote v v' dst out.ninsts k b
-    → Joins sc sc' dst.id
-    → ¬ Passes (sc dst.id)
-    → dst.id < out.nregs
-    → out.ninsts < length out.insts
-    → All (Speaks sc') gs
-    → All Stable gs
-    → Tells (gs ++ fs) (within (Operand.Reg dst) (k_of k))
-    → Defined (gs ++ fs) sc' dst.id inst
-    → Told (gs ++ fs) sc' (push_row out inst) v' t d c
-Told-Wrote fs gs sc sc' out v v' t d c inst dst k b h wr joins clear low room speaks stable tells
-      defined =
-    record {
-      knows =
-          Knows-wrote fs gs sc sc' out v v' inst dst k b h.knows wr joins clear low room speaks
-            stable tells defined;
-      rows = λ i l a. Tells-more fs gs (fact_of (row t i).key (row t i).value) (h.rows i l a);
-      spoken = λ i l a.
-          (Speaks-more sc sc' joins.0 (fact_of (row t i).key (row t i).value) (h.spoken i l a).0,
-            Has-more sc sc' joins.0 (row t i).value (h.spoken i l a).1);
-      logged = λ i l.
-          let low_log : i < v.nlog = rw (sym wr.nlog) l in
-          rw wr.log (joins.0 _ (h.logged i low_log));
-      loads = λ i l a. rowfits_more fs gs (row t i).key (row t i).value (h.loads i l a);
-    }
+-- every value that the register can hold is a key: the default is never taken
+pub Switched-Covered : (f : Func) (v : Values) (on : Reg) (cases : Run) (o : Otherwise) (n next : ℕ)
+    → Covered (case_rows f cases) n (known_at v on.id).lo next
+    → n ≤ length (case_rows f cases)
+    → (known_at v on.id).hi < next
+    → TermRead f (Term.Switch on cases o)
+    → EdgesRead (Term.Switch on cases o)
+    → Switched f v on cases o (Term.Switch on cases Otherwise.Stuck)
+Switched-Covered f v on cases o n next cov low high read edges =
+    Switched-Stuck f v on cases o
+      (λ x m.
+        let q = cov x m.0 (omega (m.1, high)) in
+        target_hit (case_rows f cases) q.0 none (otherwise f o) x (omega (q.1, low)) q.2)
+      read edges
 
--- a new register, which no fact names
-pub Knows-fresh :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v v' : Values) (r : Reg) (c : Class)
-    → Knows fs sc out v
-    → Reset v v' r
-    → ¬ Passes (sc r.id)
-    → Knows fs sc (fresh_row out c) v'
-Knows-fresh fs sc out v v' r c h rs clear =
-    let apart : (x : ℕ) → Passes (sc x) → ¬ (x ≡ r.id) =
-      λ x t e. clear (subst (λ (n : ℕ). Passes (sc n)) e t) in
-    record {
-      regs = λ x t. let low = h.regs x t in omega;
-      speaks = h.speaks;
-      stable = h.stable;
-      known = λ x t. rw (rs.others x (apart x t)).1 (h.known x t);
-      written = λ x row t e. h.written x row t (sym (rs.others x (apart x t)).2 ∙ e);
-      defs = λ x row t e. h.defs x row t (sym (rs.others x (apart x t)).2 ∙ e);
-    }
+pub row_in₃ : (cs : List Case) (n : ℕ)
+    → n < length cs
+    → (get_or cs n no_case).to.id
+      ∈ map (λ (c : ℕ × ℕ). c.1) (map (λ (c : Case). (c.key, c.to.id)) cs)
+row_in₃ [] n s = absurd omega
+row_in₃ (c ∷ cs) zero s = Memᴰ.head refl
+row_in₃ (c ∷ cs) (suc n) s = Memᴰ.tail (row_in₃ cs n omega)
 
-pub Told-fresh :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v v' : Values) (t : Table) (d : Dom) (b : Label)
-    (r : Reg) (c : Class)
-    → Told fs sc out v t d b
-    → Reset v v' r
-    → ¬ Passes (sc r.id)
-    → Told fs sc (fresh_row out c) v' t d b
-Told-fresh fs sc out v v' t d b r c h rs clear = record {
-  knows = Knows-fresh fs sc out v v' r c h.knows rs clear;
-  rows = h.rows;
-  spoken = h.spoken;
-  logged = λ i l. let low_log : i < v.nlog = rw (sym rs.nlog) l in rw rs.log (h.logged i low_log);
-  loads = h.loads;
-}
+pub Missed-more :
+    (cs : List (ℕ × ℕ)) (n x : ℕ) → Missed cs n x → ¬ (key_at cs n ≡ x) → Missed cs (n + 1) x
+Missed-more cs n x h other₀ j l e = by (eqb j n) refl
+  where
+    by : (t : Bool) → eqb j n ≡ t → ⊥
+    by true q = other₀ (rw (← eq_of_Passes-eqb j n (rw q tt)) e)
+    by false q =
+        let other : ¬ (j ≡ n) = λ g. subst Passes q (rw g (Passes-eqb_self n)) in h j omega e
 
--- ---- what holds always, through a step that changes the values alone
-pub Walk-ok_Tabled : (w w' : Walk)
-    → WalkOk w
-    → Fixed w w'
-    → out_of w' ≡ out_of w
-    → roles_of w' ≡ roles_of w
-    → Readable (out_of w) (values_of w')
-    → ((r : ℕ) → r < (out_of w).nregs → home_at (values_of w') r ≡ home_at (values_of w) r)
-    → ((r : ℕ) → name_at (values_of w') r ≡ name_at (values_of w) r)
-    → Tabled (table_of w')
-    → Spans (dom_of w) (table_of w')
-    → KeysFit (table_of w')
-    → ((i : ℕ) → i < (table_of w').nentries → Live (out_of w) (row (table_of w') i).value)
-    → WalkOk w'
-Walk-ok_Tabled w w' ok fx eo er rd homes names tabled spans₁ keys_fit₁ found₁ =
-    let ed : dom_of w' ≡ dom_of w = ap (λ (a : Bor Analyses). a.now.dom) fx.analyses in
-    record {
-      readable = rw eo rd;
-      source = rw fx.source ok.source;
-      table = tabled;
-      spans = rw ed spans₁;
-      keys_fit = keys_fit₁;
-      analyzed = rw (fx.analyses, fx.source) ok.analyzed;
-      block = rw (fx.analyses, fx.block) ok.block;
-      root = rw fx.analyses ok.root;
-      homes = λ r l.
-          let low : r < (out_of w).nregs = rw eo at l in
-          rw (fx.analyses, homes r low) (ok.homes r low);
-      found = λ i l. rw eo (found₁ i l);
-      roles = rw er ok.roles;
-      edges = rw fx.edges ok.edges;
-      phis = rw fx.phis ok.phis;
-      version_low = rw (fx.version, fx.versions) ok.version_low;
-      version-home = rw (fx.analyses, fx.version) ok.version-home;
-      regs = rw (fx.source, eo) ok.regs;
-      names = λ r l.
-          let low : r < w.f.now.nregs = rw fx.source at l in rw (eo, names r) (ok.names r low);
-      numbers = λ r b h n l e. ok.numbers r b h n (rw eo at l) (rw er at e);
-      lasts = rw (eo, er, fx.phis) ok.lasts;
-      labels = rw (fx.source, eo) ok.labels;
-    }
+-- the key of a row of the run
+pub key_row : (f : Func) (cases : Run) (j : ℕ)
+    → cases.first + cases.len ≤ length f.cases
+    → j < cases.len
+    → key_at (case_rows f cases) j ≡ (get_or f.cases (cases.first + j) no_case).key
+key_row f cases j u l =
+    let len : length (rows f.cases cases) ≡ cases.len =
+      rw (length-take cases.len (drop cases.first f.cases), length-drop cases.first f.cases)
+        (omega u) in
+    ap (λ (p : ℕ × ℕ). p.0) (case_row (rows f.cases cases) j (omega (l, len)))
+    ∙ ap (λ (c : Case). c.key) (get_or-rows f.cases cases j no_case l)
 
-pub Walk-ok_values : (w w' : Walk)
-    → WalkOk w
-    → Fixed w w'
-    → out_of w' ≡ out_of w
-    → table_of w' ≡ table_of w
-    → roles_of w' ≡ roles_of w
-    → Readable (out_of w) (values_of w')
-    → ((r : ℕ) → r < (out_of w).nregs → home_at (values_of w') r ≡ home_at (values_of w) r)
-    → ((r : ℕ) → name_at (values_of w') r ≡ name_at (values_of w) r)
-    → WalkOk w'
-Walk-ok_values w w' ok fx eo et er rd homes names =
-    Walk-ok_Tabled w w' ok fx eo er rd homes names (rw et ok.table) (rw et ok.spans)
-      (rw et ok.keys_fit) λ i l. rw et (ok.found i (rw et at l))
+pub rows_long : (f : Func) (cases : Run)
+    → cases.first + cases.len ≤ length f.cases
+    → length (case_rows f cases) ≡ cases.len
+rows_long f cases u =
+    length-map (rows f.cases cases) (λ (c : Case). (c.key, c.to.id))
+    ∙ rw (length-take cases.len (drop cases.first f.cases), length-drop cases.first f.cases)
+        (omega u)
 
-pub Readable-Narrowed : (out : Func) (v v' : Values) (o : Operand) (k : Known)
-    → Readable out v
-    → Narrowed v v' o k
-    → Readable out v'
-Readable-Narrowed out v v' o k h n = record {
-  ok = n.ok;
-  sized = h.sized;
-  rows = h.rows;
-  written = λ r row l e. h.written r row l (rw (sym n.same.writer) e);
-  runs = h.runs;
-  ends = h.ends;
-  starts = h.starts;
-  params = h.params;
-}
+-- and where it goes
+pub to_row : (f : Func) (cases : Run) (j : ℕ)
+    → cases.first + cases.len ≤ length f.cases
+    → j < cases.len
+    → (get_or (case_rows f cases) j no_case₂).1 ≡ (get_or f.cases (cases.first + j) no_case).to.id
+to_row f cases j u l =
+    let len : length (rows f.cases cases) ≡ cases.len =
+      rw (length-take cases.len (drop cases.first f.cases), length-drop cases.first f.cases)
+        (omega u) in
+    ap (λ (p : ℕ × ℕ). p.1) (case_row (rows f.cases cases) j (omega (l, len)))
+    ∙ ap (λ (c : Case). c.to.id) (get_or-rows f.cases cases j no_case l)
 
-pub Readable-Undone :
-    (out : Func) (v v' : Values) (mark : ℕ) → Readable out v → Undone v v' mark → Readable out v'
-Readable-Undone out v v' mark h n = record {
-  ok = n.ok;
-  sized = h.sized;
-  rows = h.rows;
-  written = λ r row l e. h.written r row l (rw (sym n.same.writer) e);
-  runs = h.runs;
-  ends = h.ends;
-  starts = h.starts;
-  params = h.params;
-}
+-- ---- one case in reach
+-- with no default, a switch goes on by a case with the key
+target_case : (cs : List (ℕ × ℕ)) (x l : ℕ)
+    → target cs none x ≡ some l
+    → (j : ℕ) × (j < length cs) × (key_at cs j ≡ x) × ((get_or cs j no_case₂).1 ≡ l)
+target_case [] x l e = absurd (none-ne-some l e)
+target_case (c ∷ cs) x l e = by (eqb c.0 x) refl (target_case cs x l)
+  where
+    by : (t : Bool)
+        → eqb c.0 x ≡ t
+        → (target cs none x ≡ some l
+            → (j : ℕ) × (j < length cs) × (key_at cs j ≡ x) × ((get_or cs j no_case₂).1 ≡ l))
+        → (j : ℕ) × (j < length (c ∷ cs))
+          × (key_at (c ∷ cs) j ≡ x)
+          × ((get_or (c ∷ cs) j no_case₂).1 ≡ l)
+    by true q rest = (0, omega, eq_of_Passes-eqb c.0 x (rw q tt), some-injective c.1 l (rw q at e))
+    by false q rest = let (j, near, key, to) = rest (rw q at e) in (suc j, omega, key, to)
 
-pub Live-more : (f f' : Func) → f.nregs ≤ f'.nregs → (o : Operand) → Live f o → Live f' o
-Live-more f f' more (Operand.Reg d) h = omega
-Live-more f f' more (Operand.Imm n) h = tt
+pub Switched-only : (f : Func) (v : Values) (on : Reg) (cases : Run) (n : ℕ) (to : Label)
+    → cases.first + cases.len ≤ length f.cases
+    → OnlyCase f (known_at v on.id) cases cases.len n
+    → to.id ≡ case_at f (cases.first + n)
+    → Switched f v on cases Otherwise.Stuck (Term.Jump to)
+Switched-only f v on cases n to inside (near, only) to_is =
+    let long = rows_long f cases inside in
+    let goes : (get_or (case_rows f cases) n no_case₂).1 ≡ to.id =
+      to_row f cases n inside near ∙ sym to_is in
+    Switched-jump f v on cases Otherwise.Stuck to
+      (λ x l m e.
+        let (j, low, key, at) = target_case (case_rows f cases) x l e in
+        let within : j < cases.len = omega in
+        let row = sym (key_row f cases j inside within) ∙ key in
+        let same : j ≡ n = only j within (rw row m.0) (rw row m.1) in
+        ap some (sym goes ∙ rw same at at))
+      (inl (rw (← goes) (row_in₂ (case_rows f cases) n omega)))
+      λ g h. rw to_is (edge_case g f on cases Otherwise.Stuck n near h)
 
-pub Value-not_phi : (b : Label) (h : Reg) (n : ℕ) → ¬ (Role.Value ≡ Role.Phi b h n)
-Value-not_phi b h n e =
-    true≢false (ap (λ (r : Role). elim r [ Role.Value ↦ true | Role.Phi x y z ↦ false ]) e)
+-- what the scan of only_case has found among the first n cases
+abbrev pub SoFar : Func → Known → Run → ℕ → Maybe ℕ → Type 0
+SoFar f k cases n Maybe.none =
+    (i : ℕ)
+    → i < n
+    → k.lo ≤ (get_or f.cases (cases.first + i) no_case).key
+    → (get_or f.cases (cases.first + i) no_case).key ≤ k.hi
+    → ⊥
+SoFar f k cases n (Maybe.some j) = OnlyCase f k cases n j
 
--- what holds always, from what changed
-pub Walk-ok_parts : (w w' : Walk)
-    → WalkOk w
-    → Fixed w w'
-    → table_of w' ≡ table_of w
-    → Readable (out_of w') (values_of w')
-    → (out_of w).nregs ≤ (out_of w').nregs
-    → ((r : ℕ) → r < (out_of w').nregs → Placed w.analyses.now (home_at (values_of w') r))
-    → length (roles_of w').of ≡ REGS
-    → ((r : ℕ) → r < w.f.now.nregs → (name_at (values_of w') r).id < (out_of w').nregs)
-    → ((r : ℕ)
-        → r < (out_of w').nregs
-        → ((r < (out_of w).nregs)
-            × (get_or (roles_of w').of r Role.Value ≡ get_or (roles_of w).of r Role.Value))
-          ⊎ (get_or (roles_of w').of r Role.Value ≡ Role.Value))
-    → (out_of w').nblocks ≡ (out_of w).nblocks
-    → WalkOk w'
-Walk-ok_parts w w' ok fx et rd more homes roles names kept blocks =
-    let ed : dom_of w' ≡ dom_of w = ap (λ (a : Bor Analyses). a.now.dom) fx.analyses in
-    record {
-      readable = rd;
-      source = rw fx.source ok.source;
-      table = rw et ok.table;
-      spans = rw (ed, et) ok.spans;
-      keys_fit = rw et ok.keys_fit;
-      analyzed = rw (fx.analyses, fx.source) ok.analyzed;
-      block = rw (fx.analyses, fx.block) ok.block;
-      root = rw fx.analyses ok.root;
-      homes = λ r l. rw fx.analyses (homes r l);
-      found = λ i l.
-          let low : i < (table_of w).nentries = rw et at l in
-          Live-more (out_of w) (out_of w') more (row (table_of w') i).value
-            (rw et (ok.found i low));
-      roles = roles;
-      version_low = rw (fx.version, fx.versions) ok.version_low;
-      version-home = rw (fx.analyses, fx.version) ok.version-home;
-      edges = rw fx.edges ok.edges;
-      phis = rw fx.phis ok.phis;
-      regs = let top : w'.f.now.nregs ≤ (out_of w).nregs = rw fx.source ok.regs in omega;
-      names = λ r l. names r (rw fx.source at l);
-      numbers = λ r b h n l e. elim (kept r l) [
-        | inl p ↦ ok.numbers r b h n p.0 (sym p.1 ∙ e)
-        | inr p ↦ absurd (Value-not_phi b h n (sym p ∙ e))
-      ];
-      lasts = λ r b h n l e. elim (kept r l) [
-        | inl p ↦
-            rw fx.phis
-              (Live-more (out_of w) (out_of w') more _ (ok.lasts r b h n p.0 (sym p.1 ∙ e)))
-        | inr p ↦ absurd (Value-not_phi b h n (sym p ∙ e))
-      ];
-      labels = rw fx.source (blocks ∙ ok.labels);
-    }
+abbrev key_of : Func → Run → ℕ → ℕ
+key_of f cases i = (get_or f.cases (cases.first + i) no_case).key
 
-pub End-not-Row : (x : ℕ) → ¬ (Link.End ≡ Link.Row x)
-End-not-Row x e = true≢false (ap (λ (l : Link). elim l [ Link.End ↦ true | Link.Row n ↦ false ]) e)
-
--- a register below the new count is an old one, or the new one
-pub below_old : (out out' : Func) (r : Reg) (x : ℕ)
-    → Sized out
-    → Sized out'
-    → out.nregs ≤ out'.nregs
-    → (out.nregs < REGS → r.id ≡ out.nregs)
-    → (out.nregs < REGS → out'.nregs ≡ out.nregs + 1)
-    → x < out'.nregs
-    → ¬ (x ≡ r.id)
-    → x < out.nregs
-below_old out out' r x s s' more at grows l q = elim (dec_lt x out.nregs) [
-  | yes low ↦ low
-  | no high ↦
-      let most = s'.nregs in
-      let room : out.nregs < REGS = omega in
-      let here = at room in let next = grows room in absurd (q omega)
+-- the case n is out of reach
+pub SoFar-out : (f : Func) (k : Known) (cases : Run) (n : ℕ) (found : Maybe ℕ)
+    → SoFar f k cases n found
+    → (key_of f cases n < k.lo) ⊎ (k.hi < key_of f cases n)
+    → SoFar f k cases (n + 1) found
+SoFar-out f k cases n Maybe.none h out = λ i l low high. elim (dec_lt i n) [
+  | yes less ↦ h i less low high
+  | no same ↦
+      let is : i ≡ n = omega in
+      let a = rw is at low in let b = rw is at high in elim out [ inl x ↦ omega | inr y ↦ omega ]
 ]
+SoFar-out f k cases n (Maybe.some j) h out = (omega h.0,
+    λ i l low high. elim (dec_lt i n) [
+      | yes less ↦ h.1 i less low high
+      | no same ↦
+          let is : i ≡ n = omega in
+          let a = rw is at low in
+          let b = rw is at high in elim out [ inl x ↦ absurd omega | inr y ↦ absurd omega ]
+    ])
 
--- the runs of a line turn on the counts of operands and results alone
-pub runs_same : (f f' : Func) (j : Inst)
-    → f'.noperands ≡ f.noperands
-    → f'.nresults ≡ f.nresults
-    → InstRuns f j
-    → InstRuns f' j
-runs_same f f' (Inst.Call g a r) p q h = rw (p, q) h
-runs_same f f' Inst.Nop p q h = tt
-runs_same f f' (Inst.Move a b) p q h = tt
-runs_same f f' (Inst.Bin a b c d e) p q h = tt
-runs_same f f' (Inst.Div a b c d e) p q h = tt
-runs_same f f' (Inst.Un a b c d) p q h = tt
-runs_same f f' (Inst.Zext a b c) p q h = tt
-runs_same f f' (Inst.Sext a b c d) p q h = tt
-runs_same f f' (Inst.AssumeFits a b c) p q h = tt
-runs_same f f' (Inst.AssumeIs b c a) p q h = tt
-runs_same f f' (Inst.Set a b) p q h = tt
-runs_same f f' (Inst.Select a b c d) p q h = tt
-runs_same f f' (Inst.Lea a b) p q h = tt
-runs_same f f' (Inst.Load a b c) p q h = tt
-runs_same f f' (Inst.Store a b c) p q h = tt
-runs_same f f' (Inst.Copy a b c d) p q h = tt
-runs_same f f' (Inst.Bulk a b c d) p q h = tt
-runs_same f f' (Inst.FloatBin a b c d e) p q h = tt
-runs_same f f' (Inst.Three a c d e b) p q h = tt
-runs_same f f' (Inst.Block a hi c d e b) p q h = tt
-runs_same f f' (Inst.Lanes a b c d e) p q h = tt
-runs_same f f' (Inst.Address c b) p q h = tt
-runs_same f f' (Inst.FloatNeg a b c) p q h = tt
-runs_same f f' (Inst.IntToFloat a b c d) p q h = tt
-runs_same f f' (Inst.FloatToInt a b c d) p q h = tt
-runs_same f f' (Inst.FloatToFloat a b c) p q h = tt
-runs_same f f' (Inst.Havoc a) p q h = tt
+-- the case n is the first that may be in reach
+pub SoFar-first : (f : Func) (k : Known) (cases : Run) (n : ℕ) (found : Maybe ℕ)
+    → SoFar f k cases n found
+    → false ≡ is_some found
+    → SoFar f k cases (n + 1) (Maybe.some n)
+SoFar-first f k cases n Maybe.none h is = (omega,
+    λ i l low high. elim (dec_lt i n) [ yes less ↦ absurd (h i less low high) | no same ↦ omega ])
+SoFar-first f k cases n (Maybe.some j) h is = absurd (true≢false (sym is))
 
--- the ends of blocks read runs of tables that only grow
-pub ends_more : (f f' : Func) (t : Term)
-    → f.ncases ≤ f'.ncases
-    → f.noperands ≤ f'.noperands
-    → TermRuns f t
-    → TermRuns f' t
-ends_more f f' (Term.Switch r cases o) p q h = omega
-ends_more f f' (Term.Return v) p q h = (h.0, omega h.1)
-ends_more f f' (Term.Jump l) p q h = tt
-ends_more f f' (Term.Branch t a b) p q h = tt
-ends_more f f' Term.Stuck p q h = tt
-
-pub Readable-fresh : (out out' : Func) (v v' : Values) (r : Reg)
-    → Readable out v
-    → Sized out'
-    → out.nregs ≤ out'.nregs
-    → out'.insts ≡ out.insts
-    → out'.ninsts ≡ out.ninsts
-    → (out.nregs < REGS → r.id ≡ out.nregs)
-    → (out.nregs < REGS → out'.nregs ≡ out.nregs + 1)
-    → Reset v v' r
-    → out'.noperands ≡ out.noperands
-    → out'.nresults ≡ out.nresults
-    → RowsStay out out'
-    → out'.params ≡ out.params
-    → Readable out' v'
-Readable-fresh out out' v v' r h sized more insts ninsts at grows rs ops res stay kept = record {
-  ok = rs.ok;
-  sized = sized;
-  rows = λ i l.
-      subst (λ (ins : List Inst). All (Live out') (inputs (get_or ins i Inst.Nop))) (sym insts)
-        (All-map (Live out) (Live out') (inputs (get_or out.insts i Inst.Nop))
-          (Live-more out out' more) (h.rows i (rw ninsts at l)));
-  written = λ x row l e. elim (dec_eq x r.id) [
-    | yes q ↦ absurd (End-not-Row row (sym rs.writer ∙ rw q at e))
-    | no q ↦
-        let old : x < out.nregs = below_old out out' r x h.sized sized more at grows l q in
-        rw ninsts (h.written x row old (sym (rs.others x q).2 ∙ e))
-  ];
-  runs = λ i l.
-      subst (λ (ins : List Inst). InstRuns out' (get_or ins i Inst.Nop)) (sym insts)
-        (runs_same out out' (get_or out.insts i Inst.Nop) ops res (h.runs i (rw ninsts at l)));
-  ends = λ b l.
-      subst (λ (ks : List Block). TermRuns out' (get_or ks b no_block).term) (sym stay.0)
-        (ends_more out out' (block_row out b).term stay.2 stay.3 (h.ends b (rw stay.1 at l)));
-  starts = open_stay out out' h.starts stay (omega only ninsts);
-  params = rw (kept, res) h.params;
-}
-
--- the homes after a new register
-pub homes_fresh : (a : Analyses) (out out' : Func) (v v' : Values) (r : Reg)
-    → Sized out
-    → Sized out'
-    → out.nregs ≤ out'.nregs
-    → (out.nregs < REGS → r.id ≡ out.nregs)
-    → (out.nregs < REGS → out'.nregs ≡ out.nregs + 1)
-    → Reset v v' r
-    → Placed a (record { id = 0 })
-    → ((x : ℕ) → x < out.nregs → Placed a (home_at v x))
-    → (x : ℕ) → x < out'.nregs
-    → Placed a (home_at v' x)
-homes_fresh a out out' v v' r s s' more at grows rs root homes x l = elim (dec_eq x r.id) [
-  | yes q ↦ rw (q, rs.home) root
-  | no q ↦ rw (rs.others x q).3 (homes x (below_old out out' r x s s' more at grows l q))
-]
-
--- more facts, of the same scope
-pub Knows-with : (fs gs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values)
-    → Knows fs sc out v
-    → All (Speaks sc) gs
-    → All Stable gs
-    → Knows (gs ++ fs) sc out v
-Knows-with fs gs sc out v h speaks stable = record {
-  regs = h.regs;
-  speaks = all_join (Speaks sc) gs fs speaks h.speaks;
-  stable = all_join Stable gs fs stable h.stable;
-  known = λ r t.
-      Tells-more fs gs (within (Operand.Reg record { id = r }) (k_of (known_at v r))) (h.known r t);
-  written = h.written;
-  defs = λ r row t e. Defined-more fs gs sc sc r _ (λ x a. a) (h.defs r row t e);
-}
-
-pub Told-with :
-    (fs gs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (t : Table) (d : Dom) (b : Label)
-    → Told fs sc out v t d b
-    → All (Speaks sc) gs
-    → All Stable gs
-    → Told (gs ++ fs) sc out v t d b
-Told-with fs gs sc out v t d b h speaks stable = record {
-  knows = Knows-with fs gs sc out v h.knows speaks stable;
-  rows = λ i l a. Tells-more fs gs (fact_of (row t i).key (row t i).value) (h.rows i l a);
-  spoken = h.spoken;
-  logged = h.logged;
-  loads = λ i l a. rowfits_more fs gs (row t i).key (row t i).value (h.loads i l a);
-}
-
--- the names after a new register
-pub names_fresh : (n : ℕ) (out out' : Func) (v v' : Values) (r : Reg)
-    → out.nregs ≤ out'.nregs
-    → r.id < out'.nregs
-    → Reset v v' r
-    → ((x : ℕ) → x < n → (name_at v x).id < out.nregs)
-    → (x : ℕ) → x < n
-    → (name_at v' x).id < out'.nregs
-names_fresh n out out' v v' r more low rs names x l = elim (dec_eq x r.id) [
-  | yes q ↦ rw (q, rs.name) low
-  | no q ↦ let old = names x l in rw (rs.others x q).0 omega
-]
+pub SoFar-all : (f : Func) (k : Known) (cases : Run) (n : ℕ) (found : Maybe ℕ)
+    → SoFar f k cases n found
+    → n ≡ cases.len
+    → IfSome found (OnlyCase f k cases cases.len)
+SoFar-all f k cases n Maybe.none h is = tt
+SoFar-all f k cases n (Maybe.some j) h is = rw is at h

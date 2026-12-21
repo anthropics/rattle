@@ -1,871 +1,734 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Declarations: the rules that go by shape, and what is derived from a data declaration (theory-data.md, 17 to 19).
-//! All of it reads text that nothing has typed yet.
+//! The calls of the wire (docs/kernel/wire.md).
 
-use crate::globals::{Con, ConId, Data, DataId, Decl, Field, Globals, ItemId, Tele};
-use crate::hash::{Map, Set};
-use crate::limit::{Limit, Meter, No, Res, limit, want};
+use crate::globals::{Body, DataId, Decl, Def, DefId, Globals, ItemId};
+use crate::limit::{Limit, No, Res, stack_address, want};
+use crate::load::{Buffers, CUT, K, Loader, Reader, T, Told, extension, skim};
 use crate::machine::Machine;
-use crate::term::{Binder, Builder, Levels, Node, Pen, SYM, Terms, Tm};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::OnceLock;
+use crate::raw::{Tied, address_space, is_short};
+use crate::reads::{MARKS, Read};
+use crate::term::{Node, Pen, Tm};
+use crate::value::PLACE;
+use crate::{bind, check, data, held, kan, text};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::Ordering::{Acquire, Relaxed};
+use std::sync::{Arc, Mutex};
 
-pub struct DataInfo {
-    pub sorts: Box<[SortInfo]>,
-    /// the types of the parameters, motives and methods, which all eliminators take first
-    shared: OnceLock<Tele>,
-    /// its own levels and the motives' universe, as what is derived on demand names them
-    levels: (Levels, Tm),
-    pub cons: Box<[ConInfo]>,
-    /// no dimension and no index: composition goes through constructors
-    pub plain: bool,
-    /// no parameter and no index: coercion is the identity
-    pub closed: bool,
+/// One for a session. (None: it could not begin, and every frame meets the limit of memory.)
+pub struct Kernel(Option<Arc<Session>>);
+
+/// It may outlive the borrow of its kernel.
+pub struct Door {
+    session: Option<Arc<Session>>,
+    told: Told,
+    /// it has said `false`
+    shut: bool,
+    /// where the hand lies that it used last, which its core may still have in its cache
+    last: usize,
 }
 
-/// Closed types. The eliminator's has one more level parameter, and is made when it is asked for.
-pub struct SortInfo {
-    pub former_ty: Tm,
-    elim_ty: OnceLock<Tm>,
+struct Session {
+    /// those that no exchange is using
+    #[expect(clippy::vec_box, reason = "a door knows its last hand by its place")]
+    hands: Mutex<Vec<Box<Hand>>>,
+    /// for the names of frames that get no hand
+    spare: Mutex<Pen>,
+    g: Arc<Globals>,
 }
 
-pub struct ConInfo {
-    /// under the parameters and all earlier fields
-    pub fields: Tele,
-    pub recs: Box<[Option<RecInfo>]>,
-    /// whether the field's type names an earlier field
-    pub dependent: Box<[bool]>,
-    /// whether a later field's type or the target names the field
-    pub named: Box<[bool]>,
-    /// under the parameters and the fields
-    pub target: Tele,
-    pub path: Option<PathInfo>,
+/// What an exchange works with.
+struct Hand {
+    m: Tied,
+    /// the words of its heap, and how many there may be
+    room: usize,
+    most: usize,
+    /// the words that it keeps for a large task
+    kept: usize,
+    /// steps, bytes and the floor of the stack
+    limits: (u64, u64, usize),
+    buf: Buffers,
+    /// what the terms of the part in hand mention
+    own: Box<[u32]>,
+    /// the table and the id of the declaration in hand, which is none of its own reads
+    declared: Option<(u8, u32)>,
 }
 
-pub struct RecInfo {
-    pub sort: u32,
-    pub doms: u32,
-    /// under the parameters, all fields and the domains
-    pub indices: Tele,
-    /// λ ȳ. E ē (x ȳ), under the parameters, each sort's eliminator at its shared arguments, and all fields
-    pub hypothesis: Tm,
+#[derive(PartialEq)]
+enum Said {
+    Yes,
+    Differ,
+    No(No),
+    Limit(Limit),
 }
 
-/// Of a constructor with dimensions.
-pub struct PathInfo {
-    /// closed
-    pub ty: Tm,
-    /// its end, under the parameters, the fields and the dimensions
-    pub target: Tm,
-}
+const ON_TRUST: u8 = 16;
+/// The steps of a task that may be in vain.
+const SHORT: u64 = 1 << 13;
+/// The steps of the task that types what is derived from a declaration.
+const DERIVED: u64 = 1 << 17;
+/// The steps that reading has if the frame's limit is lower.
+const READING: u64 = 1 << 25;
+/// What the hands that no exchange is using may keep in all.
+const KEPT: usize = 1 << 26;
+/// A fault of the kernel's own: no answer, but these words in its place.
+const BROKE: No = No("the kernel broke");
+const FULL: No = No("the kernel has no room left");
+/// Words of a heap.
+const LEAST: usize = 1 << 19;
+const MOST: usize = 1 << if usize::BITS == 64 { PLACE } else { 28 };
+/// The most where address space is limited. (At 32 bits [`most_room`] stays below it.)
+const ROOMY: usize = 1 << if usize::BITS == 64 { 32 } else { 28 };
 
-pub struct RecordInfo {
-    pub former_ty: Tm,
-}
-
-/// The rules of shape and the derivation, on trust too, as soon as the declaration is in the table.
-pub fn install(g: &Globals, pen: &mut Pen, meter: &mut Meter, item: ItemId) -> Res {
-    match &g.item(item.0).decl {
-        Decl::Def(_) | Decl::Symbol(_) => unreachable!(),
-        Decl::Record(record) => {
-            let mut b = g.terms.build(pen);
-            let universe = b.mk(Node::Type(record.universe));
-            let former_ty = b.pis(&record.params, universe);
-            record.derived.get_or_init(|| RecordInfo { former_ty });
-            Ok(())
-        }
-        Decl::Data(data) => {
-            let info = Deriver::new(g, pen, meter, DataId(item.0)).derive()?;
-            data.derived.get_or_init(|| info);
-            Ok(())
-        }
-    }
-}
-
-impl Machine<'_> {
-    pub fn elim_type(&mut self, d: DataId, sort: u32) -> Tm {
-        let info = self.data_decl(d).info();
-        let cell = &info.sorts[sort as usize].elim_ty;
-        if cell.get().is_none() {
-            // No task is charged for what the first one makes, and none waits for another with a builder in hand.
-            let made = catch_unwind(AssertUnwindSafe(|| {
-                if info.shared.get().is_none() {
-                    let meter = &mut self.meter.beside(ON_DEMAND);
-                    let made = Deriver::new(self.g, &mut self.pen, meter, d).shared();
-                    info.shared.get_or_init(|| made);
-                }
-                let meter = &mut self.meter.beside(ON_DEMAND);
-                Deriver::new(self.g, &mut self.pen, meter, d).elim_type(info.shared.wait(), sort)
-            }));
-            let made = match made {
-                Err(payload) if payload.downcast_ref() != Some(&Limit::Steps) => {
-                    resume_unwind(payload)
-                }
-                made => made.unwrap_or(Tm(0)),
-            };
-            cell.get_or_init(|| made);
-        }
-        match *cell.wait() {
-            Tm(0) => limit(Limit::Rows),
-            known => known,
+impl Session {
+    fn begin() -> Session {
+        // up to a quarter of the address space, in words of four bytes
+        let g = Globals::new(1 << (address_space() / 16).clamp(1 << 20, 1 << 31).ilog2());
+        let rules = kan::start(&g, &mut Pen::default());
+        assert!(g.rules.set(rules).is_ok());
+        Session {
+            hands: Mutex::default(),
+            spare: Mutex::default(),
+            g: Arc::new(g),
         }
     }
 }
 
-/// The rule by which an eliminator computes on a constructor: the fields' types, and the two sides, which abstract
-/// the dimensions. They stand under the shared arguments and each sort's eliminator at those.
-pub struct Rule {
-    pub fields: Vec<Tm>,
-    pub sides: [Tm; 2],
-}
+impl Kernel {
+    pub fn open() -> Kernel {
+        Kernel(within(Session::begin).ok().map(Arc::new))
+    }
 
-impl Machine<'_> {
-    /// Each sort's eliminator at the shared arguments, under those and the eliminators before it; and the rules.
-    pub fn rules_of(&mut self, d: DataId) -> (Vec<Tm>, Vec<Rule>) {
-        let meter = &mut self.meter.beside(u64::MAX);
-        let mut deriver = Deriver::new(self.g, &mut self.pen, meter, d);
-        let heads = Vec::from_iter((0..deriver.ns()).map(|sort| deriver.eliminator(sort)));
-        let rules = (self.g.data(d).cons.iter().zip(0..)).map(|(con, c)| deriver.rule(con, c));
-        (heads, rules.collect())
+    pub fn connect(&self) -> Door {
+        Door {
+            session: self.0.clone(),
+            told: Told::default(),
+            shut: false,
+            last: 0,
+        }
     }
 }
 
-/// Whether some node of the term that has not been `seen` satisfies the test.
-pub fn any_node(
-    terms: &Terms,
-    t: Tm,
-    seen: &mut Set<Tm>,
-    mut test: impl FnMut(Node) -> bool,
-) -> bool {
-    let mut work = Vec::from_iter(seen.insert(t).then_some(t));
-    while let Some(t) = work.pop() {
-        if test(terms.node(t)) {
+impl Door {
+    /// Runs on the caller's thread, and does not go below the address `floor` of its stack (0: no limit).
+    /// `false`: the bytes are no frame, or the kernel broke; the door is not used again. It never unwinds.
+    pub fn exchange(&mut self, frame: &[u8], floor: usize, answer: &mut Vec<u8>) -> bool {
+        let Some(session) = self.session.as_deref() else {
+            answer.extend([3, Limit::Memory as u8, 0, 0, 0, 0, 0, 0, 0]);
             return true;
+        };
+        let (told, last, from) = (&mut self.told, &mut self.last, answer.len());
+        let whole = || {
+            let deep = stack_address() < floor.saturating_add(1 << 19);
+            // (address: it picks among idle hands, which are alike)
+            let place = |hand: &Hand| std::ptr::from_ref(hand).addr();
+            let idle = || {
+                let mut hands = session.hands.lock().expect("hands");
+                let own = hands.iter().position(|hand| place(hand) == *last);
+                own.map(|at| hands.swap_remove(at)).or_else(|| hands.pop())
+            };
+            let hand = || idle().or_else(|| Hand::new(&session.g).map(Box::new));
+            let Some(mut hand) = (!deep).then(hand).flatten() else {
+                let r = &mut Reader(frame);
+                let met = (r.uint()?, r.uint()?, told.len()).2;
+                skim(
+                    &session.g,
+                    &mut session.spare.lock().unwrap_or_else(|it| it.into_inner()),
+                    told,
+                    met,
+                    r,
+                )?;
+                let met = if deep { Limit::Stack } else { Limit::Memory };
+                answer.extend([3, met as u8, 0, 0, 0, 0, 0, 0, 0]);
+                return Ok(());
+            };
+            let framed = hand.answer(&session.g, told, frame, floor, answer);
+            *last = place(&hand);
+            hand.kept = hand.m.with(|m| m.kept());
+            let idle = || -> usize {
+                session
+                    .hands
+                    .lock()
+                    .expect("hands")
+                    .iter()
+                    .map(|it| it.kept)
+                    .sum()
+            };
+            if hand.kept > 0 && hand.kept + idle() > KEPT {
+                hand.m.with(|m| m.rest());
+                hand.kept = 0;
+            }
+            session.hands.lock().expect("hands").push(hand);
+            framed
+        };
+        let said = if self.shut {
+            Ok(Err(CUT))
+        } else {
+            catch_unwind(AssertUnwindSafe(whole))
+        };
+        // (a limit here was met while the door was told the frame's names, so that it cannot go on)
+        let ended = |payload: Box<dyn std::any::Any + Send>| {
+            Err(if payload.is::<Limit>() { FULL } else { BROKE })
+        };
+        if let Err(no) = said.unwrap_or_else(ended) {
+            answer.truncate(from);
+            answer.extend(no.0.as_bytes());
+            self.shut = true;
         }
-        work.extend(terms.kids(t).map(|k| k.0).filter(|&k| seen.insert(k)));
-    }
-    false
-}
-
-pub fn spine(terms: &Terms, mut t: Tm) -> (Tm, Vec<Tm>) {
-    let mut runs = Vec::new();
-    while let Node::App(f, args) = terms.node(t) {
-        runs.push(args);
-        t = f;
-    }
-    runs.reverse();
-    (t, runs.concat())
-}
-
-/// The work that an eliminator's type may take; none is made (0) of a declaration that needs more.
-const ON_DEMAND: u64 = 1 << 24;
-const SIGNATURE: &str = "InvalidSignature";
-
-struct Deriver<'a> {
-    g: &'a Globals,
-    b: Builder<'a>,
-    meter: &'a mut Meter,
-    own: DataId,
-    data: &'a Data,
-    sym: u8,
-    /// the declaration's level parameters
-    levels: Levels,
-    motives: Tm,
-}
-
-/// Where a text is put: the length of the new context, and the position there of each variable of the old one,
-/// the outermost first. The parameters stay where they are.
-#[derive(Clone)]
-struct Place {
-    depth: u32,
-    params: u32,
-    of: Vec<u32>,
-}
-
-impl Place {
-    fn new(depth: u32, params: u32) -> Place {
-        let of = Vec::new();
-        Place { depth, params, of }
-    }
-
-    /// Under more binders of both contexts.
-    fn bound(&self, n: u32) -> Place {
-        let mut it = self.deeper(n);
-        it.of.extend(self.depth..it.depth);
-        it
-    }
-
-    /// Under more binders of the new context alone.
-    fn deeper(&self, n: u32) -> Place {
-        let depth = self.depth + n;
-        Place {
-            depth,
-            ..self.clone()
-        }
-    }
-
-    fn len(&self) -> u32 {
-        self.params + self.of.len() as u32
-    }
-
-    fn position(&self, k: u32) -> u32 {
-        k.checked_sub(self.params)
-            .map_or(k, |j| self.of[j as usize])
+        !self.shut
     }
 }
 
-impl<'a> Deriver<'a> {
-    fn new(g: &'a Globals, pen: &'a mut Pen, meter: &'a mut Meter, own: DataId) -> Deriver<'a> {
-        let (mut b, data, sym) = (g.terms.build(pen), g.data(own), g.sym(own.0));
-        let (levels, motives) = data.derived.get().map_or_else(
-            || {
-                // (so that the list lasts, which the check of what is derived names)
-                b.identity(data.levels + 1);
-                let kappa = b.level_param(data.levels);
-                (b.identity(data.levels), b.mk(Node::Type(kappa)))
-            },
-            |info| info.levels,
-        );
-        Deriver {
-            g,
-            b,
-            meter,
+/// What `work` gives, or the limit that it met. None: it broke.
+fn within<T>(work: impl FnOnce() -> T) -> Result<T, Option<Limit>> {
+    catch_unwind(AssertUnwindSafe(work)).map_err(|payload| payload.downcast_ref().copied())
+}
+
+fn put(out: &mut Vec<u8>, mut n: u64) {
+    while n >= 128 {
+        out.push(n as u8 | 128);
+        n >>= 7;
+    }
+    out.push(n as u8);
+}
+
+/// The words of the largest heap: under a limit, with all that belongs to it, about an eighth of the address space.
+fn most_room() -> usize {
+    match is_short() {
+        true => 1 << (address_space() / 16 / 13 * 3).clamp(LEAST, ROOMY).ilog2(),
+        false => MOST,
+    }
+}
+
+/// Where address space is free, all that a frame allows; else, or with no limit, a part, which grows on need.
+fn first_room(most: usize, bytes: u64) -> usize {
+    match most {
+        ROOMY.. if bytes == u64::MAX => ROOMY,
+        ROOMY.. => ((bytes / 8).min(most as u64 - 128) as usize + 128)
+            .next_power_of_two()
+            .max(LEAST),
+        most => (most / 64).clamp(LEAST, 1 << 23),
+    }
+}
+
+fn is_type(ty: Tm) -> impl Fn(&mut Machine) -> Res<bool> {
+    move |m| check::definition(m, ty, None).map(|()| true)
+}
+
+/// What stands past the hypotheses with which the type begins.
+fn past_faces(g: &Globals, mut ty: Tm) -> Tm {
+    while let Node::Pi(phi, rest) = g.terms.node(ty)
+        && let Node::PrfSort(_) = g.terms.node(phi)
+        && !cfg!(antt_plain_way)
+    {
+        ty = rest;
+    }
+    ty
+}
+
+impl Hand {
+    fn new(g: &Arc<Globals>) -> Option<Hand> {
+        let room = LEAST;
+        let (limits, buf, own, declared) = Default::default();
+        Some(Hand {
+            m: Tied::new(g.clone(), room)?,
+            room,
+            most: most_room(),
+            kept: 0,
+            limits,
+            buf,
             own,
-            data,
-            sym,
-            levels,
-            motives,
-        }
-    }
-
-    fn np(&self) -> u32 {
-        self.data.params.len() as u32
-    }
-
-    fn ns(&self) -> u32 {
-        self.data.sorts.len() as u32
-    }
-
-    /// The variable at a position, counted from outside.
-    fn var(&mut self, depth: u32, position: u32) -> Tm {
-        self.b.var(depth - 1 - position)
-    }
-
-    fn vars(&mut self, depth: u32, positions: impl IntoIterator<Item = u32>) -> Vec<Tm> {
-        let all = Vec::from_iter(positions.into_iter().map(|p| self.var(depth, p)));
-        self.meter.tick(all.len() as u64);
-        all
-    }
-
-    /// The text at its new place. `outer` stands for one more variable, outside those that the place knows.
-    fn moved_with(&mut self, t: Tm, at: &Place, outer: Option<Tm>) -> Tm {
-        let (n, mask) = (self.g.terms.loose(t), self.g.terms.mask(t));
-        let used = |ix: u32| ix >= 63 || mask >> ix & 1 == 1;
-        if at.depth == at.len() && n <= at.depth {
-            return t;
-        }
-        if n > 64
-            && n <= at.len()
-            && let Some(copy) = self.copied(t, 0, at, &mut (n as usize / 4))
-        {
-            return copy;
-        }
-        let stays = |ix: u32| ix < at.len() && at.depth - at.position(at.len() - 1 - ix) == ix + 1;
-        self.meter.tick(n.into());
-        if (0..n).all(|ix| !used(ix) || stays(ix)) {
-            return t;
-        }
-        let entry = |ix: u32| match at.len().checked_sub(ix + 1) {
-            _ if !used(ix) => self.b.mk(Node::Nat(0)),
-            Some(k) => self.var(at.depth, at.position(k)),
-            None => outer.expect("a variable of the text"),
-        };
-        let env = Vec::from_iter((0..n).rev().map(entry));
-        match self.g.terms.node(t) {
-            Node::Var(_) => env[0],
-            _ => self.b.mk(Node::Moved(t, &env)),
-        }
-    }
-
-    /// The same by writing it anew under `d` binders of its own, unless that takes more than `fuel` nodes.
-    fn copied(&mut self, t: Tm, d: u32, at: &Place, fuel: &mut usize) -> Option<Tm> {
-        let terms = &self.g.terms;
-        if terms.loose(t) <= d {
-            return Some(t);
-        }
-        if let Node::Var(ix) = terms.node(t) {
-            return Some(self.var(at.depth + d, at.position(at.len() - 1 - (ix - d))));
-        }
-        self.meter.probe();
-        *fuel = fuel.checked_sub(terms.kids(t).count())?;
-        let kids = terms.kids(t).map(|(c, k)| self.copied(c, d + k, at, fuel));
-        let kids = kids.collect::<Option<Vec<_>>>()?;
-        self.meter.tick(kids.len() as u64);
-        Some(self.b.remake(t, &kids))
-    }
-
-    fn moved(&mut self, t: Tm, at: &Place) -> Tm {
-        self.moved_with(t, at, None)
-    }
-
-    fn all_moved(&mut self, ts: &[Tm], at: &Place) -> Vec<Tm> {
-        ts.iter().map(|&t| self.moved(t, at)).collect()
-    }
-
-    /// The sort at the parameters and these indices.
-    fn sort_at(&mut self, sort: u32, depth: u32, indices: &[Tm]) -> Tm {
-        let former = Node::Data(self.own, sort, self.levels);
-        let former = self.b.mk_flagged(former, self.sym);
-        let args = [&self.vars(depth, 0..self.np())[..], indices].concat();
-        self.b.app(former, &args)
-    }
-
-    /// A telescope at its new place, and the place under it.
-    fn tele(&mut self, tele: &[Tm], at: &Place) -> (Vec<Tm>, Place) {
-        self.meter.tick(at.of.len() as u64 / 16);
-        let (mut out, mut at) = (Vec::new(), at.clone());
-        for &t in tele {
-            out.push(self.moved(t, &at));
-            at.of.push(at.depth);
-            at.depth += 1;
-        }
-        (out, at)
-    }
-
-    fn field_type(&mut self, field: &Field, at: &Place) -> Tm {
-        match field {
-            &Field::Ext(t) => self.moved(t, at),
-            Field::Rec {
-                doms,
-                sort,
-                indices,
-            } => {
-                let (doms, inner) = self.tele(doms, at);
-                let indices = self.all_moved(indices, &inner);
-                let end = self.sort_at(*sort, inner.depth, &indices);
-                self.b.pis(&doms, end)
-            }
-        }
-    }
-
-    /// The domains ȳ of a recursive field x, and `h ē (x ȳ)` under them; h and x are given by position.
-    fn over(&mut self, doms: &[Tm], indices: &[Tm], at: &Place, h: u32, x: u32) -> (Vec<Tm>, Tm) {
-        let (doms, inner) = self.tele(doms, at);
-        let mut args = self.all_moved(indices, &inner);
-        let (x, ys) = (
-            self.var(inner.depth, x),
-            self.vars(inner.depth, at.depth..inner.depth),
-        );
-        args.push(self.b.app(x, &ys));
-        let h = self.var(inner.depth, h);
-        (doms, self.b.app(h, &args))
-    }
-
-    /// The indices of a sort and an element of it, as a telescope under `depth` variables.
-    fn family(&mut self, sort: u32, depth: u32) -> Vec<Tm> {
-        let indices = &self.data.sorts[sort as usize].indices;
-        let (mut doms, at) = self.tele(indices, &Place::new(depth, self.np()));
-        let indices = self.vars(at.depth, depth..at.depth);
-        doms.push(self.sort_at(sort, at.depth, &indices));
-        doms
-    }
-
-    fn shared(&mut self) -> Tele {
-        let mut shared = self.data.params.to_vec();
-        for sort in 0..self.ns() {
-            let doms = self.family(sort, self.np() + sort);
-            shared.push(self.b.pis(&doms, self.motives));
-        }
-        for (con, c) in self.data.cons.iter().zip(0..) {
-            shared.push(self.method(con, c).expect("a boundary that was read"));
-        }
-        shared.into()
-    }
-
-    fn elim_type(&mut self, shared: &[Tm], sort: u32) -> Tm {
-        let first = shared.len() as u32;
-        let doms = self.family(sort, first);
-        let depth = first + doms.len() as u32;
-        let (motive, args) = (
-            self.var(depth, self.np() + sort),
-            self.vars(depth, first..depth),
-        );
-        let end = self.b.app(motive, &args);
-        self.meter.tick(first.into());
-        self.b.pis(&[shared, &doms].concat(), end)
-    }
-
-    fn eliminator(&mut self, sort: u32) -> Tm {
-        let shared = self.np() + self.ns() + self.data.cons.len() as u32;
-        let indices = self.data.sorts[sort as usize].indices.len() as u32;
-        let levels = self.b.identity(self.data.levels + 1);
-        let head = Node::Elim(self.own, sort, levels, shared, indices);
-        let (head, args) = (
-            self.b.mk_flagged(head, self.sym),
-            self.vars(shared + sort, 0..shared),
-        );
-        self.b.app(head, &args)
-    }
-
-    fn rule(&mut self, con: &Con, c: u32) -> Rule {
-        let (np, ns) = (self.np(), self.ns());
-        let shared = np + ns + self.data.cons.len() as u32;
-        let (first, nf) = (shared + ns, con.fields.len() as u32);
-        let (mut at, mut beside) = (Place::new(first, np), Place::new(first + nf, np));
-        let (mut fields, mut args) = (Vec::new(), Vec::new());
-        for (field, k) in con.fields.iter().zip(first..) {
-            fields.push(self.field_type(field, &at));
-            args.push(self.var(beside.depth, k));
-            match field {
-                Field::Ext(_) => [&mut at, &mut beside].map(|place| place.of.push(k))[0],
-                Field::Rec {
-                    doms,
-                    sort,
-                    indices,
-                } => {
-                    let (_, body) = self.over(doms, indices, &beside, shared + sort, k);
-                    args.push(self.b.lams(doms.len() as u32, body));
-                }
-            }
-            at.depth += 1;
-        }
-        let method = self.var(beside.depth, np + ns + c);
-        let inner = at.deeper(con.dims);
-        let built = self.built(con, c, inner.depth, first..inner.depth);
-        let mut on = self.all_moved(&con.indices, &inner);
-        on.push(built);
-        let head = self.var(inner.depth, shared + con.sort);
-        let left = self.b.app(head, &on);
-        let left = (0..con.dims).fold(left, |t, _| self.b.mk(Node::ExtLam(t)));
-        let sides = [left, self.b.app(method, &args)];
-        Rule { fields, sides }
-    }
-
-    /// Constructor number c at the fields and dimensions that stand at these positions.
-    fn built(&mut self, con: &Con, c: u32, depth: u32, at: impl IntoIterator<Item = u32>) -> Tm {
-        let (id, own) = (ConId(self.data.first_con.0 + c), self.vars(depth, at));
-        if con.dims == 0 {
-            return self.b.mk(Node::Con(id, &own));
-        }
-        let constant = self.b.mk_flagged(Node::PathCon(id, self.levels), self.sym);
-        let params = self.vars(depth, 0..self.np());
-        self.b.app(constant, &[params, own].concat())
-    }
-
-    fn derive(mut self) -> Res<DataInfo> {
-        let (data, np) = (self.data, self.np());
-        want(self.ns() > 0, SIGNATURE)?;
-        let counted = |sort: u32, n| {
-            data.sorts
-                .get(sort as usize)
-                .is_some_and(|s| s.indices.len() == n)
-        };
-        let mut cons = Vec::new();
-        for (con, c) in data.cons.iter().zip(0..) {
-            want(counted(con.sort, con.indices.len()), SIGNATURE)?;
-            for field in &con.fields {
-                if let Field::Rec { sort, indices, .. } = field {
-                    want(counted(*sort, indices.len()), SIGNATURE)?;
-                }
-            }
-            if !con.boundary.is_empty() {
-                self.method(con, c)?;
-            }
-            cons.push(self.con(con));
-        }
-        let universe = self.b.mk(Node::Type(data.universe));
-        let mut sorts = Vec::new();
-        for sort in &data.sorts {
-            self.meter.tick(np.into());
-            let former_ty = self
-                .b
-                .pis(&[&data.params[..], &sort.indices].concat(), universe);
-            let elim_ty = OnceLock::new();
-            sorts.push(SortInfo { former_ty, elim_ty });
-        }
-        let indexed = data.sorts.iter().any(|s| !s.indices.is_empty());
-        Ok(DataInfo {
-            sorts: sorts.into(),
-            shared: OnceLock::new(),
-            levels: (self.levels, self.motives),
-            cons: cons.into(),
-            plain: !indexed && data.cons.iter().all(|c| c.dims == 0),
-            closed: !indexed && np == 0,
+            declared,
         })
     }
 
-    fn con(&mut self, con: &Con) -> ConInfo {
-        let (terms, np, ns, nf) = (&self.g.terms, self.np(), self.ns(), con.fields.len() as u32);
-        let (mut fields, mut recs, mut dependent) = (Vec::new(), Vec::new(), Vec::new());
-        // the parameters and the external fields so far: among the earlier fields, and among eliminators and all fields
-        let (mut at, mut beside) = (Place::new(np, np), Place::new(np + ns + nf, np));
-        for (field, k) in con.fields.iter().zip(0..) {
-            fields.push(self.field_type(field, &at));
-            let earlier = at.len() - np;
-            match field {
-                &Field::Ext(t) => {
-                    dependent.push(terms.mentions(self.meter, t, 0, earlier));
-                    recs.push(None);
-                    at.of.push(np + k);
-                    beside.of.push(np + ns + k);
-                }
-                Field::Rec {
-                    doms,
-                    sort,
-                    indices,
-                } => {
-                    let nd = doms.len() as u32;
-                    let mut parts = (doms.iter().zip(0..)).chain(indices.iter().map(|e| (e, nd)));
-                    dependent
-                        .push(parts.any(|(&t, d)| terms.mentions(self.meter, t, d, d + earlier)));
-                    let (_, body) = self.over(doms, indices, &beside, np + sort, np + ns + k);
-                    let under = at.deeper(nf - k).bound(nd);
-                    recs.push(Some(RecInfo {
-                        sort: *sort,
-                        doms: nd,
-                        indices: self.all_moved(indices, &under).into(),
-                        hypothesis: self.b.lams(nd, body),
-                    }));
-                }
-            }
-            at.depth += 1;
-        }
-        let path = (con.dims > 0).then(|| {
-            let at = at.deeper(con.dims);
-            let indices = self.all_moved(&con.indices, &at);
-            let end = self.sort_at(con.sort, at.depth, &indices);
-            self.meter.tick(np.into());
-            let dims = vec![self.b.mk(Node::Interval); con.dims as usize];
-            let ty = self
-                .b
-                .pis(&[&self.data.params, &fields[..], &dims].concat(), end);
-            PathInfo { ty, target: end }
-        });
-        let target = self.all_moved(&con.indices, &at);
-        let after = target.iter().fold(0, |mask, &e| mask | terms.mask(e));
-        ConInfo {
-            named: crate::check::named_later(terms, &fields, after).into(),
-            target: target.into(),
-            fields: fields.into(),
-            recs: recs.into(),
-            dependent: dependent.into(),
-            path,
-        }
-    }
-
-    /// The type of the method of constructor number c, under the parameters, the motives and the earlier methods.
-    fn method(&mut self, con: &Con, c: u32) -> Res<Tm> {
-        let (np, ns) = (self.np(), self.ns());
-        self.face_equations(con)?;
-        let (mut doms, mut at) = (Vec::new(), Place::new(np + ns + c, np));
-        let mut all = at.clone();
-        for field in &con.fields {
-            doms.push(self.field_type(field, &at));
-            all.of.push(at.depth);
-            at.depth += 1;
-            match field {
-                Field::Ext(_) => at.of.push(at.depth - 1),
-                Field::Rec {
-                    doms: ys,
-                    sort,
-                    indices,
-                } => {
-                    let (ys, end) = self.over(ys, indices, &at, np + sort, at.depth - 1);
-                    doms.push(self.b.pis(&ys, end));
-                    at.depth += 1;
-                }
-            }
-        }
-        all.depth = at.depth;
-        let whole = all.bound(con.dims);
-        let inner = whole.depth;
-        let built = self.built(con, c, inner, whole.of.clone());
-        let mut args = self.all_moved(&con.indices, &at.deeper(con.dims));
-        args.push(built);
-        let motive = self.var(inner, np + con.sort);
-        let mut end = self.b.app(motive, &args);
-        if con.dims > 0 {
-            let dims = (0..whole.len())
-                .map(|k| k >= whole.len() - con.dims)
-                .collect();
-            let (read, scopes, outside) = Default::default();
-            let mut reader = Reader {
-                d: self,
-                con,
-                c,
-                dims,
-                scope: 0,
-                scopes,
-                read,
-                outside,
+    /// An error: there is no answer.
+    fn answer(
+        &mut self,
+        g: &Globals,
+        told: &mut Told,
+        frame: &[u8],
+        floor: usize,
+        out: &mut Vec<u8>,
+    ) -> Res {
+        let r = &mut Reader(frame);
+        self.limits = (r.uint()?, r.uint()?, floor);
+        let mut said = Said::Yes;
+        (self.own, self.declared) = Default::default();
+        self.m.with(|m| m.reads.reset());
+        let (mut cost, parts) = ((0, 0), r.0.len());
+        while !r.0.is_empty() && matches!(said, Said::Yes) {
+            let (from, met) = (r.0, told.len());
+            // a part that is checked or judged is its frame's only one (what it would add is refused before it stands)
+            let alone = matches!(from[0], 1..=5 | 9);
+            want(!alone || from.len() == parts, CUT.0)?;
+            self.m.meter().begin(self.limits.0.max(READING), floor);
+            self.m.with(|m| m.session = g.epoch.load(Acquire) + 1);
+            said = match within(|| self.part(g, told, r, &mut cost)) {
+                Ok(said) => said.unwrap_or_else(Said::No),
+                Err(limit) => limit.map_or(Said::No(BROKE), Said::Limit),
             };
-            let face = |&[xi, m]: &[Tm; 2]| Ok([xi, reader.read(m, &whole, 0)?]);
-            let faces = con.boundary.iter().map(face).collect::<Res<Vec<_>>>()?;
-            end = self.b.mk(Node::Ext(con.dims, end, &faces));
-        }
-        Ok(self.b.pis(&doms, end))
-    }
-
-    /// S6: each face is one equation over the constructor's dimensions, not constant, and none is given twice.
-    fn face_equations(&self, con: &Con) -> Res {
-        let (terms, nd) = (&self.g.terms, con.dims);
-        let end = |t| match terms.node(t) {
-            Node::Zero => Ok(nd),
-            Node::One => Ok(nd + 1),
-            Node::Var(ix) if ix < nd => Ok(ix),
-            _ => Err(No(SIGNATURE)),
-        };
-        let mut seen = Set::default();
-        for &[xi, _] in &con.boundary {
-            let Node::Eq(r, s) = terms.node(xi) else {
-                return Err(No(SIGNATURE));
-            };
-            let (r, s) = (end(r)?, end(s)?);
+            self.buf.pen.drop_draft(&g.terms);
+            self.m.with(|m| m.pen.begin_task(m.terms));
             want(
-                r != s && r.min(s) < nd && seen.insert((r.min(s), r.max(s))),
-                SIGNATURE,
+                !alone || r.0.is_empty() || matches!(said, Said::Limit(_) | Said::No(BROKE)),
+                CUT.0,
             )?;
+            // after any answer the door has been told all that the frame tells
+            if !r.0.is_empty() && !matches!(said, Said::Yes | Said::No(CUT | BROKE)) {
+                skim(g, &mut self.buf.pen, told, met, &mut Reader(from))?;
+            }
+        }
+        match said {
+            Said::Yes => out.push(0),
+            Said::Differ => out.push(1),
+            Said::No(no @ (CUT | BROKE)) => return Err(no),
+            Said::No(No(kind)) => {
+                out.extend([2, kind.len() as u8]);
+                out.extend(kind.as_bytes());
+            }
+            Said::Limit(kind) => {
+                let (kind, most) = match kind {
+                    Limit::Steps => (kind, self.limits.0),
+                    Limit::Bytes => (kind, self.limits.1),
+                    Limit::Full => (Limit::Rows, 0),
+                    _ => (kind, 0),
+                };
+                out.extend([3, kind as u8]);
+                ([cost.1, most, cost.0].into_iter()).for_each(|n| put(out, n));
+            }
+        }
+        [0, cost.0, cost.1, cost.1]
+            .into_iter()
+            .for_each(|n| put(out, n));
+        self.m.with(|m| {
+            m.reads.all(g, &self.own, |what, id| {
+                if self.declared != Some((what >> 2, id)) {
+                    out.push(what);
+                    put(out, id.into());
+                }
+            });
+            if cost.1 > 1 << 22 {
+                m.reset();
+            }
+        });
+        self.buf.shrink();
+        // where address space is short, what has grown gives it back
+        let usual = first_room(self.most, 0);
+        if self.most < ROOMY
+            && self.room > usual
+            && let Some(m) = self.m.another(usual)
+        {
+            (self.m, self.room) = (m, usual);
         }
         Ok(())
     }
-}
 
-/// Reads the boundary of constructor number c: S7's grammar (17.3) and the dependent reading (19.2) in one pass.
-struct Reader<'r, 'a> {
-    d: &'r mut Deriver<'a>,
-    con: &'r Con,
-    c: u32,
-    /// for each variable in scope, the outermost first, whether it is a dimension
-    dims: Vec<bool>,
-    /// a number for `dims`
-    scope: u32,
-    scopes: Map<(u32, bool), u32>,
-    read: Map<(Tm, u32, usize), Tm>,
-    /// nodes that name nothing of the declaration
-    outside: Set<Tm>,
-}
-
-impl Reader<'_, '_> {
-    /// Under `n` more variables.
-    fn under<T>(&mut self, dim: bool, n: usize, f: impl FnOnce(&mut Self) -> T) -> T {
-        let (outer, len) = (self.scope, self.dims.len());
-        self.d.meter.tick(4 * len as u64);
-        for _ in 0..n {
-            let next = self.scopes.len() as u32 + 1;
-            self.scope = *self.scopes.entry((self.scope, dim)).or_insert(next);
-            self.dims.push(dim);
-        }
-        let out = f(self);
-        self.dims.truncate(len);
-        self.scope = outer;
-        out
-    }
-
-    fn is_dim(&self, ix: u32) -> bool {
-        self.dims[self.dims.len() - 1 - ix as usize]
-    }
-
-    /// Nothing that the declaration declares occurs in the text, nor a recursive field.
-    fn keeps_off(&mut self, t: Tm) -> Res {
-        let (g, own) = (self.d.g, self.d.own);
-        let first = self.dims.len() as u32 - self.d.np();
-        let beyond = first.saturating_sub(g.terms.loose(t));
-        let mut fields = self.con.fields.iter().zip(0..).skip(beyond as usize);
-        self.d.meter.tick(fields.size_hint().0 as u64 / 4);
-        let field = fields.any(|(f, k)| {
-            let rec = matches!(f, Field::Rec { .. });
-            self.d.meter.tick(16 * u64::from(rec));
-            rec && g.terms.mentions(self.d.meter, t, first - 1 - k, first - k)
-        });
-        let declared = |n: Node<'_>| match n {
-            Node::Data(d, ..) | Node::Elim(d, ..) => d == own,
-            Node::Con(c, _) | Node::PathCon(c, _) => g.con(c).data == own,
-            _ => false,
-        };
-        want(
-            !field && !any_node(&g.terms, t, &mut self.outside, declared),
-            SIGNATURE,
-        )
-    }
-
-    fn external(&mut self, t: Tm, at: &Place) -> Res<Tm> {
-        use Node::*;
-        let term = match self.d.g.terms.node(t) {
-            Var(ix) => !self.is_dim(ix),
-            Zero | One | Star | Top | Bot | Sym(_) | Eq(..) | And(..) | Or(..) => false,
-            _ => true,
-        };
-        want(term, SIGNATURE)?;
-        self.keeps_off(t)?;
-        Ok(self.d.moved(t, at))
-    }
-
-    fn dim(&mut self, t: Tm, at: &Place) -> Res<Tm> {
-        match self.d.g.terms.node(t) {
-            Node::Zero | Node::One => Ok(t),
-            Node::Var(ix) if self.is_dim(ix) => Ok(self.d.moved(t, at)),
-            _ => Err(No(SIGNATURE)),
-        }
-    }
-
-    fn at_the_parameters(&self, args: &[Tm]) -> bool {
-        let (np, n) = (self.d.np(), self.dims.len() as u32);
-        let param = |(&a, k): (&Tm, u32)| matches!(self.d.g.terms.node(a), Node::Var(ix) if ix == n - 1 - k);
-        args.len() >= np as usize && args.iter().zip(0..np).all(param)
-    }
-
-    /// Of a sort of the declaration at the parameters and at indices ē: P ē x.
-    fn motive_at(&mut self, ty: Tm, at: &Place, x: Tm) -> Res<Tm> {
-        let (head, args) = spine(&self.d.g.terms, ty);
-        let Node::Data(d, sort, levels) = self.d.g.terms.node(head) else {
-            return Err(No(SIGNATURE));
-        };
-        let np = self.d.np();
-        let own = d == self.d.own && levels == self.d.levels && self.at_the_parameters(&args);
-        let count = || self.d.data.sorts[sort as usize].indices.len();
-        want(own && args.len() == np as usize + count(), SIGNATURE)?;
-        let index = |&e: &Tm| self.external(e, at);
-        let mut args = args[np as usize..]
-            .iter()
-            .map(index)
-            .collect::<Res<Vec<_>>>()?;
-        args.push(x);
-        let motive = self.d.var(at.depth, np + sort);
-        Ok(self.d.b.app(motive, &args))
-    }
-
-    /// The method of an earlier constructor at these fields, each recursive one followed by its reading.
-    fn method_at(&mut self, c: u32, args: &[Tm], at: &Place) -> Res<Tm> {
-        let mut out = Vec::new();
-        for (&a, field) in args.iter().zip(&self.d.data.cons[c as usize].fields) {
-            match field {
-                Field::Ext(_) => out.push(self.external(a, at)?),
-                Field::Rec { doms, .. } => {
-                    out.extend([self.d.moved(a, at), self.read(a, at, doms.len())?])
-                }
-            }
-        }
-        let method = self.d.var(at.depth, self.d.np() + self.d.ns() + c);
-        Ok(self.d.b.app(method, &out))
-    }
-
-    /// The earlier constructor that this is, if it is one.
-    fn earlier(&self, c: ConId) -> Res<(u32, &'_ Con)> {
-        let c = self.d.g.con(c);
-        want(c.data == self.d.own && c.at < self.c, SIGNATURE)?;
-        Ok((c.at, &self.d.data.cons[c.at as usize]))
-    }
-
-    /// The reading of a boundary term that still takes `length` arguments.
-    fn read(&mut self, m: Tm, at: &Place, length: usize) -> Res<Tm> {
-        self.d.meter.probe();
-        let key = (m, self.scope, length);
-        if let Some(&known) = self.read.get(&key) {
-            return Ok(known);
-        }
-        let out = self.read_anew(m, at, length)?;
-        self.read.insert(key, out);
-        Ok(out)
-    }
-
-    fn read_anew(&mut self, m: Tm, at: &Place, length: usize) -> Res<Tm> {
-        let (terms, np, n) = (&self.d.g.terms, self.d.np(), at.len());
-        let (head, args) = spine(terms, m);
-        match terms.node(head) {
-            Node::Var(ix) => {
-                let field = (n - 1 - ix)
-                    .checked_sub(np)
-                    .and_then(|k| self.con.fields.get(k as usize));
-                let Some(Field::Rec { doms, .. }) = field else {
-                    return Err(No(SIGNATURE));
-                };
-                want(doms.len() == length + args.len(), SIGNATURE)?;
-                let args = args
-                    .iter()
-                    .map(|&a| self.external(a, at))
-                    .collect::<Res<Vec<_>>>()?;
-                let hypothesis = self.d.var(at.depth, at.position(n - 1 - ix) + 1);
-                Ok(self.d.b.app(hypothesis, &args))
-            }
-            Node::Lam(Binder::Term, _) if args.is_empty() && length > 0 => {
-                let (mut body, mut k) = (m, 0);
-                while let Node::Lam(Binder::Term, inner) = terms.node(body)
-                    && k < length
+    /// The task's answer, in the first way that gives one and the first room that is large enough.
+    fn task(
+        &mut self,
+        first: &[DefId],
+        cost: &mut (u64, u64),
+        work: impl Fn(&mut Machine) -> Res<bool>,
+    ) -> Res<Said> {
+        let (mut wider, session) = (
+            first_room(self.most, self.limits.1),
+            self.m.with(|m| m.session),
+        );
+        loop {
+            for words in [wider, wider.min(ROOMY)] {
+                if words > self.room
+                    && let Some(m) = self.m.another(words)
                 {
-                    (body, k) = (inner, k + 1);
+                    (self.m, self.room) = (m, words);
                 }
-                let body =
-                    self.under(false, k, |r| r.read(body, &at.bound(k as u32), length - k))?;
-                Ok(self.d.b.lams(k as u32, body))
             }
-            _ if length > 0 => Err(No(SIGNATURE)),
-            Node::Con(c, fields) if args.is_empty() => {
-                let (c, con) = self.earlier(c)?;
-                want(
-                    con.dims == 0 && con.fields.len() == fields.len(),
-                    "ConstructorArity",
-                )?;
-                self.method_at(c, fields, at)
+            let last = self.room >= self.most || self.room < wider;
+            let said = self.m.with(|m| {
+                m.begin(self.limits.0, self.limits.1, self.limits.2);
+                m.session = session;
+                m.first.clear();
+                m.first.extend(first);
+                m.first.sort_unstable();
+                let said;
+                (said, *cost) = m.in_some_way(last, |m| match within(|| work(m)) {
+                    Ok(_) if m.meter.overdrawn() => Err(Limit::Steps),
+                    Ok(said) => Ok(said),
+                    Err(Some(limit)) => Err(limit),
+                    Err(None) => Ok(Err(BROKE)),
+                });
+                said
+            });
+            let last = std::mem::replace(&mut wider, (16 * self.room).min(self.most));
+            match said {
+                Ok(said) => return Ok(if said? { Said::Yes } else { Said::Differ }),
+                Err(Limit::Memory) if wider > self.room && wider != last => {}
+                Err(limit) => return Ok(Said::Limit(limit)),
             }
-            Node::PathCon(c, levels) => {
-                let (c, con) = self.earlier(c)?;
-                let (first, dims) = (np as usize, np as usize + con.fields.len());
-                want(
-                    con.dims > 0 && args.len() == dims + con.dims as usize,
-                    "ConstructorArity",
-                )?;
-                want(
-                    levels == self.d.levels && self.at_the_parameters(&args),
-                    SIGNATURE,
-                )?;
-                let method = self.method_at(c, &args[first..dims], at)?;
-                let dims = args[dims..]
+        }
+    }
+
+    fn loader<'a, 'b>(&'a mut self, g: &'a Globals, told: &'a mut Told) -> Loader<'a, 'b> {
+        Loader::new(g, &mut self.buf, told, self.m.meter(), self.limits.1)
+    }
+
+    /// With the part's nodes read, to be built as a draft.
+    fn draft<'a, 'b>(
+        &'a mut self,
+        g: &'a Globals,
+        told: &'a mut Told,
+        r: &mut Reader<'b>,
+    ) -> Res<Loader<'a, 'b>> {
+        self.buf.pen.begin_draft();
+        let mut l = self.loader(g, told);
+        l.nodes(r, None)?;
+        Ok(l)
+    }
+
+    fn part(
+        &mut self,
+        g: &Globals,
+        told: &mut Told,
+        r: &mut Reader,
+        cost: &mut (u64, u64),
+    ) -> Res<Said> {
+        let tag = r.u8()?;
+        let def = |r: &mut Reader| match g.standing(0, r.u32()?) {
+            Some(id) if matches!(g.item(id.0).decl, Decl::Def(_)) => Ok(DefId(id.0)),
+            _ => Err(CUT),
+        };
+        match tag {
+            0 => {
+                let (outer, name) = (r.u32()?, r.text()?);
+                let id = text::BUILT_IN
                     .iter()
-                    .map(|&r| self.dim(r, at))
-                    .collect::<Res<Vec<_>>>()?;
-                Ok(self.d.b.mk(Node::ExtApp(method, &dims)))
+                    .position(|it| it[0] == name)
+                    .ok_or(CUT)? as u32;
+                let free = outer < 1 << 31 && g.standing(0, outer).is_none();
+                want(
+                    free && g
+                        .item(id)
+                        .outer
+                        .compare_exchange(u32::MAX, outer, Relaxed, Relaxed)
+                        .is_ok(),
+                    CUT.0,
+                )?;
+                want(g.stand(ItemId(id)), CUT.0).map(|()| Said::Yes)
             }
-            // com in the motive along the composite's own filler
-            Node::HCom([from, to, ty, cap], tubes) if args.is_empty() => {
-                let far = self.d.b.var(n);
-                let filler = self.d.b.mk(Node::HCom([from, far, ty, cap], tubes));
-                let (r, s) = (self.dim(from, at)?, self.dim(to, at)?);
-                let (whole, z) = (self.d.moved_with(filler, at, Some(s)), self.d.b.var(0));
-                let landing = self.motive_at(ty, at, whole)?;
-                let line = self.d.moved_with(filler, &at.deeper(1), Some(z));
-                let line = self.motive_at(ty, &at.deeper(1), line)?;
-                let mut out = Vec::new();
-                for &[psi, body] in tubes {
-                    want(terms.flags(psi) & SYM == 0, SIGNATURE)?;
-                    // under its own face the filler is the tube
-                    let itself = self.d.moved(body, &at.deeper(1).bound(1));
-                    let along = self.motive_at(ty, &at.deeper(2), itself)?;
-                    let inner = self.under(true, 1, |r| r.read(body, &at.bound(1), 0))?;
-                    let end = self.dim(to, &at.deeper(1))?;
-                    let moved = self.d.b.mk(Node::Coe([z, end, along, inner]));
-                    out.push([self.d.moved(psi, at), moved]);
+            1..=3 | 17..=19 => self.admit(g, told, r, tag, cost),
+            4 | 20 => {
+                let d = def(r)?;
+                want(g.waits(d), CUT.0)?;
+                let mut l = self.draft(g, told, r)?;
+                let root = l.root_number(r)?;
+                let body = l.closed([(root, T)], g.def(d).levels);
+                let (named, kept) = (l.mentions(&[root]), l.kept(&[root], false));
+                let mut own = [g.item(d.0).mentions.own(), &named[..]].concat();
+                g.defs_in([g.def(d).ty], &mut own);
+                self.own = own.into();
+                let [mut body] = body?;
+                if tag == 4 {
+                    want(r.0.is_empty(), CUT.0)?;
+                    g.may_give(d, &named)?;
                 }
-                let cap = self.read(cap, at, 0)?;
-                let cap = self.d.b.mk(Node::Coe([r, s, line, cap]));
-                Ok(self.d.b.mk(Node::HCom([r, s, landing, cap], &out)))
+                // (as if type and body had come together, so that it counts and reads the same)
+                let whole = |m: &mut Machine| check::definition(m, g.def(d).ty, Some(body));
+                let said = match tag {
+                    4 => self.task(&[], cost, |m| whole(m).map(|()| true))?,
+                    _ => Said::Yes,
+                };
+                if matches!(said, Said::Yes) {
+                    g.terms.build(&mut self.buf.pen).keep_draft([&mut body]);
+                    g.give(d, Some((body, &named, kept)))?;
+                }
+                Ok(said)
             }
-            // coe in the motive along the coercion's own filler
-            Node::FCoe([from, to, line, inner]) if args.is_empty() => {
-                want(spine(terms, line).1.len() > np as usize, SIGNATURE)?;
-                let (far, z) = (self.d.b.var(n), self.d.b.var(0));
-                let filler = self.d.b.mk(Node::FCoe([from, far, line, inner]));
-                let filled = self.d.moved_with(filler, &at.deeper(1), Some(z));
-                let motive = self.under(true, 1, |r| r.motive_at(line, &at.bound(1), filled))?;
-                let (r, s, inner) = (
-                    self.dim(from, at)?,
-                    self.dim(to, at)?,
-                    self.read(inner, at, 0)?,
+            9 => {
+                let d = def(r)?;
+                want(g.def(d).gift.as_ref().is_some_and(|it| it.checked), CUT.0)?;
+                let mut l = self.draft(g, told, r)?;
+                let root = l.root_number(r)?;
+                let body = l.closed([(root, T)], g.def(d).levels);
+                self.own = l.mentions(&[]);
+                self.declared = Some(g.outer(ItemId(d.0)));
+                let [body] = body?;
+                let earlier = self.own.iter().all(|&it| it & !MARKS < d.0);
+                want(earlier, "UnknownDefinition")?;
+                self.task(&[], cost, |m| {
+                    m.reads.note(Read::Text, d.0);
+                    check::element(m, g.def(d).ty, body).map(|()| true)
+                })
+            }
+            5 => {
+                let mut l = self.draft(g, told, r)?;
+                let first = r.list(|r| g.standing(0, r.u32()?).map(|id| DefId(id.0)).ok_or(CUT))?;
+                let (levels, kind) = (r.texts()?, r.u8()?);
+                want(kind < 4, CUT.0)?;
+                let (a, b) = (l.root_number(r)?, l.root_number(r)?);
+                let c = if kind == 2 { l.root_number(r)? } else { a };
+                let [at_a, at_b] = [[K, T], [K, K], [T, T], [K, T]][usize::from(kind)];
+                let terms = l.closed([(c, K), (a, at_a), (b, at_b)], levels);
+                self.own = l.mentions(&[]);
+                let [ty, a, b] = terms?;
+                if kind == 3 {
+                    want(first.is_empty(), CUT.0)?;
+                    return match self.stated([past_faces(g, a), a], false, cost).0? {
+                        Said::Yes => {
+                            let reads = self.m.with(|m| m.reads.noted());
+                            self.after(*cost, &reads, cost, |m| check::element(m, a, b))
+                        }
+                        other => Ok(other),
+                    };
+                }
+                self.task(&first, cost, |m| match kind {
+                    0 => check::definition(m, a, Some(b)).map(|()| true),
+                    _ => check::equal(m, a, b, (kind == 2).then_some(ty)),
+                })
+            }
+            6 => {
+                let (x, data) = (
+                    extension(r.bytes()?).ok_or(CUT)?,
+                    g.standing(1, r.u32()?).ok_or(CUT)?,
                 );
-                Ok(self.d.b.mk(Node::Coe([r, s, motive, inner])))
+                self.task(&[], cost, |m| {
+                    bind::bind_sort(m, x, DataId(data.0)).map(|()| true)
+                })
             }
-            _ => Err(No(SIGNATURE)),
+            7 => {
+                let (x, k, d) = (extension(r.bytes()?).ok_or(CUT)?, r.uint()?, def(r)?);
+                bind::bind_op(g, x, k, d).map(|()| Said::Yes)
+            }
+            8 => {
+                let d = def(r)?;
+                want(g.waits(d), CUT.0)?;
+                g.give(d, None).map(|()| Said::Yes)
+            }
+            _ => Err(CUT),
+        }
+    }
+
+    fn admit(
+        &mut self,
+        g: &Globals,
+        told: &mut Told,
+        r: &mut Reader,
+        tag: u8,
+        cost: &mut (u64, u64),
+    ) -> Res<Said> {
+        let (outer, table, trusted) = (r.u32()?, tag % ON_TRUST - 1, tag > ON_TRUST);
+        want(outer < 1 << 31 && g.standing(table, outer).is_none(), CUT.0)?;
+        if table == 0 {
+            return self.define(g, told, r, outer, trusted, cost);
+        }
+        self.declared = Some((table, outer));
+        // (no draft: what is derived from a declaration is made of its terms, by any door)
+        let (id, mut l) = (g.new_id(), self.loader(g, told));
+        let item = match table {
+            1 => l.data(r, outer, id),
+            _ => l.record(r, outer),
+        };
+        let faces = l.faces;
+        if !trusted || item.is_err() {
+            self.own = l.mentions(&[]);
+        }
+        // (what it names stood before the frame was sent, and so has a lower id)
+        let item = item?;
+        want(trusted || r.0.is_empty(), CUT.0)?;
+        let earlier = |&it: &u32| it & !MARKS < id.0;
+        want(item.mentions.own().iter().all(earlier), CUT.0)?;
+        g.put(id, item);
+        data::install(g, &mut self.buf.pen, self.m.meter(), id)?;
+        faces?;
+        let said = match trusted {
+            true => Said::Yes,
+            false => self.task(&[], cost, |m| check::item(m, id).map(|()| true))?,
+        };
+        if table == 1 && !trusted && matches!(said, Said::Yes) {
+            // (a task apart: it adds to no cost and no reads, and its limits say nothing)
+            let reads = self.m.with(|m| std::mem::take(&mut m.reads));
+            let derived = |m: &mut Machine| m.derived(DataId(id.0)).map(|()| true);
+            let steps = self.limits.0;
+            self.limits.0 = steps.min(DERIVED);
+            let derived = self.task(&[], &mut (0, 0), derived);
+            self.limits.0 = steps;
+            self.m.with(|m| m.reads = reads);
+            want(derived.is_ok(), "Internal")?;
+        }
+        want(!matches!(said, Said::Yes) || g.stand(id), CUT.0).map(|()| said)
+    }
+
+    /// Whether `ty` is a type, and whether a first task found that of `rest`, which is `ty` or what stands past its
+    /// hypotheses. That task is short if they differ, or if it is to go `as_if` they did; its cost is told only at a yes.
+    fn stated(
+        &mut self,
+        [rest, ty]: [Tm; 2],
+        as_if: bool,
+        cost: &mut (u64, u64),
+    ) -> (Res<Said>, bool) {
+        let (steps, short) = (self.limits.0, rest != ty || as_if);
+        self.limits.0 = if short { steps.min(SHORT) } else { steps };
+        let said = self.task(&[], cost, is_type(rest));
+        self.limits.0 = steps;
+        match said {
+            Ok(Said::Limit(Limit::Steps | Limit::Bytes | Limit::Stack)) | Err(_)
+                if short && said != Err(BROKE) =>
+            {
+                let reads = self.m.with(|m| m.reads.noted());
+                let whole = |m: &mut Machine| check::definition(m, ty, None);
+                (self.after((0, 0), &reads, cost, whole), false)
+            }
+            Ok(Said::Yes) => (said, true),
+            _ => (said, false),
+        }
+    }
+
+    /// Runs a second task for one part. Each is held to the limits, so the cost is that of the dearer, or of the one that met a limit.
+    fn after(
+        &mut self,
+        first: (u64, u64),
+        reads: &[u32],
+        cost: &mut (u64, u64),
+        work: impl Fn(&mut Machine) -> Res,
+    ) -> Res<Said> {
+        let said = self.task(&[], cost, |m| work(m).map(|()| true));
+        self.m.with(|m| m.reads.again(reads));
+        if !matches!(said, Ok(Said::Limit(_))) {
+            *cost = (cost.0.max(first.0), cost.1.max(first.1));
+        }
+        said
+    }
+
+    /// Whether the definition is well typed. The statement of a seal is typed once, with the definition that holds its body.
+    /// `holds`: it is such a definition. `opening`: what the face and the term of a seal mention.
+    fn typed(
+        &mut self,
+        g: &Globals,
+        def: &mut Def,
+        (holds, opening): (bool, Option<Box<[u32]>>),
+        cost: &mut (u64, u64),
+    ) -> Res<Said> {
+        let (ty, (steps, bytes, _)) = (def.ty, self.limits);
+        match (def.body, g.terms.node(ty)) {
+            (Body::Defined(t), _) => self.task(&[], cost, |m| {
+                check::definition(m, ty, Some(t)).map(|()| true)
+            }),
+            _ if cfg!(antt_plain_way) => self.task(&[], cost, is_type(ty)),
+            (Body::Late, _) if holds => {
+                let (said, alone) = self.stated([past_faces(g, ty), ty], false, cost);
+                let own = &self.own;
+                let found = || {
+                    (
+                        [steps, bytes],
+                        *cost,
+                        self.m.with(|m| m.reads.noted_with(own)),
+                    )
+                };
+                def.gift.as_mut().expect("a late body").stated = alone.then(found);
+                said
+            }
+            (Body::Sealed, Node::Sub(a, _, u))
+                if let Some((d, _)) = g.terms.def(data::spine(&g.terms, u).0) =>
+            {
+                let held = g.def(d);
+                let past = past_faces(g, held.ty) == a;
+                let found = (held.gift.as_ref()).and_then(|it| it.stated.as_ref());
+                let found = found.filter(|it| it.0 == [steps, bytes] && past);
+                if let Some(opening) = opening.filter(|_| past || held.ty == a) {
+                    // (for the base, what the holder's type mentions, so that it reads the same written out or by name)
+                    let mut own = opening.into_vec();
+                    if found.is_none() {
+                        own.extend(g.item(d.0).mentions.own());
+                        g.defs_in([held.ty], &mut own);
+                    }
+                    self.own = own.into();
+                }
+                let (first, reads) = match found {
+                    Some((_, first, reads)) => (*first, reads.clone()),
+                    None => match self.stated([a; 2], held.ty != a, cost).0? {
+                        Said::Yes => (*cost, self.m.with(|m| m.reads.noted())),
+                        other => return Ok(other),
+                    },
+                };
+                self.after(first, &reads, cost, |m| check::subtype(m, ty))
+            }
+            _ => self.task(&[], cost, is_type(ty)),
+        }
+    }
+
+    fn define(
+        &mut self,
+        g: &Globals,
+        told: &mut Told,
+        r: &mut Reader,
+        outer: u32,
+        trusted: bool,
+        cost: &mut (u64, u64),
+    ) -> Res<Said> {
+        if !trusted {
+            self.buf.pen.begin_draft();
+        }
+        let mut l = self.loader(g, told);
+        let item = l.def(r, outer);
+        let opening = l.opening.filter(|_| !trusted).map(|it| l.mentions(&it));
+        let holds = l.holds;
+        if !trusted || item.is_err() {
+            self.own = l.mentions(&[]);
+        }
+        let mut item = item?;
+        want(trusted || r.0.is_empty(), CUT.0)?;
+        let roots = match &mut item.decl {
+            Decl::Def(def) => {
+                if def.body == Body::Sealed {
+                    held::install_seal(g, &mut self.buf.pen, self.m.meter(), def)?;
+                }
+                if !trusted {
+                    match self.typed(g, def, (holds, opening), cost)? {
+                        Said::Yes => {}
+                        other => return Ok(other),
+                    }
+                    def.gift.iter_mut().for_each(|it| it.checked = holds);
+                }
+                let body = match &mut def.body {
+                    Body::Defined(t) => Some(t),
+                    _ => None,
+                };
+                [Some(&mut def.ty), body]
+            }
+            Decl::Symbol(symbol) => {
+                held::install_symbol(g, self.m.meter(), symbol)?;
+                [Some(&mut symbol.bound), None]
+            }
+            _ => unreachable!(),
+        };
+        g.terms
+            .build(&mut self.buf.pen)
+            .keep_draft(roots.into_iter().flatten());
+        let id = g.new_id();
+        g.put(id, item);
+        want(g.stand(id), CUT.0).map(|()| Said::Yes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_built_in_definitions_are_typed() {
+        let kernel = Kernel::open();
+        let g = &kernel.0.as_ref().expect("a session").g;
+        let mut hand = Hand::new(g).expect("room");
+        hand.limits = (1 << 20, 1 << 30, 0);
+        for d in 0..text::BUILT_IN.len() as u32 {
+            let def = g.def(DefId(d));
+            let Body::Defined(body) = def.body else {
+                panic!("a body")
+            };
+            let said = hand.task(&[], &mut (0, 0), |m| {
+                check::definition(m, def.ty, Some(body)).map(|()| true)
+            });
+            assert!(matches!(said, Ok(Said::Yes)), "{d}");
         }
     }
 }

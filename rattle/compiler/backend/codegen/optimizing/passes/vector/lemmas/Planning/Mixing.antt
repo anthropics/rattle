@@ -1,128 +1,149 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The bound of a sum of two products whose weights add up to 255.
-from Prim.Native.Nat use bit_and, bit_xor, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.machine.specs.Sizes use size
+-- The rows of a word to which each turn adds a register.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.expand_theory.specs.Running use Into
+from Rattle.lower_build.specs.Emits use Whole
 from Rattle.machine.types use Size
-from Rattle.mid.specs.Meaning use effect, operand
+from Rattle.mid.specs.Meaning use Regs, effect
 from Rattle.mid.specs.Ops use bin
 from Rattle.mid.types use BinOp, Func, Inst, Operand, Reg-Type as Reg
-from Rattle.vector.specs.Lanes.Distance use Mixed, Product, Rest, SumAtMost
-from Rattle.vector.specs.Lemmas.Planning.Distances use rows_ran
-from Rattle.vector.specs.Lemmas.Planning.RowBounds use row_gives, told
-from Rattle.vector.specs.Lemmas.Source.Viewing use Row-as
-from Rattle.vector.specs.Turns.Bounds use Most, RowMost, Small
-from Rattle.vector.specs.View use Alike, len_of, loop_of, row_at, row_of
-from Rattle.vector.types use bounds-Bounds as Bounds, bounds-distance-Two as Two, turn-Turn as Turn
-from Rattle.vector_theory.specs.Turns use gives
+from Rattle.simplify_theory.specs.Uses use inputs
+from Rattle.vector.specs.Lemmas.Planning.Filling use Outer-below
+from Rattle.vector.specs.Lemmas.Planning.Holding use
+    Free-input, Holds-role, Outer-carried, Reads-first, Reads-second
+from Rattle.vector.specs.Lemmas.Planning.Rowing use role_start
+from Rattle.vector.specs.Lemmas.Source.Rows use some_same
+from Rattle.vector.specs.Lemmas.Source.Viewing use Row-as, row-Below, row_carries
+from Rattle.vector.specs.Turns.Paced use KeptBy, PaceOf
+from Rattle.vector.specs.Turns.Roles use
+    CarriedRow, Holds, RoleOf, StartUnder, Stepping, UnderAll, Yields, pace, paced_from, role_at
+from Rattle.vector.specs.View use
+    Found, Writer, carried_of, len_of, loop_of, row_at, row_of, written_by
+from Rattle.vector.types use
+    roles-Role as Role, roles-Roles as Roles, roles-paced-Pace as Pace, turn-Turn as Turn
+from Rattle.vector_theory.specs.Guards use Gives
+from Rattle.vector_theory.specs.Lemmas.Guards use Gives-Into, gives_Whole, gives_so
+from Rattle.vector_theory.specs.Lemmas.Places.Going use Goes-add, Goes-carried, Goes-kept, Goes-same
 from RattleLemmas.Widths use w64
 from RattleLemmas.Words use truncate
-from native.Bits use bit_and-two-pow-sub-one, bit_xor-add-bit_and
-from native.Nat use mul-le-mul, mul-le-mul_right
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from native.Nat use add-zero, mul-add
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-cut_less : (s : Size) (x : ℕ) → truncate (size s) x ≤ truncate w64 x
-cut_less Size.S32 x = omega
-cut_less Size.S64 x = omega
+pub paced_word : (s from y n : ℕ)
+    → s % 2 ^ 64 ≡ from % 2 ^ 64
+    → (from + n * (y + 2 ^ 64)) % 2 ^ 64 ≡ (s + n * y) % 2 ^ 64
+paced_word s from y n same = let spread = mul-add n y (2 ^ 64) in omega
 
-times_less : (s : Size) (x y : ℕ)
-    → truncate w64 (bin BinOp.Mul (size s) (truncate (size s) x) (truncate (size s) y))
-      ≤ truncate w64 x * truncate w64 y
-unfolding bin
-times_less s x y =
-    let whole : truncate (size s) x * truncate (size s) y ≤ truncate w64 x * truncate w64 y =
-      mul-le-mul (cut_less s x) (cut_less s y) in
-    under s (truncate (size s) x * truncate (size s) y) _ whole
-  where
-    under : (s : Size) (p q : ℕ) → p ≤ q → truncate w64 (truncate (size s) p) ≤ q
-    under Size.S32 p q l = omega
-    under Size.S64 p q l = omega
-
-lacks : (s : Size) (x : ℕ)
-    → truncate w64 x ≤ 255
-    → truncate w64 (bin BinOp.Xor (size s) (truncate (size s) x) (truncate (size s) 255))
-        + truncate w64 x
-      ≡ 255
-unfolding bin
-lacks Size.S32 x l =
-    let y = x % 2 ^ 32 in
-    let low : bit_and y 255 ≡ y % 2 ^ 8 = bit_and-two-pow-sub-one 8 y in
-    omega (bit_xor-add-bit_and y 255)
-lacks Size.S64 x l =
-    let y = x % 2 ^ 64 in
-    let low : bit_and y 255 ≡ y % 2 ^ 8 = bit_and-two-pow-sub-one 8 y in
-    omega (bit_xor-add-bit_and y 255)
-
-sum_less : (s : Size) (x y : ℕ)
-    → truncate w64 (bin BinOp.Add (size s) (truncate (size s) x) (truncate (size s) y))
-      ≤ truncate w64 x + truncate w64 y
-unfolding bin
-sum_less Size.S32 x y = omega
-sum_less Size.S64 x y = omega
-
-pub multiplied : (f : Func) (t : Turn) (u : ℕ) (s : Size) (d : Reg) (a x y : Operand)
-    → u < len_of f t
-    → row_at f t u ≡ Inst.Bin BinOp.Mul s d x y
-    → Alike f t (Operand.Reg d) a
-    → Product f t a (record { x = x; y = y })
+pub starts_Gives : (f : Func) (t : Turn) (r : Roles) (o o' : Func) (held phi s per : Reg) (n : ℕ)
+    → PaceOf f t r n (Pace.Starts held phi per)
+    → Into o o' (Inst.Move s (Operand.Reg phi)) s
+    → Gives o o' (Yields f t r r o.nregs n (Role.Paced phi s per false))
 unfolding effect
-multiplied f t u s d a x y l is alike area m₀ F j v low upto =
-    rw (← alike area m₀ F j v low upto,
-        ← told d.id d.id _ _ (upto.rows u _ omega (Row-as f t u (Inst.Bin BinOp.Mul s d x y) l is)))
-      (times_less s _ _)
+starts_Gives f t r o o' held phi s per n ((low, carried, wrote), (reads, un)) into =
+    gives_so o.nregs o.nregs o o' _ _
+      (Gives-Into o o' (Inst.Move s (Operand.Reg phi)) s (λ area ρ. ρ phi.id) into λ area ρ m. refl)
+      (λ whole. omega)
+      λ whole area ρ ρ' below is g H N ρ₀ setting narrowed same d written.
+        let (d', at, wrote') = row_carries f t n phi low carried in
+        let same_d : d' ≡ d = some_same d' d (sym wrote' ∙ written) in
+        let tie : ρ₀ phi.id ≡ ρ phi.id =
+          setting.tied phi.id (Outer-carried f t n phi low carried) in
+        let from : paced_from ρ₀ phi per false ≡ ρ₀ phi.id = add-zero (ρ₀ phi.id) in
+        (rw (from, is, tie) refl,
+          below per.id (setting.outers per.id (reads, inl un))
+            ∙ sym (setting.tied per.id (reads, inl un)),
+          un,
+          rw (from, sym same_d)
+            (Goes-carried (loop_of f t) (Stepping f t g H area ρ₀) N area ρ₀ n (pace ρ₀ per) d' phi
+              at (inr (n, phi, s, per, false, carried, low, same, refl))))
 
-pub flipped : (f : Func) (t : Turn) (u : ℕ) (s : Size) (d : Reg) (a x : Operand)
-    → u < len_of f t
-    → row_at f t u ≡ Inst.Bin BinOp.Xor s d x (Operand.Imm 255)
-    → Alike f t (Operand.Reg d) a
-    → Rest f t a x
+pub starts_under : (f : Func) (t : Turn) (r : Roles) (o o' : Func) (held phi s per : Reg) (n : ℕ)
+    → Found f t
+    → PaceOf f t r n (Pace.Starts held phi per)
+    → (Whole o → UnderAll f r n o.nregs)
+    → Into o o' (Inst.Move s (Operand.Reg phi)) s
+    → Whole o'
+    → StartUnder o'.nregs (Role.Paced phi s per false)
+starts_under f t r o o' held phi s per n found pacing under into whole =
+    let (w, more) =
+      gives_Whole _ o o' _ (starts_Gives f t r o o' held phi s per n pacing into) whole in
+    ((into.1 whole).1,
+      omega ((under w).0, Outer-below f t per.id found (pacing.1.0, inl pacing.1.1)))
+
+one_more : (a b x y : ℕ)
+    → a % 2 ^ 64 ≡ (x + 0) % 2 ^ 64
+    → b ≡ y
+    → bin BinOp.Add w64 (truncate w64 a) (truncate w64 b) % 2 ^ 64 ≡ (x + (y + 2 ^ 64)) % 2 ^ 64
+unfolding bin
+one_more a b x y first second = omega
+
+pub moves_under : (f : Func) (t : Turn) (r : Roles) (m : ℕ) (phi start per : Reg) (n : ℕ)
+    → Found f t
+    → n < len_of f t
+    → PaceOf f t r n (Pace.Moves phi start per)
+    → UnderAll f r n m
+    → StartUnder m (Role.Paced phi start per false)
+moves_under f t r m phi start per n found low (d, a, role, inl at) under =
+    let plainly : carried_of (row_of f t n) ≡ Option.none = rw at refl in
+    role_start f t r n m a _ under (rw at at (row-Below f t found n low).0).0
+      (rw at at (Free-input f t n found low plainly)).0 role
+moves_under f t r m phi start per n found low (d, a, role, inr at) under =
+    let plainly : carried_of (row_of f t n) ≡ Option.none = rw at refl in
+    role_start f t r n m a _ under (rw at at (row-Below f t found n low).0).1.0
+      (rw at at (Free-input f t n found low plainly)).1.0 role
+
+pub moves_Gives : (f : Func) (t : Turn) (r : Roles) (o o' : Func) (phi start per q : Reg) (n : ℕ)
+    → n < len_of f t
+    → (Whole o → StartUnder o.nregs (Role.Paced phi start per false))
+    → PaceOf f t r n (Pace.Moves phi start per)
+    → Into o o' (Inst.Bin BinOp.Add Size.S64 q (Operand.Reg start) (Operand.Reg per)) q
+    → Gives o o' (Yields f t r r o.nregs n (Role.Paced phi q per true))
 unfolding effect
-flipped f t u s d a x l is alike area m₀ F j v low upto small =
-    let line = Inst.Bin BinOp.Xor s d x (Operand.Imm 255) in
-    rw (← alike area m₀ F j v low upto,
-        ← told d.id d.id _ _ (upto.rows u _ omega (Row-as f t u line l is)))
-      (lacks s _ small)
-
-blend : (x y w r m : ℕ) → x ≤ m → y ≤ m → r + w ≡ 255 → x * w + y * r ≤ 255 * m
-blend x y w r m p q whole =
-    let one : x * w ≤ m * w = mul-le-mul_right w p in
-    let two : y * r ≤ m * r = mul-le-mul_right r q in
-    let all : m * (r + w) ≡ m * 255 = rw whole refl in omega
-
-pub weighed : (b : Bounds) (f : Func) (t : Turn) (p q : Two) (x y w m : ℕ)
-    → Most (loop_of f t) (Small b) p.x x
-    → Most (loop_of f t) (Small b) q.x y
-    → Most (loop_of f t) (Small b) p.y w
-    → w ≤ 255
-    → x ≤ m
-    → y ≤ m
-    → Rest f t q.y p.y
-    → Mixed f t b p q (255 * m)
-weighed b f t p q x y w m X Y W byte one two rest area m₀ F j bytes up small =
-    let weight = W area m₀ F j bytes up small in
-    blend _ _ _ _ m (omega (X area m₀ F j bytes up small)) (omega (Y area m₀ F j bytes up small))
-      (rest area m₀ F j (len_of f t) omega (rows_ran _ area m₀ F j _ up) omega)
-
-pub summed : (b : Bounds) (f : Func) (t : Turn) (x y : Operand) (p q : Two) (n : ℕ)
-    → Product f t x p
-    → Product f t y q
-    → Mixed f t b p q n
-    → SumAtMost f t b x y n
-summed b f t x y p q n P Q mixed area m₀ F j bytes up small =
-    let ran = rows_ran _ area m₀ F j (len_of f t) up in
-    omega (P area m₀ F j (len_of f t) omega ran, Q area m₀ F j (len_of f t) omega ran,
-      mixed area m₀ F j bytes up small)
-
-pub sum_row :
-    (b : Bounds) (f : Func) (t : Turn) (u : ℕ) (s : Size) (d : Reg) (x y : Operand) (n : ℕ)
-    → u < len_of f t
-    → row_of f t u ≡ gives d (Inst.Bin BinOp.Add s d x y)
-    → SumAtMost f t b x y n
-    → RowMost b f t u n
-unfolding effect
-sum_row b f t u s d x y n l is most =
-    row_gives b f t u d (Inst.Bin BinOp.Add s d x y) n l is refl λ area m₀ F j bytes up small says.
-      let ρ = F (suc j) in
-      rw (← told d.id d.id _ (ρ d.id) says)
-        (omega (sum_less s (operand ρ x) (operand ρ y), most area m₀ F j bytes up small))
+moves_Gives f t r o o' phi start per q n low under (d, a, role, row) into =
+    let lines =
+      Gives-Into o o' (Inst.Bin BinOp.Add Size.S64 q (Operand.Reg start) (Operand.Reg per)) q
+        (λ area ρ. bin BinOp.Add w64 (truncate w64 (ρ start.id)) (truncate w64 (ρ per.id))) into
+        λ area ρ m. refl in
+    gives_so o.nregs o.nregs o o' _ _ lines (λ whole. omega)
+      λ whole area ρ ρ' below is g H N ρ₀ setting narrowed same d' written.
+        let S = Stepping f t g H area ρ₀ in
+        let L = loop_of f t in
+        let x = Role.Paced phi start per false in
+        let kept = below per.id (under (gives_Whole _ o o' _ lines whole).0).1 in
+        let from = paced_from ρ₀ phi per false in
+        let next = paced_from ρ₀ phi per true in
+        elim row [
+          | inl at ↦
+              let plainly : carried_of (row_of f t n) ≡ Option.none = rw at refl in
+              let free = rw at at (Free-input f t n setting.found low plainly) in
+              let same_d : d ≡ d' = some_same d d' (sym (ap written_by at) ∙ written) in
+              let h =
+                Holds-role f t S N area ρ₀ r n o.nregs ρ a x setting free.0
+                  (Reads-first f t n a [ Operand.Reg per ] low (ap inputs at)) role in
+              (rw is (one_more _ _ _ _ h.0 h.1), kept ∙ h.1, h.2,
+                rw (sym same_d) (
+                  Goes-same L S N area ρ₀ (suc n) (from + ρ₀ per.id) next (pace ρ₀ per + 0)
+                    (pace ρ₀ per) (Operand.Reg d) omega omega
+                    (Goes-add L S N area ρ₀ n n from (ρ₀ per.id) (pace ρ₀ per) 0 d a
+                      (Operand.Reg per) (Row-as f t n _ low at) omega h.3
+                      (Goes-kept L S N area ρ₀ n per h.2))))
+          | inr at ↦
+              let plainly : carried_of (row_of f t n) ≡ Option.none = rw at refl in
+              let free = rw at at (Free-input f t n setting.found low plainly) in
+              let same_d : d ≡ d' = some_same d d' (sym (ap written_by at) ∙ written) in
+              let h =
+                Holds-role f t S N area ρ₀ r n o.nregs ρ a x setting free.1.0
+                  (Reads-second f t n (Operand.Reg per) a [] low (ap inputs at)) role in
+              (rw is (one_more _ _ _ _ h.0 h.1), kept ∙ h.1, h.2,
+                rw (sym same_d) (
+                  Goes-same L S N area ρ₀ (suc n) (ρ₀ per.id + from) next (0 + pace ρ₀ per)
+                    (pace ρ₀ per) (Operand.Reg d) omega omega
+                    (Goes-add L S N area ρ₀ n n (ρ₀ per.id) from 0 (pace ρ₀ per) d (Operand.Reg per)
+                      a (Row-as f t n _ low at) omega (Goes-kept L S N area ρ₀ n per h.2) h.3)))
+        ]

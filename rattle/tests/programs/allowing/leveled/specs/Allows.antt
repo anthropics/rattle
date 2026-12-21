@@ -1,12 +1,6 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
-  ("", allocations),
-]
+mod specs {𝓁} where
+pub mod Allows
+pub from Rattle.std.specs use MayLock

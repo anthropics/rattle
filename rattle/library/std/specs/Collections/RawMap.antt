@@ -1,142 +1,173 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- All that a hash map needs of its table. No client needs these definitions.
---
--- The table defines these words, and nothing above it looks inside them:
---   entries     what it holds, in the order of iteration
---   room        how many more it takes before it has to grow
---   IsUsed      a slot has an entry
---   index_of    which of the entries that is
---   ahead       the entries that a walk has yet to pass, when it is at a slot; at 0, all of them
---   Holds       a slot has this entry
---   Leads       a search for a hash tries a slot
---
--- Adding or removing an entry may move all the others.
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Traits.Hash use IsFunction
-from Rattle.core.specs.Traits.Iterator.Counted use firsts
-pub from Rattle.std.specs.Collections.HashTable.Layout use
-    Holds, IsUsed, Leads, Raw, ahead, entries, index_of, room
-from Rattle.std.specs.Collections.Hashed use IsMap, Map, lookup
-from Rattle.std.specs.Collections.Hashed.Visiting use Extracting, Progress
+-- The words of a `RawMap`'s contracts. The public types' proofs know the tree only by these, and no public contract
+-- cites them.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
+from Rattle.core.specs.Sequences.Slice use HasAt, between
+from Rattle.core.specs.Sequences.Slice.Bound use Bound
+from Rattle.core.specs.Traits.Cmp use Equal, Greater, IsTotalOrder, Less, Ordering
+from Rattle.std.specs.Collections.BTree use BelongsAt, altered, keys, lookup, lookup_key, put
+from Rattle.std.specs.Collections.Entries use Occupied
+from Rattle.std.specs.Collections.Extracting use Extracting, Finds, TakesFrom, Tester
+from Rattle.std.specs.Collections.Focus use Focus
+from Rattle.std.specs.Collections.KeyRanges use below, end_in
 from RattleOwnership.References use MutValue, RefValue
 from native.List use length, set
-from std.Bool use Bool, false, true
-from std.List use Permᴰ, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
+pub from Rattle.std.specs.Collections.Nodes.Raw use IsAt, IsValid, RawMap, index_at, place
+
+-- A closure says how some key compares with each of a map's, and has the laws that a search needs.
+pub record Searches {ℓ} {K : Type 0} (gives : RefValue K → Ordering → Type ℓ) (cmp : K → K → Ordering)
+    (query : K → Ordering) : Type ℓ where
+  pub answers : (key : RefValue K) (answer : Ordering) → gives key answer → answer ≡ query key.now
+  pub total : IsTotalOrder cmp
+  pub guides : (x y : K) → query x ≢ Greater → cmp x y ≡ Less → query y ≡ Less
+
+pub data Place : Type 0 where
+  at_end : (is_first : Bool) → Place
+  at_position : ℕ → Place
 
 mod _ {K V : Type 0} where
-  abbrev pub size : Raw K V → ℕ
-  size raw = length (entries raw)
+  abbrev pub KeepsValid : (old new : RawMap K V) → Type 0
+  KeepsValid old new = (cmp : K → K → Ordering) → IsValid cmp old → IsValid cmp new
 
-  abbrev pub IsEmpty : Raw K V → Type 0
-  IsEmpty raw = (entries raw ≡ []) × ((slot : ℕ) (entry : K × V) → Holds raw slot entry → ⊥)
+  abbrev pub Alters :
+      (cmp : K → K → Ordering) (old new : RawMap K V) (query : K → Ordering)
+      (added : Option (K × V)) (value : Option V)
+      → Type 0
+  Alters cmp old new query added value =
+      (IsValid cmp old × IsValid cmp new) × (new.entries ≡ altered query added value old.entries)
 
-  abbrev pub HasEntry : Raw K V → (slot : ℕ) → K × V → Type 0
-  HasEntry raw slot = HasAt (entries raw) (index_of raw slot)
+  abbrev pub Lends : (cmp : K → K → Ordering) (old new : RawMap K V) (query : K → Ordering)
+      → Option (MutValue V)
+      → Type 0
+  Lends cmp old new query none = (lookup query old.entries ≡ none) × IsValid cmp new × (new.entries ≡ old.entries)
+  Lends cmp old new query (some value) =
+      (lookup query old.entries ≡ some value.old) × Alters cmp old new query none (some value.new)
 
-  abbrev pub borrowed : MutValue (Raw K V) → MutValue (Map K V)
-  borrowed raw = record { old = entries raw.old; new = entries raw.new }
+  abbrev pub IsLookup : (query : K → Ordering) → List (K × V) → Option (RefValue K × RefValue V) → Type 0
+  IsLookup query list none = lookup query list ≡ none
+  IsLookup query list (some it) = (lookup_key query list ≡ some it.0.now) × (lookup query list ≡ some it.1.now)
 
-  abbrev pub progress : {F : Type 0} → Raw K V → (slot : ℕ) (test : F) → Progress K V F
-  progress raw slot test = record { map = entries raw; rest = ahead raw slot; test = test }
+  -- What a public contract sees of a loan.
+  abbrev pub lent : MutValue (RawMap K V) → MutValue (List (K × V))
+  lent map = record { old = map.old.entries; new = map.new.entries }
+
+  -- ---- A position that names an entry
+
+  abbrev pub NamesEntry : RawMap K V → (position : ℕ) → Type 0
+  NamesEntry map position = IsAt map position (index_at map position)
+
+  abbrev pub NamesNone : RawMap K V → (position : ℕ) → Type 0
+  NamesNone map position = (index : ℕ) → ¬ (IsAt map position index)
+
+  -- ---- One that stands for a gap
+
+  -- A key that is absent can be inserted there.
+  abbrev pub IsGap : (query : K → Ordering) → RawMap K V → (position : ℕ) → Type 0
+  IsGap query map position = BelongsAt query map.entries (map.rank position)
+
+  abbrev pub IsBoundary : (query : K → Ordering) → RawMap K V → (position : ℕ) → Type 0
+  IsBoundary query map position = IsGap query map position × (place map position ≡ length (below query map.entries))
+
+  abbrev pub within : RawMap K V → (start end : ℕ) → List (K × V)
+  within map start end = between map.entries (place map start) (place map end)
+
+  -- Only values have changed.
+  pub record KeepsKeys (old new : RawMap K V) : Type 0 where
+    pub valid : KeepsValid old new
+    pub same_keys : keys new.entries ≡ keys old.entries
+
+  -- ---- An entry that is held
+
+  abbrev pub IsHeldAt : (old new : List (K × V)) (index : ℕ) → RefValue K × MutValue V → Type 0
+  IsHeldAt old new index it = HasAt old index (it.0.now, it.1.old) × (new ≡ set old index (it.0.now, it.1.new))
+
+  abbrev pub HoldsAt : (old new : RawMap K V) (position : ℕ) → Option (RefValue K × MutValue V) → Type 0
+  HoldsAt old new position result =
+      (index : ℕ) → IsAt old position index
+      → (it : RefValue K × MutValue V)
+        × (result ≡ some it) × IsAt new position index × IsHeldAt old.entries new.entries index it
+
+  abbrev pub Locates :
+      (query : K → Ordering) (old new : RawMap K V) (position : ℕ) → Option (RefValue K × MutValue V) → Type 0
+  Locates query old new position none = IsGap query old position × (new ≡ old)
+  Locates query old new position (some it) =
+      (index : ℕ) × IsAt new position index × IsHeldAt old.entries new.entries index it × (query it.0.now ≡ Equal)
+
+  abbrev pub end_of : RawMap K V → (is_first : Bool) → ℕ
+  end_of map is_first = cond is_first 0 (length map.entries - 1)
+
+  abbrev pub HoldsEnd : (old new : RawMap K V) (is_first : Bool) → Option (RefValue K × MutValue V) → Type 0
+  HoldsEnd old new _ none = (length old.entries ≡ 0) × (new ≡ old)
+  HoldsEnd old new is_first (some it) = IsHeldAt old.entries new.entries (end_of old is_first) it
+
+  abbrev pub index_of : RawMap K V → Place → ℕ
+  index_of map (at_end is_first) = end_of map is_first
+  index_of map (at_position position) = index_at map position
+
+  abbrev pub IsPlace : RawMap K V → Place → Type 0
+  IsPlace map (at_end _) = 0 < length map.entries
+  IsPlace map (at_position position) = NamesEntry map position
+
+  abbrev pub IsNowhere : RawMap K V → Place → Type 0
+  IsNowhere map spot = ¬ (IsPlace map spot)
+
+  abbrev pub IsFocusedAt : Focus (RawMap K V) K V → Place → Type 0
+  IsFocusedAt it spot = HasAt it.whole.old.entries (index_of it.whole.old spot) (it.key, it.value.new)
+
+  abbrev pub occupied_at : Focus (RawMap K V) K V → Place → Occupied K V
+  occupied_at it spot =
+      let index = index_of it.whole.old spot in
+      record {
+        map = record { old = set it.whole.old.entries index (it.key, it.value.old); new = it.whole.new.entries };
+        index = index;
+      }
+
+  -- ---- Extracting
+
+  abbrev pub IsEnd :
+      {Range : Type 0} (cmp : K → K → Ordering) (ends_at : Range → Bound K → Type 0) → Range → RawMap K V → ℕ → Type 0
+  IsEnd cmp ends_at range map gap = (end : Bound K) × ends_at range end × (place map gap ≡ end_in cmp map.entries end)
 
   abbrev pub extracting :
-      {F : Type 0} → MutValue (Raw K V) → (slot : ℕ) (test : F) → Extracting K V F
-  extracting raw slot test = record { now = progress raw.old slot test; new = entries raw.new }
+      {Range Test : Type 0} (now final : RawMap K V) (start end : ℕ) → Range → Test → Extracting K V Range Test
+  extracting now final start end range test = record {
+    map = record { old = now.entries; new = final.entries };
+    start = place now start;
+    end = place now end;
+    range = range;
+    test = test;
+  }
 
-  -- ---- Hashes
+mod _ {ℓ} {Test K V : Type 0} (gives : Tester {ℓ} Test K V) where
+  -- From the start on, entries fail until one may pass. The lists are what is then before that one, and after it.
+  pub record Tested (old front later : List (K × V)) (start : ℕ) (test : Test) (passed : Option (K × V))
+    (after : Test) :
+      Type ℓ where
+    pub before : List (K × V)
+    pub tested : List (K × V)
+    pub kept : List (K × V)
+    pub parts : (old ≡ before ++ (tested ++ later)) × (front ≡ before ++ kept) × (length before ≡ start)
+    pub finds : Finds gives test tested kept passed [] after
 
-  -- A search finds each entry by a number that its key may hash to.
-  pub record IsHashed {κ} (hash : K → ℕ → Type κ) (raw : Raw K V) : Type κ where
-    pub each : (slot : ℕ) (entry : K × V)
-        → Holds raw slot entry
-        → (number : ℕ) × hash entry.0 number × Leads raw number slot
+  -- The tests stop at this index, and an entry that passes is still there.
+  abbrev pub Tests : (old new : List (K × V)) (start index : ℕ) → Test → Option (K × V) → (after : Test) → Type ℓ
+  Tests old new start index test passed after =
+      (front : List (K × V)) × (later : List (K × V))
+      × Tested old front later start test passed after × (new ≡ front ++ put passed later) × (length front ≡ index)
 
-  -- The key was there before, and whatever led to it still does.
-  abbrev pub IsStillFound : (old new : Raw K V) (slot : ℕ) → K → Type 0
-  IsStillFound old new slot key =
-      (from : ℕ) × (entry : K × V) × Holds old from entry
-      × (entry.0 ≡ key)
-      × ((number : ℕ) → Leads old number from → Leads new number slot)
-
-  pub record KeepsHashes (old new : Raw K V) : Type 0 where
-    pub each : (slot : ℕ) (entry : K × V) → Holds new slot entry → IsStillFound old new slot entry.0
-
-  -- ---- Changes
-
-  pub record KeepsKeys (old new : Raw K V) : Type 0 where
-    pub keys : firsts (entries new) ≡ firsts (entries old)
-    pub hashes : KeepsHashes old new
-
-  pub record Puts (number : ℕ) (entry : K × V) (slot : ℕ) (old new : Raw K V) : Type 0 where
-    pub is_at : HasEntry new slot entry
-    pub moves : Permᴰ (entry ∷ entries old) (entries new)
-    pub hashes : (other : ℕ) (own : K × V)
-        → Holds new other own
-        → ((entry ≡ own) × Leads new number other) ⊎ IsStillFound old new other own.0
-
-  pub record Takes (slot : ℕ) (entry : K × V) (old new : Raw K V) : Type 0 where
-    pub was_at : HasEntry old slot entry
-    pub moves : Permᴰ (entries old) (entry ∷ entries new)
-    pub hashes : KeepsHashes old new
-
-  pub record Writes (slot : ℕ) (before after : K × V) (old new : Raw K V) : Type 0 where
-    pub was_at : HasEntry old slot before
-    pub sets : entries new ≡ set (entries old) (index_of old slot) after
-    pub is_used : IsUsed new slot
-    pub stays : index_of new slot ≡ index_of old slot
-    pub leads : (number other : ℕ) → Leads old number other → Leads new number other
-    pub holds : (other : ℕ) (own : K × V)
-        → Holds new other own
-        → ((after ≡ own) × Holds old other before) ⊎ Holds old other own
-
-  pub record Rehashes {κ} (hash : K → ℕ → Type κ) (old new : Raw K V) : Type κ where
-    pub moves : Permᴰ (entries old) (entries new)
-    pub hashes : IsHashed hash old → IsHashed hash new
-
-  -- ---- Keys with laws
-
-  mod _ (eq : K → K → Bool) (hash : K → ℕ → Type 0) where
-    pub record IsValid (raw : Raw K V) : Type 0 where
-      pub is_map : IsMap eq hash (entries raw)
-      pub is_hashed : IsHashed hash raw
-
-    abbrev pub IsKept : Raw K V → Type 0
-    IsKept raw = IsFunction hash → IsValid raw
-
-    abbrev pub IsNew : Raw K V → (key : K) (number : ℕ) → Type 0
-    IsNew raw key number =
-        hash key number × (IsFunction hash → lookup (entries raw) (eq key) ≡ none)
-
--- ---- Keys without laws, which closures test and hash
-
--- A borrowed table with a slot, or with a key and its hash.
-abbrev pub Occupied : (K V : Type 0) → Type 0
-Occupied K V = MutValue (Raw K V) × ℕ
-
-abbrev pub Vacant : (K V : Type 0) → Type 0
-Vacant K V = MutValue (Raw K V) × K × ℕ
-
-mod _ {κ} {K V : Type 0} (gives : RefValue K → Bool → Type κ) where
-  abbrev pub Finds : Raw K V → (slot : ℕ) → K × V → Type κ
-  Finds raw slot entry = HasEntry raw slot entry × gives (record { now = entry.0 }) true
-
-  -- Each key with this number fails the test, by whichever function the table is hashed.
-  pub record Misses (raw : Raw K V) (number : ℕ) : Type κ where
-    pub each : (hash : K → ℕ)
-        → IsHashed (λ key it. it ≡ hash key) raw
-        → (index : ℕ) (entry : K × V)
-        → HasAt (entries raw) index entry
-        → hash entry.0 ≡ number
-        → gives (record { now = entry.0 }) false
-
-  abbrev pub IsEntry :
-      (hash : K → ℕ → Type κ) (key : K) → MutValue (Raw K V) → Occupied K V ⊎ Vacant K V → Type κ
-  IsEntry _ _ raw (inl it) = (it.0 ≡ raw) × (entry : K × V) × Finds raw.old it.1 entry
-  IsEntry hash key raw (inr it) =
-      (it.0.new ≡ raw.new) × (it.1 ≡ key) × hash key it.2 × Misses raw.old it.2 × Rehashes hash raw.old it.0.old
+  -- It takes an entry from between two gaps, and gives those of the entries left to test, unless they are closed.
+  pub record Removes (old new : RawMap K V) (gaps rest : ℕ × ℕ) (test : Test) (taken : Option (K × V)) (after : Test) :
+      Type ℓ where
+    pub failures : ℕ
+    pub takes : TakesFrom gives old.entries new.entries (place old gaps.0) (place old gaps.1) failures test taken after
+    pub counts : new.len ≡ length new.entries
+    pub ends : taken ≡ none → (rest.0 ≡ rest.1) × (place new rest.1 ≡ place old gaps.1)
+    pub goes_on : rest.0 < rest.1
+        → (place new rest.0 ≡ place old gaps.0 + failures) × (place new rest.1 + 1 ≡ place old gaps.1)

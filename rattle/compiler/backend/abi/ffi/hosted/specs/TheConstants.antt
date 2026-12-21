@@ -1,51 +1,141 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.hosted.types use
-    elf-EM_X86_64, elf-ET_DYN, elf-ET_EXEC, elf-ET_REL, elf-HEADER_BYTES, elf-MAGIC, elf-MAX_COUNT,
-    elf-PAGE_BYTES, elf-PT_LOAD, elf-PT_PHDR, elf-SECTION_BYTES, elf-SEGMENT_BYTES, elf-SHT_NOBITS,
-    elf-SHT_PROGBITS, elf-SHT_RELA, elf-SHT_STRTAB, elf-SHT_SYMTAB, elf-STB_GLOBAL,
-    elf-SYMBOL_BYTES, image-PF_R, table-CONSTRUCTORS, table-DISTANCE_ADDEND, table-EXPORT,
-    table-IMPORT, table-JUMP, table-RELOCATION_BYTES, table-R_X86_64_64, table-R_X86_64_GOTPCREL,
-    table-SHF_ALLOC_EXECINSTR, table-SHF_WRITE_ALLOC, table-SHT_INIT_ARRAY, table-STRINGS,
-    table-STT_FUNC, table-STT_SECTION, table-SYMBOLS, table-TABLE, table-TABLE_SYMBOL
+//! The names that a program and its image know each other by.
 
-abbrev pub enter-LOCALS : ℕ
-enter-LOCALS = 0
+use base::{ItemId, Name};
+use object::{Batch, Declaration, Object, Symbol};
+use std::collections::BTreeSet;
 
-abbrev pub enter-STACK : ℕ
-enter-STACK = 8
+/// What the hosted runtime calls.
+pub const LIBC: [&str; 8] = [
+    "exit",
+    "mprotect",
+    "pthread_create",
+    "pthread_detach",
+    "pthread_getspecific",
+    "pthread_key_create",
+    "pthread_self",
+    "pthread_setspecific",
+];
 
-abbrev pub enter-SPARE : ℕ
-enter-SPARE = 16
+#[derive(Debug, Drop)]
+pub enum ExportError {
+    Repeated(Name),
+    /// The runtime needs this name.
+    Reserved(Name),
+}
 
-abbrev pub enter-MAPPED : ℕ
-enter-MAPPED = 24
+/// What some objects import and export.
+#[derive(Drop)]
+pub struct Boundary {
+    pub(crate) imports: Vec<Name>,
+    /// Each comes with the function that C enters it by.
+    pub(crate) exports: Vec<(Name, ItemId)>,
+    /// A library has none.
+    main: Option<ItemId>,
+    /// The C function that drops a thread's locals, if the objects have it.
+    pub(crate) destroy_all: Option<ItemId>,
+}
 
-abbrev pub enter-OWN_STACK : ℕ
-enter-OWN_STACK = 32
+impl Boundary {
+    pub fn of(objects: &[Object], main_crate: &str) -> Result<Boundary, ExportError> {
+        let exports = adapters::exports(objects);
+        let main = ItemId::root(main_crate).child("main");
 
-abbrev pub enter-OPEN : ℕ
-enter-OPEN = 40
+        let is_library = !exports.is_empty() && !defines(objects, main);
+        let boundary = Boundary {
+            imports: adapters::imported_names(objects),
+            exports,
+            main: if is_library { None } else { Some(main) },
+            destroy_all: adapters::thread_end(objects),
+        };
+        boundary.check_exports()?;
+        Ok(boundary)
+    }
 
-abbrev pub enter-PUSHED_BYTES : ℕ
-enter-PUSHED_BYTES = 64
+    /// The boundary of a program that foreign code never calls.
+    pub fn importing(imports: Vec<Name>, main: ItemId) -> Boundary {
+        Boundary {
+            imports,
+            exports: Vec::new(),
+            main: Some(main),
+            destroy_all: None,
+        }
+    }
 
-abbrev pub enter-RECORD_PAGE : ℕ
-enter-RECORD_PAGE = 4096
+    /// Whether foreign code has the `main`.
+    pub fn is_library(&self) -> bool {
+        self.main.is_none()
+    }
 
-abbrev pub enter-PUSHED : ℕ
-enter-PUSHED = 1
+    /// The functions that are called from outside the objects.
+    pub fn roots(&self) -> Vec<ItemId> {
+        let mut roots = Vec::new();
+        if let Some(main) = self.main {
+            roots.push(main);
+        }
+        for (_, entry) in &self.exports {
+            roots.push(*entry);
+        }
+        if let Some(destroy_all) = self.destroy_all {
+            roots.push(destroy_all);
+        }
+        roots
+    }
 
-abbrev pub enter-STACK_ARGUMENTS : ℕ
-enter-STACK_ARGUMENTS = 192
+    pub(crate) fn declare_roots(&self, objects: &[Object]) -> Vec<Declaration> {
+        find_functions(objects, &self.roots())
+    }
 
-abbrev pub routines-GUARD : ℕ
-routines-GUARD = 1048576
+    fn check_exports(&self) -> Result<(), ExportError> {
+        let mut seen = BTreeSet::new();
+        for (name, _) in &self.exports {
+            if self.is_reserved(name.as_str()) {
+                return Err(ExportError::Reserved(name.clone()));
+            }
+            if !seen.insert(name.as_str()) {
+                return Err(ExportError::Repeated(name.clone()));
+            }
+        }
+        Ok(())
+    }
 
-abbrev pub routines-PROT_NONE : ℕ
-routines-PROT_NONE = 0
+    fn is_reserved(&self, name: &str) -> bool {
+        for function in LIBC {
+            if name == function {
+                return true;
+            }
+        }
+        name == "main" && !self.is_library()
+    }
+}
 
-abbrev pub routines-FRAME_BYTES : ℕ
-routines-FRAME_BYTES = 56
+fn defines(objects: &[Object], id: ItemId) -> bool {
+    !find_functions(objects, &[id]).is_empty()
+}
+
+fn find_functions(objects: &[Object], ids: &[ItemId]) -> Vec<Declaration> {
+    let mut wanted = BTreeSet::new();
+    for id in ids {
+        wanted.insert(id.to_bits());
+    }
+
+    let mut found = Vec::new();
+    for object in objects {
+        find_in(object.batches(), &wanted, &mut found);
+    }
+    found
+}
+
+fn find_in(batches: &[Batch], wanted: &BTreeSet<u64>, found: &mut Vec<Declaration>) {
+    for batch in batches {
+        for definition in batch.definitions() {
+            if let Symbol::Function(id) = definition.symbol()
+                && wanted.contains(&id.to_bits())
+            {
+                found.push(definition.declaration().clone());
+            }
+        }
+    }
+}

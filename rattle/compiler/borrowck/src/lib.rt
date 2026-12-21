@@ -1,407 +1,658 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The borrow checker: moves, mutability, loans and lifetimes, for one function at a time.
+//! Checks that nothing disturbs a place while it is borrowed.
 //!
-//! `README.md` has the design.
+//! A loan is alive where an origin that it flows to is live. It is out from its borrow on, for as long
+//! as it stays alive and its path still leads to what was borrowed.
 
-#![targets("x86_64-linux")]
-#![total(derives)]
-#![never_panics]
+pub mod escapes;
+pub mod liveness;
+pub mod paths;
+mod threats;
+mod wide;
 
-mod closures;
-mod context;
-mod error;
-mod facts;
-mod families;
-mod ids;
-mod impls;
-mod loans;
-mod moves;
-mod origins;
-mod range;
-mod regions;
-mod rules;
-mod signature;
-mod solution;
-mod tables;
-mod walk;
-mod witnesses;
+ghost { from Rattle.borrowck.specs.Ids.Body use AreOf, body_of };
+ghost {
+  from Rattle.borrowck.specs.Ids.Facts use
+    HasPlace, HasStep, IsAccess, IsControl, IsLoan, IsSearch, IsStep
+};
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows };
+ghost { from Rattle.borrowck.specs.Ids.Walk use Agree };
+ghost { from RattleLemmas.Options use IfSome };
 
-ghost { from Rattle.body.specs.Ranges use CanStart, IsInRange };
-ghost { from Rattle.borrowck.specs.Faults use IsRefused, KeepsFault, ListsIf };
-ghost { from Rattle.borrowck.specs.Ids.Body use AreOf, IsByPoint, body_of };
-ghost { from Rattle.borrowck.specs.Ids.Closures use InheritsFrom };
-ghost { from Rattle.borrowck.specs.Ids.Rows use StartBelow };
-ghost { from Rattle.borrowck.specs.Ids.Walk use IsWalk, IsWalkOf };
-ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use Serves };
-ghost { from Rattle.known.specs.Bodies use AreReady };
-ghost { from Rattle.known.specs.Passing use Passed as Passed_ };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Results use IfErr, IfOk, IsErr, OnOk };
+use crate::context::Context;
+use crate::facts::Facts;
+use crate::facts::graph::{Access, Action, Control, Step};
+use crate::facts::places::Projection;
+use crate::ids::{LoanId, LocalId, OriginId, PlaceId, StepId, key};
+use crate::loans::liveness::{Liveness, StepSet};
+use crate::loans::paths::{Flows, alive_by_path};
+use crate::loans::threats::Threats;
+use crate::loans::wide::Wide;
+use crate::origins::Holder;
+use crate::range::IdRange;
+use crate::regions::unheld::Unheld;
+use crate::tables::Tables;
+use crate::tables::table::Table;
+use crate::{Error, LoanKind, Use};
+use base::{Id, Span};
+use limits::{CONFLICTS_TO_REPORT, ORIGINS_TO_SHARE_A_SEARCH, STEPS_TO_LIST_THREATS};
 
-use crate::families::members::limits_of;
-use crate::families::projections::decide_projections;
-pub use crate::signature::promised::check_returned_outlives;
-pub use crate::signature::returned::RealTypes;
-use crate::signature::returned::is_open;
-use crate::signature::unmet_bounds;
-use crate::witnesses::promises::read_promises;
-use base::{Diagnostics, Id, ItemId, ItemIndex, Span};
-use body::{Function, Ranged};
-use closures::{ClosureBounds, Order, PassedBounds, as_listed};
-use context::{Context, Known};
-pub use error::{Error, LoanKind, Subject, Use};
-pub use impls::{copies_fields, witnesses_fit_self};
-use known::{Admitted, Listing, admit, are_in_range};
-use loans::Loans;
-use moves::Moves;
-use regions::nth;
-use signature::lifetime_of;
-pub use solution::{Atom, LocalLifetime, Moment, Origin, Solution, Solved};
-use types::{Item, Lifetime, Tested};
-use walk::Walk;
-
-/// Like [`Scratch::check`], with a solution for each body if there is no error. Each has its body's
-/// position, and a closure's comes before its maker's.
-pub fn solve_item(
-    tested: &mut Tested<'_>,
-    local: &[Item],
-    bodies: &[(ItemId, &Function)],
-) -> Result<Vec<(usize, Solution)>, Diagnostics<Error>>
-    ensures some { IfErr result λ errors. 0 < length errors }
-    ensures positions { IfOk result λ it. StartBelow it (length bodies.now) }
-    ensures in_range { OnOk result (All (λ it. IsInRange it.1.now) bodies.now) }
-{
-    Scratch::new().solve(tested, local, bodies)
+#[derive(Clone, Copy)]
+pub struct Loan {
+    pub kind: LoanKind,
+    pub place: PlaceId,
+    pub local: LocalId,
+    pub origin: OriginId,
+    pub issued: StepId,
 }
 
-fn only(error: Error) -> Diagnostics<Error>
-    ensures { 0 < length result }
-{
-    let mut diagnostics = Diagnostics::new();
-    diagnostics.report(Span::new(0, 0), error);
-    diagnostics
-}
-
-/// Keeps its memory from one function to the next, and nothing else.
 #[derive(Drop)]
-pub struct Scratch {
-    walk: Walk,
-    moves: Moves,
-    loans: Loans,
-    errors: Vec<(Span, Error)>,
+pub struct Loans {
+    liveness: Liveness,
+    /// Those that had to be followed path by path.
+    pub by_path: Vec<LoanId>,
+    /// Made for the first of those.
+    flows: Option<Flows>,
 
-    wants_solutions: bool,
+    /// The current loan is alive at each step of these, or everywhere if the caller gets it.
+    alive: Vec<StepSet>,
+    /// Which of those had the step that was last looked up, or 0. The next lookup starts there.
+    last_alive: usize,
+    reaches_caller: bool,
+    wide: Wide,
+    threats: Threats,
+
+    /// The last search that came to each label. A loan has three searches, which count from 1.
+    visitors: Table<key::Label, u64>,
+
+    pending: Table<key::Row, StepId>,
 }
 
-impl Scratch {
-    pub fn new() -> Self {
-        Scratch {
-            walk: Walk::new(),
-            moves: Moves::new(),
-            loans: Loans::new(),
-            errors: Vec::new(),
-            wants_solutions: false,
+/// Those that are written after `first` and before `end`.
+#[inline]
+fn steps_after(first: StepId, end: StepId) -> IdRange<key::Step>
+    ensures { result.end ≡ end }
+{
+    if first.index() < end.index() {
+        IdRange::new(Id::new(first.index() + 1), end)
+    } else {
+        IdRange::new(end, end)
+    }
+}
+
+/// Whether the loan stays in one local, which is moved before any jump or other access to the
+/// lender. Most loans are like that.
+#[inline]
+fn is_brief(facts: &Facts, tables: &Tables, loan: Loan) -> bool
+    requires agree { Agree facts.now tables.now }
+    requires loan { IsLoan facts.now loan }
+{
+    let (Holder::Local { local, .. }, None) = (
+        tables.holder(loan.origin),
+        tables.last_flow_from(loan.origin),
+    ) else {
+        return false;
+    };
+
+    let mut steps = steps_after(loan.issued, facts.next_step());
+    while let Some(at) = steps.pop_front() {
+        let Step {
+            mut accesses,
+            control,
+            ..
+        } = facts.step(at);
+        match control {
+            Control::Next | Control::Define(_) => {}
+            Control::Leave { outermost } if outermost.index() > loan.local.index() => {}
+            _ => return false,
         }
-    }
 
-    /// Call this before it serves other items.
-    pub fn forget_items(&mut self) {
-        self.walk.relations.promising = ItemIndex::new();
-    }
-
-    /// Each entry starts with this, so that nothing is left of an earlier one.
-    fn forgive(&mut self)
-        ensures { self.new.walk.relations.tables.refused ≡ 0 }
-    {
-        self.walk.relations.tables.forgive();
-        self.walk.relations.limits.clear();
-        self.walk.relations.unheld.is_tracked = false;
-        self.errors.clear();
-    }
-
-    fn report_fault(&self, out: &mut Diagnostics<Error>)
-        ensures { ListsIf self.now.walk.relations.tables out.new }
-    {
-        if let Err(fault) = self.walk.relations.tables.fault() {
-            out.report(Span::new(0, 0), fault);
-        }
-    }
-
-    /// Checks all the bodies that one function becomes. Its own is first, and `local` has the items
-    /// that its closures add.
-    pub fn check(
-        &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        bodies: &[(ItemId, &Function)],
-    ) -> Diagnostics<Error>
-        ensures { ListsIf self.new.walk.relations.tables result }
-    {
-        self.check_with(tested, local, bodies, &mut Vec::new())
-    }
-
-    fn check_with(
-        &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        bodies: &[(ItemId, &Function)],
-        solutions: &mut Vec<(usize, Solution)>,
-    ) -> Diagnostics<Error>
-        requires { StartBelow solutions.old (length bodies.now) }
-        ensures lists { ListsIf self.new.walk.relations.tables result }
-        ensures positions { StartBelow solutions.new (length bodies.now) }
-        ensures in_range { result ≡ [] → All (λ it. IsInRange it.1.now) bodies.now }
-    {
-        self.forgive();
-        if !are_in_range(bodies) {
-            return only(Error::IllFormed);
-        }
-        let mut listing = Listing::new();
-        let Some(admitted) = admit(tested, &mut listing, local, bodies, &[]) else {
-            return only(Error::IllFormed);
-        };
-        self.check_tested(&admitted, solutions)
-    }
-
-    /// Like [`Self::check`], for bodies that have been tested.
-    pub fn check_admitted(&mut self, admitted: &Admitted<'_>) -> Diagnostics<Error>
-        requires { Passed_ admitted.now }
-        ensures { ListsIf self.new.walk.relations.tables result }
-    {
-        self.forgive();
-        self.check_tested(admitted, &mut Vec::new())
-    }
-
-    fn check_tested(
-        &mut self,
-        admitted: &Admitted<'_>,
-        solutions: &mut Vec<(usize, Solution)>,
-    ) -> Diagnostics<Error>
-        requires passed { Passed_ admitted.now }
-        requires positions { StartBelow solutions.old (length admitted.now.bodies) }
-        ensures lists { ListsIf self.new.walk.relations.tables result }
-        ensures positions { StartBelow solutions.new (length admitted.now.bodies) }
-    {
-        let (known, bodies, inherited) = admitted.parts();
-        self.walk.relations.limits = limits_of(known.items(), bodies);
-        let mut diagnostics = self.check_all(known, bodies, inherited, solutions);
-
-        // A proof needs all of a type's lifetimes to last as long as it does, so that is tried first.
-        if !diagnostics.is_empty() {
-            self.walk.relations.unheld.is_tracked = true;
-            solutions.clear();
-            diagnostics = self.check_all(known, bodies, inherited, solutions);
-        }
-        self.report_fault(&mut diagnostics);
-        diagnostics
-    }
-
-    fn solve(
-        &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        bodies: &[(ItemId, &Function)],
-    ) -> Result<Vec<(usize, Solution)>, Diagnostics<Error>>
-        ensures refuses { IsRefused self.new.walk.relations.tables → IsErr result }
-        ensures some { IfErr result λ errors. 0 < length errors }
-        ensures lists { IfErr result (ListsIf self.new.walk.relations.tables) }
-        ensures positions { IfOk result λ it. StartBelow it (length bodies.now) }
-        ensures in_range { OnOk result (All (λ it. IsInRange it.1.now) bodies.now) }
-    {
-        self.wants_solutions = true;
-        let mut solutions = Vec::new();
-        let errors = self.check_with(tested, local, bodies, &mut solutions);
-        if errors.is_empty() {
-            Ok(solutions)
-        } else {
-            Err(errors)
-        }
-    }
-
-    fn check_all(
-        &mut self,
-        known: Known<'_>,
-        bodies: &[(ItemId, Ranged<'_>)],
-        inherited: usize,
-        solutions: &mut Vec<(usize, Solution)>,
-    ) -> Diagnostics<Error>
-        requires ready { AreReady known inherited bodies.now }
-        requires positions { StartBelow solutions.old (length bodies.now) }
-        ensures fault { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-        ensures positions { StartBelow solutions.new (length bodies.now) }
-    {
-        let (mut closures, mut diagnostics) = (PassedBounds::new(), Diagnostics::new());
-
-        let mut order = Order::innermost_first(known, bodies, inherited);
-        while let Some((index, closure)) = order.next() {
-            let (id, function) = known.body_at(bodies, inherited, index);
-            let context = Context::new(known, id, function, &closures);
-            self.moves.run(&context, &mut diagnostics);
-            let read = self.analyze(&context);
-
-            let relations = &mut self.walk.relations;
-            let mut bounds = ClosureBounds::new(
-                &context,
-                relations,
-                closure,
-                order.is_method(index),
-                inherited,
-            );
-            let assumed = self.check_bounds(&context, &mut bounds);
-            read_late_errors(&self.walk, &context, read, &mut self.errors);
-            if let Some(solution) = self.finish(assumed, &mut diagnostics) {
-                solutions.push((index, solution));
+        let mut is_consumed = false;
+        while let Some(next) = accesses.pop_front() {
+            let access = facts.access(next);
+            if access.local == loan.local && use_of(access.action).is_some() {
+                return false;
             }
-            closures.add(bounds);
+            is_consumed |= matches!(access.action, Action::Move)
+                && access.local == local
+                && facts.place(access.place).projection == Projection::Root;
         }
-        *solutions = as_listed(&order, std::mem::take(solutions), bodies.len());
-        diagnostics
-    }
-
-    /// Gives how many of the relations' errors it has read.
-    fn analyze(&mut self, context: &Context<'_>) -> u32
-        requires start { CanStart (body_of context.now) }
-        requires drops { IsByPoint (body_of context.now) (length self.old.moves.may_drop) }
-        ensures walk { IsWalkOf context.now self.new.walk }
-        ensures fault { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-    {
-        let read = self.analyze_with(context, true);
-
-        // Reused evidence has its flows at an earlier step, so no loan can be followed through it.
-        if self.walk.relations.kept.differs
-            && !(self.errors.is_empty() && self.loans.by_path.is_empty())
-        {
-            self.errors.clear();
-            return self.analyze_with(context, false);
+        if is_consumed {
+            return true;
         }
-        read
+    }
+    false
+}
+
+/// Whether the loan is of what a pointer points to, and only giving that pointer its value leads to
+/// any use of it. Nothing can then disturb the loan, however long it lasts. A chain of calls is like that.
+fn is_last_reborrow(facts: &Facts, loan: Loan) -> bool
+    requires { IsLoan facts.now loan }
+{
+    let local = facts.local(loan.local);
+    let Some(last) = local.last_access else {
+        return false;
+    };
+    let mut access = facts.access(last);
+    if access.step != loan.issued || is_stored_in(facts, local.root, loan.place) {
+        return false;
     }
 
-    fn analyze_with(&mut self, context: &Context<'_>, may_reuse: bool) -> u32
-        requires start { CanStart (body_of context.now) }
-        requires drops { IsByPoint (body_of context.now) (length self.old.moves.may_drop) }
-        ensures drops { IsByPoint (body_of context.now) (length self.new.moves.may_drop) }
-        ensures walk { IsWalkOf context.now self.new.walk }
-        ensures fault { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-    {
-        let walk = &mut self.walk;
-        walk.run(
-            context,
-            self.moves.may_drop(),
-            self.wants_solutions,
-            may_reuse,
-        );
-        read_promises(&mut walk.relations, &context.scope);
-        decide_projections(&mut walk.relations, origins::static_origin());
-        walk.infer_openings(context);
-        let read = read_errors(&self.walk, context, 0, &mut self.errors);
-        self.loans.run(
-            context,
-            &self.walk.facts,
-            &mut self.walk.relations.tables,
-            &self.walk.relations.unheld,
-            &mut self.errors,
-        );
-        read
+    while let Some(earlier) = access.earlier {
+        access = facts.access(earlier);
+    }
+    matches!(access.action, Action::Write)
+        && access.place == local.root
+        && is_straight(facts, access.step, loan.issued)
+}
+
+/// Whether control gets to `last` only by falling through from `first`.
+fn is_straight(facts: &Facts, first: StepId, last: StepId) -> bool
+    requires { HasStep facts.now last }
+{
+    let steps = steps_after(first, last);
+    for offset in 0..steps.len() {
+        if matches!(facts.step(steps.at(offset)).control, Control::Label(_)) {
+            return false;
+        }
+    }
+    first != last
+}
+
+/// A matched place is frozen in all of its guard, even on a path that never gets to the guard's end. That
+/// end is where the holder is mentioned, or else, if nothing gets there, where the holder's scope ends.
+#[inline]
+fn change_in_guard(
+    context: &Context<'_>,
+    facts: &Facts,
+    tables: &Tables,
+    loan: Loan,
+) -> Option<(StepId, Use)>
+    requires body { AreOf (body_of context.now) facts.now }
+    requires agree { Agree facts.now tables.now }
+    requires loan { IsLoan facts.now loan }
+    ensures { IfSome result (λ it. HasStep facts.now it.0) }
+{
+    let (LoanKind::Matched, Holder::Local { local, .. }) = (loan.kind, tables.holder(loan.origin))
+    else {
+        return None;
+    };
+
+    let mut steps = steps_after(loan.issued, facts.local(local).scope.end());
+    while let Some(at) = steps.pop_front() {
+        let step = facts.step(at);
+        let mut accesses = step.accesses;
+        while let Some(next) = accesses.pop_front() {
+            let access = facts.access(next);
+            if access.local == local && matches!(access.action, Action::Mention) {
+                return None;
+            }
+        }
+
+        // A jump out of the guard may drop the place.
+        if let Some(attempt @ (Use::BorrowMut | Use::Move | Use::Write)) = conflict_at(
+            context, facts, loan, step,
+        ) {
+            return Some((at, attempt));
+        }
+    }
+    None
+}
+
+impl Loans {
+    pub fn new() -> Self {
+        Loans {
+            liveness: Liveness::new(),
+            by_path: Vec::new(),
+            flows: None,
+            alive: Vec::new(),
+            last_alive: 0,
+            reaches_caller: false,
+            wide: Wide::new(),
+            threats: Threats::new(),
+            visitors: Table::new(),
+            pending: Table::new(),
+        }
     }
 
-    /// Gives the bounds that a closure passes to its maker. Any other that isn't met is an error.
-    fn check_bounds(
+    /// Reports the first conflict of each loan, until there are enough.
+    pub fn run(
         &mut self,
         context: &Context<'_>,
-        passed: &mut ClosureBounds,
-    ) -> Vec<(Subject, Lifetime)>
-        requires ready { IsWalk self.old.walk }
-        requires serves { Serves context.now.scope self.old.walk.relations.tables }
-        requires body { AreOf (body_of context.now) self.old.walk.facts }
-        requires passed { passed.old.regions.end ≤ self.old.walk.relations.tables.regions }
-        requires inherits { InheritsFrom passed.old.inherited passed.old }
-        ensures walk { IsWalk self.new.walk }
-        ensures body { AreOf (body_of context.now) self.new.walk.facts }
-        ensures inherits {
-            (passed.new.inherited ≡ passed.old.inherited)
-            × InheritsFrom passed.new.inherited passed.new
-        }
-        ensures fault { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
+        facts: &Facts,
+        tables: &mut Tables,
+        unheld: &Unheld,
+        errors: &mut Vec<(Span, Error)>,
+    )
+        requires body { AreOf (body_of context.now) facts.now }
+        requires ready { Agree facts.now tables.old }
+        ensures { Grows tables.old tables.new }
     {
-        let (unmet, mut assumed) = (
-            unmet_bounds(&mut self.walk.relations, &context.scope),
-            Vec::new(),
-        );
-        let shown = passed.shown_by_maker(&self.walk.relations, &unmet);
-        self.walk.relations.assumptions.extend(&shown);
+        self.by_path.clear();
+        self.flows = None;
+        self.liveness.clear();
+        self.wide.clear();
+        self.threats.clear();
+        self.visitors.clear();
 
-        for bound in unmet.as_slice() {
-            let (longer, shorter) = (
-                self.walk.relations.subject(bound.longer),
-                lifetime_of(bound.shorter),
-            );
-            if passed.try_add(&self.walk.relations, *bound) || context.is_closure_as_function {
-                assumed.push((longer, shorter));
-            } else if !self.walk.relations.is_known(bound.longer, bound.shorter)
-                && !is_open(&self.walk.relations, *bound)
-                && !passed.try_add_stronger(&self.walk.relations, *bound, &mut assumed)
-            {
-                let span = self.walk.facts.span_of(context, bound.step);
-                self.errors.push((span, Error::MustOutlive { longer }));
+        let enough = errors.len().saturating_add(CONFLICTS_TO_REPORT);
+        for index in 0..facts.loan_count() {
+            if errors.len() >= enough {
+                return;
+            }
+            let id = Id::new(index);
+            let loan = facts.loan(id);
+            let conflict = self.first_conflict(context, facts, tables, unheld, id, loan);
+            if let Some((step, attempt)) = conflict {
+                let borrow = facts.span_of(context, loan.issued);
+                errors.push((
+                    facts.span_of(context, step),
+                    Error::Conflict {
+                        attempt,
+                        kind: loan.kind,
+                        borrow,
+                    },
+                ));
             }
         }
-        assumed
     }
 
-    fn report(&mut self, out: &mut Diagnostics<Error>)
-        ensures { self.new.walk ≡ self.old.walk }
-    {
-        for (span, error) in self.errors.as_slice() {
-            out.report(*span, *error);
-        }
-        self.errors.clear();
-    }
-
-    fn finish(
+    #[inline]
+    fn first_conflict(
         &mut self,
-        assumed: Vec<(Subject, Lifetime)>,
-        out: &mut Diagnostics<Error>,
-    ) -> Option<Solution>
-        requires ready { IsWalk self.old.walk }
-        ensures { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
+        context: &Context<'_>,
+        facts: &Facts,
+        tables: &mut Tables,
+        unheld: &Unheld,
+        id: LoanId,
+        loan: Loan,
+    ) -> Option<(StepId, Use)>
+        requires body { AreOf (body_of context.now) facts.now }
+        requires agree { Agree facts.now tables.old }
+        requires loan { IsLoan facts.now loan }
+        ensures grows { Grows tables.old tables.new }
+        ensures valid { IfSome result (λ it. HasStep facts.now it.0) }
     {
-        self.report(out);
-
-        // The walk leaves traces exactly if solutions are wanted.
-        let walk = &mut self.walk;
-        if !walk.relations.tables.is_traced() {
+        if let Some(change) = change_in_guard(context, facts, tables, loan) {
+            return Some(change);
+        }
+        if is_brief(facts, tables, loan) || is_last_reborrow(facts, loan) {
             return None;
         }
-        Some(Solution::new(
-            &walk.facts,
-            &mut walk.relations,
-            &self.loans.by_path,
-            assumed,
-        ))
+        self.check(context, facts, tables, unheld, id, loan)
+    }
+
+    fn check(
+        &mut self,
+        context: &Context<'_>,
+        facts: &Facts,
+        tables: &mut Tables,
+        unheld: &Unheld,
+        id: LoanId,
+        loan: Loan,
+    ) -> Option<(StepId, Use)>
+        requires body { AreOf (body_of context.now) facts.now }
+        requires agree { Agree facts.now tables.old }
+        requires loan { IsLoan facts.now loan }
+        ensures grows { Grows tables.old tables.new }
+        ensures valid { IfSome result (λ it. HasStep facts.now it.0) }
+    {
+        // Ignoring where each flow happens is fast, and clears nearly every loan.
+        let search = 3 * id.index() as u64;
+        if !self.find_holders(facts, tables, loan, ORIGINS_TO_SHARE_A_SEARCH) {
+            if let Some(alive) = self.wide.add(facts, tables, &mut self.liveness, loan) {
+                self.set_alive(alive);
+                self.find_conflict(context, facts, loan, search + 1)?;
+            }
+            self.find_holders(facts, tables, loan, u32::MAX);
+        }
+        self.find_conflict(context, facts, loan, search + 2)?;
+
+        self.follow_by_path(facts, tables, unheld, id, loan);
+        self.find_conflict(context, facts, loan, search + 3)
+    }
+
+    #[cold]
+    fn follow_by_path(
+        &mut self,
+        facts: &Facts,
+        tables: &Tables,
+        unheld: &Unheld,
+        id: LoanId,
+        loan: Loan,
+    )
+        requires agree { Agree facts.now tables.now }
+        requires loan { IsLoan facts.now loan }
+    {
+        let flows = match self.flows.take() {
+            Some(known) => known,
+            None => Flows::new(tables),
+        };
+        let alive = alive_by_path(facts, tables, &flows, unheld, &mut self.liveness, loan);
+        self.flows = Some(flows);
+        self.by_path.push(id);
+        self.set_alive(alive);
+    }
+
+    fn set_alive(&mut self, alive: StepSet) {
+        self.alive.clear();
+        self.alive.push(alive);
+        self.reaches_caller = false;
+    }
+
+    /// Gives `false` if it stopped because the loan flows to more than `most` origins.
+    fn find_holders(&mut self, facts: &Facts, tables: &mut Tables, loan: Loan, most: u32) -> bool
+        requires agree { Agree facts.now tables.old }
+        requires loan { IsLoan facts.now loan }
+        ensures { Grows tables.old tables.new }
+    {
+        self.alive.clear();
+        self.reaches_caller = false;
+
+        let mut left = most;
+        tables.start_search(loan.origin);
+        while let Some(origin) = tables.next_found() {
+            if left == 0 {
+                return false;
+            }
+            left -= 1;
+            match tables.holder(origin) {
+                Holder::Caller => {
+                    self.reaches_caller = true;
+                    return true;
+                }
+                Holder::Local {
+                    local,
+                    is_used_by_drop,
+                    ..
+                } => {
+                    let live = self.liveness.of(facts, local, is_used_by_drop);
+                    self.alive.push(live);
+                }
+                Holder::Statement | Holder::Placeholder => {}
+            }
+            tables.search_forward();
+        }
+        true
+    }
+
+    #[inline]
+    fn is_alive(&mut self, step: StepId) -> bool
+        ensures { self.new ≡ record self.old { last_alive = self.new.last_alive } }
+    {
+        if self.reaches_caller {
+            return true;
+        }
+        let mut found = self.find_alive(self.last_alive, usize::MAX, step);
+        if found.is_none() {
+            found = self.find_alive(0, self.last_alive, step);
+        }
+        self.last_alive = found.unwrap_or(0);
+        found.is_some()
+    }
+
+    /// The first of the sets from `start` up to `end` that has the step.
+    #[inline]
+    fn find_alive(&self, start: usize, end: usize, step: StepId) -> Option<usize> {
+        for index in start..end.min(self.alive.len()) {
+            if self.liveness.contains(self.alive[index], step) {
+                return Some(index);
+            }
+        }
+        None
+    }
+
+    fn find_conflict(
+        &mut self,
+        context: &Context<'_>,
+        facts: &Facts,
+        loan: Loan,
+        search: u64,
+    ) -> Option<(StepId, Use)>
+        requires body { AreOf (body_of context.now) facts.now }
+        requires ready { IsLoan facts.now loan }
+        ensures { IfSome result (λ it. HasStep facts.now it.0) }
+    {
+        if self.visitors.len() != facts.label_count() {
+            self.visitors.refill(facts.label_count(), 0);
+        }
+        self.pending.clear();
+
+        let mut next = if kills(facts, loan, facts.step(loan.issued)) {
+            None
+        } else {
+            facts.after(loan.issued)
+        };
+        let (mut searched, mut long) = (0usize, STEPS_TO_LIST_THREATS);
+        while let Some(step) = next {
+            if searched == long {
+                if !self.is_threatened(context, facts, loan, long) {
+                    return None;
+                }
+                long = long.saturating_mul(2);
+            }
+            searched = searched.saturating_add(1);
+            next = None;
+            if self.is_alive(step) {
+                let here = facts.step(step);
+                if let Some(attempt) = conflict_at(context, facts, loan, here) {
+                    return Some((step, attempt));
+                }
+                if step != loan.issued && !kills(facts, loan, here) {
+                    next = self.follow(facts, step, here.control, search);
+                }
+            }
+            if next.is_none() {
+                next = self.pending.pop();
+            }
+        }
+        None
+    }
+
+    /// Whether it may be alive at a step that conflicts with it. This takes about `most` looks.
+    #[cold]
+    fn is_threatened(
+        &mut self,
+        context: &Context<'_>,
+        facts: &Facts,
+        loan: Loan,
+        most: usize,
+    ) -> bool
+        requires body { AreOf (body_of context.now) facts.now }
+        requires ready { IsLoan facts.now loan }
+        ensures { self.new ≡ record self.old { threats = self.new.threats } }
+    {
+        self.threats.list(context, facts, loan, most);
+        let Some(steps) = self.threats.of(loan) else {
+            return true;
+        };
+        let first = self.threats.earliest_after(loan.issued);
+        steps.len() > most
+            || steps
+                .iter()
+                .any(|it| it.index() >= first && self.is_alive_at(*it))
+    }
+
+    fn is_alive_at(&self, step: StepId) -> bool {
+        self.reaches_caller || self.find_alive(0, usize::MAX, step).is_some()
+    }
+
+    /// Gives one successor that is still to be searched, and keeps any other for later.
+    #[inline]
+    fn follow(
+        &mut self,
+        facts: &Facts,
+        step: StepId,
+        control: Control,
+        search: u64,
+    ) -> Option<StepId>
+        requires step { HasStep facts.now step }
+        requires control { IsControl facts.now control }
+        requires ready { IsSearch facts.now self.old.visitors self.old.pending }
+        ensures valid { IfSome result (HasStep facts.now) }
+        ensures ready { IsSearch facts.now self.new.visitors self.new.pending }
+    {
+        match control {
+            Control::Stop => return None,
+            Control::Goto(label) => return Some(facts.label(label).step),
+            Control::Fork(label) => {
+                self.pending.push(facts.label(label).step);
+            }
+            Control::Label(label) => {
+                if self.visitors.get(label) == search {
+                    return None;
+                }
+                self.visitors.set(label, search);
+            }
+            _ => {}
+        }
+        facts.after(step)
     }
 }
 
-/// A late error may repeat an earlier one, and one is enough to refuse the body.
-fn read_late_errors(walk: &Walk, context: &Context<'_>, first: u32, out: &mut Vec<(Span, Error)>)
-    requires ready { IsWalk walk.now }
-    requires body { AreOf (body_of context.now) walk.now.facts }
+/// Whether the loan's path leads somewhere else after this step, as `*p` does after `p = q`.
+#[inline]
+fn kills(facts: &Facts, loan: Loan, step: Step) -> bool
+    requires loan { IsLoan facts.now loan }
+    requires step { IsStep facts.now step }
 {
-    if out.is_empty() {
-        read_errors(walk, context, first, out);
+    if let Control::Leave { outermost } = step.control {
+        return loan.local.index() >= outermost.index();
+    }
+
+    let mut accesses = step.accesses;
+    while let Some(id) = accesses.pop_front() {
+        let access = facts.access(id);
+        if access.local == loan.local
+            && matches!(access.action, Action::Write | Action::EndStorage)
+            && facts.is_prefix(access.place, loan.place)
+            && !is_in_element(facts, access.place)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_in_element(facts: &Facts, inner: PlaceId) -> bool
+    requires { HasPlace facts.now inner }
+{
+    let mut place = inner;
+    loop {
+        match facts.place(place).projection {
+            Projection::Root => return false,
+            Projection::Element => return true,
+            _ => place = facts.place(place).parent,
+        }
     }
 }
 
-fn read_errors(walk: &Walk, context: &Context<'_>, first: u32, out: &mut Vec<(Span, Error)>) -> u32
-    requires ready { IsWalk walk.now }
-    requires body { AreOf (body_of context.now) walk.now.facts }
+#[inline]
+fn conflict_at(context: &Context<'_>, facts: &Facts, loan: Loan, step: Step) -> Option<Use>
+    requires body { AreOf (body_of context.now) facts.now }
+    requires loan { IsLoan facts.now loan }
+    requires step { IsStep facts.now step }
 {
-    let reported = walk.relations.tables.errors();
-    for index in first..reported.len() {
-        let (step, error) = reported.get(Id::new(index));
-        out.push((walk.facts.span_of(context, step), error));
+    if let Control::Leave { outermost } = step.control {
+        return is_ended(facts, loan, outermost).then_some(Use::EndStorage);
     }
-    reported.len()
+
+    let mut accesses = step.accesses;
+    while let Some(next) = accesses.pop_front() {
+        let access = facts.access(next);
+        if access.local == loan.local
+            && let Some(attempt) = use_of(access.action)
+            && (loan.kind == LoanKind::Unique || !matches!(attempt, Use::Read | Use::Borrow))
+            && reaches(context, facts, access, loan)
+        {
+            return Some(attempt);
+        }
+    }
+    None
+}
+
+/// Whether leaving the locals from `outermost` on ends the storage that is lent.
+#[inline]
+fn is_ended(facts: &Facts, loan: Loan, outermost: LocalId) -> bool
+    requires { IsLoan facts.now loan }
+{
+    let root = facts.local(loan.local).root;
+    loan.local.index() >= outermost.index() && is_stored_in(facts, root, loan.place)
+}
+
+fn use_of(action: Action) -> Option<Use> {
+    match action {
+        Action::Mention => None,
+        Action::ReadTag | Action::Read => Some(Use::Read),
+        Action::Borrow => Some(Use::Borrow),
+        Action::BorrowMut | Action::Pin => Some(Use::BorrowMut),
+        Action::Move | Action::MoveInPlace => Some(Use::Move),
+        Action::Write | Action::DropOldValue => Some(Use::Write),
+        Action::Drop => Some(Use::Drop),
+        Action::EndStorage => Some(Use::EndStorage),
+    }
+}
+
+/// Whether the access touches what the loan borrows.
+fn reaches(context: &Context<'_>, facts: &Facts, access: Access, loan: Loan) -> bool
+    requires body { AreOf (body_of context.now) facts.now }
+    requires access { IsAccess facts.now access }
+    requires loan { IsLoan facts.now loan }
+{
+    if !facts.is_prefix(access.place, loan.place) {
+        return loan.kind != LoanKind::Matched
+            && (facts.is_prefix(loan.place, access.place)
+                || is_length_of(facts, access.place, loan.place));
+    }
+
+    match access.action {
+        Action::Drop | Action::DropOldValue => {
+            drop_reaches(context, facts, access.place, loan.place)
+        }
+        Action::ReadTag | Action::Write | Action::EndStorage => {
+            is_stored_in(facts, access.place, loan.place)
+        }
+        _ => true,
+    }
+}
+
+/// A slice's length is a field of its pointer, but is lent with all of its contents.
+fn is_length_of(facts: &Facts, read: PlaceId, contents: PlaceId) -> bool
+    requires read { HasPlace facts.now read }
+    requires contents { HasPlace facts.now contents }
+{
+    let (field, lent) = (facts.place(read), facts.place(contents));
+    field.projection == Projection::Field(1)
+        && matches!(lent.projection, Projection::Deref(_))
+        && field.parent == lent.parent
+}
+
+/// Whether the path from `outer` to `inner` follows no borrow.
+fn is_stored_in(facts: &Facts, outer: PlaceId, inner: PlaceId) -> bool
+    requires { HasPlace facts.now inner }
+{
+    let mut place = inner;
+    while place != outer {
+        if facts.place(place).projection.is_indirect() {
+            return false;
+        }
+        place = facts.place(place).parent;
+    }
+    true
+}
+
+/// A drop follows a borrow only from inside a type with a written `Drop`.
+fn drop_reaches(context: &Context<'_>, facts: &Facts, outer: PlaceId, inner: PlaceId) -> bool
+    requires body { AreOf (body_of context.now) facts.now }
+    requires ready { HasPlace facts.now inner }
+{
+    let (mut place, mut is_reached) = (inner, true);
+    while place != outer {
+        is_reached &= !facts.place(place).projection.is_indirect();
+        place = facts.place(place).parent;
+        is_reached = is_reached || context.has_written_drop(facts.place(place).source);
+    }
+    is_reached
 }

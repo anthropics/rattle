@@ -1,251 +1,473 @@
--- Copyright (c) 2026 Yuval Filmus. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yuval Filmus
+-- Authors: Yury Kudryashov, Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Eventual sign of polynomials
+-- # Quaternions as a normed algebra
 --
--- This file proves that a polynomial has a fixed sign beyond its largest or smallest root.
+-- In this file we define the following structures on the space `ℍ⟨ ℝ ⟩` of quaternions:
 --
--- ## Main statements
+-- * inner product space;
+-- * normed ring;
+-- * normed space over `ℝ`.
 --
--- * `Polynomial.zero-lt-eval_of_roots-lt_of_leading_coeff_nonneg`:
---   If `x` is larger than all roots of `P` and the leading coefficient of `P` is nonnegative
---   then `P (x)` is positive.
--- * `Polynomial.zero-le-eval_of_roots-le_of_leading_coeff_nonneg`:
---   If we only assume that `x` is at least as large as all roots, then `P (x)` is nonnegative.
--- * `Polynomial.eval-lt-zero_of_roots-lt_of_leading_coeff_nonpos`,
---   `Polynomial.eval-le-zero_of_roots-le_of_leading_coeff_nonpos`:
---   Versions of the above when the leading coefficient of `P` is nonpositive.
--- * `Polynomial.zero-lt-neg_one_pow-mul-eval_of_lt-roots_of_leading_coeff_nonneg`,
---   `Polynomial.zero-le-neg_one_pow-mul-eval_of_le-roots_of_leading_coeff_nonneg`,
---   `Polynomial.neg_one_pow-mul-eval-lt-zero_of_lt-roots_of_leading_coeff_nonpos`,
---   `Polynomial.neg_one_pow-mul-eval-le-zero_of_le-roots_of_leading_coeff_nonpos`:
---   Analogous results for `x` which is smaller than (or at least as small as) all roots.
+-- We show that the norm on `ℍ⟨ ℝ ⟩` agrees with the Euclidean norm of its components.
+--
+-- ## Tags
+--
+-- quaternion, normed ring, normed space, normed algebra
 
-from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-zero
-use mathlib.Algebra.Ring.Parity.Even
-use mathlib.Algebra.Ring.Parity.Odd
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Real use Real-coded
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
-use mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto
-from mathlib.Order.Max use no_top_order_of_no_max_order
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Group.Hom.Defs.AddHom
+use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+use mathlib.Algebra.Module.TransferInstance.AddEquiv
+from mathlib.Algebra.Quaternion use
+    Quaternion-division_ring, QuaternionAlgebra-add_comm_group, QuaternionAlgebra-algebra,
+    QuaternionAlgebra-coded, QuaternionAlgebra-computes, QuaternionAlgebra-has_module,
+    QuaternionAlgebra-has_star, QuaternionAlgebra-ring, QuaternionAlgebra-star_ring, ℍ⟨◌⟩
+use mathlib.Algebra.Quaternion.QuaternionAlgebra
+use mathlib.Algebra.Ring.Defs.Ring
+from mathlib.Analysis.CStarAlgebra.Basic use CStarRing
+use mathlib.Analysis.CStarAlgebra.Basic.CStarRing
+use mathlib.Analysis.InnerProductSpace.Defs.InnerProductSpace
+from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace, PiLp-inner_product_space
+from mathlib.Analysis.Normed.Lp.PiLp use
+    PiLp-complete_space, PiLp-seminormed_add_comm_group, PiLp-topological_space, PiLp-uniform_space
+use mathlib.Analysis.Normed.Lp.WithLp.WithLp
+from mathlib.Analysis.Normed.Operator.LinearIsometry use
+    LinearIsometryEquiv-equiv_like-coe, ◌≃ₗᵢ⟨◌⟩◌
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+use mathlib.Analysis.Normed.Ring.Basic.NormOneClass
+from mathlib.Analysis.Real.Sqrt use √◌
+use mathlib.Basic.Complex.Basic.Complex
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Basic.Real.Star use Real-trivial_star
+use mathlib.Core.Core.Subtype
+from mathlib.Data.Fin.VecNotation use
+    !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩
+use mathlib.Data.Fin.VecNotation.Matrix
+from mathlib.Instances.Parts.Analysis use
+    basics, complex_numbers, direct_sums, extended_reals, fields, fins, linear_maps, modules,
+    monoid_homs, normed_groups, normed_products, real_numbers, topological_rings
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddZeroClass-to_add_zero,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul, Field-to_semifield,
-    HasDistribNeg-to_involutive_neg, Int-has_nat_cast, IsOrderedAddMonoid-to_add_left_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered,
-    Monoid-to_npow, MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    NPow-to_pow, Nat-mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_has_distrib_neg, Polynomial-has_neg,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le, Real-archimedean,
-    Real-conditionally_complete_linear_order, Ring-to_add_comm_group, Ring-to_semiring,
-    Semigroup-to_mul, Semiring-to_monoid, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, distrib_of_semiring, mul-neg, mul-zero,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-neg, neg-one-mul, neg-zero,
-    neg_nonneg, no_max_order_of_nontrivial, one-mul, ℕ↑, ℤ↑, 𝐗, ↑ℤ◌, ◌[X]
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add, AddZero-to_zero,
+    AlgHom-fun_like-coe, Algebra-id, CommRing-to_comm_semiring, CommRing-to_ring,
+    DivisionRing-to_ring, Field-to_comm_ring, InvolutiveNeg-to_neg, Monoid-to_mul,
+    Monoid-to_mul_one_class, MonoidHomClass-to_mul_hom_class, MulOne-to_mul, MulOne-to_one,
+    Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_mul_zero_one_class, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocSemiring-to_distrib, Pi-Function-has_module, Pi-add_comm_group,
+    Ring-to_add_comm_group, Ring-to_non_unital_ring, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-mul, add-zero,
+    algebra_map, conj, conj_trivial, map-mul, sq, star, #◌, ◌→ₐ⟨◌⟩◌, ◌≪≫ₗ◌
 from mathlib.Prelude.Analysis use
-    Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-comm_semiring, Real-field,
-    Real-has_int_cast, Real-has_le, Real-has_lt, Real-has_max, Real-has_one, Real-inhabited,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-nontrivial, Real-normed_add_comm_group, Real-normed_field,
-    Real-partial_order, Real-preorder, Real-ring, Real-semigroup, ℝ
+    DenselyNormedField-to_normed_field, Inner, InnerProductSpace, InnerProductSpace-to_normed_space,
+    NnReal, NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormOneClass, NormedAddCommGroup,
+    NormedAddCommGroup-to_norm, NormedAlgebra, NormedAlgebra-to_algebra,
+    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing, NormedDivisionRing-to_metric_space,
+    NormedDivisionRing-to_norm, NormedDivisionRing-to_norm_mul_class,
+    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedRing-to_non_unital_normed_ring, NormedRing-to_seminormed_ring,
+    PolynormableSpace-continuous_smul, RcLike-to_densely_normed_field, RcLike-to_normed_algebra,
+    RcLike-to_star_ring, Real-add_comm_group, Real-field, Real-normed_add_comm_group,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    continuous-norm, inner, is_normable_space, nnnorm, norm, norm-eq-sqrt-Real-inner, norm-mul,
+    polynormable_space_of_is_normable_space, ℂ, ℝ, 𝟘ℝ, ‖◌‖, ‖◌‖₊, ↑ℂ◌, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    El-encodes, El-mere, U-coded, by_em, max, obtain, or_elim, refl, subst, suppose_not, sym,
-    Π_encodes, ℚ_coded, ∃, ∥∥₁_mere, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌<◌, ◌^◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
-    ⟦◌⟧
-from mathlib.Prelude.Basic use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DistribLattice-to_lattice,
-    Finsupp-fun_like-coe, Lattice-to_semilattice_inf, LinearOrder-to_partial_order,
-    Nat-linear_order, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, Set-has_le, Set-has_membership, WithBot-coded,
-    WithBot-linear_order, distrib_lattice_of_linear_order, eq_of_ge_of_le, eq_of_le_of_ge,
-    le-max_left, le-max_right, le_of_lt, le_refl, lt_irrefl, lt_of_le_of_ne, nonempty_of_inhabited,
-    not-le, not-lt, ◌⊆◌
-from mathlib.Prelude.Topology use
-    IsTopologicalRing-to_is_topological_semiring, PseudoMetricSpace-to_uniform_space,
-    Real-is_topological_ring, Real-order_topology, Real-pseudo_metric_space,
-    UniformSpace-to_topological_space
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
+    #', Coded, Fin, ap, enc, fun_ext, in_all, in_eq, in_refl, recode, refl, sym, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, ge_of_eq
+from mathlib.Prelude.Topology use CompleteSpace, Continuous, PseudoEMetricSpace-to_uniform_space
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Topology.ContinuousOn.Continuous
-from mathlib.Topology.Order.IntermediateValue use intermediate_value-Icc
-mod Int where
-  pub from mathlib.Algebra.Ring.NegOnePow.Int use coe-neg_one_pow, neg_one_pow
-  unfoldable pub from mathlib.Base.Int.Int use computes
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum
+use mathlib.Topology.Algebra.InfiniteSum.Basic.LeftInverse
+use mathlib.Topology.Algebra.InfiniteSum.Basic.Summable
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSum, Summable, tsum_along
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
+use mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Algebra.Continuous use algebra_map
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use fun-mul
+  pub from mathlib.Topology.Continuous.Continuous use comp, id
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use last
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-four
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod PiLp where
+  pub from mathlib.Analysis.InnerProductSpace.PiL2.PiLp use inner_product_space
+  pub from mathlib.Analysis.Normed.Lp.PiLp.PiLp use Continuous-apply, complete_space
+pub mod Quaternion where
+  pub from mathlib.Algebra.Quaternion.Quaternion use
+      division_ring, ext, im, im_i-mul, im_j-mul, im_k-mul, norm_sq-coe, norm_sq-eq-zero,
+      norm_sq-star, norm_sq_def', norm_sq_nonneg, re-coe, re-mul, re-star, sub-re_self
+  unfoldable pub from mathlib.Algebra.Quaternion.Quaternion use «coe», equiv_tuple, norm_sq
+mod RcLike where
+  pub from mathlib.Analysis.InnerProductSpace.Basic.RcLike use to_inner_product_space_real
+  pub from mathlib.Analysis.RcLike.Basic.RcLike use re·
+mod Real where
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner_self_eq-norm-mul-norm
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-mul, sqrt-one, sqrt-sq-eq-abs
 
-mod Nat where
-  pub mod Even where
-    pub from mathlib.Algebra.Ring.Parity.Nat.Even use or-Odd
+pub mod Quaternion where
+  instance abbrev pub has_inner : Inner ℝ ℍ⟨ ℝ ⟩
+  has_inner = record { inner = λ a b. (a * star b).re }
 
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, leading_coeff-eq-zero, leading_coeff-neg, nat_degree,
-      nat_degree-eq-zero_iff_degree-le-zero, nat_degree-neg
-  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use comp-neg-X-leading_coeff-eq
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use eq-C_of_degree-le-zero
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      IsRoot, comp, eval, eval-C, eval-X, eval-comp, eval-neg, eval-zero
-  pub from mathlib.Analysis.Polynomial.Basic.Polynomial use Tendsto-at_top_of_leading_coeff_nonneg
-  pub from mathlib.Topology.Algebra.Polynomial.Polynomial use continuous
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
+  pub inner_self : (a : ℍ⟨ ℝ ⟩) → ⟪ a ， a ⟫_⟨ ℝ ⟩ ≡ ⟦ norm_sq {R = ℝ} ⟧ a
+  unfolding DFunLike.coe norm_sq inner
+  inner_self a = refl
 
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use fold, «unfold»
+  pub inner_def : (a b : ℍ⟨ ℝ ⟩) → ⟪ a ， b ⟫_⟨ ℝ ⟩ ≡ (a * star b).re
+  unfolding inner
+  inner_def a b = refl
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use image
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  pub normed_add_comm_group-conj-inner_symm :
+      (x y : ℍ⟨ ℝ ⟩) → ⟦ conj ℝ ⟧ ⟪ y ， x ⟫_⟨ ℝ ⟩ ≐ ⟪ x ， y ⟫_⟨ ℝ ⟩
+  unfolding inner
+  normed_add_comm_group-conj-inner_symm x y =
+      let e : y.re * (star x).re - y.im_i * - x.im_i - y.im_j * - x.im_j - y.im_k * - x.im_k
+          ≡ x.re * (star y).re - x.im_i * - y.im_i - x.im_j * - y.im_j - x.im_k * - y.im_k =
+        rw (re-star {R = ℝ}, re-star {R = ℝ}) (by_ring (reify terms) tt) in
+      in_eq (conj_trivial _ ∙ re-mul y (star x) ∙ e ∙ sym (re-mul x (star y)))
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub normed_add_comm_group-add_left :
+      (x y z : ℍ⟨ ℝ ⟩) → ⟪ x + y ， z ⟫_⟨ ℝ ⟩ ≐ ⟪ x ， z ⟫_⟨ ℝ ⟩ + ⟪ y ， z ⟫_⟨ ℝ ⟩
+  unfolding QuaternionAlgebra-computes inner
+  normed_add_comm_group-add_left x y z = in_eq (ap (λ s. s.re) (add-mul x y (star z)))
 
-pub mod Polynomial where
-  pub zero-lt-eval_of_roots-lt_of_leading_coeff_nonneg :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → y < x) (hlc : 𝟘 ≤ leading_coeff P)
-      → 𝟘 < eval x P
-  unfolding leading_coeff Set.Subsetᵖ ◌≤ᵖ◌
-  zero-lt-eval_of_roots-lt_of_leading_coeff_nonneg {P} {x} hroots hlc =
-      let hlc' : 𝟘 < leading_coeff P = lt_of_le_of_ne hlc λ e.
-        lt_irrefl x
-          (hroots x (IsRoot.fold (rw (leading_coeff-eq-zero.0 (sym e), eval-zero) refl))) in
-      by_em (degree P ≤ 𝟘)
-        (λ hd.
-          rw (eq-C_of_degree-le-zero hd, eval-C)
-            (subst (λ n. 𝟘 < ⟦ coeff P ⟧ n) (nat_degree-eq-zero_iff_degree-le-zero.1 hd) hlc'))
-        λ hd.
-          obtain
-            (Eventually.exists_forall_of_at_top (
-              Tendsto.Eventually-gt-at_top
-                (Tendsto-at_top_of_leading_coeff_nonneg P (not-le.0 hd) hlc) 𝟘))
-            λ z hz. suppose_not λ n.
-              let hw : 𝟘 < eval (max x z) P = hz (max x z) (le-max_right x z) in
-              let hm : 𝟘 ∈ Set.Icc (eval x P) (eval (max x z) P) =
-                Set.mem-Icc.1 (not-lt.0 n, le_of_lt hw) in
-              let hs : Set.Icc (eval x P) (eval (max x z) P)
-                  ⊆ Set.image (λ t. eval t P) (Set.Icc x (max x z)) =
-                intermediate_value-Icc (le-max_left x z)
-                  (Continuous.continuous_on (continuous P)) in
-              obtain
-                ((Set.mem-image (λ t. eval t P) (Set.Icc x (max x z)) 𝟘).0
-                  (Set.Subset.unfold hs 𝟘 hm))
-                λ y hy. not-lt.1 (Set.mem-Icc.0 hy.0).0 (hroots y (IsRoot.fold hy.1))
+  pub normed_add_comm_group-smul_left :
+      (x y : ℍ⟨ ℝ ⟩) (r : ℝ) → ⟪ r • x ， y ⟫_⟨ ℝ ⟩ ≐ ⟦ conj ℝ ⟧ r * ⟪ x ， y ⟫_⟨ ℝ ⟩
+  unfolding inner
+  normed_add_comm_group-smul_left x y r = in_eq (
+      ap (λ q. q.re) (Algebra.smul-mul_assoc r x (star y))
+      ∙ sym (ap (◌* ⟪ x ， y ⟫_⟨ ℝ ⟩) (conj_trivial r)))
 
-  pub zero-le-eval_of_roots-le_of_leading_coeff_nonneg :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → y ≤ x) (hlc : 𝟘 ≤ leading_coeff P)
-      → 𝟘 ≤ eval x P
-  zero-le-eval_of_roots-le_of_leading_coeff_nonneg {P} {x} hroots hlc =
-      by_em (∃ λ y. IsRoot P y × x ≤ y)
-        (λ h.
-          obtain h λ y hy. rw (eq_of_le_of_ge hy.1 (hroots y hy.0), IsRoot.unfold hy.0) (le_refl 𝟘))
-        λ n. le_of_lt (
-          zero-lt-eval_of_roots-lt_of_leading_coeff_nonneg
-            (λ y hy. not-le.0 λ h. n (∣ (y, (hy, h)) ∣₁)) hlc)
+  pub normed_add_comm_group-re_inner_nonneg : (x : ℍ⟨ ℝ ⟩) → 𝟘 ≤ RcLike.re· ⟪ x ， x ⟫_⟨ ℝ ⟩
+  unfolding DFunLike.coe norm_sq inner
+  normed_add_comm_group-re_inner_nonneg x = norm_sq_nonneg {a = x}
 
-  pub eval-lt-zero_of_roots-lt_of_leading_coeff_nonpos :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → y < x) (hlc : leading_coeff P ≤ 𝟘)
-      → eval x P < 𝟘
-  eval-lt-zero_of_roots-lt_of_leading_coeff_nonpos {P} {x} hroots hlc =
-      let h : 𝟘 < - eval x P = rw (← eval-neg P x) (
-        zero-lt-eval_of_roots-lt_of_leading_coeff_nonneg
-          (λ y hy.
-            hroots y
-              (IsRoot.fold (rw (← neg-neg (eval y P), ← eval-neg P y, IsRoot.unfold hy) neg-zero)))
-          (rw (leading_coeff-neg P) (neg_nonneg.1 hlc))) in
-      linarith (over_field ℝ ⨾ h) (reify terms) found tt
+  pub normed_add_comm_group-definite : (x : ℍ⟨ ℝ ⟩) → ⟪ x ， x ⟫_⟨ ℝ ⟩ ≡ 𝟘 → x ≐ 𝟘
+  unfolding DFunLike.coe norm_sq inner
+  normed_add_comm_group-definite x = recode (norm_sq-eq-zero {a = x}).0
 
-  pub eval-le-zero_of_roots-le_of_leading_coeff_nonpos :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → y ≤ x) (hlc : leading_coeff P ≤ 𝟘)
-      → eval x P ≤ 𝟘
-  eval-le-zero_of_roots-le_of_leading_coeff_nonpos {P} {x} hroots hlc = neg_nonneg.0 (
-      rw (← eval-neg P x) (
-        zero-le-eval_of_roots-le_of_leading_coeff_nonneg
-          (λ y hy.
-            hroots y
-              (IsRoot.fold (rw (← neg-neg (eval y P), ← eval-neg P y, IsRoot.unfold hy) neg-zero)))
-          (rw (leading_coeff-neg P) (neg_nonneg.1 hlc))))
+  instance abbrev pub normed_add_comm_group : NormedAddCommGroup ℍ⟨ ℝ ⟩
+  normed_add_comm_group =
+      record (InnerProductSpace.Core.to_normed_add_comm_group ℝ {F = ℍ⟨ ℝ ⟩}
+        ⦃cd = record {
+          to_core = record {
+            to_inner = has_inner;
+            conj_inner_symm' = normed_add_comm_group-conj-inner_symm;
+            re_inner_nonneg' = normed_add_comm_group-re_inner_nonneg;
+            add_left' = normed_add_comm_group-add_left;
+            smul_left' = normed_add_comm_group-smul_left;
+          };
+          definite' = normed_add_comm_group-definite;
+        }⦄) { to_add_comm_group = Ring.to_non_unital_ring.to_add_comm_group }
 
-  pub zero-lt-neg_one_pow-mul-eval_of_lt-roots_of_leading_coeff_nonneg :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → x < y) (hlc : 𝟘 ≤ leading_coeff P)
-      → 𝟘 < ℤ↑ (Int.neg_one_pow (↑ℤ (nat_degree P))).val * eval x P
-  unfolding Int.computes
-  zero-lt-neg_one_pow-mul-eval_of_lt-roots_of_leading_coeff_nonneg {P} {x} hroots hlc =
-      let e : ℤ↑ (Int.neg_one_pow (ℕ↑ (nat_degree P))).val ≡ (- 𝟙) ^ nat_degree P =
-        Int.coe-neg_one_pow ℝ (ℕ↑ (nat_degree P)) in
-      or_elim (Nat.Even.or-Odd (nat_degree P))
-        (λ h.
-          let hp : (- 𝟙 {α = ℝ}) ^ nat_degree P ≡ 𝟙 = Even.neg-one-pow h in
-          rw (e, hp, one-mul {M = ℝ}, ← neg-neg x, ← hQ (- x))
-            (zero-lt-eval_of_roots-lt_of_leading_coeff_nonneg hroots'
-              (rw (comp-neg-X-leading_coeff-eq P, hp, one-mul {M = ℝ}) hlc)))
-        λ h.
-          let hp : (- 𝟙 {α = ℝ}) ^ nat_degree P ≡ - 𝟙 = Odd.neg-one-pow h in
-          let r =
-            rw (hQ (- x), neg-neg {G = ℝ}) at
-              (eval-lt-zero_of_roots-lt_of_leading_coeff_nonpos hroots' (
-                rw (comp-neg-X-leading_coeff-eq P, hp, neg-one-mul {α = ℝ})
-                  (linarith (over_field ℝ ⨾ hlc) (reify terms) found tt))) in
-          rw (e, hp, neg-one-mul {α = ℝ}) (linarith (over_field ℝ ⨾ r) (reify terms) found tt)
-    where
-      hQ : (y : ℝ) → eval y (comp P (- 𝐗)) ≡ eval (- y) P
-      hQ y = rw (eval-comp, eval-neg, eval-X)
+  instance abbrev pub inner_product_space : InnerProductSpace ℝ ℍ⟨ ℝ ⟩
+  inner_product_space = InnerProductSpace.of_core (record {
+    to_inner = has_inner;
+    conj_inner_symm' = normed_add_comm_group-conj-inner_symm;
+    re_inner_nonneg' = normed_add_comm_group-re_inner_nonneg;
+    add_left' = normed_add_comm_group-add_left;
+    smul_left' = normed_add_comm_group-smul_left;
+  })
 
-      hroots' : (y : ℝ) → IsRoot (comp P (- 𝐗)) y → y < - x
-      hroots' y hy =
-          linarith (over_field ℝ ⨾ hroots (- y) (IsRoot.fold (sym (hQ y) ∙ IsRoot.unfold hy)))
-            (reify terms) found tt
+  pub norm_sq-eq-norm-mul_self : (a : ℍ⟨ ℝ ⟩) → ⟦ norm_sq {R = ℝ} ⟧ a ≡ ‖ a ‖ * ‖ a ‖
+  norm_sq-eq-norm-mul_self a = sym (inner_self a) ∙ Real.inner_self_eq-norm-mul-norm a
 
-  pub zero-le-neg_one_pow-mul-eval_of_le-roots_of_leading_coeff_nonneg :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → x ≤ y) (hlc : 𝟘 ≤ leading_coeff P)
-      → 𝟘 ≤ ℤ↑ (Int.neg_one_pow (↑ℤ (nat_degree P))).val * eval x P
-  zero-le-neg_one_pow-mul-eval_of_le-roots_of_leading_coeff_nonneg {P} {x} hroots hlc =
-      by_em (∃ λ y. IsRoot P y × y ≤ x)
-        (λ h. obtain h λ y hy.
-          rw (eq_of_ge_of_le hy.1 (hroots y hy.0), IsRoot.unfold hy.0,
-              mul-zero {M₀ = ℝ} (ℤ↑ (Int.neg_one_pow (ℕ↑ (nat_degree P))).val))
-            (le_refl 𝟘))
-        λ n. le_of_lt (
-          zero-lt-neg_one_pow-mul-eval_of_lt-roots_of_leading_coeff_nonneg
-            (λ y hy. not-le.0 λ h. n (∣ (y, (hy, h)) ∣₁)) hlc)
+  instance pub norm_one_class : NormOneClass ℍ⟨ ℝ ⟩
+  norm_one_class = NormOneClass.intro (
+      rw (norm-eq-sqrt-Real-inner {F = ℍ⟨ ℝ ⟩} 𝟙, inner_self 𝟙,
+        MonoidWithZeroHom.map-one (norm_sq {R = ℝ}), Real.sqrt-one))
 
-  pub neg_one_pow-mul-eval-lt-zero_of_lt-roots_of_leading_coeff_nonpos :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → x < y) (hlc : leading_coeff P ≤ 𝟘)
-      → ℤ↑ (Int.neg_one_pow (↑ℤ (nat_degree P))).val * eval x P < 𝟘
-  neg_one_pow-mul-eval-lt-zero_of_lt-roots_of_leading_coeff_nonpos {P} {x} hroots hlc =
-      let h : 𝟘 < - (ℤ↑ (Int.neg_one_pow (ℕ↑ (nat_degree P))).val * eval x P) =
-        rw (eval-neg P x, mul-neg {α = ℝ}, nat_degree-neg P) at
-          (zero-lt-neg_one_pow-mul-eval_of_lt-roots_of_leading_coeff_nonneg {P = - P}
-            (λ y hy.
-              hroots y (
-                IsRoot.fold (rw (← neg-neg (eval y P), ← eval-neg P y, IsRoot.unfold hy) neg-zero)))
-            (rw (leading_coeff-neg P) (neg_nonneg.1 hlc))) in
-      linarith (over_field ℝ ⨾ h) (reify terms) found tt
+  pub norm-coe : (a : ℝ) → ‖ Quaternion.coe a ‖ ≡ ‖ a ‖
+  unfolding norm
+  norm-coe a = rw (norm-eq-sqrt-Real-inner (Quaternion.coe a), inner_self (Quaternion.coe a),
+      norm_sq-coe, Real.sqrt-sq-eq-abs)
 
-  pub neg_one_pow-mul-eval-le-zero_of_le-roots_of_leading_coeff_nonpos :
-      {P : ℝ [X]} {x : ℝ} (hroots : (y : ℝ) → IsRoot P y → x ≤ y) (hlc : leading_coeff P ≤ 𝟘)
-      → ℤ↑ (Int.neg_one_pow (↑ℤ (nat_degree P))).val * eval x P ≤ 𝟘
-  neg_one_pow-mul-eval-le-zero_of_le-roots_of_leading_coeff_nonpos {P} {x} hroots hlc =
-      neg_nonneg.0 (
-        rw (eval-neg P x, mul-neg {α = ℝ}, nat_degree-neg P) at
-          (zero-le-neg_one_pow-mul-eval_of_le-roots_of_leading_coeff_nonneg {P = - P}
-            (λ y hy.
-              hroots y (
-                IsRoot.fold (rw (← neg-neg (eval y P), ← eval-neg P y, IsRoot.unfold hy) neg-zero)))
-            (rw (leading_coeff-neg P) (neg_nonneg.1 hlc))))
+  pub nnnorm-coe : (a : ℝ) → ‖ Quaternion.coe a ‖₊ ≡ ‖ a ‖₊
+  unfolding NnReal NnReal.mk nnnorm norm
+  nnnorm-coe a = Subtype.ext (norm-coe a)
+
+  pub norm-star : (a : ℍ⟨ ℝ ⟩) → ‖ star a ‖ ≡ ‖ a ‖
+  norm-star a = rw (norm-eq-sqrt-Real-inner (star a), inner_self (star a), norm_sq-star a,
+      norm-eq-sqrt-Real-inner a, inner_self a)
+
+  pub nnnorm-star : (a : ℍ⟨ ℝ ⟩) → ‖ star a ‖₊ ≡ ‖ a ‖₊
+  unfolding NnReal NnReal.mk nnnorm norm
+  nnnorm-star a = Subtype.ext (norm-star a)
+
+  pub normed_division_ring-norm-mul : (x x' : ℍ⟨ ℝ ⟩) → ‖ x * x' ‖ ≐ ‖ x ‖ * ‖ x' ‖
+  unfolding DFunLike.coe norm_sq inner norm
+  normed_division_ring-norm-mul x x' = in_eq (
+      ap √◌ (map-mul {N = ℝ} (norm_sq {R = ℝ}) x x')
+      ∙ Real.sqrt-mul {x = ⟦ norm_sq {R = ℝ} ⟧ x} (norm_sq_nonneg {a = x}) (⟦ norm_sq {R = ℝ} ⟧ x'))
+
+  instance abbrev pub normed_division_ring : NormedDivisionRing ℍ⟨ ℝ ⟩
+  normed_division_ring = record {
+    to_norm = normed_add_comm_group.to_norm;
+    to_division_ring = division_ring;
+    to_metric_space = normed_add_comm_group.to_metric_space;
+    dist_eq' = normed_add_comm_group.dist_eq';
+    norm_mul' = normed_division_ring-norm-mul;
+  }
+
+  instance abbrev pub normed_algebra : NormedAlgebra ℝ ℍ⟨ ℝ ⟩
+  normed_algebra = record {
+    to_algebra = QuaternionAlgebra.algebra;
+    norm_smul_le' = InnerProductSpace-to_normed_space.norm_smul_le';
+  }
+
+  instance pub cstar_ring : CStarRing ℍ⟨ ℝ ⟩
+  cstar_ring = CStarRing.mk λ x. ge_of_eq (norm-mul (star x) x ∙ ap (◌* ‖ x ‖) (norm-star x))
+
+  -- The canonical map from `ℂ` to `ℍ⟨ ℝ ⟩`.
+  unfoldable pub coe_complex : (z : ℂ) → ℍ⟨ ℝ ⟩
+  coe_complex z = record { re = z.re; im_i = z.im; im_j = 𝟘; im_k = 𝟘 }
+
+  pub re-coe_complex : (z : ℂ) → (coe_complex z).re ≡ z.re
+  unfolding coe_complex
+  re-coe_complex z = refl
+
+  pub im_i-coe_complex : (z : ℂ) → (coe_complex z).im_i ≡ z.im
+  unfolding coe_complex
+  im_i-coe_complex z = refl
+
+  pub im_j-coe_complex : (z : ℂ) → (coe_complex z).im_j ≡ 𝟘
+  unfolding coe_complex
+  im_j-coe_complex z = refl
+
+  pub im_k-coe_complex : (z : ℂ) → (coe_complex z).im_k ≡ 𝟘
+  unfolding coe_complex
+  im_k-coe_complex z = refl
+
+  pub coe_complex-add : (z w : ℂ) → coe_complex (z + w) ≡ coe_complex z + coe_complex w
+  unfolding Complex.add coe_complex QuaternionAlgebra-computes
+  coe_complex-add z w = ext _ _ refl refl (sym (add-zero 𝟘)) (sym (add-zero 𝟘))
+
+  pub coe_complex-mul : (z w : ℂ) → coe_complex (z * w) ≡ coe_complex z * coe_complex w
+  unfolding coe_complex
+  coe_complex-mul z w =
+      ext _ _ (Complex.mul-re z w ∙ by_ring (reify terms) tt ∙ sym (re-mul _ _))
+        (Complex.mul-im z w ∙ by_ring (reify terms) tt ∙ sym (im_i-mul _ _))
+        (by_ring (reify terms) tt ∙ sym (im_j-mul _ _))
+        (by_ring (reify terms) tt ∙ sym (im_k-mul _ _))
+
+  pub coe_complex-zero : coe_complex 𝟘 ≡ 𝟘
+  unfolding coe_complex
+  coe_complex-zero = refl
+
+  pub coe_complex-one : coe_complex 𝟙 ≡ 𝟙
+  unfolding coe_complex
+  coe_complex-one = refl
+
+  pub coe-Real-Complex-mul : (r : ℝ) (z : ℂ) → r • coe_complex z ≡ Quaternion.coe r * coe_complex z
+  unfolding Quaternion.coe QuaternionAlgebra.coe
+  coe-Real-Complex-mul r z =
+      ext _ _ (rw re-mul (by_ring (reify terms) tt)) (rw im_i-mul (by_ring (reify terms) tt))
+        (rw im_j-mul (by_ring (reify terms) tt)) (rw im_k-mul (by_ring (reify terms) tt))
+
+  pub coe_complex-coe : (r : ℝ) → coe_complex (↑ℂ r) ≡ Quaternion.coe r
+  unfolding coe_complex Quaternion.coe QuaternionAlgebra.coe
+  coe_complex-coe r = refl
+
+  -- The canonical map `ℂ →ₐ⟨ ℝ ⟩ ℍ⟨ ℝ ⟩` as an algebra homomorphism.
+  unfoldable pub of_complex : ℂ →ₐ⟨ ℝ ⟩ ℍ⟨ ℝ ⟩
+  of_complex = record {
+    to_ring_hom = record {
+      to_monoid_hom = record {
+        to_one_hom = record { to_fun = coe_complex; map_one'' = unfold coe_complex in in_refl };
+        map_mul'' = λ x y. in_eq (coe_complex-mul x y);
+      };
+      map_zero'' = unfold coe_complex in in_refl;
+      map_add'' = λ x y. in_eq (coe_complex-add x y);
+    };
+    commutes'' = unfold DFunLike.coe coe_complex QuaternionAlgebra.coe in in_all λ _. in_refl;
+  }
+
+  pub coe-of_complex : ⟦ of_complex ⟧ ≡ coe_complex
+  unfolding DFunLike.coe of_complex
+  coe-of_complex = refl
+
+  -- The norm of the components as a Euclidean vector equals the norm of the quaternion.
+  pub norm-to_lp-equiv_tuple : (x : ℍ⟨ ℝ ⟩) → ‖ WithLp.to_lp (# 2) (⟦ equiv_tuple ℝ ⟧ x) ‖ ≡ ‖ x ‖
+  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+      equiv_tuple QuaternionAlgebra.equiv_tuple inner norm
+  norm-to_lp-equiv_tuple x =
+      rw
+        (norm-eq-sqrt-Real-inner
+            ⦃ipF = PiLp.inner_product_space (λ _. ℝ)
+              ⦃ip𝕜f = λ _. RcLike.to_inner_product_space_real⦄⦄
+            (WithLp.to_lp (# 2) (⟦ equiv_tuple ℝ ⟧ x)),
+          inner_self, norm_sq_def', Fin.sum-univ-four)
+        (simp (← sq {M = ℝ} _))
+
+  -- `QuaternionAlgebra.linear_equiv_tuple` as a `LinearIsometryEquiv`.
+  unfoldable pub linear_isometry_equiv_tuple : ℍ⟨ ℝ ⟩ ≃ₗᵢ⟨ ℝ ⟩ EuclideanSpace ℝ (Fin 4)
+  linear_isometry_equiv_tuple = record {
+    to_linear_equiv = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = λ a. record { of_lp = !⟨ a.re ， a.im_i ， a.im_j ， a.im_k ⟩ };
+          map_add'' =
+              unfold AddEquiv.linear_equiv DFunLike.coe LinearEquiv.trans
+                QuaternionAlgebra.linear_equiv_tuple WithLp.add_equiv WithLp.linear_equiv in
+              recode (
+                AddHom.map-add'
+                  (QuaternionAlgebra.linear_equiv_tuple (- 𝟙) 𝟘ℝ (- 𝟙)
+                    ≪≫ₗ LinearEquiv.symm (WithLp.linear_equiv (# 2) ℝ (Fin 4 → ℝ))).to_add_hom);
+        };
+        map_smul'' =
+            unfold AddEquiv.linear_equiv DFunLike.coe LinearEquiv.trans
+              QuaternionAlgebra.linear_equiv_tuple WithLp.add_equiv WithLp.linear_equiv in
+            enc (
+              LinearMap.map-smul'
+                (QuaternionAlgebra.linear_equiv_tuple (- 𝟙) 𝟘ℝ (- 𝟙)
+                  ≪≫ₗ LinearEquiv.symm (WithLp.linear_equiv (# 2) ℝ (Fin 4 → ℝ))).to_linear_map);
+      };
+      inv_fun = λ a. record {
+        re = a.of_lp (#' 0);
+        im_i = a.of_lp (#' 1);
+        im_j = a.of_lp (#' 2);
+        im_k = a.of_lp (#' 3);
+      };
+      left_inv' =
+          unfold AddEquiv.linear_equiv DFunLike.coe Equiv.trans LinearEquiv.trans
+            QuaternionAlgebra.linear_equiv_tuple WithLp.add_equiv WithLp.linear_equiv in
+          (QuaternionAlgebra.linear_equiv_tuple (- 𝟙) 𝟘ℝ (- 𝟙)
+            ≪≫ₗ LinearEquiv.symm (WithLp.linear_equiv (# 2) ℝ (Fin 4 → ℝ))).left_inv';
+      right_inv' =
+          unfold AddEquiv.linear_equiv DFunLike.coe Equiv.trans LinearEquiv.trans
+            QuaternionAlgebra.linear_equiv_tuple WithLp.add_equiv WithLp.linear_equiv in
+          (QuaternionAlgebra.linear_equiv_tuple (- 𝟙) 𝟘ℝ (- 𝟙)
+            ≪≫ₗ LinearEquiv.symm (WithLp.linear_equiv (# 2) ℝ (Fin 4 → ℝ))).right_inv';
+    };
+    norm_map'' =
+        unfold AddEquiv.linear_equiv DFunLike.coe Equiv.trans LinearEquiv.trans equiv_tuple
+          QuaternionAlgebra.linear_equiv_tuple WithLp.add_equiv WithLp.linear_equiv in
+        recode norm-to_lp-equiv_tuple;
+  }
+
+  pub linear_isometry_equiv_tuple_symm_apply : (a : EuclideanSpace ℝ (Fin 4))
+      → ⟦ LinearIsometryEquiv.symm linear_isometry_equiv_tuple ⟧ a ≡ record {
+        re = a.of_lp (#' 0);
+        im_i = a.of_lp (#' 1);
+        im_j = a.of_lp (#' 2);
+        im_k = a.of_lp (#' 3);
+      }
+  unfolding DFunLike.coe LinearIsometryEquiv.symm linear_isometry_equiv_tuple
+  linear_isometry_equiv_tuple_symm_apply a = refl
+
+  pub linear_isometry_equiv_tuple_apply : (a : ℍ⟨ ℝ ⟩)
+      → ⟦ linear_isometry_equiv_tuple ⟧ a ≡ WithLp.to_lp (# 2) !⟨ a.re ， a.im_i ， a.im_j ， a.im_k ⟩
+  unfolding DFunLike.coe linear_isometry_equiv_tuple
+  linear_isometry_equiv_tuple_apply a = refl
+
+  pub Continuous-coe : Continuous (Quaternion.coe {R = ℝ})
+  unfolding DFunLike.coe Quaternion.coe
+  Continuous-coe = Continuous.algebra_map ℝ ℍ⟨ ℝ ⟩
+
+  pub Continuous-norm_sq : Continuous ⟦ norm_sq {R = ℝ} ⟧
+  Continuous-norm_sq =
+      rw (fun_ext norm_sq-eq-norm-mul_self) (Continuous.fun-mul continuous-norm continuous-norm)
+
+  pub Continuous-re : Continuous λ (q : ℍ⟨ ℝ ⟩). q.re
+  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+      linear_isometry_equiv_tuple
+  Continuous-re =
+      Continuous.comp (PiLp.Continuous-apply (# 2) _ (#' 0))
+        (LinearIsometryEquiv.continuous linear_isometry_equiv_tuple)
+
+  pub Continuous-im_i : Continuous λ (q : ℍ⟨ ℝ ⟩). q.im_i
+  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+      linear_isometry_equiv_tuple
+  Continuous-im_i =
+      Continuous.comp (PiLp.Continuous-apply (# 2) _ (#' 1))
+        (LinearIsometryEquiv.continuous linear_isometry_equiv_tuple)
+
+  pub Continuous-im_j : Continuous λ (q : ℍ⟨ ℝ ⟩). q.im_j
+  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+      linear_isometry_equiv_tuple
+  Continuous-im_j =
+      Continuous.comp (PiLp.Continuous-apply (# 2) _ (#' 2))
+        (LinearIsometryEquiv.continuous linear_isometry_equiv_tuple)
+
+  pub Continuous-im_k : Continuous λ (q : ℍ⟨ ℝ ⟩). q.im_k
+  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+      linear_isometry_equiv_tuple
+  Continuous-im_k =
+      Continuous.comp (PiLp.Continuous-apply (# 2) _ (Fin.last 3))
+        (LinearIsometryEquiv.continuous linear_isometry_equiv_tuple)
+
+  pub Continuous-im : Continuous λ (q : ℍ⟨ ℝ ⟩). im q
+  unfolding DFunLike.coe Quaternion.coe
+  Continuous-im = rw (fun_ext λ (q : ℍ⟨ ℝ ⟩). sym (sub-re_self q)) (
+      Continuous.sub Continuous.id
+        (Continuous.comp (Continuous.algebra_map ℝ ℍ⟨ ℝ ⟩) Continuous-re))
+
+  instance pub complete_space : CompleteSpace ℍ⟨ ℝ ⟩
+  unfolding ContinuousLinearEquiv.symm DFunLike.coe IsometryEquiv.to_homeomorph
+      LinearIsometryEquiv.to_continuous_linear_equiv LinearIsometryEquiv.to_homeomorph
+      LinearIsometryEquiv.to_isometry_equiv
+  complete_space =
+      (CompleteSpace.congr
+          {e = Equiv.symm (LinearEquiv.to_equiv linear_isometry_equiv_tuple.to_linear_equiv)}
+          (ContinuousLinearEquiv.is_uniform_embedding (ContinuousLinearEquiv.symm
+              (LinearIsometryEquiv.to_continuous_linear_equiv linear_isometry_equiv_tuple)))).0
+        (PiLp.complete_space (# 2) λ _. ℝ)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {L : SummationFilter α} where
+    pub HasSum-coe :
+        {f : α → ℝ} {r : ℝ} → HasSum (λ a. Quaternion.coe (f a)) (Quaternion.coe r) L ↔ HasSum f r L
+    unfolding DFunLike.coe Quaternion.coe QuaternionAlgebra.coe QuaternionAlgebra.reₗ
+    HasSum-coe = (λ h. HasSum.map h (QuaternionAlgebra.reₗ {R = ℝ} (- 𝟙) 𝟘 (- 𝟙)) Continuous-re,
+        λ h. HasSum.map h (algebra_map ℝ ℍ⟨ ℝ ⟩) (Continuous.algebra_map ℝ ℍ⟨ ℝ ⟩))
+
+    pub Summable-coe : {f : α → ℝ} → Summable (λ a. Quaternion.coe (f a)) L ↔ Summable f L
+    unfolding DFunLike.coe Quaternion.coe QuaternionAlgebra.coe QuaternionAlgebra.reₗ
+    Summable-coe =
+        Summable.map_iff_of_LeftInverse (algebra_map ℝ ℍ⟨ ℝ ⟩)
+          (QuaternionAlgebra.reₗ {R = ℝ} (- 𝟙) 𝟘 (- 𝟙)) (Continuous.algebra_map ℝ ℍ⟨ ℝ ⟩)
+          Continuous-re (in_all λ x. in_refl)
+
+    pub tsum-coe :
+        (f : α → ℝ) → tsum_along (λ a. Quaternion.coe (f a)) L ≡ Quaternion.coe (tsum_along f L)
+    unfolding DFunLike.coe Quaternion.coe
+    tsum-coe f = sym (
+        LeftInverse.map-tsum f {g = algebra_map ℝ ℍ⟨ ℝ ⟩} (Continuous.algebra_map ℝ ℍ⟨ ℝ ⟩)
+          Continuous-re (enc (re-coe {R = ℝ})))
+
+pub from Quaternion use
+    has_inner as Quaternion-has_inner, normed_add_comm_group as Quaternion-normed_add_comm_group,
+    inner_product_space as Quaternion-inner_product_space,
+    norm_one_class as Quaternion-norm_one_class,
+    normed_division_ring as Quaternion-normed_division_ring,
+    normed_algebra as Quaternion-normed_algebra, cstar_ring as Quaternion-cstar_ring,
+    complete_space as Quaternion-complete_space
+
+-- ── rulesets
+pub ruleset continuity = (Quaternion.Continuous-re, Quaternion.Continuous-im_j,
+    Quaternion.Continuous-coe, Quaternion.Continuous-im, Quaternion.Continuous-norm_sq,
+    Quaternion.Continuous-im_i, Quaternion.Continuous-im_k)
+
+pub ruleset simps = (Quaternion.Summable-coe, Quaternion.norm-coe, Quaternion.nnnorm-coe,
+    Quaternion.coe_complex-mul, Quaternion.re-coe_complex, Quaternion.im_i-coe_complex,
+    Quaternion.coe_complex-coe, Quaternion.coe_complex-one, Quaternion.coe_complex-add,
+    Quaternion.HasSum-coe, Quaternion.coe_complex-zero,
+    Quaternion.linear_isometry_equiv_tuple_symm_apply, Quaternion.im_k-coe_complex,
+    Quaternion.linear_isometry_equiv_tuple_apply, Quaternion.coe-of_complex,
+    Quaternion.im_j-coe_complex, Quaternion.coe-Real-Complex-mul)

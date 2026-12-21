@@ -1,203 +1,83 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether the sets that `live` found are closed: what makes them safe to rely on.
+//! Whether two functions have one graph, so that what was found of one holds of the other.
 
+ghost { from Rattle.mid.specs.Edges use EdgeIn, Edged, EdgesFit, edge_at, edge_count };
 ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.mid.specs.Shape use Shaped };
-ghost { from Rattle.mid.types use Func };
-ghost {
-  from Rattle.mid_flow.specs.Checked use
-    Cold, EntryHolds, ExitHolds, Indexed, LiveReady, Numbers, Reached, Readable, RegsIn, Rooms,
-    TablesSized, Written, is_last
-};
-ghost { from Rattle.mid_flow.specs.Closed use Closed };
-ghost { from Rattle.mid_flow.specs.Sets use LiveSized, RowIn };
-ghost { from Rattle.mid_flow.specs.TheConstants use live_check-SET_WORDS as SET_WORDS };
+ghost { from Rattle.mid_flow.specs.Same use SameEdges };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::graph::Graph;
-use crate::live::{Live, WORDS};
-use ids::Label;
-use mid::{Func, REGS};
-use mid_func::regs::{Regs, edge, edges, reads, term_reads, writes};
-use support::bitset;
+use mid::{Func, Term};
+use mid_func::regs::{edge, edges};
 
-pub const SET_WORDS: usize = REGS / 64 + 1;
-
-/// The block that wrote a register last. It tells whether the block in hand has written it, with
-/// no table to clear between blocks.
-#[derive(Clone, Copy)]
-pub enum LastWrite {
-    Never,
-    In { block: Label },
-}
-
-impl LastWrite {
-    pub fn is_in(self, b: Label) -> bool
-        ensures { result ≡ is_last self b.id }
-    {
-        match self {
-            LastWrite::Never => false,
-            LastWrite::In { block } => block.id == b.id,
-        }
-    }
-}
-
-#[derive(Drop)]
-pub struct Tables {
-    pub last_write: [LastWrite; REGS],
-    /// What is live at the exit of the current block, and has not been written in it so far.
-    pub passing: [u64; SET_WORDS],
-    pub regs: Regs,
-}
-
-/// Checks that block 0 is reached and that, for each reached block,
-/// 1. its successors are reached,
-/// 2. what is live at a successor's entry is live at its exit,
-/// 3. what it reads before writing, or passes through from its exit, is live at its entry.
-pub fn holds(l: &Live, g: &Graph, f: &Func, t: &mut Tables) -> bool
-    requires { Sized f.now × Shaped f.now × TablesSized t.old × LiveSized l.now }
-    ensures {
-        TablesSized t.new × (T result → Closed l.now g.now f.now × LiveReady l.now g.now f.now)
-    }
+/// Whether both have the same blocks, with the same edges in the same order.
+pub fn same_edges(f: &Func, g: &Func) -> bool
+    requires { Sized f.now × Edged f.now × Sized g.now × Edged g.now }
+    ensures { T result → SameEdges f.now g.now }
 {
-    if !g.reached[0] || !are_numbered(l, f) || !have_room(l, g, f) {
+    if f.nblocks != g.nblocks {
         return false;
-    }
-    for r in 0..f.nregs {
-        t.last_write[r] = LastWrite::Never;
     }
     for b in 0..f.nblocks {
-        let block = Label { id: b as u32 };
-        if g.reached[b] && !(exit_holds(l, g, f, block) && entry_holds(l, g, f, block, t)) {
+        if !same_ends(f, g, &f.blocks[b].term, &g.blocks[b].term) {
             return false;
         }
     }
     true
 }
 
-/// Each register that crosses has a number of its own, for which the sets have a bit.
-fn are_numbered(l: &Live, f: &Func) -> bool
-    requires { Sized f.now }
-    ensures { T result → Numbers l.now f.now }
-{
-    if l.count > REGS || l.stride != bitset::words_for(l.count) {
-        return false;
-    }
-    for r in 0..f.nregs {
-        if l.crosses[r] {
-            let number = l.number[r] as usize;
-            if number >= l.count || l.numbered[number].id as usize != r {
-                return false;
-            }
-        }
-    }
-    true
-}
-
-fn have_room(l: &Live, g: &Graph, f: &Func) -> bool
-    requires { Sized f.now × Numbers l.now f.now }
-    ensures { T result → Rooms l.now g.now f.now }
-{
-    for b in 0..f.nblocks {
-        if g.reached[b] && !l.coarse && (g.rank[b] as usize + 1) * l.stride > WORDS {
-            return false;
-        }
-    }
-    true
-}
-
-fn exit_holds(l: &Live, g: &Graph, f: &Func, block: Label) -> bool
+fn same_ends(f: &Func, g: &Func, a: &Term, b: &Term) -> bool
     requires {
-        Sized f.now
-        × Shaped f.now
-        × LiveSized l.now
-        × Rooms l.now g.now f.now
-        × Reached l.now g.now f.now block.id
-    }
-    ensures { T result → ExitHolds l.now g.now f.now block.id }
-{
-    let term = &f.blocks[block.id as usize].term;
-    for k in 0..edges(term) {
-        let to = edge(f, term, k);
-        if !g.reached[to.id as usize]
-            || !bitset::is_subset(l.entry_set(g, to), l.exit_set(g, block))
-        {
-            return false;
-        }
-    }
-    true
-}
-
-fn entry_holds(l: &Live, g: &Graph, f: &Func, block: Label, t: &mut Tables) -> bool
-    requires {
-        Sized f.now
-        × Shaped f.now
-        × LiveSized l.now
-        × Numbers l.now f.now
-        × Rooms l.now g.now f.now
-        × Reached l.now g.now f.now block.id
-        × TablesSized t.old
-        × Cold t.old.last_write f.now block.id
+        EdgesFit a.now
+        × EdgesFit b.now
+        × ((k : ℕ) → k < edge_count a.now → EdgeIn a.now k)
+        × ((k : ℕ) → k < edge_count b.now → EdgeIn b.now k)
     }
     ensures {
-        TablesSized t.new
-        × (T result
-            → EntryHolds l.now g.now f.now block.id × Cold t.new.last_write f.now (block.id + 1))
+        T result
+        → (edge_count b.now ≡ edge_count a.now)
+          × ((k : ℕ) → k < edge_count a.now → edge_at g.now b.now k ≡ edge_at f.now a.now k)
     }
 {
-    let passing = &mut t.passing[..];
-    bitset::copy(&mut passing[0..l.stride], l.exit_set(g, block));
-    let insts = f.blocks[block.id as usize].insts;
-    for k in 0..insts.len {
-        let inst = &f.insts[(insts.first + k) as usize];
-        reads(f, inst, &mut t.regs);
-        if !are_readable(l, g, block, t) {
-            return false;
-        }
-        writes(f, inst, &mut t.regs);
-        note_written(l, block, t);
+    match *a {
+        Term::Jump { to } => match *b {
+            Term::Jump { to: to2 } => to.id == to2.id,
+            _ => same_each(f, g, a, b),
+        },
+        Term::Branch { yes, no, .. } => match *b {
+            Term::Branch {
+                yes: yes2,
+                no: no2,
+                ..
+            } => yes.id == yes2.id && no.id == no2.id,
+            _ => same_each(f, g, a, b),
+        },
+        _ => same_each(f, g, a, b),
     }
-    term_reads(f, &f.blocks[block.id as usize].term, &mut t.regs);
-    if !are_readable(l, g, block, t) {
-        return false;
-    }
-    let passing = &t.passing[..];
-    bitset::is_subset(&passing[0..l.stride], l.entry_set(g, block))
 }
 
-/// Whether each of `t.regs` was written earlier in the block or is live at its entry.
-fn are_readable(l: &Live, g: &Graph, block: Label, t: &Tables) -> bool
+fn same_each(f: &Func, g: &Func, a: &Term, b: &Term) -> bool
     requires {
-        LiveSized l.now × RowIn l.now g.now block.id × TablesSized t.now × Indexed l.now t.now.regs
+        EdgesFit a.now
+        × EdgesFit b.now
+        × ((k : ℕ) → k < edge_count a.now → EdgeIn a.now k)
+        × ((k : ℕ) → k < edge_count b.now → EdgeIn b.now k)
     }
-    ensures { T result → Readable l.now g.now block.id t.now }
+    ensures {
+        T result
+        → (edge_count b.now ≡ edge_count a.now)
+          × ((k : ℕ) → k < edge_count a.now → edge_at g.now b.now k ≡ edge_at f.now a.now k)
+    }
 {
-    for k in 0..t.regs.len {
-        let reg = t.regs.regs[k];
-        if !t.last_write[reg.id as usize].is_in(block) && !l.at_entry(g, block, reg) {
+    let count = edges(a);
+    if count != edges(b) {
+        return false;
+    }
+    for k in 0..count {
+        if edge(f, a, k).id != edge(g, b, k).id {
             return false;
         }
     }
     true
-}
-
-fn note_written(l: &Live, block: Label, t: &mut Tables)
-    requires { TablesSized t.old × Indexed l.now t.old.regs × (l.now.stride ≤ SET_WORDS) }
-    ensures {
-        TablesSized t.new
-        × ((f : Func)
-            → Numbers l.now f
-            → RegsIn t.old.regs f
-            → Written l.now f block.id t.old t.new)
-    }
-{
-    for k in 0..t.regs.len {
-        let r = t.regs.regs[k].id as usize;
-        t.last_write[r] = LastWrite::In { block };
-        if l.crosses[r] {
-            bitset::remove(&mut t.passing, l.number[r]);
-        }
-    }
 }

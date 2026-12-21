@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- T1 with a term that is large enough to get a name of its own.
--- FAULTS: m1t m1 m1p mL g1a g1b
+-- T2 likewise, through a `let`, which the named definition binds again.
+-- FAULTS: m6t m6
 -- WATCH: f
 -- TRUE: ok
 
@@ -12,8 +12,8 @@ same i = ℕ
 abbrev i : ℕ → ℕ
 i m = m
 
-abbrev f : P → ℕ
-f (mk a b) = rw same (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (a)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+abbrev f : (x y : ℕ) → Id ℕ x y → (z : ℕ) → ℕ
+f x y refl z = let k = y in rw same (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (k)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
-ok : Id ℕ (f (mk zero n1)) zero
+ok : Id ℕ (f zero zero refl n1) zero
 ok = refl

@@ -1,44 +1,57 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call leaves `{l}` and `{b}` out. `b` is forced to be a term that is stuck on `le`, which could unfold elsewhere. No clause matches on `b` or a later argument, so `b` stays a blank (matches §11.2a).
+-- The call leaves the field `z0` undetermined, so it is the field's current value, `(zero , zero)`, whose type `F (suc a) × ℕ` is not known to be its place's, `F (sel m a) × ℕ`, until `m` is. And `m` is
+-- decided only by `e`, through `z0.1`. A tuple is fitted component by component: a metavariable stands for the first component alone, whose type waits, and the second, whose type is `ℕ` on both
+-- sides, goes in as it is. So `z0.1` computes, and `m` is decided (matches §11.8). Were the pair stood for whole, each would wait for the other.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Two : Type 0 where
-  no : Two
-  yes : Two
+data Bool : Type 0 where
+  true false : Bool
 
-data List : Type 0 where
-  nil : List
-  cons : ℕ → List → List
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-abbrev pick : Two → ℕ → ℕ → ℕ
-pick yes x y = x
-pick no x y = y
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-le : ℕ → ℕ → Two
-le a b = yes
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-abbrev least : ℕ → List → ℕ
-least b nil = b
-least b (cons y l) = least (pick (le b y) b y) l
+abbrev F : ℕ → Type 0
+F zero = ℕ → ℕ
+F (suc n) = ℕ
 
-data All (P : ℕ → Type 0) : List → Type 0 where
-  none : All P nil
-  more : {y : ℕ} {l : List} → P y → All P l → All P (cons y l)
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-picked : (P : ℕ → Type 0) {c : Two} {x y : ℕ} → P x → P y → P (pick c x y)
-picked P {c = yes} p q = p
-picked P {c = no} p q = q
+abbrev «use» : (n : ℕ) → F n → ℕ
+«use» zero g = g zero
+«use» (suc n) y = dbl y
 
-head : {P : ℕ → Type 0} {y : ℕ} {l : List} → All P (cons y l) → P y
-head (more p ps) = p
+abbrev sel : ℕ → ℕ → ℕ
+sel zero a = suc a
+sel (suc m) a = zero
 
-tail : {P : ℕ → Type 0} {y : ℕ} {l : List} → All P (cons y l) → All P l
-tail (more p ps) = ps
+abbrev G : ℕ → Type 0
+G zero = Bool
+G (suc _) = ℕ
 
-of_least : (P : ℕ → Type 0) {l : List} → All P l → {b : ℕ} → P b → P (least b l)
-of_least P {l = nil} ps p = p
-of_least P {l = cons y l} ps {b} p = of_least P (tail ps) (picked P p (head ps))
+data P : Type 0 where
+  mk : (n : ℕ) → (F n × ℕ) → P
+
+abbrev useP : P → ℕ
+useP (mk n z) = «use» n z.0
+
+abbrev f : (p : P) → ℕ → Vec ℕ (useP p) → ℕ
+f (mk n z) zero v = zero
+f (mk zero z) (suc k) v = zero
+f (mk (suc a) (zero , zero)) (suc k) v = let m : ℕ = _ in let z0 : F (sel m a) × ℕ = _ in let r : ℕ = f (mk (sel m a) z0) k v in let e : Eq ℕ m z0.1 = rfl in let e2 : Eq (F (sel m a) × ℕ) z0 (zero , zero) = rfl in r
+f (mk (suc a) (zero , suc w)) (suc k) v = zero
+f (mk (suc a) (suc x , y)) (suc k) v = zero

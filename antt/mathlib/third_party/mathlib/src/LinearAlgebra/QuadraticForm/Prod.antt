@@ -1,746 +1,501 @@
--- Copyright (c) 2021 Eric Wieser. All rights reserved.
+-- Copyright (c) 2023 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Quadratic form on product and pi types
---
--- ## Main definitions
---
--- * `QuadraticMap.prod Q₁ Q₂`: the quadratic form constructed elementwise on a product
--- * `QuadraticMap.pi Q`: the quadratic form constructed elementwise on a pi type
---
--- ## Main results
---
--- * `QuadraticMap.Equivalent.prod`, `QuadraticMap.Equivalent.pi`: quadratic forms are equivalent if
---   their components are equivalent
--- * `QuadraticMap.nonneg_prod_iff`, `QuadraticMap.nonneg_pi_iff`: quadratic forms are
---   positive-semidefinite if and only if their components are positive-semidefinite.
--- * `QuadraticMap.PosDef.prod_iff`, `QuadraticMap.PosDef.pi_iff`: quadratic forms are
---   positive-definite if and only if their components are positive-definite.
---
--- ## Implementation notes
---
--- Many of the lemmas in this file could be generalized into results about sums of positive and
--- non-negative elements, and would generalize to any map `Q` where `Q 𝟘 ≡ 𝟘`, not just quadratic
--- forms specifically.
+-- # The category of quadratic modules
 
-from mathlib.Algebra.Arithmetic.NatCast use #◌, #⟨◌⟩
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑◌
-from mathlib.Algebra.BigOperators.Pi use sum_apply
-from mathlib.Algebra.Group.Basic use add-add-add_comm, add-sub-add_comm
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
-from mathlib.Algebra.Group.Hom.Defs use map-zero
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, ⅟◌
-from mathlib.Algebra.Group.IsApply use zero_apply
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    CommMonoid-to_monoid, add-zero, zero-add
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid
-from mathlib.Algebra.Group.Prod use Prod-add_comm_group
-use mathlib.Algebra.Group.Prod.AddEquiv
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-add
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-smul_comm_class, ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.End use
-    Module-End-apply_module, Module-End-apply_smul_comm_class, Module-End-has_mul, Module-End-monoid
-use mathlib.Algebra.Module.LinearMap.End.Module
-from mathlib.Algebra.Module.Pi use Pi-has_module
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-eq-zero_iff_of_nonneg, add_nonneg
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftMono, AddLeftMono-to_add_right_mono
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid
+pub mod Monoidal
+pub mod Symmetric
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group,
+    ModuleCat-is_module, ↟◌, ↥ᴹ◌
+use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
+use mathlib.Algebra.Module.Defs.Semiring
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Fintype.BigOperators.Fintype
-from mathlib.Instances.Parts.Data use encodings, linear_maps, modules, orders, pairs, rings
-use mathlib.LinearAlgebra.QuadraticForm as Up
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Core.Data.Function use Injective
+use mathlib.Core.Data.Function.Injective
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Limits use categories, encodings, module_categories, modules, semirings
 from mathlib.LinearAlgebra.QuadraticForm.Basic use
-    QuadraticMap, QuadraticMap-add_comm_monoid, QuadraticMap-coded, QuadraticMap-fun_like,
-    QuadraticMap-fun_like-coe, QuadraticMap-has_module, QuadraticMap-invertible_end,
-    QuadraticMap-is_add_apply, QuadraticMap-is_zero_apply, QuadraticMap-zero_hom_class
+    QuadraticForm, QuadraticMap-coded, QuadraticMap-fun_like-coe
 from mathlib.LinearAlgebra.QuadraticForm.Isometry use
-    QuadraticMap-Isometry-fun_like-coe, QuadraticMap-Isometry-has_zero
-from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv use
-    QuadraticMap-IsometryEquiv-coded, QuadraticMap-IsometryEquiv-equiv_like-coe
-use mathlib.Logic.Equiv.Prod.Equiv
+    QuadraticMap-Isometry-add_hom_class, QuadraticMap-Isometry-coded,
+    QuadraticMap-Isometry-fun_like, QuadraticMap-Isometry-fun_like-coe,
+    QuadraticMap-Isometry-linear_map_class
+from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv use QuadraticMap-IsometryEquiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
+    AddZero-to_zero, CommRing, CommRing-to_comm_semiring, CommRing-to_ring, Module,
+    Ring-to_semiring, SMulZeroClass-to_smul, SemilinearMapClass-to_mul_action_semi_hom_class,
+    Semiring-to_add_comm_monoid, map-add, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, Nonemptyᵖ, ap, ap₂, congr, dec, enc, fun_ext, fun_ext⁻, in_eq, in_refl, recode, refl,
-    sym, Π_coded, Σ_coded, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use DecidableEq, Fintype, PartialOrder, Preorder, classical
-from mathlib.SolverAdapter.Abel use by_abel_monoid, vectors
-from mathlib.SolverAdapter.Plain use by_default
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum, sum-sub_distrib
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      sum-eq-zero_iff_of_nonneg, sum_nonneg
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Function where
-  unfoldable pub from mathlib.Logic.Function.Basic.Function use update
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
-mod LinearEquiv where
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearEquiv use pi_congr_right
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearEquiv use
-      prod_comm, prod_congr, prod_prod_prod_comm
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-sum
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use ext₂
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compl₁₂, compl₂, flip, lcompₛₗ, mk₂, mk₂', mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj, single
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, inl, inr, prod, snd
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use map2
-mod Prod where
-  pub from mathlib.Algebra.Notation.Prod.Prod use mk-eq-zero
-  pub from mathlib.Core.Data.Prod.Prod use swap
+    Coded, ap, codes, dec, enc, in_all, in_all₆, in_eq, in_refl, law, out_eq, recode, refl, Σ_coded,
+    ⇑, ⇓, ◌+◌, ◌↔◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Category use
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
+    types, 𝟙ᶜ, hom⟨◌⟩, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+pub mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, symm
 
-pub mod QuadraticMap where
-  pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use
-      Anisotropic, IsOrtho, PosDef, associated, polar_bilin_apply_apply
-  pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap.Anisotropic use
-      «unfold» as Anisotropic-unfold
+mod QuadraticMap where
+  pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use coded
   pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap use Isometry
-  pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use
-      Equivalent, IsometryEquiv
-  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use
-      associated_hom, comp, polar, polar_bilin
-  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use Equivalentᵖ
-
-  pub mod Anisotropic where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap.Anisotropic use
-        eq-zero_iffᵖ, fold
-
-  pub mod IsOrtho where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap.IsOrtho use
-        def, symm, zero_left, zero_right
+  pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use IsometryEquiv
 
   pub mod Isometry where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap.Isometry use ext
+    pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap.Isometry use
+        coded, ext, id_apply, map-app
     unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap.Isometry use
-        comp, id, of_eq
+        comp, id
 
   pub mod IsometryEquiv where
-    pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap.IsometryEquiv use
-        map-app
+    unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap.IsometryEquiv use
+        refl, symm, to_isometry, trans
 
-  pub mod PosDef where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap.PosDef use iff_nonneg
+mod Root where
+  pub mod Iso where
+    pub from mathlib.CategoryTheory.Iso.Iso use refl
 
-pub mod QuadraticMap where
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃modRP : Module R P⦄ (Q₁ : QuadraticMap R M₁ P) (Q₂ : QuadraticMap R M₂ P) where
-    -- Construct a quadratic form on a product of two modules from the quadratic form on each
-    -- module.
-    unfoldable pub prod : QuadraticMap R (M₁ × M₂) P
-    prod = comp Q₁ (LinearMap.fst R M₁ M₂) + comp Q₂ (LinearMap.snd R M₁ M₂)
+-- The category of quadratic modules; modules with an associated quadratic form
+pub record QuadraticModuleCat {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+    : Type (ℓ ⊔ (κ + 1)) where
+  pub to_module_cat : ModuleCat {ℓ, κ} R
+  pub open to_module_cat use *
+  -- The quadratic form associated with the module.
+  pub form : QuadraticForm R (↥ᴹ to_module_cat)
 
-    pub prod_apply : (a : M₁ × M₂) → ⟦ prod ⟧ a ≡ ⟦ Q₁ ⟧ a.0 + ⟦ Q₂ ⟧ a.1
-    unfolding DFunLike.coe LinearMap.fst LinearMap.snd prod comp
-    prod_apply a = refl
+pub mod QuadraticModuleCat where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    instance pub coded {κ} : Coded (QuadraticModuleCat {ℓ, κ} R)
+    coded = hlevel (codes, ModuleCat.coded, ModuleCat.carrier-coded, QuadraticMap.coded)
 
-  pub mod IsometryEquiv where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄
-        {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄ {N₁ : Type ℓ₄} ⦃cN₁ : Coded N₁⦄ {N₂ : Type ℓ₅}
-        ⦃cN₂ : Coded N₂⦄ {P : Type ℓ₆} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mN₁ : AddCommMonoid N₁⦄ ⦃mN₂ : AddCommMonoid N₂⦄
-        ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRN₁ : Module R N₁⦄
-        ⦃modRN₂ : Module R N₂⦄ ⦃modRP : Module R P⦄ {Q₁ : QuadraticMap R M₁ P}
-        {Q₂ : QuadraticMap R M₂ P} {Q₁' : QuadraticMap R N₁ P} {Q₂' : QuadraticMap R N₂ P}
-        (e₁ : IsometryEquiv Q₁ Q₁') (e₂ : IsometryEquiv Q₂ Q₂') where
-      -- An isometry between quadratic forms generated by `QuadraticMap.prod` can be constructed
-      -- from a pair of isometries between the left and right parts.
-      unfoldable pub prod : IsometryEquiv (QuadraticMap.prod Q₁ Q₂) (QuadraticMap.prod Q₁' Q₂')
-      prod =
-          let x : (M₁ × M₂) ≃ₗ⟨ R ⟩ (N₁ × N₂) =
-            LinearEquiv.prod_congr e₁.to_linear_equiv e₂.to_linear_equiv in
-          record {
-            to_linear_equiv = x;
-            map_app'' =
-                unfold AddEquiv.prod_congr DFunLike.coe Equiv.prod_congr LinearEquiv.prod_congr
-                  LinearMap.fst LinearMap.snd QuadraticMap.prod comp in
-                λ x. in_eq (congr (ap ◌+◌ (map-app e₁ x.0)) (map-app e₂ x.1));
-          }
+    pub ModuleCat-of_to_module_cat {κ} :
+        (X : QuadraticModuleCat {ℓ, κ} R) → ModuleCat.of R (↥ᴹ X.to_module_cat) ≡ X.to_module_cat
+    unfolding ModuleCat-carrier
+    ModuleCat-of_to_module_cat X = refl
 
-      pub prod-to_linear_equiv :
-          prod.to_linear_equiv ≡ LinearEquiv.prod_congr e₁.to_linear_equiv e₂.to_linear_equiv
-      unfolding LinearEquiv.prod_congr prod
-      prod-to_linear_equiv = refl
+  unfoldable abbrev pub of-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ (x : QuadraticForm α₁ α₂)
+      → QuadraticForm α₁ (↥ᴹ (ModuleCat.of α₁ α₂))
+  unfolding ModuleCat-carrier
+  of-cast x = x
 
-  pub mod Isometry where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-      mod _ {κ μ ν} {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ {P : Type ν}
-          ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRP : Module R P⦄
-          (Q₁ : QuadraticMap R M₁ P) (Q₂ : QuadraticMap R M₂ P) where
-        -- `LinearMap.inl` as an isometry.
-        unfoldable pub inl : Isometry Q₁ (prod Q₁ Q₂)
-        inl =
-            let x : M₁ →ₗ⟨ R ⟩ (M₁ × M₂) = LinearMap.inl R M₁ M₂ in
-            record {
-              to_linear_map = x;
-              map_app'' =
-                  unfold DFunLike.coe Function.prod LinearMap.inl LinearMap.prod in
-                  λ _. in_eq (
-                    simp (prod_apply, map-zero {M = M₂} {N = P} {F = QuadraticMap R M₂ P},
-                      add-zero {M = P} _));
-            }
+  -- The object in the category of quadratic R-modules associated to a quadratic R-module.
+  abbrev pub of {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄
+      ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄ (Q : QuadraticForm R X)
+      → QuadraticModuleCat {ℓ, κ} R
+  of {R} {X} Q = record { to_module_cat = ModuleCat.of R X; form = of-cast Q }
 
-        pub inl_apply : (i : M₁) → ⟦ inl ⟧ i ≡ (i, 𝟘)
-        unfolding DFunLike.coe Function.prod LinearMap.inl LinearMap.prod inl
-        inl_apply i = refl
+  -- A record wrapping `QuadraticMap.Isometry` to avoid confusion between the categorical and
+  -- algebraic spellings of composition.
+  pub record Hom {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      (V W : QuadraticModuleCat {ℓ, κ} R) : Type κ where
+    -- The underlying isometry
+    pub to_isometry' : QuadraticMap.Isometry V.form W.form
 
-        -- `LinearMap.inr` as an isometry.
-        unfoldable pub inr : Isometry Q₂ (prod Q₁ Q₂)
-        inr =
-            let x : M₂ →ₗ⟨ R ⟩ (M₁ × M₂) = LinearMap.inr R M₁ M₂ in
-            record {
-              to_linear_map = x;
-              map_app'' =
-                  unfold DFunLike.coe Function.prod LinearMap.inr LinearMap.prod in
-                  λ _. in_eq (
-                    simp (prod_apply, map-zero {M = M₁} {N = P} {F = QuadraticMap R M₁ P},
-                      zero-add {M = P} _));
-            }
+  pub mod Hom where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        {V W : QuadraticModuleCat {ℓ, κ} R} where
+      instance pub coded : Coded (Hom V W)
+      coded = hlevel (codes, ModuleCat.carrier-coded, QuadraticMap.Isometry.coded)
 
-        pub inr_apply : (i : M₂) → ⟦ inr ⟧ i ≡ (𝟘, i)
-        unfolding DFunLike.coe Function.prod LinearMap.inr LinearMap.prod inr
-        inr_apply i = refl
+      abbrev pub mk : (to_isometry' : QuadraticMap.Isometry V.form W.form) → Hom V W
+      mk to_isometry' = record { to_isometry' = to_isometry' }
 
-      mod _ {κ μ ν} {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ (M₂ : Type μ) ⦃cM₂ : Coded M₂⦄ {P : Type ν}
-          ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRP : Module R P⦄
-          (Q₁ : QuadraticMap R M₁ P) where
-        -- `LinearMap.fst` as an isometry, when the second space has the zero quadratic form.
-        unfoldable pub fst : Isometry (prod {M₂ = M₂} Q₁ 𝟘) Q₁
-        fst =
-            let x : (M₁ × M₂) →ₗ⟨ R ⟩ M₁ = LinearMap.fst R M₁ M₂ in
-            record {
-              to_linear_map = x;
-              map_app'' =
-                  unfold LinearMap.fst in
-                  λ _. in_eq (
-                    simp (prod_apply, zero_apply {F = QuadraticMap R M₂ P} {α = M₂} {β = P} _,
-                      add-zero {M = P} _));
-            }
+      pub ext : {x y : Hom V W} (to_isometry' : x.to_isometry' ≡ y.to_isometry') → x ≡ y
+      ext to_isometry' = ap (λ t. record { to_isometry' = t }) to_isometry'
 
-        pub fst_apply : (p : M₁ × M₂) → ⟦ fst ⟧ p ≡ p.0
-        unfolding DFunLike.coe LinearMap.fst fst
-        fst_apply p = refl
+      pub ext_iff : {x y : Hom V W} → x ≡ y ↔ x.to_isometry' ≡ y.to_isometry'
+      ext_iff = (ap λ z. z.to_isometry', ext)
 
-      mod _ {κ μ ν} (M₁ : Type κ) ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ {P : Type ν}
-          ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRP : Module R P⦄
-          (Q₂ : QuadraticMap R M₂ P) where
-        -- `LinearMap.snd` as an isometry, when the first space has the zero quadratic form.
-        unfoldable pub snd : Isometry (prod {M₁ = M₁} 𝟘 Q₂) Q₂
-        snd =
-            let x : (M₁ × M₂) →ₗ⟨ R ⟩ M₂ = LinearMap.snd R M₁ M₂ in
-            record {
-              to_linear_map = x;
-              map_app'' =
-                  unfold LinearMap.snd in
-                  λ _. in_eq (
-                    simp (prod_apply, zero_apply {F = QuadraticMap R M₁ P} {α = M₁} {β = P} _,
-                      zero-add {M = P} _));
-            }
+  from Hom use coded as Hom-coded
 
-        pub snd_apply : (p : M₁ × M₂) → ⟦ snd ⟧ p ≡ p.1
-        unfolding DFunLike.coe LinearMap.snd snd
-        snd_apply p = refl
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub category-id-comp {κ} :
+        (X Y : QuadraticModuleCat {ℓ, κ} R)
+        (f : X ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat R). ⟨ Hom M N ⟩) ⟩ Y)
+        → ◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+              id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+              comp = λ _ _ _ f g.
+                  ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+            }⦄
+            (𝟙ᶜ
+              ⦃catC = record {
+                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+              }⦄
+              X)
+            f
+          ≐ f
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
+        QuadraticMap.Isometry.id
+    category-id-comp x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
 
-      mod _ {κ μ ν} {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ {P : Type ν}
-          ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-          ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-          ⦃modRP : Module R P⦄ where
-        pub fst-comp-inl : (Q₁ : QuadraticMap R M₁ P) → comp (fst M₂ Q₁) (inl Q₁ 𝟘) ≡ id Q₁
-        unfolding DFunLike.coe Function.prod LinearMap.fst LinearMap.inl LinearMap.prod fst inl comp
-            id
-        fst-comp-inl Q₁ = refl
+    pub category-comp-id {κ} :
+        (X Y : QuadraticModuleCat {ℓ, κ} R)
+        (f : X ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat R). ⟨ Hom M N ⟩) ⟩ Y)
+        → ◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+              id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+              comp = λ _ _ _ f g.
+                  ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+            }⦄
+            f
+            (𝟙ᶜ
+              ⦃catC = record {
+                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+              }⦄
+              Y)
+          ≐ f
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
+        QuadraticMap.Isometry.id
+    category-comp-id x x' x'' = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
 
-        pub snd-comp-inr : (Q₂ : QuadraticMap R M₂ P) → comp (snd M₁ Q₂) (inr 𝟘 Q₂) ≡ id Q₂
-        unfolding DFunLike.coe Function.prod LinearMap.inr LinearMap.prod LinearMap.snd inr snd comp
-            id
-        snd-comp-inr Q₂ = refl
+    pub category-assoc {κ} :
+        (W X Y Z : QuadraticModuleCat {ℓ, κ} R)
+        (f : W ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat {ℓ, κ} R). ⟨ Hom M N ⟩) ⟩ X)
+        (g : X ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat {ℓ, κ} R). ⟨ Hom M N ⟩) ⟩ Y)
+        (h : Y ⟶q⟨ Quiver.mk (λ (M N : QuadraticModuleCat {ℓ, κ} R). ⟨ Hom M N ⟩) ⟩ Z)
+        → ◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+              id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+              comp = λ _ _ _ f g.
+                  ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+            }⦄
+            (◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+              }⦄
+              f g)
+            h
+          ≐ ◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+                id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+                comp = λ _ _ _ f g.
+                    ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+              }⦄
+              f
+              (◌≫◌
+                ⦃catC = record {
+                  to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+                  id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+                  comp = λ _ _ _ f g.
+                      ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+                }⦄
+                g h)
+    unfolding CategoryStruct-comp DFunLike.coe QuadraticMap.Isometry.comp
+    category-assoc x _ _ x' x'' x₃ x₄ = in_eq (ap (λ (x : Hom x x'). ⇑ x) refl)
 
-        pub snd-comp-inl : (Q₂ : QuadraticMap R M₂ P) → comp (snd M₁ Q₂) (inl 𝟘 Q₂) ≡ 𝟘
-        unfolding DFunLike.coe Function.prod LinearMap.inl LinearMap.prod LinearMap.snd inl snd comp
-        snd-comp-inl Q₂ = refl
+    instance abbrev pub category {κ} : Category {ℓ ⊔ (κ + 1), κ} (QuadraticModuleCat R)
+    category = record {
+      to_category_struct = record {
+        to_quiver = record { Hom = λ M N. ⟨ Hom M N ⟩ };
+        id = λ M. ⇑ (Hom.mk (QuadraticMap.Isometry.id M.form));
+        comp = λ _ _ _ f g.
+            ⇑ (Hom.mk (QuadraticMap.Isometry.comp (⇓ g).to_isometry' (⇓ f).to_isometry'));
+      };
+      id_comp' = category-id-comp;
+      comp_id' = category-comp-id;
+      assoc' = category-assoc;
+    }
 
-        pub fst-comp-inr : (Q₁ : QuadraticMap R M₁ P) → comp (fst M₂ Q₁) (inr Q₁ 𝟘) ≡ 𝟘
-        unfolding DFunLike.coe Function.prod LinearMap.fst LinearMap.inr LinearMap.prod fst inr comp
-        fst-comp-inr Q₁ = refl
+    instance abbrev pub concrete_category {κ} :
+        ConcreteCategory {ℓ ⊔ (κ + 1), κ, κ, κ} category
+          (λ (V W : QuadraticModuleCat R). QuadraticMap.Isometry V.form W.form)
+          λ X. ↥ᴹ X.to_module_cat
+    concrete_category = record {
+      hom = λ _ _ f. (⇓ f).to_isometry';
+      of_hom = λ _ _ f. ⇑ (Hom.mk f);
+      hom_of_hom' = λ _ _ _. in_refl;
+      of_hom_hom' = λ _ _ _. in_refl;
+      id_apply' =
+          unfold CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.id law in
+          in_all₂ λ _ _. in_refl;
+      comp_apply' =
+          unfold CategoryStruct-comp DFunLike.coe QuadraticMap.Isometry.comp law in
+          in_all₆ λ _ _ _ _ _ _. in_refl;
+    }
 
-  pub mod Equivalent where
-    pub prod {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄
-        {N₁ : Type ℓ₄} ⦃cN₁ : Coded N₁⦄ {N₂ : Type ℓ₅} ⦃cN₂ : Coded N₂⦄ {P : Type ℓ₆} ⦃cP : Coded P⦄
-        ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄ ⦃mM₂ : AddCommMonoid M₂⦄
-        ⦃mN₁ : AddCommMonoid N₁⦄ ⦃mN₂ : AddCommMonoid N₂⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRN₁ : Module R N₁⦄ ⦃modRN₂ : Module R N₂⦄
-        ⦃modRP : Module R P⦄ {Q₁ : QuadraticMap R M₁ P} {Q₂ : QuadraticMap R M₂ P}
-        {Q₁' : QuadraticMap R N₁ P} {Q₂' : QuadraticMap R N₂ P} (e₁ : Equivalent Q₁ Q₁')
-        (e₂ : Equivalent Q₂ Q₂')
-        → Equivalent (QuadraticMap.prod Q₁ Q₂) (QuadraticMap.prod Q₁' Q₂')
-    unfolding Equivalentᵖ
-    prod e₁ e₂ = Nonempty.map2 IsometryEquiv.prod e₁ e₂
+  pub mod Hom where
+    -- Turn a morphism in `QuadraticModuleCat` back into a `QuadraticMap.Isometry`.
+    abbrev pub to_isometry {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X Y : QuadraticModuleCat {ℓ, κ} R}
+        (f : Hom X Y)
+        → QuadraticMap.Isometry X.form Y.form
+    to_isometry f = hom⟨ concrete_category ⟩ (⇑ f)
 
-  pub mod IsometryEquiv where
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃modRM₂ : Module R M₂⦄ ⦃modRP : Module R P⦄ (Q₁ : QuadraticMap R M₁ P)
-        (Q₂ : QuadraticMap R M₂ P) where
-      -- `LinearEquiv.prod_comm` is isometric.
-      unfoldable pub prod_comm : IsometryEquiv (QuadraticMap.prod Q₁ Q₂) (QuadraticMap.prod Q₂ Q₁)
-      prod_comm = record {
-        to_linear_equiv = LinearEquiv.prod_comm R M₁ M₂;
+  unfoldable abbrev pub of_hom-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {α₃ : Type κ} ⦃cα₃ : Coded α₃⦄ ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄
+      ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ {a : QuadraticForm α₁ α₂}
+      {b : QuadraticForm α₁ α₃} (x : QuadraticMap.Isometry a b)
+      → QuadraticMap.Isometry (of a).form (of b).form
+  unfolding ModuleCat-carrier
+  of_hom-cast x = x
+
+  -- Regard a `QuadraticMap.Isometry` as a morphism in the category `QuadraticModuleCat R`.
+  abbrev pub of_hom {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ}
+      ⦃cY : Coded Y⦄ ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄ ⦃gY : AddCommGroup Y⦄
+      ⦃modRY : Module R Y⦄ {Q₁ : QuadraticForm R X} {Q₂ : QuadraticForm R Y}
+      (f : QuadraticMap.Isometry Q₁ Q₂)
+      → of Q₁ ⟶⟨ category ⟩ of Q₂
+  of_hom f =
+      ConcreteCategory-of_hom category (λ X. ↥ᴹ X.to_module_cat) ⦃i = concrete_category⦄
+        (of_hom-cast f)
+
+  pub mod Hom where
+    pub to_isometry-Injective {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (V W : QuadraticModuleCat {ℓ, κ} R)
+        → Injective (to_isometry {X = V} {Y = W})
+    to_isometry-Injective V W = Injective.fold λ a b. ext
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {κ} {M : QuadraticModuleCat {ℓ, κ} R} where
+      pub hom_ext :
+          {N : QuadraticModuleCat R} (f g : M ⟶⟨ category ⟩ N)
+          (h : Hom.to_isometry (⇓ f) ≡ Hom.to_isometry (⇓ g))
+          → f ≡ g
+      hom_ext f g h i = ⇑ (Hom.ext h i)
+
+      pub hom_ext_iff : {N : QuadraticModuleCat R} {f g : M ⟶⟨ category ⟩ N}
+          → f ≡ g ↔ Hom.to_isometry (⇓ f) ≡ Hom.to_isometry (⇓ g)
+      hom_ext_iff {f} {g} = (ap λ z. Hom.to_isometry (⇓ z), hom_ext f g)
+
+      pub to_isometry-comp :
+          {N U : QuadraticModuleCat R} (f : M ⟶⟨ category ⟩ N) (g : N ⟶⟨ category ⟩ U)
+          → Hom.to_isometry (⇓ (f ≫ g))
+            ≡ QuadraticMap.Isometry.comp (Hom.to_isometry (⇓ g)) (Hom.to_isometry (⇓ f))
+      unfolding CategoryStruct-comp
+      to_isometry-comp f g = refl
+
+      pub to_isometry-id : Hom.to_isometry (⇓ (𝟙⟨ category ⟩ M)) ≡ QuadraticMap.Isometry.id M.form
+      unfolding CategoryStruct-id
+      to_isometry-id = refl
+
+    instance abbrev pub has_forget_to_module {κ} :
+        HasForget₂ category
+          (λ (V W : QuadraticModuleCat {ℓ, κ} R). QuadraticMap.Isometry V.form W.form)
+          (λ X. ↥ᴹ X.to_module_cat)
+          (ModuleCat.module_category R)
+          (λ (x₁ x₂ : ModuleCat R). ↥ᴹ x₁ →ₗ⟨ R ⟩ ↥ᴹ x₂)
+          ⦃cFD = ModuleCat.hom_coded⦄
+          ↥ᴹ◌
+          ⦃flFD = ModuleCat.hom_fun_like⦄
+    has_forget_to_module = record {
+      forget₂ = record {
+        obj = λ M. ModuleCat.of R (↥ᴹ M.to_module_cat);
+        map = λ _ _ f. ↟ (Hom.to_isometry (⇓ f)).to_linear_map;
+        map_id' =
+            unfold CategoryStruct-id ModuleCat-carrier QuadraticMap.Isometry.id in λ _. in_refl;
+        map_comp' =
+            unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier QuadraticMap.Isometry.comp in
+            λ _ _ _ _ _. in_refl;
+      };
+      forget_comp' =
+          unfold CategoryStruct-id DFunLike.coe ModuleCat-carrier QuadraticMap.Isometry.id in
+          in_refl;
+    }
+
+    pub forget₂-obj {κ} : (X : QuadraticModuleCat {ℓ, κ} R)
+        → (forget₂⟨ has_forget_to_module ⟩).obj X ≡ ModuleCat.of R (↥ᴹ X.to_module_cat)
+    forget₂-obj X = refl
+
+    pub forget₂-map {κ} : (X Y : QuadraticModuleCat {ℓ, κ} R) (f : X ⟶⟨ category ⟩ Y)
+        → forget₂⟨ has_forget_to_module ⟩ $₁ f ≡ ↟ (Hom.to_isometry (⇓ f)).to_linear_map
+    forget₂-map X Y f = refl
+
+    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃gX : AddCommGroup X⦄
+        ⦃modRX : Module R X⦄ ⦃gY : AddCommGroup Y⦄ ⦃modRY : Module R Y⦄ {Q₁ : QuadraticForm R X}
+        {Q₂ : QuadraticForm R Y} (e : QuadraticMap.IsometryEquiv Q₁ Q₂) where
+      pub of_iso-hom-inv-id :
+          ⇓ (
+            of_hom (QuadraticMap.IsometryEquiv.to_isometry e)
+            ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e)))
+          ≐ ⇓ (𝟙⟨ category ⟩ (of Q₁))
+      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
+          QuadraticMap.Isometry.id QuadraticMap.IsometryEquiv.symm
+          QuadraticMap.IsometryEquiv.to_isometry
+      of_iso-hom-inv-id = in_eq (Hom.ext (
+            QuadraticMap.Isometry.ext
+              λ x. unfold ModuleCat-carrier in out_eq ⦃c = cX⦄ (e.left_inv' ⬝ x)))
+
+      pub of_iso-inv-hom-id :
+          ⇓ (
+            of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e))
+            ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry e))
+          ≐ ⇓ (𝟙⟨ category ⟩ (of Q₂))
+      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe ModuleCat-carrier
+          QuadraticMap.Isometry.comp QuadraticMap.Isometry.id QuadraticMap.IsometryEquiv.symm
+          QuadraticMap.IsometryEquiv.to_isometry
+      of_iso-inv-hom-id =
+          let S = (of ⦃cR = cR⦄ ⦃cX = cY⦄ ⦃gX = gY⦄ ⦃modRX = modRY⦄ Q₂).to_module_cat in
+          let M = ModuleCat-is_module S in
+          in_eq (
+            Hom.ext ⦃cR = cR⦄ (
+              DFunLike.ext
+                ⦃cF = QuadraticMap.Isometry.coded ⦃cR = cR⦄ ⦃cM₁ = _⦄ ⦃cM₂ = _⦄ ⦃cN = cR⦄ ⦃mM₁ = _⦄
+                  ⦃mM₂ = _⦄ ⦃mN = _⦄ ⦃modRM₁ = M⦄ ⦃modRM₂ = M⦄ ⦃modRN = Semiring.to_module⦄⦄
+                ⦃cα = cY⦄ ⦃cβ = λ _. ModuleCat.carrier-coded {s = S}⦄ _ _
+                λ x. out_eq ⦃c = cY⦄ (e.right_inv' ⬝ x)))
+
+      -- Build an isomorphism in the category `QuadraticModuleCat R` from a
+      -- `QuadraticMap.IsometryEquiv`.
+      unfoldable pub of_iso : of Q₁ ≅⟨ category ⟩ of Q₂
+      of_iso = record {
+        hom = of_hom (QuadraticMap.IsometryEquiv.to_isometry e);
+        inv = of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e));
+        hom_inv_id' = in_eq (
+            ap {B = of Q₁ ⟶⟨ category ⟩ of Q₁} (λ (x : Hom (of Q₁) (of Q₁)). ⇑ x)
+              {x = ⇓ (
+                of_hom (QuadraticMap.IsometryEquiv.to_isometry e)
+                ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry
+                    (QuadraticMap.IsometryEquiv.symm e)))}
+              {y = ⇓ (𝟙⟨ category ⟩ (of Q₁))} (dec of_iso-hom-inv-id));
+        inv_hom_id' = in_eq (
+            ap {B = of Q₂ ⟶⟨ category ⟩ of Q₂} (λ (x : Hom (of Q₂) (of Q₂)). ⇑ x)
+              {x = ⇓ (
+                of_hom (QuadraticMap.IsometryEquiv.to_isometry (QuadraticMap.IsometryEquiv.symm e))
+                ≫ of_hom (QuadraticMap.IsometryEquiv.to_isometry e))}
+              {y = ⇓ (𝟙⟨ category ⟩ (of Q₂))} (dec of_iso-inv-hom-id));
+      }
+
+      pub of_iso-inv :
+          of_iso.inv ≡ of_hom (QuadraticMap.IsometryEquiv.to_isometry
+              (QuadraticMap.IsometryEquiv.symm e))
+      unfolding of_iso
+      of_iso-inv = refl
+
+      pub of_iso-hom : of_iso.hom ≡ of_hom (QuadraticMap.IsometryEquiv.to_isometry e)
+      unfolding of_iso
+      of_iso-hom = refl
+
+    mod _ {κ} {X : Type κ} ⦃cX : Coded X⦄ where
+      pub of_iso_refl : ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄ {Q₁ : QuadraticForm R X}
+          → of_iso (QuadraticMap.IsometryEquiv.refl Q₁) ≡ Root.Iso.refl category (of Q₁)
+      unfolding CategoryStruct-id DFunLike.coe LinearEquiv.refl QuadraticMap.Isometry.id
+          QuadraticMap.IsometryEquiv.refl QuadraticMap.IsometryEquiv.symm
+          QuadraticMap.IsometryEquiv.to_isometry of_hom-cast of_iso
+      of_iso_refl = refl
+
+      pub of_iso_symm :
+          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃gX : AddCommGroup X⦄ ⦃modRX : Module R X⦄
+          ⦃gY : AddCommGroup Y⦄ ⦃modRY : Module R Y⦄ {Q₁ : QuadraticForm R X}
+          {Q₂ : QuadraticForm R Y} (e : QuadraticMap.IsometryEquiv Q₁ Q₂)
+          → of_iso (QuadraticMap.IsometryEquiv.symm e) ≡ Iso.symm (of_iso e)
+      unfolding DFunLike.coe QuadraticMap.IsometryEquiv.symm of_iso
+      of_iso_symm e = refl
+
+      pub of_iso_trans :
+          {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃gX : AddCommGroup X⦄
+          ⦃modRX : Module R X⦄ ⦃gY : AddCommGroup Y⦄ ⦃modRY : Module R Y⦄ ⦃gZ : AddCommGroup Z⦄
+          ⦃modRZ : Module R Z⦄ {Q₁ : QuadraticForm R X} {Q₂ : QuadraticForm R Y}
+          {Q₃ : QuadraticForm R Z} (e : QuadraticMap.IsometryEquiv Q₁ Q₂)
+          (f : QuadraticMap.IsometryEquiv Q₂ Q₃)
+          → of_iso (QuadraticMap.IsometryEquiv.trans e f) ≡ of_iso e ≪≫ of_iso f
+      unfolding CategoryStruct-comp DFunLike.coe Equiv.trans LinearEquiv.trans
+          QuadraticMap.Isometry.comp QuadraticMap.IsometryEquiv.symm
+          QuadraticMap.IsometryEquiv.to_isometry QuadraticMap.IsometryEquiv.trans of_hom-cast of_iso
+      of_iso_trans e f = refl
+
+pub from QuadraticModuleCat use
+    coded as QuadraticModuleCat-coded, category as QuadraticModuleCat-category,
+    concrete_category as QuadraticModuleCat-concrete_category,
+    has_forget_to_module as QuadraticModuleCat-has_forget_to_module
+pub from QuadraticModuleCat.Hom use coded as QuadraticModuleCat-Hom-coded
+
+pub mod Iso where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {κ} {X Y : QuadraticModuleCat {ℓ, κ} R} (i : X ≅⟨ QuadraticModuleCat.category ⟩ Y) where
+      -- Build a `QuadraticMap.IsometryEquiv` from an isomorphism in the category
+      -- `QuadraticModuleCat R`.
+      unfoldable pub to_isometry_equiv : QuadraticMap.IsometryEquiv X.form Y.form
+      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe QuadraticMap.Isometry.comp
+      to_isometry_equiv = record {
+        to_linear_equiv = record {
+          to_linear_map = record {
+            to_add_hom = record {
+              to_fun = ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.hom) ⟧;
+              map_add'' = recode (
+                  map-add {M = ↥ᴹ X.to_module_cat} {N = ↥ᴹ Y.to_module_cat}
+                    (QuadraticModuleCat.Hom.to_isometry (⇓ i.hom)));
+            };
+            map_smul'' = enc (
+                map-smul {M = R} {X = ↥ᴹ X.to_module_cat} {Y = ↥ᴹ Y.to_module_cat}
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                  (QuadraticModuleCat.Hom.to_isometry (⇓ i.hom)));
+          };
+          inv_fun = ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.inv) ⟧;
+          left_inv' = in_all λ x.
+              coe 1 0 (j. ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ (hom-inv-id i j)) ⟧ x ≐ x)
+                (rw QuadraticMap.Isometry.id_apply in_refl);
+          right_inv' = in_all λ x.
+              coe 1 0 (j. ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ (inv-hom-id i j)) ⟧ x ≐ x)
+                (rw QuadraticMap.Isometry.id_apply in_refl);
+        };
         map_app'' =
-            unfold DFunLike.coe LinearEquiv.prod_comm LinearMap.fst LinearMap.snd QuadraticMap.prod
-              comp in
-            λ x. in_eq (by_abel_monoid (reify vectors) tt);
+            recode (QuadraticMap.Isometry.map-app (QuadraticModuleCat.Hom.to_isometry (⇓ i.hom)));
       }
 
-      pub prod_comm-to_fun : (a : M₁ × M₂) → ⟦ prod_comm ⟧ a ≡ Prod.swap a
-      unfolding DFunLike.coe LinearEquiv.prod_comm prod_comm
-      prod_comm-to_fun a = refl
+      pub to_isometry_equiv-inv_fun : (a : ↥ᴹ Y.to_module_cat)
+          → to_isometry_equiv.inv_fun a ≡ ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.inv) ⟧ a
+      unfolding to_isometry_equiv
+      to_isometry_equiv-inv_fun a = refl
 
-      pub prod_comm-inv_fun : (a : M₂ × M₁) → prod_comm.inv_fun a ≡ Prod.swap a
-      unfolding LinearEquiv.prod_comm prod_comm
-      prod_comm-inv_fun a = refl
+      pub to_isometry_equiv-to_fun : (a : ↥ᴹ X.to_module_cat)
+          → ⟦ to_isometry_equiv ⟧ a ≡ ⟦ QuadraticModuleCat.Hom.to_isometry (⇓ i.hom) ⟧ a
+      unfolding DFunLike.coe to_isometry_equiv
+      to_isometry_equiv-to_fun a = refl
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄
-        {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄ {N₁ : Type ℓ₄} ⦃cN₁ : Coded N₁⦄ {N₂ : Type ℓ₅}
-        ⦃cN₂ : Coded N₂⦄ {P : Type ℓ₆} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mN₁ : AddCommMonoid N₁⦄ ⦃mN₂ : AddCommMonoid N₂⦄
-        ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRN₁ : Module R N₁⦄
-        ⦃modRN₂ : Module R N₂⦄ ⦃modRP : Module R P⦄ (Q₁ : QuadraticMap R M₁ P)
-        (Q₂ : QuadraticMap R M₂ P) (Q₃ : QuadraticMap R N₁ P) (Q₄ : QuadraticMap R N₂ P) where
-      -- `LinearEquiv.prod_prod_prod_comm` is isometric.
-      unfoldable pub prod_prod_prod_comm :
-          IsometryEquiv
-            (QuadraticMap.prod (QuadraticMap.prod Q₁ Q₂) (QuadraticMap.prod Q₃ Q₄))
-            (QuadraticMap.prod (QuadraticMap.prod Q₁ Q₃) (QuadraticMap.prod Q₂ Q₄))
-      prod_prod_prod_comm = record {
-        to_linear_equiv = LinearEquiv.prod_prod_prod_comm R M₁ M₂ N₁ N₂;
-        map_app'' =
-            unfold DFunLike.coe LinearEquiv.prod_prod_prod_comm LinearMap.fst LinearMap.snd
-              QuadraticMap.prod comp in
-            λ x. in_eq (add-add-add_comm _ _ _ _);
-      }
+    mod _ {κ} {X : QuadraticModuleCat {ℓ, κ} R} where
+      pub to_isometry_equiv_refl :
+          to_isometry_equiv (Root.Iso.refl QuadraticModuleCat.category X)
+          ≡ QuadraticMap.IsometryEquiv.refl X.form
+      unfolding CategoryStruct-id DFunLike.coe to_isometry_equiv LinearEquiv.refl
+          QuadraticMap.Isometry.id QuadraticMap.IsometryEquiv.refl
+      to_isometry_equiv_refl = refl
 
-      pub prod_prod_prod_comm-to_fun : (mnmn : (M₁ × M₂) × (N₁ × N₂))
-          → ⟦ prod_prod_prod_comm ⟧ mnmn ≡ ((mnmn.0.0, mnmn.1.0), (mnmn.0.1, mnmn.1.1))
-      unfolding DFunLike.coe LinearEquiv.prod_prod_prod_comm prod_prod_prod_comm
-      prod_prod_prod_comm-to_fun mnmn = refl
+      pub to_isometry_equiv_symm :
+          {Y : QuadraticModuleCat R} (e : X ≅⟨ QuadraticModuleCat.category ⟩ Y)
+          → to_isometry_equiv (symm e) ≡ QuadraticMap.IsometryEquiv.symm (to_isometry_equiv e)
+      unfolding DFunLike.coe to_isometry_equiv QuadraticMap.IsometryEquiv.symm
+      to_isometry_equiv_symm e = refl
 
-      pub prod_prod_prod_comm-inv_fun : (mmnn : (M₁ × N₁) × (M₂ × N₂))
-          → prod_prod_prod_comm.inv_fun mmnn ≡ ((mmnn.0.0, mmnn.1.0), (mmnn.0.1, mmnn.1.1))
-      unfolding LinearEquiv.prod_prod_prod_comm prod_prod_prod_comm
-      prod_prod_prod_comm-inv_fun mmnn = refl
-
-  pub mod Anisotropic where
-    -- If a product is anisotropic then its components must be. The converse is not true.
-    pub of_prod {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
-        {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃modRM₂ : Module R M₂⦄ ⦃modRP : Module R P⦄ {Q₁ : QuadraticMap R M₁ P}
-        {Q₂ : QuadraticMap R M₂ P} (h : Anisotropic (prod Q₁ Q₂))
-        → Anisotropic Q₁ × Anisotropic Q₂
-    of_prod {M₁} {M₂} {Q₁} {Q₂} h =
-        (fold λ x hx. ap (λ p. p.0) (a (x, 𝟘) (rw (prod_apply, hx, map-zero Q₂, zero-add))),
-          fold λ x hx. ap (λ p. p.1) (a (𝟘, x) (rw (prod_apply, hx, map-zero Q₁, add-zero))))
-      where
-        a : (x : M₁ × M₂) → ⟦ prod Q₁ Q₂ ⟧ x ≡ 𝟘 → x ≡ 𝟘
-        a = Anisotropic-unfold h
-
-  pub nonneg_prod_iff {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
-      {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-      ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃modRP : Module R P⦄ ⦃oP : Preorder P⦄ ⦃almP : AddLeftMono P⦄ {Q₁ : QuadraticMap R M₁ P}
-      {Q₂ : QuadraticMap R M₂ P}
-      → ((x : M₁ × M₂) → 𝟘 ≤ ⟦ prod Q₁ Q₂ ⟧ x)
-        ↔ ((x : M₁) → 𝟘 ≤ ⟦ Q₁ ⟧ x) × ((x : M₂) → 𝟘 ≤ ⟦ Q₂ ⟧ x)
-  nonneg_prod_iff {Q₁} {Q₂} =
-      (λ h. (λ x. rw (prod_apply, map-zero Q₂, add-zero) at (h (x, 𝟘)),
-          λ x. rw (prod_apply, map-zero Q₁, zero-add) at (h (𝟘, x))),
-        λ hh x. rw prod_apply (add_nonneg (hh.0 x.0) (hh.1 x.1)))
-
-  pub mod PosDef where
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃modRM₂ : Module R M₂⦄ ⦃modRP : Module R P⦄ ⦃oP : PartialOrder P⦄ ⦃almP : AddLeftMono P⦄
-        {Q₁ : QuadraticMap R M₁ P} {Q₂ : QuadraticMap R M₂ P} where
-      pub prod_iff : PosDef (QuadraticMap.prod Q₁ Q₂) ↔ PosDef Q₁ × PosDef Q₂
-      unfolding DFunLike.coe LinearMap.fst LinearMap.snd QuadraticMap.prod comp
-      prod_iff = simp iff_nonneg (
-          simp nonneg_prod_iff
-            (λ ((hle₁, hle₂), ha).
-                let (ha₁, ha₂) = Anisotropic.of_prod ha in ((hle₁, ha₁), (hle₂, ha₂)),
-              λ ((hle₁, ha₁), (hle₂, ha₂)). ((hle₁, hle₂),
-                Anisotropic.fold λ (x₁, x₂) hx. Prod.mk-eq-zero.1 (dec (
-                    rw (Anisotropic.eq-zero_iffᵖ ha₁, Anisotropic.eq-zero_iffᵖ ha₂) at
-                      (enc (simp (add-eq-zero_iff_of_nonneg (hle₁ x₁) (hle₂ x₂)) at hx)))))))
-
-      pub prod : (h₁ : PosDef Q₁) (h₂ : PosDef Q₂) → PosDef (QuadraticMap.prod Q₁ Q₂)
-      prod h₁ h₂ = prod_iff.1 (h₁, h₂)
-
-  pub mod IsOrtho where
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-        ⦃cM₂ : Coded M₂⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : CommSemiring R⦄ ⦃mM₁ : AddCommMonoid M₁⦄
-        ⦃mM₂ : AddCommMonoid M₂⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃modRM₂ : Module R M₂⦄ ⦃modRP : Module R P⦄ {Q₁ : QuadraticMap R M₁ P}
-        {Q₂ : QuadraticMap R M₂ P} where
-      pub prod : {v w : M₁ × M₂} (h₁ : IsOrtho Q₁ v.0 w.0) (h₂ : IsOrtho Q₂ v.1 w.1)
-          → IsOrtho (QuadraticMap.prod Q₁ Q₂) v w
-      prod h₁ h₂ =
-          def.1 (simp prod_apply (ap₂ ◌+◌ (def.0 h₁) (def.0 h₂) ∙ add-add-add_comm _ _ _ _))
-
-      pub inl-inr : (m₁ : M₁) (m₂ : M₂) → IsOrtho (QuadraticMap.prod Q₁ Q₂) (m₁, 𝟘) (𝟘, m₂)
-      inl-inr m₁ m₂ = search (prod, zero_right, zero_left)
-
-      pub inr-inl : (m₁ : M₁) (m₂ : M₂) → IsOrtho (QuadraticMap.prod Q₁ Q₂) (𝟘, m₂) (m₁, 𝟘)
-      inr-inl m₁ m₂ = search (inl-inr, symm)
-
-      pub inl-inl_iff :
-          (m₁ m₁' : M₁) → IsOrtho (QuadraticMap.prod Q₁ Q₂) (m₁, 𝟘) (m₁', 𝟘) ↔ IsOrtho Q₁ m₁ m₁'
-      inl-inl_iff m₁ m₁' =
-          let e : (m : M₁) → ⟦ QuadraticMap.prod Q₁ Q₂ ⟧ (m, 𝟘) ≡ ⟦ Q₁ ⟧ m =
-            λ m. prod_apply Q₁ Q₂ _ ∙ ap (⟦ Q₁ ⟧ m +◌) (map-zero Q₂) ∙ add-zero _ in
-          let f : ⟦ QuadraticMap.prod Q₁ Q₂ ⟧ ((m₁, 𝟘) + (m₁', 𝟘)) ≡ ⟦ Q₁ ⟧ (m₁ + m₁') =
-            ap (λ z. ⟦ QuadraticMap.prod Q₁ Q₂ ⟧ (m₁ + m₁', z)) (add-zero 𝟘) ∙ e _ in
-          Iff.trans def (rw (f, e m₁, e m₁') (Iff.symm def))
-
-      pub inr-inr_iff :
-          (m₂ m₂' : M₂) → IsOrtho (QuadraticMap.prod Q₁ Q₂) (𝟘, m₂) (𝟘, m₂') ↔ IsOrtho Q₂ m₂ m₂'
-      inr-inr_iff m₂ m₂' =
-          let e : (m : M₂) → ⟦ QuadraticMap.prod Q₁ Q₂ ⟧ (𝟘, m) ≡ ⟦ Q₂ ⟧ m =
-            λ m. prod_apply Q₁ Q₂ _ ∙ ap (◌+ ⟦ Q₂ ⟧ m) (map-zero Q₁) ∙ zero-add _ in
-          let f : ⟦ QuadraticMap.prod Q₁ Q₂ ⟧ ((𝟘, m₂) + (𝟘, m₂')) ≡ ⟦ Q₂ ⟧ (m₂ + m₂') =
-            ap (λ z. ⟦ QuadraticMap.prod Q₁ Q₂ ⟧ (z, m₂ + m₂')) (add-zero 𝟘) ∙ e _ in
-          Iff.trans def (rw (f, e m₂, e m₂') (Iff.symm def))
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄
-      ⦃gM₂ : AddCommGroup M₂⦄ ⦃gP : AddCommGroup P⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-      ⦃modRP : Module R P⦄ where
-    pub polar-prod : (Q₁ : QuadraticMap R M₁ P) (Q₂ : QuadraticMap R M₂ P) (x y : M₁ × M₂)
-        → polar ⟦ prod Q₁ Q₂ ⟧ x y ≡ polar ⟦ Q₁ ⟧ x.0 y.0 + polar ⟦ Q₂ ⟧ x.1 y.1
-    unfolding polar
-    polar-prod Q₁ Q₂ x y = simp prod_apply (h _ _ _ _ _ _)
-      where
-        h : (a b c d e f : P) → a + b - (c + d) - (e + f) ≡ a - c - e + (b - d - f)
-        h a b c d e f = rw (add-sub-add_comm a b c d, add-sub-add_comm (a - c) (b - d) e f)
-
-    pub polar_bilin-prod : (Q₁ : QuadraticMap R M₁ P) (Q₂ : QuadraticMap R M₂ P)
-        → polar_bilin (prod Q₁ Q₂)
-          ≡ LinearMap.compl₁₂ (polar_bilin Q₁) (LinearMap.fst R M₁ M₂) (LinearMap.fst R M₁ M₂)
-            + LinearMap.compl₁₂ (polar_bilin Q₂) (LinearMap.snd R M₁ M₂) (LinearMap.snd R M₁ M₂)
-    unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.flip LinearMap.fst
-        LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.snd polar_bilin
-    polar_bilin-prod Q₁ Q₂ = LinearMap.ext₂ (polar-prod Q₁ Q₂)
-
-    pub associated-prod :
-        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q₁ : QuadraticMap R M₁ P) (Q₂ : QuadraticMap R M₂ P)
-        → ⟦ associated {R = R} {M = M₁ × M₂} {N = P} ⟧ (prod Q₁ Q₂)
-          ≡ LinearMap.compl₁₂
-              (⟦ associated {R = R} {M = M₁} {N = P} ⟧ Q₁)
-              (LinearMap.fst R M₁ M₂)
-              (LinearMap.fst R M₁ M₂)
-            + LinearMap.compl₁₂
-                (⟦ associated {R = R} {M = M₂} {N = P} ⟧ Q₂)
-                (LinearMap.snd R M₁ M₂)
-                (LinearMap.snd R M₁ M₂)
-    unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ
-        LinearMap.mk₂'ₛₗ associated_hom
-    associated-prod Q₁ Q₂ =
-        let t = ⅟◌ {α = Module.End R P} (# 2) in
-        ap (λ z. t • z) (polar_bilin-prod Q₁ Q₂)
-        ∙ smul-add t
-            (LinearMap.compl₁₂ (polar_bilin Q₁) (LinearMap.fst R M₁ M₂) (LinearMap.fst R M₁ M₂))
-            (LinearMap.compl₁₂ (polar_bilin Q₂) (LinearMap.snd R M₁ M₂) (LinearMap.snd R M₁ M₂))
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {P : Type μ}
-      ⦃cP : Coded P⦄ where
-    -- Construct a quadratic form on a family of modules from the quadratic form on each module.
-    unfoldable pub pi {ν} :
-        {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄
-        ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-        (Q : (i : ι) → QuadraticMap R (Mᵢ i) P)
-        → QuadraticMap R ((i : ι) → Mᵢ i) P
-    pi Q = ∑ λ (i : ι). comp (Q i) (LinearMap.proj i)
-
-    pub pi_apply {ν} :
-        {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄
-        ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-        (Q : (i : ι) → QuadraticMap R (Mᵢ i) P) (x : (i : ι) → Mᵢ i)
-        → ⟦ pi Q ⟧ x ≡ ∑ λ (i : ι). ⟦ Q i ⟧ (x i)
-    unfolding DFunLike.coe LinearMap.proj pi comp
-    pi_apply {Mᵢ} Q x =
-        sum_apply {F = QuadraticMap R ((i : ι) → Mᵢ i) P} Finset.univ
-          (λ i. comp (Q i) (LinearMap.proj i)) x
-
-    pub pi_apply_single {ν} :
-        {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄
-        ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-        ⦃dι : DecidableEq ι⦄ (Q : (i : ι) → QuadraticMap R (Mᵢ i) P) (i : ι) (m : Mᵢ i)
-        → ⟦ pi Q ⟧ (Pi.single i m) ≡ ⟦ Q i ⟧ m
-    pi_apply_single {Mᵢ} Q i m =
-        pi_apply Q (Pi.single i m)
-        ∙ Fintype.sum-eq-single i (λ j hj. rw (Pi.single-eq_of_ne hj m) (map-zero (Q j)))
-        ∙ ap ⟦ Q i ⟧ (Pi.single-eq_same {M = Mᵢ} i m)
-
-  pub mod IsometryEquiv where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {P : Type ℓ₃}
-        ⦃cP : Coded P⦄ {Mᵢ : ι → Type ℓ₄} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ {Nᵢ : ι → Type ℓ₅}
-        ⦃cNᵢ : (a : ι) → Coded (Nᵢ a)⦄ ⦃sR : CommSemiring R⦄ ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄
-        ⦃mNᵢ : (i : ι) → AddCommMonoid (Nᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRNᵢ : (i : ι) → Module R (Nᵢ i)⦄
-        ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄ {Q : (i : ι) → QuadraticMap R (Mᵢ i) P}
-        {Q' : (i : ι) → QuadraticMap R (Nᵢ i) P} (e : (i : ι) → IsometryEquiv (Q i) (Q' i)) where
-      -- An isometric equivalence between quadratic forms generated by `QuadraticMap.pi` can be
-      -- constructed from a family of isometric equivalences between the components.
-      unfoldable pub pi : IsometryEquiv (QuadraticMap.pi Q) (QuadraticMap.pi Q')
-      pi =
-          let x : ((i : ι) → Mᵢ i) ≃ₗ⟨ R ⟩ ((i : ι) → Nᵢ i) =
-            LinearEquiv.pi_congr_right λ i. (e i).to_linear_equiv in
-          record {
-            to_linear_equiv = x;
-            map_app'' =
-                unfold DFunLike.coe LinearEquiv.pi_congr_right in
-                λ _. in_eq (simp (pi_apply, map-app));
-          }
-
-      pub pi-to_linear_equiv :
-          (Up.Prod.QuadraticMap.IsometryEquiv.pi e).to_linear_equiv
-          ≡ LinearEquiv.pi_congr_right λ i. (e i).to_linear_equiv
-      unfolding LinearEquiv.pi_congr_right pi
-      pi-to_linear_equiv = refl
-
-  pub mod Isometry where
-    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ where
-      -- `LinearMap.single` as an isometry.
-      unfoldable pub single {ν} :
-          {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄
-          ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-          ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-          ⦃dι : DecidableEq ι⦄ (Q : (i : ι) → QuadraticMap R (Mᵢ i) P) (i : ι)
-          → Isometry (Q i) (pi Q)
-      single {Mᵢ} Q i = record {
-        to_linear_map = LinearMap.single R Mᵢ i;
-        map_app'' = unfold LinearMap.single in recode (pi_apply_single Q i);
-      }
-
-      mod _ {ν} {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄
-          ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-          ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-          ⦃dι : DecidableEq ι⦄ where
-        pub single_apply : (Q : (i : ι) → QuadraticMap R (Mᵢ i) P) (i : ι) (x : Mᵢ i) (j : ι)
-            → ⟦ single Q i ⟧ x j ≡ Pi.single {M = Mᵢ} i x j
-        unfolding DFunLike.coe Function.update LinearMap.single Pi.single single
-        single_apply Q i x j = refl
-
-        -- `LinearMap.proj` as an isometry, when all but one quadratic form is zero.
-        unfoldable pub proj : (i : ι) (Q : QuadraticMap R (Mᵢ i) P)
-            → Isometry (pi (Pi.single {M = λ i. QuadraticMap R (Mᵢ i) P} i Q)) Q
-        proj i Q =
-            let x : ((i : ι) → Mᵢ i) →ₗ⟨ R ⟩ Mᵢ i = LinearMap.proj i in
-            record {
-              to_linear_map = x;
-              map_app'' =
-                  unfold LinearMap.proj in
-                  λ m.
-                    rw (pi_apply,
-                        Fintype.sum-eq-single {M = P}
-                          {f = λ j. ⟦ Pi.single {M = λ i. QuadraticMap R (Mᵢ i) P} i Q j ⟧ (m j)} i
-                          λ j hij. rw (Pi.single-eq_of_ne hij,
-                            zero_apply {F = QuadraticMap R (Mᵢ j) P} {β = P} (m j)),
-                        Pi.single-eq_same)
-                      in_refl;
-            }
-
-        pub proj_apply :
-            (i : ι) (Q : QuadraticMap R (Mᵢ i) P) (f : (x : ι) → Mᵢ x) → ⟦ proj i Q ⟧ f ≡ f i
-        unfolding DFunLike.coe LinearMap.proj proj
-        proj_apply i Q f = refl
-
-      mod _ {ν} {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄
-          ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-          ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-          ⦃dι : DecidableEq ι⦄ where
-        -- Note that `QuadraticMap.Isometry.id` would not be well-typed as the RHS.
-        pub proj-comp-single_of_same : (i : ι) (Q : QuadraticMap R (Mᵢ i) P)
-            → comp (proj i Q) (single (Pi.single {M = λ i. QuadraticMap R (Mᵢ i) P} i Q) i)
-              ≡ of_eq (in_eq (Pi.single-eq_same {M = λ i. QuadraticMap R (Mᵢ i) P} i Q))
-        unfolding DFunLike.coe LinearMap.proj LinearMap.single proj single comp of_eq
-        proj-comp-single_of_same i Q = ext (Pi.single-eq_same {M = Mᵢ} i)
-
-        -- Note that the zero isometry from the zero form to `Q` alone would not be well-typed as
-        -- the right-hand side.
-        pub proj-comp-single_of_ne : {i j : ι} (h : i ≢ j) (Q : QuadraticMap R (Mᵢ i) P)
-            → comp (proj i Q) (single (Pi.single {M = λ i. QuadraticMap R (Mᵢ i) P} i Q) j)
-              ≡ comp 𝟘 (
-                  of_eq (in_eq
-                    (Pi.single-eq_of_ne {M = λ i. QuadraticMap R (Mᵢ i) P} (Ne.symm h) Q)))
-        unfolding DFunLike.coe LinearMap.proj LinearMap.single proj single comp
-        proj-comp-single_of_ne h Q = ext (Pi.single-eq_of_ne {M = Mᵢ} h)
-
-  pub mod Equivalent where
-    pub pi {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {P : Type ℓ₃} ⦃cP : Coded P⦄
-        {Mᵢ : ι → Type ℓ₄} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ {Nᵢ : ι → Type ℓ₅}
-        ⦃cNᵢ : (a : ι) → Coded (Nᵢ a)⦄ ⦃sR : CommSemiring R⦄ ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄
-        ⦃mNᵢ : (i : ι) → AddCommMonoid (Nᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRNᵢ : (i : ι) → Module R (Nᵢ i)⦄
-        ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄ {Q : (i : ι) → QuadraticMap R (Mᵢ i) P}
-        {Q' : (i : ι) → QuadraticMap R (Nᵢ i) P} (e : (i : ι) → Equivalent (Q i) (Q' i))
-        → Equivalent (QuadraticMap.pi Q) (QuadraticMap.pi Q')
-    unfolding Nonemptyᵖ Equivalentᵖ
-    pi e = Nonempty.intro (IsometryEquiv.pi λ i. Classical.choice (e i))
-
-  pub mod Anisotropic where
-    -- If a family is anisotropic then its components must be. The converse is not true.
-    pub of_pi {ℓ κ μ ν} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {P : Type μ} ⦃cP : Coded P⦄
-        {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄
-        ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-        {Q : (i : ι) → QuadraticMap R (Mᵢ i) P} (h : Anisotropic (pi Q)) (i : ι)
-        → Anisotropic (Q i)
-    of_pi {ι} {Mᵢ} {Q} h i = fold λ x hx.
-        sym (Pi.single-eq_same {M = Mᵢ} ⦃dι = dd⦄ i x)
-        ∙ fun_ext⁻
-            (Anisotropic-unfold h (Pi.single ⦃dι = dd⦄ i x) (pi_apply_single ⦃dι = dd⦄ Q i x ∙ hx))
-            i
-      where
-        dd : DecidableEq ι
-        dd a b = classical
-
-  pub nonneg_pi_iff {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {Mᵢ : ι → Type μ}
-      ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄ ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄
-      ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃ftι : Fintype ι⦄
-      ⦃mP : AddCommMonoid P⦄ ⦃oP : PartialOrder P⦄ ⦃oamP : IsOrderedAddMonoid P⦄
-      ⦃modRP : Module R P⦄ {Q : (i : ι) → QuadraticMap R (Mᵢ i) P}
-      → ((x : (i : ι) → Mᵢ i) → 𝟘 ≤ ⟦ pi Q ⟧ x) ↔ ((i : ι) (x : Mᵢ i) → 𝟘 ≤ ⟦ Q i ⟧ x)
-  nonneg_pi_iff {ι} {Q} =
-      (λ h i x. rw (← pi_apply_single ⦃dι = dd⦄ Q i x) (h (Pi.single ⦃dι = dd⦄ i x)),
-        λ h x. rw (pi_apply Q x) (Finset.sum_nonneg λ i _. h i (x i)))
-    where
-      dd : DecidableEq ι
-      dd a b = classical
-
-  pub mod PosDef where
-    pub pi_iff {ℓ κ μ ν} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {Mᵢ : ι → Type μ}
-        ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃sR : CommSemiring R⦄ ⦃mMᵢ : (i : ι) → AddCommMonoid (Mᵢ i)⦄
-        ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃ftι : Fintype ι⦄
-        ⦃mP : AddCommMonoid P⦄ ⦃oP : PartialOrder P⦄ ⦃oamP : IsOrderedAddMonoid P⦄
-        ⦃modRP : Module R P⦄ {Q : (i : ι) → QuadraticMap R (Mᵢ i) P}
-        → PosDef (pi Q) ↔ ((i : ι) → PosDef (Q i))
-    pi_iff {ι} = simp iff_nonneg (
-        simp nonneg_pi_iff (λ (hle, ha) i. (hle i, Anisotropic.of_pi ha i),
-          λ h. (λ i. (h i).0,
-            Anisotropic.fold λ x hx. fun_ext λ i. Anisotropic-unfold (h i).1 (x i) (
-              (simp (Finset.sum-eq-zero_iff_of_nonneg λ (j : ι) _. (h j).0 (x j)) at
-                  (rw pi_apply at hx))
-                i (Finset.mem-univ i)))))
-
-  pub mod Ring where
-    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ where
-      pub polar-pi {ν} :
-          {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃rR : CommRing R⦄
-          ⦃gMᵢ : (i : ι) → AddCommGroup (Mᵢ i)⦄ ⦃gP : AddCommGroup P⦄
-          ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-          (Q : (i : ι) → QuadraticMap R (Mᵢ i) P) (x y : (i : ι) → Mᵢ i)
-          → polar ⟦ pi Q ⟧ x y ≡ ∑ λ (i : ι). polar ⟦ Q i ⟧ (x i) (y i)
-      unfolding polar
-      polar-pi Q x y =
-          rw (pi_apply Q x, pi_apply Q y, pi_apply Q)
-            (sym (
-              Finset.sum-sub_distrib _ _
-              ∙ ap (λ z. z - ∑ λ i. ⟦ Q i ⟧ (y i)) (Finset.sum-sub_distrib _ _)))
-
-      pub polar_bilin-pi {ν} :
-          {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃rR : CommRing R⦄
-          ⦃gMᵢ : (i : ι) → AddCommGroup (Mᵢ i)⦄ ⦃gP : AddCommGroup P⦄
-          ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-          (Q : (i : ι) → QuadraticMap R (Mᵢ i) P)
-          → polar_bilin (pi Q)
-            ≡ ∑ λ (i : ι).
-              LinearMap.compl₁₂ (polar_bilin (Q i)) (LinearMap.proj i) (LinearMap.proj i)
-      unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ
-          LinearMap.mk₂'ₛₗ LinearMap.proj
-      polar_bilin-pi {Mᵢ} ⦃modRMᵢ⦄ Q =
-          let F = λ (i : ι).
-            LinearMap.compl₁₂ (polar_bilin (Q i)) (LinearMap.proj ⦃modRφ = modRMᵢ⦄ i)
-              (LinearMap.proj ⦃modRφ = modRMᵢ⦄ i) in
-          LinearMap.ext₂ λ x y.
-            polar_bilin_apply_apply (pi Q) x y
-            ∙ polar-pi Q x y
-            ∙ sym (
-                ap (λ (g : ((i : ι) → Mᵢ i) →ₗ⟨ R ⟩ P). ⟦ g ⟧ y)
-                  (fun_ext⁻ (LinearMap.coe-sum Finset.univ F) x
-                    ∙ Finset.sum_apply x Finset.univ λ i. ⟦ F i ⟧)
-                ∙ fun_ext⁻ (LinearMap.coe-sum Finset.univ λ i. ⟦ F i ⟧ x) y
-                ∙ Finset.sum_apply y Finset.univ (λ i. ⟦ ⟦ F i ⟧ x ⟧)
-                ∙ ap (Finset.sum Finset.univ)
-                    (fun_ext λ i. polar_bilin_apply_apply (Q i) (x i) (y i)))
-
-      pub associated-pi {ν} :
-          {Mᵢ : ι → Type ν} ⦃cMᵢ : (a : ι) → Coded (Mᵢ a)⦄ ⦃rR : CommRing R⦄
-          ⦃gMᵢ : (i : ι) → AddCommGroup (Mᵢ i)⦄ ⦃gP : AddCommGroup P⦄
-          ⦃modRMᵢ : (i : ι) → Module R (Mᵢ i)⦄ ⦃modRP : Module R P⦄ ⦃ftι : Fintype ι⦄
-          ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q : (i : ι) → QuadraticMap R (Mᵢ i) P)
-          → ⟦ associated {R = R} {M = (i : ι) → Mᵢ i} {N = P} ⟧ (pi Q)
-            ≡ ∑ λ (i : ι).
-              LinearMap.compl₁₂
-                (⟦ associated {R = R} {M = Mᵢ i} {N = P} ⟧ (Q i))
-                (LinearMap.proj i)
-                (LinearMap.proj i)
-      unfolding DFunLike.coe LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ
-          LinearMap.mk₂'ₛₗ associated_hom
-      associated-pi Q =
-          let t = ⅟ (# 2) in
-          ap (λ z. t • z) (polar_bilin-pi Q) ∙ Finset.smul-sum {M = Module.End R P} {r = t}
+      pub to_isometry_equiv_trans :
+          {Y Z : QuadraticModuleCat R} (e : X ≅⟨ QuadraticModuleCat.category ⟩ Y)
+          (f : Y ≅⟨ QuadraticModuleCat.category ⟩ Z)
+          → to_isometry_equiv (e ≪≫ f)
+            ≡ QuadraticMap.IsometryEquiv.trans (to_isometry_equiv e) (to_isometry_equiv f)
+      unfolding CategoryStruct-comp DFunLike.coe Equiv.trans to_isometry_equiv LinearEquiv.trans
+          QuadraticMap.Isometry.comp QuadraticMap.IsometryEquiv.trans
+      to_isometry_equiv_trans e f = refl
 
 -- ── rulesets
-pub ruleset simps = (QuadraticMap.prod_apply, QuadraticMap.Isometry.snd_apply,
-    QuadraticMap.pi_apply, QuadraticMap.Isometry.fst-comp-inr,
-    QuadraticMap.IsometryEquiv.pi-to_linear_equiv, QuadraticMap.IsOrtho.inl-inl_iff,
-    QuadraticMap.polar-prod, QuadraticMap.polar_bilin-prod, QuadraticMap.associated-prod,
-    QuadraticMap.IsOrtho.inl-inr, QuadraticMap.IsOrtho.inr-inl, QuadraticMap.Isometry.snd-comp-inr,
-    QuadraticMap.IsOrtho.inr-inr_iff, QuadraticMap.IsometryEquiv.prod_prod_prod_comm-to_fun,
-    QuadraticMap.IsometryEquiv.prod_comm-to_fun,
-    QuadraticMap.IsometryEquiv.prod_prod_prod_comm-inv_fun, QuadraticMap.Isometry.proj_apply,
-    QuadraticMap.Isometry.fst_apply, QuadraticMap.Isometry.proj-comp-single_of_same,
-    QuadraticMap.IsometryEquiv.prod-to_linear_equiv, QuadraticMap.Isometry.proj-comp-single_of_ne,
-    QuadraticMap.Isometry.snd-comp-inl, QuadraticMap.Isometry.single_apply,
-    QuadraticMap.Ring.polar-pi, QuadraticMap.Ring.polar_bilin-pi, QuadraticMap.Isometry.inl_apply,
-    QuadraticMap.IsometryEquiv.prod_comm-inv_fun, QuadraticMap.Isometry.fst-comp-inl,
-    QuadraticMap.Ring.associated-pi, QuadraticMap.Isometry.inr_apply)
+pub ruleset simps = (QuadraticModuleCat.of_iso_trans, Iso.to_isometry_equiv_trans,
+    QuadraticModuleCat.of_iso_refl, Iso.to_isometry_equiv-inv_fun, QuadraticModuleCat.of_iso-inv,
+    QuadraticModuleCat.of_iso_symm, QuadraticModuleCat.to_isometry-comp,
+    QuadraticModuleCat.to_isometry-id, Iso.to_isometry_equiv_refl,
+    QuadraticModuleCat.ModuleCat-of_to_module_cat, QuadraticModuleCat.of_iso-hom,
+    Iso.to_isometry_equiv_symm, Iso.to_isometry_equiv-to_fun)

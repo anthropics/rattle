@@ -1,83 +1,82 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where the digits and the power of ten are both floats, one operation rounds once.
+//! The two formats, and their bits.
 
-use super::format::Format;
-use crate::intrinsics::bit_cast;
+use crate::marker::Model;
 
-const DOUBLE_TENS: &[f64; 23] = &[
-    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
-    1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
-];
-
-const SINGLE_TENS: &[f32; 11] = &[1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10];
-
-/// The bits of the float nearest to `digits * 10^(power - 342)`.
-#[inline]
-pub(super) fn exactly(digits: u64, power: u64, format: Format) -> Option<u64>
-    ensures {
-        (bits : ℕ) → result ≡ Some bits → (digits ≤ 2 ^ 53)
-            × specs.rounding.IsNearest format (digits * 10 ^ (power - 342)) (10 ^ (342 - power)) bits
-    }
-{
-    match format {
-        Format::Single => exactly_single(digits, power),
-        Format::Double => exactly_double(digits, power),
-    }
+#[derive(Clone, Copy)]
+pub(super) enum Format {
+    Single,
+    Double,
 }
 
-#[inline]
-fn exactly_double(digits: u64, power: u64) -> Option<u64>
-    ensures {
-        (bits : ℕ) → result ≡ Some bits → (digits ≤ 2 ^ 53)
-            × specs.rounding.IsNearest specs.rounding.binary64 (digits * 10 ^ (power - 342)) (10 ^ (342 - power)) bits
-    }
-{
-    if digits > 0x20_0000_0000_0000 || power < 342 - 22 || power > 342 + 22 {
-        return None;
-    }
-    let number = digits as i64 as f64;
-    let scaled = if power < 342 {
-        number / double_ten_to(342 - power)
-    } else {
-        number * double_ten_to(power - 342)
-    };
-    Some(bit_cast(scaled))
+impl Model for Format {
+    ghost Value = { specs.rounding.Format };
+
+    ghost Single = { specs.rounding.binary32 };
+
+    ghost Double = { specs.rounding.binary64 };
 }
 
-#[inline]
-fn exactly_single(digits: u64, power: u64) -> Option<u64>
-    ensures {
-        (bits : ℕ) → result ≡ Some bits → (digits ≤ 2 ^ 53)
-            × specs.rounding.IsNearest specs.rounding.binary32 (digits * 10 ^ (power - 342)) (10 ^ (342 - power)) bits
+impl Format {
+    /// The binary digits of a significand, with its leading one.
+    pub(super) fn digits(self) -> u64
+        ensures { result ≡ specs.rounding.prec self }
+    {
+        match self {
+            Format::Single => 24,
+            Format::Double => 53,
+        }
     }
-{
-    if digits > 0x100_0000 || power < 342 - 10 || power > 342 + 10 {
-        return None;
+
+    /// The least float above 0 is 2 to the negative of this.
+    pub(super) fn lowest(self) -> u64
+        ensures { result ≡ specs.rounding.low self }
+    {
+        match self {
+            Format::Single => 149,
+            Format::Double => 1074,
+        }
     }
-    let number = digits as i64 as f32;
-    let scaled = if power < 342 {
-        number / single_ten_to(342 - power)
-    } else {
-        number * single_ten_to(power - 342)
-    };
-    let bits: u32 = bit_cast(scaled);
-    Some(bits as u64)
-}
 
-#[inline]
-fn double_ten_to(power: u64) -> f64
-    requires { power ≤ 22 }
-    ensures { specs.rounding.IsTenTo power result }
-{
-    DOUBLE_TENS[power as usize]
-}
+    pub(super) fn infinity(self) -> u64
+        ensures { result ≡ specs.rounding.infinity_bits self }
+    {
+        match self {
+            Format::Single => 0x7f80_0000,
+            Format::Double => 0x7ff0_0000_0000_0000,
+        }
+    }
 
-#[inline]
-fn single_ten_to(power: u64) -> f32
-    requires { power ≤ 10 }
-    ensures { specs.rounding.IsTenTo power result }
-{
-    SINGLE_TENS[power as usize]
+    pub(super) fn nan(self) -> u64
+        ensures { specs.rounding.IsSize self specs.rounding.canonical_nan result }
+    {
+        match self {
+            Format::Single => 0x7fc0_0000,
+            Format::Double => 0x7ff8_0000_0000_0000,
+        }
+    }
+
+    pub(super) fn sign(self) -> u64
+        ensures { result ≡ specs.rounding.top self }
+    {
+        match self {
+            Format::Single => 0x8000_0000,
+            Format::Double => 0x8000_0000_0000_0000,
+        }
+    }
+
+    /// The bits of `significand * 2^exponent` times the least float, or those of infinity. The significand's
+    /// leading one adds to the exponent's field, and so does a carry out of it.
+    pub(super) fn join(self, significand: u64, exponent: u64) -> u64
+        requires { (significand ≤ 2 ^ 53) × (exponent < 4000) }
+        ensures { result ≡ specs.rounding.scaled_bits self significand exponent }
+    {
+        let (bits, infinity) = (
+            (exponent << (self.digits() - 1)) + significand,
+            self.infinity(),
+        );
+        if bits < infinity { bits } else { infinity }
+    }
 }

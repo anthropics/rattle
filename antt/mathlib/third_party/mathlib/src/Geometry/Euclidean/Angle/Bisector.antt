@@ -3,711 +3,896 @@
 -- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Angle bisectors.
+-- # Angles and incenters and excenters.
 --
--- This file proves lemmas relating to bisecting angles.
+-- This file proves lemmas relating incenters and excenters of a simplex to angle bisection.
 
 from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Order.Field.Basic.Positivity
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-from mathlib.Algebra.Torsor.Defs use AddTorsor-to_vsub, neg-vsub-eq-vsub_rev
-use mathlib.Analysis.Convex.Between.Wbtw
 from mathlib.Analysis.InnerProductSpace.Projection.Basic use
     Submodule-HasOrthogonalProjection-of_complete_space
-from mathlib.Analysis.Normed.Group.AddTorsor use NormedAddTorsor, NormedAddTorsor-to_add_torsor
+from mathlib.Analysis.InnerProductSpace.Subspace use Submodule-inner_product_space
+from mathlib.Analysis.Normed.Group.AddTorsor use
+    AffineSubspace-to_normed_add_torsor, NormedAddTorsor, NormedAddTorsor-to_add_torsor
 use mathlib.Analysis.Normed.Group.Defs.NormedAddCommGroup
+from mathlib.Analysis.Normed.Group.Submodule use Submodule-normed_add_comm_group
 from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-RcLike-proper_space_submodule
 from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle use
     Real-Angle-coded, Real-Angle-normed_add_comm_group
 from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Core.Classical.Classical
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Real.Cut use Real-coded
 use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Fin.VecNotation use []ᵥ, !⟨◌，◌，◌⟩, ◌::ᵥ◌
+from mathlib.Core.Data.NeZero use NeZero, ne_zero_nat_hadd_right
+use mathlib.Core.Prelude.Function
+from mathlib.Data.Fin.VecNotation use []ᵥ, ◌::ᵥ◌
 use mathlib.Data.Fin.VecNotation.Matrix
 use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Geometry.Euclidean.Angle.Bisector use
+    dist-orthogonal_projection-eq_iff_angle-eq,
+    dist-orthogonal_projection_line_eq_iff_two-zsmul-oangle-eq,
+    oangle-eq_of_dist-orthogonal_projection-eq
 from mathlib.Geometry.Euclidean.Angle.Oriented.Affine use
-    angle-eq_iff_oangle-eq-or-Wbtw, oangle_rev, oangle_self_left, oangle_self_right, ∡⟨◌⟩
-use mathlib.Geometry.Euclidean.Angle.Oriented.Basic.Orientation
-from mathlib.Geometry.Euclidean.Angle.Oriented.Projection use
-    two-zsmul-oangle-orthogonal_projection_self
-from mathlib.Geometry.Euclidean.Angle.Oriented.RightAngle use
-    oangle-eq-oangle_rev_of_two-zsmul-eq_of_angle-eq-pi-div-two
-from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine use angle_comm, angle_self_of_ne, ∠⟨◌⟩
-from mathlib.Geometry.Euclidean.Angle.Unoriented.Projection use angle_self_orthogonal_projection
-from mathlib.Geometry.Euclidean.Angle.Unoriented.RightAngle use
-    angle-eq-arcsin_of_angle-eq-pi-div-two
-from mathlib.Geometry.Euclidean.Projection use
-    coe-orthogonal_projection-eq_iff_mem, dist-orthogonal_projection-eq-dist_iff_eq_of_mem,
-    dist-orthogonal_projection-eq-inf_dist, orthogonal_projection,
-    orthogonal_projection-eq_self_iff, orthogonal_projection-mem,
-    orthogonal_projection-orthogonal_projection_of_le,
-    orthogonal_projection-sup_of_orthogonal_projection-eq
-from mathlib.Instances.Parts.Analysis use
-    add_groups, basics, complete_lattices, inner_product_spaces, modules, ordered_rings,
-    product_spaces, real_field, sets
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use mem-vector_span-pair
+    angle-eq-angle-add-pi-div-two_of_oangle-eq-add-pi_of_SSameSide,
+    angle-eq-angle-div-two_of_oangle-eq_of_SSameSide,
+    angle-eq-pi-sub-angle-div-two_of_oangle-eq-add-pi_of_SOppSide, oangle_rev, ∡⟨◌⟩
+from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine use angle, angle_comm, ∠⟨◌⟩
+from mathlib.Geometry.Euclidean.Projection use orthogonal_projection_congr
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use AffineSubspace-to_add_torsor
 from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
     AffineSubspace, AffineSubspace-coded, AffineSubspace-complete_lattice,
-    AffineSubspace-nonempty_sup_right, AffineSubspace-partial_order, AffineSubspace-set_like,
-    AffineSubspace-set_like-coe, AffineSubspace-set_like-sort, Subtype-nonempty, affine_span,
-    affine_span-pair-le_of_mem_of_mem, direction-affine_span, left_mem-affine_span-pair,
-    right_mem-affine_span-pair
-use mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.Subtype
+    AffineSubspace-partial_order, AffineSubspace-set_like, AffineSubspace-set_like-sort,
+    Subtype-nonempty, affine_span, mem-affine_span
 from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional use
-    Collinear, finite_dimensional_direction_affine_span_insert_set,
-    finite_dimensional_direction_affine_span_singleton
+    finite_dimensional_direction_affine_span_range
 from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
 from mathlib.LinearAlgebra.Dimension.Finrank use finrank
 use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
-use mathlib.LinearAlgebra.Orientation.Module
+from mathlib.LinearAlgebra.Orientation use Module-Oriented-Arbitrary-fin_finrank
+use mathlib.Logic.Embedding.Basic.Embedding
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommGroup-to_int_module,
-    AddGroup-to_subtraction_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field-to_division_ring, Field-to_semifield, Int-has_nat_cast, Int-monoid, Int-semiring,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, Nat-has_add, Nat-has_lt, NegZeroClass-to_zero,
-    Ring-to_semiring, Semifield-to_division_semiring, SubNegMonoid-to_add_monoid, Submodule,
-    Submodule-add_comm_group, Submodule-has_module, Submodule-set_like, Submodule-set_like-sort,
-    SubtractionMonoid-to_involutive_neg, ZSMul-to_smul, div-eq-zero_iff, div-le-one, div_left_inj',
-    mul-zero, mul_zero_class_of_semiring, neg-neg, neg-zero, smul-neg, zero-le-one, ℤ#, #◌, ◌-ᵥ◌,
-    ◌•ℤ◌
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
+    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommGroup-to_int_module,
+    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid,
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddMonoid-to_add_zero_class, AddRightCancelMonoid-to_add_right_cancel_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddZero-to_add, AddZeroClass-to_add_zero,
+    DistribMulAction-to_distrib_smul, DivInvMonoid-to_div, DivisionRing-to_ring,
+    Field-to_division_ring, Fin-inhabited, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    Int-has_nat_cast, Int-monoid, Int-semiring, InvolutiveNeg-to_neg, Module-to_distrib_mul_action,
+    MulZeroClass-to_zero, Nat-decidable_forall_fin, Nat-has_add, Nat-has_le, Nat-has_sub,
+    Nat-mul_zero_class, Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    Real-floor_ring, Ring-to_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class, Submodule-add_comm_group,
+    Submodule-has_module, Submodule-set_like-sort, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, ZSMul-to_smul, add-eq_left, add-zero, left_eq-add,
+    neg-add, neg-add_rev, right_eq-add, smul-add, sub-eq-add-neg, sub-eq_iff_eq-add, #◌, ◌•ℤ◌
 from mathlib.Prelude.Analysis use
     DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedField-to_field,
-    Real-add_comm_group, Real-comm_semiring, Real-field, Real-normed_field, Real-rc_like,
-    SeminormedAddCommGroup-to_pseudo_metric_space, inner-neg-neg, inner-neg_left, inner-smul_right,
-    ℝ, ⟪◌，◌⟫_⟨◌⟩
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_field, NormedSpace-to_module,
+    RcLike-to_densely_normed_field, Real-comm_ring, Real-comm_semiring, Real-div_inv_monoid,
+    Real-field, Real-has_add, Real-has_mul, Real-has_nat_cast, Real-has_sub, Real-is_ordered_ring,
+    Real-is_strict_ordered_ring, Real-linear_order, Real-nontrivial, Real-normed_field,
+    Real-partial_order, Real-rc_like, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, Fin, Nonempty, ap, by_em, insert, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst,
-    suc, sym, ℕ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤◌, ◌⊓◌, ◌⊔◌
+    Coded, El-coded, El-encodes, Fin, U-coded, ap, ap₂, by_em, enc, fun_ext, insert, obtain,
+    or_elim, or_inl, or_inr, out_eq, out_or, refl, subst, suc, sym, via, zero, Π_encodes, Σ_coded,
+    ℕ, ℚ_coded, ℤ_coded, →_encodes, ∀ᵖ, ∀₂ᵖ, ∃, ∅, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere,
+    -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌→ᵖ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌⬝◌, ⟦◌⟧, ｛◌｝
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_lattice, Fact, Fin-fintype, OrderTop-to_top,
-    SemilatticeInf-to_min, Set, Set-Elem-nonempty_insert, eq-or-ne, inf-le_left, inf-le_right,
-    le_trans, mem_of_le_of_mem, ne_of_gt, not-or, ⊤, ◌''◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ,
-    ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Prelude.Topology use complete_of_proper, dist, dist_nonneg, dist_self
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Embedding-fun_like-coe, Fact,
+    Fin-coded, Fin-decidable_eq, Fin-fintype, Finite-of_fintype, Finset,
+    Finset-has_empty_collection, Finset-has_singleton, Injective, Nat-at_least_two_hadd,
+    Not-decidable, Or-decidable, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le,
+    Set-Elem-nonempty, Set-has_compl, Set-has_insert, Set-has_membership, SetLike-has_membership,
+    forall_prop_decidable, le_rfl, nonempty_of_inhabited, of_decide-eq-true, ◌ᶜ, ｛◌｝ˢ, ｛◌｝ᶠ
+from mathlib.Prelude.Topology use
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Subtype-metric_space,
+    Subtype-topological_space, UniformSpace-to_topological_space, complete_of_proper, dist
 from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
 from mathlib.Topology.Algebra.ContinuousAffineMap use ContinuousAffineMap-fun_like, ⟦◌⟧ᴬ
-from mathlib.Topology.MetricSpace.Defs use
-    MetricSpace, MetricSpace-to_pseudo_metric_space, dist-eq-zero, dist-pos, zero-eq-dist
-use mathlib.Topology.MetricSpace.HausdorffDistance.Metric
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use Subtype-pseudo_metric_space
 from std.Logic use ◌≢◌
+use std.Logic.Or
+
+pub mod Affine where
+  pub from mathlib.Geometry.Euclidean.Incenter.Basic.Affine.Simplex use
+      ExcenterExists as Simplex-ExcenterExists
+  pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Simplex, Triangle
+
+  pub mod Simplex where
+    pub from mathlib.Geometry.Euclidean.Incenter.Basic.Affine.Simplex use
+        dist-incenter-eq-dist-incenter, excenter-singleton-Injective,
+        excenter-singleton-ne-incenter,
+        exists_forall_dist-eq_iff_exists_ExcenterExists-and-eq-excenter, incenter-restrict,
+        touchpoint-empty-Injective
+    pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.Affine.Simplex use
+        fact_finrank_direction_affine_span_eq
+    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use
+        face_opposite, independent, range-face_opposite-points, restrict-nonempty_subspace,
+        restrict-points-coe
+    unfoldable pub from mathlib.Geometry.Euclidean.Incenter.Basic.Affine.Simplex use
+        excenter, incenter, touchpoint
+    unfoldable pub from mathlib.Geometry.Euclidean.Projection.Affine.Simplex use
+        orthogonal_projection_span
+    unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use restrict
+
+    pub mod ExcenterExists where
+      pub from mathlib.Geometry.Euclidean.Incenter.Basic.Affine.Simplex.ExcenterExists use
+          dist-excenter-eq-dist-excenter, empty, excenter-ne_point, excenter-restrict, singleton,
+          touchpoint-Injective
+
+  pub mod Triangle where
+    pub from mathlib.Geometry.Euclidean.Incenter.Basic.Affine.Triangle use
+        SOppSide-affine_span-pair-excenter-singleton_point,
+        SSameSide-affine_span-pair-excenter-singleton_point,
+        SSameSide-affine_span-pair-incenter_point, Sbtw-touchpoint-empty, Sbtw-touchpoint-singleton,
+        excenter-eq-incenter-or-excenter-singleton_of_ne, excenter_exists, touchpoint-singleton-Sbtw
+
 mod AffineIndependent where
   pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.AffineIndependent use
       affine_span-eq-top_iff_card-eq-finrank-add-one
   pub from mathlib.LinearAlgebra.AffineSpace.Independent.AffineIndependent use
-      inf-affine_span-eq-affine_span-inter, injective
+      comp-Embedding, injective
+
 mod AffineSubspace where
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      affine_span-singleton
+  pub from mathlib.Analysis.Convex.Side.AffineSubspace use SSameSide
+  pub from mathlib.Analysis.Normed.Group.AddTorsor.AffineSubspace use to_normed_add_torsor
+  pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine.AffineSubspace use angle-coe
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
-      direction, direction-top, mem-inf_iff, mem-singleton_iff, mem-top, span-union
-mod Collinear where
-  pub from mathlib.Geometry.Euclidean.Angle.Oriented.Affine.Collinear use
-      two-zsmul-oangle-eq_left, two-zsmul-oangle-eq_right
-  pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.Collinear use
-      insert_of_mem-affine_span-pair, mem-affine_span_of_mem_of_ne
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
-pub mod EuclideanGeometry where
-  unfoldable pub from mathlib.Geometry.Euclidean.Angle.Oriented.Affine.EuclideanGeometry use oangle
+      direction, mem-top, partial_order
+
 mod Fin where
-  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
   unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
   unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+
+mod Grind where
+  pub mod Fin where
+    pub from mathlib.Core.Grind.Homo.Fin.Grind.Fin use eq_iff_val-eq
+
+mod Module where
+  pub from mathlib.LinearAlgebra.Orientation.Module use Oriented
+
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.Basis.VectorSpace.Module.Free use of_division_ring
+
+  pub mod Oriented where
+    pub from mathlib.LinearAlgebra.Orientation.Module.Oriented use Arbitrary-fin_finrank
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_of_le
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use decidable_forall_fin
+
 mod Ne where
   pub from mathlib.Base.Lemmas.Ne use symm
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
 
 mod Real where
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real use Angle
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.Real use
-      arcsin_inj, zero-eq-arcsin_iff
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi
 
   pub mod Angle where
     pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
-        «coe», two-zsmul-eq-pi_iff
+        «coe», neg-coe-pi, pi-ne-zero, two-zsmul-coe-pi
+
+mod Sbtw where
+  pub from mathlib.Analysis.Convex.Between.Sbtw use symm
+  pub from mathlib.Geometry.Euclidean.Angle.Oriented.Affine.Sbtw use
+      oangle-eq-add-pi_left, oangle-eq_left, oangle-eq_right
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, mem-union, union-empty
   pub from mathlib.Data.Set.Defs.Set use ext
   pub from mathlib.Data.Set.Image.Set use image-insert-eq, image-singleton
   pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff, pair_comm
-  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, range
+
+  pub mod Elem where
+    pub from mathlib.Data.Set.Image.Set.Elem use nonempty
 
 mod Submodule where
-  pub from mathlib.Analysis.InnerProductSpace.Orthogonal.Submodule use mem-orthogonal'
-  pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule use
-      HasOrthogonalProjection, has_orthogonal_projection_top
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_group
+  pub from mathlib.Analysis.Normed.Group.Submodule.Submodule use normed_add_comm_group
 
   pub mod HasOrthogonalProjection where
     pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule.HasOrthogonalProjection use
         of_complete_space
 
-mod _ {ℓ κ} {V : Type ℓ} {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    {p' : P} where
-  pub dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right :
-      {s₂ : AffineSubspace ℝ V P} (hp'₂ : p' ∈ s₂) → Nonempty (↥ s₂)
-  dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ = Nonempty.intro (p', hp'₂)
+mod Subtype where
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.Subtype use nonempty
+  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Subtype use pseudo_metric_space
 
-  pub dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left :
-      {s₁ : AffineSubspace ℝ V P} (hp'₁ : p' ∈ s₁) → Nonempty (↥ s₁)
-  dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ = Nonempty.intro (p', hp'₁)
+mod Root where
+  pub mod Or where
+    pub from mathlib.Core.Prelude.Or use decidable
 
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-  -- Auxiliary lemma for the degenerate case of `dist-orthogonal_projection-eq_iff_angle-eq` where
-  -- `p` lies in `s₁`.
-  dist-orthogonal_projection-eq_iff_angle-eq_aux₁ :
-      {p p' : P} {s₁ s₂ : AffineSubspace ℝ V P}
-      ⦃ops₁ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₁)⦄
-      ⦃ops₂ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₂)⦄ (hp'₁ : p' ∈ s₁)
-      (hp'₂ : p' ∈ s₂) (h' : p ∈ s₁)
-      → let instance i = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let instance j = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        ↔ ∠⟨ V ⟩ p p' (⟦ orthogonal_projection s₁ ⟧ᴬ p).0
-          ≡ ∠⟨ V ⟩ p p' (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-  dist-orthogonal_projection-eq_iff_angle-eq_aux₁ {p} {p'} {s₂} ⦃ops₁⦄ hp'₁ hp'₂ h' =
-      let N1 = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-      let N2 = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-      let q2 = (⟦ orthogonal_projection s₂ ⦃nePs = N2⦄ ⟧ᴬ p).0 in
-      let a2 : ∠⟨ V ⟩ p q2 p' ≡ _ = angle_self_orthogonal_projection p hp'₂ in
-      let e1 = (orthogonal_projection-eq_self_iff ⦃nePs = N1⦄ ⦃ops = ops₁⦄).1 h' in
-      let I2 = orthogonal_projection-eq_self_iff ⦃nePs = N2⦄ in
-      (λ h.
-          ap (λ x. ∠⟨ V ⟩ p p' x)
-            (e1 ∙ zero-eq-dist.0 (sym (dist_self p) ∙ ap (dist p) (sym e1) ∙ h)),
-        λ h.
-          ap (dist p) e1
-          ∙ dist_self p
-          ∙ zero-eq-dist.1 (sym (I2.1 (
-              or_elim (eq-or-ne p p') (λ q. subst (λ x. x ∈ s₂) (sym q) hp'₂)
-                λ hpp'. Classical.by_contradiction λ hn.
+pub mod Affine where
+  pub mod Simplex where
+    pub mod ExcenterExists where
+      -- An excenter of a simplex bisects the angle at a point shared between two faces, as measured
+      -- between that excenter and its touchpoints on those faces.
+      pub angle-excenter-touchpoint-eq {ℓ κ} :
+          {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+          ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {n : ℕ}
+          ⦃nzn : NeZero n⦄ {s : Simplex ℝ V P n} {signs : Finset (Fin (n + 1))}
+          (h : Simplex-ExcenterExists s signs) {p : P} {i₁ i₂ : Fin (n + 1)}
+          (hp₁ : p ∈ affine_span ℝ {V = V} (Set.range (face_opposite s i₁).points))
+          (hp₂ : p ∈ affine_span ℝ {V = V} (Set.range (face_opposite s i₂).points))
+          → ∠⟨ V ⟩ (excenter s signs) p (touchpoint s signs i₁)
+            ≡ ∠⟨ V ⟩ (excenter s signs) p (touchpoint s signs i₂)
+      unfolding orthogonal_projection_span touchpoint
+      angle-excenter-touchpoint-eq h {i₁} {i₂} hp₁ hp₂ =
+          (dist-orthogonal_projection-eq_iff_angle-eq ⦃ops₁ = _⦄ ⦃ops₂ = _⦄ hp₁ hp₂).0
+            (dist-excenter-eq-dist-excenter h i₁ i₂)
+
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {n : ℕ}
+        ⦃nzn : NeZero n⦄ {s : Simplex ℝ V P n} {p : P} where
+      -- The incenter of a simplex bisects the angle at a point shared between two faces, as
+      -- measured between the incenter and its touchpoints on those faces.
+      pub angle-incenter-touchpoint-eq :
+          {i₁ i₂ : Fin (n + 1)}
+          (hp₁ : p ∈ affine_span ℝ {V = V} (Set.range (face_opposite s i₁).points))
+          (hp₂ : p ∈ affine_span ℝ {V = V} (Set.range (face_opposite s i₂).points))
+          → ∠⟨ V ⟩ (incenter s) p (touchpoint s ∅ i₁) ≡ ∠⟨ V ⟩ (incenter s) p (touchpoint s ∅ i₂)
+      unfolding excenter incenter
+      angle-incenter-touchpoint-eq hp₁ hp₂ =
+          ExcenterExists.angle-excenter-touchpoint-eq (ExcenterExists.empty s) hp₁ hp₂
+
+      -- Given a face of a simplex, if a point bisects the angle between that face and each other
+      -- face, as measured at points shared between those faces between that point and its
+      -- projections onto the faces, that point is an excenter of the simplex.
+      pub exists_ExcenterExists-and-eq-excenter_of_forall_angle-orthogonal_projection_span-eq :
+          (hp : p ∈ affine_span ℝ {V = V} (Set.range s.points)) {i₁ : Fin (n + 1)}
+          (h : (i₂ : Fin (n + 1))
+            → i₂ ≢ i₁
+            → ∃ λ (p' : P).
+              p' ∈ affine_span ℝ {V = V} (Set.range (face_opposite s i₁).points)
+              × (p' ∈ affine_span ℝ {V = V} (Set.range (face_opposite s i₂).points)
+                  × ∠⟨ V ⟩ p p' (⟦ orthogonal_projection_span (face_opposite s i₁) ⟧ᴬ p).0
+                    ≡ ∠⟨ V ⟩ p p' (⟦ orthogonal_projection_span (face_opposite s i₂) ⟧ᴬ p).0))
+          → ∃ λ (signs : Finset (Fin (n + 1))).
+            Simplex-ExcenterExists s signs × p ≡ excenter s signs
+      unfolding orthogonal_projection_span
+      exists_ExcenterExists-and-eq-excenter_of_forall_angle-orthogonal_projection_span-eq hp {i₁}
+            h =
+          let instance in' = ne_zero_nat_hadd_right {n = n - 1} {m = 1} in
+          let c = λ (j : Fin (n + 1)).
+            Submodule.HasOrthogonalProjection.of_complete_space
+              (AffineSubspace.direction
+                (affine_span ℝ {V = V} (Set.range (face_opposite s j).points)))
+              ⦃cplEK = complete_of_proper ⦃metα = Subtype.pseudo_metric_space⦄⦄ in
+          let d : Fin (n + 1) → ℝ =
+            λ j. dist p (⟦ orthogonal_projection_span (face_opposite s j) ⟧ᴬ p).0 in
+          (exists_forall_dist-eq_iff_exists_ExcenterExists-and-eq-excenter _ hp).0 (
+            ∣ (d i₁,
+              λ i.
+                by_em (i ≡ i₁) (λ hi. ap d hi)
+                  λ hi. obtain (h i hi) λ _ (hp'₁, (hp'₂, ha)). sym (
+                    (dist-orthogonal_projection-eq_iff_angle-eq ⦃ops₁ = c i₁⦄ ⦃ops₂ = c i⦄ hp'₁
+                        hp'₂).1
+                      ha)) ∣₁)
+
+  pub mod Triangle where
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
+        ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
+      -- A point `p` is equidistant to two sides of a triangle if and only if the oriented angles at
+      -- their common vertex are equal modulo `π`.
+      pub dist-orthogonal_projection_span-face_opposite-eq_iff_two-zsmul-oangle-eq :
+          {t : Triangle ℝ V P} {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          {p : P}
+          → dist p (⟦ Simplex.orthogonal_projection_span (Simplex.face_opposite t i₃) ⟧ᴬ p).0
+              ≡ dist p (⟦ Simplex.orthogonal_projection_span (Simplex.face_opposite t i₂) ⟧ᴬ p).0
+            ↔ # 2 •ℤ ∡⟨ V ⟩ (t.points i₂) (t.points i₁) p
+              ≡ # 2 •ℤ ∡⟨ V ⟩ p (t.points i₁) (t.points i₃)
+      unfolding Simplex.orthogonal_projection_span Fin.cases Fin.cons Fin.induction Fin.induction-go
+          Matrix.vec_cons
+      dist-orthogonal_projection_span-face_opposite-eq_iff_two-zsmul-oangle-eq {t} {i₁} {i₂} {i₃}
+            h₁₂ h₁₃ h₂₃ {p} =
+          let L = dist-orthogonal_projection_line_eq_iff_two-zsmul-oangle-eq ha in
+          let e₃ = ap (dist p) (
+            orthogonal_projection_congr ⦃nePs₁ = _⦄ (ap (affine_span ℝ) (rng i₁ i₂ i₃ h₁₂ h₁₃ h₂₃))
+              refl) in
+          let e₂ = ap (dist p) (
+            orthogonal_projection_congr ⦃nePs₁ = _⦄
+              (ap (affine_span ℝ) (rng i₁ i₃ i₂ h₁₃ h₁₂ (Ne.symm h₂₃))) refl) in
+          (λ h. L.0 (sym e₃ ∙ h ∙ e₂), λ h. e₃ ∙ L.1 h ∙ sym e₂)
+        where
+          vi : (a b : Fin 3) → (i₁ ::ᵥ i₂ ::ᵥ i₃ ::ᵥ []ᵥ) a ≡ (i₁ ::ᵥ i₂ ::ᵥ i₃ ::ᵥ []ᵥ) b → a ≡ b
+          vi (record { val = zero; .. }) (record { val = zero; .. }) e = refl
+          vi (record { val = zero; .. }) (record { val = suc zero; .. }) e = absurd (h₁₂ e)
+          vi (record { val = zero; .. }) (record { val = suc (suc zero); .. }) e = absurd (h₁₃ e)
+          vi (record { val = suc zero; .. }) (record { val = zero; .. }) e = absurd (h₁₂ (sym e))
+          vi (record { val = suc zero; .. }) (record { val = suc zero; .. }) e = refl
+          vi (record { val = suc zero; .. }) (record { val = suc (suc zero); .. }) e =
+              absurd (h₂₃ e)
+          vi (record { val = suc (suc zero); .. }) (record { val = zero; .. }) e =
+              absurd (h₁₃ (sym e))
+          vi (record { val = suc (suc zero); .. }) (record { val = suc zero; .. }) e =
+              absurd (h₂₃ (sym e))
+          vi (record { val = suc (suc zero); .. }) (record { val = suc (suc zero); .. }) e = refl
+          vi (record { val = suc (suc (suc n)); bound = h }) b e = absurd (omega nat_arith)
+          vi a (record { val = suc (suc (suc n)); bound = h }) e = absurd (omega nat_arith)
+
+          vinj : Injective (i₁ ::ᵥ i₂ ::ᵥ i₃ ::ᵥ []ᵥ)
+          vinj = Injective.fold vi
+
+          vc : (k : Fin 3)
+              → t.points ((i₁ ::ᵥ i₂ ::ᵥ i₃ ::ᵥ []ᵥ) k)
+                ≡ (t.points i₁ ::ᵥ t.points i₂ ::ᵥ t.points i₃ ::ᵥ []ᵥ) k
+          vc (record { val = zero; .. }) = refl
+          vc (record { val = suc zero; .. }) = refl
+          vc (record { val = suc (suc zero); .. }) = refl
+          vc (record { val = suc (suc (suc n)); bound = h }) = absurd (omega nat_arith)
+
+          pt : (k : Fin 3)
+              → Function.comp t.points ⟦ Embedding.mk (i₁ ::ᵥ i₂ ::ᵥ i₃ ::ᵥ []ᵥ) vinj ⟧ k
+                ≡ (t.points i₁ ::ᵥ t.points i₂ ::ᵥ t.points i₃ ::ᵥ []ᵥ) k
+          pt k = rw (Embedding.coe_fn-mk (i₁ ::ᵥ i₂ ::ᵥ i₃ ::ᵥ []ᵥ) vinj) (vc k)
+
+          ha : AffineIndependent ℝ V (t.points i₁ ::ᵥ t.points i₂ ::ᵥ t.points i₃ ::ᵥ []ᵥ)
+          ha =
+              subst (λ f. AffineIndependent ℝ V f) (fun_ext pt)
+                (AffineIndependent.comp-Embedding (Embedding.mk (i₁ ::ᵥ i₂ ::ᵥ i₃ ::ᵥ []ᵥ) vinj)
+                  (Simplex.independent t))
+
+          nv : {u v : Fin 3} → u ≢ v → u.val ≢ v.val
+          nv {u} {v} h e = h ((Grind.Fin.eq_iff_val-eq u v).1 e)
+
+          fin3 : (a b d x : Fin 3) → a ≢ b → a ≢ d → b ≢ d → x ≢ d → x ≡ a ∨₁ x ≡ b
+          fin3 a b d x hab had hbd hxd = by_em (x ≡ a) or_inl λ hxa. or_inr (
+              (Grind.Fin.eq_iff_val-eq x b).1
+                let k₁ = Fin.is_lt a in
+                  let k₂ = Fin.is_lt b in
+                  let k₃ = Fin.is_lt d in
+                  let k₄ = Fin.is_lt x in
+                  let n₁ = nv hab in
+                  let n₂ = nv had in
+                  let n₃ = nv hbd in let n₄ = nv hxd in let n₅ = nv hxa in omega nat_arith)
+
+          cpl : (a b d : Fin 3) → a ≢ b → a ≢ d → b ≢ d → ｛ d ｝ˢ ᶜ ≡ insert a ｛ b ｝ˢ
+          cpl a b d hab had hbd = Set.ext λ x.
+              (λ h. Set.mem-insert_iff.1 (
+                  Or.imp (λ e. e) Set.mem-singleton_iff.1
+                    (fin3 a b d x hab had hbd
+                      λ e. (Set.mem-compl_iff _ x).0 h (Set.mem-singleton_iff.1 e))),
+                λ h. (Set.mem-compl_iff _ x).1 λ m.
+                  or_elim (Set.mem-insert_iff.0 h) (λ e. had (sym e ∙ Set.mem-singleton_iff.0 m))
+                    λ m2. hbd (sym (Set.mem-singleton_iff.0 m2) ∙ Set.mem-singleton_iff.0 m))
+
+          rng : (a b d : Fin 3)
+              → a ≢ b
+              → a ≢ d
+              → b ≢ d
+              → Set.range (Simplex.face_opposite t d).points ≡ insert (t.points a) ｛ t.points b ｝ˢ
+          rng a b d hab had hbd = rw (Simplex.range-face_opposite-points t d, cpl a b d hab had hbd,
+              Set.image-insert-eq, Set.image-singleton)
+
+      -- An excenter of a triangle bisects the angle at a vertex modulo `π`.
+      pub two-zsmul-oangle-excenter-eq :
+          (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          (signs : Finset (Fin 3))
+          → # 2 •ℤ ∡⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.excenter t signs)
+            ≡ # 2 •ℤ ∡⟨ V ⟩ (Simplex.excenter t signs) (t.points i₁) (t.points i₃)
+      unfolding Simplex.touchpoint
+      two-zsmul-oangle-excenter-eq t {i₂} {i₃} h₁₂ h₁₃ h₂₃ signs =
+          (dist-orthogonal_projection_span-face_opposite-eq_iff_two-zsmul-oangle-eq h₁₂ h₁₃ h₂₃).0
+            (Simplex.ExcenterExists.dist-excenter-eq-dist-excenter (excenter_exists t signs) i₃ i₂)
+
+      -- The incenter of a triangle bisects the angle at a vertex.
+      pub oangle-incenter-eq :
+          (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          → ∡⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.incenter t)
+            ≡ ∡⟨ V ⟩ (Simplex.incenter t) (t.points i₁) (t.points i₃)
+      unfolding Simplex.excenter Simplex.incenter Simplex.orthogonal_projection_span
+          Simplex.touchpoint
+      oangle-incenter-eq t {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ =
+          sym (
+            Sbtw.oangle-eq_left {p₃ = Simplex.incenter t}
+              (Sbtw-touchpoint-empty t h₁₃ h₁₂ (Ne.symm h₂₃)))
+          ∙ oangle-eq_of_dist-orthogonal_projection-eq (m i₃ h₁₃) (m i₂ h₁₂)
+              (Injective.ne (Simplex.touchpoint-empty-Injective t) (Ne.symm h₂₃))
+              (Simplex.dist-incenter-eq-dist-incenter t i₃ i₂)
+          ∙ Sbtw.oangle-eq_right {p₁ = Simplex.incenter t} (Sbtw-touchpoint-empty t h₁₂ h₁₃ h₂₃)
+        where
+          m : (j : Fin 3)
+              → i₁ ≢ j
+              → t.points i₁ ∈ affine_span ℝ {V = V} (Set.range (Simplex.face_opposite t j).points)
+          m j hj = mem-affine_span ℝ (
+              rw Simplex.range-face_opposite-points (
+                (Set.mem-image _ _ _).1 (
+                  ∣ (i₁, ((Set.mem-compl_iff _ _).1 λ e. hj (Set.mem-singleton_iff.0 e),
+                    refl)) ∣₁)))
+
+      -- The excenter of a triangle opposite a vertex bisects the angle at that vertex.
+      pub oangle-excenter-singleton-eq :
+          (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          → ∡⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            ≡ ∡⟨ V ⟩ (Simplex.excenter t ｛ i₁ ｝ᶠ) (t.points i₁) (t.points i₃)
+      unfolding Simplex.orthogonal_projection_span Simplex.touchpoint
+      oangle-excenter-singleton-eq t {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ =
+          let E = Simplex.ExcenterExists.singleton t i₁ in
+          rw (Sbtw.oangle-eq_left (Sbtw.symm (touchpoint-singleton-Sbtw t h₁₃ h₁₂ (Ne.symm h₂₃))),
+              Sbtw.oangle-eq_right (Sbtw.symm (touchpoint-singleton-Sbtw t h₁₂ h₁₃ h₂₃)))
+            (oangle-eq_of_dist-orthogonal_projection-eq (mem-affine_span ℝ (m i₁ i₃ h₁₃))
+              (mem-affine_span ℝ (m i₁ i₂ h₁₂))
+              (Injective.ne (Simplex.ExcenterExists.touchpoint-Injective E) (Ne.symm h₂₃))
+              (Simplex.ExcenterExists.dist-excenter-eq-dist-excenter E i₃ i₂))
+        where
+          m : (j k : Fin 3) → j ≢ k → t.points j ∈ Set.range (Simplex.face_opposite t k).points
+          m j k n = rw (Simplex.range-face_opposite-points t k) (
+              (Set.mem-image _ _ _).1
+                (∣ (j, ((Set.mem-compl_iff _ _).1 λ q. n (Set.mem-singleton_iff.0 q), refl)) ∣₁))
+
+      -- The excenter of a triangle opposite a vertex bisects the exterior angle at another vertex
+      -- (that is, the interior angles between vertices and the excenter differ by `π`).
+      pub oangle-excenter-singleton-eq-add-pi :
+          (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          → ∡⟨ V ⟩ (t.points i₁) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            ≡ ∡⟨ V ⟩ (Simplex.excenter t ｛ i₁ ｝ᶠ) (t.points i₂) (t.points i₃) + Real.Angle.coe π
+      oangle-excenter-singleton-eq-add-pi t {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ =
+          Sbtw.oangle-eq-add-pi_left (Sbtw.symm (touchpoint-singleton-Sbtw t h₁₃ h₁₂ (Ne.symm h₂₃)))
+            (Simplex.ExcenterExists.excenter-ne_point hE i₂)
+          ∙ ap (◌+ Real.Angle.coe π)
+              (core ∙ Sbtw.oangle-eq_right (Sbtw-touchpoint-singleton t (Ne.symm h₁₂) h₂₃ h₁₃))
+        where
+          hE : Simplex-ExcenterExists t ｛ i₁ ｝ᶠ
+          hE = Simplex.ExcenterExists.singleton t i₁
+
+          m : (j k : Fin 3)
+              → k ≢ j
+              → t.points k ∈ affine_span ℝ {V = V} (Set.range (Simplex.face_opposite t j).points)
+          m j k h = mem-affine_span ℝ (
+              rw (Simplex.range-face_opposite-points t j) (
+                (Set.mem-image t.points (｛ j ｝ˢ ᶜ) (t.points k)).1 (
+                  ∣ (k, ((Set.mem-compl_iff (｛ j ｝ˢ) k).1 λ e. h (Set.mem-singleton_iff.0 e),
+                    refl)) ∣₁)))
+
+          core :
+              ∡⟨ V ⟩ (Simplex.touchpoint t ｛ i₁ ｝ᶠ i₃) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+              ≡ ∡⟨ V ⟩ (Simplex.excenter t ｛ i₁ ｝ᶠ) (t.points i₂) (Simplex.touchpoint t ｛ i₁ ｝ᶠ i₁)
+          core =
+              unfold Simplex.orthogonal_projection_span Simplex.touchpoint in
+              oangle-eq_of_dist-orthogonal_projection-eq (m i₃ i₂ h₂₃) (m i₁ i₂ (Ne.symm h₁₂))
+                (Injective.ne (Simplex.ExcenterExists.touchpoint-Injective hE) (Ne.symm h₁₃))
+                (Simplex.ExcenterExists.dist-excenter-eq-dist-excenter hE i₃ i₁)
+
+      -- A point lying on angle bisectors from two vertices is an excenter.
+      pub eq-excenter_of_two-zsmul-oangle-eq :
+          {t : Triangle ℝ V P} {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          {p : P}
+          (h₁ : # 2 •ℤ ∡⟨ V ⟩ (t.points i₂) (t.points i₁) p
+            ≡ # 2 •ℤ ∡⟨ V ⟩ p (t.points i₁) (t.points i₃))
+          (h₂ : # 2 •ℤ ∡⟨ V ⟩ (t.points i₃) (t.points i₂) p
+            ≡ # 2 •ℤ ∡⟨ V ⟩ p (t.points i₂) (t.points i₁))
+          → ∃ λ (signs : Finset (Fin 3)). p ≡ Simplex.excenter t signs
+      eq-excenter_of_two-zsmul-oangle-eq {t} {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ {p} h₁ h₂ =
+          let hp : p ∈ affine_span ℝ (Set.range t.points) = via (AffineSubspace.mem-top ℝ V p) (
+            simp (
+              (AffineIndependent.affine_span-eq-top_iff_card-eq-finrank-add-one
+                  ⦃fdkV = FiniteDimensional.of_Fact-finrank-eq-two⦄ t.independent').1
+                (simp (Fintype.card-Fin, out_eq hd2.out')))) in
+          let d : Fin 3 → ℝ =
+            λ i. dist p (⟦ Simplex.orthogonal_projection_span (Simplex.face_opposite t i) ⟧ᴬ p).0 in
+          let a₁ : d i₃ ≡ d i₂ =
+            (dist-orthogonal_projection_span-face_opposite-eq_iff_two-zsmul-oangle-eq h₁₂ h₁₃ h₂₃).1
+              h₁ in
+          let a₂ : d i₁ ≡ d i₃ =
+            (dist-orthogonal_projection_span-face_opposite-eq_iff_two-zsmul-oangle-eq h₂₃
+                (Ne.symm h₁₂) (Ne.symm h₁₃)).1
+              h₂ in
+          let hr : ∃ λ (r : ℝ). (i : Fin (2 + 1)) → d i ≡ r = ∣ (d i₃,
+            λ i.
+              let H =
+                of_decide-eq-true
+                  {p = ∀₂ᵖ λ (a b : Fin 3). ∀ᵖ λ (c : Fin 3).
+                    a ≢ᵖ b →ᵖ a ≢ᵖ c →ᵖ b ≢ᵖ c →ᵖ ∀ᵖ λ (j : Fin 3). j ≡ᵖ a ∨ᵖ j ≡ᵖ b ∨ᵖ j ≡ᵖ c}
+                  ⦃dp = Nat.decidable_forall_fin _
+                    ⦃dP = λ _.
+                      Nat.decidable_forall_fin _
+                        ⦃dP = λ _.
+                          Nat.decidable_forall_fin _
+                            ⦃dP = λ _.
+                              forall_prop_decidable _
+                                ⦃hP = λ _.
+                                  forall_prop_decidable _
+                                    ⦃hP = λ _.
+                                      forall_prop_decidable _
+                                        ⦃hP = λ _.
+                                          Nat.decidable_forall_fin _
+                                            ⦃dP = λ _. Root.Or.decidable⦄⦄⦄⦄⦄⦄⦄⦄
+                  refl
+                ⬝ i₁
+                ⬝ i₂
+                ⬝ i₃
+                ⬝ enc h₁₂
+                ⬝ enc h₁₃
+                ⬝ enc h₂₃
+                ⬝ i in
+              or_elim (out_or H) (λ h. ap d (out_eq h) ∙ a₂)
+                λ h. or_elim (out_or h) (λ h. ap d (out_eq h) ∙ sym a₁) λ h. ap d (out_eq h)) ∣₁ in
+          obtain
+            ((Simplex.exists_forall_dist-eq_iff_exists_ExcenterExists-and-eq-excenter _ hp).0 hr)
+            λ s (_, q). ∣ (s, q) ∣₁
+
+      -- An excenter lying on the internal angle bisector from a vertex is either the incenter or
+      -- the excenter opposite that vertex.
+      pub eq-incenter-or-eq-excenter-singleton_of_oangle-eq :
+          {t : Triangle ℝ V P} {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          {signs : Finset (Fin 3)}
+          (h : ∡⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.excenter t signs)
+            ≡ ∡⟨ V ⟩ (Simplex.excenter t signs) (t.points i₁) (t.points i₃))
+          → Simplex.excenter t signs ≡ Simplex.incenter t
+            ∨₁ Simplex.excenter t signs ≡ Simplex.excenter t ｛ i₁ ｝ᶠ
+      eq-incenter-or-eq-excenter-singleton_of_oangle-eq {t} {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ {signs} h =
+          let r = oangle_rev in
+          let q = t.points in
+          let S = λ (y : P) (s : Simplex.excenter t signs ≡ y).
+            subst (λ z. ∡⟨ V ⟩ (q i₂) (q i₁) z ≡ ∡⟨ V ⟩ z (q i₁) (q i₃)) s h in
+          or_elim (excenter-eq-incenter-or-excenter-singleton_of_ne t signs h₁₂ h₁₃ h₂₃) or_inl λ a.
+            or_elim a or_inr λ b.
+              or_elim b
+                (λ s. absurd (Real.Angle.pi-ne-zero (add-eq_left.0
+                    (sym (oangle-excenter-singleton-eq-add-pi t (Ne.symm h₁₂) h₂₃ h₁₃) ∙ S _ s))))
+                λ s. absurd (Real.Angle.pi-ne-zero (right_eq-add.0 (
+                    sym (r _ _ _)
+                    ∙ S _ s
+                    ∙ r _ _ _
+                    ∙ ap -◌ (oangle-excenter-singleton-eq-add-pi t (Ne.symm h₁₃) (Ne.symm h₂₃) h₁₂)
+                    ∙ neg-add_rev _ _
+                    ∙ ap (λ x. x + - ∡⟨ V ⟩ (Simplex.excenter t ｛ i₃ ｝) (q i₁) (q i₂))
+                        Real.Angle.neg-coe-pi)))
+
+      -- An excenter lying on the external angle bisector from a vertex is the excenter opposite
+      -- another vertex.
+      pub eq-excenter-singleton_of_oangle-eq-add-pi :
+          {t : Triangle ℝ V P} {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          {signs : Finset (Fin 3)}
+          (h : ∡⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.excenter t signs)
+            ≡ ∡⟨ V ⟩ (Simplex.excenter t signs) (t.points i₁) (t.points i₃) + Real.Angle.coe π)
+          → Simplex.excenter t signs ≡ Simplex.excenter t ｛ i₂ ｝ᶠ
+            ∨₁ Simplex.excenter t signs ≡ Simplex.excenter t ｛ i₃ ｝ᶠ
+      eq-excenter-singleton_of_oangle-eq-add-pi {t} h₁₂ h₁₃ h₂₃ {signs} h =
+          or_elim (excenter-eq-incenter-or-excenter-singleton_of_ne t signs h₁₂ h₁₃ h₂₃)
+            (λ hs. absurd (Real.Angle.pi-ne-zero (left_eq-add.0
+                (rw (hs, oangle-incenter-eq t h₁₂ h₁₃ h₂₃) at h))))
+            λ r.
+              or_elim r
+                (λ hs. absurd (Real.Angle.pi-ne-zero (left_eq-add.0
+                    (rw (hs, oangle-excenter-singleton-eq t h₁₂ h₁₃ h₂₃) at h))))
+                λ r. or_elim r or_inl or_inr
+
+      -- A point lying on two internal angle bisectors is the incenter.
+      pub eq-incenter_of_oangle-eq :
+          {t : Triangle ℝ V P} {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          {p : P} (h₁ : ∡⟨ V ⟩ (t.points i₂) (t.points i₁) p ≡ ∡⟨ V ⟩ p (t.points i₁) (t.points i₃))
+          (h₂ : ∡⟨ V ⟩ (t.points i₃) (t.points i₂) p ≡ ∡⟨ V ⟩ p (t.points i₂) (t.points i₁))
+          → p ≡ Simplex.incenter t
+      eq-incenter_of_oangle-eq {t} h₁₂ h₁₃ h₂₃ h₁ h₂ =
+          obtain
+            (eq-excenter_of_two-zsmul-oangle-eq h₁₂ h₁₃ h₂₃ (ap (# 2 •ℤ◌) h₁) (ap (# 2 •ℤ◌) h₂))
+            λ s hs.
+              or_elim (eq-incenter-or-eq-excenter-singleton_of_oangle-eq h₁₂ h₁₃ h₂₃ (rw hs at h₁))
+                (λ a. hs ∙ a)
+                λ a.
                   or_elim
-                    (div-eq-zero_iff.0 (Real.zero-eq-arcsin_iff.0 (
-                        sym (angle_self_of_ne hpp')
-                        ∙ ap (λ x. ∠⟨ V ⟩ p p' x) (sym e1)
-                        ∙ h
-                        ∙ angle_comm p p' q2
-                        ∙ angle-eq-arcsin_of_angle-eq-pi-div-two a2
-                            (or_inl λ e. hn (I2.0 (sym e))))))
-                    (λ a. hn (I2.0 (sym (dist-eq-zero.0 a)))) λ b. hpp' (dist-eq-zero.0 b)))))
+                    (eq-incenter-or-eq-excenter-singleton_of_oangle-eq h₂₃ (Ne.symm h₁₂)
+                      (Ne.symm h₁₃) (rw hs at h₂))
+                    (λ b. hs ∙ b)
+                    λ b.
+                      absurd (Injective.ne (Simplex.excenter-singleton-Injective t) h₁₂ (sym a ∙ b))
 
-  -- Auxiliary lemma for the degenerate case of `dist-orthogonal_projection-eq_iff_angle-eq` where
-  -- `p` lies in `s₁` or `s₂`.
-  pub dist-orthogonal_projection-eq_iff_angle-eq_aux :
-      {p p' : P} {s₁ s₂ : AffineSubspace ℝ V P}
-      ⦃ops₁ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₁)⦄
-      ⦃ops₂ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₂)⦄ (hp'₁ : p' ∈ s₁)
-      (hp'₂ : p' ∈ s₂) (h' : p ∈ s₁ ∨₁ p ∈ s₂)
-      → let instance i = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let instance j = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        ↔ ∠⟨ V ⟩ p p' (⟦ orthogonal_projection s₁ ⟧ᴬ p).0
-          ≡ ∠⟨ V ⟩ p p' (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-  dist-orthogonal_projection-eq_iff_angle-eq_aux hp'₁ hp'₂ h' =
-      or_elim h' (λ a. dist-orthogonal_projection-eq_iff_angle-eq_aux₁ hp'₁ hp'₂ a)
-        λ b.
-          let r = dist-orthogonal_projection-eq_iff_angle-eq_aux₁ hp'₂ hp'₁ b in
-          (λ e. sym (r.0 (sym e)), λ e. sym (r.1 (sym e)))
+      -- A point lying on the internal angle bisector from vertex `i₁` and the external angle
+      -- bisector from another vertex is the excenter opposite vertex `i₁`.
+      pub eq-excenter-singleton_of_oangle-eq_of_oangle-eq-add-pi :
+          {t : Triangle ℝ V P} {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          {p : P} (h₁ : ∡⟨ V ⟩ (t.points i₂) (t.points i₁) p ≡ ∡⟨ V ⟩ p (t.points i₁) (t.points i₃))
+          (h₂ : ∡⟨ V ⟩ (t.points i₃) (t.points i₂) p
+            ≡ ∡⟨ V ⟩ p (t.points i₂) (t.points i₁) + Real.Angle.coe π)
+          → p ≡ Simplex.excenter t ｛ i₁ ｝ᶠ
+      eq-excenter-singleton_of_oangle-eq_of_oangle-eq-add-pi {t} {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ {p} h₁
+            h₂ =
+          obtain
+            (eq-excenter_of_two-zsmul-oangle-eq h₁₂ h₁₃ h₂₃ (ap (# 2 •ℤ◌) h₁) (
+              ap (# 2 •ℤ◌) h₂
+              ∙ smul-add {M = native.Int.ℤ} _ _ _
+              ∙ ap ((# 2 •ℤ ∡⟨ V ⟩ p (t.points i₂) (t.points i₁)) +◌) Real.Angle.two-zsmul-coe-pi
+              ∙ add-zero _))
+            λ s hs.
+              or_elim
+                (eq-incenter-or-eq-excenter-singleton_of_oangle-eq h₁₂ h₁₃ h₂₃ (
+                  subst
+                    (λ q.
+                      ∡⟨ V ⟩ (t.points i₂) (t.points i₁) q ≡ ∡⟨ V ⟩ q (t.points i₁) (t.points i₃))
+                    hs h₁))
+                (λ a.
+                  or_elim
+                    (eq-excenter-singleton_of_oangle-eq-add-pi h₂₃ (Ne.symm h₁₂) (Ne.symm h₁₃) (
+                      subst
+                        (λ q.
+                          ∡⟨ V ⟩ (t.points i₃) (t.points i₂) q
+                          ≡ ∡⟨ V ⟩ q (t.points i₂) (t.points i₁) + Real.Angle.coe π)
+                        hs h₂))
+                    (λ b. absurd (Simplex.excenter-singleton-ne-incenter t i₃ (sym b ∙ a)))
+                    λ b. hs ∙ b)
+                λ a. hs ∙ a
 
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-  -- A point `p` is equidistant to two affine subspaces if and only if the angles at a point `p'`
-  -- in their intersection between `p` and its orthogonal projections onto the subspaces are equal.
-  pub dist-orthogonal_projection-eq_iff_angle-eq :
-      {p p' : P} {s₁ s₂ : AffineSubspace ℝ V P}
-      ⦃ops₁ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₁)⦄
-      ⦃ops₂ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₂)⦄ (hp'₁ : p' ∈ s₁)
-      (hp'₂ : p' ∈ s₂)
-      → let instance i = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let instance j = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        ↔ ∠⟨ V ⟩ p p' (⟦ orthogonal_projection s₁ ⟧ᴬ p).0
-          ≡ ∠⟨ V ⟩ p p' (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-  unfolding Cut.one Cut.zero DFunLike.coe ◌∈ᵖ◌
-  dist-orthogonal_projection-eq_iff_angle-eq {p} {p'} {s₁} {s₂} hp'₁ hp'₂ =
-      by_em (p ∈ s₁ ∨₁ p ∈ s₂) (dist-orthogonal_projection-eq_iff_angle-eq_aux hp'₁ hp'₂) λ h.
-        let n = simp not-or at h in
-        let instance i = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        let instance j = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let q = (DFunLike.coe {β = λ _. ↥ s₁} (orthogonal_projection s₁) p).0 in
-        let r = (DFunLike.coe {β = λ _. ↥ s₂} (orthogonal_projection s₂) p).0 in
-        let d : 𝟘 < dist p p' = (dist-pos ⦃metγ = metP⦄).1 λ a. n.0 (rw (← a) at hp'₁) in
-        let m = (Left.neg_nonpos_iff {α = ℝ} {a = 𝟙}).1 zero-le-one in
-        let A =
-          angle_comm {V = V} p p' q
-          ∙ angle-eq-arcsin_of_angle-eq-pi-div-two (angle_self_orthogonal_projection p hp'₁)
-              (or_inl λ e. n.0 (orthogonal_projection-eq_self_iff.0 (sym e))) in
-        let B =
-          angle_comm {V = V} p p' r
-          ∙ angle-eq-arcsin_of_angle-eq-pi-div-two (angle_self_orthogonal_projection p hp'₂)
-              (or_inl λ e. n.1 (orthogonal_projection-eq_self_iff.0 (sym e))) in
-        let J =
-          Real.arcsin_inj
-            (le_trans m (Positivity.div_nonneg_of_nonneg_of_pos (dist_nonneg {x = p} {y = q}) d))
-            ((div-le-one {a = dist p q} d).1 (
-              rw (dist-orthogonal_projection-eq-inf_dist s₁ p)
-                (Metric.inf_dist-le-dist_of_mem hp'₁)))
-            (le_trans m (Positivity.div_nonneg_of_nonneg_of_pos (dist_nonneg {x = p} {y = r}) d))
-            ((div-le-one {a = dist p r} d).1 (
-              rw (dist-orthogonal_projection-eq-inf_dist s₂ p)
-                (Metric.inf_dist-le-dist_of_mem hp'₂))) in
-        (λ h. A ∙ J.1 ((div_left_inj' (ne_of_gt d)).1 h) ∙ sym B,
-          λ h. (div_left_inj' (ne_of_gt d)).0 (J.0 (sym A ∙ h ∙ B)))
+      -- A point lying on two external angle bisectors is the excenter opposite the third vertex.
+      pub eq-excenter-singleton_of_oangle-eq-add-pi_of_oangle-eq-add-pi :
+          {t : Triangle ℝ V P} {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          {p : P}
+          (h₁ : ∡⟨ V ⟩ (t.points i₂) (t.points i₁) p
+            ≡ ∡⟨ V ⟩ p (t.points i₁) (t.points i₃) + Real.Angle.coe π)
+          (h₂ : ∡⟨ V ⟩ (t.points i₃) (t.points i₂) p
+            ≡ ∡⟨ V ⟩ p (t.points i₂) (t.points i₁) + Real.Angle.coe π)
+          → p ≡ Simplex.excenter t ｛ i₃ ｝ᶠ
+      eq-excenter-singleton_of_oangle-eq-add-pi_of_oangle-eq-add-pi {t} {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃
+            {p} h₁ h₂ =
+          obtain
+            (eq-excenter_of_two-zsmul-oangle-eq h₁₂ h₁₃ h₂₃
+              (ap (# 2 •ℤ◌) h₁
+                ∙ smul-add {M = native.Int.ℤ} _ _ _
+                ∙ ap ((# 2 •ℤ ∡⟨ V ⟩ p (t.points i₁) (t.points i₃)) +◌) Real.Angle.two-zsmul-coe-pi
+                ∙ add-zero _)
+              (ap (# 2 •ℤ◌) h₂
+                ∙ smul-add {M = native.Int.ℤ} _ _ _
+                ∙ ap ((# 2 •ℤ ∡⟨ V ⟩ p (t.points i₂) (t.points i₁)) +◌) Real.Angle.two-zsmul-coe-pi
+                ∙ add-zero _))
+            λ s hs.
+              or_elim
+                (eq-excenter-singleton_of_oangle-eq-add-pi h₁₂ h₁₃ h₂₃ (
+                  subst
+                    (λ q.
+                      ∡⟨ V ⟩ (t.points i₂) (t.points i₁) q
+                      ≡ ∡⟨ V ⟩ q (t.points i₁) (t.points i₃) + Real.Angle.coe π)
+                    hs h₁))
+                (λ a.
+                  or_elim
+                    (eq-excenter-singleton_of_oangle-eq-add-pi h₂₃ (Ne.symm h₁₂) (Ne.symm h₁₃) (
+                      subst
+                        (λ q.
+                          ∡⟨ V ⟩ (t.points i₃) (t.points i₂) q
+                          ≡ ∡⟨ V ⟩ q (t.points i₂) (t.points i₁) + Real.Angle.coe π)
+                        hs h₂))
+                    (λ b. hs ∙ b)
+                    λ b.
+                      absurd
+                        (Injective.ne (Simplex.excenter-singleton-Injective t) h₁₂ (sym b ∙ a)))
+                λ a. hs ∙ a
 
-  pub oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection :
-      ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ (s₂ : AffineSubspace ℝ V P)
-      → Submodule.HasOrthogonalProjection (AffineSubspace.direction s₂)
-  oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection ⦃hV⦄ s₂ =
-      let instance ihV = FiniteDimensional.of_Fact-finrank-eq-two ⦃hKV = hV⦄ in
-      let instance is₂ =
-        FiniteDimensional.finite_dimensional_submodule (AffineSubspace.direction s₂) in
-      Submodule.HasOrthogonalProjection.of_complete_space (AffineSubspace.direction s₂)
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
+      -- The incenter of a triangle bisects the angle at a vertex.
+      pub angle-incenter-eq-angle-div-two :
+          (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          → ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.incenter t)
+            ≡ ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (t.points i₃) / # 2
+      angle-incenter-eq-angle-div-two t {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ =
+          let instance j = Simplex.fact_finrank_direction_affine_span_eq {s = t} in
+          let S = affine_span ℝ {V = V} (Set.range t.points) in
+          let d = AffineSubspace.direction S in
+          let l = Submodule.add_comm_group d in
+          let g = Submodule.normed_add_comm_group d in
+          let T = AffineSubspace.to_normed_add_torsor S ⦃nePs = Subtype.nonempty ℝ⦄ in
+          let h = le_rfl in
+          let s = Simplex.restrict t S h in
+          let p = s.points in
+          let R = Simplex.restrict-points-coe t S h in
+          let A = AffineSubspace.angle-coe (p i₂) (p i₁) in
+          sym (ap₂ (λ q. angle V (q i₂) (q i₁)) (fun_ext R) (Simplex.incenter-restrict t S h))
+          ∙ A (Simplex.incenter ⦃gV = g⦄ ⦃natVP = T⦄ s)
+          ∙ angle-eq-angle-div-two_of_oangle-eq_of_SSameSide ⦃natVP = _⦄ ⦃oriV = _⦄
+              (Injective.ne (AffineIndependent.injective ⦃atVP = _⦄ s.independent') (Ne.symm h₁₂))
+              (oangle-incenter-eq ⦃gV = g⦄ ⦃natVP = T⦄ s h₁₂ h₁₃ h₂₃)
+              (SSameSide-affine_span-pair-incenter_point ⦃gV = g⦄ ⦃natVP = T⦄ s (Ne.symm h₂₃)
+                (Ne.symm h₁₃) (Ne.symm h₁₂))
+          ∙ ap (λ z. z / # 2) (sym (A (p i₃)) ∙ ap₂ (λ q. angle V (q i₂) (q i₁)) (fun_ext R) (R i₃))
 
-  mod _ ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p p' : P}
-      {s₁ s₂ : AffineSubspace ℝ V P} (hp'₁ : p' ∈ s₁) (hp'₂ : p' ∈ s₂) where
-    -- A point `p` is equidistant to two affine subspaces (typically lines, for this version of the
-    -- lemma) if the oriented angles at a point `p'` in their intersection between `p` and its
-    -- orthogonal projections onto the subspaces are equal.
-    pub dist-orthogonal_projection-eq_of_oangle-eq :
-        let instance ihp'₁ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        let instance ihp'₂ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let instance o₁ = oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₁ in
-        let instance o₂ = oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₂ in
-        (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≢ p'
-        → (⟦ orthogonal_projection s₂ ⟧ᴬ p).0 ≢ p'
-        → ∡⟨ V ⟩ (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 p' p
-          ≡ ∡⟨ V ⟩ p p' (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        → dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-    dist-orthogonal_projection-eq_of_oangle-eq h₁ h₂ h₃ =
-        let instance fd = FiniteDimensional.of_Fact-finrank-eq-two {K = ℝ} {V = V} in
-        let instance f₁ =
-          FiniteDimensional.finite_dimensional_submodule (AffineSubspace.direction s₁) in
-        let instance f₂ =
-          FiniteDimensional.finite_dimensional_submodule (AffineSubspace.direction s₂) in
-        (dist-orthogonal_projection-eq_iff_angle-eq hp'₁ hp'₂).1
-          (angle_comm _ _ _ ∙ (angle-eq_iff_oangle-eq-or-Wbtw h₁ h₂).1 (or_inl h₃))
+      mod _ (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃)
+          (h₂₃ : i₂ ≢ i₃) where
+        -- The incenter of a triangle bisects the angle at a vertex.
+        pub two-mul-angle-incenter :
+            # 2 * ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.incenter t)
+            ≡ ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (t.points i₃)
+        two-mul-angle-incenter =
+            rw (angle-incenter-eq-angle-div-two t h₁₂ h₁₃ h₂₃) (by_field (reify terms) tt)
 
-    -- The oriented angles at a point `p'` in their intersection between `p` and its orthogonal
-    -- projections onto two affine subspaces (typically lines, for this version of the lemma) are
-    -- equal if `p` is equidistant to the two subspaces.
-    pub oangle-eq_of_dist-orthogonal_projection-eq :
-        let instance ihp'₁ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        let instance ihp'₂ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let instance ops₁ =
-          oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₁ in
-        let instance ops₂ =
-          oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₂ in
-        (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≢ (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        → dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        → ∡⟨ V ⟩ (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 p' p
-          ≡ ∡⟨ V ⟩ p p' (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-    oangle-eq_of_dist-orthogonal_projection-eq h₁ h₂ =
-        let instance ihV = FiniteDimensional.of_Fact-finrank-eq-two {K = ℝ} {V = V} in
-        let instance n₁ = Nonempty.intro {α = ↥ s₁} (p', hp'₁) in
-        let instance n₂ = Nonempty.intro {α = ↥ s₂} (p', hp'₂) in
-        let meet : AffineSubspace ℝ V P = s₁ ⊓ s₂ in
-        let im : (x : P) → x ∈ s₁ → x ∈ s₂ → x ∈ meet =
-          λ x a b. (AffineSubspace.mem-inf_iff x s₁ s₂).1 (a, b) in
-        let instance n₃ = Nonempty.intro {α = ↥ meet} (p', im p' hp'₁ hp'₂) in
-        let instance f₁ =
-          FiniteDimensional.finite_dimensional_submodule {K = ℝ} {V = V}
-            (AffineSubspace.direction s₁) in
-        let instance f₂ =
-          FiniteDimensional.finite_dimensional_submodule {K = ℝ} {V = V}
-            (AffineSubspace.direction s₂) in
-        let instance f₃ =
-          FiniteDimensional.finite_dimensional_submodule {K = ℝ} {V = V}
-            (AffineSubspace.direction meet) in
-        let m₁ : (a b c : P) → a ∈ ｛ a ， b ， c ｝ˢ = λ a b c. Set.mem-insert_iff.1 (or_inl refl) in
-        let m₂ : (a b c : P) → b ∈ ｛ a ， b ， c ｝ˢ =
-          λ a b c. Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl refl))) in
-        let m₃ : (a b c : P) → c ∈ ｛ a ， b ， c ｝ˢ = λ a b c. Set.mem-insert_iff.1 (or_inr (
-          Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 refl)))) in
-        let q₁ = (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 in
-        let q₂ = (⟦ orthogonal_projection s₂ ⟧ᴬ p).0 in
-        let k₁ : q₁ ∈ s₁ = orthogonal_projection-mem p in
-        let k₂ : q₂ ∈ s₂ = orthogonal_projection-mem p in
-        let ml : (S T : AffineSubspace ℝ V P) → S ≤ T → (x : P) → x ∈ S → x ∈ T =
-          λ S T hST x hx. mem_of_le_of_mem hST hx in
-        let es : (x : P) → x ∈ meet → (⟦ orthogonal_projection meet ⟧ᴬ x).0 ≡ x =
-          λ x hx. orthogonal_projection-eq_self_iff.1 hx in
-        let hp₁ : q₁ ≢ p' = λ hp. h₁ (
-          hp
-          ∙ sym (
-              (dist-orthogonal_projection-eq-dist_iff_eq_of_mem hp'₂).0
-                (sym h₂ ∙ ap (dist p) hp))) in
-        let hp₂ : q₂ ≢ p' = λ hp. h₁ (
-          (dist-orthogonal_projection-eq-dist_iff_eq_of_mem hp'₁).0 (h₂ ∙ ap (dist p) hp)
-          ∙ sym hp) in
-        let hc : ¬ Collinear ℝ V ｛ p' ， q₁ ， q₂ ｝ˢ = λ c.
-          let cm : (a b : P)
-              → a ∈ ｛ p' ， q₁ ， q₂ ｝ˢ
-              → b ∈ ｛ p' ， q₁ ， q₂ ｝ˢ
-              → p' ≢ a
-              → b ∈ affine_span ℝ {V = V} ｛ p' ， a ｝ˢ =
-            λ a b ha hb ne. Collinear.mem-affine_span_of_mem_of_ne c (m₁ p' q₁ q₂) ha hb ne in
-          let h₁' : q₁ ∈ meet = im q₁ k₁ (
-            ml _ s₂ (affine_span-pair-le_of_mem_of_mem hp'₂ k₂) q₁
-              (cm q₂ q₁ (m₃ p' q₁ q₂) (m₂ p' q₁ q₂) λ e. hp₂ (sym e))) in
-          let h₂' : q₂ ∈ meet =
-            im q₂
-              (ml _ s₁ (affine_span-pair-le_of_mem_of_mem hp'₁ k₁) q₂
-                (cm q₁ q₂ (m₂ p' q₁ q₂) (m₃ p' q₁ q₂) λ e. hp₁ (sym e)))
-              k₂ in
-          let e₁ : q₁ ≡ (⟦ orthogonal_projection meet ⟧ᴬ p).0 =
-            sym (es q₁ h₁')
-            ∙ ap (λ (z : ↥ meet). z.0)
-                (orthogonal_projection-orthogonal_projection_of_le {s₁ = meet} {s₂ = s₁} inf-le_left
-                  p) in
-          let e₂ : q₂ ≡ (⟦ orthogonal_projection meet ⟧ᴬ p).0 =
-            sym (es q₂ h₂')
-            ∙ ap (λ (z : ↥ meet). z.0)
-                (orthogonal_projection-orthogonal_projection_of_le {s₁ = meet} {s₂ = s₂}
-                  inf-le_right p) in
-          h₁ (e₁ ∙ sym e₂) in
-        or_elim
-          ((angle-eq_iff_oangle-eq-or-Wbtw hp₁ hp₂).0
-            (angle_comm q₁ p' p ∙ (dist-orthogonal_projection-eq_iff_angle-eq hp'₁ hp'₂).0 h₂))
-          (λ h. h)
-          λ h.
-            or_elim h (λ w. absurd (hc (Wbtw.collinear w)))
-              λ w. absurd (hc (
-                  subst (λ S. Collinear ℝ V (insert p' S)) (Set.pair_comm q₂ q₁)
-                    (Wbtw.collinear w)))
+        -- The incenter of a triangle bisects the angle at a vertex.
+        pub angle-incenter :
+            ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.incenter t)
+            ≡ ∠⟨ V ⟩ (Simplex.incenter t) (t.points i₁) (t.points i₃)
+        angle-incenter = rw (angle-incenter-eq-angle-div-two t h₁₂ h₁₃ h₂₃, angle_comm,
+            ← angle-incenter-eq-angle-div-two t h₁₃ h₁₂ (Ne.symm h₂₃), angle_comm)
 
-    -- A point `p` is equidistant to two affine subspaces (typically lines, for this version of the
-    -- lemma) if and only if the oriented angles at a point `p'` in their intersection between `p`
-    -- and its orthogonal projections onto the subspaces are equal.
-    pub dist-orthogonal_projection-eq_iff_oangle-eq :
-        let instance ihp'₁ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        let instance ihp'₂ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let instance is₁ =
-          oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₁ in
-        let instance is₂ =
-          oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₂ in
-        (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≢ (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        → (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≢ p'
-        → (⟦ orthogonal_projection s₂ ⟧ᴬ p).0 ≢ p'
-        → dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-          ↔ ∡⟨ V ⟩ (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 p' p
-            ≡ ∡⟨ V ⟩ p p' (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-    dist-orthogonal_projection-eq_iff_oangle-eq h₁ h₂ h₃ =
-        (oangle-eq_of_dist-orthogonal_projection-eq h₁,
-          dist-orthogonal_projection-eq_of_oangle-eq h₂ h₃)
-
-    -- A point `p` is equidistant to two affine subspaces (typically lines, for this version of the
-    -- lemma) if twice the oriented angles at a point `p'` in their intersection between `p` and its
-    -- orthogonal projections onto the subspaces are equal.
-    pub dist-orthogonal_projection-eq_of_two-zsmul-oangle-eq :
-        let instance ihp'₁ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_left hp'₁ in
-        let instance ihp'₂ = dist-orthogonal_projection-eq_iff_angle-eq_aux₁-nonempty_right hp'₂ in
-        let instance o₁ = oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₁ in
-        let instance o₂ = oangle-eq_of_dist-orthogonal_projection-eq-has_orthogonal_projection s₂ in
-        (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≢ p'
-        → (⟦ orthogonal_projection s₂ ⟧ᴬ p).0 ≢ p'
-        → # 2 •ℤ ∡⟨ V ⟩ (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 p' p
-          ≡ # 2 •ℤ ∡⟨ V ⟩ p p' (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        → dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-    dist-orthogonal_projection-eq_of_two-zsmul-oangle-eq h₁ h₂ h₃ =
-        dist-orthogonal_projection-eq_of_oangle-eq h₁ h₂ (
-          oangle-eq-oangle_rev_of_two-zsmul-eq_of_angle-eq-pi-div-two h₃
-            (angle_self_orthogonal_projection p ⦃ops = _⦄ hp'₁)
-            (angle_self_orthogonal_projection p ⦃ops = _⦄ hp'₂))
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-  -- Auxiliary lemma for the special case of
-  -- `dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq` where the orthogonal projection of
-  -- `p` to the line `p₁ p₂` is `p₁`.
-  dist-orthogonal_projection-line-eq_of_two-zsmul-oangle-eq_aux₁ :
-      {p p₁ p₂ p₃ : P} (h₂ : p₁ ≢ p₂) (h : # 2 •ℤ ∡⟨ V ⟩ p₂ p₁ p ≡ # 2 •ℤ ∡⟨ V ⟩ p p₁ p₃)
-      (h' : (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) ⟧ᴬ p).0 ≡ p₁)
-      → dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) ⟧ᴬ p).0
-        ≡ dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) ⟧ᴬ p).0
-  unfolding EuclideanGeometry.oangle
-  dist-orthogonal_projection-line-eq_of_two-zsmul-oangle-eq_aux₁ {p} {p₁} {p₂} {p₃} h₂ h h' =
-      or_elim (eq-or-ne p p₁)
-        (λ e. ap (dist p) (
-          h'
-          ∙ sym e
-          ∙ sym (
-              (orthogonal_projection-eq_self_iff ⦃nePs = _⦄ ⦃ops = _⦄).1 (
-                subst (λ x. x ∈ affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) (sym e)
-                  (left_mem-affine_span-pair ℝ p₁ p₃)))))
-        λ hp. ap (dist p) (
-          h'
-          ∙ sym (
-              (coe-orthogonal_projection-eq_iff_mem ⦃nePs = _⦄ ⦃ops = _⦄).1
-                (left_mem-affine_span-pair ℝ p₁ p₃,
-                  (Submodule.mem-orthogonal' _ (p -ᵥ p₁)).1 λ u' hu.
-                    obtain
-                      (mem-vector_span-pair.0 (
-                        subst (λ (S : Submodule ℝ V). u' ∈ S)
-                          (direction-affine_span ℝ {V = V} {P = P} ｛ p₁ ， p₃ ｝ˢ) hu))
-                      λ r e.
-                        ap {A = V} (λ u. ⟪ p -ᵥ p₁ ， u ⟫_⟨ ℝ ⟩) (sym e)
-                        ∙ inner-smul_right {𝕜 = ℝ} {E = V} ⦃ip𝕜E = ipV⦄ (p -ᵥ p₁) (p₁ -ᵥ p₃) r
-                        ∙ ap (λ (x : ℝ). r * x)
-                            (sym (inner-neg-neg {𝕜 = ℝ} {E = V} ⦃ip𝕜E = ipV⦄ (p -ᵥ p₁) (p₁ -ᵥ p₃))
-                              ∙ ap {A = V}
-                                  (λ v.
-                                    ⟪ -◌
-                                      ⦃i = record {
-                                        neg = λ x. gV.neg (
-                                            ◌-ᵥ◌ {G = V}
-                                              ⦃vsGP = AddTorsor-to_vsub {G = V} {P = P}
-                                                ⦃gG = AddCommGroup-to_add_group {G = V}
-                                                  ⦃i = NormedAddCommGroup-to_add_comm_group {E = V}
-                                                    ⦃i = gV⦄⦄⦄
-                                                ⦃i = NormedAddTorsor-to_add_torsor {V = V} {P = P}
-                                                  ⦃gV = NormedAddCommGroup.to_seminormed_add_comm_group
-                                                    {E = V} ⦃gE = gV⦄⦄
-                                                  ⦃metP = MetricSpace-to_pseudo_metric_space {α = P}
-                                                    ⦃i = metP⦄⦄
-                                                  ⦃i = natVP⦄⦄⦄
-                                              p p₁);
-                                      }⦄
-                                      (p -ᵥ p₁) ， v ⟫_⟨ ℝ ⟩)
-                                  (neg-vsub-eq-vsub_rev p₁ p₃)
-                              ∙ inner-neg_left {𝕜 = ℝ} {E = V} ⦃ip𝕜E = ipV⦄ (p -ᵥ p₁) (p₃ -ᵥ p₁)
-                              ∙ ap (λ (x : ℝ). - x)
-                                  ((Orientation.eq-zero-or-oangle-eq_iff_inner-eq-zero _
-                                      {x = p -ᵥ p₁} {y = p₃ -ᵥ p₁}).0
-                                    (or_inr (or_inr (Real.Angle.two-zsmul-eq-pi_iff.0 (
-                                        sym h
-                                        ∙ subst
-                                            (λ x. ◌•ℤ◌ (ℤ# 2) (∡⟨ V ⟩ p₂ x p) ≡ Real.Angle.coe π) h'
-                                            (two-zsmul-oangle-orthogonal_projection_self p
-                                              {s = affine_span ℝ ｛ p₁ ， p₂ ｝ˢ} ⦃ops = _⦄
-                                              (λ m. hp (
-                                                sym (
-                                                  (orthogonal_projection-eq_self_iff ⦃nePs = _⦄
-                                                      ⦃ops = _⦄).1
-                                                    m)
-                                                ∙ h'))
-                                              (right_mem-affine_span-pair ℝ p₁ p₂)
-                                              λ e. h₂ (sym (e ∙ h'))))))))
-                              ∙ neg-zero {G = ℝ})
-                        ∙ mul-zero r)))
-
-  -- Auxiliary lemma for the special case of
-  -- `dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq` where the orthogonal projection of
-  -- `p` to the line `p₁ p₂` or `p₁ p₃` is `p₁`.
-  pub dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq_aux₂ :
-      {p p₁ p₂ p₃ : P} (h₂ : p₁ ≢ p₂) (h₃ : p₁ ≢ p₃)
-      (h : # 2 •ℤ ∡⟨ V ⟩ p₂ p₁ p ≡ # 2 •ℤ ∡⟨ V ⟩ p p₁ p₃)
-      (h' : (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) ⟧ᴬ p).0 ≡ p₁
-        ∨₁ (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) ⟧ᴬ p).0 ≡ p₁)
-      → dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) ⟧ᴬ p).0
-        ≡ dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) ⟧ᴬ p).0
-  dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq_aux₂ h₂ h₃ h h' =
-      or_elim h' (dist-orthogonal_projection-line-eq_of_two-zsmul-oangle-eq_aux₁ h₂ h) λ b. sym (
-        dist-orthogonal_projection-line-eq_of_two-zsmul-oangle-eq_aux₁ h₃
-          (rw (oangle_rev, smul-neg {M = native.Int.ℤ} {A = Real.Angle}, ← h, oangle_rev,
-              smul-neg {M = native.Int.ℤ} {A = Real.Angle}, neg-neg {G = Real.Angle})
-            refl)
-          b)
-
--- A point `p` is equidistant to two lines `p₁ p₂` and `p₁ p₃` if the oriented angles at `p₁`
--- are equal modulo `π`.
-pub dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq {ℓ κ} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p p₁ p₂ p₃ : P}
-    (h₂ : p₁ ≢ p₂) (h₃ : p₁ ≢ p₃) (h : # 2 •ℤ ∡⟨ V ⟩ p₂ p₁ p ≡ # 2 •ℤ ∡⟨ V ⟩ p p₁ p₃)
-    → dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) ⟧ᴬ p).0
-      ≡ dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) ⟧ᴬ p).0
-dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq {V} {P} {p} {p₁} {p₂} {p₃} h₂ h₃ h =
-    by_em
-      ((⟦ orthogonal_projection {V = V} (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ)
-              ⦃nePs = Subtype.nonempty ℝ {s = ｛ p₁ ， p₂ ｝ˢ}⦄ ⦃ops = _⦄ ⟧ᴬ
-            p).0
-          ≡ p₁
-        ∨₁ (⟦ orthogonal_projection {V = V} (affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ)
-              ⦃nePs = Subtype.nonempty ℝ {s = ｛ p₁ ， p₃ ｝ˢ}⦄ ⦃ops = _⦄ ⟧ᴬ
-            p).0
-          ≡ p₁)
-      (λ h'. dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq_aux₂ h₂ h₃ h h')
-      λ n.
-        dist-orthogonal_projection-eq_of_two-zsmul-oangle-eq
-          (left_mem-affine_span-pair ℝ {V = V} p₁ p₂) (left_mem-affine_span-pair ℝ {V = V} p₁ p₃)
-          (λ e. n (or_inl e)) (λ e. n (or_inr e))
-          (Collinear.two-zsmul-oangle-eq_left
-              (Collinear.insert_of_mem-affine_span-pair (
-                orthogonal_projection-mem {V = V} {P = P} {s = affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ}
-                  ⦃nePs = Subtype.nonempty ℝ {s = ｛ p₁ ， p₂ ｝ˢ}⦄ ⦃ops = _⦄ p))
-              (λ e. n (or_inl e)) (Ne.symm h₂)
-            ∙ h
-            ∙ sym (
-                Collinear.two-zsmul-oangle-eq_right
-                  (Collinear.insert_of_mem-affine_span-pair (
-                    orthogonal_projection-mem {V = V} {P = P}
-                      {s = affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ}
-                      ⦃nePs = Subtype.nonempty ℝ {s = ｛ p₁ ， p₃ ｝ˢ}⦄ ⦃ops = _⦄ p))
-                  (λ e. n (or_inr e)) (Ne.symm h₃)))
-
--- If a point `p` is equidistant to two different lines `p₁ p₂` and `p₁ p₃`, the oriented angles
--- at `p₁` are equal modulo `π`.
-pub two-zsmul-oangle-eq_of_dist-orthogonal_projection_line_eq {ℓ κ} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p p₁ p₂ p₃ : P}
-    (ha : AffineIndependent ℝ V !⟨ p₁ ， p₂ ， p₃ ⟩)
-    (h : dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) ⟧ᴬ p).0
-      ≡ dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) ⟧ᴬ p).0)
-    → # 2 •ℤ ∡⟨ V ⟩ p₂ p₁ p ≡ # 2 •ℤ ∡⟨ V ⟩ p p₁ p₃
-two-zsmul-oangle-eq_of_dist-orthogonal_projection_line_eq {V} {P} {p} {p₁} {p₂} {p₃} ha h =
-    gen ⦃o₁ = _⦄ ⦃o₂ = _⦄ hinf
-      (sym (AffineSubspace.span-union ℝ V ｛ p₁ ， p₂ ｝ˢ ｛ p₁ ， p₃ ｝ˢ)
-        ∙ ap (affine_span ℝ {V = V}) (Set.ext ur ∙ sym rng)
-        ∙ (AffineIndependent.affine_span-eq-top_iff_card-eq-finrank-add-one
-              ⦃fdkV = FiniteDimensional.of_Fact-finrank-eq-two⦄ ha).1
-            (Fintype.card-Fin 3 ∙ ap (λ n. n + 1) (sym (out_eq Fact.out))))
-      (left_mem-affine_span-pair ℝ p₁ p₂) (left_mem-affine_span-pair ℝ p₁ p₃)
-      (λ _. Collinear.insert_of_mem-affine_span-pair)
-      (λ _. Collinear.insert_of_mem-affine_span-pair) h
-  where
-    ltk : (k m : ℕ) → k < suc (k + m)
-    ltk k m = Nat.lt-succ_of_le (Nat.le-add_right k m)
-
-    es :
-        (p₁ ::ᵥ p₂ ::ᵥ p₃ ::ᵥ []ᵥ) (Fin.mk 0 (ltk 0 2)) ≡ p₁
-        × (p₁ ::ᵥ p₂ ::ᵥ p₃ ::ᵥ []ᵥ) (Fin.mk 1 (ltk 1 1)) ≡ p₂
-        × (p₁ ::ᵥ p₂ ::ᵥ p₃ ::ᵥ []ᵥ) (Fin.mk 2 (ltk 2 0)) ≡ p₃
-    es =
-        unfold Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons in
-        (refl, refl, refl)
-
-    hinf :
-        affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ ⊓ affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ
-        ≡ affine_span ℝ {V = V} ｛ p₁ ｝ˢ
-    hinf =
-        let F = p₁ ::ᵥ p₂ ::ᵥ p₃ ::ᵥ []ᵥ in
-        let i0 : Fin 3 = Fin.mk 0 (ltk 0 2) in
-        let S1 : Set (Fin 3) = ｛ i0 ， Fin.mk 1 (ltk 1 1) ｝ˢ in
-        let S2 : Set (Fin 3) = ｛ i0 ， Fin.mk 2 (ltk 2 0) ｝ˢ in
-        let im12 : F '' S1 ≡ ｛ p₁ ， p₂ ｝ˢ =
-          simp (Set.image-insert-eq, Set.image-singleton, es.0, es.1) in
-        let im13 : F '' S2 ≡ ｛ p₁ ， p₃ ｝ˢ =
-          simp (Set.image-insert-eq, Set.image-singleton, es.0, es.2) in
-        let inter : S1 ∩ S2 ≡ ｛ i0 ｝ˢ = Set.ext λ x.
-          (λ hx.
-              let m = (Set.mem-inter_iff x S1 S2).0 hx in
-              or_elim (Set.mem-insert_iff.0 m.0) Set.mem-singleton_iff.1 λ e1.
-                or_elim (Set.mem-insert_iff.0 m.1) Set.mem-singleton_iff.1 λ e2.
-                  cc (
-                    ap (λ i. i.val)
-                      (sym (Set.mem-singleton_iff.0 e2) ∙ Set.mem-singleton_iff.0 e1)),
-            λ hx.
-              let e = Set.mem-singleton_iff.0 hx in
-              (Set.mem-inter_iff x S1 S2).1
-                (Set.mem-insert_iff.1 (or_inl e), Set.mem-insert_iff.1 (or_inl e))) in
-        rw (← im12, ← im13, AffineIndependent.inf-affine_span-eq-affine_span-inter ha S1 S2, inter,
-          Set.image-singleton, es.0)
-
-    ur : (x : P) → x ∈ ｛ p₁ ， p₂ ｝ˢ ∪ ｛ p₁ ， p₃ ｝ˢ ↔ x ∈ ｛ p₁ ｝ˢ ∪ (｛ p₂ ｝ˢ ∪ ｛ p₃ ｝ˢ)
-    ur x =
-        let U = Set.mem-union x in
-        let AB = U ｛ p₁ ， p₂ ｝ˢ ｛ p₁ ， p₃ ｝ˢ in
-        let CD = U ｛ p₁ ｝ˢ (｛ p₂ ｝ˢ ∪ ｛ p₃ ｝ˢ) in
-        let E = U ｛ p₂ ｝ˢ ｛ p₃ ｝ˢ in
-        (λ hx.
-            or_elim (AB.0 hx)
-              (λ a.
-                or_elim (Set.mem-insert_iff.0 a) (λ e. CD.1 (or_inl (Set.mem-singleton_iff.1 e)))
-                  λ b. CD.1 (or_inr (E.1 (or_inl b))))
-              λ a.
-                or_elim (Set.mem-insert_iff.0 a) (λ e. CD.1 (or_inl (Set.mem-singleton_iff.1 e)))
-                  λ b. CD.1 (or_inr (E.1 (or_inr b))),
-          λ hx.
-            or_elim (CD.0 hx)
-              (λ a. AB.1 (or_inl (Set.mem-insert_iff.1 (or_inl (Set.mem-singleton_iff.0 a)))))
-              λ a.
-                or_elim (E.0 a) (λ b. AB.1 (or_inl (Set.mem-insert_iff.1 (or_inr b))))
-                  λ b. AB.1 (or_inr (Set.mem-insert_iff.1 (or_inr b))))
-
-    rng : Set.range (p₁ ::ᵥ p₂ ::ᵥ p₃ ::ᵥ []ᵥ) ≡ ｛ p₁ ｝ˢ ∪ (｛ p₂ ｝ˢ ∪ ｛ p₃ ｝ˢ)
-    rng = simp (Matrix.range-cons, Matrix.range-empty, Set.union-empty)
-
-    gen :
-        {s₁ s₂ : AffineSubspace ℝ V P} ⦃n₁ : Nonempty (↥ s₁)⦄ ⦃n₂ : Nonempty (↥ s₂)⦄
-        ⦃o₁ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₁)⦄
-        ⦃o₂ : Submodule.HasOrthogonalProjection (AffineSubspace.direction s₂)⦄
-        → s₁ ⊓ s₂ ≡ affine_span ℝ {V = V} ｛ p₁ ｝ˢ
-        → s₁ ⊔ s₂ ≡ ⊤
-        → p₁ ∈ s₁
-        → p₁ ∈ s₂
-        → ((x : P) → x ∈ s₁ → Collinear ℝ V ｛ x ， p₁ ， p₂ ｝ˢ)
-        → ((x : P) → x ∈ s₂ → Collinear ℝ V ｛ x ， p₁ ， p₃ ｝ˢ)
-        → dist p (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 ≡ dist p (⟦ orthogonal_projection s₂ ⟧ᴬ p).0
-        → # 2 •ℤ ∡⟨ V ⟩ p₂ p₁ p ≡ # 2 •ℤ ∡⟨ V ⟩ p p₁ p₃
-    gen {s₁} {s₂} hi2 hs2 m₁ m₂ c₁ c₂ h' =
-        let q₁ = (⟦ orthogonal_projection s₁ ⟧ᴬ p).0 in
-        let q₂ = (⟦ orthogonal_projection s₂ ⟧ᴬ p).0 in
-        by_em (q₁ ≡ q₂)
-          (λ ho.
-            let hp' = subst (λ S. p ∈ S) (sym hs2) (AffineSubspace.mem-top ℝ V p) in
-            let o12 =
-              subst (λ S. Submodule.HasOrthogonalProjection (AffineSubspace.direction S)) (sym hs2)
-                (subst Submodule.HasOrthogonalProjection (sym (AffineSubspace.direction-top ℝ V P))
-                  Submodule.has_orthogonal_projection_top) in
-            subst (λ x. ◌•ℤ◌ (ℤ# 2) (∡⟨ V ⟩ p₂ p₁ x) ≡ ◌•ℤ◌ (ℤ# 2) (∡⟨ V ⟩ x p₁ p₃))
+        -- The excenter of a triangle opposite a vertex bisects the angle at that vertex.
+        pub angle-excenter-singleton-eq-angle-div-two :
+            ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            ≡ ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (t.points i₃) / # 2
+        angle-excenter-singleton-eq-angle-div-two =
+            let instance i = ne_zero_nat_hadd_right {n = 2} {m = 1} in
+            let instance it = Simplex.fact_finrank_direction_affine_span_eq {s = t} in
+            let S = affine_span ℝ {V = V} (Set.range t.points) in
+            let d = AffineSubspace.direction S in
+            let a = Submodule.add_comm_group d in
+            let g = Submodule.normed_add_comm_group d in
+            let tv =
+              AffineSubspace.to_normed_add_torsor S
+                ⦃nePs = Subtype.nonempty ℝ {V = V} {s = Set.range t.points}
+                  ⦃nes = Set.Elem.nonempty t.points⦄⦄ in
+            let h =
+              le_rfl ⦃oα = (AffineSubspace.partial_order {k = ℝ} {V = V} {P = P}).to_preorder⦄ in
+            let s = Simplex.restrict t S h in
+            let p = s.points in
+            let F = fun_ext (Simplex.restrict-points-coe t S h) in
+            let o =
+              Module.Oriented.Arbitrary-fin_finrank ⦃gM = a⦄
+                ⦃freeRM = Module.Free.of_division_ring ℝ (↥ d) ⦃gV = a⦄
+                  ⦃modKV = NormedSpace-to_module
+                    ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = g⦄⦄⦄⦄ in
+            let E = Simplex.excenter ⦃gV = g⦄ ⦃natVP = tv⦄ s ｛ i₁ ｝ᶠ in
+            let A = AffineSubspace.angle-coe {s = S} (p i₂) (p i₁) in
+            ap₂ (λ f z. ∠⟨ V ⟩ (f i₂) (f i₁) z) (sym F)
               (sym (
-                  orthogonal_projection-sup_of_orthogonal_projection-eq ho ⦃ops₁s₂ = o12⦄
-                  ∙ (AffineSubspace.mem-singleton_iff q₁ p₁).0 (
-                      subst (λ S. q₁ ∈ S) (hi2 ∙ AffineSubspace.affine_span-singleton ℝ V p₁)
-                        ((AffineSubspace.mem-inf_iff q₁ s₁ s₂).1 (orthogonal_projection-mem p,
-                          subst (λ x. x ∈ s₂) (sym ho) (orthogonal_projection-mem p)))))
-                ∙ (orthogonal_projection-eq_self_iff ⦃ops = o12⦄).1 hp')
-              (ap (◌•ℤ◌ (ℤ# 2)) (oangle_self_right p₂ p₁ ∙ sym (oangle_self_left p₁ p₃))))
-          λ ho.
-            sym (
-              Collinear.two-zsmul-oangle-eq_left {p₃ = p} (c₁ q₁ (orthogonal_projection-mem p))
-                (λ e. ho (
-                  e
-                  ∙ sym (
-                      (dist-orthogonal_projection-eq-dist_iff_eq_of_mem m₂).0
-                        (sym h' ∙ ap (dist p) e))))
-                λ e. cc (
-                  ap (λ i. i.val)
-                    (Injective.unfold (AffineIndependent.injective ha) _ _ (es.1 ∙ e ∙ sym es.0))))
-            ∙ ap (◌•ℤ◌ (ℤ# 2)) (oangle-eq_of_dist-orthogonal_projection-eq m₁ m₂ ho h')
-            ∙ Collinear.two-zsmul-oangle-eq_right {p₁ = p} (c₂ q₂ (orthogonal_projection-mem p))
-                (λ e. ho (
-                  (dist-orthogonal_projection-eq-dist_iff_eq_of_mem m₁).0 (h' ∙ ap (dist p) e)
-                  ∙ sym e))
-                λ e. cc (
-                  ap (λ i. i.val)
-                    (Injective.unfold (AffineIndependent.injective ha) _ _ (es.2 ∙ e ∙ sym es.0)))
+                Simplex.ExcenterExists.excenter-restrict (Simplex.ExcenterExists.singleton t i₁) S
+                  h))
+            ∙ A E
+            ∙ angle-eq-angle-div-two_of_oangle-eq_of_SSameSide ⦃gV = _⦄ ⦃natVP = _⦄ ⦃oriV = _⦄
+                (Injective.ne
+                  (AffineIndependent.injective ⦃gV = _⦄ ⦃modkV = _⦄ ⦃atVP = _⦄ s.independent')
+                  (Ne.symm h₁₂))
+                (oangle-excenter-singleton-eq ⦃gV = g⦄ ⦃natVP = tv⦄ ⦃oriV = o⦄ s h₁₂ h₁₃ h₂₃)
+                (subst
+                  (λ X.
+                    AffineSubspace.SSameSide ⦃atVP = tv.to_add_torsor⦄
+                      (affine_span ℝ ⦃atVP = tv.to_add_torsor⦄ X) E (p i₃))
+                  (Set.pair_comm _ _)
+                  (SSameSide-affine_span-pair-excenter-singleton_point ⦃gV = g⦄ ⦃natVP = tv⦄ s
+                    (Ne.symm h₁₃) (Ne.symm h₂₃) h₁₂))
+            ∙ ap (λ z. z / # 2) (sym (A (p i₃)))
+            ∙ ap (λ f. ∠⟨ V ⟩ (f i₂) (f i₁) (f i₃) / # 2) F
 
--- A point `p` is equidistant to two different lines `p₁ p₂` and `p₁ p₃` if and only if the
--- oriented angles at `p₁` are equal modulo `π`.
-pub dist-orthogonal_projection_line_eq_iff_two-zsmul-oangle-eq {ℓ κ} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p p₁ p₂ p₃ : P}
-    (ha : AffineIndependent ℝ V !⟨ p₁ ， p₂ ， p₃ ⟩)
-    → dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) ⟧ᴬ p).0
-        ≡ dist p (⟦ orthogonal_projection (affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) ⟧ᴬ p).0
-      ↔ # 2 •ℤ ∡⟨ V ⟩ p₂ p₁ p ≡ # 2 •ℤ ∡⟨ V ⟩ p p₁ p₃
-unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
-dist-orthogonal_projection_line_eq_iff_two-zsmul-oangle-eq ha =
-    (two-zsmul-oangle-eq_of_dist-orthogonal_projection_line_eq ha,
-      dist-orthogonal_projection_line_eq_of_two-zsmul-oangle-eq
-        (Injective.ne (AffineIndependent.injective ha) {a₁ = Fin.mk 0 (omega nat_arith)}
-          {a₂ = Fin.mk 1 (omega nat_arith)}
-          λ e. let k : 0 ≡ 1 = ap (λ x. x.val) e in omega nat_arith)
-        (Injective.ne (AffineIndependent.injective ha) {a₁ = Fin.mk 0 (omega nat_arith)}
-          {a₂ = Fin.mk 2 (omega nat_arith)}
-          λ e. let k : 0 ≡ 2 = ap (λ x. x.val) e in omega nat_arith))
+        -- The excenter of a triangle opposite a vertex bisects the angle at that vertex.
+        pub two-mul-angle-excenter-singleton :
+            # 2 * ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            ≡ ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (t.points i₃)
+        two-mul-angle-excenter-singleton =
+            rw angle-excenter-singleton-eq-angle-div-two (by_field (reify terms) tt)
+
+      mod _ (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃)
+          (h₂₃ : i₂ ≢ i₃) where
+        -- The excenter of a triangle opposite a vertex bisects the angle at that vertex.
+        pub angle-excenter-singleton :
+            ∠⟨ V ⟩ (t.points i₂) (t.points i₁) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            ≡ ∠⟨ V ⟩ (Simplex.excenter t ｛ i₁ ｝ᶠ) (t.points i₁) (t.points i₃)
+        angle-excenter-singleton = rw (angle-excenter-singleton-eq-angle-div-two t h₁₂ h₁₃ h₂₃,
+            angle_comm, ← angle-excenter-singleton-eq-angle-div-two t h₁₃ h₁₂ (Ne.symm h₂₃),
+            angle_comm)
+
+        -- The excenter of a triangle opposite a vertex bisects the angle at another vertex.
+        pub angle-excenter-singleton-eq-angle-add-pi-div-two :
+            ∠⟨ V ⟩ (t.points i₁) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            ≡ (∠⟨ V ⟩ (t.points i₁) (t.points i₂) (t.points i₃) + π) / # 2
+        unfolding Real.pi angle
+        angle-excenter-singleton-eq-angle-add-pi-div-two =
+            let S = affine_span ℝ {V = V} (Set.range t.points) in
+            let d = AffineSubspace.direction S in
+            let instance i = ne_zero_nat_hadd_right {n = 2} {m = 1} in
+            let instance it = Simplex.fact_finrank_direction_affine_span_eq {s = t} in
+            let l = Submodule.add_comm_group d in
+            let l' = Submodule.normed_add_comm_group d in
+            let tv =
+              AffineSubspace.to_normed_add_torsor S
+                ⦃nePs = Subtype.nonempty ℝ ⦃nes = Set.Elem.nonempty t.points⦄⦄ in
+            let o =
+              Module.Oriented.Arbitrary-fin_finrank ⦃gM = l⦄ ⦃modRM = _⦄
+                ⦃freeRM = Module.Free.of_division_ring ℝ (↥ d) ⦃gV = l⦄
+                  ⦃modKV = NormedSpace-to_module
+                    ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = l'⦄⦄⦄⦄ in
+            let h =
+              le_rfl ⦃oα = (AffineSubspace.partial_order {k = ℝ} {V = V} {P = P}).to_preorder⦄ in
+            let s = Simplex.restrict t S h in
+            let p = fun_ext (Simplex.restrict-points-coe t S h) in
+            let A = AffineSubspace.angle-coe {s = S} (s.points i₁) (s.points i₂) in
+            ap₂ (λ f c. angle V (f i₁) (f i₂) c) (sym p)
+              (sym (
+                Simplex.ExcenterExists.excenter-restrict (Simplex.ExcenterExists.singleton t i₁) S
+                  h))
+            ∙ A _
+            ∙ angle-eq-angle-add-pi-div-two_of_oangle-eq-add-pi_of_SSameSide ⦃gV = _⦄ ⦃natVP = _⦄
+                ⦃oriV = _⦄
+                (Injective.ne
+                  (AffineIndependent.injective ⦃gV = _⦄ ⦃modkV = _⦄ ⦃atVP = _⦄ s.independent') h₁₂)
+                (oangle-excenter-singleton-eq-add-pi ⦃gV = l'⦄ ⦃natVP = tv⦄ ⦃oriV = o⦄ s h₁₂ h₁₃
+                  h₂₃)
+                (SSameSide-affine_span-pair-excenter-singleton_point ⦃gV = l'⦄ ⦃natVP = tv⦄ s
+                  (Ne.symm h₁₃) (Ne.symm h₂₃) h₁₂)
+            ∙ ap (λ y. (y + π) / # 2) (sym (A _) ∙ ap (λ f. angle V (f i₁) (f i₂) (f i₃)) p)
+
+        -- The excenter of a triangle opposite a vertex bisects the angle at another vertex.
+        pub two-mul-angle-excenter-singleton-eq-angle-add-pi :
+            # 2 * ∠⟨ V ⟩ (t.points i₁) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            ≡ ∠⟨ V ⟩ (t.points i₁) (t.points i₂) (t.points i₃) + π
+        two-mul-angle-excenter-singleton-eq-angle-add-pi =
+            rw angle-excenter-singleton-eq-angle-add-pi-div-two (by_field (reify terms) tt)
+
+    -- The excenter of a triangle opposite a vertex bisects the angle at another vertex.
+    pub angle-excenter-singleton-eq-pi-sub-angle-div-two {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
+        (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+        → ∠⟨ V ⟩ (t.points i₃) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+          ≡ (π - ∠⟨ V ⟩ (t.points i₃) (t.points i₂) (t.points i₁)) / # 2
+    unfolding Simplex.restrict
+    angle-excenter-singleton-eq-pi-sub-angle-div-two {V} {P} ⦃natVP⦄ t {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ =
+        let instance ihS = Simplex.restrict-nonempty_subspace t S le_rfl in
+        let instance hd = Simplex.fact_finrank_direction_affine_span_eq {s = t} in
+        ap (λ x. ∠⟨ V ⟩ (t.points i₃) (t.points i₂) x)
+          (sym (
+            Simplex.ExcenterExists.excenter-restrict (Simplex.ExcenterExists.singleton t i₁) S
+              le_rfl))
+        ∙ AffineSubspace.angle-coe ((Simplex.restrict t S le_rfl).points i₃)
+            ((Simplex.restrict t S le_rfl).points i₂)
+            (Simplex.excenter {V = ↥ AffineSubspace.direction S} {P = ↥ S} ⦃natVP = _⦄
+              (Simplex.restrict t S le_rfl) ｛ i₁ ｝ᶠ)
+        ∙ gen ⦃nQ = _⦄ (Simplex.restrict t S le_rfl)
+        ∙ ap (λ x. (π - x) / # 2)
+            (sym (
+              AffineSubspace.angle-coe ((Simplex.restrict t S le_rfl).points i₃)
+                ((Simplex.restrict t S le_rfl).points i₂)
+                ((Simplex.restrict t S le_rfl).points i₁)))
+      where
+        S : AffineSubspace ℝ V P
+        S = affine_span ℝ (Set.range t.points)
+
+        gen :
+            {W : Type ℓ} ⦃cW : Coded W⦄ {Q : Type κ} ⦃cQ : Coded Q⦄ ⦃gW : NormedAddCommGroup W⦄
+            ⦃ipW : InnerProductSpace ℝ W⦄ ⦃mQ : MetricSpace Q⦄ ⦃nQ : NormedAddTorsor W Q⦄
+            ⦃hd : Fact (finrank ℝ W ≡ᵖ 2)⦄ ⦃o : Module.Oriented ℝ W (Fin 2)⦄ (u : Triangle ℝ W Q)
+            → ∠⟨ W ⟩ (u.points i₃) (u.points i₂) (Simplex.excenter {V = W} {P = Q} u ｛ i₁ ｝ᶠ)
+              ≡ (π - ∠⟨ W ⟩ (u.points i₃) (u.points i₂) (u.points i₁)) / # 2
+        gen {W} {Q} u =
+            angle-eq-pi-sub-angle-div-two_of_oangle-eq-add-pi_of_SOppSide {V = W} {P = Q}
+              (Injective.ne (AffineIndependent.injective (Simplex.independent u)) (Ne.symm h₂₃))
+              (sub-eq_iff_eq-add.0 (
+                ap (λ x. x - Real.Angle.coe π)
+                  (oangle_rev {V = W} {P = Q} (Simplex.excenter {V = W} {P = Q} u ｛ i₁ ｝ᶠ)
+                    (u.points i₂) (u.points i₃))
+                ∙ sub-eq-add-neg _ _
+                ∙ sym (neg-add _ _)
+                ∙ ap (λ x. - x)
+                    (sym (oangle-excenter-singleton-eq-add-pi {V = W} {P = Q} u h₁₂ h₁₃ h₂₃))
+                ∙ sym (
+                    oangle_rev {V = W} {P = Q} (u.points i₁) (u.points i₂)
+                      (Simplex.excenter {V = W} {P = Q} u ｛ i₁ ｝ᶠ))))
+              (SOppSide-affine_span-pair-excenter-singleton_point {V = W} {P = Q} u h₁₃ h₁₂
+                (Ne.symm h₂₃))
+
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
+        (t : Triangle ℝ V P) {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃)
+        (h₂₃ : i₂ ≢ i₃) where
+      -- The excenter of a triangle opposite a vertex bisects the angle at another vertex.
+      pub two-mul-angle-excenter-singleton-eq-pi-sub-angle :
+          # 2 * ∠⟨ V ⟩ (t.points i₃) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+          ≡ π - ∠⟨ V ⟩ (t.points i₃) (t.points i₂) (t.points i₁)
+      two-mul-angle-excenter-singleton-eq-pi-sub-angle =
+          rw (angle-excenter-singleton-eq-pi-sub-angle-div-two t h₁₂ h₁₃ h₂₃)
+            (by_field (reify terms) tt)
+
+      -- The excenter of a triangle opposite a vertex bisects the angle at another vertex.
+      pub angle-excenter-singleton-sub :
+          ∠⟨ V ⟩ (t.points i₁) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+            - ∠⟨ V ⟩ (t.points i₃) (t.points i₂) (Simplex.excenter t ｛ i₁ ｝ᶠ)
+          ≡ ∠⟨ V ⟩ (t.points i₁) (t.points i₂) (t.points i₃)
+      angle-excenter-singleton-sub =
+          rw (angle-excenter-singleton-eq-angle-add-pi-div-two t h₁₂ h₁₃ h₂₃,
+              angle-excenter-singleton-eq-pi-sub-angle-div-two t h₁₂ h₁₃ h₂₃,
+              angle_comm (t.points i₃) (t.points i₂) (t.points i₁))
+            (by_field (reify terms) tt)

@@ -1,1125 +1,654 @@
--- Copyright (c) 2026 Bingyu Xia. All rights reserved.
+-- Copyright (c) 2024 Antoine Chambert-Loir, María Inés de Frutos Fernández. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bingyu Xia, Wenrong Zou
+-- Authors: Antoine Chambert-Loir, María Inés de Frutos-Fernández
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equivalences related to power series rings
+-- # Evaluation of multivariate power series
 --
--- This file establishes a number of equivalences related to power series rings and
--- is patterned after `mathlib.Algebra.MvPolynomial.Equiv`.
+-- Let `σ`, `R`, `S` be types, with `CommRing R`, `CommRing S`.
+-- One assumes that `IsTopologicalRing R` and `IsUniformAddGroup R`,
+-- and that `S` is a complete and separated topological `R`-algebra,
+-- with `IsLinearTopology S S`, which means there is a basis of neighborhoods of 0
+-- consisting of ideals.
 --
--- * `MvPowerSeries.is_empty_equiv` : The isomorphism between multivariable power series
---   in no variables and the ground ring.
+-- Given `φ : R →+* S`, `a : σ → S`, and `f : MvPowerSeries σ R`, `MvPowerSeries.eval₂ f φ a` is the
+-- evaluation of the multivariate power series `f` at `a`. If `f` is (the image of) a polynomial, it
+-- coincides with the evaluation of that polynomial. Otherwise, it is defined by density from
+-- polynomials; its values are irrelevant unless `φ` is continuous and `a` satisfies two conditions
+-- bundled in `MvPowerSeries.HasEval a` :
+--   - for all `s : σ`, `a s` is topologically nilpotent,
+--     meaning that `(a s) ^ n` tends to 0 when `n` tends to infinity
+--   - when `a s` tends to zero for the filter of cofinite subsets of `σ`.
 --
--- * `MvPowerSeries.option_equiv_left` : The isomorphism between multivariable power series
---   in `Option σ` and power series with coefficients in `MvPowerSeries σ R`.
+-- Under `Continuous φ` and `MvPowerSeries.HasEval a`, the following lemmas furnish the properties
+-- of evaluation:
 --
--- * `MvPowerSeries.fin_succ_equiv` : The isomorphism between multivariable power series
---   in `Fin (n + 1)` and power series over multivariable power series in `Fin n`.
---
--- * `MvPowerSeries.to_adic_completion_alg_equiv` : the canonical isomorphism from
---   multivariate power series to the adic completion of multivariate polynomials
---   with respect to the ideal spanned by all variables when the index is finite.
+-- * `MvPowerSeries.eval₂_hom`: the evaluation of multivariate power series, as a ring morphism,
+-- * `MvPowerSeries.aeval`: the evaluation map as an algebra morphism
+-- * `MvPowerSeries.UniformContinuous-eval₂`: uniform continuity of the evaluation
+-- * `MvPowerSeries.Continuous-eval₂`: continuity of the evaluation
+-- * `MvPowerSeries.eval₂-eq-tsum`: the evaluation is given by the sum of its monomials, evaluated.
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Algebra.Operations use
-    Submodule-has_pow, Submodule-has_smul, Submodule-idem_semiring, Submodule-mul
-from mathlib.Algebra.BigOperators.Finprod use finsum-eq-zero_of_forall_eq-zero
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
-use mathlib.Algebra.Module.Defs.Semiring
-use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+use mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset
 from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Notation.Support.Function
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Encode use the
+from mathlib.Algebra.Ring.Pi use Pi-semiring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Option.Basic use Option-decidable_eq
-use mathlib.Core.Data.Zero.One
-use mathlib.Core.Data.Zero.Zero
-use mathlib.Core.Ext.Prod
-use mathlib.Core.Prelude.Decidable
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Finsupp.Antidiagonal use Finsupp-has_antidiagonal
-use mathlib.Data.Fintype.Basic.Nonempty
-use mathlib.Data.Fintype.EquivFin.Finite
-use mathlib.Data.Quot.Quot
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
-from mathlib.Instances.Parts.Ring use
-    basics, fins, finsupps, monoid_algebras, monoids, naturals, set_like
-from mathlib.LinearAlgebra.Quotient.Defs use Submodule-Quotient-has_module, Submodule-has_quotient
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Logic.Equiv.Fin.Basic use
-    fin_succ_equiv, fin_succ_equiv_symm_none, fin_succ_equiv_symm_some
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Filter.TendstoCofinite use
-    Filter-tendsto_cofinite_of_finite, TendstoCofinite, TendstoCofinite-equiv
-use mathlib.Order.Filter.TendstoCofinite.Filter
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Exists
+from mathlib.Data.Finsupp.Interval use Finsupp-locally_finite_order
+from mathlib.Data.Finsupp.Order use Finsupp-order_bot
+from mathlib.Instances.Parts.Topology use
+    algebra_homs, algebras, basics, finsets, finsupps, ideals, lattices, linear_ordered_monoids,
+    metric_spaces, monoid_algebras, naturals, rings, topological_rings
+use mathlib.LinearAlgebra.Pi.LinearMap
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+from mathlib.Order.Filter.Cofinite use cofinite
+from mathlib.Order.Lattice.Nat use Nat-inf_set, Nat-lattice
+from mathlib.Order.Preorder.Finsupp use Finsupp-preorder
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_group, AddMonoid-to_add_zero_class, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_one, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, AlgEquiv-fun_like-coe, AlgHom-fun_like, AlgHom-fun_like-coe,
-    Algebra-id, CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_mul_action, Finsupp-add_monoid,
-    Finsupp-add_zero_class, HasQuotient-Quotient, HasQuotient-Quotient-coded,
-    HasQuotient-Quotient-unwrap-cast, Ideal, Ideal-is_two_sided, IsScalarTower-left,
-    IsScalarTower-right, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, Module-to_distrib_mul_action, Monoid-to_mul_action,
-    MonoidHomClass-to_one_hom_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, NonAssocSemiring-to_add_comm_monoid_with_one,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, Finsupp-add_monoid, Finsupp-add_zero_class, Ideal,
+    MonoidWithZero-to_monoid, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_zero,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalRingHomClass-to_mul_hom_class, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_add_monoid_hom_class, RingHomClass-to_monoid_hom_class,
-    RingHomClass-to_non_unital_ring_hom_class, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_sub, Submodule-coded, Submodule-has_top, Submodule-partial_order,
-    Submodule-set_like, algebra_map, distrib_of_semiring, map-add, map-mul, map-one, map-sum,
-    map-zero, mul-ite, mul-one, mul-zero, mul_zero_class_of_semiring, pow-zero, smul-eq-mul,
-    sub-eq-zero, sub_self, ∑∈, ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, ◌⧸◌
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Pi-comm_magma, Pi-has_mul, Ring-to_add_comm_group,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, add-zero, algebra_map,
+    algebra_map_smul, map-zero, mul_comm, pow-one, smul-eq-mul, ◌→+*◌, ◌→ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    #', Coded, Fin, Option, ap, ap₂, by_em, dec, enc, fun_ext⁻, in_all, in_eq, in_refl, none,
-    nonempty_elim, of_eq-true, out_eq, propext, recode, refl, some, subst, suc, sym, witness₂, zero,
-    ℕ, ⇑, ⇓, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, Enc, Mere, ap, by_em, by_prf, dec, enc, fun_ext, fun_ext⁻, in_all, in_eq, in_ex,
+    in_exists, in_refl, obtain, or_inl, out_eq, recode, refl, subst, suc, suppose_not, sym, Ω, ℕ, ∃,
+    ∃ᵖ, 𝟘, ◌*◌, ◌+◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Finite, Finite-encodes, Finite-of_fintype, Finset-Subtype-fintype,
-    Finset-set_like-sort, Finsupp-subsingleton, Injective, IsEmpty, PUnit-fintype,
-    PartialOrder-to_preorder, Preorder-to_le, Set, Sigma, classical_eq, ite-eq_left, ite-eq_right,
-    ite-eq_right_iffᵖ, ite_congr, le_refl, lt_of_lt_of_le, not-notᵖ, smul_of_mul, ⊤, ◌→₀◌, ⟦◌⟧⟨◌⟩
-from mathlib.RingTheory.AdicCompletion.Algebra use AdicCompletion-algebra, AdicCompletion-comm_ring
-from mathlib.RingTheory.AdicCompletion.Basic use
-    AdicCompletion, AdicCompletion-add_comm_group, AdicCompletion-coded,
-    AdicCompletion-has_module_of_is_scalar_tower, AdicCompletion-unwrap-cast
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-ring, Ideal-has_quotient_ring
-from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-Quotient-algebra
+    Set, Set-has_membership, classical_eq, dite-eq_left, dite-eq_right, diteᶜ,
+    nonempty_of_inhabited, not-le, s_inf, set_of, ◌→₀◌, ◌∘◌
+from mathlib.Prelude.Topology use
+    CompleteSpace, Continuous, ContinuousAdd, ContinuousAtᵖ, DenseRange, Filter-has_membership,
+    IsTopologicalRing, IsTopologicalSemiring, IsUniformInducing, T2Space, Tendsto, Tendstoᵖ,
+    TopologicalSpace, TopologicalSpace-partial_order, UniformContinuous, UniformSpace, nhds,
+    nhds_mono, uniformity, ∀ᶠ, 𝓝◌
+use mathlib.RingTheory.MvPowerSeries as Up
 from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-algebra,
-    MvPowerSeries-algebra_mv_polynomial, MvPowerSeries-coded, MvPowerSeries-comm_ring,
-    MvPowerSeries-has_module, MvPowerSeries-has_mul, MvPowerSeries-has_one, MvPowerSeries-semiring,
-    MvPowerSeries-wrap-cast
-use mathlib.RingTheory.Noetherian.Basic.IsNoetherianRing
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherian-mere, IsNoetherianRing
-from mathlib.RingTheory.PowerSeries.Basic use PowerSeries, ◌⟦X⟧
-from mathlib.RingTheory.PowerSeries.Ideal use PowerSeries-is_noetherian_ring
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Contrapose.Contrapose
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift
-mod AdicCompletion where
-  pub from mathlib.RingTheory.AdicCompletion.Algebra.AdicCompletion use transition_map-Ideal-mk
-  pub from mathlib.RingTheory.AdicCompletion.Basic.AdicCompletion use
-      ext, of, of_apply, transition_map
-  unfoldable pub from mathlib.RingTheory.AdicCompletion.Algebra.AdicCompletion use
-      lift_alg_hom, lift_ring_hom
-mod Classical where
-  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
-  unfoldable pub from mathlib.Core.Classical.Classical use choose, indefinite_description
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
-mod Equiv where
-  pub from mathlib.Logic.Embedding.Basic.Equiv use coe-to_embedding, to_embedding
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  pub from mathlib.Core.Prelude.Fin use coded
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum_bij
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-sigma'
-  pub from mathlib.Data.Finset.Sigma.Finset use mem-sigma, sigma
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-algebra, MvPowerSeries-coded,
+    MvPowerSeries-comm_ring, MvPowerSeries-semiring
+from mathlib.RingTheory.MvPowerSeries.PiTopology use
+    MvPowerSeries-WithPiTopology-is_topological_semiring,
+    MvPowerSeries-WithPiTopology-is_uniform_add_group,
+    MvPowerSeries-WithPiTopology-topological_space, MvPowerSeries-WithPiTopology-uniform_space
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ, ∑'◌
+use mathlib.Topology.Algebra.IsUniformGroup.Constructions.IsUniformAddGroup
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
+from mathlib.Topology.Algebra.LinearTopology use IsLinearTopology
+use mathlib.Topology.Algebra.LinearTopology.IsLinearTopology
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.TopologicallyNilpotent use
+    IsTopologicallyNilpotent, IsTopologicallyNilpotentᵖ
+from mathlib.Topology.DenseEmbedding use IsDenseInducing
+use mathlib.Topology.UniformSpace.Basic.UniformSpace
+use std.Logic.Iff
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Tower.AlgHom use comp-algebra_map_of_tower
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Algebra.Continuous use algebra_map
+  pub from mathlib.Topology.Continuous.Continuous use comp, tendsto, tendsto'
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use exists_forall_of_at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.Cofinite.Eventually use cofinite
+
+mod Filter where
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use comap, map
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-right_iff
+
 mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply, add_comm_monoid, add_zero_class
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use emb_domain-eq-map_domain, map_domain-equiv_apply
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      coded, decidable_eq, emb_domain, ext, ext_iff, fun_like, mem-support_iffᵖ
-  pub from mathlib.Data.Finsupp.Fin.Finsupp use
-      cons-Injective2, cons-eq-single-succ_iff, cons-eq-single-zero_iff, cons-zero-zero
-  pub from mathlib.Data.Finsupp.Option.Finsupp use
-      option_elim, option_elim-some, option_elim_apply_eq_elim, option_elim_apply_none, some,
-      some-add, some-option_elim, some-single-none, some-single-some, some-zero
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq_of_ne, single-eq_same
-  pub from mathlib.Data.Finsupp.Weight.Finsupp use degree, degree·
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use equiv_fun_on_finite
-  unfoldable pub from mathlib.Data.Finsupp.Fin.Finsupp use cons
-mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use of_support_finite, of_support_finite-coe
+  pub from mathlib.Data.Finsupp.Order.Finsupp use le_iff
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+
+mod HasSum where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use map
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use tsum-eq
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use is_two_sided
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mul-top, one-eq-top, pow-le-pow_right
+  pub from mathlib.RingTheory.Ideal.Basic.Ideal use prod-mem
+  pub from mathlib.RingTheory.Ideal.BigOperators.Ideal use sum-mem
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use
+      mul-mem_left, mul-mem_right, pow-mem_of_mem, pow-mem_of_pow-mem
 
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use Subsingleton-iff
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use
-        eq, mk-eq-mk, mk-eq-mk_iff_sub-mem, mk-eq-mk_iff_sub-memᵖ, mk-out
-    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use
-        factorₐ, factorₐ_apply_mk
-    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk
+mod IsDenseInducing where
+  pub from mathlib.Topology.DenseEmbedding.IsDenseInducing use extend, extend-eq, extend_unique
+  unfoldable pub from mathlib.Topology.Algebra.UniformRing.IsDenseInducing use extend_ring_hom
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-add
-  pub from mathlib.LinearAlgebra.Pi.LinearMap use proj_apply
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj, single
+mod IsTopologicallyNilpotent where
+  pub from mathlib.Topology.Algebra.TopologicallyNilpotent.IsTopologicallyNilpotent use
+      add, map, mul_left, zero
 
-mod List where
-  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use is_perm
+mod IsUniformInducing where
+  pub from mathlib.Topology.UniformSpace.Defs.IsUniformInducing use iff
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use is_dense_inducing
 
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use
-      attach, decidable_forall_multiset, pmap
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.CommRing.MvPolynomial use coeff-sub
-  pub from mathlib.RingTheory.MvPolynomial.Ideal.MvPolynomial use
-      ideal_of_vars, mem-pow-ideal_of_vars_iff'
-  pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPolynomial use coeff-coe, to_mv_power_series
+pub mod MvPolynomial where
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
+      aeval-X_left_apply, aeval_def, aeval·, coe-eval₂_hom, comp-aeval_apply, comp-eval₂_hom, eval₂,
+      eval₂-C, eval₂-X, eval₂-eq, eval₂-monomial
+  pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPolynomial use
+      coe-C, coe-X, coe-monomial, coe-zero, coe_inj
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use eval₂_hom
   unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPolynomial use
-      coe_to_mv_power_series-alg_hom, coe_to_mv_power_series-ring_hom
+      coe_to_mv_power_series-alg_hom, coe_to_mv_power_series-ring_hom, to_mv_power_series
 
 pub mod MvPowerSeries where
   pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use
-      C·, X-pow-eq, algebra_map_apply, coeff-C, coeff-X, coeff-monomial, coeff-monomial_same,
-      coeff-mul, coeff-one, coeff-zero, coeff·, constant_coeff·, ext, monomial·
-  pub from mathlib.RingTheory.MvPowerSeries.Rename.MvPowerSeries use
-      coeff-emb_domain-rename, constant_coeff-rename, rename, rename-C, rename-Injective, rename-X,
-      rename-eq-subst, rename-rename, rename_equiv, rename_equiv_apply
-  pub from mathlib.RingTheory.MvPowerSeries.Substitution.MvPowerSeries use
-      HasSubst, subst, subst-X, subst-comp-subst_apply
-  pub from mathlib.RingTheory.MvPowerSeries.Trunc.MvPowerSeries use
-      coeff-trunc_total, coeff-trunc_total-mul-trunc_total-eq-coeff-mul, trunc_total,
-      trunc_total-one
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use
-      C, X, coeff, constant_coeff, map, monomial
+      C·, X, c-eq-algebra_map, coeff-zero, coeff·, constant_coeff-X, monomial·
+  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use coeff, map
+
+  pub mod WithPiTopology where
+    pub from mathlib.RingTheory.MvPowerSeries.PiTopology.MvPowerSeries.WithPiTopology use
+        Continuous-coeff, DenseRange-to_mv_power_series, HasSum-of_monomials_self,
+        IsTopologicallyNilpotent-of_constant_coeff-zero, uniform_space, variables_Tendsto-zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt_iff_add-one-le
-  pub from mathlib.Algebra.Group.Nat.Defs.Nat use add_comm_monoid
-
-mod Option where
-  pub from mathlib.Core.Data.Option.Lemmas.Option use elim_none, elim_some
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
-
-pub mod PowerSeries where
-  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C_apply, C·, X_apply, coeff, coeff-C, coeff-X, coeff-mk, coeff-monomial, coeff-mul,
-      coeff-zero-eq-constant_coeff, coeff·, constant_coeff·, ext, mk, monomial-zero-eq-C
-  pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries use
-      coeff-subst, subst-X-comp-const
-  pub from mathlib.RingTheory.PowerSeries.Trunc.PowerSeries use monomial-eq-C-mul-X-pow
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C, X, constant_coeff, monomial
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries use subst
-
-  pub mod HasSubst where
-    pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries.HasSubst use X, const
-
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', out
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-le_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ
+  pub from mathlib.Order.Lattice.Nat.Nat use s_inf-eq-zero, s_inf-mem
 
 mod Set where
-  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Order.Interval.Set.Defs.Set use Iic, mem-Iic
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
+    pub from mathlib.Order.Interval.Finset.Defs.Set.Finite use iic
+    pub from mathlib.Order.Filter.Finite.Set.Finite use Eventually_all
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-mod Submodule where
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q_apply
-  unfoldable pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use lift_q
-  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
+mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use Eventually-mem, comp, mono_right
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
 
-mod Subsingleton where
-  pub from mathlib.Algebra.Notation.Defs.Subsingleton use eq-zero
-  pub from mathlib.Core.Core.Subsingleton use all_eq
+mod UniformContinuous where
+  pub from mathlib.Topology.Algebra.IsUniformGroup.Defs.UniformContinuous use of_ContinuousAt-zero
+  pub from mathlib.Topology.UniformSpace.Basic.UniformContinuous use continuous
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.UniformContinuous use uniformly_extend
 
 mod Root where
-  pub from mathlib.Logic.Equiv.Fin.Basic use fin_succ_equiv
-  pub from mathlib.Prelude.Base use subst
+  pub from mathlib.Prelude.Base use mere
 
 pub mod MvPowerSeries where
-  mod _ {ℓ κ} (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub is_empty_equiv-left_inv :
-        ⦃empσ : IsEmpty σ⦄ (x : MvPowerSeries σ R) → C· (constant_coeff.to_fun x) ≐ x
-    unfolding DFunLike.coe C constant_coeff
-    is_empty_equiv-left_inv =
-        let instance iσ = classical_eq {α = σ} in
-        λ x. in_eq (
-          ext λ n.
-            simp (Subsingleton.eq-zero n, coeff-monomial) (rw (ite-eq_left in_refl {α = R}) refl))
+  -- Families at which power series can be consistently evaluated
+  pub record HasEval {ℓ κ} {σ : Type ℓ} {S : Type κ} ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄
+      (f : σ → S) : Type ℓ where
+    pub hpow' : (s : σ) → IsTopologicallyNilpotent (f s)
+    pub tendsto_zero' : Tendsto f cofinite (𝓝 𝟘)
 
-    -- The isomorphism between multivariable power series in no variables and the ground ring.
-    unfoldable pub is_empty_equiv : ⦃empσ : IsEmpty σ⦄ → MvPowerSeries σ R ≃ₐ⟨ R ⟩ R
-    unfolding DFunLike.coe Finset.empty Function.update LinearMap.proj LinearMap.single List.is_perm
-        List.pmap Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap Multiset.zero C
-        coeff constant_coeff monomial Pi.single
-    is_empty_equiv = record {
-      to_equiv =
-          Equiv.mk (constant_coeff {σ = σ} {R = R}).to_fun C· (in_all is_empty_equiv-left_inv)
-            let instance iσ = classical_eq {α = σ} in
-              dec (
-                in_all λ x. in_eq (
-                  Eq.rec_refl (σ →₀ ℕ) Finsupp.coded 𝟘 (λ _ _. R) x
-                    (in_eq (sym (dec (Decidable.reflects_decide (𝟘 {α = σ →₀ ℕ} ≡ᵖ 𝟘)))))));
-      map_mul'' = recode (MonoidHom.map-mul' (constant_coeff {σ = σ} {R = R}).to_monoid_hom);
-      map_add'' = (constant_coeff {σ = σ} {R = R}).map_add'';
-      commutes'' =
-          unfold Finset.empty Function.update LinearMap.single List.is_perm List.pmap
-            Multiset.attach Multiset.decidable_forall_multiset Multiset.pmap Multiset.zero C
-            constant_coeff map monomial Pi.single in
-          let instance iσ = classical_eq {α = σ} in
-          in_all λ x. in_eq (
-            Eq.rec_refl (σ →₀ ℕ) Finsupp.coded 𝟘 (λ _ _. R) x
-              (in_eq (sym (dec (Finsupp.decidable_eq {α = σ} {M = ℕ} 𝟘 𝟘).reflects_decide'))));
-    }
+  abbrev pub HasEvalᵖ {ℓ κ} :
+      {σ : Type ℓ} {S : Type κ} ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ → (σ → S) → Ω
+  HasEvalᵖ f = ⟪ HasEval f ⟫
 
-    pub is_empty_equiv_apply :
-        ⦃empσ : IsEmpty σ⦄ (a : MvPowerSeries σ R) → ⟦ is_empty_equiv ⟧ a ≡ constant_coeff· a
-    unfolding DFunLike.coe is_empty_equiv
-    is_empty_equiv_apply a = refl
+  pub mod HasEval where
+    mod _ {ℓ κ} {σ : Type ℓ} {S : Type κ} ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ where
+      instance abbrev pub encodes : {f : σ → S} → Enc (HasEval f)
+      encodes = by_prf λ x _ _. x
 
-    pub is_empty_equiv_symm_apply :
-        ⦃empσ : IsEmpty σ⦄ (a : R) → ⟦ AlgEquiv.symm is_empty_equiv ⟧ a ≡ C· a
-    unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm is_empty_equiv RingEquiv.symm
-    is_empty_equiv_symm_apply a = refl
+      instance pub mere : {f : σ → S} → Mere (HasEval f)
+      mere = Root.mere λ x _ _. x
 
-    -- Implementation detail for `MvPowerSeries.option_equiv_left`. Use
-    -- `MvPowerSeries.option_equiv_left` instead.
-    unfoldable pub option_fun_left : (p : MvPowerSeries (Option σ) R) → (MvPowerSeries σ R) ⟦X⟧
-    option_fun_left p = PowerSeries.mk λ n. ⇑ λ x. coeff· (Finsupp.option_elim n x) p
+      pub mk :
+          {a : σ → S} (hpow : (s : σ) → IsTopologicallyNilpotent (a s))
+          (tendsto_zero : Tendsto a cofinite (𝓝 𝟘))
+          → HasEval a
+      mk hpow tendsto_zero = record { hpow' = hpow; tendsto_zero' = tendsto_zero }
 
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub coeff-coeff-option_fun_left : (p : MvPowerSeries (Option σ) R) (n : ℕ) (x : σ →₀ ℕ)
-        → coeff· x (PowerSeries.coeff· n (option_fun_left σ R p))
-          ≡ coeff· (Finsupp.option_elim n x) p
-    unfolding MvPowerSeries option_fun_left coeff
-    coeff-coeff-option_fun_left p n x = rw (PowerSeries.coeff-mk n) (LinearMap.proj_apply x _)
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ where
+      pub def : ⦃tS : TopologicalSpace S⦄ (a : σ → S)
+          → HasEval a ↔ ((s : σ) → IsTopologicallyNilpotent (a s)) × Tendsto a cofinite (𝓝 𝟘)
+      def a = (λ h. (λ s. h.hpow' s, h.tendsto_zero'), λ p. mk p.0 p.1)
 
-    pub option_fun_left-monomial : (x : Option σ →₀ ℕ) (r : R)
-        → option_fun_left σ R (monomial· x r)
-          ≡ ⟦ PowerSeries.monomial {R = MvPowerSeries σ R} (⟦ x ⟧ none) ⟧
-              (monomial· (Finsupp.some x) r)
-    option_fun_left-monomial x r = PowerSeries.ext λ n. ext λ y.
-        let m = monomial· (Finsupp.some x) r in
-        let l =
-          coeff-coeff-option_fun_left (monomial· x r) n y
-          ∙ coeff-monomial ⦃dσ = classical_eq⦄ (Finsupp.option_elim n y) x r in
-        let rhs = ap (coeff· y) (PowerSeries.coeff-monomial n (⟦ x ⟧ none) m) in
-        by_em (Finsupp.option_elim n y ≡ x)
-          (λ e.
-            let hy : y ≡ Finsupp.some x = sym (Finsupp.some-option_elim n y) ∙ ap Finsupp.some e in
-            let hn : n ≡ ⟦ x ⟧ none =
-              sym (Finsupp.option_elim_apply_none n y) ∙ ap (λ f. ⟦ f ⟧ none) e in
-            l
-            ∙ ite-eq_left (in_eq e) {t = r} {e = 𝟘}
-            ∙ sym (
-                rhs
-                ∙ ap (coeff· y) (ite-eq_left (in_eq hn) {t = m} {e = 𝟘})
-                ∙ ap (λ z. coeff· z m) hy
-                ∙ coeff-monomial_same (Finsupp.some x) r))
-          λ ne.
-            by_em (n ≡ ⟦ x ⟧ none)
-              (λ hn.
-                l
-                ∙ ite-eq_right (λ c. ne (out_eq c)) {t = r}
-                ∙ sym (
-                    rhs
-                    ∙ ap (coeff· y) (ite-eq_left (in_eq hn) {t = m} {e = 𝟘})
-                    ∙ coeff-monomial ⦃dσ = classical_eq⦄ y (Finsupp.some x) r
-                    ∙ ite-eq_right
-                        (λ c. ne (
-                          ap (Finsupp.option_elim n) (out_eq c)
-                          ∙ ap (λ k. Finsupp.option_elim k (Finsupp.some x)) hn
-                          ∙ Finsupp.option_elim-some x))
-                        {t = r} {e = 𝟘}))
-              λ hn'.
-                l
-                ∙ ite-eq_right (λ c. ne (out_eq c)) {t = r}
-                ∙ sym (
-                    rhs ∙ ap (coeff· y) (ite-eq_right (λ c. hn' (out_eq c)) {t = m}) ∙ coeff-zero y)
+      pub hpow : ⦃tS : TopologicalSpace S⦄ {a : σ → S} (h : HasEval a) (s : σ)
+          → IsTopologicallyNilpotent (a s)
+      hpow h = h.hpow'
 
-    pub option_fun_left-mul : (p q : MvPowerSeries (Option σ) R)
-        → option_fun_left σ R (p * q) ≡ option_fun_left σ R p * option_fun_left σ R q
-    unfolding Option.elim
-    option_fun_left-mul p q = PowerSeries.ext λ k. ext λ x.
-        let instance d = Classical.dec_eq σ in
-        let b : ∑∈ (antidiagonal (Finsupp.option_elim k x))
-              (λ (a : (Option σ →₀ ℕ) × (Option σ →₀ ℕ)).
-                ⟦ coeff {R = R} a.0 ⟧ p * ⟦ coeff {R = R} a.1 ⟧ q)
-            ≡ ∑∈ (Finset.sigma (antidiagonal k) λ (_ : ℕ × ℕ). antidiagonal x)
-                (λ (z : Sigma λ (_ : ℕ × ℕ). (σ →₀ ℕ) × (σ →₀ ℕ)).
-                  ⟦ coeff {R = R} (Finsupp.option_elim z.fst.0 z.snd.0) ⟧ p
-                  * ⟦ coeff {R = R} (Finsupp.option_elim z.fst.1 z.snd.1) ⟧ q) =
-          Finset.sum_bij
-            (λ a _. Sigma.mk (⟦ a.0 ⟧ none, ⟦ a.1 ⟧ none) (Finsupp.some a.0, Finsupp.some a.1))
-            (λ a ha.
-              let e = HasAntidiagonal.mem-antidiagonal.0 ha in
-              Finset.mem-sigma.1
-                (HasAntidiagonal.mem-antidiagonal.1 (
-                    sym (Finsupp.add_apply a.0 a.1 none)
-                    ∙ Finsupp.ext_iff.0 e none
-                    ∙ Finsupp.option_elim_apply_eq_elim k x none),
-                  HasAntidiagonal.mem-antidiagonal.1 (
-                    sym (Finsupp.some-add a.0 a.1)
-                    ∙ ap Finsupp.some e
-                    ∙ Finsupp.some-option_elim k x)))
-            (λ a₁ _ a₂ _ e.
-              Prod.ext
-                (sym (Finsupp.option_elim-some a₁.0)
-                  ∙ ap
-                      (λ (z : Sigma λ (_ : ℕ × ℕ). (σ →₀ ℕ) × (σ →₀ ℕ)).
-                        Finsupp.option_elim z.fst.0 z.snd.0)
-                      e
-                  ∙ Finsupp.option_elim-some a₂.0)
-                (sym (Finsupp.option_elim-some a₁.1)
-                  ∙ ap
-                      (λ (z : Sigma λ (_ : ℕ × ℕ). (σ →₀ ℕ) × (σ →₀ ℕ)).
-                        Finsupp.option_elim z.fst.1 z.snd.1)
-                      e
-                  ∙ Finsupp.option_elim-some a₂.1))
-            (λ b hb.
-              let h = Finset.mem-sigma.0 hb in
-              witness₂ (Finsupp.option_elim b.fst.0 b.snd.0, Finsupp.option_elim b.fst.1 b.snd.1)
-                (HasAntidiagonal.mem-antidiagonal.1 (
-                  Finsupp.ext (pt b.fst.0 b.fst.1 b.snd.0 b.snd.1)
-                  ∙ ap₂ Finsupp.option_elim (HasAntidiagonal.mem-antidiagonal.0 h.0)
-                      (HasAntidiagonal.mem-antidiagonal.0 h.1)))
-                (sym (
-                  ap₂ Sigma.mk
-                    (Prod.ext (sym (Finsupp.option_elim_apply_eq_elim b.fst.0 b.snd.0 none))
-                      (sym (Finsupp.option_elim_apply_eq_elim b.fst.1 b.snd.1 none)))
-                    (Prod.ext (sym (Finsupp.some-option_elim b.fst.0 b.snd.0))
-                      (sym (Finsupp.some-option_elim b.fst.1 b.snd.1))))))
-            λ a _. rw (Finsupp.option_elim-some a.0, Finsupp.option_elim-some a.1) in
-        coeff-coeff-option_fun_left (p * q) k x
-        ∙ coeff-mul (Finsupp.option_elim k x) p q
-        ∙ b
-        ∙ sym (
-            ap (λ s. ⟦ coeff {R = R} x ⟧ s)
-              (PowerSeries.coeff-mul k (option_fun_left σ R p) (option_fun_left σ R q))
-            ∙ map-sum (coeff {R = R} x) _ (antidiagonal k)
-            ∙ Finset.sum_congr refl (λ y _.
-              coeff-mul x _ _
-              ∙ Finset.sum_congr refl λ z _.
-                ap₂ ◌*◌ (coeff-coeff-option_fun_left p y.0 z.0)
-                  (coeff-coeff-option_fun_left q y.1 z.1))
-            ∙ Finset.sum-sigma' (antidiagonal k) (λ _. antidiagonal x) _)
-      where
-        pt : (m n : ℕ) (f g : σ →₀ ℕ) (t : Option σ)
-            → ⟦ Finsupp.option_elim m f + Finsupp.option_elim n g ⟧ t
-              ≡ ⟦ Finsupp.option_elim (m + n) (f + g) ⟧ t
-        pt m n f g none = rw (Finsupp.add_apply, Finsupp.option_elim_apply_eq_elim m f,
-            Finsupp.option_elim_apply_eq_elim n g, Finsupp.option_elim_apply_eq_elim (m + n))
-        pt m n f g (some s) =
-            rw (Finsupp.add_apply, Finsupp.option_elim_apply_eq_elim m f,
-                Finsupp.option_elim_apply_eq_elim n g, Finsupp.option_elim_apply_eq_elim (m + n))
-              (sym (Finsupp.add_apply f g s))
+      pub Tendsto-zero :
+          ⦃tS : TopologicalSpace S⦄ {a : σ → S} (h : HasEval a) → Tendsto a cofinite (𝓝 𝟘)
+      Tendsto-zero h = h.tendsto_zero'
 
-  -- An inverse function of `option_fun_left`.
-  unfoldable pub option_inv_fun_left {ℓ κ} :
-      (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      (p : (MvPowerSeries σ R) ⟦X⟧)
-      → MvPowerSeries (Option σ) R
-  option_inv_fun_left σ R p = ⇑ λ x. coeff· (Finsupp.some x) (PowerSeries.coeff· (⟦ x ⟧ none) p)
+      pub mono : {t u : TopologicalSpace S} {a : σ → S} (h : t ≤ u) (ha : HasEval ⦃tS = t⦄ a)
+          → HasEval ⦃tS = u⦄ a
+      unfolding IsTopologicallyNilpotentᵖ Tendstoᵖ
+      mono {t} h ha =
+          mk ⦃tS = _⦄ (λ s. Tendsto.mono_right (hpow ⦃tS = t⦄ ha s) (nhds_mono h))
+            (Tendsto.mono_right ha.tendsto_zero' (nhds_mono h))
 
-  coeff-option_inv_fun_left {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      (p : (MvPowerSeries σ R) ⟦X⟧) (x : Option σ →₀ ℕ)
-      → coeff· x (option_inv_fun_left σ R p)
-        ≡ coeff· (Finsupp.some x) (PowerSeries.coeff· (⟦ x ⟧ none) p)
-  unfolding DFunLike.coe LinearMap.proj option_inv_fun_left coeff
-  coeff-option_inv_fun_left p x = refl
+  from HasEval use encodes as HasEval-encodes, mere as HasEval-mere
 
-  mod _ {ℓ κ} (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub option_equiv_left-left_inv :
-        (x : MvPowerSeries (Option σ) R) → option_inv_fun_left σ R (option_fun_left σ R x) ≐ x
-    unfolding DFunLike.coe LinearMap.proj option_inv_fun_left coeff
-    option_equiv_left-left_inv _ =
-        in_eq (ext λ _. simp (coeff-coeff-option_fun_left, Finsupp.option_elim-some))
+  pub mod HasEval where
+    pub zero {ℓ κ} :
+        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+        ⦃tS : TopologicalSpace S⦄
+        → HasEval (𝟘 {α = σ → S})
+    zero = HasEval.mk (λ s. IsTopologicallyNilpotent.zero) Tendsto.const-nhds
 
-    pub option_equiv_left-right_inv :
-        (x : (MvPowerSeries σ R) ⟦X⟧) → option_fun_left σ R (option_inv_fun_left σ R x) ≐ x
-    unfolding DFunLike.coe LinearMap.proj option_inv_fun_left coeff
-    option_equiv_left-right_inv _ = in_eq (
-        PowerSeries.ext λ _. ext λ _. simp (coeff-coeff-option_fun_left, Finsupp.some-option_elim,
-          Finsupp.option_elim_apply_eq_elim, Option.elim_none))
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+        ⦃tS : TopologicalSpace S⦄ where
+      pub add :
+          ⦃caS : ContinuousAdd S⦄ ⦃ltS : IsLinearTopology S S⦄ {a b : σ → S} (ha : HasEval a)
+          (hb : HasEval b)
+          → HasEval (a + b)
+      add {a} {b} ha hb =
+          mk (λ s. IsTopologicallyNilpotent.add (hpow ha s) (hpow hb s))
+            (subst (λ z. Tendsto (a + b) cofinite (𝓝 z)) (add-zero 𝟘)
+              (Tendsto.add (Tendsto-zero ha) (Tendsto-zero hb)))
 
-    -- The algebra isomorphism between multivariable power series in `Option σ` and
-    -- power series with coefficients in `MvPowerSeries σ R`.
-    unfoldable pub option_equiv_left : MvPowerSeries (Option σ) R ≃ₐ⟨ R ⟩ (MvPowerSeries σ R) ⟦X⟧
-    option_equiv_left = record {
-      to_equiv =
-          Equiv.mk (option_fun_left σ R) (option_inv_fun_left σ R)
-            (in_all option_equiv_left-left_inv) (in_all option_equiv_left-right_inv);
-      map_mul'' = recode (option_fun_left-mul {σ = σ} {R = R});
-      map_add'' = λ x y. in_eq (
-          PowerSeries.ext λ n. ext λ m.
-            coeff-coeff-option_fun_left (x + y) n m
-            ∙ LinearMap.map-add (coeff _) x y
-            ∙ ap₂ ◌+◌ (sym (coeff-coeff-option_fun_left x n m))
-                (sym (coeff-coeff-option_fun_left y n m))
-            ∙ sym (LinearMap.map-add (coeff m) _ _)
-            ∙ ap (coeff· m) (sym (LinearMap.map-add (PowerSeries.coeff n) _ _)));
-      commutes'' =
-          unfold DFunLike.coe C PowerSeries.C in
-          in_all λ r. in_eq (
-            rw (algebra_map_apply, algebra_map_apply, algebra_map_apply)
-              (rw (Finsupp.some-zero, PowerSeries.monomial-zero-eq-C {R = MvPowerSeries σ R}) at
-                (option_fun_left-monomial {σ = σ} 𝟘 (⟦ algebra_map R R ⟧ r))));
-    }
+      pub mul_left :
+          ⦃ltS : IsLinearTopology S S⦄ (c : σ → S) {x : σ → S} (hx : HasEval x) → HasEval (c * x)
+      mul_left c {x} hx =
+          mk (λ s. IsTopologicallyNilpotent.mul_left (c s) (hpow hx s))
+            (IsLinearTopology.Tendsto-mul-zero_of_right c x hx.tendsto_zero')
 
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub coeff-coeff-option_equiv_left : (p : MvPowerSeries (Option σ) R) (n : ℕ) (x : σ →₀ ℕ)
-        → coeff· x (PowerSeries.coeff· n (⟦ option_equiv_left σ R ⟧ p))
-          ≡ coeff· (Finsupp.option_elim n x) p
-    unfolding DFunLike.coe option_equiv_left
-    coeff-coeff-option_equiv_left p n x = coeff-coeff-option_fun_left p n x
+      pub mul_right :
+          ⦃ltS : IsLinearTopology S S⦄ (c : σ → S) {x : σ → S} (hx : HasEval x) → HasEval (x * c)
+      mul_right c {x} hx = rw (mul_comm x c) (mul_left c hx)
 
-    pub option_equiv_left-monomial : (x : Option σ →₀ ℕ) (r : R)
-        → ⟦ option_equiv_left σ R ⟧ (monomial· x r)
-          ≡ ⟦ PowerSeries.monomial {R = MvPowerSeries σ R} (⟦ x ⟧ none) ⟧
-              (monomial· (Finsupp.some x) r)
-    unfolding DFunLike.coe option_equiv_left
-    option_equiv_left-monomial x r = option_fun_left-monomial x r
+    mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        ⦃tR : TopologicalSpace R⦄ where
+      -- [Bourbaki, *Algebra*, chap. 4, §4, n°3, Prop. 4 (i) (a & b)][bourbaki1981].
+      pub map {μ} :
+          {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {φ : R →+* S}
+          (hφ : Continuous ⟦ φ ⟧) {a : σ → R} (ha : HasEval a)
+          → HasEval λ (s : σ). ⟦ φ ⟧ (a s)
+      map {φ} hφ ha =
+          mk (λ s. IsTopologicallyNilpotent.map hφ (hpow ha s))
+            (Tendsto.comp
+              (subst (λ z. Tendsto ⟦ φ ⟧ (𝓝 𝟘) (𝓝 z)) (map-zero φ) (Continuous.tendsto hφ 𝟘))
+              ha.tendsto_zero')
 
-    pub option_equiv_left-X-some :
-        (i : σ) → ⟦ option_equiv_left σ R ⟧ (X (some i)) ≡ PowerSeries.C· (X i)
-    unfolding X Option.elim
-    option_equiv_left-X-some i =
-        option_equiv_left-monomial (Finsupp.single (some i) 1) 𝟙
-        ∙ ap₂ (λ m f. ⟦ PowerSeries.monomial {R = MvPowerSeries σ R} m ⟧ (monomial· f 𝟙))
-            (Finsupp.single-eq_of_ne {a = some i} {a' = none}
-              λ e. mathlib.Prelude.Base.subst (λ o. Option.elim o (Unit {0}) λ _. ⊥) e tt)
-            (Finsupp.some-single-some i 1)
-        ∙ PowerSeries.monomial-eq-C-mul-X-pow {R = MvPowerSeries σ R} _ 0
-        ∙ ap (λ z. PowerSeries.C· (X i) * z) (pow-zero _)
-        ∙ mul-one _
+      pub X : HasEval {S = MvPowerSeries σ R} λ (s : σ). MvPowerSeries.X s
+      unfolding IsTopologicallyNilpotentᵖ
+      X =
+          mk
+            (λ s.
+              WithPiTopology.IsTopologicallyNilpotent-of_constant_coeff-zero (constant_coeff-X s))
+            WithPiTopology.variables_Tendsto-zero
 
-    pub option_equiv_left-X-none : ⟦ option_equiv_left σ R ⟧ (X none) ≡ PowerSeries.X
-    unfolding DFunLike.coe X PowerSeries.X PowerSeries.monomial
-    option_equiv_left-X-none =
-        option_equiv_left-monomial (Finsupp.single none 1) 𝟙
-        ∙ ap₂ (λ m f. ⟦ PowerSeries.monomial {R = MvPowerSeries σ R} m ⟧ (monomial· f 𝟙))
-            Finsupp.single-eq_same (Finsupp.some-single-none 1)
-
-    pub option_equiv_left-C : (r : R) → ⟦ option_equiv_left σ R ⟧ (C· r) ≡ PowerSeries.C· (C· r)
-    unfolding DFunLike.coe C
-    option_equiv_left-C r =
-        option_equiv_left-monomial 𝟘 r
-        ∙ rw (Finsupp.some-zero {α = σ} {M = ℕ}) (fun_ext⁻ PowerSeries.monomial-zero-eq-C _)
-
-  emb_domain-fin_succ_equiv-cons {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ {n : ℕ} (i : M) (x : Fin n →₀ M)
-      → Finsupp.emb_domain (Equiv.to_embedding (Root.fin_succ_equiv n)) (Finsupp.cons i x)
-        ≡ Finsupp.option_elim i x
-  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Finsupp.cons
-      Finsupp.equiv_fun_on_finite
-  emb_domain-fin_succ_equiv-cons i x = Finsupp.ext (elim [
-    | none ↦ simp (Finsupp.emb_domain-eq-map_domain, Equiv.coe-to_embedding,
-        Finsupp.map_domain-equiv_apply, fin_succ_equiv_symm_none, Finsupp.option_elim_apply_eq_elim,
-        Option.elim_none)
-    | some _ ↦
-        simp (Finsupp.emb_domain-eq-map_domain, Equiv.coe-to_embedding,
-            Finsupp.map_domain-equiv_apply, fin_succ_equiv_symm_some,
-            Finsupp.option_elim_apply_eq_elim, Option.elim_some)
-          refl
-  ])
-
-  -- The algebra isomorphism between multivariable power series in `Fin (n + 1)` and
-  -- power series over multivariable power series in `Fin n`.
-  unfoldable pub fin_succ_equiv {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (n : ℕ)
-      → MvPowerSeries (Fin (n + 1)) R ≃ₐ⟨ R ⟩ (MvPowerSeries (Fin n) R) ⟦X⟧
-  fin_succ_equiv R n =
-      AlgEquiv.trans (rename_equiv R (Root.fin_succ_equiv n)) (option_equiv_left (Fin n) R)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {n : ℕ} where
-    pub coeff-coeff-fin_succ_equiv : (p : MvPowerSeries (Fin (n + 1)) R) {k : ℕ} {x : Fin n →₀ ℕ}
-        → coeff· x (PowerSeries.coeff· k (⟦ fin_succ_equiv R n ⟧ p)) ≡ coeff· (Finsupp.cons k x) p
-    unfolding AlgEquiv.trans DFunLike.coe Equiv.trans MulEquiv.trans fin_succ_equiv RingEquiv.trans
-    coeff-coeff-fin_succ_equiv p {k} {x} =
-        rw (coeff-coeff-option_equiv_left, rename_equiv_apply, ← emb_domain-fin_succ_equiv-cons k x)
-          (coeff-emb_domain-rename
-            (Equiv.to_embedding (mathlib.Logic.Equiv.Fin.Basic.fin_succ_equiv n)) p
-            (Finsupp.cons k x))
-
-    pub fin_succ_equiv-X-zero : ⟦ fin_succ_equiv R n ⟧ (X (#' 0)) ≡ PowerSeries.X
-    fin_succ_equiv-X-zero = PowerSeries.ext λ k. ext λ x.
-        by_em (k ≡ 1)
-          (λ h.
-            coeff-coeff-fin_succ_equiv _
-            ∙ coeff-X _ _
-            ∙ ite_congr
-                (propext
-                  (λ e.
-                      in_eq
-                        ((Finsupp.cons-eq-single-zero_iff {M = ℕ} {n = n} {y = 1} {s = x} {x = k}).0
-                          (out_eq e)).0,
-                    λ e. in_eq (
-                      (Finsupp.cons-eq-single-zero_iff {M = ℕ} {n = n} {y = 1} {s = x} {x = k}).1
-                        (out_eq e, h))))
-                (λ _. refl) (λ _. refl)
-            ∙ sym (
-                ap (coeff· x) (
-                  PowerSeries.coeff-X k
-                  ∙ ite-eq_left (in_eq h)
-                      {e = (Zero.to_of_nat0 {α = MvPowerSeries (Fin n) R}).of_nat})
-                ∙ coeff-one x))
-          λ m.
-            coeff-coeff-fin_succ_equiv _
-            ∙ coeff-X _ _
-            ∙ ite-eq_right
-                (λ e.
-                  m
-                    ((Finsupp.cons-eq-single-zero_iff {M = ℕ} {n = n} {y = 1} {s = x} {x = k}).0
-                      (out_eq e)).1)
-                {t = (One.to_of_nat1 {α = R}).of_nat}
-            ∙ sym (
-                ap (coeff· x) (
-                  PowerSeries.coeff-X k
-                  ∙ ite-eq_right (λ e. m (out_eq e))
-                      {t = (One.to_of_nat1 {α = MvPowerSeries (Fin n) R}).of_nat})
-                ∙ coeff-zero x)
-
-    pub fin_succ_equiv-X-succ :
-        (j : Fin n) → ⟦ fin_succ_equiv R n ⟧ (X (Fin.succ j)) ≡ PowerSeries.C· (X j)
-    fin_succ_equiv-X-succ j = PowerSeries.ext λ k. ext λ x.
-        by_em (k ≡ 0)
-          (λ h.
-            coeff-coeff-fin_succ_equiv _
-            ∙ coeff-X _ _
-            ∙ ite_congr
-                (propext
-                  (λ e.
-                      in_eq
-                        ((Finsupp.cons-eq-single-succ_iff j {M = ℕ} {y = 1} {s = x} {x = k}).0
-                          (out_eq e)).0,
-                    λ e. in_eq (
-                      (Finsupp.cons-eq-single-succ_iff j {M = ℕ} {y = 1} {s = x} {x = k}).1
-                        (out_eq e, h))))
-                (λ _. refl) (λ _. refl)
-            ∙ sym (
-                ap (coeff· x) (
-                  PowerSeries.coeff-C k _
-                  ∙ ite-eq_left (in_eq h)
-                      {e = (Zero.to_of_nat0 {α = MvPowerSeries (Fin n) R}).of_nat})
-                ∙ coeff-X x j))
-          λ m.
-            coeff-coeff-fin_succ_equiv _
-            ∙ coeff-X _ _
-            ∙ ite-eq_right
-                (λ e.
-                  m
-                    ((Finsupp.cons-eq-single-succ_iff j {M = ℕ} {y = 1} {s = x} {x = k}).0
-                      (out_eq e)).1)
-                {t = (One.to_of_nat1 {α = R}).of_nat}
-            ∙ sym (
-                ap (coeff· x) (
-                  PowerSeries.coeff-C k _
-                  ∙ ite-eq_right (λ e. m (out_eq e))
-                      {t = X ⦃cσ = Fin.coded {n = n}⦄ {R = R} ⦃cR = cR⦄ j})
-                ∙ coeff-zero x)
-
-    pub fin_succ_equiv-C : (r : R) → ⟦ fin_succ_equiv R n ⟧ (C· r) ≡ PowerSeries.C· (C· r)
-    fin_succ_equiv-C r = PowerSeries.ext λ k. ext λ x.
-        by_em (k ≡ 0)
-          (λ h.
-            coeff-coeff-fin_succ_equiv _
-            ∙ coeff-C _ r
-            ∙ ite_congr
-                (propext
-                  (λ e. in_eq ((hc k x).0 (out_eq e)).1, λ e. in_eq ((hc k x).1 (h, out_eq e))))
-                (λ _. refl) (λ _. refl)
-            ∙ sym (
-                ap (coeff· x)
-                  (PowerSeries.coeff-C k _ ∙ ite-eq_left (in_eq h) {e = Zero.to_of_nat0.of_nat})
-                ∙ coeff-C x r))
-          λ m.
-            coeff-coeff-fin_succ_equiv _
-            ∙ coeff-C _ r
-            ∙ ite-eq_right (λ e. m ((hc k x).0 (out_eq e)).0) {t = r}
-            ∙ sym (
-                ap (coeff· x)
-                  (PowerSeries.coeff-C k _ ∙ ite-eq_right (λ e. m (out_eq e)) {t = C· r})
-                ∙ coeff-zero x)
-      where
-        hc : (k : ℕ) (x : Fin n →₀ ℕ) → (Finsupp.cons k x ≡ 𝟘) ↔ (k ≡ 0 × x ≡ 𝟘)
-        hc k x =
-            (λ e.
-                (Function.Injective2.eq_iff Finsupp.cons-Injective2).0
-                  (e ∙ sym Finsupp.cons-zero-zero),
-              λ e.
-                (Function.Injective2.eq_iff Finsupp.cons-Injective2).1 e ∙ Finsupp.cons-zero-zero)
-
-    pub fin_succ_equiv-comp-C :
-        RingHom.comp
-          (RingEquiv.to_ring_hom (AlgEquiv.to_ring_equiv (AlgEquiv.symm (fin_succ_equiv R n))))
-          (RingHom.comp PowerSeries.C C)
-        ≡ C
-    unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-    fin_succ_equiv-comp-C =
-        RingHom.ext λ r. (AlgEquiv.symm_apply_eq (fin_succ_equiv R n)).1 (sym (fin_succ_equiv-C r))
-
-  IsNoetherianRing-Fin {ℓ} :
-      (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃nrS : IsNoetherianRing S⦄ (n : ℕ)
-      → IsNoetherianRing (MvPowerSeries (Fin n) S)
-  IsNoetherianRing-Fin S zero =
-      IsNoetherianRing.of_RingEquiv S
-        (RingEquiv.symm (AlgEquiv.to_ring_equiv (is_empty_equiv (Fin 0) S)))
-  IsNoetherianRing-Fin S (suc n) =
-      let instance ih = IsNoetherianRing-Fin S n in
-      IsNoetherianRing.of_RingEquiv (PowerSeries (MvPowerSeries (Fin n) S))
-        (RingEquiv.symm (AlgEquiv.to_ring_equiv (fin_succ_equiv S n)))
-
-  instance pub is_noetherian_ring {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
-      ⦃nrS : IsNoetherianRing S⦄ ⦃finσ : Finite σ⦄
-      → IsNoetherianRing (MvPowerSeries σ S)
-  is_noetherian_ring {σ} S = nonempty_elim (Nonempty.fintype σ) λ ft.
-      IsNoetherianRing.of_RingEquiv (MvPowerSeries (Fin (Fintype.card σ ⦃ftα = ft⦄)) S)
-        (RingEquiv.symm (AlgEquiv.to_ring_equiv (rename_equiv S (Fintype.equiv_fin σ ⦃ftα = ft⦄))))
-        ⦃nrR = IsNoetherianRing-Fin S _⦄
-
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃finσ : Finite σ⦄ where
-    pub trunc_total-sub-trunc_total-mem-pow-ideal_of_vars :
-        {l m n : ℕ} (h : l ≤ m) (h' : l ≤ n) (p : MvPowerSeries σ R)
-        → ⟦ trunc_total {σ = σ} {R = R} m ⟧ p - ⟦ trunc_total {σ = σ} {R = R} n ⟧ p
-          ∈ MvPolynomial.ideal_of_vars σ R ^ l
-    trunc_total-sub-trunc_total-mem-pow-ideal_of_vars {l} h h' p =
-        (MvPolynomial.mem-pow-ideal_of_vars_iff' l _).1 λ x hx. rw (MvPolynomial.coeff-sub σ x,
-          coeff-trunc_total p (lt_of_lt_of_le hx h), coeff-trunc_total p (lt_of_lt_of_le hx h'),
-          sub_self {G = R})
-
-    pub trunc_total-mul-sub-mul-trunc_total-mem-pow-ideal_of_vars :
-        {n : ℕ} (p q : MvPowerSeries σ R)
-        → ⟦ trunc_total {σ = σ} {R = R} n ⟧ (p * q)
-            - ⟦ trunc_total {σ = σ} {R = R} n ⟧ p * ⟦ trunc_total {σ = σ} {R = R} n ⟧ q
-          ∈ MvPolynomial.ideal_of_vars σ R ^ n
-    trunc_total-mul-sub-mul-trunc_total-mem-pow-ideal_of_vars {n} p q =
-        (MvPolynomial.mem-pow-ideal_of_vars_iff' n _).1 λ x hx.
-          rw (MvPolynomial.coeff-sub {R = R} σ x, coeff-trunc_total (p * q) hx,
-            coeff-trunc_total-mul-trunc_total-eq-coeff-mul p q hx, sub_self {G = R})
-
-  mod _ {ℓ κ} (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃finσ : Finite σ⦄
-      ⦃rR : CommRing R⦄ where
-    -- The canonical map induced by `MvPowerSeries.trunc_total` from multivariate power series to
-    -- the quotient ring of multivariate polynomials by the `n`-th power of
-    -- the ideal spanned by all variables.
-    unfoldable pub trunc_total_alg_hom : (n : ℕ)
-        → MvPowerSeries σ R
-          →ₐ⟨ MvPolynomial σ R ⟩ MvPolynomial σ R ⧸ MvPolynomial.ideal_of_vars σ R ^ n
-    trunc_total_alg_hom n = record {
-      to_ring_hom = record {
-        to_monoid_hom = record {
-          to_one_hom = record {
-            to_fun = λ p.
-                ⟦ Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n) ⟧
-                  (⟦ trunc_total {σ = σ} {R = R} n ⟧ p);
-            map_one'' =
-                by_em (n ≡ 0)
-                  (λ h. in_eq (
-                    Subsingleton.all_eq
-                      ⦃i = Ideal.Quotient.Subsingleton-iff.1 (
-                        Root.subst (λ k. MvPolynomial.ideal_of_vars σ R ^ k ≡ 𝟙) (sym h)
-                          (pow-zero (MvPolynomial.ideal_of_vars σ R))
-                        ∙ Ideal.one-eq-top)⦄
-                      _ _))
-                  λ h. in_eq (
-                    ap (λ x. ⟦ Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n) ⟧ x)
-                      (trunc_total-one h)
-                    ∙ map-one (Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n)));
-          };
-          map_mul'' =
-              let instance i = Ideal.is_two_sided (MvPolynomial.ideal_of_vars σ R ^ n) in
-              λ p q.
-                rw
-                  (← map-mul ⦃flF = RingHom.fun_like⦄
-                      (Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n))
-                      (⟦ trunc_total {σ = σ} {R = R} n ⟧ p) (⟦ trunc_total {σ = σ} {R = R} n ⟧ q),
-                    Ideal.Quotient.mk-eq-mk_iff_sub-memᵖ)
-                  (trunc_total-mul-sub-mul-trunc_total-mem-pow-ideal_of_vars {n = n} p q);
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+      ⦃tS : TopologicalSpace S⦄ ⦃trS : IsTopologicalRing S⦄ ⦃ltS : IsLinearTopology S S⦄ where
+    -- The domain of evaluation of `MvPowerSeries`, as an ideal
+    unfoldable pub has_eval_ideal : Ideal (σ → S)
+    unfolding Set ◌∈ᵖ◌
+    has_eval_ideal = record {
+      to_add_submonoid = record {
+        to_add_subsemigroup = record {
+          carrier = set_of HasEvalᵖ;
+          add_mem'' = unfold Set in λ a b. recode (HasEval.add {a = a} {b = b});
         };
-        map_zero'' = in_eq (
-            ⟦ Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n) ⟧
-              (⟦ trunc_total {σ = σ} {R = R} n ⟧ 𝟘)
-            ≡⟨ (λ i. ⟦ Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n) ⟧ (
-                map-zero {M = MvPowerSeries σ R} {N = MvPolynomial σ R}
-                  (trunc_total {σ = σ} {R = R} n) i)) ⟩
-              ⟦ Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n) ⟧ 𝟘
-            ≡⟨ map-zero (Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n)) ⟩
-              𝟘 {α = MvPolynomial σ R ⧸ MvPolynomial.ideal_of_vars σ R ^ n} ∎);
-        map_add'' =
-            let instance i = Ideal.is_two_sided (MvPolynomial.ideal_of_vars σ R ^ n) in
-            λ x y. in_eq (
-              rw (map-add (trunc_total {σ = σ} {R = R} n) x y,
-                map-add (Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n)) _ _));
+        zero_mem'' = enc (HasEval.zero {σ = σ} {S = S});
       };
-      commutes'' =
-          unfold MvPolynomial.coe_to_mv_power_series-alg_hom
-            MvPolynomial.coe_to_mv_power_series-ring_hom map in
-          in_all λ p. in_eq (
-            (Ideal.Quotient.eq
-                {x = ⟦ trunc_total {σ = σ} {R = R} n ⟧ (MvPolynomial.to_mv_power_series p)} {y = p}
-                ⦃tsI = Ideal.is_two_sided _⦄).1
-              ((MvPolynomial.mem-pow-ideal_of_vars_iff' _ _).1 λ _ h.
-                rw MvPolynomial.coeff-sub
-                  (sub-eq-zero.1 (rw (coeff-trunc_total _ h, MvPolynomial.coeff-coe)))));
+      smul_mem'' = in_all₂ λ c x. enc (HasEval.mul_left c {x = x});
     }
 
-    pub trunc_total_alg_hom_apply : (n : ℕ) (p : MvPowerSeries σ R)
-        → ⟦ trunc_total_alg_hom n ⟧ p
-          ≡ ⟦ Ideal.Quotient.mk (MvPolynomial.ideal_of_vars σ R ^ n) ⟧
-              (⟦ trunc_total {σ = σ} {R = R} n ⟧ p)
-    unfolding DFunLike.coe Ideal.Quotient.mk MvPowerSeries trunc_total_alg_hom
-    trunc_total_alg_hom_apply n p = refl
+    pub coe-has_eval_ideal : ⟦ has_eval_ideal ⟧ ≡ set_of HasEvalᵖ
+    unfolding has_eval_ideal SetLike.coe
+    coe-has_eval_ideal = refl
 
-    -- The canonical map from multivariate power series to the adic completion of
-    -- multivariate polynomials with respect to the ideal spanned by all variables
-    -- when the index is finite.
-    unfoldable pub to_adic_completion :
-        MvPowerSeries σ R
-        →ₐ⟨ MvPolynomial σ R ⟩ AdicCompletion (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R)
-    to_adic_completion =
-        AdicCompletion.lift_alg_hom (MvPolynomial.ideal_of_vars σ R) trunc_total_alg_hom λ m n h.
-          let H = Ideal.pow-le-pow_right h in
-          let c = AddMonoidAlgebra.coded ⦃cR = cR⦄ in
-          in_eq (
-            AlgHom.ext ⦃sA = _⦄ λ x.
-              AlgHom.comp_apply _ _ x
-              ∙ ap (λ y. ⟦ Ideal.Quotient.factorₐ (MvPolynomial σ R) ⦃cR₁ = c⦄ H ⟧ y)
-                  (trunc_total_alg_hom_apply n x)
-              ∙ Ideal.Quotient.factorₐ_apply_mk (MvPolynomial σ R) ⦃cR₁ = c⦄ H _
-              ∙ (Ideal.Quotient.mk-eq-mk_iff_sub-mem _ _).1 (
-                  trunc_total-sub-trunc_total-mem-pow-ideal_of_vars ⦃cσ = _⦄ ⦃cR = cR⦄ {l = m}
-                    {m = n} {n = m} h (le_refl m) x)
-              ∙ sym (trunc_total_alg_hom_apply m x))
+    pub mem-has_eval_ideal_iff : {a : σ → S} → a ∈ has_eval_ideal ↔ HasEval a
+    unfolding has_eval_ideal SetLike.coe ◌∈ᵖ◌
+    mem-has_eval_ideal_iff = (dec, enc)
+
+  pub mod HasEval where
+    pub pow {ℓ κ} :
+        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+        ⦃tS : TopologicalSpace S⦄ ⦃trS : IsTopologicalRing S⦄ ⦃ltS : IsLinearTopology S S⦄
+        (x : σ → S) (ha : HasEval x) {p : ℕ} (hp : 0 < p)
+        → HasEval (x ^ p)
+    pow x ha {p} hp =
+        mem-has_eval_ideal_iff.0
+          (Ideal.pow-mem_of_mem has_eval_ideal (mem-has_eval_ideal_iff.1 ha) p hp)
 
   mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃finσ : Finite σ⦄ where
-    pub to_adic_completion_apply_eq-mk-trunc_total : {n : ℕ} {p : MvPowerSeries σ R}
-        → (⇓ (⟦ to_adic_completion σ R ⟧ p)).0 n
-          ≡ ⟦ Ideal.Quotient.mk {R = MvPolynomial σ R} (MvPolynomial.ideal_of_vars σ R ^ n • ⊤) ⟧
-              (⟦ trunc_total {σ = σ} {R = R} n ⟧ p)
-    unfolding AddCon.lift AddCon.lift_on AdicCompletion.lift_alg_hom AdicCompletion.lift_ring_hom
-        LinearMap.to_add_monoid_hom to_adic_completion trunc_total_alg_hom Quotient.lift_on'
-        Quotient.mk QuotientAddGroup.lift Submodule.lift_q Submodule.mk_q
-    to_adic_completion_apply_eq-mk-trunc_total = refl
+      ⦃uR : UniformSpace R⦄ where
+    instance abbrev pub uniform_space_mv_polynomial : UniformSpace (MvPolynomial σ R)
+    uniform_space_mv_polynomial =
+        UniformSpace.comap MvPolynomial.to_mv_power_series WithPiTopology.uniform_space
 
-    pub coeff-to_adic_completion-val_apply_out :
-        {x : σ →₀ ℕ} {p : MvPowerSeries σ R} {n : ℕ} (hx : Finsupp.degree· x < n)
-        → ⟦ (Quotient.out (⇓ ((⇓ (⟦ to_adic_completion σ R ⟧ p)).0 n))).coeff ⟧ x ≡ coeff· x p
-    coeff-to_adic_completion-val_apply_out {x} {p} {n} hx =
-        let e =
-          Ideal.Quotient.mk-out ⦃tsI = _⦄ _
-          ∙ to_adic_completion_apply_eq-mk-trunc_total {n = n} {p = p} in
-        let m = (Ideal.Quotient.eq ⦃tsI = Ideal.is_two_sided _⦄).0 e in
-        sub-eq-zero.0 (
-          sym (MvPolynomial.coeff-sub σ x _ _)
-          ∙ (MvPolynomial.mem-pow-ideal_of_vars_iff' n _).0 (to_i n m) x hx)
-        ∙ coeff-trunc_total p hx
-      where
-        to_i : {a : MvPolynomial σ R} (k : ℕ)
-            → a ∈ MvPolynomial.ideal_of_vars σ R ^ k • ⊤ {α = Ideal (MvPolynomial σ R)}
-            → a ∈ MvPolynomial.ideal_of_vars σ R ^ k
-        to_i {a} k h =
-            Root.subst (λ (K : Ideal (MvPolynomial σ R)). a ∈ K)
-              (smul-eq-mul (MvPolynomial.ideal_of_vars σ R ^ k) ⊤
-                ∙ Ideal.mul-top (MvPolynomial.ideal_of_vars σ R ^ k) ⦃tsI = Ideal.is_two_sided _⦄)
-              h
+    -- The induced uniform structure of MvPolynomial σ R is an additive group uniform structure
+    instance pub is_uniform_add_group_mv_polynomial :
+        ⦃uagR : IsUniformAddGroup R⦄ → IsUniformAddGroup (MvPolynomial σ R)
+    unfolding DFunLike.coe MvPolynomial.coe_to_mv_power_series-ring_hom
+    is_uniform_add_group_mv_polynomial =
+        IsUniformAddGroup.comap (MvPolynomial.coe_to_mv_power_series-ring_hom {σ = σ} {R = R})
 
-    pub to_adic_completion-coe : (p : MvPolynomial σ R)
-        → ⟦ to_adic_completion σ R ⟧ (MvPolynomial.to_mv_power_series p)
-          ≡ ⟦ AdicCompletion.of (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R) ⟧ p
-    to_adic_completion-coe p = AdicCompletion.ext λ n.
-        to_adic_completion_apply_eq-mk-trunc_total
-        ∙ Ideal.Quotient.eq.1 (
-            from_i n (
-              (MvPolynomial.mem-pow-ideal_of_vars_iff' n _).1 λ x hx.
-                MvPolynomial.coeff-sub σ x _ _
-                ∙ ap (λ z. z - ⟦ p.coeff ⟧ x)
-                    (coeff-trunc_total (MvPolynomial.to_mv_power_series p) hx
-                      ∙ MvPolynomial.coeff-coe p x)
-                ∙ sub_self _))
-        ∙ sym
-            (AdicCompletion.of_apply _ _ p n ∙ Submodule.mk_q_apply _ p ∙ Ideal.Quotient.mk-eq-mk p)
-      where
-        from_i : {a : MvPolynomial σ R} (k : ℕ)
-            → a ∈ MvPolynomial.ideal_of_vars σ R ^ k
-            → a ∈ MvPolynomial.ideal_of_vars σ R ^ k • ⊤ {α = Ideal (MvPolynomial σ R)}
-        from_i {a} k h =
-            Root.subst (λ (K : Ideal (MvPolynomial σ R)). a ∈ K)
-              (sym (
-                smul-eq-mul (MvPolynomial.ideal_of_vars σ R ^ k) ⊤
-                ∙ Ideal.mul-top (MvPolynomial.ideal_of_vars σ R ^ k)))
-              h
+pub from MvPowerSeries.HasEval use
+    encodes as MvPowerSeries-HasEval-encodes, mere as MvPowerSeries-HasEval-mere
+pub from MvPowerSeries use
+    uniform_space_mv_polynomial as MvPowerSeries-uniform_space_mv_polynomial,
+    is_uniform_add_group_mv_polynomial as MvPowerSeries-is_uniform_add_group_mv_polynomial
 
-  -- An inverse function of `to_adic_completion`.
-  unfoldable pub to_adic_completion_inv {ℓ κ} :
-      (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      (f : AdicCompletion (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R))
-      → MvPowerSeries σ R
-  unfolding AdicCompletion HasQuotient-Quotient MvPowerSeries
-  to_adic_completion_inv σ ⦃cσ⦄ R ⦃cR⦄ f x =
-      ⟦ (Quotient.out
-          ⦃cα = AddMonoidAlgebra.coded ⦃cR = cR⦄ ⦃cM = Finsupp.coded ⦃cα = cσ⦄ ⦃cM = ℕ_coded⦄⦄⦄
-          (f.0 (
-            ⟦ Finsupp.degree ⦃cσ = cσ⦄ ⦃cR = ℕ_coded⦄ ⟧⟨ AddMonoidHom.fun_like
-                ⦃azM = AddZeroClass.to_add_zero
-                  ⦃i = Finsupp.add_zero_class ⦃cι = cσ⦄ ⦃cM = ℕ_coded⦄
-                    ⦃azM = AddMonoid.to_add_zero_class ⦃i = Nat.add_comm_monoid.to_add_monoid⦄⦄⦄⦄
-                ⦃azN = AddZeroClass.to_add_zero
-                  ⦃i = AddMonoid.to_add_zero_class ⦃i = Nat.add_comm_monoid.to_add_monoid⦄⦄⦄ ⟩
-              x
-            + 1))).coeff ⟧⟨ Finsupp.fun_like ⦃cM = cR⦄ ⟩
-        x
-
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub coeff-to_adic_completion_inv :
-        {x : σ →₀ ℕ} {f : AdicCompletion (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R)}
-        → coeff· x (to_adic_completion_inv σ R f)
-          ≡ ⟦ (Quotient.out (⇓ ((⇓ f).0 (Finsupp.degree· x + 1)))).coeff ⟧ x
-    unfolding Classical.choose Classical.indefinite_description DFunLike.coe LinearMap.proj
-        to_adic_completion_inv coeff Quot.out Quotient.out
-    coeff-to_adic_completion_inv = refl
-
-    pub mk-trunc_total-to_adic_completion_inv :
-        ⦃finσ : Finite σ⦄ {n : ℕ}
-        {f : AdicCompletion (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R)}
-        → ⟦ Ideal.Quotient.mk {R = MvPolynomial σ R} (MvPolynomial.ideal_of_vars σ R ^ n • ⊤) ⟧
-            (⟦ trunc_total {σ = σ} {R = R} n ⟧ (to_adic_completion_inv σ R f))
-          ≡ (⇓ f).0 n
-    mk-trunc_total-to_adic_completion_inv {n} {f} =
-        Ideal.Quotient.eq.1 (sw (sym (e n)) ((MvPolynomial.mem-pow-ideal_of_vars_iff' n _).1 step))
-        ∙ Ideal.Quotient.mk-out _
-      where
-        e : (k : ℕ) → MvPolynomial.ideal_of_vars σ R ^ k • ⊤ ≡ MvPolynomial.ideal_of_vars σ R ^ k
-        e k = smul-eq-mul _ _ ∙ Ideal.mul-top _
-
-        sw : {a : MvPolynomial σ R} {I J : Ideal (MvPolynomial σ R)} → I ≡ J → a ∈ I → a ∈ J
-        sw {a} p h = Root.subst (λ (K : Ideal (MvPolynomial σ R)). a ∈ K) p h
-
-        mem : (x : σ →₀ ℕ)
-            → ⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ x < n
-            → Quotient.out (⇓ ((⇓ f).0 (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ x + 1)))
-                - Quotient.out (⇓ ((⇓ f).0 n))
-              ∈ MvPolynomial.ideal_of_vars σ R ^ (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ x + 1)
-                • ⊤ {α = Ideal (MvPolynomial σ R)}
-        mem x h =
-            let l = Nat.lt_iff_add-one-le.0 h in
-            Ideal.Quotient.eq.0 (
-              Ideal.Quotient.mk-out _
-              ∙ sym (out_eq ((⇓ f).1 ⬝ _ ⬝ n ⬝ l))
-              ∙ ap
-                  ⟦ AdicCompletion.transition_map (MvPolynomial.ideal_of_vars σ R)
-                    (MvPolynomial σ R) l ⟧
-                  (sym (Ideal.Quotient.mk-out _))
-              ∙ AdicCompletion.transition_map-Ideal-mk _ l _)
-
-        step : (x : σ →₀ ℕ)
-            → ⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ x < n
-            → ⟦ (⟦ trunc_total {σ = σ} {R = R} n ⟧ (to_adic_completion_inv σ R f)
-                  - Quotient.out (⇓ ((⇓ f).0 n))).coeff ⟧
-                x
-              ≡ 𝟘
-        step x h =
-            MvPolynomial.coeff-sub σ x _ _
-            ∙ ap (◌- ⟦ (Quotient.out (⇓ ((⇓ f).0 n))).coeff ⟧ x)
-                (coeff-trunc_total _ h ∙ coeff-to_adic_completion_inv)
-            ∙ sym (MvPolynomial.coeff-sub σ x _ _)
-            ∙ (MvPolynomial.mem-pow-ideal_of_vars_iff' (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ x + 1)
-                  _).0
-                (sw (e _) (mem x h)) x (Nat.lt_iff_add-one-le.1 (le_refl _))
-
-  mod _ {ℓ κ} (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃finσ : Finite σ⦄
-      ⦃rR : CommRing R⦄ where
-    pub to_adic_completion_alg_equiv-right_inv :
-        (x : AdicCompletion (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R))
-        → (to_adic_completion σ R).to_fun (to_adic_completion_inv σ R x) ≐ x
-    unfolding AdicCompletion.lift_alg_hom AdicCompletion.lift_ring_hom to_adic_completion
-        trunc_total_alg_hom
-    to_adic_completion_alg_equiv-right_inv x =
-        let c = Finsupp.coded ⦃cα = cσ⦄ ⦃cM = ℕ_coded⦄ in
-        let d = AddMonoidAlgebra.coded ⦃cR = cR⦄ ⦃cM = c⦄ in
-        let r =
-          AddMonoidAlgebra.comm_ring ⦃cR = cR⦄ ⦃cM = c⦄
-            ⦃mM = Finsupp.add_comm_monoid ⦃cι = cσ⦄ ⦃cM = ℕ_coded⦄⦄ in
-        in_eq (
-          AdicCompletion.ext ⦃cR = d⦄ ⦃rR = r⦄ ⦃cM = d⦄
-            ⦃gM = AddMonoidAlgebra.add_comm_group ⦃cR = cR⦄ ⦃cM = c⦄⦄
-            ⦃modRM = Semiring.to_module ⦃sR = (CommRing.to_comm_semiring ⦃s = r⦄).to_semiring⦄⦄
-            λ n. mk-trunc_total-to_adic_completion_inv ⦃cσ = cσ⦄ ⦃cR = cR⦄)
-
-    -- The isomorphism from multivariate power series to the adic completion of
-    -- multivariate polynomials with respect to the ideal spanned by all variables
-    -- when the index is finite.
-    unfoldable pub to_adic_completion_alg_equiv :
-        MvPowerSeries σ R
-        ≃ₐ⟨ MvPolynomial σ R ⟩ AdicCompletion (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R)
-    unfolding DFunLike.coe
-    to_adic_completion_alg_equiv =
-        let f = to_adic_completion σ R in
-        record {
-          to_equiv =
-              Equiv.mk f.to_fun (to_adic_completion_inv σ R)
-                (in_all λ _. in_eq (
-                  ext λ n.
-                    coeff-to_adic_completion_inv
-                    ∙ coeff-to_adic_completion-val_apply_out {x = n}
-                        {n = ⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ n + 1} (omega nat_arith)))
-                (in_all to_adic_completion_alg_equiv-right_inv);
-          map_mul'' = recode (MonoidHom.map-mul' f.to_monoid_hom);
-          map_add'' = recode (RingHom.map-add' f.to_ring_hom);
-          commutes'' = in_all (recode (AlgHom.commutes' f));
-        }
-
+pub mod MvPolynomial where
   mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      ⦃finσ : Finite σ⦄ where
-    pub to_adic_completion_alg_equiv_apply : (p : MvPowerSeries σ R)
-        → ⟦ to_adic_completion_alg_equiv σ R ⟧ p ≡ ⟦ to_adic_completion σ R ⟧ p
-    unfolding DFunLike.coe to_adic_completion_alg_equiv
-    to_adic_completion_alg_equiv_apply p = refl
+      ⦃uR : UniformSpace R⦄ where
+    pub to_mv_power_series-IsUniformInducing :
+        IsUniformInducing (to_mv_power_series {σ = σ} {R = R})
+    unfolding Filter.comap uniformity
+    to_mv_power_series-IsUniformInducing = (IsUniformInducing.iff to_mv_power_series).1 refl
 
-    pub to_adic_completion_alg_equiv_symm_apply :
-        (x : AdicCompletion (MvPolynomial.ideal_of_vars σ R) (MvPolynomial σ R))
-        → ⟦ AlgEquiv.symm (to_adic_completion_alg_equiv σ R) ⟧ x ≡ to_adic_completion_inv σ R x
-    unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm to_adic_completion_alg_equiv RingEquiv.symm
-    to_adic_completion_alg_equiv_symm_apply x = refl
+    pub to_mv_power_series-IsDenseInducing : IsDenseInducing (to_mv_power_series {σ = σ} {R = R})
+    to_mv_power_series-IsDenseInducing =
+        IsUniformInducing.is_dense_inducing to_mv_power_series-IsUniformInducing
+          MvPowerSeries.WithPiTopology.DenseRange-to_mv_power_series
 
-pub from MvPowerSeries use is_noetherian_ring as MvPowerSeries-is_noetherian_ring
+    -- The evaluation map on multivariate polynomials is uniformly continuous
+    -- for the uniform structure induced by that on multivariate power series.
+    pub to_mv_power_series-UniformContinuous {μ} :
+        {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃uS : UniformSpace S⦄
+        ⦃uagR : IsUniformAddGroup R⦄ ⦃uagS : IsUniformAddGroup S⦄ ⦃ltS : IsLinearTopology S S⦄
+        {φ : R →+* S} {a : σ → S} (hφ : Continuous ⟦ φ ⟧) (ha : MvPowerSeries.HasEval a)
+        → UniformContinuous ⟦ eval₂_hom φ a ⟧
+    unfolding ContinuousAtᵖ IsTopologicallyNilpotentᵖ
+    to_mv_power_series-UniformContinuous {S} {φ} {a} hφ ha =
+        let instance dσ = classical_eq {α = σ} in
+        UniformContinuous.of_ContinuousAt-zero _ (
+          rw (map-zero (eval₂_hom φ a)) (
+            (Filter.HasBasis.Tendsto-right_iff IsLinearTopology.HasBasis-Ideal).1 λ I hI.
+              Eventually.mono
+                ((Set.Finite.Eventually_all (Set.Finite.iic (m I hI))
+                    {p = λ d p. ⟦ φ ⟧ (⟦ p.coeff ⟧ d) ∈ᵖ I}).1
+                  λ d _.
+                    Eventually.mono
+                      (Tendsto.Eventually-mem
+                        (Continuous.tendsto'
+                          (Continuous.comp
+                            (Continuous.comp hφ (MvPowerSeries.WithPiTopology.Continuous-coeff R d))
+                            Continuous.induced_dom)
+                          𝟘 𝟘 (rw (coe-zero, MvPowerSeries.coeff-zero {R = R} d, map-zero φ)))
+                        hI)
+                      λ p hp.
+                        (SetLike.mem-coe {p = I}).0
+                          unfold DFunLike.coe LinearMap.proj to_mv_power_series
+                              MvPowerSeries.coeff in
+                            hp)
+                λ p hp. (SetLike.mem-coe {p = I}).1 (
+                  rw (coe-eval₂_hom φ a, eval₂-eq φ a p)
+                    (Ideal.sum-mem I λ d _.
+                      by_em (d ∈ Set.Iic (m I hI)) (λ hd. Ideal.mul-mem_right _ I (hp ⬝ d ⬝ hd))
+                        λ hd. Ideal.mul-mem_left I _ (
+                          suppose_not λ h. hd (Set.mem-Iic.1 (
+                              (Finsupp.le_iff d _).1 λ i hi. suppose_not λ nle. h (
+                                Ideal.prod-mem I hi (
+                                  Ideal.pow-mem_of_pow-mem I
+                                    ((A I i (N I i)).1 (
+                                      Nat.s_inf-mem (
+                                        obtain
+                                          (Eventually.exists_forall_of_at_top (
+                                            Tendsto.Eventually-mem (MvPowerSeries.HasEval.hpow ha i)
+                                              hI))
+                                          λ n q. Set.Nonempty.fold (
+                                            ∣ (n,
+                                              (A I i n).0 (
+                                                (SetLike.mem-coe {p = I}).0
+                                                  (q (suc n) (Nat.le-succ n)))) ∣₁))))
+                                    (Nat.succ-le_of_lt (
+                                      rw (fun_ext⁻ (Finsupp.of_support_finite-coe {hf = hn I hI}) i)
+                                        at (not-le.0 nle))))))))))))
+      where
+        N : Ideal S → σ → ℕ
+        N I s = s_inf (set_of λ k. a s ^ₙ suc k ∈ᵖ I)
 
-pub mod PowerSeries where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃sR : CommSemiring R⦄ where
-    -- Given a power series `p : R ⟦X⟧` and an index `i`, we may view it as a
-    -- multivariate power series `to_mv_power_series i p : MvPowerSeries σ R`.
-    unfoldable pub to_mv_power_series : (i : σ) → R ⟦X⟧ →ₐ⟨ R ⟩ MvPowerSeries σ R
-    to_mv_power_series i = MvPowerSeries.rename λ _. i
+        A : (I : Ideal S) (s : σ) (k : ℕ) → a s ^ₙ suc k ∈ I ↔ k ∈ set_of λ k. a s ^ₙ suc k ∈ᵖ I
+        A I s k = unfold Set ◌∈ᵖ◌ in Iff.rfl
 
-    pub to_mv_power_series_apply : {f : R ⟦X⟧} (i : σ)
-        → ⟦ to_mv_power_series i ⟧ f ≡ ⟦ MvPowerSeries.rename {R = R} (λ (_ : Unit {0}). i) ⟧ f
-    unfolding to_mv_power_series
-    to_mv_power_series_apply i = refl
+        hn : (I : Ideal S) → ⟦ I ⟧ ∈ nhds {X = S} 𝟘 → Set.Finite (Function.support (N I))
+        hn I hI =
+            let e : ∀ᶠ cofinite (λ s. N I s ≡ᵖ 0) =
+              Eventually.mono (Tendsto.Eventually-mem (MvPowerSeries.HasEval.Tendsto-zero ha) hI)
+                λ s hs. in_eq (Nat.s_inf-eq-zero.1 (or_inl
+                    ((A I s 0).0 (rw (pow-one (a s)) ((SetLike.mem-coe {p = I}).0 hs))))) in
+            unfold Function.support in Eventually.cofinite.0 e
 
-    pub to_mv_power_series-C :
-        (i : σ) (r : R) → ⟦ to_mv_power_series i ⟧ (C· r) ≡ MvPowerSeries.C· r
-    to_mv_power_series-C i r =
-        rw (to_mv_power_series_apply {f = C· r} i, C_apply {R = R} {r = r}, MvPowerSeries.rename-C)
-
-    pub to_mv_power_series-X : (i : σ) → ⟦ to_mv_power_series i ⟧ X ≡ MvPowerSeries.X i
-    to_mv_power_series-X i =
-        rw (to_mv_power_series_apply i, X_apply {R = R}, MvPowerSeries.rename-X)
-
-    pub to_mv_power_series-Injective : (i : σ) → Injective ⟦ to_mv_power_series i ⟧
-    unfolding DFunLike.coe Embedding.punit to_mv_power_series
-    to_mv_power_series-Injective i = MvPowerSeries.rename-Injective (Embedding.punit i)
-
-    pub to_mv_power_series_inj :
-        (i : σ) {p q : R ⟦X⟧} → ⟦ to_mv_power_series i ⟧ p ≡ ⟦ to_mv_power_series i ⟧ q ↔ p ≡ q
-    to_mv_power_series_inj i = Injective.eq_iff (to_mv_power_series-Injective i)
-
-  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ where
-    pub to_mv_power_series-eq-subst {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {f : R ⟦X⟧} {i : σ}
-        → ⟦ to_mv_power_series {R = R} i ⟧ f ≡ subst (MvPowerSeries.X i) f
-    to_mv_power_series-eq-subst {i} =
-        rw (to_mv_power_series_apply i, MvPowerSeries.rename-eq-subst) subst-X-comp-const
-
-    pub subst-to_mv_power_series {κ μ} :
-        {τ : Type κ} ⦃cτ : Coded τ⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {f : R ⟦X⟧}
-        {i : σ} {a : σ → MvPowerSeries τ R} (ha : MvPowerSeries.HasSubst a)
-        → MvPowerSeries.subst a (⟦ to_mv_power_series {R = R} i ⟧ f) ≡ subst (a i) f
-    unfolding subst
-    subst-to_mv_power_series {R} {f} {i} ha =
-        rw (to_mv_power_series-eq-subst {R = R} {f = f} {i = i},
-            MvPowerSeries.subst-comp-subst_apply (HasSubst.const (HasSubst.X i)) ha)
-          (simp (MvPowerSeries.subst-X ha) refl)
-
-    pub to_mv_power_series-coeff-eq-zero {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {f : R ⟦X⟧} {i : σ} {d : σ →₀ ℕ}
-        (hd : ⟦ d ⟧ i ≡ 0) (hf : constant_coeff· f ≡ 𝟘)
-        → MvPowerSeries.coeff· d (⟦ to_mv_power_series {R = R} i ⟧ f) ≡ 𝟘
-    to_mv_power_series-coeff-eq-zero {R} {f} {i} {d} hd hf =
-        let instance iσ = classical_eq {α = σ} in
-        rw (to_mv_power_series_apply i, MvPowerSeries.rename-eq-subst (λ x. i) f,
-          subst-X-comp-const, coeff-subst (HasSubst.X i),
-          finsum-eq-zero_of_forall_eq-zero
-            {f = λ k.
-              ⟦ coeff {R = R} k ⟧ f • ⟦ MvPowerSeries.coeff {R = R} d ⟧ (MvPowerSeries.X i ^ k)}
-            λ k. dec (
-              simp (MvPowerSeries.X-pow-eq, MvPowerSeries.coeff-monomial,
-                  mul-ite (d ≡ᵖ Finsupp.single i k) (⟦ coeff {R = R} k ⟧ f) 𝟙 𝟘, mul-one {M = R} _,
-                  mul-zero {M₀ = R} _, ite-eq_right_iffᵖ)
-                (in_all λ a.
-                  let hk = rw (out_eq a) at hd in
-                  in_eq (rw (rw Finsupp.single-eq_same at hk, coeff-zero-eq-constant_coeff, hf)))))
+        m : (I : Ideal S) → ⟦ I ⟧ ∈ nhds {X = S} 𝟘 → σ →₀ ℕ
+        m I hI = Finsupp.of_support_finite (N I) (hn I hI)
 
 pub mod MvPowerSeries where
-  pub mod HasSubst where
-    pub to_mv_power_series {ℓ κ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {f : R ⟦X⟧}
-        (hf : PowerSeries.constant_coeff· f ≡ 𝟘)
-        → HasSubst λ (x : σ). ⟦ PowerSeries.to_mv_power_series {R = R} x ⟧ f
-    unfolding PowerSeries.to_mv_power_series PowerSeries.constant_coeff Set Set.Finiteᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_mv_power_series hf = record {
-      const_coeff' = λ _. of_eq-true (simp (constant_coeff-rename, hf, the IsNilpotent.zeroᵖ));
-      coeff_zero' = λ d. Set.Finite.subset (enc (Finite.of_fintype (↥ d.support))) (
-          dec (
-            Set.Subset.fold λ _. Contrapose.contrapose₁ (dec (
-                simp (Finsupp.mem-support_iffᵖ, not-notᵖ)
-                  (in_all
-                    λ hd. in_eq (PowerSeries.to_mv_power_series-coeff-eq-zero (dec hd) hf))))));
-    }
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      ⦃uR : UniformSpace R⦄ where
+    mod _ {μ} {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃uS : UniformSpace S⦄
+        (φ : R →+* S) where
+      -- Evaluation of a multivariate power series at `f` at a point `a : σ → S`.
+      --
+      -- It coincides with the evaluation of `f` as a polynomial if `f` is the image of a polynomial
+      -- under the canonical map. Otherwise, it is only relevant if `φ` is continuous and
+      -- `HasEval a`.
+      unfoldable pub eval₂ : (σ → S) → (f : MvPowerSeries σ R) → S
+      eval₂ g f =
+          diteᶜ (∃ᵖ λ (p : MvPolynomial σ R). MvPolynomial.to_mv_power_series p ≡ᵖ f)
+            (λ H. MvPolynomial.eval₂ φ g (Exists.choose H))
+            λ _.
+              IsDenseInducing.extend MvPolynomial.to_mv_power_series-IsDenseInducing
+                (MvPolynomial.eval₂ φ g) f
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {τ : Type μ} ⦃cτ : Coded τ⦄
-      ⦃sR : CommSemiring R⦄ (f : σ → τ) ⦃tcf : TendstoCofinite f⦄ (a : σ) where
-    pub rename-comp-to_mv_power_series :
-        AlgHom.comp (rename f) (PowerSeries.to_mv_power_series {R = R} a)
-        ≡ PowerSeries.to_mv_power_series (f a)
-    unfolding AlgHom.comp DFunLike.coe PowerSeries.to_mv_power_series RingHomClass.to_ring_hom
-    rename-comp-to_mv_power_series =
-        AlgHom.ext
-          (rename-rename (λ _. a) f ⦃tcf = Filter.tendsto_cofinite_of_finite _⦄ ⦃tcg = tcf⦄)
+      pub eval₂-coe : (a : σ → S) (f : MvPolynomial σ R)
+          → eval₂ a (MvPolynomial.to_mv_power_series f) ≡ MvPolynomial.eval₂ φ a f
+      unfolding eval₂
+      eval₂-coe a f = rw (dite-eq_left (in_ex f (in_eq refl))) (
+          ap (MvPolynomial.eval₂ φ a) (
+            MvPolynomial.coe_inj.0 (out_eq (
+              Exists.choose_spec
+                {p = λ p. MvPolynomial.to_mv_power_series p ≡ᵖ MvPolynomial.to_mv_power_series f}
+                (in_exists (∣ (f, in_eq refl) ∣₁))))))
 
-    pub rename-to_mv_power_series : (p : R ⟦X⟧)
-        → ⟦ rename {R = R} f ⟧ (⟦ PowerSeries.to_mv_power_series {R = R} a ⟧ p)
-          ≡ ⟦ PowerSeries.to_mv_power_series {R = R} (f a) ⟧ p
-    unfolding AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-    rename-to_mv_power_series p = ap (λ g. ⟦ g ⟧ p) rename-comp-to_mv_power_series
+      pub eval₂-C : (a : σ → S) (r : R) → eval₂ a (C· r) ≡ ⟦ φ ⟧ r
+      eval₂-C a r =
+          rw (← MvPolynomial.coe-C r, Up.Evaluation.MvPowerSeries.eval₂-coe, MvPolynomial.eval₂-C)
+
+      pub eval₂-X : (a : σ → S) (s : σ) → eval₂ a (X s) ≡ a s
+      eval₂-X a s =
+          rw (← MvPolynomial.coe-X s, Up.Evaluation.MvPowerSeries.eval₂-coe, MvPolynomial.eval₂-X)
+
+    pub eval₂_hom-coe-IsUniformInducing {μ} :
+        IsUniformInducing ⟦ MvPolynomial.coe_to_mv_power_series-ring_hom {σ = σ} {R = R} ⟧
+    unfolding DFunLike.coe MvPolynomial.coe_to_mv_power_series-ring_hom
+    eval₂_hom-coe-IsUniformInducing = MvPolynomial.to_mv_power_series-IsUniformInducing
+
+    pub eval₂_hom-coe-DenseRange {μ} :
+        DenseRange ⟦ MvPolynomial.coe_to_mv_power_series-ring_hom {σ = σ} {R = R} ⟧
+    unfolding DFunLike.coe MvPolynomial.coe_to_mv_power_series-ring_hom
+    eval₂_hom-coe-DenseRange = WithPiTopology.DenseRange-to_mv_power_series
+
+    mod _ {μ} {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃uS : UniformSpace S⦄
+        ⦃tsR : IsTopologicalSemiring R⦄ ⦃uagR : IsUniformAddGroup R⦄ ⦃uagS : IsUniformAddGroup S⦄
+        ⦃cplS : CompleteSpace S⦄ ⦃t2S : T2Space S⦄ ⦃trS : IsTopologicalRing S⦄
+        ⦃ltS : IsLinearTopology S S⦄ {φ : R →+* S} {a : σ → S} (hφ : Continuous ⟦ φ ⟧)
+        (ha : HasEval a) where
+      -- Evaluation of power series at adequate elements, as a `RingHom`
+      unfoldable pub eval₂_hom : MvPowerSeries σ R →+* S
+      eval₂_hom =
+          IsDenseInducing.extend_ring_hom (eval₂_hom-coe-IsUniformInducing {μ})
+            (eval₂_hom-coe-DenseRange {μ}) (MvPolynomial.to_mv_power_series-UniformContinuous hφ ha)
+
+      pub eval₂_hom-eq-extend : (f : MvPowerSeries σ R)
+          → ⟦ eval₂_hom ⟧ f
+            ≡ IsDenseInducing.extend MvPolynomial.to_mv_power_series-IsDenseInducing
+                (MvPolynomial.eval₂ φ a)
+                f
+      unfolding DFunLike.coe Filter.comap Filter.map Finset.sum Finsupp.sum
+          IsDenseInducing.extend_ring_hom MvPolynomial.coe_to_mv_power_series-ring_hom
+          MvPolynomial.eval₂_hom MvPolynomial.to_mv_power_series eval₂_hom nhds ◌≤ᵖ◌
+      eval₂_hom-eq-extend f = refl
+
+      pub coe-eval₂_hom : ⟦ eval₂_hom ⟧ ≡ eval₂ φ a
+      unfolding DFunLike.coe IsDenseInducing.extend_ring_hom
+          MvPolynomial.coe_to_mv_power_series-ring_hom MvPolynomial.eval₂_hom eval₂ eval₂_hom
+      coe-eval₂_hom = fun_ext λ f.
+          by_em (∃ λ (p : MvPolynomial σ R). MvPolynomial.to_mv_power_series p ≡ f)
+            (λ h. dec (
+              obtain h λ p e. in_eq (
+                subst (λ g. ⟦ eval₂_hom ⟧ g ≡ eval₂ φ a g) e
+                  (IsDenseInducing.extend-eq MvPolynomial.to_mv_power_series-IsDenseInducing
+                      (UniformContinuous.continuous
+                        (MvPolynomial.to_mv_power_series-UniformContinuous hφ ha))
+                      p
+                    ∙ sym (eval₂-coe φ a p)))))
+            λ h. sym (
+              dite-eq_right (λ y. h (dec y)) {t = λ x. MvPolynomial.eval₂ φ a (Exists.choose x)}
+                {e = λ _.
+                  IsDenseInducing.extend MvPolynomial.to_mv_power_series-IsDenseInducing
+                    (MvPolynomial.eval₂ φ a) f})
+
+      pub UniformContinuous-eval₂ : UniformContinuous (eval₂ φ a)
+      unfolding DFunLike.coe IsDenseInducing.extend_ring_hom
+          MvPolynomial.coe_to_mv_power_series-ring_hom eval₂_hom
+      UniformContinuous-eval₂ = rw (← Up.Evaluation.MvPowerSeries.coe-eval₂_hom hφ ha) (
+          UniformContinuous.uniformly_extend MvPolynomial.to_mv_power_series-IsUniformInducing
+            WithPiTopology.DenseRange-to_mv_power_series
+            (MvPolynomial.to_mv_power_series-UniformContinuous hφ ha))
+
+      pub Continuous-eval₂ : Continuous (eval₂ φ a)
+      Continuous-eval₂ = UniformContinuous.continuous UniformContinuous-eval₂
+
+      pub HasSum-eval₂ : (f : MvPowerSeries σ R)
+          → HasSumᵘ
+              (λ (d : σ →₀ ℕ). ⟦ φ ⟧ (coeff· d f) * Finsupp.prod d λ s e. a s ^ e)
+              (eval₂ φ a f)
+      HasSum-eval₂ f =
+          subst (HasSumᵘ λ (d : σ →₀ ℕ). ⟦ φ ⟧ (coeff· d f) * Finsupp.prod d λ s e. a s ^ e)
+            (fun_ext⁻ coe-eval₂_hom f)
+            (subst (λ g. HasSumᵘ g (⟦ eval₂_hom ⟧ f))
+              (fun_ext λ d.
+                fun_ext⁻ coe-eval₂_hom (monomial· d (coeff· d f))
+                ∙ ap (eval₂ φ a) (sym (MvPolynomial.coe-monomial d (coeff· d f)))
+                ∙ eval₂-coe φ a _
+                ∙ MvPolynomial.eval₂-monomial φ a)
+              (HasSum.map (WithPiTopology.HasSum-of_monomials_self f) eval₂_hom
+                (subst Continuous (sym coe-eval₂_hom) Continuous-eval₂)))
+
+      pub eval₂-eq-tsum : (f : MvPowerSeries σ R)
+          → eval₂ φ a f ≡ ∑' λ (d : σ →₀ ℕ). ⟦ φ ⟧ (coeff· d f) * Finsupp.prod d λ s e. a s ^ e
+      eval₂-eq-tsum f = sym (HasSum.tsum-eq (HasSum-eval₂ f))
+
+      pub eval₂_unique :
+          {ε : MvPowerSeries σ R → S} (hε : Continuous ε)
+          (h : (p : MvPolynomial σ R)
+            → ε (MvPolynomial.to_mv_power_series p) ≡ MvPolynomial.eval₂ φ a p)
+          → ε ≡ eval₂ φ a
+      eval₂_unique hε h =
+          sym (IsDenseInducing.extend_unique MvPolynomial.to_mv_power_series-IsDenseInducing h hε)
+          ∙ fun_ext λ f. sym (eval₂_hom-eq-extend f) ∙ fun_ext⁻ coe-eval₂_hom f
+
+    mod _ {μ} {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃uS : UniformSpace S⦄
+        ⦃tsR : IsTopologicalSemiring R⦄ ⦃uagR : IsUniformAddGroup R⦄ ⦃uagS : IsUniformAddGroup S⦄
+        ⦃cplS : CompleteSpace S⦄ ⦃t2S : T2Space S⦄ ⦃trS : IsTopologicalRing S⦄
+        ⦃ltS : IsLinearTopology S S⦄ where
+      pub comp-eval₂ {ν} :
+          {φ : R →+* S} {a : σ → S} (hφ : Continuous ⟦ φ ⟧) (ha : HasEval a) {T : Type ν}
+          ⦃cT : Coded T⦄ ⦃uT : UniformSpace T⦄ ⦃cplT : CompleteSpace T⦄ ⦃t2T : T2Space T⦄
+          ⦃rT : CommRing T⦄ ⦃trT : IsTopologicalRing T⦄ ⦃ltT : IsLinearTopology T T⦄
+          ⦃uagT : IsUniformAddGroup T⦄ {ε : S →+* T} (hε : Continuous ⟦ ε ⟧)
+          → ⟦ ε ⟧ ∘ eval₂ φ a ≡ eval₂ (RingHom.comp ε φ) (⟦ ε ⟧ ∘ a)
+      comp-eval₂ {φ} {a} hφ ha {ε} hε =
+          eval₂_unique
+            (subst Continuous (fun_ext λ w. sym (RingHom.comp_apply ε φ w)) (Continuous.comp hε hφ))
+            (HasEval.map hε ha) (Continuous.comp hε (Continuous-eval₂ hφ ha))
+            λ p.
+              ap ⟦ ε ⟧ (eval₂-coe φ a p ∙ sym (fun_ext⁻ (MvPolynomial.coe-eval₂_hom φ a) p))
+              ∙ sym (RingHom.comp_apply ε (MvPolynomial.eval₂_hom φ a) p)
+              ∙ ap (λ k. ⟦ k ⟧ p) (MvPolynomial.comp-eval₂_hom φ a ε)
+              ∙ fun_ext⁻ (MvPolynomial.coe-eval₂_hom (RingHom.comp ε φ) λ i. ⟦ ε ⟧ (a i)) p
+
+      -- Evaluation of power series at adequate elements, as an `AlgHom`
+      unfoldable pub aeval :
+          ⦃algRS : Algebra R S⦄ ⦃csmRS : ContinuousSMul R S⦄ {a : σ → S} (ha : HasEval a)
+          → MvPowerSeries σ R →ₐ⟨ R ⟩ S
+      aeval ha =
+          let x : MvPowerSeries σ R →+* S = eval₂_hom (Continuous.algebra_map R S) ha in
+          record {
+            to_ring_hom = x;
+            commutes'' = in_all λ _.
+                simp (RingHom.to_monoid_hom-eq-coe {α = MvPowerSeries σ R} {β = S} _) (
+                  rw (← c-eq-algebra_map {σ = σ} {R = R},
+                      coe-eval₂_hom (Continuous.algebra_map R S) ha, eval₂-C)
+                    in_refl);
+          }
+
+      pub coe-aeval :
+          ⦃algRS : Algebra R S⦄ ⦃csmRS : ContinuousSMul R S⦄ {a : σ → S} (ha : HasEval a)
+          → ⟦ aeval ha ⟧ ≡ eval₂ (algebra_map R S) a
+      unfolding DFunLike.coe aeval eval₂
+      coe-aeval ha = coe-eval₂_hom (Continuous.algebra_map R S) ha
+
+    mod _ {μ} {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃uS : UniformSpace S⦄
+        ⦃tsR : IsTopologicalSemiring R⦄ ⦃uagR : IsUniformAddGroup R⦄ ⦃uagS : IsUniformAddGroup S⦄
+        ⦃cplS : CompleteSpace S⦄ ⦃t2S : T2Space S⦄ ⦃trS : IsTopologicalRing S⦄
+        ⦃ltS : IsLinearTopology S S⦄ ⦃algRS : Algebra R S⦄ ⦃csmRS : ContinuousSMul R S⦄ where
+      pub Continuous-aeval : {a : σ → S} (ha : HasEval a) → Continuous ⟦ aeval ha ⟧
+      Continuous-aeval ha = rw (coe-aeval ha) (Continuous-eval₂ (Continuous.algebra_map R S) ha)
+
+      pub aeval-coe : {a : σ → S} (ha : HasEval a) (p : MvPolynomial σ R)
+          → ⟦ aeval ha ⟧ (MvPolynomial.to_mv_power_series p) ≡ MvPolynomial.aeval· a p
+      aeval-coe {a} ha p =
+          fun_ext⁻ (coe-aeval ha) (MvPolynomial.to_mv_power_series p)
+          ∙ eval₂-coe _ a p
+          ∙ sym (MvPolynomial.aeval_def a p)
+
+      pub aeval_unique : {ε : MvPowerSeries σ R →ₐ⟨ R ⟩ S} (hε : Continuous ⟦ ε ⟧)
+          → aeval {a = λ s. ⟦ ε.to_ring_hom ⟧ (X s)}
+              (unfold DFunLike.coe in HasEval.map {φ = ε.to_ring_hom} hε HasEval.X)
+            ≡ ε
+      unfolding AlgHom.comp MvPolynomial.coe_to_mv_power_series-alg_hom
+          MvPolynomial.coe_to_mv_power_series-ring_hom map RingHomClass.to_ring_hom
+      aeval_unique {ε} hε = DFunLike.ext' {α = MvPowerSeries σ R} {β = λ _. S} (
+          rw (coe-aeval (HasEval.map {φ = ε.to_ring_hom} hε HasEval.X)) (
+            sym (
+              eval₂_unique (Continuous.algebra_map R S)
+                (HasEval.map {φ = ε.to_ring_hom} hε HasEval.X) hε
+                λ p.
+                  let ε' = AlgHom.comp ⦃sB = _⦄ ε (MvPolynomial.coe_to_mv_power_series-alg_hom R) in
+                  ap ⟦ ε' ⟧ (sym (MvPolynomial.aeval-X_left_apply p))
+                  ∙ MvPolynomial.comp-aeval_apply _ ε' p
+                  ∙ MvPolynomial.aeval_def _ p
+                  ∙ ap (λ f. MvPolynomial.eval₂ (algebra_map R S) f p)
+                      (fun_ext λ s. ap ⟦ ε ⟧ (MvPolynomial.coe-X s)))))
+
+      pub HasSum-aeval : {a : σ → S} (ha : HasEval a) (f : MvPowerSeries σ R)
+          → HasSumᵘ (λ (d : σ →₀ ℕ). coeff· d f • Finsupp.prod d λ s e. a s ^ e) (⟦ aeval ha ⟧ f)
+      HasSum-aeval {a} ha f =
+          subst (HasSumᵘ λ (d : σ →₀ ℕ). coeff· d f • Finsupp.prod d λ s e. a s ^ e)
+            (sym (fun_ext⁻ (coe-aeval ha) f))
+            (subst (λ g. HasSumᵘ g (eval₂ (algebra_map R S) a f))
+              (fun_ext λ d.
+                sym (smul-eq-mul _ _)
+                ∙ algebra_map_smul S (coeff· d f) (Finsupp.prod d λ s e. a s ^ e))
+              (HasSum-eval₂ (Continuous.algebra_map R S) ha f))
+
+      pub aeval-eq-sum : {a : σ → S} (ha : HasEval a) (f : MvPowerSeries σ R)
+          → ⟦ aeval ha ⟧ f ≡ ∑' λ (d : σ →₀ ℕ). coeff· d f • Finsupp.prod d λ s e. a s ^ e
+      aeval-eq-sum ha f = sym (HasSum.tsum-eq (HasSum-aeval ha f))
+
+      pub comp-aeval {ν} :
+          {a : σ → S} (ha : HasEval a) {T : Type ν} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄
+          ⦃uT : UniformSpace T⦄ ⦃uagT : IsUniformAddGroup T⦄ ⦃trT : IsTopologicalRing T⦄
+          ⦃ltT : IsLinearTopology T T⦄ ⦃t2T : T2Space T⦄ ⦃algRT : Algebra R T⦄
+          ⦃csmRT : ContinuousSMul R T⦄ ⦃cplT : CompleteSpace T⦄ {ε : S →ₐ⟨ R ⟩ T}
+          (hε : Continuous ⟦ ε ⟧)
+          → AlgHom.comp ε (aeval ha)
+            ≡ aeval {a = λ s. ⟦ ε.to_ring_hom ⟧ (a s)}
+                unfold DFunLike.coe in HasEval.map {φ = ε.to_ring_hom} hε ha
+      unfolding AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
+      comp-aeval ha {T} {ε} hε = DFunLike.ext' {α = MvPowerSeries σ R} {β = λ _. T} (
+          rw (coe-aeval (HasEval.map {φ = ε.to_ring_hom} hε ha),
+              ← AlgHom.comp-algebra_map_of_tower R ε)
+            (rw (coe-aeval ha)
+              (comp-eval₂ (Continuous.algebra_map R S) ha {ε = RingHomClass.to_ring_hom ε} hε)))
 
 -- ── rulesets
-pub ruleset simps = (MvPowerSeries.trunc_total_alg_hom_apply,
-    MvPowerSeries.option_equiv_left-X-none, MvPowerSeries.fin_succ_equiv-C,
-    MvPowerSeries.to_adic_completion_alg_equiv_apply, MvPowerSeries.option_equiv_left-C,
-    MvPowerSeries.option_equiv_left-X-some, PowerSeries.to_mv_power_series-X,
-    MvPowerSeries.is_empty_equiv_apply, MvPowerSeries.rename-comp-to_mv_power_series,
-    MvPowerSeries.rename-to_mv_power_series, MvPowerSeries.fin_succ_equiv-X-zero,
-    PowerSeries.to_mv_power_series-C, MvPowerSeries.to_adic_completion_alg_equiv_symm_apply,
-    MvPowerSeries.fin_succ_equiv-X-succ, MvPowerSeries.is_empty_equiv_symm_apply)
+pub ruleset simps = (MvPowerSeries.eval₂-coe, MvPowerSeries.eval₂-C, MvPowerSeries.aeval-coe,
+    MvPowerSeries.coe-has_eval_ideal, MvPowerSeries.eval₂-X)

@@ -1,8 +1,12 @@
--- expect: reject [InvalidSignature] Wrap
+-- expect: reject [NotASignature] Bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A field's type must fit the sort's universe (docs/kernel/signatures.md; the core twin is
--- fixtures/reject/signatures/UniverseTooSmall.core.antt). The elaborator leaves universe levels of
--- fields to the kernel, whose kind comes back through the front door.
-data Wrap : Type 0 where
-  wrap : Type 0 → Wrap
+-- What varies between constructors is an INDEX (after the colon), not a parameter: a
+-- constructor must land in the type applied to the parameter variables exactly as declared
+-- (docs/kernel/signatures.md, uniform parameters).
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data Bad (A : Type 0) : Type 0 where
+  mk : Bad ℕ

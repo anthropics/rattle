@@ -2,186 +2,257 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.Xsave.Fields
-public import X86.Insn.ReadWrite
-public import X86.Sem.Progress
+public import X86.Msr.CetMsr
+public import X86.Msr.MiscMsr
+public import X86.Msr.UintrMsr
+public import X86.Msr.XsaveOffsets
 
-/-! Access to a save area. Its fields may be accessed in any order, and a fault may leave the work
-half done. SDM 1 13.13. -/
+/-! The contents of a save area: each component is a list of fields, about one per register. Unused
+bytes inside a field are stored as zero. SDM 1 13.5, APM 2 11.5.10. -/
 
 @[expose] public section
-namespace X86.Insn
+namespace X86
+
+/-- The bits of MXCSR that may be set. -/
+def CpuModel.mxcsrMask (c : CpuModel) : Bits 32 :=
+  if c.has .misalignedSse then 0x2FFFF#32 else 0xFFFF#32
+
+/-- An x87 selector as it is saved. -/
+def CpuModel.savedSelector (c : CpuModel) (s : Bits 16) : Bits 16 :=
+  if c.has .x87NoSelectors then 0#16 else s
+
+namespace Insn
 open Sem
-variable {α : Type}
 
-/-- The list without some of the elements that are `optional`. -/
-def dropAny (optional : α → Bool) : List α → Sem (List α)
-  | [] => pure []
-  | x :: rest => do
-    let kept ← dropAny optional rest
-    let keep ← if optional x then anyBool else pure true
-    pure (if keep then x :: kept else kept)
+abbrev RegUpdate := Regs → Regs
 
-/-- The check of the start may pass code that cannot be read. -/
-def requireAreaAligned (a : Address) (alignment : Nat) : Sem Unit := do
-  whenShown (if alignment == 16 then .legacyAreaStartChecked else .areaStartChecked) do
-    let hidden := a.seg == .cs && !(← regs).cs.readable && !(← regs).in64BitMode
-    let start ← linearPart a 0 1 (if hidden then .execute else .read)
-    maybe (void (linearPart a 0 4 .read))
-    checkAlignment start 4
-  match ← attempt (requireAligned a alignment) with
-  | .inr _ => when (alignment == 64) (checkAlignedWrap a)
-  | .inl e => do
-    whenShownIf .areaAlignmentChecked (checksAlignment (← regs)) alignmentFault
-    raise e
-
-/-- Check the bytes from `first` to `last`, all in one page. A fault may report any of them. -/
-def touchPage (a : Address) (kind : AccessKind) (first last : Nat) : Sem Unit := do
-  match ← attempt (locateRun a first 1 kind) with
-  | .inr _ => pure ()
-  | .inl e => do
-    let line ← anyBits 6
-    let byte ← anyBits 6
-    void (locateRun a (max first (last - Bits.toNat (line ++ byte))) 1 kind)
-    raise e
-
-/-- Any of the first `size` bytes may be checked, whether or not it is used. None must be. -/
-def touchRun (a : Address) (kind : AccessKind) (size : Nat) : Sem Unit := do
-  when (!(← regs).in64BitMode) (maybe (void (linearPart a 0 size kind)))
-  let before := (← linearStart a).toNat % pageBytes
-  let pages := List.range ((before + size - 1) / pageBytes + 1)
-  void (parAll (pages.map fun p => maybe do
-    touchPage a kind (p * pageBytes - before) (min size ((p + 1) * pageBytes - before) - 1)))
-
-/-- Bytes past the end of the address range may also be checked where they wrap to. -/
-def touchArea (a : Address) (kind : AccessKind) (size : Nat) : Sem Unit := do
-  let wrapped ← overhang a size
-  if wrapped == 0 then touchRun a kind size
-  else void (par (touchRun (a.plus (size - wrapped)) kind wrapped) (touchRun a kind size))
-
-/-- The `usual` parts may be checked first, in order. -/
-def touchSmallArea (a : Address) (kind : AccessKind) (size : Nat) (usual : List (Nat × Nat)) :
-    Sem Unit := do
-  let ends := Sem.forM (fun part => void (locatePart a part.1 part.2 kind)) usual
-  if (← overhang a size) == 0 then whenShown .areaEndsChecked ends
-  else unlessShown .areaChecksFree ends
-  whenShown .areaChecksFree (touchArea a kind size)
-
-/-- The bytes at the vendor's list of offsets are checked in turn, four at the start and `width`
-elsewhere. Under `doubt` any of the first `size` may be checked. -/
-def probeArea (doubt : Choice) (a : Address) (kind : AccessKind) (size width : Nat)
-    (upwards downwards : List Nat) : Sem Unit := do
-  if ← shows doubt then touchArea a kind size else do
-    Sem.forM (fun k => void (locatePart a k (if k == 0 then 4 else width) kind))
-      (if ← usually doubt (← quirk .areaProbedUpwards) then upwards else downwards)
-
-/-- A field just past the end of the address range does not wrap if it is accessed together with
-the one before. No access crosses a multiple of 64 bytes. -/
-def locateField (a : Address) (offset bytes : Nat) (kind : AccessKind) : Sem Loc := do
-  let past ← overhang a (offset + 1)
-  let joined ← showsIf .areaFieldsJoined (past != 0 && past ≤ᵇ min 32 (offset % 64))
-  locateWrapping (!joined) a offset bytes kind
-
-/-- A fault may report a later byte. -/
-def loadPart (a : Address) (offset bytes : Nat) : Sem (Bits 512) := do
-  loadAs .bytewise 512 (← beforeFault (locateField a offset bytes .read)
-    (maybe do void (locateRun a (offset + (← anyUpTo (bytes - 1))) 1 .read)))
-
-/-- A value of `bytes` is one access or two, each given by its first byte and its length. Without
-`tearUnpromised` only a 10-byte value is two. -/
-def valueParts (bytes : Nat) : Sem (List (Nat × Nat)) := do
-  let k ← if ← shows .tearUnpromised then anyUpTo (bytes - 1)
-    else pure (if bytes == 10 then 8 else 0)
-  pure (if k == 0 then [(0, bytes)] else [(0, k), (k, bytes - k)])
-
-/-- A write to part of an area. -/
-structure AreaWrite where
+structure XsaveField where
   (offset bytes : Nat)
-  perform : Loc → Sem Unit
+  /-- Bytes above this many are reserved. -/
+  used : Nat
+  get : Regs → Bits 512
+  /-- The effect of restoring a value, which may be refused. -/
+  parse : Bits 512 → Sem RegUpdate
 
-def valueWrites (offset bytes : Nat) (v : Bits 512) : Sem (List AreaWrite) := do
-  pure ((← valueParts bytes).map fun p =>
-    ⟨offset + p.1, p.2, fun loc => storeAs .bytewise .plain loc (v >>> (8 * p.1))⟩)
+inductive XsaveComponent
+  | x87 | sse | avx | bndregs | bndcsr | opmask | zmmHi256 | hi16Zmm | pt | pkru | pasid
+  | cetU | cetS | hdc | uintr | lbr | hwp | tilecfg | tiledata | apx
+  deriving DecidableEq
 
-def XsaveField.writes (r : Regs) (paddingFree : Bool) (c : XsaveField) : Sem (List AreaWrite) :=
-  if paddingFree && c.used <ᵇ c.bytes then do
-    valueWrites c.offset (← anyOf c.used [c.bytes]) ((c.get r).splice (8 * c.used) (← anyBits 48))
-  else valueWrites c.offset c.bytes (c.get r)
+/-- How one instruction sees a save area. -/
+structure XsaveView where
+  cpu : CpuModel
+  mode : Mode
+  pointers : Size32Up
+  format : XsaveFormat
 
-def fieldWrites (r : Regs) (fields : List XsaveField) : Sem (List AreaWrite) := do
-  let paddingFree ← shows .savePaddingFree
-  pure (← Sem.mapM (XsaveField.writes r paddingFree) fields).flatten
+def parseMxcsr (x : Bits 32) : Sem RegUpdate := do
+  gpIf (x &&& ~~~(← cpu).mxcsrMask != 0#32)
+  pure fun r => { r with mxcsr := .ofBits x }
 
-def AreaWrite.locate (a : Address) (w : AreaWrite) : Sem Loc :=
-  locateField a w.offset w.bytes .write
+/-- R16 to R31. -/
+def extendedGpr (i : Nat) : Gpr := Gpr.ofNumber (16 + i)
 
-/-- A fault may leave the first bytes written, or report a later one. -/
-def AreaWrite.run (a : Address) (w : AreaWrite) : Sem Unit := do
-  w.perform (← beforeFault (w.locate a) do
-    let first := { w with bytes := ← anyUpTo (w.bytes - 1) }
-    maybe (void (locateRun a (w.offset + first.bytes) 1 .write))
-    when (first.bytes != 0) do w.perform (← first.locate a))
+namespace XsaveField
+variable {n : Nat}
 
-/-- Either each write is checked just before it is made, or all are checked first. -/
-def writeArea (order : Choice) (a : Address) (writes : List AreaWrite) : Sem Unit := do
-  if ← shows .partialStoreOnFault then do
-    void (parAllUnder order (writes.map fun w => w.run a))
-  else do
-    let locs ← Sem.mapM (AreaWrite.locate a) writes
-    void (parAllUnder order ((writes.zip locs).map fun x => x.1.perform x.2))
+def plain (offset bytes : Nat) (get : Regs → Bits n) (set : Bits n → RegUpdate) : XsaveField :=
+  ⟨offset, bytes, bytes, fun r => (get r).zext 512, fun x => pure (set (x.zext n))⟩
 
-def areaView (pointers : Size32Up) (format : XsaveFormat) : Sem XsaveView := do
-  pure ⟨← cpu, (← regs).mode, pointers, format⟩
+def ofX87 (offset bytes used : Nat) (get : X87 → Bits n) (set : Bits n → X87 → X87) : XsaveField :=
+  { plain offset bytes (fun r => get r.x87) fun x r => { r with x87 := set x r.x87 } with
+    used := used }
 
-/-- The registers as they are saved. Disabled tile data appears initial. On AMD, so do the
-pointers and opcode of the last x87 instruction, unless an exception is pending. -/
-def savedRegs : Sem Regs := do
-  let r ← regs
-  let tiles :=
-    if Bits.subsetOf tileDataOnly r.xfd then .withConfig .initial r.tiles.config else r.tiles
-  let blank :=
-    { r.x87 with lastOpcode := 0#11, lastIp := 0#64, lastData := 0#64, lastCs := 0#16
-                 lastDs := 0#16 }
-  let hidden := (← quirk .x87PointersNeedException) && !r.x87.pending
-  let cut ← showsIf .dataPointerCut (r.x87.lastData &&& high32 != 0#64)
-  let shown := if cut then { r.x87 with lastData := r.x87.lastData &&& ~~~high32 } else r.x87
-  pure { r with x87 := if hidden then blank else shown, tiles := tiles }
+def x87Words : XsaveField :=
+  ofX87 0 6 5 (fun f => f.shortTags ++ f.statusWord ++ f.control.toBits) fun x f =>
+    { f.withShortTags (x.lane 8 4) with
+      control := X87Control.ofBits (x.lane 16 0), status := X87Status.ofBits (x.lane 16 1) }
 
-/-- The mask stored after MXCSR is not read. -/
-def XsaveField.load (a : Address) (c : XsaveField) : Sem RegUpdate := do
-  let bytes := if c.offset == mxcsrStart && c.bytes == 8 then 4 else c.bytes
-  let values ← parAll ((← valueParts bytes).map fun p => do
-    pure ((← loadPart a (c.offset + p.1) p.2) <<< (8 * p.1)))
-  c.parse (values.foldl (· ||| ·) 0#512)
+/-- The width of an address (SDM 3A 4.5.3), which may be 57 bits even if that is not reported. -/
+def addressBits : Sem Nat := do
+  pure (if (← cpu).has .la57 || (← shows .pointersWide) then 57 else 48)
 
-def loadedFrom (a : Address) (fields : List XsaveField) : List (XsaveField × Sem RegUpdate) :=
-  fields.map fun c => (c, c.load a)
+def dataPointerBits : Sem Nat := do if ← quirk .dataPointerKeptWhole then pure 64 else addressBits
 
-def XsaveField.reset (c : XsaveField) : Sem RegUpdate := do c.parse (c.get (← regs).xsaveInitial)
+/-- An offset with its selector, or a 64-bit offset alone, of which a restore sign-extends the low
+`kept` bits. On AMD it may clear the selector or keep all 64 bits. SDM 1 8.1.8, 3A 4.5.3. -/
+def pointer (a : XsaveView) (offset : Nat) (kept : Sem Nat)
+    (address : X87 → Bits 64) (selector : X87 → Bits 16)
+    (set : Bits 64 → Bits 16 → X87 → X87) : XsaveField :=
+  match a.pointers with
+  | .b32 =>
+    let shown := fun f => a.cpu.savedSelector (selector f)
+    ⟨offset, 8, 6, fun r => Bits.zext 512 (shown r.x87 ++ (address r.x87).zext 32), fun x => do
+      let dropped ← showsIf .restoreClearsSelectors (a.mode.is64Bit && x.slice 32 16 != 0#16)
+      let s := if dropped then 0#16 else x.slice 32 16
+      pure fun r => { r with x87 := set ((x.slice 0 32).zext 64) s r.x87 }⟩
+  | .b64 =>
+    ⟨offset, 8, 8, fun r => (address r.x87).zext 512, fun x => do
+      let width ← kept
+      let cut := (x.zext width).sext 64
+      let whole ← showsIf .restoreKeepsPointers (cut != x.zext 64)
+      pure fun r => { r with x87 := set (if whole then x.zext 64 else cut) 0#16 r.x87 }⟩
 
-def stopNotifications : Sem Unit :=
-  persist fun r => { r with uintr.uinv := 0#8 }
+def x87Last (a : XsaveView) : List XsaveField :=
+  [ofX87 6 2 2 (·.lastOpcode) fun x f => { f with lastOpcode := x },
+   pointer a 8 addressBits (·.lastIp) (·.lastCs) fun p s f =>
+     { f with lastIp := p, lastCs := s },
+   pointer a 16 dataPointerBits (·.lastData) (·.lastDs) fun p s f =>
+     { f with lastData := p, lastDs := s }]
 
-/-- After a fault each field may hold its old or new value, or with `tiles` or `faultResetsFields`
-its initial one, but PKRU is kept. Notifications stay off; if on, their component changes only where
-a source was accepted. `probe` runs beside the loads, and its fault changes nothing. -/
-def restoreFields (tiles : Bool) (probe : Sem Unit) (sources : List (XsaveField × Sem RegUpdate)) :
-    Sem Unit := do
-  let results := (← par probe (parAll (sources.map fun s => attempt s.2))).2
-  let updates := results.filterMap Sum.getRight?
-  match results.filterMap Sum.getLeft? with
-  | [] => Sem.forM modifyRegs updates
-  | first :: rest => do
-    let e ← anyOf first rest
-    let start ← regs
-    let notifying := start.uintr.uinv != 0#8
-    when (tiles || (← shows .faultResetsFields)) do
-      Sem.forM modifyRegs (← Sem.mapM (·.1.reset) (← dropAny (fun _ => true) sources))
-    when notifying (setUintr fun _ => start.uintr)
-    Sem.forM modifyRegs (← dropAny (fun _ => true) updates)
-    modifyRegs fun r => { r with pkru := start.pkru }
-    when (!notifying) stopNotifications
-    commitProgress
-    raise e
+def stack (i : Nat) : XsaveField :=
+  ofX87 (32 + 16 * i) 16 10 (·.st ⟨Bits.ofNat 3 i⟩) fun x f =>
+    { f with reg := f.reg.set (f.physical ⟨Bits.ofNat 3 i⟩) x }
 
-end X86.Insn
+def mxcsr (c : CpuModel) : XsaveField :=
+  ⟨mxcsrStart, 8, 8, fun r => Bits.zext 512 (c.mxcsrMask ++ r.mxcsr.toBits),
+    fun x => parseMxcsr (x.zext 32)⟩
+
+/-- The `len` bits from bit `lo` of `count` registers, starting with register `first`. -/
+def vectors (start first count lo len : Nat) : List XsaveField :=
+  (List.range count).map fun i =>
+    let v := Bits.ofNat 5 (first + i)
+    plain (start + i * (len / 8)) (len / 8) (fun r => (r.vec.get v).slice lo len) fun x r =>
+      { r with vec := r.vec.set v ((r.vec.get v).splice lo x) }
+
+/-- Registers the model does not hold. Restoring a value that is not `modelled` is stuck. -/
+def absent (bytes : Nat) (modelled : Bits 512 → Bool) : XsaveField :=
+  ⟨0, bytes, bytes, fun _ => 0#512, fun x => do
+    stuckUnless (modelled x)
+    pure fun r => r⟩
+
+def mask (i : Nat) : XsaveField :=
+  plain (8 * i) 8 (fun r => r.mask.get ⟨Bits.ofNat 3 i⟩) fun x r =>
+    { r with mask := r.mask.set ⟨Bits.ofNat 3 i⟩ x }
+
+/-- Refuses what a write to the MSR refuses. -/
+def ofMsr (offset : Nat) (admit : CpuModel → Bits 64 → Sem Unit) (get : Regs → Bits 64)
+    (set : Bits 64 → RegUpdate) : XsaveField :=
+  ⟨offset, 8, 8, fun r => (get r).zext 512, fun x => do
+    admit (← cpu) (x.zext 64)
+    pure (set (x.zext 64))⟩
+
+def ofCet (offset : Nat) (reg : CetMsr) : XsaveField :=
+  ofMsr offset (fun c x => reg.admit c x) (reg.read ·.cet) fun x r =>
+    { r with cet := reg.assign r.cet x }
+
+def ofUintr (offset : Nat) (reg : UintrMsr) : XsaveField :=
+  ofMsr offset (fun c x => reg.admit c x) (reg.read ·.uintr) fun x r =>
+    { r with uintr := reg.assign r.uintr x }
+
+/-- The top bit of the word it shares with a 5-byte register. -/
+def uintrFlag : XsaveField :=
+  ⟨21, 3, 3, fun r => Bits.ofFlags 512 [(23, r.uintr.uif)], fun x => do
+    gpIf (x.slice 0 23 != 0#23)
+    pure fun r => { r with uintr.uif := x.bit 23 }⟩
+
+/-- An unsupported configuration restores as the initial one. SDM 1 13.5.14. -/
+def tileShapes : XsaveField :=
+  plain 0 64 (fun r => r.tiles.config) fun x r =>
+    { r with tiles := r.tiles.withConfig (if Tiles.configures x then x else 0#512) }
+
+def tileRow (i : Nat) : XsaveField :=
+  let t : TReg := ⟨Bits.ofNat 3 (i / 16)⟩
+  let tile := fun (r : Regs) => r.tiles.tile.get t
+  plain (64 * i) 64 (fun r => (tile r).row.get (Bits.ofNat 4 i)) fun x r =>
+    { r with tiles := r.tiles.withRows t ((tile r).row.set (Bits.ofNat 4 i) x) }
+
+def extended (i : Nat) : XsaveField :=
+  plain (8 * i) 8 (fun r => r.gpr.get (extendedGpr i)) fun x r =>
+    { r with gpr := r.gpr.set (extendedGpr i) x }
+
+end XsaveField
+
+namespace XsaveComponent
+
+def number : XsaveComponent → Nat
+  | x87 => 0
+  | sse => 1
+  | avx => 2
+  | bndregs => 3
+  | bndcsr => 4
+  | opmask => 5
+  | zmmHi256 => 6
+  | hi16Zmm => 7
+  | pt => 8
+  | pkru => 9
+  | pasid => 10
+  | cetU => 11
+  | cetS => 12
+  | hdc => 13
+  | uintr => 14
+  | lbr => 15
+  | hwp => 16
+  | tilecfg => 17
+  | tiledata => 18
+  | apx => 19
+
+def isIn (k : XsaveComponent) (set : Bits 64) : Bool := set.bit k.number
+
+def among (set : Bits 64) : List XsaveComponent :=
+  List.filter (·.isIn set)
+    [x87, sse, avx, bndregs, bndcsr, opmask, zmmHi256, hi16Zmm, pt, pkru, pasid, cetU,
+     cetS, hdc, uintr, lbr, hwp, tilecfg, tiledata, apx]
+
+def toBits (ks : List XsaveComponent) : Bits 64 :=
+  Bits.ofFlags 64 (ks.map fun k => (k.number, true))
+
+/-- The model keeps the component's state. It keeps none for monitoring and power controls. -/
+def tracked (k : XsaveComponent) : Bool := ![pt, hdc, lbr, hwp].contains k
+
+/-- Offsets are from the start of the component. The x87 stack is restored after the word that
+gives its top. Only the compacted layout treats MXCSR like the rest of its component.
+The retired MPX registers stay zero and tracing stays off. -/
+def contents (a : XsaveView) : XsaveComponent → List XsaveField
+  | x87 => .x87Words :: XsaveField.x87Last a ++ (List.range 8).map .stack
+  | sse =>
+    (if a.format.isCompacted then [.mxcsr a.cpu] else [])
+      ++ XsaveField.vectors 160 0 a.mode.lowVectors 0 128
+  | avx => XsaveField.vectors 0 0 a.mode.lowVectors 128 128
+  | bndregs => [.absent 64 (· == 0#512)]
+  | bndcsr => [.absent 16 (· == 0#512)]
+  | opmask => (List.range 8).map .mask
+  | zmmHi256 => XsaveField.vectors 0 0 a.mode.lowVectors 256 256
+  | hi16Zmm => if a.mode.is64Bit then XsaveField.vectors 0 16 16 0 512 else []
+  | pkru => [.plain 0 4 (·.pkru) fun x r => { r with pkru := x }]
+  | pasid =>
+    [.ofMsr 0 (MiscMsr.admit · · .pasid) (·.pasid) fun x r => { r with pasid := x }]
+  | pt => [.absent 8 (!·.bit 0)]
+  | hdc | lbr | hwp => [.absent 8 fun _ => true]
+  | cetU => [.ofCet 0 .uCet, .ofCet 8 (.plSsp ring3)]
+  | cetS => (List.range 3).map fun i => .ofCet (8 * i) (.plSsp (Bits.ofNat 2 i))
+  | uintr =>
+    [.ofUintr 0 .handler, .ofUintr 8 .stackAdjust, { XsaveField.ofUintr 16 .misc with bytes := 5 },
+     .uintrFlag, .ofUintr 24 .upid, .ofUintr 32 .uirr, .ofUintr 40 .uitt]
+  | tilecfg => [.tileShapes]
+  | tiledata => (List.range 128).map .tileRow
+  | apx => (List.range 16).map .extended
+
+def start (a : XsaveView) (k : XsaveComponent) : Nat := a.format.offset a.cpu k.number
+
+def fields (a : XsaveView) (k : XsaveComponent) : List XsaveField :=
+  (k.contents a).map fun c => { c with offset := k.start a + c.offset }
+
+def agrees (a : XsaveView) (r s : Regs) (k : XsaveComponent) : Bool :=
+  (k.contents { a with pointers := .b32 } ++ k.contents { a with pointers := .b64 }).all fun c =>
+    c.get r == c.get s
+
+end XsaveComponent
+
+def XsaveView.extent (a : XsaveView) (set : Bits 64) : Nat := a.format.extent a.cpu set
+
+/-- The standard layout moves MXCSR whenever SSE or AVX state is requested. -/
+def XsaveView.looseFields (a : XsaveView) (requested : List XsaveComponent) : List XsaveField :=
+  if !a.format.isCompacted && requested.any [.sse, .avx].contains then [.mxcsr a.cpu] else []
+
+end Insn
+open Insn
+
+/-- Every component in its initial state. SDM 1 13.6. -/
+def Regs.xsaveInitial (r : Regs) : Regs :=
+  { r with gpr := (List.range 16).foldl (fun t i => t.set (extendedGpr i) 0#64) r.gpr
+           vec := Table.const 0#512, mask := Table.const 0#64, x87 := X87.initial
+           mxcsr := Mxcsr.initial, tiles := Tiles.initial, pkru := 0#32
+           pasid := 0#64, cet := Cet.initial, uintr := Uintr.initial }
+
+end X86

@@ -3,126 +3,70 @@
 -- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 
-use mathlib.Core.Data.BitVec.Lemmas.BitVec
-from mathlib.Core.Data.SInt.Basic use
-    ISize, ISize-has_of_nat, ISize-xor_op, Int16, Int16-has_of_nat, Int16-xor_op, Int32,
-    Int32-has_of_nat, Int32-xor_op, Int64, Int64-has_of_nat, Int64-xor_op, Int8, Int8-has_of_nat,
-    Int8-xor_op
-from mathlib.Core.Prelude use ◌^^^◌
-from mathlib.Prelude.Base use #', ◌≡◌
-pub mod ISize where
-  unfoldable pub from mathlib.Core.Data.SInt.Basic.ISize use xor
+from mathlib.Core.Data.SInt.Basic use Int16, Int32, Int64, Int8
+from mathlib.Core.Prelude use BitVec
+from mathlib.Prelude.Base use ap, refl, ◌↔◌, ◌≡◌
 pub mod Int16 where
-  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int16 use xor
+  pub from mathlib.Core.Data.SInt.Basic.Int16 use to_bit_vec
+  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int16 use of_bit_vec
 pub mod Int32 where
-  pub from mathlib.Core.Data.SInt.Lemmas.Int32 use to_bit_vec_inj
-  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int32 use xor
+  pub from mathlib.Core.Data.SInt.Basic.Int32 use to_bit_vec, to_bit_vec-inj
+  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int32 use of_bit_vec
 pub mod Int64 where
-  pub from mathlib.Core.Data.SInt.Lemmas.Int64 use to_bit_vec_inj
-  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int64 use xor
+  pub from mathlib.Core.Data.SInt.Basic.Int64 use to_bit_vec, to_bit_vec-inj
+  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int64 use of_bit_vec
 pub mod Int8 where
-  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int8 use xor
-
-pub mod Int8 where
-  pub xor_assoc : (a b c : Int8) → a ^^^ b ^^^ c ≡ a ^^^ (b ^^^ c)
-  unfolding xor
-  xor_assoc a b c = simp BitVec.xor_assoc
-
-pub mod Int16 where
-  pub xor_assoc : (a b c : Int16) → a ^^^ b ^^^ c ≡ a ^^^ (b ^^^ c)
-  unfolding xor
-  xor_assoc a b c = simp BitVec.xor_assoc
+  pub from mathlib.Core.Data.SInt.Basic.Int8 use to_bit_vec
+  unfoldable pub from mathlib.Core.Data.SInt.Basic.Int8 use of_bit_vec
 
 pub mod Int32 where
-  pub xor_assoc : (a b c : Int32) → a ^^^ b ^^^ c ≡ a ^^^ (b ^^^ c)
-  unfolding xor
-  xor_assoc a b c = to_bit_vec_inj.0 (BitVec.xor_assoc a.to_bit_vec b.to_bit_vec c.to_bit_vec)
+  pub to_bit_vec_inj : {a b : Int32} → to_bit_vec a ≡ to_bit_vec b ↔ a ≡ b
+  to_bit_vec_inj = (to_bit_vec-inj, ap to_bit_vec)
 
 pub mod Int64 where
-  pub xor_assoc : (a b c : Int64) → a ^^^ b ^^^ c ≡ a ^^^ (b ^^^ c)
-  unfolding xor
-  xor_assoc a b c = to_bit_vec_inj.0 (BitVec.xor_assoc a.to_bit_vec b.to_bit_vec c.to_bit_vec)
-
-pub mod ISize where
-  pub xor_assoc : (a b c : ISize) → a ^^^ b ^^^ c ≡ a ^^^ (b ^^^ c)
-  unfolding xor
-  xor_assoc a b c = simp BitVec.xor_assoc
+  pub to_bit_vec_inj : {a b : Int64} → to_bit_vec a ≡ to_bit_vec b ↔ a ≡ b
+  to_bit_vec_inj = (to_bit_vec-inj, ap to_bit_vec)
 
 pub mod Int8 where
-  pub xor_comm : (a b : Int8) → a ^^^ b ≡ b ^^^ a
-  unfolding xor
-  xor_comm a b = simp BitVec.xor_comm
+  pub of_bit_vec-to_bit_vec : (x : Int8) → of_bit_vec (to_bit_vec x) ≡ x
+  unfolding of_bit_vec
+  of_bit_vec-to_bit_vec x = refl
 
 pub mod Int16 where
-  pub xor_comm : (a b : Int16) → a ^^^ b ≡ b ^^^ a
-  unfolding xor
-  xor_comm a b = simp BitVec.xor_comm
+  pub of_bit_vec-to_bit_vec : (x : Int16) → of_bit_vec (to_bit_vec x) ≡ x
+  unfolding of_bit_vec
+  of_bit_vec-to_bit_vec x = refl
 
 pub mod Int32 where
-  pub xor_comm : (a b : Int32) → a ^^^ b ≡ b ^^^ a
-  unfolding xor
-  xor_comm a b = to_bit_vec_inj.0 (BitVec.xor_comm a.to_bit_vec b.to_bit_vec)
+  pub of_bit_vec-to_bit_vec : (x : Int32) → of_bit_vec (to_bit_vec x) ≡ x
+  unfolding of_bit_vec
+  of_bit_vec-to_bit_vec x = refl
 
 pub mod Int64 where
-  pub xor_comm : (a b : Int64) → a ^^^ b ≡ b ^^^ a
-  unfolding xor
-  xor_comm a b = to_bit_vec_inj.0 (BitVec.xor_comm a.to_bit_vec b.to_bit_vec)
-
-pub mod ISize where
-  pub xor_comm : (a b : ISize) → a ^^^ b ≡ b ^^^ a
-  unfolding xor
-  xor_comm a b = simp BitVec.xor_comm
+  pub of_bit_vec-to_bit_vec : (x : Int64) → of_bit_vec (to_bit_vec x) ≡ x
+  unfolding of_bit_vec
+  of_bit_vec-to_bit_vec x = refl
 
 pub mod Int8 where
-  pub xor_self : {a : Int8} → a ^^^ a ≡ #' 0
-  unfolding xor
-  xor_self = simp BitVec.xor_self
+  pub to_bit_vec-of_bit_vec : (b : BitVec 8) → to_bit_vec (of_bit_vec b) ≡ b
+  unfolding of_bit_vec
+  to_bit_vec-of_bit_vec b = refl
 
 pub mod Int16 where
-  pub xor_self : {a : Int16} → a ^^^ a ≡ #' 0
-  unfolding xor
-  xor_self = simp BitVec.xor_self
+  pub to_bit_vec-of_bit_vec : (b : BitVec 16) → to_bit_vec (of_bit_vec b) ≡ b
+  unfolding of_bit_vec
+  to_bit_vec-of_bit_vec b = refl
 
 pub mod Int32 where
-  pub xor_self : {a : Int32} → a ^^^ a ≡ #' 0
-  unfolding xor
-  xor_self = to_bit_vec_inj.0 BitVec.xor_self
+  pub to_bit_vec-of_bit_vec : (b : BitVec 32) → to_bit_vec (of_bit_vec b) ≡ b
+  unfolding of_bit_vec
+  to_bit_vec-of_bit_vec b = refl
 
 pub mod Int64 where
-  pub xor_self : {a : Int64} → a ^^^ a ≡ #' 0
-  unfolding xor
-  xor_self = to_bit_vec_inj.0 BitVec.xor_self
-
-pub mod ISize where
-  pub xor_self : {a : ISize} → a ^^^ a ≡ #' 0
-  unfolding xor
-  xor_self = simp BitVec.xor_self
-
-pub mod Int8 where
-  pub xor-zero : {a : Int8} → a ^^^ #' 0 ≡ a
-  unfolding xor
-  xor-zero = simp BitVec.xor-zero
-
-pub mod Int16 where
-  pub xor-zero : {a : Int16} → a ^^^ #' 0 ≡ a
-  unfolding xor
-  xor-zero = simp BitVec.xor-zero
-
-pub mod Int32 where
-  pub xor-zero : {a : Int32} → a ^^^ #' 0 ≡ a
-  unfolding xor
-  xor-zero = to_bit_vec_inj.0 BitVec.xor-zero
-
-pub mod Int64 where
-  pub xor-zero : {a : Int64} → a ^^^ #' 0 ≡ a
-  unfolding xor
-  xor-zero = to_bit_vec_inj.0 BitVec.xor-zero
-
-pub mod ISize where
-  pub xor-zero : {a : ISize} → a ^^^ #' 0 ≡ a
-  unfolding xor
-  xor-zero = simp BitVec.xor-zero
+  pub to_bit_vec-of_bit_vec : (b : BitVec 64) → to_bit_vec (of_bit_vec b) ≡ b
+  unfolding of_bit_vec
+  to_bit_vec-of_bit_vec b = refl
 
 -- ── rulesets
-pub ruleset simps = (ISize.xor-zero, Int64.xor_self, Int8.xor-zero, ISize.xor_self, Int16.xor-zero,
-    Int64.xor-zero, Int32.xor-zero, Int32.xor_self, Int16.xor_self, Int8.xor_self)
+pub ruleset simps = (Int64.of_bit_vec-to_bit_vec, Int32.of_bit_vec-to_bit_vec,
+    Int16.of_bit_vec-to_bit_vec, Int8.of_bit_vec-to_bit_vec)

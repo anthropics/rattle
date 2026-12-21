@@ -1,551 +1,447 @@
--- Copyright (c) 2022 Yuyang Zhao. All rights reserved.
+-- Copyright (c) 2021 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yuyang Zhao
+-- Authors: Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sum of iterated derivatives
+-- # Taylor expansions of polynomials
 --
--- This file introduces `Polynomial.sum_i_deriv`, the sum of the iterated derivatives of a
--- polynomial, as a linear map. This is used in particular in the proof of the Lindemann-Weierstrass
--- theorem.
+-- ## Main declarations
 --
--- ## Main results
---
--- * `Polynomial.sum_i_deriv`: Sum of iterated derivatives of a polynomial, as a linear map
--- * `Polynomial.sum_i_deriv_apply`, `Polynomial.sum_i_deriv_apply_of_lt`
---   `Polynomial.sum_i_deriv_apply_of_le`: `Polynomial.sum_i_deriv` expressed as a sum
--- * `Polynomial.sum_i_deriv-C`, `Polynomial.sum_i_deriv-X`: `Polynomial.sum_i_deriv` applied to
---   simple polynomials
--- * `Polynomial.sum_i_deriv-map`: `Polynomial.sum_i_deriv` commutes with `Polynomial.map`
--- * `Polynomial.sum_i_deriv-derivative`: `Polynomial.sum_i_deriv` commutes with
---   `Polynomial.derivative`
--- * `Polynomial.sum_i_deriv-eq_self_add`:
---   `Polynomial.sum_i_deriv p ≡ p + Polynomial.derivative (Polynomial.sum_i_deriv p)`
--- * `Polynomial.exists_iterate-derivative-eq-factorial-smul`: the `k`-th iterated derivative of a
---   polynomial has a common factor `k !`
--- * `Polynomial.aeval-iterate-derivative_of_lt`, `Polynomial.aeval-iterate-derivative_self`
---   `Polynomial.aeval-iterate-derivative_of_ge`: applying `Polynomial.aeval` to iterated
---   derivatives
--- * `Polynomial.aeval-sum_i_deriv`, `Polynomial.aeval-sum_i_deriv_of_pos`: applying
---   `Polynomial.aeval` to `Polynomial.sum_i_deriv`
+-- * `Polynomial.taylor`: the Taylor expansion of the polynomial `f` at `r`
+-- * `Polynomial.taylor-coeff`: the `k`th coefficient of `Polynomial.taylor r f` is
+--   `Polynomial.eval r (Polynomial.hasse_deriv k f)`
+-- * `Polynomial.eq-zero_of_hasse_deriv-eq-zero`:
+--   the identity principle: a polynomial is 0 iff all its Hasse derivatives are zero
 
-use mathlib.Algebra.Algebra.Hom.Algebra
-from mathlib.Algebra.Arithmetic.NatMinMax use commutative_max
-use mathlib.Algebra.GroupWithZero.Action.Defs.AddMonoid
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module, algebra_map
+from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.Algebra.Hom use AlgHom-to_ring_hom, ◌→ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Defs use
+    add-neg_cancel_right, neg-add_cancel, neg-add_cancel_right, sub-add_cancel
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_sub_neg_monoid, sub-eq-add-neg
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, map-add, map-neg,
+    map-zero
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, MulOne-to_mul, add-zero, mul-one,
+    one-mul, pow-succ, pow-zero
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_assoc, add_comm, mul_assoc
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup, zero-mul
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
 use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Order.Sub.Basic use tsub-le_self
-from mathlib.Algebra.Order.Sub.Defs use tsub-le-tsub_left, tsub-le_iff_right
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
-use mathlib.Algebra.Order.SuccPred.Basic.Order
 from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.Basic use 𝐗, ◌[X], 𝐂◌
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_non_unital_comm_semiring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib, Ring,
+    Ring-to_add_comm_group, Semiring, Semiring-to_add_comm_monoid, boole_mul
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-use mathlib.GroupTheory.GroupAction.Ring.NonUnitalNonAssocSemiring
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, finsupps, lattices, naturals, number_algebras, ordered_monoids,
-    polynomials, rings
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
-    AddMonoid-nat_smul_comm_class', AddMonoidHomClass-to_zero_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, DistribMulAction-to_distrib_smul,
-    DistribSMul-to_smul_zero_class, IsScalarTower-right, Module-to_distrib_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulAction-to_semigroup_action, MulOne-to_mul,
-    MulOne-to_one, NSMul-to_smul, Nat-associative_max, Nat-comm_semiring, Nat-has_max,
-    NoZeroDivisors, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Pi-Function-has_module, Pi-add_comm_monoid,
-    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupAction-to_smul, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid_with_zero, add-zero,
-    add_comm, algebra_map, eq-nat_cast, eq-zero_of_pow-eq-zero, le_self_add, map-mul, map-nat_cast,
-    map-sum, map-zero, mul-eq-zero, mul-one, mul-smul_comm, mul-zero, mul_assoc, nsmul-add,
-    nsmul-eq-mul, nsmul-zero, one-mul, pow-add, pow-ne-zero, pow-one, pow-zero, smul-mul_assoc,
-    smul-smul, smul-zero, sub_self, zero-add, zero-mul, ℕ↑, ∑∈, 𝐗, ∣◌∣, ◌[X], ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌,
-    𝐂◌
+    algebra_homs, basics, finsets, modules, naturals, polynomials, rings
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, dec, enc, obtain, or_elim, out_eq, out_ex, refl, subst, suc, sym, zero, ℕ,
-    ↔_mpr, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, ap₂, by_em, enc, eqv, iff_by, in_all, in_eq, obtain, out_eq, recode, refl, subst,
+    sym, Ω, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Injective, LinearOrder-to_max, Nat-nontrivial, Nontrivial, SemilatticeInf-to_partial_order,
-    eq-or-ne, le-max_left, le-max_right, le_trans, lt-or-ge, max-le
+    Decidable, Finsupp-fun_like-coe, Injective, ite-eq_left, ite-eq_right, not-lt, if◌then◌else◌
 from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_semiring
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
+use std.Logic.Iff
+mod Commute where
+  pub from mathlib.Algebra.Group.Semigroup.Commute use eq
+  pub from mathlib.Data.Nat.Choose.Sum.Commute use add-pow
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-eq-zero, sum-range-add, sum-range-one, sum-range-succ, sum-range-succ', sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-range-zero
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Data.Finset.Fold.Finset use fold-max-le
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ', sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
   pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum_of_support-subset
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
+mod Injective where
+  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero'
+  pub from mathlib.Core.Data.Function.Injective use eq_iff
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add-sub_of_le
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_le, one-le_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self, zero-le
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose, choose-zero_right
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
-      add-desc_factorial-eq-asc_factorial, desc_factorial, desc_factorial_self,
-      factorial-mul-asc_factorial
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  pub from mathlib.Algebra.Arithmetic.Nat use lt_of_succ-le
+  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast-Commute
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose, choose-eq-zero_of_lt
 pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval-add, aeval_def, aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, support
-  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use nat_degree-sum-le
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, eval-map-algebra_map
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
+      C-eq-nat_cast, C-mul, C-neg, C-pow, C_0, C_1, Commute-X, coeff, coeff-zero, ext, lhom_ext',
+      monomial, monomial·, sum
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
+      coeff-X-pow, coeff-mul-C, finset_sum-coeff, smul-eq-C-mul
   pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      nat_degree, nat_degree-C, nat_degree-X, nat_degree-add-le, nat_degree-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-mul, nat_degree-pow
-  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use nat_degree-C-mul-le
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      X-sub-C-ne-zero, nat_degree-X-pow-le, nat_degree-X-sub-C
-  pub from mathlib.Algebra.Polynomial.Degree.Support.Polynomial use le-nat_degree_of_mem-supp
+      degree, degree-eq-nat_degree, degree-eq_iff_nat_degree-eq, leading_coeff-eq-zero, nat_degree
+  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use nat_degree-C-mul_of_mul-ne-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use leading_coeff-pow-X-add-C
   pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
-      derivative, derivative-X, derivative-sum, derivative·, iterate-derivative-X-sub-pow,
-      iterate-derivative-eq-factorial-smul-sum, iterate-derivative-eq-zero, iterate-derivative-map,
-      iterate-derivative-mul, nat_degree-derivative-le, nat_degree-iterate-derivative,
-      support-derivative_finsupp-subset-range
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use eval₂-map, map-eq-zero_iff, map-id
+      derivative, derivative-map, derivative·
+  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use map-nat_degree-eq-nat_degree
   pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval-C, eval-X, eval-add, eval-finset_sum, eval-mul, eval-sub, eval-zero, eval₂-eq-eval-map,
-      map, map-sum, map-zero
-  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use nat_degree-map-le
-  pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use eval-smul
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C
-  unfoldable pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative_finsupp
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval₂_ring_hom'
+      C-comp, C-mul-comp, X-comp, X-pow-comp, add-comp, comp-X, comp-eq-sum_left, comp_assoc, eval,
+      eval-C, eval-X, eval-add, eval-comp, eval-monomial, map, map-C, map-X, map-add, map-comp,
+      monomial-comp, mul-comp
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use eval-eq-sum-range'
+  pub from mathlib.Algebra.Polynomial.HasseDeriv.Polynomial use
+      hasse_deriv, hasse_deriv-monomial, hasse_deriv-nat_degree-eq-C, hasse_deriv-one,
+      hasse_deriv-zero
+  pub from mathlib.Algebra.Polynomial.Monic.Polynomial use nat_degree-pow-X-add-C
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, X
+  unfoldable pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use lcoeff
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp, eval₂
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use leval
+
 mod Root where
-  pub from mathlib.Prelude.Algebra use map-sum, map-zero
+  pub from mathlib.Algebra.Group.Hom.Defs use map-add
+
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use not
 
 pub mod Polynomial where
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    -- Sum of iterated derivatives of a polynomial, as a linear map
-    --
-    -- This definition does not allow different weights for the derivatives.
-    unfoldable pub sum_i_deriv : R [X] →ₗ⟨ R ⟩ R [X]
-    sum_i_deriv =
-        ⟦ Finsupp.lsum {α = ℕ} {M = R [X]} {N = R [X]} ℕ {σ = RingHom.id R} ⟧ (λ _. LinearMap.id)
-        ∘ₗ derivative_finsupp
+    -- The Taylor expansion of a polynomial `f` at `r`.
+    unfoldable pub taylor : (r : R) → R [X] →ₗ⟨ R ⟩ R [X]
+    taylor r = record {
+      to_add_hom = record { to_fun = λ f. comp f (𝐗 + 𝐂 r); map_add'' = λ x x'. in_eq add-comp };
+      map_smul'' =
+          enc
+            {P = (c : R) (f : R [X])
+              → comp (c • f) (𝐗 + 𝐂 r) ≐ ⟦ RingHom.id R ⟧ c • comp f (𝐗 + 𝐂 r)}
+            λ _ _. in_eq (simp (smul-eq-C-mul, C-mul-comp, RingHom.id_apply));
+    }
 
-    pub sum_i_deriv_apply : (p : R [X])
-        → ⟦ sum_i_deriv ⟧ p ≡ ∑∈ (Finset.range (nat_degree p + 1)) λ i. (derivative· ^⟨ i ⟩) p
-    unfolding DFunLike.coe Finsupp.lsum Finsupp.on_finset sum_i_deriv derivative_finsupp
-    sum_i_deriv_apply p =
-        Finsupp.sum_of_support-subset _
-          (support-derivative_finsupp-subset-range (Nat.lt-succ_self _)) _ λ _ _. refl
+    pub taylor_apply : (r : R) (f : R [X]) → ⟦ taylor r ⟧ f ≡ comp f (𝐗 + 𝐂 r)
+    unfolding DFunLike.coe taylor comp eval₂
+    taylor_apply r f = refl
 
-    pub sum_i_deriv_apply_of_lt : {p : R [X]} {n : ℕ} (hn : nat_degree p < n)
-        → ⟦ sum_i_deriv ⟧ p ≡ ∑∈ (Finset.range n) λ i. (derivative· ^⟨ i ⟩) p
-    unfolding DFunLike.coe Finsupp.lsum Finsupp.on_finset sum_i_deriv derivative_finsupp
-    sum_i_deriv_apply_of_lt hn =
-        Finsupp.sum_of_support-subset _ (support-derivative_finsupp-subset-range hn) _ λ _ _. refl
+    pub taylor-X : (r : R) → ⟦ taylor r ⟧ 𝐗 ≡ 𝐗 + 𝐂 r
+    unfolding DFunLike.coe taylor C X
+    taylor-X r = simp X-comp
 
-    pub sum_i_deriv_apply_of_le : {p : R [X]} {n : ℕ} (hn : nat_degree p ≤ n)
-        → ⟦ sum_i_deriv ⟧ p ≡ ∑∈ (Finset.range (n + 1)) λ i. (derivative· ^⟨ i ⟩) p
-    sum_i_deriv_apply_of_le hn = sum_i_deriv_apply_of_lt (Order.lt-add-one_iff.1 hn)
+    pub taylor-X-pow : (r : R) (n : ℕ) → ⟦ taylor r ⟧ (𝐗 ^ n) ≡ (𝐗 + 𝐂 r) ^ n
+    unfolding DFunLike.coe taylor C X
+    taylor-X-pow r n = simp X-pow-comp
 
-    pub sum_i_deriv-C : (a : R) → ⟦ sum_i_deriv ⟧ (𝐂 a) ≡ 𝐂 a
-    sum_i_deriv-C a = rw (sum_i_deriv_apply (𝐂 a), nat_degree-C a,
-        Finset.sum-range-one λ x. (derivative· ^⟨ x ⟩) (𝐂 a),
-        Function.iterate-zero_apply derivative· (𝐂 a))
+    pub taylor-C : (r x : R) → ⟦ taylor r ⟧ (𝐂 x) ≡ 𝐂 x
+    unfolding DFunLike.coe taylor C X
+    taylor-C r x = simp C-comp
 
-  pub sum_i_deriv-X : ⟦ sum_i_deriv {R = ℕ} ⟧ 𝐗 ≡ 𝐗 + 𝐂 1
-  sum_i_deriv-X = rw (sum_i_deriv_apply {R = ℕ} 𝐗, nat_degree-X {R = ℕ},
-      Finset.sum-range-succ {M = ℕ [X]} (λ x. (derivative· ^⟨ x ⟩) 𝐗) 1, Finset.sum-range-one,
-      Function.iterate-zero_apply {α = ℕ [X]} derivative· 𝐗,
-      Function.iterate-one {α = ℕ [X]} derivative·, derivative-X {R = ℕ}, eq-nat_cast)
+    pub taylor-zero : (f : R [X]) → ⟦ taylor 𝟘 ⟧ f ≡ f
+    taylor-zero f = rw (taylor_apply 𝟘 f, C_0 {R = R}, add-zero (𝐗 {R = R})) comp-X
+
+    pub taylor-zero' : taylor 𝟘 ≡ LinearMap.id
+    unfolding DFunLike.coe
+    taylor-zero' = LinearMap.ext taylor-zero
+
+    pub taylor-one : (r : R) → ⟦ taylor r ⟧ 𝟙 ≡ 𝐂 𝟙
+    unfolding DFunLike.coe C
+    taylor-one r = taylor-C r 𝟙
+
+    pub taylor-monomial :
+        (r : R) (i : ℕ) (k : R) → ⟦ taylor r ⟧ (monomial· i k) ≡ 𝐂 k * (𝐗 + 𝐂 r) ^ i
+    unfolding DFunLike.coe taylor
+    taylor-monomial r i k = monomial-comp i
+
+    -- The `k`th coefficient of `taylor r f` is
+    -- `Polynomial.eval r (hasse_deriv k f)`.
+    pub taylor-coeff : (r : R) (f : R [X]) (n : ℕ)
+        → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ n ≡ eval r (⟦ hasse_deriv {R = R} n ⟧ f)
+    unfolding DFunLike.coe lcoeff leval
+    taylor-coeff r f n =
+        ap (λ L. ⟦ L ⟧ f)
+          (lhom_ext' {f = lcoeff R n ∘ₗ taylor r} {g = leval r ∘ₗ hasse_deriv n}
+            λ i. LinearMap.ext_ring (h i))
+      where
+        k : {c : Ω} ⦃d : Decidable c⦄ {x : R} → ¬ El c → (if c then x else 𝟘) ≡ 𝟘
+        k ⦃d⦄ m = ite-eq_right {h = d} m
+
+        kl : {c : Ω} ⦃d : Decidable c⦄ {x : R} → El c → (if c then x else 𝟘) ≡ x
+        kl ⦃d⦄ m = ite-eq_left {h = d} m
+
+        h : (i : ℕ)
+            → ⟦ coeff (⟦ taylor r ⟧ (⟦ monomial {R = R} i ⟧ 𝟙)) ⟧ n
+              ≡ eval r (⟦ hasse_deriv {R = R} n ⟧ (⟦ monomial {R = R} i ⟧ 𝟙))
+        h i =
+            rw (taylor-monomial r i 𝟙, hasse_deriv-monomial {R = R} n i 𝟙, eval-monomial {R = R},
+                mul-one {M = R} (ℕ↑ {R = R} (Nat.choose i n)), C_1 {R = R}, one-mul ((𝐗 + 𝐂 r) ^ i),
+                Commute.add-pow (Commute-X (𝐂 r)) i, finset_sum-coeff)
+              (Finset.sum_congr refl (λ m _.
+                  ap (λ p. ⟦ coeff {R = R} p ⟧ n)
+                    (mul_assoc (𝐗 ^ m) _ _
+                      ∙ ap (𝐗 ^ m *◌) (ap₂ ◌*◌ (sym C-pow) (sym (C-eq-nat_cast _)) ∙ sym C-mul))
+                  ∙ coeff-mul-C (𝐗 ^ m) n (r ^ (i - m) * ℕ↑ (Nat.choose i m))
+                  ∙ ap (◌* (r ^ (i - m) * ℕ↑ (Nat.choose i m))) (coeff-X-pow m n)
+                  ∙ boole_mul (n ≡ᵖ m) _)
+                ∙ Finset.sum-ite-eq (Finset.range (i + 1)) n
+                    (λ m. r ^ (i - m) * ℕ↑ (Nat.choose i m))
+                ∙ by_em (n < i + 1)
+                    (λ l. kl (Finset.mem-range.1 l) ∙ sym (Commute.eq (Nat.cast-Commute _ _)))
+                    λ l.
+                      k (λ m. l (Finset.mem-range.0 m))
+                      ∙ rw (Nat.choose-eq-zero_of_lt (Nat.lt_of_succ-le (not-lt.0 l)),
+                          Nat.cast-zero, zero-mul (r ^ (i - n))))
+
+    pub taylor-coeff-zero : (r : R) (f : R [X]) → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ 0 ≡ eval r f
+    taylor-coeff-zero r f =
+        rw (taylor-coeff r f 0, hasse_deriv-zero {R = R}, LinearMap.id_apply {R = R} {M = R [X]} f)
+
+    pub taylor-coeff-one :
+        (r : R) (f : R [X]) → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ 1 ≡ eval r (derivative· f)
+    taylor-coeff-one r f = rw (taylor-coeff r f 1, hasse_deriv-one)
+
+    pub coeff-taylor-nat_degree :
+        (r : R) (f : R [X]) → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ (nat_degree f) ≡ leading_coeff f
+    coeff-taylor-nat_degree r f = rw (taylor-coeff, hasse_deriv-nat_degree-eq-C f) eval-C
+
+    pub nat_degree-taylor : (p : R [X]) (r : R) → nat_degree (⟦ taylor r ⟧ p) ≡ nat_degree p
+    nat_degree-taylor p r = map-nat_degree-eq-nat_degree p λ n c c0. out_eq (
+        Nontriviality.Subsingleton-or-Nontrivial_elim (λ s. absurd (c0 (out_eq (s.all_eq' c 𝟘))))
+          λ nt. in_eq (
+            rw (taylor-monomial r n c) (
+              nat_degree-C-mul_of_mul-ne-zero (rw (leading_coeff-pow-X-add-C r n, mul-one c) c0)
+              ∙ nat_degree-pow-X-add-C ⦃ntR = nt⦄ n r)))
+
+    pub leading_coeff-taylor :
+        (r : R) (f : R [X]) → leading_coeff (⟦ taylor r ⟧ f) ≡ leading_coeff f
+    unfolding leading_coeff
+    leading_coeff-taylor r f = rw (nat_degree-taylor f r) (coeff-taylor-nat_degree r f)
+
+    pub taylor-eq-zero : (r : R) (f : R [X]) → ⟦ taylor r ⟧ f ≡ 𝟘 ↔ f ≡ 𝟘
+    taylor-eq-zero r f =
+        let h : leading_coeff (⟦ taylor r ⟧ f) ≡ 𝟘 ↔ f ≡ 𝟘 =
+          subst (λ x. x ≡ 𝟘 ↔ f ≡ 𝟘) (sym (leading_coeff-taylor r f)) leading_coeff-eq-zero in
+        Iff.trans (Iff.symm leading_coeff-eq-zero) h
+
+    pub degree-taylor : (p : R [X]) (r : R) → degree (⟦ taylor r ⟧ p) ≡ degree p
+    degree-taylor p r =
+        by_em (p ≡ 𝟘) (λ hp. rw (hp, map-zero (taylor r)))
+          λ hp. rw (degree-eq-nat_degree hp) (
+            (degree-eq_iff_nat_degree-eq
+                ((Root.Iff.not (iff_by (eqv (taylor-eq-zero r p)))).1 hp)).1
+              (rw nat_degree-taylor))
+
+    pub eq-zero_of_hasse_deriv-eq-zero :
+        (f : R [X]) (r : R) (h : (k : ℕ) → eval r (⟦ hasse_deriv {R = R} k ⟧ f) ≡ 𝟘) → f ≡ 𝟘
+    eq-zero_of_hasse_deriv-eq-zero f r h =
+        (taylor-eq-zero r f).0 (ext λ k. rw (taylor-coeff, h, coeff-zero))
 
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub sum_i_deriv-map {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (p : R [X]) (f : R →+* S)
-        → ⟦ sum_i_deriv {R = S} ⟧ (map f p) ≡ map f (⟦ sum_i_deriv {R = R} ⟧ p)
-    sum_i_deriv-map p f =
-        rw (sum_i_deriv_apply_of_le (le-max_left (nat_degree (map f p)) (nat_degree p)),
-            sum_i_deriv_apply_of_le (le-max_right (nat_degree (map f p)) (nat_degree p)), map-sum)
-          (Finset.sum_congr refl λ i _. iterate-derivative-map p f i)
+    pub map-taylor {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (p : R [X]) (r : R)
+        (f : R →+* S)
+        → map f (⟦ taylor r ⟧ p) ≡ ⟦ taylor (⟦ f ⟧ r) ⟧ (map f p)
+    unfolding DFunLike.coe taylor
+    map-taylor p r f = rw (map-comp f p (𝐗 + (𝐂 r)), map-add f, map-X f, map-C f)
 
-    mod _ ⦃sR : Semiring R⦄ (p : R [X]) where
-      pub sum_i_deriv-derivative :
-          ⟦ sum_i_deriv {R = R} ⟧ (derivative· p) ≡ derivative· (⟦ sum_i_deriv {R = R} ⟧ p)
-      unfolding Nat.iterate
-      sum_i_deriv-derivative =
-          rw
-            (sum_i_deriv_apply_of_le
-                (le_trans (nat_degree-derivative-le p) (tsub-le_self {a = nat_degree p} {b = 1})),
-              sum_i_deriv_apply p, derivative-sum)
-            (Finset.sum_congr refl λ i _. Function.iterate-succ_apply' _ i p)
+    pub taylor-Injective : ⦃rR : Ring R⦄ (r : R) → Injective ⟦ taylor r ⟧
+    taylor-Injective r = (Injective.iff_map-eq-zero' _).1 (taylor-eq-zero r)
 
-      pub sum_i_deriv-eq_self_add :
-          ⟦ sum_i_deriv {R = R} ⟧ p ≡ p + derivative· (⟦ sum_i_deriv {R = R} ⟧ p)
-      unfolding Nat.iterate
-      sum_i_deriv-eq_self_add =
-          let D = ⟦ derivative {R = R} ⟧ in
-          let n = nat_degree p in
-          let X : ∑∈ (Finset.range n) (λ k. (D ^⟨ k + 1 ⟩) p)
-              ≡ ∑∈ (Finset.range n) (λ b. D ((D ^⟨ b ⟩) p)) + D ((D ^⟨ n ⟩) p) =
-            sym (add-zero _)
-            ∙ ap₂ ◌+◌ (Finset.sum_congr refl λ i _. Function.iterate-succ_apply' D i p) (
-                sym (iterate-derivative-eq-zero (Nat.lt-succ_self n))
-                ∙ Function.iterate-succ_apply' D n p) in
-          sum_i_deriv_apply p
-          ∙ Finset.sum-range-succ' (λ i. (D ^⟨ i ⟩) p) n
-          ∙ add_comm _ p
-          ∙ ap (p +◌) X
-          ∙ sym (
-              ap (λ q. p + D q) (sum_i_deriv_apply p)
-              ∙ ap (p +◌) (derivative-sum ∙ Finset.sum-range-succ (λ b. D ((D ^⟨ b ⟩) p)) n))
+    pub taylor_inj : ⦃rR : Ring R⦄ {r : R} {p q : R [X]} → ⟦ taylor r ⟧ p ≡ ⟦ taylor r ⟧ q ↔ p ≡ q
+    taylor_inj {r} = Injective.eq_iff (taylor-Injective r)
 
-      pub exists_iterate-derivative-eq-factorial-smul : (k : ℕ)
-          → ∃ λ (gp : R [X]). nat_degree gp ≤ nat_degree p - k × (derivative· ^⟨ k ⟩) p ≡ k ! • gp
-      exists_iterate-derivative-eq-factorial-smul k =
-          ∣ (∑∈ (support ((⟦ derivative {R = R} ⟧ ^⟨ k ⟩) p))
-              λ i. 𝐂 (Nat.choose (i + k) k • ⟦ coeff p ⟧ (i + k)) * 𝐗 ^ i,
-            (le_trans (nat_degree-sum-le _ _) (
-              ↔_mpr (Finset.fold-max-le _) (Nat.zero-le _,
-                λ i hi. le_trans (nat_degree-C-mul-le _ _) (
-                  le_trans (nat_degree-X-pow-le i) (
-                    le_trans (le-nat_degree_of_mem-supp i hi)
-                      (nat_degree-iterate-derivative p k))))),
-            iterate-derivative-eq-factorial-smul-sum p k)) ∣₁
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+    pub taylor-mul : (r : R) (p q : R [X]) → ⟦ taylor r ⟧ (p * q) ≡ ⟦ taylor r ⟧ p * ⟦ taylor r ⟧ q
+    unfolding DFunLike.coe taylor C X
+    taylor-mul r p q = simp mul-comp
 
-    mod _ {κ} ⦃sR : CommSemiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃algRA : Algebra R A⦄ (p : R [X]) (q : ℕ) (r : A) {p' : A [X]}
-        (hp : map (algebra_map R A) p ≡ (𝐗 - 𝐂 r) ^ q * p') where
-      pub aeval-iterate-derivative_of_lt :
-          {k : ℕ} (hk : k < q) → aeval· r ((derivative· ^⟨ k ⟩) p) ≡ 𝟘
-      aeval-iterate-derivative_of_lt {k} hk =
-          rw (aeval_def, eval₂-eq-eval-map)
-            (ap (eval r) (
-                sym (iterate-derivative-map p (algebra_map R A) k)
-                ∙ ap (derivative· ^⟨ k ⟩) hp
-                ∙ iterate-derivative-mul ((𝐗 - 𝐂 r) ^ q) p'
-                ∙ Finset.sum_congr refl (λ j _. step j)
-                ∙ sym (Finset.mul-sum (Finset.range (suc k)) _ (𝐗 - 𝐂 r)))
-              ∙ fin)
-        where
-          fin : {s : A [X]} → eval r ((𝐗 - 𝐂 r) * s) ≡ 𝟘
-          fin {s} =
-              rw (eval-mul, eval-sub 𝐗 (𝐂 r) r, eval-X, eval-C, sub_self r, zero-mul (eval r s))
-                refl
-
-          e : (x : ℕ) → q - (k - x) ≡ 1 + (q - (k - x) - 1)
-          e x = omega (hk, nat_arith)
-
-          h : (x : ℕ) → (𝐗 - 𝐂 r) ^ (q - (k - x)) ≡ (𝐗 - 𝐂 r) * (𝐗 - 𝐂 r) ^ (q - (k - x) - 1)
-          h x =
-              ap (λ n. (𝐗 - 𝐂 r) ^ n) (e x)
-              ∙ pow-add (𝐗 - 𝐂 r) 1 (q - (k - x) - 1)
-              ∙ ap (λ t. t * (𝐗 - 𝐂 r) ^ (q - (k - x) - 1)) (pow-one (𝐗 - 𝐂 r))
-
-          step : (j : ℕ)
-              → Nat.choose k j
-                  • ((derivative· ^⟨ k - j ⟩) ((𝐗 - 𝐂 r) ^ q) * (derivative· ^⟨ j ⟩) p')
-                ≡ (𝐗 - 𝐂 r)
-                  * (Nat.choose k j
-                      • ((Nat.desc_factorial q (k - j) • (𝐗 - 𝐂 r) ^ (q - (k - j) - 1))
-                          * (derivative· ^⟨ j ⟩) p'))
-          step j =
-              ap (λ t. Nat.choose k j • (t * (derivative· ^⟨ j ⟩) p'))
-                (iterate-derivative-X-sub-pow q (k - j) r
-                  ∙ ap (λ t. Nat.desc_factorial q (k - j) • t) (h j)
-                  ∙ sym (
-                      mul-smul_comm ⦃scα = AddMonoid.nat_smul_comm_class⦄
-                        (Nat.desc_factorial q (k - j)) (𝐗 - 𝐂 r) ((𝐗 - 𝐂 r) ^ (q - (k - j) - 1))))
-              ∙ ap (λ t. Nat.choose k j • t)
-                  (mul_assoc (𝐗 - 𝐂 r)
-                    (Nat.desc_factorial q (k - j) • (𝐗 - 𝐂 r) ^ (q - (k - j) - 1))
-                    ((derivative· ^⟨ j ⟩) p'))
-              ∙ sym (
-                  mul-smul_comm ⦃scα = AddMonoid.nat_smul_comm_class⦄ (Nat.choose k j) (𝐗 - 𝐂 r) (
-                    (Nat.desc_factorial q (k - j) • (𝐗 - 𝐂 r) ^ (q - (k - j) - 1))
-                    * (derivative· ^⟨ j ⟩) p'))
-
-      pub aeval-iterate-derivative_self : aeval· r ((derivative· ^⟨ q ⟩) p) ≡ q ! • eval r p'
-      aeval-iterate-derivative_self =
-          let Y = 𝐗 - 𝐂 r in
-          let E = eval r in
-          let hz : E Y ≡ 𝟘 = simp (eval-sub 𝐗 (𝐂 r) r, eval-X, eval-C, sub_self r) refl in
-          aeval_def r _
-          ∙ eval₂-eq-eval-map (algebra_map R A)
-          ∙ ap E (
-              sym (iterate-derivative-map p _ q)
-              ∙ ap (derivative· ^⟨ q ⟩) hp
-              ∙ iterate-derivative-mul _ _
-              ∙ Finset.sum-range-succ' _ q)
-          ∙ eval-add
-          ∙ ap₂ ◌+◌
-              (eval-finset_sum _ _ r
-                ∙ Finset.sum-eq-zero λ x hx.
-                  let h = Finset.mem-range.0 hx in
-                  let e : q - (q - (x + 1)) ≡ 1 + x = omega nat_arith in
-                  let d = Nat.desc_factorial q (q - (x + 1)) in
-                  ap (λ t. E (Nat.choose q (x + 1) • (t * (derivative· ^⟨ x + 1 ⟩) p')))
-                    (iterate-derivative-X-sub-pow q _ r
-                      ∙ ap (λ k. d • Y ^ k) e
-                      ∙ ap (d •◌) (pow-add Y 1 x ∙ ap (◌* Y ^ x) (pow-one Y)))
-                  ∙ eval-smul {S = ℕ} _ _ r
-                  ∙ ap (Nat.choose q (x + 1) •◌) (
-                      eval-mul
-                      ∙ ap (◌* E ((derivative· ^⟨ x + 1 ⟩) p')) (
-                          eval-smul {S = ℕ} _ _ r
-                          ∙ ap (d •◌) (eval-mul ∙ ap (◌* E (Y ^ x)) hz ∙ zero-mul _)
-                          ∙ smul-zero {M = ℕ} _)
-                      ∙ zero-mul _)
-                  ∙ smul-zero {M = ℕ} _)
-              (let e0 : q - 0 ≡ q = omega nat_arith in
-                let e1 : q - q ≡ 0 = omega nat_arith in
-                let e2 : 1 * q ! ≡ q ! = omega nat_arith in
-                ap
-                  (λ k.
-                    E (Nat.choose q 0 • ((derivative· ^⟨ k ⟩) (Y ^ q) * (derivative· ^⟨ 0 ⟩) p')))
-                  e0
-                ∙ ap₂ (λ c u. E (◌•◌ c ((derivative· ^⟨ q ⟩) (Y ^ q) * u)))
-                    (Nat.choose-zero_right q) (Function.iterate-zero_apply derivative· p')
-                ∙ ap (λ t. E (◌•◌ {M = ℕ} 1 (t * p')))
-                    (iterate-derivative-X-sub-pow q q r
-                      ∙ ap₂ (λ a k. ◌•◌ a (Y ^ k)) (Nat.desc_factorial_self q) e1
-                      ∙ ap (q ! •◌) (pow-zero Y))
-                ∙ ap (λ t. E (◌•◌ {M = ℕ} 1 t))
-                    (smul-mul_assoc ⦃stα = NonUnitalNonAssocSemiring.nat_is_scalar_tower⦄ (q !) 𝟙 p'
-                      ∙ ap (q ! •◌) (one-mul p'))
-                ∙ ap E (smul-smul 1 (q !) p' ∙ ap (◌• p') e2)
-                ∙ eval-smul (q !) p' r)
-          ∙ zero-add _
-
-    pub aeval-iterate-derivative_of_ge {κ} :
-        ⦃sR : CommSemiring R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄
-        (p : R [X]) (q : ℕ) {k : ℕ} (hk : q ≤ k)
-        → ∃ λ (gp : R [X]).
-          nat_degree gp ≤ nat_degree p - k
-          × ((r : A) → aeval· r ((derivative· ^⟨ k ⟩) p) ≡ q ! • aeval· r gp)
+    pub taylor_alg_hom-map-one : (r : R) → ⟦ taylor r ⟧ 𝟙 ≐ 𝟙
     unfolding DFunLike.coe C
-    aeval-iterate-derivative_of_ge A p q {k} hk =
-        obtain (exists_iterate-derivative-eq-factorial-smul p k) λ p' (p'_le, hp').
-          obtain (Nat.exists_eq-add_of_le hk) λ k h.
-            rw h
-              let n = Nat.desc_factorial (q + k) k in
-                ∣ (ℕ↑ n * p', (le_trans (nat_degree-C-mul-le (ℕ↑ n) p') (rw h at p'_le),
-                  λ r.
-                    let a = aeval {R = R} r in
-                    rw (rw h at hp', nsmul-eq-mul ((q + k) !) p', nsmul-eq-mul {α = A} _,
-                      map-mul {N = A} a (ℕ↑ ((q + k) !)) p', map-mul {N = A} a (ℕ↑ n) p',
-                      map-nat_cast {R = R [X]} {S = A} a ((q + k) !),
-                      map-nat_cast {R = R [X]} {S = A} a n, ← mul_assoc {G = A} _,
-                      ← Nat.cast-mul {α = A} _, Nat.add-desc_factorial-eq-asc_factorial q k,
-                      Nat.factorial-mul-asc_factorial q k))) ∣₁
+    taylor_alg_hom-map-one r = in_eq (taylor-one r)
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (A : Type κ) ⦃cA : Coded A⦄
-      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ where
-    pub aeval-sum_i_deriv-eq-eval : (p : R [X]) (r : A)
-        → aeval· r (⟦ sum_i_deriv {R = R} ⟧ p)
-          ≡ eval r (⟦ sum_i_deriv {R = A} ⟧ (map (algebra_map R A) p))
-    unfolding eval
-    aeval-sum_i_deriv-eq-eval p r = rw (aeval_def r, sum_i_deriv-map p (algebra_map R A),
-        eval₂-map (algebra_map R A) (RingHom.id A) r, RingHom.id-comp (algebra_map R A))
+    -- `taylor` as an `AlgHom` for commutative semirings
+    unfoldable pub taylor_alg_hom : (r : R) → R [X] →ₐ⟨ R ⟩ R [X]
+    taylor_alg_hom r =
+        AlgHom.of_linear_map (taylor r) (taylor_alg_hom-map-one r) (recode (taylor-mul r))
 
-    pub aeval-sum_i_deriv : (p : R [X]) (q : ℕ)
-        → ∃ λ (gp : R [X]).
-          nat_degree gp ≤ nat_degree p - q
-          × ((r : A)
-              → (𝐗 - 𝐂 r) ^ q ∣ map (algebra_map R A) p
-              → aeval· r (⟦ sum_i_deriv {R = R} ⟧ p) ≡ q ! • aeval· r gp)
-    aeval-sum_i_deriv p q =
-        ∣ (∑∈ (Finset.range (nat_degree p + 1)) λ k. Classical.choose (enc (h k)),
-          (le_trans
-            (nat_degree-sum-le (Finset.range (nat_degree p + 1)) λ k. Classical.choose (enc (h k)))
-            ((Finset.fold-max-le (nat_degree p - q)).1
-              (Nat.zero-le _, λ i _. dec (Classical.choose_spec (enc (h i)) ⬝₀))),
-          λ r d.
-            ap (aeval· r) (sum_i_deriv_apply p)
-            ∙ Root.map-sum {N = A} (aeval {R = R} r) (λ i. (derivative· ^⟨ i ⟩) p)
-                (Finset.range (nat_degree p + 1))
-            ∙ Finset.sum_congr {f = λ i. aeval· r ((derivative· ^⟨ i ⟩) p)}
-                {g = λ x. q ! • aeval· r (Classical.choose (enc (h x)))} refl
-                (λ x _. out_eq (Classical.choose_spec (enc (h x)) ⬝₁ ⬝ r ⬝ enc d))
-            ∙ sym (
-                Finset.smul-sum {M = ℕ} {N = A} {γ = ℕ} {r = q ! }
-                  {f = λ x. aeval· r (Classical.choose (enc (h x)))}
-                  {s = Finset.range (nat_degree p + 1)})
-            ∙ ap (λ y. q ! • y)
-                (sym (
-                  Root.map-sum {N = A} (aeval {R = R} r) (λ k. Classical.choose (enc (h k)))
-                    (Finset.range (nat_degree p + 1)))))) ∣₁
+    pub taylor_alg_hom_apply : (r : R) (a : R [X]) → ⟦ taylor_alg_hom r ⟧ a ≡ ⟦ taylor r ⟧ a
+    unfolding AlgHom.of_linear_map DFunLike.coe taylor_alg_hom
+    taylor_alg_hom_apply r a = refl
+
+    pub taylor-pow : (r : R) (f : R [X]) (n : ℕ) → ⟦ taylor r ⟧ (f ^ n) ≡ ⟦ taylor r ⟧ f ^ n
+    unfolding AlgHom.of_linear_map DFunLike.coe taylor_alg_hom
+    taylor-pow r f n = RingHom.map-pow (AlgHom-to_ring_hom (taylor_alg_hom r)) f n
+
+    pub coe-taylor_alg_hom : (r : R) → LinearMap.of_class (taylor_alg_hom r) ≡ taylor r
+    unfolding AlgHom.of_linear_map DFunLike.coe LinearMap.of_class taylor_alg_hom
+    coe-taylor_alg_hom r = refl
+
+    pub taylor-taylor : (f : R [X]) (r s : R) → ⟦ taylor r ⟧ (⟦ taylor s ⟧ f) ≡ ⟦ taylor (r + s) ⟧ f
+    taylor-taylor f r s = rw (taylor_apply s f, taylor_apply r (comp f (𝐗 + 𝐂 s)),
+        taylor_apply (r + s) f, comp_assoc f (𝐗 + 𝐂 s) (𝐗 + 𝐂 r),
+        add-comp {p = 𝐗} {q = 𝐂 s} {r = 𝐗 + 𝐂 r}, X-comp {p = 𝐗 + 𝐂 r},
+        C-comp {a = s} {p = 𝐗 + 𝐂 r}, Root.map-add {F = R →+* R [X]} C r s, add_assoc 𝐗 (𝐂 r) (𝐂 s))
+
+    pub taylor-eval : (r : R) (f : R [X]) (s : R) → eval s (⟦ taylor r ⟧ f) ≡ eval (s + r) f
+    unfolding DFunLike.coe taylor
+    taylor-eval r f s = rw (eval-comp, eval-add {R = R} {p = 𝐗} {q = 𝐂 r} {x = s},
+        eval-X {R = R} {x = s}, eval-C {R = R} {a = r} {x = s})
+
+    pub exists_mul-sq-add_linear_part_eq-eval-add : (p : R [X]) (x y : R)
+        → ∃ λ (c : R). c * y ^ₙ 2 + eval x (derivative· p) * y + eval x p ≡ eval (x + y) p
+    exists_mul-sq-add_linear_part_eq-eval-add p x y = ∣ (c, pf) ∣₁
       where
-        h : (k : ℕ)
-            → ∃ λ (gp : R [X]).
-              nat_degree gp ≤ nat_degree p - q
-              × ((r : A)
-                  → (𝐗 - 𝐂 r) ^ q ∣ map (algebra_map R A) p
-                  → aeval· r ((derivative· ^⟨ k ⟩) p) ≡ q ! • aeval· r gp)
-        h k =
-            or_elim (lt-or-ge k q)
-              (λ hk. ∣ (𝟘,
-                (subst (λ n. n ≤ nat_degree p - q) (sym (nat_degree-zero {R = R})) (Nat.zero-le _),
-                λ r d. obtain (unfold ◌∣ᵖ◌ in out_ex d) λ p' hp.
-                  aeval-iterate-derivative_of_lt p q r {p' = p'} (dec hp) hk
-                  ∙ sym (smul-zero {A = A} (q !))
-                  ∙ ap (λ y. q ! • y)
-                      (sym (Root.map-zero {M = R [X]} {N = A} (aeval {R = R} r))))) ∣₁)
-              λ hk.
-                obtain (aeval-iterate-derivative_of_ge A p q hk)
-                  λ gp (l, g). ∣ (gp, (le_trans l (tsub-le-tsub_left hk _), λ r _. g r)) ∣₁
+        q : R [X]
+        q = ⟦ taylor x ⟧ p
 
-    pub aeval-sum_i_deriv_of_pos :
-        ⦃ntA : Nontrivial A⦄ ⦃nzdA : NoZeroDivisors A⦄ (p : R [X]) {q : ℕ} (hq : 0 < q)
-        (inj_amap : Injective ⟦ algebra_map R A ⟧)
-        → ∃ λ (gp : R [X]).
-          nat_degree gp ≤ nat_degree p - q
-          × ((r : A) (p' : A [X])
-              → map (algebra_map R A) p ≡ (𝐗 - 𝐂 r) ^ (q - 1) * p'
-              → aeval· r (⟦ sum_i_deriv {R = R} ⟧ p) ≡ (q - 1) ! • eval r p' + q ! • aeval· r gp)
-    aeval-sum_i_deriv_of_pos p {q} hq inj_amap =
-        or_elim (eq-or-ne p 𝟘) (λ e. ∣ (𝟘, (rw (nat_degree-zero {R = R}) (Nat.zero-le _), Z e)) ∣₁)
-          λ p0. obtain (H (nat_degree p + 1 - q)) λ g hg. ∣ (g, (hg.0, M p0 g hg.1)) ∣₁
+        nd : ℕ
+        nd = nat_degree p
+
+        f : ℕ → R
+        f i = ⟦ coeff q ⟧ i * y ^ₙ i
+
+        c : R
+        c = ∑∈ (Finset.range nd) λ i. ⟦ coeff q ⟧ (i + 2) * y ^ₙ i
+
+        sq : y ^ₙ 2 ≡ y * y
+        sq = pow-succ y 1 ∙ ap (◌* y) (pow-succ y 0 ∙ ap (◌* y) (pow-zero y) ∙ one-mul y)
+
+        e1 : eval y q ≡ ∑∈ (Finset.range (nd + 2)) f
+        e1 = eval-eq-sum-range' (rw (nat_degree-taylor p x) (omega nat_arith)) y
+
+        e2 : ∑∈ (Finset.range (nd + 2)) f ≡ ∑∈ (Finset.range nd) (λ k. f (k + 1 + 1)) + f 1 + f 0
+        e2 =
+            Finset.sum-range-succ' f (nd + 1)
+            ∙ ap (◌+ f 0) (Finset.sum-range-succ' (λ k. f (k + 1)) nd)
+
+        hc : c * y ^ₙ 2 ≡ ∑∈ (Finset.range nd) λ k. f (k + 1 + 1)
+        hc =
+            Finset.sum-mul (Finset.range nd) (λ i. ⟦ coeff q ⟧ (i + 2) * y ^ₙ i) (y ^ₙ 2)
+            ∙ Finset.sum_congr refl λ i _.
+              mul_assoc _ _ _
+              ∙ ap (⟦ coeff q ⟧ (i + 2) *◌) (
+                  ap (y ^ₙ i *◌) sq
+                  ∙ sym (mul_assoc _ _ _)
+                  ∙ sym (ap (◌* y) (pow-succ y i))
+                  ∙ sym (pow-succ y (i + 1)))
+
+        h1 : eval x (⟦ derivative {R = R} ⟧ p) * y ≡ f 1
+        h1 =
+            ap₂ ◌*◌ (sym (taylor-coeff-one x p))
+              (sym (pow-succ y 0 ∙ ap (◌* y) (pow-zero y) ∙ one-mul y))
+
+        h0 : eval x p ≡ f 0
+        h0 = sym (ap (⟦ coeff q ⟧ 0 *◌) (pow-zero y) ∙ mul-one _ ∙ taylor-coeff-zero x p)
+
+        pf : c * y ^ₙ 2 + eval x (⟦ derivative {R = R} ⟧ p) * y + eval x p ≡ eval (x + y) p
+        pf =
+            ap₂ ◌+◌ (ap₂ ◌+◌ hc h1) h0
+            ∙ sym e2
+            ∙ sym e1
+            ∙ taylor-eval x p y
+            ∙ ap (λ z. eval z p) (add_comm y x)
+
+    pub eval-add_of_sq-eq-zero : (p : R [X]) (x y : R) (hy : y ^ₙ 2 ≡ 𝟘)
+        → eval (x + y) p ≡ eval x p + eval x (derivative· p) * y
+    eval-add_of_sq-eq-zero p x y hy =
+        obtain (exists_mul-sq-add_linear_part_eq-eval-add p x y)
+          λ _ h. rw (← h, hy) (by_semiring (reify terms) tt)
+
+  pub aeval-add_of_sq-eq-zero {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (p : R [X]) (x y : S) (hy : y ^ₙ 2 ≡ 𝟘)
+      → aeval· (x + y) p ≡ aeval· x p + aeval· x (derivative· p) * y
+  aeval-add_of_sq-eq-zero {R} {S} p x y hy = rw (← eval-map-algebra_map p (x + y),
+      ← eval-map-algebra_map p x, ← eval-map-algebra_map _ x, eval-add_of_sq-eq-zero _ x y hy,
+      derivative-map p (algebra_map R S))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub taylor_equiv-left_inv :
+        (r : R) (P : R [X]) → ⟦ taylor_alg_hom (- r) ⟧ ((taylor_alg_hom r).to_fun P) ≐ P
+    unfolding DFunLike.coe
+    taylor_equiv-left_inv r P =
+        let g : ⟦ taylor_alg_hom (- r) ⟧ (⟦ taylor_alg_hom r ⟧ P) ≡ P =
+          rw (taylor_alg_hom_apply, taylor_alg_hom_apply, taylor_apply, taylor_apply) h in
+        in_eq g
       where
-        Z :
-            p ≡ 𝟘
-            → (r : A) (p' : A [X]) → map (algebra_map R A) p ≡ (𝐗 - 𝐂 r) ^ (q - 1) * p'
-            → aeval· {R = R} r (⟦ sum_i_deriv {R = R} ⟧ p)
-              ≡ (q - 1) ! • eval r p' + q ! • aeval· {R = R} r 𝟘
-        Z e r p' hp =
-            let hp0 : p' ≡ 𝟘 =
-              Or.resolve_left
-                ((mul-eq-zero {a = (𝐗 - 𝐂 r) ^ (q - 1)} {b = p'}).0 (
-                  sym (sym (map-zero (algebra_map R A)) ∙ ap (map (algebra_map R A)) (sym e) ∙ hp)))
-                λ h. X-sub-C-ne-zero r (eq-zero_of_pow-eq-zero h) in
-            ap (λ x. aeval· {R = R} r (⟦ sum_i_deriv {R = R} ⟧ x)) e
-            ∙ ap (aeval· {R = R} r) (Root.map-zero (sum_i_deriv {R = R}))
-            ∙ Root.map-zero (aeval {R = R} r)
-            ∙ sym (
-                ap₂ ◌+◌
-                  (ap (λ y. (q - 1) ! • eval r y) hp0
-                    ∙ ap ((q - 1) ! •◌) eval-zero
-                    ∙ nsmul-zero ((q - 1) !))
-                  (ap (q ! •◌) (Root.map-zero (aeval {R = R} r)) ∙ nsmul-zero (q !))
-                ∙ add-zero 𝟘)
+        e : comp (X + 𝐂 r) (X + 𝐂 (- r)) ≡ X
+        e =
+            add-comp
+            ∙ ap₂ ◌+◌ X-comp C-comp
+            ∙ ap (λ y. X + y + 𝐂 r) (map-neg {F = R →+* R [X]} C r)
+            ∙ neg-add_cancel_right X (𝐂 r)
 
-        H : (n : ℕ)
-            → ∃ λ (g : R [X]).
-              nat_degree g ≤ nat_degree p - q
-              × ((r : A)
-                  → ∑∈ (Finset.range n) (λ i. aeval· {R = R} r ((derivative· ^⟨ q + i ⟩) p))
-                    ≡ q ! • aeval· {R = R} r g)
-        H zero = ∣ (𝟘, (rw (nat_degree-zero {R = R}) (Nat.zero-le _),
-            λ r.
-              Finset.sum-range-zero _
-              ∙ sym (ap (q ! •◌) (Root.map-zero (aeval {R = R} r)) ∙ nsmul-zero (q !)))) ∣₁
-        H (suc n) = obtain (H n) λ g hg.
-            obtain (aeval-iterate-derivative_of_ge A p q {k = q + n} le_self_add) λ c hc. ∣ (g + c,
-              (le_trans (nat_degree-add-le g c) (
-                max-le hg.0
-                  (le_trans hc.0 (tsub-le-tsub_left (le_self_add {a = q} {b = n}) (nat_degree p)))),
-              λ r.
-                Finset.sum-range-succ _ n
-                ∙ ap₂ ◌+◌ (hg.1 r) (hc.1 r)
-                ∙ sym (
-                    ap (q ! •◌) (aeval-add {R = R} {p = g} {q = c} r)
-                    ∙ nsmul-add (aeval· {R = R} r g) (aeval· {R = R} r c) (q !)))) ∣₁
+        h : comp (comp P (X + 𝐂 r)) (X + 𝐂 (- r)) ≡ P
+        h = comp_assoc P (X + 𝐂 r) (X + 𝐂 (- r)) ∙ ap (comp P) e ∙ comp-X
 
-        S1 : (n : ℕ) (r : A) (p' : A [X])
-            → map (algebra_map R A) p ≡ (𝐗 - 𝐂 r) ^ n * p'
-            → ∑∈ (Finset.range (n + 1)) (λ i. aeval· {R = R} r ((derivative· ^⟨ i ⟩) p))
-              ≡ n ! • eval r p'
-        S1 n r p' hp =
-            Finset.sum-range-succ _ n
-            ∙ ap (◌+ aeval· {R = R} r ((derivative· ^⟨ n ⟩) p)) (
-                Finset.sum-eq-zero {f = λ i. aeval· {R = R} r ((derivative· ^⟨ i ⟩) p)}
-                  λ x hx. aeval-iterate-derivative_of_lt p n r hp (Finset.mem-range.0 hx))
-            ∙ zero-add _
-            ∙ aeval-iterate-derivative_self p n r hp
+    pub taylor_equiv-right_inv :
+        (r : R) (P : R [X]) → (taylor_alg_hom r).to_fun (⟦ taylor_alg_hom (- r) ⟧ P) ≐ P
+    unfolding DFunLike.coe
+    taylor_equiv-right_inv r P =
+        let g : ⟦ taylor_alg_hom r ⟧ (⟦ taylor_alg_hom (- r) ⟧ P) ≡ P =
+          rw (taylor_alg_hom_apply, taylor_alg_hom_apply, taylor_apply, taylor_apply) h in
+        in_eq g
+      where
+        h : comp (comp P (X + 𝐂 (- r))) (X + 𝐂 r) ≡ P
+        h =
+            comp_assoc P (X + 𝐂 (- r)) (X + 𝐂 r)
+            ∙ ap (comp P) (
+                add-comp
+                ∙ ap₂ ◌+◌ X-comp (C-comp ∙ map-neg {F = R →+* R [X]} C r)
+                ∙ add-neg_cancel_right X (𝐂 r))
+            ∙ comp-X
 
-        Dg :
-            p ≢ 𝟘
-            → (r : A) (p' : A [X]) → map (algebra_map R A) p ≡ (𝐗 - 𝐂 r) ^ (q - 1) * p'
-            → nat_degree p + 1 ≡ q + (nat_degree p + 1 - q)
-        Dg p0 r p' hp =
-            let p'0 : p' ≢ 𝟘 = λ e. p0 (
-              (map-eq-zero_iff inj_amap).0
-                (hp ∙ ap ((𝐗 - 𝐂 r) ^ (q - 1) *◌) e ∙ mul-zero ((𝐗 - 𝐂 r) ^ (q - 1)))) in
-            let E : q - 1 + nat_degree p' ≡ nat_degree (map (algebra_map R A) p) = sym (
-              ap nat_degree hp
-              ∙ nat_degree-mul (pow-ne-zero (q - 1) (X-sub-C-ne-zero r)) p'0
-              ∙ ap (◌+ nat_degree p') (
-                  nat_degree-pow (𝐗 - 𝐂 r) (q - 1)
-                  ∙ ap ((q - 1) *◌) (nat_degree-X-sub-C r)
-                  ∙ mul-one (q - 1))) in
-            let h : q - 1 ≤ nat_degree (map (algebra_map R A) p) =
-              subst (λ m. q - 1 ≤ m) E le_self_add in
-            sym (
-              Nat.add-sub_of_le {a = q} {b = nat_degree p + 1} (
-                (tsub-le_iff_right {a = q} {b = 1} {c = nat_degree p}).0
-                  (le_trans h nat_degree-map-le)))
+    -- `taylor` as an `AlgEquiv` for commutative rings.
+    unfoldable pub taylor_equiv : (r : R) → R [X] ≃ₐ⟨ R ⟩ R [X]
+    taylor_equiv r =
+        let x : R [X] →ₐ⟨ R ⟩ R [X] = taylor_alg_hom r in
+        record {
+          to_equiv =
+              Equiv.mk x.to_fun ⟦ taylor_alg_hom (- r) ⟧ (in_all (taylor_equiv-left_inv r))
+                (in_all (taylor_equiv-right_inv r));
+          map_mul'' = x.map_mul'';
+          map_add'' = x.map_add'';
+          commutes'' = enc (AlgHom.commutes' x);
+        }
 
-        AS : (n : ℕ) (f : ℕ → R [X]) (r : A)
-            → aeval· {R = R} r (∑∈ (Finset.range n) f)
-              ≡ ∑∈ (Finset.range n) λ i. aeval· {R = R} r (f i)
-        AS zero f r =
-            ap (aeval· {R = R} r) (Finset.sum-range-zero f)
-            ∙ Root.map-zero (aeval {R = R} r)
-            ∙ sym (Finset.sum-range-zero _)
-        AS (suc n) f r =
-            ap (aeval· {R = R} r) (Finset.sum-range-succ f n)
-            ∙ aeval-add {R = R} {p = ∑∈ (Finset.range n) f} {q = f n} r
-            ∙ ap (◌+ aeval· {R = R} r (f n)) (AS n f r)
-            ∙ sym (Finset.sum-range-succ (λ i. aeval· {R = R} r (f i)) n)
+    pub to_alg_hom-taylor_equiv : (r : R) → AlgEquiv.to_alg_hom (taylor_equiv r) ≡ taylor_alg_hom r
+    unfolding AlgEquiv.to_alg_hom DFunLike.coe taylor_equiv
+    to_alg_hom-taylor_equiv r = refl
 
-        M :
-            p ≢ 𝟘
-            → (g : R [X])
-            → ((r : A)
-                → ∑∈
-                    (Finset.range (nat_degree p + 1 - q))
-                    (λ i. aeval· {R = R} r ((derivative· ^⟨ q + i ⟩) p))
-                  ≡ q ! • aeval· {R = R} r g)
-            → (r : A) (p' : A [X]) → map (algebra_map R A) p ≡ (𝐗 - 𝐂 r) ^ (q - 1) * p'
-            → aeval· {R = R} r (⟦ sum_i_deriv {R = R} ⟧ p)
-              ≡ (q - 1) ! • eval r p' + q ! • aeval· {R = R} r g
-        M p0 g hg r p' hp =
-            let F : ℕ → A = λ i. aeval· {R = R} r ((derivative· ^⟨ i ⟩) p) in
-            let T : ∑∈ (Finset.range (q + (nat_degree p + 1 - q))) F
-                ≡ (q - 1) ! • eval r p' + q ! • aeval· {R = R} r g =
-              Finset.sum-range-add F q _
-              ∙ ap₂ ◌+◌
-                  (ap (λ m. ∑∈ (Finset.range m) F)
-                      (sym (tsub-add_cancel_of_le (Nat.one-le_of_lt hq)))
-                    ∙ S1 (q - 1) r p' hp)
-                  (hg r) in
-            ap (aeval· {R = R} r) (sum_i_deriv_apply p)
-            ∙ AS (nat_degree p + 1) (λ i. (derivative· ^⟨ i ⟩) p) r
-            ∙ ap (λ m. ∑∈ (Finset.range m) F) (Dg p0 r p' hp)
-            ∙ T
+    pub coe-taylor_equiv :
+        (r : R) → (AlgEquiv.to_linear_equiv (taylor_equiv r)).to_linear_map ≡ taylor r
+    unfolding AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe taylor_alg_hom taylor_equiv
+    coe-taylor_equiv r = refl
 
-  pub eval-sum_i_deriv_of_pos {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ntR : Nontrivial R⦄ ⦃nzdR : NoZeroDivisors R⦄
-      (p : R [X]) {q : ℕ} (hq : 0 < q)
-      → ∃ λ (gp : R [X]).
-        nat_degree gp ≤ nat_degree p - q
-        × ((r : R) (p' : R [X])
-            → p ≡ (𝐗 - 𝐂 r) ^ (q - 1) * p'
-            → eval r (⟦ sum_i_deriv {R = R} ⟧ p) ≡ (q - 1) ! • eval r p' + q ! • eval r gp)
-  unfolding Algebra.of_id DFunLike.coe aeval aeval_equiv eval eval₂_alg_hom eval₂_ring_hom'
-      RingHomClass.to_ring_hom
-  eval-sum_i_deriv_of_pos {R} p hq =
-      obtain (aeval-sum_i_deriv_of_pos R p hq Injective.id)
-        λ gp h. ∣ (gp, (h.0, λ r p' e. h.1 r p' (map-id ∙ e))) ∣₁
+    pub taylor_equiv_symm : (r : R) → AlgEquiv.symm (taylor_equiv r) ≡ taylor_equiv (- r)
+    unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm taylor_alg_hom taylor_equiv RingEquiv.symm
+    taylor_equiv_symm r = AlgEquiv.ext λ _. refl
+
+    pub taylor-eval-sub : (r : R) (f : R [X]) (s : R) → eval (s - r) (⟦ taylor r ⟧ f) ≡ eval s f
+    taylor-eval-sub r f s = simp (taylor-eval, sub-add_cancel {G = R})
+
+    -- Taylor's formula.
+    pub sum-taylor-eq : (f : R [X]) (r : R) → sum (⟦ taylor r ⟧ f) (λ i a. 𝐂 a * (𝐗 - 𝐂 r) ^ i) ≡ f
+    sum-taylor-eq f r =
+        let e : X + 𝐂 (- r) ≡ X - 𝐂 r = ap (λ y. X + y) C-neg ∙ sym (sub-eq-add-neg X (𝐂 r)) in
+        sym comp-eq-sum_left
+        ∙ ap (comp (⟦ taylor r ⟧ f)) (sym e)
+        ∙ sym (taylor_apply (- r) (⟦ taylor r ⟧ f))
+        ∙ taylor-taylor f (- r) r
+        ∙ rw (neg-add_cancel r) (taylor-zero f)
 
 -- ── rulesets
-pub ruleset simps = (Polynomial.sum_i_deriv-map, Polynomial.sum_i_deriv-C, Polynomial.sum_i_deriv-X)
+pub ruleset simps = (Polynomial.taylor-coeff-one, Polynomial.taylor-zero',
+    Polynomial.coeff-taylor-nat_degree, Polynomial.taylor-C, Polynomial.taylor-one,
+    Polynomial.taylor-mul, Polynomial.taylor_alg_hom_apply, Polynomial.taylor-X,
+    Polynomial.coe-taylor_alg_hom, Polynomial.taylor-X-pow, Polynomial.taylor-monomial,
+    Polynomial.nat_degree-taylor, Polynomial.leading_coeff-taylor, Polynomial.taylor-eq-zero,
+    Polynomial.coe-taylor_equiv, Polynomial.taylor-pow, Polynomial.to_alg_hom-taylor_equiv,
+    Polynomial.taylor-coeff-zero, Polynomial.map-taylor, Polynomial.degree-taylor,
+    Polynomial.taylor_inj, Polynomial.taylor_equiv_symm)

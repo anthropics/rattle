@@ -1,10 +1,8 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [NotKan] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
--- (docs/kernel/cubical.md, "The judgmental layer").
--- `hcom` composes in a type.
--- Here the line `𝕀 → A` stands in that place.
--- Accepted with `Ext (i. A) []` instead: accept/cubical/HcomAtALineTwin.core.antt.
-bad : (A : Type 0) (f : 𝕀 → A) → 𝕀 → A
-bad = λ A f. hcom 0 1 (𝕀 → A) [] f
+-- `hcom` composes in a type, and a is an element of one. In an hcom's type that refusal has the kind NotKan
+-- (docs/kernel/interface.md, the error kinds). Twin: accept/cubical/HcomAtATermThatIsNoTypeTwin.core.antt.
+
+claim : (A : Type 0) (a : A) → A
+claim = λ A a. hcom 0 1 a [] a

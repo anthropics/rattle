@@ -1,7 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Holds, holds, h
-from fx.hand use base·hand, inst·hand
-abbrev law2 : (Q : ℕ → Type 0) (q : (k : ℕ) → Q k) (n : ℕ) (x : Holds (h zero n)) → Id (Q n) (base·hand zero Q q n x) (inst·hand Q q n x)
-law2 Q q n x = refl
+{
+ "functions": [
+  "inst"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "3.6 bare place",
+  "7.5 case 2",
+  "7.9 J'",
+  "Law 2"
+ ],
+ "derivation": "split x : Holds (h zero n), Δ₁ = Q q n, Δ₂ empty; case holds m: e : Id ℕ m (h zero n), u ≡ n, a live variable BEFORE m, so not case 1: Field case 2, m ≔ n by J', Ξ empty; rest = q (h zero n). Binder (candidate n) is never asked.",
+ "term_by": "a hand"
+}

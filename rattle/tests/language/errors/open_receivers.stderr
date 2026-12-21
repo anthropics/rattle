@@ -1,13 +1,27 @@
-error: this needs a type annotation
-  --> open_receivers.rt:23:14
-   |
-23 |         seen.value();
-   |              ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this needs a type annotation
-  --> open_receivers.rt:31:14
-   |
-31 |         seen.flip();
-   |              ^^^^
+// Each of these is refused, since it has two readings, or would if core had more impls.
 
-found 2 errors
+#[derive(Clone, Copy)]
+struct Source;
+
+impl Into<u8> for Source {
+    fn into(self) -> u8 {
+        1
+    }
+}
+
+// A `From<Source>` for another number could compete with this impl.
+fn by_into() {
+    let mut number = 0;
+    number = Source.into();
+}
+
+unsafe trait Tag {
+    ghost id: { ℕ } = { 0 };
+}
+
+unsafe impl Tag for u8 {}
+
+fn assumed() where u8: Tag {}

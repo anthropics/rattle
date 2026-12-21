@@ -1,9 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Facts about a list's members, by the model's `∈`.
+-- Lemmas about the model's basic types.
 
-from X86.Std.List use List, ◌∈◌
-
-abbrev pub Every : {A : Type 0} → List A → (A → Type 0) → Type 0
-Every {A} xs P = (x : A) → x ∈ xs → P x
+pub mod Numbers
+pub mod Sizes
+pub mod Equality
+pub mod Lists
+pub mod Words
+pub mod Bits
+pub mod Integers
+pub mod Signed
+pub mod Widths
+pub mod Lanes
+pub mod Addresses

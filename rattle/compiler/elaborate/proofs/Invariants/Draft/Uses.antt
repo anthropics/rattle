@@ -2,19 +2,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Uses {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.elaborate.crate.given {𝓁} use
-    draft-uses-impl-Draft-add_root-given, draft-uses-impl-Draft-add_roots_of_values-given
-from Rattle.elaborate.specs.Internal.Drafting use Has
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Variables {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.elaborate.crate.given {𝓁} use draft-variables-set_growing-given
+from Rattle.elaborate.specs.Internal.Bound use bound
+from Rattle.elaborate.specs.Internal.Ends use any_end
 
-abbrev pub draft-uses-impl-Draft-add_root : draft-uses-impl-Draft-add_root-given {0}
-draft-uses-impl-Draft-add_root = record { loop-self = λ now. Has now.self.now now.current }
-
-abbrev pub draft-uses-impl-Draft-add_roots_of_values :
-    draft-uses-impl-Draft-add_roots_of_values-given {0}
-draft-uses-impl-Draft-add_roots_of_values = record {
-  loop-value =
-      λ now. loops.Counted now.value-iterator-initial now.value-iterator λ value-index. Unit;
+abbrev pub draft-variables-set_growing : draft-variables-set_growing-given {0}
+draft-variables-set_growing = record {
+  loop-all = λ now. bound now.all.old any_end ≤ bound now.args.all.old any_end;
 }

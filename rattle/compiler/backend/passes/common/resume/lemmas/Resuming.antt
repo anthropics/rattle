@@ -1,159 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The pieces of a coroutine run as it does when it is resumed.
+-- Which bodies run alike.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
-from Rattle.resume.specs.Cutting use AreBelow, Dispatches, State, cut, on_tag, to_labels
-from Rattle.resume.specs.Lemmas.Cutting use adds_labels, entry, or_else
-from Rattle.resume.specs.Lemmas.Pieces use
-    AreWithin, at_the_end, goes-placed, goes-skip, run-nested, same_switch
-from Rattle.resume.specs.Lemmas.Running use arm_for
-from Rattle.resume.specs.Pieces use jump, nested, placed
-from Rattle.resume.specs.Running use RunAlike
-from Rattle.resume.specs.Worlds use Agrees, Handler, Run, World, downward, goes, handler, into, run
+from Prim.Native.Nat use ℕ
+from Rattle.resume.specs.Running use RunAlike, RunsAs
 from RattleDenotation.Context use Context
-from RattleDenotation.Coroutine use entries, from_label, or_abort
-from RattleDenotation.Denotation use aborting, and_then, run_body
+from RattleDenotation.Coroutine use append
+from RattleDenotation.Denotation use Flow, and_then, normally, run_arms, run_body
 from RattleDenotation.Expressions use Locals
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use Body, Local, Ty, copy, skip, switch, user_abort, ◌⨾◌
-from RattleMirOptimizer.Proofs.Refinement use aborting-bind
-from RattleTrees.Tree use ◌>>=◌
-from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
-from native.List use length
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleDenotation.Operations use Call, Op
+from RattleLanguage.Options use find, is_some
+from RattleLanguage.Syntax use Arms, Body, Function, Statement, Ty, arm, otherwise, skip, ◌⨾◌
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use bind-pure, bind_assoc, pure-bind
+from RattleTrees.Tree use Tree, pure, ◌>>=◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
--- ## Some world agrees with the pieces
+abbrev pub arm_for : Arms → ℕ → Body
+arm_for (arm keys body rest) n = cond (is_some (find (eqb n) keys)) body (arm_for rest n)
+arm_for (otherwise body) _ = body
 
-abbrev pub meaning : Context → List Ty → List Body → (target : ℕ) → Run
-meaning context types [] _ = run_body context types skip
-meaning context types (first ∷ later) target =
-    cond (eqb target (suc (length later))) (run_body context types (nested first later))
-      (meaning context types later target)
+mod _ (context : Context) (types : List Ty) where
+  abbrev run : Body → Locals → Tree (Op ⊕ Call) Flow
+  run = run_body context types
 
-pub agrees : (w : World) (pieces : List Body)
-    → ((target : ℕ)
-        → target ≤ length pieces
-        → w.piece target ≡ meaning w.context w.types pieces target)
-    → Agrees w pieces
-agrees _ [] same = same 0 omega
-agrees w (first ∷ later) same =
-    let number = suc (length later) in
-    let by_test =
-      λ (target : ℕ) (is_within : target ≤ number) (is_first : Bool)
-          (is : eqb target number ≡ is_first).
-        same target is_within ∙ λ i.
-        cond (is i) (run w (nested first later)) (meaning w.context w.types later target) in
-    let others = agrees w later λ target below.
-      by_test target (omega only below) false
-        ((eqb-eq-false_iff target number).1 (omega only below)) in
-    (by_test number omega true ((eqb-eq-true_iff number number).1 refl)
-        ∙ run-nested w later others first,
-      others)
+  pub then_skip : (tree : Tree (Op ⊕ Call) Flow) → (tree >>= and_then (run skip)) ≡ tree
+  then_skip tree = (λ i. tree >>= λ flow. by_flow flow i) ∙ bind-pure tree
+    where
+      by_flow : (flow : Flow) → and_then (run skip) flow ≡ pure flow
+      by_flow (normally _) = refl
+      by_flow _ = refl
 
--- ## The two switches
+  then_twice : (a b c : Locals → Tree (Op ⊕ Call) Flow)
+      → ((locals : Locals) → c locals ≡ (a locals >>= and_then b))
+      → (flow : Flow) → and_then c flow ≡ (and_then a flow >>= and_then b)
+  then_twice _ _ _ same (normally locals) = same locals
+  then_twice _ b _ _ flow = sym (pure-bind flow (and_then b))
 
-entry_for : (body : Body) (count n : ℕ)
-    → (count ≤ n → from_label n body ≡ none)
-    → arm_for (entries body count) n ≡ or_abort (from_label n body)
-entry_for body zero n beyond = ap or_abort (sym (beyond omega))
-entry_for body (suc last) n beyond = by_key (eqb n last) refl (entry_for body last n)
-  where
-    by_key : (is_last : Bool)
-        → eqb n last ≡ is_last
-        → ((last ≤ n → from_label n body ≡ none)
-            → arm_for (entries body last) n ≡ or_abort (from_label n body))
-        → cond
-            (is_some (cond is_last (some last) none))
-            (or_abort (from_label last body))
-            (arm_for (entries body last) n)
-          ≡ or_abort (from_label n body)
-    by_key true is _ = λ i. or_abort (from_label (sym ((eqb-eq-true_iff n last).0 is) i) body)
-    by_key false is sooner =
-        sooner λ above. beyond (omega only (above, (eqb-eq-false_iff n last).0 is))
+  pub run-append :
+      (a b : Body) (locals : Locals) → run (append a b) locals ≡ (run a locals >>= and_then (run b))
+  run-append skip b locals = sym (pure-bind (normally locals) (and_then (run b)))
+  run-append (first ⨾ rest) b locals = after _ (run-append rest b)
+    where
+      after : (tree : Tree (Op ⊕ Call) Flow)
+          → ((it : Locals) → run (append rest b) it ≡ (run rest it >>= and_then (run b)))
+          → (tree >>= and_then (run (append rest b)))
+            ≡ (tree >>= and_then (run rest) >>= and_then (run b))
+      after tree same =
+          (λ i. tree >>= λ flow. then_twice (run rest) (run b) (run (append rest b)) same flow i)
+          ∙ sym (bind_assoc tree (and_then (run rest)) (and_then (run b)))
 
-eqb-comm : (a b : ℕ) (is_same : Bool) → eqb a b ≡ is_same → eqb b a ≡ is_same
-eqb-comm a b true is = (eqb-eq-true_iff b a).1 (sym ((eqb-eq-true_iff a b).0 is))
-eqb-comm a b false is = (eqb-eq-false_iff b a).1 λ same. (eqb-eq-false_iff a b).0 is (sym same)
+  pub run_arms-is : (arms : Arms) (n : ℕ) (locals : Locals)
+      → run_arms context types arms n locals ≡ run (arm_for arms n) locals
+  run_arms-is (otherwise _) _ _ = refl
+  run_arms-is (arm keys body rest) n locals =
+      by_key (is_some (find (eqb n) keys)) (run_arms-is rest n locals)
+    where
+      by_key : (is_key : Bool)
+          → run_arms context types rest n locals ≡ run (arm_for rest n) locals
+          → cond is_key (run body locals) (run_arms context types rest n locals)
+            ≡ run (cond is_key body (arm_for rest n)) locals
+      by_key true _ = refl
+      by_key false same = same
 
-abbrev or_aborting : Option Run → Run
-or_aborting (some it) = it
-or_aborting none = λ _. aborting user_abort
+pub alike_refl : (locals : Locals) (body : Body) → RunAlike locals body body
+alike_refl _ _ = record { at = λ _ _. refl }
 
-mod _ (w : World) where
-  goes-or_abort : (found : Option Body) (h : Handler)
-      → goes w (or_abort found) h ≡ or_aborting (or_else w found h none)
-  goes-or_abort (some _) _ = refl
-  goes-or_abort none h = λ i _.
-      ((λ j. aborting-bind user_abort (and_then (run w skip)) j >>= h) ∙ aborting-bind user_abort h)
-        i
-
-  to_an_entry : (pieces : List Body) (labels : List (ℕ × ℕ)) (n : ℕ)
-      → AreWithin (length pieces) (map (λ (each : ℕ × ℕ). each.1) labels)
-      → goes w (arm_for (to_labels pieces labels) n) (into w pieces)
-        ≡ or_aborting (entry w labels n)
-  to_an_entry pieces [] _ _ = goes-or_abort none (into w pieces)
-  to_an_entry pieces (first ∷ later) n (is, are) =
-      let by_key : (is_key : Bool)
-          → goes w
-              (cond (is_some (cond is_key (some first.0) none)) (placed pieces (jump first.1))
-                (arm_for (to_labels pieces later) n))
-              (into w pieces)
-            ≡ or_aborting (cond is_key (some (w.piece first.1)) (entry w later n)) =
-        elim [
-          | true ↦ goes-placed w pieces (jump first.1) is ∙ goes-skip w (downward first.1) first.1
-          | false ↦ to_an_entry pieces later n are
-        ] in
-      by_key (eqb n first.0) ∙ λ i.
-      or_aborting (
-        cond (eqb-comm first.0 n (eqb first.0 n) refl i) (some (w.piece first.1)) (entry w later n))
-
-  no_entry : (count n : ℕ)
-      → count ≤ n
-      → (labels : List (ℕ × ℕ)) → AreBelow count labels
-      → entry w labels n ≡ none
-  no_entry _ _ _ [] _ = refl
-  no_entry count n beyond (first ∷ later) (is, are) =
-      let differs = (eqb-eq-false_iff first.0 n).1 (omega only (is, beyond)) in
-      λ i. cond (differs i) (some (w.piece first.1)) (no_entry count n beyond later are i)
-
-  not_found : (found : Option Body) (h : Handler) → or_else w found h none ≡ none → found ≡ none
-  not_found none _ _ = refl
-  not_found (some _) _ never = absurd (false≢true (sym (ap is_some never)))
-
-pub resumes : (tag : Local) (count : ℕ) (written code : Body)
-    → Dispatches tag count written code
-    → (locals : Locals) → RunAlike locals code (switch (copy tag) (entries written count) ⨾ skip)
-resumes tag count written code (are_below, is_code) locals = record {
-  at = λ context types.
-      let empty : State = record { pieces = []; labels = [] } in
-      let it = (cut skip written [] 0 empty).state in
-      let w : World = record {
-        context = context;
-        types = types;
-        piece = meaning context types it.pieces;
-      } in
-      let h = handler w [] 0 in
-      let holds = agrees w it.pieces λ _ _. refl in
-      let adds = adds_labels w written empty in
-      let each = λ (n : ℕ).
-        let is_entry = adds.labels holds n in
-        let is_arm = entry_for written count n λ beyond.
-          not_found w (from_label n written) h
-            (sym is_entry ∙ no_entry w count n beyond it.labels are_below) in
-        to_an_entry w it.pieces it.labels n (adds.has_labels tt)
-        ∙ ap or_aborting is_entry
-        ∙ sym (goes-or_abort w (from_label n written) h)
-        ∙ ap (λ (arm : Body). goes w arm h) (sym is_arm) in
-      let same : run w code ≡ run w (switch (copy tag) (entries written count) ⨾ skip) =
-        ap (run w) is_code
-        ∙ run-nested w it.pieces holds (on_tag it.pieces tag it.labels)
-        ∙ same_switch w (into w it.pieces) h (copy tag) (to_labels it.pieces it.labels)
-            (entries written count) each
-        ∙ at_the_end w (adds.earlier holds) (switch (copy tag) (entries written count) ⨾ skip) in
-      λ i. same i locals;
+pub alike_trans : {locals : Locals} {a b c : Body}
+    → RunAlike locals a b
+    → RunAlike locals b c
+    → RunAlike locals a c
+alike_trans first second = record {
+  at = λ context types. first.at context types ∙ second.at context types;
 }
+
+pub alike_after : {a b : Body} (first : Statement)
+    → ((locals : Locals) → RunAlike locals a b)
+    → (locals : Locals) → RunAlike locals (first ⨾ a) (first ⨾ b)
+alike_after {a} {b} first each locals = record {
+  at = λ context types.
+      run-append context types (first ⨾ skip) a locals
+      ∙ (λ i.
+          run_body context types (first ⨾ skip) locals
+          >>= and_then λ later. (each later).at context types i)
+      ∙ sym (run-append context types (first ⨾ skip) b locals);
+}
+
+pub runs_as_itself : (f : Function) → RunsAs f f
+runs_as_itself f = record { header = refl; bodies = λ locals. alike_refl locals f.body }

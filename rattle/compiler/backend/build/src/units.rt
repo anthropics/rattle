@@ -1,34 +1,24 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A program's MIR between two stages.
+load("//compiler/test-harness:defs.bzl", "printing_test")
 
-ghost { from Rattle.codegen.specs.Crate use Crate };
-ghost { from std.List use List };
-
-use codegen::Unit;
-use std::marker::Model;
-
-/// A stage that changes nothing copies nothing.
-#[derive(Drop)]
-pub(crate) enum Units<'a> {
-    Given(&'a [Unit]),
-    Changed(Vec<Unit>),
-}
-
-impl<'a> Model for Units<'a> {
-    ghost Value = { List Crate };
-    ghost Given = { λ units. units.now };
-    ghost Changed = { λ units. units };
-}
-
-impl Units<'_> {
-    pub(crate) fn as_slice(&self) -> &[Unit]
-        ensures { result.now ≡ self.now }
-    {
-        match self {
-            Units::Given(units) => units,
-            Units::Changed(units) => units.as_slice(),
-        }
-    }
-}
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "backend_tests",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/build:backend",
+        "//compiler/backend/codegen",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/backend/passes/optimize:mir_optimizer",
+        "//compiler/base",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

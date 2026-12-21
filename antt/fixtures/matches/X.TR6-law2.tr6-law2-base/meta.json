@@ -1,15 +1,7 @@
-{
- "functions": [
-  "base"
- ],
- "verdict": "admitted",
- "rules": [
-  "5.1",
-  "5.2",
-  "3.6 bare place",
-  "7.5 case 2",
-  "7.9 J'"
- ],
- "derivation": "split x : Holds (h a n), Δ₁ = Q q n, Δ₂ empty; case holds m: e : Id ℕ m (h a n) at the bare place (1): Field case 2, m ≔ h a n by J', Ξ empty; rest = q (h a n).",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Holds, holds, h
+mod _ (a : ℕ) where
+  abbrev pub base : (Q : ℕ → Type 0) (q : (k : ℕ) → Q k) (n : ℕ) → Holds (h a n) → Q (h a n)
+  base Q q n (holds _) = q (h a n)

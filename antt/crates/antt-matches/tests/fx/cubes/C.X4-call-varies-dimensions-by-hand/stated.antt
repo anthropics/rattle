@@ -1,10 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prelude use ℕ, zero, suc, S¹, base, loop
-from src use u4h
-
-abbrev cl-1 : (i j : 𝕀) → Id S¹ (u4h zero i j) (loop i)
-cl-1 i j = refl
-abbrev u4-cl : (n : ℕ) (i j : 𝕀) → Id S¹ (u4h (suc n) i j) (u4h n j i)
-u4-cl n i j = refl
+pub data Bool : Type 0 where
+  true : Bool
+  false : Bool
+pub data S¹ : Type 0 where
+  pt : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ pt | i = 1 ↦ pt ]

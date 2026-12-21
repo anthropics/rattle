@@ -1,349 +1,526 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Source positions. Every token and every syntax node carries a byte range into the file it
-//! came from, or, if a host built it and it stands in no text, a ticket ([`Span`]); line and column are computed from a table of line starts when a message needs
-//! them (1-based for people) and by the lexer for layout (0-based code-point columns, spec §2.1).
+//! The items of a checked file ([`crate::items`]) as parts of the wire ([`crate::wire`]), byte to byte.
 
-/// A byte range `start..end` in the source text. Or a TICKET: the place of something that a host built and that stands in no text
-/// (`antt_elab::names::NameTable::place`). [`Span::placed`] tells the two apart, and nothing outside this file does so by itself.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Hash)]
-pub struct Span {
-    pub start: u32,
-    pub end: u32,
+use crate::items::{MAGIC, itag, rtag, tag::*};
+use crate::wire::{Bytes, put};
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+/// What a walk over an item meets. Names, levels, references and nodes come by their numbers in the file.
+enum Met<'a> {
+    Tag(u8),
+    Number(u128),
+    /// how far back it stands
+    Child(u32),
+    Binder(u32),
+    Label(u32),
+    Level(u32),
+    /// with the tag of its node
+    Reference(u8, u32),
+    /// the name of its extension
+    Literal(u32, &'a [u8]),
+    Term(u32),
+    Text(u32),
+    Universe(u32),
+    Declares(u32, Declared),
+}
+use Met::*;
+
+trait Meets {
+    fn met(&mut self, it: Met) -> Option<()>;
 }
 
-/// A host's own name for a place of its own: a node of its tree, a line of its file, whatever it likes. antt stores it and hands it back. It
-/// never compares, orders or hashes one, and no verdict, key or record hangs on one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Handle(pub u32);
-
-/// What a [`Span`] is ([`Span::placed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Placed {
-    /// a range of a text
-    Written,
-    /// the ticket of this number among those of its table: the table has the host's [`Handle`] for it
-    Ticket(u32),
-    /// [`Span::default`], which whoever has no place to give gives: the beginning of the text, or the module as a whole
-    Nowhere,
+/// Reads a count, tells it to `m`, and calls `one` so many times.
+#[inline(always)]
+fn list<M: Meets>(
+    b: &mut Bytes,
+    m: &mut M,
+    mut one: impl FnMut(&mut Bytes, &mut M) -> Option<()>,
+) -> Option<()> {
+    let n = b.small()?;
+    m.met(Number(n.into()))?;
+    (0..n).try_for_each(|_| one(b, m))
 }
 
-/// Where a piece of a module begins, a declaration group say: at which byte of the text, and with which ticket. A place in the piece is kept
-/// RELATIVE to that ([`Span::relative_to`]), and is found again wherever the piece stands later ([`Relative::at`]). A whole module begins at
-/// [`Origin::default`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Origin {
-    pub byte: u32,
-    pub ticket: u32,
+#[inline(always)]
+fn node<M: Meets>(b: &mut Bytes, m: &mut M) -> Option<()> {
+    let tag = b.byte()? & !OWN;
+    m.met(Tag(tag))?;
+    let child = |b: &mut Bytes, m: &mut M| m.met(Child(b.small()?));
+    let field = |b: &mut Bytes, m: &mut M| m.met(Label(b.small()?)).and(child(b, m));
+    let children = match tag {
+        APP | THE | COFEQ | COFAND | COFOR | LAMP | EXTBODY => 2,
+        VAR => return m.met(Number(b.small()?.into())),
+        TYPE => return m.met(Level(b.small()?)),
+        COFSYM => return m.met(Reference(tag, b.small()?)),
+        DEF | DATATY | ELIM | PATHCON | RECORDTY => {
+            m.met(Reference(tag, b.small()?))?;
+            return list(b, m, |b, m| m.met(Level(b.small()?)));
+        }
+        CON => return m.met(Reference(tag, b.small()?)).and(list(b, m, child)),
+        RECTY | REC => return list(b, m, field),
+        PROJ => return child(b, m).and(m.met(Label(b.small()?))),
+        LIT => return m.met(Literal(b.small()?, b.bytes()?)),
+        LET | PI | LAM | BIND | ILAM | CLAM | EXT | EXTLAM => {
+            m.met(Binder(b.small()?))?;
+            1 + u8::from(tag == PI) + 2 * u8::from(tag == LET)
+        }
+        ITYPE | I0 | I1 | COFTYPE | COFTOP | COFBOT | PRF => 0,
+        PRFTYPE | INS | OUTS => 1,
+        SUBTY => 3,
+        COE | FCOE | V => 4,
+        EXTAPP | SYS | TCOE | SPEC | HCOM | VIN | VPROJ | BOX | CAP => return list(b, m, child),
+        _ => return None,
+    };
+    (0..children).try_for_each(|_| child(b, m))
 }
 
-/// A place, counted from an [`Origin`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Relative {
-    /// a range of the text, in bytes after the origin's
-    Bytes(u32, u32),
-    /// a ticket, by how many come between the origin's and it
-    Ticket(u32),
-}
-
-impl Relative {
-    /// The place, with the piece now at `origin`. `None` if spans cannot say it.
-    pub fn at(self, origin: Origin) -> Option<Span> {
-        match self {
-            Relative::Bytes(from, to) => {
-                let (start, end) = (origin.byte.checked_add(from)?, origin.byte.checked_add(to)?);
-                ((start | end) & TICKET == 0).then_some(Span { start, end })
+/// What follows the nodes of a data or record declaration.
+fn signature<M: Meets>(b: &mut Bytes, m: &mut M, kind: u8) -> Option<()> {
+    let term = |b: &mut Bytes, m: &mut M| m.met(Term(b.small()?));
+    let text = |b: &mut Bytes, m: &mut M| m.met(Text(b.small()?));
+    let tele = |b: &mut Bytes, m: &mut M| list(b, m, |b, m| text(b, m).and(term(b, m)));
+    if kind == itag::RECORD {
+        m.met(Declares(b.small()?, Declared::Item))?;
+    }
+    list(b, m, text)?;
+    m.met(Universe(b.small()?))?;
+    tele(b, m)?;
+    if kind == itag::RECORD {
+        return tele(b, m);
+    }
+    let (mut sorts, mut cons) = (0.., 0..);
+    list(b, m, |b, m| {
+        m.met(Declares(b.small()?, Declared::Sort(sorts.next()?)))?;
+        tele(b, m)
+    })?;
+    list(b, m, |b, m| {
+        let name = b.small()?;
+        list(b, m, |b, m| {
+            let kind = b.byte().filter(|it| *it <= itag::FIELD_REC)?;
+            m.met(Tag(kind)).and(text(b, m))?;
+            if kind == itag::FIELD_EXT {
+                return term(b, m);
             }
-            Relative::Ticket(k) => Span::ticket(origin.ticket.checked_add(k)? as usize),
-        }
-    }
+            tele(b, m)?;
+            m.met(Number(b.small()?.into()))?;
+            list(b, m, term)
+        })?;
+        let sort = b.small()?;
+        m.met(Declares(name, Declared::Con(sort, cons.next()?)))?;
+        m.met(Number(sort.into()))?;
+        list(b, m, term).and(list(b, m, text))?;
+        let faces = b.small()?;
+        m.met(Number(2 * u128::from(faces)))?;
+        (0..faces).try_for_each(|_| term(b, m).and(term(b, m)))
+    })
 }
 
-/// The bit that marks a ticket. A text is shorter than this ([`Span::reaches`]), so no range of a text has it.
-const TICKET: u32 = 1 << 31;
-
-impl Span {
-    pub fn new(start: usize, end: usize) -> Span {
-        Span {
-            start: start as u32,
-            end: end as u32,
-        }
-    }
-
-    /// The ticket of the number `k`; `None` if there are no more.
-    pub fn ticket(k: usize) -> Option<Span> {
-        let k = u32::try_from(k).ok().filter(|k| k & TICKET == 0)?;
-        Some(Span {
-            start: TICKET | k,
-            end: TICKET | k,
-        })
-    }
-
-    #[inline]
-    pub fn placed(self) -> Placed {
-        match self.start & TICKET {
-            0 if self == Span::default() => Placed::Nowhere,
-            0 => Placed::Written,
-            _ => Placed::Ticket(self.start & !TICKET),
-        }
-    }
-
-    /// The place in words, for a message to whoever built a tree: "bytes 3..9", "ticket 4".
-    pub fn in_words(self) -> String {
-        match self.placed() {
-            Placed::Ticket(k) => format!("ticket {k}"),
-            Placed::Written | Placed::Nowhere => format!("bytes {}..{}", self.start, self.end),
-        }
-    }
-
-    /// Whether this is a place of a module whose source is `src` and whose table has given out `tickets` tickets: a range of the source
-    /// ([`Span::holds_in`]), or one of those tickets. What may be reported at; only a range may be sliced.
-    pub fn is_a_place_of(self, src: &str, tickets: usize) -> bool {
-        match self.placed() {
-            // (a ticket is as [`Span::ticket`] makes it)
-            Placed::Ticket(k) => (k as usize) < tickets && self.start == self.end,
-            Placed::Written | Placed::Nowhere => self.holds_in(src),
-        }
-    }
-
-    /// This place, counted from `origin`. `None` if it lies before that.
-    #[inline]
-    pub fn relative_to(self, origin: Origin) -> Option<Relative> {
-        match self.placed() {
-            Placed::Ticket(k) => Some(Relative::Ticket(k.checked_sub(origin.ticket)?)),
-            Placed::Written | Placed::Nowhere => Some(Relative::Bytes(
-                self.start.checked_sub(origin.byte)?,
-                self.end.checked_sub(origin.byte)?,
-            )),
-        }
-    }
-
-    /// Whether spans can say every place of a text of `bytes` bytes: it is shorter than 2 GiB.
-    pub fn reaches(bytes: usize) -> bool {
-        bytes < TICKET as usize
-    }
-
-    /// The empty span at `at` (virtual layout tokens and end of file sit at one).
-    pub fn at(at: usize) -> Span {
-        Span::new(at, at)
-    }
-
-    /// The smallest span covering both. A ticket covers nothing and lies in nothing: of a ticket and a range of the text this is the range,
-    /// and of two tickets the first.
-    #[inline]
-    pub fn join(self, other: Span) -> Span {
-        match (self.start & TICKET != 0, other.start & TICKET != 0) {
-            (_, true) => self,
-            (true, false) => other,
-            (false, false) => Span {
-                start: self.start.min(other.start),
-                end: self.end.max(other.end),
-            },
-        }
-    }
-
-    /// Whether `other` lies within this span.
-    #[inline]
-    pub fn covers(self, other: Span) -> bool {
-        self.start <= other.start && other.start <= other.end && other.end <= self.end
-    }
-
-    #[inline]
-    pub fn text(self, src: &str) -> &str {
-        &src[self.start as usize..self.end as usize]
-    }
-
-    /// Whether this is a range of `src` on character boundaries (its start not after its end,
-    /// neither past the text's end nor inside a character; so no ticket): what [`Span::text`] may slice and
-    /// [`LineMap::line_col`] positions. The one statement of what every check of a position that
-    /// does not come from `src`'s own tokens asks (`antt_elab::scope::Toks::holds`; a cached file's
-    /// declaration sites and notes, `antt_elab::artifact::Header::sites_fit` and `notes_fit`).
-    #[inline]
-    pub fn holds_in(self, src: &str) -> bool {
-        let (s, e) = (self.start as usize, self.end as usize);
-        s <= e && src.is_char_boundary(s) && src.is_char_boundary(e)
-    }
+#[derive(Clone, Copy, PartialEq)]
+pub enum Declared {
+    /// a definition or a record
+    Item,
+    Sort(u32),
+    /// its sort, and its place among the declaration's constructors
+    Con(u32, u32),
 }
 
-/// Line starts of a source text, for turning byte offsets into 1-based (line, column) pairs.
-/// Columns count code points, as the layout rule does.
-#[derive(Debug)]
-pub struct LineMap {
-    starts: Vec<u32>,
-    /// Within a line longer than [`MARK_EVERY`] bytes: the offset of a character about every so many
-    /// bytes, with the code points between the line's start and it; ascending. A column is counted
-    /// from the nearest mark before it. Counted from the line's start, n positions on one line of n
-    /// bytes take time by n²: 2.4 s for a report on 24,000 terms in one line of 456 KB.
-    marks: Vec<(u32, u32)>,
+pub struct Item {
+    pub kind: u8,
+    /// its first node is a symbol, as in a type `[Υ s] → A`
+    pub supposes: bool,
+    /// where its level names begin, and its nodes, at their count
+    levels: usize,
+    nodes: usize,
+    /// of a definition: the nodes of its type and of its body or bound
+    roots: [u32; 2],
+    /// in [`File::named`] and [`File::names`]
+    pub named: Range<usize>,
+    pub names: Range<usize>,
 }
 
-/// How far apart, in bytes, the marks within a long line stand ([`LineMap`]).
-const MARK_EVERY: u32 = 1024;
+pub struct File<'a> {
+    bytes: &'a [u8],
+    pub strings: Vec<&'a str>,
+    levels: Vec<&'a [u8]>,
+    /// tag and operands
+    pub refs: Vec<(u8, u32, u32)>,
+    pub items: Vec<Item>,
+    /// The references that the items' nodes hold, once an item. From the number of references on: the strings that name extensions of literals.
+    pub named: Vec<u32>,
+    /// what they declare; the first is the item's name
+    pub names: Vec<(&'a str, Declared)>,
+}
 
-impl LineMap {
-    pub fn new(src: &str) -> LineMap {
-        let mut starts = vec![0];
-        for (i, b) in src.bytes().enumerate() {
-            if b == b'\n' {
-                starts.push(i as u32 + 1);
+/// The file so far, and for each entry that [`File::named`] may hold the last item that named it, plus one.
+struct Skim<'a>(File<'a>, Vec<u32>);
+
+impl Meets for Skim<'_> {
+    #[inline(always)]
+    fn met(&mut self, it: Met) -> Option<()> {
+        let (refs, file) = (self.0.refs.len(), &mut self.0);
+        let named = match it {
+            Reference(_, it) => Some(it as usize).filter(|it| *it < refs)?,
+            Literal(extension, _) => refs + extension as usize,
+            Declares(name, what) => {
+                (file.names).push((file.strings.get(name as usize)?, what));
+                return Some(());
             }
+            _ => return Some(()),
+        };
+        let item = file.items.len() as u32 + 1;
+        if std::mem::replace(self.1.get_mut(named)?, item) != item {
+            file.named.push(named as u32);
         }
-        let mut marks = Vec::new();
-        let ends = starts[1..].iter().copied().chain([src.len() as u32]);
-        for (&start, end) in starts.iter().zip(ends) {
-            // (a line of ordinary length is not gone through again)
-            if end - start <= MARK_EVERY {
-                continue;
+        Some(())
+    }
+}
+
+/// An item by its table and id on the wire, with a place in it.
+pub type Target = (u8, u32, u32);
+
+/// What a door has been told.
+#[derive(Default)]
+pub struct Told<'a> {
+    /// names and levels, with their places
+    lists: [BTreeMap<&'a [u8], u32>; 2],
+    /// those of the file in hand, for a kernel: their places plus one
+    near: [Vec<u32>; 2],
+    file: usize,
+    /// of the item in hand: where each node begins, where its children begin among all, and these
+    begins: Vec<(usize, usize)>,
+    children: Vec<u32>,
+    /// the nodes that are sent, and each node's place among them plus one
+    order: Vec<u32>,
+    places: Vec<u32>,
+    /// what the parts with names of variables have named, as in [`File::named`]
+    pub named: Vec<u32>,
+}
+
+/// The children of the node of this number, or the nodes that a signature names.
+struct Below<'t>(&'t mut Vec<u32>, u32);
+
+impl Meets for Below<'_> {
+    #[inline(always)]
+    fn met(&mut self, it: Met) -> Option<()> {
+        match it {
+            Child(back) => self.0.push(self.1.checked_sub(back).filter(|_| back > 0)?),
+            Term(it) => self.0.push(it),
+            _ => {}
+        }
+        Some(())
+    }
+}
+
+/// `ALL`: every node is written, in the file's order.
+struct Writes<'a, 'w, const ALL: bool> {
+    file: &'w File<'a>,
+    targets: &'w [Target],
+    told: &'w mut Told<'a>,
+    out: &'w mut Vec<u8>,
+    here: u32,
+    nameless: bool,
+}
+
+impl<const ALL: bool> Meets for Writes<'_, '_, ALL> {
+    #[inline(always)]
+    fn met(&mut self, it: Met) -> Option<()> {
+        let (file, told, out) = (self.file, &mut *self.told, &mut *self.out);
+        let text = |out: &mut Vec<u8>, it: &[u8]| {
+            put(out, it.len() as u64);
+            out.extend(it);
+        };
+        match it {
+            Tag(tag) => out.push(tag),
+            Number(n) => put(out, n),
+            Child(it) | Term(it) if ALL => put(out, it),
+            Child(back) => {
+                let place = |k: u32| told.places[k as usize];
+                put(out, place(self.here) - place(self.here - back));
             }
-            let mut last = start;
-            let line = &src[start as usize..end as usize];
-            for (col, (i, _)) in line.char_indices().enumerate() {
-                let i = start + i as u32;
-                if i - last >= MARK_EVERY {
-                    marks.push((i, col as u32));
-                    last = i;
+            Term(it) => put(out, told.places[it as usize] - 1),
+            Binder(at) if self.nameless && !told.lists[0].is_empty() => {
+                out.push(file.strings.get(at as usize).map(|_| 0)?)
+            }
+            Binder(at) | Label(at) | Level(at) => {
+                let of = usize::from(matches!(it, Level(_)));
+                let (all, unknown) = (&mut told.lists[of], &mut 0);
+                let near = told.near[of].get_mut(at as usize).unwrap_or(unknown);
+                let written = || match of {
+                    0 => Some(file.strings.get(at as usize)?.as_bytes()),
+                    _ => file.levels.get(at as usize).copied(),
+                };
+                let next = all.len() as u32;
+                if *near == 0 {
+                    *near = *all.entry(written()?).or_insert(next) + 1;
+                }
+                put(out, *near - 1);
+                match of {
+                    _ if all.len() as u32 == next => {}
+                    0 => text(out, written()?),
+                    _ => out.extend(written()?),
                 }
             }
+            Reference(tag, it) => {
+                let (kind, id, place) = *self.targets.get(it as usize)?;
+                let asked = match tag {
+                    DEF | COFSYM => rtag::EXT_DEF,
+                    DATATY | ELIM => rtag::EXT_SORT,
+                    CON | PATHCON => rtag::EXT_CON,
+                    _ => rtag::EXT_RECORD,
+                };
+                (kind == asked).then_some(())?;
+                told.named.extend((!self.nameless).then_some(it));
+                put(out, id);
+                if matches!(kind, rtag::EXT_SORT | rtag::EXT_CON) {
+                    put(out, place);
+                }
+            }
+            Literal(extension, payload) => {
+                text(out, file.strings.get(extension as usize)?.as_bytes());
+                text(out, payload);
+                let named = file.refs.len() as u32 + extension;
+                told.named.extend((!self.nameless).then_some(named));
+            }
+            Text(it) => text(out, file.strings.get(it as usize)?.as_bytes()),
+            Universe(it) => out.extend(*file.levels.get(it as usize)?),
+            Declares(..) => {}
         }
-        LineMap { starts, marks }
-    }
-
-    /// The 0-based line that byte offset `off` of the text stands on, and the offset at which that
-    /// line starts.
-    pub fn line_of(&self, off: u32) -> (u32, u32) {
-        let line = match self.starts.binary_search(&off) {
-            Ok(i) => i,
-            Err(i) => i - 1,
-        };
-        (line as u32, self.starts[line])
-    }
-
-    /// 1-based line and 1-based code-point column of byte offset `off` in `src`, the text this map
-    /// was made from. In a build without debug assertions it answers for every offset: an offset
-    /// past the end counts as the end, and an offset inside a multi-byte character as that
-    /// character's first byte. This is a PRINTING helper, and a panic while an error is being printed hides the
-    /// error. But such an offset is no position of `src`, and every producer of positions that do
-    /// not come from `src`'s own tokens checks them before they come here (another front end's
-    /// spans by `antt_elab::scope::Toks::holds`; a cached file's notes by
-    /// `antt_elab::artifact::Header::notes_fit`; a record's report by
-    /// `antt_elab::incr::reuse::decode_reports`): so a build with debug assertions, which the tests
-    /// are, fails here, and a path that forgets its check is found.
-    pub fn line_col(&self, src: &str, off: u32) -> (usize, usize) {
-        debug_assert!(
-            src.is_char_boundary(off as usize),
-            "line_col: byte {off} is no position in a text of {} bytes (past its end, or inside a character): the position should have been checked before it was printed",
-            src.len()
-        );
-        let mut off = off.min(src.len() as u32);
-        while !src.is_char_boundary(off as usize) {
-            off -= 1;
-        }
-        let line = match self.starts.binary_search(&off) {
-            Ok(i) => i,
-            Err(i) => i - 1,
-        };
-        let start = self.starts[line];
-        let marks = &self.marks[..self.marks.partition_point(|m| m.0 <= off)];
-        let (from, before) = match marks.last() {
-            Some(&(at, col)) if at >= start => (at, col as usize),
-            _ => (start, 0),
-        };
-        let col = before + src[from as usize..off as usize].chars().count();
-        (line + 1, col + 1)
+        Some(())
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{LineMap, Placed, Span};
+/// What is sent of a definition.
+#[derive(Clone, Copy)]
+pub enum Sends {
+    /// all of it, with its rank
+    Whole(u128),
+    /// its type, as a definition of this kind
+    Type(u128, u8),
+    Body,
+    /// the type of a reference to it, as an axiom
+    Statement,
+}
 
-    /// A ticket is told from a range of a text, holds in no text, and gives way to a range where the two are joined. Two ranges are joined as
-    /// ever.
-    #[test]
-    fn a_ticket_is_no_range_of_a_text() {
-        let (a, b) = (Span::ticket(0).expect("one"), Span::ticket(7).expect("one"));
-        assert_eq!(
-            (a.placed(), b.placed()),
-            (Placed::Ticket(0), Placed::Ticket(7))
-        );
-        let (text, later) = (Span::new(3, 5), Span::new(9, 12));
-        assert_eq!(
-            (text.placed(), Span::default().placed()),
-            (Placed::Written, Placed::Nowhere)
-        );
-        assert_eq!(Span::at(0).placed(), Placed::Nowhere);
-        assert!(!a.holds_in("ab\nλ x") && !a.holds_in(""));
-        assert!(a.is_a_place_of("", 1) && !a.is_a_place_of("", 0) && !b.is_a_place_of("", 7));
-        let (half, text_only) = (Span { end: 5, ..a }, Span::new(0, 2));
-        assert!(!half.is_a_place_of("ab\nλ x", 1) && text_only.is_a_place_of("ab\nλ x", 0));
-        assert_eq!(
-            (a.join(text), text.join(a), a.join(b), b.join(a)),
-            (text, text, a, b)
-        );
-        assert_eq!(
-            (text.join(later), later.join(text)),
-            (Span::new(3, 12), Span::new(3, 12))
-        );
-        assert!(!text.covers(a) && !a.covers(text) && a.covers(a) && !a.covers(b));
-        assert!(Span::ticket((1 << 31) - 1).is_some() && Span::ticket(1 << 31).is_none());
-        assert!(Span::reaches((1 << 31) - 1) && !Span::reaches(1 << 31));
-    }
-
-    /// A span holds in a text when it is a range of it on character boundaries: not past the
-    /// end, not inside a character, not ending before it begins; the empty span at the end holds.
-    #[test]
-    fn a_span_holds_in_a_text_on_character_boundaries_only() {
-        let src = "ab\nλ x";
-        let holds = |a: u32, b: u32| Span { start: a, end: b }.holds_in(src);
-        assert!(holds(0, 0) && holds(3, 5) && holds(0, 7) && holds(7, 7));
-        // (λ is bytes 3..5)
-        assert!(!holds(3, 4) && !holds(4, 5) && !holds(0, 8) && !holds(8, 8) && !holds(5, 3));
-        assert!(Span::default().holds_in(""));
-    }
-
-    /// On lines far longer than the marks stand apart, of characters of one to four bytes, every
-    /// position is where counting from the line's start puts it.
-    #[test]
-    fn line_col_on_a_long_line_counts_as_from_the_lines_start() {
-        let long: String = "aλ→𝕀".chars().cycle().take(5_000).collect();
-        let src = format!("ab\n{long}\nλ\n{long}");
-        let map = LineMap::new(&src);
-        assert!(map.marks.len() > 20);
-        let (mut line, mut col) = (1, 1);
-        for (off, c) in src.char_indices() {
-            assert_eq!(map.line_col(&src, off as u32), (line, col), "{off}");
-            (line, col) = if c == '\n' {
-                (line + 1, 1)
+impl<'a> File<'a> {
+    /// `None`: these are not the items of a whole file.
+    pub fn read(bytes: &'a [u8]) -> Option<File<'a>> {
+        let b = &mut Bytes(bytes.strip_prefix(MAGIC)?);
+        let strings = (0..b.small()?).map(|_| str::from_utf8(b.bytes()?).ok());
+        let strings = strings.collect::<Option<Vec<_>>>()?;
+        // (it is passed on as it stands, so each number must be written in the one way that all read alike)
+        let level = |b: &mut Bytes<'a>| {
+            let (from, mut again) = (b.0, Vec::new());
+            let mut number = || b.number::<u64>().inspect(|&it| put(&mut again, it));
+            (0..number().and(number())?).try_for_each(|_| number().and(number()).map(drop))?;
+            from.get(..again.len()).filter(|it| *it == again)
+        };
+        let levels = (0..b.small()?).map(|_| level(b)).collect::<Option<_>>()?;
+        let reference = |b: &mut Bytes| {
+            let (tag, first) = (b.byte().filter(|it| *it <= rtag::LOCAL_RECORD)?, b.small()?);
+            let two = matches!(tag, rtag::EXT_CON | rtag::LOCAL_SORT | rtag::LOCAL_CON);
+            Some((tag, first, if two { b.small()? } else { 0 }))
+        };
+        let refs = (0..b.small()?).map(|_| reference(b));
+        let refs = refs.collect::<Option<Vec<_>>>()?;
+        let met = vec![0; refs.len() + strings.len()];
+        let (items, named, names) = Default::default();
+        let file = File {
+            bytes,
+            strings,
+            levels,
+            refs,
+            items,
+            named,
+            names,
+        };
+        let (mut m, at) = (Skim(file, met), |b: &Bytes| bytes.len() - b.0.len());
+        for _ in 0..b.small()? {
+            let kind = b.byte().filter(|it| *it < itag::STATED)?;
+            let (named, names) = (m.0.named.len(), m.0.names.len());
+            let is_def = !matches!(kind, itag::DATA | itag::RECORD);
+            let (mut levels, mut of_the_type, mut roots) = (0, 0, [0; 2]);
+            if is_def {
+                m.met(Declares(b.small()?, Declared::Item))?;
+                levels = at(b);
+                list(b, &mut m, |b, _| b.small().map(drop))?;
+                of_the_type = b.small()?;
+            }
+            let (nodes, count, first) = (at(b), b.small()?, *b.0.first()?);
+            (0..count).try_for_each(|_| node(b, &mut m))?;
+            if is_def {
+                roots = [b.small()?; 2];
+                if matches!(kind, itag::DEF | itag::SYMBOL) {
+                    roots[1] = b.small()?;
+                }
+                (roots[0].max(roots[1]) < count && roots[0] + 1 == of_the_type).then_some(())?;
+                (kind != itag::SYMBOL || roots[0] == 0 && first & !OWN == COFTYPE).then_some(())?;
             } else {
-                (line, col + 1)
-            };
+                levels = at(b);
+                signature(b, &mut m, kind)?;
+            }
+            let (named, names) = (named..m.0.named.len(), names..m.0.names.len());
+            (!names.is_empty()).then_some(())?;
+            (m.0.items).push(Item {
+                kind,
+                supposes: first & !OWN == COFSYM,
+                levels,
+                nodes,
+                roots,
+                named,
+                names,
+            });
         }
-        assert_eq!(map.line_col(&src, src.len() as u32), (line, col));
+        b.0.is_empty().then_some(m.0)
     }
 
-    /// A position of the text is where counting lines and characters puts it; an offset that is
-    /// no position of the text (inside a character, or past the end) fails the assertion that a
-    /// test build has, so that a producer of positions that forgot its check is found.
-    #[test]
-    fn line_col_counts_and_a_test_build_refuses_what_is_no_position() {
-        let src = "ab\nλ x";
-        let map = LineMap::new(src);
-        assert_eq!(map.line_col(src, 0), (1, 1));
-        assert_eq!(map.line_col(src, 3), (2, 1));
-        assert_eq!(map.line_col(src, 5), (2, 2));
-        assert_eq!(map.line_col(src, src.len() as u32), (2, 4));
-        for off in [4, src.len() as u32 + 1] {
-            let refused = std::panic::catch_unwind(|| LineMap::new(src).line_col(src, off));
-            assert_eq!(
-                refused.is_err(),
-                cfg!(debug_assertions),
-                "offset {off}: {refused:?}"
-            );
-            // (without the assertion: the character's first byte, and the end)
-            if let Ok(at) = refused {
-                assert_eq!(at, if off == 4 { (2, 1) } else { (2, 4) });
+    pub fn level_names(&self, k: usize) -> Option<Vec<&'a str>> {
+        let b = &mut Bytes(&self.bytes[self.items[k].levels..]);
+        if self.items[k].kind == itag::RECORD {
+            b.small()?;
+        }
+        let name = |b: &mut Bytes| self.strings.get(b.small()? as usize).copied();
+        (0..b.small()?).map(|_| name(b)).collect()
+    }
+
+    /// Finds where the nodes begin, and their children.
+    fn lay_out(&self, it: &Item, told: &mut Told) -> Option<()> {
+        let b = &mut Bytes(&self.bytes[it.nodes..]);
+        told.begins.clear();
+        told.children.clear();
+        for k in 0..b.small()? {
+            let at = self.bytes.len() - b.0.len();
+            told.begins.push((at, told.children.len()));
+            node(b, &mut Below(&mut told.children, k))?;
+        }
+        let end = self.bytes.len() - b.0.len();
+        told.begins.push((end, told.children.len()));
+        Some(())
+    }
+
+    /// How many nodes the type and the body of definition `k` have when they are written out.
+    pub fn as_a_tree(&self, k: usize, told: &mut Told) -> Option<u64> {
+        self.lay_out(&self.items[k], told)?;
+        let mut sizes = Vec::<u64>::new();
+        for it in told.begins.windows(2) {
+            let below = told.children[it[0].1..it[1].1].iter();
+            sizes.push(below.fold(1, |n, &it| n.saturating_add(sizes[it as usize])));
+        }
+        let [ty, body] = self.items[k].roots.map(|it| sizes[it as usize]);
+        Some(ty.saturating_add(body))
+    }
+
+    /// Writes item `k` after its tag and id. `told` serves one door, and `file` tells this file from the others.
+    /// With the names of variables it is what the session's writer makes of the same item.
+    pub fn write(
+        &self,
+        (file, k): (usize, usize),
+        sends: Sends,
+        targets: &[Target],
+        (told, nameless): (&mut Told<'a>, bool),
+        out: &mut Vec<u8>,
+    ) -> Option<()> {
+        if nameless && std::mem::replace(&mut told.file, file + 1) != file + 1 {
+            let lens = [self.strings.len(), self.levels.len()];
+            for (near, len) in told.near.iter_mut().zip(lens) {
+                near.clear();
+                near.resize(len, 0);
             }
         }
+        let (it, here) = (&self.items[k], 0);
+        let all = nameless && matches!(sends, Sends::Whole(_) | Sends::Type(..));
+        if !all {
+            self.lay_out(it, told)?;
+        }
+        let [ty, body] = it.roots;
+        let (head, roots) = match (sends, it.kind) {
+            (_, itag::DATA | itag::RECORD) => {
+                let (b, mut roots) = (&mut Bytes(&self.bytes[it.levels..]), Vec::new());
+                signature(b, &mut Below(&mut roots, 0), it.kind)?;
+                (None, roots)
+            }
+            (Sends::Body, _) => (None, vec![body]),
+            // (of a sealed `A [ψ ↦ u]`: `A`)
+            (Sends::Statement, itag::SEALED) => {
+                let (at, children) = told.begins[ty as usize];
+                (self.bytes[at] & !OWN == SUBTY).then_some(())?;
+                (Some((0, 1)), vec![told.children[children]])
+            }
+            (Sends::Statement, _) => (Some((0, 1)), vec![ty]),
+            (Sends::Type(rank, kind), _) => (Some((rank, kind)), vec![ty]),
+            (Sends::Whole(rank), itag::DEF) => (Some((rank, 0)), vec![ty, body]),
+            (Sends::Whole(rank), kind) => (Some((rank, kind - 2)), vec![body]),
+        };
+        if all {
+            let m = &mut Writes::<true> {
+                file: self,
+                targets,
+                told,
+                out,
+                here,
+                nameless,
+            };
+            let b = &mut Bytes(&self.bytes[it.nodes..]);
+            let count = b.small()?;
+            let count = if let Sends::Type(..) = sends {
+                ty + 1
+            } else {
+                count
+            };
+            m.met(Number(count.into()))?;
+            (0..count).try_for_each(|_| node(b, m))?;
+            return self.ends(it, head, &roots, m);
+        }
+        // each node after its children, the last first
+        told.order.clear();
+        told.places.clear();
+        told.places.resize(told.begins.len() - 1, 0);
+        let mut work = Vec::from_iter(roots.iter().map(|&it| (it, false)));
+        while let Some((k, below_it_done)) = work.pop() {
+            if below_it_done {
+                told.order.push(k);
+                told.places[k as usize] = told.order.len() as u32;
+            } else if *told.places.get(k as usize)? == 0 {
+                work.push((k, true));
+                let its = told.begins[k as usize].1..told.begins[k as usize + 1].1;
+                work.extend(told.children[its].iter().map(|&it| (it, false)));
+            }
+        }
+        let m = &mut Writes::<false> {
+            file: self,
+            targets,
+            told,
+            out,
+            here,
+            nameless,
+        };
+        put(m.out, m.told.order.len() as u64);
+        for at in 0..m.told.order.len() {
+            m.here = m.told.order[at];
+            let at = m.told.begins[m.here as usize].0;
+            node(&mut Bytes(&self.bytes[at..]), m)?;
+        }
+        self.ends(it, head, &roots, m)
+    }
+
+    /// What follows the nodes. `head`: of a definition, its rank and kind.
+    fn ends<M: Meets>(
+        &self,
+        it: &Item,
+        head: Option<(u128, u8)>,
+        roots: &[u32],
+        m: &mut M,
+    ) -> Option<()> {
+        let b = &mut Bytes(&self.bytes[it.levels..]);
+        if matches!(it.kind, itag::DATA | itag::RECORD) {
+            return signature(b, m, it.kind);
+        }
+        if let Some((rank, kind)) = head {
+            list(b, m, |b, m| m.met(Text(b.small()?)))?;
+            m.met(Number(rank)).and(m.met(Tag(kind)))?;
+        }
+        roots.iter().try_for_each(|&it| m.met(Term(it)))
     }
 }

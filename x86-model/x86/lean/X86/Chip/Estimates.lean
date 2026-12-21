@@ -2,125 +2,204 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Chip.AmdFunctions
-public import X86.Chip.IntelFunctions
-public import X86.Chip.Results
-public import X86.Arith.Ieee
+public import X86.Chip.X87Functions
 
-/-! The exact estimates of `1 / x` (root 1) and `1 / √x` (root 2) on the measured chips, fitted
-to their outputs. The operand is scaled by a power of `2 ^ root` to lie from 1 up to `2 ^ root`.
-Its position is the top 16 bits of its fraction, plus `2 ^ 16` if it is 2 or more. Lower bits
-do not matter. -/
+/-! The x87 functions of Intel's chips, fitted to their outputs. A small operand goes into a
+polynomial. Otherwise the function is known at a nearby point, and a shorter polynomial covers the
+rest. Most steps cut their result to 67 bits (`long`) or round it to 64 (`short`). -/
 
 @[expose] public section
 namespace X86
-open Ieee
+open Insn
+open Extended (one)
 
-/-- AMD's corrections for 4096 positions, as 16 rows of 16 columns of 16. A set bit adds one for
-that row or column, and `base` is subtracted. -/
-structure EstimateBlock where
-  (base rows columns : Nat)
+namespace Ratio
 
-namespace Estimates
+def long (x : Ratio) : Ratio := x.round .towardZero 67
+def short (x : Ratio) : Ratio := x.round .nearest 64
 
-/-- The true result for the least operand at position `p`, cut to `bits` binary places. -/
-def ideal (root bits p : Nat) : Nat :=
-  let power := 2 ^ (bits * root + 16) / ((2 ^ 16 + p % 2 ^ 16) * 2 ^ (p / 2 ^ 16))
-  if root == 1 then power else Nat.sqrt power
+/-- A constant as the chip holds it. -/
+def stored (x : Ratio) : Ratio := x.round .nearest 67
 
-/-- The middle of the run of `size` positions that holds `p`. -/
-def middle (size p : Nat) : Nat := p / size * size + size / 2
+/-- A product uses 64 bits of its second factor. -/
+def times (x y : Ratio) : Ratio := x.mul (y.round .towardZero 64)
 
-/-- RCP and RSQRT on Intel, to 13 places: the middle of one of 2048 runs, rounded to nearest. -/
-def intelCoarse (root p : Nat) : Nat := (ideal root 14 (middle (32 * root) p) + 1) / 2
+def addLong (x y : Ratio) : Ratio := (x.add y).long
+def addShort (x y : Ratio) : Ratio := (x.add y).short
+def mulLong (x y : Ratio) : Ratio := (x.times y).long
+def mulShort (x y : Ratio) : Ratio := (x.times y).short
 
-def rcpBlocks : List EstimateBlock :=
-  [⟨7929, 0x7BB4, 0x0404⟩, ⟨7476, 0x0000, 0x0000⟩, ⟨7073, 0xF490, 0x0010⟩, ⟨6711, 0x8132, 0x4924⟩,
-   ⟨6384, 0x82BC, 0x2010⟩, ⟨6088, 0x0A02, 0xCFF7⟩, ⟨5817, 0x2044, 0x0000⟩, ⟨5570, 0x54F2, 0x0040⟩,
-   ⟨5344, 0xFFF3, 0x7CF9⟩, ⟨5134, 0x2530, 0x319C⟩, ⟨4940, 0x0080, 0x4448⟩, ⟨4761, 0x69FF, 0x4924⟩,
-   ⟨4594, 0x0000, 0xF7F6⟩, ⟨4439, 0xFDFF, 0x4A56⟩, ⟨4293, 0x48C0, 0x54AA⟩, ⟨4157, 0x0325, 0x557E⟩]
+/-- The magnitude is below `2 ^ -places`. -/
+def below (x : Ratio) (places : Nat) : Bool := 2 ^ places * x.size <ᵇ x.bottom
 
-def rsqrtBlocks : List EstimateBlock :=
-  [⟨8060, 0x8CD8, 0xFF03⟩, ⟨7826, 0x0000, 0xF0F0⟩, ⟨7612, 0xADFB, 0x0108⟩, ⟨7415, 0xA400, 0xFFFB⟩,
-   ⟨7232, 0xCFE4, 0xD936⟩, ⟨7062, 0x032A, 0x6D25⟩, ⟨6903, 0x0000, 0x5BD6⟩, ⟨6755, 0x6007, 0x142A⟩,
-   ⟨6616, 0xDBFB, 0x5540⟩, ⟨6485, 0x6040, 0xAAAA⟩, ⟨6361, 0x0000, 0x5502⟩, ⟨6245, 0x7E08, 0xEAF5⟩,
-   ⟨6135, 0x5B38, 0xBF7A⟩, ⟨6030, 0xDB55, 0x694A⟩, ⟨5930, 0x0078, 0x0212⟩, ⟨5835, 0x0420, 0xA4B4⟩,
-   ⟨5699, 0xADE7, 0x4924⟩, ⟨5534, 0x0000, 0xB7FF⟩, ⟨5383, 0x7FED, 0xAB56⟩, ⟨5243, 0x1B56, 0x5552⟩,
-   ⟨5113, 0x800E, 0x0000⟩, ⟨4993, 0x0002, 0x42A8⟩, ⟨4882, 0xB77F, 0xF7EF⟩, ⟨4777, 0xCDAA, 0xBDEF⟩,
-   ⟨4678, 0x8000, 0xD6D6⟩, ⟨4585, 0x0008, 0x2480⟩, ⟨4498, 0x4002, 0x2492⟩, ⟨4416, 0x0FC0, 0xBB6D⟩,
-   ⟨4338, 0xD99E, 0x9B26⟩, ⟨4264, 0xD55A, 0x9B36⟩, ⟨4193, 0xCCDA, 0x0000⟩, ⟨4126, 0x0078, 0x0000⟩]
+/-- The middle of the numbers that share `bits` bits after the leading one with `x`, which is
+a result of `round`. -/
+def centre (x : Ratio) (bits : Nat) : Ratio :=
+  let width := 2 ^ (Nat.log2 x.size - bits)
+  signed x.negative ((2 * (x.size / width) + 1) * width) (2 * x.bottom)
 
-/-- RCP and RSQRT on AMD, to 13 places: the true value in the middle of the row, plus that at
-the start of the column in the middle row, corrected by the block. -/
-def amdCoarse (root p : Nat) : Nat :=
-  let b := (if root == 1 then rcpBlocks else rsqrtBlocks).getD (p / 4096) ⟨0, 0, 0⟩
-  let row := p / 256 % 16
-  let column := p / 16 % 16
-  ideal root 13 (middle 256 p) + b.rows / 2 ^ row % 2
-    + ideal root 13 (middle 4096 p + 16 * column) + b.columns / 2 ^ column % 2 - b.base
+def ofExact : ExactResult → Ratio
+  | .ratio s a b => signed s a (b * one)
+  | _ => plus 0 0
 
-/-- Where each line of `fine` starts, to 19 places. -/
-def rcpStarts : List Nat :=
-  [524274, 516204, 508388, 500800, 493430, 486286, 479334, 472588, 466020, 459640, 453424, 447380,
-   441496, 435766, 430178, 424728, 419422, 414242, 409196, 404262, 399450, 394750, 390164, 385674,
-   381292, 377008, 372826, 368724, 364718, 360794, 356956, 353198, 349524, 345918, 342392, 338928,
-   335540, 332218, 328960, 325766, 322640, 319562, 316546, 313590, 310690, 307834, 305036, 302288,
-   299590, 296938, 294332, 291780, 289260, 286786, 284360, 281966, 279620, 277310, 275034, 272806,
-   270610, 268446, 266314, 264214]
+end Ratio
 
-def rsqrtStarts : List Nat :=
-  [524265, 516257, 508613, 501298, 494286, 487559, 481101, 474897, 468922, 463169, 457623, 452276,
-   447106, 442106, 437279, 432603, 428071, 423683, 419423, 415288, 411277, 407379, 403592, 399907,
-   396319, 392827, 389430, 386110, 382879, 379734, 376655, 373658, 370709, 365049, 359644, 354468,
-   349516, 344759, 340193, 335801, 331581, 327515, 323589, 319805, 316149, 312618, 309201, 305899,
-   302695, 299587, 296575, 293657, 290819, 288062, 285380, 282776, 280242, 277773, 275367, 273022,
-   270741, 268509, 266336, 264214]
+namespace IntelFunctions
+open Ratio (signed plus minus ofExact)
 
-/-- VRCP14 and VRSQRT14, to 17 places: 64 lines of 1024 steps of `root` positions. A step falls
-by the true slope in the middle of the line, to the nearest odd multiple of `2 ^ -26`. -/
-def fine (root p : Nat) : Nat :=
-  let start := (if root == 1 then rcpStarts else rsqrtStarts).getD (p / root / 1024) 0
-  let slope := ideal root 20 (middle (1024 * root) p) ^ (root + 1) * 2 ^ (p / 2 ^ 16)
-  let fall := slope / 2 ^ (20 * root + 11) * 2 + 1
-  (128 * start - fall * (p / root % 1024)) / 512
+def sinTerms : List Ratio :=
+  [minus 0xAAAAAAAAAAAAAAAAA 70, plus 0x88888888888887C6A 74, minus 0xD00D00D00CEE78EE8 80,
+   plus 0xB8EF1D29EA12ADAE0 86, minus 0xD7322245DF40A65E0 93, plus 0xB0607E04C29ABC9B0 100]
 
-/-- VRCPPH and VRSQRTPH round `fine` with ties going up, so an eighteenth place is set. -/
-def fineAboveTies (root p : Nat) : Nat := 2 * fine root p + 1
+def cosTerms : List Ratio :=
+  [minus 0xFFFFFFFFFFFFFFFFC 69, plus 0xAAAAAAAAAAAAA84EE 72, minus 0xB60B60B60B4314374 77,
+   plus 0xD00D00CEB6AB3E59E 83, minus 0x93F275EC3EA692600 89, plus 0x8F49E4906A29835F0 96]
 
-/-- Apply a curve with results to `bits` places to a finite operand that is not zero. The
-inputs are the operand and whether a denormal result becomes zero. -/
-def apply (t : FloatFormat) (root bits : Nat) (curve : (root p : Nat) → Nat) (inputs : List Nat) :
-    Nat :=
-  let c := { Mxcsr.initial with flushToZero := inputs.getD 1 0 == 1 }
-  match unpack t c (Bits.ofNat t.width (inputs.getD 0 0)) with
-  | .finite s u =>
-    let exponent := Nat.log2 u + (root - 1) * Nat.log2 (one t)
-    let p := exponent % root * 2 ^ 16 + u * 2 ^ 16 / 2 ^ Nat.log2 u % 2 ^ 16
-    (round t c s (curve root p * one t ^ 2) (2 ^ (bits + exponent / root))).value.toNat
-  | _ => 0
+def expTerms : List Ratio :=
+  [plus 0xAAAAAAAAAAAAAAB1C 70, plus 0xAAAAAAAAAAAAAAB16 72, plus 0x888888888887B6C42 74,
+   plus 0xB60B60B60B5FA85E8 77, plus 0xD00D00D02C7688328 80, plus 0xD00D00D02BA36DB14 83,
+   plus 0xB8EF1B1C07098E756 86, plus 0x93F27C1DE83AC10D6 89, plus 0xD7516CB681F3819D0 93,
+   plus 0x8F8B6D2BA1A251350 96]
 
-def coarseOn (chip : Chip) (root : Nat) : List Nat → Nat :=
-  apply single root 13 (if chip.isIntel then intelCoarse else amdCoarse)
+def arctanTerms : List Ratio :=
+  [minus 0xAAAAAAAAAAAAAAA86 69, plus 0xCCCCCCCCCCCC2D6E6 70, minus 0x9249249241F948926 70,
+   plus 0xE38E3897CDECC5922 71, minus 0xBA2DC17BC1625DDD0 71, plus 0x9C8077C7C78E4B540 71]
 
-def fineAt (width root : Nat) : List Nat → Nat :=
-  if width == 16 then apply half root 18 fineAboveTies
-  else apply (if width == 32 then single else double) root 17 fine
+def logTerms : List Ratio :=
+  [plus 0xA3FE9FFD641DA2E92 72, plus 0xBD19A0FD6304E8694 76, plus 0x81CA80C364DBADB84 79,
+   plus 0xC20114D2C4F925F72 83, plus 0x9883CD9DA50F448D0 86, plus 0xFB5BA9D4787FDCC40 90]
 
-end Estimates
+def sinRest : List Ratio :=
+  [minus 0xAAAAAAAAAAAAAA88A 70, plus 0x8888888888747FB6C 74, minus 0xD00D00C164089D35C 80,
+   plus 0xB8EAE2DCC1E642480 86]
 
-def Chip.functions (chip : Chip) : X87Functions :=
-  if chip.isIntel then IntelFunctions.all else AmdFunctions.all
+def cosRest : List Ratio :=
+  [minus 0xFFFFFFFFFFFFFF450 69, plus 0xAAAAAAAAAA739F5CC 72, minus 0xB60B60A1E6365CE26 77,
+   plus 0xD007311AADC77FE20 83]
 
-/-- The chip's answer, where it is known exactly. A chip without the instruction is never asked. -/
-def Chip.knownResult (chip : Chip) (f : ChipResult) (width : Nat) (inputs : List Nat) :
-    Option (Bits width) :=
-  match f with
-  | .rcp => some (Bits.ofNat width (Estimates.coarseOn chip 1 inputs))
-  | .rsqrt => some (Bits.ofNat width (Estimates.coarseOn chip 2 inputs))
-  | .rcp14 => some (Bits.ofNat width (Estimates.fineAt width 1 inputs))
-  | .rsqrt14 => some (Bits.ofNat width (Estimates.fineAt width 2 inputs))
-  | .sin | .cos | .tan | .atan | .exp2m1 | .log2 | .log2p1 | .pairedSin | .pairedCos =>
-    some (Bits.ofNat width (chip.functions.answer f inputs))
-  | _ => (chip.undefinedResult width (fun i => inputs.getD i 0) f).map (Bits.ofNat width)
+def expRest : List Ratio :=
+  [plus 1 1, plus 0xAAAAAAAAAAAAAB09E 70, plus 0xAAAAAAAAA72FFFFA8 72,
+   plus 0x8888888884A19DA18 74, plus 0xB60B87BA72039D4A0 77, plus 0xD00D311271E9E4630 80]
 
+def arctanRest : List Ratio :=
+  [minus 0xAAAAAAAAAAAAA6BE0 69, plus 0xCCCCCCCCC8411602C 70, minus 0x924923C0CA7586F70 70,
+   plus 0xE3707E826711365E0 71]
+
+def logRest : List Ratio :=
+  [plus 0xF6384EE1D0250F822 68, plus 0x93BB6280C94BA617A 68, plus 0xD310F370F269E25C0 69]
+
+def polynomial (z : Ratio) : List Ratio → Ratio
+  | [] => plus 0 0
+  | c :: rest => if rest.isEmpty then c else c.addShort (z.mulLong (polynomial z rest))
+
+/-- The same, but the sum with the first term is long. -/
+def longPolynomial (z : Ratio) (terms : List Ratio) : Ratio :=
+  (terms.getD 0 (plus 0 0)).addLong (z.mulLong (polynomial z (terms.drop 1)))
+
+def evens (terms : List Ratio) : List Ratio :=
+  (List.range ((terms.length + 1) / 2)).map fun i => terms.getD (2 * i) (plus 0 0)
+
+def odds (terms : List Ratio) : List Ratio := evens (terms.drop 1)
+
+/-- `z` times the polynomial. -/
+def whole (z : Ratio) (terms : List Ratio) : Ratio := z.times (polynomial z terms)
+
+/-- The same, as two polynomials in `z ^ 2`. -/
+def halves (z : Ratio) (terms : List Ratio) : Ratio :=
+  let w := z.mulLong z
+  (z.mulLong (polynomial w (evens terms))).add (whole w (odds terms)).long
+
+def ln2 : Ratio := (signed false Series.ln2 Series.unit).stored
+
+def trueF2xm1 (x : Ratio) : Ratio :=
+  ofExact (Series.f2xm1 (.finite x.negative (x.size * one / x.bottom)))
+
+def f2xm1 (x : Ratio) : Ratio :=
+  if x.below 68 then ln2.mul x
+  else if x.below 2 then
+    let u := ln2.mulLong x
+    let z := u.mulLong (ln2.mulShort x)
+    let odd := u.mulLong (whole z (evens expTerms)).short
+    let even := z.mulLong (whole z (odds expTerms)).short
+    u.add ((z.mul (plus 1 1)).addShort (odd.addShort even))
+  else if x.below 0 then
+    let known := (trueF2xm1 (x.centre 4)).stored
+    let u := ln2.mulShort (x.sub (x.centre 4))
+    let z := u.mulLong u
+    let odd := (whole z (odds expRest)).long.mulLong u
+    let rest := (u.addShort (whole z (evens expRest)).long).addShort odd
+    known.add ((known.addShort (plus 1 0)).mulLong rest)
+  else trueF2xm1 x
+
+/-- The cosine of `c` for `k = 1`, and its sine over `c` for `k = 2`. -/
+def taylor (k : Nat) (c : Ratio) : Ratio :=
+  let square := c.size * c.size * Series.unit / (c.bottom * c.bottom)
+  signed false (Series.sum true square (fun _ => 1) fun i => (2 * i + k) * (2 * i + k + 1))
+    Series.unit
+
+def sinCos (series : Ratio → List Ratio → Ratio) (x : Ratio) : Ratio × Ratio :=
+  if x.below 68 then (x, plus 1 0)
+  else if x.below 2 then
+    let z := x.mulLong x
+    (x.add (x.mulLong (series z sinTerms).short), (plus 1 0).add (series z cosTerms).long)
+  else
+    let sine := ((x.centre 2).mul (taylor 2 (x.centre 2))).stored
+    let cosine := (taylor 1 (x.centre 2)).stored
+    let r := x.sub (x.centre 2)
+    let z := r.mulLong r
+    let p := r.addShort ((whole z sinRest).long.mulLong r)
+    let q := (whole z cosRest).short
+    let moved := fun (a b : Ratio) => a.add ((a.mulLong q).addLong (b.mulLong p))
+    (moved sine cosine, moved cosine (sine.flip true))
+
+def tanParts (x : Ratio) : Ratio × Ratio :=
+  let parts := sinCos whole x
+  (parts.1.long, parts.2.long)
+
+def arctanNear (terms : List Ratio) (oddHalf : Ratio → List Ratio → Ratio) (u : Ratio) : Ratio :=
+  let z := u.mulShort u
+  let w := z.mulLong z
+  let p := (longPolynomial w (evens terms)).addShort ((oddHalf w (odds terms)).mulLong z)
+  u.add ((u.mulLong z).mulLong p)
+
+/-- The known points are the multiples of `1 / 32`. A tie takes the lower one. -/
+def arctan (low high : Nat) : Ratio :=
+  let j := (64 * low + high - 1) / (2 * high)
+  let u := (signed false low high).long
+  let top := (plus (32 * low) 0).add (minus (j * high) 0)
+  let rest := (top.div (plus (32 * high + j * low) 0).long).long
+  let known := (ofExact (Series.angle false false 32 j)).stored
+  if u.below 40 then u
+  else if j <ᵇ 2 then arctanNear arctanTerms longPolynomial u
+  else known.add (arctanNear arctanRest polynomial rest).long
+
+def twoOverLn2 : Ratio := (signed false (2 * Series.unit) Series.ln2).stored
+
+def logNearOne (x : Ratio) : Ratio :=
+  let u := ((twoOverLn2.mulLong x).div (x.addLong (plus 2 0))).long
+  u.addLong (u.mulLong (halves (u.mulShort u) logTerms).short)
+
+/-- The known logarithm is kept in two parts, the first of 40 bits. -/
+def logElsewhere (v : Ratio) : Ratio :=
+  let x := plus v.size (Nat.log2 v.size)
+  let c := x.centre 5
+  let known := ofExact (Series.timesLog2 (.finite false one) c.size c.bottom)
+  let high := known.round .nearest 40
+  let u := ((x.sub c).div (x.addShort c)).short
+  let rest := (twoOverLn2.mulLong u).addShort ((whole (u.mulLong u) logRest).long.mulLong u)
+  let exponent := (plus (Nat.log2 v.size) 0).add (minus (Nat.log2 v.bottom) 0)
+  (exponent.add high).addLong (rest.addLong (known.sub high).stored)
+
+def log2 (v : Ratio) : Ratio :=
+  if (v.add (minus 1 0)).below 3 then logNearOne (v.add (minus 1 0)) else logElsewhere v
+
+def log2p1 (x : Ratio) : Ratio :=
+  if x.below 3 then logNearOne x else logElsewhere (x.addLong (plus 1 0))
+
+def all : X87Functions :=
+  { sinCos := sinCos halves, pairedSinCos := sinCos whole, tanParts := tanParts
+    arctan := arctan, roundAngle := Ratio.long, f2xm1 := f2xm1, log2 := log2, log2p1 := log2p1
+    cosineSetsC1 := true }
+
+end IntelFunctions
 end X86

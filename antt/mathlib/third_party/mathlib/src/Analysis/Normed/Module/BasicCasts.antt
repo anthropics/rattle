@@ -1,266 +1,207 @@
--- Copyright (c) 2018 Patrick Massot. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot, Johannes Hölzl
+-- Authors: Yury Kudryashov, Sharvil Kesarwani
 -- Modified by Anthropic, 2026-12-13
 --
--- Casts for `mathlib.Analysis.Normed.Module.Basic`.
+-- # Complemented subspaces of Banach spaces
+--
+-- A submodule `p` of a topological module `E` over `R` is called *complemented*
+-- (`Submodule.ClosedComplemented`) if there exists a continuous linear projection
+-- `f : E →ₗ⟨ R ⟩ p`, `(x : p) → f x ≡ x`.
+--
+-- All results in this file rely on the open mapping theorem, hence the Banach space assumption.
+--
+-- ## Main results
+--
+-- * `Submodule.IsTopCompl.iff_IsCompl-IsClosed`: in a Banach space, two submodules are topological
+--   complements (`Submodule.IsTopCompl`) if and only if they are algebraic complements (`IsCompl`)
+-- * `Submodule.ClosedComplemented.iff_IsClosed_exists_IsClosed-IsCompl`: in a Banach space. a
+--   submodule is complemented if and only if it is closed and admits a closed algebraic complement.
+--
+-- ## Tags
+--
+-- complemented subspace, Banach space
 
-from mathlib.Algebra.Algebra.RestrictScalars use
-    RestrictScalars, RestrictScalars-unwrap-cast, RestrictScalars-wrap-cast
-use mathlib.Algebra.Algebra.RestrictScalars.AddCommGroup
-use mathlib.Algebra.Algebra.RestrictScalars.Mul
-use mathlib.Algebra.Algebra.RestrictScalars.Ring
-from mathlib.Analysis.Normed.Field.Basic use NormedField, NormedField-to_field
-from mathlib.Analysis.Normed.Group.Defs use
-    Norm, NormedAddCommGroup, SeminormedAddCommGroup, norm, ‖◌‖⟬◌⟭
-from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalNormedCommRing, NonUnitalNormedRing, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedCommRing, NonUnitalSeminormedRing,
-    NonUnitalSeminormedRing-to_non_unital_ring, NormedCommRing, NormedRing,
-    NormedRing-to_seminormed_ring, SeminormedRing, SeminormedRing-to_ring
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-comm_ring, Real-has_le, Real-has_lt, Real-semiring
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Data use fields, filters, orders, sets
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Module.Prod use Prod-has_module
+from mathlib.Algebra.Module.Submodule.Basic use Subspace
+from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
+from mathlib.Analysis.Normed.Group.Submodule use Submodule-normed_add_comm_group
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Instances.Parts.Analysis use
+    direct_sums, fields, modules, normed_spaces, ring_homs, submodules
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
-    AddMonoid-to_add, AddMonoid-to_zero, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    CommRing-to_comm_semiring, DivisionRing-to_division_semiring, Int-has_nat_cast, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MonoidWithZero-to_monoid,
-    MulAction, MulOne-to_one, MulZeroClass-to_mul, NSMul-to_smul, Nat-has_add, NegZeroClass-to_neg,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalRing, Ring-to_non_assoc_ring, Semigroup-to_mul,
-    SemigroupAction-to_smul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, ZSMul-to_smul
-from mathlib.Prelude.Base use SMul, ⇑, ⇓, ◌•⟬◌⟭◌
-from mathlib.Prelude.Basic use Set, Set-Unwrap-cast, Set-wrap-cast
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    DivisionRing-to_ring, Semifield-to_comm_semiring, Submodule
+from mathlib.Prelude.Analysis use
+    NontriviallyNormedField, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
+    NormedField-to_field, NormedSpace, Prod-normed_space,
+    SeminormedAddCommGroup-to_pseudo_metric_space, Submodule-normed_space
+from mathlib.Prelude.Base use
+    Coded, El-coded, El-mere, obtain, refl, Σ_coded, ∃, ◌↔◌, ◌∈ᵖ◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use CompleteLattice-to_bounded_order, IsCompl, ⊤
 from mathlib.Prelude.Topology use
-    Dist, Filter, PseudoMetricSpace, PseudoMetricSpace-to_dist, TopologicalSpace, UniformSpace, dist
-from mathlib.Topology.Bornology.Basic use Bornology, cobounded
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+    CompleteSpace, CompleteSpace-prod, Continuous, ContinuousLinearMap-fun_like-coe, IsClosed,
+    Prod-topological_space, PseudoEMetricSpace-to_uniform_space, Subtype-t1_space, ◌→L⟨◌⟩◌
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌
+use mathlib.Topology.Constructions.SumProd.Continuous
+use mathlib.Topology.UniformSpace.Cauchy.CompleteSpace
+from mathlib.Topology.UniformSpace.UniformEmbedding use IsClosed-complete_space_coe
+use mathlib.Topology.UniformSpace.UniformEmbedding.IsClosed
+pub mod ContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      continuous
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+      prod
+mod LinearEquiv where
+  pub from mathlib.Analysis.Normed.Operator.Banach.LinearEquiv use Continuous-symm
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_bijective, of_injective, of_left_inverse, of_top
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Banach.LinearEquiv use
+      to_continuous_linear_equiv_of_continuous
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use prod
+  unfoldable pub from mathlib.LinearAlgebra.Projection.LinearMap use
+      equiv_prod_of_surjective_of_is_compl
 
-pub mod Norm where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : Norm α₃) → Norm (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record { norm = λ a. x.norm (⇓ a) }
+pub mod Submodule where
+  pub from mathlib.LinearAlgebra.Projection.Submodule use prod_equiv_of_is_compl
+  pub from mathlib.Topology.Algebra.Module.Complement.Submodule use
+      ClosedComplemented, Continuous-prod_equiv_of_is_compl, IsTopCompl
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
 
-pub mod Bornology where
-  unfoldable abbrev pub cast_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : Filter α₃) → Filter (RestrictScalars α₁ α₂ α₃)
-  unfolding RestrictScalars
-  cast_restrict_scalars x = x
+  pub mod ClosedComplemented where
+    pub from mathlib.Topology.Algebra.Module.Complement.Submodule.ClosedComplemented use
+        exists_IsClosed-IsCompl, is_closed
 
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : Bornology α₃)
-      → Bornology (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars {α₃} x = record {
-    cobounded = cast_restrict_scalars (cobounded α₃ ⦃i = x⦄);
-    le_cofinite' = unfold RestrictScalars in x.le_cofinite';
-  }
+  pub mod IsCompl where
+    pub from mathlib.Topology.Algebra.Module.Complement.Submodule.IsCompl use
+        IsTopCompl-iff_Continuous_symm_prod_equiv_of_is_compl
 
-pub mod UniformSpace where
-  unfoldable abbrev pub cast {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : Filter (α₃ × α₃))
-      → Filter (RestrictScalars α₁ α₂ α₃ × RestrictScalars α₁ α₂ α₃)
-  unfolding RestrictScalars
-  cast x = x
+  pub mod IsTopCompl where
+    pub from mathlib.Topology.Algebra.Module.Complement.Submodule.IsTopCompl use
+        closed_complemented, is_closed, is_closed', is_compl
 
-pub mod TopologicalSpace where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : TopologicalSpace α₃)
-      → TopologicalSpace (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a'. ⇓ a (⇑ a'));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold RestrictScalars Set in x.is_open_inter';
-    is_open_s_union' = unfold RestrictScalars Set in x.is_open_s_union';
-  }
+mod Root where
+  pub from mathlib.Prelude.Basic use IsCompl
 
-pub mod UniformSpace where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : UniformSpace α₃)
-      → UniformSpace (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_topological_space = TopologicalSpace.via_restrict_scalars x.to_topological_space;
-    uniformity = cast x.uniformity;
-    symm' = unfold RestrictScalars in x.symm';
-    comp' = unfold RestrictScalars in x.comp';
-    nhds_eq_comap_uniformity' = unfold RestrictScalars Set in x.nhds_eq_comap_uniformity';
-  }
+pub mod ContinuousLinearMap where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
+      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
+    pub equiv_prod_of_surjective_of_is_compl-Continuous :
+        (f : E →L⟨ 𝕜 ⟩ F) (g : E →L⟨ 𝕜 ⟩ G) (hf : LinearMap.range f.to_linear_map ≐ ⊤)
+        (hg : LinearMap.range g.to_linear_map ≐ ⊤)
+        (hfg : IsCompl (LinearMap.ker f.to_linear_map) (LinearMap.ker g.to_linear_map))
+        → Continuous
+            ⟦ LinearMap.equiv_prod_of_surjective_of_is_compl f.to_linear_map g.to_linear_map hf hg
+              hfg ⟧
+    unfolding DFunLike.coe Function.prod LinearEquiv.of_bijective LinearEquiv.of_injective
+        LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+        LinearMap.equiv_prod_of_surjective_of_is_compl LinearMap.prod Submodule.subtype
+    equiv_prod_of_surjective_of_is_compl-Continuous f g hf hg hfg =
+        Continuous.prod_mk (continuous f) (continuous g)
 
-pub mod Dist where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : Dist α₃) → Dist (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record { dist = λ a a'. x.dist (⇓ a) (⇓ a') }
+    -- If `f : E →L⟨ R ⟩ F` and `g : E →L⟨ R ⟩ G` are two surjective linear maps and
+    -- their kernels are complement of each other, then `λ x. (f x, g x)` defines
+    -- a linear equivalence `E ≃L⟨ R ⟩ F × G`.
+    unfoldable pub equiv_prod_of_surjective_of_is_compl :
+        ⦃cplE : CompleteSpace E⦄ ⦃cplFG : CompleteSpace (F × G)⦄ (f : E →L⟨ 𝕜 ⟩ F) (g : E →L⟨ 𝕜 ⟩ G)
+        (hf : LinearMap.range f.to_linear_map ≐ ⊤) (hg : LinearMap.range g.to_linear_map ≐ ⊤)
+        (hfg : IsCompl (LinearMap.ker f.to_linear_map) (LinearMap.ker g.to_linear_map))
+        → E ≃L⟨ 𝕜 ⟩ (F × G)
+    equiv_prod_of_surjective_of_is_compl f g hf hg hfg =
+        LinearEquiv.to_continuous_linear_equiv_of_continuous
+          (LinearMap.equiv_prod_of_surjective_of_is_compl f.to_linear_map g.to_linear_map hf hg hfg)
+          (equiv_prod_of_surjective_of_is_compl-Continuous f g hf hg hfg)
 
-pub mod PseudoMetricSpace where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : PseudoMetricSpace α₃)
-      → PseudoMetricSpace (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_dist = Dist.via_restrict_scalars x.to_dist;
-    dist_self' = unfold RestrictScalars dist in x.dist_self';
-    dist_comm' = unfold RestrictScalars dist in x.dist_comm';
-    dist_triangle' = unfold RestrictScalars dist in x.dist_triangle';
-    edist = λ a a'. x.edist (⇓ a) (⇓ a');
-    edist_dist' = unfold RestrictScalars dist in x.edist_dist';
-    to_uniform_space = UniformSpace.via_restrict_scalars x.to_uniform_space;
-    uniformity_dist' = unfold RestrictScalars Set dist in x.uniformity_dist';
-    to_bornology = Bornology.via_restrict_scalars x.to_bornology;
-    cobounded_sets' = unfold RestrictScalars dist in x.cobounded_sets';
-  }
+    mod _ ⦃cplE : CompleteSpace E⦄ ⦃cplFG : CompleteSpace (F × G)⦄ {f : E →L⟨ 𝕜 ⟩ F}
+        {g : E →L⟨ 𝕜 ⟩ G} (hf : LinearMap.range f.to_linear_map ≐ ⊤)
+        (hg : LinearMap.range g.to_linear_map ≐ ⊤)
+        (hfg : IsCompl (LinearMap.ker f.to_linear_map) (LinearMap.ker g.to_linear_map)) where
+      pub coe-equiv_prod_of_surjective_of_is_compl :
+          (equiv_prod_of_surjective_of_is_compl f g hf hg hfg).to_linear_map
+          ≡ (prod f g).to_linear_map
+      unfolding equiv_prod_of_surjective_of_is_compl prod DFunLike.coe LinearEquiv.of_bijective
+          LinearEquiv.of_injective LinearEquiv.of_top
+          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.trans
+          LinearMap.cod_restrict LinearMap.equiv_prod_of_surjective_of_is_compl Submodule.subtype
+      coe-equiv_prod_of_surjective_of_is_compl = refl
 
-pub mod SeminormedAddCommGroup where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : SeminormedAddCommGroup α₃)
-      → SeminormedAddCommGroup (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_norm = Norm.via_restrict_scalars x.to_norm;
-    to_add_comm_group = AddCommGroup.via_restrict_scalars x.to_add_comm_group;
-    to_pseudo_metric_space = PseudoMetricSpace.via_restrict_scalars x.to_pseudo_metric_space;
-    dist_eq' = unfold RestrictScalars dist norm in x.dist_eq';
-  }
+      pub equiv_prod_of_surjective_of_is_compl-to_linear_equiv :
+          (equiv_prod_of_surjective_of_is_compl f g hf hg hfg).to_linear_equiv
+          ≡ LinearMap.equiv_prod_of_surjective_of_is_compl f.to_linear_map g.to_linear_map hf hg hfg
+      unfolding equiv_prod_of_surjective_of_is_compl
+          LinearEquiv.to_continuous_linear_equiv_of_continuous
+      equiv_prod_of_surjective_of_is_compl-to_linear_equiv = refl
 
-pub mod NonUnitalNonAssocRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NonUnitalNonAssocRing α₃)
-      → NonUnitalNonAssocRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_add_comm_group = AddCommGroup.via_restrict_scalars x.to_add_comm_group;
-    to_mul = Mul.via_restrict_scalars x.to_mul;
-    left_distrib' = unfold RestrictScalars in x.left_distrib';
-    right_distrib' = unfold RestrictScalars in x.right_distrib';
-    zero_mul' = unfold RestrictScalars in x.zero_mul';
-    mul_zero' = unfold RestrictScalars in x.mul_zero';
-  }
+      pub equiv_prod_of_surjective_of_is_compl_apply :
+          (x : E) → ⟦ equiv_prod_of_surjective_of_is_compl f g hf hg hfg ⟧ x ≡ (⟦ f ⟧ x, ⟦ g ⟧ x)
+      unfolding equiv_prod_of_surjective_of_is_compl DFunLike.coe Function.prod
+          LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top
+          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.trans
+          LinearMap.cod_restrict LinearMap.equiv_prod_of_surjective_of_is_compl LinearMap.prod
+          Submodule.subtype
+      equiv_prod_of_surjective_of_is_compl_apply x = refl
 
-pub mod NonUnitalRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NonUnitalRing α₃)
-      → NonUnitalRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_non_unital_non_assoc_ring =
-        NonUnitalNonAssocRing.via_restrict_scalars x.to_non_unital_non_assoc_ring;
-    mul_assoc' = unfold RestrictScalars in x.mul_assoc';
-  }
+pub mod Submodule where
+  pub mod IsCompl where
+    pub IsTopCompl-of_IsClosed {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+        {p q : Subspace 𝕜 E} (h : Root.IsCompl p q) (hp : IsClosed ⟦ p ⟧) (hq : IsClosed ⟦ q ⟧)
+        → IsTopCompl p q
+    unfolding ◌∈ᵖ◌
+    IsTopCompl-of_IsClosed {p} {q} h hp hq =
+        (IsTopCompl-iff_Continuous_symm_prod_equiv_of_is_compl h).1 (
+          LinearEquiv.Continuous-symm
+            ⦃cplE = CompleteSpace.prod ⦃cplα = IsClosed.complete_space_coe ⦃hs = hp⦄⦄
+              ⦃cplβ = IsClosed.complete_space_coe ⦃hs = hq⦄⦄⦄
+            (prod_equiv_of_is_compl p q h) (Continuous-prod_equiv_of_is_compl h))
 
-pub mod NonUnitalSeminormedRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NonUnitalSeminormedRing α₃)
-      → NonUnitalSeminormedRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_norm = Norm.via_restrict_scalars x.to_norm;
-    to_non_unital_ring = NonUnitalRing.via_restrict_scalars x.to_non_unital_ring;
-    to_pseudo_metric_space = PseudoMetricSpace.via_restrict_scalars x.to_pseudo_metric_space;
-    dist_eq' = unfold RestrictScalars dist norm in x.dist_eq';
-    norm_mul_le' = unfold RestrictScalars norm in x.norm_mul_le';
-  }
+  pub mod IsTopCompl where
+    pub iff_IsCompl-IsClosed {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+        {p q : Subspace 𝕜 E}
+        → IsTopCompl p q ↔ Root.IsCompl p q × (IsClosed ⟦ p ⟧ × IsClosed ⟦ q ⟧)
+    iff_IsCompl-IsClosed = (λ h. (is_compl h, (is_closed h, is_closed' h)),
+        λ h. Submodule.IsCompl.IsTopCompl-of_IsClosed h.0 h.1.0 h.1.1)
 
-pub mod SeminormedRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : SeminormedRing α₃)
-      → SeminormedRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_norm = Norm.via_restrict_scalars x.to_norm;
-    to_ring = Ring.via_restrict_scalars x.to_ring;
-    to_pseudo_metric_space = PseudoMetricSpace.via_restrict_scalars x.to_pseudo_metric_space;
-    dist_eq' = unfold RestrictScalars dist norm in x.dist_eq';
-    norm_mul_le' = unfold RestrictScalars norm in x.norm_mul_le';
-  }
+  pub mod ClosedComplemented where
+    pub of_IsCompl-IsClosed {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+        {p q : Subspace 𝕜 E} (h : Root.IsCompl p q) (hp : IsClosed ⟦ p ⟧) (hq : IsClosed ⟦ q ⟧)
+        → ClosedComplemented p
+    of_IsCompl-IsClosed h hp hq =
+        IsTopCompl.closed_complemented (Submodule.IsCompl.IsTopCompl-of_IsClosed h hp hq)
 
-pub mod SMul where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : SMul α₂ α₃)
-      → SMul α₂ (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record { smul = λ a a'. ⇑ (a •⟬ x ⟭ ⇓ a') }
+  pub mod IsCompl where
+    pub ClosedComplemented-of_IsClosed {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+        {p q : Subspace 𝕜 E} (h : Root.IsCompl p q) (hp : IsClosed ⟦ p ⟧) (hq : IsClosed ⟦ q ⟧)
+        → ClosedComplemented p
+    ClosedComplemented-of_IsClosed h hp hq = search ClosedComplemented.of_IsCompl-IsClosed
 
-pub mod MetricSpace where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : MetricSpace α₃)
-      → MetricSpace (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_pseudo_metric_space = PseudoMetricSpace.via_restrict_scalars x.to_pseudo_metric_space;
-    eq_of_dist_eq_zero' = unfold RestrictScalars dist in x.eq_of_dist_eq_zero';
-  }
+  pub mod ClosedComplemented where
+    pub iff_IsClosed_exists_IsClosed-IsCompl {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+        {p : Subspace 𝕜 E}
+        → ClosedComplemented p
+          ↔ IsClosed ⟦ p ⟧ × ∃ λ (q : Submodule 𝕜 E). IsClosed ⟦ q ⟧ × Root.IsCompl p q
+    iff_IsClosed_exists_IsClosed-IsCompl = (λ h. (is_closed h, exists_IsClosed-IsCompl h),
+        λ h. obtain h.1 λ q hq. of_IsCompl-IsClosed hq.1 h.0 hq.0)
 
-pub mod NormedAddCommGroup where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NormedAddCommGroup α₃)
-      → NormedAddCommGroup (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_norm = Norm.via_restrict_scalars x.to_norm;
-    to_add_comm_group = AddCommGroup.via_restrict_scalars x.to_add_comm_group;
-    to_metric_space = MetricSpace.via_restrict_scalars x.to_metric_space;
-    dist_eq' = unfold RestrictScalars dist norm in x.dist_eq';
-  }
-
-pub mod NonUnitalNormedRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NonUnitalNormedRing α₃)
-      → NonUnitalNormedRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_norm = Norm.via_restrict_scalars x.to_norm;
-    to_non_unital_ring = NonUnitalRing.via_restrict_scalars x.to_non_unital_ring;
-    to_metric_space = MetricSpace.via_restrict_scalars x.to_metric_space;
-    dist_eq' = unfold RestrictScalars dist norm in x.dist_eq';
-    norm_mul_le' = unfold RestrictScalars norm in x.norm_mul_le';
-  }
-
-pub mod NormedRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NormedRing α₃)
-      → NormedRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_norm = Norm.via_restrict_scalars x.to_norm;
-    to_ring = Ring.via_restrict_scalars x.to_ring;
-    to_metric_space = MetricSpace.via_restrict_scalars x.to_metric_space;
-    dist_eq' = unfold RestrictScalars dist norm in x.dist_eq';
-    norm_mul_le' = unfold RestrictScalars norm in x.norm_mul_le';
-  }
-
-pub mod NonUnitalSeminormedCommRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NonUnitalSeminormedCommRing α₃)
-      → NonUnitalSeminormedCommRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_non_unital_seminormed_ring =
-        NonUnitalSeminormedRing.via_restrict_scalars x.to_non_unital_seminormed_ring;
-    mul_comm' = unfold RestrictScalars in x.mul_comm';
-  }
-
-pub mod NonUnitalNormedCommRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NonUnitalNormedCommRing α₃)
-      → NonUnitalNormedCommRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_non_unital_normed_ring =
-        NonUnitalNormedRing.via_restrict_scalars x.to_non_unital_normed_ring;
-    mul_comm' = unfold RestrictScalars in x.mul_comm';
-  }
-
-pub mod NormedCommRing where
-  abbrev pub via_restrict_scalars {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} (x : NormedCommRing α₃)
-      → NormedCommRing (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars x = record {
-    to_normed_ring = record {
-      to_norm = Norm.via_restrict_scalars x.to_normed_ring.to_norm;
-      to_ring = Ring.via_restrict_scalars x.to_normed_ring.to_ring;
-      to_metric_space = MetricSpace.via_restrict_scalars x.to_normed_ring.to_metric_space;
-      dist_eq' = unfold RestrictScalars dist norm in x.to_normed_ring.dist_eq';
-      norm_mul_le' = unfold RestrictScalars norm in x.to_normed_ring.norm_mul_le';
-    };
-    mul_comm' = unfold RestrictScalars in x.mul_comm';
-  }
-
-pub mod MulAction where
-  abbrev pub via_restrict_scalars_orig {ℓ κ μ} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {α₃ : Type μ} ⦃fα₂ : NormedField α₂⦄ (x : MulAction α₂ α₃)
-      → MulAction α₂ (RestrictScalars α₁ α₂ α₃)
-  via_restrict_scalars_orig x = record {
-    to_semigroup_action = record {
-      to_smul = SMul.via_restrict_scalars x.to_semigroup_action.to_smul;
-      mul_smul' = unfold RestrictScalars in x.to_semigroup_action.mul_smul';
-    };
-    one_smul' = unfold RestrictScalars in x.one_smul';
-  }
+-- ── rulesets
+pub ruleset simps = (ContinuousLinearMap.equiv_prod_of_surjective_of_is_compl_apply,
+    ContinuousLinearMap.equiv_prod_of_surjective_of_is_compl-to_linear_equiv,
+    ContinuousLinearMap.coe-equiv_prod_of_surjective_of_is_compl)

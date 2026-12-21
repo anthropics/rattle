@@ -22,7 +22,7 @@ module
 
 public import X86.Encode.SimdField
 
-/-! Forms of floating-point arithmetic and comparison. `code` is the last opcode byte.
+/-! Forms of integer arithmetic and logic on lanes.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,143 +30,207 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-def floatCode : FloatOp → Nat
-  | .add => 0x58  -- ADDPS ADDPD ADDSS ADDSD VADDPH VADDSH VADDBF16
-  | .sub => 0x5C  -- SUBPS SUBPD SUBSS SUBSD VSUBPH VSUBSH VSUBBF16
-  | .mul => 0x59  -- MULPS MULPD MULSS MULSD VMULPH VMULSH VMULBF16
-  | .div => 0x5E  -- DIVPS DIVPD DIVSS DIVSD VDIVPH VDIVSH VDIVBF16
-  | .min => 0x5D  -- MINPS MINPD MINSS MINSD VMINPH VMINSH VMINBF16
-  | .max => 0x5F  -- MAXPS MAXPD MAXSS MAXSD VMAXPH VMAXSH VMAXBF16
-
-def floatRounding : FloatOp → Rounding → Operands
-  | .min | .max => sae
-  | _ => er
-
-def floatLowest (code : Nat) (x : List Operands) : IeeePrecision → List Form
-  | .half => vector .pF3 (0x0500 + code) [evexScalar16] x
-  | .single => vector .pF3 (0x0F00 + code) [sse [.sse], vexAvx, evexScalar32] x
-  | .double => vector .pF2 (0x0F00 + code) [sse [.sse2], vexAvx, evexScalar64] x
-
-def floatLanes (code : Nat) (x : List Operands) : Precision → List Form
-  | .half => vector .np (0x0500 + code) [evex16] x
-  | .single => vector .np (0x0F00 + code) [sse [.sse], vexAvx, evex32] x
-  | .double => vector .p66 (0x0F00 + code) [sse [.sse2], vexAvx, evex64] x
-  | .bfloat16 => bfloat16Op .p66 (0x0500 + code) x
-
-/-- VFMADD213PS has row A0 and column 8. The scalar VFMADD213SS is in the next column. -/
-def fmaRow : FmaOrder → Nat
-  | .o132 => 0x90
-  | .o213 => 0xA0
-  | .o231 => 0xB0
-
-def fmaColumn : FmaOp → Nat
-  | .fmadd => 0x8  -- VFMADD231PD and the other VFMADD forms
-  | .fmsub => 0xA  -- VFMSUB231PD and the other VFMSUB forms
-  | .fnmadd => 0xC  -- VFNMADD231PD and the other VFNMADD forms
-  | .fnmsub => 0xE  -- VFNMSUB231PD and the other VFNMSUB forms
-
-def alternatingColumn : AlternatingOp → Nat
-  | .fmaddsub => 0x6  -- VFMADDSUB231PD and the other VFMADDSUB forms
-  | .fmsubadd => 0x7  -- VFMSUBADD231PD and the other VFMSUBADD forms
-
-def fmaLowest (code : Nat) (x : List Operands) : IeeePrecision → List Form
-  | .half => vector .p66 (0x0600 + code) [evexScalar16] x
-  | .single => vector .p66 (0x0F3800 + code) [vex [.avx, .fma] .w0, evexScalar32] x
-  | .double => vector .p66 (0x0F3800 + code) [vex [.avx, .fma] .w1, evexScalar64] x
-
-def fmaLanes (code : Nat) (x : List Operands) : Precision → List Form
-  | .half => vector .p66 (0x0600 + code) [evex16] x
-  | .single => vector .p66 (0x0F3800 + code) [vex [.avx, .fma] .w0, evex32] x
-  | .double => vector .p66 (0x0F3800 + code) [vex [.avx, .fma] .w1, evex64] x
-  | .bfloat16 => bfloat16Op .np (0x0600 + code) x
-
-def dpp (x : List Operands) : SsePrecision → List Form
-  | .single => vector .p66 0x0F3A40 [sse [.sse41], vexAvx] x  -- DPPS
-  | .double => vector .p66 0x0F3A41 [sse [.sse41], vexAvx128] x  -- DPPD
-
-def cmpScalarToMask (x : List Operands) : IeeePrecision → List Form
-  | .half => vector .pF3 0x0F3AC2 [evexScalar16] x  -- VCMPSH
-  | .single => vector .pF3 0x0FC2 [evexScalar32] x  -- VCMPSS
-  | .double => vector .pF2 0x0FC2 [evexScalar64] x  -- VCMPSD
-
-def complexScalar (x : List Operands) : ComplexOp → List Form
-  | .vfmulc => vector .pF3 0x06D7 [evexScalar [.avx512fp16] .w0 (.bytes 4)] x  -- VFMULCSH
-  | .vfcmulc => vector .pF2 0x06D7 [evexScalar [.avx512fp16] .w0 (.bytes 4)] x  -- VFCMULCSH
-  | .vfmaddc => vector .pF3 0x0657 [evexScalar [.avx512fp16] .w0 (.bytes 4)] x  -- VFMADDCSH
-  | .vfcmaddc => vector .pF2 0x0657 [evexScalar [.avx512fp16] .w0 (.bytes 4)] x  -- VFCMADDCSH
-
-def complexPacked (x : List Operands) : ComplexOp → List Form
-  | .vfmulc => vector .pF3 0x06D6 [evex [.avx512fp16] .w0 (.full 4)] x  -- VFMULCPH
-  | .vfcmulc => vector .pF2 0x06D6 [evex [.avx512fp16] .w0 (.full 4)] x  -- VFCMULCPH
-  | .vfmaddc => vector .pF3 0x0656 [evex [.avx512fp16] .w0 (.full 4)] x  -- VFMADDCPH
-  | .vfcmaddc => vector .pF2 0x0656 [evex [.avx512fp16] .w0 (.full 4)] x  -- VFCMADDCPH
-
-def cmpPackedToMask (x : List Operands) : Precision → List Form
-  | .half => vector .np 0x0F3AC2 [evex16] x  -- VCMPPH
-  | .single => vector .np 0x0FC2 [evex32] x  -- VCMPPS
-  | .double => vector .p66 0x0FC2 [evex64] x  -- VCMPPD
-  | .bfloat16 => bfloat16Op .pF2 0x0F3AC2 x  -- VCMPBF16
-
-def comis (x : List Operands) : CompareKind → Precision → List Form
-  | .quiet, .half => vector .np 0x052E [evexScalar16] x  -- VUCOMISH
-  | .quiet, .single => vector .np 0x0F2E [sse [.sse], vexAvx, evexScalar32] x  -- UCOMISS
-  | .quiet, .double => vector .p66 0x0F2E [sse [.sse2], vexAvx, evexScalar64] x  -- UCOMISD
-  | .signaling, .half => vector .np 0x052F [evexScalar16] x  -- VCOMISH
-  | .signaling, .single => vector .np 0x0F2F [sse [.sse], vexAvx, evexScalar32] x  -- COMISS
-  | .signaling, .double => vector .p66 0x0F2F [sse [.sse2], vexAvx, evexScalar64] x  -- COMISD
+def packedBinary (x : List Operands) : PackedOp → Size → List Form
+  | .padd, .b8 => vector .p66 0x0FFC [sinceMmx, evexBw] x  -- PADDB
+  | .padd, .b16 => vector .p66 0x0FFD [sinceMmx, evexBw] x  -- PADDW
+  | .padd, .b32 => vector .p66 0x0FFE [sinceMmx, evex32] x  -- PADDD
+  | .padd, .b64 => vector .p66 0x0FD4 [sinceSse2, evex64] x  -- PADDQ
+  | .psub, .b8 => vector .p66 0x0FF8 [sinceMmx, evexBw] x  -- PSUBB
+  | .psub, .b16 => vector .p66 0x0FF9 [sinceMmx, evexBw] x  -- PSUBW
+  | .psub, .b32 => vector .p66 0x0FFA [sinceMmx, evex32] x  -- PSUBD
+  | .psub, .b64 => vector .p66 0x0FFB [sinceSse2, evex64] x  -- PSUBQ
+  | .pand, .b32 => vector .p66 0x0FDB [evex32] x  -- VPANDD
+  | .pand, .b64 => vector .p66 0x0FDB [sinceMmx, evex64] x  -- PAND VPANDQ
+  | .pandn, .b32 => vector .p66 0x0FDF [evex32] x  -- VPANDND
+  | .pandn, .b64 => vector .p66 0x0FDF [sinceMmx, evex64] x  -- PANDN VPANDNQ
+  | .por, .b32 => vector .p66 0x0FEB [evex32] x  -- VPORD
+  | .por, .b64 => vector .p66 0x0FEB [sinceMmx, evex64] x  -- POR VPORQ
+  | .pxor, .b32 => vector .p66 0x0FEF [evex32] x  -- VPXORD
+  | .pxor, .b64 => vector .p66 0x0FEF [sinceMmx, evex64] x  -- PXOR VPXORQ
+  | .pmull, .b16 => vector .p66 0x0FD5 [sinceMmx, evexBw] x  -- PMULLW
+  | .pmull, .b32 => vector .p66 0x0F3840 [sinceSse41, evex32] x  -- PMULLD
+  | .pmull, .b64 => vector .p66 0x0F3840 [evex [.avx512dq] .w1 (.full 8)] x  -- VPMULLQ
+  | .pavg, .b8 => vector .p66 0x0FE0 [sinceSse1, evexBw] x  -- PAVGB
+  | .pavg, .b16 => vector .p66 0x0FE3 [sinceSse1, evexBw] x  -- PAVGW
+  | .padds .unsigned, .b8 => vector .p66 0x0FDC [sinceMmx, evexBw] x  -- PADDUSB
+  | .padds .unsigned, .b16 => vector .p66 0x0FDD [sinceMmx, evexBw] x  -- PADDUSW
+  | .padds .signed, .b8 => vector .p66 0x0FEC [sinceMmx, evexBw] x  -- PADDSB
+  | .padds .signed, .b16 => vector .p66 0x0FED [sinceMmx, evexBw] x  -- PADDSW
+  | .psubs .unsigned, .b8 => vector .p66 0x0FD8 [sinceMmx, evexBw] x  -- PSUBUSB
+  | .psubs .unsigned, .b16 => vector .p66 0x0FD9 [sinceMmx, evexBw] x  -- PSUBUSW
+  | .psubs .signed, .b8 => vector .p66 0x0FE8 [sinceMmx, evexBw] x  -- PSUBSB
+  | .psubs .signed, .b16 => vector .p66 0x0FE9 [sinceMmx, evexBw] x  -- PSUBSW
+  | .pmin .unsigned, .b8 => vector .p66 0x0FDA [sinceSse1, evexBw] x  -- PMINUB
+  | .pmin .unsigned, .b16 => vector .p66 0x0F383A [sinceSse41, evexBw] x  -- PMINUW
+  | .pmin .unsigned, .b32 => vector .p66 0x0F383B [sinceSse41, evex32] x  -- PMINUD
+  | .pmin .unsigned, .b64 => vector .p66 0x0F383B [evex64] x  -- VPMINUQ
+  | .pmin .signed, .b8 => vector .p66 0x0F3838 [sinceSse41, evexBw] x  -- PMINSB
+  | .pmin .signed, .b16 => vector .p66 0x0FEA [sinceSse1, evexBw] x  -- PMINSW
+  | .pmin .signed, .b32 => vector .p66 0x0F3839 [sinceSse41, evex32] x  -- PMINSD
+  | .pmin .signed, .b64 => vector .p66 0x0F3839 [evex64] x  -- VPMINSQ
+  | .pmax .unsigned, .b8 => vector .p66 0x0FDE [sinceSse1, evexBw] x  -- PMAXUB
+  | .pmax .unsigned, .b16 => vector .p66 0x0F383E [sinceSse41, evexBw] x  -- PMAXUW
+  | .pmax .unsigned, .b32 => vector .p66 0x0F383F [sinceSse41, evex32] x  -- PMAXUD
+  | .pmax .unsigned, .b64 => vector .p66 0x0F383F [evex64] x  -- VPMAXUQ
+  | .pmax .signed, .b8 => vector .p66 0x0F383C [sinceSse41, evexBw] x  -- PMAXSB
+  | .pmax .signed, .b16 => vector .p66 0x0FEE [sinceSse1, evexBw] x  -- PMAXSW
+  | .pmax .signed, .b32 => vector .p66 0x0F383D [sinceSse41, evex32] x  -- PMAXSD
+  | .pmax .signed, .b64 => vector .p66 0x0F383D [evex64] x  -- VPMAXSQ
+  | .pmulh .unsigned, .b16 => vector .p66 0x0FE4 [sinceSse1, evexBw] x  -- PMULHUW
+  | .pmulh .signed, .b16 => vector .p66 0x0FE5 [sinceMmx, evexBw] x  -- PMULHW
+  | .pmulhrs, .b16 => vector .p66 0x0F380B [sinceSsse3, evexBw] x  -- PMULHRSW
+  | .pmuldq .unsigned, .b64 => vector .p66 0x0FF4 [sinceSse2, evex64] x  -- PMULUDQ
+  | .pmuldq .signed, .b64 => vector .p66 0x0F3828 [sinceSse41, evex64] x
+  | .psign, .b8 => vector .p66 0x0F3808 [sinceSsse3] x  -- PSIGNB
+  | .psign, .b16 => vector .p66 0x0F3809 [sinceSsse3] x  -- PSIGNW
+  | .psign, .b32 => vector .p66 0x0F380A [sinceSsse3] x  -- PSIGND
+  | .shiftv .shl, .b16 => vector .p66 0x0F3812 [evex [.avx512bw] .w1 .fullMem] x  -- VPSLLVW
+  | .shiftv .shl, .b32 => vector .p66 0x0F3847 [vex [.avx2] .w0, evex32] x  -- VPSLLVD
+  | .shiftv .shl, .b64 => vector .p66 0x0F3847 [vex [.avx2] .w1, evex64] x  -- VPSLLVQ
+  | .shiftv .shr, .b16 => vector .p66 0x0F3810 [evex [.avx512bw] .w1 .fullMem] x  -- VPSRLVW
+  | .shiftv .shr, .b32 => vector .p66 0x0F3845 [vex [.avx2] .w0, evex32] x  -- VPSRLVD
+  | .shiftv .shr, .b64 => vector .p66 0x0F3845 [vex [.avx2] .w1, evex64] x  -- VPSRLVQ
+  | .shiftv .sar, .b16 => vector .p66 0x0F3811 [evex [.avx512bw] .w1 .fullMem] x  -- VPSRAVW
+  | .shiftv .sar, .b32 => vector .p66 0x0F3846 [vex [.avx2] .w0, evex32] x  -- VPSRAVD
+  | .shiftv .sar, .b64 => vector .p66 0x0F3846 [evex64] x  -- VPSRAVQ
+  | .shiftv .rol, .b32 => vector .p66 0x0F3815 [evex32] x  -- VPROLVD
+  | .shiftv .rol, .b64 => vector .p66 0x0F3815 [evex64] x  -- VPROLVQ
+  | .shiftv .ror, .b32 => vector .p66 0x0F3814 [evex32] x  -- VPRORVD
+  | .shiftv .ror, .b64 => vector .p66 0x0F3814 [evex64] x  -- VPRORVQ
   | _, _ => []
 
-def vcomx (x : List Operands) : CompareKind → IeeePrecision → List Form
-  | .quiet, .half => vector .pF3 0x052E [evexWhen .avx10v2 .w0 (.bytes 2)] x  -- VUCOMXSH
-  | .quiet, .single => vector .pF3 0x0F2E [evexWhen .avx10v2 .w0 (.bytes 4)] x  -- VUCOMXSS
-  | .quiet, .double => vector .pF2 0x0F2E [evexWhen .avx10v2 .w1 (.bytes 8)] x  -- VUCOMXSD
-  | .signaling, .half => vector .pF3 0x052F [evexWhen .avx10v2 .w0 (.bytes 2)] x  -- VCOMXSH
-  | .signaling, .single => vector .pF3 0x0F2F [evexWhen .avx10v2 .w0 (.bytes 4)] x  -- VCOMXSS
-  | .signaling, .double => vector .pF2 0x0F2F [evexWhen .avx10v2 .w1 (.bytes 8)] x  -- VCOMXSD
+def logicCode : LogicOp → Nat
+  | .and => 0x0F54  -- ANDPS ANDPD
+  | .andn => 0x0F55  -- ANDNPS ANDNPD
+  | .or => 0x0F56  -- ORPS ORPD
+  | .xor => 0x0F57  -- XORPS XORPD
 
-def simdFloatForms : SimdFloat → List Form
-  | .scalar o p x => floatLowest (floatCode o) [scalar (floatScalar (floatRounding o)) x] p
-  | .packed o p x => floatLanes (floatCode o) [packed (floatSource (floatRounding o)) x] p
-  | .sqrtScalar p x => floatLowest 0x51 [scalar (floatScalar er) x] p  -- SQRTSS SQRTSD VSQRTSH
-  | .sqrtPacked p x =>  -- SQRTPS SQRTPD VSQRTPH VSQRTBF16
-    floatLanes 0x51 [unary (floatSource er) x] p
-  | .fmaScalar o order p x =>
-    fmaLowest (fmaRow order + fmaColumn o + 1) [scalar (floatScalar er) x] p
-  | .fmaPacked o order p x => fmaLanes (fmaRow order + fmaColumn o) [packed (floatSource er) x] p
-  | .fmaAlternating o order p x =>
-    fmaLanes (fmaRow order + alternatingColumn o) [packed (floatSource er) x] p.precision
-  | .complexScalar o x => complexScalar [scalar (floatScalar er) x] o
-  | .complexPacked o x => complexPacked [packed (floatSource er) x] o
-  | .addsub .single x => vector .pF2 0x0FD0 [sse [.sse3], vexAvx] [packed invalid x]  -- ADDSUBPS
-  | .addsub .double x => vector .p66 0x0FD0 [sse [.sse3], vexAvx] [packed invalid x]  -- ADDSUBPD
-  | .horizontal .hadd .single x =>  -- HADDPS
-    vector .pF2 0x0F7C [sse [.sse3], vexAvx] [packed invalid x]
-  | .horizontal .hadd .double x =>  -- HADDPD
-    vector .p66 0x0F7C [sse [.sse3], vexAvx] [packed invalid x]
-  | .horizontal .hsub .single x =>  -- HSUBPS
-    vector .pF2 0x0F7D [sse [.sse3], vexAvx] [packed invalid x]
-  | .horizontal .hsub .double x =>  -- HSUBPD
-    vector .p66 0x0F7D [sse [.sse3], vexAvx] [packed invalid x]
-  | .dpp p x products results => dpp [packed invalid x, imm8 (products ++ results)] p
-  | .dotPairs .half x =>  -- VDPPHPS
-    vector .np 0x0F3852 [evexWhen .avx10v2 .w0 (.full 4)] [packed vecSource x]
-  | .dotPairs .bfloat16 x =>  -- VDPBF16PS
-    vector .pF3 0x0F3852 [evex [.avx512bf16] .w0 (.full 4)] [packed vecSource x]
-  | .cmpScalar q .single x =>  -- CMPSS
-    vector .pF3 0x0FC2 [sse [.sse], vexAvx] [scalar invalid x, floatPredicate q]
-  | .cmpScalar q .double x =>  -- CMPSD
-    vector .pF2 0x0FC2 [sse [.sse2], vexAvx] [scalar invalid x, floatPredicate q]
-  | .cmpPacked q .single x =>  -- CMPPS
-    vector .np 0x0FC2 [sse [.sse], vexAvx] [packed invalid x, floatPredicate q]
-  | .cmpPacked q .double x =>  -- CMPPD
-    vector .p66 0x0FC2 [sse [.sse2], vexAvx] [packed invalid x, floatPredicate q]
-  | .cmpScalarToMask q p k dst left right =>
-    cmpScalarToMask
-      [mergeMask k, maskReg dst, vvvvVec left, floatScalar sae right, floatPredicate q] p
-  | .cmpPackedToMask q p x => cmpPackedToMask [maskOperands (floatSource sae) x, floatPredicate q] p
-  | .comis .signaling .bfloat16 left right =>  -- VCOMISBF16
-    vector .p66 0x052F [evexWhen .avx10v2 .w0 (.bytes 2)] [vecReg left, scalarSource noEr right]
-  | .comis kind p left right => comis [vecReg left, scalarSource sae right] kind p
-  | .vcomx kind p left right => vcomx [vecReg left, floatScalar sae right] kind p
+def packedUnary (x : List Operands) : PackedUnaryOp → Size → List Form
+  | .pabs, .b8 => vector .p66 0x0F381C [sinceSsse3, evexBw] x  -- PABSB
+  | .pabs, .b16 => vector .p66 0x0F381D [sinceSsse3, evexBw] x  -- PABSW
+  | .pabs, .b32 => vector .p66 0x0F381E [sinceSsse3, evex32] x  -- PABSD
+  | .pabs, .b64 => vector .p66 0x0F381F [evex64] x  -- VPABSQ
+  | .vplzcnt, .b32 => vector .p66 0x0F3844 [evex [.avx512cd] .w0 (.full 4)] x  -- VPLZCNTD
+  | .vplzcnt, .b64 => vector .p66 0x0F3844 [evex [.avx512cd] .w1 (.full 8)] x  -- VPLZCNTQ
+  | .vpopcnt, .b8 => vector .p66 0x0F3854 [evex [.avx512bitalg] .w0 .fullMem] x  -- VPOPCNTB
+  | .vpopcnt, .b16 => vector .p66 0x0F3854 [evex [.avx512bitalg] .w1 .fullMem] x  -- VPOPCNTW
+  | .vpopcnt, .b32 => vector .p66 0x0F3855 [evex [.avx512vpopcntdq] .w0 (.full 4)] x  -- VPOPCNTD
+  | .vpopcnt, .b64 => vector .p66 0x0F3855 [evex [.avx512vpopcntdq] .w1 (.full 8)] x  -- VPOPCNTQ
+  | _, _ => []
+
+def pairwise (x : List Operands) : PairwiseOp → List Form
+  | .phaddw => vector .p66 0x0F3801 [sinceSsse3] x
+  | .phaddd => vector .p66 0x0F3802 [sinceSsse3] x
+  | .phaddsw => vector .p66 0x0F3803 [sinceSsse3] x
+  | .phsubw => vector .p66 0x0F3805 [sinceSsse3] x
+  | .phsubd => vector .p66 0x0F3806 [sinceSsse3] x
+  | .phsubsw => vector .p66 0x0F3807 [sinceSsse3] x
+
+def laneShift (x : List Operands) : PlainShift → Size16Up → List Form
+  | .shl, .b16 => vector .p66 0x0FF1 [sinceMmx, evex [.avx512bw] .wig (.bytes 16)] x  -- PSLLW
+  | .shl, .b32 => vector .p66 0x0FF2 [sinceMmx, evex [] .w0 (.bytes 16)] x  -- PSLLD
+  | .shl, .b64 => vector .p66 0x0FF3 [sinceMmx, evex [] .w1 (.bytes 16)] x  -- PSLLQ
+  | .shr, .b16 => vector .p66 0x0FD1 [sinceMmx, evex [.avx512bw] .wig (.bytes 16)] x  -- PSRLW
+  | .shr, .b32 => vector .p66 0x0FD2 [sinceMmx, evex [] .w0 (.bytes 16)] x  -- PSRLD
+  | .shr, .b64 => vector .p66 0x0FD3 [sinceMmx, evex [] .w1 (.bytes 16)] x  -- PSRLQ
+  | .sar, .b16 => vector .p66 0x0FE1 [sinceMmx, evex [.avx512bw] .wig (.bytes 16)] x  -- PSRAW
+  | .sar, .b32 => vector .p66 0x0FE2 [sinceMmx, evex [] .w0 (.bytes 16)] x  -- PSRAD
+  | .sar, .b64 => vector .p66 0x0FE2 [evex [] .w1 (.bytes 16)] x  -- VPSRAQ
+
+def laneShiftImm (x : List Operands) : ShiftOp → Size16Up → List Form
+  | .shl, .b16 => vectorIf [.digit 6] .p66 0x0F71 [sinceMmx, evexBw] x  -- PSLLW
+  | .shl, .b32 => vectorIf [.digit 6] .p66 0x0F72 [sinceMmx, evex32] x  -- PSLLD
+  | .shl, .b64 => vectorIf [.digit 6] .p66 0x0F73 [sinceMmx, evex64] x  -- PSLLQ
+  | .shr, .b16 => vectorIf [.digit 2] .p66 0x0F71 [sinceMmx, evexBw] x  -- PSRLW
+  | .shr, .b32 => vectorIf [.digit 2] .p66 0x0F72 [sinceMmx, evex32] x  -- PSRLD
+  | .shr, .b64 => vectorIf [.digit 2] .p66 0x0F73 [sinceMmx, evex64] x  -- PSRLQ
+  | .sar, .b16 => vectorIf [.digit 4] .p66 0x0F71 [sinceMmx, evexBw] x  -- PSRAW
+  | .sar, .b32 => vectorIf [.digit 4] .p66 0x0F72 [sinceMmx, evex32] x  -- PSRAD
+  | .sar, .b64 => vectorIf [.digit 4] .p66 0x0F72 [evex64] x  -- VPSRAQ
+  | .rol, .b32 => vectorIf [.digit 1] .p66 0x0F72 [evex32] x  -- VPROLD
+  | .rol, .b64 => vectorIf [.digit 1] .p66 0x0F72 [evex64] x  -- VPROLQ
+  | .ror, .b32 => vectorIf [.digit 0] .p66 0x0F72 [evex32] x  -- VPRORD
+  | .ror, .b64 => vectorIf [.digit 0] .p66 0x0F72 [evex64] x  -- VPRORQ
+  | _, _ => []
+
+def laneDoubleShift (x : List Operands) : Direction → Size16Up → List Form
+  | .left, .b16 => vector .p66 0x0F3870 [evex [.avx512vbmi2] .w1 .fullMem] x  -- VPSHLDVW
+  | .left, .b32 => vector .p66 0x0F3871 [evex [.avx512vbmi2] .w0 (.full 4)] x  -- VPSHLDVD
+  | .left, .b64 => vector .p66 0x0F3871 [evex [.avx512vbmi2] .w1 (.full 8)] x  -- VPSHLDVQ
+  | .right, .b16 => vector .p66 0x0F3872 [evex [.avx512vbmi2] .w1 .fullMem] x  -- VPSHRDVW
+  | .right, .b32 => vector .p66 0x0F3873 [evex [.avx512vbmi2] .w0 (.full 4)] x  -- VPSHRDVD
+  | .right, .b64 => vector .p66 0x0F3873 [evex [.avx512vbmi2] .w1 (.full 8)] x  -- VPSHRDVQ
+
+def laneDoubleShiftImm (x : List Operands) : Direction → Size16Up → List Form
+  | .left, .b16 => vector .p66 0x0F3A70 [evex [.avx512vbmi2] .w1 .fullMem] x  -- VPSHLDW
+  | .left, .b32 => vector .p66 0x0F3A71 [evex [.avx512vbmi2] .w0 (.full 4)] x  -- VPSHLDD
+  | .left, .b64 => vector .p66 0x0F3A71 [evex [.avx512vbmi2] .w1 (.full 8)] x  -- VPSHLDQ
+  | .right, .b16 => vector .p66 0x0F3A72 [evex [.avx512vbmi2] .w1 .fullMem] x  -- VPSHRDW
+  | .right, .b32 => vector .p66 0x0F3A73 [evex [.avx512vbmi2] .w0 (.full 4)] x  -- VPSHRDD
+  | .right, .b64 => vector .p66 0x0F3A73 [evex [.avx512vbmi2] .w1 (.full 8)] x  -- VPSHRDQ
+
+def slidingSum (x : List Operands) : SlidingSumOp → List Form
+  | .mpsadbw =>
+    vector .p66 0x0F3A42 [sinceSse41] x ++  -- MPSADBW
+    vector .pF3 0x0F3A42 [evexWhen .avx10v2 .w0 .fullMem] x  -- VMPSADBW
+  | .vdbpsadbw => vector .p66 0x0F3A42 [evex [.avx512bw] .w0 .fullMem] x  -- VDBPSADBW
+
+def vnni : List Encodings := [vex [.avxVnni] .w0, evex [.avx512vnni] .w0 (.full 4)]
+def vnniInt8 : List Encodings := [vex [.avxVnniInt8] .w0, evexWhen .avx10Aux .w0 (.full 4)]
+def vnniInt16 : List Encodings := [vex [.avxVnniInt16] .w0, evexWhen .avx10Aux .w0 (.full 4)]
+
+def vpdp (x : List Operands) : Size16Down → Sign → Sign → Overflow → List Form
+  | .b8, .unsigned, .unsigned, .wrap => vector .np 0x0F3850 vnniInt8 x  -- VPDPBUUD
+  | .b8, .unsigned, .unsigned, .saturate => vector .np 0x0F3851 vnniInt8 x  -- VPDPBUUDS
+  | .b8, .unsigned, .signed, .wrap => vector .p66 0x0F3850 vnni x  -- VPDPBUSD
+  | .b8, .unsigned, .signed, .saturate => vector .p66 0x0F3851 vnni x  -- VPDPBUSDS
+  | .b8, .signed, .unsigned, .wrap => vector .pF3 0x0F3850 vnniInt8 x  -- VPDPBSUD
+  | .b8, .signed, .unsigned, .saturate => vector .pF3 0x0F3851 vnniInt8 x  -- VPDPBSUDS
+  | .b8, .signed, .signed, .wrap => vector .pF2 0x0F3850 vnniInt8 x  -- VPDPBSSD
+  | .b8, .signed, .signed, .saturate => vector .pF2 0x0F3851 vnniInt8 x  -- VPDPBSSDS
+  | .b16, .unsigned, .unsigned, .wrap => vector .np 0x0F38D2 vnniInt16 x  -- VPDPWUUD
+  | .b16, .unsigned, .unsigned, .saturate => vector .np 0x0F38D3 vnniInt16 x  -- VPDPWUUDS
+  | .b16, .unsigned, .signed, .wrap => vector .p66 0x0F38D2 vnniInt16 x  -- VPDPWUSD
+  | .b16, .unsigned, .signed, .saturate => vector .p66 0x0F38D3 vnniInt16 x  -- VPDPWUSDS
+  | .b16, .signed, .unsigned, .wrap => vector .pF3 0x0F38D2 vnniInt16 x  -- VPDPWSUD
+  | .b16, .signed, .unsigned, .saturate => vector .pF3 0x0F38D3 vnniInt16 x  -- VPDPWSUDS
+  | .b16, .signed, .signed, .wrap => vector .p66 0x0F3852 vnni x  -- VPDPWSSD
+  | .b16, .signed, .signed, .saturate => vector .p66 0x0F3853 vnni x  -- VPDPWSSDS
+
+def simdIntForms : SimdInt → List Form
+  | .binary o lane x => packedBinary [orMmx (packed vecSource) x] o lane
+  | .floatLogic o .single x =>
+    vector .np (logicCode o) [sse [.sse], vexAvx, evex [.avx512dq] .w0 (.full 4)]
+      [packed vecSource x]
+  | .floatLogic o .double x =>
+    vector .p66 (logicCode o) [sse [.sse2], vexAvx, evex [.avx512dq] .w1 (.full 8)]
+      [packed vecSource x]
+  | .unary .vbitrev .b8 (.vec x) =>  -- VBITREVB
+    vector .np 0x0681 [evex [.avx512Bmm] .w0 .fullMem] [unary vecSource x]
+  | .unary o lane x => packedUnary [orMmx (unary vecSource) x] o lane
+  | .horizontal o x => pairwise [orMmx (packed invalid) x] o
+  | .shift o lane x => laneShift [orMmx (packed vecMem) x] o lane
+  | .shiftImm o lane x count => laneShiftImm [shifted x, imm8 count] o lane
+  | .doubleShift o lane x => laneDoubleShift [packed vecSource x] o lane
+  | .doubleShiftImm o lane x count => laneDoubleShiftImm [packed vecSource x, imm8 count] o lane
+  | .pmadd .pmaddwd x => vector .p66 0x0FF5 [sinceMmx, evexBw] [orMmx (packed vecMem) x]
+  | .pmadd .pmaddubsw x => vector .p66 0x0F3804 [sinceSsse3, evexBw] [orMmx (packed vecMem) x]
+  | .psadbw x => vector .p66 0x0FF6 [sinceSse1, evexBw] [orMmx unmasked x]
+  | .slidingSum o x control => slidingSum [packed vecMem x, imm8 control] o
+  | .vpdp element left right overflow x => vpdp [packed vecSource x] element left right overflow
+  | .vpmadd52 .low x =>  -- VPMADD52LUQ
+    vector .p66 0x0F38B4 [vex [.avxIfma] .w1, evex [.avx512ifma] .w1 (.full 8)] [packed vecSource x]
+  | .vpmadd52 .high x =>  -- VPMADD52HUQ
+    vector .p66 0x0F38B5 [vex [.avxIfma] .w1, evex [.avx512ifma] .w1 (.full 8)] [packed vecSource x]
+  | .vbmac .or x =>  -- VBMACOR16X16X16
+    vector .np 0x0680 [evex256Up [.avx512Bmm] .w0 .fullMem] [unmasked x]
+  | .vbmac .xor x =>  -- VBMACXOR16X16X16
+    vector .np 0x0680 [evex256Up [.avx512Bmm] .w1 .fullMem] [unmasked x]
+  | .vpternlog .b32 x table =>  -- VPTERNLOGD
+    vector .p66 0x0F3A25 [evex32] [packed vecSource x, imm8 table]
+  | .vpternlog .b64 x table =>  -- VPTERNLOGQ
+    vector .p66 0x0F3A25 [evex64] [packed vecSource x, imm8 table]
+  | .phminposuw e dst src =>
+    vector .p66 0x0F3841 [sse [.sse41], vexAvx128] [encoding e, vecReg dst, vecMem src]
 
 end X86.Encode

@@ -1,365 +1,349 @@
--- Copyright (c) 2022 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2023 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Prime powers and factorizations
+-- # Roots of natural numbers, rounded up and down
 --
--- This file deals with factorizations of prime powers.
+-- This file defines the flooring and ceiling root of a natural number.
+-- `Nat.floor_root n a`/`Nat.ceil_root n a`, the `n`-th flooring/ceiling root of `a`, is the natural
+-- number whose `p`-adic valuation is the floor/ceil of the `p`-adic valuation of `a`.
+--
+-- For example the `2`-nd flooring and ceiling roots of `2 ^ₙ 3 * 3 ^ₙ 2 * 5` are `2 * 3` and
+-- `2 ^ₙ 2 * 3 * 5` respectively. Note this is **not** the `n`-th root of `a` as a real number,
+-- rounded up or down.
+--
+-- These operations are respectively the right and left adjoints to the map `λ a. a ^ n` where `ℕ`
+-- is ordered by divisibility. This is useful because it lets us characterize the numbers `a` whose
+-- `n`-th power divide `n` as the divisors of some fixed number (aka `Nat.floor_root n b`). See
+-- `Nat.pow-dvd_iff_dvd-floor_root`. Similarly, it lets us characterize the `b` whose `n`-th power
+-- is a multiple of `a` as the multiples of some fixed number (aka `Nat.ceil_root n a`). See
+-- `Nat.dvd-pow_iff_ceil_root-dvd`.
 
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
-from mathlib.Algebra.IsPrimePow use
-    IsPrimePow, IsPrimePow-decidable, IsPrimePowᵖ, not-IsPrimePow-one, not-IsPrimePow-zero
-from mathlib.Algebra.Prime.Defs use Primeᵖ
-use mathlib.Algebra.Prime.Defs.Prime
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero, zero-dvd_iff
+from mathlib.Algebra.Order.Floor.Div use
+    Finsupp-ceil_div, Finsupp-floor_div, Nat-ceil_div, Nat-floor_div, ceil_div-le_iff_le-smul,
+    ceil_div_of_nonpos, floor_div_of_nonpos, le-floor_div_iff_smul-le, smul-ceil_div,
+    smul-floor_div, smul-floor_div-le, zero-ceil_div, zero-floor_div, ◌⌈/⌉◌, ◌⌊/⌋◌
+from mathlib.Algebra.Order.Module.Defs use
+    Nat-pos_smul_mono, PosSMulStrictMono-to_pos_smul_reflect_le,
+    StrictOrderedSemiring-to_pos_smul_strict_mono_nat
+from mathlib.Algebra.Order.Monoid.Unbundled.Pow use le_self_nsmul
+from mathlib.Base.Encode use the
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Ext.Prod
-use mathlib.Data.Finsupp.Multiset.Multiset
-from mathlib.Instances.Parts.Data use
-    actions, basics, finsets, finsupps, lattices, linear_ordered_monoids, naturals, ordered_rings,
-    semirings
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Data.Finsupp.Order use
+    Finsupp-is_bot_zero_class, Finsupp-is_ordered_add_monoid, Finsupp-pos_smul_reflect_le
+from mathlib.Instances.Parts.Data use basics, finsupps, naturals, orders
+from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
 from mathlib.Prelude.Algebra use
-    AddZero-to_zero, CommMonoidWithZero-to_monoid_with_zero, Monoid-to_mul_one_class,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MonoidWithZero-to_semigroup_with_zero, MulOne-to_one, Nat-add_cancel_comm_monoid,
-    Nat-comm_monoid_with_zero, Nat-lawful_beq, Nat-non_unital_non_assoc_semiring, Nat-semigroup,
-    SemigroupWithZero-to_semigroup, distrib_smul_self, dvd-pow_self, dvd_refl, mul-ne-zero,
-    mul-zero, one-ne-zero, pos_iff_ne-zero, pow-mul', smul-eq-mul, zero-add, zero-mul
+    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddMonoid-to_add_zero_class,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CanonicallyOrderedAdd-to_exists_add_of_le,
+    CommMonoid-to_monoid, DistribSMul-to_smul_zero_class, Finsupp-add_monoid,
+    IsOrderedAddMonoid-to_add_left_mono, IsStrictOrderedRing-no_zero_divisors,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Module-to_mul_action_with_zero,
+    Monoid-to_npow, MulZeroClass-to_zero, NPow-to_pow, Nat-add_cancel_comm_monoid, Nat-comm_monoid,
+    Nat-comm_monoid_with_zero, Nat-monoid_with_zero, Nat-non_unital_non_assoc_semiring,
+    Nat-semigroup_with_zero, SMulZeroClass-to_smul, Units-coded, distrib_of_semiring,
+    distrib_smul_self, dvd_rfl, is_reduced_of_no_zero_divisors, one-ne-zero, one-ne-zeroᵖ,
+    pos_iff_ne-zero, pow-ne-zero, pow-zero, zero-le, zero-pow
 from mathlib.Prelude.Base use
-    Subtype, ap, by_em, dec, enc, iff_of_true, in_all, in_and, in_eq, in_ex, in_refl, law, logic,
-    obtain, obtain₂, or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_false, propext, refl,
-    subst, subst⁻¹, sym, witness₂, ℕ, ℕ#, ↔-false, ↔_mp, ∃, ∃₂, ∅, ⊤ᵖ, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
-    ◌^◌, ◌↔ᵖ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    ap, by_em, dec, dec_iff, enc, eq_self, fun_ext, in_eq, in_left, in_right, is_false, logic,
+    obtain, of_eq-false, or_elim, or_inl, or_inr, out_eq, out_or, refl, sym, ℕ, ℕ#, ↔-false, ◌+◌,
+    ◌-◌, ◌/◌, ◌^◌, ◌↔◌, ◌∙◌, ◌∣◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Decidable-coded, Equiv-equiv_like-coe, SemilatticeInf-to_partial_order, and_congr_left_iff,
-    and_congr_right_iffᵖ, and_impᵖ, beq_of_decidable_eq, eq-or-ne, exists₂_congr, iff_self,
-    implies_congr_ctx, implies_true, ite-eq_right_of_eq-false, ne_of_gt, not-false_iff, not-lt,
-    or_self_iff, ♯◌, ｛◌｝ᶠ
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Contrapose.Contrapose
-from std.Equiv use ◌≃◌
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Nat-nontrivial, Or-decidable,
+    SemilatticeInf-to_partial_order, Unique-subsingleton, distrib_lattice_of_linear_order, eq-or-ne,
+    ite-eq_left, ite-eq_left_iff, ite-eq_right, ite_congr, le_trans, or-true, or_self,
+    if◌then◌else◌, ◌→₀◌
+from mathlib.SolverAdapter.Logic use by_tauto, prop
 from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Finset where
-  pub from mathlib.Data.Finset.Basic.Finset use filter-singleton
-  pub from mathlib.Data.Finset.Card.Finset use card-ne-zero_of_mem, one-lt-card_iff_Nontrivial
-  pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter-empty, mem-filter
-  pub from mathlib.Data.Finset.Insert.Finset use Nontrivial, has_singleton
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
-  pub from mathlib.Data.Finset.Lattice.Lemmas.Finset use empty-union, union-empty
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff, not_mem-support_iff
-  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul_apply
-  pub from mathlib.Data.Finsupp.Single.Finsupp use
-      card-support-eq-one', erase-single, single, single-eq-zero, single-eq_same
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
-pub mod IsPrimePow where
-  pub from mathlib.Algebra.IsPrimePow.IsPrimePow use Nat_iff, fold, ne-one, one-lt
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
+      prod-eq-zero_iff, prod-map_range_index, prod-zero_index
+  pub from mathlib.Algebra.Order.Floor.Div.Finsupp use support-ceil_div-subset
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
+mod IsUnit where
+  pub from mathlib.Algebra.Divisibility.Units.IsUnit use dvd
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use iff_eq-one
 mod List where
-  pub from mathlib.Batteries.Data.List.Perm.List use subperm_ext_iff
-  pub from mathlib.Core.Data.List.Count.List use count-replicate_self
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
   unfoldable pub from mathlib.Data.Finset.Dedup.List use to_finset
-
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
+  unfoldable pub from mathlib.Data.Finsupp.Multiset.Multiset use to_finsupp
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add-one-pos, add-sub_cancel, le-zero, sub-one-add-one, succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
-      symm as Coprime-symm, zero_left as Coprime-zero_left, zero_right as Coprime-zero_right
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_antisymm
-  pub from mathlib.Algebra.Arithmetic.NatInternalLinear use elim_offset
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use eq_of_dvd_of_div-eq-one, mul-eq-zero
-  pub from mathlib.Data.Nat.Basic.Nat use pow_left_Injective
-  pub from mathlib.Data.Nat.Factorization.Basic.Nat use
-      eq-pow_of_factorization-eq-single, factorization-ord_compl, ord_compl-pos
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div-one
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use div-eq-zero_iff, pow-eq-zero
   pub from mathlib.Data.Nat.Factorization.Defs.Nat use
-      eq_of_factorization-eq, factorization-eq-zero_of_not-Prime, factorization-min_fac-ne-zero,
-      factorization-mul, factorization-one, factorization-pow, factorization-zero, ord_proj-dvd,
-      prime_factors_list-count-eq, support-factorization
-  pub from mathlib.Data.Nat.Factors.Nat use
-      dvd_of_prime_factors_list-subperm, mem-prime_factors_list
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use
-      Prime, Primes, Primeᵖ, min_fac, min_fac-Prime, min_fac-dvd
-  pub from mathlib.Data.Nat.PrimeFin.Nat use mem-prime_factors
-  pub from mathlib.NumberTheory.Divisors.Nat use divisors, divisors-one, divisors-zero, mem-divisors
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
+      factorization-le_iff_dvd, factorization-one, factorization-pow,
+      factorization-prod-pow-eq_self, factorization-prod-pow-eq_self_of_le-factorization,
+      factorization-zero, factorization-zero_right, prod-factorization-pow-eq_self
+  pub from mathlib.Data.Nat.PrimeFin.Nat use mem-prime_factorsᵖ
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
   unfoldable pub from mathlib.Data.Nat.Factorization.Defs.Nat use factorization
   unfoldable pub from mathlib.Data.Nat.PrimeFin.Nat use prime_factors
 
-  pub mod Coprime where
-    pub from mathlib.Data.Nat.Gcd.Basic.Nat.Coprime use dvd-mul_left, dvd-mul_right
-    pub from mathlib.Data.Nat.PrimeFin.Nat.Coprime use Disjoint-prime_factors
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Factorization.Basic.Nat.Prime use pow-dvd_iff_le-factorization
-    pub from mathlib.Data.Nat.Factorization.Defs.Nat.Prime use
-        factorization-pos_of_dvd, factorization-pow
-    pub from mathlib.Data.Nat.Factors.Nat.Prime use prime_factors_list-pow
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_of_dvd-pow
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use
-        dvd-Prime_iff_eq, iff, iffᵖ, prime, three, two
-    pub from mathlib.Data.Nat.Prime.Pow.Nat.Prime use pow-min_fac
-    pub from mathlib.Data.Nat.PrimeFin.Nat.Prime use of_mem-prime_factors
-
-pub mod IsPrimePow where
-  pub min_fac-pow-factorization-eq :
-      {n : ℕ} (hn : IsPrimePow n) → Nat.min_fac n ^ ⟦ Nat.factorization n ⟧ (Nat.min_fac n) ≡ n
-  min_fac-pow-factorization-eq {n} hn = obtain ((Nat_iff n).0 hn) λ p h. obtain h λ k hh.
-      let hp : Nat.Prime p = hh.0 in
-      let hk : k ≢ 0 = ne_of_gt hh.1.0 in
-      subst (λ m. Nat.min_fac m ^ ⟦ Nat.factorization m ⟧ (Nat.min_fac m) ≡ m) hh.1.1
-        (rw (Nat.Prime.pow-min_fac hp hk, Nat.Prime.factorization-pow hp, Finsupp.single-eq_same)
-          refl)
-
-  pub of_min_fac-pow-factorization-eq :
-      {n : ℕ} (h : Nat.min_fac n ^ ⟦ Nat.factorization n ⟧ (Nat.min_fac n) ≡ n) (hn : n ≢ 1)
-      → IsPrimePow n
-  unfolding Nat.pow
-  of_min_fac-pow-factorization-eq {n} h hn = fold (
-      ∣ (Nat.min_fac n,
-        ∣ (⟦ Nat.factorization n ⟧ (Nat.min_fac n), (Nat.Prime.prime (Nat.min_fac-Prime hn),
-          (pos_iff_ne-zero.1 λ e. hn (sym h ∙ ap (Nat.min_fac n ^◌) e), h))) ∣₁) ∣₁)
-
-  pub iff_min_fac-pow-factorization-eq : {n : ℕ} (hn : n ≢ 1)
-      → IsPrimePow n ↔ Nat.min_fac n ^ ⟦ Nat.factorization n ⟧ (Nat.min_fac n) ≡ n
-  iff_min_fac-pow-factorization-eq hn =
-      (min_fac-pow-factorization-eq, λ h. of_min_fac-pow-factorization-eq h hn)
-
-  pub iff_factorization-eq-single :
-      {n : ℕ} → IsPrimePow n ↔ ∃₂ λ (p k : ℕ). 0 < k × Nat.factorization n ≡ Finsupp.single p k
-  iff_factorization-eq-single {n} = Iff.trans (Nat_iff n) (
-      exists₂_congr λ p k. (λ x. (x.1.0, rw (← x.1.1) (Nat.Prime.factorization-pow x.0)),
-        λ x.
-          let z = ne_of_gt x.0 in
-          (Nat.Prime.of_mem-prime_factors (
-              rw Nat.support-factorization at
-                (Finsupp.mem-support_iff {f = Nat.factorization n} {a = p}).1
-                λ e. z (rw (x.1, Finsupp.single-eq_same) at e)),
-            (x.0,
-            sym (
-              Nat.eq-pow_of_factorization-eq-single
-                (λ e. z (Finsupp.single-eq-zero.0 (sym (rw (e, Nat.factorization-zero) at x.1))))
-                x.1)))))
-
-  pub iff_card-prime_factors-eq-one : {n : ℕ} → IsPrimePow n ↔ ♯ (Nat.prime_factors n) ≡ 1
-  unfolding DFunLike.coe List.to_finset Multiset.to_finsupp Nat.factorization Nat.prime_factors
-  iff_card-prime_factors-eq-one {n} = Iff.trans iff_factorization-eq-single (
-      Iff.trans (simp (pos_iff_ne-zero, Iff.trunc) Iff.rfl)
-        (Iff.symm (Finsupp.card-support-eq-one' {f = Nat.factorization n})))
+mod Root where
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use not_right
 
 pub mod Nat where
-  pub not-IsPrimePow_iff_Nontrivial_of_two-le :
-      {n : ℕ} (hn : 2 ≤ n) → ¬ IsPrimePow n ↔ Finset.Nontrivial (prime_factors n)
-  not-IsPrimePow_iff_Nontrivial_of_two-le {n} hn =
-      let n1 : n ≢ 1 = λ e. absurd (omega nat_arith) in
-      let n0 : n ≢ 0 = λ e. absurd (omega nat_arith) in
-      let c0 : ♯ (prime_factors n) ≢ 0 =
-        Finset.card-ne-zero_of_mem (mem-prime_factors.1 (min_fac-Prime n1, (min_fac-dvd n, n0))) in
-      Iff.trans (Iff.not IsPrimePow.iff_card-prime_factors-eq-one)
-        (Iff.trans (λ k. omega nat_arith, λ l e. omega nat_arith) Finset.one-lt-card_iff_Nontrivial)
+  -- Flooring root of a natural number. This divides the valuation of every prime number rounding
+  -- down.
+  --
+  -- Eg if `n ≡ 2`, `a ≡ 2 ^ₙ 3 * 3 ^ₙ 2 * 5`, then `floor_root n a ≡ 2 * 3`.
+  --
+  -- In order theory terms, this is the upper or right adjoint of the map `λ (a : ℕ). a ^ n` where
+  -- `ℕ` is ordered by divisibility.
+  --
+  -- To ensure that the adjunction (`Nat.pow-dvd_iff_dvd-floor_root`) holds in as many cases as
+  -- possible, we special-case the following values:
+  -- * `floor_root 0 a ≡ 0`
+  -- * `floor_root n 0 ≡ 0`
+  unfoldable pub floor_root : (n : ℕ) → ℕ → ℕ
+  floor_root n m = if n ≡ᵖ 0 ∨ᵖ m ≡ᵖ 0 then 0 else Finsupp.prod (factorization m) λ p k. p ^ (k / n)
 
-pub mod IsPrimePow where
-  pub exists_ord_compl-eq-one :
-      {n : ℕ} (h : IsPrimePow n) → ∃ λ (p : ℕ). Nat.Prime p × n / p ^ ⟦ Nat.factorization n ⟧ p ≡ 1
-  exists_ord_compl-eq-one {n} h =
-      let n0 : n ≢ 0 = λ e. not-IsPrimePow-zero (subst IsPrimePow e h) in
-      obtain (iff_factorization-eq-single.0 h) λ p hp. obtain hp λ k hk.
-        by_em (Nat.Prime p)
-          (λ pp. ∣ (p, (pp,
-            Nat.eq_of_factorization-eq (ne_of_gt (Nat.ord_compl-pos p n0)) one-ne-zero λ q.
-              rw (Nat.factorization-ord_compl n p, hk.1, Finsupp.erase-single,
-                Nat.factorization-one))) ∣₁)
-          λ pp. absurd (
-            ne_of_gt hk.0 (
-              sym Finsupp.single-eq_same
-              ∙ ap (λ f. ⟦ f ⟧ p) (sym hk.1)
-              ∙ Nat.factorization-eq-zero_of_not-Prime n pp))
+  -- The RHS is a version of `floor_root` with better order-theoretic properties.
+  pub floor_root_def : {a n : ℕ}
+      → floor_root n a ≡ (if n ≡ᵖ 0 ∨ᵖ a ≡ᵖ 0 then 0 else Finsupp.prod (factorization a ⌊/⌋ n) ◌^◌)
+  unfolding floor_root
+  floor_root_def {a} {n} =
+      ite_congr {b = n ≡ᵖ 0 ∨ᵖ a ≡ᵖ 0} refl (λ _. refl)
+        λ _. sym (Finsupp.prod-map_range_index {hf = in_eq (zero-floor_div n)} pow-zero)
 
-pub exists_ord_compl-eq-one_iff_IsPrimePow : {n : ℕ} (hn : n ≢ 1)
-    → IsPrimePow n ↔ ∃ λ (p : ℕ). Nat.Prime p × n / p ^ ⟦ Nat.factorization n ⟧ p ≡ 1
-unfolding Nat.pow
-exists_ord_compl-eq-one_iff_IsPrimePow {n} hn = (IsPrimePow.exists_ord_compl-eq-one,
-    λ h. obtain h λ p (pp, h''). (IsPrimePow.Nat_iff n).1 (
-      rw (← Nat.eq_of_dvd_of_div-eq-one (Nat.ord_proj-dvd n p) h'') (
-        witness₂ p (⟦ Nat.factorization n ⟧ p) (pp,
-          (Contrapose.contrapose₂ (simp (not-lt {α = ℕ} {a = _}) λ hn. simp (Nat.le-zero.0 hn))
-            (rw (← Nat.eq_of_dvd_of_div-eq-one (Nat.ord_proj-dvd n p) h'') at hn),
-          refl)))))
+  pub floor_root-zero_left : (a : ℕ) → floor_root 0 a ≡ 0
+  unfolding floor_root
+  floor_root-zero_left a = refl
 
-pub mod IsPrimePow where
-  -- An equivalent definition for prime powers: `n` is a prime power iff there is a unique prime
-  -- dividing it.
-  pub iff_unique_Prime-dvd : {n : ℕ} → IsPrimePow n ↔ ∃! λ (p : ℕ). Nat.Primeᵖ p ∧ᵖ p ∣ᵖ n
-  iff_unique_Prime-dvd {n} =
-      Iff.trans (Nat_iff n)
-        (λ a. obtain₂ a λ p k (hp, (hk, e)). rw (← e) (
-            ExistsUnique.fold (
-              ∣ (p, (in_and hp (dvd-pow_self p (ne_of_gt hk)),
-                λ _ a.
-                  let (hq, hq') = out_and a in
-                  (Nat.Prime.dvd-Prime_iff_eq hq hp).0
-                    (Nat.Prime.dvd_of_dvd-pow {n = k} hq (dec hq')))) ∣₁)),
-          λ a. obtain (ExistsUnique.unfold a) λ p (l, hq).
-            let (hp, hn) = out_and l in
-            or_elim (eq-or-ne n 0)
-              (λ h.
-                rw h
-                  let hq' = rw h at hq in
-                    Nat.elim_offset (0 + 1) 0 2
-                      (in_eq (sym (
-                          hq' 2 (in_and Nat.Prime.two (dvd-zero (ℕ# 2)))
-                          ∙ sym (hq' 3 (in_and Nat.Prime.three (dvd-zero (ℕ# 3)))))))
-                      λ x. cc only (out_eq x))
-              λ hn₀. witness₂ p (⟦ Nat.factorization n ⟧ p) (hp,
-                (Nat.Prime.factorization-pos_of_dvd hp hn₀ (dec hn),
-                Nat.dvd_antisymm (Nat.ord_proj-dvd n p) (
-                  Nat.dvd_of_prime_factors_list-subperm hn₀ (
-                    rw (Nat.Prime.prime_factors_list-pow hp) (
-                      List.subperm_ext_iff.1 λ q hq'.
-                        rw
-                          (let x = rw and_impᵖ at (enc (hq q)) in
-                              out_eq (
-                                x
-                                ⬝ (simp (Nat.mem-prime_factors_list hn₀) at hq').0
-                                ⬝ (simp (Nat.mem-prime_factors_list hn₀) at hq').1),
-                            Nat.prime_factors_list-count-eq, List.count-replicate_self)
-                          (Std.le_refl (⟦ Nat.factorization n ⟧ p))))))))
+  pub floor_root-zero_right : (n : ℕ) → floor_root n 0 ≡ 0
+  unfolding floor_root
+  floor_root-zero_right n =
+      simp (ite-eq_left {c = n ≡ᵖ 0 ∨ᵖ ℕ# 0 ≡ᵖ 0} (simp (eq_self, or-true, logic) tt))
 
-  pub pow_iff : {n k : ℕ} (hk : k ≢ 0) → IsPrimePow (n ^ k) ↔ IsPrimePow n
-  pow_iff {n} {k} hk = simp iff_unique_Prime-dvd (
-      ExistsUnique.congr λ a. iff_of_true (
-        simp (Nat.Prime.iffᵖ, and_congr_right_iffᵖ,
-          implies_congr_ctx {q₁ = a ∣ᵖ n ^ k ↔ᵖ a ∣ᵖ n} {q₂ = ⊤ᵖ} (refl {a = Primeᵖ a})
-            λ b. rw (Prime.dvd-pow_iff_dvdᵖ b (simp (↔-false hk, logic) tt), iff_self (a ∣ᵖ n)),
-          implies_true)))
-
-pub mod Nat where
-  pub mod Coprime where
-    pub IsPrimePow-dvd-mul :
-        {n a b : ℕ} (hab : Coprime a b) (hn : IsPrimePow n) → n ∣ a * b ↔ n ∣ a ∨₁ n ∣ b
-    unfolding DFunLike.coe Finsupp.on_finset Finsupp.zip_with List.to_finset Multiset.to_finsupp
-        factorization prime_factors
-    IsPrimePow-dvd-mul {n} {a} {b} hab hn =
-        (λ h.
-            or_elim (eq-or-ne a 0) (λ e. or_inl (rw e (dvd-zero n)))
-              λ ha.
-                or_elim (eq-or-ne b 0) (λ e. or_inr (rw e (dvd-zero n)))
-                  λ hb. obtain ((IsPrimePow.Nat_iff n).0 hn) λ p h1. obtain h1 λ k hx.
-                    rw (← hx.1.1)
-                      let le : k ≤ ⟦ factorization a ⟧ p + ⟦ factorization b ⟧ p =
-                          subst (λ f. k ≤ ⟦ f ⟧ p) (factorization-mul ha hb)
-                            ((Prime.pow-dvd_iff_le-factorization hx.0 (mul-ne-zero ha hb)).0
-                              (rw (← hx.1.1) at h)) in
-                        by_em (p ∈ prime_factors a)
-                          (λ hpa. or_inl (
-                            (Prime.pow-dvd_iff_le-factorization hx.0 ha).1 (
-                              subst (λ m. k ≤ ⟦ factorization a ⟧ p + m)
-                                ((Finsupp.not_mem-support_iff {f = factorization b}).0
-                                  (Finset.Disjoint-left.0 (Disjoint-prime_factors hab) p hpa))
-                                le)))
-                          λ npa. or_inr (
-                            (Prime.pow-dvd_iff_le-factorization hx.0 hb).1 (
-                              subst (λ m. k ≤ m) (zero-add (⟦ factorization b ⟧ p))
-                                (subst (λ m. k ≤ m + ⟦ factorization b ⟧ p)
-                                  ((Finsupp.not_mem-support_iff {f = factorization a}).0 npa) le))),
-          λ h.
-            or_elim h (λ i. Dvd.dvd-trans i ((dvd-mul_right hab).1 (dvd_refl a)))
-              λ i. Dvd.dvd-trans i ((dvd-mul_left (Coprime-symm hab)).1 (dvd_refl b)))
-
-  pub mul-divisors-filter_prime_pow : {a b : ℕ} (hab : Coprime a b)
-      → Finset.filter (λ d. IsPrimePowᵖ d) (divisors (a * b))
-        ≡ Finset.filter (λ d. IsPrimePowᵖ d) (divisors a ∪ divisors b)
-  mul-divisors-filter_prime_pow {a} {b} hab =
-      let E = Finset.filter-empty λ (d : ℕ). IsPrimePowᵖ d in
-      let F : Finset.filter (λ (d : ℕ). IsPrimePowᵖ d) ｛ 1 ｝ᶠ ≡ ∅ =
-        rw (Finset.filter-singleton {α = ℕ} _ 1) (
-          ite-eq_right_of_eq-false ((Finset.has_singleton {α = ℕ} ⦃cα = ℕ_coded⦄).singleton 1) _
-            (propext (λ h. absurd (not-IsPrimePow-one {R = ℕ} h), λ h. absurd (out_false h)))) in
+  pub floor_root-one_left : (a : ℕ) → floor_root 1 a ≡ a
+  unfolding floor_root
+  floor_root-one_left a =
       or_elim (eq-or-ne a 0)
-        (λ h. simp (h, (Coprime-zero_left b).0 (rw h at hab), zero-mul {M₀ = ℕ} _, divisors-zero, E,
-          divisors-one, Finset.empty-union {α = ℕ} ｛ 1 ｝ᶠ, F))
+        (λ e.
+          ite-eq_left (in_right (in_eq e)) {e = Finsupp.prod (factorization a) λ p k. p ^ (k / 1)}
+          ∙ sym e)
+        λ ne.
+          ite-eq_right (λ h. or_elim (out_or h) (λ e. one-ne-zero (out_eq e)) λ e. ne (out_eq e))
+            {t = 0}
+          ∙ ap (Finsupp.prod (factorization a)) (fun_ext λ p. fun_ext λ k. ap (p ^◌) (div-one k))
+          ∙ prod-factorization-pow-eq_self ne
+
+  pub floor_root-one_right : {n : ℕ} (hn : n ≢ 0) → floor_root n 1 ≡ 1
+  unfolding floor_root
+  floor_root-one_right {n} hn =
+      simp
+        (ite-eq_right
+            (of_eq-false {p = n ≡ᵖ 0 ∨ᵖ ℕ# 1 ≡ᵖ 0} (simp (is_false hn, the one-ne-zeroᵖ, or_self))),
+          factorization-one, Finsupp.prod-zero_index)
+
+  pub floor_root-pow_self : {n : ℕ} (hn : n ≢ 0) (a : ℕ) → floor_root n (a ^ n) ≡ a
+  floor_root-pow_self {n} hn a =
+      or_elim (eq-or-ne a 0) (λ e. rw (e, zero-pow hn) (floor_root-zero_right n))
+        λ ne. rw (floor_root_def,
+          ite-eq_right
+            λ h. or_elim (out_or h) (λ e. hn (out_eq e)) λ e. ne (pow-eq-zero.0 (out_eq e)).0,
+          factorization-pow, smul-floor_div (pos_iff_ne-zero.1 hn) (factorization a),
+          prod-factorization-pow-eq_self ne)
+
+  pub floor_root-ne-zero : {a n : ℕ} → floor_root n a ≢ 0 ↔ n ≢ 0 × a ≢ 0
+  unfolding floor_root
+  floor_root-ne-zero {a} {n} =
+      (λ h. (λ e. h (rw e (floor_root-zero_left a)), λ e. h (rw e (floor_root-zero_right n))),
+        λ (hn, ha) e.
+          obtain
+            (Finsupp.prod-eq-zero_iff.0
+              (ite-eq_left_iff.0 e λ o. or_elim (out_or o) (λ x. hn (out_eq x)) λ x. ha (out_eq x)))
+            λ i (_, hp).
+              let (hi, hk) = (pow-eq-zero {a = i}).0 hp in
+              hk (
+                rw (hi, factorization-zero_right)
+                  (div-eq-zero_iff.1 (or_inr (pos_iff_ne-zero.1 hn)))))
+
+  pub floor_root-eq-zero : {a n : ℕ} → floor_root n a ≡ 0 ↔ n ≡ 0 ∨₁ a ≡ 0
+  floor_root-eq-zero =
+      Iff.trans (Root.Iff.not_right floor_root-ne-zero) (dec_iff (by_tauto (reify prop) tt))
+
+  pub factorization-floor_root : (n a : ℕ) → factorization (floor_root n a) ≡ factorization a ⌊/⌋ n
+  factorization-floor_root n a = rw floor_root_def (
+      by_em (n ≡ 0 ∨₁ a ≡ 0)
+        (λ h. rw (ite-eq_left (enc h)) (
+          or_elim h
+            (λ h.
+              rw h
+                (simp (factorization-zero, floor_div_of_nonpos {β = ℕ →₀ ℕ} (Std.le_refl (ℕ# 0)))))
+            λ h. rw h (simp (factorization-zero, zero-floor_div {α = ℕ} {β = ℕ →₀ ℕ} _))))
+        λ h. rw (ite-eq_right λ e. h (dec e)) (
+          factorization-prod-pow-eq_self_of_le-factorization (
+            le_trans (le_self_nsmul zero-le λ e. h (or_inl e))
+              (smul-floor_div-le (pos_iff_ne-zero.1 λ e. h (or_inl e))))))
+
+  -- Galois connection between `λ a. a ^ n : ℕ → ℕ` and `floor_root n : ℕ → ℕ` where `ℕ` is
+  -- ordered by divisibility.
+  pub pow-dvd_iff_dvd-floor_root : {a b n : ℕ} → a ^ n ∣ b ↔ a ∣ floor_root n b
+  unfolding pow
+  pow-dvd_iff_dvd-floor_root {a} {b} {n} =
+      by_em (floor_root n b ≡ 0)
+        (λ h. rw h (λ _. dvd-zero _,
+          λ _.
+            or_elim (floor_root-eq-zero.0 h) (λ e. rw e (IsUnit.dvd (IsUnit.iff_eq-one.1 refl)))
+              λ e. rw e (dvd-zero _)))
+        λ c.
+          let (hn, hb) = floor_root-ne-zero.0 c in
+          or_elim (eq-or-ne a 0)
+            (λ h.
+              rw (h, zero-pow hn)
+                (λ d. absurd (hb (zero-dvd_iff.0 d)), λ d. absurd (c (zero-dvd_iff.0 d))))
+            λ ha.
+              simp (← factorization-le_iff_dvd (pow-ne-zero n ha) hb,
+                  ← factorization-le_iff_dvd ha c, factorization-pow, factorization-floor_root,
+                  le-floor_div_iff_smul-le (pos_iff_ne-zero.1 hn))
+                Iff.rfl
+
+  pub floor_root-pow-dvd : {a n : ℕ} → floor_root n a ^ n ∣ a
+  floor_root-pow-dvd = pow-dvd_iff_dvd-floor_root.1 dvd_rfl
+
+  -- Ceiling root of a natural number. This divides the valuation of every prime number rounding up.
+  --
+  -- Eg if `n ≡ 3`, `a ≡ 2 ^ₙ 4 * 3 ^ₙ 2 * 5`, then `ceil_root n a ≡ 2 ^ₙ 2 * 3 * 5`.
+  --
+  -- In order theory terms, this is the lower or left adjoint of the map `λ (a : ℕ). a ^ n` where
+  -- `ℕ` is ordered by divisibility.
+  --
+  -- To ensure that the adjunction (`Nat.dvd-pow_iff_ceil_root-dvd`) holds in as many cases as
+  -- possible, we special-case the following values:
+  -- * `ceil_root 0 a ≡ 0` (this one is not strictly necessary)
+  -- * `ceil_root n 0 ≡ 0`
+  unfoldable pub ceil_root : (n : ℕ) → ℕ → ℕ
+  ceil_root n m =
+      if n ≡ᵖ 0 ∨ᵖ m ≡ᵖ 0 then 0 else Finsupp.prod (factorization m) λ p k. p ^ ((k + n - 1) / n)
+
+  -- The RHS is a version of `ceil_root` with better order-theoretic properties.
+  pub ceil_root_def : {a n : ℕ}
+      → ceil_root n a ≡ (if n ≡ᵖ 0 ∨ᵖ a ≡ᵖ 0 then 0 else Finsupp.prod (factorization a ⌈/⌉ n) ◌^◌)
+  unfolding ceil_root
+  ceil_root_def {a} {n} =
+      ite_congr {b = n ≡ᵖ 0 ∨ᵖ a ≡ᵖ 0} refl (λ _. refl)
+        λ _. sym (Finsupp.prod-map_range_index {hf = in_eq (zero-ceil_div n)} pow-zero)
+
+  pub ceil_root-zero_left : (a : ℕ) → ceil_root 0 a ≡ 0
+  unfolding ceil_root
+  ceil_root-zero_left a = refl
+
+  pub ceil_root-zero_right : (n : ℕ) → ceil_root n 0 ≡ 0
+  unfolding ceil_root
+  ceil_root-zero_right n =
+      simp (ite-eq_left {c = n ≡ᵖ 0 ∨ᵖ ℕ# 0 ≡ᵖ 0} (simp (eq_self, or-true, logic) tt))
+
+  pub ceil_root-one_left : (a : ℕ) → ceil_root 1 a ≡ a
+  unfolding ceil_root sub
+  ceil_root-one_left a =
+      by_em (a ≡ 0) (λ h. rw (ite-eq_left (in_right (in_eq h))) (sym h))
+        λ h.
+          rw (ite-eq_right λ x. h (or_elim (dec x) (λ e. absurd (one-ne-zero {α = ℕ} e)) λ e. e)) (
+            ap (Finsupp.prod (factorization a)) (fun_ext λ p. fun_ext λ k. ap (p ^◌) (div-one k))
+            ∙ prod-factorization-pow-eq_self h)
+
+  pub ceil_root-one_right : {n : ℕ} (hn : n ≢ 0) → ceil_root n 1 ≡ 1
+  unfolding Finset.empty Finset.prod Finsupp.prod List.foldr Multiset.foldr Multiset.map
+      Multiset.prod Multiset.zero ceil_root
+  ceil_root-one_right hn =
+      rw (ite-eq_right λ h. or_elim (out_or h) (λ e. hn (out_eq e)) λ e. one-ne-zero (out_eq e),
+        factorization-one)
+
+  pub ceil_root-pow_self : {n : ℕ} (hn : n ≢ 0) (a : ℕ) → ceil_root n (a ^ n) ≡ a
+  ceil_root-pow_self {n} hn a =
+      by_em (a ≡ 0) (λ h. rw (h, zero-pow {M₀ = ℕ} hn, ceil_root-zero_right))
+        λ h.
+          rw (ceil_root_def,
+              ite-eq_right
+                (λ c. or_elim (out_or c) (λ e. hn (out_eq e)) λ e. h (pow-eq-zero.0 (out_eq e)).0)
+                {α = ℕ},
+              factorization-pow,
+              smul-ceil_div {β = ℕ →₀ ℕ} {a = n} (pos_iff_ne-zero.1 hn) (factorization a))
+            (prod-factorization-pow-eq_self h)
+
+  pub ceil_root-ne-zero : {a n : ℕ} → ceil_root n a ≢ 0 ↔ n ≢ 0 × a ≢ 0
+  unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset
+  ceil_root-ne-zero {a} {n} =
+      let P = Finsupp.prod (factorization a ⌈/⌉ n) ◌^◌ in
+      (λ h. (λ e. h (rw ceil_root_def (ite-eq_left (in_left (in_eq e)) {e = P})),
+          λ e. h (rw ceil_root_def (ite-eq_left (in_right (in_eq e)) {e = P}))),
+        λ hna e.
+          obtain
+            (Finsupp.prod-eq-zero_iff.0 (
+              rw (ceil_root_def,
+                  ite-eq_right
+                    λ c. or_elim (out_or c) (λ x. hna.0 (out_eq x)) λ y. hna.1 (out_eq y))
+                at e))
+            λ i (_, hp).
+              let pz = pow-eq-zero.0 hp in
+              pz.1 (rw (pz.0, factorization-zero_right a) (zero-ceil_div n)))
+
+  pub ceil_root-eq-zero : {a n : ℕ} → ceil_root n a ≡ 0 ↔ n ≡ 0 ∨₁ a ≡ 0
+  ceil_root-eq-zero {a} {n} =
+      (λ h.
+          by_em (n ≡ 0) or_inl
+            λ ne. by_em (a ≡ 0) or_inr λ na. absurd (ceil_root-ne-zero.1 (ne, na) h),
+        λ o.
+          by_em (ceil_root n a ≡ 0) (λ e. e)
+            λ c. absurd (or_elim o (ceil_root-ne-zero.0 c).0 (ceil_root-ne-zero.0 c).1))
+
+  pub factorization-ceil_root : (n a : ℕ) → factorization (ceil_root n a) ≡ factorization a ⌈/⌉ n
+  unfolding DFunLike.coe List.to_finset Multiset.to_finsupp factorization prime_factors ◌≤ᵖ◌
+  factorization-ceil_root n a = rw ceil_root_def (
+      by_em (n ≡ 0 ∨₁ a ≡ 0)
+        (λ h. rw (ite-eq_left (enc h)) (
+          or_elim h
+            (λ h. rw h (
+              simp
+                (factorization-zero, ceil_div_of_nonpos {α = ℕ} {β = ℕ →₀ ℕ} (Std.le_refl (ℕ# 0)))))
+            λ h. rw h (simp (factorization-zero, zero-ceil_div {α = ℕ} {β = ℕ →₀ ℕ} _))))
+        λ h. rw (ite-eq_right λ x. h (dec x)) (
+          factorization-prod-pow-eq_self λ p hp.
+            (simp mem-prime_factorsᵖ at (Finsupp.support-ceil_div-subset {a = n} ⬝ p ⬝ hp)) ⬝₀))
+
+  -- Galois connection between `ceil_root n` and `λ (a : ℕ). a ^ n` where `ℕ` is ordered by
+  -- divisibility.
+  --
+  -- Note that this cannot possibly hold for `n ≡ 0`, regardless of the value of `ceil_root 0 a`,
+  -- because the statement reduces to `a ≡ 1 ↔ ceil_root 0 a ∣ b`, which is false for e.g.
+  -- `a ≡ 0`, `b ≡ ceil_root 0 a`.
+  pub dvd-pow_iff_ceil_root-dvd : {a b n : ℕ} (hn : n ≢ 0) → a ∣ b ^ n ↔ ceil_root n a ∣ b
+  dvd-pow_iff_ceil_root-dvd {a} {b} {n} hn =
+      or_elim (eq-or-ne a 0)
+        (λ h. rw h (
+          simp (zero-dvd_iff {α = ℕ} {a = _}, pow-eq-zero, ↔-false hn, ceil_root-zero_right, logic)
+            tt))
         λ ha.
           or_elim (eq-or-ne b 0)
-            (λ h. simp (h, (Coprime-zero_right a).0 (rw h at hab), mul-zero {M₀ = ℕ} _,
-              divisors-zero, E, divisors-one, Finset.union-empty {α = ℕ} ｛ 1 ｝ᶠ, F))
-            λ hb. Finset.ext λ _.
-              simp (Finset.mem-filter, mem-divisors, mul-eq-zero, ↔-false ha, ↔-false hb,
-                  or_self_iff, not-false_iff, Finset.mem-union {α = ℕ} {s = _}, logic)
-                (and_congr_left_iff.1 (Coprime.IsPrimePow-dvd-mul hab))
+            (λ h. rw h (simp (zero-pow {M₀ = ℕ} hn, dvd-zero {α = ℕ} _, logic) tt))
+            λ hb.
+              simp (← factorization-le_iff_dvd ha (pow-ne-zero n hb),
+                  ← factorization-le_iff_dvd (ceil_root-ne-zero.1 (hn, ha)) hb, factorization-pow,
+                  factorization-ceil_root,
+                  ceil_div-le_iff_le-smul {β = ℕ →₀ ℕ} (pos_iff_ne-zero.1 hn))
+                Iff.rfl
 
-  pub mod Primes where
-    -- The canonical equivalence between pairs `(p, k)` with `p` a prime and `k : ℕ`
-    -- and the set of prime powers given by `λ (p, k). p ^ (k + 1)`.
-    unfoldable pub prod_nat_equiv : Primes × ℕ ≃ Subtype λ (n : ℕ). IsPrimePowᵖ n
-    unfolding IsPrimePowᵖ
-    prod_nat_equiv =
-        Equiv.mk
-          (λ pk. (pk.0.0 ^ (pk.1 + 1),
-            in_ex pk.0.0
-              (in_ex (pk.1 + 1) (in_and (Prime.iff.0 pk.0.1) (in_and (add-one-pos pk.1) in_refl)))))
-          (λ n. ((min_fac n.0, min_fac-Prime (IsPrimePow.ne-one n.1)),
-            ⟦ factorization n.0 ⟧ (min_fac n.0) - 1))
-          (let h1 : (p : Primes) (k : ℕ) → min_fac (p.0 ^ (k + 1)) ≡ p.0 =
-              λ p k. Prime.pow-min_fac p.1 (succ-ne-zero k) in
-            let h2 : (p : Primes) (k : ℕ) → ⟦ factorization (p.0 ^ (k + 1)) ⟧ p.0 ≡ k + 1 =
-              λ p k. rw (Prime.factorization-pow p.1, Finsupp.single-eq_same) refl in
-            in_all λ pk. in_eq (
-              Prod.ext (Subtype.ext (h1 pk.0 pk.1))
-                (rw (h1 pk.0 pk.1, h2 pk.0 pk.1, add-sub_cancel) refl)))
-          (in_all λ n. in_eq (Subtype.ext (
-              subst⁻¹ (λ x. min_fac n.0 ^ x ≡ n.0)
-                (sub-one-add-one (factorization-min_fac-ne-zero (IsPrimePow.one-lt n.1)))
-                (IsPrimePow.min_fac-pow-factorization-eq n.1))))
-
-    pub prod_nat_equiv_apply : (p : Primes) (k : ℕ)
-        → ⟦ prod_nat_equiv ⟧ (p, k) ≡ (p.0 ^ (k + 1),
-            unfold law in
-              IsPrimePow.fold (witness₂ p.0 (k + 1) (↔_mp Prime.iff p.1, (add-one-pos k, refl))))
-    unfolding DFunLike.coe prod_nat_equiv
-    prod_nat_equiv_apply p k = refl
-
-    pub coe-prod_nat_equiv_apply :
-        (p : Primes) (k : ℕ) → (⟦ prod_nat_equiv ⟧ (p, k)).0 ≡ p.0 ^ (k + 1)
-    unfolding DFunLike.coe prod_nat_equiv
-    coe-prod_nat_equiv_apply p k = refl
-
-    pub prod_nat_equiv_symm_apply : {n : ℕ} (hn : IsPrimePow n)
-        → ⟦ Equiv.symm prod_nat_equiv ⟧ (n, hn)
-          ≡ ((min_fac n, min_fac-Prime (IsPrimePow.ne-one hn)), ⟦ factorization n ⟧ (min_fac n) - 1)
-    unfolding DFunLike.coe prod_nat_equiv
-    prod_nat_equiv_symm_apply hn = refl
-
-  pub exponent-eq-exponent-mul-factorization_of_Prime-pow-eq-base-pow :
-      {p a m n : ℕ} (hp : Prime p) (h : p ^ m ≡ a ^ n) → m ≡ n * ⟦ factorization a ⟧ p
-  exponent-eq-exponent-mul-factorization_of_Prime-pow-eq-base-pow {p} {a} {n} hp h =
-      let e = ap (λ q. ⟦ factorization q ⟧ p) h in
-      rw (Prime.factorization-pow hp, factorization-pow, Finsupp.single-eq_same) at e
-      ∙ Finsupp.smul_apply n (factorization a) p
-      ∙ smul-eq-mul n (⟦ factorization a ⟧ p)
-
-  pub exponent-dvd_of_Prime-pow-eq-pow : {p a m n : ℕ} (hp : Prime p) (h : p ^ m ≡ a ^ n) → n ∣ m
-  exponent-dvd_of_Prime-pow-eq-pow {p} {a} hp h =
-      Dvd.intro (⟦ factorization a ⟧ p)
-        (sym (exponent-eq-exponent-mul-factorization_of_Prime-pow-eq-base-pow hp h))
-
-  pub exists_base-eq-Prime-pow_of_Prime-pow-eq-base-pow :
-      {p a m n : ℕ} (hp : Prime p) (hn : n ≢ 0) (h : p ^ m ≡ a ^ n) → ∃ λ (k : ℕ). a ≡ p ^ k
-  unfolding ◌∣ᵖ◌
-  exists_base-eq-Prime-pow_of_Prime-pow-eq-base-pow {p} {a} {n} hp hn h =
-      obtain (out_ex (exponent-dvd_of_Prime-pow-eq-pow {n = n} hp h)) λ k e. ∣ (k,
-        Injective.unfold (pow_left_Injective hn) a (p ^ k)
-          (sym (rw (out_eq e, pow-mul' p n k) at h))) ∣₁
+  pub dvd-ceil_root-pow : {a n : ℕ} (hn : n ≢ 0) → a ∣ ceil_root n a ^ n
+  dvd-ceil_root-pow hn = (dvd-pow_iff_ceil_root-dvd hn).1 dvd_rfl
 
 -- ── rulesets
-pub ruleset simps = (Nat.Primes.coe-prod_nat_equiv_apply, Nat.Primes.prod_nat_equiv_symm_apply,
-    Nat.Primes.prod_nat_equiv_apply)
+pub ruleset simps = (Nat.ceil_root-one_right, Nat.ceil_root-zero_right, Nat.factorization-ceil_root,
+    Nat.factorization-floor_root, Nat.ceil_root-zero_left, Nat.floor_root-pow_self,
+    Nat.ceil_root-eq-zero, Nat.floor_root-zero_left, Nat.floor_root-zero_right,
+    Nat.floor_root-eq-zero, Nat.floor_root-one_right, Nat.floor_root-one_left,
+    Nat.ceil_root-one_left, Nat.ceil_root-pow_self)

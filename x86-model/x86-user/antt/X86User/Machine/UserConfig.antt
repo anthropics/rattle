@@ -1,194 +1,137 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The processors a process runs on, and how the kernel has set them up.
-use X86.Base.Address.{pageBytes}
-use X86.Base.Bits
-use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
-use X86.Chip.Claim.{Config-Valid, Evidence}
-use X86.Config.Config.{
-  Config, CpuModel, CpuModel-addressLeaf, CpuModel-has, CpuModel-modelLeaf, CpuModel-reports,
-}
-use X86.Config.Feature.{
-  CpuidResult, CpuidResult-without, Feature, cmov, fpu, fsgsbase, fxsave, la57, lass, mmx, nx, pae,
-  pku, ptwrite, sse, sse2, syscall, wbnoinvd, xfd, xsave,
-}
+-- The state of a process and those of its descendants that are in the model. Each thread has its
+-- own store buffer in the machine's memory.
+use X86.Base.Address.{Contents, Loc}
 use X86.Init.{
-  Bool, Fin, List, Nat, Option, [], addNat, eqBits, eqBool, eqNat, false, modNat, suc, true, !◌,
-  ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌, ◌+◌, ◌==◌, ◌>>>◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌,
+  Bool, List, Nat, Option, [], eqNat, false, none, some, suc, true, zero, !◌, ◌&&◌, ◌∷◌, ◌≡◌,
 }
-use X86.Msr.MsrSwitch
-use X86.Msr.MsrSwitch.{MsrSwitch}
-use X86.Msr.XsaveOffsets.{
-  CpuModel-disableable, CpuModel-userComponents, XsaveFormat, XsaveFormat-extent, tileDataOnly,
-}
-use X86.State.Cet.{CetControl-ofBits}
-use X86.State.Control.{Cr0, Cr0-ofBits, Xcr0, Xcr0-consistent, Xcr0-toBits}
-use X86.State.Regs.{SystemRegs}
-use X86.State.Virt
+use X86.Machine.Memory
+use X86.Machine.Memory.{Agent, MemEvent, Memory}
+use X86.Machine.Memory.Agent.{processor}
+use X86.Machine.Prog.{Prog}
+use X86.State.Regs.{Regs, UserRegs}
 use X86.Std.List
-use X86.Std.Option
+use X86User.Machine.AddressSpace.{AddressSpace, Buffer, Buffer-loc}
+use X86User.Machine.Interface.{Interface}
+use X86User.Machine.Kernel
+use X86User.Machine.Kernel.{Kernel, KernelEntry}
+use X86User.Machine.KernelProg.{KernelProg, KernelReq}
+use X86User.Machine.KernelProg.KernelProg.{ask, ret}
+use X86User.Machine.UserConfig.{UserConfig}
 
--- Where `mask` has a one, the register agrees with `value`.
-pub record FixedBits : Type 0 where
-  pub mask : Bits 64
-  pub value : Bits 64
+-- To memory, a thread is a processor.
+abbrev pub Agent-thread : (i : Nat) → Agent Nat
+Agent-thread i = processor i
 
--- A machine whose processors are numbered up to `lastCore`.
-pub record UserConfig : Type 0 where
-  pub lastCore : Nat
-  pub cfg : Config (suc lastCore)
-  -- XSAVE and the registers that need it, such as those of AVX, may be used.
-  pub osxsave : Bool
-  -- RDTSC and RDTSCP may be used.
-  pub rdtsc : Bool
-  -- RDFSBASE and its relatives may be used.
-  pub fsgsbase : Bool
-  -- Locking the bus may cause a debug trap.
-  pub busLockDetect : Bool
-  -- Five-level paging is on.
-  pub la57 : Bool
-  -- Linear-address-space separation may be on.
-  pub lass : Bool
-  -- The GDT lies where Linux puts it, with its descriptors for user code. False says nothing.
-  pub linuxGdt : Bool
-  -- The register files that are enabled.
-  pub xcr0 : Xcr0
-  -- The bits of platform MSRs known not to change, such as the one that permits CPUID.
-  pub fixedMsr : Bits 32 → Option FixedBits
+-- A pinned buffer, with the physical addresses it had when it was pinned.
+pub record Pin : Type 0 where
+  pub buffer : Buffer
+  pub loc : Loc
+  -- Others may write it.
+  pub loose : Bool
 
--- `v` may be read from the register.
-unfoldable pub admitsMsr : (h : UserConfig) (index : Bits 32) (v : Option (Bits 64)) → Bool
-admitsMsr h index v =
-    Option.all (λ x. Option.any (λ w. w &&& x.mask == x.value &&& x.mask) v) (h.fixedMsr index)
+-- What a thread in the kernel has pinned.
+pub record Pins : Type 0 where
+  pub held : List Pin
+  -- The bytes stored by `KernelStep.copyOut`, which may write them again.
+  pub written : Loc
+  -- The bytes that others may have written. Only those under a loose pin count.
+  pub contested : Loc
 
-abbrev pub Supports : (h : UserConfig) (features : List Feature) → Type 0
-Supports h features =
-    (j : Fin (suc h.lastCore)) → List.all features (CpuModel-has (h.cfg.cpu j)) ≡ true
+unfoldable pub Pins-empty : Pins
+Pins-empty = record { held = []; written = []; contested = [] }
 
--- The features that every processor must have.
-unfoldable pub requiredFeatures : List Feature
-requiredFeatures = [ fpu, cmov, mmx, fxsave, sse, sse2, syscall, nx, pae ]
+-- A thread is absent, between instructions, inside one, or in the kernel.
+pub data Thread (I : Interface) (κ : Type 0) : Type 0 where
+  absent : Thread I κ
+  ready : (u : UserRegs) → Thread I κ
+  -- Inside an instruction, with the registers that a fault restores. It is `delayed` once it
+  -- has met a fault of paging (`UserStep.pageFault`).
+  running : (saved : Regs) (delayed : Bool) (rest : Prog Regs) → Thread I κ
+  inKernel : (pins : Pins) (rest : KernelProg I κ UserRegs) → Thread I κ
 
--- The parts of CPUID that report the vendor, features and the layout of saved registers. Leaf 1
--- counts without EAX and EBX and leaf 80000008H without WBNOINVD, which may differ between
--- processors, and leaf 14H only for PTWRITE.
-unfoldable pub featureLeaves : (cpu : CpuModel) (subleaf : Nat) → List CpuidResult
-featureLeaves cpu subleaf =
-    record (CpuModel-modelLeaf cpu) { eax = 0 # 32; ebx = 0 # 32 }
-    ∷ CpuidResult-without (CpuModel-addressLeaf cpu) wbnoinvd
-    ∷ record {
-      eax = 0 # 32;
-      ebx = Bits.ofBool 32 (CpuModel-reports cpu ptwrite);
-      ecx = 0 # 32;
-      edx = 0 # 32;
-    }
-    ∷ List.map (λ x. cpu.cpuid x subleaf) [ 0, 7, 0xD, 0x12, 0x19, 0x1D, 0x1E, 0x24, 0x29,
-        0x80000000, 0x80000001, 0x8000000A, 0x8000001F, 0x80000021 ]
+-- Threads by index. One that has ended keeps its place.
+abbrev pub Threads : (I : Interface) (κ : Type 0) → Type 0
+Threads I κ = List (Thread I κ)
 
--- The model, and the type of core as Intel and AMD report it.
-unfoldable pub coreType : (cpu : CpuModel) → List (Bits 32)
-coreType cpu =
-    [ (CpuModel-modelLeaf cpu).eax, (cpu.cpuid 0x1A 0).eax, (cpu.cpuid 0x80000026 0).ebx >>> 24 ]
+-- `status` is set when the last process ends.
+pub record UserMachine (I : Interface) (κ : Type 0) : Type 0 where
+  pub threads : Threads I κ
+  pub kernel : κ
+  pub mem : Memory Nat
+  pub status : Option I.Status
 
--- Switch `x` is off on processor `j`: the MSR is missing, or known to hold the other value.
-unfoldable pub unrestricted : (h : UserConfig) (j : Fin (suc h.lastCore)) (x : MsrSwitch) → Bool
-unrestricted h j x =
-    let index = Bits.ofNat 32 x.reg in
-    (h.cfg.cpu j).lacksMsr index
-    || Option.any (λ y. Bits.bit y.mask x.bit && Bits.bit y.value x.bit != x.value)
-        (h.fixedMsr index)
+-- Past the end of the list, threads are absent.
+unfoldable pub Threads-get : {I : Interface} {κ : Type 0} → Threads I κ → Nat → Thread I κ
+Threads-get [] _ = absent
+Threads-get (t ∷ _) zero = t
+Threads-get (_ ∷ rest) (suc i) = Threads-get rest i
 
--- Where the tile configuration ends in an XSAVE area.
-abbrev pub tileConfigEnd : Nat
-tileConfigEnd = 2816
+-- The list grows as needed.
+unfoldable pub Threads-set :
+    {I : Interface} {κ : Type 0} → Threads I κ → Nat → Thread I κ → Threads I κ
+Threads-set [] zero t = [ t ]
+Threads-set [] (suc i) t = absent ∷ Threads-set [] i t
+Threads-set (_ ∷ rest) zero t = t ∷ rest
+Threads-set (first ∷ rest) (suc i) t = first ∷ Threads-set rest i t
 
--- The setup could be a real machine as Linux sets it up, with processors that look alike.
-pub record Valid (h : UserConfig) (e : Evidence) : Type 0 where
-  pub config : Config-Valid h.cfg e
-  pub features : Supports h requiredFeatures
-  pub homogeneous : (j k : Fin (suc h.lastCore)) (subleaf : Nat)
-      → featureLeaves (h.cfg.cpu j) subleaf ≡ featureLeaves (h.cfg.cpu k) subleaf
-  -- Cores of one type give the same `ChipResult`s.
-  pub approximations : (j k : Fin (suc h.lastCore))
-      → coreType (h.cfg.cpu j) ≡ coreType (h.cfg.cpu k)
-      → (h.cfg.cpu j).result ≡ (h.cfg.cpu k).result
-  -- User code may run CPUID and sees every leaf.
-  pub cpuid : (j : Fin (suc h.lastCore))
-      → List.all (MsrSwitch.fewLeaves ∷ MsrSwitch.kernelOnlyCpuid) (unrestricted h j) ≡ true
-  pub osxsave :
-      h.osxsave ≡ true
-      → Supports h [ xsave ]
-        × ((j : Fin (suc h.lastCore))
-            → (Xcr0-consistent h.xcr0
-                && h.xcr0.sse
-                && Bits.subsetOf (Xcr0-toBits h.xcr0) (CpuModel-userComponents (h.cfg.cpu j)))
-              ≡ true)
-  pub noOsxsave : h.osxsave ≡ false → (h.xcr0.x87 && ! h.xcr0.pkru) ≡ true
-  pub fsgsbase : h.fsgsbase ≡ true → Supports h [ fsgsbase ]
-  pub la57 : h.la57 ≡ true → Supports h [ la57 ]
-  pub lass : h.lass ≡ true → Supports h [ lass ]
-  pub pkru : h.xcr0.pkru ≡ true → Supports h [ pku ]
-  pub xfd :
-      h.xcr0.tiledata ≡ true
-      → Supports h [ xfd ]
-        × ((j : Fin (suc h.lastCore)) → Bits.bit (CpuModel-disableable (h.cfg.cpu j)) 18 ≡ true)
-  -- Only tile data comes after the tile configuration.
-  pub saveArea :
-      h.osxsave ≡ true
-      → (j : Fin (suc h.lastCore))
-      → XsaveFormat-extent XsaveFormat.standard
-          (h.cfg.cpu j)
-          (Xcr0-toBits h.xcr0 &&& ~~~ tileDataOnly)
-        ≤ tileConfigEnd
+unfoldable pub Thread-born :
+    {I : Interface} {κ : Type 0} (child : UserRegs) (hold : Option (κ → Bool)) → Thread I κ
+Thread-born child none = ready child
+Thread-born child (some free) = inKernel Pins-empty (ask (KernelReq.block free) λ _. ret child)
 
--- Where Linux has the table of interrupt gates (IDT).
-unfoldable pub idtBase : Nat
-idtBase = 0xFFFFFE0000000000
+abbrev pub Thread-entering :
+    {I : Interface} {κ : Type 0} (K : Kernel I κ) (i : Nat) (u : UserRegs) (e : KernelEntry)
+    → Thread I κ
+Thread-entering K i u e = inKernel Pins-empty (K.enter i u e)
 
--- A table of segment descriptors (GDT) starts a later page in the 512 GiB from there.
-unfoldable pub isGdtBase : (a : Nat) → Bool
-isGdtBase a = a % pageBytes == 0 && idtBase <ᵇ a && a <ᵇ idtBase + 2 ^ 39
+unfoldable pub setThread :
+    {I : Interface} {κ : Type 0} (s : UserMachine I κ) (i : Nat) (t : Thread I κ) → UserMachine I κ
+setThread s i t = record s { threads = Threads-set s.threads i t }
 
--- Protection, paging, caches, alignment checks and the floating-point unit are on.
-abbrev pub userCr0 : Cr0
-userCr0 = Cr0-ofBits (0x80050033 # 64)
+unfoldable pub Thread-isAbsent : {I : Interface} {κ : Type 0} → Thread I κ → Bool
+Thread-isAbsent absent = true
+Thread-isAbsent _ = false
 
--- The value of XFD: tile data (component 18) is disabled for a thread that does not have it.
-abbrev pub xfdValue : (h : UserConfig) (hasTiles : Bool) → Bits 64
-xfdValue h hasTiles = Bits.ofFlags 64 [ (18, h.xcr0.tiledata && ! hasTiles) ]
+unfoldable pub Thread-isRunning : {I : Interface} {κ : Type 0} → Thread I κ → Bool
+Thread-isRunning (running _ _ _) = true
+Thread-isRunning _ = false
 
--- The kernel's registers while user code runs. Those not named may hold anything.
-pub record UserMode (h : UserConfig) (r : SystemRegs) : Type 0 where
-  pub ring3 : r.cpl ≡ 3 # 2
-  pub cr0 : r.cr0 ≡ userCr0
-  pub longMode : (r.efer.lme && r.efer.lma && r.efer.nxe && r.cr4.pae) ≡ true
-  pub sse : (r.cr4.osfxsr && r.cr4.osxmmexcpt) ≡ true
-  pub osxsave : r.cr4.osxsave ≡ h.osxsave
-  pub xcr0 : (r.xcr0 ≡ h.xcr0) × (r.cr4.pke ≡ h.xcr0.pkru)
-  pub xfd : (hasTiles : Bool) × (r.xfd ≡ xfdValue h hasTiles)
-  pub tsd : r.cr4.tsd ≡ ! h.rdtsc
-  pub fsgsbase : r.cr4.fsgsbase ≡ h.fsgsbase
-  pub busLockDetect : r.debug.debugCtl.bld ≡ true → h.busLockDetect ≡ true
-  pub la57 : r.cr4.la57 ≡ h.la57
-  pub lass : r.cr4.lass ≡ true → h.lass ≡ true
-  pub noPointerMasking : (r.cr3.lamU57 || r.cr3.lamU48 || r.efer.uaie) ≡ false
-  pub notGuest : Virt.inGuest r.virt ≡ false
-  pub noBreakpoints : r.debug.dr7.enables ≡ 0 # 8
-  pub noBranchStep : r.debug.debugCtl.btf ≡ false
-  pub noCet : r.cet.user ≡ CetControl-ofBits (0 # 64)
-  pub noExtensions : (r.cr4.pvi || r.cr4.kl || r.cr4.uintr || Bits.bit r.userMsrCtl 0) ≡ false
-  -- SMX, masking of kernel pointers and the guard on debug registers are off.
-  pub noKernelSwitches : (r.cr4.smxe || r.cr4.lamSup || r.debug.dr7.gd) ≡ false
-  -- The exit from a guest leaves a larger limit.
-  pub idtr : (r.idtr.base == Bits.ofNat 64 idtBase && Bits.ule (0xFFF # 16) r.idtr.limit) ≡ true
-  pub gdtr :
-      h.linuxGdt ≡ true
-      → (isGdtBase (Bits.toNat r.gdtr.base) && Bits.ule (0x37 # 16) r.gdtr.limit) ≡ true
-  pub syscall : (r.efer.sce && ! r.cr4.fred) ≡ true
-  -- SYSCALL jumps to an address in the kernel's half, and SYSENTER to another address.
-  pub lstar : (Bits.field r.lstar 47 17 == 0x1FFFF && r.lstar != r.sysenter.rip) ≡ true
+module _ {I : Interface} {κ : Type 0} where
+  -- The thread is not inside an instruction, and its stores have reached memory.
+  unfoldable pub drained : (s : UserMachine I κ) (thread : Nat) → Bool
+  drained s thread =
+      Memory.drained s.mem (Agent-thread thread)
+      && ! Thread-isRunning (Threads-get s.threads thread)
 
--- `UserMode` for a thread that has tile data or not, if that is known.
-abbrev pub ThreadMode : (h : UserConfig) (hasTiles : Option Bool) (r : SystemRegs) → Type 0
-ThreadMode h hasTiles r = UserMode h r × (Option.all (λ y. r.xfd == xfdValue h y) hasTiles ≡ true)
+  -- Thread `j` can start, which leaves the kernel in state `x`. It gets the next index.
+  pub record CanStart (s : UserMachine I κ) (admit : Nat → κ → Option κ) (j : Nat) (x : κ)
+      : Type 0 where
+    pub next : j ≡ List.length s.threads
+    pub admitted : admit j s.kernel ≡ some x
+
+  -- Memory as thread `i` sees it.
+  abbrev pub memView : (s : UserMachine I κ) (i : Nat) → Contents
+  memView s i = Memory.view s.mem (Agent-thread i)
+
+  -- The state as thread `i` sees it.
+  unfoldable pub seenBy : (K : Kernel I κ) (s : UserMachine I κ) (i : Nat) → UserMachine I κ
+  seenBy K s i = record s { kernel = K.viewOf i s.kernel }
+
+  -- The space of the thread that sees this state.
+  unfoldable pub space : (K : Kernel I κ) (s : UserMachine I κ) → AddressSpace
+  space K s = K.space s.kernel
+
+  -- What the kernel may use for that thread.
+  unfoldable pub reach : (K : Kernel I κ) (s : UserMachine I κ) → AddressSpace
+  reach K s = Kernel.reach K s.kernel
+
+  abbrev pub loc : (K : Kernel I κ) (s : UserMachine I κ) (x : Buffer) → Loc
+  loc K s x = Buffer-loc x (reach K s)
+
+abbrev pub Serves : {I : Interface} {κ : Type 0} (h : UserConfig) (s : UserMachine I κ) (i : Nat)
+    → MemEvent
+    → Memory Nat
+    → Type 0
+Serves h s i = Memory.Serve h.cfg.profile s.mem (Agent-thread i)

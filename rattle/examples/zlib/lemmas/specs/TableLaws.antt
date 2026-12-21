@@ -1,62 +1,97 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Bounds on the tables, by computing.
+-- `turn k x` is the low k bits of x in the opposite order.
 
-from Rattle.format.specs.Tables use distance_base, distance_extra, length_base, length_extra
+from Rattle.format.specs.Bits use from_lsb, lsb, msb
 from Rattle.lemmas.specs.Base use
-    List, get_or, leb, length, of_all_below, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
-from Rattle.lemmas.specs.Chained.Deflate use run_extra, run_least, run_value
+    add-one, ap, ap₂, digits_div, digits_mod, div-one, lit<, mod-eq_of_lt, mod-lt, mod-mul,
+    mul-div_cancel, mul_comm, pow-suc, pow_pos, refl, suc, sym, take_all, zero, zero-add, zero-mul,
+    ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌
+from Rattle.lemmas.specs.BitLaws use from_lsb-append, length-msb, lsb-from, msb-IsBits, msb_split
+from native.Nat use mod-one, mul-mod_left, zero-div
 
-lengths_fit : (k : ℕ)
-    → k < 29
-    → (leb 3 (length_base k)
-        && leb (length_base k + 2 ^ length_extra k) 259
-        && leb (length_extra k) 5)
-      ≡ true
-unfolding length_base length_extra
-lengths_fit = of_all_below 29 _ refl
+unfoldable pub turn : ℕ → ℕ → ℕ
+unfolding from_lsb msb
+turn k x = from_lsb (msb k x)
 
-pub length_bounds : (k : ℕ)
-    → k ≤ 28
-    → (3 ≤ length_base k) × (length_base k + 2 ^ length_extra k ≤ 259) × (length_extra k ≤ 5)
-length_bounds k h = grind_qf (lengths_fit k omega)
+pub lsb-turn : (k v : ℕ) → lsb k (turn k v) ≡ msb k v
+unfolding turn
+lsb-turn k v =
+    lsb-from k (msb k v) (msb-IsBits k v) (omega (length-msb k v))
+    ∙ take_all k (msb k v) (omega (length-msb k v))
 
-distances_fit : (k : ℕ)
-    → k < 30
-    → (leb 1 (distance_base k)
-        && leb (distance_base k + 2 ^ distance_extra k) 32769
-        && leb (distance_extra k) 13)
-      ≡ true
-unfolding distance_base distance_extra
-distances_fit = of_all_below 30 _ refl
+pub turn-split : (l j x : ℕ) → turn (l + j) x ≡ turn j x * 2 ^ l + turn l (x / 2 ^ j)
+unfolding turn
+turn-split l j x =
+    ap from_lsb (msb_split l j x)
+    ∙ from_lsb-append (msb l (x / 2 ^ j)) (msb j x)
+    ∙ ap (λ (n : ℕ). from_lsb (msb j x) * 2 ^ n + from_lsb (msb l (x / 2 ^ j)))
+        (length-msb l (x / 2 ^ j))
 
-pub distance_bounds : (k : ℕ)
-    → k ≤ 29
-    → (1 ≤ distance_base k)
-      × (distance_base k + 2 ^ distance_extra k ≤ 32769)
-      × (distance_extra k ≤ 13)
-distance_bounds k h = grind_qf (distances_fit k omega)
+pub turn-suc : (k x : ℕ) → turn (suc k) x ≡ turn k x * 2 + x / 2 ^ k % 2
+unfolding turn msb from_lsb
+turn-suc k x = refl
 
--- ---- a symbol of the code length alphabet
+pub turn-zero : (x : ℕ) → turn zero x ≡ zero
+unfolding turn msb from_lsb
+turn-zero x = refl
 
-mod _ (s : ℕ) (acc : List ℕ) where
-  unfolding run_extra run_least run_value
+turn-one : (x : ℕ) → turn 1 x ≡ x % 2
+turn-one x =
+    turn-suc zero x ∙ ap₂ (λ (a b : ℕ). a * 2 + b % 2) (turn-zero x) (div-one x) ∙ zero-add (x % 2)
 
-  pub run_of_length : s < 16 → (run_extra s ≡ 0) × (run_least s ≡ 1) × (run_value s acc ≡ s)
-  run_of_length = grind_qf
+-- the lowest bit becomes the highest
+turn-last : (k x : ℕ) → turn (suc k) x ≡ x % 2 * 2 ^ k + turn k (x / 2)
+turn-last k x =
+    ap (λ (n : ℕ). turn n x) (sym (add-one k))
+    ∙ turn-split k 1 x
+    ∙ ap (λ (n : ℕ). n * 2 ^ k + turn k (x / 2)) (turn-one x)
 
-  pub run_of_16 :
-      s ≡ 16
-      → (run_extra s ≡ 2) × (run_least s ≡ 3) × (run_value s acc ≡ get_or acc (length acc - 1) 0)
-  run_of_16 = grind_qf
+pub turn-lt : (k x : ℕ) → turn k x < 2 ^ k
+turn-lt zero x = omega (turn-zero x)
+turn-lt (suc k) x =
+    let m : x / 2 ^ k % 2 < 2 = mod-lt (x / 2 ^ k) (lit< tt) in
+    omega (turn-suc k x, turn-lt k x, pow-suc 2 k)
 
-  pub run_of_17 : s ≡ 17 → (run_extra s ≡ 3) × (run_least s ≡ 3) × (run_value s acc ≡ 0)
-  run_of_17 = grind_qf
+-- twice is not at all
+pub turn-turn : (k x : ℕ) → turn k (turn k x) ≡ x % 2 ^ k
+turn-turn zero x = turn-zero (turn zero x) ∙ sym (mod-one x)
+turn-turn (suc k) x =
+    let y : ℕ = turn k x in
+    let b : ℕ = x / 2 ^ k % 2 in
+    let m : b < 2 = mod-lt (x / 2 ^ k) (lit< tt) in
+    turn-last k (turn (suc k) x)
+    ∙ ap (λ (z : ℕ). z % 2 * 2 ^ k + turn k (z / 2)) (turn-suc k x)
+    ∙ ap₂ (λ (p q : ℕ). p * 2 ^ k + turn k q) (digits_mod y m) (digits_div y m)
+    ∙ ap (λ (z : ℕ). b * 2 ^ k + z) (turn-turn k x)
+    ∙ sym (mod-mul x (lit< tt) (pow_pos k))
+    ∙ ap (λ (z : ℕ). x % z) (mul_comm 2 (2 ^ k) ∙ sym (pow-suc 2 k))
 
-  pub run_of_18 : 18 ≤ s → (run_extra s ≡ 7) × (run_least s ≡ 11) × (run_value s acc ≡ 0)
-  run_of_18 = grind_qf
+-- only the low k bits matter
+pub turn-mod : (k x : ℕ) → turn k (x % 2 ^ k) ≡ turn k x
+turn-mod k x =
+    ap (turn k) (sym (turn-turn k x)) ∙ turn-turn k (turn k x) ∙ mod-eq_of_lt (turn-lt k x)
 
-pub run_least_pos : (s : ℕ) → 1 ≤ run_least s
-unfolding run_least
-run_least_pos s = grind_qf
+pub turn-blank : (j : ℕ) → turn j zero ≡ zero
+turn-blank zero = turn-zero zero
+turn-blank (suc j) = omega (turn-suc j zero, turn-blank j, zero-div (2 ^ j))
+
+pub turn-up : (k j x : ℕ) → turn (k + j) (x * 2 ^ j) ≡ turn k x
+turn-up k j x =
+    turn-split k j (x * 2 ^ j)
+    ∙ ap₂ (λ (a b : ℕ). a * 2 ^ k + turn k b)
+        (sym (turn-mod j (x * 2 ^ j)) ∙ ap (turn j) (mul-mod_left x (2 ^ j)) ∙ turn-blank j)
+        (mul-div_cancel x (pow_pos j))
+    ∙ ap (λ (z : ℕ). z + turn k x) (zero-mul (2 ^ k))
+    ∙ zero-add (turn k x)
+
+-- fifteen bits, from the turned bytes of the low sixteen
+pub turn-fifteen : (x : ℕ) → (turn 8 (x % 256) * 256 + turn 8 (x / 256 % 256)) / 2 ≡ turn 15 x
+turn-fifteen x =
+    let e : turn 16 x ≡ turn 8 x * 256 + turn 8 (x / 256) = turn-split 8 8 x in
+    let f : turn 16 x ≡ turn 15 x * 2 + x / 2 ^ 15 % 2 = turn-suc 15 x in
+    let m : x / 2 ^ 15 % 2 < 2 = mod-lt (x / 2 ^ 15) (lit< tt) in
+    ap₂ (λ (p q : ℕ). (p * 256 + q) / 2) (turn-mod 8 x) (turn-mod 8 (x / 256))
+    ∙ ap (λ (z : ℕ). z / 2) (sym e ∙ f)
+    ∙ digits_div (turn 15 x) m

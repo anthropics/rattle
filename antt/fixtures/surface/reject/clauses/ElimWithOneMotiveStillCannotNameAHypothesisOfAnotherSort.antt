@@ -1,10 +1,8 @@
--- expect: reject [NotStructural] a
--- message: or give a motive for each type of the block and a case for each constructor of each: `elim e as P Q [ … ]`
--- code: match-hypothesis-where-no-motive-is-written a
+-- expect: reject [TypeMismatch] a
+-- message: this `elim` has 2 motives after `as`, but the scrutinee's data type is declared in a `mutual` block of 3 types: `A`, `B`, `C`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ONE motive is the scrutinee's sort's, and nothing is computed at the other sort: its hypothesis has type `Unit`, and naming it stays refused
--- (matches §12.4).
+-- Two motives for a signature of three sorts, the scrutinee of the third: the number is refused before a motive is looked up by the sort's place.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -32,13 +30,17 @@ abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
 mutual
-  data Tree : Type 0 where
-    leaf : ℕ → Tree
-    node : Forest → Tree
+  data A : Type 0 where
+    a0 : A
+    ab : B → A
 
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
+  data B : Type 0 where
+    b0 : B
+    bc : C → B
 
-a : Tree → ℕ
-a t = elim t as (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ zero ]
+  data C : Type 0 where
+    c0 : C
+    ca : A → C
+
+a : C → ℕ
+a x = elim x as (λ _. ℕ) (λ _. ℕ) [ a0 ↦ zero | ab b ↦ zero | b0 ↦ zero | bc c ↦ zero | c0 ↦ zero | ca y ↦ zero ]

@@ -1,545 +1,606 @@
--- Copyright (c) 2023 Eric Wieser. All rights reserved.
+-- Copyright (c) 2025 Antoine Chambert-Loir. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: Antoine Chambert-Loir, Johan Commelin, Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about ideals of `MvPolynomial`
+-- # Irreducibility of linear and quadratic polynomials
 --
--- Notably this contains results about monomial ideals.
+-- * `MvPolynomial.Irreducible-of_total_degree-eq-one`:
+--   a multivariate polynomial of `MvPolynomial.total_degree` one is irreducible
+--   if its coefficients are relatively prime.
 --
--- ## Main results
+-- * For `c : n →₀ R`, `MvPolynomial.sum_smul_x c` is the linear polynomial ∑ᵢ cᵢ Xᵢ of R[X₁,…,Xₙ].
 --
--- * `MvPolynomial.mem-Ideal-span-monomial-image`
--- * `MvPolynomial.mem-Ideal-span-X-image`
--- * `MvPolynomial.mem-pow-ideal_of_vars_iff`
+-- * `MvPolynomial.Irreducible-sum_smul_x` : if the support of `c` is nontrivial,
+--   if `R` is a domain,
+--   and if the only common divisors to all `c i` are units,
+--   then `MvPolynomial.sum_smul_x c` is irreducible.
+--
+-- * For `c : n →₀ R`, one considers the quadratic polynomial ∑ᵢ cᵢ Xᵢ Yᵢ of R[X₁,…,Xₙ,Y₁,…,Yₙ]. It
+--   is constructed as an object of `MvPolynomial (n ⊎ n) R`, the first component of `n ⊎ n`
+--   represents the `X` indeterminates, and the second component represents the `Y` indeterminates.
+--
+-- * `MvPolynomial.Irreducible-sum_smul_x_smul_y` :
+--   if the support of `c` is nontrivial,
+--   the ring `R` is a domain,
+--   and the only divisors common to all `c i` are units,
+--   then `MvPolynomial.sum_smul_x_smul_y c` is irreducible.
 
-from mathlib.Algebra.Algebra.Operations use Submodule-has_pow, Submodule-idem_semiring
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use
-    Std-LinearOrderPackage-to_linear_preorder_package,
-    Std-LinearPreorderPackage-to_is_linear_preorder, linear_order_package
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-has_npow, Set-has_nsmul
-use mathlib.Algebra.Module.TransferInstance.AddEquiv
+from mathlib.Algebra.Algebra.Equiv use AlgEquiv-equiv_like-coe
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgEquiv-add_hom_class, AlgEquiv-mul_hom_class
+from mathlib.Algebra.Divisibility.Units use IsRelPrime
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-mere
+from mathlib.Algebra.Group.Units.Equiv use is_local_hom_equiv
+use mathlib.Algebra.Group.Units.Hom.IsUnit
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.Module.LinearMap.End.LinearMap
 from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
 from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra-add_comm_group, AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded,
-    AddMonoidAlgebra-comm_ring, AddMonoidAlgebra-comm_semiring, AddMonoidAlgebra-non_assoc_semiring,
-    AddMonoidAlgebra-non_unital_semiring, AddMonoidAlgebra-ring, AddMonoidAlgebra-semiring
-from mathlib.Algebra.MonoidAlgebra.Module use AddMonoidAlgebra-has_module
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semilattice_sup, IdemSemiring-to_semiring
-use mathlib.Algebra.Quotient.HasQuotient
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
+    AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_ring,
+    AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-non_unital_comm_ring,
+    AddMonoidAlgebra-ring, AddMonoidAlgebra-semiring
+from mathlib.Algebra.MonoidAlgebra.Module use AddMonoidAlgebra-distrib_mul_action
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial, MvPolynomial-is_domain
+from mathlib.Algebra.MvPolynomial.Nilpotent use MvPolynomial-is_local_hom_ring_hom_c
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Grind.Ordered.Int use Grind-lawful_order_lt_int, Grind-ordered_ring_int
-from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
-from mathlib.Core.GrindInstances.Ring.Int use Grind-comm_ring_int
-from mathlib.Data.Finsupp.MonomialOrder use MonomialOrder
-from mathlib.Data.Finsupp.Order use Finsupp-canonically_ordered_add, Finsupp-tsub
-from mathlib.Data.Int.Order.Basic use Int-preorder
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.Order.Preorder.Finsupp use Finsupp-has_le, Finsupp-preorder
-use mathlib.Order.UpperLower.Basic.IsUpperSet
+from mathlib.Data.Finsupp.Order use Finsupp-decidable_le
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+use mathlib.Data.Option.Basic.Option
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
+use mathlib.Data.Set.Pairwise.Basic.InjOn
+use mathlib.Data.Subtype.Subtype
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Order.Disjoint.Disjoint
+from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
 from mathlib.Prelude.Algebra use
+    AddCancelMonoid-to_is_cancel_add, AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
     AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_one,
-    AddSubmonoid-set_like, AddSubmonoidClass-to_zero_mem_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field, Field-to_division_ring, Field-to_semifield,
-    Finsupp-add_comm_monoid, Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_add,
-    HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, Int-has_add, Int-has_int_cast,
-    Int-has_le, Int-has_lt, Int-has_nat_cast, Int-has_neg, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsScalarTower-right, IsUnit, LinearMap-fun_like,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Module-to_distrib_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOne-to_one,
-    MulOneClass-to_mul_one, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
-    Nat-add_comm_monoid, Nat-add_monoid, Nat-canonically_ordered_add, Nat-has_add, Nat-has_le,
-    Nat-has_lt, Nat-has_mul, Nat-has_one, Nat-has_sub, Nat-is_ordered_add_monoid,
-    Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_one_class, Nat-mul_zero_class,
-    Nat-ne_zero_succ, Nat-ordered_sub, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalRingHomClass-to_mul_hom_class, NonUnitalSemiring-to_semigroup_with_zero,
-    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded, RingHom-fun_like,
-    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_non_unital_ring_hom_class,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring, Submodule,
-    Submodule-add_subgroup_class, Submodule-add_submonoid_class, Submodule-coded,
-    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Units-has_inv, add_comm,
-    algebra_map, distrib_of_semiring, le_iff_exists_add, le_iff_exists_add', map-mul, map-zero,
-    mul-one, mul_assoc, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    nonpos_iff_eq-zero, one-dvd, one-mul, pow-one, pow-zero, semigroup_dvd, smul-eq-mul, sub-mem,
-    zero-mem, ◌→+◌, ◌⧸◌
+    AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, AlgEquiv-coded, AlgEquiv-equiv_like,
+    AlgEquiv-fun_like, AlgEquiv-ring_equiv_class, AlgEquiv-ring_hom_class, AlgHom-fun_like,
+    AlgHom-fun_like-coe, Algebra-id, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_semiring, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, Finsupp-add_comm_monoid, Finsupp-add_monoid,
+    Finsupp-add_zero_class, Finsupp-has_add, IsDomain, IsDomain-to_no_zero_divisors,
+    IsDomain-to_nontrivial, IsUnit, LinearMap-fun_like-coe, Module, Module-to_distrib_mul_action,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZeroHomClass-to_monoid_hom_class,
+    MulAction-to_semigroup_action, MulOne-to_mul, MulOneClass-to_mul_one, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, Nat-add_comm_monoid, Nat-add_monoid,
+    Nat-canonically_ordered_add, Nat-has_add, Nat-has_one, Nat-ne_zero_succ,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalRingHomClass-to_mul_hom_class, Polynomial-coded, Polynomial-semiring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, RingEquivClass-to_mul_equiv_class,
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
+    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add_comm,
+    distrib_of_semiring, dvd-mul_right, dvd_def, is_reduced_of_no_zero_divisors, map-add, map-mul,
+    mul-one, mul-zero, mul_comm, mul_zero_class_of_semiring, one-ne-zero, pow-one, semigroup_dvd,
+    smul-eq-mul, sub-eq_iff_eq-add, sub-zero, sub_self, zero-mul, 𝐗, ◌[X], ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌,
+    ◌≃ₐ⟨◌⟩◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, ap, by_em, dec, false-∨, fun_ext, fun_ext⁻, iff_by, in_and, in_ex,
-    in_refl, insert, logic, logicᵖ, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, suc,
-    suppose_not, sym, zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℕ#,
-    ℚ_coded, ℤ_coded, →_encodes, ↔-false, ∃, ∃_encodes, ∥∥₁_congr, ∥∥₁_map, ∥∥₁_mere, ∨_encodes,
-    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ◌*◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∣◌,
-    ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, Option, SameCode-refl, Subtype, ap, ap₂, by_em, dec,
+    enc, eq_self, fun_ext, fun_ext⁻, in_ex, in_refl, in_true, logic, none, obtain, obtain₂, or_elim,
+    or_inl, or_inr, out_eq, out_ex, out_false, propext, refl, some, subst, suc, suppose_not, sym,
+    zero, Π_encodes, Σ_coded, Ω, ℕ, ℕ#, →_encodes, ↔-false, ∃, ∥∥₁_mere, ≡_encodes, ≡_mere,
+    ⊥_encodes, ⊥_mere, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finite, Finset-set_like, Finset-set_like-coe, Finsupp-coded, Finsupp-decidable_eq,
-    Finsupp-fun_like-coe, Finsupp-has_zero, Le-le-refl, Nat-dec_le, Nat-decidable_eq,
-    Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeSup-to_max, Set, Set-has_insert, Set-has_le, Set-has_membership, Set-has_sdiff,
-    SetLike-has_membership, exists_exists_and-eq-and, is_preorder, ite-eq_left, ite-eq_right,
-    le_antisymm, or_iff_not_imp_right, ◌''◌, ◌⁻¹'◌, ◌→₀◌, ◌⊆◌, ｛◌｝ˢ
-from mathlib.RingTheory.Ideal.Quotient.Defs use
-    Ideal-Quotient-comm_semiring, Ideal-Quotient-ring, Ideal-Quotient-semiring, Ideal-has_quotient
-from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-Quotient-algebra, Ideal-algebra_quotient
+    Disjoint, Embedding-fun_like-coe, Finset-coded, Finset-has_empty_collection, Finset-order_bot,
+    Finset-partial_order, Finset-set_like, Finset-set_like-coe, Finsupp-coded, Finsupp-decidable_eq,
+    Finsupp-fun_like-coe, Le-le-refl, Nat-dec_le, Nat-decidable_eq, Nat-linear_order,
+    Nat-partial_order, Nat-preorder, Option-coded, PartialOrder-to_preorder, Preorder-to_le, Set,
+    Set-has_membership, SetLike-has_membership, Sum-coded, and_self, classical_eq,
+    dite-eq_left_of_eq-true, eq-or-ne, infer_instance, ite-eq_left, ite-eq_left_of_eq-true,
+    ite-eq_right, ite-eq_right_of_eq-false, le-bot_iff, le_antisymm, le_trans, not-lt, not-not,
+    ◌→₀◌, ◌↪◌
+from mathlib.RingTheory.Polynomial.Nilpotent use Polynomial-is_local_hom_ring_hom_c
 from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
 mod AddMonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coded, comm_ring
-  pub from mathlib.Algebra.MonoidAlgebra.Ideal.AddMonoidAlgebra use mem-Ideal-span_of'_image
+  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use of_coeff, of_coeff-finsupp_sum
+  pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use distrib_mul_action
   unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff_equiv, of', single
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
-      coeff_linear_equiv, lsingle, supported
+      coeff_add_equiv, coeff_equiv, single
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm, symm_symm_apply
+  pub from mathlib.Logic.Equiv.Option.Equiv use
+      option_subtype_ne, option_subtype_ne_apply, option_subtype_ne_symm_apply
+  unfoldable pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_equiv
 
 mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-single
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-iff_ne, Disjoint-left
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, bot-eq-empty
+  pub from mathlib.Data.Finset.Erase.Finset use erase-subset, mem-erase
+  pub from mathlib.Data.Finset.Image.Finset use coe-map, map, map-Nontrivial
+  pub from mathlib.Data.Finset.Insert.Finset use Nontrivial
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
+
   pub mod Nonempty where
     pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
 
+  pub mod Nontrivial where
+    pub from mathlib.Data.Finset.Insert.Finset.Nontrivial use exists_ne, nonempty
+
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use trans
+
 mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_comm_monoid
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded, mem-support_iff, support-Nonempty_iff
-  pub from mathlib.Data.Finsupp.Order.Finsupp use single-le_iff
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single
-  pub from mathlib.Data.Finsupp.Weight.Finsupp use
-      degree, degree-preimage-nsmul, degree-single, degree_mono, degree·,
-      image-pow-eq-finsupp_prod-image
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use supported
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum-emb_domain, sum-single
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply, erase-add-single
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use
+      emb_domain, emb_domain_apply_self, mem-support_iff, support-emb_domain, support-eq-empty
+  pub from mathlib.Data.Finsupp.Order.Finsupp use support_mono
+  pub from mathlib.Data.Finsupp.Single.Finsupp use
+      erase, single, single-eq_of_ne, single-eq_same, single_left_inj, support-erase
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination_apply
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
 
-mod Ideal where
-  pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fg
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_left
-  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use mem-sup_left, mem-sup_right
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use one-eq-top
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use
-      span, span-le, span-sdiff-singleton-zero, subset-span
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fgᵖ
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold
+  pub from mathlib.Data.Set.Function.Injective use inj_on
 
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use mkₐ-eq-mk
-    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk
-    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use mkₐ
+mod Irreducible where
+  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use intro
+  pub from mathlib.Algebra.Group.Irreducible.Lemmas.Irreducible use of_map
 
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit, val-inv-mul
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
-
-pub mod MonomialOrder where
-  pub from mathlib.RingTheory.MvPolynomial.MonomialOrder.MonomialOrder use
-      C-mul-leading_coeff-monomial-degree, degree, image-leading_term-sdiff-singleton-zero,
-      leading_coeff, leading_coeff-eq-zero_iff, leading_term, leading_term-zero
-  unfoldable pub from mathlib.RingTheory.MvPolynomial.MonomialOrder.MonomialOrder use s_polynomial
+mod IsRelPrime where
+  pub from mathlib.Algebra.Divisibility.Units.IsRelPrime use fold
+  pub from mathlib.Algebra.Prime.Lemmas.IsRelPrime use of_map
 
 pub mod MvPolynomial where
   pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      AlgHom-ext, C_0, C_1, C·, coeff-monomial, mem-support_iff, mem-support_iffᵖ,
-      monomial-add-single, monomial-eq, monomial·
-  pub from mathlib.Algebra.MvPolynomial.Division.MvPolynomial use monomial-dvd-monomial
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval-X, eval₂
-  pub from mathlib.RingTheory.MvPolynomial.Basic.MvPolynomial use
-      monomial-mem-restrict_support, restrict_scalars-restrict_support_ideal,
-      restrict_support-eq-span, restrict_support-nsmul, restrict_support-univ
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X, monomial, support
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval, eval₂_hom
-  unfoldable pub from mathlib.RingTheory.MvPolynomial.Basic.MvPolynomial use
-      restrict_support, restrict_support_ideal
+      AlgHom-ext, C, C_apply, coeff-C-mul, coeff-X, coeff-monomial, coeff-monomial-mul',
+      coeff-single-X, coeff-smul, coeff-sum, mem-support_iff, monomial-add-single, monomial-eq-zero,
+      monomial-mul-monomial, monomial·, single-eq-monomial, smul-monomial
+  pub from mathlib.Algebra.MvPolynomial.CommRing.MvPolynomial use coeff-sub
+  pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use
+      total_degree, total_degree-X, total_degree-eq-zero_iff_eq-C, total_degree-finset_sum-le,
+      total_degree-smul-le, total_degree-zero
+  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
+      option_equiv_left, option_equiv_left-X-none, option_equiv_left_symm_C-X
+  pub from mathlib.Algebra.MvPolynomial.Nilpotent.MvPolynomial use
+      IsUnit-iff_total_degree_of_IsReduced
+  pub from mathlib.Algebra.MvPolynomial.NoZeroDivisors.MvPolynomial use
+      dvd-monomial_iff_exists, total_degree-mul_of_IsDomain
+  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use
+      rename, rename-X, rename-eq-zero_iff_of_Injective, rename_equiv, rename_equiv_apply,
+      rename_equiv_symm, rename·
+  pub from mathlib.Algebra.MvPolynomial.Variables.MvPolynomial use
+      exists_rename-eq_of_vars-subset-range, mem-vars_iff_mem-support, vars, vars-monomial
+  pub from mathlib.RingTheory.MvPolynomial.Homogeneous.MvPolynomial use total_degree-eq-zero_iff
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use X, support
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_irrefl, lt_of_lt_of_le, lt_of_not-le
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-one_iff, ne_zero_succ, one-ne-zero
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use c_alg_hom, c_alg_hom_apply
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C
+
+  pub mod Irreducible where
+    pub from mathlib.Algebra.Polynomial.RingDivision.Polynomial.Irreducible use C-mul-X-add-C
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use subset-univᵖ
-  pub from mathlib.Data.Set.Image.Set use
-      image-image, image-insert-eq, image-subset_iff, image-univ, image_congr, preimage-univ,
-      range-subset_iff
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, mem-singleton_iffᵖ
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage, mem-range, mem-sdiff, range
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, mem-Ici, mem-Iciᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
-
-  pub mod Ici where
-    pub from mathlib.Algebra.Order.Group.Pointwise.Interval.Set.Ici use nsmul-eq
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ici use zero-eq-univ
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use restrict_scalars-pow, span-pow
-  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars, restrict_scalars-Injective, restrict_scalars-mem, restrict_scalars-top
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use has_quotient
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span-insert-zero, span-le
-  pub from mathlib.RingTheory.Finiteness.Basic.Submodule use fg-span
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
 
 pub mod MvPolynomial where
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
-      {x : MvPolynomial σ R} where
-    -- `x` is in a monomial ideal generated by `s` iff every element of its support dominates one of
-    -- the generators. Note that `si ≤ xi` is analogous to saying that the monomial corresponding to
-    -- `si` divides the monomial corresponding to `xi`.
-    pub mem-Ideal-span-monomial-image : {s : Set (σ →₀ ℕ)}
-        → x ∈ Ideal.span ((λ (s : σ →₀ ℕ). monomial· s (𝟙 {α = R})) '' s)
-          ↔ ((xi : σ →₀ ℕ) → xi ∈ support x → ∃ λ (si : σ →₀ ℕ). si ∈ s × si ≤ xi)
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.of' AddMonoidAlgebra.single DFunLike.coe
-        Finsupp.lsingle Finsupp.single_add_hom monomial support
-    mem-Ideal-span-monomial-image =
-        Iff.trans AddMonoidAlgebra.mem-Ideal-span_of'_image
-          (simp (le_iff_exists_add, ∥∥₁_congr) (simp (add_comm {G = σ →₀ ℕ} _) Iff.rfl))
-
-    pub mem-Ideal-span-monomial-image_iff_dvd : {s : Set (σ →₀ ℕ)}
-        → x ∈ Ideal.span (◌''◌ {β = MvPolynomial σ R} (λ s. monomial· s 𝟙) s) ↔ (
-            (xi : σ →₀ ℕ)
-            → xi ∈ support x
-            → ∃ λ (si : σ →₀ ℕ). si ∈ s × monomial· si 𝟙 ∣ monomial· xi (⟦ x.coeff ⟧ xi))
-    mem-Ideal-span-monomial-image_iff_dvd =
-        Iff.trans mem-Ideal-span-monomial-image
-          (λ H xi hxi.
-              ∥∥₁_map (H xi hxi)
-                λ (si, (hs, l)). (si, (hs, monomial-dvd-monomial.1 (or_inr l, one-dvd _))),
-            λ H xi hxi. ∥∥₁_map (H xi hxi) λ (si, (hs, d)). (si, (hs,
-              or_elim (monomial-dvd-monomial.0 d).0 (λ z. absurd (mem-support_iff.0 hxi z))
-                λ l. l)))
-
-    -- `x` is in a monomial ideal generated by variables `X` iff every element of its support
-    -- has a component in `s`.
-    pub mem-Ideal-span-X-image : {s : Set σ}
-        → x ∈ Ideal.span (X {R = R} '' s)
-          ↔ ((m : σ →₀ ℕ) → m ∈ support x → ∃ λ (i : σ). i ∈ s × ⟦ m ⟧ i ≢ 0)
-    unfolding X
-    mem-Ideal-span-X-image {s} =
-        let this = mem-Ideal-span-monomial-image {s = (λ i. Finsupp.single i 1) '' s} in
-        Iff.trans (rw Set.image-image at this) (
-          simp (mem-support_iff, Set.mem-image, exists_exists_and-eq-and, Finsupp.single-le_iff,
-              Nat.one-le_iff_ne-zero, ∥∥₁_congr)
-            Iff.rfl)
-
-  mod _ {ℓ κ} (σ : Type ℓ) ⦃cσ : Coded σ⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    -- The ideal spanned by all variables.
-    abbrev pub ideal_of_vars : Ideal (MvPolynomial σ R)
-    ideal_of_vars = Ideal.span (Set.range X)
-
-    pub ideal_of_vars-Fg : ⦃finσ : Finite σ⦄ → Ideal.Fg ideal_of_vars
-    unfolding Ideal.Fgᵖ Submodule.Fgᵖ
-    ideal_of_vars-Fg = Submodule.fg-span (Set.Finite.range X)
-
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub ideal_of_vars-eq-restrict_support_ideal :
-        ideal_of_vars σ R
-        ≡ restrict_support_ideal R
-            (Finsupp.degree· ⁻¹' Set.Ici 1)
-            (IsUpperSet.preimage (IsUpperSet.ici (ℕ# 1)) Finsupp.degree_mono)
-    unfolding X restrict_support_ideal SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    ideal_of_vars-eq-restrict_support_ideal =
-        le_antisymm
-          ((Ideal.span-le {I = J}).1
-            (Set.range-subset_iff.1 λ i. (monomial-mem-restrict_support R).1 (or_inl (hS i))))
-          ((IsConcreteLe.le_iff {A = Ideal (MvPolynomial σ R)} {B = MvPolynomial σ R}
-              ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄ {S = J} {T = ideal_of_vars σ R}).1
-            λ x hx. (Submodule.restrict_scalars-mem R (ideal_of_vars σ R) x).0 (
-              (IsConcreteLe.le_iff {A = Submodule R (MvPolynomial σ R)} {B = MvPolynomial σ R}
-                  ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄
-                  {S = restrict_support R (Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1)}
-                  {T = Submodule.restrict_scalars R (ideal_of_vars σ R)}).0
-                q x hx))
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub Irreducible-mul-X-add :
+        ⦃domR : IsDomain R⦄ (f g : MvPolynomial n R) (i : n) (hf0 : f ≢ 𝟘) (hif : i ∉ vars f)
+        (hig : i ∉ vars g) (h : IsRelPrime f g)
+        → Irreducible (f * X i + g)
+    Irreducible-mul-X-add f g i hf0 hif hig h = obtain (exr f hif) λ f' hf.
+        obtain (exr g hig) λ g' hg.
+          subst (λ (x : MvPolynomial n R). Irreducible x)
+            (ap₂ (λ (a : MvPolynomial n R) (b : MvPolynomial n R). a * X i + b) hf hg)
+            (Irreducible.of_map {f = e} (
+              subst (λ (x : MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R [X]). Irreducible x)
+                (sym (ek f' g'))
+                (Polynomial.Irreducible.C-mul-X-add-C
+                  (λ z.
+                    hf0 (sym hf ∙ (rename-eq-zero_iff_of_Injective f' Subtype.val-Injective).1 z))
+                  (IsRelPrime.of_map Polynomial.C
+                    (IsRelPrime.of_map (AlgEquiv.symm e) (rp (he f' ∙ hf) (he g' ∙ hg) h))))))
       where
-        J : Ideal (MvPolynomial σ R)
-        J =
-            restrict_support_ideal R (Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1)
-              (IsUpperSet.preimage (IsUpperSet.ici (ℕ# 1)) Finsupp.degree_mono)
+        e : MvPolynomial n R ≃ₐ⟨ R ⟩ MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R [X]
+        e =
+            AlgEquiv.trans
+              (rename_equiv R (Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ i)))
+              (option_equiv_left R _)
 
-        hS : (i : σ)
-            → Finsupp.single {M = ℕ} i 1 ∈ Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1
-        hS i = Set.mem-preimage.1 (Set.mem-Ici.1 (
-              subst (◌≤◌ {α = ℕ} 1) (sym (Finsupp.degree-single {R = ℕ} i 1))
-                (Std.le_refl {α = ℕ} 1)))
+        mr : (p : MvPolynomial n R)
+            → i ∉ vars p
+            → (x : n) → x ∈ vars p
+            → x ∈ Set.range λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0
+        mr p hp x hx =
+            let ne : x ≢ i = λ q. hp (subst (λ y. y ∈ vars p) q hx) in
+            unfold Set Set.range ◌∈ᵖ◌ in in_ex (x, enc ne) in_refl
 
-        nz : (m : σ →₀ ℕ) → m ∈ Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1 → m ≢ 𝟘
-        nz m hm e =
-            let h : ◌≤◌ {α = ℕ} 1 (Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} 𝟘) =
-              subst (λ z. ◌≤◌ {α = ℕ} 1 (Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} z)) e
-                (Set.mem-Ici.0 (Set.mem-preimage.0 hm)) in
-            let h' : ◌≤◌ {α = ℕ} 1 0 =
-              subst (◌≤◌ {α = ℕ} 1) (map-zero {F = (σ →₀ ℕ) →+ ℕ} Finsupp.degree) h in
-            omega (nat_arith, h')
+        exr : (p : MvPolynomial n R)
+            → i ∉ vars p
+            → ∃ λ (q : MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R).
+              rename· (λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0) q ≡ p
+        exr p hp =
+            exists_rename-eq_of_vars-subset-range p (λ a. a.0) Subtype.val-Injective
+              unfold ◌≤ᵖ◌ in Set.Subset.fold λ x hx. mr p hp x (Finset.mem-coe.0 hx)
 
-        t : (m : σ →₀ ℕ)
-            → m ∈ Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1
-            → monomial· {R = R} m 𝟙 ∈ ideal_of_vars σ R
-        t m hm = obtain (Finset.Nonempty.unfold (Finsupp.support-Nonempty_iff.1 (nz m hm))) λ i hi.
-            let h0 : ⟦ m ⟧ i ≢ 0 = Finsupp.mem-support_iff.0 hi in
-            let h1 : ◌≤◌ {α = ℕ} 1 (⟦ m ⟧ i) = omega (nat_arith, h0) in
-            obtain
-              ((le_iff_exists_add' {α = σ →₀ ℕ}).0 ((Finsupp.single-le_iff {i = i} {f = m}).1 h1))
-              λ c e.
-                subst (λ m'. monomial· {R = R} m' 𝟙 ∈ ideal_of_vars σ R) (sym e)
-                  (subst (λ y. y ∈ ideal_of_vars σ R)
-                    (sym (
-                      monomial-add-single {a = 𝟙} {e = 1} {n = i} {s = c}
-                      ∙ ap (λ z. monomial· {R = R} c 𝟙 * z) (pow-one (X {R = R} i))))
-                    (Ideal.mul-mem_left (ideal_of_vars σ R) (monomial· {R = R} c 𝟙) (
-                      Set.Subset.unfold (Ideal.subset-span {s = Set.range {ι = σ} (X {R = R})})
-                        (X i) (Set.mem-range.1 (∣ (i, refl) ∣₁)))))
+        rp : {a b c d : MvPolynomial n R} → a ≡ c → b ≡ d → IsRelPrime c d → IsRelPrime a b
+        rp {b} {c} p q r =
+            subst (λ (x : MvPolynomial n R). IsRelPrime x b) (sym p)
+              (subst (λ (y : MvPolynomial n R). IsRelPrime c y) (sym q) r)
 
-        r :
-            Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1
-            ⊆ (λ m. monomial· {R = R} m 𝟙) ⁻¹' ⟦ Submodule.restrict_scalars R (ideal_of_vars σ R) ⟧
-        r = dec (
-            Set.Subset.fold λ m hm.
-              Set.mem-preimage.1
-                ((Submodule.restrict_scalars-mem R (ideal_of_vars σ R) _).1 (t m hm)))
+        cq : (p : MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R)
+            → ⟦ AlgHom.comp (AlgEquiv.to_alg_hom (AlgEquiv.symm e)) (Polynomial.c_alg_hom {R = R}) ⟧
+                p
+              ≡ ⟦ AlgEquiv.symm e ⟧ (𝐂 p)
+        cq p =
+            AlgHom.comp_apply _ _ p
+            ∙ AlgEquiv.to_alg_hom_apply _ _
+            ∙ ap ⟦ AlgEquiv.symm e ⟧ (Polynomial.c_alg_hom_apply p)
 
-        q :
-            restrict_support R (Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1)
-            ≤ Submodule.restrict_scalars R (ideal_of_vars σ R)
-        q =
-            subst (λ S. S ≤ Submodule.restrict_scalars R (ideal_of_vars σ R))
-              (sym (
-                restrict_support-eq-span R
-                  (Finsupp.degree· {σ = σ} ⦃cσ = cσ⦄ {R = ℕ} ⁻¹' Set.Ici 1)))
-              ((Submodule.span-le {p = Submodule.restrict_scalars R (ideal_of_vars σ R)}).1
-                (Set.image-subset_iff.1 r))
+        o : (k : Subtype λ (j : n). j ≢ᵖ i)
+            → Option.cases_on' (some k) i (λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0) ≡ k.0
+        o k = unfold Option.cases_on' in refl
 
-    pub pow-ideal_of_vars : (n : ℕ)
-        → ideal_of_vars σ R ^ n
-          ≡ restrict_support_ideal R
-              (Finsupp.degree· ⁻¹' Set.Ici n)
-              (IsUpperSet.preimage (IsUpperSet.ici n) Finsupp.degree_mono)
-    pow-ideal_of_vars n = rw ideal_of_vars-eq-restrict_support_ideal (
-        Injective.unfold
-          (Submodule.restrict_scalars-Injective R (MvPolynomial σ R) (MvPolynomial σ R)) _ _ (go n))
+        heq :
+            AlgHom.comp (AlgEquiv.to_alg_hom (AlgEquiv.symm e)) Polynomial.c_alg_hom
+            ≡ rename λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0
+        heq = AlgHom-ext λ k.
+            cq (X k)
+            ∙ AlgEquiv.symm_trans_apply _ _ _
+            ∙ ap
+                ⟦ AlgEquiv.symm
+                  (rename_equiv R (Equiv.symm (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ i))) ⟧
+                (option_equiv_left_symm_C-X R _ k)
+            ∙ ap
+                (λ (φ : MvPolynomial (Option (Subtype λ (j : n). j ≢ᵖ i)) R
+                    ≃ₐ⟨ R ⟩ MvPolynomial n R).
+                  ⟦ φ ⟧ (X {R = R} (some k)))
+                (rename_equiv_symm R _)
+            ∙ rename_equiv_apply R _ _
+            ∙ rename-X _ _
+            ∙ ap (X {R = R}) (
+                Equiv.symm_symm_apply (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ i) (some k)
+                ∙ Equiv.option_subtype_ne_apply ⦃dα = classical_eq⦄ i (some k)
+                ∙ o k)
+            ∙ sym (rename-X _ k)
+
+        he : (p : MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R)
+            → ⟦ AlgEquiv.symm e ⟧ (𝐂 p) ≡ rename· (λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0) p
+        he p =
+            sym (cq p)
+            ∙ ap
+                (λ (φ : MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R →ₐ⟨ R ⟩ MvPolynomial n R).
+                  ⟦ φ ⟧ p)
+                heq
+
+        eC : (p : MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R)
+            → ⟦ e ⟧ (rename· (λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0) p) ≡ 𝐂 p
+        eC p = sym (ap ⟦ e ⟧ (he p)) ∙ AlgEquiv.apply_symm_apply e (𝐂 p)
+
+        dd : i ≡ i
+        dd = refl
+
+        eX : ⟦ e ⟧ (X {R = R} i) ≡ 𝐗
+        eX =
+            AlgEquiv.trans_apply _ _ _
+            ∙ ap ⟦ option_equiv_left R (Subtype λ (j : n). j ≢ᵖ i) ⟧ (
+                rename_equiv_apply R _ _
+                ∙ rename-X _ i
+                ∙ ap (X {R = R}) (
+                    Equiv.option_subtype_ne_symm_apply ⦃dα = classical_eq⦄ i i
+                    ∙ dite-eq_left_of_eq-true {dc = classical_eq {α = n} i i} {t = λ x. none}
+                        (propext (λ _. in_true, λ _. in_refl))))
+            ∙ option_equiv_left-X-none R _
+
+        ek : (p q : MvPolynomial (Subtype λ (j : n). j ≢ᵖ i) R)
+            → ⟦ e ⟧ (
+                rename· (λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0) p * X i
+                + rename· (λ (a : Subtype λ (j : n). j ≢ᵖ i). a.0) q)
+              ≡ 𝐂 p * 𝐗 + 𝐂 q
+        ek p q = map-add e _ _ ∙ ap₂ ◌+◌ (map-mul e _ _ ∙ ap₂ ◌*◌ (eC p) eX) (eC q)
+
+    -- A multivariate polynomial `f` whose support is nontrivial,
+    -- such that some variable `i` appears with exponent `1` in one nontrivial monomial,
+    -- whose monomials have disjoint supports, and which is primitive, is irreducible.
+    pub Irreducible-of_disjoint_support :
+        ⦃domR : IsDomain R⦄ {f : MvPolynomial n R} (nontrivial : Finset.Nontrivial (support f))
+        {d : n →₀ ℕ} (hd : d ∈ support f) {i : n} (hdi : ⟦ d ⟧ i ≡ 1)
+        (disjoint : PairwiseDisjoint ⟦ support f ⟧ λ a. a.support)
+        (is_primitive : (r : R) → ((d : n →₀ ℕ) → r ∣ ⟦ f.coeff ⟧ d) → IsUnit r)
+        → Irreducible f
+    Irreducible-of_disjoint_support {f} nontrivial {d} hd {i} hdi disjoint is_primitive =
+        rw (sub-eq_iff_eq-add.0 refl ∙ add_comm ψ _) (
+          Irreducible-mul-X-add φ ψ i (λ e. hfd (monomial-eq-zero.0 e))
+            (λ hi.
+              let hi' : i ∈ vars (monomial· (Finsupp.erase i d) (⟦ f.coeff ⟧ d)) = hi in
+              ((Finset.mem-erase ⦃dα = classical_eq⦄).0
+                  (rw (vars-monomial hfd, Finsupp.support-erase ⦃dα = classical_eq⦄) at hi')).0
+                refl)
+            (λ hi. obtain ((mem-vars_iff_mem-support i).0 hi) λ x hx.
+              by_em (d ≡ x)
+                (λ e. mem-support_iff.0 hx.0 (
+                  rw (← e) (
+                    coeff-sub n d f (φ * X i)
+                    ∙ ap (λ z. ⟦ f.coeff ⟧ d - z)
+                        (ap (λ (p : MvPolynomial n R). ⟦ p.coeff ⟧ d) hφ
+                          ∙ coeff-monomial ⦃dσ = classical_eq⦄ d d _
+                          ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. in_refl)))
+                    ∙ sub_self _)))
+                λ ne.
+                  Finset.Disjoint-iff_ne.0
+                    (hD d x hd (mem-support_iff.1 (rw (hψ x ne) at (mem-support_iff.0 hx.0))) ne) i
+                    (Finsupp.mem-support_iff.1 λ e. one-ne-zero (sym hdi ∙ e)) i hx.1 refl)
+            (IsRelPrime.fold λ p u v. obtain₂ ((dvd-monomial_iff_exists hfd).0 u) λ m b h.
+              rw h.1.1 (
+                obtain (dvd_def.0 (rw h.1.1 at v)) λ q hq.
+                  obtain (Finset.Nontrivial.exists_ne nontrivial d) λ d₂ h₂.
+                    let hle : m ≤ d₂ = suppose_not λ nl. mem-support_iff.0 h₂.0 (
+                      sym (hψ d₂ (Ne.symm h₂.1))
+                      ∙ ap (λ (p : MvPolynomial n R). ⟦ p.coeff ⟧ d₂) hq
+                      ∙ coeff-monomial-mul' d₂ m b q
+                      ∙ ite-eq_right_of_eq-false {dc = infer_instance} _ 𝟘 (nf (m ≤ᵖ d₂) nl)) in
+                    let e : m ≡ 𝟘 = Finsupp.support-eq-empty.0 (
+                      le-bot_iff.0 (
+                        Disjoint.unfold (hD d₂ d h₂.0 hd h₂.1) m.support (Finsupp.support_mono hle)
+                          (Finset.Subset.trans
+                            (rw (Finsupp.support-erase ⦃dα = classical_eq⦄) at
+                              (Finsupp.support_mono h.0))
+                            (Finset.erase-subset ⦃dα = classical_eq⦄ i d.support)))
+                      ∙ Finset.bot-eq-empty) in
+                    rw (e, ← C_apply)
+                      (IsUnit.map C (
+                        is_primitive b λ k.
+                          by_em (k ≡ d) (λ e'. rw e' h.1.0)
+                            λ ne.
+                              rw (← hψ k (Ne.symm ne), hq, e, ← C_apply, coeff-C-mul)
+                                (dvd-mul_right b _))))))
       where
-        go : (k : ℕ)
-            → Submodule.restrict_scalars R (
-                restrict_support_ideal R
-                  (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ ⁻¹' Set.Ici 1)
-                  (IsUpperSet.preimage (IsUpperSet.ici 1) Finsupp.degree_mono)
-                ^ k)
-              ≡ Submodule.restrict_scalars R (
-                  restrict_support_ideal R
-                    (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ ⁻¹' Set.Ici k)
-                    (IsUpperSet.preimage (IsUpperSet.ici k) Finsupp.degree_mono))
-        go zero =
-            ap (Submodule.restrict_scalars R) (pow-zero _ ∙ Ideal.one-eq-top)
-            ∙ Submodule.restrict_scalars-top R (MvPolynomial σ R) (MvPolynomial σ R)
-            ∙ sym (restrict_support-univ R)
-            ∙ ap (restrict_support R) (
-                sym Set.preimage-univ
-                ∙ ap (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ ⁻¹'◌) (sym Set.Ici.zero-eq-univ))
-            ∙ sym (restrict_scalars-restrict_support_ideal R _ _)
-        go (suc m) =
-            Submodule.restrict_scalars-pow (Nat.succ-ne-zero m)
-            ∙ ap (◌^ suc m) (restrict_scalars-restrict_support_ideal R _ _)
-            ∙ sym (
-                restrict_support-nsmul R (suc m) (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ ⁻¹' Set.Ici 1))
-            ∙ ap (restrict_support R) (
-                sym (Finsupp.degree-preimage-nsmul (Set.Ici 1) (suc m) (Nat.succ-ne-zero m))
-                ∙ ap (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ ⁻¹'◌) (
-                    Set.Ici.nsmul-eq (suc m) (Nat.succ-ne-zero m)
-                    ∙ ap Set.Ici (smul-eq-mul (suc m) 1 ∙ mul-one (suc m))))
-            ∙ sym (restrict_scalars-restrict_support_ideal R _ _)
+        hfd : ⟦ f.coeff ⟧ d ≢ 𝟘
+        hfd = mem-support_iff.0 hd
 
-    -- The `n`th power of `ideal_of_vars` is spanned by all monic monomials of total
-    -- degree `n`.
-    pub pow-ideal_of_vars-eq-span : (n : ℕ)
-        → ideal_of_vars σ R ^ n
-          ≡ Ideal.span ((λ (x : σ →₀ ℕ). monomial· x 𝟙) '' (Finsupp.degree· ⁻¹' ｛ n ｝ˢ))
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.lsingle AddMonoidAlgebra.single DFunLike.coe Finsupp.lsingle
-        Finsupp.single_add_hom C monomial
-    pow-ideal_of_vars-eq-span n =
-        Submodule.span-pow (Set.range X) n
-        ∙ ap Ideal.span (
-            ap (◌^ n) (sym Set.image-univ)
-            ∙ Finsupp.image-pow-eq-finsupp_prod-image
-            ∙ simp (Set.subset-univᵖ, logicᵖ, Set.mem-singleton_iffᵖ)
-                (sym (Set.image_congr λ a _. monomial-eq ∙ one-mul _)))
+        φ : MvPolynomial n R
+        φ = monomial· (Finsupp.erase i d) (⟦ f.coeff ⟧ d)
 
-    pub mem-pow-ideal_of_vars_iff : (n : ℕ) (p : MvPolynomial σ R)
-        → p ∈ ideal_of_vars σ R ^ n ↔ ((x : σ →₀ ℕ) → x ∈ support p → n ≤ Finsupp.degree· x)
-    unfolding AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv AddMonoidAlgebra.coeff_linear_equiv
-        AddMonoidAlgebra.supported DFunLike.coe Finsupp.supported restrict_support
-        restrict_support_ideal support Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-pow-ideal_of_vars_iff n p =
-        rw pow-ideal_of_vars (iff_by (simp (mem-support_iffᵖ, Set.mem-Iciᵖ)))
+        ψ : MvPolynomial n R
+        ψ = f - φ * X i
 
-    pub mem-pow-ideal_of_vars_iff' : (n : ℕ) (p : MvPolynomial σ R)
-        → p ∈ ideal_of_vars σ R ^ n ↔ ((x : σ →₀ ℕ) → Finsupp.degree· x < n → ⟦ p.coeff ⟧ x ≡ 𝟘)
-    mem-pow-ideal_of_vars_iff' n p =
-        Iff.trans (mem-pow-ideal_of_vars_iff n p)
-          (λ h x hx. suppose_not λ ne.
-              Nat.lt_irrefl (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ x)
-                (Nat.lt_of_lt_of_le hx (h x (mem-support_iff.1 ne))),
-            λ h x hs. suppose_not λ nl. mem-support_iff.0 hs (h x (Nat.lt_of_not-le nl)))
+        hφ : φ * X i ≡ monomial· d (⟦ f.coeff ⟧ d)
+        hφ =
+            ap (λ z. φ * z) (sym (pow-one (X i)))
+            ∙ sym monomial-add-single
+            ∙ ap (λ s. monomial· s (⟦ f.coeff ⟧ d)) (rw hdi at (Finsupp.erase-add-single i d))
 
-    pub monomial-mem-pow-ideal_of_vars_iff : (n : ℕ) (x : σ →₀ ℕ) {r : R} (h : r ≢ 𝟘)
-        → monomial· x r ∈ ideal_of_vars σ R ^ n ↔ n ≤ Finsupp.degree· x
-    monomial-mem-pow-ideal_of_vars_iff n x {r} h =
-        Iff.trans (mem-pow-ideal_of_vars_iff n _)
-          (λ H. H x (
-              mem-support_iff.1 (
-                rw (coeff-monomial ⦃dσ = λ a b. Classical.prop_decidable _⦄ x x r,
-                    ite-eq_left in_refl {α = R})
-                  h)),
-            λ hn y hy.
-              by_em (El (x ≡ᵖ y)) (λ e. rw (← out_eq e) hn)
-                λ nq. absurd (
-                  mem-support_iff.0 hy (
-                    rw (coeff-monomial ⦃dσ = λ a b. Classical.prop_decidable _⦄ y x r,
-                        ite-eq_right {h = _} nq {α = R})
-                      refl)))
+        nf : (p : Ω) → ¬ El p → p ≡ ⊥ᵖ
+        nf p h = propext (λ e. absurd (h e), λ z. absurd (out_false z))
 
-    pub C-mem-pow-ideal_of_vars_iff :
-        (n : ℕ) (r : R) → C· {σ = σ} r ∈ ideal_of_vars σ R ^ n ↔ r ≡ 𝟘 ∨₁ n ≡ 0
-    unfolding DFunLike.coe C
-    C-mem-pow-ideal_of_vars_iff n r =
-        by_em (r ≡ 𝟘)
-          (λ h.
-            simp (h, C_0, zero-mem {S = Ideal (MvPolynomial σ R)} {M = MvPolynomial σ R} _, logic)
-              tt)
-          λ h.
-            simp (↔-false h, false-∨, logic)
-              (simp
-                (map-zero {M = σ →₀ ℕ} {N = ℕ} {F = (σ →₀ ℕ) →+ ℕ} _, nonpos_iff_eq-zero {a = n}) at
-                (monomial-mem-pow-ideal_of_vars_iff n 𝟘 h))
+        hψ : (k : n →₀ ℕ) → d ≢ k → ⟦ ψ.coeff ⟧ k ≡ ⟦ f.coeff ⟧ k
+        hψ k ne =
+            coeff-sub n k f (φ * X i)
+            ∙ ap (λ z. ⟦ f.coeff ⟧ k - z)
+                (ap (λ (p : MvPolynomial n R). ⟦ p.coeff ⟧ k) hφ
+                  ∙ coeff-monomial ⦃dσ = classical_eq⦄ k d _
+                  ∙ ite-eq_right_of_eq-false (⟦◌⟧ f.coeff d) 𝟘 (nf (d ≡ᵖ k) λ e. ne (dec e)))
+            ∙ sub-zero _
 
-  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ ⦃rA : CommRing A⦄
-      (I : Ideal (MvPolynomial σ A)) where
-    pub mkₐ-eq-aeval : Ideal.Quotient.mkₐ A I ≡ aeval λ d. ⟦ Ideal.Quotient.mk I ⟧ (X d)
-    unfolding DFunLike.coe Ideal.Quotient.mk Ideal.Quotient.mkₐ
-    mkₐ-eq-aeval =
-        let m = Finsupp.coded ⦃cα = cσ⦄ ⦃cM = ℕ_coded⦄ in
-        let p = AddMonoidAlgebra.coded ⦃cR = cA⦄ ⦃cM = m⦄ in
-        let r =
-          AddMonoidAlgebra.comm_ring ⦃cR = cA⦄ ⦃cM = m⦄
-            ⦃mM = Finsupp.add_comm_monoid ⦃cι = cσ⦄ ⦃cM = ℕ_coded⦄⦄ in
-        let c =
-          HasQuotient.Quotient-coded
-            {i = Submodule.has_quotient ⦃cR = p⦄ ⦃cM = p⦄ ⦃rR = r.to_ring⦄ ⦃gM = _⦄ ⦃modRM = _⦄}
-            {a = I} in
-        AlgHom-ext ⦃cR = cA⦄ ⦃cσ = cσ⦄ ⦃cA = c⦄ ⦃sA = _⦄ ⦃algRA = _⦄
-          λ i. sym (aeval-X ⦃cR = cA⦄ ⦃cS₁ = c⦄ ⦃cσ = cσ⦄ ⦃sS₁ = _⦄ ⦃algRS₁ = _⦄ _ i)
+        hD : (a b : n →₀ ℕ) → a ∈ support f → b ∈ support f → a ≢ b → Disjoint a.support b.support
+        hD a b ha hb ne =
+            unfold PairwiseDisjointᵖ in
+            Set.Pairwise.unfold disjoint a (Finset.mem-coe.1 ha) b (Finset.mem-coe.1 hb) ne
 
-    pub mk-eq-eval₂ :
-        (Ideal.Quotient.mk I).to_fun
-        ≡ eval₂ (algebra_map A (MvPolynomial σ A ⧸ I)) λ d. ⟦ Ideal.Quotient.mk I ⟧ (X d)
-    unfolding DFunLike.coe aeval eval₂_hom
-    mk-eq-eval₂ =
-        fun_ext λ p. fun_ext⁻ (sym (Ideal.Quotient.mkₐ-eq-mk A I)) p ∙ rw mkₐ-eq-aeval refl
+    -- ## The quadratic polynomial ∑ᵢ₌₁ⁿ Xᵢ Yᵢ.
 
-pub mod MonomialOrder where
-  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ where
-    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {m : MonomialOrder {ℓ, μ} σ} where
-      pub span-leading_term-sdiff-singleton-zero : (B : Set (MvPolynomial σ R))
-          → Ideal.span (leading_term m '' (B ∖ ｛ 𝟘 ｝ˢ)) ≡ Ideal.span (leading_term m '' B)
-      span-leading_term-sdiff-singleton-zero B =
-          rw image-leading_term-sdiff-singleton-zero Ideal.span-sdiff-singleton-zero
+    pub Irreducible-of_total_degree-eq-one :
+        ⦃domR : IsDomain R⦄ {p : MvPolynomial n R} (hp : total_degree p ≡ 1)
+        (hp' : (x : R) → ((i : n →₀ ℕ) → x ∣ ⟦ p.coeff ⟧ i) → IsUnit x)
+        → Irreducible p
+    Irreducible-of_total_degree-eq-one {p} hp hp' =
+        Irreducible.intro (λ H. z (sym (IsUnit-iff_total_degree_of_IsReduced.0 H).1 ∙ hp))
+          λ a b hab.
+            or_elim (eq-or-ne a 𝟘)
+              (λ ha. absurd (z (rw (hab, ha, zero-mul b, total_degree-zero) at hp)))
+              λ ha.
+                or_elim (eq-or-ne b 𝟘)
+                  (λ hb. absurd (z (rw (hab, hb, mul-zero a, total_degree-zero) at hp)))
+                  λ hb.
+                    let s : total_degree a + total_degree b ≡ 1 =
+                      rw (hab, total_degree-mul_of_IsDomain ha hb) at hp in
+                    by_em (total_degree a ≡ 0) (λ da. or_inl (u' a b hab da))
+                      λ na. or_inr (u' b a (hab ∙ mul_comm a b) (omega (nat_arith, enc s, enc na)))
+      where
+        t : ℕ → Type 0
+        t zero = Unit
+        t (suc k) = ⊥
 
-      pub span-leading_term-insert-zero : (B : Set (MvPolynomial σ R))
-          → Ideal.span (leading_term m '' insert (𝟘 {α = MvPolynomial σ R}) B)
-            ≡ Ideal.span (leading_term m '' B)
-      span-leading_term-insert-zero B =
-          simp (Set.image-insert-eq, leading_term-zero, Submodule.span-insert-zero)
+        z : ◌≡◌ {A = ℕ} 0 1 → ⊥
+        z e = subst t e tt
 
-      pub span-leading_term-eq-span-monomial :
-          {B : Set (MvPolynomial σ R)}
-          (hB : (p : MvPolynomial σ R) → p ∈ B → IsUnit (leading_coeff m p))
-          → Ideal.span (leading_term m '' B)
-            ≡ Ideal.span ((λ p. MvPolynomial.monomial· (degree m p) 𝟙) '' B)
-      unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-      span-leading_term-eq-span-monomial hB =
-          le_antisymm
-            (Ideal.span-le.1 (Set.image-subset_iff.1 (dec (
-                Set.Subset.fold λ p hp. dec (
-                  rw (← C-mul-leading_coeff-monomial-degree) (
-                    Ideal.mul-mem_left _ _ (
-                      dec (
-                        Set.Subset.unfold Ideal.subset-span _
-                          (dec (in_ex p (in_and hp in_refl)))))))))))
-            (Ideal.span-le.1 (Set.image-subset_iff.1 (dec (
-                Set.Subset.fold λ p hp.
-                  let a : MvPolynomial.monomial· (degree m p) 𝟙
-                      ≡ ⟦ MvPolynomial.C {R = R} {σ = σ} ⟧ (IsUnit.unit (hB p hp) ⁻¹).val
-                        * leading_term m p =
-                    rw (← C-mul-leading_coeff-monomial-degree p,
-                      ← mul_assoc {G = MvPolynomial σ R} _,
-                      ← map-mul ⦃flF = RingHom.fun_like {α = R} {β = MvPolynomial σ R}⦄
-                        MvPolynomial.C (((IsUnit.unit (hB p hp)) ⁻¹).val) (leading_coeff m p),
-                      IsUnit.val-inv-mul {M = R} (hB p hp), MvPolynomial.C_1 {R = R} {σ = σ},
-                      one-mul {M = MvPolynomial σ R} (MvPolynomial.monomial· (degree m p) 𝟙)) in
-                  dec (
-                    rw a (
-                      Ideal.mul-mem_left _ _ (
-                        dec (
-                          Set.Subset.unfold Ideal.subset-span _
-                            (dec (in_ex p (in_and hp in_refl)))))))))))
+        u' : (x y : MvPolynomial n R) → p ≡ x * y → total_degree x ≡ 0 → IsUnit x
+        u' x y h dx =
+            let e = total_degree-eq-zero_iff_eq-C.0 dx in
+            let h' = rw e at h in
+            rw e (
+              (IsUnit.map_iff C (⟦ x.coeff ⟧ 𝟘)).1 (
+                hp' (⟦ x.coeff ⟧ 𝟘) λ i.
+                  rw (h', coeff-C-mul i (⟦ x.coeff ⟧ 𝟘) y)
+                    (dvd-mul_right (⟦ x.coeff ⟧ 𝟘) (⟦ y.coeff ⟧ i))))
 
-      pub span-leading_term-eq-span-monomial₀ :
-          {B : Set (MvPolynomial σ R)}
-          (hB : (p : MvPolynomial σ R) → p ∈ B → IsUnit (leading_coeff m p) ∨₁ p ≡ 𝟘)
-          → Ideal.span (leading_term m '' B)
-            ≡ Ideal.span ((λ p. MvPolynomial.monomial· (degree m p) 𝟙) '' (B ∖ ｛ 𝟘 ｝ˢ))
-      span-leading_term-eq-span-monomial₀ hB = rw (← span-leading_term-sdiff-singleton-zero) (
-          span-leading_term-eq-span-monomial λ p a.
-            let c = simp (Set.mem-sdiff, Set.mem-singleton_iff) at a in
-            or_iff_not_imp_right.0 (hB p c.0) c.1)
+    instance abbrev pub module_self : Module R (MvPolynomial n R)
+    module_self = mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra.has_module
 
-    pub span-leading_term-eq-span-monomial' {κ μ} :
-        {k : Type μ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {m : MonomialOrder {ℓ, κ} σ}
-        {B : Set (MvPolynomial σ k)}
-        → Ideal.span (leading_term m '' B)
-          ≡ Ideal.span ((λ p. MvPolynomial.monomial· (degree m p) 𝟙) '' (B ∖ ｛ 𝟘 ｝ˢ))
-    span-leading_term-eq-span-monomial' = span-leading_term-eq-span-monomial₀ λ p _.
-        by_em (p ≡ 𝟘) or_inr
-          λ h. or_inl (IsUnit.iff_ne-zero.1 λ e. h (leading_coeff-eq-zero_iff.0 e))
+    -- The linear polynomial ∑ᵢ cᵢ Xᵢ.
+    unfoldable pub sum_smul_x : (n →₀ R) →ₗ⟨ R ⟩ MvPolynomial n R
+    sum_smul_x = Finsupp.linear_combination R X
 
-    mod _ {κ μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {m : MonomialOrder {ℓ, κ} σ}
-        {I : Ideal (MvPolynomial σ R)} where
-      pub s_polynomial-mem-sup-Ideal :
-          {J : Ideal (MvPolynomial σ R)} {p q : MvPolynomial σ R} (hp : p ∈ I) (hq : q ∈ J)
-          → s_polynomial m p q ∈ I ⊔ J
-      unfolding s_polynomial
-      s_polynomial-mem-sup-Ideal {J} hp hq =
-          sub-mem (Ideal.mul-mem_left (I ⊔ J) _ (Ideal.mem-sup_left hp))
-            (Ideal.mul-mem_left (I ⊔ J) _ (Ideal.mem-sup_right hq))
+    pub coeff-sum_smul_x :
+        (c : n →₀ R) (i : n) → ⟦ (⟦ sum_smul_x ⟧ c).coeff ⟧ (Finsupp.single i 1) ≡ ⟦ c ⟧ i
+    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset
+        Finsupp.sum sum_smul_x
+    coeff-sum_smul_x c i =
+        let instance a = classical_eq {α = n} in
+        rw (Finsupp.linear_combination_apply, coeff-sum {R = R} {X = n} _,
+          Finset.sum-eq-single {f = λ x. ⟦ (⟦ c ⟧ x • X {R = R} x).coeff ⟧ (Finsupp.single i 1)} i
+            (λ j _ e.
+              rw (coeff-smul {R = R} {S₁ = R} _, coeff-X,
+                  ite-eq_right λ x. e ((Finsupp.single_left_inj Nat.one-ne-zero).0 (out_eq x)))
+                (by_ring (reify terms) tt))
+            (simp (Finsupp.mem-support_iff, not-not, coeff-single-X,
+                ite-eq_left {c = ℕ# 1 ≡ᵖ 1 ∧ᵖ i ≡ᵖ i} (simp (eq_self, and_self, logic) tt) {α = R}
+                  {t = 𝟙 ⦃i = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one⦄} {e = 𝟘},
+                mul-one {M = R} _, logic)
+              tt),
+          coeff-single-X,
+          ite-eq_left {c = ℕ# 1 ≡ᵖ 1 ∧ᵖ i ≡ᵖ i} (simp (eq_self, and_self, logic) tt) {α = R}
+            {t = 𝟙 ⦃i = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one⦄} {e = 𝟘},
+          mul-one {M = R} _)
 
-      pub s_polynomial-mem-Ideal :
-          {p q : MvPolynomial σ R} (hp : p ∈ I) (hq : q ∈ I) → s_polynomial m p q ∈ I
-      unfolding s_polynomial
-      s_polynomial-mem-Ideal hp hq = sub-mem (Ideal.mul-mem_left I _ hp) (Ideal.mul-mem_left I _ hq)
+    pub Irreducible-sum_smul_x :
+        (c : n →₀ R) ⦃domR : IsDomain R⦄ (hc_nonempty : Finset.Nonempty c.support)
+        (hc_gcd : (r : R) → ((i : n) → r ∣ ⟦ c ⟧ i) → IsUnit r)
+        → Irreducible (⟦ sum_smul_x ⟧ c)
+    unfolding DFunLike.coe Finset.Nonemptyᵖ Finsupp.linear_combination Finsupp.lsum Finsupp.sum
+        LinearMap.smul_right sum_smul_x
+    Irreducible-sum_smul_x c hc_nonempty hc_gcd =
+        Irreducible-of_total_degree-eq-one
+          (le_antisymm
+            (total_degree-finset_sum-le λ i _.
+              le_trans (total_degree-smul-le (⟦ c ⟧ i) (X i)) (rw total_degree-X (Std.le_refl 1)))
+            (simp (← not-lt) (
+              simp (Nat.lt-one_iff, total_degree-eq-zero_iff _)
+                λ h. obtain (out_ex hc_nonempty) λ i hi.
+                  simp (Finsupp.single-eq_same, ↔-false (one-ne-zero ⦃h = Nat.ne_zero_succ⦄)) at
+                    (h (Finsupp.single i 1)
+                      (mem-support_iff.1 (rw coeff-sum_smul_x (simp Finsupp.mem-support_iff at hi)))
+                      i))))
+          λ r hr. hc_gcd r λ i. rw coeff-sum_smul_x at (hr (Finsupp.single i 1))
+
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    -- The quadratic polynomial ∑ᵢ cᵢ Xᵢ Yᵢ.
+    unfoldable pub sum_smul_x_smul_y : (n →₀ R) →ₗ⟨ R ⟩ MvPolynomial (n ⊎ n) R
+    sum_smul_x_smul_y = Finsupp.linear_combination R λ i. X (Sum.inl i) * X (Sum.inr i)
+
+    pub Irreducible-sum_smul_x_smul_y :
+        (c : n →₀ R) ⦃domR : IsDomain R⦄ (hc : Finset.Nontrivial c.support)
+        (h_dvd : (r : R) → ((i : n) → r ∣ ⟦ c ⟧ i) → IsUnit r)
+        → Irreducible (⟦ sum_smul_x_smul_y ⟧ c)
+    unfolding AddMonoidAlgebra.single sum_smul_x_smul_y X support
+    Irreducible-sum_smul_x_smul_y c hc h_dvd =
+        obtain (Finset.Nonempty.unfold (Finset.Nontrivial.nonempty hc)) λ a ha.
+          Irreducible-of_disjoint_support (rw hs (Finset.map-Nontrivial.1 hc))
+            (mem-support_iff.1 (rw (← hq a) at ((Finsupp.mem-support_iff {f = c}).0 ha)))
+            {i = Sum.inl a} (rw (ea a) (ev a))
+            (rw (hs, Finset.coe-map)
+              ((InjOn.PairwiseDisjoint-image (Injective.inj_on (Embedding.injective emb))).1 h4'))
+            λ r hr. h_dvd r λ i. rw (← hq i) (hr (⟦ emb ⟧ i))
+      where
+        pr : n ⊎ n → n
+        pr (Sum.inl x) = x
+        pr (Sum.inr x) = x
+
+        isl : n ⊎ n → Type 0
+        isl (Sum.inl x) = Unit
+        isl (Sum.inr x) = ⊥
+
+        nl : (i j : n) → Sum.inl i ≢ Sum.inr j
+        nl i j e = subst isl e tt
+
+        sg : n ⊎ n → (n ⊎ n) →₀ ℕ
+        sg x = Finsupp.single x 1
+
+        ιf : n → (n ⊎ n) →₀ ℕ
+        ιf i = sg (Sum.inl i) + sg (Sum.inr i)
+
+        ad : (i : n) (x : n ⊎ n) → ⟦ ιf i ⟧ x ≡ ⟦ sg (Sum.inl i) ⟧ x + ⟦ sg (Sum.inr i) ⟧ x
+        ad i x = Finsupp.add_apply _ _ x
+
+        ev : (i : n) → ⟦ ιf i ⟧ (Sum.inl i) ≡ 1
+        ev i = rw (ad i (Sum.inl i), Finsupp.single-eq_same, Finsupp.single-eq_of_ne (nl i i)) refl
+
+        K : (j : n) (x : n ⊎ n) → ⟦ ιf j ⟧ x ≢ 𝟘 → pr x ≡ j
+        K j (Sum.inl y) h =
+            by_em (y ≡ j) (λ e. e)
+              λ ne. absurd (h (
+                  rw (ad j (Sum.inl y), Finsupp.single-eq_of_ne λ e. ne (ap pr e),
+                      Finsupp.single-eq_of_ne (nl y j))
+                    refl))
+        K j (Sum.inr y) h =
+            by_em (y ≡ j) (λ e. e)
+              λ ne. absurd (h (
+                  rw (ad j (Sum.inr y), Finsupp.single-eq_of_ne λ e. nl j y (sym e),
+                      Finsupp.single-eq_of_ne λ e. ne (ap pr e))
+                    refl))
+
+        inj : (i j : n) → ιf i ≡ ιf j → i ≡ j
+        inj i j e =
+            K j (Sum.inl i) λ h0. one-ne-zero (sym (ev i) ∙ ap (λ f. ⟦ f ⟧ (Sum.inl i)) e ∙ h0)
+
+        emb : n ↪ ((n ⊎ n) →₀ ℕ)
+        emb = Embedding.mk ιf (Injective.fold inj)
+
+        ea : (i : n) → ⟦ emb ⟧ i ≡ ιf i
+        ea i = fun_ext⁻ (Embedding.coe_fn-mk ιf (Injective.fold inj)) i
+
+        step : (i : n) (b : R)
+            → b • (X (Sum.inl i) * X (Sum.inr i))
+              ≡ AddMonoidAlgebra.of_coeff (Finsupp.single (⟦ emb ⟧ i) b)
+        step i b =
+            rw (monomial-mul-monomial, smul-monomial b, ← single-eq-monomial, mul-one {M = R},
+                smul-eq-mul {α = R}, mul-one {M = R}, ea i)
+              refl
+
+        aux : ⟦ sum_smul_x_smul_y ⟧ c ≡ AddMonoidAlgebra.of_coeff (Finsupp.emb_domain emb c)
+        aux =
+            Finsupp.linear_combination_apply R c
+            ∙ ap (Finsupp.sum c) (fun_ext λ i. fun_ext (step i))
+            ∙ sym Finsupp.sum-emb_domain
+            ∙ sym (AddMonoidAlgebra.of_coeff-finsupp_sum (Finsupp.emb_domain emb c) Finsupp.single)
+            ∙ ap AddMonoidAlgebra.of_coeff (Finsupp.sum-single (Finsupp.emb_domain emb c))
+
+        hq : (i : n) → ⟦ (⟦ sum_smul_x_smul_y ⟧ c).coeff ⟧ (⟦ emb ⟧ i) ≡ ⟦ c ⟧ i
+        hq i = rw aux (Finsupp.emb_domain_apply_self emb c i)
+
+        hs : support (⟦ sum_smul_x_smul_y ⟧ c) ≡ Finset.map emb c.support
+        hs = rw aux (Finsupp.support-emb_domain emb c)
+
+        h4' : PairwiseDisjoint ⟦ c.support ⟧ λ x. (⟦ emb ⟧ x).support
+        h4' =
+            unfold PairwiseDisjointᵖ in
+            Set.Pairwise.fold λ x hx y hy ne. Finset.Disjoint-left.1 λ z ha hb. ne (
+              sym (K x z ((Finsupp.mem-support_iff {f = ιf x}).0 (rw (ea x) at ha)))
+              ∙ K y z ((Finsupp.mem-support_iff {f = ιf y}).0 (rw (ea y) at hb)))
+
+pub from MvPolynomial use module_self as MvPolynomial-module_self

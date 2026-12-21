@@ -1,179 +1,415 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `readv`, `writev` and their forms with an offset have the signature `takes_buffers`.
+-- The three statics that hold a program's inputs load after its own, and start as every thread expects.
 
-from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Prim.Native.String use String
-from RattleDenotation.Platform use Buffer, Exchange, Footprint, SystemCall
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLanguage.Bytes use Bytes, from_offset, read_digits, read_provenance
-from RattleLanguage.Options use all, bind, only_if
-from RattleLanguage.Target use is_report, x86_64
-from RattleLanguage.Value use Pointer, Provenance, Value, ptr
-from RattleLinux.Vectored use
-    Position as RowPosition, buffers_in, has_used, is_reserved, list_at, list_footprint, may_list,
-    pointer_in, vectored
-from RattleSep.Signature use HasCall, takes_list
-from RattleSpecs.SystemCalls use
-    AreApart, AreOptions, HasCallAs, HasUsed, IsAnswer, IsList, LoadsList, Position, at_cursor,
-    at_offset, footprint_with, sizes_in, takes_buffers, with_flags
-from native.Bool use leb, ltb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], drop, map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+mod Loading {𝓁} where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from RattleAssertions.Shares use half, whole
+from RattleContracts.Link {𝓁} use Loads
+from RattleContracts.Proofs.Loading {𝓁} use
+    bytes_for, can_add, is_other, placed_never_fails, placed_static_points, static_points
+from RattleContracts.Proofs.Program {𝓁} use both_true
+from RattleDenotation.Context use Context
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Program use Program
+from RattleDescriptions.Io.Inputs {𝓁} use
+    AreStrings, InputBounds, bounds_type, bytes_type, bytes_value, input_offsets, input_uses,
+    inputs_type, pointers_type, pointers_value
+from RattleDescriptions.Io.Launched use started_in
+from RattleDescriptions.Io.Started use started_with
+from RattleGuarantees.Guarantee use main_call
+from RattleGuarantees.Verified use with_statics
+from RattleLanguage.Bytes use Bytes, overwrite, range
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Layout.Scalars use int_layout, pointer_layout
+from RattleLanguage.Options use all, bind, is_some
+from RattleLanguage.Syntax use Static, Ty, u8
+from RattleLanguage.Target use address_space, max_type_size, word_bytes
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, uninit
+from RattleLinuxHost.Statics {𝓁} use
+    IsPlaced, all_within, array_laid_out, bounds_encode, bounds_first, bounds_static, bytes_encode,
+    bytes_first, bytes_static, first_of, later_position, pointers_encode, pointers_first,
+    pointers_static, same_statics, three_statics, with_three
+from RattleLinuxInputs.Inputs use
+    Inputs, are_possible, input_bounds_id, input_bytes, input_bytes_id, input_pointers_id,
+    input_statics, is_string, linux_loader
+from RattleMachine.Machine use Starts, State
+from RattleMachine.Statics use Placement, add_static, add_statics, initial_memory, position_of
+from RattleMemory.Memory use
+    Block, Memory, allocate, holds_static, is_clear_of, new_block, pointer_into, static
+from RattleMemory.Result use
+    Result, assume, done, impossible, require, required, undefined, ◌>>=◌ as and_then
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use nil
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Values use or_else
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Laws {𝓁} use points_place
+from RattleSep.Places.Typing use has_layout_if
+from RattleSep.State.Initial {𝓁} use initial_bytes, statics_bytes
+from RattleSpecs.Ambient {𝓁} use fstatics
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Loading {𝓁} use terms_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Io.Inputs {𝓁} use inputs_start
+from RattleStatements.Linking.Launching {𝓁} use
+    KnownLoader, LoadsWithInputs, load_before, loads_alone, starts_somewhere
+from RattleStatements.Linking.Loading {𝓁} use
+    HaveOwnIds, all_encode, all_laid_out, blank, have_room, have_values, load_if_defined
+from RattleStatements.Linking.Statics {𝓁} use bound_in, is_there_with, there_with
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub is_read : (found : Option ℕ) (origin : Provenance) (p : Pointer)
-    → bind found (λ address.
-      only_if (leb 0 address) (ptr (record { address = address; provenance = origin })))
-      ≡ some (ptr p)
-    → (found ≡ some p.address) × (origin ≡ p.provenance)
-is_read none _ _ e = absurd (none-ne-some _ e)
-is_read (some address) origin p e =
-    let own : Pointer = record { address = address; provenance = origin } in
-    let passes : true ≡ leb 0 address = grind in
-    let same : own ≡ p =
-      ap (λ (it : Option Value). elim it as (λ _. Pointer) [ some (ptr q) ↦ q | _ ↦ p ])
-        (ap (λ b. only_if b (ptr own)) passes ∙ e) in
-    (λ i. some (same i).address, λ i. (same i).provenance)
+abbrev pub with_inputs : Inputs → Program → Program
+with_inputs inputs = with_statics (input_statics inputs)
 
-same_buffers : (buffers : List Buffer) (bytes : Bytes)
-    → IsList x86_64 buffers bytes
-    → buffers_in (length buffers) bytes ≡ some buffers
-same_buffers [] _ _ = refl
-same_buffers (it ∷ rest) bytes (start, size, _, later) =
-    let (address, origin) =
-      is_read (read_digits 8 bytes) (read_provenance 8 bytes) it.start start in
-    let has_start : pointer_in bytes ≡ some it.start =
-      λ i. bind (address i) λ own. some (record { address = own; provenance = origin i }) in
-    λ i. bind (has_start i) λ own. bind (size i) λ count.
-      bind (same_buffers rest (from_offset 16 bytes) later i)
-        λ others. some (record { start = own; size = count } ∷ others)
+abbrev pub no_inputs : Inputs
+no_inputs = record { arguments = []; environment = [] }
 
-has_user_address : (it : Buffer)
-    → 0 < it.size ⊎ (it.start.address ≡ 0)
-    → (ltb 0 it.size || leb it.start.address 1) ≡ true
-has_user_address _ (inl h) = grind_qf only h
-has_user_address _ (inr h) = grind_qf only h
+-- ---- Loading
 
-either_first : (a b c d : ℕ) → a ≤ b ⊎ c ≤ d → (leb a b || leb c d) ≡ true
-either_first _ _ _ _ (inl h) = grind_qf only h
-either_first _ _ _ _ (inr h) = grind_qf only h
+done_in : {A B : Type 0} (r : Result A) {next : A → Result B} {b : B}
+    → and_then r next ≡ done b
+    → (a : A) × (r ≡ done a) × (next a ≡ done b)
+done_in (done a) e = (a, refl, e)
+done_in _ e = absurd (cc only e)
 
-pub all_listed : (fills : Bool) (list : Buffer) (buffers : List Buffer) (bytes : Bytes)
-    → IsList x86_64 buffers bytes
-    → (fills ≡ true → AreApart list buffers)
-    → all (may_list fills list) buffers ≡ true
-all_listed _ _ [] _ _ _ = refl
-all_listed false list (it ∷ rest) bytes is_list apart = λ i.
-    (has_user_address it is_list.2 i && true)
-    && all_listed false list rest (from_offset 16 bytes) is_list.3 (λ e. (apart e).1) i
-all_listed true list (it ∷ rest) bytes is_list apart = λ i.
-    (has_user_address it is_list.2 i
-      && either_first (list.start.address + list.size) it.start.address (it.start.address + it.size)
-          list.start.address (apart refl).0 i)
-    && all_listed true list rest (from_offset 16 bytes) is_list.3 (λ e. (apart e).1) i
+assumed_in : {B : Type 0} (test : Bool) (next : Unit {0} → Result B) {b : B}
+    → and_then (assume test) next ≡ done b
+    → (test ≡ true) × (next tt ≡ done b)
+assumed_in true _ e = (refl, e)
+assumed_in false _ e = absurd (cc only e)
 
-both_true : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
-both_true _ _ h = grind only h
+is_other_both : (id : ℕ) (a b : List Static)
+    → is_other id a ≡ true
+    → is_other id b ≡ true
+    → is_other id (a ++ b) ≡ true
+is_other_both _ [] _ _ later = later
+is_other_both id (one ∷ rest) b e later =
+    let it = both_true (not (eqb id one.id)) (is_other id rest) e in
+    λ i. it.0 i && is_other_both id rest b it.1 later i
 
-at_most : (a b : ℕ) → leb a b ≡ true → a ≤ b
-at_most _ _ h = grind_qf only h
+own_ids_with : (inputs : Inputs) (items : List Static)
+    → HaveOwnIds items
+    → is_other input_bytes_id items ≡ true
+    → is_other input_pointers_id items ≡ true
+    → is_other input_bounds_id items ≡ true
+    → HaveOwnIds (items ++ three_statics inputs)
+own_ids_with _ [] _ _ _ _ = (refl, (refl, (refl, tt)))
+own_ids_with inputs (one ∷ rest) ids not_bytes not_pointers not_bounds =
+    let c =
+      both_true (not (eqb input_pointers_id one.id)) (is_other input_pointers_id rest)
+        not_pointers in
+    let a = both_true (not (eqb input_bytes_id one.id)) (is_other input_bytes_id rest) not_bytes in
+    let b =
+      both_true (not (eqb input_bounds_id one.id)) (is_other input_bounds_id rest) not_bounds in
+    let is_neither : (not (eqb one.id input_bytes_id)
+          && (not (eqb one.id input_pointers_id) && (not (eqb one.id input_bounds_id) && true)))
+        ≡ true =
+      grind only (a.0, b.0, c.0) in
+    (is_other_both one.id rest (three_statics inputs) ids.0 is_neither,
+      own_ids_with inputs rest ids.1 a.1 c.1 b.1)
 
-is_used : (count : ℕ) (sizes : List ℕ) (contents : List (List ℕ))
-    → has_used count sizes contents ≡ true
-    → HasUsed count sizes contents
-is_used _ [] _ h = grind_qf only h
-is_used count (size ∷ sizes) contents h =
-    let first = length (get_or contents 0 []) in
-    let parts =
-      both_true (leb (min count size) first) (has_used (count - size) sizes (drop 1 contents)) h in
-    (at_most (min count size) first parts.0, is_used (count - size) sizes (drop 1 contents) parts.1)
+mod _ (P : Program) (placement : Placement P.declarations.target) where
+  mod _ (contents : Static → Context → Layout → Option Bytes) where
+    both_added : (a b : List Static)
+        → HaveOwnIds (a ++ b)
+        → can_add P placement contents a ≡ true
+        → can_add P placement contents b ≡ true
+        → can_add P placement contents (a ++ b) ≡ true
+    both_added [] _ _ _ later = later
+    both_added (one ∷ rest) b ids e later =
+        let is_ready =
+          is_some (bind (terms_of P placement one) (bytes_for P placement contents one)) in
+        let it =
+          both_true (is_ready && is_other one.id rest) (can_add P placement contents rest) e in
+        λ i.
+          ((both_true is_ready (is_other one.id rest) it.0).0 i && ids.0 i)
+          && both_added rest b ids.1 it.1 later i
 
-pub is_answer : (fills : Bool) (call : Exchange) (result : ℤ)
-    → (vectored fills RowPosition.at_cursor).allows [] (record call { result = result }) ≡ true
-    → IsAnswer (takes_list fills) call result
-is_answer fills call (pos count) h =
-    is_used count (sizes_in call.request.arguments) (cond fills call.received call.request.sent) h
-is_answer _ _ (negsuc error) h = let it : ltb error 4095 ≡ true = h in grind_qf only it
+    later_added : (a b : List Static) (before after : Memory)
+        → add_statics P placement contents (a ++ b) before ≡ done after
+        → (between : Memory) × (add_statics P placement contents b between ≡ done after)
+    later_added [] _ before _ e = (before, e)
+    later_added (one ∷ rest) b before after e =
+        let it =
+          done_in (add_static P placement contents one before)
+            {next = add_statics P placement contents (rest ++ b)} e in
+        later_added rest b it.0 after it.2
 
-pub same_footprint :
-    (fills : Bool) (descriptor : ℕ) (start : Pointer) (options : List ℕ) (buffers : List Buffer)
-    (bytes : Bytes)
-    → IsList x86_64 buffers bytes
-    → length buffers ≤ 1024
-    → (fills ≡ true → AreApart (list_at start (length buffers)) buffers)
-    → list_footprint fills descriptor start (length buffers) options bytes
-      ≡ some (footprint_with fills descriptor options buffers)
-same_footprint fills descriptor start options buffers bytes is_list is_short apart =
-    let count = length buffers in
-    let list = list_at start count in
-    let short : leb count 1024 ≡ true = grind_qf only is_short in
-    ap
-      (λ (found : Option (List Buffer)). bind found λ own.
-        let it : Footprint = record (footprint_with fills descriptor options own) {
-          arguments = descriptor ∷ count ∷ options ++ map (λ (one : Buffer). one.size) own;
-        } in
-        only_if (leb count 1024 && all (may_list fills list) own) it)
-      (same_buffers buffers bytes is_list)
-    ∙ λ i.
-        only_if (short i && all_listed fills list buffers bytes is_list apart i)
-          (footprint_with fills descriptor options buffers)
+  abbrev blank_block : (id : ℕ) → Layout → Block
+  blank_block id l =
+      let r = range (placement.of_static id) l.size in
+      record (new_block (static id) r (overwrite r (λ _. uninit) λ _. uninit)) { writable = false }
 
-abbrev pub row_with : (fills : Bool) → Position → SystemCall
-row_with fills position = vectored fills (elim position [
-  | at_cursor ↦ RowPosition.at_cursor
-  | at_offset ↦ RowPosition.at_offset
-  | with_flags ↦ RowPosition.with_flags
-])
+  abbrev placing : (id : ℕ) → Memory → Option Layout → Result Memory
+  placing id before found =
+      and_then (required found) λ l.
+        and_then (allocate P.declarations.target (blank_block id l) l.align before) λ r. done r.1
 
-may_take_options : (fills : Bool) (offset flags : ℕ)
-    → AreOptions fills with_flags offset flags
-    → ltb flags 0x200 && not (is_reserved fills offset flags) ≡ true
-may_take_options true _ _ are_known = grind_qf only are_known
-may_take_options false _ _ (are_known, inl has_offset) = grind_qf only (are_known, has_offset)
-may_take_options false _ _ (are_known, inr has_flags) = grind_qf only (are_known, has_flags)
+  -- The equation is what the first pass does for a read-only static of this type.
+  was_placed : (id : ℕ) (c : Concrete) {l : Layout} (size : ℕ) (before after : Memory)
+      → layout_of P.declarations c ≡ some l
+      → l.size ≡ size
+      → and_then
+          (require (all (λ old. not (holds_static id old)) before))
+          (λ _. placing id before (layout_of P.declarations c))
+        ≡ done after
+      → IsPlaced P placement id size
+  was_placed id c {l} _ before _ found has_size e =
+      let target = P.declarations.target in
+      let address = placement.of_static id in
+      let made = blank_block id l in
+      let is_new =
+        done_in (require (all (λ old. not (holds_static id old)) before))
+          {next = λ _. placing id before (layout_of P.declarations c)} e in
+      let placed =
+        done_in {B = Memory} (allocate target made l.align before) {next = λ r. done r.1}
+          (ap (placing id before) (sym found) ∙ is_new.2) in
+      let result : Result (Pointer × Memory) =
+        done (pointer_into (length before) address, before ++ [ made ]) in
+      let if_clear = and_then (assume (all (is_clear_of made.addresses) before)) λ _. result in
+      let is_low = ltb (address + l.size) (address_space target) in
+      let low =
+        assumed_in (ltb 0 address && eqb (address % l.align) 0)
+          (λ _. and_then (assume is_low) λ _. if_clear) placed.1 in
+      let high = assumed_in is_low (λ _. if_clear) low.1 in
+      (grind only (both_true (ltb 0 address) (eqb (address % l.align) 0) low.0).0,
+        grind only (high.0, has_size))
 
-loads_list : (fills : Bool) (position : Position)
-    → LoadsList x86_64 (row_with fills position) (takes_buffers fills position)
-loads_list fills at_cursor = λ descriptor start buffers _ _ _.
-    (refl, λ _. (refl, same_footprint fills descriptor start [] buffers))
-loads_list fills at_offset = λ descriptor start buffers offset _ _.
-    (refl, λ _. (refl, same_footprint fills descriptor start [ offset ] buffers))
-loads_list fills with_flags = λ descriptor start buffers offset flags are_known.
-    let passes = may_take_options fills offset flags are_known in
-    (refl,
-      λ _. (refl,
-        λ bytes is_list is_short apart.
-          ap
-            (λ test.
-              bind (only_if test [ offset, 0, flags ])
-                λ options. list_footprint fills descriptor start (length buffers) options bytes)
-            passes
-          ∙ same_footprint fills descriptor start [ offset, 0, flags ] buffers bytes is_list
-              is_short apart))
+-- A run that has started has placed everything somewhere.
+loads_if_started : (P : Program) (main : Invocation) (state : State)
+    → ((placement : Placement P.declarations.target) → ¬ (initial_memory P placement ≡ undefined))
+    → Starts P main state
+    → Loads P
+loads_if_started P main state never_fails (placement, started) =
+    (elim (initial_memory P placement)
+        as (λ r.
+          initial_memory P placement ≡ r
+          → RattleMachine.Machine.start main r ≡ some state
+          → Loads P) [
+            | done memory ↦
+                λ e _. record { never_fails = never_fails; somewhere = (placement, memory, e) }
+            | undefined ↦ λ e _. absurd (never_fails placement e)
+            | impossible ↦ λ _ e. absurd (none-ne-some state e)
+          ])
+      refl started
 
-anywhere : (fills : Bool) (position : Position) (call : Exchange) (result : ℤ)
-    → IsAnswer (takes_list fills) call result
-    → IsAnswer (takes_buffers fills position) call result
-anywhere _ _ _ (pos _) it = it
-anywhere _ _ _ (negsuc _) it = it
+-- The ids are free, a pointer has 8 bytes, the types have layouts, and there is room for empty inputs. `refl` proves that it holds.
+abbrev pub inputs_fit : Program → Bool
+inputs_fit P =
+    let D = P.declarations in
+    ((is_other input_bytes_id P.statics && is_other input_pointers_id P.statics)
+      && is_other input_bounds_id P.statics)
+    && ((ltb 0 D.limits.max_type_depth
+          && (leb (2 ^ 35) (max_type_size D.target) && eqb (word_bytes D.target) 8))
+        && (is_there_with (layout_of D bounds_type) (λ _. true)
+            && have_room D (P.statics ++ three_statics no_inputs)))
 
-pub has_list :
-    {table : String → Option SystemCall} {name : String} (fills : Bool) (position : Position)
-    → table name ≡ some (row_with fills position)
-    → HasCallAs (is_report name) x86_64 table name (takes_buffers fills position)
-has_list fills position listed = record {
-  row = row_with fills position;
-  listed = listed;
-  loads = loads_list fills position;
-  has_footprint = λ _ _ _ passed. absurd (cc only passed);
-  accepts = λ _ _. refl;
-  kind = refl;
-  stops = refl;
-  answers =
-      λ _ call h. anywhere fills position call call.result (is_answer fills call call.result h);
+has_no_position :
+    (id : ℕ) (items : List Static) → is_other id items ≡ true → position_of id items ≡ none
+has_no_position _ [] _ = refl
+has_no_position id (one ∷ rest) e =
+    let it = both_true (not (eqb id one.id)) (is_other id rest) e in
+    let differs : eqb one.id id ≡ false = grind only it.0 in
+    λ i. cond (differs i) (some 0) (bind {B = ℕ} (has_no_position id rest it.1 i) λ k. some (k + 1))
+
+load_with_three : (P : Program)
+    → HaveOwnIds P.statics
+    → inputs_fit P ≡ true
+    → ((more : List Static) (placement : Placement P.declarations.target)
+        → load_before P more placement ≡ true)
+    → LoadsWithInputs (record linux_loader { statics = three_statics }) P
+load_with_three P ids fit loads =
+    let D = P.declarations in
+    let are_free =
+      (is_other input_bytes_id P.statics && is_other input_pointers_id P.statics)
+      && is_other input_bounds_id P.statics in
+    let is_large =
+      ltb 0 D.limits.max_type_depth
+      && (leb (2 ^ 35) (max_type_size D.target) && eqb (word_bytes D.target) 8) in
+    let has_bounds = is_there_with (layout_of D bounds_type) λ _. true in
+    let with_room = have_room D (P.statics ++ three_statics no_inputs) in
+    let first = both_true are_free (is_large && (has_bounds && with_room)) fit in
+    let second = both_true is_large (has_bounds && with_room) first.1 in
+    let third = both_true has_bounds with_room second.1 in
+    let free =
+      both_true (is_other input_bytes_id P.statics && is_other input_pointers_id P.statics)
+        (is_other input_bounds_id P.statics) first.0 in
+    let hidden =
+      both_true (is_other input_bytes_id P.statics) (is_other input_pointers_id P.statics) free.0 in
+    let all_ids = λ (inputs : Inputs). own_ids_with inputs P.statics ids hidden.0 hidden.1 free.1 in
+    let is_deep : 0 < D.limits.max_type_depth = grind only second.0 in
+    let is_wide : word_bytes D.target ≡ 8 = grind only second.0 in
+    let own = λ (more : List Static) (a : Placement D.target).
+      both_true (have_room D P.statics) (have_values (with_statics more P) a P.statics)
+        (loads more a) in
+    let checks = λ (inputs : Inputs).
+      both_true (all is_string (inputs.arguments ++ inputs.environment))
+        (ltb (length (input_bytes inputs)) (2 ^ 31)) in
+    let never_fails : (inputs : Inputs)
+        → are_possible inputs ≡ true
+        → (a : Placement D.target) → ¬ (initial_memory (with_three inputs P) a ≡ undefined) =
+      λ inputs is_given a.
+        let Q = with_three inputs P in
+        let (are_strings, are_small) = checks inputs is_given in
+        let size = length (input_bytes inputs) in
+        let count = length (input_offsets inputs) in
+        let is_large : leb (2 ^ 35) (max_type_size D.target) ≡ true = grind only second.0 in
+        let in_words : count * word_bytes D.target ≡ 8 * count =
+          ap (λ each. count * each) is_wide ∙ omega only tt in
+        let laid_out =
+          array_laid_out ⦃D = D⦄ (Ty.int u8) (int_layout D.target u8) size refl is_deep
+            (grind only (is_large, are_small)) in
+        let are_few : leb (8 * count) (max_type_size D.target) ≡ true =
+          grind only (is_large, are_small, (all_within inputs).1) in
+        let also_laid_out =
+          array_laid_out ⦃D = D⦄ Ty.raw_pointer (pointer_layout D.target 0) count refl is_deep
+            (ap (λ bytes. leb bytes (max_type_size D.target)) in_words ∙ are_few) in
+        let of_bytes = has_layout_if ⦃D = D⦄ (bytes_type inputs) _ laid_out in
+        let of_pointers = has_layout_if ⦃D = D⦄ (pointers_type inputs) _ also_laid_out in
+        let found = there_with (layout_of D bounds_type) (λ _. true) third.0 in
+        let is_blank = λ (o : Option Layout). is_some (bind {B = Bytes} o λ _. some λ _. uninit) in
+        placed_never_fails Q a
+          (both_added Q a (blank Q a) P.statics (three_statics inputs) (all_ids inputs)
+            (all_laid_out Q a 1 P.statics ids (own [] a).0)
+            λ i.
+              (is_blank (laid_out i) && true)
+              && ((is_blank (also_laid_out i) && true) && ((is_blank (found.1 i) && true) && true)))
+          λ addresses memory e.
+            let later = later_added Q a (blank Q a) P.statics (three_statics inputs) [] memory e in
+            let added =
+              done_in (add_static Q a (blank Q a) (bytes_static inputs) later.0)
+                {next = add_statics Q a (blank Q a)
+                  [ pointers_static inputs, bounds_static inputs ]}
+                later.1 in
+            let also_added =
+              done_in (add_static Q a (blank Q a) (pointers_static inputs) added.0)
+                {next = add_statics Q a (blank Q a) [ bounds_static inputs ]} added.2 in
+            let placed =
+              was_placed Q a input_bytes_id (bytes_type inputs) size later.0 added.0 laid_out
+                (omega only tt) added.1 in
+            let also_placed =
+              was_placed Q a input_pointers_id (pointers_type inputs) (8 * count) added.0
+                also_added.0 also_laid_out in_words also_added.1 in
+            let k = later_position input_bytes_id 0 (three_statics inputs) refl P.statics in
+            let j = later_position input_pointers_id 1 (three_statics inputs) refl P.statics in
+            let are_encoded =
+              bounds_encode Q a inputs k.0 k.1 j.0 j.1
+                (has_layout_if ⦃D = D⦄ bounds_type found.0 found.1) placed also_placed in
+            both_added Q a (initial_bytes Q a) P.statics (three_statics inputs) (all_ids inputs)
+              (all_encode Q a addresses P.statics ids (own (three_statics inputs) a).1)
+              λ i.
+                (bytes_encode Q a inputs are_strings of_bytes i && true)
+                && ((pointers_encode Q a inputs k.0 k.1 of_pointers placed i && true)
+                    && ((are_encoded i && true) && true)) in
+    record {
+      are_free = (has_no_position input_bounds_id P.statics free.1, tt);
+      alone = (loads_alone P ids (loads [])).somewhere;
+      starts = λ main.
+          let Q = with_three no_inputs P in
+          let it = load_if_defined Q (all_ids no_inputs) third.1 (never_fails no_inputs refl) in
+          (no_inputs, record { is_given = refl; starts = starts_somewhere Q (main_call main) it });
+      given = λ main inputs it.
+          loads_if_started (with_three inputs P) (main_call main) it.starts.0
+            (never_fails inputs it.is_given) it.starts.1;
+    }
+
+pub load_with_inputs : (P : Program)
+    → HaveOwnIds P.statics
+    → inputs_fit P ≡ true
+    → ((more : List Static) (placement : Placement P.declarations.target)
+        → load_before P more placement ≡ true)
+    → LoadsWithInputs linux_loader P
+load_with_inputs P ids fit loads =
+    subst
+      (λ (statics : Inputs → List Static).
+        LoadsWithInputs (record linux_loader { statics = statics }) P)
+      (λ i inputs. sym (same_statics inputs) i) (load_with_three P ids fit loads)
+
+-- ---- Starting
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (P : Program)
+    (placement : Placement P.declarations.target) where
+  is_first : (id : ℕ) (p : Pointer)
+      → bind (position_of id P.statics) (λ n. some (pointer_into (n + 0) (placement.of_static id)))
+        ≡ some p
+      → (k : ℕ) × (position_of id P.statics ≡ some k) × (p ≡ first_of P placement id k)
+  is_first id p e =
+      let k =
+        bound_in (position_of id P.statics) (λ n. some (first_of P placement id (n + 0))) p e in
+      (k.0, k.1,
+        ap (or_else p) (sym k.2)
+          ∙ ap (first_of P placement id) {x = k.0 + 0} {y = k.0} (omega only tt))
+
+  pub input_statics_start : (inputs : Inputs)
+      → AreStrings inputs
+      → P.declarations ≡ S.declarations
+      → Defines input_bounds_id inputs_type
+      → observed (λ π. started_in π ≡ started_with inputs)
+          ∗ statics_bytes P placement (input_statics inputs)
+        ⇛ mean (fstatics [ (input_bounds_id, InputBounds, nil) ])
+  input_statics_start inputs are_strings same_types is_defined = by do
+    begin [ "seen", "statics" ]
+    have [ "statics" ] [ "bytes", "pointers", "bounds", "rest" ]
+        (along (statics_bytes P placement) (same_statics inputs))
+    p ← obtain "bytes" (
+        placed_static_points P placement (bytes_static inputs) same_types
+          (bytes_first P placement inputs are_strings))
+    let k = is_first input_bytes_id p.0 p.1
+    let start = first_of P placement input_bytes_id k.0
+    have [ "bytes" ] [ "bytes" ] (
+        second _
+        ⨾ along (λ it. points (bytes_type inputs) (half whole) it (bytes_value inputs)) k.2)
+    is_place ←
+        learn [ "bytes" ] (points_place (bytes_type inputs) (half whole) start (bytes_value inputs))
+    let same_space = ap (λ (D : Declarations). address_space D.target) same_types
+    r ← obtain "pointers" (
+        placed_static_points P placement (pointers_static inputs) same_types
+          (pointers_first P placement inputs k.0 k.1 (omega only (is_place.in_space, same_space))))
+    let j = is_first input_pointers_id r.0 r.1
+    have [ "pointers" ] [ "pointers" ] (
+        second _
+        ⨾ along (λ it. points (pointers_type inputs) (half whole) it (pointers_value inputs start))
+            j.2)
+    q ← obtain "bounds" (
+        static_points P placement (bounds_static inputs) same_types
+          (bounds_first P placement inputs k.0 k.1 j.0 j.1))
+    update [ "seen", "bounds", "bytes", "pointers" ] [ "static" ] (
+        inputs_start is_defined inputs q start (first_of P placement input_pointers_id j.0)
+          (half whole) (half whole) (half whole) are_strings)
+    finish [ "static", "rest" ] itself
+
+abbrev pub known_linux_loader : KnownLoader
+known_linux_loader = record {
+  launcher = record { Input = Inputs; loader = linux_loader; model = started_with };
+  sharing = record {
+    definitions = [ (input_bounds_id, inputs_type) ];
+    entries = [ (input_bounds_id, InputBounds, nil) ];
+  };
+  uses = input_uses;
+  gives_no_body = λ ⦃R⦄ ⦃S⦄ _ _ _. (tt, (tt, tt));
+  fits = inputs_fit;
+  loads = load_with_inputs;
+  starts = λ P placement inputs is_given same_types sees.
+      let are_strings = all is_string (inputs.arguments ++ inputs.environment) in
+      input_statics_start P placement inputs
+        (both_true are_strings (ltb (length (input_bytes inputs)) (2 ^ 31)) is_given).0 same_types
+        (sees.defines refl);
+  uses_hold = λ _ _ _ sees found. (sees.defines refl, (record { found = found.0 }, tt));
+  uses_are_listed = λ it. ((((((it.built_in.1).1).1).1).1).0, (tt, tt));
 }

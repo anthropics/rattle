@@ -1,5 +1,21 @@
-none: true, first None, counts []
-one is hot: true, first Some(3), counts [12, 3, 4, 12, 3, 3, 9, 3, 3, 9, 12]
-two keys are hot: true, first Some(8), counts [12, 3, 4, 9, 3, 3, 9, 3, 11, 10, 11]
-all alike: true, first None, counts [12, 9, 9, 9, 9, 9, 9, 9, 9, 12]
-seldom: true, first None, counts [7, 3, 4, 7, 3, 3, 3, 3, 3, 7]
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "o3_long_life_tests",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/codegen/common/graph:o3_graph",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/passes:o3_passes",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/backend/x86/machine",
+        "//library/std",
+    ],
+)

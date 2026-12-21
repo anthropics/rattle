@@ -1,33 +1,26 @@
--- expect: reject [BoundaryMismatch] f
+-- expect: reject [TypeMismatch] t
+-- message: must be a type in some `Type ℓ`, but the one found for it is a pretype, which is in no universe
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/cubical/APathConstructorOverTwoCubesWaitsForItsInnerBoundary.antt with `n` decided as `suc zero`: `sel (suc zero) x` is `suc x`, and the inner cube's ends are `pt (suc x)`, not `pt x`.
+-- An implicit argument `{X : Type ℓ}` is never solved by a pretype, whatever `ℓ` turns out to be
+-- (docs/elaborator/s5-metavariables.md §5.9, the sort step). Here `X` would be the line `𝕀 → S¹`, the type of `l`.
+-- The refusal is the elaborator's, at the argument, and it must never be a crash: were the solution kept while
+-- `ℓ` is open, the unifier would go on to unfold `tr2` and to evaluate a `coe` at the pretype.
+-- Accepted with the type of lines, `(i : 𝕀) → ℕ [ ]`: accept/cubical/ALineSolvesAnImplicitTypeInALetTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-
-data Tg (A : Type 0) : A → Type 0 where
-  tg : (a : A) → Tg A a
-
-abbrev keep : (A : Type 0) {a : A} → Tg A a → ℕ
-keep A t = zero
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero x = x
-sel (suc n) x = suc x
-
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-data T2 : Type 0 where
-  pt : ℕ → T2
-  sq : (k : ℕ) (i j : 𝕀) → T2 [ i = 0 ↦ pt k | i = 1 ↦ pt k | j = 0 ↦ pt k | j = 1 ↦ pt k ]
-
-abbrev SqT : ℕ → Type 0
-SqT x = (i : 𝕀) → Path T2 (pt x) (pt x) [ i = 0 ↦ λ j. pt x | i = 1 ↦ λ j. pt x ]
-
-abbrev f : ℕ → ℕ
-f x = let n : ℕ = _ in let r : ℕ = keep (SqT x) (tg (sq (sel n x))) in let q : Eq ℕ n (suc zero) = rfl in r
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+abbrev tr2 {ℓ} : {X Y : Type ℓ} → X → Y → X
+tr2 {X = X} x y = coe 0 1 (z. X) x
+abbrev l : 𝕀 → S¹
+l = λ i. loop i
+abbrev t : (P : S¹ → Type 0) (p : P base) → P base
+t P p = let q : P (tr2 l zero 0) = p in q

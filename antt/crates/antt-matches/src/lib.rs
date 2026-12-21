@@ -1,201 +1,232 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! antt-matches: pattern matches compiled to eliminators, by code that cannot read a core term.
+//! The lowering: conventions, binders, levels, and every emitted form (section 9).
 //!
-//! The rules are those of the matches specification; a comment cites one by its number ("7.6,
-//! premise 4"). The design's first principle (1.2, P1) is that the code that decides learns of a
-//! core term only through a handful of judgments. This crate makes rustc hold that (19.1):
+//! The emitting code takes the records of [`crate::deriv`] and picks nothing. It is sealed like the
+//! deciding code (19.6). A function here that can stop (a read-back, an evaluation, a
+//! derived definition) answers through [`Ask`], and it refuses nothing. Whoever calls it settles the stop
+//! ([`crate::stop::settle`]), with [`crate::sem::Rule::Lowering`] for the rule.
 //!
-//! 1. its `Cargo.toml` names no other crate, so no path to a term's type resolves here;
-//! 2. all its code is generic over one trait, [`sem::Sem`], and all its data over that trait's
-//!    family of types, [`sem::Types`], in which a value is an associated type bound by `Copy`
-//!    alone: it can be copied, stored and handed back, and nothing else;
-//! 3. `#![forbid(unsafe_code)]`.
+//! **Levels:** it reads them off types and joins them, and compares none. A level can still be open here, or be
+//! instantiated later, so none picks a term's form: `no_confusion`'s padding goes by the declaration (9.5).
 //!
-//! So "the deciding code cannot see a term" is: this crate compiles. The last section of this page
-//! has texts that try what the design forbids; rustc refuses each.
+//! `pi_over` also asks [`Sem::assume`], at each face of a cube: it reads the face's value back under the face
+//! (14.1), and it leaves out of the extension type a face that cannot hold.
 //!
-//! # The modules
+//! **How a term is built.** A record holds values. What a motive binds for itself (w' and q' of 7.9, α
+//! of 7.2 and 7.7, the ȳ and x' of 5.1, the new binders of a `Π Ξ`) is made here by
+//! [`Sem::fresh`], in a [`Sem::scope`] that ends with the motive. The values are put through the
+//! substitution that sends the old binders to those, read back, and bound. So a type is never taken
+//! apart: it is evaluated somewhere else and read back there.
 //!
-//! The interface, on which every other module is built:
-//! [`sem`] (the trait, and the plain data that crosses it), [`stop`] (stops are sticky, 19.7),
-//! [`judge`] (a yes is a value, 19.3; "lives before", section 6), [`text`] (the text as a type),
-//! [`state`] (section 3), [`why`] (refusals as data, section 18) and [`deriv`] (the derivation as
-//! data: the seam between the code that decides and the code that emits).
-//!
-//! The rules themselves: [`depend`], [`unify`], [`tree`], [`split`],
-//! [`lower`], [`rec`], [`elim`], [`faces`], [`statement`], [`wait`]. Each of those files begins with the
-//! signatures by which the others call it.
-//!
-//! # What rustc refuses
-//!
-//! Each of these texts tries what the design forbids, from outside the crate, and `cargo test` holds
-//! that it does not compile. (The error's number is checked on a nightly toolchain alone; so each
-//! stands beside a text of the same shape that does compile.) The same attempts, and those that can
-//! only be made inside the crate or by an implementation, are the specification's eleven texts
-//! `bad4_*.rs` (19.1, "Tried").
-//!
-//! What is allowed: to hand a value back to a judgment, and to read the answer.
-//! ```
-//! use antt_matches::{judge, sem::{Ask, Sem, V}};
-//! fn asked<S: Sem>(s: &mut S, a: V<S>, b: V<S>, ty: V<S>) -> Ask<bool> {
-//!     Ok(judge::converts(s, a, b, ty)?.is_ok())
-//! }
-//! ```
-//! A value cannot be compared:
-//! ```compile_fail,E0369
-//! use antt_matches::sem::{Sem, V};
-//! fn same<S: Sem>(a: V<S>, b: V<S>) -> bool { a == b }
-//! ```
-//! nor printed:
-//! ```compile_fail,E0277
-//! use antt_matches::sem::{Sem, V};
-//! fn print<S: Sem>(a: V<S>) -> String { format!("{:?}", a) }
-//! ```
-//! nor cast down:
-//! ```compile_fail,E0310
-//! use antt_matches::sem::{Sem, V};
-//! fn any<S: Sem>(a: &V<S>) -> &dyn std::any::Any { a }
-//! ```
-//! A yes cannot be made by hand, nor a no (19.3):
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::Converts, sem::{Sem, V}};
-//! fn forged<S: Sem>(a: V<S>) -> Converts<S::T> { Converts { a, b: a, at: None } }
-//! ```
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::Differs, sem::{Sem, V}};
-//! fn forged<S: Sem>(a: V<S>) -> Differs<S::T> { Differs { a, b: a, at: None } }
-//! ```
-//! A step of a derivation cannot be made from its parts alone ([`deriv`]):
-//! ```compile_fail,E0423
-//! use antt_matches::{deriv::{Solution, SolutionParts}, sem::Types};
-//! fn forged<T: Types>(parts: SolutionParts<T>) -> Solution<T> { Solution(parts) }
-//! ```
-//! 6.4's fast yes, whose `false` hangs on a spelling, cannot be asked: its key cannot be made.
-//! ```compile_fail,E0423
-//! use antt_matches::{judge::Key, sem::{Segment, Sem, V}};
-//! fn names<S: Sem>(s: &mut S, v: V<S>, seg: &Segment<S::T>) -> bool {
-//!     !s.surely_free_of(v, seg, Key(()))
-//! }
-//! ```
-//! A value's head form is asked at a type that is KNOWN to have more than one element (2.3's last line): the
-//! type comes out of the token, which comes of the question about that type.
-//! ```
-//! use antt_matches::{judge::{self, Head}, sem::{Ask, Sem, V}};
-//! fn is_a_variable<S: Sem>(s: &mut S, value: V<S>, ty: V<S>) -> Ask<bool> {
-//!     Ok(match judge::elements(s, ty)? {
-//!         Ok(_one_element) => false,
-//!         Err(more) => matches!(judge::value_head(s, value, &more)?, Head::Variable(_)),
-//!     })
-//! }
-//! ```
-//! The token cannot be made by hand:
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::MoreThanOne, sem::{Sem, V}};
-//! fn forged<S: Sem>(ty: V<S>) -> MoreThanOne<S::T> { MoreThanOne { ty } }
-//! ```
-//! and the plain operation wants the key:
-//! ```compile_fail,E0423
-//! use antt_matches::{judge::Key, sem::{Sem, Typed, V}};
-//! fn asked<S: Sem>(s: &mut S, v: Typed<V<S>>) { let _ = s.value_head_plainly(v, Key(())); }
-//! ```
-//! So does a type's head form (2.2): it is had by [`judge::formed`], which refuses at *none* by itself, or by
-//! [`judge::type_head_or_none`], whose name says what it is.
-//! ```compile_fail,E0423
-//! use antt_matches::{judge::Key, sem::{Sem, V}};
-//! fn asked<S: Sem>(s: &mut S, ty: V<S>) { let _ = s.type_head_plainly(ty, Key(())); }
-//! ```
-//! A neutral's parts (2.3b) are seen by 2.3c's reading alone, at a type that is KNOWN to be firm (2.3a): neither that token nor
-//! the one that says "no η at any instance" (2.3d) can be made by hand, and the plain operation wants the key. (2.3e's parts
-//! ask the form too, above one element; they see whether it is one, and its head, and no part of its spine.)
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::Firm, sem::{Sem, V}};
-//! fn forged<S: Sem>(ty: V<S>) -> Firm<S::T> { Firm { ty } }
-//! ```
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::NoEta, sem::{Sem, V}};
-//! fn forged<S: Sem>(ty: V<S>) -> NoEta<S::T> { NoEta { ty, universe: false } }
-//! ```
-//! ```compile_fail,E0423
-//! use antt_matches::{judge::Key, sem::{Sem, Typed, V}};
-//! fn asked<S: Sem>(s: &mut S, v: Typed<V<S>>) { let _ = s.neutral_plainly(v, Key(())); }
-//! ```
-//! An equation at a record type is taken apart by its sides, or after a solution has passed on, only on the yeses of 2.3e's
-//! and 7.6's judgments ([`deriv::Apart`]): neither "shut" nor "hangs past w" can be made by hand.
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::Shut, sem::{Sem, Typed, V}};
-//! fn forged<S: Sem>(t: Typed<V<S>>) -> Shut<S::T> { Shut { t } }
-//! ```
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::HangsPast, sem::{Sem, Subject, V, Var}};
-//! fn forged<S: Sem>(x: Subject<V<S>>, w: Var<S>) -> HangsPast<S::T> { HangsPast { x, w } }
-//! ```
-//! One element cannot be asked of a type whose head form nobody has asked, nor at a data type or a universe (7.1):
-//! ```compile_fail,E0451
-//! use antt_matches::{judge::{self, NotAsked}, sem::{Sem, V}};
-//! fn asked<S: Sem>(s: &mut S, ty: V<S>) { let _ = judge::one_element(s, NotAsked { ty }); }
-//! ```
-//! What stopped a match cannot be looked into (19.7):
-//! ```compile_fail,E0616
-//! use antt_matches::sem::Sem;
-//! fn peek<S: Sem>(s: &mut S) { let _ = s.first_stop().0; }
-//! ```
-#![forbid(unsafe_code)]
-#![warn(missing_docs)]
-// Every signature here names its types through `S::T`: that is the seal's "generic noise" (19.1, "What
-// it costs"), and clippy counts it as complexity. An alias for each answer would hide what a
-// function gives back, which a reader of an interface wants to see.
-#![allow(clippy::type_complexity)]
+//! The files: this one has 9.3 (`Π Ξ`, `λ Ξ`, the application to Ξ) and 9.5's join of levels;
+//! [`carry`] has 9.2; `steps` the terms of sections 7 and 8.2; `nodes` those of 5.1, 8.1, 9.7, 11.6,
+//! 11.7, 11.9.6 and 15.4.
 
-/// `Clone` for a struct that is generic in `T: Types`, field by field.
-///
-/// `#[derive(Clone)]` would ask `T: Clone` of the family itself, which is a marker and owes nothing.
-/// What must be cloned is `T`'s associated types, which the trait bounds.
-macro_rules! clone_struct {
-    ($name:ident { $($field:ident),* $(,)? }) => {
-        impl<T: $crate::sem::Types> Clone for $name<T> {
-            fn clone(&self) -> Self {
-                $name { $($field: self.$field.clone()),* }
-            }
-        }
-    };
-}
+use crate::sem::{Ask, Bound, Hint, Lv, Sem, SortOf, Tm, Types, V, Var};
+use crate::state::{Entry, Face};
 
-/// `Clone` and `Copy` for a type that is generic in `T: Types` and all of whose parts are `Copy`.
-/// The reason is [`clone_struct`]'s.
-macro_rules! copy_type {
-    ($name:ident) => {
-        impl<T: $crate::sem::Types> Clone for $name<T> {
-            fn clone(&self) -> Self {
-                *self
-            }
-        }
-        impl<T: $crate::sem::Types> Copy for $name<T> {}
-    };
-}
-
-pub mod deriv;
-pub mod judge;
-pub mod sem;
-pub mod state;
-pub mod stop;
-pub mod text;
-pub mod why;
-
-pub mod elim;
-pub mod faces;
-#[cfg(antt_second_reading)]
-pub mod flip;
-pub mod lower;
-pub mod rec;
-pub mod split;
-pub mod statement;
-pub mod tree;
-pub mod unify;
-pub mod wait;
-
-pub use judge::depend;
-
+pub mod carry;
+mod family;
+mod nodes;
+mod steps;
 #[cfg(test)]
-pub mod model;
+mod tests;
+
+pub use family::{ap_at_the_forced, the_free_fields};
+pub use nodes::{
+    OwnArguments, below_type, beneath_the_front, bound_beneath_the_eliminator,
+    indices_and_scrutinee, leaf, left_type, member, method, motive, named_above, named_at_the_root,
+    opening, over_the_fields, rec, rec_below, split, split_at_the_root, split_in_a_step, step_of,
+};
+pub use steps::{RecordShape, record_ap, record_rest_type, step, steps};
+
+/// A binder that a `Π Ξ` has made for itself.
+enum Rebound<T: Types> {
+    /// `(z : dom) →`.
+    Variable { var: T::Var, dom: T::Tm },
+    /// `(ī : 𝕀) → … [ φₖ ↦ … ]`: the new dimensions, and the old cube's faces with their values.
+    Cube {
+        dims: Vec<T::Var>,
+        faces: Vec<Face<T>>,
+    },
+}
+
+impl<T: Types> Rebound<T> {
+    /// `λ` over this binder.
+    fn lam<S: Sem<T = T>>(&self, s: &mut S, body: T::Tm) -> T::Tm {
+        match self {
+            Rebound::Variable { var, .. } => s.lam(*var, body),
+            Rebound::Cube { dims, .. } => s.ext_lam(dims, body),
+        }
+    }
+}
+
+/// `Π Ξ[puts]. G[puts]` (9.3; section 14's `B(Ξ ; G)`). `xi` is Ξ as it stood, in the state's order, with
+/// nothing in it that stays; `puts` is what the caller's own binders stand for (`[w'/w , q'/q]`,
+/// `[x̂/x]`). Each entry gets a new binder, and later types are stated over the new binders.
+///
+/// A cube gives the extension type over its dimensions of all that follows it; its values at faces,
+/// which the state holds applied (3.3), are abstracted over what follows the cube, as the goal is.
+pub(crate) fn pi_over<S: Sem>(
+    s: &mut S,
+    puts: Vec<(Var<S>, V<S>)>,
+    xi: &[Entry<S::T>],
+    goal: V<S>,
+) -> Ask<Tm<S>> {
+    s.scope(|s| {
+        let mut made: Vec<Rebound<S::T>> = Vec::with_capacity(xi.len());
+        // (one substitution, which grows: [`crate::sem::Rho::and`])
+        let mut rho = s.bind(&puts);
+        for entry in xi {
+            match entry {
+                Entry::Variable(v) => {
+                    let ty = s.under_type(v.bound.ty, &rho)?;
+                    let new = Bound::fresh(s, ty, Hint::Like(v.bound.var));
+                    rho = rho.and(v.bound.var, new.value);
+                    let dom = s.quote_type(ty)?;
+                    made.push(Rebound::Variable { var: new.var, dom });
+                }
+                Entry::Cube(c) => {
+                    let hints: Vec<Hint<S::T>> = c.dims.iter().map(|d| Hint::Like(d.0)).collect();
+                    let dims = s.fresh_dims(&hints);
+                    for (was, new) in c.dims.iter().zip(&dims) {
+                        rho = rho.and(was.0, new.1);
+                    }
+                    made.push(Rebound::Cube {
+                        dims: dims.iter().map(|d| d.0).collect(),
+                        faces: c.faces.clone(),
+                    });
+                }
+            }
+        }
+        let goal = s.under_type(goal, &rho)?;
+        let mut ty = s.quote_type(goal)?;
+        for i in (0..made.len()).rev() {
+            ty = match &made[i] {
+                Rebound::Variable { var, dom } => s.pi(*var, dom.clone(), ty),
+                Rebound::Cube { dims, faces } => {
+                    let mut at_faces = Vec::with_capacity(faces.len());
+                    for &(mut moved) in faces {
+                        moved.through(s, &rho)?;
+                        let Face { face, value, .. } = moved;
+                        // The value at φₖ stands under φₖ alone (14.1), so it is read back there.
+                        let value = s.scope(|s| {
+                            Ok(if s.assume(face)? {
+                                Some(s.quote(value)?)
+                            } else {
+                                None
+                            })
+                        })?;
+                        // The face stands over the cube's own new dimensions, so in general it can hold.
+                        // If the context says that it cannot, the face is left out and nothing is demanded there.
+                        let Some(value) = value else {
+                            continue;
+                        };
+                        let value = made[i + 1..]
+                            .iter()
+                            .rev()
+                            .fold(value, |value, later| later.lam(s, value));
+                        at_faces.push((face, value));
+                    }
+                    s.ext(dims, ty, at_faces)
+                }
+            };
+        }
+        Ok(ty)
+    })
+}
+
+/// `λ Ξ. body` (9.3): a variable by its binder, a cube by `λ ī`, which is the abstraction of its extension
+/// type. `xi` carries the very binders that `body` names.
+pub(crate) fn lam_over<S: Sem>(s: &mut S, xi: &[Entry<S::T>], body: Tm<S>) -> Tm<S> {
+    xi.iter().rev().fold(body, |body, entry| match entry {
+        Entry::Variable(v) => s.lam(v.bound.var, body),
+        Entry::Cube(c) => {
+            let dims: Vec<Var<S>> = c.dims.iter().map(|i| i.0).collect();
+            s.ext_lam(&dims, body)
+        }
+    })
+}
+
+/// `λ` over plain binders, in order.
+pub(crate) fn lam_all<S: Sem>(
+    s: &mut S,
+    binders: impl DoubleEndedIterator<Item = Var<S>>,
+    body: Tm<S>,
+) -> Tm<S> {
+    binders.rev().fold(body, |body, x| s.lam(x, body))
+}
+
+/// `Π` over plain binders, in order, each at the read-back of its type.
+pub(crate) fn pi_all<S: Sem>(s: &mut S, binders: &[Bound<S::T>], cod: Tm<S>) -> Ask<Tm<S>> {
+    let mut ty = cod;
+    for b in binders.iter().rev() {
+        let dom = s.quote_type(b.ty)?;
+        ty = s.pi(b.var, dom, ty);
+    }
+    Ok(ty)
+}
+
+/// `f args Ξ`, `f args` of type `Π Ξ. G` (9.3): a variable for a variable, ī for a cube. The kernel has two
+/// applications at a dimension, and the term says which: `Π Ξ` binds a cube by its extension type, so all of
+/// a cube's dimensions go at once, by the application of that type, between the plain arguments.
+/// This one builds a term; `apply_over` in `crate::faces` is the same rule on values.
+pub(crate) fn apply_over<S: Sem>(
+    s: &mut S,
+    f: Tm<S>,
+    args: Vec<Tm<S>>,
+    xi: &[Entry<S::T>],
+) -> Tm<S> {
+    let (mut term, mut plain) = (f, args);
+    for entry in xi {
+        match entry {
+            Entry::Variable(v) => plain.push(s.var(v.bound.var)),
+            Entry::Cube(c) => {
+                term = apply(s, term, std::mem::take(&mut plain));
+                let dims = c.dims.iter().map(|i| s.var(i.0)).collect();
+                term = s.ext_app(term, dims);
+            }
+        }
+    }
+    apply(s, term, plain)
+}
+
+/// The entries as PLAIN arguments, a dimension too: what a function from 𝕀, a pretype, is applied to. So is
+/// 9.7's `e Δᵍ`: `Π Δᵍ. G` is the pretype goal itself (15.4), no extension type.
+pub(crate) fn args_of<S: Sem>(s: &mut S, entries: &[Entry<S::T>]) -> Vec<Tm<S>> {
+    let mut args = Vec::with_capacity(entries.len());
+    for entry in entries {
+        match entry {
+            Entry::Variable(v) => args.push(s.var(v.bound.var)),
+            Entry::Cube(c) => args.extend(c.dims.iter().map(|i| s.var(i.0))),
+        }
+    }
+    args
+}
+
+/// `f args`; f itself at no argument.
+pub(crate) fn apply<S: Sem>(s: &mut S, f: Tm<S>, args: Vec<Tm<S>>) -> Tm<S> {
+    if args.is_empty() { f } else { s.app(f, args) }
+}
+
+/// The read-back of each value.
+pub(crate) fn quote_all<S: Sem>(
+    s: &mut S,
+    values: impl IntoIterator<Item = V<S>>,
+) -> Ask<Vec<Tm<S>>> {
+    values.into_iter().map(|v| s.quote(v)).collect()
+}
+
+/// 9.5: the level of `Π Ξ. G`, where `G : Type base`: `base` joined with the level of each type that is
+/// bound. A cube binds dimensions, which have no level.
+pub(crate) fn level_over<S: Sem>(s: &mut S, xi: &[Entry<S::T>], base: Lv<S>) -> Lv<S> {
+    xi.iter()
+        .filter_map(Entry::as_variable)
+        .fold(base, |level, v| match v.sort {
+            SortOf::Kan(l) => s.lv_join(level, l),
+            // An entry at a pretype stays (3.4), so it is in no Ξ.
+            SortOf::Pretype => level,
+        })
+}

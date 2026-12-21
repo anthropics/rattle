@@ -1,22 +1,21 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.app.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo
-from std.Bool use false, true
-from std.Option use none
-from std.Path use refl, ◌≡◌
+from Rattle.app.crate.given use labels-given
+from Rattle.app.specs use xor
+from RattleDescriptions.Mode use panics_only_if
+from std.Logic use Lift
+from std.Path use ◌≡◌
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 15;
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
+abbrev pub labels {𝓁} : labels-given {𝓁}
+labels = record {
+  the-fn = record {
+    pre = λ _ _. Unit;
+    post = λ _ (label, above) result. Lift {0, 𝓁} (xor label.old above ≡ (label.new, result));
+    allows = λ _ _. panics_only_if (Lift {0, 𝓁} ⊥);
+  };
+  scan-ghosts = record { f = xor };
 }
-its_claim = refl

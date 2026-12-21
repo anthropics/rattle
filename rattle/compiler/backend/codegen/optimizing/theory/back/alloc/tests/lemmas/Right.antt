@@ -1,72 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Graphs that meet `Merged`.
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.alloc_theory.specs.Lemmas.Merging use merged_refines
-from Rattle.alloc_theory.specs.Merged use
-    Merged, ahead, branches, end, here, jumps, line, on, past, same, skips, stays
-from Rattle.wide_low.specs.Graph use Code, Graph, jcc, jmp, ret
-from Rattle.wide_low.specs.Meaning use meaning
+-- Rows that name whole vector registers and masks, on a small processor, and aren't alike.
+from Prim.Native.Nat use ℕ, ◌^◌
+from Rattle.alloc_theory.specs.Alike use Equal, SameReads
+from Rattle.alloc_theory.specs.Lemmas.Locs use none_of
+from Rattle.wide_low.specs.Meaning use Regs
 from Rattle.wide_low.specs.Target use Target
-from Rattle.wide_low.types use Inst
-from Rattle.wide_run.specs.Places use Places
-from Rattle.wide_run.specs.Run use ◌⊑◌
-from native.List use length
+from Rattle.wide_run.specs.Run use Mem
+from RattleLemmas.Instructions use MicroOp, mask, whole
+from RattleLemmas.Processor use Architecture
+from RattleLemmas.Tests use Passes
+from native.Bool use eqb
+from native.List use get_or
+from std.Bool use not
 from std.List use List, [], ◌∷◌
-from std.Option use none-ne-some, some-injective
-from std.Path use ap, refl
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
-mod _ {O C : Type 0} (τ : Target O C) where
-  abbrev pub graph_of : List (Code O C) → Graph τ
-  graph_of blocks = record { id = 0; blocks = blocks; outgoing = 0; area = 0 }
+-- an address is a register
+abbrev isa : Architecture
+isa = record { Flags = Unit {0}; Address = ℕ; address = λ g r. g r; sp = 0; pushed = 0 }
 
-  mod _ (test : C) (first last : Inst O) where
-    -- Both arms end in `last`, and the second has nothing else.
-    abbrev pub apart : Graph τ
-    apart = graph_of [ ([], jcc test 1 2), ([ first, last ], ret), ([ last ], ret) ]
+abbrev small : Target (MicroOp isa) (Unit {0})
+small = record {
+  isa = isa;
+  meaning = λ μ. μ;
+  holds = λ c g f. none;
+  any_flags = λ z. tt;
+  first = 16;
+  saved = [];
+  real = tt;
+}
 
-    abbrev pub shared : Graph τ
-    shared = graph_of [ ([], jcc test 1 3), ([ first ], jmp 3), ([], jmp 3), ([ last ], ret) ]
+abbrev state : ℕ → Regs small
+state h = record {
+  gpr = λ r. 0;
+  vec = λ x. 0;
+  high = λ x. h;
+  mask = λ k. k;
+  flags = tt;
+  ins = λ k. 0;
+  outs = λ k. 0;
+}
 
-    merged : Merged apart shared
-    merged = record {
-      id = refl;
-      outgoing = refl;
-      area = refl;
-      blocks = elim [
-        | zero ↦ λ code found. rw (← some-injective _ code found) (_, refl,
-            end (
-              branches test here (
-                ahead _
-                  (λ _ bare. omega (ap (λ (c : Code O C). length c.0) (some-injective _ _ bare)))
-                  (skips refl stays) refl)))
-        | suc zero ↦ λ code found.
-            rw (← some-injective _ code found)
-              (_, refl, line first (on _ refl (line last (end (same ret)))))
-        | suc (suc zero) ↦ λ code found.
-            rw (← some-injective _ code found) (_, refl, on _ refl (line last (end (same ret))))
-        | suc (suc (suc _)) ↦ λ code never. absurd (none-ne-some code never)
-      ];
-    }
+unpaired : (h h' : ℕ) → Equal [] (state h) (state h')
+unpaired h h' = record { low = none_of _; high = none_of _; masks = refl }
 
-    pub a_tail_is_shared : (π : ℕ → Places) → meaning π apart ⊑ meaning π shared
-    a_tail_is_shared π = merged_refines π apart shared merged
+abbrev number : Option (List ℕ) → ℕ
+number none = 0
+number (some vs) = get_or vs 0 0
 
-  -- A jump may go straight into an endless loop, past the empty block before it.
-  pub a_jump_into_a_loop :
-      Merged
-        (graph_of [ ([], jmp 1), ([], jmp 2), ([], jmp 2) ])
-        (graph_of [ ([], jmp 2), ([], jmp 2), ([], jmp 2) ])
-  a_jump_into_a_loop = record {
-    id = refl;
-    outgoing = refl;
-    area = refl;
-    blocks = elim [
-      | zero ↦ λ code found.
-          rw (← some-injective _ code found) (_, refl, end (jumps (past _ refl here refl)))
-      | suc zero ↦ λ code found. rw (← some-injective _ code found) (_, refl, end (same _))
-      | suc (suc zero) ↦ λ code found. rw (← some-injective _ code found) (_, refl, end (same _))
-      | suc (suc (suc _)) ↦ λ code never. absurd (none-ne-some code never)
-    ];
-  }
+not-zero : (n : ℕ) → Passes (not (eqb n 0)) → ◌≡◌ {A = ℕ} 0 n → ⊥
+not-zero n t e = subst (λ k. Passes (not (eqb k 0))) (sym e) t
+
+-- the bits above 128 count, and a mask register has no other name
+needs-pair : Mem → SameReads small [] [ whole 1 32 ] (whole 1 32 ∷ []) → ⊥
+needs-pair m same =
+    not-zero (2 ^ 128) tt (ap number (same.equal (state 0) (state 1) m (unpaired 0 1)))
+
+other-mask : Mem → SameReads small [] [ mask 0 ] (mask 1 ∷ []) → ⊥
+other-mask m same = not-zero 1 tt (ap number (same.equal (state 0) (state 0) m (unpaired 0 0)))

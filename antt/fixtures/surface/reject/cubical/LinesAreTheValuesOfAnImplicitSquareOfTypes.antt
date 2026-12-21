@@ -1,16 +1,14 @@
--- expect: reject [TypeMismatch] t
--- message: must be a family of types in some `Type ℓ`, but the values of the one found for it are pretypes, which are in no universe
--- message: the type of lines is the extension type with no faces, `(i : 𝕀) → A [ ]`
+-- expect: reject [Unsolved] d
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An implicit square of types `{L : (i j : 𝕀) → Type 0 [ ]}` is never solved by a square of pretypes
--- (docs/elaborator/s5-metavariables.md §5.9, the sort step). Here `L i j` would be the line `𝕀 → ℕ`. One application at two
--- dimensions binds two variables in the candidate: the test reads the candidate's body, under however many binders.
--- Accepted with the type of lines: accept/cubical/LinesAreTheValuesOfAnImplicitSquareOfTypesTwin.antt.
+-- reject/cubical/BranchesOfADisjunctiveFaceDisagree with no system written: a term at `[ i = 0 ∨ j = 0 ] → ℕ` is
+-- elaborated once in each branch too (s4 §4.8), and waits likewise.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-abbrev f2 : {L : (i j : 𝕀) → Type 0 [ ]} → ((i j : 𝕀) → L i j) → ℕ
-f2 x = zero
-abbrev t : (u : (i j : 𝕀) → 𝕀 → ℕ) → ℕ
-t u = f2 u
+
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
+
+abbrev d : ℕ
+d = let n : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ = (λ i j. _) in let e1 : (j : 𝕀) → Eq ℕ (n 0 j) zero = (λ j. rfl) in let e2 : (i : 𝕀) → Eq ℕ (n i 0) (suc zero) = (λ i. rfl) in zero

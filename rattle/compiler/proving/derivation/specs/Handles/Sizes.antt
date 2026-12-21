@@ -1,60 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- All that a contract sees of a table is its size.
+-- The points, places and variables that steps name are the body's.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Ranges use places_of, variables_of
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Ranges use HasPoint
 from Rattle.body.specs.Types.Function use Function
-from Rattle.std.specs.Collections.Hashed use Map
-from Rattle.std_lemmas.specs.Maps use values
-from RattleLemmas.Bits use bit_value
-from RattleLemmas.Lists use sum_by
-from native.List use get_or
+from Rattle.body.types use handle-Point as Point
+from Rattle.derivation.specs.Handles.Sizes use PathCount
+from Rattle.derivation.specs.Handles.Tables use projection_needs
+from Rattle.derivation.specs.Types.Join use Join
+from Rattle.derivation.specs.Types.Step use Step
+from Rattle.derivation.specs.Types.StepRule use Rule
+from Rattle.derivation.types use join-Part as Part, step-Rule as Rule-variants
+from RattleLemmas.Options use ForSome
+from RattleLemmas.Proofs.Rules use props
+from RattleLemmas.Quantifiers use All
 from std.List use List
+from std.Logic use ◌⊎◌
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
--- The first paths are the variables. Each of the body's places gets a route, in order.
-pub record PathCount : Type 0 where
-  pub variables : ℕ
-  pub places : ℕ
-  pub routes : ℕ
-  pub len : ℕ
+-- An ill-formed body is blamed at its start, which it may lack.
+abbrev pub IsBlamed : Function → Point → Type 0
+IsBlamed body point = (point.field-0 ≡ 0) ⊎ HasPoint body point
 
-abbrev pub IsOf : Function → PathCount → Type 0
-IsOf body paths = (paths.variables ≡ variables_of body) × (paths.places ≡ places_of body)
+abbrev pub points_needed : Rule → ℕ
+points_needed (Rule-variants.ByHand cause _) = cause.point.field-0 + 1
+points_needed _ = 0
 
-abbrev pub PathsGrow : PathCount → PathCount → Type 0
-PathsGrow old new =
-    (old.variables ≡ new.variables)
-    × (old.len ≤ new.len)
-    × (old.places ≡ new.places)
-    × (old.routes ≡ new.routes)
+abbrev pub variables_needed : Rule → ℕ
+variables_needed (Rule-variants.Discard variable) = variable.field-0 + 1
+variables_needed (Rule-variants.Release variable _) = variable.field-0 + 1
+variables_needed (Rule-variants.Pin variable) = variable.field-0 + 1
+variables_needed (Rule-variants.Shorten variable _) = variable.field-0 + 1
+variables_needed (Rule-variants.ShowExists _ projection) = projection_needs projection
+variables_needed _ = 0
 
--- The smallest tables that have all of a context's handles.
-pub record Needs : Type 0 where
-  pub paths : ℕ
-  pub lifetimes : ℕ
-  pub variables : ℕ
+abbrev pub places_needed : Rule → ℕ
+places_needed (Rule-variants.DiscardPart place) = place.field-0 + 1
+places_needed (Rule-variants.ShowExists place _) = place.field-0 + 1
+places_needed (Rule-variants.RestoreInvariant place) = place.field-0 + 1
+places_needed _ = 0
 
-abbrev pub Shrinks : Needs → Needs → Type 0
-Shrinks old new =
-    (new.paths ≤ old.paths) × (new.lifetimes ≤ old.lifetimes) × (new.variables ≤ old.variables)
+abbrev pub join_in : Rule → Option Join
+join_in (Rule-variants.Branch (Some join)) = Some join
+join_in (Rule-variants.Switch (Some join)) = Some join
+join_in (Rule-variants.Block (Some join)) = Some join
+join_in (Rule-variants.Loop join _) = Some join
+join_in (Rule-variants.Await join _) = Some join
+join_in (Rule-variants.ByHand _ (Some join)) = Some join
+join_in _ = None
 
-abbrev pub Covers : PathCount → Needs → Type 0
-Covers paths context = (context.paths ≤ paths.len) × (context.variables ≤ paths.variables)
+mod _ (variables places : ℕ) where
+  abbrev pub IsPart : Part → Type 0
+  IsPart it = (it.variable.field-0 < variables) × (it.place.field-0 < places)
 
--- The members that one word of a set has.
-abbrev pub IsBelow : (word bits end : ℕ) → Type 0
-IsBelow word bits end = (bit : ℕ) → bit_value bits bit ≡ 1 → word * 64 + bit < end
+  abbrev pub IsJoin : Join → Type 0
+  IsJoin it = All (λ state. IsPart state.0) it.may_be × All IsPart it.changed
 
-abbrev pub AreBelow : (words : List ℕ) (end : ℕ) → Type 0
-AreBelow words end = (word : ℕ) → IsBelow word (get_or words word 0) end
+  abbrev pub IsRule : (points : ℕ) → Rule → Type 0
+  IsRule points rule =
+      (points_needed rule ≤ points)
+      × (variables_needed rule ≤ variables)
+      × (places_needed rule ≤ places)
+      × ForSome (join_in rule) IsJoin
 
--- How many changes there are, and the smallest table that has all of their paths.
-pub record ChangeCount : Type 0 where
-  pub len : ℕ
-  pub paths : ℕ
+  unfoldable pub IsStep : (points : ℕ) → Step → Type 0
+  IsStep points step = (step.point.field-0 < points) × IsRule points step.rule
 
-unfoldable pub total : {Name : Type 0} → Map Name ℕ → ℕ
-total counts = sum_by (λ (count : ℕ). count) (values counts)
+mod _ (paths : PathCount) where
+  abbrev pub HasPart : Part → Type 0
+  HasPart = IsPart paths.variables paths.places
+
+  abbrev pub HasJoin : Join → Type 0
+  HasJoin = IsJoin paths.variables paths.places
+
+mod _ (points : ℕ) (paths : PathCount) where
+  abbrev pub HasRule : Rule → Type 0
+  HasRule = IsRule paths.variables paths.places points
+
+  abbrev pub HasStep : Step → Type 0
+  HasStep = IsStep paths.variables paths.places points
+
+  abbrev pub AreSteps : List Step → Type 0
+  AreSteps = All HasStep

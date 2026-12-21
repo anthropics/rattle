@@ -1,391 +1,279 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Near 0 and far from it, a curve is too near a float, or too far out of range, to need a search.
+-- Polynomials in a variable s from 0 to 1, whose coefficients are balls. The reals in those may vary with s.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use
-    cosh-neg, sinh-neg, sinh_lower, tanh-mul-cosh, tanh-neg, tanh_unique
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use ln_10_near, ln_2_near
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_above
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
 from Rattle.core.specs.Numbers.Elementary use signed
-from Rattle.core.specs.Numbers.Elementary.Functions use cosh, ln_10, ln_2, sinh, tanh
 from Rattle.rounding.crate.proofs.Balls use
-    Holds, add, counts, exact, holds_one, holds_opposite, holds_signed, holds_zero, lifted, mul,
-    opposite, over, real-mul, size, unit, with_sign, within_size
-from Rattle.rounding.crate.proofs.Curves use
-    Curve, IsOn, Rate, binary, decimal, expands_curve, expansion, natural, of_cos, of_cosh, of_cube,
-    of_exp_m1, of_power, of_sin, of_sinh, of_tan, of_tanh, one, rate
-from Rattle.rounding.crate.proofs.Expansions use
-    Expands, Expansion, expands_constant, expands_sum, expands_turned, from_zero, holds_hull, hull,
-    sum, taylor, turned
-from Rattle.rounding.crate.proofs.Lines use both
-from RattleFloats.Proofs.Real use rat-mul, ≤_refl
-from RattleFloats.Solve.Real use
-    atom, follows, lin, multiple, of_≡, square, to_≡, ℝ_algebra, ◌&◌, ◌✕◌
-from native.Bool use leb, leb-eq-true_iff
-from reals.Analysis.Exp use exp, exp-add, exp-neg, exp-zero, exp-≤-one, exp_injective, exp_nonneg
-from reals.Analysis.Trig use cos, cos-neg, cos_upper
+    Ball, Holds, add, ball, center, counts, embedding, exact, floored, holds_add, holds_mul,
+    holds_opposite, holds_over, holds_zero, lifted, mul, opposite, over, real-add, real-mul, size,
+    unit, with_sign, within_size
+from RattleFloats.Proofs.Real use rat-mul
+from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, to_≡, ◌&◌, ◌✕◌
+from reals.Analysis.Series use
+    Past, divided, divided-suc, divided-zero, partial, partial-suc, partial-zero
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 from reals.Field.CompleteField use
-    In, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌-◌ as ◌-ℝ◌, ◌≤±◌, ◌≤◌ as ◌≤ℝ◌
-from reals.Field.Size use mul_cancel, whole-pos, ≤±-mul, ≤±_cancel, ≤±_self
-from reals.Rational.Rat use ◌//◌
+    In, neg, rat, whole, 𝟘, 𝟙, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌-◌ as ◌-ℝ◌, ◌≤±◌, ◌≤◌ as ◌≤ℝ◌
+from reals.Field.Size use mul_cancel, whole-mul, whole-pos, whole-suc, ≤±-mul
+from reals.Rational.Rat use ℚ, ◌//◌
 from reals.Rational.RatLaws use //-mul
-use reals.Solver.Order as Order
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use [], ◌∷◌
+from reals.Solver.Linear use ◌▸◌
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- The search starts here, in units.
-abbrev pub first : Curve → ℕ
-first (of_power _) = 2 ^ 226
-first of_exp_m1 = 2 ^ 228
-first of_cube = unit
-first _ = 2 ^ 241
+abbrev pub Expansion : Type 0
+Expansion = List Ball
 
--- It ends here, in whole numbers.
-abbrev pub last : Curve → (is_negative : Bool) → ℕ
-last (of_power natural) s = cond s 105 91
-last (of_power binary) s = cond s 152 131
-last (of_power decimal) s = cond s 46 40
-last of_exp_m1 s = cond s 19 91
-last of_sinh _ = 92
-last of_cosh _ = 92
-last of_tanh _ = 10
-last of_cube _ = 2
-last _ _ = 7
+abbrev pub Expands : (s : ℝ) → Expansion → ℝ → Type 1
+Expands _ [] y = y ≡ 𝟘
+Expands s (b ∷ rest) y = (x : ℝ) × (z : ℝ) × Holds b x × Expands s rest z × (y ≡ x +ℝ s *ℝ z)
 
-abbrev pub IsInReach : Curve → ℝ → Type 0
-IsInReach of_sin u = u ≤± rat (13 // 2)
-IsInReach of_cos u = u ≤± rat (13 // 2)
-IsInReach of_tan u = u ≤± rat (13 // 2)
-IsInReach of_cube _ = ⊥
-IsInReach _ _ = Unit
+abbrev pub sum : Expansion → Expansion → Expansion
+sum [] q = q
+sum (a ∷ p) [] = a ∷ p
+sum (a ∷ p) (b ∷ q) = add a b ∷ sum p q
 
--- These are of the sizes of an argument and its value.
-pub data IsDull (u w : ℝ) : Type 1 where
-  flat : w -ℝ u ≤± rat (1 // (2 ^ 27)) *ℝ u +ℝ rat (1 // (2 ^ 200)) → IsDull u w
-  level : w -ℝ 𝟙 ≤± rat (1 // (2 ^ 27)) → (w ≡ 𝟙 → u ≤ℝ 𝟘) → IsDull u w
-  huge : whole (2 ^ 130) ≤ℝ w → IsDull u w
-  tiny : w ≤± rat (1 // (2 ^ 151)) → ¬ (w ≡ 𝟘) → IsDull u w
+abbrev pub scaled : Ball → Expansion → Expansion
+scaled _ [] = []
+scaled c (a ∷ p) = mul c a ∷ scaled c p
 
-abbrev pub Dull : (u y : ℝ) → Type 1
-Dull u y = (s : Bool) × IsDull u (signed s y)
+abbrev pub turned : (is_negative : Bool) → Expansion → Expansion
+turned _ [] = []
+turned n (a ∷ p) = with_sign n a ∷ turned n p
 
-pub unsigned_dull : (u w : ℝ) (s : Bool) → 𝟘 ≤ℝ u → 𝟘 ≤ℝ w → IsDull u (signed s w) → IsDull u w
-unsigned_dull _ _ false _ _ h = h
-unsigned_dull u w true a b h = go h
-  where
-    go : IsDull u (neg w) → IsDull u w
-    go (flat it) = flat (lin (a & b & it) (reify atom) unfold follows in tt)
-    go (level it _) = huge (lin (b & it) (reify atom) unfold follows in tt)
-    go (huge it) = huge (lin (b & it) (reify atom) unfold follows in tt)
-    go (tiny it apart) =
-        tiny (lin it (reify atom) unfold follows in tt)
-          λ e. apart (to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt))
+abbrev pub added : Expansion → Ball
+added [] = exact 0
+added (a ∷ p) = add a (added p)
 
--- ---- Near 0
+-- All that is between 0 and the ball.
+unfoldable pub from_zero : Ball → Ball
+from_zero b =
+    let up = b.plus + b.error - b.minus in
+    let down = b.minus + b.error - b.plus in over (ball up down (up + down)) 2
 
-abbrev opening : Curve → Bool → Expansion
-opening curve s = expansion curve 15 (exact 0) (with_sign s (exact (2 * first curve)))
+abbrev pub hull : Expansion → Ball
+hull [] = exact 0
+hull (a ∷ p) = add a (from_zero (hull p))
 
-abbrev is_flat : (width : ℕ) → Expansion → Bool
-is_flat _ [] = true
-is_flat width (b ∷ p) = leb (size b) (2 ^ 56) && leb (2 ^ 27 * size (hull p)) width
+-- Long division, where w holds the divisor's inverse, and guess is near that of its first term.
+abbrev pub quotient : (guess w first : Ball) (rest : Expansion) (terms : ℕ) → Expansion → Expansion
+quotient _ _ _ _ _ [] = []
+quotient _ w _ _ zero (a ∷ p) = [ mul (hull (a ∷ p)) w ]
+quotient guess w first rest (suc n) (a ∷ p) =
+    let near = mul a guess in
+    let q = ball near.minus near.plus 0 in
+    add (opposite q) (mul (add a (mul q first)) w)
+    ∷ quotient guess w first rest n (sum p (scaled q rest))
 
-unfoldable pub starts_flat : Curve → Bool → Bool
-starts_flat curve s =
-    is_flat (2 * first curve)
-      (sum (turned s (opening curve s)) [ exact 0, opposite (exact (2 * first curve)) ])
+mod _ {s : ℝ} where
+  pub same_value : {p : Expansion} {y z : ℝ} → Expands s p y → y ≡ z → Expands s p z
+  same_value {p} h e = subst (Expands s p) e h
 
-unfoldable pub starts_level : Curve → Bool → Bool
-starts_level curve s = leb (size (hull (sum (opening curve s) [ opposite one ]))) (2 ^ 229)
+  pub expands_constant : {b : Ball} {x : ℝ} → Holds b x → Expands s [ b ] x
+  expands_constant {x = x} h = (x, 𝟘, h, refl, ring (reify atom) unfold alike in tt)
 
-pub share : (n : ℕ) (u : ℝ)
-    → 0 < n
-    → In 𝟘 (whole n) (whole unit *ℝ u)
-    → (s : ℝ) × In 𝟘 𝟙 s × (whole n *ℝ s ≡ whole unit *ℝ u)
-share n u positive small =
-    let is = multiple u (of_≡ (sym (rat-mul _ _) ∙ ap rat (//-mul unit n positive))) in
-    let cancels = λ (a b : ℝ). mul_cancel (whole n) a b (whole-pos ℝ n positive) in
-    (rat (unit // n) *ℝ u, (cancels _ _ (lin (is & small) (reify atom) unfold follows in tt),
-        cancels _ _ (lin (is & small) (reify atom) unfold follows in tt)),
-      to_≡ (lin is (reify atom) unfold follows in tt))
+  pub expands_sum :
+      (p q : Expansion) {y z : ℝ} → Expands s p y → Expands s q z → Expands s (sum p q) (y +ℝ z)
+  expands_sum [] q e k = same_value k (to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt))
+  expands_sum (a ∷ p) [] h e =
+      same_value {p = a ∷ p} h (to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt))
+  expands_sum (_ ∷ p) (_ ∷ q) (x, y, a, h, e) (u, v, b, k, f) = (x +ℝ u, y +ℝ v, holds_add a b,
+      expands_sum p q h k, to_≡ (lin (of_≡ e & of_≡ f) (reify atom) unfold follows in tt))
 
-mod _ (curve : Curve) (negative : Bool) {u y : ℝ}
-    (small : In 𝟘 (whole (2 * first curve)) (whole unit *ℝ u)) (moderate : y ≤± whole (2 ^ 130))
-    (on : IsOn curve (signed negative u) y) (positive : 0 < first curve) where
-  opens :
-      (s : ℝ) × In 𝟘 𝟙 s
-      × (whole (2 * first curve) *ℝ s ≡ whole unit *ℝ u)
-      × Expands s (opening curve negative) y
-  opens =
-      let n = 2 * first curve in
-      let (s, inside, is) = share n u (omega only positive) small in
-      let step : Holds (exact n) (rat (1 // unit) *ℝ whole n) =
-        lin tt (reify atom) unfold follows in tt in
-      (s, inside, is,
-        expands_curve 15 inside curve holds_zero (holds_signed negative step) moderate (
-          subst (λ x. IsOn curve x y)
-            (along negative _ s (to_≡ (lin (of_≡ is) (reify atom) unfold follows in tt))) on))
-    where
-      along : (n : Bool) (h s : ℝ) → u ≡ h *ℝ s → signed n u ≡ 𝟘 +ℝ signed n h *ℝ s
-      along false h s e =
-          let it : u ≡ 𝟘 +ℝ h *ℝ s = to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt) in it
-      along true h s e =
-          let it : neg u ≡ 𝟘 +ℝ neg h *ℝ s =
-            to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt) in
-          it
+  pub expands_scaled : {b : Ball} (p : Expansion) {c y : ℝ}
+      → Holds b c
+      → Expands s p y
+      → Expands s (scaled b p) (c *ℝ y)
+  expands_scaled [] {c} _ e = to_≡ (lin (multiple c (of_≡ e)) (reify atom) unfold follows in tt)
+  expands_scaled (_ ∷ p) {c} k (x, z, a, h, e) = (c *ℝ x, c *ℝ z, holds_mul k a,
+      expands_scaled p k h, to_≡ (lin (multiple c (of_≡ e)) (reify atom) unfold follows in tt))
 
-  flat_start : starts_flat curve negative ≡ true → Dull u y
-  unfolding starts_flat
-  flat_start h =
-      let (s, inside, is, expands) = opens in
-      let n = 2 * first curve in
-      let step : Holds (opposite (exact n)) (neg (rat (1 // unit) *ℝ whole n)) =
-        lin tt (reify atom) unfold follows in tt in
-      let gap =
-        expands_sum _ [ exact 0, opposite (exact n) ] (expands_turned negative _ expands)
-          (𝟘, _, holds_zero, expands_constant step, refl) in
-      (negative, flat (lin (of_≡ is & within n _ inside gap h) (reify atom) unfold follows in tt))
-    where
-      within : (n : ℕ) (p : Expansion) {s z : ℝ}
-          → In 𝟘 𝟙 s
-          → Expands s p z
-          → is_flat n p ≡ true
-          → whole unit *ℝ z ≤± whole (2 ^ 56) +ℝ rat (1 // (2 ^ 27)) *ℝ whole n *ℝ s
-      within n [] inside e _ = lin (of_≡ e & inside.0 ✕ counts n) (reify atom) unfold follows in tt
-      within n (b ∷ p) {s} inside (_, _, own, rest, e) h =
-          let later = lifted _ _ ((leb-eq-true_iff (2 ^ 27 * size (hull p)) n).0 (both h).1) in
-          lin
-            (of_≡ e
-              & within_size own
-              & lifted _ _ ((leb-eq-true_iff (size b) (2 ^ 56)).0 (both h).0)
-              & ≤±-mul _ _ _ _ (≤±_self s inside.0) (within_size (holds_hull p inside rest))
-              & later ✕ inside.0
-              & multiple s (of_≡ (real-mul (2 ^ 27) (size (hull p)))))
-            (reify atom) unfold follows in tt
+  pub expands_turned :
+      (n : Bool) (p : Expansion) {y : ℝ} → Expands s p y → Expands s (turned n p) (signed n y)
+  expands_turned false [] e = e
+  expands_turned true [] {y} e =
+      let it : neg y ≡ 𝟘 = to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt) in it
+  expands_turned false (_ ∷ p) (x, z, a, h, e) = (x, z, a, expands_turned false p h, e)
+  expands_turned true (_ ∷ p) {y} (x, z, a, h, e) =
+      let it : neg y ≡ neg x +ℝ s *ℝ neg z =
+        to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt) in
+      (neg x, neg z, holds_opposite a, expands_turned true p h, it)
 
-  level_start : starts_level curve negative ≡ true → (y ≡ 𝟙 → u ≤ℝ 𝟘) → Dull u y
-  unfolding starts_level
-  level_start h alone =
-      let (s, inside, _, expands) = opens in
-      let gap =
-        expands_sum _ [ opposite one ] expands (expands_constant (holds_opposite holds_one)) in
-      let close : y -ℝ 𝟙 ≤± rat (1 // (2 ^ 27)) =
-        lin (within_size (holds_hull _ inside gap) & lifted _ (2 ^ 229) ((leb-eq-true_iff _ _).0 h))
+  holds_share : {b : Ball} {y : ℝ} → In 𝟘 𝟙 s → Holds b y → Holds (from_zero b) (s *ℝ y)
+  unfolding from_zero
+  holds_share {b} {y} inside h =
+      let up = b.plus + b.error - b.minus in
+      let down = b.minus + b.error - b.plus in
+      let between : In (neg (whole down)) (whole up) (whole unit *ℝ y) =
+        lin
+          (h
+            & lifted (b.plus + b.error) (up + b.minus) omega
+            & lifted (b.minus + b.error) (down + b.plus) omega
+            & of_≡ (real-add b.plus b.error)
+            & of_≡ (real-add up b.minus)
+            & of_≡ (real-add b.minus b.error)
+            & of_≡ (real-add down b.plus))
           (reify atom) unfold follows in tt in
-      (false, level close alone)
+      holds_over {b = ball up down (up + down)} 2 _ omega (
+        lin
+          (inside.0 ✕ between.0
+            & inside.0 ✕ between.1
+            & inside.1 ✕ counts up
+            & inside.1 ✕ counts down
+            & of_≡ (real-add up down))
+          (reify atom) unfold follows in tt)
 
-unfoldable pub expands : Unit {0}
-unfolding expansion taylor from_zero add over mul starts_flat starts_level
-expands = tt
+  pub holds_hull : (p : Expansion) {y : ℝ} → In 𝟘 𝟙 s → Expands s p y → Holds (hull p) y
+  holds_hull [] _ e = subst (Holds (exact 0)) (sym e) holds_zero
+  holds_hull (c ∷ p) inside (_, _, a, h, e) =
+      subst (Holds (hull (c ∷ p))) (sym e)
+        (holds_add a (holds_share inside (holds_hull p inside h)))
 
-either_sign : (test : Bool → Bool) → (test false && test true) ≡ true → (s : Bool) → test s ≡ true
-either_sign _ h false = (both h).0
-either_sign _ h true = (both h).1
+  pub expands_quotient :
+      (guess bound first : Ball) (rest : Expansion) (n : ℕ) (p : Expansion) {b w y : ℝ}
+      → In 𝟘 𝟙 s × Expands s (first ∷ rest) b × Holds bound w × (w *ℝ b ≡ 𝟙)
+      → Expands s p y
+      → Expands s (quotient guess bound first rest n p) (y *ℝ w)
+  expands_quotient _ _ _ _ _ [] {w = w} _ e =
+      to_≡ (lin (multiple w (of_≡ e)) (reify atom) unfold follows in tt)
+  expands_quotient _ _ _ _ zero (a ∷ p) (inside, _, k, _) h =
+      expands_constant (holds_mul (holds_hull (a ∷ p) inside h) k)
+  expands_quotient guess bound first rest (suc n) (a ∷ p) {w = w} known (x, z, own, h, e) =
+      let (_, (u, v, leading, later, split), k, inverse) = known in
+      let it = ball (mul a guess).minus (mul a guess).plus 0 in
+      let q = rat (1 // unit) *ℝ center it in
+      let holds : Holds it q = lin tt (reify atom) unfold follows in tt in
+      (neg q +ℝ (x +ℝ q *ℝ u) *ℝ w, (z +ℝ q *ℝ v) *ℝ w,
+        holds_add (holds_opposite holds) (holds_mul (holds_add own (holds_mul holds leading)) k),
+        expands_quotient guess bound first rest n _ known
+          (expands_sum p (scaled it rest) h (expands_scaled rest holds later)),
+        to_≡ (
+          lin (multiple w (of_≡ e) & multiple (q *ℝ w) (of_≡ split) & multiple q (of_≡ inverse))
+            (reify atom) unfold follows in tt))
 
-large_rate : (r : Rate) → ½ ≤ℝ rate r
-large_rate natural = let it : ½ {R = ℝ} ≤ℝ 𝟙 = lin tt (reify atom) unfold follows in tt in it
-large_rate binary = let it : ½ ≤ℝ ln_2 = lin ln_2_near (reify atom) unfold follows in tt in it
-large_rate decimal = let it : ½ ≤ℝ ln_10 = lin ln_10_near (reify atom) unfold follows in tt in it
+pub holds_added : (p : Expansion) {y : ℝ} → Expands 𝟙 p y → Holds (added p) y
+holds_added [] e = subst (Holds (exact 0)) (sym e) holds_zero
+holds_added (c ∷ p) {y} (_, _, a, h, e) =
+    let it : Holds (add c (added p)) y =
+      lin (holds_add a (holds_added p h) & of_≡ e) (reify atom) unfold follows in tt in
+    it
 
-even : (f : ℝ → ℝ) → ((x : ℝ) → f (neg x) ≡ f x) → (s : Bool) (u : ℝ) → f (signed s u) ≡ f u
-even _ _ false _ = refl
-even _ h true u = h u
+-- ---- Power series
 
-pub size_within : (s : Bool) (u m : ℝ) → signed s u ≤± m → u ≤± m
-size_within false _ _ h = h
-size_within true u m h = let h : neg u ≤± m = h in lin h (reify atom) unfold follows in tt
+-- It multiplies by each coefficient, which is 0, 1 or -1.
+abbrev pub Picks : (ℕ → Ball → Ball) → (ℕ → ℚ) → Type 1
+Picks pick c = (k : ℕ) (b : Ball) (x : ℝ) → Holds b x → Holds (pick k b) (rat (c k) *ℝ x)
 
-pub near_zero : (curve : Curve) (s : Bool) {u y : ℝ}
-    → In 𝟘 (whole (2 * first curve)) (whole unit *ℝ u)
-    → y ≤± whole (2 ^ 130)
-    → IsOn curve (signed s u) y
-    → IsInReach curve (signed s u)
-    → Dull u y
-near_zero (of_power r) s {u} small moderate on _ =
-    level_start (of_power r) s small moderate on omega
-      (either_sign (starts_level (of_power r)) (starts r) s)
-      λ e.
-        let none_left = exp_injective _ _ (on ∙ e ∙ sym exp-zero) in
-        (size_within s u 𝟘 (
-          ≤±_cancel (rate r) _ _ (λ it. lin (it & large_rate r) (reify atom) unfold follows in tt)
-            (lin (of_≡ none_left) (reify atom) unfold follows in tt))).1
+abbrev terms : (ℕ → Ball → Ball) → (h : Ball) (count k : ℕ) (term : Ball) → Expansion
+terms _ _ zero _ _ = []
+terms pick h (suc n) k term = pick k term ∷ terms pick h n (suc k) (over (mul term h) (suc k))
+
+abbrev last_term : (size k : ℕ) → ℕ
+last_term _ zero = unit
+last_term m (suc k) = suc (last_term m k * m / (unit * suc k))
+
+abbrev of_count : (ℕ → Ball → Ball) → (count : ℕ) (factor h : Ball) → Expansion
+of_count pick n factor h =
+    sum [ mul factor (ball 0 0 (2 * last_term (size h) n)) ] (terms pick h n 0 factor)
+
+-- The factor times the series of h * s. A large h gets more terms, until they fall.
+unfoldable pub taylor : (ℕ → Ball → Ball) → (degree : ℕ) (factor h : Ball) → Expansion
+taylor pick degree factor h = of_count pick (suc degree + 5 * (size h / unit)) factor h
+
+pub shared : (n : ℕ) → whole {R = ℝ} (suc n) *ℝ rat (1 // suc n) ≡ 𝟙
+shared n = to_≡ (
+    lin (of_≡ (sym (rat-mul _ _) ∙ ap rat (//-mul 1 (suc n) omega))) (reify atom)
+      unfold follows in tt)
+
+expands_terms : {pick : ℕ → Ball → Ball} {c : ℕ → ℚ} {by : Ball} {h : ℝ} (factor s : ℝ)
+    → Picks pick c
+    → Holds by h
+    → (n k : ℕ) (term : Ball) (power x : ℝ) → Holds term x
+    → power *ℝ x ≡ factor *ℝ divided k (h *ℝ s)
+    → (y : ℝ) × Expands s (terms pick by n k term) y
+      × (factor *ℝ partial c (k + n) (h *ℝ s) ≡ factor *ℝ partial c k (h *ℝ s) +ℝ power *ℝ y)
+expands_terms {c = c} {h = h} factor s _ _ zero k _ _ _ _ _ =
+    let same = ap (λ j. partial c j (h *ℝ s)) {x = k + 0} {y = k} omega in
+    (𝟘, refl, to_≡ (lin (multiple factor (of_≡ same)) (reify atom) unfold follows in tt))
+expands_terms {c = c} {by} {h} factor s picks step (suc n) k term power x holds is =
+    let share = rat (1 // suc k) in
+    let whole_share = of_≡ (shared k) in
+    let next : Holds (over (mul term by) (suc k)) (share *ℝ x *ℝ h) = holds_over (suc k) _ omega (
+      lin (holds_mul holds step & multiple (x *ℝ h) whole_share) (reify atom)
+        unfold follows in tt) in
+    let (z, rest, e) = expands_terms factor s picks step n (suc k) _ (power *ℝ s) _ next (
+      to_≡ (
+        lin
+          (multiple (share *ℝ h *ℝ s) (of_≡ is)
+            & multiple (factor *ℝ share) (of_≡ (divided-suc k (h *ℝ s)))
+            & multiple (factor *ℝ divided (suc k) (h *ℝ s)) whole_share)
+          (reify atom) unfold follows in tt)) in
+    let same = ap (λ j. partial c j (h *ℝ s)) {x = k + suc n} {y = suc k + n} omega in
+    (rat (c k) *ℝ x +ℝ s *ℝ z, (_, z, picks k term x holds, rest, refl),
+      to_≡ (
+        lin
+          (of_≡ e
+            & multiple factor (of_≡ same)
+            & multiple factor (of_≡ (partial-suc c k (h *ℝ s)))
+            & multiple (rat (c k)) (of_≡ is))
+          (reify atom) unfold follows in tt))
+
+below_last_term : (m k : ℕ)
+    → whole unit *ℝ divided k (rat {R = ℝ} (1 // unit) *ℝ whole m) ≤ℝ whole (last_term m k)
+below_last_term m zero =
+    lin (of_≡ (divided-zero (rat (1 // unit) *ℝ whole m))) (reify atom) unfold follows in tt
+below_last_term m (suc k) =
+    go (last_term m k) (suc k) _ _ omega (below_last_term m k) (divided-suc k _)
   where
-    starts : (r : Rate) → (starts_level (of_power r) false && starts_level (of_power r) true) ≡ true
-    starts natural = unfold expands in refl
-    starts binary = unfold expands in refl
-    starts decimal = unfold expands in refl
-near_zero of_cosh s {u} small moderate on _ =
-    level_start of_cosh s small moderate on omega
-      (either_sign (starts_level of_cosh) (unfold expands in refl) s)
-      λ e.
-        let is = multiple (cosh u +ℝ 𝟙) (of_≡ (sym (even cosh cosh-neg s u) ∙ on ∙ e)) in
-        let above = sinh_lower u (lin small (reify atom) unfold follows in tt) in
-        Order.≤_of_squares ℝ_algebra u 𝟘 (≤_refl 𝟘) (
-          lin (is & of_≡ (exp-neg u) & above ✕ above & above ✕ small.0) (reify atom)
-            unfold follows in tt)
-near_zero of_cos s {u} small moderate on _ =
-    level_start of_cos s small moderate on omega
-      (either_sign (starts_level of_cos) (unfold expands in refl) s)
-      λ e.
-        let range : In 𝟘 (whole (2 ^ 242)) (whole unit *ℝ u) = small in
-        let range : In 𝟘 𝟙 u = lin range (reify atom) unfold follows in tt in
-        Order.≤_of_squares ℝ_algebra u 𝟘 (≤_refl 𝟘) (
-          lin
-            (of_≡ (sym (even cos cos-neg s u) ∙ on ∙ e)
-              & cos_upper u range.0
-              & square u ✕ range.1
-              & square u ✕ range.0 ✕ range.1)
-            (reify atom) unfold follows in tt)
-near_zero of_exp_m1 s small moderate on _ =
-    flat_start of_exp_m1 s small moderate on omega
-      (either_sign (starts_flat of_exp_m1) (unfold expands in refl) s)
-near_zero of_sinh s small moderate on _ =
-    flat_start of_sinh s small moderate on omega
-      (either_sign (starts_flat of_sinh) (unfold expands in refl) s)
-near_zero of_tanh s small moderate on _ =
-    flat_start of_tanh s small moderate on omega
-      (either_sign (starts_flat of_tanh) (unfold expands in refl) s)
-near_zero of_sin s small moderate on _ =
-    flat_start of_sin s small moderate on omega
-      (either_sign (starts_flat of_sin) (unfold expands in refl) s)
-near_zero of_tan s small moderate on _ =
-    flat_start of_tan s small moderate on omega
-      (either_sign (starts_flat of_tan) (unfold expands in refl) s)
-near_zero of_cube _ _ _ _ reach = absurd reach
+    go : (t n : ℕ) (x y : ℝ)
+        → 0 < n
+        → whole unit *ℝ x ≤ℝ whole t
+        → whole n *ℝ y ≡ rat (1 // unit) *ℝ whole m *ℝ x
+        → whole unit *ℝ y ≤ℝ whole (suc (t * m / (unit * n)))
+    go t n x y positive h e = mul_cancel (whole n) _ _ (whole-pos ℝ n positive) (
+        (floored (t * m) (unit * n) (omega only positive)
+          & multiple (whole n) (of_≡ (whole-suc (t * m / (unit * n)))))
+        ▸ simp embedding λ it. lin (it & h ✕ counts m & of_≡ e) (reify atom) unfold follows in tt)
 
--- ---- Far from 0
-
-falls : (n : ℕ) (x z : ℝ)
-    → rat (6932 // 10000) *ℝ whole n ≤ℝ neg x
-    → exp x ≡ z
-    → In 𝟘 𝟙 (z *ℝ whole (2 ^ n)) × ¬ (z ≡ 𝟘)
-falls n x z large e =
-    let inverse = of_≡ (exp-neg x) & multiple (exp (neg x)) (of_≡ e) in
-    let sign = subst (λ it. 𝟘 ≤ℝ it) e (exp_nonneg x) in
-    (lin (inverse & exp_above n (neg x) large ✕ sign & sign ✕ counts (2 ^ n)) (reify atom)
-        unfold follows in tt,
-      λ it. lin (inverse & multiple (exp (neg x)) (of_≡ it)) (reify atom) unfold follows in tt)
-
-far_power : (c u y : ℝ) (s : Bool) (m : ℕ)
-    → whole m -ℝ rat (1 // 16) ≤ℝ u
-    → (𝟘 ≤ℝ c) × (rat (6932 // 10000) *ℝ whole (cond s 151 130) ≤ℝ (whole m -ℝ rat (1 // 16)) *ℝ c)
-    → exp (signed s u *ℝ c) ≡ y
-    → Dull u y
-far_power c u y false m large (sign, enough) e = (false,
-    huge (
-      subst (λ it. whole (2 ^ 130) ≤ℝ it) e
-        (exp_above 130 (u *ℝ c) (lin (large ✕ sign & enough) (reify atom) unfold follows in tt))))
-far_power c u y true m large (sign, enough) e =
-    let (small, apart) =
-      falls 151 (neg u *ℝ c) y (lin (large ✕ sign & enough) (reify atom) unfold follows in tt) e in
-    let small : y ≤± rat (1 // (2 ^ 151)) = lin small (reify atom) unfold follows in tt in
-    (false, tiny small apart)
-
-odd_dull : (u y z : ℝ) (s : Bool) → signed s z ≡ y → IsDull u z → Dull u y
-odd_dull u _ _ false e h = (false, subst (IsDull u) e h)
-odd_dull u y z true e h =
-    let e : neg z ≡ y = e in
-    (true, subst (IsDull u) {y = neg y} (to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt)) h)
-
-odd : (f : ℝ → ℝ)
-    → ((x : ℝ) → f (neg x) ≡ neg (f x))
-    → (s : Bool) (u : ℝ) → f (signed s u) ≡ signed s (f u)
-odd _ _ false _ = refl
-odd _ h true u = h u
-
-abbrev IsPast : ℕ → ℝ → Type 0
-IsPast n u = whole n -ℝ rat (1 // 16) ≤ℝ u
-
-beyond_reach : (s : Bool) (u : ℝ) → IsPast 7 u → ¬ (signed s u ≤± rat (13 // 2))
-beyond_reach s u large reach =
-    lin (large & size_within s u _ reach) (reify atom) unfold follows in tt
-
-far_sinh : (u : ℝ) → IsPast 92 u → (whole (2 ^ 130) ≤ℝ sinh u) × (whole (2 ^ 130) ≤ℝ cosh u)
-far_sinh u large =
-    lin
-      (exp_above 132 u (lin large (reify atom) unfold follows in tt)
-        & exp_nonneg (neg u)
-        & exp-≤-one (neg u) (lin large (reify atom) unfold follows in tt))
-      (reify atom) unfold follows in tt
-
-far_tanh : (u : ℝ) → IsPast 10 u → IsDull u (tanh u)
-far_tanh u large = go (tanh u) (tanh-mul-cosh u)
-  where
-    go : (t : ℝ) → t *ℝ cosh u ≡ sinh u → IsDull u t
-    go t e =
-        let d = exp (neg u) in
-        let (small, apart) =
-          falls 28 (neg u +ℝ neg u) (d *ℝ d) (lin large (reify atom) unfold follows in tt)
-            (exp-add _ _) in
-        let is = multiple d (of_≡ e) & multiple (t -ℝ 𝟙) (of_≡ (exp-neg u)) in
-        level
-          (≤±_cancel (𝟙 +ℝ d *ℝ d) _ _ (λ it. lin (it & small) (reify atom) unfold follows in tt)
-            (lin (is & small) (reify atom) unfold follows in tt))
-          λ it. absurd (apart (to_≡
-              (lin (is & multiple (𝟙 +ℝ d *ℝ d) (of_≡ it)) (reify atom) unfold follows in tt)))
-
-far_exp_m1 : (s : Bool) (u y : ℝ) → IsPast (cond s 19 91) u → exp (signed s u) -ℝ 𝟙 ≡ y → Dull u y
-far_exp_m1 false u y large e =
-    let e : exp u -ℝ 𝟙 ≡ y = e in
-    let it : whole (2 ^ 130) ≤ℝ y =
-      lin (of_≡ e & exp_above 131 u (lin large (reify atom) unfold follows in tt)) (reify atom)
+pub expands_taylor :
+    {pick : ℕ → Ball → Ball} {c : ℕ → ℚ} (f : ℝ → ℝ) (degree : ℕ) {a b : Ball} {factor h s : ℝ}
+    → Picks pick c
+    → ((n : ℕ) (x m : ℝ) → x ≤± m → Past m n → f x -ℝ partial c n x ≤± whole 2 *ℝ divided n m)
+    → Holds a factor
+    → Holds b h
+    → In 𝟘 𝟙 s
+    → Expands s (taylor pick degree a b) (factor *ℝ f (h *ℝ s))
+unfolding taylor
+expands_taylor {pick} {c} f degree {a} {b} {factor} {h} {s} picks remains own step inside =
+    let most = size b in
+    let n = suc degree + 5 * (most / unit) in
+    let m = rat (1 // unit) *ℝ whole most in
+    let wide : h ≤± m = lin (within_size step) (reify atom) unfold follows in tt in
+    let past : Past m n =
+      lin
+        (lifted (2 * most) (unit * suc n) omega
+          & of_≡ (real-mul 2 most)
+          & of_≡ (real-mul unit (suc n)))
+        (reify atom) unfold follows in tt in
+    let near =
+      remains n (h *ℝ s) m
+        (lin (≤±-mul h m s 𝟙 wide (lin inside (reify atom) unfold follows in tt)) (reify atom)
+          unfold follows in tt)
+        past in
+    let rest : Holds (ball 0 0 (2 * last_term most n)) (f (h *ℝ s) -ℝ partial c n (h *ℝ s)) =
+      lin (near & below_last_term most n & of_≡ (whole-mul 2 (last_term most n))) (reify atom)
         unfold follows in tt in
-    (false, huge it)
-far_exp_m1 true u y large e =
-    let e : exp (neg u) -ℝ 𝟙 ≡ y = e in
-    let (small, apart) = falls 27 (neg u) _ (lin large (reify atom) unfold follows in tt) refl in
-    let it : IsDull u (neg y) =
-      level (lin (small & of_≡ e) (reify atom) unfold follows in tt)
-        λ it. absurd (apart (to_≡ (lin (of_≡ e & of_≡ it) (reify atom) unfold follows in tt))) in
-    (true, it)
-
-pub far_out : (curve : Curve) (s : Bool) {u y : ℝ}
-    → whole (last curve s) -ℝ rat (1 // 16) ≤ℝ u
-    → IsOn curve (signed s u) y
-    → IsInReach curve (signed s u)
-    → Dull u y
-far_out (of_power natural) false {u} {y} large on _ =
-    far_power 𝟙 u y false 91 large (lin tt (reify atom) unfold follows in tt) on
-far_out (of_power natural) true {u} {y} large on _ =
-    far_power 𝟙 u y true 105 large (lin tt (reify atom) unfold follows in tt) on
-far_out (of_power binary) false {u} {y} large on _ =
-    far_power ln_2 u y false 131 large (lin ln_2_near (reify atom) unfold follows in tt) on
-far_out (of_power binary) true {u} {y} large on _ =
-    far_power ln_2 u y true 152 large (lin ln_2_near (reify atom) unfold follows in tt) on
-far_out (of_power decimal) false {u} {y} large on _ =
-    far_power ln_10 u y false 40 large (lin ln_10_near (reify atom) unfold follows in tt) on
-far_out (of_power decimal) true {u} {y} large on _ =
-    far_power ln_10 u y true 46 large (lin ln_10_near (reify atom) unfold follows in tt) on
-far_out of_exp_m1 s {u} {y} large on _ = far_exp_m1 s u y large on
-far_out of_sinh s {u} {y} large on _ =
-    odd_dull u y _ s (sym (odd sinh sinh-neg s u) ∙ on) (huge (far_sinh u large).0)
-far_out of_cosh s {u} {y} large on _ =
-    odd_dull u y (cosh u) false (sym (even cosh cosh-neg s u) ∙ on) (huge (far_sinh u large).1)
-far_out of_tanh s {u} {y} large on _ =
-    odd_dull u y _ s (sym (odd tanh tanh-neg s u) ∙ tanh_unique _ y on) (far_tanh u large)
-far_out of_sin s {u} large _ reach = absurd (beyond_reach s u large reach)
-far_out of_cos s {u} large _ reach = absurd (beyond_reach s u large reach)
-far_out of_tan s {u} large _ reach = absurd (beyond_reach s u large reach)
-far_out of_cube _ _ _ reach = absurd reach
-
-pub ends : (curve : Curve) (s : Bool) → (2 ^ 24 ≤ first curve) × (last curve s ≤ 256)
-ends (of_power natural) false = omega
-ends (of_power natural) true = omega
-ends (of_power binary) false = omega
-ends (of_power binary) true = omega
-ends (of_power decimal) false = omega
-ends (of_power decimal) true = omega
-ends of_exp_m1 false = omega
-ends of_exp_m1 true = omega
-ends of_sinh _ = omega
-ends of_cosh _ = omega
-ends of_tanh _ = omega
-ends of_sin _ = omega
-ends of_cos _ = omega
-ends of_tan _ = omega
-ends of_cube _ = omega
+    let (y, first, e) = expands_terms factor s picks step n 0 a 𝟙 factor own (
+      to_≡
+        (lin (multiple factor (of_≡ (divided-zero (h *ℝ s)))) (reify atom) unfold follows in tt)) in
+    let same = ap (λ j. partial c j (h *ℝ s)) {x = 0 + n} {y = n} omega in
+    same_value
+      (expands_sum [ _ ] (terms pick b n 0 a) (expands_constant (holds_mul own rest)) first)
+      (to_≡ (
+        lin
+          (of_≡ e & multiple factor (of_≡ same) & multiple factor (of_≡ (partial-zero c (h *ℝ s))))
+          (reify atom) unfold follows in tt))

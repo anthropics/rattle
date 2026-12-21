@@ -1,12 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Mid, the middle of the VIA chain (Defs ← Mid ← Top): `g`'s body names `double`, but
--- admitting `g` reads only double's type. It is Top, which never names double, that unfolds g
--- and through it double. (`suc` is imported so that g's body can be edited to `suc one`, another
--- term of the same value, without touching the import line.)
-from incr.Base use ℕ, suc, one
-from incr.Defs use double
+-- Module Named: applies `Defs.idAt` with its implicit argument BY NAME. Renaming idAt's binder
+-- `x` (an α-change inside Defs as far as the kernel is concerned) must re-elaborate `v`, which
+-- would no longer scope-check.
+from incr.Base use ℕ, two
+from incr.Defs use idAt
 
-abbrev pub g : ℕ
-g = double one
+abbrev v : ℕ
+v = idAt {x = two} (λ i. two)

@@ -1,110 +1,230 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What call leaves: its arguments read as they did, its row, and the registers of its results.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.ids.types use Run
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use Func, Inst, Operand
-from Rattle.simplify.specs.Renaming use ReadsRenamed, name_of
-from Rattle.simplify.specs.Walk.Between use At, LineIs, Point, Ready, Setting, Whole, block_at
-from Rattle.simplify.specs.Walk.Told use Fixed, WalkOk, out_of, roles_of, table_of, values_of
-from Rattle.simplify.specs.Walk.Values use InTable, Resolved, home_at
-from Rattle.simplify.types use walk-state-Walk as Walk
-from native.List use get_or, length
-from std.List use List
+-- A test in the form that walk/deciding/conditions.rt keeps: the test, and whether it reads the
+-- other way.
+pub mod Spans
+pub mod Cheaper
+pub mod Parts
+pub mod FlagArms
+pub mod Tags
+pub mod Keys
+pub mod Multiples
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Meaning use Regs, operand, test
+from Rattle.mid.types use Cond, Func, Operand, Test-Type as Test
+from Rattle.simplify.specs.Walk.Known use k_of
+from Rattle.simplify.specs.Walk.Table use Grows, Tabled
+from Rattle.simplify.specs.Walk.Told use
+    Fixed, Has, Held, Knows, Live, Logged, Narrowing, Stepped, ToldAt, WalkOk, out_of, roles_of,
+    table_of, values_of, widen
+from Rattle.simplify.specs.Walk.Values use InTable, KnownIs, Same, log_at
+from Rattle.simplify.types use
+    values-known-Known as Known, walk-deciding-conditions-Simple as Simple, walk-state-Walk as Walk,
+    walk-tables-value_table-Key as Key, walk-tables-values-Values as Values
+from Rattle.simplify_theory.specs.Uses use All, of_test, test_shape
+from Rattle.walk_rules.specs.Lemmas.Arms.Choice use Select, Set
+from Rattle.walk_rules.specs.Lemmas.Gives use Equal
+from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Fits
+from Rattle.walk_theory.specs.Facts use Fact, Names
+from Rattle.walk_theory.specs.Leaves use TestsAs, Under
+from Rattle.wide_run.specs.Run use Mem
+from RattleLemmas.Tests use differ
+from std.Bool use Bool, cond, false
+from std.List use List, [], map, ◌++◌
 from std.Logic use ◌⊎◌
+from std.Option use Option
 from std.Path use ◌≡◌
 
-abbrev pub operand_at : Func → ℕ → Operand
-operand_at f i = get_or f.operands i (Operand.Imm 0)
+-- what the test says
+abbrev pub reading : Regs → Simple → Bool
+reading ρ s = differ s.flipped (test ρ s.test)
 
--- the function with another table of operands
-abbrev pub with_operands : Func → List Operand → Func
-with_operands f l = record {
-  blocks = f.blocks;
-  nblocks = f.nblocks;
-  insts = f.insts;
-  ninsts = f.ninsts;
-  operands = l;
-  noperands = f.noperands;
-  results = f.results;
-  nresults = f.nresults;
-  cases = f.cases;
-  ncases = f.ncases;
-  classes = f.classes;
-  nregs = f.nregs;
-  params = f.params;
-  area = f.area;
-  full = f.full;
-}
+-- only a float test is read the other way
+abbrev pub Plain : Simple → Type 0
+Plain s = elim s.test [
+  | Test.Int cond w lhs rhs ↦ s.flipped ≡ false
+  | Test.Float cond f lhs rhs ↦ Unit {0}
+]
 
--- the first n rows of the run stand resolved
-pub record ResolvedUpTo (w w' : Walk) (run : Run) (n : ℕ) : Type 0 where
-  pub fixed : Fixed w w'
-  pub values : values_of w' ≡ values_of w
-  pub table : table_of w' ≡ table_of w
-  pub roles : roles_of w' ≡ roles_of w
-  pub rest : out_of w' ≡ with_operands (out_of w) (out_of w').operands
-  pub count : length (out_of w').operands ≡ length (out_of w).operands
-  pub rows : (i : ℕ)
-      → i < n
-      → Resolved
-          (operand_at (out_of w') (run.first + i))
-          (values_of w)
-          (operand_at (out_of w) (run.first + i))
-  pub others : (i : ℕ)
-      → ((i < run.first) ⊎ (run.first + n ≤ i))
-      → operand_at (out_of w') i ≡ operand_at (out_of w) i
+-- the conditions of the tests that are recorded
+abbrev pub Canon : Test → Type 0
+Canon (Test.Int Cond.Eq w a b) = Unit {0}
+Canon (Test.Int Cond.Ult w a b) = Unit {0}
+Canon (Test.Int Cond.Slt w a b) = Unit {0}
+Canon (Test.Int Cond.Ne w a b) = ⊥
+Canon (Test.Int Cond.Ule w a b) = ⊥
+Canon (Test.Int Cond.Ugt w a b) = ⊥
+Canon (Test.Int Cond.Uge w a b) = ⊥
+Canon (Test.Int Cond.Sle w a b) = ⊥
+Canon (Test.Int Cond.Sgt w a b) = ⊥
+Canon (Test.Int Cond.Sge w a b) = ⊥
+Canon (Test.Float c f a b) = Unit {0}
 
--- the rows of a run index the registers of the tables
-abbrev pub OperandsIn : Func → Run → Type 0
-OperandsIn f run = (i : ℕ) → i < run.len → InTable (operand_at f (run.first + i))
+-- a test's operands index the tables
+abbrev pub InTest : Test → Type 0
+InTest t = All InTable (of_test t [])
 
--- the walk before with_reads_renamed pushed the arguments: all but the output stand
-pub record OutOnly (w w' : Walk) : Type 0 where
-  pub fixed : Fixed w w'
-  pub values : values_of w' ≡ values_of w
-  pub table : table_of w' ≡ table_of w
-  pub roles : roles_of w' ≡ roles_of w
+-- a test's operands are registers of the function, or numbers
+abbrev pub LiveTest : Func → Test → Type 0
+LiveTest f t = All (Live f) (of_test t [])
 
--- the call arm of rewrite: its point stands before the arguments were pushed, whose rows
--- resolve_all then rewrites
-abbrev pub CallRewrites : Walk → Walk → Inst → Type 0
-CallRewrites w w' read =
-    (S : Setting) (i k : ℕ) (g : Point) (x : Inst) (wb : Walk)
-    → Ready S
-    → i < S.a.graph.norder
-    → WalkOk wb
-    → At S i k wb g
-    → LineIs S (block_at S i) k x
-    → ReadsRenamed (name_of (values_of wb).names) S.f (out_of wb) (out_of w) x read
-    → OutOnly wb w
-    → Whole w'
-    → (g' : Point) × At S i (k + 1) w' g'
+abbrev pub TestHas : (ℕ → Bool) → Test → Type 0
+TestHas sc t = All (Has sc) (of_test t [])
 
--- the results' registers index the tables
-abbrev pub ResultsLow : Func → Run → Type 0
-ResultsLow f run =
-    (i : ℕ) → i < run.len → (get_or f.results (run.first + i) (record { id = 0 })).id < REGS
+abbrev pub TestHolding : Test → List Fact → (ℕ → Bool) → Type 0
+TestHolding t fs sc = TestHas sc t
 
-abbrev pub result_at : Func → Run → ℕ → ℕ
-result_at f run j = (get_or f.results (run.first + j) (record { id = 0 })).id
+-- the test s is the test t, under the facts that the tables tell
+pub record Simplified (out : Func) (v : Values) (t : Test) (s : Simple) : Type 0 where
+  pub indexes : LiveTest out s.test
+  pub plain : Plain s
+  pub same : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → TestHas sc t
+      → TestHas sc s.test × TestsAs fs t s.test s.flipped
 
--- the loop of call: the first k results have their home in this block, and no other table changed
-pub record HomesTo (w w' : Walk) (run : Run) (k : ℕ) : Type 0 where
-  pub fixed : Fixed w w'
-  pub out : out_of w' ≡ out_of w
-  pub table : table_of w' ≡ table_of w
-  pub roles : roles_of w' ≡ roles_of w
-  pub known : (values_of w').known ≡ (values_of w).known
-  pub writer : (values_of w').writer ≡ (values_of w).writer
-  pub names : (values_of w').names ≡ (values_of w).names
-  pub nlog : (values_of w').nlog ≡ (values_of w).nlog
-  pub log : (values_of w').log ≡ (values_of w).log
-  pub depths : (values_of w').log_at_depth ≡ (values_of w).log_at_depth
-  pub homes : (x : ℕ)
-      → (home_at (values_of w') x ≡ home_at (values_of w) x)
-        ⊎ ((j : ℕ) × (j < k) × (result_at w.f.now run j ≡ x) × (home_at (values_of w') x ≡ w.block))
-  pub set : (j : ℕ) → j < k → home_at (values_of w') (result_at w.f.now run j) ≡ w.block
-  pub count : length (values_of w').home ≡ length (values_of w).home
+-- the same test, which may no longer be plain
+pub record Stated (out : Func) (v : Values) (t : Test) (s : Simple) : Type 0 where
+  pub indexes : LiveTest out s.test
+  pub same : (fs : List Fact) (sc : ℕ → Bool)
+      → Knows fs sc out v
+      → TestHas sc t
+      → TestHas sc s.test × TestsAs fs t s.test s.flipped
+
+-- a where its low half is below n, and else n
+abbrev pub at_most : Operand → ℕ → Regs → ℕ
+at_most a n ρ = cond (test ρ (Test.Int Cond.Ult Width.W32 a (Operand.Imm n))) (operand ρ a) n
+
+-- r says what s says, and reads no register that s does not
+abbrev pub Alike : Simple → Simple → Type 0
+Alike s r =
+    ((sc : ℕ → Bool)
+      → TestHas sc s.test
+      → ((ρ : Regs) → reading ρ r ≡ reading ρ s) × TestHas sc r.test)
+    × ((f : Func) → LiveTest f s.test → LiveTest f r.test)
+
+-- the operand is known to fit the width
+abbrev pub Within : Width → Values → Operand → Type 0
+Within w v o = (k : Known) × KnownIs k v o × Fits (width w) (k_of k)
+
+-- an equality of the two operands, each within the width of the test
+abbrev pub PicksEqual : Values → Test → Operand → Operand → Type 0
+PicksEqual v (Test.Int Cond.Eq w x y) a b =
+    (((a ≡ x) × (b ≡ y)) ⊎ ((a ≡ y) × (b ≡ x))) × Within w v a × Within w v b
+PicksEqual v (Test.Int Cond.Ne w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Ult w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Ule w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Ugt w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Uge w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Slt w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Sle w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Sgt w x y) a b = ⊥
+PicksEqual v (Test.Int Cond.Sge w x y) a b = ⊥
+PicksEqual v (Test.Float c f x y) a b = ⊥
+
+-- the test asks if the arms differ, or if one is below the other, which it is never above
+abbrev pub PicksOrdered : Values → Test → Operand → Operand → Type 0
+PicksOrdered v t a b =
+    (w : Width) × (x : Operand) × (y : Operand) × (k : Known) × (l : Known) × (((t ≡ Test.Int
+            Cond.Ult w x y)
+        × (k.hi ≤ l.lo))
+      ⊎ (t ≡ Test.Int Cond.Ne w x y))
+    × (((a ≡ x) × (b ≡ y)) ⊎ ((a ≡ y) × (b ≡ x)))
+    × KnownIs k v x
+    × KnownIs l v y
+    × Fits (width w) (k_of k)
+    × Fits (width w) (k_of l)
+
+-- the premise of select
+abbrev pub Selecting : Test → Operand → Operand → List Fact → (ℕ → Bool) → Type 0
+Selecting t a b fs sc = TestHas sc t × Has sc a × Has sc b
+
+-- the flag of u is what the select gives
+abbrev pub PastEqual : Func → Values → Test → Operand → Operand → Option Test → Type 0
+PastEqual out v t a b Option.none = Unit {0}
+PastEqual out v t a b (Option.some u) =
+    LiveTest out u
+    × ((fs : List Fact) (sc : ℕ → Bool)
+        → Knows fs sc out v
+        → Selecting t a b fs sc
+        → TestHas sc u × Equal fs (Set u) (Select t a b))
+
+-- narrow_by: the values alone change, and they say what the outcome teaches
+abbrev pub Learns : Walk → Walk → Test → Bool → Type 0
+Learns w w' t outcome =
+    Fixed w w'
+    × (out_of w' ≡ out_of w)
+    × (roles_of w' ≡ roles_of w)
+    × (table_of w' ≡ table_of w)
+    × ((values_of w).nlog ≤ (values_of w').nlog)
+    × ((fs : List Fact) (sc : ℕ → Bool)
+        → ToldAt fs sc w
+        → TestHas sc t
+        → Narrowing fs sc w w' t outcome)
+    × Logged w w'
+
+-- narrow_term: after whatever a test of the operand taught, the tables still say what it teaches
+abbrev pub Follows : Walk → Walk → Operand → Type 0
+Follows w w' o =
+    (w₀ : Walk) (t : Test) (outcome : Bool)
+    → ((sc : ℕ → Bool) → TestHas sc t → Has sc o)
+    → Learns w₀ w t outcome
+    → Learns w₀ w' t outcome
+
+-- narrow_span: the same, after what this test taught
+abbrev pub LearnsMore : Walk → Walk → Test → Bool → Type 0
+LearnsMore w w' t outcome = (w₀ : Walk) → Learns w₀ w t outcome → Learns w₀ w' t outcome
+
+-- assume: what narrow_by does, and one row more in this block if the table has room
+abbrev pub Assumes : Walk → Walk → Test → Bool → Type 0
+Assumes w w' t outcome =
+    Fixed w w'
+    × (out_of w' ≡ out_of w)
+    × (roles_of w' ≡ roles_of w)
+    × ((values_of w).nlog ≤ (values_of w').nlog)
+    × Tabled (table_of w')
+    × ((key : Key) × (value : Operand) × Grows (table_of w) (table_of w') key value w.block)
+    × ((fs : List Fact) (sc : ℕ → Bool)
+        → ToldAt fs sc w
+        → TestHas sc t
+        → Narrowing fs sc w w' t outcome)
+    × Same (values_of w) (values_of w')
+    × ((i : ℕ) → i < (values_of w).nlog → log_at (values_of w') i ≡ log_at (values_of w) i)
+
+-- A test whose number is held where it must be. The lines run, and under their facts the two read
+-- the same.
+pub record HeldTest (w w' : Walk) (t t' : Test) : Type 0 where
+  pub ok : WalkOk w'
+  pub stepped : Stepped w w'
+  pub indexes : LiveTest (out_of w') t'
+  pub alike : test_shape t ≡ test_shape t'
+  pub held : (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
+      → ToldAt fs sc w
+      → TestHas sc t
+      → Held fs sc w w'
+  pub has :
+      (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
+      (pre : TestHas sc t)
+      → TestHas (widen sc (held whole fs sc told pre).lines) t'
+  pub reads :
+      (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
+      (pre : TestHas sc t)
+      → TestsAs ((held whole fs sc told pre).facts ++ fs) t t' false
+  pub same :
+      (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
+      (pre : TestHas sc t) (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+      → Under ((held whole fs sc told pre).facts ++ fs) area ρ ρ' ε m
+      → map (operand ρ') (of_test t []) ≡ map (operand ρ') (of_test t' [])
+
+-- Lines at the end of a block, under whose facts the second test reads as the first.
+pub record KeptTest (w w' : Walk) (t t' : Test) : Type 0 where
+  pub ok : WalkOk w'
+  pub stepped : Stepped w w'
+  pub indexes : LiveTest (out_of w') t'
+  pub held : (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
+      → ToldAt fs sc w
+      → TestHas sc t
+      → (G : Held fs sc w w') × TestHas (widen sc G.lines) t' × TestsAs (G.facts ++ fs) t t' false

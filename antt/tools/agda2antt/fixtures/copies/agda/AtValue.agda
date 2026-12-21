@@ -1,23 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A module applied at a record-constructor value, with a type that projects from it: Agda shows
--- the copy's types with the projection computed.
-module AtValue where
+-- The fixture's own naturals, booleans and equality: no builtin is used, so that the emitted
+-- text does not depend on where Agda keeps its primitive modules.
+module Base where
 
-open import Base
+data ℕ : Set where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-record Pr : Set where
-  constructor mkPr
-  field
-    p1 : ℕ
-    p2 : ℕ
+data Bool : Set where
+  false : Bool
+  true  : Bool
 
-module M (p : Pr) where
-  data D : Set where
-    d : Pr.p1 p ≡ zero → D
-
-open M (mkPr zero (suc zero))
-
-dd : D
-dd = d refl
+data _≡_ {A : Set} (x : A) : A → Set where
+  refl : x ≡ x

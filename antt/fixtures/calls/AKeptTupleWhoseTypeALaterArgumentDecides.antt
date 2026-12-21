@@ -1,7 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The tuple is kept. Its type `TT c` is stuck on the `{c}` that the call leaves out, which a LATER argument of the call, `pin zero`, decides.
+-- A blank bound by a `let` outside the call stands as a FIELD of the call's constructor, `c k (sel m a) z0`, and
+-- text after the call decides it. Guards against a refusal with NotStructural.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -9,21 +10,34 @@ data ℕ : Type 0 where
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-dd : ℕ → ℕ
-dd n = n
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev idw : ℕ → ℕ → ℕ
-idw zero x = x
-idw (suc b) x = x
+abbrev F : ℕ → Type 0
+F zero = ℕ → ℕ
+F (suc n) = ℕ
 
-data Pin : ℕ → Type 0 where
-  pin : (c : ℕ) → Pin c
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev TT : ℕ → Type 0
-TT zero = ℕ × ℕ
-TT (suc n) = ℕ
+abbrev «use» : (n : ℕ) → F n → ℕ
+«use» zero g = g zero
+«use» (suc n) y = dbl y
 
-abbrev f : {c : ℕ} → TT c → Pin c → ℕ → ℕ
-f {c = zero} (x, n) p zero = n
-f {c = zero} (x, n) p (suc m) = let z0 : ℕ = unfold dd in zero in f (x, n) (pin zero) m
-f {c = suc c} y p m = y
+abbrev sel : ℕ → ℕ → ℕ
+sel zero a = suc a
+sel (suc m) a = zero
+
+data P : Type 0 where
+  c : ℕ → (n : ℕ) → (F n × ℕ) → P
+
+abbrev useP : P → ℕ
+useP (c k n z) = «use» n z.0
+
+abbrev f : (p : P) → Vec ℕ (useP p) → ℕ
+f (c zero n z) v = zero
+f (c (suc k) zero z) v = zero
+f (c (suc k) (suc a) (zero , y)) v = let m : ℕ = _ in let z0 : F (sel m a) × ℕ = _ in let r : ℕ = f (c k (sel m a) z0) v in let e : Eq ℕ m (suc zero) = rfl in let e2 : Eq (? × ℕ) z0 (zero , y) = rfl in r
+f (c (suc k) (suc a) (suc x , y)) v = zero

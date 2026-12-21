@@ -2,178 +2,57 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Storage {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Variants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.assembler.specs.Lemmas.Appends use appending
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.layout.specs.Internal.Functions use extent_of_id
-from Rattle.mir.specs.Bodies use body_of
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.x64_backend.crate.needs {𝓁} as goal
-from Rattle.x64_backend.specs.Lemmas.Inner use allocation_keeps_targets
-from Rattle.x64_backend.specs.Lemmas.Labels use
-    added, freed, holds_none, jumps_in_storage, resumed, resumes, resumes_after_storage, settled,
-    still_jumps, ◌↠◌
-from Rattle.x64_backend.specs.Lemmas.Moves use
-    adds, assuming, emits, frees, inside_allocation, rescopes, same_scopes, sets_points, uses,
-    weaker, ◌∘▷◌, ◌▷∘◌, ◌▷◌
-from Rattle.x64_backend.specs.Statements.Scopes use Moves, RestoreFrom, StorageCode, placing_from
-from Rattle.x64_backend.types use statement-storage-Placing as Placing
-from Rattle.x64_refinement.specs.Internal.Nesting use
-    BeginStorage, past_body, with_placing, without_resume_points
-from RattleLanguage.Proofs.Usable.Numbers use power_is_positive
-from RattleLemmas.Proofs.Rules use common_steps
+from Rattle.x64_backend.specs.Lemmas.Frames.Keeping use drops_key
+from Rattle.x64_backend.specs.Lemmas.Functions use is_covered
+from Rattle.x64_refinement.specs.Lemmas.Invariant use is_unlent
+from RattleLemmas.Proofs.Rules use bounds, common_steps
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use some as Some
-from std.Path use refl, subst
+from std.Path use ◌∙◌, ◌≡◌
 
-pub statement-storage-impl-Codegen-a-end_storage-returns-clause-scopes :
-    goal.statement-storage-impl-Codegen-a-end_storage-returns-clause-scopes-goal
-statement-storage-impl-Codegen-a-end_storage-returns-clause-scopes known =
-    grind (usual, appending, common_steps)
+pub statement-variants-by_tag-loop-key-preserved :
+    goal.statement-variants-by_tag-loop-key-preserved-goal
+statement-variants-by_tag-loop-key-preserved known =
+    let key-same : known.into_iter.result ≡ known.args.cases.now = grind_qf in
+    let key-loop = known.loop-key.invariant in
+    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
+    loops.counted_step key-loop key-steps (grind (usual, appending, common_steps))
 
-pub statement-storage-impl-Codegen-a-load_extent-returns-in-Some :
-    goal.statement-storage-impl-Codegen-a-load_extent-returns-in-Some-goal
-statement-storage-impl-Codegen-a-load_extent-returns-in-Some known = grind (usual, appending)
+pub statement-variants-by_tag-returns : goal.statement-variants-by_tag-returns-goal
+statement-variants-by_tag-returns known = search (bounds, appending)
 
-pub statement-storage-impl-Codegen-a-load_extent-returns :
-    goal.statement-storage-impl-Codegen-a-load_extent-returns-goal
-statement-storage-impl-Codegen-a-load_extent-returns known = grind (usual, appending)
-
-pub statement-storage-impl-Codegen-a-place_storage-returns-clause-begins :
-    goal.statement-storage-impl-Codegen-a-place_storage-returns-clause-begins-goal
-statement-storage-impl-Codegen-a-place_storage-returns-clause-begins known =
-    elim known.match-placing.branch [
-      | inl way ↦ rw way.value-is λ body _ restored freed compiles restores is_freed.
-          rw way.in-InFixedPart.is (record {
-            moves = λ plan nesting are. assuming λ is_in.
-                let size = way.in-InFixedPart.field-0 in
-                let align = way.in-InFixedPart.field-1 in
-                let outer = record nesting { depth = known.args.self.old.depth } in
-                let placing = Placing.InFixedPart size align in
-                let inner = with_placing (placing_from placing) outer in
-                let reserves =
-                  uses {plan = plan} {nesting = outer}
-                    (rw way.in_ok-storage.is at way.temporary-storage.ensures).emits
-                  ▷ adds way.emit.ensures.value in
-                let begins : Moves plan outer inner known.args.self.old way.borrow-emit.new
-                    (BeginStorage plan outer.depth (placing_from placing)) =
-                  subst
-                    (λ depth.
-                      Moves plan outer (record nesting { depth = depth }) known.args.self.old
-                        way.borrow-emit.new (BeginStorage plan outer.depth (placing_from placing)))
-                    (rw way.in_ok-storage.is at way.temporary-storage.ensures).depth
-                    (weaker reserves λ _ _ _ code. record {
-                      fact = code.first.fact;
-                      code =
-                          rw (← (rw way.in_ok-storage.is at way.temporary-storage.ensures).depth,
-                              ← (rw way.in_ok-storage.is at way.temporary-storage.ensures).address,
-                              ← code.first.code)
-                            code.rest;
-                    }) in
-                subst
-                  (λ depth.
-                    Moves plan (record nesting { depth = depth })
-                      (past_body body (record nesting { depth = depth })) known.args.self.old freed
-                      (StorageCode plan (record nesting { depth = depth }) known.args.pointer
-                        placing body))
-                  is_in.depth
-                  (begins
-                    ▷ emits (rw way.in_ok-store_scalar.is at way.store_scalar.ensures.value)
-                    ▷ compiles.moves plan inner (same_scopes are _ refl refl refl)
-                    ▷ adds restores ▷∘ frees {old = restored} is_freed);
-          })
-      | inr way ↦ rw way.value-is λ body _ restored freed compiles restores is_freed.
-          rw way.in-BelowRsp.is (record {
-            moves = λ plan nesting are. assuming λ is_in.
-                let after = way.borrow-allocate_storage.new in
-                let outer = record nesting { depth = known.args.self.old.depth } in
-                let placing = Placing.BelowRsp way.in-BelowRsp.field-0 in
-                let inner = with_placing (placing_from placing) outer in
-                let spilled = record nesting { depth = inner.depth } in
-                let begins : Moves plan outer spilled known.args.self.old after
-                    (BeginStorage plan outer.depth (placing_from placing)) =
-                  subst
-                    (λ depth.
-                      Moves plan outer (record nesting { depth = depth }) known.args.self.old after
-                        (BeginStorage plan outer.depth (placing_from placing)))
-                    ((rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).depth plan
-                      is_in.agrees)
-                    (uses {nesting = outer}
-                      (rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).emits) in
-                subst
-                  (λ depth.
-                    Moves plan (record nesting { depth = depth })
-                      (past_body body (record nesting { depth = depth })) known.args.self.old freed
-                      (StorageCode plan (record nesting { depth = depth }) known.args.pointer
-                        placing body))
-                  is_in.depth
-                  (begins
-                    ▷ emits (
-                        rw way.in_ok-store_scalar-2.is at
-                          way.store_scalar-in-BelowRsp.ensures.value)
-                    ▷ rescopes spilled inner refl refl
-                    ∘▷ compiles.moves plan inner (
-                        inside_allocation are inner.depth inner refl
-                          (rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).address refl
-                          refl)
-                    ▷ rescopes _ (past_body body spilled) refl refl
-                    ∘▷ weaker (adds restores) (λ at from to.
-                      subst (λ saved. RestoreFrom (Some saved) at from to)
-                        (rw way.in_ok-saved.is at way.allocate_storage-saved.ensures).address)
-                      ▷∘ frees {old = restored} is_freed);
-          })
+pub statement-variants-is_elided-returns : goal.statement-variants-is_elided-returns-goal
+statement-variants-is_elided-returns known = elim known.after-match.branch [
+  | inl way ↦ elim way.after-if-key-local.branch [
+    | inl way_2 ↦ elim way_2.matches!match-repr.branch [
+      | inl way_3 ↦ λ _ plan agrees.
+          let is_repr = ((rw way.in-Ok.is at known.local_home.ensures.value) plan agrees).1 in
+          (drops_key plan _ agrees.10 known.args.local
+              (rw way.in-Some.is (grind_qf only way_2.if-key-local.is))
+              (rw (← is_repr, way_3.matches!in-Scalar.is)),
+            is_unlent plan λ never. is_covered _ (is_repr ∙ never))
+      | inr way_3 ↦ grind_qf
     ]
+    | inr way_2 ↦ elim way_2.not-then-key-local.branch [
+      | inl way_3 ↦ grind_qf
+      | inr way_3 ↦ elim way_3.matches!match-repr.branch [
+        | inl way_4 ↦ grind_qf
+        | inr way_4 ↦ grind_qf
+      ]
+    ]
+  ]
+  | inr way ↦ elim way.not-in-Some.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+]
 
-pub statement-storage-impl-Codegen-a-placing-returns-clause-aligned :
-    goal.statement-storage-impl-Codegen-a-placing-returns-clause-aligned-goal
-unfolding extent_of_id
-statement-storage-impl-Codegen-a-placing-returns-clause-aligned known =
-    let positive = power_is_positive _ known.ranges-shape.shape-facts.proper.align in grind_qf
-
-pub statement-storage-impl-Codegen-a-with_storage-returns :
-    goal.statement-storage-impl-Codegen-a-with_storage-returns-goal
-statement-storage-impl-Codegen-a-with_storage-returns known =
-    let placed = rw known.in_ok-saved.is at known.place_storage-saved.ensures in
-    let jumps =
-      still_jumps
-        (jumps_in_storage known.args.self.old known.borrow-swap_resume_points.new
-          (rw known.swap_resume_points-resume_points.ensures.rest)
-          (rw known.swap_resume_points-resume_points.ensures.rest known.new.ensures.value)
-          known.requires)
-        (settled {new = known.args.self.new} placed.settles) in
-    record {
-      is_inside = placed.scopes;
-      holds = holds_none jumps;
-      targets = rw (placed.scopes, allocation_keeps_targets) jumps.targets;
-      finishes = λ {ended} inner rest.
-          let restores = rest.rest.rest in
-          let storage =
-            placed.begins (body_of known.args.body) ended rest.middle rest.rest.middle
-              (rw placed.scopes at inner.compiles) rest.first rest.rest.first in
-          record {
-            compiles = record {
-              moves = λ plan nesting are. assuming λ is_in.
-                  let is_placing = known.placing-placing.ensures.value plan is_in.agrees in
-                  let hidden = without_resume_points nesting in
-                  rw (← is_placing) (
-                    sets_points {plan = plan} {nesting = nesting}
-                      known.swap_resume_points-resume_points.ensures.rest hidden (λ _ _. grind)
-                    ∘▷ storage.moves plan hidden (same_scopes are _ refl refl refl)
-                      ▷∘ sets_points restores nesting λ _.
-                        rw known.swap_resume_points-resume_points.ensures.old_points
-                          is_in.resume_points);
-            };
-            labels =
-                resumes_after_storage known.args.self.old known.borrow-swap_resume_points.new
-                  (rw known.swap_resume_points-resume_points.ensures.rest)
-                  (rw known.swap_resume_points-resume_points.ensures.rest known.new.ensures.value)
-                  (resumes (
-                    settled placed.settles
-                    ↠ resumed inner.labels
-                    ↠ added rest.first
-                    ↠ freed {old = rest.middle} rest.rest.first))
-                  (rw restores)
-                  (rw restores known.swap_resume_points-resume_points.ensures.old_points);
-          };
-    }
+pub statement-variants-load_variant_or_tag-returns-clause-emits :
+    goal.statement-variants-load_variant_or_tag-returns-clause-emits-goal
+statement-variants-load_variant_or_tag-returns-clause-emits known = grind usual

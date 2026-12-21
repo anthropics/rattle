@@ -1,326 +1,234 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Edits of the PROJECT FILES. Things are taken out of them one at a time: one of a library's `mounts`, a whole `mounts` key, a library
-//! (from the `mounts` of the library that mounts them all, and from every `mounts`), a name of `native-extensions`, that whole key. After each,
-//! `antt check DIR` over the cache as it stood before the edit must say what `antt check --no-cache DIR` says. No
-//! module's text moves, so no hash of a text sees such an edit. `incremental_oracle.rs` edits inside one module, and
-//! `cli_whole_file_edits.rs` adds and removes modules' files. The keys `name` and `src` stay.
+//! A library's `src` may lie outside its project's folder, `"src": "../gen/l"`. Then no project file stands above its files, and antt finds their project from the working directory: the
+//! nearest project file there or above it, if one of its libraries holds the file. Through every command that takes a FILE.
 
 mod common;
 
-use common::num_before;
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A library's project file. Its folder has its name.
-#[derive(Clone)]
-struct Library {
-    name: &'static str,
-    /// empty: the file has no `mounts` key
-    deps: Vec<&'static str>,
-}
+/// `logic/antt-project.json` lists the library `l` at `../gen/l`, beside the project's folder and not below it. `gen/l` has the root module, a child, and a child of that in a folder.
+struct Tree(PathBuf);
 
-#[derive(Clone)]
-struct Project {
-    /// `None`: the file has no `native-extensions` key
-    natives: Option<Vec<&'static str>>,
-    libraries: Vec<Library>,
-}
+const PROJECT: &str = r#"{"name": "l", "src": "../gen/l"}"#;
+const ROOT: &str =
+    "pub mod proofs\n\npub data U : Type 0 where\n  u : U\n\nabbrev pub one : U\none = u\n";
+const PROOFS: &str = "pub mod f\n";
+const PROOF: &str = "from l use U\n\nabbrev pub p : U → U\np x = x\n";
 
-impl Project {
-    /// `home` depends on every other library. It reaches `early` and `late` through `mid` too, so with either off its own `deps` what it reaches
-    /// has not moved, only what it may name. `early` sorts before `home` and `late` after it, because another fault of the cache showed only in a
-    /// reader whose name sorts after the modules that it names (`fixtures/surface/libraries/incr/README.md`).
-    fn whole() -> Project {
-        let library = |name, deps: &[&'static str]| Library {
-            name,
-            deps: deps.to_vec(),
-        };
-        Project {
-            natives: Some(vec!["nat"]),
-            libraries: vec![
-                library("home", &["mid", "aside", "early", "late"]),
-                library("mid", &["early", "late"]),
-                library("aside", &[]),
-                library("early", &[]),
-                library("late", &[]),
-            ],
-        }
+impl Tree {
+    fn new(tag: &str) -> Tree {
+        let dir = option_env!("CARGO_TARGET_TMPDIR")
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join(format!("antt-project-of-cwd-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let tree = Tree(dir);
+        tree.write("logic/antt-project.json", PROJECT);
+        tree.write("logic/notes/keep.txt", "");
+        tree.write("elsewhere/keep.txt", "");
+        tree.write("gen/l/Lib.antt", ROOT);
+        tree.write("gen/l/proofs.antt", PROOFS);
+        tree.write("gen/l/proofs/f.antt", PROOF);
+        tree
     }
 
-    /// Writes a project file into each library's folder, and into `tree` that of `all`, which mounts them all.
-    fn write(&self, tree: &Path) {
-        let mounts = |names: &[&str], up: &str| {
-            let each: Vec<String> = (names.iter().map(|n| format!("{n:?}:\"{up}{n}\""))).collect();
-            format!("\"mounts\":{{{}}}", each.join(","))
-        };
-        let write = |folder: &str, keys: String| {
-            let file = tree.join(folder).join("antt-project.json");
-            std::fs::write(file, format!("{{{keys}}}")).expect("a project file");
-        };
-        for l in &self.libraries {
-            let deps = match l.deps.is_empty() {
-                true => String::new(),
-                false => format!(",{}", mounts(&l.deps, "../")),
-            };
-            write(l.name, format!("\"name\":{:?},\"src\":\".\"{deps}", l.name));
+    fn write(&self, file: &str, text: &str) {
+        let path = self.0.join(file);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        std::fs::write(path, text).expect("a file");
+    }
+
+    /// `antt <args>` in the folder `from` of the tree: its exit status, what it printed, what it said.
+    fn antt(&self, from: &str, args: &[&str]) -> (Option<i32>, String, String) {
+        let out = Command::new(common::antt_program())
+            .current_dir(self.0.join(from))
+            .args(args)
+            .output()
+            .expect("antt runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Every command that takes a FILE, on `file`, which declares `name`.
+fn commands<'a>(file: &'a str, at: &'a str, name: &'a str) -> Vec<Vec<&'a str>> {
+    vec![
+        vec!["check", "--no-cache", file],
+        vec!["check", "--no-cache", "-j", "2", file],
+        vec!["report", "--no-cache", file],
+        vec!["print", "--no-cache", file],
+        vec!["nf", "--no-cache", file, name],
+        vec!["type", "--no-cache", file, name],
+        vec!["info", "--no-cache", file],
+        vec!["info", "--json", "--no-cache", at],
+        vec!["tokens", "--no-cache", file],
+    ]
+}
+
+/// What antt says where it finds no project for a file, after the recipe for a scratch file: what to do about such a library's file, and both places that it searched.
+const BOTH_PLACES: &str = "For a file of a library whose `src` lies outside its project's folder: run antt from inside that folder. (No `antt-project.json` stands in the file's folder or in any folder above it, and the nearest one in or above the working directory, if there is one, has no library whose `src` holds the file.)";
+
+/// From the project's own folder, a relative FILE that begins with `../`.
+#[test]
+fn from_the_projects_folder_a_file_beside_it_is_a_module_of_its_library() {
+    let tree = Tree::new("beside");
+    for (file, name, place, module) in [
+        ("../gen/l/proofs/f.antt", "p", "3:12", "l.proofs.f"),
+        ("../gen/l/Lib.antt", "one", "3:10", "l"),
+    ] {
+        let at = format!("{file}:{place}");
+        for args in commands(file, &at, name) {
+            let (code, out, err) = tree.antt("logic", &args);
+            assert_eq!(code, Some(0), "{args:?}:\n{out}{err}");
+            assert!(
+                !out.contains("NoModule") && !err.contains("no project file"),
+                "{args:?}:\n{out}{err}"
+            );
         }
-        let natives = self.natives.as_ref();
-        let natives = natives.map_or(String::new(), |n| format!("\"native-extensions\":{n:?},"));
-        let all: Vec<&str> = self.libraries.iter().map(|l| l.name).collect();
-        write(
-            "",
-            format!("\"name\":\"all\",{natives}{}", mounts(&all, "")),
+        let (_, out, _) = tree.antt("logic", &["report", "--no-cache", file]);
+        let report: serde_json::Value = serde_json::from_str(&out).expect("one JSON document");
+        assert_eq!(
+            (&report["verdict"], &report["module"]),
+            (&"accepted".into(), &module.into()),
+            "{file}"
         );
     }
-
-    /// The project after each edit, with what went.
-    fn with_one_thing_out(&self) -> Vec<(String, Project)> {
-        let mut out = Vec::new();
-        for (i, l) in self.libraries.iter().enumerate() {
-            // (where another library still mounts it, it is checked all the same)
-            let mut without = self.clone();
-            without.libraries.remove(i);
-            out.push((format!("the entry of {}", l.name), without.clone()));
-            if self.libraries.iter().any(|o| o.deps.contains(&l.name)) {
-                for other in &mut without.libraries {
-                    other.deps.retain(|d| *d != l.name);
-                }
-                out.push((format!("{}, with its name in every deps", l.name), without));
-            }
-            if l.deps.len() > 1 {
-                let mut without = self.clone();
-                without.libraries[i].deps.clear();
-                out.push((format!("the key deps of {}", l.name), without));
-            }
-            for j in 0..l.deps.len() {
-                let mut without = self.clone();
-                let gone = without.libraries[i].deps.remove(j);
-                out.push((format!("{gone} of the deps of {}", l.name), without));
-            }
-        }
-        if let Some(natives) = &self.natives {
-            let mut without = self.clone();
-            without.natives = None;
-            out.push(("the key native-extensions".to_string(), without));
-            for j in 0..natives.len() {
-                let mut fewer = natives.clone();
-                let gone = fewer.remove(j);
-                let mut without = self.clone();
-                without.natives = Some(fewer);
-                out.push((format!("{gone} of native-extensions"), without));
-            }
-        }
-        out
-    }
 }
 
-/// The modules, each by its file under the project's folder. Those of `home` lean on the project file in these ways. They name another
-/// library's items by a `use` line, or by a whole path with no line, each with and without a line beside it that
-/// reaches the same library through `mid`. They take such items through `mid` alone: as `mid`'s own definitions, or passed on by its
-/// `pub use` lines. They name a native extension's items by a line or by a path, or import a module that does.
-const FILES: &[(&str, &str)] = &[
-    ("src/Lib.antt", ""),
-    ("early/Lib.antt", "pub mod A\n"),
-    ("early/A.antt", "abbrev pub y : Type 1\ny = Type 0\n"),
-    ("late/Lib.antt", "pub mod Z\n"),
-    ("late/Z.antt", "abbrev pub v : Type 1\nv = Type 0\n"),
-    ("aside/Lib.antt", "pub mod S\n"),
-    ("aside/S.antt", "abbrev pub w : Type 1\nw = Type 0\n"),
-    ("mid/Lib.antt", "pub mod M\npub mod Passes\n"),
-    (
-        "mid/M.antt",
-        "from early.A use y\nfrom late.Z use v\n\nabbrev pub first : Type 1\nfirst = y\n\nabbrev pub second : Type 1\nsecond = v\n",
-    ),
-    (
-        "mid/Passes.antt",
-        "pub from early.A use y\npub from late.Z use v\n",
-    ),
-    (
-        "home/Lib.antt",
-        "mod ByLine\nmod ByLineBesideMid\nmod ByPath\nmod ByPathBesideMid\nmod ThroughMid\nmod PassedByMid\nmod Aside\nmod AsideByPath\nmod Numbers\nmod NumbersByPath\nmod NumbersImported\n",
-    ),
-    (
-        "home/ByLine.antt",
-        "from early.A use y\nfrom late.Z use v\n\nabbrev a : Type 1\na = y\n\nabbrev b : Type 1\nb = v\n",
-    ),
-    (
-        "home/ByLineBesideMid.antt",
-        "from early.A use y\nfrom late.Z use v\nfrom mid.M use first, second\n\nabbrev a : Type 1\na = y\n\nabbrev b : Type 1\nb = v\n\nabbrev c : Type 1\nc = first\n\nabbrev d : Type 1\nd = second\n",
-    ),
-    (
-        "home/ByPath.antt",
-        "abbrev a : Type 1\na = early.A.y\n\nabbrev b : Type 1\nb = late.Z.v\n",
-    ),
-    (
-        "home/ByPathBesideMid.antt",
-        "from mid.M use first, second\n\nabbrev a : Type 1\na = early.A.y\n\nabbrev b : Type 1\nb = late.Z.v\n\nabbrev c : Type 1\nc = first\n\nabbrev d : Type 1\nd = second\n",
-    ),
-    (
-        "home/ThroughMid.antt",
-        "from mid.M use first, second\n\nabbrev c : Type 1\nc = first\n\nabbrev d : Type 1\nd = second\n",
-    ),
-    (
-        "home/PassedByMid.antt",
-        "from mid.Passes use y, v\n\nabbrev a : Type 1\na = y\n\nabbrev b : Type 1\nb = v\n",
-    ),
-    (
-        "home/Aside.antt",
-        "from aside.S use w\n\nabbrev e : Type 1\ne = w\n",
-    ),
-    (
-        "home/AsideByPath.antt",
-        "abbrev e : Type 1\ne = aside.S.w\n",
-    ),
-    (
-        "home/Numbers.antt",
-        "from Prim.Native.Nat use ℕ, ◌+◌\n\nabbrev pub N : Type 0\nN = ℕ\n\npub k : N\nk = 2 + 3\n",
-    ),
-    (
-        "home/NumbersByPath.antt",
-        "k : Type 0\nk = Prim.Native.Nat.ℕ\n",
-    ),
-    (
-        "home/NumbersImported.antt",
-        "from home.Numbers use N, k\n\nj : N\nj = k\n",
-    ),
-];
-
-/// The output that must match with and without the cache.
-#[derive(Debug, PartialEq, Eq)]
-struct Said {
-    exit: Option<i32>,
-    /// by module file: declarations admitted, rejected, with holes
-    modules: BTreeMap<String, (usize, usize, usize)>,
-    /// the run's modules, declarations admitted, declarations not admitted
-    run: (usize, usize, usize),
-    /// the other unindented lines but notes: the errors
-    errors: BTreeSet<String>,
-}
-
-/// What `antt check` says of the project in `dir`, and how many of its own modules each library took from the cache.
-fn check(dir: &Path, cache: Option<&Path>) -> (Said, BTreeMap<String, usize>) {
-    let mut antt = Command::new(common::antt_program());
-    antt.current_dir(dir)
-        .env_remove("ANTT_CACHE_DEBUG")
-        .arg("check");
-    match cache {
-        Some(c) => antt.env("ANTT_CACHE_DIR", c),
-        None => antt.arg("--no-cache"),
-    };
-    let out = antt.arg(".").output().expect("antt runs");
-    let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
-    let mut said = Said {
-        exit: out.status.code(),
-        modules: BTreeMap::new(),
-        run: (0, 0, 0),
-        errors: BTreeSet::new(),
-    };
-    let mut loaded = BTreeMap::new();
-    for line in text.lines() {
-        let counted = |what: &str| num_before(line, what).unwrap_or(0);
-        if let Some((_, rest)) = line.split_once(": library `") {
-            let name = rest.split('`').next().unwrap_or_default();
-            // (its own part of the line: what follows tells of its dependencies' modules)
-            let own = rest.split(", with ").next().unwrap_or_default();
-            let taken = num_before(own, " unchanged, loaded from the cache").unwrap_or(0);
-            loaded.insert(name.to_string(), taken);
-        } else if line.contains(" checked together: ") {
-            said.run = (
-                counted(" module(s)"),
-                counted(" declaration(s) admitted"),
-                counted(" not"),
-            );
-        } else if let Some((file, rest)) = line.split_once(".antt: ")
-            && rest.contains(" declaration(s) admitted")
-        {
-            // (a cached module prints no rejected or hole count: it has neither)
-            let counts = (
-                counted(" declaration(s) admitted"),
-                counted(" rejected"),
-                counted(" with holes"),
-            );
-            said.modules.insert(file.to_string(), counts);
-        } else if !line.starts_with(' ') && !line.contains(": note: ") && !line.is_empty() {
-            said.errors.insert(line.to_string());
-        }
-    }
-    (said, loaded)
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).expect("a directory");
-    for entry in std::fs::read_dir(from).expect("a directory to read") {
-        let entry = entry.expect("an entry");
-        let (src, dst) = (entry.path(), to.join(entry.file_name()));
-        if src.is_dir() {
-            copy_dir(&src, &dst);
-        } else {
-            std::fs::copy(&src, &dst).expect("a file copied");
-        }
-    }
-}
-
+/// From a folder below the project's; and by an absolute path.
 #[test]
-fn a_check_over_the_cache_says_what_a_fresh_one_says_after_something_leaves_the_project_file() {
-    let base = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!("antt-project-file-edits-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    let (tree, cold, warm) = (base.join("tree"), base.join("cold"), base.join("warm"));
-    for (file, text) in FILES {
-        let path = tree.join(file);
-        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder made");
-        std::fs::write(path, text).expect("a module written");
-    }
-    let whole = Project::whole();
-    whole.write(&tree);
-    let (before, _) = check(&tree, Some(&cold));
-    assert_eq!(before.exit, Some(0), "the project checks: {before:?}");
-    // (with nothing edited, every module comes from the cache)
-    let (again, loaded) = check(&tree, Some(&cold));
-    assert_eq!(again.exit, Some(0), "the project checks again: {again:?}");
-    assert_eq!(
-        loaded.values().sum::<usize>(),
-        FILES.len(),
-        "the modules taken from the cache with nothing edited: {loaded:?}"
-    );
-    let edits = whole.with_one_thing_out();
-    let (mut differ, mut refused, mut home_from_cache) = (Vec::new(), 0, 0);
-    for (what, project) in &edits {
-        let _ = std::fs::remove_dir_all(&warm);
-        copy_dir(&cold, &warm);
-        whole.write(&tree);
-        project.write(&tree);
-        let (fresh, _) = check(&tree, None);
-        let (cached, loaded) = check(&tree, Some(&warm));
-        // (exit status 1: the project file is read, and a module is refused)
-        refused += usize::from(fresh.exit == Some(1));
-        home_from_cache += usize::from(loaded.get("home").is_some_and(|n| *n > 0));
-        if fresh != cached {
-            differ.push(format!(
-                "without {what}:\n  fresh:  {fresh:?}\n  cached: {cached:?}"
-            ));
+fn from_below_the_projects_folder_and_by_an_absolute_path() {
+    let tree = Tree::new("below");
+    let absolute = tree.0.join("gen/l/proofs/f.antt").display().to_string();
+    for (from, file) in [
+        ("logic/notes", "../../gen/l/proofs/f.antt"),
+        ("logic", absolute.as_str()),
+        ("logic/notes", absolute.as_str()),
+    ] {
+        let at = format!("{file}:3:12");
+        for args in commands(file, &at, "p") {
+            let (code, out, err) = tree.antt(from, &args);
+            assert_eq!(code, Some(0), "from {from}: {args:?}:\n{out}{err}");
         }
     }
-    let _ = std::fs::remove_dir_all(&base);
-    assert!(
-        differ.is_empty(),
-        "a check over the old cache and a check with --no-cache differ:\n{}",
-        differ.join("\n")
+}
+
+/// From anywhere else nothing says which project the file belongs to: exit 2, as before, and the words name both places.
+#[test]
+fn from_elsewhere_the_file_is_no_module_and_both_places_are_named() {
+    let tree = Tree::new("elsewhere");
+    for (from, file) in [
+        ("elsewhere", "../gen/l/proofs/f.antt"),
+        ("gen/l", "proofs/f.antt"),
+        (".", "gen/l/proofs/f.antt"),
+    ] {
+        let at = format!("{file}:1:1");
+        for args in commands(file, &at, "p") {
+            let (code, out, err) = tree.antt(from, &args);
+            assert_eq!(code, Some(2), "from {from}: {args:?}:\n{out}{err}");
+            assert!(
+                out.contains(BOTH_PLACES) || err.contains(BOTH_PLACES),
+                "from {from}: {args:?}:\n{out}{err}"
+            );
+        }
+    }
+}
+
+/// The working directory's project counts only for what its own libraries hold.
+#[test]
+fn a_file_that_no_library_of_the_working_directorys_project_holds_is_no_module() {
+    let tree = Tree::new("unheld");
+    tree.write("gen/other/Lib.antt", ROOT);
+    let (code, out, err) = tree.antt("logic", &["check", "--no-cache", "../gen/other/Lib.antt"]);
+    assert_eq!(code, Some(2), "{out}{err}");
+    assert!(out.contains(BOTH_PLACES), "{out}{err}");
+}
+
+/// Of the project files in and above the working directory the NEAREST alone is asked: from a project's folder that lies inside another's, what the outer one holds is no module. The
+/// words say so.
+#[test]
+fn of_the_project_files_above_the_working_directory_the_nearest_alone_is_asked() {
+    let tree = Tree::new("nearest");
+    tree.write(
+        "logic/inner/antt-project.json",
+        r#"{"name": "i", "src": "."}"#,
     );
-    // (so that the test cannot pass because no edit gets a module refused, or because `home`, whose modules are the ones at stake, never
-    // takes one from the cache)
-    assert!(
-        refused >= 10,
-        "after only {refused} of {} edits is a module refused; expected 10 or more",
-        edits.len()
+    tree.write("logic/inner/Lib.antt", "");
+    let (code, out, err) = tree.antt(
+        "logic/inner",
+        &["check", "--no-cache", "../../gen/l/Lib.antt"],
     );
+    assert_eq!(code, Some(2), "{out}{err}");
+    assert!(out.contains(BOTH_PLACES), "{out}{err}");
+    let (code, out, err) = tree.antt("logic/inner", &["check", "--no-cache", "../../gen/l"]);
+    assert_eq!(code, Some(2), "{out}{err}");
     assert!(
-        home_from_cache >= 10,
-        "after only {home_from_cache} of {} edits does the library home take a module from the cache; expected 10 or more",
-        edits.len()
+        err.contains("the nearest one in or above the working directory"),
+        "{out}{err}"
     );
+}
+
+/// A project file above the FILE goes first, as ever: here it lists no library that holds the file, and the file is told so, though the working directory's project holds it. So too
+/// where it stands above the folder that the file really lies in, and the path leads there through a link.
+#[test]
+fn a_project_file_above_the_file_goes_first() {
+    let tree = Tree::new("first");
+    tree.write("gen/antt-project.json", r#"{"name": "m", "src": "m"}"#);
+    tree.write("gen/m/Lib.antt", "");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("../gen/l", tree.0.join("elsewhere/linked")).expect("a link");
+    for file in [
+        "../gen/l/Lib.antt",
+        #[cfg(unix)]
+        "../elsewhere/linked/Lib.antt",
+    ] {
+        let (code, out, err) = tree.antt("logic", &["check", "--no-cache", file]);
+        assert_eq!(code, Some(2), "{file}: {out}{err}");
+        assert!(
+            out.contains("is governed by the project file")
+                && out.contains("lies in none of its libraries"),
+            "{file}: {out}{err}"
+        );
+    }
+}
+
+/// A project file in the working directory that cannot be read is said, and not passed over: antt cannot tell whether the file is its concern.
+#[test]
+fn a_project_file_of_the_working_directory_that_cannot_be_read_is_said() {
+    let tree = Tree::new("unread");
+    tree.write("logic/antt-project.json", "{");
+    let (code, out, err) = tree.antt("logic", &["check", "--no-cache", "../gen/l/Lib.antt"]);
+    assert_eq!(code, Some(2), "{out}{err}");
+    let project = Path::new("logic").join("antt-project.json");
+    assert!(
+        out.contains("was not checked: ") && out.contains(&project.display().to_string()),
+        "{out}{err}"
+    );
+}
+
+/// `antt check DIR` and `antt report DIR` with the library's source root as DIR: that library, from the project's folder; from elsewhere exit 2, with both places named.
+#[test]
+fn the_source_root_of_such_a_library_can_be_given_as_the_folder() {
+    let tree = Tree::new("root");
+    for command in ["check", "report"] {
+        let (code, out, err) = tree.antt("logic", &[command, "--no-cache", "../gen/l"]);
+        assert_eq!(code, Some(0), "{command}:\n{out}{err}");
+        let (code, out, err) = tree.antt("elsewhere", &[command, "--no-cache", "../gen/l"]);
+        assert_eq!(code, Some(2), "{command}:\n{out}{err}");
+        assert!(
+            err.contains("in this folder or in a folder above it, and the nearest one in or above the working directory, if there is one, has no library whose `src` holds this folder"),
+            "{command}:\n{out}{err}"
+        );
+    }
 }

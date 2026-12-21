@@ -2,13 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Implied {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Inferred {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
 
-abbrev pub closures-implied-outliving_calls : goal.closures-implied-outliving_calls-given {0}
-closures-implied-outliving_calls = record {
-  loop-longer =
-      λ now. loops.Counted now.longer-iterator-initial now.longer-iterator λ longer-index. Unit;
+abbrev pub closures-inferred-impl-Uses-add_statements :
+    goal.closures-inferred-impl-Uses-add_statements-given {0}
+closures-inferred-impl-Uses-add_statements = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
+
+abbrev pub closures-inferred-impl-Uses-add_witnesses :
+    goal.closures-inferred-impl-Uses-add_witnesses-given {0}
+closures-inferred-impl-Uses-add_witnesses = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. Unit;
+}
+
+abbrev pub closures-inferred-impl-Uses-outermost_in :
+    goal.closures-inferred-impl-Uses-outermost_in-given {0}
+closures-inferred-impl-Uses-outermost_in = record { loop-pending = λ now. Unit }

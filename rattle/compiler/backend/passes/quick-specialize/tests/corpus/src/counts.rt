@@ -1,68 +1,104 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Counts the statements of MIR.
+//! A program whose caller can pay for a cycle of generic functions, but not for what that calls.
+//! Neither member may inline the other.
 
-use base::ItemId;
-use mir::{Body, FunctionRef, Rvalue, Statement};
+use base::{ItemId, Name};
+use codegen::{Named, Unit};
+use mir::Operand::{Constant, Copy};
+use mir::{
+    BinaryOp, BodyBuf, Entry, Function, FunctionRef, GenericArg, Generics, IntTy, List, Mode,
+    PackedFunction, Rvalue, Statement, Term, TermBuf, Ty,
+};
+use specializer::Hint;
+use specializer_programs::Program;
 
-#[derive(Clone, Copy, Debug)]
-pub struct Counts {
-    pub calls: u64,
-    /// Of shared generic code.
-    pub shared_calls: u64,
-    /// Those among them that name a generic function. The others go through a witness or a `dyn`.
-    pub generic_calls: u64,
-    pub branches: u64,
-    pub loads: u64,
+const WORD: Ty = Ty::Int(IntTy::U64);
+
+const LONG: u64 = 2000;
+
+pub fn program() -> Program {
+    let functions = vec![caller(), step("ping", "pong"), step("pong", "ping"), long(),];
+    Program {
+        name: String::from("cycles"),
+        units: vec![Unit::new(functions, Vec::new())],
+        hints: vec![(id("ping"), Hint::Never), (id("pong"), Hint::Never)],
+        main: id("caller"),
+    }
 }
 
-impl Counts {
-    pub const NONE: Counts = Counts {
-        calls: 0,
-        shared_calls: 0,
-        generic_calls: 0,
-        branches: 0,
-        loads: 0,
-    };
+fn id(name: &str) -> ItemId {
+    ItemId::root(name)
+}
 
-    /// Also lists the functions that are called by name.
-    pub fn add(&mut self, body: Body<'_>, callees: &mut Vec<ItemId>) {
-        for statement in body {
-            match statement {
-                Statement::Call(_, callee, _) => self.add_call(&callee, callees),
-                Statement::Assign(_, Rvalue::Load(..) | Rvalue::VariantAt(..)) => self.loads += 1,
-                Statement::Block(inner)
-                | Statement::Loop(inner)
-                | Statement::WithStorage(_, _, inner)
-                | Statement::WithWitness(_, _, _, _, inner) => self.add(inner, callees),
-                Statement::Cond(_, on_true, on_false) => {
-                    self.branches += 1;
-                    self.add(on_true, callees);
-                    self.add(on_false, callees);
-                }
-                Statement::Switch(_, arms, otherwise) => {
-                    self.branches += 1;
-                    for arm in arms {
-                        self.add(arm.body.clone(), callees);
-                    }
-                    self.add(otherwise, callees);
-                }
-                _ => {}
-            }
-        }
-    }
+fn caller() -> Named<PackedFunction> {
+    let (mut terms, mut body) = (TermBuf::new(), BodyBuf::new());
+    terms.push(&Term::Type(WORD));
+    call("ping", &mut body);
+    body.push(&Statement::Return(Copy(1)));
+    function("caller", 0, &terms, &body)
+}
 
-    fn add_call(&mut self, callee: &FunctionRef<'_>, callees: &mut Vec<ItemId>) {
-        self.calls += 1;
-        match callee {
-            FunctionRef::Function(id, arguments) => {
-                self.shared_calls += (arguments.len() > 0) as u64;
-                self.generic_calls += (arguments.len() > 0) as u64;
-                callees.push(*id);
-            }
-            FunctionRef::Method(..) => self.shared_calls += 1,
-            _ => {}
-        }
+/// Counts down, and calls `long` at zero.
+fn step(name: &str, next: &str) -> Named<PackedFunction> {
+    let (mut at_zero, mut above, mut body) = (BodyBuf::new(), BodyBuf::new(), BodyBuf::new());
+    call("long", &mut at_zero);
+    let less = Rvalue::Binary(
+        BinaryOp::Sub(Mode::Wrapping),
+        WORD,
+        Copy(0),
+        Constant(WORD, 1),
+    );
+    above.push(&Statement::Assign(0, less));
+    call(next, &mut above);
+
+    let test = Rvalue::Binary(BinaryOp::Eq, WORD, Copy(0), Constant(WORD, 0));
+    body.push(&Statement::Assign(2, test));
+    body.push(&Statement::Cond(
+        Copy(2),
+        at_zero.as_body(),
+        above.as_body(),
+    ));
+    body.push(&Statement::Return(Copy(1)));
+    function(name, 1, &TermBuf::new(), &body)
+}
+
+fn long() -> Named<PackedFunction> {
+    let mut body = BodyBuf::new();
+    body.push(&Statement::Assign(1, Rvalue::Operand(Copy(0))));
+    for number in 0..LONG {
+        let factor = Constant(WORD, 2 * number + 3);
+        let next = Rvalue::Binary(BinaryOp::Mul(Mode::Wrapping), WORD, Copy(1), factor);
+        body.push(&Statement::Assign(1, next));
     }
+    body.push(&Statement::Return(Copy(1)));
+    function("long", 1, &TermBuf::new(), &body)
+}
+
+/// Passes on term 0 and local 0.
+fn call(callee: &str, out: &mut BodyBuf) {
+    let arguments = [GenericArg::Known(0)];
+    let callee = FunctionRef::Function(id(callee), List::new(&arguments));
+    out.push(&Statement::Call(1, callee, List::new(&[Copy(0)])));
+}
+
+fn function(
+    name: &str,
+    parameter_count: u32,
+    terms: &TermBuf,
+    body: &BodyBuf,
+) -> Named<PackedFunction> {
+    let packed = PackedFunction::new(&Function {
+        generics: Generics {
+            parameter_count,
+            terms: terms.as_list(),
+        },
+        parameters: List::new(&[WORD]),
+        result: WORD,
+        variables: List::new(&[WORD, Ty::Bool]),
+        entry: Entry::Start,
+        body: body.as_body(),
+    });
+    Named::new(id(name), Name::new(name), packed)
 }

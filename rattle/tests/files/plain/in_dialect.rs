@@ -4,12 +4,14 @@
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 
+#[unconfined]
 fn read_two(file: &mut File) -> io::Result<usize> {
     let mut two = [0; 2];
     file.read(&mut two)
 }
 
-fn main() -> io::Result<()> {
+#[unconfined]
+fn run() -> io::Result<()> {
     let mut out = BufWriter::new(File::create("lines")?);
     writeln!(out, "a\nb")?;
     drop(out);
@@ -26,4 +28,12 @@ fn main() -> io::Result<()> {
     println!("{}", read_two(&mut file)?);
     println!("{}", File::create("lines")?.write(&one)?);
     Ok(())
+}
+
+#[unconfined]
+fn main() -> u8 {
+    match run() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
 }

@@ -1,15 +1,23 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from Rattle.std.specs.System.Env use first_value
-from RattleGenerated.Prelude use Option, Some
-from std.List use List, [], ◌∷◌
+//! Exits with the first byte of the variable `MODE`, or with 0 if it has none.
 
--- The variable `MODE`.
-abbrev pub mode : List (List ℕ) → Option (List ℕ)
-mode = first_value [ 77, 79, 68, 69 ]
+#![never_panics]
+#![total]
 
-abbrev pub first_byte : Option (List ℕ) → ℕ
-first_byte (Some (byte ∷ _)) = byte
-first_byte _ = 0
+use std::env;
+
+#[never_panics]
+#[total]
+fn main() -> u8
+    ensures { result ≡ specs.first_byte (specs.mode this-call.inputs.environment) }
+{
+    let Some(value) = env::var_bytes("MODE".as_bytes()) else {
+        return 0;
+    };
+    if value.len() == 0 {
+        return 0;
+    }
+    value[0]
+}

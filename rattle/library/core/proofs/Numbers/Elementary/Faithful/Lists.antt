@@ -1,349 +1,526 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From the contracts of a vector's operations to those of one lane.
-from Prim.Native.Nat use
-    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
-use Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Results as Results
-from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Results use
-    Serves, canonical_fits, of_finite, power_lane, tanh_lane
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.AnyCount use
-    any_default, bit_at, chosen, of_words, same_word, spelled, tested
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.Lists use
-    IsBlind, add_blind, div_blind, le_blind, lt_blind, mul_add_blind, mul_blind, sub_blind
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with3
-use Rattle.core.specs.Numbers.Elementary as Outcomes
-from Rattle.core.specs.Numbers.Elementary use Outcome
-from Rattle.core.specs.Numbers.Elementary.Faithful use
-    AllComputed, AllFaithful, BothComputed, BothFaithful, Faithful
+-- The logarithms.
+from Prim.Native.Nat use ℕ, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Balls use
+    Ball, IsWeight, ball, by_horner, coefficients, constant, fuse, fusing_weighted, given,
+    horner_ball, making, misfit, misfit_lem, mul, plainly, plus, point, rounding, rounding_weighted,
+    runs, small, times, weighted
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Beside use
+    AreAlike, Beside-moved, beside_close, faithful_result
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Grid use
+    Steps, Steps-large, Steps-times, start, under_one, zero_or_large
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Operations use
+    Is, Rounds, compared, fused, is_number, lost, number, one_is, passes, result, rounded, same_rat,
+    unit, unit_range
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Quotient use
+    IsQuotient, IsReduced, mismatch, one_or_apart, quotient_size, ratio_is, remainder, split
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Horner use horner
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use
+    exp-ln, inv_ln_10_near, inv_ln_2_near, ln_2_near, log_to_23, odd_tail_23
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use ln_2_bounds, log_bounds, log_leading
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Powers use ln-one
+from Rattle.core.specs.Numbers.Elementary.Faithful use Beside, RoundsFaithfully
 use Rattle.core.specs.Numbers.Elementary.Faithful.Model as It
-from Rattle.core.specs.Numbers.Elementary.Faithful.Vectors use
-    AreBothMended, AreMended, AreOperators, Attempts, AttemptsBoth, OfEach, View, at, number, view
-from Rattle.core.specs.Numbers.Elementary.Models.Floats use flag
-from Rattle.core.specs.Numbers.Elementary.Models.Four use lane, word
-use Rattle.core.specs.Numbers.Elementary.Models.OneLane as OneLane
-use Rattle.core.specs.Numbers.F64 as F64
-from Rattle.core.specs.Numbers.Simd use bitmask, bools, floats, replicate, zip_with3
+use Rattle.core.specs.Numbers.Elementary.Functions as Functions
+from Rattle.core.specs.Numbers.Elementary.Functions use ln, ln_2
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use
-    Float, Format, binary32, binary64, canonicalize, emax, fin, fits, hid, inf, nan, of_bits,
-    to_bits, top, with_sign
-from RattleFloats.Support.Numbers use leb, ltb
-from RattleFloats.Value use IsFinite
-from RattleIntegers.Integer use ℤ
-from RattleOwnership.Slice.Masks use select_lanes
-from RattleSep.Proofs.Ieee.Bits use to_bits-of_bits
-from native.Bits use test_bit, test_bit-div-two-pow
-from native.List use elements, get_or, get_or-map_of_lt, length
+from RattleFloats.Ieee use Float, Format, binary32, binary64, fits, of_bits
+from RattleFloats.Proofs.Exact use fl-val
+from RattleFloats.Proofs.Held use binade, half
+from RattleFloats.Proofs.Real use rat-mul, rat_mono, stable
+from RattleFloats.Proofs.RoundRat use same_val
+from RattleFloats.Rounds use real, round_rat
+use RattleFloats.Solve.Rat as Rat
+from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, to_≡, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, fl, unit_error, val
+from reals.Analysis.Exp use exp, exp-add
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+use reals.Field.CompleteField as Field
+from reals.Field.CompleteField use In, abs, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+use reals.Field.FieldLaws as Laws
+from reals.Field.Size use abs-≤, square_nonneg, ≤±-abs, ≤±-mul, ≤±_more
 from reals.Rational.Dec use T
-from std.Bool use Bool, false, not, ◌&&◌
-from std.List use List, [], map, zip_with, ◌∷◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use nat, ◌*◌ as ◌*ℚ◌, ◌//◌
+from std.Bool use true
+from std.List use ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-abbrev KeepsNans : (Float → Float → Float) → Type 0
-KeepsNans g =
-    (x : Float) → (g F.canonical_nan x ≡ F.canonical_nan) × (g x F.canonical_nan ≡ F.canonical_nan)
+-- The rest of the series for atanh, past s.
+abbrev later : Format → ℝ → ℝ
+later f s = s * (s * s) * horner (coefficients f (It.atanh_terms f)) (s * s)
 
-zipped : (g : Float → Float → Float)
-    → IsBlind g
-    → KeepsNans g
-    → (a b : List Float) (i : ℕ)
-    → get_or (zip_with g a b) i F.canonical_nan ≡ g (number a i) (number b i)
-unfolding get_or zip_with number
-zipped _ _ keeps [] b i = sym (keeps (number b i)).0
-zipped _ _ keeps (x ∷ a) [] i = sym (keeps (number (x ∷ a) i)).1
-zipped _ blind _ (x ∷ _) (y ∷ _) zero = blind x y
-zipped g blind keeps (_ ∷ a) (_ ∷ b) (suc i) = zipped g blind keeps a b i
+fitted : (f : Format)
+    → T (
+        Q.leb
+          (misfit
+            (Q.𝟘 ∷ odd_tail_23)
+            Q.𝟙
+            (Q.𝟘 ∷ coefficients f (It.atanh_terms f))
+            Q.𝟘
+            (965 // 32768))
+          (1 // 40 *ℚ unit_error f))
+unfolding runs
+fitted binary32 = tt
+fitted binary64 = tt
 
-number-floats : (v : List Float) (i : ℕ) → number v i ≡ get_or (floats v) i F.canonical_nan
-unfolding get_or number
-number-floats [] _ = refl
-number-floats (_ ∷ _) zero = refl
-number-floats (_ ∷ v) (suc i) = number-floats v i
+series : {f : Format} {x : Float} {s : ℝ} (w l m : ℝ)
+    → Is f x s
+    → exp l ≡ m + m
+    → IsWeight w × IsReduced m × IsQuotient f w m s
+    → (rat (1 // 2) * l + (s + (later f s + remainder m s)) ≤± rat (39 // 100) * unit f * w)
+      × (rat (1 // 2) * l + s ≤± rat (16 // 1000) * w)
+series {f} {s} w l m S power (weight, range, (size, ends, small)) =
+    let (a, _, is_log, (turn, Z, near)) =
+      mismatch w l m S power (weight, range, (size, ends, small)) in
+    let positive : 𝟘 ≤ w = lin weight (reify atom) unfold follows in tt in
+    let facts = weight & positive ✕ unit_range f & Z & near in
+    let least_size = abs-≤ s _ size & abs-≤ s _ ends in
+    let in_size : abs s ≤± rat (1001 // 1000) * w =
+      lin (least_size & ≤±-abs s) (reify atom) unfold follows in tt in
+    let cubed =
+      ≤±-mul _ _ _ _
+        (≤±-mul (abs s) (rat (1716 // 10000)) (abs s) (rat (1716 // 10000))
+          (lin (least_size & ≤±-abs s) (reify atom) unfold follows in tt)
+          (lin (least_size & ≤±-abs s) (reify atom) unfold follows in tt))
+        in_size in
+    let fit =
+      ≤±_more _ _ _
+        (misfit_lem (Q.𝟘 ∷ odd_tail_23) Q.𝟙 (Q.𝟘 ∷ coefficients f (It.atanh_terms f)) Q.𝟘
+          (965 // 32768) (unfold runs in tt) (s * s) (s * s)
+          (lin (square_nonneg s & ends ✕ ends) (reify atom) unfold follows in tt))
+        (passes (fitted f)) in
+    (lin
+        (facts
+          & turn
+          & ≤±-mul _ _ _ _ Z ends
+          & log_to_23 a s (abs s) (≤±-abs s) (lin least_size (reify atom) unfold follows in tt)
+              is_log
+          & least_size
+          & ≤±-mul _ _ _ _ size fit
+          & multiple w (of_≡ (rat-mul (1 // 40) (unit_error f))))
+        (reify atom) unfold follows in tt,
+      lin
+        (facts
+          & cubed
+          & log_leading a s (abs s) (≤±-abs s) (lin least_size (reify atom) unfold follows in tt)
+              is_log)
+        (reify atom) unfold follows in tt)
 
-abbrev IsLanewise : (Float → Float → Float) → Type 0
-IsLanewise g =
-    (i : ℕ) (a b r : List Float)
-    → floats r ≡ zip_with g a b
-    → number r i ≡ g (number a i) (number b i)
+-- ---- Any base
 
-lanewise : (g : Float → Float → Float) → IsBlind g → KeepsNans g → IsLanewise g
-lanewise g blind keeps i a b r is =
-    number-floats r i
-    ∙ ap (λ (v : List Float). get_or v i F.canonical_nan) is
-    ∙ zipped g blind keeps a b i
+abbrev last_step : Format → (of_two factor : It.Pair) → Ball
+last_step f of_two factor =
+    let number = λ (it : It.Constant). point f (It.constant f it) in
+    let s = ball Q.𝟘 (1001 // 1000) Q.𝟘 in
+    let plain = ball Q.𝟘 (1716 // 10000) Q.𝟘 in
+    let square = rounding f (times plain plain) in
+    let remainder = rounding_weighted f (ball Q.𝟘 (1 // 1000000) Q.𝟘) in
+    let low =
+      fusing_weighted f (rounding_weighted f (times s square))
+        (horner_ball f (It.atanh_terms f) square) remainder in
+    let lows =
+      fusing_weighted f s (number factor.1)
+        (rounding_weighted f (times (ball Q.𝟘 (nat 52000) Q.𝟘) (number of_two.1))) in
+    plus (times s (number factor.0)) (fusing_weighted f low (number factor.0) lows)
 
-keep_nans : (f : Format) (x : Float)
-    → let keeps = λ (g : Float → Float → Float).
-      (g F.canonical_nan x ≡ F.canonical_nan) × (g x F.canonical_nan ≡ F.canonical_nan) in
-      keeps (F.add f) × keeps (F.sub f) × keeps (F.mul f) × keeps (F.div f)
-keep_nans _ (nan _ _ _) = ((refl, refl), (refl, refl), (refl, refl), (refl, refl))
-keep_nans _ (inf _) = ((refl, refl), (refl, refl), (refl, refl), (refl, refl))
-keep_nans _ (fin _ _ _) = ((refl, refl), (refl, refl), (refl, refl), (refl, refl))
+-- The logarithm is `scale * ln`. Without its twos it is `most` at most, and with any it reaches the binade.
+abbrev Suits : Format → (of_two factor : It.Pair) (scale most : ℝ) (binade : ℕ) → Type 0
+Suits f of_two factor scale most binade =
+    let number = λ (it : It.Constant). real (It.constant f it) in
+    let lack = scale * ln_2 - number of_two.0 in
+    (In (rat (43 // 100)) (rat (3 // 2)) scale
+      × (number factor.0 + number factor.1 + whole 2 * scale ≤± rat (1 // 10000) * unit f)
+      × (number factor.1 ≤± rat (8 // 10) * unit f * scale)
+      × (number factor.1 ≤± rat (1 // 1000000)))
+    × ((lack - number of_two.1 ≤± rat (1 // (2 ^ 24)) * unit f) × (lack ≤± rat (1 // (2 ^ 26))))
+    × ((whole 1030 * lack ≤± most - rat (1 // 2) * scale * ln_2)
+        × (most ≤ whole 2 * start f binade)
+        × (start f binade + most ≤ number of_two.0))
 
-pub products : (f : Format) → IsLanewise (F.mul f)
-products f = lanewise (F.mul f) (mul_blind f) λ x. (keep_nans f x).2
+record Base (f : Format) (of_two factor : It.Pair) (scale : ℝ) : Type 0 where
+  most : Float
+  binade : ℕ
+  suits : Suits f of_two factor scale (real most) binade
+  tests :
+      let b = last_step f of_two factor in
+      T (is_number f most)
+      × T (is_number f (It.constant f of_two.0))
+      × T b.is_finite
+      × T (Q.leb b.error (Q.neg (7 // 100) *ℚ unit_error f *ℚ val (It.constant f factor.0)))
+  at_one : (It.logarithm f of_two factor (It.one f)).0 ≡ round_rat f Q.𝟘
 
-pub operators : {V : Type 0} (it : View V) {sum difference product quotient : V → V → V → Type 0}
-    → AreOperators it sum difference product quotient
-    → (i : ℕ)
-    → let Gives = λ (gives : V → V → V → Type 0) (g : Format → Float → Float → Float).
-      (a b r : V) → gives a b r → at it r i ≡ g it.format (at it a i) (at it b i) in
-      Gives sum F.add × Gives difference F.sub × Gives product F.mul × Gives quotient F.div
-operators it laws i =
-    let f = it.format in
-    (λ a b r is.
-        lanewise (F.add f) (add_blind f) (λ x. (keep_nans f x).0) i _ _ _ (laws.0 a b r is),
-      λ a b r is.
-        lanewise (F.sub f) (sub_blind f) (λ x. (keep_nans f x).1) i _ _ _ (laws.1 a b r is),
-      λ a b r is. products f i _ _ _ (laws.2 a b r is),
-      λ a b r is.
-        lanewise (F.div f) (div_blind f) (λ x. (keep_nans f x).3) i _ _ _ (laws.3 a b r is))
+mod _ {f : Format} {of_two factor : It.Pair} {scale : ℝ} (base : Base f of_two factor scale)
+    {twos x : Float} {k m : ℝ} (l : ℝ) (Twos : Is f twos k) (M : Is f x m) (power : exp l ≡ m + m)
+    (range : IsReduced m) where
+  abbrev wanted : ℝ
+  wanted = scale * l + k * (scale * ln_2 - real (It.constant f of_two.0))
 
-mod _ {i n : ℕ} (within : i <ℕ n) where
-  number-lane : {v : List Float} → length v ≡ n → number v i ≡ canonicalize (lane v i)
-  unfolding number
-  number-lane {v} count = ap canonicalize (any_default v i _ (omega only (within, count)))
+  -- The weight is at least the quotient's size, and not tiny beside the twos.
+  rest_within : (w : ℝ)
+      → IsWeight w × (rat (1 // 2) - m ≤± w * (rat (1 // 2) + m)) × (k ≤± whole 52000 * w)
+      → (a : ℝ) × (s : ℝ) × Rounds f (It.log_rest f of_two factor twos x) a
+        × ((a - wanted ≤± rat (95 // 100) * unit f * (scale * w))
+            × (wanted + whole 2 * scale * s ≤± rat (4 // 100) * (scale * w))
+            × ((s ≤± rat (1001 // 1000) * w) × (remainder m s ≤± rat (1 // 1000000) * w)))
+  rest_within w (weight, size, few) =
+      let (s, S, Remainder, sizes) = ratio_is w M (weight, range, size) in
+      let (close, first) = series w l m S power (weight, range, sizes) in
+      let (factors, lacks, _) = base.suits in
+      let positive : 𝟘 ≤ w = lin weight (reify atom) unfold follows in tt in
+      let part : 𝟘 ≤ unit f * w =
+        lin (positive & positive ✕ unit_range f) (reify atom) unfold follows in tt in
+      let units = positive & part & positive ✕ unit_range f in
+      let slight : remainder m s ≤± rat (1 // 1000000) * w =
+        lin (sizes & units & part ✕ range) (reify atom) unfold follows in tt in
+      let number = λ (it : It.Constant). constant f (It.constant f it) in
+      let own =
+        given w s (ball Q.𝟘 (1001 // 1000) Q.𝟘) S
+          (lin (weight & sizes) (reify atom) unfold follows in tt) in
+      let plain =
+        given 𝟙 s (ball Q.𝟘 (1716 // 10000) Q.𝟘) S (lin sizes (reify atom) unfold follows in tt) in
+      let square = plainly (mul plain plain) in
+      let low = weighted (
+        fuse (weighted (mul own square)) (by_horner square (It.atanh_terms f)) (
+          weighted (
+            making w (ball Q.𝟘 (1 // 1000000) Q.𝟘) Remainder
+              (lin (weight & slight) (reify atom) unfold follows in tt)))) in
+      let lows = weighted (
+        fuse own (number factor.1) (
+          weighted (
+            mul
+              (given w k (ball Q.𝟘 (nat 52000) Q.𝟘) Twos
+                (lin (weight & few) (reify atom) unfold follows in tt))
+              (number of_two.1)))) in
+      let (a, made, near) =
+        (fuse own (number factor.0) (weighted (fuse low (number factor.0) lows))).holds
+          base.tests.2 in
+      let large : 𝟘 ≤ scale = lin factors (reify atom) unfold follows in tt in
+      let total : s + (later f s + remainder m s) ≤± whole 2 * w =
+        lin (close & first & sizes.0 & units) (reify atom) unfold follows in tt in
+      let lower : later f s + remainder m s ≤± rat (17 // 1000) * w =
+        lin (close & first & units) (reify atom) unfold follows in tt in
+      (a, s, made,
+        (lin
+          (near.1
+            & passes base.tests.3 ✕ positive
+            & multiple w (
+                of_≡ (
+                  rat-mul _ (val (It.constant f factor.0))
+                  ∙ ap (λ v. v * real (It.constant f factor.0))
+                      (rat-mul (Q.neg (7 // 100)) (unit_error f))))
+            & close ✕ large
+            & factors ✕ part
+            & part
+            & part ✕ (unit_range f).1
+            & ≤±-mul _ _ _ _ total factors.1
+            & ≤±-mul _ _ _ _ lower factors.2
+            & ≤±-mul _ _ _ _ few lacks.0)
+          (reify atom) unfold follows in tt,
+        lin (first ✕ large & ≤±-mul _ _ _ _ few lacks.1 & positive & factors.0 ✕ positive)
+          (reify atom) unfold follows in tt,
+        (sizes.0, slight)))
 
-  pub same : (x : Float) → number (replicate n x) i ≡ canonicalize x
-  unfolding number
-  same x = grind elements
+  rest_beside :
+      let w = rat {R = ℝ} (quotient_size M range).0 in
+      (rat (1 // (2 ^ 60)) ≤ w) × (k ≤± whole 52000 * w)
+      → (t : ℝ) × Is f (It.log_rest f of_two factor twos x) t
+        × Beside f wanted t
+        × AreAlike wanted t
+        × (t - wanted ≤± rat (1 // 1000))
+  rest_beside large =
+      let w = rat {R = ℝ} (quotient_size M range).0 in
+      let (a, s, made, (close, near, sizes)) = rest_within w (
+        lin (large & (quotient_size M range).1 & (quotient_size M range).2) (reify atom)
+          unfold follows in tt) in
+      let scales = base.suits.0.0 in
+      let ends = large.0 & (quotient_size M range).2 in
+      let weight : In (rat (1 // (2 ^ 62))) 𝟙 (scale * w) =
+        lin (ends & scales & ends ✕ scales) (reify atom) unfold follows in tt in
+      let positive : 𝟘 ≤ scale = lin scales (reify atom) unfold follows in tt in
+      let products = sizes.1 & (quotient_size M range).2.0 & (quotient_size M range).2.0 ✕ range in
+      let size = rat (195 // 100) * (scale * w) in
+      let signs : (size ≤ wanted) ⊎ (wanted ≤ neg size) = elim (quotient_size M range).3 [
+        | inl is ↦ inr (
+            lin
+              (near
+                & weight
+                & stable (rat (999 // 1000) * w) s (λ wrong.
+                  lin (is & products & wrong & wrong ✕ range) (reify atom) unfold follows in tt)
+                  ✕ positive)
+              (reify atom) unfold follows in tt)
+        | inr is ↦ inl (
+            lin
+              (near
+                & weight
+                & stable s (neg (rat (999 // 1000) * w)) (λ wrong.
+                  lin (is & products & wrong & wrong ✕ range) (reify atom) unfold follows in tt)
+                  ✕ positive)
+              (reify atom) unfold follows in tt)
+      ] in
+      let known =
+        close
+        & near
+        & weight
+        & unit_range f
+        & weight ✕ unit_range f
+        & sizes.0 ✕ positive
+        & of_≡ made.value in
+      let facts =
+        known
+        & lost f made.exact (whole 3 * (scale * w)) (lin known (reify atom) unfold follows in tt) in
+      (_, result made (lin known (reify atom) unfold follows in tt),
+        beside_close f made.exact wanted size (lin known (reify atom) unfold follows in tt, signs),
+        elim signs [
+          | inl above ↦ inl (lin (facts & above) (reify atom) unfold follows in tt)
+          | inr below ↦ inr (lin (facts & below) (reify atom) unfold follows in tt)
+        ],
+        lin facts (reify atom) unfold follows in tt)
 
-  pub fused : (f : Format) {a b c r : List Float}
-      → length a ≡ n
-      → length b ≡ n
-      → length c ≡ n
-      → floats r ≡ zip_with3 (F.mul_add f) a b c
-      → number r i ≡ F.mul_add f (number a i) (number b i) (number c i)
-  unfolding number
-  fused f {a} {b} {c} {r} A B C is =
-      let read = λ (v : List Float). get_or v i F.canonical_nan in
-      number-floats r i
-      ∙ ap read is
-      ∙ get_or-zip_with3 (F.mul_add f) a b c i F.canonical_nan (omega only (within, A))
-          (omega only (within, B)) (omega only (within, C))
-      ∙ mul_add_blind f (read a) (read b) (read c)
+  abbrev IsFaithful : Type 0
+  IsFaithful =
+      RoundsFaithfully f (k * real (It.constant f of_two.0) + wanted)
+        (F.mul_add f twos (It.constant f of_two.0) (It.log_rest f of_two factor twos x))
 
-  pub fitting : (f : Format) {v : List Float} {or : Float}
-      → length v ≡ n
-      → T (fits f (get_or v i or))
-      → T (fits f (number v i))
-  fitting f {v} {or} count fit =
-      subst (λ x. T (fits f x))
-        (ap canonicalize (any_default v i or (omega only (within, count)))
-          ∙ sym (number-lane count))
-        (canonical_fits f _ fit)
+  without_twos :
+      k ≡ 𝟘 → ((size : ℝ) → rat (1 // 2) - m ≤± size → rat (1 // (2 ^ 54)) ≤ size) → IsFaithful
+  without_twos none large =
+      let (t, Rest, near, signs, close) = rest_beside (
+        lin
+          (of_≡ none
+            & large _ (quotient_size M range).1
+            & (quotient_size M range).2.0
+            & (quotient_size M range).2.0 ✕ range)
+          (reify atom) unfold follows in tt) in
+      let made = fused Twos (number base.tests.1) Rest in
+      let nothing = multiple (real (It.constant f of_two.0)) (of_≡ none) in
+      let same : made.exact ≡ val (It.log_rest f of_two factor twos x) = same_rat (to_≡
+          (lin (nothing & of_≡ made.value & of_≡ Rest.value) (reify atom) unfold follows in tt)) in
+      faithful_result made
+        (subst₂ (Beside f) (to_≡ (lin nothing (reify atom) unfold follows in tt))
+          (sym (ap rat (ap (fl f) same ∙ fl-val f _ Rest.fit Rest.is_finite) ∙ Rest.value)) near)
+        (elim signs [
+          | inl both ↦ inl (lin (both & nothing) (reify atom) unfold follows in tt)
+          | inr both ↦ inr (lin (both & nothing) (reify atom) unfold follows in tt)
+        ])
 
-  pub size : {x sizes : List Float}
-      → length x ≡ n
-      → length sizes ≡ n
-      → sizes ≡ map (with_sign false) x
-      → number sizes i ≡ with_sign false (number x i)
-  unfolding lane
-  size {x} {sizes} X S absolute =
-      let one : lane sizes i ≡ with_sign false (lane x i) =
-        ap (λ v. lane v i) absolute ∙ get_or-map_of_lt x F64.zero _ i _ (omega only (within, X)) in
-      number-lane S
-      ∙ ap canonicalize one
-      ∙ blind (lane x i)
-      ∙ ap (with_sign false) (sym (number-lane X))
-    where
-      blind : (a : Float) → canonicalize (with_sign false a) ≡ with_sign false (canonicalize a)
-      blind (nan _ _ _) = refl
-      blind (inf _) = refl
-      blind (fin _ _ _) = refl
+  with_twos : Steps 𝟙 k → (k ≤± whole 1030) × (l + l ≤± ln_2) → (𝟙 ≤ k) ⊎ (k ≤ neg 𝟙) → IsFaithful
+  with_twos steps (few, half_two) some =
+      let high = real (It.constant f of_two.0) in
+      let (factors, lacks, binade) = base.suits in
+      let scales = factors.0 in
+      let positive : 𝟘 ≤ scale = lin scales (reify atom) unfold follows in tt in
+      let small : wanted ≤± real base.most =
+        lin (half_two ✕ positive & ≤±-mul _ _ _ _ few binade.0) (reify atom) unfold follows in tt in
+      let sizes : In (rat (1 // 20)) (high - real base.most) (start f base.binade)
+          × In (rat (69 // 100) * scale) (whole 2) high
+          × (rat (1 // 10) ≤ real base.most) =
+        lin (binade & lacks.1 & scales & ln_2_bounds ✕ positive) (reify atom)
+          unfold follows in tt in
+      let tall : 𝟘 ≤ high = lin sizes (reify atom) unfold follows in tt in
+      let far : (high ≤ k * high) ⊎ (k * high ≤ neg high) = elim some [
+        | inl above ↦ inl (lin (above ✕ tall) (reify atom) unfold follows in tt)
+        | inr below ↦ inr (lin (below ✕ tall) (reify atom) unfold follows in tt)
+      ] in
+      let High : Is f _ high = number base.tests.1 in
+      let finish =
+        λ (t : ℝ) (Rest : Is f (It.log_rest f of_two factor twos x) t)
+            (close : t - wanted ≤± rat (1 // 1000))
+            (near : Beside f (k * high + wanted) (rat (fl f (fused Twos High Rest).exact))).
+          let facts = close & small & sizes in
+          faithful_result (fused Twos High Rest) near (elim far [
+            | inl above ↦ inl (lin (facts & above) (reify atom) unfold follows in tt)
+            | inr below ↦ inr (lin (facts & below) (reify atom) unfold follows in tt)
+          ]) in
+      elim (compared (1 // 50) (quotient_size M range).0) [
+        | inl large ↦
+            let (t, Rest, near, _, close) =
+              rest_beside (lin (large & few) (reify atom) unfold follows in tt) in
+            let Most : Is f _ (real base.most) = number base.tests.0 in
+            finish t Rest close (
+              Beside-moved f base.binade (val base.most) _ wanted t (k * high)
+                (Steps-times steps
+                  (Steps-large f base.binade High (lin sizes (reify atom) unfold follows in tt)))
+                (fl-val f _ Most.fit Most.is_finite)
+                (lin (small & binade & of_≡ (fused Twos High Rest).value) (reify atom)
+                  unfold follows in tt)
+                (elim far [
+                  | inl above ↦ inl (lin (sizes & above) (reify atom) unfold follows in tt)
+                  | inr below ↦ inr (lin (sizes & below) (reify atom) unfold follows in tt)
+                ])
+                near)
+        | inr slight ↦
+            -- Here the rest is too small for its rounding to matter.
+            let (a, s, made, (close, near, bounds)) = rest_within (rat (1 // 50)) (
+              lin (few & (quotient_size M range).1 & slight & slight ✕ range) (reify atom)
+                unfold follows in tt) in
+            let known =
+              close & near & scales & unit_range f & scales ✕ unit_range f & bounds.0 ✕ positive in
+            let (t, Rest, rounding) =
+              rounded made (rat (1 // 20) * scale) (lin known (reify atom) unfold follows in tt) in
+            let facts = known & rounding & sizes & of_≡ (fused Twos High Rest).value in
+            finish t Rest (lin facts (reify atom) unfold follows in tt) (
+              beside_close f _ _ (rat (1 // 2) * scale)
+                (lin facts (reify atom) unfold follows in tt,
+                  elim far [
+                    | inl above ↦ inl (lin (facts & above) (reify atom) unfold follows in tt)
+                    | inr below ↦ inr (lin (facts & below) (reify atom) unfold follows in tt)
+                  ]))
+      ]
 
-  pub of_bits-word : (f : Format) {bits : List ℕ} {v : List Float}
-      → length bits ≡ n
-      → length v ≡ n
-      → v ≡ map (of_bits f) bits
-      → number v i ≡ canonicalize (of_bits f (word bits i))
-  of_bits-word f first second is = number-lane second ∙ ap canonicalize (spelled within f first is)
+within_half_a_two :
+    (l m : ℝ) → exp l ≡ m + m → In (rat (1 // 8)) (rat (1 // 2)) (m * m) → l + l ≤± ln_2
+within_half_a_two l m power range =
+    let two = exp-ln (nat 2) (Rat.lin tt (reify atom) unfold follows in tt) in
+    let squared = exp-add l l ∙ ap₂ ◌*◌ power power in
+    let over = of_≡ (exp-add (l + l) ln_2 ∙ ap₂ ◌*◌ squared two) in
+    let under = of_≡ (
+      sym squared
+      ∙ ap exp (ring (reify atom) unfold alike in tt)
+      ∙ exp-add (l + l - ln_2) ln_2
+      ∙ ap (λ v. exp (l + l - ln_2) * v) two) in
+    let (first, _) =
+      log_bounds (l + l + ln_2) (whole 8 * m * m - 𝟙)
+        (to_≡ (lin over (reify atom) unfold follows in tt)) in
+    (stable _ _
+        λ wrong. lin (first & range & wrong & wrong ✕ range) (reify atom) unfold follows in tt,
+      lin
+        (range
+          & (log_bounds (l + l - ln_2) (whole 2 * m * m - 𝟙)
+              (to_≡ (lin under (reify atom) unfold follows in tt))).1)
+        (reify atom) unfold follows in tt)
 
-  pub word-to_bits : (f : Format) {bits : List ℕ} {v : List Float}
-      → length bits ≡ n
-      → length v ≡ n
-      → v ≡ map (of_bits f) bits
-      → get_or bits i 0 <ℕ 2 *ℕ top f
-      → IsFinite (number v i)
-      → word bits i ≡ to_bits f (number v i)
-  unfolding word
-  word-to_bits f first second is short is_finite =
-      let same = of_bits-word f first second is in
-      sym (
-        ap (to_bits f) (same ∙ of_finite _ (subst IsFinite same is_finite))
-        ∙ to_bits-of_bits f _ short)
+abbrev pub IsLogarithm : Format → (x : Float) (value : ℝ) (result : Float) → Type 0
+IsLogarithm f x value result = IsFinite x × ¬ (real x ≤ 𝟘) × RoundsFaithfully f value result
 
-  pub with_constant : (g : ℕ → ℕ → ℕ) {a b r : List ℕ} {c first : ℕ}
-      → length r ≡ n
-      → r ≡ zip_with g a b
-      → b ≡ replicate n c
-      → word a i ≡ first
-      → word r i ≡ g first c
-  with_constant g count is same known =
-      of_words within g count is ∙ ap₂ g known (same_word within same)
+logarithm : {f : Format} {of_two factor : It.Pair} {scale : ℝ}
+    → Base f of_two factor scale
+    → (x : Float) (value : ℝ) → value ≡ ln (val x) * scale
+    → T (fits f x)
+    → It.is_normal f x ≡ true
+    → IsLogarithm f x value (It.logarithm f of_two factor x).0
+logarithm {f} {of_two} {factor} {scale} base x value is fit test =
+    let (k, l, m, (Twos, M, steps), (power, parts), (is_finite, positive, few, range, squares)) =
+      split f x fit test in
+    let result = (It.logarithm f of_two factor x).0 in
+    let finish =
+      subst (λ y. RoundsFaithfully f y result)
+        {x = k * real (It.constant f of_two.0) + wanted base l Twos M power range} {y = value}
+        (to_≡ (lin (of_≡ is & multiple scale (of_≡ parts)) (reify atom) unfold follows in tt)) in
+    (is_finite, positive,
+      elim (zero_or_large steps (lin tt (reify atom) unfold follows in tt)) [
+        | inr some ↦ finish (
+            with_twos base l Twos M power range steps (few.1, within_half_a_two l m power squares)
+              some)
+        | inl none ↦ elim (one_or_apart M range) [
+          | inr large ↦ finish (
+              without_twos base l Twos M power range
+                (to_≡ (lin none (reify atom) unfold follows in tt)) large)
+          | inl half ↦
+              let one : real x ≡ 𝟙 =
+                sym (exp-ln (val x) λ wrong. positive (rat_mono _ _ wrong))
+                ∙ ap exp (
+                    to_≡ (
+                      lin (of_≡ parts & none & none ✕ ln_2_bounds) (reify atom)
+                        unfold follows in tt))
+                ∙ power
+                ∙ to_≡ (lin half (reify atom) unfold follows in tt) in
+              let same =
+                same_val f x (It.one f) fit (one_is f).fit (λ wrong. positive (rat_mono _ _ wrong))
+                  (same_rat (one ∙ sym (one_is f).value)) in
+              let nothing = of_≡ (is ∙ ap (λ v. v * scale) (ap ln (same_rat one) ∙ ln-one)) in
+              λ never. never (Q.𝟘, λ z _. lin nothing (reify atom) unfold follows in tt,
+                sym (ap (λ x. (It.logarithm f of_two factor x).0) same ∙ base.at_one))
+        ]
+      ])
 
-  pub if_below : (f : Format) {a b first second r : List Float} (mask : List ℤ)
-      → length a ≡ n
-      → length b ≡ n
-      → length first ≡ n
-      → length second ≡ n
-      → length r ≡ n
-      → bools mask ≡ zip_with F.lt a b
-      → r ≡ select_lanes (bools mask) first second
-      → number r i ≡ It.if_below (number a i) (number b i) (number first i) (number second i)
-  unfolding flag lane It.if_below
-  if_below f {a} {b} {first} {second} {r} mask A B First Second R tests is =
-      let test = tested within F.lt F64.zero mask A B tests ∙ lt_blind f (lane a i) (lane b i) in
-      grind_qf only (test, is,
-        chosen (bools mask) first second i (omega only (within, R, ap length is)), number-lane A,
-        number-lane B, number-lane First, number-lane Second, number-lane R)
+-- ---- The three bases
 
-  pub beyond :
-      (f : Format) (limit : It.Constant) {x sizes limits : List Float} (inside outside : List ℤ)
-      → length x ≡ n
-      → length sizes ≡ n
-      → length limits ≡ n
-      → sizes ≡ map (with_sign false) x
-      → number limits i ≡ It.constant f limit
-      → bools inside ≡ zip_with F.le sizes limits
-      → bools outside ≡ map not (bools inside)
-      → test_bit (bitmask (bools outside)) i ≡ not (It.is_within f limit (number x i))
-  unfolding flag lane It.is_within
-  beyond f limit {x} {sizes} {limits} inside outside X S L absolute same tests opposite =
-      let size : lane sizes i ≡ with_sign false (lane x i) =
-        ap (λ v. lane v i) absolute ∙ get_or-map_of_lt x F64.zero _ i _ (omega only (within, X)) in
-      bit_at outside i
-      ∙ ap (λ (v : List Bool). get_or v i false) opposite
-      ∙ get_or-map_of_lt (bools inside) false _ i _ (grind auto)
-      ∙ ap not (
-          tested within F.le F64.zero inside S L tests
-          ∙ ap (λ y. F.le y (lane limits i)) size
-          ∙ blind (lane x i) (lane limits i)
-          ∙ ap₂ (λ a b. F.le (with_sign false a) b) (sym (number-lane X))
-              (sym (number-lane L) ∙ same))
-    where
-      blind : (a b : Float)
-          → F.le (with_sign false a) b ≡ F.le (with_sign false (canonicalize a)) (canonicalize b)
-      blind (nan _ q p) b = le_blind f (nan false q p) b
-      blind (inf _) b = le_blind f (inf false) b
-      blind (fin _ m e) b = le_blind f (fin false m e) b
+unfoldable computes_one : Unit {0}
+unfolding runs round_rat It.scaled It.doublings
+computes_one = tt
 
-abnormal_bits : (f : Format) (bits : ℕ)
-    → bits <ℕ 2 *ℕ top f
-    → leb (2 *ℕ emax f *ℕ hid f) ((bits +ℕ 2 *ℕ top f -ℕ hid f) % (2 *ℕ top f))
-      ≡ not (It.is_normal f (canonicalize (of_bits f bits)))
-unfolding It.is_normal
-abnormal_bits f bits short =
-    wrapped f short
-    ∙ ap not (
-        ap (λ (b : ℕ). leb (hid f) b && ltb b (F.ones f *ℕ hid f))
-          (sym (to_bits-of_bits f bits short))
-        ∙ blind f (of_bits f bits))
+pub ln_faithful : (f : Format) (x : Float)
+    → T (fits f x)
+    → It.is_normal f x ≡ true
+    → IsLogarithm f x (ln (val x)) (It.ln_attempt f x).0
+ln_faithful f x = logarithm (base f) x _ (ring (reify atom) unfold alike in tt)
   where
-    wrapped : (f : Format)
-        → bits <ℕ 2 *ℕ top f
-        → leb (2 *ℕ emax f *ℕ hid f) ((bits +ℕ 2 *ℕ top f -ℕ hid f) % (2 *ℕ top f))
-          ≡ not (leb (hid f) bits && ltb bits (F.ones f *ℕ hid f))
-    wrapped binary32 short = grind_qf only short
-    wrapped binary64 short = grind_qf only short
+    base : (f : Format) → Base f It.ln_of_two It.ln_factor 𝟙
+    base binary32 = record {
+      most = of_bits binary32 0x3ec00000;
+      binade = under_one binary32 2;
+      suits = unfold val in lin ln_2_near (reify atom) unfold follows in tt;
+      tests = unfold runs in (tt, tt, tt, tt);
+      at_one = unfold computes_one in refl;
+    }
+    base binary64 = record {
+      most = of_bits binary64 0x3fd8000000000000;
+      binade = under_one binary64 2;
+      suits = unfold val in lin ln_2_near (reify atom) unfold follows in tt;
+      tests = unfold runs in (tt, tt, tt, tt);
+      at_one = unfold computes_one in refl;
+    }
 
-    blind : (f : Format) (x : Float) → It.is_normal f x ≡ It.is_normal f (canonicalize x)
-    blind binary32 (nan _ _ _) = grind_qf
-    blind binary64 (nan _ _ _) = grind_qf
-    blind _ (inf _) = refl
-    blind _ (fin _ _ _) = refl
+pub log2_faithful : (f : Format) (x : Float)
+    → T (fits f x)
+    → It.is_normal f x ≡ true
+    → IsLogarithm f x (Functions.log2 (val x)) (It.log2_attempt f x).0
+log2_faithful f x = logarithm (base f) x _ refl
+  where
+    base : (f : Format)
+        → Base f It.log2_of_two It.log2_factor (Field.inv ln_2 (inr Functions.ln_2-pos))
+    base binary32 = record {
+      most = of_bits binary32 0x3f000000;
+      binade = under_one binary32 1;
+      suits =
+          unfold val in
+          lin (inv_ln_2_near & of_≡ (Laws.mul-inv ln_2 (inr Functions.ln_2-pos))) (reify atom)
+            unfold follows in tt;
+      tests = unfold runs in (tt, tt, tt, tt);
+      at_one = unfold computes_one in refl;
+    }
+    base binary64 = record {
+      most = of_bits binary64 0x3fe0000000000000;
+      binade = under_one binary64 1;
+      suits =
+          unfold val in
+          lin (inv_ln_2_near & of_≡ (Laws.mul-inv ln_2 (inr Functions.ln_2-pos))) (reify atom)
+            unfold follows in tt;
+      tests = unfold runs in (tt, tt, tt, tt);
+      at_one = unfold computes_one in refl;
+    }
 
-pub abnormal : {i n : ℕ}
-    → i <ℕ n
-    → (f : Format) {x : List Float} {bits limits lowered : List ℕ} (mask : List ℤ)
-    → length limits ≡ n
-    → length lowered ≡ n
-    → bools mask ≡ zip_with leb limits lowered
-    → word limits i ≡ 2 *ℕ emax f *ℕ hid f
-    → word lowered i ≡ (word bits i +ℕ 2 *ℕ top f -ℕ hid f) % (2 *ℕ top f)
-    → get_or bits i 0 <ℕ 2 *ℕ top f
-    → number x i ≡ canonicalize (of_bits f (word bits i))
-    → test_bit (bitmask (bools mask)) i ≡ not (It.is_normal f (number x i))
-unfolding word
-abnormal {i} within f mask first second tests limit lower short is =
-    bit_at mask i
-    ∙ tested within leb 0 mask first second tests
-    ∙ ap₂ leb limit lower
-    ∙ abnormal_bits f _ short
-    ∙ ap (λ y. not (It.is_normal f y)) (sym is)
-
-pub later_bit :
-    (bits first i : ℕ) → first ≤ℕ i → test_bit bits i ≡ test_bit (bits / 2 ^ first) (i -ℕ first)
-later_bit bits first i after =
-    ap (test_bit bits) (omega only after) ∙ sym (test_bit-div-two-pow first bits (i -ℕ first))
-
-pub method : {attempt : Format → Float → It.Attempt} {outcome : Float → Outcome}
-    → Serves attempt outcome
-    → (wide : Float → Float) (f : Format) {n missed : ℕ} {x values result : List Float}
-      {Other : ℕ → Type 0}
-    → length x ≡ n
-    → length result ≡ n
-    → ((i : ℕ) → i <ℕ n → T (fits f (get_or x i F64.zero)) × Other i)
-    → Attempts (view f n) attempt x values missed
-    → AreMended n (OneLane.AsScalar outcome wide f) x values missed result
-    → AllFaithful f outcome x result × AllComputed (It.settled attempt wide f) x result
-unfolding lane
-method {attempt} {outcome} serves wide f {n} {missed} {x} {values} {result} X R fit tried mended =
-    let each = λ (i : ℕ) (inside : i <ℕ length x).
-      let within : i <ℕ n = omega only (inside, X) in
-      let same = λ (v : List Float) (count : length v ≡ n).
-        any_default v i F.canonical_nan (omega only (within, count)) in
-      subst₂
-        (λ a r.
-          Faithful f (outcome a) r
-          × (F.is_nan a ≡ false → canonicalize r ≡ It.settled attempt wide f a))
-        (same x X) (same result R)
-        (Results.lane {attempt = attempt} {outcome = outcome} f (serves f) wide _
-          (get_or values i F.canonical_nan) _ (test_bit missed i)
-          (subst (λ a. T (fits f a)) (sym (same x X)) (fit i within).0)
-          (unfold number in tried i within) (mended F.canonical_nan i within)) in
-    ((R ∙ sym X, λ i inside. (each i inside).0), (R ∙ sym X, λ i inside. (each i inside).1))
-
-pub tanh_method : (f : Format) {n : ℕ} {x result : List Float} {Other : ℕ → Type 0}
-    → length x ≡ n
-    → length result ≡ n
-    → ((i : ℕ) → i <ℕ n → T (fits f (get_or x i F64.zero)) × Other i)
-    → OfEach (view f n) It.tanh x result
-    → AllFaithful f Outcomes.tanh x result × AllComputed (It.tanh f) x result
-unfolding lane
-tanh_method f {n} {x} {result} X R fit computed =
-    let each = λ (i : ℕ) (inside : i <ℕ length x).
-      let within : i <ℕ n = omega only (inside, X) in
-      tanh_lane f (lane x i) (lane result i) (fit i within).0
-        (sym (number-lane within R) ∙ computed i within ∙ ap (It.tanh f) (number-lane within X)) in
-    ((R ∙ sym X, λ i inside. (each i inside).0), (R ∙ sym X, λ i inside. (each i inside).1))
-
-pub power_method :
-    (f : Format) {n missed : ℕ} {x y values result : List Float} {First Second : ℕ → Type 0}
-    → length x ≡ n
-    → length y ≡ n
-    → length result ≡ n
-    → ((i : ℕ) → i <ℕ n → T (fits f (get_or x i F64.zero)) × First i)
-    → ((i : ℕ) → i <ℕ n → T (fits f (get_or y i F64.zero)) × Second i)
-    → AttemptsBoth (view f n) It.powf_attempt x y values missed
-    → AreBothMended n (OneLane.powf f) x y values missed result
-    → BothFaithful f Outcomes.powf x y result × BothComputed (It.powf f) x y result
-unfolding lane
-power_method f {n} {missed} {x} {y} {values} {result} X Y R first second tried mended =
-    let Holds = λ (a b r : Float).
-      Faithful f (Outcomes.powf a b) r
-      × (F.is_nan a ≡ false → F.is_nan b ≡ false → canonicalize r ≡ It.powf f a b) in
-    let each = λ (i : ℕ) (inside : i <ℕ length x).
-      let within : i <ℕ n = omega only (inside, X) in
-      let read = λ (v : List Float). get_or v i F.canonical_nan in
-      let same = λ (v : List Float) (count : length v ≡ n).
-        any_default v i F.canonical_nan (omega only (within, count)) in
-      subst₂ (λ a b. Holds a b (lane result i)) (same x X) (same y Y)
-        (subst (Holds (read x) (read y)) (same result R) (
-          power_lane f (read x) (read y) (read values) (read result) (test_bit missed i)
-            (subst (λ a. T (fits f a)) (sym (same x X)) (first i within).0)
-            (subst (λ a. T (fits f a)) (sym (same y Y)) (second i within).0)
-            (unfold number in tried i within) (mended F.canonical_nan i within))) in
-    ((R ∙ sym X, λ i inside. (each i inside).0), (R ∙ sym X, λ i inside. (each i inside).1))
+pub log10_faithful : (f : Format) (x : Float)
+    → T (fits f x)
+    → It.is_normal f x ≡ true
+    → IsLogarithm f x (Functions.log10 (val x)) (It.log10_attempt f x).0
+log10_faithful f x = logarithm (base f) x _ refl
+  where
+    base : (f : Format)
+        → Base f It.log10_of_two It.log10_factor
+            (Field.inv Functions.ln_10 (inr Functions.ln_10-pos))
+    base binary32 = record {
+      most = of_bits binary32 0x3e200000;
+      binade = under_one binary32 3;
+      suits =
+          unfold val in
+          lin (inv_ln_10_near & ln_2_near & ≤±-mul _ _ _ _ inv_ln_10_near ln_2_near) (reify atom)
+            unfold follows in tt;
+      tests = unfold runs in (tt, tt, tt, tt);
+      at_one = unfold computes_one in refl;
+    }
+    base binary64 = record {
+      most = of_bits binary64 0x3fc4000000000000;
+      binade = under_one binary64 3;
+      suits =
+          unfold val in
+          lin (inv_ln_10_near & ln_2_near & ≤±-mul _ _ _ _ inv_ln_10_near ln_2_near) (reify atom)
+            unfold follows in tt;
+      tests = unfold runs in (tt, tt, tt, tt);
+      at_one = unfold computes_one in refl;
+    }

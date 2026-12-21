@@ -1,69 +1,125 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A reader that links `antt-formats` and no elaborator takes a checked file apart, and writes the same bytes again.
+//! `std.Former`, `Mu` and `Sorted`, and what `std` lets a client unfold, seen from another library: through the built binary, over the real `lib`. The texts are the
+//! files of `tests/formers/`.
 
 mod common;
 
-use antt_formats::envelope::sealed;
-use antt_formats::head::{OwnLines, Stated};
-use antt_formats::rows::Interface;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-#[derive(Default)]
-struct Unread(BTreeMap<String, String>);
-
-impl OwnLines for Unread {
-    fn take(&mut self, key: &str, _: &str, line: &str) -> Result<(), String> {
-        *self.0.entry(key.into()).or_default() += &format!("{line}\n");
-        Ok(())
-    }
-
-    fn lacks(&self) -> Option<&'static str> {
-        None
-    }
+/// A module of the scratch library, and what `antt report` is to say of it.
+struct Module {
+    name: &'static str,
+    text: &'static str,
+    declarations: usize,
+    /// each error: its declaration, and the first word of the clause or record field in which it stands
+    errors: &'static [(&'static str, &'static str)],
 }
 
+const MODULES: [Module; 6] = [
+    Module {
+        name: "Uses",
+        text: include_str!("formers/Uses.antt"),
+        declarations: 41,
+        errors: &[],
+    },
+    Module {
+        name: "Controls",
+        text: include_str!("formers/Controls.antt"),
+        declarations: 7,
+        errors: &[
+            ("at-an-option", "at-an-option"),
+            ("at-a-list", "at-a-list"),
+            ("loses", "get-put"),
+            ("loses", "put-get"),
+            ("doubles", "put-get"),
+            ("forgets", "get-put"),
+            ("swaps", "get-map"),
+        ],
+    },
+    Module {
+        name: "MuUses",
+        text: include_str!("formers/MuUses.antt"),
+        declarations: 31,
+        errors: &[("at-a-variable", "at-a-variable")],
+    },
+    Module {
+        name: "Sealed",
+        text: include_str!("formers/Sealed.antt"),
+        declarations: 12,
+        errors: &[],
+    },
+    Module {
+        name: "SortedUses",
+        text: include_str!("formers/SortedUses.antt"),
+        declarations: 34,
+        errors: &[],
+    },
+    Module {
+        name: "Opens",
+        text: include_str!("formers/Opens.antt"),
+        declarations: 11,
+        errors: &[],
+    },
+];
+
 #[test]
-fn each_file_of_the_libraries_and_of_the_fixtures_comes_back() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let cache = std::env::temp_dir().join(format!("antt-formats-{}", common::unique()));
-    for folder in ["lib", "fixtures/surface/accept", "fixtures/surface/report"] {
-        let mut antt = std::process::Command::new(common::antt_program());
-        antt.env("ANTT_CACHE_DIR", &cache);
-        (antt.args(["check", "--allow-holes"]).arg(root.join(folder)))
+fn nested_types_are_built_on_formers_and_the_controls_are_refused() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    // a project of its own beside the library
+    let dir =
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("formers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let project = format!(
+        r#"{{ "name": "scratch", "mounts": {{ "std": "{}" }} }}"#,
+        root.join("lib").display(),
+    );
+    std::fs::write(dir.join("antt-project.json"), project).unwrap();
+    let mods: String = (MODULES.iter())
+        .map(|m| format!("mod {}\n", m.name))
+        .collect();
+    std::fs::write(dir.join("src/Lib.antt"), mods).unwrap();
+    for m in &MODULES {
+        std::fs::write(dir.join(format!("src/{}.antt", m.name)), m.text).unwrap();
+    }
+    for m in &MODULES {
+        // (one cache for them all: the library's modules are elaborated once)
+        let out = Command::new(common::antt_program())
+            .env("ANTT_CACHE_DIR", dir.join("cache"))
+            .arg("report")
+            .arg(dir.join(format!("src/{}.antt", m.name)))
             .output()
-            .expect("it runs");
-    }
-    let (mut files, mut keys) = (0, BTreeSet::new());
-    for file in std::fs::read_dir(&cache).expect("a cache") {
-        let file = file.expect("a file").path();
-        let Ok(bytes) = std::fs::read(&file) else {
-            continue;
-        };
-        let mut unread = Unread::default();
-        let read = Stated::default().parsed_on(None, &bytes, 0, (false, true), &mut unread);
-        let Some(mut stated) = read.ok().filter(|it| !it.source_only) else {
-            continue;
-        };
-        assert!(Stated::parse(&bytes).is_ok(), "{file:?}");
-        let object = stated.interface_once().expect("an interface");
-        let rows = object["globals"].as_array().expect("rows").iter();
-        keys.extend(rows.flat_map(|it| it.as_object().expect("a row").keys().cloned()));
-        keys.extend(object.as_object().expect("an object").keys().cloned());
-        let again = Interface::of_json(&object).expect("it is read").json();
-        stated.interface_line = Some(again.to_string().as_bytes().into());
-        let lines = stated.lines(&|key| unread.0.get(key).cloned().unwrap_or_default());
-        assert!(
-            sealed(&lines, &bytes[stated.body_start..]) == bytes,
-            "{file:?}"
+            .expect("antt runs");
+        let report: serde_json::Value =
+            serde_json::from_slice(&out.stdout).expect("a report is JSON");
+        let declarations = report["declarations"].as_array().expect("declarations");
+        let mut errors = Vec::new();
+        for d in declarations {
+            let its = d["errors"].as_array().expect("errors");
+            assert_eq!(d["status"] == "admitted", its.is_empty(), "{d}");
+            // (1.8 M steps where the type holds whole formers)
+            if d["name"] == "two-spellings" {
+                assert!(d["steps"]["kernel"].as_u64().unwrap() < 100_000, "{d}");
+            }
+            for e in its {
+                let at = e["span"]["bytes"][0].as_u64().expect("a place") as usize;
+                let clause = m.text[..at].rsplit(['\n', ';']).next().unwrap();
+                let name = d["name"].as_str().expect("a name");
+                errors.push((name, clause.split_whitespace().next().unwrap_or("")));
+            }
+        }
+        assert_eq!(
+            (declarations.len(), &errors[..]),
+            (m.declarations, m.errors),
+            "{}",
+            m.name
         );
-        files += 1;
     }
-    std::fs::remove_dir_all(&cache).expect("it goes");
-    assert!(files > 500, "{files} files");
-    for key in ["at-least", "beside-a-child", "instance", "lends"] {
-        assert!(keys.contains(key), "no file has `{key}`: {keys:?}");
-    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

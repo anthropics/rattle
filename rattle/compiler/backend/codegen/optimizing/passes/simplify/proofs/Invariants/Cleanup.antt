@@ -2,49 +2,96 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Cleanup {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Blank
-pub mod Classes
-pub mod Dead
-pub mod Forgotten
-pub mod Loose
-pub mod Overwritten
-pub mod Stores
-pub mod Tidy
-pub from Rattle.simplify.crate.invariants.Cleanup.Blank {𝓁} use
-    cleanup-blank-are_alone, cleanup-blank-claim_rows, cleanup-blank-fill, cleanup-blank-fill_block,
-    cleanup-blank-has_any, cleanup-blank-holds, cleanup-blank-owns_rows, cleanup-blank-store_of,
-    cleanup-blank-stores_blank, cleanup-blank-wait_for_none
-pub from Rattle.simplify.crate.invariants.Cleanup.Classes {𝓁} use
-    cleanup-classes-follows_lanes, cleanup-classes-impl-Tables-choose,
-    cleanup-classes-impl-Tables-reset, cleanup-classes-impl-Tables-root,
-    cleanup-classes-impl-Tables-weigh, cleanup-classes-keep_in_lanes, cleanup-classes-keep_listed,
-    cleanup-classes-keep_numbers, cleanup-classes-works_on_floats
-pub from Rattle.simplify.crate.invariants.Cleanup.Dead {𝓁} use
-    cleanup-dead-divides, cleanup-dead-impl-Tables-mark_needed, cleanup-dead-mark,
-    cleanup-dead-mark_roots, cleanup-dead-sweep, cleanup-dead-sweep_block
-pub from Rattle.simplify.crate.invariants.Cleanup.Forgotten {𝓁} use
-    cleanup-forgotten-block_holds, cleanup-forgotten-drop_if_checked, cleanup-forgotten-holds,
-    cleanup-forgotten-onward, cleanup-forgotten-sweep
-pub from Rattle.simplify.crate.invariants.Cleanup.Forgotten.Search {𝓁} use
-    cleanup-forgotten-search-back_through, cleanup-forgotten-search-hand_on,
-    cleanup-forgotten-search-has_copy, cleanup-forgotten-search-mark_hopeful,
-    cleanup-forgotten-search-mark_waiting, cleanup-forgotten-search-next_part,
-    cleanup-forgotten-search-on_through, cleanup-forgotten-search-propose,
-    cleanup-forgotten-search-release_inner, cleanup-forgotten-search-shrink,
-    cleanup-forgotten-search-spread, cleanup-forgotten-search-stores_blank
-pub from Rattle.simplify.crate.invariants.Cleanup.Loose {𝓁} use
-    cleanup-loose-are_firm, cleanup-loose-ends_suit, cleanup-loose-plan,
-    cleanup-loose-search-mark_roots, cleanup-loose-search-pass_back, cleanup-loose-sent-fill,
-    cleanup-loose-sent-fill_block, cleanup-loose-sent-havoc_of, cleanup-loose-take_rows
-pub from Rattle.simplify.crate.invariants.Cleanup.Overwritten {𝓁} use
-    cleanup-overwritten-has_overwritten, cleanup-overwritten-is_overwritten,
-    cleanup-overwritten-sweep, cleanup-overwritten-sweep_block
-pub from Rattle.simplify.crate.invariants.Cleanup.Stores {𝓁} use
-    cleanup-stores-bytes_in_a_row, cleanup-stores-impl-Tables-take, cleanup-stores-last_access,
-    cleanup-stores-merge, cleanup-stores-mixes_numbers, cleanup-stores-note_writers,
-    cleanup-stores-origin, cleanup-stores-parts_words_in_loop
-pub from Rattle.simplify.crate.invariants.Cleanup.Tidy {𝓁} use
-    cleanup-tidy-apart_from, cleanup-tidy-chain, cleanup-tidy-forget, cleanup-tidy-name_chains,
-    cleanup-tidy-past_empty, cleanup-tidy-relabeled, cleanup-tidy-shorten, cleanup-tidy-switch,
-    cleanup-tidy-tidy
+mod Blank {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mid.specs.Grown use block_row
+use Rattle.simplify.crate.given {𝓁} as goal
+from Rattle.simplify.specs.Filling use Between, Fills, Owns
+from native.List use get_or
+from std.Path use ◌≡◌
+
+abbrev pub cleanup-blank-are_alone : goal.cleanup-blank-are_alone-given {0}
+cleanup-blank-are_alone = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. (b : ℕ) → b < b-at → Owns now.f.now now.t.old.owners b;
+}
+
+abbrev pub cleanup-blank-claim_rows : goal.cleanup-blank-claim_rows-given {0}
+cleanup-blank-claim_rows = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Unit;
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. Unit;
+}
+
+abbrev pub cleanup-blank-fill : goal.cleanup-blank-fill-given {0}
+cleanup-blank-fill = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. (now.b-end ≡ now.f-initial.old.nblocks) × Fills now.f-initial.old now.f.old;
+}
+
+abbrev pub cleanup-blank-fill_block : goal.cleanup-blank-fill_block-given {0}
+cleanup-blank-fill_block = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at.
+          (now.row-initial ≤ row-at)
+          × (now.row-initial ≡ (block_row now.f-initial.old now.b).insts.first)
+          × (now.row-end ≡ now.row-initial + (block_row now.f-initial.old now.b).insts.len)
+          × Fills now.f-initial.old now.f.old;
+}
+
+abbrev pub cleanup-blank-has_any : goal.cleanup-blank-has_any-given {0}
+cleanup-blank-has_any = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Unit;
+}
+
+abbrev pub cleanup-blank-holds : goal.cleanup-blank-holds-given {0}
+cleanup-blank-holds = record {
+  loop-next = λ now.
+      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
+        now.next
+        λ next-at.
+          (now.row < next-at)
+          × (next-at ≤ now.store)
+          × Between now.f.now now.row next-at now.at.w now.at.addr now.blank;
+}
+
+abbrev pub cleanup-blank-owns_rows : goal.cleanup-blank-owns_rows-given {0}
+cleanup-blank-owns_rows = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at.
+          (row : ℕ)
+          → (block_row now.f.now now.b).insts.first ≤ row
+          → row < row-at
+          → get_or now.t.now.owners row 0 ≡ now.b;
+}
+
+abbrev pub cleanup-blank-store_of : goal.cleanup-blank-store_of-given {0}
+cleanup-blank-store_of = record {
+  loop-next = λ now.
+      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
+        now.next λ next-at. (now.row < next-at) × (now.next-end ≤ now.end);
+}
+
+abbrev pub cleanup-blank-stores_blank : goal.cleanup-blank-stores_blank-given {0}
+cleanup-blank-stores_blank = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. now.end ≤ now.f.now.ninsts;
+}
+
+abbrev pub cleanup-blank-wait_for_none : goal.cleanup-blank-wait_for_none-given {0}
+cleanup-blank-wait_for_none = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. Unit;
+}

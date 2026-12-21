@@ -1,11 +1,13 @@
-4096 6
-0 0 0
-3 6 2
-45 90 30
-48 96 32
-51 102 34
-99 198 66
-15000 30000 10000
-6 5 6
-40
-40
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "filled",
+    output = "stdout",
+    # It has forms that proofs don't support yet.
+    proved = False,
+    deps = ["//library/std"],
+)

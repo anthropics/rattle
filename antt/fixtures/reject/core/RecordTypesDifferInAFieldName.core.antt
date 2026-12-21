@@ -1,9 +1,9 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Structural record types are equal when they have the same field NAMES in the same order at
--- equal types (docs/kernel/core.md, records). Projection is by name, so r.y on an r : {x : A} has
--- no meaning.
+-- "Two TYPES are compared former by former": structural record types need equal
+-- field types. The field name is the same; the types A, B are distinct variables, and r.f would be an A at
+-- type B.
 
-bad : (A : Type 0) → {x : A} → {y : A}
-bad = λ A r. r
+bad : (A B : Type 0) → {f : A} → {f : B}
+bad = λ A B r. r

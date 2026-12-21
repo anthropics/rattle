@@ -1,684 +1,631 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each of the kernel's changes to its table of descriptors keeps it in balance with the trace.
+-- A call with any list of operands follows the middle machine.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.linux.specs.Lemmas.Atomic.Continues use Continues, continues_anyway
-from Rattle.linux.specs.Lemmas.Atomic.Due use closes, closes_one, fills, removes, steps_of
-from Rattle.linux.specs.Lemmas.Follows.Table use
-    Agrees, Balances, Duties, Duty, IsBalanced, IsOwn, assign_duty, clear, doing, is_closing,
-    is_replacing, jobs_in, live_in, marks_in, own_in, weigh, work_of
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Ask use with_reply
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Descriptors.Events use
-    Begins, Ends, Takes, after_replying, after_requesting
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Moments use
-    before_closing, before_closing_unseen, before_finishing, before_gaining, before_giving,
-    before_replacing, owing_the_same
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Reuses use had_none
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Slots use
-    after_giving, begins, closes_it, finishes, gives_all, has_a_call, has_no_call, jobs_if_closed,
-    jobs_if_replaced, jobs_left, starts_it, still_backed, when_forgotten
-from Rattle.linux.specs.Lemmas.Follows.Waiters use is_waiting
-from Rattle.linux.specs.Observe use numbers
-from RattleDenotation.Platform use Event, Exchange, SystemRequest, replied, requested
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use i64
-from RattleLanguage.Value use from_bits
-from RattleLinuxDescriptors.Proofs.Steps use
-    acted_on_by_others, bit, close_gives_none, if_close, is_close, only_fills, only_returns,
-    times_in, unless_close
-from RattleLinuxDescriptors.Table use
-    Descriptors, argument, fills_two, given, given_if, given_otherwise, is_close_of, may_remove,
-    numbers_in, returns_one
-from RattleX86Words.Proofs.Words use word_arithmetic as words
-use X86.Base.Bits
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.String use String
+from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, Never, entering
+from Rattle.linux.specs.Lemmas.Follows.Follows use Wp
+from Rattle.linux.specs.Lemmas.Follows.Rules use wp_bind, wp_request, wp_same, wp_weaken, wp_when
+from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup
+from Rattle.linux.specs.Lemmas.Follows.Table use clear, unchecked
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Ask use
+    IsMarshaled, asks_the_world, part_of, reply_shown, sent_args
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Descriptors use wp_on_table
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Effects use
+    does_suit, has_places, if_fills, removed_at, returns_replaced, verbs_for, verbs_of
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use
+    AreWithin, HasForms, WereRead, as_input, as_narrow, as_output, as_path, as_polled, as_updated,
+    as_wide, contents_of, gathered, has_room, is_known, is_polled, kind_for, names_fit,
+    next_operand, no_operands, none_is_null, paired_from, sizes_for, sizes_in, split_within
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Grants use Suits
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Perform use pinned_is_low, raises_harmlessly
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Phases use Caller, task_in
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Poll use answering, with_entries
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Read use
+    AreReady, AreSizes, first_sizes, has_sizes, reads_operands
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Refusals use
+    is_at_most, largest, success_was_allowed
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Reply use
+    ArePlain, HasTargets, StandFor, are_filled, first_size, limits_in, may_be_filled, plain_targets,
+    reply_fits, reply_is_bounded
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Scatter use
+    AreInside, AreLow, are_intact, is_killed, pins_all, stores_all, targets_in
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use is_allowed, length_of_bytes_in, truncated
+from Rattle.linux.specs.Lemmas.Operands use
+    Operand, a_path, arguments_of, filling, is_lendable, kind_in, narrow, operands_from, resolved,
+    rooms_of, sending, sent_by, span, transfer_with, updating, wide
+from Rattle.linux.specs.Observe use
+    arguments_in, as_number, is_ordinary_arg, numbers, received_in, request_named,
+    request_with_list, sent_in, sizes_stack, takes_list
+from Rattle.x86_processor.specs.Instruction use Registers
+use RattleCallTable.Linux.External.Signature as Listed
+from RattleDenotation.Platform use Exchange, SystemCall, SystemRequest
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Options use all, any, is_some
+from RattleLemmas.Proofs.Tests use and_of_both
+from RattleLinux.Proofs use Row, call_of, kinds_of, room_in
+from RattleLinux.SystemCalls use call_name, kinds_named, linux_calls
+from RattleLinux.Translation use
+    Kind, allows_counts, allows_success, has_forms, is_unbounded, limit_of, may_be_null, size_of
+from RattleLinuxDescriptors.Table use argument
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use Holds
+from RattleThreads.Kernel use Transfer, bytes_in, request_for, sent_from, transfers
+from RattleThreads.Machine use entered
 from X86.Base.Bits use Byte, toNat
-from X86.Base.Prelude use compareNat
-from X86.Init use eqNat, if◌then◌else◌, ◌==◌
-from X86.Proofs.Basics use by_cases, by_option
-from X86.Std.BitVec use toNat_lt
+from X86.Proofs.Basics use by_option
 use X86.Std.List
-use X86.Std.Option
-from X86User.Linux.Descriptors use
-    FdTable-begin, FdTable-call, FdTable-close, FdTable-finish, FdTable-forget, FdTable-giveAll,
-    FdTable-note, FdTable-noteUnseen, FdTable-replace, State-refuses, fdsIn, fdsInControl, giveFds,
-    isRefusal, onFds, orRefusal, tryOnFds
+use X86User.Abi.Sysno
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Descriptors use isRefusal
 from X86User.Linux.External.Marshal use
-    Marshalled, OutBuffer, OutBuffer-fits, argNat, receivedFds, wellFormedReply, writtenFor
-from X86User.Linux.External.Signature use FdUse
-from X86User.Linux.Interface use SyscallReply
-from X86User.Linux.Monad use isErrno, u64At
-from X86User.Linux.State use FdInfo, FdTable, FdWork, NewFds, ProcessState, State, eqFdState
+    Marshalled, Result-allows, Result-refusable, Signature-admits, Signature-invoke,
+    Signature-mayRaise, argNat, marshalArg, outputs, wellFormedReply
+from X86User.Linux.External.Signature use Raise, Signature, eqRaise
+from X86User.Linux.Interface use Arg, SyscallReply
+from X86User.Linux.Mm.Freed use fillingFreed
+from X86User.Linux.Monad use isErrno, mapM, unpinReads
+from X86User.Machine.AddressSpace use Buffer
 from X86User.Machine.Interface use U64
-from X86User.Machine.KernelOps use admitIf
-from native.Bool use eqb
-from native.List use get_or
+from X86User.Machine.KernelProg use KernelReq
+from native.Bool use eqb, leb, ltb
+use native.List as Lists
+from native.List use get_or, length
+from native.Nat use mul-le-mul_left, mul-le-mul_right
 from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+from std.List use List, [], drop, map, take, ◌++◌, ◌∷◌
+use std.Option
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## Numbers in a reply
+-- The count of each buffer that bounds the result.
+abbrev pub limits_of : List (Operand U64) → List ℕ
+limits_of [] = []
+limits_of (sending _ (Listed.Extent.items _ _) true count ∷ rest) = count ∷ limits_of rest
+limits_of (filling _ (Listed.Extent.items _ _) true count ∷ rest) = count ∷ limits_of rest
+limits_of (_ ∷ rest) = limits_of rest
 
-first_four : (a b c d : Byte) (rest : List Byte)
-    → Bits.field (u64At (a ∷ b ∷ c ∷ d ∷ rest) 0) 0 32
-      ≡ toNat a + 256 * (toNat b + 256 * (toNat c + 256 * toNat d))
-unfolding words u64At Bits.field Bits.ofBytes Bits.ofList
-first_four a b c d _ = omega (toNat_lt a, toNat_lt b, toNat_lt c, toNat_lt d)
+-- MIR's table takes each of these to be the size of the first buffer that is sent.
+abbrev pub counted_inputs : List (Operand U64) → List ℕ
+counted_inputs [] = []
+counted_inputs (sending _ extent true count ∷ rest) = size_of extent count ∷ counted_inputs rest
+counted_inputs (_ ∷ rest) = counted_inputs rest
 
-shifted : (f g : ℕ → ℕ)
-    → ((index : ℕ) → f (suc index) ≡ g index)
-    → (count first : ℕ)
-    → List.map f (List.range' (suc first) count) ≡ List.map g (List.range' first count)
-shifted _ _ _ zero _ = refl
-shifted f g same (suc count) first = λ i. same first i ∷ shifted f g same count (suc first) i
+abbrev pub first_inputs : List (Operand U64) → List ℕ
+first_inputs operands = map (λ _. first_size (sent_by toNat operands)) (counted_inputs operands)
 
-abbrev number_at : List Byte → (index : ℕ) → ℕ
-number_at bytes index = Bits.field (u64At bytes (4 * index)) 0 32
+abbrev pub is_bounded : Listed.Result → (limits : List ℕ) → Bool
+is_bounded kind limits = is_some (limit_of kind) || not (List.isEmpty limits)
 
-pub same_numbers : (bytes : List Byte) → fdsIn bytes ≡ numbers_in (numbers bytes)
-unfolding fdsIn
-same_numbers (a ∷ b ∷ c ∷ d ∷ rest) =
-    let bytes = a ∷ b ∷ c ∷ d ∷ rest in
-    let one_more : List.length bytes / 4 ≡ suc (List.length rest / 4) = omega in
-    let later : (index : ℕ) → number_at bytes (suc index) ≡ number_at rest index = λ index.
-      let offset : 4 * suc index ≡ suc (suc (suc (suc (4 * index)))) = omega in
-      unfold u64At in ap (λ it. Bits.field (u64At bytes it) 0 32) offset in
-    ap (λ count. List.map (number_at bytes) (List.range count)) one_more ∙ λ i.
-    first_four a b c d rest i
-    ∷ (shifted (number_at bytes) (number_at rest) later (List.length rest / 4) 0
-          ∙ same_numbers rest)
-        i
-same_numbers _ = refl
+abbrev pub is_string : Kind → Bool
+is_string Kind.path = true
+is_string _ = false
 
-abbrev pub rooms_in : List Marshalled → List OutBuffer
-rooms_in = List.filterMap λ (it : Marshalled). it.out
+abbrev pub is_a_path : Operand U64 → Bool
+is_a_path (a_path _ _) = true
+is_a_path _ = false
 
-no_earlier_room : (args : List Marshalled) (index : ℕ)
-    → List.isEmpty (rooms_in (List.eraseIdx args index)) ≡ true
-    → (List.length (rooms_in (List.take index args)) ≡ 0)
-      × (List.isEmpty (rooms_in args)
-          ≡ not (Option.isSome (Option.bind (List.get? args index) λ (it : Marshalled). it.out)))
-no_earlier_room [] zero _ = (refl, refl)
-no_earlier_room [] (suc _) _ = (refl, refl)
-no_earlier_room (record { out = none; .. } ∷ _) zero is_empty = (refl, is_empty)
-no_earlier_room (record { out = some _; .. } ∷ _) zero _ = (refl, refl)
-no_earlier_room (record { out = none; .. } ∷ rest) (suc index) is_empty =
-    no_earlier_room rest index is_empty
-no_earlier_room (record { out = some _; .. } ∷ _) (suc _) never = absurd (false≢true never)
+abbrev pub is_polling : Operand U64 → Bool
+is_polling (updating _ _ form _) = is_polled form
+is_polling _ = false
 
-pub in_only_room :
-    (allowed : U64 → Bool) (args : List Marshalled) (index : ℕ) (reply : SyscallReply)
-    → List.isEmpty (rooms_in (List.eraseIdx args index)) ≡ true
-    → wellFormedReply allowed args reply ≡ true
-    → numbers_in (get_or (map numbers reply.outputs) 0 []) ≡ fdsIn (writtenFor args reply index)
-unfolding wellFormedReply writtenFor
-in_only_room _ args index reply is_only fits =
-    let (is_first, has_room) = no_earlier_room args index is_only in
-    rw is_first (of_first _ (rooms_in args) reply.outputs has_room (grind_qf only fits))
-  where
-    of_first : (is_there : Bool) (rooms : List OutBuffer) (outputs : List (List Byte))
-        → List.isEmpty rooms ≡ not is_there
-        → List.length rooms ≡ List.length outputs
-        → numbers_in (get_or (map numbers outputs) 0 [])
-          ≡ fdsIn (if is_there then List.getD outputs 0 [] else [])
-    of_first true _ [] _ _ = sym (same_numbers [])
-    of_first true _ (first ∷ _) _ _ = sym (same_numbers first)
-    of_first false _ [] _ _ = sym (same_numbers [])
-    of_first false [] (_ ∷ _) _ same = absurd (omega only same)
-    of_first false (_ ∷ _) (_ ∷ _) never _ = absurd (false≢true never)
+abbrev pub received_by : (old : ℕ → ℕ) → List (Operand U64) → List (List ℕ) → List (List ℕ)
+received_by old operands =
+    cond (any is_polling (take 1 operands)) (answering (get_or (contents_of old operands) 0 []))
+      λ outputs. outputs
 
-abbrev pub room_at : List Marshalled → (index : ℕ) → Option OutBuffer
-room_at args index = Option.bind (List.get? args index) λ (it : Marshalled). it.out
+abbrev first_flag : List Bool → Bool
+first_flag flags = get_or flags 0 false
 
--- A call that succeeds writes just so many bytes there.
-abbrev pub IsWhole : (size : ℕ) → Option OutBuffer → Type 0
-IsWhole _ none = Unit
-IsWhole size (some room) =
-    (result : U64) (bytes : List Byte)
-    → isErrno result ≡ false
-    → OutBuffer-fits room result bytes ≡ true
-    → List.length bytes ≡ size
+shows_input :
+    (bytes : List Byte) (args : List Arg) (param : Kind) (params : List Kind) (is_path : Bool)
+    → is_string param ≡ is_path
+    → sent_in (Arg.input bytes ∷ args) (param ∷ params)
+      ≡ cond is_path (numbers bytes ++ [ 0 ]) (numbers bytes) ∷ sent_in args params
+shows_input _ _ Kind.path _ _ same = rw (← same)
+shows_input _ _ _ _ _ same = rw (← same)
 
-has_no_room : (rooms : List OutBuffer) → List.isEmpty rooms ≡ true → rooms ≡ []
-has_no_room [] _ = refl
-has_no_room (_ ∷ _) never = absurd (false≢true never)
+abbrev pub number_in : Operand U64 → ℕ
+number_in (narrow word) = toNat word % 2 ^ 32
+number_in (wide word) = toNat word
+number_in _ = 1
 
-only_room : (args : List Marshalled) (index : ℕ)
-    → List.isEmpty (rooms_in (List.eraseIdx args index)) ≡ true
-    → rooms_in args ≡ List.ofOption (room_at args index)
-only_room [] zero _ = refl
-only_room [] (suc _) _ = refl
-only_room (record { out = none; .. } ∷ rest) zero is_empty = has_no_room (rooms_in rest) is_empty
-only_room (record { out = some room; .. } ∷ rest) zero is_empty =
-    ap (room ∷◌) (has_no_room (rooms_in rest) is_empty)
-only_room (record { out = none; .. } ∷ rest) (suc index) is_empty = only_room rest index is_empty
-only_room (record { out = some _; .. } ∷ _) (suc _) never = absurd (false≢true never)
+abbrev pub shown_by : List (Operand U64) → List Kind → List ℕ
+shown_by [] _ = []
+shown_by (narrow word ∷ rest) kinds = toNat word % 2 ^ 32 ∷ shown_by rest (drop 1 kinds)
+shown_by (wide word ∷ rest) kinds = toNat word ∷ shown_by rest (drop 1 kinds)
+shown_by (_ ∷ rest) kinds =
+    let later = shown_by rest (drop 1 kinds) in
+    cond (any may_be_null (take 1 kinds)) (1 ∷ later) later
 
-abbrev all_fit : (result : U64) → List OutBuffer → List (List Byte) → Bool
-all_fit result rooms outputs =
-    List.length rooms == List.length outputs
-    && List.all (List.zip rooms outputs) λ it. OutBuffer-fits it.0 result it.1
+mod _ {old : ℕ → ℕ} where
+  has_numbers : {operands : List (Operand U64)} {args : List Marshalled}
+      → WereRead old operands args
+      → map as_number (sent_args args) ≡ map number_in operands
+  has_numbers no_operands = refl
+  has_numbers (next_operand (as_narrow word) rest) = λ i. truncated word i ∷ has_numbers rest i
+  has_numbers (next_operand (as_wide word _) rest) = ap (toNat word ∷◌) (has_numbers rest)
+  has_numbers (next_operand _ rest) = λ i. 1 ∷ has_numbers rest i
 
-pub whole_or_none :
-    (allowed : U64 → Bool) (args : List Marshalled) (index size : ℕ) (reply : SyscallReply)
-    → List.isEmpty (rooms_in (List.eraseIdx args index)) ≡ true
-    → IsWhole size (room_at args index)
-    → wellFormedReply allowed args reply ≡ true
-    → isErrno reply.result ≡ false
-    → List.length (writtenFor args reply index) == size ≡ false
-    → writtenFor args reply index ≡ []
-unfolding wellFormedReply writtenFor
-whole_or_none _ args index size reply is_only is_whole fits passed =
-    let do_fit : all_fit reply.result (rooms_in args) reply.outputs ≡ true = grind_qf only fits in
-    rw (no_earlier_room args index is_only).0 (
-      of_first (room_at args index) reply.outputs is_whole (
-        ap (λ rooms. all_fit reply.result rooms reply.outputs) (sym (only_room args index is_only))
-        ∙ do_fit))
-  where
-    of_first : (room : Option OutBuffer) (outputs : List (List Byte))
-        → IsWhole size room
-        → all_fit reply.result (List.ofOption room) outputs ≡ true
-        → let written : List Byte = if Option.isSome room then List.getD outputs 0 [] else [] in
-          List.length written == size ≡ false → written ≡ []
-    of_first none _ _ _ _ = refl
-    of_first (some _) [] _ _ _ = refl
-    of_first (some _) (first ∷ _) whole do_fit differs =
-        absurd (grind_qf only (differs, whole reply.result first passed (grind_qf only do_fit)))
+  has_arguments : {operands : List (Operand U64)} {args : List Marshalled} (kinds : List Kind)
+      → WereRead old operands args
+      → arguments_in (sent_args args) kinds ≡ shown_by operands kinds
+  has_arguments _ no_operands = refl
+  has_arguments kinds (next_operand (as_narrow word) rest) =
+      λ i. truncated word i ∷ has_arguments (drop 1 kinds) rest i
+  has_arguments kinds (next_operand (as_wide word _) rest) =
+      ap (toNat word ∷◌) (has_arguments (drop 1 kinds) rest)
+  has_arguments kinds (next_operand _ rest) =
+      ap (λ (later : List ℕ). cond (any may_be_null (take 1 kinds)) (1 ∷ later) later)
+        (has_arguments (drop 1 kinds) rest)
 
-pub failure_gives_none : (reply : SyscallReply) (asked : SystemRequest)
-    → isErrno reply.result ≡ true
-    → given (with_reply reply asked) ≡ []
-unfolding isErrno
-failure_gives_none reply asked fails = of_result _ refl
-  where
-    of_result : (result : ℤ)
-        → from_bits i64 (toNat reply.result) ≡ result
-        → given_if (with_reply reply asked) result ≡ []
-    of_result (negsuc _) _ = refl
-    of_result (pos _) same = absurd (grind_qf only (same, fails, toNat_lt reply.result))
+  has_sent : {operands : List (Operand U64)} {args : List Marshalled} (params : List Kind)
+      → WereRead old operands args
+      → map is_string params ≡ map is_a_path operands
+      → sent_in (sent_args args) params ≡ contents_of old operands
+  has_sent _ no_operands _ = refl
+  has_sent [] (next_operand _ _) never = absurd (cc only never)
+  has_sent (param ∷ params) (next_operand {args} (as_path _ _ bytes same) rest) alike =
+      shows_input bytes (sent_args args) param params true (ap first_flag alike) ∙ λ i.
+      same i ∷ has_sent params rest (ap (drop 1) alike) i
+  has_sent (param ∷ params) (next_operand {args} (as_input _ _ _ _ bytes same) rest) alike =
+      shows_input bytes (sent_args args) param params false (ap first_flag alike) ∙ λ i.
+      same i ∷ has_sent params rest (ap (drop 1) alike) i
+  has_sent (param ∷ params) (next_operand {args} (as_updated _ _ _ bytes _ _ _ same) rest) alike =
+      shows_input bytes (sent_args args) param params false (ap first_flag alike) ∙ λ i.
+      same i ∷ has_sent params rest (ap (drop 1) alike) i
+  has_sent (param ∷ params) (next_operand {args} (as_polled _ _ _ bytes same) rest) alike =
+      shows_input bytes (sent_args args) param params false (ap first_flag alike) ∙ λ i.
+      same i ∷ has_sent params rest (ap (drop 1) alike) i
+  has_sent (_ ∷ params) (next_operand _ rest) alike = has_sent params rest (ap (drop 1) alike)
 
-pub failure_receives_none :
-    (kernel : State) (args : List Marshalled) (index : ℕ) (reply : SyscallReply)
-    → isErrno reply.result ≡ true
-    → Option.getD (receivedFds kernel args index reply) [] ≡ []
-unfolding receivedFds
-failure_receives_none _ args index reply failed =
-    rw failed (of_bytes _ (writtenFor args reply index) _)
-  where
-    of_bytes : (is_apart : Bool) (bytes : List Byte) (size : ℕ)
-        → let control = List.take size bytes in
-          Option.getD
-            (if is_apart && (List.isEmpty bytes || false)
-              then some (fdsInControl control (List.length control))
-              else none)
-            []
-          ≡ []
-    of_bytes true [] zero = unfold fdsInControl in refl
-    of_bytes true [] (suc _) = unfold fdsInControl in refl
-    of_bytes _ _ _ = refl
+  are_ordinary : {operands : List (Operand U64)} {args : List Marshalled}
+      → WereRead old operands args
+      → List.all (sent_args args) is_ordinary_arg ≡ true
+  are_ordinary no_operands = refl
+  are_ordinary (next_operand (as_wide _ _) rest) = are_ordinary rest
+  are_ordinary (next_operand _ rest) = are_ordinary rest
 
--- What a reply gives if it is no error.
-abbrev pub shown_by : SyscallReply → SystemRequest → List ℕ
-shown_by reply asked =
-    cond (returns_one asked) [ toNat reply.result ] (given_otherwise (with_reply reply asked))
+  has_targets : {operands : List (Operand U64)} {args : List Marshalled}
+      → WereRead old operands args
+      → any is_polling operands ≡ false
+      → HasTargets args (rooms_of toNat operands)
+  has_targets no_operands _ = (tt, refl)
+  has_targets (next_operand (as_output _ _ _ _ rules) rest) plain =
+      let later = has_targets rest plain in ((rules, later.0), rw later.1)
+  has_targets (next_operand (as_updated _ _ _ _ rules _ _ _) rest) plain =
+      let later = has_targets rest (grind_qf only plain) in ((rules, later.0), rw later.1)
+  has_targets (next_operand (as_polled _ _ _ _ _) _) never = absurd (false≢true (sym never))
+  has_targets (next_operand _ rest) plain = has_targets rest plain
 
-pub given_is_shown : (reply : SyscallReply) (asked : SystemRequest) (number : ℕ)
-    → times_in number (given (with_reply reply asked)) ≤ times_in number (shown_by reply asked)
-given_is_shown reply asked number = of_result _ refl
-  where
-    of_result : (result : ℤ)
-        → from_bits i64 (toNat reply.result) ≡ result
-        → times_in number (given_if (with_reply reply asked) result)
-          ≤ times_in number (shown_by reply asked)
-    of_result (negsuc _) _ = omega
-    of_result (pos own) same =
-        let is_own : own ≡ toNat reply.result = grind_qf only (same, toNat_lt reply.result) in
-        rw is_own omega
+  has_limits : {operands : List (Operand U64)} {args : List Marshalled} (test : ℕ → Bool)
+      → WereRead old operands args
+      → List.all (limits_in args) test ≡ true
+      → List.all (limits_of operands) test ≡ true
+  has_limits _ no_operands _ = refl
+  has_limits test (next_operand (as_wide _ _) rest) holds =
+      grind_qf only (holds, has_limits test rest)
+  has_limits test (next_operand (as_input _ (Listed.Extent.items _ _) true _ _ _) rest) holds =
+      grind_qf only (holds, has_limits test rest)
+  has_limits test (next_operand (as_output _ (Listed.Extent.items _ _) true _ _) rest) holds =
+      grind_qf only (holds, has_limits test rest)
+  has_limits test (next_operand _ rest) holds = grind_qf only (holds, has_limits test rest)
 
-pub given_if_small : (reply : SyscallReply) (asked : SystemRequest)
-    → toNat reply.result < 2 ^ 31
-    → given (with_reply reply asked) ≡ shown_by reply asked
-given_if_small reply asked is_small =
-    let same : from_bits i64 (toNat reply.result) ≡ pos (toNat reply.result) =
-      grind_qf only is_small in
-    ap (given_if (with_reply reply asked)) same
+rooms_have_bytes : (operands : List (Operand U64))
+    → all (is_lendable toNat) operands ≡ true
+    → all may_be_filled (rooms_of toNat operands) ≡ true
+rooms_have_bytes [] _ = refl
+rooms_have_bytes (wide _ ∷ rest) holds = rooms_have_bytes rest holds
+rooms_have_bytes (_ ∷ rest) holds = grind_qf only (holds, rooms_have_bytes rest)
 
--- ## Calls and their work
+mod _ (filled : List Range) (old : ℕ → ℕ) (is_low : AreLow filled) where
+  abbrev AreRooms : List (Operand U64) → Type 0
+  AreRooms operands =
+      AreWithin (map (span toNat) (rooms_of toNat operands)) filled
+      × (all (is_lendable toNat) operands ≡ true)
 
-mod _ (request : SystemRequest) where
-  by_kind : (call : Exchange) (number : ℕ)
-      → call.request ≡ request
-      → returns_one request ≡ false
-      → fills request ≡ false
-      → steps_of call number ≤ bit (removes request number)
-  unfolding fills removes steps_of
-  by_kind call number same =
-      subst
-        (λ it.
-          returns_one it ≡ false
-          → fills it ≡ false
-          → steps_of call number ≤ bit (removes it number))
-        same (acted_on_by_others call number)
+  abbrev Targets : (List (List ℕ) → List (List ℕ)) → List (Operand U64) → List Marshalled → Type 0
+  Targets shown operands args =
+      StandFor filled (λ now. Holds now (part_of filled old)) shown (rooms_of toNat operands)
+        (targets_in args)
 
-  pub others_agree : (work : FdWork)
-      → ((number : ℕ) → is_closing number work || is_replacing work ≡ false)
-      → Agrees request work
-  others_agree _ never = record {
-    if_closing = λ number. grind_qf only (never number);
-    if_replacing = λ _ number _. grind_qf only (never number);
-  }
+  mod _ {operands : List (Operand U64)} {args : List Marshalled}
+      (were_read : WereRead old operands args) (plain : any is_polling operands ≡ false)
+      (are_rooms : AreRooms operands) where
+    are_plain : ArePlain filled (rooms_of toNat operands) (targets_in args)
+    are_plain =
+        let targets = has_targets were_read plain in
+        subst (ArePlain filled (rooms_of toNat operands)) (sym targets.1) (
+          plain_targets filled _ targets.0 is_low are_rooms.0
+            (rooms_have_bytes operands are_rooms.1))
 
-  pub removal_agrees : (work : FdWork) (own : ℕ)
-      → may_remove request own ≡ true
-      → ((number : ℕ) → is_closing number work ≡ true → is_close_of request number ≡ true)
-      → Agrees request work
-  removal_agrees _ _ may each =
-      let is_other : returns_one request ≡ false =
-        by_cases (returns_one request)
-          (λ is. let it = only_returns request is in absurd (false≢true (rw (it.1, it.2) at may)))
-          λ it. it in
-      let is_no_pipe : fills request ≡ false =
-        unfold fills in
-        by_cases (fills_two request)
-          (λ is. let it = only_fills request is in absurd (false≢true (rw (it.1, it.2) at may)))
-          λ it. it in
-      record {
-        if_closing = unfold closes in each;
-        if_replacing =
-            λ call number same _. grind_qf only (by_kind call number same is_other is_no_pipe);
-      }
-
--- ## Changes to the table
-
-pub record Updates (Relates : (old new : FdTable) → Type 0) (old new : State) : Type 0 where
-  pub only_table : record old { fds = new.fds } ≡ new
-  pub relates : (table : FdTable)
-      → old.fds ≡ some table
-      → (next : FdTable) × (new.fds ≡ some next) × Relates table next
-
-mod _ (Relates : (old new : FdTable) → Type 0) (old : State) where
-  pub by_nothing : ((table : FdTable) → Relates table table) → Updates Relates old old
-  by_nothing each = record { only_table = refl; relates = λ table same. (table, same, each table) }
-
-  pub by_changing : (f : FdTable → FdTable)
-      → ((table : FdTable) → Relates table (f table))
-      → Updates Relates old (onFds f old)
-  unfolding onFds
-  by_changing f each = record {
-    only_table = refl;
-    relates = λ table same. (f table, ap (Option.map f) same, each table);
-  }
-
-  pub by_trying : (f : FdTable → Option FdTable) (new : State)
-      → tryOnFds f old ≡ some new
-      → ((table next : FdTable) → f table ≡ some next → Relates table next)
-      → Updates Relates old new
-  unfolding tryOnFds
-  by_trying f new same each =
-      let tried = λ (held : Option FdTable). elim held as (λ _. Option State) [
-        | none ↦ some old
-        | some table ↦ Option.map (λ (next : FdTable). record old { fds = some next }) (f table)
-      ] in
-      by_option old.fds
-        (λ shared.
-          subst (Updates Relates old) (some-injective old new (ap tried (sym shared) ∙ same))
-            (record {
-              only_table = refl;
-              relates = λ table own. absurd (none-ne-some table (sym shared ∙ own));
-            }))
-        λ table own.
-          by_option (f table)
-            (λ barred. absurd (none-ne-some new (rw barred at (ap tried (sym own) ∙ same))))
-            λ next found.
-              subst (Updates Relates old)
-                (some-injective (record old { fds = some next }) new
-                  (rw found at (ap tried (sym own) ∙ same)))
-                (record {
-                  only_table = refl;
-                  relates = λ other also. (next, refl,
-                      subst (λ it. Relates it next) (some-injective table other (sym own ∙ also))
-                        (each table next found));
-                })
-
-mod _ (slot : ℕ) where
-  mod _ (asked : SystemRequest) (old : FdTable) where
-    pub begins_plainly : Begins slot [] asked old old
-    begins_plainly is_idle backed = record {
-      others = λ _ _. refl;
-      own = is_idle;
-      at_work = tt;
-      is_backed = backed;
-      undoes = λ _ _ _ it. it;
+    as_they_are : Targets (λ outputs. outputs) operands args
+    as_they_are = record {
+      are_inside = are_plain.are_inside;
+      fills = λ result written do_fit.
+          let it = are_plain.fills result written do_fit in
+          record {
+            fits = it.fits;
+            is_enough = it.is_enough;
+            is_stored = λ now _. it.is_stored now tt;
+          };
     }
 
-    pub begins_work : (work : FdWork) (holds : ℕ)
-        → Agrees asked work
-        → Begins slot [ work ] asked old (FdTable-begin slot work holds old)
-    begins_work work holds agrees is_idle backed =
-        let new = FdTable-begin slot work holds old in
-        let (jobs, marks) = begins slot work holds old in
-        let is_own : slot == slot ≡ true = grind_qf only tt in
-        record {
-          others = λ other differ.
-              let apart : slot == other ≡ false = grind_qf only differ in rw jobs (rw apart);
-          own = rw jobs (rw is_own (ap (work ∷◌) is_idle));
-          at_work = (refl, refl, agrees);
-          is_backed = starts_it slot old backed work holds;
-          undoes = λ callers owed rest later.
-              let it : Continues callers (live_in old) (marks_in new.calls) old.reused owed rest =
-                unfold FdTable-begin in later in
-              continues_anyway it (λ _ is. is) (λ _ _. omega)
-                (λ thread n depth is. marks thread n depth ∙ is) λ _ _ _. refl;
-        }
+  all_targets : {operands : List (Operand U64)} {args : List Marshalled}
+      → WereRead old operands args
+      → any is_polling (drop 1 operands) ≡ false
+      → AreRooms operands
+      → Targets (received_by old operands) operands args
+  all_targets (next_operand {rest = later} (as_polled start _ count bytes same) rest) plain
+        are_rooms =
+      let parts =
+        split_within (range (toNat start) (count * 8)) (map (span toNat) (rooms_of toNat later))
+          filled are_rooms.0 in
+      with_entries start count filled is_low parts.0 old bytes (grind_qf only are_rooms.1) same
+        (are_plain rest plain (parts.1, grind_qf only are_rooms.1))
+  all_targets (next_operand (as_updated start size form bytes rules limit is_plain same) rest) plain
+        are_rooms =
+      rw is_plain (
+        as_they_are (next_operand (as_updated start size form bytes rules limit is_plain same) rest)
+          (grind_qf only (is_plain, plain)) are_rooms)
+  all_targets were_read plain are_rooms = as_they_are were_read plain are_rooms
 
-  never_closes : (work : FdWork) (old new : FdTable)
-      → ((number : ℕ) → is_closing number work ≡ false)
-      → IsOwn [ work ] (work_of slot old)
-      → jobs_in new.calls ≡ jobs_in old.calls
-      → (number : ℕ) → weigh (is_closing number) (work_of slot new) ≡ 0
-  never_closes _ _ _ never does same number =
-      ap (λ jobs. weigh (is_closing number) (own_in slot jobs)) same ∙ elim does [
-        | inl it ↦ ap (weigh (is_closing number)) it
-        | inr it ↦ omega only (ap (weigh (is_closing number)) it, ap bit (never number))
-      ]
+first_is_small :
+    (part : Range) (rest : List Range) → AreLow (part ∷ rest) → part.size < 2 ^ 63 × AreLow rest
+first_is_small part _ is_low = (grind_qf only (is_low (part.start + part.size - 1)),
+    λ address inside. grind_qf only (is_low address, inside))
 
-  mod _ (call : Exchange) (old : FdTable) where
-    abbrev pub GivesOnly : List ℕ → Type 0
-    GivesOnly shown = (number : ℕ) → times_in number (given call) ≤ times_in number shown
+few_items : (count size : ℕ) → eqb size 1 || ltb 0 (count * size) ≡ true → count ≤ count * size
+few_items count zero never =
+    let is_zero : count * zero ≡ 0 = omega in absurd (grind_qf only (never, is_zero))
+few_items count (suc size) _ = omega only (mul-le-mul_left {m = 1} {n = suc size} count omega)
 
-    takes_given : (new : FdTable) (own : ℕ → ℕ)
-        → ((number : ℕ) → times_in number (given call) ≡ own number)
-        → Takes slot call.request own old new
-        → Takes slot call.request (steps_of call) old new
-    takes_given _ own each takes callers rest waits same works later =
-        let it = takes callers rest waits same works later in
-        by_cases (is_close call.request)
-          (λ is.
-            let number = argument call.request 0 in
-            let does : closes call.request number ≡ true =
-              unfold closes in rw is (grind_qf only tt) in
-            let counts : (n : ℕ) → steps_of call n ≡ bit (eqb number n) =
-              λ n. unfold steps_of in if_close call n is in
-            owing_the_same callers slot rest (steps_of call)
-              (before_closing_unseen callers slot rest waits old number (rw (← same) does) (
-                owing_the_same callers slot rest (λ _. 0) it
-                  λ _ n. grind_qf only (sym (each n) ∙ close_gives_none call n is)))
-              λ _ n. grind_qf only (counts n))
-          λ differs.
-            let counts : (n : ℕ) → steps_of call n ≡ own n =
-              λ n. unfold steps_of in unless_close call n differs ∙ each n in
-            owing_the_same callers slot rest (steps_of call) it λ _ n. grind_qf only (counts n)
+limits_are_small : (result : ℕ) (operands : List (Operand U64))
+    → all (is_lendable toNat) operands ≡ true
+    → AreLow (sent_by toNat operands)
+    → AreLow (map (span toNat) (rooms_of toNat operands))
+    → List.all (limits_of operands) (λ most. leb result most) ≡ true
+    → List.isEmpty (limits_of operands) ≡ false
+    → result < 2 ^ 63
+limits_are_small _ [] _ _ _ _ never = absurd (false≢true (sym never))
+limits_are_small result (a_path start size ∷ rest) have_bytes sent filled holds has_one =
+    limits_are_small result rest (grind_qf only have_bytes)
+      (first_is_small (range (toNat start) size) (sent_by toNat rest) sent).1 filled holds has_one
+limits_are_small _ (sending start (Listed.Extent.items _ size) true count ∷ rest) have_bytes sent _
+      holds _ =
+    grind_qf only (holds, have_bytes, few_items count size,
+      (first_is_small (range (toNat start) (count * size)) (sent_by toNat rest) sent).0)
+limits_are_small _ (filling start (Listed.Extent.items _ size) true count ∷ rest) have_bytes _
+      filled holds _ =
+    grind_qf only (holds, have_bytes, few_items count size,
+      (first_is_small (range (toNat start) (count * size)) (map (span toNat) (rooms_of toNat rest))
+        filled).0)
+limits_are_small result (sending start extent _ count ∷ rest) have_bytes sent filled holds has_one =
+    limits_are_small result rest (grind_qf only have_bytes)
+      (first_is_small (range (toNat start) (size_of extent count)) (sent_by toNat rest) sent).1
+      filled holds has_one
+limits_are_small result (filling start extent _ count ∷ rest) have_bytes sent filled holds has_one =
+    limits_are_small result rest (grind_qf only have_bytes) sent
+      (first_is_small (range (toNat start) (size_of extent count))
+        (map (span toNat) (rooms_of toNat rest)) filled).1
+      holds has_one
+limits_are_small result (updating start extent _ count ∷ rest) have_bytes sent filled holds
+      has_one =
+    let own = range (toNat start) (size_of extent count) in
+    limits_are_small result rest (grind_qf only have_bytes)
+      (first_is_small own (sent_by toNat rest) sent).1
+      (first_is_small own (map (span toNat) (rooms_of toNat rest)) filled).1 holds has_one
+limits_are_small result (_ ∷ rest) have_bytes sent filled holds has_one =
+    limits_are_small result rest have_bytes sent filled holds has_one
 
-    pub ends_plainly : GivesOnly [] → Ends slot [] call old old
-    ends_plainly never does backed =
-        (had_none slot (jobs_in old.calls) (elim does [ inl it ↦ it | inr it ↦ it ]), backed,
-          takes_given old (λ _. 0) (λ number. omega only (never number)) λ _ _ _ _ _ it. it)
+first_length : (bytes : ℕ → ℕ) (parts : List Range)
+    → length (get_or (map (λ (part : Range). bytes_in bytes part.start part.size) parts) 0 [])
+      ≡ first_size parts
+first_length _ [] = refl
+first_length bytes (part ∷ _) = length_of_bytes_in bytes part.start part.size
 
-    pub ends_giving : (work : FdWork) (lowest : ℕ) (shown : List ℕ) (new : FdTable)
-        → ((number : ℕ) → is_closing number work ≡ false)
-        → GivesOnly shown
-        → FdTable-giveAll slot lowest shown old ≡ some new
-        → Ends slot [ work ] call old new
-    ends_giving work lowest shown new never each same does backed =
-        let own = λ (number : ℕ). times_in number (given call) in
-        (after_giving slot lowest shown old new same,
-          gives_all slot lowest shown old new backed (never_closes work old old never does refl)
-            same,
-          takes_given new own (λ _. refl)
-            λ callers rest waits _ works.
-              before_giving callers slot rest waits lowest shown old new own each works same)
+all_fit : (size most : ℕ) (sizes : List ℕ)
+    → most ≡ size
+    → all (λ it. leb it most) (map (λ _. size) sizes) ≡ true
+all_fit _ _ [] _ = refl
+all_fit size most (_ ∷ rest) same = grind_qf only (same, all_fit size most rest same)
 
-    pub ends_forgetting : (work : FdWork)
-        → ((number : ℕ) → is_closing number work ≡ false)
-        → GivesOnly []
-        → Ends slot [ work ] call old (FdTable-finish slot (FdTable-forget old))
-    ends_forgetting work is_other never does backed =
-        let new = FdTable-forget old in
-        let gains = when_forgotten old in
-        let jobs = gains.alike.same_jobs in
-        (jobs_left slot old new jobs,
-          finishes slot new (still_backed slot old backed new jobs gains.same_reuses)
-            (never_closes work old new is_other does jobs),
-          takes_given (FdTable-finish slot new) (λ _. 0) (λ number. omega only (never number))
-            λ callers rest _ _ _ it.
-              before_gaining callers slot rest (λ _. 0) gains
-                (before_finishing callers slot rest new it))
+counts_are_allowed : (call : Exchange) (result : ℕ) (operands : List (Operand U64))
+    → (all (λ it. leb it (length (get_or call.request.sent 0 []))) (counted_inputs operands) ≡ true)
+      × (are_filled result (rooms_of toNat operands) call.received ≡ true)
+      × (List.all (limits_of operands) (λ most. leb result most) ≡ true)
+    → allows_counts call result (map kind_in operands) ≡ true
+counts_are_allowed _ _ [] _ = refl
+counts_are_allowed call result (sending _ (Listed.Extent.items _ size) true count ∷ rest) holds =
+    grind_qf only
+      (holds, mul-le-mul_right {m = result} {n = count} size, counts_are_allowed call result rest)
+counts_are_allowed call result (filling _ (Listed.Extent.items _ size) true count ∷ rest) holds =
+    grind_qf only (holds, mul-le-mul_right {m = result} {n = count} size,
+      counts_are_allowed (record call { received = drop 1 call.received }) result rest)
+counts_are_allowed call result (_ ∷ rest) holds = grind_qf only (holds,
+    counts_are_allowed call result rest,
+    counts_are_allowed (record call { received = drop 1 call.received }) result rest)
 
-    pub ends_replacing : (own : ℕ)
-        → may_remove call.request own ≡ true
-        → given call ≡ [ own ]
-        → Ends slot
-            [ FdWork.replaces own ]
-            call old
-            (FdTable-finish slot (FdTable-replace slot own old))
-    ends_replacing own may gives does backed =
-        let new = FdTable-replace slot own old in
-        let (jobs, reuses) = jobs_if_replaced slot old own in
-        let does_remove : removes call.request own ≡ true = unfold removes in may in
-        (jobs_left slot old new jobs,
-          finishes slot new (still_backed slot old backed new jobs reuses)
-            (never_closes (FdWork.replaces own) old new (λ _. refl) does jobs),
-          takes_given (FdTable-finish slot new) (λ number. bit (eqb own number))
-            (λ number. omega only (ap (times_in number) gives))
-            λ callers rest waits same works it.
-              before_replacing callers slot rest waits old works own (rw (← same) does_remove) does
-                (before_finishing callers slot rest new it))
+abbrev pub is_above : (most : ℕ) (limit : Option ℕ) → Bool
+is_above most (some limit) = ltb most limit && leb limit (2 ^ 63)
+is_above _ none = true
 
-    pub ends_closing : (own count : ℕ) (done : Bool)
-        → count ≡ 1
-        → is_close_of call.request own ≡ true
-        → Ends slot [ FdWork.closes own count ] call old (
-            FdTable-finish slot (
-              Option.getD
-                (Option.map (FdTable-close slot own count done old) (FdTable-call slot old))
-                old))
-    ends_closing own count done is_one is =
-        let does : closes call.request own ≡ true = unfold closes in is in
-        let takes_one : (new : FdTable)
-            → Takes slot call.request (λ n. bit (eqb own n)) old new
-            → Takes slot call.request (steps_of call) old (FdTable-finish slot new) =
-          λ new takes callers rest waits same works it.
-            owing_the_same callers slot rest (steps_of call)
-              (takes callers rest waits same works (before_finishing callers slot rest new it))
-              λ _ n. grind_qf only (closes_one call own does n) in
-        by_option (FdTable-call slot old)
-          (λ missing. rw missing λ _ backed. (jobs_left slot old old refl,
-            finishes slot old backed
-              λ number. ap (weigh (is_closing number)) (has_no_call slot old missing),
-            takes_one old λ callers rest waits same _.
-              before_closing_unseen callers slot rest waits old own (rw (← same) does)))
-          λ it found. rw found λ has_work backed.
-            let new = FdTable-close slot own count done old it in
-            let is_own : work_of slot old ≡ [ FdWork.closes own count ] = elim has_work [
-              | inl is_idle ↦ absurd (has_a_call slot old it found is_idle)
-              | inr same ↦ same
-            ] in
-            (jobs_left slot old new (jobs_if_closed slot old own count done it),
-              closes_it slot old backed own count done it is_own,
-              takes_one new λ callers rest waits same works.
-                before_closing callers slot rest waits old works own count done it is_one
-                  (rw (← same) does) is_own backed)
+success_is_allowed : (kind : Listed.Result) (count most : ℕ) (limits : List ℕ)
+    → count ≤ most
+    → is_above most (limit_of kind) ≡ true
+    → (List.isEmpty limits ≡ false → count < 2 ^ 63)
+    → (is_bounded kind limits ≡ true → count < 2 ^ 63) × (allows_success kind count ≡ true)
+success_is_allowed kind _ _ _ few above is_small =
+    by_option (limit_of kind) (λ free. rw free (λ bounded. grind_qf only (bounded, is_small), refl))
+      λ _ limited. rw limited (grind_qf only (few, rw limited at above))
 
-only_files : (table : FdTable) (shown : NewFds)
-    → let noted = List.foldr FdTable-note table shown in
-      noted ≡ record table { files = noted.files }
-unfolding FdTable-note
-only_files _ [] = refl
-only_files table (first ∷ rest) = λ i. record (only_files table rest i) {
-  files = (List.foldr FdTable-note table (first ∷ rest)).files;
-}
+abbrev pub tests_by : List Kind → (List (List ℕ) → Bool) × (Exchange → ℕ → Bool)
+tests_by kinds = (has_forms kinds, λ call count. allows_counts call count kinds)
 
-mod _ (slot lowest : ℕ) (file : ℕ × ℕ → FdInfo) where
-  abbrev pub with_files : List ℕ → (place : ℕ) → NewFds
-  with_files shown place = List.map (λ (it : ℕ × ℕ). (it.0, file it)) (List.zipIdxFrom shown place)
+abbrev pub bare_request : Row → List (Operand U64) → SystemRequest
+bare_request row operands = request_for (transfer_with toNat row.name operands) []
 
-  without_files : (shown : List ℕ) (place : ℕ)
-      → List.map (λ (it : ℕ × FdInfo). it.0) (with_files shown place) ≡ shown
-  without_files [] _ = refl
-  without_files (first ∷ rest) place = ap (first ∷◌) (without_files rest (suc place))
+abbrev loading_as : SystemCall → Row → SystemCall
+loading_as call row = record (call_of row) { header = call.header; footprint = call.footprint }
 
-  -- What `givingFds` does at the reply.
-  abbrev pub when_shown : Option (List ℕ) → State → Option State
-  when_shown shown old = elim shown [
-    | none ↦
-        some (onFds (λ table. FdTable-finish slot (FdTable-forget (FdTable-noteUnseen table))) old)
-    | some all ↦ giveFds slot lowest (with_files all 0) old
-  ]
+-- What has to be checked of each row. All of it holds by computation.
+pub record IsRow (row : Row) (found : Signature) (word : ℕ → U64) (given : List U64) (old : ℕ → ℕ)
+    (operands : List (Operand U64)) : Type 0 where
+  pub has_name : call_name (Sysno.number found.call) (map number_in operands) ≡ some row.name
+  pub is_traced :
+      (eqb (Sysno.number found.call) (Sysno.number Sysno.sysinfo) ≡ false)
+      × (eqb (Sysno.number found.call) (Sysno.number Sysno.getrlimit) ≡ false)
+  pub is_listed : (call : SystemCall) × (linux_calls row.name ≡ some (loading_as call row))
+  pub has_kinds : tests_by (kinds_of row) ≡ tests_by (map kind_in operands)
+  pub has_operands :
+      operands ≡ map
+        (resolved toNat)
+        (operands_from toNat word old (argNat given) 0 (map (kind_for (room_in row)) found.params))
+  pub are_known : all is_known found.params ≡ true
+  pub have_room : all (has_room given) found.params ≡ true
+  pub has_no_list : takes_list row.name ≡ false
+  pub in_model : kinds_named row.name ≡ kinds_of row
+  pub are_shown : shown_by operands (kinds_of row) ≡ arguments_of toNat operands
+  pub same_paths : map is_string (kinds_of row) ≡ map is_a_path operands
+  pub is_paired : List.zip found.params given ≡ paired_from word 0 found.params
+  pub finds_sizes :
+      Lists.take (length (sizes_for given found.params)) (sizes_in (room_in row) operands)
+      ≡ sizes_for given found.params
+  pub polls_first : any is_polling (drop 1 operands) ≡ false
+  pub is_received : received_by old operands ≡ received_in (kinds_of row) (contents_of old operands)
+  pub counts_the_first : counted_inputs operands ≡ first_inputs operands
+  pub is_bounded :
+      is_unbounded row.result (kinds_of row) || is_bounded row.result (limits_of operands) ≡ true
+  pub has_limit : is_above (largest found.result) (limit_of row.result) ≡ true
+  pub sends_no_signal : List.contains found.raises Raise.sent ≡ false
+  pub has_verbs : verbs_of (bare_request row operands) ≡ verbs_for found.fds
+  pub has_places : has_places operands found.fds ≡ true
+  pub returns_replaced : returns_replaced found.fds found.result ≡ true
+  pub is_as_given : if_fills found.fds (received_in (kinds_named row.name)) ≡ λ _ outputs. outputs
+  pub removes :
+      map (argument (bare_request row operands)) (removed_at found.fds)
+      ≡ map (argNat given) (removed_at found.fds)
 
-  pub can_show_none : (shown : Option (List ℕ)) (old : State)
-      → Option.getD shown [] ≡ []
-      → is_some (when_shown shown old) ≡ true
-  unfolding giveFds tryOnFds FdTable-giveAll
-  can_show_none none _ _ = refl
-  can_show_none (some _) old is_empty =
-      subst (λ it. is_some (giveFds slot lowest (with_files it 0) old) ≡ true) (sym is_empty)
-        (by_option old.fds (λ it. rw it) λ _ it. rw it)
+past_the_loads : (old : ℕ → ℕ) (loaded parts : List Range)
+    → let read = λ (part : Range). bytes_in old part.start part.size in
+      map read parts ≡ Lists.drop (length loaded) (map read (loaded ++ parts))
+past_the_loads _ [] _ = refl
+past_the_loads old (_ ∷ rest) parts = past_the_loads old rest parts
 
-  pub by_showing : (shown : Option (List ℕ)) (old new : State) (work : FdWork) (call : Exchange)
-      → ((number : ℕ) → is_closing number work ≡ false)
-      → ((number : ℕ) → times_in number (given call) ≤ times_in number (Option.getD shown []))
-      → when_shown shown old ≡ some new
-      → Updates (Ends slot [ work ] call) old new
-  unfolding giveFds FdTable-noteUnseen
-  by_showing none old new work call never each same =
-      subst (Updates (Ends slot [ work ] call) old) (some-injective _ new same) (
-        by_changing _ old _
-          λ table. ends_forgetting slot call (FdTable-noteUnseen table) work never each)
-  by_showing (some shown) old new work call never each same =
-      by_trying _ old _ new (was_allowed _ _ same) λ table next gave.
-        let files = (List.foldr FdTable-note table (with_files shown 0)).files in
-        let first : ℕ = if old.lowestFds then lowest else 2 ^ 31 in
-        ends_giving slot call (record table { files = files }) work first shown next never each
-          ((λ i.
-              FdTable-giveAll slot first (sym (without_files shown 0) i)
-                (sym (only_files table (with_files shown 0)) i))
-            ∙ gave)
-    where
-      was_allowed :
-          (test : Bool) (it : Option State) → (if test then none else it) ≡ some new → it ≡ some new
-      was_allowed true _ wrong = absurd (none-ne-some new wrong)
-      was_allowed false _ it = it
+in_the_back : (loaded parts : List Range) → AreWithin parts (loaded ++ parts)
+in_the_back [] _ _ inside = inside
+in_the_back (_ ∷ rest) parts address inside = grind_qf only (in_the_back rest parts address inside)
 
--- ## The balance
+mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) {row : Row}
+    {found : Signature} {word : ℕ → U64} {given : List U64} {old : ℕ → ℕ}
+    {operands : List (Operand U64)} (it : IsRow row found word given old operands)
+    (loaded : List Range) where
+  abbrev wanted : Transfer
+  wanted = record (transfer_with toNat row.name operands) {
+    sent = loaded ++ sent_by toNat operands;
+    unshown = length loaded;
+  }
 
-mod _ (inherited : Descriptors) (slot : ℕ) (others : Duties) where
-  abbrev pub IsBalancedAt : Duty → ProcessState → List Event → Type 0
-  IsBalancedAt duty group trace = IsBalanced inherited group trace (assign_duty slot duty others)
+  abbrev shown_sent : List (List ℕ)
+  shown_sent = (request_for wanted (sent_from old wanted)).sent
 
-  pub after_request :
-      (listed : List FdWork) (group : ProcessState) {trace : List Event} (asked : SystemRequest)
-      → is_waiting slot trace ≡ false
-      → IsBalancedAt (doing asked listed) group trace
-      → IsBalancedAt (doing asked listed) group (trace ++ [ requested slot asked ])
-  after_request listed _ {trace} asked is_idle it =
-      subst
-        (λ held.
-          Balances inherited held (trace ++ [ requested slot asked ])
-            (assign_duty slot (doing asked listed) others))
-        (sym it.has_table)
-        (after_requesting slot (doing asked listed) others it it.table asked listed [] is_idle
-          (inl refl) (begins_plainly slot asked it.table))
+  is_shown : contents_of old operands ≡ shown_sent
+  is_shown = past_the_loads old loaded (sent_by toNat operands)
 
-  after_update :
-      (Relates : (old new : FdTable) → Type 0) {old new : State} {trace later : List Event}
-      (before after : Duty)
-      → Updates Relates old new
-      → (it : IsBalancedAt before old.current trace)
-      → ((next : FdTable)
-          → Relates it.table next
-          → Balances inherited (some next, none) later (assign_duty slot after others))
-      → IsBalancedAt after new.current later
-  after_update _ {later} _ after updates it each =
-      let (next, has_table, relates) = updates.relates it.table λ i. (it.has_table i).0 in
-      let no_limit = ap (λ (kernel : State). kernel.fdLimit) (sym updates.only_table) ∙ λ i.
-      (it.has_table i).1 in
-      transport
-        (λ i.
-          Balances inherited (sym has_table i, sym no_limit i) later
-            (assign_duty slot after others))
-        (each next relates)
+  is_within : AreWithin (sent_by toNat operands) wanted.sent
+  is_within = in_the_back loaded (sent_by toNat operands)
 
-  pub after_beginning :
-      (listed : List FdWork) (asked : SystemRequest) {old new : State} {trace : List Event}
-      → Updates (Begins slot listed asked) old new
-      → is_waiting slot trace ≡ false
-      → IsBalancedAt clear old.current trace
-      → IsBalancedAt (doing asked listed) new.current (trace ++ [ requested slot asked ])
-  after_beginning listed asked updates is_idle it =
-      after_update (Begins slot listed asked) clear (doing asked listed) updates it
-        λ next. after_requesting slot clear others it next asked listed listed is_idle (inr refl)
+  abbrev caller_with : List Buffer → Caller
+  caller_with pins = record {
+    slot = slot;
+    id = id;
+    registers = registers;
+    wants = wanted;
+    pins = pins;
+    duty = clear;
+  }
 
-  pub after_ending :
-      (listed : List FdWork) (after : Duty) (call : Exchange) {old new : State} {trace : List Event}
-      → Updates (Ends slot listed call) old new
-      → is_waiting slot trace ≡ true
-      → IsBalancedAt (doing call.request listed) old.current trace
-      → IsBalancedAt after new.current (trace ++ [ replied slot call ])
-  after_ending listed after call updates waits it =
-      after_update (Ends slot listed call) (doing call.request listed) after updates it λ next.
-        after_replying slot (doing call.request listed) others it next after call listed refl waits
+  abbrev asker_with : List Buffer → Caller
+  asker_with pins = record (caller_with pins) { duty = unchecked }
 
--- ## Rows and their replies
+  abbrev may_return : U64 → Bool
+  may_return result = Result-allows given result found.result
 
--- The model's row and our table agree about the call.
-abbrev pub Suits :
-    SystemRequest → (words : List U64) (allowed : U64 → Bool) → List Marshalled → FdUse → Type 0
-Suits asked _ _ _ (FdUse.returns _ _ _) = returns_one asked ≡ true
-Suits asked _ _ args (FdUse.fills index count _ _) =
-    (returns_one asked ≡ false)
-    × (List.isEmpty (rooms_in (List.eraseIdx args index)) ≡ true)
-    × ((reply : SyscallReply)
-        → shown_by reply asked ≡ numbers_in (get_or (map numbers reply.outputs) 0 []))
-    × IsWhole (4 * count) (room_at args index)
-Suits asked words allowed _ (FdUse.replaces index _) =
-    ((result : U64)
-      → allowed result ≡ true
+  abbrev fits : (refusals : List ℕ) → List Marshalled → U64 → Bool
+  fits refusals args result =
+      Signature-admits found given args may_return result
+      || (Result-refusable found.result && isRefusal refusals result)
+
+  success_fits : (refusals : List ℕ) (args : List Marshalled) (result : U64)
+      → fits refusals args result ≡ true
       → isErrno result ≡ false
-      → toNat result ≡ argNat words index)
-    × (argNat words index == argNat words 0 ≡ true
-        → (reply : SyscallReply) → shown_by reply asked ≡ [])
-    × (argNat words index == argNat words 0 ≡ false
-        → (may_remove asked (argNat words index) ≡ true)
-          × ((reply : SyscallReply) → shown_by reply asked ≡ [ argNat words index ]))
-Suits asked words _ _ (FdUse.closes first last) =
-    (last ≡ first) × (is_close_of asked (argNat words first) ≡ true)
-Suits _ _ _ _ FdUse.setsLimit = ⊥
-Suits asked _ _ _ _ =
-    (returns_one asked ≡ false) × ((reply : SyscallReply) → shown_by reply asked ≡ [])
+      → may_return result ≡ true
+  success_fits _ args result holds succeeds =
+      success_was_allowed given found args may_return result
+        (unfold isRefusal in grind_qf only (holds, succeeds)) succeeds
 
-pub was_admitted : (test : Bool) (old new : State)
-    → (if test then some old else none) ≡ some new
-    → (test ≡ true) × (old ≡ new)
-was_admitted true old new same = (refl, some-injective old new same)
-was_admitted false _ new never = absurd (none-ne-some new never)
+  mod _ (args : List Marshalled) (have_bytes : all (is_lendable toNat) operands ≡ true)
+      (is_low : AreLow wanted.filled) (were_read : WereRead old operands args) where
+    its_targets :
+        Targets wanted.filled old is_low
+          (received_in (kinds_named row.name) shown_sent)
+          operands args
+    its_targets =
+        subst (λ shown. Targets wanted.filled old is_low shown operands args)
+          (it.is_received ∙ ap₂ received_in (sym it.in_model) is_shown)
+          (all_targets wanted.filled old is_low were_read it.polls_first
+            (λ _ inside. inside, have_bytes))
 
-pub is_allowed : (allowed : U64 → Bool) (args : List Marshalled) (reply : SyscallReply)
-    → wellFormedReply allowed args reply ≡ true
-    → allowed reply.result ≡ true
-unfolding wellFormedReply
-is_allowed _ _ _ fits = grind_qf only fits
+    are_inside : AreInside wanted.filled (outputs args)
+    unfolding outputs
+    are_inside = its_targets.are_inside
 
--- It takes every error, so none has to come in as a refusal.
-abbrev pub TakesErrors : (SyscallReply → State → Option State) → Type 0
-TakesErrors ends =
-    (reply : SyscallReply) (old : State)
-    → isErrno reply.result ≡ true
-    → is_some (ends reply old) ≡ true
+  is_marshaled : (refusals : List ℕ) (args : List Marshalled) (pins : List Buffer)
+      → all (is_lendable toNat) operands ≡ true
+      → AreLow (sent_by toNat operands)
+      → AreLow wanted.filled
+      → WereRead old operands args
+      → IsMarshaled setup
+          (asker_with pins)
+          found.call
+          (fits refusals args)
+          args
+          (sent_from old wanted)
+          (part_of wanted.filled old)
+  is_marshaled refusals args pins have_bytes sent_low filled_low were_read =
+      let targets = its_targets args have_bytes filled_low were_read in
+      let fills =
+        λ (reply : SyscallReply) (holds : wellFormedReply (fits refusals args) args reply ≡ true).
+          targets.fills reply.result reply.outputs
+            (reply_fits (fits refusals args) args reply holds) in
+      let inside = are_inside args have_bytes filled_low were_read in
+      let has_name =
+        ap (call_name (Sysno.number found.call)) (has_numbers were_read) ∙ it.has_name in
+      let arguments =
+        ap (arguments_in (sent_args args)) it.in_model
+        ∙ has_arguments (kinds_of row) were_read
+        ∙ it.are_shown in
+      let sent =
+        ap (sent_in (sent_args args)) it.in_model
+        ∙ has_sent (kinds_of row) were_read it.same_paths
+        ∙ is_shown in
+      let by_name : request_named row.name (sent_args args)
+          ≡ request_for wanted (sent_from old wanted) =
+        λ i. record { name = row.name; arguments = arguments i; sent = sent i } in
+      let named = λ (has_list : Bool) (name : String).
+        cond has_list (request_with_list name (sent_args args))
+          (request_named name (sent_args args)) in
+      let is_name = ap (λ found. Option.get_or found "") has_name in
+      let shown = received_in (kinds_named row.name) shown_sent in
+      record {
+        is_named = ap₂ named (ap takes_list is_name ∙ it.has_no_list) is_name ∙ by_name;
+        shown = shown;
+        is_received = fun_ext λ _. rw it.has_no_list;
+        is_unchecked = false≢true;
+        is_usual = λ _ i.
+            (is_some (has_name i) || sizes_stack found.call (sent_args args))
+            && are_ordinary were_read i;
+        is_traced = rw (it.is_traced.0, it.is_traced.1);
+        row = loading_as it.is_listed.0 row;
+        has_row = it.is_listed.1;
+        allows = λ _ reply holds.
+            let event = reply_shown shown reply (request_for wanted (sent_from old wanted)) in
+            let count = toNat reply.result in
+            let sent = length (get_or event.request.sent 0 []) in
+            let enough = fills reply holds in
+            (is_allowed (is_unbounded row.result (kinds_of row))
+                (λ n. allows_success row.result n && allows_counts event n (kinds_of row))
+                reply.result
+                λ succeeds.
+                  let bounds = reply_is_bounded (fits refusals args) args reply holds succeeds in
+                  let within = has_limits (λ most. leb count most) were_read bounds.1 in
+                  let success =
+                    success_is_allowed row.result count _ (limits_of operands)
+                      (is_at_most given reply.result succeeds found.result
+                        (success_fits refusals args reply.result bounds.0 succeeds))
+                      it.has_limit
+                      (limits_are_small count operands have_bytes sent_low filled_low within) in
+                  (λ (is_not : is_unbounded row.result (kinds_of row) ≡ false).
+                      success.0 (rw is_not at it.is_bounded),
+                    and_of_both _ _ success.1 (
+                      (λ i. (it.has_kinds i).1 event count)
+                      ∙ counts_are_allowed event count operands
+                          (ap (all λ size. leb size sent) it.counts_the_first
+                              ∙ all_fit (first_size (sent_by toNat operands)) sent
+                                  (counted_inputs operands)
+                                  (ap (λ each. length (get_or each 0 [])) (sym is_shown)
+                                    ∙ first_length old (sent_by toNat operands)),
+                            enough.is_enough succeeds, within))),
+              enough.fits);
+        on_reply = λ otherwise mood is_drained before reply known is_usual holds is_silent.
+            stores_all setup (asker_with pins) args reply otherwise mood is_drained before _
+              is_usual is_silent inside ((fills reply holds).is_stored before known);
+        on_kill = λ is_drained. is_killed setup (asker_with pins) filled_low args is_drained inside;
+      }
 
-pub not_refused :
-    (ends : SyscallReply → State → Option State) (reply : SyscallReply) (old new : State)
-    → TakesErrors ends
-    → orRefusal ends reply old ≡ some new
-    → ends reply old ≡ some new
-unfolding orRefusal admitIf State-refuses isRefusal
-not_refused ends reply old new takes same =
-    by_option (ends reply old)
-      (λ barred.
-        by_cases (isErrno reply.result)
-          (λ failed. absurd (false≢true (ap is_some (sym barred) ∙ takes reply old failed)))
-          λ passed. absurd (none-ne-some new (rw (barred, passed) at same)))
-      λ _ found. found ∙ rw found at same
+  pub invokes : (earlier : List Buffer) (now : Scene setup)
+      → Sees slot (entering setup id (task_in setup (caller_with []) entered)).local now
+      → all (is_lendable toNat) operands ≡ true
+      → names_fit word old 0 found.params ≡ true
+      → HasForms old operands
+      → Wp slot
+          (HasResult slot registers (transfers wanted))
+          Never
+          (Signature-invoke found slot now.kernel given may_return (marshalArg given))
+          (gathered setup (caller_with []) old earlier)
+  unfolding Signature-invoke fillingFreed unpinReads
+  invokes earlier now sees have_bytes names are_valid =
+      let is_low = pinned_is_low sees refl in
+      wp_bind _ _ (
+        wp_same _ (ap (mapM (marshalArg given)) it.is_paired) (
+          reads_operands setup (caller_with []) old word given (room_in row) 0 found.params earlier
+            it.are_known it.have_room
+            (subst (AreSizes setup (caller_with []) old (room_in row)) it.finds_sizes (
+              first_sizes setup (caller_with []) old (room_in row)
+                (length (sizes_for given found.params)) (sizes_in (room_in row) operands)
+                (has_sizes setup (caller_with []) old (room_in row) operands is_within are_valid)))
+            names
+            (subst (AreReady setup (caller_with []) old _) it.has_operands (record {
+              not_null =
+                  none_is_null operands have_bytes (grind_qf only (is_low 0, is_within 0))
+                    (grind_qf only (is_low 0));
+              have_bytes = have_bytes;
+              within = is_within;
+              may_fill = λ _ inside. inside;
+              are_valid = are_valid;
+              next = λ args pins were_read.
+                  let inside =
+                    are_inside args have_bytes
+                      (λ address here. grind_qf only (here, is_low address)) were_read in
+                  let asks = λ (refusals : List ℕ) (last : List Buffer).
+                    let marshaled =
+                      is_marshaled refusals args last have_bytes
+                        (λ address inside. grind_qf only (is_within address inside, is_low address))
+                        (λ address inside. grind_qf only (inside, is_low address)) were_read in
+                    wp_weaken
+                      (wp_on_table (caller_with last) found now.kernel given (fits refusals args)
+                        args sees.scene.plain.9.0 marshaled.is_traced
+                        (subst (λ asked. Suits asked given (fits refusals args) args found.fds)
+                          (sym marshaled.is_named)
+                          (does_suit (request_for wanted (sent_from old wanted)) given found.result
+                            (fits refusals args) found.fds were_read it.has_verbs it.has_places
+                            it.removes it.is_as_given it.has_no_list
+                            (it.returns_replaced, success_fits refusals args)))
+                        (asks_the_world marshaled found.result found.params found.locks found.raises
+                          found.fds given))
+                      (λ reply stay is_reply.
+                        raises_harmlessly {slot = slot} {stay = stay}
+                          (HasResult slot registers (transfers wanted))
+                          (Signature-mayRaise found given) reply.signal reply.result is_reply.0
+                          is_reply.1)
+                      λ _ _ (never : ⊥). never in
+                  rw (are_intact setup (caller_with []) (outputs args) inside sees,
+                      it.sends_no_signal)
+                    (wp_bind _ _ (
+                      wp_bind _ _ (
+                        pins_all setup (caller_with []) args old pins inside λ more. wp_bind _ _ (
+                          wp_when _ _ (λ _. wp_request (KernelReq.unpin _) (asks _ _))
+                            λ _. asks _ more))));
+            }))))

@@ -3,1519 +3,1214 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ordered sets
+-- # Verification of `Ordnode`
 --
--- This file defines a data structure for ordered sets, supporting a
--- variety of useful operations including insertion and deletion,
--- logarithmic time lookup, set operations, folds,
--- and conversion from lists.
+-- This file uses the invariants defined in `mathlib.Data.Ordmap.Invariants` to construct
+-- `Ordset α`, a wrapper around `Ordnode α` which includes the correctness invariant of the type.
+-- It exposes parallel operations like `insert` as functions on `Ordset` that do the same thing but
+-- bundle the correctness proofs.
 --
--- The `Ordnode α` operations all assume that `α` has the structure of
--- a total preorder, meaning a `≤` operation that is
---
--- * Transitive: `x ≤ y → y ≤ z → x ≤ z`
--- * Reflexive: `x ≤ x`
--- * Total: `x ≤ y ∨₁ y ≤ x`
---
--- For example, in order to use this data structure as a map type, one
--- can store pairs `(k, v)` where `(k, v) ≤ (k', v')` is defined to mean
--- `k ≤ k'` (assuming that the key values are linearly ordered).
---
--- Two values `x, y` are equivalent if `x ≤ y` and `y ≤ x`. An `Ordnode α`
--- maintains the invariant that it never stores two equivalent nodes;
--- the insertion operation comes with two variants depending on whether
--- you want to keep the old value or the new value in case you insert a value
--- that is equivalent to one in the set.
---
--- The operations in this file are not verified, in the sense that they provide
--- "raw operations" that work for programming purposes but the invariants
--- are not explicitly in the structure. See `Ordset` for a verified version
--- of this data structure.
+-- The advantage is that it is possible to, for example, prove that the result of `Ordnode.find` on
+-- `insert` will actually find the element, while `Ordnode` cannot guarantee this if the input tree
+-- did not satisfy the type invariants.
 --
 -- ## Main definitions
 --
--- * `Ordnode α`: A set of values of type `α`
+-- * `Ordnode.Valid`: The validity predicate for an `Ordnode` subtree.
+-- * `Ordset α`: A well-formed set of values of type `α`.
 --
 -- ## Implementation notes
 --
--- Based on weight balanced trees:
---
--- * Stephen Adams, "Efficient sets: a balancing act",
---   Journal of Functional Programming 3(4):553-562, October 1993,
---   <http://www.swiss.ai.mit.edu/~adams/BB/>.
--- * J. Nievergelt and E.M. Reingold,
---   "Binary search trees of bounded balance",
---   SIAM journal of computing 2(1), March 1973.
---
--- Ported from Haskell's Data.Set.
---
--- ## Tags
---
--- ordered map, ordered set, data structure
+-- Because the `Ordnode` file was ported from Haskell, the correctness invariants of some of the
+-- functions have not been spelled out, and some theorems like `Ordnode.Valid'.balance_l_aux` show
+-- very intricate assumptions on the sizes. There is a decent amount of slop in the actual data
+-- structure invariants, so the theorem will go through with multiple choices of assumption.
 
-from mathlib.Algebra.Arithmetic.NatBitwise use has_shift_left
-from mathlib.Base.Codes.Inductive use
-    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
-from mathlib.Batteries.Data.List.Basic use List-IsChain-decidable
-use mathlib.Core.Data.Option.Basic.Option
-use mathlib.Core.Prelude.And
+from mathlib.Base.Notation use Unwrap, Wrap
+use mathlib.Core.Core.Std
+from mathlib.Core.Data.Ord.Basic use Ordering-coded
 use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.Decidable
-use mathlib.Core.Prelude.Or
+use mathlib.Core.Prelude.Option
 use mathlib.Core.Prelude.Subtype
-from mathlib.Data.Tree.Basic use BinaryTree
-from mathlib.Instances.Parts.Data use basics, decidables, naturals, with_ends
+use mathlib.Data.Ordmap.Ordnode as OrdmapOrdnode
+from mathlib.Data.Ordmap.Ordnode use
+    Ordnode, Ordnode-coded, Ordnode-has_membership, Ordnode-has_singleton, Ordnode-mem-decidable
+from mathlib.Instances.Parts.Data use add_monoids, basics, naturals, order_duals, orders, with_ends
 from mathlib.Order.Compare use cmp_le
+use mathlib.Order.Monotone.Defs.StrictMono
+use mathlib.Order.OrderDual.OrderDual
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, MulZeroClass-to_zero, add_comm, add_right_comm, zero-add, zero-le-one
 from mathlib.Prelude.Base use
-    Bool, Coded, El, EmptyCollection, Insert, Le, List, Membership, Option, PUnit, Prf, Singleton,
-    Subtype, U, V⁰, ap₂, code_of, dec, enc, false, in_refl, in_true, insert, none, out_and,
-    out_false, refl, some, suc, true, zero, ×_reads, Ω, ℕ, ⇑, ⇓, ≡_reads, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌*◌, ◌+◌,
-    ◌<ᵖ◌, ◌>ᵖ◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ⟨◌⟩
+    Bool, Coded, El, EmptyCollection, Enc, Insert, Membership, Mere, Option, Singleton, Subtype, ap,
+    by_em, by_prf, dec, enc, eqv, iff_by, in_and, in_eq, in_right, in_true, logic, mere, obtain,
+    obtain₂, or_elim, or_inl, or_inr, out_eq, recode, refl, subst, suc, sym, true, witness₂, zero,
+    Ω, ℕ, ⇑, ⇓, ∃, ∃₂, ∅, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟪◌⟫, ｛◌｝
 from mathlib.Prelude.Basic use
-    Decidable, DecidableEq, DecidableLe, DecidablePred, DecidableRel, Inhabited, InvImage,
-    List-decidable_eq, Preorder-to_le, WithBot, WithTop, cond, decide, dite, flip, le_of_lt, le_rfl,
-    le_trans, if◌then◌else◌, ◌<<<◌, （◌，◌）
-from std.Bool use ◌&&◌, ◌||◌
-from std.List use [], ◌∷◌
-pub mod BinaryTree where
-  unfoldable pub from mathlib.Data.Tree.Basic.BinaryTree use num_nodes
-mod List where
-  pub from mathlib.Batteries.Data.List.Basic.List use IsChainᵖ
-  pub from mathlib.Core.Data.List.Basic.List use foldr
-  pub from mathlib.Core.Prelude.List use length, map
+    Bool-decidable_eq, Decidable, DecidableLe, DecidablePred, Inhabited, OrderDual, Preorder,
+    StrictMono, WithBot, WithTop, decidable_of_iff', decide, id, ite-eq_left, ite-eq_right,
+    le_of_lt, le_rfl, le_trans, lt_of_le-not-ge, not-le_of_gt, not-lt, total_of, ⊤, ⊥ₒ, ↑⊤◌, ↑⊥◌,
+    ◌ᵒᵈ, ⟮◌，◌⟯
+from mathlib.Solve.Omega use nat_arith
+use std.Logic.Or
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le-succ, le-succ_of_le, lt-add-one, lt-succ_of_le, zero-le
-  pub from mathlib.Data.Nat.PSub.Nat use psub'
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_irrefl, not-lt-zero, zero-le
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  unfoldable pub from mathlib.Data.Nat.Dist.Nat use dist
 mod Ordering where
   pub from mathlib.Base.Std.Types.Ordering use eq, gt, lt
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-
-mod WellFounded where
-  pub mod Nat where
-    pub from mathlib.Core.Wf.WellFounded.Nat use fix
-
-mod Root where
-  pub from mathlib.Prelude.Base use insert
-
-  pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong₄
-
--- An `Ordnode α` is a finite set of values, represented as a tree.
---   The operations on this type maintain that the tree is balanced
---   and correctly stores subtree sizes at each level.
---
--- This is a copy of `BinaryTree` with a cached size for `BinaryTree.num_nodes`.
-pub data Ordnode {ℓ} (α : Type ℓ) : Type ℓ where
-  nil : Ordnode α
-  node : ℕ → Ordnode α → α → Ordnode α → Ordnode α
 
 pub mod Ordnode where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    abbrev pub code : Ordnode α → V⁰ {ℓ}
-    code Ordnode.nil = ind_tag 0 ind_nil
-    code (Ordnode.node size l x r) =
-        ind_tag 1 (ind_pair (leaf size) (ind_pair (code l) (ind_pair (leaf x) (code r))))
-
-    abbrev pub code_inj : (x y : Ordnode α) → Prf (code x ≡ code y) → Id {ℓ} (Ordnode α) x y
-    code_inj Ordnode.nil Ordnode.nil _ = Id.refl
-    code_inj (Ordnode.node _ l _ r) (Ordnode.node _ l' _ r') p =
-        Root.Id.cong₄ Ordnode.node (leaf_inj (first_of (untag p)))
-          (code_inj l l' (first_of (rest_of (untag p))))
-          (leaf_inj (first_of (rest_of (rest_of (untag p)))))
-          (code_inj r r' (rest_of (rest_of (rest_of (untag p)))))
-    code_inj _ _ p = tags_apart p tt
-
-    instance abbrev pub coded : Coded (Ordnode α)
-    coded = record { code = code; inj = code_inj }
-
-pub from Ordnode use coded as Ordnode-coded
-
-abbrev pub Ordnode-Below {ℓ κ} :
-    {α : Type ℓ} {motive : Ordnode α → Type κ} ⦃c_motive : (t : Ordnode α) → Coded (motive t)⦄
-    (t : Ordnode α)
-    → Type (ℓ ⊔ κ)
-Ordnode-Below {motive} t =
-    (elim t as (λ _. U) [
-      | Ordnode.nil ↦ ⟨ PUnit ⟩
-      | Ordnode.node _ (l → l_ih) _ (r → r_ih) ↦
-          let instance cl_ih = l_ih.coded in
-          let instance cr_ih = r_ih.coded in
-          ⟨ (motive l × l_ih.carrier) × (motive r × r_ih.carrier) ⟩
-    ]).carrier
-
-pub mod Ordnode where
-  mod _ {ℓ κ} {α : Type ℓ} {motive : Ordnode α → Type κ} where
-    abbrev pub cases_on :
-        (t : Ordnode α) (nil' : motive Ordnode.nil)
-        (node' : (size : ℕ) (l : Ordnode α) (x : α) (r : Ordnode α)
-          → motive (Ordnode.node size l x r))
-        → motive t
-    cases_on t nil' node' = elim t as motive [
-      | Ordnode.nil ↦ nil'
-      | Ordnode.node size l x r ↦ node' size l x r
-    ]
-
-    mod _ ⦃c_motive : (t : Ordnode α) → Coded (motive t)⦄ (t : Ordnode α)
-        (F₁ : (t : Ordnode α) → Ordnode-Below {motive = motive} t → motive t) where
-      abbrev pub brec_on-go : motive t × Ordnode-Below {motive = motive} t
-      brec_on-go = elim t as (λ t. motive t × Ordnode-Below {motive = motive} t) [
-        | Ordnode.nil ↦ (F₁ Ordnode.nil (record {}), record {})
-        | Ordnode.node size (l → l_ih) x (r → r_ih) ↦
-            (F₁ (Ordnode.node size l x r) (l_ih, r_ih), (l_ih, r_ih))
-      ]
-
-      abbrev pub brec_on : motive t
-      brec_on = (brec_on-go).0
-
-  instance abbrev pub has_empty_collection {ℓ} : {α : Type ℓ} → EmptyCollection (Ordnode α)
-  has_empty_collection = record { empty_collection = Ordnode.nil }
-
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (Ordnode α)
-  inhabited = record { default = Ordnode.nil }
-
-  -- **Internal use only**
-  --
-  -- The maximal relative difference between the sizes of
-  -- two trees, it corresponds with the `w` in Adams' paper.
-  --
-  -- According to the Haskell comment, only `(delta, Ordnode.ratio)` settings of (3, 2) and
-  -- (4, 2) will work, and the proofs in `mathlib.Data.Ordmap.Ordset` assume `delta ≡ 3` and
-  -- `Ordnode.ratio ≡ 2`.
-  unfoldable pub delta : ℕ
-  delta = 3
-
-  -- **Internal use only**
-  --
-  -- The ratio between an outer and inner sibling of the heavier subtree in an unbalanced setting.
-  -- It determines whether a double or single rotation should be performed to restore balance. It
-  -- corresponds with the inverse of `α` in Adam's article.
-  unfoldable pub ratio : ℕ
-  ratio = 2
-
-  -- Construct a singleton set containing value `a`.
-  --
-  -- ```
-  -- singleton (# 3) ≡ ｛ # 3 ｝
-  -- ```
-  unfoldable pub singleton {ℓ} : {α : Type ℓ} → α → Ordnode α
-  singleton a = Ordnode.node 1 Ordnode.nil a Ordnode.nil
-
-  instance abbrev pub has_singleton {ℓ} : {α : Type ℓ} → Singleton α (Ordnode α)
-  has_singleton = record { singleton = singleton }
-
-  -- Get the size of the set.
-  --
-  -- ```
-  -- size {2, 1, 1, 4} = 3
-  -- ```
-  unfoldable pub size {ℓ} : {α : Type ℓ} → Ordnode α → ℕ
-  size a = elim a [ Ordnode.nil ↦ 0 | Ordnode.node sz _ _ _ ↦ sz ]
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub size-nil : size {α = α} Ordnode.nil ≡ 0
-    unfolding size
-    size-nil = refl
-
-    pub size-node :
-        (sz : ℕ) (l : Ordnode α) (x : α) (r : Ordnode α) → size (Ordnode.node sz l x r) ≡ sz
-    unfolding size
-    size-node sz l x r = refl
-
-  -- O(1). Is the set empty?
-  --
-  -- ```
-  -- empty ∅ = true
-  -- empty {1, 2, 3} = false
-  -- ```
-  unfoldable pub empty {ℓ} : {α : Type ℓ} → Ordnode α → Bool
-  empty a = elim a [ Ordnode.nil ↦ true | Ordnode.node _ _ _ _ ↦ false ]
-
-  -- **Internal use only**, because it violates the BST property on the original order.
-  --
-  -- O(n). The dual of a tree is a tree with its left and right sides reversed throughout. The dual
-  -- of a valid BST is valid under the dual order. This is convenient for exploiting symmetries in
-  -- the algorithms.
-  unfoldable pub dual {ℓ} : {α : Type ℓ} → Ordnode α → Ordnode α
-  dual Ordnode.nil = Ordnode.nil
-  dual (Ordnode.node s l x r) = Ordnode.node s (dual r) x (dual l)
-
-  -- **Internal use only**
-  --
-  -- O(1). Construct a node with the correct size information, without rebalancing.
-  abbrev pub node' {ℓ} : {α : Type ℓ} (l : Ordnode α) (x : α) (r : Ordnode α) → Ordnode α
-  node' l x r = Ordnode.node (size l + size r + 1) l x r
-
-pub from Ordnode use
-    has_empty_collection as Ordnode-has_empty_collection, inhabited as Ordnode-inhabited,
-    has_singleton as Ordnode-has_singleton
-
-pub mod BinaryTree where
-  -- Convert to an `Ordnode` by pre-computing the sizes.
-  unfoldable pub to_ord_node {ℓ} : {α : Type ℓ} → BinaryTree α → Ordnode α
-  to_ord_node BinaryTree.nil = Ordnode.nil
-  to_ord_node (BinaryTree.node x l r) = Ordnode.node' (to_ord_node l) x (to_ord_node r)
-
-pub mod Ordnode where
-  pub size-to_ord_node {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (b : BinaryTree α)
-      → size (BinaryTree.to_ord_node b) ≡ BinaryTree.num_nodes b
-  unfolding BinaryTree.to_ord_node BinaryTree.num_nodes size
-  size-to_ord_node BinaryTree.nil = refl
-  size-to_ord_node (BinaryTree.node x l r) =
-      ap₂ (λ a b. a + b + 1) (size-to_ord_node l) (size-to_ord_node r)
-
-  -- Convert to a `BinaryTree`, discarding the cached size information.
-  unfoldable pub to_binary_tree {ℓ} : {α : Type ℓ} → Ordnode α → BinaryTree α
-  to_binary_tree Ordnode.nil = BinaryTree.nil
-  to_binary_tree (Ordnode.node _ l x r) = BinaryTree.node x (to_binary_tree l) (to_binary_tree r)
-
-  pub to_binary_tree-to_ord_node {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (b : BinaryTree α) → to_binary_tree (BinaryTree.to_ord_node b) ≡ b
-  unfolding BinaryTree.to_ord_node to_binary_tree
-  to_binary_tree-to_ord_node BinaryTree.nil = refl
-  to_binary_tree-to_ord_node (BinaryTree.node x l r) =
-      ap₂ (BinaryTree.node x) (to_binary_tree-to_ord_node l) (to_binary_tree-to_ord_node r)
-
-  mod _ {ℓ} {α : Type ℓ} (l : Ordnode α) (x : α) (r : Ordnode α) where
-    -- **Internal use only**
-    --
-    -- O(1). Rebalance a tree which was previously balanced but has had its left side grow by 1, or
-    -- its right side shrink by 1.
-    unfoldable pub balance_l : Ordnode α
-    balance_l =
-        let N : ℕ → Ordnode α → α → Ordnode α → Ordnode α = Ordnode.node in
-        let T = Ordnode α in
-        let S : α → T = singleton in
-        elim r as (λ _. T) [
-          | Ordnode.nil ↦ elim l as (λ _. T) [
-            | Ordnode.nil ↦ S x
-            | Ordnode.node s a y b ↦ elim a as (λ _. T) [
-              | Ordnode.nil ↦ elim b [
-                | Ordnode.nil ↦ N 2 l x Ordnode.nil
-                | Ordnode.node _ _ z _ ↦ N 3 (S y) z (S x)
-              ]
-              | Ordnode.node t _ _ _ ↦ elim b as (λ _. T) [
-                | Ordnode.nil ↦ N 3 a y (S x)
-                | Ordnode.node u c z d ↦
-                    if u <ᵖ ratio * t
-                    then N (s + 1) a y (N (u + 1) b x Ordnode.nil)
-                    else N (s + 1) (N (t + size c + 1) a y c) z (N (size d + 1) d x Ordnode.nil)
-              ]
-            ]
-          ]
-          | Ordnode.node n _ _ _ ↦ elim l as (λ _. T) [
-            | Ordnode.nil ↦ N (n + 1) Ordnode.nil x r
-            | Ordnode.node s a y b ↦
-                if s >ᵖ delta * n
-                then (elim a as (λ _. T) [
-                  | Ordnode.nil ↦ Ordnode.nil
-                  | Ordnode.node t _ _ _ ↦ elim b as (λ _. T) [
-                    | Ordnode.nil ↦ Ordnode.nil
-                    | Ordnode.node u c z d ↦
-                        if u <ᵖ ratio * t
-                        then N (s + n + 1) a y (N (n + u + 1) b x r)
-                        else N (s + n + 1) (N (t + size c + 1) a y c) z (N (size d + n + 1) d x r)
-                  ]
-                ])
-                else N (s + n + 1) l x r
-          ]
-        ]
-
-    -- **Internal use only**
-    --
-    -- O(1). Rebalance a tree which was previously balanced but has had its right side grow by 1, or
-    -- its left side shrink by 1.
-    unfoldable pub balance_r : Ordnode α
-    balance_r = elim l as T [
-      | Ordnode.nil ↦ elim r as T [
-        | Ordnode.nil ↦ singleton x
-        | Ordnode.node s a y b ↦ elim b as T [
-          | Ordnode.nil ↦ elim a [
-            | Ordnode.nil ↦ N 2 Ordnode.nil x r
-            | Ordnode.node _ _ z _ ↦ N 3 (singleton x) z (singleton y)
-          ]
-          | Ordnode.node t _ _ _ ↦ elim a as T [
-            | Ordnode.nil ↦ N 3 (singleton x) y b
-            | Ordnode.node u c z d ↦
-                if u <ᵖ ratio * t
-                then N (s + 1) (N (u + 1) Ordnode.nil x a) y b
-                else N (s + 1) (N (size c + 1) Ordnode.nil x c) z (N (size d + t + 1) d y b)
-          ]
-        ]
-      ]
-      | Ordnode.node k _ _ _ ↦ elim r as T [
-        | Ordnode.nil ↦ N (k + 1) l x Ordnode.nil
-        | Ordnode.node s a y b ↦
-            if s >ᵖ delta * k
-            then (elim b as T [
-              | Ordnode.nil ↦ Ordnode.nil
-              | Ordnode.node t _ _ _ ↦ elim a as T [
-                | Ordnode.nil ↦ Ordnode.nil
-                | Ordnode.node u c z d ↦
-                    if u <ᵖ ratio * t
-                    then N (k + s + 1) (N (k + u + 1) l x a) y b
-                    else N (k + s + 1) (N (k + size c + 1) l x c) z (N (size d + t + 1) d y b)
-              ]
-            ])
-            else N (k + s + 1) l x r
-      ]
-    ]
-      where
-        T : Ordnode α → Type ℓ
-        T _ = Ordnode α
-
-        N : ℕ → Ordnode α → α → Ordnode α → Ordnode α
-        N = Ordnode.node
-
-    -- **Internal use only**
-    --
-    -- O(1). Rebalance a tree which was previously balanced but has had one side change by at
-    -- most 1.
-    unfoldable pub balance : Ordnode α
-    balance =
-        let T = Ordnode α in
-        let N : ℕ → T → α → T → T = Ordnode.node in
-        let E : T = Ordnode.nil in
-        let S = singleton in
-        let Z = size in
-        elim l as (λ _. T) [
-          | Ordnode.nil ↦ elim r as (λ _. T) [
-            | Ordnode.nil ↦ S x
-            | Ordnode.node s a y b ↦ elim a as (λ _. T) [
-              | Ordnode.nil ↦
-                  (elim b as (λ z. b ≐ z → T) [
-                    | Ordnode.nil ↦ λ _. N 2 E x r
-                    | Ordnode.node _ _ _ _ ↦ λ _. N 3 (S x) y b
-                  ])
-                    in_refl
-              | Ordnode.node u c z d ↦ elim b as (λ _. T) [
-                | Ordnode.nil ↦ N 3 (S x) z (S y)
-                | Ordnode.node w _ _ _ ↦
-                    if u <ᵖ ratio * w
-                    then N (s + 1) (N (u + 1) E x a) y b
-                    else N (s + 1) (N (Z c + 1) E x c) z (N (Z d + w + 1) d y b)
-              ]
-            ]
-          ]
-          | Ordnode.node s a y b ↦ elim r as (λ _. T) [
-            | Ordnode.nil ↦ elim a as (λ _. T) [
-              | Ordnode.nil ↦ elim b [
-                | Ordnode.nil ↦ N 2 l x E
-                | Ordnode.node _ _ w _ ↦ N 3 (S y) w (S x)
-              ]
-              | Ordnode.node u _ _ _ ↦ elim b as (λ _. T) [
-                | Ordnode.nil ↦ N 3 a y (S x)
-                | Ordnode.node w c v d ↦
-                    if w <ᵖ ratio * u
-                    then N (s + 1) a y (N (w + 1) b x E)
-                    else N (s + 1) (N (u + Z c + 1) a y c) v (N (Z d + 1) d x E)
-              ]
-            ]
-            | Ordnode.node t e z f ↦
-                if delta * s <ᵖ t
-                then elim e as (λ _. T) [
-                  | Ordnode.nil ↦ E
-                  | Ordnode.node u g v h ↦ elim f as (λ _. T) [
-                    | Ordnode.nil ↦ E
-                    | Ordnode.node w _ _ _ ↦
-                        if u <ᵖ ratio * w
-                        then N (s + t + 1) (N (s + u + 1) l x e) z f
-                        else N (s + t + 1) (N (s + Z g + 1) l x g) v (N (Z h + w + 1) h z f)
-                  ]
-                ]
-                else if delta * t <ᵖ s
-                then elim a as (λ _. T) [
-                  | Ordnode.nil ↦ E
-                  | Ordnode.node u _ _ _ ↦ elim b as (λ _. T) [
-                    | Ordnode.nil ↦ E
-                    | Ordnode.node w g v h ↦
-                        if w <ᵖ ratio * u
-                        then N (s + t + 1) a y (N (w + t + 1) b x r)
-                        else N (s + t + 1) (N (u + Z g + 1) a y g) v (N (Z h + t + 1) h x r)
-                  ]
-                ]
-                else N (s + t + 1) l x r
-          ]
-        ]
-
-  unfoldable pub Allᵖ {ℓ} : {α : Type ℓ} (P : α → Ω) → Ordnode α → Ω
-  Allᵖ P Ordnode.nil = ⊤ᵖ
-  Allᵖ P (Ordnode.node _ l x r) = Allᵖ P l ∧ᵖ P x ∧ᵖ Allᵖ P r
-
-  -- O(n). Does every element of the map satisfy property `P`?
-  abbrev pub All {ℓ} : {α : Type ℓ} (P : α → Ω) → Ordnode α → Type 0
-  All P a = El (Allᵖ P a)
+  pub from mathlib.Data.Ordmap.Invariants.Ordnode use
+      Balanced, BalancedSz, Bounded, Raised, Sized, balance-eq-balance', balance-sz-dual,
+      balance_l-eq-balance, balance_l-eq-balance', dual-balance_r, dual-dual, dual-erase_max,
+      dual-erase_min, dual-node', dual-rotate_r, find_max'-All, find_max'-dual, find_min'-All,
+      merge-node, pos-size_of_mem, rotate_l, rotate_l-node, rotate_r, size-balance', size-balance_l,
+      size-balance_r, size-dual, split_max-eq, split_min-eq
+  pub from mathlib.Data.Ordmap.Ordnode.Ordnode use
+      All, balance, balance_l, balance_r, find, find_min', node'
+  unfoldable pub from mathlib.Data.Ordmap.Invariants.Ordnode use
+      BalancedSzᵖ, Balancedᵖ, Boundedᵖ, Sizedᵖ, balance', cast_order_dual, node3_l, node3_r, node4_l
+  unfoldable pub from mathlib.Data.Ordmap.Ordnode.Ordnode use
+      Allᵖ, delta, dual, empty, erase, erase_max, erase_min, find_max', glue, insert, insert',
+      insert_with, map, mem, merge, ratio, singleton, size
 
   pub mod All where
-    mod _ {ℓ} {α : Type ℓ} {P : α → Ω} where
-      pub decidable-reflects_node :
-          ⦃dP : DecidablePred P⦄ (size : ℕ) (l : Ordnode α) (m : α) (r : Ordnode α)
-          (this₁ : Decidable (Allᵖ P l)) (this₂ : Decidable (Allᵖ P r))
-          → Bool.Reflects
-              (decide (Allᵖ P l) ⦃i = this₁⦄
-                && decide (P m ∧ᵖ Allᵖ P r) ⦃i = And.decidable ⦃dq = this₂⦄⦄)
-              (Allᵖ P (Ordnode.node size l m r))
-      unfolding Allᵖ
-      decidable-reflects_node size l m r this₁ this₂ =
-          let instance ithis₂ = this₂ in
-          And.decidable-reflects_decide {q = P m ∧ᵖ Allᵖ P r} ⦃dp = this₁⦄
+    pub from mathlib.Data.Ordmap.Invariants.Ordnode.All use iff_forall, imp
 
-      pub decidable-all-nil : All P Ordnode.nil
-      unfolding Allᵖ
-      decidable-all-nil = in_true
+  pub mod BalancedSz where
+    pub from mathlib.Data.Ordmap.Invariants.Ordnode.BalancedSz use fold, symm, «unfold»
 
-      instance abbrev pub decidable : (t : Ordnode α) ⦃dP : DecidablePred P⦄ → Decidable (Allᵖ P t)
-      decidable Ordnode.nil = Decidable.is_true decidable-all-nil
-      decidable (Ordnode.node size l m r) = record {
-        decide =
-            decide (Allᵖ P l) ⦃i = decidable l⦄
-            && decide (P m ∧ᵖ Allᵖ P r) ⦃i = And.decidable ⦃dq = decidable r⦄⦄;
-        reflects_decide' = decidable-reflects_node size l m r (decidable l) (decidable r);
-      }
+  pub mod Bounded where
+    pub from mathlib.Data.Ordmap.Invariants.Ordnode.Bounded use
+        dual, mono_left, mono_right, of_gt, of_lt, to_nil, to_sep, trans_left, trans_right, weak
 
-  from All use decidable as All-decidable
+  pub mod Raised where
+    pub from mathlib.Data.Ordmap.Invariants.Ordnode.Raised use
+        add_left, add_right, dist-le, dist-le', fold
 
-  unfoldable pub Anyᵖ {ℓ} : {α : Type ℓ} (P : α → Ω) → Ordnode α → Ω
-  Anyᵖ P Ordnode.nil = ⊥ᵖ
-  Anyᵖ P (Ordnode.node _ l x r) = Anyᵖ P l ∨ᵖ P x ∨ᵖ Anyᵖ P r
+  pub mod Sized where
+    pub from mathlib.Data.Ordmap.Invariants.Ordnode.Sized use eq-node', size-eq
 
-  -- O(n). Does any element of the map satisfy property `P`?
-  abbrev pub Any {ℓ} : {α : Type ℓ} (P : α → Ω) → Ordnode α → Type 0
-  Any P a = El (Anyᵖ P a)
+mod WithBot where
+  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+  unfoldable pub from mathlib.Data.Ordmap.Invariants.WithBot use cast_with_bot
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
 
-  pub mod Any where
-    mod _ {ℓ} {α : Type ℓ} {P : α → Ω} where
-      pub decidable-reflects_node :
-          ⦃dP : DecidablePred P⦄ (size : ℕ) (l : Ordnode α) (m : α) (r : Ordnode α)
-          (this₁ : Decidable (Anyᵖ P l)) (this₂ : Decidable (Anyᵖ P r))
-          → Bool.Reflects
-              (decide (Anyᵖ P l) ⦃i = this₁⦄
-                || decide (P m ∨ᵖ Anyᵖ P r) ⦃i = Or.decidable ⦃dq = this₂⦄⦄)
-              (Anyᵖ P (Ordnode.node size l m r))
-      unfolding Anyᵖ
-      decidable-reflects_node size l m r this₁ this₂ =
-          let instance ithis₂ = this₂ in
-          Or.decidable-reflects_decide {q = P m ∨ᵖ Anyᵖ P r} ⦃dp = this₁⦄
+mod WithTop where
+  pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  unfoldable pub from mathlib.Data.Ordmap.Invariants.WithTop use cast_with_top
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
 
-      pub decidable-not-any-nil : ¬ Any P Ordnode.nil
-      unfolding Anyᵖ
-      decidable-not-any-nil = out_false
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-      instance abbrev pub decidable : (t : Ordnode α) ⦃dP : DecidablePred P⦄ → Decidable (Anyᵖ P t)
-      decidable Ordnode.nil = Decidable.is_false decidable-not-any-nil
-      decidable (Ordnode.node size l m r) = record {
-        decide =
-            decide (Anyᵖ P l) ⦃i = decidable l⦄
-            || decide (P m ∨ᵖ Anyᵖ P r) ⦃i = Or.decidable ⦃dq = decidable r⦄⦄;
-        reflects_decide' = decidable-reflects_node size l m r (decidable l) (decidable r);
-      }
+  pub mod Or where
+    pub from mathlib.Core.Prelude.Or use resolve_left
 
-  from Any use decidable as Any-decidable
+pub mod Ordnode where
+  -- The validity predicate for an `Ordnode` subtree. This asserts that the `Ordnode.size` fields
+  -- are correct, the tree is balanced, and the elements of the tree are organized according to the
+  -- ordering. This version of `Ordnode.Valid` also puts all elements in the tree in the interval
+  -- (lo, hi).
+  pub record Valid' {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (lo : WithBot α)
+      (t : Ordnode α) (hi : WithTop α) : Type 0 where
+    pub ord' : Bounded t lo hi
+    pub sz' : Sized t
+    pub bal' : Balanced t
 
-  unfoldable pub Ememᵖ {ℓ} : {α : Type ℓ} (x : α) → Ordnode α → Ω
-  Ememᵖ x a = Anyᵖ (x ≡ᵖ◌) a
+  abbrev pub Valid'ᵖ {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (lo : WithBot α) (t : Ordnode α)
+      (hi : WithTop α)
+      → Ω
+  Valid'ᵖ lo t hi = ⟪ Valid' lo t hi ⟫
 
-  -- O(n). Exact membership in the set. This is useful primarily for stating correctness properties;
-  -- use `∈` for a version that actually uses the BST property of the tree.
-  --
-  -- ```
-  -- Emem 2 {1, 2, 3}
-  -- ¬ Emem 4 {1, 2, 3}
-  -- ```
-  abbrev pub Emem {ℓ} : {α : Type ℓ} (x : α) → Ordnode α → Type 0
-  Emem x a = El (Ememᵖ x a)
+  pub mod Valid' where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {lo : WithBot α} {t : Ordnode α}
+        {hi : WithTop α} where
+      instance abbrev pub encodes : Enc (Valid' lo t hi)
+      encodes = by_prf λ x _ _. x
 
-  pub mod Emem where
-    mod _ {ℓ} {α : Type ℓ} {x : α} {a : Ordnode α} where
-      pub fold : (h : Any (x ≡ᵖ◌) a) → Emem x a
-      unfolding Ememᵖ
-      fold h = h
+      instance pub mere : Mere (Valid' lo t hi)
+      mere = Root.mere λ x _ _. x
 
-      pub «unfold» : (h : Emem x a) → Any (x ≡ᵖ◌) a
-      unfolding Ememᵖ
-      «unfold» h = h
+      pub mk : (ord : Bounded t lo hi) (sz : Sized t) (bal : Balanced t) → Valid' lo t hi
+      mk ord sz bal = record { ord' = ord; sz' = sz; bal' = bal }
 
-    instance abbrev pub decidable {ℓ} :
-        {α : Type ℓ} (x : α) ⦃dα : DecidableEq α⦄ (t : Ordnode α) → Decidable (Ememᵖ x t)
-    decidable x t = record {
-      decide = decide (Anyᵖ (x ≡ᵖ◌) t);
-      reflects_decide' = unfold Ememᵖ in (Any.decidable t).reflects_decide';
-    }
+      ord : (h : Valid' lo t hi) → Bounded t lo hi
+      ord h = dec h.ord'
 
-  from Emem use decidable as Emem-decidable
+      pub sz : (h : Valid' lo t hi) → Sized t
+      sz h = dec h.sz'
 
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (x : α) where
-    unfoldable pub Amemᵖ : Ordnode α → Ω
-    Amemᵖ a = Anyᵖ (λ y. x ≤ᵖ y ∧ᵖ y ≤ᵖ x) a
+      bal : (h : Valid' lo t hi) → Balanced t
+      bal h = dec h.bal'
 
-    -- O(n). Approximate membership in the set, that is, whether some element in the set is
-    -- equivalent to this one in the preorder. This is useful primarily for stating correctness
-    -- properties; use `∈` for a version that actually uses the BST property of the tree.
-    --
-    -- ```
-    -- Amem 2 {1, 2, 3}
-    -- ¬ Amem 4 {1, 2, 3}
-    -- ```
-    --
-    -- To see the difference with `Emem`, we need a preorder that is not a partial order.
-    -- ```
-    -- ¬ Emem (0, 1) {(0, 0), (1, 2)}
-    -- Amem (0, 1) {(0, 0), (1, 2)}
-    -- (0, 1) ∈ {(0, 0), (1, 2)}
-    -- ```
-    --
-    -- The `∈` relation is equivalent to `Amem` as long as the `Ordnode` is well formed,
-    -- and should always be used instead of `Amem`.
-    abbrev pub Amem : Ordnode α → Type 0
-    Amem a = El (Amemᵖ a)
+  from Valid' use encodes as Valid'-encodes, mere as Valid'-mere
 
-  pub mod Amem where
-    mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {x : α} {a : Ordnode α} where
-      pub fold : (h : Any (λ y. x ≤ᵖ y ∧ᵖ y ≤ᵖ x) a) → Amem x a
-      unfolding Amemᵖ
-      fold h = h
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (t : Ordnode α) where
+    unfoldable pub Validᵖ : Ω
+    Validᵖ = Valid'ᵖ ⊥ₒ t ⊤
 
-      pub «unfold» : (h : Amem x a) → Any (λ y. x ≤ᵖ y ∧ᵖ y ≤ᵖ x) a
-      unfolding Amemᵖ
-      «unfold» h = h
+    -- The validity predicate for an `Ordnode` subtree. This asserts that the `Ordnode.size` fields
+    -- are correct, the tree is balanced, and the elements of the tree are organized according to
+    -- the ordering.
+    abbrev pub Valid : Type 0
+    Valid = El Validᵖ
 
-    instance abbrev pub decidable {ℓ} :
-        {α : Type ℓ} ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ (x : α) (t : Ordnode α)
-        → Decidable (Amemᵖ x t)
-    decidable x t = record {
-      decide = decide (Anyᵖ (λ y. x ≤ᵖ y ∧ᵖ y ≤ᵖ x) t);
-      reflects_decide' = unfold Amemᵖ in (Any.decidable t).reflects_decide';
-    }
+  pub mod Valid' where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+      pub mono_left : {x y : α} (xy : x ≤ y) {t : Ordnode α} {o : WithTop α} (h : Valid' (↑⊥ y) t o)
+          → Valid' (↑⊥ x) t o
+      mono_left xy h = mk (Bounded.mono_left xy (ord h)) (sz h) (bal h)
 
-  from Amem use decidable as Amem-decidable
+      pub mono_right :
+          {x y : α} (xy : x ≤ y) {t : Ordnode α} {o : WithBot α} (h : Valid' o t (↑⊤ x))
+          → Valid' o t (↑⊤ y)
+      mono_right xy h = mk (Bounded.mono_right xy (ord h)) (sz h) (bal h)
 
-  -- O(log n). Return the minimum element of the tree, or the provided default value.
-  unfoldable pub find_min' {ℓ} : {α : Type ℓ} → Ordnode α → α → α
-  find_min' Ordnode.nil x = x
-  find_min' (Ordnode.node _ l x _) _ = find_min' l x
+      pub trans_left :
+          {t₁ t₂ : Ordnode α} {x : α} {o₁ : WithBot α} {o₂ : WithTop α} (h : Bounded t₁ o₁ (↑⊤ x))
+          (H : Valid' (↑⊥ x) t₂ o₂)
+          → Valid' o₁ t₂ o₂
+      trans_left h H = mk (Bounded.trans_left h (ord H)) (sz H) (bal H)
 
-  -- O(log n). Return the minimum element of the tree, if it exists.
-  unfoldable pub find_min {ℓ} : {α : Type ℓ} → Ordnode α → Option α
-  find_min a = elim a [ Ordnode.nil ↦ none | Ordnode.node _ l x _ ↦ some (find_min' l x) ]
+      pub trans_right :
+          {t₁ t₂ : Ordnode α} {x : α} {o₁ : WithBot α} {o₂ : WithTop α} (H : Valid' o₁ t₁ (↑⊤ x))
+          (h : Bounded t₂ (↑⊥ x) o₂)
+          → Valid' o₁ t₁ o₂
+      trans_right H h = mk (Bounded.trans_right (ord H) h) (sz H) (bal H)
 
-  -- O(log n). Return the maximum element of the tree, or the provided default value.
-  unfoldable pub find_max' {ℓ} : {α : Type ℓ} → α → Ordnode α → α
-  find_max' a' Ordnode.nil = a'
-  find_max' _ (Ordnode.node _ _ x r) = find_max' x r
+      pub of_lt :
+          {t : Ordnode α} {x : α} {o₁ : WithBot α} {o₂ : WithTop α} (H : Valid' o₁ t o₂)
+          (h₁ : Bounded Ordnode.nil o₁ (↑⊤ x)) (h₂ : All (◌<ᵖ x) t)
+          → Valid' o₁ t (↑⊤ x)
+      of_lt H h₁ h₂ = mk (Bounded.of_lt (ord H) h₁ h₂) (sz H) (bal H)
 
-  -- O(log n). Return the maximum element of the tree, if it exists.
-  unfoldable pub find_max {ℓ} : {α : Type ℓ} → Ordnode α → Option α
-  find_max a = elim a [ Ordnode.nil ↦ none | Ordnode.node _ _ x r ↦ some (find_max' x r) ]
+      pub of_gt :
+          {t : Ordnode α} {x : α} {o₁ : WithBot α} {o₂ : WithTop α} (H : Valid' o₁ t o₂)
+          (h₁ : Bounded Ordnode.nil (↑⊥ x) o₂) (h₂ : All (◌>ᵖ x) t)
+          → Valid' (↑⊥ x) t o₂
+      of_gt H h₁ h₂ = mk (Bounded.of_gt (ord H) h₁ h₂) (sz H) (bal H)
 
-  -- O(log n). Remove the minimum element from the tree, or do nothing if it is already empty.
-  unfoldable pub erase_min {ℓ} : {α : Type ℓ} → Ordnode α → Ordnode α
-  erase_min Ordnode.nil = Ordnode.nil
-  erase_min (Ordnode.node _ Ordnode.nil _ r) = r
-  erase_min (Ordnode.node _ (Ordnode.node sz l' y r') x r) =
-      balance_r (erase_min (Ordnode.node sz l' y r')) x r
+      pub valid : {t : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α} (h : Valid' o₁ t o₂) → Valid t
+      unfolding Validᵖ
+      valid h = enc (mk (Bounded.weak (ord h)) (sz h) (bal h))
 
-  -- O(log n). Remove the maximum element from the tree, or do nothing if it is already empty.
-  unfoldable pub erase_max {ℓ} : {α : Type ℓ} → Ordnode α → Ordnode α
-  erase_max Ordnode.nil = Ordnode.nil
-  erase_max (Ordnode.node _ l _ Ordnode.nil) = l
-  erase_max (Ordnode.node _ l x (Ordnode.node sz l' y r')) =
-      balance_l l x (erase_max (Ordnode.node sz l' y r'))
+      pub nil : {o₁ : WithBot α} {o₂ : WithTop α} (h : Bounded Ordnode.nil o₁ o₂)
+          → Valid' o₁ Ordnode.nil o₂
+      unfolding Balancedᵖ Sizedᵖ
+      nil h = mk h in_true in_true
 
-  -- **Internal use only**, because it requires a balancing constraint on the inputs.
-  --
-  -- O(log n). Extract and remove the minimum element from a nonempty tree.
-  unfoldable pub split_min' {ℓ} : {α : Type ℓ} → Ordnode α → α → Ordnode α → α × Ordnode α
-  split_min' Ordnode.nil x r = (x, r)
-  split_min' (Ordnode.node _ ll lx lr) x r =
-      ((split_min' ll lx lr).0, balance_r (split_min' ll lx lr).1 x r)
+      pub node :
+          {s : ℕ} {l : Ordnode α} {x : α} {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+          (hl : Valid' o₁ l (↑⊤ x)) (hr : Valid' (↑⊥ x) r o₂) (H : BalancedSz (size l) (size r))
+          (hs : s ≡ size l + size r + 1)
+          → Valid' o₁ (Ordnode.node s l x r) o₂
+      unfolding Balancedᵖ Boundedᵖ Sizedᵖ
+      node hl hr H hs =
+          mk (in_and (ord hl) (ord hr)) (in_and (in_eq hs) (in_and (sz hl) (sz hr)))
+            (in_and H (in_and (bal hl) (bal hr)))
 
-  -- O(log n). Extract and remove the minimum element from the tree, if it exists.
-  --
-  -- ```
-  -- split_min {1, 2, 3} = some (1, {2, 3})
-  -- split_min ∅ = none
-  -- ```
-  unfoldable pub split_min {ℓ} : {α : Type ℓ} → Ordnode α → Option (α × Ordnode α)
-  split_min a = elim a [ Ordnode.nil ↦ none | Ordnode.node _ l x r ↦ some (split_min' l x r) ]
+      pub dual : {t : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+          → Valid' o₁ t o₂
+          → Valid'
+              (WithBot.cast_with_bot o₂)
+              (Ordnode.dual (cast_order_dual t))
+              (WithTop.cast_with_top o₁)
+      unfolding Balancedᵖ Sizedᵖ Ordnode.dual
+      dual {t} {o₁} {o₂} h =
+          mk (Bounded.dual {t = t} {o₁ = o₁} {o₂ = o₂} (ord h))
+            (S (cast_order_dual t) unfold OrderDual cast_order_dual in h.sz')
+            (B (cast_order_dual t) unfold OrderDual cast_order_dual in h.bal')
+        where
+          S : (u' : Ordnode (α ᵒᵈ)) → Sized u' → Sized (Ordnode.dual u')
+          S Ordnode.nil k = k
+          S (Ordnode.node s l x r) k =
+              in_and (in_eq (rw (size-dual, size-dual, add_comm (size r)) (out_eq (k ⬝₀))))
+                (in_and (S r (k ⬝₁ ⬝₁)) (S l (k ⬝₁ ⬝₀)))
 
-  -- **Internal use only**, because it requires a balancing constraint on the inputs.
-  --
-  -- O(log n). Extract and remove the maximum element from a nonempty tree.
-  unfoldable pub split_max' {ℓ} : {α : Type ℓ} → Ordnode α → α → Ordnode α → Ordnode α × α
-  split_max' a' b' Ordnode.nil = (a', b')
-  split_max' a' b' (Ordnode.node _ rl rx rr) =
-      (balance_l a' b' (split_max' rl rx rr).0, (split_max' rl rx rr).1)
+          B : (u' : Ordnode (α ᵒᵈ)) → Balanced u' → Balanced (Ordnode.dual u')
+          B Ordnode.nil k = k
+          B (Ordnode.node s l x r) k =
+              in_and (rw (size-dual, size-dual) (BalancedSz.symm (k ⬝₀)))
+                (in_and (B r (k ⬝₁ ⬝₁)) (B l (k ⬝₁ ⬝₀)))
 
-  -- O(log n). Extract and remove the maximum element from the tree, if it exists.
-  --
-  -- ```
-  -- split_max {1, 2, 3} = some ({1, 2}, 3)
-  -- split_max ∅ = none
-  -- ```
-  unfoldable pub split_max {ℓ} : {α : Type ℓ} → Ordnode α → Option (Ordnode α × α)
-  split_max a = elim a [ Ordnode.nil ↦ none | Ordnode.node _ x l r ↦ some (split_max' x l r) ]
+  pub mod Valid where
+    pub nil {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → Valid {α = α} Ordnode.nil
+    unfolding Validᵖ Boundedᵖ WithBot
+    nil {α} = enc (Valid'.nil {α = α} {o₁ = ⊥ₒ} {o₂ = ⊤} in_true)
 
-  -- **Internal use only**
-  --
-  -- O(log(m + n)). Concatenate two trees that are balanced and ordered with respect to each other.
-  unfoldable pub glue {ℓ} : {α : Type ℓ} → Ordnode α → Ordnode α → Ordnode α
-  glue a b = elim a [
-    | Ordnode.nil ↦ b
-    | Ordnode.node size l x r ↦ elim b [
-      | Ordnode.nil ↦ Ordnode.node size l x r
-      | Ordnode.node sr rl rx rr ↦
-          if size >ᵖ sr
-          then balance_r (split_max' l x r).0 (split_max' l x r).1 (Ordnode.node sr rl rx rr)
-          else balance_l (Ordnode.node size l x r) (split_min' rl rx rr).0 (split_min' rl rx rr).1
-    ]
-  ]
+  pub mod Valid' where
+    pub dual_iff {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {t : Ordnode α} {o₁ : WithBot α}
+        {o₂ : WithTop α}
+        → Valid' o₁ t o₂
+          ↔ Valid'
+              (WithBot.cast_with_bot o₂)
+              (Ordnode.dual (cast_order_dual t))
+              (WithTop.cast_with_top o₁)
+    dual_iff {α} {t} = (dual,
+        λ h.
+          unfold WithTop.cast_with_top in
+          rw (OrderDual.Preorder-dual-dual α ⦃H = _⦄, dual-dual t) at
+            (dual ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ h))
 
-  -- O(log(m + n)). Concatenate two trees that are ordered with respect to each other.
-  --
-  -- ```
-  -- merge {1, 2} {3, 4} = {1, 2, 3, 4}
-  -- merge {3, 4} {1, 2} = precondition violation
-  -- ```
-  unfoldable pub merge {ℓ} : {α : Type ℓ} (l : Ordnode α) → Ordnode α → Ordnode α
-  merge l = elim l [
-    | Ordnode.nil ↦ λ r. r
-    | Ordnode.node ls ll lx (lr → IHlr) ↦ λ r. elim r [
-      | Ordnode.nil ↦ Ordnode.node ls ll lx lr
-      | Ordnode.node rs (rl → IHrl) rx rr ↦
-          if delta * ls <ᵖ rs then balance_l IHrl rx rr
-          else if delta * rs <ᵖ ls then balance_r ll lx (IHlr (Ordnode.node rs rl rx rr))
-          else glue (Ordnode.node ls ll lx lr) (Ordnode.node rs rl rx rr)
-    ]
-  ]
+  pub mod Valid where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {t : Ordnode α} where
+      pub dual : Valid t → Valid (Ordnode.dual (cast_order_dual t))
+      unfolding Validᵖ WithBot.cast_with_bot WithTop.cast_with_top
+      dual h = enc (Valid'.dual ⦃oα = oα⦄ {t = t} {o₁ = ⊥ₒ} {o₂ = ⊤} (dec h))
 
-  -- O(log n). Insert an element above all the others, without any comparisons. (Assumes that the
-  -- element is in fact above all the others).
-  unfoldable pub insert_max {ℓ} : {α : Type ℓ} → Ordnode α → α → Ordnode α
-  insert_max Ordnode.nil x = singleton x
-  insert_max (Ordnode.node _ l y r) x = balance_r l y (insert_max r x)
+      pub dual_iff : Valid t ↔ Valid (Ordnode.dual (cast_order_dual t))
+      unfolding Validᵖ WithBot.cast_with_bot WithTop.cast_with_top
+      dual_iff = (λ h. enc ((Valid'.dual_iff ⦃oα = oα⦄ {t = t} {o₁ = ⊥ₒ} {o₂ = ⊤}).0 (dec h)),
+          λ h. enc ((Valid'.dual_iff ⦃oα = oα⦄ {t = t} {o₁ = ⊥ₒ} {o₂ = ⊤}).1 (dec h)))
 
-  -- O(log n). Insert an element below all the others, without any comparisons. (Assumes that the
-  -- element is in fact below all the others).
-  unfoldable pub insert_min {ℓ} : {α : Type ℓ} (x : α) → Ordnode α → Ordnode α
-  insert_min x Ordnode.nil = singleton x
-  insert_min x (Ordnode.node _ l y r) = balance_r (insert_min x l) y r
+  pub mod Valid' where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : ℕ} {l : Ordnode α} {x : α}
+        {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+        (H : Valid' o₁ (Ordnode.node s l x r) o₂) where
+      pub left : Valid' o₁ l (↑⊤ x)
+      unfolding Balancedᵖ Boundedᵖ Sizedᵖ
+      left = mk (ord H ⬝₀) (sz H ⬝₁ ⬝₀) (bal H ⬝₁ ⬝₀)
 
-  -- O(log(m+n)). Build a tree from an element between two trees, without any
-  -- assumption on the relative sizes.
-  --
-  -- ```
-  -- link {1, 2} 4 {5, 6} = {1, 2, 4, 5, 6}
-  -- link {1, 3} 2 {5} = precondition violation
-  -- ```
-  unfoldable pub link {ℓ} : {α : Type ℓ} (l : Ordnode α) (x : α) → Ordnode α → Ordnode α
-  link Ordnode.nil x a' = insert_min x a'
-  link {α} (Ordnode.node ls ll lx lr) x r = elim r as (λ _. Ordnode α) [
-    | Ordnode.nil ↦ insert_max (Ordnode.node ls ll lx lr) x
-    | Ordnode.node rs rl rx rr ↦
-        if delta * ls <ᵖ rs then balance_l (link ll x rl) rx rr
-        else if delta * rs <ᵖ ls then balance_r ll lx (link lr x rr)
-        else node' (Ordnode.node ls ll lx lr) x r
-  ]
+      pub right : Valid' (↑⊥ x) r o₂
+      unfolding Balancedᵖ Boundedᵖ Sizedᵖ
+      right = mk (ord H ⬝₁) (sz H ⬝₁ ⬝₁) (bal H ⬝₁ ⬝₁)
 
-  mod _ {ℓ} {α : Type ℓ} (p : α → Ω) ⦃dp : DecidablePred p⦄ where
-    -- O(n). Filter the elements of a tree satisfying a predicate.
-    unfoldable pub filter : Ordnode α → Ordnode α
-    filter Ordnode.nil = Ordnode.nil
-    filter (Ordnode.node _ l x r) =
-        if p x then link (filter l) x (filter r) else merge (filter l) (filter r)
+  pub mod Valid where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : ℕ} {l : Ordnode α} {x : α}
+        {r : Ordnode α} (H : Valid (Ordnode.node s l x r)) where
+      pub left : Valid l
+      unfolding Validᵖ
+      left = Valid'.valid (Valid'.left {s = s} {x = x} {r = r} {o₁ = ⊥ₒ} {o₂ = ⊤} (recode H))
 
-    -- O(n). Split the elements of a tree into those satisfying, and not satisfying, a predicate.
-    unfoldable pub partition : Ordnode α → Ordnode α × Ordnode α
-    partition Ordnode.nil = (Ordnode.nil, Ordnode.nil)
-    partition (Ordnode.node _ l x r) =
-        if p x
-        then (link (partition l).0 x (partition r).0, merge (partition l).1 (partition r).1)
-        else (merge (partition l).0 (partition r).0, link (partition l).1 x (partition r).1)
+      pub right : Valid r
+      unfolding Validᵖ
+      right = Valid'.valid (Valid'.right {s = s} {l = l} {x = x} {o₁ = ⊥ₒ} {o₂ = ⊤} (recode H))
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
-    -- O(n). Map a function across a tree, without changing the structure. Only valid when the
-    -- function is strictly monotone, i.e. `x < y → f x < f y`.
-    unfoldable pub map : (f : α → β) → Ordnode α → Ordnode β
-    map f Ordnode.nil = Ordnode.nil
-    map f (Ordnode.node s l x r) = Ordnode.node s (map f l) (f x) (map f r)
+      pub size-eq : size (Ordnode.node s l x r) ≡ size l + size r + 1
+      unfolding Validᵖ Sizedᵖ size
+      size-eq = dec ((dec {P = Valid' ⊥ₒ (Ordnode.node s l x r) ⊤} H).sz' ⬝₀)
 
-    -- O(n). Fold a function across the structure of a tree.
-    --
-    -- ```
-    -- fold z f {1, 2, 4} = f (f z 1 z) 2 (f z 4 z)
-    -- ```
-    --
-    -- The exact structure of function applications depends on the tree and so
-    -- is unspecified.
-    unfoldable pub fold : (z : β) (f : β → α → β → β) → Ordnode α → β
-    fold z f Ordnode.nil = z
-    fold z f (Ordnode.node _ l x r) = f (fold z f l) x (fold z f r)
+  pub mod Valid' where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+      pub node' :
+          {l : Ordnode α} {x : α} {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+          (hl : Valid' o₁ l (↑⊤ x)) (hr : Valid' (↑⊥ x) r o₂) (H : BalancedSz (size l) (size r))
+          → Valid' o₁ (Ordnode.node' l x r) o₂
+      node' hl hr H = node hl hr H refl
 
-    -- O(n). Fold a function from left to right (in increasing order) across the tree.
-    --
-    -- ```
-    -- foldl f z {1, 2, 4} = f (f (f z 1) 2) 4
-    -- ```
-    unfoldable pub foldl : (f : β → α → β) → β → Ordnode α → β
-    foldl f a' Ordnode.nil = a'
-    foldl f a' (Ordnode.node _ l x r) = foldl f (f (foldl f a' l) x) r
+      pub singleton :
+          {x : α} {o₁ : WithBot α} {o₂ : WithTop α} (h₁ : Bounded Ordnode.nil o₁ (↑⊤ x))
+          (h₂ : Bounded Ordnode.nil (↑⊥ x) o₂)
+          → Valid' o₁ ｛ x ｝ o₂
+      unfolding Ordnode.singleton size
+      singleton h₁ h₂ = node (nil h₁) (nil h₂) (BalancedSz.fold (or_inl (zero-le-one {α = ℕ}))) refl
 
-    -- O(n). Fold a function from right to left (in decreasing order) across the tree.
-    --
-    -- ```
-    -- foldr f {1, 2, 4} z = f 1 (f 2 (f 4 z))
-    -- ```
-    unfoldable pub foldr : (f : α → β → β) → Ordnode α → β → β
-    foldr f Ordnode.nil z = z
-    foldr f (Ordnode.node _ l x r) z = foldr f l (f x (foldr f r z))
+  pub mod Valid where
+    pub singleton {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} → Valid {α = α} ｛ x ｝
+    unfolding Validᵖ Boundedᵖ WithBot.some WithTop
+    singleton {x} = enc (Valid'.singleton {x = x} {o₁ = ⊥ₒ} {o₂ = ⊤} in_true in_true)
 
-  mod _ {ℓ} {α : Type ℓ} (t : Ordnode α) where
-    -- Build a list of elements in ascending order from the tree.
-    unfoldable pub to_list : List α
-    to_list = foldr ◌∷◌ t []
+  pub mod Valid' where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {l : Ordnode α} {x : α} {m : Ordnode α}
+        {y : α} {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α} (hl : Valid' o₁ l (↑⊤ x))
+        (hm : Valid' (↑⊥ x) m (↑⊤ y)) (hr : Valid' (↑⊥ y) r o₂) where
+      pub node3_l :
+          (H1 : BalancedSz (size l) (size m)) (H2 : BalancedSz (size l + size m + 1) (size r))
+          → Valid' o₁ (Ordnode.node3_l l x m y r) o₂
+      unfolding Ordnode.node3_l size
+      node3_l H1 H2 = node' (node' hl hm H1) hr H2
 
-    -- Build a list of elements in descending order from the tree.
-    unfoldable pub to_rev_list : List α
-    to_rev_list = foldl (flip ◌∷◌) [] t
+      pub node3_r :
+          (H1 : BalancedSz (size l) (size m + size r + 1)) (H2 : BalancedSz (size m) (size r))
+          → Valid' o₁ (Ordnode.node3_r l x m y r) o₂
+      unfolding Ordnode.node3_r size
+      node3_r H1 H2 = node' hl (node' hm hr H2) H1
 
-  mod _ {ℓ} {α : Type ℓ} (t₁ t₂ : Ordnode α) where
-    unfoldable pub Equivᵖ : Ω
-    Equivᵖ = code_of (size t₁ ≡ size t₂ × to_list t₁ ≡ to_list t₂)
+    pub node4_l_lemma₁ :
+        {a b c d : ℕ} (lr₂ : 3 * (b + c + 1 + d) ≤ 16 * a + 9) (mr₂ : b + c + 1 ≤ 3 * d)
+        (mm₁ : b ≤ 3 * c)
+        → b < 3 * a + 1
+    node4_l_lemma₁ lr₂ mr₂ mm₁ = omega nat_arith
 
-    -- O(n). True if the trees have the same elements, ignoring structural differences.
-    --
-    -- ```
-    -- Equiv {1, 2, 4} {2, 1, 1, 4}
-    -- ¬ Equiv {1, 2, 4} {1, 2, 3}
-    -- ```
-    abbrev pub Equiv : Type 0
-    Equiv = El Equivᵖ
+    pub node4_l_lemma₂ : {b c d : ℕ} (mr₂ : b + c + 1 ≤ 3 * d) → c ≤ 3 * d
+    node4_l_lemma₂ mr₂ = omega nat_arith
 
-  pub mod Equiv where
+    pub node4_l_lemma₃ : {b c d : ℕ} (mr₁ : 2 * d ≤ b + c + 1) (mm₁ : b ≤ 3 * c) → d ≤ 3 * c
+    node4_l_lemma₃ mr₁ mm₁ = omega nat_arith
+
+    pub node4_l_lemma₄ :
+        {a b c d : ℕ} (lr₁ : 3 * a ≤ b + c + 1 + d) (mr₂ : b + c + 1 ≤ 3 * d) (mm₁ : b ≤ 3 * c)
+        → a + b + 1 ≤ 3 * (c + d + 1)
+    node4_l_lemma₄ lr₁ mr₂ mm₁ = omega nat_arith
+
+    pub node4_l_lemma₅ :
+        {a b c d : ℕ} (lr₂ : 3 * (b + c + 1 + d) ≤ 16 * a + 9) (mr₁ : 2 * d ≤ b + c + 1)
+        (mm₂ : c ≤ 3 * b)
+        → c + d + 1 ≤ 3 * (a + b + 1)
+    node4_l_lemma₅ lr₂ mr₁ mm₂ = omega nat_arith
+
+    pub node4_l {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {l : Ordnode α} {x : α} {m : Ordnode α}
+        {y : α} {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α} (hl : Valid' o₁ l (↑⊤ x))
+        (hm : Valid' (↑⊥ x) m (↑⊤ y)) (hr : Valid' (↑⊥ y) r o₂) (Hm : 0 < size m)
+        (H : size l ≡ 0 × (size m ≡ 1 × size r ≤ 1)
+          ∨₁ 0 < size l
+            × (ratio * size r ≤ size m
+                × (delta * size l ≤ size m + size r
+                    × (3 * (size m + size r) ≤ 16 * size l + 9 × size m ≤ delta * size r))))
+        → Valid' o₁ (Ordnode.node4_l l x m y r) o₂
+    unfolding Balancedᵖ delta Ordnode.node4_l ratio size
+    node4_l {l} {m = Ordnode.nil} {r} hl hm hr Hm H = absurd (not-le_of_gt Hm (Nat.zero-le 0))
+    node4_l {l} {m = Ordnode.node s ml z mr} {r} hl hm hr Hm H =
+        let e : size (Ordnode.node s ml z mr) ≡ size ml + size mr + 1 = Sized.size-eq (sz hm) in
+        node'
+          (node' hl (left hm) (
+            bsz (size l) (size ml) λ n.
+              (sp (λ a b c. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                  λ a b c d f. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                sp (λ a b c. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                  λ a b c d f. sq (λ u. omega nat_arith) λ u v. omega nat_arith)))
+          (node' (right hm) hr (
+            bsz (size mr) (size r) λ n.
+              (sp (λ a b c. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                  λ a b c d f. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                sp (λ a b c. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                  λ a b c d f. sq (λ u. omega nat_arith) λ u v. omega nat_arith)))
+          (bsz (size l + size ml + 1) (size mr + size r + 1) λ n.
+            (sp (λ a b c. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                λ a b c d f. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+              sp (λ a b c. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                λ a b c d f. sq (λ u. omega nat_arith) λ u v. omega nat_arith))
+      where
+        bsz : (p q : ℕ) → (¬ (p + q ≤ 1) → p ≤ delta * q × q ≤ delta * p) → BalancedSz p q
+        bsz p q f = BalancedSz.fold (by_em (p + q ≤ 1) or_inl λ n. or_inr (f n))
+
+        sp : {G : Type 0} ⦃mG : Mere G⦄
+            → (size l ≡ 0 → s ≡ 1 → size r ≤ 1 → G)
+            → (0 < size l
+                → ratio * size r ≤ s
+                → delta * size l ≤ s + size r
+                → 3 * (s + size r) ≤ 16 * size l + 9
+                → s ≤ delta * size r
+                → G)
+            → G
+        sp k1 k2 = or_elim H (λ (a, (b, c)). k1 a b c) λ (a, (b, (c, (d, f)))). k2 a b c d f
+
+        sq : {G : Type 0} ⦃mG : Mere G⦄
+            → (size ml + size mr ≤ 1 → G)
+            → (size ml ≤ delta * size mr → size mr ≤ delta * size ml → G)
+            → G
+        sq k1 k2 = or_elim (BalancedSz.unfold (bal hm ⬝₀)) k1 λ (a, b). k2 a b
+
+    pub rotate_l_lemma₁ : {a b c : ℕ} (H2 : 3 * a ≤ b + c) (hb₂ : c ≤ 3 * b) → a ≤ 3 * b
+    rotate_l_lemma₁ H2 hb₂ = omega nat_arith
+
+    pub rotate_l_lemma₂ : {a b c : ℕ} (H3 : 2 * (b + c) ≤ 9 * a + 3) (h : b < 2 * c) → b < 3 * a + 1
+    rotate_l_lemma₂ H3 h = omega nat_arith
+
+    pub rotate_l_lemma₃ : {a b c : ℕ} (H2 : 3 * a ≤ b + c) (h : b < 2 * c) → a + b < 3 * c
+    rotate_l_lemma₃ H2 h = omega nat_arith
+
+    pub rotate_l_lemma₄ : {a b : ℕ} (H3 : 2 * b ≤ 9 * a + 3) → 3 * b ≤ 16 * a + 9
+    rotate_l_lemma₄ H3 = omega nat_arith
+
+    pub rotate_l {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {l : Ordnode α} {x : α} {r : Ordnode α}
+        {o₁ : WithBot α} {o₂ : WithTop α} (hl : Valid' o₁ l (↑⊤ x)) (hr : Valid' (↑⊥ x) r o₂)
+        (H1 : ¬ size l + size r ≤ 1) (H2 : delta * size l < size r)
+        (H3 : 2 * size r ≤ 9 * size l + 5 ∨₁ size r ≤ 3)
+        → Valid' o₁ (Ordnode.rotate_l l x r) o₂
+    unfolding Balancedᵖ delta ratio size
+    rotate_l {l} {r = Ordnode.nil} hl hr H1 H2 H3 = absurd (Nat.not-lt-zero _ H2)
+    rotate_l {l} {x} {r = Ordnode.node rs rl rx rr} hl hr H1 H2 H3 =
+        let e : size (Ordnode.node rs rl rx rr) ≡ size rl + size rr + 1 = Sized.size-eq (sz hr) in
+        by_em (El (size rl <ᵖ ratio * size rr))
+          (λ h.
+            let h' : size rl < ratio * size rr = h in
+            rw (rotate_l-node l x rs rl rx rr, ite-eq_left h)
+              (node3_l hl (left hr) (right hr)
+                (bsz (size l) (size rl) λ n.
+                  (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                    sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith))
+                (bsz (size l + size rl + 1) (size rr) λ n.
+                  (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                    sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith))))
+          λ h.
+            let h' : ¬ (size rl < ratio * size rr) = h in
+            rw (rotate_l-node l x rs rl rx rr, ite-eq_right h)
+              (node4_l hl (left hr) (right hr)
+                (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                  λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                (by_em (0 < size l)
+                  (λ p. or_inr (p,
+                    (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                    (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                    (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                    sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                      λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)))))
+                  λ p.
+                    or_inl
+                      (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                          λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                        (sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                          λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith,
+                        sp (λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith)
+                          λ a. sq (λ u. omega nat_arith) λ u v. omega nat_arith))))
+      where
+        bsz : (p q : ℕ) → (¬ (p + q ≤ 1) → p ≤ delta * q × q ≤ delta * p) → BalancedSz p q
+        bsz p q f = BalancedSz.fold (by_em (p + q ≤ 1) or_inl λ n. or_inr (f n))
+
+        sp : {G : Type 0} ⦃mG : Mere G⦄ → (2 * rs ≤ 9 * size l + 5 → G) → (rs ≤ 3 → G) → G
+        sp k1 k2 = or_elim H3 k1 k2
+
+        sq : {G : Type 0} ⦃mG : Mere G⦄
+            → (size rl + size rr ≤ 1 → G)
+            → (size rl ≤ delta * size rr → size rr ≤ delta * size rl → G)
+            → G
+        sq k1 k2 = or_elim (BalancedSz.unfold (bal hr ⬝₀)) k1 λ (a, b). k2 a b
+
     mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub fold : {t₁ t₂ : Ordnode α} (h : size t₁ ≡ size t₂ × to_list t₁ ≡ to_list t₂) → Equiv t₁ t₂
-      unfolding Equivᵖ
+      mod _ ⦃oα : Preorder α⦄ {l : Ordnode α} {x : α} {r : Ordnode α} {o₁ : WithBot α}
+          {o₂ : WithTop α} (hl : Valid' o₁ l (↑⊤ x)) (hr : Valid' (↑⊥ x) r o₂) where
+        pub rotate_r :
+            (H1 : ¬ size l + size r ≤ 1) (H2 : delta * size r < size l)
+            (H3 : 2 * size l ≤ 9 * size r + 5 ∨₁ size l ≤ 3)
+            → Valid' o₁ (Ordnode.rotate_r l x r) o₂
+        unfolding WithBot.cast_with_bot WithBot.some WithTop.cast_with_top WithTop.some
+        rotate_r H1 H2 H3 = (dual_iff ⦃oα = oα⦄).1 (
+            rw dual-rotate_r (
+              rotate_l ⦃oα = _⦄ (dual ⦃oα = oα⦄ hr) (dual ⦃oα = oα⦄ hl)
+                (rw (size-dual, size-dual, add_comm) H1) (rw (size-dual, size-dual) H2)
+                (rw (size-dual, size-dual) H3)))
+
+        pub balance'_aux :
+            (H₁ : 2 * size r ≤ 9 * size l + 5 ∨₁ size r ≤ 3)
+            (H₂ : 2 * size l ≤ 9 * size r + 5 ∨₁ size l ≤ 3)
+            → Valid' o₁ (Ordnode.balance' l x r) o₂
+        unfolding Ordnode.balance'
+        balance'_aux H₁ H₂ =
+            by_em (El (size l + size r ≤ᵖ 1))
+              (λ h. rw (ite-eq_left h) (node' hl hr (BalancedSz.fold (or_inl (dec h)))))
+              λ h. rw (ite-eq_right h) (
+                by_em (El (size r >ᵖ delta * size l))
+                  (λ h1. rw (ite-eq_left h1) (rotate_l hl hr (λ c. h (enc c)) (dec h1) H₁))
+                  λ h1. rw (ite-eq_right h1) (
+                    by_em (El (size l >ᵖ delta * size r))
+                      (λ h2. rw (ite-eq_left h2) (rotate_r (λ c. h (enc c)) (dec h2) H₂))
+                      λ h2. rw (ite-eq_right h2) (
+                        node' hl hr (
+                          BalancedSz.fold
+                            (or_inr (not-lt.0 λ c. h2 (enc c), not-lt.0 λ c. h1 (enc c)))))))
+
+      pub balance'_lemma :
+          {l : Ordnode α} {l' : ℕ} {r : Ordnode α} {r' : ℕ} (H1 : BalancedSz l' r')
+          (H2 : Nat.dist (size l) l' ≤ 1 × size r ≡ r' ∨₁ Nat.dist (size r) r' ≤ 1 × size l ≡ l')
+          → 2 * size r ≤ 9 * size l + 5 ∨₁ size r ≤ 3
+      unfolding Nat.dist delta
+      balance'_lemma {l} {r} H1 H2 =
+          let h : size r ≤ 3 * (size l + 1) =
+            or_elim H2
+              (λ (a, b).
+                or_elim (BalancedSz.unfold H1) (λ c. omega nat_arith) λ (c, d). omega nat_arith)
+              λ (a, b).
+                or_elim (BalancedSz.unfold H1) (λ c. omega nat_arith) λ (c, d). omega nat_arith in
+          by_em (size l ≡ 0) (λ z. or_inr (omega nat_arith)) λ z. or_inl (omega nat_arith)
+
+      mod _ ⦃oα : Preorder α⦄ {l : Ordnode α} {x : α} {r : Ordnode α} {o₁ : WithBot α}
+          {o₂ : WithTop α} (hl : Valid' o₁ l (↑⊤ x)) (hr : Valid' (↑⊥ x) r o₂) where
+        pub balance' :
+            (H : ∃₂ λ (l' r' : ℕ).
+              BalancedSz l' r'
+              × (Nat.dist (size l) l' ≤ 1 × size r ≡ r' ∨₁ Nat.dist (size r) r' ≤ 1 × size l ≡ l'))
+            → Valid' o₁ (Ordnode.balance' l x r) o₂
+        balance' H = obtain₂ H λ l' r' (H1, H2).
+            balance'_aux hl hr (balance'_lemma H1 H2)
+              (balance'_lemma (BalancedSz.symm H1) (Or.symm H2))
+
+        pub balance :
+            (H : ∃₂ λ (l' r' : ℕ).
+              BalancedSz l' r'
+              × (Nat.dist (size l) l' ≤ 1 × size r ≡ r' ∨₁ Nat.dist (size r) r' ≤ 1 × size l ≡ l'))
+            → Valid' o₁ (Ordnode.balance l x r) o₂
+        balance H = rw (balance-eq-balance' hl.bal' hr.bal' hl.sz' hr.sz') (balance' H)
+
+        pub balance_l_aux :
+            (H₁ : size l ≡ 0 → size r ≤ 1) (H₂ : 1 ≤ size l → 1 ≤ size r → size r ≤ delta * size l)
+            (H₃ : 2 * size l ≤ 9 * size r + 5 ∨₁ size l ≤ 3)
+            → Valid' o₁ (Ordnode.balance_l l x r) o₂
+        unfolding delta
+        balance_l_aux H₁ H₂ H₃ =
+            rw (balance_l-eq-balance hl.sz' hr.sz' H₁ H₂,
+                balance-eq-balance' hl.bal' hr.bal' hl.sz' hr.sz')
+              (balance'_aux hl hr
+                (or_inl (
+                  by_em (size l ≡ 0) (λ l0. let h = H₁ l0 in omega nat_arith)
+                    λ l0.
+                      by_em (size r ≡ 0) (λ r0. omega nat_arith)
+                        λ r0. let h = H₂ (omega nat_arith) (omega nat_arith) in omega nat_arith))
+                H₃)
+
+        pub balance_l :
+            (H : ∃ (λ (l' : ℕ). Raised l' (size l) × BalancedSz l' (size r))
+              ∨₁ ∃ λ (r' : ℕ). Raised (size r) r' × BalancedSz (size l) r')
+            → Valid' o₁ (Ordnode.balance_l l x r) o₂
+        balance_l H = rw (balance_l-eq-balance' hl.bal' hr.bal' hl.sz' hr.sz' H) (
+            balance' (
+              or_elim H
+                (λ h. obtain h λ l' (e, b). witness₂ l' _ (b, or_inl (Raised.dist-le' e, refl)))
+                λ h. obtain h λ r' (e, b). witness₂ _ r' (b, or_inr (Raised.dist-le e, refl))))
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+      mod _ {l : Ordnode α} {x : α} {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+          (hl : Valid' o₁ l (↑⊤ x)) (hr : Valid' (↑⊥ x) r o₂) where
+        pub balance_r_aux :
+            (H₁ : size r ≡ 0 → size l ≤ 1) (H₂ : 1 ≤ size r → 1 ≤ size l → size l ≤ delta * size r)
+            (H₃ : 2 * size r ≤ 9 * size l + 5 ∨₁ size r ≤ 3)
+            → Valid' o₁ (Ordnode.balance_r l x r) o₂
+        unfolding WithBot.cast_with_bot WithBot.some WithTop.cast_with_top WithTop.some
+        balance_r_aux H₁ H₂ H₃ = (dual_iff ⦃oα = oα⦄).1 (
+            rw dual-balance_r (
+              balance_l_aux ⦃oα = _⦄ (dual ⦃oα = _⦄ hr) (dual ⦃oα = _⦄ hl) (simp size-dual H₁)
+                (simp size-dual H₂) (simp size-dual H₃)))
+
+        pub balance_r :
+            (H : ∃ (λ (l' : ℕ). Raised (size l) l' × BalancedSz l' (size r))
+              ∨₁ ∃ λ (r' : ℕ). Raised r' (size r) × BalancedSz (size l) r')
+            → Valid' o₁ (Ordnode.balance_r l x r) o₂
+        unfolding WithBot.cast_with_bot WithBot.some WithTop.cast_with_top WithTop.some
+        balance_r H = (dual_iff ⦃oα = oα⦄).1 (
+            rw dual-balance_r
+              (balance_l ⦃oα = _⦄ (dual ⦃oα = _⦄ hr) (dual ⦃oα = _⦄ hl) (balance-sz-dual H)))
+
+      pub erase_max_aux :
+          {s : ℕ} {l : Ordnode α} {x : α} {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+          (H : Valid' o₁ (Ordnode.node s l x r) o₂)
+          → Valid' o₁ (erase_max (Ordnode.node' l x r)) (↑⊤ (find_max' x r))
+            × size (Ordnode.node' l x r) ≡ size (erase_max (Ordnode.node' l x r)) + 1
+      unfolding Balancedᵖ Sizedᵖ erase_max find_max' size
+      erase_max_aux {s} {l} {x} {r} {o₁} {o₂} H = go s l x r o₁ H
+        where
+          go : (s : ℕ) (l : Ordnode α) (x : α) (r : Ordnode α) (o₁ : WithBot α)
+              → Valid' o₁ (Ordnode.node s l x r) o₂
+              → Valid' o₁ (erase_max (Ordnode.node' l x r)) (↑⊤ (find_max' x r))
+                × size (Ordnode.node' l x r) ≡ size (erase_max (Ordnode.node' l x r)) + 1
+          go s l x Ordnode.nil o₁ H = (left H, refl)
+          go s l x (Ordnode.node rs rl rx rr) o₁ H =
+              let IH =
+                subst
+                  (λ t.
+                    Valid' (↑⊥ x) (erase_max t) (↑⊤ (find_max' rx rr))
+                    × size t ≡ size (erase_max t) + 1)
+                  (sym (Sized.eq-node' (right H).sz')) (go rs rl rx rr (↑⊥ x) (right H)) in
+              (balance_l (left H) IH.0 (or_inr (∣ (rs, (Raised.fold (or_inr IH.1), H.bal' ⬝₀)) ∣₁)),
+                ap (λ n. size l + n + 1) IH.1
+                  ∙ sym (
+                      ap (◌+ 1) (
+                        size-balance_l (H.bal' ⬝₁ ⬝₀) IH.0.bal' (H.sz' ⬝₁ ⬝₀) IH.0.sz'
+                          (or_inr (∣ (rs, (Raised.fold (or_inr IH.1), H.bal' ⬝₀)) ∣₁)))))
+
+    pub erase_min_aux {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : ℕ} {l : Ordnode α} {x : α}
+        {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α} (H : Valid' o₁ (Ordnode.node s l x r) o₂)
+        → Valid' (↑⊥ (find_min' l x)) (erase_min (Ordnode.node' l x r)) o₂
+          × size (Ordnode.node' l x r) ≡ size (erase_min (Ordnode.node' l x r)) + 1
+    unfolding cast_order_dual Ordnode.dual WithBot.some WithTop.cast_with_top WithTop.some
+    erase_min_aux {α} ⦃oα⦄ H =
+        let h0 = dual ⦃oα = oα⦄ H in
+        let h = erase_max_aux ⦃oα = OrderDual.preorder α ⦃oα = _⦄⦄ h0 in
+        let h' = rw (← dual-node', ← dual-erase_min, find_max'-dual, size-dual, size-dual) at h in
+        ((dual_iff ⦃oα = oα⦄).1 h'.0, h'.1)
+
+  pub erase_min-valid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {t : Ordnode α} → Valid t → Valid (erase_min t)
+  unfolding Validᵖ erase_min
+  erase_min-valid ⦃oα = pα⦄ {t = Ordnode.nil} h = Valid.nil
+  erase_min-valid ⦃oα = pα⦄ {t = Ordnode.node s l x r} h =
+      let h' : Valid' ⊥ₒ (Ordnode.node s l x r) ⊤ = dec h in
+      let e = Sized.eq-node' (Valid'.sz h') in
+      subst (λ t. Valid (erase_min t)) (sym e) (Valid'.valid (Valid'.erase_min_aux (rw e at h')).0)
+
+  pub erase_max-valid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {t : Ordnode α} (h : Valid t)
+      → Valid (erase_max t)
+  unfolding cast_order_dual
+  erase_max-valid h =
+      (Valid.dual_iff ⦃oα = _⦄).1
+        (rw dual-erase_max (erase_min-valid ⦃oα = _⦄ (Valid.dual ⦃oα = _⦄ h)))
+
+  pub mod Valid' where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+      pub glue_aux :
+          {l r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α} (hl : Valid' o₁ l o₂)
+          (hr : Valid' o₁ r o₂) (sep : All (λ x. Allᵖ (x <ᵖ◌) r) l)
+          (bal : BalancedSz (size l) (size r))
+          → Valid' o₁ (Ordnode.glue l r) o₂ × size (Ordnode.glue l r) ≡ size l + size r
+      unfolding Allᵖ Boundedᵖ Sizedᵖ erase_max erase_min Ordnode.glue size
+      glue_aux {l = Ordnode.nil} hl hr sep bal = (hr, sym (zero-add _))
+      glue_aux {l = Ordnode.node ls ll lx lr} {r = Ordnode.nil} hl hr sep bal = (hl, refl)
+      glue_aux {l = Ordnode.node ls ll lx lr} {r = Ordnode.node rs rl rx rr} {o₁} {o₂} hl hr sep
+            bal =
+          let L = Ordnode.node ls ll lx lr in
+          let R = Ordnode.node rs rl rx rr in
+          by_em (El (ls >ᵖ rs))
+            (λ h.
+              let ve = erase_max_aux hl in
+              let e = out_eq (hl.sz' ⬝₀) ∙ ve.1 in
+              subst (λ t. Valid' o₁ t o₂ × size t ≡ ls + rs)
+                (sym (
+                  ite-eq_left h
+                    {e = Ordnode.balance_l (Ordnode.node ls ll lx lr)
+                      (OrdmapOrdnode.Ordnode.split_min' rl rx rr).0
+                      (OrdmapOrdnode.Ordnode.split_min' rl rx rr).1}
+                  ∙ ap (λ p. Ordnode.balance_r p.0 p.1 R) (split_max-eq ls ll lx lr)))
+                (balance_r ve.0
+                    (of_gt hr
+                      (find_max'-All lx lr (Bounded.to_nil (hl.ord' ⬝₁)) (
+                        All.imp
+                          (λ a h'.
+                            Bounded.mono_left (le_of_lt (h' ⬝₁ ⬝₀)) {t = Ordnode.nil} {o = o₂}
+                              (Bounded.to_nil (hr.ord' ⬝₁)))
+                          (sep ⬝₁ ⬝₁)))
+                      (find_max'-All lx lr (sep ⬝₁ ⬝₀) (sep ⬝₁ ⬝₁)))
+                    (or_inl (∣ (ls, (Raised.fold (or_inr e), bal)) ∣₁)),
+                  size-balance_r ve.0.bal' hr.bal' ve.0.sz' hr.sz'
+                      (or_inl (∣ (ls, (Raised.fold (or_inr e), bal)) ∣₁))
+                    ∙ add_right_comm _ rs 1
+                    ∙ ap (◌+ rs) (sym e)))
+            λ h.
+              let ve = erase_min_aux hr in
+              let e = out_eq (hr.sz' ⬝₀) ∙ ve.1 in
+              subst (λ t. Valid' o₁ t o₂ × size t ≡ ls + rs)
+                (sym (
+                  ite-eq_right h
+                    {t = Ordnode.balance_r (OrdmapOrdnode.Ordnode.split_max' ll lx lr).0
+                      (OrdmapOrdnode.Ordnode.split_max' ll lx lr).1 (Ordnode.node rs rl rx rr)}
+                  ∙ ap (λ p. Ordnode.balance_l L p.0 p.1) (split_min-eq rs rl rx rr)))
+                (balance_l
+                    (of_lt hl
+                      (find_min'-All rl rx
+                        (All.imp
+                          (λ y h'.
+                            Bounded.mono_right (le_of_lt h') {t = Ordnode.nil} {o = o₁}
+                              (Bounded.to_nil (hl.ord' ⬝₀)))
+                          (sep ⬝₁ ⬝₀ ⬝₀))
+                        (Bounded.to_nil (hr.ord' ⬝₀)))
+                      (find_min'-All rl rx
+                        (All.iff_forall.1
+                          λ z hz. All.imp (λ y hy. All.iff_forall.0 (hy ⬝₀) z hz) {t = L} sep)
+                        (All.imp (λ y hy. hy ⬝₁ ⬝₀) {t = L} sep)))
+                    ve.0 (or_inr (∣ (rs, (Raised.fold (or_inr e), bal)) ∣₁)),
+                  size-balance_l hl.bal' ve.0.bal' hl.sz' ve.0.sz'
+                      (or_inr (∣ (rs, (Raised.fold (or_inr e), bal)) ∣₁))
+                    ∙ ap (ls +◌) (sym e))
+
+      pub glue :
+          {l : Ordnode α} {x : α} {r : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+          (hl : Valid' o₁ l (↑⊤ x)) (hr : Valid' (↑⊥ x) r o₂)
+          → BalancedSz (size l) (size r)
+          → Valid' o₁ (Ordnode.glue l r) o₂ × size (Ordnode.glue l r) ≡ size l + size r
+      glue hl hr h =
+          glue_aux (trans_right hl (ord hr)) (trans_left (ord hl) hr)
+            (Bounded.to_sep (ord hl) (ord hr)) h
+
+    pub merge_lemma :
+        {a b c : ℕ} (h₁ : 3 * a < b + c + 1) (h₂ : b ≤ 3 * c) → 2 * (a + b) ≤ 9 * c + 5
+    merge_lemma h₁ h₂ = omega nat_arith
+
+    pub merge_aux₁ {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {o₁ : WithBot α} {o₂ : WithTop α} {ls : ℕ}
+        {ll : Ordnode α} {lx : α} {lr : Ordnode α} {rs : ℕ} {rl : Ordnode α} {rx : α}
+        {rr t : Ordnode α} (hl : Valid' o₁ (Ordnode.node ls ll lx lr) o₂)
+        (hr : Valid' o₁ (Ordnode.node rs rl rx rr) o₂) (h : delta * ls < rs)
+        (v : Valid' o₁ t (↑⊤ rx)) (e : size t ≡ ls + size rl)
+        → Valid' o₁ (Ordnode.balance_l t rx rr) o₂ × size (Ordnode.balance_l t rx rr) ≡ ls + rs
+    unfolding Balancedᵖ Sizedᵖ delta
+    merge_aux₁ {rr} {t} hl hr h v e =
+        let a = out_eq (hl.sz' ⬝₀) in
+        let b = out_eq (hr.sz' ⬝₀) in
+        or_elim (BalancedSz.unfold (hr.bal' ⬝₀)) (λ H. absurd (omega (nat_arith, a, b, h, H)))
+          λ (hr₁, hr₂).
+            let H₁ : size t ≡ 0 → size rr ≤ 1 = λ z. absurd (omega (nat_arith, a, e, z)) in
+            let H₂ : 1 ≤ size t → 1 ≤ size rr → size rr ≤ delta * size t =
+              λ _ _. omega (nat_arith, e, hr₂) in
+            let s = hr.sz' ⬝₁ ⬝₁ in
+            (balance_l_aux v (right hr) H₁ H₂ (or_inl (omega (nat_arith, a, b, e, h, hr₁))),
+              rw (balance_l-eq-balance v.sz' s H₁ H₂,
+                  balance-eq-balance' v.bal' (hr.bal' ⬝₁ ⬝₁) v.sz' s, size-balance' v.sz' s)
+                (omega (nat_arith, a, b, e)))
+
+    pub merge_aux {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {l r : Ordnode α} {o₁ : WithBot α}
+        {o₂ : WithTop α} (hl : Valid' o₁ l o₂) (hr : Valid' o₁ r o₂)
+        (sep : All (λ x. Allᵖ (x <ᵖ◌) r) l)
+        → Valid' o₁ (merge l r) o₂ × size (merge l r) ≡ size l + size r
+    unfolding Allᵖ BalancedSzᵖ size
+    merge_aux {α} ⦃oα⦄ {l = Ordnode.nil} {o₁} {o₂} hl hr sep =
+        (unfold merge in hr, unfold merge in omega nat_arith)
+    merge_aux {α} ⦃oα⦄ {l = Ordnode.node ls ll lx lr} {r = Ordnode.nil} {o₁} {o₂} hl hr sep =
+        (unfold merge in hl, unfold merge in omega nat_arith)
+    merge_aux {α} ⦃oα⦄ {l = Ordnode.node ls ll lx lr} {r = Ordnode.node rs rl rx rr} {o₁} {o₂} hl hr
+          sep =
+        let i =
+          merge_aux {l = Ordnode.node ls ll lx lr} {r = rl}
+            (of_lt hl (Bounded.to_nil (ord (left hr)))
+              (All.imp (λ a q. (q ⬝₁) ⬝₀) {t = Ordnode.node ls ll lx lr} sep))
+            (left hr) (All.imp (λ a q. q ⬝₀) {t = Ordnode.node ls ll lx lr} sep) in
+        rw merge-node (
+          by_em (El (delta * ls <ᵖ rs)) (λ h. rw (ite-eq_left h) (merge_aux₁ hl hr h i.0 i.1))
+            λ h. rw (ite-eq_right h) (
+              by_em (El (delta * rs <ᵖ ls))
+                (λ k. rw (ite-eq_left k) (
+                  c _
+                    (merge_aux {l = lr} {r = Ordnode.node rs rl rx rr} (right hl)
+                      (of_gt hr (Bounded.to_nil (ord (right hl))) ((sep ⬝₁) ⬝₀)) ((sep ⬝₁) ⬝₁))
+                    k))
+                λ k.
+                  rw (ite-eq_right k)
+                    (glue_aux hl hr sep (in_right (in_and (not-lt.0 k) (not-lt.0 h))))))
+      where
+        dn : {s : ℕ} {a b : Ordnode α} {x : α} {o : WithBot α} {o' : WithTop α}
+            → Valid' o (Ordnode.node s a x b) o'
+            → Valid'
+                (WithBot.cast_with_bot o')
+                (Ordnode.node s
+                  (Ordnode.dual (cast_order_dual b))
+                  (OrderDual.wrap x)
+                  (Ordnode.dual (cast_order_dual a)))
+                (WithTop.cast_with_top o)
+        dn h = unfold OrderDual cast_order_dual Ordnode.dual in dual ⦃oα = oα⦄ h
+
+        c : (M : Ordnode α)
+            → Valid' (↑⊥ lx) M o₂ × size M ≡ size lr + rs
+            → El (delta * rs <ᵖ ls)
+            → Valid' o₁ (Ordnode.balance_r ll lx M) o₂ × size (Ordnode.balance_r ll lx M) ≡ ls + rs
+        c M ih k =
+            let v0 : Valid' (WithBot.cast_with_bot o₂) (Ordnode.dual (cast_order_dual M))
+                (↑⊤ (OrderDual.wrap lx)) =
+              unfold OrderDual WithBot.some WithTop.some in dual ⦃oα = oα⦄ ih.0 in
+            let d =
+              merge_aux₁ (dn hr) (dn hl) k v0
+                unfold OrderDual cast_order_dual in
+                  size-dual M ∙ ih.1 ∙ add_comm (size lr) rs ∙ ap (rs +◌) (sym (size-dual lr)) in
+            let p : Ordnode.dual (cast_order_dual (Ordnode.balance_r ll lx M))
+                ≡ Ordnode.balance_l (Ordnode.dual (cast_order_dual M)) (OrderDual.wrap lx)
+                    (Ordnode.dual (cast_order_dual ll)) =
+              unfold OrderDual cast_order_dual in dual-balance_r ll lx M in
+            (dual_iff.1 (
+                subst (λ t. Valid' (WithBot.cast_with_bot o₂) t (WithTop.cast_with_top o₁)) (sym p)
+                  d.0),
+              unfold OrderDual cast_order_dual in
+                sym (size-dual (Ordnode.balance_r ll lx M)) ∙ ap size p ∙ d.1 ∙ add_comm rs ls)
+
+  pub mod Valid where
+    pub merge {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {l r : Ordnode α} (hl : Valid l)
+        (hr : Valid r) (sep : All (λ x. Allᵖ (x <ᵖ◌) r) l)
+        → Valid (Ordnode.merge l r)
+    unfolding Validᵖ
+    merge hl hr sep = enc (Valid'.merge_aux {o₁ = ⊥ₒ} {o₂ = ⊤} (dec hl) (dec hr) sep).0
+
+  pub insert_with-valid_aux {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+      ⦃dα : DecidableLe α⦄ (f : α → α) (x : α) (hf : (y : α) → x ≤ y × y ≤ x → x ≤ f y × f y ≤ x)
+      {t : Ordnode α} {o₁ : WithBot α} {o₂ : WithTop α}
+      → Valid' o₁ t o₂
+      → Bounded Ordnode.nil o₁ (↑⊤ x)
+      → Bounded Ordnode.nil (↑⊥ x) o₂
+      → Valid' o₁ (insert_with f x t) o₂ × Raised (size t) (size (insert_with f x t))
+  unfolding Balancedᵖ Boundedᵖ Sizedᵖ insert_with singleton size WithBot.some WithTop.some cmp_le
+  insert_with-valid_aux f x hf {t = Ordnode.nil} {o₁} {o₂} h₁ h₂ h₃ =
+      (Valid'.singleton h₂ h₃, Raised.fold (or_inr refl))
+  insert_with-valid_aux f x hf {t = Ordnode.node sz l y r} {o₁} {o₂} h₁ h₂ h₃ =
+      by_em (x ≤ y)
+        (λ h_1.
+          by_em (y ≤ x)
+            (λ h_2.
+              let (xf, fx) = hf y (h_1, h_2) in
+              simp (ite-eq_left h_1, ite-eq_left h_2)
+                (Valid'.mk
+                    (in_and (Bounded.mono_right (le_trans h_2 xf) (h₁.ord' ⬝₀))
+                      (Bounded.mono_left (le_trans fx h_1) (h₁.ord' ⬝₁)))
+                    h₁.sz' h₁.bal',
+                  Raised.fold (or_inl refl)))
+            λ h_2.
+              let (vl, e) = insert_with-valid_aux f x hf hl h₂ (lt_of_le-not-ge h_1 h_2) in
+              simp (ite-eq_left h_1, ite-eq_right h_2)
+                (Valid'.balance_l vl hr (or_inl (∣ (size l, (e, h₁.bal' ⬝₀)) ∣₁)),
+                  rw
+                    (size-balance_l vl.bal' hr.bal' vl.sz' hr.sz'
+                        (or_inl (∣ (size l, (e, h₁.bal' ⬝₀)) ∣₁)),
+                      out_eq (h₁.sz' ⬝₀))
+                    (Raised.add_right 1 (Raised.add_right (size r) e))))
+        λ h_1.
+          let yx : y ≤ x = Root.Or.resolve_left (total_of (λ a b. a ≤ᵖ b) x y) h_1 in
+          let (vr, e) = insert_with-valid_aux f x hf hr (lt_of_le-not-ge yx h_1) h₃ in
+          simp (ite-eq_right h_1) (Valid'.balance_r hl vr (or_inr (∣ (size r, (e, h₁.bal' ⬝₀)) ∣₁)),
+            rw
+              (size-balance_r hl.bal' vr.bal' hl.sz' vr.sz'
+                  (or_inr (∣ (size r, (e, h₁.bal' ⬝₀)) ∣₁)),
+                out_eq (h₁.sz' ⬝₀))
+              (Raised.add_right 1 (Raised.add_left (size l) e)))
+    where
+      hl : Valid' o₁ l (↑⊤ y)
+      hl = Valid'.left h₁
+
+      hr : Valid' (↑⊥ y) r o₂
+      hr = Valid'.right h₁
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub insert_with-valid :
+        ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ ⦃dα : DecidableLe α⦄ (f : α → α) (x : α)
+        (hf : (y : α) → x ≤ y × y ≤ x → x ≤ f y × f y ≤ x) {t : Ordnode α} (h : Valid t)
+        → Valid (insert_with f x t)
+    unfolding Validᵖ Boundedᵖ WithBot.some WithTop
+    insert_with-valid f x hf {t} h =
+        enc (insert_with-valid_aux f x hf {t = t} {o₁ = ⊥ₒ} {o₂ = ⊤} (dec h) in_true in_true).0
+
+    pub insert-eq-insert_with :
+        ⦃dα : DecidableLe α⦄ (x : α) (t : Ordnode α) → insert x t ≡ insert_with (λ _. x) x t
+    unfolding insert insert_with
+    insert-eq-insert_with x t = refl
+
+    pub insert-valid :
+        ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ ⦃dα : DecidableLe α⦄ (x : α) {t : Ordnode α}
+        (h : Valid t)
+        → Valid (insert x t)
+    insert-valid x h = rw insert-eq-insert_with (insert_with-valid _ x (λ _ _. (le_rfl, le_rfl)) h)
+
+    pub insert'-eq-insert_with :
+        ⦃dα : DecidableLe α⦄ (x : α) (t : Ordnode α) → insert' x t ≡ insert_with id x t
+    unfolding insert' insert_with
+    insert'-eq-insert_with x t = refl
+
+    pub insert'-valid :
+        ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ ⦃dα : DecidableLe α⦄ (x : α) {t : Ordnode α}
+        (h : Valid t)
+        → Valid (insert' x t)
+    insert'-valid x h = rw insert'-eq-insert_with (insert_with-valid id x (λ _ p. p) h)
+
+  pub mod Valid' where
+    pub map_aux {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄
+        {f : α → β} (f_strict_mono : StrictMono f) {t : Ordnode α} {a₁ : WithBot α} {a₂ : WithTop α}
+        (h : Valid' a₁ t a₂)
+        → Valid' (⇑ (Option.map f (⇓ a₁))) (map f t) (⇑ (Option.map f (⇓ a₂)))
+          × size (map f t) ≡ size t
+    unfolding Balancedᵖ Boundedᵖ Sizedᵖ map size WithBot.some WithTop.some
+    map_aux {f} F {t = Ordnode.nil} {a₁ = a} {a₂ = b} h = simp logic (
+        nil (
+          WithBot.rec_bot_coe
+            {C = λ c. a ≡ c → Bounded Ordnode.nil (Option.map f a) (Option.map f b)}
+            (λ e. rw e in_true)
+            (λ x e.
+              rw e
+                let k = rw e at h in
+                  WithTop.rec_top_coe
+                    {C = λ c. b ≡ c → Bounded Ordnode.nil (Option.map f (↑⊥ x)) (Option.map f b)}
+                    (λ e. rw e in_true)
+                    (λ y e. rw e let k' = rw e at k in StrictMono.unfold F x y k'.ord') b refl)
+            a refl))
+    map_aux F {t = Ordnode.node _ l x r} h =
+        let (lv, ls) = map_aux F {t = l} (left h) in
+        let (rv, rs) = map_aux F {t = r} (right h) in
+        simp logic (
+          mk (in_and lv.ord' rv.ord') (in_and (rw (ls, rs) (h.sz' ⬝₀)) (in_and lv.sz' rv.sz'))
+            (in_and (rw (ls, rs) (h.bal' ⬝₀)) (in_and lv.bal' rv.bal')))
+
+  pub map-valid {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄
+      {f : α → β} (f_strict_mono : StrictMono f) {t : Ordnode α} (h : Valid t)
+      → Valid (map f t)
+  unfolding Validᵖ WithBot WithTop
+  map-valid f_strict_mono {t} h =
+      enc (Valid'.map_aux f_strict_mono {t = t} {a₁ = ⊥ₒ} {a₂ = ⊤} (dec h)).0
+
+  pub mod Valid' where
+    pub erase_aux {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLe α⦄ (x : α) {t : Ordnode α}
+        {a₁ : WithBot α} {a₂ : WithTop α} (h : Valid' a₁ t a₂)
+        → Valid' a₁ (erase x t) a₂ × Raised (size (erase x t)) (size t)
+    unfolding Balancedᵖ Sizedᵖ erase size
+    erase_aux x {t = Ordnode.nil} h = (h, Raised.fold (or_inl refl))
+    erase_aux x {t = Ordnode.node s l y r} {a₁} {a₂} h =
+        let L = left h in
+        let R = right h in
+        let IL = erase_aux x {a₂ = ↑⊤ y} L in
+        let IR = erase_aux x {a₁ = ↑⊥ y} R in
+        let B = bal h ⬝₀ in
+        let S = out_eq (sz h ⬝₀) in
+        elim (cmp_le x y)
+          as (λ c.
+            Valid' a₁
+              (elim c [
+                | Ordering.lt ↦ Ordnode.balance_r (erase x l) y r
+                | Ordering.eq ↦ Ordnode.glue l r
+                | Ordering.gt ↦ Ordnode.balance_l l y (erase x r)
+              ])
+              a₂
+            × Raised
+                (size (elim c [
+                  | Ordering.lt ↦ Ordnode.balance_r (erase x l) y r
+                  | Ordering.eq ↦ Ordnode.glue l r
+                  | Ordering.gt ↦ Ordnode.balance_l l y (erase x r)
+                ]))
+                s) [
+                  | Ordering.lt ↦ (balance_r IL.0 R (or_inl (∣ (_, (IL.1, B)) ∣₁)),
+                      rw
+                        (size-balance_r (bal IL.0) (bal R) (sz IL.0) (sz R)
+                            (or_inl (∣ (_, (IL.1, B)) ∣₁)),
+                          S)
+                        (Raised.add_right 1 (Raised.add_right (size r) IL.1)))
+                  | Ordering.eq ↦ let G = glue L R B in (G.0, Raised.fold (or_inr (rw G.1 S)))
+                  | Ordering.gt ↦ (balance_l L IR.0 (or_inr (∣ (_, (IR.1, B)) ∣₁)),
+                      rw
+                        (size-balance_l (bal L) (bal IR.0) (sz L) (sz IR.0)
+                            (or_inr (∣ (_, (IR.1, B)) ∣₁)),
+                          S)
+                        (Raised.add_right 1 (Raised.add_left (size l) IR.1)))
+                ]
+
+  pub erase-valid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLe α⦄ (x : α) {t : Ordnode α}
+      (h : Valid t)
+      → Valid (erase x t)
+  unfolding Validᵖ
+  erase-valid x {t} h = enc (Valid'.erase_aux x {t = t} {a₁ = ⊥ₒ} {a₂ = ⊤} (dec h)).0
+
+  pub size-erase_of_mem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃dα : DecidableLe α⦄ {x : α} {t : Ordnode α}
+      {a₁ : WithBot α} {a₂ : WithTop α} (h : Valid' a₁ t a₂) (h_mem : x ∈ t)
+      → size (erase x t) ≡ size t - 1
+  unfolding Nat.sub Balancedᵖ Sizedᵖ erase mem size cmp_le ◌∈ᵖ◌
+  size-erase_of_mem {t = Ordnode.nil} {a₁} {a₂} h h_mem = refl
+  size-erase_of_mem {x} {t = Ordnode.node s l y r} {a₁} {a₂} h h_mem =
+      by_em (x ≤ y)
+        (λ h_1.
+          by_em (y ≤ x)
+            (λ h_2.
+              simp (ite-eq_left h_1, ite-eq_left h_2)
+                (rw ((Valid'.glue hl hr (h.bal' ⬝₀)).1, out_eq (h.sz' ⬝₀)) refl))
+            λ h_2.
+              let n : ¬ El (y ≤ᵖ x) = h_2 in
+              let m : x ∈ l = simp (ite-eq_left h_1, ite-eq_right n) at h_mem in
+              let (v, e) = Valid'.erase_aux x hl in
+              simp (ite-eq_left h_1, ite-eq_right n)
+                (rw
+                  (size-balance_r v.bal' hr.bal' v.sz' hr.sz'
+                      (or_inl (∣ (size l, (e, h.bal' ⬝₀)) ∣₁)),
+                    size-erase_of_mem {a₂ = ↑⊤ y} hl m, out_eq (h.sz' ⬝₀))
+                  (ar₁ (size l) (size r) (pos-size_of_mem hl.sz' m))))
+        λ h_1.
+          let n : ¬ El (x ≤ᵖ y) = h_1 in
+          let m : x ∈ r = simp (ite-eq_right n) at h_mem in
+          let (v, e) = Valid'.erase_aux x hr in
+          simp (ite-eq_right n) (
+            rw (size-balance_l hl.bal' v.bal' hl.sz' v.sz' (or_inr (∣ (size r, (e, h.bal' ⬝₀)) ∣₁)),
+                size-erase_of_mem {a₁ = ↑⊥ y} hr m, out_eq (h.sz' ⬝₀))
+              (ar₂ (size l) (size r) (pos-size_of_mem hr.sz' m)))
+    where
+      hl : Valid' a₁ l (↑⊤ y)
+      hl = Valid'.left h
+
+      hr : Valid' (↑⊥ y) r a₂
+      hr = Valid'.right h
+
+      ar₁ : (a b : ℕ) → 0 < a → a - 1 + b + 1 ≡ a + b + 1 - 1
+      ar₁ zero b p = absurd (Nat.lt_irrefl 0 p)
+      ar₁ (suc a) b p = omega nat_arith
+
+      ar₂ : (a b : ℕ) → 0 < b → a + (b - 1) + 1 ≡ a + b + 1 - 1
+      ar₂ a zero p = absurd (Nat.lt_irrefl 0 p)
+      ar₂ a (suc b) p = omega nat_arith
+
+pub from Ordnode.Valid' use encodes as Ordnode-Valid'-encodes, mere as Ordnode-Valid'-mere
+
+pub mod Ordnode where
+  pub mod Valid where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {t : Ordnode α} where
+      pub fold : (h : Valid' ⊥ₒ t ⊤) → Valid t
+      unfolding Validᵖ
       fold h = enc h
 
-      pub «unfold» :
-          {t₁ t₂ : Ordnode α} (h : Equiv t₁ t₂) → size t₁ ≡ size t₂ × to_list t₁ ≡ to_list t₂
-      unfolding Equivᵖ
+      pub «unfold» : (h : Valid t) → Valid' ⊥ₒ t ⊤
+      unfolding Validᵖ
       «unfold» h = dec h
 
-      instance abbrev pub decidable_rel : ⦃dα : DecidableEq α⦄ → DecidableRel (Equivᵖ {α = α})
-      decidable_rel x y = record {
-        decide = decide (size x ≡ᵖ size y) && decide (to_list x ≡ᵖ to_list y);
-        reflects_decide' =
-            unfold Equivᵖ in
-            And.decidable-reflects_decide {p = size x ≡ᵖ size y} {q = to_list x ≡ᵖ to_list y};
-      }
+-- An `Ordset α` is a finite set of values, represented as a tree. The operations on this type
+-- maintain that the tree is balanced and correctly stores subtree sizes at each level. The
+-- correctness property of the tree is baked into the type, so all operations on this type are
+-- correct by construction.
+unfoldable pub Ordset {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → Type ℓ
+Ordset α = Subtype λ (t : Ordnode α). Ordnode.Validᵖ t
 
-  from Equiv use decidable_rel as Equiv-decidable_rel
+pub mod Ordset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance unfoldable abbrev pub coded : {oα : Preorder α} → Coded (Ordset α ⦃oα = oα⦄)
+    unfolding Ordset
+    coded = Subtype.coded
 
-  -- O(2^n). Constructs the powerset of a given set, that is, the set of all subsets.
-  --
-  -- ```
-  -- powerset {1, 2, 3} = {∅, {1}, {2}, {3}, {1,2}, {1,3}, {2,3}, {1,2,3}}
-  -- ```
-  unfoldable pub powerset {ℓ} : {α : Type ℓ} (t : Ordnode α) → Ordnode (Ordnode α)
-  powerset t =
-      insert_min Ordnode.nil
-        (foldr (λ x ts. glue (insert_min (singleton x) (map (insert_min x) ts)) ts) t Ordnode.nil)
+    mod _ ⦃oα : Preorder α⦄ where
+      -- The empty set.
+      unfoldable pub nil : Ordset α
+      unfolding Ordset
+      nil = (Ordnode.nil,
+          unfold Ordnode.Validᵖ Ordnode.Balancedᵖ Ordnode.Boundedᵖ Ordnode.Sizedᵖ WithBot in
+            enc (
+              Ordnode.Valid'.mk {α = α} {lo = ⊥ₒ} {t = Ordnode.nil} {hi = ⊤} in_true in_true
+                in_true))
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (t₁ : Ordnode α) (t₂ : Ordnode β) where
-    -- O(m * n). The Cartesian product of two sets: `(a, b) ∈ prod s t` iff `a ∈ s` and
-    -- `b ∈ t`.
-    --
-    -- ```
-    -- prod {1, 2} {2, 3} = {(1, 2), (1, 3), (2, 2), (2, 3)}
-    -- ```
-    unfoldable pub prod : Ordnode (α × β)
-    prod = fold Ordnode.nil (λ s₁ a s₂. merge s₁ (merge (map (（◌，◌） a) t₂) s₂)) t₁
+      -- Get the size of the set.
+      unfoldable pub size : (s : Ordset α) → ℕ
+      unfolding Ordset
+      size s = Ordnode.size s.0
 
-    -- O(m + n). Build a set on the disjoint union by combining sets on the factors.
-    -- `Sum.inl a ∈ copair s t` iff `a ∈ s`, and `Sum.inr b ∈ copair s t` iff `b ∈ t`.
-    --
-    -- ```
-    -- copair {1, 2} {2, 3} = {Sum.inl 1, Sum.inl 2, Sum.inr 2, Sum.inr 3}
-    -- ```
-    unfoldable pub copair : Ordnode (α ⊎ β)
-    copair = merge (map Sum.inl t₁) (map Sum.inr t₂)
+      -- Construct a singleton set containing value `a`.
+      unfoldable pub singleton : α → Ordset α
+      unfolding Ordset
+      singleton a = (｛ a ｝, Ordnode.Valid.singleton)
 
-  pub pmap-f-All-node {ℓ κ} :
-      {α : Type ℓ} {P : α → Ω} (size : ℕ) (l : Ordnode α) (x : α) (r : Ordnode α)
-      (x' : All P (Ordnode.node size l x r))
-      → All P l × El (P x ∧ᵖ Allᵖ P r)
-  unfolding Allᵖ
-  pmap-f-All-node size l x r x' = out_and x'
+      instance abbrev pub has_empty_collection : EmptyCollection (Ordset α)
+      has_empty_collection = record { empty_collection = nil }
 
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {P : α → Ω} where
-    abbrev pub pmap-f :
-        (f₁ : (a : α) → El (P a) → β) (x : Ordnode α)
-        (f₂ : Ordnode-Below {motive = λ x. All P x → Ordnode β} x)
-        → All P x
-        → Ordnode β
-    pmap-f f₁ x f₂ h =
-        (elim x
-            as (λ x. All P x → Ordnode-Below {motive = λ x. All P x → Ordnode β} x → Ordnode β) [
-              | Ordnode.nil ↦ λ _ _. Ordnode.nil
-              | Ordnode.node size l x r ↦ λ x''.
-                  And.cases_on
-                    {motive = λ _.
-                      Ordnode-Below {motive = λ x. All P x → Ordnode β} (Ordnode.node size l x r)
-                      → Ordnode β}
-                    (pmap-f-All-node {ℓ, κ} size l x r x'')
-                    λ left right.
-                      And.cases_on
-                        {motive = λ _.
-                          Ordnode-Below {motive = λ x. All P x → Ordnode β}
-                            (Ordnode.node size l x r)
-                          → Ordnode β}
-                        (out_and right)
-                        λ left' right x₃.
-                          Ordnode.node size (x₃.0.0 left) (f₁ x left') (x₃.1.0 right)
-            ])
-          h f₂
+      instance abbrev pub inhabited : Inhabited (Ordset α)
+      inhabited = record { default = nil }
 
-    -- Map a partial function across a set. The result depends on a proof that the function is
-    -- defined on all members of the set.
-    unfoldable pub pmap : (f : (a : α) → El (P a) → β) (t : Ordnode α) → All P t → Ordnode β
-    pmap f t h = brec_on t (pmap-f f) h
+      instance abbrev pub has_singleton : Singleton α (Ordset α)
+      has_singleton = record { singleton = singleton }
 
-  -- O(n). "Attach" the information that every element of `t` satisfies property P to these elements
-  -- inside the set, producing a set in the subtype.
-  unfoldable pub attach' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {P : α → Ω} (t : Ordnode α) → All P t → Ordnode (Subtype P)
-  attach' t h = pmap Subtype.mk t h
+      unfoldable pub Emptyᵖ : (s : Ordset α) → Ω
+      Emptyᵖ s = s ≡ᵖ ∅
 
-  -- O(log n). Get the `i`th element of the set, by its index from left to right.
-  --
-  -- ```
-  -- nth {a, b, c, d} 2 = some c
-  -- nth {a, b, c, d} 5 = none
-  -- ```
-  unfoldable pub nth {ℓ} : {α : Type ℓ} → Ordnode α → ℕ → Option α
-  nth Ordnode.nil _ = none
-  nth (Ordnode.node _ l x r) i = elim (Nat.psub' i (size l)) [
-    | none ↦ nth l i
-    | some val ↦ elim val [ zero ↦ some x | suc j ↦ nth r j ]
-  ]
+      -- Is the set empty?
+      abbrev pub Empty : (s : Ordset α) → Type 0
+      Empty s = El (Emptyᵖ s)
 
-  -- O(log n). Remove the `i`th element of the set, by its index from left to right.
-  --
-  -- ```
-  -- remove_nth {a, b, c, d} 2 = {a, b, d}
-  -- remove_nth {a, b, c, d} 5 = {a, b, c, d}
-  -- ```
-  unfoldable pub remove_nth {ℓ} : {α : Type ℓ} → Ordnode α → ℕ → Ordnode α
-  remove_nth Ordnode.nil _ = Ordnode.nil
-  remove_nth (Ordnode.node _ l x r) i = elim (Nat.psub' i (size l)) [
-    | none ↦ balance_r (remove_nth l i) x r
-    | some val ↦ elim val [ zero ↦ glue l r | suc j ↦ balance_l l x (remove_nth r j) ]
-  ]
+    unfoldable abbrev pub unwrap : {oα : Preorder α} (x : Ordset α ⦃oα = oα⦄)
+        → Subtype λ (t : Ordnode α). Ordnode.Validᵖ ⦃oα = oα⦄ t
+    unfolding Ordset
+    unwrap x = x
 
-  -- Auxiliary definition for `Ordnode.take`. (Can also be used in lieu of `Ordnode.take` if you
-  -- know the index is within the range of the data structure.)
-  unfoldable pub take_aux {ℓ} : {α : Type ℓ} → Ordnode α → ℕ → Ordnode α
-  take_aux Ordnode.nil _ = Ordnode.nil
-  take_aux {α} (Ordnode.node _ l x r) i =
-      if i ≡ᵖ 0 then Ordnode.nil else (elim (Nat.psub' i (size l)) as (λ _. Ordnode α) [
-        | none ↦ take_aux l i
-        | some val ↦ elim val [ zero ↦ l | suc j ↦ link l x (take_aux r j) ]
-      ])
+    pub empty_iff : ⦃oα : Preorder α⦄ {s : Ordset α} → s ≡ ∅ ↔ Ordnode.empty (unwrap s).0 ≡ true
+    unfolding Ordnode.empty nil
+    empty_iff {s} = (λ h. rw h, λ h. let (t, p) = s in go t p h)
+      where
+        go : (t : Ordnode α) (p : Ordnode.Valid t)
+            → Ordnode.empty t ≡ true
+            → ⟮◌，◌⟯ {p = Ordnode.Validᵖ} t p ≡ ∅
+        go Ordnode.nil _ _ = refl
+        go (Ordnode.node _ _ _ _) _ h = cc h
 
-  -- O(log n). Get the first `i` elements of the set, counted from the left.
-  --
-  -- ```
-  -- take 2 {a, b, c, d} = {a, b}
-  -- take 5 {a, b, c, d} = {a, b, c, d}
-  -- ```
-  unfoldable pub take {ℓ} : {α : Type ℓ} (i : ℕ) (t : Ordnode α) → Ordnode α
-  take i t = if size t ≤ᵖ i then t else take_aux t i
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    unfoldable abbrev pub wrap : (x : Subtype λ (t : Ordnode α). Ordnode.Validᵖ t) → Ordset α
+    unfolding Ordset
+    wrap x = x
 
-  -- Auxiliary definition for `Ordnode.drop`. (Can also be used in lieu of `Ordnode.drop` if you
-  -- know the index is within the range of the data structure.)
-  --
-  -- ```
-  -- drop_aux {a, b, c, d} 2 = {c, d}
-  -- drop_aux {a, b, c, d} 5 = ∅
-  -- ```
-  unfoldable pub drop_aux {ℓ} : {α : Type ℓ} → Ordnode α → ℕ → Ordnode α
-  drop_aux Ordnode.nil _ = Ordnode.nil
-  drop_aux {α} (Ordnode.node size l x r) i =
-      if i ≡ᵖ 0
-      then Ordnode.node size l x r
-      else (elim (Nat.psub' i (Ordnode.size l)) as (λ _. Ordnode α) [
-        | none ↦ link (drop_aux l i) x r
-        | some val ↦ elim val [ zero ↦ insert_min x r | suc j ↦ drop_aux r j ]
-      ])
+    instance abbrev pub wrap-cast : Wrap (Ordset α)
+    wrap-cast = record { Inner = Subtype λ (t : Ordnode α). Ordnode.Validᵖ t; fn = wrap }
 
-  -- O(log n). Remove the first `i` elements of the set, counted from the left.
-  --
-  -- ```
-  -- drop 2 {a, b, c, d} = {c, d}
-  -- drop 5 {a, b, c, d} = ∅
-  -- ```
-  unfoldable pub drop {ℓ} : {α : Type ℓ} (i : ℕ) (t : Ordnode α) → Ordnode α
-  drop i t = if size t ≤ᵖ i then Ordnode.nil else drop_aux t i
+    instance abbrev pub unwrap-cast : Unwrap (Ordset α)
+    unwrap-cast = record { Inner = Subtype λ (t : Ordnode α). Ordnode.Validᵖ t; fn = unwrap }
 
-  -- Auxiliary definition for `Ordnode.split_at`. (Can also be used in lieu of `Ordnode.split_at` if
-  -- you know the index is within the range of the data structure.)
-  unfoldable pub split_at_aux {ℓ} : {α : Type ℓ} → Ordnode α → ℕ → Ordnode α × Ordnode α
-  split_at_aux Ordnode.nil _ = (Ordnode.nil, Ordnode.nil)
-  split_at_aux {α} (Ordnode.node size l x r) i =
-      if i ≡ᵖ 0
-      then (Ordnode.nil, Ordnode.node size l x r)
-      else (elim (Nat.psub' i (Ordnode.size l)) as (λ _. Ordnode α × Ordnode α) [
-        | none ↦ ((split_at_aux l i).0, link (split_at_aux l i).1 x r)
-        | some val ↦ elim val [
-          | zero ↦ (glue l r, insert_min x r)
-          | suc j ↦ (link l x (split_at_aux r j).0, (split_at_aux r j).1)
-        ]
-      ])
+  pub mod Empty where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Ordset α} where
+      pub fold : (h : s ≡ ∅) → Empty s
+      unfolding Emptyᵖ
+      fold h = in_eq h
 
-  -- Split a set at the `i`th element, getting the first `i` and everything else.
-  unfoldable pub split_at {ℓ} : {α : Type ℓ} (i : ℕ) (t : Ordnode α) → Ordnode α × Ordnode α
-  split_at i t = if size t ≤ᵖ i then (t, Ordnode.nil) else split_at_aux t i
+      pub «unfold» : (h : Empty s) → s ≡ ∅
+      unfolding Emptyᵖ
+      «unfold» h = out_eq h
 
-  mod _ {ℓ} {α : Type ℓ} (p : α → Ω) ⦃dp : DecidablePred p⦄ where
-    -- Get an initial segment of the set that satisfies the predicate `p`. `p` is required to be
-    -- antitone, that is, `x < y → El (p y) → El (p x)`.
-    unfoldable pub take_while : Ordnode α → Ordnode α
-    take_while Ordnode.nil = Ordnode.nil
-    take_while (Ordnode.node _ l x r) = if p x then link l x (take_while r) else take_while l
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+      pub decidable_pred-empty_iff : (x : Ordset α) → Empty x ↔ Ordnode.empty (unwrap x).0 ≐ true
+      unfolding Emptyᵖ
+      decidable_pred-empty_iff x = iff_by (eqv (empty_iff {s = x}))
 
-    -- O(log n). Remove an initial segment of the set that satisfies the predicate `p`. `p` is
-    -- required to be antitone, that is, `x < y → p y → p x`.
-    unfoldable pub drop_while : Ordnode α → Ordnode α
-    drop_while Ordnode.nil = Ordnode.nil
-    drop_while (Ordnode.node _ l x r) = if p x then drop_while r else link (drop_while l) x r
+      instance abbrev pub decidable_pred : DecidablePred (Emptyᵖ {α = α})
+      decidable_pred x =
+          decidable_of_iff' (Ordnode.empty (unwrap x).0 ≡ᵖ true) (decidable_pred-empty_iff x)
 
-    -- Split the set into those satisfying and not satisfying the predicate `p`. `p` is required to
-    -- be antitone, that is, `x < y → El (p y) → El (p x)`.
-    unfoldable pub span : Ordnode α → Ordnode α × Ordnode α
-    span Ordnode.nil = (Ordnode.nil, Ordnode.nil)
-    span (Ordnode.node _ l x r) =
-        if p x then (link l x (span r).0, (span r).1) else ((span l).0, link (span l).1 x r)
+  from Empty use decidable_pred as Empty-decidable_pred
 
-  mod _ {ℓ} {α : Type ℓ} (x : α) (xs : List α) where
-    pub of_asc_list_aux₁-zero-le-length : 0 ≤ List.length (x ∷ xs)
-    of_asc_list_aux₁-zero-le-length = Nat.zero-le _
-
-    mod _ (y : α) (ys : List α) (this : List.length (y ∷ ys) ≤ suc (List.length xs)) where
-      pub of_asc_list_aux₁-decreasing : InvImage ◌<ᵖ◌ List.length ys (x ∷ xs)
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      of_asc_list_aux₁-decreasing = this
-
-      pub of_asc_list_aux₁-length-le : (zs : List α) (h' : List.length zs ≤ List.length ys)
-          → List.length zs ≤ List.length (x ∷ xs)
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      of_asc_list_aux₁-length-le zs h' =
-          le_trans {a = List.length zs} h' (le_of_lt {a = List.length ys} this)
-
-  abbrev pub of_asc_list_aux₁-step {ℓ} : {α : Type ℓ} (l : List α)
-      → ((y : List α)
-          → InvImage ◌<ᵖ◌ List.length y l
-          → ℕ
-          → Ordnode α × Subtype λ (l' : List α). List.length l' ≤ᵖ List.length y)
-      → ℕ
-      → Ordnode α × Subtype λ (l' : List α). List.length l' ≤ᵖ List.length l
-  of_asc_list_aux₁-step [] _ = λ _. (Ordnode.nil, ([], le_rfl))
-  of_asc_list_aux₁-step {α} (head ∷ xs) ih = λ s.
-      dite (s ≡ᵖ 1) (λ _. (singleton head, (xs, Nat.le-succ (List.length xs))))
-        λ _.
-          (elim (ih xs (Nat.lt-add-one (List.length xs)) (s <<< 1)).1.0
-              as (λ x.
-                List.length x ≤ List.length xs
-                → Ordnode α × Subtype λ (l' : List α). List.length l' ≤ᵖ List.length (head ∷ xs)) [
-                  | [] ↦ λ _. ((ih xs (Nat.lt-add-one (List.length xs)) (s <<< 1)).0, ([],
-                      of_asc_list_aux₁-zero-le-length head xs))
-                  | y ∷ ys ↦ λ property.
-                      let this : List.length (y ∷ ys) ≤ suc (List.length xs) =
-                        Nat.le-succ_of_le property in
-                      (link (ih xs (Nat.lt-add-one (List.length xs)) (s <<< 1)).0 y
-                          (ih ys (of_asc_list_aux₁-decreasing head xs y ys this) (s <<< 1)).0,
-                        ((ih ys (of_asc_list_aux₁-decreasing head xs y ys this) (s <<< 1)).1.0,
-                        of_asc_list_aux₁-length-le head xs y ys this
-                          (ih ys (of_asc_list_aux₁-decreasing head xs y ys this) (s <<< 1)).1.0
-                          (ih ys (of_asc_list_aux₁-decreasing head xs y ys this) (s <<< 1)).1.1))
-                ])
-            (ih xs (Nat.lt-add-one (List.length xs)) (s <<< 1)).1.1
-
-  -- Auxiliary definition for `Ordnode.of_asc_list`.
-  --
-  -- **Note:** This function is defined by well-founded recursion.
-  unfoldable pub of_asc_list_aux₁ {ℓ} : {α : Type ℓ} (l : List α)
-      → ℕ
-      → Ordnode α × Subtype λ (l' : List α). List.length l' ≤ᵖ List.length l
-  of_asc_list_aux₁ l n = WellFounded.Nat.fix List.length of_asc_list_aux₁-step l n
-
-  abbrev pub of_asc_list_aux₂-step {ℓ} : {α : Type ℓ} (a : List α)
-      → ((y : List α) → InvImage ◌<ᵖ◌ List.length y a → Ordnode α → ℕ → Ordnode α)
-      → Ordnode α
-      → ℕ
-      → Ordnode α
-  of_asc_list_aux₂-step [] _ = λ t _. t
-  of_asc_list_aux₂-step (head ∷ xs) ih = λ l s.
-      ih (of_asc_list_aux₁ xs s).1.0 (Nat.lt-succ_of_le (of_asc_list_aux₁ xs s).1.1)
-        (link l head (of_asc_list_aux₁ xs s).0) (s <<< 1)
-
-  -- Auxiliary definition for `Ordnode.of_asc_list`.
-  unfoldable pub of_asc_list_aux₂ {ℓ} : {α : Type ℓ} → List α → Ordnode α → ℕ → Ordnode α
-  of_asc_list_aux₂ l a n = WellFounded.Nat.fix List.length of_asc_list_aux₂-step l a n
-
-  -- O(n). Build a set from a list which is already sorted. Performs no comparisons.
-  unfoldable pub of_asc_list {ℓ} : {α : Type ℓ} → List α → Ordnode α
-  of_asc_list l = elim l [ [] ↦ Ordnode.nil | x ∷ xs ↦ of_asc_list_aux₂ xs (singleton x) 1 ]
-
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ where
-    -- O(log n). Does the set (approximately) contain the element `x`? That is,
-    -- is there an element that is equivalent to `x` in the order?
-    --
-    -- ```
-    -- mem 1 {1, 2, 3} = true
-    -- mem 4 {1, 2, 3} = false
-    -- ```
-    --
-    -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-    --
-    -- ```
-    -- mem (1, 1) {(0, 1), (1, 2)} = true
-    -- mem (3, 1) {(0, 1), (1, 2)} = false
-    -- ```
-    unfoldable pub mem : (x : α) → Ordnode α → Bool
-    mem x Ordnode.nil = false
-    mem x (Ordnode.node _ l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ mem x l
-      | Ordering.eq ↦ true
-      | Ordering.gt ↦ mem x r
-    ]
-
-    -- O(log n). Retrieve an element in the set that is equivalent to `x` in the order,
-    -- if it exists.
-    --
-    -- ```
-    -- find 1 {1, 2, 3} = some 1
-    -- find 4 {1, 2, 3} = none
-    -- ```
-    --
-    -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-    --
-    -- ```
-    -- find (1, 1) {(0, 1), (1, 2)} = some (1, 2)
-    -- find (3, 1) {(0, 1), (1, 2)} = none
-    -- ```
-    unfoldable pub find : (x : α) → Ordnode α → Option α
-    find x Ordnode.nil = none
-    find x (Ordnode.node _ l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ find x l
-      | Ordering.eq ↦ some y
-      | Ordering.gt ↦ find x r
-    ]
-
-    instance abbrev pub has_membership : Membership α (Ordnode α)
-    has_membership = record { mem = λ t x. mem x t ≡ᵖ true }
-
-  instance abbrev pub mem-decidable {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ {dα : DecidableLe α} (x : α) (t : Ordnode α)
-      → let instance idα = dα in Decidable (x ∈ᵖ t)
-  mem-decidable {dα} x t =
-      let instance idα = dα in
-      record {
-        decide = decide (mem x t ≡ᵖ true) ⦃i = Bool.dec_eq (mem x t) true⦄;
-        reflects_decide' =
-            unfold ◌∈ᵖ◌ in let instance idα' = dα in (Bool.dec_eq (mem x t) true).reflects_decide';
-      }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ where
-    -- O(log n). Insert an element into the set, preserving balance and the BST property. If an
-    -- equivalent element is already in the set, the function `f` is used to generate the element to
-    -- insert (being passed the current value in the set).
-    unfoldable pub insert_with : (f : α → α) (x : α) → Ordnode α → Ordnode α
-    insert_with f x Ordnode.nil = singleton x
-    insert_with f x (Ordnode.node sz l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ balance_l (insert_with f x l) y r
-      | Ordering.eq ↦ Ordnode.node sz l (f y) r
-      | Ordering.gt ↦ balance_r l y (insert_with f x r)
-    ]
-
-    -- O(log n). Modify an element in the set with the given function, doing nothing if the key is
-    -- not found. Note that the element returned by `f` must be equivalent to `x`.
-    unfoldable pub adjust_with : (f : α → α) (x : α) → Ordnode α → Ordnode α
-    adjust_with f x Ordnode.nil = Ordnode.nil
-    adjust_with f x (Ordnode.node sz l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ Ordnode.node sz (adjust_with f x l) y r
-      | Ordering.eq ↦ Ordnode.node sz l (f y) r
-      | Ordering.gt ↦ Ordnode.node sz l y (adjust_with f x r)
-    ]
-
-    -- O(log n). Modify an element in the set with the given function,
-    -- doing nothing if the key is not found.
-    -- Note that the element returned by `f` must be equivalent to `x`.
-    --
-    -- ```
-    -- update_with f 0 {1, 2, 3} = {1, 2, 3}
-    -- update_with f 1 {1, 2, 3} = {2, 3}     if f 1 = none
-    --                                   = {a, 2, 3}  if f 1 = some a
-    -- ```
-    unfoldable pub update_with : (f : α → Option α) (x : α) → Ordnode α → Ordnode α
-    update_with f x Ordnode.nil = Ordnode.nil
-    update_with f x (Ordnode.node sz l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ balance_r (update_with f x l) y r
-      | Ordering.eq ↦ elim (f y) [ none ↦ glue l r | some a ↦ Ordnode.node sz l a r ]
-      | Ordering.gt ↦ balance_l l y (update_with f x r)
-    ]
-
-    -- O(log n). Modify an element in the set with the given function,
-    -- doing nothing if the key is not found.
-    -- Note that the element returned by `f` must be equivalent to `x`.
-    --
-    -- ```
-    -- alter f 0 {1, 2, 3} = {1, 2, 3}     if f none = none
-    --                     = {a, 1, 2, 3}  if f none = some a
-    -- alter f 1 {1, 2, 3} = {2, 3}     if f 1 = none
-    --                     = {a, 2, 3}  if f 1 = some a
-    -- ```
-    unfoldable pub alter : (f : Option α → Option α) (x : α) → Ordnode α → Ordnode α
-    alter f x Ordnode.nil = elim (f none) [ none ↦ Ordnode.nil | some val ↦ singleton val ]
-    alter f x (Ordnode.node sz l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ balance (alter f x l) y r
-      | Ordering.eq ↦ elim (f (some y)) [ none ↦ glue l r | some a ↦ Ordnode.node sz l a r ]
-      | Ordering.gt ↦ balance l y (alter f x r)
-    ]
-
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      ⦃totalα : Std.Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ ⦃dα : DecidableLe α⦄ where
     -- O(log n). Insert an element into the set, preserving balance and the BST property.
     -- If an equivalent element is already in the set, this replaces it.
-    --
-    -- ```
-    -- insert 1 {1, 2, 3} = {1, 2, 3}
-    -- insert 4 {1, 2, 3} = {1, 2, 3, 4}
-    -- ```
-    --
-    -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-    --
-    -- ```
-    -- insert (1, 1) {(0, 1), (1, 2)} = {(0, 1), (1, 1)}
-    -- insert (3, 1) {(0, 1), (1, 2)} = {(0, 1), (1, 2), (3, 1)}
-    -- ```
-    unfoldable pub insert : (x : α) → Ordnode α → Ordnode α
-    insert x Ordnode.nil = singleton x
-    insert x (Ordnode.node sz l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ balance_l (insert x l) y r
-      | Ordering.eq ↦ Ordnode.node sz l x r
-      | Ordering.gt ↦ balance_r l y (insert x r)
-    ]
+    unfoldable pub insert : (x : α) (s : Ordset α) → Ordset α
+    unfolding Ordset
+    insert x s = (Ordnode.insert x s.0, Ordnode.insert-valid x s.1)
 
-    instance abbrev pub has_insert : Insert α (Ordnode α)
+    instance abbrev pub has_insert : Insert α (Ordset α)
     has_insert = record { insert = insert }
 
     -- O(log n). Insert an element into the set, preserving balance and the BST property.
     -- If an equivalent element is already in the set, the set is returned as is.
-    --
-    -- ```
-    -- insert' 1 {1, 2, 3} = {1, 2, 3}
-    -- insert' 4 {1, 2, 3} = {1, 2, 3, 4}
-    -- ```
-    --
-    -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-    --
-    -- ```
-    -- insert' (1, 1) {(0, 1), (1, 2)} = {(0, 1), (1, 2)}
-    -- insert' (3, 1) {(0, 1), (1, 2)} = {(0, 1), (1, 2), (3, 1)}
-    -- ```
-    unfoldable pub insert' : (x : α) → Ordnode α → Ordnode α
-    insert' x Ordnode.nil = singleton x
-    insert' x (Ordnode.node size l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ balance_l (insert' x l) y r
-      | Ordering.eq ↦ Ordnode.node size l y r
-      | Ordering.gt ↦ balance_r l y (insert' x r)
-    ]
+    unfoldable pub insert' : (x : α) (s : Ordset α) → Ordset α
+    unfolding Ordset
+    insert' x s = (Ordnode.insert' x s.0, Ordnode.insert'-valid x s.1)
 
-pub from Ordnode.All use decidable as Ordnode-All-decidable
-pub from Ordnode.Any use decidable as Ordnode-Any-decidable
-pub from Ordnode.Emem use decidable as Ordnode-Emem-decidable
-pub from Ordnode.Amem use decidable as Ordnode-Amem-decidable
-pub from Ordnode.Equiv use decidable_rel as Ordnode-Equiv-decidable_rel
-pub from Ordnode use
-    has_membership as Ordnode-has_membership, mem-decidable as Ordnode-mem-decidable,
-    has_insert as Ordnode-has_insert
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    -- O(log n). Does the set contain the element `x`? That is,
+    -- is there an element that is equivalent to `x` in the order?
+    unfoldable pub mem : ⦃dα : DecidableLe α⦄ (x : α) (s : Ordset α) → Bool
+    unfolding Ordset
+    mem x s = decide (x ∈ᵖ s.0)
 
-pub mod Ordnode where
-  -- O(log n). Split the tree into those smaller than `x` and those greater than it.
-  -- If an element equivalent to `x` is in the set, it is discarded.
-  --
-  -- ```
-  -- Ordnode.split 2 {1, 2, 4} = ({1}, {4})
-  -- Ordnode.split 3 {1, 2, 4} = ({1, 2}, {4})
-  -- Ordnode.split 4 {1, 2, 4} = ({1, 2}, ∅)
-  -- ```
-  --
-  -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-  --
-  -- ```
-  -- Ordnode.split (1, 1) {(0, 1), (1, 2)} = ({(0, 1)}, ∅)
-  -- Ordnode.split (3, 1) {(0, 1), (1, 2)} = ({(0, 1), (1, 2)}, ∅)
-  -- ```
-  unfoldable pub split {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ (x : α) → Ordnode α → Ordnode α × Ordnode α
-  split x Ordnode.nil = (Ordnode.nil, Ordnode.nil)
-  split x (Ordnode.node _ l y r) = elim (cmp_le x y) [
-    | Ordering.lt ↦ ((split x l).0, Ordnode.link (split x l).1 y r)
-    | Ordering.eq ↦ (l, r)
-    | Ordering.gt ↦ (Ordnode.link l y (split x r).0, (split x r).1)
-  ]
+    -- O(log n). Retrieve an element in the set that is equivalent to `x` in the order,
+    -- if it exists.
+    unfoldable pub find : ⦃dα : DecidableLe α⦄ (x : α) (s : Ordset α) → Option α
+    unfolding Ordset
+    find x s = Ordnode.find x s.0
 
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ where
-    -- O(log n). Split the tree into those smaller than `x` and those greater than it,
-    -- plus an element equivalent to `x`, if it exists.
-    --
-    -- ```
-    -- split3 2 {1, 2, 4} = ({1}, some 2, {4})
-    -- split3 3 {1, 2, 4} = ({1, 2}, none, {4})
-    -- split3 4 {1, 2, 4} = ({1, 2}, some 4, ∅)
-    -- ```
-    --
-    -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-    --
-    -- ```
-    -- split3 (1, 1) {(0, 1), (1, 2)} = ({(0, 1)}, some (1, 2), ∅)
-    -- split3 (3, 1) {(0, 1), (1, 2)} = ({(0, 1), (1, 2)}, none, ∅)
-    -- ```
-    unfoldable pub split3 : (x : α) → Ordnode α → Ordnode α × (Option α × Ordnode α)
-    split3 x Ordnode.nil = (Ordnode.nil, (none, Ordnode.nil))
-    split3 x (Ordnode.node _ l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ ((split3 x l).0, ((split3 x l).1.0, link (split3 x l).1.1 y r))
-      | Ordering.eq ↦ (l, (some y, r))
-      | Ordering.gt ↦ (link l y (split3 x r).0, ((split3 x r).1.0, (split3 x r).1.1))
-    ]
+    instance abbrev pub has_membership : ⦃dα : DecidableLe α⦄ → Membership α (Ordset α)
+    has_membership = record { mem = λ s x. mem x s ≡ᵖ true }
+
+    instance abbrev pub mem-decidable :
+        {dα : DecidableLe α} (x : α) (s : Ordset α) → let instance idα = dα in Decidable (x ∈ᵖ s)
+    mem-decidable {dα} x s =
+        let instance idα = dα in
+        record {
+          decide = decide (mem x s ≡ᵖ true);
+          reflects_decide' =
+              unfold ◌∈ᵖ◌ in
+              let instance idα' = dα in (Bool.decidable_eq (mem x s) true).reflects_decide';
+        }
+
+    pub pos-size_of_mem : ⦃dα : DecidableLe α⦄ {x : α} {t : Ordset α} (h_mem : x ∈ t) → 0 < size t
+    unfolding Ordnode.Validᵖ mem size ◌∈ᵖ◌
+    pos-size_of_mem {t} h_mem =
+        Ordnode.pos-size_of_mem (dec {P = Ordnode.Valid' ⊥ₒ t.0 ⊤} t.1).sz' h_mem
 
     -- O(log n). Remove an element from the set equivalent to `x`. Does nothing if there
     -- is no such element.
-    --
-    -- ```
-    -- erase 1 {1, 2, 3} = {2, 3}
-    -- erase 4 {1, 2, 3} = {1, 2, 3}
-    -- ```
-    --
-    -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-    --
-    -- ```
-    -- erase (1, 1) {(0, 1), (1, 2)} = {(0, 1)}
-    -- erase (3, 1) {(0, 1), (1, 2)} = {(0, 1), (1, 2)}
-    -- ```
-    unfoldable pub erase : (x : α) → Ordnode α → Ordnode α
-    erase x Ordnode.nil = Ordnode.nil
-    erase x (Ordnode.node _ l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ balance_r (erase x l) y r
-      | Ordering.eq ↦ glue l r
-      | Ordering.gt ↦ balance_l l y (erase x r)
-    ]
+    unfoldable pub erase : ⦃dα : DecidableLe α⦄ (x : α) (s : Ordset α) → Ordset α
+    unfolding Ordset
+    erase x s = (Ordnode.erase x s.0, Ordnode.erase-valid x s.1)
 
-    -- Auxiliary definition for `Ordnode.find_lt`.
-    unfoldable pub find_lt_aux : (x : α) → Ordnode α → α → α
-    find_lt_aux x Ordnode.nil best = best
-    find_lt_aux x (Ordnode.node _ l y r) best =
-        if x ≤ᵖ y then find_lt_aux x l best else find_lt_aux x r y
+    -- Map a function across a tree, without changing the structure.
+    unfoldable pub map {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ (f : α → β) (f_strict_mono : StrictMono f)
+        (s : Ordset α)
+        → Ordset β
+    unfolding Ordset
+    map f f_strict_mono s = (Ordnode.map f s.0, Ordnode.map-valid f_strict_mono s.1)
 
-    -- O(log n). Get the largest element in the tree that is `< x`.
-    unfoldable pub find_lt : (x : α) → Ordnode α → Option α
-    find_lt x Ordnode.nil = none
-    find_lt x (Ordnode.node _ l y r) = if x ≤ᵖ y then find_lt x l else some (find_lt_aux x r y)
-
-    -- Auxiliary definition for `Ordnode.find_gt`.
-    unfoldable pub find_gt_aux : (x : α) → Ordnode α → α → α
-    find_gt_aux x Ordnode.nil best = best
-    find_gt_aux x (Ordnode.node _ l y r) best =
-        if y ≤ᵖ x then find_gt_aux x r best else find_gt_aux x l y
-
-    -- O(log n). Get the smallest element in the tree that is `> x`.
-    unfoldable pub find_gt : (x : α) → Ordnode α → Option α
-    find_gt x Ordnode.nil = none
-    find_gt x (Ordnode.node _ l y r) = if y ≤ᵖ x then find_gt x r else some (find_gt_aux x l y)
-
-    -- Auxiliary definition for `Ordnode.find_le`.
-    unfoldable pub find_le_aux : (x : α) → Ordnode α → α → α
-    find_le_aux x Ordnode.nil best = best
-    find_le_aux x (Ordnode.node _ l y r) best = elim (cmp_le x y) [
-      | Ordering.lt ↦ find_le_aux x l best
-      | Ordering.eq ↦ y
-      | Ordering.gt ↦ find_le_aux x r y
-    ]
-
-    -- O(log n). Get the largest element in the tree that is `≤ x`.
-    unfoldable pub find_le : (x : α) → Ordnode α → Option α
-    find_le x Ordnode.nil = none
-    find_le x (Ordnode.node _ l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ find_le x l
-      | Ordering.eq ↦ some y
-      | Ordering.gt ↦ some (find_le_aux x r y)
-    ]
-
-    -- Auxiliary definition for `Ordnode.find_ge`.
-    unfoldable pub find_ge_aux : (x : α) → Ordnode α → α → α
-    find_ge_aux x Ordnode.nil best = best
-    find_ge_aux x (Ordnode.node _ l y r) best = elim (cmp_le x y) [
-      | Ordering.lt ↦ find_ge_aux x l y
-      | Ordering.eq ↦ y
-      | Ordering.gt ↦ find_ge_aux x r best
-    ]
-
-    -- O(log n). Get the smallest element in the tree that is `≥ x`.
-    unfoldable pub find_ge : (x : α) → Ordnode α → Option α
-    find_ge x Ordnode.nil = none
-    find_ge x (Ordnode.node _ l y r) = elim (cmp_le x y) [
-      | Ordering.lt ↦ some (find_ge_aux x l y)
-      | Ordering.eq ↦ some y
-      | Ordering.gt ↦ find_ge x r
-    ]
-
-    -- Auxiliary definition for `Ordnode.find_index`.
-    unfoldable pub find_index_aux : (x : α) → Ordnode α → ℕ → Option ℕ
-    find_index_aux x Ordnode.nil _ = none
-    find_index_aux x (Ordnode.node _ l y r) i = elim (cmp_le x y) [
-      | Ordering.lt ↦ find_index_aux x l i
-      | Ordering.eq ↦ some (i + size l)
-      | Ordering.gt ↦ find_index_aux x r (i + size l + 1)
-    ]
-
-    -- O(log n). Get the index, counting from the left, of an element equivalent to `x` if it
-    -- exists.
-    unfoldable pub find_index : (x : α) (t : Ordnode α) → Option ℕ
-    find_index x t = find_index_aux x t 0
-
-    -- Auxiliary definition for `Ordnode.is_subset`.
-    unfoldable pub is_subset_aux : Ordnode α → Ordnode α → Bool
-    is_subset_aux Ordnode.nil _ = true
-    is_subset_aux (Ordnode.node _ _ _ _) Ordnode.nil = false
-    is_subset_aux (Ordnode.node _ l x r) (Ordnode.node size l' x' r') =
-        Option.is_some (split3 x (Ordnode.node size l' x' r')).1.0
-        && is_subset_aux l (split3 x (Ordnode.node size l' x' r')).0
-        && is_subset_aux r (split3 x (Ordnode.node size l' x' r')).1.1
-
-    -- O(m + n). Is every element of `t₁` equivalent to some element of `t₂`?
-    --
-    -- ```
-    -- is_subset {1, 4} {1, 2, 4} = true
-    -- is_subset {1, 3} {1, 2, 4} = false
-    -- ```
-    unfoldable pub is_subset : (t₁ t₂ : Ordnode α) → Bool
-    is_subset t₁ t₂ = decide (size t₁ ≤ᵖ size t₂) && is_subset_aux t₁ t₂
-
-    -- O(m + n). Is every element of `t₁` not equivalent to any element of `t₂`?
-    --
-    -- ```
-    -- disjoint {1, 3} {2, 4} = true
-    -- disjoint {1, 2} {2, 4} = false
-    -- ```
-    unfoldable pub disjoint : Ordnode α → Ordnode α → Bool
-    disjoint Ordnode.nil _ = true
-    disjoint (Ordnode.node _ _ _ _) Ordnode.nil = true
-    disjoint (Ordnode.node _ l x r) (Ordnode.node size l' x' r') =
-        Option.is_none (split3 x (Ordnode.node size l' x' r')).1.0
-        && disjoint l (split3 x (Ordnode.node size l' x' r')).0
-        && disjoint r (split3 x (Ordnode.node size l' x' r')).1.1
-
-    -- O(m * log(|m ∪ n| + 1)), m ≤ n. The union of two sets, preferring members of
-    --   `t₁` over those of `t₂` when equivalent elements are encountered.
-    --
-    -- ```
-    -- union {1, 2} {2, 3} = {1, 2, 3}
-    -- union {1, 3} {2} = {1, 2, 3}
-    -- ```
-    --
-    -- Using a preorder on `ℕ × ℕ` that only compares the first coordinate:
-    --
-    -- ```
-    -- union {(1, 1)} {(0, 1), (1, 2)} = {(0, 1), (1, 1)}
-    -- ```
-    unfoldable pub union : Ordnode α → Ordnode α → Ordnode α
-    union Ordnode.nil Ordnode.nil = Ordnode.nil
-    union Ordnode.nil (Ordnode.node size l x x') = Ordnode.node size l x x'
-    union (Ordnode.node size l x x') Ordnode.nil = Ordnode.node size l x x'
-    union (Ordnode.node size l x x') (Ordnode.node s₂ l' x₂ r) =
-        if s₂ ≡ᵖ 1 then insert' x₂ (Ordnode.node size l x x')
-        else if size ≡ᵖ 1 then Root.insert x (Ordnode.node s₂ l' x₂ r)
-        else link (union l (split x (Ordnode.node s₂ l' x₂ r)).0) x
-            (union x' (split x (Ordnode.node s₂ l' x₂ r)).1)
-
-    -- O(m * log(|m ∪ n| + 1)), m ≤ n. Difference of two sets.
-    --
-    -- ```
-    -- diff {1, 2} {2, 3} = {1}
-    -- diff {1, 2, 3} {2} = {1, 3}
-    -- ```
-    unfoldable pub diff : Ordnode α → Ordnode α → Ordnode α
-    diff a' Ordnode.nil = a'
-    diff a' (Ordnode.node size l₂ x r₂) =
-        cond (empty a') (Ordnode.node size l₂ x r₂)
-          let l₁₂ : Ordnode α = diff (split x a').0 l₂ in
-            let r₁₂ : Ordnode α = diff (split x a').1 r₂ in
-            if Ordnode.size l₁₂ + Ordnode.size r₁₂ ≡ᵖ Ordnode.size a' then a' else merge l₁₂ r₁₂
-
-    -- O(m * log(|m ∪ n| + 1)), m ≤ n. Intersection of two sets, preferring members of
-    -- `t₁` over those of `t₂` when equivalent elements are encountered.
-    --
-    -- ```
-    -- inter {1, 2} {2, 3} = {2}
-    -- inter {1, 3} {2} = ∅
-    -- ```
-    unfoldable pub inter : Ordnode α → Ordnode α → Ordnode α
-    inter Ordnode.nil _ = Ordnode.nil
-    inter (Ordnode.node size l₁ x r₁) t₂ =
-        cond (empty t₂) (Ordnode.node size l₁ x r₁)
-          let l₁₂ : Ordnode α = inter l₁ (split3 x t₂).0 in
-            let r₁₂ : Ordnode α = inter r₁ (split3 x t₂).1.1 in
-            cond (Option.is_some (split3 x t₂).1.0) (link l₁₂ x r₁₂) (merge l₁₂ r₁₂)
-
-    -- O(n * log n). Build a set from a list, preferring elements that appear earlier in the list in
-    -- the case of equivalent elements.
-    unfoldable pub of_list : (l : List α) → Ordnode α
-    of_list l = List.foldr Root.insert Ordnode.nil l
-
-  -- O(n * log n). Adaptively chooses between the linear and log-linear algorithm depending on
-  -- whether the input list is already sorted.
-  unfoldable pub of_list' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ → List α → Ordnode α
-  of_list' l = elim l [
-    | [] ↦ Ordnode.nil
-    | head ∷ tail ↦
-        if List.IsChainᵖ (λ a b. ¬ᵖ b ≤ᵖ a) (head ∷ tail)
-        then of_asc_list (head ∷ tail)
-        else of_list (head ∷ tail)
-  ]
-
-  -- O(n * log n). Map a function on a set. Unlike `map` this has no requirements on `f`, and the
-  -- resulting set may be smaller than the input if `f` is noninjective. Equivalent elements are
-  -- selected with a preference for smaller source elements.
-  unfoldable pub image {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (t : Ordnode α)
-      → Ordnode β
-  image f t = of_list (List.map f (to_list t))
-
-  pub mod Bounded where
-    mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : Ordnode α₁ → WithBot α₁ → WithTop α₁ → Type κ} where
-      unfoldable abbrev pub cases-cast_top_of_coe :
-          {a : WithTop α₁} {b : α₁} (x : α₂ Ordnode.nil (⇑ (some b)) (⇑ (⇓ a)))
-          → α₂ Ordnode.nil (⇑ (some b)) a
-      unfolding WithTop
-      cases-cast_top_of_coe x = x
-
-      unfoldable abbrev pub cases-cast_top_to_coe :
-          {a : WithTop α₁} {b : α₁} (x : α₂ Ordnode.nil (⇑ (some b)) a)
-          → α₂ Ordnode.nil (⇑ (some b)) (⇑ (⇓ a))
-      unfolding WithTop
-      cases-cast_top_to_coe x = x
-
-      unfoldable abbrev pub cases-cast_bot_to_coe :
-          {a : WithBot α₁} {b : WithTop α₁} (x : α₂ Ordnode.nil a b) → α₂ Ordnode.nil (⇑ (⇓ a)) b
-      unfolding WithBot
-      cases-cast_bot_to_coe x = x
-
-      unfoldable abbrev pub cases-cast_bot_of_coe :
-          {a : WithBot α₁} {b : WithTop α₁} (x : α₂ Ordnode.nil (⇑ (⇓ a)) b) → α₂ Ordnode.nil a b
-      unfolding WithBot
-      cases-cast_bot_of_coe x = x
-
--- ── rulesets
-pub ruleset simps = (Ordnode.size-nil, Ordnode.size-node, Ordnode.to_binary_tree-to_ord_node,
-    Ordnode.size-to_ord_node)
+pub from Ordset use wrap-cast as Ordset-wrap-cast, unwrap-cast as Ordset-unwrap-cast
+unfoldable pub from Ordset use coded as Ordset-coded
+pub from Ordset use
+    has_empty_collection as Ordset-has_empty_collection, inhabited as Ordset-inhabited,
+    has_singleton as Ordset-has_singleton, has_insert as Ordset-has_insert,
+    has_membership as Ordset-has_membership, mem-decidable as Ordset-mem-decidable
+pub from Ordset.Empty use decidable_pred as Ordset-Empty-decidable_pred

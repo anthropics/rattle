@@ -1,16 +1,19 @@
--- expect: reject [NotStructural] keep
+-- expect: reject [ScrutineeInCase] f
+-- message: inside this case of `elim x [ … ]`, `x` is `suc k`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The name alone is read as the recursive call that leaves out every argument (matches §11.1), and the clause as written decides its `{n}` as `suc n`, the
--- clause's own: the call does not descend. (The explicit argument is one that the clauses do not introduce.)
+-- The function recurses on its second argument. Its first is a pair that the pattern takes apart, so the induction hypothesis takes the pair's components as parameters: what the call
+-- has there is read off the call's pair and put in the term. Naming `x` there is a use of it (docs/elaborator/s4 §4.10). If this were admitted, `f (2 , 0) 1`
+-- would be 6, and with `suc k` written it is 5.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec : ℕ → Type 0 where
-  nil : Vec zero
-  cons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
+infixl 20 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc n + m = suc (n + m)
 
-abbrev keep : {n : ℕ} → Vec n → Vec n
-keep {n = zero} = λ v. v
-keep {n = suc n} = keep
+abbrev f : ℕ × ℕ → ℕ → ℕ
+f (x , y) zero = x
+f (x , y) (suc m) = elim x [ zero ↦ y | suc (k → hk) ↦ suc (hk + f (x , y) m) ]

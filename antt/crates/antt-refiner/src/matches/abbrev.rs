@@ -1,875 +1,788 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Patterns that a definition heads: written out as what its call computes to, and held to be that call (s4 §4.10).
+//! The second reading of a body (s6 §6.8): in the context of the clause's statement (clauses.rs), or else where its leaf read it, and
+//! then it must meet the first. Calls, `where` functions and subjects are read here; tactics' terms, inner forms and constants are the
+//! first's.
 
-use super::drive::{Left as Left_, Text};
-use super::stated::{Left, Wanted};
-use super::{Judge, K, V};
-use crate::wait::{Ends, Late, Mark, Role, Site};
-use crate::{Called, Cx, El, Out, Res};
-use antt_matches::sem::*;
-use antt_matches::text::{ClauseId, Labels, Named, Pat};
-use antt_matches::why::Why;
-use antt_tree::finding::parts::NoPattern;
-use antt_tree::finding::{BlankOrigin, DependsOnUnadmitted, LevelOrigin, Matter, Scope, Thing};
-use antt_tree::rows::{Block, Kernel};
-use antt_tree::syntax::{self, ArgPat, List, PatHead, PatId};
-use antt_tree::{Finding, Item, Place as At};
-use antt_values::cube::FIELDS;
-use antt_values::hash::Map;
-use antt_values::{BlankId, ConId, DefId, Lenv, Name, Node, Ren, Tm, Val, View};
-use std::cmp::Reverse;
+use super::clauses::Whose;
+use super::drive::Written as Clause;
+use super::pats::pat_var;
+use crate::drive::at_a_limit;
+use crate::text::UNFOLD;
+use crate::unify::Compared;
+use crate::wait::{Ends, Late, Mark, On, Role, Site, Speaks, Until};
+use crate::{Cx, El, Goal, Named, Out, Res};
+use antt_tree::finding::{Kind, NotYetSupported, Thing};
+use antt_tree::syntax::{DeclId, DeclKind, Tm as Written, TmId};
+use antt_tree::{Finding, Place};
+use antt_values::data::spine;
+use antt_values::hash::{Map, Set};
+use antt_values::{Entry, Machine, Node, Open, Tag, Tm, Val, View};
 use std::rc::Rc;
 
-/// A goal of more parts stays as it is.
-const GOAL_PARTS: usize = 4096;
+/// The work for which the values of `let`s are written out to be compared.
+const SMALL: u64 = 1 << 14;
 
-/// What the call comes to.
-pub enum Shape {
-    /// with its explicit fields, each by its position
-    Con(ConId, Vec<(usize, Shape)>),
-    Tuple(Vec<Shape>),
-    /// the explicit argument of this number, and whether it has stood before
-    Arg(usize, bool),
+/// A numeral that no text writes, since its last digit is zero.
+fn a_name(m: &mut Machine, kind: u32, number: u32) -> Tm {
+    m.out().mk(Node::Big(&[number, kind, u32::MAX, 0]))
 }
 
-/// Frees by a loop, since a call may come to a value of any depth.
-impl Drop for Shape {
-    fn drop(&mut self) {
-        let parts = |it: &mut Shape, todo: &mut Vec<Shape>| match it {
-            Shape::Con(_, parts) => todo.extend(parts.drain(..).map(|it| it.1)),
-            Shape::Tuple(parts) => todo.append(parts),
-            Shape::Arg(..) => {}
-        };
-        let mut todo = Vec::new();
-        parts(self, &mut todo);
-        while let Some(mut it) = todo.pop() {
-            parts(&mut it, &mut todo);
-        }
+#[derive(Clone, Copy)]
+enum Text {
+    Body(Whose),
+    /// a form outside all clauses, at its goal: its subject and motives are read again
+    Form(TmId, Val),
+}
+
+pub struct First {
+    number: usize,
+    text: Text,
+    leaf: u32,
+    cx: Cx,
+    at: Place,
+    body: Tm,
+}
+
+#[derive(Default)]
+pub struct State {
+    first: Vec<First>,
+    made: usize,
+    /// the leaves whose bodies have been read in their statements' contexts
+    pub apart: Set<u32>,
+    /// by leaf: the leaf around it; where the body was read, and against what
+    read_in: Vec<(u32, Option<(Cx, Goal)>)>,
+    /// what a call, a form or a constant became at a leaf
+    became: Map<(u32, TmId), Vec<(Cx, Tm, Val)>>,
+    /// the calls in types that were made beside what may differ
+    choose: Set<TmId>,
+    /// what a tactic has made of such a call, without the texts that are checked in place
+    made_of: Map<TmId, Vec<(Cx, Tm)>>,
+    /// those texts
+    rests: Map<TmId, Vec<TmId>>,
+    /// the forms whose subjects and motives have been read again, with their first terms
+    met: Set<(TmId, Tm)>,
+    /// whether the type of a group served its later names, if it did not at first
+    groups: Map<(u32, TmId), Vec<(Cx, bool)>>,
+    /// `where` functions as their clauses were checked: context, term, type
+    lifted: Map<(u32, DeclId), Vec<(Cx, [Tm; 2])>>,
+    /// what `became`, `made_of`, `groups` and `lifted` have been given, in order
+    kept: Vec<(usize, Kept)>,
+}
+
+#[derive(Clone, Copy)]
+enum Kept {
+    Became((u32, TmId)),
+    Group((u32, TmId)),
+    MadeOf(TmId),
+    Lifted((u32, DeclId)),
+}
+
+impl State {
+    pub fn mark(&self) -> usize {
+        self.made
     }
-}
 
-pub struct Spelled {
-    pub shape: Shape,
-    pub takes: usize,
-    /// the places of these arguments among all
-    places: Vec<usize>,
-    pub numbered: super::stated::Numbered,
-    ends_in: Val,
-}
+    pub fn is_empty(&self) -> bool {
+        self.first.is_empty()
+    }
 
-fn no(item: Item, why: NoPattern, at: At) -> Finding {
-    none(Thing::Item(item), why, at)
-}
-
-fn none(definition: Thing, why: NoPattern, at: At) -> Finding {
-    Scope::DefinitionIsNoPattern { definition, why }.at(at)
-}
-
-/// A definition at its levels, with the parameters of the blocks that it shares with the place.
-struct Head {
-    it: (Thing, At),
-    d: (DefId, Lenv),
-    shared: Vec<Val>,
-    /// at these
-    ty: Val,
-    /// which places of its telescope a pattern writes
-    written: Vec<bool>,
-    /// the places that only the types may tell: a `use` line may give them
-    of_the_line: usize,
-}
-
-impl Shape {
-    /// An argument stands in it a second time.
-    fn repeats(&self) -> bool {
-        let mut todo = vec![self];
-        while let Some(it) = todo.pop() {
+    pub fn back_to(&mut self, mark: usize) {
+        while self.first.pop_if(|it| it.number >= mark).is_some() {}
+        while let Some((_, it)) = self.kept.pop_if(|it| it.0 >= mark) {
             match it {
-                Shape::Con(_, parts) => todo.extend(parts.iter().map(|it| &it.1)),
-                Shape::Tuple(parts) => todo.extend(parts),
-                Shape::Arg(_, true) => return true,
-                Shape::Arg(..) => {}
+                Kept::Became(key) => _ = self.became.get_mut(&key).map(Vec::pop),
+                Kept::Group(key) => _ = self.groups.get_mut(&key).map(Vec::pop),
+                Kept::MadeOf(key) => _ = self.made_of.get_mut(&key).map(Vec::pop),
+                Kept::Lifted(key) => _ = self.lifted.get_mut(&key).map(Vec::pop),
             }
         }
-        false
     }
 
-    /// The first place of argument `k` is a component.
-    fn has_in_a_tuple(&self, k: usize) -> bool {
-        let mut todo = vec![self];
-        while let Some(it) = todo.pop() {
-            match it {
-                Shape::Con(_, parts) => todo.extend(parts.iter().map(|it| &it.1)),
-                Shape::Tuple(parts)
-                    if parts
-                        .iter()
-                        .any(|it| matches!(*it, Shape::Arg(j, false) if j == k)) =>
-                {
-                    return true;
-                }
-                Shape::Tuple(parts) => todo.extend(parts),
-                Shape::Arg(..) => {}
-            }
-        }
-        false
+    fn keeps(&mut self, it: Kept) {
+        self.kept.push((self.made, it));
+        self.made += 1;
     }
 
-    pub fn pattern(&self, el: &mut El, args: &[Pat<K>], at: At) -> Pat<K> {
-        el.m.deeper();
-        el.m.holds_beside(2 * size_of::<Pat<K>>());
-        match self {
-            Shape::Con(c, parts) => {
-                let names = &el.m.con_of(*c).2.names;
-                let instances = Vec::from_iter(
-                    (0..names.len()).filter(|&k| el.hidden_field(*c, k) == Some(true)),
-                );
-                let each = |k: usize| Named {
-                    positions: vec![Some(k)],
-                    name_at: at,
-                    pat: Pat::Variable {
-                        name: el.unwritten(names[k]),
-                        at,
-                    },
-                    after: 0,
-                    passed_over: true,
-                };
-                Pat::Con {
-                    cons: vec![*c],
-                    named: instances.into_iter().map(each).collect(),
-                    explicit: parts.iter().map(|it| it.1.pattern(el, args, at)).collect(),
-                    at,
-                }
-            }
-            Shape::Tuple(parts) => {
-                let parts = parts.iter().map(|it| it.pattern(el, args, at)).collect();
-                Pat::Tuple {
-                    parts,
-                    labels: Labels::places(),
-                    at,
-                }
-            }
-            Shape::Arg(k, false) => args[*k].clone(),
-            Shape::Arg(_, true) => Pat::Blank {
-                at,
-                determined: true,
-            },
-        }
+    fn note(&mut self, text: Text, (leaf, cx): (u32, Cx), at: Place, body: Tm) {
+        let number = self.made;
+        self.first.push(First {
+            number,
+            text,
+            leaf,
+            cx,
+            at,
+            body,
+        });
+        self.made += 1;
     }
 }
 
 impl El<'_, '_> {
-    fn defined(&mut self, item: Item, at: At) -> Res<DefId> {
-        match self.looks.row(item).kernel {
-            Kernel::Def(d) | Kernel::Sealed(d) if !self.looks.stands_by_its_signature(d) => {
-                Ok(self.m.def_id(d))
-            }
-            _ => Err(DependsOnUnadmitted::NotAdmitted {
-                item: Thing::Item(item),
-            }
-            .at(at)),
-        }
+    pub fn a_new_leaf(&mut self, cx: Cx) -> Cx {
+        let around = self.ambient(cx).leaf;
+        (self.matches.again.read_in).push((around, None));
+        let leaf = self.matches.again.read_in.len() as u32;
+        self.with_ambient(cx, |it| it.leaf = leaf)
     }
 
-    /// What the definition's call at variables computes to under the group's line.
-    pub fn spelled_out(&mut self, item: Item, at: At) -> Res<Rc<Spelled>> {
-        if let Some(known) = self.matches.spelled.get(&item) {
-            return Ok(known.clone());
-        }
-        let (cx, line) = (self.empty_cx(), self.decls.line.clone());
-        let cx = self.unfolding(cx, &line);
-        let (d, row) = (self.defined(item, at)?, self.looks.row(item));
-        let written =
-            |(k, place): (usize, &Option<_>)| place.is_none() && k >= row.block_params() as usize;
-        let places = Vec::from_iter(row.telescope.iter().enumerate().map(written));
-        let made = self
-            .spelling(cx, d, &places)
-            .map_err(|why| no(item, why, at))?;
-        let made = Rc::new(made);
-        self.matches.spelled.insert(item, made.clone());
-        Ok(made)
+    pub fn reads_the_body(&mut self, cx: Cx, goal: Goal) {
+        let leaf = self.ambient(cx).leaf;
+        self.matches.again.read_in[leaf as usize - 1].1 = Some((cx, goal));
     }
 
-    /// `places`: which of them a pattern writes.
-    pub fn spelling(&mut self, cx: Cx, d: DefId, places: &[bool]) -> Result<Spelled, NoPattern> {
-        let (zero, levels) = (self.m.level_nat(0), self.m.levels_of(d));
-        let lv = Lenv::new(self.m.levels(&vec![zero; levels as usize]), cx.k.held());
-        let (mut ty, mut inner) = (self.m.def_type(d, lv), cx);
-        let (mut args, mut explicit) = (Vec::new(), Vec::new());
-        let mut body = self.m.body_text(d, cx.k.held());
-        for &written in places {
-            ty = self.m.former(ty);
-            let dom = self.m.pi_dom(ty);
-            if matches!(self.m.view(dom), View::ProofSort(_)) {
-                break;
-            }
-            // (by the name that the clause gives it)
-            let mut name = self.m.terms.binder(self.m.text_in(ty));
-            if let Some((t, Node::Lam(_, rest))) = body.take().map(|t| (t, self.m.node(t))) {
-                (name, body) = (self.m.terms.binder(t), Some(rest));
-            }
-            let x;
-            (inner, x) = self.bind(inner, Called::Hint(name), dom);
-            explicit.extend(written.then_some((x, false)));
-            args.push(x);
-            ty = self.m.pi_cod(ty, x);
-        }
-        let call = self.m.call_value(d, lv, &args);
-        let shape = self.shape_of(inner, call, &mut explicit, true)?;
-        if let Some(k) = explicit.iter().position(|it| !it.1) {
-            return Err(NoPattern::Leaves {
-                argument: k as u32 + 1,
-            });
-        }
-        Ok(Spelled {
-            shape,
-            takes: explicit.len(),
-            places: (0..args.len()).filter(|&k| places[k]).collect(),
-            numbered: Default::default(),
-            ends_in: ty,
-        })
+    pub fn where_it_was_read(&self, leaf: Cx) -> Option<(Cx, Goal)> {
+        self.matches.again.read_in[self.ambient(leaf).leaf as usize - 1].1
     }
 
-    /// Where an argument stands again, what the pattern matches at the definition's own type is its call. Where an index equation is
-    /// stuck here, that is left to each use.
-    pub fn repeats_are_forced(
-        &mut self,
-        mut cx: Cx,
-        it: (Thing, At),
-        (d, spelled): (DefId, Spelled),
-        (written, shared): (Vec<bool>, usize),
-    ) -> Res {
-        if !spelled.shape.repeats() {
-            return Ok(());
-        }
-        let levels = (0..self.m.levels_of(d)).map(|k| self.m.level_param(k));
-        let levels = Vec::from_iter(levels);
-        let lv = Lenv::new(self.m.levels(&levels), cx.k.held());
-        let (mut ty, mut args, mark) = (self.m.def_type(d, lv), Vec::new(), self.mark());
-        for _ in 0..shared {
-            let (pi, x);
-            pi = self.m.former(ty);
-            let dom = self.m.pi_dom(pi);
-            (cx, x) = self.bind(
-                cx,
-                Called::Hint(self.m.terms.binder(self.m.text_in(pi))),
-                dom,
-            );
-            args.push(x);
-            ty = self.m.pi_cod(pi, x);
-        }
-        let mut wanted = vec![Wanted::Nothing; written.len() - shared];
-        wanted.push(Wanted::Marked(0));
-        let spelled = Rc::new(spelled);
-        self.matches.marked = Some(spelled.clone());
-        let left = Left::new(cx, &Vec::new()).state(self, ty, &wanted, false);
-        self.matches.marked = None;
-        let Ok(left) = left else {
-            return Ok(());
-        };
-        let (v, of) = *left.columns.last().expect("what is matched");
-        let mut given = vec![[Val::NONE; 2]; spelled.takes];
-        if !self.shows(&spelled.shape, v, of, &mut given) {
-            return Ok(());
-        }
-        let head = Head {
-            it,
-            d: (d, lv),
-            shared: args,
-            ty,
-            written,
-            of_the_line: 0,
-        };
-        let held = self.call_is(left.cx, head, [v, of], &given, mark);
-        held.map(drop).map_err(|no| match no.matter {
-            Matter::Scope(Scope::DefinitionIsNoPattern {
-                why: NoPattern::MatchesMore { matched },
-                ..
-            }) => none(it.0, NoPattern::Twice { matched }, it.1),
-            _ => no,
-        })
-    }
-
-    fn shape_of(
-        &mut self,
-        cx: Cx,
-        v: Val,
-        args: &mut [(Val, bool)],
-        head: bool,
-    ) -> Result<Shape, NoPattern> {
-        self.m.deeper();
-        // (a value that is shared is written out)
-        self.m.meter.walk(4);
-        self.m.holds_beside(size_of::<(usize, Shape)>());
-        let v = self.m.force(v);
-        match self.m.view(v) {
-            _ if self.m.is_native(v) => Err(NoPattern::StopsAtALiteral {
-                at: self.show(cx, v),
-            }),
-            View::Con(c, fields) => {
-                let explicit = Vec::from_iter(
-                    (0..fields.len()).filter(|&k| self.hidden_field(c, k).is_none()),
-                );
-                let mut parts = Vec::with_capacity(explicit.len());
-                for k in explicit {
-                    parts.push((k, self.shape_of(cx, fields.get(k), args, false)?));
-                }
-                Ok(Shape::Con(c, parts))
-            }
-            View::Rec(labels, fields)
-                if fields.len() != 1 && labels == self.positions(fields.len()) =>
-            {
-                let each = |part| self.shape_of(cx, part, args, false);
-                Ok(Shape::Tuple(
-                    fields.iter().map(each).collect::<Result<_, _>>()?,
-                ))
-            }
-            _ if let Some(k) = args.iter().position(|it| it.0 == v).filter(|_| !head) => {
-                Ok(Shape::Arg(k, std::mem::replace(&mut args[k].1, true)))
-            }
-            _ => Err(NoPattern::Stops {
-                at: self.show(cx, v),
-            }),
-        }
-    }
-
-    /// `spelled_out` of the definition that heads this pattern, which is to give it its explicit arguments.
-    pub fn spelled_for(&mut self, p: PatId, item: Item, args: List<ArgPat>) -> Res<Rc<Spelled>> {
-        let at = self.tree.pat_at(p);
-        let (it, explicit) = (self.spelled_out(item, at)?, |it| {
-            matches!(it, &ArgPat::Explicit(_))
-        });
-        let (arguments, tree) = (it.takes as u32, self.tree);
-        let hypothesis = |(k, arg): (usize, &ArgPat)| matches!(*arg, ArgPat::Explicit(p) if matches!(tree[p], syntax::Pat::Hyp(..)) && it.shape.has_in_a_tuple(k));
-        match args.len() == it.takes
-            && tree[args].iter().all(explicit)
-            && !tree[args].iter().enumerate().any(hypothesis)
+    /// `body`: as it goes into the term.
+    pub fn note_the_reading(&mut self, cx: Cx, clause: Clause, body: Tm) {
+        let (leaf, at) = (self.ambient(cx).leaf, clause.at);
+        if let Some(whose) = clause
+            .whose
+            .filter(|_| !self.sketch && !self.reads_blanks(cx))
         {
-            true => Ok(it),
-            false => Err(no(item, NoPattern::Takes { arguments }, at)),
+            self.matches
+                .again
+                .note(Text::Body(whose), (leaf, cx), at, body);
         }
     }
 
-    /// Before the group is read.
-    pub fn write_out_the_patterns(&mut self) -> Res {
-        let (tree, mut all) = (self.tree, Vec::new());
-        for p in (0..tree.pats()).rev().map(PatId::new) {
-            if let syntax::Pat::Con(PatHead::Def(g), args) = tree[p] {
-                let it = self.spelled_for(p, g, args)?;
-                let row = self.looks.row(g);
-                let plain = row.level_names.is_empty()
-                    && matches!(row.kernel, Kernel::Def(_))
-                    && !row.telescope.iter().flatten().any(|it| it.instance)
-                    && self.shows_its_parameters(g, tree.pat_at(p))?;
-                all.extend(plain.then_some((g, tree.pat_at(p), it)));
+    pub fn became_at_a_leaf(&mut self, cx: Cx, e: TmId, tm: Tm, ty: Val) {
+        let (here, state) = (self.ambient(cx), &mut self.matches.again);
+        // (a signature stands also beside a body with holes)
+        let unchecked = self.sketch && !here.declared_type;
+        if let (leaf, false) = (here.leaf, unchecked || here.second) {
+            state
+                .became
+                .entry((leaf, e))
+                .or_default()
+                .push((cx, tm, ty));
+            state.keeps(Kept::Became((leaf, e)));
+            let in_a_body = leaf > 0 && state.read_in[leaf as usize - 1].1.is_some();
+            if !in_a_body
+                && !self.sketch
+                && matches!(
+                    self.tree[e],
+                    Written::Elim {
+                        subject: Some(_),
+                        ..
+                    }
+                )
+            {
+                state.note(Text::Form(e, ty), (leaf, cx), self.tree.at(e), tm);
             }
         }
-        let size = |it: &Spelled| Reverse(super::stated::size(&it.shape));
-        all.sort_by_key(|it| (size(&it.2), &self.looks.row(it.0).name));
-        all.dedup_by_key(|it| it.0);
-        self.matches.named = all.into();
+    }
+
+    /// A call in a type gives one term, by the names of the text, each time it is read, unless each reading went by a
+    /// closed goal alone (s4 §4.13).
+    pub fn calls_in_types_agree(&mut self) -> Res {
+        let (tree, state) = (self.tree, &mut self.matches.again);
+        let mut work = state.choose.sorted();
+        while let Some(e) = work.pop() {
+            for &rest in state.rests.get(&e).into_iter().flatten() {
+                tree.walk(rest, |t| {
+                    let call = matches!(tree[t], Written::Call(_));
+                    work.extend((call && state.choose.insert(t)).then_some(t));
+                    !call
+                });
+            }
+        }
+        let (chosen, mut whole) = (
+            std::mem::take(&mut state.choose),
+            Map::<_, Vec<_>>::default(),
+        );
+        for (&(_, e), all) in state
+            .became
+            .sorted()
+            .into_iter()
+            .filter(|_| !chosen.is_empty())
+        {
+            (whole.entry(e).or_default()).extend(all.iter().map(|it| (it.0, it.1)));
+        }
+        for e in chosen.sorted() {
+            let made = self.matches.again.made_of.get(&e).or(whole.get(&e));
+            let Some(all) = made.filter(|it| it.len() > 1).cloned() else {
+                continue;
+            };
+            let lists = all.iter().map(|it| it.0.k.env.list);
+            let shared = lists.reduce(|a, b| self.m.common(a, b));
+            let shared = shared.map_or(0, |it| self.m.count(it));
+            let differ = (0..3).all(|how| {
+                let all = Vec::from_iter(all.iter().map(|&it| self.by_names(it, shared, how)));
+                all.windows(2).any(|it| it[0].is_none() || it[0] != it[1])
+            });
+            if let (Written::Call(call), true) = (self.tree[e], differ && self.calls_a_tactic(e)) {
+                let tactic = Thing::Item(self.tree[call].tactic);
+                return Err(
+                    NotYetSupported::CallInATypeGivesTwoTerms { tactic }.at(self.tree.at(e))
+                );
+            }
+        }
         Ok(())
     }
 
-    /// The type in which the definition ends, as it is written, names each parameter of its blocks.
-    fn shows_its_parameters(&mut self, g: Item, at: At) -> Res<bool> {
-        let (d, row, mut under) = (self.defined(g, at)?, self.looks.row(g), 0);
-        let mut ty = self.m.type_text(d);
-        while let (true, Node::Pi(_, rest)) = (under < row.telescope.len() as u32, self.m.node(ty))
-        {
-            (ty, under) = (rest, under + 1);
+    /// The term with a number for each variable that all readings give it: as it stands (0), with the values of `let`s for their names
+    /// (1), or with names for such values (2).
+    fn by_names(&mut self, (cx, tm): (Cx, Tm), shared: u32, how: u8) -> Option<Tm> {
+        let names = Vec::from_iter(self.names_of(cx).map(|it| (it.0, it.1.entry(self.m.terms))));
+        let read = (self.ambient(cx).leaf as usize).checked_sub(1);
+        let read = read.and_then(|k| self.matches.again.read_in[k].1);
+        let (body, vars) = (read.map_or(0, |it| it.0.depth()), self.tree.vars() as u32);
+        let name = |l| match names.iter().find(|it| it.1 == Some(l)) {
+            _ if l < shared => Some(l),
+            Some(&(Some(x), _)) => Some(shared + pat_var(x).0),
+            _ => Some(shared + vars + l.checked_sub(body)?),
+        };
+        let (tm, terms) = (self.m.zonk(cx.k, tm), self.m.terms);
+        let functions = Vec::from_iter(self.functions_around(cx).iter().map(|it| it.1));
+        let tm = self.one_side(tm, cx.depth(), &functions, true);
+        // (a `where` function is one name, less what each copy passes to it)
+        let helpers = self
+            .helpers()
+            .iter()
+            .map(|it| (spine(terms, it.1.tm), it.1.decl));
+        let helpers = Vec::from_iter(helpers.filter(|it| terms.def(it.0.0).is_some()));
+        let tm = self.with_names_of(tm, &helpers);
+        let put = |m: &mut Machine, l| Some(m.out().var(name(l)?));
+        let bare = if how == 0 {
+            tm
+        } else {
+            self.bare_if_small(cx, tm)
+        };
+        if how < 2 {
+            return self.m.moved_off(bare, cx.depth(), &put);
         }
-        let named = |k| k < under && self.m.terms.mentions(ty, under - 1 - k, under - k);
-        Ok((0..row.block_params()).all(named))
+        let mut lets = Vec::new();
+        let is_let = |&l: &u32| self.m.entry_at(cx.k, l) == Entry::Let;
+        for l in Vec::from_iter((shared..cx.depth()).filter(is_let)) {
+            let x = self.m.out().var(cx.index(l));
+            lets.push((self.bare_if_small(cx, x), x));
+        }
+        for (x, named, _) in Vec::from_iter(self.names_of(cx)) {
+            if let (Some(x), Named::Term { tm, depth, .. }) = (x, named) {
+                let tm = self.m.shift(tm, cx.depth() - depth);
+                let name = a_name(self.m, 0, pat_var(x).0);
+                lets.push((self.bare_if_small(cx, tm), name));
+            }
+        }
+        let named = self.m.rewrite(bare, &mut |m, t, under| {
+            let is = |m: &mut Machine, it: &(Tm, Tm)| m.shift(it.0, under) == t;
+            let x = lets.iter().rev().find(|it| is(m, it))?.1;
+            Some(m.shift(x, under))
+        });
+        self.m.moved_off(named, cx.depth(), &put)
     }
 
-    pub fn heads_no_case(&self, item: Item, at: At) -> Finding {
-        no(item, NoPattern::NoConstructorForACase, at)
+    fn bare_if_small(&mut self, cx: Cx, t: Tm) -> Tm {
+        (self.m.within(SMALL, |m| m.without_lets(cx.k, t))).unwrap_or(t)
     }
 
-    /// What was matched, with the arguments that were read off it, is the definition's call.
-    fn is_the_call(
+    fn with_names_of(&mut self, t: Tm, helpers: &[((Tm, Vec<Tm>), DeclId)]) -> Tm {
+        fn named(m: &mut Machine, t: Tm, helpers: &[((Tm, Vec<Tm>), DeclId)]) -> Tm {
+            m.meter.probe();
+            m.rewrite(t, &mut |m, t, _| {
+                let (head, args) = spine(m.terms, t);
+                let ((_, passed), g) = helpers.iter().find(|it| it.0.0 == head)?;
+                let rest = args.get(passed.len()..)?.iter();
+                let rest = Vec::from_iter(rest.map(|&a| named(m, a, helpers)));
+                let name = a_name(m, 1, g.ix() as u32);
+                Some(m.out().app(name, &rest))
+            })
+        }
+        named(self.m, t, helpers)
+    }
+
+    /// All of a constructor's signature counts.
+    pub fn is_in_a_type(&self, cx: Cx) -> bool {
+        let kind = self.tree[self.ambient(cx).decl].kind;
+        self.now.in_a_type || matches!(kind, DeclKind::Data { .. })
+    }
+
+    pub fn note_a_choice(&mut self, cx: Cx, e: TmId, goal: Val, chooses: bool) {
+        let tree = self.tree;
+        let form = |t| matches!(tree[t], Written::Sibling(_) | Written::Elim { .. });
+        let in_a_body = !self.ambient(cx).declared_type || self.ambient(cx).in_where;
+        let live = |&l: &u32| self.m.entry_at(cx.k, l) != Entry::Dead;
+        let recurs = self.has_calls(cx) && self.recursion_around(cx).iter().all(live);
+        let apart = self.ambient(cx).split || recurs;
+        let held = |el: &mut Self| {
+            chooses && apart && el.ends_in_data(cx, goal)
+                || el.is_beside_a_form(cx)
+                || in_a_body && el.group_holds(UNFOLD)
+                || el.find_text(e, form).is_some()
+                || !el.nothing_open() && el.sees_what_is_open(cx, goal)
+        };
+        if self.is_in_a_type(cx) && !self.in_an_entry(cx) && held(self) {
+            self.matches.again.choose.insert(e);
+        }
+    }
+
+    /// It ends in a universe or in plain data.
+    fn ends_in_data(&mut self, cx: Cx, goal: Val) -> bool {
+        let (mut k, mut goal) = (cx.k, self.m.former(goal));
+        while goal.tag() == Tag::Pi {
+            let (dom, x);
+            dom = self.m.pi_dom(goal);
+            (k, x) = self.m.assume(k, dom);
+            goal = self.m.pi_cod(goal, x);
+            goal = self.m.former(goal);
+        }
+        goal.as_universe().is_some() || crate::is_plainly_data(self.m, k, goal)
+    }
+
+    fn sees_what_is_open(&mut self, cx: Cx, goal: Val) -> bool {
+        let entry = |l| [self.m.type_at(cx.k, l), self.m.value_at(cx.k, l)];
+        let all = Vec::from_iter((0..cx.depth()).flat_map(entry).chain([goal]));
+        all.into_iter().any(|v| self.m.open_in(v) != Open::Nothing)
+    }
+
+    /// `entries`: the terms of its lists that hold no call, each of which counts as a name.
+    pub fn a_tactic_has_made(&mut self, cx: Cx, e: TmId, tm: Tm, entries: &[Tm], rests: Vec<TmId>) {
+        let functions = Vec::from_iter(self.functions_around(cx).iter().map(|it| it.1));
+        let mut plain = |t| {
+            let t = self.m.zonk(cx.k, t);
+            let t = self.one_side(t, cx.depth(), &functions, false);
+            [t, self.bare_if_small(cx, t)]
+        };
+        let (entries, tm) = (
+            Vec::from_iter(entries.iter().map(|&t| plain(t))),
+            plain(tm)[0],
+        );
+        let tm = self.m.rewrite(tm, &mut |m, t, under| {
+            let is = |it: &[Tm; 2]| it.iter().any(|&it| m.shift(it, under) == t);
+            let k = entries.iter().position(is)?;
+            Some(a_name(m, 2, k as u32))
+        });
+        let state = &mut self.matches.again;
+        state.made_of.entry(e).or_default().push((cx, tm));
+        state.rests.insert(e, rests);
+        state.keeps(Kept::MadeOf(e));
+    }
+
+    pub fn note_the_lift(&mut self, cx: Cx, g: DeclId, it: [Tm; 2]) {
+        let key = (self.ambient(cx).leaf, g);
+        (self.matches.again.lifted.entry(key).or_default()).push((cx, it));
+        self.matches.again.keeps(Kept::Lifted(key));
+    }
+
+    /// In a second reading: what the text became in the first, the last time it was read here.
+    pub fn as_first_read(&mut self, cx: Cx, e: TmId) -> Res<Option<(Out, Val)>> {
+        if !self.ambient(cx).second {
+            return Ok(None);
+        }
+        let there = self.statement_around(cx);
+        let all = self.matches.again.became.get(&(self.ambient(cx).leaf, e));
+        let all = Vec::from_iter(all.into_iter().flatten().copied());
+        match self
+            .read_here(cx, all.iter().map(|it| it.0))
+            .map(|k| all[k])
+        {
+            Some((was, tm, ty)) => match there {
+                None => {
+                    let ty = self.quote(was, ty);
+                    Ok(Some((Out::term(tm), self.eval(cx, ty))))
+                }
+                Some((there, ..)) => {
+                    let ty = self.quote(was, ty);
+                    let [tm, ty] = [tm, ty].map(|t| self.carried_over(there, t, was));
+                    let fault = |what| Finding::internal(self.tree.at(e), what);
+                    let (tm, ty) = (tm.map_err(fault)?, ty.map_err(fault)?);
+                    Ok(Some((Out::term(tm), self.eval(cx, ty))))
+                }
+            },
+            None => Err(Finding::internal(
+                self.tree.at(e),
+                "the second reading of this clause met text that the first did not",
+            )),
+        }
+    }
+
+    /// Of the contexts in which a text was first read, the last that stands where `cx` does.
+    fn read_here(&mut self, cx: Cx, all: impl Iterator<Item = Cx>) -> Option<usize> {
+        let branches = |cx| self.assumed(cx).map(|it| it.branch);
+        let there = self.statement_around(cx);
+        let [from, to] = there.map_or([0; 2], |it| it.2);
+        let since = there.map_or(0, |it| self.ambient(self.stated_in(it.0)).again);
+        let here = |&(_, was): &(usize, Cx)| {
+            was.depth() + to == cx.depth() + from
+                && branches(was).eq(branches(cx))
+                && self.copies(was, since).eq(self.copies(cx, since))
+                && match there {
+                    Some((there, ..)) => self.bound_alike(there, cx, was),
+                    None => self.named_alike(cx, was),
+                }
+        };
+        let mut all = Vec::from_iter(all.enumerate().filter(here));
+        let level = |el: &mut Self, l: u32| match there {
+            Some((_, _, [from, to])) if l >= from => Some(l - from + to),
+            Some((there, _, [_, to])) => el.image_of_a_variable(there, l).map(|i| to - 1 - i),
+            None => Some(l),
+        };
+        if all.len() > 1 {
+            all.retain(|it| self.under_like_faces(cx, it.1, &level));
+        }
+        all.last().map(|it| it.0)
+    }
+
+    /// `level`: where a dimension of `was` is in `cx`.
+    pub fn under_like_faces(
         &mut self,
         cx: Cx,
-        it: (Item, At),
-        matched: [Val; 2],
-        given: &[[Val; 2]],
-    ) -> Res<Val> {
-        let mark = self.mark();
-        let head = self.head_of_a_pattern(cx, it)?;
-        self.call_is(cx, head, matched, given, mark)
-    }
-
-    fn head_of_a_pattern(&mut self, cx: Cx, (item, at): (Item, At)) -> Res<Head> {
-        let (d, row) = (self.defined(item, at)?, self.looks.row(item));
-        let head = Thing::Item(item);
-        let origin = LevelOrigin::Argument {
-            head,
-            param: Thing::None,
-        };
-        let shared = row
-            .shared_with(&self.looks.around().blocks)
-            .unwrap_or_default();
-        let mut levels = Vec::new();
-        for k in 0..row.level_names.len() as u32 {
-            let l = match k < shared.0 {
-                true => self.m.level_param(k),
-                false => self.level_blank(at, origin),
-            };
-            levels.push(self.joined(item, &levels, l, k >= shared.0));
-        }
-        let lv = Lenv::new(self.m.levels(&levels), cx.k.held());
-        let (mut ty, mut args) = (self.m.def_type(d, lv), Vec::new());
-        for k in 0..shared.1 as usize {
-            let pi = self.m.former(ty);
-            let dom = self.m.pi_dom(pi);
-            args.push(self.block_parameter_at(cx, k, dom, at)?);
-            ty = self.m.pi_cod(pi, args[k]);
-        }
-        let written =
-            |(k, place): (usize, &Option<_>)| place.is_none() && k >= row.block_params() as usize;
-        Ok(Head {
-            it: (head, at),
-            d: (d, lv),
-            shared: args,
-            ty,
-            written: row.telescope.iter().enumerate().map(written).collect(),
-            of_the_line: Block::to_the_last_named(&row.blocks).1 as usize,
+        was: Cx,
+        level: &dyn Fn(&mut Self, u32) -> Option<u32>,
+    ) -> bool {
+        let all = Vec::from_iter(self.assumed(cx).zip(self.assumed(was)));
+        all.into_iter().all(|(now, first)| {
+            let mut face = Val::TOP;
+            for (y, to) in self.m.entries(first.clause) {
+                let to = match self.m.view(to) {
+                    View::Dim(l) => level(self, l).map(Val::dim),
+                    _ => Some(to),
+                };
+                let (Some(y), Some(to)) = (level(self, y), to) else {
+                    return true;
+                };
+                let atom = match to {
+                    Val::TOP => Val::cof_var(y),
+                    _ => self.m.cof_eq(Val::dim(y), to),
+                };
+                face = self.m.cof_and(face, atom);
+            }
+            let count = |it| self.m.entries(it).count();
+            count(now.clause) == count(first.clause) && self.m.subst(face, now.clause) == Val::TOP
         })
     }
 
-    fn call_is(
-        &mut self,
-        cx: Cx,
-        it: Head,
-        matched: [Val; 2],
-        given: &[[Val; 2]],
-        mark: Mark,
-    ) -> Res<Val> {
-        let ((head, at), (d, lv), mut args) = (it.it, it.d, it.shared);
-        let (declared, shared, mut given) = (it.ty, args.len(), given.iter());
-        let no = move |why| none(head, why, at);
-        let site = || {
-            let late = Late::Says(Rc::new(move |_, _| no(NoPattern::CannotBeHeld)));
-            Site::new(cx, at, late)
-        };
-        // the value at the type that the definition has for it, or a stand-in while the types are compared
-        let at_its = |el: &mut Self, [val, found]: [Val; 2], its| {
-            let other = |el: &mut Self, _| {
-                let (its, matched) = (el.show(cx, declared), el.show(cx, found));
-                no(NoPattern::OfAnotherType { its, matched })
-            };
-            let out = el.guarded(cx, its, at, |el| {
-                el.same(site(), None, [its, found], false, other)?;
-                Ok(Out {
-                    tm: el.quote(cx, val),
-                    val,
-                })
-            });
-            out.map(|it| it.val)
-        };
-        let (mut ty, mut apart) = (declared, false);
-        for &written in &it.written[shared..] {
-            ty = self.m.former(ty);
-            let dom = self.m.pi_dom(ty);
-            if matches!(self.m.view(dom), View::ProofSort(_)) {
-                break;
+    /// Whether the type of a group's first names serves the later ones: in a second reading as in the first.
+    pub fn serves_the_group(&mut self, cx: Cx, e: TmId, closed: bool) -> bool {
+        let here = self.ambient(cx);
+        if !here.second {
+            let all = &mut self.matches.again.groups;
+            if !closed || all.contains_key(&(here.leaf, e)) {
+                all.entry((here.leaf, e)).or_default().push((cx, closed));
+                self.matches.again.keeps(Kept::Group((here.leaf, e)));
             }
-            let fits = written.then(|| at_its(self, *given.next().expect("an argument"), dom));
-            let arg = match fits {
-                Some(Ok(it)) => it,
-                Some(Err(no)) if !self.wording || !matches!(no.matter, Matter::Scope(_)) => {
-                    return Err(no);
-                }
-                _ if self.binder_sort(dom).is_some() => return Err(no(NoPattern::CannotBeHeld)),
-                _ => {
-                    // (an argument of another type is told after the type of the whole)
-                    apart |= written;
-                    let what = BlankOrigin::Implicit {
-                        head,
-                        binder: Thing::None,
-                        by_result: false,
-                    };
-                    self.blank(cx, dom, at, what, Role::Free).1.val
-                }
-            };
-            args.push(arg);
-            ty = self.m.pi_cod(ty, arg);
+            return closed;
         }
-        let (found, call) = (at_its(self, matched, ty)?, self.m.call_value(d, lv, &args));
-        let more = |el: &mut Self, _| {
-            let matched = el.show(cx, matched[0]);
-            no(NoPattern::MatchesMore { matched })
+        let all = self.matches.again.groups.get(&(here.leaf, e));
+        let all = Vec::from_iter(all.into_iter().flatten().copied());
+        (self.read_here(cx, all.iter().map(|it| it.0))).is_none_or(|k| all[k].1)
+    }
+
+    /// The form as it was compiled, at its subject and motives as they are read now.
+    pub fn form_again(&mut self, cx: Cx, e: TmId) -> Res<Option<(Out, Val)>> {
+        let (
+            Some((out, ty)),
+            Written::Elim {
+                subject, motives, ..
+            },
+        ) = (self.as_first_read(cx, e)?, self.tree[e])
+        else {
+            return Ok(None);
         };
-        if apart {
-            return Err(more(self, None));
+        self.matches.again.met.insert((e, out.tm));
+        let out = Out::term(self.m.zonk(cx.k, out.tm));
+        let Some(subject) = subject.map(|t| self.synth(cx, t, true)).transpose()? else {
+            return Ok(Some((out, ty)));
+        };
+        let go = move |el: &mut El, _| {
+            let (it, of) = el.out_of_its_subtypes(cx, e, subject)?;
+            let out = Out::term(el.m.zonk(cx.k, out.tm));
+            if let (Node::Let(ty, _, body), true) = (el.m.node(out.tm), motives.is_empty()) {
+                let name = el.m.terms.binder(out.tm);
+                return Ok(Out::term(el.m.out().let_in(name, ty, it.tm, body)));
+            }
+            // (it has come to no eliminator, in text that goes into no term)
+            if motives.is_empty() || !matches!(el.m.node(out.tm), Node::App(..)) {
+                return Ok(out);
+            }
+            let (all, _, at) = el.motives(cx, e, (it, of), Some(ty))?;
+            let (head, mut args) = antt_values::data::spine(el.m.terms, out.tm);
+            let own = el.m.part(of, 1).as_nat().expect("a sort") as usize;
+            let first = el.m.params(of).len() + if all.len() == 1 { own } else { 0 };
+            for (arg, (motive, ty)) in args[first..].iter_mut().zip(all) {
+                let other = |_: &mut El, _| {
+                    Finding::internal(at, "this motive was elaborated to two different terms")
+                };
+                let both = [motive.val, el.eval(cx, *arg)];
+                el.same(Site::new(cx, at, Late::Types), Some(ty), both, false, other)?;
+                *arg = motive.tm;
+            }
+            *args.last_mut().expect("the subject") = it.tm;
+            Ok(Out::term(el.m.out().app(head, &args)))
+        };
+        let out = self.wait(
+            cx,
+            ty,
+            self.tree.at(e),
+            Until::Head(subject.1),
+            Speaks::AsThingsStand,
+            go,
+        )?;
+        Ok(Some((out, ty)))
+    }
+
+    pub fn where_again(&mut self, cx: Cx, g: DeclId) -> Option<(Out, Val)> {
+        let here = Some(self.ambient(cx)).filter(|it| it.second)?;
+        let state = &self.matches.again;
+        let out = |&leaf: &u32| Some(state.read_in[leaf.checked_sub(1)? as usize].0);
+        let mut leaves = std::iter::successors(Some(here.leaf), out);
+        let branches = |cx| Vec::from_iter(self.assumed(cx).map(|it| it.branch));
+        let around = branches(cx);
+        let its = |leaf| {
+            state
+                .lifted
+                .get(&(leaf, g))?
+                .iter()
+                .rfind(|it| around.ends_with(&branches(it.0)))
+        };
+        let (leaf, &(was, mut both)) = leaves.find_map(|leaf| Some((leaf, its(leaf)?)))?;
+        let mut from = was;
+        if let Some((there, ..)) = self.statement_around(cx).filter(|_| leaf == here.leaf) {
+            let [tm, ty] = both.map(|t| self.carried_over(there, t, was));
+            (both, from) = ([tm.ok()?, ty.ok()?], self.stated_in(there));
         }
-        // (a `use` line may give what the module takes, so that is not read off the value)
-        let passed = args.get(shared..it.of_the_line).unwrap_or_default();
-        let open = |el: &mut Self| passed.iter().any(|&it| el.first_open(it).is_some());
-        let untold = open(self);
-        self.same(site(), Some(ty), [call, found], false, more)?;
-        self.settle()?;
-        if untold {
-            return Err(match open(self) {
-                true => no(NoPattern::CannotBeHeld),
-                false => more(self, None),
-            });
+        let [tm, ty] = both.map(|t| self.weaken(t, from, cx));
+        let val = self.later(cx, tm);
+        Some((Out { tm, val }, self.eval(cx, ty)))
+    }
+
+    pub fn serve_again(&mut self, cx: Cx, e: TmId, tm: Tm, ty: Val, checked: bool) -> Res<Out> {
+        self.m.meter.probe();
+        if let Some((_, true, _)) = self.statement_around(cx) {
+            return Ok(Out::term(tm));
         }
-        // (an argument that the match does not tell is not told by its type)
-        for b in (mark.blanks..self.mark().blanks).map(BlankId) {
-            let (k, ty) = (self.m.row(b).cx, self.m.row(b).ty);
-            if self.is_open(b)
-                && self.role(b) == Role::Free
-                && self.m.only_element(k.depth, ty).is_some()
+        let on = match self.m.node(self.spine(tm).0) {
+            Node::Blank(id) if self.is_open(id) => On::Blank(id),
+            _ => {
+                let tm = self.m.zonk(cx.k, tm);
+                match self
+                    .try_to_serve(cx, e, tm, (!checked).then_some(ty))
+                    .map_err(Finding::from)?
+                {
+                    Ok(served) if self.is_written_so(served, tm) => return Ok(Out::term(served)),
+                    Ok(_) => {
+                        return Err(Finding::internal(
+                            self.tree.at(e),
+                            "the second reading of this recursive call gave another term",
+                        ));
+                    }
+                    Err(on) => on,
+                }
+            }
+        };
+        let go = move |el: &mut El, _| el.serve_again(cx, e, tm, ty, checked);
+        self.wait(
+            cx,
+            ty,
+            self.tree.at(e),
+            Until::Solved(on),
+            Speaks::Never,
+            go,
+        )
+    }
+
+    /// Whether `served` carries the call as it is written, applied to the variables of the λs for the arguments that it leaves out.
+    fn is_written_so(&mut self, mut served: Tm, call: Tm) -> bool {
+        let mut short = 0;
+        let mut written = loop {
+            served = match self.m.node(served) {
+                Node::The(_, inner) => inner,
+                Node::Lam(_, inner) | Node::ExtLam(inner) => (inner, short += 1).0,
+                Node::Both(_, written) => break written,
+                _ => return false,
+            };
+        };
+        let mut next = 0;
+        while next < short {
+            let (f, last) = match self.m.node(written) {
+                Node::App(f, [front @ .., last]) => {
+                    (self.m.out().app(f, front), std::slice::from_ref(last))
+                }
+                Node::ExtApp(f, dims) => (f, dims),
+                _ => return false,
+            };
+            if !last
+                .iter()
+                .rev()
+                .zip(next..)
+                .all(|(&x, k)| self.m.terms.var(x) == Some(k))
             {
-                return Err(no(NoPattern::CannotBeHeld));
+                return false;
             }
+            (written, next) = (f, next + last.len() as u32);
         }
-        self.horizon(mark, Ends::ItsOwn)?;
-        match self.unsolved(mark).is_empty() {
-            true => Ok(call),
-            false => Err(no(NoPattern::CannotBeHeld)),
-        }
+        written == self.m.shift(call, short)
     }
 
-    /// The type that a body is checked against, with calls for the constructors that the group's patterns name so.
-    pub fn goal_by_the_names(&mut self, cx: Cx, goal: Val) -> Val {
-        if self.matches.named.is_empty() {
-            return goal;
-        }
-        let mut parts = Map::default();
-        self.by_the_names(cx, [goal, Val::NONE], false, &mut parts);
-        if parts.len() > GOAL_PARTS {
-            return goal;
-        }
-        let found = self.by_the_names(cx, [goal, Val::NONE], true, &mut Map::default());
-        found.map_or(goal, |t| self.eval(cx, t))
+    /// Nothing waits: what a comparison has said of the term holds whatever fills the blanks that are left.
+    pub fn is_settled(&mut self, zonked: Tm, since: Mark) -> bool {
+        let mut open = Vec::new();
+        self.all_open(zonked, &mut open);
+        let waits = |on: &On| matches!(*on, On::Blank(b) if self.role(b) != Role::Free);
+        !open.iter().any(waits) && self.still_waiting(since).is_empty()
     }
 
-    /// None: as it stands. `ty`: `NONE` if it is not known. Without `puts` the parts are only counted.
-    fn by_the_names(
-        &mut self,
-        cx: Cx,
-        [v, ty]: [Val; 2],
-        puts: bool,
-        done: &mut Map<(Val, Val, u32), Option<Tm>>,
-    ) -> Option<Tm> {
-        let v = self.m.open(v);
-        let built = matches!(self.m.view(v), View::Con(..) | View::Rec(..));
-        let ty = if built { self.m.force(ty) } else { Val::NONE };
-        if !puts && (done.len() > GOAL_PARTS || done.insert((v, ty, cx.depth()), None).is_some()) {
-            return None;
-        }
-        if let Some(&known) = done.get(&(v, ty, cx.depth())).filter(|_| puts) {
-            return known;
+    /// Whether `first` is `again` but at the open levels of `again` and at its blanks that stand for no check.
+    fn fills(&mut self, first: Tm, again: Tm, seen: &mut Set<(Tm, Tm)>) -> bool {
+        let terms = self.m.terms;
+        if first == again || !terms.hole(again) || !seen.insert((first, again)) {
+            return first == again || terms.hole(again);
         }
         self.m.deeper();
-        let (mut whole, mut parts) = (v, Vec::new());
-        if let (true, View::Con(..), View::Data(..)) = (puts, self.m.view(v), self.m.view(ty)) {
-            whole = self.as_a_call(cx, v, ty).unwrap_or(v);
+        if let Node::Moved(closed, []) = self.m.node(again) {
+            return self.fills(first, closed, seen);
         }
-        match (self.m.view(whole), self.m.view(ty)) {
-            (View::Pi(..), _) if self.partial(v).is_none() => {
-                let dom = self.m.pi_dom(v);
-                let (inner, x) = self.bind(cx, Called::Hint(Name(0)), dom);
-                parts = vec![
-                    (cx, dom, Val::NONE),
-                    (inner, self.m.pi_cod(v, x), Val::NONE),
-                ];
-            }
-            (View::Proj(r, _), _) => parts.push((cx, r, Val::NONE)),
-            (View::Con(_, all), View::Data(..)) | (View::Rec(_, all), View::RecTy(..)) => {
-                let which = self
-                    .m
-                    .as_con(v)
-                    .map_or(FIELDS, |it| self.m.con_ref(it.0).at);
-                let each = |k| {
-                    (
-                        cx,
-                        all.get(k),
-                        self.m.entry_type(ty, which, k, |_, j| all.get(j)),
-                    )
-                };
-                parts = (0..all.len()).map(each).collect();
-            }
-            (
-                View::App(..)
-                | View::Call(..)
-                | View::Rigid(..)
-                | View::Data(..)
-                | View::Record(..),
-                _,
-            ) => {
-                let (mut of, all) = self.m.function(whole);
-                for arg in all.iter() {
-                    of = self.m.force(of);
-                    parts.push((cx, arg, self.m.pi_dom(of)));
-                    of = self.m.pi_cod(of, arg);
-                }
-            }
-            _ => {}
-        }
-        let new = parts
+        let (a, b) = (terms.children(first), terms.children(again));
+        let at_levels = match (
+            self.m.node(first),
+            terms.levels_at(first),
+            terms.levels_at(again),
+        ) {
+            (Node::Type(_), ..) => matches!(self.m.node(again), Node::Type(_)),
+            (_, Some(levels), Some(_)) => self.m.at_levels(again, levels) == first,
+            _ => false,
+        };
+        at_levels
+            || matches!(self.m.node(again), Node::Blank(id) if self.role(id) == Role::Free)
+            || a.len() == b.len()
+                && !a.is_empty()
+                && terms.alike_but_children(first, again)
+                && a.iter().zip(b).all(|(&a, &b)| self.fills(a, b, seen))
+    }
+
+    /// Takes out the first readings that were made in these contexts, but for those whose body still waits.
+    pub fn first_readings(&mut self, these: &dyn Fn(&Self, Cx) -> bool) -> Vec<First> {
+        let state = &self.matches.again;
+        let read = |it: &First| match it.text {
+            Text::Body(_) => state.read_in[it.leaf as usize - 1].1.map(|it| it.0),
+            Text::Form(..) => Some(it.cx),
+        };
+        let taken = state
+            .first
             .iter()
-            .map(|&(cx, v, ty)| self.by_the_names(cx, [v, ty], puts, done));
-        let new = Vec::from_iter(new);
-        let found = (whole != v || new.iter().any(Option::is_some)).then(|| {
-            let all = (parts.iter().zip(new))
-                .map(|(it, new)| new.unwrap_or_else(|| self.quote(it.0, it.1)));
-            let all = Vec::from_iter(all);
-            let head = match self.m.view(whole) {
-                View::Pi(..) => {
-                    let name = self.m.terms.binder(self.m.text_in(whole));
-                    return self.m.out().pi(name, all[0], all[1]);
+            .map(|it| read(it).is_some_and(|cx| these(self, cx)));
+        let taken = Vec::from_iter(taken);
+        let mut taken = taken.into_iter();
+        Vec::from_iter(
+            self.matches
+                .again
+                .first
+                .extract_if(.., |_| taken.next() == Some(true)),
+        )
+    }
+
+    /// A difference is a fault. A text that cannot be read by itself is passed over, and counted.
+    pub fn read_again(&mut self, all: Vec<First>) -> Res {
+        // (a text that names no variable, at a goal at which it has come to a closed term)
+        let mut closed = Map::default();
+        for First {
+            text: whose,
+            leaf,
+            cx,
+            at,
+            body,
+            ..
+        } in all.into_iter().rev()
+        {
+            let tree = self.tree;
+            let (text, (cx, goal)) = match whose {
+                Text::Body(_) if self.matches.again.apart.contains(&leaf) => continue,
+                Text::Body(it) => {
+                    let read = self.matches.again.read_in[leaf as usize - 1].1;
+                    (self.text_of(it).0, read.expect("the body has been read"))
                 }
-                View::Proj(_, label) => return self.mk(Node::Proj(all[0], label)),
-                View::Con(c, _) => return self.mk(Node::Con(c, &all)),
-                View::Rec(labels, _) => return self.mk(Node::Rec(labels, &all)),
-                View::App(f, _) => self.quote(cx, f),
-                _ => self.m.constant_node(whole),
+                Text::Form(e, _) if self.matches.again.met.contains(&(e, body)) => continue,
+                Text::Form(e, ty) => (e, (cx, Goal::part(ty))),
             };
-            self.m.out().app(head, &all)
-        });
-        done.insert((v, ty, cx.depth()), found);
-        found
-    }
-
-    /// The call of the first such name that the value is.
-    fn as_a_call(&mut self, cx: Cx, v: Val, ty: Val) -> Option<Val> {
-        for (g, at, it) in &*self.matches.named.clone() {
-            let mut given = vec![[Val::NONE; 2]; it.takes];
-            if self.shows(&it.shape, v, ty, &mut given) {
-                let (trial, mark) = (self.begin_trial(), self.mark());
-                // (a parameter that the types do not show stays out of the goal)
-                let head = self.head_of_a_pattern(cx, (*g, *at)).map(|it| Head {
-                    shared: Vec::new(),
-                    ty: self.m.def_type(it.d.0, it.d.1),
-                    of_the_line: self.looks.row(*g).block_params() as usize,
-                    ..it
-                });
-                let call = head.and_then(|it| self.call_is(cx, it, [v, ty], &given, mark));
-                let call = call.map(|call| self.quote(cx, call));
-                let held = self.drop_trial(trial).is_nothing();
-                if let (Ok(call), true) = (call.inspect_err(|no| self.passes_over(no)), held) {
-                    let call = self.eval(cx, call);
-                    return Some(self.m.open(call));
-                }
+            if closed.get(&(text, goal.ty)) == Some(&body) {
+                continue;
             }
-        }
-        None
-    }
-
-    fn shows(&mut self, shape: &Shape, v: Val, ty: Val, given: &mut [[Val; 2]]) -> bool {
-        self.m.meter.probe();
-        let v = self.m.open(v);
-        if let Shape::Arg(k, again) = *shape {
-            given[k] = if again { given[k] } else { [v, ty] };
-            return true;
-        }
-        let of = self.m.force(ty);
-        let (all, which, parts) = match (shape, self.m.view(v), self.m.view(of)) {
-            (Shape::Tuple(none), ..) if none.is_empty() => return true,
-            (Shape::Con(c, parts), View::Con(d, all), View::Data(..)) if *c == d => (
-                all,
-                self.m.con_ref(d).at,
-                Vec::from_iter(parts.iter().map(|it| (it.0, &it.1))),
-            ),
-            (Shape::Tuple(parts), View::Rec(_, all), View::RecTy(..) | View::Record(..))
-                if parts.len() == all.len() =>
-            {
-                (all, FIELDS, Vec::from_iter(parts.iter().enumerate()))
-            }
-            _ => return false,
-        };
-        parts.into_iter().all(|(k, part)| {
-            let ty = self.m.entry_type(of, which, k, |_, j| all.get(j));
-            self.shows(part, all.get(k), ty, given)
-        })
-    }
-}
-
-/// The type over which a clause's left side is stated, and what it writes there.
-fn left_of(el: &mut El, text: &Text, cases_of: Option<ConId>, clause: usize) -> (Val, Vec<Wanted>) {
-    match text.clauses[clause].left {
-        Left_::Clause(member, pats, columns) => {
-            let (d, ty) = text.members[member as usize];
-            (ty, Left::of_a_clause(el, d, pats, columns as usize))
-        }
-        Left_::Case(pat) => {
-            let sort = cases_of.map_or(0, |c| el.m.con_of(c).2.sort as usize);
-            let (ty, before) = text.over[sort.min(text.over.len() - 1)];
-            (
-                ty,
-                [vec![Wanted::Nothing; before], vec![Wanted::Pat(pat)]].concat(),
-            )
-        }
-    }
-}
-
-impl Judge<'_, '_, '_> {
-    /// The text of the value; of a call of a `pattern abbrev`, what it stands for over the texts of its arguments.
-    pub fn text_written_out(&mut self, v: V) -> Option<(Tm, antt_values::Cx)> {
-        let (tm, cx) = self.text_of(v)?;
-        let mut tm = self.el.m.zonk(cx, tm);
-        while let Node::The(_, inner) | Node::InS(inner) = self.el.m.node(tm) {
-            tm = inner;
-        }
-        let (head, args) = antt_values::data::spine(self.el.m.terms, tm);
-        let call = |el: &mut El| {
-            let d = el.m.terms.def(head)?.0;
-            let all = Vec::from_iter(el.matches.spelled.sorted().into_iter().map(|it| *it.0));
-            let (g, [left_out, kept]) = all
-                .into_iter()
-                .find_map(|g| Some((g, el.cited_by(g, d)?)))?;
-            let it = el.matches.spelled[&g].clone();
-            let args = (it.places.iter()).map(|&k| args.get(k - left_out + kept).copied());
-            Some((args.collect::<Option<Vec<_>>>()?, it))
-        };
-        let Some((args, it)) = call(self.el) else {
-            return Some((tm, cx));
-        };
-        let v = self.amb(v.val);
-        Some((self.over_texts(cx, &it.shape, v, &args)?, cx))
-    }
-
-    fn over_texts(
-        &mut self,
-        cx: antt_values::Cx,
-        shape: &Shape,
-        v: Val,
-        args: &[Tm],
-    ) -> Option<Tm> {
-        self.el.m.meter.probe();
-        let v = self.el.m.force(v);
-        Some(match (shape, self.el.m.view(v)) {
-            (&Shape::Arg(k, _), _) => args[k],
-            (Shape::Tuple(none), _) if none.is_empty() => self.el.m.read(&Ren::own(cx), v).ok()?,
-            (Shape::Con(c, parts), _) => {
-                let fields = self.el.m.as_con(v)?.1;
-                let each = |(k, field)| match parts.iter().find(|it| it.0 == k) {
-                    Some(it) => self.over_texts(cx, &it.1, field, args),
-                    None => self.el.m.read(&Ren::own(cx), field).ok(),
+            let (trial, cx) = (
+                self.begin_second_reading(),
+                self.with_ambient(cx, |it| it.second = true),
+            );
+            let met = self.unread(|el| {
+                let mark = el.mark();
+                let goal = Goal {
+                    want: false,
+                    faces: 0,
+                    ..goal
                 };
-                let all = fields
-                    .iter()
-                    .enumerate()
-                    .map(each)
-                    .collect::<Option<Vec<_>>>()?;
-                self.el.mk(Node::Con(*c, &all))
-            }
-            (Shape::Tuple(parts), View::Rec(labels, fields)) => {
-                let each = |(part, field)| self.over_texts(cx, part, field, args);
-                let all = parts
-                    .iter()
-                    .zip(fields.iter())
-                    .map(each)
-                    .collect::<Option<Vec<_>>>()?;
-                self.el.mk(Node::Rec(labels, &all))
-            }
-            _ => return None,
-        })
-    }
-
-    /// A definition's name stands at another data or record type than the definition ends in.
-    pub fn misfit_of_a_definition(&mut self, why: &Why<K>) -> Option<Finding> {
-        let at = match why {
-            // (a clause that stands whole in an overlap and is not held would not pass without it)
-            Why::Overlap {
-                clauses,
-                whole_from,
-                ..
-            } => {
-                let (whole, none) = (&clauses[*whole_from..], Vec::new());
-                return whole.iter().find_map(|it| self.held(it.id, &none).err());
-            }
-            Why::WrongConstructor { place: at, .. }
-            | Why::NotData { pattern: at, .. }
-            | Why::ExpectedRecord { pattern: at, .. }
-            | Why::TupleArity { pattern: at, .. } => *at,
-            _ => return None,
-        };
-        // (a host may give several one place)
-        let here = |&k: &usize| self.text.uses[k].iter().any(|it| it.1 == at);
-        let all = Vec::from_iter((0..self.text.uses.len()).filter(here));
-        all.into_iter().find_map(|k| self.misfit_in(k, at))
-    }
-
-    fn misfit_in(&mut self, clause: usize, at: At) -> Option<Finding> {
-        let (text, el, none) = (self.text, &mut *self.el, Vec::new());
-        let (ty, wanted) = left_of(el, text, self.drive.cases_of, clause);
-        let mut left = Left::new(text.outer, &none);
-        left.state(el, ty, &wanted, text.under_a_motive.is_some())
-            .ok();
-        let head = |el: &mut El, ty| {
-            let ty = el.m.former(ty);
-            match el.m.view(ty) {
-                View::Data(d, sort, ..) => Some((d.0, sort + 1)),
-                View::Record(r, ..) => Some((r.0, 0)),
-                View::RecTy(..) => Some((u32::MAX, 0)),
-                _ => None,
-            }
-        };
-        left.heads(el).into_iter().find_map(|(p, cx, matched)| {
-            let syntax::Pat::Con(PatHead::Def(item), _) = el.tree[p] else {
-                unreachable!("headed by a definition")
-            };
-            let ends_in = el.spelled_out(item, at).ok()?.ends_in;
-            (el.tree.pat_at(p) == at && head(el, matched)? != head(el, ends_in)?).then_some(())?;
-            let its = el.head_of_a_pattern(cx, (item, at)).ok()?.ty;
-            let (its, matched) = (el.show(cx, its), el.show(cx, matched));
-            Some(no(item, NoPattern::OfAnotherType { its, matched }, at))
-        })
-    }
-
-    /// Each definition that heads a pattern of the clause is its call in this case.
-    pub fn takes(&mut self, clause: ClauseId, covers: &Covers<K>) -> Ask<()> {
-        self.going()?;
-        if let Left_::Clause(member, ..) = self.text.clauses[clause.0 as usize].left {
-            self.drive.member = member as usize;
-        }
-        if self.drive.dry {
-            return Ok(());
-        }
-        let held = self.held(clause, covers);
-        self.told.in_a_copy = held.is_err() && !covers.is_empty();
-        self.outside(held)
-    }
-
-    fn held(&mut self, clause: ClauseId, covers: &Covers<K>) -> Res {
-        let (text, el) = (self.text, &mut *self.el);
-        el.pass_over_no_case(text.clauses[clause.0 as usize].body);
-        let Some(&(item, at)) = text.uses[clause.0 as usize].first() else {
-            return Ok(());
-        };
-        let (tree, cx, motive) = (el.tree, text.outer, text.under_a_motive.is_some());
-        let (ty, wanted) = left_of(el, text, self.drive.cases_of, clause.0 as usize);
-        match Left::new(cx, covers).state(el, ty, &wanted, motive) {
-            Err(_) => Err(no(item, NoPattern::CannotBeHeld, at)),
-            Ok(mut left) => {
-                for &(x, v, _) in &left.names {
-                    if let View::Var(level) = el.m.view(v) {
-                        left.cx = el.rename(left.cx, x, crate::Named::Level(level));
+                let again = if matches!(whose, Text::Body(_)) {
+                    el.check(cx, text, goal)
+                } else {
+                    el.check_elim(cx, text, goal)
+                }?
+                .tm;
+                el.horizon(mark, Ends::ItsOwn)?;
+                while crate::unify::give_laws(el, mark, true)? {}
+                let both = |el: &mut Self| {
+                    // (a call has the first reading's term, made among lets that this one may leave open)
+                    let again = el.m.unaudited(|m| m.zonk(cx.k, again));
+                    let body = el.m.zonk(cx.k, body);
+                    let functions = Vec::from_iter(el.functions_around(cx).iter().map(|it| it.1));
+                    match whose {
+                        Text::Body(Whose::Function(..)) => {
+                            [el.one_side(again, cx.depth(), &functions, false), body]
+                        }
+                        _ => [again, body],
+                    }
+                };
+                let [a, b] = both(el);
+                if a == b {
+                    return Ok(Compared::Held);
+                }
+                let differs = move |_: &mut El, _| {
+                    Finding::internal(at, "the second reading of this clause gave another term")
+                };
+                let ([a, b], late) = (
+                    [a, b].map(|t| el.later(cx, t)),
+                    Late::Says(Rc::new(differs)),
+                );
+                let met = el.compare(Site::new(cx, at, late), Some(goal.ty), a, b, false)?;
+                if let Compared::Differs(_) = met {
+                    return Ok(met);
+                }
+                for ends in [Ends::ItsOwn, Ends::TheText] {
+                    el.horizon(mark, ends)?;
+                    let [again, first] = both(el);
+                    let settled = el.is_settled(again, mark);
+                    if settled || el.fills(first, again, &mut Set::default()) {
+                        return Ok(Compared::Held);
                     }
                 }
-                let mut whole = left.spelled.iter().filter(|it| it.1.is_none());
-                whole.try_for_each(|&(p, _, matched)| {
-                    let syntax::Pat::Con(PatHead::Def(item), args) = tree[p] else {
-                        unreachable!("headed by a definition")
-                    };
-                    let arg = |k| left.spelled.iter().find(|it| (it.0, it.1) == (p, Some(k)));
-                    let given = (0..args.len()).map(|k| Some(arg(k)?.2));
-                    let (given, at) = (given.collect::<Option<Vec<_>>>(), tree.pat_at(p));
-                    // (what is matched has no place for one of them)
-                    let Some(given) = given else {
-                        let its = el.head_of_a_pattern(left.cx, (item, at))?.ty;
-                        let (its, matched) = (el.show(left.cx, its), el.show(left.cx, matched[1]));
-                        return Err(no(item, NoPattern::OfAnotherType { its, matched }, at));
-                    };
-                    el.is_the_call(left.cx, (item, at), matched, &given)
-                        .map(drop)
-                })
+                Ok(Compared::Waits)
+            });
+            let whole = self.drop_trial(trial).is_nothing();
+            let mut plain = self.m.terms.loose(body) == 0 && !self.m.terms.hole(body);
+            tree.walk(text, |t| {
+                plain &= matches!(
+                    tree[t],
+                    Written::Con(_)
+                        | Written::Global(..)
+                        | Written::App(..)
+                        | Written::Numeral(_)
+                        | Written::End(_)
+                );
+                plain
+            });
+            closed.extend(plain.then_some(((text, goal.ty), body)));
+            match met {
+                Ok(Compared::Held) if whole => {}
+                Ok(Compared::Differs(_)) => {
+                    let what = "the second reading of this clause gave another term";
+                    return Err(Finding::internal(at, what));
+                }
+                Err(no) if no.kind() == Kind::Internal || no.is_declined() || at_a_limit(&no) => {
+                    return Err(no);
+                }
+                _ => self.matches.clauses.carried.1 += 1,
             }
         }
+        Ok(())
     }
 }

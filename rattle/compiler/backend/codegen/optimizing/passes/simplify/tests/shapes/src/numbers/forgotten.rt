@@ -1,75 +1,48 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A store into the function's area, and a later one of a word that may hold anything.
+//! Fields that are read out of a word which was put together.
 
-use crate::Run;
-use crate::lines::{at, branch, give, jump, load, local, open, set, store, stores_number, words};
-use ids::FnId;
+use crate::lines::{at, bin, give, load, local, open, store};
 use machine::Width;
-use mid::{Addr, Base, Cond, Func, Index, Inst, Reg};
+use mid::{BinOp, Func, Inst, Reg};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
-use support::run;
 
 const PLACE: Reg = Reg { id: 0 };
 
-const FLAG: Reg = Reg { id: 1 };
-
-const OWN: Addr = Addr {
-    base: Base::Area,
-    index: Index::None,
-    disp: 8,
-};
-
-const NUMBER: u64 = 77;
-
-/// What one arm of the branch between the two stores does.
+/// How `packed` reads its field again.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Arm {
-    Stores,
-    Loads,
-    Calls,
-    Returns,
+pub enum Read {
+    Masked,
+    Extended,
+    Loaded,
 }
 
-fn forgets(f: &mut Func, arm: Arm) {
-    let entry = open(f, 2);
-    f.area = 16;
-    let (word, any) = (local(f), local(f));
-    let (taken, join) = (build::label(f), build::label(f));
-    set(f, word, imm(0));
-    store(f, Width::W64, OWN, imm(NUMBER));
-    branch(f, entry, words(Cond::Eq, FLAG, imm(0)), taken, join);
-    build::start(f, taken);
-    match arm {
-        Arm::Stores | Arm::Returns => store(f, Width::W64, at(PLACE, 0), reg(FLAG)),
-        Arm::Loads => load(f, Width::W64, word, at(PLACE, 0)),
-        Arm::Calls => {
-            let call = Inst::Call {
-                callee: FnId { id: 1 },
-                args: run::EMPTY,
-                results: run::EMPTY,
-            };
-            build::push(f, call);
+/// A word of three fields, of which the one at byte 2 is read again. With `wide`, the first field
+/// may reach into it.
+pub fn packed(f: &mut Func, how: Read, wide: bool) {
+    let entry = open(f, 1);
+    let (a, b, c, word, part) = (local(f), local(f), local(f), local(f), local(f));
+    let first = if wide { Width::W32 } else { Width::W16 };
+    load(f, first, a, at(PLACE, 0));
+    load(f, Width::W8, b, at(PLACE, 8));
+    load(f, Width::W32, c, at(PLACE, 16));
+    bin(f, BinOp::Shl, b, reg(b), imm(16));
+    bin(f, BinOp::Shl, c, reg(c), imm(32));
+    bin(f, BinOp::Or, word, reg(a), reg(b));
+    bin(f, BinOp::Or, word, reg(word), reg(c));
+    bin(f, BinOp::Shr, part, reg(word), imm(16));
+    match how {
+        Read::Masked => bin(f, BinOp::And, part, reg(part), imm(0xff)),
+        Read::Extended => {
+            let (from, dst, src) = (Width::W8, part, part);
+            build::push(f, Inst::Zext { from, dst, src });
+        }
+        Read::Loaded => {
+            store(f, Width::W64, at(PLACE, 24), reg(word));
+            load(f, Width::W8, part, at(PLACE, 26));
         }
     }
-    match arm {
-        Arm::Returns => give(f, taken, imm(1)),
-        _ => jump(f, taken, join),
-    }
-    build::start(f, join);
-    build::push(f, Inst::Havoc { dst: any });
-    store(f, Width::W64, OWN, reg(any));
-    give(f, join, reg(word));
-}
-
-/// The first store goes unless a way on may read it.
-pub fn cases(r: &mut Run) {
-    forgets(&mut r.f, Arm::Stores);
-    assert!(!stores_number(r.simplified(false), NUMBER));
-    for arm in [Arm::Loads, Arm::Calls, Arm::Returns] {
-        forgets(&mut r.f, arm);
-        assert!(stores_number(r.simplified(false), NUMBER));
-    }
+    give(f, entry, reg(part));
 }

@@ -1,275 +1,787 @@
--- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2019 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Yoneda presheaves on topologically concrete categories
+-- # Category of topological commutative rings
 --
--- This file develops some API for "topologically concrete" categories, defining universe
--- polymorphic "Yoneda presheaves" on such categories.
+-- We introduce the category `TopCommRingCat` of topological commutative rings together with the
+-- relevant forgetful functors to topological spaces and commutative rings.
 
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Category.Ring.Basic use
+    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-type, CommRingCat-carrier-wrap-cast,
+    CommRingCat-category, CommRingCat-coded, CommRingCat-comm_ring, CommRingCat-concrete_category
+use mathlib.Algebra.Category.Ring.Basic.CommRingCat
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+use mathlib.Algebra.Group.Monoid.MulOneClass
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.PUnit use PUnit-comm_ring
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.EssentiallySmall use Discrete-small
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩, forget⟨◌⟩
+use mathlib.CategoryTheory.ConcreteCategory.Forget.HasForget₂
+use mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor
 use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-from mathlib.CategoryTheory.Limits.Preserves.Finite use PreservesFiniteProducts
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteProducts
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Products.PreservesProduct
-from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products use
-    has_product_opposite_op, op_coproduct_iso_product, op_coproduct_iso_product-inv-comp-ι
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasCoproduct, HasCoproduct-encodes, HasProduct, HasProduct-encodes, pi_comparison
-from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
-use mathlib.CategoryTheory.Types.Basic.Equiv
-use mathlib.Logic.Small.Defs.Small
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.HEq
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use basics, class_codes, ring_homs, rings, sets
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_zero,
+    CommRing, CommRing-coded, CommRing-to_comm_semiring, Int-has_nat_cast, Monoid, Monoid-to_mul,
+    NPow, NSMul, NSMul-to_smul, Nat-has_add, Ring, Semiring, Semiring-to_add_comm_monoid, ZSMul,
+    ZSMul-to_smul, ◌→+*◌, ◌≃+*◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, U-coded, ap, enc, fun_ext, in_refl, recode, refl, subst, sym,
-    Π_coded, Π_encodes, ⇓, ↥₁◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Equiv-coded, Equiv-equiv_like-coe, Fin-coded, Opposite-coded, Set, Sigma, Sigma-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
+    Add, Coded, CoeFun, El, IntCast, Mul, NatCast, Neg, One, PUnit, Sub, Subtype, U, Unwrap, Wrap,
+    Zero, ap, codes, dec, enc, fun_ext⁻, in_all, in_eq, in_refl, int_cast, law, nat_cast, obtain,
+    out_eq, out_ex, refl, ⇑, ⇓, 𝟘, 𝟙, -◌, ↥₁◌, ◌*⟬◌⟭◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use FunLike, Inhabited, Set, Set-Unwrap-cast, Set-wrap-cast, ◌≍◌
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-to_quiver, Discrete, Discrete-coded, HasColimit-encodes,
-    HasLimit-encodes, IsIso, IsIso-comp_is_iso, Iso-coded, PreservesLimit, Quiver-Hom-unwrap-cast,
-    TypeCat-Fun-concrete_category, discrete_category, equiv_equiv_iso, equiv_iso_iso,
-    has_colimit_of_has_colimits_of_shape, is_iso_op, types, unop-comp, unop-id, hom⟨◌⟩, ↾◌, ⌜◌⌝,
-    ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, IsIso-mere, types, 𝟙ᶜ,
+    hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶◌, ◌⥤◌
 from mathlib.Prelude.Topology use
-    ContinuousMap, ContinuousMap-coded, ContinuousMap-fun_like-coe, Sigma-topological_space,
-    TopologicalSpace, ◌→ᶜ◌
+    Continuous, Continuous-encodes, Continuousᵖ, DiscreteTopology-topological_ring, IsOpenᵖ,
+    IsTopologicalRing, IsTopologicalRing-encodes, PUnit-discrete_topology, PUnit-topological_space,
+    TopologicalSpace, TopologicalSpace-coded, ◌→ᶜ◌
+use mathlib.Topology.Algebra.Ring.Basic.DiscreteTopology
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-category,
-    TopCat-coded, TopCat-concrete_category, TopCat-str
-from mathlib.Topology.Category.TopCat.Limits.Basic use TopCat-top_cat_has_colimits_of_shape
-use mathlib.Topology.Constructions.Sigma
-pub mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp, comp-id
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use ext
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use
-      id, sigma_equiv, sigma_mk
-mod Discrete where
-  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use functor, mk, nat_iso_functor
-  pub from mathlib.CategoryTheory.EssentiallySmall.Discrete use small
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
+    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-str
+use mathlib.Topology.Category.TopCat.Basic.TopCat
+use mathlib.Topology.Continuous.Continuous
+pub mod CommRing where
+  pub from mathlib.Algebra.Ring.Defs.CommRing use coded
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk
+  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.ContinuousMap use cast_to_top_cat_of
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
+mod PUnit where
+  pub from mathlib.Algebra.Ring.PUnit.PUnit use comm_ring
+  pub from mathlib.Topology.Order.Defs.PUnit use topological_space
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use coded
+pub mod TopologicalSpace where
+  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use coded
 
-mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use of
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
-      category, concrete_category, hom-comp, hom-id
-  pub from mathlib.Topology.Category.TopCat.Limits.Basic.TopCat use top_cat_has_colimits_of_shape
-  pub from mathlib.Topology.Category.TopCat.Limits.Products.TopCat use
-      Sigma-Iso-Sigma, Sigma-Iso-Sigma-inv_apply
+-- A bundled topological commutative ring.
+pub record TopCommRingCat {ℓ} : Type (ℓ + 1) where
+  -- carrier of a topological commutative ring.
+  pub α : U {ℓ}
+  pub is_comm_ring : CommRing α.carrier
+  pub is_topological_space : TopologicalSpace α.carrier
+  pub is_topological_ring :
+      let instance i = is_comm_ring in
+      let instance j = is_topological_space in IsTopologicalRing α.carrier ⦃cR = α.coded⦄
 
-  pub mod Hom where
-    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
+pub mod TopCommRingCat where
+  instance pub coded {ℓ} : Coded (TopCommRingCat {ℓ})
+  coded = hlevel (codes, CommRing.coded, TopologicalSpace.coded)
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
+  abbrev pub of {ℓ} :
+      (α : U {ℓ}) ⦃is_comm_ring : CommRing α.carrier⦄
+      ⦃is_topological_space : TopologicalSpace α.carrier⦄
+      ⦃is_topological_ring : IsTopologicalRing α.carrier ⦃cR = α.coded⦄⦄
+      → TopCommRingCat {ℓ}
+  of α ⦃is_comm_ring⦄ ⦃is_topological_space⦄ ⦃is_topological_ring⦄ = record {
+    α = α;
+    is_comm_ring = is_comm_ring;
+    is_topological_space = is_topological_space;
+    is_topological_ring = is_topological_ring;
+  }
 
-mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use has_limit
-  pub from mathlib.CategoryTheory.Limits.Types.Products.Types use
-      pi-lift-π_apply, product_iso, product_iso-hom-comp-eval_apply
+pub from TopCommRingCat use coded as TopCommRingCat-coded
 
-pub mod ContinuousMap where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ TopCat {μ} ⌝) where
-    mod _ {ν} (Y : Type ν) ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ where
-      pub yoneda_presheaf-map-comp : (X Y' Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y') (g : Y' ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-          → ↾ (λ (g' : ↥₁ (F.obj X.unop) →ᶜ Y). comp g' (TopCat.Hom.hom (⇓ (F $₁ (f ≫ g) ᵘⁿᵒᵖ₁))))
-            ≐ ↾ (λ (g : ↥₁ (F.obj X.unop) →ᶜ Y). comp g (TopCat.Hom.hom (⇓ (F $₁ f ᵘⁿᵒᵖ₁))))
-              ≫ ↾ λ g'. comp g' (TopCat.Hom.hom (⇓ (F $₁ g ᵘⁿᵒᵖ₁)))
-      unfolding CategoryStruct-comp DFunLike.coe
-      yoneda_presheaf-map-comp _ _ _ f g =
-          simp (unop-comp {f = f} {g = g}, Functor.map-comp F (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁),
-              TopCat.hom-comp (F $₁ g ᵘⁿᵒᵖ₁) (F $₁ f ᵘⁿᵒᵖ₁))
-            in_refl
+unfoldable pub TopCommRingCat-α {ℓ} : (s : TopCommRingCat {ℓ}) → Type ℓ
+TopCommRingCat-α s = s.α.carrier
 
-      -- A universe polymorphic "Yoneda presheaf" on `C` given by continuous maps into a topological
-      -- space `Y`.
-      abbrev pub yoneda_presheaf : 𝒞 ᵒᵖᶜ ⥤ types {μ ⊔ ν}
-      yoneda_presheaf = record {
-        obj = λ X. ⟨ ↥₁ (F.obj X.unop) →ᶜ Y ⟩;
-        map = λ _ _ f. ↾ λ g. comp g (TopCat.Hom.hom (⇓ (F $₁ f ᵘⁿᵒᵖ₁)));
-        map_id' =
-            unfold CategoryStruct-id in
-            λ X.
-              simp (unop-id {ℓ, κ} {X = X}, Functor.map-id ⦃𝒞 = 𝒞⦄ ⦃𝒟 = TopCat.category {μ}⦄ _,
-                  TopCat.hom-id {μ}, comp-id)
-                in_refl;
-        map_comp' = yoneda_presheaf-map-comp;
-      }
+pub mod TopCommRingCat where
+  instance unfoldable abbrev pub α-coded {ℓ} : {s : TopCommRingCat {ℓ}} → Coded (TopCommRingCat-α s)
+  unfolding TopCommRingCat-α
+  α-coded {s} = s.α.coded
 
-      pub yoneda_presheaf-obj : (X : C ᵒᵖ) → yoneda_presheaf.obj X ≡ ⟨ ↥₁ (F.obj X.unop) →ᶜ Y ⟩
-      yoneda_presheaf-obj X = refl
+  unfoldable abbrev pub α-wrap {ℓ} : {s : TopCommRingCat {ℓ}} (x : s.α.carrier) → TopCommRingCat-α s
+  unfolding TopCommRingCat-α
+  α-wrap x = x
 
-    pub yoneda_presheaf-map {ν} :
-        (Y₁ : Type ν) ⦃cY₁ : Coded Y₁⦄ ⦃tY₁ : TopologicalSpace Y₁⦄ {X Y₂ : C ᵒᵖ}
-        (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y₂)
-        → yoneda_presheaf Y₁ $₁ f ≡ ↾ λ g. comp g (TopCat.Hom.hom (⇓ (F $₁ f ᵘⁿᵒᵖ₁)))
-    yoneda_presheaf-map Y₁ f = refl
+  instance abbrev pub α-wrap-cast {ℓ} : {s : TopCommRingCat {ℓ}} → Wrap (TopCommRingCat-α s)
+  α-wrap-cast {s} = record { Inner = s.α.carrier; fn = α-wrap }
 
-  mod _ {ℓ} (Y : Type ℓ) ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ where
-    -- A universe polymorphic Yoneda presheaf on `TopCat` given by continuous maps into a
-    -- topological space `Y`.
-    abbrev pub yoneda_presheaf' {κ} : ⌜ TopCat {κ} ⌝ ᵒᵖᶜ ⥤ types {κ ⊔ ℓ}
-    yoneda_presheaf' = record {
-      obj = λ X. ⟨ ↥₁ X.unop →ᶜ Y ⟩;
-      map = λ _ _ f. ↾ λ g. comp g (hom⟨ TopCat.concrete_category ⟩ (f ᵘⁿᵒᵖ₁));
-      map_id' = unfold CategoryStruct-id id DFunLike.coe in λ _. in_refl;
-      map_comp' = unfold CategoryStruct-comp DFunLike.coe in λ _ _ _ _ _. in_refl;
-    }
+unfoldable pub from TopCommRingCat use α-coded as TopCommRingCat-α-coded
+pub from TopCommRingCat use α-wrap-cast as TopCommRingCat-α-wrap-cast
 
-    pub yoneda_presheaf'-obj {κ} :
-        (X : (TopCat {κ}) ᵒᵖ) → yoneda_presheaf'.obj X ≡ ⟨ ↥₁ X.unop →ᶜ Y ⟩
-    yoneda_presheaf'-obj X = refl
+pub mod IntCast where
+  abbrev pub via_top_comm_ring_cat_α {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : IntCast a.α.carrier) → IntCast (TopCommRingCat-α a)
+  via_top_comm_ring_cat_α x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
 
-  pub yoneda_presheaf'-map {ℓ κ} :
-      (Y₁ : Type ℓ) ⦃cY₁ : Coded Y₁⦄ ⦃tY₁ : TopologicalSpace Y₁⦄ {X Y₂ : (TopCat {κ}) ᵒᵖ}
-      (f : X ⟶ Y₂)
-      → yoneda_presheaf' Y₁ $₁ f ≡ ↾ λ g. comp g (hom⟨ TopCat.concrete_category ⟩ (f ᵘⁿᵒᵖ₁))
-  yoneda_presheaf'-map Y₁ f = refl
+pub mod TopCommRingCat where
+  unfoldable abbrev pub α-unwrap {ℓ} :
+      {s : TopCommRingCat {ℓ}} (x : TopCommRingCat-α s) → s.α.carrier
+  unfolding TopCommRingCat-α
+  α-unwrap x = x
 
-  pub comp-yoneda_presheaf' {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ⥤ ⌜ TopCat {μ} ⌝) (Y : Type ν)
-      ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
-      → yoneda_presheaf F Y ≡ Functor.op F ⋙ yoneda_presheaf' Y
-  comp-yoneda_presheaf' F Y = refl
+  instance abbrev pub α-unwrap-cast {ℓ} : {s : TopCommRingCat {ℓ}} → Unwrap (TopCommRingCat-α s)
+  α-unwrap-cast {s} = record { Inner = s.α.carrier; fn = α-unwrap }
 
-  unfoldable abbrev pub pi_comparison_fac-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄ {α₂ : Type 0} ⦃cα₂ : Coded α₂⦄
-      {a : α₂ → TopCat {κ}}
-      (x : ⟨ Sigma (λ (i : α₂). ↥₁ (a i)) →ᶜ α₁ ⟩ ⟶⟨ types ⟩ ⟨ ((i : α₂) → ↥₁ (a i) →ᶜ α₁) ⟩)
-      → (yoneda_presheaf' α₁).obj ((TopCat.of ⟨ Sigma (λ (i : α₂). ↥₁ (a i)) ⟩) ᵒᵖ₀)
-        ⟶⟨ types ⟩ ⟨ ((i : α₂) → ↥₁ (a i) →ᶜ α₁) ⟩
-  unfolding Set TopCat-carrier
-  pi_comparison_fac-cast x = x
+pub from TopCommRingCat use α-unwrap-cast as TopCommRingCat-α-unwrap-cast
 
-  pub pi_comparison_fac-has_product_op {κ} : {α : Type 0} ⦃cα : Coded α⦄ (X : α → TopCat {κ})
-      → HasProduct (⌜ TopCat {κ} ⌝ ᵒᵖᶜ) λ (x : α). (X x) ᵒᵖ₀
-  pi_comparison_fac-has_product_op X =
-      let instance i = univ_le_of_max {0, κ} in
-      let instance iX =
-        recode {Q = HasCoproduct ⌜ TopCat ⌝ X}
-          (has_colimit_of_has_colimits_of_shape (Discrete.functor ⌜ TopCat ⌝ X)) in
-      has_product_opposite_op
+pub mod Neg where
+  abbrev pub via_top_comm_ring_cat_α {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Neg a.α.carrier) → Neg (TopCommRingCat-α a)
+  via_top_comm_ring_cat_α x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
 
-  mod _ {ℓ κ} (Y : Type ℓ) ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {α : Type 0} ⦃cα : Coded α⦄
-      (X : α → TopCat {κ}) where
-    pub pi_comparison_fac-has_product_yoneda :
-        HasProduct {0, (κ + 1) ⊔ (ℓ + 1), κ ⊔ ℓ} types
-          λ (b : α). (yoneda_presheaf' Y).obj ((X b) ᵒᵖ₀)
-    pi_comparison_fac-has_product_yoneda =
-        let instance i = univ_le_of_max {0, κ ⊔ ℓ} in
-        recode (Types.has_limit (Discrete.functor types λ b. (yoneda_presheaf' Y).obj ((X b) ᵒᵖ₀)))
+pub mod Sub where
+  abbrev pub via_top_comm_ring_cat_ring {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Sub a.α.carrier) → Sub (TopCommRingCat-α a)
+  via_top_comm_ring_cat_ring x = record { sub = λ a a''. ⇑ (⇓ a -⟬ x ⟭ ⇓ a'') }
 
-    pub pi_comparison_fac :
-        let instance iX = pi_comparison_fac-has_product_op X in
-        let instance j = pi_comparison_fac-has_product_yoneda in
-        pi_comparison (yoneda_presheaf' Y) (λ (x : α). (X x) ᵒᵖ₀)
-        ≡ yoneda_presheaf' Y
-            $₁ ((op_coproduct_iso_product ⌜ TopCat ⌝ X ⦃copZ = _⦄).inv
-                ≫ (TopCat.Sigma-Iso-Sigma X).inv ᵒᵖ₁)
-          ≫ pi_comparison_fac-cast
-              (⟦ equiv_equiv_iso {X = (i : α) → ↥₁ (X i) →ᶜ Y}
-                  {Y = Sigma (λ (i : α). ↥₁ (X i)) →ᶜ Y} ⟧
-                (sigma_equiv Y λ i. ↥₁ (X i))).inv
-          ≫ (Types.product_iso λ (i : α). ↥₁ (X i) →ᶜ Y).inv
-    unfolding CategoryStruct-comp sigma_equiv sigma_mk DFunLike.coe Equiv.to_iso equiv_equiv_iso
-        equiv_iso_iso pi_comparison
-    pi_comparison_fac =
-        let instance iu = univ_le_of_max {0, κ} in
-        let cop =
-          recode (has_colimit_of_has_colimits_of_shape (Discrete.functor TopCat.category X)) in
-        let F = λ (j : α). ↥₁ (X j) →ᶜ Y in
-        let P = Types.product_iso F in
-        let O = (op_coproduct_iso_product ⌜ TopCat ⌝ X ⦃copZ = cop⦄).inv in
-        let H = TopCat.concrete_category in
-        (Iso.eq-comp-inv P).1 (
-          ConcreteCategory.hom_ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _
-            λ x. fun_ext λ i. ext λ a.
-              ap (λ f. ⟦ f ⟧ a)
-                (Types.product_iso-hom-comp-eval_apply F i _
-                  ∙ Types.pi-lift-π_apply ⦃smallβ = Small.max α⦄ F _ i x)
-              ∙ ap ⟦ x ⟧ (
-                  ap (λ w. ⟦ hom⟨ H ⟩ (w ᵘⁿᵒᵖ₁) ⟧ a)
-                    (sym (op_coproduct_iso_product-inv-comp-ι X ⦃copZ = cop⦄ i))
-                  ∙ ap (λ z. ⟦ hom⟨ H ⟩ (O ᵘⁿᵒᵖ₁) ⟧ z)
-                      (sym (TopCat.Sigma-Iso-Sigma-inv_apply X i a)))
-              ∙ unfold pi_comparison_fac-cast in refl)
-        ∙ Category.assoc (yoneda_presheaf' Y $₁ (O ≫ (TopCat.Sigma-Iso-Sigma X).inv ᵒᵖ₁))
-            (pi_comparison_fac-cast
-              (⟦ equiv_equiv_iso {X = (i : α) → ↥₁ (X i) →ᶜ Y}
-                  {Y = Sigma (λ (i : α). ↥₁ (X i)) →ᶜ Y} ⟧
-                (sigma_equiv Y λ i. ↥₁ (X i))).inv)
-            P.inv
+pub mod ZSMul where
+  abbrev pub via_top_comm_ring_cat_ring {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : ZSMul a.α.carrier) → ZSMul (TopCommRingCat-α a)
+  via_top_comm_ring_cat_ring x = record { zsmul = λ a a''. ⇑ (x.zsmul a (⇓ a'')) }
 
-  -- The universe polymorphic Yoneda presheaf on `TopCat` preserves finite products.
-  instance pub preserves_finite_products_opposite_top {ℓ κ} :
-      (Y : Type ℓ) ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄
-      → PreservesFiniteProducts (yoneda_presheaf' {ℓ, κ} Y)
-  preserves_finite_products_opposite_top Y = PreservesFiniteProducts.mk λ n.
-      PreservesLimitsOfShape.mk λ K.
-        PreservesLimit.of_iso_diagram _ (Iso.symm ⦃𝒞 = _⦄ (Discrete.nat_iso_functor _))
-          ⦃plK₁F = go λ x. (K.obj (Discrete.mk x)).unop⦄
-    where
-      go : {α : Type 0} ⦃cα : Coded α⦄ (X : α → TopCat {κ})
-          → PreservesLimit
-              (Discrete.functor (⌜ TopCat {κ} ⌝ ᵒᵖᶜ) λ x. X x ᵒᵖ₀)
-              (yoneda_presheaf' {ℓ, κ} Y)
-      go {α} X =
-          PreservesProduct.of_iso-comparison _ _ ⦃prof = has_product_opposite_op ⦃copZ = cop⦄⦄
-            ⦃proJG = record {
-              out = enc (
-                  Types.has_limit
-                    ⦃smallJ = Discrete.small α ⦃smallC = UnivLe-small ⦃i = univ_le_of_max⦄ α⦄⦄
-                    (Discrete.functor (types {κ ⊔ ℓ})
-                      λ j. (yoneda_presheaf' {ℓ, κ} Y).obj (X j ᵒᵖ₀)));
+pub mod NatCast where
+  abbrev pub via_top_comm_ring_cat_α {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : NatCast a.α.carrier) → NatCast (TopCommRingCat-α a)
+  via_top_comm_ring_cat_α x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
+
+pub mod Mul where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Mul a.α.carrier) → Mul (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record { mul = λ a a''. ⇑ (⇓ a *⟬ x ⟭ ⇓ a'') }
+
+pub mod NPow where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : NPow a.α.carrier) → NPow (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record { npow = λ a a''. ⇑ (x.npow a (⇓ a'')) }
+
+pub mod One where
+  abbrev pub via_top_comm_ring_cat_α {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : One a.α.carrier) → One (TopCommRingCat-α a)
+  via_top_comm_ring_cat_α x = record { one = ⇑ (𝟙 ⦃i = x⦄) }
+
+pub mod Monoid where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Monoid a.α.carrier) → Monoid (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record {
+    to_one = One.via_top_comm_ring_cat_α x.to_one;
+    to_mul = Mul.via_top_comm_ring_cat_alpha x.to_mul;
+    mul_assoc' = unfold TopCommRingCat-α in x.mul_assoc';
+    one_mul' = unfold TopCommRingCat-α in x.one_mul';
+    mul_one' = unfold TopCommRingCat-α in x.mul_one';
+    to_npow = NPow.via_top_comm_ring_cat_alpha x.to_npow;
+    npow_zero' = unfold TopCommRingCat-α in x.npow_zero';
+    npow_succ' = unfold TopCommRingCat-α in x.npow_succ';
+  }
+
+pub mod Add where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Add a.α.carrier) → Add (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record { add = λ a a''. ⇑ (⇓ a +⟬ x ⟭ ⇓ a'') }
+
+pub mod NSMul where
+  abbrev pub via_top_comm_ring_cat_α {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : NSMul a.α.carrier) → NSMul (TopCommRingCat-α a)
+  via_top_comm_ring_cat_α x = record { nsmul = λ a a''. ⇑ (x.nsmul a (⇓ a'')) }
+
+pub mod Zero where
+  abbrev pub via_top_comm_ring_cat_add {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Zero a.α.carrier) → Zero (TopCommRingCat-α a)
+  via_top_comm_ring_cat_add x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
+
+pub mod AddMonoid where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : AddMonoid a.α.carrier) → AddMonoid (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record {
+    to_zero = Zero.via_top_comm_ring_cat_add x.to_zero;
+    to_add = Add.via_top_comm_ring_cat_alpha x.to_add;
+    add_assoc' = unfold TopCommRingCat-α in x.add_assoc';
+    zero_add' = unfold TopCommRingCat-α in x.zero_add';
+    add_zero' = unfold TopCommRingCat-α in x.add_zero';
+    to_nsmul = NSMul.via_top_comm_ring_cat_α x.to_nsmul;
+    nsmul_zero' = unfold TopCommRingCat-α in x.nsmul_zero';
+    nsmul_succ' = unfold TopCommRingCat-α in x.nsmul_succ';
+  }
+
+pub mod AddCommMonoid where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : AddCommMonoid a.α.carrier) → AddCommMonoid (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record {
+    to_add_monoid = AddMonoid.via_top_comm_ring_cat_alpha x.to_add_monoid;
+    add_comm' = unfold TopCommRingCat-α in x.add_comm';
+  }
+
+pub mod Semiring where
+  abbrev pub via_top_comm_ring_cat_ring {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Semiring a.α.carrier) → Semiring (TopCommRingCat-α a)
+  via_top_comm_ring_cat_ring x = record {
+    to_add_comm_monoid = AddCommMonoid.via_top_comm_ring_cat_alpha x.to_add_comm_monoid;
+    to_monoid = Monoid.via_top_comm_ring_cat_alpha x.to_monoid;
+    zero_mul' = unfold TopCommRingCat-α in x.zero_mul';
+    mul_zero' = unfold TopCommRingCat-α in x.mul_zero';
+    left_distrib' = unfold TopCommRingCat-α in x.left_distrib';
+    right_distrib' = unfold TopCommRingCat-α in x.right_distrib';
+    to_nat_cast = NatCast.via_top_comm_ring_cat_α x.to_nat_cast;
+    nat_cast_zero' = unfold TopCommRingCat-α in x.nat_cast_zero';
+    nat_cast_succ' = unfold TopCommRingCat-α in x.nat_cast_succ';
+  }
+
+pub mod Ring where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Ring a.α.carrier) → Ring (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record {
+    to_semiring = Semiring.via_top_comm_ring_cat_ring x.to_semiring;
+    to_neg = Neg.via_top_comm_ring_cat_α x.to_neg;
+    to_sub = Sub.via_top_comm_ring_cat_ring x.to_sub;
+    to_zsmul = ZSMul.via_top_comm_ring_cat_ring x.to_zsmul;
+    sub_eq_add_neg' = unfold TopCommRingCat-α in x.sub_eq_add_neg';
+    zsmul_zero'' = unfold TopCommRingCat-α in x.zsmul_zero'';
+    zsmul_succ'' = unfold TopCommRingCat-α in x.zsmul_succ'';
+    zsmul_neg'' = unfold TopCommRingCat-α in x.zsmul_neg'';
+    neg_add_cancel' = unfold TopCommRingCat-α in x.neg_add_cancel';
+    to_int_cast = IntCast.via_top_comm_ring_cat_α x.to_int_cast;
+    int_cast_of_nat' = unfold TopCommRingCat-α in x.int_cast_of_nat';
+    int_cast_neg_succ' = unfold TopCommRingCat-α in x.int_cast_neg_succ';
+  }
+
+pub mod CommRing where
+  abbrev pub via_top_comm_ring_cat_alpha {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : CommRing a.α.carrier) → CommRing (TopCommRingCat-α a)
+  via_top_comm_ring_cat_alpha x = record {
+    to_ring = Ring.via_top_comm_ring_cat_alpha x.to_ring;
+    mul_comm' = unfold TopCommRingCat-α in x.mul_comm';
+  }
+
+instance abbrev pub TopCommRingCat-is_comm_ring {ℓ} :
+    (s : TopCommRingCat {ℓ}) → CommRing (TopCommRingCat-α s)
+TopCommRingCat-is_comm_ring s = CommRing.via_top_comm_ring_cat_alpha s.is_comm_ring
+
+pub mod TopologicalSpace where
+  abbrev pub via_top_comm_ring_cat_α {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : TopologicalSpace a.α.carrier)
+      → TopologicalSpace (TopCommRingCat-α a)
+  via_top_comm_ring_cat_α x = record {
+    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
+    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
+    is_open_inter' = unfold Set TopCommRingCat-α in x.is_open_inter';
+    is_open_s_union' = unfold Set TopCommRingCat-α in x.is_open_s_union';
+  }
+
+instance abbrev pub TopCommRingCat-is_topological_space {ℓ} :
+    (s : TopCommRingCat {ℓ}) → TopologicalSpace (TopCommRingCat-α s)
+TopCommRingCat-is_topological_space s =
+    TopologicalSpace.via_top_comm_ring_cat_α s.is_topological_space
+
+instance pub TopCommRingCat-is_topological_ring {ℓ} :
+    (s : TopCommRingCat {ℓ}) → IsTopologicalRing (TopCommRingCat-α s)
+unfolding Set TopCommRingCat-α
+TopCommRingCat-is_topological_ring s = s.is_topological_ring
+
+pub mod TopCommRingCat where
+  instance abbrev pub inhabited {ℓ} : Inhabited (TopCommRingCat {ℓ})
+  inhabited = record {
+    default = record {
+      α = ⟨ PUnit ⟩;
+      is_comm_ring = PUnit.comm_ring;
+      is_topological_space = PUnit.topological_space;
+      is_topological_ring = DiscreteTopology.topological_ring;
+    };
+  }
+
+  pub category-id-Continuous {ℓ} :
+      (R : TopCommRingCat {ℓ}) → Continuous ⟦ RingHom.id (TopCommRingCat-α R) ⟧
+  unfolding DFunLike.coe
+  category-id-Continuous R = Continuous.id'
+
+  pub category-comp-Continuous {ℓ} :
+      {X Y Z : TopCommRingCat {ℓ}}
+      (f : Subtype λ (f : TopCommRingCat-α X →+* TopCommRingCat-α Y). Continuousᵖ ⟦ f ⟧)
+      (g : Subtype λ (f : TopCommRingCat-α Y →+* TopCommRingCat-α Z). Continuousᵖ ⟦ f ⟧)
+      → Continuous ⟦ RingHom.comp g.0 f.0 ⟧
+  unfolding DFunLike.coe
+  category-comp-Continuous f g =
+      let (val, property) = f in
+      let (val', property') = g in Continuous.comp' {g = ⟦ val' ⟧} (dec property') (dec property)
+
+  pub category-id-comp {ℓ} :
+      (X Y : TopCommRingCat {ℓ})
+      (f : X
+        ⟶q⟨ Quiver.mk (λ (R S : TopCommRingCat {ℓ}).
+          ⟨ Subtype (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩) ⟩
+          Y)
+      → ◌≫◌
+          ⦃catC = record {
+            to_quiver = record {
+              Hom = λ R S.
+                  ⟨ Subtype
+                    (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+            };
+            id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+            comp = λ _ _ _ f g.
+                ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+          }⦄
+          (𝟙ᶜ
+            ⦃catC = record {
+              to_quiver = record {
+                Hom = λ R S.
+                    ⟨ Subtype
+                      (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+              };
+              id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+              comp = λ _ _ _ f g.
+                  ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
             }⦄
-            ⦃i = subst IsIso (sym (pi_comparison_fac Y X)) (
-              IsIso.comp_is_iso
-                ⦃isof = Functor.map_is_iso (yoneda_presheaf' {ℓ, κ} Y) _
-                  ⦃isof = IsIso.comp_is_iso
-                    ⦃isof = Iso.is_iso_inv (op_coproduct_iso_product ⌜ TopCat {κ} ⌝ X ⦃copZ = cop⦄)⦄
-                    ⦃isoh = is_iso_op _ ⦃isof = Iso.is_iso_inv (TopCat.Sigma-Iso-Sigma {0, κ} X)⦄⦄⦄⦄
-                ⦃isoh = IsIso.comp_is_iso
-                  ⦃isof = c (
-                    ⟦ equiv_equiv_iso
-                        {X = (i : α) → ContinuousMap (↥₁ X i) Y ⦃tX = TopCat-str (X i)⦄}
-                        {Y = ContinuousMap (Sigma λ (i : α). ↥₁ X i) Y
-                          ⦃tX = Sigma.topological_space⦄} ⟧
-                      (sigma_equiv Y λ i. ↥₁ X i))⦄
-                  ⦃isoh = Iso.is_iso_inv (
-                    Types.product_iso {0, κ ⊔ ℓ}
-                      λ (i : α). ContinuousMap (↥₁ X i) Y ⦃tX = TopCat-str (X i)⦄)⦄⦄)⦄
-        where
-          cop : HasCoproduct ⌜ TopCat {κ} ⌝ X
-          cop = record {
-            out = enc (
-                has_colimit_of_has_colimits_of_shape
-                  ⦃cosJC = TopCat.top_cat_has_colimits_of_shape (Discrete α)
-                    ⦃smallJ = Discrete.small α ⦃smallC = UnivLe-small ⦃i = univ_le_of_max⦄ α⦄⦄⦄
-                  (Discrete.functor (TopCat.category {κ}) X));
-          }
+            X)
+          f
+        ≐ f
+  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
+  category-id-comp x x' x'' = in_eq (ap ⇑ refl)
 
-          c :
-              (x : ⟨ ((i : α) → ContinuousMap (↥₁ X i) Y ⦃tX = TopCat-str (X i)⦄) ⟩
-                ≅⟨ types ⟩
-                  ⟨ ContinuousMap (Sigma λ (i : α). ↥₁ X i) Y ⦃tX = Sigma.topological_space⦄ ⟩)
-              → IsIso (pi_comparison_fac-cast {ℓ, κ} {a = X} x.inv)
-          c x = unfold pi_comparison_fac-cast in Iso.is_iso_inv x
+  pub category-comp-id {ℓ} :
+      (X Y : TopCommRingCat {ℓ})
+      (f : X
+        ⟶q⟨ Quiver.mk (λ (R S : TopCommRingCat {ℓ}).
+          ⟨ Subtype (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩) ⟩
+          Y)
+      → ◌≫◌
+          ⦃catC = record {
+            to_quiver = record {
+              Hom = λ R S.
+                  ⟨ Subtype
+                    (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+            };
+            id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+            comp = λ _ _ _ f g.
+                ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+          }⦄
+          f
+          (𝟙ᶜ
+            ⦃catC = record {
+              to_quiver = record {
+                Hom = λ R S.
+                    ⟨ Subtype
+                      (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+              };
+              id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+              comp = λ _ _ _ f g.
+                  ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+            }⦄
+            Y)
+        ≐ f
+  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
+  category-comp-id x x' x'' = in_eq (ap ⇑ refl)
 
-pub from ContinuousMap use
-    preserves_finite_products_opposite_top as ContinuousMap-preserves_finite_products_opposite_top
+  pub category-assoc {ℓ} :
+      (W X Y Z : TopCommRingCat {ℓ})
+      (f : W
+        ⟶q⟨ Quiver.mk (λ (R S : TopCommRingCat {ℓ}).
+          ⟨ Subtype (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩) ⟩
+          X)
+      (g : X
+        ⟶q⟨ Quiver.mk (λ (R S : TopCommRingCat {ℓ}).
+          ⟨ Subtype (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩) ⟩
+          Y)
+      (h : Y
+        ⟶q⟨ Quiver.mk (λ (R S : TopCommRingCat {ℓ}).
+          ⟨ Subtype (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩) ⟩
+          Z)
+      → ◌≫◌
+          ⦃catC = record {
+            to_quiver = record {
+              Hom = λ R S.
+                  ⟨ Subtype
+                    (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+            };
+            id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+            comp = λ _ _ _ f g.
+                ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+          }⦄
+          (◌≫◌
+            ⦃catC = record {
+              to_quiver = record {
+                Hom = λ R S.
+                    ⟨ Subtype
+                      (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+              };
+              id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+              comp = λ _ _ _ f g.
+                  ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+            }⦄
+            f g)
+          h
+        ≐ ◌≫◌
+            ⦃catC = record {
+              to_quiver = record {
+                Hom = λ R S.
+                    ⟨ Subtype
+                      (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+              };
+              id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+              comp = λ _ _ _ f g.
+                  ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+            }⦄
+            f
+            (◌≫◌
+              ⦃catC = record {
+                to_quiver = record {
+                  Hom = λ R S.
+                      ⟨ Subtype
+                        (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+                };
+                id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+                comp = λ _ _ _ f g.
+                    ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+              }⦄
+              g h)
+  unfolding CategoryStruct-comp DFunLike.coe
+  category-assoc x _ _ x' x'' x₃ x₄ = in_eq (ap ⇑ refl)
+
+  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} TopCommRingCat
+  category = record {
+    to_category_struct = record {
+      to_quiver = record {
+        Hom = λ R S.
+            ⟨ Subtype (λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧) ⟩;
+      };
+      id = λ R. ⇑ (RingHom.id (TopCommRingCat-α R), enc (category-id-Continuous R));
+      comp =
+          λ _ _ _ f g. ⇑ (RingHom.comp (⇓ g).0 (⇓ f).0, enc (category-comp-Continuous (⇓ f) (⇓ g)));
+    };
+    id_comp' = category-id-comp;
+    comp_id' = category-comp-id;
+    assoc' = category-assoc;
+  }
+
+  instance abbrev pub fun_like_subtype_ring_hom_α_continuous_coe {ℓ} : (R S : TopCommRingCat {ℓ})
+      → FunLike
+          (Subtype λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧)
+          (TopCommRingCat-α R)
+          (TopCommRingCat-α S)
+  fun_like_subtype_ring_hom_α_continuous_coe R S = record {
+    coe' = λ f. f.0.to_fun;
+    coe_injective' =
+        unfold DFunLike.coe in
+        Injective.fold
+          λ x x' h. Subtype.ext (Injective.unfold RingHom.fun_like.coe_injective' x.0 x'.0 h);
+  }
+
+  instance abbrev pub fun_like_subtype_ring_hom_α_continuous_coe-coe {ℓ} :
+      {R S : TopCommRingCat {ℓ}}
+      → CoeFun (Subtype λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧)
+  fun_like_subtype_ring_hom_α_continuous_coe-coe {R} {S} = record {
+    Arrow = TopCommRingCat-α R → TopCommRingCat-α S;
+    fn = DFunLike.coe {β = λ _. TopCommRingCat-α S};
+  }
+
+  pub concrete_category-comp_apply {ℓ} :
+      (X Y Z : TopCommRingCat {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : TopCommRingCat-α X)
+      → ⟦ ⇓ (f ≫ g) ⟧ x ≐ ⟦ ⇓ g ⟧ (⟦ ⇓ f ⟧ x)
+  unfolding CategoryStruct-comp DFunLike.coe
+  concrete_category-comp_apply _ _ _ _ _ _ = in_refl
+
+  instance abbrev pub concrete_category {ℓ} :
+      ConcreteCategory
+        ⌜ TopCommRingCat {ℓ} ⌝
+        (λ R S. Subtype λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧)
+        λ a. TopCommRingCat-α a
+  concrete_category = record {
+    hom = λ _ _ f. ⇓ f;
+    of_hom = λ _ _ f. ⇑ f;
+    hom_of_hom' = unfold law in λ _ _ _. in_refl;
+    of_hom_hom' = unfold law in λ _ _ _. in_refl;
+    id_apply' = unfold CategoryStruct-id DFunLike.coe in in_all λ _. in_all λ _. in_refl;
+    comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ});
+  }
+
+  pub coe_of {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃rX : CommRing X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃trX : IsTopologicalRing X⦄
+      → ⟨ TopCommRingCat-α (of ⟨ X ⟩) ⟩ ≡ ⟨ X ⟩
+  unfolding TopCommRingCat-α
+  coe_of X = refl
+
+  abbrev pub hom_coded {ℓ} : (x x' : TopCommRingCat {ℓ})
+      → Coded (Subtype λ (f : TopCommRingCat-α x →+* TopCommRingCat-α x'). Continuousᵖ ⟦ f ⟧)
+  hom_coded _ _ = Subtype.coded
+
+  abbrev pub carrier_coded {ℓ} : (x : TopCommRingCat {ℓ}) → Coded (TopCommRingCat-α x)
+  carrier_coded _ = α-coded
+
+  abbrev pub hom_fun_like {ℓ} : (x x' : TopCommRingCat {ℓ})
+      → FunLike
+          (Subtype λ (f : TopCommRingCat-α x →+* TopCommRingCat-α x'). Continuousᵖ ⟦ f ⟧)
+          (TopCommRingCat-α x)
+          (TopCommRingCat-α x')
+  hom_fun_like = fun_like_subtype_ring_hom_α_continuous_coe
+
+  abbrev pub forget {ℓ} : ⌜ TopCommRingCat {ℓ} ⌝ ⥤ ⌜ U {ℓ} ⌝
+  forget = forget⟨ concrete_category ⟩
+
+  pub has_forget_to_comm_ring_cat-h-map {ℓ} : (X Y : TopCommRingCat {ℓ}) (f : X ⟶ Y)
+      → CommRingCat.forget $₁ CommRingCat.of_hom (⇓ f).0 ≍ forget $₁ f
+  unfolding CommRingCat-carrier DFunLike.coe
+  has_forget_to_comm_ring_cat-h-map X Y f = HEq.rfl
+
+  instance abbrev pub has_forget_to_comm_ring_cat {ℓ} :
+      HasForget₂
+        ⌜ TopCommRingCat {ℓ} ⌝
+        (λ R S. Subtype λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧)
+        TopCommRingCat-α
+        ⌜ CommRingCat {ℓ} ⌝
+        (λ R S. ↥₁ R →+* ↥₁ S)
+        ⦃cFD = CommRingCat.hom_coded⦄
+        ↥₁◌
+        ⦃cCD = CommRingCat.carrier_coded⦄
+        ⦃flFD = CommRingCat.hom_fun_like⦄
+  has_forget_to_comm_ring_cat =
+      HasForget₂.mk' ⦃cFD = _⦄ ⦃cCD = _⦄
+        (λ R. record {
+          carrier = ⟨ TopCommRingCat-α R ⟩;
+          comm_ring = TopCommRingCat-is_comm_ring R;
+        })
+        (λ X. in_eq (CommRingCat.coe_of (TopCommRingCat-α X) ⦃rR = TopCommRingCat-is_comm_ring X⦄))
+        (λ _ _ f. CommRingCat.of_hom (⇓ f).0) has_forget_to_comm_ring_cat-h-map
+
+  instance abbrev pub forget_to_comm_ring_cat_topological_space {ℓ} : (R : TopCommRingCat {ℓ})
+      → TopologicalSpace (↥₁ ((forget₂⟨ has_forget_to_comm_ring_cat ⟩).obj R))
+  forget_to_comm_ring_cat_topological_space R = record {
+    IsOpen = λ a. (TopCommRingCat-is_topological_space R).IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
+    is_open_univ' = unfold Set Set.univ in (TopCommRingCat-is_topological_space R).is_open_univ';
+    is_open_inter' =
+        unfold CommRingCat-carrier Set in (TopCommRingCat-is_topological_space R).is_open_inter';
+    is_open_s_union' =
+        unfold CommRingCat-carrier Set in (TopCommRingCat-is_topological_space R).is_open_s_union';
+  }
+
+  pub has_forget_to_top_cat-h-obj {ℓ} :
+      (X : TopCommRingCat {ℓ}) → TopCat.forget.obj (TopCat.of ⟨ TopCommRingCat-α X ⟩) ≐ forget.obj X
+  unfolding TopCat-carrier
+  has_forget_to_top_cat-h-obj _ = in_refl
+
+  pub has_forget_to_top_cat-h-map {ℓ} : (X Y : TopCommRingCat {ℓ}) (f : X ⟶ Y)
+      → TopCat.forget {ℓ} $₁ TopCat.of_hom (ContinuousMap.mk ⟦ (⇓ f).0 ⟧ (dec (⇓ f).1))
+        ≍ forget $₁ f
+  unfolding DFunLike.coe Set TopCat-carrier
+  has_forget_to_top_cat-h-map X Y f = HEq.rfl ⦃cα = Quiver.Hom-coded⦄
+
+  -- The forgetful functor to `TopCat`.
+  instance abbrev pub has_forget_to_top_cat {ℓ} :
+      HasForget₂
+        ⌜ TopCommRingCat {ℓ} ⌝
+        (λ R S. Subtype λ (f : TopCommRingCat-α R →+* TopCommRingCat-α S). Continuousᵖ ⟦ f ⟧)
+        ⦃cFC = hom_coded⦄
+        (λ a. TopCommRingCat-α a)
+        ⦃cCC = carrier_coded⦄
+        ⌜ TopCat ⌝
+        (λ X Y. ↥₁ X →ᶜ ↥₁ Y)
+        ⦃cFD = TopCat.hom_coded⦄
+        ↥₁◌
+        ⦃cCD = TopCat.carrier_coded⦄
+        ⦃flFD = TopCat.hom_fun_like⦄
+  has_forget_to_top_cat =
+      HasForget₂.mk' ⦃cFD = _⦄
+        (λ R. record {
+          carrier = ⟨ TopCommRingCat-α R ⟩;
+          str = TopCommRingCat-is_topological_space R;
+        })
+        has_forget_to_top_cat-h-obj
+        (λ _ _ f. TopCat.of_hom (record { to_fun = ⟦ (⇓ f).0 ⟧; continuous_to_fun' = dec (⇓ f).1 }))
+        has_forget_to_top_cat-h-map
+
+pub from TopCommRingCat use
+    inhabited as TopCommRingCat-inhabited, category as TopCommRingCat-category,
+    fun_like_subtype_ring_hom_α_continuous_coe as TopCommRingCat-fun_like_subtype_ring_hom_α_continuous_coe,
+    fun_like_subtype_ring_hom_α_continuous_coe-coe as TopCommRingCat-fun_like_subtype_ring_hom_α_continuous_coe-coe,
+    concrete_category as TopCommRingCat-concrete_category,
+    has_forget_to_comm_ring_cat as TopCommRingCat-has_forget_to_comm_ring_cat,
+    forget_to_comm_ring_cat_topological_space as TopCommRingCat-forget_to_comm_ring_cat_topological_space,
+    has_forget_to_top_cat as TopCommRingCat-has_forget_to_top_cat
+
+pub mod IntCast where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : IntCast (TopCommRingCat-α a))
+      → IntCast (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { int_cast = λ a. ⇑ (int_cast ⦃i = x⦄ a) }
+
+pub mod Neg where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : Neg (TopCommRingCat-α a))
+      → Neg (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { neg = λ a. ⇑ (-◌ ⦃i = x⦄ (⇓ a)) }
+
+pub mod Sub where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : Sub (TopCommRingCat-α a))
+      → Sub (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { sub = λ a a''. ⇑ (⇓ a -⟬ x ⟭ ⇓ a'') }
+
+pub mod ZSMul where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : ZSMul (TopCommRingCat-α a))
+      → ZSMul (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { zsmul = λ a a''. ⇑ (x.zsmul a (⇓ a'')) }
+
+pub mod NatCast where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : NatCast (TopCommRingCat-α a))
+      → NatCast (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = x⦄ a) }
+
+pub mod Mul where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : Mul (TopCommRingCat-α a))
+      → Mul (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { mul = λ a a''. ⇑ (⇓ a *⟬ x ⟭ ⇓ a'') }
+
+pub mod NPow where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : NPow (TopCommRingCat-α a))
+      → NPow (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { npow = λ a a''. ⇑ (x.npow a (⇓ a'')) }
+
+pub mod One where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : One (TopCommRingCat-α a))
+      → One (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { one = ⇑ (𝟙 ⦃i = x⦄) }
+
+pub mod Monoid where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : Monoid (TopCommRingCat-α a))
+      → Monoid (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record {
+    to_one = One.via_top_comm_ring_cat x.to_one;
+    to_mul = Mul.via_top_comm_ring_cat x.to_mul;
+    mul_assoc' = unfold TopCat-carrier in x.mul_assoc';
+    one_mul' = unfold TopCat-carrier in x.one_mul';
+    mul_one' = unfold TopCat-carrier in x.mul_one';
+    to_npow = NPow.via_top_comm_ring_cat x.to_npow;
+    npow_zero' = unfold TopCat-carrier in x.npow_zero';
+    npow_succ' = unfold TopCat-carrier in x.npow_succ';
+  }
+
+pub mod Add where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : Add (TopCommRingCat-α a))
+      → Add (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { add = λ a a''. ⇑ (⇓ a +⟬ x ⟭ ⇓ a'') }
+
+pub mod NSMul where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : NSMul (TopCommRingCat-α a))
+      → NSMul (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { nsmul = λ a a''. ⇑ (x.nsmul a (⇓ a'')) }
+
+pub mod Zero where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : Zero (TopCommRingCat-α a))
+      → Zero (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record { zero = ⇑ (𝟘 ⦃i = x⦄) }
+
+pub mod AddMonoid where
+  abbrev pub via_top_comm_ring_cat {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : AddMonoid (TopCommRingCat-α a))
+      → AddMonoid (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record {
+    to_zero = Zero.via_top_comm_ring_cat x.to_zero;
+    to_add = Add.via_top_comm_ring_cat x.to_add;
+    add_assoc' = unfold TopCat-carrier in x.add_assoc';
+    zero_add' = unfold TopCat-carrier in x.zero_add';
+    add_zero' = unfold TopCat-carrier in x.add_zero';
+    to_nsmul = NSMul.via_top_comm_ring_cat x.to_nsmul;
+    nsmul_zero' = unfold TopCat-carrier in x.nsmul_zero';
+    nsmul_succ' = unfold TopCat-carrier in x.nsmul_succ';
+  }
+
+pub mod AddCommMonoid where
+  abbrev pub via_top_comm_ring_cat {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : AddCommMonoid (TopCommRingCat-α a))
+      → AddCommMonoid (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record {
+    to_add_monoid = AddMonoid.via_top_comm_ring_cat x.to_add_monoid;
+    add_comm' = unfold TopCat-carrier in x.add_comm';
+  }
+
+pub mod Semiring where
+  abbrev pub via_top_comm_ring_cat {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : Semiring (TopCommRingCat-α a))
+      → Semiring (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record {
+    to_add_comm_monoid = AddCommMonoid.via_top_comm_ring_cat x.to_add_comm_monoid;
+    to_monoid = Monoid.via_top_comm_ring_cat x.to_monoid;
+    zero_mul' = unfold TopCat-carrier in x.zero_mul';
+    mul_zero' = unfold TopCat-carrier in x.mul_zero';
+    left_distrib' = unfold TopCat-carrier in x.left_distrib';
+    right_distrib' = unfold TopCat-carrier in x.right_distrib';
+    to_nat_cast = NatCast.via_top_comm_ring_cat x.to_nat_cast;
+    nat_cast_zero' = unfold TopCat-carrier in x.nat_cast_zero';
+    nat_cast_succ' = unfold TopCat-carrier in x.nat_cast_succ';
+  }
+
+pub mod Ring where
+  abbrev pub via_top_comm_ring_cat {ℓ} : {a : TopCommRingCat {ℓ}} (x : Ring (TopCommRingCat-α a))
+      → Ring (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record {
+    to_semiring = Semiring.via_top_comm_ring_cat x.to_semiring;
+    to_neg = Neg.via_top_comm_ring_cat x.to_neg;
+    to_sub = Sub.via_top_comm_ring_cat x.to_sub;
+    to_zsmul = ZSMul.via_top_comm_ring_cat x.to_zsmul;
+    sub_eq_add_neg' = unfold TopCat-carrier in x.sub_eq_add_neg';
+    zsmul_zero'' = unfold TopCat-carrier in x.zsmul_zero'';
+    zsmul_succ'' = unfold TopCat-carrier in x.zsmul_succ'';
+    zsmul_neg'' = unfold TopCat-carrier in x.zsmul_neg'';
+    neg_add_cancel' = unfold TopCat-carrier in x.neg_add_cancel';
+    to_int_cast = IntCast.via_top_comm_ring_cat x.to_int_cast;
+    int_cast_of_nat' = unfold TopCat-carrier in x.int_cast_of_nat';
+    int_cast_neg_succ' = unfold TopCat-carrier in x.int_cast_neg_succ';
+  }
+
+pub mod CommRing where
+  abbrev pub via_top_comm_ring_cat {ℓ} :
+      {a : TopCommRingCat {ℓ}} (x : CommRing (TopCommRingCat-α a))
+      → CommRing (↥₁ ((forget₂⟨ TopCommRingCat.has_forget_to_top_cat {ℓ} ⟩).obj a))
+  via_top_comm_ring_cat x = record {
+    to_ring = Ring.via_top_comm_ring_cat x.to_ring;
+    mul_comm' = unfold TopCat-carrier in x.mul_comm';
+  }
+
+pub mod TopCommRingCat where
+  instance abbrev pub forget_to_top_cat_comm_ring {ℓ} :
+      (R : TopCommRingCat {ℓ}) → CommRing (↥₁ ((forget₂⟨ has_forget_to_top_cat ⟩).obj R))
+  forget_to_top_cat_comm_ring R = CommRing.via_top_comm_ring_cat (TopCommRingCat-is_comm_ring R)
+
+  instance pub forget_to_top_cat_topological_ring {ℓ} :
+      (R : TopCommRingCat {ℓ}) → IsTopologicalRing (↥₁ ((forget₂⟨ has_forget_to_top_cat ⟩).obj R))
+  unfolding IsOpenᵖ Set TopCat.carrier-coded TopCommRingCat-α
+  forget_to_top_cat_topological_ring R = search TopCommRingCat-is_topological_ring
+
+  -- The forgetful functors to `Type` do not reflect isomorphisms,
+  -- but the forgetful functor from `TopCommRingCat` to `TopCat` does.
+  instance pub reflects_isomorphisms_top_cat {ℓ} :
+      Functor.ReflectsIsomorphisms forget₂⟨ has_forget_to_top_cat {ℓ} ⟩
+  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe MulEquiv.symm RingEquiv.symm
+      RingEquiv.to_ring_hom
+  reflects_isomorphisms_top_cat = Functor.ReflectsIsomorphisms.mk λ A B f h.
+      obtain (out_ex h.out') λ g hg.
+        let u = (⇓ f).0 in
+        let k = hom⟨ TopCat.concrete_category ⟩ g in
+        let k' : TopCommRingCat-α B → TopCommRingCat-α A = unfold TopCat-carrier in k.to_fun in
+        let q0 = fun_ext⁻ (ap (λ m. (hom⟨ TopCat.concrete_category ⟩ m).to_fun) (out_eq (hg ⬝₀))) in
+        let q1 = fun_ext⁻ (ap (λ m. (hom⟨ TopCat.concrete_category ⟩ m).to_fun) (out_eq (hg ⬝₁))) in
+        let l : (x : TopCommRingCat-α A) → k' (⟦ u ⟧ x) ≡ x = λ x.
+          unfold ContinuousMap.cast_to_top_cat_of ContinuousMap.id Set TopCat-carrier in q0 x in
+        let r : (y : TopCommRingCat-α B) → ⟦ u ⟧ (k' y) ≡ y = λ y.
+          unfold ContinuousMap.cast_to_top_cat_of ContinuousMap.id Set TopCat-carrier in q1 y in
+        let e : TopCommRingCat-α A ≃+* TopCommRingCat-α B =
+          RingEquiv.mk (Equiv.mk ⟦ u ⟧ k' (in_all λ x. in_eq (l x)) (in_all λ y. in_eq (r y)))
+            (λ x y. in_eq (
+              MonoidHom.map-mul'
+                ⦃moM = MulOneClass.to_mul_one
+                  ⦃i = mathlib.Algebra.Group.Monoid.Monoid.to_mul_one_class⦄⦄
+                ⦃moN = _⦄ u.to_monoid_hom x y))
+            λ x y. in_eq (RingHom.map-add' u x y) in
+        let c : El (Continuousᵖ ⟦ RingEquiv.to_ring_hom (RingEquiv.symm e) ⟧) =
+          unfold ContinuousMap.cast_to_top_cat_of MulEquiv.to_monoid_hom Set in
+          enc k.continuous_to_fun' in
+        let inv : B ⟶ A = ⇑ (RingEquiv.to_ring_hom (RingEquiv.symm e), c) in
+        IsIso.intro (
+          ∣ (inv, (ap ⇑ (Subtype.ext (RingHom.ext λ x. unfold MulEquiv.to_monoid_hom in l x)),
+            ap ⇑ (Subtype.ext (RingHom.ext λ y. unfold MulEquiv.to_monoid_hom in r y)))) ∣₁)
+
+pub from TopCommRingCat use
+    forget_to_top_cat_comm_ring as TopCommRingCat-forget_to_top_cat_comm_ring,
+    forget_to_top_cat_topological_ring as TopCommRingCat-forget_to_top_cat_topological_ring,
+    reflects_isomorphisms_top_cat as TopCommRingCat-reflects_isomorphisms_top_cat

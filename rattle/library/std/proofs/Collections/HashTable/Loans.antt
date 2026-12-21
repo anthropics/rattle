@@ -1,223 +1,357 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an iterator that lends a table's values has left.
+-- The goals of `hash_map/growing.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Loans {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.std.crate.invariants {𝓁} use same_fulls, same_layout, same_picks
+mod Moving {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Unsafe.Slot use contents, vacant
 use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.HashTable.Changes use keeps_keys
-from Rattle.std.crate.proofs.Collections.HashTable.Picked {𝓁} use
-    all_full, first_picked, none_picked, same_picked, none_to_pick, some_picked
-from Rattle.std.crate.proofs.Collections.HashTable.Slots {𝓁} use none_is_picked
-from Rattle.core.specs.Unsafe.Slot use contents
-from Rattle.std.specs.Collections.HashTable use Table, is_ahead
-from Rattle.std.specs.Collections.HashTable.Slots use
-    IsLaidOut, as_lent, as_returned, flags, is_full, keys, picked, seen_by
-from RattleOwnership.References use MutValue
-from native.Bool use eqb
-from native.List use get_elem?, get_or-set-ne, length, set
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.std.crate.proofs.Collections.HashTable.Changes use is_empty
+from Rattle.std.crate.proofs.Collections.HashTable.Slots {𝓁} use
+    content_at, has_content, more_content, more_entries, no_entries, none_in_vacant, to_full_at,
+    vacant_layout
+from Rattle.std.crate.proofs.Collections.HashTable.Spreading {𝓁} use
+    has_spread, is_hashed, not_rearranged, settles_one, spreads_one, starts_spreading,
+    then_rearranges
+from Rattle.std.crate.proofs.Collections.Hashed.Hashes use
+    after_putting, not_moved, same_hashes, still_hashed, when_empty
+from Rattle.std.specs.Collections.HashTable.Layout use Raw, entries
+from Rattle.std.specs.Collections.RawMap use IsHashed, KeepsHashes, Rehashes
+from Rattle.std.specs.Lemmas.Distinct use same_size
+from native.List use length
+from std.List use List, Permᴰ, [], ◌++◌, ◌∷◌
+use std.List.Permᴰ
+from std.Logic use Lift, inl, inr
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Adding each entry again
+
+mod _ {A : Type 0} {all : List A} where
+  none_moved : {rest moved : List A} → rest ≡ all → moved ≡ [] → Permᴰ all (rest ++ moved)
+  none_moved same empty = rw (same, empty) (Permᴰ.symm (Permᴰ.append-nil all))
+
+  one_moved : (before rest moved more : List A) (x : A)
+      → Permᴰ all (before ++ moved)
+      → before ≡ x ∷ rest
+      → Permᴰ (x ∷ moved) more
+      → Permᴰ all (rest ++ more)
+  one_moved _ rest moved _ x so_far is_first put =
+      Permᴰ.trans (rw is_first at so_far)
+        (Permᴰ.trans (Permᴰ.symm (Permᴰ.middle x rest moved)) (Permᴰ.append_left rest put))
+
+all_moved {κ} :
+    {K V : Type 0} {hash : K → ℕ → Type κ} {now : Raw K V} (old new : Raw K V) (rest : List (K × V))
+    → Permᴰ (entries old) (rest ++ entries now) × IsHashed hash now
+    → rest ≡ []
+    → new ≡ now
+    → Rehashes hash old new
+all_moved _ _ _ (moves, hashed) done same =
+    rw same (record { moves = rw done at moves; hashes = λ _. hashed })
+
+pub collections-hash_map-growing-impl-RawMap-K-V-move_by-loop-rest-init :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-move_by-loop-rest-init-goal
+collections-hash_map-growing-impl-RawMap-K-V-move_by-loop-rest-init _ it =
+    let taken = it.swap_entries-rest.ensures in
+    (grind, grind, none_moved taken.entries taken.empty.0,
+      when_empty it.borrow-swap_entries.new taken.empty)
+
+pub collections-hash_map-growing-impl-RawMap-K-V-move_by-loop-rest-preserved :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-move_by-loop-rest-preserved-goal
+collections-hash_map-growing-impl-RawMap-K-V-move_by-loop-rest-preserved _ it =
+    let now = it.loop-rest in
+    (grind, grind,
+      one_moved now.rest _ _ _ it.in-Some.field-0 now.invariant.2
+        (grind only (it.next.ensures, it.in-Some.is)) it.put.ensures.puts.moves,
+      after_putting it.put.ensures.puts it.hash_of.ensures.value now.invariant.3)
+
+pub collections-hash_map-growing-impl-RawMap-K-V-move_by-returns-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-move_by-returns-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-move_by-returns-clause-keeps _ it =
+    let now = it.loop-rest in
+    all_moved _ _ now.rest (now.invariant.2, now.invariant.3)
+      (grind only (it.next.ensures, it.in-None.is)) it.end-self
+
+-- ---- Moving them in place
+
+pub collections-hash_map-growing-relocate-returns :
+    needs.collections-hash_map-growing-relocate-returns-goal
+collections-hash_map-growing-relocate-returns _ it =
+    grind (content_at it.args.slots.old it.args.from it.element-slots.is)
+
+pub collections-hash_map-growing-spread-loop-cursor-init :
+    needs.collections-hash_map-growing-spread-loop-cursor-init-goal
+collections-hash_map-growing-spread-loop-cursor-init _ it =
+    (starts_spreading it.requires.is_blank.0 it.requires.sizes.1 it.new-cursor.ensures.value
+        it.requires.are_full,
+      not_rearranged _ _)
+
+pub collections-hash_map-growing-spread-key_at-requires :
+    needs.collections-hash_map-growing-spread-key_at-requires-goal
+collections-hash_map-growing-spread-key_at-requires _ it =
+    let slot = it.in-Some.field-0 in
+    to_full_at _ slot (
+      grind only (it.loop-cursor.invariant.0.which slot,
+        (it.next.ensures.steps slot it.in-Some.is).was_ahead))
+
+pub collections-hash_map-growing-spread-loop-cursor-preserved :
+    needs.collections-hash_map-growing-spread-loop-cursor-preserved-goal
+collections-hash_map-growing-spread-loop-cursor-preserved _ it =
+    let adopts = it.adopt-to.ensures in
+    let (spreads, moves) =
+      spreads_one it.loop-cursor.invariant.0 (it.next.ensures.steps _ it.in-Some.is)
+        it.key_at.ensures.value.1 it.hash_of-hash.ensures.value
+        (rw it.slots-old_slots.ensures.value at adopts.is_above) adopts.takes adopts.finds
+        adopts.counts in
+    rw it.relocate.ensures.value (spreads, then_rearranges it.loop-cursor.invariant.1 moves)
+
+pub collections-hash_map-growing-spread-returns :
+    needs.collections-hash_map-growing-spread-returns-goal
+collections-hash_map-growing-spread-returns _ it =
+    rw (it.end-slots, it.end-table)
+      (has_spread it.loop-cursor.invariant.0 λ i. (it.next.ensures.ends it.in-None.is i).0)
+
+pub collections-hash_map-growing-settle-loop-table-init :
+    needs.collections-hash_map-growing-settle-loop-table-init-goal
+collections-hash_map-growing-settle-loop-table-init _ it =
+    (it.requires.is_settling, not_rearranged _ _)
+
+pub collections-hash_map-growing-settle-key_at-requires :
+    needs.collections-hash_map-growing-settle-key_at-requires-goal
+collections-hash_map-growing-settle-key_at-requires _ it =
+    let slot = it.in-Some.field-0 in
+    to_full_at _ slot (
+      sym (it.loop-table.invariant.0.which slot)
+      ∙ (it.next_pending.ensures.is_used slot it.in-Some.is).1)
+
+pub collections-hash_map-growing-settle-loop-table-preserved :
+    needs.collections-hash_map-growing-settle-loop-table-preserved-goal
+collections-hash_map-growing-settle-loop-table-preserved _ it =
+    let (settles, moves) =
+      settles_one it.loop-table.invariant.0
+        (λ i late low pending.
+          let (_, e, early) = it.next_pending.ensures.is_first i late low pending in
+          grind only (e, early, it.in-Some.is))
+        it.key_at.ensures.value.1 it.hash_of-hash.ensures.value it.settle-to.ensures.value
+        it.settle-to.ensures.counts in
+    rw (it.relocate.ensures.value, it.start.is)
+      (settles, then_rearranges it.loop-table.invariant.1 moves)
+
+-- ---- More slots
 
 mod _ {K V : Type 0} where
-  mod _ (side : MutValue V → V) where
-    flags_seen :
-        (loans : List (Option (K × MutValue V))) → flags (map (seen_by side) loans) ≡ flags loans
-    flags_seen [] = refl
-    flags_seen (none ∷ rest) = ap (λ it. false ∷ it) (flags_seen rest)
-    flags_seen (some _ ∷ rest) = ap (λ it. true ∷ it) (flags_seen rest)
+  abbrev widened : Raw K V → (count : ℕ) → Raw K V
+  widened raw count = record {
+    table = record raw.table { capacity = count };
+    slots = raw.slots ++ vacant (count - length raw.slots);
+  }
 
-    keys_seen :
-        (loans : List (Option (K × MutValue V))) → keys (map (seen_by side) loans) ≡ keys loans
-    keys_seen [] = refl
-    keys_seen (none ∷ rest) = ap (λ it. none ∷ it) (keys_seen rest)
-    keys_seen (some loan ∷ rest) = ap (λ it. some loan.0 ∷ it) (keys_seen rest)
+  stays_hashed : (raw : Raw K V) (count : ℕ) → KeepsHashes raw (widened raw count)
+  stays_hashed raw _ = record {
+    each = λ slot entry found. (slot, entry,
+        has_content raw.slots slot (sym (more_content raw.slots _ slot) ∙ content_at _ slot found),
+        refl,
+        λ _ it. record {
+          steps = it.steps;
+          lane = it.lane;
+          is_near = it.is_near;
+          is_at = it.is_at;
+          has_tag = it.has_tag;
+          passes = it.passes;
+        });
+  }
 
-    abbrev pub seen_if_inside : Option (Option (K × MutValue V)) → Option (Option (K × V))
-    seen_if_inside none = none
-    seen_if_inside (some slot) = some (seen_by side slot)
+unmoved {κ} :
+    {K V : Type 0} {hash : K → ℕ → Type κ} (old new : Raw K V) → new ≡ old → Rehashes hash old new
+unmoved _ _ same = rw same (not_moved _)
 
-    pub seen_at : (loans : List (Option (K × MutValue V))) (slot : ℕ)
-        → get_elem? (map (seen_by side) loans) slot ≡ seen_if_inside (get_elem? loans slot)
-    seen_at [] _ = grind
-    seen_at (_ ∷ _) zero = refl
-    seen_at (_ ∷ rest) (suc slot) = seen_at rest slot
+pub collections-hash_map-growing-impl-RawMap-K-V-widen-returns-else-try_grow-clause-hashes :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-widen-returns-else-try_grow-clause-hashes-goal
+collections-hash_map-growing-impl-RawMap-K-V-widen-returns-else-try_grow-clause-hashes _ it =
+    let same : it.args.self.new ≡ it.args.self.old = grind in rw same (same_hashes _)
 
-    emptied : (loans : List (Option (K × MutValue V))) (slot : ℕ)
-        → map (seen_by side) (set loans slot none) ≡ set (map (seen_by side) loans) slot none
-    emptied [] _ = refl
-    emptied (_ ∷ _) zero = refl
-    emptied (first ∷ rest) (suc slot) = ap (λ it. seen_by side first ∷ it) (emptied rest slot)
-
-    as_many : (picks : ℕ → Bool) (loans : List (Option (K × MutValue V)))
-        → length (picked picks (map (seen_by side) loans)) ≡ length (picked picks loans)
-    as_many picks loans = same_picks picks _ _ (flags_seen loans)
-
-    all_seen : (picks : ℕ → Bool) (loans : List (Option (K × MutValue V)))
-        → ((i : ℕ) → picks i ≡ is_full loans i)
-        → picked picks (map (seen_by side) loans) ≡ contents (map (seen_by side) loans)
-    all_seen picks loans each =
-        let seen = map (seen_by side) loans in
-        same_picked seen picks _ (λ i. each i ∙ same_fulls loans seen (sym (flags_seen loans)) i)
-        ∙ all_full seen
-
-  mod _ (loans : List (Option (K × MutValue V))) {old new : List (Option (K × V))}
-      (before : as_lent loans ≡ old) (after : as_returned loans ≡ new) where
-    pub keys_stay : keys new ≡ keys old
-    keys_stay = ap keys (sym after) ∙ keys_seen _ loans ∙ sym (keys_seen _ loans) ∙ ap keys before
-
-    pub layout_stays : {is : ℕ → Bool} {table : Table} {len : ℕ}
-        → IsLaidOut is table len old
-        → IsLaidOut is table len new
-    layout_stays =
-        same_layout old new
-          (ap flags (sym before) ∙ flags_seen _ loans ∙ sym (flags_seen _ loans) ∙ ap flags after)
-
-  pub were_full : (loans : List (Option (K × MutValue V))) {old : List (Option (K × V))}
-      → as_lent loans ≡ old
-      → (i : ℕ) → is_full old i ≡ is_full loans i
-  were_full loans {old} before = same_fulls old loans (ap flags (sym before) ∙ flags_seen _ loans)
-
-mod _ {A : Type 0} where
-  unpicked : (slots : List (Option A)) (picks : ℕ → Bool) (slot : ℕ)
-      → picks slot ≡ false
-      → picked picks slots ≡ picked picks (set slots slot none)
-  unpicked [] _ _ _ = refl
-  unpicked (none ∷ _) _ zero _ = refl
-  unpicked (some _ ∷ _) _ zero e = rw e refl
-  unpicked (none ∷ rest) picks (suc slot) e = unpicked rest (λ i. picks (suc i)) slot e
-  unpicked (some x ∷ rest) picks (suc slot) e =
-      ap (λ it. cond (picks 0) (x ∷ it) it) (unpicked rest (λ i. picks (suc i)) slot e)
-
-  taken : (slots : List (Option A)) (old new : ℕ → Bool) (slot : ℕ) (x : A)
-      → get_elem? slots slot ≡ some (some x)
-      → old slot ≡ true
-      → ((i : ℕ) → i < slot → old i ≡ false)
-      → ((i : ℕ) → new i ≡ cond (eqb i slot) false (old i))
-      → picked old slots ≡ x ∷ picked new (set slots slot none)
-  taken slots old new slot x found chosen first passes =
-      first_picked slots old new slot x found chosen first passes
-      ∙ ap (λ it. x ∷ it) (unpicked slots new slot (grind only (passes slot)))
-
-pub collections-hash_map-iter-impl-RawMap-K-V-iter_mut-invariant_of-result :
-    needs.collections-hash_map-iter-impl-RawMap-K-V-iter_mut-invariant_of-result-goal
-collections-hash_map-iter-impl-RawMap-K-V-iter_mut-invariant_of-result _ it =
-    let loans = it.new-entries.result in
-    let before : as_lent loans ≡ it.fields_of-self.slots = grind in
-    let laid = it.invariant_of-self.is_laid_out in
-    let picks = λ (i : ℕ). it.new.ensures.value i ∙ laid.which i in
-    let lent = λ (i : ℕ). picks i ∙ were_full loans before i in
-    let count =
-      sym (as_many _ _ loans)
-      ∙ ap length (all_seen (λ value. value.old) _ loans lent ∙ ap contents before) in
+pub collections-hash_map-growing-impl-RawMap-K-V-widen-invariant_of-self-2 :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-widen-invariant_of-self-2-goal
+collections-hash_map-growing-impl-RawMap-K-V-widen-invariant_of-self-2 _ it =
+    let slots = it.fields_of-self.slots in
+    let layout = it.invariant_of-self.is_laid_out in
+    let more = it.args.count - length slots in
+    let grown : it.borrow-try_grow.new ≡ slots ++ vacant more = grind in
     record {
-      are_lent = λ i ahead. sym (lent i) ∙ ahead;
-      counts = record { is = grind only (count, laid.counts, it.len.ensures) };
-    }
-
-pub collections-hash_map-iter-impl-RawMap-K-V-iter_mut-invariant_of-self :
-    needs.collections-hash_map-iter-impl-RawMap-K-V-iter_mut-invariant_of-self-goal
-collections-hash_map-iter-impl-RawMap-K-V-iter_mut-invariant_of-self _ it =
-    let loans = it.new-entries.result in
-    let before : as_lent loans ≡ it.fields_of-self.slots = grind in
-    let after : as_returned loans ≡ it.borrow-as_mut_slice.new = grind in
-    record { is_laid_out = layout_stays loans before after it.invariant_of-self.is_laid_out }
-
-pub collections-hash_map-iter-impl-RawMap-K-V-iter_mut-returns-clause-lends :
-    needs.collections-hash_map-iter-impl-RawMap-K-V-iter_mut-returns-clause-lends-goal
-collections-hash_map-iter-impl-RawMap-K-V-iter_mut-returns-clause-lends _ it =
-    let loans = it.new-entries.result in
-    let before : as_lent loans ≡ it.fields_of-self.slots = grind in
-    let after : as_returned loans ≡ it.borrow-as_mut_slice.new = grind in
-    let laid = it.invariant_of-self.is_laid_out in
-    let picks = λ (i : ℕ). it.new.ensures.value i ∙ laid.which i in
-    let lent = λ (i : ℕ). picks i ∙ were_full loans before i in
-    let old = all_seen (λ value. value.old) _ loans lent ∙ ap contents before in
-    let new = all_seen (λ value. value.new) _ loans lent ∙ ap contents after in
-    rw (it.fields_of-self.is, it.end-self) (λ i. record { old = old i; new = new i },
-        grind only (ap length old, laid.counts, it.len.ensures))
-
-pub collections-hash_map-iter-impl-RawMap-K-V-iter_mut-returns-clause-keeps :
-    needs.collections-hash_map-iter-impl-RawMap-K-V-iter_mut-returns-clause-keeps-goal
-collections-hash_map-iter-impl-RawMap-K-V-iter_mut-returns-clause-keeps _ it =
-    let loans = it.new-entries.result in
-    let before : as_lent loans ≡ it.fields_of-self.slots = grind in
-    let after : as_returned loans ≡ it.borrow-as_mut_slice.new = grind in
-    rw (it.fields_of-self.is, it.end-self) (keeps_keys (refl, keys_stay loans before after))
-
-pub collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-returns-else-next_of :
-    needs.collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-returns-else-next_of-goal
-collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-returns-else-next_of g it =
-    let never = it.next_of-slot.ensures.ends it.in-None.is in
-    let own = it.fields_of-self in
-    let old = as_lent own.entries in
-    let new = as_returned own.entries in
-    let before =
-      λ (slots : List (Option (g.K.Value × g.V.Value))). none_picked slots _ λ i. (never i).0 in
-    let after =
-      λ (slots : List (Option (g.K.Value × g.V.Value))). none_picked slots _ λ i. (never i).1 in
-    rw (it.end-self, own.is)
-      (record {
-        lower = ((before old, after old), (before new, after new),
-            λ counted. counted ∙ ap length (before old ∙ sym (after old)));
-      })
-
-pub collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-overflow_sub-len :
-    needs.collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-overflow_sub-len-goal
-collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-overflow_sub-len _ it =
-    let ahead = (it.next_of-slot.ensures.steps _ it.in-Some.is).was_ahead in
-    omega only (it.invariant_of-self.counts.is,
-      some_picked it.fields_of-self.entries (is_ahead _ _) _ (it.invariant_of-self.are_lent _ ahead)
-        ahead)
-
-pub collections-hash_map-iter-impl-RawMap-K-V-iter_mut-new-requires :
-    needs.collections-hash_map-iter-impl-RawMap-K-V-iter_mut-new-requires-goal
-collections-hash_map-iter-impl-RawMap-K-V-iter_mut-new-requires _ it =
-    none_is_picked it.invariant_of-self.is_laid_out
-
-pub collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-invariant_of-self-2 :
-    needs.collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-invariant_of-self-2-goal
-collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-invariant_of-self-2 _ it =
-    let own = it.fields_of-self in
-    let slot = it.in-Some.field-0 in
-    let step = it.next_of-slot.ensures.steps slot it.in-Some.is in
-    let parts =
-      taken own.entries _ _ slot _ it.take.ensures.was step.was_ahead step.is_first step.passes in
-    record {
-      are_lent = λ i ahead. grind only (ahead, step.passes i, it.invariant_of-self.are_lent i,
-          it.take.ensures.empties, get_or-set-ne);
-      counts = record {
-        is = grind only (it.invariant_of-self.counts.is ∙ ap length parts, it.take.ensures.empties);
+      is_laid_out = record {
+        as_many = grind (auto, grown, layout.as_many);
+        which = λ i.
+            it.widen.ensures.uses i ∙ layout.which i ∙ cc only (grown, more_content slots more i);
+        counts = grind (grown, layout.counts, more_entries slots more);
       };
     }
 
-pub collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-returns :
-    needs.collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-returns-goal
-collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-returns g it =
-    let own = it.fields_of-self in
-    let slot = it.in-Some.field-0 in
-    let step = it.next_of-slot.ensures.steps slot it.in-Some.is in
-    let parts = λ (side : MutValue g.V.Value → g.V.Value). rw (← emptied side own.entries slot) at (
-      taken (map (seen_by side) own.entries) _ _ slot _
-        (seen_at side own.entries slot ∙ ap (seen_if_inside side) it.take.ensures.was)
-        step.was_ahead step.is_first step.passes) in
-    let old = parts λ value. value.old in
-    rw (own.is, it.end-self, it.take.ensures.empties)
-      (record {
-        lower = (old, parts λ value. value.new, λ counted. omega only (counted ∙ ap length old));
-      })
+pub collections-hash_map-growing-impl-RawMap-K-V-widen-returns-clause-entries :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-widen-returns-clause-entries-goal
+collections-hash_map-growing-impl-RawMap-K-V-widen-returns-clause-entries _ it =
+    grind (more_entries it.fields_of-self.slots (it.args.count - length it.fields_of-self.slots))
 
-pub collections-hash_map-iter-impl-ExactSizeIterator-for-IterMut-K-V-len-returns :
-    needs.collections-hash_map-iter-impl-ExactSizeIterator-for-IterMut-K-V-len-returns-goal
-collections-hash_map-iter-impl-ExactSizeIterator-for-IterMut-K-V-len-returns _ it =
-    rw it.fields_of-self.is
-      (it.invariant_of-self.counts.is ∙ sym (as_many _ _ it.fields_of-self.entries))
+pub collections-hash_map-growing-impl-RawMap-K-V-widen-returns-clause-hashes :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-widen-returns-clause-hashes-goal
+collections-hash_map-growing-impl-RawMap-K-V-widen-returns-clause-hashes _ it =
+    let same : it.args.self.new ≡ widened it.args.self.old it.args.count = grind in
+    rw same (stays_hashed _ _)
 
-pub collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-next_of-slot-requires :
-    needs.collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-next_of-slot-requires-goal
-collections-hash_map-iter-impl-Iterator-for-IterMut-a-K-V-next-next_of-slot-requires _ it =
-    none_to_pick it.invariant_of-self.are_lent it.invariant_of-self.counts
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-next_slots-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-next_slots-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-next_slots-clause-keeps _ it =
+    unmoved _ _ it.end-self
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_with_slots-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_with_slots-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_with_slots-clause-keeps _ it =
+    unmoved _ _ it.end-self
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_grow-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_grow-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_grow-clause-keeps _ it =
+    unmoved _ _ it.end-self
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_grow-2-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_grow-2-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-else-try_grow-2-clause-keeps _ it =
+    unmoved _ _ grind
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-then-can_widen-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-then-can_widen-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-then-can_widen-clause-keeps _ it =
+    record {
+      moves = rw (it.widen.ensures.entries, it.fields_of-self.is) (Permᴰ.refl _);
+      hashes = still_hashed it.widen.ensures.hashes;
+    }
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-spread-requires-clause-are_full :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-spread-requires-clause-are_full-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-spread-requires-clause-are_full _ it slot =
+    let slots = it.fields_of-self.slots in
+    let more = it.in-Ok.field-0 - length slots in
+    let grown : it.as_mut_slice.result.old ≡ slots ++ vacant more = grind in
+    it.invariant_of-self.is_laid_out.which slot ∙ cc only (grown, more_content slots more slot)
+
+has_grown :
+    (g : _)
+    (it : needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-at-invariant_of-self-2 g)
+    → (it.borrow-as_mut_slice-2.new ≡ it.borrow-2.new)
+      × Permᴰ (contents it.fields_of-self.slots) (contents it.borrow-2.new)
+has_grown _ it =
+    let slots = it.fields_of-self.slots in
+    let before : contents slots ≡ contents it.as_mut_slice.result.old =
+      grind (more_entries slots (it.in-Ok.field-0 - length slots)) in
+    let between : it.borrow.new ≡ it.as_mut_slice-2.result.old = grind in
+    (grind,
+      Permᴰ.trans {l₂ = contents it.borrow.new} (rw before it.spread.ensures.moves.moves)
+        (rw between it.settle.ensures.moves.moves))
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-invariant_of-self-2 :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-invariant_of-self-2-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-invariant_of-self-2 g it =
+    let (same, moves) = has_grown g it in
+    let settled = it.settle.ensures.value in
+    record {
+      is_laid_out = rw same (record {
+        as_many = settled.as_many;
+        which = settled.which;
+        counts = grind only (same_size moves, it.invariant_of-self.is_laid_out.counts,
+            it.len-len.ensures, it.set_len.ensures, it.spread.ensures.moves.counts.0,
+            it.settle.ensures.moves.counts.0);
+      });
+    }
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_by-returns-clause-keeps g it =
+    let (same, moves) = has_grown g it.at-invariant_of-self-2 in
+    rw (it.fields_of-self.is, it.end-self, same)
+      (record { moves = moves; hashes = λ _. is_hashed it.settle.ensures.value })
+
+-- ---- Its callers
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_or_abort-invariant_of-self :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_or_abort-invariant_of-self-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_or_abort-invariant_of-self _ it = record {
+  is_laid_out = vacant_layout _ _ it.smallest-table.ensures.is_unused grind;
+}
+
+pub collections-hash_map-growing-impl-RawMap-K-V-grow_or_abort-returns-then-additional-le4-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-grow_or_abort-returns-then-additional-le4-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-grow_or_abort-returns-then-additional-le4-clause-keeps
+      g it =
+    let slots = it.fields_of-self.slots in
+    let was : contents slots ≡ [] =
+      no_entries slots λ i. grind (it.invariant_of-self.is_laid_out.which i) in
+    let is : entries it.args.self.new ≡ [] = grind (none_in_vacant {A = g.K.Value × g.V.Value} 4) in
+    record {
+      moves = rw (is, it.fields_of-self.is, was) (Permᴰ.refl _);
+      hashes = λ _. when_empty _ (is_empty it.args.self.new is);
+    }
+
+pub collections-hash_map-growing-impl-RawMap-K-V-reserve_by-returns-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-reserve_by-returns-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-reserve_by-returns-clause-keeps _ it =
+    elim it.if-additional-room.branch [
+      | inl way ↦ way.grow_or_abort.ensures.keeps
+      | inr way ↦ unmoved _ _ way.end-self
+    ]
+
+pub collections-hash_map-growing-impl-RawMap-K-V-try_reserve_by-returns-then-additional-room-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-try_reserve_by-returns-then-additional-room-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-try_reserve_by-returns-then-additional-room-clause-keeps
+      _ it =
+    unmoved _ _ it.end-self
+
+pub collections-hash_map-growing-impl-RawMap-K-V-shrink_by-returns-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-shrink_by-returns-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-shrink_by-returns-clause-keeps _ it =
+    elim it.if-capacity-full.branch [
+      | inl way ↦ way.move_by.ensures.keeps
+      | inr way ↦ unmoved _ _ way.end-self
+    ]
+
+pub collections-hash_map-growing-impl-RawMap-K-V-shrink_by-returns-then-is_smallest-clause-keeps :
+    needs.collections-hash_map-growing-impl-RawMap-K-V-shrink_by-returns-then-is_smallest-clause-keeps-goal
+collections-hash_map-growing-impl-RawMap-K-V-shrink_by-returns-then-is_smallest-clause-keeps _ it =
+    unmoved _ _ it.end-self
+
+-- A closure's clause is lifted to the logic's level.
+lowered : {K V : Type 0} (hash : K → ℕ → Type 0) {old new : Raw K V}
+    → Rehashes (λ key number. Lift {0, 𝓁} (hash key number)) old new
+    → Rehashes hash old new
+lowered _ it = record {
+  moves = it.moves;
+  hashes = λ was. record {
+    each = λ slot entry found.
+        let lifted = it.hashes (record {
+          each = λ i own held.
+              let (number, gives, leads) = was.each i own held in
+              (number, record { lower = gives }, leads);
+        }) in
+        let (number, gives, leads) = lifted.each slot entry found in (number, gives.lower, leads);
+  };
+}
+
+pub collections-hash_map-impl-RawMap-K-V-2-make_room-returns-clause-keeps :
+    needs.collections-hash_map-impl-RawMap-K-V-2-make_room-returns-clause-keeps-goal
+collections-hash_map-impl-RawMap-K-V-2-make_room-returns-clause-keeps _ it =
+    lowered _ it.reserve_by.ensures.keeps
+
+pub collections-hash_map-impl-RawMap-K-V-2-try_reserve-returns :
+    needs.collections-hash_map-impl-RawMap-K-V-2-try_reserve-returns-goal
+collections-hash_map-impl-RawMap-K-V-2-try_reserve-returns _ it =
+    lowered _ it.try_reserve_by.ensures.keeps
+
+pub collections-hash_map-impl-RawMap-K-V-2-shrink_to-returns-clause-keeps :
+    needs.collections-hash_map-impl-RawMap-K-V-2-shrink_to-returns-clause-keeps-goal
+collections-hash_map-impl-RawMap-K-V-2-shrink_to-returns-clause-keeps _ it =
+    lowered _ it.shrink_by.ensures.keeps
+
+pub collections-hash_map-impl-RawMap-K-V-3-insert-returns-else-find-clause-hashes :
+    needs.collections-hash_map-impl-RawMap-K-V-3-insert-returns-else-find-clause-hashes-goal
+collections-hash_map-impl-RawMap-K-V-3-insert-returns-else-find-clause-hashes _ it hashed =
+    after_putting it.put.ensures.puts it.hash_with-hash.ensures.value
+      (it.make_room.ensures.keeps.hashes hashed)

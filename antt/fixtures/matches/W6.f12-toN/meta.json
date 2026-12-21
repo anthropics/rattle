@@ -1,15 +1,8 @@
-{
- "functions": [
-  "toN"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/f12-toN/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub toN : {n : ℕ} → Fin n → ℕ
+toN fz = zero
+toN (fs i) = suc (toN i)

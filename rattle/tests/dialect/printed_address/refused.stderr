@@ -1,7 +1,10 @@
-error: the address, the size and the type's name of a `?Sized` value aren't supported yet
- --> refused.rt:9:5
-  |
-9 |     format!("{:p}", value)
-  |     ^^^^^^^^^^^^^^^^^^^^^^
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+load("//tests:defs.bzl", "program_test")
+
+program_test(
+    name = "printing_closures",
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

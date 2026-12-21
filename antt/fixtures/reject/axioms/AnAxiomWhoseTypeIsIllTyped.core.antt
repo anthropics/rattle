@@ -1,10 +1,11 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/interface.md, `add_assumed_definition`: the door checks that the type is a type or a pretype.
+-- crates/antt-text/src/lib.rs: an axiom is one whole declaration. An equation after it has no signature.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom bad : Path ℕ zero ℕ
+axiom a : ℕ
+a = zero

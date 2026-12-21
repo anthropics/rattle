@@ -1,20 +1,40 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `WCovBy`.
+-- What the library has under `WType`.
 
-pub from mathlib.Data.Finset.Grade.WCovBy use Finset-coe, Finset-val
-pub from mathlib.Order.Cover.WCovBy use
-    CovBy-of_lt, CovBy-of_ne, CovBy-of_not-le, CovBy-or-eq, CovBy-or-le-and-le, Icc-eq, Ico-subset,
-    Ioc-subset, Ioo-eq, WCovBy-iff_le, antisymm, bot_iff, congr_left, congr_right, eq-ReflGen-CovBy,
-    eq-or-CovBy, eq-or-eq, eval, fst, ge_of_gt, has_refl, iff_CovBy-or-eq, iff_CovBy-or-le-and-le,
-    iff_Ioo-eq, iff_eq-or-CovBy, iff_le-and-eq-or-eq, image, inf-eq, is_nonstrict_strict_order, le,
-    le-and-le_iff, le_of_lt, of_IsGlb-Ioi, of_IsLub-Iio, of_dual, of_eq-or-eq, of_image,
-    of_le_of_le, of_le_of_le', refl, rfl, snd, sup-eq, to_dual, trans_AntisymmRel
-pub from mathlib.Order.Defs.PartialOrder use WCovBy
-pub from mathlib.Order.Defs.PartialOrder.WCovBy use fold, «unfold»
-pub from mathlib.Order.Prod.Lex.Basic.WCovBy use fst-of_lex
-pub from mathlib.Order.SuccPred.Basic.WCovBy use le-succ, pred-le
+pub from mathlib.Data.W.Basic use WType
+pub from mathlib.Data.W.Basic.WType use
+    Infinite-of_Nonempty_of_IsEmpty, WType', coded, depth-lt-depth-mk, depth-pos, elim_Injective,
+    encodable, encodable_succ, encodable_zero, equiv_sigma_apply, equiv_sigma_symm_apply, inhabited,
+    is_empty, of_sigma-to_sigma, to_sigma-of_sigma
+unfoldable pub from mathlib.Data.W.Basic.WType use
+    depth, «elim», equiv_sigma, f, finv, of_sigma, to_sigma
+pub from mathlib.Data.W.Cardinal.WType use
+    cardinal_mk-eq-sum, cardinal_mk-eq-sum-lift, cardinal_mk-le-max-aleph0_of_Finite,
+    cardinal_mk-le-max-aleph0_of_Finite', cardinal_mk-le_of_le, cardinal_mk-le_of_le'
+pub from mathlib.Data.W.Constructions.WType use
+    LeftInverse-List, LeftInverse-Nat, Listα, Natα, RightInverse-List, RightInverse-Nat,
+    nat_α_equiv_punit_sum_punit_apply, nat_α_equiv_punit_sum_punit_symm_apply
+unfoldable pub from mathlib.Data.W.Constructions.WType use
+    Listβ, Natβ, equiv_list, equiv_nat, list_α_equiv_punit_sum, nat_α_equiv_punit_sum_punit,
+    of_list, of_nat, to_list, to_nat
+pub mod Listα where
+  pub from mathlib.Data.W.Constructions.WType.Listα use coded, inhabited
+pub mod Listβ where
+  pub from mathlib.Data.W.Constructions.WType.Listβ use inhabited
+  unfoldable pub from mathlib.Data.W.Constructions.WType.Listβ use coded, unwrap, wrap
+pub mod Natα where
+  pub from mathlib.Data.W.Constructions.WType.Natα use coded, inhabited
+pub mod Natβ where
+  pub from mathlib.Data.W.Constructions.WType.Natβ use inhabited
+  unfoldable pub from mathlib.Data.W.Constructions.WType.Natβ use coded, unwrap, wrap
+pub mod WType' where
+  pub from mathlib.Data.W.Basic.WType.WType' use coded
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Cover.WCovBy.bot_iff, mathlib.Order.Cover.WCovBy.rfl)
+pub ruleset simps = (mathlib.Data.W.Basic.WType.equiv_sigma_apply,
+    mathlib.Data.W.Basic.WType.equiv_sigma_symm_apply, mathlib.Data.W.Basic.WType.of_sigma-to_sigma,
+    mathlib.Data.W.Basic.WType.to_sigma-of_sigma,
+    mathlib.Data.W.Constructions.WType.nat_α_equiv_punit_sum_punit_apply,
+    mathlib.Data.W.Constructions.WType.nat_α_equiv_punit_sum_punit_symm_apply)

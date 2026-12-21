@@ -1,14 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A path constructor of two dimensions whose faces are alike: `f` is the identity.
+-- The same in a local `elim`.
 -- FAULTS: m8t m8
 -- WATCH: f
 -- TRUE: ok
 
 abbrev f : T2 → T2
-f pt = pt
-f (sq i j) = sq i j
+f x = elim x [ pt ↦ pt | sq i j ↦ sq i j ]
 
 ok : (i j : 𝕀) → Id T2 (f (sq i j)) (sq i j)
 ok i j = refl

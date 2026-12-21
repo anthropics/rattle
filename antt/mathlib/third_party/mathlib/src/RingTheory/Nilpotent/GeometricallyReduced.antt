@@ -1,284 +1,339 @@
--- Copyright (c) 2025 Dion Leijnse. All rights reserved.
+-- Copyright (c) 2021 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dion Leijnse
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Geometrically reduced algebras
+-- # Nilpotent elements
 --
--- In this file we introduce geometrically reduced algebras. For a commutative ring `R` and an
--- `R`-algebra `A`, we say that `A` is geometrically reduced (`Algebra.IsGeometricallyReduced`) if
--- for every prime ideal `p` of `R`, the base change of `A` to an algebraic closure of κ(p) is
--- reduced. In the case of `R ≡ k` a field, this is equivalent to `AlgebraicClosure k ⊗⟨ k ⟩ A`
--- being reduced.
---
--- ## Main results
---
--- - `Algebra.IsGeometricallyReduced.Field_iff` : for a field `k` and a commutative `k`-algebra `A`,
---   `A` is geometrically reduced iff `AlgebraicClosure k ⊗⟨ k ⟩ A` is reduced.
---
--- - `Algebra.IsGeometricallyReduced.of_forall_Fg`: for a field `k` and a commutative `k`-algebra
---   `A`, if all finitely generated subalgebras `B` of `A` are geometrically reduced, then `A` is
---   geometrically reduced.
---
--- ## References
--- - See [https://stacks.math.columbia.edu/tag/05DS] for some theory of geometrically reduced
---   algebras. Note that their definition differs from the one here, and their equivalence is not
---   proved in this library.
+-- This file contains results about nilpotent elements that involve ring theory.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra, Subalgebra-algebra, Subalgebra-set_like-sort, Subalgebra-to_ring
-from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module
+from mathlib.Algebra.GcdMonoid.Basic use NormalizationMonoid
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+from mathlib.Algebra.Group.Action.Pi use Function-smul_comm_class
+from mathlib.Algebra.Group.Defs use AddCommGroup, AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Group.Hom.Defs use map-pow
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, Monoid,
+    Monoid-to_mul_one_class, Monoid-to_semigroup
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.Group.Submonoid.Defs use Submonoid-set_like
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, IsNilpotentᵖ, IsReduced, IsReduced-encodes
+use mathlib.Algebra.GroupWithZero.Basic.IsReduced
+from mathlib.Algebra.GroupWithZero.Defs use
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroOneClass-to_mul_zero_class, SemigroupWithZero-to_semigroup
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
+    LinearMap-has_zero, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LinearMap.End use Module-End-monoid
+from mathlib.Algebra.Module.Pi use Pi-Function-has_module
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_zero
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero,
+    CommSemiring-to_non_unital_comm_semiring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, Ring,
+    Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+from mathlib.Algebra.Ring.Hom.Defs use RingHomClass
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use
-    AlgebraicClosure, AlgebraicClosure-algebra, AlgebraicClosure-coded, AlgebraicClosure-comm_ring,
-    AlgebraicClosure-field, AlgebraicClosure-is_alg_closed, AlgebraicClosure-is_alg_closure,
-    AlgebraicClosure-is_algebraic, AlgebraicClosure-is_scalar_tower
-use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed
-use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosure
-from mathlib.FieldTheory.Separable use Algebra-IsSeparable-is_algebraic, Algebra-is_separable_self
-from mathlib.GroupTheory.OreLocalization.Basic use
-    OreLocalization-coded, OreLocalization-is_scalar_tower_base
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoid-to_add_monoid, AlgEquiv-coded, AlgEquiv-fun_like, AlgEquiv-ring_hom_class,
-    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-monoid, AlgHom-ring_hom_class,
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_mul_action,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Ideal, IsDomain-to_no_zero_divisors, IsReduced,
-    IsReduced-encodes, IsScalarTower-left, IsScalarTower-right, IsScalarTower-to_smul_comm_class,
-    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_npow,
-    Monoid-to_semigroup, MulAction-to_semigroup_action, MulOne-to_one, MulOneClass-to_mul_one,
-    MulZeroClass-to_zero, NPow-to_pow, NonAssocCommRing-to_non_assoc_ring, Ring,
-    Ring-to_add_comm_group, Ring-to_semiring, RingHomClass-to_monoid_with_zero_hom_class,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_sub_neg_monoid, Submodule-has_bot,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    TensorProduct-coded, TensorProduct-has_zero, is_domain_of_semifield, mul_zero_class_of_semiring,
-    ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, class_codes, direct_sums, ideals, matrices, orders, ring_homs, semirings
+from mathlib.LinearAlgebra.Basis.Defs use Basis
+use mathlib.LinearAlgebra.Basis.Defs.Basis
+use mathlib.LinearAlgebra.Finsupp.Defs.Finsupp
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix
+from mathlib.LinearAlgebra.Quotient.Defs use Submodule-has_quotient
+use mathlib.LinearAlgebra.StdBasis.Pi
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, Enc, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Mere, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
-    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, by_prf, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere,
-    Σ_coded, Ω, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes,
-    ≡_mere, ⊥_encodes, ⊥_mere, 𝟙, ↥◌, ◌↔◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Injective, Subtype-coded, ⊥ₒ
-use mathlib.RingTheory.Adjoin.Fg.Subalgebra
-from mathlib.RingTheory.Flat.Basic use Module-Flat-of_free
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes, Ideal-is_prime_bot
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.LocalRing.ResidueField.Basic use
-    IsLocalRing-ResidueField-algebra, IsLocalRing-is_scalar_tower_residue_field
-from mathlib.RingTheory.LocalRing.ResidueField.Defs use
-    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-field
-from mathlib.RingTheory.Localization.AtPrime.Basic use Localization-AtPrime-is_local_ring
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-algebra, OreLocalization-comm_ring
-from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-use mathlib.RingTheory.SimpleRing.Basic.RingHom
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-left_algebra,
-    Algebra-TensorProduct-non_assoc_semiring, Algebra-TensorProduct-semiring
-mod AlgEquiv where
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use injective, refl, symm
-  pub from mathlib.RingTheory.Algebraic.Basic.AlgEquiv use is_algebraic
+    Coded, Zero, ap, dec, enc, enc_iff, logicᵖ, obtain, of_true, out_all, out_eq, out_iff, refl,
+    subst, sym, Π_congr, ℕ, ∃_congr, ∃ᵖ, ∥∥₁_map, 𝟘, ↥◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_complete_semilattice_inf, DecidableEq, Finite-of_fintype, Fintype, FunLike,
+    MapsTo, MapsToᵖ, OrderBot-to_bot, Set, Surjective, bot-leᵖ, eq-bot_iff, imp_congr, le_antisymm,
+    s_inf, s_inf-le, set_of, ⊥ₒ, ⟦◌⟧⟨◌⟩, ｛◌｝ˢ
+from mathlib.RingTheory.Ideal.Defs use Ideal
+use mathlib.RingTheory.Nilpotent as Up
+from mathlib.RingTheory.Nilpotent.Defs use IsRadical
+use mathlib.RingTheory.Radical.Basic.UniqueFactorizationMonoid
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use UniqueFactorizationMonoid
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 
-pub mod Algebra where
-  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+pub mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
+      IsRadical, mem-radical_iff, radical-eq-s_inf
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, IsPrimeᵖ
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use
+      mem-span-singleton, span, span-singleton-le-span-singleton, span-singleton-le_iff_mem
+  unfoldable pub from mathlib.RingTheory.Ideal.Operations.Ideal use IsRadicalᵖ, radical
 
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.Flat.Basic.Algebra.TensorProduct use include_right-Injective
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use include_right
-    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use congr
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        alg_hom_of_linear_map_tensor_product, map
+  pub mod IsRadical where
+    pub from mathlib.RingTheory.Ideal.Operations.Ideal.IsRadical use radical-le_iff
 
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, is_prime_bot
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Ideal.Ideal use
-      ResidueField, alg_equiv_residue_field_of_field
+pub mod IsNilpotent where
+  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use fold, iff_eq-zero, «unfold»
 
-mod IsReduced where
-  pub from mathlib.RingTheory.Flat.Basic.IsReduced use TensorProduct-of_Flat_of_forall_Fg
-  pub from mathlib.RingTheory.Nilpotent.Defs.IsReduced use of_Injective
+pub mod IsRadical where
+  pub from mathlib.RingTheory.Nilpotent.Defs.IsRadical use fold, «unfold»
 
-mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂, flip, lcompₛₗ, mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor, r_tensor
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use map-eq-zero_iff
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
+      arrow_congr, arrow_congr_add_equiv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
 
-mod Module where
-  pub mod Flat where
-    pub from mathlib.RingTheory.Flat.Basic.Module.Flat use
-        l_tensor_preserves_Injective-LinearMap, r_tensor_preserves_Injective-LinearMap
+pub mod LinearMap where
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use pow-mul_left, pow-mul_right
+  pub from mathlib.Algebra.Module.LinearMap.Basic.LinearMap use
+      mul_left-eq-zero_iff, mul_right-eq-zero_iff
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use congr_fun, ext, mul_left, mul_right
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use restrict, restrict_apply
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix'-to_lin', to_matrix-pow
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix
 
-mod TensorProduct where
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
+pub mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin'
 
-  pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift, map, mk
+pub mod Module where
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+
+  pub mod End where
+    pub from mathlib.Algebra.Module.Submodule.LinearMap.Module.End use
+        pow-restrict, pow_apply_mem_of_forall_mem
+
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use shift_right
+
+pub mod RingHom where
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker, mem-ker
+
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-bot, mem-s_inf
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, le-comap-pow_of_le-comap
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use map_q, map_q-pow, map_q-zero
+
+mod Submonoid where
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use copy
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Membership.Submonoid use powers
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
 
-pub mod Algebra where
-  -- An `R`-algebra `A` is geometrically reduced iff for every prime ideal `p` of `R` the base
-  -- change to `AlgebraicClosure (Ideal.ResidueField p)` is reduced.
-  pub record IsGeometricallyReduced {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄
-      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ : Type (ℓ ⊔ κ) where
-    pub is_reduced_algebraic_closure_tensor_product : (p : Ideal R) (i : Ideal.IsPrime p)
-        → let instance i' = i in IsReduced (AlgebraicClosure (Ideal.ResidueField p) ⊗⟨ R ⟩ A)
+  pub mod IsNilpotent where
+    pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use «unfold», fold
 
-  abbrev pub IsGeometricallyReducedᵖ {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
-      ⦃algRA : Algebra R A⦄
-      → Ω
-  IsGeometricallyReducedᵖ R A = ⟪ IsGeometricallyReduced R A ⟫
+pub mod RingHom where
+  pub ker-IsRadical_iff_IsReduced_of_Surjective {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃sR : CommSemiring R⦄ ⦃sS : Semiring S⦄ ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+      {f : F} (hf : Surjective ⟦ f ⟧⟨ flF ⟩)
+      → Ideal.IsRadical (ker {R = R} S f) ↔ IsReduced S
+  unfolding Ideal.IsRadicalᵖ ◌≤ᵖ◌
+  ker-IsRadical_iff_IsReduced_of_Surjective {R} {S} ⦃flF⦄ {f} hf =
+      (λ hR. IsReduced.intro λ y hy. obtain (Surjective.unfold hf y) λ x hx.
+          let m : x ∈ ker {R = R} S f = obtain (IsNilpotent.unfold hy) λ n hn.
+            hR
+            ⬝ x
+            ⬝ (Ideal.mem-radical_iff {I = ker S f}).1
+                (∣ (n, mem-ker.1 (map-pow f x n ∙ ap (λ z. z ^ n) hx ∙ hn)) ∣₁) in
+          rw (← hx) (mem-ker.0 m),
+        λ hS. in_all₂ λ x hx.
+          let nil =
+            obtain ((Ideal.mem-radical_iff {I = ker S f}).0 hx)
+              λ n hn. IsNilpotent.fold (∣ (n, sym (map-pow f x n) ∙ mem-ker.0 hn) ∣₁) in
+          mem-ker.1 (out_eq (hS.eq_zero' (⟦ f ⟧⟨ flF ⟩ x) nil)))
 
-  pub mod IsGeometricallyReduced where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-        ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ where
-      instance abbrev pub encodes : Enc (IsGeometricallyReduced R A)
-      encodes = by_prf λ x _ _. x
+pub mod IsRadical where
+  pub iff_span-singleton {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {y : R}
+      → IsRadical y ↔ Ideal.IsRadical (Ideal.span ｛ y ｝ˢ)
+  unfolding Ideal.IsRadicalᵖ ◌≤ᵖ◌
+  iff_span-singleton {y} =
+      (λ h. in_all₂ λ x hx. obtain ((Ideal.mem-radical_iff {I = Ideal.span ｛ y ｝ˢ}).0 hx) λ n hn.
+          Ideal.mem-span-singleton.1 (IsRadical.unfold h n x (Ideal.mem-span-singleton.0 hn)),
+        λ h. fold λ n x d. Ideal.mem-span-singleton.0 (
+          h
+          ⬝ x
+          ⬝ (Ideal.mem-radical_iff {I = Ideal.span ｛ y ｝ˢ}).1
+              (∣ (n, Ideal.mem-span-singleton.1 d) ∣₁)))
 
-      instance pub mere : Mere (IsGeometricallyReduced R A)
-      mere = Root.mere λ x _ _. x
+pub mod IsNilpotent where
+  pub iff_zero-mem-powers {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃zeroR : Zero R⦄ {x : R}
+      → IsNilpotent x ↔ 𝟘 {α = R} ∈ Submonoid.powers x
+  unfolding IsNilpotentᵖ Set Set.range SetLike.coe Submonoid.copy Submonoid.powers ◌∈ᵖ◌
+  iff_zero-mem-powers = Iff.rfl
 
-      pub mk :
-          (is_reduced_algebraic_closure_tensor_product : (p : Ideal R) (i : Ideal.IsPrime p)
-            → let instance i' = i in IsReduced (AlgebraicClosure (Ideal.ResidueField p) ⊗⟨ R ⟩ A))
-          → IsGeometricallyReduced R A
-      mk is_reduced_algebraic_closure_tensor_product = record {
-        is_reduced_algebraic_closure_tensor_product = is_reduced_algebraic_closure_tensor_product;
-      }
+-- The nilradical of a commutative semiring is the ideal of nilpotent elements.
+unfoldable pub nilradical {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ → Ideal R
+nilradical R = Ideal.radical 𝟘
 
-  from IsGeometricallyReduced use
-      encodes as IsGeometricallyReduced-encodes, mere as IsGeometricallyReduced-mere
+pub mem-nilradical {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {x : R} → x ∈ nilradical R ↔ IsNilpotent x
+unfolding Ideal.radical IsNilpotentᵖ Set.Unwrapᵖ Set.singleton SetLike.coe nilradical ∃ᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
+mem-nilradical = Iff.rfl
 
-  instance pub IsGeometricallyReduced-is_reduced_algebraic_closure_tensor_product {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
-      ⦃algRA : Algebra R A⦄ ⦃i : IsGeometricallyReduced R A⦄ (p : Ideal R)
-      ⦃primep : Ideal.IsPrime p⦄
-      → IsReduced (AlgebraicClosure (Ideal.ResidueField p) ⊗⟨ R ⟩ A)
-  IsGeometricallyReduced-is_reduced_algebraic_closure_tensor_product ⦃i⦄ p ⦃primep⦄ =
-      i.is_reduced_algebraic_closure_tensor_product p primep
+pub nilradical-eq-s_inf {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ → nilradical R ≡ s_inf (set_of Ideal.IsPrimeᵖ)
+unfolding nilradical
+nilradical-eq-s_inf R = of_true (simp (Ideal.radical-eq-s_inf, bot-leᵖ, logicᵖ))
 
-  pub mod IsGeometricallyReduced where
-    pub iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
-        ⦃algRA : Algebra R A⦄
-        → IsGeometricallyReduced R A ↔ (
-            (p : Ideal R) (i : Ideal.IsPrime p)
-            → let instance i' = i in IsReduced (AlgebraicClosure (Ideal.ResidueField p) ⊗⟨ R ⟩ A))
-    iff R A = (λ h. h.is_reduced_algebraic_closure_tensor_product, mk)
+pub mod IsNilpotent where
+  pub iff_mem-IsPrime {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {x : R}
+      → IsNilpotent x ↔ ((J : Ideal R) → Ideal.IsPrime J → x ∈ J)
+  unfolding Set ◌∈ᵖ◌
+  iff_mem-IsPrime {R} = Iff.trans (Iff.symm mem-nilradical) (
+      rw (nilradical-eq-s_inf R)
+        (Iff.trans Submodule.mem-s_inf (λ h J hJ. h J (enc hJ), λ h J hJ. h J (dec hJ))))
 
-    pub Field_iff {ℓ κ} :
-        (k : Type ℓ) ⦃ck : Coded k⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃fk : Field k⦄ ⦃rA : Ring A⦄
-        ⦃algkA : Algebra k A⦄
-        → IsGeometricallyReduced k A ↔ IsReduced (AlgebraicClosure k ⊗⟨ k ⟩ A)
-    Field_iff k A =
-        (λ h. g1 ⊥ₒ (h.is_reduced_algebraic_closure_tensor_product ⊥ₒ Ideal.is_prime_bot),
-          λ h. mk λ p hp. g2 p ⦃hp = hp⦄ h)
-      where
-        e' : (p : Ideal k) ⦃hp : Ideal.IsPrime p⦄ ⦃ia : IsAlgebraic k (Ideal.ResidueField p)⦄
-            → AlgebraicClosure k ≃ₐ⟨ k ⟩ AlgebraicClosure (Ideal.ResidueField p)
-        e' p = IsAlgClosure.equiv k _ _
+pub nilradical-le-IsPrime {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (J : Ideal R) ⦃H : Ideal.IsPrime J⦄
+    → nilradical R ≤ J
+unfolding Set ◌∈ᵖ◌
+nilradical-le-IsPrime {R} J ⦃H⦄ = rw (nilradical-eq-s_inf R) (s_inf-le (enc H))
 
-        e : (p : Ideal k) ⦃hp : Ideal.IsPrime p⦄
-            → AlgebraicClosure k ≃ₐ⟨ k ⟩ AlgebraicClosure (Ideal.ResidueField p)
-        e p = e' p ⦃ia = AlgEquiv.is_algebraic (Ideal.alg_equiv_residue_field_of_field p)⦄
+pub nilradical-eq-zero {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃redR : IsReduced R⦄ → nilradical R ≡ 𝟘
+unfolding Ideal.radical IsNilpotentᵖ Set Set.singleton SetLike.coe nilradical ◌∈ᵖ◌
+nilradical-eq-zero R =
+    Ideal.ext λ x. (λ h. enc (IsNilpotent.iff_eq-zero.0 h), λ h. IsNilpotent.iff_eq-zero.1 (dec h))
 
-        g1 : (p : Ideal k) ⦃hp : Ideal.IsPrime p⦄
-            → IsReduced (AlgebraicClosure (Ideal.ResidueField p) ⊗⟨ k ⟩ A)
-            → IsReduced (AlgebraicClosure k ⊗⟨ k ⟩ A)
-        g1 p h =
-            IsReduced.of_Injective (TensorProduct.congr (e p) AlgEquiv.refl) (AlgEquiv.injective _)
-              ⦃redS = h⦄
+pub nilradical-eq-bot_iff {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ → nilradical R ≡ ⊥ₒ ↔ IsReduced R
+nilradical-eq-bot_iff {R} = Iff.trans eq-bot_iff (
+    Iff.trans IsConcreteLe.le_iff (
+      Iff.trans (Π_congr λ x. imp_congr mem-nilradical (Submodule.mem-bot R))
+        (Iff.symm (IsReduced.iff R))))
 
-        g2 : (p : Ideal k) ⦃hp : Ideal.IsPrime p⦄
-            → IsReduced (AlgebraicClosure k ⊗⟨ k ⟩ A)
-            → IsReduced (AlgebraicClosure (Ideal.ResidueField p) ⊗⟨ k ⟩ A)
-        g2 p h =
-            IsReduced.of_Injective (TensorProduct.congr (AlgEquiv.symm (e p)) AlgEquiv.refl)
-              (AlgEquiv.injective _) ⦃redS = h⦄
+pub mod Ideal where
+  pub radical-span-singleton-eq-span-radical {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃ufmR : UniqueFactorizationMonoid R⦄
+      ⦃mR : NormalizationMonoid R⦄ {x : R} (h : x ≢ 𝟘)
+      → radical (span ｛ x ｝ˢ) ≡ span ｛ UniqueFactorizationMonoid.radical x ｝ˢ
+  radical-span-singleton-eq-span-radical h =
+      le_antisymm
+        ((IsRadical.radical-le_iff (
+            Up.Lemmas.IsRadical.iff_span-singleton.0 UniqueFactorizationMonoid.IsRadical-radical)).1
+          (span-singleton-le-span-singleton.1 UniqueFactorizationMonoid.radical-dvd_self))
+        ((span-singleton-le_iff_mem _).1 (
+          mem-radical_iff.1 (
+            ∥∥₁_map (UniqueFactorizationMonoid.exists_dvd-radical_self_pow h)
+              λ (n, d). (n, mem-span-singleton.1 d))))
 
-  instance pub is_reduced_tensor_product {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (A : Type κ) ⦃cA : Coded A⦄ (K : Type μ) ⦃cK : Coded K⦄
-      ⦃fk : Field k⦄ ⦃rA : Ring A⦄ ⦃algkA : Algebra k A⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄
-      ⦃algkK' : IsAlgebraic k K⦄ ⦃grkA : IsGeometricallyReduced k A⦄
-      → IsReduced (K ⊗⟨ k ⟩ A)
-  unfolding AlgHom.id AlgHom.of_linear_map AlgHom.to_linear_map
-      Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-      DFunLike.coe LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ
-      LinearMap.r_tensor LinearMap.restrict_scalars
-      mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-      mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.map
-      mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-      mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map
-  is_reduced_tensor_product k A K ⦃grkA⦄ =
-      let g : K →ₐ⟨ k ⟩ AlgebraicClosure k = IsAlgClosed.lift in
-      IsReduced.of_Injective (Algebra.TensorProduct.map g (𝟙 {α = A →ₐ⟨ k ⟩ A}))
-        (Module.Flat.r_tensor_preserves_Injective-LinearMap (AlgHom.to_linear_map g)
-          (RingHom.injective g.to_ring_hom))
-        ⦃redS = (IsGeometricallyReduced.Field_iff _ _).0 grkA⦄
+pub mod LinearMap where
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (a : A) where
+    pub IsNilpotent-mul_left_iff : IsNilpotent (mul_left R a) ↔ IsNilpotent a
+    IsNilpotent-mul_left_iff =
+        (λ a. obtain (IsNilpotent.unfold a) λ n hn.
+            IsNilpotent.fold (∣ (n, simp (pow-mul_left, mul_left-eq-zero_iff R A _) at hn) ∣₁),
+          λ a.
+            obtain (IsNilpotent.unfold a) λ n hn.
+              IsNilpotent.fold (∣ (n, simp (pow-mul_left, mul_left-eq-zero_iff R A _) hn) ∣₁))
 
-  pub mod IsGeometricallyReduced where
-    pub of_Injective {ℓ κ μ} :
-        {k : Type ℓ} ⦃ck : Coded k⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fk : Field k⦄ ⦃rA : Ring A⦄
-        ⦃algkA : Algebra k A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃rB : Ring B⦄ ⦃algkB : Algebra k B⦄
-        (f : A →ₐ⟨ k ⟩ B) (hf : Injective ⟦ f ⟧) ⦃grkB : IsGeometricallyReduced k B⦄
-        → IsGeometricallyReduced k A
-    unfolding AlgHom.id AlgHom.of_linear_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-        DFunLike.coe LinearMap.compl₂ LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ
-        LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.map
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-        mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct.map
-    of_Injective {k} f hf = (Field_iff _ _).1 (
-        IsReduced.of_Injective
-          (Algebra.TensorProduct.map (𝟙 {α = AlgebraicClosure k →ₐ⟨ k ⟩ AlgebraicClosure k}) f)
-          (Module.Flat.l_tensor_preserves_Injective-LinearMap (AlgHom.to_linear_map f) hf))
+    pub IsNilpotent-mul_right_iff : IsNilpotent (mul_right R a) ↔ IsNilpotent a
+    IsNilpotent-mul_right_iff =
+        (λ a. obtain (IsNilpotent.unfold a) λ n hn.
+            IsNilpotent.fold (∣ (n, simp (pow-mul_right, mul_right-eq-zero_iff R A _) at hn) ∣₁),
+          λ a. obtain (IsNilpotent.unfold a) λ n hn.
+            IsNilpotent.fold (∣ (n, simp (pow-mul_right, mul_right-eq-zero_iff R A _) hn) ∣₁))
 
-  pub IsReduced-of_IsGeometricallyReduced {ℓ κ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fk : Field k⦄ ⦃rA : Ring A⦄
-      ⦃algkA : Algebra k A⦄ ⦃grkA : IsGeometricallyReduced k A⦄
-      → IsReduced A
-  IsReduced-of_IsGeometricallyReduced k {A} =
-      IsReduced.of_Injective (TensorProduct.include_right {R = k} {A = AlgebraicClosure k})
-        (TensorProduct.include_right-Injective (RingHom.injective _))
+  pub IsNilpotent-to_matrix_iff {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ (b : Basis ι R M) (f : M →ₗ⟨ R ⟩ M)
+      → IsNilpotent (⟦ to_matrix b b ⟧ f) ↔ IsNilpotent f
+  unfolding IsNilpotentᵖ
+  IsNilpotent-to_matrix_iff {R} {ι} b f = out_iff (enc_iff (
+        ∃_congr {p = λ n. ⟦ to_matrix b b ⟧ f ^ n ≡ 𝟘} {q = λ n. f ^ n ≡ 𝟘}
+          λ (_ : ℕ). rw to_matrix-pow (LinearEquiv.map-eq-zero_iff (to_matrix b b))))
 
-  pub mod IsGeometricallyReduced where
-    -- If all finitely generated subalgebras of `A` are geometrically reduced, then `A` is
-    -- geometrically reduced.
-    pub of_forall_Fg {ℓ κ} :
-        {k : Type ℓ} ⦃ck : Coded k⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fk : Field k⦄ ⦃rA : Ring A⦄
-        ⦃algkA : Algebra k A⦄
-        (h : (B : Subalgebra k A) → Subalgebra.Fg B → IsGeometricallyReduced k (↥ B))
-        → IsGeometricallyReduced k A
-    of_forall_Fg {k} {A} h =
-        (Field_iff k A).1
-          (IsReduced.TensorProduct-of_Flat_of_forall_Fg λ B hB. (Field_iff k (↥ B)).0 (h B hB))
+pub mod Matrix where
+  pub IsNilpotent-to_lin'_iff {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
+      ⦃sR : CommSemiring R⦄ (A : Matrix ι ι R)
+      → IsNilpotent
+          (DFunLike.coe {β = λ _. (ι → R) →ₗ⟨ R ⟩ (ι → R)} (to_lin' {R = R} {m = ι} {n = ι}) A)
+        ↔ IsNilpotent A
+  unfolding Basis.equiv_fun Basis.of_equiv_fun DFunLike.coe Equiv.trans
+      Finsupp.linear_equiv_fun_on_finite LinearEquiv.arrow_congr LinearEquiv.arrow_congr_add_equiv
+      LinearEquiv.refl LinearEquiv.trans LinearMap.to_matrix Pi.basis_fun
+  IsNilpotent-to_lin'_iff {R} {ι} A = Iff.symm (
+      subst (λ M. IsNilpotent M ↔ IsNilpotent (DFunLike.coe (to_lin' {R = R} {m = ι} {n = ι}) A))
+        (LinearMap.to_matrix'-to_lin' A)
+        (LinearMap.IsNilpotent-to_matrix_iff (Pi.basis_fun R ι)
+          (DFunLike.coe (to_lin' {R = R} {m = ι} {n = ι}) A)))
 
-pub from Algebra.IsGeometricallyReduced use
-    encodes as Algebra-IsGeometricallyReduced-encodes, mere as Algebra-IsGeometricallyReduced-mere
-pub from Algebra use
-    IsGeometricallyReduced-is_reduced_algebraic_closure_tensor_product as Algebra-IsGeometricallyReduced-is_reduced_algebraic_closure_tensor_product,
-    is_reduced_tensor_product as Algebra-is_reduced_tensor_product
+pub mod Module where
+  pub mod End where
+    pub mod IsNilpotent where
+      pub restrict_of_le {ℓ κ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+          ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f : End R M} {p q : Submodule R M}
+          {hp : MapsTo ⟦ f ⟧ ⟦ p ⟧ ⟦ p ⟧} {hq : MapsTo ⟦ f ⟧ ⟦ q ⟧ ⟦ q ⟧} (h : p ≤ q)
+          (hf : Root.IsNilpotent
+            (LinearMap.restrict f {p = q} {q = q} unfold MapsToᵖ ◌∈ᵖ◌ in λ x. out_all (hq ⬝ x)))
+          → Root.IsNilpotent
+              (LinearMap.restrict f {p = p} {q = p} unfold MapsToᵖ ◌∈ᵖ◌ in λ x. out_all (hp ⬝ x))
+      unfolding DFunLike.coe MapsToᵖ Nat.shift_right ◌∈ᵖ◌ ◌≤ᵖ◌
+      restrict_of_le {M} {f} {p} {q} {hp} {hq} h hf = obtain (Root.IsNilpotent.unfold hf) λ n hn.
+          let a : (x : M) → x ∈ p → ⟦ f ^ n ⟧ x ∈ p = pow_apply_mem_of_forall_mem n (dec hp) in
+          let b : (x : M) → x ∈ q → ⟦ f ^ n ⟧ x ∈ q = pow_apply_mem_of_forall_mem n (dec hq) in
+          let hn' = rw (pow-restrict n _ b) at hn in
+          Root.IsNilpotent.fold (
+            ∣ (n,
+              rw (pow-restrict n _ a) (
+                LinearMap.ext λ x.
+                  let y : ↥ q = (x.0, h ⬝ x.0 ⬝ x.1) in
+                  Subtype.ext (
+                    rw (LinearMap.restrict_apply a x) (
+                      ap (λ z. z.0)
+                        (rw (LinearMap.restrict_apply b y) at (LinearMap.congr_fun hn' y)))))) ∣₁)
+
+    pub is_nilpotent-restrict {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f : M →ₗ⟨ R ⟩ M} {p : Submodule R M}
+        (hf : MapsTo ⟦ f ⟧ ⟦ p ⟧ ⟦ p ⟧) (hnil : Root.IsNilpotent f)
+        → Root.IsNilpotent
+            (LinearMap.restrict f {p = p} {q = p} unfold MapsToᵖ ◌∈ᵖ◌ in λ x. out_all (hf ⬝ x))
+    unfolding DFunLike.coe MapsToᵖ ◌∈ᵖ◌
+    is_nilpotent-restrict {M} {f} {p} hf hnil = obtain (Root.IsNilpotent.unfold hnil) λ n hn.
+        let a : (x : M) → x ∈ p → ⟦ f ^ n ⟧ x ∈ p = pow_apply_mem_of_forall_mem n (dec hf) in
+        Root.IsNilpotent.fold (
+          ∣ (n,
+            rw (pow-restrict n _ a)
+              (LinearMap.ext λ m. Subtype.ext (rw (LinearMap.restrict_apply a m, hn) refl))) ∣₁)
+
+    pub mod IsNilpotent where
+      pub map_q {ℓ κ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
+          ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {f : End R M} {p : Submodule R M}
+          (hp : p ≤ Submodule.comap f p) (hnp : Root.IsNilpotent f)
+          → Root.IsNilpotent (Submodule.map_q p p f hp)
+      map_q {f} {p} hp hnp = obtain (Root.IsNilpotent.unfold hnp) λ k hk. Root.IsNilpotent.fold (
+          ∣ (k,
+            let h' : p ≤ Submodule.comap (f ^ k) p = Submodule.le-comap-pow_of_le-comap p hp k in
+              sym (Submodule.map_q-pow p hp k h')
+              ∙ subst (λ g. (e : p ≤ Submodule.comap g p) → Submodule.map_q p p g e ≡ 𝟘) (sym hk)
+                  (Submodule.map_q-zero p p) h') ∣₁)
+
+-- ── rulesets
+pub ruleset simps = (LinearMap.IsNilpotent-mul_left_iff, LinearMap.IsNilpotent-mul_right_iff,
+    LinearMap.IsNilpotent-to_matrix_iff, Matrix.IsNilpotent-to_lin'_iff, nilradical-eq-zero)

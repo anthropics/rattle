@@ -1,213 +1,158 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A load at an index that a switch has tested.
+-- Finding a place either stops, or arrives at one pointer whatever is done next.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
-from RattleDenotation.Context use Context, as_usize
-from RattleDenotation.Denotation use finish_with, run_action, run_body
-from RattleDenotation.Expressions use Locals, evaluate, needed_align, read, with_field, with_place
-from RattleIntegers.Integer use pos, ℤ
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleDenotation.Context use
+    Action, Context, as_pointer, as_usize, concrete, gives, performs, with_layout
+from RattleDenotation.Expressions use Locals, offset_by, read, with_field, with_place
+from RattleDenotation.Intrinsics use as_word, moved_by
+from RattleIntegers.Integer use pos, ◌*ℤ◌
 from RattleLanguage.Layout use layout_of, shape_of
 from RattleLanguage.Layout.Scalars use Layout
-from RattleLanguage.Options use bind, repeat
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
-from RattleLanguage.Syntax use
-    Arms, Body, IntTy, Local, Operand, Place, assign, copy, load, skip, usize, ◌⨾◌
-from RattleLanguage.Types use Concrete, array_of
-from RattleLanguage.Value use Pointer, Value, int, to_bits
-from RattleMirOptimizer.Operands use IsSwitch, arm_for, empty_switch, written_switch
-from RattleMirOptimizer.Proofs.Locals.Numbers use int_of_type, word_of, word_range
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use Place, deref, element_of, field_of, further, type_overflow, unaligned
+from RattleLanguage.Types use Concrete, array_of, simd_of, variants_of
+from RattleLanguage.Value use Pointer, Value
 from RattleMirOptimizer.Proofs.Locals.Operands use Next
-from RattleMirOptimizer.Proofs.Locals.Partial use
-    AtMost, at_most_cases, at_most_equal, at_most_none, at_most_refl
-from RattleMirOptimizer.Proofs.Locals.Places use arrived, place_arrives, stopped
-from RattleMirOptimizer.Proofs.Locals.Running use assign_faults
-from RattleMirOptimizer.Proofs.Locals.Simulation use
-    Flows, Reads, Relation, Sides, Simulates, by_fault, by_new_switch, by_same_body, by_state,
-    by_weakening, refines_at, run_single
-from RattleMirOptimizer.Proofs.Locals.WithBody use AreTyped
-from RattleMirOptimizer.Proofs.Refinement use refines_fault
-from RattleMirOptimizer.Proofs.Refinement.Relation use Refines
-from RattleMirOptimizer.Propagate use Picks, at_element, past_field
-from RattleTrees.Proofs.Tree use fault-bind
-from RattleTrees.Tree use ◌>>=◌
+from RattleMirOptimizer.Proofs.Locals.Partial use AtMost, at_most_equal
+from RattleMirOptimizer.Propagate use type_of_element, type_of_field, type_of_place
+from RattleTrees.Node use Node
 from native.List use get_elem?
-from std.Logic use inl, inr, ◌⊎◌
+from std.List use List
+from std.Logic use inl
 from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, fun_ext, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-past_the_end :
-    {A : Type 0} (count index : ℕ) (a : A) → count ≤ index → get_elem? (repeat count a) index ≡ none
-past_the_end zero _ _ _ = refl
-past_the_end (suc count) (suc index) a past = past_the_end count index a (omega only past)
-past_the_end (suc _) zero _ never = absurd (omega only never)
+-- It faults or aborts.
+abbrev pub Stops : Option Action → Type 0
+Stops none = Unit
+Stops (some (Node.op (inl (RattleDenotation.Operations.abort _)) _)) = Unit
+Stops _ = ⊥
 
-never_bound : {A B : Type 0} (first : Option A) → bind {B = B} first (λ _. none) ≡ none
-never_bound none = refl
-never_bound (some _) = refl
+pub stops_never_gives :
+    (result : Option Action) (value : Value) → Stops result → result ≡ gives value → ⊥
+stops_never_gives _ _ stops same = subst Stops same stops
 
-mod _ (context : Context) (locals : Locals) (i : Local) where
-  abbrev index_in : Option ℕ
-  index_in = bind (read context locals (copy i)) (as_usize context)
+pub data Arrives (HasType : Concrete → Type 0) (finding : Next → Option Action) : Type 0 where
+  stopped : (result : Option Action)
+      → Stops result
+      → ((next : Next) → finding next ≡ result)
+      → Arrives HasType finding
+  arrived : (pointer : Pointer) (ty : Concrete)
+      → HasType ty
+      → ((next : Next) → finding next ≡ next pointer ty)
+      → Arrives HasType finding
 
-  -- An array with no layout aborts whichever element is named.
-  other_element : (bits index count : ℕ) (element : Concrete) (next : Next) (pointer : Pointer)
-      → (bits ≡ index) ⊎ (count ≤ bits)
-      → AtMost
-          (with_field context locals 0 bits next pointer (array_of element count))
-          (with_field context locals 0 index next pointer (array_of element count))
-  other_element bits _ count element next pointer (inl same) =
-      at_most_equal
-        (ap (λ it. with_field context locals 0 it next pointer (array_of element count)) same)
-  other_element bits index count element next pointer (inr past) =
-      by_layout (layout_of context.declarations (array_of element count)) refl
+mod _ {P : Concrete → Type 0} where
+  arrives_bind : {A : Type 0} (first : Option A) (rest : A → Next → Option Action)
+      → ((a : A) → first ≡ some a → Arrives P (rest a))
+      → Arrives P λ next. bind first λ a. rest a next
+  arrives_bind none _ _ = stopped none tt λ _. refl
+  arrives_bind (some a) _ each = each a refl
+
+  arrives_layout : (context : Context) (ty : Concrete) (rest : Layout → Next → Option Action)
+      → ((layout : Layout) → Arrives P (rest layout))
+      → Arrives P λ next. with_layout context ty λ layout. rest layout next
+  arrives_layout context ty rest each = by_cases (layout_of context.declarations ty)
     where
-      by_layout : (found : Option Layout)
-          → layout_of context.declarations (array_of element count) ≡ found
-          → AtMost
-              (with_field context locals 0 bits next pointer (array_of element count))
-              (with_field context locals 0 index next pointer (array_of element count))
-      by_layout none is = rw is at_most_refl
-      by_layout (some _) is =
-          let faults : with_field context locals 0 bits next pointer (array_of element count)
-              ≡ none =
-            rw (is, past_the_end count bits element past)
-              (ap (bind (shape_of context.declarations (array_of element count))) (λ k shape.
-                  never_bound (bind (get_elem? shape.variants 0) λ it. get_elem? it bits) k)
-                ∙ never_bound _) in
-          rw faults at_most_none
+      by_cases : (found : Option Layout)
+          → Arrives P λ next. elim found [
+            | some layout ↦ rest layout next
+            | none ↦ performs (RattleDenotation.Operations.abort type_overflow) absurd
+          ]
+      by_cases (some layout) = each layout
+      by_cases none =
+          stopped (performs (RattleDenotation.Operations.abort type_overflow) absurd) tt λ _. refl
 
-  picked_at_most : {bits : ℕ} {p q : Place}
-      → Picks context i bits p q
-      → index_in ≡ some bits
-      → (next : Next) → AtMost (with_place context locals p next) (with_place context locals q next)
-  picked_at_most (past_field variant index inner) is next =
-      picked_at_most inner is (with_field context locals variant index next)
-  picked_at_most {bits} (at_element base index count typed chosen) is next =
-      rw is (elim (place_arrives context locals base) [
-        | stopped _ _ same ↦ at_most_equal (same _ ∙ sym (same _))
-        | arrived pointer own has_type same ↦
-            let (element, is_array) = typed own has_type in
-            rw (same _, same (with_field context locals 0 index next), is_array)
-              (other_element bits index count element next pointer chosen)
-      ])
+  arrives_then : {Q : Concrete → Type 0} {first : Next → Option Action}
+      → Arrives Q first
+      → (rest : Pointer → Concrete → Next → Option Action)
+      → ((pointer : Pointer) (ty : Concrete) → Q ty → Arrives P (rest pointer ty))
+      → Arrives P λ next. first λ pointer ty. rest pointer ty next
+  arrives_then (stopped result stops same) _ _ = stopped result stops λ _. same _
+  arrives_then (arrived pointer ty typed same) rest each =
+      subst (Arrives P) (fun_ext λ next. sym (same λ p t. rest p t next)) (each pointer ty typed)
 
-  needs_index : {bits : ℕ} {p q : Place}
-      → Picks context i bits p q
-      → index_in ≡ none
-      → (next : Next) → with_place context locals p next ≡ none
-  needs_index (past_field variant index inner) is next =
-      needs_index inner is (with_field context locals variant index next)
-  needs_index (at_element _ _ _ _ _) is _ = rw is
+pub get_elem?-repeat : {A : Type 0} (count index : ℕ) (a b : A)
+    → get_elem? (RattleLanguage.Options.repeat count a) index ≡ some b
+    → a ≡ b
+get_elem?-repeat zero _ _ b found = absurd (none-ne-some b found)
+get_elem?-repeat (suc _) zero a b found = some-injective a b found
+get_elem?-repeat (suc count) (suc index) a b found = get_elem?-repeat count index a b found
 
-  pub same_align :
-      {bits : ℕ} {p q : Place} → Picks context i bits p q → needed_align p ≡ needed_align q
-  same_align (past_field _ _ inner) = same_align inner
-  same_align (at_element _ _ _ _ _) = refl
+mod _ (context : Context) (locals : Locals) where
+  field_arrives : (P : Concrete → Type 0) (variant index : ℕ) (pointer : Pointer) (ty : Concrete)
+      → ((own : Concrete) → type_of_field context variant index ty ≡ some own → P own)
+      → Arrives P λ next. with_field context locals variant index next pointer ty
+  field_arrives P variant index pointer ty typed = arrives_layout context ty _ λ _.
+      arrives_bind (shape_of context.declarations ty) _ λ shape _.
+        arrives_bind (bind (get_elem? shape.variants variant) λ fields. get_elem? fields index) _
+          λ field _. arrives_bind (variants_of context.declarations ty) _ λ variants has_variants.
+            arrives_bind (bind (get_elem? variants variant) λ types. get_elem? types index) _
+              λ own has_own.
+                arrived (offset_by pointer field.offset) own
+                  (typed own (
+                    ap
+                      (λ (it : Option (List (List Concrete))).
+                        bind it
+                          λ each. bind (get_elem? each variant) λ types. get_elem? types index)
+                      has_variants
+                    ∙ has_own))
+                  λ _. refl
 
-  pub always_at_most : {p q : Place}
-      → ((bits : ℕ) → Picks context i bits p q)
-      → (next : Next) → AtMost (with_place context locals p next) (with_place context locals q next)
-  always_at_most {p} {q} picks next = by index_in refl
+  pub place_arrives : (place : Place)
+      → Arrives (λ ty. type_of_place context place ≡ some ty) (with_place context locals place)
+  place_arrives (deref a ty) = arrives_bind (bind (read context locals a) as_pointer) _ λ pointer _.
+      arrives_bind (concrete context ty) (λ own next. next pointer own)
+        λ own found. arrived pointer own found λ _. refl
+  place_arrives (field_of place variant index) =
+      arrives_then (place_arrives place)
+        (λ pointer ty next. with_field context locals variant index next pointer ty)
+        λ pointer ty typed. field_arrives _ variant index pointer ty λ own found.
+          ap (λ (it : Option Concrete). bind it (type_of_field context variant index)) typed ∙ found
+  place_arrives (further place a) =
+      let inner = place_arrives place in
+      arrives_bind (bind (read context locals a) (as_word context)) _ λ count _.
+        arrives_then inner
+          (λ pointer ty next.
+            with_layout context ty
+              λ layout. next (moved_by context pointer (count *ℤ pos layout.size)) ty)
+          λ pointer ty typed. arrives_layout context ty _ λ layout.
+            arrived (moved_by context pointer (count *ℤ pos layout.size)) ty typed λ _. refl
+  place_arrives (unaligned place) = place_arrives place
+  place_arrives (element_of place a) =
+      let inner = place_arrives place in
+      arrives_bind (bind (read context locals a) (as_usize context)) _
+        λ index _. arrives_then inner (element index) (by_cases index)
     where
-      by : (found : Option ℕ)
-          → index_in ≡ found
-          → AtMost (with_place context locals p next) (with_place context locals q next)
-      by none is = rw (needs_index (picks 0) is next) at_most_none
-      by (some bits) is = picked_at_most (picks bits) is next
+      element : ℕ → Pointer → Concrete → Next → Option Action
+      element index pointer ty next = elim ty [
+        | array_of own count ↦ with_field context locals 0 index next pointer (array_of own count)
+        | simd_of own count ↦ with_field context locals 0 index next pointer (simd_of own count)
+        | _ ↦ none
+      ]
 
-  loads_at_most : {bits : ℕ} {p q : Place}
-      → Picks context i bits p q
-      → index_in ≡ some bits
-      → AtMost (evaluate context locals (load p)) (evaluate context locals (load q))
-  loads_at_most picks is = rw (same_align picks) (picked_at_most picks is _)
+      by_cases : (index : ℕ) (pointer : Pointer) (ty : Concrete)
+          → type_of_place context place ≡ some ty
+          → Arrives
+              (λ own. type_of_place context (element_of place a) ≡ some own)
+              (element index pointer ty)
+      by_cases index pointer (array_of own count) typed =
+          field_arrives _ 0 index pointer (array_of own count) λ it found.
+            ap (λ (whole : Option Concrete). bind whole type_of_element) typed
+            ∙ ap some (get_elem?-repeat count index own it found)
+      by_cases index pointer (simd_of own count) typed =
+          field_arrives _ 0 index pointer (simd_of own count) λ it found.
+            ap (λ (whole : Option Concrete). bind whole type_of_element) typed
+            ∙ ap some (get_elem?-repeat count index own it found)
+      by_cases _ _ _ _ = stopped none tt λ _. refl
 
-  is_word : (found : Option Value) (bits : ℕ)
-      → bind found (as_usize context) ≡ some bits
-      → found ≡ some (int (word_of context) (pos bits))
-  is_word (some (int own (pos n))) bits is =
-      let (same, number) = only_if_found _ n is in
-      λ k. some (int (eq_of_eqb_IntTy own (word_of context) same k) (pos (number k)))
-  is_word _ bits never = absurd (none-ne-some bits never)
-
-mod _ {sides : Sides} {exits : ℕ → Relation} {before after : Relation} where
-  by_load_at_most : {new : Body} (x : Local) (p q : Place)
-      → ((l m : Locals)
-          → before l m
-          → AtMost (evaluate sides.context m (load p)) (evaluate sides.context m (load q)))
-      → Simulates sides exits before (assign x (load q) ⨾ skip) new after
-      → Simulates sides exits before (assign x (load p) ⨾ skip) new after
-  by_load_at_most {new} x p q less inner = record {
-    runs = λ l m h.
-        let finish = finish_with sides.context sides.old_types m x in
-        refines_at refl (run_single sides.context sides.old_types (assign x (load p)) m) (
-          at_most_cases (less l m h)
-            (λ a b.
-              let target = run_body sides.context sides.new_types new l in
-              Refines sides.setting (Flows after exits) target (run_action b >>= finish)
-              → Refines sides.setting (Flows after exits) target (run_action a >>= finish))
-            (λ _ _. refines_at refl (fault-bind finish) refines_fault) (λ _ it. it)
-            (refines_at refl (sym (run_single sides.context sides.old_types (assign x (load q)) m))
-              (inner.runs l m h)));
-  }
-
-mod _ {sides : Sides} {exits : ℕ → Relation} {before after : Relation} where
-  pub by_pick :
-      {p : Place} {b : Operand} {arms : Arms} {new : Body} (x i : Local) (picked : ℕ → Place)
-      → get_elem? sides.old_types i ≡ some usize
-      → ((l m : Locals) → before l m → AreTyped sides.context sides.old_types m)
-      → ((l m : Locals) → before l m → AtMost (m i) (read sides.context l b))
-      → ((bits : ℕ) → Picks sides.context i bits p (picked bits))
-      → ((bits : ℕ)
-          → Simulates sides exits before
-              (assign x (load (picked bits)) ⨾ skip)
-              (arm_for arms bits)
-              after)
-      → IsSwitch b arms new
-      → Simulates sides exits before (assign x (load p) ⨾ skip) new after
-  by_pick {p} {b} {arms} {new} x i picked is_index typed reads picks each written =
-      by_state λ l m h. (λ l' m'. before l' m' × (m' ≡ m), (h, refl),
-        by_index l m h (index_in sides.context m i) refl)
-    where
-      by_written : (start : Relation) {code : Body}
-          → IsSwitch b arms code
-          → (ty : IntTy) (n : ℤ) → ((l m : Locals) → start l m → Reads sides.context l b (int ty n))
-          → Simulates sides exits start
-              (assign x (load p) ⨾ skip)
-              (arm_for arms (to_bits ty n))
-              after
-          → Simulates sides exits start (assign x (load p) ⨾ skip) code after
-      by_written _ written_switch ty n known inner = by_new_switch b arms ty n known inner
-      by_written _ (empty_switch are_empty) ty n _ inner =
-          by_same_body (are_empty (to_bits ty n)) inner
-
-      by_index : (l m : Locals)
-          → before l m
-          → (found : Option ℕ) → index_in sides.context m i ≡ found
-          → Simulates sides exits
-              (λ l' m'. before l' m' × (m' ≡ m))
-              (assign x (load p) ⨾ skip)
-              new after
-      by_index _ m _ none is = by_fault (assign x (load p)) λ _ _ it. rw it.1 (
-          assign_faults sides.context sides.old_types m x (load p)
-            (needs_index sides.context m i (picks 0) is _))
-      by_index l m h (some bits) is =
-          let context = sides.context in
-          let value = Value.int (word_of context) (pos bits) in
-          let holds = is_word context m i (m i) bits is in
-          let fit = (typed l m h).each i value holds in
-          let (n, is_n, small) =
-            int_of_type context usize (word_of context) refl value
-              (rw (some-injective fit.ty usize (sym fit.found ∙ is_index)) at fit.typed) in
-          let same : n ≡ pos bits = cc only is_n in
-          let (other, is_other, _, has_bits) = word_range context.declarations.target n small in
-          let key : to_bits (word_of context) (pos bits) ≡ bits =
-            let e : other ≡ bits = cc only (is_other, same) in rw e at has_bits in
-          by_written (λ l' m'. before l' m' × (m' ≡ m)) written (word_of context) (pos bits)
-            (λ l' m' it. record { is_read = (reads l' m' it.0).keeps value (rw it.1 holds) })
-            (rw key (
-              by_load_at_most {before = λ l' m'. before l' m' × (m' ≡ m)} x p (picked bits)
-                (λ _ _ it. rw it.1 (loads_at_most context m i (picks bits) is))
-                (by_weakening (λ _ _ it. it.0) (λ _ _ it. it) (each bits))))
+  pub next_at_most : (place : Place) (f g : Next)
+      → ((pointer : Pointer) (ty : Concrete) → AtMost (f pointer ty) (g pointer ty))
+      → AtMost (with_place context locals place f) (with_place context locals place g)
+  next_at_most place f g each = elim (place_arrives place) [
+    | stopped _ _ same ↦ at_most_equal (same f ∙ sym (same g))
+    | arrived pointer ty _ same ↦ subst₂ AtMost (sym (same f)) (sym (same g)) (each pointer ty)
+  ]

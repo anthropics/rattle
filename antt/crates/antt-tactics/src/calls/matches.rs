@@ -1,311 +1,427 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether a function's own match waits. The function is run on variables, and again at each constructor that its match meets.
-//! What that leaves is kept, and serves all calls of the function with as many arguments.
+//! `cc` (s4 §4.13): an equation from ground equations by congruence closure, with computation, η and the laws of constructors.
+//!
+//! `graph` holds the terms in sight, `classes` which of them are equal and why, and `proof` reads a path off that. The other files
+//! bring in more terms and equations, by means that `means` tries in order, the cheap ones first.
 
-use super::{Made, Reading};
-use crate::Tc;
-use crate::matcher::Frame;
-use antt_values::{ConId, DefId, Kind, Lenv, Map, Name, Tag, Val, View};
-use std::ops::Range;
+mod ahead;
+mod classes;
+mod forms;
+mod graph;
+mod hidden;
+mod late;
+mod laws;
+mod means;
+mod open;
+mod proof;
+mod shares;
+mod told;
 
-/// What is left of a function that is run on variables, with constructors put for those that its match has taken apart so far.
-struct Left {
-    /// the levels of the variables that are new here: arguments, or fields
-    new: Range<u32>,
-    /// what is taken apart next: a variable's level, and a path of fields in it; none, if what is left is no match of the function's own
-    on: Option<(u32, Vec<Name>)>,
-    /// the eliminator, and the frames over it; empty, if a projection or a path application is what waits
-    frames: Vec<Val>,
-    met: Met,
-    /// what is left at each constructor, by its index in [`Matches::all`]
-    next: Map<ConId, usize>,
-    /// compiled code was run on the way
-    compiled: bool,
+use crate::list::Opened;
+use crate::no::{Class, Part};
+use crate::{Given, Made, No, Res, Tc};
+use antt_tree::finding::Kind;
+use antt_values::{Binder, Cx, Level, Map, Name, Node, Set, Sort, Tm, Val, View};
+use classes::{Classes, Why};
+use graph::{Graph, Id};
+use means::Came;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+
+/// Where an equation comes from.
+#[derive(Clone, Copy)]
+enum By {
+    /// the entry of this number
+    Entry(usize),
+    Hypothesis,
+    /// a field of a hypothesis, or of the listed term of this number
+    Field(Option<usize>),
+    /// a term that `search` lists
+    Listed(usize),
+    /// of the entry of this number, which waits; if it is no copy, its term is the entry's
+    Instance {
+        entry: usize,
+        copied: bool,
+    },
+    /// `from` are equal, and the law concludes
+    Law {
+        law: laws::Law,
+        from: [Id; 2],
+    },
 }
 
-/// The eliminators of the function's match that were met so far.
+#[derive(Clone)]
+struct Equation {
+    sides: [Id; 2],
+    /// the path, whose type the kernel infers; of a law's, nothing
+    term: Tm,
+    by: By,
+}
+
+impl Equation {
+    /// It rests on no law, and is not left out.
+    fn is_given(&self, left_out: Option<Tm>, plain: bool) -> bool {
+        match self.by {
+            By::Law { .. } => false,
+            By::Field(_) if plain => false,
+            _ => left_out != Some(self.term),
+        }
+    }
+}
+
+/// All that a try may change. A copy of it undoes the try.
 #[derive(Clone, Default)]
-struct Met {
-    /// their cases, as [`Tc::text_of_cases`] gives them
-    cases: Vec<Val>,
-    /// one of them takes a field apart
-    a_field: bool,
-    /// what they took apart, each with the constructor that was put for it
-    patterns: Vec<(Val, Val)>,
-    /// the function recurses through a memo
-    memo: bool,
+struct State {
+    graph: Graph,
+    classes: Classes,
+    equations: Vec<Equation>,
+    /// pairs of terms that convert
+    computed: Vec<[Id; 2]>,
+    by_computing: classes::Forms,
+    /// the paths that were taken, and of each term those that have it for a side, instances apart
+    taken: Set<Tm>,
+    sides_of: Map<Id, Vec<u32>>,
+    /// the equation without which a further proof is sought
+    left_out: Option<Tm>,
+    /// and without those of fields
+    plain: bool,
+    forms: forms::Forms,
+    laws: laws::Laws,
+    late: late::Late,
+    instances: open::Instances,
+    /// pairs of types with constructors put in that were compared
+    tried_types: antt_values::Set<[Tm; 2]>,
+    /// the fields have given their equations
+    has_fields: bool,
 }
 
-#[derive(Default)]
-pub(super) struct Matches {
-    /// by definition, levels and number of arguments: the index in `all` of what is left at variables
-    first: Map<(DefId, Lenv, usize), usize>,
-    all: Vec<Left>,
-    /// a blank stands in something that is left
-    open: bool,
+struct Goal {
+    /// the path type, its ends, and theirs
+    path: Val,
+    ends: [Val; 2],
+    ty: Val,
+    sides: [Id; 2],
 }
 
-impl Matches {
-    /// A blank has been solved.
-    pub fn forgets(&mut self) {
-        if std::mem::take(&mut self.open) {
-            self.first.clear();
+struct Cc<'t, 'a, 'h> {
+    tc: &'t mut Tc<'a, 'h>,
+    /// where the goal stands, under its binders
+    cx: Cx,
+    goal: Goal,
+    /// the call's list, in the call's context
+    entries: Vec<Opened>,
+    /// those that leave something open
+    waiting: Vec<std::rc::Rc<open::Waits>>,
+    /// records whose fields count as those of hypotheses do
+    listed: Vec<(Tm, Val)>,
+    for_search: bool,
+    s: State,
+    shares: shares::Shares,
+    in_vain: forms::InVain,
+    /// the paths among the fields, once these were walked, and what the walk did not look into
+    fields: Option<Vec<(Tm, Val, Option<usize>)>>,
+    missed: crate::fields::Missed,
+    /// for words: terms that were read, each with the names of its binders
+    named: Vec<[Tm; 2]>,
+    names: antt_values::Map<Tm, Tm>,
+}
+
+/// Of a path whose line of types does not vary: its ends and their type.
+fn equation(tc: &mut Tc, cx: Cx, ty: Val) -> Option<([Val; 2], Val)> {
+    let (from, to, at) = tc.ends(ty)?;
+    let path = tc.m.force(ty);
+    let View::Ext(_, family, _) = tc.m.view(path) else {
+        return None;
+    };
+    let constant = !tc.m.terms.mentions(family, 0, 1) || {
+        let i = tc.m.new_dims(cx.depth, path);
+        let along = tc.m.family(path, i);
+        tc.m.conv_ty(cx.depth as usize + 1, along, at)
+    };
+    constant.then_some(([from, to], at))
+}
+
+impl<'t, 'a, 'h> Cc<'t, 'a, 'h> {
+    fn new(tc: &'t mut Tc<'a, 'h>, cx: Cx, path: Val, (ends, ty): ([Val; 2], Val)) -> Self {
+        let sides = [Id::NONE; 2];
+        Cc {
+            tc,
+            cx,
+            goal: Goal {
+                path,
+                ends,
+                ty,
+                sides,
+            },
+            entries: Vec::new(),
+            waiting: Vec::new(),
+            listed: Vec::new(),
+            for_search: false,
+            s: State::default(),
+            shares: Default::default(),
+            in_vain: Default::default(),
+            fields: None,
+            missed: Default::default(),
+            named: Vec::new(),
+            names: Default::default(),
         }
     }
-}
 
-impl Tc<'_, '_> {
-    /// The call's entry in [`Matches::first`].
-    fn left_of(&mut self, call: Val) -> usize {
-        let parts = self.m.parts(call);
-        let key = (
-            self.def_called(call),
-            Lenv::of(parts.get(0)),
-            parts.len() - 1,
+    fn reads_the_goal(&mut self) {
+        self.goal.sides = self.goal.ends.map(|it| self.read(it, self.goal.ty));
+    }
+
+    /// Takes the path for an equation, unless it has been taken.
+    fn takes(&mut self, term: Tm, (ends, ty): ([Val; 2], Val), by: By) {
+        if !(self.s.taken.insert(term) || matches!(by, By::Entry(_) | By::Instance { .. })) {
+            return;
+        }
+        let (sides, e) = (
+            ends.map(|it| self.read(it, ty)),
+            self.s.equations.len() as u32,
         );
-        let first = self.ways.matches.first.get(&key).copied();
-        first.unwrap_or_else(|| self.at_variables(key))
-    }
-
-    /// If the call's own match waits on an argument, on a part or a field of one, or lacks it: the number of calls on the way of what it waits on.
-    pub(super) fn waits(&mut self, call: Val, how: Reading) -> Option<u64> {
-        self.m.meter.probe();
-        let (first, on) = (self.left_of(call), self.waited_on(call)?);
-        if self.ways.matches.all[first].compiled {
-            // (the compiled code is run, so that its cases get their names)
-            let computed = false;
-            self.calls_on_the_way(call, Reading { computed, ..how });
+        self.s.equations.push(Equation { sides, term, by });
+        for &n in sides.iter().filter(|_| !matches!(by, By::Instance { .. })) {
+            self.s.sides_of.entry(n).or_default().push(e);
         }
-        Some(self.calls_on_the_way(on, how))
+        self.s.classes.join(sides[0], sides[1], Why::By(e));
     }
 
-    /// The cases of the function's first match, as [`Tc::text_of_cases`] gives them. None: it has none at variables, or recurses through a memo.
-    pub(crate) fn first_match(&mut self, call: Val) -> Option<Val> {
-        let at = self.left_of(call);
-        let left = &self.ways.matches.all[at];
-        (left.met.cases.first().copied()).filter(|_| !left.met.memo && left.on.is_some())
+    /// Of a hypothesis or a field: the equation that it is, if nothing is open in it.
+    fn stated(&mut self, ty: Val) -> Option<([Val; 2], Val)> {
+        equation(self.tc, self.cx, ty).filter(|_| !self.tc.is_open(self.cx, ty))
     }
 
-    /// A key for the cases of an eliminator, the same for all closures of one text.
-    pub(crate) fn text_of_cases(&mut self, cases: Val) -> Val {
-        let cases = self.m.open(cases);
-        let cases = self.m.cases_as_written(cases);
-        match self.m.kind(cases) {
-            Kind::Cases => Val::nat(self.m.text_in(cases).0.into()),
-            _ => cases,
+    /// The hypotheses, each with its type.
+    fn hypotheses(&mut self) -> Vec<(Tm, Val)> {
+        let (cx, mut all) = (self.cx, Vec::new());
+        for l in self.tc.reach.clone() {
+            let ty = self.tc.m.type_at(cx, l);
+            if self.tc.in_sight(l) {
+                all.push((self.tc.var(cx, l), ty));
+            }
+        }
+        all
+    }
+
+    /// The two terms convert.
+    fn computes(&mut self, a: Id, b: Id) {
+        if a != b {
+            self.s.computed.push([a, b]);
+            let (graph, terms) = (&self.s.graph, self.tc.m.terms);
+            (self.s.by_computing).join([a, b], |n| terms.weight(graph[n].term));
+            self.s.classes.join(a, b, Why::Computes);
         }
     }
 
-    /// What the call's own match waits on, if it waits; `Val::NONE` if the call lacks that argument.
-    fn waited_on(&mut self, call: Val) -> Option<Val> {
-        let (mut at, args) = (self.left_of(call), self.m.parts(call).from(1));
-        let mut given = Vec::from_iter(self.ways.matches.all[at].new.clone().zip(args.iter()));
+    /// The sides are joined, and nothing more is wanted.
+    fn joined(&self) -> bool {
+        self.s.classes.same(self.goal.sides[0], self.goal.sides[1])
+            && !self.an_entry_has_no_instance()
+    }
+
+    /// Draws what follows, the dearer only while the sides are apart. Whether they are joined.
+    fn close(&mut self) -> bool {
         loop {
-            let left = &self.ways.matches.all[at];
-            let (x, mut fields) = left.on.clone()?;
-            // (a projection waits on the record itself)
-            fields.retain(|_| !left.frames.is_empty());
-            let Some(&(_, mut on)) = given.iter().find(|it| it.0 == x) else {
-                return Some(Val::NONE);
-            };
-            for label in fields {
-                let record = self.m.force(on);
-                on = self.m.proj(record, label);
+            self.s.classes.close(&self.s.graph);
+            self.tc.spend(std::mem::take(&mut self.s.classes.work) / 2);
+            if self.joined() {
+                return true;
             }
-            let form = self.m.force(on);
-            let Some((c, parts)) = self.m.as_con(form) else {
-                return form.neutral().then_some(on);
-            };
-            let next = self.ways.matches.all[at].next.get(&c).copied();
-            at = next.unwrap_or_else(|| self.at_a_constructor(at, c, parts.len()));
-            given.extend(self.ways.matches.all[at].new.clone().zip(parts.iter()));
-        }
-    }
-
-    /// A variable of this type; none, if it is a sort of proofs.
-    fn any_of(&mut self, ty: Val) -> Option<Val> {
-        let ty = self.m.open(ty);
-        let (level, x) = self.rigid(ty);
-        match self.m.view(ty) {
-            View::ProofSort(_) => None,
-            View::Interval | View::CofSort => Some(self.m.variable(level, ty).1),
-            _ => Some(x),
-        }
-    }
-
-    /// The same for the domain of `ty`, which becomes the codomain there. If `ty` is no Π, the variable has no type.
-    fn any_argument(&mut self, ty: &mut Val) -> Option<Val> {
-        let pi = Some(self.m.force(*ty)).filter(|it| it.tag() == Tag::Pi);
-        let dom = pi.map_or(Val::NONE, |pi| self.m.pi_dom(pi));
-        let x = self.any_of(dom)?;
-        *ty = pi.map_or(Val::NONE, |pi| self.m.pi_cod(pi, x));
-        Some(x)
-    }
-
-    /// A function that takes a proof of a face, given or still to come, is not run, and has no match of its own.
-    fn at_variables(&mut self, key: (DefId, Lenv, usize)) -> usize {
-        let (from, mut ty) = (self.next_rigid(), self.m.def_type(key.0, key.1));
-        let args = (0..key.2).map(|_| self.any_argument(&mut ty));
-        let mut args = args.collect::<Option<Vec<Val>>>();
-        let (new, mut rest) = (from..self.next_rigid(), ty);
-        while args.is_some() && self.m.force(rest).tag() == Tag::Pi {
-            args = args.filter(|_| self.any_argument(&mut rest).is_some());
-        }
-        let left = args.map(|args| self.m.call_value(key.0, key.1, &args));
-        let left = left.filter(|it| it.waits()).map(|it| self.unfolding(it));
-        let at = self.what_is_left(left, ty, new, Met::default());
-        self.ways.matches.first.insert(key, at);
-        at
-    }
-
-    /// What is left when `c`, at `n` new variables, is put for what entry `at` takes apart.
-    fn at_a_constructor(&mut self, at: usize, c: ConId, n: usize) -> usize {
-        let left = &self.ways.matches.all[at];
-        let (frames, mut met) = (left.frames.clone(), left.met.clone());
-        let on = self.m.part(frames[0], 0);
-        let of = self.m.type_of(on);
-        let (of, from) = (self.m.force(of), self.next_rigid());
-        let (typed, mut fields) = (self.builds(c, of), Vec::new());
-        for k in 0..n {
-            let ty = match typed {
-                true => (self.m).entry_type(of, self.m.con_ref(c).at, k, |_, j| fields[j]),
-                false => Val::NONE,
-            };
-            fields.push(self.rigid(ty).1);
-        }
-        let new = from..self.next_rigid();
-        // (a match on an indexed family goes on by equations of indices, which variables do not decide: it is followed no further)
-        let indexed = self.m.parts(frames[0]).len() > 2;
-        let ty = self.m.type_of(frames[frames.len() - 1]);
-        let left = (!indexed).then(|| {
-            let pattern = self.m.con_value(c, &fields);
-            met.patterns.push((on, pattern));
-            frames.iter().fold(pattern, |v, &it| self.m.replay(it, v))
-        });
-        let next = self.what_is_left(left, ty, new, met);
-        self.ways.matches.all[at].next.insert(c, next);
-        next
-    }
-
-    fn what_is_left(&mut self, left: Option<Val>, ty: Val, new: Range<u32>, mut met: Met) -> usize {
-        let mut ran = [false; 2];
-        let left = left.and_then(|it| self.run_on_variables(it, ty, &mut ran));
-        met.memo |= ran[1];
-        self.ways.matches.open |= left.is_some_and(Val::meta);
-        let stuck = left.filter(|it| it.stuck());
-        let found = stuck.and_then(|it| self.taken_apart(it, &mut met));
-        let (on, frames) = found.map_or((None, Vec::new()), |it| (Some(it.0), it.1));
-        let next = Map::default();
-        self.ways.matches.all.push(Left {
-            new,
-            on,
-            frames,
-            met,
-            next,
-            compiled: ran[0],
-        });
-        self.ways.matches.all.len() - 1
-    }
-
-    /// Computes through compiled code, and under the binders of arguments that are lacking, up to a head form or a call of the text.
-    /// `ran`: [`Left::compiled`] and [`Met::memo`].
-    fn run_on_variables(&mut self, mut v: Val, mut ty: Val, ran: &mut [bool; 2]) -> Option<Val> {
-        loop {
-            v = self.fold(v);
-            if v.tag() == Tag::Lam {
-                let x = self.any_argument(&mut ty)?;
-                v = self.m.app(v, x);
-            } else if let Some(d) = self.called(v)
-                && !matches!(self.made(d), Made::Text | Made::Where)
-            {
-                *ran = [true, ran[1] || self.is_derived(d, |it| it.rec)];
-                v = self.m.step(v);
-            } else {
-                return Some(v);
+            if !(self.joins_by_eta() || self.reads_types() || self.uses_laws()) {
+                return false;
             }
         }
     }
+}
 
-    /// [`Left::on`] and [`Left::frames`], if `v` is the function's own match: an eliminator on a variable or on a field of one, or, before
-    /// any eliminator, one projection or path application of a variable. It may be applied to what adds nothing to the variables.
-    fn taken_apart(&mut self, v: Val, met: &mut Met) -> Option<((u32, Vec<Name>), Vec<Val>)> {
-        let s = self.spine(v)?;
-        let View::Var(x) = self.m.view(s.head) else {
-            return None;
-        };
-        let label = |it: &Frame| {
-            if let Frame::Proj(it) = *it {
-                Some(it)
-            } else {
-                None
-            }
-        };
-        let fields = Vec::from_iter(s.frames.iter().map_while(label));
-        let (first, rest) = s.frames[fields.len().saturating_sub(1)..].split_first()?;
-        let (first, rest) = match (first, rest) {
-            (Frame::Proj(_), [elim @ Frame::Elim(_), rest @ ..]) => (elim, rest),
-            other => other,
-        };
-        let matches = matches!(first, Frame::Elim(_));
-        met.a_field |= matches && !fields.is_empty();
-        (matches || fields.len() < 2).then_some(())?;
-        let indexed = matches!(*first, Frame::Elim(it) if self.m.parts(it).len() > 2);
-        let refl = |it: &Frame| matches!(*it, Frame::App(a) if { let a = self.m.open(a); self.is_refl(a) });
-        // (the arguments up to the last `refl` are indices and their equations)
-        let equations = rest.iter().rposition(refl).filter(|_| indexed);
-        for &frame in &rest[equations.map_or(0, |k| k + 1)..] {
-            let fits = match frame {
-                Frame::App(a) => met.memo || self.is_no_more_than_a_variable(a, met),
-                Frame::Proj(_) => matches,
-                Frame::Elim(_) | Frame::ExtApp(_) => false,
+/// The goal under its leading binders over terms, which become hypotheses.
+fn enter(tc: &mut Tc) -> (Cx, Val) {
+    let (mut cx, mut goal) = (tc.cx, tc.goal);
+    while let Some((dom, pi)) = tc.term_pi(goal) {
+        tc.names.truncate(cx.depth as usize);
+        let name = Some(tc.m.terms.binder(tc.m.text_in(pi))).filter(|&it| it != Name(0));
+        let name = name.unwrap_or_else(|| tc.m.name("x"));
+        tc.names.push(name);
+        tc.reach.push(cx.depth);
+        let (inner, x) = tc.m.assume(cx, dom);
+        (cx, goal) = (inner, tc.m.pi_cod(pi, x));
+    }
+    tc.entered = cx.depth;
+    (cx, goal)
+}
+
+/// The path from `Unit` to a type of this level.
+fn from_the_unit(tc: &mut Tc, cx: Cx, goal: Val, level: Level) -> Option<Val> {
+    let (unit, levels) = (tc.m.record_id(tc.looks.prim()?.unit), tc.m.levels(&[level]));
+    let unit = tc.m.reference(Node::Record(unit, levels));
+    let (universe, goal) = (tc.mk(Node::Type(level)), tc.m.quote(cx, goal));
+    let path = tc.path_type(universe, unit, goal);
+    Some(tc.m.eval_in(cx.env, path))
+}
+
+/// The tactic.
+pub fn cc(tc: &mut Tc, given: Given) -> Res<Made> {
+    // (whoever called may go on, also if the work is broken off; the names stay for the words of a refusal)
+    let (reach, entered) = (tc.reach.len(), tc.entered);
+    let done = catch_unwind(AssertUnwindSafe(|| under_its_binders(tc, given)));
+    tc.reach.truncate(reach);
+    tc.entered = entered;
+    done.unwrap_or_else(|it| resume_unwind(it))
+}
+
+fn under_its_binders(tc: &mut Tc, given: Given) -> Res<Made> {
+    if let Some(open) = tc.first_open(tc.cx, tc.goal) {
+        let shown = Part::Val(tc.cx, tc.goal);
+        return Err(told::not_determined(tc.at, "TheGoal", shown).about(open));
+    }
+    let (outer, (cx, goal)) = (tc.cx, enter(tc));
+    let (at, shown) = (tc.at, Part::Val(cx, goal));
+    let no_equation = |inner: Part| {
+        No::new(
+            Kind::RewriteNeedsPath,
+            Class::NothingFound,
+            "cc-goal-is-no-equation",
+            at,
+        )
+        .with("goal", shown.clone())
+        .with("from_the_unit", inner)
+        .with("@vain", shown.clone())
+    };
+    let (path, ends, carried) = match equation(tc, cx, goal) {
+        Some(ends) => (goal, ends, false),
+        None => {
+            let level = match tc.m.sort_of(cx.depth, goal) {
+                Sort::Kan(level) => from_the_unit(tc, cx, goal, level),
+                _ => None,
             };
-            fits.then_some(())?;
+            let path = level.ok_or_else(|| no_equation(Part::Absent))?;
+            (path, equation(tc, cx, path).expect("a path"), true)
         }
-        let elim = match *first {
-            Frame::Elim(it) => it,
-            Frame::App(_) => return None,
-            _ => return met.cases.is_empty().then_some(((x, fields), Vec::new())),
+    };
+    let mut it = Cc::new(tc, cx, path, ends);
+    let proof = it
+        .proves(&given)
+        .map_err(|no| match carried && no.looked() {
+            true => no_equation(Part::No(no)),
+            false => no,
+        })?;
+    let mut term = match carried {
+        true => {
+            let none = tc.m.out().labels(&[]);
+            let [zero, one, unit] =
+                [Node::Zero, Node::One, Node::Rec(none, &[])].map(|it| tc.mk(it));
+            let i = tc.m.name("i");
+            (tc.m.out()).named(Node::Coe([zero, one, proof, unit]), &[i])
+        }
+        false => tc.path(proof),
+    };
+    for l in (outer.depth..cx.depth).rev() {
+        let name = tc.name_at(l);
+        term = tc.m.out().lam(name, Binder::Term, term);
+    }
+    Ok(Made::of(term))
+}
+
+impl Cc<'_, '_, '_> {
+    /// The call's proof, under a dimension.
+    fn proves(&mut self, given: &Given) -> Res<Tm> {
+        self.reads_the_goal();
+        let under = self.cx.depth - self.tc.cx.depth;
+        for (k, it) in given.list.iter().flatten().enumerate() {
+            let it = open::opened(self.tc, it)?;
+            self.entries.push(it.clone());
+            let at = self.tc.tree.at(it.text);
+            let Some(ends) = equation(self.tc, self.cx, it.ty) else {
+                let code = "cc-entry-is-no-equation";
+                let a_function = self.tc.m.force(it.ty).tag() == antt_values::Tag::Pi;
+                return Err(
+                    No::new(Kind::RewriteNeedsPath, Class::EntryUnusable, code, at)
+                        .with("entry", told::quoted(it.text))
+                        .with("its_type", Part::Val(self.tc.cx, it.ty))
+                        .with("a_function", Part::Flag(a_function)),
+                );
+            };
+            if !self.waits(k, ends)? {
+                let term = self.tc.m.shift(it.term, under);
+                self.takes(term, ends, By::Entry(k));
+            }
+        }
+        self.takes_the_hypotheses();
+        self.seeks_instances();
+        let proof = match self.tries_the_means() {
+            Came::Proof(it) => it,
+            Came::No(no) => return Err(no),
+            Came::Apart => {
+                let at_fault = self.an_entry_is_at_fault();
+                return Err(at_fault.unwrap_or_else(|| self.sides_apart()));
+            }
+            Came::IllTyped(first, tried) => return Err(self.ill_typed(&first, tried)),
         };
-        let cases = self.text_of_cases(self.m.part(elim, 1));
-        // (cases that were met before: a clause has fired, and this is the recursion that it left)
-        (!met.cases.contains(&cases)).then_some(())?;
-        met.cases.push(cases);
-        let (mut frames, mut outer) = (Vec::new(), v);
-        while outer != elim {
-            frames.push(outer);
-            outer = self.m.below(outer);
-        }
-        frames.push(elim);
-        frames.reverse();
-        Some(((x, fields), frames))
+        self.tells_of(&proof);
+        Ok(proof.body)
     }
 
-    /// A variable, a field of one once a field has been taken apart, what the patterns so far make of a variable, or `refl`.
-    fn is_no_more_than_a_variable(&mut self, whole: Val, met: &Met) -> bool {
-        let whole = self.m.open(whole);
-        let mut a = whole;
-        while self.m.kind_of(a) == Some(Kind::Proj) {
-            a = self.m.below(a);
-        }
-        match self.m.view(a) {
-            View::Var(_) | View::Dim(_) | View::CofVar(_) => met.a_field || a == whole,
-            _ => self.is_refl(a) || met.patterns.iter().any(|it| self.is_put_for(a, it.0, met)),
+    fn takes_the_hypotheses(&mut self) {
+        for (term, ty) in self.hypotheses() {
+            if let Some(ends) = self.stated(ty) {
+                self.takes(term, ends, By::Hypothesis);
+            }
         }
     }
+}
 
-    /// `v` is what the patterns so far make of `x`.
-    fn is_put_for(&mut self, v: Val, x: Val, met: &Met) -> bool {
-        self.m.meter.probe();
-        let v = self.m.open(v);
-        let Some(&(_, pattern)) = met.patterns.iter().find(|it| it.0 == x) else {
-            return v == x;
-        };
-        let both = self.m.as_con(v).zip(self.m.as_con(pattern));
-        v == x
-            || both.is_some_and(|((c, parts), (d, its))| {
-                c == d && (parts.iter().zip(its.iter())).all(|(a, y)| self.is_put_for(a, y, met))
-            })
+/// What the closure has come to for `search`.
+pub enum Closed {
+    /// the proof, which has been checked, and of each listed term whether it served, itself or by a field
+    Proof(Tm, Vec<bool>),
+    /// the goal is no equation or is open, or there is no equation to prove it from
+    NothingToGoBy,
+    /// `cut_short`: a bound has left something out, to which `cc` may come
+    Apart { cut_short: bool },
+    /// each proof that was read off is refused
+    IllTyped,
+}
+
+/// Whether `goal`, a type of `cx`, follows by the cheap means from the hypotheses in reach, the listed terms, and the fields of both.
+/// Nothing is noted or refused.
+pub fn closes(tc: &mut Tc, (cx, goal): (Cx, Val), listed: &[(Tm, Val)]) -> Closed {
+    let ends = (!tc.is_open(cx, goal)).then(|| equation(tc, cx, goal));
+    let Some(ends) = ends.flatten() else {
+        return Closed::NothingToGoBy;
+    };
+    let mut it = Cc::new(tc, cx, goal, ends);
+    (it.for_search, it.listed) = (true, listed.to_vec());
+    let mut paths = Vec::new();
+    for (k, &(term, ty)) in listed.iter().enumerate() {
+        paths.extend(
+            equation(it.tc, cx, ty).map(|ends| (it.inferred(term, ty), ends, By::Listed(k))),
+        );
+    }
+    for (term, ty) in it.hypotheses() {
+        paths.extend(it.stated(ty).map(|ends| (term, ends, By::Hypothesis)));
+    }
+    if paths.is_empty() && it.paths_among_fields().is_empty() {
+        return Closed::NothingToGoBy;
+    }
+    it.reads_the_goal();
+    (paths.into_iter()).for_each(|(term, ends, by)| it.takes(term, ends, by));
+    match it.tries_the_means() {
+        Came::Proof(proof) => {
+            let mut used = vec![false; listed.len()];
+            for e in proof.takes() {
+                if let By::Listed(k) | By::Field(Some(k)) = it.s.equations[e as usize].by {
+                    used[k] = true;
+                }
+            }
+            Closed::Proof(it.tc.path(proof.body), used)
+        }
+        Came::Apart => Closed::Apart {
+            cut_short: it.shares.ran_out
+                || it.shares.met_any()
+                || it.missed.cut != crate::fields::Cut::No,
+        },
+        Came::IllTyped(..) | Came::No(_) => Closed::IllTyped,
     }
 }

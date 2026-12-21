@@ -2,9 +2,17 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# Prints a short hash of the files' names and contents, whatever their order. A generated file counts by its
-# place in the tree, which Bazel and the bootstrap put under other folders.
+# Takes TREE FOLDER=PROJECT.., and copies each project file, and the src/ beside it, to FOLDER below TREE.
+# Projects mount each other by relative paths, which hold there whichever repository each came from.
 set -euo pipefail
 
-hash=$(sha256sum "$@" | sed -E 's#  (bazel-out/[^/]+/bin/|build/)?(external/[^/]+/)?#  #' | LC_ALL=C sort | sha256sum)
-printf %s "${hash:0:16}"
+tree=$1
+shift
+
+for word; do
+  to=$tree/${word%%=*} project=${word#*=}
+  mkdir -p "$to"
+  # antt follows links, which lead out of the sandbox.
+  cp -L "$project" "$to/antt-project.json"
+  cp -rL "$(dirname "$project")/src" "$to"
+done

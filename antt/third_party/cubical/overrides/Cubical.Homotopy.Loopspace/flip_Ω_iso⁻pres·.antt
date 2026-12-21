@@ -2,32 +2,140 @@
 
 from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
 from cubical.Agda.Builtin.Nat use Nat, suc
-from cubical.Cubical.Foundations.Isomorphism use Iso
-from cubical.Cubical.Foundations.Pointed.Base use Pointed
-from cubical.Cubical.Foundations.Prelude use ◌∙◌
+from cubical.Cubical.Foundations.GroupoidLaws use cong_funct
+from cubical.Cubical.Foundations.HLevels use IsOfHLevel
+from cubical.Cubical.Foundations.Pointed.Base use Pointed, pt
+from cubical.Cubical.Foundations.Prelude use ◌∙◌, ◌∙∙◌∙∙◌
+from cubical.Cubical.Foundations.Structure use Typ
+from cubical.Cubical.Hits.Truncation.Base use ∣◌∣, ∥◌∥◌
+from cubical.Cubical.Hits.Truncation.Properties use rec, trunc_idempotent_iso
 
--- Agda transports along T k = (Ω (flip_Ω_path n k)).0 restricted by De Morgan expressions in i and j
--- with transp's φ = i / ~ i; inv (flip_Ω_iso (suc n)) is coe 1 0 along T here (transport⁻'s
--- override). This is the Cartesian path with the same endpoints: at stage s, coerce f and g from
--- 1 to s along T, compose in T s, coerce back to 0 — f ∙ g carried whole at s = 1, inv f ∙ inv g
--- at s = 0 — reversed so that it runs in the stated direction. Same endpoints, another interior.
-abbrev pub flip_Ω_iso⁻pres· {ℓ} :
+-- Agda's term, except its first path: Agda reverses the retraction square left_inv (…) ((p ∙ q) j) (~ i)
+-- pointwise at each j, which at j = 0, 1 is sym of the constant line at ∣ a ∣ — ∣ a ∣ in Agda, a
+-- stuck rev here. The reversal is taken in the loop type instead (rev of the line of loops
+-- k ↦ λ j. left_inv ((p ∙ q) j) k), whose composition carries the j-faces: same endpoints in i, ∣ a ∣
+-- on j = 0, 1, a different interior.
+abbrev pub is_comm_a→is_comm_trunc {ℓ} :
     (A' : Pointed {ℓ})
-    → (n : Nat) → (f : (Ω^◌ {ℓ} (suc n) (Ω {ℓ} A')).0) → (g : (Ω^◌ {ℓ} (suc n) (Ω {ℓ} A')).0)
-    → ◌≡◌ {ℓ}
-        {A = ◌≡◌ {ℓ} {A = (Ω^◌ {ℓ} (suc n) A').0} (Ω^◌ {ℓ} (suc n) A').1 (Ω^◌ {ℓ} (suc n) A').1}
-        ((flip_Ω_iso {ℓ} A' (suc n)).inv (
-          ◌∙◌ {ℓ} {A = (Ω^◌ {ℓ} n (Ω {ℓ} A')).0} {x = (Ω^◌ {ℓ} n (Ω {ℓ} A')).1}
-            {y = (Ω^◌ {ℓ} n (Ω {ℓ} A')).1} {z = (Ω^◌ {ℓ} n (Ω {ℓ} A')).1} f g))
-        (◌∙◌ {ℓ} {A = (Ω^◌ {ℓ} (suc n) A').0} {x = (Ω^◌ {ℓ} (suc n) A').1}
-          {y = (Ω^◌ {ℓ} (suc n) A').1} {z = (Ω^◌ {ℓ} (suc n) A').1}
-          ((flip_Ω_iso {ℓ} A' (suc n)).inv f)
-          ((flip_Ω_iso {ℓ} A' (suc n)).inv g))
-flip_Ω_iso⁻pres· A' n f g i =
-    rev {A = ◌≡◌ {ℓ} {A = (Ω^◌ {ℓ} (suc n) A').0} (Ω^◌ {ℓ} (suc n) A').1 (Ω^◌ {ℓ} (suc n) A').1}
-      (λ s. coe s 0 (k. (Ω {ℓ} (flip_Ω_path {ℓ} A' n k)).0) (
-        ◌∙◌ {ℓ} {A = (flip_Ω_path {ℓ} A' n s).0} {x = (flip_Ω_path {ℓ} A' n s).1}
-          {y = (flip_Ω_path {ℓ} A' n s).1} {z = (flip_Ω_path {ℓ} A' n s).1}
-          (coe 1 s (k. (Ω {ℓ} (flip_Ω_path {ℓ} A' n k)).0) f)
-          (coe 1 s (k. (Ω {ℓ} (flip_Ω_path {ℓ} A' n k)).0) g)))
-      i
+    → (n : Nat) → (x : IsComm∙ {ℓ} A') → (x' : IsOfHLevel {ℓ} (suc n) (Typ {ℓ, ℓ} (λ x'. x') A'))
+    → IsComm∙ {ℓ} (∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x''. x'') A') (suc n), ∣◌∣ (pt {ℓ} A'))
+is_comm_a→is_comm_trunc (A', a) n comm hlev = λ p q.
+    ◌∙◌ {ℓ}
+      {A = ◌≡◌ {ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)}
+        (∣◌∣ (
+          rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+            hlev (λ x. x) (∣◌∣ (pt {ℓ} (A', a)))))
+        (∣◌∣ (
+          rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+            hlev (λ x. x) (∣◌∣ (pt {ℓ} (A', a)))))}
+      {x = λ j.
+        (trunc_idempotent_iso {ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) hlev).left_inv
+          (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+            {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} p q j)
+          1}
+      {y = λ i. ∣◌∣ (
+        cong_funct {ℓ, ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+          {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} {B = A'}
+          (rec {ℓ, ℓ} {A = A'} (suc n) {B = A'} hlev (λ x. x)) p q 1 i)}
+      {z = λ j.
+        (trunc_idempotent_iso {ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) hlev).left_inv
+          (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+            {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} q p j)
+          1}
+      (◌∙∙◌∙∙◌ {ℓ}
+        {A = ◌≡◌ {ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)}
+          (∣◌∣ (
+            rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+              hlev (λ x. x) (∣◌∣ (pt {ℓ} (A', a)))))
+          (∣◌∣ (
+            rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+              hlev (λ x. x) (∣◌∣ (pt {ℓ} (A', a)))))}
+        {x = λ j.
+          (trunc_idempotent_iso {ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) hlev).left_inv
+            (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+              {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} p q j)
+            1}
+        {y = λ j.
+          (trunc_idempotent_iso {ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) hlev).left_inv
+            (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+              {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} p q j)
+            0}
+        {z = λ i. ∣◌∣ (
+          rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+            hlev (λ x. x)
+            (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+              {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} p q i))}
+        {w = λ i. ∣◌∣ (
+          cong_funct {ℓ, ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+            {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} {B = A'}
+            (rec {ℓ, ℓ} {A = A'} (suc n) {B = A'} hlev (λ x. x)) p q 1 i)}
+        (λ i.
+          rev {A = ◌≡◌ {ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)} (∣◌∣ a) (∣◌∣ a)}
+            (λ k j.
+              (trunc_idempotent_iso {ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) hlev).left_inv
+                (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)}
+                  {x = ∣◌∣ (pt {ℓ} (A', a))} {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} p
+                  q j)
+                k)
+            i)
+        (λ i i'. ∣◌∣ (
+          rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+            hlev (λ x. x)
+            (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+              {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} p q i')))
+        (λ i i'. ∣◌∣ (
+          cong_funct {ℓ, ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+            {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} {B = A'}
+            (rec {ℓ, ℓ} {A = A'} (suc n) {B = A'} hlev (λ x. x)) p q i i')))
+      (◌∙∙◌∙∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)} (∣◌∣ a) (∣◌∣ a)}
+        {x = λ i. ∣◌∣ (
+          comm
+            (λ i'.
+              rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+                hlev (λ x. x) (p i'))
+            (λ i'.
+              rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+                hlev (λ x. x) (q i'))
+            0 i)}
+        {y = λ i. ∣◌∣ (
+          comm
+            (λ i'.
+              rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+                hlev (λ x. x) (p i'))
+            (λ i'.
+              rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+                hlev (λ x. x) (q i'))
+            1 i)}
+        {z = λ i. ∣◌∣ (
+          cong_funct {ℓ, ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+            {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} {B = A'}
+            (rec {ℓ, ℓ} {A = A'} (suc n) {B = A'} hlev (λ x. x)) q p 0 i)}
+        {w = λ j.
+          (trunc_idempotent_iso {ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) hlev).left_inv
+            (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+              {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} q p j)
+            1}
+        (λ i i'. ∣◌∣ (
+          comm
+            (λ i''.
+              rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+                hlev (λ x. x) (p i''))
+            (λ i''.
+              rec {ℓ, ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) {B = Typ {ℓ, ℓ} (λ x. x) (A', a)}
+                hlev (λ x. x) (q i''))
+            i i'))
+        (λ i i'. ∣◌∣ (
+          rev
+            {A = ◌≡◌ {ℓ} {A = A'}
+              (rec {ℓ, ℓ} {A = A'} (suc n) {B = A'} hlev (λ x. x) (∣◌∣ (pt {ℓ} (A', a))))
+              (rec {ℓ, ℓ} {A = A'} (suc n) {B = A'} hlev (λ x. x) (∣◌∣ (pt {ℓ} (A', a))))}
+            (λ k.
+              cong_funct {ℓ, ℓ} {A = ∥◌∥◌ {ℓ} A' (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+                {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} {B = A'}
+                (rec {ℓ, ℓ} {A = A'} (suc n) {B = A'} hlev (λ x. x)) q p k)
+            i i'))
+        (λ i j.
+          (trunc_idempotent_iso {ℓ} {A = Typ {ℓ, ℓ} (λ x. x) (A', a)} (suc n) hlev).left_inv
+            (◌∙◌ {ℓ} {A = ∥◌∥◌ {ℓ} (Typ {ℓ, ℓ} (λ x. x) (A', a)) (suc n)} {x = ∣◌∣ (pt {ℓ} (A', a))}
+              {y = ∣◌∣ (pt {ℓ} (A', a))} {z = ∣◌∣ (pt {ℓ} (A', a))} q p j)
+            i))

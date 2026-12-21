@@ -1,325 +1,306 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Borrows: at once, in two phases, of a slice, or just for a look.
-mod Lending {𝓁} where
-pub mod Guards
-pub mod LentObjects
-pub mod Pinned
-pub mod Pins
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
+-- While something behind a `&mut` is moved or has a broken invariant, the reference has a guard: a
+-- token that keeps its lifetime from ending. Guards begin and end in any order.
+mod Guards {𝓁} where
+from Prim.Native.Nat use suc, ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
 from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use whole
-from RattleLanguage.Syntax use Place, address_of, assign
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, ptr
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, Ref
-from RattleOwnership.Formula.Forms {𝓁} use fplace
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
+from RattleLanguage.Value use Value
+from RattleOwnership.Alive {𝓁} use alive, dead
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Lifetime use Among, Lifetime, meet, ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
 from RattleOwnership.References use mut
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use included
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use IsPlace
+from RattleOwnership.Values use pointer_of
+from RattleSep.Derived {𝓁} use anything
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place
-from RattleSep.Places.Typing use place_non_null
-from RattleSep.Statements.Control {𝓁} use Position, Stack, about, settled, to_go_on, to_run
-from RattleSep.Statements.Effects {𝓁} use addressing_part
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.Statements.Control {𝓁} use Position
 from RattleSep.Statements.Symbolic use Assigned
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use first, forget, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, comm, first, forget, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use Plain, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Mutable {𝓁} use mut_in
-from RattleTypes.Builtin.Niches {𝓁} use niche_place
-from RattleTypes.Builtin.Shared {𝓁} use ref_in
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_child, ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono, observed_twice
-from RattleTypes.Rules.Inclusion {𝓁} use included_meet, included_shorter, included_twice
-from RattleTypes.Rules.Ownership {𝓁} use shared_included
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    Plain, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Alive {𝓁} use alive_or_dead
+from RattleTypes.Rules.Held {𝓁} use extend_and_hold, restore_token
+from RattleTypes.Rules.Inclusion {𝓁} use included_twice
+from RattleTypes.World {𝓁} use on_borrows
 from RattleTyping.Context {𝓁} use
-    Context, Derivation, Evaluated, Typing, all_alive, atoms_of, going_on, held_by, with_atoms,
-    with_operand, with_operands, with_variables
-from RattleTyping.Cursor {𝓁} use Purpose, Reached, Route, scope_at, staying, to_change
-from RattleTyping.Holder {𝓁} use Form, MayShare
+    Context, Derivation, Holding, Typing, all_alive, atoms_of, going_on, held_by
+from RattleTyping.Context.Reserves {𝓁} use Tally, one_more, reserves, tally
+from RattleTyping.Cursor {𝓁} use
+    Passable, Purpose, Reached, Route, passing, scope_at, some_referent, staying
+from RattleTyping.Holder {𝓁} use Form, all_dead
+from RattleTyping.Holders.Reference {𝓁} use
+    enter_reference, fguard, leave_reference, mut_borrows, referring, way_out_lasts
 from RattleTyping.Loans {𝓁} use
-    EndsBy, Key, Live, Loans, a_break, a_move, a_writer, any_of, clean, is_live_key, lent_to,
-    shared_with
+    Atoms, IsSpare, Key, Live, Loans, a_break, a_move, any_of, behind, below, current_spare,
+    has_key, is_live_key, marks, spare_of, stale_spare
 from RattleTyping.Memory {𝓁} use in_memory
-from RattleTyping.Proofs.Context {𝓁} use held_weaken
-from RattleTyping.Proofs.Holder {𝓁} use holding_as, holding_share, passing_tools
-from RattleTyping.Proofs.Loans {𝓁} use
-    all_read_shared, computed, ends_by_shorter, fits_shared, not_both, one_of
-from RattleTyping.Rules.Accesses {𝓁} use
-    Addresses, Free, Lacking, lend_whole, push, put_whole, take_whole
-from RattleTyping.Rules.Places {𝓁} use leave
-from RattleTyping.Rules.Shared {𝓁} use Looking
-from RattleTyping.Rules.Variables {𝓁} use pop
-from RattleTyping.Skeleton {𝓁} use Skeleton, holder_of
-from RattleTyping.Values {𝓁} use Later, ends_as_under, foreseen_as
-from native.Bool use eqb, eqb-eq-true_iff
-from std.Bool use Bool, false, true
+from RattleTyping.Proofs.Holder {𝓁} use holding_as
+from RattleTyping.Proofs.Loans {𝓁} use computed, each_of, not_both, one_of
+from RattleTyping.Proofs.Reserves {𝓁} use spare_in, spare_out
+from RattleTyping.Rules.Marks {𝓁} use guarded
+from RattleTyping.Rules.Places {𝓁} use included_meets
+from RattleTyping.Skeleton {𝓁} use Skeleton, by_referent, holder_of
+from RattleTyping.Values {𝓁} use Later
+from native.Bool use eqb, eqb-eq-true_iff, ltb, ltb-eq-true_iff
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-live_key_ends : (key : Key) (live : List Live) (τ : Token)
+abbrev pub same_keys : List Key → List Key → Bool
+same_keys [] [] = true
+same_keys (a ∷ these) (b ∷ those) = eqb a b && same_keys these those
+same_keys _ _ = false
+
+abbrev pub has_guard : List Key → (guards : List (List Key)) → Bool
+has_guard _ [] = false
+has_guard keys (it ∷ rest) = same_keys keys it || has_guard keys rest
+
+abbrev pub without_guard : List Key → (guards : List (List Key)) → List (List Key)
+without_guard _ [] = []
+without_guard keys (it ∷ rest) = cond (same_keys keys it) rest (it ∷ without_guard keys rest)
+
+-- In any order.
+abbrev pub same_guards : (these those : List (List Key)) → Bool
+same_guards [] [] = true
+same_guards [] (_ ∷ _) = false
+same_guards (keys ∷ rest) those =
+    has_guard keys those && same_guards rest (without_guard keys those)
+
+abbrev pub are_live : List Key → List Live → Bool
+are_live [] _ = true
+are_live (key ∷ rest) live = is_live_key key live && are_live rest live
+
+abbrev pub may_guard : (most : ℕ) → List Key → List Live → (guards : List (List Key)) → Bool
+may_guard most keys live guards = are_live keys live && ltb (tally guards).total most
+
+each_live : (keys : List Key) (live : List Live)
+    → are_live keys live ≡ true
+    → (key : Key) → has_key keys key ≡ true
     → is_live_key key live ≡ true
-    → EndsBy live key (with_atoms live τ).lifetime
-live_key_ends key [] τ e = absurd (not_both refl e)
-live_key_ends key (entry ∷ rest) τ e = elim (one_of (eqb key entry.0) (is_live_key key rest) e) [
-  | inl here ↦ inl ((eqb-eq-true_iff key entry.0).0 here, ⊑_child ⊑_static)
-  | inr later ↦ inr (ends_by_shorter rest key ⊑_parent (live_key_ends key rest τ later))
-]
+each_live [] live _ key found = absurd (not_both refl found)
+each_live (it ∷ rest) live e key found =
+    let (this, later) = each_of (is_live_key it live) (are_live rest live) e in
+    elim (one_of (eqb key it) (has_key rest key) found) [
+      | inl is ↦ ap (λ k. is_live_key k live) ((eqb-eq-true_iff key it).0 is) ∙ this
+      | inr further ↦ each_live rest live later key further
+    ]
+
+keys_equal : (these those : List Key) → same_keys these those ≡ true → these ≡ those
+keys_equal [] [] _ = refl
+keys_equal [] (_ ∷ _) e = absurd (not_both refl e)
+keys_equal (_ ∷ _) [] e = absurd (not_both refl e)
+keys_equal (a ∷ these) (b ∷ those) e =
+    let (this, later) = each_of (eqb a b) (same_keys these those) e in
+    λ i. (eqb-eq-true_iff a b).0 this i ∷ keys_equal these those later i
+
+in_either_order :
+    (a b : List Key) (t : Tally) → one_more a (one_more b t) ≡ one_more b (one_more a t)
+in_either_order a b t = λ i. record {
+  total = suc (suc t.total);
+  of_key = λ key. swapped (has_key a key) (has_key b key) (t.of_key key) i;
+}
+  where
+    swapped : (x y : Bool) (n : ℕ)
+        → let more = λ (c : Bool) (k : ℕ). cond c (suc k) k in more x (more y n) ≡ more y (more x n)
+    swapped true true n = refl
+    swapped true false n = refl
+    swapped false _ n = refl
+
+to_the_front : (keys : List Key) (guards : List (List Key))
+    → has_guard keys guards ≡ true
+    → tally guards ≡ one_more keys (tally (without_guard keys guards))
+to_the_front keys [] = λ e. absurd (not_both refl e)
+to_the_front keys (it ∷ rest) =
+    elim (same_keys keys it)
+        as (λ b.
+          same_keys keys it ≡ b
+          → (b || has_guard keys rest) ≡ true
+          → tally (it ∷ rest)
+            ≡ one_more keys (tally (cond b rest (it ∷ without_guard keys rest)))) [
+              | true ↦ λ e _. ap (λ all. one_more all (tally rest)) (sym (keys_equal keys it e))
+              | false ↦ λ _ found.
+                  ap (one_more it) (to_the_front keys rest found)
+                  ∙ in_either_order it keys (tally (without_guard keys rest))
+            ]
+      refl
+
+same_tally :
+    (these those : List (List Key)) → same_guards these those ≡ true → tally these ≡ tally those
+same_tally [] [] _ = refl
+same_tally [] (_ ∷ _) e = absurd (not_both refl e)
+same_tally (keys ∷ rest) those e =
+    let (this, later) =
+      each_of (has_guard keys those) (same_guards rest (without_guard keys those)) e in
+    ap (one_more keys) (same_tally rest (without_guard keys those) later)
+    ∙ sym (to_the_front keys those this)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  mod _ {X : Typing} {Γ : Context} {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later} {T : Name}
-      {p : Pointer} {form : Form (in_memory T p)} {H : Skeleton ϝ (in_memory T p) form} where
-    -- The first phase takes only the address. So does an owning borrow, whose call does the move.
-    pub by_reserve :
-        {A : Assigned} {s : Stack} {source : Place} {x : ℕ} {d : Concrete} {purpose : Purpose}
-        → Free L
-        → all_alive Γ ⊑ ϝ
-        → Addresses X.frame A x source d (concrete_of T) p
-        → Plain
-            (Reached X Γ purpose route
-              (held_by H clean v)
-              ((x, (d, ptr p)) ∷ A, settled to_go_on s))
-            (Reached X Γ purpose route
-              (held_by H L v)
-              (A, about (to_run (assign x (address_of source))) s))
-    by_reserve free in_use code = record {
+  abbrev pub with_guards : List (List Key) → Context → Context
+  with_guards guards Γ = record Γ { guards = guards }
+
+  extend_spare : (E : Atoms) (keys : List Key) (κ β : Lifetime) (σ : Token)
+      → IsSpare E keys σ
+      → σ.lifetime ⊑ κ
+      → included κ β ∗ alive σ ⇛ mean (fguard E β (some keys))
+  unfolding included
+  extend_spare E keys κ β σ is_spare lasts = by do
+    begin [ "included", "spare" ]
+    reasons ← obtain "included" itself
+    update [ "included", "spare" ] [ "guard" ] (on_borrows _ (extend_and_hold reasons κ β σ lasts))
+    t ← obtain "guard" itself
+    finish [ "guard" ] (
+        choosing _
+          (record { spare = σ; is_spare = is_spare; token = t.0; steps = t.1; reaches = t.2 })
+          itself)
+
+  is_current : (E : Atoms) (keys : List Key) (σ : Token)
+      → IsSpare E keys σ
+      → alive σ ∗ all_dead E.ended ⊢ truth (σ ≡ spare_of E.most_guards keys E.live E.token)
+  is_current E keys σ (current_spare _ e) = forget ⨾ give e
+  is_current E keys σ (stale_spare a m h) =
+      mono (same (alive σ)) (is_gone E.ended m) ⨾ comm _ _ ⨾ alive_or_dead σ h ⨾ anything
+    where
+      is_gone : (ended : List ℕ) → Among a ended → all_dead ended ⊢ dead [ a ]
+      is_gone [] none_left = absurd none_left
+      is_gone (_ ∷ _) (inl e) = first _ ⨾ along (λ b. dead [ b ]) (sym e)
+      is_gone (_ ∷ rest) (inr further) = second _ ⨾ is_gone rest further
+
+  mod _ {X : Typing} {Γ : Context} {g : Assigned × Position} where
+    -- Before a join.
+    pub reorder_guards : (guards : List (List Key))
+        → same_guards Γ.guards guards ≡ true
+        → Plain (Derivation X (with_guards guards Γ) g) (Derivation X Γ g)
+    reorder_guards guards e = record {
       run = λ next. record {
-        it = λ ended spot. do
-          let E = atoms_of Γ ended
-          let scope = scope_at spot
-          update [ "tools", "place" ] [ "tools", "place" ]
-              (take_whole H E scope spot.token L v (⊑_trans spot.extends in_use) free)
-          m ← obtain "place" itself
-          found ←
-              learn [ "place" ]
-                (first _ ⨾ for_each λ r. first _ ⨾ points_place (concrete_of T) whole p r)
-          addressing_part (λ i. (code i).0) (λ i. (code i).1) (place_non_null found)
-          update [ "place" ] [ "place" ] (put_whole H E scope v m)
-          staying next ended spot itself;
+        it = λ ended. do
+          have [ "reserves" ] [ "reserves" ]
+              (along (reserves Γ.most_guards Γ.live Γ.token) (same_tally Γ.guards guards e))
+          going_on next ended itself;
       };
     }
 
-    mod _ {g : Assigned × Position} where
-      -- `by_borrow` with no step: the second phase, or a slice's loan.
-      -- The lender's value is F of its old and last ones, which is the last for any two of its type.
-      pub lend_marked : (F : Model → Model → Model) (Is : Model → Type 0)
-          → ((m : Model) → mean (fplace T m p) ⊢ truth (Is m))
-          → ((m n : Model) → Is m → Is n → F m n ≡ n)
-          → (key : Key) (α : Lifetime) → Free L
-          → all_alive Γ ⊑ ϝ
-          → α ⊑ route.behind
-          → EndsBy Γ.live key α
-          → ((ε : ℕ)
-              → Reached X
-                  (with_operand (Mut α T) (ptr p) (λ π. mut ε (v π)) Γ)
-                  to_change route
-                  (held_by H (lent_to key) λ π. F (v π) (π ε))
-                  g)
-          → Reached X Γ to_change route (held_by H L v) g
-      lend_marked F Is tells fixes key α free in_use shorter ends_by next = record {
-        it = λ ended spot. do
-          let E = atoms_of Γ ended
-          let scope = scope_at spot
-          update [ "tools", "place" ] [ "tools", "place" ]
-              (take_whole H E scope spot.token L v (⊑_trans spot.extends in_use) free)
-          m ← obtain "place" itself
-          have [ "place" ] [ "place", "same" ] itself
-          have [ "included" ] [ "included", "lasts" ]
-              (included_twice _ _ ⨾ mono itself (included_shorter _ shorter))
-          is_one ← learn [ "place" ] (tells m)
-          update [ "place", "lasts" ] [ "place" ] (
-              lend_whole H E scope (F m) key α m
-                (λ n. tells n ⨾ for_each λ h. give (fixes m n is_one h)) ends_by)
-          ε ← obtain "place" itself
-          have [ "place" ] [ "place", "value" ] (mono itself (mut_in α T (mut ε m) (ptr p)))
-          have [ "same" ] [ "same", "one", "two" ] (
-              observed_twice _
-              ⨾ mono itself (
-                  observed_mono {Q = λ π. F (v π) (π ε) ≡ F m (π ε)} (λ π e i. F (e i) (π ε))
-                  ⨾ observed_twice _))
-          have [ "place" ] [ "place", "foreseen" ] itself
-          have [ "place", "one" ] [ "place" ]
-              (holding_as (holder_of H) E scope (lent_to key) (λ π. F (v π) (π ε)) λ π. F m (π ε))
-          update [ "foreseen", "two" ] [ "foreseen" ]
-              (foreseen_as scope (λ π. F (v π) (π ε)) λ π. F m (π ε))
-          have [ "place", "foreseen" ] [ "place" ] itself
-          have [ "same" ] [ "same" ] (ends_as_under (mut ε) v λ _. m)
-          have [ "value", "same", "operands" ] [ "operands" ]
-              (push (Mut α T) (ptr p) (λ π. mut ε (v π)) (mut ε m) _)
-          staying (next ε) ended spot itself;
-      }
-
-      pub lend_only : (key : Key) (α : Lifetime)
-          → Free L
-          → all_alive Γ ⊑ ϝ
-          → α ⊑ route.behind
-          → EndsBy Γ.live key α
-          → ((ε : ℕ)
-              → Reached X
-                  (with_operand (Mut α T) (ptr p) (λ π. mut ε (v π)) Γ)
-                  to_change route
-                  (held_by H (lent_to key) λ π. π ε)
-                  g)
-          → Reached X Γ to_change route (held_by H L v) g
-      lend_only =
-          lend_marked (λ _ last. last) (λ _. Unit {0}) (λ _. forget ⨾ give tt) λ _ _ _ _. refl
-
-      pub sharing : {purpose : Purpose} (key : Key) (α : Lifetime)
-          → Lacking [ a_writer, a_move, a_break ] (shared_with key L)
-          → all_alive Γ ⊑ ϝ
-          → all_alive Γ ⊑ α
-          → α ⊑ route.behind
-          → EndsBy Γ.live key α
-          → (IsPlace (concrete_of T) p
-              → Reached X
-                  (with_operand (Ref α T) (ptr p) v Γ)
-                  purpose route
-                  (held_by H (shared_with key L) v)
-                  g)
-          → Reached X Γ purpose route (held_by H L v) g
-      sharing key α readable in_use lasts shorter ends_by next = record {
-        it = λ ended spot. do
-          let E = atoms_of Γ ended
-          let scope = scope_at spot
-          let ω = meet α spot.bound
-          let K = shared_with key L
-          let may : MayShare ϝ E spot.token scope K ω = record {
-            in_use = ⊑_trans spot.extends in_use;
-            is_alive = ⊑_meet (⊑_trans spot.extends lasts) spot.reaches;
-            within = meet_right α spot.bound;
-            key = key;
-            ends_by = ends_by_shorter Γ.live key (meet_left α spot.bound) ends_by;
-            readable = computed readable;
-            all_read = all_read_shared key L;
-          }
-          have [ "place" ] [ "place", "foreseen" ]
-              (held_weaken E E scope (held_by H L v) K (fits_shared E key L))
-          update [ "tools", "place" ] [ "tools", "place", "lent" ] (
-              passing_tools E spot.token (holding_share (holder_of H) E scope K spot.token v ω may))
-          have [ "place", "foreseen" ] [ "place" ] itself
-          m ← obtain "lent" itself
-          have [ "lent" ] [ "lent", "same" ] itself
-          found ← learn [ "lent" ] (second _ ⨾ niche_place (concrete_of T) ω p)
-          have [ "included" ] [ "included", "lasts" ]
-              (included_twice _ _ ⨾ mono itself (included_shorter _ shorter ⨾ included_meet _ _))
-          have [ "lasts", "lent" ] [ "value" ]
-              (mono itself (first _) ⨾ shared_included T α ω m p ⨾ ref_in α T m (ptr p))
-          have [ "value", "same", "operands" ] [ "operands" ] (push (Ref α T) (ptr p) v m _)
-          staying (next found) ended spot itself;
-      }
-
-      -- `by_share` with no step.
-      pub share_only : {purpose : Purpose} (key : Key) (α : Lifetime)
-          → Lacking [ a_writer, a_move, a_break ] (shared_with key L)
-          → all_alive Γ ⊑ ϝ
-          → all_alive Γ ⊑ α
-          → α ⊑ route.behind
-          → EndsBy Γ.live key α
+    mod _ {purpose : Purpose} {route : Route} {h : Holding} {ϝ κ : Lifetime} {L : Loans} {v : Later}
+        {T : Name} {r : Value} {form : Form (in_memory T (pointer_of r))}
+        {referent : Skeleton ϝ (in_memory T (pointer_of r)) form} {outlives : ϝ ⊑ κ} where
+      -- The keys are those of the atoms in its lifetime, and in each one's that it lies behind.
+      pub by_guard : (keys : List Key)
+          → Passable h (some_referent κ T r outlives referent) L v
+          → all_alive Γ ⊑ κ
+          → may_guard Γ.most_guards keys Γ.live Γ.guards ≡ true
+          → (spare_of Γ.most_guards keys Γ.live Γ.token).lifetime ⊑ meet route.behind κ
           → Plain
               (Reached X
-                (with_operand (Ref α T) (ptr p) v Γ)
+                (with_guards (keys ∷ Γ.guards) Γ)
                 purpose route
-                (held_by H (shared_with key L) v)
+                (held_by (by_referent κ T r outlives referent) (guarded (some keys) L) v)
                 g)
-              (Reached X Γ purpose route (held_by H L v) g)
-      share_only key α readable in_use lasts shorter ends_by = record {
-        run = λ next. sharing key α readable in_use lasts shorter ends_by λ _. next;
+              (Reached X Γ purpose route h g)
+      by_guard keys e lasts may reaches = record {
+        run = λ next. passing h e (record {
+          it = λ ended spot. do
+            let E = atoms_of Γ ended
+            let scope = scope_at spot
+            let H = holder_of referent
+            let K = guarded (some keys) L
+            let total = (tally Γ.guards).total
+            let both = each_of (are_live keys Γ.live) (ltb total Γ.most_guards) may
+            have [ "place" ] [ "place", "foreseen" ] itself
+            update [ "tools", "place" ] [ "place" ] (
+                enter_reference (mut_borrows κ T r) H outlives E spot.token scope L v
+                  (⊑_trans spot.extends lasts) (λ i. (e i).3, λ i. (e i).4))
+            z ← obtain "place" itself
+            have [ "place" ] [ "place", "same" ] itself
+            o ← obtain "place" itself
+            have [ "place" ] [ "tools", "way out", "_", "place" ] itself
+            have [ "way out" ] [ "lasts", "way out" ]
+                (way_out_lasts (mut_borrows κ T r) H spot.token z.0 o)
+            have [ "included" ] [ "included", "copy" ] (included_twice _ _)
+            have [ "copy", "lasts" ] [ "lasts" ]
+                (included_meets route.behind κ spot.bound o.lifetime)
+            have [ "reserves" ] [ "spare", "reserves" ] (
+                spare_out Γ.most_guards keys Γ.live Γ.token Γ.guards
+                  ((ltb-eq-true_iff total Γ.most_guards).0 both.1))
+            update [ "lasts", "spare" ] [ "guard" ] (
+                extend_spare E keys (meet route.behind κ) (meet spot.bound o.lifetime)
+                  (spare_of Γ.most_guards keys Γ.live Γ.token)
+                  (current_spare (each_live keys Γ.live both.0) refl) reaches)
+            update [ "tools", "way out", "guard", "place" ] [ "tools", "place" ] (
+                leave_reference (mut_borrows κ T r) H outlives E spot.token scope K z.0 z.1 o
+                  λ unguarded. absurd (not_both unguarded refl))
+            have [ "place", "same" ] [ "place" ] (
+                holding_as (referring (mut_borrows κ T r) H outlives) E scope K v
+                  λ π. mut z.0 (z.1 π))
+            have [ "place", "foreseen" ] [ "place" ] itself
+            staying next ended spot itself;
+        });
       }
 
-      -- To read, match on or reserve a place that may be shared. The cursor leaves. The key is one that
-      -- was begun for this statement, and that ends after it.
-      pub peek : {purpose : Purpose} (key : Key)
-          → let K = shared_with key L in
-            ◌≡◌ {A = Bool × Bool × Bool}
-              (any_of true [ a_writer, a_move, a_break ] K, is_live_key key Γ.live,
-                route.may_leave K)
-              (false, true, true)
-            → all_alive Γ ⊑ ϝ
-            → all_alive Γ ⊑ route.behind
-            → Plain
-                (Looking X
-                  (with_variables (route.variables K v) Γ)
-                  T
-                  (record { lifetime = all_alive Γ; pointer = p; value = v })
-                  g)
-                (Reached X Γ purpose route (held_by H L v) g)
-      peek key e in_use lasts = record {
-        run = λ next.
-            sharing key (all_alive Γ) (λ i. (e i).0) in_use ⊑_refl lasts
-              (live_key_ends key Γ.live Γ.token λ i. (e i).1)
-              λ found. (leave λ i. (e i).2).run (next.it (place_non_null found) ⊑_refl);
-      }
-
-  mod _ {X : Typing} {Γ : Context} {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later} {T : Name}
-      {p : Pointer} {form : Form (in_memory T p)} {H : Skeleton ϝ (in_memory T p) form} where
-    mod _ {A : Assigned} {s : Stack} {source : Place} where
-      -- `&mut`. From now on the place has the value that the reference will end with.
-      pub by_borrow : {x : ℕ} {d : Concrete} (key : Key) (α : Lifetime)
-          → Free L
-          → all_alive Γ ⊑ ϝ
-          → α ⊑ route.behind
-          → EndsBy Γ.live key α
-          → Addresses X.frame A x source d (concrete_of T) p
-          → ((ε : ℕ)
-              → Reached X
-                  (with_operand (Mut α T) (ptr p) (λ π. mut ε (v π)) Γ)
-                  to_change route
-                  (held_by H (lent_to key) λ π. π ε)
-                  ((x, (d, ptr p)) ∷ A, settled to_go_on s))
-          → Reached X Γ to_change route
-              (held_by H L v)
-              (A, about (to_run (assign x (address_of source))) s)
-      by_borrow key α free in_use shorter ends_by code next =
-          (by_reserve {H = H} free in_use code).run
-            (lend_only {L = clean} {H = H} key α refl in_use shorter ends_by next)
-
-      -- `&`.
-      pub by_share : {x : ℕ} {d : Concrete} {purpose : Purpose} (key : Key) (α : Lifetime)
-          → Lacking [ a_writer, a_move, a_break ] (shared_with key L)
-          → all_alive Γ ⊑ ϝ
-          → all_alive Γ ⊑ α
-          → α ⊑ route.behind
-          → EndsBy Γ.live key α
-          → Addresses X.frame A x source d (concrete_of T) p
+      -- Once all is whole behind the reference.
+      pub by_unguard : (keys : List Key)
+          → Passable h (some_referent κ T r outlives referent) L v
+          → all_alive Γ ⊑ κ
+          → (marks L).exact.guard ≡ some keys
+          → has_guard keys Γ.guards ≡ true
+          → any_of true [ a_move, a_break ] (below behind L) ≡ false
           → Plain
               (Reached X
-                (with_operand (Ref α T) (ptr p) v Γ)
+                (with_guards (without_guard keys Γ.guards) Γ)
                 purpose route
-                (held_by H (shared_with key L) v)
-                ((x, (d, ptr p)) ∷ A, settled to_go_on s))
-              (Reached X Γ purpose route
-                (held_by H L v)
-                (A, about (to_run (assign x (address_of source))) s))
-      by_share key α readable in_use lasts shorter ends_by code = record {
-        run = λ next. sharing {H = H} key α readable in_use lasts shorter ends_by λ found. record {
-          it = λ ended spot.
-              (addressing_part (λ i. (code i).0) (λ i. (code i).1) (place_non_null found)).run
-                (next.it ended spot);
-        };
+                (held_by (by_referent κ T r outlives referent) (guarded none L) v)
+                g)
+              (Reached X Γ purpose route h g)
+      by_unguard keys e lasts is_guard found intact = record {
+        run = λ next. passing h e (record {
+          it = λ ended spot. do
+            let E = atoms_of Γ ended
+            let scope = scope_at spot
+            let H = holder_of referent
+            let K = guarded none L
+            have [ "place" ] [ "place", "foreseen" ] itself
+            update [ "tools", "place" ] [ "place" ] (
+                enter_reference (mut_borrows κ T r) H outlives E spot.token scope L v
+                  (⊑_trans spot.extends lasts) (λ i. (e i).3, λ i. (e i).4))
+            z ← obtain "place" itself
+            have [ "place" ] [ "place", "same" ] itself
+            o ← obtain "place" itself
+            have [ "place" ] [ "tools", "way out", "guard", "place" ] itself
+            t ←
+                obtain "guard"
+                  (along (λ x. mean (fguard E (meet spot.bound o.lifetime) x)) is_guard)
+            update [ "guard" ] [ "spare" ]
+                (entailed (comm _ _) ▸ on_borrows _ (restore_token t.steps t.token t.spare))
+            is ←
+                learn [ "spare", "tools" ]
+                  (mono itself (second _) ⨾ is_current E keys t.spare t.is_spare)
+            have [ "spare", "reserves" ] [ "reserves" ] (
+                mono (along alive is)
+                  (along (reserves Γ.most_guards Γ.live Γ.token) (to_the_front keys Γ.guards found))
+                ⨾ spare_in Γ.most_guards keys Γ.live Γ.token (tally (without_guard keys Γ.guards)))
+            have [] [ "guard" ] itself
+            update [ "tools", "way out", "guard", "place" ] [ "tools", "place" ] (
+                leave_reference (mut_borrows κ T r) H outlives E spot.token scope K z.0 z.1 o
+                  λ _. computed intact)
+            have [ "place", "same" ] [ "place" ] (
+                holding_as (referring (mut_borrows κ T r) H outlives) E scope K v
+                  λ π. mut z.0 (z.1 π))
+            have [ "place", "foreseen" ] [ "place" ] itself
+            staying next ended spot itself;
+        });
       }
-
-  -- After `reborrow_shared` has reserved a place.
-  pub forget_operand :
-      {X : Typing} {Γ : Context} {g : Assigned × Position} {e : Evaluated} {rest : List Evaluated}
-      → Γ.operands ≡ e ∷ rest
-      → Plain (Derivation X (with_operands rest Γ) g) (Derivation X Γ g)
-  forget_operand top = record {
-    run = λ next. record {
-      it = λ ended. do
-        have [ "operands" ] [ "operands" ] (pop top ⨾ second _)
-        going_on next ended itself;
-    };
-  }

@@ -1,7 +1,7 @@
 -- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Levels that differ by 2^32 are different. (It has no twin: the normal forms of such definitions hold levels that no text can write.)
+-- Levels over one parameter whose offsets differ by 2³² are different. (It has no twin: the normal forms of such definitions hold levels that no text can write.)
 
 data Box {a} : Type 0 where
   mk : Box
@@ -777,5 +777,5 @@ B255 = B254 {a + 16777216}
 B256 {a} : Type 0
 B256 = B255 {a + 16777216}
 
-t : B256 {0} → B0 {0}
+t {a} : B256 {a} → B0 {a}
 t = λ x. x

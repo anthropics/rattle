@@ -1,510 +1,510 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Turns the types of headers and bodies into values.
+//! Associated types that take types.
 //!
-//! A type may need a part of a witness, which may need more types, to any depth. So each step returns the
-//! [`Next`] one for `stack::run` to take, in place of calling it.
+//! The type, and the witness and members of each of its bounds, have a slot that is a function of the
+//! arguments. A family's witness at some arguments is a *root*, and each use makes a new one.
 
-ghost { from RattleLemmas.Results use IfOk };
-
-use super::changing::moved_regions;
-use super::families::{AppliedParts, BoundOfRoot, RootParts, TypeFamily};
-use super::{Arguments, Form, PartOfImpl, Region, Scope, Value};
+use super::evaluating::{At, Frame, Next, Task, UseOfBound, start_bound};
+use super::{Ancestors, Arguments, Form, Scope, Slot, Sort, Value, fixed_part, then};
 use crate::names::take_from;
-use crate::scope::fitting::{FittingFamily, FittingImpl, FittingParts, is_always_fitted};
-use crate::{Error, Flaw};
-use stack::{Machine, Step, run};
-use std::sync::Arc;
-use types::{Access, BoundRef, Children, ContentRef, Head, HeadRef, ShapeRef, TraitRef, TypeRef};
+use crate::{Error, Feature, Flaw, is_generic_method};
+use base::checked;
+use stack::{Stack, Step, run};
+use types::{BoundRef, FAMILY_TYPE, FamilyRef, HeadRef, PartRef, TraitImplRef, TraitRef, TypeRef};
 
-/// The arguments that a task is at.
+/// A root, or something that comes from one.
 #[derive(Clone, Drop)]
-pub(crate) enum At<'c, 'a> {
-    /// The caller's.
-    Given(&'c Arguments<'a>),
-    Made(Arc<Arguments<'a>>),
+pub struct Applied<'a> {
+    pub(super) value: Value<'a>,
+    pub root: Value<'a>,
+    /// That of its slots. The parts that lead to it from the root start at `from_root`.
+    pub path: Vec<u32>,
+    pub from_root: usize,
 }
 
-impl<'c, 'a> At<'c, 'a> {
-    pub(crate) fn made(arguments: Arguments<'a>) -> Self {
-        At::Made(Arc::new(arguments))
-    }
+/// A part of a witness that is such a family.
+#[derive(Clone, Drop)]
+pub struct TypeFamily<'a> {
+    pub family: FamilyRef<'a>,
+    outer: Value<'a>,
+    /// If the witness is an impl, the family's impl in it.
+    hidden: Option<TraitImplRef<'a>>,
+}
 
-    pub(crate) fn get(&self) -> &Arguments<'a> {
-        match self {
-            At::Given(it) => *it,
-            At::Made(it) => &**it,
+impl<'a> TypeFamily<'a> {
+    pub(crate) fn of_assumed(outer: Value<'a>, family: FamilyRef<'a>) -> Self {
+        TypeFamily {
+            family,
+            outer,
+            hidden: None,
         }
     }
+
+    pub(crate) fn outer(&self) -> &Value<'a> {
+        &self.outer
+    }
 }
 
+/// A root whose parts from `index` on are still to be started.
 #[derive(Drop)]
-pub(crate) enum Task<'c, 'a> {
-    Evaluate(TypeRef<'a>, At<'c, 'a>),
-    Part(Value<'a>, u32),
-    /// The part that a path leads to.
-    Follow(Value<'a>, Vec<u32>),
-    FamilyAt(Value<'a>, u32, Arguments<'a>),
-    Root(TypeFamily<'a>, Vec<Value<'a>>),
-    AppliedBound(BoundOfRoot<'a>, At<'c, 'a>),
-    Fitted(Value<'a>, Arguments<'a>),
-    FittedArgument(BoundRef<'a>, usize, At<'c, 'a>),
-    FittedParts(FittingParts<'a>),
+pub(crate) struct RootParts<'c, 'a> {
+    root: Applied<'a>,
+    own: Vec<Value<'a>>,
+    inside: At<'c, 'a>,
+    parts: Vec<PartRef<'a>>,
+    index: usize,
 }
 
-/// Each is named after what it waits for.
+/// A bound whose witness will come from a root.
 #[derive(Drop)]
-pub(crate) enum Frame<'c, 'a> {
-    FirstChild(TypeRef<'a>, At<'c, 'a>, Holder<'a>),
-    /// With the element.
-    Length(TypeRef<'a>, At<'c, 'a>, Value<'a>),
-    OtherChild(Others<'a>, At<'c, 'a>, Whole<'a>),
-    /// A part of a `for<..>` bound, with the lifetimes that it is taken at.
-    RankedPart(Vec<Region>),
-    /// What a path leads to before this position.
-    Along(Vec<u32>, usize),
-    PartOfImpl(PartOfImpl<'a>, At<'c, 'a>),
-    PartOfRoot(RootParts<'c, 'a>),
-    PartOfApplied(AppliedParts<'c, 'a>),
-    ArgumentOfImpl(FittingImpl<'a>, usize, BoundRef<'a>),
-    /// With the argument that has the part, and the type that its bound gives for it.
-    FixedPart(FittingImpl<'a>, Value<'a>, TypeRef<'a>),
-    ArgumentOfFamily(FittingFamily<'a>, usize),
-    UnfittedPart(FittingParts<'a>, usize),
+pub(crate) struct BoundOfRoot<'a> {
+    bound: BoundRef<'a>,
+    root: Value<'a>,
+    path: Vec<u32>,
+    from_root: usize,
+    ghost has_path: { 0 < length path },
 }
 
-pub(crate) type Next<'c, 'a> = Step<Task<'c, 'a>, Frame<'c, 'a>, Result<Value<'a>, Error>>;
-
-/// What holds its first child apart from the others.
+/// The witness of a `BoundOfRoot`, whose parts from `index` on are still to be started.
 #[derive(Drop)]
-pub(crate) enum Holder<'a> {
-    Reference(Access),
-    /// With its length.
-    Array(TypeRef<'a>),
-    Tuple,
-    Binding(u32),
-    Part(u32),
-    Apply(u32),
-    BuiltIn(TraitRef<'a>),
-    Function { binds: u32, is_unsafe: bool },
-    Bound(UseOfBound<'a>),
+pub(crate) struct AppliedParts<'c, 'a> {
+    witness: Applied<'a>,
+    bound: TypeRef<'a>,
+    at: At<'c, 'a>,
+    inside: At<'c, 'a>,
+    parts: Vec<PartRef<'a>>,
+    index: usize,
+    ghost has_path: { 0 < length witness.path },
 }
 
-/// What the other children complete.
+/// A bound whose parts before `index` have their slots.
 #[derive(Drop)]
-pub(crate) enum Whole<'a> {
-    Node(Form<'a>),
-    Apply(Value<'a>, u32),
-    /// With its subject.
-    Bound(Value<'a>, UseOfBound<'a>),
-}
-
-/// What a bound's arguments are for.
-#[derive(Drop)]
-pub(crate) enum UseOfBound<'a> {
-    Fit(Value<'a>),
-    /// The same, with these for the lifetimes that the bound is for all of.
-    FitAt(Value<'a>, Vec<Region>),
-    /// To find the bound of this part, which has this value.
-    FitPart(PartOfImpl<'a>, Value<'a>),
-    Apply(BoundOfRoot<'a>),
-}
-
-/// Some of a type's children, and the values of those so far.
-#[derive(Drop)]
-pub(crate) struct Others<'a> {
+struct OpenBound<'a> {
     ty: TypeRef<'a>,
-    rest: Children<'a>,
-    skips_bindings: bool,
-    values: Vec<Value<'a>>,
+    of: TraitRef<'a>,
+    /// It is empty until `named`.
+    name: String,
+    path: Vec<u32>,
+    parts: Vec<PartRef<'a>>,
+    index: usize,
+    ghost has_path: { 0 < length path },
 }
 
-impl<'a> Others<'a> {
-    fn after(ty: TypeRef<'a>, skipped: usize) -> Self {
-        let mut rest = ty.children();
-        for _ in 0..skipped {
-            rest.next();
+impl<'a> Applied<'a> {
+    fn bound_of_part(&self, bound: BoundRef<'a>, index: usize) -> BoundOfRoot<'a> {
+        BoundOfRoot {
+            bound,
+            root: self.root.clone(),
+            path: then(&self.path, checked::to_u32(index)),
+            from_root: self.from_root,
         }
-        Others {
-            ty,
-            rest,
-            skips_bindings: false,
-            values: Vec::new(),
-        }
-    }
-
-    /// The trait's arguments after `Self`.
-    fn of_bound(bound: TypeRef<'a>) -> Self {
-        let mut others = Others::after(bound, 1);
-        others.skips_bindings = true;
-        others
-    }
-
-    fn next(&mut self) -> Option<TypeRef<'a>> {
-        loop {
-            let part = self.rest.next()?;
-            if !self.skips_bindings || !matches!(part.head(), Head::Binding(_)) {
-                return Some(part);
-            }
-        }
-    }
-
-    fn with_lifetimes(self, at: &Arguments<'a>) -> Result<Arguments<'a>, Error> {
-        let Others { ty, values, .. } = self;
-        let mut regions = Vec::new();
-        for lifetime in ty.lifetimes() {
-            regions.push(at.region(*lifetime)?);
-        }
-        Ok(Arguments {
-            values,
-            regions,
-            levels: at.levels_of(ty),
-        })
     }
 }
 
-impl<'c, 'a> Machine<Task<'c, 'a>> for Scope<'a> {
-    type Frame = Frame<'c, 'a>;
-
-    type Value = Result<Value<'a>, Error>;
-
-    fn start(&mut self, task: Task<'c, 'a>) -> Next<'c, 'a> {
-        Step::or_error(match task {
-            Task::Evaluate(ty, at) => self.start_type(ty, at),
-            Task::Part(witness, index) => self.start_part(witness, index),
-            Task::Follow(value, path) => Ok(along(value, path, 0)),
-            Task::FamilyAt(outer, index, own) => self.start_family(outer, index, own),
-            Task::Root(family, own) => self.start_root(family, own),
-            Task::AppliedBound(it, at) => Ok(it.start(at)),
-            Task::Fitted(witness, of_trait) => self.start_fitting(witness, of_trait),
-            Task::FittedArgument(bound, index, at) => start_argument(bound, index, at),
-            Task::FittedParts(it) => it.next_part(self),
-        })
+impl<'a> BoundOfRoot<'a> {
+    pub(super) fn start<'c>(self, at: At<'c, 'a>) -> Next<'c, 'a> {
+        start_bound(self.bound, at, UseOfBound::Apply(self))
     }
+}
 
-    fn resume(&mut self, frame: Frame<'c, 'a>, value: Result<Value<'a>, Error>) -> Next<'c, 'a> {
-        let value = match value {
-            Ok(value) => value,
-            Err(error) => return Step::Done(Err(error)),
+impl<'a> OpenBound<'a> {
+    fn new(ty: TypeRef<'a>, path: Vec<u32>) -> Result<Self, Error>
+        requires { 0 < length path }
+    {
+        let HeadRef::Bound { of, binds: 0, .. } = ty.head_ref() else {
+            return Err(Error::Unsupported(Feature::BoundOfFamily));
         };
-        Step::or_error(match frame {
-            Frame::FirstChild(ty, at, holder) => self.after_first_child(ty, at, holder, value),
-            Frame::Length(ty, at, element) => self.finish(Form::Array(element, value), ty, 2, at),
-            Frame::OtherChild(mut others, at, whole) => {
-                others.values.push(value);
-                self.next_child(others, at, whole)
-            }
-            Frame::RankedPart(regions) => Ok(Step::Done(Ok(match value.form() {
-                Form::Variable(_) => self.taken_at(&value, &regions),
-                _ => value,
-            }))),
-            Frame::Along(path, position) => Ok(along(value, path, position)),
-            Frame::PartOfImpl(part, at) => Ok(part.after_value(value, at)),
-            Frame::PartOfRoot(it) => self.after_part_of_root(it, value),
-            Frame::PartOfApplied(it) => self.after_part_of_applied(it, value),
-            Frame::ArgumentOfImpl(it, index, bound) => Ok(self.after_argument_of_impl(
-                it, index, bound, value,
-            )),
-            Frame::FixedPart(it, argument, pattern) => Ok(self.after_fixed_part(
-                it, argument, pattern, value,
-            )),
-            Frame::ArgumentOfFamily(it, index) => it.after_argument(index, value),
-            Frame::UnfittedPart(it, index) => it.after_part(self, index, value),
+        Ok(OpenBound {
+            ty,
+            of,
+            name: String::new(),
+            path,
+            parts: of.parts(),
+            index: 1,
         })
+    }
+
+    fn next_inner_bound(&mut self) -> Result<Option<Self>, Error> {
+        while let Some(part) = self.parts.get(self.index).copied() {
+            let index = checked::to_u32(self.index);
+            self.index += 1;
+
+            match (part, fixed_part(self.ty, index)) {
+                (PartRef::Family(_), _) => return Err(Error::Unsupported(Feature::NestedFamily)),
+                (PartRef::Type(_), Some(_)) => {}
+                (PartRef::Witness(inner), None) => {
+                    return Ok(Some(OpenBound::new(inner.ty, then(&self.path, index))?));
+                }
+                _ => return Err(Error::Unsupported(Feature::BoundOfFamily)),
+            }
+        }
+        Ok(None)
     }
 }
 
 impl<'a> Scope<'a> {
-    /// What a type or a witness of some item's table is, at these arguments.
-    pub fn evaluate(&mut self, ty: TypeRef<'a>, at: &Arguments<'a>) -> Result<Value<'a>, Error> {
-        run(self, Task::Evaluate(ty, At::Given(at)))
-    }
-
-    /// A type's lifetimes, and its children after the first `skipped`.
-    pub(crate) fn evaluate_after(
-        &mut self,
-        ty: TypeRef<'a>,
-        skipped: usize,
-        at: &Arguments<'a>,
-    ) -> Result<Arguments<'a>, Error> {
-        self.evaluate_others(Others::after(ty, skipped), at)
-    }
-
-    /// Its trait's arguments, without the witness.
-    pub fn evaluate_bound(
-        &mut self,
-        bound: BoundRef<'a>,
-        at: &Arguments<'a>,
-    ) -> Result<Arguments<'a>, Error>
-        ensures { IfOk result (λ it. 0 < length it.values) }
-    {
-        let subject = self.evaluate(bound.subject, at)?;
-        let mut arguments = self.evaluate_others(Others::of_bound(bound.ty), at)?;
-        arguments.values.insert(0, subject);
-        Ok(arguments)
-    }
-
-    fn evaluate_others(
-        &mut self,
-        mut others: Others<'a>,
-        at: &Arguments<'a>,
-    ) -> Result<Arguments<'a>, Error> {
-        while let Some(part) = others.next() {
-            others.values.push(self.evaluate(part, at)?);
-        }
-        others.with_lifetimes(at)
-    }
-
-    fn start_type<'c>(&mut self, ty: TypeRef<'a>, at: At<'c, 'a>) -> Result<Next<'c, 'a>, Error> {
-        if let Head::Parameter(index) = ty.head() {
-            return Ok(Step::Done(argument(at.get(), index as usize)));
-        }
-        if let Some(it) = ty.as_impl() {
-            return self.finish(Form::Impl(it), ty, 0, at);
-        }
-        let at = if ty.head().binds_lifetimes() {
-            self.under_binder(at.get())
-        } else {
-            at
+    /// A part of a witness, if that is a family that takes types.
+    pub fn type_family(&self, witness: &Value<'a>, index: u32) -> Option<TypeFamily<'a>> {
+        let (family, hidden) = match witness.form() {
+            Form::Assumed(of) => (of.family(index)?, None),
+            Form::Impl(it) => {
+                let (family, hidden) = it.implementation.hidden_impl(index as usize)?;
+                (family, Some(hidden))
+            }
+            _ => return None,
         };
-        match first_child(ty) {
-            Some((first, holder)) => Ok(start_first_child(ty, first, at, holder)),
-            None => self.finish(Form::Other(ty.head_ref()), ty, 0, at),
+        if family.type_count() == 0 {
+            return None;
         }
-    }
-
-    /// The same arguments, for what is inside a function pointer or one of a `dyn`'s bounds.
-    fn under_binder<'c>(&mut self, at: &Arguments<'a>) -> At<'c, 'a> {
-        let mut values = Vec::new();
-        for value in &at.values {
-            values.push(self.moved(value, 0, 1));
-        }
-        At::made(Arguments {
-            values,
-            regions: moved_regions(&at.regions, 0, 1),
-            levels: at.levels.clone(),
+        Some(TypeFamily {
+            family,
+            outer: witness.clone(),
+            hidden,
         })
     }
 
-    fn after_first_child<'c>(
+    pub fn applied(&self, value: &Value<'a>) -> Option<Applied<'a>> {
+        self.applied.iter().find(|it| it.value.is(value)).cloned()
+    }
+
+    /// A root's family, its outer witness, and then its own arguments.
+    pub fn arguments_of_root(
         &mut self,
-        ty: TypeRef<'a>,
-        at: At<'c, 'a>,
-        holder: Holder<'a>,
-        first: Value<'a>,
+        root: &Value<'a>,
+    ) -> Result<(FamilyRef<'a>, Value<'a>, Vec<Value<'a>>), Error> {
+        let (of, at) = self.bound_of(root)?;
+        split_root(of, at)
+    }
+
+    pub(crate) fn slot_at(&self, sort: Sort, path: &[u32]) -> Result<Slot, Error> {
+        self.slots()
+            .iter()
+            .find(|slot| slot.sort == sort && slot.path.as_slice() == path)
+            .cloned()
+            .ok_or(Error::BoundsOutOfOrder)
+    }
+
+    pub fn root(&mut self, of: &TypeFamily<'a>, own: &[Value<'a>]) -> Result<Value<'a>, Error> {
+        run(self, Task::Root(of.clone(), own.to_vec()))
+    }
+
+    pub(super) fn start_root<'c>(
+        &mut self,
+        of: TypeFamily<'a>,
+        own: Vec<Value<'a>>,
     ) -> Result<Next<'c, 'a>, Error> {
-        let form = match holder {
-            Holder::Reference(access) => Form::Reference(access, first),
-            Holder::Array(length) => {
+        let TypeFamily {
+            family,
+            outer,
+            hidden,
+        } = of;
+        if family.lifetime_count() > 0 {
+            return Err(Error::Unsupported(Feature::Family));
+        }
+
+        let mut at = outer.arguments();
+        if let Some(hidden) = hidden {
+            at.values.extend_from_slice(&own);
+            return Ok(Step::Done(Ok(self.witness_of(hidden, at))));
+        }
+
+        let table = self.held_part(&outer, family.index())?;
+        let path = self
+            .tables
+            .iter()
+            .find(|it| it.0.is(&table))
+            .ok_or(Error::Unsupported(Feature::OtherType))?
+            .1
+            .clone();
+        at.values.push(outer);
+        let self_type = at.values[0].clone();
+        at.values.extend_from_slice(&own);
+        let root = self.add_node(Form::Assumed(family.as_trait()), at.clone(), &[]);
+        let applied = Applied {
+            value: root.clone(),
+            root: root.clone(),
+            from_root: path.len(),
+            path,
+        };
+        self.add_part(&root, self_type);
+        self.applied.push(applied.clone());
+        at.values.push(root);
+
+        self.next_part_of_root(RootParts {
+            root: applied,
+            own,
+            inside: At::made(at),
+            parts: family.as_trait().parts(),
+            index: 1,
+        })
+    }
+
+    fn next_part_of_root<'c>(&mut self, mut it: RootParts<'c, 'a>) -> Result<Next<'c, 'a>, Error> {
+        while let Some(part) = it.parts.get(it.index).copied() {
+            let index = it.index;
+            it.index += 1;
+
+            if let PartRef::Witness(bound) = part {
+                let inner = it.root.bound_of_part(bound, index);
                 return Ok(Step::Call(
-                    Task::Evaluate(length, at.clone()),
-                    Frame::Length(ty, at, first),
+                    Task::AppliedBound(inner, it.inside.clone()),
+                    Frame::PartOfRoot(it),
                 ));
             }
-            Holder::Tuple => Form::Tuple(first),
-            Holder::Binding(index) => Form::Binding(index, first),
-            Holder::Part(index) if ty.taken_at().is_empty() => return self.start_part(first, index),
-            Holder::Part(index) => {
-                let mut regions = Vec::new();
-                for lifetime in ty.taken_at() {
-                    regions.push(at.get().region(*lifetime)?);
-                }
-                return Ok(Step::Call(Task::Part(first, index), Frame::RankedPart(regions)));
-            }
-            Holder::Apply(index) => {
-                return self.next_child(Others::after(ty, 1), at, Whole::Apply(first, index));
-            }
-            Holder::BuiltIn(of) => Form::BuiltIn(of, first),
-            Holder::Function { binds, is_unsafe } => Form::Function {
-                binds,
-                is_unsafe,
-                output: first,
-            },
-            Holder::Bound(usage) => {
-                return self.next_child(Others::of_bound(ty), at, Whole::Bound(first, usage));
-            }
-        };
-        self.finish(form, ty, 1, at)
-    }
 
-    /// The form has the type's first `held` children.
-    fn finish<'c>(
-        &mut self,
-        form: Form<'a>,
-        ty: TypeRef<'a>,
-        held: usize,
-        at: At<'c, 'a>,
-    ) -> Result<Next<'c, 'a>, Error> {
-        self.next_child(Others::after(ty, held), at, Whole::Node(form))
-    }
-
-    fn next_child<'c>(
-        &mut self,
-        mut others: Others<'a>,
-        at: At<'c, 'a>,
-        whole: Whole<'a>,
-    ) -> Result<Next<'c, 'a>, Error> {
-        if let Some(part) = others.next() {
-            return Ok(Step::Call(
-                Task::Evaluate(part, at.clone()),
-                Frame::OtherChild(others, at, whole),
-            ));
-        }
-
-        let mut arguments = others.with_lifetimes(at.get())?;
-        match whole {
-            Whole::Node(Form::Other(HeadRef::Named(it)))
-                if is_always_fitted(&HeadRef::Named(it))
-                    || arguments.values.iter().any(|it| !it.is_fitted()) => FittingParts::of_type(
-                it, arguments,
-            ).next_part(self),
-            Whole::Node(form) => Ok(Step::Done(Ok(self.add_node(form, arguments, &[])))),
-            Whole::Apply(outer, index) => self.start_family(outer, index, arguments),
-            Whole::Bound(subject, usage) => {
-                arguments.values.insert(0, subject.clone());
-                match usage {
-                    UseOfBound::Fit(witness) => self.start_fitting(witness, arguments),
-                    UseOfBound::FitAt(witness, regions) => {
-                        let opened = self.open_binder(&arguments, &regions);
-                        self.start_fitting(witness, opened)
-                    }
-                    UseOfBound::FitPart(part, value) => Ok(part.after_trait(value, arguments)),
-                    UseOfBound::Apply(it) => self.after_applied_bound(it, at, subject, arguments),
-                }
-            }
-        }
-    }
-
-    fn start_family<'c>(
-        &mut self,
-        outer: Value<'a>,
-        index: u32,
-        own: Arguments<'a>,
-    ) -> Result<Next<'c, 'a>, Error> {
-        let Arguments {
-            values,
-            regions,
-            ..
-        } = own;
-        match self.type_family(&outer, index) {
-            Some(family) => self.start_root(family, values),
-            None => Ok(Step::Done(self.apply(&outer, index, &regions))),
-        }
-    }
-
-    /// Like `evaluate`, for a type of a body, whose arguments nothing has counted.
-    pub fn reduce(
-        &mut self,
-        head: HeadRef<'a>,
-        mut all: Arguments<'a>,
-    ) -> Result<Value<'a>, Error> {
-        let (form, held) = match head.get() {
-            Head::Part(index) => return self.part_at(&all.value(0)?, index, &all.regions),
-            Head::Apply(index) => {
-                let outer = all.value(0)?;
-                all.values = take_from(&mut all.values, 1);
-                return run(self, Task::FamilyAt(outer, index, all));
-            }
-            _ if let HeadRef::Impl(it) = &head => (
-                Form::Impl(
-                    it.with_trait()
-                        .ok_or(Error::IllFormed(Flaw::WitnessWithoutTrait))?,
-                ),
-                0,
-            ),
-            _ if let HeadRef::BuiltIn(of) = &head => (Form::BuiltIn(*of, all.value(0)?), 1),
-            Head::Reference(access) => (Form::Reference(access, all.value(0)?), 1),
-            Head::Array => (Form::Array(all.value(0)?, all.value(1)?), 2),
-            Head::Tuple => (Form::Tuple(all.value(0)?), 1),
-            Head::Function { binds, is_unsafe } => (
-                Form::Function {
-                    binds,
-                    is_unsafe,
-                    output: all.value(0)?,
+            let path = then(&it.root.path, checked::to_u32(index));
+            let slot = self.slot_at(Sort::Family, &path)?;
+            let value = self.add_node(
+                Form::Variable(slot),
+                Arguments {
+                    values: it.own.clone(),
+                    regions: Vec::new(),
+                    levels: Vec::new(),
                 },
-                1,
-            ),
-            Head::Binding(index) => (Form::Binding(index, all.value(0)?), 1),
-            _
-                if let HeadRef::Named(it) = &head
-                    && is_always_fitted(&head) => {
-                return run(self, Task::FittedParts(FittingParts::of_type(*it, all)));
-            }
-            _ => return Ok(self.add_node(Form::Other(head), all, &[])),
-        };
-
-        all.values = take_from(&mut all.values, held);
-        Ok(self.add_node(form, all, &[]))
-    }
-}
-
-fn argument<'a>(at: &Arguments<'a>, index: usize) -> Result<Value<'a>, Error> {
-    at.values.get(index).cloned().ok_or(Error::BoundsOutOfOrder)
-}
-
-fn first_child<'a>(ty: TypeRef<'a>) -> Option<(TypeRef<'a>, Holder<'a>)> {
-    if let Some(content) = ty.content() {
-        return Some(match content {
-            ContentRef::Reference(access, target) => (target, Holder::Reference(access)),
-            ContentRef::Array(element, length) => (element, Holder::Array(length)),
-            ContentRef::Tuple(first) => (first, Holder::Tuple),
-            ContentRef::Binding(index, given) => (given, Holder::Binding(index)),
-        });
-    }
-
-    Some(match ty.shape() {
-        ShapeRef::Part(index, first) => (first, Holder::Part(index)),
-        ShapeRef::Apply(index, first) => (first, Holder::Apply(index)),
-        ShapeRef::BuiltIn(of, first) => (first, Holder::BuiltIn(of)),
-        ShapeRef::Function(binds, signature) => {
-            let is_unsafe = matches!(
-                ty.head(),
-                Head::Function {
-                    is_unsafe: true,
-                    ..
-                }
+                &[],
             );
-            (signature.output, Holder::Function { binds, is_unsafe })
+            self.applied.push(Applied {
+                value: value.clone(),
+                root: it.root.value.clone(),
+                path,
+                from_root: it.root.from_root,
+            });
+            self.add_part(&it.root.value, value);
         }
-        ShapeRef::Other(_) => return None,
-    })
-}
-
-fn start_first_child<'c, 'a>(
-    ty: TypeRef<'a>,
-    first: TypeRef<'a>,
-    at: At<'c, 'a>,
-    holder: Holder<'a>,
-) -> Next<'c, 'a> {
-    Step::Call(
-        Task::Evaluate(first, at.clone()),
-        Frame::FirstChild(ty, at, holder),
-    )
-}
-
-pub(super) fn start_bound<'c, 'a>(
-    bound: BoundRef<'a>,
-    at: At<'c, 'a>,
-    usage: UseOfBound<'a>,
-) -> Next<'c, 'a> {
-    start_first_child(bound.ty, bound.subject, at, Holder::Bound(usage))
-}
-
-/// Fits the witness at this index to its bound.
-fn start_argument<'c, 'a>(
-    bound: BoundRef<'a>,
-    index: usize,
-    at: At<'c, 'a>,
-) -> Result<Next<'c, 'a>, Error> {
-    let given = argument(at.get(), index)?;
-    Ok(start_bound(bound, at, UseOfBound::Fit(given)))
-}
-
-/// Takes each part that a path names, from this position on.
-fn along<'c, 'a>(value: Value<'a>, path: Vec<u32>, position: usize) -> Next<'c, 'a> {
-    match path.get(position).copied() {
-        Some(index) => Step::Call(Task::Part(value, index), Frame::Along(path, position + 1)),
-        None => Step::Done(Ok(value)),
+        Ok(Step::Done(Ok(it.root.value.clone())))
     }
+
+    pub(super) fn after_part_of_root<'c>(
+        &mut self,
+        it: RootParts<'c, 'a>,
+        part: Value<'a>,
+    ) -> Result<Next<'c, 'a>, Error> {
+        self.add_part(&it.root.value, part);
+        self.next_part_of_root(it)
+    }
+
+    pub(super) fn after_applied_bound<'c>(
+        &mut self,
+        it: BoundOfRoot<'a>,
+        at: At<'c, 'a>,
+        self_type: Value<'a>,
+        mut inside: Arguments<'a>,
+    ) -> Result<Next<'c, 'a>, Error> {
+        let BoundOfRoot {
+            bound,
+            root,
+            path,
+            from_root,
+        } = it;
+        // These witnesses get no slots, so the limit in `add_slot` doesn't cover them.
+        if self.applied.iter().filter(|it| it.root.is(&root)).count()
+            >= self.items.get().limits().max_implied_bounds
+        {
+            return Err(Error::Reached(limits::Limit::ImpliedBounds));
+        }
+
+        let witness = Applied {
+            value: self.add_node(Form::Assumed(bound.of), inside.clone(), &[]),
+            root,
+            path,
+            from_root,
+        };
+        self.applied.push(witness.clone());
+        inside.values.push(witness.value.clone());
+
+        let parts = bound.of.parts();
+        if parts.is_empty() {
+            return Ok(Step::Done(Ok(witness.value.clone())));
+        }
+        let rest = AppliedParts {
+            witness,
+            bound: bound.ty,
+            at,
+            inside: At::made(inside),
+            parts,
+            index: 1,
+        };
+        self.after_part_of_applied(rest, self_type)
+    }
+
+    pub(super) fn after_part_of_applied<'c>(
+        &mut self,
+        mut it: AppliedParts<'c, 'a>,
+        part: Value<'a>,
+    ) -> Result<Next<'c, 'a>, Error> {
+        self.add_part(&it.witness.value, part);
+
+        let index = it.index;
+        let Some(next) = it.parts.get(index).copied() else {
+            self.add_applied_route(&it.witness.value, &it.witness.root, &it.witness.path);
+            return Ok(Step::Done(Ok(it.witness.value.clone())));
+        };
+        it.index += 1;
+
+        let task = match (next, fixed_part(it.bound, checked::to_u32(index))) {
+            (PartRef::Type(_), Some(fixed)) => Task::Evaluate(fixed, it.at.clone()),
+            (PartRef::Witness(_), None) if self.is_inside_part(&it.witness, index) => {
+                return Err(Error::EndlessBound);
+            }
+            (PartRef::Witness(inner), None) => Task::AppliedBound(
+                it.witness.bound_of_part(inner, index),
+                it.inside.clone(),
+            ),
+            _ => return Err(Error::Unsupported(Feature::BoundOfFamily)),
+        };
+        Ok(Step::Call(task, Frame::PartOfApplied(it)))
+    }
+
+    /// Whether a witness comes from this part of another witness of its trait.
+    fn is_inside_part(&self, witness: &Applied<'a>, index: usize) -> bool {
+        for outer in &self.applied {
+            if let (Form::Assumed(of), Form::Assumed(other)) = (
+                witness.value.form(),
+                outer.value.form(),
+            )
+                && let Some(part) = witness.path.get(outer.path.len())
+                && of.id() == other.id()
+                && *part as usize == index
+                && outer.root.is(&witness.root)
+                && witness.path.starts_with(&outer.path)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Adds the slots of a family's table and of its type.
+    pub(super) fn assume_type_family(
+        &mut self,
+        family: FamilyRef<'a>,
+        self_type: &Value<'a>,
+        outer: &Arguments<'a>,
+        path: &[u32],
+    ) -> Result<Value<'a>, Error>
+        requires { 0 < length path.now }
+    {
+        if family.lifetime_count() > 0
+            || family.has_type() && family.parameters().len() > family.type_count()
+        {
+            return Err(Error::Unsupported(Feature::Family));
+        }
+
+        let subject = self.name_for(self_type);
+        if family.has_type() {
+            let name = self.name_type(format!("{subject}-{}", family.item().name()));
+            self.add_slot(&name, Sort::Family, &then(path, FAMILY_TYPE))?;
+        }
+        self.add_slot(
+            &self.unused_name(format!("{subject}-table")),
+            Sort::Witness,
+            path,
+        )?;
+
+        let table = self.add_node(Form::Assumed(family.as_trait()), outer.clone(), &[]);
+        self.add_part(&table, self_type.clone());
+        self.tables.push((table.clone(), path.to_vec()));
+        Ok(table)
+    }
+
+    /// Adds the slots of the bounds' family, which is a part of the witness at this path.
+    pub(super) fn assume_bounds_of_type(
+        &mut self,
+        family: FamilyRef<'a>,
+        outer: &[u32],
+    ) -> Result<(), Error> {
+        for (index, part) in family.as_trait().parts().iter().enumerate() {
+            if let PartRef::Witness(bound) = part {
+                let ty = self.slot_at(
+                    Sort::Family,
+                    &then(&then(outer, family.index().saturating_sub(1)), FAMILY_TYPE),
+                )?;
+                self.add_bound_slots(
+                    bound.ty,
+                    &ty.name,
+                    then(&then(outer, family.index()), checked::to_u32(index)),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Those of its supertraits come first.
+    fn add_bound_slots(
+        &mut self,
+        bound: TypeRef<'a>,
+        stem: &str,
+        path: Vec<u32>,
+    ) -> Result<(), Error>
+        requires { 0 < length path }
+    {
+        let (mut open, mut above) = (Stack::new(), Ancestors::new());
+        open.push(self.named(OpenBound::new(bound, path)?, stem));
+
+        while let Some(mut last) = open.pop() {
+            if above.repeats(last.path.len(), last.of.id()) {
+                return Err(Error::Unsupported(Feature::BoundOfFamily));
+            }
+            match last.next_inner_bound()? {
+                Some(inner) => {
+                    open.push(last);
+                    open.push(self.named(inner, stem));
+                }
+                None => self.add_slots_of_trait(last.of, &last.name, &last.path)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn named(&mut self, mut bound: OpenBound<'a>, stem: &str) -> OpenBound<'a> {
+        bound.name = self.name_bound(stem, bound.of, false);
+        bound
+    }
+
+    fn add_slots_of_trait(
+        &mut self,
+        of: TraitRef<'a>,
+        name: &String,
+        path: &[u32],
+    ) -> Result<(), Error>
+        requires { 0 < length path.now }
+    {
+        self.reserved.retain(|other| other != name);
+        if of.get().is_marker() {
+            return Ok(());
+        }
+
+        self.add_slot(&format!("{name}-witness"), Sort::FamilyWitness, path)?;
+        self.add_slot(name, Sort::FamilyMembers, path)?;
+        for (index, method) in of.methods().iter().enumerate() {
+            if !is_generic_method(*method) {
+                let given = format!("{name}-{}-given", method.item().name());
+                self.add_slot(&given, Sort::IsGiven, &then(path, checked::to_u32(index)))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Takes apart the arguments of a root's trait.
+pub(crate) fn split_root<'a>(
+    of: TraitRef<'a>,
+    mut at: Arguments<'a>,
+) -> Result<(FamilyRef<'a>, Value<'a>, Vec<Value<'a>>), Error> {
+    let family = of.as_family().ok_or(Error::IllFormed(Flaw::MissingMember))?;
+
+    at.values.pop();
+    let own = take_from(
+        &mut at.values,
+        family.item().generics().inherited() as usize,
+    );
+    Ok((
+        family,
+        at.values
+            .pop()
+            .ok_or(Error::IllFormed(Flaw::MissingArgument))?,
+        own,
+    ))
 }

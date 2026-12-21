@@ -1,19 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: the address, the size and the type's name of a `?Sized` value aren't supported yet
+  --> unsized_addresses.rs:10:5
+   |
+10 |     ptr::from_mut(value)
+   |     ^^^^^^^^^^^^^^^^^^^^
 
-//! A `?Sized` value may be a stand-in, so nothing may take or print its address.
+error: the address, the size and the type's name of a `?Sized` value aren't supported yet
+  --> unsized_addresses.rs:14:5
+   |
+14 |     NonNull::from(value)
+   |     ^^^^^^^^^^^^^^^^^^^^
 
-use std::fmt::Pointer;
-use std::ptr::{self, NonNull};
+error: the address, the size and the type's name of a `?Sized` value aren't supported yet
+  --> unsized_addresses.rs:18:5
+   |
+18 |     value
+   |     ^^^^^
 
-fn taken<P: ?Sized>(value: &mut P) -> *mut P {
-    ptr::from_mut(value)
-}
-
-fn converted<P: ?Sized>(value: &mut P) -> NonNull<P> {
-    NonNull::from(value)
-}
-
-fn printed<'a, P: ?Sized>(value: &'a &P) -> &'a dyn Pointer {
-    value
-}
+found 3 errors

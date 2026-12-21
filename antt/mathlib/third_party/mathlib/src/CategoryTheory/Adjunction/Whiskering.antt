@@ -1,216 +1,95 @@
--- Copyright (c) 2021 Adam Topaz. All rights reserved.
+-- Copyright (c) 2022 Markus Himmel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Adam Topaz
+-- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Whiskering of adjunctions
+-- # Balanced categories
 --
--- Given categories `C D E`, functors `F : 𝒟 ⥤ ℰ` and `G : ℰ ⥤ 𝒟` with an adjunction
--- `F ⊣ G`, we provide the induced adjunction between the functor categories `𝒞 ⥤ 𝒟` and `𝒞 ⥤ ℰ`,
--- and the functor categories `ℰ ⥤ 𝒞` and `𝒟 ⥤ 𝒞`.
+-- A category is called balanced if any morphism that is both monic and epic is an isomorphism.
+--
+-- Balanced categories arise frequently. For example, categories in which every monomorphism (or
+-- epimorphism) is strong are balanced. Examples of this are abelian categories and toposes, such as
+-- the category of types.
 
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.Prelude.Base use Coded, El-encodes, enc, fun_ext, in_eq, refl, Π_encodes, ⇓, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ◌$₁◌, ◌≫◌,
-    ◌⋙◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
-pub mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      counit_naturality, left_triangle_components, right_triangle_components, unit_naturality
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use
-      associator, left_unitor, left_unitor-hom-app, left_unitor-inv-app, right_unitor,
-      right_unitor-hom-app, right_unitor-inv-app
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whisker_left, whisker_left-app, whisker_right, whisker_right-app, whiskering_left,
-      whiskering_right
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+from mathlib.Basic.Opposite use Opposite-coded
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, CategoryStruct-to_quiver, Epi, Epi-encodes, Mono,
+    Mono-encodes, ◌⟶⟨◌⟩◌
+from mathlib.CategoryTheory.EpiMono use
+    IsSplitEpi-epi, IsSplitEpi-of_iso, IsSplitMono-mono, IsSplitMono-of_iso, unop_epi_of_mono,
+    unop_mono_of_epi
+use mathlib.CategoryTheory.Iso as CategoryTheoryIso
+from mathlib.CategoryTheory.Iso use IsIso, IsIso-encodes
+from mathlib.CategoryTheory.Opposites use Category-opposite, is_iso_op, ◌ᵒᵖᶜ
+from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded
+from mathlib.Instances.Parts.Base use basics, class_codes
+from mathlib.Prelude.Base use Coded, Enc, Mere, by_prf, dec, enc, in_all₅, Ω, ◌↔◌, ◌⬝◌, ⟪◌⟫
+mod Quiver where
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op-unop
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod Adjunction where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ (𝒞 : Category {ℓ₁, ℓ₄} C) ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄
-      {F : 𝒟 ⥤ ℰ} {G : ℰ ⥤ 𝒟} (adj : F ⊣ G) where
-    -- Given an adjunction `F ⊣ G`, this provides the natural adjunction
-    -- `(Functor.whiskering_right C _ _).obj F ⊣ (Functor.whiskering_right C _ _).obj G`.
-    unfoldable pub whisker_right :
-        (Functor.whiskering_right 𝒞 𝒟 ℰ).obj F ⊣ (Functor.whiskering_right 𝒞 ℰ 𝒟).obj G
-    whisker_right =
-        let instance i𝒞 = 𝒞 in
-        record {
-          unit = record {
-            out = record {
-              app = λ X.
-                  (Functor.right_unitor ((𝟭 (𝒞 ⥤ᶜ 𝒟)).obj X)).inv
-                  ≫ Functor.whisker_left X adj.unit
-                  ≫ (Functor.associator X F G).inv;
-              naturality' =
-                  unfold CategoryStruct-comp in
-                  enc
-                    {P = (X Y : 𝒞 ⥤ 𝒟) (f : X ⟹ Y)
-                      → 𝟭 (𝒞 ⥤ᶜ 𝒟) $₁ f
-                          ≫ (Functor.right_unitor ((𝟭 (𝒞 ⥤ᶜ 𝒟)).obj Y)).inv
-                          ≫ Functor.whisker_left Y adj.unit
-                          ≫ (Functor.associator Y F G).inv
-                        ≐ ((Functor.right_unitor ((𝟭 (𝒞 ⥤ᶜ 𝒟)).obj X)).inv
-                            ≫ Functor.whisker_left X adj.unit
-                            ≫ (Functor.associator X F G).inv)
-                          ≫ ((Functor.whiskering_right 𝒞 𝒟 ℰ).obj F
-                              ⋙ (Functor.whiskering_right 𝒞 ℰ 𝒟).obj G)
-                            $₁ f}
-                    λ _ _ _. in_eq (NatTrans.ext' (
-                        fun_ext λ _. simp (Functor.right_unitor-inv-app, Category.comp-id {obj = D},
-                          Category.id-comp {obj = D},
-                          Functor.whisker_left-app {C = C} {D = D} {E = D}, unit_naturality)));
-            };
-          };
-          counit = record {
-            out = record {
-              app = λ X.
-                  (Functor.associator X G F).hom
-                  ≫ Functor.whisker_left X adj.counit
-                  ≫ (Functor.right_unitor X).hom;
-              naturality' =
-                  unfold CategoryStruct-comp in
-                  enc
-                    {P = (X Y : 𝒞 ⥤ ℰ) (f : X ⟹ Y)
-                      → ((Functor.whiskering_right 𝒞 ℰ 𝒟).obj G
-                              ⋙ (Functor.whiskering_right 𝒞 𝒟 ℰ).obj F)
-                            $₁ f
-                          ≫ (Functor.associator Y G F).hom
-                          ≫ Functor.whisker_left Y adj.counit
-                          ≫ (Functor.right_unitor Y).hom
-                        ≐ ((Functor.associator X G F).hom
-                            ≫ Functor.whisker_left X adj.counit
-                            ≫ (Functor.right_unitor X).hom)
-                          ≫ 𝟭 (𝒞 ⥤ᶜ ℰ) $₁ f}
-                    λ _ _ _. in_eq (NatTrans.ext' (
-                        fun_ext λ _. simp (Functor.whisker_right-app {C = C} {D = E} {E = D},
-                          Functor.whisker_left-app {C = C} {D = E} {E = E},
-                          Functor.right_unitor-hom-app, Category.comp-id {obj = E},
-                          counit_naturality, Category.id-comp {obj = E})));
-            };
-          };
-          left_triangle_components' =
-              unfold CategoryStruct-comp CategoryStruct-id in
-              λ _. in_eq (NatTrans.ext' (
-                  fun_ext
-                    λ _. simp (Category.comp-id, Category.id-comp, left_triangle_components) refl));
-          right_triangle_components' =
-              unfold CategoryStruct-comp CategoryStruct-id in
-              λ _. simp (Category.assoc ⦃i = 𝒞 ⥤ᶜ 𝒟⦄ {W = _}) (
-                in_eq (NatTrans.ext' (
-                  fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id, Category.id-comp,
-                    right_triangle_components))));
-        }
+pub mod CategoryTheory where
+  -- A category is called balanced if any morphism that is both monic and epic is an isomorphism.
+  pub record Balanced {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+    pub is_iso_of_mono_of_epi' :
+        let instance i𝒞 = 𝒞 in (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono f → Epi f → IsIso f
 
-    -- Given an adjunction `F ⊣ G`, this provides the natural adjunction
-    -- `(Functor.whiskering_left _ _ C).obj G ⊣ (Functor.whiskering_left _ _ C).obj F`.
-    unfoldable pub whisker_left :
-        (Functor.whiskering_left ℰ 𝒟 𝒞).obj G ⊣ (Functor.whiskering_left 𝒟 ℰ 𝒞).obj F
-    whisker_left =
-        let instance i𝒞 = 𝒞 in
-        record {
-          unit = record {
-            out = record {
-              app = λ X.
-                  (Functor.left_unitor ((𝟭 (𝒟 ⥤ᶜ 𝒞)).obj X)).inv
-                  ≫ Functor.whisker_right adj.unit X
-                  ≫ (Functor.associator F G X).hom;
-              naturality' =
-                  unfold CategoryStruct-comp in
-                  enc
-                    {P = (X Y : 𝒟 ⥤ 𝒞) (f : X ⟹ Y)
-                      → 𝟭 (𝒟 ⥤ᶜ 𝒞) $₁ f
-                          ≫ (Functor.left_unitor ((𝟭 (𝒟 ⥤ᶜ 𝒞)).obj Y)).inv
-                          ≫ Functor.whisker_right adj.unit Y
-                          ≫ (Functor.associator F G Y).hom
-                        ≐ ((Functor.left_unitor ((𝟭 (𝒟 ⥤ᶜ 𝒞)).obj X)).inv
-                            ≫ Functor.whisker_right adj.unit X
-                            ≫ (Functor.associator F G X).hom)
-                          ≫ ((Functor.whiskering_left ℰ 𝒟 𝒞).obj G
-                              ⋙ (Functor.whiskering_left 𝒟 ℰ 𝒞).obj F)
-                            $₁ f}
-                    λ _ _ _. simp (Category.assoc ⦃i = 𝒟 ⥤ᶜ 𝒞⦄ {W = _}) (
-                      in_eq (NatTrans.ext' (
-                        fun_ext λ _. simp (Functor.left_unitor-inv-app, Category.comp-id {obj = C},
-                          Category.id-comp {obj = C},
-                          Functor.whisker_right-app {C = D} {D = D} {E = C},
-                          NatTrans.naturality))));
-            };
-          };
-          counit = record {
-            out = record {
-              app = λ X.
-                  (Functor.associator G F X).inv
-                  ≫ Functor.whisker_right adj.counit X
-                  ≫ (Functor.left_unitor X).hom;
-              naturality' =
-                  unfold CategoryStruct-comp in
-                  enc
-                    {P = (X Y : ℰ ⥤ 𝒞) (f : X ⟹ Y)
-                      → ((Functor.whiskering_left 𝒟 ℰ 𝒞).obj F
-                              ⋙ (Functor.whiskering_left ℰ 𝒟 𝒞).obj G)
-                            $₁ f
-                          ≫ (Functor.associator G F Y).inv
-                          ≫ Functor.whisker_right adj.counit Y
-                          ≫ (Functor.left_unitor Y).hom
-                        ≐ ((Functor.associator G F X).inv
-                            ≫ Functor.whisker_right adj.counit X
-                            ≫ (Functor.left_unitor X).hom)
-                          ≫ 𝟭 (ℰ ⥤ᶜ 𝒞) $₁ f}
-                    λ _ _ _. simp (Category.assoc ⦃i = ℰ ⥤ᶜ 𝒞⦄ {W = _}) (
-                      in_eq (NatTrans.ext' (
-                        fun_ext λ _. simp (Functor.whisker_right-app {C = E} {D = E} {E = C},
-                          Functor.left_unitor-hom-app, Category.comp-id {obj = C},
-                          Category.id-comp {obj = C}, NatTrans.naturality))));
-            };
-          };
-          left_triangle_components' =
-              unfold CategoryStruct-comp CategoryStruct-id in
-              λ _. in_eq (NatTrans.ext' (
-                  fun_ext λ _. simp (NatTrans.comp-app {D = C}, Category.comp-id {obj = C},
-                    Category.id-comp {obj = C}, ← Functor.map-comp, right_triangle_components,
-                    Functor.map-id {C = D} {D = C})));
-          right_triangle_components' =
-              unfold CategoryStruct-comp CategoryStruct-id in
-              λ _. in_eq (NatTrans.ext' (
-                  fun_ext λ _. simp (NatTrans.comp-app, Category.comp-id {obj = C},
-                    Category.id-comp {obj = C}, ← Functor.map-comp, left_triangle_components,
-                    Functor.map-id)));
-        }
+  abbrev pub Balancedᵖ {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Ω
+  Balancedᵖ 𝒞 = ⟪ Balanced 𝒞 ⟫
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (C : Type ℓ₁) ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ {E : Type ℓ₃}
-      ⦃cE : Coded E⦄ ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₅} D⦄ ⦃ℰ : Category {ℓ₃, ℓ₆} E⦄
-      {F : 𝒟 ⥤ ℰ} {G : ℰ ⥤ 𝒟} (adj : F ⊣ G) where
-    pub whisker_right-counit-app-app : (X₁ : 𝒞 ⥤ ℰ) (X₂ : C)
-        → (⇓ ((⇓ (whisker_right 𝒞 adj).counit).app X₁)).app X₂ ≡ (⇓ adj.counit).app (X₁.obj X₂)
-    unfolding whisker_right CategoryStruct-comp
-    whisker_right-counit-app-app X₁ X₂ =
-        rw (Category.id-comp ⦃c_obj = cE⦄, Category.comp-id ⦃c_obj = cE⦄)
+  pub mod Balanced where
+    instance abbrev pub encodes {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Enc (Balanced 𝒞)
+    encodes = by_prf λ x _ _. x
 
-    pub whisker_right-unit-app-app : (X₁ : 𝒞 ⥤ 𝒟) (X₂ : C)
-        → (⇓ ((⇓ (whisker_right 𝒞 adj).unit).app X₁)).app X₂ ≡ (⇓ adj.unit).app (X₁.obj X₂)
-    unfolding whisker_right CategoryStruct-comp
-    whisker_right-unit-app-app X₁ X₂ =
-        rw (Category.id-comp ⦃c_obj = cD⦄, Category.comp-id ⦃c_obj = cD⦄)
+    instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (Balanced 𝒞)
+    mere = Root.mere λ x _ _. x
 
-    pub whisker_left-unit-app-app : (X₁ : 𝒟 ⥤ 𝒞) (X₂ : D)
-        → (⇓ ((⇓ (whisker_left 𝒞 adj).unit).app X₁)).app X₂ ≡ X₁ $₁ (⇓ adj.unit).app X₂
-    unfolding whisker_left CategoryStruct-comp
-    whisker_left-unit-app-app X₁ X₂ =
-        rw (Category.id-comp ⦃c_obj = cC⦄, Category.comp-id ⦃c_obj = cC⦄)
+    pub mk {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
+        (is_iso_of_mono_of_epi : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono f → Epi f → IsIso f)
+        → Balanced 𝒞
+    mk is_iso_of_mono_of_epi = record { is_iso_of_mono_of_epi' = is_iso_of_mono_of_epi }
 
-    pub whisker_left-counit-app-app : (X₁ : ℰ ⥤ 𝒞) (X₂ : E)
-        → (⇓ ((⇓ (whisker_left 𝒞 adj).counit).app X₁)).app X₂ ≡ X₁ $₁ (⇓ adj.counit).app X₂
-    unfolding whisker_left CategoryStruct-comp
-    whisker_left-counit-app-app X₁ X₂ =
-        rw (Category.id-comp ⦃c_obj = cC⦄, Category.comp-id ⦃c_obj = cC⦄)
+    pub IsIso-of_Mono_of_Epi {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : Balanced 𝒞⦄ {X Y : C}
+        (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ ⦃epif : Epi f⦄
+        → IsIso f
+    IsIso-of_Mono_of_Epi ⦃i⦄ {X} {Y} f ⦃monof⦄ ⦃epif⦄ =
+        dec {P = IsIso f} (enc i.is_iso_of_mono_of_epi' ⬝ X ⬝ Y ⬝ f ⬝ enc monof ⬝ enc epif)
 
--- ── rulesets
-pub ruleset simps = (Adjunction.whisker_right-counit-app-app, Adjunction.whisker_left-unit-app-app,
-    Adjunction.whisker_right-unit-app-app, Adjunction.whisker_left-counit-app-app)
+  from Balanced use encodes as Balanced-encodes, mere as Balanced-mere
+
+pub from CategoryTheory.Balanced use
+    encodes as CategoryTheory-Balanced-encodes, mere as CategoryTheory-Balanced-mere
+
+pub mod IsIso {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃balC : CategoryTheory.Balanced 𝒞⦄ where
+  pub of_Mono_of_Epi : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ ⦃epif : Epi f⦄ → IsIso f
+  of_Mono_of_Epi f = CategoryTheory.Balanced.IsIso-of_Mono_of_Epi _
+
+  pub iff_Mono-and-Epi : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso f ↔ Mono f × Epi f
+  iff_Mono-and-Epi f =
+      (λ h. (CategoryTheoryIso.IsIso.mono_of_iso f ⦃isof = h⦄,
+          CategoryTheoryIso.IsIso.epi_of_iso f ⦃isof = h⦄),
+        λ p. of_Mono_of_Epi f ⦃monof = p.0⦄ ⦃epif = p.1⦄)
+
+  pub iff_Epi-and-Mono : {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) → IsIso f ↔ Epi f × Mono f
+  iff_Epi-and-Mono f =
+      (λ h. (CategoryTheoryIso.IsIso.epi_of_iso f ⦃isof = h⦄,
+          CategoryTheoryIso.IsIso.mono_of_iso f ⦃isof = h⦄),
+        λ p. of_Mono_of_Epi f ⦃monof = p.1⦄ ⦃epif = p.0⦄)
+
+instance pub balanced_opposite {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃balC : CategoryTheory.Balanced 𝒞⦄
+    → CategoryTheory.Balanced (𝒞 ᵒᵖᶜ)
+balanced_opposite = CategoryTheory.Balanced.mk (dec (
+      in_all₅ λ X Y f hm he.
+        let m = dec hm in
+        let e = dec he in
+        let i =
+          is_iso_op (Quiver.Hom-unop f)
+            ⦃isof = IsIso.of_Mono_of_Epi (Quiver.Hom-unop f) ⦃monof = unop_mono_of_epi f ⦃epif = e⦄⦄
+              ⦃epif = unop_epi_of_mono f ⦃monof = m⦄⦄⦄ in
+        enc (rw (Quiver.Hom-op-unop f) at i)))

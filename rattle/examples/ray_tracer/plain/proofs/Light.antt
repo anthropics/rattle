@@ -1,122 +1,85 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each proof makes the picks that have the spec follow the code, line by line.
+-- The rounding checker does nearly all of the work here. `search` also finds what a `let` has
+-- proved.
 
 from RattleGenerated.Prelude use ThisTarget
-mod Light ⦃this_target : ThisTarget⦄ where
-use Prim.Native.Nat as Nat
-from Rattle.lemmas.specs.Floats use le_false, le_true, real
-from Rattle.lemmas.specs.Integers use IsLight-color
-from Rattle.lemmas.specs.Picks use
-    done, meet, next_way, pick, showing, this_way, weaken, ◌>>=◌, ◌>>◌
+mod Numbers ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Numbers.Elementary.OfResults use of64
+from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use two_parts
+from Rattle.lemmas.specs.Estimate use check
+from Rattle.lemmas.specs.Integers use die, fixed_size
+from Rattle.lemmas.specs.Near use Near, Near-int
+from Rattle.lemmas.specs.Pixels use as_byte, develops, one_over, tone_of
 from Rattle.lemmas.specs.Prelude use
-    atom, follows, inl, inr, linear, suc, ℕ, ℝ_field, 𝟘, ◌·◌, ◌≡◌, ◌✕◌
-from Rattle.lemmas.specs.Reals use max_above
-from Rattle.optics.specs.Light use radiance, sunlight
+    In, atom, binary64, follows, linear, multiple, of_≡, square, suc, whole, whole-suc, whole_mono,
+    whole_nonneg, ℝ, ℝ_field, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤±◌, ◌✕◌
+from Rattle.lemmas.specs.Reals use bit, root_between, up_to
+from Rattle.lemmas.specs.Scalars use quotient
+from Rattle.lemmas.specs.Sines use Near-cos, Near-sin
+from Rattle.optics.specs.Light use on_sphere
 use Rattle.plain.crate.needs
-from Rattle.plain.crate.proofs.Dice use later, rolled, tossed
-from Rattle.plain.crate.proofs.Shining use
-    Shines-black, Shines-color, Shines-more, Shines-sum, Shines-tinted
-from Rattle.plain.crate.proofs.Steps use check_all, nought, steps
-from Rattle.plain.specs.Refines use Shines
-from RattleFloats.Value use val
+from Rattle.plain.crate.proofs.Steps use check_all, square_root, steps
+from Rattle.plain.specs.Refines use δ, ε
+from reals.Analysis.Pi use π
 
-pub light-impl-Tracer-sunlight-returns-else-first_hit {𝓁} :
-    needs.light-impl-Tracer-sunlight-returns-else-first_hit-goal {𝓁}
-unfolding sunlight
-light-impl-Tracer-sunlight-returns-else-first_hit known s p n sun lands = do
-  (ray, tracks) ← known.aim-ray.ensures.value p s lands.0 sun
-  let (thing, stops, _) = rw known.in-Some.is at (known.first_hit.ensures.value ray tracks)
-  next_way
-  pick _ thing
-  pick _ tt
-  meet stops.touches.1
-  done Shines-black
+mod _ where
+  unfolding follows
 
-pub light-impl-Tracer-sunlight-returns {𝓁} : needs.light-impl-Tracer-sunlight-returns-goal {𝓁}
-unfolding follows sunlight
-light-impl-Tracer-sunlight-returns known s p n sun lands = do
-  (ray, tracks) ← known.aim-ray.ensures.value p s lands.0 sun
-  this_way
-  meet (rw known.in-None.is at (known.first_hit.ensures.value ray tracks))
-  let signs = IsLight-color known.args.self.scene.now.sun.color ✕ (max_above (ray.toward · n) 𝟘).1
-  done (check_all (search steps depth 9) (linear tt (reify atom)), linear signs (reify atom))
+  pub numbers-fixed-returns {𝓁} : needs.numbers-fixed-returns-goal {𝓁}
+  numbers-fixed-returns known =
+      let n =
+        Near-int binary64 known.args.n (whole 32768)
+          (linear (fixed_size known.args.n known.ranges.n) (reify atom)) in
+      check (search steps) (linear tt (reify atom))
 
--- ---- The three ends of a path
+  pub numbers-fraction-returns {𝓁} : needs.numbers-fraction-returns-goal {𝓁}
+  numbers-fraction-returns known =
+      check (search steps) (linear (up_to 255 known.args.byte omega) (reify atom))
 
-pub light-impl-Tracer-radiance-returns-then-bounces-eq0 {𝓁} :
-    needs.light-impl-Tracer-radiance-returns-then-bounces-eq0-goal {𝓁}
-unfolding radiance
-light-impl-Tracer-radiance-returns-then-bounces-eq0 known s r sun tracks =
-    rw known.if-bounces-eq0.is (done Shines-black)
+  pub numbers-die-returns {𝓁} : needs.numbers-die-returns-goal {𝓁}
+  numbers-die-returns known =
+      check (search steps) (linear (up_to 65535 known.args.face omega) (reify atom))
 
-one_more : {n : ℕ} → ¬ (n ≡ 0) → n ≡ suc (n Nat.- 1)
-one_more nonzero = omega
+  pub vector-impl-Vec3-mirrored-returns {𝓁} : needs.vector-impl-Vec3-mirrored-returns-goal {𝓁}
+  vector-impl-Vec3-mirrored-returns known v n toward normal =
+      check_all (search steps depth 9) (linear tt (reify atom))
 
-pub light-impl-Tracer-radiance-returns-else-first_hit {𝓁} :
-    needs.light-impl-Tracer-radiance-returns-else-first_hit-goal {𝓁}
-unfolding radiance
-light-impl-Tracer-radiance-returns-else-first_hit known s r sun tracks =
-    rw (one_more known.if-bounces-eq0.is) do
-      this_way
-      meet (rw known.in-None.is at (known.first_hit-thing.ensures.value r tracks))
-      done (Shines-color _ known.color.ensures.value)
+  -- A root is steep near 0, but no die comes near enough to a pole for that to matter.
+  pub numbers-on_sphere-returns {𝓁} : needs.numbers-on_sphere-returns-goal {𝓁}
+  unfolding on_sphere
+  numbers-on_sphere-returns known =
+      let face = up_to 65535 known.args.a omega in
+      let z = 𝟙 - whole 2 * die known.args.a in
+      let height : Near 𝟙 (whole 3 * δ) known.sub-z.result z =
+        check (search steps) (linear face (reify atom)) in
+      let room : In (bit 16) 𝟙 (𝟙 - z * z) = linear (face.0 ✕ face.1 & square z) (reify atom) in
+      let radius = root_between (bit 8) 𝟙 (𝟙 - z * z) (linear room (reify atom)) in
+      let angle : Near (whole 7) (whole 7 * δ) known.mul-3.result (whole 2 * π * die known.args.b) =
+        check (search steps) (linear two_parts (reify atom)) in
+      let cosine = Near-cos binary64 _ angle (of64 _ _ known.sin_cos-sin.ensures.cosine) in
+      let sine = Near-sin binary64 _ angle (of64 _ _ known.sin_cos-sin.ensures.sine) in
+      check_all (search (steps, square_root (𝟙 - z * z) 𝟙 (ε / 32)) depth 7)
+        (linear (room & radius) (reify atom))
 
-pub light-impl-Tracer-radiance-returns-then-t-le0 {𝓁} :
-    needs.light-impl-Tracer-radiance-returns-then-t-le0-goal {𝓁}
-unfolding radiance val
-light-impl-Tracer-radiance-returns-then-t-le0 known s r sun tracks =
-    rw (one_more known.if-bounces-eq0.is) do
-      let (thing, stops, _) = rw known.in-Some.is at (known.first_hit-thing.ensures.value r tracks)
-      next_way
-      this_way
-      pick _ thing
-      meet (stops.starts_in (le_true _ nought stops.finite tt known.if-t-le0.is))
-      done Shines-black
+  pub numbers-across-returns {𝓁} : needs.numbers-across-returns-goal {𝓁}
+  numbers-across-returns known =
+      let x = known.args.pixel in
+      let width = known.args.pixels in
+      let place = whole x + die known.args.face in
+      let before = rw whole-suc at (whole_mono ℝ (suc x) width known.requires) in
+      let sizes = whole_nonneg ℝ x & before & up_to 65535 width omega in
+      let inside : place ≤± whole width = linear (sizes & known.die.ensures.value.1) (reify atom) in
+      let (sign, inverse) = one_over width omega in
+      check (search (steps, quotient place (whole width) 𝟙 (δ + δ / 2)))
+        (linear (sizes & inside ✕ sign & of_≡ inverse & multiple place (of_≡ inverse)) (reify atom))
 
--- ---- A bounce
-
-pub light-impl-Tracer-radiance-returns {𝓁} : needs.light-impl-Tracer-radiance-returns-goal {𝓁}
-unfolding follows radiance val
-light-impl-Tracer-radiance-returns known s r sun tracks = rw (one_more known.if-bounces-eq0.is) do
-  let (it, hit) = known.in-Some.field-0
-  let (thing, stops, reaches) =
-      rw known.in-Some.is at (known.first_hit-thing.ensures.value r tracks)
-  let (p, n, lands, strikes) = stops.strikes (le_false _ nought stops.finite tt known.if-t-le0.is)
-  next_way
-  next_way
-  pick it thing
-  pick (real hit.t, p, n) tt
-  meet (reaches, strikes)
-  let dice = known.args.dice.now
-  let rest = later dice 3 known.index.ensures.value
-  let toss = tossed known.die.ensures.value known.fraction.ensures.value
-  let (mirror, matte) = rw (← rolled dice 2 known.element-dice.is) at toss
-  let Bounced = Shines (7 Nat.* known.args.bounces Nat.- 3) known.if-die-fraction.light
-  (light, bounced) ← showing Bounced (elim known.if-die-fraction.branch [
-    | inl way ↦ rw way.light-is do
-      this_way
-      meet (mirror way.if-die-fraction.is)
-      let toward = way.mirrored.ensures.value r.toward n tracks.toward lands.1
-      (ray, onward) ← way.aim-mirror.ensures.value p _ lands.0 toward
-      weaken (rw rest at (way.radiance-light.ensures.value s ray sun onward))
-          λ light near. Shines-more _ light near omega
-    | inr way ↦
-        rw (way.light-is, rolled dice 0 way.element-dice-2.is, rolled dice 1 way.element-dice-3.is)
-          do
-            next_way
-            meet (matte way.if-die-fraction.is)
-            (_, direct) ← way.sunlight.ensures.value s p n sun lands
-            (_, indirect) ← do
-              (ray, onward) ←
-                  way.aim-matte.ensures.value p _ lands.0
-                    (check_all (search steps) (linear tt (reify atom)))
-              rw rest at (way.radiance.ensures.value s ray sun onward)
-            done (Shines-sum _ _ direct indirect way.add-light.ensures.value omega)
-  ])
-  let tinted =
-      Shines-tinted it.color known.color-3.ensures.value bounced known.mul.ensures.value omega
-  done (
-      Shines-sum 0 _ (Shines-color it.glow known.color-2.ensures.value) tinted
-        known.add-2.ensures.value omega)
+  pub numbers-develop-returns {𝓁} : needs.numbers-develop-returns-goal {𝓁}
+  numbers-develop-returns known light (near, sign) =
+      let (tone, is, range) = tone_of light sign in
+      let level : Near (whole 256) (bit 8) known.add-2.result (whole 255 * tone + 𝟙 / 2) =
+        check (search (steps, quotient light (light + 𝟙 / 32) 𝟙 (bit 17)) depth 8)
+          (linear (sign & range & of_≡ is) (reify atom)) in
+      let byte = as_byte known.add-2.result level.0 (linear (level.1 & range) (reify atom)) in
+      rw known.cast.ensures.value (develops is (linear (byte & level.1) (reify atom)))

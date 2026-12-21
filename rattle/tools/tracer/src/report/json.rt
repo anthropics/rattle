@@ -1,118 +1,113 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes the Trace Event Format, which many viewers read.
+//! The tables of totals.
 
 #![dialect(Rust)]
 
-use super::{chain, labeled, phase_name, title};
-use crate::replay::{Run, Sample, Stretch};
+use super::{largest, letter, milliseconds, phase_name, ratio};
+use crate::replay::{Run, SHARE_PARTS};
 
-/// The row of the longest chain, above the threads'.
-const CHAIN: usize = 0;
-
-pub fn json(run: &Run) -> String {
-    let mut text = String::from("{\"traceEvents\":[");
-    name_row(&mut text, CHAIN, "longest chain");
-    for stretch in joined(chain::stretches(run)) {
-        add_zone(&mut text, run, CHAIN, &title(run, stretch.context), stretch);
-    }
-
-    for index in 0..run.threads.len() {
-        name_row(&mut text, index + 1, "thread");
-        for zone in &run.threads[index].zones {
-            let name = labeled(run, run.names.text(zone.name), zone.stretch.context.label);
-            add_zone(&mut text, run, index + 1, &name, zone.stretch);
-        }
-    }
-
-    add_counter(&mut text, "busy threads", &run.busy);
-    add_counter(&mut text, "live bytes", &run.live);
-    for name in 0..run.sums.len() {
-        add_counter(&mut text, run.names.text(name), &run.sums[name]);
-    }
-
-    // The last event has a comma after it.
-    text.pop();
-    text.push_str("\n]}\n");
-    text
-}
-
-/// Joins neighbors that differ only in their state.
-fn joined(stretches: Vec<Stretch>) -> Vec<Stretch> {
-    let mut joined: Vec<Stretch> = Vec::new();
-    for stretch in stretches {
-        let count = joined.len();
-        if count > 0
-            && joined[count - 1].context == stretch.context
-            && joined[count - 1].end == stretch.start
-        {
-            joined[count - 1].end = stretch.end;
-        } else {
-            joined.push(stretch);
-        }
-    }
-    joined
-}
-
-fn name_row(text: &mut String, row: usize, name: &str) {
-    add_event(
+pub fn phases(text: &mut String, run: &Run, shares: &[u64], rows: usize) {
+    let phases = largest(shares, rows);
+    heading(
         text,
-        'M',
-        row,
-        "thread_name",
-        &format!("\"args\":{{\"name\":{}}}", quoted(name)),
+        "Phases, in ms",
+        "wall threads alone busy cpu kernel locks faults",
     );
-}
-
-fn add_zone(text: &mut String, run: &Run, row: usize, name: &str, stretch: Stretch) {
-    let (start, length) = (
-        microseconds(stretch.start),
-        microseconds(stretch.end - stretch.start),
-    );
-    let phase = quoted(phase_name(run, stretch.context.phase));
-    add_event(
-        text,
-        'X',
-        row,
-        name,
-        &format!("\"ts\":{start},\"dur\":{length},\"cat\":{phase}"),
-    );
-}
-
-fn add_counter(text: &mut String, name: &str, samples: &[Sample]) {
-    for sample in samples {
-        let (time, value) = (microseconds(sample.time), sample.value);
-        add_event(
+    for rank in 0..phases.len() {
+        let it = run.totals[phases[rank]];
+        let wall = it.share / SHARE_PARTS;
+        cell(text, &milliseconds(wall));
+        cell(text, &ratio(it.busy, wall));
+        for time in [it.alone, it.busy, it.processor, it.kernel, it.locked] {
+            cell(text, &milliseconds(time));
+        }
+        cell(text, &it.faults.to_string());
+        end_row(
             text,
-            'C',
-            CHAIN,
-            name,
-            &format!("\"ts\":{time},\"args\":{{\"value\":{value}}}"),
+            &format!("{}: {}", letter(rank), phase_name(run, phases[rank])),
         );
     }
+    count_rest(text, shares, rows);
 }
 
-fn add_event(text: &mut String, kind: char, row: usize, name: &str, rest: &str) {
-    let name = quoted(name);
-    text.push_str(
-        &format!("\n{{\"ph\":\"{kind}\",\"pid\":1,\"tid\":{row},\"name\":{name},{rest}}},"),
-    );
-}
-
-fn microseconds(nanoseconds: u64) -> String {
-    format!("{}.{:03}", nanoseconds / 1000, nanoseconds % 1000)
-}
-
-fn quoted(text: &str) -> String {
-    let mut quoted = String::from("\"");
-    for it in text.chars() {
-        if it < ' ' || it == '"' || it == '\\' {
-            quoted.push_str(&format!("\\u{:04x}", it as u32));
-        } else {
-            quoted.push(it);
+pub fn zones(text: &mut String, run: &Run, rows: usize) {
+    let own: Vec<u64> = run.totals.iter().map(|it| it.own).collect();
+    heading(text, "Zones, in ms", "own total longest calls");
+    for name in largest(&own, rows) {
+        let it = run.totals[name];
+        for time in [it.own, it.total, it.longest] {
+            cell(text, &milliseconds(time));
         }
+        cell(text, &it.calls.to_string());
+        end_row(text, run.names.text(name));
     }
-    quoted.push('"');
-    quoted
+    count_rest(text, &own, rows);
+}
+
+pub fn counters(text: &mut String, run: &Run, rows: usize) {
+    let counted: Vec<u64> = run.totals.iter().map(|it| it.counted).collect();
+    let names = largest(&counted, rows);
+    if !names.is_empty() {
+        heading(text, "Counters", "calls sum");
+    }
+    for name in names {
+        cell(text, &counted[name].to_string());
+        cell(text, &run.totals[name].sum.to_string());
+        end_row(text, run.names.text(name));
+    }
+    count_rest(text, &counted, rows);
+}
+
+pub fn heap(text: &mut String, run: &Run, rows: usize) {
+    let traffic: Vec<u64> = run
+        .totals
+        .iter()
+        .map(|it| it.allocated + it.freed)
+        .collect();
+    let phases = largest(&traffic, rows);
+    if !phases.is_empty() {
+        heading(
+            text,
+            "The heap by phase, in KiB, without inlined calls",
+            "blocks taken freed live",
+        );
+    }
+    for phase in phases {
+        let it = run.totals[phase];
+        for number in [
+            it.allocations,
+            it.allocated / 1024,
+            it.freed / 1024,
+            it.most_live as u64 / 1024,
+        ] {
+            cell(text, &number.to_string());
+        }
+        end_row(text, phase_name(run, phase));
+    }
+    count_rest(text, &traffic, rows);
+}
+
+fn count_rest(text: &mut String, amounts: &[u64], rows: usize) {
+    let count = amounts.iter().filter(|it| **it > 0).count();
+    if count > rows {
+        end_row(text, &format!("({} more)", count - rows));
+    }
+}
+
+pub fn heading(text: &mut String, title: &str, columns: &str) {
+    text.push_str(&format!("\n{title}\n"));
+    for column in columns.split(' ') {
+        cell(text, column);
+    }
+    text.push('\n');
+}
+
+pub fn cell(text: &mut String, contents: &str) {
+    text.push_str(&format!(" {contents:>9}"));
+}
+
+pub fn end_row(text: &mut String, name: &str) {
+    text.push_str(&format!("  {name}\n"));
 }

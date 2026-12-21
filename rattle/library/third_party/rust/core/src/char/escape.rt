@@ -1,157 +1,134 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Spelling a character as it would be in a literal.
+//! UTF-16, in which a character past U+FFFF is a high surrogate and then a low one.
 
-pub mod ascii;
-
-use super::is_escaped;
-use crate::iter::FusedIterator;
 use crate::marker::Model;
-use crate::str::Bytes;
-use crate::third_party::unicode::marks;
 
-pub type EscapeDebug = Escape;
-pub type EscapeDefault = Escape;
-pub type EscapeUnicode = Escape;
+const HIGH: u16 = 0xd800;
+const LOW: u16 = 0xdc00;
 
 impl char {
-    /// It keeps a printable character as it is.
-    pub fn escape_debug(self) -> Escape
-        ensures { specs.escape.IsDebug self result }
+    #[inline]
+    pub const fn len_utf16(self) -> usize
+        ensures { result ≡ cond (ltb self 0x1_0000) 1 2 }
     {
-        match self {
-            '\0' => Escape::after("\\", '0'),
-            _ if self.is_ascii() || is_escaped(self) => self.escape_default(),
-            _ => Escape::after("", self),
-        }
+        if (self as u32) < 0x1_0000 { 1 } else { 2 }
     }
 
-    /// The same for a character that follows another, which a combining mark can join.
-    pub(crate) fn escape_debug_inside(self) -> Escape
-        ensures { specs.escape.IsDebug self result }
+    /// It panics if the buffer is too short.
+    pub fn encode_utf16(self, buffer: &mut [u16]) -> &mut [u16]
+        ensures written { result.old ≡ specs.utf16.encode self }
+        ensures rest { buffer.new ≡ result.new ++ drop (length result.old) buffer.old }
+        panics_only_if { length buffer.old < length (specs.utf16.encode self) }
     {
-        match self {
-            _ if self.is_ascii() => self.escape_debug(),
-            _ if is_escaped(self) && !marks::is_mark(self) => self.escape_unicode(),
-            _ => Escape::after("", self),
+        let written = buffer.get_mut(..self.len_utf16()).unwrap();
+        match self.units() {
+            (high, Some(low)) => written.copy_from_slice(&[high, low]),
+            (only, None) => written.copy_from_slice(&[only]),
         }
+        written
     }
 
-    /// It gives only ASCII.
-    pub fn escape_default(self) -> Escape
-        ensures { result ≡ specs.escape.default self }
+    pub fn decode_utf16<I: IntoIterator<Item = u16>>(units: I) -> DecodeUtf16<I::IntoIter>
+        ensures { (result.unread ≡ None) × I-IntoIterator.into_iter_gives units result.source }
     {
-        match self {
-            '\t' => Escape::after("\\", 't'),
-            '\n' => Escape::after("\\", 'n'),
-            '\r' => Escape::after("\\", 'r'),
-            '\\' | '\'' | '"' => Escape::after("\\", self),
-            ' '..='~' => Escape::after("", self),
-            _ => self.escape_unicode(),
-        }
+        decode_utf16(units)
     }
 
-    pub fn escape_unicode(self) -> Escape
-        ensures { result ≡ specs.escape.unicode self }
+    pub(crate) fn units(self) -> (u16, Option<u16>)
+        ensures { result.0 ∷ specs.iter.listed result.1 ≡ specs.utf16.encode self }
     {
         let code = self as u32;
-        let digits = match code {
-            0..=0xf => 1,
-            0x10..=0xff => 2,
-            0x100..=0xfff => 3,
-            0x1000..=0xffff => 4,
-            0x1_0000..=0xf_ffff => 5,
-            _ => 6,
-        };
-        Escape { prefix: "\\u{".bytes(), code, digits, last: Some('}') }
-    }
-}
-
-/// It gives the prefix, then some of the code's lowest digits in hexadecimal, and then the last character.
-#[derive(Clone, Drop)]
-pub struct Escape {
-    prefix: Bytes<'static>,
-    code: u32,
-    digits: u8,
-    last: Option<char>,
-    ghost is_short: { length prefix ≤ 3 × digits ≤ 6 },
-}
-
-/// A contract sees the characters that are left.
-impl Model for Escape {
-    ghost Value = { List ℕ };
-    ghost Escape = {
-        λ prefix code digits last. prefix ++ (specs.escape.hex_digits code digits ++ specs.iter.listed last)
-    };
-}
-
-impl Escape {
-    pub(crate) fn empty() -> Escape
-        ensures { result ≡ [] }
-    {
-        Escape { prefix: "".bytes(), code: 0, digits: 0, last: None }
-    }
-
-    pub(crate) fn of_byte(byte: u8) -> Escape
-        ensures { result ≡ specs.escape.of_byte byte }
-    {
-        match byte {
-            b'\t' | b'\n' | b'\r' | b' '..=b'~' => (byte as char).escape_default(),
-            _ => Escape { prefix: "\\x".bytes(), code: byte as u32, digits: 2, last: None },
+        if code < 0x1_0000 {
+            return (code as u16, None);
         }
-    }
-
-    fn remaining(&self) -> usize
-        ensures { result ≡ length self.now }
-    {
-        self.prefix.len() + self.digits as usize + self.last.is_some() as usize
-    }
-
-    fn after(prefix: &'static str, last: char) -> Escape
-        requires { length prefix.now ≤ 3 }
-        ensures { result ≡ prefix.now ++ [ last ] }
-    {
-        Escape { prefix: prefix.bytes(), code: 0, digits: 0, last: Some(last) }
+        let offset = code - 0x1_0000;
+        (HIGH + (offset / 0x400) as u16, Some(LOW + (offset % 0x400) as u16))
     }
 }
 
-impl Iterator for Escape {
-    type Item = char;
-
-    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
-    ghost remaining = { specs.remaining.from_first λ it. it };
-
-    fn next(&mut self) -> Option<char> {
-        if let Some(first) = self.prefix.next() {
-            return Some(first as char);
-        }
-        if self.digits == 0 {
-            return self.last.take();
-        }
-
-        self.digits -= 1;
-        Some(lowest_digit(self.code >> (self.digits as u32 * 4)))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.remaining();
-        (len, Some(len))
-    }
-}
-
-impl FusedIterator for Escape {}
-
-impl ExactSizeIterator for Escape {
-    ghost len_gives = { λ it len. len ≡ length it };
-
-    fn len(&self) -> usize {
-        self.remaining()
-    }
-}
-
-fn lowest_digit(code: u32) -> char
-    ensures { result ≡ specs.char.digit_char (code % 16) }
+pub fn decode_utf16<I: IntoIterator<Item = u16>>(units: I) -> DecodeUtf16<I::IntoIter>
+    ensures { (result.unread ≡ None) × I-IntoIterator.into_iter_gives units result.source }
 {
-    let digit = (code % 16) as u8;
-    (if digit < 10 { b'0' + digit } else { b'a' + digit - 10 }) as char
+    DecodeUtf16 { unread: None, units: units.into_iter() }
+}
+
+#[derive(Clone, Drop)]
+pub struct DecodeUtf16<I> {
+    /// What followed a high surrogate, if it wasn't a low one.
+    pub(crate) unread: Option<u16>,
+    pub(crate) units: I,
+}
+
+impl<I> Model for DecodeUtf16<I> {
+    ghost Value = { specs.utf16.Decoding I };
+    ghost DecodeUtf16 = { λ unread units. record { unread = unread; source = units } };
+}
+
+impl<I: Iterator<Item = u16>> Iterator for DecodeUtf16<I> {
+    type Item = Result<char, DecodeUtf16Error>;
+
+    ghost next_gives = { specs.utf16.Decodes I-Iterator.next_gives };
+
+    fn next(&mut self) -> Option<Result<char, DecodeUtf16Error>> {
+        let first = self.next_unit()?;
+        let unpaired = DecodeUtf16Error { code: first };
+        if !is_high(first) {
+            return Some(char::from_u32(first as u32).ok_or(unpaired));
+        }
+
+        let Some(second) = self.units.next() else {
+            return Some(Err(unpaired));
+        };
+        if !is_low(second) {
+            self.unread = Some(second);
+            return Some(Err(unpaired));
+        }
+        let code = 0x1_0000 + (first - HIGH) as u32 * 0x400 + (second - LOW) as u32;
+        Some(Ok(unsafe { char::from_u32_unchecked(code) }))
+    }
+}
+
+impl<I: Iterator<Item = u16>> DecodeUtf16<I> {
+    fn next_unit(&mut self) -> Option<u16>
+        ensures next { specs.utf16.IsNext I-Iterator.next_gives self.old result self.new.source }
+        ensures read { self.new.unread ≡ None }
+    {
+        match self.unread.take() {
+            Some(unit) => Some(unit),
+            None => self.units.next(),
+        }
+    }
+}
+
+#[inline]
+fn is_high(unit: u16) -> bool
+    ensures { result ≡ specs.utf16.is_high unit }
+{
+    unit / 0x400 == HIGH / 0x400
+}
+
+#[inline]
+fn is_low(unit: u16) -> bool
+    ensures { result ≡ specs.utf16.is_low unit }
+{
+    unit / 0x400 == LOW / 0x400
+}
+
+#[derive(Clone, Drop, PartialEq, Eq)]
+pub struct DecodeUtf16Error {
+    code: u16,
+}
+
+impl Model for DecodeUtf16Error {
+    ghost Value = { ℕ };
+    ghost DecodeUtf16Error = { λ code. code };
+}
+
+impl DecodeUtf16Error {
+    pub fn unpaired_surrogate(&self) -> u16
+        ensures { result ≡ self.now }
+    {
+        self.code
+    }
 }

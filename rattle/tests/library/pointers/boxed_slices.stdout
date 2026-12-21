@@ -1,10 +1,13 @@
-16 16
-dropped 2
-[Loud(1), Loud(3)] false true
-2
-dropped 1
-dropped 3
-5 0
-true false héllo
-dropped 1
-dropped 2
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "copy_on_write",
+    srcs = ["main.rt"],
+    output = "main.stdout",
+    root = "main.rt",
+    deps = ["//library/std"],
+)

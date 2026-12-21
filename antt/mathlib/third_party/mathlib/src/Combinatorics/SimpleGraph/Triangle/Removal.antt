@@ -1,494 +1,1044 @@
--- Copyright (c) 2022 Yaël Dillies, Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2023 Yaël Dillies, Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yaël Dillies, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Triangle removal lemma
+-- # Construct a tripartite graph from its triangles
 --
--- In this file, we prove the triangle removal lemma.
+-- This file contains the construction of a simple graph on `α ⊎ β ⊎ γ` from a list of triangles
+-- `(a, b, c)` (with `a` in the first component, `b` in the second, `c` in the third).
 --
--- ## References
+-- We call
+-- * `t : Finset (α × β × γ)` the set of *triangle indices* (its elements are not triangles within
+--   the graph but instead index them).
+-- * *explicit* a triangle of the constructed graph coming from a triangle index.
+-- * *accidental* a triangle of the constructed graph not coming from a triangle index.
 --
--- [Yaël Dillies, Bhavik Mehta, *Formalising Szemerédi’s Regularity Lemma in Lean*][srl_itp]
+-- The two important properties of this construction are:
+-- * `SimpleGraph.TripartiteFromTriangles.ExplicitDisjoint`: Whether the explicit triangles are
+--   edge-disjoint.
+-- * `SimpleGraph.TripartiteFromTriangles.NoAccidental`: Whether all triangles are explicit.
+--
+-- This construction shows up unrelatedly twice in the theory of Roth numbers:
+-- * The lower bound of the Ruzsa-Szemerédi problem: From a set `s` in a finite abelian group `G` of
+--   odd order, we construct a tripartite graph on `G ⊎ G ⊎ G`. The triangle indices are
+--   `(x, x + a, x + # 2 * a)` for `x` any element and `a ∈ s`. The explicit triangles are always
+--   edge-disjoint and there is no accidental triangle if `s` is 3AP-free.
+-- * The proof of the corners theorem from the triangle removal lemma: For a set `s` in a finite
+--   abelian group `G`, we construct a tripartite graph on `G ⊎ G ⊎ G`, whose vertices correspond to
+--   the horizontal, vertical and diagonal lines in `G × G`. The explicit triangles are `(h, v, d)`
+--   where `h`, `v`, `d` are horizontal, vertical, diagonal lines that intersect in an element of
+--   `s`. The explicit triangles are always edge-disjoint and there is no accidental triangle if `s`
+--   is corner-free.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Encode use the
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real.Cut use Real-coded
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_monoid, Real-add_comm_semigroup, Real-add_left_cancel_semigroup, Real-comm_ring,
-    Real-div_inv_monoid, Real-field, Real-has_inv, Real-has_le, Real-has_lt, Real-has_min,
-    Real-has_mul, Real-has_nat_cast, Real-has_one, Real-has_sub, Real-is_ordered_add_monoid,
-    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-linear_order, Real-monoid,
-    Real-partial_order, Real-preorder, Real-ring, Real-semigroup, Real-semilattice_inf, ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Combinatorics.SimpleGraph.Basic use
-    SimpleGraph, SimpleGraph-Adj, SimpleGraph-fintype_edge_set, SimpleGraph-has_le
-use mathlib.Combinatorics.SimpleGraph.Regularity.Bound.SzemerediRegularity
-from mathlib.Combinatorics.SimpleGraph.Regularity.Lemma use szemeredi_regularity
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union, Finset-lattice
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Finset.Sym use Sym2-fintype
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Fintype.Prod use Prod-fintype
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
-use mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint
-use mathlib.Logic.Pairwise.Set
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.Partition.Finpartition use Finpartition
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
+from mathlib.Combinatorics.SimpleGraph.Clique use
+    SimpleGraph-IsNClique-encodes, SimpleGraph-IsNClique-mere
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Std
+use mathlib.Core.Prelude.Decidable
+from mathlib.Data.Fintype.Sum use Sum-fintype
+use mathlib.Data.Prod.Basic.Prod
+use mathlib.Data.Sum.Basic.Sum3
+from mathlib.Instances.Parts.Data use basics, decidables, fields, finsets, lattices, sets
+use mathlib.Logic.Embedding.Basic.Embedding
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddGroupWithOne-to_add_monoid_with_one,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftMono-to_add_left_reflect_lt,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommGroupWithZero-to_division_comm_monoid,
-    CommRing-to_non_unital_comm_ring, DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_rat_cast, DivisionSemiring-to_group_with_zero, Field-to_division_ring,
-    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero, InvOneClass-to_inv,
-    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class,
-    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Monoid-to_npow, MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, NPow-to_pow, Nat-add_comm_monoid,
-    Nat-add_monoid_with_one, Nat-char_zero, Nat-has_add, Nat-has_div, Nat-has_le, Nat-has_lt,
-    Nat-has_mul, Nat-is_ordered_add_monoid, Nat-monoid, Nat-mul_one_class, Nat-ne_zero_succ,
-    Nat-non_assoc_semiring, Nat-semigroup, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring, Ring-to_add_group_with_one,
-    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
-    Semigroup-to_mul, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, add-le-add,
-    add-lt-add_left, add_right_reflect_le_of_add_left_reflect_le, div-le-div₀, div-le_iff₀',
-    div-pos, div_nonpos_of_nonneg_of_nonpos, inv-mul_cancel_right₀, inv-pos_of_pos, inv-zero,
-    is_right_cancel_add_of_add_right_reflect_le, lt_of_mul-lt-mul_left, mul-inv, mul-inv_rev,
-    mul-le-mul, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one, mul-pos, mul-sub,
-    mul-zero, mul_assoc, mul_nonneg, mul_nonpos_of_nonpos_of_nonneg, mul_zero_class_of_semiring,
-    pow-le-pow_left₀, pow-pos, pow_nonneg, two-mul, zero-div, zero-pow, ℕ↑, #◌, ⌈◌⌉₊
+    DivisionRing-to_ring, Field, IsStrictOrderedRing, Nat-add_semigroup, Nat-has_add, Nat-monoid,
+    Semifield-to_comm_semiring, add_assoc, ℕ↑
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, Nonempty, U-coded, ap, dec, enc, logic, min, obtain, or_elim,
-    or_inl, subst, suppose_not, sym, ×_encodes, Π_encodes, Σ_coded, ℕ, ℚ_coded, →_encodes, ↔-false,
-    ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, ⊥_encodes, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌,
-    ◌⁻¹, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₁, ◌⬝◌
+    Coded, El, Enc, Existsᵖ, Mere, ap, by_prf, dec, enc, eq-false, eqv, fun_ext, iff_by, in_and,
+    in_ex, in_refl, in_true, insert, logicᵖ, obtain, obtain₃, or_elim, or_inl, or_inr, out_eq, prf,
+    propext, props, recode, refl, subst, sym, unbox, via, witness₃, Ω, ℕ, ∃, ∃ᵖ, ∃₃, ∥∥₁_map,
+    ∥∥₁_prop, ⊤ᵖ, ◌*◌, ◌+◌, ◌^ₙ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⊎◌, ⟦◌⟧, ⟪◌⟫, ｛◌｝
 from mathlib.Prelude.Basic use
-    And-decidable, DecidableEq, DecidableRel, Disjoint, DistribLattice-to_lattice, Finset,
-    Finset-coded, Finset-order_bot, Finset-set_like, Fintype, Lattice-to_semilattice_inf,
-    Le-le-refl, LinearOrder-to_min, LinearOrder-to_partial_order, Nat-at_least_two_hadd,
-    Nat-has_mod, Nat-linear_order, Nat-preorder, Not-decidable, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, Prod-decidable_eq, SemilatticeInf-to_partial_order,
-    SetLike-has_membership, distrib_lattice_of_linear_order, inf_of_le_right, le-or-gt, le_of_lt,
-    le_of_not-gt, le_refl, le_total, le_trans, lt-min, lt_of_le_of_lt, lt_of_lt_of_le, min-le_iff,
-    min-le_left, ne_of_gt, not-le_of_gt, ♯◌
+    Decidable, DecidableEq, DecidablePred, DecidableRel, Embedding-fun_like-coe, Finset,
+    Finset-decidable_eq, Finset-decidable_exists_and_finset_coe, Finset-has_singleton, Fintype,
+    Injective, LinearOrder, SemilatticeInf-to_partial_order, Set, SurjOn, SurjOnᵖ,
+    decidable_of_iff', forall_eq-or_impᵖ, forall_eqᵖ, ◌''◌, ◌↪◌, ♯◌, （◌，◌）, ｛◌，◌，◌，◌，◌，◌｝ᶠ,
+    ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use mul, one, zero
-
-mod Finpartition where
-  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.Finpartition use
-      IsUniform, non_uniforms, sparse_pairs
-  pub from mathlib.Order.Partition.Equipartition.Finpartition use IsEquipartition
-  pub from mathlib.Order.Partition.Finpartition.Finpartition use card-parts-le-card, disjoint
-
-  pub mod IsEquipartition where
-    pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.Finpartition.IsEquipartition use
-        card-bi_union-off_diag-le, card-interedges-sparse_pairs-le, sum-non_uniforms-lt
-    pub from mathlib.Order.Partition.Equipartition.Finpartition.IsEquipartition use
-        average-le-card_part
+from std.HLevel use ⊥_prop
+use std.Logic.Iff
 
 mod Finset where
-  pub from mathlib.Data.Finset.Basic.Finset use filter-and-not
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
-  pub from mathlib.Data.Finset.Card.Finset use card-le-card, card-union-le
-  pub from mathlib.Data.Finset.CastCard.Finset use cast-card-sdiff
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Disjoint.Finset use not-Disjoint_iff
-  pub from mathlib.Data.Finset.Filter.Finset use filter, monotone_filter_right
-  pub from mathlib.Data.Finset.Prod.Finset use off_diag
-  pub from mathlib.Data.Finset.Union.Finset use bi_union
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-  pub from mathlib.Data.Fintype.Prod.Finset use univ-product-univ
+  pub from mathlib.Data.Finset.Card.Finset use card-map
+  pub from mathlib.Data.Finset.Defs.Finset use
+      coe-Injective, decidable_exists_and_finset_coe, mem-coe, subset_iffᵖ
+  pub from mathlib.Data.Finset.Image.Finset use
+      coe-image, coe-map, image, map, map-eq-image, mem-map
+  pub from mathlib.Data.Finset.Insert.Finset use
+      insert_comm, mem-insert, mem-insert_of_mem, mem-insert_self, mem-insertᵖ, mem-singleton,
+      mem-singleton_self, mem-singletonᵖ, pair_comm
+  pub from mathlib.Data.Finset.Preimage.Finset use map-subset_iff_subset-preimage, mem-preimageᵖ
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Card.Finset.Nonempty use card-pos
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use antisymm_iffᵖ
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use mul-le-mul_left
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mod-add-div
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le-div_iff, one-le_iff_ne-zero
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use ceil-eq-zero, le-ceil
-  pub from mathlib.Core.Prelude.Nat use mod-lt
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-pos', cast_nonneg', mono_cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg, of_nat_nonneg
-  unfoldable pub from mathlib.Base.Nat.Nat use pred, shift_left, shift_right, sub
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub from mathlib.Data.Fintype.Sum.Fintype use card-sum
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Data.Set.Function.Injective use inj_on
 
-mod Positivity where
-  pub from mathlib.Algebra.Order.Field.Basic.Positivity use div_nonneg_of_nonneg_of_pos
-  pub from mathlib.Algebra.Order.Floor.Ring.Positivity use Nat-ceil-pos
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
+  pub from mathlib.Base.Prop.Prf use rec
+  pub from mathlib.Base.Mere.Prf use «open»
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingletonᵖ
+  pub from mathlib.Logic.Pairwise.Set use Pairwise
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
+
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use fold
 
 pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use fintype_edge_set, le_iff_Adj
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use Adj-symm
   pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use
-      CliqueFree, clique_finset, is3_clique_iff, mem-clique_finset_iff
-  pub from mathlib.Combinatorics.SimpleGraph.DegreeSum.SimpleGraph use two-mul-card-edge_finset
-  pub from mathlib.Combinatorics.SimpleGraph.Density.SimpleGraph use edge_density, interedges
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use edge_finset
-  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.SimpleGraph use
-      IsUniform, regularity_reduced-decidable_rel_adj, regularity_reduced-le, unreduced_edges-subset
-  pub from mathlib.Combinatorics.SimpleGraph.Triangle.Basic.SimpleGraph use FarFromTriangleFree
-  pub from mathlib.Combinatorics.SimpleGraph.Triangle.Counting.SimpleGraph use triangle_counting
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.SimpleGraph use
-      regularity_reduced
+      IsNClique, clique_finset, coe-clique_finset, is3_clique-triple_iff, is3_clique_iff,
+      mem-clique_finset_iffᵖ
+  pub from mathlib.Combinatorics.SimpleGraph.Triangle.Basic.SimpleGraph use
+      FarFromTriangleFree, LocallyLinear
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use clique_set
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Triangle.Basic.SimpleGraph use
+      EdgeDisjointTrianglesᵖ
 
   pub mod FarFromTriangleFree where
     pub from mathlib.Combinatorics.SimpleGraph.Triangle.Basic.SimpleGraph.FarFromTriangleFree use
-        clique_finset-Nonempty, clique_finset-Nonempty', iff, lt-one
+        of_disjoint_triangles
+
+  pub mod LocallyLinear where
+    pub from mathlib.Combinatorics.SimpleGraph.Triangle.Basic.SimpleGraph.LocallyLinear use fold
+
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use decidable_eq, inl-at, inr-at
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use
+      inl-inj_iff, inl-inj_iffᵖ, inl-ne-inr, inr-inj_iff, inr-inj_iffᵖ
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
 pub mod SimpleGraph where
-  -- An explicit form for the constant in the triangle removal lemma.
-  --
-  -- Note that this depends on `SzemerediRegularity.bound`, which is a tower-type exponential. This
-  -- means `triangle_removal_bound` is in practice absolutely tiny.
-  --
-  -- This definition is meant to be used for small values of `ε`, and in particular is junk for
-  -- values of `ε` greater than or equal to `𝟙`. The junk value is chosen to be positive, so that
-  -- `𝟘 < ε → 𝟘 < triangle_removal_bound ε` regardless of whether `ε < 𝟙` or not.
-  unfoldable pub triangle_removal_bound : (ε : ℝ) → ℝ
-  triangle_removal_bound ε = min ((# 2 * ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3) ⁻¹) (
-      (𝟙 - min 𝟙 ε / # 4)
-      * (ε / (# 16 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))) ^ₙ 3)
+  pub mod TripartiteFromTriangles where
+    pub mod Rel where
+      pub data Relᴰ {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} (t : Finset (α × (β × γ)))
+          : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Type (ℓ ⊔ κ ⊔ μ) where
+        in₀₁ᴰ : (a : α) (b : β) (c : γ) → （ a ， （ b ， c ） ） ∈ t → Relᴰ t (Sum3.in₀ a) (Sum3.in₁ b)
+        in₁₀ᴰ : (a : α) (b : β) (c : γ) → （ a ， （ b ， c ） ） ∈ t → Relᴰ t (Sum3.in₁ b) (Sum3.in₀ a)
+        in₀₂ᴰ : (a : α) (b : β) (c : γ) → （ a ， （ b ， c ） ） ∈ t → Relᴰ t (Sum3.in₀ a) (Sum3.in₂ c)
+        in₂₀ᴰ : (a : α) (b : β) (c : γ) → （ a ， （ b ， c ） ） ∈ t → Relᴰ t (Sum3.in₂ c) (Sum3.in₀ a)
+        in₁₂ᴰ : (a : α) (b : β) (c : γ) → （ a ， （ b ， c ） ） ∈ t → Relᴰ t (Sum3.in₁ b) (Sum3.in₂ c)
+        in₂₁ᴰ : (a : α) (b : β) (c : γ) → （ a ， （ b ， c ） ） ∈ t → Relᴰ t (Sum3.in₂ c) (Sum3.in₁ b)
 
-  pub triangle_removal_bound-pos : {ε : ℝ} (hε : 𝟘 < ε) → 𝟘 < triangle_removal_bound ε
-  unfolding triangle_removal_bound
-  triangle_removal_bound-pos {ε} hε =
-      let instance i = NeZero.char_zero_one {M = ℝ} in
-      let t : 𝟘 < 𝟙 - min 𝟙 ε / # 4 =
-        linarith (over_field ℝ ⨾ min-le_left 𝟙 ε) (reify terms) found tt in
-      lt-min
-        (inv-pos_of_pos (
-          mul-pos (by_numbers (over_field ℝ) (reify terms) tt) (
-            pow-pos
-              (Nat.cast-pos'.1 (Positivity.Nat-ceil-pos
-                  (div-pos (by_numbers (over_field ℝ) (reify terms) tt) hε)))
-              3)))
-        (mul-pos t (
-          pow-pos
-            (div-pos hε (
-              mul-pos (by_numbers (over_field ℝ) (reify terms) tt)
-                (Nat.cast-pos'.1 (SzemerediRegularity.bound-pos _ _))))
-            3))
+    pub from Rel use Relᴰ
 
-  pub triangle_removal_bound_nonpos : {ε : ℝ} (hε : ε ≤ 𝟘) → triangle_removal_bound ε ≤ 𝟘
-  unfolding Cut.zero triangle_removal_bound
-  triangle_removal_bound_nonpos hε = (min-le_iff {α = ℝ}).1 (
-      or_inl (
-        rw (Nat.ceil-eq-zero.1 (div_nonpos_of_nonneg_of_nonpos (Nat.of_nat_nonneg {α = ℝ} 4) hε)) (
-          simp (zero-pow {M₀ = ℝ} {n = 3} (simp (↔-false (OfNat.of_nat-ne-zero 3), logic) tt),
-              mul-zero {M₀ = ℝ} _, the (inv-zero {G₀ = ℝ}))
-            (Std.le_refl _))))
+    mod _ {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} (t : Finset (α × (β × γ))) where
+      unfoldable pub Relᵖ : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Ω
+      Relᵖ a b = ⟪ Relᴰ t a b ⟫
 
-  pub triangle_removal_bound-mul_cube_lt :
-      {ε : ℝ} (hε : 𝟘 < ε) → triangle_removal_bound ε * ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3 < 𝟙
-  unfolding triangle_removal_bound
-  triangle_removal_bound-mul_cube_lt {ε} hε =
-      let instance i = NeZero.char_zero_one {M = ℝ} in
-      let c : 𝟘 < ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3 =
-        pow-pos
-          (Nat.cast-pos'.1 (Positivity.Nat-ceil-pos
-              (div-pos (by_numbers (over_field ℝ) (reify terms) tt) hε)))
-          3 in
-      lt_of_le_of_lt
-        (mul-le-mul_of_nonneg_right
-          (min-le_left ((# 2 * ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3) ⁻¹) (
-            (𝟙 - min 𝟙 ε / # 4)
-            * (ε / (# 16 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))) ^ₙ 3))
-          (le_of_lt c))
-        (rw (mul-inv _, inv-mul_cancel_right₀ (ne_of_gt c) (ℕ↑ 2 ⁻¹))
-          (by_numbers (over_field ℝ) (reify terms) tt))
+      -- The underlying relation of the tripartite-from-triangles graph.
+      --
+      -- Two vertices are related iff there exists a triangle index containing them both.
+      abbrev pub Rel : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Type 0
+      Rel a b = El (Relᵖ a b)
 
-  pub triangle_removal_bound-le : {ε : ℝ} (hε₁ : ε ≤ 𝟙)
-      → triangle_removal_bound ε
-        ≤ (𝟙 - ε / # 4) * (ε / (# 16 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))) ^ₙ 3
-  unfolding triangle_removal_bound
-  triangle_removal_bound-le hε₁ =
-      simp
-        (mul-inv_rev {G = ℝ} _, inf_of_le_right hε₁, min-le_iff {α = ℝ} {a = _}, Std.le_refl, logic)
-        tt
+    pub mod Rel where
+      mod _ {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} {t : Finset (α × (β × γ))}
+          {a b : α ⊎ β ⊎ γ} where
+        pub close : Relᴰ t a b → Rel t a b
+        unfolding Relᵖ
+        close = prf
 
-  aux-Removal : {n k : ℕ} (hk : 0 < k) (hn : k ≤ n) → n < 2 * k * (n / k)
-  aux-Removal {n} {k} hk hn =
-      let a : 1 ≤ n / k = (Nat.one-le-div_iff hk).1 hn in
-      let b : k ≤ k * (n / k) = rw (mul-one k) at (Nat.mul-le-mul_left k a) in
-      let c : n % k < k = Nat.mod-lt n hk in
-      let d : n % k + k * (n / k) ≡ n = Nat.mod-add-div n k in
-      rw (mul_assoc 2 k (n / k), two-mul (k * (n / k))) (omega (nat_arith, b, c, d))
+        pub «open» {ν} :
+            {Goal : Type ν} ⦃mGoal : Mere Goal⦄ → Rel t a b → (Relᴰ t a b → Goal) → Goal
+        unfolding Relᵖ
+        «open» = Prf.open
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ where
-    card-bound :
-        {s : Finset α} {P : Finpartition (Finset.univ {α = α})} {ε : ℝ}
-        (hP₁ : Finpartition.IsEquipartition P)
-        (hP₃ : ♯ P.parts ≤ SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊) (hX : s ∈ P.parts)
-        → ℕ↑ {R = ℝ} (Fintype.card α)
-            / (# 2 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))
-          ≤ ℕ↑ (♯ s)
-    unfolding Cut.one Cut.zero Fintype.card Nat.Subtype.denumerable Nat.pred Nat.shift_left
-        Nat.shift_right Nat.sub
-    card-bound {s} {P} hP₁ hP₃ hX =
-        let instance i = NeZero.char_zero_one {M = ℝ} in
-        or_elim (IsEmpty.or-Nonempty α)
-          (λ h. simp (Fintype.card-eq-zero ⦃empα = h⦄, zero-div {G₀ = ℝ} _) (Nat.cast_nonneg _))
-          λ h.
-            let t = Finset.Nonempty.card-pos {s = P.parts} (Finset.Nonempty.fold (∣ (s, hX) ∣₁)) in
-            let w : 𝟘 {α = ℝ} < # 2 = by_numbers (over_field ℝ) (reify terms) tt in
-            let m = mul-pos w (Nat.cast-pos'.1 t) in
-            le_trans
-              (div-le-div₀ (Nat.cast_nonneg _) (le_refl _) m
-                (mul-le-mul_of_nonneg_left (Monotone.unfold Nat.mono_cast _ _ hP₃) (le_of_lt w)))
-              (le_trans
-                ((div-le_iff₀' m).1 (
-                  rw (Nat.cast-mul, Nat.cast-mul) at
-                    ((Nat.cast-le {α = ℝ}).1
-                      (le_of_lt (aux-Removal t (Finpartition.card-parts-le-card P))))))
-                ((Nat.cast-le {α = ℝ}).1
-                  (Finpartition.IsEquipartition.average-le-card_part hP₁ hX)))
+      mod _ {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} {t : Finset (α × (β × γ))} {a : α}
+          {b : β} {c : γ} where
+        pub in₀₁ : （ a ， （ b ， c ） ） ∈ t → Rel t (Sum3.in₀ a) (Sum3.in₁ b)
+        unfolding Relᵖ
+        in₀₁ h = prf (in₀₁ᴰ a b c h)
 
-    triangle_removal_aux :
-        {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄ {t : Finset α}
-        {P : Finpartition (Finset.univ {α = α})} {ε : ℝ} (hε : 𝟘 < ε) (hε₁ : ε ≤ 𝟙)
-        (hP₁ : Finpartition.IsEquipartition P)
-        (hP₃ : ♯ P.parts ≤ SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊)
-        (ht : t ∈ clique_finset
-            (regularity_reduced P G (ε / # 8) (ε / # 4))
-            ⦃dG = regularity_reduced-decidable_rel_adj P G⦄
-            3)
-        → triangle_removal_bound ε * ℕ↑ (Fintype.card α) ^ₙ 3 ≤ ℕ↑ (♯ (clique_finset G 3))
-    unfolding regularity_reduced
-    triangle_removal_aux {G} ⦃dG⦄ {P} {ε} hε hε₁ hP₁ hP₃ ht =
-        obtain (is3_clique_iff.0 ((mem-clique_finset_iff ⦃dG = _⦄).0 ht)) λ x h₁. obtain h₁ λ y h₂.
-          obtain h₂ λ z h₃. obtain (get x y h₃.0) λ X (hX, q).
-            obtain q λ Y (hY, (xX, (yY, (n, (u, d))))). obtain (get x z h₃.1.0) λ X' (hX', r).
-              obtain r λ Z (hZ, (xX', (zZ, (m, (v, c))))). obtain (get y z h₃.1.1.0) λ Y' (hY', s).
-                obtain s λ Z' (hZ', (yY', (zZ', (o, (w, f))))).
-                  let e₁ = eqp hX hX' xX xX' in
-                  let e₂ = eqp hY hY' yY yY' in
-                  let e₃ = eqp hZ hZ' zZ zZ' in
-                  le_trans
-                    (mul-le-mul_of_nonneg_right (triangle_removal_bound-le hε₁)
-                      (pow_nonneg (Nat.cast_nonneg' _) 3))
-                    (rw E (
-                      le_trans
-                        (M (card-bound hP₁ hP₃ hX) (card-bound hP₁ hP₃ hY) (card-bound hP₁ hP₃ hZ)
-                          ha
-                          (Positivity.div_nonneg_of_nonneg_of_pos (Nat.cast_nonneg' _) (
-                            mul-pos two (
-                              (Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1
-                                (SzemerediRegularity.bound-pos _ _)))))
-                        (triangle_counting G (rw th d) u (dis hX hY n) (rw (th, e₁) c) (rw e₁ v)
-                          (dis hX hZ λ p. m (sym e₁ ∙ p)) (rw (th, e₂, e₃) f) (rw (e₂, e₃) w)
-                          (dis hY hZ λ p. o (sym e₂ ∙ p ∙ e₃)))))
-      where
-        get : (a b : α)
-            → SimpleGraph-Adj (regularity_reduced P G (ε / # 8) (ε / # 4)) a b
-            → ∃ λ (X : Finset α).
-              X ∈ P.parts
-              × ∃ λ (Y : Finset α).
-                Y ∈ P.parts
-                × (a ∈ X
-                    × (b ∈ Y
-                        × (X ≢ Y
-                            × (IsUniform G (ε / # 8) X Y × ε / # 4 ≤ ℚ↑ (edge_density G X Y)))))
-        get a b h = dec (enc h ⬝₁)
+        pub in₁₀ : （ a ， （ b ， c ） ） ∈ t → Rel t (Sum3.in₁ b) (Sum3.in₀ a)
+        unfolding Relᵖ
+        in₁₀ h = prf (in₁₀ᴰ a b c h)
 
-        eqp : {A B : Finset α} {a : α} → A ∈ P.parts → B ∈ P.parts → a ∈ A → a ∈ B → A ≡ B
-        eqp hA hB aA aB =
-            PairwiseDisjoint.elim (Finpartition.disjoint P) (Finset.mem-coe.1 hA)
-              (Finset.mem-coe.1 hB) (Finset.not-Disjoint_iff.1 (∣ (_, (aA, aB)) ∣₁))
+        pub in₀₂ : （ a ， （ b ， c ） ） ∈ t → Rel t (Sum3.in₀ a) (Sum3.in₂ c)
+        unfolding Relᵖ
+        in₀₂ h = prf (in₀₂ᴰ a b c h)
 
-        dis : {A B : Finset α} → A ∈ P.parts → B ∈ P.parts → A ≢ B → Disjoint A B
-        dis {A} {B} hA hB n =
-            unfold PairwiseDisjointᵖ Set.Pairwiseᵖ in
-            Finpartition.disjoint P ⬝ A ⬝ Finset.mem-coe.1 hA ⬝ B ⬝ Finset.mem-coe.1 hB ⬝ enc n
+        pub in₂₀ : （ a ， （ b ， c ） ） ∈ t → Rel t (Sum3.in₂ c) (Sum3.in₀ a)
+        unfolding Relᵖ
+        in₂₀ h = prf (in₂₀ᴰ a b c h)
 
-        th : # 2 * (ε / # 8) ≡ ε / # 4
-        th = by_field (reify terms) tt
+        pub in₁₂ : （ a ， （ b ， c ） ） ∈ t → Rel t (Sum3.in₁ b) (Sum3.in₂ c)
+        unfolding Relᵖ
+        in₁₂ h = prf (in₁₂ᴰ a b c h)
 
-        E : {N B : ℝ}
-            → (𝟙 - ε / # 4) * (ε / (# 16 * B)) ^ₙ 3 * N ^ₙ 3
-              ≡ (𝟙 - # 2 * (ε / # 8))
-                * (ε / # 8) ^ₙ 3
-                * (N / (# 2 * B))
-                * (N / (# 2 * B))
-                * (N / (# 2 * B))
-        E = by_field (reify terms) tt
+        pub in₂₁ : （ a ， （ b ， c ） ） ∈ t → Rel t (Sum3.in₂ c) (Sum3.in₁ b)
+        unfolding Relᵖ
+        in₂₁ h = prf (in₂₁ᴰ a b c h)
 
-        two : 𝟘 {α = ℝ} < # 2
-        two = by_numbers (over_field ℝ) (reify terms) tt
+      pub rec {ℓ κ μ ν} :
+          {α : Type ℓ} {β : Type κ} {γ : Type μ} {t₁ : Finset (α × (β × γ))}
+          {motive : (a a' : α ⊎ β ⊎ γ) → Rel t₁ a a' → Type ν}
+          ⦃m_motive : (a a' : α ⊎ β ⊎ γ) (t : Rel t₁ a a') → Mere (motive a a' t)⦄
+          (in₀₁ : (a : α) (b : β) (c : γ) (a' : （ a ， （ b ， c ） ） ∈ t₁)
+            → motive (Sum3.in₀ a) (Sum3.in₁ b) (Rel.in₀₁ a'))
+          (in₁₀ : (a : α) (b : β) (c : γ) (a' : （ a ， （ b ， c ） ） ∈ t₁)
+            → motive (Sum3.in₁ b) (Sum3.in₀ a) (Rel.in₁₀ a'))
+          (in₀₂ : (a : α) (b : β) (c : γ) (a' : （ a ， （ b ， c ） ） ∈ t₁)
+            → motive (Sum3.in₀ a) (Sum3.in₂ c) (Rel.in₀₂ a'))
+          (in₂₀ : (a : α) (b : β) (c : γ) (a' : （ a ， （ b ， c ） ） ∈ t₁)
+            → motive (Sum3.in₂ c) (Sum3.in₀ a) (Rel.in₂₀ a'))
+          (in₁₂ : (a : α) (b : β) (c : γ) (a' : （ a ， （ b ， c ） ） ∈ t₁)
+            → motive (Sum3.in₁ b) (Sum3.in₂ c) (Rel.in₁₂ a'))
+          (in₂₁ : (a : α) (b : β) (c : γ) (a' : （ a ， （ b ， c ） ） ∈ t₁)
+            → motive (Sum3.in₂ c) (Sum3.in₁ b) (Rel.in₂₁ a'))
+          {a b : α ⊎ β ⊎ γ} (t₂ : Rel t₁ a b)
+          → motive a b t₂
+      unfolding Relᵖ
+      rec {t₁} {motive} in₀₁ in₁₀ in₀₂ in₂₀ in₁₂ in₂₁ {a} {b} t₂ = unbox (
+          Prf.ind
+            (λ (t₂ : Relᴰ t₁ a b). elim t₂ as (λ a a'' t. El ⟪ motive a a'' (prf t) ⟫) [
+              | in₀₁ᴰ a b c a'' ↦ prf (in₀₁ a b c a'')
+              | in₁₀ᴰ a b c a'' ↦ prf (in₁₀ a b c a'')
+              | in₀₂ᴰ a b c a'' ↦ prf (in₀₂ a b c a'')
+              | in₂₀ᴰ a b c a'' ↦ prf (in₂₀ a b c a'')
+              | in₁₂ᴰ a b c a'' ↦ prf (in₁₂ a b c a'')
+              | in₂₁ᴰ a b c a'' ↦ prf (in₂₁ a b c a'')
+            ])
+            t₂)
 
-        ha : 𝟘 ≤ (𝟙 - # 2 * (ε / # 8)) * (ε / # 8) ^ₙ 3
-        ha =
-            mul_nonneg (linarith (over_field ℝ ⨾ hε₁) (reify terms) found tt)
-              (pow_nonneg (linarith (over_field ℝ ⨾ hε) (reify terms) found tt) 3)
+      pub iff {ℓ κ μ} :
+          {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+          (t : Finset (α × (β × γ))) (a b : α ⊎ β ⊎ γ)
+          → Rel t a b
+            ↔ ∃₃ (λ (a' : α) (b' : β) (c : γ).
+              （ a' ， （ b' ， c ） ） ∈ t × (a ≡ Sum3.in₀ a' × b ≡ Sum3.in₁ b'))
+              ∨₁ ∃₃ (λ (a' : α) (b' : β) (c : γ).
+                （ a' ， （ b' ， c ） ） ∈ t × (a ≡ Sum3.in₁ b' × b ≡ Sum3.in₀ a'))
+              ∨₁ ∃₃ (λ (a' : α) (b' : β) (c : γ).
+                （ a' ， （ b' ， c ） ） ∈ t × (a ≡ Sum3.in₀ a' × b ≡ Sum3.in₂ c))
+              ∨₁ ∃₃ (λ (a' : α) (b' : β) (c : γ).
+                （ a' ， （ b' ， c ） ） ∈ t × (a ≡ Sum3.in₂ c × b ≡ Sum3.in₀ a'))
+              ∨₁ ∃₃ (λ (a' : α) (b' : β) (c : γ).
+                （ a' ， （ b' ， c ） ） ∈ t × (a ≡ Sum3.in₁ b' × b ≡ Sum3.in₂ c))
+              ∨₁ ∃₃ λ (a' : α) (b' : β) (c : γ).
+                （ a' ， （ b' ， c ） ） ∈ t × (a ≡ Sum3.in₂ c × b ≡ Sum3.in₁ b')
+      iff t a b =
+          (rec
+              {motive = λ x y _.
+                ∃₃ (λ p q r. （ p ， （ q ， r ） ） ∈ t × (x ≡ Sum.inl p × y ≡ Sum3.in₁ q))
+                ∨₁ ∃₃ (λ p q r. （ p ， （ q ， r ） ） ∈ t × (x ≡ Sum3.in₁ q × y ≡ Sum.inl p))
+                ∨₁ ∃₃ (λ p q r. （ p ， （ q ， r ） ） ∈ t × (x ≡ Sum.inl p × y ≡ Sum3.in₂ r))
+                ∨₁ ∃₃ (λ p q r. （ p ， （ q ， r ） ） ∈ t × (x ≡ Sum3.in₂ r × y ≡ Sum.inl p))
+                ∨₁ ∃₃ (λ p q r. （ p ， （ q ， r ） ） ∈ t × (x ≡ Sum3.in₁ q × y ≡ Sum3.in₂ r))
+                ∨₁ ∃₃ λ p q r. （ p ， （ q ， r ） ） ∈ t × (x ≡ Sum3.in₂ r × y ≡ Sum3.in₁ q)}
+              (λ _ _ _ m. or_inl (witness₃ _ _ _ (m, (refl, refl))))
+              (λ _ _ _ m. or_inr (or_inl (witness₃ _ _ _ (m, (refl, refl)))))
+              (λ _ _ _ m. or_inr (or_inr (or_inl (witness₃ _ _ _ (m, (refl, refl))))))
+              (λ _ _ _ m. or_inr (or_inr (or_inr (or_inl (witness₃ _ _ _ (m, (refl, refl)))))))
+              (λ _ _ _ m.
+                or_inr (or_inr (or_inr (or_inr (or_inl (witness₃ _ _ _ (m, (refl, refl))))))))
+              λ _ _ _ m.
+                or_inr (or_inr (or_inr (or_inr (or_inr (witness₃ _ _ _ (m, (refl, refl))))))),
+            λ h.
+              or_elim h (λ h. obtain₃ h λ _ _ _ (m, e). rw (e.0, e.1) (in₀₁ m))
+                λ h.
+                  or_elim h (λ h. obtain₃ h λ _ _ _ (m, e). rw (e.0, e.1) (in₁₀ m))
+                    λ h.
+                      or_elim h (λ h. obtain₃ h λ _ _ _ (m, e). rw (e.0, e.1) (in₀₂ m))
+                        λ h.
+                          or_elim h (λ h. obtain₃ h λ _ _ _ (m, e). rw (e.0, e.1) (in₂₀ m))
+                            λ h.
+                              or_elim h (λ h. obtain₃ h λ _ _ _ (m, e). rw (e.0, e.1) (in₁₂ m))
+                                λ h. obtain₃ h λ _ _ _ (m, e). rw (e.0, e.1) (in₂₁ m))
 
-        M : {a k x y z : ℝ} → k ≤ x → k ≤ y → k ≤ z → 𝟘 ≤ a → 𝟘 ≤ k → a * k * k * k ≤ a * x * y * z
-        M hx hy hz ha k0 =
-            mul-le-mul
-              (mul-le-mul (mul-le-mul_of_nonneg_left hx ha) hy k0 (mul_nonneg ha (le_trans k0 hx)))
-              hz k0 (mul_nonneg (mul_nonneg ha (le_trans k0 hx)) (le_trans k0 hy))
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+        ⦃cγ : Coded γ⦄ where
+      instance pub rel_irrefl : {t : Finset (α × (β × γ))} → Std.Irrefl (Relᵖ t)
+      unfolding Relᵖ
+      rel_irrefl {t} = Std.Irrefl.mk λ x hx. dec (Prf.ind (λ r. enc (n x x r refl)) hx)
+        where
+          d : α ⊎ β ⊎ γ → ℕ
+          d (Sum.inl _) = 0
+          d (Sum.inr (Sum.inl _)) = 1
+          d (Sum.inr (Sum.inr _)) = 2
 
-    pub regularity_reduced-edges-card_aux :
-        ⦃neα : Nonempty α⦄ {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄
-        {P : Finpartition (Finset.univ {α = α})} {ε : ℝ} (hε : 𝟘 < ε)
-        (hP : Finpartition.IsEquipartition P) (hPε : Finpartition.IsUniform P G (ε / # 8))
-        (hP' : # 4 / ε ≤ ℕ↑ (♯ P.parts))
-        → let instance iε = regularity_reduced-decidable_rel_adj P G {ε = ε / # 8} {δ = ε / # 4} in
-          # 2
-            * (ℕ↑ (♯ (edge_finset G))
-                - ℕ↑ (♯ (edge_finset (regularity_reduced P G (ε / # 8) (ε / # 4)))))
-          < # 2 * ε * ℕ↑ (Fintype.card α ^ₙ 2)
-    unfolding Fintype.card
-    regularity_reduced-edges-card_aux {G} {P} {ε} hε hP hPε hP' =
-        let instance iε = regularity_reduced-decidable_rel_adj P G {ε = ε / # 8} {δ = ε / # 4} in
-        let R = regularity_reduced P G (ε / # 8) (ε / # 4) in
-        let F = Finset.filter (λ (x : α × α). G.Adj x.0 x.1 ∧ᵖ ¬ᵖ R.Adj x.0 x.1) Finset.univ in
-        let r =
-          ap (λ s. ℕ↑ {R = ℝ} (♯ s))
-            (Finset.filter-and-not Finset.univ (λ (x : α × α). G.Adj x.0 x.1) λ x. R.Adj x.0 x.1)
-          ∙ Finset.cast-card-sdiff (
-              Finset.monotone_filter_right Finset.univ
-                λ a _ h. (le_iff_Adj {G = R} {H = G}).0 regularity_reduced-le a.0 a.1 h) in
-        let s =
-          rw (Finset.univ-product-univ {α = α} {β = α}) at
-            (unreduced_edges-subset {P = P} {G = G} {ε = ε}) in
-        let nA = ♯ Finset.bi_union (Finpartition.non_uniforms P G (ε / # 8)) λ x. x.0 ×ˢᶠ x.1 in
-        let nB = ♯ Finset.bi_union P.parts Finset.off_diag in
-        let nC =
-          ♯ Finset.bi_union (Finpartition.sparse_pairs P G (ε / # 4)) λ x. interedges G x.0 x.1 in
-        let h8 : 𝟘 < ℕ↑ {R = ℝ} 8 = by_numbers (over_field ℝ) (reify terms) tt in
-        let h4 : 𝟘 < ℕ↑ {R = ℝ} 4 = by_numbers (over_field ℝ) (reify terms) tt in
-        let N = ℕ↑ {R = ℝ} (♯ Finset.univ {α = α}) in
-        subst (λ t. t < # 2 * ε * ℕ↑ {R = ℝ} (Fintype.card α ^ₙ 2))
-          (sym (aux _ _ _ _ _ (two-mul-card-edge_finset G) (two-mul-card-edge_finset R) r))
-          (subst (λ t. ℕ↑ {R = ℝ} (♯ F) < t)
-            (fin ε N ∙ ap (λ t. # 2 * ε * t) (sym (Nat.cast-pow _ 2)))
-            (lt_of_le_of_lt
-              (subst (λ t. ℕ↑ {R = ℝ} (♯ F) ≤ t)
-                (Nat.cast-add (nA + nB) nC ∙ ap (λ t. t + ℕ↑ {R = ℝ} nC) (Nat.cast-add nA nB))
-                ((Nat.cast-le {α = ℝ}).1 (
-                  le_trans (Finset.card-le-card s) (
-                    le_trans (Finset.card-union-le _ _)
-                      (add-le-add (Finset.card-union-le _ _) (le_refl _))))))
-              (lt_of_lt_of_le
-                (add-lt-add_left
-                  (add-lt-add_left
-                    (Finpartition.IsEquipartition.sum-non_uniforms-lt Finset.univ-Nonempty
-                      (div-pos hε h8) hP hPε)
-                    _)
-                  _)
-                (add-le-add
-                  (add-le-add (le_refl _)
-                    (Finpartition.IsEquipartition.card-bi_union-off_diag-le hε hP hP'))
-                  (Finpartition.IsEquipartition.card-interedges-sparse_pairs-le {G = G}
-                    {ε = ε / # 4} hP (le_of_lt (div-pos hε h4)))))))
-      where
-        aux : (a b x y z : ℕ)
-            → 2 * a ≡ x
-            → 2 * b ≡ y
-            → ℕ↑ {R = ℝ} z ≡ ℕ↑ x - ℕ↑ y
-            → # 2 * (ℕ↑ {R = ℝ} a - ℕ↑ b) ≡ ℕ↑ z
-        aux a b x y z p q r =
-            rw (mul-sub {α = ℝ}, ← Nat.cast-mul {α = mathlib.Base.Real.Cut.Real} 2 a,
-                ← Nat.cast-mul {α = mathlib.Base.Real.Cut.Real} 2 b, p, q)
-              (sym r)
+          n : (x y : α ⊎ β ⊎ γ) → Relᴰ t x y → x ≡ y → ⊥
+          n _ _ (Rel.in₀₁ᴰ a b c h) e = let q = ap d e in omega nat_arith
+          n _ _ (Rel.in₁₀ᴰ a b c h) e = let q = ap d e in omega nat_arith
+          n _ _ (Rel.in₀₂ᴰ a b c h) e = let q = ap d e in omega nat_arith
+          n _ _ (Rel.in₂₀ᴰ a b c h) e = let q = ap d e in omega nat_arith
+          n _ _ (Rel.in₁₂ᴰ a b c h) e = let q = ap d e in omega nat_arith
+          n _ _ (Rel.in₂₁ᴰ a b c h) e = let q = ap d e in omega nat_arith
 
-        fin : (e n : ℝ)
-            → # 4 * (e / # 8) * n ^ₙ 2 + e / # 2 * n ^ₙ 2 + # 4 * (e / # 4) * n ^ₙ 2
-              ≡ # 2 * e * n ^ₙ 2
-        fin e n = by_field (reify terms) tt
+      instance pub rel_symm : {t : Finset (α × (β × γ))} → Std.Symm (Relᵖ t)
+      unfolding Relᵖ
+      rel_symm {t} = Std.Symm.mk λ _ _. Prf.ind λ d. elim d as (λ x y _. Rel t y x) [
+        | Rel.in₀₁ᴰ _ _ _ m ↦ Rel.in₁₀ m
+        | Rel.in₁₀ᴰ _ _ _ m ↦ Rel.in₀₁ m
+        | Rel.in₀₂ᴰ _ _ _ m ↦ Rel.in₂₀ m
+        | Rel.in₂₀ᴰ _ _ _ m ↦ Rel.in₀₂ m
+        | Rel.in₁₂ᴰ _ _ _ m ↦ Rel.in₂₁ m
+        | Rel.in₂₁ᴰ _ _ _ m ↦ Rel.in₁₂ m
+      ]
 
-  pub mod FarFromTriangleFree where
-    -- **Triangle Removal Lemma**. If not all triangles can be removed by removing few edges (on the
-    -- order of `(card α) ^ₙ 2`), then there were many triangles to start with (on the order of
-    -- `(card α) ^ₙ 3`).
-    pub le-card-clique_finset {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {G : SimpleGraph α}
-        ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ} (hG : FarFromTriangleFree G ε)
-        → triangle_removal_bound ε * ℕ↑ (Fintype.card α) ^ₙ 3 ≤ ℕ↑ (♯ (clique_finset G 3))
-    unfolding Cut.mul Cut.zero
-    le-card-clique_finset {α} {G} {ε} hG =
-        let instance i = NeZero.char_zero_one {M = ℝ} in
-        or_elim (IsEmpty.or-Nonempty α)
-          (λ h.
-            simp (Fintype.card-eq-zero, zero-pow {n = 3} (omega nat_arith), mul-zero _)
-              (Nat.cast_nonneg _))
-          λ h.
-            or_elim (le-or-gt ε 𝟘)
-              (λ hε.
-                le_trans
-                  (mul_nonpos_of_nonpos_of_nonneg (triangle_removal_bound_nonpos hε)
-                    (le_of_lt (pow-pos (Nat.cast-pos'.1 (Fintype.card-pos ⦃h = h⦄)) 3)))
-                  (Nat.cast_nonneg _))
-              λ hε.
-                or_elim (le_total (Fintype.card α) ⌈ # 4 / ε ⌉₊)
-                  (λ hl'.
-                    let s1 =
-                      mul-le-mul_of_nonneg_left
-                        (pow-le-pow_left₀ (Nat.cast_nonneg _)
-                          (Monotone.unfold Nat.mono_cast _ _ hl') 3)
-                        (le_of_lt (triangle_removal_bound-pos hε)) in
-                    let s2 = triangle_removal_bound-mul_cube_lt hε in
-                    let q = (Nat.cast-le {α = ℝ}).1 (
-                      Nat.one-le_iff_ne-zero.1 (ne_of_gt (Finset.Nonempty.card-pos
-                        (clique_finset-Nonempty ⦃neα = h⦄ hG hε)))) in
-                    linarith (over_field ℝ ⨾ s1 ⨾ s2 ⨾ q) (reify terms) found tt)
-                  λ hl'.
-                    obtain
-                      (szemeredi_regularity G
-                        (div-pos hε (by_numbers (over_field ℝ) (reify terms) tt)) hl')
-                      λ P (hP₁, (hP₂, (hP₃, hP₄))).
-                        obtain
-                          (Finset.Nonempty.unfold (
-                            clique_finset-Nonempty' ⦃dH = regularity_reduced-decidable_rel_adj P G⦄
-                              regularity_reduced-le hG
-                              (lt_of_mul-lt-mul_left
-                                (r (
-                                  regularity_reduced-edges-card_aux ⦃neα = h⦄ hε hP₁ hP₄ (
-                                    le_trans (Nat.le-ceil _)
-                                      (Monotone.unfold Nat.mono_cast _ _ hP₂))))
-                                zero-le-two)))
-                          λ t. triangle_removal_aux hε (le_of_lt (lt-one ⦃neα = h⦄ hG)) hP₁ hP₃
-      where
-        r : {a b c d : ℝ} → a < b * c * d → a < b * (c * d)
-        r {a} {b} {c} {d} k = subst (λ z. a < z) (mul_assoc b c d) k
+      -- The tripartite-from-triangles graph. Two vertices are related iff there exists a triangle
+      -- index containing them both.
+      unfoldable pub graph : (t : Finset (α × (β × γ))) → SimpleGraph (α ⊎ β ⊎ γ)
+      graph t = record { Adj = Relᵖ t; symm' = rel_symm; loopless' = rel_irrefl }
 
-  -- **Triangle Removal Lemma**. If there are not too many triangles (on the order of
-  -- `(card α) ^ₙ 3`) then they can all be removed by removing a few edges (on the order of
-  -- `(card α) ^ₙ 2`).
-  pub triangle_removal {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {G : SimpleGraph α}
-      ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ}
-      (hG : ℕ↑ (♯ (clique_finset G 3)) < triangle_removal_bound ε * ℕ↑ (Fintype.card α) ^ₙ 3)
-      → ∃ λ (G' : SimpleGraph α).
-        G' ≤ G
-        × ∃ λ (x : DecidableRel G'.Adj).
-          let instance dG' = x in
-          ℕ↑ (♯ (edge_finset G)) - ℕ↑ (♯ (edge_finset G')) < ε * ℕ↑ (Fintype.card α ^ₙ 2)
-          × CliqueFree G' 3
-  triangle_removal hG = suppose_not λ h. not-le_of_gt hG (
-      FarFromTriangleFree.le-card-clique_finset (
-        FarFromTriangleFree.iff.1
-          λ H i hH hc. le_of_not-gt λ lt. h (∣ (H, (hH, ∣ (i, (lt, hc)) ∣₁)) ∣₁)))
+    pub mod Graph where
+      mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+          ⦃cγ : Coded γ⦄ {t : Finset (α × (β × γ))} where
+        pub not_in₀₀ : {a a' : α} → ¬ SimpleGraph-Adj (graph t) (Sum3.in₀ a) (Sum3.in₀ a')
+        unfolding Relᵖ graph
+        not_in₀₀ h = Prf.rec ⊥_prop (λ r. elim r [ ]) h
+
+        pub not_in₁₁ : {b b' : β} → ¬ SimpleGraph-Adj (graph t) (Sum3.in₁ b) (Sum3.in₁ b')
+        unfolding Relᵖ graph
+        not_in₁₁ h = Prf.rec ⊥_prop (λ r. elim r [ ]) h
+
+        pub not_in₂₂ : {c c' : γ} → ¬ SimpleGraph-Adj (graph t) (Sum3.in₂ c) (Sum3.in₂ c')
+        unfolding Relᵖ graph
+        not_in₂₂ h = Prf.rec ⊥_prop (λ r. elim r [ ]) h
+
+        pub in₀₁_iff : {a : α} {b : β}
+            → SimpleGraph-Adj (graph t) (Sum3.in₀ a) (Sum3.in₁ b)
+              ↔ ∃ λ (c : γ). （ a ， （ b ， c ） ） ∈ t
+        unfolding Relᵖ graph
+        in₀₁_iff {a} {b} = (Prf.rec ∥∥₁_prop f, λ h. obtain h λ c. Rel.in₀₁)
+          where
+            f : Relᴰ t (Sum3.in₀ a) (Sum3.in₁ b) → ∃ λ (c : γ). （ a ， （ b ， c ） ） ∈ t
+            f (Rel.in₀₁ᴰ _ _ c h) = ∣ (c, h) ∣₁
+
+        pub in₁₀_iff : {a : α} {b : β}
+            → SimpleGraph-Adj (graph t) (Sum3.in₁ b) (Sum3.in₀ a)
+              ↔ ∃ λ (c : γ). （ a ， （ b ， c ） ） ∈ t
+        unfolding Relᵖ graph
+        in₁₀_iff {a} {b} = (Prf.rec ∥∥₁_prop f, λ h. obtain h λ x. Rel.in₁₀)
+          where
+            f : Relᴰ t (Sum3.in₁ b) (Sum3.in₀ a) → ∃ λ (c : γ). （ a ， （ b ， c ） ） ∈ t
+            f (Rel.in₁₀ᴰ a b c h) = ∣ (c, h) ∣₁
+
+        pub in₀₂_iff : {a : α} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₀ a) (Sum3.in₂ c)
+              ↔ ∃ λ (b : β). （ a ， （ b ， c ） ） ∈ t
+        unfolding Relᵖ graph
+        in₀₂_iff {a} {c} = (Prf.rec ∥∥₁_prop f, λ h. obtain h λ b. Rel.in₀₂)
+          where
+            f : Relᴰ t (Sum3.in₀ a) (Sum3.in₂ c) → ∃ λ (b : β). （ a ， （ b ， c ） ） ∈ t
+            f (Rel.in₀₂ᴰ _ b _ h) = ∣ (b, h) ∣₁
+
+        pub in₂₀_iff : {a : α} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₂ c) (Sum3.in₀ a)
+              ↔ ∃ λ (b : β). （ a ， （ b ， c ） ） ∈ t
+        unfolding Relᵖ graph
+        in₂₀_iff {a} {c} = (Prf.rec ∥∥₁_prop f, λ h. obtain h λ x. Rel.in₂₀)
+          where
+            f : Relᴰ t (Sum3.in₂ c) (Sum3.in₀ a) → ∃ λ (b : β). （ a ， （ b ， c ） ） ∈ t
+            f (Rel.in₂₀ᴰ a b c h) = ∣ (b, h) ∣₁
+
+        pub in₁₂_iff : {b : β} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₁ b) (Sum3.in₂ c)
+              ↔ ∃ λ (a : α). （ a ， （ b ， c ） ） ∈ t
+        unfolding Relᵖ graph
+        in₁₂_iff {b} {c} = (Prf.rec ∥∥₁_prop f, λ h. obtain h λ x. Rel.in₁₂)
+          where
+            f : Relᴰ t (Sum3.in₁ b) (Sum3.in₂ c) → ∃ λ (a : α). （ a ， （ b ， c ） ） ∈ t
+            f (Rel.in₁₂ᴰ a b c h) = ∣ (a, h) ∣₁
+
+        pub in₂₁_iff : {b : β} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₂ c) (Sum3.in₁ b)
+              ↔ ∃ λ (a : α). （ a ， （ b ， c ） ） ∈ t
+        unfolding Relᵖ graph
+        in₂₁_iff {b} {c} = (Prf.rec ∥∥₁_prop f, λ h. obtain h λ x. Rel.in₂₁)
+          where
+            f : Relᴰ t (Sum3.in₂ c) (Sum3.in₁ b) → ∃ λ (a : α). （ a ， （ b ， c ） ） ∈ t
+            f (Rel.in₂₁ᴰ a b c h) = ∣ (a, h) ∣₁
+
+        pub in₀₁_iff' : {a : α} {b : β}
+            → SimpleGraph-Adj (graph t) (Sum3.in₀ a) (Sum3.in₁ b)
+              ↔ ∃ λ (x : α × (β × γ)). x ∈ t × (x.0 ≡ a × x.1.0 ≡ b)
+        unfolding graph
+        in₀₁_iff' {a} {b} =
+            (λ h. dec (
+                Rel.rec {motive = λ p q _. El (Q p q)}
+                  (λ a b c h. in_ex (a, (b, c)) (in_and h (in_and in_refl in_refl)))
+                  (λ _ _ _ _. in_true) (λ _ _ _ _. in_true) (λ _ _ _ _. in_true)
+                  (λ _ _ _ _. in_true) (λ _ _ _ _. in_true) h),
+              λ e. obtain e λ x (hx, (p, q)). rw (← p, ← q) (Rel.in₀₁ hx))
+          where
+            Q : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Ω
+            Q (Sum.inl a') (Sum.inr (Sum.inl b')) =
+                ∃ᵖ λ (x : α × (β × γ)). x ∈ᵖ t ∧ᵖ (x.0 ≡ᵖ a' ∧ᵖ x.1.0 ≡ᵖ b')
+            Q _ _ = ⊤ᵖ
+
+        pub in₁₀_iff' : {a : α} {b : β}
+            → SimpleGraph-Adj (graph t) (Sum3.in₁ b) (Sum3.in₀ a)
+              ↔ ∃ λ (x : α × (β × γ)). x ∈ t × (x.1.0 ≡ b × x.0 ≡ a)
+        unfolding graph
+        in₁₀_iff' {a} {b} =
+            (λ h. dec (
+                Rel.rec {motive = λ p q _. El (Q p q)} (λ _ _ _ _. in_true)
+                  (λ a b c h. in_ex (a, (b, c)) (in_and h (in_and in_refl in_refl)))
+                  (λ _ _ _ _. in_true) (λ _ _ _ _. in_true) (λ _ _ _ _. in_true)
+                  (λ _ _ _ _. in_true) h),
+              λ e. obtain e λ x (hx, (p, q)). rw (← p, ← q) (Rel.in₁₀ hx))
+          where
+            Q : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Ω
+            Q (Sum.inr (Sum.inl b')) (Sum.inl a') =
+                ∃ᵖ λ (x : α × (β × γ)). x ∈ᵖ t ∧ᵖ (x.1.0 ≡ᵖ b' ∧ᵖ x.0 ≡ᵖ a')
+            Q _ _ = ⊤ᵖ
+
+        pub in₀₂_iff' : {a : α} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₀ a) (Sum3.in₂ c)
+              ↔ ∃ λ (x : α × (β × γ)). x ∈ t × (x.0 ≡ a × x.1.1 ≡ c)
+        unfolding graph
+        in₀₂_iff' {a} {c} =
+            (λ h. dec (
+                Rel.rec {motive = λ p q _. El (Q p q)} (λ _ _ _ _. in_true) (λ _ _ _ _. in_true)
+                  (λ a b c h. in_ex (a, (b, c)) (in_and h (in_and in_refl in_refl)))
+                  (λ _ _ _ _. in_true) (λ _ _ _ _. in_true) (λ _ _ _ _. in_true) h),
+              λ e. obtain e λ x (hx, (p, q)). rw (← p, ← q) (Rel.in₀₂ hx))
+          where
+            Q : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Ω
+            Q (Sum.inl a') (Sum.inr (Sum.inr c')) =
+                ∃ᵖ λ (x : α × (β × γ)). x ∈ᵖ t ∧ᵖ (x.0 ≡ᵖ a' ∧ᵖ x.1.1 ≡ᵖ c')
+            Q _ _ = ⊤ᵖ
+
+        pub in₂₀_iff' : {a : α} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₂ c) (Sum3.in₀ a)
+              ↔ ∃ λ (x : α × (β × γ)). x ∈ t × (x.1.1 ≡ c × x.0 ≡ a)
+        unfolding graph
+        in₂₀_iff' {a} {c} =
+            (λ h. dec (
+                Rel.rec {motive = λ p q _. El (Q p q)} (λ _ _ _ _. in_true) (λ _ _ _ _. in_true)
+                  (λ _ _ _ _. in_true)
+                  (λ a b c h. in_ex (a, (b, c)) (in_and h (in_and in_refl in_refl)))
+                  (λ _ _ _ _. in_true) (λ _ _ _ _. in_true) h),
+              λ e. obtain e λ x (hx, (p, q)). rw (← p, ← q) (Rel.in₂₀ hx))
+          where
+            Q : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Ω
+            Q (Sum.inr (Sum.inr c')) (Sum.inl a') =
+                ∃ᵖ λ (x : α × (β × γ)). x ∈ᵖ t ∧ᵖ (x.1.1 ≡ᵖ c' ∧ᵖ x.0 ≡ᵖ a')
+            Q _ _ = ⊤ᵖ
+
+        pub in₁₂_iff' : {b : β} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₁ b) (Sum3.in₂ c)
+              ↔ ∃ λ (x : α × (β × γ)). x ∈ t × (x.1.0 ≡ b × x.1.1 ≡ c)
+        unfolding graph
+        in₁₂_iff' {b} {c} =
+            (λ h. dec (
+                Rel.rec {motive = λ p q _. El (Q p q)} (λ _ _ _ _. in_true) (λ _ _ _ _. in_true)
+                  (λ _ _ _ _. in_true) (λ _ _ _ _. in_true)
+                  (λ a b c h. in_ex (a, (b, c)) (in_and h (in_and in_refl in_refl)))
+                  (λ _ _ _ _. in_true) h),
+              λ e. obtain e λ x (hx, (p, q)). rw (← p, ← q) (Rel.in₁₂ hx))
+          where
+            Q : α ⊎ β ⊎ γ → α ⊎ β ⊎ γ → Ω
+            Q (Sum.inr (Sum.inl b')) (Sum.inr (Sum.inr c')) =
+                ∃ᵖ λ (x : α × (β × γ)). x ∈ᵖ t ∧ᵖ (x.1.0 ≡ᵖ b' ∧ᵖ x.1.1 ≡ᵖ c')
+            Q _ _ = ⊤ᵖ
+
+        pub in₂₁_iff' : {b : β} {c : γ}
+            → SimpleGraph-Adj (graph t) (Sum3.in₂ c) (Sum3.in₁ b)
+              ↔ ∃ λ (x : α × (β × γ)). x ∈ t × (x.1.1 ≡ c × x.1.0 ≡ b)
+        in₂₁_iff' {b} {c} = (λ h. ∥∥₁_map (in₂₁_iff.0 h) λ (a, m). ((a, (b, c)), (m, (refl, refl))),
+            λ e. in₂₁_iff.1 (∥∥₁_map e λ (x, (hx, (p, q))). (x.0, rw (← p, ← q) hx)))
+
+    -- Predicate on the triangle indices for the explicit triangles to be edge-disjoint.
+    pub record ExplicitDisjoint {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ}
+        (t : Finset (α × (β × γ))) : Type (ℓ ⊔ κ ⊔ μ) where
+      pub inj₀' :
+          (a : α) (b : β) (c : γ) (a' : α) → （ a ， （ b ， c ） ） ∈ t → （ a' ， （ b ， c ） ） ∈ t → a ≐ a'
+      pub inj₁' :
+          (a : α) (b : β) (c : γ) (b' : β) → （ a ， （ b ， c ） ） ∈ t → （ a ， （ b' ， c ） ） ∈ t → b ≐ b'
+      pub inj₂' :
+          (a : α) (b : β) (c c' : γ) → （ a ， （ b ， c ） ） ∈ t → （ a ， （ b ， c' ） ） ∈ t → c ≐ c'
+
+    abbrev pub ExplicitDisjointᵖ {ℓ κ μ} :
+        {α : Type ℓ} {β : Type κ} {γ : Type μ} (t : Finset (α × (β × γ))) → Ω
+    ExplicitDisjointᵖ t = ⟪ ExplicitDisjoint t ⟫
+
+    pub mod ExplicitDisjoint where
+      instance abbrev pub encodes {ℓ κ μ} :
+          {α : Type ℓ} {β : Type κ} {γ : Type μ} {t : Finset (α × (β × γ))}
+          → Enc (ExplicitDisjoint t)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere {ℓ κ μ} : {α : Type ℓ} {β : Type κ} {γ : Type μ} {t : Finset (α × (β × γ))}
+          → Mere (ExplicitDisjoint t)
+      mere = Root.mere λ x _ _. x
+
+      pub mk {ℓ κ μ} :
+          {α : Type ℓ} {β : Type κ} {γ : Type μ} {t : Finset (α × (β × γ))}
+          (inj₀ : (a : α) (b : β) (c : γ) (a' : α)
+            → （ a ， （ b ， c ） ） ∈ t
+            → （ a' ， （ b ， c ） ） ∈ t
+            → a ≐ a')
+          (inj₁ : (a : α) (b : β) (c : γ) (b' : β)
+            → （ a ， （ b ， c ） ） ∈ t
+            → （ a ， （ b' ， c ） ） ∈ t
+            → b ≐ b')
+          (inj₂ : (a : α) (b : β) (c c' : γ)
+            → （ a ， （ b ， c ） ） ∈ t
+            → （ a ， （ b ， c' ） ） ∈ t
+            → c ≐ c')
+          → ExplicitDisjoint t
+      mk inj₀ inj₁ inj₂ = record { inj₀' = inj₀; inj₁' = inj₁; inj₂' = inj₂ }
+
+      mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+          ⦃cγ : Coded γ⦄ {t : Finset (α × (β × γ))} where
+        pub intro :
+            (inj₀ : (a : α) (b : β) (c : γ) (a' : α)
+              → （ a ， （ b ， c ） ） ∈ t
+              → （ a' ， （ b ， c ） ） ∈ t
+              → a ≡ a')
+            (inj₁ : (a : α) (b : β) (c : γ) (b' : β)
+              → （ a ， （ b ， c ） ） ∈ t
+              → （ a ， （ b' ， c ） ） ∈ t
+              → b ≡ b')
+            (inj₂ : (a : α) (b : β) (c c' : γ)
+              → （ a ， （ b ， c ） ） ∈ t
+              → （ a ， （ b ， c' ） ） ∈ t
+              → c ≡ c')
+            → ExplicitDisjoint t
+        intro inj₀ inj₁ inj₂ = record {
+          inj₀' = recode inj₀;
+          inj₁' = recode inj₁;
+          inj₂' = recode inj₂;
+        }
+
+        mod _ ⦃i : ExplicitDisjoint t⦄ {a : α} {b : β} {c : γ} where
+          pub inj₀ : {a' : α} → （ a ， （ b ， c ） ） ∈ t → （ a' ， （ b ， c ） ） ∈ t → a ≡ a'
+          inj₀ {a'} h₁ h₂ = out_eq (i.inj₀' a b c a' h₁ h₂)
+
+          pub inj₁ : {b' : β} → （ a ， （ b ， c ） ） ∈ t → （ a ， （ b' ， c ） ） ∈ t → b ≡ b'
+          inj₁ {b'} h₁ h₂ = out_eq (i.inj₁' a b c b' h₁ h₂)
+
+          pub inj₂ : {c' : γ} → （ a ， （ b ， c ） ） ∈ t → （ a ， （ b ， c' ） ） ∈ t → c ≡ c'
+          inj₂ {c'} h₁ h₂ = out_eq (i.inj₂' a b c c' h₁ h₂)
+
+    from ExplicitDisjoint use encodes as ExplicitDisjoint-encodes, mere as ExplicitDisjoint-mere
+
+    -- Predicate on the triangle indices for there to be no accidental triangle.
+    --
+    -- Note that we cheat a bit, since the exact translation of this informal description would have
+    -- `(a', b', c') ∈ t` as a conclusion rather than `a ≡ a' ∨₁ b ≡ b' ∨₁ c ≡ c'`. Those conditions
+    -- are equivalent when the explicit triangles are edge-disjoint (which is the case we care
+    -- about).
+    pub record NoAccidental {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ}
+        (t : Finset (α × (β × γ))) : Type (ℓ ⊔ κ ⊔ μ) where
+      pub eq_or_eq_or_eq' : (a a' : α) (b b' : β) (c c' : γ)
+          → （ a' ， （ b ， c ） ） ∈ t
+          → （ a ， （ b' ， c ） ） ∈ t
+          → （ a ， （ b ， c' ） ） ∈ t
+          → El (a ≡ᵖ a' ∨ᵖ b ≡ᵖ b' ∨ᵖ c ≡ᵖ c')
+
+    abbrev pub NoAccidentalᵖ {ℓ κ μ} :
+        {α : Type ℓ} {β : Type κ} {γ : Type μ} (t : Finset (α × (β × γ))) → Ω
+    NoAccidentalᵖ t = ⟪ NoAccidental t ⟫
+
+    pub mod NoAccidental where
+      mod _ {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} {t : Finset (α × (β × γ))} where
+        instance abbrev pub encodes : Enc (NoAccidental t)
+        encodes = by_prf λ x _ _. x
+
+        instance pub mere : Mere (NoAccidental t)
+        mere = Root.mere λ x _ _. x
+
+        pub mk :
+            (eq_or_eq_or_eq : (a a' : α) (b b' : β) (c c' : γ)
+              → （ a' ， （ b ， c ） ） ∈ t
+              → （ a ， （ b' ， c ） ） ∈ t
+              → （ a ， （ b ， c' ） ） ∈ t
+              → El (a ≡ᵖ a' ∨ᵖ b ≡ᵖ b' ∨ᵖ c ≡ᵖ c'))
+            → NoAccidental t
+        mk eq_or_eq_or_eq = record { eq_or_eq_or_eq' = eq_or_eq_or_eq }
+
+      mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+          ⦃cγ : Coded γ⦄ {t : Finset (α × (β × γ))} where
+        pub intro :
+            (eq_or_eq_or_eq : (a a' : α) (b b' : β) (c c' : γ)
+              → （ a' ， （ b ， c ） ） ∈ t
+              → （ a ， （ b' ， c ） ） ∈ t
+              → （ a ， （ b ， c' ） ） ∈ t
+              → a ≡ a' ∨₁ b ≡ b' ∨₁ c ≡ c')
+            → NoAccidental t
+        intro eq_or_eq_or_eq = mk (recode eq_or_eq_or_eq)
+
+        pub eq-or-eq-or-eq : ⦃i : NoAccidental t⦄ {a a' : α} {b b' : β} {c c' : γ}
+            → （ a' ， （ b ， c ） ） ∈ t
+            → （ a ， （ b' ， c ） ） ∈ t
+            → （ a ， （ b ， c' ） ） ∈ t
+            → a ≡ a' ∨₁ b ≡ b' ∨₁ c ≡ c'
+        eq-or-eq-or-eq ⦃i⦄ {a} {a'} {b} {b'} {c} {c'} h₁ h₂ h₃ =
+            dec (i.eq_or_eq_or_eq' a a' b b' c c' h₁ h₂ h₃)
+
+    from NoAccidental use encodes as NoAccidental-encodes, mere as NoAccidental-mere
+
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+        ⦃cγ : Coded γ⦄ where
+      mod _ ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃dγ : DecidableEq γ⦄ where
+        instance abbrev pub graph-decidable_rel_adj :
+            {t : Finset (α × (β × γ))} → DecidableRel (graph t).Adj
+        graph-decidable_rel_adj {t} x x' =
+            let s = (graph t).Adj in
+            elim x as (λ x. Decidable (s x x')) [
+              | Sum.inl a ↦ elim x' as (λ y. Decidable (s (Sum.inl a) y)) [
+                | Sum.inl a' ↦ Decidable.is_false Graph.not_in₀₀
+                | Sum.inr y ↦ elim y as (λ y. Decidable (s (Sum.inl a) (Sum.inr y))) [
+                  | Sum.inl b ↦
+                      dx (λ x. x.0 ≡ᵖ a ∧ᵖ x.1.0 ≡ᵖ b)
+                        (iff_by (eqv (Graph.in₀₁_iff' {t = t} {a = a} {b = b})))
+                  | Sum.inr c ↦
+                      dx (λ x. x.0 ≡ᵖ a ∧ᵖ x.1.1 ≡ᵖ c)
+                        (iff_by (eqv (Graph.in₀₂_iff' {t = t} {a = a} {c = c})))
+                ]
+              ]
+              | Sum.inr v ↦ elim v as (λ v. Decidable (s (Sum.inr v) x')) [
+                | Sum.inl b ↦ elim x' as (λ y. Decidable (s (Sum.inr (Sum.inl b)) y)) [
+                  | Sum.inl a ↦
+                      dx (λ x. x.1.0 ≡ᵖ b ∧ᵖ x.0 ≡ᵖ a)
+                        (iff_by (eqv (Graph.in₁₀_iff' {t = t} {a = a} {b = b})))
+                  | Sum.inr y ↦ elim y as (λ y. Decidable (s (Sum.inr (Sum.inl b)) (Sum.inr y))) [
+                    | Sum.inl b' ↦ Decidable.is_false (Graph.not_in₁₁ {t = t} {b = b})
+                    | Sum.inr c ↦
+                        dx (λ x. x.1.0 ≡ᵖ b ∧ᵖ x.1.1 ≡ᵖ c)
+                          (iff_by (eqv (Graph.in₁₂_iff' {t = t} {b = b} {c = c})))
+                  ]
+                ]
+                | Sum.inr c ↦ elim x' as (λ y. Decidable (s (Sum.inr (Sum.inr c)) y)) [
+                  | Sum.inl a ↦
+                      dx (λ x. x.1.1 ≡ᵖ c ∧ᵖ x.0 ≡ᵖ a)
+                        (iff_by (eqv (Graph.in₂₀_iff' {t = t} {a = a} {c = c})))
+                  | Sum.inr y ↦ elim y as (λ y. Decidable (s (Sum.inr (Sum.inr c)) (Sum.inr y))) [
+                    | Sum.inl b ↦
+                        dx (λ x. x.1.1 ≡ᵖ c ∧ᵖ x.1.0 ≡ᵖ b)
+                          (iff_by (eqv (Graph.in₂₁_iff' {t = t} {b = b} {c = c})))
+                    | Sum.inr c' ↦ Decidable.is_false (Graph.not_in₂₂ {t = t} {c = c})
+                  ]
+                ]
+              ]
+            ]
+          where
+            dx : (p : α × (β × γ) → Ω) ⦃d : DecidablePred p⦄ {v : Ω}
+                → (El v ↔ El (∃ᵖ λ (x : α × (β × γ)). x ∈ᵖ t ∧ᵖ p x))
+                → Decidable v
+            dx p h =
+                decidable_of_iff' (∃ᵖ λ (a : α × (β × γ)). a ∈ᵖ ⟦ t ⟧ ∧ᵖ p a)
+                  (Iff.trans h (
+                    iff_by (
+                      ap (Existsᵖ (α × (β × γ)))
+                        (fun_ext λ a. ap (λ q. q ∧ᵖ p a) (sym (propext Finset.mem-coe))))))
+                  ⦃db = Finset.decidable_exists_and_finset_coe {s = t} {p = p}⦄
+
+        -- This lemma reorders the elements of a triangle in the tripartite graph. It turns a
+        -- triangle `｛ x ， y ， z ｝ᶠ` into a triangle {a, b, c} where `a : α`, `b : β`, `c : γ`.
+        pub graph-triple : {t : Finset (α × (β × γ))} {x y z : α ⊎ β ⊎ γ}
+            → SimpleGraph-Adj (graph t) x y
+            → SimpleGraph-Adj (graph t) x z
+            → SimpleGraph-Adj (graph t) y z
+            → ∃₃ λ (a : α) (b : β) (c : γ).
+              ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ ≡ ｛ x ， y ， z ｝ᶠ
+              × (SimpleGraph-Adj (graph t) (Sum3.in₀ a) (Sum3.in₁ b)
+                  × (SimpleGraph-Adj (graph t) (Sum3.in₀ a) (Sum3.in₂ c)
+                      × SimpleGraph-Adj (graph t) (Sum3.in₁ b) (Sum3.in₂ c)))
+        graph-triple {t} {x} {y} {z} h₁ h₂ h₃ = g x y z h₁ h₂ h₃
+          where
+            sy : {u v : α ⊎ β ⊎ γ} → El ((graph t).Adj u v) → El ((graph t).Adj v u)
+            sy h = Adj-symm {G = graph t} h
+
+            g : (x y z : α ⊎ β ⊎ γ)
+                → El ((graph t).Adj x y)
+                → El ((graph t).Adj x z)
+                → El ((graph t).Adj y z)
+                → ∃₃ λ (a : α) (b : β) (c : γ).
+                  ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ ≡ ｛ x ， y ， z ｝ᶠ
+                  × (El ((graph t).Adj (Sum3.in₀ a) (Sum3.in₁ b))
+                      × (El ((graph t).Adj (Sum3.in₀ a) (Sum3.in₂ c))
+                          × El ((graph t).Adj (Sum3.in₁ b) (Sum3.in₂ c))))
+            g (Sum.inl a) (Sum.inr (Sum.inl b)) (Sum.inr (Sum.inr c)) h₁ h₂ h₃ =
+                witness₃ a b c (refl, (h₁, (h₂, h₃)))
+            g (Sum.inl a) (Sum.inr (Sum.inr c)) (Sum.inr (Sum.inl b)) h₁ h₂ h₃ =
+                witness₃ a b c (ap (insert {α = α ⊎ β ⊎ γ} (Sum.inl a)) (Finset.pair_comm _ _), (h₂,
+                  (h₁, sy h₃)))
+            g (Sum.inr (Sum.inl b)) (Sum.inl a) (Sum.inr (Sum.inr c)) h₁ h₂ h₃ =
+                witness₃ a b c (Finset.insert_comm _ _ _, (sy h₁, (h₃, h₂)))
+            g (Sum.inr (Sum.inl b)) (Sum.inr (Sum.inr c)) (Sum.inl a) h₁ h₂ h₃ =
+                witness₃ a b c
+                  (Finset.insert_comm (Sum.inl a) (Sum.inr (Sum.inl b))
+                        (｛◌｝ {α = α ⊎ β ⊎ γ} (Sum.inr (Sum.inr c)))
+                      ∙ ap (insert {α = α ⊎ β ⊎ γ} (Sum.inr (Sum.inl b)))
+                          (Finset.pair_comm (Sum.inl a) (Sum.inr (Sum.inr c))),
+                    (sy h₂, (sy h₃, h₁)))
+            g (Sum.inr (Sum.inr c)) (Sum.inl a) (Sum.inr (Sum.inl b)) h₁ h₂ h₃ =
+                witness₃ a b c
+                  (ap (insert {α = α ⊎ β ⊎ γ} (Sum.inl a))
+                        (Finset.pair_comm (Sum.inr (Sum.inl b)) (Sum.inr (Sum.inr c)))
+                      ∙ Finset.insert_comm (Sum.inl a) (Sum.inr (Sum.inr c))
+                          (｛◌｝ {α = α ⊎ β ⊎ γ} (Sum.inr (Sum.inl b))),
+                    (h₃, (sy h₁, sy h₂)))
+            g (Sum.inr (Sum.inr c)) (Sum.inr (Sum.inl b)) (Sum.inl a) h₁ h₂ h₃ =
+                witness₃ a b c
+                  (ap (insert {α = α ⊎ β ⊎ γ} (Sum.inl a))
+                        (Finset.pair_comm (Sum.inr (Sum.inl b)) (Sum.inr (Sum.inr c)))
+                      ∙ Finset.insert_comm (Sum.inl a) (Sum.inr (Sum.inr c))
+                          (｛◌｝ {α = α ⊎ β ⊎ γ} (Sum.inr (Sum.inl b)))
+                      ∙ ap (insert {α = α ⊎ β ⊎ γ} (Sum.inr (Sum.inr c)))
+                          (Finset.pair_comm (Sum.inl a) (Sum.inr (Sum.inl b))),
+                    (sy h₃, (sy h₂, sy h₁)))
+            g (Sum.inl u₁) (Sum.inl u₂) z h₁ h₂ h₃ = absurd (Graph.not_in₀₀ h₁)
+            g (Sum.inr (Sum.inl u₁)) (Sum.inr (Sum.inl u₂)) z h₁ h₂ h₃ = absurd (Graph.not_in₁₁ h₁)
+            g (Sum.inr (Sum.inr u₁)) (Sum.inr (Sum.inr u₂)) z h₁ h₂ h₃ = absurd (Graph.not_in₂₂ h₁)
+            g (Sum.inl u₁) y (Sum.inl u₃) h₁ h₂ h₃ = absurd (Graph.not_in₀₀ h₂)
+            g (Sum.inr (Sum.inl u₁)) y (Sum.inr (Sum.inl u₃)) h₁ h₂ h₃ = absurd (Graph.not_in₁₁ h₂)
+            g (Sum.inr (Sum.inr u₁)) y (Sum.inr (Sum.inr u₃)) h₁ h₂ h₃ = absurd (Graph.not_in₂₂ h₂)
+            g x (Sum.inl u₂) (Sum.inl u₃) h₁ h₂ h₃ = absurd (Graph.not_in₀₀ h₃)
+            g x (Sum.inr (Sum.inl u₂)) (Sum.inr (Sum.inl u₃)) h₁ h₂ h₃ = absurd (Graph.not_in₁₁ h₃)
+            g x (Sum.inr (Sum.inr u₂)) (Sum.inr (Sum.inr u₃)) h₁ h₂ h₃ = absurd (Graph.not_in₂₂ h₃)
+
+        pub to_triangle-inj :
+            Injective λ (x : α × (β × γ)). ｛ Sum3.in₀ x.0 ， Sum3.in₁ x.1.0 ， Sum3.in₂ x.1.1 ｝ᶠ
+        to_triangle-inj = Injective.fold λ (a, (b, c)) (a', (b', c')).
+            via
+              {Q = (a ≡ a' × (b ≡ b' × c ≡ c')) × (a' ≡ a × (b' ≡ b × c' ≡ c))
+                → a ≡ a' × (b ≡ b' × c ≡ c')}
+              (λ a. a.0)
+              (simp (Finset.Subset.antisymm_iffᵖ, Finset.subset_iffᵖ, Finset.mem-insertᵖ,
+                Finset.mem-singletonᵖ, forall_eq-or_impᵖ, Sum.inl-inj_iffᵖ,
+                eq-false {p = Sum.inl-at {β = β ⊎ γ} a ≡ᵖ Sum.inr (Sum.inl b')}
+                  λ h. cc only (out_eq h),
+                eq-false {p = Sum.inl-at {β = β ⊎ γ} a ≡ᵖ Sum.inr (Sum.inr c')}
+                  λ h. cc only (out_eq h),
+                eq-false {p = Sum.inr-at (Sum.inl-at {β = γ} b) ≡ᵖ Sum.inl a'}
+                  λ h. cc only (out_eq h),
+                Sum.inr-inj_iffᵖ, eq-false {p = Sum.inl-at b ≡ᵖ Sum.inr c'} λ h. cc only (out_eq h),
+                forall_eqᵖ,
+                eq-false {p = Sum.inr-at (Sum.inr-at {α = β} c) ≡ᵖ Sum.inl a'}
+                  λ h. cc only (out_eq h),
+                eq-false {p = Sum.inr-at c ≡ᵖ Sum.inl b'} λ h. cc only (out_eq h),
+                eq-false {p = Sum.inl-at {β = β ⊎ γ} a' ≡ᵖ Sum.inr (Sum.inl b)}
+                  λ h. cc only (out_eq h),
+                eq-false {p = Sum.inl-at {β = β ⊎ γ} a' ≡ᵖ Sum.inr (Sum.inr c)}
+                  λ h. cc only (out_eq h),
+                eq-false {p = Sum.inr-at (Sum.inl-at {β = γ} b') ≡ᵖ Sum.inl a}
+                  λ h. cc only (out_eq h),
+                eq-false {p = Sum.inl-at b' ≡ᵖ Sum.inr c} λ h. cc only (out_eq h),
+                eq-false {p = Sum.inr-at (Sum.inr-at {α = β} c') ≡ᵖ Sum.inl a}
+                  λ h. cc only (out_eq h),
+                eq-false {p = Sum.inr-at c' ≡ᵖ Sum.inl b} λ h. cc only (out_eq h), Prod.mk_injᵖ,
+                logicᵖ))
+
+        -- The map that turns a triangle index into an explicit triangle.
+        unfoldable pub to_triangle : (α × (β × γ)) ↪ Finset (α ⊎ β ⊎ γ)
+        to_triangle = record {
+          to_fun = λ x. ｛ Sum3.in₀ x.0 ， Sum3.in₁ x.1.0 ， Sum3.in₂ x.1.1 ｝ᶠ;
+          inj'' = to_triangle-inj;
+        }
+          where
+            g₀ : {a a' : α} {b : β} {c : γ}
+                → Sum3.in₀ {β = β} {γ = γ} a' ∈ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+                → a' ≡ a
+            g₀ h = or_elim (Finset.mem-insert.0 h) Sum.inl-inj_iff.0 λ h.
+                or_elim (Finset.mem-insert.0 h) (λ e. absurd (Sum.inl-ne-inr e))
+                  λ e. absurd (Sum.inl-ne-inr (Finset.mem-singleton.0 e))
+
+            g₁ : {a : α} {b b' : β} {c : γ}
+                → Sum3.in₁ {α = α} {γ = γ} b' ∈ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+                → b' ≡ b
+            g₁ h =
+                or_elim (Finset.mem-insert.0 h) (λ e. absurd (Sum.inl-ne-inr (sym e)))
+                  λ h.
+                    or_elim (Finset.mem-insert.0 h) (λ e. Sum.inl-inj_iff.0 (Sum.inr-inj_iff.0 e))
+                      λ e. absurd (Sum.inl-ne-inr (Sum.inr-inj_iff.0 (Finset.mem-singleton.0 e)))
+
+            g₂ : {a : α} {b : β} {c c' : γ}
+                → Sum3.in₂ {α = α} {β = β} c' ∈ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+                → c' ≡ c
+            g₂ h =
+                or_elim (Finset.mem-insert.0 h) (λ e. absurd (Sum.inl-ne-inr (sym e)))
+                  λ h.
+                    or_elim (Finset.mem-insert.0 h)
+                      (λ e. absurd (Sum.inl-ne-inr (sym (Sum.inr-inj_iff.0 e))))
+                      λ e. Sum.inr-inj_iff.0 (Sum.inr-inj_iff.0 (Finset.mem-singleton.0 e))
+
+        pub to_triangle_apply : (x : α × (β × γ))
+            → ⟦ to_triangle ⟧ x ≡ ｛ Sum3.in₀ x.0 ， Sum3.in₁ x.1.0 ， Sum3.in₂ x.1.1 ｝ᶠ
+        unfolding DFunLike.coe to_triangle
+        to_triangle_apply x = refl
+
+        pub to_triangle-is3_clique : {t : Finset (α × (β × γ))} {x : α × (β × γ)} (hx : x ∈ t)
+            → IsNClique (graph t) 3 (⟦ to_triangle ⟧ x)
+        to_triangle-is3_clique {x} hx = rw (to_triangle_apply x) (
+            (is3_clique-triple_iff ⦃dα = Sum.decidable_eq⦄).1 (Graph.in₀₁_iff.1 (∣ (x.1.1, hx) ∣₁),
+              (Graph.in₀₂_iff.1 (∣ (x.1.0, hx) ∣₁), Graph.in₁₂_iff.1 (∣ (x.0, hx) ∣₁))))
+
+        pub exists_mem-to_triangle :
+            {t : Finset (α × (β × γ))} {x y : α ⊎ β ⊎ γ} (hxy : SimpleGraph-Adj (graph t) x y)
+            → ∃ λ (z : α × (β × γ)). z ∈ t × (x ∈ ⟦ to_triangle ⟧ z × y ∈ ⟦ to_triangle ⟧ z)
+        unfolding Relᵖ graph
+        exists_mem-to_triangle {t} hxy = Prf.rec (hlevel props) go hxy
+          where
+            w : {p q : α ⊎ β ⊎ γ} (z : α × (β × γ))
+                → z ∈ t
+                → p ∈ ｛ Sum3.in₀ z.0 ， Sum3.in₁ z.1.0 ， Sum3.in₂ z.1.1 ｝ᶠ
+                → q ∈ ｛ Sum3.in₀ z.0 ， Sum3.in₁ z.1.0 ， Sum3.in₂ z.1.1 ｝ᶠ
+                → ∃ λ (z : α × (β × γ)).
+                  z ∈ t × (◌∈◌ p (⟦ to_triangle ⟧ z) × ◌∈◌ q (⟦ to_triangle ⟧ z))
+            w z h u v = ∣ (z, (h, (rw to_triangle_apply u, rw to_triangle_apply v))) ∣₁
+
+            m₀ : {a : α} {b : β} {c : γ}
+                → Sum3.in₀ {β = β} {γ = γ} a ∈ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+            m₀ = Finset.mem-insert_self _ _
+
+            m₁ : {a : α} {b : β} {c : γ}
+                → Sum3.in₁ {α = α} {γ = γ} b ∈ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+            m₁ {c} = Finset.mem-insert_of_mem (Finset.mem-insert_self _ ｛ Sum3.in₂ c ｝ᶠ)
+
+            m₂ : {a : α} {b : β} {c : γ}
+                → Sum3.in₂ {α = α} {β = β} c ∈ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+            m₂ = Finset.mem-insert_of_mem (Finset.mem-insert_of_mem (Finset.mem-singleton_self _))
+
+            go : {p q : α ⊎ β ⊎ γ}
+                → Relᴰ t p q
+                → ∃ λ (z : α × (β × γ)).
+                  z ∈ t × (◌∈◌ p (⟦ to_triangle ⟧ z) × ◌∈◌ q (⟦ to_triangle ⟧ z))
+            go (Rel.in₀₁ᴰ _ _ _ h) = w _ h m₀ m₁
+            go (Rel.in₁₀ᴰ _ _ _ h) = w _ h m₁ m₀
+            go (Rel.in₀₂ᴰ _ _ _ h) = w _ h m₀ m₂
+            go (Rel.in₂₀ᴰ _ _ _ h) = w _ h m₂ m₀
+            go (Rel.in₁₂ᴰ _ _ _ h) = w _ h m₁ m₂
+            go (Rel.in₂₁ᴰ _ _ _ h) = w _ h m₂ m₁
+
+        pub is3_clique_iff :
+            {t : Finset (α × (β × γ))} ⦃nat : NoAccidental t⦄ {s : Finset (α ⊎ β ⊎ γ)}
+            → IsNClique (graph t) 3 s ↔ ∃ λ (x : α × (β × γ)). x ∈ t × ⟦ to_triangle ⟧ x ≡ s
+        unfolding DFunLike.coe to_triangle
+        is3_clique_iff {t} =
+            (λ h. obtain ((SimpleGraph.is3_clique_iff ⦃dα = Sum.decidable_eq⦄).0 h) λ x r1.
+                obtain r1 λ y r2. obtain r2 λ z q. obtain (graph-triple q.0 q.1.0 q.1.1.0) λ a r3.
+                  obtain r3 λ b r4. obtain r4 λ c k. obtain (Graph.in₀₁_iff.0 k.1.0) λ c' hc'.
+                    obtain (Graph.in₀₂_iff.0 k.1.1.0) λ b' hb'.
+                      obtain (Graph.in₁₂_iff.0 k.1.1.1) λ a' ha'. ∣ ((a, (b, c)),
+                        (or_elim (NoAccidental.eq-or-eq-or-eq ha' hb' hc')
+                          (λ p. subst (λ r. （ r ， （ b ， c ） ） ∈ t) (sym p) ha')
+                          λ o.
+                            or_elim o (λ p. subst (λ r. （ a ， （ r ， c ） ） ∈ t) (sym p) hb')
+                              λ p. subst (λ r. （ a ， （ b ， r ） ） ∈ t) (sym p) hc',
+                        k.0 ∙ sym q.1.1.1)) ∣₁,
+              λ hh. obtain hh λ x q. rw (← q.1) (to_triangle-is3_clique q.0))
+
+        pub to_triangle-SurjOn : {t : Finset (α × (β × γ))} ⦃nat : NoAccidental t⦄
+            → SurjOn ⟦ to_triangle ⟧ ⟦ t ⟧ (clique_set (graph t) 3)
+        unfolding Set Set.image clique_set SurjOnᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        to_triangle-SurjOn {t} =
+            dec (Set.Subset.fold λ s hs. enc ((is3_clique_iff {t = t} {s = s}).0 (dec hs)))
+
+      mod _ (t : Finset (α × (β × γ))) ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄
+          ⦃dγ : DecidableEq γ⦄ where
+        pub map-to_triangle_disjoint : ⦃edt : ExplicitDisjoint t⦄
+            → Set.Pairwise ⟦ Finset.map to_triangle t ⟧ λ x y. Set.Subsingletonᵖ (⟦ x ⟧ ∩ ⟦ y ⟧)
+        map-to_triangle_disjoint = Set.Pairwise.fold λ X hX Y hY n.
+            Set.Subsingleton.fold λ u hu v hv.
+              obtain (Finset.mem-map.0 (Finset.mem-coe.0 hX)) λ x (h, r).
+                obtain (Finset.mem-map.0 (Finset.mem-coe.0 hY)) λ y (k, s).
+                  let (U, V) = (Set.mem-inter_iff _ _ _).0 hu in
+                  let (W, Z) = (Set.mem-inter_iff _ _ _).0 hv in
+                  g h k (λ e. n (rw (← r, ← s, e) refl)) (rw to_triangle_apply at (sym r))
+                    (rw to_triangle_apply at (sym s)) u v (Finset.mem-coe.0 U) (Finset.mem-coe.0 V)
+                    (Finset.mem-coe.0 W) (Finset.mem-coe.0 Z)
+          where
+            e0 : {p a : α} {b : β} {c : γ} {A : Finset (α ⊎ β ⊎ γ)}
+                → A ≡ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+                → Sum3.in₀ {β = β} {γ = γ} p ∈ A
+                → p ≡ a
+            e0 r h =
+                or_elim (Finset.mem-insert.0 (rw r at h)) (λ e. cc only e)
+                  λ h.
+                    or_elim (Finset.mem-insert.0 h) (λ e. absurd (cc only e))
+                      λ h. absurd (cc only (Finset.mem-singleton.0 h))
+
+            e1 : {p b : β} {a : α} {c : γ} {A : Finset (α ⊎ β ⊎ γ)}
+                → A ≡ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+                → Sum3.in₁ {α = α} {γ = γ} p ∈ A
+                → p ≡ b
+            e1 r h =
+                or_elim (Finset.mem-insert.0 (rw r at h)) (λ e. absurd (cc only e))
+                  λ h.
+                    or_elim (Finset.mem-insert.0 h) (λ e. cc only e)
+                      λ h. absurd (cc only (Finset.mem-singleton.0 h))
+
+            e2 : {p c : γ} {a : α} {b : β} {A : Finset (α ⊎ β ⊎ γ)}
+                → A ≡ ｛ Sum3.in₀ a ， Sum3.in₁ b ， Sum3.in₂ c ｝ᶠ
+                → Sum3.in₂ {α = α} {β = β} p ∈ A
+                → p ≡ c
+            e2 r h =
+                or_elim (Finset.mem-insert.0 (rw r at h)) (λ e. absurd (cc only e))
+                  λ h.
+                    or_elim (Finset.mem-insert.0 h) (λ e. absurd (cc only e))
+                      λ h. cc only (Finset.mem-singleton.0 h)
+
+            i0 : {x y : α × (β × γ)} → x ∈ t → y ∈ t → x.1.0 ≡ y.1.0 → x.1.1 ≡ y.1.1 → x ≡ y
+            i0 {x = (a, (b, c))} {y = (d, (e, f))} h k p q =
+                rw (ExplicitDisjoint.inj₀ {a' = d} h (rw (p, q) k), p, q) refl
+
+            i1 : {x y : α × (β × γ)} → x ∈ t → y ∈ t → x.0 ≡ y.0 → x.1.1 ≡ y.1.1 → x ≡ y
+            i1 {x = (a, (b, c))} {y = (d, (e, f))} h k p q =
+                rw (p, ExplicitDisjoint.inj₁ {b' = e} h (rw (p, q) k), q) refl
+
+            i2 : {x y : α × (β × γ)} → x ∈ t → y ∈ t → x.0 ≡ y.0 → x.1.0 ≡ y.1.0 → x ≡ y
+            i2 {x = (a, (b, c))} {y = (d, (e, f))} h k p q =
+                rw (p, q, ExplicitDisjoint.inj₂ {c' = f} h (rw (p, q) k)) refl
+
+            g : {x y : α × (β × γ)} {A B : Finset (α ⊎ β ⊎ γ)}
+                → x ∈ t
+                → y ∈ t
+                → x ≢ y
+                → A ≡ ｛ Sum3.in₀ x.0 ， Sum3.in₁ x.1.0 ， Sum3.in₂ x.1.1 ｝ᶠ
+                → B ≡ ｛ Sum3.in₀ y.0 ， Sum3.in₁ y.1.0 ， Sum3.in₂ y.1.1 ｝ᶠ
+                → (u v : α ⊎ β ⊎ γ) → u ∈ A
+                → u ∈ B
+                → v ∈ A
+                → v ∈ B
+                → u ≡ v
+            g h k n r s (Sum.inl p) (Sum.inl q) u U v V = ap Sum.inl (e0 r u ∙ sym (e0 r v))
+            g h k n r s (Sum.inl p) (Sum.inr (Sum.inl q)) u U v V =
+                absurd (n (i2 h k (sym (e0 r u) ∙ e0 s U) (sym (e1 r v) ∙ e1 s V)))
+            g h k n r s (Sum.inl p) (Sum.inr (Sum.inr q)) u U v V =
+                absurd (n (i1 h k (sym (e0 r u) ∙ e0 s U) (sym (e2 r v) ∙ e2 s V)))
+            g h k n r s (Sum.inr (Sum.inl p)) (Sum.inl q) u U v V =
+                absurd (n (i2 h k (sym (e0 r v) ∙ e0 s V) (sym (e1 r u) ∙ e1 s U)))
+            g h k n r s (Sum.inr (Sum.inl p)) (Sum.inr (Sum.inl q)) u U v V =
+                ap Sum3.in₁ (e1 r u ∙ sym (e1 r v))
+            g h k n r s (Sum.inr (Sum.inl p)) (Sum.inr (Sum.inr q)) u U v V =
+                absurd (n (i0 h k (sym (e1 r u) ∙ e1 s U) (sym (e2 r v) ∙ e2 s V)))
+            g h k n r s (Sum.inr (Sum.inr p)) (Sum.inl q) u U v V =
+                absurd (n (i1 h k (sym (e0 r v) ∙ e0 s V) (sym (e2 r u) ∙ e2 s U)))
+            g h k n r s (Sum.inr (Sum.inr p)) (Sum.inr (Sum.inl q)) u U v V =
+                absurd (n (i0 h k (sym (e1 r v) ∙ e1 s V) (sym (e2 r u) ∙ e2 s U)))
+            g h k n r s (Sum.inr (Sum.inr p)) (Sum.inr (Sum.inr q)) u U v V =
+                ap Sum3.in₂ (e2 r u ∙ sym (e2 r v))
+
+        pub clique_set-eq-image :
+            ⦃nat : NoAccidental t⦄ → clique_set (graph t) 3 ≡ ⟦ to_triangle ⟧ '' ⟦ t ⟧
+        unfolding Set Set.image clique_set ◌∈ᵖ◌
+        clique_set-eq-image = Set.ext λ s. (λ h. enc ((is3_clique_iff {t = t} {s = s}).0 (dec h)),
+            λ h. enc ((is3_clique_iff {t = t} {s = s}).1 (dec h)))
+
+        pub clique_finset-eq-image :
+            ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ ⦃ftγ : Fintype γ⦄ ⦃nat : NoAccidental t⦄
+            → clique_finset (graph t) 3 ≡ Finset.image ⟦ to_triangle ⟧ t
+        clique_finset-eq-image =
+            Injective.unfold Finset.coe-Injective _ _
+              (rw (coe-clique_finset, Finset.coe-image) clique_set-eq-image)
+
+        pub clique_finset-eq-map :
+            ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ ⦃ftγ : Fintype γ⦄ ⦃nat : NoAccidental t⦄
+            → clique_finset (graph t) 3 ≡ Finset.map to_triangle t
+        clique_finset-eq-map = clique_finset-eq-image ∙ sym (Finset.map-eq-image to_triangle t)
+
+        pub card_triangles :
+            ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ ⦃ftγ : Fintype γ⦄ ⦃nat : NoAccidental t⦄
+            → ♯ (clique_finset (graph t) 3) ≡ ♯ t
+        card_triangles = rw (clique_finset-eq-map, Finset.card-map)
+
+      pub far_from_triangle_free {ν} :
+          {𝕜 : Type ν} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+          ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ (t : Finset (α × (β × γ))) ⦃dα : DecidableEq α⦄
+          ⦃dβ : DecidableEq β⦄ ⦃dγ : DecidableEq γ⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+          ⦃ftγ : Fintype γ⦄ ⦃edt : ExplicitDisjoint t⦄ {ε : 𝕜}
+          (ht : ε * ℕ↑ ((Fintype.card α + Fintype.card β + Fintype.card γ) ^ₙ 2) ≤ ℕ↑ (♯ t))
+          → FarFromTriangleFree (graph t) ε
+      unfolding ◌≤ᵖ◌
+      far_from_triangle_free t ht =
+          let d : DecidableEq (α ⊎ β ⊎ γ) = Sum.decidable_eq in
+          FarFromTriangleFree.of_disjoint_triangles ⦃dα = d⦄ (Finset.map to_triangle t)
+            (Finset.map-subset_iff_subset-preimage.1 (dec (
+                in_all₂ λ x hx. via (to_triangle-is3_clique {t = t} {x = x} (dec hx)) (
+                  simp (Finset.mem-preimageᵖ {hf = Injective.inj_on (Embedding.injective _)},
+                    mem-clique_finset_iffᵖ ⦃dα = d⦄)))))
+            (map-to_triangle_disjoint t)
+            (via ht (
+              simp (Fintype.card-sum {α = α} {β = β ⊎ γ}, Fintype.card-sum {α = β}, Finset.card-map,
+                add_assoc {G = ℕ} _)))
+
+      pub locally_linear :
+          (t : Finset (α × (β × γ))) ⦃edt : ExplicitDisjoint t⦄ ⦃nat : NoAccidental t⦄
+          → LocallyLinear (graph t)
+      unfolding EdgeDisjointTrianglesᵖ
+      locally_linear t =
+          LocallyLinear.fold
+            (rw
+                (clique_set-eq-image t ⦃dα = λ a b. Classical.prop_decidable _⦄
+                    ⦃dβ = λ a b. Classical.prop_decidable _⦄
+                    ⦃dγ = λ a b. Classical.prop_decidable _⦄,
+                  ← Finset.coe-map)
+                (map-to_triangle_disjoint t ⦃dα = λ a b. Classical.prop_decidable _⦄
+                  ⦃dβ = λ a b. Classical.prop_decidable _⦄
+                  ⦃dγ = λ a b. Classical.prop_decidable _⦄),
+              λ x y hxy.
+                ∥∥₁_map
+                  (exists_mem-to_triangle ⦃dα = λ a b. Classical.prop_decidable _⦄
+                    ⦃dβ = λ a b. Classical.prop_decidable _⦄
+                    ⦃dγ = λ a b. Classical.prop_decidable _⦄ hxy)
+                  λ (z, (hz, h)). (_,
+                    (to_triangle-is3_clique ⦃dα = λ a b. Classical.prop_decidable _⦄
+                      ⦃dβ = λ a b. Classical.prop_decidable _⦄
+                      ⦃dγ = λ a b. Classical.prop_decidable _⦄ hz,
+                    h)))
+
+  from TripartiteFromTriangles use
+      rel_irrefl as TripartiteFromTriangles-rel_irrefl,
+      rel_symm as TripartiteFromTriangles-rel_symm,
+      graph-decidable_rel_adj as TripartiteFromTriangles-graph-decidable_rel_adj
+  from TripartiteFromTriangles.ExplicitDisjoint use
+      encodes as TripartiteFromTriangles-ExplicitDisjoint-encodes,
+      mere as TripartiteFromTriangles-ExplicitDisjoint-mere
+  from TripartiteFromTriangles.NoAccidental use
+      encodes as TripartiteFromTriangles-NoAccidental-encodes,
+      mere as TripartiteFromTriangles-NoAccidental-mere
+
+pub from SimpleGraph.TripartiteFromTriangles use
+    rel_irrefl as SimpleGraph-TripartiteFromTriangles-rel_irrefl,
+    rel_symm as SimpleGraph-TripartiteFromTriangles-rel_symm,
+    graph-decidable_rel_adj as SimpleGraph-TripartiteFromTriangles-graph-decidable_rel_adj
+pub from SimpleGraph.TripartiteFromTriangles.ExplicitDisjoint use
+    encodes as SimpleGraph-TripartiteFromTriangles-ExplicitDisjoint-encodes,
+    mere as SimpleGraph-TripartiteFromTriangles-ExplicitDisjoint-mere
+pub from SimpleGraph.TripartiteFromTriangles.NoAccidental use
+    encodes as SimpleGraph-TripartiteFromTriangles-NoAccidental-encodes,
+    mere as SimpleGraph-TripartiteFromTriangles-NoAccidental-mere
+
+-- ── rulesets
+pub ruleset simps = (SimpleGraph.TripartiteFromTriangles.to_triangle_apply,
+    SimpleGraph.TripartiteFromTriangles.Graph.in₀₁_iff,
+    SimpleGraph.TripartiteFromTriangles.Graph.in₀₂_iff,
+    SimpleGraph.TripartiteFromTriangles.Graph.in₁₂_iff,
+    SimpleGraph.TripartiteFromTriangles.Graph.in₂₀_iff,
+    SimpleGraph.TripartiteFromTriangles.Graph.in₂₁_iff,
+    SimpleGraph.TripartiteFromTriangles.Graph.not_in₀₀,
+    SimpleGraph.TripartiteFromTriangles.Graph.not_in₁₁,
+    SimpleGraph.TripartiteFromTriangles.Graph.not_in₂₂,
+    SimpleGraph.TripartiteFromTriangles.card_triangles,
+    SimpleGraph.TripartiteFromTriangles.Graph.in₁₀_iff)

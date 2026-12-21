@@ -1,52 +1,27 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::Members;
-use std::hash::Hash;
+//! Walks over trees that don't recurse, so a deep tree can't overflow the call stack.
+//!
+//! A walker knows nothing of the tree. Its caller has the loop, and names each node's children.
 
-/// What a walk collects, in order and without repeats.
-#[derive(Drop)]
-#[keyed_by(Eq, Hash)]
-pub struct Distinct<T: Copy + Eq + Hash> {
-    items: Vec<T>,
-    members: Members<T>,
-}
+#![targets("x86_64-linux")]
+#![total]
 
-impl<T: Copy + Eq + Hash> Distinct<T> {
-    /// It starts with these, even if they repeat.
-    pub fn new(items: Vec<T>) -> Self
-        ensures { result.items ≡ items }
-    {
-        Distinct {
-            items,
-            members: Members::new(),
-        }
-    }
+mod distinct;
+mod members;
+mod owned_postorder;
+mod owned_preorder;
+mod postorder;
+mod preorder;
+mod schedule;
+mod third_party;
 
-    /// Says whether the item is new.
-    pub fn add(&mut self, item: T) -> bool
-        ensures {
-            (self.new.items ≡ self.old.items)
-            ⊎ (self.new.items ≡ self.old.items ++ [ item ])
-        }
-    {
-        let is_new = !self.members.contains(&self.items, item);
-        if is_new {
-            self.items.push(item);
-        }
-        is_new
-    }
-
-    pub fn as_slice(&self) -> &[T]
-        ensures { result.now ≡ self.now.items }
-    {
-        &self.items
-    }
-
-    pub fn into_vec(self) -> Vec<T>
-        ensures { result ≡ self.items }
-    {
-        let Distinct { items, .. } = self;
-        items
-    }
-}
+pub use distinct::Distinct;
+pub use members::Members;
+pub use owned_postorder::OwnedPostorder;
+pub use owned_preorder::OwnedPreorder;
+pub use postorder::Postorder;
+pub use preorder::Preorder;
+pub use schedule::Step;
+pub use third_party::delayed_set::seen::Seen;

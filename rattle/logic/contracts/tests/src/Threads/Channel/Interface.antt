@@ -1,263 +1,159 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The contracts of `Code.antt`'s channel. A transfer costs six credits and hanging up three, so the
--- number of items has a bound before the channel is made.
---
--- Each end's thread owes its next transfer, or to hang up. Their levels interleave: send i is below
--- receive i, which is below send i + 1. So either side waits only below what it owes.
-mod Interface {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌
-from RattleAssertions.Shares use whole
-from RattleContracts.Crate {𝓁} use Exports, no_exports
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_callee
-from RattleContractsTests.Threads.Channel.Code {𝓁} use
-    channel_new_id, channel_type, cursor_type, hang_up_id, terms, transfer_id
-from RattleContractsTests.Threads.Channel.Log {𝓁} use freaches
-from RattleContractsTests.Threads.Channel.Permits {𝓁} use
-    Picked, Semaphore, changed_in, facquirer, freleaser, number_at, pointer_in, semaphore_at,
-    semaphore_value
-from RattleContractsTests.Threads.Channel.Turns {𝓁} use owing_notice
-from RattleContractsTests.Threads.Levels.Credits {𝓁} use fcredits
-from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use a_u32
-from RattleLanguage.Syntax use default_repr, generic, raw_pointer, u32, usize
-from RattleLanguage.Target use address_space
-from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args
-from RattleLanguage.Value use Callee, Pointer, Value, ptr, to_values, unit
-from RattleMachineTests.Build use over
-from RattleOwnership.Atom {𝓁} use has_room
-from RattleOwnership.Formula {𝓁} use Definition, Formula, Row, fatom, fown, fpoints, ftrue, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
-from RattleOwnership.Formula.Forms {𝓁} use fplace
-from RattleOwnership.Model use Model, listed, number, pair
-from RattleOwnership.Name {𝓁} use
-    Name, a_model, a_value, arg_0, arg_1, args, concrete_of, datum, fixed, item, unmarked
-from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use
-    IsPlace, a_usize, bool_type, field_pointer, int_type, non_null_type, raw_pointer_type,
-    type_size, unit_type
-from RattleSep.Statements.Scalars use bool_of
-from RattleSpecs.Accounts use Thread
-from RattleSpecs.Contract {𝓁} use frunning, the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Needs use AllFrom
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Termination use returns
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Measure use Measure, no_calls
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, not, true
-from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use ◌≡◌
+-- A ghost list of numbers that only grows. Its length also serves as a counter that only rises.
+mod Log {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Ghost {𝓁} use variable
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Shares use
+    Changes, Piece, Share, Splits, becomes, half, in_halves, stays, to_first, to_second, whole
+from RattleOwnership.Atom {𝓁} use has_cells
+from RattleOwnership.Formula {𝓁} use Formula, fatom
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, nil, number, pair
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleSep.Ghost {𝓁} use named_agree, named_change, named_join, named_split
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    comm, first, forget, itself, mono, under, update_beside, ◌⨾◌
+from RattleSpecs.Proofs.SepGhost {𝓁} use named_objective
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, exists_objective, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use basic, entailed
+from RattleTypes.Setting {𝓁} use ghost_variable
+from native.Bool use eqb, leb
+from native.Decide use dec_lt
+from std.Bool use Bool, cond, false, true
+from std.Option use none, some
+from std.Path use ap, refl, subst, ◌≡◌
 
--- What is fixed when a channel is made.
-pub record Plan : Type (𝓁 + 1) where
-  pub buffer : Pointer
-  pub capacity : ℕ
-  pub Item : Name
-  -- The client's ghost type. Item i, with the model m, brings one at `pair (number i) m`. Hanging up
-  -- after i transfers leaves one at `number i`.
-  pub Sent : Name
+-- The entries from this one on haven't been written.
+abbrev pub fblank : (γ : ℕ) → Share → (length : ℕ) → Formula
+fblank γ q n = fatom (has_cells γ λ j _. cond (leb n j) (some (q, nil)) none)
 
-pub record Channel : Type (𝓁 + 1) where
-  pub address : Pointer
-  pub plan : Plan
-  -- The level of its locks, and the bound on the credits that they count.
-  pub level : ℕ
-  pub credits : ℕ
-  -- Ghost names, of the semaphore that the sender releases and of the other.
-  pub ceiling : (is_sender : Bool) → ℕ
-  pub picked : (is_sender : Bool) → Picked
+abbrev pub fentry : (γ j x : ℕ) → Formula
+fentry γ j x =
+    fsome Share λ q. fatom (has_cells γ λ i _. cond (eqb i j) (some (q, pair nil (number x))) none)
 
-abbrev pub level_of : Channel → (is_sender : Bool) (i : ℕ) → ℕ
-level_of c is_sender i = c.level + 2 * i + cond is_sender 1 2
+-- There is an entry at n or later.
+abbrev pub freaches : (γ n : ℕ) → Formula
+freaches γ n = fsome ((j : ℕ) × n ≤ j) λ z. fentry γ z.0 0
 
-abbrev pub channel_of : Concrete
-channel_of = instance_of channel_type no_args
+in_halves_if : (q : Share) (x : Model) (b : Bool)
+    → Splits
+        (cond b (some (q, x)) none)
+        (cond b (some (half q, x)) none)
+        (cond b (some (half q, x)) none)
+in_halves_if q x true = in_halves
+in_halves_if q x false = to_first
 
-abbrev pub cursor_of : Concrete
-cursor_of = instance_of cursor_type no_args
+apart : (p : Piece Model) (a b c : Bool)
+    → (a ≡ true → b ≡ false)
+    → cond a true b ≡ c
+    → Splits (cond c p none) (cond a p none) (cond b p none)
+apart p false b c d e = subst (λ z. Splits (cond z p none) none (cond b p none)) e to_second
+apart p true false c d e = subst (λ z. Splits (cond z p none) p none) e to_first
+apart p true true c d e = let clash = d refl in absurd cc
 
-abbrev pub next_index : (capacity index : ℕ) → ℕ
-next_index capacity index = cond (eqb (index + 1) capacity) 0 (index + 1)
+at_cell : (j : ℕ) (p : Piece Model) → cond (eqb j j) p none ≡ p
+at_cell j p = let here : eqb j j ≡ true = grind in ap (λ b. cond b p none) here
 
-abbrev pub index_for : (capacity i : ℕ) → ℕ
-index_for capacity zero = 0
-index_for capacity (suc i) = next_index capacity (index_for capacity i)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (γ : ℕ) where
+  pub entry_twice : (j x : ℕ) → mean (fentry γ j x) ⊢ mean (fentry γ j x) ∗ mean (fentry γ j x)
+  entry_twice j x = for_each λ q.
+      let part : ℕ → ℕ → Piece Model =
+        λ i _. cond (eqb i j) (some (half q, pair nil (number x))) none in
+      named_split _ _ _ part part (λ i _. in_halves_if q (pair nil (number x)) (eqb i j))
+      ⨾ mono (choosing _ (half q) itself) (choosing _ (half q) itself)
 
-abbrev pub slot_name : Plan → (ceiling : ℕ) → Name
-slot_name plan ceiling = fixed (
-    args
-      (args (datum (a_value (ptr plan.buffer)))
-        (datum (a_model (listed [ number plan.capacity, number ceiling ]))))
-      (args plan.Item plan.Sent))
+  pub entry_objective : (j x : ℕ) → Objective (mean (fentry γ j x))
+  entry_objective j x = exists_objective λ _. named_objective _ _ _
 
-abbrev pub Slot : (is_full : Bool) → Plan → (ceiling : ℕ) → Name
-Slot is_full plan ceiling = item unit_type (cond is_full 1771 1772) (slot_name plan ceiling)
+  pub entry_agree : (j a b : ℕ) → mean (fentry γ j a) ∗ mean (fentry γ j b) ⊢ truth (a ≡ b)
+  entry_agree j a b = for_each_beside _ _ λ p.
+      comm _ _
+      ⨾ for_each_beside _ _ λ q.
+        named_agree _ _ _ _ j 0 (at_cell j (some (q, pair nil (number b))))
+          (at_cell j (some (p, pair nil (number a))))
+        ⨾ for_each λ h. let is = h.0 in give cc
 
--- The place p holds item i, or is empty.
-abbrev pub fcontent : Plan → (i : ℕ) → Pointer → (is_full : Bool) → Formula
-fcontent plan i p true =
-    fsome Model λ m. fplace plan.Item m p ⋆ fown plan.Sent (pair (number i) m) unit
-fcontent plan i p false = fatom (has_room (concrete_of plan.Item) p)
+  pub entry_below :
+      (q : Share) (n j x : ℕ) → mean (fblank γ q n) ∗ mean (fentry γ j x) ⊢ truth (j < n)
+  entry_below q n j x = elim (dec_lt j n) [
+    | yes below ↦ forget ⨾ give below
+    | no later ↦
+        comm _ _
+        ⨾ for_each_beside _ _ λ r.
+          let is_blank : leb n j ≡ true = grind in
+          comm _ _
+          ⨾ named_agree _ _ _ _ j 0
+              (ap (λ b. cond {A = Piece Model} b (some (q, nil)) none) is_blank)
+              (at_cell j (some (r, pair nil (number x))))
+          ⨾ for_each λ h. let clash : number 0 ≡ pair nil (number x) = h.0 in absurd cc
+  ]
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub element : Plan → (index : ℕ) → Pointer
-  element plan index = record plan.buffer {
-    address = plan.buffer.address + index * type_size (concrete_of plan.Item);
-  }
+  pub append_entry : {W : Assertion} (n x : ℕ)
+      → Update W (mean (fblank γ whole n)) (mean (fentry γ n x) ∗ mean (fblank γ whole (suc n)))
+  append_entry n x =
+      let one : Model → ℕ → ℕ → Piece Model = λ y i _. cond (eqb i n) (some (whole, y)) none in
+      basic (
+        named_split _ _ _ (one nil) (λ j _. cond (leb (suc n) j) (some (whole, nil)) none)
+          (λ j _. apart (some (whole, nil)) (eqb j n) (leb (suc n) j) (leb n j) (λ is. grind) grind)
+        ⨾ mono
+            (named_change _ _ (one nil) (one (pair nil (number x))) λ j _.
+              elim (eqb j n)
+                as (λ b.
+                  Changes {X = Model} (cond b (some (whole, nil)) none)
+                    (cond b (some (whole, pair nil (number x))) none)) [
+                      | true ↦ becomes
+                      | false ↦ stays
+                    ])
+            itself
+        ⨾ update_beside _ _
+        ⨾ under (mono (choosing _ whole itself) itself))
 
-  abbrev pub IsSound : Plan → Type 0
-  IsSound plan =
-      0 < plan.capacity
-      × plan.capacity < 4294967295
-      × (element plan plan.capacity).address < address_space D.target
+  pub blank_split : (n : ℕ)
+      → mean (fblank γ whole n) ⊢ mean (fblank γ (half whole) n) ∗ mean (fblank γ (half whole) n)
+  blank_split n = named_split _ _ _ _ _ λ j _. in_halves_if whole nil (leb n j)
 
-  -- A permit is a slot, and leave to release the other semaphore once more.
-  abbrev pub fslot : (is_full : Bool) → Plan → (ceiling : ℕ) → Model → Formula
-  fslot is_full plan ceiling (number i) =
-      fcontent plan i (element plan (index_for plan.capacity i)) is_full ⋆ freaches ceiling (suc i)
-  fslot is_full plan ceiling (pair _ count) = fown plan.Sent count unit
+  pub blank_join : (n : ℕ)
+      → mean (fblank γ (half whole) n) ∗ mean (fblank γ (half whole) n) ⊢ mean (fblank γ whole n)
+  blank_join n = named_join _ _ _ _ _ λ j _. in_halves_if whole nil (leb n j)
 
-  abbrev pub slot_definition : (is_full : Bool) → Name → Definition
-  slot_definition is_full a =
-      let data_of = arg_0 (unmarked a) in
-      let types = arg_1 (unmarked a) in
-      let plan : Plan = record {
-        buffer = pointer_in (arg_0 data_of);
-        capacity = number_at (arg_1 data_of) 0;
-        Item = arg_0 types;
-        Sent = arg_1 types;
-      } in
-      record {
-        owned = λ m _. fslot is_full plan (number_at (arg_1 data_of) 1) m;
-        lent = λ _ _ _. ftrue;
-        pinned = none;
-      }
+  pub blank_from : (n : ℕ) → ghost_variable γ whole nil ⊢ mean (fblank γ whole n)
+  unfolding variable
+  blank_from n =
+      let all : Piece Model = some (whole, nil) in
+      named_split _ _ _ (λ j _. cond (leb n j) all none) (λ j _. cond (leb n j) none all)
+        (λ j _. elim (leb n j) as (λ b. Splits all (cond b all none) (cond b none all)) [
+          | true ↦ to_first
+          | false ↦ to_second
+        ])
+      ⨾ first _
 
-  abbrev pub released_by : Channel → (is_sender : Bool) → Semaphore
-  released_by c is_sender =
-      semaphore_at (field_pointer channel_of 0 (cond is_sender 0 1) c.address)
-        (cond is_sender 0 c.plan.capacity) (cond is_sender c.plan.capacity 0) (c.ceiling is_sender)
-        (Slot is_sender c.plan (c.ceiling (not is_sender))) c.level c.credits (level_of c is_sender)
-        (c.picked is_sender)
+  pub reaches_twice : (n : ℕ) → mean (freaches γ n) ⊢ mean (freaches γ n) ∗ mean (freaches γ n)
+  reaches_twice n =
+      for_each λ z. entry_twice z.0 0 ⨾ mono (choosing _ z itself) (choosing _ z itself)
 
-  abbrev pub cursor_value : Plan → (index : ℕ) → Value
-  cursor_value plan index =
-      Value.aggregate cursor_of 0
-        (to_values [ ptr plan.buffer, a_usize plan.capacity, a_usize index ])
+  pub reaches_less : (m n : ℕ) → m ≤ n → mean (freaches γ n) ⊢ mean (freaches γ m)
+  reaches_less m n h = for_each λ z. let far = z.1 in (choosing _) (z.0, omega) itself
 
-  abbrev pub channel_value : Plan → Value
-  channel_value plan = Value.aggregate channel_of 0 (
-      to_values [ semaphore_value 0, semaphore_value plan.capacity, cursor_value plan 0,
-        cursor_value plan 0 ])
+  pub reaches_below :
+      (q : Share) (n j : ℕ) → mean (fblank γ q n) ∗ mean (freaches γ j) ⊢ truth (j < n)
+  reaches_below q n j =
+      comm _ _
+      ⨾ for_each_beside _ _
+          λ z. let far = z.1 in comm _ _ ⨾ entry_below q n z.0 0 ⨾ for_each λ below. give omega
 
-  -- ---- An end, after i transfers. `name` is that of its thread's obligation.
-
-  abbrev pub owing_transfer : Channel → (is_sender : Bool) (i name : ℕ) → Thread → Thread
-  owing_transfer c is_sender = owing_notice (changed_in (released_by c is_sender))
-
-  abbrev pub fmay_hang_up : Channel → (is_sender : Bool) (i name : ℕ) → Formula
-  fmay_hang_up c is_sender i name =
-      fgiven (IsPlace channel_of c.address × IsSound c.plan)
-        (freleaser (released_by c is_sender) i name)
-
-  abbrev pub fend : Channel → (is_sender : Bool) (i name : ℕ) → Formula
-  fend c is_sender i name =
-      fmay_hang_up c is_sender i name
-      ⋆ facquirer (released_by c (not is_sender)) i
-      ⋆ fpoints cursor_of whole (field_pointer channel_of 0 (cond is_sender 2 3) c.address)
-          (cursor_value c.plan (index_for c.plan.capacity i))
-
-  pub record Holder (c : Channel) (is_sender : Bool) : Type 𝓁 where
-    pub token : Token
-    pub thread : Thread
-    pub index : ℕ
-    pub name : ℕ
-    pub below : AllFrom (level_of c is_sender index) thread.owes
-
-  -- A transfer fails if the other end has hung up. A receiver has then had every item.
-  abbrev pub ftransferred :
-      (c : Channel) (is_sender : Bool) → Holder c is_sender → Pointer → (succeeded : Bool) → Formula
-  ftransferred c is_sender z p true = fsome ℕ λ name.
-      frunning z.token (owing_transfer c is_sender (suc z.index) name z.thread)
-        (fend c is_sender (suc z.index) name ⋆ fcontent c.plan z.index p (not is_sender))
-  ftransferred c is_sender z p false =
-      fsome ((theirs : ℕ) × (cond is_sender c.plan.capacity 0 + theirs ≡ z.index)) λ y.
-        frunning z.token (owing_transfer c is_sender z.index z.name z.thread) (
-          fmay_hang_up c is_sender z.index z.name
-          ⋆ fcontent c.plan z.index p is_sender
-          ⋆ fown c.plan.Sent (number y.0) unit)
-
-  -- fn send<T>(&self, from: *mut T) -> bool, and fn recv<T>(&self, into: *mut T) -> bool
-  abbrev pub transfer_spec : Channel → (is_sender : Bool) → Measure → Row
-  transfer_spec c is_sender measure = record {
-    Ghost = Holder c is_sender × Pointer;
-    claim = λ z. record { thread = z.0.thread.id; fold = returns measure };
-    parameters = [ raw_pointer_type, non_null_type ];
-    result = bool_type;
-    pre = λ z arguments. fgiven ([ ptr c.address, ptr z.1 ] ≡ arguments) (
-        frunning z.0.token (owing_transfer c is_sender z.0.index z.0.name z.0.thread) (
-          fend c is_sender z.0.index z.0.name
-          ⋆ fcontent c.plan z.0.index z.1 is_sender
-          ⋆ fcredits c.credits 6));
-    post = λ z v. ftransferred c is_sender z.0 z.1 (bool_of v);
-  }
-
-  abbrev pub hang_up_spec : Channel → (is_sender : Bool) → Measure → Row
-  hang_up_spec c is_sender measure = record {
-    Ghost = Holder c is_sender;
-    claim = λ z. record { thread = z.thread.id; fold = returns measure };
-    parameters = [ raw_pointer_type ];
-    result = unit_type;
-    pre = λ z arguments. fgiven ([ ptr c.address ] ≡ arguments) (
-        frunning z.token (owing_transfer c is_sender z.index z.name z.thread) (
-          fmay_hang_up c is_sender z.index z.name
-          ⋆ fown c.plan.Sent (number z.index) unit
-          ⋆ fcredits c.credits 3));
-    post = λ z _. frunning z.token z.thread ftrue;
-  }
-
-  -- `Connecting.antt` turns the result into two ends.
-  abbrev pub new_contract : Plan → Contract
-  new_contract plan =
-      contract [ raw_pointer_type, int_type u32 ] channel_of (IsSound plan)
-        (λ _. [ ptr plan.buffer, a_u32 plan.capacity ]) (λ _. any_caller (returns no_calls))
-        (λ _. []) (λ _. ftrue) λ _ v. ftruth (v ≡ channel_value plan)
-
-  -- A client is proved for any measure.
-  pub data ChannelDeclares (measure : Measure) : Callee → Row → Type (𝓁 + 1) where
-    new_declared : (plan : Plan)
-        → ChannelDeclares measure (plain_callee channel_new_id) (row_of (new_contract plan))
-    transfer_declared : (c : Channel) (is_sender : Bool)
-        → ChannelDeclares measure
-            (record { id = transfer_id is_sender; generic_args = [ concrete_of c.plan.Item ] })
-            (transfer_spec c is_sender measure)
-    hang_up_declared : (c : Channel) (is_sender : Bool)
-        → ChannelDeclares measure
-            (plain_callee (hang_up_id is_sender))
-            (hang_up_spec c is_sender measure)
-
-abbrev pub channel_exports : Measure → Exports
-channel_exports measure = record no_exports {
-  types = [
-    (cursor_type,
-        record {
-          generics = over 0 [];
-          variants = [ [ raw_pointer, usize, usize ] ];
-          repr = default_repr;
-          hides_niche = false;
-        }),
-    (channel_type,
-        record {
-          generics = terms;
-          variants = [ [ generic 4, generic 4, generic 5, generic 5 ] ];
-          repr = default_repr;
-          hides_niche = false;
-        }),
-  ];
-  definitions = [ (1771, slot_definition true), (1772, slot_definition false) ];
-  specs = one_triple_each (ChannelDeclares measure);
-}
+  pub reach : {W : Assertion} (n : ℕ)
+      → Update W (mean (fblank γ whole n)) (
+          mean (freaches γ n)
+          ∗ mean (fblank γ (half whole) (suc n))
+          ∗ mean (fblank γ (half whole) (suc n)))
+  reach n = append_entry n 0 ▸ entailed (mono (choosing _ (n, omega) itself) (blank_split (suc n)))

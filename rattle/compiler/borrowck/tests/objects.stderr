@@ -1,139 +1,69 @@
-error: a borrowed value doesn't live long enough
-  --> objects.rt:10:74
-   |
-10 | fn bad_lent(_k: &u8) -> &u8 { let x = 1u8; let d: &dyn Get = &x; d.get() }
-   |                                                                          ^
-note: the borrow is at objects.rt:10:62
-   |
-10 | fn bad_lent(_k: &u8) -> &u8 { let x = 1u8; let d: &dyn Get = &x; d.get() }
-   |                                                              ^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this is mutably borrowed while it is already borrowed
-  --> objects.rt:11:69
-   |
-11 | fn bad_changed_while_lent(d: &mut dyn Get) -> u8 { let r = d.get(); d.set(); *r }
-   |                                                                     ^
-note: the borrow is at objects.rt:11:60
-   |
-11 | fn bad_changed_while_lent(d: &mut dyn Get) -> u8 { let r = d.get(); d.set(); *r }
-   |                                                            ^
+#![dialect(Rust)]
 
-error: a lifetime may not live long enough
-  --> objects.rt:14:47
-   |
-14 | fn bad_boxed(x: &u8) -> Box<dyn Get + Drop> { Box::new(x) }
-   |                                               ^^^^^^^^^^^
+trait Shape: Clone { fn sides(&self) -> u8; }
+#[derive(Clone)]
+struct Lent<'a>(&'a u8);
+impl Shape for Lent<'_> { fn sides(&self) -> u8 { *self.0 } }
 
-error: a generic type may not live long enough
-  --> objects.rt:15:68
-   |
-15 | fn bad_boxed_generic<T: Get + Drop>(x: T) -> Box<dyn Get + Drop> { Box::new(x) }
-   |                                                                    ^^^^^^^^^^^
+trait Holds<'a>: Clone {
+    fn get(&self) -> &'a u8;
+    fn set(&mut self, it: &'a u8);
+    fn with(&self, it: &'a u8) -> Self;
+    fn me(&mut self) -> &mut Self;
+}
+impl<'a> Holds<'a> for Lent<'a> {
+    fn get(&self) -> &'a u8 { self.0 }
+    fn set(&mut self, it: &'a u8) { self.0 = it; }
+    fn with(&self, it: &'a u8) -> Self { Lent(it) }
+    fn me(&mut self) -> &mut Self { self }
+}
 
-error: this is moved while it is borrowed
-  --> objects.rt:16:78
-   |
-16 | fn bad_box_moved_while_lent(b: Box<dyn Get + Drop>) -> u8 { let r = b.get(); drop(b); *r }
-   |                                                                              ^^^^^^^
-note: the borrow is at objects.rt:16:69
-   |
-16 | fn bad_box_moved_while_lent(b: Box<dyn Get + Drop>) -> u8 { let r = b.get(); drop(b); *r }
-   |                                                                     ^
+trait Any {}
+impl<T> Any for T {}
 
-error: this is mutably borrowed while it is already borrowed
-  --> objects.rt:21:67
-   |
-21 | fn bad_slice_changed(s: &mut [u8]) -> u8 { let r = first(s); fill(s, 1); *r }
-   |                                                                   ^
-note: the borrow is at objects.rt:21:58
-   |
-21 | fn bad_slice_changed(s: &mut [u8]) -> u8 { let r = first(s); fill(s, 1); *r }
-   |                                                          ^
+fn boxed<'a>(d: &(dyn Shape + 'a)) -> Box<dyn Shape + 'a> { Box::new(d.clone()) }
+fn boxed_for_good(d: &(dyn Shape + 'static)) -> Box<dyn Shape> { Box::new(d.clone()) }
+fn bad_boxed_for_good(d: &dyn Shape) -> Box<dyn Shape> { Box::new(d.clone()) }
+fn boxed_in_closure<'a>(d: &(dyn Shape + 'a)) -> Box<dyn Any + 'a> { let c = d.clone(); (move || -> Box<dyn Any + 'a> { Box::new(c) })() }
+fn bad_boxed_in_closure(d: &dyn Shape) -> Box<dyn Any> { let c = d.clone(); (move || -> Box<dyn Any> { Box::new(c) })() }
+fn bad_opened_in_closure(d: &dyn Shape) -> Box<dyn Any> { (|| -> Box<dyn Any> { Box::new(d.clone()) })() }
 
-error: this is mutably borrowed while it is already borrowed
-  --> objects.rt:22:76
-   |
-22 | fn bad_slice_reborrowed(mut s: &mut [u8]) -> u8 { let r = &s[0]; s = &mut *s; s[1] = 1; *r }
-   |                                                                            ^
-note: the borrow is at objects.rt:22:59
-   |
-22 | fn bad_slice_reborrowed(mut s: &mut [u8]) -> u8 { let r = &s[0]; s = &mut *s; s[1] = 1; *r }
-   |                                                           ^^^^^
+fn outlasts_the_box() -> u8 { let x = 1; let b: Box<dyn Shape + '_> = Box::new(Lent(&x)); let c = (&*b).clone(); drop(b); c.sides() }
+fn changed_afterward() -> u8 { let mut x = 1; let d: &dyn Shape = &Lent(&x); let n = d.clone().sides(); x = 2; n + x }
+fn changed_once_moved() -> u8 { let mut x = 1; let d: &dyn Shape = &Lent(&x); let c = d.clone(); drop(c); x = 2; x }
+fn bad_changed() -> u8 { let mut x = 1; let d: &dyn Shape = &Lent(&x); let c = d.clone(); x = 2; c.sides() }
+fn bad_changed_before_drop() { let mut x = 1; let d: &dyn Shape = &Lent(&x); let _c = d.clone(); x = 2; }
+fn bad_changed_in_list() { let mut x = 1; let d: &dyn Shape = &Lent(&x); let c = d.clone(); let all = vec![c]; x = 2; drop(all); }
+fn bad_changed_in_closure() -> u8 { let mut x = 1; let d: &dyn Shape = &Lent(&x); let c = d.clone(); let f = move || c.sides(); x = 2; f() }
+fn bad_dangles() { let _b: Box<dyn Any + '_>; let x = 1; let d: &dyn Shape = &Lent(&x); _b = Box::new(d.clone()); }
+fn returns_early(stop: bool) -> u8 { let x = 1; let d: &dyn Shape = &Lent(&x); let c = d.clone(); if stop { return 0; } c.sides() }
+fn in_a_loop() { let mut x = 1; while x < 9 { let d: &dyn Shape = &Lent(&x); let n = d.clone().sides(); x += n; } }
+fn two_apart(e: &dyn Shape) -> u8 { let mut x = 1; let d: &dyn Shape = &Lent(&x); let a = d.clone(); let b = e.clone(); drop(a); x = 2; b.sides() + x }
 
-error: this is mutably borrowed while it is already borrowed
-  --> objects.rt:23:100
-   |
-23 | fn bad_slice_from_two_arms(c: bool, s: &mut [u8], t: &mut [u8]) -> u8 { let r = &s[0]; fill(if c { s } else { t }, 1); *r }
-   |                                                                                                    ^
-note: the borrow is at objects.rt:23:81
-   |
-23 | fn bad_slice_from_two_arms(c: bool, s: &mut [u8], t: &mut [u8]) -> u8 { let r = &s[0]; fill(if c { s } else { t }, 1); *r }
-   |                                                                                 ^^^^^
+fn gives<'a>(d: &dyn Holds<'a>) -> &'a u8 { d.clone().get() }
+fn bad_gives_longer<'a>(d: &dyn Holds<'a>) -> &'static u8 { d.clone().get() }
+fn keeps_its_bound<'a>(d: &(dyn Holds<'a> + 'static)) -> Box<dyn Holds<'a>> { Box::new(d.clone()) }
+fn takes<'a>(d: &mut dyn Holds<'a>, it: &'a u8) { d.me().set(it) }
+fn bad_takes_a_local<'a>(d: &mut dyn Holds<'a>) { let y = 2; d.me().set(&y) }
+fn bad_takes_it_later() -> u8 { let mut l = Lent(&1); let d: &mut dyn Holds<'_> = &mut l; let m = d.me(); { let y = 2; m.set(&y); } *l.0 }
+fn bad_hides_a_later_loan() { let _b: Box<dyn Any + '_>; let y = 2; let d: &dyn Holds<'_> = &Lent(&1); _b = Box::new(d.with(&y)); }
 
-error: this is assigned while it is borrowed
-  --> objects.rt:24:67
-   |
-24 | fn bad_slice_in_a_field(w: (&mut [u8],)) -> u8 { let r = &w.0[0]; w.0[1] = 2; *r }
-   |                                                                   ^^^^^^^^^^
-note: the borrow is at objects.rt:24:58
-   |
-24 | fn bad_slice_in_a_field(w: (&mut [u8],)) -> u8 { let r = &w.0[0]; w.0[1] = 2; *r }
-   |                                                          ^^^^^^^
+// Each use of an impl at the hidden type has to meet its bounds.
+trait Keep { fn keep(self) -> Box<dyn Shape>; }
+impl<T: Shape + 'static> Keep for T { fn keep(self) -> Box<dyn Shape> { Box::new(self) } }
 
-error: a borrowed value doesn't live long enough
-  --> objects.rt:29:72
-   |
-29 | async fn bad_awaited_local(_k: &u8) -> &u8 { let x = 1; keep(&x).await }
-   |                                                                        ^
-note: the borrow is at objects.rt:29:62
-   |
-29 | async fn bad_awaited_local(_k: &u8) -> &u8 { let x = 1; keep(&x).await }
-   |                                                              ^^
+fn kept_twice(d: &(dyn Shape + 'static), stop: bool) -> Box<dyn Shape> { let c = d.clone(); if stop { c.keep(); loop {} } c.keep() }
+fn bad_second_use(stop: bool) -> Box<dyn Shape> { let x = 1; let d: &dyn Shape = &Lent(&x); let c = d.clone(); if stop { c.keep(); loop {} } c.keep() }
 
-error: this is assigned while it is borrowed
-  --> objects.rt:30:83
-   |
-30 | async fn bad_changed_while_pending() -> u8 { let mut x = 1; let f = keep(&x); x = 2; *f.await }
-   |                                                                                   ^
-note: the borrow is at objects.rt:30:74
-   |
-30 | async fn bad_changed_while_pending() -> u8 { let mut x = 1; let f = keep(&x); x = 2; *f.await }
-   |                                                                          ^^
+// The call that opens a `dyn` may not run, so its trait's bounds say nothing of the function's own types.
+trait Base { fn me(&self) -> &Self; }
+trait Store<X: 'static>: Base {}
+trait Keyed: Base { type Key: 'static; }
 
-error: this needs an impl of `core::ops::FnMut`
-  --> objects.rt:33:50
-   |
-33 | fn bad_calls_through_shared(f: &dyn FnMut(u8)) { f(1) }
-   |                                                  ^
-
-error: this needs an impl of `core::ops::FnOnce`
-  --> objects.rt:34:54
-   |
-34 | fn bad_consumes_through_shared(f: &dyn FnOnce(u8)) { f(1) }
-   |                                                      ^
-
-error: this needs an impl of `core::ops::FnOnce`
-  --> objects.rt:35:58
-   |
-35 | fn bad_consumes_through_unique(f: &mut dyn FnOnce(u8)) { f(1) }
-   |                                                          ^
-
-error: this has to work for every lifetime, and doesn't
-  --> objects.rt:45:66
-   |
-45 | fn bad_impl_for_one_lifetime(f: &mut fn(&u8)) -> &mut dyn Once { f }
-   |                                                                  ^
-
-error: this has to work for every lifetime, and doesn't
-  --> objects.rt:46:88
-   |
-46 | fn bad_impl_for_every_lifetime<'a>(f: &'a mut fn(&'static u8)) -> &'a mut dyn Always { f }
-   |                                                                                        ^
-
-error: this has to work for every lifetime, and doesn't
-  --> objects.rt:47:105
-   |
-47 | fn bad_bound_for_one_lifetime<T: 'static>(f: &mut fn(&T)) -> &mut dyn Once where fn(&'static T): Once { f }
-   |                                                                                                         ^
-
-found 17 errors
+fn only_opens<T>(d: &dyn Store<T>) { d.me(); }
+fn stored<T: 'static>(it: T, d: Option<&dyn Store<T>>) -> Box<dyn Any> { if let Some(d) = d { d.me(); } Box::new(it) }
+fn bad_stored<T>(it: T, d: Option<&dyn Store<T>>) -> Box<dyn Any> { if let Some(d) = d { d.me(); } Box::new(it) }
+fn bad_keyed<T>(it: T, d: Option<&dyn Keyed<Key = T>>) -> impl Any + 'static { if let Some(d) = d { d.me(); } it }

@@ -1,183 +1,101 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Fills a trait's slots for a `dyn`, each as its [`Role`] says.
+//! Traits whose methods mention each other's `dyn`s, as the logic's `Generics/Groups` has them.
 
-ghost { from Rattle.statements.specs.Subjects use BacksSlot };
-
-use crate::names::{Library, logic};
-use crate::scope::implicit::at_levels;
-use crate::scope::{Arguments, Slot, Sort, Value};
-use crate::terms::Selection;
-use crate::traits::object_traits::{Role, role_of};
-use crate::writing::{
-    Draft, Instance, Wanted, argument, argument_under_regions, draft, value_type,
-};
+use super::definitions::given_binders;
+use super::filling::Filling;
+use super::prototype;
+use crate::names::{Library, Named, logic, quote_bool, quote_index};
+use crate::scope::Level;
+use crate::stating::{Stated, Written};
+use crate::terms::{Selection, Terms};
+use crate::traits::object_traits::has_clauses;
+use crate::writing::{Draft, draft, draft_list};
 use crate::{Error, Feature};
 use antt::Term;
-use base::checked;
-use std::sync::Arc;
-use types::TraitRef;
+use types::{FunctionRef, Group, TraitRef};
 
-/// Where the slots that a `dyn` gives come from.
-#[derive(Drop)]
-enum Site<'a> {
-    /// The selected ones are the outermost variables, after any for the declarations.
-    Definition(Selection),
-    /// With its associated types, and those of its supertraits.
-    Bound(Vec<(u32, Value<'a>)>, Vec<(u32, Value<'a>)>),
-}
-
-#[derive(Drop)]
-pub(super) struct Filling<'a> {
-    of: TraitRef<'a>,
-    /// Its selection is what is filled.
-    instance: Arc<Instance<'a>>,
-    site: Site<'a>,
-}
-
-impl<'a> Filling<'a> {
-    /// Fills the plain slots, in a definition that binds the given ones among `bound`.
-    pub(super) fn in_definition(of: TraitRef<'a>, bound: Selection) -> Result<Self, Error> {
-        Ok(Filling {
-            of,
-            instance: Instance::new(of.item(), &Arguments::none(), Selection::Plain)?,
-            site: Site::Definition(bound),
-        })
-    }
-
-    /// Sources are written under a λ for the lifetimes that the bound binds.
-    pub(super) fn at_bound(bound: &super::Bound<'a>, filled: Selection) -> Result<Self, Error> {
-        Ok(Filling {
-            of: bound.of,
-            instance: Instance::new(bound.of.item(), &bound.arguments, filled)?,
-            site: Site::Bound(bound.fixed.clone(), bound.inherited.clone()),
-        })
-    }
-
-    /// Applies one of the trait's definitions for a `dyn` to the slots that it gives.
-    pub(super) fn apply_to_given(&self, function: Term) -> Draft<'a> {
-        let mut applied = draft(function);
-        for slot in self.instance.scope.slots() {
-            if is_given(self.of, slot, self.instance.selection) {
-                applied = applied.apply(self.given(slot));
-            }
+impl<'a> Terms<'a> {
+    /// Every trait of a group takes the same arguments.
+    pub(super) fn draft_group(
+        &self,
+        group: &Group<'a>,
+        arguments: &Filling<'a>,
+        levels: &[Level],
+    ) -> Draft<'a> {
+        if self.is_in_group && group.has(self.item.id()) {
+            return draft(logic("this_group"));
         }
-        applied
-    }
 
-    /// The same, with each type quoted.
-    pub(super) fn apply_to_quoted(&self, function: Term) -> Draft<'a> {
-        let mut applied = draft(function);
-        for slot in self.instance.scope.slots() {
-            if is_given(self.of, slot, self.instance.selection) {
-                applied = applied.apply(if slot.sort == Sort::Type {
-                    draft(logic("quoted_source")).apply(self.given(slot))
-                } else {
-                    self.given(slot)
-                });
-            }
-        }
-        applied
-    }
-
-    /// The members of a bound that the `dyn` hides.
-    pub(super) fn defaults(&self, slot: &Slot) -> Draft<'a> {
-        let cited = Library::Contracts.cite(self.of.item().path(), &defaults_name(slot));
-        self.apply_to_given(match &self.site {
-            Site::Definition(_) => cited,
-            Site::Bound(..) => at_levels(cited, &self.instance.at.levels),
-        })
-    }
-
-    /// The plain ones among the first `count` slots, but never the trait's own members.
-    pub(super) fn first(&self, count: usize) -> Vec<Draft<'a>> {
         let mut all = Vec::new();
-        for slot in self.instance.scope.slots.first(count) {
-            match role_of(self.of, slot) {
-                Some(Role::Hidden | Role::Unread | Role::Future(..)) => {
-                    all.push(draft(logic("DynValue")))
-                }
-                Some(Role::Defaults) => all.push(self.defaults(slot)),
-                _ if is_given(self.of, slot, Selection::Plain) => all.push(self.given(slot)),
-                _ => {}
-            }
+        for member in &group.traits {
+            let methods = Library::Contracts.cite(member.item().path(), "dyn-methods");
+            all.push(arguments.apply_to_quoted(crate::at_levels(methods, levels).apply(Term::Local(
+                self.declarations,
+            ))));
         }
-        all
-    }
-
-    /// Applies a definition to the plain slots, up to the trait's own members.
-    pub(super) fn apply_to_plain(&self, function: Term) -> Draft<'a> {
-        draft(function).apply_all(self.first(self.instance.scope.slots().len()))
-    }
-
-    fn given(&self, slot: &Slot) -> Draft<'a>
-        requires { BacksSlot self.now.instance.scope.slots slot.now }
-    {
-        let has_sources = self.instance.selection.has_sources();
-        match (&self.site, role_of(self.of, slot)) {
-            (Site::Definition(bound), _) => draft(self.variable(slot, *bound)),
-            (Site::Bound(fixed, _), Some(Role::Fixed(index))) => fixed_type(
-                fixed,
-                index,
-                has_sources,
-            ),
-            (Site::Bound(_, inherited), Some(Role::Inherited)) => fixed_type(
-                inherited,
-                checked::to_u32(slot.index),
-                has_sources,
-            ),
-            _ if has_sources => argument_under_regions(&self.instance, slot),
-            _ => argument(&self.instance, slot),
-        }
-    }
-
-    fn variable(&self, slot: &Slot, bound: Selection) -> Term {
-        let mut level: usize = if bound.has_sources() { 1 } else { 0 };
-        for earlier in self.instance.scope.slots.first(slot.index) {
-            if is_given(self.of, earlier, bound) {
-                level = level.saturating_add(1);
-            }
-        }
-
-        let is_type = matches!(slot.sort, Sort::Type | Sort::ByLifetimes);
-        if is_type && bound.has_sources() && !self.instance.selection.has_sources() {
-            return Term::project(Term::Local(level), "Value");
-        }
-        Term::Local(level)
+        draft(logic("dyn_group")).apply(draft_list(all))
     }
 }
 
-/// Whether it is selected, and a `dyn` gives it.
-pub(super) fn is_given(of: TraitRef<'_>, slot: &Slot, selection: Selection) -> bool {
-    selection.has(slot.sort)
-        && matches!(
-            role_of(of, slot),
-            Some(Role::Argument | Role::Fixed(_) | Role::Inherited)
+/// What a `dyn` lists or promises in place of the method's prototype.
+pub(super) fn method_in_group<'a>(
+    is_promised: bool,
+    group: Draft<'a>,
+    position: usize,
+    method: FunctionRef<'a>,
+    index: u32,
+) -> Draft<'a> {
+    let rule = if is_promised {
+        logic("promise_in_group")
+    } else {
+        logic("method_in_group")
+    };
+    draft(rule)
+        .apply(group)
+        .apply(Term::Number(position as u64))
+        .apply(quote_index(index))
+        .apply(Term::Number(method.outlived_by_self().len() as u64))
+}
+
+/// `Trait-dyn-methods D T..`, which has marks in place of `Self` and the trait's group.
+pub(super) fn define_methods_in_group<'a>(
+    written: &Written<'a>,
+    declared: TraitRef<'a>,
+    stated: &mut Stated,
+) -> Result<(), Error> {
+    if has_clauses(written.summaries, declared)? {
+        return Err(Error::Unsupported(Feature::RecursiveDyn));
+    }
+
+    let mut terms = Terms::new(written.item)?;
+    terms.is_in_group = true;
+    let (binders, mut all) = (
+        given_binders(declared, &mut terms, Selection::All)?,
+        Vec::new(),
+    );
+    for method in declared.methods() {
+        all.push(draft(prototype(written, declared, &mut terms, method, binders.len())?));
+    }
+
+    let members = Filling::in_definition(declared, Selection::All)?.apply_to_given(
+        Library::Contracts.cite(written.item.path(), "dyn_members"),
+    );
+    let body = Named::new()
+        .with("these-members", terms.write(members)?)
+        .with(
+            "this-self",
+            logic("self_in_promises").apply(quote_bool(true)),
         )
-}
-
-/// Of the definition that fills a slot with default members.
-pub(super) fn defaults_name(slot: &Slot) -> String {
-    format!("dyn_members-{}", slot.name)
-}
-
-fn fixed_type<'a>(fixed: &[(u32, Value<'a>)], index: u32, has_sources: bool) -> Draft<'a> {
-    for (part, ty) in fixed {
-        // No listed method has an open one in its signature, so only its values matter.
-        if *part == index && super::is_left_open(ty) {
-            return draft(if has_sources {
-                super::hiding::open_source(0, index, false)
-            } else {
-                logic("DynValue")
-            });
-        } else if *part == index {
-            return if has_sources {
-                Draft::Wanted(Wanted::SourceUnderRegions(ty.clone()))
-            } else {
-                value_type(ty)
-            };
-        }
-    }
-    Draft::Written(Err(Error::Unsupported(Feature::Dyn)))
+        .into_lets(terms.write(draft_list(all))?);
+    written.define(
+        stated,
+        Library::Contracts,
+        "dyn-methods",
+        binders,
+        logic("Prototypes"),
+        body,
+    );
+    Ok(())
 }

@@ -1,361 +1,173 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a hash map's look-ups give after a change to its entries, in whatever order that leaves them.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Traits.Cmp use IsEquivalence
-from Rattle.core.specs.Traits.Iterator.Counted use firsts
-from Rattle.core.specs.Traits.Iterator.Ending use Remaining
-from Rattle.std.specs.Collections.Hashed use
-    AreDistinct, Assigns, Inserts, IsMap, IsSameMap, Map, key_of, lookup, lookup_key, value_of
-from Rattle.std.specs.Collections.Hashed.Visiting use
-    Extracts, ExtractsKey, InAnyOrder, OnKeys, Progress, Seeks, Tests, ends, keeps, takes
-from Rattle.std.specs.Collections.Sifting use Keeper, Retains, Sifts
-from Rattle.std.specs.Lemmas.Hashed use same_value
-from RattleOwnership.References use RefValue
-from native.List use length, set
-from std.Bool use Bool, cond, true
-from std.List use List, Permᴰ, [], ◌∷◌
-use std.List.Permᴰ
-from std.Logic use Lift, inl, inr, ◌≢◌, ◌⊎◌
-from std.Option use Option, none, some
+-- Files keep the rules of sessions.
+mod Files {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.std.specs.System.Files use
+    AreFiles, WithFiles, MayMake, Stage, is_standard, misused, next_stage, over, stage_from,
+    stage_in, standard
+from Rattle.std.specs.System.Fs.Clauses use IsWrite
+from Rattle.std.specs.System.Io use Writes
+from Rattle.std.specs.System.Linux use Appends, IsCall
+from RattleDenotation.Platform use Exchange, SystemRequest
+from RattleDescriptions.Io.Known use HasMade, MayBe, Session
+from RattleDescriptions.Io.Sessions use
+    Log, OwnStep, Preserves, Step, history, no_calls, own_calls, then_call
+from RattleStatements.Io.Known use MayAdd
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- It passes the keys that equal some one key.
-abbrev pub IsClass : {K : Type 0} (eq : K → K → Bool) (test : K → Bool) → Type 0
-IsClass {K} eq test = (x y : K) → test x ≡ true → test y ≡ eq x y
+pub stage_after : (stage : Stage) (calls more : List Exchange)
+    → stage_from stage (calls ++ more) ≡ stage_from (stage_from stage calls) more
+stage_after _ [] _ = refl
+stage_after stage (call ∷ rest) more = stage_after (next_stage stage call) rest more
 
--- ---- How many keys pass a test
+stays_misused : (calls : List Exchange) → stage_from misused calls ≡ misused
+stays_misused [] = refl
+stays_misused (_ ∷ rest) = stays_misused rest
 
-mod _ {K V : Type 0} where
-  abbrev pub count : (test : K → Bool) → List (K × V) → ℕ
-  count _ [] = 0
-  count test (entry ∷ rest) = cond (test entry.0) 1 0 + count test rest
+pub may_add {κ} : (Allowed : Log → Type κ) (file : Session) (call : Exchange)
+    → ¬ (next_stage (stage_in file.id file.calls) call ≡ misused)
+    → MayMake Allowed file call
+    → MayAdd (WithFiles Allowed) file call
+may_add _ file call fits may now is_now kept so_far =
+    (λ other.
+        (elim (eqb other file.id)
+            as (λ b.
+              eqb other file.id ≡ b
+              → ¬ (
+                  stage_in other (cond b (history other now ++ [ call ]) (history other now))
+                  ≡ misused)) [
+                    | true ↦ λ e wrong.
+                        let is : other ≡ file.id = grind only e in
+                        let same = ap (λ own. history own now) is ∙ so_far in
+                        fits (
+                          sym (stage_after _ file.calls [ call ])
+                          ∙ ap (λ (calls : List Exchange). stage_in file.id (calls ++ [ call ]))
+                              (sym same)
+                          ∙ ap (λ id. stage_in id (history other now ++ [ call ])) (sym is)
+                          ∙ wrong)
+                    | false ↦ λ _. kept.0 other
+                  ])
+          refl,
+      may now is_now kept so_far)
 
-  abbrev pub HasNoMore : (old new : List (K × V)) → Type 0
-  HasNoMore old new = (test : K → Bool) → count test new ≤ count test old
+-- Once a file is over, its history is known exactly.
+pub is_whole : (file : Session) (now : Log)
+    → HasMade file
+    → stage_in file.id file.calls ≡ over
+    → MayBe file.run now
+    → AreFiles now
+    → history file.id now ≡ file.calls
+is_whole file now made is_over is_now tidy = let it = made now is_now in no_more it.0 it.1
+  where
+    no_more : (later : List Exchange)
+        → file.calls ++ later ≡ history file.id now
+        → history file.id now ≡ file.calls
+    no_more [] e = sym e ∙ append-nil _
+    no_more (call ∷ rest) e = absurd (
+        tidy file.id (
+          ap (stage_in file.id) (sym e)
+          ∙ stage_after _ file.calls (call ∷ rest)
+          ∙ ap (λ stage. stage_from stage (call ∷ rest)) is_over
+          ∙ stays_misused rest))
 
-  none_counted :
-      (test : K → Bool) (list : List (K × V)) → value_of test list ≡ none → count test list ≡ 0
-  none_counted _ [] _ = refl
-  none_counted test (_ ∷ rest) e = grind only (e, none_counted test rest)
+pub no_files : AreFiles no_calls
+no_files zero wrong = cc only wrong
+no_files (suc _) wrong = cc only wrong
 
-  none_found :
-      (test : K → Bool) (list : List (K × V)) → count test list ≡ 0 → value_of test list ≡ none
-  none_found _ [] _ = refl
-  none_found test (_ ∷ rest) e = grind only (e, none_found test rest)
+still_standard : (calls : List Exchange) (so_far : Bool)
+    → let stage = stage_from (cond so_far standard misused) calls in
+      ¬ (stage ≡ misused) → stage ≡ standard
+still_standard [] true _ = refl
+still_standard (call ∷ rest) true fine = still_standard rest (is_standard call) fine
+still_standard calls false fine = absurd (fine (stays_misused calls))
 
-  pub same_size : {old new : List (K × V)} → Permᴰ old new → length new ≡ length old
-  same_size Permᴰ.nil = refl
-  same_size (Permᴰ.cons _ rest) = ap suc (same_size rest)
-  same_size (Permᴰ.swap _ _) = refl
-  same_size (Permᴰ.trans first second) = same_size second ∙ same_size first
-
-  same_count :
-      (test : K → Bool) {old new : List (K × V)} → Permᴰ old new → count test new ≡ count test old
-  same_count _ Permᴰ.nil = refl
-  same_count test (Permᴰ.cons same rest) = grind only (same, same_count test rest)
-  same_count _ (Permᴰ.swap down up) = grind only (down, up)
-  same_count test (Permᴰ.trans first second) = same_count test second ∙ same_count test first
-
-  same_found : (test : K → Bool) {old new : List (K × V)}
-      → Permᴰ old new
-      → count test old ≤ 1
-      → (value_of test new ≡ value_of test old) × (key_of test new ≡ key_of test old)
-  same_found _ Permᴰ.nil _ = (refl, refl)
-  same_found test (Permᴰ.cons same rest) few =
-      let (value, key) = same_found test rest (grind only few) in
-      (grind only (same, value), grind only (same, key))
-  same_found _ (Permᴰ.swap down up) few = (grind only (down, up, few), grind only (down, up, few))
-  same_found test (Permᴰ.trans first second) few =
-      let one = same_found test first few in
-      let other = same_found test second (omega only (few, same_count test first)) in
-      (other.0 ∙ one.0, other.1 ∙ one.1)
-
-  pub with_same_keys : (old new : List (K × V)) → firsts new ≡ firsts old → HasNoMore old new
-  with_same_keys _ [] _ _ = omega
-  with_same_keys [] (_ ∷ _) e _ = absurd (grind only e)
-  with_same_keys (x ∷ old) (y ∷ new) e test =
-      let same : y.0 ≡ x.0 = cc only e in grind only (same, with_same_keys old new (cc only e) test)
-
-  -- What stays when the entry at an index is replaced.
-  around : (list : List (K × V)) (index : ℕ) {entry : K × V}
-      → HasAt list index entry
-      → (others : List (K × V)) × Permᴰ list (entry ∷ others)
-        × ((new : K × V) → Permᴰ (new ∷ others) (set list index new))
-  around [] _ found = absurd (grind only found)
-  around (_ ∷ rest) zero found =
-      (rest, Permᴰ.cons (grind only found) (Permᴰ.refl _), λ _. Permᴰ.refl _)
-  around (first ∷ rest) (suc index) found =
-      let (others, was, is) = around rest index found in
-      (first ∷ others, Permᴰ.trans (Permᴰ.cons refl was) (Permᴰ.swap refl refl),
-        λ new. Permᴰ.trans (Permᴰ.swap refl refl) (Permᴰ.cons refl (is new)))
-
--- ---- Retaining and extracting
-
-mod _ {𝓁} {State K V : Type 0} (gives : Keeper {𝓁} State K V) where
-  after_sifting : (state after : State) (old kept : List (K × V))
-      → Sifts gives state old kept after
-      → HasNoMore old kept
-  after_sifting _ _ [] _ done _ = grind only done.lower.0
-  after_sifting _ after (_ ∷ rest) _ (_, _, next, later, _, sifts, is) test =
-      grind only (is, after_sifting next after rest later sifts test)
-
-  pub after_retaining : (state : State) (old new : Map K V)
-      → InAnyOrder (Retains gives state) old new
-      → HasNoMore old new
-  after_retaining state _ _ (visited, left, before, (last, sifts), after) test =
-      omega only (same_count test before, after_sifting state last visited left sifts test,
-        same_count test after)
-
-  after_testing : {before after : Progress K V State} {entry : K × V} {value : V} {passes : Bool}
-      → Tests gives before entry value passes after
-      → HasNoMore before.map after.map
-  after_testing it test = grind only (same_count test it.was, same_count test it.is)
-
-  pub after_seeking : {before after : Progress K V State} {item : Option (K × V)}
-      → Seeks gives before item after
-      → HasNoMore before.map after.map
-  after_seeking (ends _ _) _ = omega
-  after_seeking (takes _ _ _ _ tests) test = after_testing tests test
-  after_seeking (keeps _ _ _ _ _ _ tests rest) test =
-      omega only (after_testing tests test, after_seeking rest test)
-
-  pub fewer_left : {before after : Progress K V State} {item : Option (K × V)}
-      → Seeks gives before item after
-      → item ≢ none
-      → length after.rest < length before.rest
-  fewer_left (ends _ _) is_some = absurd (is_some refl)
-  fewer_left (takes _ _ _ _ tests) _ = omega only (same_size tests.rest)
-  fewer_left (keeps _ _ _ _ _ _ tests rest) is_some =
-      omega only (same_size tests.rest, fewer_left rest is_some)
-
-  abbrev pub untested : Remaining (Extracts gives)
-  untested = record {
-    at_most = λ it. length it.now.rest;
-    shrinks = λ _ _ _ step _. fewer_left step.0 λ e. cc only e;
-  }
-
-  -- The one call that `retain` made for a key, and what that left of its value.
-  pub record Decided (key : Option K) (before after : Option V) : Type 𝓁 where
-    pub entry : K × V
-    pub value : V
-    pub is_kept : Bool
-    pub state : State
-    pub next : State
-    pub answer :
-        gives state (record { now = entry.0 }, record { old = entry.1; new = value }) is_kept next
-    pub was : (key ≡ some entry.0) × (before ≡ some entry.1)
-    pub is : after ≡ cond is_kept (some value) none
-
-  abbrev pub Fares : (key : Option K) (before after : Option V) → Type 𝓁
-  Fares key before after = Lift {0, 𝓁} ((before ≡ none) × (after ≡ none)) ⊎ Decided key before after
-
-  sifted : (test : K → Bool) (state after : State) (old kept : List (K × V))
-      → Sifts gives state old kept after
-      → count test old ≤ 1
-      → Fares (key_of test old) (value_of test old) (value_of test kept)
-  sifted test _ _ [] _ done _ = inl (record { lower = (refl, ap (value_of test) done.lower.0) })
-  sifted test state after (entry ∷ rest) kept (is_kept, value, next, later, gave, sifts, is) few =
-      by_bool (test entry.0)
-        (λ e. inr (record {
-          entry = entry;
-          value = value;
-          is_kept = is_kept;
-          state = state;
-          next = next;
-          answer = gave;
-          was = (grind only e, grind only e);
-          is = grind only (e, is,
-              none_found test later
-                (grind only (e, few, after_sifting next after rest later sifts test)));
-        }))
-        λ e.
-          let key : key_of test rest ≡ key_of test (entry ∷ rest) = grind only e in
-          let before : value_of test rest ≡ value_of test (entry ∷ rest) = grind only e in
-          let left : value_of test later ≡ value_of test kept = grind only (e, is) in
-          subst (λ (z : Option K × Option V × Option V). Fares z.0 z.1 z.2)
-            (λ i. (key i, before i, left i))
-            (sifted test next after rest later sifts (grind only few))
-
-abbrev pub untested_keys {𝓁} : {State K : Type 0} (gives : State → RefValue K → Bool → State → Type 𝓁)
-    → Remaining (ExtractsKey gives)
-untested_keys gives = record {
-  at_most = λ it. length it.now.rest;
-  shrinks = λ before key. (untested (OnKeys gives)).shrinks before (key, tt);
+-- A function whose `always io` says that it adds one call to session 0.
+by_own_call {κ} : (Claim : Log → Type κ) (Adds : List Exchange → Type 0) (Is : Exchange → Type 0)
+    → ((now : List Exchange)
+        → Adds now
+        → (old : List Exchange) × (call : Exchange) × (old ++ [ call ] ≡ now) × Is call)
+    → ((call : Exchange) → Is call → is_standard call ≡ true)
+    → Claim no_calls
+    → ((log : Log) (call : Exchange) → Is call → Claim log → Claim (then_call log 0 call))
+    → (step : Step) → OwnStep Adds step
+    → Preserves (WithFiles Claim) step
+by_own_call Claim _ _ adds fits at_first may step own = record {
+  at_first = (no_files, at_first);
+  keeps = λ kept.
+      let (old, call, is_next, is) = adds _ own.holds in
+      let tidy : AreFiles (then_call step.before 0 call) = elim [
+        | zero ↦ λ wrong.
+            let so_far = history 0 step.before in
+            let clash : standard ≡ misused =
+              ap (λ b. cond b standard misused) (sym (fits call is))
+              ∙ ap (λ stage. next_stage stage call) (sym (still_standard so_far true (kept.0 0)))
+              ∙ sym (stage_after standard so_far [ call ])
+              ∙ wrong in
+            cc only clash
+        | suc n ↦ λ wrong.
+            let differs : false ≡ eqb (suc n) 0 = grind in
+            kept.0 (suc n) (
+              ap
+                (λ b. stage_in (suc n) (
+                  cond b (history (suc n) step.before ++ [ call ]) (history (suc n) step.before)))
+                differs
+              ∙ wrong)
+      ] in
+      let is_call = same_last call step.call old (own_calls step.before) is_next in
+      subst (WithFiles Claim) {x = then_call step.before 0 call}
+        {y = then_call step.before step.session step.call}
+        (λ i. then_call step.before (own.is_own i) (is_call i))
+        (tidy, may step.before call is kept.1);
 }
+  where
+    last_or : Exchange → List Exchange → Exchange
+    last_or other [] = other
+    last_or _ (call ∷ rest) = last_or call rest
 
--- ---- A map with distinct keys
+    is_last :
+        (other call : Exchange) (calls : List Exchange) → last_or other (calls ++ [ call ]) ≡ call
+    is_last _ _ [] = refl
+    is_last _ call (one ∷ rest) = is_last one call rest
 
-mod _ {K V : Type 0} {eq : K → K → Bool} (laws : IsEquivalence eq) where
-  at_most_one : {test : K → Bool}
-      → IsClass eq test
-      → (list : List (K × V)) → AreDistinct eq list
-      → count test list ≤ 1
-  at_most_one _ [] _ = omega
-  at_most_one {test} class (entry ∷ rest) (absent, distinct) =
-      by_bool (test entry.0)
-        (λ e.
-          grind only
-            (e, none_counted test rest (same_value _ _ (λ key. class entry.0 key e) rest ∙ absent)))
-        λ e. grind only (e, at_most_one class rest distinct)
+    same_last : (a b : Exchange) (one other : List Exchange) → one ++ [ a ] ≡ other ++ [ b ] → a ≡ b
+    same_last a b one other e = sym (is_last a a one) ∙ ap (last_or a) e ∙ is_last a b other
 
-  from_counts : (list : List (K × V)) → ((key : K) → count (eq key) list ≤ 1) → AreDistinct eq list
-  from_counts [] _ = tt
-  from_counts (entry ∷ rest) few =
-      (none_found (eq entry.0) rest (grind only (few entry.0, laws.refl entry.0)),
-        from_counts rest λ key. grind only (few key))
+-- `io::write` to standard output.
+pub may_print {κ} : (Claim : Log → Type κ) (bytes : List ℕ) (old : List Exchange)
+    → Claim no_calls
+    → ((log : Log) (call : Exchange)
+        → IsWrite 1 bytes call
+        → Claim log
+        → Claim (then_call log 0 call))
+    → (step : Step) → OwnStep (Writes 1 bytes old) step
+    → Preserves (WithFiles Claim) step
+may_print Claim bytes old =
+    by_own_call Claim (Writes 1 bytes old) (IsWrite 1 bytes)
+      (λ _ it. (old, it.call, it.is_next, record {
+        request = λ i. record {
+          name = sym it.name i;
+          arguments = sym it.arguments i;
+          sent = sym it.sent i;
+        };
+        at_most = it.at_most;
+      }))
+      λ call is i. is_standard (record call { request = sym is.request i })
 
-  pub equal_keys : (list : List (K × V)) (key other : K)
-      → eq key other ≡ true
-      → value_of (eq key) list ≡ value_of (eq other) list
-  equal_keys list key other same = same_value _ _ (λ it. laws.congr key other it same) list
-
-  mod _ {hash : K → ℕ → Type 0} where
-    pub still_a_map :
-        {old new : Map K V} → IsMap eq hash old → HasNoMore old new → IsMap eq hash new
-    still_a_map {old} {new} valid fewer = record {
-      is_function = valid.is_function;
-      distinct =
-          from_counts new
-            λ key. omega only (fewer (eq key), at_most_one (laws.congr key) old valid.distinct);
-    }
-
-    pub moved : {old new : Map K V} → IsMap eq hash old → Permᴰ old new → IsSameMap eq hash old new
-    moved {old} valid moves =
-        let same = λ (key : K).
-          same_found (eq key) moves (at_most_one (laws.congr key) old valid.distinct) in
-        record {
-          was_map = valid;
-          is_map = still_a_map valid λ test. omega only (same_count test moves);
-          count = same_size moves;
-          lookups = λ key. (same key).0;
-          keys = λ key. (same key).1;
-        }
-
-    pub present : {map : Map K V} {test : K → Bool} (index : ℕ) (entry : K × V)
-        → IsMap eq hash map
-        → IsClass eq test
-        → HasAt map index entry
-        → test entry.0 ≡ true
-        → (lookup map test ≡ some entry.1) × (lookup_key map test ≡ some entry.0)
-    present {map} {test} index _ valid class found passes =
-        let (value, key) =
-          same_found test (around map index found).1 (at_most_one class map valid.distinct) in
-        (grind only (value, passes), grind only (key, passes))
-
-    pub inserts : {old new : Map K V} (entry : K × V)
-        → IsMap eq hash old
-        → lookup old (eq entry.0) ≡ none
-        → Permᴰ (entry ∷ old) new
-        → Inserts eq hash entry old new
-    inserts {old} entry valid is_new moves =
-        let same =
-          moved (record { is_function = valid.is_function; distinct = (is_new, valid.distinct) })
-            moves in
-        (record {
-          was_map = valid;
-          is_map = same.is_map;
-          count = grind only (same.count, is_new);
-          lookups = λ key. grind only (same.lookups key, laws.symm key entry.0);
-          keys = λ key both.
-              grind only
-                (both, is_new, same.lookups key, same.keys key, equal_keys old key entry.0);
-        },
-          λ _ key e. grind only (e, same.keys key))
-
-    pub removes : {old new : Map K V} {test : K → Bool} (entry : K × V)
-        → IsMap eq hash old
-        → IsClass eq test
-        → test entry.0 ≡ true
-        → Permᴰ old (entry ∷ new)
-        → (lookup_key old test ≡ some entry.0)
-          × (lookup old test ≡ some entry.1)
-          × Assigns eq hash test none old new
-    removes {old} {new} {test} entry valid class passes moves =
-        let same = moved valid moves in
-        let (gone, distinct) = same.is_map.distinct in
-        let (value, stored) = same_found test moves (at_most_one class old valid.distinct) in
-        (grind only (stored, passes), grind only (value, passes),
-          record {
-            was_map = valid;
-            is_map = record { is_function = valid.is_function; distinct = distinct };
-            count = grind only (same.count, value, passes);
-            lookups = λ key. grind only (same.lookups key, gone, equal_keys new key entry.0,
-                class entry.0 key passes, laws.symm entry.0 key);
-            keys = λ key both.
-                grind only
-                  (both, gone, same.lookups key, same.keys key, equal_keys new key entry.0);
-          })
-
-    -- An entry gives way to one whose key is equal.
-    pub exchanges : {old new : Map K V} (index : ℕ) (before after : K × V)
-        → IsMap eq hash old
-        → HasAt old index before
-        → new ≡ set old index after
-        → eq after.0 before.0 ≡ true
-        → IsMap eq hash new
-          × (length new ≡ length old)
-          × ((key : K)
-              → (lookup new (eq key) ≡ cond (eq key after.0) (some after.1) (lookup old (eq key)))
-                × (lookup_key new (eq key)
-                    ≡ cond (eq key after.0) (some after.0) (lookup_key old (eq key))))
-    exchanges {old} index before after valid found sets equal =
-        let (others, out, back) = around old index found in
-        let was = moved valid out in
-        let (gone, distinct) = was.is_map.distinct in
-        let is_new = equal_keys others after.0 before.0 equal ∙ gone in
-        let is =
-          moved {old = after ∷ others}
-            (record { is_function = valid.is_function; distinct = (is_new, distinct) })
-            (subst (Permᴰ _) (sym sets) (back after)) in
-        (is.is_map, is.count ∙ was.count,
-          λ key.
-            let alike =
-              laws.symm key after.0
-              ∙ laws.congr after.0 before.0 key equal
-              ∙ laws.symm before.0 key in
-            (grind only (alike, is.lookups key, was.lookups key),
-              grind only (alike, is.keys key, was.keys key)))
-
-    pub overwrites : {old new : Map K V} {test : K → Bool} (index : ℕ) (key : K) (before after : V)
-        → IsMap eq hash old
-        → IsClass eq test
-        → test key ≡ true
-        → HasAt old index (key, before)
-        → new ≡ set old index (key, after)
-        → (some before ≡ lookup old test) × Assigns eq hash test (some after) old new
-    overwrites index own before after valid class passes found sets =
-        let had = (present index (own, before) valid class found passes).0 in
-        let (is_map, size, each) =
-          exchanges index (own, before) (own, after) valid found sets (laws.refl own) in
-        (sym had,
-          record {
-            was_map = valid;
-            is_map = is_map;
-            count = grind only (had, size);
-            lookups = λ key. grind only ((each key).0, class own key passes, laws.symm own key);
-            keys = λ key _.
-                by_bool (eq key own)
-                  (λ e. grind only (e, (each key).1,
-                    (present index (own, before) valid (laws.congr key) found e).1))
-                  λ e. grind only (e, (each key).1);
-          })
-
-    pub retained {𝓁} :
-        {State : Type 0} (gives : Keeper {𝓁} State K V) {state : State} {old new : Map K V}
-        → IsMap eq hash old
-        → InAnyOrder (Retains gives state) old new
-        → (key : K)
-        → Fares gives (lookup_key old (eq key)) (lookup old (eq key)) (lookup new (eq key))
-    retained gives {state} valid (visited, left, before, (last, sifts), after) key =
-        let was = moved valid before in
-        let is =
-          moved (still_a_map was.is_map (after_sifting gives state last visited left sifts))
-            after in
-        subst (λ (z : Option K × Option V × Option V). Fares gives z.0 z.1 z.2)
-          (λ i. (was.keys key i, was.lookups key i, sym (is.lookups key) i))
-          (sifted gives (eq key) state last visited left sifts
-            (at_most_one (laws.congr key) visited was.is_map.distinct))
+-- A call that names no file, such as a clock's.
+pub may_ask {κ} : (Claim : Log → Type κ) (asked : SystemRequest) (old : List Exchange)
+    → ((call : Exchange) → is_standard (record call { request = asked }) ≡ true)
+    → Claim no_calls
+    → ((log : Log) (call : Exchange) → IsCall asked call → Claim log → Claim (then_call log 0 call))
+    → (step : Step) → OwnStep (Appends asked old) step
+    → Preserves (WithFiles Claim) step
+may_ask Claim asked old fits =
+    by_own_call Claim (Appends asked old) (IsCall asked)
+      (λ _ it. (old, it.call, it.is_next, it.is_call))
+      λ call is. (λ i. is_standard (record call { request = is.0 i })) ∙ fits call

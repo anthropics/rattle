@@ -1,877 +1,819 @@
--- Copyright (c) 2024 Lean FRO. All rights reserved.
+-- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Leonardo de Moura, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
---
--- ## unattach
---
--- `Option.unattach` is the (one-sided) inverse of `Option.attach`. It is a synonym for
--- `Option.map (λ x. x.0)`.
---
--- We use it by providing a lemma `Option.unattach (Option.attach l) ≡ l`, and lemmas about higher
--- order functions applied to `l : Option (Subtype λ x. p x)` which only depend on the value, not
--- the predicate, expressing these in terms of a simpler function applied to `Option.unattach l`.
 
-from mathlib.Core.Control.Lawful.Basic use LawfulMonad, bind_congr, map-eq-pure-bind
-use mathlib.Core.Control.Lawful.Basic.LawfulMonad
-from mathlib.Core.Control.MonadAttach use
-    LawfulMonadAttach, LawfulMonadAttach-to_weakly_lawful_monad_attach, MonadAttach,
-    MonadAttach-CanReturn, WeaklyLawfulMonadAttach
-use mathlib.Core.Control.MonadAttach.WeaklyLawfulMonadAttach
-from mathlib.Core.Control.Option use OptionT
-from mathlib.Core.Core use Subsingleton, dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.Array.Basic use Array-has_membership
-from mathlib.Core.Data.List.Basic use List-has_membership
-from mathlib.Core.Data.Option.Basic use Option-monad
-from mathlib.Core.Data.Option.Instances use Option-has_membership
-use mathlib.Core.Prelude
+from mathlib.Base.Data use Bool-coded
+from mathlib.Core.Control.Basic use Alternative, Alternative-failure
+from mathlib.Core.Core use LawfulBEq, LawfulBEq-to_refl_beq, ReflBEq, eq_of_beq, not-false
+use mathlib.Core.Core.BEq
+use mathlib.Core.Core.LawfulBEq
+use mathlib.Core.Core.ReflBEq
 from mathlib.Core.Prelude use
-    Bool-decidable_eq, Inhabited, Monad, Monad-to_bind, cond, default, dite, id, ite, pure,
-    if◌then◌else◌, pure⟨◌⟩, ◌<$>◌, ◌>>=◌, ◌>>=⟨◌⟩◌, ◌∘◌
-from mathlib.Core.PropLemmas use forall_eq'ᵖ
-from mathlib.Instances.Parts.Base use basics, class_codes
+    Applicative, Array, BEq, Bool-decidable_eq, Decidable, DecidableEq, DecidableRel, Monad,
+    MonadExceptOf, Option-coded, OrElse, Pure, decide, dite, funextˢ⁰, id, none-at, some-at,
+    if◌then◌else◌, pure⟨◌⟩, ◌<$>⟨◌⟩◌, ◌==◌, ◌>>=⟨◌⟩◌
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.Decidable
+use mathlib.Core.Prelude.Lean
+use mathlib.Core.Prelude.List
+use mathlib.Core.Prelude.Monad
 from mathlib.Prelude.Base use
-    Bool, Coded, El, Option, Subtype, U, ap, ap_proof, by_em, dec, enc, eqv, false, fun_ext⁻,
-    in_and, in_eq, in_exists, in_refl, law, logic, no_confusion_of_nat, none, obtain, out_eq,
-    out_false, path_j, recode, refl, some, subst, sym, true, via, Ω, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ_elim, ◌→ᵖ◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Bool, Coded, El, Le, List, Lt, Max, Mere, Min, Option, U, U-coded, ap, eq_of_heq, false,
+    heq_of_eq, in_all, in_eq, in_refl, in_true, no_confusion_of_nat, none, out_eq, out_false, prf,
+    refl, some, sym, true, unbox, Π_coded, Ω, ⊤ᵖ, ⊥ᵖ, ◌<ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ◌⬝◌,
+    ⟨◌⟩, ⟪◌⟫
 from std.List use [], ◌∷◌
-mod And where
-  pub from mathlib.Base.Primitives.And use intro
-mod Array where
-  pub from mathlib.Core.Data.Array.Attach.Array use attach, unattach
-  pub from mathlib.Core.Data.Array.Basic.Array use filter_between, map
-  pub from mathlib.Core.Data.Array.Bootstrap.Array use empty-append
-  pub from mathlib.Core.Prelude.Array use size
-  unfoldable pub from mathlib.Core.Data.Array.Basic.Array use
-      flat_map, foldl_between, foldl_m-loop, foldl_m_between
-mod Exists where
-  pub from mathlib.Base.Primitives.Exists use intro
-mod LawfulMonadAttach where
-  pub from mathlib.Core.Control.Lawful.MonadAttach.Lemmas.LawfulMonadAttach use CanReturn-map_imp'
-  pub from mathlib.Core.Control.MonadAttach.LawfulMonadAttach use mk
-mod List where
-  pub from mathlib.Core.Data.Array.Attach.List use attach-to_array, unattach-to_array
-  pub from mathlib.Core.Data.Array.Basic.List use mem-to_array
-  pub from mathlib.Core.Data.Array.Lemmas.List use filter-to_array', map-to_array
-  pub from mathlib.Core.Data.List.Basic.List use append-nil
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons_self
-  pub from mathlib.Core.Prelude.List use flat_map, map, to_array
-  unfoldable pub from mathlib.Core.Data.List.Attach.List use attach, attach_with, pmap, unattach
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use filter
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+mod False where
+  pub from mathlib.Base.Lemmas.False use «elim»
 pub mod Option where
-  pub from mathlib.Core.Core.Option use some-inj_eq
-  pub from mathlib.Core.Data.Option.Array.Option use mem-to_array, mem-to_arrayᵖ
-  pub from mathlib.Core.Data.Option.Basic.Option use
-      all, any, bind, filter, get, guard, is_none, is_some, map-id, monad, some-get
-  pub from mathlib.Core.Data.Option.BasicAux.Option use get!
-  pub from mathlib.Core.Data.Option.Instances.Option use pfilter, some_inj
-  pub from mathlib.Core.Data.Option.Lemmas.Option use
-      bind-eq-some_iff, eq-some_of_filter-eq-some, filter-eq-some_iff, guard-pos, is_none-map,
-      is_some-map, map-eq-some_iff, map-id-fun', pfilter-eq-some_iff
-  pub from mathlib.Core.Data.Option.List.Option use mem-to_list, mem-to_listᵖ
-  pub from mathlib.Core.Prelude.Option use get_d, map
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use merge, to_array, to_list
-  unfoldable pub from mathlib.Core.Data.Option.Instances.Option use pbind, pmap
-  unfoldable pub from mathlib.Core.Prelude.Option use ctor_idx
-pub mod OptionT where
-  pub from mathlib.Core.Control.Lawful.Instances.OptionT use ext, run-map
-  pub from mathlib.Core.Control.Option.OptionT use monad, monad_attach
-  unfoldable pub from mathlib.Core.Control.Option.OptionT use bind, mk, pure, run
+  pub from mathlib.Core.Prelude.Option use get_d, map, no_confusion⁰
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
+  pub from mathlib.Base.Mere.Prf use «open»
+mod Root where
+  pub from mathlib.Prelude.Base use some, none, Lt, Le
 
 pub mod Option where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance pub subsingleton_subtype_eq_some :
-        {o : Option α} → Subsingleton (Subtype λ (x : α). o ≡ᵖ some x)
-    subsingleton_subtype_eq_some {o} = Subsingleton.intro λ a b.
-        let p : o ≡ some a.0 = dec a.1 in
-        let q : o ≡ some b.0 = dec b.1 in in_eq (Subtype.ext (some_inj.0 (sym p ∙ q)))
+    instance abbrev pub decidable_eq : ⦃dα : DecidableEq α⦄ → DecidableEq (Option α)
+    decidable_eq = λ a b. elim a as (λ a. Decidable (a ≡ᵖ b)) [
+      | none ↦ elim b as (λ a. Decidable (none ≡ᵖ a)) [
+        | none ↦ Decidable.is_true in_refl
+        | some val ↦ Decidable.is_false λ h.
+            out_false
+              (no_confusion⁰ {P = ⊥ᵖ} {t = none} {t' = some val} (refl {a = ⟨ α ⟩})
+                (heq_of_eq (out_eq h))).out
+      ]
+      | some a ↦ elim b as (λ b. Decidable (some a ≡ᵖ b)) [
+        | none ↦ Decidable.is_false λ h.
+            out_false
+              (no_confusion⁰ {P = ⊥ᵖ} {t = some a} {t' = none} (refl {a = ⟨ α ⟩})
+                (heq_of_eq (out_eq h))).out
+        | some b ↦
+            dite (a ≡ᵖ b) (λ h. Decidable.is_true (in_eq (ap (some-at {α = α}) (out_eq h))))
+              λ h. Decidable.is_false λ h'. out_false (
+                (no_confusion⁰ {P = ⊥ᵖ} {t = some a} {t' = some b} (refl {a = ⟨ α ⟩})
+                  (heq_of_eq (out_eq h'))).out
+                ⬝ in_all λ h'. absurd (out_false (h ⬝ in_eq (eq_of_heq h'))))
+      ]
+    ]
 
-    -- “Attaches” a proof that some predicate holds for an optional value, if present, returning a
-    -- subtype that expresses this fact.
-    --
-    -- This function is primarily used to implement `Option.attach`, which allows definitions by
-    -- well-founded recursion that use iteration operators (such as `Option.map`) to prove that an
-    -- optional value drawn from a parameter is smaller than the parameter.
-    unfoldable pub attach_with :
-        (xs : Option α) (P : α → Ω) (H : (x : α) → xs ≡ some x → El (P x)) → Option (Subtype P)
-    attach_with xs P H =
-        (elim xs as (λ x. El (∀ᵖ λ (x' : α). x ≡ᵖ some x' →ᵖ P x') → Option (Subtype P)) [
-          | none ↦ λ _. none
-          | some x ↦ λ H. some (x, H ⬝ x ⬝ in_refl)
-        ])
-          (enc H)
+    -- Equality with `none` is decidable even if the wrapped type does not have decidable equality.
+    instance abbrev pub decidable_eq_none : (o : Option α) → Decidable (o ≡ᵖ none)
+    decidable_eq_none o = elim o as (λ o. Decidable (o ≡ᵖ none)) [
+      | none ↦ Decidable.is_true in_refl
+      | some val ↦ Decidable.is_false λ h. out_false (no_confusion⁰ refl (heq_of_eq (out_eq h))).out
+    ]
 
-    -- “Attaches” a proof that an optional value, if present, is indeed this value, returning a
-    -- subtype that expresses this fact.
-    --
-    -- This function is primarily used to allow definitions by well-founded recursion that use
-    -- iteration operators (such as `Option.map`) to prove that an optional value drawn from a
-    -- parameter is smaller than the parameter.
-    unfoldable pub attach : (xs : Option α) → Option (Subtype λ (x : α). xs ≡ᵖ some x)
-    attach xs = attach_with xs (λ x. xs ≡ᵖ some x) λ x. recode (id {α = xs ≡ some x})
+    -- Equality with `none` is decidable even if the wrapped type does not have decidable equality.
+    instance abbrev pub decidable_none_eq : (o : Option α) → Decidable (none ≡ᵖ o)
+    decidable_none_eq o = elim o as (λ o. Decidable (none ≡ᵖ o)) [
+      | none ↦ Decidable.is_true in_refl
+      | some val ↦ Decidable.is_false λ h. out_false (no_confusion⁰ refl (heq_of_eq (out_eq h))).out
+    ]
 
-    pub attach-none : attach none ≡ none
-    unfolding attach attach_with
-    attach-none = refl
+  unfoldable pub has_beq-beq {ℓ} : {α : Type ℓ} ⦃beα : BEq α⦄ (x y : Option α) → Bool
+  has_beq-beq x y = elim x [
+    | none ↦ elim y [ none ↦ true | some _ ↦ false ]
+    | some val ↦ elim y [ none ↦ false | some b ↦ val == b ]
+  ]
 
-    pub attach_with-none :
-        {P : α → Ω} {H : (x : α) → none ≡ some x → El (P x)} → attach_with none P H ≡ none
-    unfolding attach_with
-    attach_with-none = refl
-
-    pub attach-some : {x : α} → attach (some x) ≡ some (x, in_refl)
-    unfolding attach attach_with
-    attach-some = refl
-
-    pub attach_with-some : {x : α} {P : α → Ω} (h : (b : α) → some x ≡ some b → El (P b))
-        → attach_with (some x) P h ≡ some (x, unfold law in via h (simp (some-inj_eq, forall_eq'ᵖ)))
-    unfolding attach_with
-    attach_with-some h = refl
-
-    pub attach_congr-eq-some_of_eq :
-        {o₁ o₂ : Option α} (h : o₁ ≐ o₂) (x : Subtype λ (x : α). o₂ ≡ᵖ some x) → o₁ ≐ some x.0
-    attach_congr-eq-some_of_eq {o₁} {o₂} h x =
-        let x' : (x : Subtype λ (x : α). o₂ ≡ᵖ some x) → o₁ ≡ some x.0 =
-          rw (← out_eq h) λ x. dec x.1 in
-        in_eq (x' x)
-
-    pub attach_congr : {o₁ o₂ : Option α} (h : o₁ ≡ o₂)
-        → attach o₁ ≡ map (λ x. (x.0, attach_congr-eq-some_of_eq (in_eq h) x)) (attach o₂)
-    attach_congr {o₁} h =
-        subst
-          (λ o. (h' : o₁ ≡ o) → attach o₁ ≡ map (λ x. (x.0, in_eq (h' ∙ out_eq x.1))) (attach o)) h
-          (λ _. sym (fun_ext⁻ map-id-fun' (attach o₁))) h
-
-    pub attach_with_congr :
-        {o₁ o₂ : Option α} (w : o₁ ≡ o₂) {P : α → Ω} {H : (x : α) → o₁ ≡ some x → El (P x)}
-        → attach_with o₁ P H ≡ attach_with o₂ P λ x h. H x (coe 1 0 (i. w i ≡ some x) h)
-    attach_with_congr {o₁} w {P} {H} =
-        path_j (λ o₂ w. attach_with o₁ P H ≡ attach_with o₂ P λ x h. H x (rw w h)) refl w
-
-    pub attach-map-val {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (o : Option α) (f : α → β)
-        → map (λ i. f i.0) (attach o) ≡ map f o
-    unfolding attach attach_with
-    attach-map-val none f = refl
-    attach-map-val (some a) f = refl
-
-    pub attach-map-Subtype-val : (o : Option α) → map (λ a. a.0) (attach o) ≡ o
-    attach-map-Subtype-val o = attach-map-val o id ∙ fun_ext⁻ map-id o
-
-    pub attach_with-map-val {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {p : α → Ω} (f : α → β) (o : Option α)
-        (H : (a : α) → o ≡ some a → El (p a))
-        → map (λ i. f i.0) (attach_with o p H) ≡ map f o
-    unfolding attach_with
-    attach_with-map-val f none H = refl
-    attach_with-map-val f (some a) H = refl
-
-    pub attach_with-map-Subtype-val :
-        {p : α → Ω} (o : Option α) (H : (a : α) → o ≡ some a → El (p a))
-        → map (λ a. a.0) (attach_with o p H) ≡ o
-    unfolding attach_with
-    attach_with-map-Subtype-val o H = grind (attach_with-map-val, map-id)
-
-    pub attach-eq-some : (o : Option α) (x : Subtype λ (x : α). o ≡ᵖ some x) → attach o ≡ some x
-    unfolding attach attach_with ctor_idx
-    attach-eq-some none x =
-        let h : none ≡ some x.0 = dec x.1 in absurd (out_false (no_confusion_of_nat ctor_idx h))
-    attach-eq-some (some a) x =
-        let h : some a ≡ some x.0 = dec x.1 in ap some (Subtype.ext (some_inj.0 h))
-
-    pub mem-attach : (o : Option α) (x : Subtype λ (x : α). o ≡ᵖ some x) → x ∈ attach o
-    unfolding ◌∈ᵖ◌
-    mem-attach o x = in_eq (attach-eq-some o x)
-
-    pub is_none-attach : (o : Option α) → is_none (attach o) ≡ is_none o
-    unfolding attach attach_with
-    is_none-attach none = refl
-    is_none-attach (some a) = refl
-
-    pub is_none-attach_with : {p : α → Ω} (o : Option α) (H : (a : α) → o ≡ some a → El (p a))
-        → is_none (attach_with o p H) ≡ is_none o
-    unfolding attach_with
-    is_none-attach_with none H = refl
-    is_none-attach_with (some a) H = refl
-
-    pub is_some-attach : (o : Option α) → is_some (attach o) ≡ is_some o
-    unfolding attach attach_with
-    is_some-attach none = refl
-    is_some-attach (some a) = refl
-
-    pub is_some-attach_with : {p : α → Ω} (o : Option α) (H : (a : α) → o ≡ some a → El (p a))
-        → is_some (attach_with o p H) ≡ is_some o
-    unfolding attach_with
-    is_some-attach_with none H = refl
-    is_some-attach_with (some a) H = refl
-
-    pub attach-eq-none_iff : {o : Option α} → attach o ≡ none ↔ o ≡ none
-    unfolding attach attach_with
-    attach-eq-none_iff {o = none} = (λ _. refl, λ _. refl)
-    attach-eq-none_iff {o = some a} = (ap λ z. elim z [ none ↦ none | some _ ↦ some a ],
-        ap λ z. elim z [ none ↦ none | some _ ↦ attach (some a) ])
-
-    pub attach-eq-some_iff :
-        {o : Option α} {x : Subtype λ (x : α). o ≡ᵖ some x} → attach o ≡ some x ↔ o ≡ some x.0
-    unfolding attach attach_with
-    attach-eq-some_iff {o = none} =
-        (λ e. absurd (out_false (no_confusion_of_nat (λ z. elim z [ none ↦ 0 | some _ ↦ 1 ]) e)),
-          λ e. absurd (out_false (no_confusion_of_nat (λ z. elim z [ none ↦ 0 | some _ ↦ 1 ]) e)))
-    attach-eq-some_iff {o = some a} {x} = (λ e. dec x.1, λ e. ap some (Subsingleton.elim _ _))
-
-    pub attach_with-eq-none_iff : {p : α → Ω} {o : Option α} (H : (a : α) → o ≡ some a → El (p a))
-        → attach_with o p H ≡ none ↔ o ≡ none
-    unfolding attach_with
-    attach_with-eq-none_iff {o = none} H = (λ _. refl, λ _. refl)
-    attach_with-eq-none_iff {p} {o = some a} H = (ap λ z. elim z [ none ↦ none | some _ ↦ some a ],
-        ap λ z. elim z [ none ↦ none | some _ ↦ attach_with (some a) p H ])
-
-    pub attach_with-eq-some_iff :
-        {p : α → Ω} {o : Option α} (H : (a : α) → o ≡ some a → El (p a)) {x : Subtype p}
-        → attach_with o p H ≡ some x ↔ o ≡ some x.0
-    unfolding attach_with
-    attach_with-eq-some_iff {o = none} H =
-        (λ e. absurd (out_false (no_confusion_of_nat (λ z. elim z [ none ↦ 0 | some _ ↦ 1 ]) e)),
-          λ e. absurd (out_false (no_confusion_of_nat (λ z. elim z [ none ↦ 0 | some _ ↦ 1 ]) e)))
-    attach_with-eq-some_iff {o = some a} H =
-        (λ e. ap some (ap (λ y. y.0) (some_inj.0 e)), λ e. ap some (Subtype.ext (some_inj.0 e)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {o : Option α} where
-    mod _ (h : is_some (attach o) ≐ true) where
-      pub get-attach-is_some : is_some o ≐ true
-      get-attach-is_some = rw is_some-attach at h
-
-      pub get-attach-eq-some-get : o ≐ some (get o unfold law in rw is_some-attach at h)
-      get-attach-eq-some-get =
-          in_eq (sym (some-get (in_eq (coe 0 1 (i. is_some-attach o i ≡ true) (dec h)))))
-
-      pub get-attach : get (attach o) h ≡ (get o get-attach-is_some, get-attach-eq-some-get)
-      get-attach = Subsingleton.elim _ _
-
-    pub get_d-attach :
-        {fallback : Subtype λ (x : α). o ≡ᵖ some x} → get_d (attach o) fallback ≡ fallback
-    get_d-attach = Subsingleton.elim _ _
-
-    pub get!-attach :
-        ⦃inhαo : Inhabited (Subtype λ (x : α). o ≡ᵖ some x)⦄ → get! (attach o) ≡ default
-    get!-attach = Subsingleton.elim _ _
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Ω} {o : Option α}
-      (H : (a : α) → o ≡ some a → El (p a)) (h : is_some (attach_with o p H) ≐ true) where
-    pub get-attach_with-is_some : is_some o ≐ true
-    get-attach_with-is_some = rw is_some-attach_with at h
-
-    pub get-attach_with-eq-some-get : o ≐ some (get o unfold law in rw is_some-attach_with at h)
-    get-attach_with-eq-some-get =
-        in_eq (sym (some-get (in_eq (coe 0 1 (i. is_some-attach_with o H i ≡ true) (dec h)))))
+  instance abbrev pub has_beq {ℓ} : {α : Type ℓ} ⦃beα : BEq α⦄ → BEq (Option α)
+  has_beq = record { beq = has_beq-beq }
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub get-attach_with :
-        {p : α → Ω} {o : Option α} (H : (a : α) → o ≡ some a → El (p a))
-        (h : is_some (attach_with o p H) ≐ true)
-        → get (attach_with o p H) h ≡ (get o (get-attach_with-is_some H h),
-            H (get o (get-attach_with-is_some H h)) (out_eq (get-attach_with-eq-some-get H h)))
-    unfolding attach_with
-    get-attach_with {o = none} H h =
-        absurd (out_false (no_confusion_of_nat (λ b. elim b [ false ↦ 0 | true ↦ 1 ]) (out_eq h)))
-    get-attach_with {o = some a} H h = refl
+    pub get_d-none : {a : α} → get_d none a ≡ a
+    get_d-none = refl
 
-    pub get_d-attach_with-get_d-mem :
-        {p : α → Ω} {o : Option α} {h : (x : α) → o ≡ some x → El (p x)} {fallback : Subtype p}
-        → El (p (get_d o fallback.0))
-    get_d-attach_with-get_d-mem {p} {o} {h} {fallback} =
-        (elim o as (λ t. o ≡ t → El (p (get_d o fallback.0))) [
-          | none ↦ λ h. rw h fallback.1
-          | some val ↦ λ h'. rw h' let h'' = rw h' at h in h'' (get_d (some val) fallback.0) refl
-        ])
-          refl
+    pub get_d-some : {a b : α} → get_d (some a) b ≡ a
+    get_d-some = refl
 
-    pub get_d-attach_with :
-        {p : α → Ω} {o : Option α} {h : (x : α) → o ≡ some x → El (p x)} {fallback : Subtype p}
-        → get_d (attach_with o p h) fallback
-          ≡ (get_d o fallback.0, get_d-attach_with-get_d-mem {h = h} {fallback = fallback})
-    unfolding attach_with
-    get_d-attach_with {o = none} = refl
-    get_d-attach_with {o = some a} = refl
+    pub map-none {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) → map f none ≡ none
+    map-none f = refl
 
-    pub to_list-attach : (o : Option α)
-        → to_list (attach o)
-          ≡ List.map
-              (λ x. (x.0, unfold law in via x.1 (simp mem-to_listᵖ)))
-              (List.attach (to_list o))
-    unfolding List.attach List.attach_with List.pmap attach attach_with to_list
-    to_list-attach none = refl
-    to_list-attach (some a) = refl
+    pub map-some {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (a : α) (f : α → β) → map f (some a) ≡ some (f a)
+    map-some a f = refl
 
-    pub to_list-attach_with : {p : α → Ω} {o : Option α} {h : (x : α) → o ≡ some x → El (p x)}
-        → to_list (attach_with o p h)
-          ≡ List.map
-              (λ x. (x.0, unfold law in h x.0 (simp mem-to_list at x.1)))
-              (List.attach (to_list o))
-    unfolding List.attach List.attach_with List.pmap attach_with to_list
-    to_list-attach_with {o = none} = refl
-    to_list-attach_with {o = some a} = refl
+  -- Lifts an optional value to any `Alternative`, sending `none` to `failure`.
+  abbrev pub get_m {ℓ κ} :
+      {m : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃altm : Alternative m⦄ → Option α → m ⟨ α ⟩
+  get_m {m} ⦃altm⦄ o = elim o [
+    | none ↦ Alternative-failure {f = m}
+    | some a ↦ pure⟨ altm.to_pure ⟩ a
+  ]
 
-    pub to_array-attach : (o : Option α)
-        → to_array (attach o)
-          ≡ Array.map
-              (λ x. (x.0, unfold law in via x.1 (simp mem-to_arrayᵖ)))
-              (Array.attach (to_array o))
-    unfolding List.attach_with List.pmap attach attach_with to_array
-    to_array-attach none = rw (List.attach-to_array, List.map-to_array) refl
-    to_array-attach (some a) = rw (List.attach-to_array, List.map-to_array) refl
+  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      ⦃altm : Alternative m⦄ where
+    pub get_m-none : get_m {m = m} none ≡ Alternative-failure {f = m} {α = α}
+    get_m-none = refl
 
-    pub to_array-attach_with : {p : α → Ω} {o : Option α} {h : (x : α) → o ≡ some x → El (p x)}
-        → to_array (attach_with o p h)
-          ≡ Array.map
-              (λ x. (x.0, unfold law in h x.0 (simp mem-to_array at x.1)))
-              (Array.attach (to_array o))
-    unfolding List.attach_with List.pmap attach_with to_array
-    to_array-attach_with {o = none} = rw (List.attach-to_array, List.map-to_array) refl
-    to_array-attach_with {o = some a} = rw (List.attach-to_array, List.map-to_array) refl
+    pub get_m-some : {a : α} → get_m {m = m} (some a) ≡ pure⟨ altm.to_pure ⟩ a
+    get_m-some = refl
 
-    pub attach-to_list : (o : Option α)
-        → List.attach (to_list o)
-          ≡ to_list (map (λ x. (x.0, unfold law in ↔_mpr mem-to_list (dec x.1))) (attach o))
-    unfolding List.attach List.attach_with List.pmap attach attach_with to_list
-    attach-to_list none = refl
-    attach-to_list (some a) = refl
+  -- Returns `true` on `some x` and `false` on `none`.
+  abbrev pub is_some {ℓ} : {α : Type ℓ} → Option α → Bool
+  is_some o = elim o [ none ↦ false | some _ ↦ true ]
 
-    pub attach-map {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} (f : α → β)
-        → attach (map f o)
-          ≡ map (λ x. (f x.0, in_eq (map-eq-some_iff.1 (∣ (x.0, (dec x.1, refl)) ∣₁)))) (attach o)
-    unfolding attach attach_with
-    attach-map {o = none} f = refl
-    attach-map {o = some a} f = refl
-
-    pub attach_with-map {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} (f : α → β) {P : β → Ω}
-        {H : (b : β) → map f o ≡ some b → El (P b)}
-        → attach_with (map f o) P H
-          ≡ map
-              (λ x. (f x.0, x.1))
-              (attach_with o (P ∘ f) λ x h. H (f x) (
-                map-eq-some_iff.1 (
-                  ∃ᵖ_elim α
-                    (λ a. o ≡ᵖ some a ∧ᵖ f a ≡ᵖ f x)
-                    (λ a. o ≡ some a × f a ≡ f x)
-                    (λ _ x. (out_eq (x ⬝₀), out_eq (x ⬝₁)))
-                    (in_exists (
-                      Exists.intro x (
-                        in_and
-                          (And.intro (in_eq h) (in_refl {a = f x})).0
-                          (And.intro (in_eq h) in_refl).1))))))
-    unfolding attach_with
-    attach_with-map {o = none} f = refl
-    attach_with-map {o = some a} f = refl
-
-    pub map-attach-eq-pmap {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} (f : Subtype (λ (x : α). o ≡ᵖ some x) → β)
-        → map f (attach o) ≡ pmap (λ a h. f (a, h)) o λ _. in_eq
-    unfolding attach attach_with pmap
-    map-attach-eq-pmap {o = none} f = refl
-    map-attach-eq-pmap {o = some a} f = refl
-
-    pub map-attach_with {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {l : Option α} {P : α → Ω} {H : (a : α) → l ≡ some a → El (P a)}
-        (f : Subtype P → β)
-        → map f (attach_with l P H) ≡ map (λ x. f (x.0, H x.0 (dec x.1))) (attach l)
-    unfolding attach attach_with
-    map-attach_with {l = none} f = refl
-    map-attach_with {l = some a} f = refl
-
-    pub map-attach_with-eq-pmap {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} {P : α → Ω} {H : (a : α) → o ≡ some a → El (P a)}
-        (f : Subtype P → β)
-        → map f (attach_with o P H) ≡ pmap (λ a h. f (a, h ⬝₁)) o λ a h. in_and (in_eq h) (H a h)
-    unfolding attach_with pmap
-    map-attach_with-eq-pmap {o = none} f = refl
-    map-attach_with-eq-pmap {o = some a} f = refl
-
-    pub map-attach-eq-attach_with : {o : Option α} {p : α → Ω} (f : (a : α) → o ≡ some a → El (p a))
-        → map (λ x. (x.0, f x.0 (dec x.1))) (attach o) ≡ attach_with o p f
-    unfolding attach attach_with
-    map-attach-eq-attach_with {o = none} f = refl
-    map-attach-eq-attach_with {o = some a} f = refl
-
-    pub attach-bind {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} {f : α → Option β}
-        → attach (bind o f)
-          ≡ bind (attach o) λ x.
-            map
-              (λ x'. (x'.0, in_eq ((bind-eq-some_iff {x = o}).1 (∣ (x.0, (dec x.1, dec x'.1)) ∣₁))))
-              (attach (f x.0))
-    unfolding attach attach_with
-    attach-bind {o = none} = refl
-    attach-bind {o = some a} = sym (fun_ext⁻ map-id-fun' _)
-
-    pub bind-attach {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} {f : Subtype (λ (x : α). o ≡ᵖ some x) → Option β}
-        → bind (attach o) f ≡ pbind o λ a h. f (a, h)
-    unfolding attach attach_with pbind
-    bind-attach {o = none} = refl
-    bind-attach {o = some a} = refl
-
-    pub pbind-eq-bind-attach {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} {f : (a : α) → o ≐ some a → Option β}
-        → pbind o f ≡ bind (attach o) λ x. f x.0 x.1
-    unfolding attach attach_with pbind
-    pbind-eq-bind-attach {o = none} = refl
-    pbind-eq-bind-attach {o = some a} = refl
-
-    attach-eq-some_iffᵖ :
-        {o : Option α} {x : Subtype λ (x : α). o ≡ᵖ some x} → attach o ≡ᵖ some x ≡ o ≡ᵖ some x.0
-    attach-eq-some_iffᵖ {x} = eqv (attach-eq-some_iff {x = x})
-
-    pub attach-filter : {o : Option α} {p : α → Bool}
-        → attach (filter p o)
-          ≡ bind (attach o) λ x.
-            dite
-              (p x.0 ≡ᵖ true)
-              (λ h'. some (x.0,
-                unfold law in in_eq (simp (out_eq x.1, filter-eq-some_iff, out_eq h', logic) tt)))
-              λ _. none
-    unfolding attach attach_with
-    attach-filter {o = none} = refl
-    attach-filter {o = some a} {p} = go (p a)
-      where
-        go : (b : Bool)
-            → attach (ite (b ≡ᵖ true) (some a) none)
-              ≡ dite (b ≡ᵖ true) (λ h'. some (a, in_eq (rw (out_eq h') refl))) λ _. none
-        go false = refl
-        go true = refl
-
-    pub filter-attach_with :
-        {P : α → Ω} {o : Option α} {h : (x : α) → o ≡ some x → El (P x)} {q : α → Bool}
-        → filter q
-            (attach_with o P h >>=⟨ monad.to_bind ⟩ λ (a : Subtype P). pure⟨ monad.to_pure ⟩ a.0)
-          ≡ (attach_with (filter q o) P λ x h'. h x (eq-some_of_filter-eq-some h'))
-            >>=⟨ monad.to_bind ⟩ λ (a : Subtype P). pure⟨ monad.to_pure ⟩ a.0
-    unfolding attach_with
-    filter-attach_with {P} {o} {h} {q} =
-        ap (filter q) (go o h) ∙ sym (go _ λ x h'. h x (eq-some_of_filter-eq-some h'))
-      where
-        go : (o' : Option α) (H : (x : α) → o' ≡ some x → El (P x))
-            → ◌>>=◌ {m = λ α. Option α.carrier} (attach_with o' P H) (λ a.
-              pure {f = λ α. Option α.carrier}
-                ⦃i = Prelude.Applicative-to_pure ⦃i = Prelude.Monad-to_applicative⦄⦄ a.0)
-              ≡ o'
-        go none H = refl
-        go (some x) H = refl
-
-    pub filter-attach : {o : Option α} {p : Subtype (λ (x : α). o ≡ᵖ some x) → Bool}
-        → filter p (attach o) ≡ pbind o λ a h. if p (a, h) ≡ᵖ true then some (a, h) else none
-    unfolding attach attach_with pbind
-    filter-attach {o = none} = refl
-    filter-attach {o = some a} = refl
-
-    pub to_list-pbind {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} {f : (a : α) → o ≐ some a → Option β}
-        → to_list (pbind o f) ≡ List.flat_map (λ x. to_list (f x.0 x.1)) (to_list (attach o))
-    unfolding attach attach_with pbind to_list
-    to_list-pbind {o = none} = refl
-    to_list-pbind {o = some a} = sym (List.append-nil _)
-
-    pub to_array-pbind {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {o : Option α} {f : (a : α) → o ≐ some a → Option β}
-        → to_array (pbind o f) ≡ Array.flat_map (λ x. to_array (f x.0 x.1)) (to_array (attach o))
-    unfolding Array.flat_map Array.foldl_between Array.foldl_m_between Array.foldl_m-loop Nat.sub
-        attach attach_with pbind to_array
-    to_array-pbind {o = none} = refl
-    to_array-pbind {o = some a} = sym Array.empty-append
-
-    pub to_list-pfilter : {o : Option α} {p : (a : α) → o ≐ some a → Bool}
-        → to_list (pfilter o p)
-          ≡ List.unattach (
-              List.filter
-                (λ x. p x.0 unfold law in via x.1 (simp mem-to_listᵖ))
-                (List.attach (to_list o)))
-    unfolding List.attach List.attach_with List.filter List.pmap List.unattach to_list
-    to_list-pfilter {o = none} = refl
-    to_list-pfilter {o = some a} {p} = go (p a in_refl)
-      where
-        go : (b : Bool)
-            → to_list (cond b (some a) none)
-              ≡ List.unattach (elim b [ false ↦ [] | true ↦ List.attach (to_list (some a)) ])
-        go false = refl
-        go true = refl
-
-    pub to_array-pfilter : {o : Option α} {p : (a : α) → o ≐ some a → Bool}
-        → to_array (pfilter o p)
-          ≡ Array.unattach (
-              Array.filter_between
-                (λ x. p x.0 unfold law in via x.1 (simp mem-to_arrayᵖ))
-                (Array.attach (to_array o))
-                0
-                (Array.size (Array.attach (to_array o))))
-    unfolding List.attach_with List.filter List.pmap List.unattach to_array
-    to_array-pfilter {o = none} =
-        rw (List.attach-to_array, List.filter-to_array' refl, List.unattach-to_array) refl
-    to_array-pfilter {o = some a} {p} =
-        rw (List.attach-to_array, List.filter-to_array' refl, List.unattach-to_array)
-          (go (p a in_refl))
-      where
-        go : (b : Bool)
-            → to_array (cond b (some a) none)
-              ≡ List.to_array (
-                  List.map
-                    (λ (x : Subtype λ x. x ∈ᵖ List.to_array [ a ]). x.0)
-                    (elim b [
-                      | false ↦ []
-                      | true ↦ [ (a, List.mem-to_array.1 List.mem-cons_self) ]
-                    ]))
-        go false = refl
-        go true = refl
-
-    pub to_list-pmap {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {p : α → Ω} {o : Option α} {f : (a : α) → El (p a) → β}
-        (h : (a : α) → o ≡ some a → El (p a))
-        → to_list (pmap f o h) ≡ List.map (λ x. f x.0 (h x.0 (dec x.1))) (to_list (attach o))
-    unfolding attach attach_with pmap to_list
-    to_list-pmap {o = none} h = refl
-    to_list-pmap {o = some a} h = refl
-
-    pub to_array-pmap {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {p : α → Ω} {o : Option α} {f : (a : α) → El (p a) → β}
-        (h : (a : α) → o ≡ some a → El (p a))
-        → to_array (pmap f o h) ≡ Array.map (λ x. f x.0 (h x.0 (dec x.1))) (to_array (attach o))
-    unfolding attach attach_with pmap to_array
-    to_array-pmap {o = none} h = rw List.map-to_array refl
-    to_array-pmap {o = some a} h = rw List.map-to_array refl
-
-    pub attach-pfilter-eq-some_of_attach :
-        {o : Option α} (x : Subtype λ (x : α). o ≡ᵖ some x) (h : attach o ≐ some x) → o ≐ some x.0
-    attach-pfilter-eq-some_of_attach x h = via h (simp attach-eq-some_iffᵖ)
-
-    pub attach-pfilter : {o : Option α} {p : (a : α) → o ≐ some a → Bool}
-        → attach (pfilter o p)
-          ≡ pbind (attach o) λ x h.
-            dite
-              (p x.0 (attach-pfilter-eq-some_of_attach x h) ≡ᵖ true)
-              (λ h'. some (x.0,
-                in_eq (pfilter-eq-some_iff.1
-                    (∣ (attach-pfilter-eq-some_of_attach x h, dec h') ∣₁))))
-              λ _. none
-    unfolding attach attach_with pbind
-    attach-pfilter {o = none} = refl
-    attach-pfilter {o = some a} {p} = go (p a in_refl)
-      where
-        go : (b : Bool)
-            → attach (cond b (some a) none)
-              ≡ dite (b ≡ᵖ true) (λ h'. some (a, in_eq (rw (out_eq h') refl))) λ _. none
-        go false = refl
-        go true = refl
-
-  pub attach-guard {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {x : α}
-      → attach (guard p x)
-        ≡ dite
-            (p x ≡ᵖ true)
-            (λ h. some (x, unfold law in in_eq (rw (guard-pos (rw (out_eq h))))))
-            λ _. none
-  attach-guard {p} {x} =
-      by_em (p x ≡ true)
-        (λ h.
-          simp (dite-eq_left (in_eq h))
-            (simp (attach-eq-some_iff, ite-eq_left (in_eq {a = p x} {b = true} (rw h)))))
-        λ h. simp (dite-eq_right λ x. h (dec x)) (simp attach-eq-none_iff)
-
-  pub attach_with-guard {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {q : α → Bool} {x : α} {P : α → Ω}
-      {h : (a : α) → guard q x ≡ some a → El (P a)}
-      → attach_with (guard q x) P h
-        ≡ dite
-            (q x ≡ᵖ true)
-            (λ h'. some (x, unfold law in h x (rw (guard-pos (rw (out_eq h'))))))
-            λ _. none
-  unfolding attach_with
-  attach_with-guard {α} {q} {x} {P} {h} =
-      by_em (q x ≡ true)
-        (λ h'.
-          simp
-            (ap_proof (λ (x : Option α). attach_with x P)
-                (ite-eq_left (in_eq h') {t = some x} {e = none}) h,
-              dite-eq_left (in_eq h'))
-            refl)
-        λ h'.
-          simp
-            (ap_proof (λ (x : Option α). attach_with x P)
-                (ite-eq_right (λ x. h' (dec x)) {t = some x} {e = none}) h,
-              dite-eq_right λ x. h' (dec x))
-
-  -- Remove an attached proof that the value in an `Option` is indeed that value.
+  -- Returns `true` on `none` and `false` on `some x`.
   --
-  -- It is a synonym for `Option.map (λ x. x.0)`.
-  abbrev pub unattach {ℓ} : {α : Type ℓ} {p : α → Ω} (o : Option (Subtype p)) → Option α
-  unattach o = map (λ x. x.0) o
+  -- This function is more flexible than `λ x. x == none` because it does not require a `BEq α`
+  -- instance.
+  --
+  -- Examples:
+  --  * `is_none (none-at {α = ℕ}) ≡ true`
+  --  * `is_none (some Nat.add) ≡ false`
+  abbrev pub is_none {ℓ} : {α : Type ℓ} → Option α → Bool
+  is_none o = elim o [ none ↦ true | some _ ↦ false ]
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub unattach-none : {p : α → Ω} → unattach {p = p} none ≡ none
-    unattach-none = refl
+    pub is_some-none : is_some {α = α} none ≡ false
+    is_some-none = refl
 
-    pub unattach-some : {p : α → Ω} {a : Subtype p} → unattach (some a) ≡ some a.0
-    unattach-some = refl
+    pub is_some-some : {a : α} → is_some (some a) ≡ true
+    is_some-some = refl
 
-    pub is_some-unattach : {p : α → Ω} {o : Option (Subtype p)} → is_some (unattach o) ≡ is_some o
-    is_some-unattach = is_some-map
+    pub is_none-none : is_none {α = α} none ≡ true
+    is_none-none = refl
 
-    pub is_none-unattach : {p : α → Ω} {o : Option (Subtype p)} → is_none (unattach o) ≡ is_none o
-    is_none-unattach = is_none-map
+    pub is_none-some : {a : α} → is_none (some a) ≡ false
+    is_none-some = refl
 
-    pub unattach-attach : (o : Option α) → unattach (attach o) ≡ o
-    unfolding attach attach_with
-    unattach-attach none = refl
-    unattach-attach (some a) = refl
+  -- Checks whether an optional value is both present and equal to some other value.
+  --
+  -- Given `o : Option α` and `y : α`, `is_eq_some o y` is equivalent to `o == some y`.
+  unfoldable pub is_eq_some {ℓ} : {α : Type ℓ} ⦃beα : BEq α⦄ → Option α → α → Bool
+  is_eq_some o a = elim o [ none ↦ false | some a' ↦ a' == a ]
 
-    pub unattach-attach_with : {p : α → Ω} {o : Option α} {H : (a : α) → o ≡ some a → El (p a)}
-        → unattach (attach_with o p H) ≡ o
-    unfolding attach_with
-    unattach-attach_with {o = none} = refl
-    unattach-attach_with {o = some a} = refl
+  -- Sequencing of `Option` computations.
+  --
+  -- From the perspective of `Option` as computations that might fail, this function sequences
+  -- potentially-failing computations, failing if either fails. From the perspective of `Option` as
+  -- a collection with at most one element, the function is applied to the element if present, and
+  -- the final result is empty if either the initial or the resulting collections are empty.
+  --
+  -- This function is often accessed via the `>>=` operator from the `Bind (Option α)` instance.
+  --
+  -- Examples:
+  --  * `bind none (λ x. some x) ≡ none`
+  --  * `bind (some 4) (λ x. some x) ≡ some 4`
+  --  * `bind none (Option.guard (◌>ᵖ 2)) ≡ none`
+  --  * `bind (some 2) (Option.guard (◌>ᵖ 2)) ≡ none`
+  --  * `bind (some 4) (Option.guard (◌>ᵖ 2)) ≡ some 4`
+  abbrev pub bind {ℓ κ} : {α : Type ℓ} {β : Type κ} → Option α → (α → Option β) → Option β
+  bind o f = elim o [ none ↦ none | some a ↦ f a ]
 
-    pub unattach-eq-some_iff : {p : α → Ω} {o : Option (Subtype p)} {x : α}
-        → unattach o ≡ some x ↔ ∃ λ (h : El (p x)). o ≡ some (x, h)
-    unattach-eq-some_iff {p} {o} {x} = g o
-      where
-        g : (o' : Option (Subtype p)) → unattach o' ≡ some x ↔ ∃ λ h. o' ≡ some (x, h)
-        g none = (λ e. absurd (subst (λ o'. elim o' [ none ↦ Unit | some _ ↦ ⊥ ]) e tt),
-            λ h. absurd (obtain h λ hh e. subst (λ o'. elim o' [ none ↦ Unit | some _ ↦ ⊥ ]) e tt))
-        g (some s) =
-            (λ e.
-                subst (λ z. ∃ λ h. some s ≡ some (z, h))
-                  (ap (λ o'. elim o' [ none ↦ s.0 | some c ↦ c ]) e) (∣ (s.1, refl) ∣₁),
-              λ h. obtain h λ h'. ap (map λ b. b.0))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub bind-none : (f : α → Option β) → bind none f ≡ none
+    bind-none f = refl
 
-    pub unattach-eq-none_iff : {p : α → Ω} {o : Option (Subtype p)} → unattach o ≡ none ↔ o ≡ none
-    unattach-eq-none_iff {o = none} = (λ _. refl, λ _. refl)
-    unattach-eq-none_iff {o = some a} =
-        (λ e. absurd (nb (sym (ap is_some e))), λ e. absurd (nb (sym (ap is_some e))))
-      where
-        nb : false ≡ true → ⊥
-        nb e = subst (λ z. elim z [ false ↦ Unit | true ↦ ⊥ ]) e tt
+    pub bind-some : (a : α) (f : α → Option β) → bind (some a) f ≡ f a
+    bind-some a f = refl
 
-    pub get-unattach : {p : α → Ω} {o : Option (Subtype p)} {h : is_some (unattach o) ≐ true}
-        → get (unattach o) h ≡ (get o unfold law in rw is_some-unattach at h).0
-    get-unattach {o = none} {h} = absurd (nb (out_eq h))
-      where
-        nb : false ≡ true → ⊥
-        nb e = subst (λ z. elim z [ false ↦ Unit | true ↦ ⊥ ]) e tt
-    get-unattach {o = some a} = refl
+  mod _ {ℓ κ μ} {m : U {ℓ} → Type κ} {α : Type μ} {β : Type ℓ} ⦃cβ : Coded β⦄ where
+    -- Runs the monadic action `f` on `o`'s value, if any, and returns the result, or `none` if
+    -- there is no value.
+    --
+    -- From the perspective of `Option` as a collection with at most one element, the monadic
+    -- function is applied to the element if present, and the final result is empty if either the
+    -- initial or the resulting collections are empty.
+    unfoldable pub bind_m : ⦃purem : Pure m⦄ (f : α → m ⟨ Option β ⟩) → Option α → m ⟨ Option β ⟩
+    bind_m ⦃purem⦄ f o = elim o [ none ↦ pure⟨ purem ⟩ none-at | some a ↦ f a ]
 
-    pub to_list-unattach :
-        {p : α → Ω} {o : Option (Subtype p)} → to_list (unattach o) ≡ List.unattach (to_list o)
-    unfolding List.unattach to_list
-    to_list-unattach {o = none} = refl
-    to_list-unattach {o = some a} = refl
+    -- Applies a function in some applicative functor to an optional value, returning `none` with no
+    -- effects if the value is missing.
+    --
+    -- Runs a monadic function `f` on an optional value, returning the result. If the optional value
+    -- is `none`, the function is not called and the result is also `none`.
+    --
+    -- From the perspective of `Option` as a container with at most one element, this is analogous
+    -- to `List.map_m`, returning the result of running the monadic function on all elements of the
+    -- container.
+    --
+    -- This function only requires `m` to be an applicative functor. An alias `Option.map_a` is
+    -- provided.
+    unfoldable pub map_m : ⦃appm : Applicative m⦄ (f : α → m ⟨ β ⟩) → Option α → m ⟨ Option β ⟩
+    map_m ⦃appm⦄ f o = elim o [
+      | none ↦ pure⟨ appm.to_pure ⟩ none-at
+      | some x ↦ some-at <$>⟨ appm.to_functor ⟩ f x
+    ]
 
-    pub to_array-unattach :
-        {p : α → Ω} {o : Option (Subtype p)} → to_array (unattach o) ≡ Array.unattach (to_array o)
-    unfolding List.unattach to_array
-    to_array-unattach {o = none} = sym List.unattach-to_array
-    to_array-unattach {o = some a} = sym List.unattach-to_array
+  mod _ {ℓ κ μ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type μ} ⦃cα : Coded α⦄
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃appm : Applicative m⦄ where
+    pub map_m-none : (f : α → m ⟨ β ⟩) → map_m {m = m} f none ≡ pure⟨ appm.to_pure ⟩ none-at
+    unfolding map_m
+    map_m-none f = refl
 
-    -- ### Recognizing higher order functions on subtypes using a function that only depends on the value.
+    pub map_m-some :
+        (x : α) (f : α → m ⟨ β ⟩) → map_m {m = m} f (some x) ≡ some-at <$>⟨ appm.to_functor ⟩ f x
+    unfolding map_m
+    map_m-some x f = refl
 
-    -- This lemma identifies maps over options of subtypes, where the function only depends on the
-    -- value, not the proposition, and simplifies these to the function directly taking the value.
-    pub map-Subtype {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {p : α → Ω} {o : Option (Subtype p)} {f : Subtype p → β}
-        {g : α → β} (hf : (x : α) (h : El (p x)) → f (x, h) ≡ g x)
-        → map f o ≡ map g (unattach o)
-    map-Subtype {o = none} hf = refl
-    map-Subtype {o = some a} hf = ap some (hf a.0 a.1)
+  -- Applies a function in some applicative functor to an optional value, returning `none` with no
+  -- effects if the value is missing.
+  --
+  -- This is an alias for `map_m`, which already works for applicative functors.
+  unfoldable pub map_a {ℓ κ μ} :
+      {m : U {ℓ} → Type κ} {α : Type μ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃appm : Applicative m⦄
+      (f : α → m ⟨ β ⟩)
+      → Option α
+      → m ⟨ Option β ⟩
+  map_a {m} f o = map_m {m = m} f o
 
-    pub bind-Subtype {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {p : α → Ω} {o : Option (Subtype p)} {f : Subtype p → Option β}
-        {g : α → Option β} (hf : (x : α) (h : El (p x)) → f (x, h) ≡ g x)
-        → bind o f ≡ bind (unattach o) g
-    bind-Subtype {o = none} hf = refl
-    bind-Subtype {o = some a} hf = hf a.0 a.1
+  pub map_a-eq-map_m {ℓ κ μ} :
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type μ} ⦃cα : Coded α⦄ {β : Type ℓ}
+      ⦃cβ : Coded β⦄ ⦃appm : Applicative m⦄ {o : Option α} {f : α → m ⟨ β ⟩}
+      → map_a {m = m} f o ≡ map_m {m = m} f o
+  unfolding map_a
+  map_a-eq-map_m = refl
 
-    pub unattach-filter :
-        {p : α → Ω} {o : Option (Subtype p)} {f : Subtype p → Bool} {g : α → Bool}
-        (hf : (x : α) (h : El (p x)) → f (x, h) ≡ g x)
-        → unattach (filter f o) ≡ filter g (unattach o)
-    unattach-filter {o = none} hf = refl
-    unattach-filter {o = some a} {g = g} hf = rw (hf a.0 a.1) (k (g a.0))
-      where
-        k : (c : Bool)
-            → map (λ x. x.0) (if c ≡ᵖ true then some a else none)
-              ≡ (if c ≡ᵖ true then some a.0 else none)
-        k false = refl
-        k true = refl
+  pub map-id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → map (id {α = α}) ≡ id
+  map-id = grind funextˢ⁰
 
-    pub unattach-guard :
-        {p : α → Ω} {q : Subtype p → Bool} {r : α → Bool}
-        (hq : (x : α) (h : El (p x)) → q (x, h) ≡ r x) {x : Subtype p}
-        → unattach (guard q x) ≡ guard r x.0
-    unattach-guard {r} hq {x} = rw (hq x.0 x.1) (k (r x.0))
-      where
-        k : (c : Bool)
-            → map (λ y. y.0) (if c ≡ᵖ true then some x else none)
-              ≡ (if c ≡ᵖ true then some x.0 else none)
-        k false = refl
-        k true = refl
+  -- Keeps an optional value only if it satisfies a monadic Boolean predicate.
+  unfoldable pub filter_m {ℓ} :
+      {m : U {0} → Type ℓ} {α : Type 0} ⦃cα : Coded α⦄ ⦃appm : Applicative m⦄ (p : α → m ⟨ Bool ⟩)
+      → Option α
+      → m ⟨ Option α ⟩
+  filter_m ⦃appm⦄ p o = elim o [
+    | none ↦ pure⟨ appm.to_pure ⟩ none-at
+    | some a ↦ (λ (b : Bool). if b ≡ᵖ true then some a else none) <$>⟨ appm.to_functor ⟩ p a
+  ]
 
-    pub unattach-pfilter :
-        {p : α → Ω} {o : Option (Subtype p)} {f : (a : Subtype p) → o ≐ some a → Bool}
-        {g : (a : α) → unattach o ≐ some a → Bool}
-        (hf : (x : α) (h : El (p x)) (h' : o ≡ some (x, h))
-          → f (x, h) (in_eq h') ≡ g x unfold law in in_eq (simp h'))
-        → unattach (pfilter o f) ≡ pfilter (unattach o) g
-    unattach-pfilter {o = none} hf = refl
-    unattach-pfilter {o = some a} hf =
-        ap (λ c. map (λ x. x.0) (cond c (some a) none)) (hf a.0 a.1 refl) ∙ k _
-      where
-        k : (c : Bool) → map (λ x. x.0) (cond c (some a) none) ≡ cond c (some a.0) none
-        k false = refl
-        k true = refl
+  mod _ {ℓ} {α : Type ℓ} (p : α → Bool) where
+    -- Keeps an optional value only if it satisfies a Boolean predicate.
+    --
+    -- If `Option` is thought of as a collection that contains at most one element, then
+    -- `filter` is analogous to `List.filter` or `Array.filter`.
+    --
+    -- Examples:
+    --  * `filter (λ x. x % 2 == 0) (some 5) ≡ none`
+    --  * `filter (λ x. x % 2 == 0) (some 4) ≡ some 4`
+    --  * `filter (λ (x : ℕ). x % 2 == 0) none ≡ none`
+    --  * `filter (λ (x : ℕ). true) none ≡ none`
+    abbrev pub filter : Option α → Option α
+    filter o = elim o [ none ↦ none | some a ↦ if p a ≡ᵖ true then some a else none ]
 
-    pub unattach-merge :
-        {p : α → Ω} {f : Subtype p → Subtype p → Subtype p} {g : α → α → α}
-        (hf : (x : α) (h : El (p x)) (y : α) (h' : El (p y)) → (f (x, h) (y, h')).0 ≡ g x y)
-        {o o' : Option (Subtype p)}
-        → unattach (merge f o o') ≡ merge g (unattach o) (unattach o')
-    unfolding merge
-    unattach-merge hf {o = none} {o' = none} = refl
-    unattach-merge hf {o = none} {o' = some b} = refl
-    unattach-merge hf {o = some a} {o' = none} = refl
-    unattach-merge hf {o = some a} {o' = some b} = ap some (hf a.0 a.1 b.0 b.1)
+    -- Checks whether an optional value either satisfies a Boolean predicate or is `none`.
+    --
+    -- Examples:
+    --  * `all (λ x. x % 2 == 0) (some 33) ≡ false`,
+    --    `all (λ x. x % 2 == 0) (some 22) ≡ true`
+    --  * `all (λ (x : ℕ). x % 2 == 0) none ≡ true`
+    abbrev pub all : Option α → Bool
+    all o = elim o [ none ↦ true | some a ↦ p a ]
 
-    pub any-attach :
-        {p : α → Bool} {o : Option α} {q : Subtype (λ (x : α). o ≡ᵖ some x) → Bool}
-        (h : (x : α) (h : o ≡ some x) → q (x, in_eq h) ≡ p x)
-        → any q (attach o) ≡ any p o
-    unfolding attach attach_with
-    any-attach {o = none} h = refl
-    any-attach {o = some x} h = h x refl
+    -- Checks whether an optional value is not `none` and satisfies a Boolean predicate.
+    --
+    -- Examples:
+    --  * `any (λ x. x % 2 == 0) (some 33) ≡ false`,
+    --    `any (λ x. x % 2 == 0) (some 22) ≡ true`
+    --  * `any (λ (x : ℕ). true) none ≡ false`
+    abbrev pub any : Option α → Bool
+    any o = elim o [ none ↦ false | some a ↦ p a ]
 
-    pub any-attach_with :
-        {p : α → Bool} {o : Option α} {r : α → Ω} (hr : (x : α) → o ≡ some x → El (r x))
-        {q : Subtype r → Bool} (h : (x : α) (h : El (r x)) → q (x, h) ≡ p x)
-        → any q (attach_with o r hr) ≡ any p o
-    unfolding attach_with
-    any-attach_with {o = none} hr h = refl
-    any-attach_with {o = some x} hr h = h x (hr x refl)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} where
+    pub all-none : all p none ≡ true
+    all-none = refl
 
-    pub any-unattach : {p : α → Ω} {o : Option (Subtype p)} {q : α → Bool}
-        → any q (unattach o) ≡ any (q ∘ λ a. a.0) o
-    any-unattach {o = none} = refl
-    any-unattach {o = some x} = refl
+    pub all-some : {x : α} → all p (some x) ≡ p x
+    all-some = refl
 
-    pub all-attach :
-        {p : α → Bool} {o : Option α} {q : Subtype (λ (x : α). o ≡ᵖ some x) → Bool}
-        (h : (x : α) (h : o ≡ some x) → q (x, in_eq h) ≡ p x)
-        → all q (attach o) ≡ all p o
-    unfolding attach attach_with
-    all-attach {o = none} h = refl
-    all-attach {o = some x} h = h x refl
+    pub any-none : any p none ≡ false
+    any-none = refl
 
-    pub all-attach_with :
-        {p : α → Bool} {o : Option α} {r : α → Ω} (hr : (x : α) → o ≡ some x → El (r x))
-        {q : Subtype r → Bool} (h : (x : α) (h : El (r x)) → q (x, h) ≡ p x)
-        → all q (attach_with o r hr) ≡ all p o
-    unfolding attach_with
-    all-attach_with {o = none} hr h = refl
-    all-attach_with {o = some x} hr h = h x (hr x refl)
+    pub any-some : {x : α} → any p (some x) ≡ p x
+    any-some = refl
 
-    pub all-unattach : {p : α → Ω} {o : Option (Subtype p)} {q : α → Bool}
-        → all q (unattach o) ≡ all (q ∘ λ a. a.0) o
-    all-unattach {o = none} = refl
-    all-unattach {o = some x} = refl
+  -- If the first argument is `some a`, returns `some a`, otherwise evaluates and returns the second
+  -- argument.
+  unfoldable pub or_else {ℓ} : {α : Type ℓ} → Option α → (Unit {0} → Option α) → Option α
+  or_else o f = elim o [ none ↦ f tt | some a ↦ some a ]
 
-  instance abbrev pub monad_attach {ℓ} : MonadAttach {ℓ, ℓ} λ a. Option a.carrier
-  monad_attach = record {
-    CanReturn = λ _ x a. x ≡ᵖ some a;
-    attach = λ α x. attach ⦃cα = α.coded⦄ x;
-  }
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub or_else-some : {a : α} {b : Unit → Option α} → or_else (some a) b ≡ some a
+    unfolding or_else
+    or_else-some = refl
 
-  instance pub lawful_monad_attach {ℓ} : LawfulMonadAttach {ℓ, ℓ} λ a. Option a.carrier
-  lawful_monad_attach =
-      LawfulMonadAttach.mk
-        ⦃to_weakly_lawful_monad_attach = WeaklyLawfulMonadAttach.mk
-          λ α x. in_eq (unattach-attach ⦃cα = α.coded⦄ x)⦄
-        λ α P x a h.
-          let instance cα = α.coded in
-          (elim x as (λ y. map (λ b. b.0) y ≡ some a → El (P a)) [
-            | none ↦ λ e. absurd (subst (λ o. elim o [ none ↦ Unit | some _ ↦ ⊥ ]) e tt)
-            | some s ↦ λ e. subst (λ o. elim o [ none ↦ ⊥ | some c ↦ El (P c) ]) e s.1
-          ])
-            (out_eq h)
+    pub or_else-none : {b : Unit → Option α} → or_else none b ≡ b tt
+    unfolding or_else
+    or_else-none = refl
+
+  instance abbrev pub has_or_else {ℓ} : {α : Type ℓ} → OrElse (Option α)
+  has_or_else = record { or_else = or_else }
+
+  -- Returns the first of its arguments that is `some`, or `none` if neither is `some`.
+  unfoldable pub or {ℓ} : {α : Type ℓ} → Option α → Option α → Option α
+  or o a = elim o [ none ↦ a | some a ↦ some a ]
+
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω) where
+    unfoldable pub Ltᵖ : Option α → Option β → Ω
+    Ltᵖ o a = elim o [
+      | none ↦ elim a [ none ↦ ⊥ᵖ | some _ ↦ ⊤ᵖ ]
+      | some x ↦ elim a [ none ↦ ⊥ᵖ | some y ↦ r x y ]
+    ]
+
+    -- Lifts an ordering relation to `Option`, such that `none` is the least element.
+    --
+    -- It can be understood as adding a distinguished least element, represented by `none`, to both
+    -- `α` and `β`.
+    --
+    -- This definition can be used with heterogeneous relations.
+    --
+    -- Examples:
+    --  * `Lt (λ (n k : ℕ). n <ᵖ k) none none ≡ ⊥`
+    --  * `Lt (λ (n k : ℕ). n <ᵖ k) none (some 3) ≡ Unit`
+    --  * `Lt (λ (n k : ℕ). n <ᵖ k) (some 3) none ≡ ⊥`
+    --  * `Lt (λ (n k : ℕ). n <ᵖ k) (some 4) (some 5) ≡ Unit`
+    --  * `Lt (λ (n k : ℕ). n <ᵖ k) (some 4) (some 4) ≡ ⊥`
+    abbrev pub Lt : Option α → Option β → Type 0
+    Lt o a = El (Ltᵖ o a)
+
+    unfoldable pub Leᵖ : Option α → Option β → Ω
+    Leᵖ o a = elim o [
+      | none ↦ elim a [ none ↦ ⊤ᵖ | some _ ↦ ⊤ᵖ ]
+      | some x ↦ elim a [ none ↦ ⊥ᵖ | some y ↦ r x y ]
+    ]
+
+    abbrev pub Le : Option α → Option β → Type 0
+    Le o a = El (Leᵖ o a)
+
+  pub mod Lt where
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω) where
+      pub decidable_rel-none-lt-some : (val : β) → Lt r none (some val)
+      unfolding Ltᵖ
+      decidable_rel-none-lt-some val = in_true
+
+      pub decidable_rel-reflects_decide : ⦃s : DecidableRel r⦄ (x : α) (val : β)
+          → Bool.Reflects (decide (r x val)) (Ltᵖ r (some x) (some val))
+      unfolding Ltᵖ
+      decidable_rel-reflects_decide ⦃s⦄ x val = (s x val).reflects_decide'
+
+      pub decidable_rel-not-some-lt-none : (val : α) → ¬ Lt r (some val) none
+      unfolding Ltᵖ
+      decidable_rel-not-some-lt-none val x = not-false (out_false x)
+
+      pub decidable_rel-not-none-lt-none : ¬ Lt r none none
+      unfolding Ltᵖ
+      decidable_rel-not-none-lt-none x = not-false (out_false x)
+
+    instance abbrev pub decidable_rel {ℓ κ} :
+        {α : Type ℓ} {β : Type κ} (r : α → β → Ω) ⦃s : DecidableRel r⦄ → DecidableRel (Ltᵖ r)
+    decidable_rel r x x' = elim x as (λ x. Decidable (Ltᵖ r x x')) [
+      | none ↦ elim x' as (λ x. Decidable (Ltᵖ r none x)) [
+        | none ↦ Decidable.is_false (decidable_rel-not-none-lt-none r)
+        | some v ↦ Decidable.is_true (decidable_rel-none-lt-some r v)
+      ]
+      | some v ↦ elim x' as (λ x. Decidable (Ltᵖ r (some v) x)) [
+        | none ↦ Decidable.is_false (decidable_rel-not-some-lt-none r v)
+        | some w ↦ record {
+          decide = decide (r v w);
+          reflects_decide' = decidable_rel-reflects_decide r v w;
+        }
+      ]
+    ]
+
+  from Lt use decidable_rel as Lt-decidable_rel
+
+  pub mod Le where
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω) where
+      pub decidable_rel-none-le-some : (val : β) → Le r none (some val)
+      unfolding Leᵖ
+      decidable_rel-none-le-some val = in_true
+
+      pub decidable_rel-reflects_decide : ⦃s : DecidableRel r⦄ (x : α) (val : β)
+          → Bool.Reflects (decide (r x val)) (Leᵖ r (some x) (some val))
+      unfolding Leᵖ
+      decidable_rel-reflects_decide ⦃s⦄ x val = (s x val).reflects_decide'
+
+      pub decidable_rel-some-not-le-none : (val : α) → ¬ Le r (some val) none
+      unfolding Leᵖ
+      decidable_rel-some-not-le-none val x = not-false (out_false x)
+
+      pub decidable_rel-none-le-none : Le r none none
+      unfolding Leᵖ
+      decidable_rel-none-le-none = in_true
+
+    instance abbrev pub decidable_rel {ℓ κ} :
+        {α : Type ℓ} {β : Type κ} (r : α → β → Ω) ⦃s : DecidableRel r⦄ → DecidableRel (Leᵖ r)
+    decidable_rel r x x' = elim x as (λ x. Decidable (Leᵖ r x x')) [
+      | none ↦ elim x' as (λ x. Decidable (Leᵖ r none x)) [
+        | none ↦ Decidable.is_true (decidable_rel-none-le-none r)
+        | some val ↦ Decidable.is_true (decidable_rel-none-le-some r val)
+      ]
+      | some val ↦ elim x' as (λ x. Decidable (Leᵖ r (some val) x)) [
+        | none ↦ Decidable.is_false (decidable_rel-some-not-le-none r val)
+        | some val' ↦ record {
+          decide = decide (r val val');
+          reflects_decide' = decidable_rel-reflects_decide r val val';
+        }
+      ]
+    ]
+
+  from Le use decidable_rel as Le-decidable_rel
+
+  pub mod SomeLtNone where
+    mod _ {ℓ κ} {β : Type ℓ} {α : Type κ} (r : α → β → Ω) where
+      unfoldable pub Ltᵖ : Option α → Option β → Ω
+      Ltᵖ o a = elim o [ none ↦ ⊥ᵖ | some x ↦ elim a [ none ↦ ⊤ᵖ | some y ↦ r x y ] ]
+
+      -- Lifts an ordering relation to `Option` such that `none` is the *greatest* element.
+      --
+      -- It can be understood as adding a distinguished greatest element, represented by `none`, to
+      -- both `α` and `β`.
+      --
+      -- Caution: Given `Lt α`, `Lt` applied to < differs from the `Lt (Option α)`
+      -- instance, which is implemented by `Option.Lt` applied to <.
+      --
+      -- Examples:
+      --  * `Ltᵖ (λ (n k : ℕ). n <ᵖ k) none none ≡ ⊥ᵖ`
+      --  * `Ltᵖ (λ (n k : ℕ). n <ᵖ k) none (some 3) ≡ ⊥ᵖ`
+      --  * `Ltᵖ (λ (n k : ℕ). n <ᵖ k) (some 3) none ≡ ⊤ᵖ`
+      --  * `Ltᵖ (λ (n k : ℕ). n <ᵖ k) (some 4) (some 5) ≡ ⊤ᵖ`
+      --  * `Option.SomeLtNone.Leᵖ (λ (n k : ℕ). n <ᵖ k) (some 5) (some 4) ≡ ⊥ᵖ`
+      --  * `Ltᵖ (λ (n k : ℕ). n <ᵖ k) (some 4) (some 4) ≡ ⊥ᵖ`
+      abbrev pub Lt : Option α → Option β → Type 0
+      Lt o a = El (Ltᵖ o a)
+
+      unfoldable pub Leᵖ : Option α → Option β → Ω
+      Leᵖ o a = elim o [
+        | none ↦ elim a [ none ↦ ⊤ᵖ | some _ ↦ ⊥ᵖ ]
+        | some x ↦ elim a [ none ↦ ⊤ᵖ | some y ↦ r x y ]
+      ]
+
+      -- Lifts an ordering relation to `Option` such that `none` is the *greatest* element.
+      --
+      -- It can be understood as adding a distinguished greatest element, represented by `none`, to
+      -- both `α` and `β`.
+      --
+      -- Caution: Given `Le α`, `Le` applied to ≤ differs from the `Le (Option α)`
+      -- instance, which is implemented by `Option.Le` applied to ≤.
+      --
+      -- Examples:
+      --  * `Leᵖ (λ (n k : ℕ). n <ᵖ k) none none ≡ ⊤ᵖ`
+      --  * `Leᵖ (λ (n k : ℕ). n <ᵖ k) none (some 3) ≡ ⊥ᵖ`
+      --  * `Leᵖ (λ (n k : ℕ). n <ᵖ k) (some 3) none ≡ ⊤ᵖ`
+      --  * `Leᵖ (λ (n k : ℕ). n <ᵖ k) (some 4) (some 5) ≡ ⊤ᵖ`
+      --  * `Leᵖ (λ (n k : ℕ). n <ᵖ k) (some 5) (some 4) ≡ ⊥ᵖ`
+      abbrev pub Le : Option α → Option β → Type 0
+      Le o a = El (Leᵖ o a)
+
+  -- Applies a function to two optional values if both are present. Otherwise, if one value is
+  -- present, it is returned and the function is not used.
+  --
+  -- The value is `some (fn a b)` if the inputs are `some a` and `some b`. Otherwise, the behavior
+  -- is equivalent to `or_else`: if only one input is `some x`, then the value is `some x`, and if
+  -- both are `none`, then the value is `none`.
+  --
+  -- Examples:
+  --  * `merge (λ x y. x + y) none (some 3) ≡ some 3`
+  --  * `merge (λ x y. x + y) (some 2) (some 3) ≡ some 5`
+  --  * `merge (λ x y. x + y) (some 2) none ≡ some 2`
+  --  * `merge (λ x y. x + y) none none ≡ none`
+  unfoldable pub merge {ℓ} : {α : Type ℓ} (fn : α → α → α) → Option α → Option α → Option α
+  merge fn o a = elim o [
+    | none ↦ elim a [ none ↦ none | some x ↦ some x ]
+    | some x ↦ elim a [ none ↦ some x | some y ↦ some (fn x y) ]
+  ]
 
 pub from Option use
-    subsingleton_subtype_eq_some as Option-subsingleton_subtype_eq_some,
-    monad_attach as Option-monad_attach, lawful_monad_attach as Option-lawful_monad_attach
+    decidable_eq as Option-decidable_eq, decidable_eq_none as Option-decidable_eq_none,
+    decidable_none_eq as Option-decidable_none_eq, has_beq as Option-has_beq,
+    has_or_else as Option-has_or_else
+pub from Option.Lt use decidable_rel as Option-Lt-decidable_rel
+pub from Option.Le use decidable_rel as Option-Le-decidable_rel
 
-pub mod OptionT where
-  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄
-      ⦃mam : MonadAttach m⦄ ⦃lmm : LawfulMonad m⦄ where
-    pub weakly_lawful_monad_attach : ⦃wlmam : WeaklyLawfulMonadAttach m⦄
-        → WeaklyLawfulMonadAttach
-            (λ a. OptionT m a.carrier ⦃cα = a.coded⦄)
-            ⦃monadm = monad {m = m}⦄
-            ⦃mam = monad_attach {m = m}⦄
-    unfolding bind mk pure run
-    weakly_lawful_monad_attach =
-        WeaklyLawfulMonadAttach.mk ⦃monadm = monad ⦃monadm = monadm⦄⦄
-          ⦃mam = monad_attach ⦃monadm = monadm⦄⦄
-          λ α x.
-            let instance cα = α.coded in
-            let e = WeaklyLawfulMonadAttach.map-attach {m = m} {α = Option α.carrier} in
-            in_eq (
-              ext {m = m} {α = α.carrier} (
-                dec (
-                  simp (map-eq-pure-bind,
-                      LawfulMonad.bind_assoc {m = m}
-                        {γ = Option
-                          (mathlib.Base.Codes.⟨◌⟩
-                            (mathlib.Base.Codes.⟨◌⟩ α.carrier).carrier).carrier})
-                    (in_eq (
-                      bind_congr {m = m} {β = Option α.carrier}
-                        (go (λ _. simp LawfulMonad.pure-bind) λ _ _. simp LawfulMonad.pure-bind))))
-                ∙ e))
-      where
-        go :
-            {A : Type ℓ} {P : Option A → Ω} {B : Type κ} {F G : ((o : Option A) × El (P o)) → B}
-            (hn : (h : El (P none)) → F (none, h) ≡ G (none, h))
-            (hs : (a : A) (h : El (P (some a))) → F (some a, h) ≡ G (some a, h))
-            (a : (o : Option A) × El (P o))
-            → F a ≡ G a
-        go hn hs (none, h) = hn h
-        go hn hs (some a, h) = hs a h
+pub mod Option where
+  -- A case analysis function for `Option`.
+  --
+  -- Given a value for `none` and a function to apply to the contents of `some`, `Option.elim`
+  -- checks which constructor a given `Option` consists of, and uses the appropriate argument.
+  --
+  -- `Option.elim` is an elimination principle for `Option`. In particular, it is a non-dependent
+  -- version of the recursor of `Option`. It can also be seen as a combination of mapping a function
+  -- over an optional value and extracting the value with a default.
+  --
+  -- Examples:
+  --  * `Option.elim none 0 String.length ≡ 0`
+  unfoldable pub «elim» {ℓ κ} : {α : Type ℓ} {β : Type κ} → Option α → β → (α → β) → β
+  «elim» o a f = elim o [ none ↦ a | some x ↦ f x ]
 
-    pub lawful_monad_attach : ⦃lmam : LawfulMonadAttach m⦄
-        → LawfulMonadAttach
-            (λ a. OptionT m a.carrier ⦃cα = a.coded⦄)
-            ⦃monadm = monad {m = m}⦄
-            ⦃mam = monad_attach {m = m}⦄
-    lawful_monad_attach =
-        LawfulMonadAttach.mk ⦃monadm = _⦄ ⦃mam = _⦄
-          ⦃to_weakly_lawful_monad_attach = weakly_lawful_monad_attach
-            ⦃wlmam = LawfulMonadAttach-to_weakly_lawful_monad_attach {m = m}⦄⦄
-          λ α P x a h.
-            let instance cα = α.coded in
-            let h1 : MonadAttach-CanReturn {m = m}
-                (◌<$>◌ {m = m} ⦃funm = monadm.to_functor⦄ (Option.map λ (b : Subtype P). b.0)
-                  (run {m = m} x))
-                (some a) =
-              rw (← run-map {m = m} (λ (b : Subtype P). b.0) x) h in
-            obtain (LawfulMonadAttach.CanReturn-map_imp' {m = m} h1) λ o (ho, e).
-              obtain (Option.map-eq-some_iff.0 e) λ s (hs, e2). subst (λ z. El (P z)) e2 s.1
+  pub get-none-not-is_some {ℓ} : {α : Type ℓ} (x : is_some {α = α} none ≐ true) → El ⊥ᵖ
+  get-none-not-is_some x = cc only (sym (out_eq x))
+
+  -- Extracts the value from an option that can be proven to be `some`.
+  abbrev pub get {ℓ} : {α : Type ℓ} (o : Option α) → is_some o ≐ true → α
+  get {α} o = elim o as (λ x. is_some x ≐ true → α) [
+    | none ↦ λ x. False.elim (get-none-not-is_some {α = α} x)
+    | some x ↦ λ _. x
+  ]
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub some-get : {x : Option α} (h : is_some x ≐ true) → some (get x h) ≡ x
+    some-get {x = none} h =
+        absurd (out_false (no_confusion_of_nat (λ b. elim b [ false ↦ 0 | true ↦ 1 ]) (out_eq h)))
+    some-get {x = some a} h = refl
+
+    pub get-some : (x : α) (h : is_some (some x) ≐ true) → get (some x) h ≡ x
+    get-some x h = refl
+
+  -- Returns `none` if a value doesn't satisfy a Boolean predicate, or the value itself otherwise.
+  --
+  -- From the perspective of `Option` as computations that might fail, this function is an assertion
+  -- operator in the `Option` monad.
+  --
+  -- Examples:
+  --  * `guard (◌>ᵖ 2) 1 ≡ none`
+  --  * `guard (◌>ᵖ 2) 5 ≡ some 5`
+  abbrev pub guard {ℓ} : {α : Type ℓ} (p : α → Bool) → α → Option α
+  guard p a = if p a ≡ᵖ true then some a else none
+
+  -- Converts an optional value to a list with zero or one element.
+  --
+  -- Examples:
+  --  * `to_list none ≡ []`
+  unfoldable pub to_list {ℓ} : {α : Type ℓ} → Option α → List α
+  unfolding std.List.Option-to_list
+  to_list o = std.List.Option-to_list o
+
+  -- Converts an optional value to an array with zero or one element.
+  --
+  -- Examples:
+  --  * `to_array none ≡ List.to_array []`
+  unfoldable pub to_array {ℓ} : {α : Type ℓ} → Option α → Array α
+  to_array o = elim o [ none ↦ List.to_array [] | some a ↦ List.to_array [ a ] ]
+
+  pub mod Rel where
+    pub data Relᴰ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω)
+        : Option α → Option β → Type (ℓ ⊔ κ) where
+      -- If `a` is related to `b`, then `some a` is related to `some b`
+      someᴰ : (a : α) (b : β) → El (r a b) → Relᴰ r (Root.some a) (Root.some b)
+      -- `none` is related to `none`
+      noneᴰ : Relᴰ r Root.none Root.none
+
+  pub from Rel use Relᴰ
+
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω) where
+    unfoldable pub Relᵖ : Option α → Option β → Ω
+    Relᵖ o a = ⟪ Relᴰ r o a ⟫
+
+    -- Lifts a relation `α → β → Ω` to a relation `Option α → Option β → Ω` by just adding that
+    -- `none` is related to `none`.
+    abbrev pub Rel : Option α → Option β → Type 0
+    Rel o a = El (Relᵖ o a)
+
+  pub mod Rel where
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {r : α → β → Ω} {o : Option α} {a : Option β} where
+      pub close : Relᴰ r o a → Rel r o a
+      unfolding Relᵖ
+      close = prf
+
+      pub «open» {μ} : {Goal : Type μ} ⦃mGoal : Mere Goal⦄ → Rel r o a → (Relᴰ r o a → Goal) → Goal
+      unfolding Relᵖ
+      «open» = Prf.open
+
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {r : α → β → Ω} where
+      -- If `a` is related to `b`, then `some a` is related to `some b`
+      pub some : {a : α} {b : β} → El (r a b) → Rel r (Root.some a) (Root.some b)
+      unfolding Relᵖ
+      some {a} {b} h = prf (someᴰ a b h)
+
+      -- `none` is related to `none`
+      pub none : Rel r Root.none Root.none
+      unfolding Relᵖ
+      none = prf noneᴰ
+
+    pub rec {ℓ κ μ} :
+        {α : Type ℓ} {β : Type κ} {r : α → β → Ω}
+        {motive : (a : Option α) (a' : Option β) → Rel r a a' → Type μ}
+        ⦃m_motive : (a : Option α) (a' : Option β) (t : Rel r a a') → Mere (motive a a' t)⦄
+        (some' : (a : α) (b : β) (a' : El (r a b))
+          → motive (Root.some a) (Root.some b) (Rel.some a'))
+        (none' : motive Root.none Root.none Rel.none) {a : Option α} {b : Option β} (t : Rel r a b)
+        → motive a b t
+    unfolding Relᵖ
+    rec {r} {motive} some' none' {a} {b} t = unbox (
+        Prf.ind
+          (λ (t : Relᴰ r a b). elim t as (λ a a'' t. El ⟪ motive a a'' (prf t) ⟫) [
+            | someᴰ a b a'' ↦ prf (some' a b a'')
+            | noneᴰ ↦ prf none'
+          ])
+          t)
+
+  -- Flattens nested optional values, preserving any value found.
+  --
+  -- This is analogous to `List.flatten`.
+  --
+  -- Examples:
+  --  * `join none ≡ none`
+  --  * `join (some none) ≡ none`
+  --  * `join (some (some v)) ≡ some v`
+  abbrev pub join {ℓ} : {α : Type ℓ} (x : Option (Option α)) → Option α
+  join x = bind x id
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub join-none : join {α = α} none ≡ none
+    join-none = refl
+
+    pub join-some : {o : Option α} → join (some o) ≡ o
+    join-some = refl
+
+  -- Converts an optional monadic computation into a monadic computation of an optional value.
+  --
+  -- This function only requires `m` to be an applicative functor.
+  --
+  -- ```output
+  -- hello
+  -- ```
+  -- ```
+  -- some "world"
+  -- ```
+  unfoldable pub sequence {ℓ κ} :
+      {m : U {ℓ} → Type κ} ⦃appm : Applicative m⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      → Option (m ⟨ α ⟩)
+      → m ⟨ Option α ⟩
+  sequence ⦃appm⦄ o = elim o [
+    | none ↦ pure⟨ appm.to_pure ⟩ none-at
+    | some f ↦ some-at <$>⟨ appm.to_functor ⟩ f
+  ]
+
+  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      ⦃appm : Applicative m⦄ where
+    pub sequence-none : sequence {m = m} {α = α} none ≡ pure⟨ appm.to_pure ⟩ none-at
+    unfolding sequence
+    sequence-none = refl
+
+    pub sequence-some : (f : m ⟨ α ⟩) → sequence {m = m} (some f) ≡ some-at <$>⟨ appm.to_functor ⟩ f
+    unfolding sequence
+    sequence-some f = refl
+
+  mod _ {ℓ κ} {m : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- A monadic case analysis function for `Option`.
+    --
+    -- Given a fallback computation for `none` and a monadic operation to apply to the contents of
+    -- `some`, `elim_m` checks which constructor a given `Option` consists of, and uses the
+    -- appropriate argument.
+    --
+    -- `elim_m` can also be seen as a combination of `map_m` and `Option.get_dm`. It is
+    -- a monadic analog of `Option.elim`.
+    unfoldable pub elim_m :
+        {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃monadm : Monad m⦄ (x : m ⟨ Option α ⟩) (y : m ⟨ β ⟩)
+        (z : α → m ⟨ β ⟩)
+        → m ⟨ β ⟩
+    elim_m ⦃monadm⦄ x y z = ◌>>=⟨◌⟩◌ x monadm.to_bind λ (x : Option α). Option.elim x y z
+
+    -- Gets the value in an option, monadically computing a default value on `none`.
+    --
+    -- This is the monadic analog of `Option.get_d`.
+    unfoldable pub get_dm : ⦃purem : Pure m⦄ (x : Option α) (y : m ⟨ α ⟩) → m ⟨ α ⟩
+    get_dm ⦃purem⦄ x y = elim x [ none ↦ y | some a ↦ pure⟨ purem ⟩ a ]
+
+  mod _ {ℓ κ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      ⦃purem : Pure m⦄ where
+    pub get_dm-none : (y : m ⟨ α ⟩) → get_dm {m = m} none y ≡ y
+    unfolding get_dm
+    get_dm-none y = refl
+
+    pub get_dm-some : (a : α) (y : m ⟨ α ⟩) → get_dm {m = m} (some a) y ≡ pure⟨ purem ⟩ a
+    unfolding get_dm
+    get_dm-some a y = refl
+
+  instance pub refl_beq {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃rbeα : ReflBEq α⦄ → ReflBEq (Option α)
+  unfolding has_beq-beq
+  refl_beq α = ReflBEq.mk λ a. in_eq (r a)
+    where
+      r : (a : Option α) → a == a ≡ true
+      r none = refl
+      r (some x) = BEq.rfl {a = x}
+
+  instance pub lawful_beq {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ → LawfulBEq (Option α)
+  unfolding has_beq-beq
+  lawful_beq α = LawfulBEq.mk λ a b h. in_eq (e a b h)
+    where
+      e : (a b : Option α) → a == b ≡ true → a ≡ b
+      e none none _ = refl
+      e none (some y) h =
+          absurd (out_false (no_confusion_of_nat (λ b. elim b [ false ↦ 0 | true ↦ 1 ]) h))
+      e (some x) none h =
+          absurd (out_false (no_confusion_of_nat (λ b. elim b [ false ↦ 0 | true ↦ 1 ]) h))
+      e (some x) (some y) h = ap some (eq_of_beq h)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃minα : Min α⦄ where
+    -- The minimum of two optional values, with `none` treated as the least element.
+    --
+    -- Examples:
+    --  * `min (some 2) (some 5) ≡ some 2`
+    --  * `min (some 5) (some 2) ≡ some 2`
+    --  * `min (some 2) none ≡ none`
+    --  * `min none (some 5) ≡ none`
+    --  * `min none none ≡ none`
+    unfoldable pub min : Option α → Option α → Option α
+    min o a = elim o [
+      | none ↦ elim a [ none ↦ none | some _ ↦ none ]
+      | some val ↦ elim a [ none ↦ none | some y ↦ some (val ⊓ y) ]
+    ]
+
+    instance abbrev pub has_min : Min (Option α)
+    has_min = record { min = min }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ where
+    pub min-some-some : {a b : α} → some a ⊓ some b ≡ some (a ⊓ b)
+    unfolding min
+    min-some-some = refl
+
+    pub min-none_left : {o : Option α} → none ⊓ o ≡ none
+    unfolding min
+    min-none_left {o = none} = refl
+    min-none_left {o = some a} = refl
+
+    pub min-none_right : {o : Option α} → o ⊓ none ≡ none
+    unfolding min
+    min-none_right {o = none} = refl
+    min-none_right {o = some a} = refl
+
+  mod _ {ℓ} {α : Type ℓ} ⦃maxα : Max α⦄ where
+    -- The maximum of two optional values.
+    --
+    -- Examples:
+    --  * `max (some 2) (some 5) ≡ some 5`
+    --  * `max (some 5) (some 2) ≡ some 5`
+    --  * `max (some 2) none ≡ some 2`
+    --  * `max none (some 5) ≡ some 5`
+    --  * `max none none ≡ none`
+    unfoldable pub max : Option α → Option α → Option α
+    max o a = elim o [
+      | none ↦ elim a [ none ↦ none | some x ↦ some x ]
+      | some x ↦ elim a [ none ↦ some x | some y ↦ some (x ⊔ y) ]
+    ]
+
+    instance abbrev pub has_max : Max (Option α)
+    has_max = record { max = max }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ where
+    pub max-some-some : {a b : α} → some a ⊔ some b ≡ some (a ⊔ b)
+    unfolding max
+    max-some-some = refl
+
+    pub max-none_left : {o : Option α} → none ⊔ o ≡ o
+    unfolding max
+    max-none_left {o = none} = refl
+    max-none_left {o = some a} = refl
+
+    pub max-none_right : {o : Option α} → o ⊔ none ≡ o
+    unfolding max
+    max-none_right {o = none} = refl
+    max-none_right {o = some a} = refl
+
+  instance abbrev pub has_lt {ℓ} : {α : Type ℓ} ⦃ltα : Root.Lt α⦄ → Root.Lt (Option α)
+  has_lt = record { lt = Ltᵖ ◌<ᵖ◌ }
+
+  instance abbrev pub has_le {ℓ} : {α : Type ℓ} ⦃leα : Root.Le α⦄ → Root.Le (Option α)
+  has_le = record { le = Leᵖ ◌≤ᵖ◌ }
+
+  instance abbrev pub functor {ℓ} : Lean.Functor {ℓ, ℓ} λ a. Option a.carrier
+  functor = Lean.Functor.of_defaults λ _ _. map
+
+  instance abbrev pub monad {ℓ} : Monad {ℓ, ℓ} λ a. Option a.carrier
+  monad =
+      Monad.of_defaults ⦃purem = record { pure = λ _. some }⦄
+        ⦃bindm = record { bind = λ _ _. bind }⦄
+
+  instance abbrev pub alternative {ℓ} : Alternative {ℓ, ℓ} λ a. Option a.carrier
+  alternative = record {
+    to_applicative = monad.to_applicative;
+    failure = λ _. none;
+    or_else = λ _. or_else;
+  }
+
+pub from Option use
+    refl_beq as Option-refl_beq, lawful_beq as Option-lawful_beq, has_min as Option-has_min,
+    has_max as Option-has_max, has_lt as Option-has_lt, has_le as Option-has_le,
+    functor as Option-functor, monad as Option-monad, alternative as Option-alternative
+
+unfoldable pub lift_option {ℓ κ} :
+    {m : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃altm : Alternative m⦄ → Option α → m ⟨ α ⟩
+lift_option {m} ⦃altm⦄ o = elim o [
+  | none ↦ Alternative-failure {f = m}
+  | some a ↦ pure⟨ altm.to_pure ⟩ a
+]
+
+pub mod Option where
+  -- Recover from failing `Option` computations with a handler function.
+  unfoldable pub try_catch {ℓ} :
+      {α : Type ℓ} (x : Option α) (handle : Unit {0} → Option α) → Option α
+  try_catch {α} x handle = elim x as (λ _. Option α) [ none ↦ handle tt | some _ ↦ x ]
+
+pub mod Unit where
+  instance abbrev pub monad_except_of {ℓ} : MonadExceptOf {0, ℓ, ℓ} Unit λ a. Option a.carrier
+  monad_except_of = record { throw = λ _ _. none; try_catch = λ _. Option.try_catch }
+
+pub from Unit use monad_except_of as Unit-monad_except_of
 
 -- ── rulesets
-pub ruleset simps = (Option.attach_with-eq-none_iff, Option.map-Subtype, Option.is_some-attach_with,
-    Option.is_some-unattach, Option.is_some-attach, Option.unattach-attach_with,
-    Option.unattach-eq-none_iff, Option.attach-eq-some_iff, Option.attach-none,
-    Option.attach_with-eq-some_iff, Option.get-attach_with, Option.get-attach,
-    Option.attach-to_list, Option.unattach-guard, Option.is_none-unattach,
-    Option.attach-eq-none_iff, Option.bind-Subtype, Option.is_none-attach_with,
-    Option.attach_with-none, Option.unattach-pfilter, Option.unattach-filter,
-    Option.map-attach_with, Option.attach_with-some, Option.get_d-attach_with,
-    Option.attach_with-map-Subtype-val, Option.attach-map-Subtype-val, Option.attach-some,
-    Option.get_d-attach, Option.unattach-attach, Option.get!-attach,
-    Option.map-attach-eq-attach_with, Option.is_none-attach, Option.unattach-merge)
-
-pub ruleset unmarked = (OptionT.weakly_lawful_monad_attach, OptionT.lawful_monad_attach)
+pub ruleset simps = (Option.map-id, Option.some-get, Option.sequence-some, Option.max-none_left,
+    Option.min-none_right, Option.or_else-some, Option.min-none_left, Option.get_dm-none,
+    Option.sequence-none, Option.min-some-some, Option.or_else-none, Option.max-some-some,
+    Option.map_a-eq-map_m, Option.map_m-some, Option.get_dm-some, Option.max-none_right,
+    Option.map_m-none)

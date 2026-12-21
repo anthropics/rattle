@@ -1,276 +1,583 @@
--- Copyright (c) 2024 Oliver Nash. All rights reserved.
+-- Copyright (c) 2020 Jean Lo. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Chambert-Loir, Oliver Nash
+-- Authors: Jean Lo
 -- Modified by Anthropic, 2026-12-13
 --
--- # Newton-Raphson method
+-- # ω-limits
 --
--- Given a single-variable polynomial `P` with derivative `P'`, Newton's method concerns iteration
--- of the rational map: x ↦ x - P(x) / P'(x).
+-- For a function `ϕ : τ → α → β` where `β` is a topological space, we
+-- define the ω-limit under `ϕ` of a set `s` in `α` with respect to
+-- filter `f` on `τ`: an element `y : β` is in the ω-limit of `s` if the
+-- forward images of `s` intersect arbitrarily small neighborhoods of
+-- `y` frequently "in the direction of `f`".
 --
--- Over a field, it can serve as a root-finding algorithm. It is also useful in proving results such
--- as Hensel's lemma and the Jordan-Chevalley decomposition.
+-- In practice `ϕ` is often a continuous monoid-act. In the case where `τ` is `ℕ` or `ℝ` and `f` is
+-- `at_top`, we recover the usual definition of the ω-limit set as the set of all `y` such that
+-- there exist sequences (tₙ), (xₙ) such that ϕ tₙ xₙ → y as n → ∞.
 --
--- ## Main definitions / results:
+-- ## Notation
 --
--- * `Polynomial.newton_map`: the map x ↦ x - P(x) / P'(x), where `P'` is the derivative of the
---   polynomial `P`.
--- * `Polynomial.IsFixedPt-newton_map_of_IsUnit_iff`: `x` is a fixed point for Newton iteration iff
---   it is a root of `P` (provided P'(x) is a unit).
--- * `Polynomial.ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero`: if `x` is almost a root of `P` in
---   the sense that P(x) is nilpotent (and P'(x) is a unit) then we may write `x` as a sum
---   `x ≡ n + r` where `n` is nilpotent and `r` is a root of `P`. This can be used to prove the
---   Jordan-Chevalley decomposition of linear endomorphisms.
+-- In comments, `omega_limit` is written ω, and ω⁺ and ω⁻ stand for `omega_limit at_top` and
+-- `omega_limit at_bot` respectively for when the acting monoid is endowed with an order.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
-from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
-from mathlib.Algebra.Divisibility.Basic use
-    dvd-mul_of_dvd_right, dvd_refl, pow-dvd-pow_of_dvd, semigroup_dvd
-from mathlib.Algebra.Group.Basic use
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel, mul-pow, neg-sub, sub-eq-zero,
-    sub-eq_selfᵖ, sub-sub-sub_cancel_right, sub-zero, sub_right_comm
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid, add-neg_cancel,
-    sub-add_cancel, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid, sub-eq-add-neg
-from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add_zero_class, CommMonoid-to_monoid, Monoid-to_npow, NPow-to_pow, one-mul,
-    pow-mul, pow-one, pow-two, zero-add
-from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul, mul_assoc
-from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-has_inv
-from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, IsNilpotentᵖ, pow-eq-zero_of_le
-from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_monoid, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    SemigroupWithZero-to_mul_zero_class, SemigroupWithZero-to_semigroup, mul-zero, zero-mul
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero, zero-dvd_iff
-use mathlib.Algebra.GroupWithZero.Units.Basic.Ring
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Algebra.Polynomial.Basic use ◌[X]
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, Distrib-left_distrib_class,
-    Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, add-mul, distrib_of_semiring, mul-neg,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-mul, neg-mul-eq-neg-mul
-from mathlib.Algebra.Ring.Divisibility.Basic use dvd-add
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-use mathlib.Algebra.Ring.Parity.Even
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-use mathlib.Order.OmegaCompletePartialOrder.IsFixedPt
+from mathlib.Base.Steps use in_all₂
+use mathlib.Data.Set.Operations.EqOn
+use mathlib.Dynamics as Up
+from mathlib.Dynamics.Flow use Flow, IsInvariant
+use mathlib.Dynamics.Flow.IsInvariant
+from mathlib.Instances.Parts.Data use add_groups, basics, filters, orders, sets
+from mathlib.Order.Directed use Directedᵖ
+use mathlib.Order.Filter.Tendsto.Tendsto
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_group, AddMonoid, AddSemigroup-to_add, AddZero-to_add,
+    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, neg-add_cancel
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, ap₂, fun_ext⁻, iff_by, in_and, in_eq, in_true, obtain, out_eq, out_false,
-    propext, refl, subst, suc, sym, zero, Π_encodes, ℕ, ℕ#, ∥∥₁_mere, ≡_encodes, 𝟘, -◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁
+    Coded, El, Nonempty, Subtype, ap, by_em, dec, decode, enc, fun_ext, fun_ext⁻, in_and, in_ex,
+    in_not, in_refl, obtain, or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_not, refl,
+    suppose_not, sym, Ω, ∃, -◌, ↥◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∨ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    IsFixedPt, IsFixedPtᵖ, Nat-nat_pow, Nat-preorder, dite-eq_left_of_eq-true,
-    dite-eq_right_of_eq-false, has_pow_nat, le_of_lt
-mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all
-  pub from mathlib.RingTheory.Nilpotent.Basic.Commute use IsNilpotent-add, IsNilpotent-sub
-  pub from mathlib.RingTheory.Nilpotent.Defs.Commute use IsNilpotent-mul_left
-mod IsNilpotent where
-  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use «unfold», zero
-  pub from mathlib.RingTheory.Nilpotent.Basic.IsNilpotent use IsUnit-add_left_of_Commute, neg_iff
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use mul_right_eq-zero
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt-two-pow_self
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, eval-map-algebra_map
-  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative-map, derivative·
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, map
-  pub from mathlib.Algebra.Polynomial.Identities.Polynomial use binom_expansion
-  pub from mathlib.RingTheory.Polynomial.Nilpotent.Polynomial use
-      IsNilpotent-aeval-sub_of_IsNilpotent-sub, IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, EqOnᵖ, Inhabited, MapsTo, MapsToᵖ, Set,
+    default, le_refl, nonempty_of_inhabited, set_of, ⋂∈, ⋂◌, ⋃◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use
+    CompactSpace, Continuous, Eventuallyᵖ, Filter, Filter-inhabited_mem, IsClosed, IsCompact,
+    IsOpen, MapClusterPt, NeBot, T2Space, Tendsto, TopologicalSpace, closure, closure_minimal,
+    closure_mono, map-mem-closure, mem-nhds_iff, subset-closure, ∀ᶠ, ∃ᶠ, 𝓝◌
+from mathlib.Topology.ClusterPt use mem-closure_iff_nhds
+use mathlib.Topology.ClusterPt.MapClusterPt
+use std.Logic.Iff
+use std.Logic.Or
+mod Continuous where
+  pub from mathlib.Dynamics.Flow.Continuous use flow
+  pub from mathlib.Topology.Continuous.Continuous use const, id
+pub mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use mono, of_forall
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use Nonempty-of_mem, inhabited_mem, inter-mem_iff
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem, mem_of_superset, univ-mem
+  pub from mathlib.Order.Filter.Finite.Filter use bi_inter-mem
+pub mod Flow where
+  pub from mathlib.Dynamics.Flow.Flow use map-add, map-zero
+mod Frequently where
+  pub from mathlib.Order.Filter.Basic.Frequently use iff, or_distrib
+  pub from mathlib.Order.Filter.Defs.Frequently use fold, «unfold»
+pub mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use i_inter
+  pub from mathlib.Topology.Closure.IsClosed use closure
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      Nonempty-i_inter_of_Directed-Nonempty-IsCompact-IsClosed, diff, elim_Finite_subcover_image,
+      of_IsClosed-subset, univ
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use compl_iff
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+pub mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use id, mono_right
+  pub from mathlib.Data.Set.Operations.MapsTo use fold, preimage, «unfold»
+pub mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod Polynomial where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
-    -- Given a single-variable polynomial `P` with derivative `P'`, this is the map:
-    -- x ↦ x - P(x) / P'(x). When P'(x) is not a unit we use a junk-value pattern and send `λ x. x`.
-    unfoldable pub newton_map : (P : R [X]) (x : S) → S
-    newton_map P x = x - Ring.inverse (aeval· x (derivative· P)) * aeval· x P
+pub mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      inter-subset-inter, inter-subset-inter_left, inter-subset_left, inter-subset_right,
+      inter_comm, mem-union, subset-inter, subset-union_left, subset-union_right, subset-univ,
+      union-Nonempty, union-inter_distrib_right, union-subset, union_comm
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, Nonemptyᵖ, ext, univ
+  pub from mathlib.Data.Set.Image.Set use
+      image-id', image-image, image-inter-Nonempty_iffᵖ, image-preimage-subset, image_congr,
+      preimage_mono
+  pub from mathlib.Data.Set.Insert.Set use singleton-inter-Nonemptyᵖ
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_inter-eq-i_inter, bi_union-eq-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      i_inter-subset, i_inter-subset_of_subset, i_inter₂_mono, i_inter₂_mono', i_union-subset_iff,
+      inter-i_inter, sdiff-i_union, subset-i_inter, subset-i_union
+  pub from mathlib.Data.Set.NAry.Set use
+      forall_mem-image2, image2-image_left, image2-image_right, image2-subset, image2-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image2_of_mem, mem-preimageᵖ, sdiff-eq
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      compl-subset-compl, inter-subset, sdiff-compl, sdiff-subset_comm
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use image2
 
-    pub newton_map_apply : (P : R [X]) {x : S}
-        → newton_map P x ≡ x - Ring.inverse (aeval· x (derivative· P)) * aeval· x P
-    unfolding newton_map
-    newton_map_apply P = refl
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Data.Set.NAry.Set.Nonempty use image2
 
-    pub newton_map_apply_of_IsUnit : {P : R [X]} {x : S} (h : IsUnit (aeval· x (derivative· P)))
-        → newton_map P x ≡ x - ((IsUnit.unit h) ⁻¹).val * aeval· x P
-    unfolding newton_map Ring.inverse
-    newton_map_apply_of_IsUnit h =
-        rw (dite-eq_left_of_eq-true {α = S} (propext (λ _. in_true, λ _. h))) refl
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm, rfl, trans
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-    pub newton_map_apply_of_not-IsUnit :
-        {P : R [X]} {x : S} (h : ¬ IsUnit (aeval· x (derivative· P))) → newton_map P x ≡ x
-    unfolding newton_map Ring.inverse
-    newton_map_apply_of_not-IsUnit {P} {x} h =
-        ap (λ y. x - y * aeval· x P)
-          (dite-eq_right_of_eq-false {t = λ x'. (◌⁻¹ (IsUnit.unit x')).val} {e = λ x'. 𝟘}
-            (propext (λ e. absurd (h e), λ e. absurd (out_false e))))
-        ∙ ap (λ y. x - y) (zero-mul _)
-        ∙ sub-zero x
+-- ### Definition and notation
 
-  pub IsNilpotent-iterate-newton_map-sub_of_IsNilpotent {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} (h : IsNilpotent (aeval· x P)) (n : ℕ)
-      → IsNilpotent ((newton_map P ^⟨ n ⟩) x - x)
-  unfolding Nat.iterate
-  IsNilpotent-iterate-newton_map-sub_of_IsNilpotent {x} h zero =
-      subst IsNilpotent (sym (sub_self x)) IsNilpotent.zero
-  IsNilpotent-iterate-newton_map-sub_of_IsNilpotent {P} {x} h (suc n) =
-      let ih = IsNilpotent-iterate-newton_map-sub_of_IsNilpotent h n in
-      subst IsNilpotent
-        (sym (
-          ap (λ z. z - x)
-            (fun_ext⁻ (Function.iterate-succ' (newton_map P) n) x ∙ newton_map_apply P)
-          ∙ sub_right_comm _ _ _))
-        (Commute.IsNilpotent-sub (Commute.all _ _) ih (
-          Commute.IsNilpotent-mul_left (Commute.all _ _) (
-            subst IsNilpotent (sub-add_cancel _ _) (
-              Commute.IsNilpotent-add (Commute.all _ _)
-                (IsNilpotent-aeval-sub_of_IsNilpotent-sub P ih) h))))
+-- The ω-limit of a set `s` under `ϕ` with respect to a filter `f` is
+-- `⋂∈ f λ u. closure (Set.image2 ϕ u s)`.
+unfoldable pub omega_limit {ℓ κ μ} :
+    {τ : Type ℓ} {α : Type κ} {β : Type μ} ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β)
+    (s : Set α)
+    → Set β
+omega_limit {τ} f ϕ s = ⋂∈ f λ (u : Set τ). closure (Set.image2 ϕ u s)
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} where
-    pub IsFixedPt-newton_map_of_aeval-eq-zero : (h : aeval· x P ≡ 𝟘) → IsFixedPt (newton_map P) x
-    unfolding IsFixedPtᵖ
-    IsFixedPt-newton_map_of_aeval-eq-zero h =
-        in_eq (rw (newton_map_apply P, h, mul-zero {M₀ = S}, sub-zero {G = S}))
+mod _ {ℓ κ μ} {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+    ⦃tβ : TopologicalSpace β⦄ where
+  -- ### Elementary properties
 
-    pub IsFixedPt-newton_map_of_IsUnit_iff :
-        (h : IsUnit (aeval· x (derivative· P))) → IsFixedPt (newton_map P) x ↔ aeval· x P ≡ 𝟘
-    IsFixedPt-newton_map_of_IsUnit_iff h =
-        rw (IsFixedPt.eq_1, newton_map_apply, sub-eq_selfᵖ {G = S} {a = _},
-            Ring.inverse-mul-eq_iff_eq-mulᵖ _ _ _ h, mul-zero {M₀ = S} _)
-          (iff_by refl)
+  pub omega_limit_def : (f : Filter τ) (ϕ : τ → α → β) (s : Set α)
+      → omega_limit f ϕ s ≡ ⋂∈ f λ (u : Set τ). closure (Set.image2 ϕ u s)
+  unfolding omega_limit
+  omega_limit_def f ϕ s = refl
 
-  -- This is really an auxiliary result, en route to
-  -- `Polynomial.ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero`.
-  pub aeval-pow-two-pow-dvd-aeval-iterate-newton_map {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} (h : IsNilpotent (aeval· x P))
-      (h' : IsUnit (aeval· x (derivative· P))) (n : ℕ)
-      → aeval· x P ^ ℕ# 2 ^ n ∣ aeval· ((newton_map P ^⟨ n ⟩) x) P
-  unfolding Nat.iterate Nat.pow
-  aeval-pow-two-pow-dvd-aeval-iterate-newton_map {P} {x} h h' zero =
-      subst (λ z. z ∣ aeval· x P) (sym (pow-one (aeval· x P))) (dvd_refl _)
-  aeval-pow-two-pow-dvd-aeval-iterate-newton_map {R} {S} {P} {x} h h' (suc n) =
-      let ih = aeval-pow-two-pow-dvd-aeval-iterate-newton_map h h' n in
-      let y = (newton_map P ^⟨ n ⟩) x in
-      let a0 = aeval· x P in
-      let A = aeval· y P in
-      let D = aeval· y (derivative· P) in
-      let I = Ring.inverse D in
-      let c = - I * A in
-      let b = binom_expansion (map (algebra_map R S) P) y c in
-      let hd : aeval· (y + c) P ≡ A + D * c + b.0 * c ^ₙ 2 =
-        sym (eval-map-algebra_map P (y + c))
-        ∙ out_eq b.1
-        ∙ ap₂ (λ u v. u + v * c + b.0 * c ^ₙ 2) (eval-map-algebra_map P y)
-            (ap (eval y) (derivative-map P (algebra_map R S))
-              ∙ eval-map-algebra_map (derivative· P) y) in
-      let hu : IsUnit D =
-        IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub h'
-          (IsNilpotent-iterate-newton_map-sub_of_IsNilpotent h n) in
-      let h0 : A + D * c ≡ 𝟘 =
-        ap (A +◌) (
-          sym (mul_assoc D (- I) A)
-          ∙ ap (◌* A) (mul-neg D I ∙ ap -◌ (Ring.mul-inverse_cancel D hu))
-          ∙ neg-mul _ A
-          ∙ ap -◌ (one-mul A))
-        ∙ add-neg_cancel A in
-      let e1 : (newton_map P ^⟨ suc n ⟩) x ≡ y + c =
-        fun_ext⁻ (Function.iterate-succ' (newton_map P) n) x
-        ∙ newton_map_apply P
-        ∙ sub-eq-add-neg y (I * A)
-        ∙ ap (y +◌) (neg-mul-eq-neg-mul I A) in
-      let E : aeval· ((newton_map P ^⟨ suc n ⟩) x) P ≡ A + D * c + b.0 * c ^ₙ 2 =
-        ap (λ z. aeval· z P) e1 ∙ hd in
-      let X : a0 ^ₙ (2 ^ₙ n * 2) ∣ c ^ₙ 2 =
-        let X0 : (a0 ^ₙ (2 ^ₙ n)) ^ₙ 2 ∣ I ^ₙ 2 * A ^ₙ 2 =
-          dvd-mul_of_dvd_right (pow-dvd-pow_of_dvd ih 2) _ in
-        let eq1 : c ^ₙ 2 ≡ I ^ₙ 2 * A ^ₙ 2 =
-          ap (◌^ₙ 2) (neg-mul I A) ∙ Even.neg-pow Even.two (I * A) ∙ mul-pow I A 2 in
-        subst (λ z. z ∣ c ^ₙ 2) (sym (pow-mul a0 (2 ^ₙ n) 2))
-          (subst (λ z. (a0 ^ₙ (2 ^ₙ n)) ^ₙ 2 ∣ z) (sym eq1) X0) in
-      let u' : a0 ^ₙ (2 ^ₙ n * 2) ∣ A + D * c + b.0 * c ^ₙ 2 =
-        dvd-add (subst (λ z. a0 ^ₙ (2 ^ₙ n * 2) ∣ z) (sym h0) (dvd-zero _))
-          (dvd-mul_of_dvd_right X b.0) in
-      subst (λ z. a0 ^ₙ (2 ^ₙ n * 2) ∣ z) (sym E) u'
+  pub omega_limit-subset_of_Tendsto :
+      (ϕ : τ → α → β) (s : Set α) {m : τ → τ} {f₁ f₂ : Filter τ} (hf : Tendsto m f₁ f₂)
+      → omega_limit f₁ (λ t x. ϕ (m t) x) s ⊆ omega_limit f₂ ϕ s
+  unfolding omega_limit
+  omega_limit-subset_of_Tendsto ϕ s {m} hf = Set.i_inter₂_mono' λ u' hu. ∣ (m ⁻¹' u',
+      ∣ (Tendsto.def.0 hf u' hu,
+        rw (← Set.image2-image_left ϕ m)
+          (closure_mono (Set.image2-subset (Set.image-preimage-subset m u') Set.Subset.rfl))) ∣₁) ∣₁
 
-  -- If `x` is almost a root of `P` in the sense that P(x) is nilpotent (and P'(x) is a
-  -- unit) then we may write `x` as a sum `x ≡ n + r` where `n` is nilpotent and `r` is a root of
-  -- `P`. Moreover, `n` and `r` are unique.
+  pub omega_limit_mono_left : (ϕ : τ → α → β) (s : Set α) {f₁ f₂ : Filter τ} (hf : f₁ ≤ f₂)
+      → omega_limit f₁ ϕ s ⊆ omega_limit f₂ ϕ s
+  omega_limit_mono_left ϕ s hf = omega_limit-subset_of_Tendsto ϕ s (Tendsto.id'.1 hf)
+
+  pub omega_limit_mono_right : (f : Filter τ) (ϕ : τ → α → β) {s₁ s₂ : Set α} (hs : s₁ ⊆ s₂)
+      → omega_limit f ϕ s₁ ⊆ omega_limit f ϕ s₂
+  unfolding omega_limit
+  omega_limit_mono_right f ϕ hs =
+      Set.i_inter₂_mono λ _ _. closure_mono (Set.image2-subset Set.Subset.rfl hs)
+
+pub mod IsClosed where
+  mod _ {ℓ κ μ} {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ where
+    pub omega_limit :
+        (f : Filter τ) (ϕ : τ → α → β) (s : Set α) → IsClosed (Up.OmegaLimit.omega_limit f ϕ s)
+    unfolding Up.OmegaLimit.omega_limit
+    omega_limit f ϕ s = IsClosed.i_inter λ _. IsClosed.i_inter λ _. IsClosed.closure
+
+pub mod MapsTo where
+  pub omega_limit' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {τ : Type ℓ₁} ⦃cτ : Coded τ⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ (s : Set α) {α' : Type ℓ₄} ⦃cα' : Coded α'⦄ {β' : Type ℓ₅}
+      ⦃cβ' : Coded β'⦄ ⦃tβ' : TopologicalSpace β'⦄ {f : Filter τ} {ϕ : τ → α → β} {ϕ' : τ → α' → β'}
+      {ga : α → α'} {s' : Set α'} (hs : MapsTo ga s s') {gb : β → β'}
+      (hg : ∀ᶠ f λ t. EqOnᵖ (gb ∘ ϕ t) (ϕ' t ∘ ga) s) (hgc : Continuous gb)
+      → MapsTo gb (Up.OmegaLimit.omega_limit f ϕ s) (Up.OmegaLimit.omega_limit f ϕ' s')
+  unfolding Eventuallyᵖ MapsToᵖ Set.inter Up.OmegaLimit.omega_limit
+  omega_limit' s {ϕ} {ϕ'} {ga} {s'} hs {gb} hg hgc =
+      simp (Set.mem-i_inter, decode)
+        λ _ hy u hu.
+          map-mem-closure hgc
+            (hy (u ∩ set_of λ x. EqOnᵖ (gb ∘ ϕ x) (ϕ' x ∘ ga) s) (Filter.inter-mem hu hg))
+            (enc (
+              (Set.forall_mem-image2 {p = λ x. gb x ∈ Set.image2 ϕ' u s'} {f = ϕ}
+                  {s = u ∩ set_of λ x. EqOnᵖ (gb ∘ ϕ x) (ϕ' x ∘ ga) s} {t = s}).1
+                λ t ht x hx.
+                  unfold Set ◌∈ᵖ◌ in
+                  rw (EqOn.unfold (◌⬝₁ ht) x hx)
+                    (Set.mem-image2_of_mem (◌⬝₀ ht) (MapsTo.unfold {t = s'} hs x hx))))
+
+  pub omega_limit {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {τ : Type ℓ₁} ⦃cτ : Coded τ⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ (s : Set α) {α' : Type ℓ₄} ⦃cα' : Coded α'⦄ {β' : Type ℓ₅}
+      ⦃cβ' : Coded β'⦄ ⦃tβ' : TopologicalSpace β'⦄ {f : Filter τ} {ϕ : τ → α → β} {ϕ' : τ → α' → β'}
+      {ga : α → α'} {s' : Set α'} (hs : MapsTo ga s s') {gb : β → β'}
+      (hg : (t : τ) (x : α) → gb (ϕ t x) ≡ ϕ' t (ga x)) (hgc : Continuous gb)
+      → MapsTo gb (Up.OmegaLimit.omega_limit f ϕ s) (Up.OmegaLimit.omega_limit f ϕ' s')
+  omega_limit s hs hg hgc =
+      MapsTo.omega_limit' s hs (Eventually.of_forall λ t. EqOn.fold λ x _. hg t x) hgc
+
+mod _ {ℓ κ μ} {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
+    ⦃cβ : Coded β⦄ where
+  pub omega_limit-image-eq {ν} :
+      ⦃tβ : TopologicalSpace β⦄ (s : Set α) {α' : Type ν} ⦃cα' : Coded α'⦄ (ϕ : τ → α' → β)
+      (f : Filter τ) (g : α → α')
+      → omega_limit f ϕ (g '' s) ≡ omega_limit f (λ t x. ϕ t (g x)) s
+  unfolding omega_limit
+  omega_limit-image-eq s ϕ f g = simp (Set.image2-image_right ϕ g) refl
+
+  pub omega_limit-preimage-subset {ν} :
+      ⦃tβ : TopologicalSpace β⦄ {α' : Type ν} ⦃cα' : Coded α'⦄ (ϕ : τ → α' → β) (s : Set α')
+      (f : Filter τ) (g : α → α')
+      → omega_limit f (λ t x. ϕ t (g x)) (g ⁻¹' s) ⊆ omega_limit f ϕ s
+  unfolding MapsToᵖ Set.Subsetᵖ ◌≤ᵖ◌
+  omega_limit-preimage-subset ϕ s f g =
+      MapsTo.omega_limit _ {ϕ' = ϕ} (MapsTo.preimage g s) (λ t x. refl) Continuous.id
+
+  -- ### Equivalent definitions of the omega limit
   --
-  -- This can be used to prove the Jordan-Chevalley decomposition of linear endomorphisms.
-  pub ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} (h : IsNilpotent (aeval· x P))
-      (h' : IsUnit (aeval· x (derivative· P)))
-      → ∃! λ (r : S). IsNilpotentᵖ (x - r) ∧ᵖ aeval· r P ≡ᵖ 𝟘
-  ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero {R} {S} {P} {x} h h' =
-      ExistsUnique.of_exists_of_unique
-        (obtain (IsNilpotent.unfold h) λ n hn.
-          let r = (newton_map P ^⟨ n ⟩) x in
-          ∣ (r,
-            in_and
-              (subst IsNilpotent (neg-sub r x)
-                (IsNilpotent.neg_iff.1 (IsNilpotent-iterate-newton_map-sub_of_IsNilpotent h n)))
-              (in_eq (zero-dvd_iff.0 (
-                  subst (λ y. y ∣ aeval· r P) (pow-eq-zero_of_le (le_of_lt Nat.lt-two-pow_self) hn)
-                    (aeval-pow-two-pow-dvd-aeval-iterate-newton_map h h' n))))) ∣₁)
-        λ r₁ r₂ p₁ p₂.
-          let n₁ : IsNilpotent (r₁ - x) =
-            subst IsNilpotent (neg-sub x r₁) (IsNilpotent.neg_iff.1 (p₁ ⬝₀)) in
-          let n₂ : IsNilpotent (r₂ - x) =
-            subst IsNilpotent (neg-sub x r₂) (IsNilpotent.neg_iff.1 (p₂ ⬝₀)) in
-          let D = aeval· r₁ (derivative· P) in
-          let d = r₂ - r₁ in
-          let mP = map (algebra_map R S) P in
-          let b = binom_expansion mP r₁ d in
-          let k = b.0 in
-          let hU : IsUnit (D + k * d) =
-            IsNilpotent.IsUnit-add_left_of_Commute
-              (Commute.IsNilpotent-mul_left (Commute.all _ _) (
-                subst IsNilpotent (sub-sub-sub_cancel_right r₂ r₁ x)
-                  (Commute.IsNilpotent-sub (Commute.all _ _) n₂ n₁)))
-              (IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub h' n₁) (Commute.all _ _) in
-          let e1 : eval (r₁ + d) mP ≡ 𝟘 =
-            ap (λ z. eval z mP) (add-sub_cancel r₁ r₂)
-            ∙ eval-map-algebra_map P r₂
-            ∙ out_eq (p₂ ⬝₁) in
-          let e2 : eval r₁ mP ≡ 𝟘 = eval-map-algebra_map P r₁ ∙ out_eq (p₁ ⬝₁) in
-          let e3 : eval r₁ (derivative· mP) ≡ D =
-            ap (eval r₁) (derivative-map P (algebra_map R S))
-            ∙ eval-map-algebra_map (derivative· P) r₁ in
-          let c : 𝟘 ≡ (D + k * d) * d =
-            sym e1
-            ∙ out_eq b.1
-            ∙ ap₂ (λ u v. u + v * d + k * d ^ₙ 2) e2 e3
-            ∙ ap (λ w. w + k * d ^ₙ 2) (zero-add (D * d))
-            ∙ ap (λ w. D * d + k * w) (pow-two d)
-            ∙ ap (λ w. D * d + w) (sym (mul_assoc k d d))
-            ∙ sym (add-mul D (k * d) d) in
-          sym (sub-eq-zero.0 ((IsUnit.mul_right_eq-zero hU).0 (sym c)))
+  -- The next few lemmas are various versions of the property
+  -- characterizing ω-limits:
+
+  -- An element `y` is in the ω-limit set of `s` w.r.t. `f` if the preimages of an arbitrary
+  -- neighborhood of `y` frequently (w.r.t. `f`) intersect `s`.
+  pub mem-omega_limit_iff_Frequently :
+      ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) (y : β)
+      → y ∈ omega_limit f ϕ s ↔ ((n : Set β) → n ∈ 𝓝 y → ∃ᶠ f λ t. Set.Nonemptyᵖ (s ∩ ϕ t ⁻¹' n))
+  unfolding Set Set.image2 Set.inter omega_limit ◌∈ᵖ◌
+  mem-omega_limit_iff_Frequently f ϕ s y = simp Frequently.iff (
+      simp Set.mem-i_inter (
+        simp mem-closure_iff_nhds
+          (λ h n hn U hu. obtain (Set.Nonempty.unfold (h U hu n hn)) λ w' q.
+              let (l, r) = out_and q in
+              obtain (out_ex r) λ t q.
+                let (ht, r) = out_and q in
+                obtain (out_ex r) λ b q.
+                  let (hb, e) = out_and q in
+                  ∣ (t, (dec ht,
+                    Set.Nonempty.fold (∣ (b, dec (in_and hb (rw (← out_eq e) at l))) ∣₁))) ∣₁,
+            λ h i hu t hn. obtain (h t hn i (dec hu)) λ w' (ht, r).
+              obtain (Set.Nonempty.unfold r) λ b q.
+                let (hb, hn) = out_and q in
+                Set.Nonempty.fold (
+                  ∣ (ϕ w' b,
+                    dec (in_and hn (in_ex w' (in_and ht (in_ex b (in_and hb in_refl)))))) ∣₁))))
+
+  -- An element `y` is in the ω-limit set of `s` w.r.t. `f` if the forward images of `s`
+  -- frequently (w.r.t. `f`) intersect arbitrary neighborhoods of `y`.
+  pub mem-omega_limit_iff_Frequently₂ :
+      ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) (y : β)
+      → y ∈ omega_limit f ϕ s ↔ ((n : Set β) → n ∈ 𝓝 y → ∃ᶠ f λ t. Set.Nonemptyᵖ (ϕ t '' s ∩ n))
+  mem-omega_limit_iff_Frequently₂ f ϕ s y =
+      simp mem-omega_limit_iff_Frequently (simp Set.image-inter-Nonempty_iffᵖ Iff.rfl)
+
+  -- An element `y` is in the ω-limit of `x` w.r.t. `f` if the forward images of `x` frequently
+  -- (w.r.t. `f`) fall within an arbitrary neighborhood of `y`.
+  pub mem-omega_limit-singleton_iff_MapClusterPt :
+      ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (x : α) (y : β)
+      → y ∈ omega_limit f ϕ ｛ x ｝ˢ ↔ MapClusterPt y f λ t. ϕ t x
+  mem-omega_limit-singleton_iff_MapClusterPt f ϕ x y = simp mem-omega_limit_iff_Frequently (
+      simp MapClusterPt.iff_Frequently
+        (simp Set.singleton-inter-Nonemptyᵖ (simp Set.mem-preimageᵖ Iff.rfl)))
+
+  -- ### Set operations and omega limits
+
+  pub omega_limit-inter : ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s₁ s₂ : Set α)
+      → omega_limit f ϕ (s₁ ∩ s₂) ⊆ omega_limit f ϕ s₁ ∩ omega_limit f ϕ s₂
+  omega_limit-inter f ϕ s₁ s₂ =
+      Set.subset-inter (omega_limit_mono_right f ϕ Set.inter-subset_left)
+        (omega_limit_mono_right f ϕ Set.inter-subset_right)
+
+  pub omega_limit-i_inter {ν} :
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β)
+      (p : ι → Set α)
+      → omega_limit f ϕ (⋂ p) ⊆ ⋂ λ (i : ι). omega_limit f ϕ (p i)
+  omega_limit-i_inter f ϕ p =
+      Set.subset-i_inter λ i. omega_limit_mono_right f ϕ (Set.i_inter-subset p i)
+
+  pub omega_limit-union : ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s₁ s₂ : Set α)
+      → omega_limit f ϕ (s₁ ∪ s₂) ≡ omega_limit f ϕ s₁ ∪ omega_limit f ϕ s₂
+  unfolding ◌≤ᵖ◌
+  omega_limit-union f ϕ s₁ s₂ = Set.ext λ y.
+      (λ hy. (Set.mem-union y _ _).1 (
+          by_em (y ∈ omega_limit f ϕ s₁) or_inl λ n1. by_em (y ∈ omega_limit f ϕ s₂) or_inr λ n2.
+            absurd (n1 (
+              (mem-omega_limit_iff_Frequently f ϕ s₁ y).1 λ n₁ hn₁. suppose_not λ f₁. n2 (
+                (mem-omega_limit_iff_Frequently f ϕ s₂ y).1 λ n₂ hn₂. suppose_not (
+                  or_elim
+                    (Frequently.or_distrib.0 (
+                      fm (g n₁ n₂) (
+                        (mem-omega_limit_iff_Frequently f ϕ (s₁ ∪ s₂) y).0 hy (n₁ ∩ n₂)
+                          (Filter.inter-mem hn₁ hn₂))))
+                    f₁))))),
+        λ h.
+          or_elim ((Set.mem-union y _ _).0 h)
+            (Set.Subset.unfold (omega_limit_mono_right f ϕ Set.subset-union_left) y)
+            (Set.Subset.unfold (omega_limit_mono_right f ϕ Set.subset-union_right) y))
+    where
+      fm : {p q : τ → Ω} → ((t : τ) → El (p t) → El (q t)) → ∃ᶠ f p → ∃ᶠ f q
+      fm g h =
+          Frequently.fold
+            λ E. Frequently.unfold h (Eventually.mono E λ t nq. in_not λ pt. out_not nq (g t pt))
+
+      g : (n₁ n₂ : Set β) (t : τ)
+          → Set.Nonempty ((s₁ ∪ s₂) ∩ ϕ t ⁻¹' (n₁ ∩ n₂))
+          → El (Set.Nonemptyᵖ (s₁ ∩ ϕ t ⁻¹' n₁) ∨ᵖ Set.Nonemptyᵖ (s₂ ∩ ϕ t ⁻¹' n₂))
+      g n₁ n₂ t h = enc (
+          Or.imp
+            (Set.Nonempty.mono
+              (Set.inter-subset-inter Set.Subset.rfl (Set.preimage_mono Set.inter-subset_left)))
+            (Set.Nonempty.mono
+              (Set.inter-subset-inter Set.Subset.rfl (Set.preimage_mono Set.inter-subset_right)))
+            (Set.union-Nonempty.0 (rw Set.union-inter_distrib_right at h)))
+
+  pub omega_limit-i_union {ν} :
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β)
+      (p : ι → Set α)
+      → ⋃ (λ (i : ι). omega_limit f ϕ (p i)) ⊆ omega_limit f ϕ (⋃ p)
+  omega_limit-i_union f ϕ p =
+      Set.i_union-subset_iff.1 λ i. omega_limit_mono_right f ϕ (Set.subset-i_union p i)
+
+  mod _ ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) where
+    -- Different expressions for omega limits. In particular, one may restrict the intersection to
+    -- sets in `f` which are subsets of some set `v` also in `f`.
+
+    pub omega_limit-eq-i_inter :
+        omega_limit f ϕ s ≡ ⋂ λ (u : ↥ f.sets). closure (Set.image2 ϕ u.0 s)
+    unfolding omega_limit ◌∈ᵖ◌
+    omega_limit-eq-i_inter = Set.bi_inter-eq-i_inter f.sets λ u _. closure (Set.image2 ϕ u s)
+
+    pub omega_limit-eq-bi_inter-inter : {v : Set τ} (hv : v ∈ f)
+        → omega_limit f ϕ s ≡ ⋂∈ f λ (u : Set τ). closure (Set.image2 ϕ (u ∩ v) s)
+    unfolding omega_limit
+    omega_limit-eq-bi_inter-inter {v} hv =
+        Set.Subset.antisymm
+          (Set.i_inter₂_mono' λ u hu. ∣ (u ∩ v, ∣ (Filter.inter-mem hu hv, Set.Subset.rfl) ∣₁) ∣₁)
+          (Set.i_inter₂_mono
+            λ u hu. closure_mono (Set.image2-subset Set.inter-subset_left Set.Subset.rfl))
+
+    pub omega_limit-eq-i_inter-inter : {v : Set τ} (hv : v ∈ f)
+        → omega_limit f ϕ s ≡ ⋂ λ (u : ↥ f.sets). closure (Set.image2 ϕ (u.0 ∩ v) s)
+    unfolding ◌∈ᵖ◌
+    omega_limit-eq-i_inter-inter {v} hv =
+        rw (omega_limit-eq-bi_inter-inter hv)
+          (Set.bi_inter-eq-i_inter f.sets λ u _. closure (Set.image2 ϕ (u ∩ v) s))
+
+    pub omega_limit-subset-closure-image2 :
+        {u : Set τ} (hu : u ∈ f) → omega_limit f ϕ s ⊆ closure (Set.image2 ϕ u s)
+    unfolding ◌∈ᵖ◌
+    omega_limit-subset-closure-image2 {u} hu =
+        rw omega_limit-eq-i_inter (Set.i_inter-subset_of_subset (u, hu) Set.Subset.rfl)
+
+pub mod Inhabited where
+  abbrev pub via_filter_sets {ℓ} :
+      {α : Type ℓ} {a : Filter α} (x : Inhabited (Subtype λ (s : Set α). s ∈ᵖ a))
+      → Inhabited (↥ a.sets)
+  via_filter_sets x = record { default = ((default ⦃i = x⦄).0, unfold ◌∈ᵖ◌ in (default ⦃i = x⦄).1) }
+
+pub mod Set where
+  pub mod Elem where
+    abbrev pub inhabited {ℓ} : {τ : Type ℓ} (f : Filter τ) → Inhabited (↥ f.sets)
+    inhabited f = Inhabited.via_filter_sets (Filter.inhabited_mem {f = f})
+
+-- ### ω-limits and compactness
+
+-- A set is eventually carried into any open neighborhood of its ω-limit: if `c` is a compact set
+-- such that `closure (Set.image2 ϕ v s) ⊆ c` for some `v ∈ f` and `n` is an open neighborhood of
+-- `omega_limit f ϕ s`, then for some `u ∈ f` we have `closure (Set.image2 ϕ u s) ⊆ n`.
+pub eventually_closure-subset_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset' {ℓ κ μ} :
+    {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+    ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) {c : Set β}
+    (hc₁ : IsCompact c) (hc₂ : ∃ λ (v : Set τ). v ∈ f × closure (Set.image2 ϕ v s) ⊆ c) {n : Set β}
+    (hn₁ : IsOpen n) (hn₂ : omega_limit f ϕ s ⊆ n)
+    → ∃ λ (u : Set τ). u ∈ f × closure (Set.image2 ϕ u s) ⊆ n
+unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+eventually_closure-subset_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset' f ϕ s hc₁ hc₂ {n}
+      hn₁ hn₂ =
+    obtain hc₂ λ v (hv₁, hv₂).
+      let k = closure (Set.image2 ϕ v s) in
+      let ne : Nonempty (↥ f.sets) = Nonempty.intro (Set.univ, f.univ_sets') in
+      obtain
+        (IsCompact.elim_Finite_subcover_image
+          (IsCompact.diff (IsCompact.of_IsClosed-subset hc₁ IsClosed.closure hv₂) hn₁)
+          (λ _ _. IsOpen.compl_iff.1 IsClosed.closure)
+          (rw (Set.bi_union-eq-i_union f.sets λ u _. (closure (Set.image2 ϕ (u ∩ v) s)) ᶜ) (
+            Set.sdiff-subset_comm.1 (
+              rw (Set.sdiff-i_union ⦃neι = ne⦄ k λ u. (closure (Set.image2 ϕ (u.0 ∩ v) s)) ᶜ) (
+                simp Set.sdiff-compl (
+                  rw (← Set.inter-i_inter ⦃neι = ne⦄ k λ u. closure (Set.image2 ϕ (u.0 ∩ v) s)) (
+                    Set.Subset.trans Set.inter-subset_right
+                      (rw (omega_limit-eq-i_inter-inter f ϕ s hv₁) at hn₂))))))))
+        λ g (hg₁, (hg₂, hg₃)).
+          let w = (⋂∈ g λ u. u) ∩ v in
+          ∣ (w,
+            ((Filter.inter-mem_iff {f = f}).1
+              ((Filter.bi_inter-mem {f = f} hg₂).1 (Set.Subset.unfold hg₁), hv₁),
+            Set.compl-subset-compl.0 (
+              Set.Subset.trans
+                (rw (Set.union_comm (k ∖ n) (k ᶜ)) (
+                  (Set.inter-subset (n ᶜ) k (k ∖ n)).0
+                    (rw (Set.sdiff-eq k n, Set.inter_comm (n ᶜ) k) Set.Subset.rfl)))
+                (Set.union-subset
+                  (Set.Subset.trans hg₃ (
+                    Set.i_union-subset_iff.1 λ u. Set.i_union-subset_iff.1 λ hu.
+                      Set.compl-subset-compl.1 (closure_mono (
+                        Set.image2-subset
+                          (Set.inter-subset-inter
+                            (Set.i_inter-subset_of_subset u
+                              (Set.i_inter-subset_of_subset hu Set.Subset.rfl))
+                            Set.Subset.rfl)
+                          Set.Subset.rfl))))
+                  (Set.compl-subset-compl.1 (closure_mono
+                      (Set.image2-subset Set.inter-subset_right Set.Subset.rfl))))))) ∣₁
+
+pub mod Eventually where
+  mod _ {ℓ κ μ} {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) ⦃t2β : T2Space β⦄
+      {c : Set β} (hc₁ : IsCompact c) (hc₂ : ∀ᶠ f λ t. MapsToᵖ (ϕ t) s c) {n : Set β}
+      (hn₁ : IsOpen n) (hn₂ : omega_limit f ϕ s ⊆ n) where
+    -- A set is eventually carried into any open neighborhood of its ω-limit: if `c` is a compact
+    -- set such that `closure (Set.image2 ϕ v s) ⊆ c` for some `v ∈ f` and `n` is an open
+    -- neighborhood of `omega_limit f ϕ s`, then for some `u ∈ f` we have
+    -- `closure (Set.image2 ϕ u s) ⊆ n`.
+    pub closure-subset_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset :
+        ∃ λ (u : Set τ). u ∈ f × closure (Set.image2 ϕ u s) ⊆ n
+    unfolding Eventuallyᵖ MapsToᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    closure-subset_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset =
+        eventually_closure-subset_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset' f ϕ s hc₁
+          (∣ (set_of λ t. MapsToᵖ (ϕ t) s c, (dec hc₂,
+            closure_minimal (Set.image2-subset_iff.1 λ x hx. MapsTo.unfold {t = c} (dec hx))
+              (IsCompact.is_closed hc₁))) ∣₁)
+          hn₁ hn₂
+
+    pub MapsTo_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset : ∀ᶠ f λ t. MapsToᵖ (ϕ t) s n
+    unfolding Eventuallyᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    MapsTo_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset =
+        obtain closure-subset_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset λ u' h.
+          Filter.mem_of_superset {f = f} h.0 (
+            dec (
+              Set.Subset.fold λ t ht. enc (
+                MapsTo.fold {f = ϕ t} {t = n} λ x hx.
+                  Set.Subset.unfold h.1 _
+                    (Set.Subset.unfold subset-closure _ (Set.mem-image2_of_mem ht hx)))))
+
+pub eventually_closure-subset_of_IsOpen_of_omega_limit-subset {ℓ κ μ} :
+    {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+    ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) ⦃cptβ : CompactSpace β⦄
+    {v : Set β} (hv₁ : IsOpen v) (hv₂ : omega_limit f ϕ s ⊆ v)
+    → ∃ λ (u : Set τ). u ∈ f × closure (Set.image2 ϕ u s) ⊆ v
+eventually_closure-subset_of_IsOpen_of_omega_limit-subset f ϕ s hv₁ hv₂ =
+    eventually_closure-subset_of_IsCompact_absorbing_of_IsOpen_of_omega_limit-subset' f ϕ s
+      IsCompact.univ (∣ (Set.univ, (Filter.univ-mem, Set.subset-univ _)) ∣₁) hv₁ hv₂
+
+pub mod Eventually where
+  pub MapsTo_of_IsOpen_of_omega_limit-subset {ℓ κ μ} :
+      {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) ⦃cptβ : CompactSpace β⦄
+      {v : Set β} (hv₁ : IsOpen v) (hv₂ : omega_limit f ϕ s ⊆ v)
+      → ∀ᶠ f λ t. MapsToᵖ (ϕ t) s v
+  unfolding Eventuallyᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  MapsTo_of_IsOpen_of_omega_limit-subset f ϕ s {v} hv₁ hv₂ =
+      obtain (eventually_closure-subset_of_IsOpen_of_omega_limit-subset f ϕ s hv₁ hv₂) λ u h.
+        Filter.mem_of_superset {f = f} h.0 (
+          dec (
+            Set.Subset.fold λ t ht. enc (
+              MapsTo.fold {f = ϕ t} {t = v} λ x hx.
+                Set.Subset.unfold h.1 _
+                  (Set.Subset.unfold subset-closure _ (Set.mem-image2_of_mem ht hx)))))
+
+pub mod Nonempty where
+  -- The ω-limit of a nonempty set w.r.t. a nontrivial filter is nonempty.
+  pub omega_limit_of_IsCompact_absorbing {ℓ κ μ} :
+      {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) ⦃nef : NeBot f⦄
+      {c : Set β} (hc₁ : IsCompact c)
+      (hc₂ : ∃ λ (v : Set τ). v ∈ f × closure (Set.image2 ϕ v s) ⊆ c) (hs : Set.Nonempty s)
+      → Set.Nonempty (Up.OmegaLimit.omega_limit f ϕ s)
+  unfolding Directedᵖ ◌∈ᵖ◌
+  omega_limit_of_IsCompact_absorbing f ϕ s hc₁ hc₂ hs = obtain hc₂ λ v (hv₁, hv₂).
+      rw (omega_limit-eq-i_inter-inter f ϕ s hv₁) (
+        IsCompact.Nonempty-i_inter_of_Directed-Nonempty-IsCompact-IsClosed
+          ⦃hι = nonempty_of_inhabited ⦃inhα = Set.Elem.inhabited f⦄⦄
+          (λ u. closure (Set.image2 ϕ (u.0 ∩ v) s))
+          (in_all₂ λ x y.
+            in_ex (x.0 ∩ y.0, f.inter_sets' x.0 y.0 (dec x.1) (dec y.1))
+              (in_and
+                (closure_mono (
+                  Set.image2-subset (Set.inter-subset-inter_left v Set.inter-subset_left)
+                    (le_refl s)))
+                (closure_mono (
+                  Set.image2-subset (Set.inter-subset-inter_left v Set.inter-subset_right)
+                    (le_refl s)))))
+          (λ u. Set.Nonempty.mono subset-closure (
+            Set.Nonempty.image2
+              (Filter.Nonempty-of_mem {f = f} (Filter.inter-mem {f = f} (dec u.1) hv₁)) hs))
+          (λ i. IsCompact.of_IsClosed-subset hc₁ IsClosed.closure (
+            Set.Subset.trans (closure_mono (Set.image2-subset Set.inter-subset_right (le_refl s)))
+              hv₂))
+          λ _. IsClosed.closure)
+
+  pub omega_limit {ℓ κ μ} :
+      {τ : Type ℓ} ⦃cτ : Coded τ⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃tβ : TopologicalSpace β⦄ (f : Filter τ) (ϕ : τ → α → β) (s : Set α) ⦃cptβ : CompactSpace β⦄
+      ⦃nef : NeBot f⦄ (hs : Set.Nonempty s)
+      → Set.Nonempty (Up.OmegaLimit.omega_limit f ϕ s)
+  omega_limit f ϕ s hs =
+      Nonempty.omega_limit_of_IsCompact_absorbing f ϕ s IsCompact.univ
+        (∣ (Set.univ, (Filter.univ-mem, Set.subset-univ _)) ∣₁) hs
+
+pub mod Flow where
+  mod _ {ℓ} {τ : Type ℓ} ⦃cτ : Coded τ⦄ ⦃tτ : TopologicalSpace τ⦄ where
+    mod _ {κ} ⦃mτ : AddMonoid τ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
+        (f : Filter τ) (ϕ : Flow τ α) (s : Set α) where
+      -- ### ω-limits of flows by a monoid
+
+      pub IsInvariant-omega_limit :
+          (hf : (t : τ) → Tendsto (t +◌) f f) → IsInvariant ϕ.to_fun (omega_limit f ϕ.to_fun s)
+      IsInvariant-omega_limit hf = IsInvariant.fold λ t.
+          MapsTo.mono_right
+            (MapsTo.omega_limit s (MapsTo.id s) (λ t' x. sym (map-add ϕ t t' x))
+              (Continuous.flow ϕ Continuous.const Continuous.id))
+            (omega_limit-subset_of_Tendsto ϕ.to_fun s (hf t))
+
+      pub omega_limit-image-subset : (t : τ) (ht : Tendsto (◌+ t) f f)
+          → omega_limit f ϕ.to_fun (ϕ.to_fun t '' s) ⊆ omega_limit f ϕ.to_fun s
+      omega_limit-image-subset t ht =
+          rw (Up.OmegaLimit.omega_limit-image-eq s ϕ.to_fun f (ϕ.to_fun t),
+              fun_ext λ a. fun_ext λ x. sym (map-add ϕ a t x))
+            (omega_limit-subset_of_Tendsto ϕ.to_fun s ht)
+
+    mod _ {κ} ⦃gτ : AddCommGroup τ⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
+        (f : Filter τ) (ϕ : Flow τ α) (s : Set α) where
+      -- ### ω-limits of flows by a group
+
+      -- the ω-limit of a forward image of `s` is the same as the ω-limit of `s`.
+      pub omega_limit-image-eq : (hf : (t : τ) → Tendsto (◌+ t) f f) (t : τ)
+          → omega_limit f ϕ.to_fun (ϕ.to_fun t '' s) ≡ omega_limit f ϕ.to_fun s
+      omega_limit-image-eq hf t = Set.Subset.antisymm (omega_limit-image-subset f ϕ s t (hf t)) (
+          rw (Set.image-image,
+              Set.image_congr λ a _.
+                sym (map-add ϕ (- t) t a)
+                ∙ ap (λ z. ϕ.to_fun z a) (neg-add_cancel t)
+                ∙ fun_ext⁻ (map-zero ϕ) a,
+              Set.image-id')
+            at (omega_limit-image-subset f ϕ (ϕ.to_fun t '' s) (- t) (hf _)))
+
+      pub omega_limit-omega_limit : (hf : (t : τ) → Tendsto (t +◌) f f)
+          → omega_limit f ϕ.to_fun (omega_limit f ϕ.to_fun s) ⊆ omega_limit f ϕ.to_fun s
+      unfolding Set Set.image Set.image2 Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+      omega_limit-omega_limit hf = dec (
+          Set.Subset.fold λ y h. (mem-omega_limit_iff_Frequently₂ f ϕ.to_fun s y).1 λ n hn.
+            Frequently.iff.1 λ u' hu. obtain (mem-nhds_iff.0 hn) λ o (ho₁, (ho₂, ho₃)).
+              obtain
+                (Frequently.iff.0
+                  ((mem-omega_limit_iff_Frequently₂ f ϕ.to_fun _ y).0 h o (IsOpen.mem-nhds ho₂ ho₃))
+                  u' hu)
+                λ t (_, ht).
+                  obtain
+                    (Set.Nonempty.unfold (
+                      Set.Nonempty.mono
+                        (Set.inter-subset-inter_left o
+                          (omega_limit-subset-closure-image2 f ϕ.to_fun s hu))
+                        (Set.Nonempty.mono
+                          (Set.inter-subset-inter_left o
+                            ((IsInvariant.iff_image _ _).0 (IsInvariant-omega_limit f ϕ s hf) t))
+                          ht)))
+                    λ b hb.
+                      let (b₁, b₂) = out_and hb in
+                      obtain
+                        (Set.Nonempty.unfold (
+                          (mem-closure_iff_nhds {x = b}).0 (dec b₁) o
+                            (IsOpen.mem-nhds ho₂ (dec b₂))))
+                        λ z hz.
+                          let (zo, zi) = out_and hz in
+                          obtain (out_ex zi) λ r q.
+                            let (hr, q) = out_and q in
+                            obtain (out_ex q) λ a q.
+                              let (ha, e) = out_and q in
+                              ∣ (r, (dec hr,
+                                Set.Nonempty.fold (
+                                  ∣ (z,
+                                    dec (
+                                      in_and (in_ex a (in_and ha e))
+                                        (Set.Subset.unfold ho₁ z (dec zo)))) ∣₁))) ∣₁)
+
+-- ── rulesets
+pub ruleset unmarked = (Set.Elem.inhabited)
+
+pub ruleset simps = (Flow.omega_limit-image-eq)

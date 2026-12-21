@@ -1,198 +1,144 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What MIR's type checker is told of an item. Traits are in `Traits.antt`.
+-- The function of an upcast. Its result has the same address, and a table that is made of parts of
+-- the old one.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
-from Rattle.body.specs.Erasure use term_index
-use Rattle.body.specs.Types
-from Rattle.lower.specs.Items use
-    HasTerms, LacksTerms, erased, generics, listing, typed, whole_table
-from Rattle.lower.specs.Known use Known, known_of, trait_in
-from Rattle.lower.specs.Lang use lang_of
-from Rattle.lower.specs.Terms use children, head, number
-from Rattle.lower.types use
-    context-Error as Error, headers-Header as code-Header, headers-Kind as Kind,
-    headers-Signature as Signature
-from Rattle.mir.specs.Items use generics_of
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.types.specs.Checks.Kinds use World
-from Rattle.types.specs.Closure.Mentions use parts_of
-from Rattle.types.specs.Items use find
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.limits.specs.TheConstants use MAX_BUILT_IN_PARTS
+from Rattle.lower.specs.BuiltIn use bundle_id
+from Rattle.lower.specs.Known use Known, bind, trait_in
+from Rattle.lower.specs.Terms use children, head
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Table use node_at
-from Rattle.types.specs.TheConstants use family-FAMILY_TYPE as FAMILY_TYPE
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Types.Items use Items
-from Rattle.types.types use
-    head-Head as Head, item-ItemKind as ItemKind, item-parameters-Parameter as Parameter,
-    item-signature-Implementation as Implementation, table-Ty as Ty
-from RattleGenerated.Prelude use ⊤
+from Rattle.types.types use head-Head as Head, lang-LangItem as LangItem, table-Ty as Ty
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Lists use flat_map
-use RattleTypeCheck.Headers as Check
-from native.Bool use ltb
-from native.List use drop, get_or, length
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.List use List, List as Vec, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, map as option_map, none as None, some as Some
+from RattleLemmas.Options use IsSomeAnd
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], foldl, map, ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, get_or, none as None, some as Some
 from std.Path use ◌≡◌
 
--- ## What the code's headers stand for
+-- What a `dyn` has at run time, as in `body/specs/Layouts`.
+pub record Layout : Type 0 where
+  pub bounds : List Ty  -- a bundle has `Self`, and then a table for each
+  pub lone : Option ℕ  -- the trait whose table it has in place of a bundle
 
-abbrev pub fixed_of : Vec ℕ × ℕ → Check.FixedPart
-fixed_of it = record { path = it.0; term = it.1 }
+mod _ (known : Known) (table : Table) where
+  abbrev pub is_drop : (trait : ℕ) → Bool
+  is_drop trait = elim (known.lang LangItem.Drop) [ Some id ↦ eqb id trait | None ↦ false ]
 
-abbrev pub kind_of : Kind → Check.Kind
-kind_of Kind.«Type» = Check.a_type
-kind_of Kind.Constant = Check.a_constant
-kind_of (Kind.Witness trait fixed) = Check.a_witness trait (map fixed_of fixed)
-kind_of Kind.AnyWitness = Check.any_witness
-kind_of (Kind.Family trait count fixed) = Check.a_family trait count (map fixed_of fixed)
+  abbrev pub table_trait : (bound : Ty) → Option ℕ
+  table_trait bound =
+      bind (trait_in table bound) λ trait. cond (known.is_marker trait) None (Some trait)
 
-abbrev pub signature_of : Signature → Check.Signature
-signature_of it = record {
-  scope = record { generics = generics_of it.function.generics; kinds = map kind_of it.kinds };
-  parameters = map ty_of it.function.parameters;
-  result = ty_of it.function.result;
-}
-
-pub data Typing : Type 0 where
-  of_type of_impl : List Check.Kind → Typing
-  of_function : Check.Signature → Typing
-  of_trait : Check.Trait → Typing
-
-abbrev pub typing_of : code-Header → Typing
-typing_of (code-Header.«Type» kinds) = of_type (map kind_of kinds)
-typing_of (code-Header.Impl kinds) = of_impl (map kind_of kinds)
-typing_of (code-Header.Function it) = of_function (signature_of it)
-typing_of (code-Header.Trait it methods) = of_trait (record {
-  generics = generics_of it.function.generics;
-  parts = map kind_of it.kinds;
-  methods = map signature_of methods;
-})
-
--- ## Kinds
-
-abbrev pub has_table : Known → Table → (bound : Ty) → Bool
-has_table known table bound = elim (trait_in table bound) [
-  | Some trait ↦ not (known.is_marker trait)
-  | None ↦ false
-]
-
-abbrev pub part_count : World → (trait : ℕ) → ℕ
-part_count world trait = elim (world trait) [ Some item ↦ length (parts_of item.kind) | None ↦ 0 ]
-
--- `Self` is part 0. A trait's other arguments follow the parts that it declares.
-abbrev pub part_for_argument : (declared index : ℕ) → ℕ
-part_for_argument _ zero = 0
-part_for_argument declared (suc index) = declared + index
-
-mod _ (table : Table) where
-  abbrev pub is_generic : (binding : Ty) → Bool
-  is_generic binding =
-      ltb 0 (length (node_at table binding).lifetimes) || ltb 1 (length (children table binding))
-
-  -- The parts that bindings go through, and the type at their end.
-  abbrev pub bound_within : (fuel : ℕ) → Ty → List ℕ × Ty
-  bound_within zero ty = ([], ty)
-  bound_within (suc fuel) ty = elim (head table ty) [
-    | Head.Binding part ↦ elim (children table ty) [
-      | value ∷ _ ↦
-          let inside = bound_within fuel value in
-          (part ∷ cond (is_generic ty) [ 1 + FAMILY_TYPE ] [] ++ inside.0, inside.1)
-      | [] ↦ ([], ty)
-    ]
-    | _ ↦ ([], ty)
+  abbrev pub place : List Ty → (bound : Ty) → List Ty
+  place done bound = elim (table_trait bound) [
+    | Some trait ↦ cond (is_drop trait) (bound ∷ done) (done ++ [ bound ])
+    | None ↦ done
   ]
 
-  unfoldable pub bound_to : Ty → List ℕ × Ty
-  bound_to ty = bound_within (suc ty.index) ty
+  abbrev pub table_bounds : (bounds : List Ty) → List Ty
+  table_bounds = foldl place []
 
-mod _ (world : World) (known : Known) (table : Table) (term : Ty → ℕ) where
-  abbrev pub fixed_by : (declared index : ℕ) (argument : Ty) → Check.FixedPart
-  fixed_by declared index argument =
-      let found = bound_to table argument in
-      record {
-        path = elim found.0 [ [] ↦ [ part_for_argument declared index ] | path ↦ path ];
-        term = term found.1;
-      }
+  abbrev pub lone_in : (bounds : List Ty) → Option ℕ
+  lone_in [ bound ] = bind (trait_in table bound) λ trait. cond (is_drop trait) None (Some trait)
+  lone_in _ = None
 
-  abbrev pub fixed_from : (declared index : ℕ) (arguments : List Ty) → List Check.FixedPart
-  fixed_from _ _ [] = []
-  fixed_from declared index (first ∷ rest) =
-      fixed_by declared index first ∷ fixed_from declared (index + 1) rest
-
-  abbrev pub witness_of : (trait : ℕ) (bound : Ty) → Check.Kind
-  witness_of trait bound =
-      Check.a_witness trait (fixed_from (part_count world trait) 0 (children table bound))
-
-  -- A marker's witness isn't passed.
-  abbrev pub kinds_for : Parameter → List Check.Kind
-  kinds_for (Parameter.«Type» _) = [ Check.a_type ]
-  kinds_for (Parameter.Const _) = [ Check.a_constant ]
-  kinds_for (Parameter.Witness bound) = elim (trait_in table bound) [
-    | Some trait ↦ cond (known.is_marker trait) [] [ witness_of trait bound ]
-    | None ↦ []
-  ]
-
--- ## Headers
-
-abbrev pub is_called : Implementation → Bool
-is_called Implementation.Required = false
-is_called (Implementation.Intrinsic _) = false
-is_called (Implementation.SystemCall _) = false
-is_called _ = true
-
-mod _ (items : Items) (local : List Header) (item : Header) where
-  abbrev known : Known
-  known = known_of items local
-
-  abbrev uses : List Ty
-  uses = whole_table known item
-
-  mod _ (spare : List Types.Term) where
-    abbrev pub term_of_entry : Ty → ℕ
-    term_of_entry ty =
-        term_index (lang_of known item.table) (typed known item uses spare)
-          (number known item.generics item.table (listing known item uses spare) ty)
-
-    abbrev pub kinds : List Check.Kind
-    kinds =
-        flat_map (kinds_for (find items) known item.table term_of_entry) item.generics.parameters
-
-    -- From the result and then the parameters.
-    abbrev pub signature : List Ty → Check.Signature
-    signature types = record {
-      scope = record { generics = generics known item uses spare; kinds = kinds };
-      parameters = map (erased known item uses spare) (drop 1 types);
-      result = get_or (map (erased known item uses spare) types) 0 Mir.unit;
-    }
-
-    abbrev pub typing_with : Option Typing
-    typing_with = elim item.kind [
-      | ItemKind.«Type» _ ↦ Some (of_type kinds)
-      | ItemKind.Impl it ↦ elim it.implements [
-        | Some bound ↦ cond (has_table known item.table bound) (Some (of_impl kinds)) None
-        | None ↦ None
-      ]
-      | ItemKind.Function it ↦
-          cond (is_called it.implementation)
-            (Some (of_function (signature (children item.table it.ty)))) None
-      | ItemKind.Const ty ↦ Some (of_function (signature [ ty ]))
+  -- Of the `dyn` that it points to.
+  abbrev pub layout_of : (pointer : Ty) → Option Layout
+  layout_of pointer = elim (children table pointer) [
+    | object ∷ _ ↦ elim (head table object) [
+      | Head.Dyn ↦
+          let bounds = table_bounds (children table object) in
+          Some (record { bounds = bounds; lone = lone_in bounds })
       | _ ↦ None
     ]
-
-  abbrev pub GivesTyping : Option code-Header → Type 0
-  GivesTyping result = elim item.kind [
-    | ItemKind.Trait _ ↦ ⊤
-    | _ ↦
-        HasTerms known item uses
-        × ((spare : List Types.Term) → option_map typing_of result ≡ typing_with spare)
+    | [] ↦ None
   ]
 
-  abbrev pub RefusesTyping : Error → Type 0
-  RefusesTyping error = elim item.kind [
-    | ItemKind.Trait _ ↦ ⊤
-    | _ ↦ LacksTerms known item uses error
+  -- The old one, and the new one.
+  abbrev pub layouts_of : (signature : Ty) → Option (Layout × Layout)
+  layouts_of signature = elim (children table signature) [
+    | [ to, from ] ↦ bind (layout_of from) λ old. bind (layout_of to) λ new. Some (old, new)
+    | _ ↦ None
   ]
+
+abbrev pub are_same : List Ty → List Ty → Bool
+are_same [] [] = true
+are_same (one ∷ these) (other ∷ those) = eqb one.index other.index && are_same these those
+are_same _ _ = false
+
+-- The first of the bounds is part `first`.
+abbrev pub part_from : (first : ℕ) (bounds : List Ty) (wanted : Ty) → Option ℕ
+part_from _ [] _ = None
+part_from first (bound ∷ rest) wanted =
+    cond (eqb bound.index wanted.index) (Some first) (part_from (first + 1) rest wanted)
+
+abbrev pub parts_for : (old new : List Ty) → Option (List ℕ)
+parts_for _ [] = Some []
+parts_for old (bound ∷ rest) =
+    bind (part_from 1 old bound) λ part. bind (parts_for old rest) λ parts. Some (part ∷ parts)
+
+abbrev pub numbers_from : (first count : ℕ) → List ℕ
+numbers_from _ zero = []
+numbers_from first (suc count) = numbers_from first count ++ [ first + count ]
+
+-- The terms after the old witness, which is term `whole`, and which of them is the new witness.
+abbrev pub terms_with : (whole : ℕ) (lone : Option ℕ) (parts : List ℕ) → List Mir.Term × ℕ
+terms_with whole (Some _) parts = (map (Mir.part_term whole) parts, whole + 1)
+terms_with whole None parts =
+    let count = length parts + 1 in
+    (map (Mir.part_term whole) (0 ∷ parts)
+        ++ [ Mir.impl_term (bundle_id count) (numbers_from (whole + 1) count) ],
+      whole + 1 + count)
+
+-- Part 0 of any witness is `Self`, but only a bundle has tables to choose from.
+abbrev pub offered_by : Layout → List Ty
+offered_by it = elim it.lone [ Some _ ↦ [] | None ↦ it.bounds ]
+
+abbrev pub new_terms : (whole : ℕ) (old new : Layout) → Option (List Mir.Term × ℕ)
+new_terms whole old new =
+    bind (parts_for (offered_by old) new.bounds) λ parts. Some (terms_with whole new.lone parts)
+
+abbrev pub trait_of : Layout → ℕ
+trait_of it = get_or it.lone (bundle_id (length it.bounds + 1))
+
+-- Local 0 is the parameter, 1 its address, 2 the table and 3 the result.
+abbrev pub body_with : (result : Mir.Ty) (choose : Mir.Body → Mir.Body) → Mir.Body
+body_with result choose = Mir.seq (Mir.assign 1 (Mir.extract (Mir.copy 0) 0 0)) (
+    Mir.seq (Mir.assign 2 (Mir.extract (Mir.copy 0) 0 1)) (
+      choose (
+        Mir.seq (Mir.assign 3 (Mir.construct result 0 [ Mir.copy 1, Mir.copy 2 ]))
+          (Mir.seq (Mir.return (Mir.copy 3)) Mir.skip))))
+
+abbrev pub choosing : (old : Layout) → List Mir.Term × ℕ → Mir.Body → Mir.Body
+choosing old (terms, new) = Mir.seq (
+    Mir.with_witness (Mir.copy 2) (trait_of old) terms []
+      (Mir.seq (Mir.assign 2 (Mir.table_pointer new)) Mir.skip))
+
+abbrev pub body_for : (header : Mir.Function) (old new : Layout) → Option Mir.Body
+body_for header old new =
+    cond (are_same old.bounds new.bounds) (Some (body_with header.result λ rest. rest)) (
+      bind (new_terms (header.generics.parameter_count + length header.generics.terms) old new)
+        λ made. Some (body_with header.result (choosing old made)))
+
+abbrev pub IsLargeBundle : Layout → Type 0
+IsLargeBundle it = (it.lone ≡ None) × (MAX_BUILT_IN_PARTS < length it.bounds + 1)
+
+-- A bundle that it names has no id.
+abbrev pub HasManyParts : (old new : Layout) → Type 0
+HasManyParts old new =
+    (are_same old.bounds new.bounds ≡ false) × (IsLargeBundle old ⊎ IsLargeBundle new)
+
+mod _ (known : Known) (table : Table) (signature : Ty) where
+  abbrev pub upcast : (header : Mir.Function) → Option Mir.Function
+  upcast header = bind (layouts_of known table signature) λ both.
+      bind (body_for header both.0 both.1) λ body.
+        Some
+          (record header { variables = [ Mir.non_null, Mir.non_null, header.result ]; body = body })
+
+  abbrev pub LacksBundle : Type 0
+  LacksBundle = IsSomeAnd (layouts_of known table signature) λ both. HasManyParts both.0 both.1

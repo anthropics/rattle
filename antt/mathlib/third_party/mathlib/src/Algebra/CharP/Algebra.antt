@@ -1,341 +1,403 @@
--- Copyright (c) 2021 Jon Eugster. All rights reserved.
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jon Eugster, Eric Wieser
+-- Authors: Kenny Lau, Joey van Langen, Casper Putz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Characteristics of algebras
+-- # Characteristic of semirings
 --
--- In this file we describe the characteristic of `R`-algebras.
---
--- In particular we are interested in the characteristic of free algebras over `R`
--- and the fraction field `FractionRing R`.
---
--- ## Main results
---
--- - `CharP.of_Injective-algebra_map` If `R →+* A` is an injective algebra map
---   then `A` has the same characteristic as `R`.
---
--- Instances constructed from this result:
--- - Any `FreeAlgebra R X` has the same characteristic as `R`.
--- - The `FractionRing R` of an integral domain `R` has the same characteristic as `R`.
+-- This file collects some fundamental results on the characteristic of rings that don't depend on
+-- `mathlib.Algebra.CharP.Lemmas`.
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_smul, algebra_map
-from mathlib.Algebra.Algebra.Hom use AlgHom-fun_like-coe
+from mathlib.Algebra.Arithmetic.Int use
+    has_le as Int-has_le, has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.IntDivMod use has_mod
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, #⟨◌⟩, -#◌
 from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_sub as Nat-has_sub
 use mathlib.Algebra.CharP as Up
 from mathlib.Algebra.CharP.Defs use
-    CharP, CharP-encodes, CharP-mere, CharP-of_char_zero, ExpChar, ExpChar-encodes, ExpChar-mere,
-    ring_char, ring_char-char_p, ring_char-eq_iff
-from mathlib.Algebra.CharZero.Defs use CharZero
-from mathlib.Algebra.Field.Defs use
-    DivisionRing, DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, Semifield-to_comm_semiring
-from mathlib.Algebra.Field.Rat use Rat-division_ring
-from mathlib.Algebra.Field.Subfield.Defs use
-    Subfield, Subfield-coded, Subfield-ring_subtype_mem, Subfield-set_like-sort
-from mathlib.Algebra.FreeAlgebra use
-    FreeAlgebra, FreeAlgebra-algebra, FreeAlgebra-coded, FreeAlgebra-semiring
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-from mathlib.Algebra.Group.Hom.Defs use map-eq-zero_iff, map-zero
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible-encodes
-use mathlib.Algebra.Group.Irreducible.Defs.Irreducible
-from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul_one_class,
-    MulOne-to_mul, MulOneClass-to_mul_one, mul-one
-from mathlib.Algebra.Group.Nat.Defs use Nat-monoid, Nat-mul_one_class
-from mathlib.Algebra.Group.Units.Defs use IsUnitᵖ
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_zero_hom_class
+    CharP, ExpChar, ExpCharᴰ, ExpCharᵖ, ring_char, ring_char-char_p, ring_char-dvd, ring_char-spec
+from mathlib.Algebra.CharZero.Defs use CharZero, CharZero-encodes, CharZero-mere, CharZeroᵖ
+from mathlib.Algebra.Group.Basic use neg-eq_iff_add-eq-zero, sub-eq-zero, zero-eq-neg
+from mathlib.Algebra.Group.Defs use AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, NegZeroClass-to_zero, neg-zero
+from mathlib.Algebra.Group.Fin.Basic use Fin-add_monoid_with_one
+from mathlib.Algebra.Group.Monoid use AddZero-to_zero, zero-add
+from mathlib.Algebra.Group.Semigroup use
+    AddSemigroup-to_add, IsLeftCancelAdd, IsRightCancelAdd, add_right_cancel_iff
+from mathlib.Algebra.GroupWithZero.Defs use NoZeroDivisors, mul-eq-zero
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.NeZero use zero-ne-one
+from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, ◌ᵐᵒᵖ
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
-    CommRing-to_ring, CommSemiring, CommSemiring-to_semiring, Distrib-to_mul, IsDomain,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring, Ring-to_add_group_with_one,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring, Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, ◌→+*◌
-from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_ring, Rat-comm_semiring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.LeftInverse
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Basic use map-nat_cast
+    NonAssocRing, NonAssocRing-to_non_assoc_semiring, NonAssocSemiring,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, Semiring,
+    two-mul
+from mathlib.Algebra.Ring.GrindInstances use Semiring-to_grind_semiring
+from mathlib.Algebra.Ring.Opposite use MulOpposite-add_monoid_with_one
+from mathlib.Algebra.Ring.ULift use ULift-add_monoid_with_one
+from mathlib.Base.Encode use the
+from mathlib.Base.Std.Lifts use ULift
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Nontrivial.Defs use Nontrivial
+from mathlib.Core.Data.Function use Injectiveᵖ
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Grind.Ring.Basic.Grind
+from mathlib.Core.Prelude use Nat-has_mod
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne, AddGroupWithOne-to_add_group
+from mathlib.Data.Int.ModEq use ◌≡zmod⟨◌⟩◌
+from mathlib.Data.Int.Order.Basic use Int-preorder
+from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-preorder
 from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, one-add-one-eq-two
+from mathlib.Data.Nat.Cast.Prod use Prod-add_monoid_with_one
+from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
+from mathlib.Data.Set.Defs use ｛◌，◌，◌｝ˢ
+from mathlib.Data.Set.Operations use InjOn
+use mathlib.Data.Set.Operations.InjOn
+from mathlib.Instances.Parts.Algebra use basics, rings
+from mathlib.Order.Defs.LinearOrder use le_of_not-ge
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, ap, dec, in_eq, in_or, obtain, out_eq, out_ex, refl, subst, sym, ×_encodes, ×_mere,
-    Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes,
-    ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ↥◌, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injective, Nontrivial, Subtype-coded
-from mathlib.RingTheory.Localization.Defs use Localization-is_localization
-from mathlib.RingTheory.Localization.FractionRing use
-    FractionRing, FractionRing-field, IsFractionRing
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-algebra, OreLocalization-ring
-from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
+    Coded, Fin, ap, by_em, decode, enc, eq_comm, eqv, in_all, in_eq, obtain, or_elim, out_and,
+    out_eq, props, refl, subst, sym, ℕ, ℤ, ∀ᵖ, 𝟘, 𝟙, -◌, ◌%◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌,
+    ◌∨₁◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+from mathlib.Tactic.Lift use Int-can_lift
+use mathlib.Tactic.Lift.CanLift
 from std.Logic use ◌≢◌
 use std.Logic.Iff
+use std.Logic.Or
 pub mod CharP where
   pub from mathlib.Algebra.CharP.Defs.CharP use
-      CharP-to_CharZero, cast-eq-zero, cast-eq-zero_iff, char-ne-one, char_is_Prime-or-zero, eq,
-      exists, iff, mk
+      CharP-to_CharZero, cast-eq-zero, cast-eq-zero_iff, cast-eq_iff_mod-eq, char_is_Prime-or-zero,
+      false_of_Nontrivial_of_char-one, int_cast-eq-zero_iff, intro, mk, ring_char-ne-one
 pub mod CharZero where
   pub from mathlib.Algebra.CharZero.Defs.CharZero use cast-Injective, mk
-pub mod ExpChar where
-  pub from mathlib.Algebra.CharP.Defs.ExpChar use prime, rec
-pub mod FreeAlgebra where
-  pub from mathlib.Algebra.FreeAlgebra.FreeAlgebra use algebra_map-LeftInverse, algebra_map_inv
-pub mod IsFractionRing where
-  pub from mathlib.RingTheory.Localization.FractionRing.IsFractionRing use injective
-mod Nat where
-  pub from mathlib.Algebra.Group.Nat.Units.Nat use IsUnit-iff
-  unfoldable pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-pub mod RingHom where
-  pub from mathlib.Algebra.Ring.CharZero.RingHom use char_zero
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use domain-Nontrivial
-  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
-pub mod Subfield where
-  pub from mathlib.Algebra.Field.Subfield.Defs.Subfield use subtype, subtype-Injective
+mod ExpChar where
+  pub from mathlib.Algebra.CharP.Defs.ExpChar use prime, primeᴰ, zero, zeroᴰ
+pub mod Fin where
+  pub from mathlib.Data.Fin.Basic.Fin use nat_cast-eq-zero
+
+pub mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use of_nat-lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use
+      cast-nat_cast, cast-neg, cast-one, cast-sub, cast-zero
+  pub from mathlib.Data.Int.ModEq.Int use mod-ModEq
+
+  pub mod ModEq where
+    pub from mathlib.Data.Int.ModEq.Int.ModEq use iff_dvd, symm
+
+pub mod MulOpposite where
+  pub from mathlib.Algebra.Opposites.MulOpposite use unop_inj
+
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use sub-add_cancel
+  pub from mathlib.Algebra.Arithmetic.NatLcm use lcm, lcm-dvd_iff, lcm_self
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+  pub from mathlib.Data.Nat.ModEq.Nat use mod-ModEq
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ, dvd-Prime, not-Prime-one
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatPrelude use Leᵖ
+
+  pub mod ModEq where
+    pub from mathlib.Data.Nat.ModEq.Nat.ModEq use comm, eq_of_lt_of_lt, iff_dvd', symm
+
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use eq-one-or_self_of_dvd, ne-zero, two
+
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use rec
+
+pub mod Prod where
+  pub from mathlib.Core.Ext.Prod use ext_iff
+  pub from mathlib.Data.Nat.Cast.Prod.Prod use fst-nat_cast
+
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ico, Iio
+
+pub mod ULift where
+  pub from mathlib.Core.Ext.ULift use ext_iff
 
 mod Root where
-  pub mod ExpChar where
-    pub from mathlib.Algebra.CharP.Defs.ExpChar use zero
+  pub mod Or where
+    pub from mathlib.Core.Prelude.Or use resolve_left
 
 pub mod CharP where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
-    mod _ ⦃sR : NonAssocSemiring R⦄ where
-      -- Given `R →+* A`, then `char A ∣ char R`.
-      pub dvd_of_RingHom :
-          ⦃sA : NonAssocSemiring A⦄ (f : R →+* A) (p q : ℕ) ⦃chRp : CharP R p⦄ ⦃chAq : CharP A q⦄
-          → q ∣ p
-      dvd_of_RingHom f p q =
-          (cast-eq-zero_iff A q p).0
-            (sym (map-nat_cast f p) ∙ ap ⟦ f ⟧ (cast-eq-zero R p) ∙ map-zero f)
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
+    mod _ ⦃mR : AddMonoidWithOne R⦄ (p : ℕ) where
+      pub nat_cast-eq-nat_cast' :
+          ⦃chRp : CharP R p⦄ {a b : ℕ} (h : a ≡mod⟨ p ⟩ b) → ℕ↑ {R = R} a ≡ ℕ↑ b
+      nat_cast-eq-nat_cast' {a} {b} h =
+          by_em (a ≤ b) (go h) λ n. sym (go (Nat.ModEq.symm h) (le_of_not-ge n))
+        where
+          go : {x y : ℕ} → x ≡mod⟨ p ⟩ y → x ≤ y → ◌≡◌ {A = R} (ℕ↑ x) (ℕ↑ y)
+          go {x} {y} e hle =
+              rw (← Nat.sub-add_cancel hle, Nat.cast-add,
+                  (cast-eq-zero_iff R p (y - x)).1 ((Nat.ModEq.iff_dvd' hle).0 e), zero-add)
+                refl
 
-      -- Given `R →+* A`, where `R` is a domain with `char R > 0`, then `char A ≡ char R`.
-      pub of_RingHom_of_ne-zero :
-          ⦃nzdR : NoZeroDivisors R⦄ ⦃sA : NonAssocSemiring A⦄ ⦃ntA : Nontrivial A⦄ (f : R →+* A)
-          (p : ℕ) (hp : p ≢ 0) ⦃chRp : CharP R p⦄
-          → CharP A p
-      unfolding IsUnitᵖ Nat.Primeᵖ ◌∣ᵖ◌
-      of_RingHom_of_ne-zero f p hp =
-          let this = RingHom.domain-Nontrivial f in
-          let H = Or.resolve_right (char_is_Prime-or-zero R ⦃ntR = this⦄ p) hp in
-          obtain (exists A) λ q hq. obtain (out_ex (dvd_of_RingHom f p q ⦃chAq = hq⦄)) λ k e.
-            let this' = Nat.IsUnit-iff.0 (
-              IsUnit.fold {a = k} (
-                Or.resolve_left (dec (in_or (Irreducible.IsUnit-or-IsUnit {p = p} (dec H) (dec e))))
-                  ((mathlib.Basic.Logic.Basic.Iff.not Nat.IsUnit-iff).1
-                    (char-ne-one A q ⦃hc = hq⦄)))) in
-            rw (out_eq (rw (this', mul-one q) at e)) hq
+      pub nat_cast-eq-nat_cast-mod : ⦃chRp : CharP R p⦄ (a : ℕ) → ℕ↑ {R = R} a ≡ ℕ↑ (a % p)
+      nat_cast-eq-nat_cast-mod a =
+          search (Up.Basic.CharP.nat_cast-eq-nat_cast', Nat.mod-ModEq, Nat.ModEq.symm)
 
-      -- If a ring homomorphism `R →+* A` is injective then `A` has the same characteristic as `R`.
-      pub of_Injective-RingHom :
-          ⦃sA : NonAssocSemiring A⦄ {f : R →+* A} (h : Injective ⟦ f ⟧) (p : ℕ) ⦃chRp : CharP R p⦄
-          → CharP A p
-      of_Injective-RingHom {f} h p = mk λ x.
-          (λ hz.
-              (cast-eq-zero_iff R p x).0 ((map-eq-zero_iff f h).0 (map-nat_cast f x ∙ out_eq hz)),
-            λ d.
-              in_eq
-                (sym (map-nat_cast f x) ∙ (map-eq-zero_iff f h).1 ((cast-eq-zero_iff R p x).1 d)))
+      pub nat_cast-eq-nat_cast : ⦃rcaR : IsRightCancelAdd R⦄ ⦃chRp : CharP R p⦄ {a b : ℕ}
+          → ℕ↑ {R = R} a ≡ ℕ↑ b ↔ a ≡mod⟨ p ⟩ b
+      nat_cast-eq-nat_cast {a} {b} =
+          by_em (a ≤ b) go λ n. Iff.trans eq_comm (Iff.trans (go (le_of_not-ge n)) Nat.ModEq.comm)
+        where
+          go : {x y : ℕ} → x ≤ y → ◌≡◌ {A = R} (ℕ↑ x) (ℕ↑ y) ↔ x ≡mod⟨ p ⟩ y
+          go {x} {y} h =
+              let e : ◌≡◌ {A = R} (ℕ↑ y) (ℕ↑ (y - x) + ℕ↑ x) =
+                rw (← Nat.cast-add, Nat.sub-add_cancel h) refl in
+              let c : (◌≡◌ (ℕ↑ (y - x) + ℕ↑ x) (𝟘 + ℕ↑ x)) ↔ x ≡mod⟨ p ⟩ y =
+                Iff.trans add_right_cancel_iff
+                  (Iff.trans (cast-eq-zero_iff R p (y - x)) (Iff.symm (Nat.ModEq.iff_dvd' h))) in
+              Iff.trans eq_comm (rw (← e, zero-add) at c)
 
-    -- If the algebra map `R →+* A` is injective then `A` has the same characteristic as `R`.
-    pub of_Injective-algebra_map :
-        ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-        (h : Injective ⟦ algebra_map R A ⟧) (p : ℕ) ⦃chRp : CharP R p⦄
-        → CharP A p
-    of_Injective-algebra_map h p = search of_Injective-RingHom
+      pub nat_cast-InjOn-Iio :
+          ⦃rcaR : IsRightCancelAdd R⦄ ⦃chRp : CharP R p⦄ → InjOn (ℕ↑ {R = R}) (Set.Iio p)
+      unfolding Nat.Leᵖ Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+      nat_cast-InjOn-Iio =
+          InjOn.fold λ a ha b hb hab. Nat.ModEq.eq_of_lt_of_lt ((nat_cast-eq-nat_cast).0 hab) ha hb
+
+    mod _ ⦃gR : AddGroupWithOne R⦄ (p : ℕ) where
+      pub int_cast-eq-int_cast :
+          ⦃chRp : CharP R p⦄ {a b : ℤ} → ℤ↑ {R = R} a ≡ ℤ↑ b ↔ a ≡zmod⟨ ↑ℤ p ⟩ b
+      int_cast-eq-int_cast {a} {b} = Iff.trans eq_comm (
+          Iff.trans (Iff.symm sub-eq-zero) (
+            Iff.trans (rw (← Int.cast-sub b a) (int_cast-eq-zero_iff R p _))
+              (Iff.symm Int.ModEq.iff_dvd)))
+
+      pub int_cast-eq-int_cast-mod : ⦃chRp : CharP R p⦄ {a : ℤ} → ℤ↑ {R = R} a ≡ ℤ↑ (a % ↑ℤ p)
+      int_cast-eq-int_cast-mod {a} =
+          (int_cast-eq-int_cast).1 (Int.ModEq.symm (Int.mod-ModEq a (ℕ↑ p)))
+
+      pub int_cast-InjOn-Ico :
+          ⦃rcaR : IsRightCancelAdd R⦄ ⦃chRp : CharP R p⦄ → InjOn (ℤ↑ {R = R}) (Set.Ico (# 0) (↑ℤ p))
+      unfolding Set.Ico Set.Iio Set.Unwrapᵖ ◌∈ᵖ◌
+      int_cast-InjOn-Ico = InjOn.fold λ a ha b hb hab.
+          obtain (CanLift.prf {cond = λ x. # 0 ≤ᵖ x} a (out_and ha).0) λ m hm.
+            obtain (CanLift.prf {cond = λ x. # 0 ≤ᵖ x} b (out_and hb).0) λ n hn.
+              sym hm
+              ∙ ap ℕ↑ (
+                  InjOn.unfold (nat_cast-InjOn-Iio p) m (Int.of_nat-lt.0 (rw hm (out_and ha).1)) n
+                    (Int.of_nat-lt.0 (rw hn (out_and hb).1))
+                    (rw (← Int.cast-nat_cast m, ← Int.cast-nat_cast n, hm, hn) hab))
+              ∙ hn
+
+    -- If a ring `R` is of characteristic `p`, then for any prime number `q` different from `p`,
+    -- it is not zero in `R`.
+    pub cast-ne-zero_of_ne_of_Prime :
+        ⦃sR : NonAssocSemiring R⦄ ⦃ntR : Nontrivial R⦄ {p q : ℕ} ⦃chRp : CharP R p⦄
+        (hq : Nat.Prime q) (hneq : p ≢ q)
+        → ℕ↑ {R = R} q ≢ 𝟘
+    cast-ne-zero_of_ne_of_Prime {p} {q} ⦃chRp⦄ hq hneq h =
+        or_elim (Nat.Prime.eq-one-or_self_of_dvd hq p ((cast-eq-zero_iff R p q).0 h))
+          (λ e. false_of_Nontrivial_of_char-one ⦃chR = subst (CharP R) e chRp⦄) hneq
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃ntR : Nontrivial R⦄ {p : ℕ} where
+    pub ring_char_of_Prime-eq-zero :
+        (hprime : Nat.Prime p) (hp0 : ℕ↑ {R = R} p ≡ 𝟘) → ring_char R ≡ p
+    ring_char_of_Prime-eq-zero hprime hp0 =
+        or_elim ((Nat.dvd-Prime hprime).0 (ring_char-dvd hp0)) (λ e. absurd (ring_char-ne-one e))
+          λ e. e
+
+    pub CharP-iff_Prime-eq-zero : (hp : Nat.Prime p) → CharP R p ↔ ℕ↑ {R = R} p ≡ 𝟘
+    CharP-iff_Prime-eq-zero hp = (λ c. cast-eq-zero R p ⦃chRp = c⦄,
+        λ hp0. subst (CharP R) (ring_char_of_Prime-eq-zero hp hp0) (ring_char-char_p R))
+
+pub mod Ring where
+  -- We have `# 2 ≢ 𝟘` in a nontrivial ring whose characteristic is not `2`.
+  pub two-ne-zero {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃ntR : Nontrivial R⦄
+      (hR : ring_char R ≢ 2)
+      → #⟨ R ⟩ 2 ≢ 𝟘
+  two-ne-zero {R} hR h =
+      or_elim ((Nat.dvd-Prime Nat.Prime.two).0 ((ring_char-spec R 2).0 h)) CharP.ring_char-ne-one hR
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃ntR : Nontrivial R⦄ where
+    -- Characteristic `≢ 2` and nontrivial implies that `- 𝟙 ≢ 𝟙`.
+    pub neg-one-ne-one_of_char-ne-two : (hR : ring_char R ≢ 2) → - 𝟙 {α = R} ≢ 𝟙
+    neg-one-ne-one_of_char-ne-two hR h =
+        two-ne-zero hR (rw (← one-add-one-eq-two) (neg-eq_iff_add-eq-zero.0 h))
+
+    -- Characteristic `≢ 2` in a domain implies that `- a ≡ a` iff `a ≡ 𝟘`.
+    pub eq_self_iff_eq-zero_of_char-ne-two :
+        ⦃nzdR : NoZeroDivisors R⦄ (hR : ring_char R ≢ 2) {a : R} → - a ≡ a ↔ a ≡ 𝟘
+    eq_self_iff_eq-zero_of_char-ne-two hR {a} =
+        (λ h.
+            Root.Or.resolve_left (mul-eq-zero.0 (two-mul a ∙ neg-eq_iff_add-eq-zero.0 h))
+              (two-ne-zero hR),
+          λ h. simp (h, the neg-zero))
+
+pub mod Nat where
+  -- The characteristic of the product of rings is the least common multiple of the
+  -- characteristics of the two rings.
+  instance pub lcm-char_p {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃mR : AddMonoidWithOne R⦄
+      ⦃mS : AddMonoidWithOne S⦄ (p q : ℕ) ⦃chRp : CharP R p⦄ ⦃chSq : CharP S q⦄
+      → CharP (R × S) (lcm p q)
+  lcm-char_p R S p q = CharP.mk λ _.
+      simp
+        (Prod.ext_iff, CharP.cast-eq-zero_iff _ p, CharP.cast-eq-zero_iff _ q, lcm-dvd_iff, decode)
+        Iff.rfl
+
+pub from Nat use lcm-char_p as Nat-lcm-char_p
+
+pub mod Prod where
+  -- The characteristic of the product of two rings of the same characteristic
+  -- is the same as the characteristic of the rings
+  instance pub char_p {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃mR : AddMonoidWithOne R⦄
+      ⦃mS : AddMonoidWithOne S⦄ (p : ℕ) ⦃chRp : CharP R p⦄ ⦃chSp : CharP S p⦄
+      → CharP (R × S) p
+  char_p R S p = subst (CharP (R × S)) (Nat.lcm_self p) (Nat.lcm-char_p R S p p)
+
+  instance pub char_zero_of_left {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃mR : AddMonoidWithOne R⦄
+      ⦃mS : AddMonoidWithOne S⦄ ⦃czR : CharZero R⦄
+      → CharZero (R × S)
+  unfolding Injectiveᵖ
+  char_zero_of_left R S = CharZero.mk (enc f)
+    where
+      f : (a b : ℕ) → ℕ↑ {R = R × S} a ≡ ℕ↑ b → a ≡ b
+      f a b h = out_eq (
+          CharZero.cast-Injective {R = R}
+          ⬝ a
+          ⬝ b
+          ⬝ in_eq (rw (← fst-nat_cast {β = S} a, ← fst-nat_cast {β = S} b) (ap (λ z. z.0) h)))
+
+  instance pub char_zero_of_right {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃mR : AddMonoidWithOne R⦄
+      ⦃mS : AddMonoidWithOne S⦄ ⦃czS : CharZero S⦄
+      → CharZero (R × S)
+  unfolding Injectiveᵖ
+  char_zero_of_right R S = CharZero.mk (
+      in_all₂ λ a b. in_all λ h. CharZero.cast-Injective ⬝ a ⬝ b ⬝ in_eq (ap (λ z. z.1) (out_eq h)))
+
+pub from Prod use
+    char_p as Prod-char_p, char_zero_of_left as Prod-char_zero_of_left,
+    char_zero_of_right as Prod-char_zero_of_right
+
+pub mod ULift where
+  instance pub char_p {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ (p : ℕ) ⦃chRp : CharP R p⦄
+      → CharP (ULift {κ, ℓ} R) p
+  char_p R p = CharP.mk λ x.
+      let h = Iff.trans ext_iff (CharP.cast-eq-zero_iff R p x) in
+      (λ a. h.0 (out_eq a), λ b. in_eq (h.1 b))
+
+pub from ULift use char_p as ULift-char_p
+
+pub mod MulOpposite where
+  instance pub char_p {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ (p : ℕ) ⦃chRp : CharP R p⦄
+      → CharP (R ᵐᵒᵖ) p
+  unfolding MulOpposite
+  char_p R p = CharP.mk λ n.
+      let h = Iff.trans (Iff.symm unop_inj) (CharP.cast-eq-zero_iff R p n) in
+      (λ a. h.0 (out_eq a), λ b. in_eq (h.1 b))
+
+pub from MulOpposite use char_p as MulOpposite-char_p
+
+pub mod Int where
+  -- If two integers from {0, 1, -1} result in equal elements in a ring `R`
+  -- that is nontrivial and of characteristic not `2`, then they are equal.
+  pub cast-InjOn_of_ring_char-ne-two {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃ntR : Nontrivial R⦄ (hR : ring_char R ≢ 2)
+      → InjOn (ℤ↑ {R = R}) ｛ # 0 ， # 1 ， -# 1 ｝ˢ
+  cast-InjOn_of_ring_char-ne-two {R} hR = InjOn.fold λ x₁ h₁ x₂ h₂.
+      t x₁ x₂
+        (Or.imp (λ a. a) (λ h'. Or.imp (λ a. a) Set.mem-singleton_iff.0 (Set.mem-insert_iff.0 h'))
+          (Set.mem-insert_iff.0 h₁))
+        (Or.imp (λ a. a) (λ h'. Or.imp (λ a. a) Set.mem-singleton_iff.0 (Set.mem-insert_iff.0 h'))
+          (Set.mem-insert_iff.0 h₂))
+    where
+      z : ℤ↑ {R = R} (# 0) ≡ 𝟘
+      z = cast-zero
+
+      o : ℤ↑ {R = R} (# 1) ≡ 𝟙
+      o = cast-one
+
+      nc : ℤ↑ {R = R} (- # 1) ≡ - 𝟙
+      nc = rw (cast-neg, cast-one) refl
+
+      nz : 𝟘 {α = R} ≢ 𝟙
+      nz = zero-ne-one ⦃h = NeZero.one⦄
+
+      no : 𝟘 {α = R} ≢ - 𝟙
+      no = λ k. nz (sym (zero-eq-neg.0 k))
+
+      h1 : 𝟙 {α = R} ≢ - 𝟙
+      h1 = λ k. Ring.neg-one-ne-one_of_char-ne-two hR (sym k)
+
+      t : (x₁ x₂ : ℤ)
+          → x₁ ≡ # 0 ∨₁ (x₁ ≡ # 1 ∨₁ x₁ ≡ - # 1)
+          → x₂ ≡ # 0 ∨₁ (x₂ ≡ # 1 ∨₁ x₂ ≡ - # 1)
+          → ℤ↑ {R = R} x₁ ≡ ℤ↑ x₂
+          → x₁ ≡ x₂
+      t x₁ x₂ c₁ c₂ e =
+          or_elim c₁
+            (λ p.
+              or_elim c₂ (λ q. p ∙ sym q)
+                λ r.
+                  or_elim r (λ q. absurd (nz (rw (p, q, z, o) at e)))
+                    λ q. absurd (no (rw (p, q, z, nc) at e)))
+            λ r.
+              or_elim r
+                (λ p.
+                  or_elim c₂ (λ q. absurd (nz (sym (rw (p, q, o, z) at e))))
+                    λ r'. or_elim r' (λ q. p ∙ sym q) λ q. absurd (h1 (rw (p, q, o, nc) at e)))
+                λ p.
+                  or_elim c₂ (λ q. absurd (no (sym (rw (p, q, nc, z) at e))))
+                    λ r'. or_elim r' (λ q. absurd (h1 (sym (rw (p, q, nc, o) at e)))) λ q. p ∙ sym q
 
 pub mod CharZero where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ where
-    -- If a ring homomorphism `R →+* A` is injective and `R` has characteristic zero
-    -- then so does `A`.
-    pub of_Injective-RingHom :
-        ⦃sR : NonAssocSemiring R⦄ ⦃sA : NonAssocSemiring A⦄ {f : R →+* A} (h : Injective ⟦ f ⟧)
-        ⦃czR : CharZero R⦄
-        → CharZero A
-    of_Injective-RingHom {f} h = mk (
-        Injective.fold λ a b e.
-          Injective.unfold (cast-Injective) a b
-            (Injective.unfold h _ _ (map-nat_cast f a ∙ e ∙ sym (map-nat_cast f b))))
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃nzdR : NoZeroDivisors R⦄
+      ⦃ntR : Nontrivial R⦄ where
+    pub CharZero-iff_forall_Prime-ne-zero : CharZero R ↔ ((p : ℕ) → Nat.Prime p → ℕ↑ {R = R} p ≢ 𝟘)
+    CharZero-iff_forall_Prime-ne-zero =
+        (λ h p hp e. Nat.Prime.ne-zero hp ((Nat.cast-eq-zero ⦃czR = h⦄).0 e),
+          λ h.
+            or_elim (CharP.char_is_Prime-or-zero R (ring_char R))
+              (λ hp. absurd (h _ hp (CharP.cast-eq-zero R _)))
+              λ e. CharP.CharP-to_CharZero R ⦃chR = subst (CharP R) e (ring_char-char_p R)⦄)
 
-    -- If the algebra map `R →+* A` is injective and `R` has characteristic zero then so does `A`.
-    pub of_Injective-algebra_map :
-        ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-        (h : Injective ⟦ algebra_map R A ⟧) ⦃czR : CharZero R⦄
-        → CharZero A
-    of_Injective-algebra_map h = search of_Injective-RingHom
+    pub CharZero-iff_forall_Prime-ne-zeroᵖ :
+        CharZeroᵖ R ≡ ∀ᵖ λ (p : ℕ). Nat.Primeᵖ p →ᵖ ℕ↑ {R = R} p ≢ᵖ 𝟘
+    CharZero-iff_forall_Prime-ne-zeroᵖ = eqv CharZero-iff_forall_Prime-ne-zero
 
-pub mod CharP where
-  pub of_injective_algebra_map' {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃sA : Semiring A⦄
-      ⦃algRA : Algebra R A⦄ ⦃fsmRA : FaithfulSMul R A⦄ (p : ℕ) ⦃chRp : CharP R p⦄
-      → CharP A p
-  of_injective_algebra_map' {A} R p =
-      of_Injective-RingHom (FaithfulSMul.algebra_map-Injective R A) p
+pub mod Fin where
+  -- The characteristic of `Fin n` is `n`.
+  instance pub char_p : (n : ℕ) ⦃nzn : NeZero n⦄ → CharP (Fin n) n
+  char_p n = CharP.intro λ _. nat_cast-eq-zero
 
-pub mod ExpChar where
-  -- If a ring homomorphism `R →+* A` is injective then `A` has the same exponential characteristic
-  -- as `R`.
-  pub of_Injective-RingHom {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : NonAssocSemiring R⦄
-      ⦃sA : NonAssocSemiring A⦄ {f : R →+* A} (h : Injective ⟦ f ⟧) (q : ℕ) ⦃hR : ExpChar R q⦄
-      → ExpChar A q
-  of_Injective-RingHom {A} h q ⦃hR⦄ =
-      rec {motive = λ a _. ExpChar A a}
-        (λ i. Root.ExpChar.zero ⦃czR = CharZero.of_Injective-RingHom h ⦃czR = i⦄⦄)
-        (λ q' hp hc. prime hp ⦃hchar = CharP.of_Injective-RingHom h q' ⦃chRp = hc⦄⦄) hR
+pub from Fin use char_p as Fin-char_p
 
-pub mod RingHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : NonAssocSemiring R⦄
-      ⦃sA : NonAssocSemiring A⦄ where
-    -- If `R →+* A` is injective, and `A` is of characteristic `p`, then `R` is also of
-    -- characteristic `p`. Similar to `RingHom.char_zero`.
-    pub char_p : (f : R →+* A) (H : Injective ⟦ f ⟧) (p : ℕ) ⦃chAp : CharP A p⦄ → CharP R p
-    char_p f H p ⦃chAp⦄ =
-        obtain (CharP.exists R)
-          λ q hq. subst (CharP R) (CharP.eq A (CharP.of_Injective-RingHom H q ⦃chRp = hq⦄) chAp) hq
+pub mod Prod where
+  instance pub exp_char {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ (S : Type κ) ⦃cS : Coded S⦄
+      ⦃sS : Semiring S⦄ (p : ℕ) ⦃ecRp : ExpChar R p⦄ ⦃ecSp : ExpChar S p⦄
+      → ExpChar (R × S) p
+  unfolding ExpCharᵖ
+  exp_char R S p ⦃ecRp⦄ ⦃ecSp⦄ =
+      Prf.rec (hlevel props) (λ a. Prf.rec (hlevel props) (go p a) ecSp.out) ecRp.out
+    where
+      go : (q : ℕ) → ExpCharᴰ R q → ExpCharᴰ S q → ExpChar (R × S) q
+      go _ (ExpChar.zeroᴰ hz) _ = ExpChar.zero ⦃czR = char_zero_of_left R S ⦃czR = hz⦄⦄
+      go _ (ExpChar.primeᴰ q hp hc) (ExpChar.zeroᴰ _) = absurd (Nat.not-Prime-one hp)
+      go _ (ExpChar.primeᴰ q hp hc) (ExpChar.primeᴰ _ _ hc') =
+          ExpChar.prime hp ⦃hchar = char_p R S q ⦃chRp = hc⦄ ⦃chSp = hc'⦄⦄
 
-    -- If `R →+* A` is injective, then `R` is of characteristic `p` if and only if `A` is also of
-    -- characteristic `p`. Similar to `RingHom.CharZero-iff`.
-    pub CharP-iff : (f : R →+* A) (H : Injective ⟦ f ⟧) (p : ℕ) → CharP R p ↔ CharP A p
-    CharP-iff f H p = search (CharP.of_Injective-RingHom, char_p)
+pub from Prod use exp_char as Prod-exp_char
 
-    -- If `R →+* A` is injective, and `A` is of exponential characteristic `p`, then `R` is also of
-    -- exponential characteristic `p`. Similar to `RingHom.char_zero`.
-    pub exp_char : (f : R →+* A) (H : Injective ⟦ f ⟧) (p : ℕ) ⦃ecAp : ExpChar A p⦄ → ExpChar R p
-    exp_char f H p ⦃ecAp⦄ =
-        ExpChar.rec {motive = λ a _. ExpChar R a}
-          (λ i. Root.ExpChar.zero ⦃czR = char_zero f ⦃czS = i⦄⦄)
-          (λ q' hp hc. ExpChar.prime hp ⦃hchar = char_p f H q' ⦃chAp = hc⦄⦄) ecAp
-
-    -- If `R →+* A` is injective, then `R` is of exponential characteristic `p` if and only if `A`
-    -- is also of exponential characteristic `p`. Similar to `RingHom.CharZero-iff`.
-    pub ExpChar-iff : (f : R →+* A) (H : Injective ⟦ f ⟧) (p : ℕ) → ExpChar R p ↔ ExpChar A p
-    ExpChar-iff f H p = search (ExpChar.of_Injective-RingHom, exp_char)
-
-pub mod ExpChar where
-  -- If the algebra map `R →+* A` is injective then `A` has the same exponential characteristic
-  -- as `R`.
-  pub of_Injective-algebra_map {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (h : Injective ⟦ algebra_map R A ⟧) (q : ℕ)
-      ⦃ecRq : ExpChar R q⦄
-      → ExpChar A q
-  of_Injective-algebra_map h q = search of_Injective-RingHom
-
-  pub of_injective_algebra_map' {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-      ⦃algRA : Algebra R A⦄ ⦃fsmRA : FaithfulSMul R A⦄ (q : ℕ) ⦃ecRq : ExpChar R q⦄
-      → ExpChar A q
-  of_injective_algebra_map' R {A} q =
-      of_Injective-RingHom (FaithfulSMul.algebra_map-Injective R A) q
-
-pub mod Subfield where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : DivisionRing R⦄ where
-    instance pub char_p : (L : Subfield R) (p : ℕ) ⦃chRp : CharP R p⦄ → CharP (↥ L) p
-    char_p L p = RingHom.char_p (subtype L) (subtype-Injective L) p
-
-    instance pub exp_char : (L : Subfield R) (p : ℕ) ⦃ecRp : ExpChar R p⦄ → ExpChar (↥ L) p
-    exp_char L p = RingHom.exp_char (subtype L) (subtype-Injective L) p
-
-pub from Subfield use char_p as Subfield-char_p, exp_char as Subfield-exp_char
-
-mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃ntR : Nontrivial R⦄ where
-  -- As an application, a `ℚ`-algebra has characteristic zero.
-
-  -- A nontrivial `ℚ`-algebra has `CharP` equal to zero.
-  --
-  -- It's probably easier to go the other way: prove `CharZero R` and obtain an `Algebra ℚ R`
-  -- structure.
-  pub algebra_rat-CharP-zero : ⦃sR : Semiring R⦄ ⦃algR : Algebra ℚ R⦄ → CharP R 0
-  algebra_rat-CharP-zero = CharP.of_Injective-algebra_map (RingHom.injective (algebra_map ℚ R)) 0
-
-  -- A nontrivial `ℚ`-algebra has characteristic zero.
-  --
-  -- It's probably easier to go the other way: prove `CharZero R` and obtain an `Algebra ℚ R`
-  -- structure.
-  pub algebra_rat-char_zero : ⦃rR : Ring R⦄ ⦃algR : Algebra ℚ R⦄ → CharZero R
-  algebra_rat-char_zero = search (Up.Algebra.algebra_rat-CharP-zero, CharP.CharP-to_CharZero)
-
--- An algebra over a field has the same characteristic as the field.
-
-pub mod RingHom where
-  pub CharP-iff_CharP {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rK : DivisionRing K⦄
-      ⦃sL : NonAssocSemiring L⦄ ⦃ntL : Nontrivial L⦄ (f : K →+* L) (p : ℕ)
-      → CharP K p ↔ CharP L p
-  CharP-iff_CharP f p =
-      simp (CharP.iff, ← Injective.eq_iff (injective f), map-nat_cast _, map-zero) Iff.rfl
-
-pub mod Algebra {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fK : Field K⦄
-    ⦃sL : CommSemiring L⦄ ⦃ntL : Nontrivial L⦄ ⦃algKL : Algebra K L⦄ where
-  pub CharP-iff : (p : ℕ) → CharP K p ↔ CharP L p
-  CharP-iff p = RingHom.CharP-iff_CharP (algebra_map K L) p
-
-  pub ring_char-eq : ring_char K ≡ ring_char L
-  ring_char-eq = ring_char-eq_iff.1 ((CharP-iff (ring_char L)).1 (ring_char-eq_iff.0 refl))
-
-pub mod FreeAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : CommSemiring R⦄ where
-    -- If `R` has characteristic `p`, then so does `FreeAlgebra R X`.
-    instance pub char_p : (p : ℕ) ⦃chRp : CharP R p⦄ → CharP (FreeAlgebra R X) p
-    char_p p =
-        CharP.of_Injective-algebra_map
-          (LeftInverse.injective {g = ⟦ algebra_map_inv {R = R} {X = X} ⟧} algebra_map-LeftInverse)
-          p
-
-    -- If `R` has characteristic `0`, then so does `FreeAlgebra R X`.
-    instance pub char_zero : ⦃czR : CharZero R⦄ → CharZero (FreeAlgebra R X)
-    char_zero =
-        CharZero.of_Injective-algebra_map
-          (LeftInverse.injective {g = ⟦ algebra_map_inv {R = R} {X = X} ⟧} algebra_map-LeftInverse)
-
-pub from FreeAlgebra use char_p as FreeAlgebra-char_p, char_zero as FreeAlgebra-char_zero
-
-pub mod IsFractionRing where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rR : CommRing R⦄
-      ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ where
-    -- If `R` has characteristic `p`, then so does Frac(R).
-    pub CharP-of_IsFractionRing : ⦃frRK : IsFractionRing R K⦄ (p : ℕ) ⦃chRp : CharP R p⦄ → CharP K p
-    CharP-of_IsFractionRing p = CharP.of_Injective-algebra_map (injective R K) p
-
-    -- If `R` has characteristic `0`, then so does Frac(R).
-    pub CharZero-of_IsFractionRing : ⦃czR : CharZero R⦄ ⦃frRK : IsFractionRing R K⦄ → CharZero K
-    CharZero-of_IsFractionRing =
-        search (Up.Algebra.IsFractionRing.CharP-of_IsFractionRing, CharP.CharP-to_CharZero)
-
-  -- If `R` has characteristic `p`, then so does `FractionRing R`.
-  instance pub char_p {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : ℕ) ⦃domR : IsDomain R⦄ ⦃chRp : CharP R p⦄
-      → CharP (FractionRing R) p
-  char_p R p = CharP-of_IsFractionRing R p
-
-  -- If `R` has characteristic `0`, then so does `FractionRing R`.
-  instance pub char_zero {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃czR : CharZero R⦄
-      → CharZero (FractionRing R)
-  char_zero R = CharZero-of_IsFractionRing R
-
-pub from IsFractionRing use char_p as IsFractionRing-char_p, char_zero as IsFractionRing-char_zero
+instance pub is_char_p_of_is_left_cancel_add_of_char_p {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃lcaα : IsLeftCancelAdd α⦄ (n : ℕ)
+    ⦃chαn : CharP α n⦄
+    → Grind.IsCharP α n
+is_char_p_of_is_left_cancel_add_of_char_p α n = Grind.IsCharP.intro λ x y.
+    rw (Grind.Semiring.of_nat-eq-nat_cast x, Grind.Semiring.of_nat-eq-nat_cast y)
+      (CharP.cast-eq_iff_mod-eq α n)

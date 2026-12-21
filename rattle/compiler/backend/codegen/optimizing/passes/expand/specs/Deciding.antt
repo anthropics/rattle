@@ -1,76 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a switch's block is owed while the blocks below it are written.
-from Prim.Native.Nat use ◌+◌, ◌<◌
-from Rattle.expand.specs.Depth use FitsDepth
-from Rattle.expand.types use switch-Task as Task, switch-Waiting as Waiting
-from Rattle.expand_theory.specs.Choosing use Chooses, Leads, Rising, Stays
-from Rattle.expand_theory.specs.Lemmas.Parked use patched
-from Rattle.expand_theory.specs.Running use Begun
-from Rattle.ids.types use Label
-from Rattle.mid.specs.Grown use Sized
-from Rattle.mid.specs.TheConstants use BLOCKS
-from Rattle.mid.types use Func, Term, Test-Type as Test
-from Rattle.shallow.specs.Levels use Levels
-from Rattle.stack.specs.Machine use Contract
-from std.Bool use false
-from std.Path use ◌≡◌
+-- How deep the tree of a switch can be.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.expand_theory.specs.Choosing use joins_at
+from Rattle.ids.types use Run
+from Rattle.mid.types use Func, Otherwise
+from std.Bool use cond
+from std.Logic use ◌⊎◌
 
-abbrev pub CanDecide : Func → Task → Type 0
-CanDecide o (Task.Tree block sw cases _) =
-    Sized o
-    × (block.id < BLOCKS)
-    × Begun o block.id
-    × (o.full ≡ false)
-    × Rising o cases
-    × FitsDepth o sw.otherwise cases sw.depth
-CanDecide o (Task.Subtree sw cases _) =
-    Sized o
-    × (o.full ≡ false → Rising o cases)
-    × (o.full ≡ false → FitsDepth o sw.otherwise cases sw.depth)
+-- the rows below this one that don't join the row before them
+unfoldable pub breaks : Func → Otherwise → (row : ℕ) → ℕ
+breaks _ _ zero = 0
+breaks o ot (suc row) = breaks o ot row + cond (joins_at o ot row) 0 1
 
-abbrev pub Decided : (old : Func) → Task → (new : Func) → Label → Type 0
-Decided old (Task.Tree block sw cases known) new label =
-    Sized new
-    × Chooses old new block.id sw.on.id sw.otherwise cases known.lo known.hi
-    × Stays old new block.id
-    × (label ≡ block)
-Decided old (Task.Subtree sw cases known) new label =
-    Sized new
-    × Leads old new sw.on.id sw.otherwise cases known.lo known.hi label.id
-    × Stays old new old.nblocks
+abbrev pub spans_in : Func → Otherwise → Run → ℕ
+spans_in o ot r = breaks o ot (r.first + r.len) + 1 - breaks o ot (r.first + 1)
 
-mod _ (old : Func) (whole : Task) where
-  abbrev pub CanPatch : (now : Func) (block : Label) → Test → (passes fails : Label) → Type 0
-  CanPatch now block test passes fails =
-      (Sized now × (block.id < BLOCKS))
-      × ((new : Func)
-          → Sized new × (new ≡ patched now block.id (Term.Branch test passes fails))
-          → Decided old whole new block)
+-- the spans that come down to 4 by this many halvings
+unfoldable pub halved : (times : ℕ) → ℕ
+halved zero = 4
+halved (suc times) = 2 * halved times
 
-  abbrev pub Owes : Waiting → (now : Func) → Label → Type 0
-  Owes (Waiting.ForYes block test sw cases known) now passes =
-      CanDecide now (Task.Subtree sw cases known)
-      × ((new : Func) (fails : Label)
-          → Decided now (Task.Subtree sw cases known) new fails
-          → CanPatch new block test passes fails)
-  Owes (Waiting.ForNo block test passes) now fails = CanPatch now block test passes fails
+-- Each comparison takes off a key. It also takes off a span or half of them, until 63 keys are left.
+pub record IsShallow (keys spans depth : ℕ) : Type 0 where
+  pub by :
+      (keys ≤ depth)
+      ⊎ (((spans ≤ 4) × (spans + 63 ≤ depth))
+          ⊎ ((times : ℕ) × (spans ≤ halved times) × (times + 67 ≤ depth)))
 
-abbrev pub deciding : Contract {0} Func Task Waiting Label
-deciding = record {
-  Pre = CanDecide;
-  Post = Decided;
-  Awaits = λ frame old whole middle inner.
-      (now : Func) (label : Label)
-      → Decided middle inner now label
-      → Owes old whole frame now label;
-}
-
-abbrev pub decided : Levels Task Waiting
-decided = record {
-  task = elim [ Task.Tree _ sw _ _ ↦ sw.depth | Task.Subtree sw _ _ ↦ sw.depth ];
-  frame = elim [ Waiting.ForYes _ _ sw _ _ ↦ sw.depth + 1 | Waiting.ForNo _ _ _ ↦ 0 ];
-  calls = elim [ Waiting.ForYes _ _ _ _ _ ↦ 1 | Waiting.ForNo _ _ _ ↦ 0 ];
-  width = 2;
-}
+abbrev pub FitsDepth : Func → Otherwise → Run → (depth : ℕ) → Type 0
+FitsDepth o ot r = IsShallow r.len (spans_in o ot r)

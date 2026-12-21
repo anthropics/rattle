@@ -1,498 +1,240 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuity of measures
+-- # Continuity of the preimage of a set under a measure-preserving continuous function
 --
--- This file proves several versions of continuity from above and continuity from below of measures,
--- namely statements of the form `μ (⋃ λ n. s n) ≡ ⨆ λ n. μ (s n)`
--- and `μ (⋂ λ n. s n) ≡ ⨅ λ n. μ (s n)` for `s : ℕ → Set α`.
+-- In this file we prove that the preimage of a null measurable set `s : Set Y`
+-- under a measure-preserving continuous function `f : X →ᶜ Y` is continuous in `f`
+-- in the sense that `μ ((f a ⁻¹' s) ∆ (g ⁻¹' s))` tends to zero as `f a` tends to `g`.
 --
--- ## Tags
---
--- continuity of measures
+-- As a corollary, we show that
+-- for a continuous family of continuous maps `f z : X →ᶜ Y`,
+-- a null measurable set `s`, and a null measurable set `t` of finite measure,
+-- the set of parameters `z` such that `f z ⁻¹' t` is a.e. equal to `s` is a closed set.
 
-from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid, ℝ≥0∞, ∞
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Core.Data.Subtype.Basic.Subtype
-use mathlib.Core.PropLemmas.Exists
-use mathlib.Data.Nat.Cast.Defs as Cast
-use mathlib.Data.Set.Countable.Finset
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, extended_real_line, finsets, naturals, order_duals, order_topologies,
-    ordered_rings, sets
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSpace
-from mathlib.MeasureTheory.Measure.Basic use
-    le-measure-sdiff, measure-bi_union-Finset, measure-bi_union-to_measurable,
-    measure-i_union-to_measurable, measure-sdiff
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use
-    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal-add_comm_monoid, EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add,
+    EnnReal-coded, EnnReal-div_inv_monoid, EnnReal-has_add, EnnReal-has_le, EnnReal-has_top,
+    EnnReal-has_zero, EnnReal-is_ordered_add_monoid, EnnReal-order_top, EnnReal-partial_order, ℝ≥0∞,
+    ∞
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Function.MapsTo
+use mathlib.Data.Set.Image.Set
+from mathlib.Dynamics.Ergodic.MeasurePreserving use
+    MeasurePreserving, MeasurePreserving-encodes, MeasurePreservingᵖ
+use mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving
+use mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable
+from mathlib.MeasureTheory.Measure.Basic use measure-sdiff-le_iff_le-add, measure-symm_diff-le
 from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
-use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet
-from mathlib.MeasureTheory.OuterMeasure.Ae use
-    ae, ae-eq-Set-inter, ae-eq-univ, measure_congr, ∀ᵐ, ◌=ᵐˢ⟨◌⟩◌
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty, measure-i_union-le, measure_mono
-from mathlib.Order.Bounds.Basic use i_sup_of_empty', s_sup-empty
-from mathlib.Order.Directed use
-    Directed, DirectedOn, Directedᵖ, IsCodirectedOrder, IsDirectedOrder, OrderDual-is_directed_ge
-use mathlib.Order.Directed.DirectedOn
-from mathlib.Order.Disjointed use disjointed-subset, i_union-disjointed
-from mathlib.Order.Filter.AtTopBot.CountablyGenerated use
-    OrderDual-is_countably_generated_at_bot, at_top-is_countably_generated
+use mathlib.MeasureTheory.Measure.Regular.Measure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsLocallyFiniteMeasure
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
 use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Order.Filter.CountablyGenerated use Filter-comap-is_countably_generated
-use mathlib.Order.SuccPred.Limit.Order
-from mathlib.Prelude.Algebra use bot-eq-zero'
+from mathlib.Order.SymmDiff use symm_diff_comm, symm_diff_of_ge, symm_diff_of_le, ◌∆◌
+from mathlib.Prelude.Algebra use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, DivInvMonoid-to_div,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono, Nat-ne_zero_succ,
+    NonAssocSemiring-to_add_comm_monoid_with_one, Semiring-to_non_assoc_semiring, add-le-add,
+    is_bot_zero_class, pos_iff_ne-zero, #◌
 from mathlib.Prelude.Base use
-    Coded, ap, by_em, dec, enc, eqv, fun_ext, in_all, in_and, in_eq, obtain, or_elim, out_all,
-    subst, sym, ℕ, ↔_encodes, ∃, ∃_imp, ∅, ∥∥₁_congr, 𝟘, -◌, ◌-◌, ◌<◌, ◌>◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, ap₂, dec, enc, in_not, obtain, out_not, subst, sym, Π_coded, Ω,
+    Ω_coded, 𝟘, ◌+◌, ◌/◌, ◌<◌, ◌>◌, ◌∈ᵖ◌, ◌∖◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Antitone, Antitoneᵖ, ChainCompletePartialOrder-to_partial_order,
-    ConditionallyCompletePartialOrderInf-to_inf_set,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Countable,
-    GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra,
-    GeneralizedBooleanAlgebra-to_order_bot, LinearOrder, Monotone, Monotoneᵖ, Pi-has_bot, Preorder,
-    Prop-partial_order, SemilatticeInf-to_partial_order, SemilatticeSup, Set, Subtype-countable,
-    Subtype-preorder, bi_inf-const, exists_Injective_nat, exists_prop, i_inf-le, i_inf_congr,
-    i_sup-extend-bot, i_sup-le, i_sup-subtype'', i_sup_mono, i_sup_mono', iff_self_andᵖ,
-    is_trans_le, le-i_inf, le-i_inf-comp, le-i_sup, le_antisymm, le_refl, le_trans,
-    ne-top_of_le-ne-top, nonempty_of_inhabited, sdiff-le-sdiff, set_of, ⊤, ⊥ₒ, ⋃∈, ⨆∈, ⋂◌, ⋃◌, ◌on◌,
-    ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ◌⊇ᵖ◌, ⨅◌, ⨆◌
+    CoheytingAlgebra-to_generalized_coheyting_algebra,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_coframe, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLattice-to_lattice, ConditionallyCompleteLattice-to_lattice,
+    GeneralizedCoheytingAlgebra-to_sdiff, Lattice-to_semilattice_sup, Nat-at_least_two_hadd,
+    Order-Coframe-to_coheyting_algebra, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeSup-to_max, Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_compl,
+    Set-has_le, Set-has_membership, Set-has_sdiff, le_of_lt, le_refl, le_trans, lt_irrefl,
+    ne-top_of_le-ne-top, ne_of_gt, ne_of_lt, set_of, ⊤, ◌⁻¹'◌, ◌⊆◌
+from mathlib.Prelude.Measure use
+    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, ae,
+    measure-symm_diff-eq-zero_iff, measure_congr, ◌=ᵐˢᵖ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    EventuallyEqᵖ, Eventuallyᵖ, Filter-at_top_ne_bot, FirstCountableTopology,
-    FirstCountableTopology-nhds_generated_countable, OrderTopology, Tendsto, TopologicalSpace,
-    TopologicalSpace-is_countably_generated_nhds_within, at_bot, at_top, 𝓝>◌, 𝓝◌
-from mathlib.Topology.Order.AtTopBotIxx use comap-coe-Ioi-nhds_gt, map-coe-Ioi-at_bot
-from mathlib.Topology.Order.MonotoneConvergence use
-    LinearOrder-inf_convergence_class, LinearOrder-sup_convergence_class
-use mathlib.Topology.Order.OrderClosed.CovBy
+    Continuous, ContinuousMap-coded, ContinuousMap-continuous_map_class, ContinuousMap-fun_like,
+    ContinuousMap-fun_like-coe, Eventuallyᵖ, Filter, IsClosed, IsOpen, R1Space, Tendsto,
+    TopologicalSpace, gt-mem-nhds, map-Continuous, nhds, ∀ᶠ, ◌→ᶜ◌, 𝓝◌
+from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
+use mathlib.Topology.CompactOpen.ContinuousMap
+use mathlib.Topology.Continuous.Continuous
+from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
 from std.Logic use ◌≢◌
-pub mod Antitone where
-  pub from mathlib.Order.Directed.Antitone use Directed-ge
-  pub from mathlib.Order.Monotone.Basic.Antitone use dual_left
-  pub from mathlib.Order.Monotone.Defs.Antitone use fold, «unfold»
-pub mod Directed where
-  pub from mathlib.Data.Finset.Order.Directed use Finset-le
-  pub from mathlib.Order.Directed.Directed use extend-bot, mono_comp, «unfold»
-mod Disjoint where
-  pub from mathlib.Order.Disjointed.Disjoint use disjointed
 
 mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use sub-i_inf, sub-sub_cancel
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use tsum-eq-i_sup-sum
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nat-ne-top
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use add_halves, add_thirds, div-pos
 
   pub mod Tendsto where
-    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use
-        at_top-zero_iff_lt_of_Antitone
+    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use nhds-zero
 
 mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_top-NeBot_iff
-  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Filter use
-      exists_seq-Antitone-Tendsto-at_top-at_bot, exists_seq-Monotone-Tendsto-at_top-at_top
-  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
-      IsCountablyGenerated, comap-is_countably_generated
-  unfoldable pub from mathlib.Order.Filter.CountableInter.Filter use
-      of_countable_inter, of_countable_union
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ
+  pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSet
 
   pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use refl, symm
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use rfl, symm_diff
+
+pub mod IsClosed where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use null_measurable_set
+
+mod IsOpen where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.Topology.Neighborhoods.IsOpen use iff_mem-nhds
 
 mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use disjointed
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
+  pub from mathlib.MeasureTheory.Measure.Regular.MeasurableSet use
+      exists_IsCompact-IsClosed-sdiff-lt
 
-pub mod Monotone where
-  pub from mathlib.Order.Directed.Monotone use Directed-le
-  pub from mathlib.Order.Filter.AtTopBot.CompleteLattice.Monotone use
-      i_sup-comp-Tendsto-at_top, i_union-comp-Tendsto-at_top
-  pub from mathlib.Order.Monotone.Basic.Monotone use dual_left
-  pub from mathlib.Order.Monotone.Defs.Monotone use comp, comp-Antitone, fold, «unfold»
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod OrderDual where
-  pub from mathlib.Order.Directed.OrderDual use is_directed_ge
-  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.OrderDual use
-      is_countably_generated_at_bot
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual
-
-mod Pairwise where
-  pub from mathlib.Logic.Pairwise.Pairwise use set_pairwise
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-univ
-  pub from mathlib.Data.Set.Countable.Set use Countable, to_Countable
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      bi_inter-eq-i_inter, bi_inter-subset-bi_inter_left, bi_inter_mono, bi_union-eq-i_union,
-      i_union_of_empty
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use
-      i_inter-inter, i_inter-subset, i_inter_comm, i_inter_congr, i_inter_mono', i_inter₂-subset,
-      i_union₂-subset, i_union₂_mono, sdiff-i_inter, subset-i_union
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset-sdiff_right
-  pub from mathlib.Order.SetAccumulate.Set use
-      Monotone-accumulate, accumulate, accumulate-subset-accumulate, i_union-accumulate
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Ioi
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use to_subtype
-
-  pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic
-
-  pub mod Nonempty where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use ici
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+mod NullMeasurableSet where
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet use symm_diff
+  pub from mathlib.MeasureTheory.Measure.Regular.NullMeasurableSet use exists_IsOpen-symm_diff-lt
 
 pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use Eventually-le-at_bot
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use bot, map'_iff, of_NeBot_imp
-  pub from mathlib.Topology.Order.MonotoneConvergence.Tendsto use at_top-i_inf, at_top-i_sup
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use eventually
 
-pub mod Directed where
-  -- Continuity from below:
-  -- the measure of the union of a directed sequence of (not necessarily measurable) sets
-  -- is the supremum of the measures.
-  pub measure-i_union {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-      ⦃cntι : Countable ι⦄ {μ : Measure α} {s : ι → Set α} (hd : Directed ◌⊆ᵖ◌ s)
-      → ⟦ μ ⟧ (⋃ s) ≡ ⨆ λ (i : ι). ⟦ μ ⟧ (s i)
-  unfolding PairwiseDisjointᵖ Set.i_union ◌∈ᵖ◌
-  measure-i_union {α} {ι} {μ} {s} hd = obtain (exists_Injective_nat ι) λ e he.
-      ap (λ x. ⟦ μ ⟧ x) (sym (i_sup-extend-bot he s))
-      ∙ main (Function.extend e s ⊥ₒ) (extend-bot hd he)
-      ∙ ap (λ f. ⨆ f)
-          (fun_ext λ n.
-            Function.apply_extend (λ x. ⟦ μ ⟧ x) e ⊥ₒ n
-            ∙ ap (λ h. Function.extend e (λ i. ⟦ μ ⟧ (s i)) h n) (fun_ext λ x. measure-empty))
-      ∙ i_sup-extend-bot he λ i. ⟦ μ ⟧ (s i)
+pub mod Tendsto where
+  -- Let `X` and `Y` be R₁ topological spaces
+  -- with Borel σ-algebras and measures `μ` and `ν`, respectively.
+  -- Suppose that `μ` is inner regular for finite measure sets with respect to compact sets
+  -- and `ν` is a locally finite measure.
+  -- Let `f : α → (X →ᶜ Y)` be a family of continuous maps
+  -- that converges to a continuous map `g : X →ᶜ Y` in the compact-open topology along a filter
+  -- `l`. Suppose that `g` is a measure-preserving map
+  -- and `f a` is a measure-preserving map eventually along `l`.
+  -- Then for any finite measure measurable set `s`,
+  -- the preimages `f a ⁻¹' s` tend to the preimage `g ⁻¹' s` in measure.
+  -- More precisely, the measure of the symmetric difference of these two sets tends to zero.
+  pub measure-symm_diff-preimage-nhds-zero {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {X : Type ℓ₂} ⦃cX : Coded X⦄ {Y : Type ℓ₃} ⦃cY : Coded Y⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄ ⦃borelX : BorelSpace X⦄ ⦃r1X : R1Space X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃msY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄ ⦃r1Y : R1Space Y⦄
+      {μ : Measure X} {ν : Measure Y} ⦃irclμ : Measure.InnerRegularCompactLtTop μ⦄
+      ⦃lfmν : IsLocallyFiniteMeasure ν⦄ {l : Filter α} {f : α → X →ᶜ Y} {g : X →ᶜ Y} {s : Set Y}
+      (hfg : Tendsto f l (𝓝 g)) (hf : ∀ᶠ l λ a. MeasurePreservingᵖ ⟦ f a ⟧ μ ν)
+      (hg : MeasurePreserving ⟦ g ⟧ μ ν) (hs : NullMeasurableSet s ν) (hνs : ⟦ ν ⟧ s ≢ ∞)
+      → Tendsto (λ a. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ g ⟧ ⁻¹' s))) l (𝓝 𝟘)
+  measure-symm_diff-preimage-nhds-zero {α} {X} {Y} {μ} {ν} {l} {f} {g} {s} hfg hf hg hs hνs =
+      EnnReal.Tendsto.nhds-zero.1 (gen s hs hνs)
     where
-      main : (t : ℕ → Set α) → Directed ◌⊆ᵖ◌ t → ⟦ μ ⟧ (⋃ t) ≡ ⨆ λ (n : ℕ). ⟦ μ ⟧ (t n)
-      main t hdt =
-          le_antisymm
-            (rw (sym (ap (λ x. ⟦ μ ⟧ x) i_union-disjointed ∙ measure-i_union-to_measurable t)) (
-              le_trans (measure-i_union-le _) (
-                rw EnnReal.tsum-eq-i_sup-sum (
-                  i_sup-le λ I. obtain (Finset-le hdt I) λ N hN.
-                    rw
+      iν : Measure.InnerRegularCompactLtTop ν
+      iν =
+          subst Measure.InnerRegularCompactLtTop (MeasurePreserving.map-eq hg)
+            (Measure.InnerRegularCompactLtTop.map_of_Continuous (map-Continuous g))
+
+      fu :
+          (p q r : α → Ω) (hp : ∀ᶠ l p) (hq : ∀ᶠ l q) (h : (a : α) → El (p a) → El (q a) → El (r a))
+          → ∀ᶠ l r
+      fu p q r hp hq h = Eventually.mono (Eventually.and hp hq) λ x hx. h x (hx ⬝₀) (hx ⬝₁)
+
+      sl : (A B : Set X) (h : A ⊆ B) → A ≤ B
+      sl A B h = h
+
+      opn :
+          (s : Set Y) (hs : NullMeasurableSet s ν) (hνs : ⟦ ν ⟧ s ≢ ⊤) (ε : ℝ≥0∞) (hε : ε > 𝟘)
+          (hso : IsOpen s)
+          → ∀ᶠ l λ a. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ g ⟧ ⁻¹' s)) ≤ᵖ ε
+      opn s hs hνs ε hε hso =
+          let hνs' : ⟦ μ ⟧ (⟦ g ⟧ ⁻¹' s) ≢ ⊤ = rw (MeasurePreserving.measure-preimage hg hs) hνs in
+          let hε2 : ε / # 2 ≢ 𝟘 = ne_of_gt (EnnReal.div-pos (ne_of_gt hε) EnnReal.of_nat-ne-top) in
+          obtain
+            (MeasurableSet.exists_IsCompact-IsClosed-sdiff-lt
+              (Measurable.unfold (MeasurePreserving.measurable hg) s (IsOpen.measurable_set hso))
+              hνs' hε2)
+            λ K (hKg, (hKco, (hKcl, hKμ))).
+              let hKm : NullMeasurableSet K μ = IsClosed.null_measurable_set hKcl in
+              let hK' : ⟦ μ ⟧ K ≢ ⊤ = ne-top_of_le-ne-top hνs' (measure_mono hKg) in
+              fu _ _ _ hf
+                (ContinuousMap.Tendsto-nhds-compact_open.0 hfg K hKco s hso
+                  (MapsTo.iff_subset-preimage.1 hKg))
+                λ a hfa ha.
+                  let hfa' : MeasurePreserving ⟦ f a ⟧ μ ν = dec hfa in
+                  let ha' : K ⊆ ⟦ f a ⟧ ⁻¹' s = MapsTo.subset-preimage ha in
+                  let h1 : ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∖ K) ≤ ε / # 2 =
+                    (measure-sdiff-le_iff_le-add hKm ha' hK').1 (
+                      rw (MeasurePreserving.measure-preimage hfa' hs,
+                          ← MeasurePreserving.measure-preimage hg hs)
+                        ((measure-sdiff-le_iff_le-add hKm hKg hK').0 (le_of_lt hKμ))) in
+                  le_trans {α = ℝ≥0∞} (measure-symm_diff-le (⟦ f a ⟧ ⁻¹' s) K (⟦ g ⟧ ⁻¹' s)) (
+                    subst (λ z. z ≤ ε)
                       (sym (
-                        measure-bi_union-Finset
-                          (Pairwise.set_pairwise (Disjoint.disjointed _) ⟦ I ⟧)
-                          λ n _.
-                            MeasurableSet.disjointed (λ n. MeasurableSet.to_measurable μ (t n)) n))
-                      (le_trans (measure_mono (Set.i_union₂_mono λ n _. disjointed-subset _ n)) (
-                        rw (measure-bi_union-to_measurable (Finset.Countable-to_set I) t) (
-                          le_trans (measure_mono (Set.i_union₂-subset hN))
-                            (le-i_sup (λ n. ⟦ μ ⟧ (t n)) N))))))))
-            (i_sup-le λ i. measure_mono (Set.subset-i_union t i))
+                        ap₂ (λ x y. ⟦ μ ⟧ x + ⟦ μ ⟧ y) (symm_diff_of_ge (sl _ _ ha'))
+                          (symm_diff_of_le (sl _ _ hKg))))
+                      (subst (λ z. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∖ K) + ⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' s) ∖ K) ≤ z)
+                        (EnnReal.add_halves ε) (add-le-add {α = ℝ≥0∞} h1 (le_of_lt hKμ))))
 
-pub mod Monotone where
-  -- Continuity from below:
-  -- the measure of the union of a monotone family of sets is equal to the supremum of their
-  -- measures. The theorem assumes that the `at_top` filter on the index set is countably generated,
-  -- so it works for a family indexed by a countable type, as well as `ℝ`.
-  pub measure-i_union {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-      ⦃oι : Preorder ι⦄ ⦃doι : IsDirectedOrder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_top {α = ι})⦄
-      {μ : Measure α} {s : ι → Set α} (hs : Monotone s)
-      → ⟦ μ ⟧ (⋃ s) ≡ ⨆ λ (i : ι). ⟦ μ ⟧ (s i)
-  measure-i_union {α} {ι} ⦃h⦄ {s} hs =
-      or_elim (IsEmpty.or-Nonempty ι)
-        (λ e.
-          rw (Set.i_union_of_empty ⦃empι = e⦄ s, measure-empty, i_sup_of_empty' ⦃empι = e⦄,
-              s_sup-empty {α = ℝ≥0∞})
-            (sym (
-              bot-eq-zero'
-                ⦃mα = Cast.AddMonoidWithOne-to_add_monoid
-                  ⦃i = Cast.AddCommMonoidWithOne-to_add_monoid_with_one⦄⦄)))
-        λ ne. obtain (Filter.exists_seq-Monotone-Tendsto-at_top-at_top ι ⦃neα = ne⦄) λ x hx.
-          rw (← i_union-comp-Tendsto-at_top hs hx.1,
-              ← i_sup-comp-Tendsto-at_top (fold λ a b h. measure_mono (Monotone.unfold hs a b h))
-                hx.1)
-            (Directed.measure-i_union (Directed-le (comp hs hx.0)))
+      gen : (s : Set Y) (hs : NullMeasurableSet s ν) (hνs : ⟦ ν ⟧ s ≢ ⊤) (ε : ℝ≥0∞) (hε : ε > 𝟘)
+          → ∀ᶠ l λ a. ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ g ⟧ ⁻¹' s)) ≤ᵖ ε
+      gen s hs hνs ε hε =
+          let H : 𝟘 < ε / # 3 = EnnReal.div-pos (ne_of_gt hε) EnnReal.of_nat-ne-top in
+          obtain (NullMeasurableSet.exists_IsOpen-symm_diff-lt ⦃irclμ = iν⦄ hs hνs (ne_of_gt H))
+            λ U (hUo, (hU, hUs)).
+              let hm_u : NullMeasurableSet U ν =
+                MeasurableSet.null_measurable_set (IsOpen.measurable_set hUo) in
+              fu _ _ _ hf (opn U hm_u (ne_of_lt hU) (ε / # 3) H hUo) λ a hfa ha.
+                let hfa' : MeasurePreserving ⟦ f a ⟧ μ ν = dec hfa in
+                let h1 : ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ f a ⟧ ⁻¹' U)) ≤ ε / # 3 =
+                  rw (← Set.preimage-symm_diff s U,
+                      MeasurePreserving.measure-preimage hfa' (NullMeasurableSet.symm_diff hs hm_u),
+                      symm_diff_comm s U)
+                    (le_of_lt hUs) in
+                let h2 : ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' U)) ≤ ε / # 3 = ha in
+                let h3 : ⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' s)) ≤ ε / # 3 =
+                  rw (← Set.preimage-symm_diff U s,
+                      MeasurePreserving.measure-preimage hg (NullMeasurableSet.symm_diff hm_u hs))
+                    (le_of_lt hUs) in
+                le_trans {α = ℝ≥0∞}
+                  (le_trans {α = ℝ≥0∞}
+                    (measure-symm_diff-le (⟦ f a ⟧ ⁻¹' s) (⟦ g ⟧ ⁻¹' U) (⟦ g ⟧ ⁻¹' s))
+                    (add-le-add {α = ℝ≥0∞}
+                      (measure-symm_diff-le (⟦ f a ⟧ ⁻¹' s) (⟦ f a ⟧ ⁻¹' U) (⟦ g ⟧ ⁻¹' U))
+                      (le_refl (⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' s))))))
+                  (subst
+                    (λ z.
+                      ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' s) ∆ (⟦ f a ⟧ ⁻¹' U))
+                        + ⟦ μ ⟧ ((⟦ f a ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' U))
+                        + ⟦ μ ⟧ ((⟦ g ⟧ ⁻¹' U) ∆ (⟦ g ⟧ ⁻¹' s))
+                      ≤ z)
+                    (EnnReal.add_thirds ε) (add-le-add {α = ℝ≥0∞} (add-le-add {α = ℝ≥0∞} h1 h2) h3))
 
-pub mod Antitone where
-  pub measure-i_union {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-      ⦃oι : Preorder ι⦄ ⦃coι : IsCodirectedOrder ι⦄
-      ⦃h : Filter.IsCountablyGenerated (at_bot {α = ι})⦄ {μ : Measure α} {s : ι → Set α}
-      (hs : Antitone s)
-      → ⟦ μ ⟧ (⋃ s) ≡ ⨆ λ (i : ι). ⟦ μ ⟧ (s i)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-  measure-i_union ⦃coι⦄ ⦃h⦄ {μ} hs =
-      Monotone.measure-i_union ⦃oι = _⦄ ⦃doι = coι⦄ ⦃h = h⦄ {μ = μ} (dual_left ⦃oα = _⦄ ⦃oβ = _⦄ hs)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄ where
-  -- Continuity from below: the measure of the union of a sequence of
-  -- (not necessarily measurable) sets is the supremum of the measures of the partial unions.
-  pub measure-i_union-eq-i_sup-accumulate :
-      ⦃oι : Preorder ι⦄ ⦃doι : IsDirectedOrder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_top {α = ι})⦄
-      {μ : Measure α} {s : ι → Set α}
-      → ⟦ μ ⟧ (⋃ s) ≡ ⨆ λ (i : ι). ⟦ μ ⟧ (Set.accumulate s i)
-  measure-i_union-eq-i_sup-accumulate =
-      rw (← Set.i_union-accumulate) (Monotone.measure-i_union Set.Monotone-accumulate)
-
-  pub measure-bi_union-eq-i_sup :
-      {μ : Measure α} {s : ι → Set α} {t : Set ι} (ht : Set.Countable t)
-      (hd : DirectedOn (◌⊆ᵖ◌ on s) t)
-      → ⟦ μ ⟧ (⋃∈ t s) ≡ ⨆∈ t λ (i : ι). ⟦ μ ⟧ (s i)
-  unfolding Directedᵖ Set
-  measure-bi_union-eq-i_sup {μ} {s} {t} ht hd = rw (Set.bi_union-eq-i_union t λ i _. s i,
-      Directed.measure-i_union ⦃cntι = Set.Countable.to_subtype ht⦄ (DirectedOn.Directed-val hd),
-      i_sup-subtype'' t λ i. ⟦ μ ⟧ (s i))
-
-pub mod Directed where
-  -- **Continuity from above**:
-  -- the measure of the intersection of a directed downward countable family of measurable sets
-  -- is the infimum of the measures.
-  pub measure-i_inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-      ⦃cntι : Countable ι⦄ {μ : Measure α} {s : ι → Set α} (h : (i : ι) → NullMeasurableSet (s i) μ)
-      (hd : Directed ◌⊇ᵖ◌ s) (hfin : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-      → ⟦ μ ⟧ (⋂ s) ≡ ⨅ λ (i : ι). ⟦ μ ⟧ (s i)
-  measure-i_inter {α} {μ} {s} h hd hfin = obtain hfin λ k hk.
-      let T : (t : Set α) → t ⊆ s k → ⟦ μ ⟧ t ≢ ⊤ =
-        λ _ ht. ne-top_of_le-ne-top hk (measure_mono ht) in
-      let I = Set.i_inter-subset s k in
-      rw (← EnnReal.sub-sub_cancel hk (i_inf-le (λ i. ⟦ μ ⟧ (s i)) k), EnnReal.sub-i_inf,
-          ← EnnReal.sub-sub_cancel hk (measure_mono I),
-          ← measure-sdiff I (NullMeasurableSet.i_inter h) (T _ I), Set.sdiff-i_inter,
-          measure-i_union (
-            mono_comp (λ x x'. x' ⊆ᵖ x)
-              (λ x x'. out_all (enc (Set.sdiff-subset-sdiff_right {s = s k} {t = x'} {u = x}))) hd))
-        (ap (λ x. ⟦ μ ⟧ (s k) - x)
-          (le_antisymm
-            (i_sup_mono' λ i. obtain (Directed.unfold hd i k) λ j (a, b). ∣ (j,
-              rw (← measure-sdiff (dec b) (h j) (T _ (dec b)))
-                (measure_mono (sdiff-le-sdiff (le_refl (s k)) (dec a)))) ∣₁)
-            (i_sup_mono λ i. le-measure-sdiff)))
-
-pub mod Monotone where
-  -- **Continuity from above**:
-  -- the measure of the intersection of a monotone family of measurable sets
-  -- indexed by a type with countably generated `at_bot` filter
-  -- is equal to the infimum of the measures.
-  pub measure-i_inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-      ⦃oι : Preorder ι⦄ ⦃coι : IsCodirectedOrder ι⦄
-      ⦃h : Filter.IsCountablyGenerated (at_bot {α = ι})⦄ {μ : Measure α} {s : ι → Set α}
-      (hs : Monotone s) (hsm : (i : ι) → NullMeasurableSet (s i) μ)
-      (hfin : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-      → ⟦ μ ⟧ (⋂ s) ≡ ⨅ λ (i : ι). ⟦ μ ⟧ (s i)
-  measure-i_inter {ι} {μ} {s} hs hsm hfin =
-      le_antisymm (le-i_inf λ i. measure_mono (Set.i_inter-subset s i))
-        let instance ne = Exists.nonempty hfin in
-          obtain (Filter.exists_seq-Antitone-Tendsto-at_top-at_bot ι) λ x (hxm, hx).
-            le_trans (le-i_inf-comp (⟦ μ ⟧ ∘ s) x) (
-              rw
-                (← Directed.measure-i_inter (λ n. hsm (x n))
-                  (Antitone.Directed-ge (comp-Antitone hs hxm))
-                  (obtain hfin λ k hk.
-                    obtain (Eventually.exists (Tendsto.Eventually-le-at_bot hx k)) λ n hn.
-                      ∣ (n, ne-top_of_le-ne-top hk (measure_mono (Monotone.unfold hs _ _ hn))) ∣₁))
-                (measure_mono (
-                  Set.i_inter_mono' λ i.
-                    obtain (Eventually.exists (Tendsto.Eventually-le-at_bot hx i))
-                      λ n hn. ∣ (n, Monotone.unfold hs _ _ hn) ∣₁)))
-
--- Continuity from above (a.e. version):
--- the measure of the intersection of a family of sets that is almost everywhere monotone
--- is equal to the infimum of the measures.
-pub measure-i_inter_of_ae-Monotone {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-    ⦃oι : Preorder ι⦄ ⦃coι : IsCodirectedOrder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_bot {α = ι})⦄
-    {μ : Measure α} {s : ι → Set α} (hs : ∀ᵐ μ λ (ω : α). Monotoneᵖ λ (x : ι). ω ∈ᵖ s x)
-    (hsm : (i : ι) → NullMeasurableSet (s i) μ) (hfin : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-    → ⟦ μ ⟧ (⋂ s) ≡ ⨅ λ (i : ι). ⟦ μ ⟧ (s i)
-unfolding EventuallyEqᵖ Eventuallyᵖ Filter.EventuallyEqSetᵖ Filter.of_countable_inter
-    Filter.of_countable_union Set.inter ae ◌≤ᵖ◌
-measure-i_inter_of_ae-Monotone {α} {ι} {μ} {s} hs hsm hfin = obtain hfin λ i hi.
-    let M : Set α = set_of λ ω. Monotoneᵖ λ (x : ι). ω ∈ᵖ s x in
-    let hst : (i : ι) → s i =ᵐˢ⟨ μ ⟩ s i ∩ M = λ i. Eventually.mono {f = ae μ} hs λ (ω : α) hω.
-      let e : ω ∈ s i ↔ ω ∈ s i ∩ M = dec ⦃d = ↔_encodes⦄ (simp iff_self_andᵖ (in_all λ _. hω)) in
-      in_eq (eqv e) in
-    rw (i_inf_congr λ (i : ι). measure_congr (hst i),
-        ← Monotone.measure-i_inter
-          (Monotone.fold λ i j hij. dec (
-            Set.Subset.fold
-              λ _ hω. dec (in_and (Monotone.unfold (hω ⬝₁) i j hij ⬝ (hω ⬝₀)) (hω ⬝₁))))
-          (λ i. NullMeasurableSet.congr (hsm i) (hst i))
-          (∣ (i, rw (← measure_congr (hst i)) hi) ∣₁))
-      (measure_congr (
-        rw (← Set.i_inter-inter ⦃neι = Nonempty.intro i⦄) (
-          subst (λ x. x =ᵐˢ⟨ μ ⟩ ⋂ s ∩ M) (Set.inter-univ (⋂ s))
-            (ae-eq-Set-inter (Filter.EventuallyEqSet.refl (ae μ) (⋂ s))
-              (Filter.EventuallyEqSet.symm {l = ae μ} (ae-eq-univ.1 (dec hs)))))))
-
-pub mod Antitone where
-  -- **Continuity from above**:
-  -- the measure of the intersection of an antitone family of measurable sets
-  -- indexed by a type with countably generated `at_top` filter
-  -- is equal to the infimum of the measures.
-  pub measure-i_inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-      ⦃oι : Preorder ι⦄ ⦃doι : IsDirectedOrder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_top {α = ι})⦄
-      {μ : Measure α} {s : ι → Set α} (hs : Antitone s) (hsm : (i : ι) → NullMeasurableSet (s i) μ)
-      (hfin : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-      → ⟦ μ ⟧ (⋂ s) ≡ ⨅ λ (i : ι). ⟦ μ ⟧ (s i)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
-  measure-i_inter ⦃oι⦄ ⦃h⦄ hs =
-      Monotone.measure-i_inter ⦃oι = _⦄ ⦃coι = OrderDual.is_directed_ge ⦃leα = _⦄⦄
-        ⦃h = OrderDual.is_countably_generated_at_bot ⦃oα = oι⦄⦄ (dual_left ⦃oα = oι⦄ ⦃oβ = _⦄ hs)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄ where
-  -- Continuity from above (a.e. version):
-  -- the measure of the intersection of a family of sets that is almost everywhere antitone
-  -- is equal to the infimum of the measures.
-  pub measure-i_inter_of_ae-Antitone :
-      ⦃oι : Preorder ι⦄ ⦃doι : IsDirectedOrder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_top {α = ι})⦄
-      {μ : Measure α} {s : ι → Set α} (hs : ∀ᵐ μ λ (ω : α). Antitoneᵖ λ (x : ι). ω ∈ᵖ s x)
-      (hsm : (i : ι) → NullMeasurableSet (s i) μ) (hfin : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-      → ⟦ μ ⟧ (⋂ s) ≡ ⨅ λ (i : ι). ⟦ μ ⟧ (s i)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
-  measure-i_inter_of_ae-Antitone ⦃oι⦄ ⦃h⦄ hs =
-      measure-i_inter_of_ae-Monotone ⦃oι = _⦄ ⦃coι = OrderDual.is_directed_ge ⦃leα = _⦄⦄
-        ⦃h = OrderDual.is_countably_generated_at_bot ⦃oα = oι⦄⦄
-        (Eventually.mono hs λ _. Antitone.dual_left ⦃oα = oι⦄ ⦃oβ = _⦄)
-
-  -- Continuity from above: the measure of the intersection of a sequence of
-  -- measurable sets is the infimum of the measures of the partial intersections.
-  pub measure-i_inter-eq-i_inf-measure-i_inter-le :
-      ⦃cntι : Countable ι⦄ ⦃oι : Preorder ι⦄ ⦃doι : IsDirectedOrder ι⦄ {μ : Measure α}
-      {s : ι → Set α} (h : (i : ι) → NullMeasurableSet (s i) μ)
-      (hfin : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-      → ⟦ μ ⟧ (⋂ s) ≡ ⨅ λ (i : ι). ⟦ μ ⟧ (⋂ λ (j : ι). ⋂ λ (_ : j ≤ i). s j)
-  unfolding Set Set.Ici Set.Iic Set.i_inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  measure-i_inter-eq-i_inf-measure-i_inter-le ⦃oι⦄ {μ} h hfin =
-      rw
-        (← Antitone.measure-i_inter
-            (Antitone.fold
-              λ _ _ h. Set.bi_inter_mono (Set.Iic.subset-Iic.1 h) λ _ _. Set.Subset.rfl)
-            (λ i. NullMeasurableSet.bi_inter (Set.to_Countable λ j. oι.le j i) λ x _. h x)
-            (∃_imp
-              (λ k hk. ne-top_of_le-ne-top hk (measure_mono (Set.i_inter₂-subset k (le_refl k))))
-              hfin),
-          Set.i_inter_comm)
-        (ap ⟦ μ ⟧ (Set.i_inter_congr λ (i : ι). sym (bi_inf-const Set.Nonempty.ici)))
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄ where
-    -- Continuity from below: the measure of the union of an increasing sequence of (not necessarily
-    -- measurable) sets is the limit of the measures.
-    pub measure-i_union-at_top :
-        ⦃oι : Preorder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_top {α = ι})⦄ {μ : Measure α}
-        {s : ι → Set α} (hm : Monotone s)
-        → Tendsto (⟦ μ ⟧ ∘ s) at_top (𝓝 (⟦ μ ⟧ (⋃ s)))
-    measure-i_union-at_top ⦃h⦄ hm = of_NeBot_imp λ hne.
-        let p = Filter.at_top-NeBot_iff.0 hne in
-        rw (Monotone.measure-i_union ⦃doι = p.1⦄ hm)
-          (at_top-i_sup (Monotone.fold λ a b h. measure_mono (Monotone.unfold ⦃oα = _⦄ hm a b h)))
-
-    pub measure-i_union-at_bot :
-        ⦃oι : Preorder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_bot {α = ι})⦄ {μ : Measure α}
-        {s : ι → Set α} (hm : Antitone s)
-        → Tendsto (⟦ μ ⟧ ∘ s) at_bot (𝓝 (⟦ μ ⟧ (⋃ s)))
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-    measure-i_union-at_bot ⦃h⦄ {μ} hm =
-        measure-i_union-at_top ⦃oι = _⦄ ⦃h = h⦄ {μ = μ} (Antitone.dual_left ⦃oα = _⦄ ⦃oβ = _⦄ hm)
-
-    -- Continuity from below: the measure of the union of a sequence of (not necessarily measurable)
-    -- sets is the limit of the measures of the partial unions.
-    pub measure-i_union-accumulate :
-        ⦃oι : Preorder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_top {α = ι})⦄ {μ : Measure α}
-        {s : ι → Set α}
-        → Tendsto (λ (i : ι). ⟦ μ ⟧ (Set.accumulate s i)) at_top (𝓝 (⟦ μ ⟧ (⋃ s)))
-    measure-i_union-accumulate ⦃h⦄ = of_NeBot_imp λ h.
-        rw (measure-i_union-eq-i_sup-accumulate ⦃doι = (Filter.at_top-NeBot_iff.0 h).1⦄) (
-          at_top-i_sup
-            (Monotone.fold λ i j hij. measure_mono (Set.accumulate-subset-accumulate hij)))
-
-    -- Continuity from above: the measure of the intersection of a decreasing sequence of measurable
-    -- sets is the limit of the measures.
-    pub measure-i_inter-at_top :
-        ⦃oι : Preorder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_top {α = ι})⦄ {μ : Measure α}
-        {s : ι → Set α} (hs : (i : ι) → NullMeasurableSet (s i) μ) (hm : Antitone s)
-        (hf : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-        → Tendsto (⟦ μ ⟧ ∘ s) at_top (𝓝 (⟦ μ ⟧ (⋂ s)))
-    measure-i_inter-at_top ⦃h⦄ hs hm hf = of_NeBot_imp λ hne.
-        let p = Filter.at_top-NeBot_iff.0 hne in
-        rw (Antitone.measure-i_inter ⦃doι = p.1⦄ hm hs hf)
-          (at_top-i_inf (Antitone.fold λ a b h. measure_mono (Antitone.unfold hm a b h)))
-
-    -- Continuity from above: the measure of the intersection of an increasing sequence of
-    -- measurable sets is the limit of the measures.
-    pub measure-i_inter-at_bot :
-        ⦃oι : Preorder ι⦄ ⦃h : Filter.IsCountablyGenerated (at_bot {α = ι})⦄ {μ : Measure α}
-        {s : ι → Set α} (hs : (i : ι) → NullMeasurableSet (s i) μ) (hm : Monotone s)
-        (hf : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-        → Tendsto (⟦ μ ⟧ ∘ s) at_bot (𝓝 (⟦ μ ⟧ (⋂ s)))
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual Set.Ici Set.Iic at_bot at_top ◌≤ᵖ◌
-    measure-i_inter-at_bot ⦃h⦄ hs hm hf =
-        measure-i_inter-at_top ⦃oι = _⦄ ⦃h = h⦄ hs (Monotone.dual_left ⦃oα = _⦄ ⦃oβ = _⦄ hm) hf
-
-    -- Continuity from above: the measure of the intersection of a sequence of measurable sets such
-    -- that one has finite measure is the limit of the measures of the partial intersections.
-    pub measure-i_inter-le :
-        ⦃cntι : Countable ι⦄ ⦃oι : Preorder ι⦄ {μ : Measure α} {s : ι → Set α}
-        (hm : (i : ι) → NullMeasurableSet (s i) μ) (hf : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞)
-        → Tendsto (λ (i : ι). ⟦ μ ⟧ (⋂ λ (j : ι). ⋂ λ (_ : j ≤ i). s j)) at_top (𝓝 (⟦ μ ⟧ (⋂ s)))
-    unfolding Set Set.Iic ◌∈ᵖ◌
-    measure-i_inter-le hm hf = of_NeBot_imp λ n.
-        rw
-          (measure-i_inter-eq-i_inf-measure-i_inter-le ⦃doι = (Filter.at_top-NeBot_iff.0 n).1⦄ hm
-            hf)
-          (at_top-i_inf (
-            Antitone.fold
-              λ i j h. measure_mono (Set.bi_inter-subset-bi_inter_left (Set.Iic.subset-Iic.1 h))))
-
--- Some version of continuity of a measure in the empty set using the intersection along a set of
--- sets.
-pub exists_measure-i_inter-lt {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-    ⦃lι : SemilatticeSup ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} {s : ι → Set α}
-    (hm : (i : ι) → NullMeasurableSet (s i) μ) {ε : ℝ≥0∞} (hε : 𝟘 < ε)
-    (hfin : ∃ λ (i : ι). ⟦ μ ⟧ (s i) ≢ ∞) (hfem : ⋂ s ≡ ∅)
-    → ∃ λ (m : ι). ⟦ μ ⟧ (⋂ λ (n : ι). ⋂ λ (_ : n ≤ m). s n) < ε
-unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-exists_measure-i_inter-lt {α} {ι} {μ} hm {ε} hε hfin hfem =
-    (EnnReal.Tendsto.at_top-zero_iff_lt_of_Antitone ⦃neβ = obtain hfin λ i _. Nonempty.intro i⦄ (
-        Antitone.fold λ i j hij. measure_mono (Set.bi_inter-subset-bi_inter_left (dec
-            (Set.Subset.fold λ k hk. le_trans {α = ι} hk hij))))).0
-      (rw (← measure-empty {α = α} {μ = μ}, ← hfem) (Tendsto.measure-i_inter-le hm hfin)) ε hε
-
-pub mod Tendsto where
-  -- The measure of the intersection of a decreasing sequence of measurable
-  -- sets indexed by a linear order with first countable topology is the limit of the measures.
-  pub measure-bi_inter-gt {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄
-      ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄ ⦃otι : OrderTopology ι⦄
-      ⦃fctι : FirstCountableTopology ι⦄ {μ : Measure α} {s : ι → Set α} {a : ι}
-      (hs : (r : ι) → r > a → NullMeasurableSet (s r) μ)
-      (hm : (i j : ι) → a < i → i ≤ j → s i ⊆ s j) (hf : ∃ λ (r : ι). r > a × ⟦ μ ⟧ (s r) ≢ ∞)
-      → Tendsto (⟦ μ ⟧ ∘ s) (𝓝> a) (𝓝 (⟦ μ ⟧ (⋂ λ (r : ι). ⋂ λ (_ : r > a). s r)))
-  unfolding Set Set.Ioi ◌∈ᵖ◌ ◌≤ᵖ◌
-  measure-bi_inter-gt {a} hs hm hf =
-      by_em (Order.IsPredPrelimit a)
-        (λ ha.
-          let this : Filter.IsCountablyGenerated at_bot =
-            rw (← comap-coe-Ioi-nhds_gt a ha)
-              (Filter.comap-is_countably_generated (𝓝> a) λ a. a.0) in
-          rw (← map-coe-Ioi-at_bot _ ha) (
-            map'_iff.1 (
-              rw Set.bi_inter-eq-i_inter (
-                measure-i_inter-at_bot ⦃h = this⦄ (Subtype.forall.1 hs)
-                  (Monotone.fold λ i j. hm i.0 j.0 i.1)
-                  (simp (Subtype.exists, exists_prop, ∥∥₁_congr) hf)))))
-        λ ha. obtain (simp Order.not-IsPredPrelimit_iff at ha) λ _ hab. simp (CovBy.nhds_gt hab) bot
+pub mod IsClosed where
+  -- Let `f : Z → (X →ᶜ Y)` be a continuous (in the compact open topology) family
+  -- of continuous measure-preserving maps.
+  -- Let `t : Set Y` be a null measurable set of finite measure.
+  -- Then for any `s`, the set of parameters `z`
+  -- such that the preimage of `t` under f_z is a.e. equal to `s`
+  -- is a closed set.
+  --
+  -- In particular, if `X ≡ Y` and `s ≡ t`,
+  -- then we see that the a.e. stabilizer of a set is a closed set.
+  pub set_of_pred-preimage-ae-eq {ℓ₁ ℓ₂ ℓ₃} :
+      {X : Type ℓ₁} ⦃cX : Coded X⦄ {Y : Type ℓ₂} ⦃cY : Coded Y⦄ {Z : Type ℓ₃} ⦃cZ : Coded Z⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄ ⦃borelX : BorelSpace X⦄ ⦃r1X : R1Space X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃msY : MeasurableSpace Y⦄ ⦃borelY : BorelSpace Y⦄ ⦃r1Y : R1Space Y⦄
+      ⦃tZ : TopologicalSpace Z⦄ {μ : Measure X} {ν : Measure Y}
+      ⦃irclμ : Measure.InnerRegularCompactLtTop μ⦄ ⦃lfmν : IsLocallyFiniteMeasure ν⦄
+      {f : Z → X →ᶜ Y} (hf : Continuous f) (hfm : (z : Z) → MeasurePreserving ⟦ f z ⟧ μ ν)
+      (s : Set X) {t : Set Y} (htm : NullMeasurableSet t ν) (ht : ⟦ ν ⟧ t ≢ ∞)
+      → IsClosed (set_of λ (z : Z). ⟦ f z ⟧ ⁻¹' t =ᵐˢᵖ⟨ μ ⟩ s)
+  unfolding Eventuallyᵖ Set ◌∈ᵖ◌
+  set_of_pred-preimage-ae-eq {μ} {f} hf hfm s {t} htm ht = record {
+    is_open_compl' = IsOpen.iff_mem-nhds.1 λ z hz.
+        Eventually.mono {f = nhds z}
+          (Tendsto.eventually
+            (Tendsto.measure-symm_diff-preimage-nhds-zero (Continuous.tendsto hf z)
+              (Eventually.of_forall {f = nhds z} λ w'. enc (hfm w')) (hfm z) htm ht)
+            (gt-mem-nhds {a = ⟦ μ ⟧ ((⟦ f z ⟧ ⁻¹' t) ∆ s)}
+              (pos_iff_ne-zero.1 λ e. out_not hz (enc (measure-symm_diff-eq-zero_iff.0 e)))))
+          λ w' hw. in_not λ hw'.
+            let h : Filter.EventuallyEqSet (ae μ) (⟦ f w' ⟧ ⁻¹' t) s = dec hw' in
+            lt_irrefl _ (
+              rw (measure_congr (Filter.EventuallyEqSet.symm_diff h Filter.EventuallyEqSet.rfl),
+                  symm_diff_comm s)
+                at hw);
+  }

@@ -2,59 +2,62 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Folded {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+mod Places {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.lanes_theory.specs.Lane use lane
-from Rattle.machine.specs.Sizes use width
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp, Cond
+from Rattle.mid_func.specs.Filled use Room
 use Rattle.simplify.crate.given {𝓁} as goal
-from RattleLemmas.Lanes use ones_if
-from RattleLemmas.Widths use bits
-from RattleLemmas.Words use truncate
-from std.Bool use cond
-from std.Path use ◌≡◌
 
-abbrev pub walk-lanes-folded-each_lane : goal.walk-lanes-folded-each_lane-given {0}
-walk-lanes-folded-each_lane = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.i-end)
-          × (now.out < 2 ^ (i-at * bits (width now.w)))
-          × ((j : ℕ)
-              → j < i-at
-              → lane now.w now.out j
-                ≡ truncate (width now.w) (
-                    bin (cond now.sum BinOp.Add BinOp.Sub) (width now.w) (lane now.w now.a j)
-                      (lane now.w now.b j)));
+abbrev pub walk-lanes-places-divides_long : goal.walk-lanes-places-divides_long-given {0}
+walk-lanes-places-divides_long = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }
 
-abbrev pub walk-lanes-folded-equal_lanes : goal.walk-lanes-folded-equal_lanes-given {0}
-walk-lanes-folded-equal_lanes = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.i-end)
-          × (now.out < 2 ^ (i-at * bits (width now.w)))
-          × ((j : ℕ)
-              → j < i-at
-              → lane now.w now.out j
-                ≡ ones_if (width now.w)
-                    (compare Cond.Eq (width now.w) (lane now.w now.a j) (lane now.w now.b j)));
+abbrev pub walk-lanes-places-impl-Places-add_reads :
+    goal.walk-lanes-places-impl-Places-add_reads-given {0}
+walk-lanes-places-impl-Places-add_reads = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }
 
-abbrev pub walk-lanes-folded-products : goal.walk-lanes-folded-products-given {0}
-walk-lanes-folded-products = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.i-end)
-          × (now.out < 2 ^ (i-at * bits (width now.w)))
-          × ((j : ℕ)
-              → j < i-at
-              → lane now.w now.out j
-                ≡ truncate (width now.w)
-                    (bin BinOp.Mul (width now.w) (lane now.w now.a j) (lane now.w now.b j)));
+abbrev pub walk-lanes-places-impl-Places-count_reads :
+    goal.walk-lanes-places-impl-Places-count_reads-given {0}
+walk-lanes-places-impl-Places-count_reads = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Unit;
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Room now.list;
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Room now.list;
+}
+
+abbrev pub walk-lanes-places-impl-Places-fill : goal.walk-lanes-places-impl-Places-fill-given {0}
+walk-lanes-places-impl-Places-fill = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Unit;
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. Unit;
+}
+
+abbrev pub walk-lanes-places-impl-Places-fill_block :
+    goal.walk-lanes-places-impl-Places-fill_block-given {0}
+walk-lanes-places-impl-Places-fill_block = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub walk-lanes-places-impl-Extent-of : goal.walk-lanes-places-impl-Extent-of-given {0}
+walk-lanes-places-impl-Extent-of = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Unit;
 }

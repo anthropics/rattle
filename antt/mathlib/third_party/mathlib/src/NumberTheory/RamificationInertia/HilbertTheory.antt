@@ -1,955 +1,844 @@
--- Copyright (c) 2026 Xavier Roblot. All rights reserved.
+-- Copyright (c) 2022 Anne Baanen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Xavier Roblot
+-- Authors: Anne Baanen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Decomposition and inertia rings
+-- # Ramification index
 --
--- We develop Hilbert's theory of the splitting of a prime ideal in a Galois extension, working
--- throughout at the level of rings.
+-- Given `P : Ideal S` lying over `p : Ideal R` for the ring extension `f : R →+* S` (assuming `P`
+-- and `p` are prime or maximal where needed), the **ramification index**
+-- `Ideal.ramification_idx' p P` is the multiplicity of `P` in the image of `p` under `f`.
 --
--- Let `A ⊆ B` be commutative rings with `B` Galois over `A` with group `G`, let `p` be a prime of
--- `A` and `P` a prime of `B` lying over `p`. The *decomposition ring* `R` and the *inertia ring*
--- `R'` of `P` are the intermediate rings fixed by the decomposition and inertia subgroups of `P`;
--- since the inertia group is contained in the decomposition group, they fit into a tower A ⊆ R ⊆ R'
--- ⊆ B.
+-- ## Implementation notes
 --
--- ## Ring predicates
+-- Often the above theory is set up in the case where:
+-- * `R` is the ring of integers of a number field `K`,
+-- * `L` is a finite separable extension of `K`,
+-- * `S` is the integral closure of `R` in `L`,
+-- * `p` and `P` are maximal ideals,
+-- * `P` is an ideal lying over `p`.
 --
--- For an intermediate ring `R` of `B`, we introduce two characteristic predicates:
+-- We will try to relax the above hypotheses as much as possible.
 --
--- * `Ideal.IsDecompositionRing G P R`: `B` is Galois over `R` with Galois group the *decomposition
---   group* of `P`, that is the stabilizer of `P` in `G`;
--- * `Ideal.IsInertiaRing G P R`: `B` is Galois over `R` with Galois group the *inertia group* of
---   `P`, that is the subgroup of `G` acting trivially modulo `P`.
+-- ## Notation
 --
--- ## Relation to the classical field setting
---
--- In the classical setting L/K is a Galois extension of fields with G = Gal(L/K), and `A`, `B` are
--- subrings of `K`, `L` with `K` the fraction field of `A`, `L` that of `B`, and `B` the integral
--- closure of `A` in `L`. The decomposition (resp. inertia) *field* is the subfield of `L` fixed by
--- the decomposition (resp. inertia) group of `P`, and the associated ring is the integral closure
--- of `A` in this field. Decomposition and inertia rings arising this way are provided by
--- `Ideal.IsDecompositionRing.of_IsFractionRing` and `Ideal.IsInertiaRing.of_IsFractionRing`.
+-- In this file, `e` stands for the ramification index of `P` over `p`, leaving `p` and `P`
+-- implicit.
 
+from mathlib.Algebra.Algebra.Basic use Module-IsTorsionFree-to_faithful_smul
+use mathlib.Algebra.Algebra.Basic.Algebra
 use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-from mathlib.Algebra.Algebra.Operations use Submodule-add_comm_monoid_with_one
-use mathlib.Algebra.Field.Defs.DivisionSemiring
-use mathlib.Algebra.Field.Defs.Field
-use mathlib.Algebra.Field.Defs.Semifield
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Subgroup.Actions use Subgroup-smul_comm_class_left
-use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
-from mathlib.Algebra.Group.Subgroup.Finite use Subgroup-finite_subtype_mem
-from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-smul_distrib_class
-use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
-use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
-from mathlib.Algebra.Ring.Action.Basic use
-    MulSemiringAction, MulSemiringAction-to_distrib_mul_action,
-    MulSemiringAction-to_mul_distrib_mul_action
-use mathlib.Algebra.Ring.Action.Basic.MulSemiringAction
-from mathlib.Algebra.Ring.Action.Subobjects use Subgroup-mul_semiring_action
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+from mathlib.Algebra.Algebra.Equiv use AlgEquivClass, ◌≃ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Algebra.Operations use
+    Submodule-is_reduced, Submodule-non_unital_semiring, Submodule-one
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.GcdMonoid.Basic use
+    NormalizedGcdMonoid-to_normalization_monoid, normalize, normalize-eq,
+    normalized_gcd_monoid_of_strong
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower, Monoid-to_mul_action, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+from mathlib.Algebra.Group.Basic use add-eq_left
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
+use mathlib.Algebra.Group.Equiv.Defs.MulEquivClass
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_add, CommMonoid-to_monoid, Monoid-to_semigroup,
+    is_mul_torsion_free_of_has_unique_roots, mul-one, pow-one, pow-two, pow-zero
+from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul
+from mathlib.Algebra.Group.Submonoid.Defs use Submonoid-partial_order
+from mathlib.Algebra.Group.Torsion use has_unique_roots_of_subsingleton
+from mathlib.Algebra.Group.Units.Defs use Units-coded, Units-monoid
+use mathlib.Algebra.GroupWithZero.Associated.Associated
+from mathlib.Algebra.GroupWithZero.Basic use pow-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use
+    CommMonoidWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    SemigroupWithZero-to_semigroup, mul-zero, zero-mul
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use ◌⁰
+from mathlib.Algebra.GroupWithZero.Torsion use UniqueFactorizationMonoid-has_unique_roots
+from mathlib.Algebra.Module.Submodule.Defs use Submodule-decidable_eq
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
+from mathlib.Algebra.NeZero use two-ne-zero
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_left_cancel_add_of_add_left_reflect_le
+from mathlib.Algebra.Prime.Defs use Prime
+use mathlib.Algebra.Prime.Defs.Irreducible
+use mathlib.Algebra.Prime.Defs.Prime
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_comm_monoid_with_zero, IsDomain, IsDomain-to_nontrivial, Ring-to_add_comm_group,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, mul-add
 use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Equiv.RingEquivClass
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Algebra.Ring.NonZeroDivisors.IsMulTorsionFree
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Data.Function.Injective
-from mathlib.FieldTheory.Galois.Basic use IsGalois
-use mathlib.FieldTheory.Galois.Basic.FixedPoints
-from mathlib.FieldTheory.Galois.IsGaloisGroup use IsGaloisGroup-of_is_galois, IsGaloisGroup-subgroup
-from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use AlgHom-finite
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField-algebra_subtype_mem, IntermediateField-set_like-sort,
-    IntermediateField-to_field
-use mathlib.FieldTheory.Tower.FiniteDimensional
-use mathlib.GroupTheory.GroupAction.Defs.MulAction
-from mathlib.Instances.Parts.Ring use basics, localizations, naturals, sets
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.NumberTheory.RamificationInertia as Up
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AlgEquiv-apply_mul_semiring_action, AlgEquiv-apply_smul_comm_class', AlgEquiv-aut,
-    AlgEquiv-coded, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_add,
-    Distrib-to_mul, DistribMulAction-to_mul_action, DivInvMonoid-to_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, Finite-alg_equiv, Group, Group-to_div_inv_monoid, Ideal,
-    IsCancelMulZero-to_is_left_cancel_mul_zero, IsCancelMulZero-to_is_right_cancel_mul_zero,
-    IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial,
-    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono, IsScalarTower, IsScalarTower-left,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Module-IsTorsionFree-to_faithful_smul,
-    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action,
-    MulDistribMulAction-to_mul_action, MulEquiv-equiv_like-coe, MulOne-to_mul,
-    MulOneClass-to_mul_one, MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, Nat-comm_semiring,
-    Nat-is_cancel_mul_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, PosMulStrictMono-to_pos_mul_reflect_le,
-    Ring-to_add_comm_group, Ring-to_semiring, RingEquiv-equiv_like-coe, RingHom-fun_like-coe,
-    SMulDistribClass, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Subgroup-set_like,
-    Subgroup-set_like-sort, Subgroup-to_group, Submodule-coded, algebra_map, algebra_map-smul',
-    distrib_of_semiring, eq-and-eq_of_pos_of_le_of_mul-le-mul, is_domain_of_semifield, mul_assoc,
-    mul_comm, mul_left_Injective₀, mul_right_inj', one-mul, right_eq-mul₀, smul-div₀', ◌≃+*◌,
-    ◌≃ₐ⟨◌⟩◌
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Data.ENat.Defs use ENat, ℕ∞
+use mathlib.Data.ENat.Monoid.ENat
+from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
+from mathlib.Instances.Parts.Ring use
+    algebra_homs, algebras, basics, boolean_algebras, class_codes, extended_naturals, ideals,
+    idempotent_semirings, localizations, multisets, naturals, ordered_rings, rings, sets
+from mathlib.Lean.Meta.CongrTheorems use
+    Lean-Meta-fast_subsingleton_forall, Meta-fast_subsingleton_decidable
+use mathlib.Logic.Equiv.Defs.EquivLike
+from mathlib.Order.Lattice.Nat use Nat-conditionally_complete_linear_order_bot, Nat-sup_set
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, ap, ap₂, by_prf, dec, enc, in_and, in_eq, nonempty_elim, obtain, obtain₂,
-    out_and, subst, sym, Ω, ℕ, ↔_mpr, ↥◌, ◌*◌, ◌/◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Finite, Set, le_refl, ne_of_gt, smul_of_mul, ｛◌｝ˢ
-from mathlib.RingTheory.Algebraic.Integral use
-    Algebra-IsAlgebraic-is_integral, Algebra-IsAlgebraic-of_finite
+    Coded, El, ap, ap₂, by_em, dec, enc, fun_ext, in_exists, le_of_eq_of_le, obtain, or_elim,
+    out_ex, propext, refl, subst, suc, suppose_not, sym, zero, ¬_imp_symm, ℕ, ↔-false, ∀ᵖ, ∃, ∃ᵖ,
+    ∥∥₁_map, 𝟘, ◌*◌, ◌+◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∣ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_bounded_order,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Decidable-coded, DecidablePred,
+    EquivLike, Injective, LinearOrder-to_partial_order, OrderBot-to_bot,
+    SemilatticeInf-to_partial_order, Set, Unique-subsingleton, bot-le, classical, classical_pred,
+    cs_sup-le-cs_sup', dite-eq_right, eq-or-ne, le-bot_iff, le-top, le_antisymm, le_of_eq, le_of_lt,
+    le_of_not-gt, le_refl, le_trans, mt, ne-bot_of_le-ne-bot, not-le, not-le_of_gt, not-ne_iff,
+    s_sup, set_of, sup-le, sup_of_le_left, top-ne-bot, ⊤, ⊥ₒ
 from mathlib.RingTheory.DedekindDomain.Basic use
     IsDedekindDomain, IsDedekindDomain-to_is_dedekind_ring, IsDedekindDomain-to_is_domain,
-    IsDedekindRing-to_is_integral_closure, IsDedekindRing-to_is_noetherian
-from mathlib.RingTheory.Flat.Basic use Module-Flat-of_free
-from mathlib.RingTheory.Flat.FaithfullyFlat.Algebra use Module-FaithfullyFlat-faithful_smul
-from mathlib.RingTheory.Flat.FaithfullyFlat.Basic use
-    Module-FaithfullyFlat-of_nontrivial_of_free, Module-FaithfullyFlat-to_flat
-from mathlib.RingTheory.Flat.TorsionFree use Module-Flat-of_is_dedekind_domain_of_is_torsion_free
-from mathlib.RingTheory.Ideal.GoingUp use Ideal-nonempty_primes_over
-from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-is_prime'
-from mathlib.RingTheory.Ideal.Over use Ideal-LiesOver-encodes
-from mathlib.RingTheory.Ideal.Pointwise use Ideal-pointwise_distrib_mul_action
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
-from mathlib.RingTheory.Ideal.Quotient.Noetherian use Ideal-Quotient-is_noetherian_ring
-from mathlib.RingTheory.IntegralClosure.Algebra.Basic use Algebra-IsIntegral-of_finite
-from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use IsIntegrallyClosed
-from mathlib.RingTheory.IsGaloisGroup.Defs use IsGaloisGroup
-from mathlib.RingTheory.Localization.FractionRing use
-    IsFractionRing, IsFractionRing-faithful_smul_fraction_ring
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+    IsDedekindRing-to_dimension_le_one, IsDedekindRing-to_is_noetherian
+from mathlib.RingTheory.DedekindDomain.Ideal.Basic use
+    Ideal-is_cancel_mul_zero, Ideal-unique_factorization_monoid, Ideal-wf_dvd_monoid
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use Ideal-strong_normalized_gcd_monoid
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.Ideal.Operations use Ideal-idem_comm_semiring, Ideal-unique_units
+from mathlib.RingTheory.Localization.AtPrime.Basic use Localization-AtPrime-is_local_ring
+use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
 from mathlib.RingTheory.Localization.Submodule use IsLocalization-is_noetherian_ring_localization
+from mathlib.RingTheory.Multiplicity use
+    emultiplicity, emultiplicity-eq-zero, emultiplicity-eq-zero_of_Irreducible-ne,
+    emultiplicity-mul, multiplicity, multiplicity-eq_of_emultiplicity-eq-some,
+    multiplicity-zero_left
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
+use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
 from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
-from mathlib.RingTheory.QuasiFinite.Basic use Algebra-QuasiFinite-of_finite
-from mathlib.RingTheory.SimpleModule.Basic use
-    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
-    is_simple_module
-
-mod Algebra where
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Separable.Algebra use
-      HasSeparableResidueFieldsAt
-
-  pub mod IsAlgebraic where
-    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use FaithfulSMul-tower_top
-    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use of_finite
-
-  pub mod IsIntegral where
-    pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.Algebra.IsIntegral use of_finite
-
-  pub mod QuasiFinite where
-    pub from mathlib.RingTheory.QuasiFinite.Basic.Algebra.QuasiFinite use Finite-primes_over
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+    UniqueFactorizationMonoid-decomposition_monoid
+from mathlib.Solve.Omega use nat_arith
+use std.Logic.Iff
+mod FiniteMultiplicity where
+  pub from mathlib.RingTheory.Multiplicity.FiniteMultiplicity use emultiplicity_self
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.FiniteMultiplicity use
+      of_Prime_left
 
 pub mod Ideal where
-  pub from mathlib.NumberTheory.RamificationInertia.Galois.Ideal use
-      card-inertia-eq-ramification_idx_in, card-stabilizer-eq, exists_smul-eq_of_IsGaloisGroup,
-      inertia_deg_in, inertia_deg_in-eq-inertia_deg, inertia_deg_in-ne-zero,
-      ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in, ramification_idx_in,
-      ramification_idx_in-eq-ramification_idx, ramification_idx_in-ne-zero
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use inertia
-  pub from mathlib.RingTheory.Ideal.GoingUp.Ideal use nonempty_primes_over
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
-  pub from mathlib.RingTheory.Ideal.Over.Ideal use LiesOver
-  pub from mathlib.RingTheory.Ideal.Pointwise.Ideal use
-      inertia_equiv, inertia_equiv_symm_apply_smul, stabilizer_equiv,
-      stabilizer_equiv_symm_apply_smul
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Basic.Ideal use dvd_iff_le
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use
+      Prime-of_IsPrime, eq_prime_pow-mul_coprime
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
+      comap-coe, comap-comap, comap_mono, comap·, map-bot, map-comap_of_equiv,
+      map-eq-bot_iff_of_Injective, map-le_iff_le-comap, map-le_iff_le-comapᵖ, map-map, map-mul,
+      map-ne-bot_of_ne-bot, map-pow, map-sup, map-top, map_mono, map·, ne-bot_of_map-ne-bot
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
+      IsUnit-iff, le_of_dvd, mul-top, mul_mono_right, one-eq-top, pow-le-pow_right, pow-le_self,
+      prime_compl-le-non_zero_divisors
+  pub from mathlib.RingTheory.Ideal.Over.Ideal use
+      LiesOver, ne-bot_of_LiesOver_of_ne-bot, over_def, under_def
   pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
-  pub from mathlib.RingTheory.RamificationInertia.Inertia.Ideal use
-      inertia_deg, inertia_deg_above_le, inertia_deg_tower
-  pub from mathlib.RingTheory.RamificationInertia.Ramification.Ideal use
-      ramification_idx, ramification_idx-pos, ramification_idx_above_le, ramification_idx_tower
-  unfoldable pub from mathlib.RingTheory.Ideal.Over.Ideal use primes_over
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, map
+  unfoldable pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
 
-mod IsGaloisGroup where
-  pub from mathlib.FieldTheory.Galois.IsGaloisGroup.IsGaloisGroup use card-eq-finrank, subgroup
-  pub from mathlib.RingTheory.IsGaloisGroup.Basic.IsGaloisGroup use
-      mul_equiv_alg_equiv, mul_equiv_alg_equiv_apply_apply, of_IsFractionRing
-  pub from mathlib.RingTheory.IsGaloisGroup.Defs.IsGaloisGroup use
-      algebra_map-ring_equiv_fixed_points_symm_apply, of_MulEquiv, ring_equiv_fixed_points_apply_coe
-  unfoldable pub from mathlib.RingTheory.IsGaloisGroup.Defs.IsGaloisGroup use ring_equiv
+  pub mod IsMaximal where
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use eq_of_le
+
+  pub mod IsPrime where
+    pub from mathlib.RingTheory.DedekindDomain.Basic.Ideal.IsPrime use is_maximal
+    pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal.IsPrime use of_Prime
+    pub from mathlib.RingTheory.Ideal.Over.Ideal.IsPrime use of_LiesOver
+    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use ne-top
+
+  pub mod LiesOver where
+    pub from mathlib.RingTheory.Ideal.Over.Ideal.LiesOver use iff
+
+mod IsLocalRing where
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use maximal_ideal-le-jacobson
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
+
+mod IsLocalization where
+  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use injective
+  pub from mathlib.RingTheory.Localization.Ideal.IsLocalization use
+      map-algebra_map-ne-top_iff_Disjoint
+
+mod Meta where
+  pub mod FastSubsingleton where
+    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim»
 
 mod Module where
   pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
-  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
-  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-mul-finrank
-  pub from mathlib.LinearAlgebra.FreeModule.Pid.Module use free_of_finite_type_torsion_free'
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module use FaithfullyFlat-to_flat
-
-  pub mod FaithfullyFlat where
-    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Algebra.Module.FaithfullyFlat use
-        of_is_integral_of_is_domain
-
-  pub mod Finite where
-    pub from mathlib.FieldTheory.Tower.Module.Finite use right
-
-  pub mod Flat where
-    pub from mathlib.RingTheory.Flat.TorsionFree.Module.Flat use
-        is_torsion_free, of_is_dedekind_domain_of_is_torsion_free
 
   pub mod IsTorsionFree where
-    pub from mathlib.Algebra.Algebra.Basic.Module.IsTorsionFree use
-        iff_FaithfulSMul, of_FaithfulSMul, to_faithful_smul
+    pub from mathlib.Algebra.Algebra.Basic.Module.IsTorsionFree use to_faithful_smul
+    pub from mathlib.Algebra.Module.Torsion.Free.Module.IsTorsionFree use of_smul-eq-zero
+
+mod Multiset where
+  pub from mathlib.Algebra.Order.Group.Multiset.Multiset use count-nsmul, nsmul-singleton
+  pub from mathlib.Data.Multiset.AddSub.Multiset use count-add
+  pub from mathlib.Data.Multiset.Count.Multiset use count, count-eq-zero_of_not_mem, count-ne-zero
+  pub from mathlib.Data.Multiset.Replicate.Multiset use le-count_iff_replicate-le
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use not_mem-zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-succ_iff, succ-le_iff
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+  pub from mathlib.Data.Nat.Find.Nat use find, find-min, find-min', find_spec
+  pub from mathlib.Order.Lattice.Nat.Nat use s_sup_def, s_sup_of_not-BddAbove
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Ring where
+  pub mod DimensionLeOne where
+    pub from mathlib.RingTheory.DedekindDomain.Basic.Ring.DimensionLeOne use maximal_of_prime
 
 mod Set where
-  pub from mathlib.Data.Set.Card.Set use ncard, ncard-ne-zero_of_mem, ncard-singleton
-  pub from mathlib.Data.Set.Insert.Set use eq-singleton_iff_unique_mem
+  pub mod Disjoint where
+    pub from mathlib.Order.BooleanAlgebra.Set.Set.Disjoint use compl_left_iff_subset
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use zero-eq-bot
+  pub from mathlib.RingTheory.Nakayama.Submodule use eq-bot_of_le-smul_of_le-jacobson-bot
+
+mod UniqueFactorizationMonoid where
+  pub from mathlib.Algebra.GroupWithZero.Torsion.UniqueFactorizationMonoid use has_unique_roots
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.Defs.UniqueFactorizationMonoid use
+      factors, induction_on_Prime
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.UniqueFactorizationMonoid use
+      emultiplicity-eq-count-normalized_factors
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid use
+      dvd_iff_normalized_factors-le-normalized_factors, dvd_of_mem-normalized_factors,
+      exists_mem-normalized_factors_of_dvd, factors-eq-normalized_factors, normalized_factors,
+      normalized_factors-Irreducible, normalized_factors-mul, normalized_factors-one,
+      normalized_factors-pow
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
 
 pub mod Ideal where
-  -- `IsDecompositionRing G P R` states that the intermediate ring `R` of `B` is a
-  -- *decomposition ring* of the prime `P`: the ring `B` is Galois over `R` with Galois group the
-  -- *decomposition group* of `P`, that is the stabilizer of `P` under the action of `G`.
+  -- The ramification index of `P` over `p` is the largest exponent `n` such that `p` is contained
+  -- in `P ^ n`.
   --
-  -- This is the ring-level characteristic predicate; the classical decomposition *field* is
-  -- recovered by passing to fraction fields.
-  pub record IsDecompositionRing {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ)
-      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ)
-      ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ : Type (ℓ ⊔ κ ⊔ μ) where
-    pub to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B
-    pub open to_is_galois_group use *
-
-  abbrev pub IsDecompositionRingᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
-      ⦃algRB : Algebra R B⦄
-      → Ω
-  IsDecompositionRingᵖ G P R = ⟪ IsDecompositionRing G P R ⟫
-
-  pub mod IsDecompositionRing where
-    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄
-        ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ where
-      instance abbrev pub encodes {μ} :
-          {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
-          → Enc (IsDecompositionRing G P R)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere {μ} : {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
-          → Mere (IsDecompositionRing G P R)
-      mere = Root.mere λ x _ _. x
-
-      pub mk {μ} :
-          {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ {P : Ideal B}
-          ⦃to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B⦄
-          → IsDecompositionRing G P R
-      mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
-
-  from IsDecompositionRing use
-      encodes as IsDecompositionRing-encodes, mere as IsDecompositionRing-mere
-
-  instance pub IsDecompositionRing-to_is_galois_group {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃actGB : MulSemiringAction G B⦄ {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
-      {P : Ideal B} ⦃i : IsDecompositionRing G P R⦄
-      → IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B
-  IsDecompositionRing-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
-
-  pub mod IsDecompositionRing where
-    pub iff {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        ⦃algRB : Algebra R B⦄
-        → IsDecompositionRing G P R ↔ IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B
-    iff G P R = (λ i. i.to_is_galois_group, λ i. mk ⦃to_is_galois_group = i⦄)
-
-  instance pub is_decomposition_ring {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
-      ⦃algRB : Algebra R B⦄ ⦃ggG : IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B⦄
-      → IsDecompositionRing G P R
-  is_decomposition_ring G P R = IsDecompositionRing.mk
-
-  -- `IsInertiaRing G P R` states that the intermediate ring `R` of `B` is an *inertia ring* of
-  -- the prime `P`: the ring `B` is Galois over `R` with Galois group the *inertia group* of `P`,
-  -- that is the elements of `G` acting trivially modulo `P` (a subgroup of the decomposition
-  -- group).
+  -- In particular, if `p` is not contained in `P ^ n`, then the ramification index is 0.
   --
-  -- This is the ring-level characteristic predicate; the classical inertia *field* is recovered by
-  -- passing to fraction fields.
-  pub record IsInertiaRing {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ)
-      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ)
-      ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ : Type (ℓ ⊔ κ ⊔ μ) where
-    pub to_is_galois_group : IsGaloisGroup (↥ (inertia G P)) R B
-    pub open to_is_galois_group use *
+  -- If there is no largest such `n` (e.g. because `p ≡ ⊥ₒ`), then `ramification_idx'` is
+  -- defined to be 0.
+  unfoldable pub ramification_idx' {ℓ κ} :
+      {R : Type ℓ} ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ (p : Ideal R) (P : Ideal S)
+      → ℕ
+  ramification_idx' {R} {S} p P = s_sup (set_of λ n. map· (algebra_map R S) p ≤ᵖ P ^ n)
 
-  abbrev pub IsInertiaRingᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
-      ⦃algRB : Algebra R B⦄
-      → Ω
-  IsInertiaRingᵖ G P R = ⟪ IsInertiaRing G P R ⟫
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
+    pub ramification_idx'-eq-find :
+        {p : Ideal R} {P : Ideal S}
+        ⦃dRS : DecidablePred λ (n : ℕ). ∀ᵖ λ (k : ℕ). map· (algebra_map R S) p ≤ᵖ P ^ k →ᵖ k ≤ᵖ n⦄
+        (h : El (∃ᵖ λ (n : ℕ). ∀ᵖ λ (k : ℕ). map· (algebra_map R S) p ≤ᵖ P ^ k →ᵖ k ≤ᵖ n))
+        → ramification_idx' p P ≡ Nat.find h
+    unfolding ramification_idx' Set ◌∈ᵖ◌
+    ramification_idx'-eq-find h =
+        Nat.s_sup_def h
+        ∙ ap (λ d. Nat.find ⦃dp = d⦄ (enc h)) (Meta.FastSubsingleton.elim classical_pred _)
 
-  pub mod IsInertiaRing where
-    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄
-        ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ where
-      instance abbrev pub encodes {μ} :
-          {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
-          → Enc (IsInertiaRing G P R)
-      encodes = by_prf λ x _ _. x
+    pub ramification_idx'-eq-zero :
+        {p : Ideal R} {P : Ideal S}
+        (h : (n : ℕ) → ∃ λ (k : ℕ). map· (algebra_map R S) p ≤ P ^ k × n < k)
+        → ramification_idx' p P ≡ 0
+    unfolding ramification_idx' Set ◌∈ᵖ◌
+    ramification_idx'-eq-zero h =
+        dite-eq_right {h = classical}
+          λ a. obtain (out_ex a) λ n m. obtain (h n) λ k (q, l). not-le_of_gt l (dec (m ⬝ k ⬝ q))
 
-      instance pub mere {μ} : {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
-          → Mere (IsInertiaRing G P R)
-      mere = Root.mere λ x _ _. x
+    pub ramification_idx'_spec :
+        {p : Ideal R} {P : Ideal S} {n : ℕ} (hle : map· (algebra_map R S) p ≤ P ^ n)
+        (hgt : ¬ map· (algebra_map R S) p ≤ P ^ (n + 1))
+        → ramification_idx' p P ≡ n
+    ramification_idx'_spec {p} {P} {n} hle hgt =
+        rw (ramification_idx'-eq-find ⦃dRS = d⦄ (in_exists (∣ (n, enc this) ∣₁))) (
+          le_antisymm (Nat.find-min' ⦃dp = d⦄ (in_exists (∣ (n, enc this) ∣₁)) (enc this)) (
+            le_of_not-gt λ h.
+              not-le_of_gt h (Nat.find_spec ⦃dp = d⦄ (in_exists (∣ (n, enc this) ∣₁)) ⬝ n ⬝ hle)))
+      where
+        d : DecidablePred λ m. ∀ᵖ λ (k : ℕ). map (algebra_map R S) p ≤ᵖ P ^ k →ᵖ k ≤ᵖ m
+        d m = classical
 
-      pub mk {μ} :
-          {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ {P : Ideal B}
-          ⦃to_is_galois_group : IsGaloisGroup (↥ (inertia G P)) R B⦄
-          → IsInertiaRing G P R
-      mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
+        this : (k : ℕ) → map (algebra_map R S) p ≤ P ^ k → k ≤ n
+        this k hk = le_of_not-gt λ hnk. hgt (le_trans hk (pow-le-pow_right (Nat.succ-le_iff.1 hnk)))
 
-  from IsInertiaRing use encodes as IsInertiaRing-encodes, mere as IsInertiaRing-mere
+    pub ramification_idx'-lt :
+        {p : Ideal R} {P : Ideal S} {n : ℕ} (hgt : ¬ map· (algebra_map R S) p ≤ P ^ n)
+        → ramification_idx' p P < n
+    ramification_idx'-lt {p} {P} {n} hgt = go n hgt
+      where
+        go : (k : ℕ) → ¬ map (algebra_map R S) p ≤ P ^ k → ramification_idx' p P < k
+        go zero h = absurd (h
+              (subst (λ I. map (algebra_map R S) p ≤ I) (sym (pow-zero P ∙ one-eq-top)) le-top))
+        go (suc m) h =
+            let this : (k : ℕ) → map (algebra_map R S) p ≤ P ^ k → k ≤ m = λ k hk.
+              le_of_not-gt λ hnk. h (le_trans hk (pow-le-pow_right (Nat.succ-le_iff.1 hnk))) in
+            let H' : ∃ λ j. El (∀ᵖ λ k. map (algebra_map R S) p ≤ᵖ P ^ k →ᵖ k ≤ᵖ j) =
+              ∣ (m, enc this) ∣₁ in
+            Nat.lt-succ_iff.1 (
+              rw (ramification_idx'-eq-find ⦃dRS = λ _. classical⦄ (in_exists (∣ (m, enc this) ∣₁)))
+                (Nat.find-min' ⦃dp = λ _. classical⦄ (in_exists H') (enc this)))
 
-  pub IsInertiaRing-to_is_galois_group {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃actGB : MulSemiringAction G B⦄ {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
-      {P : Ideal B} ⦃i : IsInertiaRing G P R⦄
-      → IsGaloisGroup (↥ (inertia G P)) R B
-  IsInertiaRing-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
+    pub ramification_idx'-bot : {P : Ideal S} → ramification_idx' {R = R} ⊥ₒ P ≡ 0
+    unfolding ramification_idx' Set ◌∈ᵖ◌
+    ramification_idx'-bot = dite-eq_right {h = classical} λ a.
+        obtain (out_ex a)
+          λ n hn. not-le_of_gt (Nat.lt-succ_self n) (dec (hn ⬝ suc n ⬝ (rw map-bot bot-le)))
 
-  pub mod IsInertiaRing where
-    pub iff {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        ⦃algRB : Algebra R B⦄
-        → IsInertiaRing G P R ↔ IsGaloisGroup (↥ (inertia G P)) R B
-    iff G P R = (λ i. i.to_is_galois_group, λ i. mk ⦃to_is_galois_group = i⦄)
+    pub ramification_idx'_of_not-le :
+        {p : Ideal R} {P : Ideal S} (h : ¬ map· (algebra_map R S) p ≤ P) → ramification_idx' p P ≡ 0
+    unfolding npow_rec
+    ramification_idx'_of_not-le {p} {P} h =
+        ramification_idx'_spec (subst (λ x. map (algebra_map R S) p ≤ x) (sym one-eq-top) le-top)
+          (subst (λ x. ¬ map (algebra_map R S) p ≤ x) (sym (pow-one P)) h)
 
-  instance pub is_inertia_ring {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
-      ⦃algRB : Algebra R B⦄ ⦃ggG : IsGaloisGroup (↥ (inertia G P)) R B⦄
-      → IsInertiaRing G P R
-  is_inertia_ring G P R = IsInertiaRing.mk
+    pub ramification_idx'-bot' : {p : Ideal R} (hp : p ≢ ⊥ₒ) (hf : Injective ⟦ algebra_map R S ⟧)
+        → ramification_idx' {S = S} p ⊥ₒ ≡ 0
+    ramification_idx'-bot' hp hf =
+        ramification_idx'_of_not-le λ h. hp ((map-eq-bot_iff_of_Injective hf).0 (le-bot_iff.0 h))
 
-  pub mod IsDecompositionRing where
-    -- If `L` is Galois over the field `D` with the decomposition group of `P` as a Galois group (so
-    -- `D` is the decomposition field of `P`), and `R` is an integrally closed subring of `D` with
-    -- fraction field `D` such that `B` is integral over `R`, then `R` is a decomposition ring of
-    -- `P`.
-    pub of_IsFractionRing {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {B : Type ℓ₁} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type ℓ₂) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type ℓ₃) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        ⦃algRB : Algebra R B⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄
-        ⦃actGL : MulSemiringAction G L⦄ ⦃smdG : SMulDistribClass G B L⦄ ⦃frBL : IsFractionRing B L⦄
-        (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algRD : Algebra R D⦄ ⦃algRL : Algebra R L⦄
-        ⦃algDL : Algebra D L⦄ ⦃stR : IsScalarTower R D L⦄ ⦃stR' : IsScalarTower R B L⦄
-        ⦃icR : IsIntegrallyClosed R⦄ ⦃intRB : Algebra.IsIntegral R B⦄ ⦃frRD : IsFractionRing R D⦄
-        ⦃ggG : IsGaloisGroup (↥ (MulAction.stabilizer G P)) D L⦄
-        → IsDecompositionRing G P R
-    of_IsFractionRing {B} G P R L D =
-        mk
-          ⦃to_is_galois_group = IsGaloisGroup.of_IsFractionRing (↥ (MulAction.stabilizer G P)) R B D
-            L⦄
+    pub ramification_idx'-ne-zero :
+        {p : Ideal R} {P : Ideal S} {e : ℕ} (he : e ≢ 0) (hle : map· (algebra_map R S) p ≤ P ^ e)
+        (hnle : ¬ map· (algebra_map R S) p ≤ P ^ (e + 1))
+        → ramification_idx' p P ≢ 0
+    ramification_idx'-ne-zero he hle hnle = rw (ramification_idx'_spec hle hnle) he
 
-  pub mod IsInertiaRing where
-    -- If `L` is Galois over the field `E` with the inertia group of `P` as a Galois group (so `E`
-    -- is the inertia field of `P`), and `R` is an integrally closed subring of `E` with fraction
-    -- field `E` such that `B` is integral over `R`, then `R` is an inertia ring of `P`.
-    pub of_IsFractionRing {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {B : Type ℓ₁} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type ℓ₂) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type ℓ₃) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        ⦃algRB : Algebra R B⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄
-        ⦃actGL : MulSemiringAction G L⦄ ⦃smdG : SMulDistribClass G B L⦄ ⦃frBL : IsFractionRing B L⦄
-        (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algRE : Algebra R E⦄ ⦃algRL : Algebra R L⦄
-        ⦃algEL : Algebra E L⦄ ⦃stR : IsScalarTower R E L⦄ ⦃stR' : IsScalarTower R B L⦄
-        ⦃icR : IsIntegrallyClosed R⦄ ⦃intRB : Algebra.IsIntegral R B⦄ ⦃frRE : IsFractionRing R E⦄
-        ⦃ggG : IsGaloisGroup (↥ (inertia G P)) E L⦄
-        → IsInertiaRing G P R
-    of_IsFractionRing {B} G P R L E =
-        mk ⦃to_is_galois_group = IsGaloisGroup.of_IsFractionRing (↥ (inertia G P)) R B E L⦄
+    pub le-pow_of_le-ramification_idx' :
+        {p : Ideal R} {P : Ideal S} {n : ℕ} (hn : n ≤ ramification_idx' p P)
+        → map· (algebra_map R S) p ≤ P ^ n
+    le-pow_of_le-ramification_idx' hn = suppose_not λ h. not-le.1 (ramification_idx'-lt h) hn
 
-pub from Ideal.IsDecompositionRing use
-    encodes as Ideal-IsDecompositionRing-encodes, mere as Ideal-IsDecompositionRing-mere
-pub from Ideal use
-    IsDecompositionRing-to_is_galois_group as Ideal-IsDecompositionRing-to_is_galois_group,
-    is_decomposition_ring as Ideal-is_decomposition_ring, is_inertia_ring as Ideal-is_inertia_ring
-pub from Ideal.IsInertiaRing use
-    encodes as Ideal-IsInertiaRing-encodes, mere as Ideal-IsInertiaRing-mere
+    pub le-pow-ramification_idx' :
+        {p : Ideal R} {P : Ideal S} → map· (algebra_map R S) p ≤ P ^ ramification_idx' p P
+    le-pow-ramification_idx' = search (le-pow_of_le-ramification_idx', le_refl)
 
--- Let L/K be a Galois extension of fields and let `P` be a prime ideal of `B`. The predicate that
--- says that `D` is the decomposition field of `P` in L/K, that is the subfield fixed by the
--- decomposition subgroup of `P`, that is the stabilizer of `P` in Gal(L/K).
-pub record IsDecompositionField {ℓ κ μ ν} (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄
-    {B : Type μ} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-    ⦃rB : CommRing B⦄ (P : Ideal B) (D : Type ν) ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-    ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ : Type (κ ⊔ ν) where
-  pub to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L
-  pub open to_is_galois_group use *
+    pub le-comap-pow-ramification_idx' :
+        {p : Ideal R} {P : Ideal S} → p ≤ comap· (algebra_map R S) (P ^ ramification_idx' p P)
+    le-comap-pow-ramification_idx' = map-le_iff_le-comap.0 le-pow-ramification_idx'
 
-abbrev pub IsDecompositionFieldᵖ {ℓ κ μ ν} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (D : Type ν)
-    ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-    → Ω
-IsDecompositionFieldᵖ K L P D = ⟪ IsDecompositionField K L P D ⟫
+    pub le-comap_of_ramification_idx'-ne-zero :
+        {p : Ideal R} {P : Ideal S} (h : ramification_idx' p P ≢ 0) → p ≤ comap· (algebra_map R S) P
+    le-comap_of_ramification_idx'-ne-zero h =
+        map-le_iff_le-comap.0 (le_trans le-pow-ramification_idx' (pow-le_self h))
 
-pub mod IsDecompositionField where
-  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ where
-    instance abbrev pub encodes {ν} :
-        {P : Ideal B} {D : Type ν} ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-        → Enc (IsDecompositionField K L P D)
-    encodes = by_prf λ x _ _. x
+    pub ramification_idx'-comap-eq {μ} :
+        (p : Ideal R) {S₁ : Type μ} ⦃cS₁ : Coded S₁⦄ ⦃rS₁ : CommRing S₁⦄ ⦃algRS₁ : Algebra R S₁⦄
+        (e : S ≃ₐ⟨ R ⟩ S₁) (P : Ideal S₁)
+        → ramification_idx' p (comap {R = S} e P) ≡ ramification_idx' p P
+    unfolding ramification_idx'
+    ramification_idx'-comap-eq p {S₁} e P = ap s_sup (
+        ap set_of
+          (fun_ext λ n. propext (simp (comap_pow n, map-le_iff_le-comap, comap_alg n) Iff.rfl)))
+      where
+        as_map : (I : Ideal S₁)
+            → comap {R = S} e I
+              ≡ map
+                  (RingHomClass.to_ring_hom {α = S₁} {β = S}
+                    (RingEquiv.symm (AlgEquiv.to_ring_equiv e)))
+                  I
+        as_map I =
+            sym (comap-coe e I)
+            ∙ ap (λ f. comap· f I) (sym (AlgEquiv.to_ring_equiv-to_ring_hom e))
+            ∙ comap-coe _ I
+            ∙ ap (λ f. comap f I) (sym (RingEquiv.symm_symm _))
+            ∙ sym (map-comap_of_equiv _)
 
-    instance pub mere {ν} :
-        {P : Ideal B} {D : Type ν} ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-        → Mere (IsDecompositionField K L P D)
-    mere = Root.mere λ x _ _. x
+        comap_pow : (n : ℕ) → comap {R = S} e P ^ n ≡ comap {R = S} e (P ^ n)
+        comap_pow n = rw (as_map P, as_map (P ^ n), map-pow)
 
-    pub mk {ν} :
-        {D : Type ν} ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
-        ⦃to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L⦄
-        → IsDecompositionField K L P D
-    mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
+        comap_alg : (n : ℕ)
+            → comap {R = R} (algebra_map R S) (comap {R = S} e (P ^ n))
+              ≡ comap {R = R} (algebra_map R S₁) (P ^ n)
+        comap_alg n =
+            ap (comap (algebra_map R S)) (sym (comap-coe e _))
+            ∙ ap (λ f. comap (algebra_map R S) (comap· f (P ^ n)))
+                (sym (AlgEquiv.to_alg_hom-to_ring_hom e))
+            ∙ comap-comap _ (RingHomClass.to_ring_hom ⦃flF = _⦄ ⦃rhF = _⦄ (AlgEquiv.to_alg_hom e))
+            ∙ ap (λ f. comap· f (P ^ n)) (AlgHom.comp-algebra_map _)
 
-pub from IsDecompositionField use
-    encodes as IsDecompositionField-encodes, mere as IsDecompositionField-mere
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
+    pub ramification_idx'-map-eq {μ ν} :
+        (p : Ideal R) {S₁ : Type μ} ⦃cS₁ : Coded S₁⦄ ⦃rS₁ : CommRing S₁⦄ ⦃algRS₁ : Algebra R S₁⦄
+        {E : Type ν} ⦃cE : Coded E⦄ ⦃elE : EquivLike E S S₁⦄ ⦃aeE : AlgEquivClass E R S S₁⦄
+        (P : Ideal S) (e : E)
+        → ramification_idx' p (map {S = S₁} e P) ≡ ramification_idx' p P
+    unfolding AlgEquiv.of_class AlgEquiv.symm DFunLike.coe EquivLike.to_equiv comap map
+        MulEquivClass.to_mul_equiv RingEquivClass.to_ring_equiv RingHomClass.to_ring_hom
+    ramification_idx'-map-eq p ⦃aeE⦄ P e =
+        rw (map-comap_of_equiv (RingEquivClass.to_ring_equiv ⦃reF = aeE.to_ring_equiv_class⦄ e))
+          (ramification_idx'-comap-eq p (AlgEquiv.symm (AlgEquiv.of_class e)) P)
 
-instance pub IsDecompositionField-to_is_galois_group {ℓ κ μ ν} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ {D : Type ν}
-    ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
-    ⦃i : IsDecompositionField K L P D⦄
-    → IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L
-IsDecompositionField-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
+    pub ramification_idx'-ne-one_iff :
+        {p : Ideal R} {P : Ideal S} (hp : map· (algebra_map R S) p ≤ P)
+        → ramification_idx' p P ≢ 1 ↔ map· (algebra_map R S) p ≤ P ^ₙ 2
+    ramification_idx'-ne-one_iff {p} {P} hp =
+        by_em ((n : ℕ) → ∃ λ k. map (algebra_map R S) p ≤ P ^ k × n < k)
+          (λ H.
+            rw (ramification_idx'-eq-zero H)
+              (λ _. obtain (H 2) λ k hk. le_trans hk.0 (pow-le-pow_right (le_of_lt hk.1)),
+                λ _ e. omega nat_arith))
+          λ nH.
+            let Hex : ∃ λ n. (k : ℕ) → map (algebra_map R S) p ≤ P ^ k → k ≤ n = suppose_not λ c.
+              nH λ n.
+                suppose_not
+                  λ d. c (∣ (n, λ k hk. le_of_not-gt λ hnk. d (∣ (k, (hk, hnk)) ∣₁)) ∣₁) in
+            let H' : ∃ λ n. El (∀ᵖ λ k. map (algebra_map R S) p ≤ᵖ P ^ k →ᵖ k ≤ᵖ n) =
+              ∥∥₁_map Hex λ (n, h). (n, enc h) in
+            let sp : (k : ℕ) → map (algebra_map R S) p ≤ P ^ k → k ≤ ramification_idx' p P =
+              rw (ramification_idx'-eq-find ⦃dRS = λ _. classical⦄ (in_exists H'))
+                (dec (Nat.find_spec ⦃dp = λ _. classical⦄ (in_exists H'))) in
+            (λ he. suppose_not λ c.
+                let q : (k : ℕ) → map (algebra_map R S) p ≤ P ^ k → k ≤ 1 = λ k hk.
+                  le_of_not-gt λ hk1. c (le_trans hk (pow-le-pow_right (Nat.succ-le_iff.1 hk1))) in
+                let h1 : map (algebra_map R S) p ≤ ◌^◌ {β = ℕ} P 1 =
+                  subst (λ X. map (algebra_map R S) p ≤ X) (sym (pow-one P)) hp in
+                let s1 : 1 ≤ ramification_idx' p P = sp 1 h1 in
+                let lt : 1 < ramification_idx' p P = omega nat_arith in
+                Nat.find-min ⦃dp = λ _. classical⦄ (in_exists H')
+                  (rw (ramification_idx'-eq-find ⦃dRS = λ _. classical⦄ (in_exists H')) at lt)
+                  (enc q),
+              λ h2 e. let t : 2 ≤ ramification_idx' p P = sp 2 h2 in omega nat_arith)
 
-pub mod IsDecompositionField where
-  pub iff {ℓ κ μ ν} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
-      (D : Type ν) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-      → IsDecompositionField K L P D ↔ IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L
-  iff K L P D = (λ h. h.to_is_galois_group, λ h. mk ⦃to_is_galois_group = h⦄)
+    -- The converse is true when `S` is a Dedekind domain.
+    pub ramification_idx'-eq-one_of_map-localization :
+        ⦃nrS : IsNoetherianRing S⦄ {p : Ideal R} {P : Ideal S} ⦃primeP : IsPrime P⦄
+        (hpP : map· (algebra_map R S) p ≤ P) (hp : P ≢ ⊥ₒ) (hp' : prime_compl P ≤ S ⁰)
+        (H : map· (algebra_map R (Localization.AtPrime P)) p
+          ≡ IsLocalRing.maximal_ideal (Localization.AtPrime P))
+        → ramification_idx' p P ≡ 1
+    ramification_idx'-eq-one_of_map-localization {p} {P} hpP hp hp' H = not-ne_iff.0 (
+        simp (ramification_idx'-ne-one_iff hpP) λ h₂.
+          let h = map_mono h₂ in
+          let m = IsLocalRing.maximal_ideal (Localization.AtPrime P) in
+          let eL : map (algebra_map S (Localization.AtPrime P)) (map· (algebra_map R S) p) ≡ m =
+            map-map (algebra_map R S) (algebra_map S (Localization.AtPrime P))
+            ∙ ap (λ f. map· f p) (sym (IsScalarTower.algebra_map-eq R S (Localization.AtPrime P)))
+            ∙ H in
+          let eR : map (algebra_map S (Localization.AtPrime P)) (P ^ₙ 2) ≡ m * m =
+            map-pow _ P 2
+            ∙ ap (λ x. x ^ₙ 2) Localization.AtPrime.map-eq-maximal_ideal
+            ∙ pow-two m in
+          let h3 : m ≤ m * m =
+            subst (λ y. y ≤ m * m) eL
+              (subst
+                (λ y. map (algebra_map S (Localization.AtPrime P)) (map· (algebra_map R S) p) ≤ y)
+                eR h) in
+          let t =
+            Submodule.eq-bot_of_le-smul_of_le-jacobson-bot
+              (IsLocalRing.maximal_ideal (Localization (prime_compl P))) m
+              (IsNoetherian.noetherian m) h3 (IsLocalRing.maximal_ideal-le-jacobson ⊥ₒ) in
+          hp (
+            (map-eq-bot_iff_of_Injective (IsLocalization.injective (Localization.AtPrime P) hp')).0
+              (Localization.AtPrime.map-eq-maximal_ideal ∙ t)))
 
-instance pub is_decomposition_field_of_is_galois_group {ℓ κ μ ν} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (D : Type ν)
-    ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-    ⦃h : IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L⦄
-    → IsDecompositionField K L P D
-is_decomposition_field_of_is_galois_group K L P D = IsDecompositionField.mk
+    pub ramification_idx'-map_self_eq-one :
+        ⦃ddS : Root.IsDedekindDomain S⦄ {p : Ideal R} (h₁ : map· (algebra_map R S) p ≢ ⊤)
+        (h₂ : map· (algebra_map R S) p ≢ ⊥ₒ)
+        → ramification_idx' p (map· (algebra_map R S) p) ≡ 1
+    ramification_idx'-map_self_eq-one {p} h₁ h₂ =
+        ramification_idx'_spec
+          (subst (λ z. map· (algebra_map R S) p ≤ z) (sym (pow-one _)) (Std.le_refl _))
+          λ h. simp (↔-false (OfNat.one-ne-of_nat 2)) at (
+            Injective.unfold
+              (IsMulTorsionFree.pow_right_Injective₀
+                ⦃mtfM = is_mul_torsion_free_of_has_unique_roots (Ideal S)
+                  ⦃urM = UniqueFactorizationMonoid.has_unique_roots⦄⦄
+                (λ e. h₁ (e ∙ one-eq-top)) h₂)
+              1 2 (rw (pow-one {M = Ideal S} _) (le_antisymm h (pow-le_self two-ne-zero))))
 
--- Let L/K be a Galois extension of fields and let `P` be a prime ideal of `B`. The predicate that
--- says that `E` is the inertia field of `P` in L/K, that is the subfield fixed by the inertia
--- subgroup of `P` in Gal(L/K).
-pub record IsInertiaField {ℓ κ μ ν} (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄
-    {B : Type μ} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-    ⦃rB : CommRing B⦄ (P : Ideal B) (E : Type ν) ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-    ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ : Type (κ ⊔ ν) where
-  pub to_is_galois_group : IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L
-  pub open to_is_galois_group use *
+    pub ramification_idx'-le-ramification_idx' {μ} :
+        (p : Ideal R) (P : Ideal S) {T : Type μ} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄
+        ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄ ⦃stR : IsScalarTower R S T⦄ (Q : Ideal T)
+        (hp : p ≡ comap· (algebra_map R S) P) (h : ramification_idx' p Q ≢ 0)
+        → ramification_idx' P Q ≤ ramification_idx' p Q
+    unfolding ramification_idx' Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    ramification_idx'-le-ramification_idx' p P {T} Q hp h =
+        cs_sup-le-cs_sup' (¬_imp_symm Nat.s_sup_of_not-BddAbove h) (
+          dec (
+            Set.Subset.fold λ n hn.
+              rw (hp, IsScalarTower.algebra_map-eq R S T)
+                (simp (← map-map)
+                  (simp map-le_iff_le-comapᵖ (dec (comap_mono (map-le_iff_le-comap.0 (dec hn))))))))
 
-abbrev pub IsInertiaFieldᵖ {ℓ κ μ ν} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (E : Type ν)
-    ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-    → Ω
-IsInertiaFieldᵖ K L P E = ⟪ IsInertiaField K L P E ⟫
-
-pub mod IsInertiaField where
-  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ where
-    instance abbrev pub encodes {ν} :
-        {P : Ideal B} {E : Type ν} ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-        → Enc (IsInertiaField K L P E)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere {ν} :
-        {P : Ideal B} {E : Type ν} ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-        → Mere (IsInertiaField K L P E)
-    mere = Root.mere λ x _ _. x
-
-    pub mk {ν} :
-        {E : Type ν} ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
-        ⦃to_is_galois_group : IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L⦄
-        → IsInertiaField K L P E
-    mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
-
-pub from IsInertiaField use encodes as IsInertiaField-encodes, mere as IsInertiaField-mere
-
-pub IsInertiaField-to_is_galois_group {ℓ κ μ ν} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ {E : Type ν}
-    ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
-    ⦃i : IsInertiaField K L P E⦄
-    → IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L
-IsInertiaField-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
-
-pub mod IsInertiaField where
-  pub iff {ℓ κ μ ν} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
-      (E : Type ν) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-      → IsInertiaField K L P E ↔ IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L
-  iff K L P E = (λ h. h.to_is_galois_group, λ h. mk ⦃to_is_galois_group = h⦄)
-
-instance pub is_inertia_field_of_is_galois_group {ℓ κ μ ν} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (E : Type ν)
-    ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-    ⦃h : IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L⦄
-    → IsInertiaField K L P E
-is_inertia_field_of_is_galois_group K L P E = IsInertiaField.mk
-
-pub mod Subtype where
-  instance pub is_decomposition_field {ℓ κ μ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃galKL : IsGalois K L⦄
-      → IsDecompositionField K L P (
-          ↥ (
-            FixedPoints.intermediate_field {F = K} {E = L}
-              (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))))
-  is_decomposition_field K L P =
-      IsDecompositionField.mk
-        ⦃to_is_galois_group = IsGaloisGroup.subgroup (L ≃ₐ⟨ K ⟩ L) K L
-          (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)⦄
-
-  instance pub is_inertia_field {ℓ κ μ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃galKL : IsGalois K L⦄
-      → IsInertiaField K L P
-          (↥ (FixedPoints.intermediate_field {F = K} {E = L} (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P))))
-  is_inertia_field K L P = IsInertiaField.mk
-
-pub from Subtype use
-    is_decomposition_field as Subtype-is_decomposition_field,
-    is_inertia_field as Subtype-is_inertia_field
-
-pub mod IsDecompositionField where
-  -- If `G` is a Galois group for L/K and the stabilizer of `P` in `G` is a Galois group for
-  -- L/D, then `D` is a decomposition field for `P`.
-  pub of_IsGaloisGroup {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
-      (D : Type ℓ₄) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃finG : Finite G⦄ ⦃actGL : MulSemiringAction G L⦄ ⦃ggG : IsGaloisGroup G K L⦄
-      ⦃actGB : MulSemiringAction G B⦄ ⦃algBL : Algebra B L⦄
-      ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄ ⦃smdG : SMulDistribClass G B L⦄
-      ⦃frBL : IsFractionRing B L⦄ ⦃h : IsGaloisGroup (↥ (MulAction.stabilizer G P)) D L⦄
-      → IsDecompositionField K L P D
-  of_IsGaloisGroup K L {B} P D G =
-      let symm₁ = MulEquiv.symm (
-        Ideal.stabilizer_equiv P (IsGaloisGroup.mul_equiv_alg_equiv G K L) λ x x'. in_eq (
-          Injective.unfold (FaithfulSMul.algebra_map-Injective B L) _ _ (
-            simp (algebra_map-smul' (⟦ IsGaloisGroup.mul_equiv_alg_equiv G K L ⟧ x) x' L,
-              IsGaloisGroup.mul_equiv_alg_equiv_apply_apply, algebra_map-smul' x x' L)))) in
-      (iff _ _ _ _).1 (
-        IsGaloisGroup.of_MulEquiv {A = D} symm₁
-          λ (x : ↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) (x' : L).
-            let σ = (⟦ symm₁ ⟧ x).0 in
-            obtain₂ (IsFractionRing.div_surjective B x') λ y z (_, right).
-              subst (λ x''. ⟦ symm₁ ⟧ x • x'' ≡ x • x'') right
-                (simp (smul-div₀' {α = ↥ (MulAction.stabilizer G P)} {β = L} _,
-                    smul-div₀' {α = ↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)} {β = L} _)
-                  (simp (← algebra_map-smul' σ y L, ← algebra_map-smul' σ z L,
-                      ← algebra_map-smul' x.0 y L, ← algebra_map-smul' x.0 z L)
-                    (simp Ideal.stabilizer_equiv_symm_apply_smul))))
-
-pub mod IsInertiaField where
-  -- If `G` is a Galois group for L/K and the inertia group of `P` in `G` is a Galois group for
-  -- L/E, then `E` is an inertia field for `P`.
-  pub of_IsGaloisGroup {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
-      (E : Type ℓ₄) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      ⦃finG : Finite G⦄ ⦃actGL : MulSemiringAction G L⦄ ⦃ggG : IsGaloisGroup G K L⦄
-      ⦃actGB : MulSemiringAction G B⦄ ⦃algBL : Algebra B L⦄
-      ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄ ⦃smdG : SMulDistribClass G B L⦄
-      ⦃frBL : IsFractionRing B L⦄ ⦃h : IsGaloisGroup (↥ (Ideal.inertia G P)) E L⦄
-      → IsInertiaField K L P E
-  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-  of_IsGaloisGroup K L {B} ⦃fK⦄ ⦃fL⦄ P E G =
-      let t = MulEquiv.symm (
-        Ideal.inertia_equiv {M = G} P (IsGaloisGroup.mul_equiv_alg_equiv G K L)
-          λ x' b'. in_eq (hq x' b')) in
-      ↔_mpr (iff _ _ _ _) (
-        IsGaloisGroup.of_MulEquiv {A = E} t λ x y.
-          let k : (b : B) → ⟦ t ⟧ x • ⟦ algebra_map B L ⟧ b ≡ x • ⟦ algebra_map B L ⟧ b = λ b.
-            sym (algebra_map-smul' (⟦ t ⟧ x).0 b L)
-            ∙ ap ⟦ algebra_map B L ⟧ (
-                Ideal.inertia_equiv_symm_apply_smul {M = G} P
-                  (IsGaloisGroup.mul_equiv_alg_equiv G K L) (λ x' b'. in_eq (hq x' b')) x b)
-            ∙ algebra_map-smul' x.0 b L in
-          obtain₂ (IsFractionRing.div_surjective B y) λ a c (_, r).
-            subst (λ z. ⟦ t ⟧ x • z ≡ x • z) r
-              (smul-div₀' (⟦ t ⟧ x) _ _
-                ∙ ap₂
-                    (◌/◌
-                      ⦃i = (GroupWithZero.to_div_inv_monoid {G₀ = L}
-                        ⦃i = DivisionSemiring.to_group_with_zero {K = L}
-                          ⦃i = Semifield.to_division_semiring {K = L}
-                            ⦃i = Field.to_semifield {K = L} ⦃fK = fL⦄⦄⦄⦄).to_div⦄)
-                    (k a) (k c)
-                ∙ sym (smul-div₀' x _ _)))
-    where
-      hq : (x : G) (b : B) → ⟦ IsGaloisGroup.mul_equiv_alg_equiv G K L ⟧ x • b ≡ x • b
-      hq x b = Injective.unfold (FaithfulSMul.algebra_map-Injective B L) _ _ (
-          algebra_map-smul' (⟦ IsGaloisGroup.mul_equiv_alg_equiv G K L ⟧ x) b L
-          ∙ IsGaloisGroup.mul_equiv_alg_equiv_apply_apply G K L x _
-          ∙ sym (algebra_map-smul' x b L))
-
-pub mod IsDecompositionField where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃}
-      ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄
-      (P : Ideal B) (D : Type ℓ₄) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (D' : Type ℓ₅) ⦃cD' : Coded D'⦄ ⦃fD' : Field D'⦄
-      ⦃algD'L : Algebra D' L⦄ ⦃dfK : IsDecompositionField K L P D⦄
-      ⦃dfK' : IsDecompositionField K L P D'⦄ where
-    -- Two decomposition fields are isomorphic.
-    unfoldable pub ring_equiv : D ≃+* D'
-    ring_equiv =
-        IsGaloisGroup.ring_equiv (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D D' L
-          ⦃hA = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄
-          ⦃hA' = IsDecompositionField-to_is_galois_group ⦃i = dfK'⦄⦄
-
-    pub algebra_map-ring_equiv_apply :
-        (x : D) → ⟦ algebra_map D' L ⟧ (⟦ ring_equiv ⟧ x) ≡ ⟦ algebra_map D L ⟧ x
-    unfolding DFunLike.coe Equiv.trans ring_equiv IsGaloisGroup.ring_equiv MulEquiv.trans
-        RingEquiv.trans
-    algebra_map-ring_equiv_apply x =
-        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
-          (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D' L ⦃hA = _⦄ _
-        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))
-            D L ⦃hA = _⦄ x
-
-    pub algebra_map-ring_equiv_symm_apply :
-        (x : D') → ⟦ algebra_map D L ⟧ (⟦ RingEquiv.symm ring_equiv ⟧ x) ≡ ⟦ algebra_map D' L ⟧ x
-    unfolding DFunLike.coe Equiv.trans ring_equiv IsGaloisGroup.ring_equiv MulEquiv.symm
-        MulEquiv.trans RingEquiv.symm RingEquiv.trans
-    algebra_map-ring_equiv_symm_apply x =
-        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
-          (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L ⦃hA = _⦄ _
-        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))
-            D' L ⦃hA = _⦄ x
-
-pub mod IsInertiaField where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃}
-      ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄
-      (P : Ideal B) (E : Type ℓ₄) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (E' : Type ℓ₅) ⦃cE' : Coded E'⦄ ⦃fE' : Field E'⦄
-      ⦃algE'L : Algebra E' L⦄ ⦃ifK : IsInertiaField K L P E⦄ ⦃ifK' : IsInertiaField K L P E'⦄ where
-    -- Two inertia fields are isomorphic.
-    unfoldable pub ring_equiv : E ≃+* E'
-    ring_equiv =
-        IsGaloisGroup.ring_equiv (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E E' L
-          ⦃hA = ifK.to_is_galois_group⦄ ⦃hA' = ifK'.to_is_galois_group⦄
-
-    pub algebra_map-ring_equiv_apply :
-        (x : E) → ⟦ algebra_map E' L ⟧ (⟦ ring_equiv ⟧ x) ≡ ⟦ algebra_map E L ⟧ x
-    unfolding DFunLike.coe Equiv.trans IsGaloisGroup.ring_equiv ring_equiv MulEquiv.trans
-        RingEquiv.trans
-    algebra_map-ring_equiv_apply x =
-        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
-          (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E' L ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ _
-        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E L
-            ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ x
-
-    pub algebra_map-ring_equiv_symm_apply :
-        (x : E') → ⟦ algebra_map E L ⟧ (⟦ RingEquiv.symm ring_equiv ⟧ x) ≡ ⟦ algebra_map E' L ⟧ x
-    unfolding DFunLike.coe Equiv.trans IsGaloisGroup.ring_equiv ring_equiv MulEquiv.symm
-        MulEquiv.trans RingEquiv.symm RingEquiv.trans
-    algebra_map-ring_equiv_symm_apply x =
-        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
-          (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E L ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ _
-        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E' L
-            ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ x
-
-pub mod IsDecompositionField where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (A : Type ℓ₁) ⦃cA : Coded A⦄ (K : Type ℓ₂) ⦃cK : Coded K⦄ (L : Type ℓ₃)
-      ⦃cL : Coded L⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ (p : Ideal A)
-      (P : Ideal B) ⦃fdKL : FiniteDimensional K L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-      ⦃ggK : IsGaloisGroup (L ≃ₐ⟨ K ⟩ L) A B⦄ ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
-      ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃loPp : Ideal.LiesOver P p⦄
-      ⦃primep : Ideal.IsPrime p⦄ ⦃srfaA : Algebra.HasSeparableResidueFieldsAt A B p⦄
-      ⦃primeP : Ideal.IsPrime P⦄ (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃fD : Field D⦄
-      ⦃algDL : Algebra D L⦄ where
-    -- The degree [L : D] of `L` over the decomposition field `D` equals the product of the
-    -- ramification index and the inertia degree of `p` in `B`.
-    pub rank_left : ⦃dfK : IsDecompositionField K L P D⦄
-        → finrank D L ≡ Ideal.ramification_idx_in p B * Ideal.inertia_deg_in p B
-    rank_left ⦃dfK⦄ =
-        rw
-          (← IsGaloisGroup.card-eq-finrank (↥ MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P) _ _
-            ⦃ggG = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄)
-          (Ideal.card-stabilizer-eq p P)
-
-    -- The degree [D : K] of the decomposition field `D` over `K` equals the number of prime ideals
-    -- of `B` lying over `p`.
-    pub rank_right :
-        ⦃galKL : IsGalois K L⦄ ⦃algKD : Algebra K D⦄ ⦃stK : IsScalarTower K D L⦄
-        ⦃dfK : IsDecompositionField K L P D⦄
-        → finrank K D ≡ Set.ncard (Ideal.primes_over p B)
-    rank_right ⦃dfK⦄ =
-        let instance ialgDL = Module.Flat.is_torsion_free {R = D} {M = L} in
-        let this : FiniteDimensional D L = FiniteDimensional.right K D L in
-        let instance ithis' = Algebra.IsAlgebraic.of_finite D L ⦃finRA = this⦄ in
-        Injective.unfold (mul_left_Injective₀ (ne_of_gt (Module.finrank-pos ⦃finRM = this⦄))) _ _ (
-          rw (Module.finrank-mul-finrank _ _ _, rank_left ⦃dfK = dfK⦄,
-            Ideal.ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in _ _ (L ≃ₐ⟨ K ⟩ L),
-            IsGaloisGroup.card-eq-finrank _ K L))
-
-pub mod IsInertiaField where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} (A : Type ℓ₁) ⦃cA : Coded A⦄ (K : Type ℓ₂) ⦃cK : Coded K⦄ (L : Type ℓ₃)
-      ⦃cL : Coded L⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ (p : Ideal A)
-      (P : Ideal B) ⦃fdKL : FiniteDimensional K L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-      ⦃ggK : IsGaloisGroup (L ≃ₐ⟨ K ⟩ L) A B⦄ ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
-      ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃loPp : Ideal.LiesOver P p⦄
-      ⦃primep : Ideal.IsPrime p⦄ ⦃srfaA : Algebra.HasSeparableResidueFieldsAt A B p⦄
-      ⦃primeP : Ideal.IsPrime P⦄ where
-    -- The degree [L : E] of `L` over the inertia field `E` equals the ramification index of `p` in
-    -- `B`.
-    pub rank_left {ℓ₅} :
-        (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
-        ⦃ifK : IsInertiaField K L P E⦄
-        → finrank E L ≡ Ideal.ramification_idx_in p B
-    rank_left E ⦃ifK⦄ =
-        rw
-          (← IsGaloisGroup.card-eq-finrank (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) _ _
-            ⦃ggG = IsInertiaField-to_is_galois_group ⦃i = ifK⦄⦄)
-          (Ideal.card-inertia-eq-ramification_idx_in p P)
-
-    -- The degree [E : K] of the inertia field `E` over `K` equals the product of the number of
-    -- prime ideals of `B` lying over `p` and the inertia degree of `p` in `B`.
-    pub rank_right {ℓ₅} :
-        (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃galKL : IsGalois K L⦄
-        ⦃algKE : Algebra K E⦄ ⦃stK : IsScalarTower K E L⦄ ⦃ifK : IsInertiaField K L P E⦄
-        → finrank K E ≡ Set.ncard (Ideal.primes_over p B) * Ideal.inertia_deg_in p B
-    rank_right E =
-        let instance ifE = is_principal_ideal_ring_of_semisimple {R = E} in
-        let instance ialgEL = Module.Flat.is_torsion_free {R = E} {M = L} in
-        let this : FiniteDimensional E L = FiniteDimensional.right K E L in
-        let instance ithis = Module.free_of_finite_type_torsion_free' ⦃finRM = this⦄ in
-        let instance ithis' = Algebra.IsAlgebraic.of_finite E L ⦃finRA = this⦄ in
-        Injective.unfold
-          (mul_left_Injective₀ (ne_of_gt (
-              Module.finrank-pos ⦃finRM = this⦄
-                ⦃tfRM = Module.Flat.is_torsion_free
-                  ⦃flatRM = Module.FaithfullyFlat-to_flat
-                    ⦃i = Module.FaithfullyFlat.of_is_integral_of_is_domain⦄⦄⦄)))
-          _ _
-          (rw
-            (Module.finrank-mul-finrank _ _ _
-                ⦃freeKA = Module.free_of_finite_type_torsion_free' ⦃finRM = this⦄
-                  ⦃tfRM = Module.Flat.is_torsion_free
-                    ⦃flatRM = Module.FaithfullyFlat-to_flat
-                      ⦃i = Module.FaithfullyFlat.of_is_integral_of_is_domain⦄⦄⦄⦄,
-              rank_left E, mul_assoc {G = ℕ} _,
-              mul_comm (Ideal.inertia_deg_in p B) (Ideal.ramification_idx_in p B),
-              Ideal.ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in _ _ (L ≃ₐ⟨ K ⟩ L),
-              IsGaloisGroup.card-eq-finrank _ K L))
-
-    -- The degree [E : D] of the inertia field `E` over the decomposition field `D` equals the
-    -- inertia degree of `p` in `B`.
-    pub rank-IsDecompositionField {ℓ₅ ℓ₆} :
-        (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-        ⦃dfK : IsDecompositionField K L P D⦄ (E : Type ℓ₆) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-        ⦃algEL : Algebra E L⦄ ⦃galKL : IsGalois K L⦄ ⦃algKD : Algebra K D⦄ ⦃algKE : Algebra K E⦄
-        ⦃algDE : Algebra D E⦄ ⦃stK : IsScalarTower K D E⦄ ⦃stK' : IsScalarTower K E L⦄
-        ⦃stK'' : IsScalarTower K D L⦄ ⦃ifK : IsInertiaField K L P E⦄
-        → finrank D E ≡ Ideal.inertia_deg_in p B
-    rank-IsDecompositionField D ⦃dfK⦄ E =
-        let this = Module.finrank-mul-finrank K D E in
-        simp
-          (mul_right_inj' (
-            nonempty_elim
-              (Ideal.nonempty_primes_over ⦃fsmRS = Module.IsTorsionFree.to_faithful_smul⦄ p)
-              λ (val : ↥ Ideal.primes_over p B).
-                Set.ncard-ne-zero_of_mem val.1 (Algebra.QuasiFinite.Finite-primes_over p)))
-          at (rw (rank_right E, IsDecompositionField.rank_right A K L p P D ⦃dfK = dfK⦄) at this)
-
-pub mod IsDecompositionField where
-  -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below `P`,
-  -- then `P` is the only prime of `L` above `𝓟D`.
-  pub primes_over-eq-singleton {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
-      ⦃algBL : Algebra B L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
-      ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄ ⦃frBL : IsFractionRing B L⦄ (D : Type ℓ₄)
-      ⦃cD : Coded D⦄ (𝓞D : Type ℓ₅) ⦃c𝓞D : Coded 𝓞D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
-      ⦃r𝓞D : CommRing 𝓞D⦄ ⦃alg𝓞DD : Algebra 𝓞D D⦄ ⦃alg𝓞DB : Algebra 𝓞D B⦄ ⦃alg𝓞DL : Algebra 𝓞D L⦄
-      ⦃st𝓞D : IsScalarTower 𝓞D D L⦄ ⦃st𝓞D' : IsScalarTower 𝓞D B L⦄
-      ⦃dfK : IsDecompositionField K L P D⦄ ⦃fr𝓞DD : IsFractionRing 𝓞D D⦄ (𝓟D : Ideal 𝓞D)
-      ⦃ic𝓞D : IsIntegrallyClosed 𝓞D⦄ ⦃int𝓞DB : Algebra.IsIntegral 𝓞D B⦄ ⦃hD : Ideal.LiesOver P 𝓟D⦄
-      ⦃hP : Ideal.IsPrime P⦄ ⦃finKL : Finite (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))⦄
-      → Ideal.primes_over 𝓟D B ≡ ｛ P ｝ˢ
-  unfolding Ideal.primes_over MulAction.stabilizer MulAction.stabilizer_submonoid
-      MulSemiringAction.to_ring_hom Set SetLike.coe ◌∈ᵖ◌
-  primes_over-eq-singleton K L {B} P D 𝓞D ⦃dfK⦄ 𝓟D ⦃hD⦄ ⦃hP⦄ =
-      let S = MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P in
-      let this =
-        IsGaloisGroup.of_IsFractionRing (↥ S) 𝓞D B D L ⦃gG = Subgroup.to_group S⦄
-          ⦃smdG = Submonoid.smul_distrib_class S⦄
-          ⦃hGKL = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄ in
-      Set.eq-singleton_iff_unique_mem.1 (in_and (enc hP) (enc hD),
-        λ Q a.
-          let (l, r) = out_and a in
-          obtain
-            (Ideal.exists_smul-eq_of_IsGaloisGroup 𝓟D P Q ⦃hQp = dec l⦄ ⦃loQp = dec r⦄ (↥ S)
-              ⦃gG = _⦄ ⦃ggG = this⦄)
-            λ σ h. subst (◌≡ P) h (dec σ.1))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} (A : Type ℓ₁) ⦃cA : Coded A⦄ (K : Type ℓ₂) ⦃cK : Coded K⦄ (L : Type ℓ₃)
-      ⦃cL : Coded L⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ where
-    IsDecompositionField-instances {ℓ₅ ℓ₆} :
-        (P : Ideal B) ⦃algAK : Algebra A K⦄ ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄
-        ⦃algBL : Algebra B L⦄ ⦃stA' : IsScalarTower A B L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄
-        ⦃frAK : IsFractionRing A K⦄ ⦃frBL : IsFractionRing B L⦄ (D : Type ℓ₅) ⦃cD : Coded D⦄
-        (𝓞D : Type ℓ₆) ⦃c𝓞D : Coded 𝓞D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃r𝓞D : CommRing 𝓞D⦄
-        ⦃alg𝓞DD : Algebra 𝓞D D⦄ ⦃alg𝓞DB : Algebra 𝓞D B⦄ ⦃alg𝓞DL : Algebra 𝓞D L⦄
-        ⦃st𝓞D : IsScalarTower 𝓞D D L⦄ ⦃st𝓞D' : IsScalarTower 𝓞D B L⦄ ⦃galKL : IsGalois K L⦄
-        ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄ ⦃finAB : Module.Finite A B⦄
-        ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃algA𝓞D : Algebra A 𝓞D⦄ ⦃finA𝓞D : Module.Finite A 𝓞D⦄
-        ⦃stA'' : IsScalarTower A 𝓞D B⦄ ⦃dd𝓞D : IsDedekindDomain 𝓞D⦄
-        ⦃dfK : IsDecompositionField K L P D⦄ ⦃fr𝓞DD : IsFractionRing 𝓞D D⦄
-        → Module.Finite 𝓞D B
-          × (Module.IsTorsionFree 𝓞D B
-              × (Module.IsTorsionFree A 𝓞D
-                  × (IsGaloisGroup (L ≃ₐ⟨ K ⟩ L) A B
-                      × IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) 𝓞D B)))
-    IsDecompositionField-instances P D 𝓞D ⦃dfK⦄ =
-        let i = Module.Finite.right A 𝓞D B in
-        let j : Module.IsTorsionFree 𝓞D B =
-          Module.IsTorsionFree.iff_FaithfulSMul.1
-            (Algebra.IsAlgebraic.FaithfulSMul-tower_top A 𝓞D B) in
-        let k =
-          Module.IsTorsionFree.of_FaithfulSMul 𝓞D A B
-            ⦃fsmRA = Module.IsTorsionFree.to_faithful_smul ⦃tfRA = j⦄⦄ in
-        let l = IsGaloisGroup.of_IsFractionRing (L ≃ₐ⟨ K ⟩ L) A B K L in
-        let i₄ =
-          IsGaloisGroup.of_IsFractionRing (↥ MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P) 𝓞D B D L
-            ⦃hGKL = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄
-            ⦃intAB = Algebra.IsIntegral.of_finite 𝓞D B ⦃finRB = i⦄⦄ in
-        (i, (j, (k, (l, i₄))))
-
-    mod _ {ℓ₅ ℓ₆} (p : Ideal A) (P : Ideal B) ⦃algAK : Algebra A K⦄ ⦃algAL : Algebra A L⦄
-        ⦃stA : IsScalarTower A K L⦄ ⦃algBL : Algebra B L⦄ ⦃stA' : IsScalarTower A B L⦄
-        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄
-        ⦃loPp : Ideal.LiesOver P p⦄ ⦃frAK : IsFractionRing A K⦄ ⦃frBL : IsFractionRing B L⦄
-        (D : Type ℓ₅) ⦃cD : Coded D⦄ (𝓞D : Type ℓ₆) ⦃c𝓞D : Coded 𝓞D⦄ ⦃fD : Field D⦄
-        ⦃algDL : Algebra D L⦄ ⦃r𝓞D : CommRing 𝓞D⦄ ⦃alg𝓞DD : Algebra 𝓞D D⦄ ⦃alg𝓞DB : Algebra 𝓞D B⦄
-        ⦃alg𝓞DL : Algebra 𝓞D L⦄ ⦃st𝓞D : IsScalarTower 𝓞D D L⦄ ⦃st𝓞D' : IsScalarTower 𝓞D B L⦄
-        ⦃dfK : IsDecompositionField K L P D⦄ ⦃fr𝓞DD : IsFractionRing 𝓞D D⦄ (𝓟D : Ideal 𝓞D)
-        ⦃galKL : IsGalois K L⦄ ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
-        ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃algA𝓞D : Algebra A 𝓞D⦄
-        ⦃finA𝓞D : Module.Finite A 𝓞D⦄ ⦃stA'' : IsScalarTower A 𝓞D B⦄ ⦃dd𝓞D : IsDedekindDomain 𝓞D⦄
-        ⦃fdKL : FiniteDimensional K L⦄ ⦃hD : Ideal.LiesOver P 𝓟D⦄ ⦃primep : Ideal.IsPrime p⦄
-        ⦃srfaA : Algebra.HasSeparableResidueFieldsAt A B p⦄ ⦃max𝓟D : Ideal.IsMaximal 𝓟D⦄
-        ⦃maxP : Ideal.IsMaximal P⦄ where
-      ramification_idx_in-eq-and-inertia_deg_in-eq :
-          Ideal.ramification_idx_in 𝓟D B ≡ Ideal.ramification_idx_in p B
-          × Ideal.inertia_deg_in 𝓟D B ≡ Ideal.inertia_deg_in p B
-      ramification_idx_in-eq-and-inertia_deg_in-eq =
-          let (a, (t, r)) =
-            IsDecompositionField.IsDecompositionField-instances P D 𝓞D ⦃dfK = dfK⦄ in
-          let instance i = Module.Flat.of_is_dedekind_domain_of_is_torsion_free ⦃tfRM = t⦄ in
-          let instance j = Module.IsTorsionFree.to_faithful_smul ⦃tfRA = t⦄ in
-          let (g, s) = r.1 in
-          let G = ↥ MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P in
-          eq-and-eq_of_pos_of_le_of_mul-le-mul
-            (Nat.pos_of_ne-zero (Ideal.ramification_idx_in-ne-zero G ⦃ggG = s⦄ ⦃finAB = a⦄))
-            (Nat.pos_of_ne-zero (Ideal.inertia_deg_in-ne-zero G ⦃ggG = s⦄ ⦃finAB = a⦄))
-            (rw (Ideal.ramification_idx_in-eq-ramification_idx p P (L ≃ₐ⟨ K ⟩ L) ⦃ggG = g⦄,
-                Ideal.ramification_idx_in-eq-ramification_idx _ P G ⦃ggG = s⦄)
-              (Ideal.ramification_idx_above_le 𝓟D P))
-            (rw (Ideal.inertia_deg_in-eq-inertia_deg p P (L ≃ₐ⟨ K ⟩ L) ⦃ggG = g⦄,
-                Ideal.inertia_deg_in-eq-inertia_deg _ P G ⦃ggG = s⦄)
-              (Ideal.inertia_deg_above_le 𝓟D P))
-            (rw
-              (rw
-                  (primes_over-eq-singleton K L P D _ ⦃dfK = dfK⦄ _
-                      ⦃int𝓞DB = Algebra.IsIntegral.of_finite 𝓞D B ⦃finRB = a⦄⦄,
-                    Set.ncard-singleton, one-mul _)
+  pub mod IsDedekindDomain where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄
+        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃ddS : Root.IsDedekindDomain S⦄ where
+      pub ramification_idx'-eq-normalized_factors-count :
+          {p : Ideal R} {P : Ideal S} (hp0 : map· (algebra_map R S) p ≢ ⊥ₒ) (hP : IsPrime P)
+          (hP0 : P ≢ ⊥ₒ)
+          → ramification_idx' p P
+            ≡ Multiset.count P
+                (UniqueFactorizationMonoid.normalized_factors (map· (algebra_map R S) p))
+      ramification_idx'-eq-normalized_factors-count {p} {P} hp0 hP hP0 =
+          let h_pirr = Prime.irreducible (Prime-of_IsPrime hP0 hP) in
+          let c =
+            Multiset.count P
+              (UniqueFactorizationMonoid.normalized_factors (map (algebra_map R S) p)) in
+          ramification_idx'_spec
+            (le_of_dvd (
+              (UniqueFactorizationMonoid.dvd_iff_normalized_factors-le-normalized_factors
+                  (pow-ne-zero c hP0) hp0).1
+                (rw (UniqueFactorizationMonoid.normalized_factors-pow,
+                    UniqueFactorizationMonoid.normalized_factors-Irreducible h_pirr, normalize-eq P,
+                    Multiset.nsmul-singleton)
+                  (Multiset.le-count_iff_replicate-le.0 (le_refl c)))))
+            (mt
+              (λ hle. Multiset.le-count_iff_replicate-le.1 (
+                rw (UniqueFactorizationMonoid.normalized_factors-pow,
+                    UniqueFactorizationMonoid.normalized_factors-Irreducible h_pirr, normalize-eq P,
+                    Multiset.nsmul-singleton)
                   at
-                  (Ideal.ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in 𝓟D B
-                    ⦃finAB = a⦄ G ⦃ggG = s⦄),
-                IsGaloisGroup.card-eq-finrank _ D L
-                  ⦃ggG = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄,
-                rank_left A K _ p P ⦃ggK = g⦄ _ ⦃dfK = dfK⦄)
-              (le_refl _))
+                  ((UniqueFactorizationMonoid.dvd_iff_normalized_factors-le-normalized_factors
+                      (pow-ne-zero (c + 1) hP0) hp0).0
+                    (dvd_iff_le.1 hle))))
+              (not-le_of_gt (Nat.lt-succ_self c)))
 
-      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
-      -- `P`, then the ramification index of `𝓟D` in `L` is equal to the ramification index of `p`
-      -- in `L`.
-      pub ramification_idx_in-eq : Ideal.ramification_idx_in 𝓟D B ≡ Ideal.ramification_idx_in p B
-      ramification_idx_in-eq =
-          (Up.HilbertTheory.IsDecompositionField.ramification_idx_in-eq-and-inertia_deg_in-eq A K L
-            p P D 𝓞D ⦃dfK = dfK⦄ 𝓟D).0
+      pub ramification_idx'-eq-multiplicity :
+          {p : Ideal R} {P : Ideal S} (hp : map· (algebra_map R S) p ≢ ⊥ₒ) (hP : IsPrime P)
+          → ramification_idx' p P ≡ multiplicity P (map· (algebra_map R S) p)
+      ramification_idx'-eq-multiplicity {p} {P} hp hP =
+          by_em (P ≡ ⊥ₒ)
+            (λ hP₂.
+              rw (hP₂, ramification_idx'_of_not-le (mt le-bot_iff.0 hp))
+                (sym (multiplicity-zero_left {α = Ideal S} _)))
+            λ hP₂. rw (
+              multiplicity-eq_of_emultiplicity-eq-some {n = ramification_idx' p P} (
+                rw (ramification_idx'-eq-normalized_factors-count hp hP hP₂, ← normalize-eq P,
+                  ← UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors
+                    (Irreducible.iff_Prime.1 (Prime-of_IsPrime hP₂ hP)) hp,
+                  normalize-eq P)))
 
-      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
-      -- `P`, then the inertia degree of `𝓟D` in `L` is equal to the inertia degree of `p` in `L`.
-      pub inertia_deg_in-eq : Ideal.inertia_deg_in 𝓟D B ≡ Ideal.inertia_deg_in p B
-      inertia_deg_in-eq =
-          (Up.HilbertTheory.IsDecompositionField.ramification_idx_in-eq-and-inertia_deg_in-eq A K L
-            p P D 𝓞D ⦃dfK = dfK⦄ 𝓟D).1
+      pub ramification_idx'-eq-factors-count :
+          {p : Ideal R} {P : Ideal S} (hp0 : map· (algebra_map R S) p ≢ ⊥ₒ) (hP : IsPrime P)
+          (hP0 : P ≢ ⊥ₒ)
+          → ramification_idx' p P
+            ≡ Multiset.count P (UniqueFactorizationMonoid.factors (map· (algebra_map R S) p))
+      ramification_idx'-eq-factors-count {p} hp0 hP hP0 =
+          rw (ramification_idx'-eq-normalized_factors-count hp0 hP hP0,
+              UniqueFactorizationMonoid.factors-eq-normalized_factors (map (algebra_map R S) p))
+            refl
 
-      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
-      -- `P`, then `𝓟D` is unramified over `K`.
-      pub ramification_idx-eq : Ideal.ramification_idx 𝓟D A ≡ 1
-      ramification_idx-eq =
-          let (_, (a, (_, (b, c)))) =
-            IsDecompositionField.IsDecompositionField-instances P D 𝓞D ⦃dfK = dfK⦄ in
-          grind only (right_eq-mul₀ (ne_of_gt (Ideal.ramification_idx-pos A P)),
-            rw (← Ideal.ramification_idx_in-eq-ramification_idx 𝓟D P _ ⦃ggG = c⦄,
-                Up.HilbertTheory.IsDecompositionField.ramification_idx_in-eq A K L p P D _
-                  ⦃dfK = dfK⦄,
-                Ideal.ramification_idx_in-eq-ramification_idx _ P _ ⦃ggG = b⦄)
-              at
-              (Ideal.ramification_idx_tower {R = A} 𝓟D P
-                ⦃flatST = Module.Flat.of_is_dedekind_domain_of_is_torsion_free ⦃tfRM = a⦄⦄))
+      pub ramification_idx'-ne-zero :
+          {p : Ideal R} {P : Ideal S} (hp0 : map· (algebra_map R S) p ≢ ⊥ₒ) (hP : IsPrime P)
+          (le : map· (algebra_map R S) p ≤ P)
+          → ramification_idx' p P ≢ 0
+      ramification_idx'-ne-zero {P} hp0 hP le =
+          let hP0 : P ≢ ⊥ₒ = λ a. let le' = rw a at le in hp0 (le-bot_iff.0 le') in
+          let h_pirr = Prime.irreducible (Prime-of_IsPrime hP0 hP) in
+          rw (ramification_idx'-eq-normalized_factors-count hp0 hP hP0) (
+            obtain
+              (UniqueFactorizationMonoid.exists_mem-normalized_factors_of_dvd hp0 h_pirr
+                (dvd_iff_le.1 le))
+              λ _ (hP', P'_eq). Multiset.count-ne-zero.1 (rw (Associated.iff_eq.0 P'_eq) hP'))
 
-      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
-      -- `P`, then the inertia degree of `𝓟D` over `K` is equal to `1`.
-      pub inertia_deg-eq : Ideal.inertia_deg 𝓟D A ≡ 1
-      inertia_deg-eq =
-          let (f, (t, (_, (g, s)))) =
-            IsDecompositionField.IsDecompositionField-instances P D 𝓞D ⦃dfK = dfK⦄ in
-          let S = ↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P) in
-          (right_eq-mul₀ (
-              Ideal.inertia_deg_in-ne-zero S ⦃ggG = s⦄ ⦃finAB = f⦄
-                ⦃fsmAB = Module.IsTorsionFree.to_faithful_smul ⦃tfRA = t⦄⦄)).0
-            (rw (← Ideal.inertia_deg_in-eq-inertia_deg p P _ ⦃ggG = g⦄,
-                ← Up.HilbertTheory.IsDecompositionField.inertia_deg_in-eq _ K L _ P D 𝓞D ⦃dfK = dfK⦄
-                  𝓟D,
-                ← Ideal.inertia_deg_in-eq-inertia_deg 𝓟D P S ⦃ggG = s⦄)
-              at (Ideal.inertia_deg_tower {R = A} 𝓟D P))
+      pub ramification_idx'-ne-zero_of_LiesOver :
+          ⦃domR : IsDomain R⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ (P : Ideal S) ⦃hP : IsPrime P⦄
+          {p : Ideal R} (hp : p ≢ ⊥ₒ) ⦃hPp : LiesOver P p⦄
+          → ramification_idx' p P ≢ 0
+      ramification_idx'-ne-zero_of_LiesOver P ⦃hP⦄ {p} hp ⦃hPp⦄ =
+          ramification_idx'-ne-zero (map-ne-bot_of_ne-bot hp) hP
+            (map-le_iff_le-comap.1 (le_of_eq ((LiesOver.iff P p).0 hPp)))
+
+      pub ramification_idx'-eq-one_iff :
+          {p : Ideal R} {P : Ideal S} ⦃primeP : IsPrime P⦄ (hp : P ≢ ⊥ₒ)
+          (hpP : map· (algebra_map R S) p ≤ P)
+          → ramification_idx' p P ≡ 1
+            ↔ map· (algebra_map R (Localization.AtPrime P)) p
+              ≡ IsLocalRing.maximal_ideal (Localization.AtPrime P)
+      unfolding prime_compl SetLike.coe ◌∣ᵖ◌
+      ramification_idx'-eq-one_iff {p} {P} hp hpP =
+          (λ h1.
+              let H₁ : ¬ (map· (algebra_map R S) p ≤ P * P) = λ hle.
+                (ramification_idx'-ne-one_iff hpP).1
+                  (subst (λ z. map· (algebra_map R S) p ≤ z) (sym (pow-two P)) hle) h1 in
+              let hd : ∃ λ (c : Ideal S). map· (algebra_map R S) p ≡ P * c =
+                dec (dvd_iff_le.1 hpP) in
+              obtain hd λ a ha.
+                let ha' : ¬ (a ≤ P) = λ h.
+                  H₁ (subst (λ z. z ≤ P * P) (sym ha) (mul_mono_right {I = P} {J = a} {K = P} h)) in
+                let htop : map· (algebra_map S (Localization.AtPrime P)) a ≡ ⊤ = not-ne_iff.0 λ hne.
+                  ha' (SetLike.coe-subset-coe.0 (
+                    (Set.Disjoint.compl_left_iff_subset {s = SetLike.coe P} {t = SetLike.coe a}).0 (
+                      (IsLocalization.map-algebra_map-ne-top_iff_Disjoint (prime_compl P)
+                          (Localization.AtPrime P) a).0
+                        hne))) in
+                let e : map· (algebra_map S (Localization.AtPrime P)) (P * a)
+                    ≡ map· (algebra_map S (Localization.AtPrime P)) P
+                      * map· (algebra_map S (Localization.AtPrime P)) a =
+                  map-mul (algebra_map S (Localization.AtPrime P)) P a in
+                rw (IsScalarTower.algebra_map-eq R S (Localization.AtPrime P),
+                    ← map-map {I = p} (algebra_map R S) (algebra_map S (Localization.AtPrime P)),
+                    ha, e, Localization.AtPrime.map-eq-maximal_ideal, htop)
+                  (mul-top _),
+            ramification_idx'-eq-one_of_map-localization hpP hp
+              (prime_compl-le-non_zero_divisors P))
+
+      pub ramification_idx'-le-ramification_idx' {μ} :
+          ⦃domR : IsDomain R⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {S₀ : Type μ} ⦃cS₀ : Coded S₀⦄
+          ⦃rS₀ : CommRing S₀⦄ ⦃algRS₀ : Algebra R S₀⦄ ⦃algS₀S : Algebra S₀ S⦄
+          ⦃stR : IsScalarTower R S₀ S⦄ (p : Ideal R) (P : Ideal S₀) (Q : Ideal S)
+          ⦃loQp : LiesOver Q p⦄ ⦃hP : LiesOver P p⦄ ⦃primeQ : IsPrime Q⦄ (hp : p ≢ ⊥ₒ)
+          → ramification_idx' P Q ≤ ramification_idx' p Q
+      ramification_idx'-le-ramification_idx' p P Q ⦃hP⦄ hp =
+          Ideal.ramification_idx'-le-ramification_idx' p P Q ((LiesOver.iff P p).0 hP)
+            (ramification_idx'-ne-zero_of_LiesOver Q hp)
+
+      pub emultiplicity-map-eq-zero_of_ne :
+          ⦃ddR : Root.IsDedekindDomain R⦄ {v : Ideal R} {w : Ideal S} {p : Ideal R}
+          (hv : Irreducible v) (hp : Prime p) (hvp : v ≢ p) ⦃lowv : LiesOver w v⦄
+          → emultiplicity w (map· (algebra_map R S) p) ≡ 𝟘
+      emultiplicity-map-eq-zero_of_ne {v} {w} {p} hv hp hvp = emultiplicity-eq-zero.1 λ hd.
+          let h2 : p ≤ comap (algebra_map R S) w = map-le_iff_le-comap.0 (dvd_iff_le.0 hd) in
+          let h3 : p ≤ v = rw (over_def w v, under_def R w) h2 in
+          Ne.symm hvp (
+            IsMaximal.eq_of_le (IsPrime.is_maximal (IsPrime.of_Prime hp) (Prime.ne-zero hp))
+              (IsPrime.ne-top (IsPrime.of_Prime (Irreducible.prime hv))) h3)
+
+      -- Use the more general result
+      -- `Ideal.IsDedekindDomain.emultiplicity-map-eq-ramification_idx'-mul`. This is a helper
+      -- lemma.
+      emultiplicity-map-eq-ramification_idx'-mul_of_Prime :
+          ⦃ddR : Root.IsDedekindDomain R⦄ ⦃fsmRS : FaithfulSMul R S⦄ {v : Ideal R} {w : Ideal S}
+          {p : Ideal R} (hv : Irreducible v) (hp : Prime p) (hw : Irreducible w) (hw_bot : w ≢ ⊥ₒ)
+          ⦃lowv : LiesOver w v⦄
+          → emultiplicity w (map· (algebra_map R S) p)
+            ≡ ℕ↑ (ramification_idx' v w) * emultiplicity v p
+      emultiplicity-map-eq-ramification_idx'-mul_of_Prime {v} {p} hv hp hw hw_bot =
+          let hp_bot = map-ne-bot_of_ne-bot (Prime.ne-zero hp) in
+          by_em (v ≡ p)
+            (λ hvp.
+              grind only
+                (UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors hw hp_bot,
+                  normalize-eq {α = Ideal S} _, hvp,
+                  ramification_idx'-eq-normalized_factors-count hp_bot
+                    (IsPrime.of_Prime (Irreducible.prime hw)) hw_bot,
+                  FiniteMultiplicity.emultiplicity_self
+                    (FiniteMultiplicity.of_Prime_left hp (Prime.ne-zero hp)),
+                  mul-one {M = ℕ∞} _))
+            λ hvp. rw (emultiplicity-eq-zero_of_Irreducible-ne hv (Prime.irreducible hp) hvp,
+              mul-zero {M₀ = ℕ∞} _, emultiplicity-map-eq-zero_of_ne hv hp hvp)
+
+      -- If `v` is an irreducible ideal of `R`, `w` is an irreducible ideal of `S` lying over `v`,
+      -- and `I` is an ideal of `R`, then the multiplicity of `w` in
+      -- `Ideal.map· (algebra_map R S) I` is given by the multiplicity of `v` in `I` multiplied by
+      -- the ramification index of `w` over `v`.
+      pub emultiplicity-map-eq-ramification_idx'-mul :
+          ⦃ddR : Root.IsDedekindDomain R⦄ ⦃fsmRS : FaithfulSMul R S⦄ {v : Ideal R} {w : Ideal S}
+          {I : Ideal R} (h : I ≢ ⊥ₒ) (hv : Irreducible v) (hw : Irreducible w) (hw_bot : w ≢ ⊥ₒ)
+          ⦃lowv : LiesOver w v⦄
+          → emultiplicity w (map· (algebra_map R S) I)
+            ≡ ℕ↑ (ramification_idx' v w) * emultiplicity v I
+      emultiplicity-map-eq-ramification_idx'-mul {v} {w} {I} h hv hw hw_bot =
+          UniqueFactorizationMonoid.induction_on_Prime I (λ n. absurd (n zb_r))
+            (λ x u _.
+              rw (IsUnit-iff.0 u, map-top {R = R} {S = S} (algebra_map R S), tS, tR,
+                  mul-zero (Nat.cast {R = ENat} (ramification_idx' v w)))
+                refl)
+            c3 h
+        where
+          zb_r : 𝟘 {α = Ideal R} ≡ ⊥ₒ
+          zb_r = Submodule.zero-eq-bot
+
+          z : ℕ↑ 0 ≡ 𝟘 {α = ENat}
+          z = CharP.cast-eq-zero ENat 0 ⦃chRp = CharP.of_char_zero ENat ⦃czR = ENat.char_zero⦄⦄
+
+          tR : emultiplicity v (⊤ {α = Ideal R}) ≡ 𝟘
+          tR =
+              rw
+                (UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors hv
+                    λ q. top-ne-bot (q ∙ zb_r),
+                  subst (λ z. UniqueFactorizationMonoid.normalized_factors z ≡ 𝟘)
+                    (one-eq-top {R = R}) UniqueFactorizationMonoid.normalized_factors-one,
+                  Multiset.count-eq-zero_of_not_mem (Multiset.not_mem-zero (normalize v)))
+                z
+
+          tS : emultiplicity w (⊤ {α = Ideal S}) ≡ 𝟘
+          tS =
+              rw
+                (UniqueFactorizationMonoid.emultiplicity-eq-count-normalized_factors hw
+                    λ q. top-ne-bot (q ∙ Submodule.zero-eq-bot),
+                  subst (λ z. UniqueFactorizationMonoid.normalized_factors z ≡ 𝟘)
+                    (one-eq-top {R = S}) UniqueFactorizationMonoid.normalized_factors-one,
+                  Multiset.count-eq-zero_of_not_mem (Multiset.not_mem-zero (normalize w)))
+                z
+
+          c3 : (a p : Ideal R)
+              → a ≢ 𝟘
+              → Prime p
+              → (a ≢ ⊥ₒ
+                  → emultiplicity w (map {R = R} {S = S} (algebra_map R S) a)
+                    ≡ ℕ↑ (ramification_idx' v w) * emultiplicity v a)
+              → p * a ≢ ⊥ₒ
+              → emultiplicity w (map {R = R} {S = S} (algebra_map R S) (p * a))
+                ≡ ℕ↑ (ramification_idx' v w) * emultiplicity v (p * a)
+          c3 a p ha hp ih _ =
+              let e : map {R = R} {S = S} (algebra_map R S) (p * a)
+                  ≡ map {R = R} {S = S} (algebra_map R S) p
+                    * map {R = R} {S = S} (algebra_map R S) a =
+                map-mul (algebra_map R S) p a in
+              let m1 : emultiplicity w (
+                    map {R = R} {S = S} (algebra_map R S) p
+                    * map {R = R} {S = S} (algebra_map R S) a)
+                  ≡ emultiplicity w (map {R = R} {S = S} (algebra_map R S) p)
+                    + emultiplicity w (map {R = R} {S = S} (algebra_map R S) a) =
+                emultiplicity-mul (Irreducible.prime hw) in
+              let m2 : emultiplicity v (p * a) ≡ emultiplicity v p + emultiplicity v a =
+                emultiplicity-mul (Irreducible.prime hv) in
+              rw (e, m1, m2, ih λ q. ha (q ∙ sym zb_r),
+                  mul-add (Nat.cast {R = ENat} (ramification_idx' v w)),
+                  emultiplicity-map-eq-ramification_idx'-mul_of_Prime hv hp hw hw_bot)
+                refl
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
+      ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃rT : CommRing T⦄ ⦃algRS : Algebra R S⦄
+      ⦃algST : Algebra S T⦄ ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄
+      ⦃ddS : Root.IsDedekindDomain S⦄ ⦃ddT : Root.IsDedekindDomain T⦄ where
+    -- Let T / S / R be a tower of algebras, `p`, `P`, `Q` be ideals in `R`, `S`, `T` respectively,
+    -- and `P` and `Q` are prime. If P = Q ∩ S, then e (Q | p) = e (P | p) * e (Q | P).
+    pub ramification_idx'-Algebra_tower :
+        {p : Ideal R} {P : Ideal S} {Q : Ideal T} ⦃hpm : IsPrime P⦄ ⦃hqm : IsPrime Q⦄
+        (hg0 : map· (algebra_map S T) P ≢ ⊥ₒ) (hfg : map· (algebra_map R T) p ≢ ⊥ₒ)
+        (hg : map· (algebra_map S T) P ≤ Q)
+        → ramification_idx' p Q ≡ ramification_idx' p P * ramification_idx' P Q
+    ramification_idx'-Algebra_tower {p} {P} {Q} ⦃hpm⦄ ⦃hqm⦄ hg0 hfg hg =
+        Ideal.IsDedekindDomain.ramification_idx'-eq-normalized_factors-count hfg hqm hq0
+        ∙ ap (λ X. Multiset.count Q (UniqueFactorizationMonoid.normalized_factors X)) hm
+        ∙ obtain
+            (eq_prime_pow-mul_coprime hf0 P ⦃hpm = Ring.DimensionLeOne.maximal_of_prime hp0 hpm⦄)
+            (λ I (hcp, heq).
+              ap
+                (λ X.
+                  Multiset.count Q
+                    (UniqueFactorizationMonoid.normalized_factors (map· (algebra_map S T) X)))
+                heq
+              ∙ key _ I hcp)
+        ∙ sym (
+            ap₂ (λ (a : ℕ) (b : ℕ). a * b)
+              (Ideal.IsDedekindDomain.ramification_idx'-eq-normalized_factors-count hf0 hpm hp0)
+              (Ideal.IsDedekindDomain.ramification_idx'-eq-normalized_factors-count hg0 hqm hq0))
+      where
+        hm : map· (algebra_map R T) p ≡ map· (algebra_map S T) (map· (algebra_map R S) p)
+        hm =
+            ap (λ f. map· f p) (IsScalarTower.algebra_map-eq R S T)
+            ∙ sym (map-map (algebra_map R S) (algebra_map S T))
+
+        hf0 : map· (algebra_map R S) p ≢ ⊥ₒ
+        hf0 = ne-bot_of_map-ne-bot {f = algebra_map S T} λ e. hfg (hm ∙ e)
+
+        hp0 : P ≢ ⊥ₒ
+        hp0 = ne-bot_of_map-ne-bot hg0
+
+        hq0 : Q ≢ ⊥ₒ
+        hq0 = ne-bot_of_le-ne-bot hg0 hg
+
+        hntq : ¬ (⊤ ≤ Q)
+        hntq ht = IsPrime.ne-top hqm (le_antisymm le-top ht)
+
+        hcp_t : (I : Ideal S) → P ⊔ I ≡ ⊤ → ⊤ ≡ map· (algebra_map S T) P ⊔ map· (algebra_map S T) I
+        hcp_t I hcp =
+            sym (map-top (algebra_map S T))
+            ∙ ap (map· (algebra_map S T)) (sym hcp)
+            ∙ map-sup (algebra_map S T) P I
+
+        to_z : {J : Ideal T} → J ≢ ⊥ₒ → J ≢ 𝟘
+        to_z h e = h (e ∙ Submodule.zero-eq-bot)
+
+        hy : (I : Ideal S) → P ⊔ I ≡ ⊤ → map· (algebra_map S T) I ≢ 𝟘
+        hy I hcp h = hntq (
+            le_of_eq_of_le
+              (hcp_t I hcp
+                ∙ ap (map· (algebra_map S T) P ⊔◌) (h ∙ Submodule.zero-eq-bot)
+                ∙ sup_of_le_left bot-le)
+              hg)
+
+        hb : (I : Ideal S)
+            → P ⊔ I ≡ ⊤
+            → Multiset.count Q
+                (UniqueFactorizationMonoid.normalized_factors (map· (algebra_map S T) I))
+              ≡ 0
+        hb I hcp =
+            by_em
+              (Multiset.count Q
+                  (UniqueFactorizationMonoid.normalized_factors (map· (algebra_map S T) I))
+                ≡ 0)
+              (λ e. e)
+              λ ne. absurd (hntq (
+                  le_of_eq_of_le (hcp_t I hcp) (
+                    sup-le hg (
+                      le_of_dvd (UniqueFactorizationMonoid.dvd_of_mem-normalized_factors
+                        (Multiset.count-ne-zero.0 ne))))))
+
+        key : (n : ℕ) (I : Ideal S)
+            → P ⊔ I ≡ ⊤
+            → Multiset.count Q
+                (UniqueFactorizationMonoid.normalized_factors (map· (algebra_map S T) (P ^ n * I)))
+              ≡ n
+                * Multiset.count Q
+                    (UniqueFactorizationMonoid.normalized_factors (map· (algebra_map S T) P))
+        key n I hcp =
+            ap (λ X. Multiset.count Q (UniqueFactorizationMonoid.normalized_factors X))
+              (map-mul (algebra_map S T) (P ^ n) I
+                ∙ ap (λ Y. Y * map· (algebra_map S T) I) (map-pow (algebra_map S T) P n))
+            ∙ ap (Multiset.count Q) (
+                UniqueFactorizationMonoid.normalized_factors-mul (pow-ne-zero n (to_z hg0))
+                  (hy I hcp)
+                ∙ ap
+                    (λ Y.
+                      Y + UniqueFactorizationMonoid.normalized_factors (map· (algebra_map S T) I))
+                    (UniqueFactorizationMonoid.normalized_factors-pow n))
+            ∙ Multiset.count-add Q _ _
+            ∙ ap
+                (λ (a : ℕ).
+                  a
+                  + Multiset.count Q
+                      (UniqueFactorizationMonoid.normalized_factors (map· (algebra_map S T) I)))
+                (Multiset.count-nsmul Q n _)
+            ∙ (add-eq_left ⦃lcaM = is_left_cancel_add_of_add_left_reflect_le⦄).1 (hb I hcp)
+
+    pub ramification_idx'-Algebra_tower' :
+        ⦃domR : IsDomain R⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ ⦃tfST : Module.IsTorsionFree S T⦄
+        (p : Ideal R) (P : Ideal S) (Q : Ideal T) ⦃primeQ : IsPrime Q⦄ ⦃loQP : LiesOver Q P⦄
+        ⦃loPp : LiesOver P p⦄
+        → ramification_idx' p Q ≡ ramification_idx' p P * ramification_idx' P Q
+    ramification_idx'-Algebra_tower' ⦃tfST⦄ p P Q =
+        or_elim (eq-or-ne p ⊥ₒ) (λ h. rw h (simp (ramification_idx'-bot, zero-mul {M₀ = ℕ} _)))
+          λ hp.
+            let this = IsPrime.of_LiesOver Q P in
+            let this' : Module.IsTorsionFree R T = Module.IsTorsionFree.of_smul-eq-zero λ r m h.
+              dec (
+                rw (FaithfulSMul.algebra_map-eq-zero_iffᵖ R S {r = _}) at (
+                  enc (
+                    simp (smul-eq-zero ⦃tfRM = tfST⦄ {r = _}) at
+                      (rw (Algebra.compatible_smul S r m) at h)))) in
+            let hP = ne-bot_of_LiesOver_of_ne-bot hp P in
+            ramification_idx'-Algebra_tower ⦃hpm = this⦄ (map-ne-bot_of_ne-bot hP)
+              (map-ne-bot_of_ne-bot ⦃fsmRS = Module.IsTorsionFree.to_faithful_smul ⦃tfRA = this'⦄⦄
+                hp)
+              (map-le_iff_le-comap.1 (le_of_eq (over_def Q P)))
 
 -- ── rulesets
-pub ruleset unmarked = (Ideal.IsInertiaRing-to_is_galois_group, IsInertiaField-to_is_galois_group)
-
-pub ruleset simps = (IsDecompositionField.algebra_map-ring_equiv_apply,
-    IsDecompositionField.algebra_map-ring_equiv_symm_apply,
-    IsInertiaField.algebra_map-ring_equiv_apply, IsInertiaField.algebra_map-ring_equiv_symm_apply)
+pub ruleset simps = (Ideal.ramification_idx'_of_not-le, Ideal.ramification_idx'-bot)

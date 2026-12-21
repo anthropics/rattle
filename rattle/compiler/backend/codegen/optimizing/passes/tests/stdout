@@ -1,28 +1,24 @@
-ok: a loop that only counts goes
-ok: no branch is left
-ok: a loop that may not end compiles
-ok: and it stays
-ok: an endless loop compiles
-ok: and never returns
-ok: a float is pooled
-ok: and is loaded
-ok: three blocks load floats
-ok: from one address
-ok: a field's address is passed twice
-ok: and computed twice
-ok: r11 stays
-ok: also after a descriptor
-ok: a loop that only counts goes
-ok: no branch is left
-ok: a loop that may not end compiles
-ok: and it stays
-ok: an endless loop compiles
-ok: and never returns
-ok: a float is pooled
-ok: and is loaded
-ok: three blocks load floats
-ok: from one address
-ok: a field's address is passed twice
-ok: and computed twice
-ok: r11 stays
-ok: also after a descriptor
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "o3_straight_tests",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/codegen/common/graph:o3_graph",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/low:wide_low",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/passes:o3_passes",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/backend/codegen/optimizing/x86/low:wide_x64_low",
+        "//compiler/backend/x86/inst:x64",
+        "//compiler/backend/x86/machine",
+        "//library/std",
+    ],
+)

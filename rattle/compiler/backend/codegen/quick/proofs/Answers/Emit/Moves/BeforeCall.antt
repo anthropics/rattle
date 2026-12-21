@@ -2,98 +2,84 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod BeforeCall {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌
+mod MakeFree {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Writing.Emitting use setup_of
-from Rattle.flat.specs.Lemmas.Writing.Allocating.Kept use found_is_found, same_end
-from Rattle.flat.specs.Lemmas.Writing.Choosing.Carrying use
-    saved_all, saved_already, saved_none, saved_one
-from Rattle.flat.specs.Lemmas.Writing.Choosing.Saving use prepares_nothing
-from Rattle.flat.specs.Lemmas.Writing.Lines.Running use writes_nothing
-from Rattle.flat.specs.Swept use life_at
+from Rattle.flat.specs.Lemmas.Writing.Lines.Shuffling use
+    leaves_all, scans_all, scans_blocked, scans_free
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.LargeLoops as loops
-from RattleLists.Elements use or_is
-from RattleLists.Members use in_at
+from native.List use length-set
 from native.Numerals use add-one
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub emit-moves-before_call-returns-then-not-is_crossed-clause-saves :
-    goal.emit-moves-before_call-returns-then-not-is_crossed-clause-saves-goal
-emit-moves-before_call-returns-then-not-is_crossed-clause-saves known = λ given (is_op, _) _.
-    let e = known.args.e.old in
-    let last = same_end e.b.now e.s.now known.args.call in
-    rw known.end-e (
-      writes_nothing (
-        prepares_nothing (setup_of given) known.args.call _ λ (back, followed).
-          grind_qf only (rw is_op at back, followed, last, known.is_crossed.ensures.value,
-            known.if-not-is_crossed.is)))
-
-pub emit-moves-before_call-loop-index-init : goal.emit-moves-before_call-loop-index-init-goal
-emit-moves-before_call-loop-index-init known = record {
+pub emit-moves-make_free-loop-index-init : goal.emit-moves-make_free-loop-index-init-goal
+emit-moves-make_free-loop-index-init known = record {
   starts = omega;
   stays = grind_qf;
-  holds = record {
-    same = (record { tables = (refl, refl, refl); sizes = (refl, refl) }, refl);
-    moves = refl;
-    saved = λ given (small, ended). saved_none given _ _ _ (omega only small) ended;
-  };
+  holds = bridge.but known.len.result (
+      simp known.len.ensures.value
+        (record {
+          behind = omega only;
+          as_long = refl;
+          scanned = λ (sound, _). record {
+            leaves = leaves_all _ sound;
+            are_old = λ _ is_in. is_in;
+            are_needed = λ _ _ never. absurd never;
+            are_all = inr (refl, refl);
+          };
+        },
+          refl));
 }
 
-pub emit-moves-before_call-life-life-requires : goal.emit-moves-before_call-life-life-requires-goal
-emit-moves-before_call-life-life-requires known =
-    let found = found_is_found _ known.loop-index.index _ known.item-own.ensures.value in
-    known.requires.0 known.item-own.result (in_at _ known.loop-index.index found)
-
-pub emit-moves-before_call-loop-index-preserved :
-    goal.emit-moves-before_call-loop-index-preserved-goal
-emit-moves-before_call-loop-index-preserved known =
+pub emit-moves-make_free-loop-index-preserved : goal.emit-moves-make_free-loop-index-preserved-goal
+emit-moves-make_free-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
     loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
       holds =
-          let e = known.args.e.old in
-          let so_far = known.loop-index.invariant.holds in
-          let entry = known.item-own.result in
-          let found = known.item-own.ensures.value in
-          let life : known.life-life.result ≡ life_at e.b.now e.s.now entry.0 =
-            known.life-life.ensures.value in
-          elim known.after-if-call-end.branch [
-            | inl live ↦
-                rw (live.e-out-is, add-one)
+          let knowledge = index-holds in
+          let (to, from) = known.item-to.result in
+          elim (known).after-if-not-has.branch [
+            | inl w ↦
+                rw (w.out-is, w.moves-is, w.kept-is, add-one)
                   (record {
-                    same = (record { tables = (refl, refl, refl); sizes = (refl, refl) }, refl);
-                    moves = refl;
-                    saved = λ given (small, ended).
-                        saved_one given _ _ entry found (omega only small) (known.if-start-call.is,
-                            rw life at live.if-call-end.is, rw life at live.if-register-ne255.is,
-                            rw life at live.if-slot-eq4294967295.is)
-                          (so_far.saved given (small, ended))
-                          (rw (or_is _ _ 0xffffffff live.item.ensures.value)
-                            (rw life at live.spill.ensures.value));
+                    behind = grind (usual, knowledge.behind);
+                    as_long = knowledge.as_long;
+                    scanned = λ given.
+                        scans_free (knowledge.scanned given) to from known.item-to.ensures.value
+                          given (grind usual) w.fetch.ensures.value;
                   })
-            | inr idle ↦
-                rw (idle.e-out-is, add-one)
+            | inr w ↦
+                let next : (known).after-if-not-has.kept ≡ suc known.loop-index.kept =
+                  grind (usual, w.kept-is) in
+                rw (w.out-is, w.moves-is, w.put.ensures.items, next, add-one)
                   (record {
-                    same = (record { tables = (refl, refl, refl); sizes = (refl, refl) }, refl);
-                    moves = refl;
-                    saved = λ given (small, ended).
-                        saved_already given _ _ entry found (omega only small)
-                          (rw (← life) grind_qf) (so_far.saved given (small, ended));
+                    behind = grind (usual, knowledge.behind);
+                    as_long = length-set _ _ _ ∙ knowledge.as_long;
+                    scanned = λ given.
+                        scans_blocked (knowledge.scanned given) to from known.item-to.ensures.value
+                          (knowledge.behind, w.put.ensures.in_range) (grind usual);
                   })
           ];
     })
 
-pub emit-moves-before_call-returns-clause-saves :
-    goal.emit-moves-before_call-returns-clause-saves-goal
-emit-moves-before_call-returns-clause-saves known = λ given (_, small) (departs, ended).
-    let saved = known.loop-index.invariant.holds.saved given (small, ended) in
-    rw known.end-e (
-      saved_all given _ _ known.loop-index.index (omega only small)
-        (elim known.after-loop-index.branch [
-          | inl way ↦
-              inr (inr (way.item-own.result, way.item-own.ensures.value, way.if-start-call.is))
-          | inr way ↦ inl (omega only (way.loop-index-test.is, known.len.ensures.value))
-        ])
-        departs saved)
+pub emit-moves-make_free-returns : goal.emit-moves-make_free-returns-goal
+emit-moves-make_free-returns known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    bridge.but known.len.result (
+      simp (known.len.ensures.value, known.end-out)
+        (λ given. rw known.truncate.ensures.value (
+            scans_all
+              (((simp (known.len.ensures.value, known.end-out) at
+                    (bridge.beside known.len.result index-holds)).0
+                  ).scanned
+                given)
+              (omega, omega)),
+          refl))

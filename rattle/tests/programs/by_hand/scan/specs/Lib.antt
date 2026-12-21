@@ -1,19 +1,24 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- Where a list's first zero is.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from native.List use get_elem?, length
-from std.List use List
-from std.Option use some
-from std.Path use ◌≡◌
+//! Walks a slice by a raw pointer, in a loop.
 
-abbrev pub IsZeroAt : List ℕ → ℕ → Type 0
-IsZeroAt bytes index = get_elem? bytes index ≡ some 0
+#[cfg(test)]
+mod tests;
 
-abbrev pub NoZeroBefore : List ℕ → ℕ → Type 0
-NoZeroBefore bytes end = (index : ℕ) → index < end → ¬ (IsZeroAt bytes index)
-
-abbrev pub IsFirstZero : List ℕ → ℕ → Type 0
-IsFirstZero bytes at =
-    at ≤ length bytes × NoZeroBefore bytes at × (at < length bytes → IsZeroAt bytes at)
+/// Where the first zero is, or the length if there is none.
+#[total]
+pub fn first_zero(bytes: &[u8]) -> usize
+    ensures { specs.IsFirstZero bytes.now result }
+{
+    let start = bytes.as_ptr();
+    let len = bytes.len();
+    let mut index = 0;
+    while index < len {
+        if unsafe { *start.add(index) } == 0 {
+            break;
+        }
+        index += 1;
+    }
+    index
+}

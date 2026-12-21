@@ -1,228 +1,168 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A rebuild moves words where the old program does.
+-- A rebuild stays tidy from one position to the next.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.flat.specs.Internal.Fine use HasWords, IsIdle, not_sending, with_key
-from Rattle.flat.specs.Internal.Promoting use Job
-from Rattle.flat.specs.Internal.Shape use MayReceive
-from Rattle.flat.specs.Internal.Tidy use
-    EndsNoCall, IsGoingOut, Replayed, Replays, is_out_of_reach, keeps_words, moves_alike, moves_none
-from Rattle.flat.specs.Lemmas.Fine.Words use
-    has_no_keys, need_not_receive, receives_word, sends_all, sends_word
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Internal.Fine use Refines, not_sending
+from Rattle.flat.specs.Internal.Mirrors use Revives
+from Rattle.flat.specs.Internal.Promoting use AreBuilt, ChangesOnly, Job
+from Rattle.flat.specs.Internal.Tidy use IsTidy, Replays, Takes
+from Rattle.flat.specs.Lemmas.Fine.Carrying use carries
+from Rattle.flat.specs.Lemmas.Fine.Rebuilding use idle_after_binding, loudly, takes_any
+from Rattle.flat.specs.Lemmas.Fine.Refining use any_is_live, binding_any, has_side, refines_itself
+from Rattle.flat.specs.Lemmas.Fine.Replaying use replays_one
+from Rattle.flat.specs.Lemmas.Fine.Words use begins_receiving
+from Rattle.flat.specs.Open use BindsHere, IsBegun, count
+from Rattle.flat.specs.View use program_of
 from Rattle.flat.types use builder-Builder as Builder
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside
-from Rattle.flat_ir.specs.Program use is_silent, key_of, op_at
+from Rattle.flat_ir.specs.Lemmas.Positions use is_inside, op_found
+from Rattle.flat_ir.specs.Program use is_jump_to, nothing, op_at
 from Rattle.flat_ir.types use Kind, Op
-from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use eqb, ltb
-from native.List use length
-from std.Bool use Bool, false, true
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Rattle.flat_rules.specs.Knowing use IsAvailable
+from Rattle.flat_rules.specs.Lemmas.Available use at_start, before_falling, before_label
+from Rattle.flat_rules.specs.Rebuilt use HasWord, missing
+from Rattle.flat_stages.specs.Building use falls_through
+from RattleLists.Elements use or_is
+from native.List use get_elem?, get_or, get_or-eq_default, length
+from std.Bool use true
+from std.List use List
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, ◌≡◌
 
-ends_loudly : (op : Op)
-    → (op.kind ≡ Kind.Call) ⊎ (op.kind ≡ Kind.Return)
-    → ¬ ((is_silent op ≡ true) ⊎ (op.kind ≡ Kind.Outgoing))
-ends_loudly _ (inl call) (inl silent) = cc only (rw call at silent)
-ends_loudly _ (inr leaves) (inl silent) = cc only (rw leaves at silent)
-ends_loudly _ ends (inr other) = grind_qf only (ends, other)
-
-mod _ (job : Job) (old : Builder) (position : ℕ) where
-  abbrev op : Op
-  op = op_at job.old position
-
-  -- Words that are going out wait for this operation, or past it.
-  waits : (earlier : ℕ)
-      → IsGoingOut job old position earlier
-      → ((op.kind ≡ Kind.Call) ⊎ (op.kind ≡ Kind.Return))
-        ⊎ ((is_silent op ≡ true) ⊎ (op.kind ≡ Kind.Outgoing))
-  waits earlier (before, kind, are) =
-      let (to, after, until, ends) = job.is_shaped.words_go_last earlier kind in
-      by_test (ltb position to) (λ later. inr (until position before (grind_qf only later)))
-        λ sooner.
-          by_test (eqb to position)
-            (λ here. let same : to ≡ position = grind_qf only here in inl (rw same at ends))
-            λ other.
-              absurd
-                (ends_loudly (op_at job.old to) ends (are to after (grind_qf only (sooner, other))))
-
-  goes_on_out : (new : Builder) (earlier : ℕ)
-      → (is_silent op ≡ true) ⊎ (op.kind ≡ Kind.Outgoing)
-      → IsGoingOut job old position earlier
-      → IsGoingOut job new (position + 1) earlier
-  goes_on_out _ _ passes (before, kind, are) = (omega only before, kind,
-      λ between after inside.
-        by_test (eqb between position)
-          (λ here. let same : between ≡ position = grind_qf only here in rw same passes)
-          λ other. are between after (grind_qf only (inside, other)))
-
-  still_out : (new : Builder) (earlier : ℕ)
-      → EndsNoCall op
-      → IsGoingOut job old position earlier
-      → IsGoingOut job new (position + 1) earlier
-  still_out new earlier (no_call, no_return) out = elim (waits earlier out) [
-    | inl (inl call) ↦ absurd (no_call call)
-    | inl (inr leaves) ↦ absurd (no_return leaves)
-    | inr passes ↦ goes_on_out new earlier passes out
-  ]
-
-  came_before :
-      0 < position
-      → MayReceive job.old (position + 1)
-      → (op.kind ≡ Kind.Call)
-        ⊎ (MayReceive job.old position × ((is_silent op ≡ true) ⊎ (op.kind ≡ Kind.Incoming)))
-  came_before late (from, before, are, source) =
-      by_test (eqb from position)
-        (λ here.
-          let same : from ≡ position = grind_qf only here in
-          elim source [
-            | inl first ↦ absurd (omega only (first, same, late))
-            | inr call ↦ inl (rw same at call)
-          ])
-        λ other.
-          let early : from < position = grind_qf only (before, other) in
-          inr ((from, early, λ between after inside. are between after (omega only inside), source),
-            are position early (omega only))
-
-  mod _ (was : Replayed job old position) where
-    not_begun :
-        ¬ ((earlier : ℕ) × IsGoingOut job old position earlier)
-        → HasWords old was.may_receive not_sending
-    not_begun none =
-        has_no_keys old _ was.sending
-          (by_test was.sending.is_begun
-            (λ begun. let (_, earlier, out) = was.sends begun in absurd (none (earlier, out)))
-            λ idle. idle)
-          was.words
-
-    at_rest : (new : Builder) (may_receive : Bool)
-        → HasWords new may_receive not_sending
-        → (new.is_reached ≡ true → MayReceive job.old (position + 1) → may_receive ≡ true)
-        → Replayed job new (position + 1)
-    at_rest _ may_receive words receives = record {
-      may_receive = may_receive;
-      sending = not_sending;
-      words = words;
-      receives = receives;
-      sends = λ never. absurd (cc only never);
-      keys = λ _ never. absurd (cc only never);
-    }
-
-    copied : (new : Builder) (own : Op) (kind : Kind)
-        → 0 < position
-        → op.kind ≡ kind
-        → new.ops ≡ old.ops ++ [ own ]
-        → (own.kind ≡ op.kind) × (key_of own ≡ key_of op)
-        → ¬ (
-            (¬ (kind ≡ Kind.Call) × ¬ (kind ≡ Kind.Return))
-            × (¬ (kind ≡ Kind.Incoming) × ¬ (kind ≡ Kind.Outgoing)))
-        → (old.is_reached ≡ true) × (op.kind ≡ Kind.Outgoing → new.is_reached ≡ true)
-        → Replayed job new (position + 1)
-    copied new own Kind.Call _ kind pushes (same, _) _ _ =
-        at_rest new true
-          (sends_all old new own _ true was.sending pushes (inl (same ∙ kind), λ _. same ∙ kind)
-            was.words)
-          λ _ _. refl
-    copied new own Kind.Return late kind pushes (same, _) _ _ =
-        at_rest new false
-          (sends_all old new own _ false was.sending pushes
-            (inr (same ∙ kind), λ never. absurd (cc only never)) was.words)
-          λ _ may. absurd (elim (came_before late may) [
-            | inl call ↦ cc only (call, kind)
-            | inr (_, inl silent) ↦ cc only (rw kind at silent)
-            | inr (_, inr other) ↦ cc only (other, kind)
-          ])
-    copied new own Kind.Incoming _ kind pushes (same, _) _ (reached, _) =
-        let may = was.receives reached (job.is_shaped.words_come_first position kind) in
-        let words = not_begun λ (earlier, out). elim (waits earlier out) [
-          | inl ends ↦ grind_qf only (ends, kind)
-          | inr (inl silent) ↦ cc only (rw kind at silent)
-          | inr (inr other) ↦ cc only (other, kind)
-        ] in
-        at_rest new true (receives_word old new own pushes (same ∙ kind) (rw may at words))
-          λ _ _. refl
-    copied new own Kind.Outgoing late kind pushes (same, key) _ (_, reached) =
-        let here : IsGoingOut job new (position + 1) position =
-          (omega only, kind, λ _ after inside. absurd (omega only (after, inside))) in
-        let is_new : was.sending.has (key_of own) ≡ false =
-          by_test (was.sending.has (key_of own))
-            (λ has.
-              let (earlier, (before, sent, are), found) = was.keys _ has in
-              absurd
-                (job.is_shaped.keys_differ earlier position before (sent, kind) are (found ∙ key)))
-            λ lacks. lacks in
+mod _ (job : Job) where
+  pub begins_tidy : (values : List ℕ) (b : Builder)
+      → get_elem? values 0 ≡ some 0
+      → IsBegun b × (b.objects ≡ job.old.objects)
+      → IsTidy job values b 1
+  begins_tidy values b any (begun, objects) =
+      let fine = begun.fine λ object room _ found.
+        let there = rw objects at found in
+        let (positive, divides, small, lasting) = job.is_shaped.are_aligned object room there in
         record {
-          may_receive = false;
-          sending = with_key was.sending (key_of own);
-          words = sends_word old new own _ was.sending pushes (same ∙ kind, is_new) was.words;
-          receives = λ _ may. absurd (elim (came_before late may) [
-            | inl call ↦ cc only (call, kind)
-            | inr (_, inl silent) ↦ cc only (rw kind at silent)
-            | inr (_, inr other) ↦ cc only (other, kind)
-          ]);
-          sends = λ _. (reached kind, position, here);
-          keys = λ other has.
-              by_test (eqb other (key_of own))
-                (λ is_it. (position, here, grind_qf only (is_it, key)))
-                λ differs.
-                  let (earlier, out, found) = was.keys other (rw differs at has) in
-                  (earlier, goes_on_out new earlier (inr kind) out, found);
-        }
-    copied _ _ _ _ _ _ _ never _ =
-        absurd (never ((λ it. cc only it, λ it. cc only it), (λ it. cc only it, λ it. cc only it)))
+          is_inner = job.is_shaped.scopes_come_first object room there;
+          has_alignment = positive;
+          divides = divides;
+          is_small = small;
+          lasting = lasting;
+        } in
+      (record {
+        fine = fine;
+        each = λ index early _.
+            let first : index ≡ 0 = omega only early in
+            rw (first, or_is values 0 0 any)
+              λ matters.
+                let (side, constant) = takes_any job b 0 fine matters in (has_side side, constant);
+        built = λ _ index available.
+            rw (only_first index available, or_is values 0 0 any) (omega only, λ _. omega only);
+        live = λ index _ available.
+            rw (only_first index available, or_is values 0 0 any) (any_is_live b);
+        sent = λ _ at jump.
+            let inside = is_inside (program_of b) at λ idle. cc only (rw idle at jump) in
+            let first : at ≡ 0 = omega only (inside, ap length begun.ops) in
+            absurd (cc only (rw (first, begun.ops) at jump));
+      },
+        record {
+          may_receive = true;
+          sending = not_sending;
+          words = begins_receiving b begun;
+          receives = λ _ _. refl;
+          sends = λ never. absurd (cc only never);
+          keys = λ _ never. absurd (cc only never);
+        })
+    where
+      only_first : (index : ℕ) → IsAvailable job.old index 1 → index ≡ 0
+      only_first index available =
+          let any = op_found job.old 0 _ job.is_shaped.starts_with_any in
+          elim (before_falling job.old index 0 (rw any (cc only)) (rw any refl) available) [
+            | inl first ↦ first
+            | inr before ↦ at_start job.old index before
+          ]
 
-    pub replays_one :
-        (new : Builder) → 0 < position → Replays old new op → Replayed job new (position + 1)
-    replays_one _ _ (is_out_of_reach unreached same) = rw same (
-        at_rest old was.may_receive
-          (has_no_keys old _ was.sending
-            (by_test was.sending.is_begun
-              (λ begun. absurd (cc only ((was.sends begun).0, unreached))) λ idle. idle)
-            was.words)
-          λ reached _. absurd (cc only (reached, unreached)))
-    replays_one new late (keeps_words keeps (no_end, reach)) = record {
-      may_receive = was.may_receive;
-      sending = was.sending;
-      words = keeps _ _ was.words;
-      receives = λ reached may. elim (came_before late may) [
-        | inl call ↦ absurd (no_end.0 call)
-        | inr (before, _) ↦ was.receives (sym reach ∙ reached) before
-      ];
-      sends = λ begun.
-          let (reached, earlier, out) = was.sends begun in
-          (reach ∙ reached, earlier, still_out new earlier no_end out);
-      keys = λ key has.
-          let (earlier, out, found) = was.keys key has in
-          (earlier, still_out new earlier no_end out, found);
-    }
-    replays_one new late (moves_none idles (no_end, (no_in, no_out), loud)) =
-        let words = not_begun λ (earlier, out). elim (waits earlier out) [
-          | inl (inl call) ↦ no_end.0 call
-          | inl (inr leaves) ↦ no_end.1 leaves
-          | inr (inl silent) ↦ cc only (silent, loud)
-          | inr (inr other) ↦ no_out other
-        ] in
-        at_rest new false (idles (need_not_receive old _ _ words)) λ _ may.
-          absurd (elim (came_before late may) [
-            | inl call ↦ no_end.0 call
-            | inr (_, inl silent) ↦ cc only (silent, loud)
-            | inr (_, inr other) ↦ no_in other
-          ])
-    replays_one new late (moves_alike own pushes same moves reach) =
-        copied new own op.kind late refl pushes same moves reach
+  mod _ (values later : List ℕ) (old new : Builder) (position : ℕ) (late : 0 < position)
+      (others : ChangesOnly values later position) (tidy : IsTidy job values old position) where
+    abbrev op : Op
+    op = op_at job.old position
 
-pub ends_idle : (job : Job) (b : Builder) → Replayed job b (length job.old.ops) → IsIdle b
-ends_idle job b was = need_not_receive b _ _ (
-    has_no_keys b _ was.sending
-      (by_test was.sending.is_begun
-        (λ begun.
-          let (_, earlier, (_, kind, are)) = was.sends begun in
-          let (to, after, _, ends) = job.is_shaped.words_go_last earlier kind in
-          absurd (
-            ends_loudly (op_at job.old to) ends
-              (are to after (is_inside job.old to λ never. grind_qf only (never, ends)))))
-        λ idle. idle)
-      was.words)
+    pub tidy_after :
+        Refines old new × Replays old new op
+        → ¬ (op.kind ≡ Kind.Label)
+        → (new.is_reached ≡ true → (old.is_reached ≡ true) × (falls_through op ≡ true))
+        → ((at label : ℕ)
+            → count old ≤ at
+            → is_jump_to label (op_at (program_of new) at) ≡ true
+            → (old.is_reached ≡ true) × (is_jump_to label op ≡ true))
+        → (new.is_reached ≡ true → HasWord job.old position → ¬ (get_or later position 0 ≡ missing))
+        → (¬ (get_or later position 0 ≡ missing) → Takes job new position (get_or later position 0))
+        → IsTidy job later new (position + 1)
+    tidy_after (refines, replays) other falls leaps there takes =
+        (carries job values later old new position {Labels = λ _. ⊥}
+            (record {
+              others = others;
+              refines = binding_any refines;
+              back = λ index reached available.
+                  elim (before_falling job.old index position other (falls reached).1 available) [
+                    | inl here ↦ inl here
+                    | inr before ↦ inr (before, λ _ _ never. absurd never)
+                  ];
+              way = λ (dead, reached). absurd (cc only (dead, (falls reached).0));
+              leaps = λ at label after jump.
+                  let (reached, is_jump) = leaps at label after jump in
+                  (reached, is_jump, λ _ never. never);
+              there = there;
+              takes = takes;
+            })
+            tidy.0,
+          replays_one job old position tidy.1 new late replays)
+
+    -- Nothing is added.
+    pub tidy_as_it_was :
+        new ≡ old
+        → Replays old old op × ¬ (op.kind ≡ Kind.Label)
+        → (old.is_reached ≡ true
+            → (falls_through op ≡ true)
+              × (HasWord job.old position → ¬ (get_or later position 0 ≡ missing)))
+        → (¬ (get_or later position 0 ≡ missing) → Takes job old position (get_or later position 0))
+        → IsTidy job later new (position + 1)
+    tidy_as_it_was same (replays, other) if_reached takes =
+        tidy_after (rw same (refines_itself old tidy.0.fine, replays)) other
+          (rw same λ reached. (reached, (if_reached reached).0))
+          (rw same λ at _ after jump.
+            absurd (cc only (rw (get_or-eq_default old.ops nothing after) at jump)))
+          (rw same λ reached. (if_reached reached).1) (rw same takes)
+
+    pub tidy_after_binding :
+        op.kind ≡ Kind.Label
+        → BindsHere old new op.c
+        → Revives job.old (AreBuilt job.old values) old new position
+        → IsTidy job later new (position + 1)
+    tidy_after_binding kind binds revives =
+        let wordless : ¬ (HasWord job.old position) = λ word. grind_qf only (rw kind at word) in
+        (carries job values later old new position {Labels = λ other. other ≡ op.c}
+            (record {
+              others = others;
+              refines = binds.fine tidy.0.fine;
+              back = λ index _ available.
+                  elim (before_label job.old index position kind available) [
+                    | inl here ↦ inl here
+                    | inr (before, each) ↦
+                        inr (before, λ _ from same jump. each from (rw same at jump))
+                  ];
+              way = λ revived. (op.c, refl, revives kind revived);
+              leaps = λ at _ after jump.
+                  absurd
+                    let inside = is_inside (program_of new) at λ idle. cc only (rw idle at jump) in
+                      elim binds.adds [
+                        | inl same ↦ omega only (same, after, inside)
+                        | inr (next, found) ↦
+                            let here : at ≡ count old = omega only (next, after, inside) in
+                            cc only
+                              (rw (here, op_found (program_of new) (count old) _ found) at jump)
+                      ];
+              there = λ _ word. absurd (wordless word);
+              takes = λ _ (_, word). absurd (wordless word);
+            })
+            tidy.0,
+          replays_one job old position tidy.1 new late
+            (loudly _ _ kind refl (idle_after_binding old new _ binds)))

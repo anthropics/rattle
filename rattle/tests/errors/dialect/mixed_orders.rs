@@ -1,60 +1,49 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `Level<i32>` doesn't implement `LoosePartialOrd<Box<Level<i32>, Global>>`
+  --> mixed_orders.rs:24:5
+   |
+24 |     &Level(1) < &Box::new(Level(2))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-//! The right operand isn't dereferenced where that could pass over another order.
+error: expected `Level<i32>`, found `Box<Level<i32>, Global>`
+  --> mixed_orders.rs:24:17
+   |
+24 |     &Level(1) < &Box::new(Level(2))
+   |                 ^^^^^^^^^^^^^^^^^^^
 
-use std::cmp::Ordering;
+error: `u8` doesn't implement `LoosePartialOrd<T>`
+  --> mixed_orders.rs:32:5
+   |
+32 |     left < right
+   |     ^^^^^^^^^^^^
 
-#[derive(PartialEq, PartialOrd)]
-pub struct Level<T>(T);
+error: expected `u8`, found `T`
+  --> mixed_orders.rs:32:12
+   |
+32 |     left < right
+   |            ^^^^^
 
-impl<T> PartialEq<&Box<Level<T>>> for &Level<T> {
-    fn eq(&self, _: &&Box<Level<T>>) -> bool {
-        false
-    }
-}
+error: `Level<T>` doesn't implement `LoosePartialOrd<Box<Level<T>, Global>>`
+  --> mixed_orders.rs:40:5
+   |
+40 |     left < right
+   |     ^^^^^^^^^^^^
 
-impl<T> PartialOrd<&Box<Level<T>>> for &Level<T> {
-    fn partial_cmp(&self, _: &&Box<Level<T>>) -> Option<Ordering> {
-        Some(Ordering::Greater)
-    }
-}
+error: expected `Level<T>`, found `Box<Level<T>, Global>`
+  --> mixed_orders.rs:40:12
+   |
+40 |     left < right
+   |            ^^^^^
 
-pub fn at_an_open_type() -> bool {
-    &Level(1) < &Box::new(Level(2))
-}
+error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
+  --> mixed_orders.rs:59:5
+   |
+59 |     left < right
+   |     ^^^^^^^^^^^^
 
-pub fn under_a_bound<T>(left: &u8, right: &mut T) -> bool
-where
-    T: std::ops::Deref<Target = u8>,
-    for<'a> &'a u8: PartialOrd<&'a T>,
-{
-    left < right
-}
+error: expected `Label<&str>`, found `Box<Label<&str>, Global>`
+  --> mixed_orders.rs:59:12
+   |
+59 |     left < right
+   |            ^^^^^
 
-/// The bound asks for a coercion, and the impl doesn't.
-pub fn under_both<T: PartialOrd>(left: &Level<T>, right: &Box<Level<T>>) -> bool
-where
-    for<'a> &'a Level<T>: PartialOrd,
-{
-    left < right
-}
-
-#[derive(PartialEq, PartialOrd)]
-pub struct Label<T>(T);
-
-impl<T: ?Sized> PartialEq<Box<Self>> for Label<&T> {
-    fn eq(&self, _: &Box<Self>) -> bool {
-        false
-    }
-}
-
-impl<T: ?Sized> PartialOrd<Box<Self>> for Label<&T> {
-    fn partial_cmp(&self, _: &Box<Self>) -> Option<Ordering> {
-        Some(Ordering::Greater)
-    }
-}
-
-pub fn at_text<'a>(left: &Label<&'a str>, right: &Box<Label<&'a str>>) -> bool {
-    left < right
-}
+found 8 errors

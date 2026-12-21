@@ -1,970 +1,1067 @@
--- Copyright (c) 2023 Paul Reichert. All rights reserved.
+-- Copyright (c) 2019 Alexander Bentkamp. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Paul Reichert, Yaël Dillies
+-- Authors: Alexander Bentkamp, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Intrinsic frontier and interior
+-- # Jensen's inequality and maximum principle for convex functions
 --
--- This file defines the intrinsic frontier, interior and closure of a set in a normed additive
--- torsor. These are also known as relative frontier, interior, closure.
+-- In this file, we prove the finite Jensen inequality and the finite maximum principle for convex
+-- functions. The integral versions are to be found in `mathlib.Analysis.Convex.Integral`.
 --
--- The intrinsic frontier/interior/closure of a set `s` is the frontier/interior/closure of `s`
--- considered as a set in its affine span.
+-- ## Main declarations
 --
--- The intrinsic interior is in general greater than the topological interior, the intrinsic
--- frontier in general less than the topological frontier, and the intrinsic closure in cases of
--- interest the same as the topological closure.
+-- Jensen's inequalities:
+-- * `ConvexOn.map-center_mass-le`, `ConvexOn.map-sum-le`: Convex Jensen's inequality. The image of
+--   a convex combination of points under a convex function is less than the convex combination of
+--   the images.
+-- * `ConcaveOn.le-map-center_mass`, `ConcaveOn.le-map-sum`: Concave Jensen's inequality.
+-- * `StrictConvexOn.map-sum-lt`: Convex strict Jensen inequality.
+-- * `StrictConcaveOn.lt-map-sum`: Concave strict Jensen inequality.
 --
--- ## Definitions
---
--- * `intrinsic_interior`: Intrinsic interior
--- * `intrinsic_frontier`: Intrinsic frontier
--- * `intrinsic_closure`: Intrinsic closure
---
--- ## Results
---
--- The main results are:
--- * `AffineIsometry.intrinsic_interior-image`/`AffineIsometry.intrinsic_frontier-image`/
---   `AffineIsometry.intrinsic_closure-image`: Intrinsic interiors/frontiers/closures commute with
---   taking the image under an affine isometry.
--- * `Set.Nonempty.intrinsic_interior`: The intrinsic interior of a nonempty convex set is nonempty.
---
--- ## References
---
--- * Chapter 8 of [Barry Simon, *Convexity*][simon2011]
--- * Chapter 1 of [Rolf Schneider, *Convex Bodies: The Brunn-Minkowski theory*][schneider2014].
+-- As corollaries, we get:
+-- * `StrictConvexOn.map-sum-eq_iff`: Equality case of the convex Jensen inequality.
+-- * `StrictConcaveOn.map-sum-eq_iff`: Equality case of the concave Jensen inequality.
+-- * `ConvexOn.exists_ge_of_mem-convex_hull`: Maximum principle for convex functions.
+-- * `ConcaveOn.exists_le_of_mem-convex_hull`: Minimum principle for concave functions.
 
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.BigOperators.Pi.Prod
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Field.Basic use Field-is_domain, add-div
+from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
 from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Torsor.Basic use Prod-add_torsor
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor, AddTorsor, vsub-vadd
-use mathlib.Analysis.Convex as Up
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Convex.Segment use open_segment
-from mathlib.Analysis.Normed.Affine.Isometry use AffineIsometry-fun_like, ◌→ᵃⁱ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃⁱ
-use mathlib.Analysis.Normed.Affine.Isometry.AffineIsometryEquiv
-from mathlib.Analysis.Normed.Group.AddTorsor use
-    AffineSubspace-to_normed_add_torsor, NormedAddTorsor,
-    SeminormedAddCommGroup-to_normed_add_torsor
-use mathlib.Analysis.Normed.Module.Basic.Submodule
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+use mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid
+from mathlib.Algebra.Order.Group.Synonym use OrderDual-add_comm_group
+from mathlib.Algebra.Order.Module.Defs use
+    IsOrderedModule-to_pos_smul_mono, IsStrictOrderedModule,
+    IsStrictOrderedModule-to_is_ordered_module, IsStrictOrderedModule-to_pos_smul_strict_mono,
+    OrderDual-is_strict_ordered_module, PosSMulMono-to_pos_smul_reflect_lt,
+    PosSMulReflectLt-to_pos_smul_reflect_le, smul-le-smul_iff_of_pos_left, smul-lt-smul_of_pos_left
+from mathlib.Algebra.Order.Module.Synonym use OrderDual-has_module
+from mathlib.Algebra.Order.Monoid.OrderDual use OrderDual-is_ordered_add_monoid
+from mathlib.Analysis.Convex.Combination use convex_hull-eq
+from mathlib.Analysis.Convex.Function use
+    ConcaveOn, ConcaveOnᵖ, ConvexOn, ConvexOnᵖ, StrictConcaveOn, StrictConvexOn
+from mathlib.Analysis.Convex.Hull use convex_hull, convex_hull-Nonempty_iff, convex_hull-pair
+from mathlib.Analysis.Convex.Segment use segment-eq-Icc, ◌─⟨◌⟩◌
+use mathlib.Analysis.Convex.Star.StarConvex
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, fields, modules, normed_products, normed_spaces, sets
-from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use
-    AffineEquiv-coded, AffineEquiv-equiv_like, ◌≃ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃᵉ
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use
-    AffineSubspace-to_add_torsor, affine_span-coe-preimage-eq-top, affine_span-prod-eq
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
-    AffineSubspace, AffineSubspace-coded, AffineSubspace-partial_order, AffineSubspace-set_like,
-    AffineSubspace-set_like-coe, AffineSubspace-set_like-sort, Subtype-nonempty, affine_span,
-    affine_span-le, affine_span_mono, mem-affine_span, subset-affine_span
-from mathlib.LinearAlgebra.AffineSpace.Restrict use AffineSubspace-nonempty_map
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use
-    FiniteDimensional, FiniteDimensional-finite_dimensional_submodule
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Prelude.Not
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Basic.Eq
+use mathlib.Order.Basic.Le
+from mathlib.Order.Closure use ClosureOperator-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, DivisionRing-to_ring, Field, Module,
-    Prod-add_comm_group, Ring, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SubNegMonoid-to_add_monoid, Submodule-add_comm_group, Submodule-has_module, Submodule-set_like,
-    Submodule-set_like-sort, Submodule-smul_mem_class, zero-vadd, ◌-ᵥ⟨◌⟩◌
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NormedAddCommGroup, NormedField, NormedField-to_field, NormedSpace,
-    Real-normed_field, Real-partial_order, SeminormedAddCommGroup,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space, ℝ
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup,
+    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one,
+    AddSemigroup-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field, Field-to_division_ring, Field-to_semifield,
+    GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv, IsDomain-to_is_cancel_mul_zero,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt, IsOrderedAddMonoid,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedCancelAddMonoid-to_add_left_reflect_lt, IsOrderedRing-to_is_ordered_add_monoid,
+    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_is_ordered_ring,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class, Module,
+    Module-to_distrib_mul_action, Module-to_mul_action_with_zero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulActionWithZero-to_smul_with_zero, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_zero,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    Prod-add_comm_group, Ring-to_add_comm_group, Ring-to_add_group_with_one, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-lt-add_left, add-pos', add_assoc,
+    add_right_reflect_le_of_add_left_reflect_le, distrib_of_semiring, div-pos, div_self, inv-one,
+    inv-pos, is_right_cancel_add_of_add_right_reflect_le, left_ne-zero_of_smul, mul-div_cancel₀,
+    one-smul, smul-add, smul-smul, zero-lt-one, zero-ne-one, ∑∈
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, dec, enc, fun_ext, fun_ext⁻, in_and, in_eq, in_ex, in_not, in_refl,
-    nonempty_elim, obtain, or_elim, out_ex, out_false, refl, subst, suppose_not, sym, ∃, ∃ᵖ, ∅, ⊥ᵖ,
-    𝟘, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, U, U-coded, ap, ap₂, dec, enc, eqv,
+    iff_by, in_and, in_ex, insert, lt_of_lt_of_eq, obtain, obtain₃, or_elim, or_inl, or_inr,
+    out_and, out_ex, recode, refl, subst, suppose_not, sym, ×_encodes, ×_mere, Π_coded, Π_encodes,
+    Π_mere, Σ_coded, Ω_coded, →_encodes, ↔_mp, ↔_mpr, ∃, ∃_encodes, ∃₃, ∥∥₁_map, ∥∥₁_mere,
+    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Equiv-equiv_like-coe, EquivLike-to_fun_like,
-    LinearOrder, PartialOrder, SemilatticeInf-to_partial_order, Set, Set-Elem-nonempty_image,
-    exists_eq-Subtype-mk_iff, ge_of_eq, le_antisymm, le_refl, le_trans, ◌''◌, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌,
-    ◌⊆◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    CompleteSpace, IsClosed, IsOpen, IsOpenᵖ, IsTopologicalAddGroup, PseudoMetricSpace,
-    TopologicalSpace, closure, closure-eq-interior-union-frontier, closure-sdiff-frontier,
-    closure-univ, closure_mono, continuous-Subtype-val, frontier, frontier-empty,
-    frontier-subset-closure, frontier-univ, interior, interior-empty, interior-prod-eq,
-    interior-subset, interior-univ, mem-closure_iff, preimage-interior-subset-interior-preimage,
-    subset-closure
-from mathlib.Topology.Algebra.AffineSubspace use AffineSubspace-is_topological_add_torsor
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-from mathlib.Topology.Algebra.ContinuousAffineEquiv use
-    ContinuousAffineEquiv-coded, ContinuousAffineEquiv-fun_like, ◌≃ᴬ⟨◌，◌，◌⟩◌, ⟦◌⟧ᴬᵉ
-from mathlib.Topology.Algebra.Group.Torsor use is_topological_add_torsor
-from mathlib.Topology.Algebra.Module.Basic use
-    Submodule-is_topological_add_group, Subtype-continuous_const_smul
-use mathlib.Topology.Defs.Basic.IsClosedMap
-from mathlib.Topology.Homeomorph.Defs use
-    Homeomorph-equiv_like-coe, IsHomeomorph, image-closure-preimage-comp,
-    image-frontier-preimage-comp, image-interior-preimage-comp, ◌≃ₜ◌
-use mathlib.Topology.Homeomorph.Defs.IsHomeomorph
-use mathlib.Topology.Maps.Basic.IsClosedEmbedding
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
+    BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, DistribLattice-to_lattice, Finset,
+    Finset-has_insert, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
+    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder,
+    LinearOrder-to_decidable_eq, LinearOrder-to_partial_order, Not-decidable, Option-coded,
+    OrderDual, OrderDual-coded, OrderDual-linear_order, OrderDual-partial_order,
+    OrderEmbedding-fun_like-coe, PartialOrder, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
+    Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership,
+    SetLike-has_membership, and_impᵖ, classical_eq, distrib_lattice_of_linear_order, ge_of_eq,
+    le-max_iff, le_of_lt, le_rfl, le_trans, lower_bounds, lt_of_le_of_lt, lt_of_le_of_ne,
+    ne_of_apply_ne, ne_of_gt, not-and, not-lt_of_ge, not-not, not_exists, smul_of_mul, upper_bounds,
+    ◌''◌, ◌∘◌, ◌⊆◌
+from mathlib.SolverAdapter.Linarith use by_numbers
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+use mathlib.Tactic.Contrapose.Contrapose
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod AffineEquiv where
-  unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineEquiv use
-      to_continuous_affine_equiv
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use
-      of_bijective, to_affine_map, trans, vadd_const
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineEquiv use of_eq
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineEquiv use affine_subspace_map
-pub mod AffineIsometry where
-  pub from mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry use coe-to_affine_map
-mod AffineMap where
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use comp
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineMap use restrict
-mod AffineSubspace where
-  pub from mathlib.Analysis.Convex.Basic.AffineSubspace use convex
-  pub from mathlib.Analysis.Normed.Group.AddTorsor.AffineSubspace use to_normed_add_torsor
-  pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineSubspace use
-      IsClosed-of_FiniteDimensional
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      comap-span, comap-top, map, map-span, mem-affine_span-singleton,
-      preimage-coe-affine_span-singleton, to_add_torsor
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use direction
-  pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineSubspace use nonempty_map
-  unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.AffineSubspace use
-      equiv_map_of_injective, isometry_equiv_map
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      prod, subtype
-  unfoldable pub from mathlib.Topology.Algebra.AffineSubspace.AffineSubspace use of_eq
-mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use inclusion
-  pub from mathlib.Topology.Continuous.Continuous use
-      closure-preimage-subset, frontier-preimage-subset
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom
-pub mod ContinuousAffineEquiv where
-  unfoldable pub from mathlib.Topology.Algebra.AffineSubspace.ContinuousAffineEquiv use
-      affine_subspace_map
-  unfoldable pub from mathlib.Topology.Algebra.ContinuousAffineEquiv.ContinuousAffineEquiv use
-      to_homeomorph, trans
-pub mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use affine-preimage, inter
-  pub from mathlib.Analysis.Convex.Topology.Convex use
-      closure, open_segment-image-interior-closure-preimage-subset
-  pub from mathlib.Analysis.Normed.Affine.AddTorsorBases.Convex use
-      interior-Nonempty_iff_affine_span-eq-top
+pub mod ConcaveOn where
+  pub from mathlib.Analysis.Convex.Function.ConcaveOn use dual
+mod Convex where
+  pub from mathlib.Analysis.Convex.Basic.Convex use «unfold»
+  pub from mathlib.Analysis.Convex.Combination.Convex use center_mass-mem
+pub mod ConvexOn where
+  pub from mathlib.Analysis.Convex.Function.ConvexOn use Convex-epigraph
 
-mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective, refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use subtype_prod-Equiv-Prod
-
-  pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use image, image_of_inj_on, prod
-
-mod Homeomorph where
-  pub from mathlib.Topology.Algebra.Group.Torsor.Homeomorph use vadd_const_apply
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use
-      image-interior, image_symm, is_homeomorph, preimage-closure, preimage-interior
-  unfoldable pub from mathlib.Topology.Algebra.Group.Torsor.Homeomorph use vadd_const
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm, trans
-  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
-
-  pub mod Set where
-    unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph.Set use prod
-
-pub mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use empty
-  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq, frontier, frontier-subset
-  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-
-mod IsInducing where
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
-  pub from mathlib.Topology.Maps.Basic.IsInducing use closure-eq-preimage-closure-image
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, union_comm
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold» as Nonempty-unfold
-  pub from mathlib.Data.Set.Image.Set use
-      image-Nonempty, image-comp, image-empty, image-preimage-eq-inter-range,
-      image-preimage-eq_of_subset, image-sdiff, image-subset-range, image-subset_iff, image-union,
-      image-univ, image_congr, image_mono, preimage-image-eq
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-preimage
-  pub from mathlib.Data.Set.Prod.Set use prod-image-image-eq
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, inter, singleton
-  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
-
-  pub mod Elem where
-    pub from mathlib.Data.Set.Image.Set.Elem use nonempty_image
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-cons, sum-filter-ne-zero, sum-filter_of_ne, sum_congr
+  pub from mathlib.Algebra.BigOperators.Option.Finset use sum-insert_none
+  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use exists_le_of_sum-le
+  pub from mathlib.Analysis.Convex.Combination.Finset use
+      center_mass-eq_1, center_mass-filter-ne-zero, center_mass-le-sup, mem-convex_hull
+  pub from mathlib.Data.Finset.Basic.Finset use insert-erase
+  pub from mathlib.Data.Finset.Empty.Finset use coe-Nonempty, eq-empty-or-Nonempty
+  pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter, mem-filterᵖ, mem_of_mem-filter
+  pub from mathlib.Data.Finset.Insert.Finset use cons, cons-eq-insert, mem-cons
+  pub from mathlib.Data.Finset.Option.Finset use forall_mem-insert_none
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Analysis.Convex.Combination.Finset use center_mass
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, inf', sup, sup'
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use coe-sort, iff_ne-empty, mono, to_subtype
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset.Nonempty use of_sum-ne-zero
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Option where
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+
+mod OrderDual where
+  pub from mathlib.Algebra.Order.Module.Defs.OrderDual use is_strict_ordered_module
+  pub from mathlib.Algebra.Order.Monoid.OrderDual.OrderDual use is_ordered_add_monoid
+  pub from mathlib.Order.OrderDual.OrderDual use linear_order, partial_order, to_dual-le-to_dual
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use to_dual
+
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff, pair-subset
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Set.Image.Subtype use range-coe, range-coe-Subtype
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.Subtype use nonempty
+pub mod StrictConcaveOn where
+  pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use dual
 
-mod _ {ℓ κ μ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (V : Type κ) ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-    ⦃atVP : AddTorsor V P⦄ (s : Set P) where
-  -- The intrinsic interior of a set is its interior considered as a set in its affine span.
-  unfoldable pub intrinsic_interior : Set P
-  intrinsic_interior = (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) '' interior ((λ a. a.0) ⁻¹' s)
+pub mod StrictConvexOn where
+  pub from mathlib.Analysis.Convex.Function.StrictConvexOn use convex_on, «unfold»
 
-  -- The intrinsic frontier of a set is its frontier considered as a set in its affine span.
-  unfoldable pub intrinsic_frontier : Set P
-  intrinsic_frontier = (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) '' frontier ((λ a. a.0) ⁻¹' s)
+mod WithBot where
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
+  unfoldable pub from mathlib.Order.WithBot.WithBot use unbot
 
-  -- The intrinsic closure of a set is its closure considered as a set in its affine span.
-  unfoldable pub intrinsic_closure : Set P
-  intrinsic_closure = (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) '' closure ((λ a. a.0) ⁻¹' s)
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop
 
-mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-    ⦃atVP : AddTorsor V P⦄ where
-  pub mem-intrinsic_interior : {s : Set P} {x : P}
-      → x ∈ intrinsic_interior 𝕜 V s
-        ↔ ∃ λ (y : ↥ (affine_span 𝕜 {V = V} s)).
-          y ∈ interior ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s) × y.0 ≡ x
-  unfolding intrinsic_interior
-  mem-intrinsic_interior = Set.mem-image _ _ _
+-- ### Jensen's inequality
 
-  pub mem-intrinsic_frontier : {s : Set P} {x : P}
-      → x ∈ intrinsic_frontier 𝕜 V s
-        ↔ ∃ λ (y : ↥ (affine_span 𝕜 {V = V} s)).
-          y ∈ frontier ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s) × y.0 ≡ x
-  unfolding intrinsic_frontier
-  mem-intrinsic_frontier = Set.mem-image _ _ _
+pub mod ConvexOn where
+  -- Convex **Jensen's inequality**, `Finset.center_mass` version.
+  pub map-center_mass-le {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : ConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : 𝟘 < ∑∈ t w)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (Finset.center_mass t w p) ≤ Finset.center_mass t w (f ∘ p)
+  unfolding Finset.center_mass Set ◌∈ᵖ◌
+  map-center_mass-le {E} {β} {ι} {f} {t} {w} {p} hf h₀ h₁ hmem =
+      let q : ι → E × β = λ i. (p i, f (p i)) in
+      let h : f (∑∈ t w ⁻¹ • (∑∈ t λ i. w i • q i).0) ≤ ∑∈ t w ⁻¹ • (∑∈ t λ i. w i • q i).1 =
+        (Convex.center_mass-mem (Convex-epigraph hf) h₀ h₁
+          λ i hi. dec (in_and (hmem i hi) le_rfl)) ⬝₁ in
+      let e0 : (∑∈ t λ i. w i • q i).0 ≡ ∑∈ t λ i. w i • p i = Prod.fst-sum in
+      let e1 : (∑∈ t λ i. w i • q i).1 ≡ ∑∈ t λ i. w i • f (p i) = Prod.snd-sum in
+      subst (λ y. f (∑∈ t w ⁻¹ • ∑∈ t λ i. w i • p i) ≤ ∑∈ t w ⁻¹ • y) e1
+        (subst (λ x. f (∑∈ t w ⁻¹ • x) ≤ ∑∈ t w ⁻¹ • (∑∈ t λ i. w i • q i).1) e0 h)
 
-  pub mem-intrinsic_closure : {s : Set P} {x : P}
-      → x ∈ intrinsic_closure 𝕜 V s
-        ↔ ∃ λ (y : ↥ (affine_span 𝕜 {V = V} s)).
-          y ∈ closure ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s) × y.0 ≡ x
-  unfolding intrinsic_closure
-  mem-intrinsic_closure = Set.mem-image _ _ _
+pub mod ConcaveOn where
+  -- Concave **Jensen's inequality**, `Finset.center_mass` version.
+  pub le-map-center_mass {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : ConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : 𝟘 < ∑∈ t w)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → Finset.center_mass t w (f ∘ p) ≤ f (Finset.center_mass t w p)
+  unfolding ConcaveOnᵖ ConvexOnᵖ OrderDual ◌≤ᵖ◌
+  le-map-center_mass ⦃o𝕜⦄ ⦃oβ⦄ a b c d = dec (
+      ConvexOn.map-center_mass-le ⦃o𝕜 = o𝕜⦄ ⦃oβ = OrderDual.partial_order _ ⦃oα = oβ⦄⦄
+        ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ⦄⦄ a b c d)
 
-  pub intrinsic_interior-subset : {s : Set P} → intrinsic_interior 𝕜 V s ⊆ s
-  unfolding intrinsic_interior
-  intrinsic_interior-subset = Set.image-subset_iff.1 interior-subset
+pub mod ConvexOn where
+  -- Convex **Jensen's inequality**, `Finset.sum` version.
+  pub map-sum-le {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : ConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≤ ∑∈ t λ i. w i • f (p i)
+  map-sum-le {𝕜} hf h₀ h₁ hmem =
+      unfold Finset.center_mass in
+      rw (h₁, inv-one, one-smul 𝕜, one-smul 𝕜) at
+        (map-center_mass-le hf h₀ (rw h₁ (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) hmem)
 
-  pub intrinsic_frontier-subset : {s : Set P} (hs : IsClosed s) → intrinsic_frontier 𝕜 V s ⊆ s
-  unfolding intrinsic_frontier
-  intrinsic_frontier-subset hs = Set.image-subset_iff.1 (IsClosed.frontier-subset
-        (IsClosed.preimage Continuous.induced_dom hs))
+pub mod ConcaveOn where
+  -- Concave **Jensen's inequality**, `Finset.sum` version.
+  pub le-map-sum {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : ConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → ∑∈ t (λ i. w i • f (p i)) ≤ f (∑∈ t λ i. w i • p i)
+  le-map-sum hf h₀ h₁ hmem =
+      let h = ConvexOn.map-sum-le (dual hf) h₀ h₁ hmem in
+      unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌ in h
 
-  pub intrinsic_frontier-subset-intrinsic_closure :
-      {s : Set P} → intrinsic_frontier 𝕜 V s ⊆ intrinsic_closure 𝕜 V s
-  unfolding intrinsic_closure intrinsic_frontier
-  intrinsic_frontier-subset-intrinsic_closure = Set.image_mono frontier-subset-closure
+pub mod ConvexOn where
+  -- Convex **Jensen's inequality** where an element plays a distinguished role.
+  pub map-add-sum-le {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} {v : 𝕜} {q : E} (hf : ConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i)
+      (h₁ : v + ∑∈ t w ≡ 𝟙) (hmem : (i : ι) → i ∈ t → p i ∈ s) (hv : 𝟘 ≤ v) (hq : q ∈ s)
+      → f (v • q + ∑∈ t λ i. w i • p i) ≤ v • f q + ∑∈ t λ i. w i • f (p i)
+  unfolding Option.elim
+  map-add-sum-le {t} {w} {p} {v} {q} hf h₀ h₁ hmem hv hq =
+      let this =
+        map-sum-le {w = λ j. Option.elim j v w} {p = λ j. Option.elim j q p} hf
+          (Finset.forall_mem-insert_none.1 (hv, h₀)) (rw Finset.sum-insert_none h₁)
+          (Finset.forall_mem-insert_none.1 (hq, hmem)) in
+      rw (Finset.sum-insert_none (λ j. Option.elim j v w • Option.elim j q p) t,
+          Finset.sum-insert_none)
+        at this
 
-  pub subset-intrinsic_closure : {s : Set P} → s ⊆ intrinsic_closure 𝕜 V s
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  subset-intrinsic_closure {s} = dec (
-      Set.Subset.fold λ x hx.
-        let m = Set.Subset.unfold (subset-affine_span 𝕜 s) x hx in
-        mem-intrinsic_closure.1
-          (∣ ((x, m), (Set.Subset.unfold subset-closure (x, m) (dec hx), refl)) ∣₁))
+pub mod ConcaveOn where
+  -- Concave **Jensen's inequality** where an element plays a distinguished role.
+  pub map-add-sum-le {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} {v : 𝕜} {q : E} (hf : ConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i)
+      (h₁ : v + ∑∈ t w ≡ 𝟙) (hmem : (i : ι) → i ∈ t → p i ∈ s) (hv : 𝟘 ≤ v) (hq : q ∈ s)
+      → v • f q + ∑∈ t (λ i. w i • f (p i)) ≤ f (v • q + ∑∈ t λ i. w i • p i)
+  map-add-sum-le hf h₀ h₁ hmem hv hq =
+      let h = ConvexOn.map-add-sum-le (dual hf) h₀ h₁ hmem hv hq in
+      unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌ in h
 
-  pub intrinsic_interior-empty : intrinsic_interior 𝕜 V {P = P} ∅ ≡ ∅
-  unfolding Set Set.image intrinsic_interior ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  intrinsic_interior-empty = rw (interior-empty, Set.image-empty)
+-- ### Strict Jensen inequality
 
-  pub intrinsic_frontier-empty : intrinsic_frontier 𝕜 V {P = P} ∅ ≡ ∅
-  unfolding Set Set.image intrinsic_frontier ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  intrinsic_frontier-empty = rw (frontier-empty, Set.image-empty)
+pub mod StrictConvexOn where
+  -- Convex **strict Jensen inequality**.
+  --
+  -- If the function is strictly convex, the weights are strictly positive and the indexed family of
+  -- points is non-constant, then Jensen's inequality is strict.
+  --
+  -- See also `StrictConvexOn.map-sum-eq_iff`.
+  pub map-sum-lt {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s) (hp : ∃ λ (j : ι). j ∈ t × ∃ λ (k : ι). k ∈ t × p j ≢ p k)
+      → f (∑∈ t λ i. w i • p i) < ∑∈ t λ i. w i • f (p i)
+  map-sum-lt {β} {ι} {s} {f} {t} {w} {p} hf h₀ h₁ hmem hp =
+      obtain hp λ j hj. obtain hj.1 λ k hk. go j k hj.0 hk.0 hk.1
+    where
+      main : (j k : ι) (U : Finset ι)
+          → p j ∈ s
+          → p k ∈ s
+          → 𝟘 < w j
+          → 𝟘 < w k
+          → ((i : ι) → i ∈ U → 𝟘 ≤ w i)
+          → ((i : ι) → i ∈ U → p i ∈ s)
+          → w j + w k + ∑∈ U w ≡ 𝟙
+          → p j ≢ p k
+          → f (w j • p j + (w k • p k + ∑∈ U λ i. w i • p i))
+            < w j • f (p j) + (w k • f (p k) + ∑∈ U λ i. w i • f (p i))
+      main j k U hpj hpk wj wk H0 Hm H1 hjk =
+          let instance oc = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid {α = β} in
+          let cpos : 𝟘 < w j + w k = add-pos' wj wk in
+          let cne : w j + w k ≢ 𝟘 = ne_of_gt cpos in
+          let apos : 𝟘 < w j / (w j + w k) = div-pos wj cpos in
+          let bpos : 𝟘 < w k / (w j + w k) = div-pos wk cpos in
+          let hc : w j / (w j + w k) + w k / (w j + w k) ≡ 𝟙 =
+            sym (add-div (w j) (w k) (w j + w k)) ∙ div_self cne in
+          let mj : (w j + w k) * (w j / (w j + w k)) ≡ w j = mul-div_cancel₀ (w j) cne in
+          let mk : (w j + w k) * (w k / (w j + w k)) ≡ w k = mul-div_cancel₀ (w k) cne in
+          let eE =
+            ap (λ x. x + (∑∈ U λ i. w i • p i))
+              (smul-add (w j + w k) ((w j / (w j + w k)) • p j) ((w k / (w j + w k)) • p k)
+                ∙ ap₂ (λ a b. a + b)
+                    (smul-smul (w j + w k) (w j / (w j + w k)) (p j) ∙ ap (λ r. r • p j) mj)
+                    (smul-smul (w j + w k) (w k / (w j + w k)) (p k) ∙ ap (λ r. r • p k) mk))
+            ∙ add_assoc (w j • p j) (w k • p k) (∑∈ U λ i. w i • p i) in
+          let eβ =
+            ap (λ x. x + (∑∈ U λ i. w i • f (p i)))
+              (smul-add (w j + w k) ((w j / (w j + w k)) • f (p j)) ((w k / (w j + w k)) • f (p k))
+                ∙ ap₂ (λ a b. a + b)
+                    (smul-smul (w j + w k) (w j / (w j + w k)) (f (p j)) ∙ ap (λ r. r • f (p j)) mj)
+                    (smul-smul (w j + w k) (w k / (w j + w k)) (f (p k))
+                      ∙ ap (λ r. r • f (p k)) mk))
+            ∙ add_assoc (w j • f (p j)) (w k • f (p k)) (∑∈ U λ i. w i • f (p i)) in
+          let hq : (w j / (w j + w k)) • p j + (w k / (w j + w k)) • p k ∈ s =
+            StarConvex.unfold (Convex.unfold (StrictConvexOn.unfold hf).0 (p j) hpj) (p k) hpk
+              (w j / (w j + w k)) (w k / (w j + w k)) (le_of_lt apos) (le_of_lt bpos) hc in
+          let le1 = ConvexOn.map-add-sum-le (convex_on hf) H0 H1 Hm (le_of_lt cpos) hq in
+          let lt2 =
+            add-lt-add_left
+              (smul-lt-smul_of_pos_left
+                ((StrictConvexOn.unfold hf).1 (p j) hpj (p k) hpk hjk (w j / (w j + w k))
+                  (w k / (w j + w k)) apos bpos hc)
+                cpos)
+              (∑∈ U λ i. w i • f (p i)) in
+          rw (← eE, ← eβ) (lt_of_le_of_lt le1 lt2)
 
-  pub intrinsic_closure-empty : intrinsic_closure 𝕜 V {P = P} ∅ ≡ ∅
-  unfolding Set Set.image intrinsic_closure ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  intrinsic_closure-empty = rw (IsClosed.closure-eq IsClosed.empty, Set.image-empty)
+      step : (j k : ι)
+          → j ∈ t
+          → k ∈ t
+          → p j ≢ p k
+          → (U : Finset ι) (kU : k ∉ U) (jKU : j ∉ Finset.cons k U kU)
+          → t ≡ Finset.cons j (Finset.cons k U kU) jKU
+          → f (∑∈ t λ i. w i • p i) < ∑∈ t λ i. w i • f (p i)
+      step j k hj hk hjk U kU jKU ht =
+          let in_u : (i : ι) → i ∈ U → i ∈ t =
+            λ i hi. rw ht (Finset.mem-cons.1 (or_inr (Finset.mem-cons.1 (or_inr hi)))) in
+          rw ht (
+            simp Finset.sum-cons (
+              main j k U (hmem j hj) (hmem k hk) (h₀ j hj) (h₀ k hk)
+                (λ i hi. le_of_lt (h₀ i (in_u i hi))) (λ i hi. hmem i (in_u i hi))
+                (rw (← add_assoc (w j)) at (simp Finset.sum-cons at (rw ht at h₁))) hjk))
 
-  pub intrinsic_closure-Nonempty :
-      {s : Set P} → Set.Nonempty (intrinsic_closure 𝕜 V s) ↔ Set.Nonempty s
-  intrinsic_closure-Nonempty =
-      (λ h.
-          Set.Nonempty.iff_ne-empty.1
-            λ e. Set.Nonempty.iff_ne-empty.0 h (rw e intrinsic_closure-empty),
-        Set.Nonempty.mono subset-intrinsic_closure)
+      go : (j k : ι) → j ∈ t → k ∈ t → p j ≢ p k → f (∑∈ t λ i. w i • p i) < ∑∈ t λ i. w i • f (p i)
+      go j k hj hk hjk =
+          let instance d = classical_eq {α = ι} in
+          let kin : k ∈ Finset.erase t j =
+            Finset.mem-erase.1 (ne_of_apply_ne p (Ne.symm hjk), hk) in
+          let kU : k ∉ Finset.erase (Finset.erase t j) k = λ h. (Finset.mem-erase.0 h).0 refl in
+          let jU : j ∉ Finset.erase (Finset.erase t j) k =
+            λ h. (Finset.mem-erase.0 (Finset.mem-erase.0 h).1).0 refl in
+          let jKU : j ∉ Finset.cons k (Finset.erase (Finset.erase t j) k) kU =
+            λ h. or_elim (Finset.mem-cons.0 h) (λ e. hjk (ap p e)) jU in
+          let ht : Finset.cons j (Finset.cons k (Finset.erase (Finset.erase t j) k) kU) jKU ≡ t =
+            Finset.cons-eq-insert j (Finset.cons k (Finset.erase (Finset.erase t j) k) kU) jKU
+            ∙ ap (λ x. insert j x)
+                (Finset.cons-eq-insert k (Finset.erase (Finset.erase t j) k) kU
+                  ∙ Finset.insert-erase kin)
+            ∙ Finset.insert-erase hj in
+          step j k hj hk hjk (Finset.erase (Finset.erase t j) k) kU jKU (sym ht)
 
-pub mod Set where
-  pub mod Nonempty where
-    pub intrinsic_closure {ℓ κ μ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-        ⦃atVP : AddTorsor V P⦄ {s : Set P}
-        → Nonempty s
-        → Nonempty (Up.Intrinsic.intrinsic_closure 𝕜 V s)
-    intrinsic_closure h = intrinsic_closure-Nonempty.1 h
+pub mod StrictConcaveOn where
+  -- Concave **strict Jensen inequality**.
+  --
+  -- If the function is strictly concave, the weights are strictly positive and the indexed family
+  -- of points is non-constant, then Jensen's inequality is strict.
+  --
+  -- See also `StrictConcaveOn.map-sum-eq_iff`.
+  pub lt-map-sum {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s) (hp : ∃ λ (j : ι). j ∈ t × ∃ λ (k : ι). k ∈ t × p j ≢ p k)
+      → ∑∈ t (λ i. w i • f (p i)) < f (∑∈ t λ i. w i • p i)
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual ◌<ᵖ◌
+  lt-map-sum ⦃o𝕜⦄ ⦃oβ⦄ hf h₀ h₁ hmem hp = dec (
+      StrictConvexOn.map-sum-lt ⦃o𝕜 = o𝕜⦄ ⦃oβ = _⦄ ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ⦄⦄ (dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ hf)
+        h₀ h₁ hmem hp)
 
-    pub of_intrinsic_closure {ℓ κ μ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-        ⦃atVP : AddTorsor V P⦄ {s : Set P}
-        → Nonempty (Up.Intrinsic.intrinsic_closure 𝕜 V s)
-        → Nonempty s
-    of_intrinsic_closure h = intrinsic_closure-Nonempty.0 h
+-- ### Equality case of Jensen's inequality
 
-mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-    ⦃atVP : AddTorsor V P⦄ where
-  pub intrinsic_interior-singleton : (x : P) → intrinsic_interior 𝕜 V ｛ x ｝ˢ ≡ ｛ x ｝ˢ
-  unfolding intrinsic_interior ◌∈ᵖ◌
-  intrinsic_interior-singleton x =
-      rw (AffineSubspace.preimage-coe-affine_span-singleton 𝕜 V x, interior-univ, Set.image-univ,
-          Subtype.range-coe-Subtype)
-        (Set.ext λ y.
-          Iff.trans (λ h. unfold Set in h, λ h. unfold Set in h)
-            (Iff.trans (AffineSubspace.mem-affine_span-singleton 𝕜 V)
-              (Iff.symm Set.mem-singleton_iff)))
+pub mod StrictConvexOn where
+  -- A form of the **equality case of Jensen's equality**.
+  --
+  -- For a strictly convex function `f` and positive weights `w`, if
+  -- `f (∑∈ t λ i. w i • p i) ≡ ∑∈ t λ i. w i • f (p i)`, then the points `p` are all equal.
+  --
+  -- See also `StrictConvexOn.map-sum-eq_iff`.
+  pub eq_of_le-map-sum {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      (h_eq : ∑∈ t (λ i. w i • f (p i)) ≤ f (∑∈ t λ i. w i • p i)) {j : ι}
+      → j ∈ t
+      → {k : ι} → k ∈ t
+      → p j ≡ p k
+  eq_of_le-map-sum hf h₀ h₁ hmem h_eq {j} h₂ {k} h₃ =
+      suppose_not
+        λ n. not-lt_of_ge h_eq (map-sum-lt hf h₀ h₁ hmem (∣ (j, (h₂, ∣ (k, (h₃, n)) ∣₁)) ∣₁))
 
-  pub intrinsic_frontier-singleton : (x : P) → intrinsic_frontier 𝕜 V ｛ x ｝ˢ ≡ ∅
-  unfolding intrinsic_frontier
-  intrinsic_frontier-singleton x =
-      rw (AffineSubspace.preimage-coe-affine_span-singleton 𝕜 V x, frontier-univ, Set.image-empty)
+pub mod StrictConcaveOn where
+  -- A form of the **equality case of Jensen's equality**.
+  --
+  -- For a strictly concave function `f` and positive weights `w`, if
+  -- `f (∑∈ t λ i. w i • p i) ≡ ∑∈ t λ i. w i • f (p i)`, then the points `p` are all equal.
+  --
+  -- See also `StrictConcaveOn.map-sum-eq_iff`.
+  pub eq_of_map-sum-eq {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s) (h_eq : f (∑∈ t λ i. w i • p i) ≤ ∑∈ t λ i. w i • f (p i))
+      {j : ι}
+      → j ∈ t
+      → {k : ι} → k ∈ t
+      → p j ≡ p k
+  eq_of_map-sum-eq hf h₀ h₁ hmem h_eq =
+      StrictConvexOn.eq_of_le-map-sum (dual hf) h₀ h₁ hmem
+        unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌ in dec h_eq
 
-  pub intrinsic_closure-singleton : (x : P) → intrinsic_closure 𝕜 V ｛ x ｝ˢ ≡ ｛ x ｝ˢ
-  unfolding Set Set.singleton affine_span intrinsic_closure ◌∈ᵖ◌
-  intrinsic_closure-singleton x =
-      rw (AffineSubspace.preimage-coe-affine_span-singleton 𝕜 V x, closure-univ, Set.image-univ,
-          Subtype.range-coe-Subtype)
-        (Set.ext λ y. (λ h. dec (enc ((AffineSubspace.mem-affine_span-singleton 𝕜 V).0 h)),
-          λ h. (AffineSubspace.mem-affine_span-singleton 𝕜 V).1 (dec (enc h))))
+pub mod StrictConvexOn where
+  -- A form of the **equality case of Jensen's equality** for the case of strict convex and positive
+  -- weights.
+  pub map-sum-eq_iff_of_pos {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → (k : ι) → k ∈ t → p j ≡ p k)
+  unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
+      Multiset.zero
+  map-sum-eq_iff_of_pos {f} {t} {w} {p} hf h₀ h₁ hmem =
+      (λ h _ hj _. eq_of_le-map-sum hf h₀ h₁ hmem (ge_of_eq h) hj,
+        λ h.
+          or_elim (Finset.eq-empty-or-Nonempty t)
+            (λ e. absurd (zero-ne-one ⦃h = NeZero.char_zero_one⦄ (rw e at h₁)))
+            λ h'. obtain (Finset.Nonempty.unfold h') λ i hi.
+              let a : ∑∈ t (λ x. w x • p x) ≡ ∑∈ t (λ x. w x • p i) =
+                Finset.sum_congr refl λ x hx. ap (w x •◌) (h x hx i hi) in
+              let b : ∑∈ t (λ x. w x • f (p x)) ≡ ∑∈ t (λ x. w x • f (p i)) =
+                Finset.sum_congr refl λ x hx. ap (λ y. w x • f y) (h x hx i hi) in
+              rw (a, b) (simp (← Finset.sum-smul, h₁, one-smul _, one-smul _)))
 
-  -- Note that neither `intrinsic_interior` nor `intrinsic_frontier` is monotone.
+pub mod StrictConcaveOn where
+  -- A form of the **equality case of Jensen's equality** for the case of strict concave and
+  -- positive weights.
+  pub map-sum-eq_iff_of_pos {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → (k : ι) → k ∈ t → p j ≡ p k)
+  map-sum-eq_iff_of_pos hf h₀ h₁ hmem =
+      let e = StrictConvexOn.map-sum-eq_iff_of_pos (dual hf) h₀ h₁ hmem in
+      unfold DFunLike.coe Equiv.refl OrderDual.to_dual in e
 
-  pub intrinsic_closure_mono :
-      {s t : Set P} (h : s ⊆ t) → intrinsic_closure 𝕜 V s ⊆ intrinsic_closure 𝕜 V t
-  unfolding Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  intrinsic_closure_mono {s} {t} h = dec (
-      Set.Subset.fold λ x hx. obtain (mem-intrinsic_closure.0 hx) λ y (hy, e).
-        let k : ⟦ affine_span 𝕜 {V = V} s ⟧ ⊆ ⟦ affine_span 𝕜 {V = V} t ⟧ =
-          dec (affine_span_mono 𝕜 h) in
-        let T = (λ (a : ↥ (affine_span 𝕜 {V = V} t)). a.0) ⁻¹' t in
-        mem-intrinsic_closure.1 (
-          ∣ (Set.inclusion k y,
-            (dec (
-              Set.Subset.unfold (Continuous.closure-preimage-subset (Continuous.inclusion k) T) y (
-                Set.Subset.unfold
-                  (closure_mono (dec
-                      (Set.Subset.fold λ z hz. dec (Set.Subset.unfold h z.0 (dec hz)))))
-                  y hy)),
-            e)) ∣₁))
+pub mod StrictConvexOn where
+  -- A form of the **equality case of Jensen's equality** for the case of strict convex and
+  -- non-negative weights.
+  pub map-sum-eq_iff_of_nonneg {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → w j ≢ 𝟘 → (k : ι) → k ∈ t → w k ≢ 𝟘 → p j ≡ p k)
+  map-sum-eq_iff_of_nonneg {𝕜} {ι} {f} {t} {w} {p} hf h₀ h₁ hmem =
+      let u = Finset.filter (λ i. w i ≢ᵖ 𝟘) ⦃dp = λ a. Not.decidable⦄ t in
+      let H =
+        map-sum-eq_iff_of_pos hf
+          (λ i hi.
+            let a = Finset.mem-filter.0 hi in
+            let n : w i ≢ 𝟘 = dec a.1 in lt_of_le_of_ne (h₀ i a.0) λ e. n (sym e))
+          (Finset.sum-filter-ne-zero t ∙ h₁) λ i hi. hmem i (Finset.mem_of_mem-filter i hi) in
+      let e₁ : ∑∈ u (λ i. w i • p i) ≡ ∑∈ t (λ i. w i • p i) =
+        Finset.sum-filter_of_ne λ x _ n. enc (left_ne-zero_of_smul {M₀ = 𝕜} n) in
+      let e₂ : ∑∈ u (λ i. w i • f (p i)) ≡ ∑∈ t (λ i. w i • f (p i)) =
+        Finset.sum-filter_of_ne λ x _ n. enc (left_ne-zero_of_smul {M₀ = 𝕜} n) in
+      let mem : (j : ι) → j ∈ t → w j ≢ 𝟘 → j ∈ u = λ j hj n. Finset.mem-filter.1 (hj, enc n) in
+      (λ e j hj nj k hk nk. H.0 (ap f e₁ ∙ e ∙ sym e₂) j (mem j hj nj) k (mem k hk nk),
+        λ g.
+          sym (ap f e₁)
+          ∙ H.1 (λ j hj k hk.
+            let a = Finset.mem-filter.0 hj in
+            let b = Finset.mem-filter.0 hk in
+            let na : w j ≢ 𝟘 = dec a.1 in let nb : w k ≢ 𝟘 = dec b.1 in g j a.0 na k b.0 nb)
+          ∙ e₂)
 
-  pub interior-subset-intrinsic_interior : {s : Set P} → interior s ⊆ intrinsic_interior 𝕜 V s
-  unfolding Set Set.image intrinsic_interior ◌∈ᵖ◌ ◌≤ᵖ◌
-  interior-subset-intrinsic_interior {s} = dec (
-      Set.Subset.fold λ x hx.
-        let m =
-          Set.Subset.unfold (subset-affine_span 𝕜 s) x (Set.Subset.unfold interior-subset x hx) in
-        dec (
-          in_ex (x, m)
-            (in_and
-              (Set.Subset.unfold (preimage-interior-subset-interior-preimage continuous-Subtype-val)
-                (x, m) (dec hx))
-              in_refl)))
+pub mod StrictConcaveOn where
+  -- A form of the **equality case of Jensen's equality** for the case of strict concave and
+  -- non-negative weights.
+  pub map-sum-eq_iff_of_nonneg {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → w j ≢ 𝟘 → (k : ι) → k ∈ t → w k ≢ 𝟘 → p j ≡ p k)
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  map-sum-eq_iff_of_nonneg ⦃o𝕜⦄ ⦃oβ⦄ ⦃som𝕜β⦄ h =
+      StrictConvexOn.map-sum-eq_iff_of_nonneg ⦃o𝕜 = o𝕜⦄ ⦃oβ = _⦄
+        ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ⦄ ⦃somαβ = som𝕜β⦄⦄
+        (dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ ⦃smul𝕜E = _⦄ ⦃smul𝕜β = _⦄ h)
 
-  pub intrinsic_closure-subset-closure : {s : Set P} → intrinsic_closure 𝕜 V s ⊆ closure s
-  unfolding intrinsic_closure
-  intrinsic_closure-subset-closure {s} =
-      Set.image-subset_iff.1 (Continuous.closure-preimage-subset continuous-Subtype-val s)
+pub mod StrictConvexOn where
+  pub map-sum-lt_iff_of_pos {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) < ∑∈ t (λ i. w i • f (p i))
+        ↔ ∃ λ (j : ι). j ∈ t × ∃ λ (k : ι). k ∈ t × p j ≢ p k
+  map-sum-lt_iff_of_pos hf h₀ h₁ hmem =
+      (λ h. suppose_not λ n.
+          Eq.not-lt
+            ((map-sum-eq_iff_of_pos hf h₀ h₁ hmem).1
+              λ j hj k hk. suppose_not λ m. n (∣ (j, (hj, ∣ (k, (hk, m)) ∣₁)) ∣₁))
+            h,
+        map-sum-lt hf h₀ h₁ hmem)
 
-  pub intrinsic_frontier-subset-frontier : {s : Set P} → intrinsic_frontier 𝕜 V s ⊆ frontier s
-  unfolding intrinsic_frontier
-  intrinsic_frontier-subset-frontier {s} =
-      Set.image-subset_iff.1 (Continuous.frontier-preimage-subset continuous-Subtype-val s)
+pub mod StrictConcaveOn where
+  pub lt-map-sum_iff_of_pos {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → ∑∈ t (λ i. w i • f (p i)) < f (∑∈ t λ i. w i • p i)
+        ↔ ∃ λ (j : ι). j ∈ t × ∃ λ (k : ι). k ∈ t × p j ≢ p k
+  lt-map-sum_iff_of_pos hf h₀ h₁ hmem =
+      let h = StrictConvexOn.map-sum-lt_iff_of_pos (dual hf) h₀ h₁ hmem in
+      unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌<ᵖ◌ in h
 
-  pub intrinsic_closure-subset-affine_span :
-      {s : Set P} → intrinsic_closure 𝕜 V s ⊆ ⟦ affine_span 𝕜 {V = V} s ⟧
-  unfolding Set SetLike.coe intrinsic_closure ◌∈ᵖ◌
-  intrinsic_closure-subset-affine_span =
-      le_trans (Set.image-subset-range _ _) (rw Subtype.range-coe-Subtype (le_refl _))
+pub mod StrictConvexOn where
+  pub map-sum-lt_iff_of_nonneg {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) < ∑∈ t (λ i. w i • f (p i))
+        ↔ ∃ λ (j : ι). j ∈ t × ∃ λ (k : ι). k ∈ t × (w j ≢ 𝟘 × (w k ≢ 𝟘 × p j ≢ p k))
+  map-sum-lt_iff_of_nonneg hf h₀ h₁ hmem =
+      (λ h. suppose_not λ n.
+          Eq.not-lt
+            ((map-sum-eq_iff_of_nonneg hf h₀ h₁ hmem).1
+              λ j hj wj k hk wk. suppose_not λ m. n (∣ (j, (hj, ∣ (k, (hk, (wj, (wk, m)))) ∣₁)) ∣₁))
+            h,
+        λ ex. suppose_not λ nl. obtain ex λ j q. obtain q.1 λ k r. r.1.1.1 (
+          (map-sum-eq_iff_of_nonneg hf h₀ h₁ hmem).0
+            ((Le.le-not-lt_iff_eq (ConvexOn.map-sum-le (convex_on hf) h₀ h₁ hmem)).0 nl) j q.0 r.1.0
+            k r.0 r.1.1.0))
 
-  pub intrinsic_closure-sdiff-intrinsic_frontier :
-      (s : Set P) → intrinsic_closure 𝕜 V s ∖ intrinsic_frontier 𝕜 V s ≡ intrinsic_interior 𝕜 V s
-  unfolding intrinsic_closure intrinsic_frontier intrinsic_interior
-  intrinsic_closure-sdiff-intrinsic_frontier s =
-      sym (Set.image-sdiff Subtype.coe-Injective _ _)
-      ∙ ap (Set.image λ a. a.0) (closure-sdiff-frontier _)
+pub mod StrictConcaveOn where
+  pub lt-map-sum_iff_of_nonneg {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → ∑∈ t (λ i. w i • f (p i)) < f (∑∈ t λ i. w i • p i)
+        ↔ ∃ λ (j : ι). j ∈ t × ∃ λ (k : ι). k ∈ t × (w j ≢ 𝟘 × (w k ≢ 𝟘 × p j ≢ p k))
+  lt-map-sum_iff_of_nonneg hf h₀ h₁ hmem =
+      let h = StrictConvexOn.map-sum-lt_iff_of_nonneg (dual hf) h₀ h₁ hmem in
+      unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌<ᵖ◌ in h
 
-  pub intrinsic_closure-sdiff-intrinsic_interior :
-      (s : Set P) → intrinsic_closure 𝕜 V s ∖ intrinsic_interior 𝕜 V s ≡ intrinsic_frontier 𝕜 V s
-  unfolding frontier intrinsic_closure intrinsic_frontier intrinsic_interior
-  intrinsic_closure-sdiff-intrinsic_interior s = sym (Set.image-sdiff Subtype.coe-Injective _ _)
+pub mod StrictConvexOn where
+  -- Canonical form of the **equality case of Jensen's equality**.
+  --
+  -- For a strictly convex function `f` and positive weights `w`, we have
+  -- `f (∑∈ t λ i. w i • p i) ≡ ∑∈ t λ i. w i • f (p i)` if and only if the points `p` are all equal
+  -- (and in fact all equal to their center of mass w.r.t. `w`).
+  pub map-sum-eq_iff {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → p j ≡ ∑∈ t λ i. w i • p i)
+  map-sum-eq_iff {𝕜} ⦃mod𝕜E⦄ {w} {p} hf h₀ h₁ hmem =
+      (λ e j hj. sym (
+          Finset.sum_congr refl
+            (λ k hk. ap (w k •◌) (eq_of_le-map-sum hf h₀ h₁ hmem (ge_of_eq e) hk hj))
+          ∙ sym (Finset.sum-smul ⦃modRM = mod𝕜E⦄)
+          ∙ ap (◌• p j) h₁
+          ∙ one-smul 𝕜 (p j)),
+        λ h. (map-sum-eq_iff_of_pos hf h₀ h₁ hmem).1 λ j a k b. h j a ∙ sym (h k b))
 
-  pub intrinsic_interior-union-intrinsic_frontier :
-      (s : Set P) → intrinsic_interior 𝕜 V s ∪ intrinsic_frontier 𝕜 V s ≡ intrinsic_closure 𝕜 V s
-  unfolding intrinsic_closure intrinsic_frontier intrinsic_interior
-  intrinsic_interior-union-intrinsic_frontier s =
-      sym (Set.image-union _ _ _)
-      ∙ ap (Set.image λ a. a.0) (sym (closure-eq-interior-union-frontier _))
+pub mod StrictConcaveOn where
+  -- Canonical form of the **equality case of Jensen's equality**.
+  --
+  -- For a strictly concave function `f` and positive weights `w`, we have
+  -- `f (∑∈ t λ i. w i • p i) ≡ ∑∈ t λ i. w i • f (p i)` if and only if the points `p` are all equal
+  -- (and in fact all equal to their center of mass w.r.t. `w`).
+  pub map-sum-eq_iff {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → p j ≡ ∑∈ t λ i. w i • p i)
+  map-sum-eq_iff hf h₀ h₁ hmem =
+      let h = StrictConvexOn.map-sum-eq_iff (dual hf) h₀ h₁ hmem in
+      unfold DFunLike.coe Equiv.refl OrderDual.to_dual in h
 
-  pub intrinsic_frontier-union-intrinsic_interior :
-      (s : Set P) → intrinsic_frontier 𝕜 V s ∪ intrinsic_interior 𝕜 V s ≡ intrinsic_closure 𝕜 V s
-  intrinsic_frontier-union-intrinsic_interior s =
-      Set.union_comm _ _ ∙ intrinsic_interior-union-intrinsic_frontier s
+pub mod StrictConvexOn where
+  -- Canonical form of the **equality case of Jensen's equality**.
+  --
+  -- For a strictly convex function `f` and nonnegative weights `w`, we have
+  -- `f (∑∈ t λ i. w i • p i) ≡ ∑∈ t λ i. w i • f (p i)` if and only if the points `p` with nonzero
+  -- weight are all equal (and in fact all equal to their center of mass w.r.t. `w`).
+  pub map-sum-eq_iff' {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → w j ≢ 𝟘 → p j ≡ ∑∈ t λ i. w i • p i)
+  map-sum-eq_iff' {ι} {f} {t} {w} {p} hf h₀ h₁ hmem =
+      let support = Finset.filter (λ x. w x ≢ᵖ 𝟘) t in
+      let m : (i : ι) → i ∈ support → i ∈ t × El (w i ≢ᵖ 𝟘) = λ i. Finset.mem-filter.0 in
+      let hw : (i : ι) → i ∈ t → w i • p i ≢ 𝟘 → w i ≢ 𝟘 =
+        λ i _ n e. n (smul-eq-zero.1 (or_inl e)) in
+      let hw' : (i : ι) → i ∈ t → w i • f (p i) ≢ 𝟘 → w i ≢ 𝟘 =
+        λ i _ n e. n (smul-eq-zero.1 (or_inl e)) in
+      rw (← Finset.sum-filter_of_ne {s = t} {f = λ i. w i • p i} {p = λ x. w x ≢ᵖ 𝟘} (recode hw),
+          ← Finset.sum-filter_of_ne {s = t} {f = λ i. w i • f (p i)} {p = λ x. w x ≢ᵖ 𝟘}
+            (recode hw'))
+        (Iff.trans
+          (map-sum-eq_iff hf (λ i hi. (Le.le-lt_iff_ne' (h₀ i (m i hi).0)).1 (dec (m i hi).1))
+            (rw (Finset.sum-filter-ne-zero t) h₁) λ i hi. hmem i (m i hi).0)
+          (iff_by (simp (Finset.mem-filterᵖ, and_impᵖ))))
 
-  pub is_closed-intrinsic_closure :
-      {s : Set P} (hs : IsClosed ⟦ affine_span 𝕜 {V = V} s ⟧) → IsClosed (intrinsic_closure 𝕜 V s)
-  unfolding intrinsic_closure ◌∈ᵖ◌
-  is_closed-intrinsic_closure hs =
-      IsClosedMap.unfold
-        (IsClosedEmbedding.is_closed_map (IsClosed.IsClosedEmbedding-subtype_val hs)) _
-        IsClosed.closure
+pub mod StrictConcaveOn where
+  -- Canonical form of the **equality case of Jensen's equality**.
+  --
+  -- For a strictly concave function `f` and nonnegative weights `w`, we have
+  -- `f (∑∈ t λ i. w i • p i) ≡ ∑∈ t λ i. w i • f (p i)` if and only if the points `p` with nonzero
+  -- weight are all equal (and in fact all equal to their center of mass w.r.t. `w`).
+  pub map-sum-eq_iff' {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) ≡ ∑∈ t (λ i. w i • f (p i))
+        ↔ ((j : ι) → j ∈ t → w j ≢ 𝟘 → p j ≡ ∑∈ t λ i. w i • p i)
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  map-sum-eq_iff' ⦃o𝕜⦄ ⦃oβ⦄ ⦃som𝕜β⦄ hf =
+      StrictConvexOn.map-sum-eq_iff' ⦃o𝕜 = o𝕜⦄ ⦃oβ = _⦄
+        ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ⦄ ⦃somαβ = som𝕜β⦄⦄
+        (dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ ⦃smul𝕜E = _⦄ ⦃smul𝕜β = _⦄ hf)
 
-  pub affine_span-intrinsic_closure :
-      (s : Set P) → affine_span 𝕜 {V = V} (intrinsic_closure 𝕜 V s) ≡ affine_span 𝕜 s
-  affine_span-intrinsic_closure s =
-      le_antisymm (affine_span-le.1 intrinsic_closure-subset-affine_span)
-        (affine_span_mono 𝕜 subset-intrinsic_closure)
+pub mod StrictConvexOn where
+  -- Canonical form of the **strict Jensen's inequality**.
+  pub map-sum-lt_iff_of_pos' {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) < ∑∈ t (λ i. w i • f (p i))
+        ↔ ∃ λ (j : ι). j ∈ t × p j ≢ ∑∈ t λ i. w i • p i
+  map-sum-lt_iff_of_pos' hf h₀ h₁ hmem =
+      Iff.trans
+        (Le.le-lt_iff_ne
+          (ConvexOn.map-sum-le (convex_on hf) (λ x₁ x₂. le_of_lt (h₀ x₁ x₂)) h₁ hmem))
+        (Contrapose.contrapose_iff₂
+          (simp (not_exists, not-and, not-not) (map-sum-eq_iff hf h₀ h₁ hmem)))
 
-pub mod IsClosed where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-      ⦃atVP : AddTorsor V P⦄ where
-    pub intrinsic_closure :
-        {s : Set P} (hs : IsClosed ((λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' s))
-        → Up.Intrinsic.intrinsic_closure 𝕜 V s ≡ s
-    unfolding Up.Intrinsic.intrinsic_closure ◌∈ᵖ◌
-    intrinsic_closure {s} hs = rw (IsClosed.closure-eq hs) (
-        Set.image-preimage-eq_of_subset
-          (le_trans (subset-affine_span 𝕜 s) (ge_of_eq Subtype.range-coe)))
+pub mod StrictConcaveOn where
+  -- Canonical form of the **strict Jensen's inequality**.
+  pub lt-map-sum_iff_of_pos' {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 < w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → ∑∈ t (λ i. w i • f (p i)) < f (∑∈ t λ i. w i • p i)
+        ↔ ∃ λ (j : ι). j ∈ t × p j ≢ ∑∈ t λ i. w i • p i
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual ◌<ᵖ◌
+  lt-map-sum_iff_of_pos' ⦃o𝕜⦄ ⦃oβ⦄ ⦃som𝕜β⦄ hf h₀ h₁ hmem = iff_by (eqv (
+        StrictConvexOn.map-sum-lt_iff_of_pos' ⦃o𝕜 = o𝕜⦄ ⦃oβ = _⦄
+          ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+          ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ⦄ ⦃somαβ = som𝕜β⦄⦄
+          (dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ ⦃smul𝕜E = _⦄ ⦃smul𝕜β = _⦄ hf) h₀ h₁ hmem))
 
-mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-    ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-    ⦃atVP : AddTorsor V P⦄ where
-  pub intrinsic_closure_idem :
-      (s : Set P) → intrinsic_closure 𝕜 V (intrinsic_closure 𝕜 V s) ≡ intrinsic_closure 𝕜 V s
-  unfolding intrinsic_closure
-  intrinsic_closure_idem s = (IsClosed.intrinsic_closure {𝕜 = 𝕜} {V = V} {P = P}) (
-      subst
-        (λ A. IsClosed (
-          (λ (a : ↥ A). a.0)
-          ⁻¹' ((λ (a : ↥ affine_span 𝕜 {V = V} s). a.0) '' closure ((λ a. a.0) ⁻¹' s))))
-        (sym ((affine_span-intrinsic_closure {𝕜 = 𝕜} {V = V} {P = P}) s))
-        (subst IsClosed (sym (Set.preimage-image-eq _ Subtype.coe-Injective)) IsClosed.closure))
+pub mod StrictConvexOn where
+  -- Canonical form of the **strict Jensen's inequality**.
+  pub map-sum-lt_iff_of_nonneg' {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConvexOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → f (∑∈ t λ i. w i • p i) < ∑∈ t (λ i. w i • f (p i))
+        ↔ ∃ λ (j : ι). j ∈ t × (w j ≢ 𝟘 × p j ≢ ∑∈ t λ i. w i • p i)
+  map-sum-lt_iff_of_nonneg' {𝕜} {ι} {f} {t} {w} {p} hf h₀ h₁ hmem =
+      let support = Finset.filter (λ i. w i ≢ᵖ 𝟘) ⦃dp = λ a. Not.decidable⦄ t in
+      let e1 : ∑∈ support (λ i. w i • p i) ≡ ∑∈ t (λ i. w i • p i) =
+        Finset.sum-filter_of_ne λ x hx ne. enc (left_ne-zero_of_smul {M₀ = 𝕜} ne) in
+      let e2 : ∑∈ support (λ i. w i • f (p i)) ≡ ∑∈ t (λ i. w i • f (p i)) =
+        Finset.sum-filter_of_ne λ x hx ne. enc (left_ne-zero_of_smul {M₀ = 𝕜} ne) in
+      let hpos : (i : ι) → i ∈ support → 𝟘 < w i = λ i hi.
+        let m = Finset.mem-filter.0 hi in
+        lt_of_le_of_ne (h₀ i m.0) λ e. dec {P = w i ≢ 𝟘} m.1 (sym e) in
+      let this =
+        map-sum-lt_iff_of_pos' hf hpos (Finset.sum-filter-ne-zero t ∙ h₁)
+          λ i h. hmem i (Finset.mem_of_mem-filter i h) in
+      rw (← e1, ← e2)
+        (Iff.trans this
+          (λ h. ∥∥₁_map h λ (j, (hj, hne)).
+              let m = Finset.mem-filter.0 hj in (j, (m.0, (dec {P = w j ≢ 𝟘} m.1, hne))),
+            λ h. ∥∥₁_map h λ (j, (hj, (hw, hne))). (j, (Finset.mem-filter.1 (hj, enc hw), hne))))
 
-  pub intrinsic_closure-eq-closure-inter-affine_span :
-      (s : Set P) → intrinsic_closure 𝕜 V s ≡ closure s ∩ ⟦ affine_span 𝕜 {V = V} s ⟧
-  unfolding intrinsic_closure ◌∈ᵖ◌
-  intrinsic_closure-eq-closure-inter-affine_span s =
-      let f = λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0 in
-      let h0 : intrinsic_closure 𝕜 V s ≡ f '' closure (f ⁻¹' s) = refl in
-      rw (h0, IsInducing.closure-eq-preimage-closure-image IsInducing.subtype_val (f ⁻¹' s),
-        Set.image-preimage-eq-inter-range,
-        Set.image-preimage-eq_of_subset (rw Subtype.range-coe (subset-affine_span 𝕜 s)),
-        Subtype.range-coe)
+pub mod StrictConcaveOn where
+  -- Canonical form of the **strict Jensen's inequality**.
+  pub lt-map-sum_iff_of_nonneg' {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄
+      ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {t : Finset ι} {w : ι → 𝕜}
+      {p : ι → E} (hf : StrictConcaveOn 𝕜 s f) (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+      (hmem : (i : ι) → i ∈ t → p i ∈ s)
+      → ∑∈ t (λ i. w i • f (p i)) < f (∑∈ t λ i. w i • p i)
+        ↔ ∃ λ (j : ι). j ∈ t × (w j ≢ 𝟘 × p j ≢ ∑∈ t λ i. w i • p i)
+  lt-map-sum_iff_of_nonneg' hf h₀ h₁ hmem =
+      let h = StrictConvexOn.map-sum-lt_iff_of_nonneg' (dual hf) h₀ h₁ hmem in
+      unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌<ᵖ◌ in h
 
-pub mod IsClosed where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃r𝕜 : Ring 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄
-      ⦃atVP : AddTorsor V P⦄ where
-    pub intrinsic_frontier : {s : Set P} (hs : IsClosed ⟦ affine_span 𝕜 {V = V} s ⟧)
-        → IsClosed (Up.Intrinsic.intrinsic_frontier 𝕜 V s)
-    unfolding Up.Intrinsic.intrinsic_frontier ◌∈ᵖ◌
-    intrinsic_frontier hs =
-        IsClosedMap.unfold
-          (IsClosedEmbedding.is_closed_map (IsClosed.IsClosedEmbedding-subtype_val hs)) _
-          IsClosed.frontier
+-- ### Maximum principle
 
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-    ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃r𝕜 : Ring 𝕜⦄
-    ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-    ⦃gW : AddCommGroup W⦄ ⦃mod𝕜W : Module 𝕜 W⦄ ⦃tQ : TopologicalSpace Q⦄
-    ⦃atWQ : AddTorsor W Q⦄ where
-  pub intrinsic_interior-prod-eq : (s : Set P) (t : Set Q)
-      → intrinsic_interior 𝕜 (V × W) (s ×ˢ t) ≡ intrinsic_interior 𝕜 V s ×ˢ intrinsic_interior 𝕜 W t
-  unfolding AffineSubspace.prod DFunLike.coe Equiv.Set.prod Equiv.refl Equiv.subtype_equiv
-      Equiv.subtype_equiv_prop Equiv.subtype_prod-Equiv-Prod Equiv.trans Homeomorph.Set.prod
-      Homeomorph.set_congr Homeomorph.symm Homeomorph.trans Set.equiv_of_eq SetLike.coe
-      intrinsic_interior
-  intrinsic_interior-prod-eq s t =
-      let A = affine_span 𝕜 {V = V} s in
-      let B = affine_span 𝕜 {V = W} t in
-      let e =
-        Homeomorph.trans
-          (Homeomorph.set_congr (in_eq
-              (ap (λ (X : AffineSubspace 𝕜 (V × W) (P × Q)). ⟦ X ⟧) (affine_span-prod-eq s t))))
-          (Homeomorph.Set.prod ⟦ A ⟧ ⟦ B ⟧) in
-      let f = λ (a : ↥ A). a.0 in
-      let g = λ (a : ↥ B). a.0 in
-      let S = interior (f ⁻¹' s) in
-      let T = interior (g ⁻¹' t) in
-      let h = λ (a : ↥ (affine_span 𝕜 {V = V × W} (s ×ˢ t))). a.0 in
-      ap (λ X. h '' X) (sym (Homeomorph.preimage-interior e ((f ⁻¹' s) ×ˢ (g ⁻¹' t))))
-      ∙ ap (λ X. h '' (⟦ e ⟧ ⁻¹' X)) (interior-prod-eq (f ⁻¹' s) (g ⁻¹' t))
-      ∙ coe 0 1 (i. h '' Homeomorph.image_symm e i (S ×ˢ T) ≡ (f '' S) ×ˢ (g '' T)) (
-          sym (Set.image-comp h ⟦ Homeomorph.symm e ⟧ (S ×ˢ T))
-          ∙ Set.image_congr (λ a _. refl)
-          ∙ sym Set.prod-image-image-eq)
+pub mod ConvexOn where
+  pub le-sup_of_mem-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {x : E}
+      {t : Finset E} (hf : ConvexOn 𝕜 s f) (hts : ⟦ t ⟧ ⊆ s)
+      (hx : x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧)
+      → f x
+        ≤ Finset.sup' t
+            (unfold Set.Nonemptyᵖ in
+              ↔_mp Finset.coe-Nonempty (↔_mp convex_hull-Nonempty_iff (in_ex x hx)))
+            f
+  unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  le-sup_of_mem-convex_hull {𝕜} {β} {t} hf hts hx =
+      obtain (Finset.mem-convex_hull.0 hx) λ c (h₀, (h₁, e)).
+        let q : 𝟘 < ∑∈ t c = lt_of_lt_of_eq (by_numbers (over_field 𝕜) (reify terms) tt) (sym h₁) in
+        rw e at (
+          le_trans {α = β} (map-center_mass-le {p = λ i. i} hf h₀ q (dec hts))
+            (Finset.center_mass-le-sup {α = β} h₀ q))
 
-  -- If `f` agrees with a homeomorphism between the affine spans of `s` and `f '' s`, then pulling
-  -- `f '' s` back to the affine span of `s` recovers `s` itself.
-  preimage-image-eq_of_IsHomeomorph-affine_span :
-      {f : P → Q} {s : Set P} (e : ↥ (affine_span 𝕜 {V = V} s) → ↥ (affine_span 𝕜 {V = W} (f '' s)))
-      (he_homeo : IsHomeomorph e) (he : (x : ↥ (affine_span 𝕜 {V = V} s)) → (e x).0 ≡ f x.0)
-      → f ∘ (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' (f '' s) ≡ (λ a. a.0) ⁻¹' s
-  unfolding Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-  preimage-image-eq_of_IsHomeomorph-affine_span {f} {s} e he_homeo he = Set.ext λ x.
-      (λ x'. obtain {P = λ w. w ∈ s × f w ≡ f x.0} (dec x') λ w (hy, hfy).
-          let m = Set.Subset.unfold (subset-affine_span 𝕜 s) w hy in
-          let a : x.0 ≡ w = exists_eq-Subtype-mk_iff.0 (
-            ∣ (m,
-              Injective.unfold (IsHomeomorph.injective he_homeo) x (w, m)
-                (Subtype.ext (rw (he x, he (w, m)) (sym hfy)))) ∣₁) in
-          dec (rw a hy),
-        λ hx. dec (in_ex x.0 (in_and hx in_refl)))
+  pub inf-le_of_mem-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {x : E}
+      {t : Finset E} (hf : ConcaveOn 𝕜 s f) (hts : ⟦ t ⟧ ⊆ s)
+      (hx : x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ ⟦ t ⟧)
+      → Finset.inf' t
+          (unfold Set.Nonemptyᵖ in
+            ↔_mp Finset.coe-Nonempty (↔_mp convex_hull-Nonempty_iff (in_ex x hx)))
+          f
+        ≤ f x
+  unfolding DFunLike.coe Equiv.refl Finset.inf Finset.inf' Finset.sup Finset.sup' OrderDual.to_dual
+      WithBot.some WithBot.unbot WithTop.some WithTop.untop ◌≤ᵖ◌
+  inf-le_of_mem-convex_hull ⦃o𝕜⦄ ⦃oβ⦄ ⦃som𝕜β⦄ hf hts hx = dec (
+      le-sup_of_mem-convex_hull ⦃o𝕜 = o𝕜⦄ ⦃oβ = OrderDual.linear_order _ ⦃oα = oβ⦄⦄
+        ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ.to_partial_order⦄
+          ⦃somαβ = som𝕜β⦄⦄
+        (ConcaveOn.dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ ⦃smul𝕜E = _⦄ ⦃smul𝕜β = _⦄ hf) hts hx)
 
-  mod _ {f : P → Q} {s : Set P}
-      (e : Nonempty (↥ s) → ↥ (affine_span 𝕜 {V = V} s) → ↥ (affine_span 𝕜 {V = W} (f '' s)))
-      (he_homeo : (i : Nonempty (↥ s)) → IsHomeomorph (e i))
-      (he : (i : Nonempty (↥ s)) (x : ↥ (affine_span 𝕜 {V = V} s)) → (e i x).0 ≡ f x.0) where
-    -- Naturality of intrinsic interior under a map whose induced map on affine spans is a
-    -- homeomorphism. It is introduced here to share the proof of the affine equivalence and affine
-    -- isometry versions below.
-    intrinsic_interior-image_of_IsHomeomorph-affine_span :
-        intrinsic_interior 𝕜 W (f '' s) ≡ f '' intrinsic_interior 𝕜 V s
-    unfolding Set Set.image
-    intrinsic_interior-image_of_IsHomeomorph-affine_span =
-        or_elim (Set.eq-empty-or-Nonempty s)
-          (λ h. rw (h, Set.image-empty, intrinsic_interior-empty, intrinsic_interior-empty,
-            Set.image-empty))
-          λ hs.
-            let i = Set.Nonempty.to_subtype hs in
-            unfold intrinsic_interior in
-            rw (← image-interior-preimage-comp (e i) (he_homeo i)) (
-              simp (he i) (
-                rw (← preimage-image-eq_of_IsHomeomorph-affine_span (e i) (he_homeo i) (he i),
-                  ← Set.image-comp f λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0)))
-
-    -- Naturality of intrinsic frontier under a map whose induced map on affine spans is a
-    -- homeomorphism. It is introduced here to share the proof of the affine equivalence and affine
-    -- isometry versions below.
-    intrinsic_frontier-image_of_IsHomeomorph-affine_span :
-        intrinsic_frontier 𝕜 W (f '' s) ≡ f '' intrinsic_frontier 𝕜 V s
-    unfolding Set Set.image
-    intrinsic_frontier-image_of_IsHomeomorph-affine_span =
-        or_elim (Set.eq-empty-or-Nonempty s)
-          (λ h. rw (h, Set.image-empty, intrinsic_frontier-empty, intrinsic_frontier-empty,
-            Set.image-empty))
-          λ hs.
-            let i = Set.Nonempty.to_subtype hs in
-            unfold intrinsic_frontier in
-            rw (← image-frontier-preimage-comp (e i) (he_homeo i)) (
-              simp (he i) (
-                rw (← preimage-image-eq_of_IsHomeomorph-affine_span (e i) (he_homeo i) (he i),
-                  ← Set.image-comp f λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0)))
-
-    -- Naturality of intrinsic closure under a map whose induced map on affine spans is a
-    -- homeomorphism. It is introduced here to share the proof of the affine equivalence and affine
-    -- isometry versions below.
-    intrinsic_closure-image_of_IsHomeomorph-affine_span :
-        intrinsic_closure 𝕜 W (f '' s) ≡ f '' intrinsic_closure 𝕜 V s
-    unfolding Set Set.image
-    intrinsic_closure-image_of_IsHomeomorph-affine_span =
-        or_elim (Set.eq-empty-or-Nonempty s)
-          (λ h.
-            rw (h, Set.image-empty, intrinsic_closure-empty, intrinsic_closure-empty,
-              Set.image-empty))
-          λ hs.
-            let i = Set.Nonempty.to_subtype hs in
-            unfold intrinsic_closure in
-            rw (← image-closure-preimage-comp (e i) (he_homeo i)) (
-              simp (he i) (
-                rw (← preimage-image-eq_of_IsHomeomorph-affine_span (e i) (he_homeo i) (he i),
-                  ← Set.image-comp f λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0)))
-
-pub mod ContinuousAffineEquiv where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃r𝕜 : Ring 𝕜⦄
-      ⦃gV : AddCommGroup V⦄ ⦃gW : AddCommGroup W⦄ ⦃mod𝕜V : Module 𝕜 V⦄ ⦃mod𝕜W : Module 𝕜 W⦄
-      ⦃tP : TopologicalSpace P⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃atWQ : AddTorsor W Q⦄ (φ : P ≃ᴬ⟨ 𝕜 ， V ， W ⟩ Q) (s : Set P) where
-    pub intrinsic_interior-image :
-        intrinsic_interior 𝕜 W (⟦ φ ⟧ᴬᵉ '' s) ≡ ⟦ φ ⟧ᴬᵉ '' intrinsic_interior 𝕜 V s
-    unfolding AffineEquiv.affine_subspace_map AffineEquiv.of_bijective AffineEquiv.of_eq
-        AffineEquiv.to_affine_map AffineEquiv.trans AffineMap.restrict AffineSubspace.of_eq
-        affine_subspace_map to_homeomorph trans Equiv.of_bijective Equiv.trans
-    intrinsic_interior-image =
-        intrinsic_interior-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
-          (λ i. Homeomorph.is_homeomorph (e i)) λ _ _. refl
-      where
-        e : (i : Nonempty (↥ s))
-            → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᴬᵉ '' s)
-        e i =
-            to_homeomorph ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄ (
-              trans ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄
-                ⦃gV₃ = _⦄ ⦃modkV₃ = _⦄ ⦃atV₃P₃ = _⦄
-                (affine_subspace_map φ (affine_span 𝕜 s) ⦃nePs = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄)
-                (AffineSubspace.of_eq
-                  ⦃nePs = AffineSubspace.nonempty_map ⦃neP₁E = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄⦄
-                  ⦃nePt = Subtype.nonempty 𝕜
-                    ⦃nes = Set.Elem.nonempty_image (DFunLike.coe φ) s ⦃nes = i⦄⦄⦄
-                  (in_eq
-                    (AffineSubspace.map-span (AffineEquiv.to_affine_map φ.to_affine_equiv) s))))
-
-    pub intrinsic_frontier-image :
-        intrinsic_frontier 𝕜 W (⟦ φ ⟧ᴬᵉ '' s) ≡ ⟦ φ ⟧ᴬᵉ '' intrinsic_frontier 𝕜 V s
-    unfolding AffineEquiv.affine_subspace_map AffineEquiv.of_bijective AffineEquiv.of_eq
-        AffineEquiv.to_affine_map AffineEquiv.trans AffineMap.restrict AffineSubspace.of_eq
-        affine_subspace_map to_homeomorph trans Equiv.of_bijective Equiv.trans
-    intrinsic_frontier-image =
-        intrinsic_frontier-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
-          (λ i. Homeomorph.is_homeomorph (e i)) λ _ _. refl
-      where
-        e : (i : Nonempty (↥ s))
-            → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᴬᵉ '' s)
-        e i =
-            to_homeomorph ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄ (
-              trans ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄
-                ⦃gV₃ = _⦄ ⦃modkV₃ = _⦄ ⦃atV₃P₃ = _⦄
-                (affine_subspace_map φ (affine_span 𝕜 s) ⦃nePs = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄)
-                (AffineSubspace.of_eq
-                  ⦃nePs = AffineSubspace.nonempty_map ⦃neP₁E = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄⦄
-                  ⦃nePt = Subtype.nonempty 𝕜
-                    ⦃nes = Set.Elem.nonempty_image (DFunLike.coe φ) s ⦃nes = i⦄⦄⦄
-                  (in_eq
-                    (AffineSubspace.map-span (AffineEquiv.to_affine_map φ.to_affine_equiv) s))))
-
-    pub intrinsic_closure-image :
-        intrinsic_closure 𝕜 W (⟦ φ ⟧ᴬᵉ '' s) ≡ ⟦ φ ⟧ᴬᵉ '' intrinsic_closure 𝕜 V s
-    unfolding AffineEquiv.affine_subspace_map AffineEquiv.of_bijective AffineEquiv.of_eq
-        AffineEquiv.to_affine_map AffineEquiv.trans AffineMap.restrict AffineSubspace.of_eq
-        affine_subspace_map to_homeomorph trans Equiv.of_bijective Equiv.trans
-    intrinsic_closure-image =
-        intrinsic_closure-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
-          (λ i. Homeomorph.is_homeomorph (e i)) λ _ _. refl
-      where
-        e : (i : Nonempty (↥ s))
-            → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᴬᵉ '' s)
-        e i =
-            to_homeomorph ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄ (
-              trans ⦃gV₁ = _⦄ ⦃modkV₁ = _⦄ ⦃atV₁P₁ = _⦄ ⦃gV₂ = _⦄ ⦃modkV₂ = _⦄ ⦃atV₂P₂ = _⦄
-                ⦃gV₃ = _⦄ ⦃modkV₃ = _⦄ ⦃atV₃P₃ = _⦄
-                (affine_subspace_map φ (affine_span 𝕜 s) ⦃nePs = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄)
-                (AffineSubspace.of_eq
-                  ⦃nePs = AffineSubspace.nonempty_map ⦃neP₁E = Subtype.nonempty 𝕜 ⦃nes = i⦄⦄⦄
-                  ⦃nePt = Subtype.nonempty 𝕜
-                    ⦃nes = Set.Elem.nonempty_image (DFunLike.coe φ) s ⦃nes = i⦄⦄⦄
-                  (in_eq
-                    (AffineSubspace.map-span (AffineEquiv.to_affine_map φ.to_affine_equiv) s))))
-
-pub mod AffineIsometry where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃gV : SeminormedAddCommGroup V⦄ ⦃gW : SeminormedAddCommGroup W⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄
-      ⦃n𝕜W : NormedSpace 𝕜 W⦄ ⦃metP : MetricSpace P⦄ ⦃metQ : PseudoMetricSpace Q⦄
-      ⦃natVP : NormedAddTorsor V P⦄ ⦃natWQ : NormedAddTorsor W Q⦄ (φ : P →ᵃⁱ⟨ 𝕜 ， V ， W ⟩ Q)
-      (s : Set P) where
-    pub intrinsic_interior-image :
-        intrinsic_interior 𝕜 W (⟦ φ ⟧ᵃⁱ '' s) ≡ ⟦ φ ⟧ᵃⁱ '' intrinsic_interior 𝕜 V s
-    intrinsic_interior-image =
-        let f = ⟦ φ ⟧ᵃⁱ in
-        let e : Nonempty (↥ s) → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ (affine_span 𝕜 {V = W} (f '' s)) =
-          λ i.
-            let hspan =
-              AffineSubspace.map-span φ.to_affine_map s
-              ∙ ap (λ g. affine_span 𝕜 (g '' s)) (coe-to_affine_map φ) in
-            let hne : Nonempty (↥ (affine_span 𝕜 {V = W} (f '' s))) =
-              nonempty_elim i
-                λ x. Nonempty.intro (f x.0, mem-affine_span 𝕜 (Set.mem-image_of_mem f x.1)) in
-            ContinuousAffineEquiv.to_homeomorph ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ (
-              ContinuousAffineEquiv.trans ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ ⦃atV₃P₃ = _⦄
-                (AffineIsometryEquiv.to_continuous_affine_equiv ⦃natVP = _⦄ ⦃natV₂P₂ = _⦄ (
-                  AffineSubspace.isometry_equiv_map φ (affine_span 𝕜 s)
-                    ⦃neP₁'E = nonempty_elim i λ x. Nonempty.intro (x.0, mem-affine_span 𝕜 x.1)⦄))
-                (AffineSubspace.of_eq ⦃nePs = subst (λ t. Nonempty (↥ t)) (sym hspan) hne⦄
-                  ⦃nePt = hne⦄ (in_eq hspan))) in
-        intrinsic_interior-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
-          (λ i. Homeomorph.is_homeomorph (e i))
-          λ _ _.
-            unfold AffineEquiv.of_eq AffineEquiv.trans
-              AffineIsometryEquiv.to_continuous_affine_equiv AffineSubspace.equiv_map_of_injective
-              AffineSubspace.isometry_equiv_map AffineSubspace.of_eq
-              ContinuousAffineEquiv.to_homeomorph ContinuousAffineEquiv.trans DFunLike.coe
-              Equiv.Set.image Equiv.Set.image_of_inj_on Equiv.refl Equiv.subtype_equiv
-              Equiv.subtype_equiv_prop Equiv.trans Set.equiv_of_eq in
-            refl
-
-    pub intrinsic_frontier-image :
-        intrinsic_frontier 𝕜 W (⟦ φ ⟧ᵃⁱ '' s) ≡ ⟦ φ ⟧ᵃⁱ '' intrinsic_frontier 𝕜 V s
-    intrinsic_frontier-image =
-        let f = ⟦ φ ⟧ᵃⁱ in
-        let e : Nonempty (↥ s) → ↥ (affine_span 𝕜 {V = V} s) ≃ₜ ↥ (affine_span 𝕜 {V = W} (f '' s)) =
-          λ i.
-            let hspan =
-              AffineSubspace.map-span φ.to_affine_map s
-              ∙ ap (λ g. affine_span 𝕜 (g '' s)) (coe-to_affine_map φ) in
-            let hne : Nonempty (↥ (affine_span 𝕜 {V = W} (f '' s))) =
-              nonempty_elim i
-                λ x. Nonempty.intro (f x.0, mem-affine_span 𝕜 (Set.mem-image_of_mem f x.1)) in
-            let hs = nonempty_elim i λ x. Nonempty.intro (x.0, mem-affine_span 𝕜 x.1) in
-            ContinuousAffineEquiv.to_homeomorph ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ (
-              ContinuousAffineEquiv.trans ⦃atV₁P₁ = _⦄ ⦃atV₂P₂ = _⦄ ⦃atV₃P₃ = _⦄
-                (AffineIsometryEquiv.to_continuous_affine_equiv ⦃natVP = _⦄ ⦃natV₂P₂ = _⦄
-                  (AffineSubspace.isometry_equiv_map φ (affine_span 𝕜 s) ⦃neP₁'E = hs⦄))
-                (AffineSubspace.of_eq ⦃nePs = subst (λ t. Nonempty (↥ t)) (sym hspan) hne⦄
-                  ⦃nePt = hne⦄ (in_eq hspan))) in
-        intrinsic_frontier-image_of_IsHomeomorph-affine_span (λ i. ⟦ e i ⟧)
-          (λ i. Homeomorph.is_homeomorph (e i))
-          λ _ _.
-            unfold AffineEquiv.of_eq AffineEquiv.trans
-              AffineIsometryEquiv.to_continuous_affine_equiv AffineSubspace.equiv_map_of_injective
-              AffineSubspace.isometry_equiv_map AffineSubspace.of_eq
-              ContinuousAffineEquiv.to_homeomorph ContinuousAffineEquiv.trans DFunLike.coe
-              Equiv.Set.image Equiv.Set.image_of_inj_on Equiv.refl Equiv.subtype_equiv
-              Equiv.subtype_equiv_prop Equiv.trans Set.equiv_of_eq in
-            refl
-
-    pub intrinsic_closure-image :
-        intrinsic_closure 𝕜 W (⟦ φ ⟧ᵃⁱ '' s) ≡ ⟦ φ ⟧ᵃⁱ '' intrinsic_closure 𝕜 V s
-    intrinsic_closure-image =
-        intrinsic_closure-image_of_IsHomeomorph-affine_span (λ i. ⟦ H i ⟧)
-          (λ i. Homeomorph.is_homeomorph (H i))
-          λ i x.
-            unfold AffineEquiv.of_eq AffineEquiv.trans
-              AffineIsometryEquiv.to_continuous_affine_equiv AffineSubspace.equiv_map_of_injective
-              AffineSubspace.isometry_equiv_map AffineSubspace.of_eq
-              ContinuousAffineEquiv.to_homeomorph ContinuousAffineEquiv.trans DFunLike.coe
-              Equiv.Set.image Equiv.Set.image_of_inj_on Equiv.refl Equiv.subtype_equiv
-              Equiv.subtype_equiv_prop Equiv.trans Set.equiv_of_eq in
-            refl
-      where
-        nA : Nonempty (↥ s) → Nonempty (↥ affine_span 𝕜 {V = V} s)
-        nA i = nonempty_elim i λ x. Nonempty.intro (x.0, mem-affine_span 𝕜 x.1)
-
-        nC : Nonempty (↥ s) → Nonempty (↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᵃⁱ '' s))
-        nC i =
-            nonempty_elim i λ x.
-              Nonempty.intro (⟦ φ ⟧ᵃⁱ x.0, mem-affine_span 𝕜 (Set.mem-image_of_mem ⟦ φ ⟧ᵃⁱ x.1))
-
-        H : Nonempty (↥ s) → ↥ affine_span 𝕜 {V = V} s ≃ₜ ↥ affine_span 𝕜 {V = W} (⟦ φ ⟧ᵃⁱ '' s)
-        H i =
-            let a = nA i in
-            let nM = AffineSubspace.nonempty_map ⦃neP₁E = a⦄ in
-            let tA = AffineSubspace.to_normed_add_torsor (affine_span 𝕜 {V = V} s) ⦃nePs = a⦄ in
-            let tM =
-              AffineSubspace.to_normed_add_torsor
-                (AffineSubspace.map φ.to_affine_map (affine_span 𝕜 {V = V} s)) ⦃nePs = nM⦄ in
-            let tC =
-              AffineSubspace.to_normed_add_torsor (affine_span 𝕜 {V = W} (⟦ φ ⟧ᵃⁱ '' s))
-                ⦃nePs = nC i⦄ in
-            ContinuousAffineEquiv.to_homeomorph ⦃atV₁P₁ = tA.to_add_torsor⦄
-              ⦃atV₂P₂ = tC.to_add_torsor⦄
-              (ContinuousAffineEquiv.trans ⦃atV₁P₁ = tA.to_add_torsor⦄ ⦃atV₂P₂ = tM.to_add_torsor⦄
-                ⦃atV₃P₃ = tC.to_add_torsor⦄
-                (AffineIsometryEquiv.to_continuous_affine_equiv ⦃natVP = tA⦄ ⦃natV₂P₂ = tM⦄
-                  (AffineSubspace.isometry_equiv_map φ (affine_span 𝕜 s) ⦃neP₁'E = a⦄))
-                (AffineSubspace.of_eq ⦃nePs = nM⦄ ⦃nePt = nC i⦄ (
-                  in_eq (
-                    AffineSubspace.map-span φ.to_affine_map s
-                    ∙ ap (λ g. affine_span 𝕜 (g '' s)) (coe-to_affine_map φ)))))
-
-pub mod AffineEquiv where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {Q : Type ℓ₄} ⦃cQ : Coded Q⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃n𝕜V : NormedSpace 𝕜 V⦄ ⦃fd𝕜V : FiniteDimensional 𝕜 V⦄ ⦃gW : NormedAddCommGroup W⦄
-      ⦃n𝕜W : NormedSpace 𝕜 W⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃metQ : MetricSpace Q⦄ ⦃natWQ : NormedAddTorsor W Q⦄ (φ : P ≃ᵃ⟨ 𝕜 ， V ， W ⟩ Q)
-      (s : Set P) where
-    pub intrinsic_interior-image :
-        intrinsic_interior 𝕜 W (⟦ φ ⟧ᵃᵉ '' s) ≡ ⟦ φ ⟧ᵃᵉ '' intrinsic_interior 𝕜 V s
-    unfolding to_continuous_affine_equiv DFunLike.coe
-    intrinsic_interior-image =
-        ContinuousAffineEquiv.intrinsic_interior-image
-          (⟦ to_continuous_affine_equiv {𝕜 = 𝕜} {E = V} {F = W} {PE = P} {PF = Q} ⟧ φ) s
-
-    pub intrinsic_frontier-image :
-        intrinsic_frontier 𝕜 W (⟦ φ ⟧ᵃᵉ '' s) ≡ ⟦ φ ⟧ᵃᵉ '' intrinsic_frontier 𝕜 V s
-    unfolding to_continuous_affine_equiv DFunLike.coe
-    intrinsic_frontier-image =
-        ContinuousAffineEquiv.intrinsic_frontier-image
-          (⟦ to_continuous_affine_equiv {𝕜 = 𝕜} {E = V} {F = W} {PE = P} {PF = Q} ⟧ φ) s
-
-    pub intrinsic_closure-image :
-        intrinsic_closure 𝕜 W (⟦ φ ⟧ᵃᵉ '' s) ≡ ⟦ φ ⟧ᵃᵉ '' intrinsic_closure 𝕜 V s
-    unfolding to_continuous_affine_equiv DFunLike.coe
-    intrinsic_closure-image =
-        ContinuousAffineEquiv.intrinsic_closure-image
-          (⟦ to_continuous_affine_equiv {𝕜 = 𝕜} {E = V} {F = W} {PE = P} {PF = Q} ⟧ φ) s
-
-pub intrinsic_closure-eq-closure {ℓ κ μ} :
-    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃n𝕜V : NormedSpace 𝕜 V⦄ ⦃fd𝕜V : FiniteDimensional 𝕜 V⦄ ⦃metP : MetricSpace P⦄
-    ⦃natVP : NormedAddTorsor V P⦄ (s : Set P)
-    → intrinsic_closure 𝕜 V s ≡ closure s
-unfolding IsOpenᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-intrinsic_closure-eq-closure 𝕜 {V} s = Set.ext λ x.
-    (λ a. obtain (mem-intrinsic_closure.0 a) λ y (hy, r). mem-closure_iff.1 λ t ht hx.
+  -- If a function `f` is convex on `s`, then the value it takes at some center of mass of points of
+  -- `s` is less than the value it takes on one of those points.
+  pub exists_ge_of_center_mass {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄
+      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E}
+      {f : E → β} {w : ι → 𝕜} {p : ι → E} {t : Finset ι} (h : ConvexOn 𝕜 s f)
+      (hw₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (hw₁ : 𝟘 < ∑∈ t w) (hp : (i : ι) → i ∈ t → p i ∈ s)
+      → ∃ λ (i : ι). i ∈ t × f (Finset.center_mass t w p) ≤ f (p i)
+  exists_ge_of_center_mass {β} {ι} ⦃mod𝕜β⦄ {f} {w} {p} {t} h hw₀ hw₁ hp =
+      rw (refl {a = Finset.center_mass t w p}) (
         obtain
-          (Set.Nonempty-unfold (
-            mem-closure_iff.0 hy ((λ a. a.0) ⁻¹' t) (Continuous.induced_dom.is_open_preimage' t ht)
-              (dec (rw (← r) at hx))))
-          λ z hz. Set.Nonempty.fold (∣ (z.0, dec hz) ∣₁),
-      λ h.
-        let H = mem-closure_iff.0 h in
-        let q : El (x ∈ᵖ affine_span 𝕜 {V = V} s) = suppose_not λ hc.
-          obtain
-            (Set.Nonempty-unfold (
-              H (⟦ affine_span 𝕜 {V = V} s ⟧ ᶜ)
-                (AffineSubspace.IsClosed-of_FiniteDimensional (affine_span 𝕜 s)).is_open_compl'
-                (dec (in_not hc))))
-            λ z hz.
-              out_false ((hz ⬝₀) ⬝ Set.Subset.unfold (subset-affine_span 𝕜 s) z (dec (hz ⬝₁))) in
-        mem-intrinsic_closure.1 (
-          ∣ ((x, q),
-            (mem-closure_iff.1 λ o ho hxo.
-              obtain {P = λ t. IsOpen t × (λ (a : ↥ (affine_span 𝕜 {V = V} s)). a.0) ⁻¹' t ≡ o}
-                (dec ho)
-                λ t (ht, r). rw (← r) (
-                  obtain (Set.Nonempty-unfold (H t ht (dec (rw (← r) at hxo)))) λ y hy.
-                    Set.Nonempty.fold (
-                      ∣ ((y, Set.Subset.unfold (subset-affine_span 𝕜 s) y (dec (hy ⬝₁))),
-                        dec hy) ∣₁)),
-            refl)) ∣₁))
+          (let a : ∃ λ (i : ι).
+                i ∈ Finset.filter (λ i. w i ≢ᵖ 𝟘) t
+                × w i • f (Finset.center_mass t w p) ≤ w i • (f ∘ p) i =
+              let hw' : 𝟘 < ∑∈ (Finset.filter (λ i. w i ≢ᵖ 𝟘) t) w =
+                rw Finset.sum-filter-ne-zero hw₁ in
+              Finset.exists_le_of_sum-le
+                ⦃ocamM = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid⦄
+                (Finset.Nonempty.of_sum-ne-zero (ne_of_gt hw'))
+                (rw
+                  (← Finset.sum-smul ⦃modRM = mod𝕜β⦄ {f = w} {s = Finset.filter (λ i. w i ≢ᵖ 𝟘) t}
+                    {x = f (Finset.center_mass t w p)})
+                  (↔_mp (smul-le-smul_iff_of_pos_left (↔_mpr inv-pos hw')) (
+                    rw (inv-smul-smul₀ {β = β} (ne_of_gt hw'), ← Finset.center_mass-eq_1,
+                        Finset.center_mass-filter-ne-zero)
+                      (map-center_mass-le h hw₀ hw₁ hp)))) in
+            a)
+          λ i (hi, hfi). ∣ (i, ((↔_mp Finset.mem-filter hi).0,
+            ↔_mp
+              (smul-le-smul_iff_of_pos_left (
+                lt_of_le_of_ne (hw₀ i (↔_mp Finset.mem-filter hi).0)
+                  (Ne.symm (dec (↔_mp Finset.mem-filter hi).1))))
+              hfi)) ∣₁)
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ where
-  mod _ {μ} {P : Type μ} ⦃cP : Coded P⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
-      ⦃gV : NormedAddCommGroup V⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ ⦃fd𝕜V : FiniteDimensional 𝕜 V⦄
-      ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (s : Set P) where
-    pub closure-sdiff-intrinsic_interior :
-        closure s ∖ intrinsic_interior 𝕜 V s ≡ intrinsic_frontier 𝕜 V s
-    closure-sdiff-intrinsic_interior =
-        rw (← intrinsic_closure-eq-closure 𝕜 {V = V} s)
-          (intrinsic_closure-sdiff-intrinsic_interior s)
+pub mod ConcaveOn where
+  -- If a function `f` is concave on `s`, then the value it takes at some center of mass of points
+  -- of `s` is greater than the value it takes on one of those points.
+  pub exists_le_of_center_mass {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι : Type ν} ⦃cι : Coded ι⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄
+      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E}
+      {f : E → β} {w : ι → 𝕜} {p : ι → E} {t : Finset ι} (h : ConcaveOn 𝕜 s f)
+      (hw₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (hw₁ : 𝟘 < ∑∈ t w) (hp : (i : ι) → i ∈ t → p i ∈ s)
+      → ∃ λ (i : ι). i ∈ t × f (p i) ≤ f (Finset.center_mass t w p)
+  exists_le_of_center_mass h hw₀ hw₁ hp =
+      ∥∥₁_map (ConvexOn.exists_ge_of_center_mass (dual h) hw₀ hw₁ hp)
+        λ (i, (hi, hle)). (i, (hi, OrderDual.to_dual-le-to_dual.0 hle))
 
-    pub closure-sdiff-intrinsic_frontier :
-        closure s ∖ intrinsic_frontier 𝕜 V s ≡ intrinsic_interior 𝕜 V s
-    closure-sdiff-intrinsic_frontier =
-        rw (← intrinsic_closure-eq-closure 𝕜 {V = V} s)
-          (intrinsic_closure-sdiff-intrinsic_frontier s)
+pub mod ConvexOn where
+  -- **Maximum principle** for convex functions. If a function `f` is convex on the convex hull of
+  -- `s`, then the eventual maximum of `f` on `convex_hull 𝕜 s` lies in `s`.
+  pub exists_ge_of_mem-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {x : E}
+      {t : Set E} (hf : ConvexOn 𝕜 s f) (hts : t ⊆ s) (hx : x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ t)
+      → ∃ λ (y : E). y ∈ t × f x ≤ f y
+  unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+  exists_ge_of_mem-convex_hull {𝕜} {E} {x} {t} hf hts hx =
+      obtain
+        {P = λ α.
+          let instance ic = α.coded in
+          ∃₃ λ (r : Finset α.carrier) (w' : α.carrier → 𝕜) (z : α.carrier → E).
+            ((i : α.carrier) → i ∈ r → 𝟘 ≤ w' i)
+            × (∑∈ r w' ≡ 𝟙 × (((i : α.carrier) → i ∈ r → z i ∈ t) × Finset.center_mass r w' z ≡ x))}
+        (dec ⦃d = ∃_encodes ⦃a = λ ι. let instance ic = ι.coded in ∃_encodes⦄⦄
+          (rw convex_hull-eq at hx))
+        λ (α : U).
+          let instance ic = α.coded in
+          λ h. obtain₃ h λ _ _ p (a, (b, (c, e))). rw (← e) (
+            obtain
+              (exists_ge_of_center_mass hf a (rw b (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
+                λ i hi. Set.Subset.unfold hts (p i) (c i hi))
+              λ i (j, k). ∣ (p i, (c i j, k)) ∣₁)
 
-pub mod Convex where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {V : Type κ} ⦃cV : Coded V⦄ where
-    pub intrinsic_closure :
-        ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃gV : AddCommGroup V⦄ ⦃mod𝕜V : Module 𝕜 V⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-        ⦃ccsm𝕜V : ContinuousConstSMul 𝕜 V⦄ {s : Set V} (hs : Convex 𝕜 s)
-        → Convex 𝕜 (Up.Intrinsic.intrinsic_closure 𝕜 V s)
-    intrinsic_closure {s} hs =
-        rw (intrinsic_closure-eq-closure-inter-affine_span s)
-          (Convex.inter (Convex.closure hs) (AffineSubspace.convex (affine_span 𝕜 s)))
+pub mod ConcaveOn where
+  -- **Minimum principle** for concave functions. If a function `f` is concave on the convex hull of
+  -- `s`, then the eventual minimum of `f` on `convex_hull 𝕜 s` lies in `s`.
+  pub exists_le_of_mem-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {x : E}
+      {t : Set E} (hf : ConcaveOn 𝕜 s f) (hts : t ⊆ s) (hx : x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ t)
+      → ∃ λ (y : E). y ∈ t × f y ≤ f x
+  exists_le_of_mem-convex_hull hf hts hx =
+      ∥∥₁_map (ConvexOn.exists_ge_of_mem-convex_hull (dual hf) hts hx)
+        λ (y, (hy, hle)). (y, (hy, OrderDual.to_dual-le-to_dual.0 hle))
 
-  -- If `x ∈ intrinsic_interior 𝕜 E C` and `y ∈ intrinsic_closure 𝕜 E C`, then the open segment from
-  -- `x` to `y` stays in `intrinsic_interior 𝕜 E C`. This is the intrinsic version of
-  -- `Convex.open_segment-interior-closure-subset-interior`.
-  pub open_segment-intrinsic_interior-intrinsic_closure-subset-intrinsic_interior {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄ {C : Set E}
-      (hC : Convex 𝕜 C) {x y : E} (hx : x ∈ intrinsic_interior 𝕜 E C)
-      (hy : y ∈ Up.Intrinsic.intrinsic_closure 𝕜 E C)
-      → open_segment 𝕜 x y ⊆ intrinsic_interior 𝕜 E C
-  open_segment-intrinsic_interior-intrinsic_closure-subset-intrinsic_interior {𝕜} {E} {C} hC hx hy =
-      obtain (mem-intrinsic_interior.0 hx) λ xA h1. obtain (mem-intrinsic_closure.0 hy) λ yA h2.
-        let S = affine_span 𝕜 {V = E} C in
-        let D = ↥ AffineSubspace.direction S in
-        let I = intrinsic_interior 𝕜 E C in
-        let instance ne = Nonempty.intro xA in
-        let instance T = AffineSubspace.to_add_torsor S in
-        let h = Homeomorph.vadd_const {V = D} ⦃atVP = T⦄ xA in
-        let A = AffineMap.comp ⦃atV2P2 = T⦄ (AffineSubspace.subtype S) (
-          AffineEquiv.to_affine_map ⦃atV₂P₂ = T⦄
-            (AffineEquiv.vadd_const 𝕜 {V₁ = D} ⦃atV₁P₁ = T⦄ xA)) in
-        let v : D = ◌-ᵥ⟨◌⟩◌ yA D ⦃vsGP = T.to_vsub⦄ xA in
-        let hA : (w : D) → ⟦ A ⟧ᵃ w ≡ (⟦ h ⟧ w).0 = λ w.
-          unfold AffineEquiv.to_affine_map AffineEquiv.vadd_const AffineMap.comp
-            AffineSubspace.subtype DFunLike.coe Homeomorph.vadd_const in
-          refl in
-        let pre : ⟦ A ⟧ᵃ ⁻¹' C ≡ ⟦ h ⟧ ⁻¹' ((λ (a : ↥ S). a.0) ⁻¹' C) =
-          unfold Set ◌∈ᵖ◌ in rw (fun_ext hA) refl in
-        let e0 : ⟦ h ⟧ 𝟘 ≡ xA =
-          Homeomorph.vadd_const_apply ⦃atVP = T⦄ xA 𝟘 ∙ zero-vadd D ⦃actMα = T.to_add_action⦄ xA in
-        let ev : ⟦ h ⟧ v ≡ yA =
-          Homeomorph.vadd_const_apply ⦃atVP = T⦄ xA v ∙ vsub-vadd ⦃T = T⦄ yA xA in
-        let img : ⟦ A ⟧ᵃ '' interior (⟦ A ⟧ᵃ ⁻¹' C) ≡ I =
-          unfold intrinsic_interior in
-          rw (fun_ext hA) (
-            image-interior-preimage-comp ⟦ h ⟧ (Homeomorph.is_homeomorph h) (λ (a : ↥ S). a.0) C) in
-        rw (← h1.1, ← h2.1)
-          (subst (λ q. open_segment 𝕜 xA.0 q ⊆ I) (hA v ∙ ap (λ a. a.0) ev)
-            (subst (λ p. open_segment 𝕜 p (⟦ A ⟧ᵃ v) ⊆ I) (hA 𝟘 ∙ ap (λ a. a.0) e0)
-              (subst (λ s. open_segment 𝕜 (⟦ A ⟧ᵃ 𝟘) (⟦ A ⟧ᵃ v) ⊆ s) img
-                (open_segment-image-interior-closure-preimage-subset {A = A} hC
-                  (rw (pre, ← Homeomorph.preimage-interior h)
-                    (Set.mem-preimage.1 (rw (← e0) at h1.0)))
-                  (rw (pre, ← Homeomorph.preimage-closure h)
-                    (Set.mem-preimage.1 (rw (← ev) at h2.0)))))))
+pub mod ConvexOn where
+  -- **Maximum principle** for convex functions on a segment. If a function `f` is convex on the
+  -- segment [x, y], then the eventual maximum of `f` on [x, y] is at `x` or `y`.
+  pub le-max_of_mem-segment {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {x y z : E}
+      (hf : ConvexOn 𝕜 s f) (hx : x ∈ s) (hy : y ∈ s) (hz : z ∈ x ─⟨ 𝕜 ⟩ y)
+      → f z ≤ f x ⊔ f y
+  le-max_of_mem-segment {x} {y} hf hx hy hz =
+      obtain
+        (exists_ge_of_mem-convex_hull hf (Set.pair-subset hx hy)
+          (rw (← convex_hull-pair x y) at hz))
+        λ w' hw.
+          or_elim (Set.mem-insert_iff.0 hw.0) (λ e. le-max_iff.1 (or_inl (rw e at hw.1)))
+            λ e. le-max_iff.1 (or_inr (rw (Set.mem-singleton_iff.0 e) at hw.1))
 
-pub mod Set where
-  Intrinsic-aux {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ (φ : α ≃ₜ β) (s : Set β)
-      → Nonempty (interior s) ↔ Nonempty (interior (⟦ φ ⟧ ⁻¹' s))
-  Intrinsic-aux φ s =
-      rw (← fun_ext⁻ (Homeomorph.image_symm φ) s, ← Homeomorph.image-interior (Homeomorph.symm φ) s)
-        (Iff.symm image-Nonempty)
+pub mod ConcaveOn where
+  -- **Minimum principle** for concave functions on a segment. If a function `f` is concave on the
+  -- segment [x, y], then the eventual minimum of `f` on [x, y] is at `x` or `y`.
+  pub min-le_of_mem-segment {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {s : Set E} {f : E → β} {x y z : E}
+      (hf : ConcaveOn 𝕜 s f) (hx : x ∈ s) (hy : y ∈ s) (hz : z ∈ x ─⟨ 𝕜 ⟩ y)
+      → f x ⊓ f y ≤ f z
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌
+  min-le_of_mem-segment ⦃o𝕜⦄ ⦃oβ⦄ hf hx hy hz = dec (
+      ConvexOn.le-max_of_mem-segment ⦃o𝕜 = o𝕜⦄ ⦃oβ = OrderDual.linear_order _ ⦃oα = oβ⦄⦄
+        ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ.to_partial_order⦄⦄
+        (dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ hf) hx hy hz)
 
-  pub mod Nonempty where
-    -- The intrinsic interior of a nonempty convex set is nonempty.
-    pub intrinsic_interior {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
-        ⦃fdV : FiniteDimensional ℝ V⦄ {s : Set V} (hscv : Convex ℝ s) (hsne : Nonempty s)
-        → Nonempty (Up.Intrinsic.intrinsic_interior ℝ V s)
-    unfolding AffineEquiv.to_affine_map AffineIsometryEquiv.to_homeomorph
-        AffineIsometryEquiv.to_isometry_equiv AffineMap.comp AffineSubspace.subtype DFunLike.coe
-        IsometryEquiv.to_homeomorph Set Nonemptyᵖ Up.Intrinsic.intrinsic_interior ◌∈ᵖ◌ ◌≤ᵖ◌
-    intrinsic_interior {V} {s} hscv hsne =
-        let n = Subtype.nonempty ℝ {V = V} {s = s} ⦃nes = Nonempty.coe-sort {s = s} hsne⦄ in
-        let t = AffineSubspace.to_normed_add_torsor {R = ℝ} (affine_span ℝ {V = V} s) ⦃nePs = n⦄ in
-        obtain (out_ex hsne) λ p hp.
-          let e = AffineIsometryEquiv.symm ⦃natVP = _⦄ ⦃n𝕜V₂ = Submodule.normed_space {𝕜 = ℝ} _⦄ (
-            AffineIsometryEquiv.const_vsub ℝ ⦃natVP = t⦄
-              (p, Subset.unfold (subset-affine_span ℝ {V = V} s) p hp)) in
-          image-Nonempty.1 (
-            (Set.Intrinsic-aux (AffineIsometryEquiv.to_homeomorph ⦃natV₂P₂ = t⦄ e) _).1 (
-              (Convex.interior-Nonempty_iff_affine_span-eq-top (
-                  Convex.affine-preimage
-                    (AffineMap.comp ⦃atV2P2 = _⦄
-                      (AffineSubspace.subtype (affine_span ℝ s) ⦃nePs = n⦄)
-                      (AffineEquiv.to_affine_map ⦃atV₂P₂ = _⦄ e.to_affine_equiv))
-                    hscv)).1
-                (rw (← AffineSubspace.comap-span ⦃atV₂P₂ = _⦄ e.to_affine_equiv ((λ a. a.0) ⁻¹' s),
-                  affine_span-coe-preimage-eq-top,
-                  AffineSubspace.comap-top ⦃atV₂P₂ = t.to_add_torsor⦄
-                    {f = AffineEquiv.to_affine_map ⦃atV₂P₂ = _⦄ e.to_affine_equiv}))))
+pub mod ConvexOn where
+  -- **Maximum principle** for convex functions on an interval. If a function `f` is convex on the
+  -- interval [x, y], then the eventual maximum of `f` on [x, y] is at `x` or `y`.
+  pub le-max_of_mem-Icc {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄
+      {s : Set 𝕜} {f : 𝕜 → β} {x y z : 𝕜} (hf : ConvexOn 𝕜 s f) (hx : x ∈ s) (hy : y ∈ s)
+      (hz : z ∈ Set.Icc x y)
+      → f z ≤ f x ⊔ f y
+  unfolding Set.Icc Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  le-max_of_mem-Icc hf hx hy hz =
+      le-max_of_mem-segment hf hx hy
+        (rw (segment-eq-Icc (le_trans (out_and hz).0 (out_and hz).1)) hz)
 
-pub intrinsic_interior-Nonempty {ℓ} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
-    ⦃fdV : FiniteDimensional ℝ V⦄ {s : Set V} (hs : Convex ℝ s)
-    → Set.Nonempty (intrinsic_interior ℝ V s) ↔ Set.Nonempty s
-intrinsic_interior-Nonempty hs =
-    (λ h.
-        Set.Nonempty.iff_ne-empty.1
-          λ e. Set.Nonempty.iff_ne-empty.0 h (rw e intrinsic_interior-empty),
-      Set.Nonempty.intrinsic_interior hs)
+pub mod ConcaveOn where
+  -- **Minimum principle** for concave functions on an interval. If a function `f` is concave on the
+  -- interval [x, y], then the eventual minimum of `f` on [x, y] is at `x` or `y`.
+  pub min-le_of_mem-Icc {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄
+      {s : Set 𝕜} {f : 𝕜 → β} {x y z : 𝕜} (hf : ConcaveOn 𝕜 s f) (hx : x ∈ s) (hy : y ∈ s)
+      (hz : z ∈ Set.Icc x y)
+      → f x ⊓ f y ≤ f z
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌
+  min-le_of_mem-Icc ⦃o𝕜⦄ ⦃oβ⦄ hf hx hy hz = dec (
+      ConvexOn.le-max_of_mem-Icc ⦃o𝕜 = o𝕜⦄ ⦃oβ = OrderDual.linear_order _ ⦃oα = oβ⦄⦄
+        ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ.to_partial_order⦄⦄
+        (dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ hf) hx hy hz)
 
--- ── rulesets
-pub ruleset simps = (intrinsic_closure-sdiff-intrinsic_frontier, mem-intrinsic_closure,
-    intrinsic_closure-eq-closure, closure-sdiff-intrinsic_frontier, mem-intrinsic_frontier,
-    intrinsic_closure-empty, ContinuousAffineEquiv.intrinsic_closure-image,
-    intrinsic_frontier-empty, ContinuousAffineEquiv.intrinsic_frontier-image,
-    intrinsic_interior-empty, affine_span-intrinsic_closure, intrinsic_closure_idem,
-    intrinsic_closure-singleton, intrinsic_closure-sdiff-intrinsic_interior,
-    AffineIsometry.intrinsic_closure-image, intrinsic_interior-singleton,
-    AffineIsometry.intrinsic_frontier-image, intrinsic_frontier-singleton,
-    intrinsic_closure-Nonempty, mem-intrinsic_interior,
-    ContinuousAffineEquiv.intrinsic_interior-image, AffineEquiv.intrinsic_interior-image,
-    AffineIsometry.intrinsic_interior-image, AffineEquiv.intrinsic_frontier-image,
-    closure-sdiff-intrinsic_interior, intrinsic_interior-union-intrinsic_frontier,
-    AffineEquiv.intrinsic_closure-image, intrinsic_frontier-union-intrinsic_interior)
+pub mod ConvexOn where
+  pub BddAbove-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {f : E → β} {s t : Set E}
+      (hst : s ⊆ t) (hf : ConvexOn 𝕜 t f)
+      → BddAbove (f '' s)
+      → BddAbove (f '' ⟦ convex_hull 𝕜 {E = E} ⟧ s)
+  unfolding BddAboveᵖ Set Set.Nonemptyᵖ Set.image upper_bounds ◌∈ᵖ◌
+  BddAbove-convex_hull {𝕜} {E} {f} {s} hst hf h = obtain (out_ex h) λ b hb. in_ex b (
+      in_all₂ λ a a'.
+        obtain {P = λ x. x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ s × f x ≡ a} (dec a') λ (x : E) (hx, right).
+          rw (← right) (
+            obtain (exists_ge_of_mem-convex_hull hf hst hx)
+              λ y (hy, hxy). le_trans hxy (hb ⬝ f y ⬝ Set.mem-image_of_mem f hy)))
+
+pub mod ConcaveOn where
+  pub BddBelow-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+      ⦃gβ : AddCommGroup β⦄ ⦃oβ : LinearOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      ⦃mod𝕜β : Module 𝕜 β⦄ ⦃som𝕜β : IsStrictOrderedModule 𝕜 β⦄ {f : E → β} {s t : Set E}
+      (hst : s ⊆ t) (hf : ConcaveOn 𝕜 t f)
+      → BddBelow (f '' s)
+      → BddBelow (f '' ⟦ convex_hull 𝕜 {E = E} ⟧ s)
+  unfolding BddAboveᵖ BddBelowᵖ DFunLike.coe Equiv.refl OrderDual.to_dual lower_bounds upper_bounds
+      ◌≤ᵖ◌
+  BddBelow-convex_hull ⦃o𝕜⦄ ⦃oβ⦄ hst hf h =
+      ConvexOn.BddAbove-convex_hull ⦃o𝕜 = o𝕜⦄ ⦃oβ = OrderDual.linear_order _ ⦃oα = oβ⦄⦄
+        ⦃oamβ = OrderDual.is_ordered_add_monoid ⦃oα = _⦄⦄
+        ⦃som𝕜β = OrderDual.is_strict_ordered_module ⦃oα = _⦄ ⦃oβ = oβ.to_partial_order⦄⦄ hst
+        (dual ⦃o𝕜 = _⦄ ⦃oβ = _⦄ hf) h

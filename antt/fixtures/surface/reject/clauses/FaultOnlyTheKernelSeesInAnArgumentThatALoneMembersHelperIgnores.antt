@@ -1,26 +1,20 @@
--- expect: reject [LevelTooLarge] bad
--- message: antt infers a universe level of at least 16777217 here, and the kernel takes none above 16777216
+-- expect: reject [TypeMismatch] turned
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `mutual` block's terms have its `where` functions written out, also if the block has one function. `h` ignores its argument,
--- which is checked all the same (docs/elaborator/s4 §4.16).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The twin of `accept/clauses/FlatElimNamesAPathConstructorsDimensionsInOrder`, which says why the kernel's typing cannot tell which dimension a name
+-- of the case `sq i j` names. `turned` says that `g` exchanges the square's two dimensions: it would hold by `refl` only if `i` named the second.
+data T : Type 0 where
+  a : T
+  sq : (i j : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ a | j = 0 ↦ a | j = 1 ↦ a ]
 
-abbrev forget {ℓ} : {A : Type ℓ} → A → ℕ
-forget x = zero
+abbrev S : Type 0
+S = (i j : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ a | j = 0 ↦ a | j = 1 ↦ a ]
 
-mutual
-  good : ℕ → ℕ
-  good n = h (forget (Type 16777214))
-    where
-      h : ℕ → ℕ
-      h _ = zero
+abbrev g : T → T
+g x = elim x [ a ↦ a | sq i j ↦ sq i j ]
 
-mutual
-  bad : ℕ → ℕ
-  bad n = h (forget (Type 16777215))
-    where
-      h : ℕ → ℕ
-      h _ = zero
+abbrev through : S
+through = λ i j. g (sq i j)
+
+abbrev turned : Id S through (λ i j. sq j i)
+turned = refl

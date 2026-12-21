@@ -1,49 +1,30 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `QuasiMeasurePreserving`.
+-- What the library has under `QuasispectrumRestricts`.
 
-pub from mathlib.Dynamics.BirkhoffSum.QuasiMeasurePreserving.QuasiMeasurePreserving use
-    birkhoff_average-ae-eq_of_ae-eq, birkhoff_sum-ae-eq_of_ae-eq
-pub from mathlib.Instances.Mere.Measure.QuasiMeasurePreserving use mere
-pub from mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving use
-    add, add-swap, add_left, add_right, div, div_left, div_left_of_right_invariant,
-    div_of_right_invariant, inv, inv-mul, inv-mul-swap, inv_of_right_invariant, mul, mul-swap,
-    mul_left, mul_right, neg, neg-add, neg-add-swap, neg_of_right_invariant, sub, sub_left,
-    sub_left_of_right_invariant, sub_of_right_invariant
-pub from mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving use
-    fst, prod_map, prod_of_left, prod_of_right, snd
-pub from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving use QuasiMeasurePreserving
-pub from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving use
-    Tendsto-ae, absolutely_continuous, ae, ae-eq-comp, ae-map-le, aemeasurable, comp, congr,
-    encodes, exists_preimage-eq_of_preimage-ae, id, image-zpow-ae-eq, iterate,
-    liminf-preimage-iterate-ae-eq, limsup-preimage-iterate-ae-eq, measurable, mk, mono, mono_left,
-    mono_right, preimage-ae-eq, preimage-iterate-ae-eq, preimage_mono_ae, preimage_null, restrict,
-    smul-ae-eq_of_ae-eq, smul-measure, vadd-ae-eq_of_ae-eq
+pub from mathlib.Algebra.Algebra.Spectrum.Quasispectrum use QuasispectrumRestricts
+pub from mathlib.Algebra.Algebra.Spectrum.Quasispectrum.QuasispectrumRestricts use
+    algebra_map-image, apply_mem, comp, encodes, iff, iff_SpectrumRestricts,
+    iff_SpectrumRestricts-inr, iff_SpectrumRestricts-inr', image, left_inv, map-zero, mere, mk,
+    mul_comm, mul_comm_iff, of_quasispectrum-eq, of_subset-range-algebra_map, right_inv_on,
+    subset-preimage
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Instances.QuasispectrumRestricts use
+    is_self_adjoint
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Isometric.QuasispectrumRestricts use
+    isometric_cfc
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Restrict.QuasispectrumRestricts use
+    Continuous-non_unital_star_alg_hom, IsClosedEmbedding-non_unital_star_alg_hom, cfc,
+    cfcₙ-eq-restrict, cfcₙhom-eq-restrict, non_unital_closed_embedding_cfc,
+    non_unital_star_alg_hom-Injective, non_unital_star_alg_hom-id, non_unital_star_alg_hom_apply
+unfoldable pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Restrict.QuasispectrumRestricts use
+    homeomorph, non_unital_star_alg_hom
+pub from mathlib.Analysis.Complex.Spectrum.QuasispectrumRestricts use Real-iff
+pub from mathlib.Analysis.Normed.Algebra.Spectrum.QuasispectrumRestricts use
+    compact_space, spectral_radius-eq
+pub from mathlib.Analysis.Real.Spectrum.QuasispectrumRestricts use
+    NnReal-iff, NnReal-of_nonneg, le-NnReal_iff, lt-NnReal_iff
 
 -- ── rulesets
-pub ruleset fun_prop = (mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add-swap,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add_left,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add_right,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv-mul,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv-mul-swap,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv_of_right_invariant,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul-swap,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul_left,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul_right,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg-add,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg-add-swap,
-    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg_of_right_invariant,
-    mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving.fst,
-    mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving.prod_map,
-    mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving.snd,
-    mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.comp,
-    mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.id)
-
-pub ruleset gcongr =
-    (mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.ae-eq-comp,
-      mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.mono)
+pub ruleset simps =
+    (mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Restrict.QuasispectrumRestricts.non_unital_star_alg_hom_apply)

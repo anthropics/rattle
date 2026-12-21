@@ -1,24 +1,17 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s4 R4.10.13, R4.13.7: a call that has left a last try to the next reading of a recursion makes it there.
+-- docs/elaborator/s4 §4.5 "A check waits for its type": the constructor stands at a type that is a blank, and its refusal is
+-- about its argument. It names no blank, so `first_of` can go past the call that holds it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  true false : Bool
+data W : Type 0 where
+  w : (n : ℕ) → Path ℕ n zero → W
 
-abbrev cond : Bool → Bool → Bool → Bool
-cond true a b = a
-cond false a b = b
+lem : {X : Type 0} (x : X) (n : ℕ) → Path ℕ (suc n) (suc n)
+lem x n = λ i. suc n
 
-data U : ℕ → Type 0 where
-  up : (m : ℕ) → U m
-
-alone : (f : ℕ → ℕ) (e : (n : ℕ) → Path ℕ (f n) n) (c : Bool) (m n : ℕ) → U m → ℕ
-alone f e c m zero u = zero
-alone f e c m (suc n) u =
-  let r : ℕ = alone f e c _ n (up (suc m)) in
-  let h : Path Bool (cond true c false) c = simp e in
-  r
+r : (n : ℕ) (h : Path ℕ (suc n) (suc n)) → Path ℕ (suc n) (suc n)
+r n h = first_of (assumption, rw (lem (w n assumption) n))

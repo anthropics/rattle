@@ -1,29 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: not supported yet: an impl for `str` or a slice, of a trait with a clause or a ghost member; write it for `&str` or the slice's reference
+  --> unheld_contracts.rt:13:1
+   |
+13 | impl Halved for [u16] {
+   | ^
 
-// Such an impl is no witness, so no proof would compare it with its trait.
+error: not supported yet: an impl for `str` or a slice, of a trait with a clause or a ghost member; write it for `&str` or the slice's reference
+  --> unheld_contracts.rt:25:1
+   |
+25 | impl Rated for str {
+   | ^
 
-#![dialect(Rust)]
-
-trait Halved {
-    fn half(&self) -> usize
-        ensures { result ≤ 8 };
-}
-
-impl Halved for [u16] {
-    fn half(&self) -> usize {
-        self.len() / 2
-    }
-}
-
-trait Rated {
-    ghost stars: { ℕ };
-
-    fn shown(&self) -> bool;
-}
-
-impl Rated for str {
-    fn shown(&self) -> bool {
-        true
-    }
-}
+found 2 errors

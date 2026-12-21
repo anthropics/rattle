@@ -1,7 +1,10 @@
 -- expect: reject [TypeMismatch] q
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `g (⟨j⟩ y @ j)` is `t` of the `y` in `junk`, and `f` of the `x` of the statement.
+-- Under `m = 0` the ends of `y` are `t`. Off that face they are `g @ m`.
+
+data Unit : Type 0 where
+  tt : Unit
 
 data B : Type 0 where
   t : B
@@ -10,22 +13,23 @@ data B : Type 0 where
 data Pr : Type 0 where
   mk : B → B → Pr
 
-data U : Type 0 where
-  tt : U
-
-data E : Type 0 where
-
-g : Ext (i. B) [] → B
-g = λ l. l @ 0
+k : Ext (l. B) [] → B
+k = λ w. w @ 0
 
 F : Path B t t → B → Pr
-F = λ a w. mk (a @ 0) t
+F = λ p z. let v : B = p @ 0 in elim B {0} (λ _. Pr) (mk v z) (mk f z) v
 
-q : (P : Pr → Type 0) → (w : B) → (x : Path B f f) → P (F (⟨_⟩ t) w) → P (mk (g (⟨j⟩ x @ j)) t)
-q = λ P w. let junk : (z : B) → (y : Path B t t) → (p : Path (Path B (g (⟨j⟩ y @ j)) t) (⟨_⟩ t) (⟨_⟩ t)) → (i : 𝕀) → B = (λ z y p (i : 𝕀). let v : Pr = F (p @ i) w in let e : P v → P (mk t t) = (λ c. c) in let h : [i = 0] → P v → P v = (λ [i = 0]. λ c. c) in t) in λ x c. c
-
-T : Pr → Type 0
-T = λ p. elim Pr {1} (λ _. Type 0) (λ a b. elim B {1} (λ _. Type 0) U E a) p
-
-bad : E
-bad = q T t (⟨_⟩ f) tt
+q : (g : Ext (m. B) [m = 0 ↦ t]) → (m : 𝕀) → (y : Path B (g @ m) (g @ m)) → (z : B) → (P : Pr → Type 0) → P (F (⟨_⟩ t) z) → P (mk (k (⟨l⟩ y @ l)) z)
+q = λ g (m : 𝕀) y z P.
+  let e : [m = 0] → (h : Ext (i j. Path B (k (⟨l⟩ y @ l)) (k (⟨l⟩ y @ l))) [i = 0 ↦ ⟨_⟩ t]) → (i j : 𝕀) → Unit = λ [m = 0]. λ h (i j : 𝕀).
+    let a : Path B t t = h @ i j in
+    let a1 : (Q : Path B t t → Type 0) → Q a → Q (h @ i j) = λ Q q. q in
+    let o : Pr = F a z in
+    let s2 : P o → P (mk t z) = λ p. p in
+    let s4 : [i = 0] → Unit = λ [i = 0].
+      let s5 : P o → P (mk t z) = λ p. p in
+      let s6 : (Q : Path B t t → Type 0) → Q a → Q (⟨_⟩ t) = λ Q q. q in
+      let s7 : [j = 0] → Unit = λ [j = 0]. let s8 : P o → P (mk t z) = λ p. p in tt in
+      tt in
+    tt
+  in λ p. p

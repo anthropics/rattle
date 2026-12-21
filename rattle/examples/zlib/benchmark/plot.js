@@ -1,87 +1,169 @@
+#!/usr/bin/env bun
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-// Draws report.js's results.
+// Turns results/timings.csv into results/report.md and plots.
+import { ok } from "assert";
 import fs from "fs";
+import { CODECS, EXPERIMENTS, STREAMS } from "./codecs.js";
+import { plotCompression, plotDecompression } from "./plot.js";
 
-const COLORS = {
-  "rattle-assembly": "#7a0177",
-  "rattle-faster": "#d55e00",
-  "rattle-lean-zip": "#e69f00",
-  "lean-zip-pgo": "#0072b2",
-  "lean-zip": "#00a0c6",
-  // These aren't formally verified, so they are pale.
-  "libdeflate": "#b3e2d5",
-  "isa-l": "#b8b8b8",
-  "zlib-ng": "#cacaff",
-  "zlib-rs": "#ddcbb6",
-  "miniz_oxide": "#e8df9c",
-  "zlib": "#f0d7e5",
+const SETS = {
+  "held-out": "held-out files",
+  "held-out-32k": "pieces of 32 KiB from the held-out files",
+  "held-out-4k": "pieces of 4 KiB from the held-out files",
+  "silesia": "Silesia files (tuned on)",
+  "canterbury": "Canterbury files (tuned on)",
 };
-const [MIDDLE, END] = ['text-anchor="middle"', 'text-anchor="end"'];
+const CONTENTS = ["binary", "genomics", "json", "misc", "png", "text", "web"];
+// Files that come from one download.
+const SIBLINGS = [/altai|canopee/, /foundation|source-map/, /handlebars/, /nanopore|reads.sam/, /pages|urls/];
+const processor = fs.readFileSync("results/machine.txt", "utf8").match(/Model name: *(.*)/)[1];
 
-const text = (x, y, words, more = "") => `<text x="${x}" y="${y}" ${more}>${words}</text>\n`;
-const dot = (x, y, radius, color) => `<circle cx="${x}" cy="${y}" r="${radius}" fill="${color}"/>\n`;
-const stroke = (points, width, color) =>
-  `<polyline points="${points.join(" ")}" stroke-width="${width}" stroke="${color}" fill="none"/>\n`;
+const sum = list => list.reduce((a, b) => a + b, 0);
+const geometricMean = list => Math.exp(sum(list.map(Math.log)) / list.length);
+const rounded = number => number.toFixed(number < 10 ? 1 : 0);
 
-function write(path, title, subtitle, picture) {
-  const frame = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" font-family="sans-serif" font-size="13"';
-  const pale = text(750, 547, "Pale: implementation is") + text(750, 565, "not formally verified.");
-  const titles = text(70, 24, title, 'font-size="18"') + text(70, 44, subtitle) + pale;
-  fs.writeFileSync(path, `<svg ${frame}>\n<rect width="900" height="580" fill="white"/>\n${titles}${picture}</svg>\n`);
+function median(list) {
+  const sorted = list.toSorted((a, b) => a - b);
+  return (sorted[(list.length - 1) >> 1] + sorted[list.length >> 1]) / 2;
 }
 
-export function plotCompression(path, subtitle, encoders) {
-  const [ratios, speeds] = [encoders.map(it => it.ratio), encoders.map(it => it.speed)];
-  const [left, right] = [Math.floor(Math.min(...ratios)), Math.ceil(Math.max(...ratios))];
-  const [bottom, top] = [Math.min(...speeds) / 1.3, Math.max(...speeds) * 1.3];
-  const x = ratio => (70 + (660 * (ratio - left)) / (right - left)).toFixed(1);
-  const y = speed => (520 - (455 * Math.log(speed / bottom)) / Math.log(top / bottom)).toFixed(1);
+// timings[set and experiment][row of the table][build][input] has the nanoseconds of each repeat's calls.
+// A row is an encoder at a level, or a decoder, whose input is a file in one of the streams.
+const timings = {};
+for (const line of fs.readFileSync("results/timings.csv", "utf8").trimEnd().split("\n").slice(1)) {
+  const [repeat, , kind, format, action, codec, build, setting, file, size, coded, times] = line.split(",");
+  const [row, input] = action == "compress" ? [`${codec} ${setting}`, file] : [codec, `${setting} ${file}`];
+  const rows = (timings[`${file.split("/")[1]} ${kind} ${format}`] ??= {});
+  const inputs = ((rows[row] ??= {})[build] ??= {});
+  const it = (inputs[input] ??= { file, setting, size: Number(size), coded: Number(coded), times: [] });
+  (it.times[repeat - 1] ??= []).push(...times.split(" ").map(Number));
 
-  let picture = text(400, 565, "Compressed size, % of the original", MIDDLE);
-  picture += text(-290, 20, "MiB/s, logarithmic", MIDDLE + ' transform="rotate(-90)"');
-  picture += text(750, 500, "Large dots are level 6.") + text(750, 520, "Curves interpolate.");
-  for (let ratio = left; ratio <= right; ratio++) picture += text(x(ratio), 540, ratio, MIDDLE);
-  for (const speed of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000]) {
-    if (speed < bottom || speed > top) continue;
-    picture += stroke([70, y(speed), 730, y(speed)], 1, "#ddd") + text(62, y(speed), speed, END + ' dy="4"');
+  // ISA-L's output may differ by a few bytes between calls.
+  ok(it.coded == coded || codec == "isa-l", "a size changed between calls");
+  it.coded = Math.min(it.coded, coded);
+}
+
+function summarize(inputs) {
+  const list = Object.values(inputs);
+  for (const input of list) {
+    input.speeds = input.times.map(times => input.size / 2 ** 20 / (median(times) / 1e9));
+    input.speed = median(input.speeds);
   }
+  const repeats = list[0].speeds.map((_, repeat) => geometricMean(list.map(it => it.speeds[repeat])));
+  const speed = geometricMean(list.map(it => it.speed));
+  return {
+    inputs,
+    speed,
+    range: `${rounded(speed)} (${rounded(Math.min(...repeats))}–${rounded(Math.max(...repeats))})`,
+    total: sum(list.map(it => it.size)) / sum(list.map(it => it.size / it.speed)),
+    ratio: 100 * geometricMean(list.map(it => it.coded / it.size)),
+    totalRatio: (100 * sum(list.map(it => it.coded))) / sum(list.map(it => it.size)),
+  };
+}
 
-  picture += stroke([108, 104, 80, 76, 80, 88, 80, 76, 92, 76], 2, "black") + text(102, 86, "Up and to the left is best");
+function fastestBuild(builds) {
+  let fastest = { speed: 0 };
+  for (const build in builds) {
+    const summary = { build, ...summarize(builds[build]) };
+    if (summary.speed > fastest.speed) fastest = summary;
+  }
+  return fastest;
+}
 
-  // The verified codecs come first, and are drawn last.
-  let [before, legend] = [{}, 334];
-  for (const it of encoders.toReversed()) {
-    const color = COLORS[it.codec];
-    picture += dot(x(it.ratio), y(it.speed), it.level == 6 ? 5.5 : 3, color);
-    if (it.codec != before.codec) {
-      legend -= 22;
-      picture += dot(755, legend - 4, 4, color) + text(766, legend, it.codec);
-    } else {
-      // Size and time, not speed, change evenly between two levels, as if the data were split between them.
-      const curve = [];
-      for (let part = 0; part <= 1; part += 1 / 16) {
-        curve.push(x((1 - part) * before.ratio + part * it.ratio), y(1 / ((1 - part) / before.speed + part / it.speed)));
+const isOurs = result => result.codec.startsWith("rattle");
+
+// On how many inputs some other codec is faster, with an output that is at most 1% longer.
+function beaten(ours, results) {
+  if (!isOurs(ours)) return "";
+  let count = 0;
+  for (const [name, input] of Object.entries(ours.inputs)) {
+    const beats = other => other.inputs[name].speed > input.speed && other.inputs[name].coded <= 1.01 * input.coded;
+    if (results.some(other => !isOurs(other) && beats(other))) count++;
+  }
+  return `${count} of ${Object.keys(ours.inputs).length}`;
+}
+
+// How many times as fast ours is, within two standard errors over downloads.
+function lead(ours, other) {
+  const sources = {};
+  for (const [name, input] of Object.entries(ours.inputs)) {
+    const source = SIBLINGS.find(it => it.test(input.file)) ?? input.file.split("@")[0];
+    (sources[source] ??= []).push(input.speed / other.inputs[name].speed);
+  }
+  const logs = Object.values(sources).map(leads => Math.log(geometricMean(leads)));
+  const mean = sum(logs) / logs.length;
+  const error = Math.sqrt(sum(logs.map(it => (it - mean) ** 2)) / (logs.length - 1) / logs.length);
+  const [middle, low, high] = [mean, mean - 2 * error, mean + 2 * error].map(it => Math.exp(it).toFixed(2));
+  return `${middle} (${low}–${high})`;
+}
+
+// The size and speed on the files whose names start with a kind of content.
+function onContent(result, content) {
+  const inputs = Object.values(result.inputs).filter(it => it.file.includes(`/${content}-`));
+  if (!inputs.length) return "";
+  const { ratio, speed } = summarize(inputs);
+  return `${ratio.toFixed(1)}%, ${rounded(speed)}`;
+}
+
+let report = `# Results on ${processor}
+
+Speeds are in MiB/s of uncompressed data. Each is the geometric mean over inputs of the median over repeats, and the
+range is that of single repeats. "Total" adds up all bytes and all time instead. Where a codec has more builds, a row
+has the fastest. "Beaten" counts the inputs on which another codec is faster, with an output at most 1% longer. A lead
+is our speed over another's at the same level, whatever the sizes, within two standard errors. It counts
+the files of one download as one.
+`;
+const line = cells => (report += `| ${cells.join(" | ")} |\n`);
+const heading = cells => (report += `\n| ${cells.join(" | ")} |\n${"|---".repeat(cells.length)}|\n`);
+
+for (const set in SETS) {
+  for (const [kind, format] of EXPERIMENTS) {
+    const rows = timings[`${set} ${kind} ${format}`];
+    if (!rows) continue;
+
+    const [encoders, decoders] = [[], []];
+    for (const [codec, { first, last }] of Object.entries(CODECS)) {
+      if (!rows[codec]) continue;
+      decoders.push({ codec, ...fastestBuild(rows[codec]) });
+      for (let level = first; level <= last; level++) {
+        encoders.push({ codec, level, ...fastestBuild(rows[`${codec} ${level}`]) });
       }
-      picture += stroke(curve, 1.5, color);
     }
-    before = it;
-  }
-  write(path, "Compression", subtitle, picture);
-}
 
-export function plotDecompression(path, subtitle, decoders) {
-  const fastestFirst = decoders.toSorted((a, b) => b.speed - a.speed);
-  let picture = text(450, 565, "MiB/s of output, with the slowest and fastest repeat (right is better)", MIDDLE);
-  let y = 40;
-  for (const it of fastestFirst) {
-    const x = 150 + (600 * it.speed) / fastestFirst[0].speed;
-    y += 42;
-    const isVerified = /^(rattle|lean-zip)/.test(it.codec);
-    const [bar, label] = isVerified ? [COLORS[it.codec], 'fill="black"'] : ["#ddd", 'fill="#888"'];
-    picture += stroke([150, y, x, y], 28, bar);
-    picture += text(140, y + 5, it.codec, `${END} ${label}`) + text(x + 8, y + 5, it.range, label);
+    const title = `${Object.keys(encoders[0].inputs).length} ${SETS[set]}, ${format} format, ${kind} process`;
+    report += `\n## ${title}\n`;
+    plotCompression(`results/compress-${kind}-${format}-${set}.svg`, `${title}, ${processor}`, encoders);
+    plotDecompression(`results/decompress-${kind}-${format}-${set}.svg`, `${title}, ${processor}`, decoders);
+
+    heading(["Encoder", "Level", "Size, %", "Total", "Speed", "Total", "Beaten"]);
+    for (const it of encoders) {
+      const sizes = [it.ratio.toFixed(2), it.totalRatio.toFixed(2)];
+      line([it.codec + it.build, it.level, ...sizes, it.range, rounded(it.total), beaten(it, encoders)]);
+    }
+
+    heading(["Decoder", "Speed", "Total", "Beaten", ...STREAMS]);
+    for (const it of decoders) {
+      const streams = Object.groupBy(Object.values(it.inputs), input => input.setting);
+      const speeds = STREAMS.map(stream => rounded(geometricMean(streams[stream].map(input => input.speed))));
+      line([it.codec + it.build, it.range, rounded(it.total), beaten(it, decoders), ...speeds]);
+    }
+
+    const usual = {
+      "level 1": encoders.filter(it => it.level == 1),
+      "level 6": encoders.filter(it => it.level == 6),
+      "decoding": decoders,
+    };
+    for (const [name, results] of Object.entries(usual)) {
+      const others = results.filter(it => !isOurs(it));
+      heading(["Lead, " + name, ...others.map(it => it.codec)]);
+      for (const ours of results.filter(isOurs)) line([ours.codec, ...others.map(other => lead(ours, other))]);
+
+      if (set != "held-out") continue;
+      heading(["By content, " + name, ...CONTENTS]);
+      for (const it of results) line([it.codec, ...CONTENTS.map(content => onContent(it, content))]);
+    }
   }
-  write(path, "Decompression", subtitle, picture);
 }
+fs.writeFileSync("results/report.md", report);

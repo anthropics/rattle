@@ -1,40 +1,87 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- It opens one path to read and one to write, and otherwise only reads, writes and closes. This doesn't say
--- which descriptors, so it allows a write to standard output.
+//! Copies the file that its first argument names to the one that its second names. It claims only that it opens
+//! no others, even if it is killed.
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.std.specs.System.Files use Kept
-pub from Rattle.std.specs.System.Fs.Clauses use IsPath
-from Rattle.std.specs.System.Fs.Clauses use IsClose, IsCreate, IsOpen, IsRead, IsWrite
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Sessions use Log, no_calls, then_call
-from RattleGenerated.Prelude use None, Option, Some
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ◌≡◌
+use std::env::{self, Args};
+use std::fs::File;
+use std::fs::logged::Logged;
+use std::io;
 
-abbrev pub Paths : Type 0
-Paths = List ℕ × List ℕ
+fn is_path(text: &[u8]) -> bool
+    ensures { result ≡ true → specs.IsPath text.now }
+{
+    let mut rest = text;
+    while let [first, others @ ..] = rest {
+        if *first == 0 {
+            return false;
+        }
+        rest = others;
+    }
+    text.len() < 4096
+}
 
-abbrev pub paths_in : (arguments : List (List ℕ)) → Paths
-paths_in (_ ∷ source ∷ target ∷ _) = (source, target)
-paths_in _ = ([], [])
+fn next_path(arguments: &mut Args) -> Option<String>
+    ensures { specs.TakesPath arguments.old result arguments.new }
+{
+    let bytes = arguments.next_bytes()?;
+    if !is_path(bytes) {
+        return None;
+    }
+    let Ok(path) = String::from_utf8(bytes.to_vec()) else {
+        return None;
+    };
+    Some(path)
+}
 
-pub data IsExpected (paths : Paths) (call : Exchange) : Type 0 where
-  opens : IsOpen (paths.0 ++ [ 0 ]) call → IsExpected paths call
-  creates : IsCreate (paths.1 ++ [ 0 ]) call → IsExpected paths call
-  reads : (descriptor size : ℕ) → IsRead descriptor size call → IsExpected paths call
-  writes : (descriptor : ℕ) (bytes : List ℕ) → IsWrite descriptor bytes call → IsExpected paths call
-  closes : (descriptor : ℕ) → IsClose descriptor call → IsExpected paths call
+/// A `File`'s ghost can depend on this function's ghosts, but not on its arguments.
+fn copy(source: String, target: String) -> io::Result<()>
+    ghost paths: { specs.Paths }
+    requires { specs.ArePaths paths source target }
+    always io { specs.Kept (specs.OpensOnly paths) io.log }
+{
+    let mut from = File::open(source)?;
+    let mut to = File::create(target)?;
+    let mut buffer = [0; 4096];
+    loop {
+        let count = from.read(&mut buffer)?;
+        if count == 0 {
+            to.close()?;
+            return Ok(());
+        }
 
-abbrev pub OpensOnly : Paths → Log → Type 0
-OpensOnly _ no_calls = Unit {0}
-OpensOnly paths (then_call earlier _ call) = OpensOnly paths earlier × IsExpected paths call
+        let mut bytes = buffer.split_at(count).0;
+        while bytes.len() > 0 {
+            let written = to.write(bytes)?;
+            bytes = bytes.split_at(written).1;
+        }
+    }
+}
 
-abbrev pub ArePaths : Paths → (source target : List ℕ) → Type 0
-ArePaths paths source target = (source ≡ paths.0) × (target ≡ paths.1) × IsPath source × IsPath target
+/// Its proof picks `paths`.
+fn copy_between(source: String, target: String) -> io::Result<()>
+    requires { specs.IsPath source × specs.IsPath target }
+    always io { specs.Kept (specs.OpensOnly (source, target)) io.log }
+{
+    copy(source, target)
+}
 
-abbrev pub TakesPath : (old : List (List ℕ)) → Option (List ℕ) → (new : List (List ℕ)) → Type 0
-TakesPath old (Some path) new = (old ≡ path ∷ new) × IsPath path
-TakesPath _ None _ = Unit {0}
+fn main() -> u8
+    always io { specs.Kept (specs.OpensOnly (specs.paths_in this-call.inputs.arguments)) io.log }
+{
+    let mut arguments = env::args();
+    let Some(_program) = arguments.next_bytes() else {
+        return 2;
+    };
+    let Some(source) = next_path(&mut arguments) else {
+        return 2;
+    };
+    let Some(target) = next_path(&mut arguments) else {
+        return 2;
+    };
+    match copy_between(source, target) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

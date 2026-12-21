@@ -1,149 +1,203 @@
 -- expect: accept
--- Modified by Anthropic, 2026-12-15
--- See NOTICE.md for its origin and license.
--- The library lemma that docs/kernel/hits.md ("Set quotients and set truncation, inside the
--- schema") promises: eliminating the hub-and-spokes set truncation
--- ‖A‖₀ — or the set quotient A/R — into a family of SETS discharges the `hub` and `spoke`
--- methods once and for all, so day-to-day eliminations are stated with the point (and `eq`)
--- methods only, as the cubical library's SetTruncation.elim / SetQuotients.elim are. It is not
--- kernel business and not in Cavallo–Harper; it is the HoTT Book's hub-and-spokes argument (§6.7;
--- §7.3's induction principle for the hub-and-spokes truncation into a family of n-types, at n = 0)
--- done cubically, and this file pins that it is DERIVABLE from the kernel's primitives as they
--- stand at this stage, with no postulate: every definition has a body, and the only hypotheses
--- are the lemma's own (a family of sets, the point methods).
---
--- The construction. The hub method transports the hypothesis at `base` back along the spoke,
---   mhub f fᴰ := coe 1 0 (i. P (spoke base f i)) (fᴰ base)
--- (its target P (spoke base f 0) IS P (hub f), by the constructor's face). The spoke method is a
--- dependent path over spoke s f from that to fᴰ s, by S¹-induction on s: at base it is coe's own
--- filler ⟨i⟩ coe 1 i (…) (fᴰ base); over loop it is a dependent path in the family
---   s. PathP (i. P (spoke s f i)) (mhub f fᴰ) (fᴰ s),
--- which exists because every fiber of that family is a PROPOSITION — a dependent path with
--- fixed endpoints over a line of sets is unique (pathp-is-prop) — and over a line of
--- propositions any two endpoints are joined (pathp-over-props, the usual
--- ⟨i⟩ h i (coe 0 i b₀) (coe 1 i b₁) @ i, whose ends compute because coe r r is the identity).
--- pathp-is-prop is proved by transposition: given u v : PathP (i. B i) b₀ b₁, the family
--- i. Path (B i) (u i) (v i) is a line of propositions (each B i is a set) with refl over both
--- ends, so pathp-over-props gives a square in B whose transpose ⟨k i⟩ is the path from u to v —
--- its k-faces are ⟨i⟩ u i and ⟨i⟩ v i, i.e. u and v by η for path abstraction, its i-faces
--- refl's points b₀ and b₁. Nothing uses a connection: this is Cartesian, and coercion between
--- arbitrary dimensions (1 ⇝ 0, 1 ⇝ i, 0 ⇝ i) does all the work.
---
--- The discharge is written ONCE, in any type T with a hub map h and spoke paths sp (setHub,
--- setSpoke), and instantiated at ‖A‖₀ (elimSet) and at A/R (elimQuotSet): the instances check
--- because (⟨i⟩ spoke A s f i) @ i computes to spoke A s f i inside the method types the
--- eliminator prescribes (fixtures/accept/hits/SetQuotient.core.antt pins those types themselves).
--- Then ι by refl on the point constructor and on hub — where the elimination computes to the
--- transport of the recursive call at base — and the two recursors into a set (‖A‖₀ → B; A/R → B
--- for a map respecting R) that hits.md says every function into a set is.
+-- nf: results
+-- Modified by Anthropic, 2026-12-13
+-- Structural recursion that varies a FIELD of a constructor matched at another place (matches §5
+-- (a'), matches §11.2; letter F). At a split, the motive re-binds — besides the function's other arguments —
+-- every non-recursive, unpinned field of a constructor that a split above put at another argument or
+-- beside the split variable in the same one (a "sibling field"), provided that drags no hypothesis
+-- in; a structural call supplies such a field by writing, at that pattern's position, a term of the
+-- pattern's form with anything where the field stands (read off there, checked at the hypothesis's
+-- domain; lower.rs `read_off`). The lowering is the same nested eliminators as always — one Π more
+-- in that node's motive per field — i.e. nested primitive recursion ("outer on n with a motive that
+-- is a function of m, inner on m"). `results` pins closed values computed by hand.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero  + n = n
+suc m + n = suc (m + n)
 
-data Tr (A : Type 0) : Type 0 where
-  inc   : A → Tr A
-  hub   : (S¹ → Tr A) → Tr A
-  spoke : (s : S¹) → (f : S¹ → Tr A) → (i : 𝕀) → Tr A [i = 0 ↦ hub f | i = 1 ↦ f s]
+data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
 
-data Quot (A : Type 0) (R : A → A → Type 0) : Type 0 where
-  cls    : A → Quot A R
-  eq     : (a b : A) → R a b → (i : 𝕀) → Quot A R [i = 0 ↦ cls a | i = 1 ↦ cls b]
-  qhub   : (S¹ → Quot A R) → Quot A R
-  qspoke : (s : S¹) → (f : S¹ → Quot A R) → (i : 𝕀) → Quot A R [i = 0 ↦ qhub f | i = 1 ↦ f s]
+-- (1) The cubical library's Data.Int min, verbatim clause order (port/cubical):
+-- under `negsuc _` one row leaves negsuc's field a variable, so exact split takes argument 2
+-- first, then that field `n` (node N, an ℕ-eliminator), then the second negsuc's field `m`.
+-- N re-binds `m` (negsuc's field is not recursive in ℤ): its hypothesis is
+-- h : (m : ℕ) → ℤ = λ m. min (negsuc n) (negsuc m), and the last clause's call is `h m`, its
+-- second argument `negsuc m` matching the kept pattern `negsuc □`. Before, h was ℤ, at the
+-- current m only — refined below to `suc m` — and the call was NotStructural.
+data ℤ : Type 0 where
+  pos : ℕ → ℤ
+  negsuc : ℕ → ℤ
 
--- ‖A‖₀'s induction principle is the eliminator at the method types hits.md states
-ind : (A : Type 0) (P : Tr A → Type 0)
-    → (minc : (a : A) → P (inc a))
-    → (mhub : (f : S¹ → Tr A) (fᴰ : (s : S¹) → P (f s)) → P (hub f))
-    → (mspoke : (s : S¹) (f : S¹ → Tr A) (fᴰ : (s : S¹) → P (f s))
-              → PathP (i. P (spoke A s f i)) (mhub f fᴰ) (fᴰ s))
-    → (x : Tr A) → P x
-ind = λ A P minc mhub mspoke x. elim Tr {0} A P minc mhub mspoke x
+abbrev sucℤ : ℤ → ℤ
+sucℤ (pos n) = pos (suc n)
+sucℤ (negsuc zero) = pos zero
+sucℤ (negsuc (suc n)) = negsuc n
 
-isProp : Type 0 → Type 0
-isProp = λ X. (x y : X) → Path X x y
+abbrev predℤ : ℤ → ℤ
+predℤ (pos zero) = negsuc zero
+predℤ (pos (suc n)) = pos n
+predℤ (negsuc n) = negsuc (suc n)
 
-isSet : Type 0 → Type 0
-isSet = λ X. (x y : X) → isProp (Path X x y)
+abbrev min : ℤ → ℤ → ℤ
+min (pos zero) (pos m) = pos zero
+min (pos zero) (negsuc m) = negsuc m
+min (pos (suc n)) (pos zero) = pos zero
+min (pos (suc n)) (pos (suc m)) = sucℤ (min (pos n) (pos m))
+min (pos (suc n)) (negsuc m) = negsuc m
+min (negsuc n) (pos m) = negsuc n
+min (negsuc zero) (negsuc m) = negsuc m
+min (negsuc (suc n)) (negsuc zero) = negsuc (suc n)
+min (negsuc (suc n)) (negsuc (suc m)) = predℤ (min (negsuc n) (negsuc m))
 
--- over a line of propositions, any two endpoints are joined
-pathp-over-props : (B : 𝕀 → Type 0) (h : (i : 𝕀) → isProp (B i)) (b0 : B 0) (b1 : B 1)
-                 → PathP (i. B i) b0 b1
-pathp-over-props = λ B h b0 b1.
-  ⟨i⟩ h i (coe 0 i (z. B z) b0) (coe 1 i (z. B z) b1) @ i
+abbrev abs : ℤ → ℕ
+abs (pos n) = n
+abs (negsuc n) = suc n
 
--- over a line of sets, a dependent path with fixed endpoints is unique: by transposition
-pathp-is-prop : (B : 𝕀 → Type 0) (setB : (i : 𝕀) → isSet (B i)) (b0 : B 0) (b1 : B 1)
-              → isProp (PathP (i. B i) b0 b1)
-pathp-is-prop = λ B setB b0 b1 u v.
-  let sq : PathP (i. Path (B i) (u @ i) (v @ i)) (⟨_⟩ b0) (⟨_⟩ b1)
-         = pathp-over-props (λ (i : 𝕀). Path (B i) (u @ i) (v @ i))
-                            (λ (i : 𝕀). setB i (u @ i) (v @ i)) (⟨_⟩ b0) (⟨_⟩ b1) in
-  ⟨k i⟩ (sq @ i) @ k
+-- (2) Both fields of ONE constructor, stepping down together: at the split of `c`'s first field the
+-- second is a sibling field beside it in the same argument, re-bound; the call writes `c a b` where
+-- the pattern is `c a □`. (Gödel's T: diag (c a b) = a + b when a ≤ b… here: counts the steps to
+-- exhaust the first, adding what is left of the second.)
+data P : Type 0 where
+  c : ℕ → ℕ → P
 
--- the discharge, once: in any T with a hub map and spoke paths, a family of sets has the methods
-setHub : (T : Type 0) (h : (S¹ → T) → T) (sp : (s : S¹) (f : S¹ → T) → Path T (h f) (f s))
-       → (P : T → Type 0) (f : S¹ → T) (fᴰ : (s : S¹) → P (f s)) → P (h f)
-setHub = λ T h sp P f fᴰ. coe 1 0 (i. P (sp base f @ i)) (fᴰ base)
+abbrev steps : P → ℕ
+steps (c zero b) = b
+steps (c (suc a) zero) = suc a
+steps (c (suc a) (suc b)) = suc (steps (c a b))
 
-setSpoke : (T : Type 0) (h : (S¹ → T) → T) (sp : (s : S¹) (f : S¹ → T) → Path T (h f) (f s))
-         → (P : T → Type 0) (setP : (x : T) → isSet (P x))
-         → (s : S¹) (f : S¹ → T) (fᴰ : (s : S¹) → P (f s))
-         → PathP (i. P (sp s f @ i)) (setHub T h sp P f fᴰ) (fᴰ s)
-setSpoke = λ T h sp P setP s f fᴰ.
-  let Q : S¹ → Type 0 = λ s. PathP (i. P (sp s f @ i)) (setHub T h sp P f fᴰ) (fᴰ s) in
-  let propQ : (s : S¹) → isProp (Q s)
-            = λ s. pathp-is-prop (λ (i : 𝕀). P (sp s f @ i))
-                                 (λ (i : 𝕀). setP (sp s f @ i))
-                                 (setHub T h sp P f fᴰ) (fᴰ s) in
-  let qbase : Q base = ⟨i⟩ coe 1 i (j. P (sp base f @ j)) (fᴰ base) in
-  let qloop : PathP (k. Q (loop k)) qbase qbase
-            = pathp-over-props (λ (k : 𝕀). Q (loop k)) (λ (k : 𝕀). propQ (loop k)) qbase qbase in
-  elim S¹ {0} Q qbase qloop s
+-- (3) Three arguments all descending together; the order antt realizes is the split order (first
+-- argument's field outermost): at that node the fields of arguments 2 and 3 are both re-bound, and
+-- the call supplies both.
+data D : Type 0 where
+  d : ℕ → D
 
--- ‖A‖₀ into a family of sets: the point method only
-elimSet : (A : Type 0) (P : Tr A → Type 0) (setP : (x : Tr A) → isSet (P x))
-        → (minc : (a : A) → P (inc a)) (x : Tr A) → P x
-elimSet = λ A P setP minc x.
-  elim Tr {0} A P minc
-    (setHub   (Tr A) (λ f. hub f) (λ s f. ⟨i⟩ spoke A s f i) P)
-    (setSpoke (Tr A) (λ f. hub f) (λ s f. ⟨i⟩ spoke A s f i) P setP) x
+abbrev three : D → D → D → ℕ
+three (d zero) (d b) (d k) = b + k
+three (d (suc a)) (d zero) (d k) = k
+three (d (suc a)) (d (suc b)) (d zero) = a
+three (d (suc a)) (d (suc b)) (d (suc k)) = suc (three (d a) (d b) (d k))
 
--- A/R into a family of sets: the cls and eq methods only
-elimQuotSet : (A : Type 0) (R : A → A → Type 0) (P : Quot A R → Type 0)
-            → (setP : (q : Quot A R) → isSet (P q))
-            → (mcls : (a : A) → P (cls a))
-            → (meq : (a b : A) (r : R a b) → PathP (i. P (eq A R a b r i)) (mcls a) (mcls b))
-            → (q : Quot A R) → P q
-elimQuotSet = λ A R P setP mcls meq q.
-  elim Quot {0} A R P mcls meq
-    (setHub   (Quot A R) (λ f. qhub f) (λ s f. ⟨i⟩ qspoke A R s f i) P)
-    (setSpoke (Quot A R) (λ f. qhub f) (λ s f. ⟨i⟩ qspoke A R s f i) P setP) q
+-- (4) The same three with the INNER recursion varying an outer field freely (Ackermann-like growth is
+-- not the point; that the hypothesis at the second field takes the third as a parameter is): at the
+-- split of `b` (beneath `a`'s), `k` is re-bound; `a` above is kept as `suc a`.
+abbrev inner : D → D → D → ℕ
+inner (d zero) (d b) (d k) = k
+inner (d (suc a)) (d zero) (d k) = inner (d a) (d k) (d k)
+inner (d (suc a)) (d (suc b)) (d k) = inner (d (suc a)) (d b) (d (suc (suc k)))
 
--- ι by refl: on inc; on hub, where it is the transport of the recursive call at base
-elimSet-inc : (A : Type 0) (P : Tr A → Type 0) (setP : (x : Tr A) → isSet (P x))
-            → (minc : (a : A) → P (inc a)) (a : A)
-            → Path (P (inc a)) (elimSet A P setP minc (inc a)) (minc a)
-elimSet-inc = λ A P setP minc a. ⟨_⟩ minc a
+-- (5) A sibling field dragged in by DEPENDENCY rather than (a') — decision (D)'s old limit: `x : A`
+-- is re-bound at the split of the list because `{A}` is, and the call now supplies it from `w x`.
+data W {ℓ} (A : Type ℓ) : Type ℓ where
+  w : A → W A
 
-elimSet-hub : (A : Type 0) (P : Tr A → Type 0) (setP : (x : Tr A) → isSet (P x))
-            → (minc : (a : A) → P (inc a)) (f : S¹ → Tr A)
-            → Path (P (hub f)) (elimSet A P setP minc (hub f))
-                               (coe 1 0 (i. P (spoke A base f i)) (elimSet A P setP minc (f base)))
-elimSet-hub = λ A P setP minc f. ⟨_⟩ elimSet A P setP minc (hub f)
+abbrev lenW {ℓ} : {A : Type ℓ} → W A → List → ℕ
+lenW (w x) nil = zero
+lenW (w x) (cons k ks) = suc (lenW (w x) ks)
 
-elimQuotSet-cls : (A : Type 0) (R : A → A → Type 0) (P : Quot A R → Type 0)
-                → (setP : (q : Quot A R) → isSet (P q))
-                → (mcls : (a : A) → P (cls a))
-                → (meq : (a b : A) (r : R a b) → PathP (i. P (eq A R a b r i)) (mcls a) (mcls b))
-                → (a : A) → Path (P (cls a)) (elimQuotSet A R P setP mcls meq (cls a)) (mcls a)
-elimQuotSet-cls = λ A R P setP mcls meq a. ⟨_⟩ mcls a
+-- and the prelude's propositional truncation: the cubical library's rec2, verbatim shape — its
+-- calls in the second clause keep `∣ x ∣₁` at argument 3 (x re-bound by dependency) and descend
+-- on argument 4's squash₁
+abbrev rec2 {ℓ ℓ' κ} : {A : Type ℓ} {B : Type ℓ'} {P : Type κ} → IsProp P → (A → B → P) → ∥ A ∥₁ → ∥ B ∥₁ → P
+rec2 Pp f ∣ x ∣₁ ∣ y ∣₁ = f x y
+rec2 Pp f ∣ x ∣₁ (squash₁ y z i) = Pp (rec2 Pp f ∣ x ∣₁ y) (rec2 Pp f ∣ x ∣₁ z) i
+rec2 Pp f (squash₁ x y i) z = Pp (rec2 Pp f x z) (rec2 Pp f y z) i
 
--- the recursors: every function out of ‖A‖₀ or A/R into a set
-recSet : (A B : Type 0) → isSet B → (A → B) → Tr A → B
-recSet = λ A B setB g. elimSet A (λ _. B) (λ _. setB) g
+abbrev viaRec2 : IsProp ℕ → ℕ
+viaRec2 h = rec2 h ◌+◌ ∣ suc (suc zero) ∣₁ ∣ suc (suc (suc zero)) ∣₁
 
-recQuotSet : (A : Type 0) (R : A → A → Type 0) (B : Type 0) → isSet B
-           → (g : A → B) → ((a b : A) → R a b → Path B (g a) (g b)) → Quot A R → B
-recQuotSet = λ A R B setB g resp. elimQuotSet A R (λ _. B) (λ _. setB) g resp
+-- (6) Two calls through one hypothesis at a node that re-binds a sibling field: the first keeps `a`, the second
+-- varies it.
+abbrev twice : P → ℕ
+twice (c a zero) = a
+twice (c a (suc k)) = twice (c a k) + twice (c (suc a) k)
+
+-- (7) Two sibling fields of one type, supplied SWAPPED: each is read off where it stands in the
+-- value the call writes (positional in the constructor), so `sw (c b a) n` is the hypothesis at
+-- a ↦ b, b ↦ a and the asymmetric body pins it (the clauses' confirmation, matches §13, could not tell a
+-- mis-assignment here: resolution's whole-argument comparison is what vouches for the reading).
+abbrev sw : P → ℕ → ℕ
+sw (c a b) zero = a + a + b
+sw (c a b) (suc n) = sw (c b a) n
+
+-- (8) A field the call leaves UNWRITTEN (an implicit one) or writes as `_` is a metavariable
+-- solved by what the rest of the call determines: here `t : Tag a` is passed unchanged, which pins
+-- `{a}` to its current value — so `{a}` and `t` are kept and `b` varied in the first call; all
+-- three kept in the second (written `up t` instead, `{a}` would move with it).
+-- A `_` at `b`, which nothing in the clause determines, is refused (matches §13).
+data Tag : ℕ → Type 0 where
+  tag : (a : ℕ) → Tag a
+
+data K : Type 0 where
+  kk : {a : ℕ} → Tag a → ℕ → K
+
+abbrev implicitKept : K → ℕ → ℕ
+implicitKept (kk {a} t b) zero = a + b
+implicitKept (kk {a} t b) (suc n) = implicitKept (kk t (suc b)) n + implicitKept (kk {a = _} t b) n
+
+-- (9) An INNER node freed: with `w` re-bound at `k`'s split the hypothesis does not vary with it and the inner call resolves.
+-- Were `w` not re-bound, the hypothesis at `k` would close over it, and the split of `w` beneath it would drag that
+-- hypothesis in and refuse every call there as "two constructors deep".
+abbrev innerFreed : P → ℕ
+innerFreed (c zero v) = v
+innerFreed (c (suc k) zero) = k
+innerFreed (c (suc k) (suc v)) = suc (innerFreed (c (suc k) v))
+
+-- and the same over a parametrized list (its closed parameter pins nothing), two constructors deep on one argument (the former
+-- reject/clauses/DeadHypothesisCountsForReach, whose comment already called admitting it sound): the
+-- head `a` is re-bound at the tail's split, so the tail's (dead) hypothesis no longer varies with
+-- it and the split of `a` beneath is clean.
+data ListN (A : Type 0) : Type 0 where
+  niln : ListN A
+  consn : A → ListN A → ListN A
+
+abbrev deadFreed : ListN ℕ → ℕ
+deadFreed niln = zero
+deadFreed (consn a niln) = a
+deadFreed (consn zero (consn b z)) = b
+deadFreed (consn (suc k) (consn b z)) = suc (deadFreed (consn k (consn b z)))
+
+-- (10) Through an infinitary field at a node that re-binds a sibling field: the hypothesis
+-- takes the field's argument first, then the sibling read off the call.
+data O : Type 0 where
+  leaf : O
+  lim : (ℕ → O) → O
+
+abbrev depthAt : D → O → ℕ
+depthAt (d n) leaf = n
+depthAt (d n) (lim h) = suc (depthAt (d (suc n)) (h n))
+
+abbrev sampleO : O
+sampleO = lim (λ i. lim (λ j. leaf))
+
+-- min (-3) (-5) = -5, |·| = 5;  min (-4) (-2) = -4 → 4;  min 3 2 = 2;  steps (c 2 7) = 7;
+-- three (d 2) (d 5) (d 4) = 2 + (3 + 2) = … let me see: three (d 2)(d 5)(d 4) = suc (three (d 1)(d 4)(d 3))
+--   = suc (suc (three (d 0) (d 3) (d 2))) = suc (suc (3 + 2)) = 7;
+-- inner (d 1) (d 2) (d 0): = inner (d 1) (d 1) (d 2) = inner (d 1) (d 0) (d 4) = inner (d 0) (d 4) (d 4) = 4;
+-- lenW (w 0) [0,0] = 2;  viaRec2 _ = 5 under the binder;
+-- twice (c a 0) = a; twice (c a 1) = a + suc a; twice (c 1 2) = twice (c 1 1) + twice (c 2 1) = (1 + 2) + (2 + 3) = 8;
+-- sw (c 2 5) 1 = sw (c 5 2) 0 = 5 + 5 + 2 = 12;  implicitKept (kk {3} 4) 1 = (3 + 5) + (3 + 4) = 15;
+-- innerFreed (c 2 3) = 3 + innerFreed (c 2 0) = 3 + 1… = suc (suc (suc (innerFreed (c 2 0)))) = 3 + 1 = 4;
+-- deadFreed [2,1] = suc (suc (deadFreed [0,1])) = 2 + 1 = 3;
+-- depthAt (d 0) sampleO = suc (depthAt (d 1) (lim (λ j. leaf))) = suc (suc (depthAt (d 2) leaf)) = suc (suc 2) = 4.
+abbrev results : List
+results =
+  cons (abs (min (negsuc (suc (suc zero))) (negsuc (suc (suc (suc (suc zero)))))))
+  (cons (abs (min (negsuc (suc (suc (suc zero)))) (negsuc (suc zero))))
+  (cons (abs (min (pos (suc (suc (suc zero)))) (pos (suc (suc zero)))))
+  (cons (steps (c (suc (suc zero)) (suc (suc (suc (suc (suc (suc (suc zero)))))))))
+  (cons (three (d (suc (suc zero))) (d (suc (suc (suc (suc (suc zero)))))) (d (suc (suc (suc (suc zero))))))
+  (cons (inner (d (suc zero)) (d (suc (suc zero))) (d zero))
+  (cons (lenW (w zero) (cons zero (cons zero nil)))
+  (cons (twice (c (suc zero) (suc (suc zero))))
+  (cons (sw (c (suc (suc zero)) (suc (suc (suc (suc (suc zero)))))) (suc zero))
+  (cons (implicitKept (kk (tag (suc (suc (suc zero)))) (suc (suc (suc (suc zero))))) (suc zero))
+  (cons (innerFreed (c (suc (suc zero)) (suc (suc (suc zero)))))
+  (cons (deadFreed (consn (suc (suc zero)) (consn (suc zero) niln)))
+  (cons (depthAt (d zero) sampleO)
+  nil))))))))))))

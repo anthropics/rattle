@@ -3,87 +3,93 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- Casts for `mathlib.Algebra.Category.ModuleCat.Sheaf.ChangeOfRings`.
+-- # Colimits in categories of sheaves of modules
+--
+-- In this file, we show that colimits of shape `J` exist in a category
+-- of sheaves of modules if it exists in the corresponding category
+-- of presheaves of modules.
 
 from mathlib.Algebra.Category.Grp.Basic use
-    Ab, AddCommGrpCat-carrier, AddCommGrpCat-category, AddCommGrpCat-coded
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
-    ModuleCat-carrier-wrap-cast, ModuleCat-coded, ModuleCat-concrete_category,
-    ModuleCat-concrete_category-coe, ModuleCat-is_add_comm_group, ModuleCat-is_module,
-    ModuleCat-module_category
+    AddCommGrpCat, AddCommGrpCat-carrier-type, AddCommGrpCat-category, AddCommGrpCat-coded,
+    AddCommGrpCat-concrete_category, AddCommGrpCat-str
 from mathlib.Algebra.Category.ModuleCat.Presheaf use
-    PresheafOfModules, PresheafOfModules-category, PresheafOfModules-coded
+    PresheafOfModules-category, PresheafOfModules-coded, PresheafOfModulesᶜ
+from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification use
+    PresheafOfModules-is_iso_functor_sheaf, PresheafOfModules-is_left_adjoint_sheaf
+from mathlib.Algebra.Category.ModuleCat.Sheaf use
+    SheafOfModules-category, SheafOfModules-coded, SheafOfModulesᶜ
 from mathlib.Algebra.Category.Ring.Basic use
-    RingCat, RingCat-carrier-coded, RingCat-carrier-type, RingCat-category, RingCat-coded,
-    RingCat-ring, RingCat-ring_obj_forget_ring_hom_carrier
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
+    RingCat, RingCat-category, RingCat-coded, RingCat-concrete_category
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_one_hom_class
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, MulOne-to_one, MulOneClass-to_mul_one
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_monoid_hom_class
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, LinearMap-fun_like
-from mathlib.Algebra.Ring.Defs use
-    Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Ring-to_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
-from mathlib.Prelude.Base use Coded, El-encodes, Π_encodes
+from mathlib.Algebra.Group.Monoid use AddMonoid-to_add_zero_class, AddZeroClass-to_add_zero
+from mathlib.Basic.Opposite use Opposite-coded
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_colimits_of_shape
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfSize
+from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
+from mathlib.CategoryTheory.Sites.LocallyInjective use Presheaf-is_locally_injective
+from mathlib.CategoryTheory.Sites.LocallySurjective use Presheaf-is_locally_surjective_of_iso
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf
+from mathlib.CategoryTheory.Sites.Sheafification use HasWeakSheafify
+from mathlib.Prelude.Base use Coded, El-encodes, Π_encodes, ≡_encodes
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, Functor-category, Functor-coded,
-    NatTrans, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ⌜◌⌝, ◌ᵒᵖᶜ, ◌⟶◌, ◌⟹◌,
-    ◌⥤ᶜ◌, ◌⥤◌
-pub mod PresheafOfModules where
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use presheaf, to_presheaf
+    Category, Functor-category, Functor-coded, HasColimitsOfShape, HasColimitsOfSize, IsIso-id,
+    as_iso, has_colimit_comp_of_preserves_colimit, has_colimit_of_has_colimits_of_shape,
+    has_colimits_of_shape_of_has_colimits, ⌜◌⌝, ◌ᵒᵖᶜ, ◌⋙◌, 𝟙⟨◌⟩
+mod AddCommGrpCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.AddCommGrpCat use WEqualsLocallyBijective
+mod Functor where
+  pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use preserves_colimits_of_shape
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, right_unitor
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left
+mod PresheafOfModules where
   pub from mathlib.Algebra.Category.ModuleCat.Presheaf.ChangeOfRings.PresheafOfModules use
       restrict_scalars
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.Sheafification.PresheafOfModules use
+      is_iso_functor_sheaf, is_left_adjoint_sheaf, sheafification, sheafification_adjunction
+pub mod SheafOfModules where
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use forget
 
-pub mod NatTrans where
-  unfoldable abbrev pub cast_restrict_scalars_presheaf {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {a₃ : a₁ ⟹ a₂} {a₄ a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂} {a₆ : α ᵒᵖ}
-      (x : ((PresheafOfModules.to_presheaf a₁).obj
-            ((PresheafOfModules.restrict_scalars a₃).obj a₄)).obj
-          a₆
-        ⟶ ((PresheafOfModules.to_presheaf a₁).obj
-              ((PresheafOfModules.restrict_scalars a₃).obj a₅)).obj
-            a₆)
-      → (PresheafOfModules.presheaf a₄).obj a₆ ⟶ (PresheafOfModules.presheaf a₅).obj a₆
-  unfolding ModuleCat-carrier
-  cast_restrict_scalars_presheaf x = x
+pub mod SheafOfModules where
+  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      {J : GrothendieckTopology 𝒞} where
+    instance pub has_colimits_of_shape {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        (R : Sheaf J ⌜ RingCat {ℓ₃} ⌝) ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₄} ⌝⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₄} J⦄ (K : Type ℓ₅) ⦃cK : Coded K⦄
+        ⦃𝒦 : Category {ℓ₅, ℓ₆} K⦄
+        ⦃cosKR : HasColimitsOfShape 𝒦 (PresheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₄} R.obj)⦄
+        → HasColimitsOfShape 𝒦 (SheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₄} R)
+    has_colimits_of_shape R K =
+        let α = 𝟙⟨ mathlib.CategoryTheory.Functor.Category.Functor.category ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ ⟩ R.obj in
+        let S = PresheafOfModules.sheafification α in
+        let G = forget R ⋙ PresheafOfModules.restrict_scalars α in
+        HasColimitsOfShape.mk λ F.
+          HasColimit.of_iso
+            ⦃colF = has_colimit_comp_of_preserves_colimit
+              ⦃pcKF = mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape-preserves_colimit
+                ⦃i = Functor.preserves_colimits_of_shape S
+                  ⦃laF = PresheafOfModules.is_left_adjoint_sheaf α⦄⦄
+                {K = F ⋙ G}⦄⦄
+            (Iso.trans (Iso.symm (Functor.right_unitor F)) (
+              Iso.trans
+                (Functor.iso_whisker_left F (
+                  Iso.symm (
+                    as_iso (PresheafOfModules.sheafification_adjunction α).counit
+                      ⦃isof = PresheafOfModules.is_iso_functor_sheaf α⦄)))
+                (Iso.symm (Functor.associator F G S))))
 
-  abbrev pub via_nat_trans_restrict_scalars {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {a₃ : a₁ ⟹ a₂} {a₄ a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂}
-      (x : ((catα ᵒᵖᶜ ⥤ᶜ ⌜ Ab {ν} ⌝).Hom
-        ((PresheafOfModules.to_presheaf a₁).obj ((PresheafOfModules.restrict_scalars a₃).obj a₄))
-        ((PresheafOfModules.to_presheaf a₁).obj
-          ((PresheafOfModules.restrict_scalars a₃).obj a₅))).carrier)
-      → NatTrans (PresheafOfModules.presheaf a₄) (PresheafOfModules.presheaf a₅)
-  via_nat_trans_restrict_scalars {a₃} {a₄} {a₅} x = record {
-    app = λ X. cast_restrict_scalars_presheaf {a₃ = a₃} {a₄ = a₄} {a₅ = a₅} (x.app X);
-    naturality' = unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in x.naturality';
-  }
+    instance pub has_colimits_of_size {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        (R : Sheaf J ⌜ RingCat {ℓ₃} ⌝) ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₄} ⌝⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₄} J⦄
+        ⦃cosR : HasColimitsOfSize {ℓ₃ ⊔ ℓ₁ ⊔ (ℓ₄ + 1) ⊔ ℓ₂, ℓ₁ ⊔ ℓ₄, ℓ₅, ℓ₆}
+          (PresheafOfModulesᶜ R.obj)⦄
+        → HasColimitsOfSize {ℓ₃ ⊔ ℓ₁ ⊔ (ℓ₄ + 1) ⊔ ℓ₂, ℓ₁ ⊔ ℓ₄, ℓ₅, ℓ₆} (SheafOfModulesᶜ R)
+    has_colimits_of_size R =
+        HasColimitsOfSize.mk λ K i. has_colimits_of_shape R _ ⦃cK = K.coded⦄ ⦃𝒦 = _⦄
 
-pub mod PresheafOfModules where
-  unfoldable abbrev pub restrict_hom_equiv_of_is_locally_surjective-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ a₂ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {a₃ : a₁ ⟹ a₂} {a₄ a₅ : PresheafOfModules {ℓ, κ, μ, ν} a₂}
-      (x : (to_presheaf a₁).obj ((restrict_scalars a₃).obj a₄)
-        ⟹ (to_presheaf a₁).obj ((restrict_scalars a₃).obj a₅))
-      → presheaf a₄ ⟹ presheaf a₅
-  unfolding AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier
-  restrict_hom_equiv_of_is_locally_surjective-cast x = x
+pub from SheafOfModules use
+    has_colimits_of_shape as SheafOfModules-has_colimits_of_shape,
+    has_colimits_of_size as SheafOfModules-has_colimits_of_size

@@ -1,12 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Both compositions end at i, so q's type is the type asked for.
+-- Both compositions have the tube p, so u's type is the type asked for.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-ok : (x : Two) (Q : Two → Type 0) (i j : 𝕀)
-  → Q (elim Two {0} (λ u. Two) a b (hcom 0 i Two [] x)) → Q (elim Two {0} (λ u. Two) a b (hcom 0 i Two [] x))
-ok = λ x Q (i j : 𝕀) q. q
+ok : (n m : ℕ) (p q : Path ℕ n m) (Q : ℕ → Type 0) (l : 𝕀)
+  → Q (elim ℕ {0} (λ u. ℕ) zero (λ k ih. k) (hcom 0 1 ℕ [l = 0 ↦ z. p @ z] n)) → Q (elim ℕ {0} (λ u. ℕ) zero (λ k ih. k) (hcom 0 1 ℕ [l = 0 ↦ z. p @ z] n))
+ok = λ n m p q Q (l : 𝕀) u. u

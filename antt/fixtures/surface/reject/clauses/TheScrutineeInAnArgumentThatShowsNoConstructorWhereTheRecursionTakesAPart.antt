@@ -2,9 +2,8 @@
 -- message: inside this case of `elim m [ … ]`, `m` is `zero`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The matches specification, 12.1 with 11.2, 11.5 and 11.8, 2 to 4. The call's text at the first argument is no constructor form, so it writes the pattern again at no place beneath it: the recursion's
--- reach starts at `m`, and BOTH fields are taken. What is taken for the first is `m`, and the text does not show which part of it that is: the whole written argument counts.
--- twin: accept/clauses/WhatARecursiveCallOnlyComparesMayNameTheScrutinee.antt; its `along-the-path`; broken: the argument is written as a call of `idl`
+-- The matches specification, 12.1 with 11.8, 2 to 4. Of `cons m (cons m nil)` the recursion's node takes the second field. The first `m` is only compared; the second goes into the term, and is refused.
+-- twin: accept/clauses/WhatARecursiveCallOnlyComparesMayNameTheScrutinee.antt; its `along-the-path`; broken: the field that is taken names `m`
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,11 +21,8 @@ mutual
   data B : Type 0 where
     b0 : B
 
-abbrev idl : L → L
-idl l = l
-
 abbrev h : L → A → ℕ
 h nil y = zero
 h (cons m xs) a0 = m
-h (cons m xs) (a1 j) = elim m [ zero ↦ h (idl (cons m nil)) j | suc k ↦ zero ]
+h (cons m xs) (a1 j) = elim m [ zero ↦ h (cons m (cons m nil)) j | suc k ↦ zero ]
 h (cons m xs) (ab b) = zero

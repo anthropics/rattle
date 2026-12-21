@@ -1,118 +1,190 @@
--- Copyright (c) 2025 Jingting Wang. All rights reserved.
+-- Copyright (c) 2025 Nailin Guan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jingting Wang
+-- Authors: Nailin Guan
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Krull dimension of a local ring
+-- # Krull Dimension of Module
 --
--- In this file, we proved some results about the Krull dimension of a local ring.
+-- In this file we define `Module.support_dim R M` for an `R`-module `M` as
+-- the krull dimension of its support. It is equal to the krull dimension of R / Ann M when
+-- `M` is finitely generated.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Module.Submodule.Lattice.Submodule
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add_monoid_with_one, WithBot-char_zero, WithBot-one, WithBot-zero
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Data.ENat.Basic use
-    ENat-has_one, ENat-has_zero, ENat-linear_order, ENat-order_bot, ENat-preorder
-from mathlib.Data.ENat.Defs use ENat, ENat-coded, ℕ∞
-from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one, ENat-char_zero
-use mathlib.Data.Nat.Cast.Defs.Nat
-use mathlib.Data.Set.Defs.Set
-from mathlib.Order.SuccPred.Basic use WithBot-succ_order
-use mathlib.Order.SuccPred.Basic.Order
-from mathlib.Order.SuccPred.ENat use ENat-succ_order
-use mathlib.Order.TypeTags.WithBot
-use mathlib.Order.TypeTags.WithTop
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.IsEmpty.Basic use not-IsEmpty_of_Nonempty
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.ENat.Basic use ENat-has_zero
+from mathlib.Data.ENat.Defs use ENat-coded, ℕ∞
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+from mathlib.Instances.Parts.Ring use modules, orders, semirings, sets, submodules, with_ends
+from mathlib.LinearAlgebra.Quotient.Defs use Submodule-Quotient-add_comm_group
+use mathlib.Order.Basic.Subtype
+use mathlib.Order.KrullDimension.Order
+use mathlib.Order.Monotone.Defs.StrictMono
 from mathlib.Prelude.Algebra use
-    CommRing, CommRing-to_comm_semiring, CommSemiring-to_semiring, Ideal, IsDomain,
-    IsDomain-to_no_zero_divisors, IsField, MulZeroClass-to_zero, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Submodule-coded, Submodule-complete_lattice, Submodule-order_bot,
-    Submodule-partial_order, Submodule-set_like, mul_zero_class_of_semiring, zero-ne-one
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, Algebra-id,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, HasQuotient-Quotient-coded, Ideal,
+    Ideal-is_two_sided, LinearEquiv-to_linear_map, LinearMap-fun_like-coe, Module,
+    Ring-to_add_comm_group, Ring-to_semiring, RingHomInvPair-ids, Semiring-to_add_comm_monoid,
+    ◌→ₗ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, dec, obtain, refl, subst, suppose_not, sym, ∃, ∥∥₁_mere, ≡_mere, 𝟘, 𝟙, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El-coded, El-encodes, El-mere, ap, dec, suppose_not, sym, witness₂, Σ_coded, 𝟘, ↥◌, ◌<ᵖ◌,
+    ◌<◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_complete_semilattice_inf, DistribLattice-to_lattice,
-    Lattice-to_semilattice_sup, LinearOrder-to_partial_order, PartialOrder-to_preorder,
-    Preorder-to_le, SemilatticeSup-to_partial_order, Set, SetLike-has_membership, WithBot,
-    WithBot-coded, WithBot-linear_order, WithTop, distrib_lattice_of_linear_order, le-s_inf,
-    le_antisymm, le_of_eq, le_trans, lt_of_not-ge, ⊥ₒ, ｛◌｝ˢ
-from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-mere
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompletelyDistribLattice-to_complete_lattice, Injective, Nontrivial, Set-coded, StrictMonoᵖ,
+    Subsingleton, Subtype-preorder, Surjective, WithBot, le_antisymm, lt_of_le_of_ne, ne_of_lt,
+    not-Subsingleton_iff_Nontrivial, ⊥ₒ
+from mathlib.RingTheory.Finiteness.Basic use Module-Finite-quotient, Module-Finite-self
+from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-comm_semiring, Ideal-has_quotient
 from mathlib.RingTheory.KrullDimension.Basic use ring_krull_dim
-from mathlib.RingTheory.KrullDimension.Field use ring_krull_dim-eq-zero_of_IsField
+from mathlib.RingTheory.KrullDimension.NonZeroDivisors use ring_krull_dim-quotient
 from mathlib.RingTheory.LocalRing.Defs use IsLocalRing
 from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic use IsLocalRing-maximal_ideal-is_maximal
+use mathlib.RingTheory.Spectrum.Prime.Basic.PrimeSpectrum
+from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum-coded, PrimeSpectrum-partial_order
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use radical, radical-eq-s_inf
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-singleton-le_iff_mem
-
-  pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use eq_of_le
+  pub from mathlib.RingTheory.Ideal.Colon.Ideal use annihilator-quotient
 
   pub mod IsPrime where
-    pub from mathlib.RingTheory.Ideal.Operations.Ideal.IsPrime use is_radical
-    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use ne-top
-
-  pub mod IsRadical where
-    pub from mathlib.RingTheory.Ideal.Operations.Ideal.IsRadical use radical-le_iff
+    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use ne-top'
 
 mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use
-      eq-maximal_ideal, maximal_ideal-is_maximal
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use le-maximal_ideal
   pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
+  pub from mathlib.RingTheory.Spectrum.Prime.Module.IsLocalRing use closed_point-mem-support
+  unfoldable pub from mathlib.RingTheory.Spectrum.Prime.Topology.IsLocalRing use closed_point
 
-mod Ring where
-  pub mod KrullDimLe where
-    pub from mathlib.RingTheory.KrullDimension.Basic.Ring.KrullDimLe use
-        iff, one_iff_of_NoZeroDivisors
-    pub from mathlib.RingTheory.KrullDimension.Zero.Ring.KrullDimLe use IsField-of_IsDomain
+pub mod Module where
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Ideal.Maps.Module use annihilator, annihilator-eq-bot
+  pub from mathlib.RingTheory.Support.Module use
+      Nonempty-support_of_Nontrivial, support, support-eq-empty_iff, support-eq-zero_locus,
+      support-subset_of_Injective, support-subset_of_Surjective
 
-pub ring_krull_dim-eq-one_iff_of_IsLocalRing-IsDomain {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄ ⦃domR : IsDomain R⦄
-    → ring_krull_dim R ≡ 𝟙
-      ↔ ¬ IsField R
-        × ((x : R) → x ≢ 𝟘 → IsLocalRing.maximal_ideal R ≤ Ideal.radical (Ideal.span ｛ x ｝ˢ))
-unfolding Set Set.Unwrapᵖ ◌∈ᵖ◌
-ring_krull_dim-eq-one_iff_of_IsLocalRing-IsDomain {R} =
-    (λ h.
-        (λ f.
-            zero-ne-one ⦃h = NeZero.char_zero_one⦄ (rw (ring_krull_dim-eq-zero_of_IsField f) at h),
-          λ x n. rw Ideal.radical-eq-s_inf (
-            le-s_inf λ J j. le_of_eq (sym (IsLocalRing.eq-maximal_ideal (
-                Ring.KrullDimLe.one_iff_of_NoZeroDivisors.0
-                  (Ring.KrullDimLe.iff.1 (le_of_eq (h ∙ sym Nat.cast-one))) J
-                  (λ c. n (
-                    (Submodule.mem-bot R).0
-                      (rw c at ((Ideal.span-singleton-le_iff_mem J).0 (j ⬝₀)))))
-                  (dec (j ⬝₁))))))),
-      λ (g, h).
-        le_antisymm
-          (rw Nat.cast-one at (
-            Ring.KrullDimLe.iff.0 (
-              Ring.KrullDimLe.one_iff_of_NoZeroDivisors.1 λ I i p.
-                let M = IsLocalRing.maximal_ideal-is_maximal R in
-                obtain (e I i) λ x q.
-                  subst Ideal.IsMaximal
-                    (Ideal.IsMaximal.eq_of_le M (Ideal.IsPrime.ne-top p) (
-                      le_trans (h x q.1) (
-                        (Ideal.IsRadical.radical-le_iff (Ideal.IsPrime.is_radical p)).1
-                          ((Ideal.span-singleton-le_iff_mem I).1 q.0))))
-                    M)))
-          (rw s at (
-            Order.succ-le_of_lt (
-              lt_of_not-ge λ (z : ring_krull_dim R ≤ 𝟘). g (
-                Ring.KrullDimLe.IsField-of_IsDomain
-                  ⦃kdlR = Ring.KrullDimLe.iff.1 (rw (← Nat.cast-zero) at z)⦄)))))
-  where
-    s : Order.succ {α = WithBot ℕ∞} 𝟘 ≡ 𝟙
-    s = unfold ENat Order.succ WithBot.some WithTop WithTop.some in refl
+mod RingEquiv where
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingEquiv use quotient_bot
+  pub from mathlib.RingTheory.KrullDimension.Basic.RingEquiv use ring_krull_dim
 
-    e : (I : Ideal R)
-        → I ≢ ⊥ₒ ⦃botα = mathlib.Order.BoundedOrder.Basic.OrderBot-to_bot⦄
-        → ∃ λ (x : R). x ∈ I × x ≢ 𝟘
-    e I i =
-        suppose_not
-          λ n. i ((Submodule.eq-bot_iff I).1 λ y hy. suppose_not λ ny. n (∣ (y, (hy, ny)) ∣₁))
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use IsEmpty-coe-sort
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+pub mod Module where
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {κ} (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+      -- The krull dimension of module, defined as `Order.krull_dim` of its support.
+      unfoldable pub support_dim : WithBot ℕ∞
+      support_dim = Order.krull_dim (↥ (support R M))
+
+      pub support_dim-eq-bot_of_Subsingleton : ⦃ssM : Subsingleton M⦄ → support_dim ≡ ⊥ₒ
+      unfolding support_dim
+      support_dim-eq-bot_of_Subsingleton ⦃ssM⦄ =
+          Order.krull_dim-eq-bot_iff.1 (Set.IsEmpty-coe-sort.1 (support-eq-empty_iff.1 ssM))
+
+      pub support_dim-ne-bot_of_Nontrivial : ⦃ntM : Nontrivial M⦄ → support_dim ≢ ⊥ₒ
+      unfolding support_dim
+      support_dim-ne-bot_of_Nontrivial e =
+          not-IsEmpty_of_Nonempty _ ⦃h = Set.Nonempty.to_subtype Nonempty-support_of_Nontrivial⦄
+            (Order.krull_dim-eq-bot_iff.0 e)
+
+      pub support_dim-eq-bot_iff_Subsingleton : support_dim ≡ ⊥ₒ ↔ Subsingleton M
+      unfolding support_dim
+      support_dim-eq-bot_iff_Subsingleton =
+          Iff.trans (Iff.trans Order.krull_dim-eq-bot_iff Set.IsEmpty-coe-sort) support-eq-empty_iff
+
+      pub support_dim-ne-bot_iff_Nontrivial : support_dim ≢ ⊥ₒ ↔ Nontrivial M
+      support_dim-ne-bot_iff_Nontrivial =
+          Iff.trans (Iff.not support_dim-eq-bot_iff_Subsingleton) not-Subsingleton_iff_Nontrivial
+
+      pub support_dim-eq-ring_krull_dim-quotient-annihilator :
+          ⦃finRM : Finite R M⦄ → support_dim ≡ ring_krull_dim (R ⧸ annihilator R M)
+      unfolding support_dim
+      support_dim-eq-ring_krull_dim-quotient-annihilator =
+          ap (λ s. Order.krull_dim (↥ s)) (support-eq-zero_locus {R = R})
+          ∙ sym (ring_krull_dim-quotient (annihilator R M))
+
+    pub support_dim_self_eq-ring_krull_dim : support_dim R ≡ ring_krull_dim R
+    unfolding DFunLike.coe
+    support_dim_self_eq-ring_krull_dim =
+        let a : annihilator R R ≡ ⊥ₒ =
+          annihilator-eq-bot.1
+            ((FaithfulSMul.iff_algebra_map-Injective R R).1 (Injective.fold λ x y e. e)) in
+        support_dim-eq-ring_krull_dim-quotient-annihilator R
+        ∙ ap (λ I. ring_krull_dim (R ⧸ I)) a
+        ∙ RingEquiv.ring_krull_dim (RingEquiv.quotient_bot R)
+
+    pub support_dim-le-ring_krull_dim {κ} :
+        (M : Type κ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        → support_dim M ≤ ring_krull_dim R
+    unfolding support_dim StrictMonoᵖ ring_krull_dim ◌<ᵖ◌
+    support_dim-le-ring_krull_dim M =
+        Order.krull_dim-le_of_StrictMono (λ a. a.0) (StrictMono.fold {f = λ x. x} λ a b l. l)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub support_dim-quotient-eq-ring_krull_dim :
+        (I : Ideal R) → support_dim R (R ⧸ I) ≡ ring_krull_dim (R ⧸ I)
+    support_dim-quotient-eq-ring_krull_dim I =
+        support_dim-eq-ring_krull_dim-quotient-annihilator R (R ⧸ I)
+        ∙ ap (λ J. ring_krull_dim (R ⧸ J)) Ideal.annihilator-quotient
+
+    mod _ {κ μ} {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type μ}
+        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      pub support_dim-le_of_Injective :
+          (f : M →ₗ⟨ R ⟩ N) (h : Injective ⟦ f ⟧) → support_dim R M ≤ support_dim R N
+      unfolding support_dim Set.Subsetᵖ StrictMonoᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+      support_dim-le_of_Injective f h =
+          Order.krull_dim-le_of_StrictMono (λ a. (a.0, support-subset_of_Injective f h ⬝ a.0 ⬝ a.1))
+            (StrictMono.fold {f = λ x. x} λ a b l. l)
+
+      pub support_dim-le_of_Surjective :
+          (f : M →ₗ⟨ R ⟩ N) (h : Surjective ⟦ f ⟧) → support_dim R N ≤ support_dim R M
+      unfolding support_dim Set.Subsetᵖ StrictMonoᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+      support_dim-le_of_Surjective f h =
+          Order.krull_dim-le_of_StrictMono
+            (λ a. (a.0, support-subset_of_Surjective f h ⬝ a.0 ⬝ a.1))
+            (StrictMono.fold {f = λ x. x} λ a b l. l)
+
+      pub support_dim-eq_of_equiv : (e : M ≃ₗ⟨ R ⟩ N) → support_dim R M ≡ support_dim R N
+      unfolding DFunLike.coe
+      support_dim-eq_of_equiv e =
+          le_antisymm
+            (support_dim-le_of_Injective (LinearEquiv-to_linear_map e) (LinearEquiv.injective e))
+            (support_dim-le_of_Surjective (LinearEquiv-to_linear_map e) (LinearEquiv.surjective e))
+
+pub support_of_support_dim-eq-zero {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (N : Type κ) ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
+    ⦃modRN : Module R N⦄ ⦃lrR : IsLocalRing R⦄ (dim : Module.support_dim R N ≡ 𝟘)
+    → Module.support R N ≡ PrimeSpectrum.zero_locus ⟦ IsLocalRing.maximal_ideal R ⟧
+unfolding IsLocalRing.closed_point Module.support_dim ◌≤ᵖ◌
+support_of_support_dim-eq-zero R N dim =
+    let x : Nontrivial N =
+      (Module.support_dim-ne-bot_iff_Nontrivial R N).0 λ e. WithBot.zero-ne-bot (sym dim ∙ e) in
+    let c = IsLocalRing.closed_point-mem-support R N ⦃ntM = x⦄ in
+    rw PrimeSpectrum.zero_locus-eq-singleton (
+      le_antisymm
+        (dec (
+          Set.Subset.fold λ p hp. suppose_not λ nmem.
+            let lt : p < IsLocalRing.closed_point R =
+              lt_of_le_of_ne
+                (dec (IsLocalRing.le-maximal_ideal (Ideal.IsPrime.ne-top' ⦃i = p.is_prime⦄)))
+                λ e. nmem (Set.mem-singleton_iff.1 e) in
+            ne_of_lt
+              (Order.krull_dim-pos_iff.1
+                (witness₂ (p, hp) (IsLocalRing.closed_point R, c) (Subtype.mk-lt-mk.1 lt)))
+              (sym dim)))
+        (Set.singleton-subset_iff.1 c))

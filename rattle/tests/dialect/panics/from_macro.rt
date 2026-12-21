@@ -1,20 +1,14 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A Rattle macro's arithmetic is checked when a module in the Rust dialect calls it.
+//! Generic arithmetic is checked in Rattle too.
 
-macro_rules! next {
-    ($value:expr) => { $value + 1 };
-}
+use core::ops::Mul;
 
-mod ported {
-    #![dialect(Rust)]
-
-    pub fn next(value: u8) -> u8 {
-        next!(value)
-    }
+fn square<T: Copy + Mul<Output = T>>(value: T) -> T {
+    value * value
 }
 
 fn main() -> u8 {
-    ported::next(255)
+    square(16)
 }

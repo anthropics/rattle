@@ -1,561 +1,461 @@
--- Copyright (c) 2020 Fox Thomson. All rights reserved.
+-- Copyright (c) 2020 Pim Spelier, Daan van Gent. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Fox Thomson, Chris Wong, Rudy Peterson
+-- Authors: Pim Spelier, Daan van Gent
 -- Modified by Anthropic, 2026-12-13
 --
--- # Deterministic Finite Automata
+-- # Encodings
 --
--- A Deterministic Finite Automaton (DFA) is a state machine which
--- decides membership in a particular `Language`, by following a path
--- uniquely determined by an input string.
+-- This file contains the definition of an encoding, a map from a type to
+-- strings in an alphabet, used in defining computability by Turing machines.
+-- It also contains several examples:
 --
--- We define regular languages to be ones for which a DFA exists, other formulations
--- are later proved equivalent.
+-- ## Examples
 --
--- Note that this definition allows for automata with infinite states,
--- a `Fintype` instance must be supplied for true DFAs.
---
--- ## Main definitions
---
--- - `Dfa α σ`: automaton over alphabet `α` and set of states `σ`
--- - `Dfa.accepts M`: the language accepted by the DFA `M`
--- - `Language.IsRegular L`: a predicate stating that `L` is a regular language, i.e. there exists
---   a DFA that recognizes the language
---
--- ## Main theorems
---
--- - `Dfa.pumping_lemma` : every sufficiently long string accepted by the DFA has a substring that
---   can be repeated arbitrarily many times (and have the overall string still be accepted)
+-- - `encoding_nat_bool`  : a binary encoding of `ℕ` in a simple alphabet.
+-- - `encoding_nat_Γ'`    : a binary encoding of `ℕ` in the alphabet used for TM's.
+-- - `unary_encoding_nat` : a unary encoding of `ℕ`
+-- - `encoding_bool_bool` : an encoding of `Bool`.
+-- - `encoding_list`     : an encoding of `List α` in the alphabet `α`.
+-- - `encoding_prod`     : an encoding of `α × β` from encodings of `α` and `β`.
 
-from mathlib.Algebra.Order.Kleene use ◌⋆
-from mathlib.Basic.Countable.Small use Countable-to_small
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Computability as Up
-from mathlib.Computability.Language use
-    Language, Language-coded, Language-complete_atomic_boolean_algebra, Language-has_add,
-    Language-has_membership, Language-has_mul, Language-has_singleton, Language-k_star,
-    Language-unwrap-cast, Language-wrap-cast
-use mathlib.Core.Prelude.Fin
-use mathlib.Data.Fintype.EquivFin.Finite
-from mathlib.Data.Fintype.Prod use Prod-fintype
-use mathlib.Data.Fintype.Prod.Prod
-from mathlib.Instances.Parts.Data use basics, complete_lattices, lists, naturals, sets
-use mathlib.Logic.Small.Defs.Small
+from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, leaf, leaf_inj, tags_apart, untag
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Core.Data.Function.HasLeftInverse
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.PUnit
+use mathlib.Data.Fintype.OfMap.Fintype
+from mathlib.Data.Fintype.Sum use Sum-fintype
+from mathlib.Data.List.Monad use List-alternative_monad
+from mathlib.Data.Num.Basic use
+    Num, Num-coded, Num-has_add, Num-has_one, PosNum, PosNum-coded, cast_num, cast_pos_num
+from mathlib.Data.Num.Lemmas use Num-add_monoid_with_one
+use mathlib.Data.Num.Lemmas.Num
+use mathlib.Data.Num.Lemmas.PosNum
+from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Equiv.List use List-countable
+from mathlib.Prelude.Algebra use
+    AddMonoidWithOne-to_nat_cast, MulZeroClass-to_zero, Nat-has_add, Nat-has_one,
+    Nat-mul_zero_class, ℕ↑
 from mathlib.Prelude.Base use
-    Coded, El, Fin, List, U, ap, by_em, code_of, codes, dec, enc, in_all, in_eq, nonempty_elim,
-    obtain, obtain₂, obtain₃, recode, refl, subst, sym, witness₃, Ω, ⇑, ⇓, ∃_reads, ∃₃, ∃₄, ∅,
-    ≡_reads, ◌*◌, ◌++◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ⟦◌⟧, ⟨◌⟩,
-    ｛◌｝
+    Bool, Coded, List, Option, Prf, V⁰, ap, codes, dec, false, in_all, in_eq, in_ex, in_refl,
+    out_eq, refl, some, suc, sym, true, zero, ℕ, ◌++◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from mathlib.Prelude.Basic use
-    Compl, CompleteLattice-to_lattice, ConditionallyCompletePartialOrderSup-to_partial_order,
-    Equiv-equiv_like-coe, Fin-fintype, Finite-of_fintype, Finite-to_countable, Fintype, Inhabited,
-    Nat-has_min, SemilatticeInf-to_min, Set, default, id, le_of_not-ge, min-eq_left, set_of, ◌ᶜ,
-    ◌⁻¹'◌, ｛◌｝⟨◌⟩
-from mathlib.Solve.Omega use fin_arith, nat_arith
+    Bool-decidable_eq, Bool-fintype, Bool-inhabited, Countable, Decidable, DecidableEq, Fintype,
+    HasLeftInverseᵖ, Inhabited, Injective, LeftInverse, List-decidable_eq_nil, List-has_append,
+    PUnit-fintype, Unit', default, id, ite-eq_right, some-at, if◌then◌else◌, pure⟨◌⟩, （◌，◌）
+from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
+from mathlib.SetTheory.Cardinal.Order use Cardinal-has_le
 from std.Equiv use ◌≃◌
 from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-use std.Logic.Or
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, mk, symm, symm_apply_apply
-  pub from mathlib.Logic.Equiv.Set.Equiv use preimage_symm_preimage, symm_preimage-preimage
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card, card-Fin
-  pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv
-  pub from mathlib.Data.Fintype.Pigeonhole.Fintype use exists_ne-map-eq_of_card-lt
-pub mod Language where
-  pub from mathlib.Computability.Language.Language use
-      add_def, compl-compl, ext, mem-inf, mem-kstar, mem-mul
+mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-le-aleph0
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-mk-le'
+mod DecidableEq where
+  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
+mod Injective where
+  pub from mathlib.Basic.Countable.Defs.Injective use countable
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use append_assoc, drop, map-cons, take
-  pub from mathlib.Core.Data.List.Lemmas.List use foldl-append, mem-cons_of_mem, mem-cons_self
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use length-take, take-take
-  pub from mathlib.Core.Data.List.TakeDrop.List use length-drop, take-append-drop
-  pub from mathlib.Core.Prelude.List use flatten, length, map
-  unfoldable pub from mathlib.Core.Prelude.List use foldl
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-union
-  pub from mathlib.Data.Set.Defs.Set use coded
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
--- A DFA is a set of states (`σ`), a transition function from state to state labeled by the
--- alphabet (`step`), a starting state (`start`) and a set of acceptance states (`accept`).
-pub record Dfa {ℓ κ} (α : Type ℓ) (σ : Type κ) : Type (ℓ ⊔ κ) where
-  -- A transition function from state to state labeled by the alphabet.
-  pub step : σ → α → σ
-  -- Starting state.
-  pub start : σ
-  -- Set of acceptance states.
-  pub accept : Set σ
-
-pub mod Dfa where
-  instance pub coded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ → Coded (Dfa α σ)
-  coded = hlevel (codes, Set.coded)
-
-  instance abbrev pub inhabited {ℓ κ} :
-      {α : Type ℓ} {σ : Type κ} ⦃inhσ : Inhabited σ⦄ → Inhabited (Dfa α σ)
-  inhabited = record { default = record { step = λ _ _. default; start = default; accept = ∅ } }
-
-  -- `eval_from M s x` evaluates `M` with input `x` starting from the state `s`.
-  unfoldable pub eval_from {ℓ κ} : {α : Type ℓ} {σ : Type κ} (M : Dfa α σ) (s : σ) → List α → σ
-  eval_from M s l = List.foldl M.step s l
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Dfa α σ) (s : σ) where
-    pub eval_from-nil : eval_from M s [] ≡ s
-    unfolding eval_from List.foldl
-    eval_from-nil = refl
-
-    pub eval_from-cons : (a : α) (x : List α) → eval_from M s (a ∷ x) ≡ eval_from M (M.step s a) x
-    unfolding eval_from List.foldl
-    eval_from-cons a x = refl
-
-    pub eval_from-singleton : (a : α) → eval_from M s [ a ] ≡ M.step s a
-    unfolding eval_from List.foldl
-    eval_from-singleton a = refl
-
-    pub eval_from-append-singleton :
-        (x : List α) (a : α) → eval_from M s (x ++ a ∷ []) ≡ M.step (eval_from M s x) a
-    unfolding eval_from List.foldl
-    eval_from-append-singleton x a = List.foldl-append {l = x}
-
-  -- `eval M x` evaluates `M` with input `x` starting from the state `M.start`.
-  unfoldable pub eval {ℓ κ} : {α : Type ℓ} {σ : Type κ} (M : Dfa α σ) → List α → σ
-  eval M l = eval_from M M.start l
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Dfa α σ) where
-    pub eval-nil : eval M [] ≡ M.start
-    unfolding eval eval_from List.foldl
-    eval-nil = refl
-
-    pub eval-singleton : (a : α) → eval M [ a ] ≡ M.step M.start a
-    unfolding eval eval_from List.foldl
-    eval-singleton a = refl
-
-    pub eval-append-singleton : (x : List α) (a : α) → eval M (x ++ a ∷ []) ≡ M.step (eval M x) a
-    unfolding eval
-    eval-append-singleton x a = eval_from-append-singleton M M.start x a
-
-    pub eval_from_of_append : (start : σ) (x y : List α)
-        → eval_from M start (x ++ y) ≡ eval_from M (eval_from M start x) y
-    unfolding eval_from
-    eval_from_of_append start x y = List.foldl-append
-
-  -- `accepts_from M s` is the language of `x` such that `eval_from M s x` is an accept state.
-  unfoldable pub accepts_from {ℓ κ} : {α : Type ℓ} {σ : Type κ} (M : Dfa α σ) (s : σ) → Language α
-  unfolding Language
-  accepts_from M s = set_of λ x. eval_from M s x ∈ᵖ M.accept
-
-  pub mem-accepts_from {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Dfa α σ) {s : σ} {x : List α}
-      → x ∈ accepts_from M s ↔ eval_from M s x ∈ M.accept
-  unfolding accepts_from Language Set ◌∈ᵖ◌
-  mem-accepts_from M = Iff.rfl
-
-  -- `accepts M` is the language of `x` such that `eval M x` is an accept state.
-  unfoldable pub accepts {ℓ κ} : {α : Type ℓ} {σ : Type κ} (M : Dfa α σ) → Language α
-  accepts M = accepts_from M M.start
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Dfa α σ) where
-    pub mem-accepts : {x : List α} → x ∈ accepts M ↔ eval M x ∈ M.accept
-    unfolding accepts accepts_from eval Language Set ◌∈ᵖ◌
-    mem-accepts = Iff.rfl
-
-    pub eval_from_split :
-        ⦃ftσ : Fintype σ⦄ {x : List α} {s t : σ} (hlen : Fintype.card σ ≤ List.length x)
-        (hx : eval_from M s x ≡ t)
-        → ∃₄ λ (q : σ) (a b c : List α).
-          x ≡ a ++ b ++ c
-          × (List.length a + List.length b ≤ Fintype.card σ
-              × (b ≢ [] × (eval_from M s a ≡ q × (eval_from M q b ≡ q × eval_from M q c ≡ t))))
-    eval_from_split {x} {s} {t} hlen hx =
-        obtain₂
-          (Fintype.exists_ne-map-eq_of_card-lt
-            (λ (n : Fin (Fintype.card σ + 1)). eval_from M s (List.take n.val x))
-            (rw Fintype.card-Fin (omega nat_arith)))
-          λ n m (hneq, heq).
-            by_em (n.val ≤ m.val) (go n m hneq heq)
-              λ hle. go m n (Ne.symm hneq) (sym heq) (le_of_not-ge hle)
-      where
-        go : (n m : Fin (Fintype.card σ + 1))
-            → n ≢ m
-            → eval_from M s (List.take n.val x) ≡ eval_from M s (List.take m.val x)
-            → n.val ≤ m.val
-            → ∃₄ λ (q : σ) (a b c : List α).
-              x ≡ a ++ b ++ c
-              × (List.length a + List.length b ≤ Fintype.card σ
-                  × (b ≢ [] × (eval_from M s a ≡ q × (eval_from M q b ≡ q × eval_from M q c ≡ t))))
-        go n m hneq heq hle =
-            let a = List.take n.val (List.take m.val x) in
-            let b = List.drop n.val (List.take m.val x) in
-            let q = eval_from M s a in
-            let hq : eval_from M q b ≡ q = rw (List.take-take, min-eq_left hle,
-              ← eval_from_of_append, heq, ← min-eq_left hle, ← List.take-take, min-eq_left hle,
-              List.take-append-drop) in
-            ∣ (q,
-              witness₃ a b (List.drop m.val x) (rw (List.take-append-drop, List.take-append-drop),
-                (simp (List.length-take, List.length-drop)
-                  (omega only (nat_arith, Fin.law n, Fin.law m, hlen, hle)),
-                (λ h. omega only (nat_arith, fin_arith, Fin.law n, Fin.law m, hlen, enc hneq, hle,
-                  simp (List.length-drop, List.length-take) at (ap List.length h)),
-                (refl, (hq,
-                rw (← hq, ← eval_from_of_append M q b (List.drop m.val x), ← eval_from_of_append,
-                    ← List.append_assoc, List.take-append-drop, List.take-append-drop)
-                  hx)))))) ∣₁
-
-    pub eval_from_of_pow :
-        {x y : List α} {s : σ} (hx : eval_from M s x ≡ s) (hy : y ∈ ｛ x ｝⟨ Language α ⟩ ⋆)
-        → eval_from M s y ≡ s
-    unfolding eval_from Language List.foldl
-    eval_from_of_pow {x} {s} hx hy = obtain (Language.mem-kstar.0 hy) λ S p. rw p.0 (go S p.1)
-      where
-        go : (S : List (List α))
-            → ((z : List α) → z ∈ S → z ∈ ｛◌｝ {β = Language α} x)
-            → eval_from M s (List.flatten S) ≡ s
-        go [] _ = refl
-        go (a ∷ S) hS =
-            rw (eval_from_of_append, Set.mem-singleton_iff.0 (hS a List.mem-cons_self), hx)
-              (go S λ z hz. hS z (List.mem-cons_of_mem a hz))
-
-    pub pumping_lemma :
-        ⦃ftσ : Fintype σ⦄ {x : List α} (hx : x ∈ accepts M) (hlen : Fintype.card σ ≤ List.length x)
-        → ∃₃ λ (a b c : List α).
-          x ≡ a ++ b ++ c
-          × (List.length a + List.length b ≤ Fintype.card σ
-              × (b ≢ [] × ｛ a ｝ * ｛ b ｝ ⋆ * ｛ c ｝ ≤ accepts M))
-    unfolding accepts eval Language Set Set.Subsetᵖ ◌≤ᵖ◌
-    pumping_lemma hx hlen = obtain (eval_from_split hlen refl) λ q h1. obtain₂ h1 λ a b h2.
-        obtain h2 λ c (e, (l, (nb, (ha, (hb, hc))))). witness₃ a b c (e, (l, (nb,
-          dec (
-            Set.Subset.fold λ y hy. obtain (Language.mem-mul.0 hy) λ ab (hab, r1).
-              obtain r1 λ c' (hc', e1). obtain (Language.mem-mul.0 hab) λ a' (ha', r2).
-                obtain r2 λ b' (hb', e2).
-                  rw (← e1, ← e2, Set.mem-singleton_iff.0 ha', Set.mem-singleton_iff.0 hc')
-                    ((mem-accepts).1 (
-                      subst (λ z. z ∈ M.accept)
-                        (sym (
-                          eval_from_of_append M M.start (a ++ b') c
-                          ∙ ap (λ z. eval_from M z c)
-                              (eval_from_of_append M M.start a b'
-                                ∙ ap (λ z. eval_from M z b') ha
-                                ∙ eval_from_of_pow hb hb')
-                          ∙ hc))
-                        ((mem-accepts).0 hx)))))))
-
-  -- `comap f M` pulls back the alphabet of `M` along `f`. In other words, it applies `f` to the
-  -- input before passing it to `M`.
-  unfoldable pub comap {ℓ κ μ} :
-      {α : Type ℓ} {σ : Type κ} {α' : Type μ} (f : α' → α) (M : Dfa α σ) → Dfa α' σ
-  comap f M = record { step = λ s a. M.step s (f a); start = M.start; accept = M.accept }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ where
-    mod _ {μ} {α' : Type μ} ⦃cα' : Coded α'⦄ (f : α' → α) (M : Dfa α σ) where
-      pub comap-accept : (comap f M).accept ≡ M.accept
-      unfolding comap
-      comap-accept = refl
-
-      pub comap-start : (comap f M).start ≡ M.start
-      unfolding comap
-      comap-start = refl
-
-      pub comap-step : (s : σ) (a : α') → (comap f M).step s a ≡ M.step s (f a)
-      unfolding comap
-      comap-step s a = refl
-
-    pub comap-id : (M : Dfa α σ) → comap id M ≡ M
-    unfolding comap
-    comap-id M = refl
-
-    mod _ {μ} (M : Dfa α σ) {α' : Type μ} ⦃cα' : Coded α'⦄ (f : α' → α) where
-      pub eval_from-comap :
-          (s : σ) (x : List α') → eval_from (comap f M) s x ≡ eval_from M s (List.map f x)
-      unfolding eval_from List.foldl
-      eval_from-comap s x = go s x
-        where
-          go : (s : σ) (x : List α') → eval_from (comap f M) s x ≡ eval_from M s (List.map f x)
-          go s [] = refl
-          go s (a ∷ l) = rw (List.map-cons, comap-step f M s a) (go (M.step s (f a)) l)
-
-      pub eval-comap : (x : List α') → eval (comap f M) x ≡ eval M (List.map f x)
-      unfolding comap eval
-      eval-comap x = rw (comap-start f M) (eval_from-comap _ x)
-
-      pub accepts-comap : accepts (comap f M) ≡ ⇑ (List.map f ⁻¹' ⇓ (accepts M))
-      unfolding Language
-      accepts-comap =
-          Language.ext
-            λ x. simp (mem-accepts, Up.Dfa.Dfa.eval-comap, comap-accept, Set.mem-preimage) Iff.rfl
-
-    mod _ {μ} {σ' : Type μ} ⦃cσ' : Coded σ'⦄ (g : σ ≃ σ') where
-      -- Lifts an equivalence on states to an equivalence on DFAs.
-      unfoldable pub reindex : Dfa α σ ≃ Dfa α σ'
-      reindex =
-          Equiv.mk
-            (λ M. record {
-              step = λ s a. ⟦ g ⟧ (M.step (⟦ Equiv.symm g ⟧ s) a);
-              start = ⟦ g ⟧ M.start;
-              accept = ⟦ Equiv.symm g ⟧ ⁻¹' M.accept;
-            })
-            (λ M. record {
-              step = λ s a. ⟦ Equiv.symm g ⟧ (M.step (⟦ g ⟧ s) a);
-              start = ⟦ Equiv.symm g ⟧ M.start;
-              accept = ⟦ g ⟧ ⁻¹' M.accept;
-            })
-            (in_all λ _. in_eq (simp (Equiv.symm_apply_apply, Equiv.preimage_symm_preimage)))
-            (in_all λ _. in_eq (simp (Equiv.apply_symm_apply, Equiv.symm_preimage-preimage)))
-
-      pub reindex_apply_accept :
-          (M : Dfa α σ) → (⟦ reindex ⟧ M).accept ≡ ⟦ Equiv.symm g ⟧ ⁻¹' M.accept
-      unfolding DFunLike.coe reindex
-      reindex_apply_accept M = refl
-
-      pub reindex_apply_start : (M : Dfa α σ) → (⟦ reindex ⟧ M).start ≡ ⟦ g ⟧ M.start
-      unfolding DFunLike.coe reindex
-      reindex_apply_start M = refl
-
-      pub reindex_apply_step : (M : Dfa α σ) (s : σ') (a : α)
-          → (⟦ reindex ⟧ M).step s a ≡ ⟦ g ⟧ (M.step (⟦ Equiv.symm g ⟧ s) a)
-      unfolding DFunLike.coe reindex
-      reindex_apply_step M s a = refl
-
-    pub reindex_refl : (M : Dfa α σ) → ⟦ reindex (Equiv.refl σ) ⟧ M ≡ M
-    unfolding DFunLike.coe reindex Equiv.refl Set ◌∈ᵖ◌
-    reindex_refl M = refl
-
-  pub symm_reindex {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {σ' : Type μ} ⦃cσ' : Coded σ'⦄
-      (g : σ ≃ σ')
-      → Equiv.symm (reindex {α = α} g) ≡ reindex (Equiv.symm g)
-  unfolding DFunLike.coe reindex
-  symm_reindex g = refl
-
-  pub eval_from-reindex {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Dfa α σ) {σ' : Type μ}
-      ⦃cσ' : Coded σ'⦄ (g : σ ≃ σ') (s : σ') (x : List α)
-      → eval_from (⟦ reindex {α = α} g ⟧ M) s x ≡ ⟦ g ⟧ (eval_from M (⟦ Equiv.symm g ⟧ s) x)
-  unfolding eval_from List.foldl
-  eval_from-reindex M g s [] = sym (Equiv.apply_symm_apply g s)
-  eval_from-reindex {α} M g s (a ∷ x) =
-      eval_from-reindex M g ((⟦ reindex {α = α} g ⟧ M).step s a) x
-      ∙ rw (reindex_apply_step, Equiv.symm_apply_apply) refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Dfa α σ) where
-    pub eval-reindex {μ} : {σ' : Type μ} ⦃cσ' : Coded σ'⦄ (g : σ ≃ σ') (x : List α)
-        → eval (⟦ reindex {α = α} g ⟧ M) x ≡ ⟦ g ⟧ (eval M x)
-    unfolding eval
-    eval-reindex g x = rw (eval_from-reindex, reindex_apply_start, Equiv.symm_apply_apply)
-
-    pub accepts-reindex {μ} :
-        {σ' : Type μ} ⦃cσ' : Coded σ'⦄ (g : σ ≃ σ') → accepts (⟦ reindex {α = α} g ⟧ M) ≡ accepts M
-    accepts-reindex g = Language.ext λ x.
-        simp (mem-accepts, Up.Dfa.Dfa.eval-reindex, reindex_apply_accept, Set.mem-preimage,
-            Equiv.symm_apply_apply)
-          Iff.rfl
-
-    pub comap-reindex {μ ν} :
-        {α' : Type μ} ⦃cα' : Coded α'⦄ {σ' : Type ν} ⦃cσ' : Coded σ'⦄ (f : α' → α) (g : σ ≃ σ')
-        → comap f (⟦ reindex {α = α} g ⟧ M) ≡ ⟦ reindex {α = α'} g ⟧ (comap f M)
-    unfolding DFunLike.coe comap reindex
-    comap-reindex f g = refl
-
-  -- DFAs are closed under complement:
-  -- Given a DFA `M`, `M ᶜ` is also a DFA such that L(Mᶜ) = {x ∣ x ∉ L(M)}.
-  instance abbrev pub has_compl {ℓ κ} : {α : Type ℓ} {σ : Type κ} → Compl (Dfa α σ)
-  has_compl = record { compl = λ M. record M { accept = M.accept ᶜ } }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Dfa α σ) where
-    pub compl_def : M ᶜ ≡ record { step = M.step; start = M.start; accept = M.accept ᶜ }
-    compl_def = refl
-
-    pub accepts_from-compl : (s : σ) → accepts_from (M ᶜ) s ≡ (accepts_from M s) ᶜ
-    unfolding accepts_from eval_from Set.Unwrapᵖ ◌∈ᵖ◌
-    accepts_from-compl s = refl
-
-    pub accepts-compl : accepts (M ᶜ) ≡ (accepts M) ᶜ
-    unfolding accepts accepts_from eval_from Set ◌∈ᵖ◌
-    accepts-compl = refl
-
-  mod _ {ℓ κ} {α : Type ℓ} {σ1 σ2 : Type κ} (M1 : Dfa α σ1) (M2 : Dfa α σ2) where
-    -- DFAs are closed under union.
-    unfoldable pub union : Dfa α (σ1 × σ2)
-    union = record {
-      step = λ s a. (M1.step s.0 a, M2.step s.1 a);
-      start = (M1.start, M2.start);
-      accept = set_of λ s. s.0 ∈ᵖ M1.accept ∨ᵖ s.1 ∈ᵖ M2.accept;
-    }
-
-    -- DFAs are closed under intersection.
-    unfoldable pub inter : Dfa α (σ1 × σ2)
-    inter = record {
-      step = λ s a. (M1.step s.0 a, M2.step s.1 a);
-      start = (M1.start, M2.start);
-      accept = set_of λ s. s.0 ∈ᵖ M1.accept ∧ᵖ s.1 ∈ᵖ M2.accept;
-    }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ1 : Type κ} ⦃cσ1 : Coded σ1⦄ {σ2 : Type κ}
-      ⦃cσ2 : Coded σ2⦄ (M1 : Dfa α σ1) (M2 : Dfa α σ2) where
-    pub union-accept : (union M1 M2).accept ≡ set_of λ s. s.0 ∈ᵖ M1.accept ∨ᵖ s.1 ∈ᵖ M2.accept
-    unfolding union
-    union-accept = refl
-
-    pub union-start : (union M1 M2).start ≡ (M1.start, M2.start)
-    unfolding union
-    union-start = refl
-
-    pub union-step : (s : σ1 × σ2) (a : α) → (union M1 M2).step s a ≡ (M1.step s.0 a, M2.step s.1 a)
-    unfolding union
-    union-step s a = refl
-
-    pub accepts_from-union : (s1 : σ1) (s2 : σ2)
-        → accepts_from (union M1 M2) (s1, s2) ≡ accepts_from M1 s1 + accepts_from M2 s2
-    unfolding accepts_from eval_from union List.foldl Set ◌∈ᵖ◌
-    accepts_from-union s1 s2 =
-        Language.ext
-          λ x. Iff.trans (go x s1 s2) (Iff.symm (rw Language.add_def (Set.mem-union x _ _)))
-      where
-        go : (x : List α) (s1 : σ1) (s2 : σ2)
-            → x ∈ accepts_from (union M1 M2) (s1, s2)
-              ↔ x ∈ accepts_from M1 s1 ∨₁ x ∈ accepts_from M2 s2
-        go [] s1 s2 = (λ h. recode h, λ h. recode h)
-        go (a ∷ x) s1 s2 =
-            let ih = go x (M1.step s1 a) (M2.step s2 a) in
-            (λ h. Or.imp (λ h. h) (λ h. h) (ih.0 h), λ h. ih.1 (Or.imp (λ h. h) (λ h. h) h))
-
-    pub accepts-union : accepts (union M1 M2) ≡ accepts M1 + accepts M2
-    unfolding accepts union
-    accepts-union = accepts_from-union M1.start M2.start
-
-    pub inter-start : (inter M1 M2).start ≡ (M1.start, M2.start)
-    unfolding inter
-    inter-start = refl
-
-    pub inter-accept : (inter M1 M2).accept ≡ set_of λ s. s.0 ∈ᵖ M1.accept ∧ᵖ s.1 ∈ᵖ M2.accept
-    unfolding inter
-    inter-accept = refl
-
-    pub inter-step : (s : σ1 × σ2) (a : α) → (inter M1 M2).step s a ≡ (M1.step s.0 a, M2.step s.1 a)
-    unfolding inter
-    inter-step s a = refl
-
-    pub accepts_from-inter : (s1 : σ1) (s2 : σ2)
-        → accepts_from (inter M1 M2) (s1, s2) ≡ accepts_from M1 s1 ⊓ accepts_from M2 s2
-    unfolding accepts_from eval_from inter List.foldl Set ◌∈ᵖ◌
-    accepts_from-inter s1 s2 = Language.ext λ x. Iff.trans (go x s1 s2) (Iff.symm Language.mem-inf)
-      where
-        go : (x : List α) (s1 : σ1) (s2 : σ2)
-            → x ∈ accepts_from (inter M1 M2) (s1, s2)
-              ↔ x ∈ accepts_from M1 s1 × x ∈ accepts_from M2 s2
-        go [] s1 s2 = (λ h. recode h, λ h. recode h)
-        go (a ∷ x) s1 s2 =
-            let ih = go x (M1.step s1 a) (M2.step s2 a) in
-            (λ h. let r = ih.0 h in (r.0, r.1), λ h. ih.1 (h.0, h.1))
-
-    pub accepts-inter : accepts (inter M1 M2) ≡ accepts M1 ⊓ accepts M2
-    unfolding accepts inter
-    accepts-inter = accepts_from-inter M1.start M2.start
-
-pub from Dfa use coded as Dfa-coded, inhabited as Dfa-inhabited, has_compl as Dfa-has_compl
-
-pub mod Language where
-  mod _ {ℓ} {T : Type ℓ} (L : Language T) where
-    unfoldable pub IsRegularᵖ : Ω
-    IsRegularᵖ =
-        code_of (∃₃ λ (σ : U {0}) (_ : Fintype σ.carrier) (M : Dfa T σ.carrier). Dfa.accepts M ≡ L)
-
-    -- A regular language is a language that is defined by a DFA with finite states.
-    abbrev pub IsRegular : Type 0
-    IsRegular = El IsRegularᵖ
-
-  pub mod IsRegular where
-    mod _ {ℓ} {T : Type ℓ} ⦃cT : Coded T⦄ where
-      mod _ {L : Language T} where
-        -- Lifts the state type `σ` inside `IsRegular` to a different universe.
-        iff-helper {κ μ} :
-            (hL : ∃₃ λ (σ : U {κ}) (_ : Fintype σ.carrier) (M : Dfa T σ.carrier). Dfa.accepts M ≡ L)
-            → ∃₃ λ (σ' : U {μ}) (_ : Fintype σ'.carrier) (M : Dfa T σ'.carrier). Dfa.accepts M ≡ L
-        iff-helper hL = obtain₃ hL λ σ w M hM.
-            let instance c = σ.coded in
-            let instance i = Finite.of_fintype _ ⦃ftα = w⦄ in
-            obtain Small.equiv-Small λ (σ' : U) h.
-              let instance d = σ'.coded in
-              nonempty_elim h λ f.
-                witness₃ σ' (Fintype.of_equiv _ ⦃ftα = w⦄ f) (⟦ Dfa.reindex {α = T} f ⟧ M)
-                  (Dfa.accepts-reindex M f ∙ hM)
-
-        -- A language is regular if and only if it is defined by a DFA with finite states.
-        --
-        -- This is more general than using the definition of `IsRegular` directly, as the state
-        -- type `σ` is universe-polymorphic.
-        pub iff {κ} :
-            IsRegular L
-            ↔ ∃₃ λ (σ : U {κ}) (_ : Fintype σ.carrier) (M : Dfa T σ.carrier). Dfa.accepts M ≡ L
-        unfolding IsRegularᵖ
-        iff = (λ h. Up.Dfa.Language.IsRegular.iff-helper {_, 0, _} (dec h),
-            λ h. enc (Up.Dfa.Language.IsRegular.iff-helper {_, _, 0} h))
-
-        pub fold :
-            (h : ∃₃ λ (σ : U {0}) (_ : Fintype σ.carrier) (M : Dfa T σ.carrier). Dfa.accepts M ≡ L)
-            → IsRegular L
-        unfolding IsRegularᵖ
-        fold h = enc h
-
-        pub «unfold» : (h : IsRegular L)
-            → ∃₃ λ (σ : U {0}) (_ : Fintype σ.carrier) (M : Dfa T σ.carrier). Dfa.accepts M ≡ L
-        unfolding IsRegularᵖ
-        «unfold» h = dec h
-
-      pub compl : {L : Language T} (h : IsRegular L) → IsRegular (L ᶜ)
-      unfolding Dfa.accepts Dfa.accepts_from Dfa.eval_from Set ◌∈ᵖ◌
-      compl h = obtain («unfold» h) λ σ h'.
-          obtain h'
-            λ i h''. obtain h'' λ M hM. fold (∣ (σ, ∣ (i, ∣ (M ᶜ, rw (← hM) refl) ∣₁) ∣₁) ∣₁)
-
-      pub of_compl : {L : Language T} (h : IsRegular (L ᶜ)) → IsRegular L
-      of_compl {L} h = rw (compl-compl L) at (compl h)
-
-  -- Regular languages are closed under complement.
-  pub IsRegular_compl {ℓ} :
-      {T : Type ℓ} ⦃cT : Coded T⦄ {L : Language T} → IsRegular (L ᶜ) ↔ IsRegular L
-  IsRegular_compl = (IsRegular.of_compl, IsRegular.compl)
-
-  pub mod IsRegular where
-    mod _ {ℓ} {T : Type ℓ} ⦃cT : Coded T⦄ {L1 L2 : Language T} (h1 : IsRegular L1)
-        (h2 : IsRegular L2) where
-      -- Regular languages are closed under union.
-      pub add : IsRegular (L1 + L2)
-      add = obtain₃ («unfold» h1) λ a w M m. obtain₃ («unfold» h2) λ b x N n.
-          let instance c = a.coded in
-          let instance d = b.coded in
-          fold (
-            witness₃ ⟨ a.carrier × b.carrier ⟩ (Prod.fintype _ _ ⦃ftα = w⦄ ⦃ftβ = x⦄)
-              (Dfa.union M N) (rw (Dfa.accepts-union, m, n)))
-
-      -- Regular languages are closed under intersection.
-      pub inf : IsRegular (L1 ⊓ L2)
-      inf = obtain₃ («unfold» h1) λ a w M m. obtain₃ («unfold» h2) λ b x N n.
-          let instance c = a.coded in
-          let instance d = b.coded in
-          fold (
-            witness₃ ⟨ a.carrier × b.carrier ⟩ (Prod.fintype _ _ ⦃ftα = w⦄ ⦃ftβ = x⦄)
-              (Dfa.inter M N) (rw (Dfa.accepts-inter, m, n)))
+  pub from mathlib.Core.Data.List.Basic.List use append-nil, filter_map
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      cons-ne-nil, filter_map-append, filter_map-map, filter_map-some, map-id-fun', map-map
+  pub from mathlib.Core.Prelude.List use coded, length, map
+  pub from mathlib.Data.List.Basic.List use filter_map-none
+  pub from mathlib.Data.List.Monad.List use alternative_monad
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Option where
+  pub from mathlib.Core.Prelude.Option use coded
+  pub from mathlib.Data.Option.Basic.Option use some-Injective
+  pub from mathlib.Data.Option.NAry.Option use map₂, map₂-coe_right
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use get_left?, get_right?
+
+mod Root where
+  pub mod Id where
+    pub from mathlib.Base.Codes.Inductive.Id use cong
+
+  pub mod Unit where
+    pub from mathlib.Core.Prelude.Unit use unit
+
+-- An encoding of a type in a certain alphabet, together with a decoding.
+pub record Encoding {ℓ κ} (α : Type ℓ) (Γ : Type κ) : Type (ℓ ⊔ κ) where
+  -- The encoding function
+  pub encode : α → List Γ
+  -- The decoding function
+  pub decode : List Γ → Option α
+  -- Decoding and encoding are inverses of each other.
+  pub decode_encode' : (x : α) → decode (encode x) ≐ some x
+
+pub mod Encoding where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ where
+    instance pub coded : Coded (Encoding α Γ)
+    coded = hlevel (codes, List.coded, Option.coded)
+
+    pub decode-encode : (e : Encoding α Γ) (x : α) → e.decode (e.encode x) ≡ some x
+    decode-encode e x = out_eq (e.decode_encode' x)
+
+    pub encode-Injective : (e : Encoding α Γ) → Injective e.encode
+    encode-Injective e = Injective.fold λ a b h.
+        Injective.unfold (Option.some-Injective α) a b
+          (sym (decode-encode e a) ∙ ap e.decode h ∙ decode-encode e b)
+
+pub from Encoding use coded as Encoding-coded
+
+-- A standard Turing machine alphabet, consisting of blank,bit0,bit1,bra,ket,comma.
+pub data Γ' : Type 0 where
+  blank : Γ'
+  bit : Bool → Γ'
+  bra : Γ'
+  ket : Γ'
+  comma : Γ'
+
+abbrev pub Γ'-code : Γ' → V⁰ {0}
+Γ'-code Γ'.blank = ind_tag 0 ind_nil
+Γ'-code (Γ'.bit b) = ind_tag 1 (leaf b)
+Γ'-code Γ'.bra = ind_tag 2 ind_nil
+Γ'-code Γ'.ket = ind_tag 3 ind_nil
+Γ'-code Γ'.comma = ind_tag 4 ind_nil
+
+abbrev pub Γ'-code_inj : (x y : Γ') → Prf (Γ'-code x ≡ Γ'-code y) → Id {0} Γ' x y
+Γ'-code_inj Γ'.blank Γ'.blank _ = Id.refl
+Γ'-code_inj (Γ'.bit _) (Γ'.bit _) p = Root.Id.cong Γ'.bit (leaf_inj (untag p))
+Γ'-code_inj Γ'.bra Γ'.bra _ = Id.refl
+Γ'-code_inj Γ'.ket Γ'.ket _ = Id.refl
+Γ'-code_inj Γ'.comma Γ'.comma _ = Id.refl
+Γ'-code_inj _ _ p = tags_apart p tt
+
+instance abbrev pub Γ'-coded : Coded Γ'
+Γ'-coded = record { code = Γ'-code; inj = Γ'-code_inj }
+
+abbrev pub Γ'-fintype-cases {ℓ} :
+    (motive : Γ' → Type ℓ) (x : Γ') (h₁ : Unit {0} → motive Γ'.blank)
+    (h₂ : (a : Bool) → motive (Γ'.bit a)) (h₃ : Unit {0} → motive Γ'.bra)
+    (h₄ : Unit {0} → motive Γ'.ket) (h₅ : Unit {0} → motive Γ'.comma)
+    → motive x
+Γ'-fintype-cases motive x h₁ h₂ h₃ h₄ h₅ = elim x as motive [
+  | Γ'.blank ↦ h₁ tt
+  | Γ'.bit b ↦ h₂ b
+  | Γ'.bra ↦ h₃ tt
+  | Γ'.ket ↦ h₄ tt
+  | Γ'.comma ↦ h₅ tt
+]
+
+abbrev pub Γ'-fintype-cases_sum {ℓ} :
+    (motive : Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0} → Type ℓ)
+    (x : Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0})
+    (h₁ : Unit {0} → motive (Sum.inl PUnit.unit)) (h₂ : (a : Bool) → motive (Sum.inr (Sum.inl a)))
+    (h₃ : Unit {0} → motive (Sum.inr (Sum.inr (Sum.inl PUnit.unit))))
+    (h₄ : Unit {0} → motive (Sum.inr (Sum.inr (Sum.inr (Sum.inl PUnit.unit)))))
+    (h₅ : Unit {0} → motive (Sum.inr (Sum.inr (Sum.inr (Sum.inr PUnit.unit)))))
+    → motive x
+Γ'-fintype-cases_sum motive x h₁ h₂ h₃ h₄ h₅ = elim x as motive [
+  | Sum.inl _ ↦ h₁ tt
+  | Sum.inr val ↦ elim val as (λ x. motive (Sum.inr x)) [
+    | Sum.inl val ↦ h₂ val
+    | Sum.inr val ↦ elim val as (λ x. motive (Sum.inr (Sum.inr x))) [
+      | Sum.inl _ ↦ h₃ tt
+      | Sum.inr val ↦ elim val as (λ x. motive (Sum.inr (Sum.inr (Sum.inr x)))) [
+        | Sum.inl _ ↦ h₄ tt
+        | Sum.inr _ ↦ h₅ tt
+      ]
+    ]
+  ]
+]
+
+pub Γ'-fintype-left_inverse :
+    LeftInverse
+      (λ (x : Γ'). elim x as (λ _. Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0}) [
+        | Γ'.blank ↦ Sum.inl tt
+        | Γ'.bit a ↦ Sum.inr (Sum.inl a)
+        | Γ'.bra ↦ Sum.inr (Sum.inr (Sum.inl tt))
+        | Γ'.ket ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inl tt)))
+        | Γ'.comma ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inr tt)))
+      ])
+      λ x. elim x as (λ _. Γ') [
+        | Sum.inl _ ↦ Γ'.blank
+        | Sum.inr val ↦ elim val [
+          | Sum.inl a ↦ Γ'.bit a
+          | Sum.inr val ↦ elim val [
+            | Sum.inl _ ↦ Γ'.bra
+            | Sum.inr val ↦ elim val [ Sum.inl _ ↦ Γ'.ket | Sum.inr _ ↦ Γ'.comma ]
+          ]
+        ]
+      ]
+Γ'-fintype-left_inverse = dec (
+    in_all λ x. in_eq (
+      go
+        (λ x. elim x as (λ _. Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit') [
+          | Γ'.blank ↦ Sum.inl Root.Unit.unit
+          | Γ'.bit a ↦ Sum.inr (Sum.inl a)
+          | Γ'.bra ↦ Sum.inr (Sum.inr (Sum.inl Root.Unit.unit))
+          | Γ'.ket ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit)))
+          | Γ'.comma ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inr Root.Unit.unit)))
+        ])
+        (λ x. elim x as (λ _. Γ') [
+          | Sum.inl _ ↦ Γ'.blank
+          | Sum.inr val ↦ elim val [
+            | Sum.inl a ↦ Γ'.bit a
+            | Sum.inr val ↦ elim val [
+              | Sum.inl _ ↦ Γ'.bra
+              | Sum.inr val ↦ elim val [ Sum.inl _ ↦ Γ'.ket | Sum.inr _ ↦ Γ'.comma ]
+            ]
+          ]
+        ])
+        refl (λ _. refl) refl refl refl x))
+  where
+    go :
+        (g : Γ' → Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit')
+        (f : Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit' → Γ')
+        → g (f (Sum.inl Root.Unit.unit)) ≡ Sum.inl Root.Unit.unit
+        → ((t : Bool) → g (f (Sum.inr (Sum.inl t))) ≡ Sum.inr (Sum.inl t))
+        → g (f (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit))))
+          ≡ Sum.inr (Sum.inr (Sum.inl Root.Unit.unit))
+        → g (f (Sum.inr (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit)))))
+          ≡ Sum.inr (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit)))
+        → g (f (Sum.inr (Sum.inr (Sum.inr (Sum.inr Root.Unit.unit)))))
+          ≡ Sum.inr (Sum.inr (Sum.inr (Sum.inr Root.Unit.unit)))
+        → (x : Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit') → g (f x) ≡ x
+    go g f a b c d e (Sum.inl _) = a
+    go g f a b c d e (Sum.inr (Sum.inl t)) = b t
+    go g f a b c d e (Sum.inr (Sum.inr (Sum.inl _))) = c
+    go g f a b c d e (Sum.inr (Sum.inr (Sum.inr (Sum.inl _)))) = d
+    go g f a b c d e (Sum.inr (Sum.inr (Sum.inr (Sum.inr _)))) = e
+
+abbrev pub Γ'-proxy_type_equiv : Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0} ≃ Γ'
+Γ'-proxy_type_equiv =
+    Equiv.mk
+      (λ x. elim x as (λ _. Γ') [
+        | Sum.inl _ ↦ Γ'.blank
+        | Sum.inr val ↦ elim val [
+          | Sum.inl a ↦ Γ'.bit a
+          | Sum.inr val ↦ elim val [
+            | Sum.inl _ ↦ Γ'.bra
+            | Sum.inr val ↦ elim val [ Sum.inl _ ↦ Γ'.ket | Sum.inr _ ↦ Γ'.comma ]
+          ]
+        ]
+      ])
+      (λ x. elim x as (λ _. Unit ⊎ Bool ⊎ Unit ⊎ Unit ⊎ Unit) [
+        | Γ'.blank ↦ Sum.inl tt
+        | Γ'.bit a ↦ Sum.inr (Sum.inl a)
+        | Γ'.bra ↦ Sum.inr (Sum.inr (Sum.inl tt))
+        | Γ'.ket ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inl tt)))
+        | Γ'.comma ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inr tt)))
+      ])
+      Γ'-fintype-left_inverse
+      (in_all λ x.
+        in_eq
+          (elim x
+            as (λ x.
+              Γ'-fintype-cases_sum (λ _. Γ')
+                (Γ'-fintype-cases (λ _. Unit ⊎ Bool ⊎ Unit ⊎ Unit ⊎ Unit) x (λ _. Sum.inl tt)
+                  (λ a. Sum.inr (Sum.inl a)) (λ _. Sum.inr (Sum.inr (Sum.inl tt)))
+                  (λ _. Sum.inr (Sum.inr (Sum.inr (Sum.inl tt))))
+                  λ _. Sum.inr (Sum.inr (Sum.inr (Sum.inr tt))))
+                (λ _. Γ'.blank) (λ a. Γ'.bit a) (λ _. Γ'.bra) (λ _. Γ'.ket) (λ _. Γ'.comma)
+              ≡ x) [
+                | Γ'.blank ↦ refl
+                | Γ'.bit _ ↦ refl
+                | Γ'.bra ↦ refl
+                | Γ'.ket ↦ refl
+                | Γ'.comma ↦ refl
+              ]))
+
+unfoldable pub Γ'-decidable_eq-dec_eq : (x y : Γ') → Decidable (x ≡ᵖ y)
+Γ'-decidable_eq-dec_eq x y =
+    DecidableEq.of_discrete (hlevel (DecidableEq.discrete Bool.decidable_eq)) x y
+
+instance abbrev pub Γ'-decidable_eq : DecidableEq Γ'
+Γ'-decidable_eq = Γ'-decidable_eq-dec_eq
+
+instance abbrev pub Γ'-fintype : Fintype Γ'
+Γ'-fintype = Fintype.of_equiv _ Γ'-proxy_type_equiv
+
+pub mod Computability where
+  instance abbrev pub inhabited_Γ' : Inhabited Γ'
+  inhabited_Γ' = record { default = Γ'.blank }
+
+pub from Computability use inhabited_Γ' as Computability-inhabited_Γ'
+
+-- The natural inclusion of `Bool` in `Γ'`.
+unfoldable pub inclusion_bool_Γ' : Bool → Γ'
+inclusion_bool_Γ' a = Γ'.bit a
+
+-- An arbitrary section of the natural inclusion of `Bool` in `Γ'`.
+unfoldable pub section_Γ'_bool : Γ' → Bool
+section_Γ'_bool a = elim a [ Γ'.bit b ↦ b | _ ↦ default ]
+
+pub section_Γ'_bool-inclusion_bool_Γ' : {b : Bool} → section_Γ'_bool (inclusion_bool_Γ' b) ≡ b
+unfolding inclusion_bool_Γ' section_Γ'_bool
+section_Γ'_bool-inclusion_bool_Γ' = refl
+
+pub inclusion_bool_Γ'-Injective : Injective inclusion_bool_Γ'
+unfolding HasLeftInverseᵖ
+inclusion_bool_Γ'-Injective = HasLeftInverse.injective (dec
+      (in_ex section_Γ'_bool (in_all λ b. in_eq section_Γ'_bool-inclusion_bool_Γ')))
+
+-- An encoding function of the positive binary numbers in `Bool`.
+unfoldable pub encode_pos_num : PosNum → List Bool
+encode_pos_num PosNum.one = [ true ]
+encode_pos_num (PosNum.bit1 n) = true ∷ encode_pos_num n
+encode_pos_num (PosNum.bit0 n) = false ∷ encode_pos_num n
+
+-- An encoding function of the binary numbers in `Bool`.
+unfoldable pub encode_num : Num → List Bool
+encode_num a = elim a [ Num.zero ↦ [] | Num.pos n ↦ encode_pos_num n ]
+
+-- An encoding function of `ℕ` in `Bool`.
+unfoldable pub encode_nat : (n : ℕ) → List Bool
+encode_nat n = encode_num (ℕ↑ n)
+
+-- A decoding function from `List Bool` to the positive binary numbers.
+unfoldable pub decode_pos_num : List Bool → PosNum
+decode_pos_num [] = PosNum.one
+decode_pos_num (false ∷ l') = PosNum.bit0 (decode_pos_num l')
+decode_pos_num (true ∷ l') = if l' ≡ᵖ [] then PosNum.one else PosNum.bit1 (decode_pos_num l')
+
+-- A decoding function from `List Bool` to the binary numbers.
+unfoldable pub decode_num : List Bool → Num
+decode_num l = if l ≡ᵖ [] then Num.zero else cast_pos_num (decode_pos_num l)
+
+-- A decoding function from `List Bool` to `ℕ`.
+unfoldable pub decode_nat : List Bool → ℕ
+decode_nat l = cast_num (decode_num l)
+
+pub encode_pos_num_nonempty : (n : PosNum) → encode_pos_num n ≢ []
+unfolding encode_pos_num
+encode_pos_num_nonempty n = go n
+  where
+    go : (n : PosNum) → encode_pos_num n ≢ []
+    go PosNum.one = List.cons-ne-nil _ _
+    go (PosNum.bit1 m) = List.cons-ne-nil _ _
+    go (PosNum.bit0 m) = List.cons-ne-nil _ _
+
+pub decode-encode_pos_num : (n : PosNum) → decode_pos_num (encode_pos_num n) ≡ n
+unfolding decode_pos_num encode_pos_num
+decode-encode_pos_num PosNum.one = refl
+decode-encode_pos_num (PosNum.bit1 m) =
+    rw (decode-encode_pos_num m)
+      (ite-eq_right (λ h. encode_pos_num_nonempty m (out_eq h)) {t = PosNum.one})
+decode-encode_pos_num (PosNum.bit0 m) = ap PosNum.bit0 (decode-encode_pos_num m)
+
+pub decode-encode_num : (n : Num) → decode_num (encode_num n) ≡ n
+unfolding decode_num encode_num
+decode-encode_num n = elim n as (λ z. decode_num (encode_num z) ≡ z) [
+  | Num.zero ↦ refl
+  | Num.pos p ↦
+      rw (decode-encode_pos_num p, PosNum.cast_to_Num p)
+        (ite-eq_right (λ h. encode_pos_num_nonempty p (out_eq h)) {t = Num.zero})
+]
+
+pub decode-encode_nat : (n : ℕ) → decode_nat (encode_nat n) ≡ n
+unfolding decode_nat encode_nat
+decode-encode_nat n = ap cast_num (decode-encode_num (ℕ↑ n)) ∙ Num.to_of_nat n
+
+-- A binary `Encoding` of `ℕ` in `Bool`.
+unfoldable pub encoding_nat_bool : Encoding ℕ Bool
+encoding_nat_bool = record {
+  encode = encode_nat;
+  decode = λ n. some (decode_nat n);
+  decode_encode' = λ n. in_eq (ap some-at (decode-encode_nat n));
+}
+
+pub encoding_nat_Γ'-decode-encode_nat :
+    (x : ℕ) → decode_nat (List.map section_Γ'_bool (List.map inclusion_bool_Γ' (encode_nat x))) ≐ x
+encoding_nat_Γ'-decode-encode_nat x =
+    in_eq
+      (simp (List.map-map, section_Γ'_bool-inclusion_bool_Γ', List.map-id-fun', decode-encode_nat))
+
+-- A binary `Encoding` of `ℕ` in `Γ'`.
+unfoldable pub encoding_nat_Γ' : Encoding ℕ Γ'
+encoding_nat_Γ' = record {
+  encode = λ x. List.map inclusion_bool_Γ' (encode_nat x);
+  decode = λ x. some (decode_nat (List.map section_Γ'_bool x));
+  decode_encode' = λ x. in_eq λ i. some (out_eq (encoding_nat_Γ'-decode-encode_nat x) i);
+}
+
+-- A unary encoding function of `ℕ` in `Bool`.
+unfoldable pub unary_encode_nat : ℕ → List Bool
+unary_encode_nat zero = []
+unary_encode_nat (suc n') = true ∷ unary_encode_nat n'
+
+-- A unary decoding function from `List Bool` to `ℕ`.
+unfoldable pub unary_decode_nat : List Bool → ℕ
+unary_decode_nat l = List.length l
+
+pub unary-decode-encode_nat : (n : ℕ) → unary_decode_nat (unary_encode_nat n) ≡ n
+unfolding unary_decode_nat unary_encode_nat
+unary-decode-encode_nat zero = refl
+unary-decode-encode_nat (suc n) = ap suc (unary-decode-encode_nat n)
+
+-- A unary `Encoding` of `ℕ` in `Bool`.
+unfoldable pub unary_encoding_nat : Encoding ℕ Bool
+unary_encoding_nat = record {
+  encode = unary_encode_nat;
+  decode = λ n. some (unary_decode_nat n);
+  decode_encode' = λ n. in_eq (ap some-at (unary-decode-encode_nat n));
+}
+
+-- An encoding function of `Bool` in `Bool`.
+abbrev pub encode_bool : Bool → List Bool
+encode_bool a = pure⟨ List.alternative_monad.to_pure ⟩ a
+
+pub mod Computability where
+  -- A decoding function from `List Bool` to `Bool`.
+  unfoldable pub decode_bool : List Bool → Bool
+  decode_bool l = elim l [ [] ↦ default | b ∷ _ ↦ b ]
+
+pub decode-encode_bool : (b : Bool) → Computability.decode_bool (encode_bool b) ≡ b
+unfolding Computability.decode_bool
+decode-encode_bool b = refl
+
+-- An `Encoding` of `Bool` in `Bool`.
+unfoldable pub encoding_bool_bool : Encoding Bool Bool
+encoding_bool_bool = record {
+  encode = encode_bool;
+  decode = λ x. some (Computability.decode_bool x);
+  decode_encode' = λ x. in_eq (ap some-at (decode-encode_bool x));
+}
+
+instance abbrev pub inhabited_encoding : Inhabited (Encoding Bool Bool)
+inhabited_encoding = record { default = encoding_bool_bool }
+
+pub mod Encoding where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ (e : Encoding α Γ) where
+    pub card-le-card-List : Cardinal.lift {ℓ, κ} (♯ᶜ α) ≤ Cardinal.lift {κ, ℓ} (♯ᶜ (List Γ))
+    card-le-card-List = Cardinal.lift-mk-le'.1 (dec (Nonempty.intro
+          (record { to_fun = e.encode; inj'' = encode-Injective e })))
+
+    pub card-le-aleph0 : ⦃cntΓ : Countable Γ⦄ → ♯ᶜ α ≤ ℵ₀
+    card-le-aleph0 = Cardinal.mk-le-aleph0 ⦃cntα = Injective.countable (encode-Injective e)⦄
+
+-- An `Encoding` of a `List α` in alphabet `α`, encoded directly.
+unfoldable pub encoding_list : (α : Type 0) → Encoding (List α) α
+encoding_list α = record { encode = id; decode = some; decode_encode' = λ _. in_refl }
+
+-- Given an `Encoding` of `α` and `β`, constructs an `Encoding` of `α × β` by concatenating the
+-- encodings, mapping the symbols from the first encoding with `Sum.inl` and those from the second
+-- with `Sum.inr`.
+unfoldable pub encoding_prod {ℓ κ μ ν} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {Γ₁ : Type μ} ⦃cΓ₁ : Coded Γ₁⦄
+    {Γ₂ : Type ν} ⦃cΓ₂ : Coded Γ₂⦄ (ea : Encoding α Γ₁) (eb : Encoding β Γ₂)
+    → Encoding (α × β) (Γ₁ ⊎ Γ₂)
+encoding_prod {Γ₁} {Γ₂} ea eb = record {
+  encode = λ x. List.map Sum.inl (ea.encode x.0) ++ List.map Sum.inr (eb.encode x.1);
+  decode = λ x.
+      Option.map₂ （◌，◌） (ea.decode (List.filter_map Sum.get_left? x))
+        (eb.decode (List.filter_map Sum.get_right? x));
+  -- get_left? ∘ inl computes to some, get_left? ∘ inr to λ _. none
+  decode_encode' =
+      unfold Sum.get_left? Sum.get_right? in
+      λ x. in_eq (
+        simp (List.filter_map-append, List.filter_map-map, List.filter_map-some,
+          List.filter_map-none, List.append-nil, Encoding.decode-encode, Option.map₂-coe_right));
+}
 
 -- ── rulesets
-pub ruleset simps = (Dfa.union-accept, Dfa.eval_from-singleton, Dfa.reindex_apply_accept,
-    Dfa.reindex_apply_start, Dfa.eval_from-append-singleton, Dfa.reindex_apply_step,
-    Dfa.eval_from-reindex, Dfa.eval-reindex, Dfa.accepts-reindex, Dfa.inter-start, Dfa.inter-accept,
-    Dfa.inter-step, Dfa.accepts_from-inter, Dfa.accepts-inter, Dfa.eval-append-singleton,
-    Dfa.comap-accept, Dfa.comap-start, Dfa.comap-step, Dfa.eval_from-comap, Dfa.eval-comap,
-    Dfa.accepts-comap, Dfa.symm_reindex, Language.IsRegular_compl, Dfa.union-start, Dfa.union-step,
-    Dfa.accepts_from-union, Dfa.accepts-union, Dfa.accepts_from-compl, Dfa.eval_from-nil,
-    Dfa.comap-id, Dfa.eval_from-cons, Dfa.reindex_refl, Dfa.eval-singleton, Dfa.accepts-compl,
-    Dfa.eval-nil)
+pub ruleset simps = (Encoding.decode-encode, unary-decode-encode_nat, decode-encode_pos_num,
+    decode-encode_num, section_Γ'_bool-inclusion_bool_Γ', decode-encode_nat, decode-encode_bool)

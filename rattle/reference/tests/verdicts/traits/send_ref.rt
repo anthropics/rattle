@@ -3,6 +3,6 @@
 
 //= invalid: a bound doesn't hold
 
-fn g<T: Send>() {}
-fn h<T: Send>() { g::<&T>(); }
+struct P(*const u8);
+static X: Option<P> = None;
 fn main() -> u8 { 0 }

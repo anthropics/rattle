@@ -2,210 +2,235 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Floats {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Frame {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Writing.Effects use Fetches
-from Rattle.flat.specs.Internal.Writing.Forms use IsXmm
-from Rattle.flat.specs.Internal.Writing.Moving use Holds, Offers
-from Rattle.flat.specs.Lemmas.Writing.Effects.Floats use
-    apart_computes, binary_computes, compares, gives_word, is_binary, is_comparison, is_on_float,
-    loads_bits, makes_float, makes_word, moves_bits, rounds, truncates, unary_computes
-from Rattle.flat.specs.Lemmas.Writing.Effects.Fusing use fuses, is_fused
-from Rattle.flat.specs.Lemmas.Writing.Lines.Running use writes_more, writes_then
-from Rattle.flat.specs.Lemmas.Writing.Lines.Sides use
-    direct_offer, float_can_move, float_holder, offer_has_no_index, offered_is_operand, slot_offer
-from Rattle.flat.specs.Lemmas.Writing.Words.Offered use writes_both
-from Rattle.flat.types use emit-Place as Place
-from Rattle.flat_machine.specs.Lines use Line
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, ◌≡◌
+from Rattle.flat.specs.Internal.Writing.Emitting use setup_of
+from Rattle.flat.specs.Internal.Writing.Forms use signed
+from Rattle.flat.specs.Lemmas.Writing.Choosing.Framing use adds_down, adds_up
+from Rattle.flat.specs.Lemmas.Writing.Lines.Running use adds_then
+from Rattle.flat.specs.View use program_of
+from Rattle.flat_ir.specs.Lemmas.Positions use op_found
+from Rattle.flat_ir.specs.Program use symbol_at
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_machine.specs.Lines use pops, pushes
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from RattleIntegers.Integer use neg_ℤ, pos
+from RattleLemmas.Proofs.Rules use bounds
+from native.Bool use eqb, leb
+from std.Bool use false, true
+from std.List use [], append-nil, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub emit-floats-binary-returns-then-own-to : goal.emit-floats-binary-returns-then-own-to-goal
-emit-floats-binary-returns-then-own-to known = λ program (given, is_target, kind).
-    let op = known.args.op in
-    let right = known.args.right in
-    let own = known.in-Register.field-0 in
-    let held = known.in-Register.is in
-    let facts = is_binary program op known.args.left right given known.args.to kind is_target in
-    let apart : IsXmm own × ¬ (own ≡ 30) = grind_qf only (rw held at facts.left) in
-    let found = known.source-from.ensures.operand in
-    writes_more (known.source-from.ensures.offers omega)
-      (rw found at (
-        known.of_floats.ensures.value (facts.is_operator, facts.is_size,
-          (facts.is_float.0, apart.0), rw found (offered_is_operand right 30),
-          rw found (offer_has_no_index right 30))))
+pub emit-frame-call-returns-then-is_framed-clause-calls :
+    goal.emit-frame-call-returns-then-is_framed-clause-calls-goal
+emit-frame-call-returns-then-is_framed-clause-calls known = bridge.but known.args.e.new (
+    simp known.end-e
+      (λ given position sized _.
+          let op = known.args.op in
+          let direct : (eqb op.x 1 ≡ false) × (eqb op.x 2 ≡ false) =
+            grind_qf only (known.if-x-eq1.is, known.if-x-eq2.is) in
+          let framed : (setup_of given).layout.is_framed ≡ true =
+            sym (
+              (simp known.end-e at
+                (bridge.beside known.args.e.new known.is_framed.ensures.value)).0)
+            ∙ known.if-is_framed.is in
+          let symbol : symbol_at (setup_of given).program op.c ≡ known.symbol-symbol.result = sym (
+            (simp known.end-e at
+              (bridge.beside known.args.e.new known.symbol-symbol.ensures.value)).0) in
+          let added =
+            (simp known.end-e at
+              (bridge.beside known.args.e.new known.call_from_frame.ensures.value)).0 in
+          rw (direct.0, direct.1, framed, symbol) (rw (sized.checks_late framed, framed) at added),
+        refl))
+
+pub emit-frame-call-returns-clause-calls : goal.emit-frame-call-returns-clause-calls-goal
+emit-frame-call-returns-clause-calls known = bridge.but known.args.e.new (
+    simp known.end-e
+      (λ given position _ _.
+          let op = known.args.op in
+          let direct : (eqb op.x 1 ≡ false) × (eqb op.x 2 ≡ false) =
+            grind_qf only (known.if-x-eq1.is, known.if-x-eq2.is) in
+          let bare : (setup_of given).layout.is_framed ≡ false =
+            sym (
+              (simp known.end-e at
+                (bridge.beside known.args.e.new known.is_framed.ensures.value)).0)
+            ∙ known.if-is_framed.is in
+          let symbol : symbol_at (setup_of given).program op.c ≡ known.symbol-symbol.result = sym (
+            (simp known.end-e at
+              (bridge.beside known.args.e.new known.symbol-symbol.ensures.value)).0) in
+          let few = given.is_placed.is_allocated.is_laid_out.saves_once in
+          let moved =
+            ((simp known.end-e at (bridge.beside known.args.e.new known.move_rsp.ensures.value)).0)
+              (omega only,
+                omega only (few,
+                  (simp known.end-e at
+                    (bridge.beside known.args.e.new known.pushed.ensures.value)).0)) in
+          rw (direct.0, direct.1, bare, symbol)
+            (adds_then
+              (rw
+                ((simp known.end-e at
+                  (bridge.beside known.args.e.new known.pushed.ensures.value)).0)
+                at moved)
+              known.jump_to_symbol.ensures.value),
+        refl))
+
+pub emit-frame-epilogue-returns-clause-closes : goal.emit-frame-epilogue-returns-clause-closes-goal
+emit-frame-epilogue-returns-clause-closes known = bridge.but known.args.e.new (
+    simp known.end-e
+      (λ given sized.
+          let small = given.is_placed.is_allocated.is_laid_out.is_small in
+          let moved =
+            ((simp known.end-e at (bridge.beside known.args.e.new known.move_rsp.ensures.value)).0)
+              (omega only, omega only (small, sized.size)) in
+          adds_then
+            (adds_then (rw sized.size at moved) (
+              adds_down pops known.args.e.old.a.now.used
+                (((simp known.end-e at
+                    (bridge.beside known.args.e.new known.restore.ensures.value)).0)
+                  omega)
+                (((simp known.end-e at
+                    (bridge.beside known.args.e.new known.restore-2.ensures.value)).0)
+                  omega)
+                (((simp known.end-e at
+                    (bridge.beside known.args.e.new known.restore-3.ensures.value)).0)
+                  omega)
+                (((simp known.end-e at
+                    (bridge.beside known.args.e.new known.restore-4.ensures.value)).0)
+                  omega)))
+            known.ret.ensures.value,
+        refl))
+
+pub emit-frame-move_rsp-returns : goal.emit-frame-move_rsp-returns-goal
+emit-frame-move_rsp-returns known = search bounds
+
+pub emit-frame-prologue-returns-then-not-is_framed :
+    goal.emit-frame-prologue-returns-then-not-is_framed-goal
+emit-frame-prologue-returns-then-not-is_framed known = bridge.but known.args.e.new (
+    simp known.end-e
+      (record {
+        tables = (refl, refl, refl);
+        others = (refl, refl, refl);
+        opens = λ given is_zero.
+            let layout = (setup_of given).layout in
+            let bare : layout.is_framed ≡ false =
+              grind_qf only
+                ((simp known.end-e at
+                    (bridge.beside known.args.e.new known.is_framed.ensures.value)).0,
+                  known.if-not-is_framed.is) in
+            let saved =
+              adds_up pushes known.args.e.old.a.now.used
+                (((simp known.end-e at (bridge.beside known.args.e.new known.save.ensures.value)).0)
+                  omega)
+                (((simp known.end-e at
+                    (bridge.beside known.args.e.new known.save-2.ensures.value)).0)
+                  omega)
+                (((simp known.end-e at
+                    (bridge.beside known.args.e.new known.save-3.ensures.value)).0)
+                  omega)
+                (((simp known.end-e at
+                    (bridge.beside known.args.e.new known.save-4.ensures.value)).0)
+                  omega) in
+            (rw (bare, append-nil) saved, rw bare is_zero,
+              λ framed. absurd (cc only (bare, framed)));
+      },
+        refl))
+
+pub emit-frame-prologue-returns : goal.emit-frame-prologue-returns-goal
+emit-frame-prologue-returns known = bridge.but known.above.result (
+    simp (known.above.is, known.size.is, known.end-e)
+      (record {
+        tables = (refl, refl, refl);
+        others = (refl, refl, refl);
+        opens = λ given _.
+            let layout = (setup_of given).layout in
+            let framed : layout.is_framed ≡ true =
+              grind_qf only
+                ((simp (known.above.is, known.size.is, known.end-e) at
+                    (bridge.beside known.above.result known.is_framed.ensures.value)).0,
+                  known.if-not-is_framed.is) in
+            let laid = given.is_placed.is_allocated.is_laid_out in
+            let above = known.pushed.result + 8 in
+            let size : (known.args.e.old.a.now.frame_size + above + 15) / 16 * 16 - above
+                ≡ layout.size =
+              rw (framed,
+                  (simp (known.above.is, known.size.is, known.end-e) at
+                    (bridge.beside known.above.result known.pushed.ensures.value)).0)
+                refl in
+            let saved =
+              adds_up pushes known.args.e.old.a.now.used
+                (((simp (known.above.is, known.size.is, known.end-e) at
+                    (bridge.beside known.above.result known.save.ensures.value)).0)
+                  omega)
+                (((simp (known.above.is, known.size.is, known.end-e) at
+                    (bridge.beside known.above.result known.save-2.ensures.value)).0)
+                  omega)
+                (((simp (known.above.is, known.size.is, known.end-e) at
+                    (bridge.beside known.above.result known.save-3.ensures.value)).0)
+                  omega)
+                (((simp (known.above.is, known.size.is, known.end-e) at
+                    (bridge.beside known.above.result known.save-4.ensures.value)).0)
+                  omega) in
+            let taken =
+              ((simp (known.above.is, known.size.is, known.end-e) at
+                  (bridge.beside known.above.result known.make_frame.ensures.value)).0)
+                (omega only (size, laid.is_small)) in
+            let late =
+              known.may_check_late-checks_late.ensures.value
+                (rw (known.size.is, known.above.is) size) in
+            (rw framed (adds_then saved (rw (size, late, framed) at taken)), size, λ _. late);
+      },
+        refl))
+
+pub emit-frame-restore-returns : goal.emit-frame-restore-returns-goal
+emit-frame-restore-returns known = search bounds
+
+pub emit-frame-save-returns : goal.emit-frame-save-returns-goal
+emit-frame-save-returns known = search bounds
+
+is_negated : (size : ℕ) → 0 < size → size < 2 ^ 31 → signed (2 ^ 32 - size) ≡ neg_ℤ (pos size)
+is_negated _ some small = grind_qf
+
+pub emit-frame-take_frame-returns-then-size-le3072 :
+    goal.emit-frame-take_frame-returns-then-size-le3072-goal
+emit-frame-take_frame-returns-then-size-le3072 known = λ small.
+    let late : leb known.args.size 3072 ≡ true = grind_qf only known.if-size-le3072.is in
+    rw late (
+      adds_then (known.move_rsp.ensures.value (omega only, small))
+        (known.check_stack.ensures.value (omega only)))
+
+pub emit-frame-take_frame-returns : goal.emit-frame-take_frame-returns-goal
+emit-frame-take_frame-returns known = λ small.
+    let large = known.if-size-le3072.is in
+    let early : leb known.args.size 3072 ≡ false = grind_qf only large in
+    let offset : known.wrapping_neg.result ≡ 2 ^ 32 - known.args.size =
+      grind_qf only (known.wrapping_neg.ensures.value, known.wrapping_neg.range, large, small) in
+    let aims =
+      rw
+        (known.memory.ensures.value, offset, is_negated known.args.size (grind_qf only large) small)
+        at
+        (known.lea.ensures.value
+          (inr refl, omega only, grind_qf only known.memory.ensures.value)) in
+    rw early (
+      adds_then aims (
+        adds_then (known.check_stack-2.ensures.value (omega only))
+          (known.move_rsp-2.ensures.value (omega only, small))))
+
+pub emit-frame-call_from_frame-returns : goal.emit-frame-call_from_frame-returns-goal
+emit-frame-call_from_frame-returns known =
+    let may = sym known.may_overflow.ensures.value ∙ known.if-not-may_overflow.is in
+    rw (known.if-not-checks_late.is, may)
+      (adds_then (known.check_stack.ensures.value omega) known.call_symbol-2.ensures.value)
+
+pub emit-frame-may_wait-returns : goal.emit-frame-may_wait-returns-goal
+emit-frame-may_wait-returns known =
+    let op = known.item-op.result in
+    let is_op =
+      op_found (program_of known.args.b.now) known.args.position op known.item-op.ensures.value in
+    let is_call : op.kind ≡ Kind.Call =
+      grind_qf only (rw known.if-not-eq.is at known.eq.ensures.value) in
+    let ends = sym known.is_last.is ∙ known.if-not-is_last.is in
+    rw (known.may_end_at.ensures.value, known.symbol.ensures.value, is_op, is_call,
+        rw (known.may_jump.ensures.value, is_op) at ends)
       refl
-      λ offering offers.
-        apart_computes program op known.args.left right given known.args.to own offering kind facts
-          (held, apart.0, apart.1) offers
-
-pub emit-floats-in_place-returns : goal.emit-floats-in_place-returns-goal
-emit-floats-in_place-returns known = λ program (given, is_target, kind).
-    let op = known.args.op in
-    let left = known.args.left in
-    let right = known.args.right in
-    let result = known.after-if-not-is_in.to in
-    let facts = is_binary program op left right given known.args.to kind is_target in
-    let chosen : ((result ≡ known.args.to) ⊎ (result ≡ 31))
-        × (right ≡ Place.Register result → left ≡ Place.Register result) =
-      grind_qf in
-    let is_float : IsXmm result = omega only (chosen.0, facts.is_float) in
-    writes_more
-      (writes_then
-        {Do = λ lines.
-          (fetching offering : List Line) × (lines ≡ fetching ++ offering)
-          × Fetches result left fetching
-          × Offers right 30 offering}
-        (known.fetch.ensures.value (float_can_move result is_float op.a left facts.left))
-        (known.source-from.ensures.offers omega)
-        λ first second one two. (first, second, refl, one, two))
-      (rw known.source-from.ensures.operand at (
-        known.on_floats.ensures.value (facts.is_opcode, facts.is_size, is_float,
-          rw known.source-from.ensures.operand (offered_is_operand right 30))))
-      refl
-      λ _ (fetching, offering, same, fetches, offers). rw same (
-        binary_computes program op left right given known.args.to result fetching offering kind
-          facts chosen.0 chosen.1 fetches offers)
-
-pub emit-floats-compare-returns : goal.emit-floats-compare-returns-goal
-emit-floats-compare-returns known = λ program op (given, width, kind) either.
-    let left = known.args.left in
-    let right = known.args.right in
-    let facts = is_comparison program op left right given (grind_qf only either) kind in
-    writes_more
-      (writes_then
-        {Do = λ lines.
-          (holding offering : List Line) × (lines ≡ holding ++ offering)
-          × Holds left 31 holding
-          × Offers right 30 offering}
-        (known.in_register.ensures.holds omega) (known.source.ensures.offers omega)
-        λ first second one two. (first, second, refl, one, two))
-      (rw (known.in_register.ensures.register, known.source.ensures.operand, ← width) at
-        (known.compare_floats.ensures.value (rw width at facts.is_size,
-          rw known.in_register.ensures.register
-            (float_holder 31 (omega, omega) op.a left facts.left),
-          rw known.source.ensures.operand (offered_is_operand right 30))))
-      refl
-      λ _ (holding, offering, same, holds, offers). rw same (
-        compares program op left right given (grind_qf only either) holding offering facts holds
-          offers)
-
-pub emit-floats-from_bits-returns : goal.emit-floats-from_bits-returns-goal
-emit-floats-from_bits-returns known = elim known.if-scale-eq4.branch [
-  | inl way ↦ λ program op other (given, is_target, kind, width).
-      let facts = makes_float program op _ other given known.args.to is_target (inl kind) in
-      let direct =
-        direct_offer 0 omega known.args.value facts.operand
-          (rw known.source-from.ensures.operand at way.if-scale-eq4.is) in
-      writes_more (known.source-from.ensures.offers omega)
-        (rw (known.source-from.ensures.operand, ← width) at
-          (way.to_xmm.ensures.value (rw width at facts.is_size, facts.target.0,
-            rw known.source-from.ensures.operand direct.1)))
-        refl
-        λ before offers.
-          moves_bits program op _ other given known.args.to before _ kind facts offers direct
-  | inr way ↦ λ program op other (given, is_target, kind, width).
-      let facts = makes_float program op _ other given known.args.to is_target (inl kind) in
-      let (offset, is_slot) =
-        slot_offer known.args.value 0
-          (rw known.source-from.ensures.operand at way.if-scale-eq4.is) in
-      writes_more (known.source-from.ensures.offers omega)
-        (rw (known.source-from.ensures.operand, is_slot, ← width) at
-          (way.load_float.ensures.value (rw width at facts.is_size, facts.target.0,
-            rw (known.source-from.ensures.operand, is_slot) (omega, omega, omega, λ _. refl))))
-        refl
-        λ before offers.
-          loads_bits program op _ other given known.args.to before offset kind facts offers is_slot
-]
-
-pub emit-floats-from_integer-returns : goal.emit-floats-from_integer-returns-goal
-emit-floats-from_integer-returns known = λ program op other (given, is_target, kind, width).
-    let facts = makes_float program op _ other given known.args.to is_target (inr kind) in
-    writes_more
-      (writes_more {Do = λ lines. (before : List Line) × (lines ≡ before ++ _) × Offers _ 0 before}
-        (known.source-from.ensures.offers omega) (known.clear_float.ensures.value facts.target.0)
-        refl λ before offers. (before, refl, offers))
-      (rw (known.source-from.ensures.operand, ← width) at
-        (known.to_float.ensures.value (rw width at facts.is_size, facts.target.0,
-          rw known.source-from.ensures.operand (offered_is_operand known.args.value 0))))
-      refl
-      λ _ (before, same, offers).
-        rw same (rounds program op _ other given known.args.to before kind facts offers)
-
-pub emit-floats-mul_add-returns : goal.emit-floats-mul_add-returns-goal
-emit-floats-mul_add-returns known = λ program (given, third, is_target, kind).
-    let op = known.args.op in
-    let left = known.args.left in
-    let right = known.args.right in
-    let result = known.if-is_read.to in
-    let facts =
-      is_fused program op left right known.args.addend given known.args.to kind.0
-        (third, is_target) in
-    let chosen : ((result ≡ known.args.to) ⊎ (result ≡ 31))
-        × (¬ (left ≡ Place.Register result) × ¬ (right ≡ Place.Register result)) =
-      elim known.if-is_read.branch [
-        | inl w ↦ (inr w.to-is,
-            rw w.to-is (λ is_there. absurd (grind (usual, rw is_there at facts.left)),
-              λ is_there. absurd (grind (usual, rw is_there at facts.right))))
-        | inr w ↦ (inl w.to-is,
-            rw w.to-is
-              (λ is_there. grind (usual, w.if-is_read.is, known.is_in.ensures.value.1 is_there),
-                λ is_there. grind (usual, w.if-is_read.is, known.is_in-2.ensures.value.1 is_there)))
-      ] in
-    let is_float : IsXmm result = grind (usual, chosen.0, facts.is_float) in
-    let found = known.source-second.ensures.operand in
-    let holder = known.in_register-first.ensures.register in
-    writes_more
-      (writes_both (known.fetch.ensures.value (float_can_move result is_float op.c _ facts.addend))
-        (writes_both (known.source-second.ensures.offers (grind usual))
-          (known.in_register-first.ensures.holds (grind usual))))
-      (known.add_product.ensures.value (facts.is_size, is_float,
-        rw holder (float_holder 30 (grind usual, grind usual) op.a left facts.left),
-        rw found (offered_is_operand right 30), rw found (offer_has_no_index right 30)))
-      refl
-      λ _ (fetching, rest, same, fetches, (offering, holding, more, offers, holds)).
-        rw (same, more, found, holder, append_assoc fetching (offering ++ holding),
-            append_assoc offering holding)
-          (fuses program op left right _ given known.args.to result fetching offering holding kind
-            facts chosen.0 chosen.1 fetches offers holds)
-
-pub emit-floats-to_bits-returns : goal.emit-floats-to_bits-returns-goal
-emit-floats-to_bits-returns known = λ program op other (given, is_target, kind, width).
-    let facts = makes_word program op _ other given known.args.to is_target (inl kind) in
-    writes_more (known.in_register-from.ensures.holds omega)
-      (rw (known.in_register-from.ensures.register, ← width) at
-        (known.from_xmm.ensures.value (rw width at facts.is_size, facts.target.0,
-          rw known.in_register-from.ensures.register
-            (float_holder 31 (omega, omega) op.a _ facts.operand))))
-      refl λ before. gives_word program op _ other given known.args.to before kind facts
-
-pub emit-floats-to_integer-returns : goal.emit-floats-to_integer-returns-goal
-emit-floats-to_integer-returns known = λ program op other (given, is_target, kind, width).
-    let facts = makes_word program op _ other given known.args.to is_target (inr kind) in
-    writes_more (known.source-from.ensures.offers omega)
-      (rw (known.source-from.ensures.operand, ← width) at
-        (known.to_integer.ensures.value (rw width at facts.is_size, facts.target.0,
-          rw known.source-from.ensures.operand (offered_is_operand known.args.value 31))))
-      refl λ before. truncates program op _ other given known.args.to before kind facts
-
-pub emit-floats-unary-returns : goal.emit-floats-unary-returns-goal
-emit-floats-unary-returns known = elim known.if-x-le11.branch [
-  | inl way ↦ λ program other (given, is_target, kind).
-      let op = known.args.op in
-      let facts = is_on_float program op _ other given known.args.to is_target kind in
-      writes_more (known.fetch.ensures.value (float_can_move _ facts.target.0 op.a _ facts.operand))
-        (way.round.ensures.value (grind_qf only (rw kind at given.is_valid, way.if-x-le11.is),
-          facts.is_size, facts.target.0))
-        refl λ before. unary_computes program op _ other given known.args.to before kind facts
-  | inr way ↦ λ program other (given, is_target, kind).
-      let op = known.args.op in
-      let facts = is_on_float program op _ other given known.args.to is_target kind in
-      writes_more (known.fetch.ensures.value (float_can_move _ facts.target.0 op.a _ facts.operand))
-        (rw way.direct.ensures.value at (
-          way.on_floats.ensures.value (grind_qf only (rw kind at given.is_valid, way.if-x-le11.is),
-            facts.is_size, facts.target.0, rw way.direct.ensures.value (inr (omega, refl, refl)))))
-        refl λ before. unary_computes program op _ other given known.args.to before kind facts
-]

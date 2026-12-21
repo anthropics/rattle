@@ -1,141 +1,146 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading back what was written.
+-- Cases, division and powers of two, beyond what `native.Nat` and `native.Bits` have.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLemmas.Memory use Permission, allowed, load_bytes, store_bytes, update
-from RattleLemmas.Proofs.Tests use Passes-and, both_pass, by_equality
-from RattleLemmas.Tests use Passes
-from native.Nat use div-div-eq-div-mul, pow-succ'
-from std.Bool use Bool
-from std.Logic use ◌≢◌, ◌⊎◌
-from std.Path use fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLists.Cases use below_or_beyond
+from native.Bits use mul-two-pow-lt-two-pow, two-pow-le-two-pow, two-pow-lt-two-pow, two-pow-pos
+from native.Nat use
+    add-mul, div-add-mod', div-div-eq-div-mul, div-eq_of_lt, div-lt_iff_lt-mul, div-mul-le_self,
+    div-zero, le-div_iff_mul-le, le_trans, mod-eq_of_lt, mod-lt, mul-add-div_right,
+    mul-add-mod_self_right, mul-le-mul, mul_assoc, mul_comm, pow-add, pow-suc, suc-mul
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use subst, ◌∙◌, ◌≡◌
 
--- ## Tables
+-- How a loop's invariant grows by one index.
+pub below_next {ℓ} : (P : ℕ → Type ℓ) (count : ℕ)
+    → ((i : ℕ) → i < count → P i)
+    → P count
+    → (i : ℕ) → i < count + 1
+    → P i
+below_next P count earlier last i inside = elim (below_or_beyond i count) [
+  | inl below ↦ earlier i below
+  | inr beyond ↦ let same : count ≡ i = omega in subst P same last
+]
 
-mod _ (table : ℕ → ℕ) (key value : ℕ) where
-  unfolding update
+pub odd_or_even : (n : ℕ) → (n % 2 ≡ 1) ⊎ (n % 2 ≡ 0)
+odd_or_even _ = omega
 
-  pub update_same : update table key value key ≡ value
-  update_same = grind_qf
+pub max_cases : (a b : ℕ) → (max a b ≡ a) ⊎ (max a b ≡ b)
+max_cases _ _ = omega
 
-  pub update_other : (other : ℕ) → other ≢ key → update table key value other ≡ table other
-  update_other _ differs = grind_qf only differs
+-- ## A quotient and a remainder, joined
 
-  pub update-lt : (limit : ℕ)
-      → ((other : ℕ) → table other < limit)
-      → value < limit
-      → (other : ℕ) → update table key value other < limit
-  update-lt _ old new other = grind_qf only (old other, new)
+pub mul-add-le :
+    (index size count most : ℕ) → index < count → size ≤ most → index * size + size ≤ count * most
+mul-add-le index size _ _ inside small = omega only (mul-le-mul inside small, suc-mul index size)
 
--- ## Stores
+pub mul-add-lt :
+    {high count low base : ℕ} → high < count → low < base → high * base + low < count * base
+mul-add-lt {high} {count} {low} {base} inside small =
+    omega (mul-add-le high base count base inside omega)
 
-mod _ (memory : ℕ → ℕ) (size address value : ℕ) where
-  unfolding store_bytes
+pub mul-add-div_of_lt : (high : ℕ) {base low : ℕ} → low < base → (high * base + low) / base ≡ high
+mul-add-div_of_lt high {base} {low} small =
+    omega only (mul-add-div_right {m = base} omega high low, div-eq_of_lt small)
 
-  pub store_bytes_inside : (offset : ℕ)
-      → offset < size
-      → store_bytes memory size address value (address + offset) ≡ value / 256 ^ offset % 256
-  store_bytes_inside offset inside =
-      let same : address + offset - address ≡ offset = omega in rw same (grind_qf only inside)
+pub mul-add-mod_of_lt : (high : ℕ) {base low : ℕ} → low < base → (high * base + low) % base ≡ low
+mul-add-mod_of_lt high {base} {low} small =
+    mul-add-mod_self_right high base low ∙ mod-eq_of_lt small
 
-  pub store_bytes_outside : (place : ℕ)
-      → (place < address) ⊎ (address + size ≤ place)
-      → store_bytes memory size address value place ≡ memory place
-  store_bytes_outside _ outside = grind_qf only outside
+pub mod-mul : (n : ℕ) {count base : ℕ}
+    → 0 < count
+    → 0 < base
+    → n % (count * base) ≡ n / base % count * base + n % base
+mod-mul n {count} {base} some_count some_base =
+    let high = n / base / count in
+    let middle = n / base % count in
+    let upper : n / base * base ≡ high * (count * base) + middle * base =
+      rw (← mul_assoc high count base, ← add-mul (high * count) middle base,
+        div-add-mod' (n / base) count) in
+    let whole : high * (count * base) + (middle * base + n % base) ≡ n =
+      omega only (upper, div-add-mod' n base) in
+    rw whole at
+      (mul-add-mod_of_lt high (mul-add-lt (mod-lt (n / base) some_count) (mod-lt n some_base)))
 
-  pub store_bytes-lt :
-      ((place : ℕ) → memory place < 256)
-      → (place : ℕ) → store_bytes memory size address value place < 256
-  store_bytes-lt are_bytes place = grind_qf only (are_bytes place)
+pub div-le-div : {a b : ℕ} (divisor : ℕ) → a ≤ b → a / divisor ≤ b / divisor
+div-le-div {a} zero _ = omega only (div-zero a)
+div-le-div {a} (suc divisor) ordered =
+    (le-div_iff_mul-le omega).1 (le_trans (div-mul-le_self a (suc divisor)) ordered)
 
-pub store_bytes_same_byte : (memory : ℕ → ℕ) (address a b : ℕ)
-    → a % 256 ≡ b % 256
-    → store_bytes memory 1 address a ≡ store_bytes memory 1 address b
-store_bytes_same_byte memory address a b same = fun_ext λ place.
-    by_equality place (address + 0)
-      (λ here.
-        rw (here, store_bytes_inside memory 1 address a 0 omega,
-            store_bytes_inside memory 1 address b 0 omega)
-          (omega only same))
-      λ elsewhere.
-        store_bytes_outside memory 1 address a place omega
-        ∙ sym (store_bytes_outside memory 1 address b place omega)
+-- The quotient here is rounded up.
+pub round_up_bounds : (n step : ℕ)
+    → 0 < step
+    → (n ≤ (n / step + min 1 (n % step)) * step) × ((n / step + min 1 (n % step)) * step < n + step)
+round_up_bounds n step positive =
+    let whole = div-add-mod' n step in
+    let small = mod-lt n positive in
+    elim (below_or_beyond 0 (n % step)) [
+      | inl inexact ↦ let extra : min 1 (n % step) ≡ 1 = omega in rw (extra, add-mul) (omega, omega)
+      | inr exact ↦ let extra : min 1 (n % step) ≡ 0 = omega in rw (extra, add-mul) (omega, omega)
+    ]
 
--- ## Loads
+-- ## Shifts
 
-pub load_bytes-lt : (memory : ℕ → ℕ)
-    → ((place : ℕ) → memory place < 256)
-    → (size address : ℕ) → load_bytes memory size address < 256 ^ size
-unfolding load_bytes
-load_bytes-lt _ _ zero _ = omega
-load_bytes-lt memory are_bytes (suc size) address =
-    omega only (are_bytes address, load_bytes-lt memory are_bytes size (suc address))
+pub pow-add-one : (base k : ℕ) → base ^ (k + 1) ≡ base ^ k * base
+pow-add-one base k = let same : k + 1 ≡ suc k = omega in rw same (pow-suc base k)
 
-pub load_bytes_alike : (first second : ℕ → ℕ) (size here there : ℕ)
-    → ((offset : ℕ) → offset < size → first (here + offset) ≡ second (there + offset))
-    → load_bytes first size here ≡ load_bytes second size there
-unfolding load_bytes
-load_bytes_alike _ _ zero _ _ _ = refl
-load_bytes_alike first second (suc size) here there same =
-    let rest =
-      load_bytes_alike first second size (suc here) (suc there)
-        λ offset inside. grind_qf only (same (suc offset) omega) in
-    grind_qf only (same 0 omega, rest)
+pub mul-two-pow-suc : (n k : ℕ) → n * 2 ^ suc k ≡ n * 2 ^ k * 2
+mul-two-pow-suc n k = rw (pow-suc 2 k, mul_assoc n (2 ^ k) 2)
 
-pub load_bytes_of_digits : (memory : ℕ → ℕ) (size address value : ℕ)
-    → value < 256 ^ size
-    → ((offset : ℕ) → offset < size → memory (address + offset) ≡ value / 256 ^ offset % 256)
-    → load_bytes memory size address ≡ value
-unfolding load_bytes
-load_bytes_of_digits _ zero _ _ small _ = omega only small
-load_bytes_of_digits memory (suc size) address value small digit =
-    let rest =
-      load_bytes_of_digits memory size (suc address) (value / 256) (omega only small)
-        λ offset inside.
-          let place : suc address + offset ≡ address + suc offset = omega in
-          rw (place, div-div-eq-div-mul value 256 (256 ^ offset), ← pow-succ' 256 offset)
-            (digit (suc offset) omega) in
-    grind_qf only (digit 0 omega, rest)
+pub mul-two-pow-suc-div-two : (n k : ℕ) → n * 2 ^ suc k / 2 ≡ n * 2 ^ k
+mul-two-pow-suc-div-two n k = omega (mul-two-pow-suc n k)
 
-mod _ (memory : ℕ → ℕ) (size address value : ℕ) where
-  pub load_bytes-store_bytes :
-      value < 256 ^ size → load_bytes (store_bytes memory size address value) size address ≡ value
-  load_bytes-store_bytes small =
-      load_bytes_of_digits _ size address value small (store_bytes_inside memory size address value)
+pub mul-two-pow-lt : {n : ℕ} (j k : ℕ) → n < 2 ^ j → n * 2 ^ k < 2 ^ (j + k)
+mul-two-pow-lt {n} j k small = mul-two-pow-lt-two-pow j k (j + k) n small omega
 
-  pub load_bytes-store_bytes_apart : (count place : ℕ)
-      → (place + count ≤ address) ⊎ (address + size ≤ place)
-      → load_bytes (store_bytes memory size address value) count place
-        ≡ load_bytes memory count place
-  load_bytes-store_bytes_apart count place apart =
-      load_bytes_alike _ memory count place place λ offset inside.
-        store_bytes_outside memory size address value (place + offset)
-          (grind_qf only (apart, inside))
+pub mul-two-pow-mod :
+    {n : ℕ} (size k width : ℕ) → n < 2 ^ size → size + k ≤ width → n * 2 ^ k % 2 ^ width ≡ n * 2 ^ k
+mul-two-pow-mod {n} size k width small room =
+    mod-eq_of_lt (mul-two-pow-lt-two-pow size k width n small room)
 
--- ## Permissions
+pub one-mul-two-pow-mod : (k width : ℕ) → k < width → 1 * 2 ^ k % 2 ^ width ≡ 2 ^ k
+one-mul-two-pow-mod k width inside =
+    let same : 1 * 2 ^ k ≡ 2 ^ k = omega in
+    rw same (mod-eq_of_lt (two-pow-lt-two-pow k width inside))
 
-mod _ (test : Permission → Bool) (permissions : ℕ → Permission) where
-  unfolding allowed
+pub div-two-pow-lt : {n : ℕ} (j k : ℕ) → n < 2 ^ (j + k) → n / 2 ^ k < 2 ^ j
+div-two-pow-lt j k small = (div-lt_iff_lt-mul (two-pow-pos k)).1 (rw (pow-add 2 j k) at small)
 
-  pub allowed_of_each : (size address : ℕ)
-      → ((offset : ℕ) → offset < size → Passes (test (permissions (address + offset))))
-      → Passes (allowed test permissions size address)
-  allowed_of_each zero _ _ = tt
-  allowed_of_each (suc size) address each =
-      let Has = λ (place : ℕ). Passes (test (permissions place)) in
-      Passes-and (test (permissions address)) _ (subst Has omega (each 0 omega)) (
-        allowed_of_each size (suc address)
-          λ offset inside. subst Has omega (each (suc offset) omega))
+pub div-two-pow-div : (n j k : ℕ) → n / 2 ^ j / 2 ^ k ≡ n / 2 ^ (j + k)
+div-two-pow-div n j k = rw (pow-add 2 j k) (div-div-eq-div-mul n (2 ^ j) (2 ^ k))
 
-  pub allowed_at : (size address : ℕ)
-      → Passes (allowed test permissions size address)
-      → (offset : ℕ) → offset < size
-      → Passes (test (permissions (address + offset)))
-  allowed_at zero _ _ _ never = absurd (omega only never)
-  allowed_at (suc size) address passes offset inside =
-      let Has = λ (place : ℕ). Passes (test (permissions place)) in
-      let (first, rest) = both_pass (test (permissions address)) _ passes in
-      by_equality offset 0 (λ is_first. subst Has omega first)
-        λ is_later. subst Has omega (allowed_at size (suc address) rest (offset - 1) omega)
+pub div-two-pow-suc : (n k : ℕ) → n / 2 ^ suc k ≡ n / 2 / 2 ^ k
+div-two-pow-suc n k = rw (div-div-eq-div-mul n 2 (2 ^ k), pow-suc 2 k, mul_comm (2 ^ k) 2)
+
+-- ## Fields: the `j` bits from place `k`
+
+pub mod-two-pow-add : (n j k : ℕ) → n % 2 ^ (j + k) ≡ n / 2 ^ k % 2 ^ j * 2 ^ k + n % 2 ^ k
+mod-two-pow-add n j k = rw (pow-add 2 j k) (mod-mul n (two-pow-pos j) (two-pow-pos k))
+
+pub mod-two-pow-suc : (n j : ℕ) → n % 2 ^ suc j ≡ n % 2 + 2 * (n / 2 % 2 ^ j)
+mod-two-pow-suc n j = rw (pow-suc 2 j, mod-mul n {base = 2} (two-pow-pos j) omega) omega
+
+pub mod-two-pow-div : (n j k : ℕ) → n % 2 ^ (j + k) / 2 ^ k ≡ n / 2 ^ k % 2 ^ j
+mod-two-pow-div n j k = rw (mod-two-pow-add n j k) (mul-add-div_of_lt _ (mod-lt n (two-pow-pos k)))
+
+pub mod-two-pow-mod : (n j k : ℕ) → n % 2 ^ (j + k) % 2 ^ k ≡ n % 2 ^ k
+mod-two-pow-mod n j k = rw (mod-two-pow-add n j k) (mul-add-mod_of_lt _ (mod-lt n (two-pow-pos k)))
+
+-- ## The greatest number of a width
+
+pub two-pow-sub-one-lt : (k : ℕ) → 2 ^ k - 1 < 2 ^ k
+two-pow-sub-one-lt k = omega (two-pow-pos k)
+
+pub le-two-pow-sub-one_iff : {n : ℕ} (k : ℕ) → (n ≤ 2 ^ k - 1) ↔ (n < 2 ^ k)
+le-two-pow-sub-one_iff k = (λ within. omega (two-pow-pos k), λ below. omega)
+
+pub two-pow-add-sub : (j k : ℕ) → 2 ^ (j + k) - 2 ^ k ≡ (2 ^ j - 1) * 2 ^ k
+two-pow-add-sub j k =
+    let whole : suc (2 ^ j - 1) ≡ 2 ^ j = omega (two-pow-pos j) in
+    omega only (pow-add 2 j k, rw whole at (suc-mul (2 ^ j - 1) (2 ^ k)))
+
+pub two-pow-add-sub-one : (j k : ℕ) → 2 ^ (j + k) - 1 ≡ (2 ^ j - 1) * 2 ^ k + (2 ^ k - 1)
+two-pow-add-sub-one j k =
+    omega (two-pow-add-sub j k, two-pow-pos k, two-pow-le-two-pow k (j + k) omega)

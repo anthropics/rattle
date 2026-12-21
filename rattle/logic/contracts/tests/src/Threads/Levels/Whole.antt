@@ -1,91 +1,120 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The mutex, the library and the app, linked. No run faults, panics or deadlocks. Every fair run
--- ends.
-mod Whole {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Ambient {𝓁} use with_no_statics
-from RattleContracts.Crate {𝓁} use Crate, declares
-from RattleContracts.Main {𝓁} use Executable, ExecutableProof, InExecutable, IsAdequate, is_granted
-from RattleContracts.Theorem {𝓁} use apart, no_more, ◌&◌
-from RattleContractsTests.Support.Harness {𝓁} use
-    HasARun, call_as_on_linux, chip_has_atomics, executable, may_call_below, passes, passes_marked,
-    plain_proof
-from RattleContractsTests.Support.Hosted {𝓁} use hosted_on, is_hosted
-from RattleContractsTests.Support.Impls {𝓁} use with_impls
-from RattleContractsTests.Support.Platform {𝓁} use CallsLinux
-from RattleContractsTests.Support.Targets use Chip
-from RattleContractsTests.Threads.Levels.App {𝓁} use
-    app_crate, app_proved, exiting, first_turns, main_contract, main_declared, main_fold, main_id
-from RattleContractsTests.Threads.Levels.Callback {𝓁} use callback_crate, callback_proved
-from RattleContractsTests.Threads.Levels.Linking {𝓁} use mutex_linked
-from RattleContractsTests.Threads.Levels.Mutex {𝓁} use leveled_locks, mutex_crate, plain_locks
-from RattleContractsTests.Threads.Sent {𝓁} use hosted_following, lock_impls, lock_rules
-from RattleContractsTests.Types.Objects.Glue {𝓁} use glue, glue_proved
-from RattleLanguage.Syntax use u8
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use by_permission
-from RattleOwnership.Values use int_type
-from RattleSep.Derived {𝓁} use anything
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use first, ◌⨾◌
-from RattleSpecs.Proofs.SepScript {𝓁} use entailed
-from RattleTypes.Lifetime use ⊑_refl
+-- What these tests hand from one thread to another.
+
+mod Sent {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleContracts.Contract {𝓁} use between_homes
+from RattleContracts.Crate {𝓁} use Crate, Exports
+from RattleContracts.Proofs.Exports {𝓁} use ToProve
+from RattleContracts.Proofs.Marking {𝓁} use alike_by, known_by_rules
+from RattleContracts.Theorem {𝓁} use
+    Linkable, Seeing, SeesEach, crate_theorem, using_only, without_permissions
+from RattleContractsTests.Memory.Heap.Impls {𝓁} use leveled_impls
+from RattleContractsTests.Support.Hosted {𝓁} use IsHosted, Requirement
+from RattleContractsTests.Support.Impls {𝓁} use Earned, rules_with
+from RattleContractsTests.Threads.Levels.Latch {𝓁} use Latch, flatch_state
+from RattleContractsTests.Together.Join {𝓁} use fsent
+from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use mutex_impls
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value
+from RattleMachine.History use Message, View
+from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Marking {𝓁} use Known, Rules, Threadless
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Needs use Home, Mark
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_machine
+from RattleOwnership.Word {𝓁} use Cargo, fmessages
+from RattleSep.Adequate.Pool {𝓁} use guarantee
+from RattleSpecs.Ambient {𝓁} use HasGlobals
+from RattleSpecs.Contract {𝓁} use mean_on
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, give₁, itself, mono, ◌⨾◌
+from RattleSpecs.Runtime {𝓁} use HasRuntime
 from RattleTypes.Marking {𝓁} use FollowsEach
-from std.List use [], ◌∷◌
-from std.Path use refl
+from RattleTypes.Rules.Threadless {𝓁} use by_shape, in_messages
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use Lift
+from std.Option use Option, none, some
+from std.Path use refl, subst
 
-abbrev pub with_parts : Chip → (mutex app : Crate) → Executable
-with_parts chip mutex app =
-    with_impls lock_impls
-      (record (executable chip [ glue, mutex, callback_crate, app ] main_id (int_type u8)
-        (main_fold λ m. m) λ _. ⊥) { permissions = exiting })
+mod _ {relied_on : Rules} {K : Known relied_on} ⦃D : Declarations⦄ where
+  pub in_cargo : (C : Cargo)
+      → ((v : Value) → Threadless K (C.passed v))
+      → ((v : Value) → Threadless K (C.kept v))
+      → (c : Concrete) (p : Pointer) (start : View) (all : List Message)
+      → Threadless K (fmessages c p C start false all)
+  in_cargo C passed kept c p start all = in_messages c p C.passed C.kept start false all passed kept
 
-abbrev pub ordered : Chip → Executable
-ordered chip = with_parts chip mutex_crate (app_crate λ m. m)
+  pub in_latch : (l : Latch) (P : Formula)
+      → Threadless K P
+      → (state : Option Message) → Threadless K (flatch_state l P state)
+  in_latch _ _ _ none = hlevel by_shape
+  in_latch _ _ it (some _) = hlevel (by_shape, it)
 
-proof : (chip : Chip) ⦃R : Resources⦄ ⦃S : Setting⦄
-    → InExecutable (ordered chip)
-    → FollowsEach S.mark lock_rules
-    → ExecutableProof (ordered chip)
-proof chip inside each =
-    let (glues, (mutexes, (library, (app, _)))) = inside.sees in
-    let locks = plain_locks mutexes in
-    let leveled = leveled_locks mutexes in
-    plain_proof inside refl
-      (apart (glues & no_more) λ R S runtime glues.
-          glue_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ runtime.fn_pointers glues,
-        (mutex_linked (is_hosted inside refl) (chip_has_atomics inside chip refl) mutexes glues,
-        (apart (locks & leveled & no_more) λ R S runtime locks leveled.
-          callback_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ ⦃L = locks⦄ ⦃V = leveled⦄,
-        (hosted_following lock_rules each (is_hosted inside refl) (λ _ _. CallsLinux "exit_group")
-          (with_no_statics inside.ambient) (call_as_on_linux inside "exit_group" refl)
-          (locks & leveled & library & app & no_more)
-          λ R S follows os runtime met locks leveled library app.
-            let instance calls = os.calls in
-            let instance threads = os.threads in
-            app_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ ⦃L = locks⦄ ⦃V = leveled⦄
-              ⦃G = runtime.globals⦄ (λ m. m) library app ⦃F = follows⦄ met.0,
-        tt))))
-      (record {
-        contract = main_contract λ m. m;
-        declared =
-            by_permission exiting (row_of (main_contract λ m. m)) (declares app main_declared)
-              (is_granted (ordered chip) inside λ _ _. refl);
-        picked = λ _ _. tt;
-        signature = refl;
-        credits = 6;
-        fits = λ _ _. (refl, ⊑_refl, (tt, tt), may_call_below (main_fold λ m. m));
-        pre = λ _ _. entailed (first _ ⨾ first_turns);
-        post = λ _ _ _. anything;
-      })
+abbrev pub lock_impls : List Earned
+lock_impls = leveled_impls ++ mutex_impls
 
-pub never_deadlocks : (chip : Chip) → IsAdequate (ordered chip)
-never_deadlocks chip =
-    passes_marked (ordered chip) lock_impls refl refl (refl, refl) λ R S. proof chip ⦃R = R⦄ ⦃S = S⦄
+abbrev pub lock_rules : Rules
+lock_rules = rules_with lock_impls
 
-it_runs : HasARun ordered
-it_runs = refl
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  -- For a formula that names no type.
+  abbrev pub no_rules : Known []
+  no_rules = known_by_rules [] tt
+
+  pub record Following (rules : Rules) : Type (𝓁 + 1) where
+    pub each : FollowsEach S.mark rules
+
+  mod _ (rules : Rules) (each : FollowsEach S.mark rules) where
+    pub sent_to : (home : Home) (P : Formula)
+        → Threadless (known_by_rules rules each) P
+        → mean P ⊢ mean_on home P
+    sent_to home P it = between_homes P (alike_by rules each P it) S.home home
+
+    -- What `join` asks of its first closure.
+    pub sending : {Q : Assertion} (pre post : Formula)
+        → Threadless (known_by_rules rules each) pre
+        → Threadless (known_by_rules rules each) post
+        → Q ⊢ mean (fsent pre post) ∗ Q
+    sending pre post takes gives =
+        let alike = alike_by rules each in
+        add_emp ⨾ mono (add_emp ⨾ mono (give₁ (alike pre takes)) (give₁ (alike post gives))) itself
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {c : Crate} {uses : List Exports} where
+  pub hosted_following : (rules : Rules)
+      → FollowsEach S.mark rules
+      → IsHosted S.declarations
+      → (Requires : Requirement) (G : HasGlobals)
+      → Requires S.declarations G.globals (without_permissions guarantee) S.machine.system_calls
+      → SeesEach uses
+      → ((R : Resources) (S : Setting ⦃R = R⦄)
+          → Following ⦃R = R⦄ ⦃S = S⦄ rules
+          → IsHosted S.declarations
+          → (runtime : HasRuntime ⦃R = R⦄ ⦃S = S⦄)
+          → Requires S.declarations runtime.globals.globals
+              (without_permissions (guarantee ⦃R = R⦄ ⦃M = S.machine⦄))
+              S.machine.system_calls
+            × Unit {𝓁 + 1}
+          → Seeing ⦃R = R⦄ ⦃S = S⦄ uses (ToProve ⦃R = R⦄ ⦃S = S⦄ c))
+      → Linkable c
+  hosted_following rules each os Requires G met sees proof runtime =
+      let assumptions = record (using_only uses) {
+        Requires = λ D globals g calls. Lift {0, 𝓁 + 1} (IsHosted D × Requires D globals g calls);
+        marks = some S.mark;
+      } in
+      record {
+        assumptions = assumptions;
+        theorem = crate_theorem c assumptions λ resources setting given has.
+            proof resources setting
+              (record {
+                each = subst (λ (mark : Name → Mark). FollowsEach mark rules) has.1.0 each;
+              })
+              has.0.lower.0 given (has.0.lower.1, tt);
+        runtime = record runtime { globals = G };
+        met = (record { lower = (os, met) }, (refl, tt));
+        sees = sees;
+        relied_on = tt;
+      }

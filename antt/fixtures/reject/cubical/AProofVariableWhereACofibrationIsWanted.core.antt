@@ -6,7 +6,8 @@
 -- application stands for one" (docs/kernel/core.md).
 -- The quoted "*" is the proof that `λ [⊤].` binds, a variable; bare * is the constant (docs/listing.md, "What a name means in
 -- core text").
--- Twin (with ⊤): `cofibration` in accept/cubical/DimensionsCofibrationsAndProofsInTheirOwnGrammar.core.antt.
+-- So this is `u p`, which "is refused" (docs/kernel/cubical.md).
+-- Twin (with *): `proof` in accept/cubical/DimensionsCofibrationsAndProofsInTheirOwnGrammar.core.antt.
 
-bad : (A : Type 0) (h : 𝔽 → A) → [⊤] → A
-bad = λ A h. λ [⊤]. h "*"
+bad : (A : Type 0) (u : [⊤] → A) → [⊤] → A
+bad = λ A u. λ [⊤]. u "*"

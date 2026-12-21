@@ -1,87 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The six pointers that the start code records for the program's inputs.
+-- From the small machine to the processor.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.assembler.specs.Lemmas.Bytes use stored_writes
-from Rattle.assembler.specs.Machine use stored
-from Rattle.runtime_theory.specs.Lemmas.Bridge use AreBytes, stored_byte
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-stored
-from RattleLanguage.Bytes use in_range, range
-from native.List use length
-from std.Bool use false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Follows use AllPass, Allows, Chip, Follows, Shows, core_of
+from Rattle.assembler.specs.Machine use Core, access_of, execute, load, stored
+from Rattle.assembler.types use
+    Add, Alu, Call, CallIndirect, Locked, Relative, Shift, ShiftImm, Shl, Store, StoreWide,
+    instruction-Instruction as Instruction
+from Rattle.runtime_theory.specs.Lemmas.Requests use Goal
+from Rattle.runtime_theory.specs.Lemmas.Runs use Runs, goes_on, stops
+from RattleFunction.Processor use Access, Cpu, Image, plain
+from RattleLanguage.Bytes use Range, range
+from RattleThreads.Machine use long_at
+from RattleThreads.Stubs use Condition
+from native.Nat use add_assoc
+from std.Bool use Bool, true
+from std.List use all
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, subst⁻¹, ◌≡◌
 
--- The arguments lie up to the middle, and the variables from there.
-pub record Bounds : Type 0 where
-  pub start : ℕ
-  pub middle : ℕ
-  pub end : ℕ
-  pub argv : ℕ
-  pub envp : ℕ
-  pub after_envp : ℕ
+abbrev pub AreBytes : (ℕ → ℕ) → Type 0
+AreBytes bytes = (address : ℕ) → bytes address < 256
 
--- Numbers of `size` bytes each lie from `start`.
-abbrev pub HoldsEach : (size : ℕ) (ram : ℕ → ℕ) (numbers : List ℕ) (start : ℕ) → Type 0
-HoldsEach _ _ [] _ = Unit
-HoldsEach size ram (first ∷ rest) start =
-    ((i : ℕ) → i < size → ram (start + i) ≡ word_bytes first i)
-    × HoldsEach size ram rest (start + size)
+pub load_is_long :
+    (bytes : ℕ → ℕ) (address : ℕ) → AreBytes bytes → load 8 address bytes ≡ long_at bytes address
+unfolding load
+load_is_long _ a are = simp add_assoc (
+    omega only (are a, are (a + 1), are (a + 2), are (a + 3), are (a + 4), are (a + 5), are (a + 6),
+      are (a + 7)))
 
-abbrev pub with_words : (words : List ℕ) (at : ℕ) (bytes : ℕ → ℕ) → ℕ → ℕ
-with_words [] _ bytes = bytes
-with_words (first ∷ rest) at bytes = with_words rest (at + 8) (stored 8 at first bytes)
+-- Only writable bytes differ, and they are still bytes.
+abbrev pub Changes : (writable : ℕ → Bool) (old new : ℕ → ℕ) → Type 0
+Changes writable old new =
+    (address : ℕ) → (new address ≡ old address) ⊎ ((writable address ≡ true) × (new address < 256))
 
-words_keep_bytes : (words : List ℕ) (at : ℕ) (bytes : ℕ → ℕ)
-    → AreBytes bytes
-    → AreBytes (with_words words at bytes)
-words_keep_bytes [] _ _ are_bytes = are_bytes
-words_keep_bytes (first ∷ rest) at bytes are_bytes =
-    words_keep_bytes rest (at + 8) (stored 8 at first bytes)
-      λ address. omega only (are_bytes address, stored_byte 8 at first bytes address)
+pub stored_byte : (count start word : ℕ) (bytes : ℕ → ℕ) (address : ℕ)
+    → (stored count start word bytes address ≡ bytes address)
+      ⊎ ((start ≤ address)
+          × (address < start + count)
+          × (stored count start word bytes address < 256))
+unfolding stored
+stored_byte zero _ _ _ _ = inl refl
+stored_byte (suc count) start word bytes address =
+    grind_qf only (stored_byte count (start + 1) (word / 256) bytes address)
 
-beside_words : (words : List ℕ) (at : ℕ) (bytes : ℕ → ℕ) (address : ℕ)
-    → (address < at) ⊎ (at + 8 * length words ≤ address)
-    → with_words words at bytes address ≡ bytes address
-beside_words [] _ _ _ _ = refl
-beside_words (first ∷ rest) at bytes address outside =
-    beside_words rest (at + 8) (stored 8 at first bytes) address (omega only outside)
-    ∙ (stored_writes 8 at first bytes).keeps address (omega only outside)
+pub stored_changes : {writable : ℕ → Bool} (count start word : ℕ) (bytes : ℕ → ℕ)
+    → AllPass writable (range start count)
+    → Changes writable bytes (stored count start word bytes)
+stored_changes count start word bytes allowed address =
+    elim (stored_byte count start word bytes address) [
+      | inl same ↦ inl same
+      | inr (above, below, is_byte) ↦ inr (allowed.each address above below, is_byte)
+    ]
 
-holds_words : (words : List ℕ) (at : ℕ) (bytes ram : ℕ → ℕ)
-    → ((address : ℕ)
-        → (at ≤ address) × (address < at + 8 * length words)
-        → ram address ≡ with_words words at bytes address)
-    → HoldsEach 8 ram words at
-holds_words [] _ _ _ _ = tt
-holds_words (first ∷ rest) at bytes ram same =
-    (λ i inside.
-        same (at + i) (omega only inside)
-        ∙ beside_words rest (at + 8) (stored 8 at first bytes) (at + i) (omega only inside)
-        ∙ word_bytes-stored 8 at first i bytes inside,
-      holds_words rest (at + 8) (stored 8 at first bytes) ram
-        λ address inside. same address (omega only inside))
+execute_changes : (readable writable : ℕ → Bool) (i : Instruction) (next result : ℕ) (s : Core)
+    → Allows (plain readable writable) (access_of i s)
+    → Changes writable s.bytes (execute i next result s).bytes
+execute_changes _ _ (Store _ _ r) _ _ s allowed = stored_changes _ _ (s.register r) s.bytes allowed
+execute_changes _ _ (StoreWide _) _ _ s allowed = stored_changes 32 _ s.wide s.bytes allowed
+execute_changes _ _ (Relative Call _) next _ s allowed = stored_changes 8 _ next s.bytes allowed
+execute_changes _ _ (CallIndirect _) next _ s allowed = stored_changes 8 _ next s.bytes allowed
+execute_changes _ _ (Locked _ _ _ _) _ _ _ allowed = absurd allowed
+execute_changes _ _ (Alu Add _ _) _ _ _ _ = λ _. inl refl
+execute_changes _ _ (Shift Shl _) _ _ _ _ = λ _. inl refl
+execute_changes _ _ (ShiftImm Shl _ _) _ _ _ _ = λ _. inl refl
+execute_changes _ _ _ _ _ _ _ = λ _. inl refl
 
-mod _ (at : ℕ) (it : Bounds) (bytes : ℕ → ℕ) where
-  abbrev words : List ℕ
-  words = [ it.start, it.middle, it.end, it.argv, it.envp, it.after_envp ]
+pub still_bytes :
+    (writable : ℕ → Bool) (old new : ℕ → ℕ) → Changes writable old new → AreBytes old → AreBytes new
+still_bytes _ _ _ changes before address = elim (changes address) [
+  | inl same ↦ rw same (before address)
+  | inr new ↦ new.1
+]
 
-  abbrev pub with_bounds : ℕ → ℕ
-  with_bounds = with_words words at bytes
+abbrev pub Implies : (small large : ℕ → Bool) → Type 0
+Implies small large = (address : ℕ) → small address ≡ true → large address ≡ true
 
-  pub bounds_keep_bytes : AreBytes bytes → AreBytes with_bounds
-  bounds_keep_bytes = words_keep_bytes words at bytes
+pub passes_more : {small : ℕ → Bool} {part : Range} (large : ℕ → Bool)
+    → Implies small large
+    → AllPass small part
+    → AllPass large part
+passes_more _ implies all = record {
+  each = λ address above below. implies address (all.each address above below);
+  is_low = all.is_low;
+}
 
-  pub beside_bounds :
-      (address : ℕ) → in_range (range at 48) address ≡ false → with_bounds address ≡ bytes address
-  beside_bounds address outside = beside_words words at bytes address (grind_qf only outside)
+-- The condition holds of any processor whose state this is.
+abbrev pub At : (chip : Chip) (Condition : Cpu chip.Registers → Type 0) → Goal
+At chip Condition pc s =
+    (registers : chip.Registers)
+    → Shows chip registers pc s
+    → Condition (record { registers = registers; bytes = s.bytes })
 
-  pub holds_bounds : (ram : ℕ → ℕ)
-      → ((address : ℕ) → in_range (range at 48) address ≡ true → ram address ≡ with_bounds address)
-      → HoldsEach 8 ram words at
-  holds_bounds ram same =
-      holds_words words at bytes ram λ address inside. same address (grind_qf only inside)
+mod _ {chip : Chip} (follows : Follows chip) where
+  pub shows_itself : (cpu : Cpu chip.Registers)
+      → Shows chip cpu.registers (chip.program_counter cpu.registers) (core_of chip cpu)
+  shows_itself cpu = record {
+    is_at = refl;
+    register = refl;
+    xmm = refl;
+    wide = refl;
+    flags = follows.has_unknown_flags cpu.registers;
+  }
+
+  -- A goal that holds before an instruction if it holds after it also holds before a whole run.
+  mod _ (image : Image) (has_bytes : (address n : ℕ) → image.bytes address ≡ some n → n < 256)
+      (readable writable may_read may_write : ℕ → Bool) (reads_less : Implies readable may_read)
+      (writes_less : Implies writable may_write) (Safe : Cpu chip.Registers → Type 0)
+      (before_step : (cpu : Cpu chip.Registers)
+        → chip.MayRun image (plain may_read may_write) cpu
+        → ((after : Cpu chip.Registers)
+            → chip.Step image (plain may_read may_write) cpu after
+            → Safe after)
+        → Safe cpu) where
+    allows_more : (access : Option Access)
+        → Allows (plain readable writable) access
+        → Allows (plain may_read may_write) access
+    allows_more none _ = tt
+    allows_more (some (Access.reads _)) allowed = passes_more may_read reads_less allowed
+    allows_more (some (Access.writes _)) allowed = passes_more may_write writes_less allowed
+    allows_more (some (Access.updates _)) allowed = absurd allowed
+
+    pub before_run : {Then : Goal} {pc : ℕ} {s : Core}
+        → Runs image readable writable Then pc s
+        → AreBytes s.bytes
+        → ((end : ℕ) (last : Core)
+            → Then end last
+            → Changes writable s.bytes last.bytes
+            → At chip Safe end last)
+        → At chip Safe pc s
+    before_run {pc} {s} (stops done) _ afterwards = afterwards pc s done λ _. inl refl
+    before_run {pc} {s} (goes_on {at} {i} {to} has_code is can allowed rest) are_bytes afterwards =
+        λ registers shows.
+          let (may_run, steps) =
+            follows.executes image at (plain may_read may_write) i pc to registers s has_code is
+              shows are_bytes has_bytes can (allows_more (access_of i s) allowed) tt in
+          before_step _ may_run λ after step.
+            let (result, _, shows_next, same_bytes) = steps after step in
+            let first = execute_changes readable writable i to result s allowed in
+            subst⁻¹ (λ bytes. Safe (record { registers = after.registers; bytes = bytes }))
+              same_bytes
+              (before_run (rest result) (still_bytes writable s.bytes _ first are_bytes)
+                (λ end last done second. afterwards end last done λ address. elim (second address) [
+                  | inl same ↦ rw same (first address)
+                  | inr new ↦ inr new
+                ])
+                after.registers shows_next)

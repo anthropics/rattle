@@ -1,15 +1,24 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The clauses of `len`, each as a lemma.
+-- The clauses of `slice`, each as a lemma.
 from Prim.Native.Char use Char, len_utf8
-from Prim.Native.Nat use ℕ, ◌+◌
-from Prim.Native.String use String, [], len, ◌∷◌
+from Prim.Native.Nat use compare as compare_ℕ, suc, zero, ℕ, ◌-◌
+from Prim.Native.String use String, [], fits, slice, ◌∷◌
 
-abbrev pub nil : (i : 𝕀) → ℕ [ i = 0 ↦ len [] | i = 1 ↦ 0 ]
-unfolding len
-nil = λ _. 0
+abbrev pub nil : (a b : ℕ) (j : 𝕀) → String [ j = 0 ↦ slice [] a b | j = 1 ↦ [] ]
+unfolding slice
+nil a b = λ _. []
 
-abbrev pub cons :
-    (c : Char) (s : String) (i : 𝕀) → ℕ [ i = 0 ↦ len (c ∷ s) | i = 1 ↦ len_utf8 c + len s ]
-unfolding len
-cons c s = λ _. len_utf8 c + len s
+abbrev pub cons-zero : (c : Char) (s : String) (b : ℕ) (j : 𝕀)
+    → String [
+      | j = 0 ↦ slice (c ∷ s) zero b
+      | j = 1 ↦ fits (compare_ℕ (len_utf8 c) b) c (slice s zero (b - len_utf8 c))
+    ]
+unfolding slice
+cons-zero c s b = λ _. fits (compare_ℕ (len_utf8 c) b) c (slice s zero (b - len_utf8 c))
+
+abbrev pub cons-suc : (c : Char) (s : String) (a b : ℕ) (j : 𝕀)
+    → String
+        [ j = 0 ↦ slice (c ∷ s) (suc a) b | j = 1 ↦ slice s (suc a - len_utf8 c) (b - len_utf8 c) ]
+unfolding slice
+cons-suc c s a b = λ _. slice s (suc a - len_utf8 c) (b - len_utf8 c)

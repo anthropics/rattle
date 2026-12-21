@@ -1,18 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this visibility can't go here
+  --> visible_in.rt:12:16
+   |
+12 |         pub(in crate::other) fn beside() {}
+   |                ^^^^^^^^^^^^
 
-//! A visibility names only a module around the item.
+error: this visibility can't go here
+  --> visible_in.rt:14:16
+   |
+14 |         pub(in crate::outer::inner::deeper) fn below() {}
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-mod other {}
+error: this visibility can't go here
+  --> visible_in.rt:16:16
+   |
+16 |         pub(in outer) fn relative() {}
+   |                ^^^^^
 
-mod outer {
-    pub mod inner {
-        pub(in crate::outer) fn within() {}
-
-        pub(in crate::other) fn beside() {}
-
-        pub(in crate::outer::inner::deeper) fn below() {}
-
-        pub(in outer) fn relative() {}
-    }
-}
+found 3 errors

@@ -1,1045 +1,1124 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2022 Amelia Livingston. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou, Kim Morrison
+-- Authors: Johan Commelin, Amelia Livingston, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The monoidal category structure on homological complexes
+-- # Opposite categories of complexes
 --
--- Let `c : ComplexShape I` with `I` an additive monoid. If `c` is equipped
--- with the data and axioms `ComplexShape.TensorSigns c`, then the category
--- `HomologicalComplex C c` can be equipped with a monoidal category
--- structure if `C` is a monoidal category such that `C` has certain
--- coproducts and both left/right tensoring commute with these.
+-- Given a preadditive category `V`, the opposite of its category of chain complexes is equivalent
+-- to the category of cochain complexes of objects in `V ᵒᵖ`. We define this equivalence, and
+-- another analogous equivalence (for a general category of homological complexes with a general
+-- complex shape).
 --
--- In particular, we obtain a monoidal category structure on
--- `ChainComplex C ℕ` when `C` is an additive monoidal category.
+-- We then show that when `V` is abelian, if `C` is a homological complex, then the homology of
+-- `op C` is isomorphic to `op` of the homology of `C` (and the analogous result for `unop`).
+--
+-- ## Implementation notes
+-- It is convenient to define both `HomologicalComplex.op` and `HomologicalComplex.op_symm`.
+--
+-- ## Tags
+-- opposite, chain complex, cochain complex, homology, cohomology, homological complex
 
-from mathlib.Algebra.Arithmetic.Int use has_one_of_of_nat as Int-has_one_of_of_nat
-from mathlib.Algebra.Group.Basic use zsmul-zero
 from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-use mathlib.Algebra.Group.DivInvMonoid as GroupDivInvMonoid
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, one-zsmul
-use mathlib.Algebra.Group.DivInvMonoid.ZSMul
-from mathlib.Algebra.Group.Int.Defs use Int-monoid
-from mathlib.Algebra.Group.Monoid use AddMonoid, AddZero-to_zero, add-zero, zero-add
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
-from mathlib.Algebra.Group.Units.Defs use Units-coded, Units-has_one, ◌ˣ
-from mathlib.Algebra.GroupWithZero.Action.Defs use smul-zero
-from mathlib.Algebra.GroupWithZero.Action.Units use Units-smul_zero_class
-from mathlib.Algebra.Homology.Bifunctor use HomologicalComplex-HasMapBifunctor-encodes
-from mathlib.Algebra.Homology.BifunctorAssociator use
-    HomologicalComplex-HasGoodTrifunctor₁₂Obj-encodes,
-    HomologicalComplex-HasGoodTrifunctor₂₃Obj-encodes
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like-coe
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_comm
+use mathlib.Algebra.Homology as Up
+from mathlib.Algebra.Homology.Additive use HomologicalComplex-preadditive
 from mathlib.Algebra.Homology.ComplexShape use ComplexShape
-from mathlib.Algebra.Homology.ComplexShapeSigns use
-    ComplexShape-associative, ComplexShape-total_complex_shape
+use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
-    HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded,
-    HomologicalComplex-faithful_graded_object_forget, HomologicalComplexᶜ
-from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module
-from mathlib.Algebra.Ring.Int.Defs use Int-semiring
+    HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplexᶜ
+from mathlib.Algebra.Homology.Homotopy use Homotopy, d_next, prev_d
+from mathlib.Algebra.Homology.ImageToKernel use image_to_kernel, image_to_kernel-arrow
+from mathlib.Algebra.Homology.QuasiIso use QuasiIso, QuasiIsoAt
+use mathlib.Algebra.Homology.QuasiIso.QuasiIso
+use mathlib.Algebra.Homology.QuasiIso.QuasiIsoAt
+from mathlib.Algebra.Homology.ShortComplex.Exact use ShortComplex-Exact-encodes
+from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
+    HomologicalComplex-HasHomology-encodes, HomologicalComplex-HasHomology-of
+from mathlib.Algebra.Homology.ShortComplex.Homology use
+    CategoryWithHomology, CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes,
+    ShortComplex-category_with_homology_opposite, ShortComplex-has_left_homology_of_has_homology,
+    ShortComplex-has_right_homology_of_has_homology
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Opposite use ◌ᵒᵖ, ◌ᵒᵖ₀
+from mathlib.CategoryTheory.Abelian.Basic use
+    Abelian, Abelian-has_cokernels, Abelian-has_equalizers, Abelian-has_kernels,
+    Abelian-has_strong_epi_mono_factorizations, Abelian-to_preadditive
+from mathlib.CategoryTheory.Abelian.Opposite use
+    Opposite-abelian, factor_thru_image-comp-image_unop_op-inv, image_op_op, image_unop_op,
+    image_unop_op-inv-comp-op-factor_thru_image, image_unop_unop, kernel_op_op, kernel_op_op-inv,
+    kernel_unop_unop, kernel_unop_unop-inv
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.GradedObject use GradedObject, GradedObjectᶜ
-from mathlib.CategoryTheory.GradedObject.Monoidal use
-    GradedObject-HasTensor-encodes, GradedObject-Monoidal-has_tensor_tensor_unit,
-    GradedObject-Monoidal-has_tensor_tensor_unit_left, GradedObject-monoidal_category
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct, HasCoproduct-encodes
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, HasZeroObject-has_initial
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero
-from mathlib.CategoryTheory.Monoidal.Category use
-    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, MonoidalCategoryStruct, α_, λ_,
-    ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᵢ◌, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌, ◌▷◌, ◌◁◌
-use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
-use mathlib.CategoryTheory.Monoidal.Transport.Monoidal
-from mathlib.CategoryTheory.Pi.Basic use Πᶜ
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.CategoryTheory.Preadditive.FunctorCategory use functor_category_preadditive
-from mathlib.Instances.Parts.Category use add_groups, basics, categories, modules
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+    HasImages-has_image, factor_thru_image, has_images_of_has_strong_epi_mono_factorizations,
+    image-fac, image-ι, mono_image_ι
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use
+    HasCokernel-of, HasCokernels-has_colimit, HasKernels-has_limit, cokernel, cokernel-condition,
+    cokernel-desc, cokernel-π, cokernel-π-desc, kernel-lift-ι, kernel-ι
+from mathlib.CategoryTheory.Limits.Shapes.Opposites.Equalizers use has_coequalizers_opposite
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Opposites use op_equiv
+from mathlib.CategoryTheory.Preadditive.Opposite use Opposite-preadditive
+use mathlib.CategoryTheory.Subobject.Basic.Subobject
+from mathlib.CategoryTheory.Subobject.Limits use
+    image_subobject-arrow, image_subobject_iso, kernel_subobject-arrow', kernel_subobject_iso
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Category use add_groups, categories, encodings
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, SMul, ap, ap₂, by_em, dec, enc, in_all, in_all₄, in_all₆, in_eq, in_refl,
-    mere, recode, refl, sym, Ω, ℤ, ⇓, 𝟘, 𝟙, ¬ᵖ◌, ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌
-from mathlib.Prelude.Basic use
-    Decidable, DecidableEq, PEmpty-coded, Set-Elem-sort, dite, dite-eq_left
+    Coded, El, El-mere, ap, by_em, dec, enc, in_eq, in_refl, law, out_eq, recode, refl, sym,
+    Π_coded, Π_congr, ⇑, ⇓, 𝟘, ◌+◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms-zero, Preadditive,
-    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, PreservesColimit, cancel_Epi,
-    comp-zero, zero-app, zero-comp, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms, HasZeroMorphisms-zero,
+    Preadditive, Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, cancel_Mono,
+    cancel_Monoᵖ, comp-zero, has_colimit_of_has_colimits_of_shape, has_zero_morphisms_opposite,
+    op-comp, op-zero, unop-comp, unop-zero, zero-comp, 𝟭, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≅⟨◌⟩◌,
+    ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod ComplexShape where
-  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use next
-  pub from mathlib.Algebra.Homology.ComplexShapeSigns.ComplexShape use
-      TensorSigns, ε-zero, ε₁, ε₂, ε₂_def, π
-  unfoldable pub from mathlib.Algebra.Homology.ComplexShapeSigns.ComplexShape use r
+use std.Logic.Iff
+
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
-  pub from mathlib.CategoryTheory.PEmpty.Functor use empty
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
-      Additive, preserves_zero_morphisms_of_additive
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
 
-mod GradedObject where
-  pub from mathlib.CategoryTheory.GradedObject.GradedObject use
-      category_of_graded_objects, eval, map_obj_fun
-  pub from mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject use map_bifunctor
-  pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject use
-      HasGoodTensorTensor₂₃, HasGoodTensor₁₂Tensor, HasTensor, HasTensor₄ObjExt, monoidal_category
-  pub from mathlib.CategoryTheory.GradedObject.Single.GradedObject use
-      is_initial_single_obj_apply, single_obj_apply_iso_of_eq, single₀
-  unfoldable pub from mathlib.CategoryTheory.GradedObject.GradedObject use iso_mk
-  unfoldable pub from mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject use
-      map_bifunctor_map_map, ι_map_bifunctor_map_obj
-
-  pub mod HasTensor where
-    pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.HasTensor use of_iso
-
-  pub mod Monoidal where
-    pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal use
-        has_map_tensor_unit_left, has_map_tensor_unit_right, left_unitor, left_unitor-inv_apply,
-        right_unitor, right_unitor-inv_apply, ι-tensor_hom
-    unfoldable pub from mathlib.CategoryTheory.GradedObject.Monoidal.GradedObject.Monoidal use
-        associator, r₁₂₃, tensor_hom, tensor_iso, tensor_unit₀, ι_tensor_obj
+  pub mod Additive where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use intro
 
 pub mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.Bifunctor.HomologicalComplex use
-      HasMapBifunctor, HasMapBifunctorᵖ, map_bifunctor, map_bifunctor-d-eq, map_bifunctor-d₁,
-      map_bifunctor-d₁-eq, map_bifunctor-d₁-eq-zero, map_bifunctor-d₁-eq-zero', map_bifunctor-d₂,
-      map_bifunctor-d₂-eq, map_bifunctor-d₂-eq-zero, map_bifunctor-d₂-eq-zero', map_bifunctor-ι-D₁,
-      map_bifunctor-ι-D₂, ι_map_bifunctor
-  pub from mathlib.Algebra.Homology.BifunctorAssociator.HomologicalComplex use
-      HasGoodTrifunctor₁₂Objᵖ, HasGoodTrifunctor₂₃Objᵖ, HasGoodTrifunctor₁₂Obj,
-      HasGoodTrifunctor₂₃Obj
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use forget, shape
-  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use
-      IsZero-single-obj-X, single, single-obj-d, single_obj_x_iso_of_eq
-  unfoldable pub from mathlib.Algebra.Homology.Bifunctor.HomologicalComplex use map_bifunctor_map
-  unfoldable pub from mathlib.Algebra.Homology.BifunctorAssociator.HomologicalComplex use
-      map_bifunctor_associator, map_bifunctor_associator_x
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
+      comp-f, d-comp-d, hom_ext
+  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
+      Acyclic, ExactAt, HasHomology, cycles, cycles_functor, from_opcycles-eq-zero, homology,
+      homology_functor, homology_map, opcycles, opcycles_functor, sc, short_complex_functor,
+      to_cycles-eq-zero
+  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.Acyclic use
+      «unfold» as Acyclic-unfold
   unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
-  unfoldable pub from mathlib.Algebra.Homology.Single.HomologicalComplex use single_obj_x_self
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
+      ExactAtᵖ, cycles_map, desc_opcycles, from_opcycles, lift_cycles, opcycles_map, to_cycles
+
+  pub mod Acyclic where
+    pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.Acyclic use
+        fold
 
   pub mod Hom where
     pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use
-        iso_of_components
+        comm, iso_of_components
 
-mod HomologicalComplex₂ where
-  unfoldable pub from mathlib.Algebra.Homology.HomologicalBicomplex.HomologicalComplex₂ use
-      hom_mk, to_graded_object_map
-  unfoldable pub from mathlib.Algebra.Homology.TotalComplex.HomologicalComplex₂ use
-      total-map, ι_total
+pub mod Homotopy where
+  pub from mathlib.Algebra.Homology.Homotopy.Homotopy use comm
+
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use refl, refl_hom, symm
+  pub from mathlib.CategoryTheory.Opposites.Iso use unop, unop-inv
+  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use op
+
+mod Quiver where
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop-op, Hom-unop_inj
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-op, Hom-unop, Hom-unop_ext
+
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use
+      has_homology_opposite_op, has_homology_unop, has_left_homology_of_has_homology,
+      has_right_homology_of_has_homology, homology_op_iso, homology_op_iso-hom_naturality
+  pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use
+      cycles_op_iso, cycles_op_iso-hom_naturality, cycles_op_iso-inv_naturality,
+      from_opcycles-op-cycles_op_iso-inv, opcycles_op_iso, opcycles_op_iso-hom-to_cycles-op,
+      opcycles_op_iso-hom_naturality, opcycles_op_iso-inv_naturality
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
+      lift_cycles
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use
+      desc_opcycles
+
+  pub mod Exact where
+    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use op, unop
+
+  pub mod QuasiIso where
+    pub from mathlib.Algebra.Homology.ShortComplex.QuasiIso.ShortComplex.QuasiIso use op_map_iff
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub mod Homotopy where
+    pub from mathlib.Algebra.Homology.Homotopy.Homotopy use zero
 
-mod Units where
-  pub from mathlib.Algebra.Group.Action.Units.Units use has_smul, smul_def
-  pub from mathlib.Algebra.Group.Units.Defs.Units use val-one
+mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃abV : Abelian 𝒱⦄ where
+  pub image_to_kernel-op : {X Y Z : V} (f : X ⟶⟨ 𝒱 ⟩ Y) (g : Y ⟶⟨ 𝒱 ⟩ Z) (w : f ≫ g ≡ 𝟘)
+      → image_to_kernel (g ᵒᵖ₁) (f ᵒᵖ₁) (unfold law in rw (← op-comp, w, op-zero X Z) in_refl)
+        ≡ (image_subobject_iso (g ᵒᵖ₁) ≪≫ Iso.symm (image_op_op g)).hom
+          ≫ (cokernel-desc f
+              (factor_thru_image g)
+              unfold law in
+                rw
+                  (← cancel_Monoᵖ (image-ι g), Category.assoc, image-fac, w, zero-comp)
+                  in_refl) ᵒᵖ₁
+          ≫ (kernel_subobject_iso (f ᵒᵖ₁) ≪≫ kernel_op_op f).inv
+  unfolding image_op_op
+  image_to_kernel-op {X} {Z} f g w =
+      let hd : f ≫ factor_thru_image g ≡ 𝟘 =
+        (cancel_Mono (image-ι g)).0
+          (Category.assoc _ _ _ ∙ ap (◌≫◌ f) (image-fac g) ∙ w ∙ sym zero-comp) in
+      let hk : cokernel-π f ᵒᵖ₁ ≫ f ᵒᵖ₁ ≡ 𝟘 =
+        sym op-comp ∙ ap Quiver.Hom-op (cokernel-condition f) ∙ op-zero X (cokernel f) in
+      let w' : g ᵒᵖ₁ ≫ f ᵒᵖ₁ ≡ 𝟘 = sym op-comp ∙ ap Quiver.Hom-op w ∙ op-zero X Z in
+      let L : (image_unop_op (g ᵒᵖ₁)).inv ≫ factor_thru_image g ᵒᵖ₁ ≡ image-ι (g ᵒᵖ₁) =
+        image_unop_op-inv-comp-op-factor_thru_image (g ᵒᵖ₁) in
+      let e1 =
+        Category.assoc _ _ _
+        ∙ ap (◌≫◌ _) (kernel_subobject-arrow' (f ᵒᵖ₁))
+        ∙ ap (λ x. x ≫ kernel-ι (f ᵒᵖ₁)) (kernel_op_op-inv f)
+        ∙ kernel-lift-ι (f ᵒᵖ₁) (cokernel-π f ᵒᵖ₁) (in_eq hk) in
+      let e2 =
+        Category.assoc _ _ _
+        ∙ ap (◌≫◌ _) e1
+        ∙ sym op-comp
+        ∙ ap Quiver.Hom-op (cokernel-π-desc f (factor_thru_image g) (in_eq hd)) in
+      Subobject.eq_of_comp-arrow-eq (
+        image_to_kernel-arrow (g ᵒᵖ₁) (f ᵒᵖ₁) (in_eq w')
+        ∙ sym (
+            Category.assoc _ _ _
+            ∙ ap (◌≫◌ _) e2
+            ∙ Category.assoc _ _ _
+            ∙ ap (◌≫◌ _) L
+            ∙ image_subobject-arrow (g ᵒᵖ₁)))
+
+  pub image_to_kernel-unop :
+      {X Y Z : V ᵒᵖ} (f : X ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z) (w : f ≫ g ≡ 𝟘)
+      → image_to_kernel
+          (g ᵘⁿᵒᵖ₁)
+          (f ᵘⁿᵒᵖ₁)
+          (unfold law in rw (← unop-comp, w, unop-zero X Z) in_refl)
+        ≡ (image_subobject_iso (g ᵘⁿᵒᵖ₁) ≪≫ Iso.symm (image_unop_unop g)).hom
+          ≫ (cokernel-desc f
+              (factor_thru_image g)
+              unfold law in
+                rw
+                  (← cancel_Monoᵖ (image-ι g), Category.assoc, image-fac, w, zero-comp)
+                  in_refl) ᵘⁿᵒᵖ₁
+          ≫ (kernel_subobject_iso (f ᵘⁿᵒᵖ₁) ≪≫ kernel_unop_unop f).inv
+  unfolding image_unop_unop
+  image_to_kernel-unop {X} {Z} f g w = Subobject.eq_of_comp-arrow-eq (
+      image_to_kernel-arrow (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁)
+        (in_eq (sym unop-comp ∙ ap Quiver.Hom-unop w ∙ unop-zero X Z))
+      ∙ sym (
+          Category.assoc _ _ _
+          ∙ ap (◌≫◌ _) (
+              Category.assoc _ _ _
+              ∙ ap (◌≫◌ _) (
+                  Category.assoc _ _ _
+                  ∙ ap (◌≫◌ _) (kernel_subobject-arrow' (f ᵘⁿᵒᵖ₁))
+                  ∙ ap (◌≫ kernel-ι (f ᵘⁿᵒᵖ₁)) (kernel_unop_unop-inv f)
+                  ∙ kernel-lift-ι (f ᵘⁿᵒᵖ₁) ((cokernel-π f) ᵘⁿᵒᵖ₁) (
+                      in_eq (
+                        sym unop-comp
+                        ∙ ap Quiver.Hom-unop (cokernel-condition f)
+                        ∙ unop-zero X (cokernel f))))
+              ∙ sym unop-comp
+              ∙ ap Quiver.Hom-unop (
+                  cokernel-π-desc f (factor_thru_image g) (
+                    in_eq (
+                      (cancel_Mono (image-ι g)).0
+                        (Category.assoc _ _ _ ∙ ap (◌≫◌ f) (image-fac g) ∙ w ∙ sym zero-comp)))))
+          ∙ Category.assoc _ _ _
+          ∙ ap (◌≫◌ _) (
+              ap (◌≫ (factor_thru_image g) ᵘⁿᵒᵖ₁) (Iso.unop-inv (image_unop_op g))
+              ∙ sym unop-comp
+              ∙ ap Quiver.Hom-unop (factor_thru_image-comp-image_unop_op-inv g)
+              ∙ Quiver.Hom-unop-op _)
+          ∙ image_subobject-arrow (g ᵘⁿᵒᵖ₁)))
 
 pub mod HomologicalComplex where
-  abbrev pub HasTensorᵖ {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-      ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-      ⦃tsc : ComplexShape.TensorSigns c⦄ (K₁ K₂ : HomologicalComplex 𝒞 c)
-      → Ω
-  HasTensorᵖ ⦃𝒞⦄ {c} K₁ K₂ = HasMapBifunctorᵖ K₁ K₂ (MonoidalCategory.curried_tensor 𝒞) c
+  pub op-shape {ℓ κ μ} :
+      {ι : Type ℓ} {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
+      {c : ComplexShape ι} (X : HomologicalComplex 𝒱 c) (i j : ι)
+      → ¬ El ((ComplexShape.symm c).Rel i j)
+      → (X.d j i) ᵒᵖ₁ ≐ 𝟘
+  op-shape X i j hij = rw (out_eq (X.shape' j i hij)) in_refl
 
-  -- If `K₁` and `K₂` are two homological complexes, this is the property that for all `j`, the
-  -- coproduct of `K₁.X i₁ ⊗ K₂.X i₂` for `i₁ + i₂ ≡ j` exists.
-  pub record HasTensor {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃monC : MonoidalCategory 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-      ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-      ⦃tsc : ComplexShape.TensorSigns c⦄ (K₁ K₂ : HomologicalComplex 𝒞 c) : Type 0 where
-    pub out : El (HasTensorᵖ K₁ K₂)
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄
+      ⦃zmV : HasZeroMorphisms 𝒱⦄ {c : ComplexShape ι} where
+    mod _ (X : HomologicalComplex 𝒱 c) where
+      pub op-d-comp-d' : (x y z : ι) → (X.d y x) ᵒᵖ₁ ≫ (X.d z y) ᵒᵖ₁ ≐ 𝟘
+      op-d-comp-d' x y z = rw (← op-comp, d-comp-d) in_refl
 
-  pub mod HasTensor where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-        ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ {K₁ K₂ : HomologicalComplex 𝒞 c} where
-      pub fold : (h : HasMapBifunctor K₁ K₂ (MonoidalCategory.curried_tensor 𝒞) c) → HasTensor K₁ K₂
-      fold h = record { out = enc h }
+      -- Sends a complex `X` with objects in `V` to the corresponding complex with objects in
+      -- `V ᵒᵖ`.
+      abbrev pub op : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)
+      op = record {
+        X = λ i. record { unop = X.X i };
+        d = λ i j. (X.d j i) ᵒᵖ₁;
+        shape' = op-shape X;
+        d_comp_d'' = unfold law in λ x x' x'' _ _. op-d-comp-d' x x' x'';
+      }
 
-      pub «unfold» :
-          (h : HasTensor K₁ K₂) → HasMapBifunctor K₁ K₂ (MonoidalCategory.curried_tensor 𝒞) c
-      «unfold» h = dec h.out
+      pub op-d : (i j : ι) → op.d i j ≡ (X.d j i) ᵒᵖ₁
+      op-d i j = refl
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ where
-      mod _ {μ} ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-          ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-          {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ where
-        instance abbrev pub encodes :
-            {c : ComplexShape I} ⦃tsc : ComplexShape.TensorSigns c⦄ {K₁ K₂ : HomologicalComplex 𝒞 c}
-            → Enc (HasTensor K₁ K₂)
-        encodes {K₁} {K₂} = record {
-          code = HasTensorᵖ K₁ K₂;
-          enc = λ h. h.out;
-          dec = λ h. record { out = h };
+      pub op-X : (i : ι) → op.X i ≡ (X.X i) ᵒᵖ₀
+      op-X i = refl
+
+    mod _ (X : HomologicalComplex 𝒱 (ComplexShape.symm c)) where
+      -- Sends a complex `X` with objects in `V` to the corresponding complex with objects in
+      -- `V ᵒᵖ`.
+      abbrev pub op_symm : HomologicalComplex (𝒱 ᵒᵖᶜ) c
+      op_symm = record {
+        X = λ i. record { unop = X.X i };
+        d = λ i j. (X.d j i) ᵒᵖ₁;
+        shape' = unfold law in λ i j hij. rw (out_eq (X.shape' j i hij)) in_refl;
+        d_comp_d'' = unfold law in λ x x' x'' _ _. rw (← op-comp, d-comp-d) in_refl;
+      }
+
+      pub op_symm-X : (i : ι) → op_symm.X i ≡ (X.X i) ᵒᵖ₀
+      op_symm-X i = refl
+
+      pub op_symm-d : (i j : ι) → op_symm.d i j ≡ (X.d j i) ᵒᵖ₁
+      op_symm-d i j = refl
+
+  pub unop-shape {ℓ κ μ} :
+      {ι : Type ℓ} {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
+      {c : ComplexShape ι} (X : HomologicalComplex (𝒱 ᵒᵖᶜ) c) (i j : ι)
+      → ¬ El ((ComplexShape.symm c).Rel i j)
+      → (X.d j i) ᵘⁿᵒᵖ₁ ≐ 𝟘
+  unop-shape X i j hij = rw (out_eq (X.shape' j i hij)) in_refl
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄
+      ⦃zmV : HasZeroMorphisms 𝒱⦄ {c : ComplexShape ι} (X : HomologicalComplex (𝒱 ᵒᵖᶜ) c) where
+    pub unop-d-comp-d' : (x y z : ι) → (X.d y x) ᵘⁿᵒᵖ₁ ≫ (X.d z y) ᵘⁿᵒᵖ₁ ≐ 𝟘
+    unop-d-comp-d' x y z = rw (← unop-comp, d-comp-d X z y x) in_refl
+
+    -- Sends a complex `X` with objects in `V ᵒᵖ` to the corresponding complex with objects in `V`.
+    abbrev pub unop : HomologicalComplex 𝒱 (ComplexShape.symm c)
+    unop = record {
+      X = λ i. (X.X i).unop;
+      d = λ i j. (X.d j i) ᵘⁿᵒᵖ₁;
+      shape' = unop-shape X;
+      d_comp_d'' = unfold law in λ x x' x'' _ _. unop-d-comp-d' x x' x'';
+    }
+
+    pub unop-X : (i : ι) → unop.X i ≡ (X.X i).unop
+    unop-X i = refl
+
+    pub unop-d : (i j : ι) → unop.d i j ≡ (X.d j i) ᵘⁿᵒᵖ₁
+    unop-d i j = refl
+
+  pub unop_symm-shape {ℓ κ μ} :
+      {ι : Type ℓ} {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
+      {c : ComplexShape ι} (X : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)) (i j : ι)
+      → ¬ El (c.Rel i j)
+      → (X.d j i) ᵘⁿᵒᵖ₁ ≐ 𝟘
+  unop_symm-shape X i j hij = rw (out_eq (X.shape' j i hij)) in_refl
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄
+      ⦃zmV : HasZeroMorphisms 𝒱⦄ {c : ComplexShape ι} where
+    pub unop_symm-d-comp-d' : (X : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)) (x y z : ι)
+        → (X.d y x) ᵘⁿᵒᵖ₁ ≫ (X.d z y) ᵘⁿᵒᵖ₁ ≐ 𝟘
+    unop_symm-d-comp-d' X x y z = rw (← unop-comp, d-comp-d X z y x) in_refl
+
+    -- Sends a complex `X` with objects in `V ᵒᵖ` to the corresponding complex with objects in `V`.
+    abbrev pub unop_symm :
+        (X : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)) → HomologicalComplex 𝒱 c
+    unop_symm X = record {
+      X = λ i. (X.X i).unop;
+      d = λ i j. (X.d j i) ᵘⁿᵒᵖ₁;
+      shape' = unop_symm-shape X;
+      d_comp_d'' = unfold law in λ x x' x'' _ _. unop_symm-d-comp-d' X x x' x'';
+    }
+
+    pub unop_symm-d : (X : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)) (i j : ι)
+        → (unop_symm X).d i j ≡ (X.d j i) ᵘⁿᵒᵖ₁
+    unop_symm-d X i j = refl
+
+    pub unop_symm-X : (X : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)) (i : ι)
+        → (unop_symm X).X i ≡ (X.X i).unop
+    unop_symm-X X i = refl
+
+    pub op-unop : (K : HomologicalComplex (𝒱 ᵒᵖᶜ) c) → op (unop K) ≡ K
+    op-unop K = refl
+
+    pub unop-op : (K : HomologicalComplex 𝒱 c) → unop (op K) ≡ K
+    unop-op K = refl
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    pub op_functor-comm' {κ μ} :
+        (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ {K L : (HomologicalComplex 𝒱 c) ᵒᵖ}
+        (f : K ⟶⟨ (HomologicalComplexᶜ 𝒱 c) ᵒᵖᶜ ⟩ L) (i j : ι)
+        → ((⇓ (f ᵘⁿᵒᵖ₁)).f i) ᵒᵖ₁ ≫ (op L.unop).d i j ≐ (op K.unop).d i j ≫ ((⇓ (f ᵘⁿᵒᵖ₁)).f j) ᵒᵖ₁
+    op_functor-comm' V c f i j = in_eq (Quiver.Hom-unop_ext (simp (unop-comp, unop-comp, Hom.comm)))
+
+    -- Auxiliary definition for `HomologicalComplex.op_equivalence`.
+    abbrev pub op_functor {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          (HomologicalComplexᶜ 𝒱 c) ᵒᵖᶜ ⥤ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)
+    op_functor {V} 𝒱 c = record {
+      obj = λ X. op ⦃𝒱 = 𝒱⦄ X.unop;
+      map = λ _ _ f. ⇑ (record {
+        f = λ i. (⇓ (f ᵘⁿᵒᵖ₁)).f i ᵒᵖ₁;
+        comm'' = λ i j _. op_functor-comm' V ⦃𝒱 = 𝒱⦄ c f i j;
+      });
+      map_id' = unfold CategoryStruct-id id in λ _. in_refl;
+      map_comp' = unfold CategoryStruct-comp comp in λ _ _ _ _ _. in_refl;
+    }
+
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub op_functor-map-f :
+          {K L : (HomologicalComplex 𝒱 c) ᵒᵖ} (f : K ⟶⟨ (HomologicalComplexᶜ 𝒱 c) ᵒᵖᶜ ⟩ L) (i : ι)
+          → (⇓ (op_functor 𝒱 c $₁ f)).f i ≡ ((⇓ (f ᵘⁿᵒᵖ₁)).f i) ᵒᵖ₁
+      op_functor-map-f f i = refl
+
+      pub op_functor-obj : (X : (HomologicalComplex 𝒱 c) ᵒᵖ) → (op_functor 𝒱 c).obj X ≡ op X.unop
+      op_functor-obj X = refl
+
+      pub op_inverse-comm' :
+          {X Y : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)}
+          (f : X ⟶⟨ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ Y) (i j : ι)
+          → ((⇓ f).f i) ᵘⁿᵒᵖ₁ ≫ (unop_symm X).d i j ≐ (unop_symm Y).d i j ≫ ((⇓ f).f j) ᵘⁿᵒᵖ₁
+      unfolding CategoryStruct-comp
+      op_inverse-comm' f i j = in_eq (sym (ap (λ g. g ᵘⁿᵒᵖ₁) (Hom.comm (⇓ f) j i)))
+
+    -- Auxiliary definition for `HomologicalComplex.op_equivalence`.
+    abbrev pub op_inverse {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) (ComplexShape.symm c) ⥤ (HomologicalComplexᶜ 𝒱 c) ᵒᵖᶜ
+    op_inverse {V} 𝒱 c = record {
+      obj = λ X. record { unop = unop_symm ⦃𝒱 = 𝒱⦄ X };
+      map = λ _ _ f.
+          ⇑
+            (record {
+              f = λ i. ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ ((⇓ f).f i);
+              comm'' = λ i j _. op_inverse-comm' V ⦃𝒱 = 𝒱⦄ c f i j;
+            }) ᵒᵖ₁;
+      map_id' = unfold CategoryStruct-comp CategoryStruct-id id in λ _. in_refl;
+      map_comp' = unfold CategoryStruct-comp comp in λ _ _ _ _ _. in_refl;
+    }
+
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub op_inverse-map :
+          {X Y : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)}
+          (f : X ⟶⟨ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ Y)
+          → op_inverse 𝒱 c $₁ f
+            ≡ (⇑ (record {
+              f = λ i. ((⇓ f).f i) ᵘⁿᵒᵖ₁;
+              comm'' = λ i j _. op_inverse-comm' V c f i j;
+            })) ᵒᵖ₁
+      op_inverse-map f = refl
+
+      pub op_inverse-obj : (X : HomologicalComplex (𝒱 ᵒᵖᶜ) (ComplexShape.symm c))
+          → (op_inverse 𝒱 c).obj X ≡ (unop_symm X) ᵒᵖ₀
+      op_inverse-obj X = refl
+
+    mod _ {κ μ} {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      -- Auxiliary definition for `HomologicalComplex.op_equivalence`.
+      unfoldable pub op_unit_iso :
+          𝟭 ((HomologicalComplexᶜ 𝒱 c) ᵒᵖᶜ) ≅ᶠ op_functor 𝒱 c ⋙ op_inverse 𝒱 c
+      unfolding CategoryStruct-comp comp Iso.op
+      op_unit_iso =
+          let instance i𝒱 = 𝒱 in
+          NatIso.of_components
+            (λ X. Iso.op (
+              Hom.iso_of_components (λ x. Iso.refl 𝒱 ((unop_symm {c = c} (op X.unop)).X x))
+                λ i j _. in_eq (simp (Category.id-comp, Category.comp-id))))
+            λ X Y x. in_eq (Quiver.Hom-unop_ext
+                (hom_ext _ _ λ i. Category.id-comp _ ∙ sym (Category.comp-id _)))
+
+      -- Auxiliary definition for `HomologicalComplex.op_equivalence`.
+      unfoldable pub op_counit_iso :
+          let instance i𝒱 = 𝒱 in
+          op_inverse 𝒱 c ⋙ op_functor 𝒱 c ≅ᶠ 𝟭 (HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) (ComplexShape.symm c))
+      op_counit_iso =
+          let instance i𝒱 = 𝒱 in
+          NatIso.of_components
+            (λ X.
+              Hom.iso_of_components (λ x. Iso.refl (𝒱 ᵒᵖᶜ) _)
+                λ i j h. in_eq (Category.id-comp _ ∙ sym (Category.comp-id _)))
+            λ X Y f. in_eq (
+              hom_ext _ _ λ i.
+                rw (comp-f, comp-f)
+                  (Category.comp-id ⦃i = 𝒱 ᵒᵖᶜ⦄ _ ∙ sym (Category.id-comp ⦃i = 𝒱 ᵒᵖᶜ⦄ _)))
+
+      -- Given a category of complexes with objects in `V`, there is a natural equivalence between
+      -- its opposite category and a category of complexes with objects in `V ᵒᵖ`.
+      abbrev pub op_equivalence :
+          let instance i𝒱 = 𝒱 in
+          (HomologicalComplexᶜ 𝒱 c) ᵒᵖᶜ ≌ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) (ComplexShape.symm c)
+      op_equivalence = record {
+        functor = op_functor 𝒱 c;
+        inverse = op_inverse 𝒱 c;
+        unit_iso = op_unit_iso;
+        counit_iso = op_counit_iso;
+        functor_unit_iso_comp' =
+            unfold CategoryStruct-id id Iso.op Up.Opposite.HomologicalComplex.op_counit_iso
+              Up.Opposite.HomologicalComplex.op_unit_iso in
+            λ _. in_eq (Category.comp-id _);
+      }
+
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub op_equivalence-unit_iso : (op_equivalence 𝒱 c).unit_iso ≡ op_unit_iso 𝒱 c
+      op_equivalence-unit_iso = refl
+
+      pub op_equivalence-counit_iso : (op_equivalence 𝒱 c).counit_iso ≡ op_counit_iso 𝒱 c
+      op_equivalence-counit_iso = refl
+
+      pub op_equivalence-inverse : (op_equivalence 𝒱 c).inverse ≡ op_inverse 𝒱 c
+      op_equivalence-inverse = refl
+
+      pub op_equivalence-functor : (op_equivalence 𝒱 c).functor ≡ op_functor 𝒱 c
+      op_equivalence-functor = refl
+
+    instance pub is_equivalence_opposite_symm_op_functor {κ μ} :
+        (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → Functor.IsEquivalence (op_functor 𝒱 c)
+    is_equivalence_opposite_symm_op_functor V ⦃𝒱⦄ c =
+        Equivalence.is_equivalence_functor (op_equivalence 𝒱 c)
+
+    instance pub is_equivalence_opposite_symm_op_inverse {κ μ} :
+        (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → Functor.IsEquivalence (op_inverse 𝒱 c)
+    is_equivalence_opposite_symm_op_inverse V ⦃𝒱⦄ c =
+        Equivalence.is_equivalence_inverse (op_equivalence 𝒱 c)
+
+    pub unop_functor-comm' {κ μ} :
+        (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ {X Y : (HomologicalComplex (𝒱 ᵒᵖᶜ) c) ᵒᵖ}
+        (f : X ⟶⟨ (HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c) ᵒᵖᶜ ⟩ Y) (i j : ι)
+        → ((⇓ (f ᵘⁿᵒᵖ₁)).f i) ᵘⁿᵒᵖ₁ ≫ (unop Y.unop).d i j
+          ≐ (unop X.unop).d i j ≫ ((⇓ (f ᵘⁿᵒᵖ₁)).f j) ᵘⁿᵒᵖ₁
+    unfolding CategoryStruct-comp
+    unop_functor-comm' V c f i j = in_eq (sym (ap (λ g. g ᵘⁿᵒᵖ₁) (Hom.comm (⇓ (f ᵘⁿᵒᵖ₁)) j i)))
+
+    -- Auxiliary definition for `HomologicalComplex.unop_equivalence`.
+    abbrev pub unop_functor {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          (HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c) ᵒᵖᶜ ⥤ HomologicalComplexᶜ 𝒱 (ComplexShape.symm c)
+    unop_functor {V} 𝒱 c = record {
+      obj = λ X. unop ⦃𝒱 = _⦄ X.unop;
+      map = λ _ _ f. ⇑ (record {
+        f = λ i. ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ ((⇓ (◌ᵘⁿᵒᵖ₁ f)).f i);
+        comm'' = λ i j _. unop_functor-comm' V ⦃𝒱 = 𝒱⦄ c f i j;
+      });
+      map_id' = unfold CategoryStruct-id id in λ _. in_refl;
+      map_comp' = unfold CategoryStruct-comp comp in λ _ _ _ _ _. in_refl;
+    }
+
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub unop_functor-obj :
+          (X : (HomologicalComplex (𝒱 ᵒᵖᶜ) c) ᵒᵖ) → (unop_functor 𝒱 c).obj X ≡ unop X.unop
+      unop_functor-obj X = refl
+
+      pub unop_functor-map-f :
+          {X Y : (HomologicalComplex (𝒱 ᵒᵖᶜ) c) ᵒᵖ}
+          (f : X ⟶⟨ (HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c) ᵒᵖᶜ ⟩ Y) (i : ι)
+          → (⇓ (unop_functor 𝒱 c $₁ f)).f i ≡ ((⇓ (f ᵘⁿᵒᵖ₁)).f i) ᵘⁿᵒᵖ₁
+      unop_functor-map-f f i = refl
+
+    -- Auxiliary definition for `HomologicalComplex.unop_equivalence`.
+    abbrev pub unop_inverse {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → let instance i𝒱 = 𝒱 in
+          HomologicalComplexᶜ 𝒱 (ComplexShape.symm c) ⥤ (HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c) ᵒᵖᶜ
+    unop_inverse 𝒱 c =
+        let instance i𝒱 = 𝒱 in
+        record {
+          obj = λ X. record { unop = op_symm X };
+          map = λ _ _ f.
+              ⇑
+                (record {
+                  f = λ i. (⇓ f).f i ᵒᵖ₁;
+                  comm'' = λ _ _ _. simp (← op-comp) (in_eq (simp (← op-comp, Hom.comm)));
+                }) ᵒᵖ₁;
+          map_id' = unfold CategoryStruct-id id in λ _. in_refl;
+          map_comp' = unfold CategoryStruct-comp comp in λ _ _ _ _ _. in_refl;
         }
 
-        instance pub mere :
-            {c : ComplexShape I} ⦃tsc : ComplexShape.TensorSigns c⦄ {K₁ K₂ : HomologicalComplex 𝒞 c}
-            → Mere (HasTensor K₁ K₂)
-        mere = Root.mere λ x _ _. x
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub unop_inverse-obj : (X : HomologicalComplex 𝒱 (ComplexShape.symm c))
+          → (unop_inverse 𝒱 c).obj X ≡ (op_symm X) ᵒᵖ₀
+      unop_inverse-obj X = refl
 
-  from HasTensor use encodes as HasTensor-encodes, mere as HasTensor-mere
+      pub unop_inverse-map :
+          {X Y : HomologicalComplex 𝒱 (ComplexShape.symm c)}
+          (f : X ⟶⟨ HomologicalComplexᶜ 𝒱 (ComplexShape.symm c) ⟩ Y)
+          → unop_inverse 𝒱 c $₁ f
+            ≡ (⇑ (record {
+              f = λ i. ((⇓ f).f i) ᵒᵖ₁;
+              comm'' = unfold law in λ _ _ _. simp (← op-comp) (in_eq (simp (← op-comp, Hom.comm)));
+            })) ᵒᵖ₁
+      unop_inverse-map f = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ where
-    mod _ {μ} ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-        ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ where
-      -- The tensor product of two homological complexes.
-      abbrev pub tensor_obj :
-          ⦃dI : DecidableEq I⦄ {c : ComplexShape I} ⦃tsc : ComplexShape.TensorSigns c⦄
-          (K₁ K₂ : HomologicalComplex 𝒞 c) ⦃tenK₁K₂ : HasTensor K₁ K₂⦄
-          → HomologicalComplex 𝒞 c
-      tensor_obj {c} K₁ K₂ ⦃tenK₁K₂⦄ =
-          map_bifunctor K₁ K₂ (MonoidalCategory.curried_tensor 𝒞) c ⦃mbK₁ = dec tenK₁K₂.out⦄
+    mod _ {κ μ} {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      -- Auxiliary definition for `HomologicalComplex.unop_equivalence`.
+      unfoldable pub unop_unit_iso :
+          let instance i𝒱 = 𝒱 in
+          𝟭 ((HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c) ᵒᵖᶜ) ≅ᶠ unop_functor 𝒱 c ⋙ unop_inverse 𝒱 c
+      unfolding CategoryStruct-comp comp Iso.op
+      unop_unit_iso =
+          let instance i𝒱 = 𝒱 in
+          NatIso.of_components
+            (λ X. Iso.op (
+              Hom.iso_of_components (λ x. Iso.refl (𝒱 ᵒᵖᶜ) ((unop_symm {c = c} (op X.unop)).X x))
+                λ i j _. in_eq (
+                  simp (Iso.refl_hom, Category.id-comp ⦃i = 𝒱 ᵒᵖᶜ⦄ {X = _},
+                    Category.comp-id ⦃i = 𝒱 ᵒᵖᶜ⦄ {X = _},
+                    Quiver.Hom-unop-op {C = V} {X = ((unop_functor 𝒱 c).obj X).X j}
+                      {Y = ((unop_functor 𝒱 c).obj X).X i}))))
+            λ X Y x. in_eq (Quiver.Hom-unop_ext
+                (hom_ext _ _ λ i. Category.id-comp _ ∙ sym (Category.comp-id _)))
 
-      -- The inclusion `K₁.X i₁ ⊗ K₂.X i₂ ⟶ (tensor_obj K₁ K₂).X j` of a summand in
-      -- the tensor product of the homological complexes.
-      abbrev pub ι_tensor_obj :
-          ⦃dI : DecidableEq I⦄ {c : ComplexShape I} ⦃tsc : ComplexShape.TensorSigns c⦄
-          (K₁ K₂ : HomologicalComplex 𝒞 c) ⦃tenK₁K₂ : HasTensor K₁ K₂⦄ (i₁ i₂ j : I)
-          (h : i₁ + i₂ ≐ j)
-          → K₁.X i₁ ⊗ᶜ⟨ monC ⟩ K₂.X i₂ ⟶⟨ 𝒞 ⟩ (tensor_obj K₁ K₂).X j
-      ι_tensor_obj {c} K₁ K₂ ⦃tenK₁K₂⦄ i₁ i₂ j h =
-          ι_map_bifunctor K₁ K₂ (MonoidalCategory.curried_tensor 𝒞) c ⦃mbK₁ = dec tenK₁K₂.out⦄ i₁ i₂
-            j h
+      -- Auxiliary definition for `HomologicalComplex.unop_equivalence`.
+      unfoldable pub unop_counit_iso :
+          unop_inverse 𝒱 c ⋙ unop_functor 𝒱 c ≅ᶠ 𝟭 (HomologicalComplexᶜ 𝒱 (ComplexShape.symm c))
+      unop_counit_iso =
+          let instance i𝒱 = 𝒱 in
+          NatIso.of_components
+            (λ X.
+              Hom.iso_of_components (λ x. Iso.refl 𝒱 _)
+                λ _ _ _. in_eq (simp (Category.id-comp, Category.comp-id)))
+            λ X Y f. in_eq (hom_ext _ _ λ i. simp (comp-f, Category.id-comp, Category.comp-id))
 
-      -- The tensor product of two morphisms of homological complexes.
-      abbrev pub tensor_hom :
-          ⦃dI : DecidableEq I⦄ {c : ComplexShape I} ⦃tsc : ComplexShape.TensorSigns c⦄
-          {K₁ K₂ L₁ L₂ : HomologicalComplex 𝒞 c} (f : K₁ ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L₁)
-          (g : K₂ ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L₂) ⦃tenK₁K₂ : HasTensor K₁ K₂⦄
-          ⦃tenL₁L₂ : HasTensor L₁ L₂⦄
-          → tensor_obj K₁ K₂ ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ tensor_obj L₁ L₂
-      tensor_hom {c} f g ⦃tenK₁K₂⦄ ⦃tenL₁L₂⦄ =
-          map_bifunctor_map f g (MonoidalCategory.curried_tensor 𝒞) c ⦃mbK₁ = dec tenK₁K₂.out⦄
-            ⦃mbL₁ = dec tenL₁L₂.out⦄
-
-    abbrev pub HasGoodTensor₁₂ᵖ {μ} :
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ (K₁ K₂ K₃ : HomologicalComplex 𝒞 c)
-        → Ω
-    HasGoodTensor₁₂ᵖ {c} K₁ K₂ K₃ =
-        HasGoodTrifunctor₁₂Objᵖ (MonoidalCategory.curried_tensor 𝒞)
-          (MonoidalCategory.curried_tensor 𝒞) K₁ K₂ K₃ c c
-
-  -- Given three homological complexes `K₁`, `K₂`, and `K₃`, this asserts that for
-  -- all `j`, the functor `- ⊗ K₃.X i₃` commutes with the coproduct of
-  -- the `K₁.X i₁ ⊗ K₂.X i₂` such that `i₁ + i₂ ≡ j`.
-  pub record HasGoodTensor₁₂ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃monC : MonoidalCategory 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄
-      ⦃mI : AddMonoid I⦄ {c : ComplexShape I} ⦃tsc : ComplexShape.TensorSigns c⦄
-      (K₁ K₂ K₃ : HomologicalComplex 𝒞 c) : Type 0 where
-    pub out : El (HasGoodTensor₁₂ᵖ K₁ K₂ K₃)
-
-  pub mod HasGoodTensor₁₂ where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ {K₁ K₂ K₃ : HomologicalComplex 𝒞 c} where
-      pub fold :
-          (h : HasGoodTrifunctor₁₂Obj
-            (MonoidalCategory.curried_tensor 𝒞)
-            (MonoidalCategory.curried_tensor 𝒞)
-            K₁ K₂ K₃ c c)
-          → HasGoodTensor₁₂ K₁ K₂ K₃
-      fold h = record { out = enc h }
-
-      pub «unfold» : (h : HasGoodTensor₁₂ K₁ K₂ K₃)
-          → HasGoodTrifunctor₁₂Obj
-              (MonoidalCategory.curried_tensor 𝒞)
-              (MonoidalCategory.curried_tensor 𝒞)
-              K₁ K₂ K₃ c c
-      «unfold» h = dec h.out
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ where
-      instance abbrev pub encodes :
-          {K₁ K₂ K₃ : HomologicalComplex 𝒞 c} → Enc (HasGoodTensor₁₂ K₁ K₂ K₃)
-      encodes {K₁} {K₂} {K₃} = record {
-        code = HasGoodTensor₁₂ᵖ K₁ K₂ K₃;
-        enc = λ h. h.out;
-        dec = λ h. record { out = h };
+      -- Given a category of complexes with objects in `V ᵒᵖ`, there is a natural equivalence
+      -- between its opposite category and a category of complexes with objects in `V`.
+      abbrev pub unop_equivalence :
+          let instance i𝒱 = 𝒱 in
+          (HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c) ᵒᵖᶜ ≌ HomologicalComplexᶜ 𝒱 (ComplexShape.symm c)
+      unop_equivalence = record {
+        functor = unop_functor 𝒱 c;
+        inverse = unop_inverse 𝒱 c;
+        unit_iso = unop_unit_iso;
+        counit_iso = unop_counit_iso;
+        functor_unit_iso_comp' =
+            unfold CategoryStruct-comp CategoryStruct-id comp id Iso.op
+              Up.Opposite.HomologicalComplex.unop_counit_iso
+              Up.Opposite.HomologicalComplex.unop_unit_iso in
+            λ X. in_eq (hom_ext ⦃𝒱 = _⦄ _ _ λ _. simp (Category.comp-id ⦃c_obj = cV⦄) refl);
       }
 
-      instance pub mere : {K₁ K₂ K₃ : HomologicalComplex 𝒞 c} → Mere (HasGoodTensor₁₂ K₁ K₂ K₃)
-      mere = Root.mere λ x _ _. x
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub unop_equivalence-counit_iso : (unop_equivalence 𝒱 c).counit_iso ≡ unop_counit_iso 𝒱 c
+      unop_equivalence-counit_iso = refl
 
-  from HasGoodTensor₁₂ use encodes as HasGoodTensor₁₂-encodes, mere as HasGoodTensor₁₂-mere
+      pub unop_equivalence-unit_iso : (unop_equivalence 𝒱 c).unit_iso ≡ unop_unit_iso 𝒱 c
+      unop_equivalence-unit_iso = refl
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-      ⦃tsc : ComplexShape.TensorSigns c⦄ where
-    abbrev pub HasGoodTensor₂₃ᵖ : (K₁ K₂ K₃ : HomologicalComplex 𝒞 c) → Ω
-    HasGoodTensor₂₃ᵖ K₁ K₂ K₃ =
-        HasGoodTrifunctor₂₃Objᵖ (MonoidalCategory.curried_tensor 𝒞)
-          (MonoidalCategory.curried_tensor 𝒞) K₁ K₂ K₃ c c c
+      pub unop_equivalence-inverse : (unop_equivalence 𝒱 c).inverse ≡ unop_inverse 𝒱 c
+      unop_equivalence-inverse = refl
 
-  -- Given three homological complexes `K₁`, `K₂`, and `K₃`, this asserts that for
-  -- all `j`, the functor `K₁.X i₁` commutes with the coproduct of
-  -- the `K₂.X i₂ ⊗ K₃.X i₃` such that `i₂ + i₃ ≡ j`.
-  pub record HasGoodTensor₂₃ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃monC : MonoidalCategory 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄
-      ⦃mI : AddMonoid I⦄ {c : ComplexShape I} ⦃tsc : ComplexShape.TensorSigns c⦄
-      (K₁ K₂ K₃ : HomologicalComplex 𝒞 c) : Type 0 where
-    pub out : El (HasGoodTensor₂₃ᵖ K₁ K₂ K₃)
+      pub unop_equivalence-functor : (unop_equivalence 𝒱 c).functor ≡ unop_functor 𝒱 c
+      unop_equivalence-functor = refl
 
-  pub mod HasGoodTensor₂₃ where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ {K₁ K₂ K₃ : HomologicalComplex 𝒞 c} where
-      pub fold :
-          (h : HasGoodTrifunctor₂₃Obj
-            (MonoidalCategory.curried_tensor 𝒞)
-            (MonoidalCategory.curried_tensor 𝒞)
-            K₁ K₂ K₃ c c c)
-          → HasGoodTensor₂₃ K₁ K₂ K₃
-      fold h = record { out = enc h }
+    instance pub is_equivalence_opposite_symm_unop_functor {κ μ} :
+        (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → Functor.IsEquivalence (unop_functor 𝒱 c)
+    is_equivalence_opposite_symm_unop_functor V ⦃𝒱⦄ c =
+        Equivalence.is_equivalence_functor (unop_equivalence 𝒱 c)
 
-      pub «unfold» : (h : HasGoodTensor₂₃ K₁ K₂ K₃)
-          → HasGoodTrifunctor₂₃Obj
-              (MonoidalCategory.curried_tensor 𝒞)
-              (MonoidalCategory.curried_tensor 𝒞)
-              K₁ K₂ K₃ c c c
-      «unfold» h = dec h.out
+    instance pub is_equivalence_symm_opposite_unop_inverse {κ μ} :
+        (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄
+        → Functor.IsEquivalence (unop_inverse 𝒱 c)
+    is_equivalence_symm_opposite_unop_inverse V ⦃𝒱⦄ c =
+        Equivalence.is_equivalence_inverse (unop_equivalence 𝒱 c)
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-        ⦃paC : Preadditive 𝒞⦄ where
-      instance abbrev pub encodes {μ} :
-          {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-          ⦃tsc : ComplexShape.TensorSigns c⦄ {K₁ K₂ K₃ : HomologicalComplex 𝒞 c}
-          → Enc (HasGoodTensor₂₃ K₁ K₂ K₃)
-      encodes {K₁} {K₂} {K₃} = record {
-        code = HasGoodTensor₂₃ᵖ K₁ K₂ K₃;
-        enc = λ h. h.out;
-        dec = λ h. record { out = h };
-      }
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub has_homology_opposite_op :
+          (K : HomologicalComplex 𝒱 c) (i : ι) ⦃homKi : HasHomology K i⦄ → HasHomology (op K) i
+      unfolding ComplexShape.next ComplexShape.prev
+      has_homology_opposite_op K i ⦃homKi⦄ =
+          recode (ShortComplex.has_homology_opposite_op {S = sc K i} ⦃homS = dec homKi.out⦄)
 
-      instance pub mere {μ} :
-          {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-          ⦃tsc : ComplexShape.TensorSigns c⦄ {K₁ K₂ K₃ : HomologicalComplex 𝒞 c}
-          → Mere (HasGoodTensor₂₃ K₁ K₂ K₃)
-      mere = Root.mere λ x _ _. x
+      pub has_homology_unop : (K : HomologicalComplex (𝒱 ᵒᵖᶜ) c) (i : ι) ⦃homKi : HasHomology K i⦄
+          → HasHomology (unop K) i
+      unfolding ComplexShape.next ComplexShape.prev
+      has_homology_unop K i ⦃homKi⦄ =
+          recode (ShortComplex.has_homology_unop (sc K i) ⦃homS = dec homKi.out⦄)
 
-  from HasGoodTensor₂₃ use encodes as HasGoodTensor₂₃-encodes, mere as HasGoodTensor₂₃-mere
+      pub has_homology_opposite_obj_symm_op_functor_op :
+          (K : HomologicalComplex 𝒱 c) (i : ι) ⦃homKi : HasHomology K i⦄
+          → HasHomology ((op_functor 𝒱 c).obj (K ᵒᵖ₀)) i
+      has_homology_opposite_obj_symm_op_functor_op K i = has_homology_opposite_op K i
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ where
-    -- The associator isomorphism for the tensor product of homological complexes.
-    abbrev pub associator {μ} :
-        ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-        ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ ⦃dI : DecidableEq I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ (K₁ K₂ K₃ : HomologicalComplex 𝒞 c)
-        ⦃tenK₁K₂ : HasTensor K₁ K₂⦄ ⦃tenK₂K₃ : HasTensor K₂ K₃⦄
-        ⦃tenK₁K₂' : HasTensor (tensor_obj K₁ K₂) K₃⦄ ⦃tenK₁K₂'' : HasTensor K₁ (tensor_obj K₂ K₃)⦄
-        ⦃gtK₁ : HasGoodTensor₁₂ K₁ K₂ K₃⦄ ⦃gtK₁' : HasGoodTensor₂₃ K₁ K₂ K₃⦄
-        → tensor_obj (tensor_obj K₁ K₂) K₃
-          ≅⟨ HomologicalComplexᶜ 𝒞 c ⟩ tensor_obj K₁ (tensor_obj K₂ K₃)
-    associator ⦃addC⦄ ⦃addC'⦄ {c} K₁ K₂ K₃ ⦃tenK₁K₂⦄ ⦃tenK₂K₃⦄ ⦃tenK₁K₂'⦄ ⦃tenK₁K₂''⦄ ⦃gtK₁⦄
-          ⦃gtK₁'⦄ =
-        let T = MonoidalCategory.curried_tensor 𝒞 in
-        let pzm_T = Functor.preserves_zero_morphisms_of_additive T in
-        map_bifunctor_associator {F₁₂ = T} {G = T} {F = T} {G₂₃ = T}
-          ⦃pzmF₁₂' = λ X₁. Functor.preserves_zero_morphisms_of_additive (T.obj X₁)⦄
-          ⦃pzmG = λ X₁. Functor.preserves_zero_morphisms_of_additive (T.obj X₁)⦄
-          ⦃pzmG₂₃' = λ X₁. Functor.preserves_zero_morphisms_of_additive (T.obj X₁)⦄
-          (MonoidalCategory.curried_associator_nat_iso 𝒞) K₁ K₂ K₃ c c c ⦃mbK₁ = dec tenK₁K₂.out⦄
-          ⦃mbK₂ = dec tenK₂K₃.out⦄ ⦃mbK₁' = dec tenK₁K₂'.out⦄ ⦃mbK₁'' = dec tenK₁K₂''.out⦄
-          ⦃gtF₁₂ = dec gtK₁.out⦄ ⦃gtF = dec gtK₁'.out⦄
+      pub has_homology_obj_unop_functor :
+          (K : HomologicalComplex (𝒱 ᵒᵖᶜ) c) (i : ι) ⦃homKi : HasHomology K i⦄
+          → HasHomology ((unop_functor 𝒱 c).obj (K ᵒᵖ₀)) i
+      has_homology_obj_unop_functor K i = has_homology_unop K i
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {I : Type μ} ⦃cI : Coded I⦄
-      ⦃mI : AddMonoid I⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      (c : ComplexShape I) ⦃dI : DecidableEq I⦄ where
-    -- The unit of the tensor product of homological complexes.
-    abbrev pub tensor_unit : HomologicalComplex 𝒞 c
-    tensor_unit = (single 𝒞 c 𝟘).obj (𝟙ᵗ monC)
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄
+      ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+    pub QuasiIsoAt-op_functor-map_iff :
+        {c : ComplexShape ι} {K L : HomologicalComplex 𝒱 c} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ L)
+        (i : ι) ⦃homKi : HasHomology K i⦄ ⦃homLi : HasHomology L i⦄
+        → QuasiIsoAt
+            (op_functor 𝒱 c $₁ φ ᵒᵖ₁)
+            i
+            ⦃homKi = has_homology_opposite_obj_symm_op_functor_op V c L i⦄
+            ⦃homLi = has_homology_opposite_obj_symm_op_functor_op V c K i⦄
+          ↔ QuasiIsoAt φ i
+    unfolding ComplexShape.next ComplexShape.prev
+    QuasiIsoAt-op_functor-map_iff {c} φ i =
+        simp (QuasiIsoAt.iff _ _, QuasiIsoAt.iff)
+          (ShortComplex.QuasiIso.op_map_iff ⦃homS₁ = _⦄ ⦃homS₂ = _⦄
+            (short_complex_functor _ c i $₁ φ))
 
-    -- As a graded object, the single complex `(single C c 𝟘).obj (𝟙ᵗ C)` identifies
-    -- to the unit `(GradedObject.single₀ I).obj (𝟙ᵗ C)` of the tensor product of graded objects.
-    unfoldable pub tensor_unit_iso :
-        (GradedObject.single₀ I 𝒞).obj (𝟙ᵗ monC) ≅⟨ GradedObjectᶜ 𝒞 I ⟩ tensor_unit.X
-    tensor_unit_iso =
-        let instance i𝒞 = 𝒞 in
-        GradedObject.iso_mk ((GradedObject.single₀ I 𝒞).obj (𝟙ᵗ monC)) (tensor_unit).X λ i.
-          dite (i ≡ᵖ 𝟘)
-            (λ hi.
-              GradedObject.single_obj_apply_iso_of_eq 𝒞 𝟘 (𝟙ᵗ monC) i hi
-              ≪≫ Iso.symm (single_obj_x_iso_of_eq 𝒞 c 𝟘 (𝟙ᵗ monC) i hi))
-            λ hi. record {
-              hom = 𝟘;
-              inv = 𝟘;
-              hom_inv_id' = in_eq (
-                  IsInitial.hom_ext
-                    (GradedObject.is_initial_single_obj_apply 𝒞 𝟘 (𝟙ᵗ monC) i (dec hi)) _ _);
-              inv_hom_id' =
-                  in_eq (IsZero.eq_of_src (IsZero-single-obj-X c 𝟘 (𝟙ᵗ monC) i (dec hi)) _ _);
-            }
+    mod _ {c : ComplexShape ι} where
+      pub QuasiIsoAt-unop_functor-map_iff :
+          {K L : HomologicalComplex (𝒱 ᵒᵖᶜ) c} (φ : K ⟶⟨ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c ⟩ L) (i : ι)
+          ⦃homKi : HasHomology K i⦄ ⦃homLi : HasHomology L i⦄
+          → QuasiIsoAt
+              (unop_functor 𝒱 c $₁ φ ᵒᵖ₁)
+              i
+              ⦃homKi = has_homology_obj_unop_functor V c L i⦄
+              ⦃homLi = has_homology_obj_unop_functor V c K i⦄
+            ↔ QuasiIsoAt φ i
+      QuasiIsoAt-unop_functor-map_iff {K} {L} φ i = Iff.symm (
+          QuasiIsoAt-op_functor-map_iff (unop_functor 𝒱 c $₁ ◌ᵒᵖ₁ φ) i
+            ⦃homKi = has_homology_obj_unop_functor V c L i⦄
+            ⦃homLi = has_homology_obj_unop_functor V c K i⦄)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ where
-    instance pub has_tensor {μ} :
-        ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-        ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ (K₁ K₂ : HomologicalComplex 𝒞 c)
-        ⦃tenK₁K₂ : GradedObject.HasTensor 𝒞 K₁.X K₂.X⦄
-        → HasTensor K₁ K₂
-    has_tensor K₁ K₂ ⦃tenK₁K₂⦄ = record { out = tenK₁K₂.out }
+      pub quasi_iso_at_opposite_map_symm_op_functor_op :
+          {K L : HomologicalComplex 𝒱 c} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ L) (i : ι)
+          ⦃homKi : HasHomology K i⦄ ⦃homLi : HasHomology L i⦄ ⦃qiaφi : QuasiIsoAt φ i⦄
+          → QuasiIsoAt
+              (op_functor 𝒱 c $₁ φ ᵒᵖ₁)
+              i
+              ⦃homKi = has_homology_opposite_obj_symm_op_functor_op V c L i⦄
+              ⦃homLi = has_homology_opposite_obj_symm_op_functor_op V c K i⦄
+      quasi_iso_at_opposite_map_symm_op_functor_op φ i ⦃qiaφi⦄ =
+          (QuasiIsoAt-op_functor-map_iff φ i).1 qiaφi
 
-    instance pub has_good_tensor₁₂ {μ} :
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ (K₁ K₂ K₃ : HomologicalComplex 𝒞 c)
-        ⦃gtK₁ : GradedObject.HasGoodTensor₁₂Tensor 𝒞 K₁.X K₂.X K₃.X⦄
-        → HasGoodTensor₁₂ K₁ K₂ K₃
-    has_good_tensor₁₂ K₁ K₂ K₃ = search
+      pub quasi_iso_at_unop_functor :
+          {K L : HomologicalComplex (𝒱 ᵒᵖᶜ) c} (φ : K ⟶⟨ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c ⟩ L) (i : ι)
+          ⦃homKi : HasHomology K i⦄ ⦃homLi : HasHomology L i⦄ ⦃qiaφi : QuasiIsoAt φ i⦄
+          → QuasiIsoAt
+              (unop_functor 𝒱 c $₁ φ ᵒᵖ₁)
+              i
+              ⦃homKi = has_homology_obj_unop_functor V c L i⦄
+              ⦃homLi = has_homology_obj_unop_functor V c K i⦄
+      quasi_iso_at_unop_functor φ i ⦃qiaφi⦄ = (QuasiIsoAt-unop_functor-map_iff φ i).1 qiaφi
 
-    instance pub has_good_tensor₂₃ {μ} :
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ (K₁ K₂ K₃ : HomologicalComplex 𝒞 c)
-        ⦃gttK₁ : GradedObject.HasGoodTensorTensor₂₃ 𝒞 K₁.X K₂.X K₃.X⦄
-        → HasGoodTensor₂₃ K₁ K₂ K₃
-    has_good_tensor₂₃ K₁ K₂ K₃ = search
+      pub QuasiIso-op_functor-map_iff :
+          {K L : HomologicalComplex 𝒱 c} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ L)
+          ⦃homK : (i : ι) → HasHomology K i⦄ ⦃homL : (i : ι) → HasHomology L i⦄
+          → QuasiIso
+              (op_functor 𝒱 c $₁ φ ᵒᵖ₁)
+              ⦃homK = λ i. has_homology_opposite_obj_symm_op_functor_op V c L i⦄
+              ⦃homL = λ i. has_homology_opposite_obj_symm_op_functor_op V c K i⦄
+            ↔ QuasiIso φ
+      QuasiIso-op_functor-map_iff φ = simp (QuasiIso.iff, QuasiIsoAt-op_functor-map_iff) Iff.rfl
 
-    pub has_tensor_x_tensor_unit_left {μ} :
-        ⦃zoC : HasZeroObject 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-        ⦃pcC : (X₂ : C)
-          → PreservesColimit
-              (Functor.empty {ℓ, κ, 0} 𝒞)
-              ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-        → GradedObject.HasTensor 𝒞 (tensor_unit 𝒞 c).X K.X
-    has_tensor_x_tensor_unit_left {I} {c} K =
-        GradedObject.HasTensor.of_iso (tensor_unit_iso 𝒞 c)
-          (Iso.refl (GradedObject.category_of_graded_objects I) K.X)
+      pub QuasiIso-unop_functor-map_iff :
+          {K L : HomologicalComplex (𝒱 ᵒᵖᶜ) c} (φ : K ⟶⟨ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c ⟩ L)
+          ⦃homK : (i : ι) → HasHomology K i⦄ ⦃homL : (i : ι) → HasHomology L i⦄
+          → QuasiIso
+              (unop_functor 𝒱 c $₁ φ ᵒᵖ₁)
+              ⦃homK = λ i. has_homology_obj_unop_functor V c L i⦄
+              ⦃homL = λ i. has_homology_obj_unop_functor V c K i⦄
+            ↔ QuasiIso φ
+      QuasiIso-unop_functor-map_iff {K} {L} φ =
+          Iff.trans
+            (QuasiIso.iff _ ⦃homK = λ i. has_homology_obj_unop_functor V c L i⦄
+              ⦃homL = λ i. has_homology_obj_unop_functor V c K i⦄)
+            (Iff.trans (Π_congr λ i. QuasiIsoAt-unop_functor-map_iff φ i)
+              (Iff.symm (QuasiIso.iff φ)))
 
-    mod _ {μ} ⦃zoC : HasZeroObject 𝒞⦄ ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-        ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ where
-      instance pub has_tensor_tensor_unit_left :
-          (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-          ⦃pcC : (X₂ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-          → HasTensor (tensor_unit 𝒞 c) K
-      has_tensor_tensor_unit_left K = record { out = (has_tensor_x_tensor_unit_left K).out }
+      pub quasi_iso_opposite_map_symm_op_functor_op :
+          {K L : HomologicalComplex 𝒱 c} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ L)
+          ⦃homK : (i : ι) → HasHomology K i⦄ ⦃homL : (i : ι) → HasHomology L i⦄ ⦃qiφ : QuasiIso φ⦄
+          → QuasiIso
+              (op_functor 𝒱 c $₁ φ ᵒᵖ₁)
+              ⦃homK = λ i. has_homology_opposite_obj_symm_op_functor_op V c L i⦄
+              ⦃homL = λ i. has_homology_opposite_obj_symm_op_functor_op V c K i⦄
+      quasi_iso_opposite_map_symm_op_functor_op φ ⦃qiφ⦄ = (QuasiIso-op_functor-map_iff φ).1 qiφ
 
-      pub unit-tensor-d₁-has_map_bifunctor :
-          (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-          ⦃pcC : (X₂ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-          → HasMapBifunctor (tensor_unit 𝒞 c) K (MonoidalCategory.curried_tensor 𝒞) c
-      unit-tensor-d₁-has_map_bifunctor K = dec (in_all ((has_tensor_tensor_unit_left K).out ⬝◌))
+      pub quasi_iso_map_opposite_symm_unop_functor_op :
+          {K L : HomologicalComplex (𝒱 ᵒᵖᶜ) c} (φ : K ⟶⟨ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c ⟩ L)
+          ⦃homK : (i : ι) → HasHomology K i⦄ ⦃homL : (i : ι) → HasHomology L i⦄ ⦃qiφ : QuasiIso φ⦄
+          → QuasiIso
+              (unop_functor 𝒱 c $₁ φ ᵒᵖ₁)
+              ⦃homK = λ i. has_homology_obj_unop_functor V c L i⦄
+              ⦃homL = λ i. has_homology_obj_unop_functor V c K i⦄
+      quasi_iso_map_opposite_symm_unop_functor_op φ ⦃qiφ⦄ = (QuasiIso-unop_functor-map_iff φ).1 qiφ
 
-      pub unit-tensor-d₁ :
-          (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-          ⦃pcC : (X₂ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-          (i₁ i₂ j : I)
-          → let instance i = unit-tensor-d₁-has_map_bifunctor K in
-            map_bifunctor-d₁ (tensor_unit 𝒞 c) K (MonoidalCategory.curried_tensor 𝒞) c i₁ i₂ j ≡ 𝟘
-      unit-tensor-d₁ K i₁ i₂ j =
-          let has_tensor = in_all ((has_tensor_tensor_unit_left K).out ⬝◌) in
-          let U = tensor_unit 𝒞 c in
-          let T = MonoidalCategory.curried_tensor 𝒞 in
-          let n = ComplexShape.next c i₁ in
-          let X = K.X i₂ in
-          let z : (⇓ (T $₁ 𝟘 {α = U.X i₁ ⟶⟨ 𝒞 ⟩ U.X n})).app X ≡ 𝟘 =
-            ap (λ g. (⇓ g).app X) (Functor.map-zero T (U.X i₁) (U.X n))
-            ∙ zero-app (T.obj (U.X i₁)) (T.obj (U.X n)) X in
-          let w : (⇓ (T $₁ (U.d i₁ n))).app X ≡ 𝟘 =
-            ap (λ f. (⇓ (T $₁ f)).app X) (single-obj-d c 𝟘 (𝟙ᵗ monC) i₁ n) ∙ z in
-          by_em (El (c.Rel i₁ n))
-            (λ h₁.
-              by_em (ComplexShape.π c c c (n, i₂) ≡ j)
-                (λ h₂.
-                  map_bifunctor-d₁-eq U K T c ⦃mbK₁ = dec has_tensor⦄ h₁ i₂ j (in_eq h₂)
-                  ∙ k (ComplexShape.ε₁ c c c (i₁, i₂)) _ _ w)
-                (map_bifunctor-d₁-eq-zero' U K T c ⦃mbK₁ = _⦄ h₁ i₂ j))
-            (map_bifunctor-d₁-eq-zero U K T c ⦃mbK₁ = dec has_tensor⦄ i₁ i₂ j)
-        where
-          k : (a : ℤ ˣ) {x y z : C} (f : x ⟶⟨ 𝒞 ⟩ y) (g : y ⟶⟨ 𝒞 ⟩ z)
-              → f ≡ 𝟘
-              → ◌•◌
-                  ⦃i = Units.has_smul
-                    ⦃smulMα = ZSMul.to_smul ⦃zmM = GroupDivInvMonoid.SubNegMonoid-to_zsmul⦄⦄⦄
-                  a
-                  (f ≫ g)
-                ≡ 𝟘
-          k a f g e = rw (e, zero-comp, zsmul-zero a.val)
+  pub mod ExactAt where
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub op : {c : ComplexShape ι} {K : HomologicalComplex 𝒱 c} {i : ι} (h : ExactAt K i)
+          → ExactAt (HomologicalComplex.op K) i
+      unfolding ComplexShape.next ComplexShape.prev ExactAtᵖ
+      op {K} {i} h = enc (ShortComplex.Exact.op {S = sc K i} (dec h))
 
-    pub has_tensor_x_tensor_unit {μ} :
-        ⦃zoC : HasZeroObject 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-        ⦃pcC : (X₁ : C)
-          → PreservesColimit
-              (Functor.empty {ℓ, κ, 0} 𝒞)
-              ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        → GradedObject.HasTensor 𝒞 K.X (tensor_unit 𝒞 c).X
-    has_tensor_x_tensor_unit {I} {c} K =
-        GradedObject.HasTensor.of_iso (Iso.refl (GradedObject.category_of_graded_objects I) K.X)
-          (tensor_unit_iso 𝒞 c)
+      pub unop : {c : ComplexShape ι} {K : HomologicalComplex (𝒱 ᵒᵖᶜ) c} {i : ι} (h : ExactAt K i)
+          → ExactAt (HomologicalComplex.unop K) i
+      unfolding ComplexShape.next ComplexShape.prev ExactAtᵖ
+      unop {K} {i} h = enc (ShortComplex.Exact.unop {S = sc K i} (dec h))
 
-    mod _ {μ} ⦃zoC : HasZeroObject 𝒞⦄ ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-        ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ where
-      instance pub has_tensor_tensor_unit :
-          (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-          ⦃pcC : (X₁ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-          → HasTensor K (tensor_unit 𝒞 c)
-      has_tensor_tensor_unit K = record { out = (has_tensor_x_tensor_unit K).out }
+      pub op_iff : {c : ComplexShape ι} (K : HomologicalComplex 𝒱 c) {i : ι}
+          → ExactAt (HomologicalComplex.op K) i ↔ ExactAt K i
+      op_iff K = (λ h. rw unop-op at (unop h), op)
 
-      pub tensor_unit-d₂-has_map_bifunctor :
-          (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-          ⦃pcC : (X₁ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-          → HasMapBifunctor K (tensor_unit 𝒞 c) (MonoidalCategory.curried_tensor 𝒞) c
-      tensor_unit-d₂-has_map_bifunctor K = dec (in_all ((has_tensor_tensor_unit K).out ⬝◌))
+  pub mod Acyclic where
+    mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+      pub op : {c : ComplexShape ι} {K : HomologicalComplex 𝒱 c} (h : Acyclic K)
+          → Acyclic (HomologicalComplex.op K)
+      op h = fold λ i. ExactAt.op (Acyclic-unfold h i)
 
-      pub tensor_unit-d₂ :
-          (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-          ⦃pcC : (X₁ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-          (i₁ i₂ j : I)
-          → let instance i = tensor_unit-d₂-has_map_bifunctor K in
-            map_bifunctor-d₂ K (tensor_unit 𝒞 c) (MonoidalCategory.curried_tensor 𝒞) c i₁ i₂ j ≡ 𝟘
-      tensor_unit-d₂ K i₁ i₂ j =
-          let T = tensor_unit 𝒞 c in
-          let G = MonoidalCategory.curried_tensor 𝒞 in
-          let n = ComplexShape.next c i₂ in
-          let mb = tensor_unit-d₂-has_map_bifunctor K in
-          by_em (El (c.Rel i₂ n))
-            (λ h₁.
-              by_em (ComplexShape.π c c c (i₁, n) ≡ j)
-                (λ h₂.
-                  let ε = ComplexShape.ε₂ c c c (i₁, i₂) in
-                  let ι = ι_map_bifunctor K T G c ⦃mbK₁ = mb⦄ i₁ n j (in_eq h₂) in
-                  let e : (G.obj (K.X i₁) $₁ T.d i₂ n ≫ ι) ≡ 𝟘 =
-                    ap (λ (x : T.X i₂ ⟶⟨ 𝒞 ⟩ T.X n). G.obj (K.X i₁) $₁ x ≫ ι)
-                      (single-obj-d c 𝟘 (𝟙ᵗ monC) i₂ n)
-                    ∙ ap
-                        (λ (x : (G.obj (K.X i₁)).obj (T.X i₂) ⟶⟨ 𝒞 ⟩ (G.obj (K.X i₁)).obj (T.X n)).
-                          x ≫ ι)
-                        (Functor.map-zero (G.obj (K.X i₁)) (T.X i₂) (T.X n))
-                    ∙ zero-comp in
-                  map_bifunctor-d₂-eq K T G c ⦃mbK₁ = mb⦄ i₁ {i₂ = i₂} {i₂' = n} h₁ j (in_eq h₂)
-                  ∙ ap
-                      (λ (x : (G.obj (K.X i₁)).obj (T.X i₂)
-                          ⟶⟨ 𝒞 ⟩ (map_bifunctor K T G c ⦃mbK₁ = mb⦄).X j).
-                        ◌•◌
-                          ⦃i = Units.has_smul
-                            ⦃smulMα = ZSMul.to_smul
-                              ⦃zmM = GroupDivInvMonoid.SubNegMonoid-to_zsmul⦄⦄⦄
-                          ε x)
-                      e
-                  ∙ smul-zero {M = ℤ ˣ}
-                      {A = (G.obj (K.X i₁)).obj (T.X i₂)
-                        ⟶⟨ 𝒞 ⟩ (map_bifunctor K T G c ⦃mbK₁ = mb⦄).X j}
-                      ε)
-                (map_bifunctor-d₂-eq-zero' K T G c ⦃mbK₁ = mb⦄ i₁ {i₂' = n} h₁ j))
-            (map_bifunctor-d₂-eq-zero K T G c ⦃mbK₁ = mb⦄ i₁ i₂ j)
+      pub unop : {c : ComplexShape ι} {K : HomologicalComplex (𝒱 ᵒᵖᶜ) c} (h : Acyclic K)
+          → Acyclic (HomologicalComplex.unop K)
+      unop h = fold λ i. ExactAt.unop (Acyclic-unfold h i)
 
-    pub left_unitor'-has_coproduct {μ} :
-        ⦃zoC : HasZeroObject 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄
-        ⦃pcC : (X₂ : C)
-          → PreservesColimit
-              (Functor.empty {ℓ, κ, 0} 𝒞)
-              ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-        (j : I)
-        → HasCoproduct 𝒞 (
-            GradedObject.map_obj_fun
-              (((GradedObject.map_bifunctor (MonoidalCategory.curried_tensor 𝒞) I I).obj
-                  ((GradedObject.single₀ I 𝒞).obj (𝟙ᵗ monC))).obj
-                K.X)
-              (λ x. x.0 + x.1)
-              j)
-    left_unitor'-has_coproduct K j =
-        dec ((GradedObject.Monoidal.has_map_tensor_unit_left K.X).out ⬝ j)
+      pub op_iff : {c : ComplexShape ι} (K : HomologicalComplex 𝒱 c)
+          → Acyclic (HomologicalComplex.op K) ↔ Acyclic K
+      op_iff K = (λ h. rw (unop-op K) at (unop h), op)
 
-    mod _ {μ} ⦃zoC : HasZeroObject 𝒞⦄ ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-        ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-        {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ {c : ComplexShape I}
-        ⦃tsc : ComplexShape.TensorSigns c⦄ (K : HomologicalComplex 𝒞 c) ⦃dI : DecidableEq I⦄ where
-      mod _
-          ⦃pcC : (X₂ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄ where
-        -- Auxiliary definition for `HomologicalComplex.left_unitor`.
-        unfoldable pub left_unitor' : (tensor_obj (tensor_unit 𝒞 c) K).X ≅⟨ Πᶜ (λ (_ : I). 𝒞) ⟩ K.X
-        left_unitor' =
-            GradedObject.Monoidal.tensor_iso (Iso.symm ⦃𝒞 = _⦄ (tensor_unit_iso 𝒞 c))
-              (Iso.refl (GradedObjectᶜ 𝒞 I) K.X)
-              ⦃tenX₁Y₁ = dec (in_all ((has_tensor_x_tensor_unit_left K).out ⬝◌))⦄
-              ⦃tenX₂Y₂ = recode (left_unitor'-has_coproduct K)⦄
-            ≪≫ GradedObject.Monoidal.left_unitor 𝒞 K.X
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄
+      ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+    -- If `K` is a homological complex, then the homology of `op K` identifies to
+    -- the opposite of the homology of `K`.
+    unfoldable pub homology_op :
+        {c : ComplexShape ι} (K : HomologicalComplex 𝒱 c) (i : ι) ⦃homKi : HasHomology K i⦄
+        → homology (op K) i ⦃homKi = has_homology_opposite_op V c K i⦄ ≅⟨ 𝒱 ᵒᵖᶜ ⟩ (homology K i) ᵒᵖ₀
+    unfolding ComplexShape.next ComplexShape.prev
+    homology_op K i ⦃homKi⦄ = ShortComplex.homology_op_iso (sc K i) ⦃homS = dec homKi.out⦄
 
-        pub left_unitor'-inv : (i : I)
-            → ⇓ left_unitor'.inv i
-              ≡ (λ_ monC (K.X i)).inv
-                ≫ (single_obj_x_self 𝒞 c 𝟘 (𝟙ᵗ monC)).inv ▷ K.X i
-                ≫ ι_tensor_obj (tensor_unit 𝒞 c) K 𝟘 i i (in_eq (zero-add i))
-        unfolding CategoryStruct-comp CategoryStruct-id GradedObject.Monoidal.tensor_iso
-            GradedObject.Monoidal.tensor_unit₀ GradedObject.Monoidal.ι_tensor_obj
-            GradedObject.iso_mk GradedObject.ι_map_bifunctor_map_obj left_unitor' tensor_unit_iso
-            single_obj_x_self HomologicalComplex₂.ι_total
-        left_unitor'-inv i =
-            ap
-              (◌≫ ⇓
-                (GradedObject.Monoidal.tensor_hom (tensor_unit_iso 𝒞 c).hom
-                  (Iso.refl (GradedObject.category_of_graded_objects I) K.X).inv
-                  ⦃tenX₁Y₁ = recode (left_unitor'-has_coproduct K)⦄
-                  ⦃tenX₂Y₂ = dec (in_all ((has_tensor_x_tensor_unit_left K).out ⬝◌))⦄)
-                i)
-              (GradedObject.Monoidal.left_unitor-inv_apply K.X i)
-            ∙ Category.assoc _ _ _
-            ∙ ap ((λ_ monC (K.X i)).inv ≫◌) (
-                Category.assoc _ _ _
-                ∙ ap ((GradedObject.Monoidal.tensor_unit₀ {I = I} 𝒞).inv ▷ K.X i ≫◌) (
-                    GradedObject.Monoidal.ι-tensor_hom (tensor_unit_iso 𝒞 c).hom
-                      (Iso.refl (GradedObject.category_of_graded_objects I) K.X).inv
-                      ⦃tenX₁Y₁ = recode (left_unitor'-has_coproduct K)⦄
-                      ⦃tenX₂Y₂ = dec (in_all ((has_tensor_x_tensor_unit_left K).out ⬝◌))⦄ 𝟘 i i
-                      (in_eq (zero-add i)))
-                ∙ whisk _ _ _
-                ∙ ap (◌≫ ι_tensor_obj (tensor_unit 𝒞 c) K 𝟘 i i (in_eq (zero-add i)))
-                    (ap (◌▷ K.X i) key))
-          where
-            whisk :
-                {A B B' Z W : C} (f : A ⟶⟨ 𝒞 ⟩ B) (g : B ⟶⟨ 𝒞 ⟩ B') (h : B' ⊗ᶜ⟨ monC ⟩ W ⟶⟨ 𝒞 ⟩ Z)
-                → f ▷ W ≫ (g ⊗ₘ 𝟙⟨ 𝒞 ⟩ W) ≫ h ≡ (f ≫ g) ▷ W ≫ h
-            whisk {W = W} f g h =
-                rw (MonoidalCategory.tensor_hom-id g W)
-                  (sym (MonoidalCategory.comp-whisker_right_assoc f g W h))
+    -- If `K` is a homological complex in the opposite category, then the homology of
+    -- `unop K` identifies to the opposite of the homology of `K`.
+    unfoldable pub homology_unop :
+        {c : ComplexShape ι} (K : HomologicalComplex (𝒱 ᵒᵖᶜ) c) (i : ι) ⦃homKi : HasHomology K i⦄
+        → homology (unop K) i ⦃homKi = has_homology_unop V c K i⦄ ≅⟨ 𝒱 ⟩ (homology K i).unop
+    homology_unop {c} K i =
+        let instance ihom_ki = has_homology_unop V c K i in Iso.unop (homology_op (unop K) i)
 
-            key :
-                (GradedObject.Monoidal.tensor_unit₀ {I = I} 𝒞).inv ≫ ⇓ (tensor_unit_iso 𝒞 c).hom 𝟘
-                ≡ (single_obj_x_self 𝒞 c 𝟘 (𝟙ᵗ monC)).inv
-            key =
-                ap
-                  ((GradedObject.single_obj_apply_iso_of_eq ⦃cJ = cI⦄ ⦃cC = cC⦄ 𝒞 ⦃dJ = dI⦄
-                      (𝟘 {α = I}) (𝟙ᵗ monC) (𝟘 {α = I}) (in_refl {A = I})).inv
-                    ≫◌)
-                  (ap (λ (z : _ ≅⟨ 𝒞 ⟩ _). z.hom)
-                    (dite-eq_left {h = dI (𝟘 {α = I}) (𝟘 {α = I})} (in_refl {A = I})))
-                ∙ Iso.inv-hom-id_assoc (GradedObject.Monoidal.tensor_unit₀ {I = I} 𝒞) _
+    mod _ {c : ComplexShape ι} (K : HomologicalComplex 𝒱 c) (i : ι) ⦃homKi : HasHomology K i⦄ where
+      -- The canonical isomorphism `HomologicalComplex.cycles (op K) i ≅
+      -- (opcycles K i) ᵒᵖ₀`.
+      unfoldable pub cycles_op_iso :
+          cycles (op K) i ⦃homKi = has_homology_opposite_op V c K i⦄ ≅⟨ 𝒱 ᵒᵖᶜ ⟩ (opcycles K i) ᵒᵖ₀
+      unfolding ComplexShape.next ComplexShape.prev
+      cycles_op_iso =
+          ShortComplex.cycles_op_iso (sc K i)
+            ⦃rhS = ShortComplex.has_right_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄
 
-        pub left_unitor'-inv_comm : (i j : I)
-            → ⇓ left_unitor'.inv i ≫ (tensor_obj (tensor_unit 𝒞 c) K).d i j
-              ≡ K.d i j ≫ ⇓ left_unitor'.inv j
-        left_unitor'-inv_comm i j =
-            let has_tensor = in_all ((has_tensor_tensor_unit_left K).out ⬝◌) in
-            let U = tensor_unit 𝒞 c in
-            let T = MonoidalCategory.curried_tensor 𝒞 in
-            let Tn = tensor_obj U K in
-            let Dg = Tn.d i j in
-            let qi = ι_map_bifunctor U K T c ⦃mbK₁ = dec has_tensor⦄ 𝟘 i i (in_eq (zero-add i)) in
-            let qj = ι_map_bifunctor U K T c ⦃mbK₁ = dec has_tensor⦄ 𝟘 j j (in_eq (zero-add j)) in
-            let sg = (single_obj_x_self 𝒞 c 𝟘 (𝟙ᵗ monC)).inv in
-            let Li = λ_ monC (K.X i) in
-            let R = sg ▷ K.X j ≫ qj in
-            let L = left_unitor' in
-            let li : ⇓ L.inv i ≡ _ = left_unitor'-inv i in
-            let lj : ⇓ L.inv j ≡ _ = left_unitor'-inv j in
-            by_em (El (c.Rel i j))
-              (λ hij.
-                let ε1 : ComplexShape.ε₂ c c c (𝟘, i) ≡ 𝟙 =
-                  rw (ComplexShape.ε₂_def c (𝟘, i), ComplexShape.ε-zero c) in
-                ap (◌≫ Dg) li
-                ∙ Category.assoc _ _ _
-                ∙ ap (Li.inv ≫◌) (
-                    Category.assoc (sg ▷ K.X i) qi Dg
-                    ∙ ap (sg ▷ K.X i ≫◌) (
-                        ap (qi ≫◌) (map_bifunctor-d-eq U K T c ⦃mbK₁ = dec has_tensor⦄ i j)
-                        ∙ Preadditive.comp-add _ _ _ _ _ _
-                        ∙ ap₂ ◌+◌
-                            (map_bifunctor-ι-D₁ U K T c ⦃mbK₁ = dec has_tensor⦄ i j 𝟘 i
-                                (in_eq (zero-add i))
-                              ∙ unit-tensor-d₁ K 𝟘 i j)
-                            refl
-                        ∙ zero-add _
-                        ∙ map_bifunctor-ι-D₂ U K T c ⦃mbK₁ = dec has_tensor⦄ i j 𝟘 i
-                            (in_eq (zero-add i))
-                        ∙ map_bifunctor-d₂-eq U K T c ⦃mbK₁ = dec has_tensor⦄ 𝟘 hij j
-                            (in_eq (zero-add j))
-                        ∙ zs ⦃s = ZSMul.to_smul ⦃zmM = GroupDivInvMonoid.SubNegMonoid-to_zsmul⦄⦄
-                            (ComplexShape.ε₂ c c c (𝟘, i)) _
-                            (ap (λ (v : ℤ ˣ). v.val) ε1 ∙ Units.val-one {α = ℤ}) (one-zsmul _)
-                        ∙ ap (◌≫ qj) (MonoidalCategory.curried_tensor-obj-map C (U.X 𝟘) (K.d i j)))
-                    ∙ sym (MonoidalCategory.whisker_exchange_assoc sg (K.d i j) qj)
-                    ∙ ap (◌≫ R) (MonoidalCategory.id-whisker_left (K.d i j))
-                    ∙ Category.assoc _ _ _
-                    ∙ ap (Li.hom ≫◌) (Category.assoc (K.d i j) (λ_ monC (K.X j)).inv R))
-                ∙ Iso.inv-hom-id_assoc Li _
-                ∙ sym (ap (K.d i j ≫◌) lj))
-              λ n.
-                ap (◌≫◌ _) (shape Tn i j n)
-                ∙ comp-zero
-                ∙ sym (ap (◌≫ ⇓ L.inv j) (shape K i j n) ∙ zero-comp)
-          where
-            zs : {X Y : C} ⦃s : SMul ℤ (X ⟶⟨ 𝒞 ⟩ Y)⦄ (u : ℤ ˣ) (a : X ⟶⟨ 𝒞 ⟩ Y)
-                → u.val ≡ 𝟙
-                → ◌•◌ ⦃i = s⦄ 𝟙 a ≡ a
-                → ◌•◌ ⦃i = Units.has_smul ⦃smulMα = s⦄⦄ u a ≡ a
-            zs ⦃s⦄ u a h k = Units.smul_def ⦃smulMα = s⦄ u a ∙ ap (λ (v : ℤ). ◌•◌ ⦃i = s⦄ v a) h ∙ k
+      -- The canonical isomorphism `HomologicalComplex.opcycles (op K) i ≅
+      -- (cycles K i) ᵒᵖ₀`.
+      unfoldable pub opcycles_op_iso :
+          opcycles (op K) i ⦃homKi = has_homology_opposite_op V c K i⦄ ≅⟨ 𝒱 ᵒᵖᶜ ⟩ (cycles K i) ᵒᵖ₀
+      unfolding ComplexShape.next ComplexShape.prev
+      opcycles_op_iso =
+          ShortComplex.opcycles_op_iso (sc K i)
+            ⦃lhS = ShortComplex.has_left_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄
 
-        pub left_unitor'-inv_comm_assoc :
-            (i j : I) {Z : C} (h : (tensor_obj (tensor_unit 𝒞 c) K).X j ⟶⟨ 𝒞 ⟩ Z)
-            → ⇓ left_unitor'.inv i ≫ (tensor_obj (tensor_unit 𝒞 c) K).d i j ≫ h
-              ≡ K.d i j ≫ ⇓ left_unitor'.inv j ≫ h
-        left_unitor'-inv_comm_assoc i j h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (left_unitor'-inv_comm i j) h
-            ∙ Category.assoc _ _ h
+      pub opcycles_op_iso-hom-to_cycles-op : (j : ι)
+          → let instance k = has_homology_opposite_op V c K i in
+            opcycles_op_iso.hom ≫ (to_cycles K j i) ᵒᵖ₁ ≡ from_opcycles (op K) i j
+      unfolding opcycles_op_iso desc_opcycles from_opcycles lift_cycles to_cycles
+          ShortComplex.desc_opcycles ShortComplex.lift_cycles
+      opcycles_op_iso-hom-to_cycles-op j =
+          let instance h = has_homology_opposite_op V c K i in
+          by_em (El (c.Rel j i))
+            (λ hij. rw (← ComplexShape.prev-eq' c hij) (
+              ShortComplex.opcycles_op_iso-hom-to_cycles-op (sc K i)
+                ⦃lhS = ShortComplex.has_left_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄))
+            λ hij. rw (to_cycles-eq-zero _ hij, from_opcycles-eq-zero (op K) hij, comp-zero)
 
-        -- The left unitor for the tensor product of homological complexes.
-        unfoldable pub left_unitor : tensor_obj (tensor_unit 𝒞 c) K ≅⟨ HomologicalComplexᶜ 𝒞 c ⟩ K
-        left_unitor = Iso.symm (
-            Hom.iso_of_components
-              (λ i. Functor.map_iso ⦃𝒞 = _⦄ (GradedObject.eval 𝒞 i) (Iso.symm ⦃𝒞 = _⦄ left_unitor'))
-              λ x x' _. in_eq (left_unitor'-inv_comm x x'))
+      pub opcycles_op_iso-hom-to_cycles-op_assoc : (j : ι) {Z : V ᵒᵖ} (h : (K.X j) ᵒᵖ₀ ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z)
+          → let instance k = has_homology_opposite_op V c K i in
+            opcycles_op_iso.hom ≫ (to_cycles K j i) ᵒᵖ₁ ≫ h ≡ from_opcycles (op K) i j ≫ h
+      opcycles_op_iso-hom-to_cycles-op_assoc j h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (opcycles_op_iso-hom-to_cycles-op j) h
 
-      mod _
-          ⦃pcC : (X₁ : C)
-            → PreservesColimit
-                (Functor.empty {ℓ, κ, 0} 𝒞)
-                ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄ where
-        -- Auxiliary definition for `HomologicalComplex.right_unitor`.
-        unfoldable pub right_unitor' : (tensor_obj K (tensor_unit 𝒞 c)).X ≅⟨ Πᶜ (λ (_ : I). 𝒞) ⟩ K.X
-        right_unitor' =
-            GradedObject.Monoidal.tensor_iso
-              (Iso.refl (GradedObject.category_of_graded_objects I) K.X)
-              (Iso.symm ⦃𝒞 = _⦄ (tensor_unit_iso 𝒞 c))
-              ⦃tenX₁Y₁ = dec (in_all ((has_tensor_x_tensor_unit K).out ⬝◌))⦄
-              ⦃tenX₂Y₂ = dec (in_all
-                  ((GradedObject.Monoidal.has_map_tensor_unit_right K.X).out ⬝◌))⦄
-            ≪≫ GradedObject.Monoidal.right_unitor 𝒞 K.X
+      pub from_opcycles-op-cycles_op_iso-inv : (j : ι)
+          → let instance k = has_homology_opposite_op V c K i in
+            (from_opcycles K i j) ᵒᵖ₁ ≫ cycles_op_iso.inv ≡ to_cycles (op K) j i
+      unfolding cycles_op_iso desc_opcycles from_opcycles lift_cycles to_cycles
+          ShortComplex.desc_opcycles ShortComplex.lift_cycles
+      from_opcycles-op-cycles_op_iso-inv j =
+          let instance h = has_homology_opposite_op V c K i in
+          by_em (El (c.Rel i j))
+            (λ hij. rw (← ComplexShape.next-eq' c hij) (
+              ShortComplex.from_opcycles-op-cycles_op_iso-inv (sc K i)
+                ⦃rhS = ShortComplex.has_right_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄))
+            λ hij. rw (to_cycles-eq-zero (op K) hij, from_opcycles-eq-zero _ hij, zero-comp)
 
-        pub right_unitor'-inv : (i : I)
-            → ⇓ right_unitor'.inv i
-              ≡ (ρ_ monC (K.X i)).inv
-                ≫ K.X i ◁ (single_obj_x_self 𝒞 c 𝟘 (𝟙ᵗ monC)).inv
-                ≫ ι_tensor_obj K (tensor_unit 𝒞 c) i 𝟘 i (in_eq (add-zero i))
-        unfolding CategoryStruct-comp CategoryStruct-id GradedObject.Monoidal.tensor_iso
-            GradedObject.Monoidal.tensor_unit₀ GradedObject.Monoidal.ι_tensor_obj
-            GradedObject.iso_mk GradedObject.ι_map_bifunctor_map_obj right_unitor' tensor_unit_iso
-            single_obj_x_self HomologicalComplex₂.ι_total
-        right_unitor'-inv i =
-            wr _ (GradedObject.Monoidal.right_unitor-inv_apply K.X i)
-            ∙ Category.assoc _ _ _
-            ∙ ap (◌≫◌ _) (
-                Category.assoc _ _ _
-                ∙ ap (◌≫◌ _) (
-                    GradedObject.Monoidal.ι-tensor_hom _ _ ⦃tenX₂Y₂ = has_tensor_x_tensor_unit K⦄ i
-                      𝟘 i (in_eq (add-zero i))
-                    ∙ wr _ (MonoidalCategory.id-tensor_hom (K.X i) _))
-                ∙ sym (MonoidalCategory.whisker_left-comp_assoc (K.X i) _ _ _)
-                ∙ wr _ (ap (◌◁◌ (K.X i)) E))
-          where
-            wr : {X Y Z : C} {f f' : X ⟶⟨ 𝒞 ⟩ Y} (g : Y ⟶⟨ 𝒞 ⟩ Z) → f ≡ f' → f ≫ g ≡ f' ≫ g
-            wr g e = ap (λ x. x ≫ g) e
+      pub from_opcycles-op-cycles_op_iso-inv_assoc :
+          (j : ι) {Z : V ᵒᵖ} (h : cycles (op K) i ⦃homKi = _⦄ ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z)
+          → let instance k = has_homology_opposite_op V c K i in
+            (from_opcycles K i j) ᵒᵖ₁ ≫ cycles_op_iso.inv ≫ h ≡ to_cycles (op K) j i ≫ h
+      from_opcycles-op-cycles_op_iso-inv_assoc j h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (from_opcycles-op-cycles_op_iso-inv j) h
 
-            D :
-                {c' : Ω} ⦃h : Decidable c'⦄ (hc : El c') {X Y : C} (t : El c' → X ≅⟨ 𝒞 ⟩ Y)
-                (e : El (¬ᵖ c') → X ≅⟨ 𝒞 ⟩ Y)
-                → (dite c' t e).hom ≡ (t hc).hom
-            D {c'} ⦃h⦄ hc {X} {Y} t e =
-                ap {A = X ≅⟨ 𝒞 ⟩ Y} (λ z. z.hom)
-                  (dite-eq_left {c = c'} {h = h} hc {α = X ≅⟨ 𝒞 ⟩ Y} {t = t} {e = e})
+    mod _ {c : ComplexShape ι} {K L : HomologicalComplex 𝒱 c} (φ : K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ L)
+        (i : ι) ⦃homKi : HasHomology K i⦄ ⦃homLi : HasHomology L i⦄ where
+      pub homology_op-hom_naturality :
+          let instance j = has_homology_opposite_obj_symm_op_functor_op V c L i in
+          let instance k = has_homology_opposite_op V c K i in
+          homology_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ≫ (homology_op K i).hom
+          ≡ (homology_op L i).hom ≫ (homology_map φ i) ᵒᵖ₁
+      unfolding homology_op
+      homology_op-hom_naturality =
+          ShortComplex.homology_op_iso-hom_naturality (short_complex_functor _ c i $₁ φ) ⦃homS₁ = _⦄
+            ⦃homS₂ = _⦄
 
-            F :
-                ⇓ (tensor_unit_iso 𝒞 c).hom 𝟘
-                ≡ (GradedObject.Monoidal.tensor_unit₀ {I = I} 𝒞).hom
-                  ≫ (single_obj_x_self 𝒞 c 𝟘 (𝟙ᵗ monC)).inv
-            F = D (in_refl {A = I} {a = 𝟘}) _ _
+      pub homology_op-hom_naturality_assoc : {Z : V ᵒᵖ} (h : (homology K i) ᵒᵖ₀ ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z)
+          → let instance j = has_homology_opposite_obj_symm_op_functor_op V c L i in
+            let instance k = has_homology_opposite_op V c K i in
+            homology_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ≫ (homology_op K i).hom ≫ h
+            ≡ (homology_op L i).hom ≫ (homology_map φ i) ᵒᵖ₁ ≫ h
+      homology_op-hom_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' homology_op-hom_naturality h
+          ∙ Category.assoc _ _ h
 
-            E :
-                (GradedObject.Monoidal.tensor_unit₀ {I = I} 𝒞).inv ≫ ⇓ (tensor_unit_iso 𝒞 c).hom 𝟘
-                ≡ (single_obj_x_self 𝒞 c 𝟘 (𝟙ᵗ monC)).inv
-            E =
-                (cancel_Epi (GradedObject.Monoidal.tensor_unit₀ {I = I} 𝒞).hom
-                    ⦃epif = IsIso.epi_of_iso _
-                      ⦃isof = Iso.is_iso_hom (GradedObject.Monoidal.tensor_unit₀ {I = I} 𝒞)⦄⦄).0
-                  (rw (Iso.hom-inv-id_assoc, F))
+      pub opcycles_op_iso-hom_naturality :
+          let instance j = has_homology_opposite_obj_symm_op_functor_op V c L i in
+          let instance k = has_homology_opposite_op V c K i in
+          opcycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ≫ (opcycles_op_iso K i).hom
+          ≡ (opcycles_op_iso L i).hom ≫ (cycles_map φ i) ᵒᵖ₁
+      unfolding opcycles_op_iso cycles_map opcycles_map
+      opcycles_op_iso-hom_naturality =
+          ShortComplex.opcycles_op_iso-hom_naturality (short_complex_functor _ c i $₁ φ)
+            ⦃lhS₁ = ShortComplex.has_left_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄
+            ⦃lhS₂ = ShortComplex.has_left_homology_of_has_homology ⦃homS = dec homLi.out⦄⦄
 
-        pub right_unitor'-inv_comm : (i j : I)
-            → ⇓ right_unitor'.inv i ≫ (tensor_obj K (tensor_unit 𝒞 c)).d i j
-              ≡ K.d i j ≫ ⇓ right_unitor'.inv j
-        right_unitor'-inv_comm i j =
-            let has_tensor = in_all ((has_tensor_tensor_unit K).out ⬝◌) in
-            let U = tensor_unit 𝒞 c in
-            let T = MonoidalCategory.curried_tensor 𝒞 in
-            by_em (El (c.Rel i j))
-              (λ hij.
-                wr _ (right_unitor'-inv i)
-                ∙ key (K.d i j) _ _ _ _ (
-                    ap (◌≫◌ _) (map_bifunctor-d-eq K U T c ⦃mbK₁ = dec has_tensor⦄ i j)
-                    ∙ z' _ _ _ (
-                        map_bifunctor-ι-D₂ K U T c ⦃mbK₁ = dec has_tensor⦄ i j i 𝟘
-                          (in_eq (add-zero i))
-                        ∙ tensor_unit-d₂ K i 𝟘 j)
-                    ∙ map_bifunctor-ι-D₁ K U T c ⦃mbK₁ = dec has_tensor⦄ i j i 𝟘
-                        (in_eq (add-zero i))
-                    ∙ map_bifunctor-d₁-eq K U T c ⦃mbK₁ = dec has_tensor⦄ hij 𝟘 j
-                        (in_eq (add-zero j))
-                    ∙ one-zsmul _)
-                ∙ ap (◌≫◌ (K.d i j)) (sym (right_unitor'-inv j)))
-              λ n.
-                ap (◌≫◌ _) (shape (tensor_obj K (tensor_unit 𝒞 c)) i j n)
-                ∙ comp-zero
-                ∙ sym zero-comp
-                ∙ wr _ (sym (shape K i j n))
-          where
-            wr : {X Y Z : C} {f f' : X ⟶⟨ 𝒞 ⟩ Y} (g : Y ⟶⟨ 𝒞 ⟩ Z) → f ≡ f' → f ≫ g ≡ f' ≫ g
-            wr g e = ap (λ x. x ≫ g) e
+      pub opcycles_op_iso-hom_naturality_assoc : {Z : V ᵒᵖ} (h : (cycles K i) ᵒᵖ₀ ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z)
+          → let instance j = has_homology_opposite_obj_symm_op_functor_op V c L i in
+            let instance k = has_homology_opposite_op V c K i in
+            opcycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ≫ (opcycles_op_iso K i).hom ≫ h
+            ≡ (opcycles_op_iso L i).hom ≫ (cycles_map φ i) ᵒᵖ₁ ≫ h
+      opcycles_op_iso-hom_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' opcycles_op_iso-hom_naturality h
+          ∙ Category.assoc _ _ h
 
-            z' :
-                {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g g' : Y ⟶⟨ 𝒞 ⟩ Z) → f ≫ g' ≡ 𝟘 → f ≫ (g + g') ≡ f ≫ g
-            z' f g g' e =
-                Preadditive.comp-add _ _ _ f g g' ∙ ap (λ x. f ≫ g + x) e ∙ add-zero (f ≫ g)
+      pub opcycles_op_iso-inv_naturality :
+          let instance j = has_homology_opposite_op V c L i in
+          let instance k = has_homology_opposite_obj_symm_op_functor_op V c K i in
+          (cycles_map φ i) ᵒᵖ₁ ≫ (opcycles_op_iso K i).inv
+          ≡ (opcycles_op_iso L i).inv ≫ opcycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i
+      unfolding opcycles_op_iso cycles_map opcycles_map
+      opcycles_op_iso-inv_naturality =
+          ShortComplex.opcycles_op_iso-inv_naturality (short_complex_functor _ c i $₁ φ)
+            ⦃lhS₁ = ShortComplex.has_left_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄
+            ⦃lhS₂ = ShortComplex.has_left_homology_of_has_homology ⦃homS = dec homLi.out⦄⦄
 
-            key :
-                {A B U' Z Z' : C} (f : A ⟶⟨ 𝒞 ⟩ B) (u : 𝟙ᵗ monC ⟶⟨ 𝒞 ⟩ U')
-                (ι₁ : A ⊗ᶜ⟨ monC ⟩ U' ⟶⟨ 𝒞 ⟩ Z) (ι₂ : B ⊗ᶜ⟨ monC ⟩ U' ⟶⟨ 𝒞 ⟩ Z') (D : Z ⟶⟨ 𝒞 ⟩ Z')
-                → ι₁ ≫ D ≡ (f ▷ U') ≫ ι₂
-                → ((ρ_ monC A).inv ≫ (A ◁ u) ≫ ι₁) ≫ D ≡ f ≫ (ρ_ monC B).inv ≫ (B ◁ u) ≫ ι₂
-            key f u ι₁ ι₂ D e = rw (Category.assoc, Category.assoc, e,
-                MonoidalCategory.whisker_exchange_assoc, MonoidalCategory.whisker_right-id,
-                Category.assoc, Category.assoc, Iso.inv-hom-id_assoc)
+      pub opcycles_op_iso-inv_naturality_assoc :
+          {Z : V ᵒᵖ} (h : opcycles (op K) i ⦃homKi = _⦄ ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z)
+          → let instance j = has_homology_opposite_op V c L i in
+            (cycles_map φ i) ᵒᵖ₁ ≫ (opcycles_op_iso K i).inv ≫ h
+            ≡ (opcycles_op_iso L i).inv ≫ opcycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ⦃homLi = _⦄ ≫ h
+      opcycles_op_iso-inv_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' opcycles_op_iso-inv_naturality h
+          ∙ Category.assoc _ _ h
 
-        -- The right unitor for the tensor product of homological complexes.
-        unfoldable pub right_unitor : tensor_obj K (tensor_unit 𝒞 c) ≅⟨ HomologicalComplexᶜ 𝒞 c ⟩ K
-        right_unitor = Iso.symm (
-            Hom.iso_of_components
-              (λ i.
-                Functor.map_iso ⦃𝒞 = _⦄ (GradedObject.eval 𝒞 i) (Iso.symm ⦃𝒞 = _⦄ right_unitor'))
-              λ x x' _. in_eq (right_unitor'-inv_comm x x'))
+      pub cycles_op_iso-hom_naturality :
+          let instance j = has_homology_opposite_obj_symm_op_functor_op V c L i in
+          let instance k = has_homology_opposite_op V c K i in
+          cycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ≫ (cycles_op_iso K i).hom
+          ≡ (cycles_op_iso L i).hom ≫ (opcycles_map φ i) ᵒᵖ₁
+      unfolding cycles_op_iso cycles_map opcycles_map
+      cycles_op_iso-hom_naturality =
+          ShortComplex.cycles_op_iso-hom_naturality (short_complex_functor 𝒱 c i $₁ φ)
+            ⦃rhS₁ = ShortComplex.has_right_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄
+            ⦃rhS₂ = ShortComplex.has_right_homology_of_has_homology ⦃homS = dec homLi.out⦄⦄
 
-  instance abbrev pub monoidal_category_struct {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-      ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ (c : ComplexShape I)
-      ⦃h : (X₁ X₂ : GradedObject I C) → GradedObject.HasTensor 𝒞 X₁ X₂⦄
-      ⦃pcC : (X₁ : C)
-        → PreservesColimit (Functor.empty {ℓ, κ, 0} 𝒞) ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      ⦃pcC' : (X₂ : C)
-        → PreservesColimit
-            (Functor.empty {ℓ, κ, 0} 𝒞)
-            ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-      ⦃h' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensor₁₂Tensor 𝒞 X₁ X₂ X₃⦄
-      ⦃h'' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensorTensor₂₃ 𝒞 X₁ X₂ X₃⦄
-      ⦃dI : DecidableEq I⦄ ⦃tsc : ComplexShape.TensorSigns c⦄
-      → MonoidalCategoryStruct (HomologicalComplexᶜ 𝒞 c)
-  monoidal_category_struct C ⦃𝒞⦄ c ⦃h'⦄ ⦃h''⦄ = record {
-    tensor_obj = λ K₁ K₂. tensor_obj K₁ K₂ ⦃tenK₁K₂ = t K₁ K₂⦄;
-    whisker_left = λ x x' x'' g.
-        tensor_hom (𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ x) g ⦃tenK₁K₂ = t x x'⦄ ⦃tenL₁L₂ = t x x''⦄;
-    whisker_right = λ X₁ X₂ f x.
-        tensor_hom f (𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ x) ⦃tenK₁K₂ = t X₁ x⦄ ⦃tenL₁L₂ = t X₂ x⦄;
-    tensor_hom = λ X₁ Y₁ X₂ Y₂ f g. tensor_hom f g ⦃tenK₁K₂ = t X₁ X₂⦄ ⦃tenL₁L₂ = t Y₁ Y₂⦄;
-    tensor_unit = tensor_unit 𝒞 c;
-    associator = λ K₁ K₂ K₃.
-        associator K₁ K₂ K₃ ⦃tenK₁K₂ = t K₁ K₂⦄ ⦃tenK₂K₃ = t K₂ K₃⦄
-          ⦃tenK₁K₂' = t (tensor_obj K₁ K₂ ⦃tenK₁K₂ = t K₁ K₂⦄) K₃⦄
-          ⦃tenK₁K₂'' = t K₁ (tensor_obj K₂ K₃ ⦃tenK₁K₂ = t K₂ K₃⦄)⦄
-          ⦃gtK₁ = dec (h' K₁.X K₂.X K₃.X).out⦄ ⦃gtK₁' = dec (h'' K₁.X K₂.X K₃.X).out⦄;
-    left_unitor = λ K. left_unitor K;
-    right_unitor = λ K. right_unitor K;
-  }
-    where
-      t : (K L : HomologicalComplex 𝒞 c) → HasTensor K L
-      t K L = has_tensor K L
+      pub cycles_op_iso-hom_naturality_assoc : {Z : V ᵒᵖ} (h : (opcycles K i) ᵒᵖ₀ ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z)
+          → let instance j = has_homology_opposite_obj_symm_op_functor_op V c L i in
+            let instance k = has_homology_opposite_op V c K i in
+            cycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ≫ (cycles_op_iso K i).hom ≫ h
+            ≡ (cycles_op_iso L i).hom ≫ (opcycles_map φ i) ᵒᵖ₁ ≫ h
+      cycles_op_iso-hom_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' cycles_op_iso-hom_naturality h
+          ∙ Category.assoc _ _ h
 
-  pub Monoidal-inducing_functor_data-associator-eq {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-      ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ (c : ComplexShape I)
-      ⦃h : (X₁ X₂ : GradedObject I C) → GradedObject.HasTensor 𝒞 X₁ X₂⦄
-      ⦃pcC : (X₁ : C)
-        → PreservesColimit (Functor.empty {ℓ, κ, 0} 𝒞) ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      ⦃pcC' : (X₂ : C)
-        → PreservesColimit
-            (Functor.empty {ℓ, κ, 0} 𝒞)
-            ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-      ⦃h' : (X₁ X₂ X₃ X₄ : GradedObject I C) → GradedObject.HasTensor₄ObjExt 𝒞 X₁ X₂ X₃ X₄⦄
-      ⦃h'' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensor₁₂Tensor 𝒞 X₁ X₂ X₃⦄
-      ⦃h''' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensorTensor₂₃ 𝒞 X₁ X₂ X₃⦄
-      ⦃dI : DecidableEq I⦄ ⦃tsc : ComplexShape.TensorSigns c⦄
-      → let instance i = GradedObjectᶜ 𝒞 I in
-        (K₁ K₂ K₃ : HomologicalComplex 𝒞 c)
-        → forget 𝒞 c $₁ (MonoidalCategory.associator (HomologicalComplexᶜ 𝒞 c) K₁ K₂ K₃).hom
-          ≐ ((Iso.symm (
-                  Iso.refl (GradedObjectᶜ 𝒞 I) (
-                    (forget 𝒞 c).obj (MonoidalCategory.tensor_obj (HomologicalComplexᶜ 𝒞 c) K₁ K₂)
-                    ⊗ᶜ⟨ ⌜ GradedObjectᶜ 𝒞 I ⌝ᵐ ⟩ (forget 𝒞 c).obj K₃))
-                ≪≫ (Iso.symm (
-                      Iso.refl
-                        (GradedObjectᶜ 𝒞 I)
-                        ((forget 𝒞 c).obj K₁ ⊗ᶜ⟨ ⌜ GradedObjectᶜ 𝒞 I ⌝ᵐ ⟩ (forget 𝒞 c).obj K₂))
-                    ⊗ᵢ Iso.refl (GradedObjectᶜ 𝒞 I) ((forget 𝒞 c).obj K₃)))
-              ≪≫ α_
-                  ⌜ GradedObjectᶜ 𝒞 I ⌝ᵐ
-                  ((forget 𝒞 c).obj K₁)
-                  ((forget 𝒞 c).obj K₂)
-                  ((forget 𝒞 c).obj K₃)
-              ≪≫ (Iso.refl (GradedObjectᶜ 𝒞 I) ((forget 𝒞 c).obj K₁)
-                  ⊗ᵢ Iso.refl
-                      (GradedObjectᶜ 𝒞 I)
-                      ((forget 𝒞 c).obj K₂ ⊗ᶜ⟨ ⌜ GradedObjectᶜ 𝒞 I ⌝ᵐ ⟩ (forget 𝒞 c).obj K₃))
-              ≪≫ Iso.refl (GradedObjectᶜ 𝒞 I) (
-                  (forget 𝒞 c).obj K₁
-                  ⊗ᶜ⟨ ⌜ GradedObjectᶜ 𝒞 I ⌝ᵐ ⟩
-                    (forget 𝒞 c).obj
-                      (MonoidalCategory.tensor_obj (HomologicalComplexᶜ 𝒞 c) K₂ K₃))).hom
-  unfolding ComplexShape.r GradedObject.Monoidal.associator GradedObject.Monoidal.r₁₂₃
-      map_bifunctor_associator map_bifunctor_associator_x
-  Monoidal-inducing_functor_data-associator-eq C {I} c K₁ K₂ K₃ =
-      in_eq (sym (H ⦃𝒟 = GradedObject.category_of_graded_objects I⦄ K₁.X K₂.X K₃.X))
-    where
-      H :
-          {D : Type (ℓ ⊔ μ)} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ ⊔ μ, κ ⊔ μ} D⦄ ⦃m : MonoidalCategory 𝒟⦄
-          (X Y Z : D)
-          → ((Iso.symm (Iso.refl 𝒟 ((X ⊗ᶜ⟨ m ⟩ Y) ⊗ᶜ⟨ m ⟩ Z))
-                ≪≫ (Iso.symm (Iso.refl 𝒟 (X ⊗ᶜ⟨ m ⟩ Y)) ⊗ᵢ Iso.refl 𝒟 Z))
-              ≪≫ α_ m X Y Z
-              ≪≫ (Iso.refl 𝒟 X ⊗ᵢ Iso.refl 𝒟 (Y ⊗ᶜ⟨ m ⟩ Z))
-              ≪≫ Iso.refl 𝒟 (X ⊗ᶜ⟨ m ⟩ (Y ⊗ᶜ⟨ m ⟩ Z))).hom
-            ≡ (α_ m X Y Z).hom
-      H X Y Z =
-          simp (MonoidalCategory.tensor_hom-id, MonoidalCategory.id-whisker_right, Category.id-comp,
-              Category.comp-id)
-            refl
+      pub cycles_op_iso-inv_naturality :
+          let instance j = has_homology_opposite_op V c L i in
+          let instance k = has_homology_opposite_obj_symm_op_functor_op V c K i in
+          (opcycles_map φ i) ᵒᵖ₁ ≫ (cycles_op_iso K i).inv
+          ≡ (cycles_op_iso L i).inv ≫ cycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i
+      unfolding cycles_op_iso cycles_map opcycles_map
+      cycles_op_iso-inv_naturality =
+          ShortComplex.cycles_op_iso-inv_naturality (short_complex_functor 𝒱 c i $₁ φ)
+            ⦃rhS₁ = ShortComplex.has_right_homology_of_has_homology ⦃homS = dec homKi.out⦄⦄
+            ⦃rhS₂ = ShortComplex.has_right_homology_of_has_homology ⦃homS = dec homLi.out⦄⦄
 
-  -- The structure which allows to construct the monoidal category structure
-  -- on `HomologicalComplex C c` from the monoidal category structure on
-  -- graded objects.
-  unfoldable pub Monoidal-inducing_functor_data {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {I : Type μ} ⦃cI : Coded I⦄
-      ⦃mI : AddMonoid I⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃addC : let instance i𝒞 = 𝒞 in Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-      ⦃addC' : (X₁ : C)
-        → Functor.Additive ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒞⦄ ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      (c : ComplexShape I) ⦃dI : DecidableEq I⦄ ⦃tsc : ComplexShape.TensorSigns c⦄
-      ⦃h : (X₁ X₂ : GradedObject I C) → GradedObject.HasTensor 𝒞 X₁ X₂⦄
-      ⦃pcC : (X₁ : C)
-        → PreservesColimit ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒞⦄
-            (Functor.empty {ℓ, κ, 0} 𝒞)
-            ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      ⦃pcC' : let instance i𝒞 = 𝒞 in
-        (X₂ : C)
-        → PreservesColimit
-            (Functor.empty {ℓ, κ, 0} 𝒞)
-            ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-      ⦃h' : (X₁ X₂ X₃ X₄ : GradedObject I C) → GradedObject.HasTensor₄ObjExt 𝒞 X₁ X₂ X₃ X₄⦄
-      ⦃h'' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensor₁₂Tensor 𝒞 X₁ X₂ X₃⦄
-      ⦃h''' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensorTensor₂₃ 𝒞 X₁ X₂ X₃⦄
-      → let instance i𝒞 = 𝒞 in Monoidal.InducingFunctorData ⦃𝒞 = _⦄ (forget 𝒞 c)
-  unfolding CategoryStruct-id id
-  Monoidal-inducing_functor_data {C} 𝒞 {I} ⦃monC⦄ c =
-      let instance i𝒞 = 𝒞 in
-      let instance icI = GradedObject.category_of_graded_objects ⦃𝒞 = 𝒞⦄ I in
-      record {
-        μiso = λ x x'. Iso.refl (GradedObject.category_of_graded_objects ⦃𝒞 = 𝒞⦄ I) (
-            (forget 𝒞 c).obj x
-            ⊗ᶜ⟨ ⌜ GradedObject.category_of_graded_objects ⦃𝒞 = 𝒞⦄ I ⌝ᵐ ⟩ (forget 𝒞 c).obj x');
-        whisker_left_eq' =
-            unfold CategoryStruct-comp GradedObject.Monoidal.tensor_hom
-              GradedObject.map_bifunctor_map_map comp map_bifunctor_map HomologicalComplex₂.hom_mk
-              HomologicalComplex₂.to_graded_object_map HomologicalComplex₂.total-map in
-            in_all₄ λ K₁ K₂ L₂ g. in_eq (sym (Category.id-comp _ ∙ Category.comp-id _));
-        whisker_right_eq' =
-            unfold CategoryStruct-comp GradedObject.Monoidal.tensor_hom
-              GradedObject.map_bifunctor_map_map comp map_bifunctor_map HomologicalComplex₂.hom_mk
-              HomologicalComplex₂.to_graded_object_map HomologicalComplex₂.total-map in
-            in_all₄ λ K₁ L₁ f K₂. in_eq (sym (Category.id-comp _ ∙ Category.comp-id _));
-        tensor_hom_eq' =
-            unfold CategoryStruct-comp GradedObject.Monoidal.tensor_hom
-              GradedObject.map_bifunctor_map_map comp map_bifunctor_map HomologicalComplex₂.hom_mk
-              HomologicalComplex₂.to_graded_object_map HomologicalComplex₂.total-map in
-            in_all₆ λ K₁ L₁ K₂ L₂ f g. in_eq (sym (Category.id-comp _ ∙ Category.comp-id _));
-        εiso = tensor_unit_iso 𝒞 c;
-        associator_eq' = Monoidal-inducing_functor_data-associator-eq C ⦃𝒞 = 𝒞⦄ c;
-        left_unitor_eq' =
-            unfold GradedObject.Monoidal.tensor_iso left_unitor left_unitor' in
-            λ K. in_eq (sym (Category.assoc _ _ _ ∙ Category.id-comp _));
-        right_unitor_eq' =
-            unfold GradedObject.Monoidal.tensor_iso right_unitor right_unitor' in
-            λ K. in_eq (sym (Category.assoc _ _ _ ∙ Category.id-comp _));
-      }
+      pub cycles_op_iso-inv_naturality_assoc :
+          {Z : V ᵒᵖ} (h : cycles (op K) i ⦃homKi = _⦄ ⟶⟨ 𝒱 ᵒᵖᶜ ⟩ Z)
+          → let instance j = has_homology_opposite_op V c L i in
+            (opcycles_map φ i) ᵒᵖ₁ ≫ (cycles_op_iso K i).inv ≫ h
+            ≡ (cycles_op_iso L i).inv ≫ cycles_map (op_functor 𝒱 c $₁ φ ᵒᵖ₁) i ⦃homLi = _⦄ ≫ h
+      cycles_op_iso-inv_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' cycles_op_iso-inv_naturality h
+          ∙ Category.assoc _ _ h
 
-  instance abbrev pub monoidal_category {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃addC : Functor.Additive (MonoidalCategory.curried_tensor 𝒞)⦄
-      ⦃addC' : (X₁ : C) → Functor.Additive ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      {I : Type μ} ⦃cI : Coded I⦄ ⦃mI : AddMonoid I⦄ (c : ComplexShape I)
-      ⦃h : (X₁ X₂ : GradedObject I C) → GradedObject.HasTensor 𝒞 X₁ X₂⦄
-      ⦃pcC : (X₁ : C)
-        → PreservesColimit (Functor.empty {ℓ, κ, 0} 𝒞) ((MonoidalCategory.curried_tensor 𝒞).obj X₁)⦄
-      ⦃pcC' : (X₂ : C)
-        → PreservesColimit
-            (Functor.empty {ℓ, κ, 0} 𝒞)
-            ((Functor.flip (MonoidalCategory.curried_tensor 𝒞)).obj X₂)⦄
-      ⦃h' : (X₁ X₂ X₃ X₄ : GradedObject I C) → GradedObject.HasTensor₄ObjExt 𝒞 X₁ X₂ X₃ X₄⦄
-      ⦃h'' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensor₁₂Tensor 𝒞 X₁ X₂ X₃⦄
-      ⦃h''' : (X₁ X₂ X₃ : GradedObject I C) → GradedObject.HasGoodTensorTensor₂₃ 𝒞 X₁ X₂ X₃⦄
-      ⦃dI : DecidableEq I⦄ ⦃tsc : ComplexShape.TensorSigns c⦄
-      → MonoidalCategory (HomologicalComplexᶜ 𝒞 c)
-  monoidal_category C ⦃𝒞⦄ c =
-      Monoidal.induced ⦃𝒞 = _⦄ (forget 𝒞 c) (Monoidal-inducing_functor_data 𝒞 c)
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    -- The natural isomorphism between the cycles in degree i of the opposite complex of K and the
+    -- opposite of the opcycles of K in degree i.
+    unfoldable pub cycles_op_nat_iso {κ μ} :
+        {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃catV : CategoryWithHomology 𝒱⦄ (i : ι)
+        → let instance i𝒱 = 𝒱 in
+          op_functor 𝒱 c ⋙ cycles_functor (𝒱 ᵒᵖᶜ) (ComplexShape.symm c) i
+          ≅ᶠ Functor.op (opcycles_functor 𝒱 c i)
+    cycles_op_nat_iso 𝒱 c i =
+        let instance i𝒱 = 𝒱 in
+        NatIso.of_components (λ K. cycles_op_iso K.unop i)
+          λ X Y x. in_eq (
+            cycles_op_iso-hom_naturality (⇓ x).unop i
+              ⦃homKi = recode (CategoryWithHomology-has_homology (sc Y.unop i))⦄
+              ⦃homLi = recode (CategoryWithHomology-has_homology (sc X.unop i))⦄)
 
-pub from HomologicalComplex.HasTensor use
-    encodes as HomologicalComplex-HasTensor-encodes, mere as HomologicalComplex-HasTensor-mere
-pub from HomologicalComplex.HasGoodTensor₁₂ use
-    encodes as HomologicalComplex-HasGoodTensor₁₂-encodes,
-    mere as HomologicalComplex-HasGoodTensor₁₂-mere
-pub from HomologicalComplex.HasGoodTensor₂₃ use
-    encodes as HomologicalComplex-HasGoodTensor₂₃-encodes,
-    mere as HomologicalComplex-HasGoodTensor₂₃-mere
+    mod _ {κ μ} (V : Type κ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃catV : CategoryWithHomology 𝒱⦄ (i : ι)
+        (X : (HomologicalComplex 𝒱 c) ᵒᵖ) where
+      pub cycles_op_nat_iso-hom-app :
+          (⇓ (cycles_op_nat_iso 𝒱 c i).hom).app X ≡ (cycles_op_iso X.unop i).hom
+      unfolding cycles_op_nat_iso
+      cycles_op_nat_iso-hom-app = refl
+
+      pub cycles_op_nat_iso-inv-app :
+          (⇓ (cycles_op_nat_iso 𝒱 c i).inv).app X ≡ (cycles_op_iso X.unop i).inv
+      unfolding cycles_op_nat_iso
+      cycles_op_nat_iso-inv-app = refl
+
+    mod _ {κ μ} {V : Type κ} ⦃cV : Coded V⦄ (𝒱 : Category {κ, μ} V) (c : ComplexShape ι)
+        ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃catV : CategoryWithHomology 𝒱⦄ (i : ι) where
+      -- The natural isomorphism between the opcycles in degree i of the opposite complex of K and
+      -- the opposite of the cycles of K in degree i.
+      unfoldable pub opcycles_op_nat_iso :
+          let instance i𝒱 = 𝒱 in
+          op_functor 𝒱 c ⋙ opcycles_functor (𝒱 ᵒᵖᶜ) (ComplexShape.symm c) i
+          ≅ᶠ Functor.op (cycles_functor 𝒱 c i)
+      opcycles_op_nat_iso =
+          let instance i𝒱 = 𝒱 in
+          NatIso.of_components (λ K. opcycles_op_iso K.unop i)
+            λ X Y x. in_eq (
+              opcycles_op_iso-hom_naturality (⇓ x).unop i
+                ⦃homKi = recode (CategoryWithHomology-has_homology (sc Y.unop i))⦄
+                ⦃homLi = recode (CategoryWithHomology-has_homology (sc X.unop i))⦄)
+
+      -- The natural isomorphism between the homology in degree i of the opposite complex of K and
+      -- the opposite of the homology of K in degree i.
+      unfoldable pub homology_op_nat_iso :
+          let instance i𝒱 = 𝒱 in
+          op_functor 𝒱 c ⋙ homology_functor (𝒱 ᵒᵖᶜ) (ComplexShape.symm c) i
+          ≅ᶠ Functor.op (homology_functor 𝒱 c i)
+      homology_op_nat_iso =
+          let instance i𝒱 = 𝒱 in
+          NatIso.of_components (λ K. homology_op K.unop i)
+            λ X Y x. in_eq (
+              homology_op-hom_naturality (⇓ x).unop i
+                ⦃homKi = recode (CategoryWithHomology-has_homology (sc Y.unop i))⦄
+                ⦃homLi = recode (CategoryWithHomology-has_homology (sc X.unop i))⦄)
+
+    mod _ {κ μ} {V : Type κ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {κ, μ} V⦄ ⦃paV : Preadditive 𝒱⦄
+        {c : ComplexShape ι} where
+      instance pub op_functor_additive : Functor.Additive (op_functor 𝒱 c)
+      unfolding op_equiv
+      op_functor_additive = Functor.Additive.intro λ _ _ _ _. refl
+
+      instance pub unop_functor_additive : Functor.Additive (unop_functor 𝒱 c)
+      unfolding op_equiv
+      unop_functor_additive = Functor.Additive.intro λ _ _ _ _. refl
+
 pub from HomologicalComplex use
-    has_tensor as HomologicalComplex-has_tensor,
-    has_good_tensor₁₂ as HomologicalComplex-has_good_tensor₁₂,
-    has_good_tensor₂₃ as HomologicalComplex-has_good_tensor₂₃,
-    has_tensor_tensor_unit_left as HomologicalComplex-has_tensor_tensor_unit_left,
-    has_tensor_tensor_unit as HomologicalComplex-has_tensor_tensor_unit,
-    monoidal_category_struct as HomologicalComplex-monoidal_category_struct,
-    monoidal_category as HomologicalComplex-monoidal_category
+    is_equivalence_opposite_symm_op_functor as HomologicalComplex-is_equivalence_opposite_symm_op_functor,
+    is_equivalence_opposite_symm_op_inverse as HomologicalComplex-is_equivalence_opposite_symm_op_inverse,
+    is_equivalence_opposite_symm_unop_functor as HomologicalComplex-is_equivalence_opposite_symm_unop_functor,
+    is_equivalence_symm_opposite_unop_inverse as HomologicalComplex-is_equivalence_symm_opposite_unop_inverse,
+    op_functor_additive as HomologicalComplex-op_functor_additive,
+    unop_functor_additive as HomologicalComplex-unop_functor_additive
+
+pub mod Homotopy where
+  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃paV : Preadditive 𝒱⦄ {c : ComplexShape ι} where
+    mod _ {F G : HomologicalComplex 𝒱 c} {φ₁ φ₂ : F ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ G}
+        (h : Homotopy φ₁ φ₂) where
+      -- The opposite of a homotopy between morphisms of homological complexes.
+      unfoldable pub op :
+          Homotopy
+            (HomologicalComplex.op_functor 𝒱 c $₁ φ₁ ᵒᵖ₁)
+            (HomologicalComplex.op_functor 𝒱 c $₁ φ₂ ᵒᵖ₁)
+      op = record {
+        hom = λ i j. h.hom j i ᵒᵖ₁;
+        zero' = λ i j hij.
+            in_eq (
+              Injective.unfold Quiver.Hom-unop_inj (h.hom j i ᵒᵖ₁) 𝟘
+                (Root.Homotopy.zero h j i hij));
+        comm' =
+            unfold AddMonoidHom.mk' CategoryStruct-comp op_equiv ComplexShape.next ComplexShape.prev
+              DFunLike.coe d_next prev_d in
+            λ n. in_eq (ap (λ f. f ᵒᵖ₁) (comm h n ∙ ap (◌+ (⇓ φ₂).f n) (add_comm _ _)));
+      }
+
+      pub op-hom : (i j : ι) → op.hom i j ≡ (h.hom j i) ᵒᵖ₁
+      unfolding op
+      op-hom i j = refl
+
+    mod _ {F G : HomologicalComplex (𝒱 ᵒᵖᶜ) c} {φ₁ φ₂ : F ⟶⟨ HomologicalComplexᶜ (𝒱 ᵒᵖᶜ) c ⟩ G}
+        (h : Homotopy φ₁ φ₂) where
+      -- The homotopy between morphisms of homological complexes that is deduced
+      -- from a homotopy in the opposite category.
+      unfoldable pub unop :
+          Homotopy
+            (HomologicalComplex.unop_functor 𝒱 c $₁ φ₁ ᵒᵖ₁)
+            (HomologicalComplex.unop_functor 𝒱 c $₁ φ₂ ᵒᵖ₁)
+      unop = record {
+        hom = λ i j. h.hom j i ᵘⁿᵒᵖ₁;
+        zero' = λ i j hij. in_eq (
+            Injective.unfold (Quiver.Hom-op_inj ⦃quiC = 𝒱.to_quiver⦄) (h.hom j i ᵘⁿᵒᵖ₁) 𝟘
+              (Root.Homotopy.zero h j i hij));
+        comm' =
+            unfold AddMonoidHom.mk' CategoryStruct-comp op_equiv ComplexShape.next ComplexShape.prev
+              DFunLike.coe d_next prev_d in
+            λ n. in_eq (
+              Injective.unfold Quiver.Hom-op_inj _ _
+                (comm h n ∙ ap (◌+ (⇓ φ₂).f n) (add_comm _ _)));
+      }
+
+      pub unop-hom : (i j : ι) → unop.hom i j ≡ (h.hom j i) ᵘⁿᵒᵖ₁
+      unfolding unop
+      unop-hom i j = refl
 
 -- ── rulesets
-pub ruleset unmarked =
-    (HomologicalComplex.has_tensor_x_tensor_unit_left, HomologicalComplex.has_tensor_x_tensor_unit)
+pub ruleset unmarked = (HomologicalComplex.has_homology_opposite_op,
+    HomologicalComplex.has_homology_opposite_obj_symm_op_functor_op,
+    HomologicalComplex.quasi_iso_at_opposite_map_symm_op_functor_op,
+    HomologicalComplex.has_homology_unop, HomologicalComplex.has_homology_obj_unop_functor,
+    HomologicalComplex.quasi_iso_at_unop_functor,
+    HomologicalComplex.quasi_iso_map_opposite_symm_unop_functor_op,
+    HomologicalComplex.quasi_iso_opposite_map_symm_op_functor_op)
 
-pub ruleset simps = (HomologicalComplex.unit-tensor-d₁, HomologicalComplex.tensor_unit-d₂)
+pub ruleset simps = (HomologicalComplex.QuasiIsoAt-op_functor-map_iff,
+    HomologicalComplex.QuasiIsoAt-unop_functor-map_iff,
+    HomologicalComplex.cycles_op_nat_iso-hom-app, HomologicalComplex.QuasiIso-op_functor-map_iff,
+    Homotopy.op-hom, HomologicalComplex.Acyclic.op_iff, HomologicalComplex.ExactAt.op_iff,
+    HomologicalComplex.cycles_op_nat_iso-inv-app,
+    HomologicalComplex.opcycles_op_iso-hom-to_cycles-op,
+    HomologicalComplex.opcycles_op_iso-hom-to_cycles-op_assoc,
+    HomologicalComplex.QuasiIso-unop_functor-map_iff,
+    HomologicalComplex.from_opcycles-op-cycles_op_iso-inv, Homotopy.unop-hom,
+    HomologicalComplex.from_opcycles-op-cycles_op_iso-inv_assoc)

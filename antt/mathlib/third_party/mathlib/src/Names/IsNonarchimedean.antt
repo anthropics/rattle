@@ -1,18 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsNonarchimedean`.
+-- What the library has under `IsOfFinAddOrder`.
 
-pub from mathlib.Algebra.Order.Ring.Basic use IsNonarchimedean
-pub from mathlib.Algebra.Order.Ring.Basic.IsNonarchimedean use fold, «unfold»
-pub from mathlib.Algebra.Order.Ring.IsNonarchimedean.IsNonarchimedean use
-    Finset-image-add, Finset-image-add_of_Nonempty, Finset-powerset-image-add, Multiset-image-add,
-    Multiset-image-add_of_nonempty, Multiset-powerset-image-add, add-eq-max_of_ne,
-    add-eq_left_of_lt, add-eq_right_of_lt, add-le, add-pow-le, apply_int_cast-le-one,
-    apply_nat_cast-le-one, apply_sum-eq_of_lt, apply_sum-le-sup, nmul-le, nmul-le_of_pos, nsmul-le,
-    nsmul-le_of_pos
-pub from mathlib.Analysis.Normed.Unbundled.SmoothingSeminorm.IsNonarchimedean use smoothing_fun
-pub from mathlib.Analysis.Normed.Unbundled.SpectralNorm.IsNonarchimedean use
-    spectral_norm, spectral_norm_of_FiniteDimensional-Normal
-pub from mathlib.NumberTheory.Height.MvPolynomial.IsNonarchimedean use
-    apply_sum-le, apply_sum-univ-le, eval-MvPolynomial-le, i_sup-abv-LinearMap_apply_le
+pub from mathlib.Data.ZMod.QuotientGroup.IsOfFinAddOrder use Finite-zmultiples
+pub from mathlib.GroupTheory.OrderOfElement use IsOfFinAddOrder
+pub from mathlib.GroupTheory.OrderOfElement.IsOfFinAddOrder use
+    Finite-multiples, IsSelfNeg-iff, add, add_group_multiples, add_order_of-nsmul, add_order_of-pos,
+    apply, eq-zero', exists_nsmul-eq-zero, fold, fst, iff_eq-zero, iff_nsmul-eq-zero,
+    iff_zsmul-eq-zero, is_add_unit, mem-multiples_iff_mem-range-add_order_of,
+    mem-multiples_iff_mem-zmultiples, mem-zmultiples_iff_mem-range-add_order_of, mono,
+    multiples-eq-image-range-add_order_of, multiples-eq-zmultiples,
+    nat_card-multiples-le-add_order_of, neg, neg_iff, nsmul, nsmul-eq-nsmul_iff_ModEq,
+    nsmul_inj_mod, of_Finite, of_mem-zmultiples, of_mul_iff, of_neg, of_nsmul, pi, prod-mk,
+    prod_iff, snd, «unfold», val-add_unit, val-neg-add_unit, zero, zsmul
+unfoldable pub from mathlib.GroupTheory.OrderOfElement.IsOfFinAddOrder use add_unit
+
+-- ── rulesets
+pub ruleset simps = (mathlib.GroupTheory.OrderOfElement.IsOfFinAddOrder.neg_iff,
+    mathlib.GroupTheory.OrderOfElement.IsOfFinAddOrder.val-neg-add_unit,
+    mathlib.GroupTheory.OrderOfElement.IsOfFinAddOrder.zero)

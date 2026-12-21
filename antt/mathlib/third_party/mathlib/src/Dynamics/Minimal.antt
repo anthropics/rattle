@@ -1,332 +1,276 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2024 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Antoine Chambert-Loir, Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Minimal action of a group
+-- # Newton-Raphson method
 --
--- In this file we define an action of a monoid `M` on a topological space `α` to be *minimal* if
--- the `M`-orbit of every point `x : α` is dense. We also provide an additive version of this
--- definition and prove some basic facts about minimal actions.
+-- Given a single-variable polynomial `P` with derivative `P'`, Newton's method concerns iteration
+-- of the rational map: x ↦ x - P(x) / P'(x).
 --
--- ## Tags
+-- Over a field, it can serve as a root-finding algorithm. It is also useful in proving results such
+-- as Hensel's lemma and the Jordan-Chevalley decomposition.
 --
--- group action, minimal
+-- ## Main definitions / results:
+--
+-- * `Polynomial.newton_map`: the map x ↦ x - P(x) / P'(x), where `P'` is the derivative of the
+--   polynomial `P`.
+-- * `Polynomial.IsFixedPt-newton_map_of_IsUnit_iff`: `x` is a fixed point for Newton iteration iff
+--   it is a root of `P` (provided P'(x) is a unit).
+-- * `Polynomial.ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero`: if `x` is almost a root of `P` in
+--   the sense that P(x) is nilpotent (and P'(x) is a unit) then we may write `x` as a sum
+--   `x ≡ n + r` where `n` is nilpotent and `r` is a root of `P`. This can be used to prove the
+--   Jordan-Chevalley decomposition of linear endomorphisms.
 
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.Prelude.Algebra use
-    AddAction, AddAction-to_add_semigroup_action, AddGroup, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid, AddMonoid, AddMonoid-to_add_semigroup,
-    AddSemigroupAction-to_vadd, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
-    DivisionMonoid-to_div_inv_one_monoid, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
-    InvOneClass-to_inv, Monoid, Monoid-to_semigroup, MulAction, MulAction-to_semigroup_action,
-    NegZeroClass-to_neg, SemigroupAction-to_smul, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_sub_neg_zero_monoid, inv-smul-smul,
-    neg-vadd-vadd
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
+from mathlib.Algebra.Divisibility.Basic use
+    dvd-mul_of_dvd_right, dvd_refl, pow-dvd-pow_of_dvd, semigroup_dvd
+from mathlib.Algebra.Group.Basic use
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel, mul-pow, neg-sub, sub-eq-zero,
+    sub-eq_selfᵖ, sub-sub-sub_cancel_right, sub-zero, sub_right_comm
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid, add-neg_cancel,
+    sub-add_cancel, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid, sub-eq-add-neg
+from mathlib.Algebra.Group.Monoid use
+    AddMonoid-to_add_zero_class, CommMonoid-to_monoid, Monoid-to_npow, NPow-to_pow, one-mul,
+    pow-mul, pow-one, pow-two, zero-add
+from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul, mul_assoc
+from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-has_inv
+from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, IsNilpotentᵖ, pow-eq-zero_of_le
+from mathlib.Algebra.GroupWithZero.Defs use
+    MonoidWithZero-to_monoid, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    SemigroupWithZero-to_mul_zero_class, SemigroupWithZero-to_semigroup, mul-zero, zero-mul
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero, zero-dvd_iff
+use mathlib.Algebra.GroupWithZero.Units.Basic.Ring
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Polynomial.Basic use ◌[X]
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_semiring, Distrib-left_distrib_class,
+    Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, add-mul, distrib_of_semiring, mul-neg,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-mul, neg-mul-eq-neg-mul
+from mathlib.Algebra.Ring.Divisibility.Basic use dvd-add
+from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
+use mathlib.Algebra.Ring.Parity.Even
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Basic.ExistsUnique use ∃!
+use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Data.Int.Cast.Defs use
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Logic.Function.Iterate.Function
+use mathlib.Order.OmegaCompletePartialOrder.IsFixedPt
 from mathlib.Prelude.Base use
-    Coded, El-mere, Enc, Mere, by_prf, in_and, in_eq, in_ex, in_refl, obtain, sym, Ω, ∀ᵖ, ∃, ∃ᵖ, ∅,
-    ∥∥₁_map, ∥∥₁_mere, ≡_mere, -◌, ◌+ᵥ◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌,
-    ⟪◌⟫
+    Coded, El-encodes, ap, ap₂, fun_ext⁻, iff_by, in_and, in_eq, in_true, obtain, out_eq, out_false,
+    propext, refl, subst, suc, sym, zero, Π_encodes, ℕ, ℕ#, ∥∥₁_mere, ≡_encodes, 𝟘, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    Finset, Finset-set_like, Set, Set-coded, Set-has_empty_collection, Set-has_le,
-    Set-has_membership, SetLike-has_membership, ⋃∈, ⋃◌, ◌⁻¹'◌, ◌⊆◌
-from mathlib.Prelude.Topology use
-    Dense, DenseRange, DenseRangeᵖ, IsClosed, IsCompact, IsOpen, TopologicalSpace
-from mathlib.Topology.Algebra.ConstMulAction use
-    ContinuousConstSMul, ContinuousConstVAdd, smul-closure-orbit-subset, vadd-closure-orbit-subset
-use mathlib.Topology.Closure.IsClosed
-use mathlib.Topology.Continuous.Surjective
-use std.Logic.Or
-pub mod AddAction where
-  pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction use IsPretransitive, Surjective-vadd
-  pub from mathlib.GroupTheory.GroupAction.Defs.AddAction use Nonempty-orbit
-  unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.AddAction use orbit
-pub mod Dense where
-  pub from mathlib.Topology.Closure.Dense use closure-eq, iff_closure-eq, mono
-pub mod DenseRange where
-  pub from mathlib.Topology.Continuous.DenseRange use exists_mem-IsOpen
-pub mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use elim_finite_subcover
-pub mod IsOpen where
-  pub from mathlib.Topology.Algebra.ConstMulAction.IsOpen use smul, vadd
-pub mod MulAction where
-  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive, Surjective-smul
-  pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use Nonempty-orbit
-  unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use orbit
+    IsFixedPt, IsFixedPtᵖ, Nat-nat_pow, Nat-preorder, dite-eq_left_of_eq-true,
+    dite-eq_right_of_eq-false, has_pow_nat, le_of_lt
+mod Commute where
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all
+  pub from mathlib.RingTheory.Nilpotent.Basic.Commute use IsNilpotent-add, IsNilpotent-sub
+  pub from mathlib.RingTheory.Nilpotent.Defs.Commute use IsNilpotent-mul_left
+mod IsNilpotent where
+  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use «unfold», zero
+  pub from mathlib.RingTheory.Nilpotent.Basic.IsNilpotent use IsUnit-add_left_of_Commute, neg_iff
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use mul_right_eq-zero
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt-two-pow_self
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, eval-map-algebra_map
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative-map, derivative·
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, map
+  pub from mathlib.Algebra.Polynomial.Identities.Polynomial use binom_expansion
+  pub from mathlib.RingTheory.Polynomial.Nilpotent.Polynomial use
+      IsNilpotent-aeval-sub_of_IsNilpotent-sub, IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Image.Set use range-subset_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union-eq-univ_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
+pub mod Polynomial where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
+    -- Given a single-variable polynomial `P` with derivative `P'`, this is the map:
+    -- x ↦ x - P(x) / P'(x). When P'(x) is not a unit we use a junk-value pattern and send `λ x. x`.
+    unfoldable pub newton_map : (P : R [X]) (x : S) → S
+    newton_map P x = x - Ring.inverse (aeval· x (derivative· P)) * aeval· x P
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-    pub from mathlib.Topology.Closure.Set.Nonempty use closure
+    pub newton_map_apply : (P : R [X]) {x : S}
+        → newton_map P x ≡ x - Ring.inverse (aeval· x (derivative· P)) * aeval· x P
+    unfolding newton_map
+    newton_map_apply P = refl
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+    pub newton_map_apply_of_IsUnit : {P : R [X]} {x : S} (h : IsUnit (aeval· x (derivative· P)))
+        → newton_map P x ≡ x - ((IsUnit.unit h) ⁻¹).val * aeval· x P
+    unfolding newton_map Ring.inverse
+    newton_map_apply_of_IsUnit h =
+        rw (dite-eq_left_of_eq-true {α = S} (propext (λ _. in_true, λ _. h))) refl
 
-  pub mod Or where
-    pub from mathlib.Core.Prelude.Or use resolve_left
+    pub newton_map_apply_of_not-IsUnit :
+        {P : R [X]} {x : S} (h : ¬ IsUnit (aeval· x (derivative· P))) → newton_map P x ≡ x
+    unfolding newton_map Ring.inverse
+    newton_map_apply_of_not-IsUnit {P} {x} h =
+        ap (λ y. x - y * aeval· x P)
+          (dite-eq_right_of_eq-false {t = λ x'. (◌⁻¹ (IsUnit.unit x')).val} {e = λ x'. 𝟘}
+            (propext (λ e. absurd (h e), λ e. absurd (out_false e))))
+        ∙ ap (λ y. x - y) (zero-mul _)
+        ∙ sub-zero x
 
-pub mod AddAction where
-  -- An action of an additive monoid `M` on a topological space is called *minimal* if the `M`-orbit
-  -- of every point `x : α` is dense.
-  pub record IsMinimal {ℓ κ} (M : Type ℓ) (α : Type κ) ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃actMα : AddAction M α⦄ : Type κ where
-    pub dense_orbit' : (x : α) → Dense (orbit M x)
+  pub IsNilpotent-iterate-newton_map-sub_of_IsNilpotent {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} (h : IsNilpotent (aeval· x P)) (n : ℕ)
+      → IsNilpotent ((newton_map P ^⟨ n ⟩) x - x)
+  unfolding Nat.iterate
+  IsNilpotent-iterate-newton_map-sub_of_IsNilpotent {x} h zero =
+      subst IsNilpotent (sym (sub_self x)) IsNilpotent.zero
+  IsNilpotent-iterate-newton_map-sub_of_IsNilpotent {P} {x} h (suc n) =
+      let ih = IsNilpotent-iterate-newton_map-sub_of_IsNilpotent h n in
+      subst IsNilpotent
+        (sym (
+          ap (λ z. z - x)
+            (fun_ext⁻ (Function.iterate-succ' (newton_map P) n) x ∙ newton_map_apply P)
+          ∙ sub_right_comm _ _ _))
+        (Commute.IsNilpotent-sub (Commute.all _ _) ih (
+          Commute.IsNilpotent-mul_left (Commute.all _ _) (
+            subst IsNilpotent (sub-add_cancel _ _) (
+              Commute.IsNilpotent-add (Commute.all _ _)
+                (IsNilpotent-aeval-sub_of_IsNilpotent-sub P ih) h))))
 
-  abbrev pub IsMinimalᵖ {ℓ κ} :
-      (M : Type ℓ) (α : Type κ) ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄
-      → Ω
-  IsMinimalᵖ M α = ⟪ IsMinimal M α ⟫
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} where
+    pub IsFixedPt-newton_map_of_aeval-eq-zero : (h : aeval· x P ≡ 𝟘) → IsFixedPt (newton_map P) x
+    unfolding IsFixedPtᵖ
+    IsFixedPt-newton_map_of_aeval-eq-zero h =
+        in_eq (rw (newton_map_apply P, h, mul-zero {M₀ = S}, sub-zero {G = S}))
 
-  pub mod IsMinimal where
-    mod _ {ℓ κ} {M : Type ℓ} {α : Type κ} ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃actMα : AddAction M α⦄ where
-      instance abbrev pub encodes : Enc (IsMinimal M α)
-      encodes = by_prf λ x _ _. x
+    pub IsFixedPt-newton_map_of_IsUnit_iff :
+        (h : IsUnit (aeval· x (derivative· P))) → IsFixedPt (newton_map P) x ↔ aeval· x P ≡ 𝟘
+    IsFixedPt-newton_map_of_IsUnit_iff h =
+        rw (IsFixedPt.eq_1, newton_map_apply, sub-eq_selfᵖ {G = S} {a = _},
+            Ring.inverse-mul-eq_iff_eq-mulᵖ _ _ _ h, mul-zero {M₀ = S} _)
+          (iff_by refl)
 
-      instance pub mere : Mere (IsMinimal M α)
-      mere = Root.mere λ x _ _. x
+  -- This is really an auxiliary result, en route to
+  -- `Polynomial.ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero`.
+  pub aeval-pow-two-pow-dvd-aeval-iterate-newton_map {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} (h : IsNilpotent (aeval· x P))
+      (h' : IsUnit (aeval· x (derivative· P))) (n : ℕ)
+      → aeval· x P ^ ℕ# 2 ^ n ∣ aeval· ((newton_map P ^⟨ n ⟩) x) P
+  unfolding Nat.iterate Nat.pow
+  aeval-pow-two-pow-dvd-aeval-iterate-newton_map {P} {x} h h' zero =
+      subst (λ z. z ∣ aeval· x P) (sym (pow-one (aeval· x P))) (dvd_refl _)
+  aeval-pow-two-pow-dvd-aeval-iterate-newton_map {R} {S} {P} {x} h h' (suc n) =
+      let ih = aeval-pow-two-pow-dvd-aeval-iterate-newton_map h h' n in
+      let y = (newton_map P ^⟨ n ⟩) x in
+      let a0 = aeval· x P in
+      let A = aeval· y P in
+      let D = aeval· y (derivative· P) in
+      let I = Ring.inverse D in
+      let c = - I * A in
+      let b = binom_expansion (map (algebra_map R S) P) y c in
+      let hd : aeval· (y + c) P ≡ A + D * c + b.0 * c ^ₙ 2 =
+        sym (eval-map-algebra_map P (y + c))
+        ∙ out_eq b.1
+        ∙ ap₂ (λ u v. u + v * c + b.0 * c ^ₙ 2) (eval-map-algebra_map P y)
+            (ap (eval y) (derivative-map P (algebra_map R S))
+              ∙ eval-map-algebra_map (derivative· P) y) in
+      let hu : IsUnit D =
+        IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub h'
+          (IsNilpotent-iterate-newton_map-sub_of_IsNilpotent h n) in
+      let h0 : A + D * c ≡ 𝟘 =
+        ap (A +◌) (
+          sym (mul_assoc D (- I) A)
+          ∙ ap (◌* A) (mul-neg D I ∙ ap -◌ (Ring.mul-inverse_cancel D hu))
+          ∙ neg-mul _ A
+          ∙ ap -◌ (one-mul A))
+        ∙ add-neg_cancel A in
+      let e1 : (newton_map P ^⟨ suc n ⟩) x ≡ y + c =
+        fun_ext⁻ (Function.iterate-succ' (newton_map P) n) x
+        ∙ newton_map_apply P
+        ∙ sub-eq-add-neg y (I * A)
+        ∙ ap (y +◌) (neg-mul-eq-neg-mul I A) in
+      let E : aeval· ((newton_map P ^⟨ suc n ⟩) x) P ≡ A + D * c + b.0 * c ^ₙ 2 =
+        ap (λ z. aeval· z P) e1 ∙ hd in
+      let X : a0 ^ₙ (2 ^ₙ n * 2) ∣ c ^ₙ 2 =
+        let X0 : (a0 ^ₙ (2 ^ₙ n)) ^ₙ 2 ∣ I ^ₙ 2 * A ^ₙ 2 =
+          dvd-mul_of_dvd_right (pow-dvd-pow_of_dvd ih 2) _ in
+        let eq1 : c ^ₙ 2 ≡ I ^ₙ 2 * A ^ₙ 2 =
+          ap (◌^ₙ 2) (neg-mul I A) ∙ Even.neg-pow Even.two (I * A) ∙ mul-pow I A 2 in
+        subst (λ z. z ∣ c ^ₙ 2) (sym (pow-mul a0 (2 ^ₙ n) 2))
+          (subst (λ z. (a0 ^ₙ (2 ^ₙ n)) ^ₙ 2 ∣ z) (sym eq1) X0) in
+      let u' : a0 ^ₙ (2 ^ₙ n * 2) ∣ A + D * c + b.0 * c ^ₙ 2 =
+        dvd-add (subst (λ z. a0 ^ₙ (2 ^ₙ n * 2) ∣ z) (sym h0) (dvd-zero _))
+          (dvd-mul_of_dvd_right X b.0) in
+      subst (λ z. a0 ^ₙ (2 ^ₙ n * 2) ∣ z) (sym E) u'
 
-      pub mk : (dense_orbit : (x : α) → Dense (orbit M x)) → IsMinimal M α
-      mk dense_orbit = record { dense_orbit' = dense_orbit }
-
-    pub Dense-orbit {ℓ κ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : AddMonoid M⦄
-        ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄ ⦃i : IsMinimal M α⦄ (x : α)
-        → Dense (orbit M x)
-    Dense-orbit ⦃i⦄ x = i.dense_orbit' x
-
-  from IsMinimal use encodes as IsMinimal-encodes, mere as IsMinimal-mere
-
-pub from AddAction.IsMinimal use
-    encodes as AddAction-IsMinimal-encodes, mere as AddAction-IsMinimal-mere
-
-pub mod MulAction where
-  -- An action of a monoid `M` on a topological space is called *minimal* if the `M`-orbit of every
-  -- point `x : α` is dense.
-  pub record IsMinimal {ℓ κ} (M : Type ℓ) (α : Type κ) ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃actMα : MulAction M α⦄ : Type κ where
-    pub dense_orbit' : (x : α) → Dense (orbit M x)
-
-  abbrev pub IsMinimalᵖ {ℓ κ} :
-      (M : Type ℓ) (α : Type κ) ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄
-      → Ω
-  IsMinimalᵖ M α = ⟪ IsMinimal M α ⟫
-
-  pub mod IsMinimal where
-    mod _ {ℓ κ} {M : Type ℓ} {α : Type κ} ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃actMα : MulAction M α⦄ where
-      instance abbrev pub encodes : Enc (IsMinimal M α)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsMinimal M α)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (dense_orbit : (x : α) → Dense (orbit M x)) → IsMinimal M α
-      mk dense_orbit = record { dense_orbit' = dense_orbit }
-
-    pub Dense-orbit {ℓ κ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : Monoid M⦄
-        ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄ ⦃i : IsMinimal M α⦄ (x : α)
-        → Dense (orbit M x)
-    Dense-orbit ⦃i⦄ = i.dense_orbit'
-
-  from IsMinimal use encodes as IsMinimal-encodes, mere as IsMinimal-mere
-
-pub from MulAction.IsMinimal use
-    encodes as MulAction-IsMinimal-encodes, mere as MulAction-IsMinimal-mere
-
-pub mod AddAction where
-  pub Dense-orbit {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : AddMonoid M⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄ ⦃minMα : IsMinimal M α⦄ (x : α)
-      → Dense (orbit M x)
-  Dense-orbit M x = IsMinimal.Dense-orbit _
-
-pub mod MulAction where
-  pub Dense-orbit {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : Monoid M⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄ ⦃minMα : IsMinimal M α⦄ (x : α)
-      → Dense (orbit M x)
-  Dense-orbit M x = IsMinimal.Dense-orbit _
-
-pub mod DenseRange where
-  mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub vadd :
-        ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄
-        ⦃minMα : AddAction.IsMinimal M α⦄ (x : α)
-        → DenseRange λ (c : M). c +ᵥ x
-    unfolding AddAction.orbit DenseRangeᵖ
-    vadd x = AddAction.Dense-orbit M x
-
-    pub smul :
-        ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄
-        ⦃minMα : MulAction.IsMinimal M α⦄ (x : α)
-        → DenseRange λ (c : M). c • x
-    unfolding DenseRangeᵖ MulAction.orbit
-    smul x = MulAction.Dense-orbit M x
-
-pub mod MulAction where
-  instance pub is_minimal_of_pretransitive {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : Monoid M⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄ ⦃preMα : IsPretransitive M α⦄
-      → IsMinimal M α
-  unfolding DenseRangeᵖ orbit
-  is_minimal_of_pretransitive M = IsMinimal.mk λ x. Surjective.dense_range (Surjective-smul M x)
-
-pub from MulAction use is_minimal_of_pretransitive as MulAction-is_minimal_of_pretransitive
-
-pub mod AddAction where
-  instance pub is_minimal_of_pretransitive {ℓ κ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : AddMonoid M⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄ ⦃preMα : IsPretransitive M α⦄
-      → IsMinimal M α
-  unfolding orbit DenseRangeᵖ
-  is_minimal_of_pretransitive M = IsMinimal.mk λ x. Surjective.dense_range (Surjective-vadd M x)
-
-pub from AddAction use is_minimal_of_pretransitive as AddAction-is_minimal_of_pretransitive
-
-pub mod IsOpen where
-  mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub exists_vadd-mem :
-        ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄
-        ⦃minMα : AddAction.IsMinimal M α⦄ (x : α) {U : Set α} (hUo : IsOpen U)
-        (hne : Set.Nonempty U)
-        → ∃ λ (c : M). c +ᵥ x ∈ U
-    exists_vadd-mem x hUo hne = DenseRange.exists_mem-IsOpen (DenseRange.vadd M x) hUo hne
-
-    pub exists_smul-mem :
-        ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄
-        ⦃minMα : MulAction.IsMinimal M α⦄ (x : α) {U : Set α} (hUo : IsOpen U)
-        (hne : Set.Nonempty U)
-        → ∃ λ (c : M). c • x ∈ U
-    exists_smul-mem x hUo hne = DenseRange.exists_mem-IsOpen (DenseRange.smul M x) hUo hne
-
-    pub i_union-preimage-vadd :
-        ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄
-        ⦃minMα : AddAction.IsMinimal M α⦄ {U : Set α} (hUo : IsOpen U) (hne : Set.Nonempty U)
-        → (⋃ λ (c : M). (c +ᵥ◌) ⁻¹' U) ≡ Set.univ
-    unfolding Set ◌∈ᵖ◌
-    i_union-preimage-vadd hUo hne =
-        Set.i_union-eq-univ_iff.1 λ x. ∥∥₁_map (exists_vadd-mem x hUo hne) λ (c, hc). (c, hc)
-
-    pub i_union-preimage-smul :
-        ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄
-        ⦃minMα : MulAction.IsMinimal M α⦄ {U : Set α} (hUo : IsOpen U) (hne : Set.Nonempty U)
-        → (⋃ λ (c : M). (c •◌) ⁻¹' U) ≡ Set.univ
-    unfolding Set ◌∈ᵖ◌
-    i_union-preimage-smul hUo hne =
-        Set.i_union-eq-univ_iff.1 λ x. ∥∥₁_map (exists_smul-mem x hUo hne) λ (c, hc). (c, hc)
-
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub i_union-smul :
-        ⦃gG : Group G⦄ ⦃tα : TopologicalSpace α⦄ ⦃actGα : MulAction G α⦄
-        ⦃minGα : MulAction.IsMinimal G α⦄ {U : Set α} (hUo : IsOpen U) (hne : Set.Nonempty U)
-        → ⋃ (λ (g : G). g • U) ≡ Set.univ
-    unfolding Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌
-    i_union-smul hUo hne = Set.i_union-eq-univ_iff.1 λ x.
-        obtain (exists_smul-mem G x hUo hne)
-          λ g hg. ∣ (g ⁻¹, in_ex (g • x) (in_and hg (in_eq (inv-smul-smul g x)))) ∣₁
-
-    pub i_union-vadd :
-        ⦃gG : AddGroup G⦄ ⦃tα : TopologicalSpace α⦄ ⦃actGα : AddAction G α⦄
-        ⦃minGα : AddAction.IsMinimal G α⦄ {U : Set α} (hUo : IsOpen U) (hne : Set.Nonempty U)
-        → ⋃ (λ (g : G). g +ᵥ U) ≡ Set.univ
-    unfolding Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌
-    i_union-vadd hUo hne = Set.i_union-eq-univ_iff.1 λ x.
-        obtain (exists_vadd-mem G x hUo hne)
-          λ g hg. ∣ (- g, in_ex (g +ᵥ x) (in_and hg (in_eq (neg-vadd-vadd g x)))) ∣₁
-
-pub mod IsCompact where
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub exists_finite_cover_vadd :
-        ⦃gG : AddGroup G⦄ ⦃tα : TopologicalSpace α⦄ ⦃actGα : AddAction G α⦄
-        ⦃minGα : AddAction.IsMinimal G α⦄ ⦃ccvaGα : ContinuousConstVAdd G α⦄ {K U : Set α}
-        (hK : IsCompact K) (hUo : IsOpen U) (hne : Set.Nonempty U)
-        → ∃ λ (I : Finset G). K ⊆ ⋃∈ I λ (g : G). g +ᵥ U
-    exists_finite_cover_vadd {K} {U} hK hUo hne =
-        elim_finite_subcover hK (λ g. g +ᵥ U) (IsOpen.vadd hUo)
-          (rw (IsOpen.i_union-vadd G hUo hne) (Set.subset-univ K))
-
-    pub exists_finite_cover_smul :
-        ⦃gG : Group G⦄ ⦃tα : TopologicalSpace α⦄ ⦃actGα : MulAction G α⦄
-        ⦃minGα : MulAction.IsMinimal G α⦄ ⦃ccsmGα : ContinuousConstSMul G α⦄ {K U : Set α}
-        (hK : IsCompact K) (hUo : IsOpen U) (hne : Set.Nonempty U)
-        → ∃ λ (I : Finset G). K ⊆ ⋃∈ I λ (g : G). g • U
-    exists_finite_cover_smul {K} {U} hK hUo hne =
-        elim_finite_subcover hK (λ g. g • U) (IsOpen.smul hUo)
-          (rw (IsOpen.i_union-smul G hUo hne) (Set.subset-univ K))
-
-pub mod Dense where
-  mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub of_Nonempty-vadd_invariant :
-        ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄
-        ⦃minMα : AddAction.IsMinimal M α⦄ {s : Set α} (hne : Set.Nonempty s)
-        (hvadd : (c : M) → c +ᵥ s ⊆ s)
-        → Dense s
-    unfolding AddAction.orbit Set.Subsetᵖ Set.Unwrapᵖ Set.image ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    of_Nonempty-vadd_invariant hne hvadd = obtain (Set.Nonempty.unfold hne) λ x hx.
-        mono (Set.range-subset_iff.1 λ c. hvadd c ⬝ (c +ᵥ x) ⬝ in_ex x (in_and hx in_refl))
-          (AddAction.Dense-orbit M x)
-
-    pub of_Nonempty-smul_invariant :
-        ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄
-        ⦃minMα : MulAction.IsMinimal M α⦄ {s : Set α} (hne : Set.Nonempty s)
-        (hsmul : (c : M) → c • s ⊆ s)
-        → Dense s
-    unfolding MulAction.orbit Set.Subsetᵖ Set.Unwrapᵖ Set.image ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    of_Nonempty-smul_invariant hne hsmul = obtain (Set.Nonempty.unfold hne) λ x hx.
-        mono (Set.range-subset_iff.1 λ c. hsmul c ⬝ (c • x) ⬝ in_ex x (in_and hx in_refl))
-          (MulAction.Dense-orbit M x)
-
-mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-  pub eq-empty-or-univ_of_vadd_invariant-IsClosed :
-      ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄
-      ⦃minMα : AddAction.IsMinimal M α⦄ {s : Set α} (hs : IsClosed s) (hvadd : (c : M) → c +ᵥ s ⊆ s)
-      → s ≡ ∅ ∨₁ s ≡ Set.univ
-  eq-empty-or-univ_of_vadd_invariant-IsClosed {s} hs hvadd =
-      Or.imp (λ h. h)
-        (λ hne.
-          sym (IsClosed.closure-eq hs)
-          ∙ Dense.closure-eq (Dense.of_Nonempty-vadd_invariant M hne hvadd))
-        (Set.eq-empty-or-Nonempty s)
-
-  pub eq-empty-or-univ_of_smul_invariant-IsClosed :
-      ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄
-      ⦃minMα : MulAction.IsMinimal M α⦄ {s : Set α} (hs : IsClosed s) (hsmul : (c : M) → c • s ⊆ s)
-      → s ≡ ∅ ∨₁ s ≡ Set.univ
-  eq-empty-or-univ_of_smul_invariant-IsClosed {s} hs hsmul =
-      Or.imp (λ h. h)
-        (λ hne.
-          sym (IsClosed.closure-eq hs)
-          ∙ Dense.closure-eq (Dense.of_Nonempty-smul_invariant M hne hsmul))
-        (Set.eq-empty-or-Nonempty s)
-
-  pub IsMinimal-iff_IsClosed-vadd_invariant :
-      ⦃mM : AddMonoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : AddAction M α⦄
-      ⦃ccvaMα : ContinuousConstVAdd M α⦄
-      → AddAction.IsMinimal M α
-        ↔ ((s : Set α) → IsClosed s → ((c : M) → c +ᵥ s ⊆ s) → s ≡ ∅ ∨₁ s ≡ Set.univ)
-  IsMinimal-iff_IsClosed-vadd_invariant =
-      (λ i s. eq-empty-or-univ_of_vadd_invariant-IsClosed ⦃minMα = i⦄,
-        λ H. AddAction.IsMinimal.mk λ x. Dense.iff_closure-eq.1 (
-          Root.Or.resolve_left (H _ IsClosed.closure λ c. vadd-closure-orbit-subset c x)
-            (Set.Nonempty.ne-empty (Set.Nonempty.closure (AddAction.Nonempty-orbit x)))))
-
-  pub IsMinimal-iff_IsClosed-smul_invariant :
-      ⦃mM : Monoid M⦄ ⦃tα : TopologicalSpace α⦄ ⦃actMα : MulAction M α⦄
-      ⦃ccsmMα : ContinuousConstSMul M α⦄
-      → MulAction.IsMinimal M α
-        ↔ ((s : Set α) → IsClosed s → ((c : M) → c • s ⊆ s) → s ≡ ∅ ∨₁ s ≡ Set.univ)
-  IsMinimal-iff_IsClosed-smul_invariant =
-      (λ i s. eq-empty-or-univ_of_smul_invariant-IsClosed ⦃minMα = i⦄,
-        λ H. MulAction.IsMinimal.mk λ x. Dense.iff_closure-eq.1 (
-          Root.Or.resolve_left (H _ IsClosed.closure λ c. smul-closure-orbit-subset c x)
-            (Set.Nonempty.ne-empty (Set.Nonempty.closure (MulAction.Nonempty-orbit x)))))
+  -- If `x` is almost a root of `P` in the sense that P(x) is nilpotent (and P'(x) is a
+  -- unit) then we may write `x` as a sum `x ≡ n + r` where `n` is nilpotent and `r` is a root of
+  -- `P`. Moreover, `n` and `r` are unique.
+  --
+  -- This can be used to prove the Jordan-Chevalley decomposition of linear endomorphisms.
+  pub ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ {P : R [X]} {x : S} (h : IsNilpotent (aeval· x P))
+      (h' : IsUnit (aeval· x (derivative· P)))
+      → ∃! λ (r : S). IsNilpotentᵖ (x - r) ∧ᵖ aeval· r P ≡ᵖ 𝟘
+  ExistsUnique-IsNilpotent-sub-and-aeval-eq-zero {R} {S} {P} {x} h h' =
+      ExistsUnique.of_exists_of_unique
+        (obtain (IsNilpotent.unfold h) λ n hn.
+          let r = (newton_map P ^⟨ n ⟩) x in
+          ∣ (r,
+            in_and
+              (subst IsNilpotent (neg-sub r x)
+                (IsNilpotent.neg_iff.1 (IsNilpotent-iterate-newton_map-sub_of_IsNilpotent h n)))
+              (in_eq (zero-dvd_iff.0 (
+                  subst (λ y. y ∣ aeval· r P) (pow-eq-zero_of_le (le_of_lt Nat.lt-two-pow_self) hn)
+                    (aeval-pow-two-pow-dvd-aeval-iterate-newton_map h h' n))))) ∣₁)
+        λ r₁ r₂ p₁ p₂.
+          let n₁ : IsNilpotent (r₁ - x) =
+            subst IsNilpotent (neg-sub x r₁) (IsNilpotent.neg_iff.1 (p₁ ⬝₀)) in
+          let n₂ : IsNilpotent (r₂ - x) =
+            subst IsNilpotent (neg-sub x r₂) (IsNilpotent.neg_iff.1 (p₂ ⬝₀)) in
+          let D = aeval· r₁ (derivative· P) in
+          let d = r₂ - r₁ in
+          let mP = map (algebra_map R S) P in
+          let b = binom_expansion mP r₁ d in
+          let k = b.0 in
+          let hU : IsUnit (D + k * d) =
+            IsNilpotent.IsUnit-add_left_of_Commute
+              (Commute.IsNilpotent-mul_left (Commute.all _ _) (
+                subst IsNilpotent (sub-sub-sub_cancel_right r₂ r₁ x)
+                  (Commute.IsNilpotent-sub (Commute.all _ _) n₂ n₁)))
+              (IsUnit-aeval_of_IsUnit-aeval_of_IsNilpotent-sub h' n₁) (Commute.all _ _) in
+          let e1 : eval (r₁ + d) mP ≡ 𝟘 =
+            ap (λ z. eval z mP) (add-sub_cancel r₁ r₂)
+            ∙ eval-map-algebra_map P r₂
+            ∙ out_eq (p₂ ⬝₁) in
+          let e2 : eval r₁ mP ≡ 𝟘 = eval-map-algebra_map P r₁ ∙ out_eq (p₁ ⬝₁) in
+          let e3 : eval r₁ (derivative· mP) ≡ D =
+            ap (eval r₁) (derivative-map P (algebra_map R S))
+            ∙ eval-map-algebra_map (derivative· P) r₁ in
+          let c : 𝟘 ≡ (D + k * d) * d =
+            sym e1
+            ∙ out_eq b.1
+            ∙ ap₂ (λ u v. u + v * d + k * d ^ₙ 2) e2 e3
+            ∙ ap (λ w. w + k * d ^ₙ 2) (zero-add (D * d))
+            ∙ ap (λ w. D * d + k * w) (pow-two d)
+            ∙ ap (λ w. D * d + w) (sym (mul_assoc k d d))
+            ∙ sym (add-mul D (k * d) d) in
+          sym (sub-eq-zero.0 ((IsUnit.mul_right_eq-zero hU).0 (sym c)))

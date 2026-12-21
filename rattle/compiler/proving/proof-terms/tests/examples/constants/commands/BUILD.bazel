@@ -1,6 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! A constant that points to an unconfined function is unconfined, and so is one that uses it.
 
-rattle_library(name = "commands")
+#![dialect(Rust)]
+
+fn save() {}
+
+const SAVE: (&str, Option<fn()>) = ("save", Some(save));
+
+pub const NAME: &str = SAVE.0;

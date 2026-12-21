@@ -1,28 +1,7 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "refused",
- "derivation": "n is bound at both argument positions.",
- "term_by": "none",
- "refusal": {
-  "variant": "NonLinear",
-  "rule": "4.1",
-  "premise": "a variable occurs once",
-  "fields": {
-   "variable": "n",
-   "clause": 1,
-   "positions": [
-    1,
-    2
-   ]
-  },
-  "kind": "Scope",
-  "code": "bound-twice",
-  "told_by": "the elaborator, before the compiler of matches is asked"
- },
- "remedy": {
-  "what": "a forced position is a fresh variable or _",
-  "argument_to_move": null
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero
+
+abbrev pub f : ℕ → ℕ → ℕ
+f n n = zero

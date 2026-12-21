@@ -1,19 +1,34 @@
-error: an inherent or negative impl can't have a name
- --> headers.rt:8:15
-  |
-8 | impl Plain as Inherent {}
-  |               ^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a type has only one impl of this trait, so it can't have a name
-  --> headers.rt:10:24
-   |
-10 | impl Drop for Plain as Quietly {
-   |                        ^^^^^^^
+//! Each of these would hide a name from the check for mixed impls.
 
-error: impls that share a name need the same parameters, type and visibility
-  --> headers.rt:18:14
-   |
-18 | impl Key for u8 as Shared {
-   |              ^^
+pub trait Count {}
 
-found 3 errors
+pub impl Count for u8 as Two {}
+
+impl<T: Count> Count for Option<T> {}
+
+mod imported {
+    use super::{Count, Two};
+
+    pub trait Recount: Count {}
+
+    impl Recount for Option<u8> {}
+
+    pub trait Source {
+        type Made: Count;
+    }
+
+    pub impl Source for bool as OfTwo {
+        type Made = u8;
+    }
+
+    pub trait Family {
+        type Member<T>: Count;
+    }
+
+    impl Family for bool {
+        type Member<T> = u8;
+    }
+}

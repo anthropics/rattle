@@ -1,8 +1,8 @@
--- expect: reject [RewriteIntoPretype] pre
+-- expect: reject [RewriteNoOccurrence] none
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `simp` rewrites by coercions, whose lines are of Kan types (docs/elaborator/s4 §4.13): the type of `h` is a function
--- from cofibrations, a pretype.
+-- `simp L t` none of whose equations has an instance in the goal is refused (docs/elaborator/s4 §4.13): the goal
+-- `f k ≡ f k` holds no `n + zero`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -30,5 +30,5 @@ abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
 +-suc zero k = refl
 +-suc (suc n) k = ap suc (+-suc n k)
 
-abbrev pre : (P : ℕ → Type 0) (k : ℕ) (h : (φ : 𝔽) → P (k + zero)) → (φ : 𝔽) → P k
-pre P k h = simp +-zero at h
+abbrev none : (f : ℕ → ℕ) (k : ℕ) → f k ≡ f k
+none f k = simp +-zero refl

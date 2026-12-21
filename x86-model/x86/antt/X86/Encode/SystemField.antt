@@ -1,50 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Writers that only a few x87 and system instructions use.
+-- An executable version of the rules for reads that pass a page walk.
+use X86.Base.Address.{PAddr, pageBytes}
 use X86.Base.Bits
-use X86.Base.Bits.{Bits}
-use X86.Base.Size.{Size16Up, Size32Up}
-use X86.Config.Feature
-use X86.Decode.Line.When.{has, not64, only64}
-use X86.Encode.Field.{impossible, inReg, inRm, needing, opSize}
-use X86.Encode.Operands.{Operands, blank}
-use X86.Encode.Operands.Need.{holds}
-use X86.Encode.Operands.RegField.{plain}
-use X86.Init.{[], some, true, ◌∷◌}
-use X86.State.X87.{StackPos}
-use X86.Syntax.Operand.{ControlReg}
-use X86.Syntax.Operand.ControlReg.{cr0, cr2, cr3, cr4, cr8}
-use X86.Syntax.X87Instr.{X87Layout}
-
-unfoldable pub stackPos : (i : StackPos) → Operands
-stackPos i = inRm (plain (Bits.toNat i.depth))
-
-unfoldable pub x87Opcode : (bits : Bits 11) → Operands
-x87Opcode bits = record blank { recorded = some bits }
-
-unfoldable pub x87Layout : X87Layout → Operands
-x87Layout X87Layout.b16 = opSize Size16Up.b16
-x87Layout X87Layout.b32 = opSize Size16Up.b32
-
-unfoldable pub controlReg : ControlReg → Operands
-controlReg cr0 = inReg (plain 0)
-controlReg cr2 = inReg (plain 2)
-controlReg cr3 = inReg (plain 3)
-controlReg cr4 = inReg (plain 4)
-controlReg cr8 = inReg (plain 8)
-
--- CR8, with LOCK in place of REX.R.
-unfoldable pub lockedControlReg : ControlReg → Operands
-lockedControlReg cr8 = record (controlReg cr0) {
-  lock = true;
-  needs = [ holds (has Feature.altMovCr8) ];
+use X86.Base.Bits.{Bits, Byte}
+use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
+use X86.Config.Config.{CpuModel}
+use X86.Config.Profile.{Profile}
+use X86.Exec.GuestPaging.{
+  GuestDirtyOracle, GuestDirtyOracle-isNested, GuestFillOracle, GuestTlb-fill, GuestTlb-setDirty,
 }
-lockedControlReg _ = impossible
+use X86.Exec.Paging.{FillOracle, Tlb-fill, guardThen}
+use X86.Init.{Bool, List, Nat, Option, addNat, false, modNat, !◌, ◌%◌, ◌&&◌, ◌+◌}
+use X86.Machine.Memory.{MemEvent}
+use X86.Machine.Mmu
+use X86.Machine.Mmu.{Mmu}
+use X86.Machine.PageEntry
+use X86.Machine.PageEntry.{PageEntry, PageLevel-entryBytes}
+use X86.Machine.ReadAhead
+use X86.Machine.ReadAhead.{Bytes-from, Bytes-read, Mmu-sources, ReadAhead}
+use X86.Machine.Tlb
+use X86.State.Paging.{Paging}
+use X86.State.Translation.{Access, Lookup}
+use X86.Std.List
+use X86.Std.Option.{pure, ◌>>=◌}
 
-unfoldable pub debugReg : (n : Bits 3) → Operands
-debugReg n = inReg (plain (Bits.toNat n))
+pub data ReadAheadOracle : Type 0 where
+  watch : (entry : Nat) (e : PageEntry) → ReadAheadOracle
+  fill : (e : PageEntry) (a : FillOracle) → ReadAheadOracle
+  guestFill : (e : PageEntry) (a : GuestFillOracle) → ReadAheadOracle
+  dirty : (e : PageEntry) (a : GuestDirtyOracle) → ReadAheadOracle
+  read : (target : Nat) (la : Bits 64) (values : List Byte) (missed : Nat) (code : Bool)
+      → ReadAheadOracle
 
-unfoldable pub modeSize : Size32Up → Operands
-modeSize Size32Up.b32 = needing (holds not64)
-modeSize Size32Up.b64 = needing (holds only64)
+module _ (p : Profile) (cpu : CpuModel) (isRam : PAddr → Bool) (r : Paging) (waiting : Bits 64)
+    (acc : Access) (m : Mmu) (old : Option ReadAhead) where
+  unfoldable pub ReadAhead-step : ReadAheadOracle → Option (MemEvent × Mmu × ReadAhead)
+  ReadAhead-step (watch k e) = do
+    x ← List.get? (Mmu.entries cpu r m waiting acc) k
+    pure (Tlb.read false (List.range' x.0 (PageLevel-entryBytes x.1)) e, m,
+        ReadAhead.see x.0 (PageEntry.trim e x.1) old)
+  ReadAhead-step (fill e a) = do
+    x ← old
+    y ← Tlb-fill p cpu r m.tlb e a
+    guardThen (! r.inGuest) (y.0, record m { tlb = y.1 }, ReadAhead.note x y.0)
+  ReadAhead-step (guestFill e a) = do
+    x ← old
+    y ← GuestTlb-fill p cpu r m.guestTlb e a
+    guardThen r.inGuest (y.0, record m { guestTlb = y.1 }, ReadAhead.note x y.0)
+  ReadAhead-step (dirty e a) = do
+    x ← old
+    y ← GuestTlb-setDirty p cpu r m.guestTlb e (Lookup.linear waiting acc) a
+    guardThen (r.inGuest && GuestDirtyOracle-isNested a)
+        (y.0, record m { guestTlb = y.1 }, ReadAhead.note x y.0)
+  ReadAhead-step (read k la values missed code) = do
+    x ← old
+    a ← List.get? (Mmu-sources m isRam r la) k
+    let inPage =
+        ! List.isEmpty values && Bits.toNat la % pageBytes + List.length values ≤ᵇ pageBytes
+    guardThen inPage (Bytes-read (Bytes-from a.1 values) code, m,
+        ReadAhead.push x
+          (record {
+            walks = a.0;
+            la = la;
+            user = false;
+            claimed = false;
+            code = code;
+            bytes = Bytes-from a.1 values;
+          })
+          missed)

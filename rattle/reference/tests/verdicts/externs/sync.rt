@@ -1,8 +1,10 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: a bound doesn't hold
+//= invalid: a thread local uses itself
 
-fn sync<T: Sync>(_it: &T) {}
+#[uses(B)]
+struct A;
 
-fn token(it: &declared::Token) { sync(it) }
+#[uses(A)]
+struct B;

@@ -1,279 +1,220 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Slots that hold runs of values, or a whole list but for one hole.
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Traits.Cmp use IsAtMost, Ordering
-from Rattle.core.specs.Lemmas.Unsafe.Elements use
-    at_bound, at_set_other, at_set_same, drop_at, has_some, same_or_not
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Unsafe.Slot use AreFull, IsFull, contents, filled
-from Rattle.core.specs.Sequences.Sorting use IsFilled, IsGreaterChild
-from native.List use drop, drop_of_length-le, get_elem?, length, length-map, lengths, set, take
+-- Places side by side: splitting and joining them, and their bytes.
+mod Memory {𝓁} where
+pub mod Addresses
+pub mod Moving
+pub mod Rooms
+pub mod SlotLayout
+pub mod Slots
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Unsafe.Memory use
+    IsAddressable, align_of, element, rooms_at, size_of, values_at
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleLanguage.Target use address_space
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Meaning {𝓁} use defining, mean, place
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of
+from RattleOwnership.Place {𝓁} use raw_bytes, room
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use HasLayout, IsPlace, type_size
+from RattleSep.Places.Laws {𝓁} use no_raw_bytes, raw_join, raw_room, raw_split, room_raw
+from RattleSep.Places.Runs {𝓁} use offset_twice
+from RattleSep.Places.Typing use regular_for
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, assoc, assoc', drop_emp, first, forget, itself, mono, ◌⨾◌
+from RattleTriples.Locations use offset_by
+from RattleTypes.Name {𝓁} use same_concrete
+from RattleTypes.Rules.Ownership {𝓁} use place_subtype
+from RattleTypes.Slice.Elements {𝓁} use places_join, places_split
+from native.List use length
+from native.Nat use add-mod, zero-mod
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌≢◌
-from std.Option use Option, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  pub set_same : (list : List A) (i : ℕ) {x : A} → HasAt list i x → set list i x ≡ list
-  set_same [] _ _ = refl
-  set_same (_ ∷ _) zero found = grind only found
-  set_same (y ∷ rest) (suc i) found = ap (λ it. y ∷ it) (set_same rest i found)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  abbrev pub rooms : Name → Pointer → (count : ℕ) → Assertion
+  rooms T p count = mean (rooms_at T p count)
 
-  set_twice : (list : List A) (i : ℕ) (x y : A) → set (set list i x) i y ≡ set list i y
-  set_twice [] _ _ _ = refl
-  set_twice (_ ∷ _) zero _ _ = refl
-  set_twice (z ∷ rest) (suc i) x y = ap (λ it. z ∷ it) (set_twice rest i x y)
+  abbrev pub values : Name → Pointer → List Model → Assertion
+  values T p models = mean (values_at T p models)
 
-  sets_commute :
-      (list : List A) (i j : ℕ) (x y : A) → i ≢ j → set (set list i x) j y ≡ set (set list j y) i x
-  sets_commute [] _ _ _ _ _ = refl
-  sets_commute (_ ∷ _) zero zero _ _ other = absurd (other refl)
-  sets_commute (_ ∷ _) zero (suc _) _ _ _ = refl
-  sets_commute (_ ∷ _) (suc _) zero _ _ _ = refl
-  sets_commute (z ∷ rest) (suc i) (suc j) x y other =
-      ap (λ it. z ∷ it) (sets_commute rest i j x y λ e. other (omega only e))
+  -- ---- Addresses
 
-mod _ {A : Type 0} where
-  -- ---- Full slots
+  pub element_zero : (T : Name) (p : Pointer) → p ≡ element T p 0
+  element_zero T p =
+      let e : p.address ≡ p.address + 0 * size_of T = omega in
+      λ i. record { address = e i; provenance = p.provenance }
 
-  pub contents_filled : (list : List A) → contents (filled list) ≡ list
-  contents_filled [] = refl
-  contents_filled (x ∷ rest) = ap (λ it. x ∷ it) (contents_filled rest)
+  pub element_next : (T : Name) (p : Pointer) (index : ℕ)
+      → element T (offset_by p (size_of T)) index ≡ element T p (suc index)
+  element_next T p index =
+      let e : size_of T + index * size_of T ≡ suc index * size_of T = grind in
+      offset_twice p _ _ ∙ ap (offset_by p) e
 
-  pub filled_set :
-      (list : List A) (i : ℕ) (x : A) → set (filled list) i (some x) ≡ filled (set list i x)
-  filled_set [] _ _ = refl
-  filled_set (_ ∷ _) zero _ = refl
-  filled_set (y ∷ rest) (suc i) x = ap (λ it. some y ∷ it) (filled_set rest i x)
+  -- ---- Splitting and joining
 
-  pub filled_at : (list : List A) (i : ℕ) {slot : Option A}
-      → HasAt (filled list) i slot
-      → (x : A) × (slot ≡ some x) × HasAt list i x
-  filled_at [] _ found = absurd (grind only found)
-  filled_at (x ∷ _) zero found = (x, grind only found, refl)
-  filled_at (_ ∷ rest) (suc i) found = filled_at rest i found
+  pub rooms_split : (T : Name) (p : Pointer) (m n : ℕ)
+      → rooms T p (m + n) ⊢ rooms T p m ∗ rooms T (element T p m) n
+  rooms_split T p zero n =
+      along {x = 0 + n} {y = n} (rooms T p) omega
+      ⨾ along (λ q. rooms T q n) (element_zero T p)
+      ⨾ add_emp
+  rooms_split T p (suc m) n =
+      along {x = suc m + n} {y = suc (m + n)} (rooms T p) omega
+      ⨾ mono itself (
+          rooms_split T (offset_by p (size_of T)) m n
+          ⨾ mono itself (along (λ q. rooms T q n) (element_next T p m)))
+      ⨾ assoc' _ _ _
 
-  pub is_filled : {slots : List (Option A)} (list : List A) → slots ≡ filled list → IsFilled slots
-  is_filled list same = cc only (same, contents_filled list)
+  pub rooms_join : (T : Name) (p : Pointer) (m n : ℕ)
+      → rooms T p m ∗ rooms T (element T p m) n ⊢ rooms T p (m + n)
+  rooms_join T p zero n =
+      drop_emp
+      ⨾ along (λ q. rooms T q n) (sym (element_zero T p))
+      ⨾ along {x = n} {y = 0 + n} (rooms T p) omega
+  rooms_join T p (suc m) n =
+      assoc _ _ _
+      ⨾ mono itself (
+          mono itself (along (λ q. rooms T q n) (sym (element_next T p m)))
+          ⨾ rooms_join T (offset_by p (size_of T)) m n)
+      ⨾ along {x = suc (m + n)} {y = suc m + n} (rooms T p) omega
 
-  pub full_at : {slots : List (Option A)}
-      → IsFilled slots
-      → (i : ℕ) {slot : Option A} → HasAt slots i slot
-      → IsFull slot
-  full_at {slots = slots} whole i found empty =
-      cc only
-        (empty, (filled_at (contents slots) i (ap (λ it. get_elem? it i) (sym whole) ∙ found)).1)
+  -- ---- One place at a time
 
-  pub are_full : {slots : List (Option A)} → IsFilled slots → AreFull slots
-  are_full whole i found = full_at whole i found refl
+  element_after : (T : Name) (p : Pointer) (index : ℕ)
+      → offset_by (element T p index) (size_of T) ≡ element T p (suc index)
+  element_after T p index =
+      let e : index * size_of T + size_of T ≡ suc index * size_of T = grind in
+      offset_twice p _ _ ∙ ap (offset_by p) e
 
-  pub of_contents {𝓁} : (P : List A → List A → Type 𝓁) (old lent new : List A)
-      → new ≡ lent
-      → P (contents (filled old)) (contents (filled lent))
-      → P old new
-  of_contents P old lent _ same holds =
-      subst (P old) (contents_filled lent ∙ sym same)
-        (subst (λ it. P it (contents (filled lent))) (contents_filled old) holds)
+  pub first_room : (T : Name) (p : Pointer) (index count : ℕ)
+      → rooms T (element T p index) (suc count)
+        ⊢ room (concrete_of T) (element T p index) ∗ rooms T (element T p (suc index)) count
+  first_room T p index count = mono itself (along (λ q. rooms T q count) (element_after T p index))
 
-  -- ---- One hole
+  pub room_before : (T : Name) (p : Pointer) (index count : ℕ)
+      → room (concrete_of T) (element T p index) ∗ rooms T (element T p (suc index)) count
+        ⊢ rooms T (element T p index) (suc count)
+  room_before T p index count =
+      mono itself (along (λ q. rooms T q count) (sym (element_after T p index)))
 
-  abbrev pub HasHole : List (Option A) → (hole : ℕ) (item : A) → List A → Type 0
-  HasHole slots hole item list = HasAt list hole item × (set slots hole (some item) ≡ filled list)
+  pub room_after : (T : Name) (p : Pointer) (count : ℕ)
+      → rooms T p count ∗ room (concrete_of T) (element T p count) ⊢ rooms T p (count + 1)
+  room_after T p count = mono itself alone ⨾ rooms_join T p count 1
 
-  pub hole_opened : {slots : List (Option A)}
-      → IsFilled slots
-      → (hole : ℕ) (item : A) (left : Option A) → HasAt slots hole (some item)
-      → HasHole (set slots hole left) hole item (contents slots)
-  hole_opened {slots = slots} whole hole item left found =
-      let (_, same, at) =
-        filled_at (contents slots) hole (ap (λ it. get_elem? it hole) (sym whole) ∙ found) in
-      (at ∙ sym same, set_twice slots hole left (some item) ∙ set_same slots hole found ∙ whole)
+  pub first_place : (T : Name) (p : Pointer) (index : ℕ) (m : Model) (rest : List Model)
+      → values T (element T p index) (m ∷ rest)
+        ⊢ place T m (element T p index) ∗ values T (element T p (suc index)) rest
+  first_place T p index m rest =
+      mono itself (along (λ q. values T q rest) (element_after T p index))
 
-  pub beside_hole : (slots : List (Option A)) (hole : ℕ) (item : A) (list : List A)
-      → HasHole slots hole item list
-      → (i : ℕ) {slot : Option A} → HasAt slots i slot
-      → i ≢ hole
-      → IsFull slot × (get_elem? list i ≡ slot)
-  beside_hole slots hole item list has i found other =
-      let (_, same, at) = filled_at list i (
-        ap (λ it. get_elem? it i) (sym has.1)
-        ∙ at_set_other slots hole i (some item) other
-        ∙ found) in
-      (λ empty. cc only (same, empty), at ∙ sym same)
+  pub last_place : (T : Name) (p : Pointer) (models : List Model) (m : Model)
+      → values T p (models ++ [ m ]) ⊢ values T p models ∗ place T m (element T p (length models))
+  last_place T p models m = places_split T p models [ m ] ⨾ mono itself (first emp)
 
-  pub hole_moved : (slots : List (Option A)) (hole : ℕ) (item : A) (list : List A)
-      → HasHole slots hole item list
-      → (to : ℕ) (other : A) (left put : Option A) → HasAt list to other
-      → to ≢ hole
-      → put ≡ some other
-      → HasHole (set (set slots to left) hole put) to item (set (set list hole other) to item)
-  hole_moved slots hole item list has to other left put found apart is_put =
-      (at_set_same _ to item (grind only (at_bound list to found, lengths)),
-        cc only (has.1, is_put, sets_commute slots to hole left put apart,
-          set_twice (set slots hole put) to left (some item), set_twice slots hole (some item) put,
-          filled_set list hole other, filled_set (set list hole other) to item))
+  pub place_after : (T : Name) (p : Pointer) (models : List Model) (m : Model)
+      → values T p models ∗ place T m (element T p (length models)) ⊢ values T p (models ++ [ m ])
+  place_after T p models m = mono itself alone ⨾ places_join T p models [ m ]
 
-  -- ---- Runs
+  pub addressable_below : (T : Name) (p : Pointer) (index count : ℕ)
+      → index ≤ count
+      → IsAddressable (element T p count)
+      → IsAddressable (element T p index)
+  addressable_below T p index count below h =
+      let more = count - index in
+      let e : index + more ≡ count = omega in
+      let spread : index * size_of T + more * size_of T ≡ (index + more) * size_of T = grind in
+      let total : index * size_of T + more * size_of T ≡ count * size_of T =
+        spread ∙ ap (λ n. n * size_of T) e in
+      omega
 
-  pub data Holds (slots : List (Option A)) : (start end : ℕ) → List A → Type 0 where
-    nothing : (start end : ℕ) → start ≡ end → Holds slots start end []
-    one_more : (start end : ℕ) (x : A) (rest : List A)
-        → HasAt slots start (some x)
-        → Holds slots (start + 1) end rest
-        → Holds slots start end (x ∷ rest)
+  -- ---- Bytes
 
-mod _ {A : Type 0} {slots : List (Option A)} where
-  pub run_length :
-      {start end : ℕ} {run : List A} → Holds slots start end run → start + length run ≡ end
-  run_length (nothing _ _ same) = omega only same
-  run_length (one_more _ _ _ _ _ rest) = omega only (run_length rest)
+  pub rooms_raw :
+      (T : Name) (p : Pointer) (count : ℕ) → rooms T p count ⊢ raw_bytes p (count * size_of T)
+  rooms_raw T p zero = no_raw_bytes p ⨾ along {x = 0} {y = 0 * size_of T} (raw_bytes p) omega
+  rooms_raw T p (suc count) =
+      mono (room_raw _ _) (rooms_raw T (offset_by p (size_of T)) count)
+      ⨾ raw_join p _ _
+      ⨾ along {x = size_of T + count * size_of T} {y = suc count * size_of T} (raw_bytes p) grind
 
-  pub run_empty :
-      {start end : ℕ} {run : List A} → Holds slots start end run → end ≤ start → run ≡ []
-  run_empty (nothing _ _ _) _ = refl
-  run_empty (one_more _ _ _ _ _ rest) over = absurd (omega only (over, run_length rest))
+  -- So many places could lie here.
+  pub record IsRun (T : Name) (p : Pointer) (count : ℕ) : Type 0 where
+    pub has_layout : HasLayout (concrete_of T)
+    pub aligned : p.address % align_of T ≡ 0
+    pub not_null : 0 < p.address
+    pub in_space : p.address + count * size_of T < address_space S.declarations.target
 
-  pub run_full : {start end : ℕ} {run : List A}
-      → Holds slots start end run
-      → (i : ℕ) {slot : Option A} → HasAt slots i slot
-      → start ≤ i × i < end
-      → IsFull slot
-  run_full (nothing _ _ same) _ _ inside = absurd (omega only (same, inside))
-  run_full (one_more start _ _ _ first rest) i found inside = elim (same_or_not i start) [
-    | inl same ↦ λ empty. cc only (same, first, found, empty)
-    | inr other ↦ run_full rest i found (omega only (inside, other))
-  ]
+  both_aligned : (a b n : ℕ) → a % n ≡ 0 → b % n ≡ 0 → (a + b) % n ≡ 0
+  both_aligned a b n x y = add-mod a b n ∙ (λ i. (x i + y i) % n) ∙ zero-mod n
 
-  pub run_moved : {start end : ℕ} {run : List A}
-      → Holds slots start end run
-      → (new : List (Option A)) (to until : ℕ) → until + start ≡ to + end
-      → ((i j : ℕ) → to ≤ i × i < until → i + start ≡ j + to → get_elem? new i ≡ get_elem? slots j)
-      → Holds new to until run
-  run_moved (nothing _ _ same) _ _ _ size _ = nothing _ _ (omega only (same, size))
-  run_moved (one_more start _ _ _ first rest) new to until size moves =
-      one_more _ _ _ _ (moves to start (omega only (size, run_length rest)) omega ∙ first) (
-        run_moved rest new (to + 1) until (omega only size)
-          λ i j inside apart. moves i j (omega only inside) (omega only apart))
+  pub first_of_run :
+      (T : Name) (p : Pointer) (count : ℕ) → IsRun T p (suc count) → IsPlace (concrete_of T) p
+  first_of_run T p count h =
+      let e : suc count * size_of T ≡ size_of T + count * size_of T = grind in
+      let in_space = h.in_space in
+      record {
+        has_layout = h.has_layout;
+        valid_target = S.valid_target;
+        aligned = h.aligned;
+        not_null = h.not_null;
+        in_space = omega;
+      }
 
-  pub run_kept : {start end : ℕ} {run : List A}
-      → Holds slots start end run
-      → {new : List (Option A)}
-      → ((i : ℕ) → start ≤ i × i < end → get_elem? new i ≡ get_elem? slots i)
-      → Holds new start end run
-  run_kept {start = start} {end = end} holds {new = new} keeps =
-      run_moved holds new start end omega λ i j inside apart.
-        keeps i inside ∙ ap (get_elem? slots) let same : i ≡ j = omega only apart in same
+  pub rest_of_run : (T : Name) (p : Pointer) (count : ℕ)
+      → IsRun T p (suc count)
+      → IsRun T (offset_by p (size_of T)) count
+  rest_of_run T p count h =
+      let e : suc count * size_of T ≡ size_of T + count * size_of T = grind in
+      let not_null = h.not_null in
+      let in_space = h.in_space in
+      record {
+        has_layout = h.has_layout;
+        aligned =
+            both_aligned _ _ _ h.aligned ((regular_for h.has_layout).size_aligned S.valid_target);
+        not_null = omega;
+        in_space = omega;
+      }
 
-  pub run_at : {start end to until : ℕ} {run : List A}
-      → Holds slots start end run
-      → (start ≡ to) × (end ≡ until)
-      → Holds slots to until run
-  run_at {end = end} {to = to} {run = run} holds same =
-      subst (λ it. Holds slots to it run) same.1 (subst (λ it. Holds slots it end run) same.0 holds)
+  pub raw_rooms : (T : Name) (p : Pointer) (count : ℕ)
+      → IsRun T p count
+      → raw_bytes p (count * size_of T) ⊢ rooms T p count
+  raw_rooms T p zero _ = forget
+  raw_rooms T p (suc count) h =
+      let e : suc count * size_of T ≡ size_of T + count * size_of T = grind in
+      along (raw_bytes p) e
+      ⨾ raw_split p _ _
+      ⨾ mono (raw_room (first_of_run T p count h))
+          (raw_rooms T (offset_by p (size_of T)) count (rest_of_run T p count h))
 
-  pub run_beside : {start end i : ℕ} {run : List A} {slot : Option A}
-      → Holds slots start end run
-      → (start ≤ i → end ≤ i)
-      → Holds (set slots i slot) start end run
-  run_beside {i = i} {slot = slot} holds outside =
-      run_kept holds
-        λ k inside. at_set_other slots i k slot λ same. omega only (same, inside, outside)
+  -- ---- For a type that owns such places
 
-  pub run_join : {start middle end : ℕ} {a b : List A}
-      → Holds slots start middle a
-      → Holds slots middle end b
-      → Holds slots start end (a ++ b)
-  run_join (nothing _ _ same) second = run_at second (sym same, refl)
-  run_join (one_more _ _ _ _ first rest) second = one_more _ _ _ _ first (run_join rest second)
+  pub values_subtype : {T U : Name} (p : Pointer) (models : List Model)
+      → Subtype T U
+      → values T p models ⊢ values U p models
+  values_subtype p [] below = itself
+  values_subtype {T} {U} p (m ∷ rest) below = mono (place_subtype m p below) (
+      values_subtype (offset_by p (size_of T)) rest below
+      ⨾ along (λ c. values U (offset_by p (type_size c)) rest) (same_concrete below))
 
-  pub run_split : {start end : ℕ} {run : List A}
-      → Holds slots start end run
-      → (middle : ℕ) → start ≤ middle × middle ≤ end
-      → (a : List A) × (b : List A) × (run ≡ a ++ b)
-        × Holds slots start middle a
-        × Holds slots middle end b
-  run_split (nothing _ _ same) _ inside = ([], [], refl, nothing _ _ (omega only (same, inside)),
-      nothing _ _ (omega only (same, inside)))
-  run_split (one_more start _ x run first rest) middle inside = elim (same_or_not start middle) [
-    | inl same ↦
-        ([], x ∷ run, refl, nothing _ _ same, run_at (one_more _ _ _ _ first rest) (same, refl))
-    | inr other ↦
-        let (a, b, is_run, early, late) = run_split rest middle (omega only (inside, other)) in
-        (x ∷ a, b, ap (λ it. x ∷ it) is_run, one_more _ _ _ _ first early, late)
-  ]
+  pub rooms_subtype :
+      {T U : Name} (p : Pointer) (count : ℕ) → Subtype T U → rooms T p count ⊢ rooms U p count
+  rooms_subtype p zero below = itself
+  rooms_subtype {T} {U} p (suc count) below =
+      mono itself (rooms_subtype (offset_by p (size_of T)) count below)
+      ⨾ along (λ c. room c p ∗ rooms U (offset_by p (type_size c)) count) (same_concrete below)
 
-  pub run_first : {start end : ℕ} {run : List A}
-      → Holds slots start end run
-      → (x : A) → HasAt slots start (some x)
-      → start < end
-      → (rest : List A) × (run ≡ x ∷ rest) × Holds slots (start + 1) end rest
-  run_first (nothing _ _ same) _ _ more = absurd (omega only (same, more))
-  run_first (one_more _ _ _ run first rest) _ found _ = (run, grind only (first, found), rest)
+  pub values_defining : (T : Name) (p : Pointer) (models : List Model)
+      → values T p models ⊢ defining (values_at T p models)
+  values_defining T p [] = itself
+  values_defining T p (m ∷ rest) = mono itself (values_defining T (offset_by p (size_of T)) rest)
 
-  pub run_last : {start end : ℕ} {run : List A}
-      → Holds slots start end run
-      → (last : ℕ) (x : A) → HasAt slots last (some x)
-      → start ≤ last × (last + 1 ≡ end)
-      → (front : List A) × (run ≡ front ++ [ x ]) × Holds slots start last front
-  run_last holds last x found place =
-      let (front, _, is_run, early, late) = run_split holds last (omega only place) in
-      let (_, is_back, after) = run_first late x found (omega only place) in
-      (front, cc only (is_run, is_back, run_empty after (omega only place)), early)
-
-  run_from : (run : List A) (start end : ℕ)
-      → start + length run ≡ end
-      → ((i j : ℕ) → i ≡ start + j → get_elem? slots i ≡ get_elem? (filled run) j)
-      → Holds slots start end run
-  run_from [] _ _ size _ = nothing _ _ (omega only size)
-  run_from (_ ∷ rest) start end size at =
-      one_more _ _ _ _ (at start 0 omega)
-        (run_from rest (start + 1) end (omega only size) λ i j same. at i (suc j) (omega only same))
-
-  pub run_of : IsFilled slots → Holds slots 0 (length slots) (contents slots)
-  run_of whole =
-      run_from (contents slots) 0 _ (omega only (ap length whole, length-map (contents slots) some))
-        λ i j same. let index : i ≡ j = omega only same in cc only (index, whole)
-
-  run_to_the_end : {start end : ℕ} {run : List A}
-      → Holds slots start end run
-      → length slots ≤ end
-      → drop start slots ≡ filled run
-  run_to_the_end (nothing _ _ same) last = drop_of_length-le slots (omega only (same, last))
-  run_to_the_end (one_more start _ x _ first rest) last =
-      let next : suc start ≡ start + 1 = omega in
-      drop_at slots start first
-      ∙ ap (λ it. some x ∷ it) (ap (λ n. drop n slots) next ∙ run_to_the_end rest last)
-
-  pub run_whole :
-      {end : ℕ} {run : List A} → Holds slots 0 end run → length slots ≤ end → slots ≡ filled run
-  run_whole = run_to_the_end
-
-pub run_push :
-    {A : Type 0} {slots : List (Option A)} {start end until : ℕ} {run : List A} {slot : Option A}
-    → Holds slots start end run
-    → (x : A) → slot ≡ some x
-    → end < length slots × (end + 1 ≡ until)
-    → Holds (set slots end slot) start until (run ++ [ x ])
-run_push {slots = slots} {end = end} {slot = slot} holds x same fits =
-    run_join (run_beside holds λ _. omega)
-      (one_more end _ x [] (at_set_same slots end slot fits.0 ∙ ap some same) (nothing _ _ fits.1))
-
--- What `greater_child` says of the slots holds of the list.
-pub greatest :
-    {A : Type 0} (cmp : A → A → Ordering) (slots : List (Option A)) (hole : ℕ) (item : A)
-    (list : List A)
-    → HasHole slots hole item list
-    → (next : ℕ) (greater : A) → IsGreaterChild slots (2 * hole + 1) next cmp
-    → HasAt slots next (some greater)
-    → (child : ℕ) (x : A) → 0 < child
-    → (child - 1) / 2 ≡ hole
-    → HasAt list child x
-    → IsAtMost cmp x greater
-greatest _ slots hole item list has _ greater best is_next child x positive under is_x =
-    let (_, found) =
-      has_some slots child (grind only (ap length has.1, at_bound list child is_x, lengths)) in
-    let (_, same) =
-      beside_hole slots hole item list has child found λ e. omega only (e, positive, under) in
-    best child x greater (omega only (positive, under)) (found ∙ ap some (sym same ∙ is_x)) is_next
+  pub rooms_defining :
+      (T : Name) (p : Pointer) (count : ℕ) → rooms T p count ⊢ defining (rooms_at T p count)
+  rooms_defining T p zero = itself
+  rooms_defining T p (suc count) = mono itself (rooms_defining T (offset_by p (size_of T)) count)

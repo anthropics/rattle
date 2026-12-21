@@ -1,155 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Calls that no plan may turn, and plans that are refused. `Refusals.antt` shows what would go wrong.
+-- One safe program meets every premise of the theorem.
 
 from Prim.Native.Nat use ℕ
-from RattleIeee.Float use binary64
+from RattleBehavior.Behavior use IsSafe, Source
+from RattleGuarantees.Guarantee use main_call
 from RattleLanguage.Syntax use
-    BinaryOp, Function, Statement, Ty, add, any_nan, binary, call, constant, copy, function, known,
-    loop, named_term, non_null, return, saturating, skip, store, strict, sub, unit, with_storage,
-    with_witness, ◌⨾◌
-from RattleMachineTests.Build use at, fn, generic_fn, long, over, ◌≔◌
-from RattleRecursion.Moves use Move
-from RattleRecursion.Owed use Join, product, sized
-from RattleRecursionTests.Computed use Plan, turned
-from RattleRecursionTests.Corpus use factorial, fibonacci, if_zero, less_one, looped, rotate
+    Function, add, arm, binary, call, constant, copy, function, otherwise, return, skip, strict,
+    sub, switch, ◌⨾◌
+from RattleMachineTests.Build use fn, ◌≔◌
+from RattleMirOptimizer.Foreign use no_code_is_tame
+from RattleMirOptimizerTests.Examples use byte_type
+from RattleMirOptimizerTests.Returning use on_linux, seven_is_safe, some_config
+from RattleRecursion.Owed use sized, sum
+from RattleRecursion.Recurred use IsRecurred, IsTurned
+from RattleRecursionTests.Computed use is_turned
+from RattleRecursionTests.Reference use plan_with, reference
+from native.Bool use eqb, eqb-eq-true_iff
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use refl, ◌≡◌
+from std.Path use refl, subst, ◌≡◌
 
-abbrev Stays : Function → Type 0
-Stays f = looped f ≡ f
+abbrev pub Code : Type 0
+Code = List (ℕ × Function)
 
--- With any gatherer and any moves.
-abbrev NeverTurns : Function → Type 0
-NeverTurns f = (plan : Plan) → turned plan 0 f ≡ none
+abbrev pub running : Code → Source
+running code = record { program = on_linux code; main = main_call 0; config = some_config }
 
-abbrev joining : BinaryOp → Ty → Function
-joining operator ty = fn [ long, ty ] ty [ long, ty, ty ] λ n x fewer inner out.
-    if_zero n (return (copy x))
-    ⨾ less_one fewer n
-    ⨾ call inner (function 0 []) [ copy fewer, copy x ]
-    ⨾ out ≔ binary operator ty (copy x) (copy inner)
+-- fn triangle(n: u8) -> u8 { if n == 0 { return 1 } n + triangle(n - 1) }
+abbrev pub triangle : Function
+triangle = fn [ byte_type ] byte_type [ byte_type, byte_type, byte_type ] λ n fewer inner out.
+    switch (copy n) (arm [ 0 ] (return (constant byte_type 1) ⨾ skip) (otherwise skip))
+    ⨾ fewer ≔ binary (sub strict) byte_type (copy n) (constant byte_type 1)
+    ⨾ call inner (function 1 []) [ copy fewer ]
+    ⨾ out ≔ binary (add strict) byte_type (copy n) (copy inner)
     ⨾ return (copy out)
     ⨾ skip
 
-subtracting_stays : Stays (joining (sub strict) long)
-subtracting_stays = refl
+-- fn main() -> u8 { triangle(3) }
+abbrev pub main : Function
+main =
+    fn [] byte_type [ byte_type ]
+      λ out. call out (function 1 []) [ constant byte_type 3 ] ⨾ return (copy out) ⨾ skip
 
-saturating_stays : Stays (joining (add saturating) long)
-saturating_stays = refl
+abbrev pub source : Code
+source = [ (0, main), (1, triangle) ]
 
-floats_stay : Stays (joining (add any_nan) (Ty.float binary64))
-floats_stay = refl
+abbrev pub target : Code
+target = [ (0, main), (1, reference 1 triangle) ]
 
--- The callee may be lent the storage.
-abbrev lending : Function
-lending = fn [ non_null ] long [ non_null, long ] λ _ cell out.
-    with_storage cell long (call out (function 0 []) [ copy cell ] ⨾ return (copy out) ⨾ skip)
-    ⨾ skip
+pub source_is_safe : IsSafe (running source)
+source_is_safe = seven_is_safe source (running source).config refl
 
-lending_never_turns : NeverTurns lending
-lending_never_turns plan = grind_qf
+pub triangle_is_turned : IsTurned 1 triangle (reference 1 triangle)
+triangle_is_turned =
+    is_turned
+      (plan_with 1 triangle
+        (some (record { operation = sum; word = sized RattleLanguage.Syntax.u8; gatherer = 2 })))
+      1 triangle _ refl
 
-abbrev in_witness : Function
-in_witness = fn [ non_null ] long [ long ] λ table out.
-    with_witness (copy table) 0 [] []
-      (call out (function 0 []) [ copy table ] ⨾ return (copy out) ⨾ skip)
-    ⨾ skip
+abbrev found : (first second : Function) (is_first is_second : Bool) → Option Function
+found first second is_first is_second = elim is_first as (λ _. Option Function) [
+  | true ↦ some first
+  | false ↦ elim is_second [ true ↦ some second | false ↦ none ]
+]
 
-in_witness_never_turns : NeverTurns in_witness
-in_witness_never_turns plan = grind_qf
-
--- fn grow<T>() { grow::<Box<T>>() }
-abbrev growing : Function
-growing =
-    generic_fn (over 1 [ named_term 0 [ 0 ] ]) [] unit [ unit ]
-      λ nothing. call nothing (function 0 [ known 1 ]) [] ⨾ return (copy nothing) ⨾ skip
-
-growing_never_turns : NeverTurns growing
-growing_never_turns plan = grind_qf
-
-abbrev calling_another : Function
-calling_another = fn [] long [ long ] λ out. call out (function 1 []) [] ⨾ return (copy out) ⨾ skip
-
-another_never_turns : NeverTurns calling_another
-another_never_turns plan = grind_qf
-
-abbrev storing_after : Function
-storing_after = fn [ non_null ] long [ long ] λ cell out.
-    call out (function 0 []) [ copy cell ]
-    ⨾ store (at cell long) (copy out)
-    ⨾ return (copy out)
-    ⨾ skip
-
-storing_after_never_turns : NeverTurns storing_after
-storing_after_never_turns plan = grind_qf
-
-abbrev going_round : Function
-going_round = fn [] long [ long ] λ out. loop (call out (function 0 []) [] ⨾ skip) ⨾ skip
-
-going_round_never_turns : NeverTurns going_round
-going_round_never_turns plan = grind_qf
-
-abbrev returning_another : Function
-returning_another =
-    fn [ long ] long [ long ] λ n out. call out (function 0 []) [ copy n ] ⨾ return (copy n) ⨾ skip
-
-returning_another_never_turns : NeverTurns returning_another
-returning_another_never_turns plan = grind_qf
-
--- The value to join may not have been assigned, and the call may never return.
-abbrev joining_nothing : Function
-joining_nothing = fn [] long [ long, long, long ] λ unset inner _.
-    call inner (function 0 []) []
-    ⨾ inner ≔ binary (add strict) long (copy unset) (copy inner)
-    ⨾ return (copy inner)
-    ⨾ skip
-
-joining_nothing_stays : Stays joining_nothing
-joining_nothing_stays = refl
-
--- fn flips(n) -> bool { !flips(n) }, by a branch
-abbrev negating : Function
-negating = fn [ long ] Ty.bool [ Ty.bool ] λ n inner.
-    call inner (function 0 []) [ copy n ]
-    ⨾ Statement.cond (copy inner) (return (constant Ty.bool 0) ⨾ skip) skip
-    ⨾ return (constant Ty.bool 1)
-    ⨾ skip
-
-negating_never_turns : NeverTurns negating
-negating_never_turns plan = grind_qf
-
-abbrev with_moves : Option Join → List Move → Plan
-with_moves join moves = record { join = join; moves = λ _. moves }
-
-abbrev product_in : (gatherer : ℕ) → Option Join
-product_in gatherer =
-    some
-      (record { operation = product; word = sized RattleLanguage.Syntax.u64; gatherer = gatherer })
-
-moves_in_order_are_refused :
-    turned (with_moves none [ (0, copy 4), (1, copy 2), (2, copy 3), (3, copy 1) ]) 0 rotate ≡ none
-moves_in_order_are_refused = refl
-
-swapped_arguments_are_refused :
-    turned (with_moves none [ (0, copy 4), (5, copy 1), (1, copy 3), (3, copy 5) ]) 0 rotate ≡ none
-swapped_arguments_are_refused = refl
-
-no_moves_are_refused : turned (with_moves none []) 0 rotate ≡ none
-no_moves_are_refused = refl
-
-a_busy_gatherer_is_refused : turned (with_moves (product_in 1) [ (0, copy 1) ]) 0 factorial ≡ none
-a_busy_gatherer_is_refused = refl
-
-a_parameter_cannot_gather : turned (with_moves (product_in 0) [ (0, copy 1) ]) 0 factorial ≡ none
-a_parameter_cannot_gather = refl
-
-moves_spare_the_gatherer :
-    turned (with_moves (product_in 2) [ (2, copy 1), (0, copy 2) ]) 0 factorial ≡ none
-moves_spare_the_gatherer = refl
-
-the_wrong_operation_is_refused :
-    turned (with_moves (product_in 4) [ (0, copy 2) ]) 0 fibonacci ≡ none
-the_wrong_operation_is_refused = refl
+pub target_is_recurred : IsRecurred (on_linux source) (on_linux target).functions
+target_is_recurred = record {
+  each = λ id. by_id id (eqb 0 id) (eqb 1 id) refl;
+  is_tame = no_code_is_tame;
+}
+  where
+    by_id : (id : ℕ) (a b : Bool)
+        → eqb 1 id ≡ b
+        → (found main (reference 1 triangle) a b ≡ found main triangle a b)
+          ⊎ ((old : Function) × (new : Function) × (found main triangle a b ≡ some old)
+              × (found main (reference 1 triangle) a b ≡ some new)
+              × IsTurned id old new)
+    by_id _ true _ _ = inl refl
+    by_id _ false false _ = inl refl
+    by_id id false true p = inr (triangle, reference 1 triangle, refl, refl,
+        subst (λ i. IsTurned i triangle (reference 1 triangle)) ((eqb-eq-true_iff 1 id).0 p)
+          triangle_is_turned)

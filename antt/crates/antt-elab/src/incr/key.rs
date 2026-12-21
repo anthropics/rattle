@@ -1,2440 +1,1800 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The KEY of a scoped declaration group (crate::incr): SHA-256 over a canonical serialization,
-//! free of absolute positions, of the group as the scope checker resolved it — so that it
-//! changes with anything that decides how the group elaborates short of OTHER declarations'
-//! content (which the group's READS pin), and with
-//! nothing outside the group: comments, blank lines and edits between OTHER declarations. The
-//! group's own text, first token to last, IS in the key (so that a record's report reproduces at
-//! exact relative positions): a comment or re-indentation inside a declaration re-elaborates
-//! that declaration alone. The text of each enclosing block's telescope is in the key too, since elaboration reads text that the tree does not hold (`?0 x` is read as a blank, `_ x` is refused, and the two have one tree).
+//! Per-declaration incrementality (docs/parallelism.md, the "Incrementality: content-addressed verifying traces" paragraph): the READ RECORDER — what one declaration group's scoping, elaboration and kernel
+//! checks read of other declarations, with the hash of what was read — and, in
+//! [`key`], the group KEY. The reuse rule that consumes them is `reuse` and [`crate::session`]'s `Elaborating::admit`.
 //!
-//! What goes in: the build id and options (by the caller, [`GroupKey::begin`]); every node of the
-//! group's resolved syntax with binder NAMES by text (they are printing hints of the items and
-//! the report), literals and numerals, references to globals by their STABLE name (what the
-//! caller's `name_of` returns — the kernel name; ids are per-run), constructor candidate sets by
-//! stable names IN THE ORDER GIVEN (`search` tries them so, and a refusal names the first; the session has put them into
-//! one order by then, `Elaborating::shared_names_in_one_order`), siblings and `where` functions by the text of their declaring token and by which of the
-//! group's declared names that token is, the
-//! group's level parameters by name, its enclosing `module _` blocks by NUMBER and telescope,
-//! its `private` flag and declared fixities, the names that `open` lines above it bring. What stays out: spans and token indices (every
-//! `Span`/`TokIx` is either dropped or replaced by the token's text; but see "What a host built" below), the arena's node numbering
-//! (children are hashed in place in a fixed order, so the hash is of the TREE).
+//! A group's read list is the union of eight sources, all funneled here:
+//! 1. the names its SCOPING resolved (globals of this file or an import), each with that
+//!    global's interface-record hash ([`ReadKind::Scope`]) — a constructor spelling's candidate
+//!    set needs no read of its own: the candidates' stable names are in the group's KEY; for how
+//!    the group's own text is READ an operator's fixity needs no read of its own: a
+//!    changed fixity re-associates the group's uses, which changes its scoped tree and so its key.
+//!    (What the group's report PRINTS hangs on the fixities too, also of an operator that the group does
+//!    not write: those are kept in the [`ReadKind::Brought`] read's hash and, for a name that an `open`
+//!    line brought, in the key.);
+//! 2. what the core's evaluator read (`Looks::has_read`), and the tasks that word what it found:
+//!    which admitted items' interfaces and bodies they went through ([`ReadKind::Iface`], [`ReadKind::Body`]; [`ReadKind::Entails`] for many symbols at once);
+//! 3. the kernel traces of its items' ADMISSION tasks (each admitted item's `Trace`), and of each
+//!    question that the kernel is asked beside them (`session/refining.rs`, `ask`);
+//! 4. the elaborator's reads that bypass both of those: every table row that it looks at
+//!    ([`crate::elab::seen::Seen::row`]: also one reached from a kernel id in a value or a term, or
+//!    from another row), and kernel items read through `Globals::def/data/record` rather than the
+//!    evaluator's recorded accessors ([`crate::elab::seen::Seen::data_read`] and its siblings, and
+//!    `derived_read` for a sort's derived-definition table, whose sort may come from an inferred
+//!    type rather than a name the group wrote). What can still read a row or an item with no read
+//!    listed: the head of `elab/seen.rs`.
 //!
-//! The walk, and [`rhash`], take each struct apart with every field named and no `..`, so that a
-//! field added later stops the build (for `rhash`: in `incr/row.rs`) until someone says whether it goes in. That makes them
-//! decide; it does not decide for them. A field that is only a PLACE stays out, like every span.
-//! Within the group's own text that text fixes a place, counted from where the group begins, and a
-//! record counts its places from there. Outside it (an enclosing block's header) a place reaches no
-//! record: `incr::reuse::make_record` refuses a report with a position outside the group's text.
-//! What a host built. A host places each node as it likes: at a range of its text, or, if the node stands in no text, at a ticket
-//! (`crate::names::NameTable::place`). Neither the tree nor the text fixes which node stands where. So under a table that a host made, or
-//! that has given out a ticket, and in a group for which a plug-in has built nodes, the places of the group's own nodes and names go into the key, in the order of the walk, each counted from
-//! where the group begins ([`Extent`]), and those of each enclosing telescope, counted from where that begins. A projection's label counts where it stands among these.
-//! Not reached: `Ast` and `Table`, which this file cannot take apart, some of their fields being
-//! private; and the kernel's `Def`, `DataDecl` and `RecordDecl`, of which [`rhash`] reads a hash, names
-//! and a count. Whoever adds a table beside `Table::derived` and `Table::fields` must come to
-//! [`rhash`] unprompted.
+//! 5. the constructors a term PRINTED into the group's report mentions ([`Recorder::printed`],
+//!    [`ReadKind::ConShared`]): the printer writes a constructor by its sort, `X.c`, exactly
+//!    when another data declaration in view has a constructor of the same kernel name, so the
+//!    report's text depends on that set of other declarations. It depends on the constructor's own
+//!    declaration too ([`ReadKind::Iface`]): a closed term is shown as a numeral exactly when that
+//!    declaration is shaped like the natural numbers (`antt_text::copy::unary_shape`);
+//! 6. each question "is there a kernel item named exactly N" ([`Recorder::name_taken`],
+//!    [`ReadKind::NameTaken`]), asked by the display rule that no binder prints as a global's
+//!    exact name and by the search for a free auxiliary name, with its answer — in a named module
+//!    (only those have records) every kernel name carries a dotted prefix, so for a binder with a bare name
+//!    the answer is "no" and stays "no"; recorded so that the rule does not lean on that. (About a name that a print
+//!    spells with a dot the display asks only if a binder in view has that very name: `LiveScope::concerns_a_binder`);
+//! 7. (no group has one now: the display's question whether a module is named `N`, [`ReadKind::ModuleNamed`]. A
+//!    module's checked file still has reads of that kind, of its header's qualifiers: `session/admit.rs`, `qualifier_like_a_module`);
+//! 8. each question "does a `use` line of the file's header bring `N`, or a declaration at or above the group declare it, admitted or not"
+//!    ([`Recorder::header_says_to_show`],
+//!    [`ReadKind::HeaderBrings`]), asked by the display rule that a binder which cannot be written where it is shown goes under no spelling that the
+//!    header brings, printed beside it or not, with its answer: a `use` line can come or go above a group
+//!    that writes nothing of what the line brings, so that its key stays. So can a declaration that is not admitted, of which the kernel
+//!    has no name. The display's other questions to the header ([`OfTheHeader`]) are recorded in the same way;
+//! 9. each question "does the project let a path begin with `N`" ([`Recorder::begins_a_path`], [`ReadKind::BeginsAPath`]), with its answer.
 //!
-//! The same walk yields the globals the group REFERS to (for its scope-level reads). It loops
-//! down application spines and projection chains, runs of restrictions and chains of a
-//! left-associative operator, each of which the front end builds by a loop, and recurses
-//! elsewhere: as deep as the group nests (the type of a group `(x y : A)` once), checking the caller's stack budget at each level. A group that it cannot follow to the
-//! end has no key ([`NoKey::TooDeep`]).
+//! Reads of the group's OWN items are filtered out when the list is sealed (its later tasks read
+//! what it just admitted or lifted). Directories the elaborator builds over EVERY derived family record no
+//! read when built: the clause simplifier's rules fire only on definitions the group's own terms
+//! mention (the kernel's trace covers what a firing goes through); the rules that tidy a shown
+//! value record a read where they fire, except those for `ap_c` (a known gap, below).
+//!
+//! What is NOT a read: which declaration a written name denotes, a constructor spelling's
+//! candidate set, whether a clause pattern is a variable or a constructor, how an operator
+//! sequence associates, what an `open`ed name projects from — the scope checker decides these
+//! afresh for every group before its record is consulted, and they are part of the scoped group
+//! the KEY hashes, so a declaration inserted, removed or renamed above a group either changes its
+//! key, or shows in one of its reads, or changes nothing its elaboration sees. One input is in
+//! neither as a hash: the ORDER of the definitions a group compares (of two, conversion unfolds first the one whose module
+//! has the greater number, and of two of one module the newer; a solved implicit's term can depend on which).
+//! The group has a read of the order of the definitions that conversion chose between ([`ReadKind::Standing`]),
+//! whichever modules they are of. Its own definitions stand above all that it can read.
+//! The hashes of the items read are the cache's own, which cover the names of bound variables: a group's items and report hold names
+//! that they took from what the group read (`antt_text::digest::Digests::with_bound_names`).
+//! A known gap: a derived `ap_c` is tidied out of a shown value with no read. The recorder only collects; `reuse` and the
+//! session decide, and crates/antt/tests/incremental_oracle.rs holds cached = fresh.
 
-use crate::ast::*;
-use crate::scope::{Clause, ClauseLhs, ConDecl, DataDecl, RecordDecl, Scoped, ScopedKind, Toks};
-use crate::token::{Rw, TokIx, TokKind};
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_fields,
+    reason = "the cache's own code: this is where reads are recorded, hashed and judged"
+)]
 
-use antt_text::hash::{Digest, Sha256};
+pub mod key;
+pub mod reuse;
+pub mod row;
 
-/// What a finished key walk yields: the key, if it was hashed, the globals referred to, and the group's extent.
-pub type KeyParts = (Option<Digest>, Vec<GlobalId>, Extent);
+use crate::elab::OfTheHeader;
+use crate::elab::error::Limit;
+use antt_terms::globals::ItemRef;
+use antt_terms::syntax::DefId;
+use antt_terms::trace::{ReadKind as KernelReadKind, Trace};
+use antt_text::digest::{DigestsOf, Entailed};
+use antt_text::hash::Digest;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
-/// Holds what a walk with no hash gave of `group` to what the walk that hashes gives. Every test that checks with no record pack comes here.
-#[cfg(test)]
-pub(crate) fn is_as_hashed(
-    walked: &Result<KeyParts, NoKey>,
-    tk: Toks<'_>,
-    group: &Scoped,
-    budget: antt_terms::StackBudget,
-) {
-    let hashed = GroupKey::begin(tk, &|_| "".into(), &[], budget).finish_checked(group);
-    if let (Ok((_, cited, extent)), Ok((_, all, whole))) = (walked, &hashed) {
-        let its = (cited, extent.bytes, &extent.unfolds);
-        assert_eq!(its, (all, whole.bytes, &whole.unfolds));
-    }
+/// The persisted vocabulary of reads is the record store's ([`crate::records`]).
+pub use crate::records::{Read, ReadKind};
+
+/// What one elaborated group leaves for the reuse rule: its name (for reports), its key, whether
+/// it was admitted, its reads.
+#[derive(Clone, Debug)]
+pub struct GroupRecord {
+    pub name: String,
+    /// `None`: the module has no record pack, so nothing is looked up by key
+    pub key: Option<Digest>,
+    /// whether the kernel admitted everything the group declared, or (`--allow-holes`) holds it by its
+    /// signature ([`reuse::stands_by_its_signature`]). Of the other groups only one that
+    /// a tactic refused may become a record
+    pub admitted: bool,
+    /// whether what it elaborated to depended on how much was left before a limit
+    /// ([`Recorder::felt_the_limit`]): such a group becomes no record either
+    pub felt_the_limit: bool,
+    /// whether the session did not elaborate the group but INSTALLED it from a record, wholly or
+    /// (the install failing after some items were in) in part. Set by the session where it
+    /// installs, so it can be relied on to say what came from the cache. A declaration report's
+    /// `reused` cannot: it is decoded from the record, and an `open` has no report.
+    pub installed: bool,
+    /// (the same list as the group's [`crate::records::Record`] has, if it has one. Without a key: in no order, until [`GroupRecord::in_order`])
+    pub reads: Arc<[Read]>,
 }
 
-/// How far a group reaches: in the source (first token start, last token end); and, for a group that a host built, which of its table's
-/// tickets something of the group stands at, in rising order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Extent {
-    pub bytes: (u32, u32),
-    pub tickets: Vec<u32>,
-    /// what its `unfolding` lines and `unfold … in` forms name
-    pub unfolds: Vec<GlobalId>,
-}
-
-impl Extent {
-    /// Where the group begins: what its places are kept relative to.
-    pub fn origin(&self) -> crate::span::Origin {
-        crate::span::Origin {
-            byte: self.bytes.0,
-            ticket: self.tickets.first().copied().unwrap_or(0),
+impl GroupRecord {
+    /// With its reads in order and each once, for whoever is handed the record ([`Recorder::seal_so`]).
+    pub(crate) fn in_order(mut self) -> GroupRecord {
+        if self.key.is_none() {
+            let mut reads = self.reads.to_vec();
+            put_in_order(&mut reads);
+            reads.dedup();
+            self.reads = reads.into();
         }
+        self
+    }
+}
+
+fn put_in_order(reads: &mut [Read]) {
+    reads.sort_unstable_by(|a, b| (&a.name, a.kind, a.hash.0).cmp(&(&b.name, b.kind, b.hash.0)));
+}
+
+/// What a panic says if a trace names an item that the hashes handed in with it cannot see ([`Recorder::kernel`]).
+const SEEN: &str = "internal error: a kernel read was listed for the cache after what it read had gone; this is a bug in antt, not in the file being checked: please report it";
+
+/// The reads of ONE group, accumulated from every source above while it is elaborated; sealed into
+/// a deduplicated list when the group is done. The session makes one as each recorded group
+/// begins ([`Recorder::enabled`]) and takes it out whole at the group's end ([`Recorder::seal`]).
+#[derive(Default, Debug)]
+pub struct Recorder {
+    /// whether this session records at all (it does when a cache directory is in use); when not, the recording
+    /// methods return at once and no group is keyed
+    enabled: bool,
+    /// the module gets a file in name only, so of an enabled recorder only the limits count
+    limits_alone: bool,
+    /// the limit, if something in the current group's elaboration depended on HOW MUCH was left before
+    /// one, with nothing refused ([`Recorder::limit_felt`])
+    limit_felt: Felt,
+    /// [`Recorder::a_run_stopped_at`]
+    a_run_stopped_at: Felt,
+    reads: RefCell<Vec<Read>>,
+    /// (name pointer, kind) of what is in `reads`: a cheap first deduplication — the elaborator
+    /// reports the same read thousands of times per group from its inner loops, nearly always
+    /// through the same `Arc` — before `seal` deduplicates by value
+    seen: RefCell<crate::hash::Set<(usize, ReadKind)>>,
+    symbols: RefCell<SymbolsRead>,
+    /// per constructor a printed term mentioned ("<first sort> <constructor>"), the first-sort
+    /// names of the OTHER data declarations with a constructor of that kernel name when it was
+    /// printed ([`Recorder::printed`]); become [`ReadKind::ConShared`] reads at `seal`
+    cons: RefCell<std::collections::BTreeMap<Arc<str>, std::collections::BTreeSet<Arc<str>>>>,
+    /// the exact-name probes of this group so far ([`Recorder::name_taken`]) with their answers
+    name_probes: RefCell<std::collections::BTreeMap<Arc<str>, bool>>,
+    /// the display's questions of this group so far how the file's header lets an item be written ([`Recorder::written`]), with
+    /// their answers
+    brought_probes: RefCell<std::collections::BTreeMap<Arc<str>, Digest>>,
+    /// of those items, the ones of which the display went on to ask whether a path leads to their modules ([`Recorder::out_of_reach`]), with
+    /// the answers
+    reach_probes: RefCell<std::collections::BTreeMap<Arc<str>, Option<antt_text::show::Spelling>>>,
+    /// the display's questions of this group so far to the header ([`Recorder::header_says_to_show`]), with their answers
+    header_probes: RefCell<BTreeMap<OfTheHeader, BTreeMap<Arc<str>, bool>>>,
+    /// likewise, [`Recorder::begins_a_path`]
+    project_probes: RefCell<std::collections::BTreeMap<Arc<str>, bool>>,
+    /// the table rows that this group's elaboration has looked at so far ([`Recorder::looked_at`])
+    rows: RefCell<crate::hash::Set<crate::ast::GlobalId>>,
+    /// per rank that conversion has looked at so far, the definitions of which it read it; become the group's
+    /// [`ReadKind::Standing`] read at `seal`
+    ranks: RefCell<std::collections::BTreeMap<u128, std::collections::BTreeSet<Arc<str>>>>,
+    /// [`Recorder::lifts`]
+    lifted: RefCell<Vec<Arc<str>>>,
+    /// whether a refusal of the group may be kept, so that [`Recorder::for_words`] records
+    may_keep_a_refusal: Cell<bool>,
+    for_words: std::cell::OnceCell<Box<Recorder>>,
+    is_for_words: bool,
+    /// [`Recorder::a_print_broke`]
+    broke: RefCell<Vec<String>>,
+}
+
+/// The symbols with long bounds whose interfaces were read. The reads of what they entail are only marked, until it is known whether all of it was read ([`ReadKind::Entails`]).
+#[derive(Default, Debug)]
+struct SymbolsRead {
+    long: Vec<Arc<Entailed>>,
+    entailed: Marks,
+    read: Marks,
+    /// the symbols whose bounds were gone through
+    assumed: crate::hash::Set<DefId>,
+    /// those that need not be, since a long bound that entails them was
+    whole: Marks,
+}
+
+/// A set of published definitions.
+#[derive(Default, Debug)]
+pub(crate) struct Marks(Vec<u64>);
+
+impl Marks {
+    pub(crate) fn has(&self, d: DefId) -> bool {
+        (self.0.get(d.0 as usize / 64)).is_some_and(|word| word >> (d.0 % 64) & 1 == 1)
     }
 
-    /// Whether `at` lies in the group: in its own text, or among its tickets. The key covers both, so such a place is a place of the same
-    /// thing wherever the group stands at a later install.
-    pub fn holds(&self, at: crate::span::Span) -> bool {
-        match at.placed() {
-            crate::span::Placed::Ticket(k) => self.tickets.binary_search(&k).is_ok(),
-            _ => self.bytes.0 <= at.start && at.end <= self.bytes.1,
+    /// Says whether `d` is new.
+    pub(crate) fn mark(&mut self, d: DefId) -> bool {
+        let (at, new) = (d.0 as usize / 64, !self.has(d));
+        if self.0.len() <= at {
+            self.0.resize(at + 1, 0);
         }
+        self.0[at] |= 1 << (d.0 % 64);
+        new
     }
 }
 
-/// Why a group has no key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoKey {
-    /// a use of this binder, in the node at this span, has no binder in force
-    Unbound(BinderId, crate::span::Span),
-    /// the node at this span uses a binder that is a written `_`, which takes a slot and which nothing can mention
-    UsesABlank(crate::span::Span),
-    /// the node at this span uses the variable of a `let` that lists a module's arguments as a term, or another variable for those
-    NoListOfArguments(crate::span::Span),
-    /// the name at this span (for a generated name: anchored there) is bound while a binder of the
-    /// same id is in force
-    BoundUnderItself(crate::span::Span),
-    /// from the node at this span on, the group nests too deep for the walk's stack budget
-    TooDeep(crate::span::Span),
-}
-
-/// The binders in force, as a stack that also knows where each stands, so that a use finds its
-/// binder without a walk down the stack: under a nest as deep as its text is long, that walk at each
-/// use made the key's cost quadratic in the depth.
-#[derive(Default)]
-struct Binders {
-    /// outermost first; beside each, the place further down at which the same binder stands too
-    stack: Vec<(BinderId, Option<u32>)>,
-    /// each binder's topmost place
-    place: crate::hash::Map<BinderId, u32>,
-}
-
-impl Binders {
-    /// How many binders are in force.
-    fn len(&self) -> usize {
-        self.stack.len()
-    }
-    fn is_empty(&self) -> bool {
-        self.stack.is_empty()
-    }
-    /// How many binders in force stand above `b`'s topmost place in force; `None` if it has none.
-    fn distance(&self, b: BinderId) -> Option<u32> {
-        // (a key is what a cache hit goes by: every build with debug assertions, the test suite's
-        // among them, also walks down the stack and compares)
-        debug_assert_eq!(self.found(b), self.walked(b));
-        self.found(b)
-    }
-    /// The binders in force, outermost first.
-    fn in_force_now(&self) -> impl Iterator<Item = BinderId> + '_ {
-        self.stack.iter().map(|(b, _)| *b)
-    }
-    /// [`Binders::distance`] by a walk down the stack.
-    fn walked(&self, b: BinderId) -> Option<u32> {
-        (self.stack.iter().rev().position(|it| it.0 == b)).map(|d| d as u32)
-    }
-    fn in_force(&self, b: BinderId) -> bool {
-        self.found(b).is_some()
-    }
-    fn found(&self, b: BinderId) -> Option<u32> {
-        (self.place.get(&b)).map(|p| self.stack.len() as u32 - 1 - p)
-    }
-    fn push(&mut self, b: BinderId) {
-        let below = self.place.insert(b, self.stack.len() as u32);
-        self.stack.push((b, below));
-    }
-    fn pop(&mut self) {
-        match self.stack.pop() {
-            Some((b, Some(below))) => drop(self.place.insert(b, below)),
-            Some((b, None)) => drop(self.place.remove(&b)),
-            None => {}
+impl SymbolsRead {
+    /// Whether a read of `d`'s interface is marked here, and not listed.
+    fn marks(&mut self, d: DefId) -> bool {
+        let entailed = self.entailed.has(d);
+        if entailed {
+            self.read.mark(d);
         }
-    }
-    /// The topmost binders go until `len` are in force.
-    fn truncate(&mut self, len: usize) {
-        while self.len() > len {
-            self.pop();
-        }
-    }
-    fn clear(&mut self) {
-        *self = Binders::default();
-    }
-}
-
-/// Runs of one place, each with its length.
-type Places = Vec<(crate::span::Span, u32)>;
-
-/// A group key under construction.
-pub struct GroupKey<'a, 't> {
-    /// the serialization so far, hashed once at `finish` (one pass over a buffer rather than a
-    /// SHA-256 update per tag and token)
-    buf: Vec<u8>,
-    tk: Toks<'t>,
-    name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-    /// every global the group refers to, in first-met order, deduplicated
-    pub referenced: Vec<GlobalId>,
-    /// the byte extent of the group's OWN tokens met so far (min start, max end); not widened
-    /// by the enclosing context (level parameters, module-block telescopes)
-    lo: u32,
-    hi: u32,
-    /// Where a host places what the group holds ([`Self::placed_by_a_host`]): the places of the group's own nodes and names, in the order of the walk, each run of one place
-    /// with its length. Hashed at `finish`, each counted from where the group begins ([`Extent::origin`]). Which node stands where is then
-    /// part of the key, since a record's report names places. Where in the text the group stands is not, nor with which number its
-    /// tickets begin. How far they lie from one another is: a host that asks for other tickets between a group's own in one run, and
-    /// not in the next, misses the record.
-    places: Places,
-    in_context: bool,
-    /// the walk stands in an enclosing block's telescope: `lo`, `hi` and `places` are the telescope's ([`Self::telescope`])
-    in_a_telescope: bool,
-    /// the extents and places of those telescopes, hashed at `finish` as the group's own are
-    telescopes: Vec<((u32, u32), Places)>,
-    /// spans of projection-name tokens, which may lie OUTSIDE the group (a use of an `open`ed
-    /// name is a projection named by the `open` statement's token): hashed by text, but at
-    /// `finish` they widen only the extent's end, and only if they do not begin before it — so a
-    /// group's text never reaches back to an `open` line above it
-    proj_spans: Vec<crate::span::Span>,
-    /// [`Extent::unfolds`]
-    unfolds: Vec<GlobalId>,
-    referenced_set: crate::hash::Set<GlobalId>,
-    /// which of the group's declared names each declaring token is, the first if it declares several
-    /// ([`Scoped::members`])
-    members: crate::hash::Map<TokIx, u32>,
-    /// the ids of the binders in force where the walk stands, outermost first: the enclosing module
-    /// blocks' parameters, then (for a where-function) its enclosing clauses' pattern variables, then
-    /// every binder passed inside the group. A use's distance from the top of this stack to its
-    /// binder is what is hashed for it ([`Self::local`]): the number its de Bruijn index was when a
-    /// use carried one
-    stack: Binders,
-    /// the node the walk stands at (the one that holds the use of a local being hashed)
-    at: crate::span::Span,
-    /// the ids whose latest binder, of those that the walk has come to, is a written `_` ([`NoKey::UsesABlank`]). A pop leaves them: a use outside the binder's scope is a
-    /// fault either way
-    blanks: crate::hash::Set<BinderId>,
-    /// the same of those that list a module's arguments ([`NoKey::NoListOfArguments`])
-    lists: crate::hash::Set<BinderId>,
-    /// the first scoping fault met (a use whose binder is not in force or is a written `_`, or a name bound in its own
-    /// binder's scope): a group with one has no key ([`Self::finish_checked`]) and is refused where groups are checked
-    /// ([`Self::scoping_fault_and_binders`])
-    fault: Option<NoKey>,
-    /// the stack that the walk may use: it recurses as deep as the group nests, outside any task,
-    /// so that nothing would catch an unwinding
-    budget: antt_terms::StackBudget,
-    /// the node at which the walk ran out of stack, if it did: it has gone no further down since,
-    /// and the group has no key ([`Self::finish_checked`])
-    too_deep: Option<crate::span::Span>,
-    /// the walk hashes nothing: nothing is written, no global is named and no place is noted
-    checking: bool,
-    /// though `checking`, the walk notes the globals that the group refers to ([`Self::unhashed`])
-    cites: bool,
-    /// the walk notes every binder that it comes to ([`Self::scoping_fault_and_binders`])
-    every_binder: Option<Vec<(TokIx, bool)>>,
-    /// in that walk: of each binder so far, whether it binds an instance
-    of_an_instance: crate::hash::Map<BinderId, bool>,
-    /// in that walk: the first name that binds an instance at one binder and none at another
-    both_ways: Option<crate::span::Span>,
-    /// The walk writes a LIKENESS and no key ([`Self::likeness`]): what two readings of one tree share, whoever made their names. Left out: how a name came to
-    /// be (written, given, generated), a binder's name where nothing finds the binder by it, the text of a name that the group declares,
-    /// a `module _` block's number, the name that an `open` line is reported under, the `.` and the `?` that antt's own tokens of a projection and of a
-    /// named hole hold, the order of the constructors that share a name, how the record type with no field is said ([`Self::ty`], [`Self::has_no_field`]). Put in: at a tactic's call, which variables a nearer one of their spelling hides; at a hole, which `let`s ([`Self::hidden_from_its_reach`]).
-    likeness: bool,
-    /// in a likeness: the token of each binder that the walk has come to
-    spelled: crate::hash::Map<BinderId, TokIx>,
-    /// in a likeness: those of them that a `let` binds
-    defined: crate::hash::Set<BinderId>,
-    /// the binders that come into force now are a `let`'s
-    of_a_let: bool,
-    /// the [`crate::ast::Guest`] that the walk stands in: its arena and its first node
-    guest: Option<(u32, u32)>,
-    /// a plug-in has made nodes of the arena that the walk stands in
-    by_a_plugin: bool,
-    /// [`Ast::marks`] of that arena
-    marks: Vec<u8>,
-    /// of each node that has a mark: how much had been written when the walk came to it, and the marks
-    marked: Vec<(usize, u8)>,
-    /// (tests) every use of a local the walk has passed: the node that holds it, its binder, and
-    /// the distance hashed for it
-    #[cfg(test)]
-    uses: Vec<(crate::span::Span, BinderId, u32)>,
-}
-
-// ---- the byte encoding: a tag byte per construct, lengths before sequences, strings
-// length-prefixed; nothing clever, only injective ----
-impl<'a, 't> GroupKey<'a, 't> {
-    /// Start a key: `context` is whatever outside the group decides its elaboration — the kernel
-    /// build id, the options (`allow_holes`, natives, whether hover types are recorded),
-    /// the resource limits in force, the module name —
-    /// already serialized by the caller. `budget` is the calling thread's.
-    pub fn begin(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        context: &[u8],
-        budget: antt_terms::StackBudget,
-    ) -> Self {
-        let mut k = GroupKey::checking(tk, name_of, budget);
-        k.checking = false;
-        k.buf.reserve(4096);
-        k.buf.extend_from_slice(b"antt group key 2\0");
-        k.str_bytes(context);
-        k
+        entailed
     }
 
-    /// As [`Self::begin`], for a group that no record is looked up or made for: [`Self::finish_checked`] gives no key and no tickets, and the rest as after `begin`.
-    pub(crate) fn unhashed(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        budget: antt_terms::StackBudget,
-    ) -> Self {
-        let mut k = GroupKey::checking(tk, name_of, budget);
-        k.cites = true;
-        k
+    fn has_met(&mut self, long: Arc<Entailed>) {
+        long.symbols.iter().for_each(|d| _ = self.entailed.mark(*d));
+        self.read.mark(long.symbols[0]);
+        self.long.push(long);
     }
 
-    fn checking(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        budget: antt_terms::StackBudget,
-    ) -> Self {
-        budget.check_thread();
-        GroupKey {
-            buf: Vec::new(),
-            tk,
-            name_of,
-            referenced: Vec::new(),
-            referenced_set: crate::hash::Set::default(),
-            members: crate::hash::Map::default(),
-            lo: u32::MAX,
-            hi: 0,
-            places: Vec::new(),
-            in_context: false,
-            in_a_telescope: false,
-            telescopes: Vec::new(),
-            proj_spans: Vec::new(),
-            unfolds: Vec::new(),
-            stack: Binders::default(),
-            at: crate::span::Span { start: 0, end: 0 },
-            blanks: Default::default(),
-            lists: Default::default(),
-            fault: None,
-            budget,
-            too_deep: None,
-            checking: true,
-            cites: false,
-            every_binder: None,
-            of_an_instance: Default::default(),
-            both_ways: None,
-            likeness: false,
-            spelled: Default::default(),
-            defined: Default::default(),
-            of_a_let: false,
-            guest: None,
-            by_a_plugin: false,
-            marks: Vec::new(),
-            marked: Vec::new(),
-            #[cfg(test)]
-            uses: Vec::new(),
-        }
-    }
-
-    /// The first scoping fault of `group` and the groups nested in it: a use of a local variable
-    /// whose binder is not in force or is a written `_`, with the span of the node that holds it, or a name bound inside
-    /// its own binder's scope; or, in place of these, that the group nests too deep for
-    /// `budget`. `None` if none. The session calls this on every group of a checked file or an
-    /// entry before it admits it (`session/entry.rs` `check_group`), and on every group of a module
-    /// that imports syntax, but not on another module elaborated as an import: there
-    /// [`Self::finish_checked`] gives such a group no key.
-    ///
-    /// With it: the token of every binder of `group` and of the groups nested in it, at any depth, in the order in which the walk comes to them, each with whether it is a
-    /// parameter of a `module _` block around the group. (Where the group nests too deep: of those that the walk came to.) And the place of a name that binds an instance at one binder and
-    /// none at another, if there is one. And what [`Self::unhashed`] gives, which is of use only if there is no fault.
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn scoping_fault_and_binders(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        group: &Scoped,
-        budget: antt_terms::StackBudget,
-    ) -> (
-        Option<NoKey>,
-        Vec<(TokIx, bool)>,
-        Option<crate::span::Span>,
-        KeyParts,
+    /// Into `reads`, which holds none of `own`, goes what was marked. A symbol with a long bound that was read with all that it entails gives one read in place of those.
+    /// What comes out does not go by the order of the reads.
+    fn listed(
+        mut self,
+        reads: &mut Vec<Read>,
+        own: &Few<'_>,
+        (table, globals): (&crate::elab::Table, &antt_terms::Globals),
     ) {
-        let mut k = GroupKey::unhashed(tk, name_of, budget);
-        k.every_binder = Some(Vec::new());
-        k.scoped(group);
-        let (binders, both_ways) = (k.every_binder.take().unwrap_or_default(), k.both_ways);
-        let (parts, fault) = k.has_walked();
-        (fault, binders, both_ways, parts)
-    }
-
-    /// (tests) The fault alone.
-    #[cfg(test)]
-    pub(crate) fn scoping_fault(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        group: &Scoped,
-        budget: antt_terms::StackBudget,
-    ) -> Option<NoKey> {
-        Self::scoping_fault_and_binders(tk, name_of, group, budget).0
-    }
-
-    fn no_key(&self) -> Option<NoKey> {
-        self.too_deep.map(NoKey::TooDeep).or(self.fault)
-    }
-
-    /// Called on entry to each recursive function of the walk: whether it has run out of stack,
-    /// here or earlier.
-    fn gives_out(&mut self) -> bool {
-        if self.too_deep.is_none() && self.budget.exhausted() {
-            self.too_deep = Some(self.at);
+        if self.long.is_empty() {
+            return;
         }
-        self.too_deep.is_some()
-    }
-
-    /// (tests) For every use of a local variable in `group` and the groups nested in it, the span
-    /// of the node that holds the use and its de Bruijn index as this walk counts it: what the
-    /// scope checker's tests print a local by, now that a use holds no index.
-    #[cfg(test)]
-    pub(crate) fn indices(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        group: &Scoped,
-    ) -> Vec<(crate::span::Span, BinderId, u32)> {
-        let mut k = GroupKey::begin(tk, name_of, b"", antt_terms::StackBudget::UNLIMITED);
-        k.scoped(group);
-        k.uses
-    }
-
-    /// What a key is the hash of, less the group's own text: the tree, with no place in it. By it a test holds two readings to one tree.
-    #[cfg(test)]
-    pub(crate) fn tree(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        group: &Scoped,
-    ) -> Vec<u8> {
-        let mut k = GroupKey::begin(tk, name_of, b"", antt_terms::StackBudget::UNLIMITED);
-        for (t, place) in group.members().into_iter().zip(0..) {
-            k.members.entry(t).or_insert(place);
-        }
-        k.scoped(group);
-        k.buf
-    }
-
-    /// What `group` has in common with any other reading of the same tree, in which the same items have the same names by `name_of`: the tree as a key's walk
-    /// writes it, with no place in it, less what hangs on who made its names (the field `likeness` says what). (The tests' `tree`, but for that.)
-    /// With it: the items that the tree cites, each once, in order of their ids. `None`: the walk met a scoping fault, or ran out of stack.
-    pub(crate) fn likeness(
-        tk: Toks<'t>,
-        name_of: &'a dyn Fn(GlobalId) -> std::sync::Arc<str>,
-        group: &Scoped,
-        budget: antt_terms::StackBudget,
-    ) -> Option<(Vec<u8>, Vec<GlobalId>)> {
-        let mut k = GroupKey::begin(tk, name_of, b"", budget);
-        k.likeness = true;
-        for (t, place) in group.members().into_iter().zip(0..) {
-            k.members.entry(t).or_insert(place);
-        }
-        k.scoped(group);
-        k.referenced.sort();
-        k.no_key().is_none().then_some((k.buf, k.referenced))
-    }
-
-    /// The key, or why the group has none: the number hashed for a use of a local with no binder in
-    /// force would be made up, a use of a written `_` and a name bound in its own binder's scope are faults too, for which a group is refused, and a walk that
-    /// ran out of stack has not seen the whole group. A key is taken outside any declaration's task,
-    /// which is what confines a panic, and not every group keyed was checked first (an imported
-    /// module's is not), so this does not panic on any of these faults.
-    pub fn finish_checked(self, group: &Scoped) -> Result<KeyParts, NoKey> {
-        let (parts, none) = self.finish_inner(group);
-        match none {
-            None => Ok(parts),
-            Some(why) => Err(why),
-        }
-    }
-
-    /// [`Self::finish_checked`] for a group known to be well scoped (tests): panics otherwise.
-    #[cfg(test)]
-    pub fn finish(self, group: &Scoped) -> KeyParts {
-        self.finish_checked(group).unwrap_or_else(|why| match why {
-            NoKey::Unbound(id, at) => panic!(
-                "a use of the binder {id} has no binder in force (in the node at bytes {}..{})",
-                at.start, at.end
-            ),
-            NoKey::UsesABlank(at) => panic!(
-                "a written `_` is used as a variable (in the node at bytes {}..{})",
-                at.start, at.end
-            ),
-            NoKey::NoListOfArguments(at) => panic!("a list of arguments is misused at {at:?}"),
-            NoKey::BoundUnderItself(name) => panic!(
-                "the name at bytes {}..{} is bound under itself",
-                name.start, name.end
-            ),
-            NoKey::TooDeep(_) => panic!("the group nests deeper than the stack can follow"),
-        })
-    }
-
-    fn finish_inner(mut self, group: &Scoped) -> (KeyParts, Option<NoKey>) {
-        let members = (!self.checking).then(|| group.members());
-        for (t, place) in members.into_iter().flatten().zip(0..) {
-            self.members.entry(t).or_insert(place);
-        }
-        self.scoped(group);
-        self.has_walked()
-    }
-
-    fn has_walked(mut self) -> (KeyParts, Option<NoKey>) {
-        // and the group's own TEXT, first token to last: a record reproduces its report at byte
-        // positions relative to the group's start, so what lies between its tokens — comments,
-        // layout — must be as recorded; what lies between GROUPS stays out of every key
-        let (lo, mut hi) = if self.lo <= self.hi {
-            (self.lo, self.hi)
-        } else {
-            (0, 0)
+        let hashes = table.hashes(globals);
+        let of = |r: &Read| {
+            let d = (r.kind == ReadKind::Iface).then(|| globals.lookup(&r.name))??;
+            (hashes.iface_hash(d) == Some(r.hash)).then_some(d)
         };
-        // a projection name written inside the group (`r.f`, possibly its last token) counts
-        // to the extent; one that names an `open`ed item stands in the `open` above and does not
-        // (nor does one at a ticket: whether it is the group's own cannot be told)
-        let labels = std::mem::take(&mut self.proj_spans);
-        for sp in &labels {
-            if sp.placed() == crate::span::Placed::Written && sp.start >= lo {
-                hi = hi.max(sp.end);
-            }
-        }
-        let runs = std::mem::take(&mut self.places);
-        let mut extent = self.text_and_places((lo, hi), &runs);
-        if !runs.is_empty() && !labels.is_empty() {
-            self.tag(0xFC);
-            for at in labels {
-                self.relative(
-                    extent
-                        .holds(at)
-                        .then(|| at.relative_to(extent.origin()))
-                        .flatten(),
-                );
-            }
-        }
-        extent.unfolds = std::mem::take(&mut self.unfolds);
-        for (bytes, runs) in std::mem::take(&mut self.telescopes) {
-            self.text_and_places(bytes, &runs);
-        }
-        let minted = self.tk.tokens().minted;
-        if minted || !self.marked.is_empty() {
-            self.tag(0xFD);
-            self.bool(minted);
-            self.len(self.marked.len());
-        }
-        for (at, marks) in std::mem::take(&mut self.marked) {
-            self.len(at);
-            self.tag(marks);
-        }
-        let none = self.no_key();
-        let key = (!self.checking).then(|| Sha256::digest(&self.buf));
-        ((key, self.referenced, extent), none)
-    }
-
-    /// Writes the text from `lo` to `hi`, and the places `runs`, each counted from where that text or its tickets begin.
-    fn text_and_places(
-        &mut self,
-        (lo, hi): (u32, u32),
-        runs: &[(crate::span::Span, u32)],
-    ) -> Extent {
-        if !self.checking {
-            self.tag(0xFF);
-            self.str(&self.tk.src()[lo as usize..hi as usize]);
-        }
-        let mut tickets: Vec<u32> = (runs.iter())
-            .filter_map(|(at, _)| match at.placed() {
-                crate::span::Placed::Ticket(k) => Some(k),
-                _ => None,
-            })
+        // (the newest first, so that what another entails is mostly passed over)
+        let mut todo = std::collections::BinaryHeap::from_iter(reads.iter().filter_map(of));
+        todo.iter().for_each(|d| _ = self.read.mark(*d));
+        todo.extend(self.long.iter().map(|it| it.symbols[0]));
+        let (mut met, mut below, mut whole) = (Marks::default(), Marks::default(), Vec::new());
+        let mut singly = Vec::new();
+        let mut known: crate::hash::Map<_, _> = self
+            .long
+            .into_iter()
+            .map(|it| (it.symbols[0], it))
             .collect();
-        tickets.sort_unstable();
-        tickets.dedup();
-        let extent = Extent {
-            bytes: (lo, hi),
-            tickets,
-            unfolds: Vec::new(),
-        };
-        if !runs.is_empty() {
-            self.tag(0xFE);
-            self.len(runs.len());
-            for (at, times) in runs {
-                // (each but "nowhere" was taken into the extent as it was noted)
-                let nowhere = at.placed() == crate::span::Placed::Nowhere;
-                let origin = extent.origin();
-                self.relative((!nowhere).then(|| at.relative_to(origin).expect("in the group")));
-                self.u32(*times);
-            }
-        }
-        extent
-    }
-
-    fn relative(&mut self, at: Option<crate::span::Relative>) {
-        match at {
-            Some(crate::span::Relative::Bytes(from, to)) => {
-                self.tag(0);
-                self.u32(from);
-                self.u32(to);
-            }
-            Some(crate::span::Relative::Ticket(k)) => {
-                self.tag(1);
-                self.u32(k);
-            }
-            None => self.tag(2),
-        }
-    }
-
-    /// Whether a host or a plug-in has placed nodes of the group: the table is one that a host made, or has given out a ticket, or a plug-in has built here. They place
-    /// what they build as they like, at tickets or at ranges of the text. Where antt alone has read the text, the tree and the text fix every place.
-    fn placed_by_a_host(&self) -> bool {
-        let tokens = self.tk.tokens();
-        tokens.minted || !tokens.handles.is_empty() || self.by_a_plugin
-    }
-
-    /// A place that the walk leaves out of a text's key, since the group's own text fixes it. ("Nowhere", which a host may give where it has
-    /// nothing to say, is noted and does not count as text of the group: it would stretch that text back to the file's first byte,
-    /// and every edit above would miss the record.)
-    fn place(&mut self, at: crate::span::Span) {
-        match (self.placed_by_a_host(), at.placed()) {
-            (false, _) => {}
-            (true, crate::span::Placed::Nowhere) => self.note(at),
-            (true, _) => self.span(at),
-        }
-    }
-
-    /// Whether the walk stands at a block's level parameter or a fixity line: a name there is hashed, but no extent takes its span.
-    fn is_outside(&self) -> bool {
-        self.in_context && !self.in_a_telescope
-    }
-
-    /// Where a host places what the group holds, `at` is the next place of the group, or of the telescope that the walk stands in.
-    fn note(&mut self, at: crate::span::Span) {
-        if self.is_outside() || self.checking || !self.placed_by_a_host() {
-            return;
-        }
-        match self.places.last_mut() {
-            Some((last, times)) if *last == at => *times = times.saturating_add(1),
-            _ => self.places.push((at, 1)),
-        }
-    }
-
-    // (while a group is only checked, `checking`, nothing is written)
-    fn tag(&mut self, t: u8) {
-        if !self.checking {
-            self.buf.push(t);
-        }
-    }
-    fn u32(&mut self, n: u32) {
-        if !self.checking {
-            self.buf.extend_from_slice(&n.to_le_bytes());
-        }
-    }
-    fn u64(&mut self, n: u64) {
-        if !self.checking {
-            self.buf.extend_from_slice(&n.to_le_bytes());
-        }
-    }
-    fn bool(&mut self, b: bool) {
-        if !self.checking {
-            self.buf.push(b as u8);
-        }
-    }
-    fn len(&mut self, n: usize) {
-        self.u64(n as u64);
-    }
-    fn str(&mut self, s: &str) {
-        self.str_bytes(s.as_bytes());
-    }
-    fn str_bytes(&mut self, s: &[u8]) {
-        if !self.checking {
-            self.len(s.len());
-            self.buf.extend_from_slice(s);
-        }
-    }
-    /// a token by its TEXT (a name, a numeral): never by its index; its span widens the extent
-    /// ([`Self::span`]). For a name that stands in no text, a mark
-    /// (generated, or given) and its maker (`by`) are hashed before its text: a report shows a
-    /// generated binder otherwise than a written one of the same spelling. (Nothing recorded is
-    /// known to show a GIVEN name otherwise than a written one. It is marked all the same: the mark
-    /// costs nothing, and the group's text does not hold the name.) Its anchor widens the extent as a
-    /// written name's place does.
-    fn tok(&mut self, t: TokIx) {
-        self.span(self.tk.span(t));
-        if self.checking {
-            return;
-        }
-        // (the mark stands where a written name's length does: no text is this long)
-        match self.tk.origin(t) {
-            _ if self.likeness => {}
-            crate::names::Origin::Written(_) => {}
-            crate::names::Origin::Generated { by, .. } => {
-                self.u64(u64::MAX);
-                self.str(by);
-            }
-            crate::names::Origin::Given { by, .. } => {
-                self.u64(u64::MAX - 1);
-                self.str(by);
-            }
-        }
-        // (a binder that antt inserted, as for a field that a pattern passes over, shadows nothing, where a written one of that name does)
-        if !self.likeness && self.tk.binder_id(t).is_inserted() {
-            self.u64(u64::MAX - 2);
-        }
-        let s = self.tk.text(t);
-        self.str(s);
-    }
-
-    /// one of the group's declared names, where it is declared and where it is mentioned
-    /// (`Head::Sibling`, `Head::Where`, `PatHead::Sibling`): the declaring token by its text, and which of
-    /// the group's declared names that token is, the first if it declares several. Two declared
-    /// names can share a text (`go` under two clauses), and the elaborator goes by the token
-    fn member(&mut self, t: TokIx) {
-        self.hint(t);
-        self.u32(self.members.get(&t).copied().unwrap_or(u32::MAX));
-    }
-
-    /// In a likeness, at a call of a tactic and at a hole: which of the binders in force a nearer one of its spelling hides, each by how far out it is bound. A tactic reaches what
-    /// whoever made the call could cite where it stands (`Cx::writable_or_generated_in`). So does whoever fills a hole, and a blank in a `let` that they can use waits for the hole
-    /// (spec §5.7): no verdict hangs on anything else in their reach, so at a hole only the binders that a `let` binds are noted (`only_lets`). Binders' names are in no likeness otherwise. A print that has to
-    /// respell one of two alike brings the hidden one into reach. A binder with a generated name is cited by no spelling: nothing hides it, and it hides nothing.
-    /// So a print that spells it like another binder in force, and so hides one of the two, has another likeness; at a hole, if the hidden one is a `let`'s.
-    fn hidden_from_its_reach(&mut self, only_lets: bool) {
-        let (tk, in_force) = (
-            self.tk,
-            self.stack.in_force_now().collect::<Vec<BinderId>>(),
-        );
-        // the spellings of the nearer binders that a text can name
-        let mut nameable: crate::hash::TextSet<&str> = crate::hash::TextSet::default();
-        let mut hidden = Vec::new();
-        for (k, b) in in_force.iter().enumerate().rev() {
-            let Some(text) = self.spelled.get(b).map(|t| tk.text(*t)) else {
-                continue;
-            };
-            if text == "_" || !b.nameable() {
+        while let Some(d) = todo.pop() {
+            if below.has(d) || !met.mark(d) {
                 continue;
             }
-            if nameable.contains(text) && (!only_lets || self.defined.contains(b)) {
-                hidden.push(k as u32);
-            }
-            nameable.insert(text);
-        }
-        self.len(hidden.len());
-        hidden.into_iter().rev().for_each(|k| self.u32(k));
-    }
-
-    /// a name by which the walk finds nothing: a binder's, or one that the group declares, which is found by its number here (whoever compares two likenesses
-    /// holds the declared names' texts beside them). As [`Self::tok`]; no part of a likeness
-    fn hint(&mut self, t: TokIx) {
-        if !self.likeness {
-            self.tok(t);
-        }
-    }
-
-    /// a projection-name token by its text; its span is set aside (`proj_spans`) rather than
-    /// widening the extent now
-    fn proj_tok(&mut self, t: TokIx) {
-        if !self.in_context {
-            self.proj_spans.push(self.tk.span(t));
-        }
-        let s = self.tk.text(t);
-        // (antt's own token of a projection holds the dot, a host's does not)
-        self.str(match self.likeness {
-            true => s.trim_start_matches('.'),
-            false => s,
-        });
-    }
-
-    /// a span inside the group (a clause's, a pattern's) or a telescope: widens that one's extent,
-    /// and hashes nothing
-    fn span(&mut self, sp: crate::span::Span) {
-        if self.is_outside() {
-            return;
-        }
-        let nowhere = self.in_a_telescope && sp.placed() == crate::span::Placed::Nowhere;
-        if !nowhere && !matches!(sp.placed(), crate::span::Placed::Ticket(_)) {
-            self.lo = self.lo.min(sp.start);
-            self.hi = self.hi.max(sp.end);
-        }
-        self.note(sp);
-    }
-    fn opt_tok(&mut self, t: Option<TokIx>) {
-        match t {
-            Some(t) => {
-                self.tag(1);
-                self.tok(t);
-            }
-            None => self.tag(0),
-        }
-    }
-    /// The binder whose name is token `t` comes into force.
-    fn push(&mut self, t: TokIx) {
-        self.push_as(t, false);
-    }
-    /// The same; `instance`: `⦃ ⦄` or `let instance` binds it.
-    fn push_as(&mut self, t: TokIx, instance: bool) {
-        let name = self.tk.span(t);
-        let id = self.tk.binder_id(t);
-        if self.stack.in_force(id) {
-            self.fault.get_or_insert(NoKey::BoundUnderItself(name));
-        }
-        if let Some(all) = &mut self.every_binder {
-            all.push((t, self.in_context));
-            if self.of_an_instance.insert(id, instance) == Some(!instance) {
-                self.both_ways.get_or_insert(name);
-            }
-        }
-        if self.likeness {
-            self.spelled.insert(id, t);
-            // (a host may give one id to two binders, of which one is in force at a time)
-            match self.of_a_let {
-                true => _ = self.defined.insert(id),
-                false => _ = self.defined.remove(&id),
-            }
-        }
-        match self.tk.tokens().kind(t) == TokKind::Rw(Rw::Underscore) {
-            true => _ = self.blanks.insert(id),
-            // (an id is a place's first byte, and a host may name a binder where another of its binders is a `_`. Only one of an id is in force at a time)
-            false if !self.blanks.is_empty() => _ = self.blanks.remove(&id),
-            false => {}
-        }
-        if !self.lists.is_empty() {
-            self.lists.remove(&id);
-        }
-        self.stack.push(id);
-    }
-    fn push_tuple_pats(&mut self, ps: &[TuplePat]) {
-        // (a loop, so that it never stops short as the rest of the walk does when the stack runs
-        // low: callers rely on every binder being pushed)
-        let mut todo: Vec<_> = ps.iter().rev().collect();
-        while let Some(p) = todo.pop() {
-            match p {
-                TuplePat::Name(t) | TuplePat::Anon(t) => self.push(*t),
-                TuplePat::Tuple(qs) | TuplePat::Record(_, qs) => todo.extend(qs.iter().rev()),
-            }
-        }
-    }
-    fn push_arg_pats(&mut self, ps: &[ArgPat]) {
-        // A field `⦃x⦄` that the pattern passes over is bound where it would be written: `(k, false)` sorts before the written argument `k`.
-        // The patterns come last first, for the stack below, each with whether `⦃ ⦄` binds it.
-        fn to_bind<'p>(tk: Toks<'_>, ps: &'p [ArgPat]) -> impl Iterator<Item = (&'p Pat, bool)> {
-            let mut all: Vec<_> = ps.iter().enumerate().collect();
-            all.sort_by_key(|(k, p)| match p {
-                ArgPat::Named(x, _) => {
-                    (tk.tokens().written_before(x.tok)).map_or((*k, true), |k| (k, false))
+            let name = hashes.name_of(ItemRef::Def(d)).expect(SEEN);
+            let name = Some(name).filter(|name| !own.contains(name));
+            let long = known.remove(&d).or_else(|| hashes.entailed(d));
+            match (name, long) {
+                (Some(name), Some(long)) if long.symbols.iter().all(|d| self.read.has(*d)) => {
+                    long.symbols[1..].iter().for_each(|d| _ = below.mark(*d));
+                    whole.push((name, long));
                 }
-                ArgPat::Explicit(_) => (*k, true),
-            });
-            let in_brackets = |p: &ArgPat| matches!(p, ArgPat::Named(x, _) if x.instance);
-            (all.into_iter().rev()).map(move |(_, p)| (p.pattern(), in_brackets(p)))
-        }
-        let mut todo: Vec<_> = to_bind(self.tk, ps).collect();
-        while let Some((p, instance)) = todo.pop() {
-            match p {
-                Pat::Var(t) => self.push_as(*t, instance),
-                Pat::Anon(t) => self.push(*t),
-                Pat::Hyp(y, h) => [y, h].into_iter().for_each(|t| self.push(*t)),
-                Pat::Tuple(qs) | Pat::Record(.., qs) => {
-                    todo.extend(qs.iter().rev().map(|q| (q, false)));
-                }
-                Pat::Con { pats, .. } => todo.extend(to_bind(self.tk, pats)),
-            }
-        }
-    }
-    /// A use of a local variable: returns what is hashed for it, its distance in binders from the
-    /// top of the stack to its binder (what was its de Bruijn index when a use carried one: the
-    /// keys are the same keys, `tests/entry.rs` `the_keys_of_a_fixed_text_are_what_they_were`). A
-    /// binder's id is a byte offset, or a number in the front end's table, and must not reach a key.
-    /// A use whose binder is not in force is remembered ([`Self::finish_checked`] then gives no key)
-    /// and counts as distance 0. A use of a written `_` is remembered too, whatever its distance. Every use of a variable comes here: a term's, an operator's head, a
-    /// dimension's, a cofibration's.
-    fn local(&mut self, id: BinderId) -> u32 {
-        if !self.blanks.is_empty() && self.blanks.contains(&id) {
-            self.fault.get_or_insert(NoKey::UsesABlank(self.at));
-        }
-        if !self.lists.is_empty() && self.lists.contains(&id) {
-            self.fault.get_or_insert(NoKey::NoListOfArguments(self.at));
-        }
-        match self.stack.distance(id) {
-            Some(distance) => {
-                #[cfg(test)]
-                self.uses.push((self.at, id, distance));
-                distance
-            }
-            // (no key comes of this walk, `finish_checked` says so: the number is never hashed into a
-            // key anyone uses)
-            None => {
-                self.fault.get_or_insert(NoKey::Unbound(id, self.at));
-                0
-            }
-        }
-    }
-    fn global(&mut self, g: GlobalId) {
-        if (self.cites || !self.checking) && self.referenced_set.insert(g) {
-            self.referenced.push(g);
-        }
-        self.stable_name(g);
-    }
-    /// A global by its stable name, as [`Self::global`] writes it, that the group does not refer to.
-    fn stable_name(&mut self, g: GlobalId) {
-        if !self.checking {
-            let n = (self.name_of)(g);
-            self.str(&n);
-        }
-    }
-    fn con_set(&mut self, cands: &[GlobalId]) {
-        if self.checking && !self.cites {
-            return;
-        }
-        // (for a key in the order given: this file's head says why)
-        let mut cands = std::borrow::Cow::Borrowed(cands);
-        if self.likeness {
-            (cands.to_mut()).sort_by_cached_key(|g| (self.name_of)(*g));
-        }
-        self.len(cands.len());
-        for g in cands.iter() {
-            self.global(*g);
-        }
-    }
-
-    // ---- the group ----
-    fn scoped(&mut self, g: &Scoped) {
-        if self.gives_out() {
-            return;
-        }
-        // (where antt alone has read the text, the text fixes the marks)
-        let by = std::mem::replace(&mut self.by_a_plugin, g.ast.plugins().next().is_some());
-        let own = match self.placed_by_a_host() && !self.checking && !self.likeness {
-            true => g.ast.marks(crate::trees::lower::MADE),
-            false => Vec::new(),
-        };
-        let around = std::mem::replace(&mut self.marks, own);
-        // (every field is named, here and in the rest of the walk: the module's head says why)
-        let Scoped {
-            ast,
-            kind,
-            private,
-            sealing:
-                crate::scope::Sealing {
-                    opaque,
-                    unfoldable,
-                    unfolding,
-                    axiom,
-                    no_help,
-                    pattern,
-                    instance,
-                    bundle,
-                },
-            levels,
-            modules,
-            fixities,
-            opened,
-        } = g;
-        // (each gets a note)
-        if !self.likeness {
-            for at in ast.probes_dropped() {
-                self.tag(0xAA);
-                self.span(*at);
-            }
-        }
-        if let Some((_, opened)) = ast.refused_for_a_form().filter(|_| !self.likeness) {
-            self.tag(0xAB);
-            self.len(opened.len());
-            opened.iter().for_each(|g| self.stable_name(*g));
-        }
-        if *bundle {
-            self.tag(0xAC);
-        }
-        if ast.derives_nothing() && !self.likeness {
-            self.tag(0xAD);
-        }
-        self.tag(0xA0);
-        // (one byte of flags: 1 private, 2 abstract, 4 an `unfolding` list follows, 8 `unfoldable`, 16 an axiom, 32 `pattern`, 64 no advice is wanted, which no text says, 128 `instance`)
-        let marks = [
-            *private,
-            *opaque,
-            !unfolding.is_empty(),
-            *unfoldable,
-            *axiom,
-            *pattern,
-            *no_help && !self.likeness,
-            *instance,
-        ];
-        self.tag((0..8).map(|k| u8::from(marks[k]) << k).sum());
-        if !unfolding.is_empty() {
-            self.len(unfolding.len());
-        }
-        for (at, g) in unfolding {
-            self.unfolds.push(*g);
-            self.span(*at);
-            self.global(*g);
-        }
-        // the enclosing CONTEXT — the module blocks' level parameters and telescopes — is hashed
-        // but lies outside the group's own text: it must not widen the group's extent, or every
-        // group in a `module _` block would carry all its earlier siblings in its key (one edit
-        // re-keying everything below it). Each telescope's text goes in by an extent of its own.
-        let module_levels: usize = modules.iter().map(|(_, _, n)| *n as usize).sum();
-        self.len(levels.len());
-        self.in_context = true;
-        for l in &levels[..module_levels.min(levels.len())] {
-            self.tok(*l);
-        }
-        self.in_context = false;
-        for l in &levels[module_levels.min(levels.len())..] {
-            self.tok(*l);
-        }
-        for (k, least) in ast.level_bounds() {
-            self.tag(0xBC);
-            self.u32(*k);
-            self.level(least);
-        }
-        // (a look-up goes by whether an instance was admitted, also one that it does not try)
-        for (at, instance, passes, hidden) in ast.instances_told() {
-            self.tag(0xBA);
-            self.u32(*at);
-            self.bool(*hidden);
-            self.global(*instance);
-            self.passes(passes);
-        }
-        self.len(modules.len());
-        self.in_context = true;
-        // the enclosing module blocks' parameters come into force from nothing, outermost first. A
-        // where-function lists no blocks (scope/decls.rs `where_function`) and stands under what it was
-        // reached with, its enclosing clauses' binders over the blocks' parameters: that stack is
-        // put back
-        let enclosing = std::mem::take(&mut self.stack);
-        for (crate::scope::ModuleId(id), binders, nlev) in modules {
-            // the block's NUMBER is part of the key: rows record it and sibling application
-            // compares it (elab/mod.rs ModulePrefix) — an inserted block above re-elaborates below
-            if !self.likeness {
-                self.u32(*id);
-            }
-            self.u32(*nlev);
-            self.telescope(ast, binders);
-        }
-        if modules.is_empty() {
-            self.stack = enclosing;
-        } else {
-            debug_assert!(
-                enclosing.is_empty(),
-                "a group that lists module blocks is reached from an empty stack"
-            );
-        }
-        // (Of the binders that the walk came to in the blocks' telescopes, the parameters are those that are still in force. One inside a parameter's type binds nothing
-        // for the group.)
-        if let Some(all) = &mut self.every_binder {
-            let (tk, stack) = (self.tk, &self.stack);
-            all.retain(|(t, in_a_telescope)| !in_a_telescope || stack.in_force(tk.binder_id(*t)));
-        }
-        let outer = self.stack.len();
-        // a fixity declaration names the group's operator but may stand on its own line far
-        // above it: hashed, not part of the extent either
-        self.len(fixities.len());
-        for (t, f) in fixities {
-            self.tok(*t);
-            self.fixity(*f);
-        }
-        self.in_context = false;
-        // The names that `open` lines above the group bring decide how its texts are printed. Nothing is
-        // written for a group that stands under none. (No reference: whoever prints one of the names looks at the rows.)
-        if !opened.is_empty() {
-            self.tag(0xA8);
-            self.len(opened.len());
-        }
-        opened.iter().for_each(|o| self.opened(o));
-        match kind {
-            ScopedKind::Function { name, ty, clauses } => {
-                self.tag(0xA1);
-                self.member(*name);
-                self.ty(ast, *ty);
-                self.len(clauses.len());
-                for c in clauses {
-                    self.clause(ast, c);
-                }
-            }
-            ScopedKind::Data(d) => {
-                self.tag(0xA2);
-                self.data(ast, d);
-            }
-            ScopedKind::Record(r) => {
-                self.tag(0xA3);
-                self.record(ast, r);
-            }
-            ScopedKind::Mutual(members) => {
-                self.tag(0xA4);
-                self.len(members.len());
-                // (each member brings the enclosing blocks' parameters into force itself)
-                let here = std::mem::take(&mut self.stack);
-                for m in members {
-                    self.scoped(m);
-                    self.stack.clear();
-                }
-                self.stack = here;
-            }
-            ScopedKind::Open {
-                record,
-                openee,
-                names,
-                defines,
-            } => {
-                self.tag(0xA5);
-                match record {
-                    Some(record) => self.global(*record),
-                    None => self.tag(0xA9),
-                }
-                self.tm(ast, *openee);
-                // (the value is held to have each field that the list names)
-                self.len(names.len());
-                for n in names {
-                    self.len(n.under.len());
-                    n.under.iter().chain([&n.field]).for_each(|f| self.tok(*f));
-                    self.told_ahead(n.ahead);
-                }
-                // (The first name, under which the group is reported. The other names decide nothing of how the group elaborates: each use is a
-                // projection in its own group.)
-                if let Some(first) = names.first() {
-                    self.hint(first.name);
-                }
-                // (a group that admits its value is another group than one that only checks it)
-                if let Some(name) = defines {
-                    self.tag(0xA7);
-                    self.member(*name);
-                }
-            }
-            ScopedKind::Ruleset { name, list } => {
-                self.tag(0xA6);
-                self.member(*name);
-                self.tm(ast, *list);
-            }
-        }
-        self.stack.truncate(outer);
-        (self.marks, self.by_a_plugin) = (around, by);
-    }
-
-    /// An enclosing block's telescope. It has an extent of its own, which does not widen the group's.
-    fn telescope(&mut self, ast: &Ast, binders: &[Binder]) {
-        let own = (self.lo, self.hi, std::mem::take(&mut self.places));
-        (self.lo, self.hi, self.in_a_telescope) = (u32::MAX, 0, true);
-        self.binders(ast, binders);
-        let bytes = Some((self.lo, self.hi)).filter(|(lo, hi)| lo <= hi);
-        let places = std::mem::replace(&mut self.places, own.2);
-        self.telescopes.push((bytes.unwrap_or_default(), places));
-        (self.lo, self.hi, self.in_a_telescope) = (own.0, own.1, false);
-    }
-
-    /// [`crate::scope::OpenedName::ahead`]. A likeness leaves it out: a built tree has none, and must equal the reading of its print.
-    fn told_ahead(&mut self, told: Option<crate::scope::RowOpened>) {
-        let told = told.filter(|_| !self.likeness);
-        let (row, fixity) = told.unwrap_or_default();
-        for some in [told.is_some(), row.is_some(), fixity.is_some()] {
-            self.bool(some);
-        }
-        row.inspect(|row| self.stable_name(*row));
-        fixity.inspect(|fixity| self.fixity(*fixity));
-    }
-
-    fn fixity(&mut self, Fixity { assoc, level }: Fixity) {
-        self.u32(level);
-        self.tag(assoc as u8);
-    }
-
-    fn data(&mut self, ast: &Ast, d: &DataDecl) {
-        let DataDecl {
-            name,
-            params,
-            ty,
-            cons,
-        } = d;
-        self.member(*name);
-        // (the parameters stay in force for the index telescope and every constructor; `scoped` pops them)
-        self.binders(ast, params);
-        self.tm(ast, *ty);
-        self.len(cons.len());
-        for ConDecl { names, ty } in cons {
-            self.len(names.len());
-            for n in names {
-                self.member(*n);
-            }
-            self.tm(ast, *ty);
-        }
-    }
-
-    fn record(&mut self, ast: &Ast, r: &RecordDecl) {
-        let RecordDecl {
-            name,
-            params,
-            ty,
-            fields,
-            field_binders,
-            field_fixities,
-            field_public,
-            field_opened,
-        } = r;
-        self.member(*name);
-        self.binders(ast, params);
-        self.tm(ast, *ty);
-        self.len(fields.len());
-        let marks = field_public.iter().zip(field_opened).zip(field_binders);
-        for (((f, ty), fx), ((public, line), x)) in fields.iter().zip(field_fixities).zip(marks) {
-            self.member(*f);
-            // (a binder apart from the label is a hint, as any binder's name is)
-            let apart = x != f && !self.likeness;
-            let names = line.as_ref().map_or(&[][..], |line| &line.names);
-            let mark = line
-                .as_ref()
-                .map_or(0, |line| 2 + 2 * u8::from(line.public));
-            let mark = mark | u8::from(!names.is_empty()) << 3 | u8::from(apart) << 4;
-            self.tag(u8::from(*public) | mark);
-            if apart {
-                self.tok(*x);
-            }
-            if !names.is_empty() {
-                self.len(names.len());
-                let fixities = line.iter().flat_map(|line| &line.fixities);
-                for (n, own) in names.iter().zip(fixities) {
-                    self.bool(own.is_some());
-                    own.iter().for_each(|own| self.fixity(*own));
-                    self.len(n.under.len());
-                    (n.under.iter().chain([&n.field, &n.name])).for_each(|t| self.proj_tok(*t));
-                    self.told_ahead(n.ahead);
-                }
-            } else if let Some(line) = line {
-                self.told_ahead(line.ahead.map(|(_, row)| (row, None)));
-            }
-            self.ty(ast, *ty);
-            // (a field is in force for the fields after it)
-            self.push(*x);
-            match fx {
-                Some(fx) => {
-                    self.tag(1);
-                    self.fixity(*fx);
-                }
-                None => self.tag(0),
-            }
-        }
-    }
-
-    fn clause(&mut self, ast: &Ast, c: &Clause) {
-        let Clause {
-            span,
-            lhs,
-            body,
-            where_,
-        } = c;
-        self.tag(0xB0);
-        self.span(*span);
-        match lhs {
-            ClauseLhs::Alias => self.tag(0),
-            ClauseLhs::Patterns {
-                pats,
-                // (places, of the name's parts as written: no elaboration reads them)
-                head_parts,
-            } => {
-                head_parts.iter().for_each(|at| self.place(*at));
-                self.tag(1);
-                self.len(pats.len());
-                for p in pats {
-                    self.arg_pat(p);
+                (name, long) => {
+                    singly.extend(name.map(|name| (name, d)));
+                    let all = long.iter().flat_map(|it| &it.symbols);
+                    todo.extend(all.filter(|d| self.read.has(**d)).copied());
                 }
             }
         }
-        let before = self.stack.len();
-        if let ClauseLhs::Patterns {
-            pats,
-            head_parts: _,
-        } = lhs
-        {
-            self.push_arg_pats(pats);
-        }
-        self.tm(ast, *body);
-        self.len(where_.len());
-        for w in where_ {
-            self.scoped(w);
-        }
-        self.stack.truncate(before);
-    }
-
-    /// A telescope, each named binder coming into force after its type (the caller pops them).
-    fn binders(&mut self, ast: &Ast, bs: &[Binder]) {
-        self.len(bs.len());
-        let mut before = None;
-        for b in bs {
-            let Binder {
-                name,
-                // (a place: where an error at an unnamed binder is reported)
-                marker,
-                kind,
-                ty,
-                repeats,
-            } = b;
-            marker.iter().for_each(|at| self.place(*at));
-            // (an implicit binder is found by its name)
-            match name {
-                Some(_) if self.likeness && !kind.is_implicit() => self.tag(1),
-                _ => self.opt_tok(*name),
-            }
-            self.tag(match kind {
-                BinderKind::Explicit => 0,
-                BinderKind::Implicit => 1,
-                BinderKind::Cof => 2,
-                BinderKind::Instance => 3,
-            });
-            if !self.shares(&mut before, *ty, *repeats) {
-                self.ty(ast, *ty);
-            }
-            if let Some(t) = name {
-                self.push_as(*t, *kind == BinderKind::Instance);
-            }
-        }
-    }
-
-    /// Whether a binder of type `ty` is the `y` of `(x y : A)`, whose node was hashed for the binder `before` it. The tag says whether the type follows.
-    fn shares(&mut self, before: &mut Option<TmRef>, ty: TmRef, repeats: bool) -> bool {
-        let shares = before.replace(ty) == Some(ty) && repeats;
-        self.tag(if shares { 1 } else { 2 * u8::from(repeats) });
-        shares
-    }
-
-    fn passes(&mut self, passes: &crate::ast::Passes) {
-        self.levels_passed(passes);
-        passes.rows().for_each(|row| self.global(GlobalId(row)));
-        if let Some(x) = passes.binder() {
-            let x = BinderId::unpacked(x);
-            if !self.lists.remove(&x) {
-                self.fault.get_or_insert(NoKey::NoListOfArguments(self.at));
-            }
-            let distance = self.local(x);
-            self.lists.insert(x);
-            self.u32(distance);
-        }
-    }
-
-    fn levels_passed(&mut self, passes: &crate::ast::Passes) {
-        if !self.checking {
-            self.str(&passes.text(&|_| String::new()));
-        }
-    }
-
-    fn opened(&mut self, o: &crate::scope::OpenedHere) {
-        let crate::scope::OpenedHere {
-            name,
-            head,
-            labels,
-            through,
-            field,
-            operator,
-            fixity,
-            // (not hashed: derived from the group's text, which the key already covers)
-            bound_in_the_group: _,
-            lent,
-            under,
-        } = o;
-        if *under > 0 && !self.likeness {
-            self.tag(0xBF);
-            self.u32(*under);
-        }
-        self.str(name);
-        match head {
-            crate::scope::OpenedFrom::Parameter(k) => {
-                self.bool(false);
-                self.u32(*k);
-            }
-            crate::scope::OpenedFrom::Lent => self.tag(0xB7),
-            crate::scope::OpenedFrom::UsedBehind(_) if self.checking => {}
-            crate::scope::OpenedFrom::UsedBehind(behind) => {
-                self.tag(0xBB);
-                self.bool(behind.of_the_header);
-                let name = |g| (self.name_of)(GlobalId(g)).to_string();
-                let digest = || {
-                    let mut h = antt_text::hash::Sha256::new();
-                    // (in an order that is the same in every run)
-                    let mut paths = Vec::from_iter(&behind.paths);
-                    paths.sort_by_key(|it| &it.1);
-                    for (item, path, passes) in paths {
-                        h.str(path);
-                        h.str(&name(item.0));
-                        h.str(&passes.text(&name));
-                    }
-                    h.finish()
-                };
-                let digest = match self.likeness {
-                    true => digest(),
-                    false => *behind.in_a_key.get_or_init(digest),
-                };
-                self.buf.extend_from_slice(&digest.0);
-            }
-            crate::scope::OpenedFrom::Used(g, passes) => {
-                self.tag(0xB9);
-                self.stable_name(*g);
-                self.levels_passed(passes);
-                (passes.rows()).for_each(|row| self.stable_name(GlobalId(row)));
-            }
-            crate::scope::OpenedFrom::Global(g) => {
-                self.bool(true);
-                self.stable_name(*g);
-            }
-        }
-        self.len(labels.len());
-        labels.iter().for_each(|l| self.str(l));
-        self.u32(through.map_or(0, |k| k + 1));
-        // (an operator of the blocks' own, a parameter or a definition, has no labels and no field)
-        if let Some(field) = field {
-            self.stable_name(*field);
-        }
-        self.bool(*lent);
-        self.bool(*operator);
-        // (the parentheses around an operand hang on the levels)
-        self.bool(fixity.is_some());
-        if let Some(fixity) = fixity {
-            self.fixity(*fixity);
-        }
-    }
-
-    // ---- terms ----
-    /// What the core is told of a node beside its form (`crate::trees::lower`). Under a host no text fixes it.
-    fn marks_of(&mut self, ast: &Ast, t: TmRef) {
-        let own = self.marks.get(t.0 as usize).copied().unwrap_or(0);
-        if !self.marks.is_empty() {
-            let all = own | u8::from(ast.is_meant_from_outside(t)) << 6;
-            self.marked
-                .extend((all != 0).then_some((self.buf.len(), all)));
-        }
-    }
-
-    /// Where the walk comes into a term that was read for a host: what its prints go by.
-    #[inline(never)]
-    fn names_of_a_guest(&mut self, ast: &Ast, t: TmRef) {
-        let guest = ast.guest(t).filter(|_| !self.likeness);
-        let here = guest.map(|g| (ast.tree(), g.from));
-        if std::mem::replace(&mut self.guest, here) == here {
-            return;
-        }
-        self.tag(0xB8);
-        self.bool(guest.is_some_and(|g| g.instances_aside));
-        let names = guest.map_or(&[][..], |g| &g.names);
-        self.len(names.len());
-        for (id, name) in names {
-            self.u32(self.stack.distance(*id).unwrap_or(u32::MAX));
-            self.str(name);
-        }
-        let lent = guest.map_or(&[][..], |g| &g.lent);
-        self.len(lent.len());
-        lent.iter().for_each(|o| self.opened(o));
-    }
-
-    /// [`Self::tm`] of a signature, of a binder's or a field's type, or of a Π's codomain. There a text's `record {}` is the record type with no field, which a host builds as another node: a likeness takes them for one.
-    fn ty(&mut self, ast: &Ast, t: TmRef) {
-        match ast.get(t) {
-            Tm::RecordLit(fields) if self.likeness && fields.is_empty() => self.no_field(),
-            _ => self.tm(ast, t),
-        }
-    }
-
-    fn no_field(&mut self) {
-        self.tag(0x2E);
-    }
-
-    /// Whether `t` is the record type with no field, as a host builds it, or as a print writes it where nothing says that a type is meant: `let T : Type 0 = record {} in T`.
-    fn has_no_field(&self, ast: &Ast, t: TmRef) -> bool {
-        match ast.get(t) {
-            Tm::RecTy(fields, _) => fields.is_empty(),
-            Tm::Let {
-                pat: LetPat::Name(x),
-                ty: Some(ty),
-                val,
-                body,
-            } => {
-                matches!(ast.get(*ty), Tm::Type(Level::Num(0)))
-                    && matches!(ast.get(*val), Tm::RecordLit(fields) if fields.is_empty())
-                    && *ast.get(*body) == Tm::Head(Head::Local(self.tk.binder_id(*x)))
-            }
-            _ => false,
-        }
-    }
-
-    fn tm(&mut self, ast: &Ast, t: TmRef) {
-        // a term's span covers the punctuation between its parts (arrows, the parentheses round a part), so the extent takes that in
-        self.span(ast.span(t));
-        self.at = ast.span(t);
-        if self.gives_out() {
-            return;
-        }
-        self.names_of_a_guest(ast, t);
-        self.marks_of(ast, t);
-        match ast.get(t) {
-            Tm::Head(h) => {
-                self.tag(0x01);
-                self.head(ast, h);
-            }
-            Tm::App(..) | Tm::Proj(..) | Tm::ProjN(..) => self.spine(ast, t),
-            Tm::OpApp { .. } => self.operators(ast, t),
-            Tm::Lam(bs, body) => {
-                self.tag(0x06);
-                self.len(bs.len());
-                let before = self.stack.len();
-                let mut typed = None;
-                for b in bs {
-                    self.lam_binder(ast, b, &mut typed);
-                }
-                self.tm(ast, *body);
-                self.stack.truncate(before);
-            }
-            Tm::Pi(bs, cod) => {
-                self.tag(0x07);
-                let before = self.stack.len();
-                self.binders(ast, bs);
-                self.ty(ast, *cod);
-                self.stack.truncate(before);
-            }
-            Tm::Ext(dims, a, faces) => {
-                self.tag(0x08);
-                self.len(dims.len());
-                let before = self.stack.len();
-                for d in dims {
-                    self.hint(*d);
-                    self.push(*d);
-                }
-                self.tm(ast, *a);
-                self.faces(ast, faces);
-                self.stack.truncate(before);
-            }
-            Tm::Sub(..) => self.restrictions(ast, t),
-            Tm::Times(bs) => {
-                self.tag(0x0A);
-                let before = self.stack.len();
-                self.binders(ast, bs);
-                self.stack.truncate(before);
-            }
-            _ if self.likeness && self.has_no_field(ast, t) => self.no_field(),
-            // (A LABEL is a part of the type, in a likeness too, where a binder's name is left out.)
-            Tm::RecTy(bs, labels) => {
-                self.tag(0x2C);
-                self.len(bs.len());
-                labels.iter().for_each(|label| self.tok(*label));
-                let before = self.stack.len();
-                self.binders(ast, bs);
-                self.stack.truncate(before);
-            }
-            Tm::Tuple(xs) => {
-                self.tag(0x0B);
-                self.tms(ast, xs);
-            }
-            Tm::RecordLit(fs) => {
-                self.tag(0x0C);
-                self.len(fs.len());
-                for (f, x) in fs {
-                    self.tok(*f);
-                    self.tm(ast, *x);
-                }
-            }
-            Tm::RecordUpdate(of, fs) => {
-                self.tag(0x2D);
-                self.tm(ast, *of);
-                self.len(fs.len());
-                for (f, x) in fs {
-                    self.tok(*f);
-                    self.tm(ast, *x);
-                }
-            }
-            Tm::Let { pat, ty, val, body } => {
-                self.tag(0x0D);
-                match pat {
-                    LetPat::Name(n) => {
-                        self.tag(0);
-                        self.hint(*n);
-                    }
-                    LetPat::Instance(n) => {
-                        self.tag(3);
-                        self.hint(*n);
-                    }
-                    LetPat::Arguments(n) => {
-                        self.tag(4);
-                        self.hint(*n);
-                    }
-                    LetPat::Tuple(ps) => {
-                        self.tag(1);
-                        self.tuple_pats(ps);
-                    }
-                    LetPat::Record(labels, ps) => {
-                        self.tag(2);
-                        self.labels(labels);
-                        self.tuple_pats(ps);
-                    }
-                }
-                match ty {
-                    Some(t) => {
-                        self.tag(1);
-                        self.tm(ast, *t);
-                    }
-                    None => self.tag(0),
-                }
-                self.tm(ast, *val);
-                // (the type and the value stand outside the pattern's names; the body under them)
-                let before = self.stack.len();
-                self.of_a_let = true;
-                match pat {
-                    LetPat::Name(n) => self.push(*n),
-                    LetPat::Arguments(n) => {
-                        self.push(*n);
-                        self.lists.insert(self.tk.binder_id(*n));
-                    }
-                    LetPat::Instance(n) => self.push_as(*n, true),
-                    LetPat::Tuple(ps) | LetPat::Record(_, ps) => self.push_tuple_pats(ps),
-                }
-                self.of_a_let = false;
-                self.tm(ast, *body);
-                self.stack.truncate(before);
-            }
-            Tm::Unfold(unfolding, body) => {
-                self.tag(0x26);
-                self.len(unfolding.len());
-                for (at, g) in unfolding {
-                    self.unfolds.push(*g);
-                    self.span(*at);
-                    self.global(*g);
-                }
-                self.tm(ast, *body);
-            }
-            Tm::Type(l) => {
-                self.tag(0x0E);
-                self.level(l);
-            }
-            Tm::I => self.tag(0x0F),
-            Tm::F => self.tag(0x10),
-            Tm::Prf(c) => {
-                self.tag(0x11);
-                self.cof(c);
-            }
-            Tm::Dim(d) => {
-                self.tag(0x12);
-                self.dim(*d);
-            }
-            Tm::Numeral(digits) => {
-                self.tag(0x24);
-                self.str(digits);
-            }
-            Tm::Text(written) => {
-                self.tag(0x28);
-                self.str(written);
-            }
-            Tm::Refused(refusal) => {
-                self.tag(0x25);
-                self.str(&refusal.message.finding());
-            }
-            Tm::Cof(c) => {
-                self.tag(0x13);
-                self.cof(c);
-            }
-            Tm::Sys(faces) => {
-                self.tag(0x14);
-                self.faces(ast, faces);
-            }
-            Tm::Coe {
-                kind,
-                r,
-                s,
-                dim,
-                line,
-                body,
-            } => {
-                match kind {
-                    Coercion::Coe => self.tag(0x15),
-                    Coercion::Formal => self.tag(0x2A),
-                    Coercion::Total => self.tag(0x2B),
-                }
-                self.tm(ast, *r);
-                self.tm(ast, *s);
-                self.hint(*dim);
-                self.push(*dim);
-                self.tm(ast, *line);
-                self.stack.pop();
-                self.tm(ast, *body);
-            }
-            Tm::Hcom { r, s, cap, tubes } => {
-                self.tag(0x16);
-                self.tm(ast, *r);
-                self.tm(ast, *s);
-                self.tm(ast, *cap);
-                self.tubes(ast, tubes);
-            }
-            Tm::Com {
-                r,
-                s,
-                dim,
-                line,
-                cap,
-                tubes,
-            } => {
-                self.tag(0x17);
-                self.tm(ast, *r);
-                self.tm(ast, *s);
-                self.hint(*dim);
-                self.push(*dim);
-                self.tm(ast, *line);
-                self.stack.pop();
-                self.tm(ast, *cap);
-                self.tubes(ast, tubes);
-            }
-            Tm::V(a) => {
-                self.tag(0x18);
-                self.tms(ast, a);
-            }
-            Tm::Vin(a) => {
-                self.tag(0x19);
-                self.tms(ast, a);
-            }
-            Tm::Vproj(a) => {
-                self.tag(0x1A);
-                self.tms(ast, a);
-            }
-            Tm::InS(a) => {
-                self.tag(0x1B);
-                self.tm(ast, *a);
-            }
-            // (where the name stands is a place, and places stay out of a key)
-            Tm::Tactic {
-                tactic,
-                shape,
-                name_at,
-                args,
-                options,
-                own,
-            } => {
-                self.place(*name_at);
-                if self.likeness {
-                    self.hidden_from_its_reach(false);
-                }
-                self.tag(0x23);
-                self.global(*tactic);
-                self.u32(*shape);
-                self.tms(ast, args);
-                self.tms(ast, own.as_slice());
-                self.u32(options.len() as u32);
-                for (which, n) in options {
-                    self.u32(*which);
-                    self.u32((*n >> 32) as u32);
-                    self.u32(*n as u32);
-                }
-            }
-            Tm::Back(a) => {
-                self.tag(0x29);
-                self.tm(ast, *a);
-            }
-            // (the set's name and the members': so a group's key moves when the list of a set that it names does)
-            Tm::Brought { by, members } => {
-                self.tag(0x27);
-                self.tm(ast, *by);
-                self.tms(ast, members);
-            }
-            Tm::OutS(a) => {
-                self.tag(0x1C);
-                self.tm(ast, *a);
-            }
-            Tm::Elim {
-                scrut,
-                motives,
-                cases,
-            } => {
-                self.tag(0x1D);
-                match scrut {
-                    Some(s) => {
-                        self.tag(1);
-                        self.tm(ast, *s);
-                    }
-                    None => self.tag(0),
-                }
-                self.tms(ast, motives);
-                self.len(cases.len());
-                for Case {
-                    con,
-                    // (a place, and the spelling that one error message quotes from it)
-                    con_span,
-                    pats,
-                    body,
-                } in cases
-                {
-                    self.place(*con_span);
-                    self.pat_head(con);
-                    self.len(pats.len());
-                    for p in pats {
-                        self.arg_pat(p);
-                    }
-                    let before = self.stack.len();
-                    self.push_arg_pats(pats);
-                    self.tm(ast, *body);
-                    self.stack.truncate(before);
-                }
-            }
-            // transient pattern forms: unreachable from a finished group's roots, hashed anyway
-            Tm::PatVar(t) => {
-                self.tag(0x1E);
-                self.tok(*t);
-            }
-            Tm::PatAnon(_) => self.tag(0x1F),
-            Tm::PatHyp(a, b) => {
-                self.tag(0x20);
-                self.tok(*a);
-                self.tok(*b);
-            }
-            Tm::PatTuple(ps) => {
-                self.tag(0x21);
-                self.len(ps.len());
-                for p in ps {
-                    self.pat(p);
-                }
-            }
-            Tm::PatNest(p) => {
-                self.tag(0x22);
-                self.pat(p);
-            }
-        }
-    }
-
-    /// An operator application, walked as a LOOP down its FIRST operand while that is one too: a
-    /// chain of a left-associative operator `a + b + c …`, or a run of postfix operators, nests
-    /// there as deep as it is long, and the operator resolver builds it by a loop of its own, so
-    /// no probed descent has gone down it before this walk. It writes what [`Self::tm`] would write
-    /// walking the first operand as it walks the others: each level's tag, operator, operand count
-    /// and "present" mark for its first operand, from the outside in; the foot's operands; then
-    /// each level's remaining operands from the inside out. `t` is a [`Tm::OpApp`] whose span and
-    /// position `tm` has just noted.
-    fn operators(&mut self, ast: &Ast, mut t: TmRef) {
-        let mut outside_in: Vec<&[Option<TmRef>]> = Vec::new();
-        loop {
-            let Tm::OpApp {
-                op,
-                // (places, of the operator's name parts as written)
-                parts,
-                args,
-            } = ast.get(t)
-            else {
-                unreachable!("entered at an operator application, and followed only into one")
-            };
-            parts.iter().for_each(|at| self.place(*at));
-            self.tag(0x03);
-            self.head(ast, op);
-            self.len(args.len());
-            match args.split_first() {
-                Some((Some(first), rest)) if matches!(ast.get(*first), Tm::OpApp { .. }) => {
-                    self.tag(1);
-                    outside_in.push(rest);
-                    t = *first;
-                    // (what `tm` does on entering a term)
-                    self.span(ast.span(t));
-                    self.at = ast.span(t);
-                    self.marks_of(ast, t);
-                }
-                _ => {
-                    self.operands(ast, args);
-                    break;
-                }
-            }
-        }
-        for rest in outside_in.into_iter().rev() {
-            self.operands(ast, rest);
-        }
-    }
-
-    /// An operator's operands in order, each present or absent (a section's hole).
-    fn operands(&mut self, ast: &Ast, args: &[Option<TmRef>]) {
-        for a in args {
-            match a {
-                Some(a) => {
-                    self.tag(1);
-                    self.tm(ast, *a);
-                }
-                None => self.tag(0),
-            }
-        }
-    }
-
-    /// A run of restrictions `x [φ ↦ u] [ψ ↦ v] …`, walked as a LOOP, so that a flat run of any
-    /// length takes no stack (the operator resolver nests such a run by a loop of its own, so no
-    /// probed descent has gone down it before this walk). It writes what [`Self::tm`] would write
-    /// walking the restricted term as it walks any other: each level's tag from the outside in, then
-    /// the term at the foot, then the faces from the inside out. `t` is a [`Tm::Sub`] whose span
-    /// and position `tm` has just noted.
-    fn restrictions(&mut self, ast: &Ast, mut t: TmRef) {
-        let mut outside_in: Vec<&[Face]> = Vec::new();
-        while let Tm::Sub(a, faces) = ast.get(t) {
-            self.tag(0x09);
-            outside_in.push(faces);
-            t = *a;
-            if matches!(ast.get(t), Tm::Sub(..)) {
-                // (what `tm` does on entering a term)
-                self.span(ast.span(t));
-                self.at = ast.span(t);
-                self.marks_of(ast, t);
-            }
-        }
-        self.tm(ast, t);
-        for faces in outside_in.into_iter().rev() {
-            self.faces(ast, faces);
-        }
-    }
-
-    /// An application spine or projection chain, walked as a LOOP from the outside in (head
-    /// last), so that a flat `f x₁ … xₙ` of any length takes no stack: each link's tag and
-    /// argument, then the head.
-    fn spine(&mut self, ast: &Ast, mut t: TmRef) {
-        self.span(ast.span(t));
-        let outermost = t;
-        loop {
-            // (an inner link's place lies in the outermost's text)
-            if t != outermost && matches!(ast.get(t), Tm::App(..) | Tm::Proj(..) | Tm::ProjN(..)) {
-                self.place(ast.span(t));
-                self.marks_of(ast, t);
-            }
-            match ast.get(t) {
-                Tm::App(f, arg) => {
-                    self.tag(0x02);
-                    match arg {
-                        Arg::Explicit(x) => {
-                            self.tag(0);
-                            self.tm(ast, *x);
-                        }
-                        Arg::Named(n, x) => {
-                            self.tag(1);
-                            self.arg_label(*n);
-                            self.tm(ast, *x);
-                        }
-                        Arg::Levels(ls) => {
-                            self.tag(2);
-                            self.len(ls.len());
-                            for l in ls {
-                                self.level(l);
-                            }
-                        }
-                    }
-                    t = *f;
-                }
-                Tm::Proj(a, fld) => {
-                    self.by_a_label();
-                    self.proj_tok(*fld);
-                    t = *a;
-                }
-                // (the use of `n` under `open f use {0 as n}` projects by the label, and its print, `f.0`, by the number)
-                Tm::ProjN(a, k, _) if self.likeness => {
-                    self.by_a_label();
-                    self.str(&k.to_string());
-                    t = *a;
-                }
-                Tm::ProjN(a, k, label) => {
-                    self.tag(0x05);
-                    self.u32(*k);
-                    let at = label.0.map_or(ast.span(t), |it| self.tk.span(it));
-                    self.proj_spans.extend((!self.in_context).then_some(at));
-                    t = *a;
-                }
-                _ => {
-                    self.tag(0x7F);
-                    self.tm(ast, t);
-                    return;
-                }
-            }
-        }
-    }
-
-    /// The tag of a projection by a label. A likeness writes a projection by a number as one, on purpose; a key keeps the two apart.
-    fn by_a_label(&mut self) {
-        self.tag(0x04);
-    }
-
-    fn tms(&mut self, ast: &Ast, xs: &[TmRef]) {
-        self.len(xs.len());
-        for x in xs {
-            self.tm(ast, *x);
-        }
-    }
-
-    fn head(&mut self, ast: &Ast, h: &Head) {
-        match h {
-            Head::Local(ix) => {
-                self.tag(0);
-                let d = self.local(*ix);
-                self.u32(d);
-            }
-            Head::Global(g, passes) => {
-                let passed = !passes.is_empty();
-                self.tag(if passed { 12 } else { 1 });
-                self.global(*g);
-                if passed {
-                    self.passes(passes);
-                }
-            }
-            Head::Con(cands) => {
-                self.tag(2);
-                self.con_set(cands);
-            }
-            Head::Sibling(t) => {
-                self.tag(3);
-                self.member(*t);
-            }
-            Head::Where(t) => {
-                self.tag(4);
-                self.member(*t);
-            }
-            Head::Hole { name, contents } => {
-                if self.likeness {
-                    self.hidden_from_its_reach(true);
-                }
-                self.tag(5);
-                match name {
-                    // (antt's own token of a named hole holds the `?`, a host's name cannot)
-                    Some(t) if self.likeness => {
-                        self.tag(1);
-                        self.span(self.tk.span(*t));
-                        self.str(self.tk.text(*t).trim_start_matches('?'));
-                    }
-                    _ => self.opt_tok(*name),
-                }
-                match contents {
-                    Some(c) => {
-                        self.tag(1);
-                        self.tm(ast, *c);
-                    }
-                    None => self.tag(0),
-                }
-            }
-            Head::Placeholder => self.tag(6),
-            Head::Derived(it) => {
-                let (sort, which) = (&it.sort, &it.which);
-                if !it.passes.is_empty() {
-                    self.tag(13);
-                    self.passes(&it.passes);
-                }
-                // (a tag of its own where it is meant from outside: the key of a tree that holds no such head stays as it was)
-                self.tag(if it.from_outside { 11 } else { 7 });
-                self.global(*sort);
-                match which {
-                    crate::ast::Derived::NoConfusion => self.tag(0),
-                    crate::ast::Derived::NoConfusionFn => self.tag(1),
-                    crate::ast::Derived::Diag => self.tag(2),
-                    crate::ast::Derived::BelowTy => self.tag(3),
-                    crate::ast::Derived::Below => self.tag(4),
-                    crate::ast::Derived::RecBelow => self.tag(5),
-                    crate::ast::Derived::IsSet => self.tag(8),
-                    crate::ast::Derived::Discrete => self.tag(9),
-                    crate::ast::Derived::Ap(c) => {
-                        self.tag(6);
-                        self.global(*c);
-                    }
-                    crate::ast::Derived::Tail(c, d) => {
-                        self.tag(7);
-                        self.global(*c);
-                        self.u32(*d);
-                    }
-                }
-            }
-            // (transient: no finished group holds one, so no key does)
-            Head::Opened { k } => {
-                self.tag(8);
-                self.u32(*k);
-            }
-            Head::ProjOf { of, field } => {
-                self.tag(9);
-                self.tm(ast, *of);
-                self.proj_tok(*field);
-            }
-            Head::FromOutside(g) => {
-                self.tag(10);
-                self.global(*g);
-            }
-        }
-    }
-
-    /// A λ binder, coming into force after its type if it has one (`before`: the type of the last typed binder).
-    fn lam_binder(&mut self, ast: &Ast, b: &LamBinder, before: &mut Option<TmRef>) {
-        match b {
-            LamBinder::Name(t) => {
-                self.tag(0);
-                self.hint(*t);
-                self.push(*t);
-            }
-            LamBinder::Anon(t) => {
-                self.tag(1);
-                self.push(*t);
-            }
-            LamBinder::Implicit { field, name } => {
-                self.tag(2);
-                self.arg_label(*field);
-                self.hint(*name);
-                self.push_as(*name, field.instance);
-            }
-            LamBinder::Typed { name, ty, repeats } => {
-                self.tag(3);
-                self.hint(*name);
-                if !self.shares(before, *ty, *repeats) {
-                    self.tm(ast, *ty);
-                }
-                self.push(*name);
-            }
-            LamBinder::Tuple(ps) => {
-                self.tag(4);
-                self.tuple_pats(ps);
-                self.push_tuple_pats(ps);
-            }
-            LamBinder::Record(labels, ps) => {
-                self.tag(5);
-                self.labels(labels);
-                self.tuple_pats(ps);
-                self.push_tuple_pats(ps);
-            }
-            // (the type stands under none of the pattern's names)
-            LamBinder::Annotated { labels, parts, ty } => {
-                self.tag(6);
-                self.tm(ast, *ty);
-                self.bool(labels.is_some());
-                if let Some(labels) = labels {
-                    self.labels(labels);
-                }
-                self.tuple_pats(parts);
-                self.push_tuple_pats(parts);
-            }
-        }
-    }
-
-    /// The labels of a record's pattern: each says which field its part is, so it is in a likeness too, where a binder's name is left out.
-    fn labels(&mut self, labels: &Labels) {
-        self.bool(labels.rest);
-        self.len(labels.len());
-        labels.iter().for_each(|label| self.tok(*label));
-    }
-
-    fn tuple_pats(&mut self, ps: &[TuplePat]) {
-        if self.gives_out() {
-            return;
-        }
-        self.len(ps.len());
-        for p in ps {
-            match p {
-                TuplePat::Name(t) => {
-                    self.tag(0);
-                    self.hint(*t);
-                }
-                TuplePat::Anon(_) => self.tag(1),
-                TuplePat::Tuple(qs) => {
-                    self.tag(2);
-                    self.tuple_pats(qs);
-                }
-                TuplePat::Record(labels, qs) => {
-                    self.tag(3);
-                    self.labels(labels);
-                    self.tuple_pats(qs);
-                }
-            }
-        }
-    }
-
-    fn level(&mut self, l: &Level) {
-        if self.gives_out() {
-            return;
-        }
-        match l {
-            Level::Num(n) => {
-                self.tag(0);
-                self.u32(*n);
-            }
-            Level::Param(k) => {
-                self.tag(1);
-                self.u32(*k);
-            }
-            Level::Plus(l, n) => {
-                self.tag(2);
-                self.level(l);
-                self.u64(*n);
-            }
-            Level::Max(a, b) => {
-                self.tag(3);
-                self.level(a);
-                self.level(b);
-            }
-            Level::Blank => self.tag(4),
-        }
-    }
-
-    fn dim(&mut self, d: Dim) {
-        match d {
-            Dim::Zero => self.tag(0),
-            Dim::One => self.tag(1),
-            Dim::Var(ix) => {
-                self.tag(2);
-                let index = self.local(ix);
-                self.u32(index);
-            }
-        }
-    }
-
-    fn cof(&mut self, c: &Cof) {
-        if self.gives_out() {
-            return;
-        }
-        match c {
-            Cof::Eq(a, b) => {
-                self.tag(0);
-                self.dim(*a);
-                self.dim(*b);
-            }
-            Cof::And(a, b) => {
-                self.tag(1);
-                self.cof(a);
-                self.cof(b);
-            }
-            Cof::Or(a, b) => {
-                self.tag(2);
-                self.cof(a);
-                self.cof(b);
-            }
-            Cof::Forall(t, body) => {
-                self.tag(3);
-                self.hint(*t);
-                self.push(*t);
-                self.cof(body);
-                self.stack.pop();
-            }
-            Cof::Var(ix) => {
-                self.tag(4);
-                let d = self.local(*ix);
-                self.u32(d);
-            }
-        }
-    }
-
-    fn faces(&mut self, ast: &Ast, fs: &[Face]) {
-        self.len(fs.len());
-        for Face {
-            cof,
-            cof_span,
-            body,
-        } in fs
-        {
-            self.at = *cof_span;
-            self.place(*cof_span);
-            self.cof(cof);
-            self.tm(ast, *body);
-        }
-    }
-
-    fn tubes(&mut self, ast: &Ast, ts: &[Tube]) {
-        self.len(ts.len());
-        for Tube {
-            cof,
-            cof_span,
-            dim,
-            body,
-        } in ts
-        {
-            self.at = *cof_span;
-            self.place(*cof_span);
-            self.cof(cof);
-            self.hint(*dim);
-            self.push(*dim);
-            self.tm(ast, *body);
-            self.stack.pop();
-        }
-    }
-
-    fn pat_head(&mut self, h: &PatHead) {
-        match h {
-            PatHead::Con(cands) => {
-                self.tag(0);
-                self.con_set(cands);
-            }
-            PatHead::Sibling(t) => {
-                self.tag(1);
-                self.member(*t);
-            }
-            PatHead::Def(g) | PatHead::As(g, _) => {
-                self.tag(2);
-                self.global(*g);
-            }
-            PatHead::Rest => self.tag(3),
-        }
-    }
-
-    fn arg_label(&mut self, ArgLabel { tok, instance }: ArgLabel) {
-        self.tok(tok);
-        self.bool(instance);
-    }
-
-    fn arg_pat(&mut self, p: &ArgPat) {
-        match p {
-            ArgPat::Explicit(p) => {
-                self.tag(0);
-                self.pat(p);
-            }
-            ArgPat::Named(n, p) => {
-                self.tag(1);
-                self.arg_label(*n);
-                self.pat(p);
-            }
-        }
-    }
-
-    fn pat(&mut self, p: &Pat) {
-        if self.gives_out() {
-            return;
-        }
-        match p {
-            Pat::Var(t) => {
-                self.tag(0);
-                self.hint(*t);
-            }
-            Pat::Anon(t) => {
-                self.tag(1);
-                self.span(self.tk.span(*t));
-            }
-            Pat::Hyp(a, b) => {
-                self.tag(2);
-                self.hint(*a);
-                self.hint(*b);
-            }
-            Pat::Tuple(ps) => {
-                self.tag(3);
-                self.len(ps.len());
-                for q in ps {
-                    self.pat(q);
-                }
-            }
-            Pat::Record(span, labels, ps) => {
-                self.tag(5);
-                self.span(*span);
-                self.labels(labels);
-                self.len(ps.len());
-                for q in ps {
-                    self.pat(q);
-                }
-            }
-            Pat::Con { con, span, pats } => {
-                self.tag(4);
-                self.span(*span);
-                self.pat_head(con);
-                self.len(pats.len());
-                for q in pats {
-                    self.arg_pat(q);
-                }
-            }
-        }
+        reads.retain(|r| of(r).is_none());
+        let singly = singly.into_iter().filter(|(_, d)| !below.has(*d));
+        reads.extend(singly.map(|(name, d)| Read {
+            name: Arc::clone(name),
+            kind: ReadKind::Iface,
+            hash: hashes.iface_hash(d).expect(SEEN),
+        }));
+        let whole = (whole.into_iter()).filter(|(_, long)| !below.has(long.symbols[0]));
+        reads.extend(whole.map(|(name, long)| Read {
+            name: Arc::clone(name),
+            kind: ReadKind::Entails,
+            hash: hashes.entailed_hash(&long),
+        }));
     }
 }
 
-#[cfg(test)]
-pub(crate) use super::row::RHASHES;
-pub use super::row::rhash;
-
-/// The tokens at which a scoped group DECLARES table globals — the function's, a data type's and
-/// its constructors', a record's and its fields',
-/// a `mutual` block's members' — each with its text: what an installed record's rows are matched against to give the scope checker the
-/// (token, global) pairs an elaboration would have returned. In declaration order; a name can
-/// occur more than once (constructors of two sorts of one block sharing a spelling).
-pub fn declared_tokens(tk: Toks<'_>, group: &Scoped) -> Vec<(String, TokIx)> {
-    fn walk(tk: Toks<'_>, g: &Scoped, out: &mut Vec<(String, TokIx)>) {
-        match &g.kind {
-            // (its `where`-bound functions are lifted to kernel items under the declaration's
-            // name — `f.@where.g` — and get reports, but no table global of their own)
-            ScopedKind::Function { name, .. } => out.push((tk.text(*name).to_string(), *name)),
-            ScopedKind::Data(d) => {
-                out.push((tk.text(d.name).to_string(), d.name));
-                for c in &d.cons {
-                    for n in &c.names {
-                        out.push((tk.text(*n).to_string(), *n));
-                    }
-                }
-            }
-            ScopedKind::Record(r) => {
-                out.push((tk.text(r.name).to_string(), r.name));
-                for (f, _) in &r.fields {
-                    out.push((tk.text(*f).to_string(), *f));
-                }
-            }
-            ScopedKind::Mutual(members) => {
-                for m in members {
-                    walk(tk, m, out);
-                }
-            }
-            ScopedKind::Ruleset { name, .. } => out.push((tk.text(*name).to_string(), *name)),
-            ScopedKind::Open { defines, .. } => {
-                out.extend(defines.map(|name| (tk.text(name).to_string(), name)));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(tk, group, &mut out);
-    out
-}
-
-#[cfg(test)]
-mod tags_tests {
-    /// Each tag that is written in hexadecimal is written once, so that no two forms go into a key under one tag. The test
-    /// reads this file's own text.
-    #[test]
-    fn no_hexadecimal_tag_is_written_twice() {
-        let (text, call) = (include_str!("key.rs"), concat!("self.tag(", "0x"));
-        let mut seen = std::collections::BTreeSet::new();
-        for (at, _) in text.match_indices(call) {
-            let tag = u8::from_str_radix(&text[at + call.len()..][..2], 16).expect("two digits");
-            assert!(seen.insert(tag), "{tag:#04X} is written twice");
-        }
-        assert!(seen.len() > 50, "{} tags were found", seen.len());
-    }
-}
-
-#[cfg(test)]
-mod binders_tests {
-    use super::*;
-
-    /// [`Binders::distance`] is what a walk down a plain stack finds, after any run of the operations the
-    /// key's walk makes, with binders that stand twice.
-    #[test]
-    fn a_binders_distance_is_what_a_walk_down_the_stack_finds() {
-        let (mut ours, mut plain) = (Binders::default(), Vec::<BinderId>::new());
-        // (a fixed stream: xorshift)
-        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-        let mut next = |below: u64| {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed % below
-        };
-        for _ in 0..40_000 {
-            match next(12) {
-                0..=6 => {
-                    let b = BinderId::at_byte(next(12) as u32);
-                    ours.push(b);
-                    plain.push(b);
-                }
-                7..=9 => {
-                    ours.pop();
-                    plain.pop();
-                }
-                10 => {
-                    let len = plain.len().saturating_sub(next(6) as usize) + 2;
-                    ours.truncate(len);
-                    plain.truncate(len);
-                }
-                _ if next(40) == 0 => {
-                    ours.clear();
-                    plain.clear();
+/// The reads of items that are not `own` (those may be withdrawn). To assume an own symbol is to assume those of its bound.
+pub(crate) fn of_others<'t>(
+    hashes: DigestsOf<'_>,
+    all: impl Iterator<Item = &'t antt_terms::trace::Read>,
+    own: impl Fn(ItemRef) -> bool,
+) -> Trace {
+    let (mut reads, mut todo, mut met) = (Vec::new(), Vec::new(), crate::hash::Set::new());
+    for it in all {
+        todo.push(*it);
+        while let Some(it) = todo.pop() {
+            match (it.kind, it.item()) {
+                (_, item) if !own(item) => reads.push(it),
+                (kind @ KernelReadKind::Body, ItemRef::Def(d)) if met.insert(d) => {
+                    let bound = hashes.bound(d).into_iter().flatten().map(ItemRef::Def);
+                    todo.extend(bound.map(|it| antt_terms::trace::Read::of(it, kind)));
                 }
                 _ => {}
             }
-            assert_eq!(ours.len(), plain.len());
-            for id in 0..12 {
-                let b = BinderId::at_byte(id);
-                let walked = plain.iter().rev().position(|p| *p == b).map(|d| d as u32);
-                assert_eq!(ours.distance(b), walked);
+        }
+    }
+    Trace { reads }
+}
+
+/// The reads for which the [`ReadKind::Entails`] reads among `reads` stand. Each must still hold, or it panics.
+pub(crate) fn one_by_one<'r>(
+    reads: impl Iterator<Item = &'r Read>,
+    table: &crate::elab::Table,
+    globals: &antt_terms::Globals,
+) -> Vec<Read> {
+    let (hashes, mut met, mut all) = (table.hashes(globals), Marks::default(), Vec::new());
+    for r in reads.filter(|r| r.kind == ReadKind::Entails) {
+        let long = (globals.lookup(&r.name).and_then(|d| hashes.entailed(d)))
+            .filter(|long| hashes.entailed_hash(long) == r.hash)
+            .expect(SEEN);
+        if met.has(long.symbols[0]) {
+            continue;
+        }
+        all.extend(long.symbols.iter().filter(|d| met.mark(**d)).map(|d| Read {
+            name: Arc::clone(hashes.name_of(ItemRef::Def(*d)).expect(SEEN)),
+            kind: ReadKind::Iface,
+            hash: hashes.iface_hash(*d).expect(SEEN),
+        }));
+    }
+    all
+}
+
+/// Two limits: one that no checked file states, and one that a file states ([`Limit::is_stated_in_a_file`]). Of several, each is the one that a verdict goes by ([`Limit::rank`]).
+#[derive(Default, Debug)]
+struct Felt([Cell<Option<Limit>>; 2]);
+
+impl Felt {
+    fn note(&self, which: Limit) {
+        let kept = &self.0[usize::from(which.is_stated_in_a_file())];
+        if kept.get().is_none_or(|before| which.rank() < before.rank()) {
+            kept.set(Some(which));
+        }
+    }
+
+    /// The one that no file states comes first; it never ranks after the other.
+    fn all(&self) -> impl Iterator<Item = Limit> {
+        self.0.iter().filter_map(Cell::get)
+    }
+}
+
+impl Recorder {
+    /// A recorder that records ([`Recorder::default`] does not).
+    pub fn enabled() -> Recorder {
+        Recorder {
+            enabled: true,
+            ..Recorder::default()
+        }
+    }
+
+    /// This one, keeping no reads if `limits_alone`.
+    pub(crate) fn of_limits_alone(self, limits_alone: bool) -> Recorder {
+        Recorder {
+            limits_alone,
+            ..self
+        }
+    }
+
+    pub(crate) fn keeps_limits_alone(&self) -> bool {
+        self.limits_alone
+    }
+
+    fn keeps_reads(&self) -> bool {
+        self.enabled && !self.limits_alone
+    }
+
+    /// [`Recorder::enabled`], for a group whose refusal may be kept if `may`.
+    pub(crate) fn keeping_a_refusal(may: bool) -> Recorder {
+        Recorder {
+            may_keep_a_refusal: Cell::new(may),
+            ..Recorder::enabled()
+        }
+    }
+
+    /// The recorder for what is looked at after a task, to word its refusal. Those are reads of a refusal that is kept, and of nothing else.
+    pub(crate) fn for_words(&self) -> &Recorder {
+        if self.is_for_words {
+            return self;
+        }
+        self.for_words.get_or_init(|| {
+            Box::new(Recorder {
+                is_for_words: true,
+                enabled: self.may_keep_a_refusal.get(),
+                ..Recorder::default()
+            })
+        })
+    }
+
+    /// No refusal of the group is kept from here on: for one, the kernel answered "different", which lists no reads, or stopped at a limit that no file states.
+    pub(crate) fn keep_no_refusal(&self) {
+        self.may_keep_a_refusal.set(false);
+    }
+
+    /// A panic was caught where a print computes, and the print went on without that.
+    pub(crate) fn a_print_broke(&self, what: String) {
+        self.broke.borrow_mut().push(what);
+    }
+
+    pub(crate) fn take_what_broke(&self) -> Vec<String> {
+        let for_words = self.for_words.get().map(|it| it.broke.take());
+        [self.broke.take(), for_words.unwrap_or_default()].concat()
+    }
+
+    /// [`Recorder::for_words`], if a refusal may be kept.
+    pub(crate) fn take_for_words(&mut self) -> Option<Recorder> {
+        let for_words = self
+            .for_words
+            .take()
+            .map_or_else(Recorder::default, |it| *it);
+        self.may_keep_a_refusal.get().then_some(for_words)
+    }
+
+    /// Whether this recorder records, be it limits alone.
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// The elaboration did something that depends on a limit's VALUE (steps, memory, or the stack that
+    /// was left) and did not cost the group its admission. For instance, display tidying cut its budget
+    /// to a share of the steps left. What such a group elaborates
+    /// to is known for this run's limits alone. So it gets no record, and its module a file that serves this value of the limit alone, or none if no file states that limit
+    /// (`crate::artifact`, VALIDITY). A group that is admitted and has felt no limit elaborates the
+    /// same under a larger byte budget or arena. `which`: the limit, so that a module above can be told which limit left this one without a
+    /// file.
+    pub fn limit_felt(&self, which: Limit) {
+        self.limit_felt.note(which);
+    }
+
+    /// A limit stopped one run of the group, or the kernel's check of it. If a later run ends with nothing refused, the group has felt that limit: with more room the first run would have ended, and a tactic that goes by a count of steps
+    /// may have given it another term.
+    pub fn a_run_stopped_at(&self, which: Limit) {
+        self.a_run_stopped_at.note(which);
+    }
+
+    pub(crate) fn was_stopped_at(&self) -> Option<Limit> {
+        self.a_run_stopped_at.all().next()
+    }
+
+    /// The group has ended with nothing refused: it has felt the limits that stopped a run of it, if any did ([`Self::a_run_stopped_at`]).
+    pub fn nothing_is_refused(&self) {
+        (self.a_run_stopped_at.all()).for_each(|which| self.limit_felt(which));
+    }
+
+    /// Notes that the group's elaboration learned something of the table row of `g`. Only the id is kept:
+    /// the row may be the group's own and half made, and a hash taken now would stick
+    /// ([`crate::elab::Table::rhash`]). The session hashes the rows noted when the group ends
+    /// ([`Recorder::rows_looked_at`]).
+    pub fn looked_at(&self, g: crate::ast::GlobalId) {
+        if self.keeps_reads() {
+            self.rows.borrow_mut().insert(g);
+        }
+    }
+
+    /// The rows noted by [`Recorder::looked_at`] since the group began, by id.
+    pub fn rows_looked_at(&self) -> Vec<crate::ast::GlobalId> {
+        self.rows.borrow().sorted().copied().collect()
+    }
+
+    /// The limit that the group has felt since it began, if any.
+    pub fn felt_the_limit(&self) -> Option<Limit> {
+        self.limit_felt.all().next()
+    }
+
+    /// `Globals::name_taken(name)` — whether a kernel item of exactly that name exists —, the
+    /// question recorded with its answer ([`ReadKind::NameTaken`]).
+    pub fn name_taken(
+        &self,
+        (table, globals): (&crate::elab::Table, &antt_terms::Globals),
+        name: &str,
+    ) -> bool {
+        let taken = table.name_taken(globals, name);
+        if self.keeps_reads() && !self.name_probes.borrow().contains_key(name) {
+            self.name_probes.borrow_mut().insert(Arc::from(name), taken);
+        }
+        taken
+    }
+
+    /// Whether another installed data declaration has a constructor of `c`'s kernel name. What a message writes for `c` goes by the answer, which is
+    /// recorded as [`Recorder::printed`] records it for a constructor in a printed term.
+    pub fn shares_its_name(
+        &self,
+        globals: &antt_terms::Globals,
+        c: antt_terms::syntax::ConRef,
+    ) -> bool {
+        let Some((name, others)) = con_shared_fact(globals, c) else {
+            return false;
+        };
+        let shared = !others.is_empty();
+        (self.cons.borrow_mut().entry(name).or_default()).extend(others);
+        shared
+    }
+
+    /// A kernel term is being PRINTED into text that can reach the group's record (a note, a
+    /// goal): for every constructor it mentions, and every constructor of an eliminator's declaration, record which other data
+    /// declarations share the constructor's kernel name now — the fact the printer's `c` versus
+    /// `X.c` choice rests on (antt-terms print.rs `con_name`, `Items::con_name_shared`). And record a
+    /// read of the constructor's own declaration: the copier shows successors on a zero as a
+    /// numeral if that declaration has the shape for it (`antt_text::copy::unary_shape`), and a
+    /// term's hash has the constructor's name alone, which stays when the declaration gains a constructor.
+    /// And for every item of another module that it mentions, and every constructor of the file's own, record how the header of the file that the text is about, `home`, lets it
+    /// be written: by its own name, behind a qualifier, or whole ([`Recorder::written`]).
+    /// A term shared as a graph is walked once per node. `hashes`: `globals`' ([`crate::elab::Table::hashes`]).
+    pub fn printed(
+        &self,
+        hashes: DigestsOf<'_>,
+        globals: &antt_terms::Globals,
+        home: &antt_text::show::Home,
+        t: antt_terms::syntax::TmId,
+    ) {
+        self.printed_all(hashes, globals, home, [t]);
+    }
+
+    /// [`Recorder::printed`] of each of `all`, in one walk: what they share is gone through once.
+    pub(crate) fn printed_all(
+        &self,
+        hashes: DigestsOf<'_>,
+        globals: &antt_terms::Globals,
+        home: &antt_text::show::Home,
+        all: impl IntoIterator<Item = antt_terms::syntax::TmId>,
+    ) {
+        use antt_terms::syntax::Tm;
+        if !self.keeps_reads() {
+            return;
+        }
+        let ts = globals.terms();
+        let mut seen: crate::hash::Set<antt_terms::syntax::TmId> = crate::hash::Set::default();
+        let mut stack = Vec::from_iter(all);
+        let mut cons = self.cons.borrow_mut();
+        let (mut met, mut eliminated) = (crate::hash::Set::new(), crate::hash::Set::new());
+        while let Some(t) = stack.pop() {
+            if !seen.insert(t) {
+                continue;
+            }
+            ts.each_child(t, &mut |child| stack.push(child));
+            // (a datum names a few constructors many times, and compiled cases a few types)
+            match ts.get(t) {
+                Tm::Con(c, _) if !met.insert(c) => continue,
+                Tm::Elim(s, _) if !eliminated.insert(s) => continue,
+                _ => {}
+            }
+            // (an eliminator is printed with a case for each constructor of its declaration)
+            let named: Vec<antt_terms::syntax::ConRef> = match ts.get(t) {
+                Tm::Con(c, _) | Tm::PathCon(c, _) => vec![c],
+                Tm::Elim(s, _) => {
+                    let cons = globals.data(s.data).map_or(0, |d| d.cons.len() as u32);
+                    let data = s.data;
+                    (0..cons)
+                        .map(|con| antt_terms::syntax::ConRef { data, con })
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
+            for c in named {
+                let Some((name, others)) = con_shared_fact(globals, c) else {
+                    continue;
+                };
+                cons.entry(name).or_default().extend(others);
+                // (A belt beside braces. The kernel's trace of a group that types such a term can list the
+                // declaration too: the test of a whole check in crates/antt/tests/incr_rule_parts.rs,
+                // `a_number_that_a_report_shows_goes_by_the_shape_of_its_declaration`, passes without this
+                // line, and the unit test `a_printed_constructor_is_a_read_of_its_declaration` does not. It
+                // is listed here because the text hangs on the declaration's shape, whoever else reads it.)
+                if let Some(d) = globals.data(c.data) {
+                    let hash = || hashes.data_hash(c.data).expect(SEEN);
+                    self.item(&d.sorts[0].name, ReadKind::Iface, hash);
+                }
+            }
+            // (every node that holds an item; a constructor whose name others share is written behind its sort's)
+            match ts.get(t) {
+                Tm::Def(d, _) => {
+                    if let Some(d) = globals.def(d) {
+                        self.written(home, &d.name);
+                    }
+                }
+                // (A symbol is written by the definitions that unfold under it, so the question is put of each of them and not of the symbol, whose own
+                // name no header brings. One whose name is not so made is written by that name.)
+                Tm::CofSym(d) => {
+                    if let Some(d) = globals.def(d) {
+                        let members = antt_text::names::symbol_members(&d.name);
+                        if members.is_empty() {
+                            self.written(home, &d.name);
+                        }
+                        for member in &members {
+                            self.written(home, member);
+                        }
+                    }
+                }
+                Tm::DataTy(s, _) | Tm::Elim(s, _) => {
+                    if let Some(d) = globals.data(s.data)
+                        && let Some(sort) = d.sorts.get(s.sort as usize)
+                    {
+                        self.written(home, &sort.name);
+                        // (Over a `mutual` block the cases of every type are printed, and a constructor whose name others share is written behind its OWN
+                        // type's name.)
+                        if let Tm::Elim(..) = ts.get(t) {
+                            for con in &d.cons {
+                                self.constructor_written(home, &con.name);
+                                self.written(home, &d.sorts[con.sort as usize].name);
+                            }
+                        }
+                    }
+                }
+                Tm::RecordTy(r, _) => {
+                    if let Some(r) = globals.record(r) {
+                        self.written(home, &r.name);
+                    }
+                }
+                Tm::Con(c, _) | Tm::PathCon(c, _) => {
+                    if let Some(d) = globals.data(c.data)
+                        && let Some(con) = d.cons.get(c.con as usize)
+                    {
+                        self.constructor_written(home, &con.name);
+                        self.written(home, &d.sorts[con.sort as usize].name);
+                    }
+                }
+                _ => {}
             }
         }
+    }
+
+    /// `name` as [`antt_text::show::Home::written`] gives it for a reader of `home`. Of an item of another module the question
+    /// how the file's header lets it be written is recorded with its answer ([`ReadKind::Brought`]). The same is recorded for an
+    /// operator of the module's own, whose operator form hangs on the file's fixity lines, and for any own item in a host's term or in a text with named blocks.
+    pub fn written<'n>(&self, home: &'n antt_text::show::Home, name: &'n str) -> &'n str {
+        let written = home.written(name);
+        if home.short(name).len() == name.len()
+            || written.contains(antt_text::atoms::HOLE)
+            || home.ways.bear_on_own_items()
+            || home.ways.has_blocks()
+        {
+            self.constructor_written(home, name);
+        }
+        written
+    }
+
+    /// Records how the header lets `name` be written, also for an own constructor: an edit of the header can make it share its name.
+    pub fn constructor_written(&self, home: &antt_text::show::Home, name: &str) {
+        if !home.prefix.is_empty()
+            && self.keeps_reads()
+            && !self.brought_probes.borrow().contains_key(name)
+        {
+            let hash = brought_hash(name, home);
+            (self.brought_probes.borrow_mut()).insert(Arc::from(name), hash);
+        }
+    }
+
+    /// The display would write the item `name` of another module by its whole name, or down from a qualifier for a module above the item's,
+    /// and asked whether a path leads from the module to the item's
+    /// ([`crate::elab::around::Around::way_to`]): `way` is the answer. It is kept in the item's [`ReadKind::Brought`] read, which [`Recorder::written`]
+    /// begins.
+    pub fn out_of_reach(&self, name: &str, way: Option<&antt_text::show::Spelling>) {
+        if self.keeps_reads() && !self.reach_probes.borrow().contains_key(name) {
+            (self.reach_probes.borrow_mut()).insert(Arc::from(name), way.cloned());
+        }
+    }
+
+    /// [`crate::elab::Table::header_says`], asked by the display, for example so that a binder which cannot be written where it is shown goes under no spelling that
+    /// the header brings or a declaration above declares, whether or not the text that is printed mentions the item, and so
+    /// that a path which such a spelling hides is written behind `package.`. Recorded with its answer
+    /// ([`ReadKind::HeaderBrings`]).
+    pub fn header_says_to_show(
+        &self,
+        table: &crate::elab::Table,
+        of: OfTheHeader,
+        word: &str,
+    ) -> bool {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the raw question, which is recorded here with its answer"
+        )]
+        let says = table.header_says(of, word);
+        if self.keeps_reads() && !table.home.prefix.is_empty() {
+            let mut probes = self.header_probes.borrow_mut();
+            let asked = probes.entry(of).or_default();
+            if !asked.contains_key(word) {
+                asked.insert(Arc::from(word), says);
+            }
+        }
+        says
+    }
+
+    /// [`crate::elab::Table::begins_a_path`], recorded with its answer ([`ReadKind::BeginsAPath`]).
+    pub fn begins_a_path(&self, table: &crate::elab::Table, word: &str) -> bool {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the raw question, which is recorded here with its answer"
+        )]
+        let begins = table.begins_a_path(word);
+        if self.keeps_reads() {
+            (self.project_probes.borrow_mut()).insert(Arc::from(word), begins);
+        }
+        begins
+    }
+
+    /// A look-up goes through the instances in scope ([`ReadKind::Instances`]).
+    pub(crate) fn instances(&self, read: Read) {
+        self.push(read);
+    }
+
+    /// A scope-level read of `name` whose interface record hashes to `rhash`.
+    pub fn scope(&self, name: Arc<str>, rhash: Digest) {
+        self.push(Read {
+            name,
+            kind: ReadKind::Scope,
+            hash: rhash,
+        });
+    }
+
+    /// The kernel reads of one task (a task's `Store::reads()`, an admitted
+    /// item's `Trace`, or a refused check's). The kernel says which items were read. `hashes` gives the hash of each, and has to see
+    /// them all: call this while the task runs ([`antt_text::digest::Digests::in_task`]), or before anything that the
+    /// trace names is withdrawn. A published symbol is to stand until the reads are sealed.
+    /// `Err`: hashing stopped, as at a body that is not loaded. That is felt, as a limit that no file states, since reads are missing.
+    pub fn kernel(
+        &self,
+        hashes: DigestsOf<'_>,
+        trace: &Trace,
+    ) -> Result<(), antt_terms::store::ResourceLimitExceeded> {
+        antt_terms::store::catch_resource_limit(|| self.lists(hashes, trace)).inspect_err(|met| {
+            let met = Some(Limit::of(met.resource)).filter(|it| !it.is_stated_in_a_file());
+            self.limit_felt(met.unwrap_or(Limit::Stack))
+        })
+    }
+
+    fn lists(&self, hashes: DigestsOf<'_>, trace: &Trace) {
+        if !self.keeps_reads() {
+            return;
+        }
+        let mut symbols = self.symbols.borrow_mut();
+        for read in &trace.reads {
+            let name = hashes.name_of(read.item()).expect(SEEN);
+            let of_a_definition = "the kernel reads a body or a rank of definitions alone";
+            match (read.kind, read.item()) {
+                (KernelReadKind::Interface, ItemRef::Def(d)) => {
+                    self.interface(hashes, &mut symbols, d)
+                }
+                (KernelReadKind::Body, ItemRef::Def(d)) if hashes.is_a_symbol(d) => {
+                    self.bound(hashes, &mut symbols, d)
+                }
+                (KernelReadKind::Interface, ItemRef::Data(x)) => {
+                    self.item(name, ReadKind::Iface, || hashes.data_hash(x).expect(SEEN));
+                }
+                (KernelReadKind::Interface, ItemRef::Record(r)) => {
+                    self.item(name, ReadKind::Iface, || hashes.record_hash(r).expect(SEEN));
+                }
+                (KernelReadKind::Body, ItemRef::Def(d)) => {
+                    self.item(name, ReadKind::Body, || hashes.body_hash(d).expect(SEEN));
+                }
+                // (the ordinary read of the same item is recorded beside it)
+                (KernelReadKind::Answer, _) => {}
+                (KernelReadKind::Rank, ItemRef::Def(d)) => {
+                    let rank = hashes.rank(d).expect(SEEN);
+                    let mut ranks = self.ranks.borrow_mut();
+                    ranks.entry(rank).or_default().insert(Arc::clone(name));
+                }
+                (KernelReadKind::Body | KernelReadKind::Rank, _) => {
+                    unreachable!("{of_a_definition}")
+                }
+            }
+        }
+    }
+
+    fn interface(&self, hashes: DigestsOf<'_>, symbols: &mut SymbolsRead, d: DefId) {
+        if symbols.marks(d) {
+            return;
+        }
+        match hashes.entailed(d) {
+            Some(long) => symbols.has_met(long),
+            None => {
+                let name = hashes.name_of(ItemRef::Def(d)).expect(SEEN);
+                self.item(name, ReadKind::Iface, || hashes.iface_hash(d).expect(SEEN));
+            }
+        }
+    }
+
+    /// The symbol was assumed, so its interface and those of all that it entails were read.
+    fn bound(&self, hashes: DigestsOf<'_>, symbols: &mut SymbolsRead, d: DefId) {
+        let mut todo = vec![d];
+        while let Some(d) = todo.pop() {
+            if symbols.whole.has(d) || !symbols.assumed.insert(d) {
+                continue;
+            }
+            self.interface(hashes, symbols, d);
+            let Some(long) = hashes.entailed(d) else {
+                todo.extend(hashes.bound(d).expect(SEEN));
+                continue;
+            };
+            for below in &long.symbols {
+                symbols.read.mark(*below);
+                symbols.whole.mark(*below);
+            }
+        }
+    }
+
+    /// The kernel has refused a check of the group, or stopped it at a limit, and another run of the group may yet be admitted: what the check had read counts as read, and so does `before`, the traces
+    /// of what was admitted for it. Not reads of `own` items, which may be withdrawn. After a stop at a limit that no file states, no refusal is kept.
+    pub(crate) fn refused<'t>(
+        &self,
+        hashes: DigestsOf<'_>,
+        refused: &'t antt_terms::Error,
+        before: impl Iterator<Item = &'t Trace>,
+        own: impl Fn(ItemRef) -> bool,
+    ) {
+        if (refused.limit).is_some_and(|it| !Limit::of(it).is_stated_in_a_file()) {
+            self.keep_no_refusal();
+        }
+        let all = before.chain([refused.reads()]).flat_map(|it| &it.reads);
+        // (a refused data declaration reads itself, and has no name by now)
+        let standing = all.filter(|it| hashes.name_of(it.item()).is_some());
+        _ = self.kernel(hashes, &of_others(hashes, standing, own));
+    }
+
+    /// The group has put `name` into its task's layer. It is the group's own, admitted or not.
+    pub(crate) fn lifts(&self, name: &Arc<str>) {
+        if self.keeps_reads() {
+            self.lifted.borrow_mut().push(Arc::clone(name));
+        }
+    }
+
+    pub(crate) fn take_lifted(&self) -> Vec<Arc<str>> {
+        self.lifted.take()
+    }
+
+    /// One kernel item read outside a kernel task (the elaborator reading `Globals::def`/
+    /// `data`/`record` directly): `name` the item's kernel name, `hash` its interface or
+    /// body hash as `kind` says. `hash` is called only if this recorder records and does not have the read yet.
+    pub fn item(&self, name: &Arc<str>, kind: ReadKind, hash: impl FnOnce() -> Digest) {
+        if !self.keeps_reads() {
+            return;
+        }
+        let tag = (Arc::as_ptr(name) as *const u8 as usize, kind);
+        if !self.seen.borrow().contains(&tag) {
+            // (marked once it is hashed: hashing can stop at a body that is not loaded, and a later call must still list the read)
+            let hash = hash();
+            self.seen.borrow_mut().insert(tag);
+            self.reads.borrow_mut().push(Read {
+                name: Arc::clone(name),
+                kind,
+                hash,
+            });
+        }
+    }
+
+    fn push(&self, r: Read) {
+        if !self.keeps_reads() {
+            return;
+        }
+        let tag = (
+            std::sync::Arc::as_ptr(&r.name) as *const u8 as usize,
+            r.kind,
+        );
+        if self.seen.borrow_mut().insert(tag) {
+            self.reads.borrow_mut().push(r);
+        }
+    }
+
+    /// The group's reads, minus those of its OWN items (`own`: their kernel names — its
+    /// definitions', sorts', records', and its constructors' as "<first sort> <constructor>"),
+    /// deduplicated and in a canonical order (by name, kind, hash). The constructor-sharing facts
+    /// become reads here, the group's own sorts taken out of each "other declarations" set (what
+    /// the group itself declares is pinned by its key); so do the exact-name and module-name
+    /// probes of names that are not the group's own, and the ranks that conversion looked at (`globals`: for the order in
+    /// which two definitions of one rank were admitted).
+    pub fn seal(
+        self,
+        own: &[Arc<str>],
+        table: &crate::elab::Table,
+        globals: &antt_terms::Globals,
+    ) -> Arc<[Read]> {
+        self.seal_so(own, (table, globals), true)
+    }
+
+    /// [`Recorder::seal`], which sorts all. Without `in_order` the reads of rows, items and instances are left unsorted and may repeat, since the module's list sorts them.
+    /// The probes behind them are always sorted: `what_it_read` goes through those of the header in that order.
+    pub(crate) fn seal_so(
+        self,
+        own: &[Arc<str>],
+        (table, globals): (&crate::elab::Table, &antt_terms::Globals),
+        in_order: bool,
+    ) -> Arc<[Read]> {
+        let own = Few::of(own.iter().map(|o| &**o));
+        let admitted_as = |d: &str| globals.lookup(d).map(|id| id.0);
+        let mut out: Vec<Read> = self.reads.into_inner();
+        out.retain(|r| !own.contains(&r.name));
+        (self.symbols.into_inner()).listed(&mut out, &own, (table, globals));
+        let as_they_came = if in_order { 0 } else { out.len() };
+        for (con, others) in self.cons.borrow().iter() {
+            let others: Vec<&str> = others
+                .iter()
+                .map(|s| &**s)
+                .filter(|s| !own.contains(s))
+                .collect();
+            out.push(Read {
+                name: Arc::clone(con),
+                kind: ReadKind::ConShared,
+                hash: con_shared_hash(&others),
+            });
+        }
+        let reach_probes = self.reach_probes.borrow();
+        for (name, hash) in self.brought_probes.borrow().iter() {
+            if !own.contains(name) {
+                out.push(Read {
+                    name: Arc::clone(name),
+                    kind: ReadKind::Brought,
+                    hash: match reach_probes.get(name) {
+                        Some(way) => with_what_lies_out_of_reach(*hash, name, way.as_ref()),
+                        None => *hash,
+                    },
+                });
+            }
+        }
+        let of_the_header = (self.header_probes.take().into_iter()).flat_map(|(of, asked)| {
+            (asked.into_iter()).map(move |(word, says)| (of.read_of(&word).into(), says))
+        });
+        for (probes, kind) in [
+            (self.name_probes.take(), ReadKind::NameTaken),
+            (of_the_header.collect(), ReadKind::HeaderBrings),
+            (self.project_probes.take(), ReadKind::BeginsAPath),
+        ] {
+            for (name, yes) in &probes {
+                if !own.contains(name) {
+                    out.push(Read {
+                        name: Arc::clone(name),
+                        kind,
+                        hash: taken_or_free(*yes),
+                    });
+                }
+            }
+        }
+        // the definitions whose ranks were looked at, but for the group's own: least rank first, and of one rank in the
+        // order in which they were admitted
+        let ranks = self.ranks.into_inner();
+        let mut standing: Vec<&str> = Vec::new();
+        for of_one_rank in ranks.values() {
+            let mut of_one_rank: Vec<&str> = (of_one_rank.iter().map(|d| &**d))
+                .filter(|d| !own.contains(d))
+                .collect();
+            of_one_rank.sort_by_key(|d| admitted_as(d));
+            standing.extend(of_one_rank);
+        }
+        if standing.len() > 1 {
+            out.push(Read {
+                name: standing.join(" ").into(),
+                kind: ReadKind::Standing,
+                hash: crate::records::NAME_TAKEN,
+            });
+        }
+        put_in_order(&mut out[as_they_came..]);
+        out.dedup();
+        out.into()
+    }
+}
+
+/// A set of names, ordered by length first: a look-up compares text only with names of the same length.
+pub(crate) struct Few<'n>(Vec<(usize, &'n str)>);
+
+impl<'n> Few<'n> {
+    pub(crate) fn of(names: impl Iterator<Item = &'n str>) -> Few<'n> {
+        let mut all = Vec::from_iter(names.map(|name| (name.len(), name)));
+        all.sort_unstable();
+        Few(all)
+    }
+
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.0.binary_search(&(name.len(), name)).is_ok()
+    }
+}
+
+/// The constructor-sharing fact for constructor `c` NOW: its stable name ("<first sort>
+/// <constructor>", as [`stable_name`] names constructors) and the first-sort names of every
+/// OTHER installed data declaration that declares a constructor of the same kernel name (a
+/// `BTreeSet`, so it iterates sorted, which [`con_shared_hash`] relies on). `None` for a
+/// constructor whose declaration is not installed (nothing printable then).
+fn con_shared_fact(
+    globals: &antt_terms::Globals,
+    c: antt_terms::syntax::ConRef,
+) -> Option<(Arc<str>, std::collections::BTreeSet<Arc<str>>)> {
+    let decl = globals.data(c.data)?;
+    let con = decl.cons.get(c.con as usize)?;
+    let name: Arc<str> = format!("{} {}", decl.sorts[0].name, con.name).into();
+    let others = globals
+        .cons_named(&con.name)
+        .iter()
+        .filter(|k| k.data != c.data)
+        .filter_map(|k| globals.data(k.data).map(|d| Arc::clone(&d.sorts[0].name)))
+        .collect();
+    Some((name, others))
+}
+
+/// What a [`ReadKind::Brought`] read of the item `name` keeps where the display went on to ask whether a path leads to the item's module
+/// ([`Recorder::out_of_reach`]): `brought` ([`brought_hash`]), and the answer `way`; `None`: one does, and the item is written as it would be.
+fn with_what_lies_out_of_reach(
+    brought: Digest,
+    name: &str,
+    way: Option<&antt_text::show::Spelling>,
+) -> Digest {
+    use antt_text::show::Spelling::Through;
+    let mut h = antt_text::hash::Sha256::new();
+    h.update(b"antt brought, and out of reach 1");
+    h.update(&brought.0);
+    h.update(&[match way {
+        None => 0,
+        Some(Through(_)) => 1,
+        Some(_) => 2,
+    }]);
+    h.update(way.map_or(name.into(), |way| way.text(name)).as_bytes());
+    h.str(&crate::artifact::how_it_is_written(way));
+    h.finish()
+}
+
+/// Whether `r` is a [`ReadKind::Brought`] read that holds more than `home`'s header says now: the answer to the second question
+/// ([`with_what_lies_out_of_reach`]), or what the header said while a group bound one of its names anew.
+pub(crate) fn asked_what_lies_out_of_reach(r: &Read, home: &antt_text::show::Home) -> bool {
+    r.kind == ReadKind::Brought && brought_hash(&r.name, home) != r.hash
+}
+
+/// The hash of a read that holds the answer to a yes-or-no question.
+fn taken_or_free(yes: bool) -> Digest {
+    match yes {
+        true => crate::records::NAME_TAKEN,
+        false => crate::records::NAME_FREE,
+    }
+}
+
+/// What a [`ReadKind::Brought`] read of the item `name` keeps of the ways in which `home`'s header lets it be written, all of them in their order,
+/// since a text may hold a later one where a variable hides the best. And of whether `home` lets it be used in operator
+/// form everywhere in the file, and with which fixity if it has one: the parentheses around an operand hang on the levels. And of which of the ways are the
+/// item's own. And of the path for its whole name, if its library is mounted at one.
+fn brought_hash(name: &str, home: &antt_text::show::Home) -> Digest {
+    let operator = home.in_operator_form(name);
+    let mounted = home.mounts.in_a_mark(name);
+    let shared = home.shares_with_the_header(name);
+    let applied = Vec::from_iter(home.ways.at_levels_to(name));
+    let plain = !operator && !shared && mounted == name && applied.is_empty();
+    // (This read does not know where the item's module ends, so it counts every start at or above the item. That may be more ways than a print
+    // can use, and never fewer.)
+    let ways = home.ways_to(name, Some(name.len() as u32));
+    let written = ways.first().map_or(name.into(), |way| way.text(name));
+    // (the two short answers say all only where there is no further way)
+    let one_way = ways.len() < 2;
+    if written == name && plain {
+        return crate::records::NAME_FREE;
+    }
+    if name
+        .strip_suffix(&*written)
+        .is_some_and(|before| before.ends_with('.'))
+        && !written.contains('.')
+        && plain
+        && one_way
+    {
+        return crate::records::NAME_TAKEN;
+    }
+    let mut h = antt_text::hash::Sha256::new();
+    h.update(match operator {
+        true => b"antt brought 3",
+        false => b"antt brought 1",
+    });
+    h.update(written.as_bytes());
+    for way in ways.iter().skip(1) {
+        h.update(&[1]);
+        h.update(way.text(name).as_bytes());
+    }
+    // (Which of the ways the header gives for the item itself. Whoever asks with the name alone goes by those, [`antt_text::show::Home::texts`]: whether a term can be written at a
+    // place, say. A way behind a qualifier is there with or without the item's own: `Q.c`, where `c` means two constructors of `Q`'s module, or one.)
+    for text in home.texts(name) {
+        h.update(&[2]);
+        h.update(text.as_bytes());
+    }
+    if let Some(fixity) = home.fixity(name) {
+        h.update(&[0, fixity.assoc as u8]);
+        h.update(&fixity.level.to_le_bytes());
+    }
+    if shared {
+        h.update(&[4]);
+    }
+    if mounted != name {
+        h.update(&[3]);
+        h.update(mounted.as_bytes());
+    }
+    for (start, passes) in applied {
+        h.update(&[4]);
+        h.update(format!("{} {}", start.text, passes.text(&|_| String::new())).as_bytes());
+    }
+    h.finish()
+}
+
+/// The [`ReadKind::Instances`] read, in the parameters of `block` or elsewhere, of the instances that have these stable names and hashes of rows.
+pub(crate) fn instances_read(
+    block: Option<crate::scope::ModuleId>,
+    names: impl Iterator<Item = (Arc<str>, Digest)>,
+) -> Read {
+    let mut h = antt_text::hash::Sha256::new();
+    h.update(b"antt instances 1");
+    for (name, row) in names {
+        h.update(&(name.len() as u64).to_le_bytes());
+        h.update(name.as_bytes());
+        h.update(&row.0);
+    }
+    Read {
+        name: block.map_or(String::new(), |it| it.0.to_string()).into(),
+        kind: ReadKind::Instances,
+        hash: h.finish(),
+    }
+}
+
+/// The hash a [`ReadKind::ConShared`] read carries for this (sorted) set of other declarations.
+fn con_shared_hash(others: &[&str]) -> Digest {
+    let mut h = antt_text::hash::Sha256::new();
+    h.update(b"antt con-shared 1");
+    h.update(&(others.len() as u64).to_le_bytes());
+    for o in others {
+        h.update(&(o.len() as u64).to_le_bytes());
+        h.update(o.as_bytes());
+    }
+    h.finish()
+}
+
+/// Whether a [`ReadKind::ConShared`] read of the constructor with stable name `name` ("<first
+/// sort> <constructor>") still holds: the data declarations sharing its kernel name now, except
+/// the constructor's own (which need not be installed: it may be the very group being judged),
+/// hash to `hash`.
+fn con_shared_holds(globals: &antt_terms::Globals, name: &str, hash: Digest) -> bool {
+    let Some((sort, con)) = name.split_once(' ') else {
+        return false;
+    };
+    con_shared_now(globals, sort, con) == hash
+}
+
+/// The hash that a [`ReadKind::ConShared`] read of the constructor `con` of the declaration whose first sort is `sort`
+/// carries now.
+pub(crate) fn con_shared_now(globals: &antt_terms::Globals, sort: &str, con: &str) -> Digest {
+    let mut others: Vec<Arc<str>> = globals
+        .cons_named(con)
+        .iter()
+        .filter_map(|k| globals.data(k.data).map(|d| Arc::clone(&d.sorts[0].name)))
+        .filter(|s| **s != *sort)
+        .collect();
+    others.sort();
+    others.dedup();
+    let others: Vec<&str> = others.iter().map(|s| &**s).collect();
+    con_shared_hash(&others)
+}
+
+/// A global's name that stays the same from run to run (ids do not): the kernel's,
+/// module-qualified (a constructor's with its declaration's first sort); for one the kernel did not
+/// admit, the table's own, BARE. Cache keys and recorded reads go by [`row_name`], which
+/// differs for such a row. This one is for the export hash, where the bare name is meant: qualified,
+/// a rejected `x` would hash there as the admitted `M.x` does.
+pub fn stable_name(
+    table: &crate::elab::Table,
+    globals: &antt_terms::Globals,
+    g: crate::ast::GlobalId,
+) -> String {
+    use crate::elab::KernelRef;
+    let gl = table.whether_it_waits_or_not(g);
+    match gl.kernel {
+        KernelRef::Waiting(n) => table.waiting(n).name.to_string(),
+        KernelRef::Def(d) | KernelRef::Sealed(d) | KernelRef::Field(d) => globals
+            .def(d)
+            .map(|x| x.name.to_string())
+            .unwrap_or_else(|| gl.name.clone()),
+        KernelRef::Sort(sr) => globals
+            .data(sr.data)
+            .map(|d| d.sorts[sr.sort as usize].name.to_string())
+            .unwrap_or_else(|| gl.name.clone()),
+        // a constructor's kernel name is not qualified by its sort, and two sorts of one module
+        // may share a constructor spelling: qualify it here so the name identifies the row (a
+        // space cannot occur in a name, so the pair is unambiguous)
+        KernelRef::Con(c) => globals
+            .data(c.data)
+            .map(|d| format!("{} {}", d.sorts[0].name, d.cons[c.con as usize].name))
+            .unwrap_or_else(|| gl.name.clone()),
+        KernelRef::Record(r) => globals
+            .record(r)
+            .map(|x| x.name.to_string())
+            .unwrap_or_else(|| gl.name.clone()),
+        // (a set or a tactic has no kernel name: its own under its module's prefix, as the kernel would have named it)
+        KernelRef::Set | KernelRef::Tactic(_) => {
+            format!("{}{}", gl.home.as_deref().unwrap_or(""), gl.name)
+        }
+        KernelRef::Unadmitted => gl.name.clone(),
+    }
+}
+
+/// The name by which cache keys and recorded reads refer to a row: [`stable_name`], except for a row
+/// the kernel did not admit, whose name is made here. A function of the table's rows and the
+/// kernel's item.
+/// ([`crate::elab::Table::stable_name`] keeps the answer.)
+pub(crate) fn row_name(
+    table: &crate::elab::Table,
+    globals: &antt_terms::Globals,
+    g: crate::ast::GlobalId,
+) -> Arc<str> {
+    use crate::elab::KernelRef;
+    let gl = table.whether_it_waits_or_not(g);
+    match gl.kernel {
+        // a global the kernel did not admit: its name under the module that declared it, a
+        // constructor's and a field's told apart by their sort and record: `M.x`, `M.D c`, `M.R .f` (not `M.R.f`: a record that is refused may be spelled like a child, which has items so named)
+        // (docs/parallelism.md, "The third step", says what that keeps apart). It is made here and
+        // not when the row is filled: under an admitted record, a field whose projection the
+        // kernel refused is such a row, and it is renamed `R.f` after its fill.
+        KernelRef::Unadmitted => {
+            let prefix = gl.home.as_deref().unwrap_or("");
+            match gl.kind {
+                crate::scope::GlobalKind::Con { sort } => {
+                    format!("{prefix}{} {}", table.get(sort).name, gl.name).into()
+                }
+                crate::scope::GlobalKind::Field { record, .. } => {
+                    // (no declared name holds a `.`: what follows the last is the field's own)
+                    let field = gl.name.rsplit('.').next().unwrap_or(&gl.name);
+                    format!("{prefix}{} .{field}", table.get(record).name).into()
+                }
+                _ => format!("{prefix}{}", gl.name).into(),
+            }
+        }
+        // (the kernel's own copy of the name)
+        KernelRef::Def(d) | KernelRef::Sealed(d) | KernelRef::Field(d)
+            if let Some(def) = globals.def(d) =>
+        {
+            Arc::clone(&def.name)
+        }
+        _ => stable_name(table, globals, g).into(),
+    }
+}
+
+/// Stable name → row, over the whole table: the reuse rule's validity check looks recorded reads up
+/// by name. The session's: carried across the modules of an import graph with the table (the checked
+/// file and an entry begin an empty one, and take every row in again). Brought up to date when a
+/// look-up is about to be made ([`NameIndex::catch_up`]), never from inside a task.
+#[derive(Debug, Default)]
+pub struct NameIndex {
+    by_name: crate::hash::Map<Arc<str>, crate::ast::GlobalId>,
+    /// the table's cells below this have been looked at
+    upto: usize,
+    /// those of them that were declared and not yet filled: looked at again once the table lists them as filled
+    unfilled: std::collections::BTreeSet<crate::ast::GlobalId>,
+    /// how much of that list has been read ([`crate::elab::Table::fills`])
+    fills: (usize, u64),
+    /// those that the list has and that were not filled where the table stood
+    hidden: Vec<crate::ast::GlobalId>,
+    /// the rows that were set aside for all threads, and the first id of the table's own part
+    below: Option<(Arc<crate::elab::Common>, u32)>,
+    /// for the rows on the shelves
+    all: Option<Arc<crate::elab::Common>>,
+}
+
+impl NameIndex {
+    /// Take in the rows filled since the last time. Of two rows with one name the one with the
+    /// higher id is found, whichever was filled first.
+    pub fn catch_up(&mut self, table: &crate::elab::Table, globals: &antt_terms::Globals) {
+        if let Some(first) = table.names_below_are_indexed(globals)
+            && self.below.as_ref().is_none_or(|it| it.1 != first)
+        {
+            *self = NameIndex {
+                upto: first as usize,
+                below: Some((Arc::clone(&table.common), first)),
+                ..NameIndex::default()
+            };
+        }
+        (self.all).get_or_insert_with(|| Arc::clone(&table.common));
+        let new = (self.upto..table.len()).map(|i| crate::ast::GlobalId(i as u32));
+        self.unfilled.extend(new);
+        let (fills, list) = table.fills();
+        let (read, hidden) = match list == self.fills.1 {
+            true => (self.fills.0, std::mem::take(&mut self.hidden)),
+            false => Default::default(),
+        };
+        self.hidden.clear();
+        // (nobody learns anything of a row here)
+        let looks = table.promised_looks();
+        for &g in hidden.iter().chain(&fills[read..]) {
+            if !self.unfilled.contains(&g) {
+                continue;
+            }
+            if table.filled(g).is_none() {
+                self.hidden.push(g);
+                continue;
+            }
+            self.unfilled.remove(&g);
+            let found = (self.by_name)
+                .entry(table.stable_name(globals, g))
+                .or_insert(g);
+            *found = (*found).max(g);
+        }
+        table.promised_looks_are(looks);
+        (self.upto, self.fills) = (table.len(), (fills.len(), list));
+    }
+
+    /// The row with this stable name, among those taken in.
+    pub fn get(&self, name: &str) -> Option<crate::ast::GlobalId> {
+        (self.by_name.get(name).copied())
+            .or_else(|| self.below.as_ref()?.0.named(name))
+            .or_else(|| self.all.as_ref()?.shelved(name))
+    }
+
+    /// Forget the rows from `first` on: for a caller that cuts the table back to `first` (a failed
+    /// install's rollback), so that an id given out again is not found under a dropped row's name.
+    pub fn truncate(&mut self, first: usize) {
+        self.by_name.retain(|_, g| (g.0 as usize) < first);
+        self.unfilled.split_off(&crate::ast::GlobalId(first as u32));
+        self.upto = self.upto.min(first);
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A fault for a test to plant: no read is found stale, so a record or a checked file is used whatever has become of what it read. That is
+    /// so of a group's record ([`first_stale_read`]) and, in `session.rs`, of a checked file on both roads on which its reads are judged: in
+    /// the session and apart from it. What else a file is held to, such as the hashes of the tables that it took whole, is still asked. A test that holds a cached check to a fresh one must fail under it
+    /// (`tests/edits.rs`, `tests/filled.rs`).
+    pub(crate) static NO_READ_IS_ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether every recorded read still reads the same in THIS session — the validity half of the
+/// reuse rule: a `Scope` read holds when a global of that stable name
+/// is visible with the same interface-record hash; an `Iface`/`Body` read when the kernel has an
+/// item of that name with the same interface/body hash; a `ConShared` read when the same other
+/// declarations share the constructor's name; a `NameTaken` read when a kernel item of that
+/// exact name exists, or not, as recorded; a `ModuleNamed` read when some item's name begins
+/// with that name and a dot, or not, as recorded. `lookup` finds a global by stable name
+/// ([`NameIndex::get`], after [`NameIndex::catch_up`]). Returns the
+/// first read that fails, for the cache-debug line, or `None` when all hold.
+///
+/// A [`ReadKind::Standing`] read holds while the definitions that it names still stand in its order: by rank, and within one
+/// rank in the order of admission ([`out_of_order`]).
+///
+/// (A test can switch it off, to see whether it would notice: [`NO_READ_IS_ASKED`].)
+///
+/// WHEN IT MAY BE CALLED. It asks [`crate::elab::Table::rhash`] of every row that `lookup` finds, and
+/// that answer is kept, for the recorder too. So no row that `lookup` can find may be one whose
+/// interface record is still to change: call it once the prelude is done, between top-level
+/// groups or between modules, not while a group is being admitted.
+pub fn first_stale_read<'r>(
+    reads: &'r [Read],
+    lookup: &dyn Fn(&str) -> Option<crate::ast::GlobalId>,
+    table: &crate::elab::Table,
+    globals: &antt_terms::Globals,
+) -> Option<&'r Read> {
+    use antt_terms::globals::{DataName, DefBody};
+    #[cfg(test)]
+    if NO_READ_IS_ASKED.get() {
+        return None;
+    }
+    // an item's current interface hash by kernel name: a definition's, else a data declaration's
+    // (named by any of its sorts, as the kernel's trace names it by its first) or a record's
+    let hashes = table.hashes(globals);
+    let iface_now = |name: &str| -> Option<Digest> {
+        if let Some(d) = globals.lookup(name) {
+            return hashes.iface_hash(d);
+        }
+        match globals.lookup_data(name)? {
+            DataName::Sort(s) => hashes.data_hash(s.data),
+            DataName::Record(r) => hashes.record_hash(r),
+        }
+    };
+    reads.iter().find(|r| {
+        let holds = match r.kind {
+            // (the row's own memo: see WHEN IT MAY BE CALLED. Both callers look names up among
+            // FILLED rows. One runs before a module is loaded. The other runs before a group is admitted)
+            ReadKind::Scope => lookup(&r.name).is_some_and(|g| table.rhash(globals, g) == r.hash),
+            ReadKind::Iface => iface_now(&r.name) == Some(r.hash),
+            ReadKind::Body => globals
+                .lookup(&r.name)
+                // (a body that a part left out reads as nothing)
+                .filter(|d| globals.def(*d).is_some_and(|d| d.body != DefBody::Withheld))
+                .and_then(|d| hashes.body_hash(d))
+                .is_some_and(|now| now == r.hash),
+            ReadKind::ConShared => con_shared_holds(globals, &r.name, r.hash),
+            ReadKind::NameTaken => {
+                table.name_taken(globals, &r.name) == (r.hash == crate::records::NAME_TAKEN)
+            }
+            ReadKind::ModuleNamed => {
+                table.module_named(globals, &r.name) == (r.hash == crate::records::NAME_TAKEN)
+            }
+            ReadKind::Standing => out_of_order(&r.name, standing_in(globals)).is_none(),
+            // (The second question is put only if it was put when the read was made. Whether it is put goes by the ways that the first hash holds,
+            // and by the names in view at the place, which are the text's.)
+            ReadKind::Brought => {
+                let brought = brought_hash(&r.name, &table.home);
+                let asked_so = || table.as_asked(globals, r.name.trim_end_matches('.')) == *r.name;
+                brought == r.hash
+                    || with_what_lies_out_of_reach(
+                        brought,
+                        &r.name,
+                        table.out_of_reach_again(&r.name).as_ref(),
+                    ) == r.hash
+                        && asked_so()
+            }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the cache's own code: it puts a recorded question again"
+            )]
+            ReadKind::HeaderBrings => {
+                let (of, word) = OfTheHeader::asked_by(&r.name);
+                taken_or_free(table.header_says(of, word)) == r.hash
+            }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the cache's own code: it puts a recorded question again"
+            )]
+            ReadKind::BeginsAPath => taken_or_free(table.begins_a_path(&r.name)) == r.hash,
+            // (Of another module's table, which is not to be had here: whoever holds the tables judges such a read, and hands none
+            // in. One that came this far is taken for stale, which costs time and no verdict.)
+            ReadKind::Named => false,
+            // (likewise: the checking loop judges it, which keeps what each item rests on)
+            ReadKind::RestsOn => false,
+            ReadKind::Instances => table.instances_in_scope.contains(r),
+            ReadKind::Entails => (globals.lookup(&r.name).and_then(|d| hashes.entailed(d)))
+                .is_some_and(|long| hashes.entailed_hash(&long) == r.hash),
+        };
+        !holds
+    })
+}
+
+/// Of the definitions `names` (with a space between: a [`ReadKind::Standing`] read's), the first two neighbors that do not
+/// stand in that order by `place`, or of which one has no place. `None`: the read holds. (Such a read names two or more:
+/// of one name nothing is asked.)
+pub fn out_of_order<K: PartialOrd>(
+    names: &str,
+    place: impl Fn(&str) -> Option<K>,
+) -> Option<(&str, &str)> {
+    // (each name's place is asked for once)
+    let mut names = names.split(' ');
+    let mut before = names.next().map(|a| (a, place(a)))?;
+    for b in names {
+        let at = place(b);
+        if !matches!((&before.1, &at), (Some(a), Some(b)) if a < b) {
+            return Some((before.0, b));
+        }
+        before = (b, at);
+    }
+    None
+}
+
+/// Where a definition stands in the session, for [`out_of_order`]: conversion unfolds first, of two, the one that stands
+/// higher by this.
+pub fn standing_in(globals: &antt_terms::Globals) -> impl Fn(&str) -> Option<(u128, u32)> + '_ {
+    |d| {
+        let id = globals.lookup(d)?;
+        Some((globals.def(id)?.unfold_rank, id.0))
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::{Recorder, first_stale_read};
+    use crate::elab::OfTheHeader::{Brings, InAPattern};
+    use crate::elab::{HeaderSays, OfTheHeader};
+    use crate::records::ReadKind;
+
+    /// The display's probe is recorded with its answer. And a read "is there a module `Nat`" that says NO, as a checked file has of a
+    /// qualifier of its header, goes stale the moment an item `Nat.x` exists.
+    #[test]
+    fn a_read_that_no_module_has_the_name_goes_stale_when_a_module_arrives() {
+        antt_terms::with_large_stack(|_| {
+            let mut globals = crate::session::kernel::judged(antt_terms::Globals::on(
+                antt_terms::StackBudget::UNLIMITED,
+            ));
+            let rec = Recorder::enabled();
+            let table = crate::elab::Table::default();
+            assert!(!rec.name_taken((&table, &globals), "Nat"));
+            let mut reads = rec.seal(&[], &table, &globals).to_vec();
+            let kinds: Vec<(String, ReadKind)> =
+                reads.iter().map(|r| (r.name.to_string(), r.kind)).collect();
+            assert_eq!(kinds, [("Nat".to_string(), ReadKind::NameTaken)]);
+            reads.push(crate::records::Read {
+                kind: ReadKind::ModuleNamed,
+                name: "Nat".into(),
+                hash: crate::records::NAME_FREE,
+            });
+            let lookup = |_: &str| None;
+            assert!(first_stale_read(&reads, &lookup, &table, &globals).is_none());
+            // a module `Nat` arrives: an item `Nat.x`
+            let (ty, body) = {
+                let ts = globals.terms();
+                let ty_of = |n: u32| {
+                    let l = ts.level(antt_terms::level::Level::constant(n));
+                    ts.add(antt_terms::syntax::Tm::Type(l))
+                };
+                (ty_of(1), ty_of(0))
+            };
+            globals
+                .add_definition("Nat.x", &[], ty, body)
+                .expect("Nat.x : Type 1 admitted");
+            let stale = first_stale_read(&reads, &lookup, &table, &globals).expect("stale now");
+            assert_eq!((&*stale.name, stale.kind), ("Nat", ReadKind::ModuleNamed));
+        });
+    }
+
+    /// After the kernel has stopped at a limit, a later refusal of the group is kept only if a file states that limit.
+    #[test]
+    fn a_stop_of_the_kernel_at_the_stack_keeps_no_refusal() {
+        use antt_terms::store::Resource::{Stack, StoreBytes};
+        antt_terms::with_large_stack(|_| {
+            let globals = antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED);
+            let digests = antt_text::digest::Digests::default();
+            let keeps = [Stack, StoreBytes].map(|limit| {
+                let mut stop = antt_terms::Error::new(antt_terms::ErrorKind::ResourceLimit, "");
+                stop.limit = Some(limit);
+                let mut rec = Recorder::keeping_a_refusal(true);
+                rec.refused(digests.of(&globals), &stop, std::iter::empty(), |_| false);
+                rec.take_for_words().is_some()
+            });
+            assert_eq!(keeps, [false, true]);
+        });
+    }
+
+    /// A constructor that is printed is a read of its declaration, besides the fact of who shares its name.
+    #[test]
+    fn a_printed_constructor_is_a_read_of_its_declaration() {
+        antt_terms::with_large_stack(|_| {
+            use antt_terms::syntax::{ConRef, Tm};
+            let mut session =
+                crate::session::kernel::core_session(antt_terms::StackBudget::UNLIMITED);
+            (session.load("data N : Type 0 where\n  z : N\n  s : N → N\n")).expect("a data type");
+            let [antt_text::Item::Data(data)] = *session.items() else {
+                panic!("one data type")
+            };
+            let (globals, rec) = (session.globals(), Recorder::enabled());
+            let ts = globals.terms();
+            rec.printed(
+                antt_text::digest::Digests::default().of(globals),
+                globals,
+                &antt_text::show::Home::default(),
+                ts.add(Tm::Con(ConRef { data, con: 0 }, ts.args(&[]))),
+            );
+            let kinds: Vec<(String, ReadKind)> =
+                (rec.seal(&[], &Default::default(), globals).iter())
+                    .map(|r| (r.name.to_string(), r.kind))
+                    .collect();
+            assert!(kinds.contains(&("N".into(), ReadKind::Iface)), "{kinds:?}");
+            assert!(
+                kinds.contains(&("N z".into(), ReadKind::ConShared)),
+                "{kinds:?}"
+            );
+            // (with no module set nothing can be brought, and nothing is asked)
+            assert!(kinds.iter().all(|k| k.1 != ReadKind::Brought), "{kinds:?}");
+        });
+    }
+
+    /// Each kind of node that holds an item of another module is a question how the file's header lets that item be written,
+    /// with its answer. An item of the reader's own module is none.
+    #[test]
+    fn a_printed_item_of_another_module_is_a_question_to_the_header() {
+        antt_terms::with_large_stack(|_| {
+            use antt_terms::syntax::{ConRef, SortRef, Tm};
+            let mut session =
+                crate::session::kernel::core_session(antt_terms::StackBudget::UNLIMITED);
+            (session.load(
+                "data N : Type 0 where\n  z : N\n\nrecord R : Type 0 where\n  f : N\n\n\"L.d\" : N\n\"L.d\" = z\n\n\"M.own\" : N\n\"M.own\" = z\n",
+            ))
+            .expect("four items");
+            let [
+                antt_text::Item::Data(data),
+                antt_text::Item::Record(record),
+                antt_text::Item::Def(def),
+                antt_text::Item::Def(own),
+            ] = *session.items()
+            else {
+                panic!("a data type, a record, two definitions")
+            };
+            let globals = session.globals();
+            let ts = globals.terms();
+            let none = ts.level_args(&[]);
+            let sort = SortRef { data, sort: 0 };
+            let home = antt_text::show::Home {
+                prefix: "M.".into(),
+                ways: antt_text::show::Ways::new(vec![antt_text::show::Start {
+                    node: "L.d".into(),
+                    text: "d".into(),
+                    module: false,
+                }]),
+                ..Default::default()
+            };
+            let asked = |t| {
+                let rec = Recorder::enabled();
+                let kept = antt_text::digest::Digests::default();
+                rec.printed(kept.of(globals), globals, &home, ts.add(t));
+                (rec.seal(&[], &Default::default(), globals).iter())
+                    .filter(|r| r.kind == ReadKind::Brought)
+                    .map(|r| (r.name.to_string(), r.hash == crate::records::NAME_TAKEN))
+                    .collect::<Vec<_>>()
+            };
+            let (yes, no) = (
+                |n: &str| (n.to_string(), true),
+                |n: &str| (n.to_string(), false),
+            );
+            assert_eq!(asked(Tm::Def(def, none)), [yes("L.d")]);
+            assert_eq!(asked(Tm::CofSym(def)), [yes("L.d")]);
+            assert_eq!(asked(Tm::DataTy(sort, none)), [no("N")]);
+            // (an eliminator is printed with a case for each constructor)
+            assert_eq!(asked(Tm::Elim(sort, none)), [no("N"), no("z")]);
+            assert_eq!(asked(Tm::RecordTy(record, none)), [no("R")]);
+            // (a constructor's own name, and its sort's, behind which it is written if others share its name)
+            let con = ConRef { data, con: 0 };
+            assert_eq!(asked(Tm::Con(con, ts.args(&[]))), [no("N"), no("z")]);
+            assert_eq!(asked(Tm::PathCon(con, none)), [no("N"), no("z")]);
+            assert!(asked(Tm::Def(own, none)).is_empty());
+        });
+    }
+
+    /// An eliminator over a `mutual` block is printed with the cases of every type of the block, and a constructor whose name others share
+    /// is written behind its own type's name, `F.nil`. So the header is asked about each constructor's type, and not about the eliminated type alone: or a
+    /// saved print would go stale when `F` leaves the `use` line.
+    #[test]
+    fn a_printed_eliminator_over_a_block_asks_how_each_constructors_own_type_is_written() {
+        antt_terms::with_large_stack(|_| {
+            use antt_terms::syntax::{SortRef, Tm};
+            let mut session =
+                crate::session::kernel::core_session(antt_terms::StackBudget::UNLIMITED);
+            (session.load("data T : Type 0 | F : Type 0 where\n  leaf : T\n  nil : F\n"))
+                .expect("a block of two types");
+            let [antt_text::Item::Data(data)] = *session.items() else {
+                panic!("one declaration")
+            };
+            let globals = session.globals();
+            let ts = globals.terms();
+            let home = antt_text::show::Home {
+                prefix: "M.".into(),
+                ..Default::default()
+            };
+            let rec = Recorder::enabled();
+            let kept = antt_text::digest::Digests::default();
+            let over_t = Tm::Elim(SortRef { data, sort: 0 }, ts.level_args(&[]));
+            rec.printed(kept.of(globals), globals, &home, ts.add(over_t));
+            let mut asked: Vec<String> = (rec.seal(&[], &Default::default(), globals).iter())
+                .filter(|r| r.kind == ReadKind::Brought)
+                .map(|r| r.name.to_string())
+                .collect();
+            asked.sort();
+            assert_eq!(asked, ["F", "T", "leaf", "nil"]);
+        });
+    }
+
+    /// A `Brought` read keeps every way in which the header lets the item be written, in their order: a saved text may hold a later one, where a
+    /// variable hides the best.
+    #[test]
+    fn a_read_of_how_an_item_is_written_keeps_every_way() {
+        let home = |texts: &[&str]| antt_text::show::Home {
+            prefix: "M.".into(),
+            ways: antt_text::show::Ways::new(
+                (texts.iter())
+                    .map(|text| antt_text::show::Start {
+                        node: "L.d".into(),
+                        text: (*text).into(),
+                        module: false,
+                    })
+                    .collect(),
+            ),
+            ..Default::default()
+        };
+        let hash = |texts: &[&str]| super::brought_hash("L.d", &home(texts));
+        assert_eq!(hash(&[]), crate::records::NAME_FREE);
+        assert_eq!(hash(&["d"]), crate::records::NAME_TAKEN);
+        let distinct = [
+            hash(&[]),
+            hash(&["d"]),
+            hash(&["L.d", "d"]),
+            hash(&["d", "Q.d"]),
+            hash(&["Q.d"]),
+            hash(&["d", "Q.d", "R.d"]),
+        ];
+        for (i, a) in distinct.iter().enumerate() {
+            assert!(distinct[i + 1..].iter().all(|b| a != b), "{i}");
+        }
+        assert_eq!(hash(&["Q.d", "d"]), hash(&["d", "Q.d"]));
+    }
+
+    /// Whether the header brings a spelling is a question with its answer, and the read holds while the answer stands.
+    #[test]
+    fn whether_the_header_brings_a_spelling_is_a_read_that_holds_while_the_answer_stands() {
+        let session = antt_text::Session::on_stack(antt_terms::StackBudget::UNLIMITED);
+        let globals = session.globals();
+        let under = |prefix: &str, spellings: &[&str]| {
+            let mut table = crate::elab::Table::default();
+            table.home.prefix = "M.".into();
+            table.header_read(HeaderSays {
+                spellings: spellings.iter().map(|s| s.to_string()).collect(),
+                ..HeaderSays::default()
+            });
+            table.home.prefix = prefix.into();
+            table
+        };
+        let table = under("M.", &["Q", "h"]);
+        let rec = Recorder::enabled();
+        let answers = ["h", "Q", "x", "k"].map(|s| rec.header_says_to_show(&table, Brings, s));
+        assert_eq!(answers, [true, true, false, false]);
+        let reads = rec.seal(&[], &Default::default(), globals);
+        let listed: Vec<(&str, bool)> = (reads.iter())
+            .map(|r| {
+                assert_eq!(r.kind, ReadKind::HeaderBrings);
+                (&*r.name, r.hash == crate::records::NAME_TAKEN)
+            })
+            .collect();
+        assert_eq!(
+            listed,
+            [("Q", true), ("h", true), ("k", false), ("x", false)]
+        );
+        let stale = |table: &crate::elab::Table| {
+            first_stale_read(&reads, &|_| None, table, globals).map(|r| r.name.to_string())
+        };
+        assert_eq!(stale(&table), None);
+        // the line that brought `h` is gone; a line that brings `k` has come
+        assert_eq!(stale(&under("M.", &["Q"])).as_deref(), Some("h"));
+        assert_eq!(stale(&under("M.", &["Q", "h", "k"])).as_deref(), Some("k"));
+        // (what one module's header was read to bring says nothing of the next module)
+        assert_eq!(stale(&under("N.", &["Q", "h"])).as_deref(), Some("Q"));
+    }
+
+    /// Asked as a pattern reads a spelling, the header counts also where the group in hand binds it, but for a word that is only the first segment of a qualifier.
+    /// The question is a read of its own, under its own name, and holds while its answer stands.
+    #[test]
+    fn as_a_pattern_reads_it_the_header_brings_what_the_group_binds_too() {
+        let session = antt_text::Session::on_stack(antt_terms::StackBudget::UNLIMITED);
+        let globals = session.globals();
+        let under = |spellings: &[&str], qualifiers: &[&str], bound: &[&str]| {
+            let owned = |all: &[&str]| all.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            let mut table = crate::elab::Table::default();
+            table.home.prefix = "M.".into();
+            let (names, plain): (Vec<_>, Vec<_>) = (spellings.iter())
+                .map(|it| OfTheHeader::asked_by(it))
+                .partition(|it| it.0 != Brings);
+            table.header_read(HeaderSays {
+                spellings: plain.iter().map(|it| it.1.to_string()).collect(),
+                words: names.iter().map(|it| (it.0, it.1.to_string())).collect(),
+                ..HeaderSays::default()
+            });
+            table.header_qualifiers_read(&owned(qualifiers));
+            let all = crate::elab::Binds {
+                names: owned(bound).into_iter().collect(),
+                ..Default::default()
+            };
+            table.group_binds(&owned(bound), &all);
+            table
+        };
+        let table = under(&["Q", "c", "h"], &["Q"], &["Q", "c"]);
+        let rec = Recorder::enabled();
+        let in_a_pattern = |s: &str| InAPattern.read_of(s);
+        // (bound by the group: an item, a qualifier's first segment; not bound; not brought)
+        for (spelling, plainly, as_a_pattern) in [
+            ("c", false, true),
+            ("Q", false, false),
+            ("h", true, true),
+            ("x", false, false),
+        ] {
+            let plain = rec.header_says_to_show(&table, Brings, spelling);
+            let pattern = rec.header_says_to_show(&table, InAPattern, spelling);
+            assert_eq!((plain, pattern), (plainly, as_a_pattern), "{spelling}");
+        }
+        let reads = rec.seal(&[], &Default::default(), globals);
+        let stale = |table: &crate::elab::Table| {
+            first_stale_read(&reads, &|_| None, table, globals).map(|r| r.name.to_string())
+        };
+        assert_eq!(stale(&table), None);
+        // the line that brought `c` is gone: only the question that a pattern asks has another answer
+        let gone = under(&["Q", "h"], &["Q"], &["Q", "c"]);
+        assert_eq!(stale(&gone), Some(in_a_pattern("c")));
+        // `c` is now what a qualifier begins with
+        let qualifier = under(&["Q", "c", "h"], &["Q", "c"], &["Q", "c"]);
+        assert_eq!(stale(&qualifier), Some(in_a_pattern("c")));
+        // `Prim` is always what a qualifier begins with, and the one word under which a line can bring an item as well: then it counts
+        let prim = crate::session::PRIM_MODULE_NAME;
+        let qualifier_alone = under(&[prim], &[prim], &[prim]);
+        let an_item_too = under(&[prim, "Q", "a name: Prim"], &[prim, "Q"], &[prim, "Q"]);
+        let rec = Recorder::enabled();
+        assert!(!rec.header_says_to_show(&qualifier_alone, Brings, prim));
+        assert!(!rec.header_says_to_show(&qualifier_alone, InAPattern, prim));
+        let reads = rec.seal(&[], &Default::default(), globals);
+        let stale = |table: &crate::elab::Table| {
+            first_stale_read(&reads, &|_| None, table, globals).map(|r| r.name.to_string())
+        };
+        assert_eq!(stale(&qualifier_alone), None);
+        assert_eq!(stale(&an_item_too), Some(in_a_pattern(prim)));
+        // (another qualifier's first segment is still spared under this header)
+        assert!(!Recorder::enabled().header_says_to_show(&an_item_too, InAPattern, "Q"));
     }
 }

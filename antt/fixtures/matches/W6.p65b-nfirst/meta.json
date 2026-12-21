@@ -1,14 +1,7 @@
-{
- "functions": [
-  "headn"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.5 case 2",
-  "7.4 conflict",
-  "7.7",
-  "5.1"
- ],
- "derivation": "attack/walk6/p65b-nfirst/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub headn : {n : ℕ} {A : Type 0} → Vec A (suc n) → A
+headn (cons x xs) = x

@@ -1,1003 +1,1095 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Evaluation. A call stays folded until its head form is asked for.
+//! Head forms: forcing what waits, one step of unfolding, and the eliminator's rule at constructors.
 
-use crate::globals::{ConId, DataId, DefId, RecId};
-use crate::machine::Machine;
+use crate::data::{ConInfo, any_node};
+use crate::eval::{Args, Mode, Next, done, go};
+use crate::globals::{ConId, DataId, DefId};
+use crate::hash::Set;
+use crate::limit::Limit;
+use crate::machine::{KEPT, Machine, head_of};
 use crate::native::arity;
-use crate::shape::{DefRow, is_closure, referent};
-use crate::term::{Labels, Level, Levels, Name, Node, Tm};
+use crate::term::{Name, Node, Tm};
 use crate::value::*;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
-/// Arguments: texts still to evaluate, or values.
+/// An eliminator's parameters, motives and methods: a text in its environment, or values.
 #[derive(Clone, Copy)]
-pub(crate) enum Args<'h> {
-    Terms(Env, &'h [Tm]),
+enum Shared<'h> {
+    Text(Env, &'h [Tm]),
     Values(Run<'h>),
 }
 
-impl<'h> Args<'h> {
-    pub(crate) const NONE: Args<'static> = Args::Values(Run::EMPTY);
-
-    #[inline(always)]
-    pub(crate) fn len(self) -> usize {
-        match self {
-            Args::Terms(_, ts) => ts.len(),
-            Args::Values(vs) => vs.len(),
-        }
-    }
-
-    #[inline(always)]
-    pub(crate) fn split(self, k: usize) -> (Args<'h>, Args<'h>) {
-        match self {
-            Args::Terms(env, ts) => (Args::Terms(env, &ts[..k]), Args::Terms(env, &ts[k..])),
-            Args::Values(vs) => (Args::Values(vs.to(k)), Args::Values(vs.from(k))),
-        }
-    }
-}
-
-/// How far a term is evaluated.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd)]
-pub(crate) enum Mode {
-    /// nothing is unfolded or forced
-    Folded,
-    /// the same, but a hypothesis at arguments is carried out
-    Unrolled,
-    /// the head form is wanted, so what stands in its way is forced; a call in the last place is handed back folded
-    Eager,
-    /// the same, but calls are entered at once, and the arguments that they force are forced first
-    Direct,
-}
-
-/// What an elimination comes to: a value, or a term to go on with. Two words, to be handed back in registers.
+/// A call under way in a direct run, for which no object has been made. Its key lies on the stack.
 #[derive(Clone, Copy)]
-pub(crate) struct Next {
-    /// the environment's top over the term; 0 for a value
-    place: u64,
-    /// the value, or the environment's levels and symbols
-    word: Val,
+pub(crate) struct Activation {
+    kind: Kind,
+    aux: u32,
+    flags: u64,
+    from: usize,
+    to: usize,
+    began: u64,
 }
 
-#[inline(always)]
-pub(crate) fn done(v: Val) -> Next {
-    Next { place: 0, word: v }
-}
-
-#[inline(always)]
-pub(crate) fn go(env: Env, t: Tm) -> Next {
-    Next {
-        place: (env.top as u64) << 32 | u64::from(t.0),
-        word: env.lv.word(),
-    }
-}
-
-impl Next {
-    #[inline(always)]
-    fn get(self) -> Result<Val, (Env, Tm)> {
-        let env = Env {
-            top: (self.place >> 32) as usize,
-            lv: Lenv::of(self.word),
-        };
-        if self.place == 0 {
-            Ok(self.word)
-        } else {
-            Err((env, Tm(self.place as u32)))
-        }
-    }
-}
+/// The work from which a call's head form is remembered, and from which it is kept until the task ends.
+const WORTH: [u64; 2] = [32, 2048];
+/// Every 32 calls remembered in vain double the first, up to the second.
+const IN_VAIN: u64 = 6 * 32;
+/// In `heads`, above their count: such a call has been remembered.
+const REMEMBERED: u64 = 2 * KEPT;
+/// How many calls, each in the last place of the one before, may be remembered.
+const AT_ONCE: usize = 8;
+/// How many hypotheses are carried out one inside the other, before it is known that they are needed.
+const UNROLLED: u32 = 1 << 17;
+/// And how much work that may take at first.
+const TRIAL: u64 = 1 << 13;
 
 impl<'h> Machine<'h> {
-    /// The value of a term, with calls folded.
-    #[inline]
-    pub fn eval(&mut self, env: Env, t: Tm) -> Val {
-        if self.terms.loose(t) == 0 {
-            return self.eval_closed(env.lv, t);
+    /// The head form. A literal stays as it is: `peel` takes a constructor off it.
+    #[inline(always)]
+    pub fn force(&mut self, v: Val) -> Val {
+        let v = self.force_once(v);
+        if v.stale() { self.force_again(v) } else { v }
+    }
+
+    fn force_again(&mut self, mut v: Val) -> Val {
+        let mut turns = 0;
+        while v.stale() {
+            let new = self.peek_on(v, &mut turns);
+            if new.stale() {
+                return new;
+            }
+            v = self.force_once(new);
+        }
+        v
+    }
+
+    /// Solutions that come to each other on a face form a ring, so a long way through them is counted.
+    #[inline(always)]
+    fn one_more_turn(&mut self, turns: &mut u32) {
+        match *turns {
+            65536 => self.meter.tick_steps(1),
+            _ => *turns += 1,
+        }
+    }
+
+    /// Through the blanks that have been solved; nothing is unfolded. A long run of steps that count nothing is gone once.
+    #[inline(always)]
+    pub fn peek(&mut self, v: Val) -> Val {
+        self.peek_on(v, &mut 0)
+    }
+
+    #[inline(always)]
+    fn peek_on(&mut self, mut v: Val, turns: &mut u32) -> Val {
+        let (mut from, mut run) = (v, 0);
+        while v.stale() {
+            let left = self.meter.left();
+            let new = self.resolved(v);
+            let free = self.meter.left() == left;
+            if run > 2 && !(free && new != v && new.stale()) {
+                self.blanks.ended.put([from.0], v.0);
+            }
+            if new == v {
+                break;
+            }
+            (v, from, run) = if free {
+                (new, from, 3.min(run + 1))
+            } else {
+                (new, new, 0)
+            };
+            if run == 2 {
+                v = (Val(self.blanks.ended.get([from.0])).some()).unwrap_or(v);
+            }
+            self.one_more_turn(turns);
+        }
+        v
+    }
+
+    #[inline(always)]
+    fn force_once(&mut self, v: Val) -> Val {
+        if !v.waits() {
+            return v;
+        }
+        let known = self.cell(v);
+        if known != Val::NONE && !known.waits() {
+            return known;
+        }
+        self.force_slow(v)
+    }
+
+    fn force_slow(&mut self, v: Val) -> Val {
+        let lazily = self.lazily && (v.flags() & OPEN != 0 || !self.keeps_folded);
+        if lazily && !self.by_turns {
+            return self.force_by_turns(v);
+        }
+        let mode = if lazily { Mode::Eager } else { Mode::Direct };
+        let form = self.drive(mode, |_| done(v));
+        assert!(!form.waits());
+        form
+    }
+
+    /// A lazy run meets each argument anew, so a long one takes turns with a direct run, which computes arguments first
+    /// and remembers calls.
+    #[inline(never)]
+    fn force_by_turns(&mut self, v: Val) -> Val {
+        let (mut work, mut needed) = (TRIAL, 0);
+        loop {
+            for lazily in [true, false] {
+                self.meter.unpaid = 0;
+                let run = self.trial(work, |m| {
+                    (m.lazily, m.by_turns) = (lazily, true);
+                    m.force_slow(v)
+                });
+                if let Some(form) = run {
+                    return form;
+                }
+                if lazily {
+                    needed = self.meter.unpaid;
+                }
+            }
+            // (what a lazy run asks for is needed, so no turn is taken that cannot pay the charge that ended this one)
+            work = work.saturating_mul(4);
+            if work < needed && needed < self.meter.left().saturating_sub(work) {
+                work += needed;
+            } else if work < needed && self.meter.has_only_the_limit() {
+                self.need.felt = self.need.felt.or(Some(Limit::Steps));
+            }
+        }
+    }
+
+    /// The head form by a direct run, if that takes no more than `work`.
+    pub fn force_directly(&mut self, v: Val, work: u64) -> Option<Val> {
+        self.trial(work, |m| {
+            m.lazily = false;
+            m.force(v)
+        })
+    }
+
+    /// The head form of a term's value.
+    #[inline(always)]
+    pub(crate) fn head(&mut self, env: Env, t: Tm, mode: Mode) -> Val {
+        match self.terms.var(t) {
+            Some(x) if self.get(env, x).as_unmade().is_none() => self.force(self.get(env, x)),
+            _ => self.head_slow(env, t, mode),
+        }
+    }
+
+    #[inline(never)]
+    fn head_slow(&mut self, env: Env, t: Tm, mode: Mode) -> Val {
+        self.meter.probe();
+        if let Some(n) = self.terms.nat(t) {
+            return Val::nat(n);
+        }
+        if mode != Mode::Direct {
+            return self.drive_text(env, t, mode);
+        }
+        if let Some((f, args)) = self.terms.app(t)
+            && let Some((d, ls)) = self.terms.def(f)
+            && let row = self.def_row(d)
+            && row.op != 0
+            && args.len() == arity(row.op)
+        {
+            self.meter.probe();
+            let (mark, lv) = (self.sp, self.lenv_of(env.lv, f, ls));
+            let v = self.direct_op(d, &row, lv, Run::EMPTY, &Args::Terms(env, args));
+            self.sp = mark;
+            return self.force(v);
+        }
+        match self.terms.var(t) {
+            Some(x) => self.head_unmade(env, x, mode),
+            None => self.drive_text(env, t, mode),
+        }
+    }
+
+    #[inline(never)]
+    fn drive_text(&mut self, env: Env, t: Tm, mode: Mode) -> Val {
+        self.drive(mode, |_| go(env, t))
+    }
+
+    #[inline(never)]
+    fn head_unmade(&mut self, env: Env, x: u32, mode: Mode) -> Val {
+        self.meter.probe();
+        let v = match self.get(env, x).as_unmade() {
+            Some((at, ARGUMENT)) => match self.put_off(at.payload()) {
+                Ok(v) => self.force(v),
+                Err((outer, t)) => {
+                    let v = self.head(outer, t, mode);
+                    self.settle_argument(at.payload(), v);
+                    v
+                }
+            },
+            _ => self.drive(mode, |m| m.recur(env, x, Args::NONE)),
+        };
+        self.slot(env.top - 1 - x as usize).set(v.0);
+        v
+    }
+
+    /// What is not in the last place: a function that awaits further arguments.
+    pub(crate) fn inner(&mut self, mode: Mode, start: impl FnOnce(&mut Self) -> Next) -> Val {
+        self.meter.probe();
+        if mode == Mode::Direct {
+            return self.drive_to(mode, true, start);
+        }
+        let next = start(self);
+        self.finish(next, mode)
+    }
+
+    /// Goes on until there is a head form, and gives it to all that waited for it.
+    #[inline(always)]
+    fn drive(&mut self, mode: Mode, start: impl FnOnce(&mut Self) -> Next) -> Val {
+        self.drive_to(mode, false, start)
+    }
+
+    /// `function`: or a call that is short of arguments.
+    #[inline(always)]
+    fn drive_to(
+        &mut self,
+        mode: Mode,
+        function: bool,
+        start: impl FnOnce(&mut Self) -> Next,
+    ) -> Val {
+        self.meter.probe();
+        // (what is broken off at depth is dear to leave)
+        self.meter.toll(6);
+        self.meter.enters();
+        let (mark, cells, began) = (self.sp, self.pending.len(), self.meter.spent());
+        let outer = (self.base, self.floor, self.outer_calls, self.older);
+        (self.base, self.floor, self.outer_calls) = (mark, mark, self.calls.len());
+        if self.older == 0 {
+            self.older = self.heap_top();
+        }
+        let next = start(self);
+        let v = self.drive_on(next, mode, function);
+        let v = if v.stale() && !function {
+            self.force_again(v)
+        } else {
+            v
+        };
+        if self.pending.len() > cells || self.calls.len() > self.outer_calls {
+            self.hand_out(v, cells, began);
+        }
+        (
+            self.sp,
+            (self.base, self.floor, self.outer_calls, self.older),
+        ) = (mark, outer);
+        self.meter.leaves();
+        v
+    }
+
+    fn drive_on(&mut self, mut next: Next, mode: Mode, function: bool) -> Val {
+        self.meter.probe();
+        let mut thunk = Val::NONE;
+        loop {
+            let mut v = self.finish(next, mode);
+            // a thunk keeps the folded form, unless that is another thunk
+            if thunk != Val::NONE {
+                match v.tag() {
+                    Tag::Cell => self.pending.push(thunk),
+                    _ => self.set_cell(thunk, v),
+                }
+            }
+            while v.waits() && self.cell(v) != Val::NONE {
+                v = self.cell(v);
+            }
+            if !v.waits() || function && self.awaits_more(v) {
+                return v;
+            }
+            self.sp = self.floor;
+            thunk = Val::NONE;
+            match self.kind(v) {
+                // (whoever reads it later finds its calls folded)
+                Kind::Thunk | Kind::Moved | Kind::Put
+                    if v.flags() & OPEN != 0 || v.payload() < self.older || self.keeps_folded =>
+                {
+                    next = done(self.open_cell(v));
+                    continue;
+                }
+                Kind::Coe | Kind::HCom | Kind::TCoe if self.lazily => {
+                    next = done(self.step(v));
+                    continue;
+                }
+                Kind::Thunk | Kind::Moved | Kind::Put => thunk = v,
+                _ => self.pending.push(v),
+            }
+            next = self.compute(v, mode);
+        }
+    }
+
+    /// Of what was under way from these places of `pending` and `calls` on: the innermost call, or cases.
+    pub(crate) fn under_way(&self, [cells, calls]: [usize; 2]) -> Option<(Kind, u32)> {
+        let call = |&v: &Val| Some((self.kind(v), self.aux(v))).filter(|it| it.0 == Kind::Call);
+        let last = self.calls.get(calls..)?.last().map(|it| (it.kind, it.aux));
+        last.or_else(|| self.pending.get(cells..)?.iter().rev().find_map(call))
+    }
+
+    /// The definition that was recurring when the limit of nesting was last met: the innermost call, or the body that holds
+    /// the innermost cases.
+    pub fn recurred_in(&mut self) -> Option<DefId> {
+        let (kind, it) = self.recurring?;
+        if kind == Kind::Call {
+            return Some(DefId(it));
+        }
+        let holds = |m: &mut Self, d: DefId| {
+            let (row, face, mut seen) = (m.def_row(d), m.face_of(d), Set::default());
+            let body = m.open_body(row, face);
+            body.is_some_and(|t| {
+                !any_node(m.terms, t, &mut seen, |_| false) && seen.contains(&Tm(it))
+            })
+        };
+        let mut all = Vec::from_iter(self.reads.bodies().map(DefId));
+        all.retain(|&d| !self.is_an_axiom(d) && holds(self, d));
+        all.into_iter().min_by_key(|&d| self.rank(d))
+    }
+
+    /// A definition that has been unfolded and whose body names `of`.
+    pub fn unfolded_to(&mut self, of: DefId) -> Option<DefId> {
+        let names = |m: &mut Self, d: DefId| {
+            let (row, face, terms) = (m.def_row(d), m.face_of(d), m.terms);
+            let it = |node: Node| matches!(node, Node::Def(d, _) if d == of);
+            (m.open_body(row, face)).is_some_and(|t| any_node(terms, t, &mut Set::default(), it))
+        };
+        let mut all = Vec::from_iter(self.reads.bodies().map(DefId));
+        all.retain(|&d| d != of && !self.is_an_axiom(d) && names(self, d));
+        all.into_iter().min_by_key(|&d| self.rank(d))
+    }
+
+    pub(crate) fn awaits_more(&mut self, v: Val) -> bool {
+        let header = self.header(v);
+        let held = Lenv::of(self.part(v, 0)).held();
+        header.kind() == Kind::Call
+            && header.len() <= self.shaped(DefId(header.aux()), held).takes.into()
+    }
+
+    fn hand_out(&mut self, v: Val, cells: usize, began: u64) {
+        let now = self.meter.spent();
+        let (cost, (at, last)) = (now - began, self.last_kept);
+        // of a nest of calls that end together not each is kept
+        let keep = cost >= WORTH[1] && (now.saturating_sub(at) >= WORTH[1] / 2 || cost >= 2 * last);
+        for k in cells..self.pending.len() {
+            let it = self.pending[k];
+            self.set_cell(it, v);
+            if keep && k < cells + 2 * AT_ONCE {
+                self.keep(it);
+            }
+        }
+        self.pending.truncate(cells);
+        for k in self.outer_calls..self.calls.len() {
+            let it = self.calls[k];
+            let head = head_of(it.kind, it.aux);
+            let known = self.heads.get(head);
+            if keep || now - it.began >= WORTH[0] << (known % KEPT / 32) {
+                let unmet = (known % KEPT + 1).min(IN_VAIN);
+                self.heads.put(head, known & KEPT | REMEMBERED | unmet);
+                let key = self.between(it.from, it.to).iter();
+                let key = self.make(it.kind, it.kind.tag(), it.aux, it.flags, key);
+                self.set_cell(key, v);
+                if keep {
+                    self.keep(key);
+                }
+            }
+        }
+        self.calls.truncate(self.outer_calls);
+        if keep {
+            self.last_kept = (now, cost);
+        }
+    }
+
+    /// A call in the last place of a direct run, whose key has been pushed from `from` on: what it came to if that
+    /// was kept, else where the key lies now.
+    #[inline(always)]
+    pub(crate) fn begin_call(
+        &mut self,
+        kind: Kind,
+        aux: u32,
+        flags: u64,
+        from: usize,
+    ) -> Result<usize, Val> {
+        let head = self.heads.get(head_of(kind, aux));
+        let dear = head % KEPT == IN_VAIN;
+        if head & if dear { KEPT } else { KEPT | REMEMBERED } != 0 {
+            let known = self.result_of(kind, aux, self.pushed(from), dear);
+            if known != Val::NONE {
+                self.heads
+                    .put(head_of(kind, aux), head & (KEPT | REMEMBERED));
+                return Err(known);
+            }
+        }
+        let floor = self.floor;
+        if floor < from {
+            let key = self.pushed(from);
+            self.sp = floor;
+            key.iter().for_each(|v| self.push(v));
+        }
+        if self.calls.len() < self.outer_calls + AT_ONCE {
+            let (to, began) = (self.sp, self.meter.spent());
+            self.calls.push(Activation {
+                kind,
+                aux,
+                flags,
+                from: floor,
+                to,
+                began,
+            });
+            self.floor = to;
+        }
+        Ok(floor)
+    }
+
+    /// What waits, taken further: by one unfolding if `mode` is `Folded`.
+    #[inline(always)]
+    fn compute(&mut self, v: Val, mode: Mode) -> Next {
+        match self.kind(v) {
+            Kind::Call => self.unfold(v, mode),
+            Kind::Op => self.operate(v, mode),
+            Kind::Thunk => {
+                let (env, t) = self.enter(v);
+                go(env, t)
+            }
+            Kind::Moved | Kind::Coe | Kind::HCom | Kind::TCoe => done(self.force_cube(v)),
+            Kind::Put => {
+                self.meter.probe();
+                self.tick();
+                let (on, parts) = (self.part(v, 0), self.parts(v));
+                let on = if mode == Mode::Folded {
+                    self.open(on)
+                } else {
+                    self.force(on)
+                };
+                match self.aux(v).checked_sub(1) {
+                    Some(label) => done(self.proj(on, Name(label))),
+                    None => self.apply(on, Args::Values(parts.from(1)), mode),
+                }
+            }
+            kind => {
+                self.meter.probe();
+                self.tick();
+                let on = self.part(v, 0);
+                let on = match mode {
+                    Mode::Folded if on.waits() => self.step(on),
+                    Mode::Direct if kind == Kind::App => on,
+                    _ => self.force(on),
+                };
+                self.replay_next(v, on, mode)
+            }
+        }
+    }
+
+    /// What has not been made for the variable `x`, at arguments, in a direct run.
+    #[inline(always)]
+    pub(crate) fn recur(&mut self, env: Env, x: u32, args: Args<'h>) -> Next {
+        let (cases, sort) = self.get(env, x).as_unmade().expect("not made");
+        if sort == ARGUMENT {
+            return match self.put_off(cases.payload()) {
+                // (nobody reads the slot again if its frame is this drive's own)
+                Err((outer, t)) if args.len() == 0 && cases.payload() >= self.base => go(outer, t),
+                _ => {
+                    let f = self.fetch(env, x);
+                    self.apply(f, args, Mode::Direct)
+                }
+            };
+        }
+        if sort == CASES {
+            let outer = Env {
+                top: env.top - 1 - x as usize,
+                ..env
+            };
+            return self.elim_text(outer, Tm(cases.payload() as u32), args, Mode::Direct);
+        }
+        let on = self.force(self.get(env, x + 1));
+        self.elim_on(sort, cases, Run::EMPTY, on, args, Mode::Direct)
+    }
+
+    /// The value that a thunk stands for, folded; any other value as it is.
+    #[inline(always)]
+    pub fn open(&mut self, v: Val) -> Val {
+        let v = if v.tag() == Tag::Cell {
+            self.open_cell(v)
+        } else {
+            v
+        };
+        if v.stale() { self.open_again(v) } else { v }
+    }
+
+    fn open_again(&mut self, mut v: Val) -> Val {
+        let mut turns = 0;
+        while v.stale() {
+            let new = self.peek_on(v, &mut turns);
+            if new.stale() {
+                return new;
+            }
+            v = if new.tag() == Tag::Cell {
+                self.open_cell(new)
+            } else {
+                new
+            };
+        }
+        v
+    }
+
+    pub(crate) fn open_cell(&mut self, mut v: Val) -> Val {
+        self.meter.probe();
+        let (mark, first) = (self.sp, self.pending.len());
+        while v.tag() == Tag::Cell && matches!(self.kind(v), Kind::Thunk | Kind::Moved | Kind::Put)
+        {
+            let known = self.cell(v);
+            if known != Val::NONE && known.tag() != Tag::Cell {
+                v = known;
+                break;
+            }
+            self.pending.push(v);
+            v = if known == Val::NONE {
+                let next = self.compute(v, Mode::Folded);
+                self.finish(next, Mode::Folded)
+            } else {
+                known
+            };
+            self.sp = mark;
+        }
+        (first..self.pending.len()).for_each(|k| self.set_cell(self.pending[k], v));
+        self.pending.truncate(first);
+        v
+    }
+
+    /// What an evaluation gives, if it takes no more than so much work. What was finished on the way stays in its cells.
+    pub(crate) fn trial<T>(&mut self, work: u64, what: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        self.shallow_trial((work, u32::MAX), what).ok()
+    }
+
+    /// The same, which also ends where it nests so deep. Err: whether it ended there.
+    pub(crate) fn shallow_trial<T>(
+        &mut self,
+        (work, deep): (u64, u32),
+        what: impl FnOnce(&mut Self) -> T,
+    ) -> Result<T, bool> {
+        let frames = (
+            self.sp,
+            self.base,
+            self.floor,
+            self.outer_calls,
+            self.unrolling,
+            self.conv.grounding,
+            self.older,
+        );
+        let (cells, calls, trial) = (
+            self.pending.len(),
+            self.calls.len(),
+            self.meter.set_aside(work),
+        );
+        let (how, reading) = ((self.lazily, self.by_turns), self.reading.mark());
+        let ring = self.ring_mark();
+        let meter = self.meter.mark();
+        let most = self.meter.nests_no_more_than(deep);
+        let lowered = (meter.1 / 3).saturating_add(deep) < most;
+        let forms = catch_unwind(AssertUnwindSafe(|| what(self)));
+        (self.lazily, self.by_turns) = how;
+        self.meter.take_back(trial);
+        self.meter.nests_at_most(most);
+        let ends_it = |limit: &Limit| match limit {
+            Limit::Steps => trial != 0,
+            Limit::Nesting => lowered,
+            _ => false,
+        };
+        match forms {
+            Err(payload) if !payload.downcast_ref().is_some_and(ends_it) => resume_unwind(payload),
+            Err(payload) => {
+                (
+                    self.sp,
+                    self.base,
+                    self.floor,
+                    self.outer_calls,
+                    self.unrolling,
+                    self.conv.grounding,
+                    self.older,
+                ) = frames;
+                self.pending.truncate(cells);
+                self.calls.truncate(calls);
+                self.reading.stopped(reading);
+                self.ring_back_to(ring);
+                self.meter.back_to((self.meter.mark().0, meter.1));
+                self.meter.look();
+                Err(payload.downcast_ref() == Some(&Limit::Nesting))
+            }
+            Ok(forms) => Ok(forms),
+        }
+    }
+
+    /// A cell that stands for a value which no one has asked for yet.
+    pub fn is_put_off(&self, cell: Val) -> bool {
+        matches!(self.kind(cell), Kind::Thunk | Kind::Put) && self.cell(cell) == Val::NONE
+    }
+
+    /// A value that waits has been taken further.
+    pub fn was_asked(&self, v: Val) -> bool {
+        self.cell(v) != Val::NONE || v.tag() != Tag::Cell && self.stepped(v).get() != 0
+    }
+
+    /// What it has been taken to: as a whole, and by one step.
+    pub fn taken_to(&self, v: Val) -> [Val; 2] {
+        match v.tag() {
+            Tag::Cell => [self.cell(v), Val::NONE],
+            _ => [self.cell(v), Val(self.stepped(v).get())],
+        }
+    }
+
+    /// What a thunk's text gives, which may be put off in its turn; any other value opened.
+    pub fn uncover(&mut self, v: Val) -> Val {
+        if v.tag() != Tag::Cell || self.kind(v) != Kind::Thunk {
+            return self.open(v);
+        }
+        if self.cell(v) == Val::NONE {
+            let mark = self.sp;
+            let (env, t) = self.enter(v);
+            let value = self.eval(env, t);
+            self.sp = mark;
+            self.set_cell(v, value);
+        }
+        self.cell(v)
+    }
+
+    /// One step toward the head form of a value that waits.
+    pub fn step(&mut self, v: Val) -> Val {
+        self.meter.probe();
+        match self.kind(v) {
+            Kind::Thunk | Kind::Moved | Kind::Put => return self.open(v),
+            Kind::Coe | Kind::HCom | Kind::TCoe => {
+                if self.cell(v) == Val::NONE {
+                    let mark = self.sp;
+                    let next = self.force_cube(v);
+                    self.sp = mark;
+                    self.set_cell(v, next);
+                }
+                return self.cell(v);
+            }
+            _ => {}
+        }
+        if self.stepped(v).get() != Val::NONE.0 {
+            return self.peek(Val(self.stepped(v).get()));
         }
         let mark = self.sp;
-        let v = self.run(env, t, Mode::Folded);
+        let next = self.compute(v, Mode::Folded);
+        let next = self.finish(next, self.folding());
+        self.sp = mark;
+        self.stepped(v).set(next.0);
+        next
+    }
+
+    /// A tactic follows a recursion to its end, so hypotheses at arguments are carried out once.
+    fn folding(&self) -> Mode {
+        match self.keeps_folded {
+            true => Mode::Unrolled,
+            false => Mode::Folded,
+        }
+    }
+
+    /// The elimination `frame`, made on `on` in place of its part 0.
+    pub fn replay(&mut self, frame: Val, on: Val) -> Val {
+        let mark = self.sp;
+        let next = self.replay_next(frame, on, Mode::Folded);
+        let v = self.finish(next, self.folding());
         self.sp = mark;
         v
     }
 
-    /// The same of what is to be eliminated: a closure at arguments is run once.
-    pub(crate) fn principal(&mut self, env: Env, t: Tm) -> Val {
-        let closure = |m: &mut Self, f| {
-            let f = m.fetch(env, m.terms.var(f)?);
-            (f.tag() == Tag::Lam && m.kind(f) == Kind::Clo).then_some(f)
-        };
-        let Some((f, args)) = self
-            .terms
-            .app(t)
-            .and_then(|(f, args)| Some((closure(self, f)?, args)))
-        else {
-            return self.eval(env, t);
-        };
-        let mark = self.sp;
-        self.push(f);
-        self.push_args(Args::Terms(env, args));
-        let key = self.mk(Kind::Unrolled, 0, self.pushed(mark).iter());
-        if self.cell(key) == Val::NONE {
-            let next = self.apply(f, Args::Values(self.pushed(mark + 1)), Mode::Folded);
-            let v = self.finish(next, Mode::Folded);
-            self.set_cell(key, v);
+    #[inline(always)]
+    fn replay_next(&mut self, frame: Val, on: Val, mode: Mode) -> Next {
+        let (header, parts) = (self.header(frame), self.words_of(frame));
+        match header.kind() {
+            Kind::App => self.apply(on, Args::Values(parts.from(1)), mode),
+            Kind::Proj => done(self.proj(on, Name(header.aux()))),
+            Kind::Elim => self.elim_on(
+                header.aux(),
+                parts.get(1),
+                parts.from(2),
+                on,
+                Args::NONE,
+                mode,
+            ),
+            _ => done(self.replay_cube(frame, on)),
         }
+    }
+
+    pub fn con(&mut self, c: ConId, fields: Run<'h>) -> Val {
+        if let Some(numeral) = self.fold(c, fields) {
+            return numeral;
+        }
+        if self.keeps_folded
+            && let Some(literal) = self.fold_computed(c, fields)
+        {
+            return literal;
+        }
+        match fields.is_empty() {
+            true => Val::con0(c.0),
+            false => self.mk(Kind::Con, c.0, fields.iter()),
+        }
+    }
+
+    /// The constructor and the fields of a head form, a literal too.
+    #[inline(always)]
+    pub fn as_con(&mut self, v: Val) -> Option<(ConId, Run<'h>)> {
+        match v.tag() {
+            Tag::Con0 => Some((ConId(v.payload() as u32), Run::EMPTY)),
+            Tag::Con => Some((ConId(self.aux(v)), self.parts(v))),
+            Tag::Imm if v.payload() & 15 != Imm::Char as usize => None,
+            Tag::Nat | Tag::Lit | Tag::Imm => Some(self.peel(v)),
+            _ => None,
+        }
+    }
+
+    /// The declaration and levels of a `Cases` or an `ElimPart`, and its arguments as an `ElimPart` of this sort.
+    pub fn elim_part(&mut self, cases: Val, sort: Option<u32>) -> Val {
+        let (cases, mark) = (self.open(cases), self.sp);
+        let part = if self.kind(cases) == Kind::Cases {
+            let (env, t) = self.enter(cases);
+            let Node::App(e, shared) = self.terms.node(t) else {
+                unreachable!()
+            };
+            let e = self.eval(env, e);
+            let next = self.apply(e, Args::Terms(env, shared), Mode::Folded);
+            self.finish(next, Mode::Folded)
+        } else {
+            cases
+        };
         self.sp = mark;
-        self.cell(key)
+        self.assert_kind(part, |it| it == Kind::ElimPart);
+        let (parts, Some(sort)) = (self.parts(part), sort) else {
+            return part;
+        };
+        let front = [parts.get(0), Val::nat(sort.into())];
+        let all = front.into_iter().chain(parts.from(2).iter());
+        self.make(
+            Kind::ElimPart,
+            Tag::Lam,
+            self.aux(part),
+            part.flags() & (SYM | META),
+            all,
+        )
     }
 
-    /// The same of a closed term, which is kept for the task.
-    fn eval_closed(&mut self, lv: Lenv, t: Tm) -> Val {
-        let lv = Self::trim(lv, self.terms.flags(t));
-        let key = [lv.word().0, t.0.into()];
-        match Val(self.closed_values.get(key)) {
-            Val::NONE => {
-                let mark = self.sp;
-                let v = self.run(Env { top: mark, lv }, t, Mode::Folded);
-                self.sp = mark;
-                self.closed_values.put(key, v.0);
-                v
-            }
-            known => known,
-        }
+    /// Of an `ElimPart` that was made for a hypothesis under `keeps_folded`: the `Cases` of which it came. Else the value itself.
+    pub fn cases_as_written(&self, cases: Val) -> Val {
+        let part = (self.kind(cases) == Kind::ElimPart).then(|| self.by_its_arguments(cases));
+        part.and_then(|it| Val(self.closed_values.get(it)).some())
+            .unwrap_or(cases)
     }
 
-    /// A closed term under level arguments and symbols.
-    pub fn closed(&mut self, lv: Lenv, t: Tm) -> Val {
-        self.eval(Env { top: self.sp, lv }, t)
+    /// A key for an `ElimPart` of any sort. (After a collision the kernel would refuse what a tactic has made of it.)
+    fn by_its_arguments(&self, part: Val) -> [u64; 2] {
+        let words = self.parts(part).from(2).iter();
+        let mix = |h: u64, it: Val| (h.rotate_left(23) ^ it.0).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let hash = words.fold(self.part(part, 0).0, mix);
+        [hash | 1, 4 << 32 | u64::from(self.aux(part))]
     }
 
-    #[inline(always)]
-    pub(crate) fn finish(&mut self, next: Next, mode: Mode) -> Val {
-        next.get().unwrap_or_else(|(env, t)| self.run(env, t, mode))
+    /// The eliminator of this sort at all its arguments.
+    pub fn elim(&mut self, sort: u32, cases: Val, indices: Run<'h>, on: Val) -> Val {
+        let (cases, mark) = (self.open(cases), self.sp);
+        let next = self.elim_on(sort, cases, indices, on, Args::NONE, Mode::Folded);
+        let v = self.finish(next, Mode::Folded);
+        self.sp = mark;
+        v
     }
 
-    #[inline(always)]
-    pub(crate) fn push_args(&mut self, args: Args<'h>) {
-        match args {
-            Args::Terms(env, ts) => {
-                for &t in ts {
-                    let v = self.later(env, t);
-                    self.push(v);
+    pub(crate) fn elim_on(
+        &mut self,
+        sort: u32,
+        cases: Val,
+        indices: Run<'h>,
+        on: Val,
+        mut rest: Args<'h>,
+        mode: Mode,
+    ) -> Next {
+        let on = self.open(on);
+        let Some((c, fields)) = self.as_con(on) else {
+            let v = match on.neutral() {
+                true => self.mk_frame(
+                    Kind::Elim,
+                    sort,
+                    on,
+                    [cases].into_iter().chain(indices.iter()),
+                ),
+                false => self.elim_cube(sort, cases, indices, on),
+            };
+            return self.apply(v, rest, mode);
+        };
+        if self.kind(cases) == Kind::Cases {
+            let row = self.con_row(c);
+            if mode == Mode::Direct && row.takes as usize > fields.len() {
+                let from = self.sp;
+                self.frame(Lenv::NONE, [cases, on]);
+                let strict = if rest.len() > 0 && self.ends(on) {
+                    self.forced_by_cases(cases, rest.len())
+                } else {
+                    0
+                };
+                self.push_unrolled(rest, strict);
+                match self.begin_call(Kind::Memo, self.aux(cases), 0, from) {
+                    Ok(from) => rest = Args::Values(self.pushed(from + 2)),
+                    Err(known) => return done(known),
                 }
             }
-            Args::Values(vs) => {
-                for v in vs.0 {
-                    self.push(Val(v.get()));
-                }
-            }
+            let (env, t) = self.enter(cases);
+            let (_, shared) = self.terms.app(t).expect("cases");
+            return self.iota(Shared::Text(env, shared), t, cases, c, fields, rest, mode);
         }
+        self.assert_kind(cases, |it| it == Kind::ElimPart);
+        self.iota(
+            Shared::Values(self.parts(cases).from(2)),
+            Tm(0),
+            cases,
+            c,
+            fields,
+            rest,
+            mode,
+        )
     }
 
-    /// In a direct run: the texts that `strict` names are forced.
-    #[inline(always)]
-    pub(crate) fn push_strictly(&mut self, args: Args<'h>, mut strict: u32) {
+    /// Is it a numeral, or a short run of constructors of one field that is seen to end?
+    fn ends(&self, on: Val) -> bool {
+        let below =
+            |&v: &Val| (v.tag() == Tag::Con && self.header(v).len() == 1).then(|| self.part(v, 0));
+        let last = std::iter::successors(Some(on), below).take(64).last();
+        last.is_some_and(|v| matches!(v.tag(), Tag::Nat | Tag::Con0))
+    }
+
+    /// Arguments of a recursion. One that applies a hypothesis would, as a thunk, be a new key at each call.
+    fn push_unrolled(&mut self, args: Args<'h>, mut strict: u32) {
         let Args::Terms(env, ts) = args else {
             return self.push_args(args);
         };
         for &t in ts {
-            let v = if strict & 1 == 1 {
-                self.strictly(env, t)
-            } else {
-                self.later(env, t)
+            let v = match strict & 1 {
+                1 => self.strictly(env, t),
+                _ => self.unrolled(env, t).unwrap_or_else(|| self.later(env, t)),
             };
             self.push(v);
             strict >>= 1;
         }
     }
 
-    /// The head form; if that is stuck, the folded value, which knows it.
-    #[inline(always)]
-    pub(crate) fn strictly(&mut self, env: Env, t: Tm) -> Val {
-        match self.head(env, t, Mode::Direct) {
-            v if v.tag() == Tag::Ne => self.folded_for(env, t, v),
-            v => v,
+    /// If `t` applies a hypothesis, and a trial is due and ends: its value, with calls folded.
+    pub(crate) fn unrolled(&mut self, env: Env, t: Tm) -> Option<Val> {
+        let (f, args) = self.terms.app(t)?;
+        let x = self.terms.var(f)?;
+        let (cases, sort) = self.get(env, x).as_unmade()?;
+        if sort >= ARGUMENT || self.unrolling == UNROLLED {
+            return None;
         }
-    }
-
-    #[cold]
-    fn folded_for(&mut self, env: Env, t: Tm, head: Val) -> Val {
-        let folded = self.later(env, t);
-        let folded = self.open(folded);
-        if folded.waits() && self.cell(folded) == Val::NONE {
-            self.set_cell(folded, head);
+        // (a tactic is to meet the call that the hypothesis takes apart)
+        if self.keeps_folded && self.to_call(self.get(env, x + 1)).waits() {
+            return None;
         }
-        folded
-    }
-
-    /// The arguments as values, on the stack if they were texts.
-    #[inline(always)]
-    pub(crate) fn values(&mut self, args: Args<'h>) -> Run<'h> {
-        if let Args::Values(vs) = args {
-            return vs;
+        if self.unrolling == 0 {
+            // trials take no more than four times the other work, and one that fails doubles the next
+            let (began, (spent, failed)) = (self.meter.spent(), self.unrolled);
+            let work = TRIAL << failed.min(40);
+            if spent + work > 4 * (began.saturating_sub(spent) + TRIAL) {
+                return None;
+            }
+            let value = self.trial(work, |m| m.unroll(env, x, cases, sort, args));
+            self.unrolled = (
+                spent + self.meter.spent() - began,
+                failed + u32::from(value.is_none()),
+            );
+            return value;
         }
-        let from = self.sp;
-        self.push_args(args);
-        self.pushed(from)
+        Some(self.unroll(env, x, cases, sort, args))
     }
 
-    /// What the reference `t`, written with the levels `ls`, is read under.
-    #[inline(always)]
-    pub fn lenv_of(&mut self, lv: Lenv, t: Tm, ls: Levels) -> Lenv {
-        let lv = Self::trim(lv, self.terms.flags(t));
-        let open = lv.levels() != Levels::NONE;
-        let levels = if open {
-            self.inst_levels(ls, lv.levels())
-        } else {
-            ls
-        };
-        Lenv::new(levels, lv.held())
-    }
-
-    /// The result may wait. The stack is left as it is.
-    pub(crate) fn run(&mut self, mut env: Env, mut t: Tm, mode: Mode) -> Val {
+    fn unroll(&mut self, env: Env, x: u32, cases: Val, sort: u32, args: &'h [Tm]) -> Val {
         self.meter.probe();
-        let entry = self.sp;
-        loop {
-            self.tick();
-            let next = match self.terms.node(t) {
-                Node::Var(x) if mode == Mode::Direct && self.get(env, x).as_unmade().is_some() => {
-                    self.recur(env, x, Args::NONE)
-                }
-                Node::Var(x) => return self.fetch(env, x),
-                Node::App(f, args) => match self.terms.node(f) {
-                    Node::Def(d, ls) => {
-                        let lv = self.lenv_of(env.lv, f, ls);
-                        if mode != Mode::Direct {
-                            let args = self.values(Args::Terms(env, args));
-                            return self.call(d, lv, args);
-                        }
-                        self.direct_call(d, lv, Run::EMPTY, Args::Terms(env, args))
-                    }
-                    Node::Var(x)
-                        if mode == Mode::Direct && self.get(env, x).as_unmade().is_some() =>
-                    {
-                        self.recur(env, x, Args::Terms(env, args))
-                    }
-                    Node::Var(x) => {
-                        if mode == Mode::Unrolled
-                            && let Some(v) = self.unrolled(env, t)
-                        {
-                            return v;
-                        }
-                        let f = self.fetch(env, x);
-                        self.apply(f, Args::Terms(env, args), mode)
-                    }
-                    Node::Elim(.., shared, _) if args.len() == shared as usize => {
-                        return self.close(Kind::Cases, env, t);
-                    }
-                    Node::Data(..) | Node::Elim(..) | Node::Record(..) | Node::PathCon(..) => {
-                        self.declared(env, f, args, mode)
-                    }
-                    Node::App(..) if self.terms.cases(f).is_some() => {
-                        self.elim_text(env, f, Args::Terms(env, args), mode)
-                    }
-                    _ => {
-                        let f = match mode {
-                            Mode::Direct => self.head(env, f, mode),
-                            _ => self.eval(env, f),
-                        };
-                        self.apply(f, Args::Terms(env, args), mode)
-                    }
-                },
-                Node::Def(d, ls) => {
-                    let lv = self.lenv_of(env.lv, t, ls);
-                    return self.call(d, lv, Run::EMPTY);
-                }
-                Node::Let(_, x, body) => {
-                    let x = match mode {
-                        _ if self.terms.mask(body) & 1 == 0 => Val::NONE,
-                        Mode::Direct if self.forced(body, env.lv.held()) & 1 == 1 => {
-                            self.strictly(env, x)
-                        }
-                        _ => self.later(env, x),
-                    };
-                    if self.terms.rooted(t) {
-                        go(self.let_rooted(env, t, body, x, entry), body)
-                    } else {
-                        env = self.on_top(env, t);
-                        go(self.bind(env, x), body)
-                    }
-                }
-                Node::The(_, x) | Node::Both(x, _) => go(env, x),
-                Node::Lam(..) => return self.close(Kind::Clo, env, t),
-                Node::Con(c, fields) => {
-                    let fields = self.values(Args::Terms(env, fields));
-                    return self.con(c, fields);
-                }
-                Node::Rec(labels, fields) => {
-                    let fields = self.values(Args::Terms(env, fields));
-                    return self.mk(Kind::Rec, labels.0, fields.iter());
-                }
-                Node::Proj(r, label) => {
-                    let r = match mode {
-                        Mode::Folded | Mode::Unrolled => self.principal(env, r),
-                        _ => self.head(env, r, mode),
-                    };
-                    return self.proj(r, label);
-                }
-                Node::Nat(n) => return Val::nat(n),
-                Node::Char(c) => return Val::imm(Imm::Char, c.into()),
-                Node::Big(_) | Node::Str(_) => return self.literal_text(t),
-                Node::Type(l) => return self.universe(l, env.lv.levels()),
-                Node::Pi(..) => return self.close(Kind::Pi, env, t),
-                Node::RecTy(..) => return self.close(Kind::RecTy, env, t),
-                Node::Ext(..) => return self.close(Kind::Ext, env, t),
-                Node::Data(..) | Node::Elim(..) | Node::Record(..) | Node::PathCon(..) => {
-                    self.declared(env, t, &[], mode)
-                }
-                Node::Blank(id) => return self.blank_in(env, id, t),
-                Node::Moved(inner, at) => {
-                    if self.terms.rooted(inner) {
-                        self.push(Val::NONE);
-                    }
-                    self.push_args(Args::Terms(env, at));
-                    go(
-                        Env {
-                            top: self.sp,
-                            ..env
-                        },
-                        inner,
-                    )
-                }
-                Node::Delay(x) => return self.delay(env, x),
-                Node::Later(x) => return self.close(Kind::Thunk, env, x),
-                _ => return self.eval_cube(env, t),
-            };
-            match next.get() {
-                Ok(v) => return v,
-                Err(more) => (env, t) = more,
-            }
+        self.unrolling += 1;
+        let (on, mark) = (self.force(self.get(env, x + 1)), self.sp);
+        self.frame(Lenv::NONE, [cases, on]);
+        self.push_unrolled(Args::Terms(env, args), 0);
+        let key = self.mk(Kind::Unrolled, 0, self.pushed(mark).iter());
+        if self.cell(key) == Val::NONE {
+            let rest = Args::Values(self.pushed(mark + 2));
+            let next = self.elim_on(sort, cases, Run::EMPTY, on, rest, Mode::Unrolled);
+            let v = self.finish(next, Mode::Unrolled);
+            self.set_cell(key, v);
         }
-    }
-
-    pub fn universe(&mut self, l: Level, args: Levels) -> Val {
-        let l = if args == Levels::NONE {
-            l
-        } else {
-            self.inst_level(l, args)
-        };
-        self.universe_at(l)
-    }
-
-    /// The type of a reference.
-    pub fn def_type(&mut self, d: DefId, lv: Lenv) -> Val {
-        let ty = self.type_text(d);
-        let thunk = self.later(Env { top: self.sp, lv }, ty);
-        self.open(thunk)
-    }
-
-    /// A reference at arguments, folded.
-    pub fn call(&mut self, d: DefId, lv: Lenv, args: Run<'h>) -> Val {
-        if !args.is_empty() {
-            return self.call_anew(d, lv, args);
-        }
-        let key = [lv.word().0, 1 << 32 | u64::from(d.0)];
-        match Val(self.closed_values.get(key)) {
-            Val::NONE => {
-                let v = self.call_anew(d, lv, args);
-                self.closed_values.put(key, v.0);
-                v
-            }
-            known => known,
-        }
-    }
-
-    /// It holds all its arguments: its body has not been read.
-    fn call_anew(&mut self, d: DefId, lv: Lenv, args: Run<'h>) -> Val {
-        self.meter.probe();
-        let row = self.def_row(d);
-        let kind = if row.op != 0 && args.len() >= arity(row.op) {
-            Kind::Op
-        } else if row.op == 0 && self.unfolds_here(row, lv.held()) {
-            Kind::Call
-        } else {
-            Kind::Rigid
-        };
-        let own = row.sym() | self.lv_bit(lv);
-        self.make_of((kind, kind.tag(), d.0), own, [lv.word()], args)
-    }
-
-    /// The reference that the body of an alias is, where it has a body.
-    fn see_through(&mut self, row: DefRow, lv: Lenv) -> Option<(DefId, Lenv, Option<Val>)> {
-        let body = self.enter_body(row, lv.held())?;
-        let (reference, star) = referent(self.terms, body)?;
-        let (other, ls) = self.terms.def(reference)?;
-        self.meter.probe();
-        self.tick();
-        Some((
-            other,
-            self.lenv_of(lv, reference, ls),
-            star.then_some(Val::STAR),
-        ))
-    }
-
-    /// A call in the last place of a direct run, at the values `before` and further arguments.
-    #[inline(never)]
-    pub(crate) fn direct_call(
-        &mut self,
-        mut d: DefId,
-        mut lv: Lenv,
-        mut before: Run<'h>,
-        mut args: Args<'h>,
-    ) -> Next {
-        self.meter.probe();
-        // (operations nest through here, so that the frame stays small)
-        loop {
-            let row = &self.behind_aliases(&mut d, &mut lv);
-            let (all, takes) = (before.len() + args.len(), usize::from(row.takes));
-            if row.op != 0 && all == arity(row.op) {
-                return done(self.direct_op(d, row, lv, before, &args));
-            }
-            let body = if row.op == 0 && all >= takes {
-                self.enter_body(*row, lv.held())
-            } else {
-                None
-            };
-            if body.is_none() || all == takes {
-                return self.whole_call((d, lv), row, body, before, &args);
-            }
-            let f = self.function_of((d, lv), takes, before, &mut args);
-            if !matches!(self.kind(f), Kind::Call | Kind::Rigid) || !self.takes_more(f) {
-                return self.apply(f, args, Mode::Direct);
-            }
-            let parts = self.parts(f);
-            (d, lv, before) = (DefId(self.aux(f)), Lenv::of(parts.get(0)), parts.from(1));
-        }
-    }
-
-    #[inline(never)]
-    fn behind_aliases(&mut self, d: &mut DefId, lv: &mut Lenv) -> DefRow {
-        let shaped = |m: &mut Self, d, lv: Lenv| match m.def_row(d) {
-            row if row.op != 0 => row,
-            _ => m.shaped(d, lv.held()),
-        };
-        let mut row = shaped(self, *d, *lv);
-        while row.alias()
-            && let Some((other, under, None)) = self.see_through(row, *lv)
-        {
-            (*d, *lv, row) = (other, under, shaped(self, other, under));
-        }
-        row
-    }
-
-    fn takes_more(&mut self, call: Val) -> bool {
-        call.stuck() || self.cell(call) == Val::NONE && self.awaits_more(call)
-    }
-
-    /// With no more arguments than the body binds, if there is one.
-    #[inline(never)]
-    fn whole_call(
-        &mut self,
-        (d, lv): (DefId, Lenv),
-        &row: &DefRow,
-        body: Option<Tm>,
-        before: Run<'h>,
-        &args: &Args<'h>,
-    ) -> Next {
-        let strict = if body.is_some() {
-            self.strict(row, lv.held())
-        } else {
-            0
-        };
-        let strict = strict.unbounded_shr(before.len() as u32);
-        let mut from = self.sp;
-        match args {
-            // such a body takes one case: what that does not use is not made
-            Args::Terms(env, ts) if body.is_some() && row.chooses() => {
-                let aside = |m: &Self, k: usize| {
-                    strict.unbounded_shr(k as u32) & 1 == 0
-                        && m.terms.var(ts[k]).is_none()
-                        && m.terms.loose(ts[k]) > 0
-                };
-                for (k, &t) in ts.iter().enumerate() {
-                    if aside(self, k) {
-                        self.put_aside(env, t);
-                    }
-                }
-                let mut at = std::mem::replace(&mut from, self.sp);
-                self.frame(lv, [lv.word()].into_iter().chain(before.iter()));
-                for k in 0..ts.len() {
-                    if aside(self, k) {
-                        self.push(Val::unmade_text(ARGUMENT, at));
-                        at += 2;
-                    } else {
-                        self.push_strictly(
-                            Args::Terms(env, &ts[k..=k]),
-                            strict.unbounded_shr(k as u32),
-                        );
-                    }
-                }
-            }
-            _ => {
-                self.frame(lv, [lv.word()].into_iter().chain(before.iter()));
-                self.push_strictly(args, strict);
-            }
-        }
-        let Some(body) = body else {
-            return done(self.call(d, lv, self.pushed(from + 1)));
-        };
-        let from = match row.remembered() {
-            true => match self.begin_call(Kind::Call, d.0, row.sym() | self.lv_bit(lv), from) {
-                Ok(from) => from,
-                Err(known) => return done(known),
-            },
-            false => from,
-        };
-        match self.terms.lams(body) {
-            (lams, inner) if lams == row.takes.into() => go(Env { top: self.sp, lv }, inner),
-            _ => self.beta(
-                Env { top: self.sp, lv },
-                body,
-                Args::Values(self.pushed(from + 1)),
-                Mode::Direct,
-            ),
-        }
-    }
-
-    /// The call at so many arguments, which leave `args`.
-    #[inline(never)]
-    fn function_of(
-        &mut self,
-        (d, lv): (DefId, Lenv),
-        takes: usize,
-        before: Run<'h>,
-        args: &mut Args<'h>,
-    ) -> Val {
-        let now;
-        (now, *args) = args.split(takes - before.len());
-        let f = match now {
-            Args::Terms(env, ts @ (&[a] | &[_, a]))
-                if before.is_empty() && ts.iter().all(|&t| self.terms.loose(t) == 0) =>
-            {
-                let texts = u64::from(ts[0].0) << 32 | u64::from(a.0);
-                let key = [lv.word().0, env.lv.word().0, d.0.into(), texts];
-                if self.methods.get(key) == 0 {
-                    let now = self.values(now);
-                    let f = self.call(d, lv, now);
-                    let f = self.force(f);
-                    self.methods.put(key, f.0);
-                }
-                Val(self.methods.get(key))
-            }
-            _ => self.inner(Mode::Direct, |m| match before.len() + now.len() {
-                0 => done(m.call(d, lv, before)),
-                _ => m.direct_call(d, lv, before, now),
-            }),
-        };
-        self.peek(f)
-    }
-
-    /// A closure at all its arguments, in the last place of a direct run.
-    fn direct_beta(&mut self, f: Val, inner: Tm, args: Args<'h>) -> Next {
-        let from = self.sp;
-        self.push(f);
-        let forced = self
-            .forced_by_body(inner, Lenv::of(self.part(f, 0)).held())
-            .reverse_bits();
-        self.push_strictly(
-            args,
-            32u32
-                .checked_sub(args.len() as u32)
-                .map_or(0, |k| forced >> k),
-        );
-        match self.begin_call(Kind::Memo, self.aux(f), 0, from) {
-            Ok(from) => {
-                let args = self.pushed(from + 1);
-                let (env, _) = self.enter(f);
-                self.push_args(Args::Values(args));
-                go(
-                    Env {
-                        top: self.sp,
-                        ..env
-                    },
-                    inner,
-                )
-            }
-            Err(known) => done(known),
-        }
-    }
-
-    /// A folded call's body at its arguments.
-    pub(crate) fn unfold(&mut self, call: Val, mode: Mode) -> Next {
-        let (d, parts) = (DefId(self.aux(call)), self.parts(call));
-        let lv = Lenv::of(parts.get(0));
-        let row = self.shaped(d, lv.held());
-        let Some(body) = self.enter_body(row, lv.held()) else {
-            let flags = call.flags() & (SYM | META);
-            return done(self.make(Kind::Rigid, Tag::Ne, d.0, flags, parts.iter()));
-        };
-        let takes = usize::from(row.takes);
-        if parts.len() > 1 + takes && row.op == 0 {
-            let f = self.call(d, lv, parts.from(1).to(takes));
-            let f = match mode {
-                Mode::Folded => self.step(f),
-                _ => self.force(f),
-            };
-            return self.apply(f, Args::Values(parts.from(1 + takes)), mode);
-        }
-        self.beta(
-            Env { top: self.sp, lv },
-            body,
-            Args::Values(parts.from(1)),
-            mode,
-        )
-    }
-
-    /// The text `f`, in an environment on top of the stack, at arguments.
-    #[inline(never)]
-    pub(crate) fn beta(&mut self, mut env: Env, mut f: Tm, mut args: Args<'h>, mode: Mode) -> Next {
-        loop {
-            let (lams, inner) = self.terms.lams(f);
-            let (now, rest) = args.split(args.len().min(lams as usize));
-            match now {
-                Args::Terms(from, ts) if mode == Mode::Direct => ts.iter().for_each(|&t| {
-                    let v = match self.terms.var(t) {
-                        Some(x) => self.pass_on(from, x),
-                        None => self.later(from, t),
-                    };
-                    self.push(v);
-                }),
-                _ => self.push_args(now),
-            }
-            env.top = self.sp;
-            if now.len() < lams as usize {
-                for _ in 0..now.len() {
-                    let Node::Lam(_, body) = self.terms.node(f) else {
-                        unreachable!()
-                    };
-                    f = body;
-                }
-                return done(self.close(Kind::Clo, env, f));
-            }
-            if rest.len() == 0 {
-                return go(env, inner);
-            }
-            match self.terms.node(inner) {
-                Node::Let(_, x, body) if is_closure(self.terms, x) => {
-                    let cases = mode == Mode::Direct && self.terms.cases(x).is_some();
-                    let x = if cases {
-                        Val::unmade_text(CASES, x.0 as usize)
-                    } else {
-                        self.later(env, x)
-                    };
-                    self.push(x);
-                    (f, args) = (body, rest);
-                }
-                _ => {
-                    let f = self.inner(mode, |_| go(env, inner));
-                    return self.apply(f, rest, mode);
-                }
-            }
-        }
-    }
-
-    pub fn app(&mut self, f: Val, a: Val) -> Val {
-        self.apps(f, [a])
-    }
-
-    pub fn apps(&mut self, f: Val, args: impl IntoIterator<Item = Val>) -> Val {
-        let mark = self.sp;
-        self.frame(Lenv::NONE, args);
-        let next = self.apply(f, Args::Values(self.pushed(mark)), Mode::Folded);
-        let v = self.finish(next, Mode::Folded);
         self.sp = mark;
-        v
+        self.unrolling -= 1;
+        self.cell(key)
     }
 
-    pub(crate) fn apply(&mut self, f: Val, args: Args<'h>, mode: Mode) -> Next {
-        self.meter.probe();
-        if args.len() == 0 {
-            return done(f);
-        }
-        self.meter.probe();
-        let f = self.peek(f);
-        let (header, parts) = (self.header(f), self.words_of(f));
-        let (first, rest) = args.split(1);
-        let g = match header.kind() {
-            Kind::Clo => {
-                let (lams, inner) = self.terms.lams(Tm(header.aux()));
-                if mode == Mode::Direct && args.len() >= lams as usize {
-                    let (now, rest) = args.split(lams as usize);
-                    if rest.len() == 0 {
-                        return self.direct_beta(f, inner, now);
-                    }
-                    let f = self.inner(mode, |m| m.direct_beta(f, inner, now));
-                    return self.apply(f, rest, mode);
-                }
-                let (env, t) = self.enter(f);
-                return self.beta(env, t, args, mode);
-            }
-            Kind::Line => {
-                let (env, t) = self.enter(f);
-                self.push_args(first);
-                let env = Env {
-                    top: self.sp,
-                    ..env
-                };
-                if rest.len() == 0 {
-                    return go(env, t);
-                }
-                self.inner(mode, |_| go(env, t))
-            }
-            Kind::Delay => self.uncover(parts.get(0)),
-            Kind::DimClo | Kind::Native => {
-                let a = self.values(first).get(0);
-                self.inst_cube(f, a)
-            }
-            Kind::Cases => {
-                let (sort, indices, _) = self.terms.cases(Tm(header.aux())).expect("cases");
-                if args.len() <= indices {
-                    let part = self.elim_part(f, None);
-                    return self.apply(part, args, mode);
-                }
-                let (now, rest) = args.split(indices + 1);
-                let now = self.values(now);
-                let on = now.get(indices);
-                let on = if mode < Mode::Eager {
-                    on
-                } else {
-                    self.force(on)
-                };
-                return self.elim_on(sort, f, now.to(indices), on, rest, mode);
-            }
-            kind @ (Kind::ElimPart | Kind::DataPart) => {
-                let front = [parts.get(0), parts.get(1)];
-                return self.saturate(kind, header.aux(), &front, parts.from(2), args, mode);
-            }
-            kind @ (Kind::RecordPart | Kind::PathConPart) => {
-                return self.saturate(
-                    kind,
-                    header.aux(),
-                    &[parts.get(0)],
-                    parts.from(1),
-                    args,
-                    mode,
-                );
-            }
-            Kind::Thunk | Kind::Put
-                if mode == Mode::Folded && (self.is_put_off(f) || self.keeps_its_type(f)) =>
-            {
-                let args = self.values(args);
-                return done(self.mk(Kind::Put, 0, [f].into_iter().chain(args.iter())));
-            }
-            Kind::Thunk | Kind::Moved | Kind::Put => {
-                let f = self.open(f);
-                return self.apply(f, args, mode);
-            }
-            Kind::Call | Kind::Rigid if mode == Mode::Direct && self.takes_more(f) => {
-                return self.direct_call(
-                    DefId(header.aux()),
-                    Lenv::of(parts.get(0)),
-                    parts.from(1),
-                    args,
-                );
-            }
-            Kind::Elim if mode == Mode::Direct && f.waits() && self.cell(f) == Val::NONE => {
-                let on = self.force(parts.get(0));
-                // (a step of a recursion is remembered with its arguments; else the function is found once)
-                if let Some((c, fields)) = self.as_con(on)
-                    && self.con_row(c).takes as usize > fields.len()
-                    && self.kind(parts.get(1)) == Kind::Cases
-                {
-                    return self.elim_on(header.aux(), parts.get(1), parts.from(2), on, args, mode);
-                }
-                let f = self.force(f);
-                return self.apply(f, args, mode);
-            }
-            _ if mode == Mode::Direct && f.waits() => {
-                let f = self.force(f);
-                return self.apply(f, args, mode);
-            }
-            Kind::Rigid | Kind::Call => {
-                let from = self.sp;
-                self.push_args(Args::Values(parts.from(1)));
-                self.push_args(args);
-                return done(self.call(
-                    DefId(header.aux()),
-                    Lenv::of(parts.get(0)),
-                    self.pushed(from),
-                ));
-            }
-            Kind::App => {
-                let args = self.values(args);
-                let all = parts.from(1).iter().chain(args.iter());
-                return done(self.mk_frame(Kind::App, 0, parts.get(0), all));
-            }
+    /// `head` is an eliminator at its shared arguments.
+    pub(crate) fn elim_text(&mut self, env: Env, head: Tm, args: Args<'h>, mode: Mode) -> Next {
+        let (sort, indices, shared) = self.terms.cases(head).expect("cases");
+        let (inner, texts) = match args {
+            Args::Terms(inner, texts) if texts.len() > indices => (inner, texts),
             _ => {
-                if !f.neutral() {
-                    self.ill_typed("what is applied is no function")
-                }
-                let args = self.values(args);
-                let tag = if f.stuck() { Tag::Ne } else { Tag::Flex };
-                return done(self.make_of((Kind::App, tag, 0), 0, [f], args));
+                let cases = self.close(Kind::Cases, env, head);
+                return self.apply(cases, args, mode);
             }
         };
-        self.apply(g, rest, mode)
-    }
-
-    /// A declared constant as it is written.
-    fn declared(&mut self, env: Env, t: Tm, args: &'h [Tm], mode: Mode) -> Next {
-        let (kind, id, ls, sort) = match self.terms.node(t) {
-            Node::Data(d, sort, ls) => (Kind::DataPart, d.0, ls, Some(sort)),
-            Node::Elim(d, sort, ls, ..) => (Kind::ElimPart, d.0, ls, Some(sort)),
-            Node::Record(r, ls) => (Kind::RecordPart, r.0, ls, None),
-            Node::PathCon(c, ls) => (Kind::PathConPart, c.0, ls, None),
-            _ => unreachable!(),
+        let on = match mode {
+            Mode::Folded | Mode::Unrolled => self.principal(inner, texts[indices]),
+            _ => self.head(inner, texts[indices], mode),
         };
-        let front = [
-            self.lenv_of(env.lv, t, ls).word(),
-            Val::nat(sort.unwrap_or(0).into()),
-        ];
-        let front = &front[..1 + usize::from(sort.is_some())];
-        if matches!(kind, Kind::DataPart | Kind::RecordPart)
-            && let (takes, sym) = self.former_row(id, sort)
-            && takes == args.len()
-        {
-            let args = self.values(Args::Terms(env, args));
-            let own = self.lv_bit(Lenv::of(front[0])) | sym;
-            return done(match *front {
-                [lv, sort] => self.make_of((Kind::Data, Tag::Data, id), own, [lv, sort], args),
-                _ => self.make_of((Kind::Record, Tag::Obj, id), own, [front[0]], args),
-            });
+        let (on, rest) = (self.open(on), args.split(indices + 1).1);
+        if matches!(on.tag(), Tag::Con0 | Tag::Con | Tag::Nat) {
+            let (c, fields) = self.as_con(on).expect("a constructor");
+            let here = self.on_top(env, head);
+            return self.iota(
+                Shared::Text(here, shared),
+                head,
+                Val::NONE,
+                c,
+                fields,
+                rest,
+                mode,
+            );
         }
-        self.saturate(kind, id, front, Run::EMPTY, Args::Terms(env, args), mode)
+        let cases = self.close(Kind::Cases, env, head);
+        let indices = self.values(args.split(indices).0);
+        self.elim_on(sort, cases, indices, on, rest, mode)
     }
 
-    /// A declared constant that has the arguments `before` is given more.
-    fn saturate(
+    /// The method of constructor `c` at its fields and hypotheses. `cases` is `NONE` until it is made from `text`.
+    #[allow(clippy::too_many_arguments)]
+    fn iota(
         &mut self,
-        kind: Kind,
-        id: u32,
-        front: &[Val],
-        before: Run<'h>,
-        args: Args<'h>,
+        shared: Shared<'h>,
+        text: Tm,
+        mut cases: Val,
+        c: ConId,
+        fields: Run<'h>,
+        rest: Args<'h>,
         mode: Mode,
     ) -> Next {
-        let sort = || front[1].as_nat().expect("a sort") as usize;
-        let (arity, whole, owner) = match kind {
-            Kind::RecordPart => (self.record(RecId(id)).params.len(), Kind::Record, id),
-            Kind::PathConPart => {
-                let con = self.con_ref(ConId(id));
-                let data = self.data(con.data);
-                let dims = data.cons[con.at as usize].dims;
-                (
-                    data.params.len() + (con.fields + dims) as usize,
-                    Kind::PathCon,
-                    con.data.0,
-                )
-            }
-            _ => {
-                let data = self.data(DataId(id));
-                let former = data.params.len() + data.sorts[sort()].indices.len();
-                match kind {
-                    Kind::DataPart => (former, Kind::Data, id),
-                    _ => (
-                        former + data.sorts.len() + data.cons.len() + 1,
-                        Kind::Elim,
-                        id,
-                    ),
+        let row = self.con_row(c);
+        let takes = row.takes as usize;
+        let info = || &self.data(row.data).info().cons[row.at as usize];
+        let text_of = match shared {
+            Shared::Text(env, shared) => Ok((env, shared[row.method as usize])),
+            Shared::Values(shared) => Err(shared.get(row.method as usize)),
+        };
+        let (env, f, lams, inner) = match text_of.map(|(env, f)| (env, f, self.terms.lams(f))) {
+            Ok((env, f, (lams, inner))) if lams as usize >= takes => (env, f, lams, inner),
+            other => {
+                let info = info();
+                let f = other.map_or_else(
+                    |f| f,
+                    |(env, f, _)| {
+                        if cases == Val::NONE && takes > fields.len() {
+                            cases = self.close(Kind::Cases, env, text);
+                        }
+                        self.eval(env, f)
+                    },
+                );
+                let from = self.sp;
+                self.push_fields(cases, row.data, info, fields);
+                let all = Args::Values(self.pushed(from));
+                if rest.len() == 0 {
+                    return self.apply(f, all, mode);
                 }
+                let f = self.inner(mode, |m| m.apply(f, all, mode));
+                return self.apply(f, rest, mode);
             }
         };
-        let (now, rest) = args.split(args.len().min(arity - before.len()));
-        let from = self.sp;
-        self.push_args(Args::Values(before));
-        self.push_args(now);
-        let all = self.pushed(from);
-        let sym = self.lv_bit(Lenv::of(front[0])) | if self.sym(owner) != 0 { SYM } else { 0 };
-        let parts = |run: Run<'h>| front.iter().copied().chain(run.iter());
-        if all.len() < arity {
-            return done(self.make(kind, Tag::Lam, id, sym, parts(all)));
-        }
-        match whole {
-            Kind::Elim => {
-                let shared = arity - 1 - self.data(DataId(id)).sorts[sort()].indices.len();
-                let cases = self.make(kind, Tag::Lam, id, sym, parts(all.to(shared)));
-                let (indices, on) = (all.to(arity - 1).from(shared), all.get(arity - 1));
-                let on = if mode < Mode::Eager {
-                    on
-                } else {
-                    self.force(on)
-                };
-                self.elim_on(sort() as u32, cases, indices, on, rest, mode)
+        // The method's λs take the fields in this frame. A hypothesis is made when it is used.
+        let mut left = lams - row.takes;
+        if takes == fields.len() {
+            fields.iter().for_each(|v| self.push(v));
+        } else {
+            let (mask, info) = (self.terms.mask(inner), row.plain.ok_or_else(info));
+            left = lams;
+            for (k, field) in fields.iter().enumerate() {
+                self.push(field);
+                left -= 1;
+                if info.map_or_else(
+                    |info| info.recs[k].is_some(),
+                    |recs| recs >> k.min(31) & 1 == 1 && (k < 31 || self.recurs_at(row, k)),
+                ) {
+                    left -= 1;
+                    let mut hypothesis = Val::NONE;
+                    if mask >> left.min(63) & 1 == 1 {
+                        if cases == Val::NONE {
+                            cases = self.close(Kind::Cases, env, text);
+                        }
+                        hypothesis = match info {
+                            Ok(_) => Val::unmade(cases, row.sort),
+                            _ => self.hypothesis(
+                                cases,
+                                row.data,
+                                &self.data(row.data).info().cons[row.at as usize],
+                                fields,
+                                k,
+                            ),
+                        };
+                    }
+                    self.push(hypothesis);
+                }
             }
-            Kind::PathCon => {
-                let v = self.path_con(ConId(id), Lenv::of(front[0]), all);
-                self.apply(v, rest, mode)
-            }
-            _ => done(self.make(whole, whole.tag(), id, sym, parts(all))),
         }
-    }
-
-    pub fn proj(&mut self, r: Val, label: Name) -> Val {
-        let r = match r.tag() == Tag::Cell && self.is_put_off(r) {
-            true => r,
-            false => self.open(r),
+        let env = Env {
+            top: self.sp,
+            ..env
         };
-        match r.tag() {
-            Tag::Rec => {
-                let labels = self.terms.labels(Labels(self.aux(r)));
-                match labels.iter().position(|&l| l == label) {
-                    Some(k) => self.part(r, k),
-                    None => self.ill_typed("what is projected has no such field"),
-                }
-            }
-            Tag::Cell if self.is_put_off(r) => self.mk(Kind::Put, label.0 + 1, [r]),
-            _ => {
-                if !r.neutral() {
-                    self.ill_typed("what is projected is no record")
-                }
-                self.mk_frame(Kind::Proj, label.0, r, [])
-            }
+        if left == 0 && rest.len() == 0 {
+            return go(env, inner);
         }
-    }
-
-    /// The domain of a Π type in head form.
-    pub fn pi_dom(&mut self, pi: Val) -> Val {
-        assert!(pi.tag() == Tag::Pi);
-        if self.cell(pi) == Val::NONE {
-            let mark = self.sp;
-            let (env, t) = self.enter(pi);
-            let Node::Pi(a, _) = self.terms.node(t) else {
+        let mut f = f;
+        for _ in 0..takes {
+            let Node::Lam(_, body) = self.terms.node(f) else {
                 unreachable!()
             };
-            let a = self.eval(env, a);
-            self.sp = mark;
-            self.set_cell(pi, a);
+            f = body;
         }
-        self.cell(pi)
+        self.beta(env, f, rest, mode)
     }
 
-    /// Its codomain at an argument. Behind a hypothesis that does not hold it is stuck, if the face may change what it means.
-    pub fn pi_cod(&mut self, pi: Val, arg: Val) -> Val {
-        assert!(pi.tag() == Tag::Pi);
-        let mark = self.sp;
-        let (env, t) = self.enter(pi);
-        let Node::Pi(a, mut b) = self.terms.node(t) else {
-            unreachable!()
-        };
-        let inner = self.bind(env, arg);
-        if arg == Val::STAR {
-            b = self.past_a_hypothesis(env, a, inner, b);
+    /// Pushes the fields, each recursive one followed by its hypothesis.
+    pub fn push_fields(&mut self, cases: Val, d: DataId, info: &'h ConInfo, fields: Run<'h>) {
+        for (k, field) in fields.iter().enumerate() {
+            self.push(field);
+            if info.recs[k].is_some() {
+                let hypothesis = self.hypothesis(cases, d, info, fields, k);
+                self.push(hypothesis);
+            }
         }
-        let b = self.run(inner, b, Mode::Folded);
+    }
+
+    /// The eliminator at the recursive field `k`, put off.
+    #[inline(never)]
+    fn hypothesis(
+        &mut self,
+        cases: Val,
+        d: DataId,
+        info: &'h ConInfo,
+        fields: Run<'h>,
+        k: usize,
+    ) -> Val {
+        let rec = info.recs[k].as_ref().expect("a recursive field");
+        if rec.doms == 0 && rec.indices.is_empty() {
+            return self.mk_frame(Kind::Elim, rec.sort, fields.get(k), [cases]);
+        }
+        let (data, mark) = (self.data(d), self.sp);
+        let part = self.elim_part(cases, None);
+        if self.keeps_folded && rec.doms > 0 && self.kind(cases) == Kind::Cases {
+            self.closed_values.put(self.by_its_arguments(part), cases.0);
+        }
+        let lv = Lenv::of(self.part(part, 0));
+        self.frame(lv, self.parts(part).from(2).to(data.params.len()).iter());
+        for sort in 0..data.sorts.len() * usize::from(rec.doms > 0) {
+            let other = self.elim_part(part, Some(sort as u32));
+            self.push(other);
+        }
+        let env = self.frame(lv, fields.iter());
+        let v = if rec.doms > 0 {
+            self.eval(env, rec.hypothesis)
+        } else {
+            let indices = self.values(Args::Terms(env, &rec.indices));
+            self.mk_frame(
+                Kind::Elim,
+                rec.sort,
+                fields.get(k),
+                [cases].into_iter().chain(indices.iter()),
+            )
+        };
         self.sp = mark;
-        b
-    }
-
-    /// The text `b`, as a system on the face of `a` if that may change what it means.
-    #[cold]
-    pub(crate) fn past_a_hypothesis(&mut self, env: Env, a: Tm, inner: Env, b: Tm) -> Tm {
-        let Node::PrfSort(phi) = self.terms.node(a) else {
-            return b;
-        };
-        if self.terms.loose(b) == 0 || matches!(self.terms.node(b), Node::Var(_) | Node::Blank(..))
-        {
-            return b;
-        }
-        let named = self.still_names(env, phi);
-        if named.is_some_and(|it| it == 0 || it & self.close(Kind::Thunk, inner, b).flags() == 0) {
-            return b;
-        }
-        let phi = self.shift(phi, 1);
-        self.out().mk(Node::Sys(&[[phi, b]]))
-    }
-
-    /// The variables on which a formula turns. None: it is false.
-    fn still_names(&mut self, env: Env, phi: Tm) -> Option<u64> {
-        self.deeper();
-        let (Node::And(a, b) | Node::Or(a, b)) = self.terms.node(phi) else {
-            let it = self.atomic(env, phi);
-            return (it != Val::BOT).then_some(it.flags() & ATOMS);
-        };
-        match (self.terms.node(phi), self.still_names(env, b)) {
-            (Node::And(..), b) => Some(b? | self.still_names(env, a)?),
-            (_, Some(0)) => Some(0),
-            (_, b) => match (self.still_names(env, a), b) {
-                (Some(a @ 1..), Some(b)) => Some(a | b),
-                (a, b) => a.or(b),
-            },
-        }
+        v
     }
 }

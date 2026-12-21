@@ -1,287 +1,335 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The large term of a call in a clause becomes a definition, so that the check of the clause compares arguments (s4 §4.13).
+//! Which goals are data.
 
-use crate::{Called, Cx, El, Named, Res};
-use antt_tree::made::Role;
-use antt_tree::syntax::TmId;
-use antt_values::{At, Entry, Map, Name, Node, Open, Tm, Val};
-use std::ops::Range;
+use antt_values::term::Terms;
+use antt_values::{Cx, Lenv, Machine, Node, Scope, Tm, Val, View};
 
-/// From so many nodes on.
-const LARGE: u64 = if cfg!(antt_all_shared) { 4 } else { 128 };
+/// Whether the type is data with no statement in it: a universe; a record of such, or a function into such; a data type with no index and
+/// no path, with two constructors or a field, all of whose fields are recursive or such.
+/// Its head is computed; its parts are taken at sight, and what lies too deep counts as data.
+pub fn is_plainly_data(m: &mut Machine, cx: Cx, ty: Val) -> bool {
+    let ty = m.former(ty);
+    at_sight(m, cx, ty, &mut 64)
+}
 
-/// A recursive call in the text of a tactic's call: the values among which it stands (`DEAD`: it is gone), its term, its type, and whether it is in a form.
-pub type Served = (Val, Tm, Val, bool);
+/// Whether it is, or is a sum or a variable, or a record or a type of one constructor of which a field is, at any depth; or a function into such.
+pub fn holds_data(m: &mut Machine, cx: Cx, ty: Val) -> bool {
+    in_a_part(m, cx, ty, false, &mut 64)
+}
 
-impl El<'_, '_> {
-    /// The text beneath is the body of a clause that is checked; `hypotheses`: the levels that the check does not have.
-    pub fn in_a_checked_clause(&mut self, cx: Cx, mut hypotheses: Vec<u32>) -> Cx {
-        if self.tree.calls() == 0 {
-            return cx;
-        }
-        if let Some(outer) = self.standing(cx).clause.checked_sub(1) {
-            hypotheses.extend(&self.tasks.clauses[outer as usize]);
-        }
-        self.tasks.clauses.push(hypotheses);
-        let clause = self.tasks.clauses.len() as u32;
-        self.with_standing(cx, |it| it.clause = clause)
-    }
+/// The same, where these count too: a type that is stuck and not sealed, a path between types, a type with indices, paths or recursion.
+pub fn may_hold_data(m: &mut Machine, cx: Cx, ty: Val) -> bool {
+    in_a_part(m, cx, ty, true, &mut 64)
+}
 
-    /// The check of the clause does not read the text beneath.
-    pub fn outside_the_clause(&mut self, cx: Cx) -> Cx {
-        match self.standing(cx).clause {
-            0 => cx,
-            _ => self.with_standing(cx, |it| it.clause = 0),
-        }
-    }
-
-    /// The context of a call's text. Inside an entry it is part of that entry's text, and no entry itself.
-    pub(super) fn inside_a_call(&mut self, cx: Cx) -> Cx {
-        let mut here = self.standing(cx);
-        if here.outermost != 0 && here.entry == 0 {
-            return cx;
-        }
-        if here.entry != 0 {
-            self.tasks.entries.push((here.entry, false, 0, 0));
-            here.entry = self.tasks.entries.len() as u32;
-        }
-        if here.outermost == 0 {
-            here.outermost = cx.depth() + 1;
-        }
-        self.with_standing(cx, |it| *it = here)
-    }
-
-    /// The arguments of a recursive call under no binder of an outermost call's text stay outside the definition.
-    pub fn outside_a_name(&mut self, cx: Cx) -> Cx {
-        match self.standing(cx).outermost == cx.depth() + 1 {
-            true => self.with_standing(cx, |it| it.outermost = 0),
-            false => cx,
-        }
-    }
-
-    pub fn in_an_entry(&self, cx: Cx) -> bool {
-        self.standing(cx).entry != 0
-    }
-
-    pub fn in_a_row(&self, cx: Cx) -> bool {
-        self.standing(cx).lists != 0
-    }
-
-    pub fn a_call_is_served(&mut self, cx: Cx, out: Tm, ty: Val) {
-        if self.standing(cx).outermost != 0 {
-            let leaf = self.serving(cx).map_or(cx, |it| it.leaf);
-            let in_a_form = self.ambient(leaf).unfolded != self.ambient(cx).unfolded;
-            (self.tasks.served).push((cx.k.env.list, out, ty, in_a_form))
-        }
-    }
-
-    /// Of these, those that stand here, each once and with nothing open in it.
-    pub(super) fn served_at(
-        &mut self,
-        cx: Cx,
-        these: impl Iterator<Item = usize>,
-    ) -> Vec<(Tm, Val)> {
-        let mut all = Vec::<(Tm, Val)>::new();
-        for k in these {
-            let Some(&(among, call, ty, _)) = self.tasks.served.get(k) else {
-                break;
-            };
-            if among == cx.k.env.list && self.m.open_in(ty) == Open::Nothing {
-                let call = self.m.zonk(cx.k, call);
-                let new = !self.m.terms.hole(call) && all.iter().all(|it| it.0 != call);
-                all.extend(new.then_some((call, ty)));
-            }
-        }
-        all
-    }
-
-    /// Which of the calls the term is, under so many more variables.
-    pub(super) fn which_call(&mut self, calls: &[Tm], t: Tm, under: u32) -> Option<usize> {
-        let form = |t| (self.m.terms.tag(t), self.m.terms.weight(t));
-        let alike = Vec::from_iter((0..calls.len()).filter(|&k| form(calls[k]) == form(t)));
-        alike
-            .into_iter()
-            .find(|&k| self.m.shift(calls[k], under) == t)
-    }
-
-    fn nodes(&mut self, t: Tm, done: &mut Map<Tm, u64>) -> u64 {
-        if let Some(&known) = done.get(&t) {
-            return known;
-        }
-        self.m.deeper();
-        let own = match self.m.node(t) {
-            Node::Both(served, _) => return self.nodes(served, done),
-            Node::App(_, args) => args.len() as u64,
-            _ => 1,
+fn under_its_arguments(m: &mut Machine, mut cx: Cx, mut ty: Val) -> (Cx, Val) {
+    loop {
+        ty = m.former(ty);
+        let View::Pi(..) = m.view(ty) else {
+            return (cx, ty);
         };
-        let kids = self.m.terms.children(t).iter();
-        let all = kids.fold(own, |n, &c| n.saturating_add(self.nodes(c, done)));
-        done.insert(t, all);
-        all
+        let (dom, x);
+        dom = m.pi_dom(ty);
+        (cx, x) = m.assume(cx, dom);
+        ty = m.pi_cod(ty, x);
     }
+}
 
-    /// The term under one more variable for each of `calls`, which stands where that call stood.
-    fn over_calls(&mut self, calls: &[Tm], t: Tm, under: u32, done: &mut Map<(Tm, u32), Tm>) -> Tm {
-        if self.m.terms.loose(t) <= under {
-            return t;
-        }
-        if let Some(&known) = done.get(&(t, under)) {
-            return known;
-        }
-        self.m.deeper();
-        assert!(!self.m.terms.rooted(t), "no blank shares what is moved");
-        let count = calls.len() as u32;
-        assert!(!self.m.terms.hole(t));
-        let new = match (self.which_call(calls, t, under), self.m.terms.var(t)) {
-            (Some(k), _) => self.mk(Node::Var(under + count - 1 - k as u32)),
-            (None, Some(x)) => self.mk(Node::Var(x + count)),
-            _ => {
-                let kids = self.m.terms.kids(t);
-                let kids = kids.map(|(c, k)| self.over_calls(calls, c, under + k, done));
-                let kids = Vec::from_iter(kids);
-                self.m.out().remake(t, &kids)
-            }
-        };
-        done.insert((t, under), new);
-        new
+/// Whether it is a universe; a record or a data type of which a field is, at any depth; or a function into such, or a path in such.
+pub fn holds_types(m: &mut Machine, cx: Cx, ty: Val, left: &mut u32) -> bool {
+    m.meter.probe();
+    let (mut cx, ty) = under_its_arguments(m, cx, ty);
+    let Some(less) = left.checked_sub(1) else {
+        return true;
+    };
+    *left = less;
+    let mut any = |m: &mut Machine, mut at: Scope, tele: &[Tm], own: &dyn Fn(usize) -> bool| {
+        let mut cx = cx;
+        tele.iter().enumerate().any(|(k, &field)| {
+            let field = m.eval_in(at, field);
+            let found = !own(k) && holds_types(m, cx, field, left);
+            let x;
+            (cx, x) = m.assume(cx, field);
+            at = m.push_on(at, x);
+            found
+        })
+    };
+    if let Some((at, tele, _)) = m.record_fields(ty) {
+        return any(m, at, tele, &|_| false);
     }
-
-    /// The level of the variable at whose arguments a term of this depth serves a call.
-    fn hypothesis_of(&self, t: Tm, depth: u32) -> Option<u32> {
-        match self.m.node(t) {
-            Node::Both(served, _) => {
-                let head = self.m.terms.var(self.m.terms.head_of(served));
-                head.map(|x| depth - 1 - x)
-            }
-            _ => None,
+    match m.view(ty) {
+        View::Type(_) => true,
+        View::Ext(1, ..) => {
+            let dims = m.new_dims(cx.depth, ty);
+            let family = m.family(ty, dims);
+            cx = m.assume(cx, Val::INTERVAL).0;
+            holds_types(m, cx, family, left)
         }
+        View::Data(d, sort, lv, params) if m.data(d).info().plain => {
+            let (data, at) = (m.data(d), m.push_all(Scope::empty(lv), params.iter()));
+            let mut all = data.cons.iter().zip(&data.info().cons);
+            all.any(|(con, it)| {
+                con.sort == sort && any(m, at, &it.fields, &|k| it.recs[k].is_some())
+            })
+        }
+        _ => false,
     }
+}
 
-    /// The term of the call `e`, or its name. `served`: the recursive calls in its text.
-    pub(super) fn named_if_large(
-        &mut self,
-        cx: Cx,
-        e: TmId,
-        ty: Val,
-        tm: Tm,
-        served: [Range<usize>; 2],
-    ) -> Res<Tm> {
-        let (ambient, here, n) = (self.ambient(cx), self.standing(cx), cx.depth());
-        let apart = here.outermost != 0 || ambient.declared_type || ambient.assumed != 0;
-        if here.clause == 0 || apart || self.sketch || self.is_in_a_type(cx) {
-            return Ok(tm);
-        }
-        let (whole, goal) = (self.m.zonk(cx.k, tm), self.quote(cx, ty));
-        let open = [whole, goal].map(|t| self.m.open_in_term(t));
-        let mut counted = Map::default();
-        if open != [Open::Nothing; 2] || self.nodes(whole, &mut counted) < LARGE {
-            return Ok(tm);
-        }
-        let mut apart = self.tasks.clauses[here.clause as usize - 1].clone();
-        let written = |it: (Option<_>, Named, _)| match it {
-            (Some(_), Named::Level(l), _) => Some(l),
-            _ => None,
-        };
-        let written = Vec::from_iter(self.names_of(cx).filter_map(written));
-        apart.retain(|l| !written.contains(l));
-        let names = |el: &Self, t, depth: u32, all: &[u32]| {
-            (all.iter()).any(|&l| l < depth && el.m.terms.mentions(t, depth - 1 - l, depth - l))
-        };
-        if names(self, goal, n, &apart) {
-            return Ok(tm);
-        }
-        let (mut arguments, mut values) = (Vec::new(), Vec::new());
-        for l in apart.iter().min().map_or(n, |&l| l)..n {
-            if self.m.entry_at(cx.k, l) == Entry::Let {
-                let (outer, value) = (self.m.outer(cx.k, l), self.m.value_at(cx.k, l));
-                let value = self.m.quote(outer, value);
-                if names(self, value, l, &apart) || names(self, value, l, &arguments) {
-                    arguments.push(l);
-                    values.push((l, self.hypothesis_of(value, l)));
+fn in_a_part(m: &mut Machine, cx: Cx, ty: Val, wide: bool, left: &mut u32) -> bool {
+    m.meter.probe();
+    let (mut cx, ty) = under_its_arguments(m, cx, ty);
+    let (mut at, fields) = match (m.record_fields(ty), m.view(ty)) {
+        (Some((at, tele, _)), _) => (at, tele),
+        (_, View::Var(_)) => return true,
+        (_, View::Data(d, sort, lv, params)) if m.data(d).info().plain => {
+            let data = m.data(d);
+            let all = data.cons.iter().zip(&data.info().cons);
+            match Vec::from_iter(all.filter(|it| it.0.sort == sort))[..] {
+                [(_, one)] if one.recs.iter().all(Option::is_none) => {
+                    (m.push_all(Scope::empty(lv), params.iter()), &one.fields[..])
                 }
+                [_, _, ..] => return true,
+                [_] if wide => return true,
+                _ => return at_sight(m, cx, ty, left),
             }
         }
-        let (mut inner, mut calls, mut types) = (cx, Vec::new(), Vec::new());
-        let result = self.m.name("result");
-        let mut served = self.served_at(cx, served.into_iter().flatten());
-        if !served.is_empty() {
-            let all = Vec::from_iter(served.iter().map(|it| it.0));
-            let over = self.over_calls(&all, whole, 0, &mut Map::default());
-            let mut places = (0..all.len() as u32).rev();
-            let terms = self.m.terms;
-            served.retain(|_| {
-                places
-                    .next()
-                    .is_some_and(|x| terms.mentions(over, x, x + 1))
-            });
-        }
-        for (call, ty) in served {
-            calls.push(call);
-            values.push((inner.depth(), self.hypothesis_of(call, n)));
-            types.push(self.quote(cx, ty));
-            inner = self.bind(inner, Called::Hint(result), ty).0;
-        }
-        let count = calls.len() as u32;
-        let body = match count {
-            0 => whole,
-            _ => self.over_calls(&calls, whole, 0, &mut Map::default()),
-        };
-        let (goal, at) = (self.weaken(goal, cx, inner), self.tree.at(e));
-        let symbols = self.symbols(cx);
-        let computed = self.infers_by_value(cx) && self.group_holds(crate::text::UNFOLD);
-        let Ok(c) = self.closing_with(
-            inner,
-            &symbols,
-            &[goal, body],
-            (false, computed),
-            &|l| arguments.contains(&l),
-            &[],
-        ) else {
-            return Ok(tm);
-        };
-        // (unless each is another hypothesis, the term may need the value of what has become an argument)
-        let values = Vec::from_iter(values.into_iter().filter(|it| c.keeps(it.0)).map(|it| it.1));
-        let again = |(k, it): (usize, &Option<u32>)| it.is_none() || values[..k].contains(it);
-        let needs = apart.iter().any(|&l| c.keeps(l)) || values.iter().enumerate().any(again);
-        if c.args.len() == symbols.len() || needs {
-            return Ok(tm);
-        }
-        let free = self
-            .free_in(body)
-            .into_iter()
-            .map(|x| self.mk(Node::Var(x)));
-        let (free, head) = (Vec::from_iter(free), self.mk(Node::Star));
-        let spine = self.m.out().app(head, &free);
-        let around = [self.over(&c, goal, false), self.over(&c, spine, true)];
-        let [ty, binders] = around.map(|t| self.nodes(t, &mut counted));
-        if self.nodes(body, &mut counted) < LARGE.max(ty.saturating_add(binders)) {
-            return Ok(tm);
-        }
-        let name = self.name_of_a_call();
-        let call = self.put_closed(&c, Role::Call, &name, at)?;
-        let all = Vec::from_iter(calls.into_iter().zip(types).map(<[Tm; 2]>::from));
-        Ok(self.under_lets(cx, result, &all, true, call))
-    }
+        (_, View::Data(..)) if wide => return true,
+        (_, View::Ext(1, ..)) if wide => return holds_types(m, cx, ty, left),
+        (_, View::Rigid(..)) => return at_sight(m, cx, ty, left),
+        _ if wide && ty.stuck() => return true,
+        _ => return at_sight(m, cx, ty, left),
+    };
+    let Some(less) = left.checked_sub(1) else {
+        return true;
+    };
+    *left = less;
+    fields.iter().any(|&field| {
+        let field = m.eval_in(at, field);
+        let found = in_a_part(m, cx, field, wide, left);
+        let x;
+        (cx, x) = m.assume(cx, field);
+        at = m.push_on(at, x);
+        found
+    })
+}
 
-    /// `body` under a `let` for each of these terms with their types. They stand in `cx`, and so does the body unless it is `inside`.
-    pub(super) fn under_lets(
-        &mut self,
-        cx: Cx,
-        x: Name,
-        all: &[[Tm; 2]],
-        inside: bool,
-        body: Tm,
-    ) -> Tm {
-        let (mut inner, mut lets) = (cx.k, Vec::new());
-        for both in all {
-            lets.push(both.map(|tm| self.m.weaken(At { tm, cx: cx.k }, inner)));
-            let ty = self.later(cx, both[1]);
-            inner = self.m.assume(inner, ty).0;
+/// `is_plainly_data`, as far as it shows without running a match.
+fn at_sight(m: &mut Machine, mut cx: Cx, ty: Val, left: &mut u32) -> bool {
+    m.meter.probe();
+    let mut ty = m.open(ty);
+    while let View::Call(d, ..) = m.view(ty) {
+        let Some(mut body) = m.body_text(d, cx.held()) else {
+            return false;
+        };
+        while let Node::Lam(_, of) | Node::App(of, _) = m.node(body) {
+            body = of;
         }
-        let (tm, cx) = (body, if inside { inner } else { cx.k });
-        let body = self.m.weaken(At { tm, cx }, inner);
-        (lets.into_iter().rev()).fold(body, |t, [tm, ty]| self.m.out().let_in(x, ty, tm, t))
+        let stands_for = matches!(
+            m.node(body),
+            Node::Def(..)
+                | Node::Data(..)
+                | Node::Record(..)
+                | Node::Pi(..)
+                | Node::RecTy(..)
+                | Node::Type(_)
+        );
+        if !stands_for || *left == 0 {
+            return stands_for;
+        }
+        *left -= 1;
+        ty = m.step(ty);
+        ty = m.open(ty);
     }
+    let Some(less) = left.checked_sub(1).filter(|_| !ty.waits()) else {
+        return !ty.waits();
+    };
+    *left = less;
+    let mut each =
+        |m: &mut Machine, mut at: Scope, tele: &[Tm], recursive: &dyn Fn(usize) -> bool| {
+            let mut cx = cx;
+            tele.iter().enumerate().all(|(k, &field)| {
+                let field = m.eval_in(at, field);
+                let plain = recursive(k) || at_sight(m, cx, field, left);
+                let x;
+                (cx, x) = m.assume(cx, field);
+                at = m.push_on(at, x);
+                plain
+            })
+        };
+    if let Some((at, tele, _)) = m.record_fields(ty) {
+        return !tele.is_empty() && each(m, at, tele, &|_| false);
+    }
+    match m.view(ty) {
+        View::Type(_) => true,
+        View::Pi(_, cod) => {
+            let dom = m.pi_dom(ty);
+            let dom = m.force(dom);
+            if matches!(m.view(dom), View::CofSort | View::ProofSort(_)) {
+                return false;
+            }
+            let x;
+            (cx, x) = m.assume(cx, dom);
+            let end = m.pi_cod(ty, x);
+            // (binders that are written in a row are one part)
+            *left += u32::from(matches!(m.node(cod), Node::Pi(..)));
+            at_sight(m, cx, end, left)
+        }
+        View::Data(d, sort, lv, params) if m.data(d).info().plain => {
+            let (data, at) = (m.data(d), m.push_all(Scope::empty(lv), params.iter()));
+            let cons = Vec::from_iter(
+                data.cons
+                    .iter()
+                    .zip(&data.info().cons)
+                    .filter(|it| it.0.sort == sort),
+            );
+            (cons.len() > 1 || cons.iter().any(|it| !it.0.fields.is_empty()))
+                && (cons.iter())
+                    .all(|(_, info)| each(m, at, &info.fields, &|k| info.recs[k].is_some()))
+        }
+        _ => false,
+    }
+}
+
+/// Whether it shows that it has one element at most: a path with both ends in a set, an empty type, or records of and functions into such.
+pub fn is_plainly_a_statement(m: &mut Machine, cx: Cx, ty: Val) -> bool {
+    of_level(m, cx, ty, (false, false, false), &mut 64)
+}
+
+/// `is_plainly_a_statement`, as far as it shows without running a match.
+pub fn is_a_statement_at_sight(m: &mut Machine, cx: Cx, ty: Val) -> bool {
+    of_level(m, cx, ty, (false, true, false), &mut 64)
+}
+
+/// The same with no path and no family: η makes its elements equal.
+pub fn has_one_element_at_sight(m: &mut Machine, cx: Cx, ty: Val) -> bool {
+    of_level(m, cx, ty, (false, true, true), &mut 64)
+}
+
+/// `set`: or that its paths have.
+fn of_level(
+    m: &mut Machine,
+    mut cx: Cx,
+    ty: Val,
+    (set, at_sight, by_eta): (bool, bool, bool),
+    left: &mut u32,
+) -> bool {
+    m.meter.probe();
+    let Some(less) = left.checked_sub(1) else {
+        return false;
+    };
+    *left = less;
+    let ty = if at_sight { m.open(ty) } else { m.former(ty) };
+    if let (true, View::Call(d, ..)) = (at_sight, m.view(ty)) {
+        let Some(mut body) = m.body_text(d, cx.held()) else {
+            return false;
+        };
+        while let Node::Lam(_, of) | Node::App(of, _) | Node::Let(_, _, of) = m.node(body) {
+            body = of;
+        }
+        use Node::{Data, Def, Ext, Pi, RecTy, Record};
+        return matches!(
+            m.node(body),
+            Def(..) | Data(..) | Record(..) | Pi(..) | RecTy(..) | Ext(..)
+        ) && {
+            let ty = m.step(ty);
+            of_level(m, cx, ty, (set, at_sight, by_eta), left)
+        };
+    }
+    let mut each = |m: &mut Machine, (mut at, set), tele: &[Tm], own: &dyn Fn(usize) -> bool| {
+        let mut cx = cx;
+        tele.iter().enumerate().all(|(k, &field)| {
+            let field = m.eval_in(at, field);
+            let plain = own(k) || of_level(m, cx, field, (set, at_sight, by_eta), left);
+            let x;
+            (cx, x) = m.assume(cx, field);
+            at = m.push_on(at, x);
+            plain
+        })
+    };
+    if let Some((at, tele, _)) = m.record_fields(ty) {
+        return each(m, (at, set), tele, &|_| false);
+    }
+    match m.view(ty) {
+        View::Pi(dom, _) if !matches!(m.node(dom), Node::PrfSort(_)) => {
+            let (dom, x);
+            dom = m.pi_dom(ty);
+            (cx, x) = m.assume(cx, dom);
+            let end = m.pi_cod(ty, x);
+            of_level(m, cx, end, (set, at_sight, by_eta), left)
+        }
+        View::Ext(1, _, faces) if !by_eta => {
+            let holds = |m: &mut Machine, r| {
+                let none = Scope::empty(Lenv::NONE);
+                (faces.iter()).any(|face| m.eval_with(none, &[r], face[0]) == Val::TOP)
+            };
+            let ends = holds(m, Val::ZERO) && holds(m, Val::ONE);
+            let dims = m.new_dims(cx.depth, ty);
+            let family = m.family(ty, dims);
+            cx = m.assume(cx, Val::INTERVAL).0;
+            ends && of_level(m, cx, family, (true, at_sight, by_eta), left)
+        }
+        View::Data(d, sort, lv, params) if m.data(d).info().plain => {
+            let (data, at) = (m.data(d), m.push_all(Scope::empty(lv), params.iter()));
+            let all = data.cons.iter().zip(&data.info().cons);
+            let mut all = all.filter(|it| it.0.sort == sort).peekable();
+            let alone = data.sorts.len() == 1 && data.sorts[0].indices.is_empty();
+            // (an empty sort beside one that has constructors has no η)
+            all.peek().is_none() && (!by_eta || data.cons.is_empty())
+                || set
+                    && alone
+                    && all.all(|(_, it)| each(m, (at, set), &it.fields, &|k| it.recs[k].is_some()))
+        }
+        // (a family over sets whose indices tell its constructors apart, and all in them that is no statement)
+        View::Data(d, _, lv, args) if at_sight && !by_eta && m.data(d).sorts.len() == 1 => {
+            let (data, terms) = (m.data(d), m.terms);
+            let at = m.push_all(Scope::empty(lv), args.to(data.params.len()).iter());
+            let cons = &data.cons;
+            let apart = |a: usize, b: usize| are_apart(terms, &cons[a].indices, &cons[b].indices);
+            let small = |all: &[Tm]| all.iter().all(|&t| u32::from(terms.weight(t)) <= less);
+            cons.len() <= less as usize
+                && cons.iter().all(|it| it.dims == 0 && small(&it.indices))
+                && (0..cons.len()).all(|a| (0..a).all(|b| apart(a, b)))
+                && each(m, (at, true), &data.sorts[0].indices, &|_| false)
+                && cons.iter().zip(&data.info().cons).all(|(con, it)| {
+                    let later = |k| it.recs[k + 1..].iter().filter(|it| it.is_none()).count();
+                    let told = |k| tells(terms, &con.indices, later(k) as u32);
+                    each(m, (at, false), &it.fields, &|k| {
+                        it.recs[k].is_some() || told(k)
+                    })
+                })
+        }
+        _ => false,
+    }
+}
+
+/// At some place they have other constructors.
+fn are_apart(terms: &Terms, these: &[Tm], those: &[Tm]) -> bool {
+    let mut work = Vec::from_iter(these.iter().zip(those));
+    while let Some((&a, &b)) = work.pop() {
+        match (terms.node(a), terms.node(b)) {
+            (Node::Con(c, xs), Node::Con(d, ys)) if c == d => work.extend(xs.iter().zip(ys)),
+            (Node::Nat(a), Node::Nat(b)) if a != b => return true,
+            (Node::Con(..), Node::Con(..))
+            | (Node::Nat(0), Node::Con(_, [_]))
+            | (Node::Con(_, [_]), Node::Nat(0)) => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The variable stands in them under constructors alone.
+fn tells(terms: &Terms, all: &[Tm], x: u32) -> bool {
+    let mut work = all.to_vec();
+    while let Some(t) = work.pop() {
+        match terms.node(t) {
+            Node::Con(_, parts) => work.extend(parts),
+            _ if terms.var(t) == Some(x) => return true,
+            _ => {}
+        }
+    }
+    false
 }

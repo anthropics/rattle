@@ -1,587 +1,548 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! From a fit to instances: the variables that the key does not show, the levels, and the types.
+//! Paths between terms that are alike, where types move with the parts.
+//!
+//! Such a path is one term under a dimension, in which each pair of parts that differ is led along one path wherever it stands.
+//! The typing rules judge it before it is used.
 
-use super::keys::{Fit, Instance, Key, Lemma, Put, Source};
-use super::matching::{Lets, Top, Way};
-use super::proof::{Of, P, Pf};
-use super::terms::{Code, Head, N};
-use super::told::OrBroken;
+use super::facts::From;
+use super::proof::{Of, P, Pf, V};
+use super::read::quoted;
+use super::terms::{Head, N};
 use super::trail::kept;
+use super::trail::{Flag, Once, Table, undone};
 use super::{Search, Try};
-use crate::matcher::{Binds, Key as Named, Vars};
-use crate::omega::kit::Numerals;
-use antt_values::{BitSet, Level, Node, Set, Sort, Tag, Tm, Val};
+use antt_values::value::OPEN;
+use antt_values::{Cx, Map, Name, Node, Set, Tag, Tm, Val, View};
 use std::rc::Rc;
 
-/// The steps in which to match a variable's type, and to infer a term's type.
-const A_LOOK: [u64; 2] = [5_000, 30_000];
+/// How many pairs one plan may compare, and how many terms of a class may stand in for a part.
+const PAIRS: usize = 400;
+const STAND_INS: usize = 8;
+/// The steps for writing and checking one line.
+const A_CHECK: u64 = 5_000;
 
-type Levels = Vec<(u32, Level)>;
+undone! {
+    pub struct Lines {
+        /// plans that were checked, by their ends and paths
+        tried: Once<(N, N, bool, Vec<(N, N)>)>,
+        /// for a term that computes, but maybe to another type: the form that its first part has
+        moving: Table<N, N>,
+        pub some_move: Flag,
+        carried: Once<N>,
+    }
+}
+
+/// What lasts for the search.
+#[derive(Default)]
+pub struct Kept {
+    /// whether two terms have one type
+    one_type: Map<(N, N), bool>,
+    /// by a term, the match or projection on which it stands, and the form for which that waits
+    carried: Map<(N, N, N), Carried>,
+}
+
+/// What comes of a term once the form on which it waits is known.
+#[derive(Clone)]
+enum Carried {
+    /// a line, as `Pf::Line` has it, and its end
+    Stays(Tm, u32, Rc<[V]>, N),
+    /// Its type moves; it comes to this term.
+    Moves(Option<N>),
+    /// What it comes to names the path, which needs a variable of the case.
+    ByAName,
+    Not,
+}
+
+enum Step {
+    At(N),
+    /// the path of this number
+    Path(usize),
+    /// the term's head over these steps
+    Over(N, Vec<usize>),
+    Field(usize, Name),
+}
+
+#[derive(Default)]
+struct Plan {
+    /// two terms that are the same go by their path, even if their parts would lead them
+    directly: bool,
+    steps: Vec<Step>,
+    paths: Vec<(N, N)>,
+    known: Map<(N, N), Option<usize>>,
+    /// a part was led from, or to, another term of its class
+    stood_in: bool,
+}
+
+impl Plan {
+    fn step(&mut self, it: Step) -> Option<usize> {
+        self.steps.push(it);
+        Some(self.steps.len() - 1)
+    }
+}
 
 impl Search<'_, '_, '_> {
-    /// Whether the case has what the key asks for beside its calls.
-    pub fn is_due(&mut self, key: &Key, lemma: &Lemma, fit: &Fit) -> bool {
-        let of = |x| self.place(lemma, x).map_or(Some(x), |k| fit.terms[k]);
-        let known = key.known_equal.and_then(of);
-        known.is_none_or(|x| self.same(fit.at[0], x) || self.of_one_value(x, fit.at[0]))
-            && matches!(self.and_the_values(lemma, key, fit), Ok(Some(_)))
-    }
-
-    /// The fit, with what [`Key::is`] and [`Key::then`] tell. A term that the key's calls do not show is made, and comes into sight.
-    fn and_the_values(&mut self, lemma: &Lemma, key: &Key, fit: &Fit) -> Try<Option<Way>> {
-        let (mut shown, twice, closed) = (fit.terms.clone(), true, false);
-        for &(side, value) in &key.is {
-            let at = key.calls.iter().position(|&it| it == side);
-            let term =
-                (at.map(|k| fit.at[k])).or_else(|| self.part_at(lemma, (side, Val::NONE), &shown));
-            // (ahead of its stage a key makes no new term of unknown value come into sight, at which it could fit again)
-            term.into_iter().for_each(|it| self.add(it));
-            let form = term.and_then(|it| self.form(it));
-            let due = form.is_some() || !self.node(side).holes || self.may_bring_terms(lemma, key);
-            if let Some(it) = term.filter(|_| due) {
-                self.see(it);
-            }
-            let Some(form) = form else {
-                return Ok(None);
+    /// For two terms that are alike: a well-typed path between them, or between two terms that differ from them by parts that are
+    /// the same.
+    pub fn a_line(&mut self, a: N, b: N) -> Try<Option<P>> {
+        if !self.of_one_type(a, b) {
+            return Ok(None);
+        } else if let Some(path) = self.by_their_calls(a, b) {
+            return Ok(Some(path));
+        } else if self.convert(a, b, false) {
+            return Ok(Some(self.converts(a, b)));
+        }
+        for directly in [false, true] {
+            let mut plan = Plan {
+                directly,
+                ..Plan::default()
             };
-            match self
-                .fits(
-                    lemma,
-                    (value, form),
-                    shown,
-                    (
-                        Lets {
-                            told: false,
-                            twice,
-                            closed,
-                            follows: false,
-                        },
-                        1,
-                    ),
-                )?
-                .pop()
+            if let Some(top) = self.led_by_parts(&mut plan, a, b)
+                && (self.lines.tried).insert((a, b, plan.stood_in, plan.paths.clone()))
             {
-                Some(way) => shown = way,
-                None => return Ok(None),
-            }
-        }
-        for &part in &key.then {
-            let (f, args) = self.spine(part);
-            let Some(f) = self.place(lemma, f).and_then(|k| shown[k]) else {
-                return Ok(None);
-            };
-            let (Top(head, had), mut found) = (self.top(f), None);
-            for n in self
-                .in_sight_at(Top(head, had + args.len() as u32))
-                .to_vec()
-            {
-                if found.is_none() {
-                    let how = (Lets::default(), 1);
-                    found = self.fits(lemma, (part, n), shown.clone(), how)?.pop();
-                }
-            }
-            match found {
-                Some(way) => shown = way,
-                None => return Ok(None),
-            }
-        }
-        Ok(Some(shown))
-    }
-
-    /// A part of the lemma at these terms, if they have the right types and tell all that it names but for what the look-up finds.
-    pub fn part_at(
-        &mut self,
-        lemma: &Lemma,
-        (part, ty): (N, Val),
-        shown: &[Option<N>],
-    ) -> Option<N> {
-        let mut notes = self.notes_of(lemma, shown);
-        let levels = self.or_zero(lemma, &notes.levels);
-        let v = self.checked_at(lemma, (part, 0), shown, (&mut notes.terms, &levels))?;
-        Some(self.read(v, ty))
-    }
-
-    /// The same as a value. The variables before `from` are known to have their types. An earlier one is asked first, since the type
-    /// of a later one is computed at it.
-    fn checked_at(
-        &mut self,
-        lemma: &Lemma,
-        (part, from): (N, usize),
-        shown: &[Option<N>],
-        (known, levels): (&mut Vec<(Named, Val)>, &Levels),
-    ) -> Option<Val> {
-        let at =
-            |s: &mut Self, v, known: &[_]| (s.tc).written_in(s.cx, v, &lemma.vars, known, levels);
-        let place = |it: (u32, N)| it.0.wrapping_sub(lemma.first) as usize;
-        let all = self.holes_in(part).into_iter().map(place);
-        let mut all = BitSet::from_iter(all.filter(|&k| k < lemma.args.len()));
-        for k in (from..lemma.args.len()).rev() {
-            if all.has(k) {
-                all = all.or(&lemma.args[k].names);
-            }
-        }
-        for k in all.iter().filter(|&k| k >= from) {
-            let (arg, name) = (&lemma.args[k], named(lemma, k));
-            // (as it is written, the type may name what it drops)
-            let dom = at(self, arg.ty, known).or_else(|| {
-                let ty = self.read(arg.ty, Val::NONE);
-                at(self, self.shown(ty), known)
-            })?;
-            match known.iter().find(|it| it.0 == name) {
-                Some(&(_, v)) => self.has_the_type(shown[k], v, dom).then_some(())?,
-                None => {
-                    let asks = arg.in_brackets && !self.tc.names_a_rigid(dom);
-                    known.push((name, asks.then(|| self.an_instance_of(dom))??));
+                self.has_steps()?;
+                let work = |s: &mut Self| s.checked(&plan, top, a, b);
+                let found = self.on_a_check(work).flatten();
+                if found.is_some() {
+                    return Ok(found);
                 }
             }
         }
-        at(self, self.shown(part), known).filter(|&v| !self.tc.names_a_rigid(v))
+        Ok(None)
     }
 
-    /// Adds 0 for the levels that are not given.
-    fn or_zero(&mut self, lemma: &Lemma, levels: &Levels) -> Levels {
-        let zero = self.tc.m.level_nat(0);
-        Vec::from_iter((levels.iter().copied()).chain(lemma.levels.iter().map(|&p| (p, zero))))
-    }
-
-    fn notes_of(&mut self, lemma: &Lemma, shown: &[Option<N>]) -> Binds {
-        let mut notes = Binds::default();
-        for k in lemma.variables() {
-            (notes.terms).extend(shown[k].map(|n| (named(lemma, k), self.shown(n))));
-        }
-        notes.in_a_type = true;
-        self.told_by_types(lemma, shown, &mut notes);
-        notes
-    }
-
-    /// The well-typed instances at a fit: none, one, or a second at other levels.
-    pub fn instances_at(&mut self, lemma: &Rc<Lemma>, key: &Key, fit: &Fit) -> Try<Vec<Instance>> {
-        let Some(shown) = self.and_the_values(lemma, key, fit)? else {
-            return Ok(Vec::new());
+    /// Two calls of one definition whose arguments are the same need no check, if no type depends on those that differ.
+    fn by_their_calls(&mut self, a: N, b: N) -> Option<P> {
+        let [x, y] = [a, b].map(|n| self.shown(n));
+        let (View::Call(d, _, xs), View::Call(e, _, ys)) = (self.view(x), self.view(y)) else {
+            return None;
         };
-        let notes = self.notes_of(lemma, &shown);
-        let mut all = Vec::new();
-        for (levels, for_levels) in self.levels_for(lemma, key, fit, &notes) {
-            let it = self.typed_at(lemma, key, (&shown, &notes), &levels)?;
-            all.extend(it.map(|it| Instance { for_levels, ..it }));
+        let m = &mut *self.tc.m;
+        (d == e && xs.len() == ys.len() && !m.is_operation(x) && m.levels_at(x) == m.levels_at(y))
+            .then_some(())?;
+        let [x, y] = self.on_a_check(|s| [x, y].map(|it| s.call_as_written(it)))?;
+        let (mut fronts, mut at) = (Vec::new(), (x, y));
+        while at.0 != at.1 {
+            let [u, v] = [at.0, at.1].map(|n| self.kid(n, 1));
+            let joined = self.is_added(u) && self.is_added(v) && self.same(u, v);
+            (u == v || joined && !self.is_leaned_on(at.0, 1)).then_some(())?;
+            fronts.push((at, (u != v).then(|| self.explain(u, v))));
+            at = (self.kid(at.0, 0), self.kid(at.1, 0));
         }
-        Ok(all)
+        let mut path = None;
+        for ((u, v), argument) in fronts.into_iter().rev() {
+            let parts = (path.map(|p| (0, p)).into_iter()).chain(argument.map(|p| (1, p)));
+            path = Some(self.pf(Pf::Along(u, parts.collect(), v), Of::Path(u, v)));
+        }
+        Some(self.as_path(path?, a, b))
     }
 
-    /// Adds the variables and levels that the types of the terms tell.
-    fn told_by_types(&mut self, lemma: &Lemma, shown: &[Option<N>], notes: &mut Binds) {
-        let done = |notes: &Binds| {
-            notes.terms.len() == lemma.vars.len() && notes.has_each_of(&lemma.levels)
-        };
-        let (cx, vars) = (self.cx, Vars::new(&lemma.vars, &lemma.levels, true));
-        // (what is put for a type tells its level first)
-        for types in [true, false] {
-            let mut next = 0;
-            while let Some(&(Named::Rigid(l), v)) = notes.terms.get(next).filter(|_| !done(notes)) {
-                next += 1;
-                let k = (l - lemma.first) as usize;
-                let arg = &lemma.args[k];
-                let open = (arg.names.iter()).any(|j| notes.of(named(lemma, j)).is_none());
-                if types != arg.a_type || !open && notes.has_each_of(&lemma.levels) {
-                    continue;
-                }
-                let ty = match shown[k] {
-                    _ if let Some(l) = self.force(arg.ty).as_universe() => {
-                        if let (Some((p, 0)), Sort::Kan(at)) =
-                            (self.tc.m.terms.atom(l), self.tc.m.sort_of(cx.depth, v))
-                            && lemma.levels.contains(&p)
-                            && !notes.has_each_of(&[p])
-                        {
-                            notes.levels.push((p, at));
-                            continue;
-                        }
-                        self.type_in(cx, v)
-                    }
-                    Some(n) => self.type_of(n).some(),
-                    None if !self.is_in_scope(v) => {
-                        (self.at_a_look(A_LOOK[1], |s| s.type_in(cx, v))).flatten()
-                    }
-                    None => (self.tc.a_look(A_LOOK[1], |tc| tc.type_in(cx, v)))
-                        .or_broken(&self.broken)
-                        .flatten(),
-                };
-                let Some(ty) = ty else { continue };
-                let mut more = notes.clone();
-                let fits = |tc: &mut crate::Tc| {
-                    tc.instance(cx, vars, (arg.ty, ty), &mut more) && {
-                        tc.read_on_late(cx, vars, (arg.ty, ty), &mut more);
-                        true
-                    }
-                };
-                if self.tc.a_look(A_LOOK[0], fits).or_broken(&self.broken) == Some(true) {
-                    *notes = more;
-                }
-            }
-        }
+    fn on_a_check<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let brought = self.terms.brought;
+        let done = self.unless_deep(|s| s.at_a_look(A_CHECK, work));
+        self.terms.brought = brought;
+        done?
     }
 
-    /// The levels of the first instance, and maybe of a second, which is marked.
-    fn levels_for(
-        &mut self,
-        lemma: &Lemma,
-        key: &Key,
-        fit: &Fit,
-        notes: &Binds,
-    ) -> Vec<(Levels, bool)> {
-        if notes.has_each_of(&lemma.levels) {
-            return vec![(notes.levels.clone(), false)];
-        }
-        // (what calls of names tell, and what matches tell)
-        let (mut met, mut text) = ([Vec::new(), Vec::new()], true);
-        for (&call, &term) in key.calls.iter().zip(&fit.at) {
-            let a_match = matches!(self.head(self.spine(call).0), Head::Elim(_));
-            met[usize::from(a_match)].extend(self.levels_met(call, term));
-            text &= self.node(term).of_the_text;
-        }
-        let known = self.solved(lemma, (&met[0], text), &notes.levels);
-        let known = known.unwrap_or_else(|| notes.levels.clone());
-        let mut second = (self.solved(lemma, (&met[1], text), &known)).unwrap_or_default();
-        let besides = known[notes.levels.len()..].to_vec();
-        let (terms, mut joined) = (self.tc.m.terms, notes.clone());
-        let sought = |l| terms.level_pairs(l).any(|it| lemma.levels.contains(&it.0));
-        let joins = met[0]
-            .iter()
-            .filter(|it| terms.atom(it.0).is_none() && sought(it.0));
-        joined.joins.extend(joins);
-        let first = joined.levels_at_last(self.tc, self.cx, lemma.ty, &lemma.levels, &besides);
-        let open = |all: &Levels| lemma.levels.iter().any(|p| all.iter().all(|it| it.0 != *p));
-        if second.is_empty() && open(&first) {
-            second = self.shown_by_a_hypothesis(lemma, notes, &first);
-        }
-        let other = open(&first) && !second.is_empty();
-        let mut all = vec![(first, false)];
-        all.extend(other.then_some((second, true)));
-        all
-    }
-
-    /// The levels at like places of a call and of the term that it fits.
-    fn levels_met(&mut self, call: N, term: N) -> Vec<(Level, Level)> {
-        let (mut todo, mut seen, mut met) = (vec![(call, term)], Set::default(), Vec::new());
-        while let Some((p, t)) = todo.pop() {
-            self.toil(1);
-            if !self.node(p).holes || matches!(self.head(p), Head::Hole(_)) || !seen.insert((p, t))
-            {
-                continue;
-            }
-            let top = self.top(p);
-            let like = ([t].into_iter().chain(self.class_alike(t))).find(|&it| self.top(it) == top);
-            let Some(t) = like.filter(|&it| self.kids(it).len() == self.kids(p).len()) else {
-                continue;
-            };
-            let terms = self.tc.m.terms;
-            match (self.head(p), self.head(t)) {
-                (Head::Const(_, a), Head::Const(_, b))
-                | (Head::Data(_, _, a), Head::Data(_, _, b))
-                | (Head::Record(_, a), Head::Record(_, b)) => {
-                    met.extend(pairs(terms.levels(a), terms.levels(b)));
-                }
-                (Head::Type(a), Head::Type(b)) => met.push((a, b)),
-                (Head::Code(_, a), Head::Code(_, b)) | (Head::Unknown(a), Head::Unknown(b)) => {
-                    self.levels_in_texts(a, b, &mut met)
-                }
-                _ => {}
-            }
-            todo.extend(self.side_by_side(p, t).into_iter().rev());
-        }
-        met
-    }
-
-    fn levels_in_texts(&mut self, a: Tm, b: Tm, met: &mut Vec<(Level, Level)>) {
-        let (terms, mut todo, mut seen) = (self.tc.m.terms, vec![(a, b)], Set::default());
-        while let Some((a, b)) = todo.pop() {
-            self.toil(1);
-            if a == b || !seen.insert((a, b)) {
-                continue;
-            }
-            match (
-                terms.node(a),
-                terms.node(b),
-                terms.levels_at(a).zip(terms.levels_at(b)),
-            ) {
-                (Node::Type(k), Node::Type(l), _) => met.push((k, l)),
-                (.., Some((k, l))) => met.extend(pairs(terms.levels(k), terms.levels(l))),
-                _ => todo.extend(pairs(terms.children(a), terms.children(b))),
-            }
-        }
-    }
-
-    /// More levels, if with them the lemma's levels agree with those met and, away from the `text`, climb no higher than it does.
-    fn solved(
-        &mut self,
-        lemma: &Lemma,
-        (met, text): (&[(Level, Level)], bool),
-        known: &Levels,
-    ) -> Option<Levels> {
-        let mut all = known.clone();
-        for &(p, at) in met {
-            if let Some((p, by)) = self.tc.m.terms.atom(p)
-                && lemma.levels.contains(&p)
-                && all.iter().all(|it| it.0 != p)
-            {
-                all.push((p, self.lowered(at, by.into())?));
-            }
-        }
-        let terms = self.tc.m.terms;
-        // (if just one open level of a join stands only in joins, it is put at the level of the join)
-        for &(p, at) in met.iter().filter(|it| terms.atom(it.0).is_none()) {
-            let open = |q: &u32| lemma.levels.contains(q) && all.iter().all(|it| it.0 != *q);
-            let open = Vec::from_iter(terms.level_pairs(p).map(|it| it.0).filter(open));
-            if let [q] = self.tc.only_in_joins(self.cx, lemma.ty, &open)[..] {
-                let by = terms
-                    .level_pairs(p)
-                    .find(|it| it.0 == q)
-                    .map_or(0, |it| it.1);
-                all.extend(self.lowered(at, by).map(|l| (q, l)));
-            }
-        }
-        let height =
-            |l| (terms.level_pairs(l).map(|it| it.1)).fold(terms.level_constant(l), u64::max);
-        let most = if text { u64::MAX } else { self.highest_level() };
-        let whole = self.or_zero(lemma, &all);
-        let joined = |l| {
-            terms.atom(l).is_none()
-                && terms
-                    .level_pairs(l)
-                    .any(|it| all.iter().all(|had| had.0 != it.0))
-        };
-        let agree = (met.iter()).all(|&(p, at)| {
-            height(at) <= most && (joined(p) || self.tc.level_with(p, &whole) == at)
-        });
-        (agree && all.len() > known.len()).then_some(all)
-    }
-
-    fn lowered(&mut self, l: Level, by: u64) -> Option<Level> {
-        let terms = self.tc.m.terms;
-        let pairs = Option::from_iter(
-            terms
-                .level_pairs(l)
-                .map(|(p, k)| Some((p, k.checked_sub(by)?))),
-        )?;
-        let less = (self.tc.m).level(terms.level_constant(l).saturating_sub(by), pairs);
-        (self.tc.m.out().level_raised(less, by, 0) == l).then_some(less)
-    }
-
-    /// The greatest `+ n` among the levels of names that the text applies.
-    fn highest_level(&mut self) -> u64 {
-        let (terms, mut most) = (self.tc.m.terms, 0);
-        for k in 0..self.terms.len() as u32 {
-            if let (Head::Const(_, ls) | Head::Data(_, _, ls) | Head::Record(_, ls), true) =
-                (self.head(N(k)), self.node(N(k)).of_the_text)
-            {
-                let each = terms.levels(ls).iter();
-                let each = each.flat_map(|&l| {
-                    (terms.level_pairs(l).map(|it| it.1)).chain([terms.level_constant(l)])
-                });
-                most = each.fold(most, u64::max);
-            }
-        }
-        self.toil(self.terms.len() as u64 / 8);
-        most
-    }
-
-    /// The levels at which a premise fits the first term in sight that it can.
-    fn shown_by_a_hypothesis(&mut self, lemma: &Lemma, notes: &Binds, known: &Levels) -> Levels {
-        for premise in lemma.premises() {
-            let p = self.type_term(premise);
-            let top = self.top(p);
-            for t in self.in_sight_at(top).to_vec() {
-                let from = Vec::from_iter((0..lemma.args.len()).map(|k| {
-                    let v = notes.of(named(lemma, k))?;
-                    Some(self.read(v, Val::NONE))
-                }));
-                if self
-                    .fits(lemma, (p, t), from, (Lets::default(), 1))
-                    .is_ok_and(|it| !it.is_empty())
-                {
-                    let met = self.levels_met(p, t);
-                    if let Some(found) = self.solved(lemma, (&met, true), known) {
-                        return found;
-                    }
-                }
-            }
-        }
-        Vec::new()
-    }
-
-    /// The lemma and its type at these levels, with 0 for those that are not given.
-    pub(super) fn lemma_at(&mut self, lemma: &Lemma, levels: &Levels) -> Option<(P, Val)> {
-        let k = match lemma.of {
-            Source::AtHand(p) => return Some((p, lemma.ty)),
-            Source::List(k) => k as usize,
-        };
-        let zero = self.tc.m.level_nat(0);
-        let (entry, cx) = (&self.call.list[k], self.call.cx);
-        let of = |p: &u32| lemma.fixed.iter().chain(levels).find(|it| it.0 == *p);
-        let own = (entry.function.levels.iter()).map(|p| of(p).map_or(zero, |it| it.1));
-        let own = Vec::from_iter(own);
-        let key = (lemma.origin, self.tc.m.levels(&own));
-        kept!(self.of_lemmas.at_levels, key, {
-            let term = self.tc.lemma_term(&entry.head, cx.depth, &own);
-            let ty = match own.is_empty() {
-                true => Some(lemma.ty),
-                false => self.tc.type_of_lemma(cx, term),
-            };
-            ty.map(|ty| (self.pf(Pf::Tm(term), Of::Type(ty)), ty))
+    fn of_one_type(&mut self, a: N, b: N) -> bool {
+        kept!(self.of_lines.one_type, (a, b), {
+            let (x, y) = (self.type_of(a), self.type_of(b));
+            self.one_type(x, y)
         })
     }
 
-    /// What fills a `⦃ ⦄` where the call stands. A type that names what the search has bound is asked for only where any term serves.
-    fn an_instance_of(&mut self, ty: Val) -> Option<Val> {
-        self.is_in_scope(ty).then_some(())?;
-        match self.bound_in(ty).is_empty() {
-            true => self.tc.look_up(self.call.cx, ty),
-            false if self.call.takes_any_term(self.tc) => self.look_up_here(ty),
-            false => None,
+    fn plan(&mut self, plan: &mut Plan, x: N, y: N) -> Option<usize> {
+        self.descend();
+        // (two writings of its type do not move a value)
+        let written = self.head(x) == self.head(y) && self.fields(x) == self.fields(y);
+        if x == y || written && self.of_one_type(x, y) {
+            return plan.step(Step::At(x));
+        } else if let Some(&known) = plan.known.get(&(x, y)) {
+            return known;
+        } else if plan.known.len() > PAIRS {
+            return None;
         }
-    }
-
-    /// The instance, if each variable gets a term of its type.
-    fn typed_at(
-        &mut self,
-        lemma: &Lemma,
-        key: &Key,
-        (shown, notes): (&[Option<N>], &Binds),
-        levels: &Levels,
-    ) -> Try<Option<Instance>> {
-        let Some((head, whole)) = self.lemma_at(lemma, levels) else {
-            return Ok(None);
-        };
-        let mut known = notes.terms.clone();
-        let levels = self.or_zero(lemma, levels);
-        let mut settled = Vec::from_iter(key.settled.iter().copied().rev());
-        let (mut ty, mut terms, mut values) = (whole, Vec::new(), Vec::new());
-        for (k, arg) in lemma.args.iter().enumerate() {
-            let Some((dom, pi)) = self.tc.term_pi(ty) else {
-                return Ok(None);
-            };
-            let had = |known: &[(Named, Val)]| {
-                (known.iter().find(|it| it.0 == named(lemma, k))).map(|it| it.1)
-            };
-            while arg.is_a_variable()
-                && had(&known).is_none()
-                && let Some((x, by)) = settled.pop()
-            {
-                let v = self.checked_at(lemma, (by, k), shown, (&mut known, &levels));
-                let Some(v) = v.map_or(Ok(None), |v| self.settled_by(key, by, v))? else {
-                    return Ok(None);
-                };
-                known.push((named(lemma, x as usize), v));
+        plan.known.insert((x, y), None);
+        let same = self.same(x, y);
+        let led = (!(same && plan.directly)).then(|| self.led_by_parts(plan, x, y));
+        let codes = [x, y].map(|n| matches!(self.head(n), Head::Code(..) | Head::Unknown(_)));
+        let it = led.flatten().or_else(|| match same {
+            // (two writings of a code need no path)
+            true if codes == [true; 2] && self.convert(x, y, false) => plan.step(Step::At(x)),
+            true => {
+                plan.paths.push((x, y));
+                plan.step(Step::Path(plan.paths.len() - 1))
             }
-            let mut term = had(&known);
-            if let Put::Given(v) = arg.put {
-                term = Some(v);
-            } else if term.is_some_and(|v| !self.has_the_type(shown[k], v, dom)) {
-                return Ok(None);
-            } else if term.is_none() && arg.in_brackets {
-                term = self.an_instance_of(dom);
-                if let (None, Some(_)) = (term, arg.premise) {
-                    let says = self.stated(dom);
-                    term = self.at_hand(says).map(|p| self.as_value(p, dom));
-                }
-                known.extend(term.map(|v| (named(lemma, k), v)));
-            }
-            if term.is_none() && arg.premise.is_none() {
-                return Ok(None);
-            }
-            let mut value = shown[k];
-            if arg.put == Put::Successor {
-                (term, value) = (term.map(|v| self.tc.m.con_value(self.kit.suc, &[v])), None);
-            }
-            // (a record that the look-up gives is told by the types, and is not read)
-            let told = |s: &mut Self, v| arg.in_brackets && s.force(v).tag() == Tag::Rec;
-            if let Some(v) =
-                term.filter(|&v| value.is_none() && arg.premise.is_none() && !told(self, v))
-            {
-                value = Some(self.read(v, dom));
-            }
-            ty = (self.tc.m).pi_cod(pi, term.unwrap_or(self.node(arg.hole).val));
-            terms.push(term);
-            values.push(value);
-        }
-        let costly = (lemma.powers.iter()).any(|&it| self.would_cost_too_much(lemma, it, &values));
-        Ok((!costly).then_some(Instance {
-            lemma: lemma.origin,
-            head,
-            ty: whole,
-            terms,
-            values,
-            for_levels: false,
-        }))
-    }
-
-    /// `v` is what `by` comes to.
-    fn settled_by(&mut self, key: &Key, by: N, v: Val) -> Try<Option<Val>> {
-        if !key.at_the_greatest || !self.is_a_number(by) {
-            return Ok(Some(v));
-        }
-        let bound = self.read(v, self.kit.numbers);
-        self.see(bound);
-        let most = self.greatest(bound)?;
-        Ok((most.map(|n| self.numeral_term(&n))).map(|n| self.node(n).val))
-    }
-
-    fn has_the_type(&mut self, term: Option<N>, v: Val, dom: Val) -> bool {
-        let tells = |n| {
-            !matches!(
-                self.head(n),
-                Head::Con(_) | Head::Rec(_) | Head::Code(Code::Lam, _)
-            )
-        };
-        match (term.filter(|&n| tells(n))).and_then(|n| self.type_of(n).some()) {
-            Some(ty) => self.one_type(ty, dom),
-            None => self.lies_in(v, dom),
-        }
-    }
-
-    /// The powers and shifts among the terms from `from` on whose second argument names a variable, but for those that a match may drop.
-    pub(super) fn powers_in(&mut self, from: usize) -> Vec<N> {
-        let all = (from as u32..self.terms.len() as u32).map(N);
-        let grows = |&n: &N| self.may_be_long(n);
-        let waits = |&n: &N| {
-            matches!(
-                self.head(self.spine(n).0),
-                Head::Code(Code::Cases, _) | Head::Elim(_)
-            )
-        };
-        let waiting = Set::from_iter(
-            all.clone()
-                .filter(waits)
-                .flat_map(|n| self.kids(n))
-                .copied(),
-        );
-        all.filter(|n| grows(n) && self.node(self.kid(*n, 1)).holes && !waiting.contains(n))
-            .collect()
-    }
-
-    /// At these terms the power would be computed, and the steps that are left do not pay for it. Inner powers are asked first.
-    fn would_cost_too_much(&mut self, lemma: &Lemma, power: N, values: &[Option<N>]) -> bool {
-        let holes = self.holes_in(power);
-        let value = |(l, hole): (u32, N)| {
-            let it = (*values.get(l.wrapping_sub(lemma.first) as usize)?)?;
-            Some((self.node(hole).val, self.node(it).val))
-        };
-        let by = Vec::from_iter(holes.into_iter().filter_map(value));
-        let [y, x] = [1, 0].map(|k| {
-            let it = self.tc.m.replaced(self.node(self.kid(power, k)).val, &by);
-            let it = self.force(it);
-            self.tc.number(it)
+            false => self.by_others(plan, x, y),
         });
-        let grows = self.operation(power).is_some();
-        (x.zip(y)).is_some_and(|(x, y)| self.costs_too_much(grows, &x, &y))
+        plan.known.insert((x, y), it);
+        it
     }
-}
 
-fn pairs<T: Copy>(a: &[T], b: &[T]) -> impl Iterator<Item = (T, T)> {
-    a.iter().copied().zip(b.iter().copied())
-}
+    fn led_by_parts(&mut self, plan: &mut Plan, x: N, y: N) -> Option<usize> {
+        if self.congruent(x, y) && !self.kids(x).is_empty() {
+            let both = self.side_by_side(x, y);
+            let each = both.into_iter().map(|(u, v)| self.plan(plan, u, v));
+            if let Some(all) = each.collect() {
+                return plan.step(Step::Over(x, all));
+            }
+        }
+        for (of, label) in self.records_of(x) {
+            for (other, its) in self.records_of(y) {
+                if label == its
+                    && of != other
+                    && self.alike(of, other)
+                    && let Some(whole) = self.plan_whole(plan, of, other)
+                {
+                    return plan.step(Step::Field(whole, label));
+                }
+            }
+        }
+        None
+    }
 
-fn named(lemma: &Lemma, k: usize) -> Named {
-    Named::Rigid(lemma.first + k as u32)
+    /// Two records of which a field is wanted go by their own path, if they have one.
+    fn plan_whole(&mut self, plan: &mut Plan, x: N, y: N) -> Option<usize> {
+        let outer = std::mem::replace(&mut plan.directly, true);
+        let it = self.plan(plan, x, y);
+        plan.directly = outer;
+        it
+    }
+
+    /// The terms of which it is a field.
+    fn records_of(&mut self, x: N) -> Vec<(N, Name)> {
+        let mut all = Vec::new();
+        if let Head::Proj(label) = self.head(x) {
+            all.push((self.kid(x, 0), label));
+        }
+        for it in self.users_of(x) {
+            if let Head::Rec(labels) = self.head(it) {
+                let fields = self.fields(it).iter().zip(self.tc.m.terms.labels(labels));
+                all.extend(fields.filter(|f| *f.0 == x).map(|f| (it, *f.1)));
+            }
+        }
+        self.toil(all.len() as u64);
+        all.truncate(STAND_INS);
+        all
+    }
+
+    fn by_others(&mut self, plan: &mut Plan, x: N, y: N) -> Option<usize> {
+        let [us, vs] = [x, y].map(|it| self.class(it));
+        for &u in us.iter().take(STAND_INS) {
+            for &v in vs.iter().take(STAND_INS).filter(|&&v| (u, v) != (x, y)) {
+                self.toil(1);
+                if let Some(it) = self.led_by_parts(plan, u, v) {
+                    plan.stood_in = true;
+                    return Some(it);
+                }
+            }
+        }
+        None
+    }
+
+    fn checked(&mut self, plan: &Plan, top: usize, a: N, b: N) -> Option<P> {
+        let (mut cx, mut paths) = (self.cx, Vec::new());
+        for &(x, y) in &plan.paths {
+            let it = self.equation(x, y);
+            let path;
+            (cx, path) = self.tc.m.assume_so(cx, self.ty(it), false);
+            paths.push(path);
+        }
+        let (under, i) = self.tc.m.assume(cx, Val::INTERVAL);
+        let mut values = Vec::<Val>::new();
+        for step in &plan.steps[..=top] {
+            values.push(match step {
+                Step::At(n) => self.shown(*n),
+                Step::Path(k) => self.tc.m.ext_at(paths[*k], &[i]),
+                Step::Over(n, parts) => {
+                    let parts = Vec::from_iter(parts.iter().map(|&k| values[k]));
+                    self.rebuilt(*n, &parts)
+                }
+                Step::Field(k, label) => self.tc.m.proj(values[*k], *label),
+            });
+        }
+        let ty = self.type_of(a);
+        let body = quoted(self.tc.m, under, values[top], ty)?;
+        self.tc.check(under, body, ty).ok()?;
+        let mut ends = [a, b];
+        for (end, r) in ends.iter_mut().zip([Val::ZERO, Val::ONE]) {
+            let at = self.tc.m.eval_with(cx.env, &[r], body);
+            let shown = self.shown(*end);
+            if !self.tc.m.conv(cx.depth as usize, ty, at, shown) {
+                plan.stood_in.then_some(())?;
+                *end = self.read_from(&[*end], at, ty);
+            }
+        }
+        let paths = Vec::from_iter(plan.paths.iter().map(|&(x, y)| self.explain(x, y)));
+        Some(self.line(body, values[top], &paths, ends))
+    }
+
+    fn line(&mut self, body: Tm, value: Val, paths: &[P], [a, b]: [N; 2]) -> P {
+        let named = self.bound_in(value);
+        let it = Pf::Line(body, self.cx.depth, named.into(), paths.into());
+        self.pf(it, Of::Path(a, b))
+    }
+
+    /// `n` computes once `form` stands for its first part, but its type may move with that part.
+    pub fn computes_across(&mut self, n: N, form: N) -> Try {
+        self.lines.moving.insert(n, form);
+        self.lines.some_move.0 = true;
+        self.carry(n)
+    }
+
+    /// The term under `n` that may compute to another type, and the applications, projections and matches over it, outermost first.
+    fn stands_on(&self, mut n: N) -> Option<(N, Vec<N>)> {
+        let mut frames = Vec::new();
+        while self.lines.moving.get(&n).is_none() {
+            matches!(self.head(n), Head::App | Head::Proj(_) | Head::Elim(_)).then_some(())?;
+            frames.push(n);
+            n = self.kid(n, 0);
+        }
+        Some((n, frames))
+    }
+
+    /// Computes the terms that stand on a moving one, from the first whose type stays.
+    pub fn carry(&mut self, n: N) -> Try {
+        let mut todo = vec![n];
+        while let Some(n) = todo.pop() {
+            let Some((on, frames)) = self.stands_on(n).filter(|_| self.lines.carried.insert(n))
+            else {
+                continue;
+            };
+            self.has_steps()?;
+            let subject = self.kid(on, 0);
+            let form = *self.lines.moving.get(&on).expect("it moves");
+            let (path, says) = (self.explain(subject, form), self.equation(subject, form));
+            let mut it =
+                (self.of_lines.carried.get(&(n, on, form)).cloned()).unwrap_or_else(|| {
+                    let local = self.tc.m.assume_so(self.cx, self.ty(says), false);
+                    let work = |s: &mut Self| s.put_everywhere(n, (subject, form), local);
+                    let it = (self.on_a_check(work).flatten())
+                        .unwrap_or_else(|| self.carried_along(n, on, local, &frames));
+                    self.of_lines.carried.insert((n, on, form), it.clone());
+                    it
+                });
+            let mut paths = vec![path];
+            if let Carried::ByAName = it {
+                let named = self.as_value(path, self.ty(says));
+                (it, paths) = (
+                    self.carried_along(n, on, (self.cx, named), &frames),
+                    Vec::new(),
+                );
+            }
+            match it {
+                Carried::Stays(body, depth, named, end) => {
+                    self.see(end);
+                    let path =
+                        self.pf(Pf::Line(body, depth, named, paths.into()), Of::Path(n, end));
+                    self.join(path);
+                }
+                Carried::Moves(end) => {
+                    if let Some(end) = end {
+                        self.add(end);
+                        self.join_alike(n, end);
+                    }
+                    let waits = |&it: &N| self.kid(it, 0) == n && self.is_seen(it);
+                    todo.extend(self.users_of(n).filter(waits));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts the path wherever the subject stands. That is well typed if the type of no variable names the subject.
+    fn put_everywhere(
+        &mut self,
+        n: N,
+        (subject, form): (N, N),
+        (cx, path): (Cx, Val),
+    ) -> Option<Carried> {
+        let (ty, head) = (self.type_of(n).some()?, self.type_head(n));
+        let waits = self.only_waits(n);
+        if waits && head.tag() == Tag::Pi {
+            return Some(Carried::Moves(None));
+        }
+        let mut put = Map::default();
+        put.insert(subject, self.shown(form));
+        let end = self.with_put(n, &mut put);
+        let all = Vec::from_iter(put.sorted().into_iter().map(|it| *it.0));
+        let (own, closed) = (
+            self.all_parts_of(subject),
+            self.shown(subject).flags() & OPEN == 0,
+        );
+        let mut hidden = self.how.means.careful || closed;
+        for x in all.into_iter().filter(|&it| it != subject) {
+            let named = closed && matches!(self.head(x), Head::Const(..));
+            if named || matches!(self.head(x), Head::Var(..) | Head::Unread(_)) {
+                let ty = self.type_of(x).some()?;
+                let may = closed || ty.flags() & OPEN != 0;
+                let its = may.then(|| self.read_from(&[x], ty, Val::NONE));
+                its.is_none_or(|it| self.with_put(it, &mut put) == self.shown(it))
+                    .then_some(())?;
+                // (a text may hold a subject that is no variable without showing it)
+                hidden |= own.contains(&x);
+            }
+        }
+        let its = self.read_from(&[n], ty, Val::NONE);
+        let now = self.with_put(its, &mut put);
+        if now != self.shown(its) {
+            return Some(Carried::Moves(
+                (!waits).then(|| self.read_from(&[n], end, now)),
+            ));
+        }
+        let (under, i) = self.tc.m.assume(cx, Val::INTERVAL);
+        put.clear();
+        put.insert(subject, self.tc.m.ext_at(path, &[i]));
+        let at = self.with_put(n, &mut put);
+        let body = quoted(self.tc.m, under, at, Val::NONE)?;
+        if hidden {
+            self.tc.check(under, body, ty).ok()?;
+        }
+        let end = self.read_from(&[n], end, ty);
+        Some(Carried::Stays(
+            body,
+            self.cx.depth,
+            self.bound_in(at).into(),
+            end,
+        ))
+    }
+
+    /// What it comes to at another type is of no use: it is no projection, and is only applied, projected or matched.
+    fn only_waits(&self, n: N) -> bool {
+        !matches!(self.head(n), Head::Proj(_)) && self.users_of(n).all(|it| self.kid(it, 0) == n)
+    }
+
+    fn all_parts_of(&mut self, n: N) -> Set<N> {
+        let (mut todo, mut all) = (vec![n], Set::default());
+        while let Some(n) = todo.pop() {
+            if all.insert(n) {
+                todo.extend(self.kids(n));
+            }
+        }
+        self.toil(all.len() as u64);
+        all
+    }
+
+    fn carried_along(&mut self, n: N, on: N, path: (Cx, Val), frames: &[N]) -> Carried {
+        let work = |s: &mut Self| {
+            let mut ways = [true, false].into_iter();
+            ways.find_map(|all| s.carried_across(n, on, path, frames, all))
+        };
+        self.on_a_check(work).flatten().unwrap_or(Carried::Not)
+    }
+
+    /// `path` is a variable of `cx`, which is the context in hand if the variable lasts. An argument whose type moves is moved along.
+    /// `all`: the cases of a match around move wherever they name the subject. None if the line is ill typed.
+    fn carried_across(
+        &mut self,
+        n: N,
+        on: N,
+        (cx, path): (Cx, Val),
+        frames: &[N],
+        all: bool,
+    ) -> Option<Carried> {
+        let (under, i) = self.tc.m.assume(cx, Val::INTERVAL);
+        let (mut at, mut moved) = (self.tc.m.ext_at(path, &[i]), Vec::new());
+        let mut put = Map::default();
+        put.insert(self.kid(on, 0), at);
+        for &it in [on].iter().chain(frames.iter().rev()) {
+            let mut parts = Vec::from_iter(self.kids(it).iter().map(|&k| self.shown(k)));
+            let ty = self.tc.m.type_of(at);
+            parts[0] = at;
+            if self.head(it) == Head::App {
+                let (dom, was) = (self.tc.term_pi(ty)?.0, self.type_of(self.kid(it, 1)));
+                if was == Val::NONE || !self.tc.m.conv_ty(under.depth as usize, dom, was) {
+                    let with_it = self.with_put(self.kid(it, 1), &mut put);
+                    let written = quoted(self.tc.m, under, with_it, dom)?;
+                    let may =
+                        with_it != parts[1] || self.form(self.kid(it, 1)) == Some(self.kid(it, 1));
+                    if may && self.tc.check(under, written, dom).is_ok() {
+                        parts[1] = with_it;
+                    } else if cx.depth > self.cx.depth {
+                        return Some(Carried::ByAName);
+                    } else {
+                        let (x, ty) = self.moved_along(under, parts[1], dom)?;
+                        parts[1] = self.tc.m.eval_in(under.env, x);
+                        moved.push([x, ty]);
+                    }
+                }
+            }
+            at = match self.head(it) {
+                // (its parameters and indices are those of what it now takes apart)
+                Head::Elim(sort) if it != on => {
+                    let cases = match all {
+                        true => self.with_put(self.kid(it, 1), &mut put),
+                        false => parts[1],
+                    };
+                    let m = &mut *self.tc.m;
+                    let (ty, cases) = (m.force(ty), m.elim_part(cases, None));
+                    (ty.tag() == Tag::Data && m.aux(ty) == m.aux(cases)).then_some(())?;
+                    let (own, params) = (m.parts(cases), m.params(ty));
+                    let rest = own.from(2 + params.len()).iter();
+                    let cases = m.like(cases, own.to(2).iter().chain(params.iter()).chain(rest));
+                    m.elim(sort, cases, m.indices(ty), at)
+                }
+                _ => self.rebuilt(it, &parts),
+            };
+        }
+        let (ty, now) = (self.type_of(n), self.tc.m.type_of(at));
+        let stays = self.tc.m.conv_ty(under.depth as usize, ty, now);
+        if !stays && self.only_waits(n) {
+            return Some(Carried::Moves(None));
+        }
+        let body = quoted(self.tc.m, under, at, Val::NONE)?;
+        if stays {
+            self.tc.check(under, body, ty).ok()?;
+            let start = self.tc.m.eval_with(cx.env, &[Val::ZERO], body);
+            let shown = self.shown(n);
+            (self.tc.m.conv(cx.depth as usize, ty, start, shown)).then_some(())?;
+        }
+        let now = quoted(self.tc.m, under, now, Val::NONE)?;
+        let [end, now] = [body, now].map(|t| self.tc.m.eval_with(cx.env, &[Val::ONE], t));
+        let end = self.read_from(&[n], end, now);
+        if !stays {
+            return Some(Carried::Moves(Some(end)));
+        }
+        for both in moved {
+            let [x, ty] = both.map(|t| self.tc.m.eval_with(cx.env, &[Val::ONE], t));
+            let (says, by) = (self.stated(ty), self.val(x, ty));
+            _ = self.know(says, by, From::Case);
+        }
+        Some(Carried::Stays(
+            body,
+            self.cx.depth,
+            self.bound_in(at).into(),
+            end,
+        ))
+    }
+
+    /// The value of the term, with what `put` has in place of its parts.
+    fn with_put(&mut self, n: N, put: &mut Map<N, Val>) -> Val {
+        self.descend();
+        kept!(put, n, {
+            let (kids, mut moves) = (self.kids(n).to_vec(), false);
+            let parts = Vec::from_iter(kids.into_iter().map(|it| {
+                let v = self.with_put(it, put);
+                moves |= v != self.shown(it);
+                v
+            }));
+            match moves {
+                true => self.rebuilt(n, &parts),
+                false => self.shown(n),
+            }
+        })
+    }
+
+    /// As terms: `x`, which has the type `ty` at 0, moved to the dimension that `under` binds last; and `ty`.
+    fn moved_along(&mut self, under: Cx, x: Val, ty: Val) -> Option<(Tm, Tm)> {
+        let m = &mut *self.tc.m;
+        let ty = quoted(m, under, ty, Val::NONE)?;
+        let outer = m.outer(under, under.depth - 1);
+        let start = m.eval_with(outer.env, &[Val::ZERO], ty);
+        let (x, line) = (quoted(m, under, x, start)?, m.shifted(ty, 1, 1));
+        let [zero, i] = [Node::Zero, Node::Var(0)].map(|it| m.out().mk(it));
+        Some((m.out().mk(Node::Coe([zero, i, line, x])), ty))
+    }
 }

@@ -1,13 +1,23 @@
-error: a lifetime may not live long enough
-  --> impl_under_binder.rt:17:5
-   |
-17 |     lend(short)
-   |     ^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this has to work for every lifetime, and doesn't
-  --> impl_under_binder.rt:31:5
-   |
-31 |     always_lasts();
-   |     ^^^^^^^^^^^^^^
+// Inference ignores lifetimes, but it mustn't lose these.
 
-found 2 errors
+trait Lend<'a> {
+    type Item;
+}
+
+impl<'a> Lend<'a> for u8 {
+    type Item = &'a u8;
+}
+
+fn lengthen<'a>(short: <u8 as Lend<'a>>::Item) -> &'static u8 {
+    short
+}
+
+fn ignore<T: Drop>(value: T) {}
+
+// One `T` can't be `&'a u8` for every `'a`.
+fn for_every_lifetime() -> fn(&u8) {
+    ignore
+}

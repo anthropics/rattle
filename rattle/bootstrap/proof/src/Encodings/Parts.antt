@@ -1,136 +1,138 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How a struct's, enum's or array's layout is made of its fields', whichever way they are arranged.
+-- The little that is needed of how the semantics picks a struct's or an enum's shape.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌^◌
-from Rattle.x64_refinement.specs.Convention use type_size
-pub from Rattle.x64_refinement.specs.Internal.Value.Typing use HasLayout
-from RattleFunction.Agreement use is_own
-from RattleLanguage.Bytes use Bytes, Range, from_offset, number_bytes, overwrite, read_digits
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Layout.Shapes use Field, decode_fields, encode_fields
-from RattleLanguage.Options use bind, is_some, traverse
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Target use little_endian
-from RattleLanguage.Types use Concrete, Declarations, compare_concrete, same_type
-from RattleLanguage.Value use Value, Values, aggregate, no_provenance
-from RattleMiniProof.Encodings.Leaves use from_some
-from RattleMiniProof.Encodings.Shapes use
-    count_variants, field_at, tag_bytes, tag_for, untagged_variant, variant_with
-from native.List use get_elem?
-from std.Bool use cond, false, true
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from RattleLanguage.Bytes use is_inside
+from RattleLanguage.Layout use Layout, extent_of
+use RattleLanguage.Layout.Rules
+from RattleLanguage.Options use bind, pair_up, without
+from RattleLanguage.Proofs.Options use All
+use RattleLanguage.Syntax
+from RattleLanguage.Target use Target
+from RattleLanguage.Value use width
+from RattleLists.Cases use either_way
+from native.Bool use eqb, leb, ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌≡◌
 
-abbrev pub with_number : (part : Range) → Bytes → Option ℕ → Bytes
-with_number part bytes (some n) =
-    overwrite part (number_bytes little_endian part.size n no_provenance) bytes
-with_number _ bytes none = bytes
+abbrev pub IsAmong : (count : ℕ) → Option ℕ → Type 0
+IsAmong count (some variant) = variant < count
+IsAmong _ none = Unit
 
--- MIR's bytes can hold any number, but those in a real memory are below 256.
-abbrev pub IsInRange : (size : ℕ) → Bytes → Type 0
-IsInRange size bytes = (n : ℕ) → read_digits size bytes ≡ some n → n < 256 ^ size
+mod _ {A : Type 0} (P : A → Type 0) where
+  abbrev IfFound : Option A → Type 0
+  IfFound (some a) = P a
+  IfFound none = Unit
 
-mod _ (declarations : Declarations) (ty : Concrete) (layout : Layout) where
-  -- A value of this layout, taken apart.
-  pub record Parts (value : Value) : Type 0 where
-    pub variant : ℕ
-    pub values : Values
-    pub fields : List Field
-    pub is_value : aggregate ty variant values ≡ value
-    pub is_counted : variant < count_variants declarations ty
-    pub can_tag :
-        tag_for declarations ty variant ≡ none → ¬ (untagged_variant declarations ty ≡ none)
-    pub has_field : (index : ℕ) (field : Field)
-        → get_elem? fields index ≡ some field
-        → (own : Concrete) × (field_at declarations ty variant index ≡ some (field.offset, own))
-          × (layout_of declarations own ≡ some field.layout)
-    pub encodes : (nans : ℕ) (bytes : Bytes)
-        → encode_fields nans fields values ≡ some bytes
-        → layout.encode nans value
-          ≡ some (with_number (tag_bytes declarations ty) bytes (tag_for declarations ty variant))
+all_without : {A : Type 0} (P : A → Type 0) (drops : A → Bool) (list : List A)
+    → All P list
+    → All P (without drops list)
+all_without _ _ [] _ = tt
+all_without P drops (first ∷ rest) (holds, others) =
+    let later = all_without P drops rest others in
+    either_way (All P) (drops first) (without drops rest) (first ∷ without drops rest) later
+      (holds, later)
 
-  pub record IsComposite : Type 0 where
-    pub encoded : (nans : ℕ) (value : Value) (bytes : Bytes)
-        → layout.encode nans value ≡ some bytes
-        → (parts : Parts value) × (untagged : Bytes) × (encode_fields nans parts.fields parts.values
-            ≡ some untagged)
-    pub decoded : (bytes : Bytes) (value : Value)
-        → IsInRange layout.size bytes
-        → layout.decode bytes ≡ some value
-        → (parts : Parts value) × (decode_fields parts.fields bytes ≡ some parts.values)
-          × (bind
-                (read_digits
-                  (tag_bytes declarations ty).size
-                  (from_offset (tag_bytes declarations ty).start bytes))
-                (variant_with declarations ty)
-              ≡ some parts.variant)
+best_is_one : {A : Type 0} (P : A → Type 0) (score : A → ℕ) (list : List A)
+    → All P list
+    → IfFound P (Rules.last_best score list)
+best_is_one _ _ [] _ = tt
+best_is_one {A} P score (first ∷ rest) (holds, others) =
+    after (Rules.last_best score rest) (best_is_one P score rest others)
+  where
+    after : (best : Option A)
+        → IfFound P best
+        → IfFound P (elim best [
+          | some later ↦ some (cond (ltb (score later) (score first)) first later)
+          | none ↦ some first
+        ])
+    after (some later) is_one =
+        either_way P (ltb (score later) (score first)) first later holds is_one
+    after none _ = holds
 
--- The second has a value whenever the first does, and the same one.
-pub record Keeps {A : Type 0} (first second : Option A) : Type 0 where
-  pub keeps : (a : A) → first ≡ some a → second ≡ some a
+cases_are_counted : (repr : Syntax.Repr) (count first : ℕ) (variants : List (List Rules.Extent))
+    → first + length variants ≤ count
+    → All (λ (it : Rules.Case). it.index < count) (Rules.cases_from repr first variants)
+cases_are_counted _ _ _ [] _ = tt
+cases_are_counted repr count first (_ ∷ rest) is_inside =
+    (omega only is_inside, cases_are_counted repr count (first + 1) rest (omega only is_inside))
 
-pub keeps_itself : {A : Type 0} {it : Option A} → Keeps it it
-keeps_itself = record { keeps = λ _ same. same }
+mod _ (target : Target) (count : ℕ) (cases : List Rules.Case)
+    (are_counted : All (λ (it : Rules.Case). it.index < count) cases) where
+  abbrev Counts : Rules.Plan → Type 0
+  Counts it = IsAmong count it.untagged
 
-pub bind_keeps : {A B : Type 0} {first second : Option A} (f g : A → Option B)
-    → Keeps first second
-    → ((a : A) → Keeps (f a) (g a))
-    → Keeps (bind first f) (bind second g)
-bind_keeps {first} f g before after = record {
-  keeps = λ b gives.
-      let (a, is_a, is_b) = bind_found first f gives in
-      ap (λ it. bind it g) (before.keeps a is_a) ∙ (after a).keeps b is_b;
-}
+  first_is_counted : (list : List Rules.Case)
+      → All (λ (it : Rules.Case). it.index < count) list
+      → IsAmong count (bind (get_elem? list 0) λ (it : Rules.Case). some it.index)
+  first_is_counted [] _ = tt
+  first_is_counted (_ ∷ _) holds = holds.0
 
-mod _ {A B : Type 0} (f : A → Option B) where
-  pub traverse_keeps : (g : A → Option B)
-      → ((a : A) → Keeps (f a) (g a))
-      → (list : List A) → Keeps (traverse f list) (traverse g list)
-  traverse_keeps _ _ [] = keeps_itself
-  traverse_keeps g each (first ∷ rest) =
-      bind_keeps _ _ (each first) λ b.
-        bind_keeps (λ others. some (b ∷ others)) _ (traverse_keeps g each rest) λ _. keeps_itself
+  with_host : (found : Option Rules.Case) (f : Rules.Case → Option Rules.Plan)
+      → IfFound (λ (it : Rules.Case). it.index < count) found
+      → ((host : Rules.Case) → host.index < count → IfFound Counts (f host))
+      → IfFound Counts (bind found f)
+  with_host none _ _ _ = tt
+  with_host (some host) _ is_counted holds = holds host is_counted
 
-  pub traversed_at : (list : List A) (results : List B) (index : ℕ) (b : B)
-      → traverse f list ≡ some results
-      → get_elem? results index ≡ some b
-      → (a : A) × (get_elem? list index ≡ some a) × (f a ≡ some b)
-  traversed_at [] results index b gives is_b =
-      absurd (cc only (from_some (λ it. get_elem? it index ≡ some b) (sym gives) is_b))
-  traversed_at (first ∷ rest) results index b gives is_b =
-      let (own, is_own, more) = bind_found (f first) _ gives in
-      let (others, are_others, is_list) = bind_found (traverse f rest) _ more in
-      (elim index
-          as (λ i.
-            get_elem? (own ∷ others) i ≡ some b
-            → (a : A) × (get_elem? (first ∷ rest) i ≡ some a) × (f a ≡ some b)) [
-              | zero ↦ λ same. (first, refl, is_own ∙ same)
-              | suc i ↦ traversed_at rest others i b are_others
+  best_plan_counts : Counts (Rules.best_plan target cases)
+  best_plan_counts =
+      either_way Counts (leb (length (Rules.present cases)) 1) (Rules.with_no_tag target cases) _
+        (first_is_counted (Rules.present cases) (all_without _ _ cases are_counted))
+        (by_niche (Rules.with_tag_in_niche target cases) (
+          with_host (Rules.last_best (λ (it : Rules.Case). it.size) cases) _
+            (best_is_one _ _ cases are_counted)
+            λ _ is_counted. either_way (IfFound Counts) _ (some _) none is_counted tt))
+    where
+      by_niche : (found : Option Rules.Plan)
+          → IfFound Counts found
+          → let front = Rules.with_tag_in_front target cases (Rules.tag_size target cases) in
+            Counts (elim found [
+              | some other ↦
+                  cond
+                    (ltb other.size front.size
+                      || eqb other.size front.size
+                        && ltb front.niche.numbers.size other.niche.numbers.size)
+                    other front
+              | none ↦ front
             ])
-        (from_some (λ it. get_elem? it index ≡ some b) (sym is_list) is_b)
+      by_niche (some other) holds =
+          let front = Rules.with_tag_in_front target cases (Rules.tag_size target cases) in
+          either_way Counts
+            (ltb other.size front.size
+              || eqb other.size front.size && ltb front.niche.numbers.size other.niche.numbers.size)
+            other front holds tt
+      by_niche none _ = tt
 
-pub of_same_type : {A : Type 0} (own ty : Concrete) (result : Option A) (a : A)
-    → cond (same_type own ty) result none ≡ some a
-    → (own ≡ ty) × (result ≡ some a)
-of_same_type own ty result a =
-    elim (compare_concrete own ty)
-      as (λ decision.
-        cond (elim decision [ yes _ ↦ true | no _ ↦ false ]) result none ≡ some a
-        → (own ≡ ty) × (result ≡ some a)) [
-          | yes same ↦ λ found. (same, found)
-          | no _ ↦ λ found. absurd (cc only found)
+pub untagged_is_counted :
+    (target : Target) (repr : Syntax.Repr) (variants : List (List Rules.Extent))
+    → IsAmong (length variants) (Rules.arrangement_of target repr variants).untagged
+untagged_is_counted target repr variants =
+    let cases = Rules.cases_from repr 0 variants in
+    elim repr.tag
+      as (λ own.
+        let it : Rules.Plan = elim own [
+          | some ty ↦ Rules.with_tag_in_front target cases (width ty / 8)
+          | none ↦ Rules.best_plan target cases
+        ] in
+        IsAmong (length variants) it.untagged) [
+          | some _ ↦ tt
+          | none ↦
+              best_plan_counts target (length variants) cases
+                (cases_are_counted repr (length variants) 0 variants (omega only))
         ]
 
-pub the_value :
-    {A : Type 0} (option : Option A) → is_some option ≡ true → (a : A) × (option ≡ some a)
-the_value (some a) _ = (a, refl)
-the_value none is_there = absurd (cc only is_there)
-
-pub size_of_layout : (declarations : Declarations) (ty : Concrete) (layout : Layout)
-    → layout_of declarations ty ≡ some layout
-    → type_size declarations ty ≡ layout.size
-size_of_layout _ _ _ =
-    ap {B = ℕ} λ (found : Option Layout). elim found [ some it ↦ it.size | none ↦ 0 ]
+-- There is one case for each variant.
+pub same_counts :
+    {A B C : Type 0} (repr : Syntax.Repr) (f : Rules.Case → A) (g : Rules.Case → B)
+    (join : A → List Layout → C) (first : ℕ) (layouts : List (List Layout))
+    → let cases = Rules.cases_from repr first (map (map extent_of) layouts) in
+      (length (pair_up join (map f cases) layouts) ≡ length (map g cases))
+      × (length (map g cases) ≡ length (map (map extent_of) layouts))
+same_counts _ _ _ _ _ [] = (refl, refl)
+same_counts repr f g join first (_ ∷ rest) = omega only (same_counts repr f g join (first + 1) rest)

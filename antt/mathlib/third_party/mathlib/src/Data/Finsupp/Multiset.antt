@@ -1,536 +1,191 @@
--- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Damiano Testa. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Damiano Testa
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equivalence between `Multiset` and `ℕ`-valued finitely supported functions
+-- # Locus of unequal values of finitely supported functions
 --
--- This defines `Finsupp.to_multiset` the equivalence between `α →₀ ℕ` and `Multiset α`, along with
--- `Multiset.to_finsupp` the reverse equivalence and `Finsupp.order_iso_multiset` (the equivalence
--- promoted to an order isomorphism).
+-- Let `α N` be two Types, assume that `N` has a `𝟘` and let `f g : α →₀ N` be finitely supported
+-- functions.
+--
+-- ## Main definition
+--
+-- * `Finsupp.ne_locus f g : Finset α`, the finite subset of `α` where `f` and `g` differ.
+--
+-- In the case in which `N` is an additive group, `Finsupp.ne_locus f g` coincides with
+-- `(f - g).support`.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈, ∑◌
-from mathlib.Algebra.Group.Equiv.Defs use AddEquivClass-to_add_hom_class, ◌≃+◌
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-from mathlib.Algebra.Group.Finsupp use
-    Finsupp-add_comm_monoid, Finsupp-add_zero_class, Finsupp-has_add
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-add, map-zero, ◌→+◌
-from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, CommMonoid, CommMonoid-to_monoid, NSMul-to_smul, add-nsmul,
-    mul-one, pow-add, pow-zero, zero-nsmul
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-add_monoid, Nat-mul_one_class
-from mathlib.Algebra.GroupWithZero.Defs use mul-zero, zero-mul
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class, Nat-mul_zero_one_class
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Notation.Defs use mul-ite
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-from mathlib.Algebra.Order.Group.Multiset use Multiset-add_cancel_comm_monoid
-from mathlib.Algebra.Ring.Defs use mul_boole
+use mathlib.Algebra.Notation.Pi.Defs.Pi
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Classical use classical, not-not
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use False-decidable, Subrelationᵖ, ite-eq_left, ite-eq_right
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Core.Prelude use DecidableEq, id, if◌then◌else◌
-from mathlib.Core.SimpLemmas use ite-cond_congr, ite-eq_left_of_eq-true
-from mathlib.Core.Wf use WellFounded, WellFoundedRelation
-use mathlib.Core.Wf.InvImage
-use mathlib.Core.Wf.Nat
-use mathlib.Core.Wf.Subrelation
-use mathlib.Core.Wf.WellFoundedRelation
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-decidable_mem, Finset-partial_order, Finset-set_like
-from mathlib.Data.Finset.Empty use Finset-order_bot
-from mathlib.Data.Finsupp.Defs use Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero, ◌→₀◌
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
-from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Data.Multiset.Defs use
-    Multiset, Multiset-coded, Multiset-has_membership, Multiset-partial_order
-from mathlib.Data.Multiset.UnionInter use Multiset-has_inter, Multiset-has_union
-from mathlib.Data.Multiset.ZeroCons use Multiset-has_singleton, Multiset-has_zero
-from mathlib.Data.Nat.Basic use Nat-preorder
-from mathlib.Data.Sym.Basic use Sym, Sym-coded
-from mathlib.Instances.Parts.Algebra use basics, monoid_homs, orders, semirings
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.EquivLike
-from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    SemilatticeInf-to_min, SemilatticeSup-to_max
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Lattice use Nat-distrib_lattice
-from mathlib.Order.Monotone.Defs use StrictMono
-use mathlib.Order.Monotone.Defs.StrictMono
-from mathlib.Order.Preorder.Finsupp use
-    Finsupp-preorder, Finsupp-semilattice_inf, Finsupp-semilattice_sup
-use mathlib.Order.RelIso.Basic.RelIso
+use mathlib.Basic.Logic.Basic.Ne
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Data use add_groups, encodings, finsets, finsupps, orders
+from mathlib.Prelude.Algebra use
+    AddCancelMonoid-to_add_left_cancel_monoid, AddGroup, AddGroup-to_subtraction_monoid,
+    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_monoid, AddRightCancelMonoid,
+    AddRightCancelMonoid-to_add_monoid, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddZero-to_add, AddZero-to_zero, Finsupp-add_group, Finsupp-add_zero_class, Finsupp-has_sub,
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubtractionMonoid-to_involutive_neg, add-neg_cancel, add-zero, add_left_Injective,
+    add_right_Injective, neg-Injective, neg-neg, neg-zero, sub-eq-add-neg
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, by_em, enc, fun_ext, iff_by, in_all, in_eq, in_true, is_false, law,
-    propext, refl, suppose_not, sym, ℕ, ↔_refl, 𝟘, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∎, ◌∙◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ｛◌｝
-from std.Equiv use ◌≃◌
+    Coded, El-coded, Zero, ap, by_em, dec, decode, enc, in_eq, sym, ∅, ∨_congr, ≡_mere, 𝟘, -◌, ◌+◌,
+    ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Finset, Injective, Not-decidable, Set, and_iff_right_iff_imp, set_of, ◌→₀◌, ◌⊆◌
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add, map-nsmul
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      sum-Multiset-singleton, sum-nsmul
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-singleton_left
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-pub mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      prod, prod-add_index', prod-single_index, prod-zero_index, sum-Fintype, sum-add_index',
-      sum-eq-single, sum-single_index, sum-zero_index
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use induction, support-add-eq
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      map_domain, map_domain-add, map_domain-single, map_domain-zero
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      equiv_fun_on_finite_apply, equiv_fun_on_finite_symm_apply_apply, ext, mem-support_iff, mk
-  pub from mathlib.Data.Finsupp.Single.Finsupp use
-      single, single-eq-pi-single, support-single, support-single-subset
-  pub from mathlib.Order.Preorder.Finsupp.Finsupp use inf_apply, le_def, sup_apply
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use equiv_fun_on_finite, on_finset, zip_with
-pub mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Multiset use card-finsupp_sum
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Multiset use to_finset-sum-count-nsmul-eq
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Multiset use count-sum'
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use
-      prod-add, prod-nsmul, sum-add, sum-nsmul
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use
-      prod, prod-singleton, prod-zero, sum-singleton, sum-zero
-  pub from mathlib.Algebra.Order.Group.Finset.Multiset use to_finset-nsmul
-  pub from mathlib.Algebra.Order.Group.Multiset.Multiset use card-nsmul, count-nsmul
-  pub from mathlib.Data.Finset.Basic.Multiset use to_finset-add
-  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset
-  pub from mathlib.Data.Finset.Insert.Multiset use to_finset-singleton, to_finset-zero
-  pub from mathlib.Data.Multiset.AddSub.Multiset use count-add
-  pub from mathlib.Data.Multiset.Bind.Multiset use count-sum
-  pub from mathlib.Data.Multiset.Count.Multiset use
-      count-eq-zero, count-ne-zero, count-singleton, count-singleton_self, ext', le_iff_count
-  pub from mathlib.Data.Multiset.Defs.Multiset use card, card-lt-card
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map-add, map_congr
-  pub from mathlib.Data.Multiset.UnionInter.Multiset use count-inter, count-union
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use card-singleton
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Algebra.Order.Group.Multiset.Multiset use
-      count_add_monoid_hom, count_p_add_monoid_hom, map_add_monoid_hom
-  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
-  unfoldable pub from mathlib.Data.Multiset.Count.Multiset use count, count_p
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-pub mod Sym where
-  unfoldable pub from mathlib.Data.Sym.Basic.Sym use to_multiset
-mod Root where
-  pub from mathlib.Algebra.Group.Hom.Defs use map-add
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, eq-empty_iff_forall_not_mem
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-empty
 
 pub mod Finsupp where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- Given `f : α →₀ ℕ`, `Finsupp.to_multiset· f` is the multiset with multiplicities given by the
-    -- values of `f` on the elements of `α`. We define this function as an additive monoid
-    -- homomorphism.
-    --
-    -- Under the additional assumption of `DecidableEq α`, this is available as
-    -- `Multiset.to_finsupp : Multiset α ≃+ (α →₀ ℕ)`; the two declarations are separate as this
-    -- assumption is only needed for one direction.
-    unfoldable pub to_multiset : (α →₀ ℕ) →+ Multiset α
-    to_multiset = record {
-      to_zero_hom = record {
-        to_fun = λ f. sum f λ a n. n • ｛ a ｝;
-        map_zero'' = in_eq sum-zero_index;
-      };
-      map_add'' = λ x x'. in_eq (sum-add_index' (λ x. zero-nsmul ｛ x ｝) λ x. add-nsmul ｛ x ｝);
-    }
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use support-neg
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset, zip_with
 
-    abbrev pub to_multiset· : (f : α →₀ ℕ) → Multiset α
-    to_multiset· f = ⟦ to_multiset ⟧ f
+pub mod Finsupp where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃dα : DecidableEq α⦄
+      ⦃dN : DecidableEq N⦄ ⦃zeroN : Zero N⦄ where
+    -- Given two finitely supported functions `f g : α →₀ N`, `ne_locus f g` is the `Finset`
+    -- where `f` and `g` differ. This generalizes `(f - g).support` to situations without
+    -- subtraction.
+    unfoldable pub ne_locus : (f g : α →₀ N) → Finset α
+    ne_locus f g = Finset.filter (λ x. ⟦ f ⟧ x ≢ᵖ ⟦ g ⟧ x) (f.support ∪ g.support)
 
-    pub to_multiset-zero : to_multiset· 𝟘 ≡ 𝟘
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero DFunLike.coe Finset.empty Finset.sum
-        to_multiset sum List.foldr Multiset.foldr Multiset.map Multiset.sum
-    to_multiset-zero = refl
+    pub mem-ne_locus : {f g : α →₀ N} {a : α} → a ∈ ne_locus f g ↔ ⟦ f ⟧ a ≢ ⟦ g ⟧ a
+    unfolding ne_locus
+    mem-ne_locus =
+        simp (Finset.mem-filter, Finset.mem-union, mem-support_iff, and_iff_right_iff_imp, decode,
+            ∨_congr)
+          (Ne.ne-or-ne 𝟘)
 
-    pub to_multiset-add : (m n : α →₀ ℕ) → to_multiset· (m + n) ≡ to_multiset· m + to_multiset· n
-    to_multiset-add m n = AddMonoidHom.map-add _ _ _
+    pub not_mem-ne_locus : {f g : α →₀ N} {a : α} → a ∉ ne_locus f g ↔ ⟦ f ⟧ a ≡ ⟦ g ⟧ a
+    not_mem-ne_locus {f} {g} {a} =
+        (λ h. by_em (⟦ f ⟧ a ≡ ⟦ g ⟧ a) (λ e. e) λ n. absurd (h (mem-ne_locus.1 n)),
+          λ e m. mem-ne_locus.0 m e)
 
-    pub to_multiset_apply : (f : α →₀ ℕ) → to_multiset· f ≡ sum f λ a n. n • ｛ a ｝
-    unfolding DFunLike.coe Finset.sum to_multiset sum
-    to_multiset_apply f = refl
+    pub coe-ne_locus : (f g : α →₀ N) → ⟦ ne_locus f g ⟧ ≡ set_of λ x. ⟦ f ⟧ x ≢ᵖ ⟦ g ⟧ x
+    unfolding Set ◌∈ᵖ◌
+    coe-ne_locus f g = Set.ext λ x. (λ h. enc ((mem-ne_locus {f = f} {g = g} {a = x}).0 (dec h)),
+        λ h. enc ((mem-ne_locus {f = f} {g = g} {a = x}).1 (dec h)))
 
-    pub to_multiset-single : (a : α) (n : ℕ) → to_multiset· (single a n) ≡ n • ｛ a ｝
-    to_multiset-single a n = rw (to_multiset_apply, sum-single_index (zero-nsmul ｛ a ｝))
+    pub ne_locus-eq-empty : {f g : α →₀ N} → ne_locus f g ≡ ∅ ↔ f ≡ g
+    ne_locus-eq-empty =
+        (λ h. ext λ a. not_mem-ne_locus.0 (Finset.eq-empty_iff_forall_not_mem.0 h a),
+          λ h. Finset.eq-empty_iff_forall_not_mem.1 λ x m. mem-ne_locus.0 m (ap (λ k. ⟦ k ⟧ x) h))
 
-    pub to_multiset-sum {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α →₀ ℕ} (s : Finset ι)
-        → to_multiset· (∑∈ s f) ≡ ∑∈ s λ i. to_multiset· (f i)
-    to_multiset-sum s = map-sum _ _ _
+    pub Nonempty-ne_locus_iff : {f g : α →₀ N} → Finset.Nonempty (ne_locus f g) ↔ f ≢ g
+    Nonempty-ne_locus_iff = Iff.trans Finset.Nonempty.iff_ne-empty (Iff.not ne_locus-eq-empty)
 
-    pub card-to_multiset : (f : α →₀ ℕ) → Multiset.card (to_multiset· f) ≡ sum f λ _. id
-    card-to_multiset f =
-        rw (to_multiset_apply, Multiset.card-finsupp_sum)
-          (ap (sum f) (
-            fun_ext
-              λ i. fun_ext λ m. rw (Multiset.card-nsmul, Multiset.card-singleton) (mul-one m)))
+    pub ne_locus_comm : (f g : α →₀ N) → ne_locus f g ≡ ne_locus g f
+    ne_locus_comm f g = Finset.ext λ a. (λ h. mem-ne_locus.1 λ e. mem-ne_locus.0 h (sym e),
+        λ h. mem-ne_locus.1 λ e. mem-ne_locus.0 h (sym e))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub to_multiset-map {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α →₀ ℕ) (g : α → β)
-        → Multiset.map g (to_multiset· f) ≡ to_multiset· (map_domain g f)
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero DFunLike.coe Multiset.cons Multiset.map
-        Multiset.map_add_monoid_hom
-    to_multiset-map f g =
-        induction {motive = λ x. Multiset.map g (to_multiset· x) ≡ to_multiset· (map_domain g x)} f
-          (rw (to_multiset-zero, map_domain-zero, to_multiset-zero))
-          λ a n _ _ _ ih. rw (to_multiset-add, Multiset.map-add, ih, map_domain-add,
-            map_domain-single, to_multiset-single, to_multiset-add, to_multiset-single,
-            AddMonoidHom.map-nsmul (Multiset.map_add_monoid_hom g) n ｛ a ｝)
+    pub ne_locus-zero_right : (f : α →₀ N) → ne_locus f 𝟘 ≡ f.support
+    unfolding DFunLike.coe
+    ne_locus-zero_right f =
+        Finset.ext λ a. simp (mem-ne_locus, mem-support_iff, Pi.zero_apply a) Iff.rfl
 
-    pub sum-to_multiset :
-        ⦃mα : AddCommMonoid α⦄ (f : α →₀ ℕ) → Multiset.sum (to_multiset· f) ≡ sum f λ a n. n • a
-    sum-to_multiset f =
-        induction {motive = λ x. Multiset.sum (to_multiset· x) ≡ sum x λ a n. n • a} f
-          (rw (to_multiset-zero, Multiset.sum-zero, sum-zero_index))
-          λ a _ _ _ _ ih. rw (to_multiset-add, Multiset.sum-add, ih, to_multiset-single,
-            Multiset.sum-nsmul, sum-add_index' zero-nsmul add-nsmul,
-            sum-single_index (zero-nsmul a), Multiset.sum-singleton)
+    pub ne_locus-zero_left : (f : α →₀ N) → ne_locus 𝟘 f ≡ f.support
+    ne_locus-zero_left f = ne_locus_comm 𝟘 f ∙ ne_locus-zero_right f
 
-    pub prod-to_multiset :
-        ⦃mα : CommMonoid α⦄ (f : α →₀ ℕ) → Multiset.prod (to_multiset· f) ≡ prod f ◌^◌
-    prod-to_multiset f =
-        induction {motive = λ x. Multiset.prod (to_multiset· x) ≡ prod x ◌^◌} f
-          (rw (to_multiset-zero, Multiset.prod-zero, prod-zero_index))
-          λ a _ _ _ _ ih. rw (to_multiset-add, Multiset.prod-add, ih, to_multiset-single,
-            Multiset.prod-nsmul, prod-add_index' pow-zero pow-add, prod-single_index (pow-zero a),
-            Multiset.prod-singleton)
-
-    mod _ ⦃dα : DecidableEq α⦄ where
-      pub to_finset-to_multiset : (f : α →₀ ℕ) → Multiset.to_finset (to_multiset· f) ≡ f.support
-      to_finset-to_multiset f =
-          induction {motive = λ x. Multiset.to_finset (to_multiset· x) ≡ x.support} f
-            (rw (to_multiset-zero, Multiset.to_finset-zero))
-            λ a n _ ha hn ih. rw (to_multiset-add, Multiset.to_finset-add, ih, to_multiset-single,
-              support-add-eq
-                (Disjoint.mono_left support-single-subset (Finset.Disjoint-singleton_left.1 ha)),
-              support-single _ hn, Multiset.to_finset-nsmul _ _ hn, Multiset.to_finset-singleton)
-
-      pub count-to_multiset : (f : α →₀ ℕ) (a : α) → Multiset.count a (to_multiset· f) ≡ ⟦ f ⟧ a
-      unfolding DFunLike.coe sum Multiset.count Multiset.count_add_monoid_hom
-          Multiset.count_p_add_monoid_hom
-      count-to_multiset f a =
-          _
-          ≡⟨ (rw to_multiset_apply (
-              map-sum {M = Multiset α} (Multiset.count_add_monoid_hom a) (λ a. ⟦ f ⟧ a • ｛ a ｝)
-                f.support)) ⟩
-            sum f (λ x n. Multiset.count a (n • ｛ x ｝))
-          ≡⟨ (simp Multiset.count-nsmul)
-            ∙ sum-eq-single {f = f} a {g = λ x n. n * Multiset.count a ｛ x ｝}
-                (λ a' _ H. simp (Multiset.count-singleton,
-                  ite-cond_congr {α = ℕ} (is_false (Ne.symm H)), mul-zero _))
-                (λ _. zero-mul (Multiset.count a ｛ a ｝))
-            ∙ (rw (Multiset.count-singleton_self, mul-one (⟦ f ⟧ a))) ⟩
-            _ ∎
-
-      pub to_multiset-sup : (f g : α →₀ ℕ) → to_multiset· (f ⊔ g) ≡ to_multiset· f ∪ to_multiset· g
-      unfolding DFunLike.coe on_finset zip_with
-      to_multiset-sup f g = Multiset.ext' λ a.
-          rw (Multiset.count-union, count-to_multiset, count-to_multiset, count-to_multiset) refl
-
-      pub to_multiset-inf : (f g : α →₀ ℕ) → to_multiset· (f ⊓ g) ≡ to_multiset· f ∩ to_multiset· g
-      unfolding DFunLike.coe on_finset zip_with
-      to_multiset-inf f g = Multiset.ext' λ a.
-          rw (Multiset.count-inter, count-to_multiset, count-to_multiset, count-to_multiset) refl
-
-    pub mem-to_multiset : (f : α →₀ ℕ) (i : α) → i ∈ to_multiset· f ↔ i ∈ f.support
-    mem-to_multiset f i =
-        (λ h. mem-support_iff.1 (
-            rw (count-to_multiset ⦃dα = λ x y. classical⦄ f i) at
-              ((Multiset.count-ne-zero ⦃dα = λ x y. classical⦄).1 h)),
-          λ h.
-            (Multiset.count-ne-zero ⦃dα = λ x y. classical⦄).0
-              (rw (count-to_multiset ⦃dα = λ x y. classical⦄ f i) (mem-support_iff.0 h)))
-
-  pub to_multiset-sum-single {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ (s : Finset ι) (n : ℕ)
-      → to_multiset· (∑∈ s λ i. single i n) ≡ n • s.val
-  to_multiset-sum-single s n = rw (to_multiset-sum s,
-      Finset.sum_congr refl λ i _. to_multiset-single i n, Finset.sum-nsmul s n λ a. ｛ a ｝,
-      Finset.sum-Multiset-singleton s)
-
-pub mod Multiset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    pub to_finsupp-mem-support-to_fun : (s : Multiset α) (a : α) → a ∈ to_finset s ↔ count a s ≢ 0
-    to_finsupp-mem-support-to_fun s _ = simp (mem-to_finset, count-eq-zero, not-not) Iff.rfl
-
-    pub to_finsupp-left_inv : (s : Multiset α)
-        → Finsupp.to_multiset· (
-            Finsupp.mk
-              (to_finset s)
-              (λ a. count a s)
-              unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl)
-          ≐ s
-    unfolding DFunLike.coe Finsupp.to_multiset Finsupp.sum
-    to_finsupp-left_inv _ = in_eq (simp to_finset-sum-count-nsmul-eq)
-
-    pub to_finsupp-right_inv : (f : α →₀ ℕ)
-        → Finsupp.mk
-            (to_finset (Finsupp.to_multiset· f))
-            (λ a. count a (Finsupp.to_multiset· f))
-            (unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl)
-          ≐ f
-    unfolding DFunLike.coe Finsupp.to_multiset Finsupp.sum
-    to_finsupp-right_inv f = in_eq (
-        Finsupp.ext λ a.
-          count-sum'
-          ∙ Finset.sum_congr refl (λ x _.
-            count-nsmul a (⟦ f ⟧ x) ｛ x ｝
-            ∙ ap (λ y. ⟦ f ⟧ x * y) (count-singleton a x)
-            ∙ mul_boole (a ≡ᵖ x) (⟦ f ⟧ x))
-          ∙ Finset.sum-ite-eq f.support a ⟦ f ⟧
-          ∙ k f a)
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ}
+      ⦃cN : Coded N⦄ where
+    pub subset-map_range-ne_locus :
+        ⦃dα : DecidableEq α⦄ ⦃dN : DecidableEq N⦄ ⦃zeroN : Zero N⦄ ⦃dM : DecidableEq M⦄
+        ⦃zeroM : Zero M⦄ (f g : α →₀ N) {F : N → M} (F0 : F 𝟘 ≐ 𝟘)
+        → ne_locus (map_range F F0 f) (map_range F F0 g) ⊆ ne_locus f g
+    unfolding ◌≤ᵖ◌
+    subset-map_range-ne_locus f g {F} F0 = enc H
       where
-        k : (f : α →₀ ℕ) (a : α) → (if a ∈ᵖ f.support then ⟦ f ⟧ a else 𝟘) ≡ ⟦ f ⟧ a
-        k f a =
-            by_em (a ∈ f.support) (λ h. ite-eq_left h {e = 𝟘})
-              λ n.
-                ite-eq_right n {t = ⟦ f ⟧ a}
-                ∙ sym (suppose_not λ m. n ((Finsupp.mem-support_iff {f = f}).1 m))
+        H : (x : α) → x ∈ ne_locus (map_range F F0 f) (map_range F F0 g) → x ∈ ne_locus f g
+        H x hx =
+            mem-ne_locus.1 λ e. mem-ne_locus.0 hx unfold DFunLike.coe map_range on_finset in ap F e
 
-    pub to_finsupp-map-add' : (x x' : Multiset α)
-        → Finsupp.mk
-            (to_finset (x + x'))
-            (λ a. count a (x + x'))
-            (unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl)
-          ≐ record {
-            support = to_finset x;
-            to_fun = λ a. count a x;
-            mem_support_to_fun' =
-                unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl;
-          }
-            + Finsupp.mk
-                (to_finset x')
-                (λ a. count a x')
-                unfold law in λ _. simp (mem-to_finset, count-eq-zero, not-not) ↔_refl
-    unfolding DFunLike.coe Finsupp.on_finset Finsupp.zip_with
-    to_finsupp-map-add' x x' = in_eq (Finsupp.ext λ x''. count-add x'' x x')
+    pub zip_with-ne_locus-eq_left {ν} :
+        {P : Type ν} ⦃cP : Coded P⦄ ⦃dα : DecidableEq α⦄ ⦃dN : DecidableEq N⦄ ⦃zeroM : Zero M⦄
+        ⦃dP : DecidableEq P⦄ ⦃zeroP : Zero P⦄ ⦃zeroN : Zero N⦄ {F : M → N → P} (F0 : F 𝟘 𝟘 ≐ 𝟘)
+        (f : α →₀ M) (g₁ g₂ : α →₀ N) (hF : (f : M) → Injective (F f))
+        → ne_locus (zip_with F F0 f g₁) (zip_with F F0 f g₂) ≡ ne_locus g₁ g₂
+    unfolding DFunLike.coe on_finset zip_with
+    zip_with-ne_locus-eq_left F0 f g₁ g₂ hF = Finset.ext λ a.
+        Iff.trans mem-ne_locus (Iff.trans (Injective.ne_iff (hF (⟦ f ⟧ a))) (Iff.symm mem-ne_locus))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    -- Given a multiset `s`, `to_finsupp s` returns the finitely supported function on `ℕ`
-    -- given by the multiplicities of the elements of `s`.
-    unfoldable pub to_finsupp : Multiset α ≃+ (α →₀ ℕ)
-    to_finsupp = record {
-      to_equiv =
-          Equiv.mk
-            (λ s. record {
-              support = to_finset s;
-              to_fun = λ a. count a s;
-              mem_support_to_fun' = to_finsupp-mem-support-to_fun s;
-            })
-            Finsupp.to_multiset· (in_all to_finsupp-left_inv) (in_all to_finsupp-right_inv);
-      map_add'' = to_finsupp-map-add';
-    }
-      where
-        sup : (s : Multiset α) (a : α) → a ∈ to_finset s ↔ count a s ≢ 0
-        sup s _ = simp (mem-to_finset, count-eq-zero, not-not) ↔_refl
+    pub zip_with-ne_locus-eq_right {ν} :
+        {P : Type ν} ⦃cP : Coded P⦄ ⦃dα : DecidableEq α⦄ ⦃dM : DecidableEq M⦄ ⦃zeroM : Zero M⦄
+        ⦃dP : DecidableEq P⦄ ⦃zeroP : Zero P⦄ ⦃zeroN : Zero N⦄ {F : M → N → P} (F0 : F 𝟘 𝟘 ≐ 𝟘)
+        (f₁ f₂ : α →₀ M) (g : α →₀ N) (hF : (g : N) → Injective λ (f : M). F f g)
+        → ne_locus (zip_with F F0 f₁ g) (zip_with F F0 f₂ g) ≡ ne_locus f₁ f₂
+    unfolding DFunLike.coe on_finset zip_with
+    zip_with-ne_locus-eq_right F0 f₁ f₂ g hF = Finset.ext λ a.
+        Iff.trans mem-ne_locus (Iff.trans (Injective.ne_iff (hF (⟦ g ⟧ a))) (Iff.symm mem-ne_locus))
 
-    pub to_finsupp_symm_apply :
-        (f : α →₀ ℕ) → ⟦ AddEquiv.symm to_finsupp ⟧ f ≡ Finsupp.to_multiset· f
-    unfolding AddEquiv.symm DFunLike.coe Finsupp.to_multiset to_finsupp
-    to_finsupp_symm_apply f = refl
+    pub map_range-ne_locus-eq :
+        ⦃dα : DecidableEq α⦄ ⦃dN : DecidableEq N⦄ ⦃dM : DecidableEq M⦄ ⦃zeroM : Zero M⦄
+        ⦃zeroN : Zero N⦄ (f g : α →₀ N) {F : N → M} (F0 : F 𝟘 ≐ 𝟘) (hF : Injective F)
+        → ne_locus (map_range F F0 f) (map_range F F0 g) ≡ ne_locus f g
+    unfolding DFunLike.coe map_range on_finset
+    map_range-ne_locus-eq f g F0 hF =
+        Finset.ext
+          λ a. Iff.trans mem-ne_locus (Iff.trans (Injective.ne_iff hF) (Iff.symm mem-ne_locus))
 
-    pub to_finsupp-support : (s : Multiset α) → (⟦ to_finsupp ⟧ s).support ≡ to_finset s
-    unfolding DFunLike.coe to_finsupp to_finset
-    to_finsupp-support s = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃dα : DecidableEq α⦄
+      ⦃dN : DecidableEq N⦄ where
+    pub ne_locus-add_left :
+        ⦃mN : AddLeftCancelMonoid N⦄ (f g h : α →₀ N) → ne_locus (f + g) (f + h) ≡ ne_locus g h
+    ne_locus-add_left f g h =
+        zip_with-ne_locus-eq_left (in_eq (add-zero 𝟘)) f g h add_right_Injective
 
-    pub to_finsupp_apply : (s : Multiset α) (a : α) → ⟦ ⟦ to_finsupp ⟧ s ⟧ a ≡ count a s
-    unfolding DFunLike.coe to_finsupp count count_p
-    to_finsupp_apply s a = refl
+    pub ne_locus-add_right :
+        ⦃mN : AddRightCancelMonoid N⦄ (f g h : α →₀ N) → ne_locus (f + h) (g + h) ≡ ne_locus f g
+    ne_locus-add_right f g h =
+        zip_with-ne_locus-eq_right (in_eq (add-zero 𝟘)) f g h add_left_Injective
 
-    pub to_finsupp-zero : ⟦ to_finsupp ⟧ 𝟘 ≡ 𝟘
-    to_finsupp-zero = map-zero _
+    pub ne_locus-neg-neg : ⦃gN : AddGroup N⦄ (f g : α →₀ N) → ne_locus (- f) (- g) ≡ ne_locus f g
+    ne_locus-neg-neg f g = map_range-ne_locus-eq f g (in_eq neg-zero) neg-Injective
 
-    pub to_finsupp-add :
-        (s t : Multiset α) → ⟦ to_finsupp ⟧ (s + t) ≡ ⟦ to_finsupp ⟧ s + ⟦ to_finsupp ⟧ t
-    to_finsupp-add s t = Root.map-add _ _ _
+    pub ne_locus-neg : ⦃gN : AddGroup N⦄ (f g : α →₀ N) → ne_locus (- f) g ≡ ne_locus f (- g)
+    ne_locus-neg f g = rw (← ne_locus-neg-neg f (- g), neg-neg g)
 
-    pub to_finsupp-singleton : (a : α) → ⟦ to_finsupp ⟧ ｛ a ｝ ≡ Finsupp.single a 1
-    to_finsupp-singleton a =
-        Finsupp.ext
-          λ b. rw (to_finsupp_apply, count-singleton, Finsupp.single-eq-pi-single, Pi.single_apply)
+    pub ne_locus-eq-support-sub : ⦃gN : AddGroup N⦄ (f g : α →₀ N) → ne_locus f g ≡ (f - g).support
+    ne_locus-eq-support-sub f g =
+        rw (← ne_locus-add_right f g (- g), add-neg_cancel g, ne_locus-zero_right,
+          sub-eq-add-neg f g)
 
-    pub to_finsupp-to_multiset : (s : Multiset α) → Finsupp.to_multiset· (⟦ to_finsupp ⟧ s) ≡ s
-    unfolding AddEquiv.symm DFunLike.coe to_finsupp
-    to_finsupp-to_multiset s = AddEquiv.symm_apply_apply to_finsupp s
+    pub ne_locus-sub_left :
+        ⦃gN : AddGroup N⦄ (f g₁ g₂ : α →₀ N) → ne_locus (f - g₁) (f - g₂) ≡ ne_locus g₁ g₂
+    ne_locus-sub_left f g₁ g₂ = rw (sub-eq-add-neg f g₁, sub-eq-add-neg f g₂,
+        ne_locus-add_left f (- g₁) (- g₂), ne_locus-neg-neg g₁ g₂)
 
-    pub to_finsupp-eq_iff :
-        {s : Multiset α} {f : α →₀ ℕ} → ⟦ to_finsupp ⟧ s ≡ f ↔ s ≡ Finsupp.to_multiset· f
-    unfolding AddEquiv.symm DFunLike.coe to_finsupp
-    to_finsupp-eq_iff = Iff.symm (AddEquiv.eq_symm_apply to_finsupp)
+    pub ne_locus-sub_right :
+        ⦃gN : AddGroup N⦄ (f₁ f₂ g : α →₀ N) → ne_locus (f₁ - g) (f₂ - g) ≡ ne_locus f₁ f₂
+    ne_locus-sub_right f₁ f₂ g =
+        rw (sub-eq-add-neg f₁ g, sub-eq-add-neg f₂ g, ne_locus-add_right f₁ f₂ (- g))
 
-    pub to_finsupp-union :
-        (s t : Multiset α) → ⟦ to_finsupp ⟧ (s ∪ t) ≡ ⟦ to_finsupp ⟧ s ⊔ ⟦ to_finsupp ⟧ t
-    to_finsupp-union s t = Finsupp.ext λ a.
-        rw (Finsupp.sup_apply, to_finsupp_apply, to_finsupp_apply, to_finsupp_apply, count-union)
+    pub ne_locus_self_add_right : ⦃gN : AddGroup N⦄ (f g : α →₀ N) → ne_locus f (f + g) ≡ g.support
+    ne_locus_self_add_right f g = rw (← ne_locus-zero_left g, ← ne_locus-add_left f 𝟘 g, add-zero f)
 
-    pub to_finsupp-inter :
-        (s t : Multiset α) → ⟦ to_finsupp ⟧ (s ∩ t) ≡ ⟦ to_finsupp ⟧ s ⊓ ⟦ to_finsupp ⟧ t
-    to_finsupp-inter s t = Finsupp.ext λ a.
-        rw (Finsupp.inf_apply, to_finsupp_apply, to_finsupp_apply, to_finsupp_apply, count-inter)
+    pub ne_locus_self_add_left : ⦃gN : AddGroup N⦄ (f g : α →₀ N) → ne_locus (f + g) f ≡ g.support
+    ne_locus_self_add_left f g = ne_locus_comm (f + g) f ∙ ne_locus_self_add_right f g
 
-    pub to_finsupp-sum-eq : (s : Multiset α) → Finsupp.sum (⟦ to_finsupp ⟧ s) (λ _. id) ≡ card s
-    to_finsupp-sum-eq s = rw (← Finsupp.card-to_multiset, to_finsupp-to_multiset s) refl
+    pub ne_locus_self_sub_right : ⦃gN : AddGroup N⦄ (f g : α →₀ N) → ne_locus f (f - g) ≡ g.support
+    ne_locus_self_sub_right f g =
+        rw (sub-eq-add-neg f g, ne_locus_self_add_right f (- g), support-neg g)
 
-pub mod Finsupp where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    pub to_multiset-to_finsupp : (f : α →₀ ℕ) → ⟦ Multiset.to_finsupp {α = α} ⟧ (to_multiset· f) ≡ f
-    to_multiset-to_finsupp f = Multiset.to_finsupp-eq_iff.1 refl
-
-    pub to_multiset-eq_iff :
-        {f : α →₀ ℕ} {s : Multiset α} → to_multiset· f ≡ s ↔ f ≡ ⟦ Multiset.to_finsupp {α = α} ⟧ s
-    unfolding AddEquiv.symm DFunLike.coe Multiset.to_finsupp
-    to_multiset-eq_iff = AddEquiv.symm_apply_eq Multiset.to_finsupp
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    -- ### As an order isomorphism
-
-    -- `to_multiset` as an order isomorphism.
-    unfoldable pub order_iso_multiset : ⦃dι : DecidableEq ι⦄ → (ι →₀ ℕ) ≃o Multiset ι
-    order_iso_multiset =
-        let x : (ι →₀ ℕ) ≃ Multiset ι = (AddEquiv.symm Multiset.to_finsupp).to_equiv in
-        record {
-          to_equiv = x;
-          map_rel_iff'' =
-              unfold DFunLike.coe in
-              λ _ _.
-                simp
-                  (Multiset.to_finsupp_symm_apply, Multiset.le_iff_count, count-to_multiset, le_def)
-                  Iff.rfl;
-        }
-
-    pub coe-order_iso_multiset : ⦃dι : DecidableEq ι⦄ → ⟦ order_iso_multiset ⟧ ≡ to_multiset·
-    unfolding AddEquiv.symm DFunLike.coe Finset.sum order_iso_multiset Multiset.to_finsupp
-    coe-order_iso_multiset = refl
-
-    pub coe-order_iso_multiset_symm : ⦃dι : DecidableEq ι⦄
-        → ⟦ OrderIso.symm order_iso_multiset ⟧ ≡ ⟦ Multiset.to_finsupp {α = ι} ⟧
-    unfolding AddEquiv.symm DFunLike.coe order_iso_multiset OrderIso.symm RelIso.symm
-    coe-order_iso_multiset_symm = refl
-
-    pub to_multiset-StrictMono : StrictMono (to_multiset· {α = ι})
-    unfolding AddEquiv.symm DFunLike.coe Finset.sum order_iso_multiset Multiset.to_finsupp
-    to_multiset-StrictMono =
-        OrderIso.strict_mono (order_iso_multiset ⦃dι = λ a b. Classical.prop_decidable _⦄)
-
-    pub sum-id-lt_of_lt : (m n : ι →₀ ℕ) (h : m < n) → sum m (λ _. id) < sum n λ _. id
-    sum-id-lt_of_lt m n h =
-        rw (← card-to_multiset m, ← card-to_multiset n)
-          (Multiset.card-lt-card (StrictMono.unfold to_multiset-StrictMono m n h))
-
-  -- The order on `ι →₀ ℕ` is well-founded.
-  pub lt-wf {ℓ} : (ι : Type ℓ) ⦃cι : Coded ι⦄ → WellFounded (◌<ᵖ◌ {α = ι →₀ ℕ})
-  unfolding Subrelationᵖ
-  lt-wf ι =
-      Subrelation.wf (enc helper)
-        (InvImage.wf (λ m. sum m λ _. id) (WellFoundedRelation.wf ⦃i = Nat.lt_wf_rel⦄))
-    where
-      helper : (a b : ι →₀ ℕ) → El (a <ᵖ b) → El (sum a (λ _. id) <ᵖ sum b λ _. id)
-      helper a b h = sum-id-lt_of_lt a b h
-
-  instance abbrev pub well_founded_relation {ℓ} :
-      (ι : Type ℓ) ⦃cι : Coded ι⦄ → WellFoundedRelation (ι →₀ ℕ)
-  well_founded_relation ι = record { rel = ◌<ᵖ◌; wf' = lt-wf ι }
-
-pub from Finsupp use well_founded_relation as Finsupp-well_founded_relation
-
-pub mod Multiset where
-  pub to_finsupp-StrictMono {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ → StrictMono ⟦ to_finsupp {α = ι} ⟧
-  unfolding AddEquiv.symm DFunLike.coe Finsupp.order_iso_multiset OrderIso.symm RelIso.symm
-  to_finsupp-StrictMono = OrderIso.strict_mono (OrderIso.symm Finsupp.order_iso_multiset)
-
-pub mod Sym where
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (n : ℕ) where
-    -- The `n`th symmetric power of a type `α` is naturally equivalent to the subtype of
-    -- finitely-supported maps `α →₀ ℕ` with total mass `n`.
-    --
-    -- See also `Sym.equiv_nat_sum_of_fintype` when `α` is finite.
-    unfoldable pub equiv_nat_sum : Sym α n ≃ Subtype λ (P : α →₀ ℕ). Finsupp.sum P (λ _. id) ≡ᵖ n
-    unfolding Sym
-    equiv_nat_sum = Equiv.subtype_equiv Multiset.to_finsupp.to_equiv λ _. iff_by (
-        simp (AddEquiv.to_equiv-eq-coe {M = Multiset α} {N = α →₀ ℕ} _, EquivLike.coe-coe,
-          Multiset.to_finsupp-sum-eq))
-
-    pub coe-equiv_nat_sum_apply_apply :
-        (s : Sym α n) (a : α) → ⟦ (⟦ equiv_nat_sum ⟧ s).0 ⟧ a ≡ Multiset.count a (to_multiset s)
-    unfolding DFunLike.coe Equiv.subtype_equiv Multiset.to_finsupp equiv_nat_sum to_multiset
-    coe-equiv_nat_sum_apply_apply s a = refl
-
-    pub coe-equiv_nat_sum_symm_apply : (P : Subtype λ (P : α →₀ ℕ). Finsupp.sum P (λ _. id) ≡ᵖ n)
-        → to_multiset (⟦ Equiv.symm equiv_nat_sum ⟧ P) ≡ Finsupp.to_multiset· P.0
-    unfolding DFunLike.coe Equiv.subtype_equiv Finset.sum Finsupp.sum Multiset.to_finsupp
-        equiv_nat_sum to_multiset
-    coe-equiv_nat_sum_symm_apply P = refl
-
-    -- The `n`th symmetric power of a finite type `α` is naturally equivalent to the subtype of maps
-    -- `α → ℕ` with total mass `n`.
-    --
-    -- See also `equiv_nat_sum` when `α` is not necessarily finite.
-    unfoldable pub equiv_nat_sum_of_fintype :
-        ⦃ftα : Fintype α⦄ → Sym α n ≃ Subtype λ (P : α → ℕ). ∑ P ≡ᵖ n
-    equiv_nat_sum_of_fintype = Equiv.trans equiv_nat_sum (
-        Equiv.subtype_equiv Finsupp.equiv_fun_on_finite λ a.
-          coe 1 0
-            (i.
-              Finsupp.sum-Fintype a (λ _. id) (λ _. refl) i ≐ n
-              ↔ ∑ ⟦ Finsupp.equiv_fun_on_finite {α = α} {M = ℕ} ⟧ a ≐ n)
-            (coe 1 0
-              (i.
-                ∑ ⟦ a ⟧ ≐ n
-                ↔ Finset.sum_congr (refl {a = Finset.univ})
-                    (λ (x : α) _. Finsupp.equiv_fun_on_finite_apply a x) i
-                  ≐ n)
-              Iff.rfl))
-
-    pub coe-equiv_nat_sum_of_fintype_apply_apply : ⦃ftα : Fintype α⦄ (s : Sym α n) (a : α)
-        → (⟦ equiv_nat_sum_of_fintype ⟧ s).0 a ≡ Multiset.count a (to_multiset s)
-    unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans Finsupp.equiv_fun_on_finite
-        Multiset.to_finsupp equiv_nat_sum equiv_nat_sum_of_fintype to_multiset
-    coe-equiv_nat_sum_of_fintype_apply_apply s a = refl
-
-    pub coe-equiv_nat_sum_of_fintype_symm_apply :
-        ⦃ftα : Fintype α⦄ (P : Subtype λ (P : α → ℕ). ∑ P ≡ᵖ n)
-        → to_multiset (⟦ Equiv.symm equiv_nat_sum_of_fintype ⟧ P) ≡ ∑ λ (a : α). P.0 a • ｛ a ｝
-    unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans Finset.sum Multiset.to_finsupp
-        equiv_nat_sum equiv_nat_sum_of_fintype to_multiset
-    coe-equiv_nat_sum_of_fintype_symm_apply P = Multiset.ext' λ b.
-        let e : (x : α) → Multiset.count b (P.0 x • ｛ x ｝) ≡ (if b ≡ᵖ x then P.0 x else 𝟘) = λ x.
-          grind only (Multiset.count-nsmul, Multiset.count-singleton, mul-ite, mul-one, mul-zero) in
-        rw (Finsupp.count-to_multiset, Finsupp.equiv_fun_on_finite_symm_apply_apply,
-            Multiset.count-sum)
-          (sym (
-            ap Multiset.sum (Multiset.map_congr refl λ x _. e x)
-            ∙ Finset.sum-ite-eq Finset.univ b P.0
-            ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. Finset.mem-univ b))))
+    pub ne_locus_self_sub_left : ⦃gN : AddGroup N⦄ (f g : α →₀ N) → ne_locus (f - g) f ≡ g.support
+    ne_locus_self_sub_left f g = ne_locus_comm (f - g) f ∙ ne_locus_self_sub_right f g
 
 -- ── rulesets
-pub ruleset simps = (Multiset.to_finsupp_symm_apply, Finsupp.count-to_multiset,
-    Finsupp.to_multiset-single, Finsupp.coe-order_iso_multiset, Finsupp.card-to_multiset,
-    Multiset.to_finsupp-to_multiset, Multiset.to_finsupp-sum-eq,
-    Sym.coe-equiv_nat_sum_of_fintype_symm_apply, Multiset.to_finsupp-support,
-    Finsupp.sum-to_multiset, Multiset.to_finsupp_apply, Multiset.to_finsupp-singleton,
-    Sym.coe-equiv_nat_sum_apply_apply, Sym.coe-equiv_nat_sum_symm_apply, Finsupp.mem-to_multiset,
-    Finsupp.prod-to_multiset, Finsupp.to_finset-to_multiset, Finsupp.coe-order_iso_multiset_symm,
-    Sym.coe-equiv_nat_sum_of_fintype_apply_apply, Finsupp.to_multiset-to_finsupp)
+pub ruleset simps = (Finsupp.mem-ne_locus, Finsupp.ne_locus-add_right, Finsupp.ne_locus-zero_right,
+    Finsupp.ne_locus-zero_left, Finsupp.ne_locus-add_left, Finsupp.ne_locus_self_add_right,
+    Finsupp.ne_locus_self_sub_right, Finsupp.ne_locus-neg-neg, Finsupp.coe-ne_locus,
+    Finsupp.ne_locus-sub_right, Finsupp.ne_locus-eq-empty, Finsupp.ne_locus_self_add_left,
+    Finsupp.ne_locus_self_sub_left, Finsupp.Nonempty-ne_locus_iff, Finsupp.ne_locus-sub_left)

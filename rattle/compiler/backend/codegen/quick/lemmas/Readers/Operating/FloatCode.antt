@@ -1,291 +1,257 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code for operators on floats.
+-- Between a scalar's bytes and the number in its word.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Adding use Appends, Does, Has, ideal
-from Rattle.flat.specs.Internal.Operating.Floats use
-    AreInverse, Divides, HasInverse, almost_half, canonical_nan
+from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Operating use Content, IsContent
 from Rattle.flat.specs.Internal.Scalars use
-    Calculates, Fact, Grows, OnBits, OnFloat, OnFloats, Reaches, bytes_of, combined, float_is,
-    is_arithmetic, on_floats, sign_bit, word_is
-from Rattle.flat.specs.Lemmas.Folds.Converting use number_of_source
-from Rattle.flat.specs.Lemmas.Folds.Keeping use is_constant
-from Rattle.flat.specs.Lemmas.Folds.Testing use number_of_constant
-from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use
-    Follows, calculates, first, grows, grows_by_one, pushed, second, so, so_there, then, third,
-    was_fact
-from Rattle.flat.specs.Lemmas.Readers.Operating.Floats use
-    as_arithmetic, both_flags, flips_sign, nan_or_ordered, same_format, seems_equal, tests_equal,
-    tests_nan, tests_unequal, uncut, unordered
-from Rattle.flat.specs.Lemmas.Readers.Operating.Steps use
-    applies, calculates_float, combines, compares_floats
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use builder-Builder as Builder, data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Operators use
-    alu_of, float_operator_of, floats_test, format_of, function_of, is_wide, x86_floats
-from Rattle.flat_ir.types use Kind
-from Rattle.flat_rules.specs.Lemmas.Operands use has_operands
-from Rattle.machine.types use Float, FloatUn
-from Rattle.mid.specs.Floats use arith
-from Rattle.mid.specs.Lemmas.Floats use quotient_is_product
-from Rattle.mid.specs.Ops use compare_floats
-from Rattle.mid.types use BinOp, FloatCond, FloatOp
-from Rattle.mir.types use
-    operator-BinaryOp as BinaryOp, operator-Mode as Mode, operator-UnaryOp as UnaryOp
-use Rattle.o3_tracking.specs.Floats
-from Rattle.o3_tracking.specs.Floats use apply, arithmetic, copy_sign, function, magnitude, test
-from RattleIeee.Bits use hid
-from RattleIeee.Float use Format, binary32, binary64
-from RattleLemmas.Widths use of_bool
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, not, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+    IsNew, IsTypeOf, IsWordOf, fact_for, float_is, type_for, widened, word_is
+from Rattle.flat.specs.Internal.Types use is_float, is_scalar, is_signed
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use extension, of_scalar
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Spelling use AreIn, in_more, widened_is_extended
+from Rattle.flat.specs.Lemmas.Readers.Operating.Sizes use is_extension, is_in, is_short, sizes
+from Rattle.flat.specs.Lemmas.Readers.Operating.Steps use at_most_eight, extended_number
+from Rattle.flat.specs.Lemmas.Readers.Operating.Values use
+    float_fact, float_kind, float_width, has_format, word_kind
+from Rattle.flat.specs.Lemmas.Readers.Operating.Words use no_float
+from Rattle.flat.types use data-Form as Form, data-Type as Data-Type
+from Rattle.flat_ir.specs.Operators use is_width
+from Rattle.flat_ir.specs.Words use Word, digit, low_part, number_in, plain, unknown
+from Rattle.flat_rules.specs.Holding use Hiding, IsInWords
+from Rattle.flat_rules.specs.Lemmas.Bytes use
+    by_bytes, bytes_of, covers_digit, cut, cut_less, cut_number, in_low_part, is_whole
+from Rattle.flat_rules.specs.Lemmas.Pointing use more_still
+from Rattle.flat_rules.specs.Lemmas.Reading.Scalars use extended_more
+use Rattle.flat_rules.specs.Lemmas.Words
+from Rattle.flat_rules.specs.Lemmas.Words use number_in_more, number_spelled
+from Rattle.flat_rules.specs.Reading.Data use IsExtended, sign, zeros
+from Rattle.flat_stages.specs.Building use IsMore
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Values.Evaluating use IsValid
+from Rattle.o3_tracking.specs.Activation use Activation
+from Rattle.o3_tracking.specs.Numbers use IsNumberOf, Spells
+from Rattle.x64_refinement.specs.Internal.Frame use Scalar, a_bool, a_float, an_int
+from Rattle.x64_refinement.specs.Lemmas.Values use
+    IsWordSized, bytes_of_low_part, digits-word_bytes, scalar_of_int
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIntegers.Integer use modulo, negsuc, pos, ℤ
+from RattleLanguage.Bytes use Bytes, digits
+from RattleLanguage.Floats use float_size
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Value use Value, fits, no_provenance, to_bits, width
+from native.Bool use leb
+from native.Nat use mod-eq_of_lt, mod-lt, mod-mod, one-le-pow
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl
+from std.Option use none, some, some-injective
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub is_wide_float : (f : Float) (width : ℕ) → width ≡ bytes_of f → is_wide width ≡ true
-is_wide_float Float.F32 _ same = rw same
-is_wide_float Float.F64 _ same = rw same
+-- ## Types
 
-pub as_test : (f : Float) (condition : FloatCond) (x y : ℕ)
-    → compare_floats condition
-        (format_of (bytes_of f))
-        (x % 256 ^ bytes_of f)
-        (y % 256 ^ bytes_of f)
-      ≡ test f condition x y
-as_test Float.F32 _ _ _ = refl
-as_test Float.F64 _ _ _ = refl
+pub record IsKept (ty : Data-Type) (value : Value) : Type 0 where
+  pub is_scalar : is_scalar ty.form ≡ true
+  pub is_width : is_width ty.size ≡ true
+  pub fact : fact_for value ≡ cond (is_float ty.form) (float_is ty.size) word_is
 
-as_magnitude : (f : Float) (x : ℕ)
-    → x < 256 ^ bytes_of f
-    → combined 8 (x % 256 ^ bytes_of f) (sign_bit (bytes_of f) - 1) BinOp.And ≡ magnitude f x
-as_magnitude f x small =
-    ap (λ n. combined 8 n (sign_bit (bytes_of f) - 1) BinOp.And) (uncut f x small).0 ∙ same f
-  where
-    same : (g : Float) → combined 8 x (sign_bit (bytes_of g) - 1) BinOp.And ≡ magnitude g x
-    same Float.F32 = refl
-    same Float.F64 = refl
+scalar_form : (kind : Scalar) → is_scalar (type_for kind).form ≡ true
+scalar_form (an_int _) = grind_qf only
+scalar_form _ = refl
 
-mod _ (f : Float) where
-  pub as_copied : (x y : ℕ)
-      → (x < 256 ^ bytes_of f) × (y < 256 ^ bytes_of f)
-      → combined 8
-          (combined 8 (x % 256 ^ bytes_of f) (sign_bit (bytes_of f) - 1) BinOp.And)
-          (combined 8 (y % 256 ^ bytes_of f) (sign_bit (bytes_of f)) BinOp.And)
-          BinOp.Or
-        ≡ copy_sign f x f y
-  as_copied x y small = rw ((uncut f x small.0).0, (uncut f y small.1).0) (same f)
-    where
-      same : (g : Float)
-          → combined 8
-              (combined 8 x (sign_bit (bytes_of g) - 1) BinOp.And)
-              (combined 8 y (sign_bit (bytes_of g)) BinOp.And)
-              BinOp.Or
-            ≡ copy_sign g x g y
-      same Float.F32 = refl
-      same Float.F64 = refl
+pub is_kept : (ty : Data-Type) (value : Value) → IsTypeOf ty value → IsKept ty value
+is_kept ty value (kind, is_kind, same) = rw same (
+    by_test (is_float (type_for kind).form)
+      (λ is_so.
+        let (f, own) = float_kind kind is_so in
+        let format = has_format _ value (rw own at is_kind) in
+        record {
+          is_scalar = scalar_form kind;
+          is_width = rw (own, (float_width f).0) (grind_qf only);
+          fact = rw (is_so, float_fact f value format, own, (float_width f).0);
+        })
+      λ is_not.
+        let is_word = word_kind kind is_not in
+        record {
+          is_scalar = scalar_form kind;
+          is_width = (sizes kind (is_short kind value is_kind is_word)).is_sized.0;
+          fact = rw (is_not, no_float value kind is_kind is_word);
+        })
 
-  pub as_canonical : (x : ℕ)
-      → x < 256 ^ bytes_of f
-      → cond (test f FloatCond.Ne x x) (canonical_nan (bytes_of f)) (x % 256 ^ bytes_of f)
-        ≡ apply x86_floats f UnaryOp.Canonical x
-  as_canonical x small =
-      let is_nan : test f FloatCond.Ne x x ≡ not (test f FloatCond.Le x x) = nan_or_ordered _ _ in
-      rw ((uncut f x small).0, is_nan, same f) (either (test f FloatCond.Le x x))
-    where
-      same : (g : Float) → canonical_nan (bytes_of g) ≡ Floats.canonical_nan g
-      same Float.F32 = refl
-      same Float.F64 = refl
+-- ## Numbers
 
-      either :
-          (q : Bool) → cond (not q) (Floats.canonical_nan f) x ≡ cond q x (Floats.canonical_nan f)
-      either true = refl
-      either false = refl
+int_word : (ty : Mir.IntTy) (n : ℤ)
+    → IsWordSized ty
+    → fits ty n ≡ true
+    → (widened (type_for (an_int ty)) (to_bits ty n) ≡ modulo n (2 ^ 64))
+      × (modulo n (2 ^ 64) % 256 ^ (width ty / 8) ≡ to_bits ty n)
+int_word Mir.u128 _ never _ = absurd never
+int_word Mir.i128 _ never _ = absurd never
+int_word _ (pos _) _ has = grind_qf only has
+int_word _ (negsuc _) _ has = grind_qf only has
 
-pub as_half : (f : Float)
-    → (almost_half (bytes_of f) ≡ Floats.almost_half f) × (Floats.almost_half f < 256 ^ bytes_of f)
-as_half Float.F32 = (refl, omega)
-as_half Float.F64 = (refl, omega)
+pub word_of_number : (ty : Data-Type) (value : Value) (n : ℕ)
+    → IsTypeOf ty value × IsValid value
+    → IsNumberOf n value × (n < 256 ^ ty.size)
+    → IsWordOf (widened ty n) value
+word_of_number _ (Value.int own it) _ ((kind, is_kind, same), valid) (number, _) =
+    let (sized, is_own) = scalar_of_int own it kind is_kind in
+    (valid, rw (same, ← is_own, number) (int_word own it sized valid).0, sized)
+word_of_number _ (Value.bool true) _ ((kind, is_kind, same), _) (number, _) =
+    let own : kind ≡ a_bool = cc only is_kind in rw (same, own, number)
+word_of_number _ (Value.bool false) _ ((kind, is_kind, same), _) (number, _) =
+    let own : kind ≡ a_bool = cc only is_kind in rw (same, own, number)
+word_of_number _ (Value.ptr _) _ ((kind, is_kind, same), valid) (number, _) =
+    let own : kind ≡ an_int Mir.u64 = cc only is_kind in
+    rw (same, own) (omega only, omega only (valid, number), tt)
+word_of_number _ (Value.float format _) _ ((kind, is_kind, same), _) (number, small) =
+    let own : kind ≡ a_float format = cc only is_kind in
+    rw (same, own) (number.0, mod-eq_of_lt (rw (same, own) at small) ∙ number.1)
+word_of_number _ (Value.maybe_nan format _) _ ((kind, is_kind, same), _) (number, small) =
+    let own : kind ≡ a_float format = cc only is_kind in
+    rw (same, own, mod-eq_of_lt (rw (same, own) at small)) number
+word_of_number _ _ _ ((_, never, _), _) _ = absurd (cc only never)
 
-mod _ {old : Lowerer} {b : Builder} {result : ℕ} (width left right : ℕ) where
-  pub by_arithmetic : (operator : BinaryOp) (code : ℕ) (own : FloatOp)
-      → (is_arithmetic operator ≡ true) × (float_operator_of code ≡ some own)
-      → ((f : Float) (x y : ℕ) → on_floats f operator x y ≡ arithmetic x86_floats f own x y)
-      → Has old.b 0
-      → Appends old.b b
-          (record (ideal Kind.FloatBinary width code left right 0) { class = 16 })
-          result
-      → Calculates old
-          (record old { b = b })
-          result
-          (OnFloats old.b b result operator width left right)
-  by_arithmetic _ code own (is_so, is_operator) same starts appends =
-      calculates (grows_by_one (pushed appends) starts (refl, refl))
-        (λ never. absurd (cc only (never, is_so)),
-          λ f x y is_width small.
-            rw (is_so, same f x y)
-              (so (rw (is_width, same_format f) (as_arithmetic f own x y (rw is_width at small.0)))
-                (calculates_float starts code own (first, second) (is_wide_float f width is_width)
-                  is_operator appends)))
+pub number_of_word : (ty : Data-Type) (value : Value) (word : ℕ)
+    → IsTypeOf ty value
+    → IsWordOf word value
+    → IsNumberOf (word % 256 ^ ty.size) value
+number_of_word _ (Value.int own it) _ (kind, is_kind, same) (valid, is_word, sized) =
+    rw (same, ← (scalar_of_int own it kind is_kind).1, is_word) (int_word own it sized valid).1
+number_of_word _ (Value.bool true) _ (kind, is_kind, same) is_word =
+    let own : kind ≡ a_bool = cc only is_kind in rw (same, own, is_word)
+number_of_word _ (Value.bool false) _ (kind, is_kind, same) is_word =
+    let own : kind ≡ a_bool = cc only is_kind in rw (same, own, is_word)
+number_of_word _ (Value.ptr _) _ (kind, is_kind, same) (_, is_word, _) =
+    let own : kind ≡ an_int Mir.u64 = cc only is_kind in rw (same, own, is_word)
+number_of_word _ (Value.float format _) word (kind, is_kind, same) is_word =
+    let own : kind ≡ a_float format = cc only is_kind in
+    let small : word < 256 ^ float_size format = grind_qf only is_word in
+    rw (same, own, mod-eq_of_lt small) is_word
+number_of_word _ (Value.maybe_nan format _) word (kind, is_kind, same) is_word =
+    let own : kind ≡ a_float format = cc only is_kind in
+    let small : word < 256 ^ float_size format = grind_qf only is_word.0 in
+    rw (same, own, mod-eq_of_lt small) is_word
+number_of_word _ _ _ _ never = absurd never
 
-  pub by_quotient : (mode : Mode)
-      → Grows old.b b result × Divides old.b b result width left right
-      → Calculates old
-          (record old { b = b })
-          result
-          (OnFloats old.b b result (BinaryOp.Div mode) width left right)
-  by_quotient _ (grown, divides) =
-      calculates grown (λ never. absurd (cc only never),
-        λ f x y is_width small.
-          so
-            (rw (is_width, same_format f)
-              (as_arithmetic f FloatOp.Div x y (rw is_width at small.0)))
-            (divides x y (is_wide_float f width is_width)))
+pub spells_low : (ty : Data-Type) (value : Value) (word : ℕ)
+    → IsNew ty value
+    → IsWordOf word value
+    → let n = word % 256 ^ ty.size in Spells n value ty.size (digits n no_provenance)
+spells_low ty value word (typed, plainly) is_word = record {
+  is_number = number_of_word ty value word typed is_word;
+  is_small = mod-lt word (one-le-pow ty.size 256 (omega only));
+  each = λ i _. rw plainly (digits-word_bytes _ no_provenance i);
+}
 
-as_product : (width a bits inverse : ℕ)
-    → (width ≡ 4) ⊎ (width ≡ 8)
-    → AreInverse width bits inverse
-    → arith x86_floats FloatOp.Mul (format_of width) a (inverse % 256 ^ width)
-      ≡ arith x86_floats FloatOp.Div (format_of width) a (bits % 256 ^ width)
-as_product _ a bits inverse (inl four) are =
-    let (whole, above, below, is_rest) = rw four at are in
-    let field = bits / 2 ^ 23 in
-    let own : bits % 256 ^ 4 ≡ field * hid binary32 = omega only (whole, below) in
-    let other : inverse % 256 ^ 4 ≡ (254 - field) * hid binary32 = omega only (is_rest, above) in
-    rw (four, own, other) (
-      sym (
-        quotient_is_product x86_floats binary32 a field (254 - field) above (omega only below)
-          (omega only below)))
-as_product _ a bits inverse (inr eight) are =
-    let (whole, above, below, is_rest) = rw eight at are in
-    let field = bits / 2 ^ 52 in
-    let own : bits % 256 ^ 8 ≡ field * hid binary64 = omega only (whole, below) in
-    let other : inverse % 256 ^ 8 ≡ (2046 - field) * hid binary64 = omega only (is_rest, above) in
-    rw (eight, own, other) (
-      sym (
-        quotient_is_product x86_floats binary64 a field (2046 - field) above (omega only below)
-          (omega only below)))
+-- ## Words
 
-pub by_inverse : {old new : Builder} {result : ℕ} (width left right inverse x y : ℕ)
-    → Has old right
-    → HasInverse old width right inverse
-    → is_wide width ≡ true
-    → let facts = [ float_is width left x, float_is width right y ] in
-      let of = λ (operator : FloatOp).
-        arith x86_floats operator (format_of width) (x % 256 ^ width) in
-      Reaches old new facts (float_is width result (of FloatOp.Mul (inverse % 256 ^ width)))
-      → Reaches old new facts (float_is width result (of FloatOp.Div (y % 256 ^ width)))
-by_inverse {old} width left right inverse x y has (source, bits, known, are) wide =
-    let has_source = (has_operands (program_of old) right has (rw source.0)).0 in
-    so_there λ it now here held.
-      let fact = float_is width right y in
-      let is_held = (second {a = float_is width left x} {rest = []}).follows it now held in
-      let shows = (was_fact it now fact is_held).1 in
-      let same =
-        number_of_constant here width _ bits _ (is_constant old _ bits has_source known)
-          (grind_qf only wide) (number_of_source here right width _ has source shows) in
-      rw same (as_product width _ bits inverse (grind_qf only wide) are)
+extended_word : (size n : ℕ) (is_signed : Bool) (own : Word)
+    → is_width size ≡ true
+    → Words.Spells size own n
+    → IsExtended (cond is_signed sign zeros) size own
+    → IsMore (cut size is_signed (plain n)) own
+extended_word size n true own is_so spells (last, is_last, each) =
+    cut_less size true (plain n) own (λ i early. covers_digit n i (own i) (spells i early))
+      λ _ _ i late inside.
+        let (top, is_top, same) = spells (size - 1) (omega only (at_most_eight size is_so)) in
+        let alike : digit n (size - 1) % 256 ≡ last % 256 =
+          omega only (same, some-injective _ _ (sym is_top ∙ is_last)) in
+        let (m, has, fills) = each i (late, inside) in
+        rw alike (
+          covers_digit _ 0 (own i)
+            (m, has, fills ∙ by_test (leb 128 (last % 256)) (λ high. rw high) λ low. rw low))
+extended_word size n false own _ spells ends =
+    cut_less size false (plain n) own (λ i early. covers_digit n i (own i) (spells i early))
+      λ _ _ i late inside. covers_digit 0 i (own i) (
+        rw (Words.no_digit_beyond 0 0 i (omega only) (omega only))
+          (Words.zero_byte (own i) (Words.zero_beyond size i own ends late inside)))
 
-mod _ {old new : Builder} {result : ℕ} {facts : List Fact} (f : Float) {width : ℕ}
-    (is_width : width ≡ bytes_of f) {a b x y : ℕ}
-    (has : Follows facts (float_is width a x) × Follows facts (float_is width b y)) where
-  -- One flag answers the test of the operands in the other order.
-  pub by_flag : (code : ℕ) (condition : FloatCond)
-      → ((g : Format) (p q : ℕ) → floats_test code g p q ≡ some (compare_floats condition g q p))
-      → Does old new result Kind.Compare width code a b 0
-      → Reaches old new facts (word_is result (of_bool (test f condition y x)))
-  by_flag code condition answers does = so (ap of_bool (rw is_width (as_test f condition y x))) (
-      compares_floats code
-        (compare_floats condition (format_of width) (y % 256 ^ width) (x % 256 ^ width)) has
-        (is_wide_float f width is_width)
-        (answers (format_of width) (x % 256 ^ width) (y % 256 ^ width)) does)
+pub nothing_above : (form : Form) (size : ℕ) (found : Word)
+    → is_float form ≡ true
+    → IsExtended (extension form) size found
+nothing_above Form.Float _ _ _ = tt
+nothing_above _ _ _ never = absurd (cc only never)
 
-mod _ {old middle later new : Builder} {one other result : ℕ} (f : Float) {width : ℕ}
-    (is_width : width ≡ bytes_of f) {a b : ℕ} (x y : ℕ) where
-  by_flags : (early late code : ℕ) (operator : BinOp) (p q : Bool)
-      → let g = format_of width in
-        (floats_test early g (x % 256 ^ width) (y % 256 ^ width) ≡ some p)
-          × (floats_test late g (x % 256 ^ width) (y % 256 ^ width) ≡ some q)
-        → alu_of code ≡ some operator
-        → Does old middle one Kind.Compare width early a b 0
-        → Does middle later other Kind.Compare width late a b 0
-        → Does later new result Kind.Alu 4 code one other 0
-        → Reaches old new
-            [ float_is width a x, float_is width b y ]
-            (word_is result (combined 4 (of_bool p) (of_bool q) operator))
-  by_flags early late code operator p q answers is_operator tests also joins =
-      let wide = is_wide_float f width is_width in
-      then (compares_floats early p (first, second) wide answers.0 tests) (grows tests, omega only)
-        (then (compares_floats late q (second, third) wide answers.1 also) (grows also, omega only)
-          (combines (second, first) 4 refl code operator is_operator joins))
+mod _ (call : Activation) (hiding : Hiding) (now : MirState) (ty : Data-Type) where
+  abbrev pub IsScalar : Bytes → Word → Type 0
+  IsScalar image own =
+      IsInWords call hiding now ty.size image (λ _. own)
+      × IsExtended (extension ty.form) ty.size own
+      × (ty.size ≤ 8)
 
-  pub are_equal :
-      Does old middle one Kind.Compare width 4 a b 0
-      → Does middle later other Kind.Compare width 11 a b 0
-      → Does later new result Kind.Alu 4 4 one other 0
-      → Reaches old new
-          [ float_is width a x, float_is width b y ]
-          (word_is result (of_bool (test f FloatCond.Eq x y)))
-  are_equal tests also joins =
-      let g = format_of width in
-      let (p, q) : ℕ × ℕ = (x % 256 ^ width, y % 256 ^ width) in
-      so
-        ((both_flags _ _).0
-          ∙ ap of_bool (tests_equal g p q ∙ rw is_width (as_test f FloatCond.Eq x y)))
-        (by_flags 4 11 4 BinOp.And (seems_equal g p q) (not (unordered g p q)) (refl, refl) refl
-          tests also joins)
+  pub number_held : (at : ℕ) (content : Content) (own : Word)
+      → IsContent ty content
+      → IsScalar content.image own
+      → let fact = fact_for content.value at (widened ty content.number) in
+        number_in fact.width own ≡ some (fact.number % 256 ^ fact.width)
+  number_held _ content own it (inside, extended, short) =
+      let kept = is_kept ty content.value it.is_type in
+      let n = content.number in
+      let spells : Words.Spells ty.size own n = λ i early.
+        let place : i % 8 ≡ i = omega only (early, short) in
+        (rw (place, it.spells.each i early) at (inside i early)).0 in
+      rw kept.fact (
+        by_test (is_float ty.form)
+          (λ is_so.
+            let unsigned : is_signed ty.form ≡ false = grind_qf only is_so in
+            rw (is_so, unsigned, mod-mod n (256 ^ ty.size)) (number_spelled ty.size n own spells))
+          λ is_not. rw is_not (
+            number_in_more 8 _ _ own (omega only)
+              (extended_word ty.size n (is_signed ty.form) own kept.is_width spells
+                (rw ((of_scalar ty.form ty.size kept.is_scalar).extended is_not) at extended))
+              (extended_number n ty.size _ (is_signed ty.form) kept.is_width
+                (is_extension ty n kept.is_width))))
 
-  pub differ :
-      Does old middle one Kind.Compare width 5 a b 0
-      → Does middle later other Kind.Compare width 10 a b 0
-      → Does later new result Kind.Alu 4 1 one other 0
-      → Reaches old new
-          [ float_is width a x, float_is width b y ]
-          (word_is result (of_bool (test f FloatCond.Ne x y)))
-  differ tests also joins =
-      let g = format_of width in
-      let (p, q) : ℕ × ℕ = (x % 256 ^ width, y % 256 ^ width) in
-      so
-        ((both_flags _ _).1
-          ∙ ap of_bool (tests_unequal g p q ∙ rw is_width (as_test f FloatCond.Ne x y)))
-        (by_flags 5 10 1 BinOp.Or (not (seems_equal g p q)) (unordered g p q) (refl, refl) refl
-          tests also joins)
+  low_digits : (word : ℕ)
+      → AreIn call hiding now ty.size (digits (word % 256 ^ ty.size) no_provenance) (plain word)
+  low_digits word i (early, _) =
+      rw (digits-word_bytes (word % 256 ^ ty.size) no_provenance i,
+          bytes_of_low_part ty.size (word % 256 ^ ty.size) word (mod-mod _ _) i early)
+        (Words.plain_byte word i none, inl tt)
 
-mod _ {old new : Builder} {result : ℕ} (width value : ℕ) where
-  pub by_function : {facts : List Fact} (code : ℕ) (own : FloatUn) (f : Float) (x : ℕ)
-      → (eqb code 0x5A ≡ false) × (function_of code ≡ some own)
-      → Has old 0
-      → Appends old new (record (ideal Kind.FloatUnary width code value 0 0) { class = 16 }) result
-      → (width ≡ bytes_of f) × (x < 256 ^ width)
-      → Follows facts (float_is width value x)
-      → Reaches old new facts (float_is width result (function x86_floats f own x))
-  by_function code own f x is_function starts appends (is_width, small) has =
-      so (rw (is_width, same_format f) (as_arithmetic f _ x x (rw is_width at small)))
-        (applies starts (is_wide_float f width is_width) code own is_function has appends)
-
-  pub finds_nan :
-      Does old new result Kind.Compare width 10 value value 0
-      → OnFloat old new result UnaryOp.IsNan width value
-  finds_nan does f x _ is_width _ = so (ap of_bool (rw is_width (as_test f FloatCond.Ne x x))) (
-      compares_floats 10
-        (compare_floats FloatCond.Ne (format_of width) (x % 256 ^ width) (x % 256 ^ width))
-        (first, first) (is_wide_float f width is_width)
-        (tests_nan (format_of width) (x % 256 ^ width)) does)
-
-  pub negates :
-      OnBits old new result 6 width value (sign_bit width)
-      → OnFloat old new result UnaryOp.Neg width value
-  negates it f x _ is_width small =
-      let short = rw is_width at small in
-      so (rw is_width (rw (uncut f x short).0 (flips_sign f x short)))
-        (it BinOp.Xor x (refl, is_wide_float f width is_width))
-
-  pub drops_sign : (mode : Mode)
-      → OnBits old new result 4 width value (sign_bit width - 1)
-      → OnFloat old new result (UnaryOp.Abs mode) width value
-  drops_sign _ it f x _ is_width small =
-      so (rw is_width (as_magnitude f x (rw is_width at small)))
-        (it BinOp.And x (refl, is_wide_float f width is_width))
+  pub held_number : (at word : ℕ) (value : Value) (found : Word)
+      → IsTypeOf ty value
+      → IsWordOf word value
+      → let fact = fact_for value at word in
+        IsMore (low_part fact.width (plain fact.number) unknown) found
+        → IsScalar (digits (word % 256 ^ ty.size) no_provenance) found
+  held_number _ word value found typed is_word more =
+      let kept = is_kept ty value typed in
+      let range = at_most_eight ty.size kept.is_width in
+      let image = digits (word % 256 ^ ty.size) no_provenance in
+      let one_word : AreIn call hiding now ty.size image found
+          → IsInWords call hiding now ty.size image (λ _. found) =
+        λ each i early.
+          let place : i % 8 ≡ i = omega only (early, range) in
+          rw place (each i (early, omega only (early, range))) in
+      by_test (is_float ty.form)
+        (λ is_so.
+          (one_word (
+              in_more call hiding now ty.size image (rw (kept.fact, is_so) at more) λ i inside.
+                rw (in_low_part ty.size i (plain word) unknown inside.0)
+                  (low_digits word i inside)),
+            nothing_above ty.form ty.size found is_so, range.1))
+        λ is_not.
+          let (kind, is_kind, same) = typed in
+          let whole : IsMore (plain word) found = by_bytes λ i inside.
+            rw (in_low_part 8 i (plain word) unknown inside) at
+              (bytes_of (rw (kept.fact, is_not) at more) i inside) in
+          let stays : widened ty word ≡ word =
+            rw same
+              (is_in value kind word is_kind (word_kind kind (rw same at is_not))
+                is_word).is_widened in
+          let test : is_whole ty.size ≡ true = grind_qf only kept.is_width in
+          let extends =
+            rw (test, stays) at
+              (cut_number word ty.size _ (is_signed ty.form) range
+                (is_extension ty word kept.is_width)) in
+          (one_word (in_more call hiding now ty.size image whole (low_digits word)),
+            rw ((of_scalar ty.form ty.size kept.is_scalar).extended is_not) (
+              extended_more _ ty.size range (more_still extends whole) (
+                widened_is_extended call hiding now ty.size image (is_signed ty.form) (plain word)
+                  range
+                  (λ i _ never.
+                    cc only
+                      (sym (digits-word_bytes (word % 256 ^ ty.size) no_provenance i) ∙ never))
+                  (low_digits word))),
+            range.1)

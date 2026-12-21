@@ -3,1435 +3,1505 @@
 -- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Metric space gluing
+-- # Gromov-Hausdorff distance
 --
--- Gluing two metric spaces along a common subset. Formally, we are given
+-- This file defines the Gromov-Hausdorff distance on the space of nonempty compact metric spaces
+-- up to isometry.
 --
--- ```
---      Φ
---   Z ---> X
---   |
---   |Ψ
---   v
---   Y
--- ```
--- where `hΦ : Isometry Φ` and `hΨ : Isometry Ψ`. We want to complete the square by a space
--- `Metric.GlueSpace hΦ hΨ` and two isometries `Metric.to_glue_l hΦ hΨ` and `Metric.to_glue_r hΦ hΨ`
--- that make the square commute. We start by defining a predistance on the disjoint union `X ⊎ Y`,
--- for which points `Φ p` and `Ψ p` are at distance 0. The (quotient) metric space associated to
--- this predistance is the desired space.
+-- We introduce the space of all nonempty compact metric spaces, up to isometry,
+-- called `GromovHausdorff.GhSpace`, and endow it with a metric space structure. The distance,
+-- known as the Gromov-Hausdorff distance, is defined as follows: given two
+-- nonempty compact spaces `X` and `Y`, their distance is the minimum Hausdorff distance
+-- between all possible isometric embeddings of `X` and `Y` in all metric spaces.
+-- To define properly the Gromov-Hausdorff space, we consider the non-empty
+-- compact subsets of ℓ^∞(ℝ) up to isometry, which is a well-defined type,
+-- and define the distance as the infimum of the Hausdorff distance over all
+-- embeddings in ℓ^∞(ℝ). We prove that this coincides with the previous description,
+-- as all separable metric spaces embed isometrically into ℓ^∞(ℝ), through an
+-- embedding called the Kuratowski embedding.
+-- To prove that we have a distance, we should show that if spaces can be coupled
+-- to be arbitrarily close, then they are isometric. More generally, the Gromov-Hausdorff
+-- distance is realized, i.e., there is a coupling for which the Hausdorff distance
+-- is exactly the Gromov-Hausdorff distance. This follows from a compactness
+-- argument, essentially following from Arzela-Ascoli.
 --
--- This is an instance of a more general construction, where `Φ` and `Ψ` do not have to be
--- isometries, but the distances in the image almost coincide, up to 2ε say. Then one can almost
--- glue the two spaces so that the images of a point under `Φ` and `Ψ` are `ε`-close. If `ε > 𝟘`,
--- this yields a metric space structure on `X ⊎ Y`, without the need to take a quotient. In
--- particular, this gives a natural metric space structure on `X ⊎ Y`, where the basepoints are at
--- distance 1, say, and the distances between other points are obtained by going through the two
--- basepoints. (We also register the same metric space structure on a general disjoint union
--- `Sigma λ i. E i`).
+-- ## Main results
 --
--- We also define the inductive limit of metric spaces. Given
--- ```
---      f 0        f 1        f 2        f 3
--- X 0 -----> X 1 -----> X 2 -----> X 3 -----> ...
--- ```
--- where the `X n` are metric spaces and `f n` isometric embeddings, we define the inductive
--- limit of the `X n`, also known as the increasing union of the `X n` in this context, if we
--- identify `X n` and `X (n + 1)` through `f n`. This is a metric space in which all `X n` embed
--- isometrically and in a way compatible with `f n`.
+-- We prove the most important properties of the Gromov-Hausdorff space: it is a polish space,
+-- i.e., it is complete and second countable. We also prove the Gromov compactness criterion.
 
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.Order.Archimedean.Real.Basic.Real
-from mathlib.Algebra.Order.Group.Abs use abs-le
-from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Algebra.Order.Group.Abs use abs-sub-le_iff
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Analysis.Normed.Lp.LpSpace use
+    PreLp-add_comm_group, PreLp-coded, lp, lp-infty_normed_comm_ring, lp-infty_normed_ring
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use Wrap, ◌≢◌
+from mathlib.Base.Real use Real-coded
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.EnnReal.Basic use ↑ℝ≥0∞◌
-use mathlib.Basic.EnnReal.Basic.EnnReal
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-add_semigroup, Real-field, Real-has_nat_cast, ℝ, 𝟙ℝ
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Instances.Parts.Ring use
-    basics, complete_lattices, filters, linear_ordered_monoids, monoids_with_zero, naturals,
-    ordered_monoids, real_field, sets
-from mathlib.Order.ConditionallyCompleteLattice.Group use le-ci_inf-add
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf-le, ci_inf-le_of_le, le-ci_inf
-from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_inf-Unique
-from mathlib.Order.Lattice.Nat use Nat-lattice
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Lean
+use mathlib.Core.Core.Setoid
+from mathlib.Data.Fintype.Pi use Pi-fintype
+use mathlib.Data.Fintype.Pi.Pi
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Logic.Encodable.Basic use Int-encodable, Nat-encodable, Sigma-encodable
+from mathlib.Logic.Encodable.Pi use Encodable-fin_pi
+from mathlib.Order.Bounds.Basic use mem-lower_bounds
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf-le, ci_sup-le
+use mathlib.Order.Filter.Tendsto.Tendsto
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class,
-    AddSemigroup-to_add, Distrib-to_mul, Nat-has_max,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Semiring-to_non_assoc_semiring, abs-sub_comm, abs-zero, add-add-add_comm, add-zero, add_assoc,
-    add_comm, add_left_comm, add_nonneg, le-add_of_nonneg_left, le-add_of_nonneg_right, mul-one,
-    mul-zero, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, nonpos_iff_eq-zero,
-    one-pos, sub_self, two-mul, zero-add, zero-lt-one, #◌, ∣◌∣
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, AddSemigroup-to_add, AddSubgroup-set_like, AddSubgroup-set_like-sort,
+    AddSubgroup-zero, AddZero-to_add, AddZeroClass-to_add_zero, CommSemiring-to_semiring,
+    Distrib-to_add, Distrib-to_mul, DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
+    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, Int-has_nat_cast,
+    InvOneClass-to_inv, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered,
+    Monoid-to_npow, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-has_add,
+    Nat-has_le, Nat-has_lt, Nat-ne_zero_succ, NonAssocSemiring-to_add_comm_monoid_with_one,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    Real-conditionally_complete_linear_order, Real-floor_ring, Real-inf_set, Ring-to_add_comm_group,
+    Ring-to_semiring, Semifield-to_division_semiring, Semigroup-to_mul, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, abs_nonneg, abs_of_nonneg, add-le-add, add-zero,
+    distrib_of_semiring, div-pos, inv-pos, le-abs_self, mul-inv_cancel_left₀,
+    mul-le-mul_of_nonneg_left, mul-lt-mul_of_pos_left, mul-one, mul-pos, mul_nonneg,
+    mul_zero_class_of_semiring, one-mul, pow-pos, sub-zero, ℕ↑, #◌, ↑ℤ◌, ∣◌∣, ⌊◌⌋, ⌊◌⌋₊
+from mathlib.Prelude.Analysis use
+    EnnReal, EnnReal-has_top, NnReal, NnReal-has_one, NormedCommRing-to_normed_ring,
+    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_norm_one_class,
+    NormedField-to_normed_division_ring, NormedRing-to_metric_space, Real-add_comm_group,
+    Real-add_comm_monoid, Real-add_group, Real-add_monoid, Real-comm_ring, Real-field, Real-has_add,
+    Real-has_le, Real-has_lt, Real-has_max, Real-has_nat_cast, Real-has_one, Real-has_sub,
+    Real-has_zero, Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring,
+    Real-lattice, Real-linear_order, Real-nontrivial, Real-normed_add_comm_group,
+    Real-normed_comm_ring, Real-normed_field, Real-partial_order, Real-preorder, Real-semigroup,
+    Real-semiring, SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space, ℝ,
+    ∞, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, H, Nonempty, U, U-coded, ap, ap₂, dec, dec_iff, enc, enc_iff, eq_self,
-    fun_ext, in_and, in_eq, in_ex, in_refl, in_true, max, min, obtain, or_elim, out_all, out_and,
-    out_eq, propext, recode, refl, subst, suc, suppose_not, sym, zero, ℕ, ⇑, ⇓, ∃, ∥∥₁_congr, 𝟘, 𝟙,
-    ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝₀,
-    ◌⬝₁, ⟨◌⟩
+    Coded, El, El-coded, El-encodes, El-mere, Enc, Fin, Mere, Nonempty, Nonemptyᵖ, Subtype, U,
+    U-coded, Unwrap, ap, ap₂, by_em, codes, dec, fun_ext, in_all, in_all₃, in_and, in_eq, in_exists,
+    in_refl, law, max, min, nonempty_elim, obtain, obtain₂, out_eq, refl, subst, suc, sym, witness₂,
+    zero, ×_encodes, Π_coded, Π_encodes, Σ_coded, Ω, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ⇑, ⇓, ∀ᵖ, ∃,
+    ∃_encodes, ∃ᵖ, ∃₂, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
+    ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    BddBelow, BddBelowᵖ, ConditionallyCompletePartialOrderSup-to_partial_order, Inhabited,
-    LinearOrder-to_max, LinearOrder-to_min, LinearOrder-to_partial_order, PUnit-unique,
-    Quotient-coded, Set, Set-Unwrap-cast, Set-wrap-cast, Sigma, Unit', cast, cast-eq, classical,
-    default, dite-eq_left_of_eq-true, dite-eq_right, diteᶜ, eq-or-ne, le-max_left, le-max_right,
-    le_antisymm, le_trans, lower_bounds, lt-min, lt-min_iff, lt_irrefl, lt_of_le_of_lt,
-    lt_of_lt_of_le, min-le_left, min-le_right, nonempty_of_inhabited, not-le_of_gt, not-lt_of_ge,
-    sup-le_iff, ⋃₀◌, ⋃◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ⨅◌, （◌，◌）, ｛◌｝ˢ
+    BddBelow, BddBelowᵖ, ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    DistribLattice-to_lattice, Equiv-equiv_like-coe, Fin-coded, Fin-decidable_eq, Fin-fintype,
+    Finite-encodes, HasEquiv-Equivˢ⁰-encodes, Inhabited, Lattice-to_semilattice_inf,
+    Lattice-to_semilattice_sup, LinearOrder-to_max, LinearOrder-to_partial_order,
+    Nat-at_least_two_hadd, Nat-has_min, Nat-inhabited, Nat-linear_order, Nat-preorder,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Quotient, Quotient-coded,
+    Quotient-wrap-cast, SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-Unwrap-cast,
+    Set-coded, Set-has_compl, Set-has_empty_collection, Set-has_inter, Set-has_le,
+    Set-has_membership, Set-has_union, Set-wrap-cast, SetLike-has_membership, Setoid, Sigma,
+    Sigma-coded, Subtype-coded, Sum-coded, cast, cs_inf-le, default,
+    distrib_lattice_of_linear_order, dite, dite-eq_left, has_equiv_of_setoid, id, le-cs_inf,
+    le-max_left, le_antisymm, le_of_eq, le_of_forall_gt_imp_ge_of_dense, le_of_lt, le_of_not-gt,
+    le_refl, le_rfl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le, max-le_iff, min-eq_right,
+    min-le_left, ne_of_gt, nonempty_of_inhabited, not-lt, s_inf, set_of, ⊤, ⋃∈, ◌''◌, ◌×ˢ◌, ◌∘◌,
+    ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompleteSpace, Dense, Dist, EMetricSpace-to_pseudo_emetric_space, Filter, IsComplete,
-    MetricSpace-to_emetric_space, PseudoMetricSpace, PseudoMetricSpace-to_bornology,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, SeparableSpace,
-    SeparationQuotient, SeparationQuotient-metric_space, TopologicalSpace-IsOpen,
-    UniformSpace-to_topological_space, closure_mono, dist, dist-triangle4, dist_comm, dist_nonneg,
-    dist_nonneg', dist_self, dist_triangle, dist_triangle_left, uniformity-dist_of_mem-uniformity,
-    IsOpen⟬◌⟭, 𝓤◌
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.LinearOrders use in_linear
+    CompactSpace, CompleteSpace, Continuous, Dist, Dist-dist, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, Filter, Filter-inf_set, Filter-partial_order, IsCompact,
+    MetricSpace-to_emetric_space, Prod-topological_space,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoEMetricSpace-to_weak_pseudo_emetric_space, PseudoMetricSpace-edist,
+    PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_dist,
+    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    PseudoMetrizableSpace-subtype, Real-pseudo_metric_space, SecondCountableTopology,
+    Subtype-metric_space, Subtype-pseudo_emetric_space, Subtype-topological_space,
+    Sum-topological_space, Tendsto, TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-second_countable_topology, TopologicalSpace-t2_space_of_metrizable_space,
+    TotallyBounded, UniformSpace-to_topological_space, UniformSpace-uniformity,
+    WeakPseudoEMetricSpace-to_edist, at_top, ball, dist, dist_comm, dist_nonneg, dist_self,
+    dist_triangle, edist, edist-dist, 𝓝◌
+from mathlib.SetTheory.Cardinal.Defs use Cardinal-coded, Cardinal-has_nat_cast, ♯ᶜ◌
+from mathlib.SetTheory.Cardinal.Order use
+    Cardinal-add_left_mono, Cardinal-char_zero, Cardinal-comm_semiring, Cardinal-is_ordered_ring,
+    Cardinal-partial_order
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith
 from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Orders use by_order, points
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Topology.Bases.SeparableSpace
+use mathlib.Tactic.Linarith.Lemmas.Linarith
 from mathlib.Topology.Bornology.Basic use cobounded
-use mathlib.Topology.Closure.Dense
-use mathlib.Topology.Constructions.IsOpen
+use mathlib.Topology.Bornology.Basic.Bornology
+from mathlib.Topology.Compactness.Lindelof use LindelofSpace, lindelof_space_of_sigma_compact_space
+from mathlib.Topology.Compactness.SigmaCompact use CompactSpace-sigma_compact
 use mathlib.Topology.Continuous.Continuous
+from mathlib.Topology.ContinuousMap.Bounded.Basic use BoundedContinuousFunction-fun_like-coe
+use mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction
+use mathlib.Topology.Defs.Filter.CompactSpace
+from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith
+from mathlib.Topology.MetricSpace.Closeds use NonemptyCompacts-metric_space
+from mathlib.Topology.MetricSpace.Completion use UniformSpace-Completion-metric_space
 from mathlib.Topology.MetricSpace.Defs use
-    MetricSpace, MetricSpace-to_pseudo_metric_space, dist-eq-zero, eq_of_dist-eq-zero
+    MetricSpace, MetricSpace-coded, MetricSpace-to_pseudo_metric_space, eq_of_dist-eq-zero
 use mathlib.Topology.MetricSpace.Defs.MetricSpace
-from mathlib.Topology.MetricSpace.Isometry use Isometry
+from mathlib.Topology.MetricSpace.Gluing use
+    Metric-GlueSpace-coded, Metric-GlueSpace-metric_space, Metric-InductiveLimit-coded,
+    Metric-InductiveLimit-metric_space
+from mathlib.Topology.MetricSpace.GromovHausdorffRealized use
+    GromovHausdorff-OptimalGhCoupling-coded, GromovHausdorff-OptimalGhCoupling-metric_space,
+    GromovHausdorff-compact_space_optimal_gh_coupling
+use mathlib.Topology.MetricSpace.HausdorffDistance.IsClosed
+from mathlib.Topology.MetricSpace.Isometry use
+    Isometry, IsometryEquiv-coded, IsometryEquiv-equiv_like-coe, ◌≃ᵢ◌
 use mathlib.Topology.MetricSpace.Isometry.Isometry
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Bornology
+use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
+from mathlib.Topology.MetricSpace.Kuratowski use kuratowski_embedding, kuratowski_embedding-isometry
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use Subtype-pseudo_metric_space
 use mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace
-from mathlib.Topology.UniformSpace.Basic use Sum-uniform_space
-use mathlib.Topology.UniformSpace.Cauchy.CompleteSpace
-use mathlib.Topology.UniformSpace.Cauchy.IsComplete
-use mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing
-from std.Logic use ◌≢◌
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use mem-sup
-  pub from mathlib.Order.Filter.Map.Filter use mem-map
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use comk, copy, map, principal, s_inf
-pub mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Basic.Metric use Inseparable-iff
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      IsOpen-iff, dist-mem-uniformity, mem-ball', mem-uniformity-dist
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Real
+from mathlib.Topology.Sets.Compacts use
+    NonemptyCompacts, NonemptyCompacts-coded, NonemptyCompacts-set_like,
+    NonemptyCompacts-set_like-coe, NonemptyCompacts-set_like-sort,
+    NonemptyCompacts-to_compact_space, NonemptyCompacts-to_nonempty
+use mathlib.Topology.Sets.Compacts.Compacts
+from mathlib.Topology.Sets.VietorisTopology use NonemptyCompacts-topology
+from mathlib.Topology.UniformSpace.Closeds use NonemptyCompacts-complete_space
+from mathlib.Topology.UniformSpace.Completion use
+    UniformSpace-Completion-coded, UniformSpace-Completion-complete_space
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use lt-aleph0, nat_cast-lt-aleph0
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use eq
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use mk-Fin
+mod CauchySeq where
+  pub from mathlib.Analysis.SpecificLimits.Basic.CauchySeq use of_le_geometric
+  pub from mathlib.Topology.UniformSpace.Cauchy.CauchySeq use Tendsto_of_complete
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Core.Classical.Classical use
+      choose, choose_spec, indefinite_description, prop_decidable
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv_right_apply_coe
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, symm, symm_apply_apply
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_right
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Data.Fin.Basic.Fin use heq-fun₂_iff
+mod Finite where
+  pub from mathlib.SetTheory.Cardinal.NatCard.Finite use equiv_fin
+  pub from mathlib.Topology.MetricSpace.Pseudo.Basic.Finite use cover_balls_of_IsCompact
+pub mod GromovHausdorff where
+  pub from mathlib.Topology.MetricSpace.GromovHausdorffRealized.GromovHausdorff use
+      Isometry-optimal_gh_injl, Isometry-optimal_gh_injr, OptimalGhCoupling, ProdSpaceFun,
+      candidates_b_dist-mem-candidates_b, candidates_b_of_candidates-mem, h_d-candidates_b_dist-le,
+      h_d_below_aux1, h_d_below_aux2, hausdorff_dist_optimal_le-h_d, optimal_gh_injl,
+      optimal_gh_injr
+  unfoldable pub from mathlib.Topology.MetricSpace.GromovHausdorffRealized.GromovHausdorff use
+      candidates, candidates_b_of_candidates, h_d, max_var
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use to_nat_of_nonneg
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-to_nat, floor_nonneg
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use abs-sub-lt-one_of_floor-eq-floor
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      iff_IsCompact-univ, range, singleton, union, univ
+  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+mod LipschitzWith where
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use continuous
+  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use mk-one
+
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Basic.Metric use
+      second_countable_of_countable_discretization
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use diam, diam-union, dist-le-diam_of_mem
+  pub from mathlib.Topology.MetricSpace.Cauchy.Metric use
+      complete_of_convergent_controlled_sequences
+  pub from mathlib.Topology.MetricSpace.Gluing.Metric use
+      GlueSpace, glue_dist-glued-points, glue_metric_approx, to_glue_commute, to_glue_l,
+      to_glue_l-Isometry, to_glue_r, to_glue_r-Isometry, to_inductive_limit,
+      to_inductive_limit-Isometry, to_inductive_limit_commute
+  pub from mathlib.Topology.MetricSpace.HausdorffDistance.Metric use
+      exists_dist-lt_of_hausdorff_dist-lt, exists_dist-lt_of_hausdorff_dist-lt',
+      hausdorff_dist-image, hausdorff_dist-le_of_mem-dist, hausdorff_dist_comm,
+      hausdorff_dist_nonneg, hausdorff_dist_self_zero, hausdorff_dist_triangle,
+      hausdorff_dist_triangle', hausdorff_edist, hausdorff_edist-ne-top_of_Nonempty_of_IsBounded
+  pub from mathlib.Topology.MetricSpace.Pseudo.Basic.Metric use
+      TotallyBounded-of_finite_discretization
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Tendsto-at_top, mem-ball
+  unfoldable pub from mathlib.Topology.MetricSpace.Gluing.Metric use glue_dist
+  unfoldable pub from mathlib.Topology.MetricSpace.HausdorffDistance.Metric use hausdorff_dist
+
+  pub mod GlueSpace where
+    pub from mathlib.Topology.MetricSpace.Gluing.Metric.GlueSpace use metric_space
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, le_refl
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat_nonneg
-  pub from mathlib.Data.Nat.Init.Nat use le_rec_on, le_rec_on-succ, le_rec_on_self, of_le-succ
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, lt-succ_self
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use floor_mono
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat-pos
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
+
 mod Nonempty where
+  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
+
+pub mod NonemptyCompacts where
+  pub from mathlib.Topology.MetricSpace.Closeds.NonemptyCompacts use dist-eq
+  pub from mathlib.Topology.Sets.Compacts.NonemptyCompacts use
+      coe-mk, is_compact, mk, nonempty, to_compact_space, to_nonempty
+  unfoldable pub from mathlib.Topology.MetricSpace.Kuratowski.NonemptyCompacts use
+      kuratowski_embedding
+
 mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind
+  pub from mathlib.Base.Quot.Quot use mk
+  pub from mathlib.Data.Quot.Quot use out-eq
+
 mod Quotient where
-  pub from mathlib.Data.Quot.Quotient use mk''
-  unfoldable pub from mathlib.Core.Core.Quotient use coded, mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on₂'
-mod SeparationQuotient where
-  pub from mathlib.Topology.Defs.Filter.SeparationQuotient use coded
-  pub from mathlib.Topology.Inseparable.SeparationQuotient use mk-eq-mk
-  pub from mathlib.Topology.MetricSpace.Basic.SeparationQuotient use metric_space
-  unfoldable pub from mathlib.Topology.Inseparable.SeparationQuotient use lift₂, mk
+  pub from mathlib.Core.Core.Quotient use coded
+  pub from mathlib.Data.Quot.Quotient use eq
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use out
 
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use forall_mem-range
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union_of_singleton
-  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset, subset-i_union
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range, range
-  pub from mathlib.Data.Set.Sigma.Set use range-sigma_mk
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, singleton, univ, wrap
+  pub from mathlib.Data.Set.Basic.Set use mem-union_left, mem-union_right, mem_of_subset_of_mem
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Image.Set use
+      image-comp, image-subset-range, image-univ, image_congr, range-Nonempty, range-comp,
+      range-comp'
+  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_union₂
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image, mem-image_of_mem, mem-prod, mem-range, mem-range_self, mem-univ, range
+  pub from mathlib.Data.Set.Prod.Set use image-swap-prod
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, univ
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use i_union, image
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.Data.Set.Image.Set.Nonempty use image
+    pub from mathlib.Data.Set.Prod.Set.Nonempty use prod
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
 mod Sigma where
-  pub from mathlib.Core.Core.Sigma use coded
-  pub from mathlib.Topology.Constructions.Sigma use topological_space
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Data.Sigma.Basic.Sigma use mk-inj_iff
+  pub from mathlib.Logic.Encodable.Basic.Sigma use encodable
+
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Data.Set.Image.Subtype use range-coe, range-coe-Subtype
+  pub from mathlib.Topology.EMetricSpace.Defs.Subtype use edist-eq
+  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Subtype use dist-eq
 
 mod Sum where
   pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Topology.UniformSpace.Basic.Sum use uniform_space
 
 mod TopologicalSpace where
-  pub from mathlib.Topology.Bases.TopologicalSpace use exists_Countable-Dense
-  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use IsOpenᵖ
+  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use IsOpen-inter, IsOpen-s_union, IsOpenᵖ
+  pub from mathlib.Topology.Metrizable.Basic.TopologicalSpace use second_countable_topology
+
+  pub mod SecondCountableTopology where
+    pub from mathlib.Topology.Bases.TopologicalSpace.SecondCountableTopology use to_separable_space
+
+mod UniformSpace where
+  pub mod Completion where
+    pub from mathlib.Topology.MetricSpace.Completion.UniformSpace.Completion use coe-Isometry
+    pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use coe'
 
 mod Root where
-  pub from mathlib.Prelude.Topology use dist_triangle
-  unfoldable pub from mathlib.Prelude.Topology use dist
-  pub from mathlib.Prelude.Basic use Sigma
+  pub from mathlib.Prelude.Base use mere
 
-  pub mod Sigma where
-    pub from mathlib.Core.Core.Sigma use mk
-    pub from mathlib.Topology.Constructions.Sigma use topological_space
+-- In this section, we define the Gromov-Hausdorff space, denoted `GromovHausdorff.GhSpace` as the
+-- quotient of nonempty compact subsets of ℓ^∞(ℝ) by identifying isometric sets.
+-- Using the Kuratowski embedding, we get a canonical map `GromovHausdorff.to_gh_space` mapping any
+-- nonempty compact type to `GromovHausdorff.GhSpace`.
 
-  pub mod Sum where
-    pub from mathlib.Base.Std.Types.Sum use inl, inr
-    pub from mathlib.Core.Data.Sum.Basic.Sum use swap
-    pub from mathlib.Topology.UniformSpace.Basic.Sum use uniform_space
-    pub from mathlib.Core.Core.Sum use inl-at, inr-at
+pub mod GromovHausdorff where
+  unfoldable pub IsometryRelᵖ : (x y : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))) → Ω
+  IsometryRelᵖ x y = Nonemptyᵖ (↥ x ≃ᵢ ↥ y)
 
-pub mod Metric where
-  -- Define a predistance on `X ⊎ Y`, for which `Φ p` and `Ψ p` are at distance `ε`
-  unfoldable pub glue_dist {ℓ κ μ} :
-      {X : Type ℓ} {Y : Type κ} {Z : Type μ} ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄
-      (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ)
-      → X ⊎ Y
-      → X ⊎ Y
-      → ℝ
-  glue_dist {Z} Φ Ψ ε a b = elim a [
-    | Root.Sum.inl x ↦ elim b [
-      | Root.Sum.inl y ↦ dist x y
-      | Root.Sum.inr y ↦ ⨅ (λ (p : Z). dist x (Φ p) + dist y (Ψ p)) + ε
-    ]
-    | Root.Sum.inr x ↦ elim b [
-      | Root.Sum.inl y ↦ ⨅ (λ (p : Z). dist y (Φ p) + dist x (Ψ p)) + ε
-      | Root.Sum.inr y ↦ dist x y
-    ]
-  ]
+  -- Equivalence relation identifying two nonempty compact sets which are isometric
+  pub record IsometryRel (x y : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))) : Type 0 where
+    pub out : El (IsometryRelᵖ x y)
 
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-      ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄ where
-    pub glue_dist_self : (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (x : X ⊎ Y) → glue_dist Φ Ψ ε x x ≡ 𝟘
-    unfolding glue_dist
-    glue_dist_self Φ Ψ ε (mathlib.Base.Std.Types.Sum.inl a) = dist_self a
-    glue_dist_self Φ Ψ ε (mathlib.Base.Std.Types.Sum.inr a) = dist_self a
+  pub mod IsometryRel where
+    mod _ {x y : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))} where
+      pub fold : (h : Nonempty (↥ x ≃ᵢ ↥ y)) → IsometryRel x y
+      unfolding IsometryRelᵖ
+      fold h = record { out = h }
 
-    pub glue_dist-glued-points : ⦃neZ : Nonempty Z⦄ (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (p : Z)
-        → glue_dist Φ Ψ ε (Root.Sum.inl (Φ p)) (Root.Sum.inr (Ψ p)) ≡ ε
-    unfolding BddBelowᵖ glue_dist Set Set.Nonemptyᵖ lower_bounds ◌∈ᵖ◌
-    glue_dist-glued-points Φ Ψ ε p =
-        simp
-          (le_antisymm
-              (rw (dist_self (Φ p), dist_self (Ψ p), add-zero {M = ℝ} 𝟘) at (ci_inf-le B p))
-              (le-ci_inf A),
-            zero-add {M = ℝ} _)
-      where
-        A : (q : Z) → 𝟘 ≤ dist (Φ p) (Φ q) + dist (Ψ p) (Ψ q)
-        A q = add_nonneg (dist_nonneg {x = Φ p} {y = Φ q}) (dist_nonneg {x = Ψ p} {y = Ψ q})
+      pub «unfold» : (h : IsometryRel x y) → Nonempty (↥ x ≃ᵢ ↥ y)
+      unfolding IsometryRelᵖ
+      «unfold» h = h.out
 
-        B : BddBelow (Set.range λ (q : Z). dist (Φ p) (Φ q) + dist (Ψ p) (Ψ q))
-        B = in_ex 𝟘 (
-            enc (
-              (Set.forall_mem-range {α = ℝ} {ι = Z} {p = λ x. El (𝟘 ≤ᵖ x)}
-                  {f = λ q. dist (Φ p) (Φ q) + dist (Ψ p) (Ψ q)}).1
-                (out_all (enc A))))
-
-    pub glue_dist_comm :
-        (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (x y : X ⊎ Y) → glue_dist Φ Ψ ε x y ≡ glue_dist Φ Ψ ε y x
-    unfolding glue_dist
-    glue_dist_comm Φ Ψ ε (mathlib.Base.Std.Types.Sum.inl a) (mathlib.Base.Std.Types.Sum.inl b) =
-        dist_comm a b
-    glue_dist_comm Φ Ψ ε (mathlib.Base.Std.Types.Sum.inl a) (mathlib.Base.Std.Types.Sum.inr b) =
-        refl
-    glue_dist_comm Φ Ψ ε (mathlib.Base.Std.Types.Sum.inr a) (mathlib.Base.Std.Types.Sum.inl b) =
-        refl
-    glue_dist_comm Φ Ψ ε (mathlib.Base.Std.Types.Sum.inr a) (mathlib.Base.Std.Types.Sum.inr b) =
-        dist_comm a b
-
-    pub glue_dist-swap : (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (x y : X ⊎ Y)
-        → glue_dist Ψ Φ ε (Root.Sum.swap x) (Root.Sum.swap y) ≡ glue_dist Φ Ψ ε x y
-    unfolding glue_dist mathlib.Core.Data.Sum.Basic.Sum.swap
-    glue_dist-swap Φ Ψ ε (mathlib.Base.Std.Types.Sum.inl _) (mathlib.Base.Std.Types.Sum.inl _) =
-        refl
-    glue_dist-swap Φ Ψ ε (mathlib.Base.Std.Types.Sum.inl _) (mathlib.Base.Std.Types.Sum.inr _) =
-        simp (add_comm {G = ℝ} _)
-    glue_dist-swap Φ Ψ ε (mathlib.Base.Std.Types.Sum.inr _) (mathlib.Base.Std.Types.Sum.inl _) =
-        simp (add_comm {G = ℝ} _)
-    glue_dist-swap Φ Ψ ε (mathlib.Base.Std.Types.Sum.inr _) (mathlib.Base.Std.Types.Sum.inr _) =
-        refl
-
-    pub le-glue_dist-inl-inr : (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (x : X) (y : Y)
-        → ε ≤ glue_dist Φ Ψ ε (Root.Sum.inl x) (Root.Sum.inr y)
-    unfolding glue_dist
-    le-glue_dist-inl-inr Φ Ψ ε x y =
-        le-add_of_nonneg_left
-          (Real.i_inf_nonneg λ p. add_nonneg (dist_nonneg {x = x}) (dist_nonneg {x = y}))
-
-    pub le-glue_dist-inr-inl : (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (x : Y) (y : X)
-        → ε ≤ glue_dist Φ Ψ ε (Root.Sum.inr x) (Root.Sum.inl y)
-    le-glue_dist-inr-inl Φ Ψ ε x y =
-        rw (glue_dist_comm Φ Ψ ε (Root.Sum.inr x)) (le-glue_dist-inl-inr Φ Ψ ε y x)
-
-    glue_dist_triangle-inl-inr-inr :
-        ⦃neZ : Nonempty Z⦄ (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (x : X) (y z : Y)
-        → glue_dist Φ Ψ ε (Root.Sum.inl x) (Root.Sum.inr z)
-          ≤ glue_dist Φ Ψ ε (Root.Sum.inl x) (Root.Sum.inr y)
-            + glue_dist Φ Ψ ε (Root.Sum.inr y) (Root.Sum.inr z)
-    unfolding BddBelowᵖ glue_dist Set.Nonemptyᵖ Set.Unwrapᵖ lower_bounds ◌∈ᵖ◌
-    glue_dist_triangle-inl-inr-inr Φ Ψ ε x y z =
-        let h : ⨅ (λ (p : Z). dist x (Φ p) + dist z (Ψ p))
-            ≤ ⨅ (λ (p : Z). dist x (Φ p) + dist y (Ψ p)) + dist y z =
-          le-ci_inf-add λ p.
-            ci_inf-le_of_le
-              (in_ex 𝟘 (
-                enc (
-                  (Set.forall_mem-range {p = λ a. 𝟘 ≤ a} {f = λ q. dist x (Φ q) + dist z (Ψ q)}).1
-                    λ q. add_nonneg (dist_nonneg {x = x}) (dist_nonneg {x = z}))))
-              p (linarith (over_field ℝ ⨾ dist_triangle_left z (Ψ p) y) (reify terms) found tt) in
-        linarith (over_field ℝ ⨾ h) (reify terms) found tt
-
-    glue_dist_triangle-inl-inr-inl :
-        ⦃neZ : Nonempty Z⦄ (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ)
-        (H : (p q : Z) → ∣ dist (Φ p) (Φ q) - dist (Ψ p) (Ψ q) ∣ ≤ # 2 * ε) (x : X) (y : Y) (z : X)
-        → glue_dist Φ Ψ ε (Root.Sum.inl x) (Root.Sum.inl z)
-          ≤ glue_dist Φ Ψ ε (Root.Sum.inl x) (Root.Sum.inr y)
-            + glue_dist Φ Ψ ε (Root.Sum.inr y) (Root.Sum.inl z)
-    unfolding glue_dist
-    glue_dist_triangle-inl-inr-inl Φ Ψ ε H x y z =
-        rw (add-add-add_comm {G = ℝ} _, add_assoc {G = ℝ} _)
-          (le-ci_inf-add λ p.
-            rw (add_left_comm {G = ℝ} _, add_assoc {G = ℝ} _, ← two-mul ε)
-              (le-ci_inf-add λ q. rw (dist_comm z (Φ q)) (
-                linarith
-                  (over_field ℝ
-                    ⨾ (dist-triangle4 x (Φ p) (Φ q) z)
-                    ⨾ (dist_triangle_left (Ψ p) (Ψ q) y)
-                    ⨾ (abs-le.0 (H p q)).1)
-                  (reify terms) found tt)))
-
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-      ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄ where
-    pub glue_dist_triangle :
-        ⦃neZ : Nonempty Z⦄ (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ)
-        (H : (p q : Z) → ∣ dist (Φ p) (Φ q) - dist (Ψ p) (Ψ q) ∣ ≤ # 2 * ε) (x y z : X ⊎ Y)
-        → glue_dist Φ Ψ ε x z ≤ glue_dist Φ Ψ ε x y + glue_dist Φ Ψ ε y z
-    unfolding mathlib.Core.Data.Sum.Basic.Sum.swap
-    glue_dist_triangle Φ Ψ ε H (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inl y)
-          (mathlib.Base.Std.Types.Sum.inl z) =
-        unfold glue_dist in dist_triangle x y z
-    glue_dist_triangle Φ Ψ ε H (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inl y)
-          (mathlib.Base.Std.Types.Sum.inr z) =
-        let c = glue_dist_comm Φ Ψ ε in
-        let s = glue_dist-swap Φ Ψ ε in
-        rw (c (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inr z),
-            c (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inl y),
-            c (mathlib.Base.Std.Types.Sum.inl y) (mathlib.Base.Std.Types.Sum.inr z), add_comm,
-            ← s (mathlib.Base.Std.Types.Sum.inr z) (mathlib.Base.Std.Types.Sum.inl x),
-            ← s (mathlib.Base.Std.Types.Sum.inr z) (mathlib.Base.Std.Types.Sum.inl y),
-            ← s (mathlib.Base.Std.Types.Sum.inl y) (mathlib.Base.Std.Types.Sum.inl x))
-          (glue_dist_triangle-inl-inr-inr Ψ Φ ε z y x)
-    glue_dist_triangle Φ Ψ ε H (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inr y)
-          (mathlib.Base.Std.Types.Sum.inr z) =
-        glue_dist_triangle-inl-inr-inr Φ Ψ ε x y z
-    glue_dist_triangle Φ Ψ ε H (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inr y)
-          (mathlib.Base.Std.Types.Sum.inl z) =
-        glue_dist_triangle-inl-inr-inl Φ Ψ ε H x y z
-    glue_dist_triangle Φ Ψ ε H (mathlib.Base.Std.Types.Sum.inr x) (mathlib.Base.Std.Types.Sum.inl y)
-          (mathlib.Base.Std.Types.Sum.inl z) =
-        let s = glue_dist-swap Φ Ψ ε in
-        rw (← s (mathlib.Base.Std.Types.Sum.inr x) (Root.Sum.inl z),
-            ← s (Root.Sum.inr x) (Root.Sum.inl y), ← s (Root.Sum.inl y) (Root.Sum.inl z))
-          (glue_dist_triangle-inl-inr-inr Ψ Φ ε x y z)
-    glue_dist_triangle Φ Ψ ε H (Root.Sum.inr x) (Root.Sum.inl y) (Root.Sum.inr z) =
-        let s = glue_dist-swap Φ Ψ ε in
-        rw (← s (Root.Sum.inr x) (Root.Sum.inr z), ← s (Root.Sum.inr x) (Root.Sum.inl y),
-            ← s (Root.Sum.inl y) (Root.Sum.inr z))
-          (glue_dist_triangle-inl-inr-inl Ψ Φ ε (λ p q. rw abs-sub_comm (H p q)) x y z)
-    glue_dist_triangle Φ Ψ ε H (Root.Sum.inr x) (Root.Sum.inr y) (Root.Sum.inl z) =
-        let c = glue_dist_comm Φ Ψ ε in
-        rw (c (Root.Sum.inr x) (Root.Sum.inl z), c (Root.Sum.inr x) (Root.Sum.inr y),
-            c (Root.Sum.inr y) (Root.Sum.inl z), add_comm)
-          (glue_dist_triangle-inl-inr-inr Φ Ψ ε z y x)
-    glue_dist_triangle Φ Ψ ε H (Root.Sum.inr x) (Root.Sum.inr y) (Root.Sum.inr z) =
-        unfold glue_dist in dist_triangle x y z
-
-    pub eq_of_glue_dist-eq-zero :
-        (Φ : Z → X) (Ψ : Z → Y) (ε : ℝ) (ε0 : 𝟘 < ε) (p q : X ⊎ Y) → glue_dist Φ Ψ ε p q ≡ 𝟘 → p ≡ q
-    unfolding glue_dist
-    eq_of_glue_dist-eq-zero Φ Ψ ε ε0 p q h = go p q h
-      where
-        go : (p q : X ⊎ Y) → glue_dist Φ Ψ ε p q ≡ 𝟘 → p ≡ q
-        go (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inl y) e =
-            ap mathlib.Base.Std.Types.Sum.inl (eq_of_dist-eq-zero e)
-        go (mathlib.Base.Std.Types.Sum.inr x) (mathlib.Base.Std.Types.Sum.inr y) e =
-            ap mathlib.Base.Std.Types.Sum.inr (eq_of_dist-eq-zero e)
-        go (mathlib.Base.Std.Types.Sum.inl x) (mathlib.Base.Std.Types.Sum.inr y) e =
-            absurd (not-lt_of_ge (subst (λ t. ε ≤ t) e (le-glue_dist-inl-inr Φ Ψ ε x y)) ε0)
-        go (mathlib.Base.Std.Types.Sum.inr x) (mathlib.Base.Std.Types.Sum.inl y) e =
-            absurd (not-lt_of_ge (subst (λ t. ε ≤ t) e (le-glue_dist-inr-inl Φ Ψ ε x y)) ε0)
-
-  pub mod Sum where
-    pub mem-uniformity_iff_glue_dist {ℓ κ μ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-        ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄ {Φ : Z → X} {Ψ : Z → Y} {ε : ℝ} (hε : 𝟘 < ε)
-        (s : Set ((X ⊎ Y) × (X ⊎ Y)))
-        → s ∈ 𝓤 (X ⊎ Y)
-          ↔ ∃ λ (δ : ℝ). δ > 𝟘 × ((a b : X ⊎ Y) → glue_dist Φ Ψ ε a b < δ → （ a ， b ） ∈ s)
-    unfolding glue_dist mathlib.Topology.UniformSpace.Defs.uniformity
-    mem-uniformity_iff_glue_dist {Φ} {Ψ} {ε} hε s =
-        simp (Filter.mem-sup, Filter.mem-map, mem-uniformity-dist, Set.mem-preimage, ∥∥₁_congr)
-          (λ (left, right). obtain left λ δX (δX0, hX). obtain right λ δY (δY0, hY).
-              ∣ (min (min δX δY) ε, (lt-min (lt-min δX0 δY0) hε,
-                elim [
-                  | Root.Sum.inl a ↦ elim [
-                    | Root.Sum.inl b ↦ λ h. hX a b (
-                        (let a'' : El (
-                              glue_dist Φ Ψ ε (Root.Sum.inl a) (Root.Sum.inl b) <ᵖ δX
-                              ∧ᵖ glue_dist Φ Ψ ε (Root.Sum.inl a) (Root.Sum.inl b) <ᵖ δY) =
-                            by_order (in_linear δX) h (reify points) tt in
-                          a'') ⬝₀)
-                    | Root.Sum.inr b ↦ λ h. absurd (
-                        not-lt_of_ge (le-glue_dist-inl-inr Φ Ψ ε a b)
-                          (by_order (in_linear ε) h (reify points) tt))
-                  ]
-                  | Root.Sum.inr a ↦ elim [
-                    | Root.Sum.inl b ↦ λ h. absurd (
-                        not-lt_of_ge (le-glue_dist-inr-inl Φ Ψ ε a b)
-                          (by_order (in_linear ε) h (reify points) tt))
-                    | Root.Sum.inr b ↦ λ h. hY a b (
-                        (let a'' : El (
-                              glue_dist Φ Ψ ε (Root.Sum.inr a) (Root.Sum.inr b) <ᵖ δX
-                              ∧ᵖ glue_dist Φ Ψ ε (Root.Sum.inr a) (Root.Sum.inr b) <ᵖ δY) =
-                            by_order (in_linear δX) h (reify points) tt in
-                          a'') ⬝₁)
-                  ]
-                ])) ∣₁,
-            λ a. obtain a λ ε (ε0, H).
-              (∣ (ε, (ε0, λ x x'. H (Root.Sum.inl x) (Root.Sum.inl x'))) ∣₁,
-                ∣ (ε, (ε0, λ x x'. H (Root.Sum.inr x) (Root.Sum.inr x'))) ∣₁))
-
-  -- Given two maps `Φ` and `Ψ` into metric spaces `X` and `Y` such that the distances between `Φ p`
-  -- and `Φ q`, and between `Ψ p` and `Ψ q`, coincide up to `# 2 * ε` where `ε > 𝟘`, one can almost
-  -- glue the two spaces `X` and `Y` along the images of `Φ` and `Ψ`, so that `Φ p` and `Ψ p` are at
-  -- distance `ε`.
-  abbrev pub glue_metric_approx {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-      ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄ ⦃neZ : Nonempty Z⦄ (Φ : Z → X) (Ψ : Z → Y)
-      (ε : ℝ) (ε0 : 𝟘 < ε) (H : (p q : Z) → ∣ dist (Φ p) (Φ q) - dist (Ψ p) (Ψ q) ∣ ≤ # 2 * ε)
-      → MetricSpace (X ⊎ Y)
-  glue_metric_approx Φ Ψ ε ε0 H = record {
-    to_pseudo_metric_space = record {
-      to_dist = record { dist = glue_dist Φ Ψ ε };
-      dist_self' = unfold dist in recode (glue_dist_self Φ Ψ ε);
-      dist_comm' = unfold dist in recode (glue_dist_comm Φ Ψ ε);
-      dist_triangle' = unfold dist in glue_dist_triangle Φ Ψ ε H;
-      edist = λ x y. ↑ℝ≥0∞ NnReal.mk (glue_dist Φ Ψ ε x y) (
-          dist_nonneg' (glue_dist Φ Ψ ε) (glue_dist_self Φ Ψ ε) (glue_dist_comm Φ Ψ ε)
-            (glue_dist_triangle Φ Ψ ε H));
-      edist_dist' =
-          unfold NnReal.mk NnReal.to_real dist in
-          λ x y. in_eq (EnnReal.coe-NnReal-eq (
-              NnReal.mk (glue_dist Φ Ψ ε x y) (
-                dist_nonneg' (glue_dist Φ Ψ ε) (λ x. glue_dist_self Φ Ψ ε x)
-                  (λ x y. glue_dist_comm Φ Ψ ε x y) λ x y z. glue_dist_triangle Φ Ψ ε H x y z)));
-      to_uniform_space = Root.Sum.uniform_space;
-      uniformity_dist' =
-          unfold dist in
-          in_eq (
-            uniformity-dist_of_mem-uniformity 𝟘 (glue_dist Φ Ψ ε)
-              (Metric.Sum.mem-uniformity_iff_glue_dist ε0));
-      to_bornology =
-          Bornology.of_dist (glue_dist Φ Ψ ε) (recode (glue_dist_comm Φ Ψ ε))
-            (glue_dist_triangle Φ Ψ ε H);
-      cobounded_sets' = unfold Filter.comk Set ◌∈ᵖ◌ dist in in_refl;
-    };
-    eq_of_dist_eq_zero' = unfold dist in λ x y. recode (eq_of_glue_dist-eq-zero Φ Ψ ε ε0 x y);
-  }
-
-  pub mod Sum where
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-        ⦃metY : MetricSpace Y⦄ where
-      -- ### Metric on `X ⊎ Y`
-      --
-      -- A particular case of the previous construction is when one uses basepoints in `X` and `Y`
-      -- and one glues only along the basepoints, putting them at distance 1. We give a direct
-      -- definition of the distance, without `i_inf`, as it is easier to use in applications, and
-      -- show that it is equal to the gluing distance defined above to take advantage of the lemmas
-      -- we have already proved.
-
-      -- Distance on a disjoint union. There are many (noncanonical) ways to put a distance
-      -- compatible with each factor. If the two spaces are bounded, one can say for instance that
-      -- each point in the first is at distance diam X + diam Y + 1 of each point in the second.
-      -- Instead, we choose a construction that works for unbounded spaces, but requires basepoints,
-      -- chosen arbitrarily. We embed isometrically each factor, set the basepoints at distance 1,
-      -- arbitrarily, and say that the distance from `a` to `b` is the sum of the distances of `a`
-      -- and `b` to their respective basepoints, plus the distance 1 between the basepoints. Since
-      -- there is an arbitrary choice in this construction, it is not an instance.
-      unfoldable pub dist : X ⊎ Y → X ⊎ Y → ℝ
-      dist a b = elim a [
-        | Root.Sum.inl a ↦ elim b [
-          | Root.Sum.inl a' ↦ Root.dist a a'
-          | Root.Sum.inr b ↦
-              Root.dist a (Nonempty.some (Nonempty.intro a))
-              + 𝟙
-              + Root.dist (Nonempty.some (Nonempty.intro b)) b
-        ]
-        | Root.Sum.inr b' ↦ elim b [
-          | Root.Sum.inl a' ↦
-              Root.dist b' (Nonempty.some (Nonempty.intro b'))
-              + 𝟙
-              + Root.dist (Nonempty.some (Nonempty.intro a')) a'
-          | Root.Sum.inr b ↦ Root.dist b' b
-        ]
-      ]
-
-      pub dist-eq-glue_dist : {p q : X ⊎ Y} (x : X) (y : Y)
-          → dist p q
-            ≡ glue_dist
-                (λ (_ : Unit {0}). Nonempty.some (Nonempty.intro x))
-                (λ _. Nonempty.some (Nonempty.intro y))
-                𝟙 p q
-      unfolding dist glue_dist
-      dist-eq-glue_dist {p} {q} x y = go p q
-        where
-          e₁ : (a b : ℝ) → a + 𝟙 + b ≡ a + b + 𝟙
-          e₁ a b = rw (add_assoc a 𝟙 b, add_comm 𝟙 b, ← add_assoc a b 𝟙)
-
-          e₂ : (a b : ℝ) → a + 𝟙 + b ≡ b + a + 𝟙
-          e₂ a b = rw (add_assoc a 𝟙 b, add_comm 𝟙 b, add_left_comm a b 𝟙, ← add_assoc b a 𝟙)
-
-          go : (p q : X ⊎ Y)
-              → dist p q
-                ≡ glue_dist
-                    (λ (_ : Unit'). Nonempty.some (Nonempty.intro x))
-                    (λ _. Nonempty.some (Nonempty.intro y))
-                    𝟙 p q
-          go (mathlib.Base.Std.Types.Sum.inl a) (mathlib.Base.Std.Types.Sum.inl b) = refl
-          go (mathlib.Base.Std.Types.Sum.inl a) (mathlib.Base.Std.Types.Sum.inr b) =
-              rw (ci_inf-Unique,
-                  mathlib.Prelude.Topology.dist_comm (Nonempty.some (Nonempty.intro b)) b)
-                (e₁ _ _)
-          go (mathlib.Base.Std.Types.Sum.inr a) (mathlib.Base.Std.Types.Sum.inl b) =
-              rw (ci_inf-Unique,
-                  mathlib.Prelude.Topology.dist_comm (Nonempty.some (Nonempty.intro b)) b)
-                (e₂ _ _)
-          go (mathlib.Base.Std.Types.Sum.inr a) (mathlib.Base.Std.Types.Sum.inr b) = refl
-
-      pub dist_comm : (x y : X ⊎ Y) → dist x y ≡ dist y x
-      unfolding dist
-      dist_comm (mathlib.Base.Std.Types.Sum.inl val) (mathlib.Base.Std.Types.Sum.inl val') =
-          simp (mathlib.Prelude.Topology.dist_comm val' val)
-      dist_comm (mathlib.Base.Std.Types.Sum.inl _) (mathlib.Base.Std.Types.Sum.inr _) =
-          simp (mathlib.Prelude.Topology.dist_comm, add_comm {G = ℝ} _, add_left_comm {G = ℝ} _)
-      dist_comm (mathlib.Base.Std.Types.Sum.inr _) (mathlib.Base.Std.Types.Sum.inl _) =
-          simp (mathlib.Prelude.Topology.dist_comm, add_comm {G = ℝ} _, add_left_comm {G = ℝ} _)
-      dist_comm (mathlib.Base.Std.Types.Sum.inr val) (mathlib.Base.Std.Types.Sum.inr val') =
-          simp (mathlib.Prelude.Topology.dist_comm val' val)
-
-      pub one-le-dist-inl-inr : {x : X} {y : Y} → 𝟙 ≤ dist (Root.Sum.inl-at x) (Root.Sum.inr y)
-      unfolding dist
-      one-le-dist-inl-inr =
-          le_trans (le-add_of_nonneg_left (dist_nonneg {α = X}))
-            (le-add_of_nonneg_right (dist_nonneg {α = Y}))
-
-      pub one-le-dist-inr-inl : {x : X} {y : Y} → 𝟙 ≤ dist (Root.Sum.inr-at y) (Root.Sum.inl x)
-      one-le-dist-inr-inl = rw dist_comm one-le-dist-inl-inr
-
-      pub mem-uniformity : (s : Set ((X ⊎ Y) × (X ⊎ Y)))
-          → s ∈ 𝓤 (X ⊎ Y) ↔ ∃ λ (ε : ℝ). ε > 𝟘 × ((a b : X ⊎ Y) → dist a b < ε → （ a ， b ） ∈ s)
-      unfolding Filter.copy Filter.map dist Set mathlib.Topology.UniformSpace.Defs.uniformity ◌∈ᵖ◌
-      mem-uniformity s =
-          (λ a.
-              let (hsX, hsY) = out_and a in
-              obtain (mem-uniformity-dist.0 hsX) λ εX (εX0, hX).
-                obtain (mem-uniformity-dist.0 hsY) λ εY (εY0, hY). ∣ (min (min εX εY) 𝟙,
-                  (lt-min (lt-min εX0 εY0) (zero-lt-one ⦃h = NeZero.one⦄),
-                  elim [
-                    | mathlib.Base.Std.Types.Sum.inl a ↦ elim [
-                      | mathlib.Base.Std.Types.Sum.inl b ↦ λ h. hX a b (
-                          lt_of_lt_of_le h
-                            (le_trans (min-le_left (min εX εY) 𝟙) (min-le_left εX εY)))
-                      | mathlib.Base.Std.Types.Sum.inr b ↦ λ h. absurd (
-                          not-le_of_gt (lt_of_lt_of_le h (min-le_right (min εX εY) 𝟙))
-                            (one-le-dist-inl-inr {x = a} {y = b}))
-                    ]
-                    | mathlib.Base.Std.Types.Sum.inr a ↦ elim [
-                      | mathlib.Base.Std.Types.Sum.inl b ↦ λ h. absurd (
-                          not-le_of_gt (lt_of_lt_of_le h (min-le_right (min εX εY) 𝟙))
-                            (one-le-dist-inr-inl {x = b} {y = a}))
-                      | mathlib.Base.Std.Types.Sum.inr b ↦ λ h. hY a b (
-                          lt_of_lt_of_le h
-                            (le_trans (min-le_left (min εX εY) 𝟙) (min-le_right εX εY)))
-                    ]
-                  ])) ∣₁,
-            λ a. obtain a λ ε (ε0, H).
-              in_and
-                (mem-uniformity-dist.1 (
-                  ∣ (ε, (ε0,
-                    λ x x'. H (Root.Sum.inl (（ x ， x' ）).0) (Root.Sum.inl (（ x ， x' ）).1))) ∣₁))
-                (mem-uniformity-dist.1 (
-                  ∣ (ε, (ε0,
-                    λ x x'. H (Root.Sum.inr (（ x ， x' ）).0) (Root.Sum.inr (（ x ， x' ）).1))) ∣₁)))
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃metY : MetricSpace Y⦄ where
-    pub metric_space_sum-dist_self : (x : X ⊎ Y) → Metric.Sum.dist x x ≐ 𝟘
-    unfolding Metric.Sum.dist
-    metric_space_sum-dist_self (mathlib.Base.Std.Types.Sum.inl a) = in_eq (dist_self a)
-    metric_space_sum-dist_self (mathlib.Base.Std.Types.Sum.inr b) = in_eq (dist_self b)
-
-    pub metric_space_sum-dist-triangle :
-        (x x' x'' : X ⊎ Y) → Metric.Sum.dist x x'' ≤ Metric.Sum.dist x x' + Metric.Sum.dist x' x''
-    metric_space_sum-dist-triangle = go
-      where
-        m : (x : X) (y : Y) (a b c : X ⊎ Y)
-            → Metric.Sum.dist a c ≤ Metric.Sum.dist a b + Metric.Sum.dist b c
-        m x y a b c =
-            rw (Metric.Sum.dist-eq-glue_dist x y, Metric.Sum.dist-eq-glue_dist x y,
-                Metric.Sum.dist-eq-glue_dist x y)
-              (glue_dist_triangle _ _ 𝟙
-                (λ _ _.
-                  rw (dist_self, dist_self, sub_self {G = ℝ}, abs-zero, mul-one {M = ℝ})
-                    (Nat.of_nat_nonneg 2))
-                a b c)
-
-        go : (x x' x'' : X ⊎ Y)
-            → Metric.Sum.dist x x'' ≤ Metric.Sum.dist x x' + Metric.Sum.dist x' x''
-        go (Root.Sum.inl p) (Root.Sum.inl q) (Root.Sum.inl r) =
-            unfold Metric.Sum.dist in dist_triangle p q r
-        go (Root.Sum.inl p) (Root.Sum.inl q) (Root.Sum.inr r) = m p r _ _ _
-        go (Root.Sum.inl p) (Root.Sum.inr q) z = m p q _ _ _
-        go (Root.Sum.inr p) (Root.Sum.inl q) z = m q p _ _ _
-        go (Root.Sum.inr p) (Root.Sum.inr q) (Root.Sum.inl r) = m r p _ _ _
-        go (Root.Sum.inr p) (Root.Sum.inr q) (Root.Sum.inr r) =
-            unfold Metric.Sum.dist in dist_triangle p q r
-
-    pub metric_space_sum-eq_of_dist-eq-zero : (p q : X ⊎ Y) → Metric.Sum.dist p q ≡ 𝟘 → p ≐ q
-    unfolding Metric.Sum.dist
-    metric_space_sum-eq_of_dist-eq-zero p q h = in_eq (go p q h)
-      where
-        go : (p q : X ⊎ Y) → Metric.Sum.dist p q ≡ 𝟘 → p ≡ q
-        go (mathlib.Base.Std.Types.Sum.inl a) (mathlib.Base.Std.Types.Sum.inl b) e =
-            ap mathlib.Base.Std.Types.Sum.inl (eq_of_dist-eq-zero e)
-        go (mathlib.Base.Std.Types.Sum.inr a) (mathlib.Base.Std.Types.Sum.inr b) e =
-            ap mathlib.Base.Std.Types.Sum.inr (eq_of_dist-eq-zero e)
-        go (mathlib.Base.Std.Types.Sum.inl a) (mathlib.Base.Std.Types.Sum.inr b) e =
-            eq_of_glue_dist-eq-zero _ _ _ (one-pos ⦃h = NeZero.one⦄) _ _
-              (sym (Metric.Sum.dist-eq-glue_dist a b) ∙ e)
-        go (mathlib.Base.Std.Types.Sum.inr a) (mathlib.Base.Std.Types.Sum.inl b) e =
-            eq_of_glue_dist-eq-zero _ _ _ (one-pos ⦃h = NeZero.one⦄) _ _
-              (sym (Metric.Sum.dist-eq-glue_dist b a) ∙ e)
-
-    -- The distance on the disjoint union indeed defines a metric space. All the distance properties
-    -- follow from our choice of the distance. The harder work is to show that the uniform structure
-    -- defined by the distance coincides with the disjoint union uniform structure.
-    instance abbrev pub metric_space_sum : MetricSpace (X ⊎ Y)
-    metric_space_sum = record {
-      to_pseudo_metric_space = record {
-        to_dist = record { dist = Metric.Sum.dist };
-        dist_self' = unfold dist in metric_space_sum-dist_self;
-        dist_comm' = unfold dist in recode (Metric.Sum.dist_comm {X = X} {Y = Y});
-        dist_triangle' = unfold dist in metric_space_sum-dist-triangle;
-        edist = λ x y. ↑ℝ≥0∞ NnReal.mk (Metric.Sum.dist x y) (
-            dist_nonneg' Metric.Sum.dist (λ a. out_eq (metric_space_sum-dist_self a))
-              Metric.Sum.dist_comm metric_space_sum-dist-triangle);
-        edist_dist' =
-            unfold NnReal.mk NnReal.to_real dist in λ x y. in_eq (EnnReal.coe-NnReal-eq _);
-        to_uniform_space = Root.Sum.uniform_space;
-        uniformity_dist' =
-            unfold dist in
-            in_eq (uniformity-dist_of_mem-uniformity 𝟘 Metric.Sum.dist Metric.Sum.mem-uniformity);
-        to_bornology =
-            Bornology.of_dist Metric.Sum.dist (recode (Metric.Sum.dist_comm {X = X} {Y = Y}))
-              metric_space_sum-dist-triangle;
-        cobounded_sets' = unfold Filter.comk Metric.Sum.dist Set ◌∈ᵖ◌ dist in in_refl;
-      };
-      eq_of_dist_eq_zero' = unfold dist in metric_space_sum-eq_of_dist-eq-zero;
+    instance abbrev pub encodes :
+        {x y : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))} → Enc (IsometryRel x y)
+    encodes {x} {y} = record {
+      code = IsometryRelᵖ x y;
+      enc = λ h. h.out;
+      dec = λ h. record { out = h };
     }
 
-    -- The left injection of a space in a disjoint union is an isometry
-    pub Isometry-inl : Isometry (Root.Sum.inl-at {α = X} {β = Y})
-    unfolding Metric.Sum.dist dist
-    Isometry-inl = Isometry.of_dist-eq λ x y. refl
+    instance pub mere : {x y : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))} → Mere (IsometryRel x y)
+    mere = Root.mere λ x _ _. x
 
-    -- The right injection of a space in a disjoint union is an isometry
-    pub Isometry-inr : Isometry (Root.Sum.inr-at {α = X} {β = Y})
-    unfolding Metric.Sum.dist dist
-    Isometry-inr = Isometry.of_dist-eq λ x y. refl
+  from IsometryRel use encodes as IsometryRel-encodes, mere as IsometryRel-mere
 
-  pub mod Sum where
-    pub dist-eq {ℓ κ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-        ⦃metY : MetricSpace Y⦄ {x y : X ⊎ Y}
-        → Root.dist x y ≡ dist x y
-    unfolding Root.dist
-    dist-eq = refl
+  -- This is indeed an equivalence relation
+  pub Equivalence-IsometryRel : Lean.Equivalence IsometryRelᵖ
+  unfolding IsometryRelᵖ
+  Equivalence-IsometryRel =
+      Lean.Equivalence.mk (λ x. Nonempty.intro (IsometryEquiv.refl _))
+        (λ x y h. Nonempty.cases_on h λ e. Nonempty.intro (IsometryEquiv.symm e))
+        λ x y z h k.
+          Nonempty.cases_on h λ e. Nonempty.cases_on k λ f. Nonempty.intro (IsometryEquiv.trans e f)
 
-  pub mod Sigma where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : ι → Type κ} ⦃cE : (a : ι) → Coded (E a)⦄
-        ⦃metE : (i : ι) → MetricSpace (E i)⦄ where
-      -- Distance on a disjoint union. There are many (noncanonical) ways to put a distance
-      -- compatible with each factor. We choose a construction that works for unbounded spaces, but
-      -- requires basepoints, chosen arbitrarily. We embed isometrically each factor, set the
-      -- basepoints at distance 1, arbitrarily, and say that the distance from `a` to `b` is the sum
-      -- of the distances of `a` and `b` to their respective basepoints, plus the distance 1 between
-      -- the basepoints. Since there is an arbitrary choice in this construction, it is not an
-      -- instance.
-      unfoldable pub dist : Root.Sigma E → Root.Sigma E → ℝ
-      dist a b =
-          diteᶜ (a.fst ≡ᵖ b.fst) (λ h. Root.dist a.snd (cast (rw (out_eq h) in_refl) b.snd))
-            λ _.
-              Root.dist a.snd (Nonempty.some (Nonempty.intro a.snd))
-              + 𝟙
-              + Root.dist (Nonempty.some (Nonempty.intro b.snd)) b.snd
+  pub mod IsometryRel where
+    -- setoid instance identifying two isometric nonempty compact subspaces of ℓ^∞(ℝ)
+    instance abbrev pub setoid : Setoid (NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞)))
+    setoid = record { r = IsometryRelᵖ; iseqv' = Equivalence-IsometryRel }
 
-      -- A `Dist` structure on the disjoint union `Sigma λ i. E i`. We embed isometrically each
-      -- factor, set the basepoints at distance 1, arbitrarily, and say that the distance from `a`
-      -- to `b` is the sum of the distances of `a` and `b` to their respective basepoints, plus the
-      -- distance 1 between the basepoints. Since there is an arbitrary choice in this construction,
-      -- it is not an instance.
-      abbrev pub has_dist : Dist (Root.Sigma E)
-      has_dist = record { dist = dist }
+  from IsometryRel use setoid as IsometryRel-setoid
 
-      pub dist_same : (i : ι) (x y : E i)
-          → Root.dist ⦃i = has_dist⦄ (Root.Sigma.mk {β = E} i x) (Root.Sigma.mk i y) ≡ Root.dist x y
-      unfolding dist Root.dist
-      dist_same i x y =
-          dite-eq_left_of_eq-true {dc = classical} (eq_self i)
-          ∙ ap (mathlib.Prelude.Topology.dist x)
-              (Eq.rec_refl U U-coded ⟨ E i ⟩ (λ z _. z.carrier) y in_refl)
+  -- The Gromov-Hausdorff space
+  unfoldable pub GhSpace : Type 0
+  GhSpace = Quotient IsometryRel.setoid
 
-      pub dist-ne : {i j : ι} (h : i ≢ j) (x : E i) (y : E j)
-          → Root.dist ⦃i = has_dist⦄ (Root.Sigma.mk {β = E} i x) (Root.Sigma.mk j y)
-            ≡ Root.dist x (Nonempty.some (Nonempty.intro x))
-              + 𝟙
-              + Root.dist (Nonempty.some (Nonempty.intro y)) y
-      unfolding dist Root.dist
-      dist-ne h x y = dite-eq_right {h = Classical.prop_decidable _} λ e. h (out_eq e)
+  pub mod GhSpace where
+    instance unfoldable abbrev pub coded : Coded GhSpace
+    unfolding GhSpace
+    coded = Quotient.coded
 
-      pub one-le-dist_of_ne : {i j : ι} (h : i ≢ j) (x : E i) (y : E j)
-          → 𝟙 ≤ Root.dist ⦃i = has_dist⦄ (Root.Sigma.mk {β = E} i x) (Root.Sigma.mk j y)
-      one-le-dist_of_ne {i} {j} h x y = rw (dist-ne h x y) (
-          le_trans (le-add_of_nonneg_left (dist_nonneg {α = E i}))
-            (le-add_of_nonneg_right (dist_nonneg {α = E j})))
+  from GhSpace use coded as GhSpace-coded
 
-      pub fst-eq_of_dist-lt-one :
-          (x y : Root.Sigma E) (h : Root.dist ⦃i = has_dist⦄ x y < 𝟙) → x.fst ≡ y.fst
-      fst-eq_of_dist-lt-one x y h =
-          suppose_not λ n. absurd (not-le_of_gt h (one-le-dist_of_ne n x.snd y.snd))
+  -- Map any nonempty compact type to `GhSpace`
+  unfoldable pub to_gh_space {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄
+      → GhSpace
+  unfolding GhSpace
+  to_gh_space X = Quotient.mk IsometryRel.setoid (NonemptyCompacts.kuratowski_embedding X)
 
-      pub dist_triangle : (x y z : Root.Sigma E)
-          → let instance j = has_dist in Root.dist x z ≤ Root.dist x y + Root.dist y z
-      dist_triangle x y z = T x.fst y.fst z.fst x.snd y.snd z.snd
-        where
-          T : (i j k : ι) (a : E i) (b : E j) (c : E k)
-              → let instance d = has_dist in
-                Root.dist (Root.Sigma.mk {β = E} i a) (Root.Sigma.mk k c)
-                ≤ Root.dist (Root.Sigma.mk {β = E} i a) (Root.Sigma.mk j b)
-                  + Root.dist (Root.Sigma.mk {β = E} j b) (Root.Sigma.mk k c)
-          T i j k a =
-              let S = dist_same in
-              or_elim (eq-or-ne i k)
-                (λ h. rw (← h) (
-                  or_elim (eq-or-ne i j)
-                    (λ e. rw (← e) λ b c. rw (S i a c, S i a b, S i b c) (Root.dist_triangle a b c))
-                    λ p b c.
-                      let t : Root.dist a c
-                          ≤ Root.dist a (Nonempty.some (Nonempty.intro a))
-                            + Root.dist (Nonempty.some (Nonempty.intro c)) c =
-                        Root.dist_triangle {α = E i} _ _ _ in
-                      linarith
-                        (over_field ℝ
-                          ⨾ t
-                          ⨾ S i a c
-                          ⨾ dist-ne p a b
-                          ⨾ dist-ne (Ne.symm p) b c
-                          ⨾ Root.dist_triangle b (Nonempty.some (Nonempty.intro b)) b
-                          ⨾ dist_nonneg {x = b} {y = b})
-                        (reify terms) found tt))
-                λ q.
-                  or_elim (eq-or-ne i j)
-                    (λ e. rw (← e) λ b c.
-                      let t : Root.dist a (Nonempty.some (Nonempty.intro a))
-                          ≤ Root.dist a b + Root.dist b (Nonempty.some (Nonempty.intro b)) =
-                        Root.dist_triangle {α = E i} _ _ _ in
-                      linarith (over_field ℝ ⨾ t ⨾ dist-ne q a c ⨾ S i a b ⨾ dist-ne q b c)
-                        (reify terms) found tt)
-                    λ p b.
-                      let F = dist-ne p a b in
-                      or_elim (eq-or-ne j k)
-                        (λ e. rw (← e) λ c.
-                          let t : Root.dist (Nonempty.some (Nonempty.intro c)) c
-                              ≤ Root.dist (Nonempty.some (Nonempty.intro b)) b + Root.dist b c =
-                            Root.dist_triangle {α = E j} _ _ _ in
-                          linarith (over_field ℝ ⨾ t ⨾ dist-ne p a c ⨾ F ⨾ S j b c) (reify terms)
-                            found tt)
-                        λ r c.
-                          linarith
-                            (over_field ℝ
-                              ⨾ dist-ne q a c
-                              ⨾ F
-                              ⨾ dist-ne r b c
-                              ⨾ Root.dist_triangle b (Nonempty.some (Nonempty.intro b)) b
-                              ⨾ dist_nonneg {x = b} {y = b})
-                            (reify terms) found tt
+  pub mod GhSpace where
+    unfoldable abbrev pub wrap : (x : Quotient IsometryRel.setoid) → GhSpace
+    unfolding GhSpace
+    wrap x = x
 
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : ι → Type κ} ⦃cE : (a : ι) → Coded (E a)⦄
-        ⦃metE : (i : ι) → MetricSpace (E i)⦄ where
-      pub IsOpen-iff : (s : Set (Root.Sigma E))
-          → IsOpen⟬ Root.Sigma.topological_space ⟭ s ↔ (
-              (x : Root.Sigma E)
-              → x ∈ s
-              → ∃ λ (ε : ℝ).
-                ε > 𝟘 × ((y : Root.Sigma E) → Root.dist ⦃i = has_dist⦄ x y < ε → y ∈ s))
-      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      IsOpen-iff s =
-          let instance d = has_dist ⦃metE = metE⦄ in
-          (λ hs x hx.
-              obtain (Metric.IsOpen-iff.0 (IsOpen.sigma_iff.0 hs x.fst) x.snd hx) λ ε (p, q).
-                ∣ (min ε 𝟙, (lt-min p (zero-lt-one ⦃h = NeZero.one⦄),
-                  λ y hy.
-                    or_elim (eq-or-ne x.fst y.fst)
-                      (λ e.
-                        let t : (b : E y.fst)
-                            → mathlib.Prelude.Topology.dist
-                                (mathlib.Core.Core.Sigma.mk {β = E} x.fst x.snd)
-                                (mathlib.Core.Core.Sigma.mk y.fst b)
-                              < min ε 𝟙
-                            → mathlib.Core.Core.Sigma.mk {β = E} y.fst b ∈ s =
-                          rw (← e) λ b k.
-                            Set.Subset.unfold q b
-                              (mem-ball'.1 (simp (dist_same, lt-min_iff) at k).0) in
-                        t y.snd hy)
-                      λ n. absurd (
-                        lt_irrefl 𝟙ℝ (
-                          lt_of_le_of_lt (one-le-dist_of_ne n x.snd y.snd)
-                            (lt_of_lt_of_le hy (min-le_right ε 𝟙)))))) ∣₁,
-            λ H. IsOpen.sigma_iff.1 λ i. Metric.IsOpen-iff.1 λ x hx.
-              obtain (H (mathlib.Core.Core.Sigma.mk i x) hx) λ ε (p, q). ∣ (ε, (p,
-                Set.Subset.fold
-                  λ y k. q (mathlib.Core.Core.Sigma.mk i y) (rw dist_same (mem-ball'.0 k)))) ∣₁)
+    instance abbrev pub inhabited : Inhabited GhSpace
+    inhabited = record {
+      default = wrap (⇑ (
+            Quot.mk (Setoid.rᵖ {α = NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))}) (record {
+              to_compacts = record { carrier = ｛ 𝟘 ｝ˢ; is_compact'' = IsCompact.singleton };
+              nonempty'' = Set.singleton-Nonempty 𝟘;
+            })));
+    }
 
-      pub metric_space-eq_of_dist-eq-zero : (x y : Root.Sigma E) → dist x y ≡ 𝟘 → x ≐ y
-      unfolding dist Root.dist
-      metric_space-eq_of_dist-eq-zero x y hd =
-          or_elim (eq-or-ne x.fst y.fst)
-            (λ e.
-              subst
-                (λ k.
-                  (c : E k)
-                  → dist x (mathlib.Core.Core.Sigma.mk k c) ≡ 𝟘
-                  → x ≐ mathlib.Core.Core.Sigma.mk k c)
-                e same y.snd hd)
-            λ hij. absurd (
-              lt_irrefl 𝟙 (
-                lt_of_le_of_lt (one-le-dist_of_ne {E = E} hij x.snd y.snd)
-                  (rw hd (zero-lt-one ⦃h = NeZero.one⦄))))
-        where
-          same : (c : E x.fst)
-              → dist x (mathlib.Core.Core.Sigma.mk x.fst c) ≡ 𝟘
-              → x ≐ mathlib.Core.Core.Sigma.mk x.fst c
-          same c h = in_eq (
-              ap (mathlib.Core.Core.Sigma.mk x.fst) (
-                dist-eq-zero.0 (rw (dite-eq_left_of_eq-true (eq_self x.fst)) at h)
-                ∙ Eq.rec_refl U U-coded ⟨ E x.fst ⟩ (λ x _. x.carrier) c _))
+    -- A metric space representative of any abstract point in `GhSpace`
+    unfoldable pub Rep : (p : GhSpace) → Type 0
+    unfolding GhSpace
+    Rep p = ↥ (Quotient.out p)
 
-      pub metric_space-dist_comm : (x y : Root.Sigma E) → dist x y ≐ dist y x
-      unfolding dist
-      metric_space-dist_comm x y = in_eq (
-          or_elim (eq-or-ne x.fst y.fst)
-            (λ h.
-              let e = propext {p = x.fst ≡ᵖ x.fst} (λ _. in_true, λ _. in_refl) in
-              subst
-                (λ j.
-                  (b : E j)
-                  → dist x (record { fst = j; snd = b }) ≡ dist (record { fst = j; snd = b }) x)
-                h
-                (λ b.
-                  rw (dite-eq_left_of_eq-true e, dite-eq_left_of_eq-true e)
-                    (dist_comm x.snd _
-                      ∙ ap₂ mathlib.Prelude.Topology.dist (cast-eq in_refl b)
-                          (sym (cast-eq in_refl x.snd))))
-                y.snd)
-            λ h.
-              rw (dite-eq_right λ e. h (out_eq e), dite-eq_right λ e. h (sym (out_eq e)),
-                  dist_comm x.snd, dist_comm _ y.snd)
-                (by_ring (reify terms) tt))
+    pub mod Rep where
+      instance unfoldable abbrev pub coded : {p : GhSpace} → Coded (Rep p)
+      unfolding Rep
+      coded = Subtype.coded
 
-      pub metric_space-dist_self : (x : Root.Sigma E) → dist x x ≐ 𝟘
-      metric_space-dist_self p = in_eq (same ∙ dist_self p.snd)
-        where
-          same : dist p p ≡ Root.dist p.snd p.snd
-          same = unfold Root.dist in dist_same p.fst p.snd p.snd
+    from Rep use coded as Rep-coded
 
-      pub metric_space-dist-triangle : (x y z : Root.Sigma E) → dist x z ≤ dist x y + dist y z
-      unfolding Root.dist
-      metric_space-dist-triangle = dist_triangle
+    unfoldable abbrev pub unwrap : (x : GhSpace) → Quotient IsometryRel.setoid
+    unfolding GhSpace
+    unwrap x = x
 
-      pub metric_space-IsOpen-iff : (s : Set (Root.Sigma E))
-          → IsOpen⟬ Root.Sigma.topological_space ⟭ s ↔ (
-              (x : Root.Sigma E)
-              → x ∈ s
-              → ∃ λ (ε : ℝ). ε > 𝟘 × ((y : Root.Sigma E) → dist x y < ε → y ∈ s))
-      unfolding Root.dist
-      metric_space-IsOpen-iff = IsOpen-iff
+  from GhSpace use inhabited as GhSpace-inhabited
+  from GhSpace.Rep use coded as GhSpace-Rep-coded
 
-      -- A metric space structure on the disjoint union `Sigma λ i. E i`. We embed isometrically
-      -- each factor, set the basepoints at distance 1, arbitrarily, and say that the distance from
-      -- `a` to `b` is the sum of the distances of `a` and `b` to their respective basepoints, plus
-      -- the distance 1 between the basepoints. Since there is an arbitrary choice in this
-      -- construction, it is not an instance.
-      abbrev pub metric_space : MetricSpace (Root.Sigma E)
-      metric_space =
-          let instance imetE = Root.Sigma.topological_space {X = E} in
-          MetricSpace.of_dist_topology dist metric_space-dist_self metric_space-dist_comm
-            metric_space-dist-triangle (λ s. dec_iff (enc_iff (metric_space-IsOpen-iff s)))
-            metric_space-eq_of_dist-eq-zero
+  pub eq-to_gh_space_iff {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄
+      {p : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))}
+      → Quotient.mk IsometryRel.setoid p ≡ GhSpace.unwrap (to_gh_space X)
+        ↔ ∃ λ (Ψ : X → ↥ (lp (λ (_ : ℕ). ℝ) ∞)). Isometry Ψ × Set.range Ψ ≡ ⟦ p ⟧
+  unfolding IsometryRelᵖ to_gh_space NonemptyCompacts.kuratowski_embedding SetLike.coe ◌∈ᵖ◌
+  eq-to_gh_space_iff {X} {p} =
+      let instance l = lindelof_space_of_sigma_compact_space {X = X} in
+      let k = Isometry.isometry_equiv_on_range (kuratowski_embedding-isometry X) in
+      Iff.trans Quotient.eq
+        (λ h.
+            nonempty_elim
+              (Setoid.symm {a = p} {b = NonemptyCompacts.kuratowski_embedding X} (dec h)).out
+              λ e.
+                let f = IsometryEquiv.trans k e in
+                ∣ (λ x. (⟦ f ⟧ x).0, (Isometry.comp Isometry.Subtype-coe (IsometryEquiv.isometry f),
+                  Set.range-comp' (λ a. a.0) ⟦ f ⟧
+                    ∙ ap (λ s. (λ (a : ↥ p). a.0) '' s) (IsometryEquiv.range-eq-univ f)
+                    ∙ Set.image-univ
+                    ∙ Subtype.range-coe)) ∣₁,
+          λ a. obtain a λ Ψ (i, r).
+            let E : ⟨ ↥ (Set.range Ψ) ≃ᵢ ↥ (NonemptyCompacts.kuratowski_embedding X) ⟩
+                ≡ ⟨ ↥ p ≃ᵢ ↥ (Set.range (kuratowski_embedding X)) ⟩ =
+              ap (λ s. ⟨ ↥ s ≃ᵢ ↥ (Set.range (kuratowski_embedding X)) ⟩) r in
+            dec (Nonempty.intro (
+              cast (in_eq E) (
+                IsometryEquiv.symm (
+                  IsometryEquiv.trans (IsometryEquiv.symm k)
+                    (Isometry.isometry_equiv_on_range i))))))
 
-      -- The injection of a space in a disjoint union is an isometry
-      pub Isometry-mk :
-          (i : ι) → let instance j = metric_space in Isometry (Root.Sigma.mk {β = E} i)
-      Isometry-mk i = search (dist_same, Isometry.of_dist-eq)
+  pub eq-to_gh_space : {p : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))}
+      → Quotient.mk IsometryRel.setoid p ≡ GhSpace.unwrap (to_gh_space (↥ p))
+  unfolding ◌∈ᵖ◌
+  eq-to_gh_space =
+      (eq-to_gh_space_iff ⦃cptX = NonemptyCompacts.to_compact_space⦄
+          ⦃neX = NonemptyCompacts.to_nonempty⦄).1
+        (∣ (λ x. x.0, (Isometry.Subtype-coe, Subtype.range-coe)) ∣₁)
 
-    -- A disjoint union of complete metric spaces is complete.
-    pub complete_space {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : ι → Type κ} ⦃cE : (a : ι) → Coded (E a)⦄
-        ⦃metE : (i : ι) → MetricSpace (E i)⦄ ⦃cplE : (i : ι) → CompleteSpace (E i)⦄
-        → let instance j = metric_space {E = E} in CompleteSpace (Root.Sigma E)
-    unfolding Set Set.singleton Set.univ ◌∈ᵖ◌
-    complete_space {ι} {E} ⦃metE⦄ =
-        let instance imE = metric_space ⦃metE = metE⦄ in
-        let hc : (i : ι) → IsComplete ((λ (a : Root.Sigma E). a.fst) ⁻¹' ｛ i ｝ˢ) = λ i.
-          simp (← Set.range-sigma_mk)
-            (IsUniformInducing.IsComplete-range (Isometry.is_uniform_inducing (Isometry-mk i))) in
-        CompleteSpace.of_IsComplete-univ (
-          rw (← Set.preimage-i_union {α = Root.Sigma E} {β = ι} {ι = ι}, Set.i_union_of_singleton ι)
-            at
-            (IsComplete.i_union_separated hc (dist-mem-uniformity (zero-lt-one ⦃h = NeZero.one⦄))
-              λ i _ x hx y hy hxy. sym (dec hx) ∙ fst-eq_of_dist-lt-one x y (dec hxy) ∙ dec hy))
+  pub mod GhSpace where
+    instance abbrev pub unwrap-cast : Unwrap GhSpace
+    unwrap-cast = record { Inner = Quotient IsometryRel.setoid; fn = unwrap }
 
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ}
-      ⦃cZ : Coded Z⦄ where
-    mod _ ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄ {Φ : Z → X} {Ψ : Z → Y} (x : X ⊎ Y) where
-      pub glue_premetric-glue_dist_self : glue_dist Φ Ψ 𝟘 x x ≡ 𝟘
-      glue_premetric-glue_dist_self = glue_dist_self Φ Ψ 𝟘 x
+    instance abbrev pub wrap-cast : Wrap GhSpace
+    wrap-cast = record { Inner = Quotient IsometryRel.setoid; fn = wrap }
 
-      pub glue_premetric-glue_dist_comm : (y : X ⊎ Y) → glue_dist Φ Ψ 𝟘 x y ≡ glue_dist Φ Ψ 𝟘 y x
-      glue_premetric-glue_dist_comm y = glue_dist_comm Φ Ψ 𝟘 x y
-
-    mod _ ⦃neZ : Nonempty Z⦄ ⦃metZ : MetricSpace Z⦄ ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄
-        {Φ : Z → X} {Ψ : Z → Y} (hΦ : Isometry Φ) (hΨ : Isometry Ψ) where
-      pub glue_premetric-glue_dist_triangle :
-          (x y z : X ⊎ Y) → glue_dist Φ Ψ 𝟘 x z ≤ glue_dist Φ Ψ 𝟘 x y + glue_dist Φ Ψ 𝟘 y z
-      glue_premetric-glue_dist_triangle x y z =
-          glue_dist_triangle Φ Ψ 𝟘
-            (λ p q.
-              rw (Isometry.dist-eq hΦ p q, Isometry.dist-eq hΨ p q)
-                (simp (sub_self {G = ℝ} _, abs-zero, mul-zero {M₀ = ℝ} _) (Std.le_refl 𝟘)))
-            x y z
-
-      -- Given two isometric embeddings `Φ : Z → X` and `Ψ : Z → Y`, we define a pseudometric space
-      -- structure on `X ⊎ Y` by declaring that `Φ x` and `Ψ x` are at distance `𝟘`.
-      abbrev pub glue_premetric : PseudoMetricSpace (X ⊎ Y)
-      glue_premetric =
-          PseudoMetricSpace.of_defaults ⦃distα = record { dist = glue_dist Φ Ψ 𝟘 }⦄
-            (recode (glue_premetric-glue_dist_self {Φ = Φ} {Ψ = Ψ}))
-            (recode (glue_premetric-glue_dist_comm {Φ = Φ} {Ψ = Ψ}))
-            glue_premetric-glue_dist_triangle
-
-      -- Given two isometric embeddings `Φ : Z → X` and `Ψ : Z → Y`, we define a space
-      -- `GlueSpace hΦ hΨ` by identifying in `X ⊎ Y` the points `Φ x` and `Ψ x`.
-      unfoldable pub GlueSpace : Type (ℓ ⊔ κ)
-      GlueSpace = SeparationQuotient (X ⊎ Y) ⦃tX = (glue_premetric).to_topological_space⦄
-
-  pub mod GlueSpace where
-    instance unfoldable abbrev pub coded {ℓ κ μ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-        {neZ : Nonempty Z} {metZ : MetricSpace Z} {metX : MetricSpace X} {metY : MetricSpace Y}
-        {Φ : Z → X} {Ψ : Z → Y}
-        {hΦ : let instance imetZ = metZ in let instance imetX = metX in Isometry Φ}
-        {hΨ : let instance imetZ = metZ in let instance imetY = metY in Isometry Ψ}
-        → Coded (GlueSpace ⦃neZ = neZ⦄ ⦃metZ = metZ⦄ ⦃metX = metX⦄ ⦃metY = metY⦄ hΦ hΨ)
-    unfolding GlueSpace
-    coded {neZ} {metZ} {metX} {metY} {hΦ} {hΨ} =
-        SeparationQuotient.coded
-          ⦃tX = (glue_premetric ⦃neZ = neZ⦄ ⦃metZ = metZ⦄ ⦃metX = metX⦄ ⦃metY = metY⦄ hΦ
-            hΨ).to_topological_space⦄
-
-    unfoldable abbrev pub metric_space-cast_uniformity {ℓ κ μ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-        ⦃neα₃ : Nonempty α₃⦄ ⦃metα₃ : MetricSpace α₃⦄ ⦃metα₁ : MetricSpace α₁⦄
-        ⦃metα₂ : MetricSpace α₂⦄ {a : α₃ → α₁} {b : α₃ → α₂} {h₁ : Isometry a} {h₂ : Isometry b}
-        (x : let l = (glue_premetric h₁ h₂).to_topological_space in
-          Filter (SeparationQuotient (α₁ ⊎ α₂) ⦃tX = l⦄ × SeparationQuotient (α₁ ⊎ α₂) ⦃tX = l⦄))
-        → Filter (GlueSpace h₁ h₂ × GlueSpace h₁ h₂)
-    unfolding GlueSpace
-    metric_space-cast_uniformity x = x
-
-    mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ}
-        ⦃cZ : Coded Z⦄ {neZ : Nonempty Z} {metZ : MetricSpace Z} {metX : MetricSpace X}
-        {metY : MetricSpace Y} {Φ : Z → X} {Ψ : Z → Y}
-        {hΦ : let instance imetZ = metZ in let instance imetX = metX in Isometry Φ}
-        {hΨ : let instance imetZ = metZ in let instance imetY = metY in Isometry Ψ} where
-      unfoldable abbrev pub wrap :
-          (x : SeparationQuotient
-            (X ⊎ Y)
-            ⦃tX = (glue_premetric ⦃neZ = neZ⦄ ⦃metZ = metZ⦄ ⦃metX = metX⦄ ⦃metY = metY⦄ hΦ
-              hΨ).to_topological_space⦄)
-          → GlueSpace ⦃neZ = neZ⦄ ⦃metZ = metZ⦄ ⦃metX = metX⦄ ⦃metY = metY⦄ hΦ hΨ
-      unfolding GlueSpace
-      wrap x = x
-
-      unfoldable abbrev pub unwrap :
-          (x : GlueSpace ⦃neZ = neZ⦄ ⦃metZ = metZ⦄ ⦃metX = metX⦄ ⦃metY = metY⦄ hΦ hΨ)
-          → SeparationQuotient
-              (X ⊎ Y)
-              ⦃tX = (glue_premetric ⦃neZ = neZ⦄ ⦃metZ = metZ⦄ ⦃metX = metX⦄ ⦃metY = metY⦄ hΦ
-                hΨ).to_topological_space⦄
-      unfolding GlueSpace
+    pub mod Rep where
+      unfoldable abbrev pub unwrap : {p : GhSpace} (x : Rep p) → ↥ (Quotient.out (⇓ p))
+      unfolding Rep
       unwrap x = x
 
-    mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ}
-        ⦃cZ : Coded Z⦄ ⦃neZ : Nonempty Z⦄ ⦃metZ : MetricSpace Z⦄ ⦃metX : MetricSpace X⦄
-        ⦃metY : MetricSpace Y⦄ {Φ : Z → X} {Ψ : Z → Y} {hΦ : Isometry Φ} {hΨ : Isometry Ψ} where
-      instance abbrev pub wrap-cast : Wrap (GlueSpace hΦ hΨ)
-      wrap-cast = record {
-        Inner = SeparationQuotient (X ⊎ Y) ⦃tX = (glue_premetric hΦ hΨ).to_topological_space⦄;
-        fn = wrap;
-      }
+      unfoldable abbrev pub wrap : {p : GhSpace} (x : ↥ (Quotient.out (⇓ p))) → Rep p
+      unfolding Rep
+      wrap x = x
 
-      instance abbrev pub unwrap-cast : Unwrap (GlueSpace hΦ hΨ)
-      unwrap-cast = record {
-        Inner = SeparationQuotient (X ⊎ Y) ⦃tX = (glue_premetric hΦ hΨ).to_topological_space⦄;
-        fn = unwrap;
-      }
+  from GhSpace use unwrap-cast as GhSpace-unwrap-cast
 
-    unfoldable abbrev pub metric_space-cast {ℓ κ μ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-        ⦃neα₃ : Nonempty α₃⦄ ⦃metα₃ : MetricSpace α₃⦄ ⦃metα₁ : MetricSpace α₁⦄
-        ⦃metα₂ : MetricSpace α₂⦄ {a : α₃ → α₁} {b : α₃ → α₂} {h₁ : Isometry a} {h₂ : Isometry b}
-        (x : Filter
-          (SeparationQuotient (α₁ ⊎ α₂) ⦃tX = (glue_premetric h₁ h₂).to_topological_space⦄))
-        → Filter (GlueSpace h₁ h₂)
-    unfolding GlueSpace
-    metric_space-cast x = x
+  unfoldable abbrev pub rep_gh_space_metric_space-cast_uniformity :
+      {a : GhSpace} (x : Filter (↥ (Quotient.out (⇓ a)) × ↥ (Quotient.out (⇓ a))))
+      → Filter (GhSpace.Rep a × GhSpace.Rep a)
+  unfolding GhSpace.Rep
+  rep_gh_space_metric_space-cast_uniformity x = x
 
-    instance abbrev pub metric_space {ℓ κ μ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-        ⦃neZ : Nonempty Z⦄ ⦃metZ : MetricSpace Z⦄ ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄
-        {Φ : Z → X} {Ψ : Z → Y} (hΦ : Isometry Φ) (hΨ : Isometry Ψ)
-        → MetricSpace (GlueSpace hΦ hΨ)
-    metric_space hΦ hΨ =
-        let i = SeparationQuotient.metric_space ⦃metα = glue_premetric hΦ hΨ⦄ in
-        record {
-          to_pseudo_metric_space = record {
-            to_dist = record { dist = λ a b. i.to_dist.dist (unwrap a) (unwrap b) };
-            dist_self' = unfold dist in λ x. i.dist_self' (unwrap x);
-            dist_comm' = unfold dist in λ x y. i.dist_comm' (unwrap x) (unwrap y);
-            dist_triangle' =
-                unfold dist in λ x y z. i.dist_triangle' (unwrap x) (unwrap y) (unwrap z);
-            edist = λ a b. i.edist (unwrap a) (unwrap b);
-            edist_dist' = unfold dist in λ x y. i.edist_dist' (unwrap x) (unwrap y);
-            to_uniform_space = record {
-              to_topological_space = record {
-                IsOpen = λ s.
-                    TopologicalSpace.IsOpenᵖ ⦃i = i.to_topological_space⦄ (⇑ λ a. ⇓ s (wrap a));
-                is_open_univ' =
-                    unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                      Set.wrap in
-                    i.is_open_univ';
-                is_open_inter' =
-                    unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                      Set.wrap in
-                    i.is_open_inter';
-                is_open_s_union' =
-                    unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                      Set.wrap in
-                    i.is_open_s_union';
-              };
-              uniformity = metric_space-cast_uniformity i.uniformity;
-              symm' =
-                  unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                    metric_space-cast_uniformity Set.wrap in
-                  i.symm';
-              comp' =
-                  unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                    metric_space-cast_uniformity Set.wrap in
-                  i.comp';
-              nhds_eq_comap_uniformity' =
-                  unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                    metric_space-cast_uniformity Set.wrap in
-                  i.nhds_eq_comap_uniformity';
-            };
-            uniformity_dist' =
-                unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                  metric_space-cast_uniformity Set.wrap dist in
-                i.uniformity_dist';
-            to_bornology = record {
-              cobounded = metric_space-cast (cobounded _ ⦃i = i.to_bornology⦄);
-              le_cofinite' =
-                  unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                    metric_space-cast Set.wrap in
-                  i.le_cofinite';
-            };
-            cobounded_sets' =
-                unfold Filter.comk Filter.map Filter.principal Filter.s_inf GlueSpace coded
-                  metric_space-cast Set.wrap dist in
-                i.cobounded_sets';
-          };
-          eq_of_dist_eq_zero' = unfold GlueSpace coded dist in i.eq_of_dist_eq_zero';
-        }
+  unfoldable abbrev pub rep_gh_space_metric_space-cast :
+      {a : GhSpace} (x : Filter (↥ (Quotient.out (⇓ a)))) → Filter (GhSpace.Rep a)
+  unfolding GhSpace.Rep
+  rep_gh_space_metric_space-cast x = x
 
-  from GlueSpace use coded as GlueSpace-coded, metric_space as GlueSpace-metric_space
+  instance abbrev pub rep_gh_space_metric_space : {p : GhSpace} → MetricSpace (GhSpace.Rep p)
+  rep_gh_space_metric_space {p} = record {
+    to_pseudo_metric_space = record {
+      to_dist = record { dist = λ a a'. Dist-dist (GhSpace.Rep.unwrap a) (GhSpace.Rep.unwrap a') };
+      dist_self' = unfold dist in λ x. in_eq (dist_self (GhSpace.Rep.unwrap x));
+      dist_comm' =
+          unfold dist in λ x y. in_eq (dist_comm (GhSpace.Rep.unwrap x) (GhSpace.Rep.unwrap y));
+      dist_triangle' =
+          unfold dist in
+          λ x y z.
+            dist_triangle (GhSpace.Rep.unwrap x) (GhSpace.Rep.unwrap y) (GhSpace.Rep.unwrap z);
+      edist = λ a a'. PseudoMetricSpace-edist (GhSpace.Rep.unwrap a) (GhSpace.Rep.unwrap a');
+      edist_dist' =
+          unfold dist edist in
+          λ x y. in_eq (edist-dist (GhSpace.Rep.unwrap x) (GhSpace.Rep.unwrap y));
+      to_uniform_space = record {
+        to_topological_space = record {
+          IsOpen = λ a.
+              TopologicalSpace.IsOpenᵖ {X = ↥ Quotient.out (GhSpace.unwrap p)}
+                (⇑ λ a'. ⇓ a (GhSpace.Rep.wrap a'));
+          is_open_univ' =
+              unfold GhSpace Set Set.univ in
+              (UniformSpace-to_topological_space {α = ↥ Quotient.out p}).is_open_univ';
+          is_open_inter' =
+              unfold GhSpace.Rep Set in
+              λ s t a b. TopologicalSpace.IsOpen-inter {X = ↥ (Quotient.out (⇓ p))} _ _ a b;
+          is_open_s_union' = unfold GhSpace.Rep Set in λ s h. TopologicalSpace.IsOpen-s_union s h;
+        };
+        uniformity = rep_gh_space_metric_space-cast_uniformity UniformSpace-uniformity;
+        symm' =
+            unfold GhSpace.Rep in (PseudoMetricSpace-to_uniform_space {α = ↥ Quotient.out p}).symm';
+        comp' =
+            unfold GhSpace.Rep in (PseudoMetricSpace-to_uniform_space {α = ↥ Quotient.out p}).comp';
+        nhds_eq_comap_uniformity' =
+            unfold GhSpace.Rep Set in
+            (PseudoMetricSpace-to_uniform_space
+              {α = ↥ (Quotient.out (GhSpace.unwrap p))}).nhds_eq_comap_uniformity';
+      };
+      uniformity_dist' = unfold GhSpace.Rep Set dist in in_eq PseudoMetricSpace.uniformity-dist;
+      to_bornology = record {
+        cobounded = rep_gh_space_metric_space-cast (cobounded (↥ Quotient.out (GhSpace.unwrap p)));
+        le_cofinite' =
+            unfold GhSpace.Rep in
+            (PseudoMetricSpace-to_bornology {α = ↥ Quotient.out p}).le_cofinite';
+      };
+      cobounded_sets' = unfold GhSpace.Rep dist in in_eq PseudoMetricSpace.cobounded-sets;
+    };
+    eq_of_dist_eq_zero' = unfold GhSpace.Rep dist in λ x y h. in_eq (eq_of_dist-eq-zero h);
+  }
 
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-      ⦃neZ : Nonempty Z⦄ ⦃metZ : MetricSpace Z⦄ ⦃metX : MetricSpace X⦄ ⦃metY : MetricSpace Y⦄
-      {Φ : Z → X} {Ψ : Z → Y} where
-    -- The canonical map from `X` to the space obtained by gluing isometric subsets in `X` and `Y`.
-    unfoldable pub to_glue_l : (hΦ : Isometry Φ) (hΨ : Isometry Ψ) (x : X) → GlueSpace hΦ hΨ
-    unfolding GlueSpace
-    to_glue_l hΦ hΨ x = Quotient.mk'' (mathlib.Base.Std.Types.Sum.inl x)
+  instance pub rep_g_h_space_compact_space : {p : GhSpace} → CompactSpace (GhSpace.Rep p)
+  unfolding GhSpace.Rep Set
+  rep_g_h_space_compact_space = NonemptyCompacts.to_compact_space
 
-    -- The canonical map from `Y` to the space obtained by gluing isometric subsets in `X` and `Y`.
-    unfoldable pub to_glue_r : (hΦ : Isometry Φ) (hΨ : Isometry Ψ) (y : Y) → GlueSpace hΦ hΨ
-    unfolding GlueSpace
-    to_glue_r hΦ hΨ y = Quotient.mk'' (mathlib.Base.Std.Types.Sum.inr y)
+  instance pub rep_g_h_space_nonempty : {p : GhSpace} → Nonempty (GhSpace.Rep p)
+  unfolding GhSpace.Rep
+  rep_g_h_space_nonempty = NonemptyCompacts.to_nonempty
 
-    instance abbrev pub inhabited_left :
-        (hΦ : Isometry Φ) (hΨ : Isometry Ψ) ⦃inhX : Inhabited X⦄ → Inhabited (GlueSpace hΦ hΨ)
-    inhabited_left hΦ hΨ = record { default = to_glue_l hΦ hΨ default }
+  pub mod GhSpace where
+    pub to_gh_space-Rep : (p : GhSpace) → to_gh_space (Rep p) ≡ p
+    unfolding rep_gh_space_metric_space-cast_uniformity Quotient.mk Quotient.out Set
+    to_gh_space-Rep p = sym eq-to_gh_space ∙ Quot.out-eq p
 
-    instance abbrev pub inhabited_right :
-        (hΦ : Isometry Φ) (hΨ : Isometry Ψ) ⦃inhY : Inhabited Y⦄ → Inhabited (GlueSpace hΦ hΨ)
-    inhabited_right hΦ hΨ = record { default = to_glue_r hΦ hΨ default }
+  -- Two nonempty compact spaces have the same image in `GhSpace` if and only if they
+  -- are isometric.
+  pub to_gh_space-eq-to_gh_space_iff_IsometryEquiv {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄
+      {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃neY : Nonempty Y⦄
+      → to_gh_space X ≡ to_gh_space Y ↔ Nonempty (X ≃ᵢ Y)
+  unfolding IsometryRelᵖ to_gh_space NonemptyCompacts.kuratowski_embedding SetLike.coe ◌∈ᵖ◌
+  to_gh_space-eq-to_gh_space_iff_IsometryEquiv {X} {Y} =
+      let f = Isometry.isometry_equiv_on_range (kuratowski_embedding-isometry X ⦃sepα = _⦄) in
+      let g = Isometry.isometry_equiv_on_range (kuratowski_embedding-isometry Y ⦃sepα = _⦄) in
+      (simp Quotient.eq λ a. nonempty_elim a λ e.
+          Nonempty.intro (IsometryEquiv.trans f (IsometryEquiv.trans e (IsometryEquiv.symm g))),
+        λ a. nonempty_elim a λ e. Quotient.eq.1 (Nonempty.intro
+            (IsometryEquiv.trans (IsometryEquiv.trans (IsometryEquiv.symm f) e) g)))
 
-    pub to_glue_commute :
-        (hΦ : Isometry Φ) (hΨ : Isometry Ψ) → to_glue_l hΦ hΨ ∘ Φ ≡ to_glue_r hΦ hΨ ∘ Ψ
-    unfolding GlueSpace to_glue_l to_glue_r SeparationQuotient.mk dist
-    to_glue_commute hΦ hΨ = fun_ext λ p.
-        (SeparationQuotient.mk-eq-mk ⦃tX = _⦄).1
-          ((Inseparable-iff ⦃metα = glue_premetric hΦ hΨ⦄).1 (glue_dist-glued-points Φ Ψ 𝟘 p))
+  pub mod GhSpace where
+    -- Distance on `GhSpace`: the distance between two nonempty compact spaces is the
+    -- infimum Hausdorff distance between isometric copies of the two spaces in a metric space. For
+    -- the definition, we only consider embeddings in ℓ^∞(ℝ), but we will prove below that it works
+    -- for all spaces.
+    instance abbrev pub has_dist : Dist GhSpace
+    has_dist = record {
+      dist = λ x y. s_inf (
+          (λ (p : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))
+              × NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ∞))).
+            Metric.hausdorff_dist ⟦ p.0 ⟧ ⟦ p.1 ⟧)
+          '' set_of (λ a. Quotient.mk IsometryRel.setoid a ≡ᵖ unwrap x)
+            ×ˢ set_of λ b. Quotient.mk IsometryRel.setoid b ≡ᵖ unwrap y);
+    }
 
-    pub to_glue_l-Isometry : (hΦ : Isometry Φ) (hΨ : Isometry Ψ) → Isometry (to_glue_l hΦ hΨ)
-    unfolding glue_dist to_glue_l Quotient.lift_on₂' Quotient.mk SeparationQuotient.lift₂ dist
-    to_glue_l-Isometry hΦ hΨ =
-        Isometry.of_dist-eq ⦃cβ = _⦄
-          ⦃metβ = MetricSpace-to_pseudo_metric_space ⦃i = GlueSpace.metric_space hΦ hΨ⦄⦄ λ x y. refl
+  from GhSpace use has_dist as GhSpace-has_dist
 
-    pub to_glue_r-Isometry : (hΦ : Isometry Φ) (hΨ : Isometry Ψ) → Isometry (to_glue_r hΦ hΨ)
-    unfolding glue_dist to_glue_r Quotient.lift_on₂' Quotient.mk SeparationQuotient.lift₂ dist
-    to_glue_r-Isometry hΦ hΨ =
-        Isometry.of_dist-eq ⦃cβ = _⦄
-          ⦃metβ = MetricSpace-to_pseudo_metric_space ⦃i = GlueSpace.metric_space hΦ hΨ⦄⦄ λ x y. refl
-
-  -- ### Inductive limit of metric spaces
-  --
-  -- In this section, we define the inductive limit of
-  --
-  -- ```
-  --      f 0        f 1        f 2        f 3
-  -- X 0 -----> X 1 -----> X 2 -----> X 3 -----> ...
-  -- ```
-  --
-  -- where the `X n` are metric spaces and f n isometric embeddings. We do it by defining a
-  -- premetric space structure on `Sigma λ n. X n`, where the predistance `dist x y` is obtained by
-  -- pushing `x` and `y` in a common `X k` using composition by the `f n`, and taking the distance
-  -- there. This does not depend on the choice of `k` as the `f n` are isometries. The metric space
-  -- associated to this premetric space is the desired inductive limit.
-
-  -- Predistance on the disjoint union `Sigma λ n. X n`.
-  unfoldable pub inductive_limit_dist {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-      (f : (n : ℕ) → X n → X (n + 1)) (x y : Root.Sigma X)
+  -- The Gromov-Hausdorff distance between two nonempty compact metric spaces, equal by definition
+  -- to the distance of the equivalence classes of these spaces in the Gromov-Hausdorff space.
+  unfoldable pub gh_dist {ℓ κ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
+      ⦃neX : Nonempty X⦄ ⦃cptX : CompactSpace X⦄ ⦃metY : MetricSpace Y⦄ ⦃neY : Nonempty Y⦄
+      ⦃cptY : CompactSpace Y⦄
       → ℝ
-  inductive_limit_dist f x y =
-      dist (Nat.le_rec_on (le-max_left x.fst y.fst) f x.snd)
-        (Nat.le_rec_on (le-max_right x.fst y.fst) f y.snd)
+  gh_dist X Y = dist (to_gh_space X) (to_gh_space Y)
 
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-      {f : (n : ℕ) → X n → X (n + 1)} where
-    -- The predistance on the disjoint union `Sigma λ n. X n` can be computed in any `X k` for large
-    -- enough `k`.
-    pub inductive_limit_dist-eq-dist :
-        (I : (n : ℕ) → Isometry (f n)) (x y : Root.Sigma X) (m : ℕ) (hx : x.fst ≤ m)
-        (hy : y.fst ≤ m)
-        → inductive_limit_dist f x y ≡ dist (Nat.le_rec_on hx f x.snd) (Nat.le_rec_on hy f y.snd)
-    unfolding inductive_limit_dist
-    inductive_limit_dist-eq-dist I x y m hx hy = sym (go m (sup-le_iff.1 (hx, hy)) hx hy)
-      where
-        base : (j : ℕ)
-            → max x.fst y.fst ≡ j
-            → (a : x.fst ≤ j) (c : y.fst ≤ j)
-            → dist (Nat.le_rec_on a f x.snd) (Nat.le_rec_on c f y.snd) ≡ inductive_limit_dist f x y
-        base j e =
+  pub dist-gh_dist : (p q : GhSpace) → dist p q ≡ gh_dist (GhSpace.Rep p) (GhSpace.Rep q)
+  dist-gh_dist p q =
+      unfold gh_dist in ap₂ dist (sym (GhSpace.to_gh_space-Rep p)) (sym (GhSpace.to_gh_space-Rep q))
+
+  -- The Gromov-Hausdorff distance between two spaces is bounded by the Hausdorff distance
+  -- of isometric copies of the spaces, in any metric space.
+  pub gh_dist-le-hausdorff_dist {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄
+      {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃neY : Nonempty Y⦄
+      {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃metγ : MetricSpace γ⦄ {Φ : X → γ} {Ψ : Y → γ} (ha : Isometry Φ)
+      (hb : Isometry Ψ)
+      → gh_dist X Y ≤ Metric.hausdorff_dist (Set.range Φ) (Set.range Ψ)
+  unfolding gh_dist dist edist
+  gh_dist-le-hausdorff_dist {X} {Y} {γ} {Φ} {Ψ} ha hb =
+      let s : Set γ = Set.range Φ ∪ Set.range Ψ in
+      let Φ' : X → ↥ s = λ x. (Φ x, Set.mem-union_left (Set.range Ψ) (Set.mem-range_self x)) in
+      let Ψ' : Y → ↥ s = λ y. (Ψ y, Set.mem-union_right (Set.range Φ) (Set.mem-range_self y)) in
+      let IΦ' : Isometry Φ' = Isometry.fold (Isometry.unfold ha) in
+      let IΨ' : Isometry Ψ' = Isometry.fold (Isometry.unfold hb) in
+      let hs : IsCompact s =
+        IsCompact.union (IsCompact.range (Isometry.continuous ha))
+          (IsCompact.range (Isometry.continuous hb)) in
+      let instance cs : CompactSpace (↥ s) = CompactSpace.mk (IsCompact.iff_IsCompact-univ.0 hs) in
+      let instance lin : LindelofSpace (↥ s) = lindelof_space_of_sigma_compact_space in
+      let F = kuratowski_embedding (↥ s) in
+      let IF = kuratowski_embedding-isometry (↥ s) in
+      let A =
+        NonemptyCompacts.mk
+          (Compacts.mk (Set.range (F ∘ Φ'))
+            (IsCompact.range (Isometry.continuous (Isometry.comp IF IΦ'))))
+          (Set.range-Nonempty (F ∘ Φ')) in
+      let B =
+        NonemptyCompacts.mk
+          (Compacts.mk (Set.range (F ∘ Ψ'))
+            (IsCompact.range (Isometry.continuous (Isometry.comp IF IΨ'))))
+          (Set.range-Nonempty (F ∘ Ψ')) in
+      let cA = NonemptyCompacts.coe-mk _ _ ∙ Compacts.coe-mk _ _ in
+      let cB = NonemptyCompacts.coe-mk _ _ ∙ Compacts.coe-mk _ _ in
+      let AX = (eq-to_gh_space_iff).1 (∣ (F ∘ Φ', (Isometry.comp IF IΦ', sym cA)) ∣₁) in
+      let BY = (eq-to_gh_space_iff).1 (∣ (F ∘ Ψ', (Isometry.comp IF IΨ', sym cB)) ∣₁) in
+      let hd : Metric.hausdorff_dist ⟦ A ⟧ ⟦ B ⟧
+          ≡ Metric.hausdorff_dist (Set.range Φ) (Set.range Ψ) =
+        ap₂ Metric.hausdorff_dist (cA ∙ Set.range-comp F Φ') (cB ∙ Set.range-comp F Ψ')
+        ∙ Metric.hausdorff_dist-image IF
+        ∙ sym (Metric.hausdorff_dist-image Isometry.Subtype-coe)
+        ∙ sym (
+            ap₂ Metric.hausdorff_dist (Set.range-comp (λ (a : ↥ s). a.0) Φ')
+              (Set.range-comp (λ (a : ↥ s). a.0) Ψ')) in
+      let mA : A ∈ set_of
+            (λ a. Quotient.mk IsometryRel.setoid a ≡ᵖ GhSpace.unwrap (to_gh_space X)) =
+        unfold Set ◌∈ᵖ◌ in in_eq AX in
+      let mB : B ∈ set_of
+            (λ b. Quotient.mk IsometryRel.setoid b ≡ᵖ GhSpace.unwrap (to_gh_space Y)) =
+        unfold Set ◌∈ᵖ◌ in in_eq BY in
+      subst (λ t. gh_dist X Y ≤ t) hd
+        (cs_inf-le
+          (unfold BddBelowᵖ in
+            Set.Nonempty.fold (
+              ∣ (𝟘,
+                mem-lower_bounds.1 λ t ht.
+                  obtain ((Set.mem-image _ _ _).0 ht)
+                    λ p hp. subst (λ u. 𝟘 ≤ u) hp.1 Metric.hausdorff_dist_nonneg) ∣₁))
+          ((Set.mem-image _ _ _).1 (∣ ((A, B), (Set.mem-prod.1 (mA, mB), refl)) ∣₁)))
+
+  -- The optimal coupling constructed above realizes exactly the Gromov-Hausdorff distance,
+  -- essentially by design.
+  pub hausdorff_dist_optimal {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄
+      {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃neY : Nonempty Y⦄
+      → Metric.hausdorff_dist (Set.range (optimal_gh_injl X Y)) (Set.range (optimal_gh_injr X Y))
+        ≡ gh_dist X Y
+  unfolding BoundedContinuousFunction.mk_of_compact DFunLike.coe gh_dist to_gh_space h_d candidates
+      candidates_b_of_candidates max_var Set.Unwrapᵖ ◌∈ᵖ◌ ◌≡ᵖ◌ dist
+  hausdorff_dist_optimal {X} ⦃neX⦄ {Y} =
+      le_antisymm
+        (le-cs_inf
+          (Set.Nonempty.image _ (
+            Set.Nonempty.prod
+              (Set.Nonempty.fold (∣ (NonemptyCompacts.kuratowski_embedding X, in_refl) ∣₁))
+              (Set.Nonempty.fold (∣ (NonemptyCompacts.kuratowski_embedding Y, in_refl) ∣₁))))
+          λ b hb. obtain ((Set.mem-image _ _ b).0 hb) λ pq hpq.
             subst
-              (λ j.
-                (a : x.fst ≤ j) (c : y.fst ≤ j)
-                → dist (Nat.le_rec_on a f x.snd) (Nat.le_rec_on c f y.snd)
-                  ≡ inductive_limit_dist f x y)
-              e λ a c. refl
+              (λ v.
+                Metric.hausdorff_dist (Set.range (optimal_gh_injl X Y))
+                  (Set.range (optimal_gh_injr X Y))
+                ≤ v)
+              hpq.1
+              (B pq.0 pq.1 (out_eq (Set.mem-prod.0 hpq.0).0) (out_eq (Set.mem-prod.0 hpq.0).1)))
+        (gh_dist-le-hausdorff_dist (Isometry-optimal_gh_injl X Y) (Isometry-optimal_gh_injr X Y))
+    where
+      fe : (Φ : X → ↥ (lp (λ (_ : ℕ). ℝ) ⊤)) (Ψ : Y → ↥ (lp (λ (_ : ℕ). ℝ) ⊤))
+          → X ⊎ Y
+          → ↥ lp (λ (_ : ℕ). ℝ) ⊤
+      fe Φ Ψ (Sum.inl x) = Φ x
+      fe Φ Ψ (Sum.inr y) = Ψ y
 
-        go : (k : ℕ)
-            → max x.fst y.fst ≤ k
-            → (a : x.fst ≤ k) (c : y.fst ≤ k)
-            → dist (Nat.le_rec_on a f x.snd) (Nat.le_rec_on c f y.snd) ≡ inductive_limit_dist f x y
-        go zero h a c = base zero (nonpos_iff_eq-zero.0 h) a c
-        go (suc k) h a c =
-            or_elim (Nat.of_le-succ h)
-              (λ h'.
-                rw (Nat.le_rec_on-succ (le_trans (le-max_left x.fst y.fst) h'),
-                    Nat.le_rec_on-succ (le_trans (le-max_right x.fst y.fst) h'),
-                    Isometry.dist-eq (I k))
-                  (go k h' _ _))
-              λ e. base (suc k) e a c
+      Amem : (Φ : X → ↥ (lp (λ (_ : ℕ). ℝ) ⊤)) (Ψ : Y → ↥ (lp (λ (_ : ℕ). ℝ) ⊤)) (z : X ⊎ Y)
+          → fe Φ Ψ z ∈ Set.range Φ ∪ Set.range Ψ
+      Amem Φ Ψ (Sum.inl x) = Set.mem-union_left _ (Set.mem-range_self x)
+      Amem Φ Ψ (Sum.inr y) = Set.mem-union_right _ (Set.mem-range_self y)
 
-    pub inductive_premetric-dist_self : (x : Root.Sigma X) → inductive_limit_dist f x x ≐ 𝟘
-    unfolding inductive_limit_dist
-    inductive_premetric-dist_self _ = in_eq (grind only (dist_self, El-prop))
-
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-      {f : (n : ℕ) → X n → X (n + 1)} (I : (n : ℕ) → Isometry (f n)) where
-    pub inductive_premetric-dist_comm :
-        (x y : Root.Sigma X) → inductive_limit_dist f x y ≐ inductive_limit_dist f y x
-    inductive_premetric-dist_comm x y =
-        let hx : x.fst ≤ max x.fst y.fst = le-max_left x.fst y.fst in
-        let hy : y.fst ≤ max x.fst y.fst = le-max_right x.fst y.fst in
-        rw (inductive_limit_dist-eq-dist I x y (max x.fst y.fst) hx hy,
-            inductive_limit_dist-eq-dist I _ _ _ hy hx)
-          (in_eq (dist_comm (Nat.le_rec_on hx f x.snd) (Nat.le_rec_on hy f y.snd)))
-
-    pub inductive_premetric-dist-triangle : (x y z : Root.Sigma X)
-        → inductive_limit_dist f x z ≤ inductive_limit_dist f x y + inductive_limit_dist f y z
-    inductive_premetric-dist-triangle x y z =
-        let m = max (max x.fst y.fst) z.fst in
-        let hx : x.fst ≤ m = le_trans (le-max_left _ _) (le-max_left _ _) in
-        let hy : y.fst ≤ m = le_trans (le-max_right _ _) (le-max_left _ _) in
-        let hz : z.fst ≤ m = le-max_right _ _ in
-        let E = inductive_limit_dist-eq-dist I in
-        rw (E x z m hx hz, E x y m hx hy, E y z m hy hz) (dist_triangle {α = X m} _ _ _)
-
-    -- Premetric space structure on `Sigma λ n. X n`.
-    abbrev pub inductive_premetric : PseudoMetricSpace (Root.Sigma X)
-    inductive_premetric =
-        PseudoMetricSpace.of_defaults ⦃distα = record { dist = inductive_limit_dist f }⦄
-          inductive_premetric-dist_self inductive_premetric-dist_comm
-          inductive_premetric-dist-triangle
-
-    -- The type giving the inductive limit in a metric space context.
-    unfoldable pub InductiveLimit : Type ℓ
-    InductiveLimit = let instance iI = inductive_premetric in SeparationQuotient (Root.Sigma X)
-
-  pub mod InductiveLimit where
-    mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ {metX : (n : ℕ) → MetricSpace (X n)}
-        {f : (n : ℕ) → X n → X (n + 1)}
-        {I : (n : ℕ)
-          → let instance i = metX n in let instance j = metX (n + 1) in Isometry (f n)} where
-      instance unfoldable abbrev pub coded : Coded (InductiveLimit ⦃metX = metX⦄ I)
-      unfolding InductiveLimit
-      coded =
-          SeparationQuotient.coded ⦃tX = (inductive_premetric ⦃metX = metX⦄ I).to_topological_space⦄
-
-      unfoldable abbrev pub wrap :
-          (x : SeparationQuotient
-            (Root.Sigma X)
-            ⦃tX = (inductive_premetric ⦃metX = metX⦄ I).to_topological_space⦄)
-          → InductiveLimit ⦃metX = metX⦄ I
-      unfolding InductiveLimit
-      wrap x = x
-
-    unfoldable abbrev pub metric_space-cast_uniformity {ℓ} :
-        {α : ℕ → Type ℓ} ⦃cα : (x : ℕ) → Coded (α x)⦄ ⦃metα : (n : ℕ) → MetricSpace (α n)⦄
-        {a : (n : ℕ) → α n → α (n + 1)} {h : (n : ℕ) → Isometry (a n)}
-        (x : let instance ih = inductive_premetric h in
-          Filter (SeparationQuotient (Root.Sigma α) × SeparationQuotient (Root.Sigma α)))
-        → Filter (InductiveLimit h × InductiveLimit h)
-    unfolding InductiveLimit
-    metric_space-cast_uniformity x = x
-
-    mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ where
-      unfoldable abbrev pub unwrap :
-          {metX : (n : ℕ) → MetricSpace (X n)} {f : (n : ℕ) → X n → X (n + 1)}
-          {I : (n : ℕ) → let instance i = metX n in let instance j = metX (n + 1) in Isometry (f n)}
-          (x : InductiveLimit ⦃metX = metX⦄ I)
-          → SeparationQuotient
-              (Root.Sigma X)
-              ⦃tX = (inductive_premetric ⦃metX = metX⦄ I).to_topological_space⦄
-      unfolding InductiveLimit
-      unwrap x = x
-
-      pub metric_space-IsOpen-s_union :
-          ⦃metX : (n : ℕ) → MetricSpace (X n)⦄ {f : (n : ℕ) → X n → X (n + 1)}
-          {I : (n : ℕ) → Isometry (f n)}
-          → let instance iI = inductive_premetric I in
-            (s : Set (Set (InductiveLimit I)))
-            → ((t : Set (InductiveLimit I))
-                → t ∈ s
-                → TopologicalSpace-IsOpen {X = SeparationQuotient (Root.Sigma X)}
-                    (⇑ λ a. ⇓ t (wrap a)))
-            → TopologicalSpace-IsOpen {X = SeparationQuotient (Root.Sigma X)}
-                (⇑ λ a. ⇓ (⋃₀ s) (wrap a))
-      metric_space-IsOpen-s_union {I} =
-          unfold InductiveLimit Set in
-          (SeparationQuotient.metric_space ⦃metα = inductive_premetric I⦄).is_open_s_union'
-
-    mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-        {f : (n : ℕ) → X n → X (n + 1)} {I : (n : ℕ) → Isometry (f n)} where
-      instance abbrev pub wrap-cast : Wrap (InductiveLimit I)
-      wrap-cast = record {
-        Inner = let instance iI = inductive_premetric I in SeparationQuotient (Root.Sigma X);
-        fn = wrap;
-      }
-
-      instance abbrev pub unwrap-cast : Unwrap (InductiveLimit I)
-      unwrap-cast = record {
-        Inner = let instance iI = inductive_premetric I in SeparationQuotient (Root.Sigma X);
-        fn = unwrap;
-      }
-
-    unfoldable abbrev pub metric_space-cast {ℓ} :
-        {α : ℕ → Type ℓ} ⦃cα : (x : ℕ) → Coded (α x)⦄ ⦃metα : (n : ℕ) → MetricSpace (α n)⦄
-        {a : (n : ℕ) → α n → α (n + 1)} {h : (n : ℕ) → Isometry (a n)}
-        (x : let instance ih = inductive_premetric h in Filter (SeparationQuotient (Root.Sigma α)))
-        → Filter (InductiveLimit h)
-    unfolding InductiveLimit
-    metric_space-cast x = x
-
-    instance abbrev pub metric_space {ℓ} :
-        {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-        {f : (n : ℕ) → X n → X (n + 1)} {I : (n : ℕ) → Isometry (f n)}
-        → MetricSpace (InductiveLimit I)
-    metric_space {X} {I} =
-        let premetric = inductive_premetric I in
-        let Q = SeparationQuotient (Root.Sigma X) ⦃tX = premetric.to_topological_space⦄ in
-        let m = SeparationQuotient.metric_space ⦃metα = premetric⦄ in
-        let pm = m.to_pseudo_metric_space in
-        let unif = pm.to_uniform_space in
-        let top_Q = unif.to_topological_space in
-        record {
-          to_pseudo_metric_space = record {
-            to_dist = record { dist = λ a b. pm.dist (unwrap a) (unwrap b) };
-            dist_self' = unfold InductiveLimit unwrap in pm.dist_self';
-            dist_comm' = unfold InductiveLimit unwrap in pm.dist_comm';
-            dist_triangle' = unfold InductiveLimit unwrap in pm.dist_triangle';
-            edist = λ a b. pm.edist (unwrap a) (unwrap b);
-            edist_dist' = unfold InductiveLimit unwrap in pm.edist_dist';
-            to_uniform_space = record {
-              to_topological_space = record {
-                IsOpen = λ s. TopologicalSpace.IsOpenᵖ {X = Q} ⦃i = top_Q⦄ (⇑ λ a. ⇓ s (wrap a));
-                is_open_univ' = unfold InductiveLimit wrap Set in top_Q.is_open_univ';
-                is_open_inter' = unfold InductiveLimit wrap Set in λ s t. top_Q.is_open_inter' _ _;
-                is_open_s_union' = metric_space-IsOpen-s_union {I = I};
-              };
-              uniformity = metric_space-cast_uniformity {h = I} unif.uniformity;
-              symm' = unfold InductiveLimit metric_space-cast_uniformity in unif.symm';
-              comp' = unfold InductiveLimit metric_space-cast_uniformity in unif.comp';
-              nhds_eq_comap_uniformity' =
-                  unfold InductiveLimit metric_space-cast_uniformity wrap Set in
-                  unif.nhds_eq_comap_uniformity';
-            };
-            uniformity_dist' =
-                unfold InductiveLimit metric_space-cast_uniformity unwrap Quotient.coded Set ◌<ᵖ◌
-                  dist in
-                pm.uniformity_dist';
-            to_bornology = record {
-              cobounded = metric_space-cast {h = I} pm.to_bornology.cobounded;
-              le_cofinite' =
-                  unfold InductiveLimit metric_space-cast in pm.to_bornology.le_cofinite';
-            };
-            cobounded_sets' =
-                unfold InductiveLimit metric_space-cast unwrap dist in pm.cobounded_sets';
-          };
-          eq_of_dist_eq_zero' = unfold InductiveLimit unwrap dist in m.eq_of_dist_eq_zero';
-        }
-
-  from InductiveLimit use coded as InductiveLimit-coded, metric_space as InductiveLimit-metric_space
-
-  -- Mapping each `X n` to the inductive limit.
-  unfoldable pub to_inductive_limit {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-      {f : (n : ℕ) → X n → X (n + 1)} (I : (n : ℕ) → Isometry (f n)) (n : ℕ) (x : X n)
-      → InductiveLimit I
-  unfolding InductiveLimit
-  to_inductive_limit I n x = Quotient.mk'' (Root.Sigma.mk n x)
-
-  pub mod InductiveLimit where
-    instance abbrev pub inhabited {ℓ} :
-        {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-        {f : (n : ℕ) → X n → X (n + 1)} (I : (n : ℕ) → Isometry (f n)) ⦃inhX : Inhabited (X 0)⦄
-        → Inhabited (InductiveLimit I)
-    inhabited I = record { default = to_inductive_limit I 0 default }
-
-  from InductiveLimit use inhabited as InductiveLimit-inhabited
-
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-      {f : (n : ℕ) → X n → X (n + 1)} (I : (n : ℕ) → Isometry (f n)) where
-    -- The map `to_inductive_limit n` mapping `X n` to the inductive limit is an isometry.
-    pub to_inductive_limit-Isometry : (n : ℕ) → Isometry (to_inductive_limit I n)
-    unfolding to_inductive_limit Quotient.lift_on₂' Quotient.mk SeparationQuotient.lift₂ dist
-    to_inductive_limit-Isometry n =
-        Isometry.of_dist-eq ⦃cβ = _⦄
-          ⦃metβ = MetricSpace-to_pseudo_metric_space ⦃i = InductiveLimit.metric_space⦄⦄
-          λ x y.
-            inductive_limit_dist-eq-dist I (mathlib.Core.Core.Sigma.mk n x)
-              (mathlib.Core.Core.Sigma.mk n y) n (Nat.le_refl n) (Nat.le_refl n)
-            ∙ ap₂ dist (Nat.le_rec_on_self {C = X} x) (Nat.le_rec_on_self {C = X} y)
-
-    -- The maps `to_inductive_limit n` are compatible with the maps `f n`.
-    pub to_inductive_limit_commute :
-        (n : ℕ) → to_inductive_limit I (suc n) ∘ f n ≡ to_inductive_limit I n
-    unfolding to_inductive_limit SeparationQuotient.mk dist
-    to_inductive_limit_commute n =
-        let instance iI = inductive_premetric I in
-        fun_ext λ x. SeparationQuotient.mk-eq-mk.1 (Inseparable-iff.1 (
-            rw (inductive_limit_dist-eq-dist I _ _ _ (Nat.le_refl (suc n)) (Nat.le-succ n),
-              Nat.le_rec_on_self (f n x), Nat.le_rec_on-succ (Nat.le_refl n) x,
-              Nat.le_rec_on_self x, dist_self (f n x))))
-
-    pub Dense-i_union-range-to_inductive_limit :
-        Dense (⋃ λ (i : ℕ). Set.range (to_inductive_limit I i))
-    unfolding to_inductive_limit Quotient.mk Set.Subsetᵖ ◌≤ᵖ◌
-    Dense-i_union-range-to_inductive_limit =
-        Dense.mono ⦃cX = InductiveLimit.coded {I = I}⦄ ⦃tX = _⦄
-          (in_all₂ λ q _.
-            let h : (a : mathlib.Prelude.Basic.Sigma X)
-                → El (
-                    to_inductive_limit I a.fst a.snd ∈ᵖ ⋃ λ i. Set.range (to_inductive_limit I i)) =
-              λ a. (Set.mem-i_union ⦃cα = InductiveLimit.coded {I = I}⦄).1 (
-                ∣ (a.fst,
-                  (Set.mem-range ⦃cα = InductiveLimit.coded {I = I}⦄).1 (∣ (a.snd, refl) ∣₁)) ∣₁) in
-            Quot.ind {β = λ q. q ∈ᵖ ⋃ λ i. Set.range (to_inductive_limit I i)} h q)
-          (Dense.univ ⦃cX = InductiveLimit.coded {I = I}⦄ ⦃tX = _⦄)
-
-  pub separable_space_inductive_limit_of_SeparableSpace {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
-      ⦃hs : (n : ℕ) → SeparableSpace (X n)⦄ {f : (n : ℕ) → X n → X (n + 1)}
-      (I : (n : ℕ) → Isometry (f n))
-      → SeparableSpace (InductiveLimit I)
-  separable_space_inductive_limit_of_SeparableSpace {X} I =
-      let e = λ (n : ℕ). enc (TopologicalSpace.exists_Countable-Dense (X n)) in
-      let h = λ (n : ℕ). out_and (Classical.choose_spec (e n)) in
-      let s = λ (i : ℕ). to_inductive_limit I i '' Classical.choose (e i) in
-      SeparableSpace.intro (
-        ∣ (⋃ s, (Set.Countable.i_union λ n. Set.Countable.image (h n).0 _,
-          Dense.of_closure (
-            Dense.mono
-              (Set.i_union-subset λ i.
+      B : (p q : NonemptyCompacts (↥ (lp (λ (_ : ℕ). ℝ) ⊤)))
+          → Quotient.mk IsometryRel.setoid p ≡ GhSpace.unwrap (to_gh_space X)
+          → Quotient.mk IsometryRel.setoid q ≡ GhSpace.unwrap (to_gh_space Y)
+          → Metric.hausdorff_dist
+              (Set.range (optimal_gh_injl X Y))
+              (Set.range (optimal_gh_injr X Y))
+            ≤ Metric.hausdorff_dist ⟦ p ⟧ ⟦ q ⟧
+      B p q hp hq =
+          by_em
+            (Metric.hausdorff_dist ⟦ p ⟧ ⟦ q ⟧
+              < Metric.diam (Set.univ {α = X}) + 𝟙 + Metric.diam (Set.univ {α = Y}))
+            (λ bound. obtain (eq-to_gh_space_iff.0 hp) λ Φ hΦ.
+              obtain ((eq-to_gh_space_iff {X = Y}).0 hq) λ Ψ hΨ.
+                let (iΦ, rΦ) = hΦ in
+                let (iΨ, rΨ) = hΨ in
+                let fin : Metric.hausdorff_edist ⟦ p ⟧ ⟦ q ⟧ ≢ ⊤ =
+                  Metric.hausdorff_edist-ne-top_of_Nonempty_of_IsBounded
+                    (NonemptyCompacts.nonempty p) (NonemptyCompacts.nonempty q)
+                    (IsCompact.is_bounded (NonemptyCompacts.is_compact p))
+                    (IsCompact.is_bounded (NonemptyCompacts.is_compact q)) in
+                let mv : ↑ℝ (max_var X Y)
+                    ≡ # 2 * Metric.diam (Set.univ {α = X})
+                      + 𝟙
+                      + # 2 * Metric.diam (Set.univ {α = Y}) =
+                  simp (NnReal.coe-add, NnReal.coe-mul, NnReal.coe-one, NnReal.coe-two)
+                    unfold NnReal NnReal.to_real in refl in
+                let I : Metric.diam (Set.range Φ ∪ Set.range Ψ) ≤ ↑ℝ (max_var X Y) =
+                  nonempty_elim neX λ xX.
+                    obtain
+                      (Metric.exists_dist-lt_of_hausdorff_dist-lt
+                        (subst (λ s. Φ xX ∈ s) rΦ (Set.mem-range_self xX)) bound fin)
+                      λ z hz. obtain (Set.mem-range.0 (subst (λ s. z ∈ s) (sym rΨ) hz.0)) λ w hw.
+                        let ringeq : (a c : ℝ) → a + (a + 𝟙 + c) + c ≡ # 2 * a + 𝟙 + # 2 * c =
+                          λ a c. by_ring (reify terms) tt in
+                        subst (λ v. Metric.diam (Set.range Φ ∪ Set.range Ψ) ≤ v)
+                          (ringeq (Metric.diam (Set.univ {α = X})) (Metric.diam (Set.univ {α = Y}))
+                            ∙ sym mv)
+                          (le_trans
+                            (rw (Isometry.diam-range iΦ, Isometry.diam-range iΨ) at
+                              (Metric.diam-union {s = Set.range Φ} {t = Set.range Ψ}
+                                (Set.mem-range_self xX) (Set.mem-range_self w)))
+                            (add-le-add (add-le-add (le_refl _) (le_of_lt (rw (← hw) at hz.1)))
+                              (le_refl _))) in
+                let F : ProdSpaceFun X Y = λ pr. dist (fe Φ Ψ pr.0) (fe Φ Ψ pr.1) in
+                let Fgood : F ∈ candidates X Y =
+                  in_and
+                    (in_and
+                      (in_and
+                        (in_and
+                          (in_and (in_all₂ λ x y. in_eq (Isometry.dist-eq iΦ x y))
+                            (in_all₂ λ x y. in_eq (Isometry.dist-eq iΨ x y)))
+                          (in_all₂ λ x y. in_eq (dist_comm (fe Φ Ψ x) (fe Φ Ψ y))))
+                        (in_all₃ λ x y z. dist_triangle (fe Φ Ψ x) (fe Φ Ψ y) (fe Φ Ψ z)))
+                      (in_all λ x. in_eq (dist_self (fe Φ Ψ x))))
+                    (in_all₂ λ x y.
+                      le_trans
+                        (Metric.dist-le-diam_of_mem
+                          (subst (λ s. Bornology.IsBounded (s ∪ Set.range Ψ)) (sym rΦ)
+                            (subst (λ s. Bornology.IsBounded (⟦ p ⟧ ∪ s)) (sym rΨ)
+                              (Bornology.IsBounded.union
+                                (IsCompact.is_bounded (NonemptyCompacts.is_compact p))
+                                (IsCompact.is_bounded (NonemptyCompacts.is_compact q)))))
+                          (Amem Φ Ψ x) (Amem Φ Ψ y))
+                        I) in
+                let Fb = candidates_b_of_candidates F Fgood in
                 le_trans
-                  (Continuous.range-subset-closure-image-Dense
-                    (Isometry.continuous (to_inductive_limit-Isometry I i)) (h i).1)
-                  (closure_mono (Set.subset-i_union s i)))
-              (Dense-i_union-range-to_inductive_limit I)))) ∣₁)
+                  (hausdorff_dist_optimal_le-h_d X Y (candidates_b_of_candidates-mem F Fgood))
+                  (le_of_forall_gt_imp_ge_of_dense λ r hr.
+                    max-le_iff.1
+                      (ci_sup-le λ x.
+                          obtain
+                            (Metric.exists_dist-lt_of_hausdorff_dist-lt
+                              (subst (λ s. Φ x ∈ s) rΦ (Set.mem-range_self x)) hr fin)
+                            λ z hz.
+                              obtain (Set.mem-range.0 (subst (λ s. z ∈ s) (sym rΨ) hz.0)) λ y hy.
+                                le_trans
+                                  (ci_inf-le
+                                    (subst (λ (g : Y → ℝ). BddBelow (Set.range g))
+                                      (fun_ext
+                                        λ (y' : Y). add-zero (⟦ Fb ⟧ (Sum.inl x, Sum.inr y')))
+                                      (h_d_below_aux1 {f = Fb} 𝟘))
+                                    y)
+                                  (le_of_lt (rw (← hy) at hz.1)),
+                        ci_sup-le λ y.
+                          obtain
+                            (Metric.exists_dist-lt_of_hausdorff_dist-lt'
+                              (subst (λ s. Ψ y ∈ s) rΨ (Set.mem-range_self y)) hr fin)
+                            λ z hz.
+                              obtain (Set.mem-range.0 (subst (λ s. z ∈ s) (sym rΦ) hz.0)) λ x hx.
+                                le_trans
+                                  (ci_inf-le
+                                    (subst (λ (g : X → ℝ). BddBelow (Set.range g))
+                                      (fun_ext
+                                        λ (x' : X). add-zero (⟦ Fb ⟧ (Sum.inl x', Sum.inr y)))
+                                      (h_d_below_aux2 {f = Fb} 𝟘))
+                                    x)
+                                  (le_of_lt (rw (← hx) at hz.1)))))
+            λ h.
+              le_trans (hausdorff_dist_optimal_le-h_d X Y candidates_b_dist-mem-candidates_b)
+                (le_trans h_d-candidates_b_dist-le (not-lt.0 h))
 
-pub from Metric.GlueSpace use
-    wrap-cast as Metric-GlueSpace-wrap-cast, unwrap-cast as Metric-GlueSpace-unwrap-cast
-pub from Metric.InductiveLimit use
-    wrap-cast as Metric-InductiveLimit-wrap-cast, unwrap-cast as Metric-InductiveLimit-unwrap-cast
-pub from Metric use
-    metric_space_sum as Metric-metric_space_sum, inhabited_left as Metric-inhabited_left,
-    inhabited_right as Metric-inhabited_right
-unfoldable pub from Metric.GlueSpace use coded as Metric-GlueSpace-coded
-pub from Metric.GlueSpace use metric_space as Metric-GlueSpace-metric_space
-unfoldable pub from Metric.InductiveLimit use coded as Metric-InductiveLimit-coded
-pub from Metric.InductiveLimit use
-    metric_space as Metric-InductiveLimit-metric_space, inhabited as Metric-InductiveLimit-inhabited
+  -- The Gromov-Hausdorff distance can also be realized by a coupling in ℓ^∞(ℝ), by embedding
+  -- the optimal coupling through its Kuratowski embedding.
+  pub gh_dist-eq-hausdorff_dist {ℓ κ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄
+      (Y : Type κ) ⦃cY : Coded Y⦄ ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃neY : Nonempty Y⦄
+      → ∃₂ λ (Φ : X → ↥ (lp (λ (_ : ℕ). ℝ) ∞)) (Ψ : Y → ↥ (lp (λ (_ : ℕ). ℝ) ∞)).
+        Isometry Φ × (Isometry Ψ × gh_dist X Y ≡ Metric.hausdorff_dist (Set.range Φ) (Set.range Ψ))
+  gh_dist-eq-hausdorff_dist X Y =
+      let C = OptimalGhCoupling X Y in
+      let instance s =
+        TopologicalSpace.SecondCountableTopology.to_separable_space
+          ⦃sctα = TopologicalSpace.second_countable_topology C
+            ⦃linX = lindelof_space_of_sigma_compact_space⦄⦄ in
+      let F = kuratowski_embedding C in
+      let I = kuratowski_embedding-isometry C in
+      let l = optimal_gh_injl X Y in
+      let r = optimal_gh_injr X Y in
+      witness₂ (F ∘ l) (F ∘ r) (Isometry.comp I (Isometry-optimal_gh_injl X Y),
+        (Isometry.comp I (Isometry-optimal_gh_injr X Y),
+        sym hausdorff_dist_optimal
+          ∙ sym (Metric.hausdorff_dist-image I)
+          ∙ sym (ap₂ Metric.hausdorff_dist (Set.range-comp' F l) (Set.range-comp' F r))))
 
--- ── rulesets
-pub ruleset simps = (Metric.Sigma.dist-ne, Metric.Sigma.dist_same)
+  pub mod GhSpace where
+    mod _ (x y : GhSpace) where
+      pub metric_space-dist_comm : Dist-dist x y ≐ Dist-dist y x
+      metric_space-dist_comm = in_eq (
+          ap s_inf (
+            sym (
+              rw (← Set.image-swap-prod, ← Set.image-comp)
+                (Set.image_congr λ a _. Metric.hausdorff_dist_comm))))
+
+      pub metric_space-eq_of_dist-eq-zero : Dist-dist x y ≡ 𝟘 → x ≐ y
+      unfolding dist
+      metric_space-eq_of_dist-eq-zero h =
+          obtain₂ (gh_dist-eq-hausdorff_dist (Rep x) (Rep y)) λ Φ Ψ (a, (b, D)).
+            let c = IsCompact.range (Isometry.continuous a) in
+            let d = IsCompact.range (Isometry.continuous b) in
+            let R : Set.range Φ ≡ Set.range Ψ =
+              (IsClosed.hausdorff_dist-zero_iff_eq (IsCompact.is_closed c) (IsCompact.is_closed d) (
+                  Metric.hausdorff_edist-ne-top_of_Nonempty_of_IsBounded (Set.range-Nonempty Φ)
+                    (Set.range-Nonempty Ψ) (IsCompact.is_bounded c) (IsCompact.is_bounded d))).0
+                (sym D ∙ sym (dist-gh_dist x y) ∙ h) in
+            let T : ⟨ ↥ (Set.range Ψ) ≃ᵢ Rep y ⟩ ≡ ⟨ ↥ (Set.range Φ) ≃ᵢ Rep y ⟩ =
+              ap (λ s. ⟨ ↥ s ≃ᵢ Rep y ⟩) (sym R) in
+            in_eq (
+              sym (to_gh_space-Rep x)
+              ∙ to_gh_space-eq-to_gh_space_iff_IsometryEquiv.1 (Nonempty.intro (
+                  IsometryEquiv.trans (Isometry.isometry_equiv_on_range a)
+                    (cast (in_eq T) (IsometryEquiv.symm (Isometry.isometry_equiv_on_range b)))))
+              ∙ to_gh_space-Rep y)
+
+    pub metric_space-dist_self : (x : GhSpace) → Dist-dist x x ≐ 𝟘
+    unfolding dist
+    metric_space-dist_self x = in_eq (
+        le_antisymm
+          (rw (← dist-gh_dist x x, Metric.hausdorff_dist_self_zero {α = Rep x} {s = Set.range id})
+            at (gh_dist-le-hausdorff_dist (Isometry.id {α = Rep x}) Isometry.id))
+          (rw (dist-gh_dist x x, ← hausdorff_dist_optimal) Metric.hausdorff_dist_nonneg))
+
+    pub metric_space-dist-triangle :
+        (x y z : GhSpace) → Dist-dist x z ≤ Dist-dist x y + Dist-dist y z
+    unfolding dist
+    metric_space-dist-triangle x y z =
+        let hΦ = Isometry-optimal_gh_injr (Rep x) (Rep y) in
+        let hΨ = Isometry-optimal_gh_injl (Rep y) (Rep z) in
+        let l = Metric.to_glue_l-Isometry hΦ hΨ in
+        let r = Metric.to_glue_r-Isometry hΦ hΨ in
+        let a = Isometry.comp l (Isometry-optimal_gh_injl _ _) in
+        let b = Isometry.comp l (Isometry-optimal_gh_injr _ _) in
+        le_trans
+          (rw (← dist-gh_dist x z) at
+            (gh_dist-le-hausdorff_dist a (Isometry.comp r (Isometry-optimal_gh_injr _ _))))
+          (le_trans
+            (Metric.hausdorff_dist_triangle (
+              Metric.hausdorff_edist-ne-top_of_Nonempty_of_IsBounded (Set.range-Nonempty _)
+                (Set.range-Nonempty _)
+                (IsCompact.is_bounded (IsCompact.range (Isometry.continuous a)))
+                (IsCompact.is_bounded (IsCompact.range (Isometry.continuous b)))))
+            (le_of_eq (
+              ap₂ ◌+◌
+                (rw (Set.range-comp, Set.range-comp, Metric.hausdorff_dist-image l,
+                  hausdorff_dist_optimal, dist-gh_dist x y))
+                (rw (Metric.to_glue_commute hΦ hΨ, Set.range-comp, Set.range-comp,
+                  Metric.hausdorff_dist-image r, hausdorff_dist_optimal, dist-gh_dist y z)))))
+
+    -- The Gromov-Hausdorff distance defines a genuine distance on the Gromov-Hausdorff space.
+    instance abbrev pub metric_space : MetricSpace GhSpace
+    metric_space =
+        MetricSpace.of_defaults metric_space-dist_self metric_space-dist_comm
+          metric_space-dist-triangle metric_space-eq_of_dist-eq-zero
+
+  from GhSpace use metric_space as GhSpace-metric_space
+
+pub from GromovHausdorff.GhSpace use wrap-cast as GromovHausdorff-GhSpace-wrap-cast
+pub from GromovHausdorff.IsometryRel use
+    encodes as GromovHausdorff-IsometryRel-encodes, setoid as GromovHausdorff-IsometryRel-setoid,
+    mere as GromovHausdorff-IsometryRel-mere
+unfoldable pub from GromovHausdorff.GhSpace use coded as GromovHausdorff-GhSpace-coded
+unfoldable pub from GromovHausdorff.GhSpace.Rep use coded as GromovHausdorff-GhSpace-Rep-coded
+pub from GromovHausdorff.GhSpace use
+    inhabited as GromovHausdorff-GhSpace-inhabited,
+    unwrap-cast as GromovHausdorff-GhSpace-unwrap-cast,
+    has_dist as GromovHausdorff-GhSpace-has_dist,
+    metric_space as GromovHausdorff-GhSpace-metric_space
+pub from GromovHausdorff use
+    rep_gh_space_metric_space as GromovHausdorff-rep_gh_space_metric_space,
+    rep_g_h_space_compact_space as GromovHausdorff-rep_g_h_space_compact_space,
+    rep_g_h_space_nonempty as GromovHausdorff-rep_g_h_space_nonempty
+
+pub mod NonemptyCompacts where
+  -- In particular, nonempty compacts of a metric space map to `GromovHausdorff.GhSpace`.
+  unfoldable pub to_gh_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ (p : NonemptyCompacts X)
+      → GromovHausdorff.GhSpace
+  to_gh_space p = GromovHausdorff.to_gh_space (↥ p)
+
+pub mod GromovHausdorff where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ where
+    pub gh_dist-le-NonemptyCompacts-dist : (p q : NonemptyCompacts X)
+        → dist (NonemptyCompacts.to_gh_space p) (NonemptyCompacts.to_gh_space q) ≤ dist p q
+    unfolding gh_dist Metric.hausdorff_dist NonemptyCompacts.to_gh_space Set ◌∈ᵖ◌ dist edist
+    gh_dist-le-NonemptyCompacts-dist p q =
+        rw (Subtype.range-coe-Subtype {α = X}, Subtype.range-coe-Subtype {α = X}) at
+          (gh_dist-le-hausdorff_dist (Isometry.Subtype-coe {s = ⟦ p ⟧})
+            (Isometry.Subtype-coe {s = ⟦ q ⟧}))
+
+    pub to_gh_space_lipschitz : LipschitzWith 𝟙 (NonemptyCompacts.to_gh_space {X = X})
+    to_gh_space_lipschitz = LipschitzWith.mk-one gh_dist-le-NonemptyCompacts-dist
+
+    pub to_gh_space-Continuous : Continuous (NonemptyCompacts.to_gh_space {X = X})
+    to_gh_space-Continuous = LipschitzWith.continuous to_gh_space_lipschitz
+
+    -- If there are subsets which are `ε₁`-dense and `ε₃`-dense in two spaces, and
+    -- isometric up to `ε₂`, then the Gromov-Hausdorff distance between the spaces is bounded by
+    -- `ε₁ + ε₂ / # 2 + ε₃`.
+    pub gh_dist-le_of_approx_subsets {κ} :
+        ⦃cptX : CompactSpace X⦄ ⦃neX : Nonempty X⦄ {Y : Type κ} ⦃cY : Coded Y⦄
+        ⦃metY : MetricSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃neY : Nonempty Y⦄ {s : Set X} (Φ : ↥ s → Y)
+        {ε₁ ε₂ ε₃ : ℝ} (hs : (x : X) → ∃ λ (y : X). y ∈ s × dist x y ≤ ε₁)
+        (hs' : (x : Y) → ∃ λ (y : ↥ s). dist x (Φ y) ≤ ε₃)
+        (H : (x y : ↥ s) → ∣ dist x y - dist (Φ x) (Φ y) ∣ ≤ ε₂)
+        → gh_dist X Y ≤ ε₁ + ε₂ / # 2 + ε₃
+    unfolding Metric.glue_dist dist
+    gh_dist-le_of_approx_subsets ⦃neX⦄ {Y} ⦃neY⦄ {s} Φ {ε₁} {ε₂} {ε₃} hs hs' H = le_of_not-gt λ hlt.
+        Linarith.lt_irrefl {a = gh_dist X Y} (
+          linarith
+            (over_field ℝ
+              ⨾ hlt
+              ⨾ (main ((gh_dist X Y - (ε₁ + ε₂ / # 2 + ε₃)) / # 2)
+                  (linarith (over_field ℝ ⨾ hlt) (reify terms) found tt)))
+            (reify terms) found tt)
+      where
+        aux :
+            ⦃m : MetricSpace (X ⊎ Y)⦄ (Fl : X → X ⊎ Y) (Fr : Y → X ⊎ Y)
+            (hl : (x y : X) → dist (Fl x) (Fl y) ≡ dist x y)
+            (hr : (x y : Y) → dist (Fr x) (Fr y) ≡ dist x y) (ε : ℝ) (hε : 𝟘 ≤ ε)
+            (hg : (p : ↥ s) → dist (Fl p.0) (Fr (Φ p)) ≡ ε) (e1 : 𝟘 ≤ ε₁) (e3 : 𝟘 ≤ ε₃)
+            (sne : Set.Nonempty s)
+            → gh_dist X Y ≤ ε₁ + ε + ε₃
+        aux Fl Fr hl hr ε hε hg e1 e3 sne =
+            let Il = Isometry.of_dist-eq hl in
+            let Ir = Isometry.of_dist-eq hr in
+            let BL = IsCompact.is_bounded (IsCompact.range ⦃tY = _⦄ (Isometry.continuous Il)) in
+            let BR = IsCompact.is_bounded (IsCompact.range ⦃tY = _⦄ (Isometry.continuous Ir)) in
+            let t3 : Metric.hausdorff_dist (Set.range Fl) (Fl '' s) ≤ ε₁ =
+              rw (← Set.image-univ {f = Fl}, Metric.hausdorff_dist-image Il)
+                (Metric.hausdorff_dist-le_of_mem-dist e1 (λ x _. hs x)
+                  λ x _. ∣ (x, (Set.mem-univ x, le_trans (le_of_eq (dist_self x)) e1)) ∣₁) in
+            let t4 : Metric.hausdorff_dist (Fl '' s) (Fr '' Set.range Φ) ≤ ε =
+              Metric.hausdorff_dist-le_of_mem-dist hε
+                (λ x' hx'. obtain ((Set.mem-image Fl s x').0 hx') λ x hx.
+                  let q : ↥ s = (x, hx.0) in
+                  ∣ (Fr (Φ q), (Set.mem-image_of_mem Fr (Set.mem-range_self q),
+                    rw (← hx.1) (le_of_eq (hg q)))) ∣₁)
+                λ x' hx'. obtain ((Set.mem-image Fr (Set.range Φ) x').0 hx') λ y hy.
+                  obtain (Set.mem-range.0 hy.0) λ p hp. ∣ (Fl p.0, (Set.mem-image_of_mem Fl p.1,
+                    rw (← hy.1, ← hp, dist_comm) (le_of_eq (hg p)))) ∣₁ in
+            let t5 : Metric.hausdorff_dist (Fr '' Set.range Φ) (Set.range Fr) ≤ ε₃ =
+              rw (← Set.image-univ {f = Fr}, Metric.hausdorff_dist-image Ir)
+                (Metric.hausdorff_dist-le_of_mem-dist e3
+                  (λ x _. ∣ (x, (Set.mem-univ x, le_trans (le_of_eq (dist_self x)) e3)) ∣₁)
+                  λ x _. obtain (hs' x) λ y Dy. ∣ (Φ y, (Set.mem-range_self y, Dy)) ∣₁) in
+            linarith
+              (over_field ℝ
+                ⨾ (gh_dist-le-hausdorff_dist Il Ir)
+                ⨾ (Metric.hausdorff_dist_triangle {u = Set.range Fr} (
+                    Metric.hausdorff_edist-ne-top_of_Nonempty_of_IsBounded (Set.range-Nonempty Fl)
+                      (Set.Nonempty.image Fl sne) BL
+                      (Bornology.IsBounded.subset BL (Set.image-subset-range Fl s))))
+                ⨾ (Metric.hausdorff_dist_triangle' {s = Fl '' s} (
+                    Metric.hausdorff_edist-ne-top_of_Nonempty_of_IsBounded
+                      (Set.Nonempty.image Fr
+                        (Set.range-Nonempty ⦃h = Set.Nonempty.to_subtype sne⦄ Φ))
+                      (Set.range-Nonempty Fr)
+                      (Bornology.IsBounded.subset BR (Set.image-subset-range Fr (Set.range Φ))) BR))
+                ⨾ t3
+                ⨾ t4
+                ⨾ t5)
+              (reify terms) found tt
+
+        main : (δ : ℝ) → 𝟘 < δ → gh_dist X Y ≤ ε₁ + ε₂ / # 2 + ε₃ + δ
+        main δ δ0 = nonempty_elim neX λ xX. obtain (hs xX) λ xs hxs. nonempty_elim neY λ y0.
+            obtain (hs' y0) λ z0 hz0.
+              let sne : Set.Nonempty s = Set.Nonempty.fold (∣ (xs, hxs.0) ∣₁) in
+              let nZ = Set.Nonempty.to_subtype sne in
+              let e2 = le_trans (abs_nonneg _) (H (xs, hxs.0) (xs, hxs.0)) in
+              linarith
+                (over_field ℝ
+                  ⨾ (aux
+                      ⦃m = Metric.glue_metric_approx ⦃neZ = nZ⦄ (λ x. x.0) Φ (ε₂ / # 2 + δ)
+                        (linarith (over_field ℝ ⨾ e2 ⨾ δ0) (reify terms) found tt)
+                        λ p q. linarith (over_field ℝ ⨾ (H p q) ⨾ δ0) (reify terms) found tt⦄
+                      Sum.inl Sum.inr (λ x y. refl) (λ x y. refl) (ε₂ / # 2 + δ)
+                      (linarith (over_field ℝ ⨾ e2 ⨾ δ0) (reify terms) found tt)
+                      (Metric.glue_dist-glued-points ⦃neZ = nZ⦄ (λ x. x.0) Φ (ε₂ / # 2 + δ))
+                      (le_trans (dist_nonneg {α = X}) hxs.1) (le_trans (dist_nonneg {α = Y}) hz0)
+                      sne))
+                (reify terms) found tt
+
+  pub mod GhSpace where
+    -- The Gromov-Hausdorff space is second countable.
+    instance pub second_countable_topology : SecondCountableTopology GhSpace
+    second_countable_topology = Metric.second_countable_of_countable_discretization λ δ δpos.
+        ∣ (⟨ Sigma (λ (n : ℕ). Fin n → Fin n → ℤ) ⟩,
+          ∣ (Sigma.encodable,
+            ∣ (F (# 2 / # 5 * δ) (pos25 δ δpos),
+              λ p q hpq.
+                subst (λ w. w ≤ δ) (sym (dist-gh_dist p q))
+                  (subst (λ w. gh_dist (Rep p) (Rep q) ≤ w) (eδ δ)
+                    (main (# 2 / # 5 * δ) (pos25 δ δpos) p q hpq))) ∣₁) ∣₁) ∣₁
+      where
+        pos25 : (δ : ℝ) → 𝟘 < δ → 𝟘 < # 2 / # 5 * δ
+        pos25 δ δpos = mul-pos (div-pos Nat.of_nat-pos Nat.of_nat-pos) δpos
+
+        eδ : (δ : ℝ) → # 2 / # 5 * δ + # 2 / # 5 * δ / # 2 + # 2 / # 5 * δ ≡ δ
+        eδ δ = by_field (reify terms) tt
+
+        cover : (ε : ℝ)
+            → 𝟘 < ε
+            → (p : GhSpace)
+            → ∃ λ (t : Set (Rep p)).
+              El (Set.Finiteᵖ t ∧ᵖ Set.univ {α = Rep p} ⊆ᵖ ⋃∈ t λ x. ball x ε)
+        cover ε εpos p =
+            ∥∥₁_map (Finite.cover_balls_of_IsCompact IsCompact.univ εpos)
+              λ (t, h). (t, in_and h.1.0 h.1.1)
+
+        SS : (ε : ℝ)
+            → 𝟘 < ε
+            → (p : GhSpace)
+            → Subtype
+                λ (t : Set (Rep p)). Set.Finiteᵖ t ∧ᵖ Set.univ {α = Rep p} ⊆ᵖ ⋃∈ t λ x. ball x ε
+        SS ε εpos p = Classical.indefinite_description _ (in_exists (cover ε εpos p))
+
+        E : (ε : ℝ) (εpos : 𝟘 < ε) (p : GhSpace)
+            → ↥ (SS ε εpos p).0 ≃ Fin (Nat.card (↥ (SS ε εpos p).0))
+        E ε εpos p =
+            Finite.equiv_fin (↥ (SS ε εpos p).0)
+              ⦃finα = dec unfold Set.Finiteᵖ in (SS ε εpos p).1 ⬝₀⦄
+
+        F : (ε : ℝ) → 𝟘 < ε → GhSpace → Sigma λ (n : ℕ). Fin n → Fin n → ℤ
+        F ε εpos p =
+            Sigma.mk (Nat.card (↥ (SS ε εpos p).0))
+              λ a b. ⌊ ε ⁻¹ * dist (⟦ Equiv.symm (E ε εpos p) ⟧ a) (⟦ Equiv.symm (E ε εpos p) ⟧ b) ⌋
+
+        Npq : (ε : ℝ) (εpos : 𝟘 < ε) (p q : GhSpace)
+            → F ε εpos p ≡ F ε εpos q
+            → Nat.card (↥ (SS ε εpos p).0) ≡ Nat.card (↥ (SS ε εpos q).0)
+        Npq ε εpos p q hpq = (Sigma.mk-inj_iff.0 hpq).0
+
+        Ψ : (ε : ℝ) (εpos : 𝟘 < ε) (p q : GhSpace)
+            → F ε εpos p ≡ F ε εpos q
+            → ↥ (SS ε εpos p).0
+            → ↥ (SS ε εpos q).0
+        Ψ ε εpos p q hpq x =
+            ⟦ Equiv.symm (E ε εpos q) ⟧ (Fin.cast (in_eq (Npq ε εpos p q hpq)) (⟦ E ε εpos p ⟧ x))
+
+        h1 : (ε : ℝ) (εpos : 𝟘 < ε) (p : GhSpace) (x : Rep p)
+            → ∃ λ (y : Rep p). y ∈ (SS ε εpos p).0 × dist x y ≤ ε
+        h1 ε εpos p x =
+            obtain₂
+              (Set.mem-i_union₂.0 (Set.mem_of_subset_of_mem ((SS ε εpos p).1 ⬝₁) (Set.mem-univ x)))
+              λ y ys hy. ∣ (y, (ys, le_of_lt (Metric.mem-ball.0 hy))) ∣₁
+
+        h2 : (ε : ℝ) (εpos : 𝟘 < ε) (p q : GhSpace) (hpq : F ε εpos p ≡ F ε εpos q) (x : Rep q)
+            → ∃ λ (z : ↥ (SS ε εpos p).0). dist x (Ψ ε εpos p q hpq z).0 ≤ ε
+        h2 ε εpos p q hpq x =
+            obtain₂
+              (Set.mem-i_union₂.0 (Set.mem_of_subset_of_mem ((SS ε εpos q).1 ⬝₁) (Set.mem-univ x)))
+              λ y ys hy.
+                let z =
+                  ⟦ Equiv.symm (E ε εpos p) ⟧
+                    (Fin.cast (in_eq (sym (Npq ε εpos p q hpq))) (⟦ E ε εpos q ⟧ (y, ys))) in
+                let e : (Ψ ε εpos p q hpq z).0 ≡ y =
+                  ap
+                    (λ w. (⟦ Equiv.symm (E ε εpos q) ⟧ (Fin.cast (in_eq (Npq ε εpos p q hpq)) w)).0)
+                    (Equiv.apply_symm_apply (E ε εpos p)
+                      (Fin.cast (in_eq (sym (Npq ε εpos p q hpq))) (⟦ E ε εpos q ⟧ (y, ys))))
+                  ∙ ap (λ w. w.0) (Equiv.symm_apply_apply (E ε εpos q) (y, ys)) in
+                ∣ (z, subst (λ w. dist x w ≤ ε) (sym e) (le_of_lt (Metric.mem-ball.0 hy))) ∣₁
+
+        fin : (ε a b : ℝ) → 𝟘 < ε → ∣ ε ⁻¹ * a - ε ⁻¹ * b ∣ < 𝟙 → ∣ a - b ∣ ≤ ε
+        fin ε a b εpos h =
+            let k : ε ⁻¹ * a - ε ⁻¹ * b ≡ ε ⁻¹ * (a - b) = by_field (reify terms) tt in
+            let k2 : ∣ ε ⁻¹ * (a - b) ∣ ≡ ε ⁻¹ * ∣ a - b ∣ =
+              abs-mul (ε ⁻¹) (a - b)
+              ∙ ap (◌* ∣ a - b ∣) (abs_of_nonneg (le_of_lt (inv-pos.1 εpos))) in
+            let h' : ε ⁻¹ * ∣ a - b ∣ < 𝟙 = subst (λ w. w < 𝟙) k2 (subst (λ w. ∣ w ∣ < 𝟙) k h) in
+            let m : ε * (ε ⁻¹ * ∣ a - b ∣) ≤ ε * 𝟙 =
+              mul-le-mul_of_nonneg_left (le_of_lt h') (le_of_lt εpos) in
+            let e : ε * (ε ⁻¹ * ∣ a - b ∣) ≡ ∣ a - b ∣ =
+              rw (mul-inv_cancel_left₀ (ne_of_gt εpos)) in
+            subst (λ w. w ≤ ε) e (subst (λ w. ε * (ε ⁻¹ * ∣ a - b ∣) ≤ w) (mul-one ε) m)
+
+        h3 :
+            (ε : ℝ) (εpos : 𝟘 < ε) (p q : GhSpace) (hpq : F ε εpos p ≡ F ε εpos q)
+            (x y : ↥ (SS ε εpos p).0)
+            → ∣ dist x y - dist (Ψ ε εpos p q hpq x).0 (Ψ ε εpos p q hpq y).0 ∣ ≤ ε
+        h3 ε εpos p q hpq x y =
+            let hh : ⌊ ε ⁻¹ * dist x y ⌋
+                ≡ ⌊ ε ⁻¹ * dist (Ψ ε εpos p q hpq x) (Ψ ε εpos p q hpq y) ⌋ =
+              sym (
+                ap₂ (λ a b. ⌊ ε ⁻¹ * dist a b ⌋) (Equiv.symm_apply_apply (E ε εpos p) x)
+                  (Equiv.symm_apply_apply (E ε εpos p) y))
+              ∙ (Fin.heq-fun₂_iff (Npq ε εpos p q hpq) (Npq ε εpos p q hpq)).0
+                  (Sigma.mk-inj_iff.0 hpq).1 (⟦ E ε εpos p ⟧ x) (⟦ E ε εpos p ⟧ y) in
+            subst (λ w. ∣ dist x y - w ∣ ≤ ε)
+              (Subtype.dist-eq (Ψ ε εpos p q hpq x) (Ψ ε εpos p q hpq y))
+              (fin ε _ _ εpos (Int.abs-sub-lt-one_of_floor-eq-floor hh))
+
+        main : (ε : ℝ) (εpos : 𝟘 < ε) (p q : GhSpace)
+            → F ε εpos p ≡ F ε εpos q
+            → gh_dist (Rep p) (Rep q) ≤ ε + ε / # 2 + ε
+        main ε εpos p q hpq =
+            gh_dist-le_of_approx_subsets (λ z. (Ψ ε εpos p q hpq z).0) (h1 ε εpos p)
+              (h2 ε εpos p q hpq) (h3 ε εpos p q hpq)
+
+  from GhSpace use second_countable_topology as GhSpace-second_countable_topology
+
+  -- Compactness criterion: a closed set of compact metric spaces is compact if the spaces have
+  -- a uniformly bounded diameter, and for all `ε` the number of balls of radius `ε` required
+  -- to cover the spaces is uniformly bounded. This is an equivalence, but we only prove the
+  -- interesting direction that these conditions imply compactness.
+  pub totally_bounded :
+      {t : Set GhSpace} {C : ℝ} {u : ℕ → ℝ} {K : ℕ → ℕ} (ulim : Tendsto u at_top (𝓝 𝟘))
+      (hdiam : (p : GhSpace) → p ∈ t → Metric.diam (Set.univ {α = GhSpace.Rep p}) ≤ C)
+      (hcov : (p : GhSpace)
+        → p ∈ t
+        → (n : ℕ)
+        → ∃ λ (s : Set (GhSpace.Rep p)).
+          ♯ᶜ ↥ s ≤ ℕ↑ (K n) × Set.univ ⊆ ⋃∈ s λ (x : GhSpace.Rep p). ball x (u n))
+      → TotallyBounded t
+  unfolding dist
+  totally_bounded {t} {C} {u} {K} ulim hdiam hcov =
+      Metric.TotallyBounded-of_finite_discretization λ δ δpos.
+        let ε : ℝ = δ / # 8 in
+        let εpos : 𝟘 < ε = div-pos δpos Nat.of_nat-pos in
+        let fin : 𝟘 + # 3 * ε / # 2 + # 3 * ε < δ =
+          linarith (over_field ℝ ⨾ δpos) (reify terms) found tt in
+        obtain (Metric.Tendsto-at_top.0 ulim _ εpos) λ n hn.
+          let un : u n ≤ ε = le_of_lt (
+            lt_of_le_of_lt (le-abs_self (u n))
+              (rw (Real.dist-eq, sub-zero (u n)) at (hn n le_rfl))) in
+          ∣ (⟨ (Fin (K n) → Fin (K n) → Fin (suc ⌊ ε ⁻¹ * max C 𝟘 ⌋₊)) ⟩,
+            ∣ (Pi.fintype,
+              ∣ (ff ε n,
+                λ p q hpq. rw (dist-gh_dist p.0 q.0) (
+                  lt_of_le_of_lt
+                    (gh_dist-le_of_approx_subsets (λ z. pts n q (idx n p z.0))
+                      (λ x. ∣ (x, (Set.mem-univ x, le_of_eq (dist_self x))) ∣₁)
+                      (hs' ε εpos n un p q hpq) (hH ε εpos n un p q hpq))
+                    fin)) ∣₁) ∣₁) ∣₁
+    where
+      ch : {A : Type 0} ⦃cA : Coded A⦄ {p : A → Ω} → (∃ λ (a : A). El (p a)) → (a : A) × El (p a)
+      ch h = (Classical.choose (in_exists h), Classical.choose_spec (in_exists h))
+
+      enum : (p : GhSpace) (s : Set (GhSpace.Rep p)) (n : ℕ)
+          → ♯ᶜ ↥ s ≤ ℕ↑ (K n)
+          → ∃ λ (e : Fin (K n) → GhSpace.Rep p).
+            (y : GhSpace.Rep p) → y ∈ s → ∃ λ (i : Fin (K n)). e i ≡ y
+      enum p s n hs =
+          obtain (Cardinal.lt-aleph0.0 (lt_of_le_of_lt hs Cardinal.nat_cast-lt-aleph0)) λ N hN.
+            nonempty_elim (Cardinal.eq.0 (hN ∙ sym (Cardinal.mk-Fin N))) λ Eqv.
+              ∣ (λ i.
+                dite (i.val <ᵖ N) ⦃h = Classical.prop_decidable _⦄
+                  (λ h. (⟦ Equiv.symm Eqv ⟧ (Fin.mk i.val h)).0)
+                  λ _. Classical.choice rep_g_h_space_nonempty,
+                λ y ys.
+                  let k = ⟦ Eqv ⟧ (y, ys) in
+                  ∣ (Fin.mk k.val (lt_of_lt_of_le (Fin.is_lt k) (Nat.cast-le.0 (rw hN at hs))),
+                    dite-eq_left {h = Classical.prop_decidable (k.val <ᵖ N)} (Fin.is_lt k)
+                      ∙ ap (λ z. z.0) (Equiv.symm_apply_apply Eqv (y, ys))) ∣₁) ∣₁
+
+      cover : (n : ℕ) (p : ↥ t)
+          → ∃ λ (e : Fin (K n) → GhSpace.Rep p.0).
+            El (∀ᵖ λ (x : GhSpace.Rep p.0). ∃ᵖ λ (i : Fin (K n)). dist x (e i) <ᵖ u n)
+      cover n p = obtain (hcov p.0 p.1 n) λ s hs. obtain (enum p.0 s n hs.0) λ e he. ∣ (e,
+          in_all λ x. in_exists (
+            obtain₂
+              (Set.mem-i_union₂.0 (Set.Subset.unfold (unfold ◌≤ᵖ◌ in hs.1) x (Set.mem-univ x)))
+              λ y ys hy. ∥∥₁_map (he y ys) λ (i, hi). (i, rw hi (Metric.mem-ball.0 hy)))) ∣₁
+
+      pts : (n : ℕ) (p : ↥ t) → Fin (K n) → GhSpace.Rep p.0
+      pts n p = (ch (cover n p)).0
+
+      ptsp : (n : ℕ) (p : ↥ t) (x : GhSpace.Rep p.0) → ∃ λ (i : Fin (K n)). dist x (pts n p i) < u n
+      ptsp n p x = dec ((ch (cover n p)).1 ⬝ x)
+
+      idx : (n : ℕ) (p : ↥ t) → GhSpace.Rep p.0 → Fin (K n)
+      idx n p x = (ch (ptsp n p x)).0
+
+      idxp : (n : ℕ) (p : ↥ t) (x : GhSpace.Rep p.0) → dist x (pts n p (idx n p x)) < u n
+      idxp n p x = (ch (ptsp n p x)).1
+
+      ff : (ε : ℝ) (n : ℕ) → ↥ t → Fin (K n) → Fin (K n) → Fin (suc ⌊ ε ⁻¹ * max C 𝟘 ⌋₊)
+      ff ε n p i j =
+          Fin.mk (min ⌊ ε ⁻¹ * max C 𝟘 ⌋₊ ⌊ ε ⁻¹ * dist (pts n p i) (pts n p j) ⌋₊)
+            (lt_of_le_of_lt (min-le_left _ _) (Nat.lt-succ_self _))
+
+      fl : (ε : ℝ)
+          → 𝟘 < ε
+          → (n : ℕ) (p : ↥ t) (i j : Fin (K n))
+          → (ff ε n p i j).val ≡ ⌊ ε ⁻¹ * dist (pts n p i) (pts n p j) ⌋₊
+      fl ε εpos n p i j = min-eq_right (
+          Monotone.unfold Nat.floor_mono _ _ (
+            mul-le-mul_of_nonneg_left
+              (le_trans
+                (Metric.dist-le-diam_of_mem (IsCompact.is_bounded IsCompact.univ) (Set.mem-univ _)
+                  (Set.mem-univ _))
+                (le_trans (hdiam p.0 p.1) (le-max_left C 𝟘)))
+              (le_of_lt (inv-pos.1 εpos))))
+
+      floor_close : {ε a b : ℝ} → 𝟘 < ε → ⌊ ε ⁻¹ * a ⌋₊ ≡ ⌊ ε ⁻¹ * b ⌋₊ → 𝟘 ≤ a → 𝟘 ≤ b → a - b < ε
+      floor_close {ε} {a} {b} εpos e ha hb =
+          let inv : 𝟘 ≤ ε ⁻¹ = le_of_lt (inv-pos.1 εpos) in
+          let h : ∣ ε ⁻¹ * a - ε ⁻¹ * b ∣ < 𝟙 = Int.abs-sub-lt-one_of_floor-eq-floor (
+            sym (Int.to_nat_of_nonneg (Int.floor_nonneg.1 (mul_nonneg inv ha)))
+            ∙ ap (λ k. ↑ℤ k) (Int.floor-to_nat _ ∙ e ∙ sym (Int.floor-to_nat _))
+            ∙ Int.to_nat_of_nonneg (Int.floor_nonneg.1 (mul_nonneg inv hb))) in
+          let scale : a - b ≡ ε * (ε ⁻¹ * a - ε ⁻¹ * b) =
+            field_simp (in_field ℝ ⨾ ne_of_gt εpos) (reify terms) found tt in
+          lt_of_le_of_lt (le-abs_self _) (
+            rw (scale, abs-mul ε _, abs_of_nonneg (le_of_lt εpos))
+              (rw (mul-one ε) at (mul-lt-mul_of_pos_left h εpos)))
+
+      close1 : (ε : ℝ)
+          → 𝟘 < ε
+          → (n : ℕ) (p q : ↥ t) → ff ε n p ≡ ff ε n q
+          → (i j : Fin (K n)) → dist (pts n p i) (pts n p j) - dist (pts n q i) (pts n q j) < ε
+      close1 ε εpos n p q hpq i j =
+          floor_close εpos (sym (fl ε εpos n p i j) ∙ ap (λ f. (f i j).val) hpq ∙ fl ε εpos n q i j)
+            (dist_nonneg {α = GhSpace.Rep p.0}) (dist_nonneg {α = GhSpace.Rep q.0})
+
+      hs' : (ε : ℝ)
+          → 𝟘 < ε
+          → (n : ℕ) → u n ≤ ε
+          → (p q : ↥ t) → ff ε n p ≡ ff ε n q
+          → (y : GhSpace.Rep q.0)
+          → ∃ λ (z : ↥ (Set.univ {α = GhSpace.Rep p.0})). dist y (pts n q (idx n p z.0)) ≤ # 3 * ε
+      hs' ε εpos n hn p q hpq y =
+          let i = idx n q y in
+          let z = pts n p i in
+          ∣ ((z, Set.mem-univ _),
+            linarith
+              (over_field ℝ
+                ⨾ idxp n q y
+                ⨾ close1 ε εpos n q p (sym hpq) i (idx n p z)
+                ⨾ idxp n p z
+                ⨾ dist_triangle y (pts n q i) (pts n q (idx n p z))
+                ⨾ hn)
+              (reify terms) found tt) ∣₁
+
+      hH : (ε : ℝ)
+          → 𝟘 < ε
+          → (n : ℕ) → u n ≤ ε
+          → (p q : ↥ t) → ff ε n p ≡ ff ε n q
+          → (x y : ↥ (Set.univ {α = GhSpace.Rep p.0}))
+          → ∣ dist x.0 y.0 - dist (pts n q (idx n p x.0)) (pts n q (idx n p y.0)) ∣ ≤ # 3 * ε
+      hH ε εpos n hn p q hpq x y =
+          let i = idx n p x.0 in
+          let j = idx n p y.0 in
+          let a = pts n p i in
+          let b = pts n p j in
+          abs-sub-le_iff.1
+            (linarith
+                (over_field ℝ
+                  ⨾ dist_triangle x.0 a y.0
+                  ⨾ dist_triangle a b y.0
+                  ⨾ dist_comm y.0 b
+                  ⨾ idxp n p x.0
+                  ⨾ idxp n p y.0
+                  ⨾ close1 ε εpos n p q hpq i j
+                  ⨾ hn)
+                (reify terms) found tt,
+              linarith
+                (over_field ℝ
+                  ⨾ dist_triangle a x.0 b
+                  ⨾ dist_comm a x.0
+                  ⨾ dist_triangle x.0 y.0 b
+                  ⨾ idxp n p x.0
+                  ⨾ idxp n p y.0
+                  ⨾ close1 ε εpos n q p (sym hpq) i j
+                  ⨾ hn)
+                (reify terms) found tt)
+
+  -- Auxiliary structure used to glue metric spaces below, recording an isometric embedding
+  -- of a type `A` in another metric space.
+  pub record AuxGluingStruct (A : Type 0) ⦃cA : Coded A⦄ ⦃metA : MetricSpace A⦄ : Type 1 where
+    pub Space : U {0}
+    pub metric : MetricSpace Space.carrier
+    pub embed : A → Space.carrier
+    pub isom' : let instance i = metric in let instance c_space = Space.coded in Isometry embed
+
+  pub mod AuxGluingStruct where
+    instance pub coded :
+        {A : Type 0} ⦃cA : Coded A⦄ ⦃metA : MetricSpace A⦄ → Coded (AuxGluingStruct A)
+    coded = hlevel (codes, MetricSpace.coded)
+
+    pub isom : {A : Type 0} ⦃cA : Coded A⦄ ⦃metA : MetricSpace A⦄ (s : AuxGluingStruct A)
+        → let instance i = s.metric in let instance c_space = s.Space.coded in Isometry s.embed
+    isom s = s.isom'
+
+    instance abbrev pub inhabited :
+        (A : Type 0) ⦃cA : Coded A⦄ ⦃metA : MetricSpace A⦄ → Inhabited (AuxGluingStruct A)
+    inhabited A ⦃metA⦄ = record {
+      default = record {
+        Space = ⟨ A ⟩;
+        metric = metA;
+        embed = id;
+        isom' = unfold law in Isometry.fold λ _ _. refl;
+      };
+    }
+
+  from AuxGluingStruct use coded as AuxGluingStruct-coded, inhabited as AuxGluingStruct-inhabited
+
+  -- Auxiliary sequence of metric spaces, containing copies of `X 0`, ..., `X n`, where each
+  -- `X i` is glued to `X (i + 1)` in an optimal way. The space at step n+1 is obtained from the
+  -- space at step `n` by adding `X (n + 1)`, glued in an optimal way to the `X n` already sitting
+  -- there.
+  unfoldable pub aux_gluing :
+      (X : ℕ → Type 0) ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃metX : (n : ℕ) → MetricSpace (X n)⦄
+      ⦃cptX : (n : ℕ) → CompactSpace (X n)⦄ ⦃neX : El (∀ᵖ λ (n : ℕ). Nonemptyᵖ (X n))⦄ (n : ℕ)
+      → AuxGluingStruct (X n)
+  aux_gluing X ⦃neX⦄ n = elim n as (λ x. AuxGluingStruct (X x)) [
+    | zero ↦ default
+    | suc (n → Y) ↦
+        let instance in' = neX ⬝ n in
+        let instance in'' = neX ⬝ (n + 1) in
+        let instance cY = Y.Space.coded in
+        let instance iY = Y.metric in
+        record {
+          Space = ⟨ Metric.GlueSpace Y.isom' (Isometry-optimal_gh_injl (X n) (X (n + 1))) ⟩;
+          metric =
+              Metric.GlueSpace.metric_space Y.isom' (Isometry-optimal_gh_injl (X n) (X (n + 1)));
+          embed =
+              Metric.to_glue_r Y.isom' (Isometry-optimal_gh_injl (X n) (X (n + 1)))
+              ∘ optimal_gh_injr (X n) (X (n + 1));
+          isom' =
+              let instance cY = Y.Space.coded in
+              let instance iY = Y.metric in
+              let instance in' = neX ⬝ n in
+              let instance in'' = neX ⬝ (n + 1) in
+              Isometry.comp
+                (Metric.to_glue_r-Isometry Y.isom' (Isometry-optimal_gh_injl (X n) (X (n + 1))))
+                (Isometry-optimal_gh_injr (X n) (X (n + 1)));
+        }
+  ]
+
+  pub mod GhSpace where
+    -- The Gromov-Hausdorff space is complete.
+    instance pub complete_space : CompleteSpace GhSpace
+    unfolding DFunLike.coe EnnReal Equiv.subtype_equiv Equiv.subtype_equiv_right
+    complete_space =
+        Metric.complete_of_convergent_controlled_sequences (λ n. (𝟙 / # 2) ^ n)
+          (pow-pos (by_numbers (over_field ℝ) (reify terms) tt))
+          λ u hu.
+            lim ⦃cY = λ n. (Ys u n).Space.coded⦄ ⦃mY = λ n. (Ys u n).metric⦄ {f = fs u} (Is u) u hu
+              (λ n. (Ys u n).embed) (λ n. (Ys u n).isom')
+              (λ n.
+                unfold aux_gluing in
+                let instance cs = (Ys u n).Space.coded in
+                let instance is = (Ys u n).metric in Metric.to_glue_r (Ys u n).isom' (oi u n))
+              (λ n.
+                unfold aux_gluing in
+                let instance cs = (Ys u n).Space.coded in
+                let instance is = (Ys u n).metric in
+                Metric.to_glue_r-Isometry (Ys u n).isom' (oi u n))
+              (λ n.
+                unfold aux_gluing in
+                let instance cs = (Ys u n).Space.coded in
+                let instance is = (Ys u n).metric in Metric.to_glue_commute (Ys u n).isom' (oi u n))
+              λ n. unfold aux_gluing in refl
+      where
+        S : Type 0
+        S = ℕ → GhSpace
+
+        Xs : (u : S) → ℕ → Type 0
+        Xs u n = Rep (u n)
+
+        Ys : (u : S) (n : ℕ) → AuxGluingStruct (Xs u n)
+        Ys u = aux_gluing (Xs u) ⦃neX = in_all λ n. rep_g_h_space_nonempty⦄
+
+        oi : (u : S) (n : ℕ) → Isometry (optimal_gh_injl (Xs u n) (Xs u (suc n)))
+        oi u n = Isometry-optimal_gh_injl (Xs u n) (Xs u (suc n))
+
+        fs : (u : S) (n : ℕ) → (Ys u n).Space.carrier → (Ys u (suc n)).Space.carrier
+        fs u n =
+            unfold aux_gluing in
+            let instance cs = (Ys u n).Space.coded in
+            let instance is = (Ys u n).metric in Metric.to_glue_l (Ys u n).isom' (oi u n)
+
+        Is : (u : S) (n : ℕ)
+            → let instance c0 = (Ys u n).Space.coded in
+              let instance m0 = (Ys u n).metric in
+              let instance c1 = (Ys u (suc n)).Space.coded in
+              let instance m1 = (Ys u (suc n)).metric in Isometry (fs u n)
+        Is u n =
+            unfold aux_gluing in
+            let instance cs = (Ys u n).Space.coded in
+            let instance is = (Ys u n).metric in Metric.to_glue_l-Isometry (Ys u n).isom' (oi u n)
+
+        fin : {K : Type 0} ⦃cK : Coded K⦄ ⦃mK : MetricSpace K⦄ ⦃kK : CompleteSpace K⦄ (u : S)
+            → ((N n m : ℕ) → N ≤ n → N ≤ m → dist (u n) (u m) < (𝟙 / # 2) ^ N)
+            → (g : (n : ℕ) → Xs u n → K) → ((n : ℕ) → Isometry (g n))
+            → ((n : ℕ)
+                → Metric.hausdorff_dist (Set.range (g n)) (Set.range (g (suc n)))
+                  ≡ dist (u n) (u (suc n)))
+            → ∃ λ (x : GhSpace). Tendsto u at_top (𝓝 x)
+        fin u hu g ig D =
+            let X3 : ℕ → NonemptyCompacts _ = λ n. record {
+              to_compacts = record {
+                carrier = Set.range (g n);
+                is_compact'' = IsCompact.range (Isometry.continuous (ig n));
+              };
+              nonempty'' = Set.range-Nonempty (g n);
+            } in
+            let ed : (n : ℕ) → dist (X3 n) (X3 (suc n)) ≡ dist (u n) (u (suc n)) =
+              λ n. NonemptyCompacts.dist-eq ∙ unfold SetLike.coe in D n in
+            let eqs : (n : ℕ) → (NonemptyCompacts.to_gh_space ∘ X3) n ≡ u n = λ n.
+              let e : NonemptyCompacts.to_gh_space (X3 n) ≡ to_gh_space (Xs u n) =
+                unfold NonemptyCompacts.to_gh_space SetLike.coe in
+                (to_gh_space-eq-to_gh_space_iff_IsometryEquiv {X = ↥ (X3 n)} {Y = Xs u n}).1 (
+                  Nonempty.intro (
+                    IsometryEquiv.trans
+                      (IsometryEquiv.mk
+                        (Equiv.subtype_equiv_right
+                          λ x. unfold SetLike.coe in Iff.symm (SetLike.mem-coe {p = X3 n} {x = x}))
+                        (Isometry.fold
+                          λ a b. simp (Subtype.edist-eq, Equiv.subtype_equiv_right_apply_coe) refl))
+                      (IsometryEquiv.symm (Isometry.isometry_equiv_on_range (ig n))))) in
+              e ∙ to_gh_space-Rep (u n) in
+            obtain
+              (CauchySeq.Tendsto_of_complete (
+                CauchySeq.of_le_geometric (𝟙 / # 2) 𝟙 {f = X3}
+                  (by_numbers (over_field ℝ) (reify terms) tt)
+                  λ n.
+                    rw (ed n, one-mul {M = ℝ})
+                      (le_of_lt (hu n n (suc n) (le_refl n) (Nat.le-succ n)))))
+              λ L hL. ∣ (NonemptyCompacts.to_gh_space L,
+                Tendsto.congr eqs
+                  (Tendsto.comp (Continuous.tendsto to_gh_space-Continuous L) hL)) ∣₁
+
+        lim :
+            {Y : ℕ → Type 0} ⦃cY : (n : ℕ) → Coded (Y n)⦄ ⦃mY : (n : ℕ) → MetricSpace (Y n)⦄
+            {f : (n : ℕ) → Y n → Y (n + 1)} (I : (n : ℕ) → Isometry (f n)) (u : S)
+            → ((N n m : ℕ) → N ≤ n → N ≤ m → dist (u n) (u m) < (𝟙 / # 2) ^ N)
+            → (e : (n : ℕ) → Xs u n → Y n) → ((n : ℕ) → Isometry (e n))
+            → (r : (n : ℕ) → OptimalGhCoupling (Xs u n) (Xs u (suc n)) → Y (suc n))
+            → ((n : ℕ) → Isometry (r n))
+            → ((n : ℕ) → f n ∘ e n ≡ r n ∘ optimal_gh_injl (Xs u n) (Xs u (suc n)))
+            → ((n : ℕ) → e (suc n) ≡ r n ∘ optimal_gh_injr (Xs u n) (Xs u (suc n)))
+            → ∃ λ (x : GhSpace). Tendsto u at_top (𝓝 x)
+        lim I u hu e ie r ir hl hr =
+            let co = UniformSpace.Completion.coe' in
+            let Φ = Metric.to_inductive_limit I in
+            fin u hu (λ n. co ∘ Φ n ∘ e n)
+              (λ n.
+                Isometry.comp UniformSpace.Completion.coe-Isometry
+                  (Isometry.comp (Metric.to_inductive_limit-Isometry I n) (ie n)))
+              λ n.
+                ap₂ (Metric.hausdorff_dist ⦃metα = _⦄)
+                  (ap (λ k. Set.range (co ∘ k ∘ e n)) (sym (Metric.to_inductive_limit_commute I n))
+                    ∙ ap (λ k. Set.range (co ∘ Φ (suc n) ∘ k)) (hl n)
+                    ∙ Set.range-comp (co ∘ Φ (suc n) ∘ r n) _)
+                  (ap (λ k. Set.range (co ∘ Φ (suc n) ∘ k)) (hr n)
+                    ∙ Set.range-comp (co ∘ Φ (suc n) ∘ r n) _)
+                ∙ Metric.hausdorff_dist-image ⦃metβ = _⦄ (
+                    Isometry.comp UniformSpace.Completion.coe-Isometry
+                      (Isometry.comp (Metric.to_inductive_limit-Isometry I (suc n)) (ir n)))
+                ∙ hausdorff_dist_optimal
+                ∙ sym (dist-gh_dist (u n) (u (suc n)))
+
+  from GhSpace use complete_space as GhSpace-complete_space
+
+pub from GromovHausdorff.GhSpace use
+    second_countable_topology as GromovHausdorff-GhSpace-second_countable_topology,
+    complete_space as GromovHausdorff-GhSpace-complete_space
+pub from GromovHausdorff.AuxGluingStruct use
+    coded as GromovHausdorff-AuxGluingStruct-coded,
+    inhabited as GromovHausdorff-AuxGluingStruct-inhabited

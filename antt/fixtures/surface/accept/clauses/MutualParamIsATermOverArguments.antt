@@ -1,73 +1,102 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A parameter of the type on which a `mutual` block recurses is a term over the functions' arguments (matches §11.9.3, 3 (c)).
+-- A `mutual` PROOF block over a 10+3+2-constructor mutual family whose every clause hands a
+-- per-constructor lemma one call into a sibling per recursive field: the cost guard crates/antt/tests/mutual_confirmation_cost.rs
+-- bounds what matches §13's confirmation of such a block costs (matches §13).
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
-
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
-
-data Wrap (A : Type 0) : Type 0 where
-  wrap : A → Wrap A
-
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
+  suc : ℕ → ℕ
+data Eq' (a : ℕ) : ℕ → Type 0 where
+  rfl' : Eq' a a
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc k + m = suc (k + m)
 mutual
-  data Tree (A : Type 0) : Type 0 where
-    node : A → Forest A → Tree A
-  data Forest (A : Type 0) : Type 0 where
-    fnil  : Forest A
-    fcons : Tree A → Forest A → Forest A
-
-data L (A : Type 0) : Type 0 where
-  lnil : L A
-  lcons : A → L A → L A
-
+  data A : Type 0 where
+    a0 : ℕ → A
+    a1 : A → B → C → ℕ → A
+    a2 : B → A
+    a3 : C → ℕ → A → B → A
+    a4 : ℕ → A
+    a5 : A → B → C → ℕ → A
+    a6 : B → A
+    a7 : C → ℕ → A → B → A
+    a8 : ℕ → A
+    a9 : A → B → C → ℕ → A
+  data B : Type 0 where
+    b0 : ℕ → B
+    b1 : A → B → C → ℕ → B
+    b2 : B → B
+  data C : Type 0 where
+    c0 : ℕ → C
+    c1 : A → B → C → ℕ → C
 abbrev mutual
-  size_t : (A : Type 0) → Tree (Wrap A) → ℕ
-  size_t A (node a f) = suc (size_f A f)
-  size_f : (A : Type 0) → Forest (Wrap A) → ℕ
-  size_f A fnil = zero
-  size_f A (fcons t f) = size_t A t
-
-sizes : Eq (size_t ℕ (node (wrap zero) (fcons (node (wrap zero) fnil) fnil))) (suc (suc zero))
-sizes = rf
-
--- Two arguments in two orders, beside one that varies, and a call two constructors down.
+  sizeA : A → ℕ
+  sizeA (a0 x0) = suc (x0)
+  sizeA (a1 x0 x1 x2 x3) = suc (sizeA x0 + sizeB x1 + sizeC x2 + x3)
+  sizeA (a2 x0) = suc (sizeB x0)
+  sizeA (a3 x0 x1 x2 x3) = suc (sizeC x0 + x1 + sizeA x2 + sizeB x3)
+  sizeA (a4 x0) = suc (x0)
+  sizeA (a5 x0 x1 x2 x3) = suc (sizeA x0 + sizeB x1 + sizeC x2 + x3)
+  sizeA (a6 x0) = suc (sizeB x0)
+  sizeA (a7 x0 x1 x2 x3) = suc (sizeC x0 + x1 + sizeA x2 + sizeB x3)
+  sizeA (a8 x0) = suc (x0)
+  sizeA (a9 x0 x1 x2 x3) = suc (sizeA x0 + sizeB x1 + sizeC x2 + x3)
+  sizeB : B → ℕ
+  sizeB (b0 x0) = suc (x0)
+  sizeB (b1 x0 x1 x2 x3) = suc (sizeA x0 + sizeB x1 + sizeC x2 + x3)
+  sizeB (b2 x0) = suc (sizeB x0)
+  sizeC : C → ℕ
+  sizeC (c0 x0) = suc (x0)
+  sizeC (c1 x0 x1 x2 x3) = suc (sizeA x0 + sizeB x1 + sizeC x2 + x3)
+abbrev lemA0 : (x0 : ℕ) → Eq' (sizeA (a0 x0)) (sizeA (a0 x0))
+lemA0 x0 = rfl'
+abbrev lemA1 : (x0 : A) (x1 : B) (x2 : C) (x3 : ℕ) (h0 : Eq' (sizeA x0) (sizeA x0)) (h1 : Eq' (sizeB x1) (sizeB x1)) (h2 : Eq' (sizeC x2) (sizeC x2)) → Eq' (sizeA (a1 x0 x1 x2 x3)) (sizeA (a1 x0 x1 x2 x3))
+lemA1 x0 x1 x2 x3 h0 h1 h2 = rfl'
+abbrev lemA2 : (x0 : B) (h0 : Eq' (sizeB x0) (sizeB x0)) → Eq' (sizeA (a2 x0)) (sizeA (a2 x0))
+lemA2 x0 h0 = rfl'
+abbrev lemA3 : (x0 : C) (x1 : ℕ) (x2 : A) (x3 : B) (h0 : Eq' (sizeC x0) (sizeC x0)) (h2 : Eq' (sizeA x2) (sizeA x2)) (h3 : Eq' (sizeB x3) (sizeB x3)) → Eq' (sizeA (a3 x0 x1 x2 x3)) (sizeA (a3 x0 x1 x2 x3))
+lemA3 x0 x1 x2 x3 h0 h2 h3 = rfl'
+abbrev lemA4 : (x0 : ℕ) → Eq' (sizeA (a4 x0)) (sizeA (a4 x0))
+lemA4 x0 = rfl'
+abbrev lemA5 : (x0 : A) (x1 : B) (x2 : C) (x3 : ℕ) (h0 : Eq' (sizeA x0) (sizeA x0)) (h1 : Eq' (sizeB x1) (sizeB x1)) (h2 : Eq' (sizeC x2) (sizeC x2)) → Eq' (sizeA (a5 x0 x1 x2 x3)) (sizeA (a5 x0 x1 x2 x3))
+lemA5 x0 x1 x2 x3 h0 h1 h2 = rfl'
+abbrev lemA6 : (x0 : B) (h0 : Eq' (sizeB x0) (sizeB x0)) → Eq' (sizeA (a6 x0)) (sizeA (a6 x0))
+lemA6 x0 h0 = rfl'
+abbrev lemA7 : (x0 : C) (x1 : ℕ) (x2 : A) (x3 : B) (h0 : Eq' (sizeC x0) (sizeC x0)) (h2 : Eq' (sizeA x2) (sizeA x2)) (h3 : Eq' (sizeB x3) (sizeB x3)) → Eq' (sizeA (a7 x0 x1 x2 x3)) (sizeA (a7 x0 x1 x2 x3))
+lemA7 x0 x1 x2 x3 h0 h2 h3 = rfl'
+abbrev lemA8 : (x0 : ℕ) → Eq' (sizeA (a8 x0)) (sizeA (a8 x0))
+lemA8 x0 = rfl'
+abbrev lemA9 : (x0 : A) (x1 : B) (x2 : C) (x3 : ℕ) (h0 : Eq' (sizeA x0) (sizeA x0)) (h1 : Eq' (sizeB x1) (sizeB x1)) (h2 : Eq' (sizeC x2) (sizeC x2)) → Eq' (sizeA (a9 x0 x1 x2 x3)) (sizeA (a9 x0 x1 x2 x3))
+lemA9 x0 x1 x2 x3 h0 h1 h2 = rfl'
+abbrev lemB0 : (x0 : ℕ) → Eq' (sizeB (b0 x0)) (sizeB (b0 x0))
+lemB0 x0 = rfl'
+abbrev lemB1 : (x0 : A) (x1 : B) (x2 : C) (x3 : ℕ) (h0 : Eq' (sizeA x0) (sizeA x0)) (h1 : Eq' (sizeB x1) (sizeB x1)) (h2 : Eq' (sizeC x2) (sizeC x2)) → Eq' (sizeB (b1 x0 x1 x2 x3)) (sizeB (b1 x0 x1 x2 x3))
+lemB1 x0 x1 x2 x3 h0 h1 h2 = rfl'
+abbrev lemB2 : (x0 : B) (h0 : Eq' (sizeB x0) (sizeB x0)) → Eq' (sizeB (b2 x0)) (sizeB (b2 x0))
+lemB2 x0 h0 = rfl'
+abbrev lemC0 : (x0 : ℕ) → Eq' (sizeC (c0 x0)) (sizeC (c0 x0))
+lemC0 x0 = rfl'
+abbrev lemC1 : (x0 : A) (x1 : B) (x2 : C) (x3 : ℕ) (h0 : Eq' (sizeA x0) (sizeA x0)) (h1 : Eq' (sizeB x1) (sizeB x1)) (h2 : Eq' (sizeC x2) (sizeC x2)) → Eq' (sizeC (c1 x0 x1 x2 x3)) (sizeC (c1 x0 x1 x2 x3))
+lemC1 x0 x1 x2 x3 h0 h1 h2 = rfl'
 abbrev mutual
-  even : (A B : Type 0) → L (A × B) → ℕ
-  even A B lnil = zero
-  even A B (lcons a l) = odd B (suc zero) A l
-  odd : (B : Type 0) (w : ℕ) (A : Type 0) → L (A × B) → ℕ
-  odd B w A lnil = w
-  odd B w A (lcons a lnil) = zero
-  odd B w A (lcons a (lcons b l)) = suc (even A B l)
-
-evens : Eq (even ℕ ℕ (lcons (zero , zero) lnil)) (suc zero)
-evens = rf
-
--- A family that is applied, and a dependent pair.
-abbrev mutual
-  up : (F : Type 0 → Type 0) (A : Type 0) (B : A → Type 0) → L (F A × ((x : A) × B x)) → ℕ
-  up F A B lnil = zero
-  up F A B (lcons a l) = down A B F l
-  down : (A : Type 0) (B : A → Type 0) (F : Type 0 → Type 0) → L (F A × ((x : A) × B x)) → ℕ
-  down A B F lnil = zero
-  down A B F (lcons a l) = suc (up F A B l)
-
--- A shared argument is matched on.
-abbrev mutual
-  width : (n : ℕ) → L (Vec ℕ n) → ℕ
-  width zero lnil = zero
-  width (suc n) lnil = n
-  width n (lcons x l) = skip n l
-  skip : (n : ℕ) → L (Vec ℕ n) → ℕ
-  skip n lnil = zero
-  skip n (lcons x l) = width n l
-
-widths : Eq (width (suc zero) (lcons (cons zero nil) (lcons (cons zero nil) lnil))) zero
-widths = rf
+  okA : (t : A) → Eq' (sizeA t) (sizeA t)
+  okA (a0 x0) = lemA0 x0
+  okA (a1 x0 x1 x2 x3) = lemA1 x0 x1 x2 x3 (okA x0) (okB x1) (okC x2)
+  okA (a2 x0) = lemA2 x0 (okB x0)
+  okA (a3 x0 x1 x2 x3) = lemA3 x0 x1 x2 x3 (okC x0) (okA x2) (okB x3)
+  okA (a4 x0) = lemA4 x0
+  okA (a5 x0 x1 x2 x3) = lemA5 x0 x1 x2 x3 (okA x0) (okB x1) (okC x2)
+  okA (a6 x0) = lemA6 x0 (okB x0)
+  okA (a7 x0 x1 x2 x3) = lemA7 x0 x1 x2 x3 (okC x0) (okA x2) (okB x3)
+  okA (a8 x0) = lemA8 x0
+  okA (a9 x0 x1 x2 x3) = lemA9 x0 x1 x2 x3 (okA x0) (okB x1) (okC x2)
+  okB : (t : B) → Eq' (sizeB t) (sizeB t)
+  okB (b0 x0) = lemB0 x0
+  okB (b1 x0 x1 x2 x3) = lemB1 x0 x1 x2 x3 (okA x0) (okB x1) (okC x2)
+  okB (b2 x0) = lemB2 x0 (okB x0)
+  okC : (t : C) → Eq' (sizeC t) (sizeC t)
+  okC (c0 x0) = lemC0 x0
+  okC (c1 x0 x1 x2 x3) = lemC1 x0 x1 x2 x3 (okA x0) (okB x1) (okC x2)

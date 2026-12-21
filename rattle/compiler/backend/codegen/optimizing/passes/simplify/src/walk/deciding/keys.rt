@@ -1,384 +1,391 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A variant's number is picked by a chain of selects, each of which tests the tag for one key. A
-//! test or a switch of that number goes by the tag itself.
+//! A chain of tests of one register, or a switch on it, that only picks values. Each value is
+//! computed from the register above the tests, and each arm then passes that on, so that the tests
+//! decide nothing and `tidy` drops them. `chain`, `arms` and `table` propose the computation, and
+//! `agrees` decides whether it is used. `orders` proposes in the same way for a comparison that
+//! answers less, equal or greater, which `region` and `uses` find.
 
-ghost { from Rattle.mid.types use Operand, Term };
-ghost { from Rattle.simplify.specs.Rules.Ways use IsEquality, WayIs };
+ghost { from Rattle.simplify.specs.Kept use Good };
+ghost { from Rattle.simplify.specs.TheConstants use walk-deciding-lookup-HINTS as HINTS };
 ghost {
-  from Rattle.simplify.specs.Walk.Conditions.Keys use
-    AreKeys, Avoids, HasNone, IsKeyFor, Links, Lists, Rekeys, order_for, rank_of
+  from Rattle.simplify.specs.Walk.Lookup use
+    ChainFits, HereReads, LookKept, LookOk, Proposed, Proposes, ReadsHere, SharedIn, ShiftHere,
+    TurnedIs
 };
-ghost { from Rattle.simplify.specs.Walk.Conditions.Tags use GrewCases };
-ghost { from Rattle.simplify.specs.Walk.Ends use Switched };
-ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, TermRead };
-ghost { from Rattle.simplify.types use walk-deciding-ways-Way as Way };
-ghost { from Rattle.walk_rules.specs.Lemmas.Tests use tests };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
 ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::walk::deciding::ways::Way;
-use crate::walk::deciding::{tags, ways};
-use crate::walk::state::Stage;
-use crate::walk::tables::values::{Values, def, resolved};
-use ids::{Case, Run};
-use machine::Width;
-use mid::{Cond, Func, Inst, LISTS, Operand, Otherwise, Reg, Term, Test};
-use mid_func::build;
-use mid_func::operand::{imm, reg, same};
-use support::word;
+pub mod agrees;
+mod arms;
+pub mod chain;
+mod orders;
+mod region;
+mod table;
+pub mod uses;
 
-/// The most links that are followed, and the most cases.
-const MAX_LINKS: u32 = 2048;
+use crate::link::Link;
+use crate::ssa::roles::{PHIS, Role};
+use crate::values::known;
+use crate::walk::deciding::keys;
+use crate::walk::state;
+use crate::walk::state::Walk;
+use crate::walk::tables::phis;
+use crate::walk::tables::values::Values;
+use arms::Shared;
+use chain::{Chain, KEYS};
+use ids::{Class, Label};
+use mid::{Func, Inst, Operand, REGS, Reg, Term};
+use mid_flow::dom::Dom;
+use mid_func::operand::{reg, same};
+use table::Form;
 
-/// The key of each number that has one.
-type Keys = [Option<u64>; MAX_LINKS as usize];
+const HINTS: usize = wide_limits::PICKED_VALUES;
 
-/// `number` where `tag` holds `key`, and else `rest`.
+/// A phi has one mark at most.
+const MARKS: usize = PHIS;
+
+/// `picked` is computed from `key`, and is one constant from `end` up. `value` is computed from it.
 #[derive(Clone, Copy)]
-pub struct Link {
-    tag: Reg,
-    key: u64,
-    number: u64,
-    rest: Operand,
+pub struct Hint {
+    pub key: Reg,
+    pub end: u64,
+    pub picked: Operand,
+    pub value: Operand,
+    /// Where the log holds `key`, and then `value`, as long as they are in scope.
+    pub at: usize,
 }
 
-fn link(out: &Func, v: &Values, x: Operand) -> Option<Link>
-    requires { Readable_ out.now v.now × Live out.now x }
-    ensures { IfSome result (Links out.now v.now x) }
-{
-    let Inst::Select { test, yes, no, .. } = def(out, v, x) else {
-        return None;
-    };
-    let Test::Int {
-        cond: Cond::Eq,
-        w,
-        lhs: Operand::Reg { reg: tag },
-        rhs,
-    } = test
-    else {
-        return None;
-    };
-    let Operand::Imm { bits } = resolved(out, v, rhs) else {
-        return None;
-    };
-    let Operand::Imm { bits: number } = resolved(out, v, yes) else {
-        return None;
-    };
-    if !v.known_of(reg(tag)).fits(w) {
-        return None;
+/// The phi numbered `nth` is thought to take the value of a hint.
+#[derive(Clone, Copy)]
+pub struct Mark {
+    pub nth: u32,
+    pub hint: u32,
+}
+
+#[derive(Drop)]
+pub struct Tables {
+    /// The next walk makes proposals.
+    pub is_wanted: bool,
+    /// The first threading has looked for chains of tests. Later ones seldom find one, so they do
+    /// not look.
+    pub was_tried: bool,
+    /// The next walk also copies a block where the block after its test only tests a value that the
+    /// copy makes known.
+    pub looks_on: bool,
+    pub hints: [Hint; HINTS],
+    pub nhints: usize,
+    pub marks: [Mark; MARKS],
+    pub nmarks: usize,
+    /// Hash tables with one row for each slot, where a number is its own hash. A row counts only if
+    /// it is in use and has the number. The first finds a phi's mark, and the second the first hint
+    /// whose value is its own key.
+    pub mark_of: [u32; PHIS],
+    pub answer_of: [u32; REGS],
+    /// For each key of the chain in hand, the block that its tests lead to, and what it picks.
+    pub arms: [Label; KEYS],
+    pub values: [u64; KEYS],
+}
+
+impl Tables {
+    pub fn clear(&mut self)
+        ensures { LookOk self.new }
+    {
+        self.nhints = 0;
+        self.nmarks = 0;
     }
-    Some(Link {
-        tag,
-        key: word::low(w, bits),
-        number,
-        rest: no,
-    })
+
+    /// The row of the hint for this phi.
+    fn marked(&self, nth: u32) -> Option<u32>
+        requires { LookOk self.now }
+    {
+        let row = self.mark_of[nth as usize % PHIS] as usize;
+        if row < self.nmarks && self.marks[row].nth == nth {
+            Some(self.marks[row].hint)
+        } else {
+            None
+        }
+    }
+
+    fn value_for(&self, nth: u32) -> Option<Operand>
+        requires { LookOk self.now }
+    {
+        let row = self.marked(nth)?;
+        Some(self.hints[row as usize % HINTS].value)
+    }
+
+    /// Whether `orders` proposed the value, whose hint is its own key.
+    fn is_answer(&self, value: Operand) -> bool
+        requires { LookOk self.now }
+    {
+        let Operand::Reg { reg: key } = value else {
+            return false;
+        };
+        let row = self.answer_of[key.id as usize % REGS] as usize;
+        row < self.nhints && self.hints[row].key.id == key.id && same(self.hints[row].value, value)
+    }
+
+    /// Adds the hint that the latest marks name.
+    fn push(&mut self, hint: Hint)
+        requires { LookOk self.old × (self.old.nhints < HINTS) }
+        ensures { LookOk self.new × (self.new.arms ≡ self.old.arms) }
+    {
+        if same(reg(hint.key), hint.value) && !self.is_answer(hint.value) {
+            self.answer_of[hint.key.id as usize % REGS] = self.nhints as u32;
+        }
+        self.hints[self.nhints] = hint;
+        self.nhints += 1;
+    }
+
+    /// Marks the phi with the next hint.
+    fn mark(&mut self, nth: u32)
+        requires { LookOk self.old }
+        ensures { LookKept self.old self.new }
+    {
+        if let None = self.marked(nth) {
+            if self.nmarks < MARKS {
+                let hint = self.nhints as u32;
+                self.marks[self.nmarks] = Mark { nth, hint };
+                self.mark_of[nth as usize % PHIS] = self.nmarks as u32;
+                self.nmarks += 1;
+            }
+        }
+    }
 }
 
-/// Whether the tests of the register are about to go by a tag.
-pub fn starts_chain(out: &Func, v: &Values, on: Reg) -> bool
-    requires { Readable_ out.now v.now × (on.id < out.now.nregs) }
+/// Whether the proposals are only tried, or written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pass {
+    Try,
+    Write,
+}
+
+/// Whether what the arms shift is written above the end of this block, so that it can be read here.
+fn is_here(f: &Func, v: &Values, dom: &Dom, block: Label, shared: Shared) -> bool
+    requires { HereReads f.now v.now dom.now block }
+    ensures { T result → ShiftHere f.now v.now dom.now block shared × SharedIn f.now shared }
 {
-    let Some(first) = link(out, v, reg(on)) else {
+    let Shared::Shift { lhs, .. } = shared else {
+        return true;
+    };
+    if lhs.id as usize >= f.nregs {
+        return false;
+    }
+    let named = v.names[lhs.id as usize];
+    if !phis::is_above(dom, v, f.nregs, block, reg(named)) {
+        return false;
+    }
+    let link = v.writer[named.id as usize];
+    let Link::Row { .. } = link else {
         return false;
     };
-    match link(out, v, first.rest) {
-        Some(second) => second.tag.id == first.tag.id,
-        None => false,
-    }
+    true
 }
 
-fn avoids(out: &Func, v: &Values, chain: Operand, number: u64) -> bool
-    requires { Readable_ out.now v.now × Live out.now chain }
-    ensures { T result → Avoids out.now v.now chain number }
-{
-    let mut x = chain;
-    for counter in 0..MAX_LINKS {
-        if let Operand::Imm { bits } = resolved(out, v, x) {
-            return bits != number;
-        }
-        match link(out, v, x) {
-            Some(it) if it.number != number => x = it.rest,
-            _ => return false,
-        }
-    }
-    false
-}
-
-/// The key of the first link that picks the number. It is only proposed.
-fn propose(out: &Func, v: &Values, chain: Operand, number: u64) -> Option<u64>
-    requires { Readable_ out.now v.now × Live out.now chain }
-{
-    let mut x = chain;
-    for counter in 0..MAX_LINKS {
-        let it = link(out, v, x)?;
-        if it.number == number {
-            return Some(it.key);
-        }
-        x = it.rest;
-    }
-    None
-}
-
-/// Whether the chain gives the number just where the tag holds the key.
-fn is_key_for(out: &Func, v: &Values, chain: Operand, number: u64, tag: Reg, key: u64) -> bool
-    requires { Readable_ out.now v.now × Live out.now chain }
-    ensures { T result → IsKeyFor out.now v.now chain number tag key }
-{
-    let mut x = chain;
-    for counter in 0..MAX_LINKS {
-        let Some(it) = link(out, v, x) else {
-            return false;
-        };
-        if it.tag.id != tag.id || (it.key == key) != (it.number == number) {
-            return false;
-        }
-        if it.key == key {
-            return avoids(out, v, it.rest, number);
-        }
-        x = it.rest;
-    }
-    false
-}
-
-fn test_of_tag(out: &Func, v: &Values, x: Operand, cond: Cond, w: Width, n: u64) -> Option<Test>
-    requires { Readable_ out.now v.now × Live out.now x × IsEquality cond }
-    ensures { IfSome result λ it. WayIs out.now v.now x (λ y. tests cond w y n) (Way.When it) }
-{
-    let (tag, number) = (link(out, v, x)?.tag, word::low(w, n));
-    if !v.known_of(x).fits(w) {
-        return None;
-    }
-    let key = propose(out, v, x, number)?;
-    if !is_key_for(out, v, x, number, tag, key) {
-        return None;
-    }
-    Some(Test::Int {
-        cond,
-        w: Width::W64,
-        lhs: reg(tag),
-        rhs: imm(key),
-    })
-}
-
-fn order_for(cond: Cond) -> Cond
-    ensures { result ≡ order_for cond }
-{
-    match cond {
-        Cond::Eq => Cond::Uge,
-        _ => Cond::Ult,
-    }
-}
-
-/// A word that is held at `n` is `n` just where it was not below.
-fn test_of_cap(out: &Func, v: &Values, x: Operand, cond: Cond, w: Width, n: u64) -> Option<Test>
-    requires { Readable_ out.now v.now × Live out.now x × IsEquality cond }
-    ensures { IfSome result λ it. WayIs out.now v.now x (λ y. tests cond w y n) (Way.When it) }
-{
-    let Inst::Select { test, yes, no, .. } = def(out, v, x) else {
-        return None;
-    };
-    let Test::Int {
-        cond: Cond::Ult,
-        w: wide,
-        lhs,
-        rhs,
-    } = test
-    else {
-        return None;
-    };
-    if !same(lhs, yes) || !same(rhs, imm(n)) || !same(no, imm(n)) {
-        return None;
-    }
-    if n > word::mask(w) || n > word::mask(wide) || !v.known_of(lhs).fits(wide) {
-        return None;
-    }
-    let (cond, w) = (order_for(cond), wide);
-    Some(Test::Int { cond, w, lhs, rhs })
-}
-
-/// Where `x` passes a test for the number `n`, also past more selects than `ways` follows.
-pub fn passes(out: &Func, v: &Values, x: Operand, cond: Cond, w: Width, n: u64) -> Way
-    requires { Readable_ out.now v.now × Live out.now x × IsEquality cond }
-    ensures { WayIs out.now v.now x (λ y. tests cond w y n) result }
-{
-    let way = ways::passes(out, v, x, cond, w, n);
-    if let Way::Unknown = way
-        && let Some(test) = test_of_tag(out, v, x, cond, w, n)
-    {
-        return Way::When { test };
-    }
-    if let Way::Unknown = way
-        && let Some(test) = test_of_cap(out, v, x, cond, w, n)
-    {
-        return Way::When { test };
-    }
-    way
-}
-
-/// Where the key comes, if keys are to descend along the chain.
-fn rank(key: u64, rises: bool) -> u64
-    ensures { result ≡ rank_of key rises }
-{
-    if rises { u64::MAX - key } else { key }
-}
-
-fn keys_rise(out: &Func, v: &Values, first: Link) -> bool
-    requires { Readable_ out.now v.now × Live out.now first.rest }
-{
-    matches!(link(out, v, first.rest), Some(second) if first.key < second.key)
-}
-
-/// Follows the chain once. It has to end in `last`, its numbers ascend, and its keys are in order.
-fn index(out: &Func, v: &Values, on: Reg, first: Link, last: u64, keys: &mut Keys) -> bool
-    requires live { Readable_ out.now v.now × (on.id < out.now.nregs) × Live out.now first.rest }
-    requires empty { HasNone keys.old }
-    ensures { T result → AreKeys out.now v.now on first.tag keys.new }
-{
-    let rises = keys_rise(out, v, first);
-    let (mut x, mut least, mut higher) = (reg(on), 0, 1u128 << 64);
-    for counter in 0..MAX_LINKS {
-        let Some(it) = link(out, v, x) else { break };
-        let place = rank(it.key, rises) as u128;
-        if it.tag.id != first.tag.id || it.number < least || it.number == last || place >= higher {
-            return false;
-        }
-        if it.number >= MAX_LINKS as u64 {
-            return false;
-        }
-        keys[it.number as usize] = Some(it.key);
-        (x, least, higher) = (it.rest, it.number + 1, place);
-    }
-    match resolved(out, v, x) {
-        Operand::Imm { bits } => bits == last,
-        _ => false,
-    }
-}
-
-fn no_keys() -> Keys
-    ensures { HasNone result × (length result ≡ 2048) }
-{
-    [None; MAX_LINKS as usize]
-}
-
-fn known_keys(out: &Func, v: &Values, on: Reg, first: Link, last: u64) -> Keys
-    requires { Readable_ out.now v.now × (on.id < out.now.nregs) × Live out.now first.rest }
-    ensures { AreKeys out.now v.now on first.tag result }
-{
-    let mut keys = no_keys();
-    if index(out, v, on, first, last, &mut keys) {
-        keys
-    } else {
-        no_keys()
-    }
-}
-
-fn listed(keys: &Keys, number: u64) -> Option<u64>
-    ensures { IfSome result (Lists keys.now number) }
-{
-    if number < MAX_LINKS as u64 {
-        keys[number as usize]
-    } else {
-        None
-    }
-}
-
-/// This follows the chain again.
-fn searched(out: &Func, v: &Values, on: Reg, number: u64, tag: Reg) -> Option<u64>
-    requires { Readable_ out.now v.now × (on.id < out.now.nregs) }
-    ensures { IfSome result (IsKeyFor out.now v.now (Operand.Reg on) number tag) }
-{
-    let key = propose(out, v, reg(on), number)?;
-    if is_key_for(out, v, reg(on), number, tag, key) {
-        Some(key)
-    } else {
-        None
-    }
-}
-
-/// Writes the rows again, each with the tag's key for its number.
-fn rekey(out: &mut Func, v: &Values, on: Reg, cases: Run, tag: Reg, keys: &Keys) -> Option<Run>
+fn propose_for(w: &mut Walk, look: &mut Tables, c: &Chain, phi: Reg, nth: u32, pass: Pass) -> bool
     requires {
-        Readable_ out.old v.now
-        × (on.id < out.old.nregs)
-        × (cases.first + cases.len ≤ out.old.ncases)
-        × AreKeys out.old v.now on tag keys.now
+        WalkOk w.old
+        × Good w.old.f.now
+        × LookOk look.old
+        × ChainFits w.old.f.now (out_of w.old) look.old c.now
+        × (phi.id < w.old.f.now.nregs)
     }
-    ensures grew { GrewCases out.old out.new }
-    ensures rows { IfSome result (Rekeys out.old out.new v.now on cases tag) }
+    ensures { Proposed w.old w.new c.now.key × LookOk look.new × (look.new.arms ≡ look.old.arms) }
 {
-    let first = out.ncases;
-    for k in 0..cases.len {
-        let Case { key: number, to } = out.cases[(cases.first + k) as usize];
-        let key = match listed(keys, number) {
-            Some(key) => key,
-            None => searched(out, v, on, number, tag)?,
-        };
-        build::push_case(out, Case { key, to });
+    if let Some(_) = look.marked(nth) {
+        return false;
     }
-    Some(support::run::from(first, out.ncases))
+    if w.f.classes[phi.id as usize] != Class::Int {
+        return false;
+    }
+    if look.nhints == HINTS {
+        return false;
+    }
+    let shared = arms::shared_by(w.f, w.roles, look, c, phi);
+    if !is_here(w.f, &w.t.values, &w.analyses.dom, w.block, shared) {
+        return false;
+    }
+    if !arms::fill_values(w.f, w.roles, look, c, phi, shared, pass) {
+        return false;
+    }
+    let mut form = Form::new();
+    if !form.fit(&look.values, c) {
+        return false;
+    }
+    let Pass::Write = pass else {
+        return true;
+    };
+    let picked = table::emit(w, c, &form);
+    let value = table::apply(w, shared, picked);
+    let at = w.t.values.nlog;
+    w.keep(reg(c.key));
+    w.keep(value);
+    look.mark(nth);
+    look.push(Hint {
+        key: c.key,
+        end: form.end,
+        picked,
+        value,
+        at,
+    });
+    true
 }
 
-/// The number that the chain ends in, unless it is a case's, which has no key.
-fn unnamed_end(out: &Func, v: &Values, on: Reg, cases: Run) -> Option<u64>
+#[derive(Drop, PartialEq, Eq)]
+enum Row {
+    Other,
+    Phi,
+    Failed,
+}
+
+/// Proposes for the phi that the row moves, if it moves one.
+fn propose_row(w: &mut Walk, look: &mut Tables, c: &Chain, k: u32, pass: Pass) -> Row
     requires {
-        Readable_ out.now v.now
-        × (on.id < out.now.nregs)
-        × (cases.first + cases.len ≤ out.now.ncases)
+        WalkOk w.old
+        × Good w.old.f.now
+        × LookOk look.old
+        × ChainFits w.old.f.now (out_of w.old) look.old c.now
+        × (k < w.old.f.now.ninsts)
     }
+    ensures { Proposed w.old w.new c.now.key × LookOk look.new × (look.new.arms ≡ look.old.arms) }
 {
-    let mut x = reg(on);
-    for counter in 0..MAX_LINKS {
-        let Some(it) = link(out, v, x) else { break };
-        x = it.rest;
-    }
-    let Operand::Imm { bits } = resolved(out, v, x) else {
-        return None;
+    let inst = w.f.insts[k as usize];
+    let Inst::Move { src, .. } = inst else {
+        return Row::Other;
     };
-    for k in 0..cases.len {
-        if out.cases[(cases.first + k) as usize].key == bits {
-            return None;
+    let Operand::Reg { reg: phi } = src else {
+        return Row::Other;
+    };
+    let role = w.roles.of[phi.id as usize];
+    let Role::Phi { nth, .. } = role else {
+        return Row::Other;
+    };
+    if !propose_for(w, look, c, phi, nth, pass) {
+        return Row::Failed;
+    }
+    Row::Phi
+}
+
+/// Returns whether the chain's merge has phis, and each has a proposal.
+fn propose_all(w: &mut Walk, look: &mut Tables, c: &Chain, pass: Pass) -> bool
+    requires {
+        WalkOk w.old
+        × Good w.old.f.now
+        × LookOk look.old
+        × ChainFits w.old.f.now (out_of w.old) look.old c.now
+    }
+    ensures { Proposed w.old w.new c.now.key × LookOk look.new × (look.new.arms ≡ look.old.arms) }
+{
+    let insts = w.f.blocks[c.merge.id as usize].insts;
+    let mut any = false;
+    for k in insts.first..insts.first + insts.len {
+        match propose_row(w, look, c, k, pass) {
+            Row::Other => {}
+            Row::Phi => any = true,
+            Row::Failed => return false,
         }
     }
-    Some(bits)
+    any
 }
 
-/// Whether the table has room for the new rows, and for those that the walk may still copy.
-fn has_room(out: &Func, to_copy: usize, count: u32) -> bool {
-    count <= MAX_LINKS && out.ncases.saturating_add(to_copy) <= LISTS - MAX_LINKS as usize
-}
-
-/// The switch on the tag, where it is on a variant's number. `tags` has the numbers that are counted.
-pub fn switch(
-    out: &mut Func,
-    v: &Values,
-    stage: Stage,
-    to_copy: usize,
-    on: Reg,
-    cases: Run,
-    otherwise: Otherwise,
-) -> Option<Term>
-    requires { Readable_ out.old v.now × TermRead out.old (Term.Switch on cases otherwise) }
-    ensures grew { GrewCases out.old out.new }
-    ensures switched { IfSome result (Switched out.new v.now on cases otherwise) }
+fn propose_chain(w: &mut Walk, look: &mut Tables, c: &Chain)
+    requires {
+        WalkOk w.old
+        × Good w.old.f.now
+        × LookOk look.old
+        × ChainFits w.old.f.now (out_of w.old) look.old c.now
+    }
+    ensures { Proposed w.old w.new c.now.key × LookOk look.new }
 {
-    let Some(first) = link(out, v, reg(on)) else {
-        return tags::switch(out, v, stage, to_copy, on, cases, otherwise);
+    if !propose_all(w, look, c, Pass::Try) {
+        return;
+    }
+    propose_all(w, look, c, Pass::Write);
+}
+
+/// Notes the number that the block's switch is on, where a select of numbers gave it and its test
+/// is decided here.
+fn settle_key(w: &mut Walk)
+    requires { WalkOk w.old × Good w.old.f.now }
+    ensures { Proposes w.old w.new × (w.new.f ≡ w.old.f) }
+{
+    let term = w.f.blocks[w.block.id as usize].term;
+    let Term::Switch { on, .. } = term else {
+        return;
     };
-    if !has_room(out, to_copy, cases.len) {
-        return None;
+    let key = reg(w.t.values.names[on.id as usize]);
+    let found = agrees::settled(w.out, w.t, &w.analyses.dom, w.block, key);
+    if let Operand::Imm { bits } = found {
+        w.narrow(key, known::exactly(bits));
     }
-    let last = unnamed_end(out, v, on, cases)?;
-    let keys = known_keys(out, v, on, first, last);
-    let rows = rekey(out, v, on, cases, first.tag, &keys)?;
-    if out.full {
-        return None;
+}
+
+/// At the end of a block, settles what it tests, and computes what the tests below it pick.
+#[inline(always)]
+pub fn propose(w: &mut Walk, look: &mut Tables)
+    requires { WalkOk w.old × Good w.old.f.now × LookOk look.old }
+    ensures { Proposes w.old w.new × LookOk look.new }
+{
+    settle_key(w);
+    propose_picks(w, look);
+}
+
+#[inline(always)]
+fn propose_picks(w: &mut Walk, look: &mut Tables)
+    requires { WalkOk w.old × Good w.old.f.now × LookOk look.old }
+    ensures { Proposes w.old w.new × LookOk look.new }
+{
+    if !look.is_wanted {
+        return;
     }
-    Some(Term::Switch {
-        on: first.tag,
-        cases: rows,
-        otherwise,
-    })
+    if let Some(merge) = orders::merge_below(w, look) {
+        return orders::propose(w, look, merge);
+    }
+    let Some(source) = chain::tested_by(&w.f.blocks[w.block.id as usize].term) else {
+        return;
+    };
+    let key = w.t.values.names[source.id as usize];
+    let k = w.t.values.known_of(reg(key));
+    if keys::starts_chain(w.out, &w.t.values, key) {
+        return;
+    }
+    let Some(chain) = chain::below(w.f, w.analyses, w.block, look, key, k) else {
+        return;
+    };
+    propose_chain(w, look, &chain);
+}
+
+/// The input of a phi: the value computed above, where that is the same here, or the side that a
+/// select takes here.
+pub fn phi_input(
+    out: &Func,
+    t: &state::Tables,
+    dom: &Dom,
+    block: Label,
+    look: &Tables,
+    term: &Term,
+    nth: u32,
+    input: Operand,
+) -> Operand
+    requires { ReadsHere out.now t.now dom.now block × LookOk look.now × Live out.now input }
+    ensures { TurnedIs out.now t.now dom.now block input result }
+{
+    let Term::Jump { .. } = *term else {
+        return input;
+    };
+    let Some(row) = look.marked(nth) else {
+        return agrees::settled(out, t, dom, block, input);
+    };
+    if row as usize >= look.nhints {
+        return input;
+    }
+    let hint = look.hints[row as usize];
+    if !agrees::stands(out, &t.values, &hint) {
+        return input;
+    }
+    if !agrees::holds(out, t, dom, block, &hint, input) {
+        return input;
+    }
+    hint.value
 }

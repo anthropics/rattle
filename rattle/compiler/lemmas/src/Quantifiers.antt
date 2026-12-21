@@ -1,68 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Facts about a list's elements.
---
--- Most go by index, so that `grind` can use them with no induction. They quantify over `get_or`'s
--- default, so that they match a read with any default.
+-- Functions on a `Result`, and what a contract says of one.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from native.List use get_or, length, take
-from std.List use List, [], ◌∷◌
+from RattleGenerated.Prelude use Err, Ok, Result
+from std.Bool use Bool, false, true
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-mod _ {ℓ κ} {A : Type ℓ} where
-  abbrev pub All : (A → Type κ) → List A → Type (ℓ ⊔ κ)
-  All P xs = (i : ℕ) (default : A) → i < length xs → P (get_or xs i default)
+mod _ {T E : Type 0} where
+  abbrev pub is_ok : Result T E → Bool
+  is_ok (Ok _) = true
+  is_ok (Err _) = false
 
-  -- From `start` up to, but not including, `end`.
-  abbrev pub AllWithin : (A → Type κ) → List A → (start end : ℕ) → Type (ℓ ⊔ κ)
-  AllWithin P xs start end = (i : ℕ) (default : A) → start ≤ i → i < end → P (get_or xs i default)
+  abbrev pub is_err : Result T E → Bool
+  is_err (Ok _) = false
+  is_err (Err _) = true
 
-  abbrev pub HoldsAt : (A → Type κ) → List A → ℕ → Type (ℓ ⊔ κ)
-  HoldsAt P xs i = (default : A) → P (get_or xs i default)
+  abbrev pub result_ok : Result T E → Option T
+  result_ok (Ok value) = some value
+  result_ok (Err _) = none
 
-  -- Each element is related to every later one.
-  abbrev pub AllPairs : (A → A → Type κ) → List A → Type (ℓ ⊔ κ)
-  AllPairs R xs =
-      (i j : ℕ) (default : A)
-      → i < j
-      → j < length xs
-      → R (get_or xs i default) (get_or xs j default)
+  abbrev pub ok_or : Option T → E → Result T E
+  ok_or (some value) _ = Ok value
+  ok_or none error = Err error
 
-  -- The element serves as its own default, since `A` may have no other value at hand.
-  abbrev pub Any : (A → Type κ) → List A → Type (ℓ ⊔ κ)
-  Any P xs = (i : ℕ) × (x : A) × (i < length xs) × (get_or xs i x ≡ x) × P x
+  -- ## Whether it succeeded
 
-  abbrev pub SomeIndex : List A → (ℕ → Type κ) → Type κ
-  SomeIndex xs P = (i : ℕ) × (i < length xs) × P i
+  abbrev pub IsOk : Result T E → Type 0
+  IsOk it = is_ok it ≡ true
 
--- `x` is at some index. As in `Any`, it is its own default.
-abbrev pub Contains {ℓ} : {A : Type ℓ} → List A → A → Type ℓ
-Contains xs x = (i : ℕ) × (i < length xs) × (get_or xs i x ≡ x)
+  abbrev pub IsErr : Result T E → Type 0
+  IsErr it = is_err it ≡ true
 
--- ## Two lists
+  abbrev pub IsOkAnd : Result T E → (T → Type 0) → Type 0
+  IsOkAnd (Ok value) Fact = Fact value
+  IsOkAnd (Err _) _ = ⊥
 
--- The lists are equally long, and related at each index.
-abbrev pub AllZip {ℓ κ} : {A : Type ℓ} {B : Type κ} → (A → B → Type 0) → List A → List B → Type 0
-AllZip _ [] [] = Unit
-AllZip _ [] (_ ∷ _) = ⊥
-AllZip _ (_ ∷ _) [] = ⊥
-AllZip R (x ∷ xs) (y ∷ ys) = R x y × AllZip R xs ys
+  abbrev pub IsErrAnd : Result T E → (E → Type 0) → Type 0
+  IsErrAnd (Ok _) _ = ⊥
+  IsErrAnd (Err error) Fact = Fact error
 
-mod _ {ℓ} {A : Type ℓ} where
-  abbrev pub StartsWith : (xs front : List A) → Type ℓ
-  StartsWith xs front = take (length front) xs ≡ front
+-- ## A fact for each case
 
-  -- The lengths follow, but stating them spares `omega` a rewrite.
-  abbrev pub IsFirstAndRest : List A → A → List A → Type ℓ
-  IsFirstAndRest xs first rest = (xs ≡ first ∷ rest) × (length rest + 1 ≡ length xs)
+-- `If` passes the value to the fact and `On` doesn't.
+-- Unlike `IsOkAnd`, both hold in the other case.
+mod _ {ℓ} {T E : Type 0} where
+  abbrev pub MatchResult : Result T E → (Success : T → Type ℓ) (Failure : E → Type ℓ) → Type ℓ
+  MatchResult (Ok value) Success _ = Success value
+  MatchResult (Err error) _ Failure = Failure error
 
-  abbrev pub SameBelow : (old new : List A) (end : ℕ) → Type ℓ
-  SameBelow old new end =
-      (i : ℕ) (default : A) → i < end → get_or new i default ≡ get_or old i default
+  abbrev pub IfOk : Result T E → (T → Type ℓ) → Type ℓ
+  IfOk it Fact = MatchResult it Fact λ _. Unit {ℓ}
 
-  -- From `start` on, `new` has what `old` had one place later.
-  abbrev pub ShiftedDown : (old new : List A) (start : ℕ) → Type ℓ
-  ShiftedDown old new start =
-      (i : ℕ) (default : A) → start ≤ i → get_or new i default ≡ get_or old (i + 1) default
+  abbrev pub IfErr : Result T E → (E → Type ℓ) → Type ℓ
+  IfErr it Fact = MatchResult it (λ _. Unit {ℓ}) Fact
+
+  abbrev pub OnOk : Result T E → Type ℓ → Type ℓ
+  OnOk it Fact = IfOk it λ _. Fact
+
+  abbrev pub OnErr : Result T E → Type ℓ → Type ℓ
+  OnErr it Fact = IfErr it λ _. Fact

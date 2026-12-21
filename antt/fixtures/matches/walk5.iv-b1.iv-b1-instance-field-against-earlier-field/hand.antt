@@ -1,13 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, pd, h, E, c, Fc, C3
-abbrev pub ti·hand : (y n : ℕ) → E Fc n (pd n) y → ℕ
-ti·hand y n x = (elim x as (λ y₁ y₂ y₃ x'. (q₁ : Id ℕ y₁ n) (q₂ : Id (Fc n) (J ℕ y₁ (λ k _. Fc k) y₂ n q₁) (pd n)) (q₃ : Id (Fc n) (C3 y₁ y₂ y₃ n (pd n) q₁ q₂) y) → ℕ)
-  [ c f m ↦ λ q₁ q₂ q₃. J ℕ (suc f) (λ n' e. (m₁ : Fc (suc f)) (q₂' : Id (Fc n') (J ℕ (suc f) (λ k _. Fc k) m₁ n' e) (pd n')) (q₃' : Id (Fc n') (C3 (suc f) m₁ m₁ n' (pd n') e q₂') y) → ℕ)
-      (λ m₁ q₂' q₃'. J' (Fc (suc f)) f (λ m' e. (q₃'' : Id (Fc (suc f)) (C3 (suc f) m' m' (suc f) f refl e) y) → ℕ)
-          (λ q₃''. J (Fc (suc f)) f (λ y' _. ℕ) f y q₃'') m₁ q₂' q₃')
-      n q₁ m q₂ q₃ ]) refl refl refl
--- the clauses, stated of the hand-written term
-abbrev cl-inst : (f : ℕ) → Id ℕ (ti·hand f (suc f) (c f f)) f
-cl-inst f = refl
+{
+ "functions": [
+  "ti"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "9.2 carrying at positions that are not plain",
+  "7.6 block",
+  "7.6 a field on the target's side is no candidate",
+  "6.3 block left out",
+  "7.5 case 2",
+  "7.5 nothing is merged",
+  "3.7 block less the solved fields",
+  "7.9",
+  "Law 2"
+ ],
+ "derivation": "split x (three indices, C3 = car2). Case c f m: q1 Binder n := suc f by J, block {f}, Xi = m, q2, q3; q2 : m ≗ f, Field, f stands before m, case 2, m := f by J', Xi = q3; q3 : f ≗ y, place (3) holds the solved m, so Field no; v = f is a field on the target's side, no candidate; Binder y := f by J, block {f} left out, Xi empty; leaf f.",
+ "term_by": "a hand"
+}

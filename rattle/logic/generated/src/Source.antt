@@ -1,75 +1,144 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a header in source means. This is trusted.
---
--- The compiler describes each item with these, much as its source has it. Whatever else it generates for
--- the item is checked against that description, and so isn't trusted.
+-- That a function's statements are what its header means.
+mod Claims {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleDenotation.Operations use Builtin
+from RattleDenotation.Platform use Event
+from RattleDescriptions.Callable {𝓁} use Callable, Regions, with_starred
+from RattleDescriptions.Function {𝓁} use FunctionContract, Instance
+from RattleDescriptions.Io.Sessions use Step
+from RattleDescriptions.Rows {𝓁} use GenericRows
+from RattleDescriptions.Spec {𝓁} use
+    Conjuncts, SourceRun, SpecifiedFunction, SpecifiedInstance, says
+from RattleGenerated.Logic.Special {𝓁} use MainCall
+from RattleGenerated.Source.Functions {𝓁} use
+    SpecOn, callable_of, inside, io_callable_of, outlives_at, parameters_at, result_at
+from RattleGenerated.Source.Generics {𝓁} use Choice, Chosen, Header, choose, function_of
+from RattleGenerated.Source.Types {𝓁} use Context, outside_calls
+from RattleGuarantees.Guarantee use Claim, apart_from_reports, usual_assumptions
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLinuxInputs.Inputs use Inputs
+from RattleOwnership.Setting {𝓁} use Setting, the_base
+from std.Bool use Bool, cond, not, true
+from std.List use List, ◌++◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
-pub from Prim use ⊥
-pub from Prim.Native.Nat use ℕ
-pub from RattleDescriptions.Calls use as_a_value, in_place
-pub from RattleDescriptions.DataType use levels_number
-pub from RattleDescriptions.Function use no_ends
-pub from RattleDescriptions.Io.Sessions use AlwaysInSessions
-pub from RattleDescriptions.Mode use
-    allocations, any_effects, fallible_allocations, heap_aborts, no_more, panics_only_if
-pub from RattleDescriptions.Program use EndsInSessions
-pub from RattleDescriptions.Rings use copied, from_list, from_option, from_pair, matched
-pub from RattleGenerated.Logic use cons, nil
-pub from RattleGenerated.Logic.Claims use calling_rows
-pub from RattleGenerated.Logic.Constants use bool_parameter, signed_parameter
-pub from RattleGenerated.Logic.Contents use OptionEnds, OptionPanics, ResultEnds, ResultPanics
-pub from RattleGenerated.Logic.Members use
-    Large, Unsaid, as_name, keeps_function, keeps_model, keeps_name, kept_member, kept_members,
-    large, unsaid_effects
-pub from RattleGenerated.Logic.OneTriple use
-    as_main_rule, is_false, is_true, limit_of_main, no_call, promise_of_main, requires_nothing,
-    whether_not
-pub from RattleGenerated.Logic.Shown use Each, OfBoth, ShowsNothing, leaving_it_alone
-pub from RattleGenerated.Logic.Special use
-    Both, after_step, ghosts_of, io_after, io_at_exit, io_before, io_during, mir_at, model_at,
-    no_ghosts, nth_model, regions_of
-pub from RattleGenerated.Logic.Types.Forms use at_any_ends
-pub from RattleGenerated.Logic.Types.Ghosts use raised_predicate
-pub from RattleGenerated.Prelude use ⊤
-pub from RattleGenerated.Source.Claims use *
-pub from RattleGenerated.Source.Code use *
-pub from RattleGenerated.Source.Data use *
-pub from RattleGenerated.Source.Families use *
-pub from RattleGenerated.Source.Functions use *
-pub from RattleGenerated.Source.Futures use *
-pub from RattleGenerated.Source.GenericMethods use *
-pub from RattleGenerated.Source.Generics use *
-pub from RattleGenerated.Source.Main use *
-pub from RattleGenerated.Source.Lifetimes use *
-pub from RattleGenerated.Source.MethodRules use *
-pub from RattleGenerated.Source.Pointers use PointerContract, fn_pointer, no_promises
-pub from RattleGenerated.Source.Traits use *
-pub from RattleGenerated.Source.Types use *
-pub from RattleGuarantees.Guarantee use AfterEachCall, AnyIo, NoIo, OfCalls
-pub from RattleIeee.Float use binary32, binary64
-pub from RattleLanguage.Syntax use i16, i32, i64, i8, u16, u32, u64, u8
-pub from RattleOwnership.Formula use ftrue, ◌⋆◌
-pub from RattleOwnership.Formula.Binders use Raised
-pub from RattleOwnership.Formula.Forms use Never, Trivial
-pub from RattleOwnership.Name use Name
-pub from RattleOwnership.Values use pointer_of
-pub from std.Bool use false, true
-pub from std.Logic use inl, inr
-pub from std.Option use Option, none, some
-pub from std.Path use refl
-pub mod Types
-pub mod Lifetimes
-pub mod Functions
-pub mod Traits
-pub mod MethodRules
-pub mod GenericMethods
-pub mod Families
-pub mod Code
-pub mod Pointers
-pub mod Data
-pub mod Futures
-pub mod Generics
-pub mod Claims
-pub mod Main
+abbrev pub passed_to_mir : Chosen → List Concrete
+passed_to_mir it = elim it.passed_instead [ none ↦ it.generic_args | some others ↦ others ]
+
+abbrev pub instance_with : Chosen → Callable → Instance
+instance_with it callable = record {
+  generic_args = passed_to_mir it;
+  constraints = it.of_lifetimes ++ it.of_types;
+  callable = callable;
+}
+
+abbrev pub instance_of : Context → Chosen → Instance
+instance_of context it =
+    let plain = callable_of context (function_of it) 0 in
+    instance_with it (elim it.clauses.starred [
+      | none ↦ plain
+      | some starred ↦ with_starred plain (starred context)
+    ])
+
+abbrev pub HoldsOfSome {ℓ ℓ'} : {A : Type ℓ} → Option A → (A → Type ℓ') → Type ℓ'
+HoldsOfSome none _ = ⊥ × Unit {ℓ'}
+HoldsOfSome (some it) Holds = Holds it
+
+-- An instance has this signature, and its conjuncts give this spec.
+pub record HasSpec (context : Context) (it : Chosen) (spec : SpecOn it.clauses.signature)
+    (found : SpecifiedInstance) : Type (𝓁 + 3) where
+  pub conjuncts : (κ : Regions)
+      → Conjuncts
+          (parameters_at context (function_of it) κ)
+          (result_at context (function_of it) κ)
+          found.Ghost
+  pub is_it : found ≡ record {
+    generic_args = passed_to_mir it;
+    constraints = it.of_lifetimes ++ it.of_types;
+    receiver = it.clauses.signature.receiver;
+    lifetime_count = it.clauses.signature.lifetime_count;
+    outlives = outlives_at context (function_of it);
+    parameters = parameters_at context (function_of it);
+    result = result_at context (function_of it);
+    Ghost = found.Ghost;
+    conjuncts = conjuncts;
+  }
+  pub gives :
+      (κ : Regions) (R : Resources) (S : Setting ⦃R = R⦄)
+      (run : SourceRun ⦃R = R⦄ ⦃S = S⦄
+        (parameters_at context (function_of it) κ)
+        (result_at context (function_of it) κ))
+      → says ⦃R = R⦄ ⦃S = S⦄ found.Ghost (conjuncts κ) run
+      → spec (inside context (function_of it) κ) R S run
+
+mod _ (id : ℕ) (is_confined : Bool) (header : Header) where
+  -- The contract has every instance that the header describes.
+  pub record IsContractOf (contract : FunctionContract) : Type (𝓁 + 1) where
+    pub has_id : contract.id ≡ id
+    pub is_as_confined : contract.is_confined ≡ is_confined
+    pub generics : Choice header → contract.Generics
+    pub has_instance : (D : Declarations) (choice : Choice header)
+        → contract.at_generics D (generics choice)
+          ≡ instance_of (outside_calls D) (choose (outside_calls D) header choice)
+
+  pub record AreRowsOf (contract : FunctionContract) (rows : GenericRows contract)
+      : Type (𝓁 + 2) where
+    pub plain : IsContractOf contract
+    pub has_more : (D : Declarations) (choice : Choice header)
+        → HoldsOfSome
+            (choose (outside_calls D) header choice).clauses.rows
+            λ written. rows D (plain.generics choice) ≡ written (outside_calls D)
+
+  pub record IsSpecOf (f : SpecifiedFunction) : Type (𝓁 + 3) where
+    pub has_id : f.id ≡ id
+    pub is_as_confined : f.is_confined ≡ is_confined
+    pub generics : Choice header → f.Generics
+    pub has_instance : (choice : Choice header) (D : Declarations)
+        → let it = choose (outside_calls D) header choice in
+          HoldsOfSome it.clauses.spec
+            λ spec. HasSpec (outside_calls D) it spec (f.at_generics D (generics choice))
+
+-- `Allowed` is what the whole program keeps.
+pub record IsIoContractOf (id : ℕ) (header : Header) (contract : FunctionContract)
+    : Type (𝓁 + 1) where
+  pub has_id : contract.id ≡ id
+  pub is_as_confined : contract.is_confined ≡ true
+  pub generics : Choice header → (Allowed : Step → Type 𝓁) → contract.Generics
+  pub has_instance :
+      (D : Declarations) (choice : Choice header) (Allowed : Step → Type 𝓁)
+      → let it = choose (outside_calls D) header choice in
+        HoldsOfSome it.clauses.io λ io.
+          contract.at_generics D (generics choice Allowed)
+          ≡ instance_with it (io_callable_of (outside_calls D) (function_of it) io Allowed)
+
+-- ---- `main`
+
+-- Its clauses are given `this-call`, through which they may name the program's inputs.
+mod _ {κ μ} (is_total never_panics : Bool) (always : MainCall → List Event → Type κ)
+    (ensures : MainCall → (status : ℕ) → List Event → Type μ)
+    (limit : Option (Builtin → Type 0)) where
+  abbrev pub claim_for : Inputs → Claim {κ, μ}
+  claim_for inputs = apart_from_reports (record {
+    always = always (record { inputs = inputs });
+    ensures = ensures (record { inputs = inputs });
+    may_panic = not never_panics;
+    total = cond is_total (some usual_assumptions) none;
+    detaches = not is_total;
+    limit = limit;
+  })
+
+  pub record IsClaimOf (claim : Inputs → Claim {κ, μ}) : Type ((κ ⊔ μ) + 1) where
+    pub is_it : claim ≡ claim_for
+
+abbrev pub BothOfMain {κ μ} : Type κ → Type μ → Type (κ ⊔ μ)
+BothOfMain Claims Proves = Claims × Proves
+
+-- ---- For the clauses that see more than values
+
+abbrev pub at_regions : Context → Regions → Context
+at_regions context regions = record context { regions = regions }

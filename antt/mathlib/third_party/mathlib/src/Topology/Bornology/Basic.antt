@@ -1,612 +1,461 @@
--- Copyright (c) 2022 Jireh Loreaux. All rights reserved.
+-- Copyright (c) 2024 Kalle Kytölä. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jireh Loreaux
+-- Authors: Kalle Kytölä
 -- Modified by Anthropic, 2026-12-13
 --
--- # Basic theory of bornology
+-- # Bounded operations
 --
--- We develop the basic theory of bornologies. Instead of axiomatizing bounded sets and defining
--- bornologies in terms of those, we recognize that the cobounded sets form a filter and define a
--- bornology as a filter of cobounded sets which contains the cofinite filter. This allows us to
--- make use of the extensive library for filters, but we also provide the relevant connecting
--- results for bounded sets.
+-- This file introduces classes for bornologically bounded operations.
 --
--- The specification of a bornology in terms of the cobounded filter is equivalent to the standard
--- one (e.g., see [Bourbaki, *Topological Vector Spaces*][bourbaki1987], **covering bornology**, now
--- often called simply **bornology**) in terms of bounded sets (see `Bornology.of_bounded`,
--- `Bornology.IsBounded.union`, `Bornology.IsBounded.subset`), except that we do not allow the empty
--- bornology (that is, we require that *some* set must be bounded; equivalently, `∅` is bounded). In
--- the literature the cobounded filter is generally referred to as the *filter at infinity*.
+-- In particular, when combined with classes which guarantee continuity of the same operations,
+-- we can equip bounded continuous functions with the corresponding operations.
 --
 -- ## Main definitions
 --
--- - `Bornology α`: a class consisting of `cobounded : Filter α` and a proof that this filter
---   contains the `cofinite` filter.
--- - `Bornology.IsCobounded`: the predicate that a set is a member of the `cobounded α` filter. For
---   `s : Set α`, one should prefer `Bornology.IsCobounded s` over `s ∈ cobounded α`.
--- - `Bornology.IsBounded`: the predicate that states a set is bounded (i.e., the complement of a
---   cobounded set). One should prefer `Bornology.IsBounded s` over `s ᶜ ∈ cobounded α`.
--- - `BoundedSpace α`: a class extending `Bornology α` with the condition
---   `Bornology.IsBounded Set.univ`
---
--- Although use of `cobounded α` is discouraged for indicating the (co)boundedness of individual
--- sets, it is intended for regular use as a filter on `α`.
+-- * `BoundedAdd R`: a class guaranteeing boundedness of addition.
+-- * `BoundedSub R`: a class guaranteeing boundedness of subtraction.
+-- * `BoundedMul R`: a class guaranteeing boundedness of multiplication.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
-from mathlib.Order.Filter.Basic use Filter-complete_lattice
-from mathlib.Order.Filter.Cofinite use cofinite
-from mathlib.Order.Filter.Defs use
-    Filter, Filter-coded, Filter-has_membership, Filter-partial_order, Tendsto, ∀ᶠ
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add, Set-mul, Set-sub
+from mathlib.Analysis.Normed.Group.Basic use
+    dist-eq-norm, mem-closed_ball-zero_iff, norm-sub-le, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use
+    SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_add_group, ‖◌‖
+from mathlib.Analysis.Normed.Group.Uniform use SeminormedAddCommGroup-to_lipschitz_add
+from mathlib.Analysis.Normed.Ring.Basic use
+    NonUnitalSeminormedRing, NonUnitalSeminormedRing-to_non_unital_ring,
+    NonUnitalSeminormedRing-to_norm, NonUnitalSeminormedRing-to_pseudo_metric_space,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, norm-mul-le
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.NnReal.Defs use NnReal-comm_semiring, ℝ≥0
+from mathlib.Basic.Real.Basic use Real-has_nat_cast, ℝ
+from mathlib.Instances.Parts.Topology use
+    add_groups, basics, class_codes, extended_real_line, metric_spaces, monoids_with_zero,
+    ordered_rings, real_field, sets
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroup-to_subtraction_monoid, AddMonoid, AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, Distrib-to_add, Distrib-to_mul, Monoid,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, Nat-has_add,
+    NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalRing-to_non_unital_non_assoc_ring,
+    Pi-has_add, Pi-has_mul, Pi-has_sub, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg, add-le-add, distrib_of_semiring,
+    mul-le-mul, neg-neg, one-add-one-eq-two, pow-succ, pow-zero, sub-eq-add-neg, sub-eq_iff_eq-addᵖ,
+    succ-nsmul, zero-nsmul, #◌
 from mathlib.Prelude.Base use
-    Coded, El, Enc, PUnit, ap, back, by_prf, codes, dec, iff_by, in_ex, in_refl, insert, law,
-    obtain, of_true, or_elim, propext, refl, Ω, ↔_mpr, ∃, ∃_congr, ∃ᵖ, ∅, ∥∥₁_map, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order, Disjoint,
-    Finite, Finset, Finset-set_like, OrderBot-to_bot, OrderDual, OrderDual-coded, Set,
-    Set-boolean_algebra, Set-complete_atomic_boolean_algebra, Set-has_compl,
-    Set-has_empty_collection, Set-has_insert, Set-has_inter, Set-has_le, Set-has_membership,
-    Set-has_union, SetLike-has_membership, Subtype-finite, and_congr_right, bot-le, compl-compl,
-    le_rfl, le_trans, set_of, ⊥ₒ, ⋂∈, ⋃∈, ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌, ◌''◌, ◌ᵒᵈ, ◌ᶜ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
-use std.Logic.Iff
+    Add, Coded, Enc, Mere, Mul, Sub, by_em, by_prf, enc, fun_ext, iff_by, in_ex, obtain, refl,
+    subst, suc, sym, zero, Ω, ℕ, ∀ᵖ, ∃, ∅, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ⟪◌⟫
+from mathlib.Prelude.Basic use Set, exists_eq_rightᵖ, le_trans, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use
+    IsTopologicalSemiring-to_continuous_mul, Prod-pseudo_emetric_space_max, Prod-topological_space,
+    PseudoMetricSpace, Tendsto, Tendstoᵖ, continuous-mul, dist
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.Topology.Bornology.Basic use Bornology, cobounded
+from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith
+from mathlib.Topology.MetricSpace.Algebra use LipschitzAdd, LipschitzMul
+use mathlib.Topology.MetricSpace.Algebra.LipschitzAdd
+use mathlib.Topology.MetricSpace.Algebra.LipschitzMul
+from mathlib.Topology.MetricSpace.ProperSpace.Real use NnReal-proper_space
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use Prod-pseudo_metric_space_max
 
-pub mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis, basis_sets
-  pub from mathlib.Order.Filter.Basic.Filter use compl-mem-comk, empty-mem_iff_bot, inter-mem_iffᵖ
-  pub from mathlib.Order.Filter.Cofinite.Filter use
-      le-cofinite_iff_Eventually-ne, le-cofinite_iff_compl-singleton-mem
-  pub from mathlib.Order.Filter.Defs.Filter use
-      coded, comap, ext_iff, le_def, mem-comk, mem_of_superset, univ-mem, univ-memᵖ
-  pub from mathlib.Order.Filter.Finite.Filter use
-      bi_inter-Finset-memᵖ, bi_inter-memᵖ, i_inter-memᵖ, s_inter-memᵖ
-  pub from mathlib.Order.Filter.Map.Filter use mem-comap
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use comk
+mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
+  unfoldable pub from mathlib.Topology.Bornology.Basic.Bornology use IsCoboundedᵖ
 
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Disjoint-iff_left
+  pub mod IsBounded where
+    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use
+        compl_iff, empty, singleton, subset
+    pub from mathlib.Topology.Bornology.Constructions.Bornology.IsBounded use prod
 
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
-  pub from mathlib.Order.CompleteLattice.Finset.Finset use Set-bi_union-coe
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use image, prod
+  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use closed_ball
 
-pub mod OrderDual where
-  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
+mod LipschitzWith where
+  pub from mathlib.Analysis.Normed.Group.Uniform.LipschitzWith use sub
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use prod-fst, prod-snd
+  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use IsBounded-image
 
-pub mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, to_finite
-  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Image.Set use
-      image-preimage-subset, image_mono, preimage-compl, subset-preimage-image
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton, singleton-subset_iff, subset-insert
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      s_union-eq-bi_union, s_union-eq-univ_iff, s_union-range
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use compl-i_union
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-empty, compl-subset-compl, compl-subset_comm, compl-union, compl-univ, subset-compl_comm
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, insert, singleton, union
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use
+      IsBounded-iff_subset-closed_ball, IsBounded-range_iff
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsBounded-iff, Nonempty-closed_ball
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
-    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
-    pub from mathlib.Order.Filter.Cofinite.Set.Finite use compl-mem-cofinite
+pub mod NnReal where
+  pub from mathlib.Analysis.Normed.Ring.Lemmas.NnReal use LipschitzWith-sub
+
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use
+      add-mem-add, image-add_left, mem-mul, mul-mem-mul, singleton-add, sub-mem-sub, sub-singleton
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-empty, image_congr
+  pub from mathlib.Data.Set.NAry.Set use image-prod
+  pub from mathlib.Data.Set.Operations.Set use
+      image2, mem-image, mem-imageᵖ, mem-prod, mem-range_self
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ
 
   pub mod Nonempty where
     pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Image.Set.Nonempty use image-const
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use eventually
+  pub from mathlib.Analysis.Normed.Group.Bounded.Tendsto use neg-cobounded
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
 
 mod Root where
-  pub from mathlib.Order.Filter.Cofinite use cofinite
-  pub from mathlib.Prelude.Base use insert
-
--- A **bornology** on a type `α` is a filter of cobounded sets which contains the cofinite filter.
--- Such spaces are equivalently specified by their bounded sets, see `Bornology.of_bounded`
--- and `Bornology.ext_iff_IsBounded`
-pub record Bornology {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The filter of cobounded sets in a bornology.
-  pub cobounded : Filter α
-  -- The cobounded filter in a bornology is smaller than the cofinite filter.
-  pub le_cofinite' : cobounded ≤ cofinite
-
-pub mod Bornology where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Bornology α)
-  coded = hlevel (codes, Filter.coded)
-
-  abbrev pub mk {ℓ} :
-      {α : Type ℓ} (cobounded : Filter α) (le_cofinite : cobounded ≤ Root.cofinite) → Bornology α
-  mk cobounded le_cofinite = record { cobounded = cobounded; le_cofinite' = le_cofinite }
-
-pub from Bornology use coded as Bornology-coded
-
-abbrev pub cobounded {ℓ} : (α : Type ℓ) ⦃i : Bornology α⦄ → Filter α
-cobounded α ⦃i⦄ = i.cobounded
-
-pub mod Bornology where
-  unfoldable abbrev pub cast_order_dual {ℓ} : {α : Type ℓ} (x : Filter α) → Filter (α ᵒᵈ)
-  unfolding OrderDual
-  cast_order_dual x = x
-
-  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : Bornology α) → Bornology (α ᵒᵈ)
-  via_order_dual {α} x = record {
-    cobounded = cast_order_dual (cobounded α ⦃i = x⦄);
-    le_cofinite' = unfold OrderDual in x.le_cofinite';
-  }
-
-  pub le-cofinite {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃i : Bornology α⦄ → cobounded α ≤ Root.cofinite
-  le-cofinite α ⦃i⦄ = i.le_cofinite'
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub ext :
-        (t t' : Bornology α) (h_cobounded : cobounded α ⦃i = t⦄ ≡ cobounded α ⦃i = t'⦄) → t ≡ t'
-    ext t t' h_cobounded i = record {
-      cobounded = h_cobounded i;
-      le_cofinite' = rw (back h_cobounded i) t.le_cofinite';
-    }
-
-    pub ext_iff : {t t' : Bornology α} → t ≡ t' ↔ cobounded α ⦃i = t⦄ ≡ cobounded α ⦃i = t'⦄
-    ext_iff {t} {t'} = (ap λ s. cobounded α ⦃i = s⦄, ext t t')
-
-    mod _ (B : Set (Set α)) (empty_mem : ∅ {α = Set α} ∈ B)
-        (subset_mem : (s₁ : Set α) → s₁ ∈ B → (s₂ : Set α) → s₂ ⊆ s₁ → s₂ ∈ B)
-        (union_mem : (s₁ : Set α) → s₁ ∈ B → (s₂ : Set α) → s₂ ∈ B → s₁ ∪ s₂ ∈ B) where
-      pub of_bounded-le-cofinite : (singleton_mem : (x : α) → ｛ x ｝ˢ ∈ B)
-          → Filter.comk (◌∈ᵖ B) empty_mem subset_mem union_mem ≤ Root.cofinite
-      of_bounded-le-cofinite singleton_mem =
-          simp
-            (Filter.le-cofinite_iff_compl-singleton-mem, Filter.mem-comk, compl-compl {α = Set α} _)
-            singleton_mem
-
-      -- A constructor for bornologies by specifying the bounded sets,
-      -- and showing that they satisfy the appropriate conditions.
-      abbrev pub of_bounded : (singleton_mem : (x : α) → ｛ x ｝ˢ ∈ B) → Bornology α
-      of_bounded singleton_mem = record {
-        cobounded = Filter.comk (◌∈ᵖ B) empty_mem subset_mem union_mem;
-        le_cofinite' = of_bounded-le-cofinite singleton_mem;
-      }
-
-      pub of_bounded-cobounded : (singleton_mem : (x : α) → ｛ x ｝ˢ ∈ B)
-          → cobounded α ⦃i = of_bounded singleton_mem⦄
-            ≡ Filter.comk (◌∈ᵖ B) empty_mem subset_mem union_mem
-      of_bounded-cobounded singleton_mem = refl
-
-      -- A constructor for bornologies by specifying the bounded sets,
-      -- and showing that they satisfy the appropriate conditions.
-      abbrev pub of_bounded' : (s_union_univ : ⋃₀ B ≐ Set.univ) → Bornology α
-      of_bounded' s_union_univ = of_bounded λ x.
-          obtain (Set.s_union-eq-univ_iff.0 (dec s_union_univ) x)
-            λ s (hs, hxs). subset_mem s hs ｛ x ｝ˢ (↔_mpr Set.singleton-subset_iff hxs)
-
-      pub of_bounded'-cobounded : (s_union_univ : ⋃₀ B ≐ Set.univ)
-          → cobounded α ⦃i = of_bounded' s_union_univ⦄
-            ≡ Filter.comk (◌∈ᵖ B) empty_mem subset_mem union_mem
-      of_bounded'-cobounded sUnion_univ = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃borα : Bornology α⦄ where
-    unfoldable pub IsCoboundedᵖ : (s : Set α) → Ω
-    IsCoboundedᵖ s = s ∈ᵖ cobounded α
-
-    -- `IsCobounded` is the predicate that `s` is in the filter of cobounded sets in the
-    -- ambient bornology on `α`
-    abbrev pub IsCobounded : (s : Set α) → Type 0
-    IsCobounded s = El (IsCoboundedᵖ s)
-
-    unfoldable pub IsBoundedᵖ : (s : Set α) → Ω
-    IsBoundedᵖ s = IsCoboundedᵖ (s ᶜ)
-
-    -- `IsBounded` is the predicate that `s` is bounded relative to the ambient bornology on
-    -- `α`.
-    abbrev pub IsBounded : (s : Set α) → Type 0
-    IsBounded s = El (IsBoundedᵖ s)
-
-  pub mod IsBounded where
-    mod _ {ℓ} {α : Type ℓ} ⦃borα : Bornology α⦄ {s : Set α} where
-      pub fold : (h : IsCobounded (s ᶜ)) → IsBounded s
-      unfolding IsBoundedᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsBounded s) → IsCobounded (s ᶜ)
-      unfolding IsBoundedᵖ
-      «unfold» h = h
-
-  pub mod IsCobounded where
-    mod _ {ℓ} {α : Type ℓ} ⦃borα : Bornology α⦄ {s : Set α} where
-      pub fold : (h : s ∈ cobounded α) → IsCobounded s
-      unfolding IsCoboundedᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsCobounded s) → s ∈ cobounded α
-      unfolding IsCoboundedᵖ
-      «unfold» h = h
-
-    pub def {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α}
-        → IsCobounded s ↔ s ∈ cobounded α
-    unfolding IsCoboundedᵖ Set
-    def = grind
-
-  pub mod IsBounded where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-      pub def : {s : Set α} → IsBounded s ↔ s ᶜ ∈ cobounded α
-      unfolding IsBoundedᵖ IsCoboundedᵖ
-      def = Iff.rfl
-
-      pub defᵖ : {s : Set α} → IsBoundedᵖ s ≡ s ᶜ ∈ᵖ cobounded α
-      defᵖ = propext def
-
-      pub compl_iff : {s : Set α} → IsBounded (s ᶜ) ↔ IsCobounded s
-      compl_iff {s} = Iff.trans def (rw (compl-compl s) (Iff.symm IsCobounded.def))
-
-  pub mod IsCobounded where
-    pub compl_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α}
-        → IsCobounded (s ᶜ) ↔ IsBounded s
-    unfolding IsBoundedᵖ
-    compl_iff = grind
-
-  pub mod IsBounded where
-    pub of_compl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α}
-        → IsBounded (s ᶜ)
-        → IsCobounded s
-    of_compl h = grind compl_iff
-
-  pub mod IsCobounded where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α} where
-      pub compl : IsCobounded s → IsBounded (s ᶜ)
-      compl h = grind IsBounded.compl_iff
-
-      pub of_compl : IsCobounded (s ᶜ) → IsBounded s
-      unfolding IsBoundedᵖ
-      of_compl h = search compl_iff
-
-  pub mod IsBounded where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-      pub compl : {s : Set α} → IsBounded s → IsCobounded (s ᶜ)
-      unfolding IsBoundedᵖ
-      compl h = search IsCobounded.compl_iff
-
-      pub empty : IsBounded {α = α} ∅
-      empty = def.1 (rw Set.compl-empty Filter.univ-mem)
-
-      pub singleton : {x : α} → IsBounded ｛ x ｝ˢ
-      unfolding ◌≤ᵖ◌
-      singleton {x} =
-          def.1
-            (borα.le_cofinite' ⬝ ｛ x ｝ˢ ᶜ ⬝ Set.Finite.compl-mem-cofinite (Set.Finite.singleton x))
-
-      pub iff_forall_mem : {s : Set α} → IsBounded s ↔ ((x : α) → x ∈ s → IsBounded s)
-      iff_forall_mem {s} = (λ h _ _. h,
-          λ h.
-            or_elim (Set.eq-empty-or-Nonempty s) (λ e. rw e empty)
-              λ ne. obtain (Set.Nonempty.unfold ne) h)
-
-  pub Nonempty-of_not-IsBounded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α} (h : ¬ IsBounded s)
-      → Set.Nonempty s
-  Nonempty-of_not-IsBounded h = Set.Nonempty.iff_ne-empty.1 λ e. h (rw e IsBounded.empty)
-
-  pub mod IsCobounded where
-    pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ → IsCobounded (Set.univ {α = α})
-    unfolding IsCoboundedᵖ
-    univ = of_true (simp Filter.univ-memᵖ)
-
-  pub is_cobounded-inter {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s t : Set α}
-      → IsCobounded (s ∩ t) ↔ IsCobounded s × IsCobounded t
-  unfolding IsCoboundedᵖ
-  is_cobounded-inter = iff_by (simp Filter.inter-mem_iffᵖ)
-
-  pub mod IsCobounded where
-    pub inter {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s t : Set α} (hs : IsCobounded s)
-        (ht : IsCobounded t)
-        → IsCobounded (s ∩ t)
-    inter hs ht = grind is_cobounded-inter
-
-  pub is_bounded-union {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s t : Set α}
-      → IsBounded (s ∪ t) ↔ IsBounded s × IsBounded t
-  is_bounded-union {s} {t} = Iff.trans (Iff.symm IsCobounded.compl_iff) (
-      rw (Set.compl-union s t)
-        (Iff.trans is_cobounded-inter (Iff.and IsCobounded.compl_iff IsCobounded.compl_iff)))
-
-  pub mod IsBounded where
-    pub union {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s t : Set α} (hs : IsBounded s)
-        (ht : IsBounded t)
-        → IsBounded (s ∪ t)
-    union hs ht = grind is_bounded-union
-
-  pub mod IsCobounded where
-    pub superset {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s t : Set α} (hs : IsCobounded s)
-        (ht : s ⊆ t)
-        → IsCobounded t
-    unfolding IsCoboundedᵖ Set
-    superset hs ht = grind Filter.mem_of_superset
-
-  pub mod IsBounded where
-    pub subset {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s t : Set α} (ht : IsBounded t)
-        (hs : s ⊆ t)
-        → IsBounded s
-    unfolding IsBoundedᵖ Set
-    subset ht hs = grind (IsCobounded.superset, Set.compl-subset-compl)
-
-  pub s_union-IsBounded-univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄
-      → ⋃₀ (set_of λ (s : Set α). IsBoundedᵖ s) ≡ Set.univ
-  unfolding IsBoundedᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-  s_union-IsBounded-univ =
-      Set.s_union-eq-univ_iff.1
-        λ a. ∣ (｛ a ｝ˢ, (IsBounded.singleton {x = a}, Set.mem-singleton a)) ∣₁
-
-  pub mod IsBounded where
-    pub insert {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α} (h : IsBounded s) (x : α)
-        → IsBounded (Root.insert x s)
-    unfolding Set Set.insert Set.singleton Set.union ◌∈ᵖ◌ ◌≡ᵖ◌
-    insert h y = union singleton h
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub is_bounded-insert :
-        ⦃borα : Bornology α⦄ {s : Set α} {x : α} → IsBounded (insert x s) ↔ IsBounded s
-    is_bounded-insert = search (IsBounded.insert, IsBounded.subset, Set.subset-insert)
-
-    pub comap-cobounded-le_iff {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄ ⦃borβ : Bornology β⦄ {f : α → β}
-        → Filter.comap f (cobounded β) ≤ cobounded α
-          ↔ ((s : Set α) → IsBounded s → IsBounded (f '' s))
-    unfolding IsCoboundedᵖ
-    comap-cobounded-le_iff {f} =
-        (λ h s hs. obtain (Filter.mem-comap.0 (Filter.le_def.0 h (s ᶜ) (IsBounded.def.0 hs))) λ t p.
-            IsBounded.subset (IsCobounded.compl p.0) (
-              le_trans (Set.image_mono (rw (← Set.preimage-compl) at (Set.subset-compl_comm.1 p.1)))
-                (Set.image-preimage-subset f (t ᶜ))),
-          λ h. Filter.le_def.1 λ t ht. Filter.mem-comap.1 (
-            ∣ ((f '' (t ᶜ)) ᶜ, (IsBounded.def.0 (h (t ᶜ) (IsCobounded.compl ht)),
-              rw (← Set.preimage-compl) at
-                (Set.compl-subset_comm.0 (Set.subset-preimage-image f (t ᶜ))))) ∣₁))
-
-    pub ext_iff' : {t t' : Bornology α}
-        → t ≡ t' ↔ ((s : Set α) → s ∈ cobounded α ⦃i = t⦄ ↔ s ∈ cobounded α ⦃i = t'⦄)
-    ext_iff' = simp (ext_iff, Filter.ext_iff) Iff.rfl
-
-    pub ext_iff_IsBounded : {t t' : Bornology α}
-        → t ≡ t' ↔ ((s : Set α) → IsBounded ⦃borα = t⦄ s ↔ IsBounded ⦃borα = t'⦄ s)
-    unfolding IsBoundedᵖ IsCoboundedᵖ
-    ext_iff_IsBounded = Iff.trans ext_iff' (λ h s. h (s ᶜ), λ h s. rw (← compl-compl s) (h (s ᶜ)))
-
-  pub mod IsCobounded where
-    pub of_bounded_iff {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (B : Set (Set α)) {empty_mem : ∅ {α = Set α} ∈ B}
-        {subset_mem : (s₁ : Set α) → s₁ ∈ B → (s₂ : Set α) → s₂ ⊆ s₁ → s₂ ∈ B}
-        {union_mem : (s₁ : Set α) → s₁ ∈ B → (s₂ : Set α) → s₂ ∈ B → s₁ ∪ s₂ ∈ B}
-        {s_union_univ : (x : α) → ｛ x ｝ˢ ∈ B}
-        → IsCobounded ⦃borα = of_bounded B empty_mem subset_mem union_mem s_union_univ⦄ s ↔ s ᶜ ∈ B
-    unfolding IsCoboundedᵖ Filter.comk Set.Unwrapᵖ ◌∈ᵖ◌
-    of_bounded_iff B = Iff.rfl
-
-  pub mod IsBounded where
-    pub of_bounded_iff {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (B : Set (Set α)) {empty_mem : ∅ {α = Set α} ∈ B}
-        {subset_mem : (s₁ : Set α) → s₁ ∈ B → (s₂ : Set α) → s₂ ⊆ s₁ → s₂ ∈ B}
-        {union_mem : (s₁ : Set α) → s₁ ∈ B → (s₂ : Set α) → s₂ ∈ B → s₁ ∪ s₂ ∈ B}
-        {s_union_univ : (x : α) → ｛ x ｝ˢ ∈ B}
-        → IsBounded ⦃borα = of_bounded B empty_mem subset_mem union_mem s_union_univ⦄ s ↔ s ∈ B
-    of_bounded_iff B {empty_mem} {subset_mem} {union_mem} {s_union_univ} =
-        Iff.trans (def ⦃borα = _⦄) (
-          rw (of_bounded-cobounded B empty_mem subset_mem union_mem s_union_univ)
-            Filter.compl-mem-comk)
-
-  pub mod IsCobounded where
-    pub s_inter {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {S : Set (Set α)} (hs : Set.Finite S)
-        → IsCobounded (⋂₀ S) ↔ ((s : Set α) → s ∈ S → IsCobounded s)
-    unfolding IsCoboundedᵖ
-    s_inter hs = iff_by (simp Filter.s_inter-memᵖ)
-
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-      pub bi_inter : {s : Set ι} {f : ι → Set α} (hs : Set.Finite s)
-          → IsCobounded (⋂∈ s f) ↔ ((i : ι) → i ∈ s → IsCobounded (f i))
-      unfolding IsCoboundedᵖ
-      bi_inter hs = iff_by (simp Filter.bi_inter-memᵖ)
-
-      pub bi_inter-Finset : (s : Finset ι) {f : ι → Set α}
-          → IsCobounded (⋂∈ s f) ↔ ((i : ι) → i ∈ s → IsCobounded (f i))
-      unfolding IsCoboundedᵖ
-      bi_inter-Finset s = iff_by (simp Filter.bi_inter-Finset-memᵖ)
-
-      pub i_inter :
-          ⦃finι : Finite ι⦄ {f : ι → Set α} → IsCobounded (⋂ f) ↔ ((i : ι) → IsCobounded (f i))
-      unfolding IsCoboundedᵖ
-      i_inter = iff_by (simp Filter.i_inter-memᵖ)
-
-  pub mod IsBounded where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-      pub bi_union : {s : Set ι} {f : ι → Set α} (hs : Set.Finite s)
-          → IsBounded (⋃∈ s f) ↔ ((i : ι) → i ∈ s → IsBounded (f i))
-      bi_union hs = Iff.trans (Iff.symm IsCobounded.compl_iff) (
-          simp Set.compl-i_union (
-            Iff.trans (IsCobounded.bi_inter hs) (λ g i hi. IsCobounded.compl_iff.0 (g i hi),
-              λ g i hi. IsCobounded.compl_iff.1 (g i hi))))
-
-      pub bi_union-Finset :
-          (s : Finset ι) {f : ι → Set α} → IsBounded (⋃∈ s f) ↔ ((i : ι) → i ∈ s → IsBounded (f i))
-      bi_union-Finset s = rw (← Finset.Set-bi_union-coe) (
-          Iff.trans (bi_union (Finset.Finite-to_set s))
-            (λ h i m. h i (Finset.mem-coe.1 m), λ h i m. h i (Finset.mem-coe.0 m)))
-
-    pub s_union {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {S : Set (Set α)} (hs : Set.Finite S)
-        → IsBounded (⋃₀ S) ↔ ((s : Set α) → s ∈ S → IsBounded s)
-    s_union hs = simp (bi_union, Set.s_union-eq-bi_union) Iff.rfl
-
-    pub i_union {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄
-        ⦃finι : Finite ι⦄ {s : ι → Set α}
-        → IsBounded (⋃ s) ↔ ((i : ι) → IsBounded (s i))
-    unfolding Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
-    i_union {s} =
-        rw (← Set.s_union-range s)
-          let e = s_union (Set.Finite.range s) in
-            (λ h i. e.0 h (s i) (in_ex i in_refl),
-              λ h. e.1 λ t ht. obtain (dec {P = ∃ λ y. s y ≡ t} ht) λ y q. rw (← q) (h y))
-
-  pub Eventually-ne-cobounded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ (a : α) → ∀ᶠ (cobounded α) (◌≢ᵖ a)
-  Eventually-ne-cobounded a = grind (le-cofinite, Filter.le-cofinite_iff_Eventually-ne)
-
-pub mod Filter where
-  pub mod HasBasis where
-    pub Disjoint-cobounded_iff {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {p : ι → Ω}
-        {s : ι → Set α} {l : Filter α} (h : HasBasis l p s)
-        → Disjoint l (cobounded α) ↔ ∃ λ (i : ι). El (p i) × Bornology.IsBounded (s i)
-    unfolding Bornology.IsBoundedᵖ Bornology.IsCoboundedᵖ Set.Unwrapᵖ
-    Disjoint-cobounded_iff h =
-        Iff.trans (Disjoint-iff_left h) (∃_congr λ i. and_congr_right λ _. Iff.rfl)
-
-  pub Disjoint-cobounded_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {l : Filter α}
-      → Disjoint l (cobounded α) ↔ ∃ λ (s : Set α). s ∈ l × Bornology.IsBounded s
-  Disjoint-cobounded_iff {l} =
-      let h = HasBasis.Disjoint-cobounded_iff (basis_sets l) in
-      (λ d. ∥∥₁_map (h.0 d) λ (s, (a, b)). (s, (a, b)),
-        λ e. h.1 (∥∥₁_map e λ (s, (a, b)). (s, (a, b))))
-
-pub mod Disjoint where
-  pub exists_IsBounded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {l : Filter α}
-      → Disjoint l (cobounded α)
-      → ∃ λ (s : Set α). s ∈ l × Bornology.IsBounded s
-  exists_IsBounded h = grind Filter.Disjoint-cobounded_iff
-
-pub mod Bornology where
-  pub mod IsBounded where
-    pub Disjoint-cobounded {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {l : Filter α} {s : Set α}
-        (hs : IsBounded s) (hl : s ∈ l)
-        → Disjoint l (cobounded α)
-    Disjoint-cobounded {s} hs hl = Filter.Disjoint-cobounded_iff.1 (∣ (s, (hl, hs)) ∣₁)
-
-pub mod Set where
-  pub mod Finite where
-    pub is_bounded {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ {s : Set α} (hs : Finite s)
-        → Bornology.IsBounded s
-    is_bounded {α} {s} hs =
-        Bornology.IsBounded.def.1
-          (Filter.le_def.0 (Bornology.le-cofinite α) (s ᶜ) (compl-mem-cofinite hs))
-
-pub mod Tendsto where
-  pub Eventually-ne-cobounded {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃borα : Bornology α⦄ {f : β → α}
-      {l : Filter β} (h : Tendsto f l (cobounded α)) (a : α)
-      → ∀ᶠ l λ x. f x ≢ᵖ a
-  Eventually-ne-cobounded h a = eventually h (Bornology.Eventually-ne-cobounded a)
-
-pub mod PUnit where
-  instance abbrev pub bornology {ℓ} : Bornology (PUnit {ℓ})
-  bornology = record { cobounded = ⊥ₒ; le_cofinite' = unfold law in bot-le }
-
-pub from PUnit use bornology as PUnit-bornology
-
-pub mod Bornology where
-  -- The cofinite filter as a bornology
-  abbrev pub cofinite {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Bornology α
-  cofinite = record { cobounded = Root.cofinite; le_cofinite' = unfold law in le_rfl }
-
--- A space with a `Bornology` is a **bounded space** if `Set.univ {α = α}` is bounded.
-pub record BoundedSpace {ℓ} (α : Type ℓ) ⦃borα : Bornology α⦄ : Type 0 where
-  -- The `Set.univ` is bounded.
-  pub bounded_univ' : Bornology.IsBounded (Set.univ {α = α})
-
-abbrev pub BoundedSpaceᵖ {ℓ} : (α : Type ℓ) ⦃borα : Bornology α⦄ → Ω
-BoundedSpaceᵖ α = ⟪ BoundedSpace α ⟫
-
-pub mod BoundedSpace where
-  mod _ {ℓ} {α : Type ℓ} ⦃borα : Bornology α⦄ where
-    instance abbrev pub encodes : Enc (BoundedSpace α)
+  pub from mathlib.Prelude.Base use mere
+
+-- ### Bounded subtraction
+
+-- A class saying that `λ (p : R × R). p.0 - p.1` maps any product of bounded sets to a bounded
+-- set. This property automatically holds for seminormed additive groups, but it also holds, e.g.,
+-- for `ℝ≥0`.
+pub record BoundedSub {ℓ} (R : Type ℓ) ⦃borR : Bornology R⦄ ⦃subR : Sub R⦄ : Type ℓ where
+  pub is_bounded_sub' :
+      (s t : Set R) → Bornology.IsBounded s → Bornology.IsBounded t → Bornology.IsBounded (s - t)
+
+abbrev pub BoundedSubᵖ {ℓ} : (R : Type ℓ) ⦃borR : Bornology R⦄ ⦃subR : Sub R⦄ → Ω
+BoundedSubᵖ R = ⟪ BoundedSub R ⟫
+
+pub mod BoundedSub where
+  mod _ {ℓ} {R : Type ℓ} ⦃borR : Bornology R⦄ ⦃subR : Sub R⦄ where
+    instance abbrev pub encodes : Enc (BoundedSub R)
     encodes = by_prf λ x _ _. x
 
-    pub mk : (bounded_univ : Bornology.IsBounded (Set.univ {α = α})) → BoundedSpace α
-    mk bounded_univ = record { bounded_univ' = bounded_univ }
+    instance pub mere : Mere (BoundedSub R)
+    mere = Root.mere λ x _ _. x
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-    pub IsBounded-univ : ⦃i : BoundedSpace α⦄ → Bornology.IsBounded (Set.univ {α = α})
-    IsBounded-univ ⦃i⦄ = i.bounded_univ'
+    pub mk :
+        (is_bounded_sub : (s t : Set R)
+          → Bornology.IsBounded s
+          → Bornology.IsBounded t
+          → Bornology.IsBounded (s - t))
+        → BoundedSub R
+    mk is_bounded_sub = record { is_bounded_sub' = is_bounded_sub }
 
-    -- A finite space is bounded.
-    instance pub of_finite : ⦃finα : Finite α⦄ → BoundedSpace α
-    of_finite = mk (Set.Finite.is_bounded (Set.to_finite _))
+  pub IsBounded-sub {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃borR : Bornology R⦄ ⦃subR : Sub R⦄ ⦃i : BoundedSub R⦄
+      {s t : Set R}
+      → Bornology.IsBounded s
+      → Bornology.IsBounded t
+      → Bornology.IsBounded (s - t)
+  IsBounded-sub ⦃i⦄ {s} {t} h₁ h₂ = i.is_bounded_sub' s t h₁ h₂
 
-pub from BoundedSpace use encodes as BoundedSpace-encodes, of_finite as BoundedSpace-of_finite
+pub from BoundedSub use encodes as BoundedSub-encodes, mere as BoundedSub-mere
 
-pub mod Bornology where
-  pub mod IsBounded where
-    pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄
-        → IsBounded (Set.univ {α = α}) ↔ BoundedSpace α
-    univ = search BoundedSpace.IsBounded-univ
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+  pub IsBounded-sub :
+      ⦃borR : Bornology R⦄ ⦃subR : Sub R⦄ ⦃bsR : BoundedSub R⦄ {s t : Set R}
+      (hs : Bornology.IsBounded s) (ht : Bornology.IsBounded t)
+      → Bornology.IsBounded (s - t)
+  IsBounded-sub hs ht = search BoundedSub.IsBounded-sub
 
-  pub cobounded-eq-bot_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ → cobounded α ≡ ⊥ₒ ↔ BoundedSpace α
-  cobounded-eq-bot_iff =
-      Iff.trans (Iff.symm Filter.empty-mem_iff_bot)
-        (Iff.trans (rw (← Set.compl-univ) (Iff.symm IsBounded.def)) IsBounded.univ)
+  pub sub-bounded_of_bounded_of_bounded {κ} :
+      {X : Type κ} ⦃cX : Coded X⦄ ⦃metR : PseudoMetricSpace R⦄ ⦃subR : Sub R⦄ ⦃bsR : BoundedSub R⦄
+      {f g : X → R} (f_bdd : ∃ λ (C : ℝ). (x y : X) → dist (f x) (f y) ≤ C)
+      (g_bdd : ∃ λ (C : ℝ). (x y : X) → dist (g x) (g y) ≤ C)
+      → ∃ λ (C : ℝ). (x y : X) → dist ((f - g) x) ((f - g) y) ≤ C
+  sub-bounded_of_bounded_of_bounded {f} {g} f_bdd g_bdd =
+      obtain
+        (Metric.IsBounded-iff.0
+          (IsBounded-sub (Metric.IsBounded-range_iff.1 f_bdd) (Metric.IsBounded-range_iff.1 g_bdd)))
+        λ C hC. ∣ (C,
+          λ x y.
+            hC (f x - g x) (Set.sub-mem-sub (Set.mem-range_self x) (Set.mem-range_self x))
+              (f y - g y) (Set.sub-mem-sub (Set.mem-range_self y) (Set.mem-range_self y))) ∣₁
 
-  pub mod IsBounded where
-    pub all {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃bouα : BoundedSpace α⦄ (s : Set α)
-        → IsBounded s
-    all s = search (subset, Set.subset-univ)
+pub mod BoundedSub where
+  pub of_LipschitzWith-sub {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃metR : PseudoMetricSpace R⦄ ⦃subR : Sub R⦄ {K : ℝ≥0}
+      (lip : LipschitzWith K λ (p : R × R). p.0 - p.1)
+      → BoundedSub R
+  of_LipschitzWith-sub {R} lip = mk helper
+    where
+      helper : (s t : Set R)
+          → Bornology.IsBounded s
+          → Bornology.IsBounded t
+          → Bornology.IsBounded (s - t)
+      helper s t hs ht =
+          let e : s - t ≡ Set.image2 (λ a b. a - b) s t = refl in
+          rw (e, ← Set.image-prod λ a b. a - b)
+            (LipschitzWith.IsBounded-image lip (Bornology.IsBounded.prod hs ht))
 
-  pub mod IsCobounded where
-    pub all {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃bouα : BoundedSpace α⦄ (s : Set α)
-        → IsCobounded s
-    unfolding IsBoundedᵖ IsCoboundedᵖ
-    all s = rw (← compl-compl s) (IsBounded.all (s ᶜ))
+-- ### Bounded multiplication and addition
 
-  pub cobounded-eq-bot {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ ⦃bouα : BoundedSpace α⦄ → cobounded α ≡ ⊥ₒ
-  cobounded-eq-bot α = grind cobounded-eq-bot_iff
+-- A class saying that `λ (p : R × R). p.0 + p.1` maps any product of bounded sets to a bounded set.
+-- This property follows from `LipschitzAdd`, and thus automatically holds, e.g., for seminormed
+-- additive groups.
+pub record BoundedAdd {ℓ} (R : Type ℓ) ⦃borR : Bornology R⦄ ⦃addR : Add R⦄ : Type ℓ where
+  pub is_bounded_add' :
+      (s t : Set R) → Bornology.IsBounded s → Bornology.IsBounded t → Bornology.IsBounded (s + t)
 
-pub mod OrderDual where
-  instance abbrev pub has_bornology {ℓ} : {α : Type ℓ} ⦃borα : Bornology α⦄ → Bornology (α ᵒᵈ)
-  has_bornology ⦃borα⦄ = Bornology.via_order_dual borα
+abbrev pub BoundedAddᵖ {ℓ} : (R : Type ℓ) ⦃borR : Bornology R⦄ ⦃addR : Add R⦄ → Ω
+BoundedAddᵖ R = ⟪ BoundedAdd R ⟫
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃borα : Bornology α⦄ where
-    pub IsCobounded-preimage-of_dual :
-        {s : Set α} → Bornology.IsCobounded (of_dual· ⁻¹' s) ↔ Bornology.IsCobounded s
-    unfolding DFunLike.coe Equiv.refl of_dual Set ◌∈ᵖ◌
-    IsCobounded-preimage-of_dual = Iff.rfl
+pub mod BoundedAdd where
+  mod _ {ℓ} {R : Type ℓ} ⦃borR : Bornology R⦄ ⦃addR : Add R⦄ where
+    instance abbrev pub encodes : Enc (BoundedAdd R)
+    encodes = by_prf λ x _ _. x
 
-    pub IsCobounded-preimage-to_dual :
-        {s : Set (α ᵒᵈ)} → Bornology.IsCobounded (to_dual· ⁻¹' s) ↔ Bornology.IsCobounded s
-    unfolding DFunLike.coe Equiv.refl to_dual Set ◌∈ᵖ◌
-    IsCobounded-preimage-to_dual = Iff.rfl
+    instance pub mere : Mere (BoundedAdd R)
+    mere = Root.mere λ x _ _. x
 
-    pub IsBounded-preimage-of_dual :
-        {s : Set α} → Bornology.IsBounded (of_dual· ⁻¹' s) ↔ Bornology.IsBounded s
-    unfolding Bornology.IsBoundedᵖ DFunLike.coe Equiv.refl of_dual Set ◌∈ᵖ◌
-    IsBounded-preimage-of_dual = Iff.rfl
+    pub mk :
+        (is_bounded_add : (s t : Set R)
+          → Bornology.IsBounded s
+          → Bornology.IsBounded t
+          → Bornology.IsBounded (s + t))
+        → BoundedAdd R
+    mk is_bounded_add = record { is_bounded_add' = is_bounded_add }
 
-    pub IsBounded-preimage-to_dual :
-        {s : Set (α ᵒᵈ)} → Bornology.IsBounded (to_dual· ⁻¹' s) ↔ Bornology.IsBounded s
-    unfolding DFunLike.coe Equiv.refl OrderDual to_dual Set ◌∈ᵖ◌
-    IsBounded-preimage-to_dual = Iff.rfl
+  pub IsBounded-add {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃borR : Bornology R⦄ ⦃addR : Add R⦄ ⦃i : BoundedAdd R⦄
+      {s t : Set R}
+      → Bornology.IsBounded s
+      → Bornology.IsBounded t
+      → Bornology.IsBounded (s + t)
+  IsBounded-add ⦃i⦄ {s} {t} h₁ h₂ = i.is_bounded_add' s t h₁ h₂
 
-pub from OrderDual use has_bornology as OrderDual-has_bornology
+pub from BoundedAdd use encodes as BoundedAdd-encodes, mere as BoundedAdd-mere
+
+-- A class saying that `λ (p : R × R). p.0 * p.1` maps any product of bounded sets to a bounded
+-- set. This property automatically holds for non-unital seminormed rings, but it also holds, e.g.,
+-- for `ℝ≥0`.
+pub record BoundedMul {ℓ} (R : Type ℓ) ⦃borR : Bornology R⦄ ⦃mulR : Mul R⦄ : Type ℓ where
+  pub is_bounded_mul' :
+      (s t : Set R) → Bornology.IsBounded s → Bornology.IsBounded t → Bornology.IsBounded (s * t)
+
+abbrev pub BoundedMulᵖ {ℓ} : (R : Type ℓ) ⦃borR : Bornology R⦄ ⦃mulR : Mul R⦄ → Ω
+BoundedMulᵖ R = ⟪ BoundedMul R ⟫
+
+pub mod BoundedMul where
+  mod _ {ℓ} {R : Type ℓ} ⦃borR : Bornology R⦄ ⦃mulR : Mul R⦄ where
+    instance abbrev pub encodes : Enc (BoundedMul R)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (BoundedMul R)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        (is_bounded_mul : (s t : Set R)
+          → Bornology.IsBounded s
+          → Bornology.IsBounded t
+          → Bornology.IsBounded (s * t))
+        → BoundedMul R
+    mk is_bounded_mul = record { is_bounded_mul' = is_bounded_mul }
+
+  pub IsBounded-mul {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃borR : Bornology R⦄ ⦃mulR : Mul R⦄ ⦃i : BoundedMul R⦄
+      {s t : Set R}
+      → Bornology.IsBounded s
+      → Bornology.IsBounded t
+      → Bornology.IsBounded (s * t)
+  IsBounded-mul ⦃i⦄ {s} {t} h₁ h₂ = i.is_bounded_mul' s t h₁ h₂
+
+pub from BoundedMul use encodes as BoundedMul-encodes, mere as BoundedMul-mere
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃borR : Bornology R⦄ where
+  pub IsBounded-mul :
+      ⦃mulR : Mul R⦄ ⦃bmR : BoundedMul R⦄ {s t : Set R} (hs : Bornology.IsBounded s)
+      (ht : Bornology.IsBounded t)
+      → Bornology.IsBounded (s * t)
+  IsBounded-mul hs ht = search BoundedMul.IsBounded-mul
+
+  pub IsBounded-add :
+      ⦃addR : Add R⦄ ⦃baR : BoundedAdd R⦄ {s t : Set R} (hs : Bornology.IsBounded s)
+      (ht : Bornology.IsBounded t)
+      → Bornology.IsBounded (s + t)
+  IsBounded-add hs ht = search BoundedAdd.IsBounded-add
+
+pub IsBounded-pow {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃borR : Bornology R⦄ ⦃mR : Monoid R⦄ ⦃bmR : BoundedMul R⦄
+    {s : Set R} (s_bdd : Bornology.IsBounded s) (n : ℕ)
+    → Bornology.IsBounded ((◌^ n) '' s)
+unfolding Set Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+IsBounded-pow {R} {s} s_bdd zero =
+    by_em (s ≡ ∅) (λ h. rw (h, Set.image-empty) Bornology.IsBounded.empty)
+      λ n.
+        rw (Set.image_congr λ a _. pow-zero a,
+            Set.Nonempty.image-const (Set.Nonempty.iff_ne-empty.1 n) 𝟙)
+          Bornology.IsBounded.singleton
+IsBounded-pow {R} {s} s_bdd (suc n) =
+    Bornology.IsBounded.subset (IsBounded-mul (IsBounded-pow s_bdd n) s_bdd) (enc sub)
+  where
+    sub : (y : R) → y ∈ (λ x. x ^ (n + 1)) '' s → y ∈ ((λ x. x ^ n) '' s) * s
+    sub y hy = obtain ((Set.mem-image _ s y).0 hy) λ z hz.
+        rw (← hz.1, pow-succ z n)
+          (Set.mul-mem-mul ((Set.mem-image (λ x. x ^ n) s _).1 (∣ (z, (hz.0, refl)) ∣₁)) hz.0)
+
+pub IsBounded-nsmul {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃borR : Bornology R⦄ ⦃mR : AddMonoid R⦄ ⦃baR : BoundedAdd R⦄
+    {s : Set R} (s_bdd : Bornology.IsBounded s) (n : ℕ)
+    → Bornology.IsBounded ((n •◌) '' s)
+unfolding Set Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+IsBounded-nsmul {R} {s} s_bdd zero =
+    by_em (s ≡ ∅) (λ h. rw (h, Set.image-empty) Bornology.IsBounded.empty)
+      λ ne.
+        rw (Set.image_congr λ a _. zero-nsmul a,
+            Set.Nonempty.image-const (Set.Nonempty.iff_ne-empty.1 ne) 𝟘)
+          Bornology.IsBounded.singleton
+IsBounded-nsmul {R} {s} s_bdd (suc n) =
+    Bornology.IsBounded.subset (IsBounded-add (IsBounded-nsmul s_bdd n) s_bdd) (enc sub)
+  where
+    sub : (y : R) → y ∈ (λ x. (n + 1) • x) '' s → y ∈ ((λ x. n • x) '' s) + s
+    sub y hy = obtain ((Set.mem-image _ s y).0 hy) λ z hz.
+        rw (← hz.1, succ-nsmul z n)
+          (Set.add-mem-add ((Set.mem-image (λ x. n • x) s _).1 (∣ (z, (hz.0, refl)) ∣₁)) hz.0)
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄
+    ⦃metR : PseudoMetricSpace R⦄ where
+  pub mul-bounded_of_bounded_of_bounded :
+      ⦃mulR : Mul R⦄ ⦃bmR : BoundedMul R⦄ {f g : X → R}
+      (f_bdd : ∃ λ (C : ℝ). (x y : X) → dist (f x) (f y) ≤ C)
+      (g_bdd : ∃ λ (C : ℝ). (x y : X) → dist (g x) (g y) ≤ C)
+      → ∃ λ (C : ℝ). (x y : X) → dist ((f * g) x) ((f * g) y) ≤ C
+  mul-bounded_of_bounded_of_bounded {f} {g} f_bdd g_bdd =
+      obtain
+        (Metric.IsBounded-iff.0
+          (IsBounded-mul (Metric.IsBounded-range_iff.1 f_bdd) (Metric.IsBounded-range_iff.1 g_bdd)))
+        λ C hC. ∣ (C,
+          λ x y.
+            hC (f x * g x) (Set.mul-mem-mul (Set.mem-range_self x) (Set.mem-range_self x))
+              (f y * g y) (Set.mul-mem-mul (Set.mem-range_self y) (Set.mem-range_self y))) ∣₁
+
+  pub add-bounded_of_bounded_of_bounded :
+      ⦃addR : Add R⦄ ⦃baR : BoundedAdd R⦄ {f g : X → R}
+      (f_bdd : ∃ λ (C : ℝ). (x y : X) → dist (f x) (f y) ≤ C)
+      (g_bdd : ∃ λ (C : ℝ). (x y : X) → dist (g x) (g y) ≤ C)
+      → ∃ λ (C : ℝ). (x y : X) → dist ((f + g) x) ((f + g) y) ≤ C
+  add-bounded_of_bounded_of_bounded {f} {g} f_bdd g_bdd =
+      obtain
+        (Metric.IsBounded-iff.0
+          (IsBounded-add (Metric.IsBounded-range_iff.1 f_bdd) (Metric.IsBounded-range_iff.1 g_bdd)))
+        λ C hC. ∣ (C,
+          λ x y.
+            hC (f x + g x) (Set.add-mem-add (Set.mem-range_self x) (Set.mem-range_self x))
+              (f y + g y) (Set.add-mem-add (Set.mem-range_self y) (Set.mem-range_self y))) ∣₁
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃metR : PseudoMetricSpace R⦄ where
+  instance pub bounded_add_of_lipschitz_add :
+      ⦃mR : AddMonoid R⦄ ⦃laR : LipschitzAdd R⦄ → BoundedAdd R
+  bounded_add_of_lipschitz_add = BoundedAdd.mk λ s t hs ht.
+      obtain LipschitzAdd.lipschitz_add λ C lip.
+        let e : s + t ≡ Set.image2 (λ a b. a + b) s t = refl in
+        rw (e, ← Set.image-prod λ a b. a + b)
+          (LipschitzWith.IsBounded-image lip (Bornology.IsBounded.prod hs ht))
+
+  instance pub bounded_mul_of_lipschitz_mul : ⦃mR : Monoid R⦄ ⦃lmR : LipschitzMul R⦄ → BoundedMul R
+  unfolding ◌≤ᵖ◌
+  bounded_mul_of_lipschitz_mul = BoundedMul.mk λ s t hs ht.
+      obtain LipschitzMul.lipschitz_mul λ C hC.
+        Bornology.IsBounded.subset
+          (LipschitzWith.IsBounded-image hC (Bornology.IsBounded.prod hs ht))
+          (Set.Subset.fold λ p hp. obtain (Set.mem-mul.0 hp) λ a h.
+            obtain h.1
+              λ b h2. (Set.mem-image _ _ p).1 (∣ ((a, b), (Set.mem-prod.1 (h.0, h2.0), h2.1)) ∣₁))
+
+-- ### Bounded operations in seminormed additive commutative groups
+
+pub mod SeminormedAddCommGroup where
+  pub LipschitzWith-sub {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : SeminormedAddCommGroup R⦄
+      → LipschitzWith (# 2) λ (p : R × R). p.0 - p.1
+  LipschitzWith-sub =
+      rw (← one-add-one-eq-two {R = ℝ≥0})
+        (LipschitzWith.sub LipschitzWith.prod-fst LipschitzWith.prod-snd)
+
+instance pub bounded_sub_seminormed_add_comm_group {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : SeminormedAddCommGroup R⦄ → BoundedSub R
+bounded_sub_seminormed_add_comm_group =
+    BoundedSub.of_LipschitzWith-sub SeminormedAddCommGroup.LipschitzWith-sub
+
+pub mod Tendsto where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : SeminormedAddCommGroup R⦄ where
+    pub add-const-cobounded : (x : R) → Tendsto (◌+ x) (cobounded R) (cobounded R)
+    unfolding Bornology.IsCoboundedᵖ Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    add-const-cobounded x = in_all₂ λ s hs. (Bornology.IsBounded.compl_iff {α = R}).0 (
+        rw
+          (Set.ext {a = (◌+ x) ⁻¹' s ᶜ} {b = s ᶜ - ｛ x ｝ˢ} λ _.
+            iff_by (simp (Set.sub-singleton, Set.mem-imageᵖ, sub-eq_iff_eq-addᵖ, exists_eq_rightᵖ)))
+          (IsBounded-sub (Bornology.IsBounded.compl_iff.1 hs) Bornology.IsBounded.singleton))
+
+    pub const-add-cobounded : (x : R) → Tendsto (x +◌) (cobounded R) (cobounded R)
+    unfolding Bornology.IsCoboundedᵖ Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    const-add-cobounded x = in_all₂ λ s hs. (Bornology.IsBounded.compl_iff {α = R}).0 (
+        rw
+          (Set.ext {a = (x +◌) ⁻¹' s ᶜ} {b = ｛ - x ｝ˢ + s ᶜ}
+            λ _. iff_by (simp (Set.singleton-add, Set.image-add_left, neg-neg {G = R} _)))
+          (IsBounded-add Bornology.IsBounded.singleton (Bornology.IsBounded.compl_iff.1 hs)))
+
+    pub sub-const-cobounded : (x : R) → Tendsto (◌- x) (cobounded R) (cobounded R)
+    sub-const-cobounded x =
+        subst (λ f. Tendsto f (cobounded R) (cobounded R)) (sym (fun_ext λ y. sub-eq-add-neg y x))
+          (add-const-cobounded (- x))
+
+    pub const-sub-cobounded : (x : R) → Tendsto (λ x'. x - x') (cobounded R) (cobounded R)
+    const-sub-cobounded x =
+        subst (λ f. Tendsto f (cobounded R) (cobounded R)) (fun_ext λ y. sym (sub-eq-add-neg x y))
+          (comp (const-add-cobounded x) neg-cobounded)
+
+-- ### Bounded operations in non-unital seminormed rings
+
+instance pub bounded_mul_non_unital_seminormed_ring {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalSeminormedRing R⦄ → BoundedMul R
+unfolding Set.Nonemptyᵖ ◌≤ᵖ◌
+bounded_mul_non_unital_seminormed_ring {R} = BoundedMul.mk λ s t hs ht.
+    obtain ((Metric.IsBounded-iff_subset-closed_ball 𝟘).0 hs) λ A hA.
+      obtain ((Metric.IsBounded-iff_subset-closed_ball 𝟘).0 ht) λ B hB. Metric.IsBounded-iff.1 (
+        ∣ (# 2 * A * B,
+          λ _ hz _ hw. obtain (Set.mem-mul.0 hz) λ x₁ (h₁, p). obtain p λ y₁ (k₁, e₁).
+            obtain (Set.mem-mul.0 hw) λ x₂ (h₂, q). obtain q λ y₂ (k₂, e₂).
+              let aux : (x y : R) → x ∈ s → y ∈ t → ‖ x * y ‖ ≤ A * B = λ x y u v.
+                le_trans {α = mathlib.Basic.Real.Basic.ℝ} (norm-mul-le x y) (
+                  mul-le-mul {α = mathlib.Basic.Real.Basic.ℝ}
+                    (mem-closed_ball-zero_iff.0 (Set.Subset.unfold hA x u))
+                    (mem-closed_ball-zero_iff.0 (Set.Subset.unfold hB y v)) (norm_nonneg y)
+                    (Metric.Nonempty-closed_ball.0 (in_ex x₁ (Set.Subset.unfold hA x₁ h₁)))) in
+              let r : A * B + A * B ≡ # 2 * A * B = by_ring (reify terms) tt in
+              rw (← e₂, ← e₁, dist-eq-norm _, ← r)
+                (le_trans {α = ℝ} (norm-sub-le (x₁ * y₁) (x₂ * y₂))
+                  (add-le-add {α = ℝ} (aux _ _ h₁ k₁) (aux _ _ h₂ k₂)))) ∣₁)
+
+-- ### Bounded operations in ℝ≥0
+
+pub mod NnReal where
+  instance pub bounded_sub : BoundedSub ℝ≥0
+  bounded_sub = search (BoundedSub.of_LipschitzWith-sub, LipschitzWith-sub)
+
+  instance pub bounded_mul : BoundedMul ℝ≥0
+  unfolding ◌≤ᵖ◌
+  bounded_mul = BoundedMul.mk λ s t hs ht.
+      obtain ((Metric.IsBounded-iff_subset-closed_ball 𝟘).0 hs) λ Af hAf.
+        obtain ((Metric.IsBounded-iff_subset-closed_ball 𝟘).0 ht) λ Ag hAg.
+          Bornology.IsBounded.subset
+            (IsCompact.is_bounded (
+              IsCompact.image
+                (IsCompact.prod (IsCompact.closed_ball 𝟘 Af) (IsCompact.closed_ball 𝟘 Ag))
+                continuous-mul))
+            (Set.Subset.fold λ p hp. obtain (Set.mem-mul.0 hp) λ a h. obtain h.1 λ b h2.
+              (Set.mem-image _ _ p).1 (
+                ∣ ((a, b),
+                  (Set.mem-prod.1 (Set.Subset.unfold hAf a h.0, Set.Subset.unfold hAg b h2.0),
+                  h2.1)) ∣₁))
+
+pub from NnReal use bounded_sub as NnReal-bounded_sub, bounded_mul as NnReal-bounded_mul
 
 -- ── rulesets
-pub ruleset simps = (Bornology.IsCobounded.compl_iff, Bornology.cobounded-eq-bot,
-    Bornology.is_cobounded-inter, Bornology.is_bounded-union, OrderDual.IsBounded-preimage-to_dual,
-    Bornology.IsBounded.compl_iff, Bornology.IsCobounded.univ, Bornology.IsBounded.singleton,
-    Bornology.is_bounded-insert, Bornology.IsCobounded.bi_inter-Finset, Bornology.IsBounded.i_union,
-    Bornology.IsBounded.empty, Bornology.IsCobounded.i_inter, Bornology.s_union-IsBounded-univ,
-    OrderDual.IsCobounded-preimage-of_dual, OrderDual.IsCobounded-preimage-to_dual,
-    OrderDual.IsBounded-preimage-of_dual)
+pub ruleset simps = (Tendsto.add-const-cobounded, Tendsto.const-add-cobounded,
+    Tendsto.const-sub-cobounded, Tendsto.sub-const-cobounded)

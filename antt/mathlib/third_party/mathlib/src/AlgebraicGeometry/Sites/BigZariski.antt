@@ -1,459 +1,342 @@
--- Copyright (c) 2023 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou, Adam Topaz
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # The big Zariski site of schemes
+-- # Sheaf of continuous maps associated to topological space
 --
--- In this file, we define the Zariski topology, as a Grothendieck topology on the category
--- `Scheme {ℓ}`: this is `Scheme.zariski_topology {ℓ}`. If `X : Scheme {ℓ}`, the Zariski topology on
--- `Over X` can be obtained from `Scheme.zariski_topology` (see
--- `mathlib.CategoryTheory.Sites.Over`.).
+-- Given a topological space `T`, we consider the presheaf on `Scheme` given by U ↦ C(U, T) and show
+-- that it is a Zariski sheaf.
+--
+-- ## Main declarations
+--
+-- - `continuous_map_presheaf`: The sheaf `λ U. U →ᶜ T` for a topological space `T`.
+-- - `continuous_map_presheaf_ab`: For a topological abelian group `A`, this is
+--   `continuous_map_presheaf A` viewed as a sheaf of abelian groups.
 
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.AlgebraicGeometry.Cover.Open use Scheme-has_pullbacks_is_open_immersion
-from mathlib.AlgebraicGeometry.Gluing use Scheme-IsLocallyDirected-has_colimit
-from mathlib.AlgebraicGeometry.Limits use
-    Scheme-coproducts_of_shape_disjoint, Scheme-finitary_extensive, Scheme-has_initial,
-    initial_is_empty, sigma_open_cover
-from mathlib.AlgebraicGeometry.Morphisms.Basic use IsZariskiLocalAtSource
-from mathlib.AlgebraicGeometry.OpenImmersion use
-    AlgebraicGeometry-IsOpenImmersion-preserves_limit_cospan_forget_to_top, IsOpenImmersion,
-    IsOpenImmersion-has_pullback_of_right, IsOpenImmersion-mono,
-    is_open_immersion_is_multiplicative, is_open_immersion_is_stable_under_composition,
-    is_open_immersion_respects_iso, is_open_immersion_stable_under_base_change
-use mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion
-from mathlib.AlgebraicGeometry.Pullbacks use
-    Scheme-Pullback-has_pullback, Scheme-Pullback-has_pullbacks
-from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded
-from mathlib.AlgebraicGeometry.Sites.MorphismProperty use
-    Scheme-has_isos_precoverage, Scheme-has_pullbacks_precoverage,
-    Scheme-is_jointly_surjective_preserving_open_immersion,
-    Scheme-is_stable_under_base_change_precoverage, Scheme-is_stable_under_composition_precoverage
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Countable.Small use Countable-to_small
+from mathlib.Algebra.Category.Grp.Basic use
+    AddCommGrpCat-carrier, AddCommGrpCat-category, AddCommGrpCat-coded
+use mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat
+from mathlib.Algebra.Category.Grp.Limits use AddCommGrpCat-forget_creates_limits_of_size
+from mathlib.Algebra.Category.Ring.Basic use CommRingCat-category, CommRingCat-coded
+from mathlib.AlgebraicGeometry.AffineScheme use is_affine_spec
+from mathlib.AlgebraicGeometry.Morphisms.Affine use
+    is_affine_hom_of_is_affine, quasi_compact_of_is_affine_hom
+from mathlib.AlgebraicGeometry.Morphisms.Flat use
+    Flat-encodes, Flat-has_ring_hom_property, Flat-is_multiplicative,
+    Flat-is_stable_under_base_change
+use mathlib.AlgebraicGeometry.Morphisms.Flat.Flat
+use mathlib.AlgebraicGeometry.Morphisms.RingHomProperties.HasRingHomProperty
+from mathlib.AlgebraicGeometry.Pullbacks use Scheme-Pullback-has_pullback
+from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, ↥ˢ◌
+from mathlib.AlgebraicGeometry.Sites.BigZariski use Scheme-is_continuous_top_cat
+from mathlib.AlgebraicGeometry.Sites.ConstantSheafCasts use continuous_map_presheaf-Iso-ULift-cast
+from mathlib.AlgebraicGeometry.Sites.SheafQuasiCompact use IsSheaf-type-prop_qc_topology_iff
+from mathlib.Base.Std.Lifts use ULift
 use mathlib.Basic.ExistsUnique.ExistsUnique
-from mathlib.Basic.FunLike.Basic use ⟦◌⟧⟨◌⟩
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EssentiallySmall use Discrete-small
-use mathlib.CategoryTheory.Extensive.FinitaryExtensive
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.DisjointCoproduct use
-    CoproductsOfShapeDisjoint-coproduct_disjoint
-use mathlib.CategoryTheory.Limits.Shapes.DisjointCoproduct.CoproductDisjoint
-use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    coproduct_is_coproduct, coproduct_is_coproduct'
-use mathlib.CategoryTheory.Limits.Shapes.Products.Limits
+from mathlib.CategoryTheory.Limits.Creates use reflects_limits_of_creates_limits
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    pullback, pullback-condition, pullback-fst, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use initial_is_initial, ⊥_
-use mathlib.CategoryTheory.Limits.VanKampen.IsVanKampenColimit
-from mathlib.CategoryTheory.LocallyDirected use is_locally_directed_discrete
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-to_contains_identities
-from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-dfun_like-coe
-from mathlib.CategoryTheory.Sites.Hypercover.Zero use PreZeroHypercover-HasPullbacks-encodes
-use mathlib.CategoryTheory.Sites.JointlySurjective.Types
-from mathlib.CategoryTheory.Sites.Precoverage use
-    Precoverage, Precoverage-coded, Precoverage-complete_lattice, Precoverage-has_min,
-    Precoverage-has_pullbacks, Precoverage-partial_order
-from mathlib.CategoryTheory.Sites.Pretopology use Pretopology
-use mathlib.CategoryTheory.Sites.Pretopology.Pretopology
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-coded, Sieve-complete_lattice
-use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
-from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve-has_pairwise_pullbacks
-from mathlib.CategoryTheory.Yoneda use yoneda
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Data.Set.Defs.Set
+    pullback-condition, pullback-fst, pullback-snd
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Sites.Sheaf use IsSheaf-iff_IsSheaf_of_type
+use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
+from mathlib.CategoryTheory.Yoneda use Functor-is_representable_obj_opposite_type_yoneda, yoneda
+use mathlib.Core.Data.Function.Injective
 use mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace
 use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
-from mathlib.Instances.Parts.Limits use
-    basics, categories, class_codes, complete_lattices, finiteness, limits, type_categories
-use mathlib.Logic.Pairwise.Pairwise
-from mathlib.Logic.Small.Basic use small_prod
-from mathlib.Logic.Small.Defs use Small
-use mathlib.Order.Hom.Basic.OrderHom
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use
+    add_groups, basics, continuous_maps, equivs, topological_groups
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Prelude.Algebra use AddCommGroup, AddCommGroup-to_add_group, SubNegMonoid-to_add_monoid
 from mathlib.Prelude.Base use
-    Coded, El, Empty, U, dec, enc, eq_of_heq, iff_by, in_all₃, in_all₄, in_eq, obtain, obtain₃,
-    out_eq, recode, refl, subst, sym, ⇓, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order,
-    CompleteLattice-to_lattice, Empty-coded, Empty-is_empty, Finite, OrderBot-to_bot, Set,
-    Set-has_membership, eq-bot_iff, inf-le-inf, le_refl, ⊥ₒ
+    Coded, U, ap, dec, enc, in_all, in_eq, in_refl, obtain, out_eq, refl, sym, ⇓, ◌∙◌, ◌≐◌, ◌≡◌,
+    ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Set, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Cocone, Discrete, Discrete-is_iso,
-    Discrete-subsingleton_discrete_hom, IsColimit, PreservesLimitsOfShape,
-    PreservesLimitsOfShape-preserves_limit, Quiver-IsThin-encodes,
-    colimit-comp-cocone_point_unique_up_to_iso-inv, colimit-desc, colimit-is_colimit, ⌜◌⌝, ⌜◌⌝ₛ,
-    ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵠ, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier-coded, TopCat-category, TopCat-coded, TopCat-str
+    CategoryStruct-comp, CategoryStruct-id, equiv_equiv_iso, equiv_iso_iso, types, ↾◌, ⌜◌⌝, ◌$₁◌,
+    ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⥤ᶜ◌, ◌⥤◌
+from mathlib.Prelude.Topology use
+    IsQuotientMap, IsTopologicalAddGroup, TopologicalSpace, ULift-topological_space, ◌→ᶜ◌
+use mathlib.RingTheory.RingHom.Flat.RingHom
+from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
+from mathlib.Topology.Category.TopCat.Basic.TopCat use category as TopCat-category
 from mathlib.Topology.Category.TopCat.GrothendieckTopology use
-    TopCat-is_stable_under_base_change_precoverage
-from mathlib.Topology.Category.TopCat.Limits.Basic use TopCat-top_cat_has_limits
-use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
-from mathlib.Topology.Defs.Induced use IsOpenEmbedding-encodes
-
-mod AlgebraicGeometry where
-  pub mod IsOpenImmersion where
-    pub from mathlib.AlgebraicGeometry.OpenImmersion.AlgebraicGeometry.IsOpenImmersion use
-        preserves_limit_cospan_forget_to_top
-
-mod Cofan where
-  pub mod IsColimit where
-    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit use desc
-
-mod Empty where
-  pub from mathlib.Basic.IsEmpty.Defs.Empty use is_empty
-  pub from mathlib.Core.Core.Empty use «elim»
-
+    TopCat-is_continuous_ulift_functor, TopCat-subcanonical_grothendieck_topology
+from mathlib.Topology.Connected.Clopen use
+    ConnectedComponents, ConnectedComponents-topological_space
+use mathlib.Topology.Connected.Clopen.ConnectedComponents
+from mathlib.Topology.Connected.TotallyDisconnected use TotallyDisconnectedSpace
+from mathlib.Topology.ContinuousMap.Algebra use ContinuousMap-add_comm_group
+use mathlib.Topology.ContinuousMap.Basic.IsQuotientMap
+from std.Equiv use ◌≃◌
+mod Continuous where
+  pub from mathlib.Topology.Connected.TotallyDisconnected.Continuous use
+      connected_components_lift-Continuous, connected_components_lift_unique
+  pub from mathlib.Topology.Continuous.Continuous use comp
+  unfoldable pub from mathlib.Topology.Connected.TotallyDisconnected.Continuous use
+      connected_components_lift
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use cancel_right, comp
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coe-Injective, continuous
+  unfoldable pub from mathlib.Topology.Constructions.ContinuousMap use ulift_equiv
+  unfoldable pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use comp_add_monoid_hom'
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
+  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 mod Functor where
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.LocallyDirected.Functor use IsLocallyDirected
-  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use IsContinuous
-
-  pub mod IsContinuous where
-    pub from mathlib.CategoryTheory.Sites.Continuous.Functor.IsContinuous use
-        to_grothendieck_of_PullbacksPreservedBy
-
-  pub mod PreservesPairwisePullbacks where
-    pub from mathlib.CategoryTheory.Sites.Precoverage.Functor.PreservesPairwisePullbacks use mk
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use op-comp-IsSheaf_of_IsSheaf
 
 mod GrothendieckTopology where
-  pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology use Subcanonical
-  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
-      dfun_like, pullback-mem_iff_of_IsIso, superset_covering
-  pub from mathlib.CategoryTheory.Sites.Hypercover.One.GrothendieckTopology use OneHypercover
-
-  pub mod OneHypercover where
-    pub from mathlib.CategoryTheory.Sites.Hypercover.One.GrothendieckTopology.OneHypercover use mk'
-
   pub mod Subcanonical where
     pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology.Subcanonical use
-        of_IsSheaf-yoneda-obj
-
-mod HEq where
-  pub from mathlib.Base.Primitives.HEq use refl
-
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.Sites.MorphismProperty.MorphismProperty use
-      comap-precoverage, precoverage_monotone
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image
-  unfoldable pub from mathlib.CategoryTheory.Sites.MorphismProperty.MorphismProperty use precoverage
-
-mod PreZeroHypercover where
-  pub from mathlib.CategoryTheory.Sites.Hypercover.One.PreZeroHypercover use
-      refine_one_hypercover, sieve₁'-refine_one_hypercover
-  pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.PreZeroHypercover use HasPullbacks, sieve₀
-
-mod Precoverage where
-  pub from mathlib.CategoryTheory.Sites.Coverage.Precoverage use
-      IsSheaf-to_grothendieck_iff_of_IsStableUnderBaseChange
-  pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage use comap, comap-comp, comap-inf
-  pub from mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.Precoverage use
-      to_grothendieck-to_pretopology-eq-to_grothendieck
-  unfoldable pub from mathlib.CategoryTheory.Sites.Pretopology.Precoverage use to_pretopology
-
-  pub mod PullbacksPreservedBy where
-    pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage.PullbacksPreservedBy use mk
-
-pub mod PreservesLimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Products.PreservesLimitsOfShape use
-      of_Discrete
+        IsSheaf-of_IsRepresentable
 
 mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use IsSheafFor, IsSheafForᵖ
-  pub from mathlib.CategoryTheory.Sites.Preserves.Presieve use preserves_product_of_IsSheafFor
-  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSheaf
-  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
-      OfArrowsᴰ, of_arrows-le_iff, of_arrows-mk, of_arrows-mkᴰ, of_arrows_of_IsEmpty, singleton
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use of_arrows
-
-  pub mod FamilyOfElements where
-    pub mod Compatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
-          «unfold»
-
-    pub mod IsAmalgamation where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
-          fold, «unfold»
-
-  pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use is_sheaf_for
-
   pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.CoproductSheafCondition.Presieve.IsSheafFor use
-        sigma_desc_iff
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use fold
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use singleton
 
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-pub mod Scheme where
-  pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme use Cover
-  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use
-      OpenCover, affine_cover, is_open_immersion_f
-  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use category, forget, forget_to_top
-  pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use
-      jointly_surjective_precoverage
-  pub from mathlib.AlgebraicGeometry.Sites.Pretopology.Scheme use
-      bot-mem-grothendieck_topology, exists_Cover_of_mem-pretopology, grothendieck_topology
-  unfoldable pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use precoverage
-  unfoldable pub from mathlib.AlgebraicGeometry.Sites.Pretopology.Scheme use pretopology
-
-  pub mod Cover where
-    pub from mathlib.AlgebraicGeometry.Cover.Sigma.Scheme.Cover use presieve₀-sigma, sigma
-    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.Cover use hom_ext, ι-glue_morphisms
-    pub from mathlib.AlgebraicGeometry.Sites.Pretopology.Scheme.Cover use mem-grothendieck_topology
-
-  pub mod Hom where
-    pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme.Hom use is_open_embedding
-
-  pub mod IsLocallyDirected where
-    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.IsLocallyDirected use
-        has_colimit, is_open_immersion_ι, open_cover
+mod Scheme where
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use base, forget_to_top
+  pub from mathlib.AlgebraicGeometry.Sites.BigZariski.Scheme use zariski_topology
+  pub from mathlib.AlgebraicGeometry.Sites.Fpqc.Scheme use
+      fpqc_topology, fpqc_topology-eq-prop_qc_topology
 
   pub mod Pullback where
-    pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme.Pullback use has_pullback
+    pub from mathlib.AlgebraicGeometry.PullbackCarrier.Scheme.Pullback use exists_preimage-pullback
 
 mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use forget
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use category, coded, of
   pub from mathlib.Topology.Category.TopCat.GrothendieckTopology.TopCat use grothendieck_topology
-  unfoldable pub from mathlib.Topology.Category.TopCat.GrothendieckTopology.TopCat use
-      is_open_embedding, precoverage
+  pub from mathlib.Topology.Category.TopCat.ULift.TopCat use ulift_functor
 
   pub mod Hom where
-    unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
+    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
+    unfoldable pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use equiv_continuous_map
 
-pub mod Scheme where
-  -- The Zariski pretopology on the category of schemes.
-  unfoldable pub zariski_pretopology {ℓ} : Pretopology ⌜ Scheme {ℓ} ⌝
-  zariski_pretopology = pretopology IsOpenImmersion
+mod ULift where
+  pub from mathlib.Core.Prelude.ULift use coded
+  pub from mathlib.Topology.Constructions.ULift use topological_space
+  unfoldable pub from mathlib.Control.ULift.ULift use map
 
-  -- The Zariski topology on the category of schemes.
-  abbrev pub zariski_topology {ℓ} : GrothendieckTopology ⌜ Scheme {ℓ} ⌝
-  zariski_topology = grothendieck_topology IsOpenImmersion
+mod _ {ℓ} (T : Type ℓ) ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ where
+  -- The yoneda embedding of `TopCat` precomposed with the forgetful functor from `Scheme`. This is
+  -- the presheaf `λ U. U →ᶜ T`. For universe reasons, we implement it by hand.
+  abbrev pub continuous_map_presheaf {κ} : ⌜ Scheme {κ} ⌝ ᵒᵖᶜ ⥤ types {κ ⊔ ℓ}
+  continuous_map_presheaf = record {
+    obj = λ U. ⟨ ↥ˢ U.unop →ᶜ T ⟩;
+    map = λ _ _ f. ↾ λ g. ContinuousMap.comp g (TopCat.Hom.hom (⇓ (Scheme.base (⇓ (f ᵘⁿᵒᵖ₁)))));
+    map_id' =
+        unfold CategoryStruct-id ContinuousMap.id DFunLike.coe LocallyRingedSpace.id
+          PresheafedSpace.id in
+        λ _. in_refl;
+    map_comp' =
+        unfold CategoryStruct-comp DFunLike.coe LocallyRingedSpace.comp PresheafedSpace.comp in
+        λ _ _ _ _ _. in_refl;
+  }
 
-  pub zariski_topology-eq {ℓ} :
-      zariski_topology {ℓ} ≡ Pretopology.to_grothendieck zariski_pretopology
-  unfolding zariski_pretopology pretopology
-  zariski_topology-eq = sym Precoverage.to_grothendieck-to_pretopology-eq-to_grothendieck
+  pub continuous_map_presheaf-obj {κ} :
+      (U : (Scheme {κ}) ᵒᵖ) → continuous_map_presheaf.obj U ≡ ⟨ ↥ˢ U.unop →ᶜ T ⟩
+  continuous_map_presheaf-obj U = refl
 
-  instance pub subcanonical_zariski_topology {ℓ} :
-      GrothendieckTopology.Subcanonical (zariski_topology {ℓ})
-  unfolding DFunLike.coe Precoverage.to_pretopology pretopology
-  subcanonical_zariski_topology = GrothendieckTopology.Subcanonical.of_IsSheaf-yoneda-obj _ λ X.
-      (Precoverage.IsSheaf-to_grothendieck_iff_of_IsStableUnderBaseChange _).1 λ Y R hR.
-        obtain (exists_Cover_of_mem-pretopology {P = IsOpenImmersion} hR) λ 𝒰 e.
-          subst (λ r. Presieve.IsSheafFor ((yoneda category).obj X) r) (sym e)
-            (Presieve.IsSheafFor.fold λ x hx.
-              let ι =
-                Cover.ι-glue_morphisms 𝒰 (λ j. x (𝒰.X j) (𝒰.f j) (Presieve.of_arrows-mk j))
-                  λ i k.
-                    let instance iy = is_open_immersion_f 𝒰 k in
-                    in_eq (
-                      Presieve.FamilyOfElements.Compatible.unfold hx _ _ _
-                        (pullback-fst (𝒰.f i) (𝒰.f k)) (pullback-snd (𝒰.f i) (𝒰.f k)) (𝒰.f i)
-                        (𝒰.f k) (Presieve.of_arrows-mk i) (Presieve.of_arrows-mk k)
-                        pullback-condition) in
-              ExistsUnique.intro _
-                (Presieve.FamilyOfElements.IsAmalgamation.fold λ Z f h.
-                  out_eq
-                    (Prf.ind (λ d. in_eq (go X Y 𝒰 _ x ι Z f h d)) unfold Presieve.of_arrows in h))
-                λ y hy. Cover.hom_ext 𝒰 _ _ λ j.
-                  Presieve.FamilyOfElements.IsAmalgamation.unfold hy _ (𝒰.f j)
-                    (Presieve.of_arrows-mk j)
-                  ∙ sym (ι j))
-    where
-      go :
-          (X Y : Scheme {ℓ}) (𝒰 : OpenCover {ℓ, ℓ + 1} Y) (t : Y ⟶ X)
-          (x : (Z : Scheme {ℓ}) (f : Z ⟶ Y) → El (Presieve.of_arrows 𝒰.X 𝒰.f Z f) → Z ⟶ X)
-          (hj : (j : 𝒰.I₀.carrier) → 𝒰.f j ≫ t ≡ x (𝒰.X j) (𝒰.f j) (Presieve.of_arrows-mk j))
-          (Z : Scheme {ℓ}) (f : Z ⟶ Y) (h : El (Presieve.of_arrows 𝒰.X 𝒰.f Z f))
-          (d : Presieve.OfArrowsᴰ 𝒰.X 𝒰.f Z f)
-          → f ≫ t ≡ x Z f h
-      go X Y 𝒰 t x hj _ _ h (Presieve.of_arrows-mkᴰ j) = hj j
+  pub continuous_map_presheaf-map {κ} : {U V : (Scheme {κ}) ᵒᵖ} (f : U ⟶ V)
+      → continuous_map_presheaf $₁ f
+        ≡ ↾ λ g. ContinuousMap.comp g (TopCat.Hom.hom (⇓ (Scheme.base (⇓ (f ᵘⁿᵒᵖ₁)))))
+  continuous_map_presheaf-map f = refl
 
-  instance pub is_continuous_top_cat {ℓ} :
-      Functor.IsContinuous (forget_to_top {ℓ}) zariski_topology TopCat.grothendieck_topology
-  is_continuous_top_cat =
-      Functor.IsContinuous.to_grothendieck_of_PullbacksPreservedBy forget_to_top
-        (precoverage IsOpenImmersion) TopCat.precoverage
-        ⦃ppbJF = Precoverage.PullbacksPreservedBy.mk λ _ _ hR.
-          Functor.PreservesPairwisePullbacks.mk λ x _ f g hf _.
-            AlgebraicGeometry.IsOpenImmersion.preserves_limit_cospan_forget_to_top f g
-              ⦃H = unfold MorphismProperty.precoverage precoverage Set Set.inter ◌∈ᵖ◌ in
-                hR ⬝₁ ⬝ x ⬝ f ⬝ hf⦄⦄
-        unfold precoverage TopCat.precoverage in
-          rw
-            (Precoverage.comap-inf {F = forget_to_top {ℓ}}
-              {J = Precoverage.comap (TopCat.forget {ℓ}) Types.jointly_surjective_precoverage}
-              {K = MorphismProperty.precoverage TopCat.is_open_embedding})
-            (inf-le-inf {α = Precoverage ⌜ Scheme {ℓ} ⌝}
-              (rw (← Precoverage.comap-comp) (le_refl (jointly_surjective_precoverage {ℓ})))
-              (rw MorphismProperty.comap-precoverage (
-                MorphismProperty.precoverage_monotone
-                  unfold MorphismProperty.inverse_image TopCat.is_open_embedding ◌≤ᵖ◌ in
-                    in_all₄ λ _ _ f hf. enc (Hom.is_open_embedding f ⦃H = hf⦄))))
+  pub continuous_map_presheaf-Iso-ULift-naturality {κ} : (X Y : (Scheme {κ}) ᵒᵖ) (f : X ⟶ Y)
+      → continuous_map_presheaf $₁ f
+          ≫ (⟦ equiv_equiv_iso {X = (continuous_map_presheaf.obj Y).carrier}
+                {Y = ((Functor.op (Scheme.forget_to_top {κ})
+                    ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
+                    ⋙ (yoneda (TopCat.category {κ ⊔ ℓ})).obj (TopCat.of ⟨ ULift {κ, ℓ} T ⟩)).obj
+                  Y).carrier} ⟧
+              (Equiv.trans (Equiv.symm (ContinuousMap.ulift_equiv (↥ˢ Y.unop) T)) (
+                continuous_map_presheaf-Iso-ULift-cast {a = Y} (
+                  Equiv.symm (
+                    TopCat.Hom.equiv_continuous_map
+                      ((TopCat.ulift_functor {κ, ℓ}).obj (Scheme.forget_to_top.obj Y.unop))
+                      ((TopCat.ulift_functor {ℓ, κ}).obj
+                        (record { carrier = ⟨ T ⟩; str = tT }))))))).hom
+        ≐ (⟦ equiv_equiv_iso {X = (continuous_map_presheaf.obj X).carrier}
+              {Y = ((Functor.op (Scheme.forget_to_top {κ})
+                  ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
+                  ⋙ (yoneda (TopCat.category {κ ⊔ ℓ})).obj (record {
+                    carrier = ⟨ ULift {κ, ℓ} T ⟩;
+                    str = ULift.topological_space {ℓ, κ};
+                  })).obj
+                X).carrier} ⟧
+            (Equiv.trans (Equiv.symm (ContinuousMap.ulift_equiv (↥ˢ X.unop) T)) (
+              continuous_map_presheaf-Iso-ULift-cast {a = X} (
+                Equiv.symm (
+                  TopCat.Hom.equiv_continuous_map
+                    ((TopCat.ulift_functor {κ, ℓ}).obj (Scheme.forget_to_top.obj X.unop))
+                    ((TopCat.ulift_functor {ℓ, κ}).obj
+                      (record { carrier = ⟨ T ⟩; str = tT }))))))).hom
+          ≫ (Functor.op (Scheme.forget_to_top {κ})
+              ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
+              ⋙ (yoneda (TopCat.category {κ ⊔ ℓ})).obj
+                  (record { carrier = ⟨ ULift {κ, ℓ} T ⟩; str = ULift.topological_space {ℓ, κ} }))
+            $₁ f
+  unfolding ContinuousMap.ulift_equiv Equiv.to_iso Equiv.trans TopCat.Hom.equiv_continuous_map
+      ULift.map equiv_equiv_iso equiv_iso_iso
+  continuous_map_presheaf-Iso-ULift-naturality _ _ _ =
+      unfold CategoryStruct-comp DFunLike.coe Set TopCat-carrier in in_refl
 
-  -- A Zariski-`1`-hypercover of a scheme where all components are affine.
-  unfoldable pub affine_one_hypercover {ℓ} :
-      (X : Scheme {ℓ}) → GrothendieckTopology.OneHypercover {ℓ + 1, ℓ, ℓ} zariski_topology X
-  affine_one_hypercover X =
-      let instance cX = (affine_cover X).I₀.coded in
-      let R =
-        PreZeroHypercover.refine_one_hypercover (affine_cover X).to_pre_zero_hypercover
-          ⦃pulE = dec (
-            in_all₂
-              λ i₁ i₂. (Pullback.has_pullback ((affine_cover X).f i₁) ((affine_cover X).f i₂)).out)⦄
-          λ i j.
-            (affine_cover
-              (pullback ((affine_cover X).f i) ((affine_cover X).f j))).to_pre_zero_hypercover in
-      let instance cR = R.I₀.coded in
-      GrothendieckTopology.OneHypercover.mk' R
-        ⦃pulE = dec (in_all₂ λ i₁ i₂. (Pullback.has_pullback (R.f i₁) (R.f i₂)).out)⦄
-        (Cover.mem-grothendieck_topology (affine_cover X))
-        λ i j.
-          let instance iX : PreZeroHypercover.HasPullbacks (affine_cover X).to_pre_zero_hypercover =
-            dec (
-              in_all₂ λ i₁ i₂.
-                (Pullback.has_pullback ((affine_cover X).f i₁) ((affine_cover X).f i₂)).out) in
-          let c = affine_cover in
-          let P = pullback ((c X).f i) ((c X).f j) in
-          let m = Cover.mem-grothendieck_topology (c P) in
-          let e : PreZeroHypercover.sieve₀ (c P).to_pre_zero_hypercover ≡ _ = sym (
-            PreZeroHypercover.sieve₁'-refine_one_hypercover (c X).to_pre_zero_hypercover
-              (λ a b. (c (pullback ((c X).f a) ((c X).f b))).to_pre_zero_hypercover) i j) in
-          subst
-            (λ s. ◌∈◌ {γ = Set (Sieve category P)} s (
-              ⟦ grothendieck_topology
-                  mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion ⟧⟨ GrothendieckTopology.dfun_like
-                    (Scheme) ⦃𝒞 = ⌜◌⌝ Scheme⦄ ⟩
-                (pullback ((affine_cover X).f i) ((affine_cover X).f j))))
-            e m
+  -- `continuous_map_presheaf` is isomorphic to the composition of the forgetful
+  -- functor to `TopCat` and the yoneda embedding.
+  unfoldable pub continuous_map_presheaf-Iso-ULift {κ} :
+      continuous_map_presheaf {κ}
+      ≅ᶠ Functor.op Scheme.forget_to_top
+        ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
+        ⋙ (yoneda TopCat.category).obj (TopCat.of ⟨ ULift {κ, ℓ} T ⟩)
+  continuous_map_presheaf-Iso-ULift =
+      NatIso.of_components
+        (λ U.
+          let instance cU = ((continuous_map_presheaf).obj U).coded in
+          let instance cU' =
+            ((Functor.op Scheme.forget_to_top
+                ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
+                ⋙ (yoneda TopCat.category).obj
+                    (record { carrier = ⟨ ULift T ⟩; str = ULift.topological_space {ℓ, κ} })).obj
+              U).coded in
+          ⟦ equiv_equiv_iso {X = ((continuous_map_presheaf).obj U).carrier}
+              {Y = ((Functor.op Scheme.forget_to_top
+                  ⋙ Functor.op (TopCat.ulift_functor {κ, ℓ})
+                  ⋙ (yoneda TopCat.category).obj
+                      (record { carrier = ⟨ ULift T ⟩; str = ULift.topological_space {ℓ, κ} })).obj
+                U).carrier} ⟧
+            (Equiv.trans (Equiv.symm (ContinuousMap.ulift_equiv (↥ˢ U.unop) T)) (
+              continuous_map_presheaf-Iso-ULift-cast {a = U} (
+                Equiv.symm (
+                  TopCat.Hom.equiv_continuous_map
+                    ((TopCat.ulift_functor {κ, ℓ}).obj (Scheme.forget_to_top.obj U.unop))
+                    ((TopCat.ulift_functor {ℓ, κ}).obj (record { carrier = ⟨ T ⟩; str = tT })))))))
+        continuous_map_presheaf-Iso-ULift-naturality
 
-  pub affine_one_hypercover-to_pre_one_hypercover-to_pre_zero_hypercover {ℓ} : (X : Scheme {ℓ})
-      → (affine_one_hypercover X).to_pre_zero_hypercover ≡ (affine_cover X).to_pre_zero_hypercover
-  unfolding affine_one_hypercover
-  affine_one_hypercover-to_pre_one_hypercover-to_pre_zero_hypercover X = refl
+  pub IsSheaf-zariski_topology-continuous_map_presheaf {κ} :
+      Presheaf.IsSheaf (Scheme.zariski_topology {κ}) continuous_map_presheaf
+  IsSheaf-zariski_topology-continuous_map_presheaf =
+      (Presheaf.IsSheaf.of_iso_iff continuous_map_presheaf-Iso-ULift).1 (
+        Functor.op-comp-IsSheaf_of_IsSheaf Scheme.forget_to_top _ TopCat.grothendieck_topology _ (
+          Functor.op-comp-IsSheaf_of_IsSheaf (TopCat.ulift_functor {κ, ℓ}) _
+            TopCat.grothendieck_topology _
+            ((IsSheaf-iff_IsSheaf_of_type _ (
+                (yoneda ⦃cC = TopCat.coded {ℓ ⊔ κ}⦄ (TopCat.category {ℓ ⊔ κ})).obj (
+                  TopCat.of (⟨◌⟩ (ULift {κ, ℓ} T) ⦃c = ULift.coded {κ, ℓ} {α = T} ⦃cα = cT⦄⦄)
+                    ⦃str = ULift.topological_space {ℓ, κ} {X = T} ⦃cX = cT⦄ ⦃t = tT⦄⦄))).1
+              (GrothendieckTopology.Subcanonical.IsSheaf-of_IsRepresentable _))))
 
-pub from Scheme use
-    subcanonical_zariski_topology as Scheme-subcanonical_zariski_topology,
-    is_continuous_top_cat as Scheme-is_continuous_top_cat
+  pub IsSheaf-fpqc_topology-continuous_map_presheaf {κ} :
+      Presheaf.IsSheaf (Scheme.fpqc_topology {κ}) continuous_map_presheaf
+  unfolding DFunLike.coe Function.FactorsThroughᵖ
+  IsSheaf-fpqc_topology-continuous_map_presheaf = (IsSheaf-iff_IsSheaf_of_type _ _).1 (
+      rw (Scheme.fpqc_topology-eq-prop_qc_topology {κ}) (
+        (IsSheaf-type-prop_qc_topology_iff _
+            ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
+              {Q = λ R S i j. RingHom.Flatᵖ ⦃cR = R.coded⦄ ⦃cS = S.coded⦄ ⦃rR = i⦄ ⦃rS = j⦄}⦄).1
+          ((IsSheaf-iff_IsSheaf_of_type _ _).0 IsSheaf-zariski_topology-continuous_map_presheaf,
+            λ R S f hf₁ hf₂. Presieve.IsSheafFor.singleton.1 λ x h.
+              let π = TopCat.Hom.hom (⇓ (Scheme.base (⇓ (Spec-map f)))) in
+              let q : IsQuotientMap ⟦ π ⟧ =
+                Flat.IsQuotientMap-of_Surjective (Spec-map f) ⦃flatf = dec hf₁⦄ ⦃surf = hf₂⦄ in
+              let fc : (a b : ↥ˢ (Spec S)) → ⟦ π ⟧ a ≡ ⟦ π ⟧ b → ⟦ x ⟧ a ≡ ⟦ x ⟧ b = λ a b e.
+                obtain
+                  (Scheme.Pullback.exists_preimage-pullback {f = Spec-map f} {g = Spec-map f} a b e)
+                  λ c (h₁, h₂).
+                    sym (ap ⟦ x ⟧ h₁)
+                    ∙ ap (λ k. ⟦ k ⟧ c)
+                        (h _ (pullback-fst (Spec-map f) (Spec-map f)) (pullback-snd _ _)
+                          pullback-condition)
+                    ∙ ap ⟦ x ⟧ h₂ in
+              let fac : Function.FactorsThrough ⟦ x ⟧ ⟦ π ⟧ = enc fc in
+              ExistsUnique.intro (IsQuotientMap.lift {f = π} q x fac)
+                (in_eq (IsQuotientMap.lift-comp {f = π} q x fac))
+                λ y hy.
+                  (ContinuousMap.cancel_right {g = π} q.surjective').0
+                    (out_eq hy ∙ sym (IsQuotientMap.lift-comp {f = π} q x fac)))))
 
-pub mod PreservesLimitsOfShape where
-  -- Zariski sheaves preserve products.
-  pub Discrete_of_IsSheaf-zariski_topology {ℓ κ μ} :
-      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃smallι : Small {μ, ℓ} ι⦄ ⦃smallι' : Small {μ, κ} ι⦄
-      {F : ⌜ Scheme {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (hF : Presieve.IsSheaf Scheme.zariski_topology F)
-      → PreservesLimitsOfShape ⌜ Discrete ι ⌝ₛ F
-  unfolding IsInitial.to Sieve.generate initial_is_initial ◌≤ᵖ◌
-  Discrete_of_IsSheaf-zariski_topology {ι} {F} hF =
-      of_Discrete F
-        ⦃plF = λ X.
-          let G = Discrete.functor ⌜ Scheme {ℓ} ⌝ λ j. (X j).unop in
-          let s =
-            Scheme.IsLocallyDirected.has_colimit G
-              ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = ι})⦄
-              ⦃oiF = λ _ _ g.
-                let instance i = Functor.map_is_iso G g in IsOpenImmersion.of_is_iso (G $₁ g)⦄ in
-          let e = λ (a : Empty).
-            IsEmpty.elim Empty.is_empty {p = λ x. Empty.elim x ⟶ ⊥_ ⌜ Scheme {ℓ} ⌝} a in
-          let R = Presieve.of_arrows {ℓ + 1, ℓ, 0} Empty.elim e in
-          let b : Sieve.generate R ≡ ⊥ₒ = eq-bot_iff.1 (
-            in_all₃ λ Y f a.
-              obtain₃ {β = Y ⟶◌} {γ = λ g _. g ⟶ ⊥_ ⌜ Scheme {ℓ} ⌝}
-                {P = λ g w w'. El (R g w') × w ≫ w' ≡ f} (dec a)
-                λ (_ : Scheme {ℓ}) _ _ (l, _). rw (Presieve.of_arrows_of_IsEmpty e) at l) in
-          Presieve.preserves_product_of_IsSheafFor F
-            (Presieve.IsSheaf.is_sheaf_for hF R (rw b (Scheme.bot-mem-grothendieck_topology _)))
-            (initial_is_initial _) _ (coproduct_is_coproduct' G ⦃copαX = recode s⦄)
-            ⦃monoc = λ i.
-              IsOpenImmersion.mono (Limits.Sigma.ι _ (λ j. (X j).unop) ⦃copf = recode s⦄ i)
-                ⦃H = Scheme.IsLocallyDirected.is_open_immersion_ι G
-                  ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = ι})⦄
-                  ⦃oiF = λ _ _ g.
-                    let instance i = Functor.map_is_iso G g in IsOpenImmersion.of_is_iso (G $₁ g)⦄
-                  (Discrete.mk i)⦄⦄
-            (Pairwise.fold λ i j. recode (
-              CoproductDisjoint.IsPullback-of_IsInitial
-                (coproduct_is_coproduct' G ⦃copαX = recode s⦄) (initial_is_initial _) {i = i}
-                {j = j}))
-            (Presieve.IsSheaf.is_sheaf_for hF _
-              (Scheme.Cover.mem-grothendieck_topology (sigma_open_cover λ j. (X j).unop)))⦄
+  -- `continuous_map_presheaf` is `λ U. (ConnectedComponents U) →ᶜ T` if `T` is totally
+  -- disconnected.
+  unfoldable pub continuous_map_presheaf_equiv_of_totally_disconnected_space {κ} :
+      ⦃tdT : TotallyDisconnectedSpace T⦄ (U : Scheme {κ})
+      → (continuous_map_presheaf.obj (U ᵒᵖ₀)).carrier ≃ (ConnectedComponents (↥ˢ U) →ᶜ T)
+  unfolding ConnectedComponents.mk Continuous.connected_components_lift DFunLike.coe
+      Quotient.lift_on' Quotient.mk
+  continuous_map_presheaf_equiv_of_totally_disconnected_space U =
+      Equiv.mk ⦃cα = ((continuous_map_presheaf).obj (U ᵒᵖ₀)).coded⦄
+        (λ f. record {
+          to_fun = Continuous.connected_components_lift (ContinuousMap.continuous f);
+          continuous_to_fun' =
+              Continuous.connected_components_lift-Continuous (ContinuousMap.continuous f);
+        })
+        (λ f. ContinuousMap.comp f (record {
+          to_fun = ConnectedComponents.mk;
+          continuous_to_fun' = ConnectedComponents.Continuous-coe;
+        }))
+        (in_all λ _. in_refl)
+        (in_all λ f. in_eq (
+          Injective.unfold (ContinuousMap.coe-Injective {X = ConnectedComponents (↥ˢ U)} {Y = T}) _
+            f
+            (sym (
+              Continuous.connected_components_lift_unique
+                (Continuous.comp (ContinuousMap.continuous f) ConnectedComponents.Continuous-coe)
+                ⟦ f ⟧ refl))))
 
--- Let `F` be a locally directed diagram of open immersions, i.e., a diagram of schemes
--- for which whenever `xᵢ ∈ Fᵢ` and `xⱼ ∈ Fⱼ` map to the same `xₖ ∈ Fₖ`, there exists
--- some `xₗ ∈ Fₗ` that maps to `xᵢ` and `xⱼ` (e.g, the diagram indexing a coproduct).
--- Then the colimit inclusions are a Zariski covering.
-pub of_arrows-ι-mem-zariski_topology_of_IsColimit {ℓ κ μ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ Scheme {μ} ⌝)
-    ⦃thinJ : Quiver.IsThin (𝒥 ᵠ)⦄ ⦃smallJ : Small {ℓ, μ} J⦄
-    ⦃oiF : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (IsOpenImmersion (F.obj i) (F.obj j) (F $₁ f))⦄
-    ⦃ldF : Functor.IsLocallyDirected (F ⋙ Scheme.forget)⦄ (c : Cocone F) (hc : IsColimit c)
-    → Sieve.of_arrows F.obj (⇓ c.ι).app ∈ ⟦ Scheme.zariski_topology {μ} ⟧ c.pt
-unfolding Sieve.pullback
-of_arrows-ι-mem-zariski_topology_of_IsColimit F ⦃oiF⦄ c hc =
-    (GrothendieckTopology.pullback-mem_iff_of_IsIso
-        ⦃isoi = Iso.is_iso_inv
-          (IsColimit.cocone_point_unique_up_to_iso hc (colimit-is_colimit F))⦄).0
-      (GrothendieckTopology.superset_covering _
-        ((Sieve.generate-le_iff _ _).1 (
-          Presieve.of_arrows-le_iff.1 λ i.
-            subst (λ x. El ((Sieve.of_arrows F.obj (⇓ c.ι).app).arrows (F.obj i) x))
-              (sym (colimit-comp-cocone_point_unique_up_to_iso-inv hc i))
-              (Presieve.of_arrows-le_iff.0
-                (Sieve.le-generate (Presieve.of_arrows F.obj (⇓ c.ι).app)) i)))
-        (Scheme.Cover.mem-grothendieck_topology
-          (Scheme.IsLocallyDirected.open_cover F ⦃oiF = in_all₃ oiF⦄)))
+-- `continuous_map_presheaf` as a presheaf of abelian groups associated to a topological abelian
+-- group.
+unfoldable pub continuous_map_presheaf_ab {ℓ κ} :
+    (A : Type ℓ) ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄ ⦃gA : AddCommGroup A⦄
+    ⦃tagA : IsTopologicalAddGroup A⦄
+    → ⌜ Scheme {κ} ⌝ ᵒᵖᶜ ⥤ AddCommGrpCat.category {κ ⊔ ℓ}
+continuous_map_presheaf_ab A = record {
+  obj = λ U. AddCommGrpCat.of (↥ˢ U.unop →ᶜ A);
+  map = λ _ _ f. AddCommGrpCat.of_hom (ContinuousMap.comp_add_monoid_hom' (TopCat.Hom.hom (⇓ (
+      Scheme.base (⇓ (f ᵘⁿᵒᵖ₁))))));
+  map_id' =
+      unfold AddCommGrpCat-carrier CategoryStruct-id ContinuousMap.comp_add_monoid_hom'
+        ContinuousMap.id DFunLike.coe LocallyRingedSpace.id PresheafedSpace.id in
+      λ _. in_refl;
+  map_comp' =
+      unfold AddCommGrpCat-carrier CategoryStruct-comp ContinuousMap.comp_add_monoid_hom'
+        DFunLike.coe LocallyRingedSpace.comp PresheafedSpace.comp in
+      λ _ _ _ _ _. in_refl;
+}
 
-pub mod Scheme where
-  pub mod Cover where
-    pub IsSheafFor-sigma_iff {ℓ κ} :
-        {P : MorphismProperty ((category {ℓ}) ˢᵗ)} {F : ⌜ Scheme ⌝ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
-        ⦃zlasP : IsZariskiLocalAtSource P⦄ (hF : Presieve.IsSheaf zariski_topology F)
-        {S : Scheme {ℓ}} (𝒰 : Cover {ℓ, ℓ} (precoverage P) S) ⦃fin𝒰 : Finite 𝒰.I₀.carrier⦄
-        → Presieve.IsSheafFor F (Presieve.of_arrows (sigma 𝒰).X (sigma 𝒰).f)
-          ↔ Presieve.IsSheafFor F (Presieve.of_arrows 𝒰.X 𝒰.f)
-    unfolding Cocone.ext Cofan.IsColimit.desc IsColimit.desc_cocone_morphism
-        IsColimit.mk_cocone_morphism IsColimit.of_iso_colimit LocallyRingedSpace.comp
-        LocallyRingedSpace.id PresheafedSpace.comp PresheafedSpace.id colimit-desc
-        coproduct_is_coproduct
-    IsSheafFor-sigma_iff {F} hF 𝒰 =
-        let instance c = 𝒰.I₀.coded in
-        let a = PreservesLimitsOfShape.Discrete_of_IsSheaf-zariski_topology hF in
-        let s =
-          coproduct_is_coproduct ⌜ Scheme ⌝ 𝒰.X
-            ⦃copf = recode (
-              IsLocallyDirected.has_colimit (Discrete.functor ⌜ Scheme ⌝ 𝒰.X)
-                ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = 𝒰.I₀.carrier})⦄
-                ⦃oiF = λ _ _ f.
-                  let instance g = Functor.map_is_iso (Discrete.functor ⌜ Scheme ⌝ 𝒰.X) f in
-                  IsOpenImmersion.of_is_iso (Discrete.functor ⌜ Scheme ⌝ 𝒰.X $₁ f)⦄)⦄ in
-        let b = PreservesLimitsOfShape.Discrete_of_IsSheaf-zariski_topology hF in
-        simp
-          (← Presieve.IsSheafFor.sigma_desc_iff _ s
-            (IsVanKampenColimit.is_universal (FinitaryExtensive.IsVanKampen-finite_coproducts s)) _
-            ⦃plιX = PreservesLimitsOfShape-preserves_limit ⦃i = b⦄⦄
-            ⦃plιf = PreservesLimitsOfShape-preserves_limit ⦃i = a⦄⦄)
-          (iff_by (
-            eq_of_heq
-              let e : Presieve.of_arrows (sigma 𝒰).X (sigma 𝒰).f
-                    ≡ Presieve.singleton (Cofan.IsColimit.desc s 𝒰.f) =
-                  unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-                    OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
-                  rw (presieve₀-sigma 𝒰) refl in
-                rw (← e)
-                  (HEq.refl (Presieve.IsSheafForᵖ F (Presieve.of_arrows (sigma 𝒰).X (sigma 𝒰).f)))))
+unfoldable abbrev pub continuous_map_presheaf_ab_forget_iso-cast {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃gα : AddCommGroup α⦄
+    ⦃tagα : IsTopologicalAddGroup α⦄
+    (x : continuous_map_presheaf_ab {ℓ, κ} α ⋙ AddCommGrpCat.forget {ℓ ⊔ κ}
+      ≅ᶠ continuous_map_presheaf_ab {ℓ, κ} α ⋙ AddCommGrpCat.forget)
+    → continuous_map_presheaf_ab {ℓ, κ} α ⋙ AddCommGrpCat.forget {ℓ ⊔ κ}
+      ≅ᶠ continuous_map_presheaf α
+unfolding AddCommGrpCat-carrier ContinuousMap.comp_add_monoid_hom' DFunLike.coe
+    continuous_map_presheaf_ab
+continuous_map_presheaf_ab_forget_iso-cast x = x
 
--- ── rulesets
-pub ruleset simps = (Scheme.affine_one_hypercover-to_pre_one_hypercover-to_pre_zero_hypercover)
+mod _ {ℓ} (A : Type ℓ) ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄ ⦃gA : AddCommGroup A⦄
+    ⦃tagA : IsTopologicalAddGroup A⦄ where
+  -- `continuous_map_presheaf_ab` viewed as a type valued sheaf is isomorphic to
+  -- `continuous_map_presheaf`.
+  unfoldable pub continuous_map_presheaf_ab_forget_iso {κ} :
+      continuous_map_presheaf_ab {ℓ, κ} A ⋙ AddCommGrpCat.forget ≅ᶠ continuous_map_presheaf A
+  continuous_map_presheaf_ab_forget_iso = continuous_map_presheaf_ab_forget_iso-cast {ℓ, κ} (
+      Iso.refl (⌜ Scheme {κ} ⌝ ᵒᵖᶜ ⥤ᶜ types {κ ⊔ ℓ})
+        (continuous_map_presheaf_ab {ℓ, κ} A ⋙ AddCommGrpCat.forget))
+
+  pub IsSheaf-fpqc_topology-continuous_map_presheaf_ab {κ} :
+      Presheaf.IsSheaf (Scheme.fpqc_topology {κ}) (continuous_map_presheaf_ab A)
+  unfolding ContinuousMap.comp_add_monoid_hom' continuous_map_presheaf_ab
+  IsSheaf-fpqc_topology-continuous_map_presheaf_ab =
+      Presheaf.IsSheaf.of_IsSheaf-comp _ _ AddCommGrpCat.forget
+        unfold AddCommGrpCat-carrier DFunLike.coe in IsSheaf-fpqc_topology-continuous_map_presheaf A

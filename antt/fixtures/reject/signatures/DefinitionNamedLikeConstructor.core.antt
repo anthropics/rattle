@@ -1,16 +1,10 @@
--- expect: reject [DuplicateDefinition] zero
+-- expect: reject [IllSorted] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Only constructors share names with constructors: a DEFINITION named like a constructor in
--- view is a duplicate (docs/kernel/signatures.md, "Names": definition, sort and record names are
--- unique among all names, constructors' included) — otherwise the bare `zero` below it could
--- mean either, and `X.c` has no counterpart for definitions. The converse, a constructor named
--- like an earlier definition, is refused the same way (a unit test
--- of the old kernel held that).
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-zero : Type 1
-zero = Type 0
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+-- (docs/kernel/cubical.md, "The judgmental layer").
+-- A constructor's external field is a type (docs/kernel/signatures.md R1).
+-- Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+-- Accepted with `Ext (i. A) []` instead: accept/signatures/FieldIsALineTwin.core.antt.
+data D (A : Type 0) : Type 0 where
+  mk : ((𝕀 → A) → A) → D A

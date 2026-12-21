@@ -1,149 +1,133 @@
--- Copyright (c) 2022 Andrew Yang. All rights reserved.
+-- Copyright (c) 2024 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Andrew Yang, Justus Springer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Universally closed morphism
+-- # Universally injective morphism
 --
--- A morphism of schemes `f : X ⟶ Y` is universally closed if X ×_Y Y' ⟶ Y' is a closed map for all
--- base change `Y' ⟶ Y`. This implies that `f` is topologically proper (`Scheme.Hom.is_proper_map`).
+-- A morphism of schemes `f : X ⟶ Y` is universally injective if X ×_Y Y' ⟶ Y' is injective for all
+-- base changes `Y' ⟶ Y`. This is equivalent to the diagonal morphism being surjective
+-- (`UniversallyInjective.iff_diagonal`).
 --
--- We show that being universally closed is local at the target, and is stable under compositions
--- and base changes.
+-- We show that being universally injective is local at the target, and is stable under
+-- compositions and base changes.
+--
+-- We also prove that universally injective is equivalent to being injective with
+-- purely inseparable residue field extensions (also known as a radical morphism), see
+-- `Tfae-UniversallyInjective` and Stacks tag 01S4.
 
 use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Category.Ring.Basic use CommRingCat-carrier, CommRingCat-carrier-coded
+from mathlib.Algebra.Category.Ring.Basic use
+    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded, CommRingCat-comm_ring
 use mathlib.Algebra.Category.Ring.Basic.CommRingCat
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+use mathlib.Algebra.Field.Defs.Field
 use mathlib.Algebra.Field.Defs.Semifield
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-from mathlib.AlgebraicGeometry.AffineScheme use is_affine_spec
-from mathlib.AlgebraicGeometry.Cover.MorphismProperty use Scheme-jointly_surjective
+use mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero
+use mathlib.Algebra.GroupWithZero.Defs.CommMonoidWithZero
+use mathlib.Algebra.GroupWithZero.Units.Basic.GroupWithZero
+use mathlib.Algebra.Ring.Defs.Ring
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 from mathlib.AlgebraicGeometry.Morphisms.Basic use IsZariskiLocalAtTarget
-use mathlib.AlgebraicGeometry.Morphisms.Basic.IsZariskiLocalAtTarget
-from mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion use
-    IsClosedImmersion, IsClosedImmersion-encodes, IsClosedImmersion-is_stable_under_base_change,
-    IsClosedImmersion-of_is_iso_scheme
-use mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion.IsClosedImmersion
 from mathlib.AlgebraicGeometry.Morphisms.Constructors use
-    topologically, universally-IsZariskiLocalAtTarget
-from mathlib.AlgebraicGeometry.Morphisms.QuasiCompact use
-    QuasiCompact, QuasiCompact-encodes, QuasiCompactᵖ, quasi_compact_is_stable_under_base_change
-use mathlib.AlgebraicGeometry.Morphisms.QuasiCompact.QuasiCompact
+    is_zariski_local_at_target_diagonal_scheme, topologically
 from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap use
-    AlgebraicGeometry-Surjective-encodes, IsDominant
+    AlgebraicGeometry-Surjective-encodes, AlgebraicGeometry-Surjective-respects_iso,
+    injective_is_stable_under_composition, surjective_is_zariski_local_at_target,
+    surjective_of_is_iso_scheme
+from mathlib.AlgebraicGeometry.OpenImmersion use IsOpenImmersion-mono
+use mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion
 from mathlib.AlgebraicGeometry.PullbackCarrier use
     AlgebraicGeometry-Surjective-is_stable_under_base_change
 from mathlib.AlgebraicGeometry.Pullbacks use
     Scheme-Pullback-has_pullback, Scheme-Pullback-has_pullbacks
-from mathlib.AlgebraicGeometry.Restrict use morphism_restrict-base, ◌∣_◌
 from mathlib.AlgebraicGeometry.Scheme use
-    Scheme, Scheme-category, Scheme-coded, Scheme-unique_carrier_carrier, Spec, Spec-map, ↥ˢ◌
+    Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, Spec-map-comp_assoc, ↥ˢ◌
+use mathlib.AlgebraicGeometry.Scheme.TopCat
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory
 use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Shapes.Diagonal use
+    pullback-IsIso-diagonal_iff, pullback-diagonal, pullback-diagonal-fst, pullback-diagonal-snd
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    pullback, pullback-fst, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use
-    IsPullback, IsPullback-encodes
+    pullback, pullback-condition, pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst,
+    pullback-lift-snd, pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback-encodes
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
 from mathlib.CategoryTheory.MorphismProperty.Limits use
-    MorphismProperty-IsStableUnderComposition-universally,
-    MorphismProperty-is_stable_under_base_change_along,
-    MorphismProperty-universally_is_stable_under_base_change,
-    MorphismProperty-universally_respects_iso
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Set.Defs use Set-uses_set_notation_for_order
+    MorphismProperty-IsStableUnderBaseChange-diagonal,
+    MorphismProperty-IsStableUnderComposition-universally, MorphismProperty-RespectsIso-diagonal
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use
+    AlgebraicClosure, AlgebraicClosure-algebra, AlgebraicClosure-coded, AlgebraicClosure-field
+use mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure.AlgebraicClosure
+from mathlib.FieldTheory.PurelyInseparable.Basic use IsPurelyInseparable-encodes
+use mathlib.FieldTheory.PurelyInseparable.Basic.IsPurelyInseparable
 use mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace
 use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
-from mathlib.Instances.Parts.Commutative use categories, ring_categories
-from mathlib.Instances.Parts.TopCat use opens
-from mathlib.Instances.Parts.Topology use
-    basics, class_codes, complete_lattices, fields, finsets, finsupps, monoid_algebras, ring_homs,
-    sets
-use mathlib.Order.Hom.Basic.OrderHom
-from mathlib.Order.Hom.CompleteLattice use FrameHom-fun_like
+from mathlib.Instances.Parts.Commutative use
+    basics, categories, complete_lattices, domains, fields, ring_categories
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Basic.Pi
 from mathlib.Prelude.Algebra use
-    AlgHom-fun_like, AlgHom-to_ring_hom, Algebra-id, CommRing-to_comm_semiring,
-    DivisionRing-to_ring, Field, Finsupp-add_monoid, Finsupp-add_zero_class, Ideal,
-    Nat-add_comm_monoid, Nat-add_monoid, Nat-mul_zero_class, Semifield-to_comm_semiring,
-    Semiring-to_module, Submodule-set_like, one-ne-zero
+    AlgHom-coded, AlgHom-fun_like, AlgHom-ring_hom_class, CommRing-to_comm_semiring, DivisionRing,
+    Field, RingHom-coded, Semifield-to_comm_semiring, is_reduced_of_no_zero_divisors, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, by_prf, dec, enc, fun_ext, fun_ext⁻, in_all₆, in_and, mere, obtain,
-    propext, subst, suppose_not, sym, unbox, witness₂, Ω, ⇓, ∀ᵖ, ∃₂, 𝟘, 𝟙, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∉◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+    El, Enc, Mere, U, ap, by_prf, dec, enc, fun_ext, fun_ext⁻, in_all, in_all₄, in_all₆, in_and,
+    in_eq, in_ex, in_refl, obtain, out_eq, out_ex, propext, refl, subst, subst⁻¹, sym, Ω, ⇑, ⇓, ∀ᵖ,
+    ∀₂ᵖ, ↥₁◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order, Finset-decidable_mem',
-    Pi-partial_order, Prop-partial_order, SemilatticeInf-to_min, Set, Unique, Unique-subsingleton,
-    default, ite-eq_right_iff, if◌then◌else◌, ⋃◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌
-from mathlib.Prelude.Category use CategoryStruct-comp, ◌≫◌, ◌⟶◌, 𝟙⟨◌⟩
-from mathlib.Prelude.Topology use
-    CompactSpace, CompactSpace-mere, IsClosed, IsClosedMap, IsClosedMapᵖ, IsCompact
+    CompleteSemilatticeInf-to_partial_order, Equiv-equiv_like-coe, Injective, Injectiveᵖ, Monotoneᵖ,
+    Pi-partial_order, Prop-partial_order, Surjectiveᵖ, le_antisymm
+from mathlib.Prelude.Category use
+    CategoryStruct-comp, CategoryStruct-id, Mono, cancel_Mono, 𝟙ˡ, ◌≅◌, ◌≫◌, ◌⟶◌
 from mathlib.RingTheory.LocalRing.ResidueField.Defs use
-    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-field
-from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum, PrimeSpectrum-coded
-from mathlib.RingTheory.Spectrum.Prime.Topology use PrimeSpectrum-zariski_topology
-from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
-use mathlib.Topology.Compactness.Compact.IsCompact
-use mathlib.Topology.Continuous.DenseRange
-use mathlib.Topology.Defs.Basic.Continuous
-from mathlib.Topology.Inseparable use SpecializingMapᵖ
-use mathlib.Topology.LocalAtTarget.IsOpenCover
-use mathlib.Topology.Maps.Basic.IsClosedEmbedding
-from mathlib.Topology.Maps.Proper.Basic use IsProperMap
-use mathlib.Topology.Maps.Proper.Basic.IsProperMap
-from mathlib.Topology.Sets.Opens use Opens
-use mathlib.Topology.Sets.Opens.Opens
-use std.Logic.Iff
+    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-comm_ring
+use mathlib.RingTheory.SimpleRing.Basic.DivisionRing
+use mathlib.RingTheory.Spectrum.Prime.Topology.IsLocalRing
+from mathlib.Topology.Category.TopCat.Basic use
+    TopCat-carrier-coded, TopCat-concrete_category-coe, TopCat-str
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+from std.List use [], ◌∷◌
 
-pub mod AlgebraicGeometry where
+mod AlgebraicGeometry where
   pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.AlgebraicGeometry use
       Surjective, Surjectiveᵖ
 
   pub mod Surjective where
-    pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.AlgebraicGeometry.Surjective use iff
-
-pub mod CompactSpace where
-  pub from mathlib.Topology.Defs.Filter.CompactSpace use mk
-
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Topology.Compactness.Compact.Finset use IsCompact-bi_union
-
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use mem-comap
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use eq-bot_of_IsPrime
-
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use compl_iff
-  pub from mathlib.Topology.Closure.IsClosed use closure-eq
-  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
-
-mod IsClosedMap where
-  pub from mathlib.AlgebraicGeometry.Morphisms.QuasiCompact.IsClosedMap use iff_SpecializingMap
-  pub from mathlib.Topology.Defs.Basic.IsClosedMap use «unfold»
-  pub from mathlib.Topology.Inseparable.IsClosedMap use specializing_map
-  pub from mathlib.Topology.Maps.Basic.IsClosedMap use IsClosed-range, comp, of_comp-Surjective
-
-mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use i_union
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+    pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.AlgebraicGeometry.Surjective use
+        iff, mk, respects_iso
+    pub from mathlib.AlgebraicGeometry.PullbackCarrier.AlgebraicGeometry.Surjective use
+        is_stable_under_base_change
 
 mod IsPullback where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
-      of_id-snd, paste_horiz
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use of_id-snd
   pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
-      flip, of_HasPullback
+      of_HasPullback
+
+mod List where
+  pub from mathlib.Data.List.Tfae.List use Tfae
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+
+  pub mod Tfae where
+    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
 
 mod MorphismProperty where
   pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use RespectsIso
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      IsMultiplicative, IsStableUnderComposition, comp-mem
+      IsMultiplicative, IsStableUnderComposition
   pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderBaseChange, of_IsPullback, pullback-fst, pullback-snd, universally-eq_iff,
-      universally_is_stable_under_base_change, universally_respects_iso
+      IsStableUnderBaseChange, universally-eq_iff, universally_mono
   unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      universally
+      diagonal, universally
 
   pub mod ContainsIdentities where
     pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
@@ -153,461 +137,567 @@ mod MorphismProperty where
     pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
         mk
 
+  pub mod IsStableUnderBaseChange where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderBaseChange use
+        diagonal
+
   pub mod IsStableUnderComposition where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
-        mk
     pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderComposition use
         universally
 
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval, aeval-X, aeval·
-  pub from mathlib.Algebra.MvPolynomial.Variables.MvPolynomial use aeval-ite-mem-eq_self, vars
+  pub mod RespectsIso where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.RespectsIso use
+        diagonal
 
-mod PrimeSpectrum where
-  pub from mathlib.RingTheory.Spectrum.Prime.Basic.PrimeSpectrum use unique
-  pub from mathlib.RingTheory.Spectrum.Prime.RingHom.PrimeSpectrum use comap, comap-as_ideal
-  pub from mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum use
-      IsBasis-basic-Opens, basic_open, mem-basic_open
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+  unfoldable pub from mathlib.RingTheory.RingHom.PurelyInseparable.RingHom use IsPurelyInseparableᵖ
 
 pub mod Scheme where
-  pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use
-      compact_space_of_is_affine, is_affine_affine_cover
-  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use affine_cover, is_open_immersion_f
   pub from mathlib.AlgebraicGeometry.ResidueField.Scheme use
-      from_spec_residue_field, range-from_spec_residue_field
-  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use Opens, base, category, top
-
-  pub mod Cover where
-    pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme.Cover use covers, idx
+      field_carrier_residue_field, from_spec_residue_field, from_spec_residue_field_apply,
+      residue_field, residue_field_congr, residue_field_congr_refl, residue_field_congr_trans_hom,
+      residue_field_map-comp, residue_field_map-id, spec_to_equiv_of_field,
+      spec_to_equiv_of_field-eq_iff, spec_to_equiv_of_field_symm_apply
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use base, category, coded
 
   pub mod Hom where
-    pub from mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion.Scheme.Hom use is_closed_embedding
-    pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.Scheme.Hom use dense_range
-    pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme.Hom use mem-opens_range, opens_range
-    pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use continuous
+    pub from mathlib.AlgebraicGeometry.ResidueField.Scheme.Hom use
+        residue_field_map, residue_field_map_congr, residue_field_map_congr'_assoc,
+        spec_map-residue_field_map-from_spec_residue_field
+    pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use comp_apply
 
   pub mod Pullback where
-    pub from mathlib.AlgebraicGeometry.PullbackCarrier.Scheme.Pullback use
-        exists_preimage-pullback, range-fst
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.Image.Set use range-eq-univ
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union₂-eq-univ_iff
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image, mem-preimage, mem-range, range
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use zero-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-bot
-
-mod TopCat where
-  pub from mathlib.AlgebraicGeometry.Scheme.TopCat use carrier-cast_residue_field_spec
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-coded
-
-  pub mod Hom where
-    unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
-
-mod Unique where
-  pub from mathlib.Basic.Unique.Unique use eq_default
+    pub from mathlib.AlgebraicGeometry.PullbackCarrier.Scheme.Pullback use exists_preimage-pullback
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
--- A morphism of schemes `f : X ⟶ Y` is universally closed if the base change X ×_Y Y' ⟶ Y' along
--- any morphism `Y' ⟶ Y` is (topologically) a closed map.
-pub record UniversallyClosed {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) : Type 0 where
-  pub universally_is_closed_map' : El (
-      MorphismProperty.universally
-        (topologically {ℓ} λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄)
-        X Y f)
+-- A morphism of schemes `f : X ⟶ Y` is universally injective if the base change X ×_Y Y' ⟶ Y' along
+-- any morphism `Y' ⟶ Y` is injective (on points).
+pub record UniversallyInjective {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) : Type 0 where
+  pub universally_injective' :
+      El (MorphismProperty.universally (topologically {ℓ} λ _ _ _ _ x. Injectiveᵖ x) X Y f)
 
-abbrev pub UniversallyClosedᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Ω
-UniversallyClosedᵖ f = ⟪ UniversallyClosed f ⟫
+abbrev pub UniversallyInjectiveᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Ω
+UniversallyInjectiveᵖ f = ⟪ UniversallyInjective f ⟫
 
-pub mod UniversallyClosed where
-  instance abbrev pub encodes {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Enc (UniversallyClosed f)
+pub mod UniversallyInjective where
+  instance abbrev pub encodes {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Enc (UniversallyInjective f)
   encodes = by_prf λ x _ _. x
 
-  instance pub mere {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Mere (UniversallyClosed f)
+  instance pub mere {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Mere (UniversallyInjective f)
   mere = Root.mere λ x _ _. x
 
   pub mk {ℓ} :
       {X Y : Scheme {ℓ}} {f : X ⟶ Y}
-      (universally_is_closed_map : El (
-        MorphismProperty.universally
-          (topologically λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄)
-          X Y f))
-      → UniversallyClosed f
-  mk universally_is_closed_map = record { universally_is_closed_map' = universally_is_closed_map }
+      (universally_injective : El
+        (MorphismProperty.universally (topologically λ _ _ _ _ x. Injectiveᵖ x) X Y f))
+      → UniversallyInjective f
+  mk universally_injective = record { universally_injective' = universally_injective }
 
   pub iff {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
-      → UniversallyClosed f
-        ↔ El (
-            MorphismProperty.universally
-              (topologically λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄)
-              X Y f)
-  iff f = (λ h. h.universally_is_closed_map', mk)
+      → UniversallyInjective f
+        ↔ El (MorphismProperty.universally (topologically λ _ _ _ _ x. Injectiveᵖ x) X Y f)
+  iff f = (λ h. h.universally_injective', mk)
 
-  pub universally-IsClosedMap {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃i : UniversallyClosed f⦄
-      → El (
-          MorphismProperty.universally
-            (topologically λ _ _ i k. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = k⦄)
-            X Y f)
-  universally-IsClosedMap ⦃i⦄ = dec i.universally_is_closed_map'
+  pub universally-Injective {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃i : UniversallyInjective f⦄
+      → El (MorphismProperty.universally (topologically λ _ _ _ _ x. Injectiveᵖ x) X Y f)
+  universally-Injective ⦃i⦄ = dec i.universally_injective'
 
-pub from UniversallyClosed use encodes as UniversallyClosed-encodes, mere as UniversallyClosed-mere
+pub from UniversallyInjective use
+    encodes as UniversallyInjective-encodes, mere as UniversallyInjective-mere
 
 pub mod Scheme where
   pub mod Hom where
-    pub is_closed_map {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃ucf : UniversallyClosed f⦄ → IsClosedMap ⟦ base (⇓ f) ⟧
+    pub injective {ℓ} :
+        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃uif : UniversallyInjective f⦄ → Injective ⟦ base (⇓ f) ⟧
     unfolding MorphismProperty.universally topologically
-    is_closed_map {X} {Y} f =
-        let sq : IsPullback f (𝟙⟨ category ⟩ X) (𝟙⟨ category ⟩ Y) f = IsPullback.of_id-snd in
-        UniversallyClosed.universally-IsClosedMap ⬝ X ⬝ Y ⬝ _ ⬝ _ ⬝ f ⬝ enc sq
+    injective f = dec (
+        UniversallyInjective.universally-Injective
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ _
+        ⬝ enc (IsPullback.of_id-snd {f = f}))
 
-pub mod UniversallyClosed where
+pub mod UniversallyInjective where
   pub eq {ℓ} :
-      (λ _ _. UniversallyClosedᵖ)
-      ≡ MorphismProperty.universally (topologically {ℓ} λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄)
-  eq = fun_ext λ X.
-      fun_ext λ Y. fun_ext λ f. propext (λ h. universally-IsClosedMap ⦃i = dec h⦄, λ h. enc (mk h))
+      (λ _ _. UniversallyInjectiveᵖ)
+      ≡ MorphismProperty.universally (topologically {ℓ} λ _ _ _ _ x. Injectiveᵖ x)
+  eq =
+      fun_ext
+        λ X. fun_ext λ Y. fun_ext λ f. propext (λ h. (iff f).0 (dec h), λ h. enc ((iff f).1 h))
 
-instance pub universally_closed_of_is_closed_immersion {ℓ} :
-    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃cif : IsClosedImmersion f⦄ → UniversallyClosed f
-unfolding MorphismProperty.universally topologically
-universally_closed_of_is_closed_immersion f ⦃cif⦄ = UniversallyClosed.mk (
-    in_all₆ λ X' Y' i₁ i₂ f' hp.
-      let sq : IsPullback f' i₁ i₂ f = dec hp in
-      let h' : IsClosedImmersion f' = dec (
-        MorphismProperty.of_IsPullback ⦃i = IsClosedImmersion.is_stable_under_base_change⦄
-          (IsPullback.flip sq) (enc cif)) in
-      IsClosedEmbedding.is_closed_map (Scheme.Hom.is_closed_embedding f' ⦃i = h'⦄))
+  pub eq-diagonal {ℓ} :
+      (λ _ _. UniversallyInjectiveᵖ)
+      ≡ MorphismProperty.diagonal ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. AlgebraicGeometry.Surjectiveᵖ
+  unfolding ContinuousMap.id Injectiveᵖ LocallyRingedSpace.id Monotoneᵖ MorphismProperty.diagonal
+      MorphismProperty.universally PresheafedSpace.id Surjectiveᵖ topologically ◌≤ᵖ◌
+  eq-diagonal =
+      let instance i = (Pi.partial_order {π = λ X. (Y : Scheme {ℓ}) → X ⟶ Y → Ω}).to_le in
+      le_antisymm
+        (in_all₄ λ X _ f hf. enc (
+          AlgebraicGeometry.Surjective.mk {f = pullback-diagonal f} (
+            in_all λ x.
+              let y = ⟦ Scheme.base (⇓ (pullback-fst f f)) ⟧ x in
+              in_ex y (
+                (dec {P = UniversallyInjective f} hf).universally_injective'
+                ⬝ pullback f f
+                ⬝ X
+                ⬝ pullback-snd f f
+                ⬝ f
+                ⬝ pullback-fst f f
+                ⬝ enc (IsPullback.of_HasPullback f f)
+                ⬝ ⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ y
+                ⬝ x
+                ⬝ subst (◌≐ y) (Scheme.Hom.comp_apply (pullback-diagonal f) (pullback-fst f f) y) (
+                    subst⁻¹ (λ x'. ⟦ Scheme.base (⇓ x') ⟧ y ≐ y) (pullback-diagonal-fst f)
+                      unfold CategoryStruct-id DFunLike.coe in in_refl)))))
+        (subst (◌≤ λ _ _. UniversallyInjectiveᵖ)
+          ((MorphismProperty.universally-eq_iff ⦃𝒞 = Scheme.category {ℓ}⦄).1 (
+            MorphismProperty.IsStableUnderBaseChange.diagonal
+              ⦃subcP = AlgebraicGeometry.Surjective.is_stable_under_base_change⦄
+              ⦃riP = AlgebraicGeometry.Surjective.respects_iso⦄))
+          (subst⁻¹
+            (λ (x : (X Y : Scheme {ℓ}) → X ⟶ Y → Ω).
+              MorphismProperty.universally
+                (MorphismProperty.diagonal λ _ _. AlgebraicGeometry.Surjectiveᵖ)
+              ≤ x)
+            eq
+            (MorphismProperty.universally_mono ⦃𝒞 = Scheme.category {ℓ}⦄
+              ⬝ MorphismProperty.diagonal (λ _ _. AlgebraicGeometry.Surjectiveᵖ)
+              ⬝ topologically (λ _ _ _ _. Injectiveᵖ)
+              ⬝ in_all λ X. in_all₆ λ _ f hf x₁ x₂ e.
+                obtain (Scheme.Pullback.exists_preimage-pullback x₁ x₂ (dec e)) λ t (ht₁, ht₂).
+                  obtain
+                    (out_ex
+                      ((dec {P = AlgebraicGeometry.Surjective (pullback-diagonal f)} hf).surj' ⬝ t))
+                    λ t' h.
+                      let c = Scheme.Hom.comp_apply (pullback-diagonal f) in
+                      let q : ⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ t' ≡ t = dec h in
+                      in_eq (
+                        sym ht₁
+                        ∙ ap ⟦ Scheme.base (⇓ (pullback-fst f f)) ⟧ (sym q)
+                        ∙ sym (c (pullback-fst f f) t')
+                        ∙ ap (λ g. ⟦ Scheme.base (⇓ g) ⟧ t')
+                            (pullback-diagonal-fst f ∙ sym (pullback-diagonal-snd f))
+                        ∙ c (pullback-snd f f) t'
+                        ∙ ap ⟦ Scheme.base (⇓ (pullback-snd f f)) ⟧ q
+                        ∙ ht₂))))
 
-pub mod UniversallyClosed where
+  pub iff_diagonal {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
+      → UniversallyInjective f ↔ AlgebraicGeometry.Surjective (pullback-diagonal f)
+  unfolding MorphismProperty.diagonal
+  iff_diagonal {X} {Y} f =
+      let e = fun_ext⁻ (fun_ext⁻ (fun_ext⁻ eq-diagonal X) Y) f in
+      (λ h. dec (subst El e (enc h)), λ h. dec (subst El (sym e) (enc h)))
+
+instance pub universally_injective_of_mono_scheme {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃monof : Mono f⦄ → UniversallyInjective f
+universally_injective_of_mono_scheme f ⦃monof⦄ = (UniversallyInjective.iff_diagonal f).1 (
+    surjective_of_is_iso_scheme (pullback-diagonal f)
+      ⦃isof = (pullback-IsIso-diagonal_iff f).1 monof⦄)
+
+pub mod UniversallyInjective where
   pub respects_iso {ℓ} :
-      MorphismProperty.RespectsIso ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. UniversallyClosedᵖ
-  respects_iso = rw (eq {ℓ}) (
-      MorphismProperty.universally_respects_iso
-        (topologically λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄))
+      MorphismProperty.RespectsIso ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. UniversallyInjectiveᵖ
+  respects_iso = rw (eq-diagonal {ℓ}) MorphismProperty.RespectsIso.diagonal
 
-instance pub universally_closed_is_stable_under_base_change {ℓ} :
-    MorphismProperty.IsStableUnderBaseChange ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. UniversallyClosedᵖ
-universally_closed_is_stable_under_base_change =
-    subst MorphismProperty.IsStableUnderBaseChange (sym UniversallyClosed.eq)
-      (MorphismProperty.universally_is_stable_under_base_change _)
+  instance pub is_stable_under_base_change {ℓ} :
+      MorphismProperty.IsStableUnderBaseChange ⦃𝒞 = Scheme.category {ℓ}⦄
+        λ _ _. UniversallyInjectiveᵖ
+  is_stable_under_base_change =
+      subst MorphismProperty.IsStableUnderBaseChange (sym eq-diagonal)
+        MorphismProperty.IsStableUnderBaseChange.diagonal
 
-instance pub is_closed_map_is_stable_under_composition {ℓ} :
-    MorphismProperty.IsStableUnderComposition
-      (topologically {ℓ} λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄)
-unfolding LocallyRingedSpace.comp PresheafedSpace.comp topologically
-is_closed_map_is_stable_under_composition =
-    MorphismProperty.IsStableUnderComposition.mk
-      λ _ _ _ _ _ hf hg. unfold CategoryStruct-comp DFunLike.coe in IsClosedMap.comp hg hf
+pub from UniversallyInjective use
+    is_stable_under_base_change as UniversallyInjective-is_stable_under_base_change
 
-instance pub universally_closed_is_stable_under_composition {ℓ} :
-    MorphismProperty.IsStableUnderComposition ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. UniversallyClosedᵖ
-universally_closed_is_stable_under_composition =
-    subst MorphismProperty.IsStableUnderComposition (sym UniversallyClosed.eq)
+instance pub universally_injective_is_stable_under_composition {ℓ} :
+    MorphismProperty.IsStableUnderComposition ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. UniversallyInjectiveᵖ
+universally_injective_is_stable_under_composition =
+    subst MorphismProperty.IsStableUnderComposition (sym UniversallyInjective.eq)
       (MorphismProperty.IsStableUnderComposition.universally _)
 
-pub mod UniversallyClosed where
-  pub of_comp-Surjective {ℓ} :
-      {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) ⦃ucfg : UniversallyClosed (f ≫ g)⦄
-      ⦃surf : AlgebraicGeometry.Surjective f⦄
-      → UniversallyClosed g
-  unfolding LocallyRingedSpace.comp MorphismProperty.universally PresheafedSpace.comp topologically
-  of_comp-Surjective f g ⦃ucfg⦄ ⦃surf⦄ = mk (
-      in_all₆ λ _ Y' i₁ i₂ f' H.
-        let this =
-          ucfg.universally_is_closed_map'
-          ⬝ pullback i₁ f
-          ⬝ Y'
-          ⬝ pullback-snd i₁ f
-          ⬝ i₂
-          ⬝ (pullback-fst i₁ f ≫ f')
-          ⬝ enc (
-              IsPullback.paste_horiz {h₁₂ = f'} {h₂₂ = g} {v₁₃ = i₂}
-                (IsPullback.of_HasPullback i₁ f) (dec H)) in
-        IsClosedMap.of_comp-Surjective
-          (dec {P = AlgebraicGeometry.Surjective (pullback-fst i₁ f)} (
-            MorphismProperty.pullback-fst {P = λ _ _. AlgebraicGeometry.Surjectiveᵖ} i₁ f
-              (enc surf))).surj'
-          (Scheme.Hom.continuous (pullback-fst i₁ f))
-          unfold CategoryStruct-comp DFunLike.coe in this)
-
-instance pub universally_closed_type_comp {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) ⦃hf : UniversallyClosed f⦄
-    ⦃hg : UniversallyClosed g⦄
-    → UniversallyClosed (f ≫ g)
-universally_closed_type_comp f g ⦃hf⦄ ⦃hg⦄ = dec (
-    MorphismProperty.comp-mem ⦃𝒞 = Scheme.category⦄ (λ _ _. UniversallyClosedᵖ) f g (enc hf)
-      (enc hg))
-
-pub mod UniversallyClosed where
+pub mod UniversallyInjective where
   instance pub is_multiplicative {ℓ} :
-      MorphismProperty.IsMultiplicative ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. UniversallyClosedᵖ
+      MorphismProperty.IsMultiplicative ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. UniversallyInjectiveᵖ
   is_multiplicative =
       MorphismProperty.IsMultiplicative.mk
         ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk λ X. enc (
-          universally_closed_of_is_closed_immersion _
-            ⦃cif = IsClosedImmersion.of_is_iso_scheme _ ⦃isof = IsIso.id X⦄⦄)⦄
+          universally_injective_of_mono_scheme
+            (CategoryStruct-id Scheme.category.to_category_struct X)
+            ⦃monof = IsOpenImmersion.mono _ ⦃H = IsOpenImmersion.of_is_iso _ ⦃isog = IsIso.id X⦄⦄⦄)⦄
 
-pub from UniversallyClosed use is_multiplicative as UniversallyClosed-is_multiplicative
+pub from UniversallyInjective use is_multiplicative as UniversallyInjective-is_multiplicative
 
-instance pub universally_closed_fst {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃hg : UniversallyClosed g⦄
-    → UniversallyClosed (pullback-fst f g)
-universally_closed_fst f g = grind MorphismProperty.pullback-fst
+instance pub universally_injective_is_zariski_local_at_target {ℓ} :
+    IsZariskiLocalAtTarget {ℓ} λ _ _. UniversallyInjectiveᵖ
+universally_injective_is_zariski_local_at_target =
+    subst IsZariskiLocalAtTarget (sym UniversallyInjective.eq-diagonal)
+      (is_zariski_local_at_target_diagonal_scheme _)
 
-instance pub universally_closed_snd {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃hf : UniversallyClosed f⦄
-    → UniversallyClosed (pullback-snd f g)
-universally_closed_snd f g = grind MorphismProperty.pullback-snd
-
-instance pub universally_closed_is_zariski_local_at_target {ℓ} :
-    IsZariskiLocalAtTarget {ℓ} λ _ _. UniversallyClosedᵖ
-unfolding DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat-carrier TopCat.Hom.frame_hom
-    topologically ◌∈ᵖ◌
-universally_closed_is_zariski_local_at_target = rw (UniversallyClosed.eq {ℓ}) (
-    universally-IsZariskiLocalAtTarget (topologically λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄)
-      λ X _ _ ι _ hU H.
-        (IsOpenCover.IsClosedMap-iff_restrict_preimage
-            ⦃cα = TopCat.carrier-coded {s = Scheme.top X}⦄ ⦃cβ = _⦄ ⦃tα = TopCat-str (Scheme.top X)⦄
-            ⦃tβ = _⦄ ⦃cι = ι.coded⦄ hU).1
-          (simp morphism_restrict-base at H))
-
-instance pub universally_closed_morphism_restrict {ℓ} :
-    {X Y : Scheme {ℓ}} (f : X ⟶ Y) (V : Scheme.Opens Y) ⦃ucf : UniversallyClosed f⦄
-    → UniversallyClosed (f ∣_ V)
-universally_closed_morphism_restrict f V ⦃ucf⦄ =
-    dec (IsZariskiLocalAtTarget.restrict {P = λ _ _. UniversallyClosedᵖ} (enc ucf) V)
-
-pub mod CompactSpace where
-  -- If `X` is universally closed over a field, then `X` is quasi-compact.
-  pub of_UniversallyClosed {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {X : Scheme {ℓ}}
-      (f : X ⟶ Spec (CommRingCat.of ⟨ K ⟩ ⦃comm_ring = fK.to_comm_ring⦄))
-      ⦃ucf : UniversallyClosed f⦄
-      → CompactSpace (↥ˢ X)
-  of_UniversallyClosed {K} ⦃fK⦄ {X} f ⦃ucf⦄ =
-      let instance rK = fK.to_comm_ring in
-      let 𝒰 = Scheme.affine_cover X in
-      let instance cI = 𝒰.I₀.coded in
-      let M = ⟨ MvPolynomial 𝒰.I₀.carrier K ⟩ in
-      let T = Spec (CommRingCat.of M) in
-      let q = Spec-map (CommRingCat.of_hom (MvPolynomial.C {R = K} {σ = 𝒰.I₀.carrier})) in
-      let fT = pullback-snd f q in
-      let p = pullback-fst f q in
-      let fb = ⟦ Scheme.base (⇓ fT) ⟧ in
-      let pb = ⟦ Scheme.base (⇓ p) ⟧ in
-      let U =
-        λ (i : 𝒰.I₀.carrier). Scheme.Hom.opens_range (𝒰.f i) ⦃H = Scheme.is_open_immersion_f 𝒰 i⦄ in
-      let B0 : MvPolynomial 𝒰.I₀.carrier K → Opens (PrimeSpectrum (MvPolynomial 𝒰.I₀.carrier K)) =
-        PrimeSpectrum.basic_open in
-      let hB0 : Opens.IsBasis (Set.range B0) = PrimeSpectrum.IsBasis-basic-Opens in
-      let B : M.carrier → Opens (↥ˢ T) = unfold CommRingCat-carrier Set TopCat-carrier in B0 in
-      let c : PrimeSpectrum (MvPolynomial 𝒰.I₀.carrier K) → ↥ˢ T =
-        TopCat.carrier-cast_residue_field_spec in
-      let inB : (r : MvPolynomial 𝒰.I₀.carrier K) (x : PrimeSpectrum (MvPolynomial 𝒰.I₀.carrier K))
-          → (x ∈ B0 r) ↔ (c x ∈ B r) =
-        λ r x. unfold CommRingCat-carrier Set TopCat-carrier in Iff.rfl in
-      let Ti = λ (i : 𝒰.I₀.carrier). B (MvPolynomial.X i) in
-      let W = λ (i : 𝒰.I₀.carrier). (fb ⁻¹' SetLike.coe (Ti i)) ∩ (pb ⁻¹' SetLike.coe (U i)) in
-      let Z = (⋃ W) ᶜ in
-      let hZ : IsClosed Z = IsClosed.compl_iff.1 (
-        IsOpen.i_union λ i.
-          IsOpen.inter
-            (Continuous.IsOpen-preimage (Scheme.Hom.continuous fT) (SetLike.coe (Ti i))
-              (Opens.is_open (Ti i)))
-            (Continuous.IsOpen-preimage (Scheme.Hom.continuous p) (SetLike.coe (U i))
-              (Opens.is_open (U i)))) in
-      let Zc = Opens.mk ((fb '' Z) ᶜ) (
-        IsClosed.IsOpen-compl
-          ⦃i = IsClosedMap.unfold (Scheme.Hom.is_closed_map fT ⦃ucf = universally_closed_snd f q⦄) Z
-            hZ⦄) in
-      let aψ = MvPolynomial.aeval {R = K} {S₁ = K} {σ = 𝒰.I₀.carrier} λ _. 𝟙 in
-      let ψ = AlgHom-to_ring_hom aψ in
-      let cψ : (y : MvPolynomial 𝒰.I₀.carrier K)
-          → ⟦ ψ ⟧ y ≡ MvPolynomial.aeval· {R = K} {S₁ = K} (λ (_ : 𝒰.I₀.carrier). 𝟙) y =
-        fun_ext⁻ (ap (λ r. ⟦ r ⟧) (AlgHom.to_ring_hom-eq-coe aψ) ∙ AlgHom.coe-to_ring_hom aψ) in
-      let instance u : Unique (PrimeSpectrum K) = PrimeSpectrum.unique in
-      let p0 : PrimeSpectrum K = default ⦃i = u.to_inhabited⦄ in
-      let t0 : PrimeSpectrum (MvPolynomial 𝒰.I₀.carrier K) = PrimeSpectrum.comap ψ p0 in
-      let t : ↥ˢ T = c t0 in
-      let ht : (i : 𝒰.I₀.carrier) → t ∈ Ti i = λ i. (inB (MvPolynomial.X i) t0).0 (
-        (PrimeSpectrum.mem-basic_open (MvPolynomial.X i) t0).1
-          λ (hm : MvPolynomial.X {R = K} i ∈ t0.as_ideal).
-            let h2 : ⟦ ψ ⟧ (MvPolynomial.X i) ∈ p0.as_ideal = Ideal.mem-comap.0 (
-              subst (λ (I : Ideal (MvPolynomial 𝒰.I₀.carrier K)). MvPolynomial.X {R = K} i ∈ I)
-                (PrimeSpectrum.comap-as_ideal ψ p0) hm) in
-            let h3 : ⟦ ψ ⟧ (MvPolynomial.X i) ≡ 𝟘 = (Submodule.mem-bot K ⦃mM = _⦄).0 (
-              subst (λ (I : Ideal K). ⟦ ψ ⟧ (MvPolynomial.X i) ∈ I)
-                (Ideal.eq-bot_of_IsPrime ⦃sK = Semifield.to_division_semiring⦄ p0.as_ideal
-                  ⦃h = p0.is_prime⦄)
-                h2) in
-            one-ne-zero {α = K}
-              ⦃h = NeZero.one
-                ⦃ntM₀ = mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain-to_nontrivial⦄⦄
-              (sym (MvPolynomial.aeval-X {R = K} (λ (_ : 𝒰.I₀.carrier). 𝟙 {α = K}) i)
-                ∙ sym (cψ (MvPolynomial.X i))
-                ∙ h3)) in
-      let htZc : t ∈ Zc = Opens.mem-mk.1 (
-        (Set.mem-compl_iff _ t).1 λ hz. obtain ((Set.mem-image fb Z t).0 hz) λ z hzz.
-          (Set.mem-compl_iff _ z).0 hzz.0 (
-            Set.mem-i_union.1 (
-              ∣ (Scheme.Cover.idx 𝒰 (pb z),
-                (Set.mem-inter_iff z _ _).1
-                  (Set.mem-preimage.1 (
-                      subst
-                        (λ (y : ↥ˢ T). y ∈ SetLike.coe {B = ↥ˢ T} (Ti (Scheme.Cover.idx 𝒰 (pb z))))
-                        (sym hzz.1) (SetLike.mem-coe.1 (ht (Scheme.Cover.idx 𝒰 (pb z))))),
-                    Set.mem-preimage.1 (SetLike.mem-coe.1 (
-                        (Scheme.Hom.mem-opens_range ⦃oiXY = Scheme.is_open_immersion_f 𝒰 _⦄).1
-                          (Set.mem-range.0 (Scheme.Cover.covers 𝒰 (pb z))))))) ∣₁))) in
-      let hB : Opens.IsBasis (Set.range B) = unfold CommRingCat-carrier Set TopCat-carrier in hB0 in
-      obtain (Opens.IsBasis.iff_nbhd.0 hB Zc t htZc) λ U' h. obtain (Set.mem-range.0 h.0) λ g e.
-        let σ = MvPolynomial.vars g in
-        let instance ds = λ (i : 𝒰.I₀.carrier). Classical.prop_decidable (i ∈ᵖ ⟦ σ ⟧) in
-        let aφ =
-          MvPolynomial.aeval {R = K} {S₁ = MvPolynomial 𝒰.I₀.carrier K}
-            λ i. if i ∈ᵖ ⟦ σ ⟧ then MvPolynomial.X {R = K} i else 𝟘 in
-        let φ = AlgHom-to_ring_hom aφ in
-        let cφ : (y : MvPolynomial 𝒰.I₀.carrier K)
-            → ⟦ φ ⟧ y
-              ≡ MvPolynomial.aeval· {R = K} {S₁ = MvPolynomial 𝒰.I₀.carrier K}
-                  (λ i. if i ∈ᵖ ⟦ σ ⟧ then MvPolynomial.X {R = K} i else 𝟘) y =
-          fun_ext⁻ (ap (λ r. ⟦ r ⟧) (AlgHom.to_ring_hom-eq-coe aφ) ∙ AlgHom.coe-to_ring_hom aφ) in
-        let eqg : ⟦ φ ⟧ g ≡ g = cφ g ∙ MvPolynomial.aeval-ite-mem-eq_self g Set.Subset.rfl in
-        let t' : ↥ˢ T = c (PrimeSpectrum.comap φ t0) in
-        let ht'g : t' ∈ B g = (inB g (PrimeSpectrum.comap φ t0)).0 (
-          (PrimeSpectrum.mem-basic_open g (PrimeSpectrum.comap φ t0)).1
-            λ (hm : g ∈ (PrimeSpectrum.comap φ t0).as_ideal).
-              let h2 : ⟦ φ ⟧ g ∈ t0.as_ideal = Ideal.mem-comap.0 (
-                subst (λ (I : Ideal (MvPolynomial 𝒰.I₀.carrier K)). g ∈ I)
-                  (PrimeSpectrum.comap-as_ideal φ t0) hm) in
-              let htB : t ∈ B g = subst (λ (V : Opens (↥ˢ T)). t ∈ V) (sym e) h.1.0 in
-              (PrimeSpectrum.mem-basic_open g t0).0 ((inB g t0).1 htB)
-                (subst (λ (y : MvPolynomial 𝒰.I₀.carrier K). y ∈ t0.as_ideal) eqg h2)) in
-        let ht'U' : t' ∈ U' = subst (λ (V : Opens (↥ˢ T)). t' ∈ V) e ht'g in
-        let hl : El (∀ᵖ λ (x : ↥ˢ T). x ∈ᵖ U' →ᵖ x ∈ᵖ Zc) = unfold ◌≤ᵖ◌ in h.1.1 in
-        let ht'Zc : t' ∈ Zc = hl ⬝ t' ⬝ ht'U' in
-        let hn : t' ∉ fb '' Z = (Set.mem-compl_iff _ t').0 (Opens.mem-mk.0 ht'Zc) in
-        let key : (x : ↥ˢ X)
-            → ∃₂ λ (i : 𝒰.I₀.carrier) (_ : i ∈ σ). x ∈ Set.range ⟦ Scheme.base (⇓ (𝒰.f i)) ⟧ =
-          λ x. suppose_not λ hx.
-            let hφ : (i : 𝒰.I₀.carrier)
-                → x ∈ Set.range ⟦ Scheme.base (⇓ (𝒰.f i)) ⟧
-                → ⟦ φ ⟧ (MvPolynomial.X i) ≡ 𝟘 =
-              λ i hi.
-                cφ (MvPolynomial.X i)
-                ∙ MvPolynomial.aeval-X {R = K}
-                    (λ (j : 𝒰.I₀.carrier). if j ∈ᵖ ⟦ σ ⟧ then MvPolynomial.X {R = K} j else 𝟘) i
-                ∙ (ite-eq_right_iff {p = i ∈ᵖ ⟦ σ ⟧} ⦃dp = ds i⦄ {x = MvPolynomial.X {R = K} i}
-                      {y = 𝟘}).1
-                    λ h'. absurd (hx (witness₂ i (Finset.mem-coe.0 h') hi)) in
-            obtain
-              (Scheme.Pullback.exists_preimage-pullback {f = f} {g = q} x t'
-                let s : (a b : PrimeSpectrum K) → a ≡ b =
-                    λ a b. Unique.eq_default a ∙ sym (Unique.eq_default b) in
-                  unfold CommRingCat-carrier TopCat-carrier in s _ _)
-              λ z hz. hn (
-                (Set.mem-image fb Z t').1 (
-                  ∣ (z,
-                    ((Set.mem-compl_iff _ z).1 λ hzW. obtain (Set.mem-i_union.0 hzW) λ i hi.
-                      let hi' = (Set.mem-inter_iff z _ _).0 hi in
-                      let hx' : x ∈ Set.range ⟦ Scheme.base (⇓ (𝒰.f i)) ⟧ = Set.mem-range.1 (
-                        (Scheme.Hom.mem-opens_range ⦃oiXY = Scheme.is_open_immersion_f 𝒰 i⦄).0
-                          (SetLike.mem-coe.0 (rw hz.0 at (Set.mem-preimage.0 hi'.1)))) in
-                      let ht'i : t' ∈ Ti i =
-                        SetLike.mem-coe.0 (rw hz.1 at (Set.mem-preimage.0 hi'.0)) in
-                      let h0 : ⟦ φ ⟧ (MvPolynomial.X i) ∈ t0.as_ideal =
-                        subst (λ (y : MvPolynomial 𝒰.I₀.carrier K). y ∈ t0.as_ideal)
-                          (sym (hφ i hx')) (Submodule.zero-mem ⦃mM = _⦄ t0.as_ideal) in
-                      (PrimeSpectrum.mem-basic_open (MvPolynomial.X i) (PrimeSpectrum.comap φ t0)).0
-                        ((inB (MvPolynomial.X i) (PrimeSpectrum.comap φ t0)).1 ht'i)
-                        (subst
-                          (λ (I : Ideal (MvPolynomial 𝒰.I₀.carrier K)).
-                            MvPolynomial.X {R = K} i ∈ I)
-                          (sym (PrimeSpectrum.comap-as_ideal φ t0)) (Ideal.mem-comap.1 h0)),
-                    hz.1)) ∣₁)) in
-        mk (
-          subst (λ (s : Set (↥ˢ X)). IsCompact s) (Set.i_union₂-eq-univ_iff.1 key)
-            (Finset.IsCompact-bi_union σ λ i _.
-              IsCompact.range
-                ⦃cptX = Scheme.compact_space_of_is_affine (𝒰.X i)
-                  ⦃affX = Scheme.is_affine_affine_cover X i⦄⦄
-                (Scheme.Hom.continuous (𝒰.f i))))
-
-pub mod Scheme where
-  pub mod Hom where
-    pub is_proper_map {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃ucf : UniversallyClosed f⦄ → IsProperMap ⟦ base (⇓ f) ⟧
-    is_proper_map {Y} f = IsProperMap.iff_IsClosedMap-and-IsCompact_fibers.1 (continuous f,
-        (is_closed_map f,
-        λ y.
-          let g = from_spec_residue_field Y y in
-          rw (← range-from_spec_residue_field y, ← Pullback.range-fst f g)
-            (IsCompact.range
-              ⦃cptX = CompactSpace.of_UniversallyClosed (pullback-snd f g)
-                ⦃ucf = universally_closed_snd f g⦄⦄
-              (continuous (pullback-fst f g)))))
-
-instance pub quasi_compact_of_universally_closed {ℓ} :
-    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃ucf : UniversallyClosed f⦄ → QuasiCompact f
-quasi_compact_of_universally_closed f =
-    QuasiCompact.mk λ U _. IsProperMap.IsCompact-preimage (Scheme.Hom.is_proper_map f)
-
-pub mod UniversallyClosed where
-  pub eq-universally_specializing {ℓ} :
-      (λ _ _. UniversallyClosedᵖ)
-      ≡ MorphismProperty.universally
-          (topologically {ℓ} λ _ _ i j. SpecializingMapᵖ ⦃tX = i⦄ ⦃tY = j⦄)
-        ⊓ λ _ _. QuasiCompactᵖ
-  unfolding MorphismProperty.universally topologically ∀ᵖ
-  eq-universally_specializing = fun_ext λ X. fun_ext λ Y. fun_ext λ f.
-      propext
-        (λ h.
-            let g =
-              subst (λ Q. El (Q X Y f))
-                (sym (
-                  MorphismProperty.universally-eq_iff.1
-                    universally_closed_is_stable_under_base_change))
-                h in
-            let instance hu : UniversallyClosed f = unbox h in
-            let q : QuasiCompact f = search quasi_compact_of_universally_closed in
+pub Tfae-UniversallyInjective {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
+    → List.Tfae (
+        UniversallyInjectiveᵖ f
+        ∷ ∀₂ᵖ (λ (K : U {ℓ}) (i : Field K.carrier).
+          Injectiveᵖ λ (g : Spec (CommRingCat.of K ⦃comm_ring = i.to_comm_ring⦄) ⟶ X). g ≫ f)
+        ∷ (Injectiveᵖ ⟦ Scheme.base (⇓ f) ⟧
+            ∧ᵖ ∀ᵖ λ (x : ↥ˢ X). RingHom.IsPurelyInseparableᵖ (CommRingCat.Hom.hom (⇓
+                  (Scheme.Hom.residue_field_map f x))))
+        ∷ AlgebraicGeometry.Surjectiveᵖ (pullback-diagonal f)
+        ∷ [])
+unfolding List.get_last List.get_last_d RingHom.IsPurelyInseparableᵖ
+Tfae-UniversallyInjective {X} {Y} f =
+    List.Tfae.of_cycle
+      (List.IsChain.cons_cons
+        (in_all λ h. in_all₂ λ K i. Injective.fold λ g₁ g₂ hg.
+          let instance ii = i in
+          let instance cc = K.coded in
+          let FX = Scheme.spec_to_equiv_of_field K.carrier X in
+          let q = pullback-lift {f = f} {g = f} g₁ g₂ (in_eq hg) in
+          let p = ⟦ Scheme.spec_to_equiv_of_field K.carrier (pullback f f) ⟧ q in
+          Injective.unfold (Equiv.injective FX) g₁ g₂ (
+            ap ⟦ FX ⟧ (sym (pullback-lift-fst g₁ g₂ (in_eq hg)))
+            ∙ comp_eq K i (pullback-fst f f) q
+            ∙ (Scheme.spec_to_equiv_of_field-eq_iff {X = X}).1 (
+                obtain
+                  (Surjective.unfold
+                    ((AlgebraicGeometry.Surjective.iff (pullback-diagonal f)).0
+                      ((UniversallyInjective.iff_diagonal f).0 (dec h)))
+                    p.fst)
+                  λ u hu.
+                    let ed = in_eq (
+                      ap ⟦ Scheme.base (⇓ (pullback-fst f f)) ⟧ (sym hu)
+                      ∙ sym (Scheme.Hom.comp_apply (pullback-diagonal f) (pullback-fst f f) u)
+                      ∙ ap (λ (k : X ⟶ X). ⟦ Scheme.base (⇓ k) ⟧ u)
+                          (pullback-diagonal-fst f ∙ sym (pullback-diagonal-snd f))
+                      ∙ Scheme.Hom.comp_apply (pullback-diagonal f) (pullback-snd f f) u
+                      ∙ ap ⟦ Scheme.base (⇓ (pullback-snd f f)) ⟧ hu) in
+                    ∣ (ed, ap (◌≫ p.snd) (key p.fst ed u hu) ∙ Category.assoc _ _ p.snd) ∣₁)
+            ∙ sym (comp_eq K i (pullback-snd f f) q)
+            ∙ ap ⟦ FX ⟧ (pullback-lift-snd g₁ g₂ (in_eq hg))))
+        (List.IsChain.cons_cons
+          (in_all λ h.
             in_and
-              (in_all₆ λ X' Y' i₁ i₂ f' hp.
-                IsClosedMap.specializing_map
-                  (Scheme.Hom.is_closed_map f' ⦃ucf = unbox (g ⬝ X' ⬝ Y' ⬝ i₁ ⬝ i₂ ⬝ f' ⬝ hp)⦄))
-              (enc q),
-          λ h.
-            let uq =
-              subst (λ Q. El (Q X Y f))
-                (sym
-                  (MorphismProperty.universally-eq_iff.1 quasi_compact_is_stable_under_base_change))
-                (h ⬝₁) in
-            subst (λ Q. El (Q X Y f)) (sym eq)
-              (in_all₆ λ X' Y' i₁ i₂ f' hp.
-                (IsClosedMap.iff_SpecializingMap f'
-                    ⦃qcf = dec (uq ⬝ X' ⬝ Y' ⬝ i₁ ⬝ i₂ ⬝ f' ⬝ hp)⦄).1
-                  (h ⬝₀ ⬝ X' ⬝ Y' ⬝ i₁ ⬝ i₂ ⬝ f' ⬝ hp)))
+              (Scheme.Hom.injective f ⦃uif = (UniversallyInjective.iff_diagonal f).1 (dec (h24 h))⦄)
+              (in_all λ x.
+                let instance fF = Scheme.field_carrier_residue_field Y (⟦ Scheme.base (⇓ f) ⟧ x) in
+                let instance fE = Scheme.field_carrier_residue_field X x in
+                let φ = CommRingCat.Hom.hom (⇓ (Scheme.Hom.residue_field_map f x)) in
+                let instance alg = RingHom.to_algebra φ in
+                enc (
+                  (IsPurelyInseparable.iff_Subsingleton-Emb
+                      (↥₁ Scheme.residue_field Y (⟦ Scheme.base (⇓ f) ⟧ x))
+                      (↥₁ Scheme.residue_field X x)).1
+                    (Subsingleton.intro λ σ₁ σ₂.
+                      let i = AlgebraicClosure.field (↥₁ Scheme.residue_field X x) in
+                      let K : U {ℓ} = ⟨ AlgebraicClosure (↥₁ Scheme.residue_field X x) ⟩ in
+                      let T : CommRingCat {ℓ} = record {
+                        carrier = K;
+                        comm_ring = i.to_comm_ring;
+                      } in
+                      let s : Scheme.residue_field X x ⟶ T = ⇑ (
+                        CommRingCat.Hom.mk_internal unfold CommRingCat-carrier in σ₁.to_ring_hom) in
+                      let t : Scheme.residue_field X x ⟶ T = ⇑ (
+                        CommRingCat.Hom.mk_internal unfold CommRingCat-carrier in σ₂.to_ring_hom) in
+                      let hφσ : RingHom.comp σ₁.to_ring_hom φ ≡ RingHom.comp σ₂.to_ring_hom φ =
+                        ap
+                          (λ (r : ↥₁ Scheme.residue_field X x
+                              →+* AlgebraicClosure (↥₁ Scheme.residue_field X x)).
+                            RingHom.comp r φ)
+                          (AlgHom.to_ring_hom-eq-coe σ₁)
+                        ∙ ap (RingHom.comp (RingHomClass.to_ring_hom σ₁))
+                            (sym (RingHom.algebra_map-to_algebra φ))
+                        ∙ AlgHom.comp-algebra_map σ₁
+                        ∙ sym (AlgHom.comp-algebra_map σ₂)
+                        ∙ ap (RingHom.comp (RingHomClass.to_ring_hom σ₂))
+                            (RingHom.algebra_map-to_algebra φ)
+                        ∙ ap
+                            (λ (r : ↥₁ Scheme.residue_field X x
+                                →+* AlgebraicClosure (↥₁ Scheme.residue_field X x)).
+                              RingHom.comp r φ)
+                            (sym (AlgHom.to_ring_hom-eq-coe σ₂)) in
+                      let E : Scheme.Hom.residue_field_map f x ≫ s
+                          ≡ Scheme.Hom.residue_field_map f x ≫ t =
+                        CommRingCat.hom_ext (
+                          CommRingCat.hom-comp (Scheme.Hom.residue_field_map f x) s
+                          ∙ (unfold CommRingCat-carrier in hφσ)
+                          ∙ sym (CommRingCat.hom-comp (Scheme.Hom.residue_field_map f x) t)) in
+                      let est : s ≡ t =
+                        let instance ii = i in
+                        let instance cc = K.coded in
+                        let FX = Scheme.spec_to_equiv_of_field K.carrier X in
+                        obtain
+                          ((Scheme.spec_to_equiv_of_field-eq_iff {X = X}).0 (
+                            sym (Equiv.apply_symm_apply FX (Sigma.mk x s))
+                            ∙ ap ⟦ FX ⟧ (
+                                Injective.unfold (h ⬝ K ⬝ i) _ _ (
+                                  specf x K i s
+                                  ∙ ap
+                                      (λ (k : Scheme.residue_field Y (⟦ Scheme.base (⇓ f) ⟧ x) ⟶ T).
+                                        Spec-map k
+                                        ≫ Scheme.from_spec_residue_field Y
+                                            (⟦ Scheme.base (⇓ f) ⟧ x))
+                                      E
+                                  ∙ sym (specf x K i t)))
+                            ∙ Equiv.apply_symm_apply FX (Sigma.mk x t)))
+                          λ e' hh.
+                            hh
+                            ∙ ap
+                                (λ (k : Scheme.residue_field X x ≅ Scheme.residue_field X x).
+                                  k.hom ≫ t)
+                                (Scheme.residue_field_congr_refl {X = X} {x = x})
+                            ∙ ap (◌≫ t) (Iso.refl_hom (Scheme.residue_field X x))
+                            ∙ Category.id-comp t in
+                      let hr0 = ap (λ (k : Scheme.residue_field X x ⟶ T). (⇓ k).hom') est in
+                      let hr : σ₁.to_ring_hom ≡ σ₂.to_ring_hom =
+                        unfold CommRingCat-carrier in hr0 in
+                      in_eq (
+                        Injective.unfold AlgHom.to_ring_hom-Injective σ₁ σ₂ (
+                          sym (AlgHom.to_ring_hom-eq-coe σ₁)
+                          ∙ hr
+                          ∙ AlgHom.to_ring_hom-eq-coe σ₂))))))
+          (List.IsChain.cons_cons
+            (in_all λ h. h24 (
+              in_all₂ λ K i. Injective.fold λ g₁ g₂ hg.
+                let instance ii = i in
+                let instance cc = K.coded in
+                let FX = Scheme.spec_to_equiv_of_field K.carrier X in
+                let p₁ = ⟦ FX ⟧ g₁ in
+                let p₂ = ⟦ FX ⟧ g₂ in
+                Injective.unfold (Equiv.injective FX) g₁ g₂ (
+                  (Scheme.spec_to_equiv_of_field-eq_iff {X = X}).1 (
+                    obtain
+                      ((Scheme.spec_to_equiv_of_field-eq_iff {X = Y}).0 (
+                        sym (comp_eq K i f g₁)
+                        ∙ ap ⟦ Scheme.spec_to_equiv_of_field K.carrier Y ⟧ hg
+                        ∙ comp_eq K i f g₂))
+                      λ e hh.
+                        let x12 = Injective.unfold (h ⬝₀) p₁.fst p₂.fst (out_eq e) in
+                        ∣ (in_eq x12,
+                          insep p₁.fst (h ⬝₁ ⬝ p₁.fst) K i p₁.snd
+                            ((Scheme.residue_field_congr {X = X} (in_eq x12)).hom ≫ p₂.snd)
+                            (hh
+                              ∙ sym (
+                                  Scheme.Hom.residue_field_map_congr'_assoc {f = f} (in_eq x12)
+                                    p₂.snd))) ∣₁))))
+            (List.IsChain.singleton _))))
+      λ h. enc ((UniversallyInjective.iff_diagonal f).1 (dec h))
+  where
+    comp_eq :
+        (K : U {ℓ}) (i : Field K.carrier) {A B : Scheme {ℓ}} (h : A ⟶ B)
+        (g : Spec (record { carrier = K; comm_ring = i.to_comm_ring }) ⟶ A)
+        → let p = ⟦ Scheme.spec_to_equiv_of_field K.carrier ⦃cK = K.coded⦄ ⦃fK = i⦄ A ⟧ g in
+          ⟦ Scheme.spec_to_equiv_of_field K.carrier ⦃cK = K.coded⦄ ⦃fK = i⦄ B ⟧ (g ≫ h)
+          ≡ Sigma.mk (⟦ Scheme.base (⇓ h) ⟧ p.fst) (Scheme.Hom.residue_field_map h p.fst ≫ p.snd)
+    comp_eq K i {A} {B} h g =
+        let instance ii = i in
+        let instance cc = K.coded in
+        let FA = Scheme.spec_to_equiv_of_field K.carrier A in
+        let FB = Scheme.spec_to_equiv_of_field K.carrier B in
+        let p = ⟦ FA ⟧ g in
+        let hg : ⟦ Equiv.symm FA ⟧ p ≡ g =
+          Injective.unfold (Equiv.injective FA) _ _ (Equiv.apply_symm_apply FA p) in
+        let s =
+          Sigma.mk (⟦ Scheme.base (⇓ h) ⟧ p.fst) (Scheme.Hom.residue_field_map h p.fst ≫ p.snd) in
+        ap (λ k. ⟦ FB ⟧ (k ≫ h)) (sym hg)
+        ∙ ap ⟦ FB ⟧ (
+            ap (◌≫ h) (Scheme.spec_to_equiv_of_field_symm_apply K.carrier A p)
+            ∙ Category.assoc _ _ h
+            ∙ ap (Spec-map p.snd ≫◌)
+                (sym (Scheme.Hom.spec_map-residue_field_map-from_spec_residue_field h p.fst))
+            ∙ sym (Spec-map-comp_assoc (Scheme.Hom.residue_field_map h p.fst) p.snd _)
+            ∙ sym (Scheme.spec_to_equiv_of_field_symm_apply K.carrier B s))
+        ∙ Equiv.apply_symm_apply FB s
 
-pub mod AlgebraicGeometry where
-  pub mod Surjective where
-    pub of_universally_closed_of_is_dominant {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃ucf : UniversallyClosed f⦄ ⦃domf : IsDominant f⦄
-        → Surjective f
-    of_universally_closed_of_is_dominant f = (iff _).1 (
-        Set.range-eq-univ.0 (
-          rw (← DenseRange.closure-range (Scheme.Hom.dense_range f),
-            IsClosed.closure-eq (IsClosedMap.IsClosed-range (Scheme.Hom.is_closed_map f)))))
+    pt_k : (K : U {ℓ}) (i : Field K.carrier)
+        → ↥ˢ Spec (record { carrier = K; comm_ring = i.to_comm_ring })
+    pt_k K i =
+        let instance ii = i in
+        let instance cc = K.coded in
+        TopCat.carrier-cast_closed_point_spec ⦃fα = i⦄ (IsLocalRing.closed_point K.carrier)
 
--- ── rulesets
-pub ruleset unmarked = (AlgebraicGeometry.Surjective.of_universally_closed_of_is_dominant)
+    some_p : (P : Scheme {ℓ}) (z : ↥ˢ P) → ↥ˢ Spec (Scheme.residue_field P z)
+    some_p P z =
+        unfold CommRingCat-carrier in
+        pt_k (Scheme.residue_field P z).carrier (Scheme.field_carrier_residue_field P z)
+
+    h24 :
+        El (
+          ∀₂ᵖ λ (K : U) (i : Field K.carrier).
+            Injectiveᵖ λ (g : Spec (record { carrier = K; comm_ring = i.to_comm_ring }) ⟶ X). g ≫ f)
+        → El (AlgebraicGeometry.Surjectiveᵖ (pullback-diagonal f))
+    h24 h = enc (
+        (AlgebraicGeometry.Surjective.iff (pullback-diagonal f)).1 (
+          Surjective.fold λ z.
+            let φ = Scheme.from_spec_residue_field (pullback f f) z in
+            let a = φ ≫ pullback-fst f f in
+            let pt = some_p (pullback f f) z in
+            let hi : Injective (λ (g : Spec (Scheme.residue_field (pullback f f) z) ⟶ X). g ≫ f) =
+              unfold CommRingCat-carrier in
+              h
+              ⬝ (Scheme.residue_field (pullback ⦃cC = Scheme.coded⦄ f f) z).carrier
+              ⬝ Scheme.field_carrier_residue_field (pullback ⦃cC = Scheme.coded⦄ f f) z in
+            let hφ₁ = Injective.unfold hi a (φ ≫ pullback-snd f f) (
+              Category.assoc φ (pullback-fst f f) f
+              ∙ ap (φ ≫◌) (pullback-condition {f = f} {g = f})
+              ∙ sym (Category.assoc φ (pullback-snd f f) f)) in
+            let hφ₂ : φ ≡ a ≫ pullback-diagonal f =
+              pullback-hom_ext
+                (sym (
+                  Category.assoc a (pullback-diagonal f) (pullback-fst f f)
+                  ∙ ap (a ≫◌) (pullback-diagonal-fst f)
+                  ∙ Category.comp-id a))
+                (sym (
+                  Category.assoc a (pullback-diagonal f) (pullback-snd f f)
+                  ∙ ap (a ≫◌) (pullback-diagonal-snd f)
+                  ∙ Category.comp-id a
+                  ∙ hφ₁)) in
+            ∣ (⟦ Scheme.base (⇓ a) ⟧ pt,
+              sym (Scheme.Hom.comp_apply a (pullback-diagonal f) pt)
+                ∙ ap
+                    (λ (g : Spec (Scheme.residue_field (pullback f f) z) ⟶ pullback f f).
+                      ⟦ Scheme.base (⇓ g) ⟧ pt)
+                    (sym hφ₂)
+                ∙ Scheme.from_spec_residue_field_apply {X = pullback f f} z pt) ∣₁))
+
+    insep : (x : ↥ˢ X)
+        → El (RingHom.IsPurelyInseparableᵖ (CommRingCat.Hom.hom (⇓
+            (Scheme.Hom.residue_field_map f x))))
+        → (K : U {ℓ}) (i : Field K.carrier)
+          (s t : Scheme.residue_field X x ⟶ record { carrier = K; comm_ring = i.to_comm_ring })
+        → Scheme.Hom.residue_field_map f x ≫ s ≡ Scheme.Hom.residue_field_map f x ≫ t
+        → s ≡ t
+    insep x hx K i s t e =
+        let instance fF = Scheme.field_carrier_residue_field Y (⟦ Scheme.base (⇓ f) ⟧ x) in
+        let instance fE = Scheme.field_carrier_residue_field X x in
+        let L : CommRingCat {ℓ} = record { carrier = K; comm_ring = i.to_comm_ring } in
+        let φ = CommRingCat.Hom.hom (⇓ (Scheme.Hom.residue_field_map f x)) in
+        let instance alg = RingHom.to_algebra φ in
+        CommRingCat.hom_ext (
+          Injective.unfold
+            (IsPurelyInseparable.Injective-comp-algebra_map
+              (↥₁ Scheme.residue_field Y (⟦ Scheme.base (⇓ f) ⟧ x)) (↥₁ Scheme.residue_field X x)
+              ⦃piFE = dec hx⦄ (↥₁ L)
+              ⦃redL = unfold CommRingCat-carrier in
+                let instance ii = i in
+                let instance cc = K.coded in
+                is_reduced_of_no_zero_divisors ⦃cM₀ = K.coded⦄
+                  ⦃mM₀ = CommMonoidWithZero.to_monoid_with_zero
+                    ⦃i = mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero-to_comm_monoid_with_zero
+                      ⦃i = Semifield.to_comm_group_with_zero⦄⦄⦄
+                  ⦃nzdM₀ = GroupWithZero.no_zero_divisors ⦃cG₀ = K.coded⦄
+                    ⦃gG₀ = CommGroupWithZero.to_group_with_zero
+                      ⦃i = Semifield.to_comm_group_with_zero⦄⦄⦄⦄)
+            _ _
+            (ap (RingHom.comp (CommRingCat.Hom.hom (⇓ s))) (RingHom.algebra_map-to_algebra φ)
+              ∙ sym (CommRingCat.hom-comp (Scheme.Hom.residue_field_map f x) s)
+              ∙ ap
+                  (λ (k : Scheme.residue_field Y (⟦ Scheme.base (⇓ f) ⟧ x) ⟶ L).
+                    CommRingCat.Hom.hom (⇓ k))
+                  e
+              ∙ CommRingCat.hom-comp (Scheme.Hom.residue_field_map f x) t
+              ∙ sym (
+                  ap (RingHom.comp (CommRingCat.Hom.hom (⇓ t)))
+                    (RingHom.algebra_map-to_algebra φ))))
+
+    pt_h : (g : pullback f f ⟶ X) (hg : pullback-diagonal f ≫ g ≡ 𝟙ˡ X) (u : ↥ˢ X)
+        → ⟦ Scheme.base (⇓ g) ⟧ (⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ u) ≡ u
+    pt_h g hg u =
+        sym (Scheme.Hom.comp_apply (pullback-diagonal f) g u)
+        ∙ ap (λ (k : X ⟶ X). ⟦ Scheme.base (⇓ k) ⟧ u) hg
+        ∙ unfold CategoryStruct-id ContinuousMap.id DFunLike.coe LocallyRingedSpace.id
+            PresheafedSpace.id in
+          refl
+
+    proj_h : (g : pullback f f ⟶ X) (hg : pullback-diagonal f ≫ g ≡ 𝟙ˡ X) (u : ↥ˢ X)
+        → Scheme.Hom.residue_field_map g (⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ u)
+            ≫ Scheme.Hom.residue_field_map (pullback-diagonal f) u
+          ≡ (Scheme.residue_field_congr {X = X} (in_eq (pt_h g hg u))).hom
+    proj_h g hg u =
+        unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
+          LocallyRingedSpace.comp LocallyRingedSpace.id PresheafedSpace.comp PresheafedSpace.id in
+        sym (Scheme.residue_field_map-comp (pullback-diagonal f) g u)
+        ∙ Scheme.Hom.residue_field_map_congr hg u
+        ∙ ap ((Scheme.residue_field_congr {X = X} (in_eq (pt_h g hg u))).hom ≫◌)
+            (Scheme.residue_field_map-id {X = X} u)
+        ∙ Category.comp-id _
+
+    mono_rf : {A B : Scheme {ℓ}} (g : A ⟶ B) (a : ↥ˢ A) → Mono (Scheme.Hom.residue_field_map g a)
+    mono_rf {A} {B} g a =
+        let F1 = Scheme.field_carrier_residue_field B (⟦ Scheme.base (⇓ g) ⟧ a) in
+        let instance f1 = F1 in
+        let instance f2 = Scheme.field_carrier_residue_field A a in
+        let instance d1 : DivisionRing (↥₁ Scheme.residue_field B (⟦ Scheme.base (⇓ g) ⟧ a)) =
+          Field.to_division_ring ⦃i = F1⦄ in
+        ConcreteCategory.Mono-of_Injective {FC = λ (R S : CommRingCat {ℓ}). ↥₁ R →+* ↥₁ S}
+          {CC = ↥₁◌} ⦃flFC = _⦄ ⦃conCFC = CommRingCat.concrete_category {ℓ}⦄
+          (Scheme.Hom.residue_field_map g a)
+          (RingHom.injective
+            ⦃rR = Ring.to_non_assoc_ring
+              ⦃rα = mathlib.Algebra.Field.Defs.DivisionRing-to_ring ⦃i = d1⦄⦄⦄
+            ⦃srR = DivisionRing.is_simple_ring (↥₁ Scheme.residue_field B (⟦ Scheme.base (⇓ g) ⟧ a))
+              ⦃rA = d1⦄⦄
+            ⦃ntS = f2.to_nontrivial'⦄ (CommRingCat.Hom.hom (⇓ (Scheme.Hom.residue_field_map g a))))
+
+    key' :
+        (u : ↥ˢ X)
+        (e : ⟦ Scheme.base (⇓ (pullback-fst f f)) ⟧ (⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ u)
+          ≐ ⟦ Scheme.base (⇓ (pullback-snd f f)) ⟧ (⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ u))
+        → Scheme.Hom.residue_field_map
+            (pullback-fst f f)
+            (⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ u)
+          ≡ (Scheme.residue_field_congr {X = X} e).hom
+            ≫ Scheme.Hom.residue_field_map
+                (pullback-snd f f)
+                (⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ u)
+    key' u e =
+        (cancel_Mono (Scheme.Hom.residue_field_map (pullback-diagonal f) u)
+            ⦃monof = mono_rf (pullback-diagonal f) u⦄).0
+          (proj_h (pullback-fst f f) (pullback-diagonal-fst f) u
+            ∙ sym (
+                Scheme.residue_field_congr_trans_hom X e
+                  (in_eq (pt_h (pullback-snd f f) (pullback-diagonal-snd f) u)))
+            ∙ ap ((Scheme.residue_field_congr {X = X} e).hom ≫◌)
+                (sym (proj_h (pullback-snd f f) (pullback-diagonal-snd f) u))
+            ∙ sym (Category.assoc _ _ _))
+
+    key :
+        (z : ↥ˢ pullback f f)
+        (e : ⟦ Scheme.base (⇓ (pullback-fst f f)) ⟧ z ≐ ⟦ Scheme.base (⇓ (pullback-snd f f)) ⟧ z)
+        (u : ↥ˢ X)
+        → ⟦ Scheme.base (⇓ (pullback-diagonal f)) ⟧ u ≡ z
+        → Scheme.Hom.residue_field_map (pullback-fst f f) z
+          ≡ (Scheme.residue_field_congr {X = X} e).hom
+            ≫ Scheme.Hom.residue_field_map (pullback-snd f f) z
+    key z e u hu =
+        subst
+          (λ (w : ↥ˢ pullback f f).
+            (e' : ⟦ Scheme.base (⇓ (pullback-fst f f)) ⟧ w
+              ≐ ⟦ Scheme.base (⇓ (pullback-snd f f)) ⟧ w)
+            → Scheme.Hom.residue_field_map (pullback-fst f f) w
+              ≡ (Scheme.residue_field_congr {X = X} e').hom
+                ≫ Scheme.Hom.residue_field_map (pullback-snd f f) w)
+          hu (key' u) e
+
+    specf :
+        (x : ↥ˢ X) (K : U {ℓ}) (i : Field K.carrier)
+        (s : Scheme.residue_field X x ⟶ record { carrier = K; comm_ring = i.to_comm_ring })
+        → ⟦ Equiv.symm (Scheme.spec_to_equiv_of_field K.carrier ⦃cK = K.coded⦄ ⦃fK = i⦄ X) ⟧
+              (Sigma.mk x s)
+            ≫ f
+          ≡ Spec-map (Scheme.Hom.residue_field_map f x ≫ s)
+            ≫ Scheme.from_spec_residue_field Y (⟦ Scheme.base (⇓ f) ⟧ x)
+    specf x K i s =
+        ap (◌≫ f) (
+          Scheme.spec_to_equiv_of_field_symm_apply K.carrier ⦃cK = K.coded⦄ ⦃fK = i⦄ X
+            (Sigma.mk x s))
+        ∙ Category.assoc _ _ f
+        ∙ ap (Spec-map s ≫◌)
+            (sym (Scheme.Hom.spec_map-residue_field_map-from_spec_residue_field f x))
+        ∙ sym (Spec-map-comp_assoc (Scheme.Hom.residue_field_map f x) s _)

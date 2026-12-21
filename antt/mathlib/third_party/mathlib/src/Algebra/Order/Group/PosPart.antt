@@ -1,710 +1,1804 @@
--- Copyright (c) 2021 Christopher Hoskin. All rights reserved.
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christopher Hoskin, Yaël Dillies
+-- Authors: Yury Kudryashov, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Positive & negative parts
+-- # Group structure on the order type synonyms
 --
--- Mathematical structures possessing an absolute value often also possess a unique decomposition of
--- elements into "positive" and "negative" parts which are in some sense "disjoint" (e.g. the Jordan
--- decomposition of a measure).
---
--- This file provides instances of `PosPart` and `NegPart`, the positive and negative parts of an
--- element in a lattice ordered group.
---
--- ## Main statements
---
--- * `pos_part-sub-neg_part`: Every element `a` can be decomposed into `a ⁺ - a ⁻`, the difference
---   of its positive and negative parts.
--- * `pos_part-inf-neg_part-eq-zero`: The positive and negative parts are coprime.
---
--- ## References
---
--- * [Birkhoff, Lattice-ordered Groups][birkhoff1942]
--- * [Bourbaki, Algebra II][bourbaki1981]
--- * [Fuchs, Partially Ordered Algebraic Systems][fuchs1963]
--- * [Zaanen, Lectures on "Riesz Spaces"][zaanen1966]
--- * [Banasiak, Banach Lattices in Applications][banasiak]
---
--- ## Tags
---
--- positive part, negative part
+-- Transfer algebraic instances from `α` to `α ᵒᵈ`, `Lex α`, and `Colex α`.
 
-from mathlib.Algebra.Group.Basic use
-    add-add-sub_cancel, add-neg-eq_iff_eq-add, add-sub-sub_cancel, add-sub_cancel, div-div_cancel,
-    div-one, inv-div, inv_inj, mul-div-div_cancel, mul-div_cancel, mul-inv-eq_iff_eq-mul,
-    mul-mul-div_cancel, neg-sub, neg_inj, sub-sub_cancel, sub-zero
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup,
-    AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_group, Group, Group-to_division_monoid,
-    add-neg_cancel, inv-mul_cancel, mul-inv_cancel, neg-add_cancel
+    AddCommGroup, AddCommGroup-to_add_group, AddGroup, AddGroup-to_sub_neg_monoid, CommGroup,
+    CommGroup-to_group, Group, Group-to_div_inv_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvOneMonoid,
-    DivInvOneMonoid-to_div_inv_monoid, InvOneClass-to_inv, InvOneClass-to_one, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, SubNegMonoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, SubNegZeroMonoid, SubNegZeroMonoid-to_sub_neg_monoid,
-    SubtractionMonoid-to_involutive_neg, div-eq-mul-inv, inv-inv, inv-one, neg-neg, neg-zero,
-    sub-eq-add-neg
-use mathlib.Algebra.Group.DivInvMonoid.SubNegZeroMonoid
+    DivInvMonoid, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivInvMonoid-to_zpow, DivisionCommMonoid, DivisionCommMonoid-to_division_monoid, DivisionMonoid,
+    DivisionMonoid-to_div_inv_monoid, InvolutiveInv, InvolutiveInv-to_inv, InvolutiveNeg,
+    InvolutiveNeg-to_neg, SubNegMonoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubtractionCommMonoid,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid,
+    SubtractionMonoid-to_sub_neg_monoid, ZPow-to_pow, ZSMul-to_smul
+use mathlib.Algebra.Group.DivInvMonoid.ZPow
+use mathlib.Algebra.Group.DivInvMonoid.ZSMul
 from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, CommMonoid-to_comm_semigroup, Monoid-to_mul_one_class,
-    MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-zero, mul-one, one-mul, sq, two-nsmul, zero-add
-from mathlib.Algebra.Group.Pi.Basic use Pi-div_inv_monoid, Pi-sub_neg_monoid
+    AddCancelCommMonoid, AddCancelCommMonoid-to_add_comm_monoid,
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCancelMonoid,
+    AddCancelMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add,
+    AddMonoid-to_add_semigroup, AddMonoid-to_nsmul, AddMonoid-to_zero, AddRightCancelMonoid,
+    AddRightCancelMonoid-to_add_monoid, AddRightCancelMonoid-to_add_right_cancel_semigroup,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, CancelCommMonoid,
+    CancelCommMonoid-to_comm_monoid, CancelMonoid, CancelMonoid-to_left_cancel_monoid,
+    CancelMonoid-to_right_cancel_monoid, CommMonoid, CommMonoid-to_monoid, LeftCancelMonoid,
+    LeftCancelMonoid-to_left_cancel_semigroup, LeftCancelMonoid-to_monoid, Monoid, Monoid-to_mul,
+    Monoid-to_npow, Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass,
+    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, RightCancelMonoid,
+    RightCancelMonoid-to_monoid
+use mathlib.Algebra.Group.Monoid.NPow
+use mathlib.Algebra.Group.Monoid.NSMul
 from mathlib.Algebra.Group.Semigroup use
-    CommSemigroup-to_comm_magma, add_comm, add_left_inj, mul_comm, mul_left_inj
-from mathlib.Algebra.Notation use
-    LeOnePart, NegPart, OneLePart, PosPart, le_one_part, one_le_part, ◌⁺, ◌⁺ᵐ, ◌⁻, ◌⁻ᵐ
-from mathlib.Algebra.Order.Group.Lattice use
-    add-sup, div-sup, inf-add, inf-mul, inv-inf, inv-sup, mul-sup, neg-inf, neg-sup, sub-sup,
-    sup-add, sup-mul
-from mathlib.Algebra.Order.Group.Unbundled.Abs use abs, abs_nonneg, mabs, one-le-mabs, ∣◌∣
-from mathlib.Algebra.Order.Group.Unbundled.Basic use
-    div-le-div'', inv-le-inv_iff, inv-lt', neg-le-neg_iff, neg-lt, neg-pos, neg_nonneg, one-le-inv',
-    one-lt-inv', sub-le-sub
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    is_left_cancel_add_of_add_left_reflect_le, is_left_cancel_mul_of_mul_left_reflect_le,
-    is_right_cancel_add_of_add_right_reflect_le, is_right_cancel_mul_of_mul_right_reflect_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-add_right_reflect_le_of_add_right_mono,
-    AddLeftMono, AddLeftMono-to_add_right_mono, AddRightMono, CovariantClass-encodes,
-    Group-mul_left_reflect_le_of_mul_left_mono, Group-mul_right_reflect_le_of_mul_right_mono,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
-    IsLeftCancelMul-mul_left_strict_mono_of_mul_left_mono,
-    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
-    IsRightCancelMul-mul_right_strict_mono_of_mul_right_mono, MulLeftMono,
-    MulLeftMono-to_mul_right_mono, MulRightMono, MulRightMono-encodes,
-    covariant_swap_mul_of_covariant_mul
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Core.Data.Function use Injective
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Order.Classes use Std-IsLinearOrder-to_is_linear_preorder
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Prelude use if◌then◌else◌
-from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, ite_congr
-use mathlib.Data.Prod.Basic.Prod
-from mathlib.Instances.Parts.Algebra use fields, lattices
-from mathlib.Order.Basic use lt_iff_lt_of_le_iff_le
-use mathlib.Order.Basic.Le
-from mathlib.Order.Defs.Lattice use
-    DistribLattice, Lattice, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, inf_comm,
-    le-sup_left, le-sup_right, sup-eq_left, sup-eq_right, sup-inf_right, sup-le-sup_right,
-    sup-le_iff, sup-sup_distrib_right, sup_assoc, sup_comm, sup_idem, sup_of_le_left
-from mathlib.Order.Defs.LinearOrder use
-    LinearOrder, LinearOrder-to_decidable_le, LinearOrder-to_decidable_lt,
-    LinearOrder-to_partial_order, is_linear_order', max_default, not-le
-from mathlib.Order.Defs.PartialOrder use is_partial_order, lawful_order_lt', le_of_lt
-from mathlib.Order.Lattice use
-    LinearOrder-to_lattice, Pi-lattice, right_lt-sup, sup-eq-max_default, sup-lt_iff
-from mathlib.Order.Monotone.Defs use Antitone, Monotone
-use mathlib.Order.Monotone.Defs.Antitone
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.RelClasses use Le-total
+    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma,
+    AddCommSemigroup-to_add_semigroup, AddLeftCancelSemigroup,
+    AddLeftCancelSemigroup-to_add_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddRightCancelSemigroup, AddRightCancelSemigroup-to_add_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup, AddSemigroup-to_add,
+    CommSemigroup, CommSemigroup-to_semigroup, IsCancelAdd, IsCancelAdd-to_is_left_cancel_add,
+    IsCancelAdd-to_is_right_cancel_add, IsCancelMul, IsLeftCancelAdd, IsLeftCancelMul,
+    IsRightCancelAdd, IsRightCancelMul, LeftCancelSemigroup,
+    LeftCancelSemigroup-to_is_left_cancel_mul, LeftCancelSemigroup-to_semigroup,
+    RightCancelSemigroup, RightCancelSemigroup-to_is_right_cancel_mul,
+    RightCancelSemigroup-to_semigroup, Semigroup, Semigroup-to_mul
+use mathlib.Algebra.Group.Semigroup.IsCancelAdd
+use mathlib.Algebra.Order.Group.SynonymCasts.Add
+use mathlib.Algebra.Order.Group.SynonymCasts.Mul
+use mathlib.Algebra.Order.Group.SynonymCasts.One
+use mathlib.Algebra.Order.Group.SynonymCasts.SMul
+use mathlib.Algebra.Order.Group.SynonymCasts.VAdd
+use mathlib.Algebra.Order.Group.SynonymCasts.Zero
+from mathlib.Algebra.Regular.Defs use
+    IsAddLeftRegular, IsAddRegular, IsAddRegular-encodes, IsAddRegularᵖ, IsAddRightRegular,
+    IsLeftRegular, IsRegular, IsRightRegular
+from mathlib.Algebra.Ring.Defs use Semiring-to_monoid, distrib_of_semiring
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Lex use
+    Colex, Colex-coded, Lex, Lex-coded, of_colex, of_lex, of_lex·, to_colex, to_lex, to_lex·
+from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, ◌ᵒᵈ
 from mathlib.Prelude.Base use
-    Coded, El, El-mere, SameCode-refl, ap, ap₂, by_em, dec, fun_ext⁻, in_true, out_false, propext,
-    recode, refl, sym, Σ_coded, Ω, ℕ#, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹,
-    ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
+    Add, Coded, Div, Inv, Mul, Neg, One, Pow, SMul, Sub, VAdd, Zero, eqv, refl, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌≡◌, ⟦◌⟧
 use std.Logic.Iff
-
-mod Grind where
-  pub mod Order where
-    pub from mathlib.Core.Grind.Order.Grind.Order use eq_of_le_of_le, le-eq-true_of_lt, le_of_not-lt
-
-mod _ {ℓ} {α : Type ℓ} ⦃lα : Lattice α⦄ where
-  -- The *positive part* of an element `a` in a lattice ordered group is `a ⊔ 𝟙`, denoted `a ⁺ᵐ`.
-  instance abbrev pub has_one_le_part : ⦃mα : DivInvMonoid α⦄ → OneLePart α
-  has_one_le_part = record { one_le_part = ◌⊔ 𝟙 }
-
-  -- The *positive part* of an element `a` in a lattice ordered group is `a ⊔ 𝟘`, denoted `a ⁺`.
-  instance abbrev pub has_pos_part : ⦃mα : SubNegMonoid α⦄ → PosPart α
-  has_pos_part = record { pos_part = ◌⊔ 𝟘 }
-
-  -- The *negative part* of an element `a` in a lattice ordered group is `a ⁻¹ ⊔ 𝟙`, denoted `a ⁻ᵐ`.
-  instance abbrev pub has_le_one_part : ⦃mα : DivInvMonoid α⦄ → LeOnePart α
-  has_le_one_part = record { le_one_part = λ a. a ⁻¹ ⊔ 𝟙 }
-
-  -- The *negative part* of an element `a` in a lattice ordered group is `(- a) ⊔ 𝟘`, denoted `a ⁻`.
-  instance abbrev pub has_neg_part : ⦃mα : SubNegMonoid α⦄ → NegPart α
-  has_neg_part = record { neg_part = λ a. - a ⊔ 𝟘 }
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ where
-  pub neg_part_def : ⦃mα : SubNegMonoid α⦄ (a : α) → a ⁻ ≡ - a ⊔ 𝟘
-  neg_part_def a = refl
-
-  pub le_one_part_def : ⦃mα : DivInvMonoid α⦄ (a : α) → a ⁻ᵐ ≡ a ⁻¹ ⊔ 𝟙
-  le_one_part_def a = refl
-
-  pub pos_part_def : ⦃mα : SubNegMonoid α⦄ (a : α) → a ⁺ ≡ a ⊔ 𝟘
-  pos_part_def a = refl
-
-  pub one_le_part_def : ⦃mα : DivInvMonoid α⦄ (a : α) → a ⁺ᵐ ≡ a ⊔ 𝟙
-  one_le_part_def a = refl
-
-  pub one_le_part_mono : ⦃mα : DivInvMonoid α⦄ → Monotone λ (x : α). x ⁺ᵐ
-  one_le_part_mono = Monotone.fold λ a b hab. sup-le-sup_right hab _
-
-  pub pos_part_mono : ⦃mα : SubNegMonoid α⦄ → Monotone λ (x : α). x ⁺
-  pos_part_mono = Monotone.fold λ a b hab. sup-le-sup_right hab _
-
-  pub pos_part-zero : ⦃mα : SubNegMonoid α⦄ → (𝟘 {α = α}) ⁺ ≡ 𝟘
-  pos_part-zero = sup_idem _
-
-  pub one_le_part-one : ⦃mα : DivInvMonoid α⦄ → (𝟙 {α = α}) ⁺ᵐ ≡ 𝟙
-  one_le_part-one = sup_idem _
-
-  pub one-le-one_le_part : ⦃mα : DivInvMonoid α⦄ (a : α) → 𝟙 ≤ a ⁺ᵐ
-  one-le-one_le_part a = le-sup_right
-
-  pub pos_part_nonneg : ⦃mα : SubNegMonoid α⦄ (a : α) → 𝟘 ≤ a ⁺
-  pos_part_nonneg a = le-sup_right
-
-  pub one-le-le_one_part : ⦃mα : DivInvMonoid α⦄ (a : α) → 𝟙 ≤ a ⁻ᵐ
-  one-le-le_one_part a = le-sup_right
-
-  pub neg_part_nonneg : ⦃mα : SubNegMonoid α⦄ (a : α) → 𝟘 ≤ a ⁻
-  neg_part_nonneg a = le-sup_right
-
-  pub le-pos_part : ⦃mα : SubNegMonoid α⦄ (a : α) → a ≤ a ⁺
-  le-pos_part a = le-sup_left
-
-  pub le-one_le_part : ⦃mα : DivInvMonoid α⦄ (a : α) → a ≤ a ⁺ᵐ
-  le-one_le_part a = le-sup_left
-
-  pub neg-le-neg_part : ⦃mα : SubNegMonoid α⦄ (a : α) → - a ≤ a ⁻
-  neg-le-neg_part a = le-sup_left
-
-  pub inv-le-le_one_part : ⦃mα : DivInvMonoid α⦄ (a : α) → a ⁻¹ ≤ a ⁻ᵐ
-  inv-le-le_one_part a = le-sup_left
-
-  pub pos_part-eq_self : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁺ ≡ a ↔ 𝟘 ≤ a
-  pos_part-eq_self = sup-eq_left
-
-  pub one_le_part-eq_self : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁺ᵐ ≡ a ↔ 𝟙 ≤ a
-  one_le_part-eq_self = sup-eq_left
-
-  pub one_le_part-eq-one : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁺ᵐ ≡ 𝟙 ↔ a ≤ 𝟙
-  one_le_part-eq-one = sup-eq_right
-
-  pub pos_part-eq-zero : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁺ ≡ 𝟘 ↔ a ≤ 𝟘
-  pos_part-eq-zero = sup-eq_right
-
-  pub pos_part_of_nonneg : ⦃mα : SubNegMonoid α⦄ {a : α} → 𝟘 ≤ a → a ⁺ ≡ a
-  pos_part_of_nonneg h = grind pos_part-eq_self
-
-  pub one_le_part_of_one-le : ⦃mα : DivInvMonoid α⦄ {a : α} → 𝟙 ≤ a → a ⁺ᵐ ≡ a
-  one_le_part_of_one-le h = grind one_le_part-eq_self
-
-  pub one_le_part_of_le-one : ⦃mα : DivInvMonoid α⦄ {a : α} → a ≤ 𝟙 → a ⁺ᵐ ≡ 𝟙
-  one_le_part_of_le-one h = grind one_le_part-eq-one
-
-  pub pos_part_of_nonpos : ⦃mα : SubNegMonoid α⦄ {a : α} → a ≤ 𝟘 → a ⁺ ≡ 𝟘
-  pos_part_of_nonpos h = grind pos_part-eq-zero
-
-  -- See also `le_one_part-eq-inv`.
-  pub le_one_part-eq-inv' : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁻ᵐ ≡ a ⁻¹ ↔ 𝟙 ≤ a ⁻¹
-  le_one_part-eq-inv' = sup-eq_left
-
-  -- See also `neg_part-eq-neg`.
-  pub neg_part-eq-neg' : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁻ ≡ - a ↔ 𝟘 ≤ - a
-  neg_part-eq-neg' = sup-eq_left
-
-  -- See also `le_one_part-eq-one`.
-  pub le_one_part-eq-one' : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁻ᵐ ≡ 𝟙 ↔ a ⁻¹ ≤ 𝟙
-  le_one_part-eq-one' = sup-eq_right
-
-  -- See also `neg_part-eq-zero`.
-  pub neg_part-eq-zero' : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁻ ≡ 𝟘 ↔ - a ≤ 𝟘
-  neg_part-eq-zero' = sup-eq_right
-
-  pub one_le_part-le-one : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁺ᵐ ≤ 𝟙 ↔ a ≤ 𝟙
-  one_le_part-le-one = grind (Std.le_refl, sup-le_iff)
-
-  pub pos_part_nonpos : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁺ ≤ 𝟘 ↔ a ≤ 𝟘
-  pos_part_nonpos = grind (Std.le_refl, sup-le_iff)
-
-  -- See also `le_one_part-le-one`.
-  pub le_one_part-le-one' : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁻ᵐ ≤ 𝟙 ↔ a ⁻¹ ≤ 𝟙
-  le_one_part-le-one' = grind (Std.le_refl, sup-le_iff)
-
-  -- See also `neg_part_nonpos`.
-  pub neg_part_nonpos' : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁻ ≤ 𝟘 ↔ - a ≤ 𝟘
-  neg_part_nonpos' = grind (Std.le_refl, sup-le_iff)
-
-  pub pos_part-pos : ⦃mα : SubNegMonoid α⦄ {a : α} (ha : 𝟘 < a) → 𝟘 < a ⁺
-  pos_part-pos ha = grind (pos_part-eq_self, le_of_lt)
-
-  pub one-lt-one_le_part : ⦃mα : DivInvMonoid α⦄ {a : α} (ha : 𝟙 < a) → 𝟙 < a ⁺ᵐ
-  one-lt-one_le_part ha = rw (one_le_part-eq_self.1 (le_of_lt ha)) ha
-
-  pub one_le_part-inv : ⦃mα : DivInvMonoid α⦄ (a : α) → a ⁻¹ ⁺ᵐ ≡ a ⁻ᵐ
-  one_le_part-inv a = refl
-
-  pub pos_part-neg : ⦃mα : SubNegMonoid α⦄ (a : α) → (- a) ⁺ ≡ a ⁻
-  pos_part-neg a = refl
-
-  pub pos_part-max : ⦃mα : SubNegMonoid α⦄ (a b : α) → (a ⊔ b) ⁺ ≡ a ⁺ ⊔ b ⁺
-  pos_part-max a b = search sup-sup_distrib_right
-
-  pub one_le_part-max : ⦃mα : DivInvMonoid α⦄ (a b : α) → (a ⊔ b) ⁺ᵐ ≡ a ⁺ᵐ ⊔ b ⁺ᵐ
-  one_le_part-max a b =
-      rw
-        (one_le_part_def (a ⊔ b), one_le_part_def a, one_le_part_def b, sup-sup_distrib_right a b 𝟙)
-
-  pub le_one_part-one : ⦃mα : DivInvOneMonoid α⦄ → (𝟙 {α = α}) ⁻ᵐ ≡ 𝟙
-  le_one_part-one = search (Std.le_refl, sup_of_le_left {α = α}, inv-one {G = α})
-
-  pub neg_part-zero : ⦃mα : SubNegZeroMonoid α⦄ → (𝟘 {α = α}) ⁻ ≡ 𝟘
-  neg_part-zero = search (Std.le_refl, sup_of_le_left {α = α}, neg-zero {G = α})
-
-  pub le_one_part-inv : ⦃gα : Group α⦄ (a : α) → a ⁻¹ ⁻ᵐ ≡ a ⁺ᵐ
-  le_one_part-inv a = rw (le_one_part_def (a ⁻¹), one_le_part_def a, inv-inv a)
-
-  pub neg_part-neg : ⦃gα : AddGroup α⦄ (a : α) → (- a) ⁻ ≡ a ⁺
-  neg_part-neg a = simp neg-neg
-
-  pub le_one_part-eq-inv : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → a ⁻ᵐ ≡ a ⁻¹ ↔ a ≤ 𝟙
-  le_one_part-eq-inv = simp (Left.one-le-inv_iff, sup-eq_left) Iff.rfl
-
-  pub neg_part-eq-neg : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → a ⁻ ≡ - a ↔ a ≤ 𝟘
-  neg_part-eq-neg = simp (Left.nonneg_neg_iff, sup-eq_left) Iff.rfl
-
-  pub le_one_part-eq-one : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → a ⁻ᵐ ≡ 𝟙 ↔ 𝟙 ≤ a
-  le_one_part-eq-one = simp (le_one_part-eq-one', Left.inv-le-one_iff) Iff.rfl
-
-  pub neg_part-eq-zero : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → a ⁻ ≡ 𝟘 ↔ 𝟘 ≤ a
-  neg_part-eq-zero = simp (neg_part-eq-zero', Left.neg_nonpos_iff) Iff.rfl
-
-  pub le_one_part_of_le-one : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → a ≤ 𝟙 → a ⁻ᵐ ≡ a ⁻¹
-  le_one_part_of_le-one h = grind le_one_part-eq-inv
-
-  pub neg_part_of_nonpos : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → a ≤ 𝟘 → a ⁻ ≡ - a
-  neg_part_of_nonpos h = grind neg_part-eq-neg
-
-  pub neg_part_of_nonneg : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → 𝟘 ≤ a → a ⁻ ≡ 𝟘
-  neg_part_of_nonneg h = grind neg_part-eq-zero
-
-  pub le_one_part_of_one-le : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → 𝟙 ≤ a → a ⁻ᵐ ≡ 𝟙
-  le_one_part_of_one-le h = grind le_one_part-eq-one
-
-  pub le_one_part-le-one : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → a ⁻ᵐ ≤ 𝟙 ↔ 𝟙 ≤ a
-  le_one_part-le-one = grind (Std.le_refl, Left.inv-le-one_iff, sup-le_iff)
-
-  pub neg_part_nonpos : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → a ⁻ ≤ 𝟘 ↔ 𝟘 ≤ a
-  neg_part_nonpos = grind (Std.le_refl, Left.neg_nonpos_iff, sup-le_iff)
-
-  pub one-lt-le_one_part : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} (ha : a < 𝟙) → 𝟙 < a ⁻ᵐ
-  one-lt-le_one_part ha = rw (le_one_part-eq-inv.1 (le_of_lt ha)) (one-lt-inv'.1 ha)
-
-  pub neg_part-pos : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} (ha : a < 𝟘) → 𝟘 < a ⁻
-  neg_part-pos ha = rw (neg_part-eq-neg.1 (le_of_lt ha)) (
-      (neg-pos
-          ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono α
-            ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le⦄⦄).1
-        ha)
-
-  pub pos_part-sub-neg_part : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ (a : α) → a ⁺ - a ⁻ ≡ a
-  pos_part-sub-neg_part a = simp (pos_part_def, add-sup {α = α}, add-neg-eq_iff_eq-add,
-      sup_comm {α = α}, add-neg_cancel {G = α}, sub-eq-add-neg {G = α}, add-zero {M = α})
-
-  pub one_le_part-div-le_one_part : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α) → a ⁺ᵐ / a ⁻ᵐ ≡ a
-  one_le_part-div-le_one_part a = rw (div-eq-mul-inv (one_le_part a) (le_one_part a)) (
-      mul-inv-eq_iff_eq-mul.1 (
-        rw (le_one_part_def a, one_le_part_def a, mul-sup (a ⁻¹) 𝟙 a, mul-one a, mul-inv_cancel a,
-          sup_comm 𝟙 a)))
-
-  pub neg_part-sub-pos_part : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ (a : α) → a ⁻ - a ⁺ ≡ - a
-  neg_part-sub-pos_part a = sym (neg-sub (a ⁺) (a ⁻)) ∙ ap (λ x. - x) (pos_part-sub-neg_part a)
-
-  pub le_one_part-div-one_le_part :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α) → a ⁻ᵐ / a ⁺ᵐ ≡ a ⁻¹
-  le_one_part-div-one_le_part a =
-      rw (← inv-div (one_le_part a) (le_one_part a), one_le_part-div-le_one_part a)
-
-  pub pos_part-neg_part-Injective :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ → Injective {β = α × α} λ (a : α). (a ⁺, a ⁻)
-  pos_part-neg_part-Injective = Injective.fold λ a b h.
-      sym (pos_part-sub-neg_part a)
-      ∙ ap₂ ◌-◌ (ap (λ p. p.0) h) (ap (λ p. p.1) h)
-      ∙ pos_part-sub-neg_part b
-
-  pub one_le_part-le_one_part-Injective :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ → Injective {β = α × α} λ (a : α). (a ⁺ᵐ, a ⁻ᵐ)
-  one_le_part-le_one_part-Injective = Injective.fold λ a b h.
-      sym (one_le_part-div-le_one_part a)
-      ∙ ap₂ ◌/◌ (ap (λ p. p.0) h) (ap (λ p. p.1) h)
-      ∙ one_le_part-div-le_one_part b
-
-  pub one_le_part-le_one_part_inj :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a b : α} → a ⁺ᵐ ≡ b ⁺ᵐ × a ⁻ᵐ ≡ b ⁻ᵐ ↔ a ≡ b
-  one_le_part-le_one_part_inj =
-      Iff.trans (Iff.symm Prod.mk_inj) (Injective.eq_iff one_le_part-le_one_part-Injective)
-
-  pub pos_part-neg_part_inj :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a b : α} → a ⁺ ≡ b ⁺ × a ⁻ ≡ b ⁻ ↔ a ≡ b
-  pos_part-neg_part_inj =
-      Iff.trans (Iff.symm Prod.mk_inj) (Injective.eq_iff pos_part-neg_part-Injective)
-
-  pub le_one_part_anti :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ → Antitone (◌⁻ᵐ {α = α})
-  le_one_part_anti =
-      Antitone.fold
-        λ a b hab. rw (le_one_part_def, le_one_part_def) (sup-le-sup_right (inv-le-inv_iff.1 hab) 𝟙)
-
-  pub neg_part_anti :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ → Antitone (◌⁻ {α = α})
-  neg_part_anti =
-      Antitone.fold
-        λ a b hab. rw (neg_part_def, neg_part_def) (sup-le-sup_right (neg-le-neg_iff.1 hab) 𝟘)
-
-  pub neg_part-eq-neg-inf-zero :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (a : α) → a ⁻ ≡ - (a ⊓ 𝟘)
-  neg_part-eq-neg-inf-zero a =
-      rw (neg_part_def a) (neg_inj.0 (simp (neg-sup, neg-neg, neg-zero) refl))
-
-  pub le_one_part-eq-inv-inf-one :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a : α) → a ⁻ᵐ ≡ (a ⊓ 𝟙) ⁻¹
-  le_one_part-eq-inv-inf-one a =
-      rw (le_one_part_def a) (inv_inj.0 (simp (inv-sup, inv-inv, inv-one) refl))
-
-  pub one_le_part-mul-le_one_part :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a : α) → a ⁺ᵐ * a ⁻ᵐ ≡ mabs a
-  unfolding mabs
-  one_le_part-mul-le_one_part a =
-      rw (sup-mul {α = α}, one-mul (a ⁻ᵐ), mul-sup {α = α}, mul-one {M = α} a,
-          mul-inv_cancel {G = α}, sup_assoc {α = α}, ← sup_assoc {α = α} a (a ⁻¹) 𝟙,
-          sup-eq_right.1 (le-sup_right {a = a ⊔ a ⁻¹} {b = 𝟙}))
-        (sup-eq_left.1 (one-le-mabs a))
-
-  pub pos_part-add-neg_part :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (a : α) → a ⁺ + a ⁻ ≡ ∣ a ∣
-  unfolding abs
-  pos_part-add-neg_part a =
-      rw (sup-add {α = α}, zero-add (a ⁻), add-sup {α = α}, add-zero {M = α} a,
-          add-neg_cancel {G = α}, sup_assoc {α = α}, ← sup_assoc {α = α} a (- a) 𝟘,
-          sup-eq_right.1 (le-sup_right {b = 𝟘}))
-        (sup-eq_left.1 (abs_nonneg a))
-
-  pub neg_part-add-pos_part :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (a : α) → a ⁻ + a ⁺ ≡ ∣ a ∣
-  unfolding abs
-  neg_part-add-pos_part a =
-      rw (add-sup {α = α}, add-zero (a ⁻), sup-add {α = α}, zero-add {M = α} a,
-          neg-add_cancel {G = α}, sup_assoc {α = α}, ← sup_assoc {α = α} a (- a) 𝟘,
-          sup-eq_right.1 (le-sup_right {b = 𝟘}))
-        (sup-eq_left.1 (abs_nonneg a))
-
-  pub le_one_part-mul-one_le_part :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a : α) → a ⁻ᵐ * a ⁺ᵐ ≡ mabs a
-  unfolding mabs
-  le_one_part-mul-one_le_part a =
-      rw (mul-sup {α = α}, mul-one (a ⁻ᵐ), sup-mul {α = α}, one-mul {M = α} a,
-          inv-mul_cancel {G = α}, sup_assoc {α = α}, ← sup_assoc {α = α} a (a ⁻¹) 𝟙,
-          sup-eq_right.1 (le-sup_right {a = a ⊔ a ⁻¹} {b = 𝟙}))
-        (sup-eq_left.1 (one-le-mabs a))
-
-  pub pos_part-inf-neg_part-eq-zero :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (a : α) → a ⁺ ⊓ a ⁻ ≡ 𝟘
-  pos_part-inf-neg_part-eq-zero ⦃armα⦄ a = (add_left_inj (- (a ⁻))).0 (
-      rw (inf-add {α = α}, add-neg_cancel {G = α}, ← sub-eq-add-neg {G = α}, pos_part-sub-neg_part,
-          zero-add {M = α}, neg_part-eq-neg-inf-zero a, neg-neg {G = α})
-        refl)
-
-  pub one_le_part-inf-le_one_part-eq-one :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a : α) → a ⁺ᵐ ⊓ a ⁻ᵐ ≡ 𝟙
-  one_le_part-inf-le_one_part-eq-one a = (mul_left_inj (le_one_part a ⁻¹)).0 (
-      rw (inf-mul {α = α}, one-mul {M = α}, mul-inv_cancel {G = α}, ← div-eq-mul-inv {G = α},
-          one_le_part-div-le_one_part, le_one_part-eq-inv-inf-one, inv-inv {G = α})
-        refl)
-
-  pub le_one_part-min : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a b : α)
-      → (a ⊓ b) ⁻ᵐ ≡ a ⁻ᵐ ⊔ b ⁻ᵐ
-  le_one_part-min a b =
-      rw (le_one_part_def, le_one_part_def, le_one_part_def, inv-inf {α = α},
-          sup-sup_distrib_right {α = α})
-        refl
-
-  pub neg_part-min : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (a b : α)
-      → (a ⊓ b) ⁻ ≡ a ⁻ ⊔ b ⁻
-  neg_part-min a b =
-      rw (neg_part_def, neg_part_def, neg_part_def, neg-inf {α = α}, sup-sup_distrib_right {α = α})
-        refl
-
-  pub sup-eq-mul-one_le_part-div :
-      ⦃gα : CommGroup α⦄ ⦃mlmα : MulLeftMono α⦄ (a b : α) → a ⊔ b ≡ b * (a / b) ⁺ᵐ
-  sup-eq-mul-one_le_part-div a b =
-      rw (one_le_part_def, mul-sup {α = α}, mul-div_cancel {G = α}, mul-one {M = α}) refl
-
-  pub sup-eq-add-pos_part-sub :
-      ⦃gα : AddCommGroup α⦄ ⦃almα : AddLeftMono α⦄ (a b : α) → a ⊔ b ≡ b + (a - b) ⁺
-  sup-eq-add-pos_part-sub a b = simp (add-sup, add-sub_cancel, add-zero)
-
-  pub inf-eq-div-one_le_part-div :
-      ⦃gα : CommGroup α⦄ ⦃mlmα : MulLeftMono α⦄ (a b : α) → a ⊓ b ≡ a / (a / b) ⁺ᵐ
-  inf-eq-div-one_le_part-div ⦃mlmα⦄ a b =
-      simp
-        (div-sup {α = α}
-            ⦃mrmα = recode (covariant_swap_mul_of_covariant_mul α ◌≤ᵖ◌ ⦃covN = dec mlmα.out⦄)⦄,
-          div-div_cancel, div-one {G = α} _, inf_comm b a)
-
-  pub inf-eq-sub-pos_part-sub :
-      ⦃gα : AddCommGroup α⦄ ⦃almα : AddLeftMono α⦄ (a b : α) → a ⊓ b ≡ a - (a - b) ⁺
-  inf-eq-sub-pos_part-sub a b =
-      rw (sub-sup (a - b) 𝟘 a, sub-sub_cancel, sub-zero, inf_comm a b) refl
-
-  pub le_iff_one_le_part-le_one_part :
-      ⦃gα : CommGroup α⦄ ⦃mlmα : MulLeftMono α⦄ (a b : α) → a ≤ b ↔ a ⁺ᵐ ≤ b ⁺ᵐ × b ⁻ᵐ ≤ a ⁻ᵐ
-  le_iff_one_le_part-le_one_part a b =
-      (λ h. (Monotone.unfold one_le_part_mono a b h, Antitone.unfold le_one_part_anti a b h),
-        λ h.
-          rw (← one_le_part-div-le_one_part a, ← one_le_part-div-le_one_part b)
-            (div-le-div'' h.0 h.1))
-
-  pub le_iff_pos_part-neg_part :
-      ⦃gα : AddCommGroup α⦄ ⦃almα : AddLeftMono α⦄ (a b : α) → a ≤ b ↔ a ⁺ ≤ b ⁺ × b ⁻ ≤ a ⁻
-  le_iff_pos_part-neg_part a b =
-      (λ h. (Monotone.unfold pos_part_mono a b h, Antitone.unfold neg_part_anti a b h),
-        λ h. rw (← pos_part-sub-neg_part a, ← pos_part-sub-neg_part b) (sub-le-sub h.0 h.1))
-
-  pub mabs-mul-eq-one_le_part-sq :
-      ⦃gα : CommGroup α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α) → mabs a * a ≡ a ⁺ᵐ ^ₙ 2
-  mabs-mul-eq-one_le_part-sq ⦃mlmα⦄ a = rw (sq, ← mul-mul-div_cancel (a ⁺ᵐ) (a ⁺ᵐ) (a ⁻ᵐ),
-      one_le_part-mul-le_one_part
-        ⦃mrmα = recode (covariant_swap_mul_of_covariant_mul α ◌≤ᵖ◌ ⦃covN = dec mlmα.out⦄)⦄,
-      one_le_part-div-le_one_part)
-
-  pub abs-add-eq-two-nsmul-pos_part :
-      ⦃gα : AddCommGroup α⦄ ⦃almα : AddLeftMono α⦄ (a : α) → ∣ a ∣ + a ≡ ℕ# 2 • a ⁺
-  abs-add-eq-two-nsmul-pos_part a = rw (two-nsmul {M = α}, ← add-add-sub_cancel (a ⁺) (a ⁺) (a ⁻),
-      pos_part-add-neg_part, pos_part-sub-neg_part)
-
-  pub mul-mabs-eq-one_le_part-sq :
-      ⦃gα : CommGroup α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α) → a * mabs a ≡ a ⁺ᵐ ^ₙ 2
-  mul-mabs-eq-one_le_part-sq a = rw (mul_comm a, mabs-mul-eq-one_le_part-sq)
-
-  pub add-abs-eq-two-nsmul-pos_part :
-      ⦃gα : AddCommGroup α⦄ ⦃almα : AddLeftMono α⦄ (a : α) → a + ∣ a ∣ ≡ ℕ# 2 • a ⁺
-  add-abs-eq-two-nsmul-pos_part a = rw (add_comm a, abs-add-eq-two-nsmul-pos_part)
-
-  pub mabs-div-eq-le_one_part-sq :
-      ⦃gα : CommGroup α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α) → mabs a / a ≡ a ⁻ᵐ ^ₙ 2
-  mabs-div-eq-le_one_part-sq ⦃mlmα⦄ a = rw (sq {M = α}, ← mul-div-div_cancel (a ⁺ᵐ),
-      one_le_part-mul-le_one_part
-        ⦃mrmα = recode (covariant_swap_mul_of_covariant_mul α ◌≤ᵖ◌ ⦃covN = dec mlmα.out⦄)⦄,
-      one_le_part-div-le_one_part)
-
-  pub abs-sub-eq-two-nsmul-neg_part :
-      ⦃gα : AddCommGroup α⦄ ⦃almα : AddLeftMono α⦄ (a : α) → ∣ a ∣ - a ≡ ℕ# 2 • a ⁻
-  abs-sub-eq-two-nsmul-neg_part a =
-      rw (two-nsmul {M = α}, ← add-sub-sub_cancel (a ⁺), pos_part-add-neg_part,
-        pos_part-sub-neg_part)
-
-  pub div-mabs-eq-inv-le_one_part-sq :
-      ⦃gα : CommGroup α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α) → a / mabs a ≡ (a ⁻ᵐ ^ₙ 2) ⁻¹
-  div-mabs-eq-inv-le_one_part-sq a = rw (← mabs-div-eq-le_one_part-sq, inv-div)
-
-  pub sub-abs-eq-neg-two-nsmul-neg_part :
-      ⦃gα : AddCommGroup α⦄ ⦃almα : AddLeftMono α⦄ (a : α) → a - ∣ a ∣ ≡ - (ℕ# 2 • a ⁻)
-  sub-abs-eq-neg-two-nsmul-neg_part a = rw (← abs-sub-eq-two-nsmul-neg_part, neg-sub {α = α})
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ where
-  pub pos_part-min : ⦃mα : SubNegMonoid α⦄ (a b : α) → (a ⊓ b) ⁺ ≡ a ⁺ ⊓ b ⁺
-  pos_part-min a b = sup-inf_right _ _ _
-
-  pub one_le_part-min : ⦃mα : DivInvMonoid α⦄ (a b : α) → (a ⊓ b) ⁺ᵐ ≡ a ⁺ᵐ ⊓ b ⁺ᵐ
-  one_le_part-min a b = sup-inf_right _ _ _
-
-  pub neg_part-max : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ (a b : α)
-      → (a ⊔ b) ⁻ ≡ a ⁻ ⊓ b ⁻
-  neg_part-max a b = simp (neg-sup, sup-inf_right)
-
-  pub le_one_part-max : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a b : α)
-      → (a ⊔ b) ⁻ᵐ ≡ a ⁻ᵐ ⊓ b ⁻ᵐ
-  le_one_part-max a b = rw (inv-sup {α = α}, sup-inf_right {α = α})
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-  pub one_le_part-eq-ite : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁺ᵐ ≡ (if 𝟙 ≤ᵖ a then a else 𝟙)
-  unfolding max_default
-  one_le_part-eq-ite {a} =
-      rw (one_le_part_def, sup_comm a, fun_ext⁻ (fun_ext⁻ sup-eq-max_default 𝟙) a)
-
-  pub pos_part-eq-ite : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁺ ≡ (if 𝟘 ≤ᵖ a then a else 𝟘)
-  unfolding max_default
-  pos_part-eq-ite {a} = rw (pos_part_def, sup_comm a, fun_ext⁻ (fun_ext⁻ sup-eq-max_default 𝟘) a)
-
-  pub pos_part-eq-ite-lt : ⦃mα : SubNegMonoid α⦄ {a : α} → a ⁺ ≡ (if 𝟘 <ᵖ a then a else 𝟘)
-  pos_part-eq-ite-lt {a} = rw pos_part-eq-ite (
-      by_em (El (𝟘 <ᵖ a))
-        (λ h. rw (ite-eq_left_of_eq-true a 𝟘 (Grind.Order.le-eq-true_of_lt h),
-          ite-eq_left_of_eq-true a 𝟘 (propext (λ _. in_true, λ _. h))))
-        λ n. rw (ite-eq_right_of_eq-false a 𝟘 (fl n)) (
-          by_em (El (𝟘 ≤ᵖ a))
-            (λ h2.
-              rw (ite-eq_left_of_eq-true a 𝟘 (propext (λ _. in_true, λ _. h2)))
-                (sym (Grind.Order.eq_of_le_of_le h2 (Grind.Order.le_of_not-lt n))))
-            λ n2. rw (ite-eq_right_of_eq-false a 𝟘 (fl n2))))
-    where
-      fl : {p : Ω} → ¬ El p → p ≡ ⊥ᵖ
-      fl n = propext (λ x. absurd (n x), λ x. absurd (out_false x))
-
-  pub one_le_part-eq-ite-lt : ⦃mα : DivInvMonoid α⦄ {a : α} → a ⁺ᵐ ≡ (if 𝟙 <ᵖ a then a else 𝟙)
-  one_le_part-eq-ite-lt {a} = rw one_le_part-eq-ite (
-      by_em (El (𝟙 <ᵖ a))
-        (λ h. rw (ite-eq_left_of_eq-true a 𝟙 (Grind.Order.le-eq-true_of_lt h),
-          ite-eq_left_of_eq-true a 𝟙 (propext (λ _. in_true, λ _. h))))
-        λ n. rw (ite-eq_right_of_eq-false a 𝟙 (fl n)) (
-          by_em (El (𝟙 ≤ᵖ a))
-            (λ h2.
-              rw (ite-eq_left_of_eq-true a 𝟙 (propext (λ _. in_true, λ _. h2)))
-                (sym (Grind.Order.eq_of_le_of_le h2 (Grind.Order.le_of_not-lt n))))
-            λ n2. rw (ite-eq_right_of_eq-false a 𝟙 (fl n2))))
-    where
-      fl : {p : Ω} → ¬ El p → p ≡ ⊥ᵖ
-      fl n = propext (λ x. absurd (n x), λ x. absurd (out_false x))
-
-  pub pos_part-pos_iff : ⦃mα : SubNegMonoid α⦄ {a : α} → 𝟘 < a ⁺ ↔ 𝟘 < a
-  pos_part-pos_iff {a} =
-      lt_iff_lt_of_le_iff_le (Iff.trans (Le.le-ge_iff_eq' (pos_part_nonneg a)) pos_part-eq-zero)
-
-  pub one-lt-one_le_part_iff : ⦃mα : DivInvMonoid α⦄ {a : α} → 𝟙 < a ⁺ᵐ ↔ 𝟙 < a
-  one-lt-one_le_part_iff {a} =
-      lt_iff_lt_of_le_iff_le
-        (Iff.trans (Le.le-ge_iff_eq' (one-le-one_le_part a)) one_le_part-eq-one)
-
-  pub pos_part-eq_of_pos_part-pos : ⦃mα : SubNegMonoid α⦄ {a : α} (ha : 𝟘 < a ⁺) → a ⁺ ≡ a
-  pos_part-eq_of_pos_part-pos ha =
-      pos_part-eq_self.1 (le_of_lt (not-le.0 (right_lt-sup.0 (rw pos_part_def at ha))))
-
-  pub one_le_part_of_one-lt-one_le_part : ⦃mα : DivInvMonoid α⦄ {a : α} (ha : 𝟙 < a ⁺ᵐ) → a ⁺ᵐ ≡ a
-  one_le_part_of_one-lt-one_le_part ha =
-      one_le_part-eq_self.1 (le_of_lt (not-le.0 (right_lt-sup.0 (rw one_le_part_def at ha))))
-
-  pub pos_part-lt : ⦃mα : SubNegMonoid α⦄ {a b : α} → a ⁺ < b ↔ a < b × 𝟘 < b
-  pos_part-lt = sup-lt_iff
-
-  pub one_le_part-lt : ⦃mα : DivInvMonoid α⦄ {a b : α} → a ⁺ᵐ < b ↔ a < b × 𝟙 < b
-  one_le_part-lt = sup-lt_iff
-
-  pub le_one_part-eq-ite :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → a ⁻ᵐ ≡ (if a ≤ᵖ 𝟙 then a ⁻¹ else 𝟙)
-  unfolding max_default
-  le_one_part-eq-ite {a} =
-      le_one_part_def a
-      ∙ sup_comm (a ⁻¹) 𝟙
-      ∙ fun_ext⁻ (fun_ext⁻ sup-eq-max_default 𝟙) (a ⁻¹)
-      ∙ ite_congr {b = 𝟙 ≤ᵖ (a ⁻¹)} (propext one-le-inv') (λ _. refl) λ _. refl
-
-  pub neg_part-eq-ite :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → a ⁻ ≡ (if a ≤ᵖ 𝟘 then - a else 𝟘)
-  unfolding max_default
-  neg_part-eq-ite {a} =
-      neg_part_def a
-      ∙ sup_comm (- a) 𝟘
-      ∙ fun_ext⁻ (fun_ext⁻ sup-eq-max_default 𝟘) (- a)
-      ∙ ite_congr {b = 𝟘 ≤ᵖ (SubNegZeroMonoid.to_neg_zero_class.neg a)} (propext neg_nonneg)
-          (λ _. refl) λ _. refl
-
-  pub neg_part-eq-ite-lt :
-      ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → a ⁻ ≡ (if a <ᵖ 𝟘 then - a else 𝟘)
-  neg_part-eq-ite-lt {a} = rw neg_part-eq-ite (
-      by_em (El (a <ᵖ 𝟘))
-        (λ h. rw (ite-eq_left_of_eq-true (- a) 𝟘 (Grind.Order.le-eq-true_of_lt h),
-          ite-eq_left_of_eq-true (- a) 𝟘 (propext (λ _. in_true, λ _. h))))
-        λ n. rw (ite-eq_right_of_eq-false (- a) 𝟘 (fl n)) (
-          by_em (El (a ≤ᵖ 𝟘))
-            (λ h2.
-              rw (ite-eq_left_of_eq-true (- a) 𝟘 (propext (λ _. in_true, λ _. h2)),
-                  Grind.Order.eq_of_le_of_le h2 (Grind.Order.le_of_not-lt n))
-                neg-zero)
-            λ n2. rw (ite-eq_right_of_eq-false (- a) 𝟘 (fl n2))))
-    where
-      fl : {p : Ω} → ¬ El p → p ≡ ⊥ᵖ
-      fl n = propext (λ x. absurd (n x), λ x. absurd (out_false x))
-
-  pub le_one_part-eq-ite-lt :
-      ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → a ⁻ᵐ ≡ (if a <ᵖ 𝟙 then a ⁻¹ else 𝟙)
-  le_one_part-eq-ite-lt {a} = rw le_one_part-eq-ite (
-      by_em (El (a <ᵖ 𝟙))
-        (λ h. rw (ite-eq_left_of_eq-true (a ⁻¹) 𝟙 (Grind.Order.le-eq-true_of_lt h),
-          ite-eq_left_of_eq-true (a ⁻¹) 𝟙 (propext (λ _. in_true, λ _. h))))
-        λ n. rw (ite-eq_right_of_eq-false (a ⁻¹) 𝟙 (fl n)) (
-          by_em (El (a ≤ᵖ 𝟙))
-            (λ h2.
-              rw (ite-eq_left_of_eq-true (a ⁻¹) 𝟙 (propext (λ _. in_true, λ _. h2)),
-                  Grind.Order.eq_of_le_of_le h2 (Grind.Order.le_of_not-lt n))
-                inv-one)
-            λ n2. rw (ite-eq_right_of_eq-false (a ⁻¹) 𝟙 (fl n2))))
-    where
-      fl : {p : Ω} → ¬ El p → p ≡ ⊥ᵖ
-      fl n = propext (λ x. absurd (n x), λ x. absurd (out_false x))
-
-  pub one-lt-le_one_part_iff : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ {a : α} → 𝟙 < a ⁻ᵐ ↔ a < 𝟙
-  one-lt-le_one_part_iff =
-      grind (one-le-le_one_part, le_one_part-eq-one, lt_iff_lt_of_le_iff_le, Le.le-ge_iff_eq')
-
-  pub neg_part-pos_iff : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ {a : α} → 𝟘 < a ⁻ ↔ a < 𝟘
-  neg_part-pos_iff =
-      grind (neg_part-eq-zero, neg_part_nonneg, lt_iff_lt_of_le_iff_le, Le.le-ge_iff_eq')
-
-  pub neg_part-lt : ⦃gα : AddGroup α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ {a b : α}
-      → a ⁻ < b ↔ - b < a × 𝟘 < b
-  neg_part-lt ⦃almα⦄ = Iff.trans sup-lt_iff (
-      Iff.and
-        (neg-lt
-          ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono α
-            ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-              ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄
-            ⦃almN = almα⦄⦄
-          ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono α
-            ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
-              ⦃arrlα = AddGroup.add_right_reflect_le_of_add_right_mono⦄⦄⦄)
-        Iff.rfl)
-
-  pub le_one_part-lt : ⦃gα : Group α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ {a b : α}
-      → a ⁻ᵐ < b ↔ b ⁻¹ < a × 𝟙 < b
-  le_one_part-lt = Iff.trans sup-lt_iff (Iff.and inv-lt' Iff.rfl)
-
-pub mod Pi {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-    ⦃lα : (i : ι) → Lattice (α i)⦄ where
-  pub one_le_part_apply :
-      ⦃mα : (i : ι) → DivInvMonoid (α i)⦄ (f : (i : ι) → α i) (i : ι) → (f ⁺ᵐ) i ≡ (f i) ⁺ᵐ
-  one_le_part_apply f i = refl
-
-  pub pos_part_apply :
-      ⦃mα : (i : ι) → SubNegMonoid (α i)⦄ (f : (i : ι) → α i) (i : ι) → (f ⁺) i ≡ (f i) ⁺
-  pos_part_apply f i = refl
-
-  pub neg_part_apply :
-      ⦃mα : (i : ι) → SubNegMonoid (α i)⦄ (f : (i : ι) → α i) (i : ι) → (f ⁻) i ≡ (f i) ⁻
-  neg_part_apply f i = refl
-
-  pub le_one_part_apply :
-      ⦃mα : (i : ι) → DivInvMonoid (α i)⦄ (f : (i : ι) → α i) (i : ι) → (f ⁻ᵐ) i ≡ (f i) ⁻ᵐ
-  le_one_part_apply f i = refl
-
-  pub pos_part_def : ⦃mα : (i : ι) → SubNegMonoid (α i)⦄ (f : (i : ι) → α i) → f ⁺ ≡ λ i. (f i) ⁺
-  pos_part_def f = refl
-
-  pub one_le_part_def :
-      ⦃mα : (i : ι) → DivInvMonoid (α i)⦄ (f : (i : ι) → α i) → f ⁺ᵐ ≡ λ i. (f i) ⁺ᵐ
-  one_le_part_def f = refl
-
-  pub le_one_part_def :
-      ⦃mα : (i : ι) → DivInvMonoid (α i)⦄ (f : (i : ι) → α i) → f ⁻ᵐ ≡ λ i. (f i) ⁻ᵐ
-  le_one_part_def f = refl
-
-  pub neg_part_def : ⦃mα : (i : ι) → SubNegMonoid (α i)⦄ (f : (i : ι) → α i) → f ⁻ ≡ λ i. (f i) ⁻
-  neg_part_def f = refl
+mod Div where
+  pub from mathlib.Algebra.Order.Group.SynonymCasts.Div use via_colex, via_lex, via_order_dual
+mod Inv where
+  pub from mathlib.Algebra.Order.Group.SynonymCasts.Inv use via_colex, via_lex, via_order_dual
+mod Neg where
+  pub from mathlib.Algebra.Order.Group.SynonymCasts.Neg use via_colex, via_lex, via_order_dual
+mod Pow where
+  pub from mathlib.Algebra.Order.Group.SynonymCasts.Pow use
+      via_colex, via_colex_exponent, via_lex, via_lex_exponent, via_order_dual,
+      via_order_dual_exponent
+mod Sub where
+  pub from mathlib.Algebra.Order.Group.SynonymCasts.Sub use via_colex, via_lex, via_order_dual
+pub mod OrderDual where
+  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
+mod Root where
+  pub from mathlib.Order.Lex use to_colex, of_colex
+
+-- ### `OrderDual`
+
+pub mod OrderDual where
+  instance abbrev pub has_one {ℓ} : {α : Type ℓ} ⦃oneα : One α⦄ → One (α ᵒᵈ)
+  has_one ⦃oneα⦄ = One.via_order_dual oneα
+
+  instance abbrev pub has_zero {ℓ} : {α : Type ℓ} ⦃zeroα : Zero α⦄ → Zero (α ᵒᵈ)
+  has_zero ⦃zeroα⦄ = Zero.via_order_dual zeroα
+
+  instance abbrev pub has_add {ℓ} : {α : Type ℓ} ⦃addα : Add α⦄ → Add (α ᵒᵈ)
+  has_add ⦃addα⦄ = Add.via_order_dual addα
+
+  instance abbrev pub has_mul {ℓ} : {α : Type ℓ} ⦃mulα : Mul α⦄ → Mul (α ᵒᵈ)
+  has_mul ⦃mulα⦄ = Mul.via_order_dual mulα
+
+  instance abbrev pub has_inv {ℓ} : {α : Type ℓ} ⦃invα : Inv α⦄ → Inv (α ᵒᵈ)
+  has_inv ⦃invα⦄ = Inv.via_order_dual invα
+
+  instance abbrev pub has_neg {ℓ} : {α : Type ℓ} ⦃negα : Neg α⦄ → Neg (α ᵒᵈ)
+  has_neg ⦃negα⦄ = Neg.via_order_dual negα
+
+  instance abbrev pub has_sub {ℓ} : {α : Type ℓ} ⦃subα : Sub α⦄ → Sub (α ᵒᵈ)
+  has_sub ⦃subα⦄ = Sub.via_order_dual subα
+
+  instance abbrev pub has_div {ℓ} : {α : Type ℓ} ⦃divα : Div α⦄ → Div (α ᵒᵈ)
+  has_div ⦃divα⦄ = Div.via_order_dual divα
+
+  instance abbrev pub has_smul {ℓ κ} : {β : Type ℓ} {α : Type κ} ⦃smulβα : SMul β α⦄ → SMul β (α ᵒᵈ)
+  has_smul ⦃smulβα⦄ = SMul.via_order_dual_smul smulβα
+
+  instance abbrev pub has_pow_left {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃powαβ : Pow α β⦄ → Pow (α ᵒᵈ) β
+  has_pow_left ⦃powαβ⦄ = Pow.via_order_dual powαβ
+
+  mod _ {ℓ κ} {β : Type ℓ} {α : Type κ} where
+    instance abbrev pub has_vadd : ⦃vaddβα : VAdd β α⦄ → VAdd β (α ᵒᵈ)
+    has_vadd ⦃vaddβα⦄ = VAdd.via_order_dual_vadd vaddβα
+
+    instance abbrev pub has_smul' : ⦃smulβα : SMul β α⦄ → SMul (β ᵒᵈ) α
+    has_smul' ⦃smulβα⦄ = SMul.via_order_dual smulβα
+
+    instance abbrev pub has_vadd' : ⦃vaddβα : VAdd β α⦄ → VAdd (β ᵒᵈ) α
+    has_vadd' ⦃vaddβα⦄ = VAdd.via_order_dual vaddβα
+
+  instance abbrev pub has_pow {ℓ κ} : {α : Type ℓ} {β : Type κ} ⦃powαβ : Pow α β⦄ → Pow α (β ᵒᵈ)
+  has_pow ⦃powαβ⦄ = Pow.via_order_dual_exponent powαβ
+
+  instance abbrev pub semigroup {ℓ} : {α : Type ℓ} ⦃sgα : Semigroup α⦄ → Semigroup (α ᵒᵈ)
+  semigroup ⦃sgα⦄ = record { to_mul = has_mul; mul_assoc' = unfold OrderDual in sgα.mul_assoc' }
+
+  instance abbrev pub add_semigroup {ℓ} : {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ → AddSemigroup (α ᵒᵈ)
+  add_semigroup ⦃sgα⦄ = record { to_add = has_add; add_assoc' = unfold OrderDual in sgα.add_assoc' }
+
+  instance abbrev pub add_comm_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddCommSemigroup α⦄ → AddCommSemigroup (α ᵒᵈ)
+  add_comm_semigroup ⦃sgα⦄ = record {
+    to_add_semigroup = add_semigroup;
+    add_comm' = unfold OrderDual in sgα.add_comm';
+  }
+
+  instance abbrev pub comm_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : CommSemigroup α⦄ → CommSemigroup (α ᵒᵈ)
+  comm_semigroup ⦃sgα⦄ = record {
+    to_semigroup = semigroup;
+    mul_comm' = unfold OrderDual in sgα.mul_comm';
+  }
+
+  instance pub is_left_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃lcmα : IsLeftCancelMul α⦄ → IsLeftCancelMul (α ᵒᵈ)
+  unfolding OrderDual
+  is_left_cancel_mul ⦃lcmα⦄ = lcmα
+
+  instance pub is_left_cancel_add {ℓ} :
+      {α : Type ℓ} ⦃addα : Add α⦄ ⦃lcaα : IsLeftCancelAdd α⦄ → IsLeftCancelAdd (α ᵒᵈ)
+  unfolding OrderDual
+  is_left_cancel_add ⦃lcaα⦄ = lcaα
+
+  instance pub is_right_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃rcmα : IsRightCancelMul α⦄ → IsRightCancelMul (α ᵒᵈ)
+  unfolding OrderDual
+  is_right_cancel_mul ⦃rcmα⦄ = rcmα
+
+  mod _ {ℓ} {α : Type ℓ} ⦃addα : Add α⦄ where
+    instance pub is_right_cancel_add : ⦃rcaα : IsRightCancelAdd α⦄ → IsRightCancelAdd (α ᵒᵈ)
+    unfolding OrderDual
+    is_right_cancel_add ⦃rcaα⦄ = rcaα
+
+    instance pub is_cancel_add : ⦃caα : IsCancelAdd α⦄ → IsCancelAdd (α ᵒᵈ)
+    is_cancel_add = IsCancelAdd.mk
+
+  instance pub is_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃cmα : IsCancelMul α⦄ → IsCancelMul (α ᵒᵈ)
+  unfolding OrderDual
+  is_cancel_mul = search
+
+  instance abbrev pub left_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : LeftCancelSemigroup α⦄ → LeftCancelSemigroup (α ᵒᵈ)
+  left_cancel_semigroup = record {
+    to_semigroup = semigroup;
+    to_is_left_cancel_mul = is_left_cancel_mul;
+  }
+
+  instance abbrev pub add_left_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddLeftCancelSemigroup α⦄ → AddLeftCancelSemigroup (α ᵒᵈ)
+  add_left_cancel_semigroup = record {
+    to_add_semigroup = add_semigroup;
+    to_is_left_cancel_add = is_left_cancel_add;
+  }
+
+  instance abbrev pub add_right_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddRightCancelSemigroup α⦄ → AddRightCancelSemigroup (α ᵒᵈ)
+  add_right_cancel_semigroup = record {
+    to_add_semigroup = add_semigroup;
+    to_is_right_cancel_add = is_right_cancel_add;
+  }
+
+  instance abbrev pub right_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : RightCancelSemigroup α⦄ → RightCancelSemigroup (α ᵒᵈ)
+  right_cancel_semigroup = record {
+    to_semigroup = semigroup;
+    to_is_right_cancel_mul = is_right_cancel_mul;
+  }
+
+  instance abbrev pub add_zero_class {ℓ} : {α : Type ℓ} ⦃azα : AddZeroClass α⦄ → AddZeroClass (α ᵒᵈ)
+  add_zero_class ⦃azα⦄ = record {
+    to_zero = has_zero;
+    to_add = has_add;
+    zero_add' = unfold OrderDual in azα.zero_add';
+    add_zero' = unfold OrderDual in azα.add_zero';
+  }
+
+  instance abbrev pub mul_one_class {ℓ} : {α : Type ℓ} ⦃moα : MulOneClass α⦄ → MulOneClass (α ᵒᵈ)
+  mul_one_class ⦃moα⦄ = record {
+    to_one = has_one;
+    to_mul = has_mul;
+    one_mul' = unfold OrderDual in moα.one_mul';
+    mul_one' = unfold OrderDual in moα.mul_one';
+  }
+
+  instance abbrev pub monoid {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → Monoid (α ᵒᵈ)
+  monoid ⦃mα⦄ = record {
+    to_one = has_one;
+    to_mul = has_mul;
+    mul_assoc' = unfold OrderDual in mα.mul_assoc';
+    one_mul' = unfold OrderDual in mα.one_mul';
+    mul_one' = unfold OrderDual in mα.mul_one';
+    to_npow = NPow.of_pow;
+    npow_zero' = unfold OrderDual in mα.npow_zero';
+    npow_succ' = unfold OrderDual in mα.npow_succ';
+  }
+
+  instance abbrev pub add_monoid {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → AddMonoid (α ᵒᵈ)
+  add_monoid ⦃mα⦄ = record {
+    to_zero = has_zero;
+    to_add = has_add;
+    add_assoc' = unfold OrderDual in mα.add_assoc';
+    zero_add' = unfold OrderDual in mα.zero_add';
+    add_zero' = unfold OrderDual in mα.add_zero';
+    to_nsmul = NSMul.of_smul;
+    nsmul_zero' = unfold OrderDual in mα.nsmul_zero';
+    nsmul_succ' = unfold OrderDual in mα.nsmul_succ';
+  }
+
+  instance abbrev pub comm_monoid {ℓ} : {α : Type ℓ} ⦃mα : CommMonoid α⦄ → CommMonoid (α ᵒᵈ)
+  comm_monoid ⦃mα⦄ = record { to_monoid = monoid; mul_comm' = unfold OrderDual in mα.mul_comm' }
+
+  instance abbrev pub add_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ → AddCommMonoid (α ᵒᵈ)
+  add_comm_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    add_comm' = unfold OrderDual in mα.add_comm';
+  }
+
+  instance abbrev pub add_left_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddLeftCancelMonoid α⦄ → AddLeftCancelMonoid (α ᵒᵈ)
+  add_left_cancel_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    to_is_left_cancel_add' = is_left_cancel_add ⦃lcaα = mα.to_is_left_cancel_add'⦄;
+  }
+
+  instance abbrev pub left_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : LeftCancelMonoid α⦄ → LeftCancelMonoid (α ᵒᵈ)
+  left_cancel_monoid = record { to_monoid = monoid; to_is_left_cancel_mul' = is_left_cancel_mul }
+
+  instance abbrev pub right_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : RightCancelMonoid α⦄ → RightCancelMonoid (α ᵒᵈ)
+  right_cancel_monoid ⦃mα⦄ = record {
+    to_monoid = monoid;
+    to_is_right_cancel_mul' = is_right_cancel_mul ⦃rcmα = mα.to_is_right_cancel_mul'⦄;
+  }
+
+  instance abbrev pub add_right_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddRightCancelMonoid α⦄ → AddRightCancelMonoid (α ᵒᵈ)
+  add_right_cancel_monoid = record {
+    to_add_monoid = add_monoid;
+    to_is_right_cancel_add' = is_right_cancel_add;
+  }
+
+  instance abbrev pub add_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCancelMonoid α⦄ → AddCancelMonoid (α ᵒᵈ)
+  add_cancel_monoid = record {
+    to_add_left_cancel_monoid = add_left_cancel_monoid;
+    to_is_right_cancel_add' = is_right_cancel_add;
+  }
+
+  instance abbrev pub cancel_monoid {ℓ} : {α : Type ℓ} ⦃mα : CancelMonoid α⦄ → CancelMonoid (α ᵒᵈ)
+  cancel_monoid ⦃mα⦄ = record {
+    to_left_cancel_monoid = left_cancel_monoid;
+    to_is_right_cancel_mul' = is_right_cancel_mul ⦃rcmα = mα.to_is_right_cancel_mul'⦄;
+  }
+
+  instance abbrev pub cancel_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : CancelCommMonoid α⦄ → CancelCommMonoid (α ᵒᵈ)
+  cancel_comm_monoid ⦃mα⦄ = record {
+    to_comm_monoid = comm_monoid;
+    to_is_left_cancel_mul' = is_left_cancel_mul ⦃lcmα = mα.to_is_left_cancel_mul'⦄;
+  }
+
+  instance abbrev pub add_cancel_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCancelCommMonoid α⦄ → AddCancelCommMonoid (α ᵒᵈ)
+  add_cancel_comm_monoid ⦃mα⦄ = record {
+    to_add_comm_monoid = add_comm_monoid;
+    to_is_left_cancel_add' = unfold OrderDual in mα.to_is_left_cancel_add';
+  }
+
+  instance abbrev pub involutive_inv {ℓ} :
+      {α : Type ℓ} ⦃iiα : InvolutiveInv α⦄ → InvolutiveInv (α ᵒᵈ)
+  involutive_inv ⦃iiα⦄ = record { to_inv = has_inv; inv_inv' = unfold OrderDual in iiα.inv_inv' }
+
+  instance abbrev pub involutive_neg {ℓ} :
+      {α : Type ℓ} ⦃inα : InvolutiveNeg α⦄ → InvolutiveNeg (α ᵒᵈ)
+  involutive_neg ⦃inα⦄ = record { to_neg = has_neg; neg_neg' = unfold OrderDual in inα.neg_neg' }
+
+  instance abbrev pub div_inv_monoid {ℓ} : {α : Type ℓ} ⦃mα : DivInvMonoid α⦄ → DivInvMonoid (α ᵒᵈ)
+  div_inv_monoid ⦃mα⦄ = record {
+    to_monoid = monoid;
+    to_inv = has_inv;
+    to_div = has_div;
+    to_zpow = ZPow.of_pow;
+    div_eq_mul_inv' = unfold OrderDual in mα.div_eq_mul_inv';
+    zpow_zero'' = unfold OrderDual in mα.zpow_zero'';
+    zpow_succ'' = unfold OrderDual in mα.zpow_succ'';
+    zpow_neg'' = unfold OrderDual in mα.zpow_neg'';
+  }
+
+  instance abbrev pub sub_neg_add_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubNegMonoid α⦄ → SubNegMonoid (α ᵒᵈ)
+  sub_neg_add_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    to_neg = has_neg;
+    to_sub = has_sub;
+    to_zsmul = ZSMul.of_smul;
+    sub_eq_add_neg' = unfold OrderDual in mα.sub_eq_add_neg';
+    zsmul_zero'' = unfold OrderDual in mα.zsmul_zero'';
+    zsmul_succ'' = unfold OrderDual in mα.zsmul_succ'';
+    zsmul_neg'' = unfold OrderDual in mα.zsmul_neg'';
+  }
+
+  instance abbrev pub division_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : DivisionMonoid α⦄ → DivisionMonoid (α ᵒᵈ)
+  division_monoid ⦃mα⦄ = record {
+    to_div_inv_monoid = div_inv_monoid;
+    inv_inv' = unfold OrderDual in mα.inv_inv';
+    mul_inv_rev' = unfold OrderDual in mα.mul_inv_rev';
+    inv_eq_of_mul' = unfold OrderDual in mα.inv_eq_of_mul';
+  }
+
+  instance abbrev pub subtraction_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubtractionMonoid α⦄ → SubtractionMonoid (α ᵒᵈ)
+  subtraction_monoid ⦃mα⦄ = record {
+    to_sub_neg_monoid = sub_neg_add_monoid;
+    neg_neg' = unfold OrderDual in mα.neg_neg';
+    neg_add_rev' = unfold OrderDual in mα.neg_add_rev';
+    neg_eq_of_add' = unfold OrderDual in mα.neg_eq_of_add';
+  }
+
+  instance abbrev pub division_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : DivisionCommMonoid α⦄ → DivisionCommMonoid (α ᵒᵈ)
+  division_comm_monoid ⦃mα⦄ = record {
+    to_division_monoid = division_monoid;
+    mul_comm' = unfold OrderDual in mα.mul_comm';
+  }
+
+  instance abbrev pub division_add_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubtractionCommMonoid α⦄ → SubtractionCommMonoid (α ᵒᵈ)
+  division_add_comm_monoid ⦃mα⦄ = record {
+    to_subtraction_monoid = subtraction_monoid;
+    add_comm' = unfold OrderDual in mα.add_comm';
+  }
+
+  instance abbrev pub add_group {ℓ} : {α : Type ℓ} ⦃gα : AddGroup α⦄ → AddGroup (α ᵒᵈ)
+  add_group ⦃gα⦄ = record {
+    to_sub_neg_monoid = sub_neg_add_monoid;
+    neg_add_cancel' = unfold OrderDual in gα.neg_add_cancel';
+  }
+
+  instance abbrev pub group {ℓ} : {α : Type ℓ} ⦃gα : Group α⦄ → Group (α ᵒᵈ)
+  group ⦃gα⦄ = record {
+    to_div_inv_monoid = div_inv_monoid;
+    inv_mul_cancel' = unfold OrderDual in gα.inv_mul_cancel';
+  }
+
+  instance abbrev pub comm_group {ℓ} : {α : Type ℓ} ⦃gα : CommGroup α⦄ → CommGroup (α ᵒᵈ)
+  comm_group ⦃gα⦄ = record { to_group = group; mul_comm' = unfold OrderDual in gα.mul_comm' }
+
+  instance abbrev pub add_comm_group {ℓ} : {α : Type ℓ} ⦃gα : AddCommGroup α⦄ → AddCommGroup (α ᵒᵈ)
+  add_comm_group ⦃gα⦄ = record {
+    to_add_group = add_group;
+    add_comm' = unfold OrderDual in gα.add_comm';
+  }
+
+pub from OrderDual use
+    has_one as OrderDual-has_one, has_zero as OrderDual-has_zero, has_add as OrderDual-has_add,
+    has_mul as OrderDual-has_mul, has_inv as OrderDual-has_inv, has_neg as OrderDual-has_neg,
+    has_sub as OrderDual-has_sub, has_div as OrderDual-has_div, has_smul as OrderDual-has_smul,
+    has_pow_left as OrderDual-has_pow_left, has_vadd as OrderDual-has_vadd,
+    has_smul' as OrderDual-has_smul', has_vadd' as OrderDual-has_vadd',
+    has_pow as OrderDual-has_pow, semigroup as OrderDual-semigroup,
+    add_semigroup as OrderDual-add_semigroup, add_comm_semigroup as OrderDual-add_comm_semigroup,
+    comm_semigroup as OrderDual-comm_semigroup, is_left_cancel_mul as OrderDual-is_left_cancel_mul,
+    is_left_cancel_add as OrderDual-is_left_cancel_add,
+    is_right_cancel_mul as OrderDual-is_right_cancel_mul,
+    is_right_cancel_add as OrderDual-is_right_cancel_add, is_cancel_add as OrderDual-is_cancel_add,
+    is_cancel_mul as OrderDual-is_cancel_mul,
+    left_cancel_semigroup as OrderDual-left_cancel_semigroup,
+    add_left_cancel_semigroup as OrderDual-add_left_cancel_semigroup,
+    add_right_cancel_semigroup as OrderDual-add_right_cancel_semigroup,
+    right_cancel_semigroup as OrderDual-right_cancel_semigroup,
+    add_zero_class as OrderDual-add_zero_class, mul_one_class as OrderDual-mul_one_class,
+    monoid as OrderDual-monoid, add_monoid as OrderDual-add_monoid,
+    comm_monoid as OrderDual-comm_monoid, add_comm_monoid as OrderDual-add_comm_monoid,
+    add_left_cancel_monoid as OrderDual-add_left_cancel_monoid,
+    left_cancel_monoid as OrderDual-left_cancel_monoid,
+    right_cancel_monoid as OrderDual-right_cancel_monoid,
+    add_right_cancel_monoid as OrderDual-add_right_cancel_monoid,
+    add_cancel_monoid as OrderDual-add_cancel_monoid, cancel_monoid as OrderDual-cancel_monoid,
+    cancel_comm_monoid as OrderDual-cancel_comm_monoid,
+    add_cancel_comm_monoid as OrderDual-add_cancel_comm_monoid,
+    involutive_inv as OrderDual-involutive_inv, involutive_neg as OrderDual-involutive_neg,
+    div_inv_monoid as OrderDual-div_inv_monoid, sub_neg_add_monoid as OrderDual-sub_neg_add_monoid,
+    division_monoid as OrderDual-division_monoid,
+    subtraction_monoid as OrderDual-subtraction_monoid,
+    division_comm_monoid as OrderDual-division_comm_monoid,
+    division_add_comm_monoid as OrderDual-division_add_comm_monoid,
+    add_group as OrderDual-add_group, group as OrderDual-group, comm_group as OrderDual-comm_group,
+    add_comm_group as OrderDual-add_comm_group
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub to_dual-one : ⦃oneα : One α⦄ → OrderDual.to_dual· (𝟙 {α = α}) ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-one = refl
+
+  pub to_dual-zero : ⦃zeroα : Zero α⦄ → OrderDual.to_dual· (𝟘 {α = α}) ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-zero = refl
+
+  pub of_dual-zero : ⦃zeroα : Zero α⦄ → OrderDual.of_dual· {α = α} 𝟘 ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-zero = refl
+
+  pub of_dual-one : ⦃oneα : One α⦄ → OrderDual.of_dual· {α = α} 𝟙 ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-one = refl
+
+  pub to_dual-eq-one : ⦃oneα : One α⦄ {a : α} → OrderDual.to_dual· a ≡ 𝟙 ↔ a ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+  to_dual-eq-one = Iff.rfl
+
+  pub to_dual-eq-zero : ⦃zeroα : Zero α⦄ {a : α} → OrderDual.to_dual· a ≡ 𝟘 ↔ a ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+  to_dual-eq-zero = Iff.rfl
+
+  pub of_dual-eq-zero : ⦃zeroα : Zero α⦄ {a : α ᵒᵈ} → OrderDual.of_dual· a ≡ 𝟘 ↔ a ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+  of_dual-eq-zero = Iff.rfl
+
+  pub of_dual-eq-one : ⦃oneα : One α⦄ {a : α ᵒᵈ} → OrderDual.of_dual· a ≡ 𝟙 ↔ a ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+  of_dual-eq-one = Iff.rfl
+
+  pub to_dual-add : ⦃addα : Add α⦄ (a b : α)
+      → OrderDual.to_dual· (a + b) ≡ OrderDual.to_dual· a + OrderDual.to_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-add a b = refl
+
+  pub to_dual-mul : ⦃mulα : Mul α⦄ (a b : α)
+      → OrderDual.to_dual· (a * b) ≡ OrderDual.to_dual· a * OrderDual.to_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-mul a b = refl
+
+  pub of_dual-mul : ⦃mulα : Mul α⦄ (a b : α ᵒᵈ)
+      → OrderDual.of_dual· (a * b) ≡ OrderDual.of_dual· a * OrderDual.of_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-mul a b = refl
+
+  pub of_dual-add : ⦃addα : Add α⦄ (a b : α ᵒᵈ)
+      → OrderDual.of_dual· (a + b) ≡ OrderDual.of_dual· a + OrderDual.of_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-add a b = refl
+
+  pub to_dual-neg : ⦃negα : Neg α⦄ (a : α) → OrderDual.to_dual· (- a) ≡ - OrderDual.to_dual· a
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-neg a = refl
+
+  pub to_dual-inv : ⦃invα : Inv α⦄ (a : α) → OrderDual.to_dual· (a ⁻¹) ≡ (OrderDual.to_dual· a) ⁻¹
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-inv a = refl
+
+  pub of_dual-neg : ⦃negα : Neg α⦄ (a : α ᵒᵈ) → OrderDual.of_dual· (- a) ≡ - OrderDual.of_dual· a
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-neg a = refl
+
+  pub of_dual-inv :
+      ⦃invα : Inv α⦄ (a : α ᵒᵈ) → OrderDual.of_dual· (a ⁻¹) ≡ (OrderDual.of_dual· a) ⁻¹
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-inv a = refl
+
+  pub to_dual-sub : ⦃subα : Sub α⦄ (a b : α)
+      → OrderDual.to_dual· (a - b) ≡ OrderDual.to_dual· a - OrderDual.to_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-sub a b = refl
+
+  pub to_dual-div : ⦃divα : Div α⦄ (a b : α)
+      → OrderDual.to_dual· (a / b) ≡ OrderDual.to_dual· a / OrderDual.to_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-div a b = refl
+
+  pub of_dual-sub : ⦃subα : Sub α⦄ (a b : α ᵒᵈ)
+      → OrderDual.of_dual· (a - b) ≡ OrderDual.of_dual· a - OrderDual.of_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-sub a b = refl
+
+  pub of_dual-div : ⦃divα : Div α⦄ (a b : α ᵒᵈ)
+      → OrderDual.of_dual· (a / b) ≡ OrderDual.of_dual· a / OrderDual.of_dual· b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-div a b = refl
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃powαβ : Pow α β⦄ where
+  pub to_dual-pow : (a : α) (b : β) → OrderDual.to_dual· (a ^ b) ≡ OrderDual.to_dual· a ^ b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-pow a b = refl
+
+  pub of_dual-pow : (a : α ᵒᵈ) (b : β) → OrderDual.of_dual· (a ^ b) ≡ OrderDual.of_dual· a ^ b
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-pow a b = refl
+
+  pub pow-to_dual : (a : α) (b : β) → a ^ OrderDual.to_dual· b ≡ a ^ b
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  pow-to_dual a b = refl
+
+mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+  pub to_dual-smul :
+      ⦃smulβα : SMul β α⦄ (b : β) (a : α) → OrderDual.to_dual· (b • a) ≡ b • OrderDual.to_dual· a
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-smul b a = refl
+
+  pub to_dual-vadd :
+      ⦃vaddβα : VAdd β α⦄ (b : β) (a : α) → OrderDual.to_dual· (b +ᵥ a) ≡ b +ᵥ OrderDual.to_dual· a
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-vadd b a = refl
+
+  pub of_dual-vadd : ⦃vaddβα : VAdd β α⦄ (b : β) (a : α ᵒᵈ)
+      → OrderDual.of_dual· (b +ᵥ a) ≡ b +ᵥ OrderDual.of_dual· a
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-vadd b a = refl
+
+  pub of_dual-smul :
+      ⦃smulβα : SMul β α⦄ (b : β) (a : α ᵒᵈ) → OrderDual.of_dual· (b • a) ≡ b • OrderDual.of_dual· a
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-smul b a = refl
+
+  pub to_dual-smul' : ⦃smulβα : SMul β α⦄ (b : β) (a : α) → OrderDual.to_dual· b • a ≡ b • a
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-smul' b a = refl
+
+  pub to_dual-vadd' : ⦃vaddβα : VAdd β α⦄ (b : β) (a : α) → OrderDual.to_dual· b +ᵥ a ≡ b +ᵥ a
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
+  to_dual-vadd' b a = refl
+
+  pub of_dual-smul' : ⦃smulβα : SMul β α⦄ (b : β ᵒᵈ) (a : α) → OrderDual.of_dual· b • a ≡ b • a
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-smul' b a = refl
+
+  pub of_dual-vadd' : ⦃vaddβα : VAdd β α⦄ (b : β ᵒᵈ) (a : α) → OrderDual.of_dual· b +ᵥ a ≡ b +ᵥ a
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+  of_dual-vadd' b a = refl
+
+pub pow-of_dual {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃powαβ : Pow α β⦄ (a : α) (b : β ᵒᵈ)
+    → a ^ OrderDual.of_dual· b ≡ a ^ b
+unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
+pow-of_dual a b = refl
+
+pub mod IsLeftRegular where
+  pub to_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α}
+      → IsLeftRegular (OrderDual.to_dual· a) ↔ IsLeftRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+  to_dual = Iff.rfl
+
+pub mod IsAddLeftRegular where
+  pub to_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α}
+      → IsAddLeftRegular (OrderDual.to_dual· a) ↔ IsAddLeftRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+  to_dual = Iff.rfl
+
+pub mod IsLeftRegular where
+  pub of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α ᵒᵈ}
+      → IsLeftRegular (OrderDual.of_dual· a) ↔ IsLeftRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+  of_dual = Iff.rfl
+
+pub mod IsAddLeftRegular where
+  pub of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α ᵒᵈ}
+      → IsAddLeftRegular (OrderDual.of_dual· a) ↔ IsAddLeftRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+  of_dual = Iff.rfl
+
+pub mod IsAddRightRegular where
+  pub to_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α}
+      → IsAddRightRegular (OrderDual.to_dual· a) ↔ IsAddRightRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+  to_dual = Iff.rfl
+
+pub mod IsRightRegular where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+    pub to_dual : {a : α} → IsRightRegular (OrderDual.to_dual· a) ↔ IsRightRegular a
+    unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+    to_dual = Iff.rfl
+
+    pub of_dual : {a : α ᵒᵈ} → IsRightRegular (OrderDual.of_dual· a) ↔ IsRightRegular a
+    unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+    of_dual = Iff.rfl
+
+pub mod IsAddRightRegular where
+  pub of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α ᵒᵈ}
+      → IsAddRightRegular (OrderDual.of_dual· a) ↔ IsAddRightRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+  of_dual = Iff.rfl
+
+pub mod IsRegular where
+  pub to_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α}
+      → IsRegular (OrderDual.to_dual· a) ↔ IsRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+  to_dual = Iff.rfl
+
+pub mod IsAddRegular where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} where
+    pub to_dual : IsAddRegular (OrderDual.to_dual· a) ↔ IsAddRegular a
+    unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual
+    to_dual = Iff.rfl
+
+    pub to_dualᵖ : IsAddRegularᵖ (OrderDual.to_dual· a) ≡ IsAddRegularᵖ a
+    to_dualᵖ = eqv to_dual
+
+pub mod IsRegular where
+  pub of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α ᵒᵈ}
+      → IsRegular (OrderDual.of_dual· a) ↔ IsRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+  of_dual = Iff.rfl
+
+pub mod IsAddRegular where
+  pub of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α ᵒᵈ}
+      → IsAddRegular (OrderDual.of_dual· a) ↔ IsAddRegular a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual
+  of_dual = Iff.rfl
+
+-- ### Lexicographical order
+
+pub mod Lex where
+  instance abbrev pub has_one {ℓ} : {α : Type ℓ} ⦃oneα : One α⦄ → One (Lex α)
+  has_one ⦃oneα⦄ = One.via_lex oneα
+
+  instance abbrev pub has_zero {ℓ} : {α : Type ℓ} ⦃zeroα : Zero α⦄ → Zero (Lex α)
+  has_zero ⦃zeroα⦄ = Zero.via_lex zeroα
+
+  instance abbrev pub has_mul {ℓ} : {α : Type ℓ} ⦃mulα : Mul α⦄ → Mul (Lex α)
+  has_mul ⦃mulα⦄ = Mul.via_lex mulα
+
+  instance abbrev pub has_add {ℓ} : {α : Type ℓ} ⦃addα : Add α⦄ → Add (Lex α)
+  has_add ⦃addα⦄ = Add.via_lex addα
+
+  instance abbrev pub has_inv {ℓ} : {α : Type ℓ} ⦃invα : Inv α⦄ → Inv (Lex α)
+  has_inv ⦃invα⦄ = Inv.via_lex invα
+
+  instance abbrev pub has_neg {ℓ} : {α : Type ℓ} ⦃negα : Neg α⦄ → Neg (Lex α)
+  has_neg ⦃negα⦄ = Neg.via_lex negα
+
+  instance abbrev pub has_div {ℓ} : {α : Type ℓ} ⦃divα : Div α⦄ → Div (Lex α)
+  has_div ⦃divα⦄ = Div.via_lex divα
+
+  instance abbrev pub has_sub {ℓ} : {α : Type ℓ} ⦃subα : Sub α⦄ → Sub (Lex α)
+  has_sub ⦃subα⦄ = Sub.via_lex subα
+
+  instance abbrev pub has_pow_left {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃powαβ : Pow α β⦄ → Pow (Lex α) β
+  has_pow_left ⦃powαβ⦄ = Pow.via_lex powαβ
+
+  instance abbrev pub has_smul {ℓ κ} :
+      {β : Type ℓ} {α : Type κ} ⦃smulβα : SMul β α⦄ → SMul β (Lex α)
+  has_smul ⦃smulβα⦄ = SMul.via_lex_smul smulβα
+
+  instance abbrev pub has_vadd {ℓ κ} :
+      {β : Type ℓ} {α : Type κ} ⦃vaddβα : VAdd β α⦄ → VAdd β (Lex α)
+  has_vadd ⦃vaddβα⦄ = VAdd.via_lex_vadd vaddβα
+
+  instance abbrev pub has_pow {ℓ κ} : {α : Type ℓ} {β : Type κ} ⦃powαβ : Pow α β⦄ → Pow α (Lex β)
+  has_pow ⦃powαβ⦄ = Pow.via_lex_exponent powαβ
+
+  instance abbrev pub has_smul' {ℓ κ} :
+      {β : Type ℓ} {α : Type κ} ⦃smulβα : SMul β α⦄ → SMul (Lex β) α
+  has_smul' ⦃smulβα⦄ = SMul.via_lex smulβα
+
+  instance abbrev pub has_vadd' {ℓ κ} :
+      {β : Type ℓ} {α : Type κ} ⦃vaddβα : VAdd β α⦄ → VAdd (Lex β) α
+  has_vadd' ⦃vaddβα⦄ = VAdd.via_lex vaddβα
+
+  instance abbrev pub add_semigroup {ℓ} : {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ → AddSemigroup (Lex α)
+  add_semigroup ⦃sgα⦄ = record { to_add = has_add; add_assoc' = unfold Lex in sgα.add_assoc' }
+
+  instance abbrev pub semigroup {ℓ} : {α : Type ℓ} ⦃sgα : Semigroup α⦄ → Semigroup (Lex α)
+  semigroup ⦃sgα⦄ = record { to_mul = has_mul; mul_assoc' = unfold Lex in sgα.mul_assoc' }
+
+  instance abbrev pub add_comm_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddCommSemigroup α⦄ → AddCommSemigroup (Lex α)
+  add_comm_semigroup ⦃sgα⦄ = record {
+    to_add_semigroup = add_semigroup;
+    add_comm' = unfold Lex in sgα.add_comm';
+  }
+
+  instance abbrev pub comm_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : CommSemigroup α⦄ → CommSemigroup (Lex α)
+  comm_semigroup ⦃sgα⦄ = record {
+    to_semigroup = semigroup;
+    mul_comm' = unfold Lex in sgα.mul_comm';
+  }
+
+  instance pub is_left_cancel_add {ℓ} :
+      {α : Type ℓ} ⦃addα : Add α⦄ ⦃lcaα : IsLeftCancelAdd α⦄ → IsLeftCancelAdd (Lex α)
+  unfolding Lex
+  is_left_cancel_add = search
+
+  mod _ {ℓ} {α : Type ℓ} ⦃mulα : Mul α⦄ where
+    instance pub is_left_cancel_mul : ⦃lcmα : IsLeftCancelMul α⦄ → IsLeftCancelMul (Lex α)
+    unfolding Lex
+    is_left_cancel_mul = search
+
+    instance pub is_right_cancel_mul : ⦃rcmα : IsRightCancelMul α⦄ → IsRightCancelMul (Lex α)
+    unfolding Lex
+    is_right_cancel_mul = search
+
+  mod _ {ℓ} {α : Type ℓ} ⦃addα : Add α⦄ where
+    instance pub is_right_cancel_add : ⦃rcaα : IsRightCancelAdd α⦄ → IsRightCancelAdd (Lex α)
+    unfolding Lex
+    is_right_cancel_add = search
+
+    instance pub is_cancel_add : ⦃caα : IsCancelAdd α⦄ → IsCancelAdd (Lex α)
+    unfolding Lex
+    is_cancel_add = search
+
+  instance pub is_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃cmα : IsCancelMul α⦄ → IsCancelMul (Lex α)
+  unfolding Lex
+  is_cancel_mul = search
+
+  instance abbrev pub left_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : LeftCancelSemigroup α⦄ → LeftCancelSemigroup (Lex α)
+  left_cancel_semigroup ⦃sgα⦄ = record {
+    to_semigroup = semigroup;
+    to_is_left_cancel_mul = unfold Lex in sgα.to_is_left_cancel_mul;
+  }
+
+  instance abbrev pub add_left_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddLeftCancelSemigroup α⦄ → AddLeftCancelSemigroup (Lex α)
+  add_left_cancel_semigroup = record {
+    to_add_semigroup = add_semigroup;
+    to_is_left_cancel_add = is_left_cancel_add;
+  }
+
+  instance abbrev pub add_right_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddRightCancelSemigroup α⦄ → AddRightCancelSemigroup (Lex α)
+  add_right_cancel_semigroup ⦃sgα⦄ = record {
+    to_add_semigroup = add_semigroup;
+    to_is_right_cancel_add = unfold Lex in sgα.to_is_right_cancel_add;
+  }
+
+  instance abbrev pub right_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : RightCancelSemigroup α⦄ → RightCancelSemigroup (Lex α)
+  right_cancel_semigroup = record {
+    to_semigroup = semigroup;
+    to_is_right_cancel_mul = is_right_cancel_mul;
+  }
+
+  instance abbrev pub mul_one_class {ℓ} : {α : Type ℓ} ⦃moα : MulOneClass α⦄ → MulOneClass (Lex α)
+  mul_one_class ⦃moα⦄ = record {
+    to_one = has_one;
+    to_mul = has_mul;
+    one_mul' = unfold Lex in moα.one_mul';
+    mul_one' = unfold Lex in moα.mul_one';
+  }
+
+  instance abbrev pub add_zero_class {ℓ} :
+      {α : Type ℓ} ⦃azα : AddZeroClass α⦄ → AddZeroClass (Lex α)
+  add_zero_class ⦃azα⦄ = record {
+    to_zero = has_zero;
+    to_add = has_add;
+    zero_add' = unfold Lex in azα.zero_add';
+    add_zero' = unfold Lex in azα.add_zero';
+  }
+
+  instance abbrev pub monoid {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → Monoid (Lex α)
+  monoid ⦃mα⦄ = record {
+    to_one = has_one;
+    to_mul = has_mul;
+    mul_assoc' = unfold Lex in mα.mul_assoc';
+    one_mul' = unfold Lex in mα.one_mul';
+    mul_one' = unfold Lex in mα.mul_one';
+    to_npow = NPow.of_pow;
+    npow_zero' = unfold Lex in mα.npow_zero';
+    npow_succ' = unfold Lex in mα.npow_succ';
+  }
+
+  instance abbrev pub add_monoid {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → AddMonoid (Lex α)
+  add_monoid ⦃mα⦄ = record {
+    to_zero = has_zero;
+    to_add = has_add;
+    add_assoc' = unfold Lex in mα.add_assoc';
+    zero_add' = unfold Lex in mα.zero_add';
+    add_zero' = unfold Lex in mα.add_zero';
+    to_nsmul = NSMul.of_smul;
+    nsmul_zero' = unfold Lex in mα.nsmul_zero';
+    nsmul_succ' = unfold Lex in mα.nsmul_succ';
+  }
+
+  instance abbrev pub comm_monoid {ℓ} : {α : Type ℓ} ⦃mα : CommMonoid α⦄ → CommMonoid (Lex α)
+  comm_monoid ⦃mα⦄ = record { to_monoid = monoid; mul_comm' = unfold Lex in mα.mul_comm' }
+
+  instance abbrev pub add_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ → AddCommMonoid (Lex α)
+  add_comm_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    add_comm' = unfold Lex in mα.add_comm';
+  }
+
+  instance abbrev pub add_left_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddLeftCancelMonoid α⦄ → AddLeftCancelMonoid (Lex α)
+  add_left_cancel_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    to_is_left_cancel_add' = is_left_cancel_add ⦃lcaα = mα.to_is_left_cancel_add'⦄;
+  }
+
+  instance abbrev pub left_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : LeftCancelMonoid α⦄ → LeftCancelMonoid (Lex α)
+  left_cancel_monoid {α} = record {
+    to_monoid = monoid;
+    to_is_left_cancel_mul' = (left_cancel_semigroup {α = α}).to_is_left_cancel_mul;
+  }
+
+  instance abbrev pub right_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : RightCancelMonoid α⦄ → RightCancelMonoid (Lex α)
+  right_cancel_monoid ⦃mα⦄ = record {
+    to_monoid = monoid;
+    to_is_right_cancel_mul' = is_right_cancel_mul ⦃rcmα = mα.to_is_right_cancel_mul'⦄;
+  }
+
+  instance abbrev pub add_right_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddRightCancelMonoid α⦄ → AddRightCancelMonoid (Lex α)
+  add_right_cancel_monoid {α} = record {
+    to_add_monoid = add_monoid;
+    to_is_right_cancel_add' = (add_right_cancel_semigroup {α = α}).to_is_right_cancel_add;
+  }
+
+  instance abbrev pub add_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCancelMonoid α⦄ → AddCancelMonoid (Lex α)
+  add_cancel_monoid {α} = record {
+    to_add_left_cancel_monoid = add_left_cancel_monoid;
+    to_is_right_cancel_add' = (add_right_cancel_semigroup {α = α}).to_is_right_cancel_add;
+  }
+
+  instance abbrev pub cancel_monoid {ℓ} : {α : Type ℓ} ⦃mα : CancelMonoid α⦄ → CancelMonoid (Lex α)
+  cancel_monoid ⦃mα⦄ = record {
+    to_left_cancel_monoid = left_cancel_monoid;
+    to_is_right_cancel_mul' = is_right_cancel_mul ⦃rcmα = mα.to_is_right_cancel_mul'⦄;
+  }
+
+  instance abbrev pub cancel_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : CancelCommMonoid α⦄ → CancelCommMonoid (Lex α)
+  cancel_comm_monoid ⦃mα⦄ = record {
+    to_comm_monoid = comm_monoid;
+    to_is_left_cancel_mul' = unfold Lex in mα.to_is_left_cancel_mul';
+  }
+
+  instance abbrev pub add_cancel_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCancelCommMonoid α⦄ → AddCancelCommMonoid (Lex α)
+  add_cancel_comm_monoid ⦃mα⦄ = record {
+    to_add_comm_monoid = add_comm_monoid;
+    to_is_left_cancel_add' = is_left_cancel_add ⦃lcaα = mα.to_is_left_cancel_add'⦄;
+  }
+
+  instance abbrev pub involutive_inv {ℓ} :
+      {α : Type ℓ} ⦃iiα : InvolutiveInv α⦄ → InvolutiveInv (Lex α)
+  involutive_inv ⦃iiα⦄ = record { to_inv = has_inv; inv_inv' = unfold Lex in iiα.inv_inv' }
+
+  instance abbrev pub involutive_neg {ℓ} :
+      {α : Type ℓ} ⦃inα : InvolutiveNeg α⦄ → InvolutiveNeg (Lex α)
+  involutive_neg ⦃inα⦄ = record { to_neg = has_neg; neg_neg' = unfold Lex in inα.neg_neg' }
+
+  instance abbrev pub div_inv_monoid {ℓ} : {α : Type ℓ} ⦃mα : DivInvMonoid α⦄ → DivInvMonoid (Lex α)
+  div_inv_monoid ⦃mα⦄ = record {
+    to_monoid = monoid;
+    to_inv = has_inv;
+    to_div = has_div;
+    to_zpow = ZPow.of_pow;
+    div_eq_mul_inv' = unfold Lex in mα.div_eq_mul_inv';
+    zpow_zero'' = unfold Lex in mα.zpow_zero'';
+    zpow_succ'' = unfold Lex in mα.zpow_succ'';
+    zpow_neg'' = unfold Lex in mα.zpow_neg'';
+  }
+
+  instance abbrev pub sub_neg_add_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubNegMonoid α⦄ → SubNegMonoid (Lex α)
+  sub_neg_add_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    to_neg = has_neg;
+    to_sub = has_sub;
+    to_zsmul = ZSMul.of_smul;
+    sub_eq_add_neg' = unfold Lex in mα.sub_eq_add_neg';
+    zsmul_zero'' = unfold Lex in mα.zsmul_zero'';
+    zsmul_succ'' = unfold Lex in mα.zsmul_succ'';
+    zsmul_neg'' = unfold Lex in mα.zsmul_neg'';
+  }
+
+  instance abbrev pub division_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : DivisionMonoid α⦄ → DivisionMonoid (Lex α)
+  division_monoid ⦃mα⦄ = record {
+    to_div_inv_monoid = div_inv_monoid;
+    inv_inv' = unfold Lex in mα.inv_inv';
+    mul_inv_rev' = unfold Lex in mα.mul_inv_rev';
+    inv_eq_of_mul' = unfold Lex in mα.inv_eq_of_mul';
+  }
+
+  instance abbrev pub subtraction_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubtractionMonoid α⦄ → SubtractionMonoid (Lex α)
+  subtraction_monoid ⦃mα⦄ = record {
+    to_sub_neg_monoid = sub_neg_add_monoid;
+    neg_neg' = unfold Lex in mα.neg_neg';
+    neg_add_rev' = unfold Lex in mα.neg_add_rev';
+    neg_eq_of_add' = unfold Lex in mα.neg_eq_of_add';
+  }
+
+  instance abbrev pub division_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : DivisionCommMonoid α⦄ → DivisionCommMonoid (Lex α)
+  division_comm_monoid ⦃mα⦄ = record {
+    to_division_monoid = division_monoid;
+    mul_comm' = unfold Lex in mα.mul_comm';
+  }
+
+  instance abbrev pub division_add_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubtractionCommMonoid α⦄ → SubtractionCommMonoid (Lex α)
+  division_add_comm_monoid ⦃mα⦄ = record {
+    to_subtraction_monoid = subtraction_monoid;
+    add_comm' = unfold Lex in mα.add_comm';
+  }
+
+  instance abbrev pub group {ℓ} : {α : Type ℓ} ⦃gα : Group α⦄ → Group (Lex α)
+  group ⦃gα⦄ = record {
+    to_div_inv_monoid = div_inv_monoid;
+    inv_mul_cancel' = unfold Lex in gα.inv_mul_cancel';
+  }
+
+  instance abbrev pub add_group {ℓ} : {α : Type ℓ} ⦃gα : AddGroup α⦄ → AddGroup (Lex α)
+  add_group ⦃gα⦄ = record {
+    to_sub_neg_monoid = sub_neg_add_monoid;
+    neg_add_cancel' = unfold Lex in gα.neg_add_cancel';
+  }
+
+  instance abbrev pub comm_group {ℓ} : {α : Type ℓ} ⦃gα : CommGroup α⦄ → CommGroup (Lex α)
+  comm_group ⦃gα⦄ = record { to_group = group; mul_comm' = unfold Lex in gα.mul_comm' }
+
+  instance abbrev pub add_comm_group {ℓ} : {α : Type ℓ} ⦃gα : AddCommGroup α⦄ → AddCommGroup (Lex α)
+  add_comm_group ⦃gα⦄ = record { to_add_group = add_group; add_comm' = unfold Lex in gα.add_comm' }
+
+pub from Lex use
+    has_one as Lex-has_one, has_zero as Lex-has_zero, has_mul as Lex-has_mul,
+    has_add as Lex-has_add, has_inv as Lex-has_inv, has_neg as Lex-has_neg, has_div as Lex-has_div,
+    has_sub as Lex-has_sub, has_pow_left as Lex-has_pow_left, has_smul as Lex-has_smul,
+    has_vadd as Lex-has_vadd, has_pow as Lex-has_pow, has_smul' as Lex-has_smul',
+    has_vadd' as Lex-has_vadd', add_semigroup as Lex-add_semigroup, semigroup as Lex-semigroup,
+    add_comm_semigroup as Lex-add_comm_semigroup, comm_semigroup as Lex-comm_semigroup,
+    is_left_cancel_add as Lex-is_left_cancel_add, is_left_cancel_mul as Lex-is_left_cancel_mul,
+    is_right_cancel_mul as Lex-is_right_cancel_mul, is_right_cancel_add as Lex-is_right_cancel_add,
+    is_cancel_add as Lex-is_cancel_add, is_cancel_mul as Lex-is_cancel_mul,
+    left_cancel_semigroup as Lex-left_cancel_semigroup,
+    add_left_cancel_semigroup as Lex-add_left_cancel_semigroup,
+    add_right_cancel_semigroup as Lex-add_right_cancel_semigroup,
+    right_cancel_semigroup as Lex-right_cancel_semigroup, mul_one_class as Lex-mul_one_class,
+    add_zero_class as Lex-add_zero_class, monoid as Lex-monoid, add_monoid as Lex-add_monoid,
+    comm_monoid as Lex-comm_monoid, add_comm_monoid as Lex-add_comm_monoid,
+    add_left_cancel_monoid as Lex-add_left_cancel_monoid,
+    left_cancel_monoid as Lex-left_cancel_monoid, right_cancel_monoid as Lex-right_cancel_monoid,
+    add_right_cancel_monoid as Lex-add_right_cancel_monoid,
+    add_cancel_monoid as Lex-add_cancel_monoid, cancel_monoid as Lex-cancel_monoid,
+    cancel_comm_monoid as Lex-cancel_comm_monoid,
+    add_cancel_comm_monoid as Lex-add_cancel_comm_monoid, involutive_inv as Lex-involutive_inv,
+    involutive_neg as Lex-involutive_neg, div_inv_monoid as Lex-div_inv_monoid,
+    sub_neg_add_monoid as Lex-sub_neg_add_monoid, division_monoid as Lex-division_monoid,
+    subtraction_monoid as Lex-subtraction_monoid, division_comm_monoid as Lex-division_comm_monoid,
+    division_add_comm_monoid as Lex-division_add_comm_monoid, group as Lex-group,
+    add_group as Lex-add_group, comm_group as Lex-comm_group, add_comm_group as Lex-add_comm_group
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub to_lex-one : ⦃oneα : One α⦄ → to_lex· (𝟙 {α = α}) ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-one = refl
+
+  pub to_lex-zero : ⦃zeroα : Zero α⦄ → to_lex· (𝟘 {α = α}) ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-zero = refl
+
+  pub to_lex-eq-one : ⦃oneα : One α⦄ {a : α} → to_lex· a ≡ 𝟙 ↔ a ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl Lex to_lex
+  to_lex-eq-one = Iff.rfl
+
+  pub to_lex-eq-zero : ⦃zeroα : Zero α⦄ {a : α} → to_lex· a ≡ 𝟘 ↔ a ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl Lex to_lex
+  to_lex-eq-zero = Iff.rfl
+
+  pub of_lex-zero : ⦃zeroα : Zero α⦄ → of_lex· {α = α} 𝟘 ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-zero = refl
+
+  pub of_lex-one : ⦃oneα : One α⦄ → of_lex· {α = α} 𝟙 ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-one = refl
+
+  pub of_lex-eq-zero : ⦃zeroα : Zero α⦄ {a : Lex α} → of_lex· a ≡ 𝟘 ↔ a ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl Lex of_lex
+  of_lex-eq-zero = Iff.rfl
+
+  pub of_lex-eq-one : ⦃oneα : One α⦄ {a : Lex α} → of_lex· a ≡ 𝟙 ↔ a ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl Lex of_lex
+  of_lex-eq-one = Iff.rfl
+
+  pub to_lex-add : ⦃addα : Add α⦄ (a b : α) → to_lex· (a + b) ≡ to_lex· a + to_lex· b
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-add a b = refl
+
+  pub to_lex-mul : ⦃mulα : Mul α⦄ (a b : α) → to_lex· (a * b) ≡ to_lex· a * to_lex· b
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-mul a b = refl
+
+  pub of_lex-mul : ⦃mulα : Mul α⦄ (a b : Lex α) → of_lex· (a * b) ≡ of_lex· a * of_lex· b
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-mul a b = refl
+
+  pub of_lex-add : ⦃addα : Add α⦄ (a b : Lex α) → of_lex· (a + b) ≡ of_lex· a + of_lex· b
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-add a b = refl
+
+  pub to_lex-inv : ⦃invα : Inv α⦄ (a : α) → to_lex· (a ⁻¹) ≡ (to_lex· a) ⁻¹
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-inv a = refl
+
+  pub to_lex-neg : ⦃negα : Neg α⦄ (a : α) → to_lex· (- a) ≡ - to_lex· a
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-neg a = refl
+
+  pub of_lex-inv : ⦃invα : Inv α⦄ (a : Lex α) → of_lex· (a ⁻¹) ≡ (of_lex· a) ⁻¹
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-inv a = refl
+
+  pub of_lex-neg : ⦃negα : Neg α⦄ (a : Lex α) → of_lex· (- a) ≡ - of_lex· a
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-neg a = refl
+
+  pub to_lex-div : ⦃divα : Div α⦄ (a b : α) → to_lex· (a / b) ≡ to_lex· a / to_lex· b
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-div a b = refl
+
+  pub to_lex-sub : ⦃subα : Sub α⦄ (a b : α) → to_lex· (a - b) ≡ to_lex· a - to_lex· b
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-sub a b = refl
+
+  pub of_lex-div : ⦃divα : Div α⦄ (a b : Lex α) → of_lex· (a / b) ≡ of_lex· a / of_lex· b
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-div a b = refl
+
+  pub of_lex-sub : ⦃subα : Sub α⦄ (a b : Lex α) → of_lex· (a - b) ≡ of_lex· a - of_lex· b
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-sub a b = refl
+
+pub to_lex-smul {ℓ κ} :
+    {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulβα : SMul β α⦄ (b : β) (a : α)
+    → to_lex· (b • a) ≡ b • to_lex· a
+unfolding DFunLike.coe Equiv.refl to_lex
+to_lex-smul b a = refl
+
+pub to_lex-pow {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃powαβ : Pow α β⦄ (a : α) (b : β)
+    → to_lex· (a ^ b) ≡ to_lex· a ^ b
+unfolding DFunLike.coe Equiv.refl to_lex
+to_lex-pow a b = refl
+
+pub to_lex-vadd {ℓ κ} :
+    {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddβα : VAdd β α⦄ (b : β) (a : α)
+    → to_lex· (b +ᵥ a) ≡ b +ᵥ to_lex· a
+unfolding DFunLike.coe Equiv.refl to_lex
+to_lex-vadd b a = refl
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃powαβ : Pow α β⦄ where
+  pub of_lex-pow : (a : Lex α) (b : β) → of_lex· (a ^ b) ≡ of_lex· a ^ b
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-pow a b = refl
+
+  pub pow-to_lex : (a : α) (b : β) → a ^ to_lex· b ≡ a ^ b
+  unfolding DFunLike.coe Equiv.refl to_lex
+  pow-to_lex a b = refl
+
+mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+  pub of_lex-vadd : ⦃vaddβα : VAdd β α⦄ (b : β) (a : Lex α) → of_lex· (b +ᵥ a) ≡ b +ᵥ of_lex· a
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-vadd b a = refl
+
+  pub of_lex-smul : ⦃smulβα : SMul β α⦄ (b : β) (a : Lex α) → of_lex· (b • a) ≡ b • of_lex· a
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-smul b a = refl
+
+  pub to_lex-smul' : ⦃smulβα : SMul β α⦄ (b : β) (a : α) → to_lex· b • a ≡ b • a
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-smul' b a = refl
+
+  pub to_lex-vadd' : ⦃vaddβα : VAdd β α⦄ (b : β) (a : α) → to_lex· b +ᵥ a ≡ b +ᵥ a
+  unfolding DFunLike.coe Equiv.refl to_lex
+  to_lex-vadd' b a = refl
+
+  pub of_lex-smul' : ⦃smulβα : SMul β α⦄ (b : Lex β) (a : α) → of_lex· b • a ≡ b • a
+  unfolding DFunLike.coe Equiv.refl of_lex
+  of_lex-smul' b a = refl
+
+pub pow-of_lex {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃powαβ : Pow α β⦄ (a : α) (b : Lex β)
+    → a ^ of_lex· b ≡ a ^ b
+unfolding DFunLike.coe Equiv.refl of_lex
+pow-of_lex a b = refl
+
+pub of_lex-vadd' {ℓ κ} :
+    {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddβα : VAdd β α⦄ (b : Lex β) (a : α)
+    → of_lex· b +ᵥ a ≡ b +ᵥ a
+unfolding DFunLike.coe Equiv.refl of_lex
+of_lex-vadd' b a = refl
+
+pub mod IsLeftRegular where
+  pub to_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α}
+      → IsLeftRegular (to_lex· a) ↔ IsLeftRegular a
+  unfolding mathlib.Order.Lex.to_lex DFunLike.coe Equiv.refl Lex
+  to_lex = Iff.rfl
+
+pub mod IsAddLeftRegular where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+    pub to_lex : {a : α} → IsAddLeftRegular (to_lex· a) ↔ IsAddLeftRegular a
+    unfolding mathlib.Order.Lex.to_lex DFunLike.coe Equiv.refl Lex
+    to_lex = Iff.rfl
+
+    pub of_lex : {a : Lex α} → IsAddLeftRegular (of_lex· a) ↔ IsAddLeftRegular a
+    unfolding mathlib.Order.Lex.of_lex DFunLike.coe Equiv.refl Lex
+    of_lex = Iff.rfl
+
+pub mod IsLeftRegular where
+  pub of_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : Lex α}
+      → IsLeftRegular (of_lex· a) ↔ IsLeftRegular a
+  unfolding mathlib.Order.Lex.of_lex DFunLike.coe Equiv.refl Lex
+  of_lex = Iff.rfl
+
+pub mod IsAddRightRegular where
+  pub to_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α}
+      → IsAddRightRegular (to_lex· a) ↔ IsAddRightRegular a
+  unfolding mathlib.Order.Lex.to_lex DFunLike.coe Equiv.refl Lex
+  to_lex = Iff.rfl
+
+pub mod IsRightRegular where
+  pub to_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α}
+      → IsRightRegular (to_lex· a) ↔ IsRightRegular a
+  unfolding mathlib.Order.Lex.to_lex DFunLike.coe Equiv.refl Lex
+  to_lex = Iff.rfl
+
+pub mod IsAddRightRegular where
+  pub of_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : Lex α}
+      → IsAddRightRegular (of_lex· a) ↔ IsAddRightRegular a
+  unfolding mathlib.Order.Lex.of_lex DFunLike.coe Equiv.refl Lex
+  of_lex = Iff.rfl
+
+pub mod IsRightRegular where
+  pub of_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : Lex α}
+      → IsRightRegular (of_lex· a) ↔ IsRightRegular a
+  unfolding mathlib.Order.Lex.of_lex DFunLike.coe Equiv.refl Lex
+  of_lex = Iff.rfl
+
+pub mod IsAddRegular where
+  pub to_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α}
+      → IsAddRegular (to_lex· a) ↔ IsAddRegular a
+  unfolding mathlib.Order.Lex.to_lex DFunLike.coe Equiv.refl Lex
+  to_lex = Iff.rfl
+
+pub mod IsRegular where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+    pub to_lex : {a : α} → IsRegular (to_lex· a) ↔ IsRegular a
+    unfolding mathlib.Order.Lex.to_lex DFunLike.coe Equiv.refl Lex
+    to_lex = Iff.rfl
+
+    pub of_lex : {a : Lex α} → IsRegular (of_lex· a) ↔ IsRegular a
+    unfolding mathlib.Order.Lex.of_lex DFunLike.coe Equiv.refl Lex
+    of_lex = Iff.rfl
+
+pub mod IsAddRegular where
+  pub of_lex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : Lex α}
+      → IsAddRegular (of_lex· a) ↔ IsAddRegular a
+  unfolding mathlib.Order.Lex.of_lex DFunLike.coe Equiv.refl Lex
+  of_lex = Iff.rfl
+
+-- ### Colexicographical order
+
+pub mod Colex where
+  instance abbrev pub has_zero {ℓ} : {α : Type ℓ} ⦃zeroα : Zero α⦄ → Zero (Colex α)
+  has_zero ⦃zeroα⦄ = Zero.via_colex zeroα
+
+  instance abbrev pub has_one {ℓ} : {α : Type ℓ} ⦃oneα : One α⦄ → One (Colex α)
+  has_one ⦃oneα⦄ = One.via_colex oneα
+
+  instance abbrev pub has_add {ℓ} : {α : Type ℓ} ⦃addα : Add α⦄ → Add (Colex α)
+  has_add ⦃addα⦄ = Add.via_colex addα
+
+  instance abbrev pub has_mul {ℓ} : {α : Type ℓ} ⦃mulα : Mul α⦄ → Mul (Colex α)
+  has_mul ⦃mulα⦄ = Mul.via_colex mulα
+
+  instance abbrev pub has_neg {ℓ} : {α : Type ℓ} ⦃negα : Neg α⦄ → Neg (Colex α)
+  has_neg ⦃negα⦄ = Neg.via_colex negα
+
+  instance abbrev pub has_inv {ℓ} : {α : Type ℓ} ⦃invα : Inv α⦄ → Inv (Colex α)
+  has_inv ⦃invα⦄ = Inv.via_colex invα
+
+  instance abbrev pub has_sub {ℓ} : {α : Type ℓ} ⦃subα : Sub α⦄ → Sub (Colex α)
+  has_sub ⦃subα⦄ = Sub.via_colex subα
+
+  instance abbrev pub has_div {ℓ} : {α : Type ℓ} ⦃divα : Div α⦄ → Div (Colex α)
+  has_div ⦃divα⦄ = Div.via_colex divα
+
+  instance abbrev pub has_smul {ℓ κ} :
+      {β : Type ℓ} {α : Type κ} ⦃smulβα : SMul β α⦄ → SMul β (Colex α)
+  has_smul ⦃smulβα⦄ = SMul.via_colex_smul smulβα
+
+  instance abbrev pub has_pow_left {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃powαβ : Pow α β⦄ → Pow (Colex α) β
+  has_pow_left ⦃powαβ⦄ = Pow.via_colex powαβ
+
+  mod _ {ℓ κ} {β : Type ℓ} {α : Type κ} where
+    instance abbrev pub has_vadd : ⦃vaddβα : VAdd β α⦄ → VAdd β (Colex α)
+    has_vadd ⦃vaddβα⦄ = VAdd.via_colex_vadd vaddβα
+
+    instance abbrev pub has_smul' : ⦃smulβα : SMul β α⦄ → SMul (Colex β) α
+    has_smul' ⦃smulβα⦄ = SMul.via_colex smulβα
+
+    instance abbrev pub has_vadd' : ⦃vaddβα : VAdd β α⦄ → VAdd (Colex β) α
+    has_vadd' ⦃vaddβα⦄ = VAdd.via_colex vaddβα
+
+  instance abbrev pub has_pow {ℓ κ} : {α : Type ℓ} {β : Type κ} ⦃powαβ : Pow α β⦄ → Pow α (Colex β)
+  has_pow ⦃powαβ⦄ = Pow.via_colex_exponent powαβ
+
+  instance abbrev pub semigroup {ℓ} : {α : Type ℓ} ⦃sgα : Semigroup α⦄ → Semigroup (Colex α)
+  semigroup ⦃sgα⦄ = record { to_mul = has_mul; mul_assoc' = unfold Colex in sgα.mul_assoc' }
+
+  instance abbrev pub add_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ → AddSemigroup (Colex α)
+  add_semigroup ⦃sgα⦄ = record { to_add = has_add; add_assoc' = unfold Colex in sgα.add_assoc' }
+
+  instance abbrev pub add_comm_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddCommSemigroup α⦄ → AddCommSemigroup (Colex α)
+  add_comm_semigroup ⦃sgα⦄ = record {
+    to_add_semigroup = add_semigroup;
+    add_comm' = unfold Colex in sgα.add_comm';
+  }
+
+  instance abbrev pub comm_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : CommSemigroup α⦄ → CommSemigroup (Colex α)
+  comm_semigroup ⦃sgα⦄ = record {
+    to_semigroup = semigroup;
+    mul_comm' = unfold Colex in sgα.mul_comm';
+  }
+
+  instance pub is_left_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃lcmα : IsLeftCancelMul α⦄ → IsLeftCancelMul (Colex α)
+  unfolding Colex
+  is_left_cancel_mul = search
+
+  instance pub is_left_cancel_add {ℓ} :
+      {α : Type ℓ} ⦃addα : Add α⦄ ⦃lcaα : IsLeftCancelAdd α⦄ → IsLeftCancelAdd (Colex α)
+  unfolding Colex
+  is_left_cancel_add = search
+
+  instance pub is_right_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃rcmα : IsRightCancelMul α⦄ → IsRightCancelMul (Colex α)
+  unfolding Colex
+  is_right_cancel_mul = search
+
+  mod _ {ℓ} {α : Type ℓ} ⦃addα : Add α⦄ where
+    instance pub is_right_cancel_add : ⦃rcaα : IsRightCancelAdd α⦄ → IsRightCancelAdd (Colex α)
+    unfolding Colex
+    is_right_cancel_add = search
+
+    instance pub is_cancel_add : ⦃caα : IsCancelAdd α⦄ → IsCancelAdd (Colex α)
+    unfolding Colex
+    is_cancel_add = search
+
+  instance pub is_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃cmα : IsCancelMul α⦄ → IsCancelMul (Colex α)
+  unfolding Colex
+  is_cancel_mul = search
+
+  instance abbrev pub left_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : LeftCancelSemigroup α⦄ → LeftCancelSemigroup (Colex α)
+  left_cancel_semigroup = record {
+    to_semigroup = semigroup;
+    to_is_left_cancel_mul = is_left_cancel_mul;
+  }
+
+  instance abbrev pub add_left_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddLeftCancelSemigroup α⦄ → AddLeftCancelSemigroup (Colex α)
+  add_left_cancel_semigroup = record {
+    to_add_semigroup = add_semigroup;
+    to_is_left_cancel_add = is_left_cancel_add;
+  }
+
+  instance abbrev pub add_right_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddRightCancelSemigroup α⦄ → AddRightCancelSemigroup (Colex α)
+  add_right_cancel_semigroup ⦃sgα⦄ = record {
+    to_add_semigroup = add_semigroup;
+    to_is_right_cancel_add = unfold Colex in sgα.to_is_right_cancel_add;
+  }
+
+  instance abbrev pub right_cancel_semigroup {ℓ} :
+      {α : Type ℓ} ⦃sgα : RightCancelSemigroup α⦄ → RightCancelSemigroup (Colex α)
+  right_cancel_semigroup = record {
+    to_semigroup = semigroup;
+    to_is_right_cancel_mul = is_right_cancel_mul;
+  }
+
+  instance abbrev pub add_zero_class {ℓ} :
+      {α : Type ℓ} ⦃azα : AddZeroClass α⦄ → AddZeroClass (Colex α)
+  add_zero_class ⦃azα⦄ = record {
+    to_zero = has_zero;
+    to_add = has_add;
+    zero_add' = unfold Colex in azα.zero_add';
+    add_zero' = unfold Colex in azα.add_zero';
+  }
+
+  instance abbrev pub mul_one_class {ℓ} : {α : Type ℓ} ⦃moα : MulOneClass α⦄ → MulOneClass (Colex α)
+  mul_one_class ⦃moα⦄ = record {
+    to_one = has_one;
+    to_mul = has_mul;
+    one_mul' = unfold Colex in moα.one_mul';
+    mul_one' = unfold Colex in moα.mul_one';
+  }
+
+  instance abbrev pub add_monoid {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → AddMonoid (Colex α)
+  add_monoid ⦃mα⦄ = record {
+    to_zero = has_zero;
+    to_add = has_add;
+    add_assoc' = unfold Colex in mα.add_assoc';
+    zero_add' = unfold Colex in mα.zero_add';
+    add_zero' = unfold Colex in mα.add_zero';
+    to_nsmul = NSMul.of_smul;
+    nsmul_zero' = unfold Colex in mα.nsmul_zero';
+    nsmul_succ' = unfold Colex in mα.nsmul_succ';
+  }
+
+  instance abbrev pub monoid {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → Monoid (Colex α)
+  monoid ⦃mα⦄ = record {
+    to_one = has_one;
+    to_mul = has_mul;
+    mul_assoc' = unfold Colex in mα.mul_assoc';
+    one_mul' = unfold Colex in mα.one_mul';
+    mul_one' = unfold Colex in mα.mul_one';
+    to_npow = NPow.of_pow;
+    npow_zero' = unfold Colex in mα.npow_zero';
+    npow_succ' = unfold Colex in mα.npow_succ';
+  }
+
+  instance abbrev pub add_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ → AddCommMonoid (Colex α)
+  add_comm_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    add_comm' = unfold Colex in mα.add_comm';
+  }
+
+  instance abbrev pub comm_monoid {ℓ} : {α : Type ℓ} ⦃mα : CommMonoid α⦄ → CommMonoid (Colex α)
+  comm_monoid ⦃mα⦄ = record { to_monoid = monoid; mul_comm' = unfold Colex in mα.mul_comm' }
+
+  instance abbrev pub add_left_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddLeftCancelMonoid α⦄ → AddLeftCancelMonoid (Colex α)
+  add_left_cancel_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    to_is_left_cancel_add' = unfold Colex in mα.to_is_left_cancel_add';
+  }
+
+  instance abbrev pub left_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : LeftCancelMonoid α⦄ → LeftCancelMonoid (Colex α)
+  left_cancel_monoid = record { to_monoid = monoid; to_is_left_cancel_mul' = is_left_cancel_mul }
+
+  instance abbrev pub add_right_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddRightCancelMonoid α⦄ → AddRightCancelMonoid (Colex α)
+  add_right_cancel_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    to_is_right_cancel_add' = unfold Colex in mα.to_is_right_cancel_add';
+  }
+
+  instance abbrev pub right_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : RightCancelMonoid α⦄ → RightCancelMonoid (Colex α)
+  right_cancel_monoid ⦃mα⦄ = record {
+    to_monoid = monoid;
+    to_is_right_cancel_mul' = unfold Colex in mα.to_is_right_cancel_mul';
+  }
+
+  instance abbrev pub add_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCancelMonoid α⦄ → AddCancelMonoid (Colex α)
+  add_cancel_monoid {α} = record {
+    to_add_left_cancel_monoid = add_left_cancel_monoid;
+    to_is_right_cancel_add' = (add_right_cancel_monoid {α = α}).to_is_right_cancel_add';
+  }
+
+  instance abbrev pub cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : CancelMonoid α⦄ → CancelMonoid (Colex α)
+  cancel_monoid {α} = record {
+    to_left_cancel_monoid = left_cancel_monoid;
+    to_is_right_cancel_mul' = (right_cancel_monoid {α = α}).to_is_right_cancel_mul';
+  }
+
+  instance abbrev pub add_cancel_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCancelCommMonoid α⦄ → AddCancelCommMonoid (Colex α)
+  add_cancel_comm_monoid {α} = record {
+    to_add_comm_monoid = add_comm_monoid;
+    to_is_left_cancel_add' = (add_left_cancel_monoid {α = α}).to_is_left_cancel_add';
+  }
+
+  instance abbrev pub cancel_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : CancelCommMonoid α⦄ → CancelCommMonoid (Colex α)
+  cancel_comm_monoid ⦃mα⦄ = record {
+    to_comm_monoid = comm_monoid;
+    to_is_left_cancel_mul' = is_left_cancel_mul ⦃lcmα = mα.to_is_left_cancel_mul'⦄;
+  }
+
+  instance abbrev pub involutive_inv {ℓ} :
+      {α : Type ℓ} ⦃iiα : InvolutiveInv α⦄ → InvolutiveInv (Colex α)
+  involutive_inv ⦃iiα⦄ = record { to_inv = has_inv; inv_inv' = unfold Colex in iiα.inv_inv' }
+
+  instance abbrev pub involutive_neg {ℓ} :
+      {α : Type ℓ} ⦃inα : InvolutiveNeg α⦄ → InvolutiveNeg (Colex α)
+  involutive_neg ⦃inα⦄ = record { to_neg = has_neg; neg_neg' = unfold Colex in inα.neg_neg' }
+
+  instance abbrev pub sub_neg_add_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubNegMonoid α⦄ → SubNegMonoid (Colex α)
+  sub_neg_add_monoid ⦃mα⦄ = record {
+    to_add_monoid = add_monoid;
+    to_neg = has_neg;
+    to_sub = has_sub;
+    to_zsmul = ZSMul.of_smul;
+    sub_eq_add_neg' = unfold Colex in mα.sub_eq_add_neg';
+    zsmul_zero'' = unfold Colex in mα.zsmul_zero'';
+    zsmul_succ'' = unfold Colex in mα.zsmul_succ'';
+    zsmul_neg'' = unfold Colex in mα.zsmul_neg'';
+  }
+
+  instance abbrev pub div_inv_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : DivInvMonoid α⦄ → DivInvMonoid (Colex α)
+  div_inv_monoid ⦃mα⦄ = record {
+    to_monoid = monoid;
+    to_inv = has_inv;
+    to_div = has_div;
+    to_zpow = ZPow.of_pow;
+    div_eq_mul_inv' = unfold Colex in mα.div_eq_mul_inv';
+    zpow_zero'' = unfold Colex in mα.zpow_zero'';
+    zpow_succ'' = unfold Colex in mα.zpow_succ'';
+    zpow_neg'' = unfold Colex in mα.zpow_neg'';
+  }
+
+  instance abbrev pub division_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : DivisionMonoid α⦄ → DivisionMonoid (Colex α)
+  division_monoid ⦃mα⦄ = record {
+    to_div_inv_monoid = div_inv_monoid;
+    inv_inv' = unfold Colex in mα.inv_inv';
+    mul_inv_rev' = unfold Colex in mα.mul_inv_rev';
+    inv_eq_of_mul' = unfold Colex in mα.inv_eq_of_mul';
+  }
+
+  instance abbrev pub subtraction_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubtractionMonoid α⦄ → SubtractionMonoid (Colex α)
+  subtraction_monoid ⦃mα⦄ = record {
+    to_sub_neg_monoid = sub_neg_add_monoid;
+    neg_neg' = unfold Colex in mα.neg_neg';
+    neg_add_rev' = unfold Colex in mα.neg_add_rev';
+    neg_eq_of_add' = unfold Colex in mα.neg_eq_of_add';
+  }
+
+  instance abbrev pub division_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : DivisionCommMonoid α⦄ → DivisionCommMonoid (Colex α)
+  division_comm_monoid ⦃mα⦄ = record {
+    to_division_monoid = division_monoid;
+    mul_comm' = unfold Colex in mα.mul_comm';
+  }
+
+  instance abbrev pub division_add_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃mα : SubtractionCommMonoid α⦄ → SubtractionCommMonoid (Colex α)
+  division_add_comm_monoid ⦃mα⦄ = record {
+    to_subtraction_monoid = subtraction_monoid;
+    add_comm' = unfold Colex in mα.add_comm';
+  }
+
+  instance abbrev pub add_group {ℓ} : {α : Type ℓ} ⦃gα : AddGroup α⦄ → AddGroup (Colex α)
+  add_group ⦃gα⦄ = record {
+    to_sub_neg_monoid = sub_neg_add_monoid;
+    neg_add_cancel' = unfold Colex in gα.neg_add_cancel';
+  }
+
+  instance abbrev pub group {ℓ} : {α : Type ℓ} ⦃gα : Group α⦄ → Group (Colex α)
+  group ⦃gα⦄ = record {
+    to_div_inv_monoid = div_inv_monoid;
+    inv_mul_cancel' = unfold Colex in gα.inv_mul_cancel';
+  }
+
+  instance abbrev pub comm_group {ℓ} : {α : Type ℓ} ⦃gα : CommGroup α⦄ → CommGroup (Colex α)
+  comm_group ⦃gα⦄ = record { to_group = group; mul_comm' = unfold Colex in gα.mul_comm' }
+
+  instance abbrev pub add_comm_group {ℓ} :
+      {α : Type ℓ} ⦃gα : AddCommGroup α⦄ → AddCommGroup (Colex α)
+  add_comm_group ⦃gα⦄ = record {
+    to_add_group = add_group;
+    add_comm' = unfold Colex in gα.add_comm';
+  }
+
+pub from Colex use
+    has_zero as Colex-has_zero, has_one as Colex-has_one, has_add as Colex-has_add,
+    has_mul as Colex-has_mul, has_neg as Colex-has_neg, has_inv as Colex-has_inv,
+    has_sub as Colex-has_sub, has_div as Colex-has_div, has_smul as Colex-has_smul,
+    has_pow_left as Colex-has_pow_left, has_vadd as Colex-has_vadd, has_smul' as Colex-has_smul',
+    has_vadd' as Colex-has_vadd', has_pow as Colex-has_pow, semigroup as Colex-semigroup,
+    add_semigroup as Colex-add_semigroup, add_comm_semigroup as Colex-add_comm_semigroup,
+    comm_semigroup as Colex-comm_semigroup, is_left_cancel_mul as Colex-is_left_cancel_mul,
+    is_left_cancel_add as Colex-is_left_cancel_add,
+    is_right_cancel_mul as Colex-is_right_cancel_mul,
+    is_right_cancel_add as Colex-is_right_cancel_add, is_cancel_add as Colex-is_cancel_add,
+    is_cancel_mul as Colex-is_cancel_mul, left_cancel_semigroup as Colex-left_cancel_semigroup,
+    add_left_cancel_semigroup as Colex-add_left_cancel_semigroup,
+    add_right_cancel_semigroup as Colex-add_right_cancel_semigroup,
+    right_cancel_semigroup as Colex-right_cancel_semigroup, add_zero_class as Colex-add_zero_class,
+    mul_one_class as Colex-mul_one_class, add_monoid as Colex-add_monoid, monoid as Colex-monoid,
+    add_comm_monoid as Colex-add_comm_monoid, comm_monoid as Colex-comm_monoid,
+    add_left_cancel_monoid as Colex-add_left_cancel_monoid,
+    left_cancel_monoid as Colex-left_cancel_monoid,
+    add_right_cancel_monoid as Colex-add_right_cancel_monoid,
+    right_cancel_monoid as Colex-right_cancel_monoid, add_cancel_monoid as Colex-add_cancel_monoid,
+    cancel_monoid as Colex-cancel_monoid, add_cancel_comm_monoid as Colex-add_cancel_comm_monoid,
+    cancel_comm_monoid as Colex-cancel_comm_monoid, involutive_inv as Colex-involutive_inv,
+    involutive_neg as Colex-involutive_neg, sub_neg_add_monoid as Colex-sub_neg_add_monoid,
+    div_inv_monoid as Colex-div_inv_monoid, division_monoid as Colex-division_monoid,
+    subtraction_monoid as Colex-subtraction_monoid,
+    division_comm_monoid as Colex-division_comm_monoid,
+    division_add_comm_monoid as Colex-division_add_comm_monoid, add_group as Colex-add_group,
+    group as Colex-group, comm_group as Colex-comm_group, add_comm_group as Colex-add_comm_group
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub to_colex-zero : ⦃zeroα : Zero α⦄ → ⟦ to_colex {α = α} ⟧ 𝟘 ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-zero = refl
+
+  pub to_colex-one : ⦃oneα : One α⦄ → ⟦ to_colex {α = α} ⟧ 𝟙 ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-one = refl
+
+  pub to_colex-eq-zero : ⦃zeroα : Zero α⦄ {a : α} → ⟦ to_colex {α = α} ⟧ a ≡ 𝟘 ↔ a ≡ 𝟘
+  unfolding Colex DFunLike.coe Equiv.refl to_colex
+  to_colex-eq-zero = Iff.rfl
+
+  pub to_colex-eq-one : ⦃oneα : One α⦄ {a : α} → ⟦ to_colex {α = α} ⟧ a ≡ 𝟙 ↔ a ≡ 𝟙
+  unfolding Colex DFunLike.coe Equiv.refl to_colex
+  to_colex-eq-one = Iff.rfl
+
+  pub of_colex-one : ⦃oneα : One α⦄ → ⟦ of_colex {α = α} ⟧ 𝟙 ≡ 𝟙
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-one = refl
+
+  pub of_colex-zero : ⦃zeroα : Zero α⦄ → ⟦ of_colex {α = α} ⟧ 𝟘 ≡ 𝟘
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-zero = refl
+
+  pub of_colex-eq-zero : ⦃zeroα : Zero α⦄ {a : Colex α} → ⟦ of_colex {α = α} ⟧ a ≡ 𝟘 ↔ a ≡ 𝟘
+  unfolding Colex DFunLike.coe Equiv.refl of_colex
+  of_colex-eq-zero = Iff.rfl
+
+  pub of_colex-eq-one : ⦃oneα : One α⦄ {a : Colex α} → ⟦ of_colex {α = α} ⟧ a ≡ 𝟙 ↔ a ≡ 𝟙
+  unfolding Colex DFunLike.coe Equiv.refl of_colex
+  of_colex-eq-one = Iff.rfl
+
+  pub to_colex-add : ⦃addα : Add α⦄ (a b : α)
+      → ⟦ to_colex {α = α} ⟧ (a + b) ≡ ⟦ to_colex {α = α} ⟧ a + ⟦ to_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-add a b = refl
+
+  pub to_colex-mul : ⦃mulα : Mul α⦄ (a b : α)
+      → ⟦ to_colex {α = α} ⟧ (a * b) ≡ ⟦ to_colex {α = α} ⟧ a * ⟦ to_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-mul a b = refl
+
+  pub of_colex-add : ⦃addα : Add α⦄ (a b : Colex α)
+      → ⟦ of_colex {α = α} ⟧ (a + b) ≡ ⟦ of_colex {α = α} ⟧ a + ⟦ of_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-add a b = refl
+
+  pub of_colex-mul : ⦃mulα : Mul α⦄ (a b : Colex α)
+      → ⟦ of_colex {α = α} ⟧ (a * b) ≡ ⟦ of_colex {α = α} ⟧ a * ⟦ of_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-mul a b = refl
+
+  pub to_colex-neg : ⦃negα : Neg α⦄ (a : α) → ⟦ to_colex {α = α} ⟧ (- a) ≡ - ⟦ to_colex {α = α} ⟧ a
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-neg a = refl
+
+  pub to_colex-inv :
+      ⦃invα : Inv α⦄ (a : α) → ⟦ to_colex {α = α} ⟧ (a ⁻¹) ≡ (⟦ to_colex {α = α} ⟧ a) ⁻¹
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-inv a = refl
+
+  pub of_colex-neg :
+      ⦃negα : Neg α⦄ (a : Colex α) → ⟦ of_colex {α = α} ⟧ (- a) ≡ - ⟦ of_colex {α = α} ⟧ a
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-neg a = refl
+
+  pub of_colex-inv :
+      ⦃invα : Inv α⦄ (a : Colex α) → ⟦ of_colex {α = α} ⟧ (a ⁻¹) ≡ (⟦ of_colex {α = α} ⟧ a) ⁻¹
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-inv a = refl
+
+  pub to_colex-sub : ⦃subα : Sub α⦄ (a b : α)
+      → ⟦ to_colex {α = α} ⟧ (a - b) ≡ ⟦ to_colex {α = α} ⟧ a - ⟦ to_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-sub a b = refl
+
+  pub to_colex-div : ⦃divα : Div α⦄ (a b : α)
+      → ⟦ to_colex {α = α} ⟧ (a / b) ≡ ⟦ to_colex {α = α} ⟧ a / ⟦ to_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-div a b = refl
+
+  pub of_colex-sub : ⦃subα : Sub α⦄ (a b : Colex α)
+      → ⟦ of_colex {α = α} ⟧ (a - b) ≡ ⟦ of_colex {α = α} ⟧ a - ⟦ of_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-sub a b = refl
+
+  pub of_colex-div : ⦃divα : Div α⦄ (a b : Colex α)
+      → ⟦ of_colex {α = α} ⟧ (a / b) ≡ ⟦ of_colex {α = α} ⟧ a / ⟦ of_colex {α = α} ⟧ b
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-div a b = refl
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃powαβ : Pow α β⦄ where
+  pub to_colex-pow : (a : α) (b : β) → ⟦ to_colex {α = α} ⟧ (a ^ b) ≡ ⟦ to_colex {α = α} ⟧ a ^ b
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-pow a b = refl
+
+  pub of_colex-pow :
+      (a : Colex α) (b : β) → ⟦ of_colex {α = α} ⟧ (a ^ b) ≡ ⟦ of_colex {α = α} ⟧ a ^ b
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-pow a b = refl
+
+  pub pow-to_colex : (a : α) (b : β) → a ^ ⟦ to_colex {α = β} ⟧ b ≡ a ^ b
+  unfolding DFunLike.coe Equiv.refl to_colex
+  pow-to_colex a b = refl
+
+  pub pow-of_colex : (a : α) (b : Colex β) → a ^ ⟦ of_colex {α = β} ⟧ b ≡ a ^ b
+  unfolding DFunLike.coe Equiv.refl of_colex
+  pow-of_colex a b = refl
+
+mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+  pub to_colex-vadd : ⦃vaddβα : VAdd β α⦄ (b : β) (a : α)
+      → ⟦ to_colex {α = α} ⟧ (b +ᵥ a) ≡ b +ᵥ ⟦ to_colex {α = α} ⟧ a
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-vadd b a = refl
+
+  pub to_colex-smul : ⦃smulβα : SMul β α⦄ (b : β) (a : α)
+      → ⟦ to_colex {α = α} ⟧ (b • a) ≡ b • ⟦ to_colex {α = α} ⟧ a
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-smul b a = refl
+
+  pub of_colex-smul : ⦃smulβα : SMul β α⦄ (b : β) (a : Colex α)
+      → ⟦ of_colex {α = α} ⟧ (b • a) ≡ b • ⟦ of_colex {α = α} ⟧ a
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-smul b a = refl
+
+  pub of_colex-vadd : ⦃vaddβα : VAdd β α⦄ (b : β) (a : Colex α)
+      → ⟦ of_colex {α = α} ⟧ (b +ᵥ a) ≡ b +ᵥ ⟦ of_colex {α = α} ⟧ a
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-vadd b a = refl
+
+  pub to_colex-vadd' : ⦃vaddβα : VAdd β α⦄ (b : β) (a : α) → ⟦ to_colex {α = β} ⟧ b +ᵥ a ≡ b +ᵥ a
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-vadd' b a = refl
+
+  pub to_colex-smul' : ⦃smulβα : SMul β α⦄ (b : β) (a : α) → ⟦ to_colex {α = β} ⟧ b • a ≡ b • a
+  unfolding DFunLike.coe Equiv.refl to_colex
+  to_colex-smul' b a = refl
+
+  pub of_colex-vadd' :
+      ⦃vaddβα : VAdd β α⦄ (b : Colex β) (a : α) → ⟦ of_colex {α = β} ⟧ b +ᵥ a ≡ b +ᵥ a
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-vadd' b a = refl
+
+  pub of_colex-smul' :
+      ⦃smulβα : SMul β α⦄ (b : Colex β) (a : α) → ⟦ of_colex {α = β} ⟧ b • a ≡ b • a
+  unfolding DFunLike.coe Equiv.refl of_colex
+  of_colex-smul' b a = refl
+
+pub mod IsLeftRegular where
+  pub to_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α}
+      → IsLeftRegular (⟦ Root.to_colex {α = α} ⟧ a) ↔ IsLeftRegular a
+  unfolding mathlib.Order.Lex.to_colex Colex DFunLike.coe Equiv.refl
+  to_colex = Iff.rfl
+
+pub mod IsAddLeftRegular where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+    pub to_colex : {a : α} → IsAddLeftRegular (⟦ Root.to_colex {α = α} ⟧ a) ↔ IsAddLeftRegular a
+    unfolding mathlib.Order.Lex.to_colex Colex DFunLike.coe Equiv.refl
+    to_colex = Iff.rfl
+
+    pub of_colex :
+        {a : Colex α} → IsAddLeftRegular (⟦ Root.of_colex {α = α} ⟧ a) ↔ IsAddLeftRegular a
+    unfolding mathlib.Order.Lex.of_colex Colex DFunLike.coe Equiv.refl
+    of_colex = Iff.rfl
+
+pub mod IsLeftRegular where
+  pub of_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : Colex α}
+      → IsLeftRegular (⟦ Root.of_colex {α = α} ⟧ a) ↔ IsLeftRegular a
+  unfolding mathlib.Order.Lex.of_colex Colex DFunLike.coe Equiv.refl
+  of_colex = Iff.rfl
+
+pub mod IsRightRegular where
+  pub to_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α}
+      → IsRightRegular (⟦ Root.to_colex {α = α} ⟧ a) ↔ IsRightRegular a
+  unfolding mathlib.Order.Lex.to_colex Colex DFunLike.coe Equiv.refl
+  to_colex = Iff.rfl
+
+pub mod IsAddRightRegular where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+    pub to_colex : {a : α} → IsAddRightRegular (⟦ Root.to_colex {α = α} ⟧ a) ↔ IsAddRightRegular a
+    unfolding mathlib.Order.Lex.to_colex Colex DFunLike.coe Equiv.refl
+    to_colex = Iff.rfl
+
+    pub of_colex :
+        {a : Colex α} → IsAddRightRegular (⟦ Root.of_colex {α = α} ⟧ a) ↔ IsAddRightRegular a
+    unfolding mathlib.Order.Lex.of_colex Colex DFunLike.coe Equiv.refl
+    of_colex = Iff.rfl
+
+pub mod IsRightRegular where
+  pub of_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : Colex α}
+      → IsRightRegular (⟦ Root.of_colex {α = α} ⟧ a) ↔ IsRightRegular a
+  unfolding mathlib.Order.Lex.of_colex Colex DFunLike.coe Equiv.refl
+  of_colex = Iff.rfl
+
+pub mod IsAddRegular where
+  pub to_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α}
+      → IsAddRegular (⟦ Root.to_colex {α = α} ⟧ a) ↔ IsAddRegular a
+  unfolding mathlib.Order.Lex.to_colex Colex DFunLike.coe Equiv.refl
+  to_colex = Iff.rfl
+
+pub mod IsRegular where
+  pub to_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α}
+      → IsRegular (⟦ Root.to_colex {α = α} ⟧ a) ↔ IsRegular a
+  unfolding mathlib.Order.Lex.to_colex Colex DFunLike.coe Equiv.refl
+  to_colex = Iff.rfl
+
+pub mod IsAddRegular where
+  pub of_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : Colex α}
+      → IsAddRegular (⟦ Root.of_colex {α = α} ⟧ a) ↔ IsAddRegular a
+  unfolding mathlib.Order.Lex.of_colex Colex DFunLike.coe Equiv.refl
+  of_colex = Iff.rfl
+
+pub mod IsRegular where
+  pub of_colex {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : Colex α}
+      → IsRegular (⟦ Root.of_colex {α = α} ⟧ a) ↔ IsRegular a
+  unfolding mathlib.Order.Lex.of_colex Colex DFunLike.coe Equiv.refl
+  of_colex = Iff.rfl
 
 -- ── rulesets
-pub ruleset simps = (pos_part-lt, pos_part-sub-neg_part, neg_part-sub-pos_part, le_one_part-eq-inv,
-    le_one_part_of_le-one, one-le-one_le_part, pos_part-eq_self, pos_part-pos, one-lt-le_one_part,
-    one_le_part-eq_self, one_le_part-eq-one, one_le_part_of_le-one, le_one_part-eq-one,
-    one_le_part-div-le_one_part, one-le-le_one_part, one-lt-le_one_part_iff, neg_part_nonneg,
-    neg_part-eq-zero, neg_part-pos_iff, one_le_part-lt, pos_part_nonneg, pos_part-eq-zero,
-    pos_part-pos_iff, le_one_part-one, le_one_part-div-one_le_part, neg_part-zero,
-    neg_part_of_nonneg, neg_part-lt, le_one_part-inv, pos_part-zero, neg_part-eq-neg, neg_part-pos,
-    pos_part_of_nonpos, le_one_part-lt, pos_part_of_nonneg, one_le_part-one, neg_part_of_nonpos,
-    neg_part-neg, one-lt-one_le_part_iff, one-lt-one_le_part, one_le_part_of_one-le,
-    le_one_part_of_one-le)
+pub ruleset simps = (pow-to_lex, IsRightRegular.of_dual, IsRegular.of_lex, to_dual-sub,
+    to_dual-eq-one, of_lex-eq-zero, IsAddRegular.of_colex, to_colex-eq-zero, to_dual-add,
+    IsAddLeftRegular.of_lex, IsRegular.to_dual, of_lex-eq-one, IsAddLeftRegular.of_colex,
+    to_dual-smul', of_dual-eq-zero, of_dual-smul', of_colex-one, of_colex-eq-zero,
+    IsLeftRegular.to_lex, IsAddRightRegular.to_lex, of_dual-vadd', IsLeftRegular.to_dual,
+    to_lex-inv, to_dual-vadd', IsAddRightRegular.of_dual, of_lex-div, of_dual-mul, to_lex-one,
+    pow-of_colex, of_lex-smul', IsAddRegular.to_dual, IsAddRegular.to_dualᵖ,
+    IsAddLeftRegular.to_lex, IsAddRegular.to_lex, IsAddRightRegular.of_colex, to_lex-div,
+    of_colex-sub, IsRightRegular.to_colex, of_dual-neg, to_dual-one, IsLeftRegular.of_dual,
+    IsAddRegular.of_lex, of_colex-pow, to_lex-eq-one, IsRightRegular.to_lex, of_dual-inv,
+    IsRegular.to_lex, IsLeftRegular.to_colex, of_colex-add, to_lex-smul', of_colex-mul,
+    IsRegular.of_dual, pow-to_dual, of_dual-eq-one, IsAddLeftRegular.to_dual, of_lex-mul,
+    to_dual-mul, to_lex-sub, to_dual-smul, to_lex-eq-zero, IsRegular.of_colex, IsLeftRegular.of_lex,
+    of_colex-eq-one, IsAddRightRegular.of_lex, IsAddRegular.to_colex, IsLeftRegular.of_colex,
+    IsAddRightRegular.to_dual, IsAddRegular.of_dual, to_colex-vadd, of_lex-inv, to_colex-vadd',
+    to_lex-add, IsAddLeftRegular.to_colex, to_colex-zero, of_dual-zero, IsAddLeftRegular.of_dual,
+    of_lex-add, of_dual-sub, of_lex-pow, of_colex-neg, pow-of_lex, of_dual-one, of_colex-inv,
+    of_lex-vadd, to_lex-mul, to_colex-eq-one, to_colex-sub, to_colex-smul', of_colex-zero,
+    to_dual-vadd, to_dual-neg, pow-of_dual, IsRightRegular.to_dual, IsRegular.to_colex,
+    IsRightRegular.of_lex, of_lex-smul, to_lex-neg, of_lex-sub, IsRightRegular.of_colex,
+    to_lex-smul, pow-to_colex, of_lex-zero, of_lex-one, to_colex-one, to_dual-zero, to_colex-add,
+    to_lex-pow, to_dual-pow, to_colex-smul, IsAddRightRegular.to_colex, to_lex-vadd', of_dual-div,
+    to_lex-zero, to_dual-div, to_dual-eq-zero, to_colex-div, of_dual-add, of_colex-smul, of_lex-neg,
+    of_lex-vadd', of_colex-div, of_colex-vadd', to_colex-neg, to_lex-vadd, of_colex-vadd,
+    to_colex-pow, of_colex-smul', of_dual-vadd, to_colex-inv, of_dual-smul, to_dual-inv,
+    to_colex-mul, of_dual-pow)

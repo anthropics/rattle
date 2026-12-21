@@ -1,120 +1,261 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The tree that a handle points at.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+-- What the parser's waiting tasks will do, and why they end.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
 from Rattle.base.specs.Text use Text
-from Rattle.syntax.specs.Ast use Ast, Sort
-from Rattle.syntax.specs.Input use Input, from_source
-from Rattle.syntax.specs.Internal.Entries use is_laid, lay, part_of
-from Rattle.syntax.specs.Internal.Meaning use any_tree, last_tree, reading
-from Rattle.syntax.specs.Internal.Nodes use are_packed, no_node, trees_of
-from Rattle.syntax.specs.Internal.Roles use all_fit, fits
-from Rattle.syntax.specs.Internal.Tree use Role, Tree, children_fit, input_in, is_whole, text_in
-from Rattle.syntax.types use
-    End, form-Form as Form, input-Entry as Entry, tree-Node as Node, view-Subtree as SubtreeView,
-    view-TreeText as TreeTextView, view-TreeTokens as TreeTokensView, view-tree-Tree as TreeView
-from RattleLemmas.Tests use if◌then◌else◌
-from native.Bool use leb
-from native.List use drop, get_or, length, take
-from std.Bool use Bool, false, true, ◌&&◌
+from Rattle.syntax.specs.Internal.Nesting use unlimited
+from Rattle.syntax.specs.Internal.Productions use
+    after_block_like, after_pattern_path, after_primary_up_to, after_type_argument, after_type_path,
+    after_value_path, alternative, angle_comma, annotation, arm_body, arm_list, arms_up_to,
+    array_rest, array_type_rest, as_trait, binary, binary_end, block, block_like, bound_list,
+    bounds_up_to, cast_end, clause_list, closing_angle, closure_body, closure_parameters_up_to,
+    condition, else_branch, expression, expression_end, expression_list, expressions_up_to,
+    field_patterns_up_to, field_values_up_to, finally, further_alternatives_up_to,
+    further_segments_up_to, generic_argument, generic_arguments_up_to, import, imports_up_to,
+    initializer, input_list, inputs_up_to, let_else, method_arguments, operators_up_to, path,
+    pattern, pattern_rest, patterns_up_to, plain_parameter, plus, range_end, range_pattern,
+    result_type, segment, semicolon, statements_up_to, struct_base, trait_path, tuple_pattern_rest,
+    tuple_rest, tuple_type_rest, ty, types_up_to
+from Rattle.syntax.specs.Internal.Spans use Gap, gap_of, with_gap
+from Rattle.syntax.specs.Internal.Steps use
+    Mark, Rule, State, close, comma, eat, expect, group, optional, optional_token, ◌>>◌
+from Rattle.syntax.specs.Internal.TypeProductions use after_type_arguments
+from Rattle.syntax.specs.Positions use is_edge
+from Rattle.syntax.types use CloseBrace, CloseParen, Comma, Or, Semicolon, parser-tasks-Task as Task
+from RattleLemmas.Options use or_else
+from native.Bool use leb, ltb
+from std.Bool use Bool, true, ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+from std.Option use Option, get_or, none as None, some as Some
 
-abbrev pub text_of : TreeTextView → Text
-text_of (TreeTextView.Borrowed text) = text.now
-text_of (TreeTextView.Owned source) = source
+abbrev pub rule_of : Task → Rule
+rule_of (Task.Expect kind) = expect kind
+rule_of (Task.OptionalToken kind) = optional_token kind
+rule_of Task.Group = group
+rule_of (Task.Close start form) = close start.stack_len form
+rule_of (Task.CloseAfter kind start form) = expect kind >> close start.stack_len form
+rule_of Task.Type = ty
+rule_of (Task.AfterTypePath start) = after_type_path start.stack_len
+rule_of (Task.Path is_type) = path is_type
+rule_of Task.AsTrait = as_trait
+rule_of (Task.Segment is_type) = segment is_type
+rule_of (Task.FurtherSegments is_type limit) = further_segments_up_to limit is_type
+rule_of Task.GenericArgument = generic_argument
+rule_of (Task.MoreGenericArguments limit) = angle_comma >> generic_arguments_up_to limit
+rule_of (Task.AfterTypeArgument start) = after_type_argument start.stack_len
+rule_of (Task.AfterTypeArguments start) = after_type_arguments start.stack_len
+rule_of Task.ClosingAngle = closing_angle
+rule_of (Task.TupleTypeRest start) = tuple_type_rest start.stack_len
+rule_of Task.InputList = input_list
+rule_of (Task.MoreTypes limit) = comma CloseParen >> types_up_to limit
+rule_of (Task.MoreInputs limit) = comma CloseParen >> inputs_up_to limit
+rule_of (Task.ArrayTypeRest start) = array_type_rest start.stack_len
+rule_of Task.ResultType = result_type
+rule_of Task.Annotation = annotation
+rule_of Task.BoundList = bound_list
+rule_of (Task.MoreBounds limit) = plus >> bounds_up_to limit
+rule_of Task.TraitPath = trait_path
+rule_of Task.Pattern = pattern
+rule_of (Task.PatternRest start) = pattern_rest start.stack_len
+rule_of (Task.FurtherAlternatives limit) = further_alternatives_up_to limit
+rule_of Task.Alternative = alternative
+rule_of (Task.RangePattern start) = range_pattern start.stack_len
+rule_of (Task.AfterPatternPath start) = after_pattern_path start.stack_len
+rule_of (Task.MorePatterns closer limit) = comma closer >> patterns_up_to limit closer
+rule_of (Task.MoreFieldPatterns limit) = comma CloseBrace >> field_patterns_up_to limit
+rule_of (Task.TuplePatternRest start) = tuple_pattern_rest start.stack_len
+rule_of Task.Expression = expression
+rule_of Task.Condition = condition
+rule_of (Task.Binary lowest structs) = binary lowest structs
+rule_of (Task.Operators start lowest structs limit) =
+    operators_up_to limit start.stack_len lowest structs
+rule_of (Task.CastEnd start) = cast_end start.stack_len
+rule_of (Task.BinaryEnd start level) = binary_end start.stack_len level
+rule_of (Task.RangeEnd start) = range_end start.stack_len
+rule_of (Task.OptionalExpression sign) = optional sign expression
+rule_of (Task.Suffixes start lowest structs limit) =
+    after_primary_up_to limit start.stack_len lowest structs
+rule_of (Task.MethodArguments start) = method_arguments start.stack_len
+rule_of (Task.ExpressionList closer) = expression_list closer
+rule_of (Task.MoreExpressions closer limit) = comma closer >> expressions_up_to limit closer
+rule_of (Task.AfterValuePath start structs) = after_value_path start.stack_len structs
+rule_of (Task.MoreFieldValues limit) = comma CloseBrace >> field_values_up_to limit
+rule_of Task.StructBase = struct_base
+rule_of (Task.TupleRest start) = tuple_rest start.stack_len
+rule_of (Task.ArrayRest start) = array_rest start.stack_len
+rule_of (Task.MoreClosureParameters limit) = comma Or >> closure_parameters_up_to limit
+rule_of Task.PlainParameter = plain_parameter
+rule_of (Task.ClosureBody structs) = closure_body structs
+rule_of Task.ClauseList = clause_list
+rule_of Task.Block = block
+rule_of (Task.Statements limit) = statements_up_to limit
+rule_of (Task.AfterBlockLike start separator) = after_block_like start.stack_len separator
+rule_of (Task.ExpressionEnd separator) = expression_end separator
+rule_of (Task.Semicolon start) = semicolon start.stack_len
+rule_of (Task.StatementEnd start) = expression_end Semicolon >> semicolon start.stack_len
+rule_of Task.Initializer = initializer
+rule_of Task.LetElse = let_else
+rule_of Task.BlockLike = block_like
+rule_of Task.Finally = finally
+rule_of Task.ElseBranch = else_branch
+rule_of Task.ArmList = arm_list
+rule_of (Task.MoreArms limit) = eat Comma >> arms_up_to limit
+rule_of Task.ArmBody = arm_body
+rule_of Task.Import = import
+rule_of (Task.MoreImports limit) = comma CloseBrace >> imports_up_to limit
 
-abbrev pub entries_of : TreeTokensView → List Entry
-entries_of (TreeTokensView.Borrowed entries _) = entries.now
-entries_of (TreeTokensView.Owned entries) = entries
+-- The state once all the tasks have run.
+abbrev pub resume : List Task → State → State
+resume [] state = state
+resume (task ∷ later) state = resume later (rule_of task unlimited state)
 
-abbrev pub offset_of : TreeTokensView → ℕ
-offset_of (TreeTokensView.Borrowed _ offset) = offset
-offset_of (TreeTokensView.Owned _) = 0
+-- Marks
 
-unfoldable pub tree_input : TreeView → Input
-tree_input tree = lay 0 (entries_of tree.tokens) (offset_of tree.tokens) (text_of tree.text)
+abbrev pub mark_of : Task → Option Mark
+mark_of (Task.Close start _) = Some start.stack_len
+mark_of (Task.CloseAfter _ start _) = Some start.stack_len
+mark_of (Task.AfterTypePath start) = Some start.stack_len
+mark_of (Task.AfterTypeArgument start) = Some start.stack_len
+mark_of (Task.AfterTypeArguments start) = Some start.stack_len
+mark_of (Task.TupleTypeRest start) = Some start.stack_len
+mark_of (Task.ArrayTypeRest start) = Some start.stack_len
+mark_of (Task.PatternRest start) = Some start.stack_len
+mark_of (Task.RangePattern start) = Some start.stack_len
+mark_of (Task.AfterPatternPath start) = Some start.stack_len
+mark_of (Task.TuplePatternRest start) = Some start.stack_len
+mark_of (Task.Operators start _ _ _) = Some start.stack_len
+mark_of (Task.CastEnd start) = Some start.stack_len
+mark_of (Task.BinaryEnd start _) = Some start.stack_len
+mark_of (Task.RangeEnd start) = Some start.stack_len
+mark_of (Task.Suffixes start _ _ _) = Some start.stack_len
+mark_of (Task.MethodArguments start) = Some start.stack_len
+mark_of (Task.AfterValuePath start _) = Some start.stack_len
+mark_of (Task.TupleRest start) = Some start.stack_len
+mark_of (Task.ArrayRest start) = Some start.stack_len
+mark_of (Task.AfterBlockLike start _) = Some start.stack_len
+mark_of (Task.Semicolon start) = Some start.stack_len
+mark_of (Task.StatementEnd start) = Some start.stack_len
+mark_of _ = None
 
-abbrev pub root_of : TreeView → Tree
-root_of tree = last_tree (trees_of (tree_input tree) tree.nodes)
+abbrev pub start_of : Task → Option Gap
+start_of (Task.Close start _) = Some (gap_of start)
+start_of (Task.CloseAfter _ start _) = Some (gap_of start)
+start_of (Task.AfterTypePath start) = Some (gap_of start)
+start_of (Task.AfterTypeArgument start) = Some (gap_of start)
+start_of (Task.AfterTypeArguments start) = Some (gap_of start)
+start_of (Task.TupleTypeRest start) = Some (gap_of start)
+start_of (Task.ArrayTypeRest start) = Some (gap_of start)
+start_of (Task.PatternRest start) = Some (gap_of start)
+start_of (Task.RangePattern start) = Some (gap_of start)
+start_of (Task.AfterPatternPath start) = Some (gap_of start)
+start_of (Task.TuplePatternRest start) = Some (gap_of start)
+start_of (Task.Operators start _ _ _) = Some (gap_of start)
+start_of (Task.CastEnd start) = Some (gap_of start)
+start_of (Task.BinaryEnd start _) = Some (gap_of start)
+start_of (Task.RangeEnd start) = Some (gap_of start)
+start_of (Task.Suffixes start _ _ _) = Some (gap_of start)
+start_of (Task.MethodArguments start) = Some (gap_of start)
+start_of (Task.AfterValuePath start _) = Some (gap_of start)
+start_of (Task.TupleRest start) = Some (gap_of start)
+start_of (Task.ArrayRest start) = Some (gap_of start)
+start_of (Task.AfterBlockLike start _) = Some (gap_of start)
+start_of (Task.Semicolon start) = Some (gap_of start)
+start_of (Task.StatementEnd start) = Some (gap_of start)
+start_of _ = None
 
-unfoldable pub node_at : SubtreeView → Node
-node_at it = get_or it.tree.now.nodes it.index no_node
+abbrev pub starts_of : List Task → List Gap
+starts_of [] = []
+starts_of (task ∷ later) = with_gap (start_of task) (starts_of later)
 
-abbrev pub all_trees : SubtreeView → List Tree
-all_trees it = trees_of (tree_input it.tree.now) it.tree.now.nodes
+abbrev pub is_on_edge : Text → Option Gap → Bool
+is_on_edge text (Some gap) = is_edge text gap.end
+is_on_edge text None = true
 
-unfoldable pub leaf_text : SubtreeView → Text
-leaf_text it =
-    let node = node_at it in
-    if node.is_leaf then take node.len (drop node.start (text_of it.tree.now.text)) else []
+-- Each node that the tasks will close starts between two characters.
+abbrev pub are_on_edges : Text → List Task → Bool
+are_on_edges text [] = true
+are_on_edges text (task ∷ later) = is_on_edge text (start_of task) && are_on_edges text later
 
-unfoldable pub leaf_input : SubtreeView → Input
-leaf_input it =
-    let node = node_at it in
-    if node.is_leaf then part_of (tree_input it.tree.now) node.start node.len else []
+abbrev pub first_mark : List Task → ℕ
+first_mark [] = 0
+first_mark (task ∷ later) = get_or (mark_of task) (first_mark later)
 
-unfoldable pub children_of : SubtreeView → List Tree
-children_of it =
-    let node = node_at it in
-    if node.is_leaf
-    then []
-    else take node.child_count (drop node.first_child (take it.index (all_trees it)))
+abbrev pub last_mark : List Task → Option Mark
+last_mark [] = None
+last_mark (task ∷ later) = or_else (last_mark later) (mark_of task)
 
-abbrev pub tree_at : SubtreeView → Tree
-tree_at it =
-    any_tree (node_at it).form (node_at it).token (leaf_text it) (leaf_input it) (children_of it)
+-- How many of the nodes on the stack will stay as they are.
+abbrev pub kept : List Task → (nodes : ℕ) → ℕ
+kept tasks nodes = get_or (last_mark tasks) nodes
 
-abbrev pub sibling : SubtreeView → ℕ → SubtreeView
-sibling it count = record it { index = it.index + count }
+-- At level 0, every token would count as an operator.
+abbrev pub has_level : Task → Bool
+has_level (Task.Binary lowest _) = ltb 0 lowest
+has_level (Task.Operators _ lowest _ _) = ltb 0 lowest
+has_level (Task.Suffixes _ lowest _ _) = ltb 0 lowest
+has_level _ = true
 
-abbrev pub child_at : SubtreeView → ℕ → SubtreeView
-child_at it index = record it { index = (node_at it).first_child + index }
+-- An inner node ends first.
+abbrev pub are_sound : List Task → Bool
+are_sound [] = true
+are_sound (task ∷ later) =
+    has_level task && leb (first_mark later) (first_mark (task ∷ later)) && are_sound later
 
-abbrev pub subtrees : (first : SubtreeView) (count : ℕ) → List Tree
-subtrees first zero = []
-subtrees first (suc count) = tree_at first ∷ subtrees (sibling first 1) count
+-- Work
 
-abbrev pub read_as : Form → (sort : Sort) → SubtreeView → Ast sort
-read_as form sort it = reading sort form End [] (children_of it)
+-- The budget of a rule bounds the load that it adds before it reads a byte. A rank pays for a few
+-- tasks of lower ranks. A whole list is six ranks above one round, as `MAX_FILE_BYTES` is below 64 ^ 6.
+abbrev pub rank : ℕ → ℕ
+rank number = 64 ^ number
 
-abbrev pub is_owned : TreeTextView → Bool
-is_owned (TreeTextView.Owned _) = true
-is_owned _ = false
+abbrev pub budget : Task → ℕ
+budget Task.Type = rank 4
+budget (Task.Path _) = rank 3
+budget (Task.Segment _) = rank 2
+budget Task.GenericArgument = rank 5
+budget (Task.MoreGenericArguments limit) = limit * rank 6
+budget (Task.AfterTypeArguments _) = 2 * rank 1
+budget (Task.TupleTypeRest _) = rank 12
+budget Task.InputList = rank 1
+budget (Task.MoreTypes limit) = limit * rank 5
+budget (Task.MoreInputs limit) = limit * rank 5
+budget Task.BoundList = rank 12
+budget (Task.MoreBounds limit) = limit * rank 5
+budget Task.TraitPath = rank 3
+budget Task.Pattern = rank 5
+budget (Task.PatternRest _) = rank 1
+budget Task.Alternative = rank 4
+budget (Task.AfterPatternPath _) = rank 2
+budget (Task.MorePatterns _ limit) = limit * rank 6
+budget (Task.MoreFieldPatterns limit) = limit * rank 7
+budget (Task.TuplePatternRest _) = rank 13
+budget Task.Expression = rank 11
+budget Task.Condition = rank 11
+budget (Task.Binary _ _) = rank 11
+budget (Task.Operators _ _ _ limit) = limit * rank 1
+budget (Task.OptionalExpression _) = rank 11
+budget (Task.Suffixes _ _ _ limit) = limit * rank 3 + rank 7
+budget (Task.MethodArguments _) = rank 2
+budget (Task.ExpressionList _) = rank 1
+budget (Task.MoreExpressions _ limit) = limit * rank 12
+budget (Task.MoreFieldValues limit) = limit * rank 1
+budget Task.StructBase = rank 11
+budget (Task.TupleRest _) = rank 19
+budget (Task.ArrayRest _) = rank 19
+budget (Task.MoreClosureParameters limit) = limit * rank 6
+budget Task.PlainParameter = rank 5
+budget (Task.ClosureBody _) = rank 12
+budget Task.Block = rank 1
+budget (Task.Statements limit) = limit * rank 13
+budget (Task.AfterBlockLike _ _) = rank 10
+budget Task.BlockLike = rank 2
+budget Task.ArmList = rank 1
+budget (Task.MoreArms limit) = limit * rank 14
+budget Task.ArmBody = rank 12
+budget (Task.MoreImports limit) = limit * rank 1
+budget _ = rank 0
 
-unfoldable pub is_packed : TreeView → Bool
-is_packed tree =
-    are_packed (text_of tree.text) tree.nodes
-    && is_laid (entries_of tree.tokens) (offset_of tree.tokens) (text_of tree.text)
-
-abbrev pub IsPacked : TreeView → Type 0
-IsPacked tree = is_packed tree ≡ true
-
--- This many nodes from `first` on are in the array.
-abbrev pub ArePlaced : (first : SubtreeView) (count : ℕ) → Type 0
-ArePlaced first count =
-    IsPacked first.tree.now × (first.index + count ≤ length first.tree.now.nodes)
-
-abbrev pub IsPlaced : SubtreeView → Type 0
-IsPlaced it = ArePlaced it 1
-
-abbrev pub Plays : SubtreeView → Role → Type 0
-Plays it role = IsPlaced it × (fits (tree_at it) role ≡ true)
-
-abbrev pub AllPlay : (first : SubtreeView) (count : ℕ) → Role → Type 0
-AllPlay first count role = ArePlaced first count × (all_fit (subtrees first count) role ≡ true)
-
-abbrev pub HasWholeRoot : TreeView → Type 0
-HasWholeRoot tree = IsPacked tree × (0 < length tree.nodes) × (is_whole (root_of tree) ≡ true)
-
-abbrev pub IsListOf : TreeView → Sort → Type 0
-IsListOf tree sort = HasWholeRoot tree × (children_fit (root_of tree) (Role.of sort) ≡ true)
-
--- A handle's invariant. It is opaque, so that a caller's proofs don't search it.
-unfoldable pub can_play : SubtreeView → Role → Bool
-can_play it role =
-    is_packed it.tree.now && leb (it.index + 1) (length it.tree.now.nodes) && fits (tree_at it) role
-
-abbrev pub IsSource : Tree → Type 0
-IsSource tree = input_in tree ≡ from_source (text_in tree)
+abbrev pub load : List Task → ℕ
+load [] = 0
+load (task ∷ later) = budget task + 1 + load later

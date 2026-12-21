@@ -1,14 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same with two more arguments.
+-- The same in a `where` function.
 -- FAULTS: m2t m2
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : Bool → ℕ → ℕ → ℕ
-f true a b = a
-f false a b = b
+abbrev f : Bool → Bool
+f x = h x
+  where
+  h : Bool → Bool
+  h true = false
+  h false = true
 
-ok : Id ℕ (f true zero n1) zero
+ok : Id Bool (f true) false
 ok = refl

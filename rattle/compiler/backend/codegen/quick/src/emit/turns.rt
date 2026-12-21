@@ -1,278 +1,304 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The test at a loop's head is written again where the loop goes back, in place of the jump.
+//! The operations on vectors, and the moves of all that an `xmm` register holds.
 
 ghost {
-  from Rattle.flat.specs.Internal.Writing.Emitting use
-    IsFirstMark, IsGiven, IsNext, IsSized, SameButCode, setup_of
+  from Rattle.flat.specs.Internal.Writing.Effects use Computes, IsGiven, IsTarget, Suits, Writes
 };
+ghost { from Rattle.flat.specs.Internal.Writing.Forms use IsSize, IsWidth, IsXmm };
+ghost { from Rattle.flat.specs.Internal.Writing.Moving use holder };
 ghost {
-  from Rattle.flat.specs.Internal.Writing.Heads use
-    IsHead, IsKept, Marked, MayRepeat, Repeated, Tested, Turns
+  from Rattle.flat.specs.Internal.Writing.Vectors use
+    AssignsWhole, Brings, ComputesWhole, ComputesWholeWith, FetchesWhole, HoldsWhole, IsFloatPlace,
+    IsStrandPlace, brought
 };
-ghost { from Rattle.flat.specs.Internal.Writing.Ranges use CanWrite };
-ghost { from Rattle.flat.specs.Internal.Writing.Tables use CanScan };
-ghost { from Rattle.flat.specs.Swept use swept };
-ghost { from Rattle.flat_ir.specs.Program use op_at };
-ghost { from Rattle.flat_ir.types use Kind as Kinds };
-ghost {
-  from Rattle.flat_machine.specs.Internal.Selected use
-    IsMarked, has_head, is_repeated, mark, may_repeat, past_label
-};
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.flat.types use emit-Place as Places };
+ghost { from Rattle.flat_ir.specs.Operators use lane_of };
+ghost { from Rattle.flat_ir.specs.Program use Program, has_lanes, takes_constant };
+ghost { from Rattle.flat_ir.types use Kind as Kinds, Op as Ops };
+ghost { from Rattle.flat_machine.specs.Internal.Spelling use IsCarried };
+ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::emit::places::{lend, life, place};
-use crate::emit::{Emitter, binds, compare, is_silent};
-use crate::encode::ALWAYS;
+use crate::emit::Place;
+use crate::emit::places::{in_register, is_in, source};
+use crate::encode::{Encoder, direct, floats, memory, vectors, words};
+use crate::sweep::NO_REGISTER;
 use flat_ir::*;
 
-#[derive(Clone, Copy)]
-pub struct Head {
-    start: u32,
-    test: u32,
-    /// It is bound after the test.
-    label: Label,
-}
-
-pub fn first_mark(e: &Emitter<'_>) -> u64
-    requires { IsGiven e.now × IsSized e.now }
-    ensures { IsFirstMark e.now result }
+pub fn fetch<level l>(out: &mut Encoder, to: u8, from: Place)
+where
+    l >= 1,
+    logic l
+    ensures { IsXmm to × IsFloatPlace from → Writes out.old out.new (FetchesWhole to from) }
 {
-    if e.b.latest_loop == 0 {
-        return NONE as u64;
-    }
-    let mut first = 0;
-    for position in 0..e.count {
-        first = first.max(past_label(e, position));
-    }
-    first
-}
-
-#[inline(always)]
-fn past_label(e: &Emitter<'_>, position: u32) -> u64
-    requires { IsGiven e.now × IsSized e.now × (position < e.now.count) }
-    ensures { result ≡ past_label (op_at (swept e.now.b.now e.now.s.now) position) }
-{
-    let op = e.b.op(position);
-    if !binds(op) {
-        0
-    } else if is_silent(op, life(e, position).end) {
-        0
-    } else {
-        op.c as u64 + 1
+    match from {
+        Place::Register(own) if own != to => floats::move_float(out, to, own),
+        Place::Slot(slot) => floats::load_vector(out, to, memory(RSP, slot)),
+        _ => {}
     }
 }
 
 #[inline(always)]
-fn is_repeated(kind: Kind) -> bool
-    ensures { result ≡ is_repeated kind }
+pub fn hold<level l>(out: &mut Encoder, from: Place, scratch: u8) -> u8
+where
+    l >= 1,
+    logic l
+    ensures register { result ≡ holder from scratch }
+    ensures holds { IsXmm scratch → Writes out.old out.new (HoldsWhole from scratch) }
 {
-    matches!(
-        kind,
-        Kind::Get | Kind::Address | Kind::Alu | Kind::Shift | Kind::Extend | Kind::Load
-    )
+    if let Place::Register(own) = from {
+        return own;
+    }
+    fetch(out, scratch, from);
+    scratch
 }
 
-#[inline(always)]
-fn may_repeat(e: &Emitter<'_>, position: u32) -> bool
-    requires { IsGiven e.now × IsSized e.now × (position < e.now.count) }
-    ensures { result ≡ may_repeat (op_at (swept e.now.b.now e.now.s.now) position) }
-{
-    let op = e.b.op(position);
-    is_repeated(op.kind) | is_silent(op, life(e, position).end)
-}
-
-/// Whether an operation of this kind is here, and has code.
-#[inline(always)]
-fn is_kept(e: &Emitter<'_>, position: u32, kind: Kind) -> bool
-    requires {
-        (IsGiven e.now × IsSized e.now × (position < e.now.count))
-        × ((kind ≡ Kinds.Loop) ⊎ (kind ≡ Kinds.Branch))
-    }
-    ensures { IsKept e.now position kind result }
-{
-    let op = e.b.op(position);
-    (op.kind == kind) & !is_silent(op, life(e, position).end)
-}
-
-fn has_head(e: &Emitter<'_>, test: u32) -> bool
-    requires { IsGiven e.now × IsSized e.now × (test < e.now.count) }
-    ensures { (given : IsGiven e.now) → result ≡ has_head (setup_of given) 16 test }
-{
-    for back in 0..test.min(16) {
-        let position = test - 1 - back;
-        if !may_repeat(e, position) {
-            return is_kept(e, position, Kind::Loop);
-        }
-    }
-    false
-}
-
-/// The label to bind after this operation, if it is the test at a loop's head, or `NONE`.
-#[inline(always)]
-pub fn label_after(e: &Emitter<'_>, first: u64, op: Op, test: u32) -> Label
-    requires can { CanScan e.now test × IsFirstMark e.now first }
-    requires kind {
-        let own = op_at (swept e.now.b.now e.now.s.now) test in
-        (own.kind ≡ op.kind) × (op.kind ≡ Kinds.Branch → own ≡ op)
-    }
-    ensures found {
-        ¬ (result ≡ 0xffffffff)
-        → (given : IsGiven e.now)
-        → IsMarked (setup_of given) test × (result ≡ mark (setup_of given) test)
-    }
-    ensures other {
-        result ≡ 0xffffffff → (given : IsGiven e.now) → ¬ IsMarked (setup_of given) test
-    }
-{
-    if op.kind != Kind::Branch {
-        NONE
-    } else if first >= NONE as u64 {
-        NONE
-    } else if op.d != 0 {
-        NONE
-    } else if first + test as u64 >= NONE as u64 {
-        NONE
-    } else if has_head(e, test) {
-        low(first + test as u64)
-    } else {
-        NONE
-    }
-}
-
-/// The loop that this operation jumps back to, if it starts with a test.
-#[inline(always)]
-pub fn head_for(e: &Emitter<'_>, first: u64, op: Op, from: u32) -> Option<Head>
-    requires { CanScan e.now from × IsFirstMark e.now first }
-    ensures { IfSome result λ head. (op.kind ≡ Kinds.Jump) × IsHead e.now from op head }
-{
-    if op.kind == Kind::Jump {
-        head_of(e, first, op, from)
-    } else {
-        None
-    }
-}
-
-fn head_of(e: &Emitter<'_>, first: u64, jump: Op, from: u32) -> Option<Head>
-    requires { CanScan e.now from × IsFirstMark e.now first }
-    ensures { IfSome result (IsHead e.now from jump) }
-{
-    if first >= NONE as u64 || jump.c >= e.b.targets.len() {
-        return None;
-    }
-    let start = e.b.targets.item(jump.c).first;
-    if start >= from {
-        return None;
-    } else if !is_kept(e, start, Kind::Loop) {
-        return None;
-    } else if e.b.op(start).c != jump.c {
-        return None;
-    } else if !e.out.is_used(jump.c) {
-        return None;
-    }
-    let test = first_other(e, start, from)?;
-    if !is_kept(e, test, Kind::Branch) {
-        return None;
-    }
-    let label = label_after(e, first, e.b.op(test), test);
-    if label == NONE {
-        return None;
-    }
-    Some(Head { start, test, label })
-}
-
-/// The first operation that isn't written twice, if it is near.
-fn first_other(e: &Emitter<'_>, start: u32, from: u32) -> Option<u32>
-    requires { CanScan e.now from × (start < from) }
+/// `own` is the slot that already has the value.
+pub fn assign<level l>(out: &mut Encoder, home: (u8, u32), from: Place, own: u32)
+where
+    l >= 1,
+    logic l
     ensures {
-        IfSome result λ test.
-          ((start < test) × (test < from) × (test ≤ start + 17))
-          × MayRepeat (swept e.now.b.now e.now.s.now) start test
+        ((home.0 ≡ 255) ⊎ IsXmm home.0) × IsFloatPlace from
+        → Writes out.old out.new (AssignsWhole home.0 home.1 from own)
     }
 {
-    for test in start + 1..from.min(start + 17) {
-        if !may_repeat(e, test) {
-            return Some(test);
-        }
+    let (register, slot) = home;
+    if register != NO_REGISTER {
+        fetch(out, register, from);
     }
-    None
+    if slot != NONE && slot != own {
+        let holder = if register == NO_REGISTER {
+            hold(out, from, XMM15)
+        } else {
+            register
+        };
+        floats::store_vector(out, memory(RSP, slot), holder);
+    }
 }
 
-fn test<level l>(e: &mut Emitter<'_>, op: Op, position: u32, condition: u8, label: Label)
+/// Gives the register with the result.
+pub fn lanes<level l>(out: &mut Encoder, op: Op, left: Place, right: Place, to: u8) -> u8
 where
     l >= 1,
     logic l
-    requires { CanWrite e.old position op × (op.kind ≡ Kinds.Branch) × (condition < 16) }
-    ensures same { SameButCode e.old e.new × (e.new.moves.old ≡ e.old.moves.old) }
-    ensures tested {
-        (given : IsGiven e.old) (call : ℕ)
-        → IsNext e.old given position op call
-        → Tested (setup_of given) position e.old.out.old e.new.out.old condition label
+    requires { IsTrue (has_lanes op.x op.width) }
+    ensures {
+        (program : Program)
+        → IsGiven program op left right × IsTarget program op to × (op.kind ≡ Kinds.Lanes)
+        → Writes out.old out.new (ComputesWhole program op left right to result)
     }
 {
-    let (first, second) = (place(e, op.a), place(e, op.b));
-    compare(e.out, e.b, op, first, second);
-    e.out.jump(condition, label);
+    let to = if !is_in(right, to) || is_in(left, to) {
+        to
+    } else {
+        XMM15
+    };
+    fetch(out, to, left);
+    let from = hold(out, right, XMM14);
+    vectors::lanes(out, op.x, op.width, to, from);
+    to
 }
 
-pub fn mark<level l>(e: &mut Emitter<'_>, op: Op, position: u32, label: Label)
+/// Gives the register with the result.
+pub fn mul_add<level l>(
+    out: &mut Encoder,
+    op: Op,
+    left: Place,
+    right: Place,
+    addend: Place,
+    to: u8,
+) -> u8
 where
     l >= 1,
     logic l
-    requires { CanWrite e.old position op × (op.kind ≡ Kinds.Branch) × (op.x < 16) }
-    ensures same { SameButCode e.old e.new × (e.new.moves.old ≡ e.old.moves.old) }
-    ensures marked {
-        (given : IsGiven e.old) (call : ℕ)
-        → IsNext e.old given position op call × (label ≡ mark (setup_of given) position)
-        → Marked (setup_of given) position e.old.out.old e.new.out.old
+    ensures {
+        (program : Program)
+        → IsGiven program op left right
+          × Suits program op.c addend
+          × IsTarget program op to
+          × ((op.kind ≡ Kinds.FloatMulAdd) × ¬ (op.x ≡ 0))
+        → Writes out.old out.new (ComputesWholeWith program op left right addend to result)
     }
 {
-    test(e, op, position, op.x, op.c);
-    e.out.bind(label);
+    let is_read = is_in(left, to) | is_in(right, to);
+    let to = if is_read { XMM15 } else { to };
+    fetch(out, to, addend);
+    let second = source(out, right, XMM14);
+    let first = hold(out, left, XMM14);
+    floats::add_products(out, op.width, to, first, second);
+    to
 }
 
-pub fn turn<level l>(e: &mut Emitter<'_>, _jump: Op, from: u32, head: Head)
+pub fn broadcast<level l>(out: &mut Encoder, width: u8, value: Place, to: u8)
 where
     l >= 1,
     logic l
-    requires {
-        (CanScan e.old from × IsHead e.old from _jump head)
-        × ((_jump.kind ≡ Kinds.Jump) × (op_at (swept e.old.b.now e.old.s.now) from ≡ _jump))
-        × (e.old.moves.old ≡ [])
-    }
-    ensures same { SameButCode e.old e.new × (e.new.moves.old ≡ []) }
-    ensures turns {
-        (given : IsGiven e.old) → Turns (setup_of given) from e.old.out.old e.new.out.old
+    requires { IsWidth width }
+    ensures {
+        (program : Program) (op : Ops) (other : Places)
+        → IsGiven program op value other
+          × IsTarget program op to
+          × (op.kind ≡ Kinds.Broadcast)
+          × (op.width ≡ width)
+        → Writes out.old out.new (ComputesWhole program op value other to to)
     }
 {
-    let oldest = e.oldest;
-    e.oldest = 0;
-    for position in head.start + 1..head.test {
-        repeat(e, position);
+    if let Place::Constant(0) = value {
+        return vectors::lanes(out, LANE_XOR, width, to, to);
     }
-    let op = e.b.op(head.test);
-    test(e, op, head.test, op.x ^ 1, head.label);
-    e.out.jump(ALWAYS, op.c);
-    e.oldest = oldest;
+    if let Place::Constant(bits) = value
+        && is_carried(width, bits)
+    {
+        return vectors::spread(out, width, to, bits);
+    }
+    let from = in_register(out, value, RAX);
+    floats::to_xmm(out, if width == 8 { 8 } else { 4 }, to, from);
+    vectors::lanes(out, LANE_SPREAD, width, to, to);
 }
 
-fn repeat<level l>(e: &mut Emitter<'_>, position: u32)
+/// Whether the instruction that sets it ends with just these bytes.
+#[total]
+fn is_carried(width: u8, bits: u64) -> bool
+    ensures { IsTrue result → IsSize width × IsCarried (lane_of width) bits }
+{
+    if width == 4 {
+        bits >> 32 == 0
+    } else {
+        width == 8 && bits >> 32 != 0 && bits < 0xFFFF_FFFF_8000_0000
+    }
+}
+
+pub fn by_constant<level l>(out: &mut Encoder, op: Op, value: Place, to: u8)
 where
     l >= 1,
     logic l
-    requires {
-        CanScan e.old position
-        × ((e.old.oldest ≡ 0) × (e.old.moves.old ≡ []))
-        × (may_repeat (op_at (swept e.old.b.now e.old.s.now) position) ≡ true)
-    }
-    ensures same { SameButCode e.old e.new × (e.new.moves.old ≡ []) }
-    ensures repeated {
-        (given : IsGiven e.old) → Repeated (setup_of given) position e.old.out.old e.new.out.old
+    requires { IsTrue (takes_constant op) }
+    ensures {
+        (program : Program) (other : Places)
+        → IsGiven program op value other × IsTarget program op to × (op.kind ≡ Kinds.LanesBy)
+        → Writes out.old out.new (ComputesWhole program op value other to to)
     }
 {
-    let op = lend(e.b, position);
-    if !is_silent(*op, life(e, position).end) {
-        e.operation(op, position);
+    let from = hold(out, value, XMM15);
+    if op.x == SHUFFLE {
+        vectors::shuffle(out, to, from, byte(op.d));
+    } else {
+        vectors::shift(out, op.x, op.width, to, from, byte(op.d));
+    }
+}
+
+pub fn get_half<level l>(out: &mut Encoder, op: Op, value: Place, to: u8)
+where
+    l >= 1,
+    logic l
+    ensures {
+        (program : Program) (other : Places)
+        → IsGiven program op value other × IsTarget program op to × (op.kind ≡ Kinds.GetLane)
+        → Writes out.old out.new (Computes program op value other to to)
+    }
+{
+    let mut from = hold(out, value, XMM15);
+    if op.x != 0 {
+        vectors::shuffle(out, XMM15, from, 0xEE);
+        from = XMM15;
+    }
+    floats::from_xmm(out, 8, to, from);
+}
+
+/// Gives the register with the result.
+pub fn set_half<level l>(out: &mut Encoder, op: Op, whole: Place, half: Place, to: u8) -> u8
+where
+    l >= 1,
+    logic l
+    ensures {
+        (program : Program)
+        → IsGiven program op whole half × IsTarget program op to × (op.kind ≡ Kinds.SetLane)
+        → Writes out.old out.new (ComputesWhole program op whole half to result)
+    }
+{
+    if op.width == WOVEN {
+        return weave(out, op, whole, half, to);
+    }
+    let word = in_register(out, half, RAX);
+    if op.x != 0 {
+        fetch(out, to, whole);
+        floats::to_xmm(out, 8, XMM14, word);
+        vectors::lanes(out, LANE_UNPACK_LOW, 8, to, XMM14);
+        return to;
+    } else if op.a == ANY {
+        floats::to_xmm(out, 8, to, word);
+        return to;
+    }
+    let rest = hold(out, whole, XMM15);
+    floats::to_xmm(out, 8, XMM14, word);
+    vectors::lanes(out, LANE_UNPACK_LOW, 8, XMM14, XMM14);
+    vectors::lanes(out, LANE_UNPACK_HIGH, 8, XMM14, rest);
+    XMM14
+}
+
+fn weave<level l>(out: &mut Encoder, op: Op, first: Place, second: Place, to: u8) -> u8
+where
+    l >= 1,
+    logic l
+    ensures {
+        (program : Program)
+        → IsGiven program op first second
+          × IsTarget program op to
+          × ((op.kind ≡ Kinds.SetLane) × (op.width ≡ 16))
+        → Writes out.old out.new (ComputesWhole program op first second to result)
+    }
+{
+    let x = bring(out, first, op.x / FIRST_IS_WORD % 2 == 1, XMM15);
+    if op.x % 4 == WEAVE_FOURS {
+        vectors::shuffle(out, to, x, byte(op.d));
+        return to;
+    }
+    let y = bring(out, second, op.x / SECOND_IS_WORD == 1, XMM14);
+    let result = if y == to && x != to { XMM15 } else { to };
+    fetch(out, result, Place::Register(x));
+    let size = if matches!(op.d, 1 | 2 | 4) {
+        byte(op.d)
+    } else {
+        8
+    };
+    vectors::lanes(out, LANE_UNPACK_LOW + op.x % 2, size, result, y);
+    result
+}
+
+/// Gives the vector register that has it.
+fn bring<level l>(out: &mut Encoder, from: Place, is_word: bool, scratch: u8) -> u8
+where
+    l >= 1,
+    logic l
+    ensures register { result ≡ brought from is_word scratch }
+    ensures brings {
+        IsXmm scratch × IsStrandPlace is_word from
+        → Writes out.old out.new (Brings from is_word scratch)
+    }
+{
+    if !is_word {
+        return hold(out, from, scratch);
+    }
+    let word = in_register(out, from, RAX);
+    floats::to_xmm(out, 8, scratch, word);
+    scratch
+}
+
+pub fn signs<level l>(out: &mut Encoder, op: Op, value: Place, to: u8)
+where
+    l >= 1,
+    logic l
+    ensures {
+        (program : Program) (other : Places)
+        → IsGiven program op value other × IsTarget program op to × (op.kind ≡ Kinds.Signs)
+        → Writes out.old out.new (Computes program op value other to to)
+    }
+{
+    let from = hold(out, value, XMM15);
+    vectors::signs(out, op.width, to, from);
+    if op.x != 0 {
+        words::immediate(out, XOR, 4, direct(to), 0xFFFF);
     }
 }

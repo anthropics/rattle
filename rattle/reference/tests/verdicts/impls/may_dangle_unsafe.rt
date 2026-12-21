@@ -1,8 +1,10 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= valid
+//= invalid: the trait has no such member
 
-struct Holder<T>(T);
-unsafe impl<#[may_dangle] T: Drop> Drop for Holder<T> { fn drop(&mut self); }
+trait A {}
+impl A for u8 {
+    fn f() {}
+}
 fn main() -> u8 { 0 }

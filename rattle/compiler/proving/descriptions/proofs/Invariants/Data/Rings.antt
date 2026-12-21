@@ -2,32 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rings {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Functions {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.descriptions.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub data-rings-impl-Member-r-a-applied : goal.data-rings-impl-Member-r-a-applied-given {0}
-data-rings-impl-Member-r-a-applied = record {
-  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
-  loop-module =
-      λ now. loops.Counted now.module-iterator-initial now.module-iterator λ module-index. Unit;
+abbrev pub functions-describe_signature : goal.functions-describe_signature-given {0}
+functions-describe_signature = record {
+  loop-parameter = λ now.
+      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
 }
 
-abbrev pub data-rings-impl-Member-r-a-constructor :
-    goal.data-rings-impl-Member-r-a-constructor-given {0}
-data-rings-impl-Member-r-a-constructor = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
+abbrev pub functions-pointer_contracts : goal.functions-pointer_contracts-given {0}
+functions-pointer_contracts = record {
+  loop-name = λ now. Unit;
+  loop-name-2 =
+      λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-2-index. Unit;
+  loop-other_name = λ now.
+      loops.Counted now.other_name-iterator-initial now.other_name-iterator
+        λ other_name-index. Unit;
 }
 
-abbrev pub data-rings-impl-Member-r-a-copied : goal.data-rings-impl-Member-r-a-copied-given {0}
-data-rings-impl-Member-r-a-copied = record {
-  loop-part = λ now. Unit;
-  loop-last = λ now. loops.Counted now.last-iterator-initial now.last-iterator λ last-index. Unit;
+abbrev pub functions-with_defaults : goal.functions-with_defaults-given {0}
+functions-with_defaults = record {
+  loop-member =
+      λ now. loops.Counted now.member-iterator-initial now.member-iterator λ member-index. Unit;
+  loop-earlier =
+      λ now. loops.Counted now.earlier-iterator-initial now.earlier-iterator λ earlier-index. Unit;
 }
-
-abbrev pub data-rings-impl-Member-r-a-maker : goal.data-rings-impl-Member-r-a-maker-given {0}
-data-rings-impl-Member-r-a-maker = record { loop-name = λ now. Unit }
-
-abbrev pub data-rings-impl-Member-r-a-open : goal.data-rings-impl-Member-r-a-open-given {0}
-data-rings-impl-Member-r-a-open = record { loop-index = λ now. Unit }

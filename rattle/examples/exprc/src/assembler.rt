@@ -1,211 +1,93 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The instructions that the compiler uses, and their bytes. Contracts see each as the model's own.
+//! The executable file.
 
-use core::marker::Model;
+use crate::assembler::little_endian;
+use std::alloc::out_of_memory;
 
-ghost { use Rattle.exprc.specs.Assembler as model };
+ghost { from Rattle.exprc.specs.Assembler use bytes_of };
+ghost { from Rattle.exprc.specs.Elf use Fits, Parses, flatMap };
 ghost { from Rattle.exprc.specs.Process use as_bytes };
 
-#[derive(Clone, Copy)]
-pub enum Reg {
-    Rax,
-    Rcx,
-    Rdx,
-    Rbx,
-    Rsp,
-    Rsi = 6,
-    Rdi,
-}
+/// The file has its own stack. It ends where Linux starts to place movable programs.
+pub const STACK_TOP: u64 = 0x5555_5555_4000;
 
-#[derive(Clone, Copy)]
-pub enum AluOp {
-    Add,
-    Sub,
-    And,
-    Or,
-    Xor,
-}
+const BASE: u64 = 0x40_0000;
+const PAGE: u64 = 4096;
+const FILE_HEADER: u64 = 64;
+const SEGMENT_HEADER: u64 = 56;
+const HEADERS: u64 = FILE_HEADER + 2 * SEGMENT_HEADER;
 
-#[derive(Clone, Copy)]
-pub enum Cond {
-    NotEqual,
-    NonNegative,
-}
+const ET_EXEC: u64 = 2;
+const EM_X86_64: u64 = 62;
+const PT_LOAD: u64 = 1;
+const READ_EXECUTE: u64 = 0b101;
+const READ_WRITE: u64 = 0b110;
 
-/// The destination comes first.
-#[derive(Clone, Copy)]
-pub enum Instr {
-    Mov(Reg, Reg),
-    MovImm(Reg, u64),
-    Neg(Reg),
-    Not(Reg),
-    Alu(AluOp, Reg, Reg),
-    Imul(Reg, Reg),
-    Div(Reg),
-    Test(Reg),
-    Push(Reg),
-    Pop(Reg),
-    /// The offset counts from the end of the jump.
-    JumpIf(Cond, i8),
-    Syscall,
-}
-
-impl Model for Reg {
-    ghost Value = { model.Gpr };
-    ghost Rax = { model.Gpr.rax };
-    ghost Rcx = { model.Gpr.rcx };
-    ghost Rdx = { model.Gpr.rdx };
-    ghost Rbx = { model.Gpr.rbx };
-    ghost Rsp = { model.Gpr.rsp };
-    ghost Rsi = { model.Gpr.rsi };
-    ghost Rdi = { model.Gpr.rdi };
-}
-
-impl Model for AluOp {
-    ghost Value = { model.AluOp };
-    ghost Add = { model.AluOp.add };
-    ghost Sub = { model.AluOp.sub };
-    ghost And = { model.AluOp.and };
-    ghost Or = { model.AluOp.or };
-    ghost Xor = { model.AluOp.xor };
-}
-
-impl Model for Cond {
-    ghost Value = { model.Cond };
-    ghost NotEqual = { model.Cond.notEqual };
-    ghost NonNegative = { model.Cond.nonNegative };
-}
-
-impl Model for Instr {
-    ghost Value = { model.Instr };
-    ghost Mov = { model.mov };
-    ghost MovImm = { model.mov_imm };
-    ghost Neg = { model.neg };
-    ghost Not = { model.not };
-    ghost Alu = { model.alu };
-    ghost Imul = { model.imul };
-    ghost Div = { model.div };
-    ghost Test = { model.test };
-    ghost Push = { model.push };
-    ghost Pop = { model.pop };
-    ghost JumpIf = { model.jump_if };
-    ghost Syscall = { model.syscall };
-}
-
-/// The prefix for 64-bit operands.
-const REX_W: u8 = 0x48;
-
-pub const JUMP_SIZE: i8 = 2;
-
-pub fn assemble(mut instrs: &[Instr]) -> Vec<u8>
-    ensures { model.EncodesAll result instrs.now }
-{
-    let mut code = Vec::new();
-    while let [first, rest @ ..] = instrs {
-        encode(&mut code, *first);
-        instrs = rest;
-    }
-    code
-}
-
-pub fn encode(code: &mut Vec<u8>, instr: Instr)
-    ensures { (bytes : List ℕ) × (code.new ≡ code.old ++ bytes) × model.Encodes bytes instr }
-{
-    match instr {
-        Instr::Mov(dst, src) => code.extend_from_slice(&[
-            REX_W,
-            0x89,
-            mod_rm(number(src), number(dst)),
-        ]),
-        Instr::MovImm(dst, bits) => encode_mov_imm(code, dst, bits),
-        Instr::Neg(r) => code.extend_from_slice(&[REX_W, 0xF7, mod_rm(3, number(r))]),
-        Instr::Not(r) => code.extend_from_slice(&[REX_W, 0xF7, mod_rm(2, number(r))]),
-        Instr::Alu(op, dst, src) => encode_alu(code, op, dst, src),
-        Instr::Imul(dst, src) => code.extend_from_slice(&[
-            REX_W,
-            0x0F,
-            0xAF,
-            mod_rm(number(dst), number(src)),
-        ]),
-        Instr::Div(r) => code.extend_from_slice(&[REX_W, 0xF7, mod_rm(6, number(r))]),
-        Instr::Test(r) => code.extend_from_slice(&[REX_W, 0x85, mod_rm(number(r), number(r))]),
-        Instr::Push(r) => code.push(0x50 + number(r)),
-        Instr::Pop(r) => code.push(0x58 + number(r)),
-        Instr::JumpIf(cond, offset) => encode_jump(code, cond, offset),
-        Instr::Syscall => code.extend_from_slice(&[0x0F, 0x05]),
-    }
-}
-
-/// Uses the four-byte form if the number fits in an `i32`.
-fn encode_mov_imm(code: &mut Vec<u8>, dst: Reg, bits: u64)
+/// A file that doesn't end below its stack counts as running out of memory.
+pub fn elf(code: &[u8]) -> Vec<u8>
     ensures {
-        (bytes : List ℕ) × (code.new ≡ code.old ++ bytes)
-        × model.Encodes bytes (model.mov_imm dst bits)
+        (head : List ℕ) × (stack : ℕ) × (result ≡ head ++ code.now)
+        × (length head ≡ types.elf-HEADERS)
+        × Fits (length result) stack
+        × Parses result stack
     }
 {
-    if bits < 0x8000_0000 || 0xFFFF_FFFF_8000_0000 <= bits {
-        code.extend_from_slice(&[REX_W, 0xC7, mod_rm(0, number(dst))]);
-        little_endian(code, 4, bits);
-    } else {
-        code.extend_from_slice(&[REX_W, 0xB8 + number(dst)]);
-        little_endian(code, 8, bits);
+    if code.len() as u64 > STACK_TOP {
+        out_of_memory();
     }
+    let size = HEADERS + code.len() as u64;
+    // Whole pages, with room for one push for each byte of the file
+    let stack = (8 * size / PAGE + 1) * PAGE;
+    if BASE + size + stack > STACK_TOP {
+        out_of_memory();
+    }
+
+    let mut file = header(size, stack);
+    file.extend_from_slice(code);
+    file
 }
 
-fn encode_alu(code: &mut Vec<u8>, op: AluOp, dst: Reg, src: Reg)
-    ensures {
-        (bytes : List ℕ) × (code.new ≡ code.old ++ bytes)
-        × model.Encodes bytes (model.alu op dst src)
-    }
-{
-    let opcode = match op {
-        AluOp::Add => 0x01,
-        AluOp::Sub => 0x29,
-        AluOp::And => 0x21,
-        AluOp::Or => 0x09,
-        AluOp::Xor => 0x31,
-    };
-    code.extend_from_slice(&[REX_W, opcode, mod_rm(number(src), number(dst))]);
-}
-
-fn encode_jump(code: &mut Vec<u8>, cond: Cond, offset: i8)
-    ensures {
-        (bytes : List ℕ) × (code.new ≡ code.old ++ bytes)
-        × model.Encodes bytes (model.jump_if cond offset)
+fn header(size: u64, stack: u64) -> Vec<u8>
+    requires { Fits size stack }
+    ensures size { length result ≡ types.elf-HEADERS }
+    ensures parses {
+        (code : List ℕ) → length (result ++ code) ≡ size → Parses (result ++ code) stack
     }
 {
-    match cond {
-        Cond::NotEqual => code.push(0x75),
-        Cond::NonNegative => code.push(0x79),
-    }
-    little_endian(code, 1, (offset as i64).cast_unsigned());
+    // 64-bit, little-endian, version 1
+    let mut out = vec![0x7F, b'E', b'L', b'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    fields(&mut out, 2, &[ET_EXEC, EM_X86_64]);
+    // The version again
+    fields(&mut out, 4, &[1]);
+    // The entry point, where the segments are listed, no sections and no flags
+    fields(&mut out, 8, &[BASE + HEADERS, FILE_HEADER, 0]);
+    fields(&mut out, 4, &[0]);
+    // The headers' sizes, two segments and no sections
+    fields(&mut out, 2, &[FILE_HEADER, SEGMENT_HEADER, 2, 0, 0, 0]);
+
+    // Each segment's offset, two addresses, sizes in the file and in memory, and alignment
+    fields(&mut out, 4, &[PT_LOAD, READ_EXECUTE]);
+    fields(&mut out, 8, &[0, BASE, BASE, size, size, PAGE]);
+    fields(&mut out, 4, &[PT_LOAD, READ_WRITE]);
+    fields(
+        &mut out,
+        8,
+        &[0, STACK_TOP - stack, STACK_TOP - stack, 0, stack, PAGE],
+    );
+    out
 }
 
-/// The byte that names a register, and either another register or more of the opcode.
-fn mod_rm(reg: u8, rm: u8) -> u8
-    requires { (reg < 8) × (rm < 8) }
-    ensures { result ≡ 0xC0 + 8 * reg + rm }
-{
-    0xC0 + 8 * reg + rm
-}
-
-fn number(r: Reg) -> u8
-    ensures { (result ≡ model.Gpr-number r) × (result < 8) }
-{
-    r as u8
-}
-
-pub fn little_endian(out: &mut Vec<u8>, mut width: u8, mut value: u64)
+/// Numbers that take `width` bytes each.
+fn fields(out: &mut Vec<u8>, width: u8, mut values: &[u64])
     ensures {
         (bytes : List ℕ) × (out.new ≡ out.old ++ bytes)
-        × (as_bytes bytes ≡ model.bytes_of width value)
+        × (as_bytes bytes ≡ flatMap (bytes_of width) values.now)
     }
 {
-    while width > 0 {
-        out.push((value % 256) as u8);
-        value /= 256;
-        width -= 1;
+    while let [first, rest @ ..] = values {
+        little_endian(out, width, *first);
+        values = rest;
     }
 }

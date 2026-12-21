@@ -1,90 +1,51 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Owning and sharing a `char`.
-mod Chars {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, truth
-from RattleLanguage.Syntax use Ty, u32
-from RattleLanguage.Types use scalar
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use Character, HasBuiltins, IsChar, scalar_type
-from RattleOwnership.Formula {𝓁} use fown, fpoints
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, shared
-from RattleOwnership.Model use Model, nil, number_of
-from RattleOwnership.Name {𝓁} use Name, Subtype, a_model, datum, item, sub_datum
-from RattleOwnership.References use scalar_model
+-- An elastic type that another one represents, such as a struct with a covariant parameter.
+mod Elastic {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
+from RattleAssertions.Quantifiers use exists
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value
+from RattleOwnership.Builtin {𝓁} use represented_by
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use own
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of, elastic, shortened
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Meaning {𝓁} use or_no_type
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, comm, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Frozen {𝓁} use Freezes, freezes_by, readable_for_good
-from RattleTypes.Builtin.Shared {𝓁} use borrow_peek, freeze_bytes, readable, some_twice
-from RattleTypes.Rules.Borrows {𝓁} use fractured_included, fractured_twice
-from RattleTypes.Rules.Ownership {𝓁} use Shares, look, pack, unpack
-from std.List use [], ◌∷◌
-from std.Path use ap, ◌≡◌
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleSpecs.Proofs.SepAssertion {𝓁} use comm, itself, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each_beside
+from RattleTypes.Name {𝓁} use sub_shortened
+from RattleTypes.Rules.Ownership {𝓁} use lengthen, pack_elastic, unpack_elastic
+from std.List use []
 
-abbrev pub IsCharModel : Model → Value → Type 0
-IsCharModel m v = (scalar_model v ≡ m) × IsChar (number_of m)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  -- As `Represented`, for any atoms Δ that may turn out never to end.
+  pub record IsElastic (id : ℕ) (by_type : Name → Name) (Stands : Name → Model → Model → Type 0)
+      (a : Name) : Type (𝓁 + 1) where
+    pub defines : Defines id λ b. represented_by (by_type b) (Stands b)
+    pub varies : (earlier Δ : Lifetime) (b c : Name)
+        → Subtype b (shortened earlier a)
+        → Subtype c (shortened Δ b)
+        → Subtype (by_type c) (shortened Δ (by_type b))
+          × ((m r : Model) → Stands c m r → Stands b m r)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  pub char_in : (m : Model) (v : Value) → IsCharModel m v → emp ⊢ own Character m v
-  char_in m v it = give it ⨾ pack m v B.scalars (scalar (Ty.int u32)) (datum (a_model nil))
+  mod _ {id : ℕ} {f : Name → Name} {Stands : Name → Model → Model → Type 0} where
+    pub elastic_in : {a : Name} {m r : Model} (v : Value)
+        → IsElastic id f Stands a
+        → Stands a m r
+        → own (f a) r v ⊢ own (elastic (concrete_of (f a)) id a) m v
+    elastic_in {a} {m} {r} v it h =
+        choosing _ (r, h) itself ⨾ pack_elastic m v it.defines (concrete_of (f a)) a
 
-  pub char_out : (m : Model) (v : Value) → own Character m v ⊢ truth (IsCharModel m v)
-  char_out m v = unpack _ _ _ B.scalars _ opened
-    where
-      opened : (b : Name)
-          → Subtype b (datum (a_model nil))
-          → mean ((scalar_type b).owned m v) ⊢ truth (IsCharModel m v)
-      opened _ sub_datum = itself
-
-  pub char_twice :
-      (m : Model) (v : Value) → own Character m v ⊢ own Character m v ∗ own Character m v
-  char_twice m v = char_out m v ⨾ for_each λ it. add_emp ⨾ mono (char_in m v it) (char_in m v it)
-
-  abbrev pub char_view : Lifetime → Model → Pointer → Assertion
-  char_view κ m p =
-      exists λ (z : (v : Value) × IsCharModel m v). readable (scalar (Ty.int u32)) κ p z.0
-
-  char_shares : (ϝ κ : Lifetime) (m : Model) (p : Pointer) (b : Name) (β : Lifetime)
-      → Subtype b (datum (a_model nil))
-      → Shares (item (scalar (Ty.int u32)) 0 b) (scalar_type b) ϝ κ β m p (char_view κ m p)
-  char_shares ϝ κ m p _ β sub_datum = record {
-    begins = λ r G σ lasts _. by do
-      begin [ "both" ]
-      update [ "both" ] [ "all" ] (freeze_bytes _ _ Character r m p lasts)
-      v ← obtain "all" itself
-      _ ← obtain "all" itself
-      have [ "all" ] [ "bytes", "both" ] itself
-      update [ "both" ] [ "fact", "_", "alive" ] (
-          borrow_peek _ _ _ (fown Character m v) lasts
-            (char_twice m v ⨾ mono itself (char_out m v)))
-      it ← obtain "fact" itself
-      finish [ "bytes", "alive" ] (mono (choosing _ (v, it) itself) itself);
-    begins_pinned = tt;
-    twice = some_twice λ z. fractured_twice _ _;
-    shortens =
-        comm _ _ ⨾ for_each_beside _ _ λ z. choosing _ z (comm _ _ ⨾ fractured_included _ _ _);
-  }
-
-  pub look_char : {κ : Lifetime} (τ : Token) (m : Model) (p : Pointer)
-      → τ.lifetime ⊑ κ
-      → shared Character κ m p ∗ alive τ ⇛ char_view κ m p ∗ alive τ
-  look_char {κ} τ m p live = look _ _ _ _ _ B.scalars _ live (char_shares τ.lifetime κ m p)
-
-  pub char_freezes : (m : Model) (v : Value) → IsCharModel m v → Freezes Character m v
-  char_freezes m v it =
-      let a = datum (a_model nil) in
-      freezes_by Character (scalar_type a) (ap (or_no_type a) B.scalars.is) λ q p.
-        readable_for_good (λ r. fpoints (scalar (Ty.int u32)) r p v) q
-        ▸ entailed (choosing _ (v, it) itself)
+    pub elastic_out : {a : Name} (c : Concrete) (m : Model) (v : Value)
+        → IsElastic id f Stands a
+        → own (elastic c id a) m v ⊢ exists λ (z : (r : Model) × Stands a m r). own (f a) z.0 v
+    elastic_out {a} c m v it = unpack_elastic _ _ _ it.defines a λ Δ b s.
+        let varies = it.varies [] Δ a b (sub_shortened [] a) s in
+        comm _ _
+        ⨾ for_each_beside _ _
+            λ z. choosing _ (z.0, varies.1 m z.0 z.1) (comm _ _ ⨾ lengthen Δ (f a) _ _ varies.0)

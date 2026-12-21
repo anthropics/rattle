@@ -1,28 +1,29 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/cubical/AnImplicitThatOnlyTheOuterBoundaryOfABarePathConstructorDecides.antt with the `2` bound by a `let`.
+-- A tuple pattern refines the type of its binder to a product, under a cofibration and under a face.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+data Eq {A : Type 0} (x : A) : A → Type 0 where
+  rf : Eq x x
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+abbrev t1 : (φ : 𝔽) (q : ℕ × ℕ) → ℕ
+t1 φ q = let f = λ (z : _). (let (a, b) = z in b) in f q
 
-data T : Type 0 where
-  base : T
-  ln : (k : ℕ) (j : 𝕀) → T [ j = 0 ↦ base | j = 1 ↦ base ]
-  sq : (k : ℕ) (i j : 𝕀) → T [ i = 0 ↦ ln k j | i = 1 ↦ ln k j | j = 0 ↦ ln (dbl k) i | j = 1 ↦ ln (dbl k) i ]
+pin1 : (φ : 𝔽) (a b : ℕ) → Eq (t1 φ (a, b)) b
+pin1 φ a b = rf
 
-abbrev SqAt : ℕ → Type 0
-SqAt k = (i : 𝕀) → Path T (ln (dbl k) i) (ln (dbl k) i) [ i = 0 ↦ λ j. ln k j | i = 1 ↦ λ j. ln k j ]
+abbrev t2 : (φ : 𝔽) (P : [ φ ] → Type 0) (g : [ φ ] → P → ℕ) (q : [ φ ] → ℕ × P) → [ φ ] → ℕ
+t2 φ P g q = let f = λ (z : _). (let (a, b) = z in g b) in f q
 
-abbrev «use» : {k : ℕ} → SqAt k → ℕ
-«use» s = zero
+pin2 :
+    (φ : 𝔽) (P : [ φ ] → Type 0) (g : [ φ ] → P → ℕ) (q : [ φ ] → ℕ × P)
+    → [ φ ] → Eq (t2 φ P g q) (g q.1)
+pin2 φ P g q = rf
 
-abbrev f : ℕ
-f = let z : ℕ = suc (suc zero) in «use» (sq z)
+abbrev t3 :
+    (i j : 𝕀) (P : [ i = j ] → Type 0) (g : [ i = j ] → P → ℕ) (q : [ i = j ] → ℕ × P)
+    → [ i = j ] → ℕ
+t3 i j P g q = let f = λ (z : _). (let (a, b) = z in g b) in f q

@@ -1,250 +1,392 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The list of system calls.
+-- The functions of the vDSO, the library that Linux maps into a process. Each counts as a stay in
+-- the kernel, from its first instruction to its return.
+use X86.Base.Address.{pageBytes}
 use X86.Base.Bits
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Base.Bits.{Bits, Byte}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
 use X86.Base.Table
 use X86.Init.{
-  Bool, Nat, [], addBits, eqBits, eqNat, false, max, min, true, !◌, if◌then◌else◌, ◌#◌, ◌&&◌, ◌++◌,
-  ◌+◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
+  Bool, List, Nat, Option, [], addBits, addNat, divNat, eqBits, eqList, eqNat, false, max, min,
+  modNat, mulNat, none, some, subBits, subNat, suc, true, zero, !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌,
+  ◌%◌, ◌&&◌, ◌*◌, ◌+++◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
 }
-use X86.State.Regs.{Gpr, UserRegs}
+use X86.Insn.Xsave.Fields.{extendedGpr}
+use X86.State.Control.{Flags, Flags-ofBits}
+use X86.State.Regs.{Gpr, UserRegs, VReg, eqGpr}
+use X86.State.Regs.Gpr.{
+  r10, r11, r12, r13, r14, r15, r8, r9, rax, rbp, rbx, rcx, rdi, rdx, rsi, rsp,
+}
+use X86.State.Translation.AccessKind.{write}
 use X86.Std.List
-use X86User.Abi.Commands.{CLOSE_RANGE_UNSHARE, GETALL, SETALL, SOL_SOCKET, SO_ATTACH_FILTER}
-use X86User.Abi.Errno.{EINVAL}
-use X86User.Abi.Flags.{
-  CLONE_FILES, CLONE_VFORK, CLONE_VM, MAP_FIXED, MLOCK_ONFAULT, MREMAP_FIXED, TIMER_ABSTIME,
-  WILL_CREATE, has,
+use X86.Std.Option
+use X86User.Abi.Commands.{MAX_RW_COUNT}
+use X86User.Abi.Errno.{EINTR}
+use X86User.Abi.Flags.{CLOCK_AUX_LAST, MAP_ANONYMOUS, MAP_DROPPABLE}
+use X86User.Abi.Sysno
+use X86User.Abi.Sysno.{Sysno, eqSysno}
+use X86User.Abi.Sysno.Sysno.{clock_getres, clock_gettime, getcpu, getrandom, gettimeofday, time}
+use X86User.Linux.Choose.{choose}
+use X86User.Linux.External.Marshal.{
+  Marshalled-value, Param-marshal, Result-allows, Signature-filled, askUninterruptibly,
+  disjointFrom, external, outputs, pinOutputs, pinReadBuffer,
 }
-use X86User.Abi.Signal.{SIGCHLD}
-use X86User.Abi.Sysno.{Sysno}
-use X86User.Abi.Wait.{P_ALL}
-use X86User.Linux.Children.{findingChild}
-use X86User.Linux.Exit.{exitGroup, exitThread, setTidAddress}
-use X86User.Linux.External.Marshal.{Extent-bytes, expose, external}
 use X86User.Linux.External.Signature
-use X86User.Linux.External.Signature.{Extent, Param, Param-truncate}
-use X86User.Linux.External.Sockets.{attachFilter, recvfrom, recvmmsg, recvmsg, sendmmsg, sendmsg}
-use X86User.Linux.External.Special.{
-  State-isParentId, allSemaphores, askMounts, capset, ioctl, lsmGetSelfAttr, mount, mqNotify,
-  nameToHandle, nanosleep, onlyFailing, select, setSchedAttr, setns, timerCreate, unshare,
-  unshareFds, withTimeLeft, xattrAt,
+use X86User.Linux.External.Signature.{Param, Param-truncate, Result}
+use X86User.Linux.Interface.{KernelChoice, Notice}
+use X86User.Linux.Interface.Chance.{insideVdso, partialWrite}
+use X86User.Linux.Mm.Freed.{
+  MmState-freedUnder, MmState-lazyFree, borrowFreed, fillingFreed, returnFreed, reuseFreed,
 }
-use X86User.Linux.Fork.{State-pidKnown, clone, clone3, cloneLike}
-use X86User.Linux.Futex.{futex, futexWaitv}
-use X86User.Linux.Interface.{ExitStatus, Notice}
-use X86User.Linux.Membarrier.{membarrier}
-use X86User.Linux.Mm.Allocator.{Allocator}
-use X86User.Linux.Mm.FileMap.{populating}
-use X86User.Linux.Mm.Madvise.{madvise}
-use X86User.Linux.Mm.Mlock.{mbind, mincore, mlock, mlockall, munlock, munlockall, setHomeNode}
-use X86User.Linux.Mm.Mmap.{brk, mmap, munmap, shmat, shmdt}
-use X86User.Linux.Mm.Mprotect.{mprotect, mseal}
-use X86User.Linux.Mm.Mremap.{mremap}
-use X86User.Linux.Mm.Msync.{State-msyncFits, narrowed}
 use X86User.Linux.Mm.PageRange
-use X86User.Linux.Mm.PageRange.{nowhere}
-use X86User.Linux.Mm.Pages.{MmState-stackInWay, inDoubt}
-use X86User.Linux.Mm.Remapping.{changingSpace, endBeforeUnmapping, remapping}
-use X86User.Linux.Monad.{M, demand, failIf, isErrno, modifyState, notify, returnZero, syscallArgs}
-use X86User.Linux.Prctl.{prctl}
-use X86User.Linux.Rlimit.{getRlimit, prlimit, setRlimit}
-use X86User.Linux.Robust.{getRobustList, setRobustList}
-use X86User.Linux.Rseq.{rseq}
-use X86User.Linux.Seccomp.{seccomp}
-use X86User.Linux.Signal.Calls.{
-  kill, pause, pidfdSendSignal, pselect, readSigset, sigaction, sigaltstack, sigpending,
-  sigprocmask, sigqueue, sigtimedwait, tkill, withMaskAt, withTemporaryMask,
+use X86User.Linux.Mm.PageRange.{pageOf}
+use X86User.Linux.Mm.Pages.{MmState-mustFault, MmState-sharedAt, State-isUserAddress, readWrite}
+use X86User.Linux.Mm.Stack.{MmState-unreached}
+use X86User.Linux.Mm.UserCopy.{splitByPage}
+use X86User.Linux.Monad.{
+  M, anyBits, boundedChance, chance, copyOut, copyOutAny, demand, ensuring, forM, getMm, mapM,
+  modifyState, notify, ofWord, onFail, orUnmodelled, pin, pinRead, returnZero, toWord, u64At, void,
+  when,
 }
-use X86User.Linux.Signal.Pending.{State-hasTid}
+use X86User.Linux.Return.{deliverSignal, returnLive, unlessGroupExit}
+use X86User.Linux.Rseq.{pinRseqArea, rseqAreaBytes}
+use X86User.Linux.Signal.Fault.{signalPageFault}
+use X86User.Linux.Signal.Frame.{insertSaved, redZone, sigcontextGprs, sigcontextWords}
+use X86User.Linux.Signal.Pending.{State-signalPending}
 use X86User.Linux.State
-use X86User.Linux.State.{Scope, SyscallArgs}
-use X86User.Linux.Wait.{waitFor, waitid}
+use X86User.Linux.State.{KernelTask, MmState, PageState, State, UserPage, eqPageState}
+use X86User.Machine.AddressSpace.{Buffer}
 use X86User.Machine.Interface.{U64}
-use X86User.Machine.KernelOps.{get}
-use X86User.Machine.KernelProg.{pure, ◌>>=◌, ◌>>◌}
+use X86User.Machine.KernelOps.{get, getModifyState, request, store}
+use X86User.Machine.KernelProg.{KernelReq, pure, ◌>>=◌, ◌>>◌}
 
-unfoldable pub answer : (call : Sysno) (result : U64) → M U64
-answer call result = do notify (Notice.answered call result); pure result
+-- The upper half of the result is lost.
+unfoldable pub asInt : (c : M U64) → M U64
+asInt c = do result ← toWord c; pure ((← anyBits 32) +++ Bits.slice result 0 32)
 
--- The calls that change no register but RAX. `world` passes the call on by its row in
--- `External/Rows`, and `without` first clears an argument that Linux ignores.
-unfoldable pub doSyscall :
-    (A : Allocator) (scope : Scope) (i : Nat) (u : UserRegs) (call : Sysno) → M U64
-doSyscall A scope i u call =
-    let args = syscallArgs u in
-    let cause : SyscallArgs = record { call = call; args = args } in
-    let arg : Nat → U64 = λ k. List.getD args k (0 # 64) in
-    let int : Nat → Nat = λ k. Bits.field (arg k) 0 32 in
-    let low : Nat → U64 = λ k. Param-truncate (arg k) Param.int in
-    let world = external i call args in
-    let without : Nat → Bool → M U64 =
-      λ k unused. external i call (if unused then List.set args k (0 # 64) else args) in
-    let toProcess = findingChild i (low 0) world in
-    let named = PageRange.of (arg 0) (arg 1) in
-    let forks : U64 → M U64 = λ flags. cloneLike A cause i flags (
-      clone scope i u (record {
-        flags = flags ||| Bits.ofNat 64 SIGCHLD;
-        stack = 0 # 64;
-        parentTid = 0 # 64;
-        childTid = 0 # 64;
-        tls = 0 # 64;
-        pidfd = 0 # 64;
-        cgroup = 0 # 64;
-      })) in
-    elim call as (λ _. M U64) [
-      -- Memory
-      | Sysno.mmap ↦
-          let fixed = if has (arg 3) MAP_FIXED then named else nowhere in
-          remapping i (λ _. fixed)
-            (populating (arg 1) (mmap A cause (arg 0) (arg 1) (arg 2) (arg 3) (arg 4) (arg 5)))
-      | Sysno.mprotect ↦ changingSpace (returnZero (mprotect A cause (arg 0) (arg 1) (arg 2)))
-      | Sysno.mseal ↦ changingSpace (returnZero (mseal A cause (arg 0) (arg 1) (arg 2)))
-      | Sysno.munmap ↦ do
-        endBeforeUnmapping i named
-        remapping i (λ _. named) (returnZero (munmap A cause (arg 0) (arg 1)))
-      | Sysno.shmat ↦ remapping i (λ _. nowhere) (shmat A cause i (low 0) (arg 1) (low 2))
-      | Sysno.shmdt ↦ remapping i (λ _. nowhere) (returnZero (shmdt A cause i (arg 0)))
-      | Sysno.brk ↦
-          let to = Bits.toNat (arg 0) in
-          remapping i
-            (λ x.
-              if to <ᵇ x.startBrk || MmState-stackInWay x.mm (PageRange.between x.brk to)
-              then nowhere
-              else PageRange.between (min to x.brk) (max to x.brk))
-            (brk A cause (arg 0))
-      | Sysno.mremap ↦
-          let fixed = if has (arg 3) MREMAP_FIXED then PageRange.of (arg 4) (arg 2) else nowhere in
-          remapping i (λ _. if arg 3 == 0 # 64 && Bits.ult (arg 1) (arg 2) then nowhere else named)
-            do
-              inDoubt i λ _. fixed
-              populating (arg 2) (mremap A cause i (arg 0) (arg 1) (arg 2) (arg 3) (arg 4))
-      | Sysno.mincore ↦ returnZero (mincore A cause (arg 0) (arg 1) (arg 2))
-      | Sysno.madvise ↦ changingSpace (returnZero (madvise A cause i (arg 0) (arg 1) (arg 2)))
-      | Sysno.mlock ↦ changingSpace (returnZero (mlock A cause (arg 0) (arg 1) false))
-      | Sysno.mlock2 ↦ changingSpace do
-        failIf (MLOCK_ONFAULT <ᵇ int 2) EINVAL
-        returnZero (mlock A cause (arg 0) (arg 1) (int 2 == MLOCK_ONFAULT))
-      | Sysno.munlock ↦ changingSpace (returnZero (munlock A cause (arg 0) (arg 1)))
-      | Sysno.mlockall ↦ returnZero (mlockall A cause (low 0))
-      | Sysno.munlockall ↦ returnZero munlockall
-      | Sysno.mbind ↦ changingSpace (returnZero
-            (mbind A cause (arg 0) (arg 1) (arg 3) (Extent-bytes args (Extent.nodes 4))))
-      | Sysno.set_mempolicy_home_node ↦
-          changingSpace (returnZero (setHomeNode A cause (arg 0) (arg 1)))
-      | Sysno.getrlimit ↦ getRlimit (arg 0) (arg 1) world
-      | Sysno.setrlimit ↦ changingSpace (setRlimit (arg 0) (arg 1) (0 # 64) world)
-      | Sysno.prlimit64 ↦ changingSpace (prlimit i (low 0) (arg 1) (arg 2) (arg 3))
-      -- Threads and processes
-      | Sysno.clone ↦ cloneLike A cause i (low 0) (
-          clone scope i u (record {
-            flags = low 0;
-            stack = arg 1;
-            parentTid = arg 2;
-            childTid = arg 3;
-            tls = arg 4;
-            pidfd = arg 2;
-            cgroup = 0 # 64;
-          }))
-      | Sysno.clone3 ↦ clone3 A scope cause i u (arg 0) (arg 1)
-      | Sysno.fork ↦ forks (0 # 64)
-      | Sysno.vfork ↦ forks (CLONE_VM ||| CLONE_VFORK)
-      | Sysno.exit ↦ exitThread i (ExitStatus.exited (Bits.slice (arg 0) 0 8))
-      | Sysno.exit_group ↦ exitGroup i (ExitStatus.exited (Bits.slice (arg 0) 0 8))
-      | Sysno.wait4 ↦ waitFor i false [ arg 1, arg 3 ] world
-      | Sysno.waitid ↦ waitid i (arg 2) (arg 4) (without 1 (int 0 == P_ALL))
-      | Sysno.pidfd_open ↦ toProcess
-      | Sysno.getpid ↦ do answer call (← get).pid
-      | Sysno.gettid ↦ do answer call (State.task (← get) i).tid
-      | Sysno.set_tid_address ↦ setTidAddress i (arg 0)
-      | Sysno.set_robust_list ↦ returnZero (setRobustList i (arg 0) (arg 1))
-      | Sysno.get_robust_list ↦ returnZero (getRobustList i (arg 0) (arg 1) (arg 2))
-      | Sysno.futex ↦ futex i (arg 0) (arg 1) (arg 2) (arg 3) (arg 4) (arg 5)
-      | Sysno.futex_waitv ↦ futexWaitv i (arg 0) (int 1) (int 2) (arg 3) (int 4)
-      | Sysno.rseq ↦ returnZero (rseq i (arg 0) (arg 1) (arg 2) (arg 3))
-      | Sysno.membarrier ↦ membarrier (int 0) (int 1)
-      | Sysno.sched_yield ↦ answer call (0 # 64)
-      -- Signals
-      | Sysno.rt_sigaction ↦ returnZero (sigaction (int 0) (arg 1) (arg 2) (arg 3))
-      | Sysno.rt_sigprocmask ↦ returnZero (sigprocmask A i (int 0) (arg 1) (arg 2) (arg 3))
-      | Sysno.rt_sigpending ↦ returnZero (sigpending i (arg 0) (arg 1))
-      | Sysno.rt_sigtimedwait ↦ do sigtimedwait i (arg 1) (arg 2) (← readSigset (arg 0) (arg 3))
-      | Sysno.rt_sigsuspend ↦ do withTemporaryMask i (← readSigset (arg 0) (arg 1)) (pause i)
-      | Sysno.rt_sigqueueinfo ↦ sigqueue i (low 0) (low 0) true (int 1) (arg 2) toProcess
-      | Sysno.rt_tgsigqueueinfo ↦ sigqueue i (low 0) (low 1) false (int 2) (arg 3) world
-      | Sysno.pidfd_send_signal ↦ pidfdSendSignal (arg 2) world
-      | Sysno.sigaltstack ↦ returnZero (sigaltstack i (Table.get u.gpr Gpr.rsp) (arg 0) (arg 1))
-      | Sysno.kill ↦ kill i (low 0) (int 1) toProcess
-      | Sysno.tkill ↦ tkill i (λ y. State-hasTid y (low 0)) (low 0) (low 0) (int 1) world
-      | Sysno.tgkill ↦ tkill i (λ y. y.pid == low 0) (low 0) (low 1) (int 2) world
-      | Sysno.pause ↦ pause i
-      -- Waits for descriptors, some under another signal mask
-      | Sysno.select ↦ withTimeLeft i (arg 4) (select i call (low 0) (arg 4) args)
-      | Sysno.pselect6 ↦
-          withTimeLeft i (arg 4)
-            λ mark. pselect i (arg 4) (arg 5) (select i call (low 0) (arg 4) args mark)
-      | Sysno.ppoll ↦
-          withTimeLeft i (arg 2)
-            λ mark. withMaskAt i (arg 2) (arg 3) (arg 4) (external i call (List.set args 3 mark))
-      | Sysno.epoll_pwait ↦
-          withMaskAt i (0 # 64) (arg 4) (arg 5) (external i call (List.set args 4 (0 # 64)))
-      | Sysno.epoll_pwait2 ↦
-          withMaskAt i (arg 3) (arg 4) (arg 5) (external i call (List.set args 4 (0 # 64)))
-      -- The outside world
-      | Sysno.prctl ↦ changingSpace (prctl i (int 0) (arg 1) (arg 2) (arg 3) world)
-      | Sysno.seccomp ↦ seccomp i (int 0) (low 1) (arg 2)
-      | Sysno.ioctl ↦ ioctl i (arg 0) (arg 1) (arg 2) args world
-      | Sysno.msync ↦
-          narrowed (λ x. State-msyncFits x (arg 0) (arg 1) (low 2))
-            (without 1 ((PageRange.rounded (arg 0) (arg 1)).count == 0))
-      | Sysno.getppid ↦ narrowed State-isParentId world
-      | Sysno.setsid ↦ narrowed (λ x result. isErrno result || result == x.pid) world
-      | Sysno.unshare ↦ unshareFds (has (arg 0) CLONE_FILES) (unshare (arg 0) world)
-      | Sysno.process_vm_writev ↦ do
-        x ← get
-        demand (low 0 == x.pid || ! State-pidKnown x (low 0))
-        external i call (args ++ [ Bits.ofBool 64 (low 0 == x.pid) ])
-      | Sysno.setns ↦ setns i (arg 0) (low 1)
-      | Sysno.mount ↦ mount (arg 4) world
-      | Sysno.close_range ↦ do
-        modifyState (expose i)
-        unshareFds (has (arg 2) (Bits.ofNat 64 CLOSE_RANGE_UNSHARE)) world
-      | Sysno.sched_setattr ↦ setSchedAttr i (arg 1) args
-      | Sysno.pkey_alloc ↦ onlyFailing world
-      | Sysno.capset ↦ capset (arg 0) world
-      | Sysno.nanosleep ↦ nanosleep i world
-      | Sysno.clock_nanosleep ↦ nanosleep i (without 3 (has (arg 1) TIMER_ABSTIME))
-      | Sysno.open_ ↦ without 2 (! has (arg 1) WILL_CREATE)
-      | Sysno.mq_open ↦ without 2 (! has (arg 1) WILL_CREATE)
-      | Sysno.openat ↦ without 3 (! has (arg 2) WILL_CREATE)
-      | Sysno.preadv2 ↦ without 4 true
-      | Sysno.pwritev2 ↦ without 4 true
-      | Sysno.accept4 ↦ without 2 (arg 1 == 0 # 64)
-      | Sysno.sendto ↦ without 5 (arg 4 == 0 # 64)
-      | Sysno.name_to_handle_at ↦ nameToHandle i (arg 2) args
-      | Sysno.lsm_get_self_attr ↦ lsmGetSelfAttr i (arg 2) args
-      | Sysno.timer_create ↦ timerCreate i (arg 1) args
-      | Sysno.mq_notify ↦ mqNotify i (arg 0) (arg 1)
-      | Sysno.semctl ↦
-          if int 2 == GETALL || int 2 == SETALL then allSemaphores i (arg 0) args else world
-      | Sysno.statmount ↦ askMounts i call (arg 0) args
-      | Sysno.listmount ↦ askMounts i call (arg 0) args
-      | Sysno.getxattrat ↦ xattrAt i call (arg 4) (arg 5) args
-      | Sysno.setxattrat ↦ xattrAt i call (arg 4) (arg 5) args
-      | Sysno.msgsnd ↦ external i call (List.set args 4 (arg 1 + 8 # 64))
-      | Sysno.msgrcv ↦ external i call (List.set args 5 (arg 1 + 8 # 64))
-      | Sysno.socket ↦
-          if List.contains Signature.socketFamilies (int 0) then world else onlyFailing world
-      | Sysno.socketpair ↦
-          if List.contains Signature.socketFamilies (int 0) then world else onlyFailing world
-      | Sysno.setsockopt ↦
-          if int 1 == SOL_SOCKET && int 2 == SO_ATTACH_FILTER
-          then attachFilter i (arg 3) args
-          else world
-      | Sysno.recvfrom ↦ recvfrom args world
-      | Sysno.recvmsg ↦ recvmsg i (arg 0) (arg 1) (arg 2)
-      | Sysno.recvmmsg ↦ recvmmsg i (arg 0) (arg 1) (int 2) (arg 3) (arg 4)
-      | Sysno.sendmsg ↦ sendmsg i (arg 0) (arg 1) (arg 2)
-      | Sysno.sendmmsg ↦ sendmmsg i (arg 0) (arg 1) (int 2) (arg 3)
-      | _ ↦ world
+unfoldable pub returnWritten : (pages : List Nat) → M Unit
+returnWritten pages = forM (returnFreed λ _. true) pages
+
+-- A failure comes from a system call, which does not return in a dying process.
+unfoldable pub returning : (i : Nat) (taken : List Nat) (c : M U64) → M U64
+returning i taken c = onFail (ensuring c (returnWritten taken)) λ _. void (unlessGroupExit i)
+
+-- ## Random bytes
+
+-- The size of a seed, the state that `getrandom` keeps in memory of the process.
+unfoldable pub seedBytes : Nat
+seedBytes = 144
+
+-- A call for random bytes, which has the size of a seed in R8.
+unfoldable pub drawsRandom : (u : UserRegs) (call : Sysno) → Bool
+drawsRandom u call = call == getrandom && Bits.toNat (Table.get u.gpr r8) == seedBytes
+
+-- All ones in R8 asks for the size of a seed, and the rights and flags with which to map it.
+unfoldable pub describeSeed : (u : UserRegs) → M U64
+describeSeed u = do
+  let r = Table.get u.gpr
+  let told : List U64 = [ Bits.ofNat 64 seedBytes, readWrite, MAP_DROPPABLE ||| MAP_ANONYMOUS ]
+  demand (r rdi == 0 # 64 && r rsi == 0 # 64 && Bits.field (r rdx) 0 32 == 0 && ~~~ r r8 == 0 # 64)
+  returnZero (
+      copyOut (r rcx)
+        (List.flatMap (λ x. List.take 4 (Bits.toBytes x)) told ++ Bits.toBytes (0 # 416)))
+
+-- The place of a seed that lies within a droppable page.
+unfoldable pub State-seed : (x : State) (a : Nat) → Option Nat
+State-seed x a =
+    let holds : UserPage → Bool =
+      λ m. m.state == PageState.droppable && m.writable && a % pageBytes + seedBytes ≤ᵇ pageBytes in
+    Option.map (λ m. m.frame * pageBytes + a % pageBytes)
+      (Option.filter holds (Table.get x.pages (a / pageBytes)))
+
+-- The seed overlaps no other and serves one thread at a time.
+unfoldable pub withSeed : (u : UserRegs) (c : M U64) → M U64
+withSeed u c = do
+  let a = Table.get u.gpr rcx
+  place ← orUnmodelled (State-seed (← get) (Bits.toNat a))
+  let mark : Option Nat → State → State =
+      λ user x. record x { seeds = (place, user) ∷ List.filter (λ s. s.0 != place) x.seeds }
+  demand (
+      List.all (← getModifyState (mark (some (Bits.toNat a)))).seeds λ s.
+        if s.0 == place
+        then Option.isNone s.1
+        else PageRange.disjoint (record { first = s.0; count = seedBytes })
+            (record { first = place; count = seedBytes }))
+  ensuring c (modifyState (mark none))
+
+-- More may be written than the result says.
+unfoldable pub drawRandom : (a size flags : U64) → M U64
+drawRandom a size flags = do
+  room ←
+      Param-marshal [ a, size ] a (record { start = a; size = Bits.toNat size; kind = write })
+        (Param.outReceived 1)
+  let args = [ room, Marshalled-value size, Marshalled-value (Param-truncate flags Param.int) ]
+  let row = Signature.lockless getrandom (Result.cutWith [ EINTR ] (Result.sameOrPages 1)) []
+  reply ← fillingFreed (← getMm) (outputs args) (Signature-filled row args) do
+    pinOutputs args
+    askUninterruptibly getrandom (λ result. Result-allows [ a, size ] result row.result) args
+  ofWord reply.result
+
+-- Drawing uses XMM0 to XMM9.
+unfoldable pub loseVectors : (u : UserRegs) (call : Sysno) → M UserRegs
+loseVectors u call =
+    if drawsRandom u call
+    then do
+      lost ← anyBits 1280
+      let low : VReg → Bits 512 =
+          λ v. Bits.splice (Table.get u.vec v) 0 (Bits.slice lost (128 * Bits.toNat v) 128)
+      pure (record u {
+        vec = Table.ofFn λ v. if Bits.toNat v <ᵇ 10 then low v else Table.get u.vec v;
+      })
+    else pure u
+
+-- ## Calls
+
+-- The buffers that a function fills. Null is no buffer, but for `clock_gettime`.
+unfoldable pub vdsoBuffers : (u : UserRegs) (call : Sysno) → Option (List Buffer)
+vdsoBuffers u call =
+    let given : List (Gpr × Nat) → Option (List Buffer) = λ sizes. some (
+      List.filter (λ (b : Buffer). b.start != 0 # 64)
+        (List.map (λ x. record { start = Table.get u.gpr x.0; size = x.1; kind = write }) sizes)) in
+    elim call [
+      | gettimeofday ↦ given [ (rdi, 16), (rsi, 8) ]
+      | time ↦ given [ (rdi, 8) ]
+      | clock_gettime ↦ some [ record { start = Table.get u.gpr rsi; size = 16; kind = write } ]
+      | clock_getres ↦ given [ (rsi, 16) ]
+      | getcpu ↦ given [ (rdi, 4), (rsi, 4) ]
+      | getrandom ↦
+          given
+            [ if drawsRandom u getrandom
+                then (rdi, Bits.toNat (Table.get u.gpr rsi))
+                else (rcx, 64) ]
+      | _ ↦ none
     ]
+
+unfoldable pub vdsoBody : (i : Nat) (u : UserRegs) (call : Sysno) (taken : List Nat) → M U64
+vdsoBody i u call taken =
+    let r = Table.get u.gpr in
+    let ask = returning i taken (external i call [ r rdi, r rsi ]) in
+    elim call [
+      | time ↦ ask
+      | getcpu ↦ ask
+      | getrandom ↦
+          if drawsRandom u getrandom
+          then returning i taken (withSeed u (drawRandom (r rdi) (r rsi) (r rdx)))
+          else describeSeed u
+      | _ ↦ asInt ask
+    ]
+
+unfoldable pub clobberRegs : (u : UserRegs) → List Gpr → M UserRegs
+clobberRegs u [] = pure u
+clobberRegs u (g ∷ rest) = do clobberRegs (record u { gpr = Table.set u.gpr g (← anyBits 64) }) rest
+
+unfoldable pub apxGprs : List Gpr
+apxGprs = List.map extendedGpr (List.range 16)
+
+unfoldable pub anyFlags : M Flags
+anyFlags = do pure (record (Flags-ofBits (← anyBits 64)) { df = false })
+
+-- The arithmetic flags and the registers that a callee need not keep are lost. This is user code,
+-- so it returns even in a dying process.
+unfoldable pub vdsoReturn : (i : Nat) (u : UserRegs) (rip result : U64) → M UserRegs
+vdsoReturn i u rip result = do
+  let gpr = Table.set (Table.set u.gpr rsp (Table.get u.gpr rsp + 8 # 64)) rax result
+  v ←
+      clobberRegs (record u { rip = rip; gpr = gpr; flags = (← anyFlags) })
+        ([ rcx, rdx, rsi, rdi, r8, r9, r10, r11 ] ++ apxGprs)
+  returnLive i v (← get)
+
+-- The parts that lie in other pages.
+unfoldable pub outsidePages : (pages : List Nat) (buffers : List Buffer) → List Buffer
+outsidePages pages buffers =
+    if List.isEmpty pages
+    then buffers
+    else List.filter (λ r. ! List.contains pages (pageOf r.start))
+        (List.flatMap splitByPage buffers)
+
+-- What a stopped function needs to go on: its registers `v`, its buffers outside the pages that it
+-- `spared`, and its stack within the `room` below that of its caller `u`. The first words are
+-- `room`, the number of those pages, and the pages.
+unfoldable pub vdsoSnapshot :
+    (u v : UserRegs) (room : Nat) (spared : List Nat) (x : State) → M (List Byte)
+vdsoSnapshot u v room spared x = do
+  let top = Bits.toNat (Table.get u.gpr rsp) + 8
+  let low = max (Bits.toNat (Table.get v.gpr rsp) - Bits.toNat redZone) (top - 8 - room)
+  let steady = record v { systemFlags.rf = false }
+  let buffers =
+      outsidePages spared
+        (Option.getD (Option.bind (List.lookup u.rip x.vdsoEntries) (vdsoBuffers u)) [])
+  bytes ←
+      mapM pinReadBuffer
+        (record { start = Bits.ofNat 64 low; size = top - low; kind = write } ∷ buffers)
+  let words =
+      (List.map (Bits.ofNat 64) (room ∷ List.length spared ∷ spared) ++ sigcontextWords steady)
+      ++ List.map (Table.get v.gpr) apxGprs
+  pure (List.flatMap Bits.toBytes words ++ List.flatten bytes)
+
+unfoldable pub calleeSaved : List Gpr
+calleeSaved = [ rbx, rbp, r12, r13, r14, r15 ]
+
+-- If the stack is aligned, each value that the caller `u` gets back is in a register of `v` or in
+-- a word of the stack `used` so far, or else none has moved.
+unfoldable pub keepCalleeSaved : (u v : UserRegs) (used : List Byte) → UserRegs
+keepCalleeSaved u v used =
+    let words : List U64 =
+      List.map (λ k. u64At used (List.length used % 8 + 8 * k))
+        (List.range (List.length used / 8)) in
+    let found : Gpr → Bool =
+      λ g. List.contains (List.map (Table.get v.gpr) sigcontextGprs ++ words) (Table.get u.gpr g) in
+    if Bits.field (Table.get u.gpr rsp) 0 3 != 0 || List.all calleeSaved found
+    then v
+    else record v { gpr = List.foldl (λ t g. Table.set t g (Table.get u.gpr g)) v.gpr calleeSaved }
+
+-- A signal finds the thread anywhere in the pages of the vDSO, with the buffers half written and
+-- almost anything in the general registers but RSP. The trace shows that the call has begun. At an
+-- entry point it has not, and the signal finds the registers of the caller.
+unfoldable pub interruptVdso :
+    (u : UserRegs) (call : Sysno) (buffers : List Buffer) (room : Nat) (spared : List Nat)
+    (x : State) (signal : UserRegs → M UserRegs)
+    → M UserRegs
+interruptVdso u call buffers room spared x signal = do
+  depth ← choose (KernelChoice.upTo x.boot.vdsoStack)
+  let sp = Table.get u.gpr rsp - Bits.ofNat 64 depth
+  let rip =
+      PageRange.address x.vdso
+      + Bits.ofNat 64 (← choose (KernelChoice.upTo (x.vdso.count * pageBytes - 1)))
+  let inside = record u { rip = rip; gpr = Table.set u.gpr rsp sp; flags = (← anyFlags) }
+  if Option.isSome (List.lookup rip x.vdsoEntries) then signal u else do
+    notify (Notice.vdsoInterrupted call)
+    when (drawsRandom u call) (void (withSeed u (pure (0 # 64))))
+    forM (λ b. copyOutAny b.start b.size) (outsidePages spared buffers)
+    any ← clobberRegs inside (List.dropLast sigcontextGprs ++ apxGprs)
+    let used = min depth room
+    let v = keepCalleeSaved u any (← pinRead (Table.get u.gpr rsp - Bits.ofNat 64 used) used)
+    bytes ← vdsoSnapshot u v room spared x
+    modifyState λ y. record y {
+      interruptedVdso =
+          insertSaved (record { address = sp; bytes = bytes; regs = u }) y.interruptedVdso;
+    }
+    signal v
+
+-- A function that has kept to `room` bytes above a freed page may now write that page, from `low`
+-- up. The result is the new room.
+unfoldable pub growVdsoStack : (low : U64) (room most : Nat) → M Nat
+growVdsoStack low room most = if room == most then pure room else do
+  if (← chance partialWrite)
+      then do reuseFreed (pageOf low); copyOutAny low (most - room); pure most
+      else pure room
+
+-- Borrow some of these pages, which then count as written. The result is the others.
+unfoldable pub takeFreed : (pages : List Nat) (left : Nat) → M (List Nat)
+takeFreed pages zero = pure pages
+takeFreed pages (suc left) = do
+  let page = List.getD pages (← choose (KernelChoice.index (List.length pages - 1))) 0
+  forM borrowFreed (List.filter (◌== page) pages)
+  takeFreed (List.filter (◌!= page) pages) left
+
+unfoldable pub spareFreed : (pages : List Nat) → M (List Nat)
+spareFreed pages =
+    if List.isEmpty pages
+    then pure []
+    else do takeFreed pages (← choose (KernelChoice.upTo (List.length pages)))
+
+-- The freed pages under buffers that can be filled to their end.
+unfoldable pub MmState-freedToFill : (x : MmState) (buffers : List Buffer) → List Nat
+MmState-freedToFill x buffers =
+    List.flatMap (MmState-freedUnder x) (List.filter (λ b. b.size ≤ᵇ MAX_RW_COUNT) buffers)
+
+-- A function other than `time` and `getcpu` may make the call that it stands for, which filters
+-- must pass whatever its arguments. A clock up to `CLOCK_AUX_LAST` is passed on as it is.
+unfoldable pub demandUnfiltered : (call : Sysno) (first : U64) (t : KernelTask) → M Unit
+demandUnfiltered call first t = do
+  any ← mapM (λ _. anyBits 64) (List.range 6)
+  let clock =
+      List.contains [ clock_gettime, clock_getres ] call && Bits.toNat first ≤ᵇ CLOCK_AUX_LAST
+  let args = if clock then first ∷ List.drop 1 any else any
+  demand (List.contains [ time, getcpu ] call || Option.isNone (t.seccomp (Sysno.number call) args))
+
+-- The buffers avoid the function's stack and the `rseq` area. Both are private, and apart.
+unfoldable pub MmState-vdsoApart :
+    (x : MmState) (stack : Buffer) (area : U64) (buffers : List Buffer) → Bool
+MmState-vdsoApart x stack area buffers =
+    let avoid : U64 → Nat → Bool = λ start size.
+      ! MmState-sharedAt x (Bits.toNat start) size && List.all buffers (disjointFrom start size) in
+    avoid stack.start stack.size
+    && avoid area rseqAreaBytes
+    && disjointFrom area rseqAreaBytes stack
+
+-- Freed pages may lie under the stack or else, but for `describeSeed`, under buffers. In a dying
+-- process, a function returns only if it writes the latter. A signal does not stop it every time.
+-- One that asks for time and zone may use more stack between the two. If the lower page of its
+-- stack refuses, and goes on doing so, it keeps to the upper one or faults. It may reach new stack
+-- late.
+unfoldable pub enterVdso : (i : Nat) (caller : UserRegs) (x : State) → M UserRegs
+enterVdso i caller x = do
+  call ← orUnmodelled (List.lookup caller.rip x.vdsoEntries)
+  u ← loseVectors caller call
+  buffers ← orUnmodelled (vdsoBuffers u call)
+  let stack : Buffer = record {
+    start = Table.get u.gpr rsp - Bits.ofNat 64 x.boot.vdsoStack;
+    size = x.boot.vdsoStack + 8;
+    kind = write;
+  }
+  let area = (State.task x i).rseq
+  demand (
+      MmState-vdsoApart x.mm stack area buffers
+      && ! (u.flags.df || u.systemFlags.tf || u.systemFlags.ac))
+  let pages = MmState-freedToFill x.mm buffers
+  let freed =
+      MmState-lazyFree x.mm (pageOf stack.start)
+      && List.isEmpty pages
+      && ! (call == gettimeofday && List.length buffers == 2)
+  let refused = MmState-mustFault x.mm write stack.start && ! MmState-unreached x.mm stack
+  let above = if freed || refused then Bits.field (Table.get u.gpr rsp) 0 12 else x.boot.vdsoStack
+  let most = if refused then above else x.boot.vdsoStack
+  let start = Table.get u.gpr rsp - Bits.ofNat 64 above
+  let rip =
+      u64At
+        (← request (KernelReq.pinRead (record { start = start; size = above + 8; kind = write })))
+        above
+  demand (State-isUserAddress x rip)
+  forM (λ b. pin b.start b.size) (outsidePages pages buffers)
+  when (area != 0 # 64) (pinRseqArea i area (State.task x i).rseqLen)
+  spared ← spareFreed pages
+  let taken = List.filter (λ p. ! List.contains spared p) pages
+  store start (← choose (KernelChoice.bytes above))
+  room ← growVdsoStack stack.start above most
+  y ← get
+  demand (! refused || MmState-mustFault y.mm write stack.start)
+  demandUnfiltered call (Table.get u.gpr rdi) (State.task y i)
+  if (← boundedChance i call insideVdso) && State-signalPending y i
+      then do returnWritten taken; interruptVdso u call buffers room spared y (deliverSignal i)
+      else do
+        if refused && (← chance partialWrite)
+            then do
+              let la =
+                  stack.start
+                  + Bits.ofNat 64 (← choose (KernelChoice.upTo (x.boot.vdsoStack - above - 1)))
+              returnWritten taken
+              interruptVdso u call buffers room spared y λ v. signalPageFault i v la write y.mm
+            else do
+              result ← toWord (vdsoBody i u call taken)
+              when (! List.isEmpty spared) (void (unlessGroupExit i))
+              void (growVdsoStack stack.start room most)
+              when (MmState-unreached x.mm stack)
+                  do store start (← choose (KernelChoice.bytes above))
+              when refused do demand (MmState-mustFault (← get).mm write stack.start)
+              vdsoReturn i u rip result
+
+-- The thread must enter a function or go on with a stopped one, which counts as calling it again,
+-- once.
+unfoldable pub runVdso : (i : Nat) (v : UserRegs) (x : State) → M UserRegs
+runVdso i v x = do
+  if Option.isSome (List.lookup v.rip x.vdsoEntries) then enterVdso i v x else do
+    s ← orUnmodelled (List.find? (λ y. y.address == Table.get v.gpr rsp) x.interruptedVdso)
+    let word : Nat → Nat = λ k. Bits.toNat (u64At s.bytes (8 * k))
+    demand
+        ((← vdsoSnapshot s.regs v (word 0) (List.map word (List.range' 2 (word 1))) x) == s.bytes)
+    modifyState λ y. record y {
+      interruptedVdso = List.filter (λ z. z.address != s.address) y.interruptedVdso;
+    }
+    enterVdso i (record v { rip = s.regs.rip; gpr = s.regs.gpr }) x

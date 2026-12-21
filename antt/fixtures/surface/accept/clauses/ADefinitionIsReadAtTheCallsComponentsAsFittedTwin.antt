@@ -1,10 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ADefinitionIsReadAtTheCallsComponentsAsFitted with `q` decided as `suc zero`, so that the call's first argument is another pair than the clause's.
--- The recursion is on `k`, the last argument, and all that the call varies stands in its reach (matches §11.3, §11.5). The blank `q` is decided in
--- the body, which is read once, at the leaf (§9.7). Guards against a refusal as `NotStructural` from a hypothesis that
--- kept the earlier arguments.
+-- As accept/clauses/ADifferenceSeenLateStartsTheSecondAttempt.antt, at an index column. The match on `w a` determines `n` as `suc a`, and the call varies `a`: it has `w (suc a)`, and `sel b (suc a)` for `n`,
+-- which does not compute until the blank `b` is known. `e` decides `b` only after the call. With `b` known the first attempt sees `suc (suc a)` against `suc a` at once. Guards against a refusal
+-- (`TypeMismatch`); the text is also admitted with `e` before the call, with `zero` written for `b`, and with the call written out. `chk` pins a value.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -36,7 +35,12 @@ abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
 pty zero a y = y
 pty (suc m) a y = λ k. k
 
-abbrev f : (p : (a : ℕ) × F a) → (w : ℕ) → Id ℕ («use» p.0 p.1) w → ℕ → ℕ
-f (zero , g) w e k = zero
-f (suc a , y) w refl zero = zero
-f (suc a , y) w refl (suc k) = let q : ℕ = _ in let r : ℕ = f (sel q a , pty q a y) («use» (sel q a) (pty q a y)) refl k in let e : Eq ℕ q (suc zero) = rfl in r
+data W : ℕ → Type 0 where
+  w : (a : ℕ) → W (suc a)
+
+abbrev f : (n : ℕ) → (y : F n) → W n → ℕ → Vec ℕ («use» n y) → ℕ
+f n y (w a) zero v = a
+f n y (w a) (suc k) v = let b : ℕ = _ in let r : ℕ = f (sel b (suc a)) (pty b (suc a) y) (w (suc a)) k v in let e : Eq ℕ b zero = rfl in r
+
+abbrev chk : Eq ℕ (f (suc zero) zero (w zero) (suc (suc zero)) nil) (suc (suc zero))
+chk = rfl

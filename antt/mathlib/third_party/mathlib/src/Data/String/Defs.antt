@@ -1,95 +1,67 @@
--- Copyright (c) 2019 Simon Hudon. All rights reserved.
+-- Copyright (c) 2021 Chris Bailey. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Simon Hudon, Keeley Hoek, Floris van Doorn, Chris Bailey
+-- Authors: Chris Bailey
 -- Modified by Anthropic, 2026-12-13
 --
--- # Definitions for `String`
---
--- This file defines a bunch of functions for the `String` datatype.
+-- # Miscellaneous lemmas about strings
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Core.Data.List.Basic use ◌<+:ᵖ◌, ◌<+:◌, ◌<:+ᵖ◌, ◌<:+◌
+use mathlib.Algebra.Arithmetic.NatLemmas as Nat
 from mathlib.Core.Data.String.Defs use String-has_append
-from mathlib.Core.Prelude use Char, Char-decidable_eq, Nat-dec_lt, String, decide, ◌∘◌
-from mathlib.Prelude.Base use Bool, El, El-mere, Ω, ℕ, ◌++◌, ◌-◌, ◌<ᵖ◌, ◌≡ᵖ◌
-pub mod Char where
-  pub from mathlib.Core.Data.Char.Basic.Char use to_nat
+from mathlib.Prelude.Algebra use Nat-has_max, Nat-has_sub
+from mathlib.Prelude.Base use List, max, refl, ℕ, -◌, ◌++◌, ◌-◌, ◌≡◌
+from mathlib.Prelude.Basic use Char, Char-coded, List-has_append, String
+
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use leftpad, replicate
-  pub from mathlib.Core.Prelude.List use map
-pub mod String where
-  pub from mathlib.Core.Data.String.Basic.String use to_list
-  pub from mathlib.Core.Data.String.Bootstrap.String use singleton
-  pub from mathlib.Core.Data.String.Defs.String use intercalate
-  pub from mathlib.Core.Data.String.Legacy.String use split_to_list
-  pub from mathlib.Core.Data.String.Length.String use length
-  pub from mathlib.Core.Data.String.Search.String use front
-  pub from mathlib.Core.Prelude.String use of_list
-
-pub mod Char where
-  -- Determine if a unicode character is part of the ASCII subset.
-  --
-  -- ASCII characters have code points in the range U+0000-U+007F.
-  -- (Note: [the Unicode standard](https://www.unicode.org/Public/draft/charts/CodeCharts.pdf) does
-  -- not mention ASCII and instead calls this subset "C0 Controls and Basic Latin".)
-  unfoldable pub is_ascii : (c : Char) → Bool
-  is_ascii c = decide (to_nat c <ᵖ 128)
-
-pub mod String where
-  -- Pad `s : String` with repeated occurrences of `c : Char` until it's of length `n`.
-  -- If `s` is initially larger than `n`, just return `s`.
-  unfoldable pub leftpad : (n : ℕ) (c : Char) (s : String) → String
-  leftpad n c s = of_list (List.leftpad n c (to_list s))
-
-  -- Construct the string consisting of `n` copies of the character `c`.
-  unfoldable pub replicate : (n : ℕ) (c : Char) → String
-  replicate n c = of_list (List.replicate n c)
-
-  -- Pad `s : String` with repeated occurrences of `c : Char` on the right until it's of length `n`.
-  -- If `s` is initially larger than `n`, just return `s`.
-  unfoldable pub rightpad : (n : ℕ) (c : Char) (s : String) → String
-  rightpad n c s = s ++ replicate (n - length s) c
-
-  unfoldable pub IsPrefixᵖ : String → String → Ω
-  IsPrefixᵖ a b = to_list a <+:ᵖ to_list b
-
-  -- `IsPrefix s t` checks if the string `s` is a prefix of the string `t`.
-  abbrev pub IsPrefix : String → String → Type 0
-  IsPrefix a b = El (IsPrefixᵖ a b)
+  pub from mathlib.Core.Data.List.Basic.List use length-replicate, replicate
+  pub from mathlib.Core.Prelude.List use length
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use leftpad
 
   pub mod IsPrefix where
-    mod _ {a b : String} where
-      pub fold : (h : to_list a <+: to_list b) → IsPrefix a b
-      unfolding IsPrefixᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsPrefix a b) → to_list a <+: to_list b
-      unfolding IsPrefixᵖ
-      «unfold» h = h
-
-  unfoldable pub IsSuffixᵖ : String → String → Ω
-  IsSuffixᵖ a b = to_list a <:+ᵖ to_list b
-
-  -- `IsSuffix s t` checks if the string `s` is a suffix of the string `t`.
-  abbrev pub IsSuffix : String → String → Type 0
-  IsSuffix a b = El (IsSuffixᵖ a b)
+    pub from mathlib.Core.Data.List.Basic.List.IsPrefix use fold
 
   pub mod IsSuffix where
-    mod _ {a b : String} where
-      pub fold : (h : to_list a <:+ to_list b) → IsSuffix a b
-      unfolding IsSuffixᵖ
-      fold h = h
+    pub from mathlib.Core.Data.List.Basic.List.IsSuffix use fold
 
-      pub «unfold» : (h : IsSuffix a b) → to_list a <:+ to_list b
-      unfolding IsSuffixᵖ
-      «unfold» h = h
+pub mod String where
+  pub from mathlib.Core.Data.String.Basic.String use
+      of_list-append, of_list-to_list, to_list, to_list-of_list
+  pub from mathlib.Core.Data.String.Length.String use
+      length, length-append, length-of_list, length-to_list
+  pub from mathlib.Core.Prelude.String use of_list
+  pub from mathlib.Data.String.Defs.String use IsPrefix, IsSuffix
+  unfoldable pub from mathlib.Data.String.Defs.String use IsPrefixᵖ, IsSuffixᵖ, leftpad, replicate
 
-  -- `map_tokens c f s` tokenizes `s : String` on `c : Char`, maps `f` over each token, and
-  -- then reassembles the string by intercalating the separator token `c` over the mapped tokens.
-  unfoldable pub map_tokens : (c : Char) (f : String → String) → String → String
-  map_tokens c f a =
-      (intercalate (singleton c) ∘ List.map f ∘ λ x. split_to_list x λ x. decide (x ≡ᵖ c)) a
+pub mod String where
+  pub congr_append : (a b : String) → a ++ b ≡ of_list (to_list a ++ to_list b)
+  congr_append a b = grind only (of_list-append, of_list-to_list, of_list-to_list)
 
-  -- Produce the head character from the string `s`, if `s` is not empty, otherwise the character A.
-  unfoldable pub head : (s : String) → Char
-  head s = front s
+  pub length-replicate : (n : ℕ) (c : Char) → length (replicate n c) ≡ n
+  unfolding replicate
+  length-replicate n c = rw (← length-to_list, to_list-of_list, List.length-replicate)
+
+  pub length-eq-List-length : (l : List Char) → length (of_list l) ≡ List.length l
+  length-eq-List-length l = length-of_list
+
+  -- The length of the String returned by `String.leftpad n c s` is equal to the larger of `n` and
+  -- `String.length s`
+  pub length-leftpad : (n : ℕ) (c : Char) (s : String) → length (leftpad n c s) ≡ max n (length s)
+  unfolding List.leftpad leftpad
+  length-leftpad n c s =
+      simp (of_list-append, of_list-to_list, length-append, length-of_list, List.length-replicate,
+          length-to_list, Nat.sub-add-eq-max)
+        refl
+
+  pub leftpad-prefix :
+      (n : ℕ) (c : Char) (s : String) → IsPrefix (replicate (n - length s) c) (leftpad n c s)
+  unfolding List.leftpad IsPrefixᵖ leftpad replicate
+  leftpad-prefix n c s =
+      List.IsPrefix.fold (∣ (to_list s, simp (to_list-of_list, length-to_list) refl) ∣₁)
+
+  pub leftpad-suffix : (n : ℕ) (c : Char) (s : String) → IsSuffix s (leftpad n c s)
+  unfolding List.leftpad IsSuffixᵖ leftpad
+  leftpad-suffix n c s =
+      List.IsSuffix.fold
+        (∣ (List.replicate (n - List.length (to_list s)) c, simp to_list-of_list refl) ∣₁)
+
+-- ── rulesets
+pub ruleset simps = (String.length-leftpad, String.length-replicate)

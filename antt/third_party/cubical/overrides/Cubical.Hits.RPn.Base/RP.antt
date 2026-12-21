@@ -1,74 +1,45 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Agda.Builtin.Nat use Nat, suc, zero
-from cubical.Agda.Builtin.Bool use Bool
-from cubical.Agda.Builtin.Cubical.Equiv use ◌≃◌
-from cubical.Cubical.Data.NatMinusOne.Base use ℕ₋₁
-from cubical.Cubical.Data.Empty.Base use ⊥
-from cubical.Cubical.Foundations.Prelude use IsProp→PathP
-from cubical.Cubical.Foundations.Structure use str, Typ
-from cubical.Cubical.Foundations.Equiv.Base use id_equiv
-from cubical.Cubical.Foundations.Univalence use ua
-from cubical.Cubical.Functions.Bundle use Total, pr
-from cubical.Cubical.Hits.PropositionalTruncation.Base use ∣◌∣₁, ∥◌∥₁, squash₁
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌
+from cubical.Cubical.Data.Empty.Base use rec
 use cubical.Cubical.Hits.Pushout.Base as PushoutBase
 from cubical.Cubical.Hits.Pushout.Base use Pushout, push
-from cubical.Cubical.Core.Everything use PathP
-use cubical.Cubical.Hits.RPn.Base.OplusStar
+from cubical.Agda.Builtin.Cubical.Equiv use ◌≃◌
+from cubical.Agda.Builtin.Nat use zero
+from cubical.Cubical.Data.NatMinusOne.Base use from_nat_ℕ₋₁
+from cubical.Cubical.Foundations.Isomorphism use Iso, iso_to_equiv
 
--- Agda defines RP and cov⁻¹ together, by recursion on ℕ₋₁ through each other (RP (ℕ→ℕ₋₁ n) is the
--- pushout of cov⁻¹ (-1+ n)'s total space; cov⁻¹ (ℕ→ℕ₋₁ n) eliminates that pushout, calling
--- cov⁻¹ (-1+ n)), with cov⁻¹'s push clause's where-bound ∣p∣ in the same cycle. cov⁻¹'s signature
--- mentions RP, which an antt mutual block refuses, so the pair is ONE structural function RP-cov on
--- the record's field, into (X : Type 0) × (X → TwoEltType₀), and RP n / cov⁻¹ n are its projections at
--- n.n: RP record { n = suc n } unfolds to the very Pushout {A = Total … (cov⁻¹ record { n = n })} … the
--- rest of the module is stated against, cov⁻¹ record { n = suc n } (inl x) to cov⁻¹ record { n = n } x,
--- (inr _) to Bool*, and the push case is Agda's (its pair (λ z. y ⊕* z , isEquivʳ … y) written as
--- OplusStar.equivʳ … y, which unfolds to it). RP-∣p∣ is Agda's ∣p∣ abstracted over the 2-element type
--- cov⁻¹ (-1+ n) x, so that it can be stated before RP exists; ∣p∣ itself (see ∣p∣) is RP-∣p∣ at it.
--- One consequence of the tupling is not repaired here: inside RP-cov (suc n) the earlier stage is the
--- eliminator's induction hypothesis, while the rest of the module names it cov⁻¹ record { n = n }; the
--- two agree by one unfolding, but where they meet under OplusStar.equivʳ/ua (cov⁻¹≃E's push case against
--- FlatteningLemma.E) antt's conversion compares the spines optimistically, refuses glued-against-neutral,
--- and falls back to comparing the whole OplusStar.equivʳ application fully unfolded, which does not finish
--- inside the step limit — so cov⁻¹≃E (hence TotalCov≃Sn's 'i') stays in the residue although the
--- equality holds: a matter of antt's conversion strategy, recorded in the port's worklist, not of RP.
-abbrev RP-∣p∣ :
-    (X : TwoEltType₀)
-    → (y : Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X)
-    → PathP {0}
-        (λ i. ∥◌∥₁ {0} (
-          ◌≃◌ {0, 0}
-            (ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X} {B = Bool}
-              (OplusStar.equivʳ X y)
-              i)
-            Bool))
-        (str {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X)
-        (∣◌∣₁ (id_equiv {0} Bool))
-RP-∣p∣ X y =
-    IsProp→PathP {0}
-      {B = λ i. ∥◌∥₁ {0} (
-        ◌≃◌ {0, 0}
-          (ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X} {B = Bool}
-            (OplusStar.equivʳ X y) i)
-          Bool)}
-      (λ i. squash₁) (str {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (∣◌∣₁ (id_equiv {0} Bool))
+-- Agda: isoToEquiv (iso (λ _ → tt) (λ _ → inr tt) (λ _ → refl) (λ { (inr tt) → refl })). The section λ _ → refl : tt ≡ x
+-- holds by ⊤'s η — and here too, Prim's Unit being the record with no fields: right_inv is Agda's
+-- constant path. The retraction's pattern λ covers RP 0 (the pushout of ⊥ ← Σ ⊥ _ → Unit) in Agda because its inl and
+-- push cases are absurd, found so by Agda's coverage checker; antt's `elim` wants every constructor's case written, so
+-- the retraction is the full Pushout eliminator with the absurd cases by ⊥-recursion (the push case into the line's
+-- PathP, applied at i, as the port's PushoutEmptyFam does) and the inr case Agda's refl (inr tt ≡ inr u by Unit's η).
+-- fun and inv are Agda's verbatim; everything computes as Agda's.
+abbrev RP0≃Unit-ret :
+    (x : RP (from_nat_ℕ₋₁.from_nat zero tt))
+    → ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt) x
+RP0≃Unit-ret (PushoutBase.inl b) =
+    rec {0}
+      {A = ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt)
+        (PushoutBase.inl b)}
+      b
+RP0≃Unit-ret (PushoutBase.inr u) = λ j. PushoutBase.inr tt
+RP0≃Unit-ret (push a i) =
+    rec {0}
+      {A = PathP {0}
+        (λ k. ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt) (push a k))
+        (rec {0}
+          {A = ◌≡◌ {0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} (PushoutBase.inr tt)
+            (PushoutBase.inl a.0)}
+          a.0)
+        (λ j. PushoutBase.inr tt)}
+      a.0 i
 
-abbrev RP-cov : (n : Nat) → (X : Type 0) × (X → TwoEltType₀)
-RP-cov zero = (⊥, λ x. Bool*)
-RP-cov (suc n) = (
-  Pushout {0, 0, 0} {A = Total {0, 0, 0} {B = (RP-cov n).0} Bool (RP-cov n).1} {B = (RP-cov n).0}
-      {C = Unit {0}} (pr {0, 0, 0} {B = (RP-cov n).0} Bool (RP-cov n).1) (λ x. tt),
-  elim [
-    | PushoutBase.inl x ↦ (RP-cov n).1 x
-    | PushoutBase.inr x ↦ Bool*
-    | push (x, y) i ↦ (
-      ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) ((RP-cov n).1 x)} {B = Bool}
-          (OplusStar.equivʳ ((RP-cov n).1 x) y) i,
-      RP-∣p∣ ((RP-cov n).1 x) y i,
-    )
-  ],
-)
-
-abbrev pub RP : (x : ℕ₋₁) → Type 0
-RP n = (RP-cov n.n).0
+abbrev pub RP0≃Unit : ◌≃◌ {0, 0} (RP (from_nat_ℕ₋₁.from_nat zero tt)) (Unit {0})
+RP0≃Unit = iso_to_equiv {0, 0} {A = RP (from_nat_ℕ₋₁.from_nat zero tt)} {B = Unit {0}} record {
+  fun = λ x. tt;
+  inv = λ x. PushoutBase.inr tt;
+  right_inv = λ x i. tt;
+  left_inv = λ x. RP0≃Unit-ret x;
+}

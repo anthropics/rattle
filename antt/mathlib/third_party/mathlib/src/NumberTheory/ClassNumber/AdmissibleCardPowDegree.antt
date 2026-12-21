@@ -3,480 +3,816 @@
 -- Authors: Anne Baanen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Admissible absolute values on polynomials
+-- # Class numbers of global fields
 --
--- This file defines an admissible absolute value `Polynomial.card_pow_degree_is_admissible` which
--- we use to show the class number of the ring of integers of a function field is finite.
+-- In this file, we use the notion of "admissible absolute value" to prove
+-- finiteness of the class group for number fields and function fields.
 --
--- ## Main results
---
--- * `Polynomial.card_pow_degree_is_admissible` shows `Polynomial.card_pow_degree`, mapping a
---   polynomial p over 𝔽_q to q ^ (degree p), is admissible
+-- ## Main definitions
+-- - `ClassGroup.fintype_of_admissible_of_algebraic`: if `R` has an admissible absolute value,
+--   its integral closure has a finite class group
 
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Algebra.NonUnitalHom use
+    AlgHom-add_monoid_hom_class, AlgHom-non_unital_alg_hom_class,
+    NonUnitalAlgHomClass-linear_map_class
+from mathlib.Algebra.Algebra.Operations use
+    Submodule-no_zero_divisors, Submodule-non_unital_semiring
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Divisibility.Hom use map-dvd
+from mathlib.Algebra.EuclideanDomain.Basic use EuclideanDomain-is_domain
+from mathlib.Algebra.EuclideanDomain.Defs use
+    EuclideanDomain, EuclideanDomain-has_div, EuclideanDomain-has_mod, EuclideanDomain-to_comm_ring,
+    EuclideanDomain-to_nontrivial
 use mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.AbsoluteValue.Basic use
-    AbsoluteValue-coded, AbsoluteValue-fun_like, AbsoluteValue-fun_like-coe,
-    AbsoluteValue-zero_hom_class
-from mathlib.Algebra.Order.AbsoluteValue.Euclidean use AbsoluteValue-IsEuclidean-encodes
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-has_nat_cast
+use mathlib.Algebra.Group.Basic.SubtractionMonoid
+from mathlib.Algebra.GroupWithZero.Divisibility use mul-dvd-mul_iff_left
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
+    mem-non_zero_divisors_iff_ne-zero, non_zero_divisors-coe-ne-zero, ◌⁰
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Order.AbsoluteValue.Basic use AbsoluteValue, AbsoluteValue-fun_like-coe
 from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-euclidean_domain, Polynomial-has_mod
-from mathlib.Analysis.Normed.Ring.Lemmas use Int-norm_mul_class, Int-normed_comm_ring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Real use Real-coded
+from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
+use mathlib.Analysis.SpecialFunctions.Pow.Real.Real
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Real.Basic use
+    Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-comm_semigroup, Real-div_inv_monoid,
+    Real-field, Real-has_int_cast, Real-has_le, Real-has_lt, Real-has_mul, Real-has_nat_cast,
+    Real-has_neg, Real-has_one, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
+    Real-linear_order, Real-partial_order, Real-preorder, Real-ring, Real-semiring,
+    Real-zero_le_one_class, ℝ, 𝟙ℝ
+use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Classical.Classical
-from mathlib.Data.Fin.Basic use fin_zero_elim
-from mathlib.Data.Fintype.Pi use Pi-fintype
+use mathlib.Core.Core.Eq
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Prelude.Subtype
+use mathlib.Data.Fin.Embedding.Fin
+from mathlib.Data.Finsupp.SMulWithZero use Finsupp-smul_zero_class
+use mathlib.Data.Fintype.EquivFin.Infinite
+from mathlib.Data.Fintype.Prod use Prod-fintype
 from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
 from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-use mathlib.Order.WithBot.WithBot
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+use mathlib.Data.Set.Insert.Set
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, class_codes, direct_sums, equivs, fields, fins, finsets, ideals,
+    idempotent_semirings, lattices, matrices, monoid_homs, number_algebras, ordered_rings,
+    ring_homs, submonoids
+from mathlib.LinearAlgebra.Basis.Defs use Basis, Basis-coded, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+use mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-add_zero_class
+from mathlib.LinearAlgebra.Quotient.Defs use Submodule-has_quotient
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommGroupWithOne-to_add_group_with_one,
-    AddCommMagma-to_add, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_nat_cast, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid,
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
-    CommSemiring-to_semiring, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field, Field-to_division_ring, Field-to_semifield,
-    Fin-has_of_nat, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    HasDistribNeg-to_involutive_neg, Int-add_left_mono, Int-char_zero, Int-comm_ring, Int-has_lt,
-    Int-has_nat_cast, Int-monoid, Int-ring, Int-semiring, Int-zero_le_one_class,
-    InvolutiveNeg-to_neg, IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_pos_mul_mono,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, Monoid-to_mul_one_class, Monoid-to_npow,
-    MulOne-to_mul, MulOneClass-to_mul_one, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero, NPow-to_pow,
-    Nat-comm_monoid, Nat-has_add, Nat-has_le, Nat-has_lt, Nat-has_nat_cast, Nat-has_sub,
-    Nat-ne_zero_succ, NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_has_distrib_neg, Polynomial-coded, Polynomial-ring,
-    Polynomial-semiring, Real-floor_ring, Ring, Ring-to_add_group_with_one, Ring-to_semiring,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
-    SubtractionCommMonoid-to_subtraction_monoid, ZSMul-to_smul, div-le_iff₀,
-    is_reduced_of_no_zero_divisors, map-zero, mul-pos, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, pow-le-pow_right₀, pow-ne-zero, pow-pos, sub-add-sub_cancel,
-    sub-eq-zero, sub-ne-zero, sub_self, zero-lt-one, ℕ↑, ℤ↑, ⌈◌⌉₊, ◌[X]
-from mathlib.Prelude.Analysis use
-    NormMulClass-to_no_zero_divisors, NormedCommRing-to_normed_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_division_ring, Real-add_comm_group,
-    Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-field, Real-has_add,
-    Real-has_int_cast, Real-has_lt, Real-has_nat_cast, Real-has_one, Real-is_ordered_add_monoid,
-    Real-is_strict_ordered_ring, Real-linear_order, Real-nontrivial, Real-normed_comm_ring,
-    Real-normed_field, Real-partial_order, Real-preorder, Real-zero_le_one_class, ℝ
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, AlgHom-alg_hom_class,
+    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-to_module,
+    Algebra-to_smul, CommGroup-to_group, CommMagma-to_mul, CommMonoid-to_monoid,
+    CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero,
+    CommSemiring-to_non_unital_comm_semiring, DivInvMonoid-to_monoid, DivisionRing-to_ring, Field,
+    Field-to_comm_ring, Finsupp-add_comm_group, Finsupp-add_comm_monoid, HasQuotient-Quotient-coded,
+    Ideal, Int-add_monoid, Int-comm_monoid, Int-comm_ring, Int-comm_semiring, Int-decidable_eq,
+    Int-has_le, Int-has_lt, Int-has_mul, Int-has_nat_cast, Int-is_domain, Int-monoid, Int-ring,
+    Int-semiring, Int-zero_le_one_class, IsDomain, IsDomain-to_nontrivial,
+    IsOrderedRing-to_is_ordered_add_monoid, IsScalarTower, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class,
+    LinearEquiv-add_monoid_hom_class, LinearEquiv-coded, LinearEquiv-equiv_like,
+    LinearEquiv-semilinear_map_class, LinearMap-IsScalarTower-compatible_smul',
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-has_module, LinearMap-has_smul,
+    Module-End-algebra, Module-End-ring, Module-End-semiring, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-comm_semiring, Nat-has_lt, Nat-monoid,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    Real-floor_ring, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
+    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semigroup-to_mul, SemigroupAction-to_smul, SemigroupWithZero-to_semigroup,
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule,
+    SubtractionCommMonoid-to_add_comm_monoid, SubtractionMonoid-to_sub_neg_monoid, Units-coded,
+    ZSMul-to_smul, add-sub-add_comm, add-sub_cancel_left, algebra_map, div-mul_cancel₀,
+    dvd_of_mul_left_dvd, dvd_trans, lt_of_mul-lt-mul_left, map-mul, map-sub, map-sum,
+    mul-dvd-mul_right, mul-eq-zero, mul-inv_cancel₀, mul-lt-mul, mul-lt-mul', mul-one, mul-pos,
+    mul-pow, mul-sub, mul-zero, mul_comm, mul_left_comm, pow-lt-pow_left₀, pow-pos, pow_nonneg,
+    smul-eq-mul, smul-sub, smul_comm, sub-eq-zero, sub-mul, sub_self, ℕ↑, ℤ↑, ∏∈, ∑∈, #◌, ∑◌, ∣◌∣,
+    ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    #', Coded, El, El-encodes, El-mere, Fin, U-coded, ap, by_em, dec, enc, eq_comm, fun_ext⁻,
-    in_all₅, in_exists, obtain, obtain₂, refl, subst, suc, suppose_not, sym, via, witness₂, zero,
-    Π_coded, Π_encodes, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃, ∃_encodes, ∃₂, ∥∥₁_map, ∥∥₁_mere,
-    ∨_congr, ∨_imp, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
-    ◌^◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, El, Fin, Subtype, ap, ap₂, dec, enc, fun_ext⁻, in_and, in_eq, in_ex, in_exists, in_refl,
+    logicᵖ, nonempty_elim, obtain, obtain₂, obtain₃, or_elim, out_all, out_eq, out_ex, refl, subst,
+    suc, suppose_not, sym, via, witness₂, Ω, ℕ, ℤ, ↔_mpr, ↔_refl, ↔_trans, ∃, ∃ᵖ, ∃₂, 𝟘, 𝟙, -◌, ↥◌,
+    ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≢ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Fin-coded, Fin-decidable_eq, Fin-fintype, Finsupp-fun_like,
-    Finsupp-fun_like-coe, Fintype, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    LinearOrder-to_max, LinearOrder-to_partial_order, Nat-linear_order, Nat-preorder,
-    OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_max, WithBot-coded, WithBot-linear_order,
-    WithBot-order_bot, bot-le, distrib_lattice_of_linear_order, le-max_iff, le_of_lt, le_rfl,
-    lt_of_le_of_lt, lt_of_lt_of_le, lt_trans, max-lt, mt, ne_of_gt, not-le, not-lt_of_ge
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
+    DecidableEq, Finite-of_fintype, Finset, Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero,
+    Fintype, Infinite, Injective, LinearOrder, LinearOrder-to_decidable_eq,
+    SemilatticeInf-to_partial_order, Subtype-decidable_eq, Surjective, True-decidable,
+    Unique-fintype, classical_eq, le_of_eq, le_of_lt, le_rfl, le_trans, lt_of_le_of_lt,
+    lt_of_lt_of_le, ne_of_gt, not-lt, not-not, not_exists, ⊥ₒ, ◌→₀◌, ◌↪◌, ♯◌, ｛◌｝ˢ
+from mathlib.RingTheory.ClassGroup.Basic use ClassGroup, ClassGroup-coded, ClassGroup-comm_group
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
+use mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing
+from mathlib.RingTheory.DedekindDomain.Ideal.Basic use
+    Ideal-is_cancel_mul_zero, Ideal-unique_factorization_monoid
+use mathlib.RingTheory.DedekindDomain.IntegralClosure.FiniteDimensional
+from mathlib.RingTheory.Ideal.Operations use Ideal-idem_comm_semiring, Ideal-unique_units
+from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+from mathlib.RingTheory.Polynomial.RationalRoot use UniqueFactorizationMonoid-is_integrally_closed
+from mathlib.RingTheory.PrincipalIdealDomain use
+    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
+from mathlib.RingTheory.Trace.Basic use trace_form-Nondegenerate
+use mathlib.RingTheory.UniqueFactorizationDomain.Finite.UniqueFactorizationMonoid
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-from std.Path use subst₂
+
 mod AbsoluteValue where
-  pub from mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue use
-      map-sub, map-zero, nonneg, pos
+  pub from mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue use map-mul, map-pow, nonneg, pos
   pub from mathlib.NumberTheory.ClassNumber.AdmissibleAbsoluteValue.AbsoluteValue use IsAdmissible
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use cases
-  pub from mathlib.Core.Prelude.Fin use mk
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons, cons-succ, cons-zero
+
+  pub mod IsAdmissible where
+    pub from mathlib.NumberTheory.ClassNumber.AdmissibleAbsoluteValue.AbsoluteValue.IsAdmissible use
+        exists_approx
+
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul-mul_assoc, smul_def
+  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Algebra use left_mul_matrix, left_mul_matrix-Injective
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.Norm.Basic.Algebra use norm-ne-zero_iff_of_Basis
+  pub from mathlib.RingTheory.Norm.Defs.Algebra use
+      norm, norm-algebra_map_of_Basis, norm-eq-Matrix-det
+  pub from mathlib.RingTheory.Trace.Defs.Algebra use trace_form
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
+
+  pub mod IsAlgebraic where
+    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use exists_smul-eq-mul
+
+  pub mod IsIntegral where
+    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsIntegral use is_algebraic
+
+mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use index_Nonempty, linear_independent, ne-zero
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use map, repr-sum_self, sum-repr
+  pub from mathlib.RingTheory.AlgebraTower.Basis use algebra_map-Injective
+
+pub mod ClassGroup where
+  pub from mathlib.RingTheory.ClassGroup.Basic.ClassGroup use mk0, mk0-Surjective, mk0-eq-mk0_iff
+
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
+  pub from mathlib.Logic.Equiv.Defs.Equiv use refl, refl_apply
+
+mod Exists where
+  pub from mathlib.Base.Primitives.Exists use intro
+
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-const
-  pub from mathlib.Data.Finset.Card.Finset use card
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-eq-zero_iff
+  pub from mathlib.Data.Finset.Defs.Finset use mem_def
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase, not_mem-erase
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image, mem-image_of_mem
+  pub from mathlib.Data.Finset.Max.Finset use le-max', max', max'-image, max'-lt_iff
   pub from mathlib.Data.Fintype.Card.Finset use card-univ
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
+    pub from mathlib.Data.Finset.Image.Finset.Nonempty use image, of_image
+
+mod Finsupp where
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use sub_apply
+  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul_apply
+
 mod Fintype where
-  pub from mathlib.Data.Fintype.BigOperators.Fintype use card-pi
-  pub from mathlib.Data.Fintype.Card.Fintype use card-Fin
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use one-lt-card
-  pub from mathlib.Data.Fintype.Pigeonhole.Fintype use exists_ne-map-eq_of_card-lt
-  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub from mathlib.Data.Fintype.Card.Fintype use card, card-ne-zero, card-pos_iff
+  pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv, of_surjective
+
+mod Ideal where
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Basic.Ideal use dvd_iff_le
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_left, sub-mem
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mul-le, mul_mono, zero-eq-bot
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use
+      mem-span-singleton, span, span-le, span-singleton-eq-bot
+
+mod Injective where
+  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
+  pub from mathlib.Core.Data.Function.Injective use «unfold»
+
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cast
-  pub from mathlib.Algebra.Order.Floor.Defs.Int use lt-ceil
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-pos
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-pow
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-zero
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_cast-pos
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt, cast-pos, cast_nonneg
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
+  pub from mathlib.Order.Int.LeastGreatest.Int use exists_least_of_bdd
+
+mod IsIntegralClosure where
+  pub from mathlib.RingTheory.DedekindDomain.IntegralClosure.IsIntegralClosure use
+      is_dedekind_domain, range-le-span-dual_basis
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure use
+      IsIntegral-Algebra
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot
+  pub from mathlib.LinearAlgebra.Isomorphisms.LinearMap use quot_ker_equiv_range
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+
+  pub mod BilinForm where
+    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use dual_basis
+
+  pub mod IsScalarTower where
+    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
+
+mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.AbsoluteValue.Matrix use det-sum-smul-le
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det
+
+mod Multiset where
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use dvd-prod
+  pub from mathlib.Data.Multiset.MapFold.Multiset use mem-map
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt-sub_iff_add-lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-leᵖ, cast-lt
-  pub from mathlib.Data.Nat.Cast.WithTop.Nat use cast-WithBot
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-sub, ext
-  pub from mathlib.Algebra.Polynomial.Degree.CardPowDegree.Polynomial use
-      card_pow_degree, card_pow_degree-IsEuclidean, card_pow_degree_nonzero
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-add-le, degree-eq-nat_degree, degree-lt_iff_coeff-zero, degree-sub-le,
-      degree-zero, nat_degree, nat_degree-le_iff_degree-le
-  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use coe-lt-degree
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use coeff-eq-zero_of_degree-lt
-mod Real where
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
-      log, log-lt-log_iff, log-mul, log-pos
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use log-rpow, rpow-nat_cast
+  pub from mathlib.Algebra.Arithmetic.Nat use ne_of_gt
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-pos
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
 
-pub mod Polynomial where
-  mod _ {ℓ} {Fq : Type ℓ} ⦃cFq : Coded Fq⦄ ⦃ftFq : Fintype Fq⦄ where
-    -- If `A` is a family of enough low-degree polynomials over a finite semiring, there is a
-    -- pair of equal elements in `A`.
-    pub exists_eq-Polynomial :
-        ⦃sFq : Semiring Fq⦄ {d m : ℕ} (hm : Fintype.card Fq ^ d ≤ m) (b : Fq [X])
-        (hb : nat_degree b ≤ d) (A : Fin (suc m) → Fq [X])
-        (hA : (i : Fin (suc m)) → degree (A i) < degree b)
-        → ∃₂ λ (i₀ i₁ : Fin (suc m)). i₀ ≢ i₁ × A i₁ ≡ A i₀
-    exists_eq-Polynomial {d} {m} hm b hb A hA =
-        let e : Finset.card (Finset.univ {α = Fin d}) ≡ d =
-          unfold Fintype.card in Fintype.card-Fin d in
-        obtain₂
-          (Fintype.exists_ne-map-eq_of_card-lt (λ i (j : Fin d). ⟦ coeff (A i) ⟧ j.val)
-            (rw (Fintype.card-pi, Finset.prod-const, e, Fintype.card-Fin (suc m))
-              (lt_of_le_of_lt hm (Nat.lt-succ_self m))))
-          λ i₀ i₁ hh. witness₂ i₀ i₁ (hh.0,
-            ext λ j.
-              by_em (degree b ≤ ℕ↑ j)
-                (λ h. rw (coeff-eq-zero_of_degree-lt (lt_of_lt_of_le (hA i₁) h),
-                  coeff-eq-zero_of_degree-lt (lt_of_lt_of_le (hA i₀) h)))
-                λ h.
-                  fun_ext⁻ (sym hh.1) (Fin.mk j (lt_of_lt_of_le (coe-lt-degree.0 (not-le.0 h)) hb)))
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-    -- If `A` is a family of enough low-degree polynomials over a finite ring,
-    -- there is a pair of elements in `A` (with different indices but not necessarily
-    -- distinct), such that their difference has small degree.
-    pub exists_approx_Polynomial_aux :
-        ⦃rFq : Ring Fq⦄ {d m : ℕ} (hm : Fintype.card Fq ^ d ≤ m) (b : Fq [X])
-        (A : Fin (suc m) → Fq [X]) (hA : (i : Fin (suc m)) → degree (A i) < degree b)
-        → ∃₂ λ (i₀ i₁ : Fin (suc m)). i₀ ≢ i₁ × degree (A i₁ - A i₀) < ℕ↑ (nat_degree b - d)
-    exists_approx_Polynomial_aux {d} {m} hm b A hA =
-        let f : Fin (suc m) → Fin d → Fq = λ i k. ⟦ coeff (A i) ⟧ (nat_degree b - suc k.val) in
-        let hc : Fintype.card (Fin d → Fq) < Fintype.card (Fin (suc m)) =
-          rw (Fintype.card-pi, Finset.prod-const, Finset.card-univ, Fintype.card-Fin,
-              Fintype.card-Fin)
-            (lt_of_le_of_lt hm (Nat.lt-succ_self m)) in
-        obtain₂ (Fintype.exists_ne-map-eq_of_card-lt f hc) λ i₀ i₁ p. witness₂ i₀ i₁ (p.0,
-          (degree-lt_iff_coeff-zero _ _).1 λ j hj.
-            by_em (degree b ≤ ℕ↑ j)
-              (λ hbj.
-                coeff-eq-zero_of_degree-lt (
-                  lt_of_lt_of_le (lt_of_le_of_lt (degree-sub-le _ _) (max-lt (hA i₁) (hA i₀))) hbj))
-              λ hbj.
-                let hb : b ≢ 𝟘 = λ e. not-lt_of_ge bot-le (rw (e, degree-zero) at (hA i₀)) in
-                let hn : j < nat_degree b =
-                  WithBot.coe-lt-coe.0 (rw (degree-eq-nat_degree hb) at (not-le.0 hbj)) in
-                let hk : nat_degree b - suc j < d = omega nat_arith in
-                let hjj : j ≡ nat_degree b - suc (nat_degree b - suc j) = omega nat_arith in
-                let h2 : ⟦ coeff (A i₀) ⟧ j ≡ ⟦ coeff (A i₁) ⟧ j =
-                  rw hjj (fun_ext⁻ p.1 (Fin.mk (nat_degree b - suc j) hk)) in
-                rw coeff-sub (sub-eq-zero.1 (sym h2)))
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-    -- If `A` is a family of enough low-degree polynomials over a finite field,
-    -- there is a pair of elements in `A` (with different indices but not necessarily
-    -- distinct), such that the difference of their remainders is close together.
-    pub exists_approx_Polynomial :
-        ⦃fFq : Field Fq⦄ {b : Fq [X]} (hb : b ≢ 𝟘) {ε : ℝ} (hε : 𝟘 < ε)
-        (A : Fin (suc (Fintype.card Fq ^ ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊))
-          → Fq [X])
-        → ∃₂
-            λ (i₀ i₁ : Fin (suc
-                  (Fintype.card Fq ^ ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊))).
-              i₀ ≢ i₁
-              × ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ (A i₁ % b - A i₀ % b))
-                < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
-    exists_approx_Polynomial {b} hb {ε} hε A =
-        by_em (nat_degree b ≤ ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊)
-          (λ le_b.
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use ne-bot_iff
+  pub from mathlib.LinearAlgebra.FreeModule.Pid.Submodule use basis_of_pid_of_le_span
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use quot_equiv_of_eq_bot
+
+pub mod ClassGroup where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃edR : EuclideanDomain R⦄
+      ⦃rS : CommRing S⦄ ⦃domS : IsDomain S⦄ ⦃algRS : Algebra R S⦄ where
+    mod _ (abv : AbsoluteValue R ℤ) where
+      mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
+          (bS : Basis ι R S) where
+        -- If `b` is an `R`-basis of `S` of cardinality `n`, then `norm_bound abv b` is an
+        -- integer such that for every `R`-integral element `a : S` with coordinates `≤ y`, we have
+        -- `Algebra.norm a ≤ norm_bound abv b * y ^ n`. (See also `ClassGroup.norm-le` and
+        -- `ClassGroup.norm-lt`).
+        unfoldable pub norm_bound : ℤ
+        unfolding Finset.Nonemptyᵖ Matrix
+        norm_bound =
+            let n : ℕ = Fintype.card ι in
+            let i : ι = Nonempty.some (Basis.index_Nonempty bS) in
+            let f = λ (ijk : ι × (ι × ι)).
+              ⟦ abv ⟧ (⟦ Algebra.left_mul_matrix bS ⟧ (⟦ bS ⟧ᵇ ijk.0) ijk.1.0 ijk.1.1) in
+            n !
+            • (n
+                • Finset.max' (Finset.image f Finset.univ) (
+                    in_exists (
+                      Exists.intro (f (i, (i, i)))
+                        (Finset.mem-image_of_mem f (Finset.mem-univ (i, (i, i)))))))
+              ^ n
+
+        pub norm_bound-pos : 𝟘 < norm_bound
+        unfolding norm_bound
+        norm_bound-pos =
+            obtain₃ {P = λ (i j k : ι). ⟦ Algebra.left_mul_matrix bS ⟧ (⟦ bS ⟧ᵇ i) j k ≢ 𝟘}
+              (suppose_not λ h. nonempty_elim (Basis.index_Nonempty bS) λ i. Basis.ne-zero bS i (
+                (Injective.iff_map-eq-zero (Algebra.left_mul_matrix bS)).0
+                  (Algebra.left_mul_matrix-Injective bS) _
+                  (Matrix.ext λ j k. simp let x = simp (not_exists, not-not) at h in x i j k)))
+              λ i j k hijk. mul-pos (Int.nat_cast-pos.1 (Nat.factorial-pos _)) (
+                pow-pos
+                  (mul-pos (Int.nat_cast-pos.1 (Fintype.card-pos_iff.1 (Nonempty.intro i))) (
+                    lt_of_lt_of_le (AbsoluteValue.pos abv hijk) (
+                      Finset.le-max' _ _
+                        (Finset.mem-image.1 (∣ ((i, (j, k)), (Finset.mem-univ _, refl)) ∣₁)))))
+                  _)
+
+        -- If the `R`-integral element `a : S` has coordinates `≤ y` with respect to some basis `b`,
+        -- its norm is less than `norm_bound abv b * y ^ Fintype.card ι`.
+        pub norm-le : (a : S) {y : ℤ} (hy : (k : ι) → ⟦ abv ⟧ (⟦ ⟦ bS.repr ⟧ a ⟧ k) ≤ y)
+            → ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ a) ≤ norm_bound * y ^ Fintype.card ι
+        unfolding norm_bound Finset.Nonemptyᵖ Matrix Nat.Subtype.denumerable Nat.pow Nat.pred
+            Nat.shift_right Nat.sub
+        norm-le a {y} hy =
+            rw (← e1, e2) at
+              (Matrix.det-sum-smul-le Finset.univ {c = λ k. ⟦ ⟦ bS.repr ⟧ a ⟧ k} {A = A} {abv = abv}
+                {x = mx} hx hy)
+          where
+            A : ι → Matrix ι ι R
+            A k = ⟦ Algebra.left_mul_matrix bS ⟧ (⟦ bS ⟧ᵇ k)
+
+            f : ι × (ι × ι) → ℤ
+            f ijk = ⟦ abv ⟧ (⟦ Algebra.left_mul_matrix bS ⟧ (⟦ bS ⟧ᵇ ijk.0) ijk.1.0 ijk.1.1)
+
+            mem : (ijk : ι × (ι × ι)) → f ijk ∈ Finset.image f Finset.univ
+            mem ijk = (Finset.mem-image {f = f}).1 (∣ (ijk, (Finset.mem-univ ijk, refl)) ∣₁)
+
+            i0 : ι
+            i0 = Nonempty.some (Basis.index_Nonempty bS)
+
+            mx : ℤ
+            mx =
+                Finset.max' (Finset.image f Finset.univ)
+                  (Finset.Nonempty.fold (∣ (f (i0, (i0, i0)), mem (i0, (i0, i0))) ∣₁))
+
+            hx : (k i j : ι) → ⟦ abv ⟧ (A k i j) ≤ mx
+            hx k i j = Finset.le-max' (Finset.image f Finset.univ) (f (k, (i, j))) (mem (k, (i, j)))
+
+            e1 :
+                ⟦ Algebra.norm R {S = S} ⟧ a
+                ≡ Matrix.det (∑∈ Finset.univ λ k. ⟦ ⟦ bS.repr ⟧ a ⟧ k • A k)
+            e1 =
+                Algebra.norm-eq-Matrix-det bS a
+                ∙ ap (λ z. Matrix.det (⟦ Algebra.left_mul_matrix bS ⟧ z))
+                    (sym (Basis.sum-repr bS a))
+                ∙ ap Matrix.det (
+                    map-sum (Algebra.left_mul_matrix bS) _ Finset.univ
+                    ∙ Finset.sum_congr refl λ k _.
+                      AlgHom.map-smul_of_tower (Algebra.left_mul_matrix bS) {R' = R}
+                        ⦃csmA = LinearMap.IsScalarTower.compatible_smul⦄ (⟦ ⟦ bS.repr ⟧ a ⟧ k)
+                        (⟦ bS ⟧ᵇ k))
+
+            G : (k : ℕ) (b c : ℤ) (n : ℕ) → k • (((n • b) * c) ^ n) ≡ (k • ((n • c) ^ n)) * b ^ n
+            G k b c n = by_ring (reify terms) tt
+
+            e2 :
+                Fintype.card ι ! • (((♯ (Finset.univ {α = ι}) • y) * mx) ^ Fintype.card ι)
+                ≡ norm_bound * y ^ Fintype.card ι
+            e2 = rw Finset.card-univ (G (Fintype.card ι !) y mx (Fintype.card ι))
+
+        -- If the `R`-integral element `a : S` has coordinates `< y` with respect to some basis `b`,
+        -- its norm is strictly less than `norm_bound abv b * y ^ Fintype.card ι`.
+        pub norm-lt {ν} :
+            {T : Type ν} ⦃cT : Coded T⦄ ⦃rT : Ring T⦄ ⦃oT : LinearOrder T⦄
+            ⦃sorT : IsStrictOrderedRing T⦄ (a : S) {y : T}
+            (hy : (k : ι) → ℤ↑ (⟦ abv ⟧ (⟦ ⟦ bS.repr ⟧ a ⟧ k)) < y)
+            → ℤ↑ (⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ a)) < ℤ↑ norm_bound * y ^ Fintype.card ι
+        norm-lt {T} ⦃oT⦄ a {y} hy =
+            let instance j = NeZero.char_zero_one {M = T} in
+            nonempty_elim (Basis.index_Nonempty bS) λ i.
+              let f = λ (k : ι). ⟦ abv ⟧ (⟦ ⟦ bS.repr ⟧ a ⟧ k) in
+              let m : (k : ι) → f k ∈ Finset.image f Finset.univ =
+                λ k. Finset.mem-image.1 (∣ (k, (Finset.mem-univ k, refl)) ∣₁) in
+              let h : Finset.Nonempty (Finset.image f Finset.univ) =
+                Finset.Nonempty.fold (∣ (f i, m i) ∣₁) in
+              let hy' : (k : ι) → f k ≤ Finset.max' _ h = λ k. Finset.le-max' _ _ (m k) in
+              let d = λ (a b : T). oT.to_decidable_eq a b in
+              let cast_ne = Finset.Nonempty.image h (ℤ↑) in
+              let this₀ : ℤ↑
+                    (Finset.max' (Finset.image f Finset.univ) (Finset.Nonempty.of_image cast_ne))
+                  < y =
+                subst (λ z. z < y)
+                  (Finset.max'-image (Monotone.fold λ _ _. Int.cast-le.1) _ cast_ne)
+                  ((Finset.max'-lt_iff _ cast_ne).1 λ z hz.
+                    obtain ((Finset.mem-image).0 hz) λ x (hx, e).
+                      obtain (Finset.mem-image.0 hx)
+                        λ k (_, e'). subst (λ w. w < y) e (subst (λ w. ℤ↑ w < y) e' (hy k))) in
+              let this : ℤ↑ (Finset.max' _ h) < y = this₀ in
+              let p = le_trans (AbsoluteValue.nonneg abv _) (hy' i) in
+              let e : ℤ↑ (norm_bound * Finset.max' _ h ^ Fintype.card ι)
+                  ≡ ℤ↑ norm_bound * ℤ↑ (Finset.max' _ h) ^ Fintype.card ι =
+                Int.cast-mul _ _ ∙ ap (ℤ↑ norm_bound *◌) (Int.cast-pow _ _) in
+              lt_of_le_of_lt (Int.cast-le.1 (norm-le a hy')) (
+                subst (λ z. z < ℤ↑ norm_bound * y ^ Fintype.card ι) (sym e)
+                  (mul-lt-mul' le_rfl
+                    (pow-lt-pow_left₀ this (Int.cast_nonneg p)
+                      (Fintype.card-ne-zero ⦃neα = Nonempty.intro i⦄))
+                    (pow_nonneg (Int.cast_nonneg p) _) (Int.cast-pos.1 norm_bound-pos)))
+
+      -- A nonzero ideal has an element of minimal norm.
+      pub exists_min : (I : ↥ ((Ideal S) ⁰))
+          → ∃ λ (b : S).
+            b ∈ I.0
+            × (b ≢ 𝟘
+                × ((c : S)
+                    → c ∈ I.0
+                    → ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ c)
+                      < ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ b)
+                    → c ≡ 𝟘))
+      exists_min I =
+          obtain
+            (Int.exists_least_of_bdd {P = λ a. El (P a)}
+              (∣ (# 0,
+                λ z h.
+                  obtain (out_ex h) λ b e. rw (← out_eq (e ⬝₁ ⬝₁)) (AbsoluteValue.nonneg abv _)) ∣₁)
+              (obtain ((Submodule.ne-bot_iff _).0 (non_zero_divisors-coe-ne-zero I))
+                λ b (m, n). ∣ (_, in_ex b (in_and m (in_and (enc n) in_refl))) ∣₁))
+            λ w (l, mn). obtain (out_ex l) λ b e. ∣ (b, (e ⬝₀, (dec (e ⬝₁ ⬝₀),
+              λ c hc lt. suppose_not λ cn.
+                not-lt.1
+                  (rw (← out_eq (e ⬝₁ ⬝₁)) at
+                    (mn _ (in_ex c (in_and hc (in_and (enc cn) in_refl)))))
+                  lt))) ∣₁
+        where
+          P : ℤ → Ω
+          P a = ∃ᵖ λ (b : S). b ∈ᵖ I.0 ∧ᵖ b ≢ᵖ 𝟘 ∧ᵖ ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ b) ≡ᵖ a
+
+    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
+        {abv : AbsoluteValue R ℤ} (bS : Basis ι R S) (adm : AbsoluteValue.IsAdmissible abv) where
+      -- If we have a large enough set of elements in R^ι, then there will be a pair
+      -- whose remainders are close together. We'll show that all sets of cardinality
+      -- at least `card_m bS adm` elements satisfy this condition.
+      --
+      -- The value of `card_m` is not at all optimal: for specific choices of `R`,
+      -- the minimum cardinality can be exponentially smaller.
+      unfoldable pub card_m : ℕ
+      card_m = adm.card (ℤ↑ (norm_bound abv bS) ^ (- 𝟙ℝ / ℕ↑ (Fintype.card ι))) ^ Fintype.card ι
+
+      -- In the following results, we need a large set of distinct elements of `R`.
+      unfoldable pub distinct_elems : ⦃infR : Infinite R⦄ → Fin (suc card_m) ↪ R
+      distinct_elems = Embedding.trans Fin.val_embedding (Infinite.nat_embedding R)
+
+      mod _ ⦃infR : Infinite R⦄ ⦃dR : DecidableEq R⦄ where
+        -- `finset_approx` is a finite set such that each fractional ideal in the integral
+        -- closure contains an element close to `finset_approx`.
+        unfoldable pub finset_approx : Finset R
+        finset_approx =
+            Finset.erase
+              (Finset.image
+                (λ (xy : Fin (suc card_m) × Fin (suc card_m)).
+                  ⟦ distinct_elems ⟧ xy.0 - ⟦ distinct_elems ⟧ xy.1)
+                Finset.univ)
+              𝟘
+
+        pub finset_approx-zero-not_mem : 𝟘 {α = R} ∉ finset_approx
+        unfolding finset_approx
+        finset_approx-zero-not_mem = Finset.not_mem-erase _ _
+
+        pub mem-finset_approx : {x : R}
+            → x ∈ finset_approx
+              ↔ ∃₂ λ (i j : Fin (suc card_m)).
+                i ≢ j × ⟦ distinct_elems ⟧ i - ⟦ distinct_elems ⟧ j ≡ x
+        unfolding finset_approx
+        mem-finset_approx =
+            simp (Finset.mem-erase, Finset.mem-image)
+              (λ (hx, right). obtain right λ (i, j) (_, right').
+                  rw (← right')
+                    let hx' = rw (← right') at hx in
+                      witness₂ i j
+                        (λ a.
+                            let hx'' = rw (← a) at hx' in
+                            via hx'' (simp (sub_self {G = R} _, logicᵖ)),
+                          refl),
+                λ a. obtain₂ a λ i j (hij, right).
+                  rw (← right)
+                    (simp (sub-eq-zero {G = R} {a = _})
+                        λ h. hij (Injective.unfold (Embedding.injective distinct_elems) i j h),
+                      ∣ ((i, j), (Finset.mem-univ (i, j), refl)) ∣₁))
+
+        -- We can approximate `a / b : L` with `q / r`, where `r` has finitely many options for `L`.
+        pub exists_mem-finset_approx : (a : S) {b : R} (hb : b ≢ 𝟘)
+            → ∃₂ λ (q : S) (r : R).
+              r ∈ finset_approx
+              × ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ (r • a - b • q))
+                < ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ (⟦ algebra_map R S ⟧ b))
+        unfolding card_m Cut.one Cut.zero Nat.pred Nat.shift_right Nat.sub
+        exists_mem-finset_approx a {b} hb =
             obtain₂
-              (exists_eq-Polynomial le_rfl b le_b (λ i. A i % b)
-                λ i. EuclideanDomain.mod-lt (A i) hb)
-              λ i₀ i₁ h. witness₂ i₀ i₁ (h.0, zero_case (A i₁ % b) (A i₀ % b) h.1))
-          λ n.
-            obtain₂
-              (exists_approx_Polynomial_aux le_rfl b (λ i. A i % b)
-                λ i. EuclideanDomain.mod-lt (A i) hb)
-              λ i₀ i₁ h. witness₂ i₀ i₁ (h.0,
-                by_em (A i₁ % b ≡ A i₀ % b) (zero_case (A i₁ % b) (A i₀ % b))
-                  λ ne. main (A i₁ % b - A i₀ % b) (mt sub-eq-zero.0 ne) (not-le.0 n) h.1)
-      where
-        zb : ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε ≡ ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ b) * ε
-        zb = zsmul-eq-mul ε _
+              (AbsoluteValue.IsAdmissible.exists_approx hε hb adm
+                λ j i. ⟦ distinct_elems ⟧ j * ⟦ ⟦ bS.repr ⟧ a ⟧ i)
+              λ j k h.
+                MAIN _ EP _ _ ((mem-finset_approx).1 (∣ (k, ∣ (j, (Ne.symm h.0, refl)) ∣₁) ∣₁)) h.1
+          where
+            repr_sub : (u v : S) → ⟦ bS.repr ⟧ (u - v) ≡ ⟦ bS.repr ⟧ u - ⟦ bS.repr ⟧ v
+            repr_sub u v = map-sub bS.repr u v
 
-        hbε : 𝟘 < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
-        hbε =
-            subst (λ x. 𝟘 < x) (sym zb)
-              (mul-pos ((Int.cast-pos {R = ℝ} ⦃h = NeZero.one⦄).1 (AbsoluteValue.pos _ hb)) hε)
+            R1 : (u v : S) (k' : ι)
+                → ⟦ ⟦ bS.repr ⟧ (u - v) ⟧ k' ≡ ⟦ ⟦ bS.repr ⟧ u ⟧ k' - ⟦ ⟦ bS.repr ⟧ v ⟧ k'
+            R1 u v k' =
+                ap (λ (f : ι →₀ R). ⟦ f ⟧ k') (repr_sub u v)
+                ∙ Finsupp.sub_apply ⦃mG = SubtractionMonoid.to_sub_neg_zero_monoid⦄ (⟦ bS.repr ⟧ u)
+                    (⟦ bS.repr ⟧ v) k'
 
-        zero_case : (p q : Fq [X])
-            → p ≡ q
-            → ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ (p - q)) < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
-        zero_case p q e =
-            let k : ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ (p - p)) ≡ 𝟘 =
-              ap (λ x. ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ x)) (sub_self p)
-              ∙ ap ℤ↑ (map-zero card_pow_degree)
-              ∙ Int.cast-zero in
-            subst
-              (λ y.
-                ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ (p - y)) < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε)
-              e (subst (λ x. x < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε) (sym k) hbε)
+            SEM : (x y : R) → x • y ≡ x * y
+            SEM x y = smul-eq-mul x y
 
-        q1 : 𝟙 < ℕ↑ {R = ℝ} (Fintype.card Fq)
-        q1 =
-            subst (λ x. x < ℕ↑ {R = ℝ} (Fintype.card Fq)) Nat.cast-one
-              (Nat.cast-lt.1 Fintype.one-lt-card)
+            R2 : (c : R) (u : S) (k' : ι) → ⟦ ⟦ bS.repr ⟧ (c • u) ⟧ k' ≡ c * ⟦ ⟦ bS.repr ⟧ u ⟧ k'
+            R2 c u k' =
+                ap (λ (f : ι →₀ R). ⟦ f ⟧ k') (LinearEquiv.map-smul bS.repr c u)
+                ∙ Finsupp.smul_apply c (⟦ bS.repr ⟧ u) k'
+                ∙ SEM c (⟦ ⟦ bS.repr ⟧ u ⟧ k')
 
-        q_pos' : 𝟘 < ℕ↑ {R = ℝ} (Fintype.card Fq)
-        q_pos' = lt_trans (zero-lt-one ⦃h = NeZero.one⦄) q1
+            R3 : (f : ι → R) (k' : ι) → ⟦ ⟦ bS.repr ⟧ (∑ λ (i : ι). f i • ⟦ bS ⟧ᵇ i) ⟧ k' ≡ f k'
+            R3 f k' = fun_ext⁻ (Basis.repr-sum_self bS f) k'
 
-        arith : (m n c : ℕ) (L : ℝ)
-            → 𝟘 < L
-            → m + c < n
-            → - Real.log ε ≤ ℕ↑ c * L
-            → ℕ↑ m * L < ℕ↑ n * L + Real.log ε
-        arith m n c L hL h hc =
-            let h1 : ℕ↑ m + ℕ↑ c < ℕ↑ {R = ℝ} n = rw (← Nat.cast-add) (Nat.cast-lt.1 h) in
-            let h3 : 𝟘 < ℕ↑ {R = ℝ} n - (ℕ↑ m + ℕ↑ c) =
-              linarith (over_field ℝ ⨾ h1) (reify terms) found tt in
-            let h2 : 𝟘 < (ℕ↑ n - (ℕ↑ m + ℕ↑ c)) * L = mul-pos h3 hL in
-            linarith (over_field ℝ ⨾ hc ⨾ h2) (reify terms) found tt
+            ALG : (m n t c : R) → (m - n) * t - c * (m * t / c - n * t / c) ≡ m * t % c - n * t % c
+            ALG m n t c =
+                ap₂ ◌-◌
+                  (sub-mul m n t
+                    ∙ ap₂ ◌-◌ (sym (EuclideanDomain.div-add-mod (m * t) c))
+                        (sym (EuclideanDomain.div-add-mod (n * t) c)))
+                  (mul-sub c (m * t / c) (n * t / c))
+                ∙ ap (λ (z : R). z - (c * (m * t / c) - c * (n * t / c)))
+                    (add-sub-add_comm (c * (m * t / c)) (m * t % c) (c * (n * t / c)) (n * t % c))
+                ∙ add-sub_cancel_left (c * (m * t / c) - c * (n * t / c)) (m * t % c - n * t % c)
 
-        ec : (r : Fq [X])
-            → r ≢ 𝟘
-            → ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ r) ≡ ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree r
-        ec r hr =
-            ap ℤ↑ (card_pow_degree_nonzero r hr)
-            ∙ Int.cast-pow _ (nat_degree r)
-            ∙ ap (λ x. x ^ nat_degree r) (Int.cast-nat_cast (Fintype.card Fq))
+            REP : (m n : R) (k' : ι)
+                → ⟦ ⟦ bS.repr ⟧ (
+                      (m - n) • a
+                      - b
+                        • ∑ λ (i : ι).
+                          (m * ⟦ ⟦ bS.repr ⟧ a ⟧ i / b - n * ⟦ ⟦ bS.repr ⟧ a ⟧ i / b) • ⟦ bS ⟧ᵇ i) ⟧
+                    k'
+                  ≡ m * ⟦ ⟦ bS.repr ⟧ a ⟧ k' % b - n * ⟦ ⟦ bS.repr ⟧ a ⟧ k' % b
+            REP m n k' =
+                R1 _ _ k'
+                ∙ ap₂ ◌-◌ (R2 (m - n) a k') (
+                    R2 b _ k'
+                    ∙ ap (b *◌) (
+                        R3 (λ (i : ι). m * ⟦ ⟦ bS.repr ⟧ a ⟧ i / b - n * ⟦ ⟦ bS.repr ⟧ a ⟧ i / b)
+                          k'))
+                ∙ ALG m n (⟦ ⟦ bS.repr ⟧ a ⟧ k') b
 
-        lg : (n : ℕ)
-            → Real.log (ℕ↑ {R = ℝ} (Fintype.card Fq) ^ n) ≡ ℕ↑ n * Real.log (ℕ↑ (Fintype.card Fq))
-        lg n = ap Real.log (sym (Real.rpow-nat_cast _ n)) ∙ Real.log-rpow q_pos' _
+            hnb : 𝟘 < ℤ↑ {R = ℝ} (norm_bound abv bS)
+            hnb = (Int.cast-pos ⦃h = NeZero.char_zero_one⦄).1 (norm_bound-pos abv bS)
 
-        main : (p : Fq [X])
-            → p ≢ 𝟘
-            → ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊ < nat_degree b
-            → degree p < ℕ↑ (nat_degree b - ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊)
-            → ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ p) < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
-        main p hp lt dl =
-            let e1 : ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ p)
-                ≡ ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree p =
-              ec p hp in
-            let z : ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε ≡ ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ b) * ε =
-              zb in
-            let e2 : ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
-                ≡ ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree b * ε =
-              z ∙ ap (λ x. x * ε) (ec b hb) in
-            let L1 : Real.log (ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree p)
-                ≡ ℕ↑ (nat_degree p) * Real.log (ℕ↑ (Fintype.card Fq)) =
-              lg (nat_degree p) in
-            let L2 : Real.log (ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree b * ε)
-                ≡ ℕ↑ (nat_degree b) * Real.log (ℕ↑ (Fintype.card Fq)) + Real.log ε =
-              Real.log-mul (pow-ne-zero _ (ne_of_gt q_pos')) (ne_of_gt hε)
-              ∙ ap (λ x. x + Real.log ε) (lg (nat_degree b)) in
-            let X : ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree p
-                < ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree b * ε =
-              (Real.log-lt-log_iff (pow-pos q_pos' _) (mul-pos (pow-pos q_pos' _) hε)).0 (
-                subst (λ x. x < Real.log (ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree b * ε)) (sym L1)
-                  (subst (λ y. ℕ↑ (nat_degree p) * Real.log (ℕ↑ (Fintype.card Fq)) < y) (sym L2)
-                    (arith _ _ _ _ (Real.log-pos q1)
-                      (Nat.lt-sub_iff_add-lt.0 (
-                        (WithBot.coe-lt-coe {α = ℕ}).0 (
-                          rw (degree-eq-nat_degree hp, Nat.cast-WithBot (nat_degree p),
-                              Nat.cast-WithBot (nat_degree p))
-                            at dl)))
-                      ((div-le_iff₀ (Real.log-pos q1)).0 (Nat.le-ceil _))))) in
-            subst (λ x. x < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε) (sym e1)
-              (subst (λ y. ℕ↑ {R = ℝ} (Fintype.card Fq) ^ nat_degree p < y) (sym e2) X)
+            hε : 𝟘 < ℤ↑ {R = ℝ} (norm_bound abv bS) ^ (- 𝟙 {α = ℝ} / ℕ↑ (Fintype.card ι))
+            hε = Real.rpow-pos_of_pos hnb _
 
-    -- If `x` is close to `y` and `y` is close to `z`, then `x` and `z` are at least as close.
-    pub card_pow_degree_anti_archimedean :
-        ⦃fFq : Field Fq⦄ {x y z : Fq [X]} {a : ℤ} (hxy : ⟦ card_pow_degree {Fq = Fq} ⟧ (x - y) < a)
-        (hyz : ⟦ card_pow_degree {Fq = Fq} ⟧ (y - z) < a)
-        → ⟦ card_pow_degree {Fq = Fq} ⟧ (x - z) < a
-    card_pow_degree_anti_archimedean {x} {y} {z} hxy hyz =
-        by_em (x ≡ y) (λ e. rw e hyz)
-          λ e1.
-            by_em (y ≡ z) (λ e. rw (← e) hxy)
-              λ e2.
-                by_em (x ≡ z)
-                  (λ e.
-                    rw (e, sub_self z, map-zero card_pow_degree)
-                      (lt_of_le_of_lt (AbsoluteValue.nonneg card_pow_degree (x - y)) hxy))
-                  λ e3.
-                    let w1 = sub-ne-zero.1 e1 in
-                    let w2 = sub-ne-zero.1 e2 in
-                    let c : 𝟙 ⦃i = _⦄ ≤ ℕ↑ (Fintype.card Fq) = dec (
-                      simp (← Nat.cast-leᵖ {α = ℤ}) at
-                        (enc (le_of_lt (Fintype.one-lt-card {α = Fq})))) in
-                    lt_of_le_of_lt
-                      (rw (card_pow_degree_nonzero _ (sub-ne-zero.1 e3),
-                          card_pow_degree_nonzero _ w1, card_pow_degree_nonzero _ w2)
-                        (le-max_iff.1 (
-                          ∨_imp (pow-le-pow_right₀ c) (pow-le-pow_right₀ c) (
-                            simp (nat_degree-le_iff_degree-le, ∨_congr)
-                              (simp (← le-max_iff) (
-                                rw (← degree-eq-nat_degree w1, ← degree-eq-nat_degree w2)
-                                  (via (degree-add-le (x - y) (y - z))
-                                    (simp (← sub-add-sub_cancel x y z)))))))))
-                      (max-lt hxy hyz)
+            EPg : (B : ℝ) (c : ℕ)
+                → 𝟘 < B
+                → ℕ↑ {R = ℝ} c ≢ 𝟘
+                → (B ^ (- 𝟙 {α = ℝ} / ℕ↑ c)) ^ c ≡ B ^ (- 𝟙 {α = ℝ})
+            EPg B c hB hc =
+                sym (Real.rpow-nat_cast (B ^ (- 𝟙 {α = ℝ} / ℕ↑ c)) c)
+                ∙ sym (Real.rpow-mul (le_of_lt hB) (- 𝟙 {α = ℝ} / ℕ↑ c) (ℕ↑ c))
+                ∙ ap (λ (t : ℝ). B ^ t) (div-mul_cancel₀ (- 𝟙 {α = ℝ}) hc)
 
-  -- A slightly stronger version of `AbsoluteValue.IsAdmissible.exists_partition` on which we
-  -- perform induction on `n`: for all `ε > 𝟘`, we can partition the remainders of any family of
-  -- polynomials `A` into equivalence classes, where the equivalence(!) relation is "closer than
-  -- `ε`".
-  pub exists_partition_Polynomial_aux {ℓ} :
-      {Fq : Type ℓ} ⦃cFq : Coded Fq⦄ ⦃ftFq : Fintype Fq⦄ ⦃fFq : Field Fq⦄ (n : ℕ) {ε : ℝ}
-      (hε : 𝟘 < ε) {b : Fq [X]} (hb : b ≢ 𝟘) (A : Fin n → Fq [X])
-      → ∃
-          λ (t : Fin n
-              → Fin (Fintype.card Fq ^ ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊)).
-            (i₀ i₁ : Fin n)
-            → t i₀ ≡ t i₁
-              ↔ ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ (A i₁ % b - A i₀ % b))
-                < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
-  exists_partition_Polynomial_aux {Fq} zero {ε} hε {b} hb A = ∣ (fin_zero_elim, fin_zero_elim) ∣₁
-  exists_partition_Polynomial_aux {Fq} (suc n) {ε} hε {b} hb A =
-      let M = Fintype.card Fq ^ ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊ in
-      obtain (exists_partition_Polynomial_aux n hε hb λ i. A (Fin.succ i)) λ t' ht'.
-        obtain
-          (hj0 (A (#' 0)) t' ht' λ nex. suppose_not λ hg.
-            let s = sp t' hg in
-            cas t' ht' (λ j. (s j).0) (λ j. (s j).1) (λ i p. nex (∣ (i, p) ∣₁))
-              (exists_approx_Polynomial hb hε (Fin.cons (A (#' 0)) λ j. A (Fin.succ (s j).0)))
-              (Fin.cons-zero {α = λ _. Fq [X]} _ _) (Fin.cons-succ {α = λ _. Fq [X]} _ _))
-          λ j hj.
-            let c = Fin.cons j t' in
-            ∣ (c,
-              fin c t' j (Fin.cons-zero {α = λ _. Fin M} j t') (Fin.cons-succ {α = λ _. Fin M} j t')
-                ht' hj) ∣₁
-    where
-      near : Fq [X] → Fq [X] → Type 0
-      near x y =
-          ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ (x % b - y % b)) < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
+            EP :
+                (ℤ↑ {R = ℝ} (norm_bound abv bS) ^ (- 𝟙 {α = ℝ} / ℕ↑ (Fintype.card ι)))
+                  ^ Fintype.card ι
+                ≡ (ℤ↑ {R = ℝ} (norm_bound abv bS)) ^ (- 𝟙 {α = ℝ})
+            EP = EPg (ℤ↑ {R = ℝ} (norm_bound abv bS)) (Fintype.card ι) hnb (
+                Nat.cast-ne-zero.1 (Nat.ne_of_gt (Fintype.card-pos_iff.1
+                  (Basis.index_Nonempty bS))))
 
-      compat : {N : ℕ} → (Fin n → Fin N) → Type 0
-      compat t' = (i₀ i₁ : Fin n) → t' i₀ ≡ t' i₁ ↔ near (A (Fin.succ i₁)) (A (Fin.succ i₀))
+            FIN0 : (N : ℝ) (z : ℤ) (e : ℝ) (n : ℕ)
+                → e ^ n ≡ N ^ (- 𝟙 {α = ℝ})
+                → N ≢ 𝟘
+                → N * (z • e) ^ n ≡ ℤ↑ {R = ℝ} (z ^ n)
+            FIN0 N z e n h hN =
+                ap (λ (x : ℝ). N * x)
+                  (ap (λ (x : ℝ). x ^ n) (zsmul-eq-mul e z)
+                    ∙ mul-pow (ℤ↑ {R = ℝ} z) e n
+                    ∙ ap (λ (x : ℝ). ℤ↑ {R = ℝ} z ^ n * x) (h ∙ Real.rpow-neg-one N))
+                ∙ mul_left_comm N (ℤ↑ z ^ n) _
+                ∙ ap (λ (x : ℝ). ℤ↑ z ^ n * x) (mul-inv_cancel₀ hN)
+                ∙ mul-one (ℤ↑ z ^ n)
+                ∙ sym (Int.cast-pow z n)
 
-      z0 : (x : Fq [X]) → near x x
-      z0 x =
-          rw (sub_self (x % b),
-              ap (Int.cast {R = ℝ}) (AbsoluteValue.map-zero (card_pow_degree {Fq = Fq}))
-                ∙ Int.cast-zero)
-            (rw (zsmul-eq-mul ε (⟦ card_pow_degree {Fq = Fq} ⟧ b)) (
-              mul-pos
-                ((Int.cast-pos ⦃h = NeZero.one⦄).1
-                  (AbsoluteValue.pos (card_pow_degree {Fq = Fq}) hb))
-                hε))
+            MAIN : (E : ℝ)
+                → E ^ Fintype.card ι ≡ (ℤ↑ (norm_bound abv bS)) ^ (- 𝟙 {α = ℝ})
+                → (m n : R) → m - n ∈ finset_approx
+                → ((k' : ι)
+                    → ℤ↑ (⟦ abv ⟧ (m * ⟦ ⟦ bS.repr ⟧ a ⟧ k' % b - n * ⟦ ⟦ bS.repr ⟧ a ⟧ k' % b))
+                      < ⟦ abv ⟧ b • E)
+                → ∃₂ λ (q : S) (r : R).
+                  r ∈ finset_approx
+                  × ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ (r • a - b • q))
+                    < ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ (⟦ algebra_map R S ⟧ b))
+            MAIN E hE m n hmem hh =
+                ∣ (∑ λ (i : ι).
+                  (m * ⟦ ⟦ bS.repr ⟧ a ⟧ i / b - n * ⟦ ⟦ bS.repr ⟧ a ⟧ i / b) • ⟦ bS ⟧ᵇ i,
+                  ∣ (m - n, (hmem,
+                    (Int.cast-lt {R = ℝ} ⦃h = NeZero.char_zero_one⦄).0 (
+                      lt_of_lt_of_le
+                        (norm-lt abv bS _ λ k'.
+                          subst (λ (x : R). ℤ↑ (⟦ abv ⟧ x) < ⟦ abv ⟧ b • E) (sym (REP m n k'))
+                            (hh k'))
+                        (le_of_eq (
+                          FIN0 (ℤ↑ (norm_bound abv bS)) (⟦ abv ⟧ b) E (Fintype.card ι) hE
+                            (ne_of_gt hnb)
+                          ∙ ap (λ (x : ℤ). ℤ↑ x)
+                              (sym (AbsoluteValue.map-pow abv b (Fintype.card ι)))
+                          ∙ ap (λ (x : R). ℤ↑ (⟦ abv ⟧ x))
+                              (sym (Algebra.norm-algebra_map_of_Basis bS b))))))) ∣₁) ∣₁
 
-      aa : {x y z : Fq [X]} → near x y → near y z → near x z
-      aa h₁ h₂ =
-          Int.lt-ceil.0 (card_pow_degree_anti_archimedean (Int.lt-ceil.1 h₁) (Int.lt-ceil.1 h₂))
+        -- We can approximate `a / b : L` with `q / r`, where `r` has finitely many options for `L`.
+        pub exists_mem-Finset-approx' :
+            ⦃algRS' : Algebra.IsAlgebraic R S⦄ (a : S) {b : S} (hb : b ≢ 𝟘)
+            → ∃₂ λ (q : S) (r : R).
+              r ∈ finset_approx
+              × ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ (r • a - q * b))
+                < ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ b)
+        exists_mem-Finset-approx' a {b} hb =
+            obtain₂ (Algebra.IsAlgebraic.exists_smul-eq-mul R a hb) λ a' b' (hb', h).
+              obtain₂ (exists_mem-finset_approx a' hb') λ q r (hr, hqr).
+                let x = ⟦ Algebra.norm R {S = S} ⟧ (⟦ algebra_map R S ⟧ b') in
+                let key : ⟦ algebra_map R S ⟧ b' * (r • a - q * b) ≡ (r • a' - b' • q) * b =
+                  sym (Algebra.smul_def b' (r • a - q * b))
+                  ∙ smul-sub b' (r • a) (q * b)
+                  ∙ ap (λ z. z - b' • (q * b)) (smul_comm b' r a)
+                  ∙ ap (λ z. r • z - b' • (q * b)) h
+                  ∙ ap (λ z. r • z - b' • (q * b)) (mul_comm b a')
+                  ∙ ap₂ (λ u v. u - v) (sym (Algebra.smul-mul_assoc r a' b))
+                      (sym (Algebra.smul-mul_assoc b' q b))
+                  ∙ sym (sub-mul (r • a') (b' • q) b) in
+                let e =
+                  sym (AbsoluteValue.map-mul abv x (⟦ Algebra.norm R {S = S} ⟧ (r • a - q * b)))
+                  ∙ ap (λ z. ⟦ abv ⟧ z)
+                      (sym
+                        (map-mul (Algebra.norm R {S = S}) (⟦ algebra_map R S ⟧ b') (r • a - q * b)))
+                  ∙ ap (λ z. ⟦ abv ⟧ (⟦ Algebra.norm R {S = S} ⟧ z)) key
+                  ∙ ap (λ z. ⟦ abv ⟧ z) (map-mul (Algebra.norm R {S = S}) (r • a' - b' • q) b)
+                  ∙ AbsoluteValue.map-mul abv _ _ in
+                witness₂ q r (hr,
+                  lt_of_mul-lt-mul_left
+                    (lt_of_le_of_lt (le_of_eq e) (
+                      mul-lt-mul hqr le_rfl
+                        (AbsoluteValue.pos abv ((Algebra.norm-ne-zero_iff_of_Basis bS).1 hb))
+                        (AbsoluteValue.nonneg abv x)))
+                    (AbsoluteValue.nonneg abv x))
 
-      sy : {x y : Fq [X]} → near x y → near y x
-      sy {y} h = rw (AbsoluteValue.map-sub (card_pow_degree {Fq = Fq}) (y % b)) h
+        pub prod-finset_approx-ne-zero : ⟦ algebra_map R S ⟧ (∏∈ finset_approx λ m. m) ≢ 𝟘
+        prod-finset_approx-ne-zero e =
+            let h0 : (∏∈ finset_approx λ m. m) ≡ 𝟘 =
+              (Injective.iff_map-eq-zero (algebra_map R S)).0 (Basis.algebra_map-Injective bS) _
+                e in
+            obtain (Finset.prod-eq-zero_iff.0 h0) λ x p. finset_approx-zero-not_mem (rw p.1 at p.0)
 
-      fin :
-          {N : ℕ} (F : Fin (suc n) → Fin N) (t' : Fin n → Fin N) (j : Fin N) (e0 : F (#' 0) ≡ j)
-          (es : (l : Fin n) → F (Fin.succ l) ≡ t' l) (ht' : compat t')
-          (hj : (i : Fin n) → t' i ≡ j ↔ near (A (#' 0)) (A (Fin.succ i))) (i₀ i₁ : Fin (suc n))
-          → F i₀ ≡ F i₁ ↔ near (A i₁) (A i₀)
-      fin F t' j e0 es ht' hj i₀ i₁ =
-          Fin.cases {motive = λ k. F k ≡ F i₁ ↔ near (A i₁) (A k)}
-            (Fin.cases {motive = λ l. F (#' 0) ≡ F l ↔ near (A l) (A (#' 0))} (λ _. z0 _, λ _. refl)
-              (λ l.
-                rw (es l, AbsoluteValue.map-sub (card_pow_degree {Fq = Fq}) (A (Fin.succ l) % b))
-                  (Iff.trans (subst (λ x. (x ≡ t' l) ↔ (t' l ≡ j)) (sym e0) eq_comm) (hj l)))
-              i₁)
-            (λ k.
-              Fin.cases {motive = λ l. F (Fin.succ k) ≡ F l ↔ near (A l) (A (Fin.succ k))}
-                (rw (es k)
-                  (Iff.trans (subst (λ x. (t' k ≡ x) ↔ (t' k ≡ j)) (sym e0) Iff.rfl) (hj k)))
-                (λ l. rw (es k, es l) (ht' k l)) i₁)
-            i₀
+        pub ne-bot_of_prod-finset_approx-mem :
+            (J : Ideal S) (h : ⟦ algebra_map R S ⟧ (∏∈ finset_approx λ m. m) ∈ J) → J ≢ ⊥ₒ
+        ne-bot_of_prod-finset_approx-mem J h =
+            (Submodule.ne-bot_iff J).1 (∣ (_, (h, prod-finset_approx-ne-zero)) ∣₁)
 
-      sp : {N : ℕ} (t' : Fin n → Fin N) (hg : ¬ ∃ λ (j : Fin N). (i : Fin n) → t' i ≢ j) (j : Fin N)
-          → (i : Fin n) × (t' i ≡ j)
-      sp t' hg j =
-          let h : ∃ λ i. El (t' i ≡ᵖ j) =
-            suppose_not λ nx. hg (∣ (j, λ i e. nx (∣ (i, enc e) ∣₁)) ∣₁) in
-          (Classical.choose (in_exists h), dec (Classical.choose_spec (in_exists h)))
+        -- Each class in the class group contains an ideal `J` such that
+        -- `M = ∏∈ finset_approx λ m. m` is in `J`.
+        pub exists_mk0-eq-mk0 :
+            ⦃ddS : IsDedekindDomain S⦄ ⦃algRS' : Algebra.IsAlgebraic R S⦄ (I : ↥ ((Ideal S) ⁰))
+            → ∃ λ (J : ↥ ((Ideal S) ⁰)).
+              ⟦ mk0 {R = S} ⟧ I ≡ ⟦ mk0 {R = S} ⟧ J
+              × ⟦ algebra_map R S ⟧ (∏∈ finset_approx λ m. m) ∈ J.0
+        unfolding Finset.prod Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub
+            SetLike.coe ◌∈ᵖ◌ ◌∣ᵖ◌
+        exists_mk0-eq-mk0 I = obtain (exists_min abv I) λ b (b_mem, (b_ne, b_min)).
+            obtain
+              (hd {x = sp b} (
+                Ideal.dvd_iff_le.1 (
+                  (Ideal.mul-le {I = sp Ms} {J = I.0} {K = sp b}).1 λ r' hr' a ha.
+                    Ideal.mem-span-singleton.1 (
+                      obtain₂ (exists_mem-Finset-approx' a b_ne) λ q r (r_mem, lt).
+                        dvd_of_mul_left_dvd {a = q} (
+                          subst (λ x. x ∣ r' * a)
+                            (sym (Algebra.smul_def r a)
+                              ∙ sub-eq-zero.0 (
+                                  b_min _
+                                    (Ideal.sub-mem I.0
+                                      (subst (λ x. x ∈ I.0) (sym (Algebra.smul_def r a))
+                                        (Ideal.mul-mem_left I.0 (⟦ algebra_map R S ⟧ r) ha))
+                                      (Ideal.mul-mem_left I.0 q b_mem))
+                                    lt))
+                            (mul-dvd-mul_right
+                              (dvd_trans
+                                (map-dvd (algebra_map R S) (
+                                  Multiset.dvd-prod (Multiset.mem-map.1 (
+                                    ∣ (r, ((Finset.mem_def {s = finset_approx}).0 r_mem,
+                                      refl)) ∣₁))))
+                                (Ideal.mem-span-singleton.0 hr'))
+                              a))))))
+              λ J hJ. ∣ ((J, Jm b J hJ),
+                ((mk0-eq-mk0_iff {I = I}).1
+                  (dec (in_ex Ms (in_ex b (in_ex (enc hM) (in_ex (enc b_ne) (in_eq hJ)))))),
+                Set.singleton-subset_iff.0 (
+                  (Ideal.span-le {I = J}).0 (
+                    Ideal.dvd_iff_le.0 (
+                      (mul-dvd-mul_iff_left {a = sp b} {b = J} {c = sp Ms}
+                          λ e. b_ne (Ideal.span-singleton-eq-bot.0 (e ∙ Ideal.zero-eq-bot))).0
+                        (subst (λ x. x ∣ sp b * sp Ms) hJ
+                          (Ideal.dvd_iff_le.1 (
+                            subst (λ x. x ≤ sp Ms * I.0) (mul_comm (sp Ms) (sp b))
+                              (Ideal.mul_mono {I = sp Ms} {J = sp b} {K = sp Ms} {L = I.0} le_rfl
+                                (Ideal.span-le.1 (Set.singleton-subset_iff.1 b_mem))))))))))) ∣₁
+          where
+            Ms : S
+            Ms = ⟦ algebra_map R S ⟧ (∏∈ finset_approx λ m. m)
 
-      cas :
-          {N : ℕ} {F : Fin (suc N) → Fq [X]} {a : Fq [X]} (t' : Fin n → Fin N) (ht' : compat t')
-          (g : Fin N → Fin n) (hgt : (j : Fin N) → t' (g j) ≡ j)
-          (hgr : (i : Fin n) → ¬ near a (A (Fin.succ i)))
-          (happ : ∃₂ λ (j₀ j₁ : Fin (suc N)). j₀ ≢ j₁ × near (F j₁) (F j₀)) (h0 : F (#' 0) ≡ a)
-          (hs : (j : Fin N) → F (Fin.succ j) ≡ A (Fin.succ (g j)))
-          → ⊥
-      cas {N} {F} t' ht' g hgt hgr happ h0 hs = obtain₂ happ λ j₀ j₁ hh.
-          Fin.cases {motive = λ k. k ≢ j₁ → near (F j₁) (F k) → ⊥}
-            (Fin.cases {motive = λ l. (#' 0) ≢ l → near (F l) (F (#' 0)) → ⊥} (λ ne _. ne refl)
-              (λ l _ p. hgr (g l) (sy (subst₂ near (hs l) h0 p))) j₁)
-            (λ k.
-              Fin.cases {motive = λ l. Fin.succ k ≢ l → near (F l) (F (Fin.succ k)) → ⊥}
-                (λ _ p. hgr (g k) (subst₂ near h0 (hs k) p))
-                (λ l ne p. ne (
-                  ap Fin.succ
-                    (sym (hgt k) ∙ (ht' (g k) (g l)).1 (subst₂ near (hs l) (hs k) p) ∙ hgt l)))
-                j₁)
-            j₀ hh.0 hh.1
+            sp : S → Ideal S
+            sp x = Ideal.span ｛ x ｝ˢ
 
-      hj0 :
-          {N : ℕ} (a : Fq [X]) (t' : Fin n → Fin N) (ht' : compat t')
-          (h : ¬ (∃ λ (i : Fin n). near a (A (Fin.succ i)))
-            → ∃ λ (j : Fin N). (i : Fin n) → t' i ≢ j)
-          → ∃ λ (j : Fin N). (i : Fin n) → t' i ≡ j ↔ near a (A (Fin.succ i))
-      hj0 a t' ht' h =
-          by_em (∃ λ (i : Fin n). near a (A (Fin.succ i)))
-            (λ ex. obtain ex λ i hi.
-              ∣ (t' i, λ i'. (λ e. aa hi ((ht' i' i).0 e), λ p. (ht' i' i).1 (aa (sy hi) p))) ∣₁)
-            λ nex. obtain (h nex) λ j hj.
-              ∣ (j, λ i. (λ e. suppose_not λ _. hj i e, λ p. suppose_not λ _. nex (∣ (i, p) ∣₁))) ∣₁
+            hM : Ms ≢ 𝟘
+            hM = prod-finset_approx-ne-zero
 
-  mod _ {ℓ} {Fq : Type ℓ} ⦃cFq : Coded Fq⦄ ⦃ftFq : Fintype Fq⦄ ⦃fFq : Field Fq⦄ where
-    -- For all `ε > 𝟘`, we can partition the remainders of any family of polynomials `A`
-    -- into classes, where all remainders in a class are close together.
-    pub exists_partition_Polynomial :
-        (n : ℕ) {ε : ℝ} (hε : 𝟘 < ε) {b : Fq [X]} (hb : b ≢ 𝟘) (A : Fin n → Fq [X])
-        → ∃
-            λ (t : Fin n
-                → Fin (Fintype.card Fq ^ ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊)).
-              (i₀ i₁ : Fin n)
-              → t i₀ ≡ t i₁
-              → ℤ↑ (⟦ card_pow_degree {Fq = Fq} ⟧ (A i₁ % b - A i₀ % b))
-                < ⟦ card_pow_degree {Fq = Fq} ⟧ b • ε
-    exists_partition_Polynomial n hε hb A =
-        ∥∥₁_map (exists_partition_Polynomial_aux n hε hb A) λ (t, ht). (t, λ i₀ i₁. (ht i₀ i₁).0)
+            hd : {x y : Ideal S} → x ∣ y → ∃ λ (c : Ideal S). y ≡ x * c
+            hd h = dec h
 
-    -- `λ p. Fintype.card Fq ^ degree p` is an admissible absolute value.
-    -- We set `q ^ degree 𝟘 ≡ 0`.
-    unfoldable pub card_pow_degree_is_admissible :
-        AbsoluteValue.IsAdmissible (card_pow_degree {Fq = Fq})
-    card_pow_degree_is_admissible = record {
-      to_is_euclidean' = enc (card_pow_degree-IsEuclidean {Fq = Fq});
-      card = λ ε. Fintype.card Fq ^ ⌈ - Real.log ε / Real.log (ℕ↑ (Fintype.card Fq)) ⌉₊;
-      exists_partition'' =
-          in_all₅ λ n _ hε x hb. enc (exists_partition_Polynomial n hε (dec {P = x ≢ 𝟘} hb));
-    }
+            Jm : (b : S) (J : Ideal S) → sp Ms * I.0 ≡ sp b * J → J ∈ (Ideal S) ⁰
+            Jm b J hJ = mem-non_zero_divisors_iff_ne-zero.1 λ e.
+                or_elim (mul-eq-zero.0 (hJ ∙ ap (λ x. sp b * x) e ∙ mul-zero (sp b)))
+                  (λ h. hM (Ideal.span-singleton-eq-bot.0 (h ∙ Ideal.zero-eq-bot)))
+                  (mem-non_zero_divisors_iff_ne-zero.0 I.1)
+
+        -- `mk_m_mem` is a specialization of `ClassGroup.mk0` to (the finite set of) ideals
+        -- that contain `M = ∏∈ finset_approx λ m. m`. By showing this function is
+        -- surjective, we prove that the class group is finite.
+        unfoldable pub mk_m_mem :
+            ⦃ddS : IsDedekindDomain S⦄
+            (J : Subtype λ (J : Ideal S). ⟦ algebra_map R S ⟧ (∏∈ finset_approx λ m. m) ∈ᵖ J)
+            → ClassGroup S
+        mk_m_mem J = ⟦ mk0 {R = S} ⟧ (J.0,
+            ↔_mpr mem-non_zero_divisors_iff_ne-zero (ne-bot_of_prod-finset_approx-mem J.0 J.1))
+
+        pub mk_m_mem-Surjective :
+            ⦃ddS : IsDedekindDomain S⦄ ⦃algRS' : Algebra.IsAlgebraic R S⦄ → Surjective mk_m_mem
+        unfolding mk_m_mem
+        mk_m_mem-Surjective = Surjective.fold λ I'.
+            obtain (Surjective.unfold mk0-Surjective I')
+              λ I hI. obtain (exists_mk0-eq-mk0 I) λ J p. ∣ (Subtype.mk J.0 p.1, sym p.0 ∙ hI) ∣₁
+
+        -- The **class number theorem**: the class group of an integral closure `S` of `R` in an
+        -- algebraic extension `L` is finite if there is an admissible absolute value.
+        --
+        -- See also `ClassGroup.fintype_of_admissible_of_finite` where `L` is a finite extension of
+        -- K = Frac(R), supplying most of the required assumptions.
+        abbrev pub fintype_of_admissible_of_algebraic :
+            ⦃ddS : IsDedekindDomain S⦄ ⦃algRS' : Algebra.IsAlgebraic R S⦄ → Fintype (ClassGroup S)
+        fintype_of_admissible_of_algebraic =
+            let a = Ideal.span ｛ ⟦ algebra_map R S ⟧ (∏∈ finset_approx λ m. m) ｝ˢ in
+            let h : a ≢ 𝟘 = λ e. prod-finset_approx-ne-zero (Ideal.span-singleton-eq-bot.0 e) in
+            Fintype.of_surjective ⦃dβ = classical_eq⦄
+              ⦃ftα = Fintype.of_equiv (Subtype λ (J : Ideal S). J ∣ᵖ a)
+                ⦃ftα = UniqueFactorizationMonoid.fintype_subtype_dvd a h⦄
+                (Equiv.subtype_equiv (Equiv.refl (Ideal S)) λ I. ↔_trans Ideal.dvd_iff_le (
+                  simp (Equiv.refl_apply, Ideal.span-le, Set.singleton-subset_iff, SetLike.mem-coe)
+                    ↔_refl))⦄
+              mk_m_mem mk_m_mem-Surjective
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
+    pub fintype_of_admissible_of_finite-ker-eq-bot {μ} :
+        (L : Type μ) ⦃cL : Coded L⦄ ⦃edR : EuclideanDomain R⦄ ⦃rS : CommRing S⦄ ⦃fL : Field L⦄
+        ⦃algRL : Algebra R L⦄ ⦃algRS : Algebra R S⦄ ⦃algSL : Algebra S L⦄
+        ⦃stR : IsScalarTower R S L⦄ ⦃icS : IsIntegralClosure S R L⦄
+        → ⟨ (S ⧸ LinearMap.ker (LinearMap.restrict_scalars R (Algebra.linear_map S L))) ≃ₗ⟨ R ⟩ S ⟩
+          ≐ ⟨ (S ⧸ ⊥ₒ {α = Submodule R S}) ≃ₗ⟨ R ⟩ S ⟩
+    unfolding Algebra.linear_map DFunLike.coe LinearMap.restrict_scalars
+    fintype_of_admissible_of_finite-ker-eq-bot L ⦃icS⦄ =
+        in_eq (ap (λ x. ⟨ (S ⧸ x) ≃ₗ⟨ R ⟩ S ⟩) (LinearMap.ker-eq-bot.1 icS.algebra_map_injective'))
+
+    -- The main theorem: the class group of an integral closure `S` of `R` in a
+    -- finite extension `L` of K = Frac(R) is finite if there is an admissible
+    -- absolute value.
+    --
+    -- See also `fintype_of_admissible_of_algebraic` where `L` is an
+    -- algebraic extension of `R`, that includes some extra assumptions.
+    abbrev pub fintype_of_admissible_of_finite {μ ν} :
+        (K : Type μ) ⦃cK : Coded K⦄ (L : Type ν) ⦃cL : Coded L⦄ ⦃edR : EuclideanDomain R⦄
+        ⦃rS : CommRing S⦄ ⦃domS : IsDomain S⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algRK : Algebra R K⦄
+        ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ ⦃sepKL : Algebra.IsSeparable K L⦄
+        ⦃algRL : Algebra R L⦄ ⦃stR : IsScalarTower R K L⦄ ⦃algRS : Algebra R S⦄
+        ⦃algSL : Algebra S L⦄ ⦃stR' : IsScalarTower R S L⦄ ⦃frRK : IsFractionRing R K⦄
+        {abv : AbsoluteValue R ℤ} (adm : AbsoluteValue.IsAdmissible abv) ⦃infR : Infinite R⦄
+        ⦃dR : DecidableEq R⦄ ⦃icS : IsIntegralClosure S R L⦄
+        → Fintype (ClassGroup S)
+    fintype_of_admissible_of_finite K L ⦃algRK⦄ {abv} adm =
+        let instance iL = classical_eq {α = L} in
+        let f : (S ⧸ LinearMap.ker (LinearMap.restrict_scalars R (Algebra.linear_map S L)))
+            ≃ₗ⟨ R ⟩ S =
+          Eq.mpr (fintype_of_admissible_of_finite-ker-eq-bot L)
+            (Submodule.quot_equiv_of_eq_bot ⊥ₒ in_refl) in
+        let h₁ = enc (FiniteDimensional.exists_IsBasis-integral R K L) in
+        let h₂ = Classical.choose_spec h₁ in
+        let b = Classical.choose h₂ in
+        let hinj : Injective {β = K} λ (r : R). r • 𝟙 =
+          simp (Algebra.smul_def ⦃algRA = algRK⦄ _, mul-one {M = K} _)
+            (IsFractionRing.injective R K) in
+        let basis_pair =
+          Submodule.basis_of_pid_of_le_span
+            (LinearIndependent.restrict_scalars hinj (
+              Basis.linear_independent (
+                LinearMap.BilinForm.dual_basis (Algebra.trace_form K L)
+                  (trace_form-Nondegenerate K L) b)))
+            (IsIntegralClosure.range-le-span-dual_basis S b (out_all (Classical.choose_spec h₂))) in
+        let bS : Basis (Fin basis_pair.fst) R S = Basis.map basis_pair.snd (
+          LinearEquiv.symm (LinearMap.quot_ker_equiv_range
+            (LinearMap.restrict_scalars R (Algebra.linear_map S L)))
+          ≪≫ₗ f) in
+        fintype_of_admissible_of_algebraic bS adm
+          ⦃ddS = IsIntegralClosure.is_dedekind_domain R K L S
+            ⦃ddA = IsPrincipalIdealRing.is_dedekind_domain R⦄⦄
+          ⦃algRS' = Algebra.IsIntegral.is_algebraic
+            ⦃intRA = IsIntegralClosure.IsIntegral-Algebra R L⦄⦄
+
+-- ── rulesets
+pub ruleset simps = (ClassGroup.mem-finset_approx)

@@ -1,342 +1,165 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use super::*;
+//! A persistent vector. A clone copies a short spine (one pointer per `CHUNK` entries) and
+//! shares the chunks; a `push` or `set` after a clone copies at most one chunk. It only grows:
+//! there is no removal, so equal contents always have equal chunks (the derived `==` relies on it).
 
-/// A folder of this test's own, which holds a project file at each of `files`' folders. It goes when dropped.
-struct Laid(PathBuf);
+use std::rc::Rc;
 
-impl Laid {
-    fn new(test: &str, files: &[(&str, &str)]) -> Laid {
-        let dir = std::env::temp_dir().join(format!("antt-one-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        for (folder, text) in files {
-            std::fs::create_dir_all(dir.join(folder).join("src")).unwrap();
-            std::fs::write(dir.join(folder).join(PROJECT_FILE), text).unwrap();
+/// Entries per chunk.
+const CHUNK: usize = 64;
+
+/// A vector of `T` whose clones share storage (see the module comment).
+#[derive(Clone, PartialEq, Eq)]
+pub struct PVec<T> {
+    /// chunks of exactly `CHUNK` entries, except the last, which has between 1 and `CHUNK`
+    chunks: Vec<Rc<Vec<T>>>,
+    len: usize,
+}
+
+impl<T> Default for PVec<T> {
+    fn default() -> Self {
+        PVec {
+            chunks: Vec::new(),
+            len: 0,
         }
-        Laid(dir)
-    }
-
-    fn read(&self, folder: &str) -> Result<Project, String> {
-        Project::read(&self.0.join(folder).join(PROJECT_FILE))
     }
 }
 
-impl Drop for Laid {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+impl<T> PVec<T> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn get(&self, i: usize) -> Option<&T> {
+        self.chunks.get(i / CHUNK)?.get(i % CHUNK)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &T> + '_ {
+        self.chunks.iter().flat_map(|c| c.iter())
     }
 }
 
-const BASE: &str = r#"{"name": "base"}"#;
-
-#[test]
-fn a_file_is_read_with_all_that_it_mounts() {
-    let laid = Laid::new(
-        "all",
-        &[
-            (
-                "app",
-                r#"{"name": "app", "mounts": {"util": "../util", "base": "../base"},
-                    "axioms": ["base.M.f"], "native-extensions": ["nat"]}"#,
-            ),
-            (
-                "util",
-                r#"{"name": "util", "src": ".", "mounts": {"base": "../base"}, "axioms": ["util.M.g"]}"#,
-            ),
-            ("base", BASE),
-        ],
-    );
-    let at = |path: &str| laid.0.join("app").join(path);
-    let expected = Project {
-        file: at(PROJECT_FILE),
-        libraries: vec![
-            Library::of_files("app", at("src"), vec![1, 2]),
-            Library::of_files("util", at("../util"), vec![2]),
-            Library::of_files("base", at("../base/src"), vec![]),
-        ],
-        native_extensions: vec!["nat".into()],
-        axioms: vec!["base.M.f".into()],
-        mounts: Vec::new(),
-        unread: Vec::new(),
-    };
-    assert_eq!(laid.read("app"), Ok(expected));
-    // a module goes by its own library's file
-    let util = Project::locate(&laid.0.join("util/X.antt"))
-        .unwrap()
-        .unwrap();
-    assert_eq!(util.axioms, ["util.M.g"]);
-}
-
-#[test]
-fn a_path_that_is_not_the_projects_name_is_a_mount() {
-    let laid = Laid::new(
-        "paths",
-        &[
-            (
-                "c",
-                r#"{"name": "c-proofs", "mounts": {"R.c.proofs": ".", "R.c.specs": "../s", "base": "../base", "b": "../base"}}"#,
-            ),
-            (
-                "s",
-                r#"{"name": "c-specs", "mounts": {"R.c.specs": ".", "c-specs": "../base"}}"#,
-            ),
-            ("base", BASE),
-        ],
-    );
-    let read = laid.read("c").unwrap();
-    let deps: Vec<&[usize]> = read.libraries.iter().map(|l| &l.deps[..]).collect();
-    assert_eq!(deps, [&[1, 2][..], &[2], &[]]);
-    let mounts: Vec<_> = (read.mounts.iter().map(|it| (it.by, it.library, &*it.at))).collect();
-    let expected = [
-        (0, 0, "R.c.proofs"),
-        (0, 1, "R.c.specs"),
-        (0, 2, "base"),
-        (0, 2, "b"),
-        (1, 1, "R.c.specs"),
-        (1, 2, "c-specs"),
-    ];
-    assert_eq!(mounts, expected);
-}
-
-#[test]
-fn a_mod_line_is_answered_by_a_mount() {
-    let app = r#"{"name": "app", "mounts": {"app.Net.Y": "../base"}}"#;
-    let laid = Laid::new("child", &[("app", app), ("base", BASE)]);
-    for (file, text) in [
-        ("app/src/Lib.antt", "mod Net\n"),
-        ("app/src/Net.antt", "mod Y\n\nabbrev t : Type 1\nt = Y.t\n"),
-        ("base/src/Lib.antt", "abbrev pub t : Type 1\nt = Type 0\n"),
-    ] {
-        std::fs::write(laid.0.join(file), text).unwrap();
+impl<T: Clone> PVec<T> {
+    /// Append `x`; its index is the length before.
+    pub fn push(&mut self, x: T) {
+        match self.chunks.last_mut() {
+            Some(last) if last.len() < CHUNK => match Rc::get_mut(last) {
+                Some(own) => own.push(x),
+                // shared: one copy, with room to grow but never past a chunk
+                None => {
+                    let room = (last.len() + 1).next_power_of_two().min(CHUNK);
+                    let mut copy = Vec::with_capacity(room);
+                    copy.extend_from_slice(last);
+                    copy.push(x);
+                    *last = Rc::new(copy);
+                }
+            },
+            _ => self.chunks.push(Rc::new(vec![x])),
+        }
+        self.len += 1;
     }
-    let project = laid.read("app").unwrap();
-    antt_terms::with_large_stack(move |stack| {
-        let opts = crate::session::CheckOptions::on(stack);
-        let checked = crate::session::check_library(&project, 0, opts);
-        assert!(checked.expect("listed").accepted());
-    });
-}
 
-#[test]
-fn a_child_further_down_may_be_called_prim() {
-    let app = r#"{"name": "app", "mounts": {"app.Net.Prim": "../base"}}"#;
-    let laid = Laid::new("deeper", &[("app", app), ("base", BASE)]);
-    assert!(laid.read("app").is_ok());
-}
-
-#[test]
-fn a_project_that_is_reached_by_two_ways_is_one_project() {
-    let laid = Laid::new(
-        "twice",
-        &[
-            (
-                "app",
-                r#"{"name": "app", "mounts": {"l": "../l", "r": "../r"}}"#,
-            ),
-            ("l", r#"{"name": "l", "mounts": {"base": "../base"}}"#),
-            ("r", r#"{"name": "r", "mounts": {"base": "../link"}}"#),
-            ("base", BASE),
-        ],
-    );
-    std::os::unix::fs::symlink(laid.0.join("base"), laid.0.join("link")).unwrap();
-    let read = laid.read("app").unwrap();
-    assert_eq!(read.libraries.len(), 4);
-    assert_eq!(read.libraries[1].deps, read.libraries[2].deps);
-}
-
-/// As in a build's sandbox, where each file is a link that leads out and the folders are the sandbox's own.
-#[test]
-fn mounts_are_followed_from_where_a_linked_file_stands() {
-    let app = r#"{"name": "app", "mounts": {"base": "../base"}}"#;
-    let laid = Laid::new("sandbox", &[("out/app", app), ("out/base", BASE)]);
-    for folder in ["app", "base"] {
-        let [real, link] = ["out", "in"].map(|side| laid.0.join(side).join(folder));
-        std::fs::create_dir_all(link.join("src")).unwrap();
-        std::os::unix::fs::symlink(real.join(PROJECT_FILE), link.join(PROJECT_FILE)).unwrap();
+    /// Overwrite entry `i`.
+    ///
+    /// # Panics
+    /// If `i` is not below the length.
+    pub fn set(&mut self, i: usize, x: T) {
+        assert!(i < self.len, "an index within the vector");
+        Rc::make_mut(&mut self.chunks[i / CHUNK])[i % CHUNK] = x;
     }
-    let read = laid.read("in/app").unwrap();
-    let src = read.libraries[1].src().map(resolved);
-    assert_eq!(src, Some(resolved(&laid.0.join("in/base/src"))));
 }
 
-/// Links lead to a folder whose real path is too long for the system to give. As it is written, the path leads to another project.
-#[test]
-fn a_folder_with_no_real_path_is_refused() {
-    use std::os::unix::fs::symlink;
-    let files = [("app", BASE), ("q", r#"{"name": "q"}"#)];
-    let laid = Laid::new("long", &files);
-    let (long, mut at) = ("d".repeat(250), laid.0.join("app/l"));
-    symlink(".", &at).unwrap();
-    for _ in 0..20 {
-        std::fs::create_dir(at.join(&long)).unwrap();
-        symlink(&long, at.join("n")).unwrap();
-        at.push("n");
+impl<T> std::ops::Index<usize> for PVec<T> {
+    type Output = T;
+    fn index(&self, i: usize) -> &T {
+        self.get(i).expect("an index within the vector")
     }
-    for key in ["src", "mounts"] {
-        let far = format!(r#""l{}/../../q""#, "/n".repeat(20));
-        std::fs::create_dir_all(at.join("../../q")).unwrap();
-        let far = if key == "src" {
-            far
-        } else {
-            format!(r#"{{"q": {far}}}"#)
-        };
-        let text = format!(r#"{{"name": "app", "{key}": {far}}}"#);
-        let why = Project::parse(&laid.0.join("app").join(PROJECT_FILE), &text).unwrap_err();
-        assert!(why.contains("too long"), "{why}");
+}
+
+impl<T: Clone> FromIterator<T> for PVec<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(it: I) -> Self {
+        let mut v = PVec::new();
+        for x in it {
+            v.push(x);
+        }
+        v
     }
-    // (nor may the way to a folder be padded till looks below it fail)
-    let padded = format!(
-        r#"{{"name": "app", "src": "{}src"}}"#,
-        "src/../".repeat(300)
-    );
-    assert!(Project::parse(&laid.0.join("app").join(PROJECT_FILE), &padded).is_err());
-    // (a mount that is not there is not found by how it reads)
-    let text = r#"{"name": "app", "mounts": {"q": "../q", "r": "none/../../q"}}"#;
-    assert!(Project::parse(&laid.0.join("app").join(PROJECT_FILE), text).is_err());
-    // (and a file there is of no project)
-    let file = at.join("X.antt");
-    std::fs::write(&file, "").unwrap();
-    assert!(Project::locate(&file).is_err());
-    // (a host that names such a root itself has its modules checked)
-    std::fs::remove_file(&file).unwrap();
-    std::fs::create_dir(at.join("r")).unwrap();
-    std::fs::write(at.join("r/Lib.antt"), "x : ⊥\nx = tt\n").unwrap();
-    let mut by_hand = laid.read("app").unwrap();
-    by_hand.libraries[0] = Library::of_files("base", at.join("r"), Vec::new());
-    antt_terms::with_large_stack(move |stack| {
-        let opts = crate::session::CheckOptions::on(stack);
-        let checked = crate::session::check_project(&by_hand, &[0], opts);
-        assert!(checked.is_ok_and(|it| !it.session.accepted()));
-    });
-    let itself = r#"{"name": "a", "mounts": {"b.a": "."}}"#;
-    assert!(Project::parse(&laid.0.join("none").join(PROJECT_FILE), itself).is_ok());
 }
 
-#[test]
-fn the_hint_for_a_project_that_is_not_mounted_names_the_importers_file() {
-    let laid = Laid::new(
-        "hint",
-        &[
-            (
-                "",
-                r#"{"name": "all", "mounts": {"a": "a", "base": "base"}}"#,
-            ),
-            ("a", r#"{"name": "a"}"#),
-            ("base", BASE),
-        ],
-    );
-    let wanted = crate::project::ModuleRef {
-        library: 1,
-        name: "base.M".into(),
-    };
-    let hint = laid.read("").unwrap().undeclared_hint(&wanted).unwrap();
-    let file = resolved(&laid.0.join("a")).join(PROJECT_FILE);
-    let words = format!(
-        "add \"base\", with its folder, to \"mounts\" in {}",
-        file.display()
-    );
-    assert!(hint.contains(&words), "{hint}");
+impl<T: std::fmt::Debug> std::fmt::Debug for PVec<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
 }
 
-#[test]
-fn unread_keys_are_collected_from_every_file() {
-    let laid = Laid::new(
-        "unread",
-        &[
-            (
-                "a",
-                r#"{"name": "a", "x": [{"k": 1}, {"k": 2}], "mounts": {"b": "../b"}}"#,
-            ),
-            ("b", r#"{"name": "b", "mount": {"a": "../a"}}"#),
-        ],
-    );
-    let unread = [(None, "x".into()), (Some("b".into()), "mount".into())];
-    assert_eq!(laid.read("a").unwrap().unread, unread);
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[test]
-fn the_first_edition_may_be_named() {
-    let named = r#"{"name": "a", "edition": "1", "mounts": {"b": "../b"}}"#;
-    let laid = Laid::new(
-        "edition",
-        &[("a", named), ("b", r#"{"name": "b", "edition": "1"}"#)],
-    );
-    assert_eq!(laid.read("a").unwrap().unread_note(), None);
-}
+    fn shared<T>(a: &PVec<T>, b: &PVec<T>) -> Vec<bool> {
+        (a.chunks.iter().zip(&b.chunks))
+            .map(|(x, y)| Rc::ptr_eq(x, y))
+            .collect()
+    }
 
-#[test]
-fn what_is_refused() {
-    let others = [
-        ("base", BASE),
-        ("twin", BASE),
-        ("all", r#"{"libraries": [{"name": "a", "src": "src"}]}"#),
-        ("back", r#"{"name": "back", "mounts": {"a": "../a"}}"#),
-        ("a/src/in", r#"{"name": "in", "src": "."}"#),
-        ("later", r#"{"name": "later", "edition": "2"}"#),
-        (
-            "over",
-            r#"{"name": "over", "mounts": {"later": "../later"}}"#,
-        ),
-    ];
-    let mounts = |these: &str| format!(r#"{{"name": "a", "mounts": {these}}}"#);
-    for (text, words) in [
-        (
-            mounts(r#"{"back": "../back"}"#),
-            "form a cycle: a → back → a",
-        ),
-        (
-            mounts(r#"{"base": "../base", "b": "../twin"}"#),
-            "names its library \"base\" too",
-        ),
-        (
-            mounts(r#"{"x": "../none"}"#),
-            "cannot read its antt-project.json",
-        ),
-        (mounts(r#"{"all": "../all"}"#), "expected one library"),
-        (
-            mounts(r#"{"base": "../base", "base": "../twin"}"#),
-            "the key \"base\" stands twice",
-        ),
-        (
-            mounts(r#"{"a": "../base"}"#),
-            "stands there under its own name",
-        ),
-        (mounts(r#"{"x..y": "../base"}"#), "has an empty segment"),
-        (mounts(r#"{"Prim.x": "../base"}"#), "built-in modules"),
-        (mounts(r#"{"a.Prim": "../base"}"#), "built-in modules"),
-        (
-            mounts(r#"{"R.a": ".", "R.a.Prim.x": "../base"}"#),
-            "built-in modules",
-        ),
-        (
-            mounts(r#"{"in": "src/in"}"#),
-            "the same or nested source roots",
-        ),
-        (
-            mounts(r#"{"over": "../over"}"#),
-            "later/antt-project.json: this library is written in edition \"2\"",
-        ),
-        (r#"{"edition": "2"}"#.into(), "reads only edition \"1\""),
-        (r#"{"name": "a", "edition": 1}"#.into(), "a string, as in"),
-        (mounts(r#"{"base": 1}"#), "a folder's path"),
-        (mounts(r#"["../base"]"#), "an object such as"),
-        (r#"{"name": "a", "name": "b"}"#.into(), "stands twice"),
-        (r#"{"name": "a.b"}"#.into(), "no name for a library"),
-        (r#"{"name": "Prim"}"#.into(), "no name for a library"),
-        (r#"{"name": 1}"#.into(), "expected one library"),
-        ("{}".into(), "expected one library"),
-        (
-            r#"{"name": "a", "axioms": 1}"#.into(),
-            "whole names of axioms",
-        ),
-        (
-            r#"{"name": "a", "src": "../base/src"}"#.into(),
-            "would be checked under that one",
-        ),
-    ] {
-        let files: Vec<_> = others.into_iter().chain([("a", &*text)]).collect();
-        let said = Laid::new("refused", &files).read("a").unwrap_err();
-        assert!(said.contains(words), "{text}: {said}");
+    #[test]
+    fn a_clone_shares_its_chunks_and_a_write_copies_one() {
+        let mut a: PVec<u32> = (0..200).collect();
+        assert_eq!(a.len(), 200);
+        assert_eq!((a[0], a[199], a.get(200)), (0, 199, None));
+        let b = a.clone();
+        assert_eq!(shared(&a, &b), [true; 4]);
+        a.set(70, 7);
+        a.push(200);
+        assert_eq!((b[70], b.len()), (70, 200));
+        assert_eq!((a[70], a[200]), (7, 200));
+        assert_eq!(shared(&a, &b), [true, false, true, false]);
+        assert_eq!(
+            b.iter().copied().collect::<Vec<_>>(),
+            (0..200).collect::<Vec<_>>()
+        );
+        assert_eq!(format!("{:?}", (0..3).collect::<PVec<u8>>()), "[0, 1, 2]");
+    }
+
+    #[test]
+    fn a_full_last_chunk_starts_a_new_one_and_stays_shared() {
+        let a: PVec<u8> = (0..64).collect();
+        assert_eq!(a.chunks.len(), 1);
+        let mut b = a.clone();
+        b.push(9);
+        assert_eq!((b.chunks.len(), b[64]), (2, 9));
+        assert_eq!(shared(&a, &b), [true]);
+    }
+
+    #[test]
+    fn equality_is_of_the_entries_and_the_empty_vector_is_empty() {
+        let e: PVec<u8> = PVec::new();
+        assert!(e.is_empty() && e.get(0).is_none() && e.iter().next().is_none());
+        let full: PVec<u8> = (0..128).collect();
+        assert_eq!((full.get(127), full.get(128)), (Some(&127), None));
+        // one built whole, one grown from a clone of a shorter one
+        let whole: PVec<u32> = (0..130).collect();
+        let mut grown: PVec<u32> = (0..100).collect::<PVec<u32>>().clone();
+        for x in 100..130 {
+            grown.push(x);
+        }
+        assert_eq!(whole, grown);
+    }
+
+    #[test]
+    #[should_panic(expected = "an index within the vector")]
+    fn writing_past_the_end_panics() {
+        let mut a: PVec<u8> = (0..3).collect();
+        a.set(3, 0);
     }
 }

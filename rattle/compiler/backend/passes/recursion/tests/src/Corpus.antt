@@ -1,286 +1,155 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Functions whose calls the pass has to turn. Each is function 0.
+-- Calls that no plan may turn, and plans that are refused. `Refusals.antt` shows what would go wrong.
 
 from Prim.Native.Nat use ℕ
+from RattleIeee.Float use binary64
 from RattleLanguage.Syntax use
-    Function, Statement, add, arm, binary, bit_xor, block, bool, call, constant, construct, copy,
-    eq, exit, field_of, from_table, function, generic, known, load, loop, lt, method, mul,
-    named_term, non_null, operand, otherwise, rem, return, skip, store, strict, sub, switch, unit,
-    unreachable, with_storage, with_witness, wrapping, ◌⨾◌
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Value use Value
-from RattleMachine.Machine use returned
-from RattleMachineTests.Build use
-    Ends, at, copy_of, fn, generic_fn, long, number, over, program, runs, ◌≔◌
-from RattleRecursion.Turning use calls_in_body
-from RattleRecursionTests.Reference use reference
-from std.Bool use true
+    BinaryOp, Function, Statement, Ty, add, any_nan, binary, call, constant, copy, function, known,
+    loop, named_term, non_null, return, saturating, skip, store, strict, sub, unit, with_storage,
+    with_witness, ◌⨾◌
+from RattleMachineTests.Build use at, fn, generic_fn, long, over, ◌≔◌
+from RattleRecursion.Moves use Move
+from RattleRecursion.Owed use Join, product, sized
+from RattleRecursionTests.Computed use Plan, turned
+from RattleRecursionTests.Corpus use factorial, fibonacci, if_zero, less_one, looped, rotate
 from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
 
-abbrev pub looped : Function → Function
-looped = reference 0
+abbrev Stays : Function → Type 0
+Stays f = looped f ≡ f
 
-abbrev pub Leaves : (calls : ℕ) → Function → Type 0
-Leaves calls f = calls_in_body (looped f).body ≡ calls
+-- With any gatherer and any moves.
+abbrev NeverTurns : Function → Type 0
+NeverTurns f = (plan : Plan) → turned plan 0 f ≡ none
 
--- Both versions may return this number.
-abbrev pub BothGive : Function → List Value → ℕ → Type 0
-BothGive f arguments n =
-    Ends (program x86_64 [] [ f ]) arguments (returned (number n))
-    × Ends (program x86_64 [] [ looped f ]) arguments (returned (number n))
-
-abbrev pub if_zero : (local : ℕ) (then : Statement) → Statement
-if_zero local then = switch (copy local) (arm [ 0 ] (then ⨾ skip) (otherwise skip))
-
-abbrev pub less_one : (target source : ℕ) → Statement
-less_one target source = target ≔ binary (sub strict) long (copy source) (constant long 1)
-
--- fn gcd(a, b) { if b == 0 { a } else { gcd(b, a % b) } }, whose arms meet before the return
-abbrev pub gcd : Function
-gcd = fn [ long, long ] long [ bool, long, long, long ] λ a b done rest inner out.
-    done ≔ binary eq long (copy b) (constant long 0)
-    ⨾ Statement.cond (copy done) (out ≔ copy_of a ⨾ skip) (
-        rest ≔ binary (rem strict) long (copy a) (copy b)
-        ⨾ call inner (function 0 []) [ copy b, copy rest ]
-        ⨾ out ≔ copy_of inner
-        ⨾ skip)
-    ⨾ return (copy out)
-    ⨾ skip
-
-gcd_fires : Leaves 0 gcd × BothGive gcd [ number 1071, number 462 ] 21
-gcd_fires = (refl, (runs refl, runs refl))
-
-gcd_becomes :
-    looped gcd
-    ≡ fn [ long, long ] long [ bool, long, long, long ] λ a b done rest _ out.
-      loop (
-        done ≔ binary eq long (copy b) (constant long 0)
-        ⨾ Statement.cond (copy done) (out ≔ copy_of a ⨾ skip) (
-            rest ≔ binary (rem strict) long (copy a) (copy b)
-            ⨾ a ≔ copy_of b
-            ⨾ b ≔ copy_of rest
-            ⨾ exit 0
-            ⨾ skip)
-        ⨾ return (copy out)
-        ⨾ skip)
-      ⨾ skip
-gcd_becomes = refl
-
--- fn rotate(n, a, b, c) { if n == 0 { return a } rotate(n - 1, b, c, a) }
-abbrev pub rotate : Function
-rotate = fn [ long, long, long, long ] long [ long, long ] λ n a b c fewer out.
-    if_zero n (return (copy a))
+abbrev joining : BinaryOp → Ty → Function
+joining operator ty = fn [ long, ty ] ty [ long, ty, ty ] λ n x fewer inner out.
+    if_zero n (return (copy x))
     ⨾ less_one fewer n
-    ⨾ call out (function 0 []) [ copy fewer, copy b, copy c, copy a ]
+    ⨾ call inner (function 0 []) [ copy fewer, copy x ]
+    ⨾ out ≔ binary operator ty (copy x) (copy inner)
     ⨾ return (copy out)
     ⨾ skip
 
-rotate_fires : Leaves 0 rotate × BothGive rotate [ number 4, number 10, number 20, number 30 ] 20
-rotate_fires = (refl, (runs refl, runs refl))
+subtracting_stays : Stays (joining (sub strict) long)
+subtracting_stays = refl
 
--- fn factorial(n) { if n == 0 { return 1 } n * factorial(n - 1) }
-abbrev pub factorial : Function
-factorial = fn [ long ] long [ long, long, long ] λ n fewer inner out.
-    if_zero n (return (constant long 1))
-    ⨾ less_one fewer n
-    ⨾ call inner (function 0 []) [ copy fewer ]
-    ⨾ out ≔ binary (mul strict) long (copy n) (copy inner)
+saturating_stays : Stays (joining (add saturating) long)
+saturating_stays = refl
+
+floats_stay : Stays (joining (add any_nan) (Ty.float binary64))
+floats_stay = refl
+
+-- The callee may be lent the storage.
+abbrev lending : Function
+lending = fn [ non_null ] long [ non_null, long ] λ _ cell out.
+    with_storage cell long (call out (function 0 []) [ copy cell ] ⨾ return (copy out) ⨾ skip)
+    ⨾ skip
+
+lending_never_turns : NeverTurns lending
+lending_never_turns plan = grind_qf
+
+abbrev in_witness : Function
+in_witness = fn [ non_null ] long [ long ] λ table out.
+    with_witness (copy table) 0 [] []
+      (call out (function 0 []) [ copy table ] ⨾ return (copy out) ⨾ skip)
+    ⨾ skip
+
+in_witness_never_turns : NeverTurns in_witness
+in_witness_never_turns plan = grind_qf
+
+-- fn grow<T>() { grow::<Box<T>>() }
+abbrev growing : Function
+growing =
+    generic_fn (over 1 [ named_term 0 [ 0 ] ]) [] unit [ unit ]
+      λ nothing. call nothing (function 0 [ known 1 ]) [] ⨾ return (copy nothing) ⨾ skip
+
+growing_never_turns : NeverTurns growing
+growing_never_turns plan = grind_qf
+
+abbrev calling_another : Function
+calling_another = fn [] long [ long ] λ out. call out (function 1 []) [] ⨾ return (copy out) ⨾ skip
+
+another_never_turns : NeverTurns calling_another
+another_never_turns plan = grind_qf
+
+abbrev storing_after : Function
+storing_after = fn [ non_null ] long [ long ] λ cell out.
+    call out (function 0 []) [ copy cell ]
+    ⨾ store (at cell long) (copy out)
     ⨾ return (copy out)
     ⨾ skip
 
-factorial_fires : Leaves 0 factorial × BothGive factorial [ number 5 ] 120
-factorial_fires = (refl, (runs refl, runs refl))
+storing_after_never_turns : NeverTurns storing_after
+storing_after_never_turns plan = grind_qf
 
-factorial_becomes :
-    looped factorial
-    ≡ fn [ long ] long [ long, long, long ] λ n fewer inner _.
-      inner ≔ operand (constant long 1)
-      ⨾ loop (
-          switch (copy n) (
-            arm
-              [ 0 ]
-              (inner ≔ binary (mul wrapping) long (copy inner) (constant long 1)
-                ⨾ return (copy inner)
-                ⨾ skip)
-              (otherwise skip))
-          ⨾ less_one fewer n
-          ⨾ inner ≔ binary (mul wrapping) long (copy inner) (copy n)
-          ⨾ n ≔ copy_of fewer
-          ⨾ exit 0
-          ⨾ skip)
-      ⨾ skip
-factorial_becomes = refl
+abbrev going_round : Function
+going_round = fn [] long [ long ] λ out. loop (call out (function 0 []) [] ⨾ skip) ⨾ skip
 
--- The same, where one variable holds everything and another is spare
-abbrev pub reusing : Function
-reusing = fn [ long ] long [ long, long ] λ n it _.
-    if_zero n (return (constant long 1))
-    ⨾ less_one it n
-    ⨾ call it (function 0 []) [ copy it ]
-    ⨾ it ≔ binary (mul strict) long (copy it) (copy n)
-    ⨾ return (copy it)
+going_round_never_turns : NeverTurns going_round
+going_round_never_turns plan = grind_qf
+
+abbrev returning_another : Function
+returning_another =
+    fn [ long ] long [ long ] λ n out. call out (function 0 []) [ copy n ] ⨾ return (copy n) ⨾ skip
+
+returning_another_never_turns : NeverTurns returning_another
+returning_another_never_turns plan = grind_qf
+
+-- The value to join may not have been assigned, and the call may never return.
+abbrev joining_nothing : Function
+joining_nothing = fn [] long [ long, long, long ] λ unset inner _.
+    call inner (function 0 []) []
+    ⨾ inner ≔ binary (add strict) long (copy unset) (copy inner)
+    ⨾ return (copy inner)
     ⨾ skip
 
-reusing_fires : Leaves 0 reusing × BothGive reusing [ number 5 ] 120
-reusing_fires = (refl, (runs refl, runs refl))
+joining_nothing_stays : Stays joining_nothing
+joining_nothing_stays = refl
 
--- fn fibonacci(n) { if n < 2 { return n } fibonacci(n - 1) + fibonacci(n - 2) }
-abbrev pub fibonacci : Function
-fibonacci = fn [ long ] long [ bool, long, long, long, long ] λ n small fewer first second out.
-    small ≔ binary lt long (copy n) (constant long 2)
-    ⨾ Statement.cond (copy small) (return (copy n) ⨾ skip) skip
-    ⨾ less_one fewer n
-    ⨾ call first (function 0 []) [ copy fewer ]
-    ⨾ less_one fewer fewer
-    ⨾ call second (function 0 []) [ copy fewer ]
-    ⨾ out ≔ binary (add strict) long (copy first) (copy second)
-    ⨾ return (copy out)
+-- fn flips(n) -> bool { !flips(n) }, by a branch
+abbrev negating : Function
+negating = fn [ long ] Ty.bool [ Ty.bool ] λ n inner.
+    call inner (function 0 []) [ copy n ]
+    ⨾ Statement.cond (copy inner) (return (constant Ty.bool 0) ⨾ skip) skip
+    ⨾ return (constant Ty.bool 1)
     ⨾ skip
 
-fibonacci_fires : Leaves 1 fibonacci × BothGive fibonacci [ number 6 ] 8
-fibonacci_fires = (refl, (runs refl, runs refl))
+negating_never_turns : NeverTurns negating
+negating_never_turns plan = grind_qf
 
--- One call is joined with a constant and another isn't, and both leave a block.
-abbrev pub two_sites : Function
-two_sites = fn [ long ] long [ long, long, long, long, long ] λ n odd fewer inner out _.
-    block (
-      switch (copy n) (arm [ 0 ] (out ≔ operand (constant long 5) ⨾ exit 0 ⨾ skip) (otherwise skip))
-      ⨾ odd ≔ binary (rem strict) long (copy n) (constant long 2)
-      ⨾ less_one fewer n
-      ⨾ switch (copy odd)
-          (arm [ 0 ] (call out (function 0 []) [ copy fewer ] ⨾ exit 0 ⨾ skip) (otherwise skip))
-      ⨾ call inner (function 0 []) [ copy fewer ]
-      ⨾ out ≔ binary bit_xor long (copy inner) (constant long 1000)
-      ⨾ skip)
-    ⨾ return (copy out)
-    ⨾ skip
+abbrev with_moves : Option Join → List Move → Plan
+with_moves join moves = record { join = join; moves = λ _. moves }
 
-two_sites_fire : Leaves 0 two_sites × BothGive two_sites [ number 2 ] 1005
-two_sites_fire = (refl, (runs refl, runs refl))
+abbrev product_in : (gatherer : ℕ) → Option Join
+product_in gatherer =
+    some
+      (record { operation = product; word = sized RattleLanguage.Syntax.u64; gatherer = gatherer })
 
--- fn count(n) { if n == 0 { return } count(n - 1); }
-abbrev pub count_down : Function
-count_down = fn [ long ] unit [ long, unit ] λ n fewer nothing.
-    if_zero n (return (constant unit 0))
-    ⨾ less_one fewer n
-    ⨾ call nothing (function 0 []) [ copy fewer ]
-    ⨾ return (constant unit 0)
-    ⨾ skip
+moves_in_order_are_refused :
+    turned (with_moves none [ (0, copy 4), (1, copy 2), (2, copy 3), (3, copy 1) ]) 0 rotate ≡ none
+moves_in_order_are_refused = refl
 
-count_down_fires : Leaves 0 count_down
-count_down_fires = refl
+swapped_arguments_are_refused :
+    turned (with_moves none [ (0, copy 4), (5, copy 1), (1, copy 3), (3, copy 5) ]) 0 rotate ≡ none
+swapped_arguments_are_refused = refl
 
--- fn spin() -> ! { spin() }
-abbrev pub spin : Function
-spin = fn [] unit [ unit ] λ nothing. call nothing (function 0 []) [] ⨾ unreachable ⨾ skip
+no_moves_are_refused : turned (with_moves none []) 0 rotate ≡ none
+no_moves_are_refused = refl
 
-spin_becomes : looped spin ≡ fn [] unit [ unit ] λ _. loop (exit 0 ⨾ skip) ⨾ skip
-spin_becomes = refl
+a_busy_gatherer_is_refused : turned (with_moves (product_in 1) [ (0, copy 1) ]) 0 factorial ≡ none
+a_busy_gatherer_is_refused = refl
 
--- The call is in a loop of the function's own, after a storage has ended.
-abbrev pub from_a_loop : Function
-from_a_loop = fn [ long ] long [ non_null, long, long ] λ n cell fewer out.
-    loop (
-      if_zero n (return (constant long 9))
-      ⨾ with_storage cell long (store (at cell long) (copy n) ⨾ fewer ≔ load (at cell long) ⨾ skip)
-      ⨾ less_one fewer fewer
-      ⨾ call out (function 0 []) [ copy fewer ]
-      ⨾ return (copy out)
-      ⨾ skip)
-    ⨾ skip
+a_parameter_cannot_gather : turned (with_moves (product_in 0) [ (0, copy 1) ]) 0 factorial ≡ none
+a_parameter_cannot_gather = refl
 
-from_a_loop_fires : Leaves 0 from_a_loop × BothGive from_a_loop [ number 3 ] 9
-from_a_loop_fires = (refl, (runs refl, runs refl))
+moves_spare_the_gatherer :
+    turned (with_moves (product_in 2) [ (2, copy 1), (0, copy 2) ]) 0 factorial ≡ none
+moves_spare_the_gatherer = refl
 
--- fn pick<T>(n, a: T, b: T) -> T { if n == 0 { return a } pick::<T>(n - 1, b, a) }, as shared code
-abbrev pub shared : Function
-shared =
-    generic_fn (over 1 []) [ long, generic 0, generic 0 ] (generic 0) [ long, generic 0 ]
-      λ n a b fewer out.
-        if_zero n (return (copy a))
-        ⨾ less_one fewer n
-        ⨾ call out (function 0 [ known 0 ]) [ copy fewer, copy b, copy a ]
-        ⨾ return (copy out)
-        ⨾ skip
-
-shared_fires : Leaves 0 shared
-shared_fires = refl
-
--- fn fill<T>(node: &mut Node<T>, n) { if n == 0 { return } node.count = n - 1; fill(node, n - 1) }
-abbrev pub storing : Function
-storing =
-    generic_fn (over 1 [ named_term 0 [ 0 ] ]) [ non_null, long ] unit [ long, unit ]
-      λ node n fewer nothing.
-        if_zero n (return (constant unit 0))
-        ⨾ less_one fewer n
-        ⨾ store (field_of (at node (generic 1)) 0 0) (copy fewer)
-        ⨾ call nothing (function 0 [ known 0 ]) [ copy node, copy fewer ]
-        ⨾ return (copy nothing)
-        ⨾ skip
-
-storing_fires : Leaves 0 storing
-storing_fires = refl
-
--- fn best<T>(node: &mut Node<T>, x: T) { node.best = Some(x); best(node, x) }
-abbrev pub storing_a_variant : Function
-storing_a_variant =
-    generic_fn (over 1 [ named_term 0 [ 0 ], named_term 1 [ 0 ] ]) [ non_null, generic 0 ] unit
-      [ generic 2, unit ]
-      λ node x wrapped nothing.
-        wrapped ≔ construct (generic 2) 1 [ copy x ]
-        ⨾ store (field_of (at node (generic 1)) 0 0) (copy wrapped)
-        ⨾ call nothing (function 0 [ known 0 ]) [ copy node, copy x ]
-        ⨾ return (constant unit 0)
-        ⨾ skip
-
-storing_a_variant_fires : Leaves 0 storing_a_variant
-storing_a_variant_fires = refl
-
--- fn reaches(n) -> bool { n == 0 || reaches(n - 1) }, as lowering writes it
-abbrev pub either : Function
-either = fn [ long ] bool [ bool, long, bool, bool ] λ n done fewer inner out.
-    block (
-      block (
-        block (
-          block (
-            done ≔ binary eq long (copy n) (constant long 0)
-            ⨾ Statement.cond (copy done) skip (exit 0 ⨾ skip)
-            ⨾ exit 1
-            ⨾ skip)
-          ⨾ less_one fewer n
-          ⨾ call inner (function 0 []) [ copy fewer ]
-          ⨾ Statement.cond (copy inner) skip (exit 1 ⨾ skip)
-          ⨾ skip)
-        ⨾ out ≔ operand (constant bool 1)
-        ⨾ exit 1
-        ⨾ skip)
-      ⨾ out ≔ operand (constant bool 0)
-      ⨾ skip)
-    ⨾ return (copy out)
-    ⨾ skip
-
-either_fires :
-    Leaves 0 either
-    × Ends (program x86_64 [] [ looped either ]) [ number 3 ] (returned (Value.bool true))
-either_fires = (refl, runs refl)
-
--- It calls through a table and opens a `dyn` in each round.
-abbrev pub dynamic : Function
-dynamic =
-    fn [ long, non_null, non_null ] long [ long, long, long, long ]
-      λ n object table area fewer inner out.
-        if_zero n (return (constant long 0))
-        ⨾ call area (method (from_table (copy table)) 0 0 []) [ copy object ]
-        ⨾ with_witness (copy table) 0 [] [ generic 0 ]
-            (7 ≔ load (at object (generic 0)) ⨾ store (at object (generic 0)) (copy 7) ⨾ skip)
-        ⨾ less_one fewer n
-        ⨾ call inner (function 0 []) [ copy fewer, copy object, copy table ]
-        ⨾ out ≔ binary (add wrapping) long (copy area) (copy inner)
-        ⨾ return (copy out)
-        ⨾ skip
-
-dynamic_fires : Leaves 1 dynamic
-dynamic_fires = refl
+the_wrong_operation_is_refused :
+    turned (with_moves (product_in 4) [ (0, copy 2) ]) 0 fibonacci ≡ none
+the_wrong_operation_is_refused = refl

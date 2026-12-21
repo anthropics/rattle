@@ -1,227 +1,236 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A list of values as code: a product and a sum, or bits packed in up to four words.
+//! The search: how the answer of a comparison is used. Selects pay where it ends as a value. Where
+//! it picks among ways that do more, threading takes each test straight to its way.
 
-ghost { from Rattle.machine.types use Size };
-ghost { from Rattle.mid.types use Operand };
-ghost {
-  from Rattle.simplify.specs.Walk.Lookup use
-    ChainIn, Emitted, FormOk, Keyed, SharedIn, key_of, read_of
-};
-ghost {
-  from Rattle.simplify.specs.Walk.Told use
-    Both as Both_, Live, Valued, WalkOk, out_of, values_of, word_of
-};
-ghost { from Rattle.simplify.types use walk-state-Dest as Dest };
-ghost { from Rattle.walk_rules.specs.Lemmas.Arms.Kit use On };
-ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from Rattle.simplify.specs.Kept use Good };
+ghost { from Rattle.simplify.specs.View use Analyzed };
+ghost { from Rattle.simplify.specs.Walk.Lookup use SeenIn, TestIn, tested_of };
+ghost { from Rattle.simplify.specs.Walk.Pending use UseIn };
 
-use crate::walk::arith;
-use crate::walk::deciding::lookup::arms::Shared;
-use crate::walk::deciding::lookup::chain::Chain;
-use crate::walk::state::{Dest, Walk, held};
-use machine::{Size, Width};
-use mid::{BinOp, Cond, Inst, Operand, Test};
-use mid_func::operand::{imm, reg};
-use support::word;
+use crate::analyses::Analyses;
+use crate::ssa::roles::Roles;
+use crate::walk::deciding::lookup::arms::moved_to;
+use crate::walk::deciding::lookup::chain::{is_arm, successor, tested_by};
+use crate::walk::deciding::lookup::region::{compares, meeting};
+use ids::Label;
+use mid::{BLOCKS, Func, Inst, Operand, Reg, Term, Test};
+use mid_func::regs::{edge, edges};
 
-const WORDS: usize = 4;
+/// The most blocks that are read past a comparison.
+const MAX_LINKS: usize = 16;
+
+/// The most branches that are read past, as where a later field is compared if the first ties.
+const MAX_BRANCHES: u32 = 12;
 
 #[derive(Clone, Copy)]
-enum Rule {
-    /// `start + step * key`
-    Linear { start: u64, step: u64 },
-    /// Each value has 2^log bits of a word, from bit `key << log` modulo 64.
-    Packed { log: u64 },
+enum Use {
+    Untested,
+    Value,
+    /// A branch that stays. With `is_shared` the answer goes on past it, or meets others before it.
+    /// `meets` is where its ways meet, if an arm jumps there.
+    Branch {
+        is_shared: bool,
+        meets: Option<Label>,
+    },
+    Switch,
 }
 
-/// The keys below `end` follow the rule, and the others pick `above`.
+/// The blocks that were read. Each of their phis is taken to hold the answer, or what it picked.
 #[derive(Drop)]
-pub struct Form {
-    pub end: u64,
-    above: u64,
-    rule: Rule,
-    words: [u64; WORDS],
+struct Seen {
+    blocks: [Label; MAX_LINKS],
+    len: usize,
 }
 
-fn is_linear(values: &[u64], len: usize) -> bool
-    requires { (2 ≤ len) × (len ≤ length values.now) }
+fn reads_phi_to(f: &Func, roles: &Roles, b: Label, r: Reg) -> bool
+    requires { Good f.now × (b.id < f.now.nblocks) × (r.id < f.now.nregs) }
 {
-    let step = word::sub(values[1], values[0]);
-    for i in 1..len {
-        if word::sub(values[i], values[i - 1]) != step {
-            return false;
-        }
+    match moved_to(f, b, r) {
+        Operand::Reg { reg: from } => roles.is_phi(from),
+        Operand::Imm { .. } => false,
     }
-    true
 }
 
-/// The least log such that each value fits 2^log bits.
-fn log_of_bits(values: &[u64], len: usize) -> u64
-    requires { len ≤ length values.now }
-    ensures { result ≤ 6 }
-{
-    let mut all = 0;
-    for i in 0..len {
-        all |= values[i];
-    }
-    let mut log = 0;
-    while log < 6 && all >> (1u64 << log) != 0 {
-        log += 1;
-    }
-    log
-}
-
-impl Form {
-    pub fn new() -> Form {
-        Form {
-            end: 0,
-            above: 0,
-            rule: Rule::Packed { log: 0 },
-            words: [0; WORDS],
-        }
-    }
-
-    /// Returns whether the values of the chain's keys have a form.
-    pub fn fit(&mut self, values: &[u64], c: &Chain) -> bool
-        requires { (length values.now ≡ 256) × (c.now.len ≤ 256) × (c.now.base + 256 < 2 ^ 64) }
-        ensures { T result → FormOk self.new }
+impl Seen {
+    fn picked(&self, f: &Func, roles: &Roles, r: Reg) -> bool
+        requires { Good f.now × SeenIn f.now self.now × (r.id < f.now.nregs) }
     {
-        if c.len < 2 {
-            return false;
+        for k in 0..self.len {
+            if reads_phi_to(f, roles, self.blocks[k], r) {
+                return true;
+            }
         }
-        self.above = values[c.len - 1];
-        let mut len = c.len;
-        while c.is_open && len > 2 && values[len - 1] == self.above {
-            len -= 1;
+        false
+    }
+
+    fn is_tested_by(&self, f: &Func, roles: &Roles, term: &Term) -> bool
+        requires { Good f.now × SeenIn f.now self.now × TestIn f.now (tested_of term.now) }
+    {
+        match tested_by(term) {
+            Some(key) => self.picked(f, roles, key),
+            None => false,
         }
-        self.end = c.base + len as u64;
-        if is_linear(values, len) {
-            let step = word::sub(values[1], values[0]);
-            let start = word::sub(values[0], word::mul(step, c.base));
-            self.rule = Rule::Linear { start, step };
-            return true;
+    }
+
+    /// Whether the block moves what was picked.
+    fn goes_on_in(&self, f: &Func, roles: &Roles, b: Label) -> bool
+        requires { Good f.now × SeenIn f.now self.now × (b.id < f.now.nblocks) }
+    {
+        let insts = f.blocks[b.id as usize].insts;
+        for k in insts.first..insts.first + insts.len {
+            let inst = f.insts[k as usize];
+            if let Inst::Move { src, .. } = inst {
+                if let Operand::Reg { reg } = src {
+                    if self.picked(f, roles, reg) {
+                        return true;
+                    }
+                }
+            }
         }
-        let log = log_of_bits(values, len);
-        if log == 6 || (len as u64) << log > 64 * WORDS as u64 {
-            return false;
-        }
-        self.rule = Rule::Packed { log };
-        for i in 0..len {
-            let bit = (((c.base + i as u64) % 64) << log) % 64;
-            self.words[((i as u64) << log) as usize / 64] |= values[i] << bit;
-        }
-        true
+        false
     }
 }
 
-fn number(bits: u64) -> Operand
-    ensures { (result ≡ Operand.Imm bits) × (bits < 2 ^ 64) }
+/// Whether both ways are short and meet at once, so that the branch may become selects.
+fn is_short_diamond(f: &Func, yes: Label, no: Label) -> bool
+    requires { Good f.now × (yes.id < f.now.nblocks) × (no.id < f.now.nblocks) }
 {
-    imm(bits)
+    is_arm(f, yes) && is_arm(f, no) && successor(f, yes).id == successor(f, no).id
 }
 
-fn wide(w: &mut Walk, op: BinOp, a: Operand, b: Operand) -> Operand
-    requires { WalkOk w.old × Live (out_of w.old) a × Live (out_of w.old) b }
-    ensures { Valued w.old w.new Dest.Fresh (Both_ a b) (word_of (On Size.S64 op a b)) result }
+/// Whether the jump of `arm` goes to where ways from `b` meet.
+fn jumps_to_meeting(f: &Func, a: &Analyses, b: Label, arm: Label) -> bool
+    requires { Good f.now × Analyzed a.now f.now × (arm.id < f.now.nblocks) }
 {
-    arith::bin(w, Dest::Fresh, op, Size::S64, a, b)
+    let to = successor(f, arm);
+    to.id != arm.id
+        && a.graph.npreds(to) > 1
+        && a.dom.idom[to.id as usize].id == b.id
+        && !a.loops.is_head[to.id as usize]
 }
 
-/// `yes` where the key is below the bound, else the constant.
-fn if_below(w: &mut Walk, c: &Chain, bound: u64, yes: Operand, bits: u64) -> Operand
-    requires { WalkOk w.old × (c.now.key.id < (out_of w.old).nregs) × Live (out_of w.old) yes }
-    ensures { Keyed w.old w.new (key_of c.now ∷ yes ∷ []) (key_of c.now) result }
+/// How a branch that does more than pick uses the answer.
+fn at_branch(f: &Func, a: &Analyses, at: Label, is_shared: bool) -> Use
+    requires { Good f.now × Analyzed a.now f.now × (at.id < f.now.nblocks) }
+    ensures { UseIn f.now result }
 {
-    let test = Test::Int {
-        cond: Cond::Ult,
-        w: Width::W64,
-        lhs: reg(c.key),
-        rhs: imm(bound),
+    let Term::Branch { yes, no, .. } = f.blocks[at.id as usize].term else {
+        return Use::Switch;
     };
-    let k = w
-        .t
-        .values
-        .known_of(yes)
-        .join(w.t.values.known_of(imm(bits)));
-    let yes = held(w, yes);
-    let no = held(w, imm(bits));
-    let dst = w.target(Dest::Fresh);
-    w.define(Inst::Select { test, dst, yes, no }, dst, k)
-}
-
-/// `word` where the key is below `first`, and else word `n` of the form.
-fn with_word(w: &mut Walk, c: &Chain, form: &Form, word: Operand, n: usize, first: u64) -> Operand
-    requires {
-        WalkOk w.old × (c.now.key.id < (out_of w.old).nregs) × Live (out_of w.old) word × (n < 4)
+    if is_short_diamond(f, yes, no) {
+        return Use::Value;
     }
-    ensures { Keyed w.old w.new (key_of c.now ∷ word ∷ []) (key_of c.now) result }
-{
-    if first >= form.end {
-        return word;
-    }
-    if_below(w, c, first, word, form.words[n])
-}
-
-fn unpacked(w: &mut Walk, c: &Chain, form: &Form, log: u64) -> Operand
-    requires { WalkOk w.old × ChainIn (out_of w.old) c.now × (log < 6) }
-    ensures { Emitted w.old w.new (key_of c.now ∷ []) result }
-{
-    let each = 64 >> log;
-    let mut word = number(form.words[0]);
-    for n in 1..WORDS {
-        word = with_word(w, c, form, word, n, c.base + n as u64 * each);
-    }
-    let count = wide(w, BinOp::Shl, reg(c.key), imm(log));
-    let shifted = wide(w, BinOp::Shr, word, count);
-    wide(w, BinOp::And, shifted, number((1u64 << (1u64 << log)) - 1))
-}
-
-fn linear(w: &mut Walk, c: &Chain, start: u64, step: u64) -> Operand
-    requires { WalkOk w.old × ChainIn (out_of w.old) c.now }
-    ensures { Emitted w.old w.new (key_of c.now ∷ []) result }
-{
-    if step == u64::MAX {
-        return wide(w, BinOp::Sub, imm(start), reg(c.key));
-    }
-    let scaled = wide(w, BinOp::Mul, reg(c.key), imm(step));
-    wide(w, BinOp::Add, scaled, imm(start))
-}
-
-fn by_rule(w: &mut Walk, c: &Chain, form: &Form) -> Operand
-    requires { WalkOk w.old × ChainIn (out_of w.old) c.now × FormOk form.now }
-    ensures { Emitted w.old w.new (key_of c.now ∷ []) result }
-{
-    let rule = form.rule;
-    match rule {
-        Rule::Linear { start, step } => linear(w, c, start, step),
-        Rule::Packed { log } => unpacked(w, c, form, log),
-    }
-}
-
-pub fn emit(w: &mut Walk, c: &Chain, form: &Form) -> Operand
-    requires { WalkOk w.old × ChainIn (out_of w.old) c.now × FormOk form.now }
-    ensures { Emitted w.old w.new (key_of c.now ∷ []) result }
-{
-    let below = by_rule(w, c, form);
-    if c.is_open {
-        if_below(w, c, form.end, below, form.above)
+    let meets = if jumps_to_meeting(f, a, at, yes) {
+        Some(successor(f, yes))
+    } else if jumps_to_meeting(f, a, at, no) {
+        Some(successor(f, no))
     } else {
-        below
-    }
+        None
+    };
+    Use::Branch { is_shared, meets }
 }
 
-pub fn apply(w: &mut Walk, shared: Shared, picked: Operand) -> Operand
-    requires { WalkOk w.old × SharedIn w.old.f.now shared × Live (out_of w.old) picked }
-    ensures { Emitted w.old w.new (picked ∷ read_of (values_of w.old) shared) result }
+/// How what is picked at `merge` is used, up to a branch that stays. `has_met` says that other
+/// answers come there too.
+fn after(f: &Func, a: &Analyses, roles: &Roles, merge: Label, has_met: bool) -> Use
+    requires { Good f.now × Analyzed a.now f.now × (merge.id < f.now.nblocks) }
+    ensures { UseIn f.now result }
 {
-    match shared {
-        Shared::Nothing => picked,
-        Shared::Shift { op, lhs, mask } => {
-            let named = w.t.values.names[lhs.id as usize];
-            let shifted = wide(w, op, reg(named), picked);
-            wide(w, BinOp::And, shifted, imm(mask))
+    let mut seen = Seen {
+        blocks: [merge; MAX_LINKS],
+        len: 0,
+    };
+    let mut at = merge;
+    let mut is_shared = has_met;
+    let mut found = Use::Untested;
+    while seen.len < MAX_LINKS && !a.loops.is_head[at.id as usize] {
+        seen.blocks[seen.len] = at;
+        seen.len += 1;
+        let term = &f.blocks[at.id as usize].term;
+        if edges(term) == 0 {
+            return found;
+        }
+        if let Term::Jump { to } = *term {
+            is_shared |= a.graph.npreds(to) > 1;
+            at = to;
+            continue;
+        }
+        let is_tested = seen.is_tested_by(f, roles, term);
+        let next = meeting(f, a, at);
+        if next.id == at.id {
+            if !is_tested {
+                return found;
+            }
+            is_shared |= seen.goes_on_in(f, roles, edge(f, term, 0))
+                || seen.goes_on_in(f, roles, edge(f, term, edges(term) - 1));
+            return at_branch(f, a, at, is_shared);
+        }
+        if is_tested {
+            found = Use::Value;
+        }
+        at = next;
+    }
+    found
+}
+
+/// The last use of what is picked at `merge`, past branches whose ways meet again.
+fn last_use(f: &Func, a: &Analyses, roles: &Roles, merge: Label) -> Use
+    requires { Good f.now × Analyzed a.now f.now × (merge.id < f.now.nblocks) }
+{
+    let mut found = after(f, a, roles, merge, false);
+    for counter in 0..MAX_BRANCHES {
+        let Use::Branch {
+            meets: Some(next),
+            ..
+        } = found
+        else {
+            break;
+        };
+        match after(f, a, roles, next, true) {
+            Use::Untested => break,
+            later => found = later,
         }
     }
+    found
+}
+
+/// Whether the block compares floats, whose three tests threading cannot join.
+fn tests_floats(f: &Func, b: Label) -> bool {
+    let term = f.blocks[b.id as usize % BLOCKS].term;
+    match term {
+        Term::Branch {
+            test: Test::Float { .. },
+            ..
+        } => true,
+        _ => false,
+    }
+}
+
+/// Whether selects should pick what the ways from `b` into `merge` do.
+pub fn suits_selects(f: &Func, a: &Analyses, roles: &Roles, b: Label, merge: Label) -> bool
+    requires { Good f.now × Analyzed a.now f.now × (merge.id < f.now.nblocks) }
+{
+    match last_use(f, a, roles, merge) {
+        Use::Untested | Use::Value => true,
+        Use::Branch { is_shared, .. } => !is_shared || tests_floats(f, b),
+        Use::Switch => false,
+    }
+}
+
+/// Whether the function has a comparison that suits selects.
+pub fn is_likely(f: &Func, a: &Analyses, roles: &Roles) -> bool
+    requires { Good f.now × Analyzed a.now f.now }
+{
+    for i in 0..a.graph.norder {
+        let b = a.graph.order[i];
+        if compares(f, a, b) {
+            let merge = meeting(f, a, b);
+            if merge.id != b.id && suits_selects(f, a, roles, b, merge) {
+                return true;
+            }
+        }
+    }
+    false
 }

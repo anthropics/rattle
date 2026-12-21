@@ -1,416 +1,290 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2026 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Removable singularity theorem
+-- # Riemann mapping theorem
 --
--- In this file we prove Riemann's removable singularity theorem: if `f : ℂ → E` is complex
--- differentiable in a punctured neighborhood of a point `c` and is bounded in a punctured
--- neighborhood of `c` (or, more generally, f(z) - f(c) = o((z - c)⁻¹)), then it has a limit at `c`
--- and the function `Function.update f c (Filter.lim_under (𝓝≠ c) f)` is complex differentiable in a
--- neighborhood of `c`.
+-- This file contains partial results toward Riemann Mapping Theorem.
 
-from mathlib.Analysis.Analytic.Basic use AnalyticAt
-use mathlib.Analysis.Analytic.Basic.HasFPowerSeriesOnBall
-from mathlib.Analysis.Asymptotics.Defs use ◌=o⟨◌⟩◌
-use mathlib.Analysis.Asymptotics.Lemmas.IsLittleO
-use mathlib.Analysis.Asymptotics.SpecificAsymptotics.IsBoundedUnder
-from mathlib.Analysis.Calculus.DSlope use dslope, dslope-sub-smul, dslope_of_ne, dslope_same
-from mathlib.Analysis.Calculus.Deriv.Basic use deriv
-use mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt
-use mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    DifferentiableAtᵖ, DifferentiableOn, DifferentiableWithinAtᵖ, HasFDerivWithinAtᵖ
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-vadd_set
+use mathlib.Algebra.Ring.Parity.Even
+from mathlib.AlgebraicTopology.FundamentalGroupoid.SimplyConnected use IsSimplyConnected
+use mathlib.AlgebraicTopology.FundamentalGroupoid.SimplyConnected.IsSimplyConnected
+from mathlib.Analysis.CStarAlgebra.Classes use Complex-normed_space_real
+from mathlib.Analysis.Calculus.Deriv.Basic use HasStrictDerivAt, deriv
+use mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt
+from mathlib.Analysis.Calculus.Deriv.Pow use has_strict_deriv_at-pow
+from mathlib.Analysis.Calculus.Deriv.Shift use deriv-comp-const-add
 from mathlib.Analysis.Complex.Basic use
-    Complex-densely_normed_field, Complex-normed_field, Complex-rc_like
-use mathlib.Analysis.Complex.CauchyIntegral.DiffContOnCl
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
+    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field
+from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
 from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+use mathlib.Analysis.Normed.Group.Real.Real
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Real use Real-coded
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Set.Disjoint.Disjoint
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.LinearAlgebra.AffineSpace.Slope use slope
-use mathlib.Logic.Function.Basic.Function
-from mathlib.MeasureTheory.Integral.CircleIntegral use
-    CircleIntegrable, circle_integral-integral-smul-const, circle_integral-integral-sub,
-    circle_integral-integral-sub-zpow_of_ne, circle_integral-integral_congr, ∮
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.Zero use npow_rec
+use mathlib.Data.Set.Operations.InjOn
+use mathlib.Data.Set.Operations.MapsTo
+use mathlib.Order.Filter.Defs.Frequently
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_involutive_inv, Field-to_division_ring, Field-to_semifield, Int-has_nat_cast,
-    Int-has_neg, IsScalarTower-left, Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
-    Monoid-to_npow, MulActionWithZero-to_smul_with_zero, NPow-to_pow, NegZeroClass-to_zero,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    AddAction-to_add_semigroup_action, AddCancelCommMonoid-to_add_left_cancel_monoid,
+    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoid-to_add_action,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddSemigroupAction-to_vadd,
+    CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    DivInvMonoid-to_div, DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_involutive_inv,
+    DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
+    HasDistribNeg-to_involutive_neg, InvolutiveNeg-to_neg,
+    IsCancelMulZero-to_is_left_cancel_mul_zero, IsDomain-to_is_cancel_mul_zero,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, Monoid-to_npow,
+    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, NPow-to_pow, Nat-add_monoid_with_one, Nat-has_sub,
+    Nat-ne_zero_succ, NegZeroClass-to_zero, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-has_pow, Pi-has_sub,
-    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
     Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
     SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    Zero-nonempty, inv-inv, is_reduced_of_no_zero_divisors, mul-inv, smul-add, smul-sub, smul_assoc,
-    sq, sq-eq-zero_iff, sub-add_cancel, sub-eq-zero, sub-zero, zero-add, zero-smul, zpow-neg,
-    zpow-of_nat, #◌
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zero,
+    add_right_Injective, div-eq-mul-inv, div-eq-zero_iff, div-lt-one₀, inv-eq-zero, inv_inj,
+    is_domain_of_semifield, mul-eq-mul_left_iff, mul-eq-zero, mul_zero_class_of_semiring,
+    neg-add_cancel_left, neg-eq-zero, neg-neg, pow-one, sq, sub-eq-zero, sub_left_inj, vadd-eq-add,
+    zero-mul, zero-pow, zero-sub, ℕ↑, #⟨◌⟩
 from mathlib.Prelude.Analysis use
-    Complex-add_comm_group, Complex-coded, Complex-decidable_eq, Complex-div_inv_monoid,
-    Complex-has_inv, Complex-has_mul, Complex-has_nat_cast, Complex-non_unital_comm_ring,
-    DenselyNormedField-to_nontrivially_normed_field, InnerProductSpace-to_normed_space,
-    NnReal-can_lift, NontriviallyNormedField-to_normed_field, NormMulClass-to_no_zero_divisors,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-id,
-    NormedCommRing-to_normed_ring, NormedDivisionRing-to_norm_mul_class, NormedField-to_field,
-    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
-    NormedSpace-to_module, NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul,
-    RcLike-inner_product_space, Real-has_add, Real-has_le, Real-has_lt, Real-has_zero,
-    Real-preorder, SeminormedAddCommGroup-to_add_comm_group,
+    Complex-add_comm_group, Complex-add_group_with_one, Complex-char_zero, Complex-coded,
+    Complex-comm_ring, Complex-div_inv_monoid, Complex-has_add, Complex-has_inv,
+    Complex-has_nat_cast, Complex-non_unital_comm_ring, Complex-semiring,
+    DenselyNormedField-to_nontrivially_normed_field,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormMulClass-to_no_zero_divisors, NormedAddCommGroup-to_normed_add_group, NormedAlgebra-id,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedField-to_field, NormedField-to_metric_space,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedField-to_normed_space, NormedSpace-to_locally_convex_space, NormedSpace-to_module,
+    PolynormableSpace-continuous_smul, Real-has_lt, Real-has_one, Real-is_strict_ordered_ring,
+    Real-linear_order, Real-normed_field, Real-partial_order, Real-preorder,
     SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_norm, is_normable_space, norm, norm-sub-le_of_le,
-    polynormable_space_of_is_normable_space, ℂ, ℝ, ‖◌‖, ↑ℂ◌
+    SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, dist-eq-norm, is_normable_space, mem-ball-zero_iff,
+    norm-div, norm-pos_iff, polynormable_space_of_is_normable_space, ℂ, ℝ, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, U-coded, ap, dec, enc, fun_ext, in_all, in_and, in_ex,
-    insert, obtain, or_elim, out_ex, subst, sym, ×_encodes, Π_encodes, Σ_coded, ℚ_coded, ℤ,
-    →_encodes, ∨_encodes, ≡_encodes, ⊥_encodes, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹,
-    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    El-coded, El-encodes, ap, enc, fun_ext, in_eq, obtain, or_elim, refl, subst, suppose_not, sym,
+    Π_encodes, ℕ, ℚ_coded, ∃, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Basic use
-    BddAbove, BddAboveᵖ, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, PartialOrder-to_preorder, Set, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_insert, Set-has_inter, Set-has_le,
-    Set-has_membership, Set-has_sdiff, eq-or-ne, le_of_lt, le_rfl, le_trans, set_of, smul_of_mul,
-    upper_bounds, ◌''◌, ◌ᶜ, ◌∘◌, ◌⊆◌, ｛◌｝ˢ
+    InjOn, Injective, MapsTo, Nat-at_least_two_hadd, Set, Set-has_membership, le_of_lt, lt_trans,
+    ne_of_gt, not-le, ◌''◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousAt, ContinuousOn, ContinuousWithinAtᵖ, EMetricSpace-metrizable_space,
-    Eventuallyᵖ, Filter-has_membership, IsBoundedUnder, IsBoundedUnderᵖ, IsOpen,
-    IsTopologicalAddGroup-to_continuous_add, IsTopologicalAddGroup-to_continuous_sub,
-    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
-    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space, Tendsto,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, ball,
-    closed_ball, sphere, ∀ᶠ, 𝓝≠◌, 𝓝◌
-from mathlib.Solve.Int use int_arith
-use mathlib.Tactic.Lift.CanLift
-from mathlib.Topology.Algebra.Field use
-    IsTopologicalDivisionRing-to_continuous_inv₀, IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+    ContinuousOn, Dense, Eventuallyᵖ, Filter-has_membership, IsOpen,
+    IsSemitopologicalRing-to_continuous_neg, IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space,
+    SeparatelyContinuousAdd-to_continuous_vadd, UniformSpace-to_topological_space, ball, dist,
+    mem-closure_iff_Frequently, separately_continuous_add_of_continuous_add, 𝓝◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Equations use linear_combination
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Algebra.Group.ContinuousInv use nhds-neg
+from mathlib.Topology.Algebra.Module.LocallyConvex use
+    LocallyConvexSpace-to_locally_path_connected_space
+from mathlib.Topology.ClusterPt use mem-closure_iff_nhds-basis
+use mathlib.Topology.ContinuousOn.ContinuousOn
+use mathlib.Topology.Defs.Basic.Dense
+from mathlib.Topology.MetricSpace.Defs use dist-pos
 use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.NhdsWithin use
-    insert-mem-nhds_iff, mem-nhds_within_iff_exists_mem-nhds-inter, nhds_within-HasBasis
-from mathlib.Topology.Perfect use PerfectSpace-not_isolated
-use mathlib.Topology.Separation.Basic.Ne
-from mathlib.Topology.Separation.GDelta use T6Space-to_t5_space
-from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
-from std.Logic use ◌≢◌
 pub mod Complex where
-  pub from mathlib.Analysis.Complex.CauchyIntegral.Complex use
-      HasFPowerSeriesOnBall-of_differentiable_off_Countable
-  pub from mathlib.Basic.Complex.Basic.Complex use I
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use pow
-  pub from mathlib.Topology.Continuous.Continuous use const, id'
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-mod ContinuousAt where
-  pub from mathlib.Analysis.Calculus.DSlope.ContinuousAt use dslope_same
-  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
-  pub from mathlib.Topology.Piecewise.ContinuousAt use update_same
-mod ContinuousOn where
-  pub from mathlib.MeasureTheory.Integral.CircleIntegral.ContinuousOn use circle_integrable
-  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousOn use inv₀
-  pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use smul
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, continuous_at, mono
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
-mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.DSlope.DifferentiableOn use dslope_of_not_mem, of_dslope
-  pub from mathlib.Analysis.Calculus.DiffContOnCl.DifferentiableOn use DiffContOnCl-ball
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableOn use sub-const
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use
-      continuous_on, differentiable_at, id, mono
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold, «unfold»
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableOn use smul
+  pub from mathlib.Analysis.Complex.BranchLogRoot.Complex use exists_ContinuousOn-pow-eq
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm_real
+  pub from mathlib.Basic.Complex.Basic.Complex use of_real-eq-zero
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use rat, zero
 mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-  pub from mathlib.Order.Filter.Map.Eventually use map
-  pub from mathlib.Topology.Neighborhoods.Eventually use mem-nhds_iff
-  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
-
+  pub from mathlib.Order.Filter.Basic.Eventually use of_forall
+  pub from mathlib.Order.Filter.Pointwise.Eventually use neg
 mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
-  pub from mathlib.Topology.Defs.Filter.Filter use lim_under
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use IsBoundedᵖ
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
-
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
+  pub from mathlib.Order.Filter.Map.Filter use image-mem-map
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const, deriv
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use fun-div
+mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Inverse.HasStrictDerivAt use of_local_LeftInverse
+  pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv.HasStrictDerivAt use map-nhds-eq
 mod IsOpen where
+  pub from mathlib.Topology.Algebra.ConstMulAction.IsOpen use vadd
   pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-  pub from mathlib.Topology.Separation.Basic.IsOpen use ne
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset, sdiff-subset-sdiff_left
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Nonemptyᵖ, Unwrapᵖ, diff, insert, inter, singleton
+  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use mem-vadd-Set_iff_neg-vadd-mem
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use image-vadd
+  pub from mathlib.Data.Set.Basic.Set use ne-univ_iff_exists_not_mem
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use image-id, image-image
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred-eq
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use singleton
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Tendsto where
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
-  pub from mathlib.Topology.Algebra.MulAction.Tendsto use smul
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use lim_under-eq
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
 pub mod Complex where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄
-      ⦃cplE : CompleteSpace E⦄ where
-    -- **Removable singularity** theorem, weak version. If `f : ℂ → E` is differentiable in a
-    -- punctured neighborhood of a point and is continuous at this point, then it is analytic at
-    -- this point.
-    pub AnalyticAt-of_DifferentiableOn_punctured_nhds_of_ContinuousAt :
-        {f : ℂ → E} {c : ℂ} (hd : ∀ᶠ (𝓝≠ c) λ z. DifferentiableAtᵖ ℂ f z) (hc : ContinuousAt f c)
-        → AnalyticAt ℂ f c
-    unfolding Eventuallyᵖ NnReal.mk NnReal.to_real Set Set.diff Set.inter Set.singleton ◌<ᵖ◌ ◌∈ᵖ◌
-        ◌≤ᵖ◌
-    AnalyticAt-of_DifferentiableOn_punctured_nhds_of_ContinuousAt {f} {c} hd hc =
+  -- Proof of the Riemann Mapping Theorem, step 1.
+  --
+  -- If `U` is an open simply connected subset of `ℂ` that is not the whole `ℂ`,
+  -- then there exists a function `f : ℂ → ℂ` such that
+  --
+  -- - `f` is injective;
+  -- - the image `f '' U` isn't dense in `ℂ`;
+  -- - `f` is complex differentiable on `U` with nonzero derivative.
+  --
+  -- E.g., one can choose `a ∉ U`, then take `f z` to be the square root of `z - a`.
+  exists_Injective-not-Dense-image-deriv-ne-zero :
+      {U : Set ℂ} (hUo : IsOpen U) (hUc : IsSimplyConnected U) (hU : U ≢ Set.univ)
+      → ∃ λ (f : ℂ → ℂ). Injective f × (¬ Dense (f '' U) × ((z : ℂ) → z ∈ U → deriv f z ≢ 𝟘))
+  unfolding Cut.rat Cut.zero Nat.sub npow_rec
+  exists_Injective-not-Dense-image-deriv-ne-zero {U} hUo hUc hU =
+      obtain ((Set.ne-univ_iff_exists_not_mem U).0 hU) λ a ha.
+        let o = IsOpen.vadd hUo (- a) in
+        let c = (IsSimplyConnected.vadd-Set_iff {G = ℂ}).1 hUc in
+        let h0 : ◌∉◌ 𝟘 (- a +ᵥ U) = λ h. ha (
+          rw (vadd-eq-add (- - a), neg-neg a, add-zero a) at
+            ((Set.mem-vadd-Set_iff_neg-vadd-mem {α = ℂ}).0 h)) in
         obtain
-          ((Filter.HasBasis.mem_iff
-              (nhds_within-HasBasis Metric.nhds-basis-closed_ball (｛ c ｝ˢ ᶜ))).0
-            (dec hd))
-          λ R (hR0, hRs).
-            obtain (CanLift.prf ⦃i = NnReal.can_lift⦄ R (le_of_lt {b = R} (dec hR0))) λ R h.
-              let hR = subst (λ r. 𝟘 < r) (sym h) hR0 in
-              let hS =
-                subst (λ r. closed_ball c r ∩ ｛ c ｝ˢ ᶜ ⊆ set_of (DifferentiableAtᵖ ℂ f)) (sym h)
-                  hRs in
-              HasFPowerSeriesOnBall.analytic_at (
-                HasFPowerSeriesOnBall-of_differentiable_off_Countable {R = R}
-                  (Set.Countable.singleton c)
-                  (ContinuousOn.fold λ z hz. ContinuousAt.continuous_within_at (
-                    or_elim (eq-or-ne z c) (λ e. subst (ContinuousAt f) (sym e) hc)
-                      λ n.
-                        DifferentiableAt.continuous_at
-                          (Set.Subset.unfold hS z (dec (in_and hz (enc n))))))
-                  (λ z hz. Set.Subset.unfold hS z (
-                    Set.Subset.unfold
-                      (Set.sdiff-subset-sdiff_left {t = ｛ c ｝ˢ} Metric.ball-subset-closed_ball) z
-                      hz))
-                  (dec hR))
+          (exists_ContinuousOn-pow-eq c o ContinuousOn.id (rw (Set.image-id (- a +ᵥ U)) h0) {n = 2}
+            (omega nat_arith))
+          λ g hg. obtain (m o c h0 g hg.0 hg.1) λ f hf. ∣ (λ z. f (- a + z),
+            (Injective.comp hf.0 (add_right_Injective (- a)),
+            (subst (λ S. ¬ Dense S)
+              (ap (λ S. f '' S) (sym (Set.image-vadd {a = - a}))
+                ∙ Set.image-image f (- a +ᵥ◌) U
+                ∙ ap (λ h. h '' U) (fun_ext λ z. ap f (vadd-eq-add (- a) z)))
+              hf.1.0,
+            λ z hz e.
+              hf.1.1 (- a + z)
+                ((Set.mem-vadd-Set_iff_neg-vadd-mem {α = ℂ}).1
+                  (rw (vadd-eq-add (- - a), neg-add_cancel_left (- a) z) hz))
+                (sym (deriv-comp-const-add f (- a) z) ∙ e)))) ∣₁
+    where
+      m : {V : Set ℂ}
+          → IsOpen V
+          → IsSimplyConnected V
+          → ◌∉◌ {α = ℂ} 𝟘 V
+          → (g : ℂ → ℂ) → ContinuousOn g V
+          → ((x : ℂ) → ◌^◌ {β = ℕ} (g x) 2 ≡ x)
+          → ∃ λ (f : ℂ → ℂ). Injective f × (¬ Dense (f '' V) × ((z : ℂ) → z ∈ V → deriv f z ≢ 𝟘))
+      m {V} o c h0 g q l = obtain (Set.Nonempty.unfold (IsSimplyConnected.nonempty c)) λ x hx.
+          let hs : g '' V ∈ 𝓝 (g x) =
+            rw (← HasStrictDerivAt.map-nhds-eq (hdf x hx) λ e. hne x hx (inv-eq-zero.0 e))
+              (Filter.image-mem-map (IsOpen.mem-nhds o hx)) in
+          ∣ (g, (Injective.fold λ a b e. sym (l a) ∙ ap (λ y. ◌^◌ {β = ℕ} y 2) e ∙ l b,
+            (λ hd. Frequently.unfold (mem-closure_iff_Frequently.0 (Dense.unfold hd (- g x))) (
+              rw (nhds-neg ℂ (g x)) (
+                Eventually.neg.1
+                  unfold Eventuallyᵖ in
+                    Filter.mp_mem hs (Filter.univ-mem' λ y. simp Set.mem-of_pred-eq (enc (pt y))))),
+            λ z hz e. hne z hz (
+              inv-eq-zero.0
+                (sym (HasDerivAt.deriv (HasStrictDerivAt.has_deriv_at (hdf z hz))) ∙ e))))) ∣₁
+        where
+          hf₀ : (z : ℂ) → z ∈ V → g z ≢ 𝟘
+          hf₀ z hz e = h0 (
+              subst (λ w. w ∈ V)
+                (sym (l z) ∙ ap (λ y. ◌^◌ {β = ℕ} y 2) e ∙ zero-pow {n = 2} (omega nat_arith)) hz)
 
-    pub DifferentiableOn-compl-singleton-and-ContinuousAt_iff :
-        {f : ℂ → E} {s : Set ℂ} {c : ℂ} (hs : s ∈ 𝓝 c)
-        → DifferentiableOn ℂ f (s ∖ ｛ c ｝ˢ) × ContinuousAt f c ↔ DifferentiableOn ℂ f s
-    unfolding DifferentiableWithinAtᵖ HasFDerivWithinAtᵖ Set Set.diff Set.inter Set.singleton ◌∈ᵖ◌
-    DifferentiableOn-compl-singleton-and-ContinuousAt_iff {f} {c} hs =
-        (λ (hd, hc). DifferentiableOn.fold λ x hx.
-            or_elim (eq-or-ne x c)
-              (λ h.
-                let hs' = rw (← h) at hs in
-                let hd' = rw (← h) at hd in
-                let hc' = rw (← h) at hc in
-                DifferentiableAt.differentiable_within_at (AnalyticAt.differentiable_at (
-                  AnalyticAt-of_DifferentiableOn_punctured_nhds_of_ContinuousAt
-                    (Eventually.nhds_within_iff.1 (
-                      Eventually.mono (Eventually.mem-nhds_iff.1 hs') λ z hz. in_all λ hzx.
-                        DifferentiableOn.differentiable_at hd'
-                          (Filter.inter-mem {f = 𝓝 z} hz (IsOpen.mem-nhds IsOpen.ne hzx))))
-                    hc')))
-              λ hne.
-                simp (Ne.nhds_within-sdiff-singleton hne) at
-                  (DifferentiableOn.unfold hd x (in_and hx (enc hne))),
-          λ hd. (DifferentiableOn.mono hd Set.sdiff-subset,
-            DifferentiableAt.continuous_at (DifferentiableOn.differentiable_at hd hs)))
+          hne : (z : ℂ) → z ∈ V → ℕ↑ 2 * ◌^◌ {β = ℕ} (g z) (2 - 1) ≢ 𝟘
+          hne z hz e =
+              or_elim (mul-eq-zero.0 e) (Nat.cast-ne-zero.1 (omega nat_arith))
+                λ h. hf₀ z hz (rw (pow-one (g z)) at h)
 
-    pub DifferentiableOn-dslope : {f : ℂ → E} {s : Set ℂ} {c : ℂ} (hc : s ∈ 𝓝 c)
-        → DifferentiableOn ℂ (dslope f c) s ↔ DifferentiableOn ℂ f s
-    unfolding Set.Unwrapᵖ Set.diff ◌∈ᵖ◌ ◌∧ᵖ◌
-    DifferentiableOn-dslope {s} {c} hc = (DifferentiableOn.of_dslope,
-        λ h.
-          (DifferentiableOn-compl-singleton-and-ContinuousAt_iff hc).0
-            ((DifferentiableOn.dslope_of_not_mem
-                  λ m. let p : c ∈ s × ¬ (c ∈ ｛ c ｝ˢ) = dec m in p.1 (Set.mem-singleton c)).1
-                (DifferentiableOn.mono h Set.sdiff-subset),
-              ContinuousAt.dslope_same.1 (DifferentiableOn.differentiable_at h hc)))
+          hdf : (z : ℂ) → z ∈ V → HasStrictDerivAt g ((ℕ↑ 2 * ◌^◌ {β = ℕ} (g z) (2 - 1)) ⁻¹) z
+          hdf z hz =
+              HasStrictDerivAt.of_local_LeftInverse
+                (ContinuousOn.continuous_at q (IsOpen.mem-nhds o hz))
+                (has_strict_deriv_at-pow 2 (g z)) (hne z hz) (Eventually.of_forall λ y. in_eq (l y))
 
-  -- **Removable singularity** theorem: if `s` is a neighborhood of `c : ℂ`, a function `f : ℂ → E`
-  -- is complex differentiable on `s ∖ ｛ c ｝`, and f(z) - f(c) = o((z - c)⁻¹), then `f` redefined
-  -- to be equal to `Filter.lim_under (𝓝≠ c) f` at `c` is complex differentiable on `s`.
-  pub DifferentiableOn-update-lim_under_of_IsLittleO {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄
-      ⦃cplE : CompleteSpace E⦄ {f : ℂ → E} {s : Set ℂ} {c : ℂ} (hc : s ∈ 𝓝 c)
-      (hd : DifferentiableOn ℂ f (s ∖ ｛ c ｝ˢ)) (ho : (λ z. f z - f c) =o⟨ 𝓝≠ c ⟩ λ z. (z - c) ⁻¹)
-      → DifferentiableOn ℂ (Function.update f c (Filter.lim_under (𝓝≠ c) f)) s
-  unfolding ContinuousWithinAtᵖ
-  DifferentiableOn-update-lim_under_of_IsLittleO {f} {s} {c} hc hd ho =
-      let T = Tendsto.add (IsLittleO.Tendsto-inv-smul-nhds-zero ho) (
-        Tendsto.smul
-          (Tendsto.sub (ContinuousWithinAt.tendsto ContinuousWithinAt.id)
-            (Tendsto.const-nhds {x = c}))
-          (Tendsto.const-nhds {x = f c})) in
-      let e : (λ x. ((x - c) ⁻¹) ⁻¹ • (f x - f c) + (x - c) • f c) ≡ (λ z. (z - c) • f z) =
-        fun_ext λ x.
-          rw (inv-inv (x - c), ← smul-add (x - c) (f x - f c) (f c), sub-add_cancel (f x) (f c)) in
-      let T2 : Tendsto (λ z. (z - c) • f z) (𝓝≠ c) (𝓝 ((c - c) • f c)) =
-        subst (λ g. Tendsto g (𝓝≠ c) (𝓝 ((c - c) • f c))) e
-          (subst (λ v. Tendsto (λ x. ((x - c) ⁻¹) ⁻¹ • (f x - f c) + (x - c) • f c) (𝓝≠ c) (𝓝 v))
-            (zero-add ((c - c) • f c)) T) in
-      let h1 =
-        subst (λ g. DifferentiableOn ℂ g s) (dslope-sub-smul f c)
-          ((DifferentiableOn-dslope hc).1 (
-            (DifferentiableOn-compl-singleton-and-ContinuousAt_iff hc).0
-              (DifferentiableOn.smul (DifferentiableOn.sub-const DifferentiableOn.id c) hd,
-                ContinuousWithinAt.compl_self.0 T2))) in
-      subst (λ v. DifferentiableOn ℂ (Function.update f c v) s)
-        (sym (Tendsto.lim_under-eq (ContinuousAt.update_same.0
-            (ContinuousOn.continuous_at (DifferentiableOn.continuous_on h1) hc))))
-        h1
+          pt : (y : ℂ) → y ∈ g '' V → ¬ (- y ∈ g '' V)
+          pt y hy hny = obtain ((Set.mem-image g V y).0 hy) λ a ha.
+              obtain ((Set.mem-image g V (- y)).0 hny) λ b hb.
+                let gb = hb.1 ∙ ap -◌ (sym ha.1) in
+                let h2 : #⟨ ℂ ⟩ 2 * g a ≡ 𝟘 =
+                  linear_combination
+                    (ap g (
+                        sym (l a)
+                        ∙ sym (Even.neg-pow Even.two (g a))
+                        ∙ ap (λ w. ◌^◌ {β = ℕ} w 2) (sym gb)
+                        ∙ l b)
+                      ∙ gb)
+                    (reify terms) tt in
+                or_elim (mul-eq-zero.0 h2) (OfNat.of_nat-ne-zero 2) (hf₀ a ha.0)
 
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄
-      ⦃cplE : CompleteSpace E⦄ where
-    -- **Removable singularity** theorem: if `s` is a punctured neighborhood of `c : ℂ`, a function
-    -- `f : ℂ → E` is complex differentiable on `s`, and f(z) - f(c) = o((z - c)⁻¹), then `f`
-    -- redefined to be equal to `Filter.lim_under (𝓝≠ c) f` at `c` is complex differentiable on
-    -- `｛ c ｝ ∪ s`.
-    pub DifferentiableOn-update-lim_under-insert_of_IsLittleO :
-        {f : ℂ → E} {s : Set ℂ} {c : ℂ} (hc : s ∈ 𝓝≠ c) (hd : DifferentiableOn ℂ f s)
-        (ho : (λ z. f z - f c) =o⟨ 𝓝≠ c ⟩ λ z. (z - c) ⁻¹)
-        → DifferentiableOn ℂ (Function.update f c (Filter.lim_under (𝓝≠ c) f)) (insert c s)
-    unfolding Set Set.diff Set.insert Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
-    DifferentiableOn-update-lim_under-insert_of_IsLittleO {c} hc hd ho =
-        DifferentiableOn-update-lim_under_of_IsLittleO (insert-mem-nhds_iff.1 hc)
-          (DifferentiableOn.mono hd
-            (Set.Subset.fold λ x hz. Or.resolve_left (dec (hz ⬝₀)) (dec {P = x ≢ c} (hz ⬝₁))))
-          ho
-
-    -- **Removable singularity** theorem: if `s` is a neighborhood of `c : ℂ`, a function
-    -- `f : ℂ → E` is complex differentiable and is bounded on `s ∖ ｛ c ｝`, then `f` redefined to
-    -- be equal to `Filter.lim_under (𝓝≠ c) f` at `c` is complex differentiable on `s`.
-    pub DifferentiableOn-update-lim_under_of_BddAbove :
-        {f : ℂ → E} {s : Set ℂ} {c : ℂ} (hc : s ∈ 𝓝 c) (hd : DifferentiableOn ℂ f (s ∖ ｛ c ｝ˢ))
-        (hb : BddAbove (norm ∘ f '' (s ∖ ｛ c ｝ˢ)))
-        → DifferentiableOn ℂ (Function.update f c (Filter.lim_under (𝓝≠ c) f)) s
-    unfolding BddAboveᵖ Eventuallyᵖ Filter.IsBoundedᵖ IsBoundedUnderᵖ Set Set.Nonemptyᵖ Set.diff
-        Set.inter upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    DifferentiableOn-update-lim_under_of_BddAbove {f} {s} {c} hc hd hb =
-        DifferentiableOn-update-lim_under_of_IsLittleO hc hd (
-          IsBoundedUnder.IsLittleO-sub_self_inv (
-            obtain (out_ex hb) λ C hC. in_ex (C + ‖ f c ‖) (
-              Eventually.map.1 (mem-nhds_within_iff_exists_mem-nhds-inter.1 (
-                ∣ (s, (hc,
-                  Set.Subset.fold λ x hz.
-                    norm-sub-le_of_le {a₂ = f c} (hC ⬝ ‖ f x ‖ ⬝ Set.mem-image_of_mem (norm ∘ f) hz)
-                      (le_rfl {a = ‖ f c ‖}))) ∣₁)))))
-
-    -- **Removable singularity** theorem: if a function `f : ℂ → E` is complex differentiable on a
-    -- punctured neighborhood of `c` and f(z) - f(c) = o((z - c)⁻¹), then `f` has a limit at `c`.
-    pub Tendsto-lim_under_of_DifferentiableOn_punctured_nhds_of_IsLittleO :
-        {f : ℂ → E} {c : ℂ} (hd : ∀ᶠ (𝓝≠ c) λ z. DifferentiableAtᵖ ℂ f z)
-        (ho : (λ z. f z - f c) =o⟨ 𝓝≠ c ⟩ λ z. (z - c) ⁻¹)
-        → Tendsto f (𝓝≠ c) (𝓝 (Filter.lim_under (𝓝≠ c) f))
-    unfolding Eventuallyᵖ Set Set.diff Set.singleton ◌∈ᵖ◌
-    Tendsto-lim_under_of_DifferentiableOn_punctured_nhds_of_IsLittleO {f} {c} hd ho =
-        let e = Eventually.nhds_within_iff.0 hd in
-        let this : DifferentiableOn ℂ f (set_of (λ z. z ≢ᵖ c →ᵖ DifferentiableAtᵖ ℂ f z) ∖ ｛ c ｝ˢ) =
-          DifferentiableOn.fold
-            λ _ hz. DifferentiableAt.differentiable_within_at (hz ⬝₀ ⬝ (hz ⬝₁)) in
-        ContinuousAt.update_same.0 (DifferentiableAt.continuous_at (
-          DifferentiableOn.differentiable_at
-            (DifferentiableOn-update-lim_under_of_IsLittleO e this ho) e))
-
-    -- **Removable singularity** theorem: if a function `f : ℂ → E` is complex differentiable and
-    -- bounded on a punctured neighborhood of `c`, then `f` has a limit at `c`.
-    pub Tendsto-lim_under_of_DifferentiableOn_punctured_nhds_of_bounded_under :
-        {f : ℂ → E} {c : ℂ} (hd : ∀ᶠ (𝓝≠ c) λ z. DifferentiableAtᵖ ℂ f z)
-        (hb : IsBoundedUnder ◌≤ᵖ◌ (𝓝≠ c) λ z. ‖ f z - f c ‖)
-        → Tendsto f (𝓝≠ c) (𝓝 (Filter.lim_under (𝓝≠ c) f))
-    Tendsto-lim_under_of_DifferentiableOn_punctured_nhds_of_bounded_under hd hb =
-        Tendsto-lim_under_of_DifferentiableOn_punctured_nhds_of_IsLittleO hd
-          (IsBoundedUnder.IsLittleO-sub_self_inv hb)
-
-    -- The Cauchy formula for the derivative of a holomorphic function.
-    pub two-pi-I-inv-smul-circle_integral-sub-sq-inv-smul_of_differentiable :
-        {U : Set ℂ} (hU : IsOpen U) {c w₀ : ℂ} {R : ℝ} {f : ℂ → E} (hc : closed_ball c R ⊆ U)
-        (hf : DifferentiableOn ℂ f U) (hw₀ : w₀ ∈ ball c R)
-        → (# 2 * ↑ℂ π * I) ⁻¹ • ∮ c R (λ z. ((z - w₀) ^ₙ 2) ⁻¹ • f z) ≡ deriv f w₀
-    unfolding slope
-    two-pi-I-inv-smul-circle_integral-sub-sq-inv-smul_of_differentiable {U} hU {c} {w₀} {R} {f} hc
-          hf hw₀ =
-        ap (λ x. (# 2 * ↑ℂ π * I) ⁻¹ • x) (sym e1 ∙ e2) ∙ h0 ∙ dslope_same f w₀
-      where
-        hR : 𝟘 ≤ R
-        hR = le_of_lt (Metric.pos_of_mem-ball hw₀)
-
-        hf' : DifferentiableOn ℂ (dslope f w₀) U
-        hf' =
-            (DifferentiableOn-dslope (
-                IsOpen.mem-nhds hU
-                  (Set.mem_of_subset_of_mem (le_trans Metric.ball-subset-closed_ball hc) hw₀))).1
-              hf
-
-        h0 : (# 2 * ↑ℂ π * I) ⁻¹ • ∮ c R (λ z. (z - w₀) ⁻¹ • dslope f w₀ z) ≡ dslope f w₀ w₀
-        h0 =
-            DiffContOnCl.two-pi-i-inv-smul-circle_integral-sub-inv-smul
-              (DifferentiableOn.DiffContOnCl-ball hf' hc) hw₀
-
-        h1 : ContinuousOn (λ (z : ℂ). ((z - w₀) ^ₙ 2) ⁻¹) (sphere c R)
-        h1 =
-            ContinuousOn.inv₀
-              (Continuous.continuous_on
-                (Continuous.pow (Continuous.sub Continuous.id' Continuous.const) 2))
-              λ w hw h.
-                Disjoint.ne_of_mem Metric.sphere-Disjoint-ball hw hw₀
-                  (sub-eq-zero.0 (sq-eq-zero_iff.0 h))
-
-        h2 : CircleIntegrable (λ (z : ℂ). ((z - w₀) ^ₙ 2) ⁻¹ • f z) c R
-        h2 = ContinuousOn.circle_integrable hR (
-            ContinuousOn.smul h1 (
-              ContinuousOn.mono (DifferentiableOn.continuous_on hf)
-                (le_trans Metric.sphere-subset-closed_ball hc)))
-
-        h3 : CircleIntegrable (λ (z : ℂ). ((z - w₀) ^ₙ 2) ⁻¹ • f w₀) c R
-        h3 = ContinuousOn.circle_integrable hR (ContinuousOn.smul h1 ContinuousOn.const)
-
-        hn : ¬ Path ℤ (- # 2) (- # 1)
-        hn = λ e. omega int_arith
-
-        h4 : ∮ c R (λ (z : ℂ). ((z - w₀) ^ₙ 2) ⁻¹) ≡ 𝟘
-        h4 =
-            ap (∮ c R)
-              (fun_ext λ z. sym (zpow-neg (z - w₀) (# 2) ∙ ap (λ y. y ⁻¹) (zpow-of_nat (z - w₀) 2)))
-            ∙ circle_integral-integral-sub-zpow_of_ne hn c w₀ R
-
-        e1 : ∮ c R (λ z. ((z - w₀) ^ₙ 2) ⁻¹ • (f z - f w₀)) ≡ ∮ c R λ z. ((z - w₀) ^ₙ 2) ⁻¹ • f z
-        e1 =
-            ap (∮ c R) (fun_ext λ z. smul-sub (((z - w₀) ^ₙ 2) ⁻¹) (f z) (f w₀))
-            ∙ circle_integral-integral-sub h2 h3
-            ∙ ap (λ x. ∮ c R (λ z. ((z - w₀) ^ₙ 2) ⁻¹ • f z) - x)
-                (circle_integral-integral-smul-const (λ z. ((z - w₀) ^ₙ 2) ⁻¹) (f w₀) c R
-                  ∙ ap (λ y. y • f w₀) h4
-                  ∙ zero-smul ℂ (f w₀))
-            ∙ sub-zero _
-
-        e2 : ∮ c R (λ z. ((z - w₀) ^ₙ 2) ⁻¹ • (f z - f w₀)) ≡ ∮ c R λ z. (z - w₀) ⁻¹ • dslope f w₀ z
-        e2 = circle_integral-integral_congr hR (
-            EqOn.fold λ z hz.
-              ap (λ y. y ⁻¹ • (f z - f w₀)) (sq (z - w₀))
-              ∙ ap (λ y. y • (f z - f w₀)) (mul-inv (z - w₀) (z - w₀))
-              ∙ smul_assoc ((z - w₀) ⁻¹) ((z - w₀) ⁻¹) (f z - f w₀)
-              ∙ ap (λ y. (z - w₀) ⁻¹ • y)
-                  (sym (dslope_of_ne f (Disjoint.ne_of_mem Metric.sphere-Disjoint-ball hz hw₀))))
+  -- Proof of the Riemann Mapping Theorem, step 2.
+  --
+  -- If `U` is an open simply connected subset of `ℂ` which is not the whole field,
+  -- then there exists a map `f : ℂ → ℂ` such that
+  --
+  -- - `f` maps `U` to the unit disk;
+  -- - `f` is injective on `U`;
+  -- - `f` is differentiable on `U` with nonzero derivative.
+  exists_MapsTo-unit_ball-InjOn-deriv-ne-zero :
+      {U : Set ℂ} (hUo : IsOpen U) (hUc : IsSimplyConnected U) (hU : U ≢ Set.univ)
+      → ∃ λ (f : ℂ → ℂ). MapsTo f U (ball 𝟘 𝟙) × (InjOn f U × ((z : ℂ) → z ∈ U → deriv f z ≢ 𝟘))
+  exists_MapsTo-unit_ball-InjOn-deriv-ne-zero {U} hUo hUc hU =
+      obtain (exists_Injective-not-Dense-image-deriv-ne-zero hUo hUc hU) λ f h. suppose_not λ n.
+        h.1.0 (
+          Dense.fold λ x. (mem-closure_iff_nhds-basis Metric.nhds-basis-closed_ball).1 λ ε hε.
+            suppose_not λ m. n (
+              G f h.0 h.1.1 x ε hε λ a ha. not-le.0 λ hle. m (
+                ∣ (f a, ((Set.mem-image f U (f a)).1 (∣ (a, (ha, refl)) ∣₁),
+                  Metric.mem-closed_ball.1 hle)) ∣₁)))
+    where
+      G :
+          (f : ℂ → ℂ) (hi : Injective f) (hdf : (z : ℂ) → z ∈ U → deriv f z ≢ 𝟘) (x : ℂ) (ε : ℝ)
+          (hε : 𝟘 < ε) (hlt : (a : ℂ) → a ∈ U → ε < dist (f a) x)
+          → ∃ λ (g : ℂ → ℂ). MapsTo g U (ball 𝟘 𝟙) × (InjOn g U × ((z : ℂ) → z ∈ U → deriv g z ≢ 𝟘))
+      G f hi hdf x ε hε hlt =
+          let hne : (z : ℂ) → z ∈ U → f z - x ≢ 𝟘 =
+            λ z hz e. dist-pos.0 (lt_trans hε (hlt z hz)) (sub-eq-zero.0 e) in
+          let ne : ↑ℂ ε ≢ 𝟘 = λ e. ne_of_gt hε (of_real-eq-zero.0 e) in
+          ∣ (λ z. ↑ℂ ε / (f z - x),
+            (MapsTo.fold λ z hz. mem-ball-zero_iff.1 (
+              rw (norm-div (↑ℂ ε) (f z - x), norm_real ε, Real.norm_of_nonneg (le_of_lt hε))
+                ((div-lt-one₀ (norm-pos_iff.1 (hne z hz))).1
+                  (rw (dist-eq-norm (f z) x) at (hlt z hz)))),
+            (InjOn.fold λ z hz w hw e. Injective.unfold hi z w (
+              sub_left_inj.0 (inv_inj.0 (
+                or_elim
+                  (mul-eq-mul_left_iff.0
+                    (sym (div-eq-mul-inv (↑ℂ ε) (f z - x)) ∙ e ∙ div-eq-mul-inv (↑ℂ ε) (f w - x)))
+                  (λ q. q) λ q. absurd (ne q)))),
+            λ z hz.
+              let hD =
+                HasDerivAt.fun-div (HasDerivAt.const z (↑ℂ ε))
+                  (HasDerivAt.sub-const x
+                    (DifferentiableAt.has_deriv_at (DifferentiableAt.of_deriv-ne-zero (hdf z hz))))
+                  (hne z hz) in
+              λ e0.
+                let e = sym (HasDerivAt.deriv hD) ∙ e0 in
+                or_elim (div-eq-zero_iff.0 e)
+                  (λ h1.
+                    or_elim
+                      (mul-eq-zero.0 (neg-eq-zero.0 (
+                          sym (
+                            ap (◌- (↑ℂ ε * deriv f z)) (zero-mul (f z - x))
+                            ∙ zero-sub (↑ℂ ε * deriv f z))
+                          ∙ h1)))
+                      ne (hdf z hz))
+                  λ h2.
+                    or_elim (mul-eq-zero.0 (sym (sq (f z - x)) ∙ h2)) (hne z hz) (hne z hz)))) ∣₁

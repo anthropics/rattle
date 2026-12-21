@@ -1,12 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this name is already taken
+ --> overlapping.rs:7:5
+  |
+7 |     pub fn swap(&self) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^
 
-pub struct Pair<A, B>(A, B);
+error: this name is already taken
+  --> overlapping.rs:11:5
+   |
+11 |     pub fn swap(&self) {}
+   |     ^^^^^^^^^^^^^^^^^^^^^
 
-impl<T> Pair<T, T> {
-    pub fn swap(&self) {}
-}
-
-impl<T> Pair<u8, T> {
-    pub fn swap(&self) {}
-}
+found 2 errors

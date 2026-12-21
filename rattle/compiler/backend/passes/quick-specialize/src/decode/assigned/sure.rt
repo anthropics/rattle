@@ -1,240 +1,192 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The locals that are sure to have values at one point of a walk, and where several ways meet.
+//! Reads the statements that are copied as they are.
 
+ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
+ghost { from Rattle.mir.specs.Meaning use function_ref_of, operand_of, rvalue_of };
 ghost {
-  from Rattle.specializer.specs.Internal.Nested.Sure use
-    AreWanted, Fits, IsInside, Lands, Meets, Notes, Sets, Starts, Undoes, is_flagged
+  from Rattle.specializer.specs.Internal.Decoding use
+    CanCopy, CanExtend, CopiesFirst, Extended, GivesList, HasMarks, HasStatement, IsFairValue,
+    IsListRead, KeepsTo, ListsMentioned, ReadsMentioned, SameCounts, Step
 };
-ghost { from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow };
+ghost { use Rattle.specializer_passes.specs.Compacts };
+ghost { from RattleDenotation.Tables use if_late };
+ghost { use RattleLanguage.Syntax };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from std.List use map };
+ghost { from std.Option use none };
 
-use crate::table::Table;
-use mir::Local;
+use super::values::read_operand;
+use super::{Decoder, assigned, named_term, type_term};
+use crate::builder::Builder;
+use crate::code::{CONSTANT, Op, Other, PURE, UNIT_VALUE, Value, instruction};
+use crate::mapping::{list_leaf, mentions_terms};
+use crate::terms::TermId;
+use mir::{Body, FunctionRef, GenericArg, Intrinsic, Operand, Rvalue, Statement, VectorOp};
 
-#[derive(Clone, Copy)]
-struct Mark {
-    is_sure: bool,
-    /// How many late statements there are up to the last one that reads it, as far as is known.
-    last_read: u32,
+#[never_panics]
+pub(super) fn read_other<'a, level l>(
+    b: &mut Builder<'a>,
+    d: &mut Decoder,
+    statement: Body<'a>,
+    ty: TermId,
+    is_pure: bool,
+) -> Value
+where
+    l >= 1,
+    logic l
+    requires can { CanExtend b.old × HasStatement (body_of statement) }
+    requires marks { HasMarks b.old d.old }
+    ensures whole { Extended [] b.old b.new [ result ] }
+    ensures targets { d.new.targets ≡ d.old.targets }
+    ensures counts { SameCounts b.old b.new d.old d.new }
+    ensures step {
+        Step
+          (CanCopy b.old (body_of statement) ty is_pure)
+          (IsFairValue b.new d.new result)
+          b.old b.new d.old d.new
+          (CopiesFirst (body_of statement) ty result)
+    }
+    ensures is_reachable { b.new.is_reachable ≡ b.old.is_reachable }
+{
+    let Some(leaf) = statement.clone().next() else {
+        unreachable!();
+    };
+    d.mentions.operands.clear();
+    d.mentions.types.clear();
+    d.sleeps |= sleeps(&leaf);
+    d.asks |= asks(&leaf);
+    let (is_late, has_terms) = (assigned::is_late(&leaf), mentions_terms(&leaf));
+    list_leaf(leaf, &mut d.mentions);
+
+    let start = b.store.lists.len();
+    read_mentioned(b, d, is_late);
+    list_mentioned(b, d, has_terms);
+
+    // The limit is `limits::MAX_IDS`.
+    let Ok(number) = u32::try_from(b.store.others.len()) else {
+        d.is_supported = false;
+        return UNIT_VALUE;
+    };
+    let mut new = instruction(Op::Other, ty, start, d.mentions.operands.len(), number);
+    new.flags |= if is_pure { PURE } else { 0 };
+    b.store.others.push(Other {
+        statement,
+        term_count: d.mentions.types.len(),
+    });
+    b.perform(new)
 }
 
-/// A local with no mark isn't watched.
-const UNWATCHED: Mark = Mark {
-    is_sure: true,
-    last_read: 0,
-};
-
-#[derive(Drop)]
-pub(super) struct Sure {
-    marks: Table<Mark>,
-    /// The watched locals that have been assigned on every way here, so that a way can be undone.
-    trail: Table<Local>,
-    /// How many late statements the walk has come to.
-    late_count: u32,
-    /// No way leads here, so everything is sure.
-    pub(super) is_dead: bool,
-}
-
-/// A point where ways meet.
-#[derive(Drop)]
-pub(super) struct Join {
-    /// The trail's length where the ways parted.
-    start: u32,
-    is_reached: bool,
-    /// What each way so far has assigned since then.
-    common: Vec<Local>,
-}
-
-impl Sure {
-    #[never_panics]
-    pub(super) fn new() -> Self {
-        Sure {
-            marks: Table::new(),
-            trail: Table::new(),
-            late_count: 0,
-            is_dead: false,
-        }
+#[never_panics]
+fn read_mentioned<level l>(b: &mut Builder<'_>, d: &mut Decoder, is_late: bool)
+where
+    l >= 1,
+    logic l
+    requires can { CanExtend b.old }
+    requires marks { HasMarks b.old d.old }
+    ensures whole { GivesList b.old b.new }
+    ensures targets { d.new.targets ≡ d.old.targets }
+    ensures counts { SameCounts b.old b.new d.old d.new }
+    ensures step {
+        Step Unit
+          (IsListRead b.old b.new d.new (length b.old.store.lists) (length d.old.mentions.operands))
+          b.old b.new d.old d.new
+          (ReadsMentioned
+            (map operand_of d.old.mentions.operands)
+            is_late
+            (length b.old.store.lists))
     }
-
-    /// Gives whether any local has to be watched. A parameter always has a value.
-    #[never_panics]
-    pub(super) fn watch(&mut self, is_watched: &Table<bool>, parameter_count: u32) -> bool
-        ensures { Starts is_watched.now parameter_count self.new result }
-    {
-        self.marks.clear();
-        self.trail.clear();
-        let mut watches = false;
-        for local in 0..is_watched.len() {
-            let is_sure = local < parameter_count || !is_watched.item(local);
-            watches |= !is_sure;
-            self.marks.push(Mark {
-                is_sure,
-                last_read: 0,
-            });
-        }
-        watches
+    ensures is_reachable { b.new.is_reachable ≡ b.old.is_reachable }
+    ensures lists {
+        length b.new.store.lists ≡ length b.old.store.lists + length d.old.mentions.operands
     }
-
-    /// Goes back to the function's start. The last reads are kept.
-    #[never_panics]
-    pub(super) fn restart(&mut self)
-        requires { IsInside self.old }
-        ensures { Undoes self.old self.new 0 }
-    {
-        self.late_count = 0;
-        self.undo(0);
-    }
-
-    #[inline]
-    #[never_panics]
-    pub(super) fn assign(&mut self, local: Local)
-        requires { IsInside self.old }
-        ensures { Sets self.old self.new [ local ] }
-    {
-        let mark = self.marks.item_if_any(local, UNWATCHED);
-        if !mark.is_sure {
-            self.marks.put(
-                local,
-                Mark {
-                    is_sure: true,
-                    ..mark
-                },
-            );
-            self.trail.push(local);
-        }
-    }
-
-    #[never_panics]
-    pub(super) fn count_late(&mut self)
-        ensures { Notes self.old self.new }
-    {
-        self.late_count = self.late_count.wrapping_add(1);
-    }
-
-    /// Notes that the statement which was counted last reads it, and gives whether it has a value.
-    #[never_panics]
-    pub(super) fn read(&mut self, local: Local) -> bool
-        ensures same { Notes self.old self.new }
-        ensures sure { result ≡ is_flagged self.old.marks local }
-    {
-        let Some(mark) = self.marks.find(local) else {
-            return true;
-        };
-        let last_read = mark.last_read.max(self.late_count);
-        self.marks.put(local, Mark { last_read, ..mark });
-        mark.is_sure
-    }
-
-    /// A join of ways that part here, which none has reached yet.
-    #[never_panics]
-    pub(super) fn parting(&self) -> Join
-        ensures {
-            (result.start ≡ length self.now.trail)
-            × (result.is_reached ≡ false)
-            × (result.common ≡ [])
-        }
-    {
-        Join {
-            start: self.trail.len(),
-            is_reached: false,
-            common: Vec::new(),
-        }
-    }
-
-    /// A loop's head, which the way into the loop has reached.
-    #[never_panics]
-    pub(super) fn head(&self) -> Join
-        ensures {
-            (result.start ≡ length self.now.trail)
-            × (result.is_reached ≡ true)
-            × (result.common ≡ [])
-        }
-    {
-        Join {
-            start: self.trail.len(),
-            is_reached: true,
-            common: Vec::new(),
-        }
-    }
-
-    /// Lets this way reach the join.
-    #[never_panics]
-    pub(super) fn meet(&self, join: &mut Join)
-        requires { IsInside self.now × Fits self.now join.old }
-        ensures { Meets self.now join.old join.new }
-    {
-        if self.is_dead {
-            return;
-        }
-        let so_far = if join.is_reached {
-            join.common.as_slice()
-        } else {
-            self.trail.from(join.start)
-        };
-        join.common = self.wanted(so_far);
-        join.is_reached = true;
-    }
-
-    /// Those that have values and are still to be read. Dropping the others keeps joins small.
-    #[never_panics]
-    fn wanted(&self, locals: &[Local]) -> Vec<Local>
-        requires { AreBelow locals.now (length self.now.marks) }
-        ensures wanted { AreWanted self.now locals.now result }
-        ensures inside { AreBelow result (length self.now.marks) }
-    {
-        let mut kept = Vec::new();
-        for local in locals {
-            let mark = self.marks.item(*local);
-            if mark.is_sure && mark.last_read > self.late_count {
-                kept.push(*local);
+    ensures mentions { d.new.mentions ≡ d.old.mentions }
+{
+    for index in 0..d.mentions.operands.len() {
+        let operand = d.mentions.operands.item(index);
+        let value = read_operand(b, d, operand);
+        if is_late {
+            match operand {
+                Operand::Copy(local) if d.is_supported => d.is_read_late.put(local, true),
+                _ => d.is_supported &= value >= CONSTANT,
             }
         }
-        kept
+        b.store.lists.push(value);
     }
+}
 
-    /// Goes back to where the join's ways parted, to take the next one.
-    #[never_panics]
-    pub(super) fn leave(&mut self, join: &Join)
-        requires { IsInside self.old }
-        ensures { Undoes self.old self.new join.now.start }
-    {
-        self.undo(join.start);
+#[never_panics]
+fn list_mentioned(b: &mut Builder<'_>, d: &mut Decoder, has_terms: bool)
+    ensures lists { ListsMentioned b.old b.new d.old d.new has_terms d.old.mentions.types }
+    ensures is_reachable { b.new.is_reachable ≡ b.old.is_reachable }
+    ensures mentions { d.new.mentions ≡ d.old.mentions }
+{
+    for index in 0..d.mentions.types.len() {
+        let ty = d.mentions.types.item(index);
+        let term = if has_terms {
+            named_term(&b.terms, d, ty)
+        } else {
+            type_term(&b.terms, d, ty)
+        };
+        b.store.lists.push(term);
     }
+}
 
-    #[never_panics]
-    fn undo(&mut self, start: u32)
-        requires { IsInside self.old }
-        ensures { Undoes self.old self.new start }
-    {
-        for index in start..self.trail.len() {
-            let local = self.trail.item(index);
-            let mark = self.marks.item(local);
-            self.marks.put(
-                local,
-                Mark {
-                    is_sure: false,
-                    ..mark
-                },
-            );
-        }
-        self.trail.truncate(start);
-        self.is_dead = false;
+#[never_panics]
+pub(super) fn is_removable(rvalue: &Rvalue<'_>) -> bool
+    ensures {
+        IsTrue result → Compacts.is_removable (Syntax.assign 0 (rvalue_of rvalue.now)) ≡ true
     }
+{
+    match rvalue {
+        Rvalue::Intrinsic(intrinsic, _) =>
+            matches!(intrinsic, Intrinsic::Repeat(_) | Intrinsic::Transmute(..)),
+        Rvalue::BitCast(..) | Rvalue::TablePointer(_) | Rvalue::StaticPointer(_) => true,
+        _ => false,
+    }
+}
 
-    /// Goes past the join by its last way.
-    #[never_panics]
-    pub(super) fn land(&mut self, mut join: Join)
-        requires { IsInside self.old × Fits self.old join }
-        ensures { Lands self.old join self.new }
-    {
-        if !join.is_reached {
-            return;
+#[never_panics]
+fn sleeps(leaf: &Statement<'_>) -> bool
+    ensures { result ≡ false → KeepsTo false (statement_of leaf.now) }
+{
+    matches!(
+        leaf,
+        Statement::Assign(_, Rvalue::Intrinsic(Intrinsic::Wait, _))
+            | Statement::Vector(_, VectorOp::EachLane(Rvalue::Intrinsic(Intrinsic::Wait, _)))
+            | Statement::Vector(
+                _,
+                VectorOp::AllOnesIf(Rvalue::Intrinsic(Intrinsic::Wait, _))
+            )
+    )
+}
+
+#[never_panics]
+fn asks(leaf: &Statement<'_>) -> bool
+    ensures { result ≡ false → KeepsTo true (statement_of leaf.now) }
+{
+    match leaf {
+        Statement::Assign(_, Rvalue::Intrinsic(intrinsic, _))
+        | Statement::Vector(_, VectorOp::EachLane(Rvalue::Intrinsic(intrinsic, _)))
+        | Statement::Vector(_, VectorOp::AllOnesIf(Rvalue::Intrinsic(intrinsic, _))) => matches!(
+            intrinsic,
+            Intrinsic::MapPages | Intrinsic::UnmapPages | Intrinsic::RemapPages | Intrinsic::Spawn
+        ),
+        Statement::Call(_, name, _) | Statement::Assign(_, Rvalue::FunctionPointer(name)) => {
+            is_late(name)
         }
-        self.meet(&mut join);
-        self.undo(join.start);
-        for local in &join.common {
-            self.assign(*local);
-        }
+        _ => false,
+    }
+}
+
+#[never_panics]
+fn is_late(name: &FunctionRef<'_>) -> bool
+    ensures { result ≡ false → if_late (function_ref_of name.now) ≡ none }
+{
+    match name {
+        FunctionRef::Method(GenericArg::Known(_), ..) => false,
+        FunctionRef::Method(_, _, _, arguments) => arguments.len() > 0,
+        _ => false,
     }
 }

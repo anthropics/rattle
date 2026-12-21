@@ -1,24 +1,16 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Yury G. Kudryashov
--- Modified by Anthropic, 2026-12-13
--- Modified from Lean 4's library, Copyright (c) Microsoft Corporation and Mario Carneiro (NOTICE).
-use X86.Init.Basic.{Bool, false, inl, inr, true, ◌⊎◌}
-use X86.Std.Option.{Option, none, some}
+Written in 2015 by Sebastiano Vigna (vigna@acm.org)
 
-module _ {A B : Type 0} where
-  abbrev pub isLeft : A ⊎ B → Bool
-  isLeft (inl _) = true
-  isLeft (inr _) = false
+To the extent possible under law, the author has dedicated all copyright
+and related and neighboring rights to this software to the public domain
+worldwide.
 
-  abbrev pub isRight : A ⊎ B → Bool
-  isRight (inl _) = false
-  isRight (inr _) = true
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
 
-  abbrev pub getLeft? : A ⊎ B → Option A
-  getLeft? (inl a) = some a
-  getLeft? (inr _) = none
-
-  abbrev pub getRight? : A ⊎ B → Option B
-  getRight? (inl _) = none
-  getRight? (inr b) = some b
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

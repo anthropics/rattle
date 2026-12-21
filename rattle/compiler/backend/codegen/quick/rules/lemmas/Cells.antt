@@ -1,102 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Bytes in variables, piece by piece.
+-- The processor counts bits from the lowest by halving, and MIR by testing each place.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.flat_ir.specs.Meaning use State
-from Rattle.flat_ir.specs.Words use Byte, Word
-from Rattle.flat_rules.specs.Cells use
-    AreIn, Cells, IsLaidOut, IsMoreByte, byte_of, start_of, stored
-from Rattle.flat_rules.specs.Lemmas.Bytes use Covers, by_bytes, bytes_of, covers_on
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use eqb, leb, ltb
-from std.Bool use true, ◌&&◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ◌≡◌
+from RattleLanguage.Bits use bit_at, count_places
+from RattleLemmas.Bits use count_leading_zeros, count_ones, count_trailing_zeros
+from RattleLemmas.Proofs.Bits.Counting use
+    count_leading_zeros_size, count_leading_zeros_unique, count_ones-le, count_ones_step,
+    count_trailing_zeros-le
+from RattleLemmas.Proofs.Numbers use div-two-pow-suc
+from native.Bool use eqb
+from native.Nat use div-div-eq-div-mul, mod-add-div, mul_assoc, zero-div
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-pub covers_of : {less more : Byte} → IsMoreByte less more → Covers less more
-covers_of more = bytes_of more 0 omega
+from_lowest : (total : ℕ) (test later : ℕ → Bool)
+    → ((place : ℕ) → test (suc place) ≡ later place)
+    → count_places (suc total) test ≡ cond (test 0) 1 0 + count_places total later
+from_lowest zero _ _ _ = refl
+from_lowest (suc total) test later same =
+    omega only
+      (from_lowest total test later same, ap (λ it. let one : ℕ = cond it 1 0 in one) (same total))
 
-pub more_of : {less more : Byte} → Covers less more → IsMoreByte less more
-more_of covers = by_bytes λ _ _. covers
+all_alike : (total : ℕ) (b : Bool) → count_places total (λ _. b) ≡ cond b total 0
+all_alike zero true = refl
+all_alike zero false = refl
+all_alike (suc total) true = omega only (all_alike total true)
+all_alike (suc total) false = omega only (all_alike total false)
 
-mod _ (cells : Cells) (laid_out : IsLaidOut cells) (at : ℕ) where
-  in_piece : (index : ℕ)
-      → byte_of cells at + index < cells.width at
-      → (cells.variable (at + index) ≡ cells.variable at)
-        × (byte_of cells (at + index) ≡ byte_of cells at + index)
-  in_piece index inside =
-      let (variable, width) = laid_out.together at (at + index) (elim (laid_out.widths at) [
-        | inl half ↦ rw half (omega only (rw half at inside))
-        | inr whole ↦ rw whole (omega only (rw whole at inside))
-      ]) in
-      (variable,
-        rw width (elim (laid_out.widths at) [
-          | inl half ↦ rw half (omega only (rw half at inside))
-          | inr whole ↦ rw whole (omega only (rw whole at inside))
-        ]))
+pub same_ones : (total x : ℕ) → x < 2 ^ total → count_ones x ≡ count_places total (bit_at x)
+same_ones zero x is_small = omega only (count_ones-le 0 x is_small)
+same_ones (suc total) x is_small =
+    let lowest : cond (bit_at x 0) 1 0 ≡ x % 2 = grind_qf only is_small in
+    omega only (count_ones_step x, lowest, same_ones total (x / 2) (omega only is_small),
+      from_lowest total (bit_at x) (bit_at (x / 2))
+        λ place. ap (λ it. eqb (it % 2) 1) (div-two-pow-suc x place))
 
-  pub piece_is_in : (bytes : ℕ → Byte) (now : State) (index : ℕ)
-      → AreIn cells bytes now
-      → (byte_of cells at + index < cells.width at) × (at + index < cells.size)
-      → Covers (bytes (at + index)) (now.variables (cells.variable at) (byte_of cells at + index))
-  piece_is_in _ _ index are_in (inside, small) =
-      let (variable, byte) = in_piece index inside in
-      covers_of (rw (variable, byte) at (are_in (at + index) small))
+abbrev pub is_above : (x place : ℕ) → Bool
+is_above x place = eqb (x / 2 ^ place) 0
 
-  pub stores_piece : (bytes : ℕ → Byte) (less : Word) (offset done taken : ℕ) (now later : State)
-      → let variable = cells.variable at in
-        let start = byte_of cells at in
-        (at ≡ offset + done) × (start + taken ≤ cells.width at)
-        → AreIn cells (stored bytes offset done less) now
-        → ((other : ℕ) → ¬ (other ≡ variable) → later.variables other ≡ now.variables other)
-        → ((index : ℕ)
-            → index < taken
-            → Covers (less (done + index)) (later.variables variable (start + index)))
-        → ((index : ℕ)
-            → (index < start) ⊎ ((start + taken ≤ index) × (index < cells.width at))
-            → start_of cells at + index < cells.size
-            → IsMoreByte (now.variables variable index) (later.variables variable index))
-        → AreIn cells (stored bytes offset (done + taken) less) later
-  stores_piece bytes less offset done taken now later (is_at, fits) are_in others puts keeps other
-        small =
-      let start = byte_of cells at in
-      by_test (leb at other && ltb other (at + taken))
-        (λ is_new.
-          let index = other - at in
-          let (early, there, from) : (index < taken)
-              × (at + index ≡ other)
-              × (other - offset ≡ done + index) =
-            grind_qf only (is_new, is_at) in
-          let (variable, byte) = in_piece index (omega only (early, fits)) in
-          let is_stored : (leb offset other && ltb other (offset + (done + taken))) ≡ true =
-            grind_qf only (is_new, is_at) in
-          rw (is_stored, from, rw there at variable, rw there at byte) (more_of (puts index early)))
-        λ is_old.
-          let same : (leb offset other && ltb other (offset + (done + taken)))
-              ≡ (leb offset other && ltb other (offset + done)) =
-            grind_qf only (is_old, is_at) in
-          let was = are_in other small in
-          rw same (
-            by_test (eqb (cells.variable other) (cells.variable at))
-              (λ equal.
-                let shared : cells.variable other ≡ cells.variable at = grind_qf only equal in
-                let (starts, widths) = laid_out.apart at other shared in
-                let index = byte_of cells other in
-                let (beside, inside) : ((index < start)
-                      ⊎ ((start + taken ≤ index) × (index < cells.width at)))
-                    × (start_of cells at + index < cells.size) =
-                  elim (laid_out.widths at) [
-                    | inl half ↦
-                        rw (widths, half)
-                          (grind_qf only (is_old, small, rw (widths, half) at starts))
-                    | inr whole ↦
-                        rw (widths, whole)
-                          (grind_qf only (is_old, small, rw (widths, whole) at starts))
-                  ] in
-                rw shared (
-                  more_of (
-                    covers_on (covers_of (rw shared at was))
-                      (covers_of (keeps index beside inside)))))
-              λ differs. rw (others (cells.variable other) (grind_qf only differs)) was)
+pub same_leading : (total x : ℕ) → count_leading_zeros total x ≡ count_places total (is_above x)
+unfolding count_leading_zeros
+same_leading zero _ = refl
+same_leading (suc total) zero =
+    omega only
+      (from_lowest total (is_above 0) (λ _. true)
+          λ place. ap (λ it. eqb it 0) (zero-div (2 ^ suc place)),
+        all_alike total true)
+same_leading (suc total) (suc n) =
+    let lowest : cond (is_above (suc n) 0) 1 0 ≡ zero = grind_qf in
+    omega only (lowest, same_leading total (suc n / 2),
+      from_lowest total (is_above (suc n)) (is_above (suc n / 2))
+        λ place. ap (λ it. eqb it 0) (div-two-pow-suc (suc n) place))
+
+abbrev pub is_under : (x place : ℕ) → Bool
+is_under x place = eqb (x % 2 ^ (place + 1)) 0
+
+mod-double : (x k : ℕ) → x % (2 * k) ≡ x % 2 + 2 * (x / 2 % k)
+mod-double x k = omega only (mod-add-div x (2 * k), mod-add-div (x / 2) k,
+    ap (λ it. 2 * k * it) (div-div-eq-div-mul x 2 k), mul_assoc 2 k (x / 2 / k))
+
+trailing_step : (total x : ℕ)
+    → count_trailing_zeros (suc total) x
+      ≡ cond (eqb (x % 2) 0) (suc (count_trailing_zeros total (x / 2))) 0
+unfolding count_trailing_zeros
+trailing_step total x =
+    by_test (eqb (x % 2) 0) (λ is_even. let same : x % 2 ≡ 0 = grind_qf only is_even in rw same)
+      λ is_odd. let same : x % 2 ≡ 1 = grind_qf only is_odd in rw same
+
+pub same_trailing : (total x : ℕ) → count_trailing_zeros total x ≡ count_places total (is_under x)
+unfolding count_trailing_zeros
+same_trailing zero _ = refl
+same_trailing (suc total) x =
+    let split : (place : ℕ) → x % 2 ^ (suc place + 1) ≡ x % 2 + 2 * (x / 2 % 2 ^ (place + 1)) =
+      λ place. ap (λ it. x % it) omega ∙ mod-double x (2 ^ (place + 1)) in
+    trailing_step total x
+    ∙ by_test (eqb (x % 2) 0)
+        (λ is_even. sym (
+          from_lowest total (is_under x) (is_under (x / 2))
+            (λ place. grind_qf only (split place, is_even))
+          ∙ grind_qf only (is_even, same_trailing total (x / 2))))
+        λ is_odd. sym (
+          from_lowest total (is_under x) (λ _. false) (λ place. grind_qf only (split place, is_odd))
+          ∙ grind_qf only (is_odd, all_alike total false))
+
+-- A bit just above the number stops the count.
+pub stopped : (total more x : ℕ)
+    → total < more
+    → x < 2 ^ total
+    → count_trailing_zeros more (x + 2 ^ total) ≡ count_trailing_zeros total x
+stopped _ zero _ never _ = absurd (omega only never)
+stopped zero (suc more) x _ is_small =
+    trailing_step more (x + 2 ^ 0) ∙ grind_qf only (is_small, count_trailing_zeros-le 0 x)
+stopped (suc total) (suc more) x is_wider is_small =
+    let same_bit : (x + 2 ^ suc total) % 2 ≡ x % 2 = omega in
+    let same_half : (x + 2 ^ suc total) / 2 ≡ x / 2 + 2 ^ total = omega in
+    trailing_step more (x + 2 ^ suc total)
+    ∙ ap₂ (λ bit rest. let it : ℕ = cond (eqb bit 0) (suc rest) 0 in it) same_bit
+        (ap (count_trailing_zeros more) same_half
+          ∙ stopped total more (x / 2) (omega only is_wider) (omega only is_small))
+    ∙ sym (trailing_step total x)
+
+pub wider_leading : (total more x : ℕ)
+    → x < 2 ^ total
+    → count_leading_zeros total x + more ≡ count_leading_zeros (total + more) x
+wider_leading total more x is_small =
+    let (width, adds_up, is_below, is_tight) = count_leading_zeros_size total x is_small in
+    count_leading_zeros_unique (total + more) x (count_leading_zeros total x + more) width
+      (omega only adds_up) is_below is_tight
+
+pub few_places : (total : ℕ) (test : ℕ → Bool) → count_places total test ≤ total
+few_places zero _ = omega
+few_places (suc total) test = grind_qf only (few_places total test)

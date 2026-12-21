@@ -1,163 +1,153 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- ℚ is the field of fractions of ℤ: a ring map of ℤ that inverts what is not 0 extends to ℚ, in one way.
--- `native.Rat` passes these names on.
-use native.Int as Z
-from native.Int use diff, linear, of_nat, ℤ, ℤ_ring
-use native.Rat.Defs as Q
-from native.Rat.Defs use ind, lift, mk, ℚ, ℚ_set
-use native.Rat.FieldLaws as L
-from native.Rat.FieldLaws use ind₂
-use native.Rat.Frac
-from native.Rat.Frac use Frac, frac
-from native.Rat.Num use
-    fraction, fraction-diff, fraction-mul_cancel, of_int, of_int-add, of_int-mul, of_int-of_nat,
-    of_int_inj
-from std.Algebra.Ring use CommRing, IsUnit, IsUnit-cancel, RingHom, RingHom-ext
-from std.Equiv use IsContr
-from std.HLevel use Σ_prop_path
-from std.Logic use ◌≢◌
-from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
+-- The numbers as a KIND of structure, for the structure identity principle (std's `Sip`): a type with a zero, a
+-- successor, a predecessor, addition, multiplication, truncated subtraction, quotient, remainder, power, minimum, maximum and an order. An equivalence preserves such
+-- structures if it is a homomorphism for each operation and takes the order to the order (`IsNatHom`). That notion is
+-- univalent (`nat_univalent`), so two such structures with a homomorphic equivalence between them are EQUAL, and
+-- whatever is stated over the structure's own operations and proved of the one holds of the other.
+from std.Equiv use iso_to_equiv, ◌≃◌
+from std.Path use PathP, ◌≡◌
+from std.Sip use StrEquiv, TypeWithStr, UnivalentStr, sns→univalent_by
+from std.Univalence use
+    path_to_equiv, path_to_equiv-ua, ua, ua-glue_op₂, ua-glue_path, ua-path_to_equiv
 
-abbrev pub ℚ_ring : CommRing ℚ
-ℚ_ring = record {
-  is_set = ℚ_set;
-  𝟘 = Q.𝟘;
-  𝟙 = Q.𝟙;
-  ◌+◌ = Q.◌+◌;
-  ◌*◌ = Q.◌*◌;
-  neg = Q.neg;
-  add_assoc = L.add_assoc;
-  add_comm = L.add_comm;
-  add-zero = L.add-zero;
-  add-neg = L.add-neg;
-  mul_assoc = L.mul_assoc;
-  mul_comm = L.mul_comm;
-  mul-one = L.mul-one;
-  mul-add = L.mul-add;
+-- A unary operation over `ua e`, from a proof that e commutes with it: `Univalence`'s `ua-glue_op₂` at one argument.
+pub ua-glue_op₁ {ℓ} : {A B : Type ℓ} (e : A ≃ B) {f : A → A} {g : B → B}
+    → ((x : A) → e.0 (f x) ≡ g (e.0 x))
+    → PathP (λ i. ua e i → ua e i) f g
+ua-glue_op₁ e {f = f} {g = g} h =
+    λ i a. vin i (f a) (hcom 1 0 (g (vproj i a e)) [ i = 0 ↦ j. h a j | i = 1 ↦ _. g a ])
+
+-- A binary relation over `ua e`, from equivalences between R and R' along e. At i the arguments are taken to B by
+-- `vproj` and R' is asked there; the V type mends the 0 end, where the relation is to be R itself.
+pub ua-glue_rel₂ {ℓ ℓ'} : {A B : Type ℓ} (e : A ≃ B) {R : A → A → Type ℓ'} {R' : B → B → Type ℓ'}
+    → ((x y : A) → R x y ≃ R' (e.0 x) (e.0 y))
+    → PathP (λ i. ua e i → ua e i → Type ℓ') R R'
+ua-glue_rel₂ e {R = R} {R' = R'} h = λ i a b. V i (R a b) (R' (vproj i a e) (vproj i b e)) (h a b)
+
+pub record NatStr (X : Type 0) : Type 1 where
+  infix 50 ◌≤◌
+  infixl 65 ◌+◌ ◌-◌
+  infixl 70 ◌*◌ ◌/◌ ◌%◌
+  infixr 75 ◌^◌
+  pub zero : X
+  pub suc : X → X
+  pub pred : X → X
+  pub ◌+◌ : X → X → X
+  pub ◌*◌ : X → X → X
+  pub ◌-◌ : X → X → X
+  pub ◌/◌ : X → X → X
+  pub ◌%◌ : X → X → X
+  pub ◌^◌ : X → X → X
+  pub min : X → X → X
+  pub max : X → X → X
+  pub ◌≤◌ : X → X → Type 0
+
+abbrev pub NatType : Type 1
+NatType = TypeWithStr NatStr
+
+-- what it is for an equivalence to preserve the structures
+pub record IsNatHom (A B : NatType) (e : A.0 ≃ B.0) : Type 0 where
+  pub zero_hom : e.0 A.1.zero ≡ B.1.zero
+  pub suc_hom : (x : A.0) → e.0 (A.1.suc x) ≡ B.1.suc (e.0 x)
+  pub pred_hom : (x : A.0) → e.0 (A.1.pred x) ≡ B.1.pred (e.0 x)
+  pub add_hom : (x y : A.0) → e.0 (A.1.◌+◌ x y) ≡ B.1.◌+◌ (e.0 x) (e.0 y)
+  pub mul_hom : (x y : A.0) → e.0 (A.1.◌*◌ x y) ≡ B.1.◌*◌ (e.0 x) (e.0 y)
+  pub sub_hom : (x y : A.0) → e.0 (A.1.◌-◌ x y) ≡ B.1.◌-◌ (e.0 x) (e.0 y)
+  pub div_hom : (x y : A.0) → e.0 (A.1.◌/◌ x y) ≡ B.1.◌/◌ (e.0 x) (e.0 y)
+  pub mod_hom : (x y : A.0) → e.0 (A.1.◌%◌ x y) ≡ B.1.◌%◌ (e.0 x) (e.0 y)
+  pub pow_hom : (x y : A.0) → e.0 (A.1.◌^◌ x y) ≡ B.1.◌^◌ (e.0 x) (e.0 y)
+  pub min_hom : (x y : A.0) → e.0 (A.1.min x y) ≡ B.1.min (e.0 x) (e.0 y)
+  pub max_hom : (x y : A.0) → e.0 (A.1.max x y) ≡ B.1.max (e.0 x) (e.0 y)
+  pub le_hom : (x y : A.0) → A.1.◌≤◌ x y ≃ B.1.◌≤◌ (e.0 x) (e.0 y)
+
+unfoldable pub NatStrEquiv : StrEquiv {0, 1, 0} NatStr
+NatStrEquiv = IsNatHom
+
+-- from a homomorphism to a path between the structures over `ua e`, outright, field by field
+pub nat_over :
+    (A B : NatType) (e : A.0 ≃ B.0) → IsNatHom A B e → PathP (λ i. NatStr (ua e i)) A.1 B.1
+nat_over A B e h = λ i. record {
+  zero = ua-glue_path e h.zero_hom i;
+  suc = ua-glue_op₁ e {g = B.1.suc} h.suc_hom i;
+  pred = ua-glue_op₁ e {g = B.1.pred} h.pred_hom i;
+  ◌+◌ = ua-glue_op₂ e {g = B.1.◌+◌} h.add_hom i;
+  ◌*◌ = ua-glue_op₂ e {g = B.1.◌*◌} h.mul_hom i;
+  ◌-◌ = ua-glue_op₂ e {g = B.1.◌-◌} h.sub_hom i;
+  ◌/◌ = ua-glue_op₂ e {g = B.1.◌/◌} h.div_hom i;
+  ◌%◌ = ua-glue_op₂ e {g = B.1.◌%◌} h.mod_hom i;
+  ◌^◌ = ua-glue_op₂ e {g = B.1.◌^◌} h.pow_hom i;
+  min = ua-glue_op₂ e {g = B.1.min} h.min_hom i;
+  max = ua-glue_op₂ e {g = B.1.max} h.max_hom i;
+  ◌≤◌ = ua-glue_rel₂ e {R' = B.1.◌≤◌} h.le_hom i;
 }
 
-abbrev pub of_int_hom : RingHom ℤ_ring ℚ_ring
-of_int_hom = record {
-  fun = of_int;
-  pres_one = of_int-of_nat 1;
-  pres_add = of_int-add;
-  pres_mul = of_int-mul;
-}
+le_path : {X : Type 0} {s t : NatStr X} → s ≡ t → (x y : X) → s.◌≤◌ x y ≡ t.◌≤◌ x y
+le_path p x y = λ i. (p i).◌≤◌ x y
 
--- `of_int` is itself such a map; it is injective (`of_int_inj`), and each number is a quotient (`mul-den-eq-num`)
-unfoldable pub IsUnit-of_int : (n : ℤ) → n ≢ Z.𝟘 → IsUnit ℚ_ring (of_int n)
-IsUnit-of_int n h = (Q.inv (of_int n), L.mul-inv _ λ e. h (of_int_inj (e ∙ sym (of_int-of_nat 0))))
-
-abbrev top : Frac → ℤ
-top a = diff a.plus a.minus
-
-abbrev bottom : Frac → ℤ
-bottom a = of_nat a.den
-
-pub of_nat-den-ne-zero : (a : Frac) → of_nat a.den ≢ Z.𝟘
-of_nat-den-ne-zero a e = omega (linear, a.den-pos)
-
-top-add : (a b : Frac) → top (Frac.add a b) ≡ top a Z.* bottom b Z.+ top b Z.* bottom a
-top-add a b = simp (Z.diff-mul-of_nat, Z.diff-add-diff)
-
-cross : (a b : Frac) → Frac.Same a b → top a Z.* bottom b ≡ top b Z.* bottom a
-cross a b h = simp Z.diff-mul-of_nat (Z.diff-eq _ _ _ _ h)
-
-mod _ {ℓ} {R : Type ℓ} (𝓡 : CommRing R) (f : RingHom ℤ_ring 𝓡)
-    (unit : (n : ℤ) → n ≢ Z.𝟘 → IsUnit 𝓡 (f.fun n)) where
-  open 𝓡 use is_set, mul-add, mul-one, mul_assoc, mul_comm, 𝟙, ◌*◌, ◌+◌
-
-  mul_left_comm : (x y z : R) → x * (y * z) ≡ y * (x * z)
-  mul_left_comm x y z = sym (mul_assoc x y z) ∙ ap (◌* z) (mul_comm x y) ∙ mul_assoc y x z
-
-  abbrev value : Frac → R
-  value a = f.fun (top a) * (unit (bottom a) (of_nat-den-ne-zero a)).0
-
-  value_lem : (a : Frac) → value a * f.fun (bottom a) ≡ f.fun (top a)
-  value_lem a =
-      let (v, e) = unit (bottom a) (of_nat-den-ne-zero a) in
-      mul_assoc _ v _ ∙ ap (f.fun (top a) *◌) (mul_comm v _ ∙ e) ∙ mul-one _
-
-  -- `value a` is the only x with x * f (bottom a) = f (top a)
-  value_unique : (a : Frac) (x : R) → x * f.fun (bottom a) ≡ f.fun (top a) → value a ≡ x
-  value_unique a x e = IsUnit-cancel 𝓡 (unit _ (of_nat-den-ne-zero a)) _ x (value_lem a ∙ sym e)
-
-  pub extend_respects : (a b : Frac) → Frac.Same a b → value a ≡ value b
-  extend_respects a b h = value_unique a _ (
-      IsUnit-cancel 𝓡 (unit _ (of_nat-den-ne-zero b)) _ _ (
-        go _ _ _ _ (value_lem b)
-        ∙ sym (f.pres_mul _ _)
-        ∙ ap f.fun (sym (cross a b h))
-        ∙ f.pres_mul _ _))
-    where
-      go : (x c d n : R) → x * d ≡ n → x * c * d ≡ n * c
-      go x c d n e = rw (← e) (simp (mul_assoc, mul_comm))
-
-  unfoldable pub extend : ℚ → R
-  unfolding ℚ
-  extend = lift is_set value extend_respects
-
-  pub extend-mk : (a : Frac) → extend (mk a) * f.fun (of_nat a.den) ≡ f.fun (diff a.plus a.minus)
-  unfolding extend
-  extend-mk = value_lem
-
-  pub extend-of_int : (n : ℤ) → extend (of_int n) ≡ f.fun n
-  unfolding extend fraction
-  extend-of_int n =
-      value_unique (frac (Z.up n) (Z.down n) 0) _
-        (ap (f.fun n *◌) f.pres_one ∙ mul-one _ ∙ ap f.fun (sym (Z.diff-up-down n)))
-
-  pub extend-add : (x y : ℚ) → extend (x Q.+ y) ≡ extend x + extend y
-  unfolding extend Q.◌+◌
-  extend-add =
-      ind₂ (λ x y. is_set _ _)
-        λ a b. value_unique (Frac.add a b) _ (
-          ap ((value a + value b) *◌) (ap f.fun (Z.of_nat-mul a.den b.den) ∙ f.pres_mul _ _)
-          ∙ go _ _ _ _ _ _ (value_lem a) (value_lem b)
-          ∙ sym
-              (ap f.fun (top-add a b) ∙ f.pres_add _ _ ∙ ap₂ ◌+◌ (f.pres_mul _ _) (f.pres_mul _ _)))
-    where
-      go : (x y c d m n : R) → x * c ≡ m → y * d ≡ n → (x + y) * (c * d) ≡ m * d + n * c
-      go x y c d m n s t =
-          rw (← s, ← t, mul_comm (x + y), mul-add) (simp (mul_assoc, mul_comm, mul_left_comm))
-
-  pub extend-mul : (x y : ℚ) → extend (x Q.* y) ≡ extend x * extend y
-  unfolding extend Q.◌*◌
-  extend-mul =
-      ind₂ (λ x y. is_set _ _)
-        λ a b. value_unique (Frac.mul a b) _ (
-          ap (value a * value b *◌) (ap f.fun (Z.of_nat-mul a.den b.den) ∙ f.pres_mul _ _)
-          ∙ go _ _ _ _ _ _ (value_lem a) (value_lem b)
-          ∙ sym (ap f.fun (sym (Z.diff-mul-diff _ _ _ _)) ∙ f.pres_mul _ _))
-    where
-      go : (x y c d m n : R) → x * c ≡ m → y * d ≡ n → x * y * (c * d) ≡ m * n
-      go x y c d m n s t = rw (← s, ← t) (simp (mul_assoc, mul_left_comm))
-
-  unfoldable pub extend_hom : RingHom ℚ_ring 𝓡
-  extend_hom = record {
-    fun = extend;
-    pres_one = ap extend (sym (of_int-of_nat 1)) ∙ extend-of_int Z.𝟙 ∙ f.pres_one;
-    pres_add = extend-add;
-    pres_mul = extend-mul;
-  }
-
-  pub extend_unique :
-      (g : RingHom ℚ_ring 𝓡) → ((n : ℤ) → g.fun (of_int n) ≡ f.fun n) → (x : ℚ) → g.fun x ≡ extend x
-  unfolding extend
-  extend_unique g e =
-      ind (λ x. is_set _ _)
-        λ a. sym (
-          value_unique a _ (
-            ap (g.fun (mk a) *◌) (sym (e _))
-            ∙ sym (g.pres_mul _ _)
-            ∙ ap g.fun (
-                ap (λ y. y Q.* of_int (bottom a)) (sym (fraction-diff a))
-                ∙ fraction-mul_cancel _ a.den-pos)
-            ∙ e _))
-
-  pub field_of_fractions : IsContr ((g : RingHom ℚ_ring 𝓡) × ((n : ℤ) → g.fun (of_int n) ≡ f.fun n))
-  unfolding extend_hom
-  field_of_fractions = ((extend_hom, extend-of_int),
-      λ g. Σ_prop_path (λ _. hlevel is_set) (RingHom-ext _ _ (extend_unique g.0 g.1)))
+-- It is an equivalence by the criterion, whose hypothesis is function extensionality at the operations and, at the
+-- order, univalence under function extensionality.
+pub nat_univalent : UnivalentStr NatStr NatStrEquiv
+unfolding NatStrEquiv le_path
+nat_univalent =
+    sns→univalent_by NatStr NatStrEquiv
+      (λ X s t. iso_to_equiv record {
+        fun = λ h i. record {
+          zero = h.zero_hom i;
+          suc = λ x. h.suc_hom x i;
+          pred = λ x. h.pred_hom x i;
+          ◌+◌ = λ x y. h.add_hom x y i;
+          ◌*◌ = λ x y. h.mul_hom x y i;
+          ◌-◌ = λ x y. h.sub_hom x y i;
+          ◌/◌ = λ x y. h.div_hom x y i;
+          ◌%◌ = λ x y. h.mod_hom x y i;
+          ◌^◌ = λ x y. h.pow_hom x y i;
+          min = λ x y. h.min_hom x y i;
+          max = λ x y. h.max_hom x y i;
+          ◌≤◌ = λ x y. ua (h.le_hom x y) i;
+        };
+        inv = λ p. record {
+          zero_hom = λ i. (p i).zero;
+          suc_hom = λ x i. (p i).suc x;
+          pred_hom = λ x i. (p i).pred x;
+          add_hom = λ x y i. (p i).◌+◌ x y;
+          mul_hom = λ x y i. (p i).◌*◌ x y;
+          sub_hom = λ x y i. (p i).◌-◌ x y;
+          div_hom = λ x y i. (p i).◌/◌ x y;
+          mod_hom = λ x y i. (p i).◌%◌ x y;
+          pow_hom = λ x y i. (p i).◌^◌ x y;
+          min_hom = λ x y i. (p i).min x y;
+          max_hom = λ x y i. (p i).max x y;
+          le_hom = λ x y. path_to_equiv (le_path p x y);
+        };
+        rinv = λ p j i. record {
+          zero = (p i).zero;
+          suc = (p i).suc;
+          pred = (p i).pred;
+          ◌+◌ = (p i).◌+◌;
+          ◌*◌ = (p i).◌*◌;
+          ◌-◌ = (p i).◌-◌;
+          ◌/◌ = (p i).◌/◌;
+          ◌%◌ = (p i).◌%◌;
+          ◌^◌ = (p i).◌^◌;
+          min = (p i).min;
+          max = (p i).max;
+          ◌≤◌ = λ x y. ua-path_to_equiv (le_path p x y) j i;
+        };
+        linv = λ h j. record {
+          zero_hom = h.zero_hom;
+          suc_hom = h.suc_hom;
+          pred_hom = h.pred_hom;
+          add_hom = h.add_hom;
+          mul_hom = h.mul_hom;
+          sub_hom = h.sub_hom;
+          div_hom = h.div_hom;
+          mod_hom = h.mod_hom;
+          pow_hom = h.pow_hom;
+          min_hom = h.min_hom;
+          max_hom = h.max_hom;
+          le_hom = λ x y. path_to_equiv-ua (h.le_hom x y) j;
+        };
+      })
+      nat_over

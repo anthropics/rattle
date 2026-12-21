@@ -1,648 +1,375 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code that reads a variant, in line or by the routine.
+-- What a value's bytes depend on.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.ids.types use Label
-from Rattle.machine.types use Width
-use Rattle.mid.specs.Graph as MidGraph
-from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs, meaning, operand
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use Addr, BinOp, Cond, Inst, Operand as Word, Reg-Type as Reg, Term
-from Rattle.o3_graph.specs.Meaning use func_of
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_interface.specs.Lowered use MirState, Points, leads_now
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Serving use either_way
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Shapes.Variants use shape_of_tag
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Slots use serves_variant
-from Rattle.o3_rules.specs.Lemmas.Following use as_code, by_steps, is_now, knowing
-from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use assuming
-from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Within use lasts_longer, seeing
-from Rattle.o3_rules.specs.Lemmas.Writing use shows_after_scratch
-from Rattle.o3_tracking.specs.Activation use setting
-from Rattle.o3_tracking.specs.Builtins.Finding use executable
-from Rattle.o3_tracking.specs.Builtins.Memory use MayRead
-use Rattle.o3_tracking.specs.Builtins.Tables
-from Rattle.o3_tracking.specs.Known use IsSettled, Known, Run, Scope, this
-from Rattle.o3_tracking.specs.Statements use At, Facts, IsAtIn, IsLater, StepsOn, ground_at
-from Rattle.o3_tracking.specs.Within use Lasts, ShowsAlso
-from Rattle.tables.types use routine-Routine as Routine
-from Rattle.to_mid.specs.Internal.Branches use AreKept, Branches, Quietly
-from Rattle.to_mid.specs.Internal.Builtins.Acting use Hosts, taken_by
-from Rattle.to_mid.specs.Internal.Builtins.Finding use CallsTables
-from Rattle.to_mid.specs.Internal.Code use Binds, EndsWith, Instructions, Nothing, Writes
-from Rattle.to_mid.specs.Internal.Existing use IsAfter, needed_by
-from Rattle.to_mid.specs.Internal.Moves use CanRead, LoadsBits, Nowhere, world_at
-from Rattle.to_mid.specs.Internal.Shared.Tables.Places use Cache, cache_in, declared
-from Rattle.to_mid.specs.Internal.Shared.Tables.Tags use
-    CanReadAt, FindsSize, FindsTag, FindsWords, LoadsIf, bits_at, size_at, steps_at, tag_at,
-    words_at
-from Rattle.to_mid.specs.Internal.Shared.Tables.Terms use ReadsOpenVariant
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.specs.Rows use rows
+from Rattle.ids.types use Run
+from Rattle.mid.specs.Meaning use Regs, address
+from Rattle.mid.types use Addr, Base, Index
+from Rattle.o3_tracking.specs.Homes use AreClean, Piece, piece_byte
+from Rattle.to_mid.specs.Internal.Gathering use IsChecked, IsSlice
+from Rattle.to_mid.specs.Internal.Moves use
+    Advances, Allows, AreDisjoint, AreOrdered, CanCopy, IsKnown, IsReadable, IsValue, byte_of,
+    is_in_area, mentions, piece_of, pieces_from, pieces_in, start_of, stays_in_area, with_bytes
 from Rattle.to_mid.specs.Internal.Temporaries use
-    ComputesWhen, Gives, World, address_at, count, is_earlier
-from Rattle.to_mid.specs.Internal.Words use bytes_in, test, whole
-from Rattle.to_mid.specs.Lemmas.Building.Acting use
-    hosted_changes, hosted_leaves, hosted_scratch, hosts_part
-from Rattle.to_mid.specs.Lemmas.Building.Bridging use leads_on, step_leads, steps_on, writes_advance
-from Rattle.to_mid.specs.Lemmas.Building.Temporaries use always, then_both, then_when
-from Rattle.to_mid.specs.Lemmas.Moving.Branching use
-    IsSpared, StepsTo, after_branching, after_reckoning, after_travels, branches_less, by_jump,
-    reckons_by_computing, reckons_by_setting, reckons_less, reckons_then, spares_by_keeping,
-    word_is_kept
-from Rattle.to_mid.specs.Lemmas.Moving.Rules use
-    advances_then, computing_advances, still_scratch, travels_leads
-from Rattle.to_mid.specs.Lemmas.Moving.Tables.Seeing use seen_of
-from Rattle.to_mid.specs.Lemmas.Moving.Tables.Tags use
-    CanReadTag, CanReadWords, HasWords, ShowsTag, is_common, is_placed, known_size, learning_table,
-    loading_bits, shows_tag, size_is_word
-from Rattle.to_mid.types use builder-Builder as Builder
-from Rattle.wide_run.specs.Run use AreBytes, Bytes
-from Rattle.x64_refinement.specs.Internal.Shapes use tag_bytes, variant_with
-from RattleFunction.Agreement use IsWellFormed
-from RattleIntegers.Integer use negsuc
-from RattleLanguage.Types use Concrete
-from RattleLemmas.Memory use load_bytes
-from RattleLemmas.Proofs.Memory use load_bytes-lt
-from RattleLemmas.Words use displace
-from RattleMachine.Thread use Computation
-from RattleTables.Prepared use IsLaidOut
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, ap₂, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+    IsStart, World, address_at, count, is_earlier_address
+from Rattle.to_mid.specs.Lemmas.Building.Bridging use rows_of_start, still_earlier
+from Rattle.to_mid.specs.Lemmas.Building.Lists use found_in_take, get_elem?-append, get_elem?-map
+from Rattle.to_mid.types use
+    builder-Builder as Builder, value-Piece as Row, value-Source as Source, value-Value as Value
+from Rattle.wide_run.specs.Run use AreBytes, Bytes, Mem
+from Rattle.x64_refinement.specs.Convention use word_bytes
+from RattleFunction.Proofs.Blocks use by_test
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Options use all
+from RattleLemmas.Memory use Permission, can_read
+from native.Bool use ltb
+from native.List use
+    drop, get_elem?, length, length-append, length-map, length-take, take, take_of_length-le
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
--- Unlike a `let`, this hides the value, so the proofs in it aren't written out in each type.
-with_value : {A : Type 0} {B : Type 1} → A → (A → B) → B
-with_value value rest = rest value
+-- ## Pieces
 
--- ## Loading the tag
+abbrev pub covers : Piece → ℕ → Bool
+covers piece = in_range (range piece.offset piece.size)
 
-abbrev pub HasSteps : World → (size address words steps : ℕ) → Type 0
-HasSteps world size address words steps =
-    (is_common size ≡ true)
-    × (width : Width) × (size ≡ bytes_in width)
-    × (steps ≡ steps_at world width address words)
+abbrev pub EachPiece : List Piece → (Piece → Type 0) → Type 0
+EachPiece pieces Holds = (i : ℕ) (it : Piece) → get_elem? pieces i ≡ some it → Holds it
 
-loads_any : {a b c d : Builder} (size words : Word) (address : Addr) (steps : Reg) (loaded : Label)
-    → LoadsIf a b Width.W32 size address words steps loaded
-    → LoadsIf b c Width.W64 size address words steps loaded
-    → LoadsIf c d Width.W8 size address words steps loaded
-    → Branches a d loaded
-        (λ register. eqb register steps.id)
-        Nowhere
-        (λ world regs.
-          operand regs size < 2 ^ 64
-          × (is_common (operand regs size) ≡ true
-              → CanRead world (address_at world regs address) (operand regs size)
-                × CanReadAt world (operand regs words) (negsuc 47) 8))
-        (λ _ regs _. is_common (operand regs size) ≡ false)
-        (Quietly λ world regs new_regs.
-          HasSteps world
-            (operand regs size)
-            (address_at world regs address)
-            (operand regs words)
-            (new_regs steps.id))
-loads_any size _ _ _ _ four eight one =
-    after_branching _ _ one
-      (after_branching
-        (λ _ regs now. (now ≡ regs) × ¬ (operand regs size ≡ 4) × ¬ (operand regs size ≡ 8)) _ eight
-        (branches_less (λ _ regs now. (now ≡ regs) × ¬ (operand regs size ≡ 4)) _ four
-          λ _ _ (small, can). record {
-            needs = (small, λ same. rw same at (can (grind_qf only same)));
-            may = λ _ never. never;
-            stays = λ _ _ stayed. stayed;
-            leaves =
-                λ _ _ _ (kept, (same, found)). (kept, (grind_qf only same, Width.W32, same, found));
-          })
-        λ _ _ _ (small, can) _ (is_now, differs). rw is_now (record {
-          needs = (small, λ same. rw same at (can (grind_qf only same)));
-          may = λ _ never. never;
-          stays = λ _ _ stayed. (stayed.0, differs, stayed.1);
-          leaves =
-              λ _ _ _ (kept, (same, found)). (kept, (grind_qf only same, Width.W64, same, found));
-        }))
-      λ _ _ _ (small, can) _ (is_now, differs, again). rw is_now (record {
-        needs = (small, λ same. rw same at (can (grind_qf only same)));
-        may = λ _ never. never;
-        stays = λ _ _ stayed. grind_qf only (differs, again, stayed.1);
-        leaves = λ _ _ _ (kept, (same, found)). (kept, (grind_qf only same, Width.W8, same, found));
-      })
+pub all_clean : (pieces : List Piece) (regs : Regs)
+    → EachPiece pieces (λ it. regs it.register < 256 ^ it.size)
+    → AreClean pieces regs
+all_clean [] _ _ = tt
+all_clean (first ∷ rest) regs each = (each 0 first refl, all_clean rest regs λ i. each (suc i))
 
-pub record CanLoad (world : World) (table pointer : ℕ) : Type 0 where
-  pub tag : CanReadTag world table
-  pub bytes :
-      is_common (size_at world table) ≡ true
-      → CanRead world (tag_at world table pointer) (size_at world table)
+pub each_clean : (pieces : List Piece) (regs : Regs)
+    → AreClean pieces regs
+    → EachPiece pieces λ it. regs it.register < 256 ^ it.size
+each_clean [] _ _ _ it never = absurd (none-ne-some it never)
+each_clean (first ∷ _) regs clean zero it found =
+    subst (λ (own : Piece). regs own.register < 256 ^ own.size) (some-injective first it found)
+      clean.0
+each_clean (_ ∷ rest) regs clean (suc i) it found = each_clean rest regs clean.1 i it found
 
-abbrev pub IsLoaded : World → (table pointer words steps : ℕ) → Type 0
-IsLoaded world table pointer words steps =
-    (words ≡ words_at world table)
-    × HasSteps world (size_at world table) (tag_at world table pointer) (words_at world table) steps
+pub each_earlier : (pieces : List Piece) (next : ℕ)
+    → all (λ (it : Piece). ltb it.register next) pieces ≡ true
+    → EachPiece pieces λ it. it.register < next
+each_earlier [] _ _ _ it never = absurd (none-ne-some it never)
+each_earlier (first ∷ _) next each zero it found =
+    subst (λ (own : Piece). own.register < next) (some-injective first it found)
+      (grind_qf only each)
+each_earlier (_ ∷ rest) next each (suc i) it found =
+    each_earlier rest next (grind_qf only each) i it found
 
-mod _ (table pointer words : Word) (steps : Reg) where
-  abbrev pub LoadsCommon : (old new : Builder) → Label → Type 0
-  LoadsCommon old new loaded =
-      Branches old new loaded (λ register. eqb register steps.id) Nowhere
-        (λ world regs. CanLoad world (operand regs table) (operand regs pointer))
-        (λ world regs _. is_common (size_at world (operand regs table)) ≡ false)
-        (Quietly λ world regs new_regs.
-          IsLoaded world (operand regs table) (operand regs pointer) (operand new_regs words)
-            (new_regs steps.id))
+pub same_byte : (pieces : List Piece) (regs other : Regs) (at : ℕ)
+    → EachPiece pieces (λ it. covers it at ≡ true → other it.register ≡ regs it.register)
+    → piece_byte pieces other at ≡ piece_byte pieces regs at
+same_byte [] _ _ _ _ = refl
+same_byte (first ∷ rest) regs other at each =
+    by_test (covers first at) (λ inside. rw (inside, each 0 first refl inside) refl)
+      λ outside. rw outside (same_byte rest regs other at λ i. each (suc i))
 
-  pub loads_common :
-      {a b c d e f g : Builder} (early : Builder) (size : Word) (address : Addr) (loaded : Label)
-      → (is_earlier (count early) table ≡ true) × (is_earlier (count early) pointer ≡ true)
-      → (count early ≤ steps.id) × steps.id < count a
-      → IsAfter b words × (is_earlier (count c) words ≡ true)
-      → FindsSize a b table size
-      → FindsWords b c table words
-      → FindsTag c d table pointer address
-      → LoadsIf d e Width.W32 size address words steps loaded
-      → LoadsIf e f Width.W64 size address words steps loaded
-      → LoadsIf f g Width.W8 size address words steps loaded
-      → LoadsCommon a g loaded
-  loads_common {a} {b} {c} {d} {g = g} early size address loaded there fresh late measures finds
-        points four eight one =
-      let own = λ (register : ℕ). eqb register steps.id in
-      let spared : IsSpared early a own = record {
-        is_early = omega only fresh;
-        is_unwritten = λ _ below. grind_qf only (below, fresh);
-      } in
-      let computes =
-        then_both (λ world regs. CanReadTag world (operand regs table)) measures
-          (then_both (λ world regs. CanReadTag world (operand regs table)) finds points
-            λ _ _ can. (can.fields, λ _. can.offset))
-          λ _ _ can. (can.size, λ _. can) in
-      let Found = λ (world : World) (regs now : Regs).
-        (operand now size ≡ size_at world (operand regs table))
-        × ((operand now words ≡ words_at world (operand regs table))
-            × (address_at world now address
-                ≡ tag_at world (operand regs table) (operand regs pointer))) in
-      let keeps_words : (it : Word) (now last : Regs)
-          → IsAfter b it × (is_earlier (count c) it ≡ true)
-          → ((register : ℕ)
-              → (register < count d) ⊎ (count g ≤ register)
-              → own register ≡ false
-              → last register ≡ now register)
-          → operand last it ≡ operand now it =
-        elim [
-          | Word.Reg register ↦ λ _ _ is_new kept.
-              kept register.id
-                (inl (grind_qf only (is_new.1, (computing_advances points).0.registers)))
-                (grind_qf only (is_new.0, fresh, (computing_advances measures).0.registers))
-          | Word.Imm _ ↦ λ _ _ _ _. refl
-        ] in
-      after_reckoning _ _ (loads_any size words address steps loaded four eight one)
-        (reckons_less own (λ world regs. CanLoad world (operand regs table) (operand regs pointer))
-          Found (reckons_by_computing own computes)
-          λ _ _ can. (λ _ kept _. rw (word_is_kept table there.0 spared kept) can.tag,
-            λ _ kept gave.
-              rw (word_is_kept table there.0 spared kept, word_is_kept pointer there.1 spared kept)
-                at gave))
-        λ world regs now can _ (is_size, (is_words, is_place)). record {
-          needs =
-              rw (is_size, is_words, is_place) (size_is_word world (operand regs table),
-                  λ common. (can.bytes common, (can.tag.words (grind_qf only common)).first));
-          may = λ _ never. never;
-          stays = λ _ _ stayed. rw is_size at stayed;
-          leaves = λ last _ spares (same, found). (same,
-              (keeps_words words now last late spares.registers ∙ is_words,
-              rw (is_size, is_words, is_place) at found));
-        }
+pub no_byte : (pieces : List Piece) (regs : Regs) (at : ℕ)
+    → EachPiece pieces (λ it. covers it at ≡ false)
+    → piece_byte pieces regs at ≡ none
+no_byte [] _ _ _ = refl
+no_byte (first ∷ rest) regs at each =
+    rw (each 0 first refl) (no_byte rest regs at λ i. each (suc i))
 
--- ## Decoding it
+abbrev pub or_else : Option ℕ → Option ℕ → Option ℕ
+or_else (some n) _ = some n
+or_else none other = other
 
-abbrev pub decoded : World → (words steps : ℕ) → ℕ
-decoded world words steps =
-    cond (test Cond.Ult Width.W64 steps (bits_at world words (negsuc 53) 2))
-      (whole BinOp.Add (bits_at world words (negsuc 55) 2) steps)
-      (bits_at world words (negsuc 51) 2)
+pub byte_at_piece : (pieces : List Piece) (index : ℕ) (own : Piece) (regs : Regs) (at : ℕ)
+    → get_elem? pieces index ≡ some own
+    → covers own at ≡ true
+    → ((i : ℕ) (it : Piece) → i < index → get_elem? pieces i ≡ some it → covers it at ≡ false)
+    → piece_byte pieces regs at ≡ some (word_bytes (regs own.register) (at - own.offset))
+byte_at_piece [] _ own _ _ never _ _ = absurd (none-ne-some own never)
+byte_at_piece (first ∷ _) zero own _ _ found inside _ =
+    rw (some-injective first own found, inside) refl
+byte_at_piece (first ∷ rest) (suc index) own regs at found inside others =
+    rw (others 0 first omega refl)
+      (byte_at_piece rest index own regs at found inside λ i it below. others (suc i) it omega)
 
-abbrev pub Decoding : (old new : Builder) (words : Word) (steps : Reg) (result : Word) → Type 0
-Decoding old new words steps result =
-    ComputesWhen old new (λ world regs. CanReadWords world (operand regs words))
-      λ world regs. operand regs result ≡ decoded world (operand regs words) (regs steps.id)
+-- One more piece has its bytes, where no earlier one has.
+pub byte_of_more : (pieces : List Piece) (done : ℕ) (next : Piece) (regs : Regs) (at : ℕ)
+    → get_elem? pieces done ≡ some next
+    → piece_byte (take (suc done) pieces) regs at
+      ≡ or_else (piece_byte (take done pieces) regs at) (piece_byte [ next ] regs at)
+byte_of_more [] _ next _ _ never = absurd (none-ne-some next never)
+byte_of_more (first ∷ _) zero next _ _ found = rw (some-injective first next found) refl
+byte_of_more (first ∷ rest) (suc done) next regs at found =
+    by_test (covers first at) (λ inside. rw inside refl)
+      λ outside. rw outside (byte_of_more rest done next regs at found)
 
-pub decodes : {a b c d e f : Builder} (words lowest total other tagged result : Word) (steps : Reg)
-    → LoadsBits a b Width.W16 words (negsuc 55) lowest
-    → LoadsBits b c Width.W16 words (negsuc 53) total
-    → LoadsBits c d Width.W16 words (negsuc 51) other
-    → Gives d e tagged (λ regs. whole BinOp.Add (operand regs lowest) (regs steps.id))
-    → Gives e f result (λ regs.
-      cond
-        (test Cond.Ult Width.W64 (regs steps.id) (operand regs total))
-        (operand regs tagged)
-        (operand regs other))
-    → Decoding a f words steps result
-decodes words lowest total other _ _ _ first second third adds selects =
-    let Can = λ (world : World) (regs : Regs). CanReadWords world (operand regs words) in
-    then_when _ _
-      (then_both Can (loading_bits Width.W16 words (negsuc 55) lowest first)
-        (then_both Can (loading_bits Width.W16 words (negsuc 53) total second)
-          (loading_bits Width.W16 words (negsuc 51) other third)
-          λ _ _ can. (can.count, λ _. can.other))
-        λ _ _ can. (can.lowest, λ _. can))
-      (then_both (λ _ _. Unit) (always _ adds) (always _ selects) λ _ _ _. (tt, λ _. tt))
-      (λ _ _ can. (can, λ _. tt))
-      λ _ _ (is_lowest, (is_total, is_other)) (added, chosen).
-        chosen ∙ rw (added, is_lowest, is_total, is_other)
+pub none_yet : (pieces : List Piece) (done : ℕ) (next : Piece) (regs : Regs) (at : ℕ)
+    → AreOrdered pieces
+    → get_elem? pieces done ≡ some next
+    → next.offset ≤ at
+    → piece_byte (take done pieces) regs at ≡ none
+none_yet pieces done next regs at ordered found beyond =
+    no_byte (take done pieces) regs at λ i it inside.
+      let (earlier, own) = found_in_take pieces done i it inside in
+      grind_qf only (ordered i done it next own found earlier, beyond)
 
-is_decoded :
-    {cache : Cache} {ty : Concrete} {world : World} {table : ℕ} (start words steps variant : ℕ)
-    → ShowsTag cache ty world table
-    → AreBytes world.memory.at
-    → let place = tag_bytes (declared cache) ty in
-      (0 < place.size → start + place.start < 2 ^ 64)
-      → variant_with
-          (declared cache)
-          ty
-          (load_bytes world.memory.at place.size (start + place.start))
-        ≡ some variant
-      → IsLoaded world table (start % 2 ^ 64) words steps
-      → CanReadWords world words × (decoded world words steps ≡ variant)
-is_decoded {world = world} {table} start _ _ variant shown are_bytes low found
-      (is_words, (common, width, has_width, is_steps)) =
-    let has_words : HasWords (size_at world table) = grind_qf only common in
-    let (is_size, _, is_place) = is_placed start shown low common in
-    let fits = sym is_size ∙ has_width in
-    rw (is_words, is_steps, is_place) (shown.can_read.words has_words,
-        (shown.decodes has_words).reads width _ variant fits
-          (load_bytes-lt world.memory.at are_bytes (bytes_in width) _) (rw fits at found))
+-- The piece that covers a byte has it.
+pub byte_of_piece : (pieces : List Piece) (regs : Regs) (at n : ℕ)
+    → piece_byte pieces regs at ≡ some n
+    → (index : ℕ) × (own : Piece) × (get_elem? pieces index ≡ some own)
+      × (covers own at ≡ true)
+      × (word_bytes (regs own.register) (at - own.offset) ≡ n)
+byte_of_piece [] _ _ n never = absurd (none-ne-some n never)
+byte_of_piece (first ∷ rest) regs at n found =
+    by_test (covers first at)
+      (λ inside. (0, first, refl, inside, some-injective _ n (rw inside at found)))
+      λ outside.
+        let (index, own, is_it, inside, same) =
+          byte_of_piece rest regs at n (rw outside at found) in
+        (suc index, own, is_it, inside, same)
 
-is_small : (world : World) (words steps : ℕ)
-    → AreBytes world.memory.at
-    → decoded world words steps < 2 ^ 64
-unfolding bin
-is_small world words _ are_bytes =
-    grind_qf only (load_bytes-lt world.memory.at are_bytes 2 (displace words (negsuc 51)))
+pub all_pieces : (table : List Row) (run : Run)
+    → take run.len (map piece_of (rows table run)) ≡ map piece_of (rows table run)
+all_pieces table run =
+    take_of_length-le _ (
+      omega only (length-map (rows table run) piece_of, length-take run.len (drop run.first table)))
 
--- ## Either way
+found_in_rows : {A : Type 0} (first total index : ℕ) (list : List A) (it : A)
+    → index < total
+    → get_elem? list (first + index) ≡ some it
+    → get_elem? (take total (drop first list)) index ≡ some it
+found_in_rows _ _ _ [] it _ never = absurd (none-ne-some it never)
+found_in_rows (suc first) total index (_ ∷ rest) it inside found =
+    let same : suc first + index ≡ suc (first + index) = omega in
+    found_in_rows first total index rest it inside (rw same at found)
+found_in_rows zero zero _ (_ ∷ _) _ never _ = absurd omega
+found_in_rows zero (suc _) zero (_ ∷ _) _ _ found = found
+found_in_rows zero (suc total) (suc index) (_ ∷ rest) it inside found =
+    let same : 0 + suc index ≡ suc (0 + index) = omega in
+    found_in_rows zero total index rest it omega (rw same at found)
 
--- Mid steps by itself, and sets only registers that the code took.
-at_quietly :
-    {it : Run} {graph : Graph} {old new : Builder} {points : Points (meaning it.graph)}
-    {tree : Computation} {scope : Scope} {known : Known} {now : MirState} {any_bytes : Bytes}
-    {from to : Code} (Extra : MirState → Facts) (First : Facts) (Gave : Regs → Type 0)
-    → Hosts it graph old new
-    → scope.depth ≤ old.depth
-    → IsSettled it scope known now
-    → IsWellFormed (setting it.call) now.memory any_bytes
-    → Lasts it scope (taken_by old) Extra
-    → ((regs : Regs) (bytes : Bytes) → First regs bytes → ShowsAlso it known Extra now regs bytes)
-    → ((regs : Regs) (bytes : Bytes)
-        → First regs bytes
-        → StepsTo graph
-            (ground_at it now)
-            (IsAtIn (ground_at it now).base to λ new_regs new_bytes.
-              AreKept old new (λ _. false) regs new_regs × (new_bytes ≡ bytes) × Gave new_regs)
-            from regs bytes)
-    → At it points tree now to (λ regs bytes. ShowsAlso it known Extra now regs bytes × Gave regs)
-    → At it points tree now from First
-at_quietly {it} {graph} {scope = scope} {known} {now} {from = from} {to} Extra First Gave hosts fits
-      settled valid lasts shows steps =
-    let After : Facts = λ regs bytes. ShowsAlso it known Extra now regs bytes × Gave regs in
-    by_steps (
-      subst⁻¹ (λ whole. StepsOn whole (ground_at it now) from to First After) hosts.has_graph
-        λ regs bytes first.
-          let before = shows regs bytes first in
-          steps_on {f = meaning (MidGraph.graph (func_of graph))}
-            {Second = IsAtIn (ground_at it now).base to After}
-            (λ _ _ (new_regs, is_at, (kept, same, gave)).
-              let spares = spares_by_keeping _ _ (λ _. ⊥) before.0.0.are_bytes kept in
-              leads_now (new_regs, is_at,
-                rw same
-                  ((shows_after_scratch it scope valid settled before.0
-                        (hosted_changes hosts scope fits spares _ λ _ never. never),
-                      lasts now regs bytes now new_regs bytes
-                        (hosted_leaves hosts scope fits spares now λ _ never _. never) before.1),
-                    gave)))
-            _ (steps regs bytes first))
+pub piece_in_run : (table whole : List Row) (run : Run) (index : ℕ) (it : Row)
+    → IsStart table whole
+    → index < run.len
+    → get_elem? table (run.first + index) ≡ some it
+    → get_elem? (map piece_of (rows whole run)) index ≡ some (piece_of it)
+piece_in_run table _ run index it (rest, is_whole) inside found =
+    get_elem?-map piece_of _ index it (
+      found_in_rows run.first run.len index _ it inside
+        (rw is_whole (get_elem?-append table rest _ it found)))
 
-abbrev Kept : (old new : Builder) (writes : ℕ → Bool) (regs last : Regs) → Type 0
-Kept old new writes regs last =
-    (register : ℕ)
-    → (register < count old) ⊎ (count new ≤ register)
-    → writes register ≡ false
-    → last register ≡ regs register
+pub index_in_run : (table : List Row) (run : Run) (index : ℕ) (it : Piece)
+    → get_elem? (map piece_of (rows table run)) index ≡ some it
+    → index < run.len
+index_in_run table run index it found =
+    (found_in_take (map piece_of (rows table run)) run.len index it
+      (rw (all_pieces table run) found)).0
 
-abbrev IsForRoutine :
-    Run → MirState → (address : ℕ) → Concrete → (variant : ℕ) → List ℕ → Bytes → Type 0
-IsForRoutine it now address ty variant words bytes =
-    let place = tag_bytes (Tables.declared it) ty in
-    (table : ℕ) × (words ≡ [ table, address % 2 ^ 64 ])
-    × IsLaidOut (executable it) now.tables.view table ty
-    × MayRead (ground_at it now) (address + place.start) place.size
-    × (variant_with (Tables.declared it) ty (load_bytes bytes place.size (address + place.start))
-        ≡ some variant)
+-- ## Addresses
 
-mod _ (table pointer words : Word) (variant steps : Reg) where
-  abbrev own : ℕ → Bool
-  own register = eqb register variant.id || eqb register steps.id
+pub same_address : (area : ℕ) (regs other : Regs) (it : Addr)
+    → ((register : ℕ) → mentions it register ≡ true → other register ≡ regs register)
+    → address area other it ≡ address area regs it
+unfolding address
+same_address _ _ _ record { base = Base.Area; index = Index.None; .. } _ = refl
+same_address _ _ _ record { base = Base.Area; index = Index.Scaled index _; .. } same =
+    rw (same index.id grind_qf) refl
+same_address _ _ _ record { base = Base.Reg base; index = Index.None; .. } same =
+    rw (same base.id grind_qf) refl
+same_address _ _ _ record { base = Base.Reg base; index = Index.Scaled index _; .. } same =
+    rw (same base.id grind_qf, same index.id grind_qf) refl
 
-  abbrev IsVariant : ℕ → Regs → Type 0
-  IsVariant number regs = (regs variant.id ≡ number) × number < 2 ^ 64
+pub mentions_earlier : (next : ℕ) (it : Addr) (register : ℕ)
+    → is_earlier_address next it ≡ true
+    → mentions it register ≡ true
+    → register < next
+mentions_earlier _ record { base = Base.Area; index = Index.None; .. } _ _ never = grind_qf
+mentions_earlier _ record { base = Base.Area; index = Index.Scaled _ _; .. } _ is uses = grind_qf
+mentions_earlier _ record { base = Base.Reg _; index = Index.None; .. } _ is uses = grind_qf
+mentions_earlier _ record { base = Base.Reg _; index = Index.Scaled _ _; .. } _ is uses = grind_qf
 
-  pub reads_variant : {a b c d e f g h i j : Builder} (found chosen : Word) (loaded done : Label)
-      → (variant.id ≡ count a) × (steps.id ≡ count a + 1) × (count a + 2 ≤ count b)
-      → IsAfter b words × (is_earlier (count c) words ≡ true)
-      → Writes a b Nothing
-      → LoadsCommon table pointer words steps b c loaded
-      → CallsTables c d Routine.ReadVariant [ table, pointer ] found
-      → Writes d e (Instructions [ Inst.Move variant found ])
-      → Writes e f (EndsWith (Term.Jump done))
-      → Writes f g (Binds loaded)
-      → Decoding g h words steps chosen
-      → Writes h i (Instructions [ Inst.Move variant chosen ])
-      → Writes i j (Binds done)
-      → ReadsOpenVariant a j pointer table (Word.Reg variant)
-  reads_variant {a} {b} {c} {d} {e} {f} {g} {h} {i} {j} found chosen loaded done fresh late idle
-        loading calls sets jumps binds_loaded decodes_words sets_again binds_done =
-      let setting_found = reckons_by_setting own variant found sets grind_qf in
-      let to_c = advances_then (writes_advance idle) loading.advances in
-      let to_d = advances_then to_c calls.acts.advances in
-      let to_g = advances_then to_d (
-        advances_then setting_found.advances
-          (advances_then (writes_advance jumps) (writes_advance binds_loaded))) in
-      let sets_one = λ (register : ℕ). eqb register variant.id in
-      let to_loaded : count c ≤ count g =
-        omega only (calls.acts.advances.registers, sets.grows, jumps.grows, binds_loaded.grows) in
-      let still : (word : Word) (regs last : Regs)
-          → count a + 1 < needed_by word × (is_earlier (count c) word ≡ true)
-          → AreKept g h sets_one regs last
-          → operand last word ≡ operand regs word =
-        elim [
-          | Word.Reg register ↦ λ _ _ apart kept.
-              kept.each register.id (inl (grind_qf only (apart.1, to_loaded)))
-                (grind_qf only (apart.0, fresh))
-          | Word.Imm _ ↦ λ _ _ _ _. refl
-        ] in
-      let has_words : count a + 1 < needed_by words × (is_earlier (count c) words ≡ true) =
-        (omega only (late.0, fresh), late.1) in
-      let has_steps : count a + 1 < suc steps.id × (is_earlier (count c) (Word.Reg steps) ≡ true) =
-        (omega only fresh, grind_qf only (fresh, loading.advances.registers)) in
-      let Can = λ (world : World) (regs : Regs). CanReadWords world (operand regs words) in
-      let either =
-        λ (world : World) (regs : Regs). decoded world (operand regs words) (regs steps.id) in
-      let decoding =
-        reckons_then (λ world regs last. last variant.id ≡ either world regs)
-          (reckons_less sets_one Can (λ world regs last. operand last chosen ≡ either world regs)
-            (reckons_by_computing sets_one decodes_words)
-            λ world regs can. (λ last kept _. rw (still words regs last has_words kept) can,
-              λ last kept gave.
-                gave
-                ∙ ap₂ (decoded world) (still words regs last has_words kept)
-                    (still (Word.Reg steps) regs last has_steps kept)))
-          (reckons_by_setting sets_one variant chosen sets_again grind_qf)
-          λ _ _ _ _ _ gave. (tt, λ _ _ set. set.0 ∙ gave) in
-      let from_e = advances_then (writes_advance jumps) (
-        advances_then (writes_advance binds_loaded)
-          (advances_then decoding.advances (writes_advance binds_done))) in
-      let from_d = advances_then setting_found.advances from_e in
-      let is_own : (register : ℕ)
-          → (register < count a) ⊎ (count j ≤ register)
-          → own register ≡ false =
-        λ _ outside. grind_qf only (outside, fresh, loading.advances.registers,
-          calls.acts.advances.registers, from_d.registers) in
-      let load_kept : (regs last : Regs)
-          → Kept b c (λ register. eqb register steps.id) regs last
-          → AreKept a j (λ _. false) regs last =
-        λ _ _ kept. record {
-          each = λ register outside _.
-              kept register
-                (omega only (outside, idle.grows, calls.acts.advances.registers, from_d.registers))
-                (grind_qf only (is_own register outside));
-        } in
-      let set_kept : (regs last : Regs)
-          → Kept d e own regs last
-          → AreKept a j (λ _. false) regs last =
-        λ _ _ kept. record {
-          each = λ register outside _.
-              kept register (omega only (outside, to_d.registers, from_e.registers))
-                (is_own register outside);
-        } in
-      let both_kept : (regs mid last : Regs)
-          → Kept b c (λ register. eqb register steps.id) regs mid
-          → Kept g i sets_one mid last
-          → AreKept a j (λ _. false) regs last =
-        λ regs mid _ first second. record {
-          each = λ register outside unwritten.
-              second register (omega only (outside, to_g.registers, binds_done.grows))
-                (grind_qf only (is_own register outside))
-              ∙ (load_kept regs mid first).each register outside unwritten;
-        } in
-      record {
-        is_there =
-            grind_qf only
-              (fresh, loading.advances.registers, calls.acts.advances.registers, from_d.registers);
-        acts = record {
-          advances = advances_then to_d from_d;
-          back = λ graph to before.
-              let (at_i, before_i, (is_end, has_done)) = binds_done.back graph to before in
-              with_value (decoding.back graph at_i before_i) λ (at_g, before_g, decodes_on).
-                let (at_f, before_f, (_, has_loaded)) = binds_loaded.back graph at_g before_g in
-                let (at_e, before_e, is_jump) = jumps.back graph at_f before_f in
-                with_value (setting_found.back graph at_e before_e) λ (at_d, before_d, sets_on).
-                  let (at_c, before_c, calling) = calls.acts.back graph at_d before_d in
-                  with_value (loading.back graph at_c before_c) λ (at_b, before_b, loads_on).
-                    let (from, earlier, same_code) = idle.back graph at_b before_b in
-                    (from, earlier,
-                      λ it hosts. record {
-                        reads = λ known now tree address ty number. record {
-                          finds = λ points scope Extra fits lasts settled given rest. record {
-                            goes = λ running. seeing (this it) settled.is_laid_out λ sees.
-                                let cache = cache_in it now.tables in
-                                let place = tag_bytes (declared cache) ty in
-                                let ground = ground_at it now in
-                                let pieces = j.pieces in
-                                let scratch =
-                                  hosted_scratch hosts scope fits.0 settled sees.well_formed in
-                                let Shown = ShowsAlso it known Extra now in
-                                let world = world_at graph ground pieces in
-                                let shown : (regs : Regs) (bytes : Bytes)
-                                    → Shown regs bytes
-                                    → ShowsTag cache ty (world bytes) (operand regs table) =
-                                  λ regs bytes shows.
-                                    let (is_at, _, is_variant) = given regs bytes shows in
-                                    shows_tag
-                                      (record {
-                                        are_bytes = shows.0.0.are_bytes;
-                                        is_seen = seen_of it graph pieces sees shows.0.0;
-                                        is_at = is_at;
-                                      })
-                                      (shape_of_tag (declared cache) ty _ number is_variant) in
-                                let low : (regs : Regs) (bytes : Bytes)
-                                    → Shown regs bytes
-                                    → 0 < place.size
-                                    → address + place.start + place.size < 2 ^ 64 =
-                                  λ regs bytes shows has_bytes. omega only (has_bytes,
-                                    ((given regs bytes shows).1 (place.size - 1)
-                                      (omega only has_bytes)).1) in
-                                let can_load : (regs : Regs) (bytes : Bytes)
-                                    → Shown regs bytes
-                                    → CanLoad (world bytes) (operand regs table)
-                                        (operand regs pointer) =
-                                  λ regs bytes shows.
-                                    let (is_at, may, _) = given regs bytes shows in
-                                    let tag = shown regs bytes shows in
-                                    record {
-                                      tag = tag.can_read;
-                                      bytes = λ common.
-                                          let (is_size, has_bytes, is_place) =
-                                            is_placed address tag
-                                              (λ any. omega only (low regs bytes shows any))
-                                              common in
-                                          rw (is_at.is_address, is_place, is_size)
-                                            (low regs bytes shows has_bytes,
-                                              λ k inside. (may k inside).0);
-                                    } in
-                                let loads_from =
-                                  λ (regs : Regs) (bytes : Bytes)
-                                      (shows : ShowsAlso it known Extra now regs bytes).
-                                    loads_on ground pieces at_g regs bytes
-                                      (advances_then calls.acts.advances from_d).pieces
-                                      (still_scratch b.depth (writes_advance idle).depth scratch)
-                                      has_loaded shows.0.0.are_bytes (can_load regs bytes shows) in
-                                let Is = λ (taken : Bool).
-                                  (regs : Regs) (bytes : Bytes)
-                                  → Shown regs bytes
-                                  → is_common (size_at (world bytes) (operand regs table))
-                                    ≡ taken in
-                                let in_line = λ (common : Is true).
-                                  at_quietly {from = at_b} {to = to} Extra _ (IsVariant number)
-                                    hosts fits.0 settled sees.well_formed lasts (λ _ _ shows. shows)
-                                    (λ regs bytes shows.
-                                      steps_on {f = meaning (MidGraph.graph (func_of graph))}
-                                        (λ _ _ ended. elim ended [
-                                          | inl (_, _, (_, (_, stayed))) ↦
-                                              absurd (cc only (common regs bytes shows, stayed))
-                                          | inr (mid, is_at, (spares, (same, left))) ↦
-                                              let (found_at, _, is_variant) =
-                                                given regs bytes shows in
-                                              let (can, is_number) =
-                                                is_decoded address _ _ number
-                                                  (shown regs bytes shows) shows.0.0.are_bytes
-                                                  (λ any. omega only (low regs bytes shows any))
-                                                  is_variant (rw found_at.is_address at left) in
-                                              let small =
-                                                is_small (world bytes) (operand mid words)
-                                                  (mid steps.id) shows.0.0.are_bytes in
-                                              rw (is_at, same)
-                                                (leads_on
-                                                  (λ _ new (last, is_last, (more, (also, gave))).
-                                                    rw (is_last, is_end)
-                                                      (step_leads _ new (
-                                                        by_jump graph ground _ done to last new
-                                                          has_done
-                                                          (leads_now (last, refl,
-                                                            (both_kept regs mid last
-                                                            spares.registers more.registers,
-                                                            also, (gave ∙ is_number,
-                                                            rw is_number at small)))))))
-                                                  (travels_leads graph ground {from = at_g}
-                                                    {to = at_i} _
-                                                    (decodes_on ground pieces
-                                                      (writes_advance binds_done).pieces
-                                                      (still_scratch g.depth to_g.depth scratch))
-                                                    mid bytes shows.0.0.are_bytes can))
-                                        ])
-                                        _ (loads_from regs bytes shows))
-                                    (knowing _ (λ _ _ (shows, has). (shows, (has.0, has.1, refl)))
-                                      (rest number now is_now settled tt)) in
-                                let after_call =
-                                  λ (word : ℕ) (later : MirState)
-                                      (is_later : IsLater it known now known later)
-                                      (still : IsSettled it scope known later)
-                                      (same : word ≡ number).
-                                    let result : At it points tree later at_d λ regs bytes.
-                                      ShowsAlso it known Extra later regs bytes
-                                      × ((operand regs found ≡ word) × word < 2 ^ 64) =
-                                      record {
-                                        goes = λ runs.
-                                            assuming (this it) still.is_laid_out λ _ valid.
-                                              let place = ground_at it later in
-                                              (at_quietly {from = at_d} {to = to} Extra _
-                                                  (IsVariant word) hosts fits.0 still valid lasts
-                                                  (λ _ _ both. both.0)
-                                                  (λ regs bytes (shows, has).
-                                                    after_travels graph place _ {middle = at_e} _
-                                                      (sets_on place pieces from_e.pieces (
-                                                        still_scratch d.depth to_d.depth (
-                                                          hosted_scratch hosts scope fits.0 still
-                                                            valid)))
-                                                      regs bytes shows.0.0.are_bytes tt
-                                                      λ last new (spares, (also, set)). rw is_jump (
-                                                        by_jump graph place _ done to last new
-                                                          has_done
-                                                          (leads_now (last, refl,
-                                                            (set_kept regs last spares.registers,
-                                                            also, (set.0 ∙ has.0, has.1))))))
-                                                  (knowing _
-                                                    (λ _ _ (shows, has).
-                                                      (shows, (has.0, has.1, same)))
-                                                    (rest word later is_later still tt))).goes
-                                                runs;
-                                      } in
-                                    result in
-                                let within : (count a ≤ count c) × (a.depth ≤ c.depth) =
-                                  (to_c.registers, to_c.depth) in
-                                let by_routine = λ (rare : Is false).
-                                  at_quietly {from = at_b} {to = at_c} Extra _ (λ _. Unit) hosts
-                                    fits.0 settled sees.well_formed lasts (λ _ _ shows. shows)
-                                    (λ regs bytes shows.
-                                      steps_on {f = meaning (MidGraph.graph (func_of graph))}
-                                        (λ _ _ ended. elim ended [
-                                          | inl (mid, is_at, (kept, (same, _))) ↦
-                                              leads_now (mid, is_at, (load_kept regs mid kept.each,
-                                                same, tt))
-                                          | inr (_, _, (_, (_, left))) ↦
-                                              absurd (cc only (rare regs bytes shows, left.1.0))
-                                        ])
-                                        _ (loads_from regs bytes shows))
-                                    (knowing _ (λ _ _ both. both.0)
-                                      (((calling it
-                                            (hosts_part hosts c d
-                                              (within.0, from_d.registers, from_d.depth))
-                                            (omega only)).calls
-                                          known now tree (IsForRoutine it now address ty number) _
-                                          λ _ bytes (own, same, ready, may, is_variant). rw same (
-                                            serves_variant ty own address number bytes sees ready
-                                              may is_variant)).finds
-                                        points scope Extra
-                                        (omega only (fits, within, calls.acts.advances.depth,
-                                          from_d.depth, hosts.has_depth, hosts.has_area))
-                                        (lasts_longer within lasts) settled
-                                        (λ regs bytes shows.
-                                          let (is_at, may, is_variant) = given regs bytes shows in
-                                          ((tt, (tt, tt)),
-                                            λ _ (_, first, (_, second, end)). (operand regs table,
-                                              rw (first, second, end, is_at.is_address),
-                                              is_at.is_laid_out, may, is_variant)))
-                                        after_call)) in
-                                (as_code {code = from} {same = at_b} same_code (
-                                    learning_table table ty sees.are_tables
-                                      (λ regs bytes shows. (given regs bytes shows).0.is_laid_out.0)
-                                      λ own is_own.
-                                        let size = known_size now.tables.view own in
-                                        let is_so =
-                                          λ (taken : Bool) (same : is_common size ≡ taken)
-                                              (regs : Regs) (bytes : Bytes)
-                                              (shows : Shown regs bytes).
-                                            ap is_common (
-                                              (shown regs bytes shows).is_known
-                                              ∙ ap (known_size now.tables.view)
-                                                  (is_own regs bytes shows))
-                                            ∙ same in
-                                        either_way (is_common size)
-                                          (λ common. in_line (is_so true common))
-                                          λ rare. by_routine (is_so false rare))).goes
-                                  running;
-                          };
-                        };
-                      });
-        };
-      }
+pub kept_address : (next area : ℕ) (regs other : Regs) (it : Addr)
+    → is_earlier_address next it ≡ true
+    → ((register : ℕ) → register < next → other register ≡ regs register)
+    → address area other it ≡ address area regs it
+kept_address next area regs other it earlier same =
+    same_address area regs other it
+      λ register uses. same register (mentions_earlier next it register earlier uses)
+
+pub address_is_word : (area : ℕ) (regs : Regs) (it : Addr) → address area regs it < 2 ^ 64
+unfolding address
+address_is_word _ _ _ = omega
+
+pub allows_part : (can : Permission → Bool) (memory : Mem) (start size offset part : ℕ)
+    → Allows can memory start size
+    → offset + part ≤ size
+    → Allows can memory (start + offset) part
+allows_part _ _ start _ offset _ (low, each) inside = (omega,
+    λ i below.
+      let same : start + offset + i ≡ start + (offset + i) = omega in
+      rw same (each (offset + i) omega))
+
+-- ## Values
+
+pub known_pieces : (builder : Builder) (table : List Row) (value : Value)
+    → IsKnown builder value
+    → IsStart builder.pieces table
+    → pieces_from table value ≡ pieces_in builder value
+known_pieces _ _ record { source = Source.Bits _; .. } _ _ = refl
+known_pieces _ _ record { source = Source.Memory _; .. } _ _ = refl
+known_pieces builder _ record { source = Source.Pieces run; .. } known (rest, is_whole) =
+    ap (map piece_of) (
+      ap (λ items. rows items run) is_whole
+      ∙ rows_of_start run.first run.len builder.pieces rest known.0)
+
+pub pieces_are_earlier : (builder : Builder) (table : List Row) (value : Value)
+    → IsKnown builder value
+    → IsStart builder.pieces table
+    → EachPiece (pieces_from table value) λ it. it.register < count builder
+pieces_are_earlier _ _ record { source = Source.Bits _; .. } _ _ _ it never =
+    absurd (none-ne-some it never)
+pieces_are_earlier _ _ record { source = Source.Memory _; .. } _ _ _ it never =
+    absurd (none-ne-some it never)
+pieces_are_earlier builder table record { source = Source.Pieces run; start = start; size = size }
+      known whole index it found =
+    let value : Value = record { source = Source.Pieces run; start = start; size = size } in
+    known.1 index it (rw (known_pieces builder table value known whole) at found)
+
+pub still_known :
+    {old new : Builder} (value : Value) → Advances old new → IsKnown old value → IsKnown new value
+still_known record { source = Source.Bits _; .. } _ _ = tt
+still_known {old} {new} record { source = Source.Memory start; .. } advances known =
+    still_earlier (count old) (count new) start advances.registers known
+still_known {old} {new} record { source = Source.Pieces run; start = start; size = size } advances
+      known =
+    let value : Value = record { source = Source.Pieces run; start = start; size = size } in
+    (omega only (known.0, ap length advances.pieces.1, length-append old.pieces advances.pieces.0),
+      λ i it found.
+        omega only (pieces_are_earlier old new.pieces value known advances.pieces i it found,
+          advances.registers))
+
+pub value_is_known :
+    (builder : Builder) (value : Value) → IsValue builder value → IsKnown builder value
+value_is_known _ record { source = Source.Bits _; .. } _ = tt
+value_is_known _ record { source = Source.Memory _; .. } is_value = is_value
+value_is_known builder record { source = Source.Pieces _; .. } is_value =
+    (is_value.0, each_earlier _ (count builder) is_value.1)
+
+pub record IsSame (value : Value) (world : World) (regs : Regs) (later : World) (other : Regs)
+    : Type 0 where
+  pub readable : IsReadable world regs value → IsReadable later other value
+  pub bytes : (i : ℕ) → i < value.size → byte_of later other value i ≡ byte_of world regs value i
+  pub start : start_of later other value ≡ start_of world regs value
+
+-- It depends on registers that exist, and on its own bytes.
+pub kept_value :
+    (builder : Builder) (value : Value) (world : World) (regs other : Regs) (bytes : Bytes)
+    → IsKnown builder value
+    → IsStart builder.pieces world.pieces
+    → ((register : ℕ) → register < count builder → other register ≡ regs register)
+    → (AreBytes world.memory.at → AreBytes bytes)
+    → ((from i : ℕ)
+        → start_of world regs value ≡ some from
+        → i < value.size
+        → bytes (from + i) ≡ world.memory.at (from + i))
+    → IsSame value world regs (with_bytes world bytes) other
+kept_value _ record { source = Source.Bits _; .. } _ _ _ _ _ _ _ _ _ = record {
+  readable = λ small. small;
+  bytes = λ _ _. refl;
+  start = refl;
+}
+kept_value builder record { source = Source.Memory start; .. } world regs other _ known _ same
+      are_bytes unchanged =
+    let at = kept_address (count builder) world.area regs other start known same in
+    record {
+      readable = λ readable. (rw at readable.0, are_bytes readable.1);
+      bytes = λ i inside. rw at (ap (λ (n : ℕ). some n) (unchanged _ i refl inside));
+      start = rw at refl;
+    }
+kept_value builder record { source = Source.Pieces run; start = start; size = size } world regs
+      other _ known whole same _ _ =
+    let value : Value = record { source = Source.Pieces run; start = start; size = size } in
+    let pieces = pieces_from world.pieces value in
+    let kept : EachPiece pieces λ it. other it.register ≡ regs it.register =
+      λ i it found. same _ (pieces_are_earlier builder world.pieces value known whole i it found) in
+    record {
+      readable = λ readable.
+          (all_clean pieces other
+              λ i it found. rw (kept i it found) (each_clean pieces regs readable.0 i it found),
+            readable.1);
+      bytes = λ i _. same_byte pieces regs other (start + i) λ k it found _. kept k it found;
+      start = refl;
+    }
+
+-- ## Slices
+
+abbrev pub sliced : Value → (offset size : ℕ) → Value
+sliced value offset size = record value { start = value.start + offset; size = size }
+
+pub is_sliced : (value : Value) (offset size : ℕ) (result : Value)
+    → IsSlice value offset size result
+    → value.start + offset < 2 ^ 32
+    → result ≡ sliced value offset size
+is_sliced _ _ _ result (source, has_size, start) small =
+    let whole : result ≡ record {
+      source = result.source;
+      start = result.start;
+      size = result.size;
+    } =
+      refl in
+    whole ∙ rw (source, has_size, start small) refl
+
+pub slice_is_readable : (world : World) (regs : Regs) (value : Value) (offset size : ℕ)
+    → offset + size ≤ value.size
+    → IsReadable world regs value
+    → IsReadable world regs (sliced value offset size)
+slice_is_readable _ _ record { source = Source.Bits _; .. } _ _ _ readable = readable
+slice_is_readable _ _ record { source = Source.Pieces _; .. } _ _ _ readable = readable
+slice_is_readable world regs record { source = Source.Memory from; start = start; size = whole }
+      offset size inside readable =
+    let at = address world.area regs from in
+    let same : at + (start + offset) ≡ at + start + offset = omega in
+    (rw same (allows_part can_read world.memory (at + start) whole offset size readable.0 inside),
+      readable.1)
+
+pub byte_of_slice : (world : World) (regs : Regs) (value : Value) (offset size i : ℕ)
+    → byte_of world regs (sliced value offset size) i ≡ byte_of world regs value (offset + i)
+byte_of_slice _ _ record { source = Source.Bits bits; start = start; .. } offset _ i =
+    let same : start + offset + i ≡ start + (offset + i) = omega in rw same refl
+byte_of_slice _ _ record { source = Source.Pieces _; start = start; .. } offset _ i =
+    let same : start + offset + i ≡ start + (offset + i) = omega in rw same refl
+byte_of_slice world regs record { source = Source.Memory from; start = start; .. } offset _ i =
+    let at = address world.area regs from in
+    let same : at + (start + offset) + i ≡ at + start + (offset + i) = omega in rw same refl
+
+pub slice_is_checked : (builder : Builder) (value : Value) (offset size : ℕ)
+    → value.start + offset + size < 2 ^ 32
+    → IsKnown builder value
+    → IsChecked builder (sliced value offset size)
+slice_is_checked _ record { source = Source.Bits _; .. } _ _ small known = (known, small)
+slice_is_checked _ record { source = Source.Pieces _; .. } _ _ small known = (known, small)
+slice_is_checked _ record { source = Source.Memory _; .. } _ _ small known = (known, small)
+
+pub can_copy_either : (world : World) (regs : Regs) (value : Value) (to : Addr)
+    → ((at : Addr) (from : ℕ)
+        → value.source ≡ Source.Memory at
+        → start_of world regs value ≡ some from
+        → (is_in_area to ≡ stays_in_area at value.start)
+          ⊎ AreDisjoint from (address_at world regs to) value.size value.size)
+    → CanCopy world regs value to
+can_copy_either _ _ record { source = Source.Memory at; .. } _ either = either at _ refl refl
+can_copy_either _ _ _ _ _ = tt
+
+pub can_copy : (world : World) (regs : Regs) (value : Value) (to : Addr)
+    → ((from : ℕ)
+        → start_of world regs value ≡ some from
+        → AreDisjoint from (address_at world regs to) value.size value.size)
+    → CanCopy world regs value to
+can_copy _ _ record { source = Source.Memory _; .. } _ apart = inr (apart _ refl)
+can_copy _ _ _ _ _ = tt

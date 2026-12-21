@@ -2,45 +2,70 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Binders {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Bound {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Sharing
+pub mod Nested
+pub mod Inner
+pub mod DynType
+pub mod Canonical
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    scope-binders-arrows_up_to-given, scope-binders-declared_up_to-given,
-    scope-binders-impl-Binders-a-find-given, scope-binders-impl-Binders-a-only_input-given,
-    scope-binders-mentions_up_to-given
+    scope-bound-impl-Scope-a-fix_in_open-given, scope-bound-has_rival-given,
+    scope-bound-impl-Scope-a-has_open_namesakes-given,
+    scope-bound-impl-Scope-a-fix_in_finished-given,
+    scope-bound-impl-Scope-a-inherits_namesake-given, scope-bound-impl-Scope-a-plain_bound-given,
+    scope-bound-take_binding-given
+from Rattle.resolve.specs.Scopes use items_of
+from Rattle.resolve.specs.Terms use Adds
+from Rattle.types.specs.Ranges use HasAll
+from Rattle.types.specs.Table use Has
 from RattleLemmas.Quantifiers use All
-from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub scope-binders-arrows_up_to : scope-binders-arrows_up_to-given {0}
-scope-binders-arrows_up_to = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. All (λ it. it.level ≤ now.level) now.kept;
+abbrev pub scope-bound-has_rival : scope-bound-has_rival-given {0}
+scope-bound-has_rival = record {
+  loop-other =
+      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
 }
 
-abbrev pub scope-binders-declared_up_to : scope-binders-declared_up_to-given {0}
-scope-binders-declared_up_to = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. All (λ it. it.level ≤ now.level) now.kept × (length now.kept ≤ index-at);
+abbrev pub scope-bound-impl-Scope-a-fix_in_finished :
+    scope-bound-impl-Scope-a-fix_in_finished-given {0}
+scope-bound-impl-Scope-a-fix_in_finished = record {
+  loop-walk = λ now.
+      (now.walk.definitions.now.items ≡ items_of now.self.now) × (now.types.old ≡ now.types.old);
+  loop-walk-in-Some = λ now.
+      Adds (items_of now.self.now) now.types-initial.old now.types.old
+      × Has now.types.old.table now.binding;
 }
 
-abbrev pub scope-binders-impl-Binders-a-find : scope-binders-impl-Binders-a-find-given {0}
-scope-binders-impl-Binders-a-find = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub scope-bound-impl-Scope-a-plain_bound : scope-bound-impl-Scope-a-plain_bound-given {0}
+scope-bound-impl-Scope-a-plain_bound = record {
+  loop-arguments = λ now.
+      Adds (items_of now.self.now) now.types-initial.old now.types.old
+      × HasAll now.types.old.table now.arguments.terms;
 }
 
-abbrev pub scope-binders-impl-Binders-a-only_input :
-    scope-binders-impl-Binders-a-only_input-given {0}
-scope-binders-impl-Binders-a-only_input = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub scope-bound-take_binding : scope-bound-take_binding-given {0}
+scope-bound-take_binding = record { loop-position = λ now. Unit }
+
+abbrev pub scope-bound-impl-Scope-a-inherits_namesake :
+    scope-bound-impl-Scope-a-inherits_namesake-given {0}
+scope-bound-impl-Scope-a-inherits_namesake = record {
+  loop-walk = λ now. now.walk.definitions.now.items ≡ items_of now.self.now;
 }
 
-abbrev pub scope-binders-mentions_up_to : scope-binders-mentions_up_to-given {0}
-scope-binders-mentions_up_to = record {
-  loop-it = λ now.
-      loops.Counted now.it-iterator-initial now.it-iterator
-        λ it-index. All (λ it. (it.level ≤ it.signature) × (it.signature ≤ now.level)) now.kept;
+abbrev pub scope-bound-impl-Scope-a-fix_in_open : scope-bound-impl-Scope-a-fix_in_open-given {0}
+scope-bound-impl-Scope-a-fix_in_open = record {
+  loop-bound = λ now.
+      loops.Counted now.bound-iterator-initial now.bound-iterator
+        λ bound-index. Adds (items_of now.self.now) now.types-initial.old now.types.old;
+}
+
+abbrev pub scope-bound-impl-Scope-a-has_open_namesakes :
+    scope-bound-impl-Scope-a-has_open_namesakes-given {0}
+scope-bound-impl-Scope-a-has_open_namesakes = record {
+  loop-bound =
+      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
+  loop-walk = λ now. now.walk.definitions.now.items ≡ items_of now.self.now;
 }

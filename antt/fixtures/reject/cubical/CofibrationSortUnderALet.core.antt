@@ -1,8 +1,8 @@
--- expect: reject [IllSorted] t
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- 𝕀, 𝔽 and `[φ]` are binder sorts, not types (docs/kernel/core.md): each is written outright as a
--- Π's domain, and a `let` with one for its body is no domain. (The accepted `let`s:
--- accept/cubical/SystemOfTypesUnderALet.)
-t : (X : Type 0) → (φ : let y : Type 1 = Type 0 in 𝔽) → X → X
-t = λ X (φ : 𝔽) x. x
+-- Equality of cofibrations is bi-entailment (docs/kernel/cubical.md "The interval and the cofibration
+-- language"). Here they are arguments of sort 𝔽, and neither of i = 0 and i = 1 entails the other.
+
+bad : (P : (φ : 𝔽) → Type 0) (i : 𝕀) → P (i = 0) → P (i = 1)
+bad = λ P (i : 𝕀) p. p

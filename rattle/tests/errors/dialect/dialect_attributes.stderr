@@ -1,55 +1,32 @@
-error: this attribute has the wrong form
- --> dialect_attributes.rt:5:8
-  |
-5 |     #![dialect(Swift)]
-  |        ^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this module already has a dialect
-  --> dialect_attributes.rt:10:8
-   |
-10 |     #![dialect(Rattle)]
-   |        ^^^^^^^
+#![dialect(Rust)]
 
-error: this attribute goes inside a module, as `#![..]`
-  --> dialect_attributes.rt:13:3
-   |
-13 | #[dialect(Rust)]
-   |   ^^^^^^^
+mod native {
+    #![dialect(Rattle)]
 
-error: ask for a tactic in proofs/, by exporting `default_tactic`
-  --> dialect_attributes.rt:17:4
-   |
-17 | #![tactic(auto)]
-   |    ^^^^^^
+    pub struct Token;
 
-error: this attribute can't go here
-  --> dialect_attributes.rt:18:4
-   |
-18 | #![lang = "prelude"]
-   |    ^^^^
+    pub trait Keep {
+        fn keep<T>(&self, value: T);
+    }
+}
 
-error: this attribute can't go here
-  --> dialect_attributes.rt:21:8
-   |
-21 |     #![macro_export]
-   |        ^^^^^^^^^^^^
+// Rattle's linear types stay linear.
+fn ignore<T>(_value: T) {}
 
-error: unknown attribute
-  --> dialect_attributes.rt:22:8
-   |
-22 |     #![no_such_thing]
-   |        ^^^^^^^^^^^^^
+fn by_a_parameter(token: native::Token) {
+    ignore(token)
+}
 
-error: ask for a tactic in proofs/, by exporting `default_tactic`
-  --> dialect_attributes.rt:24:7
-   |
-24 |     #[tactic(auto)]
-   |       ^^^^^^
+struct InAField(native::Token);
 
-error: this attribute can't go here
-  --> dialect_attributes.rt:27:7
-   |
-27 |     #[macro_export]
-   |       ^^^^^^^^^^^^
+fn by_a_scope(_token: native::Token) {}
 
-found 9 errors
+struct Bin;
+
+// An impl can't add to its trait's bounds.
+impl native::Keep for Bin {
+    fn keep<T>(&self, _value: T) {}
+}

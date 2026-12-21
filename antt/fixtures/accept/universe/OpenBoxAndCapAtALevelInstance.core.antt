@@ -1,43 +1,34 @@
 -- expect: accept
+-- nf: contract
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A definition used at level arguments is its body with those levels put for its parameters
--- (docs/kernel/theory.md, row Δ1). Asked of a box's sides and a cap's tubes where r, s and φ are variables, so
--- that neither computes, and then under r = s and under φ, where row P7 says what each is equal to.
+-- The kernel's built-in Fiber, IsContr and Equiv (docs/kernel/universe.md) are the definitions
+-- `Prim.Fiber`, `Prim.IsContr`, `Prim.Equiv` of the built-in module `Prim`, which every file
+-- sees open as its outermost scope (all builtins act as if they live in a
+-- module `Prim`, open by default, shadowable). So: the bare names reach the builtins until the
+-- file declares its own; from there on the file's own wins and `Prim.X` still reaches the
+-- builtin (unless `Prim` itself is bound nearer); and since the builtin unfolds, a structurally
+-- written contractibility proof is one of `Prim.IsContr` (the normal form pinned beside this
+-- file mentions neither IsContr).
 
-viaCap {u} : (r s : 𝕀) (φ : 𝔽) (b : Type (u + 1) → (z : 𝕀) → [z = r ∨ φ] → Type 0)
-  (t : hcom r s (Type 0) [φ ↦ z. b (Type u) z *] (b (Type u) r *)) → b (Type u) r *
-viaCap = λ (r s : 𝕀) (φ : 𝔽) b t. cap r s (b (Type u) r *) [φ ↦ z. b (Type u) z *] t
+data Unit : Type 0 where
+  tt : Unit
 
-capLands : (r s : 𝕀) (φ : 𝔽) (b : Type 6 → (z : 𝕀) → [z = r ∨ φ] → Type 0)
-  (t : hcom r s (Type 0) [φ ↦ z. b (Type 5) z *] (b (Type 5) r *)) →
-  Sub (b (Type 5) r *) [r = s ∨ φ ↦ [r = s ↦ t | φ ↦ coe s r (z. b (Type 5) z *) t]]
-capLands = λ (r s : 𝕀) (φ : 𝔽) b t. in_s (viaCap {5} r s φ b t)
+-- bare: the builtins, nothing nearer bears the names
+UnitContr : Type 0
+UnitContr = IsContr {0} Unit
 
--- the cap is made first, where φ is a variable, and read under φ afterward
-capMadeBeforeItsFace : (r s : 𝕀) (φ : 𝔽) (b : Type 6 → (z : 𝕀) → [z = r ∨ φ] → Type 0)
-  (t : hcom r s (Type 0) [φ ↦ z. b (Type 5) z *] (b (Type 5) r *)) →
-  Sub (b (Type 5) r *) [φ ↦ coe s r (z. b (Type 5) z *) t]
-capMadeBeforeItsFace = λ (r s : 𝕀) (φ : 𝔽) b t. let y : b (Type 5) r * = viaCap {5} r s φ b t in in_s y
+EquivTy : Type 0 → Type 0 → Type 0
+EquivTy = λ A B. Equiv {0} A B
 
-viaBox {u} : (r s : 𝕀) (φ : 𝔽) (b : Type (u + 1) → (z : 𝕀) → [z = r ∨ φ] → Type 0)
-  (x : (A : Type (u + 1)) → [φ] → b A s *)
-  (c : (A : Type (u + 1)) → Sub (b A r *) [φ ↦ coe s r (z. b A z *) (x A *)]) →
-  hcom r s (Type 0) [φ ↦ z. b (Type u) z *] (b (Type u) r *)
-viaBox = λ (r s : 𝕀) (φ : 𝔽) b x c. box r s (b (Type u) r *) [φ ↦ (z. b (Type u) z *) (x (Type u) *)]
-  (out_s (c (Type u)))
+-- the file's own IsContr, another thing entirely; it shadows the builtin from here on
+IsContr : Type 1
+IsContr = Type 0 → Type 0
 
-boxLands : (r s : 𝕀) (φ : 𝔽) (b : Type 6 → (z : 𝕀) → [z = r ∨ φ] → Type 0)
-  (x : (A : Type 6) → [φ] → b A s *)
-  (c : (A : Type 6) → Sub (b A r *) [φ ↦ coe s r (z. b A z *) (x A *)]) →
-  Sub (hcom r s (Type 0) [φ ↦ z. b (Type 5) z *] (b (Type 5) r *))
-    [r = s ∨ φ ↦ [r = s ↦ out_s (c (Type 5)) | φ ↦ x (Type 5) *]]
-boxLands = λ (r s : 𝕀) (φ : 𝔽) b x c. in_s (viaBox {5} r s φ b x c)
+F : IsContr
+F = λ X. X
 
-sameBox : (r s : 𝕀) (φ : 𝔽) (b : Type 6 → (z : 𝕀) → [z = r ∨ φ] → Type 0)
-  (x : (A : Type 6) → [φ] → b A s *)
-  (c : (A : Type 6) → Sub (b A r *) [φ ↦ coe s r (z. b A z *) (x A *)]) →
-  Path (hcom r s (Type 0) [φ ↦ z. b (Type 5) z *] (b (Type 5) r *)) (viaBox {5} r s φ b x c)
-    (box r s (b (Type 5) r *) [φ ↦ (z. b (Type 5) z *) (x (Type 5) *)]
-      (out_s (c (Type 5))))
-sameBox = λ (r s : 𝕀) (φ : 𝔽) b x c. ⟨_⟩ viaBox {5} r s φ b x c
+-- … while Prim.IsContr is still the kernel's, and UnitContr (read before the shadow) converts
+-- with it: the center tt, the contraction toward it by Unit's eliminator
+contract : Prim.IsContr {0} Unit
+contract = the UnitContr (record {0 = tt; 1 = λ u. elim Unit {0} (λ v. Path Unit v tt) (⟨j⟩ tt) u})

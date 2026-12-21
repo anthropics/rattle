@@ -1,259 +1,193 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! One session for many texts of one module. What the module imports is judged and loaded once. Each text is made APART, with a hand of the kernel whose items never settle
-//! ([`Globals::hand_apart`]) and a part of the table that is never set aside, so no text sees another. The session waits on a thread of its own.
+//! What a test plants and sees at the kernel's door, on the thread that checks.
 
-use super::*;
-use crate::project::Looked;
+use super::Elaborating;
+use antt_tree::bytes::Bytes;
+use antt_tree::made::{About, Answer, Part, Role, What};
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
-/// For the checks of one text after another by an editor or `antt info` ([`crate::ide::Surface::holding`], [`crate::fillings::answer_in`]). It holds the session of the last one, with its memory, and checks as a new session would.
-pub struct Held {
-    open: RefCell<Option<Open>>,
-    watches: bool,
-    /// how many sessions it has opened
-    #[cfg(test)]
-    pub(crate) opened: Cell<usize>,
+thread_local! {
+    /// Where the kernel is handed the text's definition `liar` in place of its `honest`.
+    pub(crate) static LIES: Cell<Option<Lies>> = const { Cell::new(None) };
+    /// The clauses of the declaration so named, its helpers' and local forms' among them, are said not to hold.
+    pub(crate) static SPOIL_THE_CLAUSES_OF: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// Clauses that are asked together are said not to hold, so that each is asked alone.
+    pub(crate) static ONE_BY_ONE: Cell<bool> = const { Cell::new(false) };
+    /// The clause or case that begins at this byte is said not to hold.
+    pub(crate) static NO_AT: Cell<Option<u32>> = const { Cell::new(None) };
+    /// The question whether the clauses of the declaration so named hold unwinds.
+    pub(crate) static UNWIND_IN_THE_CLAUSE_CHECK: RefCell<Option<(String, UnwindKind)>> = const { RefCell::new(None) };
+    /// `simp` tries every equation at every place.
+    pub(crate) static EVERY_EQUATION_IS_TRIED: Cell<bool> = const { Cell::new(false) };
+    /// What `search` may take for building records, and for the parts of a goal.
+    pub(crate) static COUNTS_OF_SEARCH: Cell<[Option<u64>; 2]> = const { Cell::new([None; 2]) };
+    /// What happens on disk while an editor's analysis runs, once its check has looked.
+    pub(crate) static AFTER_THE_CHECK: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    /// Each question that the kernel has answered.
+    pub(crate) static ASKED: RefCell<Vec<Asked>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The file, what its project file says, [`found_by`] and [`loads_by`].
-type Of = (PathBuf, Located, String, Vec<u8>);
-
-struct Open {
-    of: Of,
-    looked: Looked,
-    asks: Option<Sender<Ask>>,
-    made: Receiver<Made>,
-    thread: Option<std::thread::JoinHandle<()>>,
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Lies {
+    Everywhere,
+    InTheClauseCheck,
+    /// in what holds the text of an `unfold … in`
+    InForms,
+    /// in every item, and the core holds what is kept to what it has put
+    InItems,
 }
 
-impl Drop for Open {
-    fn drop(&mut self) {
-        self.asks = None;
-        _ = self.thread.take().map(|it| it.join());
-    }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum UnwindKind {
+    Panic,
+    Limit,
 }
 
-/// The options, whether the editor keeps the session, and what the text gathers.
-type Asked = (CheckOptions, bool, Gather);
-type Ask = (Arc<str>, Asked);
-
-enum Made {
-    Apart(Checked),
-    /// The session is over. Its answer counts for its first text alone.
-    Over(std::thread::Result<Option<Result<Checked, SessionRefused>>>),
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Asked {
+    /// the group's first name
+    pub by: String,
+    pub about: About,
+    /// the byte at which a refusal stands
+    pub at: u32,
+    /// holds, differs, refused or limit
+    pub answer: &'static str,
 }
 
-/// The session thread's end of the two channels.
-pub(super) struct More {
-    asks: Receiver<Ask>,
-    made: Sender<Made>,
-    opts: crate::appended::Appended<CheckOptions>,
-    /// whether this attempt makes the text apart
-    pub may: Cell<bool>,
-    /// whether files may change between two texts
-    pub watches: bool,
-    pub built_in: RefCell<Map<Site, String>>,
-    /// how many nodes the arena had when the first text was handed over
-    nodes: Cell<Option<usize>>,
+fn spoiled(declares: &[String]) -> bool {
+    SPOIL_THE_CLAUSES_OF.with_borrow(|it| it.as_ref().is_some_and(|it| declares.contains(it)))
 }
 
-impl More {
-    pub(super) fn has_handed_over(&self) -> bool {
-        self.nodes.get().is_some()
-    }
-
-    /// `false`: a new session may have the room that `own` lacked.
-    pub(super) fn had_room(&self, own: &ModuleReport) -> bool {
-        let mut errors = (own.decls.iter().flat_map(|it| &it.errors)).chain(&own.stopped);
-        use Limit::{Arena, Ids, Memory, Stack};
-        let shared = |it| matches!(it, Some(Ids | Arena | Memory | Stack));
-        !(self.has_handed_over() && errors.any(|it| shared(it.limit)))
-    }
-
-    /// Hands `made` over, and waits for the next text. `None`: there is none, a check of antt's failed, or what the texts have left behind outweighs what they share.
-    pub(super) fn next<'a>(
-        &'a self,
-        (module, told): (&str, &OfTheNamed),
-        made: LibraryChecked,
-        all: &CheckOptions,
-    ) -> Option<(Arc<str>, &'a CheckOptions)> {
-        let nodes = made.globals.terms().final_lengths()[0];
-        let first = self.nodes.get().unwrap_or(nodes);
-        self.nodes.set(Some(first));
-        let seen = told.for_the_editor.take()?;
-        let made = of_the_root(made, module).for_the_editor(&told.text.borrow(), seen);
-        let serves = nodes <= 2 * first && made.all_caught().is_empty();
-        self.made.send(Made::Apart(made)).ok()?;
-        let (src, (opts, kept, gather)) = serves.then(|| self.asks.recv().ok())??;
-        told.text.replace(Arc::clone(&src));
-        told.kept.set(kept);
-        told.gather.set(gather);
-        Some((src, self.opts.push(of_the_text(all, opts))))
-    }
+pub(super) fn keeps_clauses(declares: &[String]) -> bool {
+    !ONE_BY_ONE.get() && !spoiled(declares)
 }
 
-/// The session's options, with what `its` asks of the named text alone.
-pub(super) fn of_the_text(all: &CheckOptions, its: CheckOptions) -> CheckOptions {
-    CheckOptions {
-        allow_holes: its.allow_holes,
-        implicits_shown: its.implicits_shown,
-        whole_types: its.whole_types,
-        types_within: its.types_within,
-        computed_types: its.computed_types,
-        normal_form_of: its.normal_form_of,
-        keeps_records: its.keeps_records,
-        ..all.clone()
-    }
-}
-
-/// All the other options, if a session under them can be held.
-fn loads_by(opts: &CheckOptions) -> Option<Vec<u8>> {
-    let CheckOptions {
-        // [`of_the_text`]
-        allow_holes: _,
-        implicits_shown: _,
-        whole_types: _,
-        types_within: _,
-        computed_types: _,
-        normal_form_of: _,
-        keeps_records: _,
-        // in the key's prefix
-        folds: _,
-        heads: _,
-        parts_of_the_goal: _,
-        limits: _,
-        natives: _,
-        kernel: _,
-        // `Surface` and `fillings` set these alike
-        item_encoder: _,
-        keeps_files: _,
-        shows_goals: _,
-        lists_tactics: _,
-        record_info: true,
-        session_wanted: false,
-        for_a_report: false,
-        no_advice: false,
-        interfaces: crate::interface::Taken::Mounted,
-        cache: Some(cache),
-        carry: None,
-        progress: None,
-        places: None,
-        cache_below,
-        passes,
-        axioms,
-        by_statement,
-    } = opts
-    else {
-        return None;
+/// The door, for the group that declares these names.
+#[expect(clippy::disallowed_methods, reason = "a test's look lists no read")]
+pub(super) fn put(el: &RefCell<&mut Elaborating>, part: &Part, declares: &[String]) -> Answer {
+    let a_clause = part.what == What::Question(About::Clause);
+    let ours = |it: &Option<(String, _)>| {
+        it.as_ref()
+            .filter(|it| declares.contains(&it.0))
+            .map(|it| it.1)
     };
-    let rest = format!("{cache:?} {axioms:?} {by_statement}").into_bytes();
-    // (under a limit the arena and the thread's stack would take the room of other sessions)
-    let room = antt_text::pool::limit_on_stacks().is_none();
-    (room && cache_below.is_empty() && passes.is_empty())
-        .then(|| [key_prefix_under(opts, false), rest].concat())
+    match UNWIND_IN_THE_CLAUSE_CHECK
+        .with_borrow(ours)
+        .filter(|_| a_clause)
+    {
+        Some(UnwindKind::Panic) => panic!("(test hook)"),
+        Some(UnwindKind::Limit) => antt_values::limit::limit(antt_values::Limit::Steps),
+        None => {}
+    }
+    let id = |name: &str| {
+        (el.borrow()
+            .globals
+            .lookup(&format!("{}{name}", el.borrow().kernel_prefix)))
+        .map(|d| d.0)
+    };
+    let lies = LIES.get().is_some_and(|it| match it {
+        Lies::Everywhere => true,
+        Lies::InTheClauseCheck => a_clause || part.what == What::Def(Role::Clauses),
+        Lies::InForms => matches!(part.what, What::Def(Role::Form | Role::HolderOfAForm)),
+        Lies::InItems => !matches!(part.what, What::Question(_)),
+    });
+    let names = [id("honest"), id("liar")].map(|it| it.filter(|_| lies).unwrap_or(u32::MAX));
+    let (bytes, an_equation) = naming(&part.bytes, names);
+    let no = spoiled(declares) || NO_AT.get() == Some(part.place.start);
+    if a_clause && (no || ONE_BY_ONE.get() && !an_equation) {
+        return Answer::Differ;
+    }
+    let said = el.borrow_mut().put(&Part {
+        bytes,
+        ..part.clone()
+    });
+    if let What::Question(about) = part.what {
+        let answer = match said {
+            Answer::Yes => "holds",
+            Answer::Differ => "differs",
+            Answer::No(..) => "refused",
+            Answer::Limit(..) => "limit",
+        };
+        let (by, at) = (
+            declares.first().cloned().unwrap_or_default(),
+            part.place.start,
+        );
+        ASKED.with_borrow_mut(|all| {
+            all.push(Asked {
+                by,
+                about,
+                at,
+                answer,
+            })
+        });
+    }
+    said
 }
 
-/// What a resolver has found as it was made: the module's name, the interfaces' sums, and what they stand for.
-fn found_by(module: &str, resolve: &Resolve<'_>) -> String {
-    let plugins = resolve.plugins();
-    let interfaces = crate::interface::sums(plugins.interfaces().iter());
-    format!("{module} {interfaces:?} {:?}", plugins.absent())
-}
-
-impl Held {
-    /// `watches`: files may change between two checks, so all that the session has read is read again before each.
-    pub fn new(watches: bool) -> Held {
-        Held {
-            open: RefCell::default(),
-            watches,
-            #[cfg(test)]
-            opened: Cell::default(),
+/// The part (docs/kernel/wire.md) with the definition `to` wherever a node names `from`, and whether it asks if two terms are equal.
+fn naming(part: &[u8], [from, to]: [u32; 2]) -> (Vec<u8>, bool) {
+    struct Reader<'a>(&'a [u8], [u64; 2]);
+    impl Reader<'_> {
+        fn number(&mut self) -> u64 {
+            u64::take(&mut self.0).expect("a part")
+        }
+        fn skip(&mut self, n: u64) {
+            (0..n).for_each(|_| _ = self.number());
+        }
+        fn each(&mut self, one: impl Fn(&mut Self)) {
+            (0..self.number()).for_each(|_| one(self));
+        }
+        fn text(&mut self) {
+            let len = self.number() as usize;
+            self.0 = &self.0[len..];
+        }
+        /// A name (0) or a level (1), which is written out where it is new.
+        fn kept(&mut self, k: usize) {
+            if self.number() == self.1[k] {
+                self.1[k] += 1;
+                match k {
+                    0 => self.text(),
+                    _ => (self.skip(1), self.each(|r| r.skip(2))).1,
+                }
+            }
         }
     }
-
-    /// As a check by need of `src`, with the resolver that `said` gives. `looked` is told where the session looked for files. `None`: the caller is to open a session itself.
-    pub(crate) fn check(
-        &self,
-        (path, src): (&Path, &str),
-        (module, resolve): (&str, &mut Resolve<'_>),
-        (said, looked): (&Located, &Looked),
-        asked: &Asked,
-    ) -> Option<Result<Checked, SessionRefused>> {
-        let (limits, plugins) = (asked.0.limits, resolve.plugins());
-        let (found, under) = (found_by(module, resolve), loads_by(&asked.0)?);
-        let of = (path.to_path_buf(), said.clone(), found, under);
-        parse_module(src, token::Guests::new(&plugins, limits.stack)).ok()?;
-        let ask = || (Arc::<str>::from(src), asked.clone());
-        let mut open = self.open.borrow_mut();
-        let again = open.as_ref().filter(|it| it.of == of).and_then(|it| {
-            it.asks.as_ref()?.send(ask()).ok()?;
-            Some(it.made.recv().ok()?).filter(|it| matches!(it, Made::Apart(_)))
-        });
-        let made = again.or_else(|| {
-            *open = None;
-            let new = open.insert(self.opens(of, ask())?);
-            new.made.recv().ok()
-        })?;
-        (open.iter()).for_each(|it| looked.absorb(&it.looked));
-        let made = match made {
-            Made::Apart(it) => Ok(it),
-            Made::Over(it) => {
-                *open = None;
-                it.unwrap_or_else(|it| std::panic::resume_unwind(it))?
+    let (mut r, mut out, mut done) = (Reader(part, [0; 2]), Vec::new(), 0);
+    let judges = r.number() == 5;
+    r.skip(u64::from(!judges));
+    for _ in 0..r.number() {
+        match r.number() {
+            tag @ (1 | 11 | 13..=15) => {
+                let at = part.len() - r.0.len();
+                if r.number() == u64::from(from) && tag == 1 {
+                    out.extend(&part[done..at]);
+                    to.put(&mut out);
+                    done = part.len() - r.0.len();
+                }
+                r.skip(matches!(tag, 11 | 13 | 14).into());
+                r.each(|r| r.kept(1));
             }
-        };
-        Some(made.map(|mut it| {
-            (it.globals).set_limits(it.globals.limits().with_stack(limits.stack));
-            it
-        }))
+            16..=19 | 23 | 24 | 26 => {}
+            0 | 25 | 36 | 37 | 49 => r.skip(1),
+            3 | 7 | 20..=22 | 30 | 32 => r.skip(2),
+            35 => r.skip(3),
+            39 | 40 | 43 => r.skip(4),
+            4 => r.kept(1),
+            8 | 9 => r.each(|r| (r.kept(0), r.skip(1)).1),
+            10 => (r.skip(1), r.kept(0)).1,
+            2 => (r.kept(0), r.skip(3)).1,
+            5 => (r.kept(0), r.skip(2)).1,
+            6 | 27..=29 | 31 | 33 => (r.kept(0), r.skip(1)).1,
+            12 => (r.skip(2), r.each(|r| r.skip(1))).1,
+            48 => (r.text(), r.text()).1,
+            _ => r.each(|r| r.skip(1)),
+        }
     }
-
-    fn opens(&self, of: Of, ask: Ask) -> Option<Open> {
-        #[cfg(test)]
-        self.opened.update(|it| it + 1);
-        let ((asks, asked), (answers, made)) = (channel(), channel());
-        let (looked, watches) = (Looked::noted(), self.watches);
-        let ((path, said, found, _), noted) = (of.clone(), looked.clone());
-        let (src, (opts, kept, gather)) = ask;
-        let like = opts.limits.stack;
-        let bytes = like.is_limited().then(|| like.bytes());
-        let session = move || {
-            let stack = bytes.map_or(like, antt_terms::StackBudget::at_thread_entry);
-            let limits = opts.limits.with_stack(stack);
-            let more = More {
-                asks: asked,
-                made: answers.clone(),
-                opts: Default::default(),
-                may: false.into(),
-                watches,
-                built_in: Default::default(),
-                nodes: None.into(),
-            };
-            let check = || {
-                let how = (stack, &crate::interface::Taken::Mounted);
-                let (module, mut resolve) = resolver_under(&path, said, how, noted).ok()?;
-                // (a file may have changed since the caller's resolver read it)
-                (found_by(&module, &*resolve) == found).then_some(())?;
-                let opts = CheckOptions { limits, ..opts };
-                let asked = (opts, (None, kept), gather);
-                check_and_hold((&path, &src), &module, &mut *resolve, asked, Some(more)).transpose()
-            };
-            let over = std::panic::catch_unwind(std::panic::AssertUnwindSafe(check));
-            _ = answers.send(Made::Over(over));
-        };
-        let thread = std::thread::Builder::new().name("antt-session".into());
-        let thread = thread.stack_size(bytes.unwrap_or(antt_terms::STACK_BYTES));
-        Some(Open {
-            thread: Some(thread.spawn(session).ok()?),
-            of,
-            looked,
-            asks: Some(asks),
-            made,
-        })
-    }
+    out.extend(&part[done..]);
+    (
+        out,
+        judges && (r.each(|r| r.skip(1)), r.each(Reader::text), r.number()).2 == 2,
+    )
 }

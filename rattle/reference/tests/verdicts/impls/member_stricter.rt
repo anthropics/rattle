@@ -3,11 +3,10 @@
 
 //= invalid: a member isn't as declared
 
-trait N {}
 trait A {
-    fn f<T>();
+    fn f() -> u8;
 }
 impl A for u8 {
-    fn f<T: N>() {}
+    fn f() -> u16 { 1 }
 }
 fn main() -> u8 { 0 }

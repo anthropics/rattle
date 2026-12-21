@@ -1,538 +1,594 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `generated/src/Ranges.antt`.
-mod Ranges {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌^◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use whole
-from RattleGenerated.Ranges {𝓁} use GivesFacts, OwnedIn, ShareGivesFacts, SharedIn, TypeFacts
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Target use Target
-from RattleLanguage.Types use scalar
-from RattleLanguage.Value use Pointer, Value, Values, aggregate
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use
-    Character, HasBuiltins, IsChar, Mut, Ref, Scalar, concretes, ffields, fshared_fields, name_at,
-    name_count
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use fpoints
-from RattleOwnership.Formula.Forms {𝓁} use fplace
+-- Bounds that have to hold on any thread, at a lower lock level, or for longer than the call.
+--
+-- Each rule reads the relaxations off the constraint that is wanted, and its equations are `refl`.
+mod Relaxed {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleAssertions.Derived {𝓁} use never
+from RattleContracts.Forms.Facts use by_fact
+from RattleDenotation.Expressions use method_of
+from RattleDescriptions.Callable {𝓁} use Callable, row_at
+from RattleDescriptions.Calls use Floor, alive_for, depth_for, partial_calls
+from RattleDescriptions.Changing {𝓁} use ChangingContract, calls_changing
+from RattleDescriptions.Function {𝓁} use
+    Constraint, FunctionContract, Size, callee_at, constant_is, is_copy, is_marked, lasts_the_call,
+    method_has, method_is, no_lower_than, other_bound, part_is, relaxed, total_below
+from RattleDescriptions.Linking.Refinement {𝓁} use has_discharging
+from RattleDescriptions.Mode {𝓁} use IsBelow, at_any_time, relax, same_measure, throughout, ◌⪯◌
+from RattleDescriptions.Prototype {𝓁} use PointerMeasure, pointer_floor
+from RattleDescriptions.Use {𝓁} use Basics, lower_rank
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee
 from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, shared
-from RattleOwnership.Model use Model, left_of, number_of, right_of
-from RattleOwnership.Name {𝓁} use Name, args, concrete_of
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Model use listed
+from RattleOwnership.Needs use Home
 from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.References use
-    decode_list, decode_mut_slice, mut_name, mut_now, scalar_model, variant_number
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token, halved
-from RattleOwnership.Values use
-    HasType, field_pointer, first_value, other_values, pointer_of, values_in
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_typed
-from RattleSep.Places.Typing use fields_typed
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.Statements.Control {𝓁} use Position
-from RattleSep.Statements.Symbolic use Assigned
-from RattleSep.Typing use HaveTypes
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, forget, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use give, there_is
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use alive_join, alive_split
-from RattleTypes.Builtin.Chars {𝓁} use char_out, look_char
-from RattleTypes.Builtin.Mutable {𝓁} use mut_close, mut_open, mut_shape
-from RattleTypes.Builtin.Owned {𝓁} use
-    data_pack, data_unpack, is_variant, scalar_out, spread_typed, typed_values
-from RattleTypes.Builtin.Shared {𝓁} use
-    look_mut, look_padded, look_ref, look_scalar, read_close, read_open, ref_out, ref_twice
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet
-from RattleTypes.Observing use
-    observed_always, observed_both, observed_from_both, observed_mono, observed_twice
-from RattleTypes.Rules.Inclusion {𝓁} use included_statically
-from RattleTypes.Rules.Ownership {𝓁} use shared_included
-from RattleTypes.Setting {𝓁} use law
-from RattleTypes.Slice.Lengths {𝓁} use keeps_length
-from RattleTyping.Context {𝓁} use Context, Typing, all_alive, atoms_of, held_by
-from RattleTyping.Cursor {𝓁} use Purpose, Reached, Route, scope_at, staying
-from RattleTyping.Facts use with_fact
-from RattleTyping.Holder {𝓁} use Cell, Form
-from RattleTyping.Holders.Data {𝓁} use Datatype, IsDeclared
-from RattleTyping.Loans {𝓁} use Loans, clean
-from RattleTyping.Proofs.Citations {𝓁} use only_variant
-from RattleTyping.Proofs.Scalars {𝓁} use IsTyped, is_scalar, is_sort
-from RattleTyping.Rules.Accesses {𝓁} use Free, put_whole, take_whole
-from RattleTyping.Rules.Operators {𝓁} use sort_for
-from RattleTyping.Scalars {𝓁} use InRange, decode_scalar, sort_of, sort_ty
-from RattleTyping.Skeleton {𝓁} use Skeleton
-from RattleTyping.Values {𝓁} use Later
-from native.Bool use ltb
-from native.List use length, length-set, set
-from std.Bool use Bool, cond, true
-from std.List use List, [], ◌∷◌
-from std.Logic use Lift
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from RattleOwnership.Stage use Alive, Within
+from RattleOwnership.Stored.Setting {𝓁} use Declared
+from RattleSep.Measure use as_deep
+from RattleSep.Statements.Known use known_part
+from RattleSep.Statements.Symbolic use shown
+from RattleSpecs.Proofs.SepAssertion {𝓁} use same
+from RattleStatements.Goal {𝓁} use AreMet, IsMet, MayRoam
+from RattleStatements.Proofs.Calls {𝓁} use
+    IsCallable, all_met_for_less, by_impl as met_by_impl, called, called_again, called_partially,
+    met_above
+from RattleStatements.Proofs.Floors {𝓁} use
+    alive_for_less, bounds_floor, least_measure, seen_depth, to_height, ⪯_trans
+from RattleStatements.Proofs.Handing {𝓁} use by_changing_impl, rows_of_change
+from RattleStatements.Proofs.Pointers {𝓁} use above_partial_calls
+from RattleStatements.Use {𝓁} use calls_function, calls_partially, recurs_to
+from RattleTriples.Measure use Depth, IsNoDeeper, Measure
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_refl
+from RattleTypes.Stage use at_most_refl, within_refl, within_trans
+from RattleTyping.Givens {𝓁} use
+    Calls, by_call, Givens, IsWantedTotal, Shown, constraint_at, floor_at, instance_at, known_items,
+    met_at
+from RattleTyping.Proofs.Loans {𝓁} use not_both
+from native.Bool use leb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, transport, ◌∙◌, ◌≡◌
 
-abbrev pub any_value : TypeFacts
-any_value _ _ = Unit {𝓁}
+abbrev pub unrelaxed : Constraint → Constraint
+unrelaxed (relaxed _ c) = unrelaxed c
+unrelaxed c = c
 
-abbrev pub no_value : TypeFacts
-no_value _ _ = Lift {0, 𝓁} ⊥
+-- The second, with the relaxations of the first around it.
+abbrev pub relaxed_as : Constraint → Constraint → Constraint
+relaxed_as (relaxed how c) inner = relaxed how (relaxed_as c inner)
+relaxed_as _ inner = inner
 
-abbrev pub of_sort : Target → Ty → TypeFacts
-of_sort target ty m _ =
-    Lift {0, 𝓁} (InRange (sort_of target ty) (decode_scalar (sort_of target ty) m))
+abbrev pub during_in : Constraint → Lifetime → Lifetime
+during_in (relaxed at_any_time c) _ = during_in c []
+during_in (relaxed (throughout κ) c) _ = during_in c κ
+during_in _ κ = κ
 
-abbrev pub of_char : TypeFacts
-of_char m _ = Lift {0, 𝓁} (number_of m < 2 ^ 32) × Lift {0, 𝓁} (IsChar (number_of m))
+pub above_pointer : (it : PointerMeasure) (floor : Floor)
+    → it.measure ⪯ floor.measure
+    → Within it.alive floor.alive
+    → IsNoDeeper it.depth floor.depth
+    → IsBelow (pointer_floor it) floor
+above_pointer _ floor enough within deep = record {
+  measure = enough;
+  generic = λ given. least_measure (floor.generic given);
+  during = ⊑_static;
+  alive = within;
+  depth = deep;
+}
 
-char_facts : (n : ℕ) → IsChar n → Lift {0, 𝓁} (n < 2 ^ 32) × Lift {0, 𝓁} (IsChar n)
-char_facts n it = (record { lower = omega it.0 }, record { lower = it })
+abbrev pub floor_in : Constraint → Floor → Floor
+floor_in (relaxed how c) floor = floor_in c (relax how floor)
+floor_in _ floor = floor
 
-abbrev pub of_length : {A : Type 0} → (Ends → Model → A) → ℕ → TypeFacts
-of_length decode count m π = Lift {0, 𝓁} (length (decode_list decode π m) ≡ count)
+abbrev pub floor_as_stated : Constraint → Floor → Floor
+floor_as_stated c floor = record floor { during = during_in c floor.during }
 
-abbrev pub of_one_length : {A : Type 0} → (Ends → Model → A) → TypeFacts
-of_one_length decode m π =
-    let it = decode_mut_slice decode π m in Lift {0, 𝓁} (length it.new ≡ length it.old)
+pub floor_is : (c : Constraint) (floor : Floor) → floor_in c floor ≡ floor_as_stated c floor
+floor_is (relaxed at_any_time c) floor = floor_is c (relax at_any_time floor)
+floor_is (relaxed (throughout κ) c) floor = floor_is c (relax (throughout κ) floor)
+floor_is _ _ = refl
 
-abbrev pub behind_a_mut : TypeFacts → TypeFacts
-behind_a_mut referent m = referent (mut_now m)
+-- What it asks of a method that has no triple on the account.
+abbrev pub without_rows : Constraint → Constraint
+without_rows (method_has w trait index c false _) = method_is w trait index c
+without_rows (relaxed how c) = relaxed how (without_rows c)
+without_rows c = c
 
-abbrev pub field_and : (this others : TypeFacts) → TypeFacts
-field_and this others m π = this (left_of m) π × others (right_of m) π
+abbrev pub plain_callable : Callable → Constraint → Callable
+plain_callable _ (method_has _ _ _ c _ _) = c
+plain_callable other _ = other
 
-abbrev pub valid_and : (IsValid fields : TypeFacts) → TypeFacts
-valid_and IsValid fields m π = IsValid m π × fields (right_of m) π
+abbrev pub is_a_fact : Constraint → Bool
+is_a_fact (part_is _ _ _) = true
+is_a_fact (constant_is _ _ _ _) = true
+is_a_fact (is_copy _) = true
+is_a_fact (is_marked _ _) = true
+is_a_fact (other_bound _) = true
+is_a_fact _ = false
 
--- The list says which variants have a field of an empty type.
-abbrev pub unless_empty : (empty : List Bool) (variant : ℕ) → TypeFacts
-unless_empty [] _ = any_value
-unless_empty (first ∷ _) zero = cond first no_value any_value
-unless_empty (_ ∷ later) (suc k) = unless_empty later k
+abbrev pub needs_no_measure : Constraint → Bool
+needs_no_measure (lasts_the_call _) = true
+needs_no_measure c = is_a_fact c
 
-abbrev pub valid_with : (IsValid : TypeFacts) (empty : List Bool) → TypeFacts
-valid_with IsValid empty m = valid_and IsValid (unless_empty empty (variant_number m)) m
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  mod _ (basics : Basics) (is_total : Bool) where
+    pub met_inside : (c inner : Constraint) (floor : Floor)
+        → IsMet basics is_total floor (relaxed_as c inner)
+        → IsMet basics is_total (floor_in c floor) inner
+    met_inside (relaxed how c) inner floor met =
+        met_inside c inner (relax how floor) (record { satisfied = met.satisfied })
+    met_inside _ _ _ met = met
 
--- The second equation is `refl`.
-pub is_not_empty : (empty : List Bool) (m : Model) (π : Ends) (variant : ℕ)
-    → variant_number m ≡ variant
-    → unless_empty empty variant ≡ no_value
-    → unless_empty empty (variant_number m) (right_of m) π
-    → no_value m π
-is_not_empty empty m π _ is_it is_empty =
-    subst (λ (F : TypeFacts). F (right_of m) π) (ap (unless_empty empty) is_it ∙ is_empty)
+    pub all_met_inside : (c : Constraint) (all : List Constraint) (floor : Floor)
+        → AreMet basics is_total floor (map (relaxed_as c) all)
+        → AreMet basics is_total (floor_in c floor) all
+    all_met_inside _ [] _ _ = tt
+    all_met_inside c (inner ∷ rest) floor met =
+        (met_inside c inner floor met.0, all_met_inside c rest floor met.1)
 
-is_the_first : (count : ℕ) → count ≡ 1 → (k : ℕ) → ltb k count ≡ true → 0 ≡ k
-is_the_first count is_one k e = sym (only_variant k (ap (ltb k) (sym is_one) ∙ e))
+    pub met_without : (c : Constraint) (floor : Floor)
+        → IsMet basics is_total floor (without_rows c)
+        → IsMet basics is_total floor c
+    met_without (method_has _ _ _ _ false _) _ met = record { satisfied = met.satisfied }
+    met_without (relaxed how c) floor met = record {
+      satisfied =
+          (met_without c (relax how floor) (record { satisfied = met.satisfied })).satisfied;
+    }
+    met_without _ _ met = met
 
-none_is_below : (count : ℕ) → count ≡ 0 → (k : ℕ) → ltb k count ≡ true → ⊥
-none_is_below count is_zero k e = grind
+    pub to_unrelaxed : (c : Constraint) (floor : Floor)
+        → IsMet basics is_total floor c
+        → IsMet basics is_total (floor_in c floor) (unrelaxed c)
+    to_unrelaxed (relaxed how c) floor met =
+        to_unrelaxed c (relax how floor) (record { satisfied = met.satisfied })
+    to_unrelaxed _ _ met = met
 
-abbrev pub length_in : (A : Type 0) → List A → ℕ
-length_in A all = length all
+    pub from_unrelaxed : (c : Constraint) (floor : Floor)
+        → IsMet basics is_total (floor_in c floor) (unrelaxed c)
+        → IsMet basics is_total floor c
+    from_unrelaxed (relaxed how c) floor met = record {
+      satisfied = (from_unrelaxed c (relax how floor) met).satisfied;
+    }
+    from_unrelaxed _ _ met = met
 
-pub length_with : (A : Type 0) (all : List A) (i : ℕ) (x : A) → length (set all i x) ≡ length all
-length_with A = length-set
+    pub as_stated : (c : Constraint) (floor : Floor)
+        → IsMet basics is_total floor c
+        → IsMet basics is_total (floor_as_stated c floor) (unrelaxed c)
+    as_stated c floor met =
+        subst (λ inner. IsMet basics is_total inner (unrelaxed c)) (floor_is c floor)
+          (to_unrelaxed c floor met)
 
-pub static_lasts : (ϝ : Lifetime) → ϝ ⊑ []
-static_lasts _ = ⊑_static
+    pub from_stated : (c inner : Constraint) (floor : Floor)
+        → inner ≡ unrelaxed c
+        → IsMet basics is_total (floor_as_stated c floor) inner
+        → IsMet basics is_total floor c
+    from_stated c _ floor e met =
+        from_unrelaxed c floor
+          (transport (λ i. IsMet basics is_total (sym (floor_is c floor) i) (e i)) met)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  sorted : (ty : Ty) (m : Model) (v : Value) (π : Ends)
-      → IsTyped (sort_for ty) v
-      → scalar_model v ≡ m
-      → of_sort S.declarations.target ty m π
-  sorted ty m v π typed is_model =
-      subst (λ n. of_sort S.declarations.target ty n π) is_model
-        (record {
-          lower = (is_scalar (sort_for ty) v (is_sort S.declarations.target ty) typed).in_range;
-        })
+  -- What a function in the caller's cycle may be given. It has no more measure than the caller's own bounds.
+  pub record InCycle (G : Givens) (α : Lifetime) (constraints : List Constraint)
+      : Type (𝓁 + 1) where
+    pub met :
+        AreMet G.basics G.budget.wanted.is_total
+          (bounds_floor G.budget (meet α G.budget.witnesses.during))
+          constraints
 
-  pub record OwnedFieldsIn (ϝ : Lifetime) (fields : Name) (F : TypeFacts) : Type (𝓁 + 1) where
-    pub it : (m : Model) (values : Values)
-        → HaveTypes (concretes fields) (typed_values fields values)
-        → GivesFacts ϝ (mean (ffields fields m values)) (F m)
+  mod _ {G : Givens} {α : Lifetime} where
+    pub none_in_cycle : InCycle G α []
+    none_in_cycle = record { met = tt }
 
-  pub record SharedFieldsIn (ϝ : Lifetime) (fields : Name) (F : TypeFacts) : Type (𝓁 + 1) where
-    pub it : (α : Lifetime) (m : Model) (address : ℕ → Pointer)
-        → ShareGivesFacts ϝ α (mean (fshared_fields α fields m address)) (F m)
+    pub and_in_cycle : {c : Constraint} {rest : List Constraint}
+        → InCycle G α [ c ]
+        → InCycle G α rest
+        → InCycle G α (c ∷ rest)
+    and_in_cycle one others = record { met = (one.met.0, others.met) }
 
-  abbrev pub EachVariantGives :
-      (ϝ : Lifetime) (fields : ℕ → Name) (empty : List Bool) → Type (𝓁 + 1)
-  EachVariantGives _ _ [] = Unit {𝓁 + 1}
-  EachVariantGives ϝ fields (first ∷ later) =
-      OwnedFieldsIn ϝ (fields 0) (cond first no_value any_value)
-      × EachVariantGives ϝ (λ k. fields (suc k)) later
+  mod _ (G : Givens) (α : Lifetime) (all : List Constraint) where
+    abbrev pub ShownWithin : (around : Constraint → Constraint) → Constraint → Type (𝓁 + 1)
+    ShownWithin around (relaxed how c) = ShownWithin (λ it. around (relaxed how it)) c
+    ShownWithin around _ = Shown G α (map around all)
 
-  mod _ {ϝ : Lifetime} where
-    pub by_a_fact : {A : Type 0} (P : Assertion) (F : Ends → Type 𝓁)
-        → P ⊢ truth A
-        → (A → (π : Ends) → F π)
-        → GivesFacts ϝ P F
-    by_a_fact P F shows implies σ _ = by do
-      begin [ "it", "alive" ]
-      found ← learn [ "it" ] shows
-      have [] [ "seen" ] (observed_always (implies found))
-      finish [ "seen", "it", "alive" ] itself
+    abbrev shown_within : (around : Constraint → Constraint) (c : Constraint)
+        → ShownWithin around c
+        → Shown G α (map (λ it. around (relaxed_as c it)) all)
+    shown_within around (relaxed how c) shown = shown_within (λ it. around (relaxed how it)) c shown
+    shown_within _ _ shown = shown
 
-    tells_nothing : (α : Lifetime) (P : Assertion) → ShareGivesFacts ϝ α P λ _. Unit {𝓁}
-    tells_nothing α P σ _ _ = entailed (mono (forget ⨾ observed_always λ _. tt) itself)
+    -- With the relaxations of c. This computes to a type without the rest of c, which would otherwise
+    -- be copied into every nested goal.
+    abbrev pub ShownAs : (c : Constraint) → Type (𝓁 + 1)
+    ShownAs = ShownWithin λ it. it
 
-    pub stored_in : {T : Name} {F : TypeFacts}
-        → OwnedIn ϝ T F
-        → (m : Model) (p : Pointer) → GivesFacts ϝ (mean (fplace T m p)) (F m)
-    stored_in {T} law m p σ lasts = by do
-      begin [ "place", "alive" ]
-      v ← obtain "place" itself
-      have [ "place" ] [ "bytes", "value" ] itself
-      typed ← learn [ "bytes" ] (points_typed (concrete_of T) whole p v)
-      update [ "value", "alive" ] [ "seen", "value", "alive" ] (law.it m v typed σ lasts)
-      have [ "bytes", "value" ] [ "place" ]
-          (there_is (λ w. points (concrete_of T) whole p w ∗ own T m w) v)
-      finish [ "seen", "place", "alive" ] itself
-
-    -- ---- Any type
-
-    pub any_owned : (T : Name) → OwnedIn ϝ T any_value
-    any_owned T = record { it = λ m v _. by_a_fact {A = Unit {0}} _ _ (forget ⨾ give tt) λ _ _. tt }
-
-    pub any_shared : (T : Name) → SharedIn ϝ T any_value
-    any_shared T = record { it = λ α _ _. tells_nothing α _ }
-
-    -- ---- Numbers
-
-    pub char_owned : OwnedIn ϝ Character of_char
-    char_owned = record {
-      it = λ m v _. by_a_fact _ _ (char_out m v) λ it _. char_facts (number_of m) it.1;
+  mod _ {G : Givens} {α : Lifetime} {c : Constraint} where
+    abbrev shown_inside : (height : ℕ) (inner : Constraint)
+        → inner ≡ unrelaxed c
+        → IsMet G.basics G.budget.wanted.is_total (floor_as_stated c (floor_at G α height)) inner
+        → Shown G α [ c ]
+    shown_inside height inner e met = record {
+      height = height;
+      met = (from_stated G.basics G.budget.wanted.is_total c inner (floor_at G α height) e met, tt);
     }
 
-    pub char_shared : SharedIn ϝ Character of_char
-    char_shared = record {
-      it = λ α m p σ _ lasts. by do
-        begin [ "both" ]
-        update [ "both" ] [ "bytes", "alive" ] (look_char σ m p lasts)
-        z ← obtain "bytes" itself
-        have [] [ "seen" ] (observed_always λ _. char_facts (number_of m) z.1.1)
-        finish [ "seen", "alive" ] itself;
+    -- One that says nothing of a floor.
+    abbrev pub relaxed_fact :
+        Shown G α [ unrelaxed c ] → is_a_fact (unrelaxed c) ≡ true → Shown G α [ c ]
+    relaxed_fact shown e =
+        shown_inside 0 (unrelaxed c) refl (at_any_floor (unrelaxed c) _ _ e shown.met.0)
+      where
+        at_any_floor : (inner : Constraint) (low high : Floor)
+            → is_a_fact inner ≡ true
+            → IsMet G.basics G.budget.wanted.is_total low inner
+            → IsMet G.basics G.budget.wanted.is_total high inner
+        at_any_floor (part_is _ _ _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_floor (constant_is _ _ _ _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_floor (is_copy _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_floor (is_marked _ _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_floor (other_bound _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_floor _ _ _ clash _ = absurd (not_both refl clash)
+
+    abbrev pub relaxed_lasts : {κ : Lifetime}
+        → lasts_the_call κ ≡ unrelaxed c
+        → during_in c (meet α G.budget.witnesses.during) ⊑ κ
+        → Shown G α [ c ]
+    relaxed_lasts {κ} e h = shown_inside 0 (lasts_the_call κ) e (record { satisfied = by_fact h })
+
+    -- The methods of a `dyn` that lasts.
+    abbrev pub relaxed_can_call : {κ : Lifetime}
+        → no_lower_than (partial_calls κ).floor ≡ unrelaxed c
+        → Shown G α [ relaxed_as c (lasts_the_call κ) ]
+        → Shown G α [ c ]
+    relaxed_can_call {κ} e shown =
+        let is_total = G.budget.wanted.is_total in
+        let floor = floor_at G α shown.height in
+        let lasts =
+          subst (λ (inner : Floor). inner.during ⊑ κ) (floor_is c floor)
+            (met_inside G.basics is_total c (lasts_the_call κ) floor
+              shown.met.0).satisfied.fact.lower in
+        let above = above_partial_calls κ (floor_as_stated c floor) lasts in
+        shown_inside shown.height _ e (record { satisfied = by_fact above })
+
+    -- A function pointer's code, which no relaxation affects.
+    abbrev pub relaxed_pointer : {measure : PointerMeasure}
+        → no_lower_than (pointer_floor measure) ≡ unrelaxed c
+        → Shown G α [ no_lower_than (pointer_floor measure) ]
+        → Shown G α [ c ]
+    relaxed_pointer {measure} e shown =
+        let floor = floor_as_stated c (floor_at G α shown.height) in
+        let known = shown.met.0.satisfied.fact.lower in
+        let above = above_pointer measure floor known.measure known.alive known.depth in
+        shown_inside shown.height _ e (record { satisfied = by_fact above })
+
+    -- A pointer with the default contract.
+    pub pointer_in_cycle : no_lower_than (partial_calls []).floor ≡ unrelaxed c → InCycle G α [ c ]
+    pointer_in_cycle e =
+        let is_total = G.budget.wanted.is_total in
+        let low = bounds_floor G.budget (meet α G.budget.witnesses.during) in
+        let above = above_partial_calls [] (floor_as_stated c low) ⊑_static in
+        record {
+          met =
+              (from_stated G.basics is_total c _ low e (record { satisfied = by_fact above }), tt);
+        }
+
+    pub fact_in_cycle : Shown G α [ c ] → needs_no_measure (unrelaxed c) ≡ true → InCycle G α [ c ]
+    fact_in_cycle shown e =
+        let is_total = G.budget.wanted.is_total in
+        let high = floor_at G α shown.height in
+        let low = bounds_floor G.budget (meet α G.budget.witnesses.during) in
+        let met =
+          at_any_measure (unrelaxed c) (floor_as_stated c low) high e
+            (as_stated G.basics is_total c high shown.met.0) in
+        record { met = (from_stated G.basics is_total c (unrelaxed c) low refl met, tt) }
+      where
+        at_any_measure : (inner : Constraint) (floor other : Floor)
+            → needs_no_measure inner ≡ true
+            → IsMet G.basics G.budget.wanted.is_total
+                (record floor { measure = other.measure; generic = other.generic })
+                inner
+            → IsMet G.basics G.budget.wanted.is_total floor inner
+        at_any_measure (lasts_the_call _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_measure (part_is _ _ _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_measure (constant_is _ _ _ _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_measure (is_copy _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_measure (is_marked _ _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_measure (other_bound _) _ _ _ met = record { satisfied = met.satisfied }
+        at_any_measure _ _ _ clash _ = absurd (not_both refl clash)
+
+    pub own_in_cycle : (i : ℕ)
+        → let own = constraint_at G.constraints i in
+          unrelaxed own ≡ unrelaxed c
+          → during_in c (meet α G.budget.witnesses.during) ⊑ during_in own G.budget.witnesses.during
+          → InCycle G α [ c ]
+    own_in_cycle i e lasts =
+        let own = constraint_at G.constraints i in
+        let is_total = G.budget.wanted.is_total in
+        let low = G.budget.witnesses in
+        let met =
+          as_stated G.basics is_total own low
+            (met_at G.basics is_total low G.constraints G.met i) in
+        let floor = bounds_floor G.budget (meet α low.during) in
+        let below : IsBelow (floor_as_stated own low) (floor_as_stated c floor) = record {
+          measure = same_measure;
+          generic = λ _. same_measure;
+          during = lasts;
+          alive = within_refl low.alive;
+          depth = as_deep;
+        } in
+        record {
+          met =
+              (from_stated G.basics is_total c (unrelaxed own) floor e
+                  (met_above G.basics is_total (unrelaxed own) below met),
+                tt);
+        }
+
+    abbrev pub relaxed_own : (i : ℕ)
+        → let own = constraint_at G.constraints i in
+          unrelaxed own ≡ unrelaxed c
+          → during_in c (meet α G.budget.witnesses.during) ⊑ during_in own G.budget.witnesses.during
+          → Shown G α [ c ]
+    relaxed_own i e lasts =
+        let during = meet α G.budget.witnesses.during in
+        let higher : IsBelow (bounds_floor G.budget during) (floor_at G α 0) = record {
+          measure = (to_height G.budget during 0 (meet_right α G.budget.witnesses.during)).measure;
+          generic = λ _. same_measure;
+          during = ⊑_refl;
+          alive = at_most_refl _;
+          depth = as_deep;
+        } in
+        record {
+          height = 0;
+          met =
+              (met_above G.basics G.budget.wanted.is_total c higher (own_in_cycle i e lasts).met.0,
+                tt);
+        }
+
+    abbrev pub with_no_rule : Shown G α [ without_rows c ] → Shown G α [ c ]
+    with_no_rule shown = record {
+      height = shown.height;
+      met = (met_without G.basics G.budget.wanted.is_total c _ shown.met.0, tt);
     }
 
-    pub number_owned :
-        (ty : Ty) → OwnedIn ϝ (Scalar (sort_ty (sort_for ty))) (of_sort S.declarations.target ty)
-    number_owned ty = record {
-      it = λ m v typed.
-          by_a_fact _ _ (scalar_out (sort_ty (sort_for ty)) m v) λ e π. sorted ty m v π typed e;
+    -- For an impl's method whose spec binds the account.
+    abbrev pub relaxed_changing :
+        {w : Concrete} {trait index : ℕ} (f : ChangingContract) (g : f.function.Generics)
+        → let it = instance_at f.function g in
+          method_has w trait index
+              (plain_callable it.callable (unrelaxed c))
+              true
+              (rows_of_change f S.declarations g)
+            ≡ unrelaxed c
+          → method_of (known_part (known_items G)) w trait index []
+            ≡ some (callee_at f.function S.declarations g)
+          → Calls G (calls_changing lower_rank f)
+          → MayRoam f.function
+          → ShownAs G α it.constraints c
+          → Shown G α [ c ]
+    relaxed_changing {w} {trait} {index} f g e found used roams shown =
+        let it = instance_at f.function g in
+        let bounds = shown_within G α it.constraints (λ each. each) c shown in
+        let is_total = G.budget.wanted.is_total in
+        let floor = floor_at G α bounds.height in
+        shown_inside (suc bounds.height) _ e (
+          by_changing_impl G.basics is_total f g (floor_as_stated c floor) (known_items G) w trait
+            index (plain_callable it.callable (unrelaxed c))
+            (by_call G (calls_changing lower_rank f) used) roams
+            (subst (λ inner. AreMet G.basics is_total inner it.constraints) (floor_is c floor)
+              (all_met_inside G.basics is_total c it.constraints floor bounds.met))
+            found)
+
+    mod _ {w : Concrete} {trait index : ℕ} (f : FunctionContract) (g : f.Generics) where
+      -- The impl's own bounds are relaxed in the same way.
+      abbrev pub relaxed_method :
+          method_is w trait index (instance_at f g).callable ≡ unrelaxed c
+          → method_of (known_part (known_items G)) w trait index []
+            ≡ some (callee_at f S.declarations g)
+          → Calls G (calls_function f)
+          → MayRoam f
+          → ShownAs G α (instance_at f g).constraints c
+          → Shown G α [ c ]
+      relaxed_method e found used roams shown =
+          let bounds = shown_within G α (instance_at f g).constraints (λ it. it) c shown in
+          let is_total = G.budget.wanted.is_total in
+          let floor = floor_at G α bounds.height in
+          let all = (instance_at f g).constraints in
+          let code =
+            called G.basics f g (floor_as_stated c floor) (by_call G (calls_function f) used) roams
+              (subst (λ inner. AreMet G.basics is_total inner all) (floor_is c floor)
+                (all_met_inside G.basics is_total c all floor bounds.met)) in
+          shown_inside (suc bounds.height) _ e
+            (met_by_impl G.basics is_total (known_items G) w trait index code found)
+
+      -- It is total only at smaller arguments than the caller's.
+      pub relaxed_in_cycle : (size : Size f)
+          → method_is w trait index
+              (total_below (size.of g) G.budget.size (instance_at f g).callable)
+            ≡ unrelaxed c
+          → method_of (known_part (known_items G)) w trait index []
+            ≡ some (callee_at f S.declarations g)
+          → Calls G (recurs_to f size)
+          → MayRoam f
+          → InCycle G α (map (relaxed_as c) (instance_at f g).constraints)
+          → Shown G α [ c ]
+      relaxed_in_cycle size e found used roams bounds =
+          let is_total = G.budget.wanted.is_total in
+          let floor = bounds_floor G.budget (meet α G.budget.witnesses.during) in
+          let inner = floor_as_stated c floor in
+          let all = (instance_at f g).constraints in
+          let code =
+            called_again G.basics f size g
+              (record G.budget { witnesses = inner; is_enough = G.budget.is_enough }) inner.during
+              (by_call G (recurs_to f size) used) roams
+              (subst (λ it. AreMet G.basics is_total it all) (floor_is c floor)
+                (all_met_inside G.basics is_total c all floor bounds.met)) in
+          shown_inside 0 _ e
+            (met_by_impl G.basics is_total (known_items G) w trait index code found)
+
+      -- For a caller that never claims to end.
+      abbrev pub relaxed_partially :
+          (IsWantedTotal G → ⊥)
+          → method_is w trait index (instance_at f g).callable ≡ unrelaxed c
+          → method_of (known_part (known_items G)) w trait index []
+            ≡ some (callee_at f S.declarations g)
+          → Calls G (calls_partially f)
+          → MayRoam f
+          → ShownAs G α (instance_at f g).constraints c
+          → Shown G α [ c ]
+      relaxed_partially never e found used roams shown =
+          let bounds = shown_within G α (instance_at f g).constraints (λ it. it) c shown in
+          let is_total = G.budget.wanted.is_total in
+          let floor = floor_at G α bounds.height in
+          let inner = floor_as_stated c floor in
+          let all = (instance_at f g).constraints in
+          let code =
+            called_partially G.basics f g inner (by_call G (calls_partially f) used) roams (
+              all_met_for_less G.basics inner all (λ clash. absurd (not_both refl clash))
+                (subst (λ it. AreMet G.basics is_total it all) (floor_is c floor)
+                  (all_met_inside G.basics is_total c all floor bounds.met))) in
+          let any : IsCallable is_total inner (callee_at f S.declarations g)
+              (instance_at f g).callable =
+            record {
+              rows = λ wanted own below allowed.
+                  code.rows wanted own below λ h. absurd (never (allowed h));
+            } in
+          shown_inside bounds.height _ e
+            (met_by_impl G.basics is_total (known_items G) w trait index any found)
+
+  -- ---- The common cases, which need no bound between a call's lifetimes
+
+  abbrev pub IsForTheCall : Givens → Lifetime → Constraint → Type 0
+  IsForTheCall G α c = let κ = meet α G.budget.witnesses.during in κ ≡ during_in c κ
+
+  mod _ {G : Givens} {α : Lifetime} {c : Constraint} where
+    abbrev pub lasts_now : {κ : Lifetime}
+        → lasts_the_call κ ≡ unrelaxed c
+        → IsForTheCall G α c
+        → α ⊑ κ
+        → Shown G α [ c ]
+    lasts_now {κ} e now h =
+        relaxed_lasts e (subst (λ β. β ⊑ κ) now (⊑_trans (meet_left α G.budget.witnesses.during) h))
+
+    -- For a constraint whose lifetime is named, and givens that differ only in their own.
+    abbrev pub shown_outside : (outer : Givens) (shown : Shown outer α [ c ])
+        → let inside : Givens → Basics × Bool × Floor = λ it.
+          let is_total = it.budget.wanted.is_total in
+          (it.basics, is_total, floor_in c (floor_at it α shown.height)) in
+          inside outer ≡ inside G → Shown G α [ c ]
+    shown_outside outer shown same = record {
+      height = shown.height;
+      met =
+          (from_unrelaxed G.basics G.budget.wanted.is_total c (floor_at G α shown.height) (
+              subst (λ (it : Basics × Bool × Floor). IsMet it.0 it.1 it.2 (unrelaxed c)) same
+                (to_unrelaxed outer.basics outer.budget.wanted.is_total c
+                  (floor_at outer α shown.height) shown.met.0)),
+            tt);
     }
 
-    pub number_shared :
-        (ty : Ty) → SharedIn ϝ (Scalar (sort_ty (sort_for ty))) (of_sort S.declarations.target ty)
-    number_shared ty = record {
-      it = λ α m p σ _ lasts. by do
-        begin [ "both" ]
-        let c = scalar (sort_ty (sort_for ty))
-        update [ "both" ] [ "bytes", "alive" ] (look_scalar (sort_ty (sort_for ty)) σ m p lasts)
-        z ← obtain "bytes" itself
-        update [ "bytes", "alive" ] [ "bytes" ] (read_open emp σ c p z.0 lasts)
-        r ← obtain "bytes" itself
-        typed ← learn [ "bytes" ] (second _ ⨾ points_typed c r p z.0)
-        update [ "bytes" ] [ "alive" ] (read_close emp α σ (fpoints c r p z.0))
-        have [] [ "seen" ] (observed_always λ π. sorted ty m z.0 π typed z.1)
-        finish [ "seen", "alive" ] itself;
-    }
+    abbrev pub outlasts_bounds : {κ : Lifetime}
+        → lasts_the_call κ ≡ unrelaxed c
+        → IsForTheCall G α c
+        → G.budget.witnesses.during ⊑ κ
+        → Shown G α [ c ]
+    outlasts_bounds e now lasts =
+        let own = G.budget.witnesses.during in
+        relaxed_lasts e (⊑_trans (subst (λ β. β ⊑ own) now (meet_right α own)) lasts)
 
-    -- ---- A `&mut [T]` whose layout isn't known. `Rules/Sequences` has the others.
+    abbrev pub lasts_always : lasts_the_call [] ≡ unrelaxed c → Shown G α [ c ]
+    lasts_always e = relaxed_lasts e ⊑_static
 
-    pub slice_owned :
-        {A : Type 0} (T : Name) (decode : Ends → Model → A) → OwnedIn ϝ T (of_one_length decode)
-    slice_owned T decode = record {
-      it = λ m _ _.
-          by_a_fact {A = Unit {0}} _ _ (forget ⨾ give tt)
-            λ _ π. record { lower = keeps_length decode π (mut_now m) (π (mut_name m)) };
-    }
+    mod _ (i : ℕ) (e : unrelaxed (constraint_at G.constraints i) ≡ unrelaxed c) where
+      abbrev pub own_now :
+          IsForTheCall G α c
+          → G.budget.witnesses.during ≡ during_in
+              (constraint_at G.constraints i)
+              G.budget.witnesses.during
+          → Shown G α [ c ]
+      own_now now same =
+          relaxed_own i e (transport (λ j. now j ⊑ same j) (meet_right α G.budget.witnesses.during))
 
-    pub slice_shared :
-        {A : Type 0} (T : Name) (decode : Ends → Model → A) → SharedIn ϝ T (of_one_length decode)
-    slice_shared T decode = record {
-      it = λ _ m _ _ _ _. entailed (
-          mono
-            (forget
-              ⨾ observed_always
-                  λ π. record { lower = keeps_length decode π (mut_now m) (π (mut_name m)) })
-            itself);
-    }
+      abbrev pub own_always :
+          [] ≡ during_in (constraint_at G.constraints i) G.budget.witnesses.during → Shown G α [ c ]
+      own_always same =
+          relaxed_own i e
+            (subst (λ κ. during_in c (meet α G.budget.witnesses.during) ⊑ κ) same ⊑_static)
 
-    -- ---- References
+      pub own_now_in_cycle :
+          IsForTheCall G α c
+          → G.budget.witnesses.during ≡ during_in
+              (constraint_at G.constraints i)
+              G.budget.witnesses.during
+          → InCycle G α [ c ]
+      own_now_in_cycle now same =
+          own_in_cycle i e
+            (transport (λ j. now j ⊑ same j) (meet_right α G.budget.witnesses.during))
 
-    mod _ {T : Name} {F : TypeFacts} (κ : Lifetime) (outlives : ϝ ⊑ κ) where
-      pub ref_owned : SharedIn ϝ T F → OwnedIn ϝ (Ref κ T) F
-      ref_owned law = record {
-        it = λ m v _ σ lasts. by do
-          begin [ "value", "alive" ]
-          have [ "value" ] [ "value", "copy" ] (ref_twice κ T m v)
-          have [ "copy" ] [ "copy" ] (ref_out κ T m v)
-          update [ "copy", "alive" ] [ "seen", "alive" ]
-              (law.it κ m (pointer_of v) σ lasts (⊑_trans lasts outlives))
-          finish [ "seen", "value", "alive" ] itself;
-      }
+      pub own_always_in_cycle :
+          [] ≡ during_in (constraint_at G.constraints i) G.budget.witnesses.during
+          → InCycle G α [ c ]
+      own_always_in_cycle same =
+          own_in_cycle i e
+            (subst (λ κ. during_in c (meet α G.budget.witnesses.during) ⊑ κ) same ⊑_static)
 
-      pub ref_shared : SharedIn ϝ T F → SharedIn ϝ (Ref κ T) F
-      ref_shared law = record {
-        it = λ α m l σ lasts is_shared. by do
-          begin [ "both" ]
-          update [ "both" ] [ "view", "alive" ] (look_ref κ T σ m l is_shared)
-          p ← obtain "view" itself
-          have [ "view" ] [ "view" ] (second _)
-          update [ "view", "alive" ] [ "seen", "alive" ]
-              (law.it κ m p σ lasts (⊑_trans lasts outlives))
-          finish [ "seen", "alive" ] itself;
-      }
+      pub own_meanwhile_in_cycle :
+          IsForTheCall G α c
+          → G.budget.witnesses.during ⊑ during_in
+              (constraint_at G.constraints i)
+              G.budget.witnesses.during
+          → InCycle G α [ c ]
+      own_meanwhile_in_cycle now lasts =
+          let own = G.budget.witnesses.during in
+          own_in_cycle i e (⊑_trans (subst (λ β. β ⊑ own) now (meet_right α own)) lasts)
 
-      -- Half of the token opens the borrow, and the rest is for what is inside.
-      pub mut_owned : OwnedIn ϝ T F → OwnedIn ϝ (Mut κ T) (behind_a_mut F)
-      mut_owned law = record {
-        it = λ m v _ σ lasts. by do
-          begin [ "value", "alive" ]
-          let τ = halved σ
-          is_mut ← learn [ "value" ] (mut_shape κ T m v)
-          have [ "value" ] [ "value" ] (along (λ n. own (Mut κ T) n v) is_mut)
-          have [ "alive" ] [ "outer", "inner" ] (alive_split σ)
-          update [ "value", "outer" ] [ "opened", "place" ]
-              (mut_open emp τ T (mut_name m) (mut_now m) v (⊑_trans lasts outlives))
-          update [ "place", "inner" ] [ "seen", "place", "inner" ]
-              (stored_in law (mut_now m) (pointer_of v) τ lasts)
-          update [ "opened", "place" ] [ "value", "outer" ]
-              (mut_close emp κ τ T (mut_name m) (mut_now m) v)
-          have [ "value" ] [ "value" ] (along (λ n. own (Mut κ T) n v) (sym is_mut))
-          have [ "outer", "inner" ] [ "alive" ] (alive_join σ)
-          finish [ "seen", "value", "alive" ] itself;
-      }
+      -- It holds throughout a lifetime which lasts.
+      abbrev pub own_meanwhile :
+          IsForTheCall G α c
+          → G.budget.witnesses.during ⊑ during_in
+              (constraint_at G.constraints i)
+              G.budget.witnesses.during
+          → Shown G α [ c ]
+      own_meanwhile now lasts =
+          let own = G.budget.witnesses.during in
+          relaxed_own i e (⊑_trans (subst (λ β. β ⊑ own) now (meet_right α own)) lasts)
 
-      pub mut_shared : SharedIn ϝ T F → SharedIn ϝ (Mut κ T) (behind_a_mut F)
-      mut_shared law = record {
-        it = λ α m l σ lasts is_shared. by do
-          begin [ "value", "alive" ]
-          let β = meet α κ
-          let both = ⊑_meet is_shared (⊑_trans lasts outlives)
-          have [] [ "included" ] (included_statically (meet_left α κ))
-          have [ "included", "value" ] [ "value" ] (shared_included (Mut κ T) β α m l)
-          update [ "value", "alive" ] [ "view", "alive" ] (look_mut T σ m l both (meet_right α κ))
-          z ← obtain "view" itself
-          have [ "view" ] [ "view" ] (second _)
-          update [ "view", "alive" ] [ "seen", "alive" ] (law.it β (mut_now m) z.0 σ lasts both)
-          finish [ "seen", "alive" ] itself;
-      }
+  pub own_lasts : (G : Givens) (κ : Lifetime) (i : ℕ)
+      → constraint_at G.constraints i ≡ lasts_the_call κ
+      → G.budget.witnesses.during ⊑ κ
+  own_lasts G _ i e =
+      (subst (IsMet G.basics G.budget.wanted.is_total G.budget.witnesses) e
+        (met_at G.basics _ _ G.constraints G.met i)).satisfied.fact.lower
 
-    -- ---- Fields
-
-    pub others_owned : {fields : Name} → OwnedFieldsIn ϝ fields any_value
-    others_owned = record {
-      it = λ _ _ _. by_a_fact {A = Unit {0}} _ _ (forget ⨾ give tt) λ _ _. tt;
-    }
-
-    pub others_shared : {fields : Name} → SharedFieldsIn ϝ fields any_value
-    others_shared = record { it = λ α _ _. tells_nothing α _ }
-
-    mod _ {T rest : Name} {F G : TypeFacts} where
-      pub first_owned :
-          OwnedIn ϝ T F → OwnedFieldsIn ϝ rest G → OwnedFieldsIn ϝ (args T rest) (field_and F G)
-      first_owned this others = record {
-        it = λ m values typed σ lasts. by do
-          begin [ "all", "alive" ]
-          have [ "all" ] [ "this", "others" ] itself
-          update [ "this", "alive" ] [ "seen", "this", "alive" ]
-              (this.it (left_of m) (first_value values) typed.0 σ lasts)
-          update [ "others", "alive" ] [ "more", "others", "alive" ]
-              (others.it (right_of m) (other_values values) typed.1 σ lasts)
-          have [ "seen", "more" ] [ "seen" ] (observed_both (F (left_of m)) (G (right_of m)))
-          have [ "this", "others" ] [ "all" ] itself
-          finish [ "seen", "all", "alive" ] itself;
-      }
-
-      pub first_shared :
-          SharedIn ϝ T F → SharedFieldsIn ϝ rest G → SharedFieldsIn ϝ (args T rest) (field_and F G)
-      first_shared this others = record {
-        it = λ α m address σ lasts is_shared. by do
-          begin [ "all", "alive" ]
-          have [ "all" ] [ "this", "others" ] itself
-          update [ "this", "alive" ] [ "seen", "alive" ]
-              (this.it α (left_of m) (address 0) σ lasts is_shared)
-          update [ "others", "alive" ] [ "more", "alive" ]
-              (others.it α (right_of m) (λ i. address (suc i)) σ lasts is_shared)
-          have [ "seen", "more" ] [ "seen" ] (observed_both (F (left_of m)) (G (right_of m)))
-          finish [ "seen", "alive" ] itself;
-      }
-
-    -- These don't name the field's type.
-    mod _ {T rest : Name} {G : TypeFacts} where
-      pub skip_owned :
-          OwnedFieldsIn ϝ rest G → OwnedFieldsIn ϝ (args T rest) (field_and any_value G)
-      skip_owned = first_owned (any_owned T)
-
-      pub skip_shared :
-          SharedFieldsIn ϝ rest G → SharedFieldsIn ϝ (args T rest) (field_and any_value G)
-      skip_shared = first_shared (any_shared T)
-
-    -- ---- Declared types. `Rules/VariantFacts` has an enum's fields.
-
-    fields_give : {fields : Name} {F G : TypeFacts}
-        → OwnedFieldsIn ϝ fields F
-        → ((m : Model) (π : Ends) → F m π → G m π)
-        → OwnedFieldsIn ϝ fields G
-    fields_give {F} {G} law implies = record {
-      it = λ m values typed σ lasts.
-          law.it m values typed σ lasts
-          ▸ entailed (mono (observed_mono {P = F m} {Q = G m} (implies m)) itself);
-    }
-
-    mod _ {T rest : Name} where
-      pub first_is_empty :
-          OwnedIn ϝ T (valid_and any_value no_value) → OwnedFieldsIn ϝ (args T rest) no_value
-      first_is_empty this = fields_give (first_owned this others_owned) λ _ _ facts. facts.0.1
-
-      pub later_is_empty : OwnedFieldsIn ϝ rest no_value → OwnedFieldsIn ϝ (args T rest) no_value
-      later_is_empty others = fields_give (first_owned (any_owned T) others) λ _ _ facts. facts.1
-
-    variant_gives : (fields : ℕ → Name) (empty : List Bool)
-        → EachVariantGives ϝ fields empty
-        → (k : ℕ) → OwnedFieldsIn ϝ (fields k) (unless_empty empty k)
-    variant_gives _ [] _ _ = others_owned
-    variant_gives _ (_ ∷ _) each zero = each.0
-    variant_gives fields (_ ∷ later) each (suc k) =
-        variant_gives (λ j. fields (suc j)) later each.1 k
-
-    mod _ {d : Datatype} (declared : IsDeclared d) where
-      pub owned_variant : (G : ℕ → TypeFacts)
-          → ((k : ℕ)
-              → ltb k (name_count d.variants) ≡ true
-              → OwnedFieldsIn ϝ (name_at d.variants k) (G k))
-          → OwnedIn ϝ d.name λ m. valid_and d.IsValid (G (variant_number m)) m
-      owned_variant G each = record {
-        it = λ m v typed σ lasts. by do
-          begin [ "value", "alive" ]
-          let c = concrete_of d.name
-          let k = variant_number m
-          let fields = name_at d.variants k
-          have [ "value" ] [ "valid", "value" ] (declared.opens m v)
-          have [ "valid" ] [ "valid", "seen" ] (observed_twice (d.IsValid m))
-          is ← obtain "value" (data_unpack c d.variants m v)
-          let have_types =
-              fields_typed (is_variant d.variants declared.has_variants k is.in_range)
-                (typed_values fields (values_in v))
-                (subst (HasType c)
-                  (sym (ap (aggregate c k) (spread_typed fields (values_in v)) ∙ is.value_is))
-                  typed)
-          update [ "value", "alive" ] [ "more", "value", "alive" ]
-              ((each k is.in_range).it (right_of m) (values_in v) have_types σ lasts)
-          have [ "valid", "value" ] [ "value" ] (mono itself (data_pack is) ⨾ declared.closes m v)
-          have [ "seen", "more" ] [ "seen" ] (observed_both (d.IsValid m) (G k (right_of m)))
-          finish [ "seen", "value", "alive" ] itself;
-      }
-
-      owned_data : {G : TypeFacts}
-          → ((k : ℕ)
-              → ltb k (name_count d.variants) ≡ true
-              → OwnedFieldsIn ϝ (name_at d.variants k) G)
-          → OwnedIn ϝ d.name (valid_and d.IsValid G)
-      owned_data {G} = owned_variant λ _. G
-
-      pub variants_owned : (empty : List Bool)
-          → EachVariantGives ϝ (name_at d.variants) empty
-          → OwnedIn ϝ d.name (valid_with d.IsValid empty)
-      variants_owned empty each =
-          owned_variant (unless_empty empty) λ k _. variant_gives (name_at d.variants) empty each k
-
-      pub shared_variant : (G : ℕ → TypeFacts)
-          → ((k : ℕ)
-              → ltb k (name_count d.variants) ≡ true
-              → SharedFieldsIn ϝ (name_at d.variants k) (G k))
-          → SharedIn ϝ d.name λ m. valid_and d.IsValid (G (variant_number m)) m
-      shared_variant G each = record {
-        it = λ α m p σ lasts is_shared. by do
-          begin [ "both" ]
-          let k = variant_number m
-          update [ "both" ] [ "view", "alive" ] (declared.opens_shared α σ m p is_shared)
-          have [ "view" ] [ "seen", "view" ] itself
-          update [ "view", "alive" ] [ "view", "alive" ]
-              (look_padded d.variants σ m p declared.has_variants is_shared)
-          have [ "view" ] [ "padding", "tag", "view" ] itself
-          is ← obtain "padding" itself
-          update [ "view", "alive" ] [ "more", "alive" ] (
-              (each k is.0).it α (right_of m) (λ i. field_pointer (concrete_of d.name) k i p) σ
-                lasts is_shared)
-          have [ "seen", "more" ] [ "seen" ] (observed_both (d.IsValid m) (G k (right_of m)))
-          finish [ "seen", "alive" ] itself;
-      }
-
-      shared_data : {G : TypeFacts}
-          → ((k : ℕ)
-              → ltb k (name_count d.variants) ≡ true
-              → SharedFieldsIn ϝ (name_at d.variants k) G)
-          → SharedIn ϝ d.name (valid_and d.IsValid G)
-      shared_data {G} = shared_variant λ _. G
-
-      pub enum_owned : OwnedIn ϝ d.name (valid_and d.IsValid any_value)
-      enum_owned = owned_data λ _ _. others_owned
-
-      pub enum_shared : SharedIn ϝ d.name (valid_and d.IsValid any_value)
-      enum_shared = shared_data λ _ _. others_shared
-
-      pub empty_owned : name_count d.variants ≡ 0 → OwnedIn ϝ d.name (valid_and d.IsValid no_value)
-      empty_owned is_empty = owned_data {G = no_value} λ k e. absurd (none_is_below _ is_empty k e)
-
-      pub empty_shared :
-          name_count d.variants ≡ 0 → SharedIn ϝ d.name (valid_and d.IsValid no_value)
-      empty_shared is_empty =
-          shared_data {G = no_value} λ k e. absurd (none_is_below _ is_empty k e)
-
-      pub struct_owned : {G : TypeFacts}
-          → name_count d.variants ≡ 1
-          → OwnedFieldsIn ϝ (name_at d.variants 0) G
-          → OwnedIn ϝ d.name (valid_and d.IsValid G)
-      struct_owned {G} is_struct law = owned_data λ k e.
-          subst (λ j. OwnedFieldsIn ϝ (name_at d.variants j) G)
-            (is_the_first (name_count d.variants) is_struct k e) law
-
-      pub struct_shared : {G : TypeFacts}
-          → name_count d.variants ≡ 1
-          → SharedFieldsIn ϝ (name_at d.variants 0) G
-          → SharedIn ϝ d.name (valid_and d.IsValid G)
-      struct_shared {G} is_struct law = shared_data λ k e.
-          subst (λ j. SharedFieldsIn ϝ (name_at d.variants j) G)
-            (is_the_first (name_count d.variants) is_struct k e) law
-
-  -- ---- The rule
-
-  pub by_its_type :
-      {X : Typing} {Γ : Context} {route : Route} {ϝ : Lifetime} {L : Loans} {v : Later}
-      {g : Assigned × Position} {purpose : Purpose} {C : Cell} {form : Form C}
-      {H : Skeleton ϝ C form} (F : TypeFacts)
-      → ((m : Model) → GivesFacts (all_alive Γ) (mean (C.full m)) (F m))
-      → Free L
-      → all_alive Γ ⊑ ϝ
-      → Reached X (with_fact (λ π. F (v π) π) Γ) purpose route (held_by H clean v) g
-      → Reached X Γ purpose route (held_by H L v) g
-  by_its_type {X} {Γ} {L} {v} {H} F tells free is_usable next = record {
-    it = λ ended spot. do
-      let E = atoms_of Γ ended
-      let scope = scope_at spot
-      update [ "tools", "place" ] [ "tools", "place" ]
-          (take_whole H E scope spot.token L v (⊑_trans spot.extends is_usable) free)
-      m ← obtain "place" itself
-      have [ "place" ] [ "value", "same", "copy" ] (mono itself (observed_twice _))
-      have [ "tools" ] [ "alive", "dead" ] itself
-      update [ "value", "alive" ] [ "seen", "value", "alive" ] (tells m spot.token spot.extends)
-      have [ "alive", "dead" ] [ "tools" ] itself
-      have [ "facts", "seen", "copy" ] [ "facts" ] (
-          mono itself
-            (observed_from_both (F m) (λ π. v π ≡ m) λ π holds e. subst (λ n. F n π) (sym e) holds)
-          ⨾ observed_both Γ.Facts λ π. F (v π) π)
-      update [ "value", "same" ] [ "place" ] (put_whole H E scope v m)
-      staying next ended spot itself;
-  }
+  -- One of the function's own pointers. It needs no lock level, so it also serves under a lock.
+  abbrev pub can_call_given :
+      {G : Givens} {α : Lifetime} {measure : PointerMeasure} (own : Givens) (i : ℕ)
+      → constraint_at own.constraints i ≡ no_lower_than (pointer_floor measure)
+      → ◌≡◌ {A = Measure × Alive × Depth}
+          (own.budget.witnesses.measure, alive_for own.budget.wanted.is_total own.budget.witnesses,
+            depth_for G.budget.wanted.is_total own.budget.witnesses)
+          (G.budget.witnesses.measure, G.alive,
+            depth_for G.budget.wanted.is_total G.budget.witnesses)
+      → Shown G α [ no_lower_than (pointer_floor measure) ]
+  can_call_given {G} {α} {measure} own i e is_same =
+      let met =
+        subst (IsMet own.basics own.budget.wanted.is_total own.budget.witnesses) e
+          (met_at own.basics _ _ own.constraints own.met i) in
+      let enough =
+        ⪯_trans
+          (subst (λ it. measure.measure ⪯ it) (λ j. (is_same j).0) met.satisfied.fact.lower.measure)
+          (to_height G.budget _ 0 (meet_right α G.budget.witnesses.during)).measure in
+      let low = own.budget.witnesses in
+      let within = within_trans measure.alive low.alive G.alive met.satisfied.fact.lower.alive (
+        subst (Within low.alive) (λ j. (is_same j).1)
+          (alive_for_less true own.budget.wanted.is_total low λ _. refl)) in
+      let above =
+        above_pointer measure (floor_at G α 0) enough
+          (within_trans measure.alive G.alive G.budget.witnesses.alive within G.has_alive)
+          (subst (IsNoDeeper measure.depth) ((λ j. (is_same j).2) ∙ G.has_depth)
+            (seen_depth G.budget.wanted.is_total low met.satisfied.fact.lower.depth)) in
+      record { height = 0; met = (record { satisfied = by_fact above }, tt) }

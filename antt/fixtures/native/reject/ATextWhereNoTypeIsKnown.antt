@@ -1,8 +1,13 @@
--- expect: reject [CannotInfer] claim
+-- expect: reject [ExpectedRecord] pair
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A quoted text is checked, never inferred, as a numeral is.
-from Prim.Native.Nat use ℕ
+-- The first component of `q` is determined to be the literal 2, a constructor form, and the clause writes a tuple
+-- pattern there.
+-- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `pair`; broken: a tuple pattern for `suc _`
+from Prim.Native.Nat use ℕ, zero, suc
 
-claim : ℕ
-claim = let x = "a" in 0
+data P : (ℕ × ℕ) → Type 0 where
+  mk : P (2, 3)
+
+abbrev pair : (q : ℕ × ℕ) → P q → ℕ
+pair ((x, y), _) mk = 1

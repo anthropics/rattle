@@ -1,293 +1,438 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Variables of one open type share an allocation, so a call pays once for each type.
-//!
-//! The first member's home holds the distance between buffers, and the second's holds the address of
-//! the lowest. A use of a member computes its buffer's address from those.
+//! Intrinsics: addresses, atomics, and calls to the runtime.
 
-ghost { from Rattle.limits.specs.TheConstants use MAX_OFFSET };
-ghost { from Rattle.x64_backend.specs.Frames.Pools use AreSeated, Seating };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.assembler.specs.Assembler use When };
+ghost { from Rattle.assembler.specs.Machine use bit };
+ghost {
+  from Rattle.assembler.types use
+    instruction-Condition as Condition, instruction-Register as Register
+};
+ghost { from Rattle.mir.specs.Meaning use binary_op_of, intrinsic_of, name_of, operand_of, ty_of };
+ghost { from Rattle.x64_backend.specs.Emits use Adds, Agrees, Emits, EmitsUsing };
+ghost { from Rattle.x64_backend.specs.Statements.Forms use is_on_scalars };
+ghost { from Rattle.x64_backend.specs.Meaning use repr_from, scalar_from };
+ghost { from Rattle.x64_backend.specs.SystemCalls use system_call_id };
+ghost { from Rattle.x64_backend.types use frame-Repr as Repr };
+ghost { from Rattle.x64_refinement.specs.Convention use word_register };
+ghost { from Rattle.x64_refinement.specs.Internal.Codegen use LoadWord, has_sign, small };
+ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan, local_repr, repr_of };
+ghost { use Rattle.x64_refinement.specs.Internal.Intrinsic as spec };
+ghost { use Rattle.x64_refinement.specs.Internal.Value as values };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
+ghost { from std.List use map };
 
+use crate::call::WORD_REGISTERS;
 use crate::codegen::Codegen;
-use crate::frame::{Frame, Repr, at};
-use crate::generic::SIZE;
+use crate::frame::{Repr, Scalar, TABLES, at};
+use crate::long::wide::{gives_two, on_two_words};
 use crate::refusal::Refusal;
 use assembler::Instruction::*;
 use assembler::Register::*;
-use assembler::RelativeOp::JumpIf;
-use assembler::Source::{Imm, Mem, Reg};
-use assembler::{Address, AluOp, Condition, Register};
-use limits::MAX_OFFSET;
-use mir::{Local, TermIndex};
-use object::{Runtime, Symbol};
-use std::marker::Model;
-
-/// The variables of one type.
-#[derive(Clone, Copy)]
-pub struct Pool {
-    pub(crate) size: u32,
-    pub(crate) first: Local,
-    pub(crate) second: Local,
-}
-
-/// A variable that may share: its type, and how many of that type come before it.
-#[derive(Clone, Copy)]
-pub struct Seat {
-    pub(crate) term: TermIndex,
-    pub(crate) rank: u32,
-}
-
-/// A variable that does share.
-#[derive(Clone, Copy)]
-pub struct Member {
-    pub(crate) seat: Seat,
-    pub(crate) pool: Pool,
-    pub(crate) ghost fits: { (seat.rank < pool.size) × (2 < pool.size) × (pool.size ≤ MAX_OFFSET) },
-}
-
-#[derive(Drop)]
-pub struct Pools {
-    /// For each local. Those past the end have none.
-    seats: Vec<Option<Seat>>,
-    /// For each term. Those past the end are empty.
-    pools: Vec<Pool>,
-    ghost invariant: {
-        AreSeated seats pools
-    },
-}
-
-impl Model for Pools {
-    ghost Value = { Seating };
-
-    ghost Pools = {
-        λ seats pools. record { seats = seats; pools = pools }
-    };
-}
-
-impl Pools {
-    ghost { from Rattle.layout.specs.Errors use to_maybe };
-    ghost { from Rattle.x64_backend.specs.Emits use HasHomes };
-    ghost {
-      from Rattle.x64_backend.specs.Frames.Pools use Enters, HasPools, IsMember, Joins, pool_at
-    };
-    ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan, is_pooled, pool_of };
-
-    pub fn none() -> Pools
-        ensures { result ≡ record { seats = []; pools = [] } }
-    {
-        Pools {
-            seats: Vec::new(),
-            pools: Vec::new(),
-        }
-    }
-
-    /// A scope's variables would change the pools, so a function with `room` for some has none.
-    pub fn new(frame: &Frame<'_>, parameters: usize, room: u32) -> Result<Pools, Refusal>
-        ensures {
-            IfOk result λ it. (plan : Plan)
-              → HasHomes plan frame.now
-              → (parameters ≡ length plan.f.parameters) × (plan.room ≡ room)
-              → HasPools plan it
-        }
-    {
-        let mut pools = Pools::none();
-        if room > 0 || !frame.has_open_locals() {
-            return Ok(pools);
-        }
-
-        for local in 0..frame.own_count() {
-            pools.add(local, Pools::shared_term(frame, parameters, local)?);
-        }
-        Ok(pools)
-    }
-
-    /// A parameter's home first holds its argument, and a vector has a room below its buffer.
-    fn shared_term(
-        frame: &Frame<'_>,
-        parameters: usize,
-        local: Local,
-    ) -> Result<Option<TermIndex>, Refusal>
-        requires { local < frame.now.own }
-        ensures {
-            IfOk result λ it. (plan : Plan)
-              → HasHomes plan frame.now
-              → (parameters ≡ length plan.f.parameters) × (plan.room ≡ 0)
-              → to_maybe it ≡ pool_of plan local
-        }
-    {
-        let Repr::Open(term) = frame.entry(local)?.repr else {
-            return Ok(None);
-        };
-        if (local as usize) < parameters || frame.has_spare(local) {
-            return Ok(None);
-        }
-        Ok(Some(term))
-    }
-
-    fn add(&mut self, local: Local, term: Option<TermIndex>)
-        requires { (length self.old.seats ≡ local) × (local < MAX_OFFSET) }
-        ensures { Joins self.old self.new local term }
-    {
-        let Some(term) = term else {
-            return self.seats.push(None);
-        };
-        let rank = Pools::enter(&mut self.pools, term, local);
-        self.seats.push(Some(Seat { term, rank }));
-    }
-
-    /// Gives the new member's rank.
-    fn enter(pools: &mut Vec<Pool>, term: TermIndex, local: Local) -> u32
-        requires { (pool_at pools.old term).size < MAX_OFFSET }
-        ensures rank { result ≡ (pool_at pools.old term).size }
-        ensures enters { Enters pools.old pools.new term local }
-    {
-        if term as usize >= pools.len() {
-            pools.resize(term as usize + 1, EMPTY);
-        }
-
-        let pool = pools[term as usize];
-        pools[term as usize] = pool.with(local);
-        pool.size
-    }
-
-    /// Sharing pays from three buffers on.
-    pub fn member(&self, local: Local) -> Option<Member>
-        ensures shares {
-            IfSome result λ it. (plan : Plan) → HasPools plan self.now → IsMember plan local it
-        }
-        ensures alone {
-            result ≡ None → (plan : Plan) → HasPools plan self.now → is_pooled plan local ≡ false
-        }
-    {
-        let seat = (*self.seats.get(local as usize)?)?;
-        let pool = self.pools.as_slice()[seat.term as usize];
-        if pool.size < 3 {
-            return None;
-        }
-        Some(Member { seat, pool })
-    }
-}
-
-const EMPTY: Pool = Pool {
-    size: 0,
-    first: 0,
-    second: 0,
-};
-
-impl Pool {
-    ghost { from Rattle.x64_backend.specs.Frames.Pools use Counts };
-
-    fn with(self, local: Local) -> Pool
-        requires { self.size < MAX_OFFSET }
-        ensures { Counts self result local }
-    {
-        Pool {
-            size: self.size + 1,
-            first: if self.size == 0 { local } else { self.first },
-            second: if self.size == 1 { local } else { self.second },
-        }
-    }
-}
+use assembler::Source::{Imm, Reg};
+use assembler::{AluOp, Condition, LockedOp, Register, RelativeOp, Source, Width};
+use base::ItemId;
+use mir::{BinaryOp, Intrinsic, List, Local, Mode, Operand, Ordering, Ty, UnaryOp};
+use object::Runtime;
 
 impl<'a> Codegen<'a> {
-    ghost { from Rattle.assembler.specs.Assembler use Is, When };
-    ghost { from Rattle.x64_backend.specs.Emits use Adds, Agrees, Emits };
-    ghost { from Rattle.x64_backend.specs.Frames.Pools use IsMember };
-    ghost { from Rattle.x64_refinement.specs.Instructions use Instruction };
-    ghost { from Rattle.x64_refinement.specs.Internal.Codegen use AddStrides, LoadBuffer, small };
-    ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan };
-    ghost {
-      from Rattle.x64_refinement.specs.Internal.Prologue use AllocatePool, MeasurePool, SetUpMember
-    };
-
-    /// Leaves the address of an open local's buffer in a register.
-    pub fn load_buffer(&mut self, to: Register, local: Local) -> Result<(), Refusal>
-        ensures emits { OnOk result (Emits self.old self.new (λ plan. LoadBuffer plan to local)) }
-        ensures same { self.new ≡ record self.old { asm = self.new.asm } }
-    {
-        let Some(member) = self.pools.member(local) else {
-            self.emit(Mov(to, Mem(self.local_home(local)?.address)));
-            return Ok(());
-        };
-        let stride = self.local_home(member.pool.first)?.address;
-        let lowest = self.local_home(member.pool.second)?.address;
-
-        self.add_strides(to, stride, lowest, member.seat.rank);
-        Ok(())
-    }
-
-    fn add_strides(&mut self, to: Register, stride: Address, lowest: Address, count: u32)
-        requires { count ≤ MAX_OFFSET }
-        ensures { Adds self.old self.new (AddStrides to stride lowest count) }
-    {
-        if count == 0 {
-            return self.emit(Mov(to, Mem(lowest)));
-        }
-
-        self.emit(Mov(to, Mem(stride)));
-        self.multiply(to, count);
-        self.emit(Alu(AluOp::Add, to, Mem(lowest)));
-    }
-
-    fn multiply(&mut self, to: Register, count: u32)
-        requires { count ≤ MAX_OFFSET }
+    pub fn intrinsic(
+        &mut self,
+        local: Local,
+        intrinsic: Intrinsic<'_>,
+        operands: List<'_, Operand>,
+    ) -> Result<(), Refusal>
         ensures {
-            Adds self.old self.new (When (ltb 1 count) (Is (Instruction.Imul to (small count))))
+            OnOk result (
+              EmitsUsing self.old self.new (λ plan.
+                spec.IntrinsicCode plan self.old.depth local
+                  (intrinsic_of intrinsic)
+                  (map operand_of operands)))
         }
     {
-        if count > 1 {
-            self.emit(Imul(to, Imm(count as i32)));
-        }
-    }
-
-    /// The first two members set up the pool.
-    pub fn set_up_member(&mut self, local: Local, member: Member) -> Result<(), Refusal>
-        requires { (plan : Plan) → Agrees plan self.old → IsMember plan local member }
-        ensures { OnOk result (Emits self.old self.new (λ plan. SetUpMember plan local)) }
-    {
-        match member.seat.rank {
-            0 => self.measure_pool(local, member.seat.term)?,
-            1 => self.allocate_pool(local, member)?,
-            _ => {}
+        if is_repeat(&intrinsic) {
+            self.repeat(local, operands)?;
+        } else if retries(&intrinsic) {
+            self.fetch_by_retrying(local, &intrinsic, operands)?;
+        } else if moves_value(&intrinsic) {
+            self.move_value(local, &intrinsic, operands)?;
+        } else if gives_two(&intrinsic) {
+            on_two_words(self, local, &intrinsic, operands)?;
+        } else {
+            self.scalar_intrinsic(local, &intrinsic, operands)?;
         }
         Ok(())
     }
 
-    /// A buffer takes as much as `allocate` would give it.
-    fn measure_pool(&mut self, local: Local, term: TermIndex) -> Result<(), Refusal>
-        ensures { OnOk result (Emits self.old self.new (λ plan. MeasurePool plan term local)) }
+    fn scalar_intrinsic(
+        &mut self,
+        local: Local,
+        intrinsic: &Intrinsic<'_>,
+        operands: List<'_, Operand>,
+    ) -> Result<(), Refusal>
+        requires { is_on_scalars intrinsic.now ≡ true }
+        ensures {
+            OnOk result (
+              Emits self.old self.new (λ plan.
+                spec.ScalarIntrinsic plan local
+                  (intrinsic_of intrinsic.now)
+                  (map operand_of operands)))
+        }
     {
-        self.load_table(Rax, term)?;
-        self.emit(Mov(Rax, Mem(at(Rax, SIZE))));
-        self.emit(Alu(AluOp::Add, Rax, Imm(16)));
-        self.emit(Alu(AluOp::And, Rax, Imm(-16)));
-        self.store(self.local_home(local)?.address, Rax);
+        // The operands of a wider atomic don't fit the registers.
+        if let Some(ty) = stored_type(intrinsic) {
+            self.atomic_scalar(ty)?;
+        }
+
+        let count = operands.len();
+        self.load_operands(operands)?;
+        self.operate(intrinsic, count)?;
+        self.take_answer(local)?;
         Ok(())
     }
 
-    fn allocate_pool(&mut self, local: Local, member: Member) -> Result<(), Refusal>
+    fn fetch_by_retrying(
+        &mut self,
+        local: Local,
+        intrinsic: &Intrinsic<'_>,
+        mut operands: List<'_, Operand>,
+    ) -> Result<(), Refusal>
+        requires { spec.retries (intrinsic_of intrinsic.now) ≡ true }
+        ensures {
+            OnOk result (
+              Emits self.old self.new (λ plan.
+                spec.FetchByRetrying plan local
+                  (intrinsic_of intrinsic.now)
+                  (map operand_of operands)))
+        }
+    {
+        let Intrinsic::Fetch(op, _, ty) = *intrinsic else {
+            unreachable!()
+        };
+        let Some(pointer) = operands.next() else {
+            return Err(Refusal::IllTyped);
+        };
+        let Some(value) = operands.next() else {
+            return Err(Refusal::IllTyped);
+        };
+
+        let scalar = self.atomic_scalar(ty)?;
+        retry_loop(self, op, scalar, pointer, value)?;
+        self.take_answer(local)?;
+        Ok(())
+    }
+
+    /// From the guess in `rax`, this leaves the new value in `rdx`.
+    fn prepare_try(
+        &mut self,
+        op: BinaryOp,
+        scalar: Scalar,
+        pointer: Operand,
+        value: Operand,
+    ) -> Result<(), Refusal>
+        ensures {
+            OnOk result (
+              Emits self.old self.new (λ plan.
+                spec.PrepareTry plan
+                  (binary_op_of op)
+                  (scalar_from scalar)
+                  (operand_of pointer)
+                  (operand_of value)))
+        }
+    {
+        self.extend(scalar);
+        self.emit(Mov(R8, Reg(Rax)));
+        self.fetch_operator(op, scalar, value)?;
+
+        self.emit(Mov(Rdx, Reg(Rax)));
+        self.emit(Mov(Rax, Reg(R8)));
+        self.load_scalar(Rdi, pointer)?;
+        Ok(())
+    }
+
+    fn fetch_operator(
+        &mut self,
+        op: BinaryOp,
+        scalar: Scalar,
+        value: Operand,
+    ) -> Result<(), Refusal>
+        ensures {
+            OnOk result (
+              Emits self.old self.new (λ plan.
+                spec.FetchOperator plan (binary_op_of op) (scalar_from scalar) (operand_of value)))
+        }
+    {
+        match op {
+            BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => {
+                self.word_binary(op, scalar, value)?
+            }
+            BinaryOp::BitNand => {
+                self.load_scalar(Rcx, value)?;
+                self.emit(Alu(AluOp::And, Rax, Reg(Rcx)));
+                self.unary(UnaryOp::Not, scalar)?;
+            }
+            BinaryOp::Min(_) => {
+                self.load_scalar(Rcx, value)?;
+                self.emit(Alu(AluOp::Cmp, Rcx, Reg(Rax)));
+                self.emit(Cmov(less(scalar), Rax, Rcx));
+            }
+            BinaryOp::Max(_) => {
+                self.load_scalar(Rcx, value)?;
+                self.emit(Alu(AluOp::Cmp, Rax, Reg(Rcx)));
+                self.emit(Cmov(less(scalar), Rax, Rcx));
+            }
+            _ => return Err(Refusal::Unsupported),
+        }
+        Ok(())
+    }
+
+    /// Loads the first six operands into the argument registers. Only a system call has more, and
+    /// Linux doesn't take such a call.
+    pub fn load_operands(&mut self, mut operands: List<'_, Operand>) -> Result<(), Refusal>
         ensures {
             OnOk result (
               Emits self.old self.new
-                (λ plan. AllocatePool plan member.pool.first member.pool.size local))
+                (λ plan. spec.LoadOperands plan 0 (map operand_of operands)))
         }
     {
-        let size = member.pool.size;
-        self.emit(Mov(Rax, Mem(self.local_home(member.pool.first)?.address)));
-
-        // No stack has room for more, and the product can't wrap.
-        self.load_word(Rdx, (1 << 62) / size as u64);
-        self.emit(Alu(AluOp::Cmp, Rax, Reg(Rdx)));
-        self.asm.refer(JumpIf(Condition::Above), Symbol::Runtime(Runtime::Overflow));
-
-        self.emit(Imul(Rax, Imm(size as i32)));
-        self.emit(Mov(Rdx, Reg(Rsp)));
-        self.emit(Alu(AluOp::Sub, Rdx, Reg(Rax)));
-        self.lower_stack(Rdx);
-        self.store(self.local_home(local)?.address, Rsp);
+        for index in 0..6usize {
+            let Some(operand) = operands.next() else {
+                return Ok(());
+            };
+            self.load_scalar(operand_register(index), operand)?;
+        }
         Ok(())
     }
+
+    pub fn operate(&mut self, intrinsic: &Intrinsic<'_>, count: usize) -> Result<(), Refusal>
+        requires { is_on_scalars intrinsic.now ≡ true }
+        ensures {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.Operate plan (intrinsic_of intrinsic.now) count))
+        }
+    {
+        match *intrinsic {
+            Intrinsic::Addr | Intrinsic::ExposeProvenance | Intrinsic::WithExposedProvenance => {
+                self.emit(Mov(Rax, Reg(Rdi)))
+            }
+            Intrinsic::Prefetch => {}
+            Intrinsic::SpinLoop => self.emit(Pause),
+            Intrinsic::Offset => {
+                self.emit(Mov(Rax, Reg(Rdi)));
+                self.emit(Alu(AluOp::Add, Rax, Reg(Rsi)));
+            }
+            Intrinsic::Distance => {
+                self.emit(Mov(Rax, Reg(Rdi)));
+                self.emit(Alu(AluOp::Sub, Rax, Reg(Rsi)));
+            }
+            Intrinsic::WithAddr => self.emit(Mov(Rax, Reg(Rsi))),
+
+            // x86 already orders a load as an acquire, and a store as a release.
+            Intrinsic::AtomicLoad(_, ty) => self.emit(Load(
+                Rax,
+                self.atomic_scalar(ty)?.width(),
+                at(Rdi, 0),
+            )),
+            Intrinsic::AtomicStore(Ordering::AcquireRelease, ty) => self.emit(Store(
+                self.atomic_scalar(ty)?.width(),
+                at(Rdi, 0),
+                Rsi,
+            )),
+            Intrinsic::AtomicStore(Ordering::SeqCst, ty) | Intrinsic::Swap(_, ty) => {
+                self.update(LockedOp::Swap, ty, Rax)?
+            }
+            Intrinsic::Fetch(BinaryOp::Add(Mode::Wrapping), _, ty) => {
+                self.update(LockedOp::Add, ty, Rax)?
+            }
+            Intrinsic::Fetch(BinaryOp::Sub(_), _, ty) => {
+                self.emit(Imul(Rsi, Imm(-1)));
+                self.update(LockedOp::Add, ty, Rax)?;
+            }
+            Intrinsic::CompareExchange(_, ty) => self.update(LockedOp::CompareSwap, ty, Rdx)?,
+            Intrinsic::Fence => {
+                self.emit(Mov(Rax, Imm(0)));
+                self.emit(Locked(LockedOp::Add, Width::Bits8, TABLES, Rax));
+            }
+
+            Intrinsic::MapPages => self.call_runtime(Runtime::MapPages),
+            Intrinsic::UnmapPages => self.call_runtime(Runtime::UnmapPages),
+            Intrinsic::RemapPages => self.call_runtime(Runtime::RemapPages),
+            Intrinsic::Spawn => self.call_runtime(Runtime::Spawn),
+            Intrinsic::Wake => {
+                self.default_to_all(count);
+                self.call_runtime(Runtime::Wake);
+            }
+            Intrinsic::Wait => {
+                // The routine takes whether there is a timeout, and then its length.
+                self.emit(Mov(Rcx, Reg(Rdx)));
+                self.emit(Mov(Rdx, flag(count == 3)));
+                self.call_runtime(Runtime::Wait);
+            }
+            Intrinsic::SystemCall(ref call) => self.call_runtime(Runtime::SystemCall(routine_id(
+                call.name(),
+            )?)),
+            Intrinsic::Fetch(..) => return Err(Refusal::Unsupported),
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    /// A `wake` with no count wakes every waiter.
+    fn default_to_all(&mut self, count: usize)
+        ensures { Adds self.old self.new (When (eqb count 1) (LoadWord Register.Rsi 0xFFFF_FFFF)) }
+    {
+        if count == 1 {
+            self.load_word(Rsi, u32::MAX as u64);
+        }
+    }
+
+    fn take_answer(&mut self, local: Local) -> Result<(), Refusal>
+        ensures {
+            OnOk result
+              (Emits self.old self.new (λ plan. spec.TakeAnswer plan (local_repr plan local) local))
+        }
+    {
+        let home = self.local_home(local)?;
+
+        match home.repr {
+            Repr::Unit => {}
+            Repr::Scalar(scalar) => {
+                self.extend(scalar);
+                self.store(home.address, Rax);
+            }
+            _ => return Err(Refusal::IllTyped),
+        }
+        Ok(())
+    }
+
+    fn atomic_scalar(&self, ty: Ty) -> Result<Scalar, Refusal>
+        ensures {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.now
+              → repr_from (Repr.Scalar it) ≡ repr_of plan.shapes (ty_of ty)
+        }
+    {
+        match self.repr(ty) {
+            Repr::Scalar(scalar) => Ok(scalar),
+            _ => Err(Refusal::Unsupported),
+        }
+    }
+
+    /// A locked update at `rdi`, which starts with `rsi` in `rax` and leaves the old value there.
+    fn update(&mut self, op: LockedOp, ty: Ty, operand: Register) -> Result<(), Refusal>
+        ensures {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.AtWidth plan (ty_of ty) λ width. spec.LockedUpdate op width operand))
+        }
+    {
+        self.emit(Mov(Rax, Reg(Rsi)));
+        self.emit(Locked(op, self.atomic_scalar(ty)?.width(), at(Rdi, 0), operand));
+        Ok(())
+    }
+}
+
+/// A load, and then compare-exchanges until one succeeds. The old value is left in `rax`.
+fn retry_loop(
+    pass: &mut Codegen<'_>,
+    op: BinaryOp,
+    scalar: Scalar,
+    pointer: Operand,
+    value: Operand,
+) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          Emits pass.old pass.new (λ plan.
+            spec.RetryLoop plan
+              (binary_op_of op)
+              (scalar_from scalar)
+              (operand_of pointer)
+              (operand_of value)))
+    }
+{
+    let retry = pass.fresh_label();
+    let to_retry = retry.label();
+    let width = scalar.width();
+    let word = at(Rdi, 0);
+
+    pass.load_scalar(Rdi, pointer)?;
+    pass.emit(Load(Rax, width, word));
+
+    pass.bind_label(retry);
+    pass.prepare_try(op, scalar, pointer, value)?;
+    pass.emit(Locked(LockedOp::CompareSwap, width, word, Rdx));
+    pass.asm
+        .jump(RelativeOp::JumpIf(Condition::NotEqual), to_retry);
+    Ok(())
+}
+
+fn is_repeat(intrinsic: &Intrinsic<'_>) -> bool
+    ensures { result ≡ spec.is_repeat (intrinsic_of intrinsic.now) }
+{
+    matches!(intrinsic, Intrinsic::Repeat(_))
+}
+
+/// x86 has an instruction for only two of the `fetch`es.
+fn retries(intrinsic: &Intrinsic<'_>) -> bool
+    ensures { result ≡ spec.retries (intrinsic_of intrinsic.now) }
+{
+    match *intrinsic {
+        Intrinsic::Fetch(BinaryOp::Add(_) | BinaryOp::Sub(_), _, _) => false,
+        Intrinsic::Fetch(..) => true,
+        _ => false,
+    }
+}
+
+/// The type of the value that an atomic operation stores.
+fn stored_type(intrinsic: &Intrinsic<'_>) -> Option<Ty> {
+    match *intrinsic {
+        Intrinsic::AtomicStore(_, ty)
+        | Intrinsic::Swap(_, ty)
+        | Intrinsic::CompareExchange(_, ty)
+        | Intrinsic::Fetch(_, _, ty) => Some(ty),
+        _ => None,
+    }
+}
+
+fn less(scalar: Scalar) -> Condition
+    ensures { result ≡ cond (has_sign (scalar_from scalar)) Condition.Less Condition.Below }
+{
+    if scalar.is_signed() {
+        Condition::Less
+    } else {
+        Condition::Below
+    }
+}
+
+fn moves_value(intrinsic: &Intrinsic<'_>) -> bool
+    ensures { result ≡ values.moves_value (intrinsic_of intrinsic.now) }
+{
+    matches!(
+        intrinsic,
+        Intrinsic::Select(_) | Intrinsic::BlackBox(_) | Intrinsic::Transmute(..)
+    )
+}
+
+fn operand_register(index: usize) -> Register
+    requires { index < 6 }
+    ensures { result ≡ word_register index }
+{
+    WORD_REGISTERS[index]
+}
+
+fn flag(holds: bool) -> Source
+    ensures { result ≡ small (bit holds) }
+{
+    if holds { Imm(1) } else { Imm(0) }
+}
+
+fn routine_id(name: &[u8]) -> Result<ItemId, Refusal>
+    ensures { IfOk result λ it. it ≡ system_call_id (name_of name.now) }
+{
+    let Ok(text) = std::str::from_utf8(name) else {
+        return Err(Refusal::IllTyped);
+    };
+    Ok(ItemId::root(text))
 }

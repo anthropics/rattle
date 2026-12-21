@@ -1,17 +1,19 @@
-# The findings of the kind `DependsOnUnadmitted`
+# The findings of the kind `ExpectedDataType`
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
-Declared in `crates/antt-elab/src/matter/depends_on_unadmitted.rs`. What the columns are: `README.md`.
+Declared in `crates/antt-elab/src/matter/expected_data_type.rs`. What the columns are: `README.md`.
 
 | Code | Variant | What was found | Fields |
 |---|---|---|---|
-| `data-type-of-a-constructor-not-admitted` | `DataTypeOfAConstructorNotAdmitted` | A constructor is used whose data type was not admitted. `one_of_several`: several data types declare a constructor of this name, and this one was not admitted. | `constructor: NamedItem`; `data_type: NamedItem`; `one_of_several: bool` |
-| `derived-definitions-of-what-was-not-admitted` | `DerivedDefinitionsOfWhatWasNotAdmitted` | A derived definition of a data type that was not admitted is named. | `sort: NamedItem` |
-| `derived-definitions-were-refused` | `DerivedDefinitionsWereRefused` | A derived definition of a data type is named, and the type's derived definitions were refused when it was declared. | `sort: NamedItem`; `why: NotYet` |
-| `match-needs-derived-definitions-that-were-not-admitted` | `MatchNeedsDerivedDefinitionsThatWereNotAdmitted` | The match needs a definition that antt derives from a data type's declaration (`no_confusion`, `Below` and their like), and those of that type were refused when it was declared (the matches specification, 18.6). `data_type`: the data type. `wanted`: which derived definition the match needs. `asked`: which rule of the matches specification was asking, and which of its premises. | `of: Box<Of>`; `data_type: Box<NamedItem>`; `wanted: Derived`; `asked: Box<Asked>` |
-| `not-admitted` | `NotAdmitted` | A name is used that was not admitted; or, of a section of a constructor, its data type was not. (As in all findings of this kind, the name is bare, with no whole name: it stands for nothing in the kernel.) | `item: NamedItem` |
-| `opened-record-not-admitted` | `OpenedRecordNotAdmitted` | A front end's `open` names a record that was not admitted. | `record: NamedItem` |
-| `type-of-a-constructor-ends-in-what-was-not-admitted` | `TypeOfAConstructorEndsInIt` | A constructor's type ends in an application of a name that was not admitted, so that antt cannot tell whether it spells a path type. `item`: (It stands for nothing in the kernel: `whole()` is `None`.) | `item: NamedItem` |
-| `unfolding-of-what-was-not-admitted` | `UnfoldingOfIt` | An `unfolding` line, or an `unfold … in`, names a definition that was not admitted. `item`: (It stands for nothing in the kernel: `whole()` is `None`.) | `item: NamedItem` |
-| `where-function-was-not-elaborated` | `WhereFunctionWasNotElaborated` | A term names a `where`-bound function that was not elaborated, for an earlier error in its block. (No text is known to reach it: a block is read no further than its first error.) | `function: NamedItem` |
+| `elim-with-a-motive-on-an-open-type` | `ElimWithAMotiveOnAnOpenType` | The type of what an `elim … as` matches on is not determined yet. The error's place is the whole `elim`. | `undetermined: Box<Undetermined>` |
+| `elim-with-a-motive-on-no-data-type` | `ElimWithAMotiveOnNoDataType` | What an `elim … as` matches on is an element of no data type. The error's place is the whole `elim`. | `actual: ShownTerm`; `reason: Reason` |
+| `fcoe-at-a-data-type-without-indices` | `FcoeAtADataTypeWithoutIndices` | The line of an `fcoe` is a data type that has no indices. | `data_type: NamedItem` |
+| `line-of-a-tcoe-is-another` | `LineOfATcoeIsAnother` | The line of a `tcoe` is not written as the data type of what the `tcoe` moves, applied to its parameters alone. `data_type`: the data type of what it moves. | `data_type: NamedItem`; `line: ShownTerm`; `reason: Reason` |
+| `line-of-a-tcoe-is-open` | `LineOfATcoeIsOpen` | The line of a `tcoe` is not determined yet. `data_type`: the data type of what it moves. | `data_type: NamedItem`; `undetermined: Box<Undetermined>` |
+| `line-of-an-fcoe-is-no-data-type` | `LineOfAnFcoeIsNoDataType` | The line of an `fcoe` is no data type. | `line: ShownTerm`; `reason: Reason` |
+| `line-of-an-fcoe-is-open` | `LineOfAnFcoeIsOpen` | The line of an `fcoe` is not determined yet. | `undetermined: Box<Undetermined>` |
+| `match-on-no-data-type` | `MatchOnNoDataType` | A constructor pattern, or an `elim`, matches on something whose type is no data type, or is stuck (the matches specification, 5.1, 12.1, 13.3). `matched`: the variable; none where what is matched on is no variable of the match. `scrutinee`: what is matched on, with its type. `head`: the head form of that type. `reason`: Where the type is stuck on a definition that does not unfold here: which, and what to do about it (`Elab::waits_on`). Otherwise empty. | `of: Box<Of>`; `matched: Option<Box<Entry>>`; `scrutinee: Box<Valued>`; `head: HeadKind`; `reason: Reason` |
+| `tcoe-at-a-data-type-without-indices` | `TcoeAtADataTypeWithoutIndices` | What a `tcoe` moves is an element of a data type that has no indices. | `data_type: NamedItem` |
+| `tcoe-of-an-open-type` | `TcoeOfAnOpenType` | The type of what a `tcoe` moves is not determined yet. | `undetermined: Box<Undetermined>` |
+| `tcoe-of-no-data-type` | `TcoeOfNoDataType` | What a `tcoe` moves is an element of no data type. | `actual: ShownTerm`; `reason: Reason` |

@@ -1,19 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The elements of a `List`.
+-- The meaning of a packed list whose elements hold more lists of the same kind, as a body does.
 
-from Rattle.mir.specs.Internal.Parser use Parser, items
-from Rattle.mir.specs.Internal.Shape use Shape
-from Rattle.mir.specs.Internal.Sound use AcceptsAll
-from Rattle.mir.specs.Types.ListSource use Source
-from Rattle.mir.types use list-Source as Source-variants
-from std.List use List
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.mir.specs.Internal.Parser use Parser, Raw, items
+from native.List use length
+from std.List use List, [], ◌∷◌
 
-abbrev pub elements : {A : Type 0} → Parser A → Source A → List A
-elements _ (Source-variants.Slice slice) = slice.now
-elements element (Source-variants.Packed packed) = items element packed
+-- `cons` is given the meaning of the inner lists.
+mod _ {A B : Type 0} (element : Parser A) (nil : B) (cons : (Raw → B) → A → B → B) where
+  abbrev pub fold_with : (Raw → B) → List A → B
+  fold_with _ [] = nil
+  fold_with inner (first ∷ rest) = cons inner first (fold_with inner rest)
 
-abbrev pub IsReadable : {A : Type 0} → Shape → Source A → Type 0
-IsReadable _ (Source-variants.Slice _) = Unit {0}
-IsReadable element (Source-variants.Packed packed) = AcceptsAll element packed
+  abbrev pub nested_within : (depth : ℕ) → Raw → B
+  nested_within zero _ = nil
+  nested_within (suc depth) packed =
+      fold_with (λ inner. nested_within depth inner) (items element packed)
+
+  unfoldable pub nested : Raw → B
+  nested packed = nested_within (suc (length packed.bytes)) packed

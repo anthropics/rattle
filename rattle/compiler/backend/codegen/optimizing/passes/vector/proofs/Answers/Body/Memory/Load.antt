@@ -2,122 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Load {𝓁} ⦃this_target : ThisTarget⦄ where
+mod StoreAt {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-then, Fine-back, Wrote-map
-from Rattle.vector.specs.Lemmas.RowLines.Accesses.Addresses use Did-after
-from Rattle.vector.specs.Lemmas.RowLines.Accesses.Loads use loads_once, loads_words
-from Rattle.vector.specs.Lemmas.RowLines.Moments use Did-map, Keeps-on, Keeps-then, with
-from Rattle.vector.specs.Turns.Moment use Scene
-from Rattle.vector.specs.View use len_of, row_at
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Fine-back, Wrote-map, Wrote-none
 from std.List use [], ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌
+from std.Logic use inl, inr
+from std.Path use refl
 
-pub body-memory-load-returns-then-stride-eq0 : goal.body-memory-load-returns-then-stride-eq0-goal
-body-memory-load-returns-then-stride-eq0 known =
-    let b = known.args.body.old in
-    let b₁ = known.borrow-address.new in
-    let kept =
-      (simp known.end-body at
-        (bridge.beside known.args.body.new known.address-at.ensures.value.1)).0 in
-    let (d, is) = known.requires.2 in
-    let line =
-      Added-then b₁.e known.borrow-spare.new known.borrow-put.new [] _
-        known.spare-dst.ensures.value.0 known.put.ensures.value.0 in
-    bridge.but known.args.body.new (
-      simp known.end-body
-        (let splat =
-              Wrote-map known.borrow-put.new known.borrow-splat.new _ _ known.splat.ensures.value.2
-                λ fine φ ρ ρ' below p. rw known.reg.ensures.value at p.0 in
-            let all =
-              Added-then b₁.e known.borrow-put.new known.borrow-splat.new _ _ line splat.1 in
-            let did =
-              loads_once b₁ kept.0 known.args.row
-                (rw (ap (λ (y : Scene). len_of y.f y.t) kept.1) known.requires.1)
-                known.address-at.result
-                ((simp known.end-body at
-                  (bridge.beside known.args.body.new known.address-at.ensures.value.0)).0)
-                known.args.w d known.args.addr
-                (ap (λ (y : Scene). row_at y.f y.t known.args.row) kept.1 ∙ is) known.borrow-put.new
-                known.borrow-splat.new known.spare-dst.result known.splat.result
-                known.splat.ensures.value.1 line splat
-                λ fine.
-                  let mid = Fine-back known.borrow-put.new known.borrow-splat.new _ splat.1 fine in
-                  (rw (ap (λ (y : Scene). y.p) kept.1) (
-                      sym (
-                        (simp known.end-body at
-                          (bridge.beside known.args.body.new known.is_against.ensures.value)).0)
-                      ∙ known.if-is_against.is),
-                    rw (ap (λ (y : Scene). y.p) kept.1, ap (λ (y : Scene). y.trip) kept.1,
-                        ap (λ (y : Scene). y.done) kept.1)
-                      (((simp known.end-body at
-                          (bridge.beside known.args.body.new known.address-at.ensures.value.4)).0)
-                        (Fine-back b₁.e known.borrow-splat.new _ all fine).1),
-                    sym known.stride-stride.ensures.value ∙ known.if-stride-eq0.is,
-                    omega (
-                      (known.spare-dst.ensures.value.1
-                        (Fine-back known.borrow-spare.new known.borrow-put.new _
-                          known.put.ensures.value.0 mid).0).0)) in
-            (known.splat.ensures.value.0.0,
-              Keeps-then b b₁ (with b₁ known.borrow-splat.new) kept
-                (Keeps-on b₁ known.borrow-splat.new _ kept.0 all),
-              Did-map b (with b₁ known.borrow-splat.new) _ _ _ _
-                (Did-after b b₁ (with b₁ known.borrow-splat.new) _ _ kept.1
-                  ((simp known.end-body at
-                    (bridge.beside known.args.body.new known.address-at.ensures.value.2)).0)
-                  did)
-                (λ fine σ same μ ρ m h. rw (kept.2, kept.3) h)
-                λ fine σ same μ ρ ρ' m m' below h p. p),
+pub body-memory-store_at-returns : goal.body-memory-store_at-returns-goal
+body-memory-store_at-returns known = elim known.if-is_third.branch [
+  | inl way ↦
+      let b = known.args.body.old in
+      let (thrice, older, wrote, trebled) = way.address_of_third.ensures.value.2 in
+      let (by, few) = known.is_third.ensures.value way.if-is_third.is in
+      bridge.but (way.value-is 0) (
+        simp way.value-is ((way.address_of_third.ensures.value.0,
+            way.address_of_third.ensures.value.1,
+            Wrote-map b.e known.args.body.new.e _ _ wrote λ fine φ ρ ρ' below p ok. inr (thrice,
+              trebled ok,
+              rw
+                (below _
+                  (known.requires.0.source
+                    (Fine-back b.e known.args.body.new.e _ wrote.1 fine).0).1)
+                p,
+              by, older fine.0)),
           refl))
-
-pub body-memory-load-returns-then-stride-bytes :
-    goal.body-memory-load-returns-then-stride-bytes-goal
-body-memory-load-returns-then-stride-bytes known =
-    let b = known.args.body.old in
-    let b₁ = known.borrow-address.new in
-    let kept =
-      (simp known.end-body at
-        (bridge.beside known.args.body.new known.address-at.ensures.value.1)).0 in
-    let (d, is) = known.requires.2 in
-    let all = known.load.ensures.value.4 in
-    bridge.but known.args.body.new (
-      simp known.end-body
-        (let did =
-              loads_words b₁ kept.0 known.args.row
-                (rw (ap (λ (y : Scene). len_of y.f y.t) kept.1) known.requires.1)
-                known.address-at.result
-                ((simp known.end-body at
-                  (bridge.beside known.args.body.new known.address-at.ensures.value.0)).0)
-                known.args.w d known.args.addr
-                (ap (λ (y : Scene). row_at y.f y.t known.args.row) kept.1 ∙ is)
-                known.borrow-load.new known.load.result known.load.ensures.value.0.1
-                known.load.ensures.value.1 all
-                λ fine.
-                  (rw (ap (λ (y : Scene). y.p) kept.1) (
-                      sym (
-                        (simp known.end-body at
-                          (bridge.beside known.args.body.new known.is_against.ensures.value)).0)
-                      ∙ known.if-is_against.is),
-                    rw (ap (λ (y : Scene). y.p) kept.1, ap (λ (y : Scene). y.trip) kept.1,
-                        ap (λ (y : Scene). y.done) kept.1)
-                      (((simp known.end-body at
-                          (bridge.beside known.args.body.new known.address-at.ensures.value.4)).0)
-                        (Fine-back b₁.e known.borrow-load.new _ all fine).1),
-                    sym known.stride-stride.ensures.value
-                      ∙ known.if-stride-bytes.is
-                      ∙ known.bytes.ensures.value,
-                    known.load.ensures.value.3 fine.1,
-                    omega ((known.load.ensures.value.2 fine.0).0)) in
-            (known.load.ensures.value.0.0,
-              Keeps-then b b₁ (with b₁ known.borrow-load.new) kept
-                (Keeps-on b₁ known.borrow-load.new _ kept.0 all),
-              Did-map b (with b₁ known.borrow-load.new) _ _ _ _
-                (Did-after b b₁ (with b₁ known.borrow-load.new) _ _ kept.1
-                  ((simp known.end-body at
-                    (bridge.beside known.args.body.new known.address-at.ensures.value.2)).0)
-                  did)
-                (λ fine σ same μ ρ m h. rw (kept.2, kept.3) h)
-                λ fine σ same μ ρ ρ' m m' below h p. p),
+  | inr way ↦
+      let b = known.args.body.old in
+      bridge.but (way.value-is 0) (
+        simp way.value-is ((way.address.ensures.value.0, way.address.ensures.value.1,
+            Wrote-none b.e known.args.body.new.e _ way.address.ensures.value.2
+              λ fine φ ρ ok. inl (way.address.ensures.value.4 ok)),
           refl))
+]

@@ -1,23 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsMinOn`.
+-- What the library has under `IsMulFreimanHom`.
 
-pub from mathlib.Analysis.Calculus.DerivativeTest.IsMinOn use
-    Icc_of_deriv, Ici_of_deriv, Ico_of_deriv, Iic_of_deriv, Iio_of_deriv, Ioc_of_deriv,
-    Ioi_of_deriv, Ioo_of_deriv, univ_of_deriv
-pub from mathlib.Analysis.Calculus.LocalExtr.LineDeriv.IsMinOn use
-    HasLineDerivAt-eq-zero, HasLineDerivWithinAt-eq-zero, line_deriv-eq-zero,
-    line_deriv_within-eq-zero
-pub from mathlib.Analysis.Convex.Extrema.IsMinOn use
-    of_IsLocalMinOn_of_ConvexOn, of_IsLocalMinOn_of_ConvexOn-Icc, of_IsLocalMin_of_convex_univ
-pub from mathlib.InformationTheory.KullbackLeibler.KlFun.IsMinOn use kl_fun
-pub from mathlib.Order.Filter.Extr use IsMinOn
-pub from mathlib.Order.Filter.Extr.IsMinOn use
-    Icc_of_anti_mono, Ici_of_anti_mono, Ico_of_anti_mono, Iic_of_anti_mono, Iio_of_anti_mono,
-    Ioc_of_anti_mono, Ioi_of_anti_mono, Ioo_of_anti_mono, add, bdd_below, bicomp_mono,
-    comp-Antitone, comp_mono, comp_of_MapsTo, const, dual, dual_iff, fold, i_inf-eq, iff, inf,
-    inter, is_extr_on, is_glb, max, min, neg, of_subset, preimage, sub, sup, undual, «unfold»,
-    univ_iff, univ_of_anti_mono
-pub from mathlib.Topology.Order.ExtrClosure.IsMinOn use closure
-pub from mathlib.Topology.Order.LocalExtr.IsMinOn use is_local_min, is_local_min_on
+pub from mathlib.Combinatorics.Additive.Ap.Three.Defs.IsMulFreimanHom use
+    mul_roth_number_mono, three_gp_free
+pub from mathlib.Combinatorics.Additive.FreimanHom use IsMulFreimanHom
+pub from mathlib.Combinatorics.Additive.FreimanHom.IsMulFreimanHom use
+    antitone, comp, congr, const, div, empty, encodes, fst, id, intro, inv, map-prod-eq-map-prod,
+    maps_to, mere, mk, mono, mul, mul-eq-mul, one_iff, prod_apply, prod_map, prod_mk, snd, subset,
+    subtype_val, superset, to_IsMulFreimanIso, two, zero_iff
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Combinatorics.Additive.FreimanHom.IsMulFreimanHom.empty,
+    mathlib.Combinatorics.Additive.FreimanHom.IsMulFreimanHom.one_iff,
+    mathlib.Combinatorics.Additive.FreimanHom.IsMulFreimanHom.zero_iff)

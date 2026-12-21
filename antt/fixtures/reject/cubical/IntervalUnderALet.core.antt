@@ -1,8 +1,13 @@
--- expect: reject [IllSorted] t
+-- expect: reject [ExpectedFunction] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- 𝕀, 𝔽 and `[φ]` are binder sorts, not types (docs/kernel/core.md): each is written outright as a
--- Π's domain, and a `let` with one for its body is no domain.
--- (The accepted `let`s: accept/cubical/SystemOfTypesUnderALet.)
-t : (X : Type 0) → (i : let y : Type 1 = Type 0 in 𝕀) → X → X
-t = λ X (i : 𝕀) x. x
+-- A function out of the proof sort [φ] is λ [φ]. t, which carries φ; λ x. t binds a term. A λ of another binder sort than
+-- the domain's is "a λ `ExpectedFunction`" (docs/kernel/interface.md), as in reject/cubical/TermBinderAtTheInterval.
+-- Twin: accept/cubical/LambdaAgainstAFunctionOnProofsTwin.
+
+data Two : Type 0 where
+  a : Two
+  b : Two
+
+bad : [0 = 0] → Two
+bad = λ x. a

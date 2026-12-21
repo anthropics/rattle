@@ -1,77 +1,71 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Closures that borrow as a scope's threads do, and that any thread may run. With these, a pool's
-//! threads can outlive what their work borrows.
+use core::marker::{Model, PhantomData};
+use crate::thread::Joiner;
+use crate::thread::orphans::{Claim, Held};
 
-use core::marker::Owns;
-use crate::alloc::{allocate_one, deallocate_one};
-use crate::intrinsics;
-use super::{Job, Scope};
+/// It needn't be joined, since the end of the scope waits for its thread.
+pub struct ScopedJoinHandle<'env, T> {
+    held: Held<T>,
+    env: PhantomData<&'env ()>,
 
-/// A closure that is ready to run. Its type names neither the closure nor what it borrows.
-///
-/// A contract sees whether it may panic.
-pub struct Deferred {
-    entry: unsafe fn(*mut u8),
-    job: *mut u8,
+    ghost can_join: { held.joiner ≢ None },
 }
 
-unsafe impl Owns for Deferred {
-    ghost Value = { Bool };
-    ghost decode = { λ _. specs.deferred.may_panic_in };
-    ghost definition = { specs.deferred.definition };
+impl<'env, T> Model for ScopedJoinHandle<'env, T> {
+    ghost Value = { specs.thread.Handle };
+    ghost ScopedJoinHandle = { λ held _. specs.thread.or_any held.joiner };
 }
 
-unsafe impl Send for Deferred {}
+impl<'env, T: Drop> ScopedJoinHandle<'env, T> {
+    pub fn is_finished(&self) -> bool {
+        self.held.claim.is_last()
+    }
 
-impl Deferred {
+    /// It waits for the thread's closure, but not for its thread locals to be dropped.
     #[partial]
-    pub fn run(self)
-        panics_only_if { self ≡ true }
+    pub fn join(self) -> T
+        ensures* { specs.thread.fulfilling (λ ends. Self-source.decode ends self-model) result-model }
+        panics_only_if { ⊥ }
     {
-        drop(self)
+        self.into_child().join()
+    }
+
+    #[partial]
+    fn into_child(self) -> Joiner<T>
+        ensures { result ≡ self }
+        panics_only_if { ⊥ }
+    {
+        let ScopedJoinHandle { held, env: _ } = self;
+        held.into_joiner()
+    }
+
+    pub(in crate::thread) fn into_held(self) -> Held<T> {
+        let ScopedJoinHandle { held, env: _ } = self;
+        held
+    }
+
+    #[partial]
+    pub(super) fn started<F>(child: Joiner<T>, claim: Claim<T>) -> Result<Self, F>
+        ensures { result ≡ Ok child }
+        panics_only_if { ⊥ }
+    {
+        Ok(ScopedJoinHandle { held: Held { joiner: Some(child), claim }, env: PhantomData })
+    }
+
+    #[partial]
+    pub(super) fn refused<F>(work: F, _mine: Claim<T>, _theirs: Claim<T>) -> Result<Self, F>
+        ensures { result ≡ Err work }
+        panics_only_if { ⊥ }
+    {
+        Err(work)
     }
 }
 
-/// This runs it too, so that its scope can end.
-impl Drop for Deferred {
+/// Whichever of the handle and its thread goes last drops a result that nobody took.
+impl<'env, T: Drop> Drop for ScopedJoinHandle<'env, T> {
     #[partial]
     fn drop(&mut self)
-        panics_only_if { self ≡ true }
-    {
-        unsafe { (self.entry)(self.job) }
-    }
-}
-
-#[partial]
-pub(super) fn prepare<'env, F>(scope: &Scope<'env>, work: F) -> Deferred
-where
-    F: FnOnce() + Send + 'env,
-    ghost may_panic: { Bool }
-    requires is_ready { F-FnOnce.pre work tt }
-    requires is_declared { (call : _) → F-FnOnce.call_once-allows call work tt panic → may_panic ≡ true }
-    ensures { result ≡ may_panic }
-    panics_only_if { ⊥ }
-{
-    let running = scope.enter();
-
-    let job: *mut Job<F> = unsafe { intrinsics::retype(allocate_one::<Job<F>>()) };
-    unsafe { intrinsics::store(job, Job { work, running }) };
-    Deferred { entry: run::<F>, job: job as *mut u8 }
-}
-
-#[partial]
-unsafe fn run<F: FnOnce()>(job: *mut u8)
-    spec rows { specs.deferred.runs (types.thread-scoped-Job-name F-name) F-FnOnce-call_once }
-{
-    let job = job as *mut Job<F>;
-    let Job { work, running } = unsafe { intrinsics::load(job) };
-    unsafe { deallocate_one::<Job<F>>(intrinsics::retype(job)) };
-    work();
-
-    // This subtracts 1. The count may be freed at once, but waking reads no memory.
-    if unsafe { intrinsics::fetch_add(running, !0) } == 1 {
-        intrinsics::wake_all(running);
-    }
+        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic };
 }

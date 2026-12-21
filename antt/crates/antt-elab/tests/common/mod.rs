@@ -1,1369 +1,908 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A generator of random surface programs for the formatter's property tests: the constructs of
-//! the grammar except a plug-in's syntax, laid out with random (but layout-correct) line breaks,
-//! indentation, optional separators, comments and blank lines. Deterministic per seed; no dependencies.
+//! An S-expression rendering of the CST without spans or trivia: what the formatter's
+//! parse-stability test compares, and a readable dump for debugging the parser. For tests alone: it
+//! recurses as deep as the tree and never checks the stack. `src/tests/mod.rs` and
+//! `tests/fmt_properties.rs` each take it in by path, so it says `antt_elab::`, never `crate::`.
 
-pub struct Rng(u64);
+use antt_elab::cst::*;
+use antt_elab::token::{TokIx, Tokens};
 
-impl Rng {
-    pub fn new(seed: u64) -> Rng {
-        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
-    }
-
-    pub fn next(&mut self) -> u64 {
-        // xorshift64*
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
-    }
-
-    pub fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
-    }
-
-    pub fn chance(&mut self, percent: u64) -> bool {
-        self.next() % 100 < percent
-    }
-
-    pub fn pick<'a>(&mut self, xs: &[&'a str]) -> &'a str {
-        xs[self.below(xs.len())]
-    }
+pub fn file(src: &str, toks: &Tokens, cst: &Cst) -> String {
+    file_so(src, toks, cst, false)
 }
 
-const NAMES: &[&str] = &[
-    "x",
-    "y",
-    "f",
-    "g",
-    "A",
-    "B",
-    "ℕ",
-    "zero",
-    "suc",
-    "◌+◌",
-    "+-comm",
-    "[]",
-    "[[_]]",
-    "x=y",
-    "∣◌∣",
-    "α₁",
-    "is-equiv",
-    "p",
-    "xs",
-    "◌∷◌",
-    "∷◌",
-    "even?",
-    "!",
-    "⊥",
-    "«in»",
-    "«--x»",
-];
-const QNAMES: &[&str] = &["M.f", "Data.Nat.◌+◌", "A.B.c", "M.«do».f", "package.l.M.f"];
-const PATHS: &[&str] = &["M", "Data.Nat", "A.B.c"];
-const OPS: &[&str] = &["◌+◌", "◌∷◌", "if_then_else_", "[[_]]", "◌!"];
-const DIMS: &[&str] = &["i", "j", "k"];
-const LEVELS: &[&str] = &["ℓ", "ℓ'", "α"];
+/// `bare`: parentheses count only round several items beside others, binders are written one by one, `a ∷ b ∷ []` as a list, and the header's `use` lines that apply no module as the set of what they bring.
+pub fn file_so(src: &str, toks: &Tokens, cst: &Cst, bare: bool) -> String {
+    let mut w = W {
+        src,
+        toks,
+        cst,
+        bare,
+        out: String::new(),
+    };
+    w.out.push_str("(file");
+    let brought = (cst.uses().into_iter().filter(|_| bare)).map(|it| {
+        let form = (
+            it.groups.is_empty() || it.glob(src, toks),
+            it.glob(src, toks),
+        );
+        let marks = (it.public, it.unfoldable, it.syntax, it.rooted(src, toks));
+        let alias = it.alias.map(|alias| toks.text(src, alias));
+        format!(" {:?}", (it.whole(src, toks), alias, form, marks))
+    });
+    w.out
+        .extend(brought.collect::<std::collections::BTreeSet<_>>());
+    for &d in &cst.file {
+        w.member(d);
+    }
+    w.out.push(')');
+    w.out
+}
 
-/// Writes tokens with random spacing and layout-correct random line breaks.
-pub struct Gen {
-    pub rng: Rng,
+struct W<'a> {
+    src: &'a str,
+    toks: &'a Tokens,
+    cst: &'a Cst,
+    bare: bool,
     out: String,
-    /// column of the next character on the current line
-    col: usize,
-    line_has_token: bool,
-    /// member column of each open layout block
-    blocks: Vec<usize>,
-    /// how many brackets are open (no layout inside, but lines must stay right of the block)
-    brackets: usize,
-    /// for each open `record { … }`, how many brackets are open where its fields stand
-    fields_at: Vec<usize>,
-    /// a break is pending before the next token (after a line comment)
-    must_break: bool,
-    /// the next token starts a block member: it goes exactly where the cursor is
-    member_start: bool,
-    depth_budget: usize,
-    /// out of a hundred places for a comment, how many are passed over
-    quiet: u64,
-    /// comments are this many times as frequent; above 1, several may stand in one gap
-    crowd: u64,
-    /// uses of imported syntax, which may stand for an item. A program with some has no header of its own
-    uses: &'static [&'static str],
 }
 
-impl Gen {
-    pub fn new(seed: u64) -> Gen {
-        Gen {
-            rng: Rng::new(seed),
-            out: String::new(),
-            col: 0,
-            line_has_token: false,
-            blocks: vec![0],
-            brackets: 0,
-            fields_at: Vec::new(),
-            must_break: false,
-            member_start: false,
-            depth_budget: 0,
-            quiet: 0,
-            crowd: 1,
-            uses: &[],
-        }
-    }
-
-    pub fn with_uses(seed: u64, uses: &'static [&'static str]) -> Gen {
-        Gen {
-            uses,
-            crowd: 1 + seed % 2 * 3,
-            ..Gen::new(seed)
-        }
-    }
-
-    pub fn crowded_with_comments(seed: u64) -> Gen {
-        Gen {
-            crowd: 4,
-            ..Gen::new(seed)
-        }
-    }
-
-    // ---- low level
-
-    fn raw(&mut self, s: &str) {
-        self.out.push_str(s);
-        match s.rfind('\n') {
-            Some(k) => self.col = s[k + 1..].chars().count(),
-            None => self.col += s.chars().count(),
-        }
-    }
-
-    fn newline_to(&mut self, col: usize) {
-        self.raw("\n");
-        for _ in 0..col {
-            self.raw(" ");
-        }
-        self.line_has_token = false;
-        self.must_break = false;
-    }
-
-    /// A continuation break: some column strictly right of the innermost block's.
-    fn continuation_col(&mut self) -> usize {
-        let b = *self.blocks.last().unwrap();
-        b + 1 + self.rng.below(6)
-    }
-
-    fn maybe_comment(&mut self) {
-        if self.must_break {
-            return; // a line comment is open: nothing more may go on this line
-        }
-        if self.quiet > 0 && self.rng.chance(self.quiet) {
-            return;
-        }
-        if self.rng.chance(4 * self.crowd) {
-            let c = self
-                .rng
-                .pick(&["-- note", "--tight", "-- a `[` here", "--"]);
-            self.raw(if self.line_has_token { "  " } else { "" });
-            self.raw(c);
-            self.must_break = true;
-        } else if self.rng.chance(3 * self.crowd) {
-            if self.line_has_token {
-                self.raw(" ");
-            }
-            let c = self.rng.pick(&[
-                "{- block -}",
-                "{- {- nested -} -}",
-                "{--}",
-                "{- multi  \nline -}",
-            ]);
-            self.raw(c);
-            if self.crowd > 1 && self.rng.chance(30) {
-                let more = [
-                    " {- one more -}",
-                    " {- one more, of forty columns or a few over -}",
-                ];
-                let more = self.rng.pick(&more);
-                self.raw(more);
-            }
-            if c.contains('\n') {
-                // the comment ended a physical line: continue at a legal column
-                let col = self.continuation_col();
-                self.newline_to(col);
-            } else {
-                self.raw(" ");
-            }
-        }
-    }
-
-    /// Emit one token, possibly after a random continuation break, with random spacing.
-    pub fn tok(&mut self, s: &str) {
-        if std::mem::take(&mut self.member_start) {
-            self.raw(s);
-            self.line_has_token = true;
-            return;
-        }
-        self.maybe_comment();
-        if self.must_break || (self.line_has_token && self.rng.chance(7)) {
-            let c = self.continuation_col();
-            self.newline_to(c);
-            if self.crowd > 1 && self.rng.chance(20) {
-                self.raw("{- leads -} ");
-            }
-        } else if self.line_has_token {
-            // never glue `{` to `!…`/`-…` or `…!` to `}`: that would spell `{!`, `{-`, `!}`
-            let tight_ok = self.out.ends_with(['(', '⦃'])
-                || (self.out.ends_with('{')
-                    && !self.out.ends_with("{!")
-                    && !s.starts_with(['!', '-']))
-                || matches!(s, ")" | "⦄" | "," | ";")
-                || (s == "}" && !self.out.ends_with('!'));
-            if !(tight_ok && self.rng.chance(50)) {
-                let sp = if self.rng.chance(10) { "  " } else { " " };
-                self.raw(sp);
-            }
-        }
-        self.raw(s);
-        self.line_has_token = true;
-    }
-
-    /// A token that must directly follow the previous one (the binder dot).
-    fn glued(&mut self, s: &str) {
-        if self.must_break {
-            // a line comment intervened; the dot may start the next line
-            let c = self.continuation_col();
-            self.newline_to(c);
-        }
-        self.raw(s);
-        self.line_has_token = true;
-    }
-
-    fn open(&mut self, s: &str) {
-        self.tok(s);
-        self.brackets += 1;
-    }
-
-    fn close(&mut self, s: &str) {
-        self.brackets -= 1;
-        // a closer may also return exactly to the block column when it is the innermost group's
-        if self.rng.chance(15) && !self.must_break {
-            let b = *self.blocks.last().unwrap();
-            self.maybe_comment();
-            self.newline_to(b);
-            self.raw(s);
-            self.line_has_token = true;
+impl<'a> W<'a> {
+    fn tok(&mut self, t: TokIx) {
+        // a token's text never contains whitespace; only the bracket tokens themselves could be
+        // mistaken for structure, so those are quoted
+        let s = self.toks.text(self.src, t);
+        if s == "(" || s == ")" || s.is_empty() {
+            self.out.push('"');
+            self.out.push_str(s);
+            self.out.push('"');
         } else {
-            self.tok(s);
+            self.out.push_str(s);
         }
     }
 
-    /// Opens the brackets of an implicit binder or argument, and gives their closer.
-    fn open_implicit(&mut self) -> &'static str {
-        let (open, close) = match self.rng.chance(30) {
-            true => ("⦃", "⦄"),
-            false => ("{", "}"),
-        };
-        self.open(open);
-        close
+    fn member(&mut self, d: DeclId) {
+        let mut inner = self.cst.decl(d);
+        while let Decl::Marked { inner: next, .. } = inner {
+            inner = self.cst.decl(*next);
+        }
+        if !(self.bare && matches!(inner, Decl::Use(line) if line.applied.is_none())) {
+            self.sp();
+            self.decl(d);
+        }
     }
 
-    // ---- layout blocks
+    fn open(&mut self, head: &str) {
+        self.out.push('(');
+        self.out.push_str(head);
+    }
 
-    /// Start a block member: a new line at exactly the block's column (the first member may
-    /// instead stay on the keyword's line).
-    fn member(&mut self, first: bool) {
-        if first && !self.must_break && self.rng.chance(15) {
-            // one-line block: the member starts on the keyword's line; its column is the block's
-            self.raw(" ");
-            let col = self.col;
-            *self.blocks.last_mut().unwrap() = col;
-            self.member_start = true;
-            return;
+    fn close(&mut self) {
+        self.out.push(')');
+    }
+
+    fn sp(&mut self) {
+        self.out.push(' ');
+    }
+
+    fn toks_list(&mut self, head: &str, ts: &[TokIx]) {
+        self.open(head);
+        for &t in ts {
+            self.sp();
+            self.tok(t);
         }
-        if !first && self.blocks.len() == 1 && self.rng.chance(50) {
-            self.raw("\n"); // a blank line between top-level declarations
-            if self.rng.chance(20) {
-                self.raw("\n\n");
+        self.close();
+    }
+
+    fn decl(&mut self, d: DeclId) {
+        let cst = self.cst;
+        match cst.decl(d) {
+            Decl::Fixity(f) => self.fixity(f),
+            Decl::Sig {
+                name, levels, ty, ..
+            } => {
+                self.open("sig ");
+                self.tok(*name);
+                self.level_params(levels.as_ref());
+                self.sp();
+                self.expr(*ty);
+                self.close();
             }
-        }
-        if self.rng.chance(6) {
-            let b = *self.blocks.last().unwrap();
-            let c = b + self.rng.below(3);
-            self.newline_to(c);
-            self.raw("-- standalone comment");
-        }
-        let b = *self.blocks.last().unwrap();
-        self.newline_to(b);
-        self.member_start = true;
-    }
-
-    /// After a layout keyword: open a block whose members sit right of the enclosing one.
-    fn push_block(&mut self) {
-        let enclosing = *self.blocks.last().unwrap();
-        self.blocks.push(enclosing + 1 + self.rng.below(4));
-    }
-
-    fn pop_block(&mut self) {
-        self.blocks.pop();
-    }
-
-    // ---- the grammar
-
-    fn name(&mut self) -> &'static str {
-        self.rng.pick(NAMES)
-    }
-
-    fn deeper(&mut self) -> bool {
-        if self.depth_budget == 0 {
-            return false;
-        }
-        self.depth_budget -= 1;
-        true
-    }
-
-    pub fn program(&mut self) -> String {
-        let n = 1 + self.rng.below(6);
-        if self.rng.chance(20) {
-            self.raw("-- a file header\n");
-            if self.rng.chance(50) {
-                self.raw("\n");
+            Decl::Def { lhs, body, wh, .. } => {
+                self.open("def ");
+                self.expr(*lhs);
+                self.sp();
+                self.expr(*body);
+                if let Some(b) = wh {
+                    self.sp();
+                    self.block("where", &b.items, |w, d| w.decl(*d));
+                }
+                self.close();
             }
-        }
-        // the header: `use` and `mod` lines, above every declaration
-        for _ in 0..self.rng.below(4) * usize::from(self.uses.is_empty()) {
-            self.member(false);
-            self.header_line();
-        }
-        for k in 0..n {
-            // the file block has no keyword line to share, so no member is "first" in that sense
-            let _ = k;
-            self.member(false);
-            self.decl(2);
-        }
-        if self.rng.chance(20) {
-            self.raw("\n  -- trailing words\n");
-        }
-        self.raw("\n");
-        std::mem::take(&mut self.out)
-    }
-
-    /// A term that begins at `column` of a line which is indented by `indent`.
-    pub fn term(&mut self, column: usize, indent: usize) -> String {
-        (self.col, self.blocks, self.member_start) = (column, vec![indent], true);
-        self.depth_budget = 4 + self.rng.below(20);
-        self.ended();
-        std::mem::take(&mut self.out)
-    }
-
-    /// A definition whose body is a deep nest: applications and tuples, each the last or the first piece of the one around it.
-    pub fn nest(&mut self) -> String {
-        self.quiet = [100, 99, 90][self.rng.below(3)];
-        self.member(false);
-        self.tok("x");
-        self.tok("=");
-        let (depth, kinds) = (20 + self.rng.below(100), 1 + self.rng.below(4));
-        let mut levels = Vec::new();
-        for _ in 0..depth {
-            let kind = self.rng.below(kinds);
-            self.depth_budget = self.rng.below(4);
-            if kind < 2 {
-                self.tok("cons");
-                self.atom();
-            }
-            self.open("(");
-            if kind % 2 == 1 {
-                self.ended();
-                self.tok(",");
-            }
-            levels.push(kind);
-        }
-        self.tok("c.first.second");
-        for kind in levels.into_iter().rev() {
-            if kind == 2 && self.rng.chance(50) {
-                self.atom();
-            }
-            self.close(")");
-            if self.rng.chance(20) {
-                let projection = self.rng.pick(&[".0", ".the-state-before.the-state-before"]);
-                self.raw(projection);
-            }
-        }
-        self.raw("\n");
-        std::mem::take(&mut self.out)
-    }
-
-    /// `[unfoldable] [pub] use tree`, such a line with no brackets, or `[pub] mod Name`.
-    fn header_line(&mut self) {
-        if self.rng.chance(30) {
-            if self.rng.chance(50) {
-                self.tok("pub");
-            }
-            self.tok("mod");
-            let m = self.rng.pick(&["M", "N", "Sub"]);
-            self.tok(m);
-            return;
-        }
-        if self.rng.chance(15) {
-            self.tok("unfoldable");
-        }
-        if self.rng.chance(40) {
-            self.tok("pub");
-        }
-        let from = self.rng.chance(40);
-        self.tok(if from { "from" } else { "use" });
-        if !from && self.rng.chance(80) {
-            return self.use_tree(2, false);
-        }
-        let path = self.rng.pick(&["M", "A.B.c", "package.M", "from"]);
-        self.tok(path);
-        let given = self.rng.below(3);
-        for _ in 0..given {
-            let (x, applied) = (self.name(), self.rng.chance(30));
-            if applied {
-                self.open("(");
-                self.tok("from");
-            }
-            self.tok(x);
-            if applied {
-                self.close(")");
-            }
-        }
-        if from {
-            self.tok("use");
-            match self.rng.below(5) {
-                0 if given == 0 => self.tok("*"),
-                n => (0..n).for_each(|k| {
-                    self.use_tree(0, true);
-                    if k + 1 < n || self.rng.chance(30) {
-                        self.tok(",");
+            Decl::Data(dd) => {
+                self.open("data ");
+                self.tok(dd.name);
+                self.level_params(dd.levels.as_ref());
+                self.binders(&dd.params);
+                self.sp();
+                self.expr(dd.ty);
+                self.sp();
+                self.block("where", &dd.cons.items, |w, c| match c {
+                    ConDecl::Con { names, ty, .. } => {
+                        w.toks_list("con", names);
+                        w.out.pop();
+                        w.sp();
+                        w.expr(*ty);
+                        w.close();
                     }
-                }),
+                    ConDecl::Fixity(f) => w.fixity(f),
+                });
+                self.close();
             }
-        }
-    }
-
-    /// `a.b.c [as d]` or `a.b.{tree, …}`. (No `syntax ⟦◌⟧`: a file that brings syntax is formatted with its plug-in
-    /// alone.)
-    fn use_tree(&mut self, nest: usize, in_group: bool) {
-        if nest > 0 && self.rng.chance(if in_group { 20 } else { 50 }) {
-            // (a group follows its path with no space round the dot, so the three are written as one)
-            let path = self.rng.pick(PATHS);
-            self.open(&format!("{path}.{{"));
-            let n = self.rng.below(3);
-            for k in 0..n {
-                self.use_tree(nest - 1, true);
-                if k + 1 < n || self.rng.chance(30) {
-                    self.tok(",");
+            Decl::Record(rd) => {
+                self.open("record ");
+                self.tok(rd.name);
+                self.level_params(rd.levels.as_ref());
+                self.binders(&rd.params);
+                self.sp();
+                self.expr(rd.ty);
+                self.sp();
+                self.block("where", &rd.fields.items, |w, f| match f {
+                    FieldDecl::Field {
+                        public,
+                        name,
+                        ty,
+                        opened,
+                        ..
+                    } => {
+                        w.open(if public.is_some() {
+                            "pub-field "
+                        } else {
+                            "field "
+                        });
+                        w.tok(*name);
+                        w.sp();
+                        w.expr(*ty);
+                        if let Some(line) = opened {
+                            w.sp();
+                            w.open(if line.public.is_some() {
+                                "pub-open "
+                            } else {
+                                "open "
+                            });
+                            w.tok(line.field);
+                            for item in line.list.iter().flat_map(|list| &list.items) {
+                                item.under.iter().for_each(|field| w.tok(*field));
+                                w.sp();
+                                w.tok(item.name);
+                                w.sp();
+                                w.tok(item.local());
+                            }
+                            w.close();
+                        }
+                        w.close();
+                    }
+                    FieldDecl::Fixity(f) => w.fixity(f),
+                });
+                self.close();
+            }
+            Decl::Mutual(b) => self.block("mutual", &b.items, |w, d| w.decl(*d)),
+            Decl::Module {
+                levels,
+                params,
+                body,
+                ..
+            } => {
+                self.open("module");
+                if let Decl::Module {
+                    name: Some(name), ..
+                } = self.cst.decl(d)
+                {
+                    self.sp();
+                    self.tok(*name);
                 }
+                self.level_params(levels.as_ref());
+                self.binders(params);
+                self.sp();
+                self.open("where");
+                body.items.iter().for_each(|d| self.member(*d));
+                self.close();
+                self.close();
             }
-            self.close("}");
-            return;
-        }
-        let path = match in_group && self.rng.chance(60) {
-            true => self.name(),
-            false => self.rng.pick(PATHS),
-        };
-        self.tok(path);
-        if self.rng.chance(40) {
-            self.tok("as");
-            let y = self.name();
-            self.tok(y);
-        }
-    }
-
-    /// The marks of a definition or of a `mutual` block, in their one order; `pub` is for a definition alone.
-    fn marks(&mut self, of_a_block: bool) {
-        if self.rng.chance(15) {
-            self.tok("unfoldable");
-        }
-        if self.rng.chance(15) {
-            if !of_a_block && self.out.ends_with([' ', '\n']) && self.member_start {
-                self.tok("pattern");
+            Decl::Use(u) => {
+                self.open("use ");
+                self.use_tree(u, &u.tree);
+                self.close();
             }
-            self.tok("abbrev");
-        }
-        if !of_a_block && self.rng.chance(40) {
-            self.tok("pub");
-        }
-    }
-
-    fn decl(&mut self, nest: usize) {
-        match self.rng.below(if nest == 0 { 9 } else { 12 }) {
-            0 => {
-                let kw = self.rng.pick(&["infix", "infixl", "infixr"]);
-                self.tok(kw);
-                let n = self.rng.below(40).to_string();
-                self.tok(&n);
-                for _ in 0..1 + self.rng.below(2) {
-                    let op = self.rng.pick(OPS);
-                    self.tok(op);
-                }
+            Decl::Mod { name, .. } => {
+                self.open("mod ");
+                self.tok(*name);
+                self.close();
             }
-            1..=3 => {
-                self.marks(false);
-                self.sig_and_defs(nest)
+            Decl::Ruleset { name, list, .. } => {
+                self.open("ruleset ");
+                self.tok(*name);
+                self.sp();
+                self.expr(*list);
+                self.close();
             }
-            4 => self.data_or_record(true),
-            5 => self.data_or_record(false),
-            6 => {
-                self.tok("axiom");
-                if self.rng.chance(40) {
-                    self.tok("pub");
-                }
-                let f = self.name();
-                self.tok(f);
-                self.tok(":");
-                self.depth_budget = 4;
-                self.expr();
-            }
-            7 => {
-                self.tok("ruleset");
-                let s = self.name();
-                self.tok(s);
-                self.tok("=");
-                self.depth_budget = 2;
-                self.atom();
-            }
-            8 => self.open_line(),
-            9 => {
-                self.marks(true);
-                self.tok("mutual");
-                self.push_block();
-                let n = 1 + self.rng.below(2);
-                for k in 0..n {
-                    self.member(k == 0);
-                    self.decl(nest - 1);
-                }
-                self.pop_block();
-            }
-            _ => {
-                self.tok("mod");
-                self.tok("_");
-                if self.rng.chance(40) {
-                    self.level_params();
-                }
-                let n = self.rng.below(3);
-                self.telescope(n);
-                self.tok("where");
-                self.push_block();
-                let n = 1 + self.rng.below(2);
-                for k in 0..n {
-                    self.member(k == 0);
-                    self.decl(nest - 1);
-                }
-                self.pop_block();
-            }
-        }
-    }
-
-    /// `open e use x, y as z, k.{a}`, or with outer braces.
-    fn open_line(&mut self) {
-        self.tok("open");
-        let e = self.name();
-        self.tok(e);
-        self.tok("use");
-        let braced = self.rng.chance(50);
-        if braced {
-            self.open("{");
-        }
-        for k in 0..1 + self.rng.below(3) {
-            if k > 0 {
-                self.tok(",");
-            }
-            let x = self.name();
-            match self.rng.below(3) {
-                0 => {
-                    self.open(&format!("{x}.{{"));
-                    self.tok("a");
-                    self.close("}");
-                }
-                1 => {
-                    self.tok(x);
-                    self.tok("as");
-                    self.tok("z");
-                }
-                _ => self.tok(x),
-            }
-        }
-        if braced {
-            self.close("}");
-        } else if self.rng.chance(30) {
-            self.tok(",");
-        }
-    }
-
-    fn level_params(&mut self) {
-        self.open("{");
-        for _ in 0..1 + self.rng.below(2) {
-            let l = self.rng.pick(LEVELS);
-            self.tok(l);
-        }
-        self.close("}");
-    }
-
-    fn sig_and_defs(&mut self, nest: usize) {
-        let f = self.name();
-        self.tok(f);
-        if self.rng.chance(40) {
-            self.level_params();
-        }
-        self.tok(":");
-        if self.rng.chance(30) {
-            self.binder();
-            self.tok("→");
-        }
-        self.depth_budget = 6;
-        self.expr();
-        // (at the file's own level alone: a `where` block refuses this line, and `blocks` does not say what kind a block is)
-        if self.blocks.len() == 1 && self.rng.chance(15) {
-            self.member(false);
-            self.tok("unfolding");
-            let g = self.rng.pick(&["g", "M.f", "«in»"]);
-            self.tok(g);
-        }
-        for _ in 0..1 + self.rng.below(2) {
-            self.member(false);
-            // a left-hand side: the name then patterns (any items)
-            self.depth_budget = 3;
-            if self.rng.chance(20) {
-                self.open("(");
-                let x = self.name();
-                self.tok(x);
-                self.tok("∷");
-                let y = self.name();
-                self.tok(y);
-                self.close(")");
-            } else {
-                self.tok(f);
-            }
-            for _ in 0..self.rng.below(3) {
-                self.pattern();
-            }
-            self.tok("=");
-            self.depth_budget = 6;
-            let block = if self.rng.chance(12) {
-                Some(self.do_())
-            } else {
-                self.expr();
-                None
-            };
-            if nest > 0 && self.rng.chance(25) {
-                match block {
-                    Some(col) => self.after_do(col, "where"),
-                    None => self.tok("where"),
-                }
-                self.push_block();
-                let n = 1 + self.rng.below(2);
-                for k in 0..n {
-                    self.member(k == 0);
-                    if self.rng.chance(20) {
-                        self.tok("infixl");
-                        self.tok("6");
-                        self.tok("◌+◌");
-                    } else {
-                        self.sig_and_defs(nest - 1);
+            Decl::Open(o) => {
+                self.open("open ");
+                self.expr(o.value);
+                self.sp();
+                self.open("use");
+                for it in &o.using.items {
+                    self.sp();
+                    for field in it.under.iter() {
+                        self.tok(*field);
+                        self.out.push('.');
+                    }
+                    match it.alias {
+                        None => self.tok(it.name),
+                        Some((_, b)) => {
+                            self.open("");
+                            self.tok(it.name);
+                            self.sp();
+                            self.tok(b);
+                            self.close();
+                        }
                     }
                 }
-                self.pop_block();
+                self.close();
+                self.close();
             }
-        }
-    }
-
-    fn pattern(&mut self) {
-        match self.rng.below(6) {
-            0 => self.tok("_"),
-            1 => {
-                self.open("(");
-                let x = self.name();
-                self.tok(x);
-                self.tok("→");
-                let h = self.name();
-                self.tok(h);
-                self.close(")");
-            }
-            2 => {
-                self.open("{");
-                let x = self.name();
-                self.tok(x);
-                if self.rng.chance(50) {
-                    self.tok("=");
-                    let y = self.name();
-                    self.tok(y);
+            Decl::Marked { mark, inner, .. } => {
+                match mark {
+                    Mark::Pub => self.open("pub "),
+                    Mark::Unfoldable => self.open("unfoldable "),
+                    Mark::Abbreviation => self.open("abbreviation "),
+                    Mark::Axiom => self.open("axiom "),
+                    Mark::Pattern => self.open("pattern "),
+                    Mark::Instance => self.open("instance "),
                 }
-                self.close("}");
+                self.decl(*inner);
+                self.close();
             }
-            3 => {
-                self.open("(");
-                let c = self.name();
-                self.tok(c);
-                let x = self.name();
-                self.tok(x);
-                self.close(")");
-            }
-            _ => {
-                let x = self.name();
-                self.tok(x);
-            }
-        }
-    }
-
-    fn data_or_record(&mut self, data: bool) {
-        if self.rng.chance(40) {
-            self.tok("pub");
-        }
-        self.tok(if data { "data" } else { "record" });
-        let x = self.name();
-        self.tok(x);
-        if self.rng.chance(40) {
-            self.level_params();
-        }
-        let n = self.rng.below(2);
-        self.telescope(n);
-        self.tok(":");
-        self.depth_budget = 3;
-        self.expr();
-        self.tok("where");
-        self.push_block();
-        let n = self.rng.below(4) + usize::from(!data);
-        for k in 0..n {
-            self.member(k == 0);
-            // a record needs one real field; elsewhere a fixity line may stand in
-            if (data || k > 0) && self.rng.chance(15) {
-                self.tok("infixr");
-                self.tok("5");
-                self.tok("◌∷◌");
-                continue;
-            }
-            // (a record's fields are marked one by one)
-            if !data && self.rng.chance(40) {
-                self.tok("pub");
-            }
-            let c = self.name();
-            self.tok(c);
-            if data && self.rng.chance(30) {
-                let c2 = self.name();
-                self.tok(c2);
-            }
-            self.tok(":");
-            self.depth_budget = 4;
-            self.expr();
-        }
-        self.pop_block();
-    }
-
-    fn telescope(&mut self, n: usize) {
-        for _ in 0..n {
-            self.binder();
-        }
-    }
-
-    fn binder(&mut self) {
-        match self.rng.below(4) {
-            0 => {
-                let close = self.open_implicit();
-                match close {
-                    "}" => self.binder_names(),
-                    _ => {
-                        let x = self.name();
-                        self.tok(x);
-                    }
+            Decl::Bundle { name, names, .. } => {
+                self.open("bundle ");
+                self.tok(*name);
+                for n in names {
+                    self.sp();
+                    self.tok(*n);
                 }
-                self.tok(":");
-                self.expr();
-                self.close(close);
+                self.close();
             }
-            1 => {
+            Decl::Unfolding { names, .. } => {
+                self.open("unfolding");
+                for n in names {
+                    self.sp();
+                    self.tok(*n);
+                }
+                self.close();
+            }
+        }
+    }
+
+    fn use_tree(&mut self, line: &UseDecl, tree: &UseTree) {
+        match tree {
+            UseTree::Leaf {
+                syntax,
+                path,
+                alias,
+            } => {
+                self.open(if syntax.is_some() { "syntax " } else { "" });
+                self.tok(*path);
+                if let Some((_, b)) = alias {
+                    self.sp();
+                    self.tok(*b);
+                }
+                self.close();
+            }
+            UseTree::Group { path, items, .. } => {
+                self.open("group ");
+                self.tok(*path);
+                for it in items {
+                    self.sp();
+                    self.use_tree(line, line.item(*it));
+                }
+                self.close();
+            }
+        }
+    }
+
+    fn block<T>(&mut self, head: &str, items: &[T], mut f: impl FnMut(&mut Self, &T)) {
+        self.open(head);
+        for it in items {
+            self.sp();
+            f(self, it);
+        }
+        self.close();
+    }
+
+    fn fixity(&mut self, f: &Fixity) {
+        self.open(match f.assoc {
+            Assoc::Non => "infix ",
+            Assoc::Left => "infixl ",
+            Assoc::Right => "infixr ",
+        });
+        self.tok(f.level);
+        for &n in &f.names {
+            self.sp();
+            self.tok(n);
+        }
+        self.close();
+    }
+
+    fn level_params(&mut self, l: Option<&LevelParams>) {
+        if let Some(l) = l {
+            self.sp();
+            self.toks_list("levels", &l.names);
+            for bound in &l.bounds {
+                self.sp();
+                self.toks_list("at-least", &[bound.name]);
+                self.level(&bound.least);
+            }
+        }
+    }
+
+    fn binders(&mut self, bs: &[Binder]) {
+        for b in bs {
+            self.sp();
+            self.binder(b);
+        }
+    }
+
+    /// `instance` for what `⦃` opens, else `in_braces`.
+    fn by(&self, open: TokIx, in_braces: &'static str) -> &'static str {
+        match self.toks.kind(open) {
+            antt_elab::token::TokKind::LInstance => "instance",
+            _ => in_braces,
+        }
+    }
+
+    fn binder(&mut self, b: &Binder) {
+        match b {
+            Binder::Typed(t) => self.typed_binder("", t),
+            Binder::Implicit(t) => self.typed_binder(self.by(t.open, "implicit"), t),
+            Binder::Cof { cof, .. } => {
                 self.open("[");
-                self.cof();
-                self.close("]");
+                self.cof(cof);
+                self.out.push(']');
+                self.close();
             }
-            _ => {
-                self.open("(");
-                self.binder_names();
-                self.tok(":");
-                if self.rng.chance(30) {
-                    self.tok("𝕀");
+        }
+    }
+
+    /// `(head x y : A)` — `toks_list` leaves `(head x y)`; reopen it for the type.
+    fn typed_binder(&mut self, head: &str, t: &TypedBinder) {
+        let each = if self.bare { 1 } else { t.names.len() };
+        for (k, names) in t.names.chunks(each).enumerate() {
+            if k > 0 {
+                self.sp();
+            }
+            self.toks_list(head, names);
+            self.out.pop();
+            self.out.push_str(" : ");
+            self.expr(t.ty);
+            self.close();
+        }
+    }
+
+    /// `e`, under `bare` without the parentheses round all of it.
+    fn inside(&self, mut e: ExprId) -> ExprId {
+        while let Expr::Seq(items) = self.cst.expr(e)
+            && let ([Item::Paren { inner, .. }], true) = (&items[..], self.bare)
+        {
+            e = *inner;
+        }
+        e
+    }
+
+    fn lam_binder(&mut self, b: &LamBinder) {
+        match b {
+            LamBinder::Name(t) | LamBinder::Underscore(t) => self.tok(*t),
+            LamBinder::Implicit {
+                open, name, rename, ..
+            } => {
+                self.open(self.by(*open, "implicit"));
+                self.sp();
+                self.tok(*name);
+                if let Some((_, y)) = rename {
+                    self.out.push_str(" = ");
+                    self.tok(*y);
+                }
+                self.close();
+            }
+            LamBinder::Typed(t) => self.typed_binder("", t),
+            LamBinder::Tuple { elems, .. } => self.exprs("tuple", elems),
+            LamBinder::Record { fields, .. } => self.record_fields("record", fields),
+            LamBinder::Annotated { pat, ty, .. } => {
+                self.open("annotated ");
+                match pat {
+                    AnnotatedPat::Tuple { elems, .. } => self.exprs("tuple", elems),
+                    AnnotatedPat::Record { fields, .. } => self.record_fields("record", fields),
+                }
+                self.out.push_str(" : ");
+                self.expr(*ty);
+                self.close();
+            }
+        }
+    }
+
+    fn is_a_tail(&self, e: ExprId) -> bool {
+        match self.cst.expr(e) {
+            Expr::Seq(items) => {
+                matches!(items[..], [Item::Paren { inner, .. }] if self.is_a_tail(inner))
+            }
+            other => !matches!(other, Expr::Pi { .. } | Expr::Arrow { .. }),
+        }
+    }
+
+    /// Under `bare`, the elements of `a ∷ b ∷ []`.
+    fn elements(&self, e: ExprId) -> Option<Vec<&'a [Item]>> {
+        let is = |it: &Item, word| matches!(it, Item::Name(t) if self.toks.written(self.src, *t) == word);
+        let nil = |it: &Item| match it {
+            Item::Paren { inner, .. } => {
+                matches!(self.cst.expr(self.inside(*inner)), Expr::Seq(it) if matches!(&it[..], [one] if is(one, "[]")))
+            }
+            _ => is(it, "[]"),
+        };
+        match self.cst.expr(self.inside(e)) {
+            Expr::Seq(items) if self.bare => match &items[..] {
+                [before @ .., sign, last] if is(sign, "∷") && nil(last) => {
+                    Some(before.split(|it| is(it, "∷")).collect())
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn expr(&mut self, e: ExprId) {
+        let cst = self.cst;
+        if let Some(elements) = self.elements(e) {
+            self.open("list");
+            for element in elements {
+                self.sp();
+                match element {
+                    [Item::Paren { inner, .. }] => self.expr(*inner),
+                    [one] => self.item(one),
+                    several => {
+                        self.open("seq");
+                        for it in several {
+                            self.sp();
+                            self.item(it);
+                        }
+                        self.close();
+                    }
+                }
+            }
+            return self.close();
+        }
+        match cst.expr(self.inside(e)) {
+            Expr::Seq(items) => {
+                if items.len() == 1 {
+                    self.item(&items[0]);
                 } else {
-                    self.expr();
-                }
-                self.close(")");
-            }
-        }
-    }
-
-    fn binder_names(&mut self) {
-        for _ in 0..1 + self.rng.below(2) {
-            if self.rng.chance(15) {
-                self.tok("_");
-            } else {
-                let x = self.name();
-                self.tok(x);
-            }
-        }
-    }
-
-    pub fn expr(&mut self) {
-        if !self.deeper() {
-            self.seq(1);
-            return;
-        }
-        match self.rng.below(10) {
-            0 => self.lam(),
-            1 => self.let_(),
-            2 => {
-                // Π
-                let n = 1 + self.rng.below(2);
-                // a `[φ]` may not be the first binder (it would be an arrow domain — also fine,
-                // but then it parses as Arrow; keep the generator's structure honest)
-                self.open("(");
-                self.binder_names();
-                self.tok(":");
-                self.expr();
-                self.close(")");
-                self.telescope(n - 1);
-                self.tok("→");
-                self.expr();
-            }
-            3 => {
-                let n = 1 + self.rng.below(3);
-                self.seq(n);
-                self.tok("→");
-                self.expr();
-            }
-            _ => {
-                let n = 1 + self.rng.below(4);
-                self.seq(n);
-                // a λ or a `let` may end a sequence without parentheses
-                match self.rng.below(10) {
-                    0 => self.lam(),
-                    1 => self.let_(),
-                    _ => {}
-                }
-            }
-        }
-    }
-
-    fn lam(&mut self) {
-        self.tok("λ");
-        for _ in 0..1 + self.rng.below(3) {
-            match self.rng.below(6) {
-                0 => self.tok("_"),
-                1 => {
-                    let close = self.open_implicit();
-                    let x = self.name();
-                    self.tok(x);
-                    if self.rng.chance(40) {
-                        self.tok("=");
-                        let y = self.name();
-                        self.tok(y);
+                    self.open("seq");
+                    for it in items {
+                        self.sp();
+                        self.item(it);
                     }
-                    self.close(close);
-                }
-                2 => {
-                    self.open("(");
-                    self.binder_names();
-                    self.tok(":");
-                    self.expr();
-                    self.close(")");
-                }
-                3 => self.tuple(),
-                _ => {
-                    let x = self.name();
-                    self.tok(x);
+                    self.close();
                 }
             }
-        }
-        self.glued(".");
-        self.expr();
-    }
-
-    fn let_(&mut self) {
-        self.tok("let");
-        if self.rng.chance(25) {
-            self.tuple();
-        } else {
-            let x = self.name();
-            self.tok(x);
-        }
-        let mut typed_by_a_block = false;
-        if self.rng.chance(40) {
-            self.tok(":");
-            if self.deeper() && self.rng.chance(10) {
-                let col = self.do_();
-                self.after_do(col, "=");
-                typed_by_a_block = true;
-            } else {
-                self.expr();
-            }
-        }
-        if !typed_by_a_block {
-            self.tok("=");
-        }
-        if self.deeper() && self.rng.chance(10) {
-            let col = self.do_();
-            self.after_do(col, "in");
-        } else {
-            self.expr();
-            self.tok("in");
-        }
-        self.expr();
-    }
-
-    /// An expression that a closer or a separator of the bracket around it follows: it may end in a
-    /// `do` block, which that token ends wherever it stands.
-    fn ended(&mut self) {
-        if self.deeper() && self.rng.chance(15) {
-            let begun = self.rng.chance(50);
-            if begun {
-                let f = self.name();
-                self.tok(f);
-                self.seq(self.blocks.len() % 2);
-            }
-            let mut col = self.do_();
-            // (a name goes on behind the block, left of its statements)
-            while begun && col > *self.blocks.last().unwrap() + 1 && self.rng.chance(40) {
-                let x = self.name();
-                self.after_do(col - 1, x);
-                let x = self.name();
-                self.tok(x);
-                if self.rng.chance(50) {
-                    break;
-                }
-                col = self.do_();
-            }
-        } else {
-            self.expr();
-        }
-    }
-
-    /// `word`, which is `where`, `in` or `=`, after a `do` block whose statements stood at `col`: it
-    /// begins a line, right of the block around and not right of the statements.
-    fn after_do(&mut self, col: usize, word: &str) {
-        let b = *self.blocks.last().unwrap();
-        let c = b + 1 + self.rng.below(col - b);
-        self.newline_to(c);
-        self.raw(word);
-        self.line_has_token = true;
-    }
-
-    /// A `do` block, and the column of its statements. What follows it is the caller's care.
-    fn do_(&mut self) -> usize {
-        self.tok("do");
-        self.push_block();
-        // (directly among a record's fields a `;` would end the block)
-        let semicolons = self.fields_at.last() != Some(&self.brackets);
-        let n = 1 + self.rng.below(3);
-        for k in 0..n {
-            if k > 0 && semicolons && self.rng.chance(40) {
-                self.tok(";");
-            } else {
-                self.member(k == 0);
-            }
-            match self.rng.below(4) {
-                0 if k + 1 < n => {
-                    match self.rng.below(4) {
-                        0 => self.tok("_"),
-                        1 => self.tuple(),
-                        2 => {
-                            self.open("(");
-                            let x = self.name();
-                            self.tok(x);
-                            self.tok(":");
-                            self.expr();
-                            self.close(")");
-                        }
-                        _ => {
-                            let x = self.name();
-                            self.tok(x);
-                        }
+            Expr::Lam { binders, body, .. } => {
+                self.open("λ");
+                let (mut binders, mut body) = (binders, body);
+                loop {
+                    for b in binders {
+                        self.sp();
+                        self.lam_binder(b);
                     }
-                    self.tok("←");
-                    self.expr();
+                    match cst.expr(self.inside(*body)) {
+                        Expr::Lam {
+                            binders: more,
+                            body: next,
+                            ..
+                        } if self.bare => (binders, body) = (more, next),
+                        _ => break,
+                    }
                 }
-                1 if k + 1 < n => {
-                    self.tok("let");
-                    let x = self.name();
-                    self.tok(x);
-                    self.tok("=");
-                    self.expr();
+                self.out.push_str(" . ");
+                self.expr(*body);
+                self.close();
+            }
+            Expr::Unfold { names, body, .. } => {
+                self.open("unfold");
+                for n in names {
+                    self.sp();
+                    self.tok(*n);
                 }
-                _ => self.expr(),
+                self.out.push_str(" in ");
+                self.expr(*body);
+                self.close();
             }
-        }
-        self.blocks.pop().expect("pushed above")
-    }
-
-    fn tuple(&mut self) {
-        self.open("(");
-        let n = 2 + self.rng.below(2);
-        for k in 0..n {
-            self.ended();
-            if k + 1 < n || self.rng.chance(30) {
-                self.tok(",");
-            }
-        }
-        self.close(")");
-    }
-
-    fn seq(&mut self, n: usize) {
-        for k in 0..n {
-            if k > 0 && self.rng.chance(15) {
-                let (x, p) = (self.name(), self.rng.pick(&[".f", ".0", ".snd", ".12.f"]));
-                self.open("(");
-                self.tok(x);
-                self.close(")");
-                self.raw(p);
-            } else if k > 0 && self.rng.chance(10) {
-                self.tok("×");
-                self.item(false);
-            } else {
-                self.item(k == 0);
-            }
-        }
-    }
-
-    fn atom(&mut self) {
-        let save = self.depth_budget;
-        self.depth_budget = self.depth_budget.min(2);
-        match self.rng.below(5) {
-            0 => {
-                self.open("(");
-                self.ended();
-                self.close(")");
-            }
-            1 => {
-                let n = self.rng.pick(&["0", "1"]);
-                self.tok(n);
-            }
-            _ => {
-                let x = self.name();
-                self.tok(x);
-            }
-        }
-        self.depth_budget = save.saturating_sub(1);
-    }
-
-    fn dim(&mut self) {
-        if self.rng.chance(40) {
-            let e = self.rng.pick(&["0", "1"]);
-            self.tok(e);
-        } else {
-            let d = self.rng.pick(DIMS);
-            self.tok(d);
-        }
-    }
-
-    fn cof(&mut self) {
-        match self.rng.below(7) {
-            0 => {
-                self.cof_atom();
-                self.tok("∧");
-                self.cof();
-            }
-            1 => {
-                self.cof_atom();
-                self.tok("∨");
-                self.cof();
-            }
-            2 => {
-                self.tok("∀");
-                let d = self.rng.pick(DIMS);
-                self.tok(d);
-                self.glued(".");
-                self.cof();
-            }
-            _ => self.cof_atom(),
-        }
-    }
-
-    fn cof_atom(&mut self) {
-        match self.rng.below(5) {
-            0 => {
-                self.open("(");
-                self.cof();
-                self.close(")");
-            }
-            1 => {
-                let v = self.rng.pick(&["φ", "ψ"]);
-                self.tok(v);
-            }
-            _ => {
-                self.dim();
-                self.tok("=");
-                self.dim();
-            }
-        }
-    }
-
-    fn level(&mut self) {
-        match self.rng.below(5) {
-            0 => {
-                self.level_atom();
-                self.tok("⊔");
-                self.level();
-            }
-            1 => {
-                self.level_atom();
-                self.tok("+");
-                let n = self.rng.below(3).to_string();
-                self.tok(&n);
-            }
-            _ => self.level_atom(),
-        }
-    }
-
-    fn level_atom(&mut self) {
-        match self.rng.below(5) {
-            0 => {
-                self.open("(");
-                self.level();
-                self.close(")");
-            }
-            1 | 2 => {
-                let n = self.rng.below(3).to_string();
-                self.tok(&n);
-            }
-            _ => {
-                let l = self.rng.pick(LEVELS);
-                self.tok(l);
-            }
-        }
-    }
-
-    fn bar_group(&mut self, mut one: impl FnMut(&mut Self)) {
-        self.open("[");
-        let n = self.rng.below(4);
-        if n > 0 && self.rng.chance(40) {
-            self.tok("|");
-        }
-        for k in 0..n {
-            if k > 0 {
-                if self.rng.chance(10) {
-                    let col = self.continuation_col();
-                    self.newline_to(col);
-                    self.raw("-- before the bar");
-                    self.must_break = true;
+            Expr::Do(block) => {
+                self.open("do");
+                for s in &block.items {
+                    self.sp();
+                    match s {
+                        Stmt::Bind { binder, val, .. } => {
+                            self.open("← ");
+                            self.lam_binder(binder);
+                            self.sp();
+                            self.expr(*val);
+                            self.close();
+                        }
+                        Stmt::Let { lhs, ty, val, .. } => {
+                            self.open("let ");
+                            match lhs {
+                                LetLhs::Name(t) => self.tok(*t),
+                                LetLhs::Instance(t) => {
+                                    self.open("instance ");
+                                    self.tok(*t);
+                                    self.close();
+                                }
+                                LetLhs::Tuple { elems, .. } => self.exprs("tuple", elems),
+                                LetLhs::Record { fields, .. } => {
+                                    self.record_fields("record", fields)
+                                }
+                            }
+                            if let Some((_, t)) = ty {
+                                self.out.push_str(" : ");
+                                self.expr(*t);
+                            }
+                            self.out.push_str(" = ");
+                            self.expr(*val);
+                            self.close();
+                        }
+                        Stmt::Expr(e) => self.expr(*e),
+                    }
                 }
-                self.tok("|");
-                if self.rng.chance(10) {
-                    self.raw(" -- after the bar");
-                    self.must_break = true;
+                self.close();
+            }
+            Expr::Let {
+                lhs, ty, val, body, ..
+            } => {
+                self.open("let ");
+                match lhs {
+                    LetLhs::Name(t) => self.tok(*t),
+                    LetLhs::Instance(t) => {
+                        self.open("instance ");
+                        self.tok(*t);
+                        self.close();
+                    }
+                    LetLhs::Tuple { elems, .. } => self.exprs("tuple", elems),
+                    LetLhs::Record { fields, .. } => self.record_fields("record", fields),
                 }
+                if let Some((_, t)) = ty {
+                    self.out.push_str(" : ");
+                    self.expr(*t);
+                }
+                self.out.push_str(" = ");
+                self.expr(*val);
+                self.out.push_str(" in ");
+                self.expr(*body);
+                self.close();
             }
-            one(self);
+            Expr::Pi { binders, cod, .. } => {
+                self.open("Π");
+                self.binders(binders);
+                let mut cod = cod;
+                while let Expr::Pi {
+                    binders, cod: next, ..
+                } = cst.expr(self.inside(*cod))
+                    && self.bare
+                {
+                    self.binders(binders);
+                    cod = next;
+                }
+                self.sp();
+                self.expr(*cod);
+                self.close();
+            }
+            Expr::Arrow { dom, cod, .. } => {
+                self.open("→ ");
+                self.expr(*dom);
+                self.sp();
+                self.expr(*cod);
+                self.close();
+            }
         }
-        self.close("]");
     }
 
-    fn line(&mut self) {
-        self.open("(");
-        let d = if self.rng.chance(20) {
-            "_"
-        } else {
-            self.rng.pick(DIMS)
-        };
-        self.tok(d);
-        self.glued(".");
-        self.expr();
-        self.close(")");
+    fn record_fields(&mut self, head: &str, fields: &[RecField]) {
+        self.open(head);
+        for f in fields {
+            self.sp();
+            self.open("");
+            self.tok(f.name);
+            self.sp();
+            self.expr(f.val);
+            self.close();
+        }
+        self.close();
     }
 
-    /// One item; a brace group (`{x = e}`, `{ℓ, …}`) only after a head, as arguments are.
-    fn item(&mut self, first: bool) {
-        if !self.uses.is_empty() && self.rng.chance(10) {
-            let it = self.rng.pick(self.uses);
-            return self.tok(it);
+    fn exprs(&mut self, head: &str, es: &[ExprId]) {
+        self.open(head);
+        for &e in es {
+            self.sp();
+            self.expr(e);
         }
-        if !self.deeper() {
-            let x = self.name();
-            self.tok(x);
-            return;
-        }
-        let k = self.rng.below(28);
-        let k = if first && (k == 11 || k == 12) { 27 } else { k };
-        match k {
-            0 => {
-                let q = self.rng.pick(QNAMES);
-                self.tok(q);
-            }
-            1 => {
-                let n = self
-                    .rng
-                    .pick(&["0", "1", "42", "0x1f", "\"a -- b\"", "\"{-\\\"\""]);
-                self.tok(n);
-            }
-            2 => self.tok("_"),
-            3 => {
-                let h = self.rng.pick(&["?", "?goal", "?h₁"]);
-                self.tok(h);
-            }
-            4 => {
+        self.close();
+    }
+
+    fn item(&mut self, it: &Item) {
+        match it {
+            Item::Name(t)
+            | Item::QName(t)
+            | Item::Numeral(t)
+            | Item::Text(t)
+            | Item::Underscore(t)
+            | Item::Hole(t) => self.tok(*t),
+            Item::Proj(t) | Item::Times(t) | Item::I(t) | Item::F(t) => self.tok(*t),
+            Item::HoleFilled { inner, .. } => {
                 self.open("{!");
-                if self.rng.chance(70) {
-                    self.expr();
+                if let Some(e) = inner {
+                    self.sp();
+                    self.expr(*e);
                 }
-                self.close("!}");
+                self.out.push_str(" !}");
+                self.close();
             }
-            5 => {
-                self.open("(");
-                self.expr();
-                self.close(")");
+            Item::Syntax { open, body, close } => {
+                self.open("syntax ");
+                self.tok(*open);
+                self.tok(*body);
+                self.tok(*close);
+                self.close();
             }
-            6 => self.tuple(),
-            7 => {
-                self.open("(");
-                // a cofibration recognizable by its punctuation
-                self.dim();
-                self.tok("=");
-                self.dim();
-                if self.rng.chance(40) {
-                    self.tok("∨");
-                    self.cof();
-                }
-                self.close(")");
+            Item::SigmaBinder { binder, .. } => self.typed_binder("Σ", binder),
+            Item::Paren { inner: e, .. } | Item::Tail(e) if self.bare && self.is_a_tail(*e) => {
+                self.expr(*e)
             }
-            8 => {
+            Item::Paren { inner, .. }
+                if self.bare
+                    && matches!(self.cst.expr(self.inside(*inner)), Expr::Seq(it) if it.len() == 1) =>
+            {
+                self.expr(*inner)
+            }
+            Item::Paren { inner, .. } if self.elements(*inner).is_some() => self.expr(*inner),
+            Item::Paren { inner, .. } => {
+                self.open("paren ");
+                self.expr(*inner);
+                self.close();
+            }
+            Item::Action { inner, .. } => {
+                self.open("action ");
+                self.expr(*inner);
+                self.close();
+            }
+            Item::Tail(e) => {
+                self.open("tail ");
+                self.expr(*e);
+                self.close();
+            }
+            Item::Tuple { elems, .. } => self.exprs("tuple", elems),
+            Item::List { elems, .. } => self.exprs("list", elems),
+            Item::CofParen { cof, .. } => {
+                self.open("cof ");
+                self.cof(cof);
+                self.close();
+            }
+            Item::CofBrack { cof, .. } => {
                 self.open("[");
-                self.cof();
-                self.close("]");
+                self.cof(cof);
+                self.out.push(']');
+                self.close();
             }
-            9 | 10 => self.bar_group(|g| {
-                g.cof();
-                g.tok("↦");
-                g.expr();
-            }),
-            11 => {
-                let close = self.open_implicit();
-                let x = self.name();
-                self.tok(x);
-                if close == "}" || self.rng.chance(70) {
-                    self.tok("=");
-                    self.expr();
+            Item::Sys(s) => {
+                self.open("sys");
+                for f in &s.faces {
+                    self.sp();
+                    self.open("");
+                    self.cof(&f.cof);
+                    self.out.push_str(" ↦ ");
+                    self.expr(f.body);
+                    self.close();
                 }
-                self.close(close);
+                self.close();
             }
-            12 => {
-                self.open("{");
-                let n = 1 + self.rng.below(2);
-                for k in 0..n {
-                    self.level();
-                    if k + 1 < n || self.rng.chance(30) {
-                        self.tok(",");
-                    }
+            Item::InstancePun { name, .. } => self.toks_list("instance", &[*name]),
+            Item::NamedArg {
+                open, name, val, ..
+            } => {
+                self.open(self.by(*open, "named"));
+                self.sp();
+                self.tok(*name);
+                self.sp();
+                self.expr(*val);
+                self.close();
+            }
+            Item::Levels { levels, .. } => {
+                self.open("levels");
+                for l in levels {
+                    self.sp();
+                    self.level(l);
                 }
-                self.close("}");
+                self.close();
             }
-            13 | 14 => {
-                self.tok("record");
-                self.open("{");
-                self.fields_at.push(self.brackets);
-                let n = 1 + self.rng.below(3);
-                for k in 0..n {
-                    let f = self.name();
-                    self.tok(f);
-                    self.tok("=");
-                    self.ended();
-                    if k + 1 < n || self.rng.chance(40) {
-                        self.tok(";");
-                    }
+            Item::RecordLit { fields, .. } => self.record_fields("record", fields),
+            Item::RecordUpdate { of, fields, .. } => {
+                self.open("update ");
+                self.expr(*of);
+                self.sp();
+                self.record_fields("record", fields);
+                self.close();
+            }
+            Item::RecTy { fields, .. } => self.record_fields("record-type", fields),
+            Item::Type { level, .. } => {
+                self.open("Type ");
+                self.level(level);
+                self.close();
+            }
+            Item::Coe {
+                kw,
+                r,
+                s,
+                line,
+                body,
+            } => {
+                let word = format!("{} ", self.toks.text(self.src, *kw));
+                self.open(&word);
+                self.expr(*r);
+                self.sp();
+                self.expr(*s);
+                self.sp();
+                self.line(line);
+                self.sp();
+                self.expr(*body);
+                self.close();
+            }
+            Item::Hcom {
+                r, s, cap, tubes, ..
+            } => {
+                self.open("hcom ");
+                self.expr(*r);
+                self.sp();
+                self.expr(*s);
+                self.sp();
+                self.expr(*cap);
+                self.sp();
+                self.tubes(tubes);
+                self.close();
+            }
+            Item::Com {
+                r,
+                s,
+                line,
+                cap,
+                tubes,
+                ..
+            } => {
+                self.open("com ");
+                self.expr(*r);
+                self.sp();
+                self.expr(*s);
+                self.sp();
+                self.line(line);
+                self.sp();
+                self.expr(*cap);
+                self.sp();
+                self.tubes(tubes);
+                self.close();
+            }
+            Item::Elim {
+                scrut,
+                motives,
+                cases,
+                ..
+            } => {
+                self.open("elim");
+                if let Some(s) = scrut {
+                    self.sp();
+                    self.expr(*s);
                 }
-                self.fields_at.pop();
-                self.close("}");
-            }
-            15 => {
-                self.tok("Type");
-                self.level_atom();
-            }
-            16 => self.tok("𝕀"),
-            17 => self.tok("𝔽"),
-            18 => {
-                let kw = self.rng.pick(&["coe", "fcoe", "tcoe"]);
-                self.tok(kw);
-                self.dim();
-                self.dim();
-                self.line();
-                self.atom();
-            }
-            19 => {
-                self.tok("hcom");
-                self.dim();
-                self.dim();
-                self.atom();
-                self.bar_group(|g| {
-                    g.cof();
-                    g.tok("↦");
-                    let d = g.rng.pick(DIMS);
-                    g.tok(d);
-                    g.glued(".");
-                    g.ended();
-                });
-            }
-            20 => {
-                self.tok("com");
-                self.dim();
-                self.dim();
-                self.line();
-                self.atom();
-                self.bar_group(|g| {
-                    g.cof();
-                    g.tok("↦");
-                    g.tok("_");
-                    g.glued(".");
-                    g.ended();
-                });
-            }
-            21 => {
-                let kw = self
-                    .rng
-                    .pick(&["V", "vin", "vproj", "in_s", "out_s", "rw", "rw⁻¹", "simp"]);
-                self.tok(kw);
-                let n = match kw {
-                    "V" => 4,
-                    "vin" | "vproj" => 3,
-                    "rw" | "rw⁻¹" | "simp" => 2,
-                    _ => 1,
-                };
-                for _ in 0..n {
-                    self.atom();
+                if let Some((_, ms)) = motives {
+                    self.sp();
+                    self.exprs("as", ms);
                 }
-            }
-            22..=24 => {
-                self.tok("elim");
-                if self.rng.chance(50) {
-                    self.atom();
-                    if self.rng.chance(30) {
-                        self.tok("as");
-                        for _ in 0..1 + self.rng.below(2) {
-                            self.atom();
-                        }
-                    }
+                for c in &cases.cases {
+                    self.sp();
+                    self.open("case ");
+                    self.expr(c.lhs);
+                    self.sp();
+                    self.expr(c.body);
+                    self.close();
                 }
-                self.bar_group(|g| {
-                    let c = g.name();
-                    g.tok(c);
-                    for _ in 0..g.rng.below(3) {
-                        g.pattern();
-                    }
-                    g.tok("↦");
-                    g.ended();
-                });
-            }
-            25 => {
-                self.open("(");
-                self.binder_names();
-                self.tok(":");
-                self.expr();
-                self.close(")");
-                self.tok("×");
-                self.item(false);
-            }
-            _ => {
-                let x = self.name();
-                self.tok(x);
+                self.close();
             }
         }
     }
-}
 
-pub fn program(seed: u64) -> String {
-    Gen::new(seed).program()
+    fn line(&mut self, l: &Line) {
+        self.open("");
+        self.tok(l.name);
+        self.out.push_str(". ");
+        self.expr(l.body);
+        self.close();
+    }
+
+    fn tubes(&mut self, t: &Tubes) {
+        self.open("tubes");
+        for tb in &t.tubes {
+            self.sp();
+            self.open("");
+            self.cof(&tb.cof);
+            self.out.push_str(" ↦ ");
+            self.tok(tb.name);
+            self.out.push_str(". ");
+            self.expr(tb.body);
+            self.close();
+        }
+        self.close();
+    }
+
+    fn cof(&mut self, c: &Cof) {
+        match c {
+            Cof::Eq(a, _, b) => {
+                self.open("= ");
+                self.tok(dim_tok(*a));
+                self.sp();
+                self.tok(dim_tok(*b));
+                self.close();
+            }
+            Cof::Joined(a, op, b) => {
+                self.open("");
+                self.tok(*op);
+                self.sp();
+                self.cof(a);
+                self.sp();
+                self.cof(b);
+                self.close();
+            }
+            Cof::Forall { name, body, .. } => {
+                self.open("∀ ");
+                self.tok(*name);
+                self.sp();
+                self.cof(body);
+                self.close();
+            }
+            Cof::Paren { inner, .. } => {
+                self.open("paren ");
+                self.cof(inner);
+                self.close();
+            }
+            Cof::Var(t) => self.tok(*t),
+        }
+    }
+
+    fn level(&mut self, l: &Level) {
+        match l {
+            Level::Num(t) | Level::Var(t) => self.tok(*t),
+            Level::Plus(a, _, n) => {
+                self.open("+ ");
+                self.level(a);
+                self.sp();
+                self.tok(*n);
+                self.close();
+            }
+            Level::Max(a, _, b) => {
+                self.open("⊔ ");
+                self.level(a);
+                self.sp();
+                self.level(b);
+                self.close();
+            }
+            Level::Paren { inner, .. } => {
+                self.open("paren ");
+                self.level(inner);
+                self.close();
+            }
+        }
+    }
 }

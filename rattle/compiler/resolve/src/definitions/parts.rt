@@ -1,164 +1,327 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a finished trait has.
+//! Keeping each id to one path.
+//!
+//! An id is a hash, and an author can give a name any id. So no two paths that a crate knows may share
+//! one, counting the paths that they start with. A path's last name and id decide its parent's id, so
+//! a lookup by id then has to compare only that name.
 
-ghost { from Rattle.resolve.specs.Terms use HasTrait };
-ghost { from Rattle.types.specs.Closure.Closed use HasTraits };
-ghost { from RattleLemmas.Options use IfSome };
+pub(crate) mod stored;
 
-use crate::Error;
-use crate::definitions::supertraits::{Parts, Supertraits};
-use crate::definitions::{Definitions, bound_on_self};
-use base::{ItemId, checked};
-use types::{Part, Sort, Trait};
-use walk::Seen;
+ghost {
+  from Rattle.resolve.specs.Paths use HasNoParent, IsIdOf, IsParentOf, above_crates as no_path
+};
+ghost { from RattleLemmas.Options use MatchOption };
 
-impl Definitions {
-    pub(crate) fn finished_trait(&self, id: ItemId) -> Result<&Trait, Error>
-        requires { HasTrait self.now.items id }
-    {
-        self.check_finished(id)?;
-        Ok(self.items.present_trait(id))
+use crate::collect::Tree;
+use crate::names::ALL_CRATES;
+use crate::{Definitions, Diagnostic, Error, Interface};
+use base::{ItemId, ItemPath, Name};
+use std::collections::HashMap;
+use std::sync::Arc;
+use stored::StoredPaths;
+use types::{FullName, Item, ItemKind, Origin};
+
+/// The ids of a crate's and its dependencies' roots, modules, blocks and macros, and of its expansions.
+/// The table of items refuses any collision between two of its own.
+#[derive(Clone, Drop)]
+pub(crate) struct Paths {
+    by_id: HashMap<ItemId, Name>,
+    /// Clones share these, which have other ids than those above.
+    shared: Arc<HashMap<ItemId, Name>>,
+    /// And these, which count last.
+    in_place: Vec<Arc<StoredPaths>>,
+}
+
+impl Paths {
+    pub(crate) fn new() -> Self {
+        let mut paths = Paths {
+            by_id: HashMap::new(),
+            shared: Arc::new(HashMap::new()),
+            in_place: Vec::new(),
+        };
+        paths.reserve(above_crates());
+        paths.reserve(ItemId::root(ALL_CRATES));
+        // An object's list of versions has this id.
+        paths.reserve(ItemId::root("use"));
+        paths
     }
 
-    pub(crate) fn check_finished(&self, id: ItemId) -> Result<(), Error> {
-        if self.unfinished.contains(&id) {
-            Err(Error::Unavailable)
-        } else {
-            Ok(())
+    /// The same paths, in a form that is cheap to clone.
+    pub(crate) fn into_shared(self) -> Self {
+        let Paths {
+            by_id,
+            shared,
+            in_place,
+        } = self;
+        let mut all = (*shared).clone();
+        for (id, path) in by_id {
+            all.insert(id, path);
+        }
+        Paths {
+            by_id: HashMap::new(),
+            shared: Arc::new(all),
+            in_place,
         }
     }
 
-    /// The index of one of the trait's own associated types.
-    pub(crate) fn part_named(&self, trait_id: ItemId, name: &str) -> Option<u32>
-        requires { HasTrait self.now.items trait_id }
-    {
-        let parts = self.items.present_trait(trait_id).parts();
-        for index in 1..parts.len() {
-            let is_named = match &parts[index] {
-                Part::Type(own) => own.as_str() == name,
-                // Whatever names a family waits until that is defined.
-                Part::Family(id) => *id == trait_id.child(name)
-                    && !matches!(self.items.find(*id), Some(family) if family.name() != name),
-                Part::Witness(_) => false,
-            };
-            if is_named {
-                return Some(checked::to_u32(index));
+    /// Takes an id that no path may have. It is false if the id is taken.
+    pub(crate) fn reserve(&mut self, id: ItemId) -> bool {
+        self.get(id).is_none() && self.claim_id(id, "")
+    }
+
+    /// It is false if another path has the id.
+    pub(crate) fn claim(&mut self, path: &FullName) -> bool {
+        self.claim_id(path.id(), path.as_str())
+    }
+
+    /// The same for a path and for each that it starts with. Only this claims another crate's paths, so
+    /// it stops at one that it finds claimed.
+    fn claim_with_parents(&mut self, path: &str) -> bool {
+        let mut next = Some(path);
+        while let Some(text) = next {
+            let id = id_of(text);
+            if let Some(earlier) = self.get(id) {
+                return earlier == text;
+            }
+            self.by_id.insert(id, Name::new(text));
+            next = parent_of(text);
+        }
+        true
+    }
+
+    /// The ids that claiming this path would take.
+    pub(crate) fn push_unclaimed(&self, path: &str, ids: &mut Vec<ItemId>) {
+        let mut next = Some(path);
+        while let Some(text) = next
+            && self.get(id_of(text)).is_none()
+        {
+            ids.push(id_of(text));
+            next = parent_of(text);
+        }
+    }
+
+    /// Later steps find these paths by id, so they are taken even if they are absent.
+    pub(crate) fn claim_crate(&mut self, krate: &str) -> bool {
+        self.claim_with_parents(&format!("{krate}::main")) && self.claim_library()
+    }
+
+    pub(crate) fn claim_library(&mut self) -> bool {
+        self.claim_with_parents("std::prelude::unconfined")
+            && self.claim_with_parents("os::thread_local::destroy_all")
+            && self.claim_with_parents("std::lang::rust::names")
+            && self.claim_with_parents("std::lang::rust::native")
+            && self.claim_with_parents("std::lang::rust::prelude")
+    }
+
+    pub(crate) fn claim_interface(&mut self, interface: &Interface) -> bool {
+        let mut are_distinct = self.claim_with_parents(interface.krate());
+        for path in interface.paths() {
+            are_distinct &= self.claim_with_parents(path.as_str());
+        }
+        are_distinct
+    }
+
+    /// The same, for paths that stay in their file.
+    pub(crate) fn claim_in_place(&mut self, paths: &Arc<StoredPaths>) -> bool {
+        let agrees = |(id, path): (&ItemId, &Name)| paths.get(*id).unwrap_or(path.as_str())
+            == path.as_str();
+        let are_distinct = self.by_id.iter().all(agrees)
+            && self.shared.iter().all(agrees)
+            && paths.agree_with(&self.in_place);
+        self.in_place.push(paths.clone());
+        are_distinct
+    }
+
+    fn claim_id(&mut self, id: ItemId, path: &str) -> bool {
+        if let Some(earlier) = self.get(id) {
+            return earlier == path;
+        }
+        self.by_id.insert(id, Name::new(path));
+        true
+    }
+
+    pub(crate) fn get(&self, id: ItemId) -> Option<&str> {
+        if let Some(path) = self.by_id.get(&id).or_else(|| self.shared.get(&id)) {
+            return Some(path.as_str());
+        }
+        self.in_place.iter().find_map(|it| it.get(id))
+    }
+
+    pub(crate) fn ids(&self) -> Vec<ItemId> {
+        let mut ids = self.shared_ids();
+        ids.append(&mut self.unshared_ids());
+        ids
+    }
+
+    /// One may come twice.
+    fn shared_ids(&self) -> Vec<ItemId> {
+        let mut ids: Vec<ItemId> = self.shared.keys().copied().collect();
+        for paths in &self.in_place {
+            paths.push_ids(&mut ids);
+        }
+        ids
+    }
+
+    pub(crate) fn shared_count(&self) -> usize {
+        let mut count = self.shared.len();
+        for paths in &self.in_place {
+            count = count.saturating_add(paths.len());
+        }
+        count
+    }
+
+    pub(crate) fn unshared_ids(&self) -> Vec<ItemId> {
+        self.by_id.keys().copied().collect()
+    }
+
+    /// Whether something else has the item's id. A function may have a module's path, but its future may not.
+    pub(crate) fn collides(&self, item: &Item) -> bool {
+        matches!(self.get(item.id()), Some(path) if path != item.path().as_str() || is_future(item))
+    }
+}
+
+impl Definitions {
+    /// The ids of the paths that aren't items', such as modules and macros, unless none is wanted.
+    pub fn other_paths_for(&self, wanted: &HashMap<ItemId, ItemId>) -> Vec<ItemId> {
+        let are_few = wanted.len() < self.paths.shared_count();
+        if are_few && wanted.keys().all(|id| self.paths.get(*id).is_none()) {
+            return Vec::new();
+        }
+        self.paths.ids()
+    }
+
+    pub(crate) fn colliding_item(&self) -> Option<ItemId> {
+        // The shared paths were tested with the items that are shared with them.
+        for id in self.paths.shared_ids() {
+            if !self.items().is_as_started(id) && self.has_colliding_item(id) {
+                return Some(id);
+            }
+        }
+        for &id in self.paths.by_id.keys() {
+            if self.has_colliding_item(id) {
+                return Some(id);
             }
         }
         None
     }
 
-    /// The trait of a part, if that part is a bound on `Self`.
-    pub(crate) fn supertrait(&self, trait_id: ItemId, index: u32) -> Option<ItemId>
-        requires given { HasTrait self.now.items trait_id }
-        requires traits { HasTraits self.now.items }
-        ensures { IfSome result (HasTrait self.now.items) }
-    {
-        let item = self.items.present(trait_id);
-        let (id, bound) = self.items.part_bound(item, index as usize)?;
-        bound_on_self(item.table(), &Part::Witness(bound))?;
-        Some(id)
+    /// The part of that test which it takes as done.
+    pub(crate) fn shared_paths_collide(&self) -> bool {
+        let ids = self.paths.shared_ids();
+        ids.iter().any(|id| self.has_colliding_item(*id))
     }
 
-    pub(crate) fn part_count(&self, trait_id: ItemId) -> u32
-        requires { HasTrait self.now.items trait_id }
-    {
-        checked::to_u32(self.items.present_trait(trait_id).parts().len())
+    fn has_colliding_item(&self, id: ItemId) -> bool {
+        matches!(self.items().find(id), Some(item) if self.paths.collides(item))
     }
 
-    /// Whether `other` is the trait or one of its supertraits.
-    pub(crate) fn implies(&self, trait_id: ItemId, other: ItemId) -> bool
-        requires given { HasTrait self.now.items trait_id }
-        requires traits { HasTraits self.now.items }
-    {
-        let mut walk = Supertraits::new(self, trait_id);
-        while let Some(implied) = walk.next() {
-            if implied == other {
-                return true;
-            }
+    pub(crate) fn why_it_collides(&self, id: ItemId) -> Error {
+        if self.paths.get(id).map(|it| it.as_bytes()) == self.path_of(id) {
+            Error::FutureNameTaken
+        } else {
+            Error::IdCollision
         }
-        false
     }
 
-    /// Whether it or a supertrait has a part of this name, or may still get one.
-    pub(crate) fn may_lead_to(&self, trait_id: ItemId, part: Option<&str>) -> bool
-        requires given { HasTrait self.now.items trait_id }
-        requires traits { HasTraits self.now.items }
-    {
-        let Some(name) = part else {
-            return true;
-        };
-        let mut walk = Supertraits::new(self, trait_id);
-        while let Some(implied) = walk.next() {
-            if self.part_named(implied, name).is_some() || self.check_finished(implied).is_err() {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Whether it or a supertrait has an associated type, or is unsafe and has a ghost member.
-    pub(crate) fn shapes_types(&self, trait_id: ItemId) -> Result<bool, Error>
-        requires given { HasTrait self.now.items trait_id }
-        requires traits { HasTraits self.now.items }
-    {
-        self.has_type_or_is_unsafe(trait_id, true)
-    }
-
-    /// Whether a trait may have named impls, and no type depends on which of them is chosen.
-    pub(crate) fn only_chooses_code(&self, trait_id: ItemId) -> bool
-        requires { HasTraits self.now.items }
-    {
-        matches!(self.items.find(trait_id), Some(item) if item.takes_named_impls())
-            && self.items.has(trait_id, Sort::Trait)
-            && self.has_associated_type(trait_id) == Ok(false)
-    }
-
-    pub(crate) fn has_associated_type(&self, trait_id: ItemId) -> Result<bool, Error>
-        requires given { HasTrait self.now.items trait_id }
-        requires traits { HasTraits self.now.items }
-    {
-        self.has_type_or_is_unsafe(trait_id, false)
-    }
-
-    fn has_type_or_is_unsafe(&self, trait_id: ItemId, unsafe_counts: bool) -> Result<bool, Error>
-        requires given { HasTrait self.now.items trait_id }
-        requires traits { HasTraits self.now.items }
-    {
-        if self.is_unsafe(trait_id)? && unsafe_counts {
-            return Ok(true);
-        }
-
-        let mut walk = Parts::new(trait_id, 1..self.part_count(trait_id));
-        let mut seen = Seen::new();
-        while let Some((whole, index)) = walk.next_part() {
-            let part = self.items.present_trait(whole).parts().get(index as usize);
-            if matches!(part, Some(Part::Type(_) | Part::Family(_))) {
-                return Ok(true);
-            }
-            if let Some(supertrait) = self.supertrait(whole, index)
-                && seen.is_new(supertrait)
-            {
-                if self.is_unsafe(supertrait)? && unsafe_counts {
-                    return Ok(true);
+    /// A function's future or returned type is looked up before it is defined, which must find no other item.
+    pub(crate) fn check_unwritten(&self, unwritten: &[Item]) -> Result<(), Error> {
+        for item in unwritten {
+            if let Some(other) = self.items().find(item.id()) {
+                if other.path() != item.path() {
+                    return Err(Error::IdCollision);
+                } else if is_future(item) && !is_future(other) {
+                    return Err(Error::FutureNameTaken);
                 }
-                walk.enter(index, supertrait, 1..self.part_count(supertrait));
             }
         }
-        Ok(false)
+        Ok(())
     }
 
-    /// It is false for a marker and for a trait with no ghost member, even an unsafe one.
-    pub(super) fn is_unsafe(&self, trait_id: ItemId) -> Result<bool, Error>
-        requires { HasTrait self.now.items trait_id }
-    {
-        let declared = self.finished_trait(trait_id)?;
-        Ok(
-            declared.is_unsafe()
-                && !declared.is_marker()
-                && declared.ghosts() != types::GhostMembers::Absent,
-        )
+    /// A collision can cause an error that stops resolution before both items are defined.
+    pub(crate) fn collision_behind(
+        &self,
+        errors: &[Diagnostic],
+        tree: &Tree<'_>,
+    ) -> Option<Diagnostic> {
+        if errors.is_empty() || has_collision(errors) {
+            return None;
+        }
+
+        let mut earlier = Paths::new();
+        for (_, entry) in tree.declared() {
+            let path = &entry.path;
+            if !earlier.claim(path)
+                || matches!(self.path_of(path.id()), Some(other) if other != path.as_str().as_bytes())
+            {
+                let span = entry.item.span();
+                return Some(Diagnostic::new(entry.file, span, Error::IdCollision));
+            }
+        }
+        None
     }
+
+    /// The path of whatever has this id. It is empty for something that has none.
+    pub fn path_of(&self, id: ItemId) -> Option<&[u8]> {
+        match self.items().path_of(id) {
+            Some(path) => Some(path),
+            None => Some(self.paths.get(id)?.as_bytes()),
+        }
+    }
+
+    /// Whether it is what [`Self::path_of`] gives, if that gives any.
+    pub fn has_path(&self, id: ItemId, path: &[u8]) -> Option<bool> {
+        match self.items().has_path(id, path) {
+            Some(has) => Some(has),
+            None => Some(self.paths.get(id)?.as_bytes() == path),
+        }
+    }
+
+    /// For an interface with a name or an item that differs from the one that is loaded.
+    pub(crate) fn why_it_disagrees(&self, interface: &Interface) -> Error {
+        for binding in interface.bindings() {
+            if self.names().collides(binding) {
+                return Error::IdCollision;
+            }
+        }
+        for item in interface.items() {
+            if matches!(self.path_of(item.id()), Some(path) if path != item.path().as_str().as_bytes())
+            {
+                return Error::IdCollision;
+            }
+        }
+        Error::StaleInterface
+    }
+}
+
+pub(crate) fn has_collision(errors: &[Diagnostic]) -> bool {
+    errors.iter().any(|it| it.error == Error::IdCollision)
+}
+
+pub(super) fn is_future(item: &Item) -> bool {
+    matches!(item.kind(), ItemKind::Type(it) if matches!(it.origin(), Origin::Coroutine(_)))
+}
+
+/// The id of the empty path, whose children are the crates.
+fn above_crates() -> ItemId
+    ensures { result ≡ no_path }
+{
+    ItemPath::new(Vec::new()).id()
+}
+
+pub(crate) fn id_of(path: &str) -> ItemId
+    ensures { IsIdOf path.now result }
+{
+    let mut id = above_crates();
+    for name in path.split("::") {
+        id = id.child(name);
+    }
+    id
+}
+
+pub(crate) fn parent_of(path: &str) -> Option<&str>
+    ensures { MatchOption result (HasNoParent path.now) λ it. IsParentOf it.now path.now }
+{
+    Some(path.rsplit_once("::")?.0)
 }

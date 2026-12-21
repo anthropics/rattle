@@ -1,21 +1,44 @@
-# Hash collisions
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-An id is a weak hash of a path, and anyone can find a name with a chosen id. So the compiler must never take two things for one because their hashes are equal.
+# cut.sh ids|buckets: cuts the compiler's hashes short. Run it at the root of a copy of the workspace.
+set -euo pipefail
 
-This test renames the items of a few programs, which shouldn't change what they mean. Each renaming must be refused for a collision, or else run as the original does or give the same errors. It is built twice, from scratch and as an edit of the original, and those must agree.
+# edit FILE OLD NEW
+edit() {
+    local text
+    text=$(< "compiler/$1")
+    [[ $text == *"$2"* ]] || { echo "compiler/$1 no longer has: $2" >&2; exit 1; }
+    printf '%s\n' "${text/"$2"/"$3"}" > "compiler/$1"
+}
 
-| `run.sh TEST ..` | Build `TEST` | What it does |
-|---|---|---|
-| `pairs` | as it is | Gives one id to each pair of a program's paths. That takes minutes, and `EVERY=20` runs one in twenty. |
-| `seeds` | after `cut.sh ids` | Renames everything in many ways, with ids so short that each way has a few collisions. This reaches ids that `pairs` doesn't know of. |
-| `outputs` | as it is, and after `cut.sh buckets` | Prints checksums, which must be the same for both. |
+# to_two_bits FILE EXPRESSION
+to_two_bits() {
+    edit "$1" "$2" "($2) % 4"
+}
 
-The test isn't proved, and `cut.sh` breaks some contracts, so build it without proofs and run it in a sandbox.
-
-## The programs
-
-Each file in `programs/` is a crate `app`, but for its dependencies `low.rt` and `side.rt`, and the module `outer.rt`.
-
-The test finds the ids of their items, of all that is in their MIR, and of a dev build's statics and recipes, by itself. A `// id:` line adds one that no item has, such as a macro's, a built-in type's, or one that the compiler only looks for. When you add a kind of id, use it in `runs.rt`.
-
-A renaming that compiles is run as a dev build and with `--baseline`. O3 and the proof steps aren't tested.
+case $1 in
+ids)
+    # Every id in the test's crates has 14 bits. The library's stay whole, or it would always be refused.
+    edit base/src/item.rt 'let hash = bytes.iter()' '
+        let is_root = hash == FNV_OFFSET_BASIS
+            && (bytes.starts_with(b"app") || bytes.starts_with(b"low") || bytes.starts_with(b"side"));
+        let ones = if is_root || hash >= !0x3fff { !0x3fff } else { 0 };
+        let hash = bytes.iter()'
+    edit base/src/item.rt 'hash_byte(hash, 0xff)' 'hash_byte(hash, 0xff) | ones'
+    ;;
+buckets)
+    to_two_bits base/src/item_index.rt 'id.to_bits().wrapping_mul(0x9e37_79b9_7f4a_7c15) / 0x1_0000_0000'
+    to_two_bits backend/abi/layout/src/concrete.rt '(mixed.wrapping_mul(ODD) >> 32) as usize'
+    to_two_bits pool/parallel/src/shards.rt 'key.to_bits().wrapping_mul(0x9e37_79b9_7f4a_7c15)'
+    to_two_bits resolve/src/definitions/index.rt 'trait_id.map_or(0, |id| id.to_bits()) ^ spread'
+    # No choice of names gives two traits one list of `NEEDS`.
+    edit traits/src/impls.rt 'trait_id.to_bits().rotate_left(32)' \
+        '(trait_id.to_bits().rotate_left(32) & if head == NEEDS { !0 } else { 3 })'
+    to_two_bits traits/src/impls.rt 'hash / 0x200_0000_0000'
+    to_two_bits types/src/head.rt '(bits % 0x1_0000_0000) as u32'
+    edit types/src/interner.rt $'    summary\n}' $'    summary % 4\n}'
+    ;;
+*) exit 2 ;;
+esac

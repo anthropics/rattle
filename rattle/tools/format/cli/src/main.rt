@@ -1,69 +1,50 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! `rattle_format FILE..` formats each file in place.
+-- One step of `tokens`.
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
+from Rattle.base.specs.Text use Text
+from Rattle.format.specs.Formatting use is_layout, token_len, tokens, tokens_after
+from RattleLemmas.Lists use get_or_zero
+from native.List use drop, length, take
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-#![targets("x86_64-linux")]
-#![total(derives)]
+tokens_after-drop :
+    (skipped : ℕ) (text : Text) → tokens_after skipped text ≡ tokens (drop skipped text)
+unfolding tokens_after
+tokens_after-drop zero text = refl
+tokens_after-drop (suc skipped) [] = refl
+tokens_after-drop (suc skipped) (_ ∷ rest) = tokens_after-drop skipped rest
 
-use base::SourceFile;
-use format::Error;
-use std::fs;
-use std::io::{self, Write};
-use std::process::ExitCode;
+pub no_tokens : (text : Text) → length text ≡ 0 → tokens text ≡ []
+unfolding tokens_after
+no_tokens [] empty = refl
+no_tokens (_ ∷ _) empty = absurd omega
 
-#[unconfined]
-fn main() -> ExitCode {
-    let Ok(mut arguments) = std::env::try_args() else {
-        return fail("can't read the arguments as UTF-8");
-    };
-    arguments.next();
-    let paths: Vec<String> = arguments.collect();
-    if paths.is_empty() || paths[0].starts_with("--") {
-        return fail("usage: rattle_format FILE..");
-    }
-    format_all(&paths)
-}
+pub skip_layout : (text : Text)
+    → 0 < length text
+    → is_layout (get_or_zero text 0) ≡ true
+    → tokens text ≡ tokens (drop 1 text)
+unfolding tokens_after
+skip_layout [] nonempty first = absurd omega
+skip_layout (byte ∷ rest) nonempty first = rw first
 
-#[unconfined]
-fn format_all(paths: &[String]) -> ExitCode {
-    let mut status = ExitCode::SUCCESS;
-    for path in paths {
-        if let Err(reason) = format_file(path) {
-            status = fail(&format!("{path}: {reason}"));
-        }
-    }
-    status
-}
-
-#[unconfined]
-fn format_file(path: &str) -> Result<(), String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("{error}"))?;
-    let source = SourceFile::new(text).map_err(|_| String::from("it is too large"))?;
-
-    match format::format(&source) {
-        Ok(output) if output.as_str() == source.as_str() => Ok(()),
-        Ok(output) => fs::write(path, output.as_str().as_bytes()).map_err(
-            |error| format!("{error}"),
-        ),
-        Err(
-            Error::Syntax {
-                origin,
-                span,
-                error,
-            },
-        ) => Err(format!(
-            "line {}: syntax error ({error:?})",
-            source.line(origin, span)
-        )),
-        Err(Error::OutputTooLarge) => Err(String::from("it would become too large")),
-        Err(Error::WouldChangeProgram) => Err(String::from("formatting would change the program")),
-    }
-}
-
-#[unconfined]
-fn fail(message: &str) -> ExitCode {
-    // If this can't be written, the status still says that something failed.
-    let _ = io::stderr().write_all(format!("error: {message}\n").as_bytes());
-    ExitCode::FAILURE
-}
+pub take_token : (text : Text)
+    → 0 < length text
+    → is_layout (get_or_zero text 0) ≡ false
+    → 0 < token_len text
+    → tokens text ≡ take (token_len text) text ∷ tokens (drop (token_len text) text)
+unfolding tokens_after
+take_token [] nonempty first advances = absurd omega
+take_token (byte ∷ rest) nonempty first advances =
+    rw first (step (token_len (byte ∷ rest)) advances)
+  where
+    step : (len : ℕ)
+        → 0 < len
+        → take len (byte ∷ rest) ∷ tokens_after (len - 1) rest
+          ≡ take len (byte ∷ rest) ∷ tokens (drop len (byte ∷ rest))
+    step zero positive = absurd omega
+    step (suc len) positive =
+        let less : suc len - 1 ≡ len = omega in rw (less, tokens_after-drop len rest)

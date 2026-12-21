@@ -1,1615 +1,1656 @@
--- Copyright (c) 2025 Oliver Nash. All rights reserved.
+-- Copyright (c) 2024 Scott Carnahan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Scott Carnahan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Geck's construction of a Lie algebra associated to a root system yields semisimple algebras
+-- # Morphisms of root pairings
 --
--- This file contains a proof that `RootPairing.GeckConstruction.lie_algebra` yields semisimple Lie
--- algebras.
+-- This file defines morphisms of root pairings, following the definition of morphisms of root data
+-- given in SGA III Exp. 21 Section 6.
 --
 -- ## Main definitions:
---
--- * `RootPairing.GeckConstruction.trace-to_end-eq-zero`: the Geck construction yields trace-free
---   matrices.
--- * `RootPairing.GeckConstruction.is_irreducible`: the defining representation of the Geck
---   construction is irreducible.
--- * `RootPairing.GeckConstruction.has_trivial_radical`: the Geck construction yields semisimple
---   Lie algebras.
+-- * `RootPairing.Hom`: A morphism of root pairings is a linear map of weight spaces, its transverse
+--   on coweight spaces, and a bijection on the set that indexes roots and coroots.
+-- * `RootPairing.Hom.id`: The identity morphism.
+-- * `RootPairing.Hom.comp`: The composite of two morphisms.
+-- * `RootPairing.End`: The endomorphism monoid of a root pairing.
+-- * `RootPairing.Hom.weight_hom`: The homomorphism from the endomorphism monoid to linear
+--   endomorphisms on the weight space.
+-- * `RootPairing.Hom.coweight_hom`: The homomorphism from the endomorphism monoid to the opposite
+--   monoid of linear endomorphisms on the coweight space.
+-- * `RootPairing.Equiv`: An equivalence of root pairings is a morphism for which the maps on weight
+--   spaces and coweight spaces are bijective.
+-- * `RootPairing.Equiv.to_hom`: The morphism underlying an equivalence.
+-- * `RootPairing.Equiv.weight_equiv`: The linear isomorphism on weight spaces given by an
+--   equivalence.
+-- * `RootPairing.Equiv.coweight_equiv`: The linear isomorphism on coweight spaces given by an
+--   equivalence.
+-- * `RootPairing.Equiv.id`: The identity equivalence.
+-- * `RootPairing.Equiv.comp`: The composite of two equivalences.
+-- * `RootPairing.Equiv.symm`: The inverse of an equivalence.
+-- * `RootPairing.Aut`: The automorphism group of a root pairing.
+-- * `RootPairing.Equiv.to_end_unit`: The group isomorphism between the automorphism group of a root
+--   pairing and the group of invertible endomorphisms.
+-- * `RootPairing.Equiv.weight_hom`: The homomorphism from the automorphism group to linear
+--   automorphisms on the weight space.
+-- * `RootPairing.Equiv.coweight_hom`: The homomorphism from the automorphism group to the opposite
+--   group of linear automorphisms on the coweight space.
+-- * `RootPairing.Equiv.reflection`: The automorphism of a root pairing given by reflection in a
+--   root and coreflection in the corresponding coroot.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Group.Action.Opposite use
-    CommSemigroup-is_central_scalar, Monoid-to_opposite_mul_action
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.NPow
+from mathlib.Algebra.Algebra.Defs use Algebra-id
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Group.Action.Defs use
+    Monoid-to_mul_action, MulAction, SMulCommClass, smul_comm_class_of_is_scalar_tower
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+from mathlib.Algebra.Group.Basic use sub_right_inj
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, Group,
+    Group-to_division_monoid
+use mathlib.Algebra.Group.Defs.Group
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_monoid, InvOneClass-to_inv, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
+from mathlib.Algebra.Group.Equiv.Defs use MulEquiv-equiv_like-coe, ◌≃*◌
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_zero_hom_class, MonoidHom-fun_like-coe, map-add, map-sub, map-zero, ◌→*◌
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, Monoid,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one
 from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
-use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
-use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
-from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieAlgebra-to_module, LieHom-fun_like-coe, LieModule, LieModuleHom-fun_like-coe,
-    LieRing, LieRing-to_add_comm_group, LieRingModule, LieRingModule-to_bracket, lie-smul, lie-sum,
-    lie_ring_self_module, ◌→ₗ⁅⁆⟨◌⟩◌
-use mathlib.Algebra.Lie.Basic.LieEquiv
-use mathlib.Algebra.Lie.Basic.LieHom
-from mathlib.Algebra.Lie.Matrix use
-    LieModule-is_faithful_matrix_forall, Matrix-lie_module, Matrix-lie_ring_module,
-    lie_equiv_matrix', lie_equiv_matrix'_symm_apply
-from mathlib.Algebra.Lie.Nilpotent use LieModule-trivial_is_nilpotent
-from mathlib.Algebra.Lie.OfAssociative use
-    LieAlgebra-of_associative_algebra, LieModule-is_faithful_subtype_mem_lie_subalgebra,
-    LieRing-of_associative_ring
-from mathlib.Algebra.Lie.Semisimple.Defs use
-    LieAlgebra-HasTrivialRadical-mere, LieAlgebra-has_trivial_radical
-from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra-add_subgroup_class, LieSubalgebra-coded, LieSubalgebra-has_bracket_subtype_mem,
-    LieSubalgebra-is_noetherian_subtype_mem, LieSubalgebra-lie_algebra, LieSubalgebra-lie_module,
-    LieSubalgebra-lie_ring, LieSubalgebra-lie_ring_module, LieSubalgebra-module_subtype_mem,
-    LieSubalgebra-set_like, LieSubalgebra-set_like-sort
-from mathlib.Algebra.Lie.Submodule use
-    LieSubmodule, LieSubmodule-add_subgroup_class, LieSubmodule-coded,
-    LieSubmodule-complete_lattice, LieSubmodule-has_bot, LieSubmodule-has_max, LieSubmodule-has_top,
-    LieSubmodule-is_noetherian_subtype_mem, LieSubmodule-lie_module,
-    LieSubmodule-lie_ring_module_subtype_mem, LieSubmodule-partial_order, LieSubmodule-set_like,
-    LieSubmodule-set_like-sort, LieSubmodule-smul_mem_class, LieSubmodule-sup_set
-use mathlib.Algebra.Lie.Submodule.LieModuleHom
-use mathlib.Algebra.Lie.Submodule.LieSubmodule
-from mathlib.Algebra.Lie.Weights.Basic use
-    LieModule-is_triangularizable, LieModule-is_triangularizable_lie_subalgebra,
-    LieModule-is_triangularizable_lie_submodule
-from mathlib.Algebra.Lie.Weights.Linear use LieModule-linear_weights_of_char_zero
-use mathlib.Algebra.Module.Torsion.Free.HasUniqueDiv
-from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
-from mathlib.Algebra.Order.Group.Defs use eq-zero_of_neg-eq
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Sum use Finite-has_sum
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul, mul_comm
+from mathlib.Algebra.Group.Units.Defs use Units-coded, Units-computes, Units-has_mul, ◌ˣ
+use mathlib.Algebra.Group.Units.Defs.Units
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction, SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Basic use LinearEquiv-automorphism_group
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_comm_group, SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌,
+    ◌∘ₛₗ⟨◌⟩◌, ⟦◌⟧₂
+use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
+from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, MulOpposite-has_one, ◌ᵐᵒᵖ
+use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid, IsDomain,
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid
+use mathlib.Algebra.Ring.Defs.NonUnitalNonAssocCommRing
+use mathlib.Algebra.Ring.Defs.NonUnitalNonAssocCommSemiring
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-from mathlib.Basic.Nontrivial.Basic use Function-nontrivial
-use mathlib.Basic.Nontrivial.Basic.Function
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Eq
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Core.Subtype
 use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Fintype.BigOperators.Fintype
-use mathlib.Data.Fintype.EquivFin.Finite
-from mathlib.Data.Fintype.Sum use Sum-fintype
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Data.Matrix.Basic use Matrix-algebra
-from mathlib.Data.Matrix.Diagonal use Matrix-has_nat_cast
-from mathlib.Data.Matrix.Mul use Matrix-non_assoc_semiring, Matrix-ring, Matrix-semiring, ◌*ᵥ◌, ◌*ₘ◌
-use mathlib.Data.Nat.Init.AtLeastTwo
-use mathlib.Data.Set.Operations.EqOn
-use mathlib.FieldTheory.Finiteness.IsNoetherian
-from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
-use mathlib.GroupTheory.GroupAction.SubMulAction.SMulMemClass
-from mathlib.Instances.Parts.Ring use
-    algebras, basics, decidables, direct_sums, equivs, functions, integers, monoids, naturals
-use mathlib.LinearAlgebra.Basis.Basic.Basis
-from mathlib.LinearAlgebra.Dual.Defs use Module-IsReflexive-to_is_torsion_free
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use
-    FiniteDimensional, FiniteDimensional-finite_dimensional_pi',
-    FiniteDimensional-finite_dimensional_self
-from mathlib.LinearAlgebra.FreeModule.Finite.Basic use Module-Finite-matrix
-from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
-from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add_comm_monoid, Matrix-add_group, Matrix-coded, Matrix-has_module,
-    Matrix-unwrap-cast
-from mathlib.LinearAlgebra.RootSystem.Defs use RootPairing, RootPairing-is_perf_pair_to_linear_map
-use mathlib.LinearAlgebra.RootSystem.GeckConstruction as Up
-from mathlib.LinearAlgebra.RootSystem.GeckConstruction.Basic use
-    RootPairing-GeckConstruction-is_lie_abelian_subtype_matrix,
-    RootPairing-GeckConstruction-is_triangularizable_subtype_matrix
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Ring use algebra_homs, algebras, basics, direct_sums, equivs, fields
+use mathlib.LinearAlgebra.RootSystem as Up
+from mathlib.LinearAlgebra.RootSystem.Defs use
+    RootPairing, RootPairing-is_perf_pair_to_linear_map, RootPairing-is_root_system_map
 use mathlib.Logic.Embedding.Basic.Embedding
 use mathlib.Logic.Equiv.Basic.Involutive
-use mathlib.Logic.Pairwise.Pairwise
-from mathlib.Order.BoundedOrder.Lattice use sup-bot-eq
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
-    AddSubgroupClass-to_add_comm_group, AddSubgroupClass-to_add_submonoid_class,
-    AddSubmonoidClass-to_zero_mem_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    Algebra-id, Algebra-to_smul, CharZero, CommGroupWithZero-to_division_comm_monoid,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    DivisionSemiring-to_semiring, Field, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, Function-has_smul, HasUniqueDiv, Int-add_comm_group, Int-comm_ring,
-    InvOneClass-to_inv, InvolutiveNeg-to_neg, IsDomain, IsDomain-to_is_cancel_mul_zero,
-    IsDomain-to_no_zero_divisors, IsNilpotent, IsNilpotentᵖ, IsOrderedAddMonoid-to_add_right_mono,
-    LinearMap-add_comm_group, LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-has_smul, LinearMap-has_sub,
-    LinearMap-has_zero, Module, Module-End-algebra, Module-End-has_one, Module-End-monoid,
-    Module-End-ring, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOpposite,
-    MulOpposite-coded, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NSMul-to_smul,
-    Nat-comm_semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
-    NonAssocRing-to_non_assoc_semiring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalSemiring-to_semigroup_with_zero, Pi-Function-has_module, Pi-add_comm_group,
-    Pi-add_comm_monoid, Pi-is_central_scalar, Pi-mul_action, Pi-sub_neg_monoid, Ring,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_int_algebra, Ring-to_semiring,
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomInvPair-ids, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semigroup-to_mul, SemigroupAction-to_smul, SemigroupWithZero-to_semigroup, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_nat_algebra, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule,
-    Submodule-coded, Submodule-has_top, Submodule-order_top, Submodule-partial_order,
-    Submodule-set_like, Submodule-set_like-coe, SubmoduleClass-has_module,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, abs,
-    abs-eq-zero, add-neg_cancel, add-zero, add_assoc, add_comm, distrib_of_semiring,
-    faithful_smul_int_of_char_zero, inv-mul_cancel₀, is_domain_of_semifield,
-    is_reduced_of_no_zero_divisors, mul-eq-zero, mul-one, mul-zero, mul_assoc, mul_comm,
-    mul_zero_one_class_of_semiring, neg-Involutive, neg-add_cancel, neg-eq_iff_add-eq-zero, neg-neg,
-    nsmul-eq-mul, nsmul-zero, one-mul, one-ne-zero, one-nsmul, one-smul, op-smul-eq-smul,
-    pow-eq-zero_iff', pow-one, pow-succ, pow-succ', pow-zero, smul-eq-mul, smul-smul, sq,
-    sub-eq-zero, sub-mul, sub-zero, succ-nsmul, two-ne-zero, two-nsmul, zero-add, zero-mul,
-    zero-nsmul, zero-smul, ℕ↑, ℤ↑, #◌, ∑◌, ∣◌∣, ◌→ₗ⟨◌⟩◌
+use mathlib.Logic.Function.Basic.LeftInverse
+use mathlib.Logic.Function.Basic.RightInverse
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, absurd', ap, ap₂, by_em, dec, enc, eq-false, eq-true, fun_ext, fun_ext⁻,
-    in_and, in_eq, in_not, in_true, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_false,
-    propext, refl, subst, suc, suppose_not, sym, witness₂, zero, Ω, ℕ, ℤ, ⇓, ∃, ∃₂, ∥∥₁_map, 𝟘, 𝟙,
-    -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌≭◌, ◌⊎◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    Decidable, DecidableEq, EquivLike-to_fun_like, Finite-of_fintype, Finset-Subtype-fintype,
-    Finset-set_like, Finset-set_like-sort, Fintype, Lattice-to_semilattice_sup, OrderTop-to_top,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_partial_order, Set-has_le,
-    Set-has_membership, Set-has_union, SetLike-has_membership, Subtype-decidable_eq,
-    Sum-nonempty_right, classical_eq, eq-or-ne, eq-top_iff, i_sup-eq-bot, i_sup-split-single,
-    ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, ite_congr, le_antisymm, le_of_eq, le_trans, ⊤,
-    ⊥ₒ, if◌then◌else◌, ⟮◌，◌⟯, ⨆◌
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.Noetherian.Basic use Module-IsNoetherian-finite, is_noetherian_pi'
-from mathlib.RingTheory.SimpleModule.Basic use
-    IsSimpleModule-is_noetherian, is_principal_ideal_ring_of_semisimple,
-    is_semisimple_module_of_is_simple_module, is_simple_module
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.NormNum.Result.NormNum
+    Coded, ap, back, codes, conn_and, dec, fun_ext, fun_ext⁻, funext_iff, in_all, in_eq, in_refl,
+    law, out_eq, recode, refl, subst, sym, ↔_mp, 𝟙, ◌*◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Bijective, Finite, Injective, id, ◌∘◌, ⟦◌⟧⟨◌⟩
+from mathlib.SolverAdapter.Plain use by_default
+from std.Equiv use ◌≃◌
+mod Bijective where
+  pub from mathlib.Logic.Function.Basic.Bijective use iff_has_inverse
+  pub from mathlib.Logic.Function.Defs.Bijective use comp, id
 mod Equiv where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use sum-comp
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-mod Field where
-  pub from mathlib.Algebra.Field.Basic.Field use is_domain
-  pub from mathlib.RingTheory.LocalRing.Basic.Field use is_local_ring
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero, sum-neg_distrib
-  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-mod Int where
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Int use cast-sum
-  pub from mathlib.Algebra.Module.NatInt.Int use cast-smul-eq-zsmul
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-of_nat, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zero, cast_ring_hom
-
-mod LieAlgebra where
-  pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use of_associative_algebra
-  pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra use HasTrivialRadical, has_trivial_radical
-  pub from mathlib.Algebra.Lie.Semisimple.Lemmas.LieAlgebra use trace-to_end-eq-zero
-
-  pub mod HasTrivialRadical where
-    pub from mathlib.Algebra.Lie.Semisimple.Lemmas.LieAlgebra.HasTrivialRadical use
-        of_IsIrreducible_of_IsFaithful
-
-mod LieModule where
-  pub from mathlib.Algebra.Lie.Matrix.LieModule use is_faithful_matrix_forall, to_end-Matrix
-  pub from mathlib.Algebra.Lie.OfAssociative.LieModule use
-      is_faithful_subtype_mem_lie_subalgebra, to_end, to_end_apply_apply
-  pub from mathlib.Algebra.Lie.Semisimple.Defs.LieModule use IsIrreducible
-  pub from mathlib.Algebra.Lie.Weights.Basic.LieModule use
-      Weight, gen_weight_space, i_sup-gen_weight_space-eq-top, is_triangularizable,
-      is_triangularizable_lie_subalgebra, map-gen_weight_space-le, mem-gen_weight_space
-
-  pub mod IsIrreducible where
-    pub from mathlib.Algebra.Lie.Semisimple.Defs.LieModule.IsIrreducible use mk
-
-  pub mod Weight where
-    pub from mathlib.Algebra.Lie.Weights.Linear.LieModule.Weight use to_linear, to_linear_apply
-
-mod LieRing where
-  pub from mathlib.Algebra.Lie.Nilpotent.LieRing use IsNilpotent
-  pub from mathlib.Algebra.Lie.OfAssociative.LieRing use of_associative_ring
-
-mod LieSubalgebra where
-  pub from mathlib.Algebra.Lie.OfAssociative.LieSubalgebra use to_end-eq
-  pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use
-      coe-bracket_of_module, is_noetherian_subtype_mem, le_def, mem-comap, mem-to_submodule
-  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use incl
-
+  pub from mathlib.Logic.Equiv.Defs.Equiv use coded
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      apply_symm_apply, bijective, coe-to_linear_map, eq_symm_apply, equiv_like, ext, injective,
+      map-add, map-zero, semilinear_equiv_class, symm, symm_apply_eq, to_linear_map_inj
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
+      arrow_congr, arrow_congr_add_equiv, conj
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_bijective, of_injective, of_left_inverse, of_top
+  unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.LinearEquiv use dual_map
 mod LinearMap where
   pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      ext, smul_apply, sub_apply, zero_apply
-  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use ext_on
-  pub from mathlib.LinearAlgebra.Trace.LinearMap use trace
-
-mod Matrix where
-  pub from mathlib.Algebra.Lie.Matrix.Matrix use lie_module, lie_ring_module
-  pub from mathlib.Data.Matrix.Basic.Matrix use algebra
-  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal, one_apply
-  pub from mathlib.Data.Matrix.Mul.Matrix use
-      mul-one, mul-zero, mul_assoc, mul_vec-diagonal, mul_vec-mul_vec, mul_vec-single,
-      mul_vec-single-one, mul_vec-smul, mul_vec-zero, mul_vec_apply_eq-sum, one-mul, one-mul_vec,
-      ring, semiring, zero-mul
-  pub from mathlib.LinearAlgebra.Matrix.Charpoly.Coeff.Matrix use IsNilpotent-trace_of_IsNilpotent
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, map-map, map_apply
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin'_apply
-  pub from mathlib.LinearAlgebra.Matrix.ToLinearEquiv.Matrix use exists_mul_vec-eq-zero_iff
-  pub from mathlib.LinearAlgebra.Matrix.Trace.Matrix use trace, trace-diagonal
-  pub from mathlib.LinearAlgebra.Trace.Matrix use trace-to_lin'-eq
-  pub from mathlib.RingTheory.Finiteness.Nilpotent.Matrix use IsNilpotent-iff_forall_col
-  unfoldable pub from mathlib.Data.Matrix.Block.Matrix use from_blocks
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use col, of, transpose
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin'
+      add_comm_monoid, coded, comp_assoc, ext, ext_iff, fun_like, has_module, has_sub, id, id-coe,
+      map-smulₛₗ
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use ext_iff₂
+  pub from mathlib.LinearAlgebra.Dual.Defs.LinearMap use dual_map-comp-dual_map, dual_map-id
+  pub from mathlib.LinearAlgebra.PerfectPairing.Basic.LinearMap use apply_to_perf_pair-flip
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, lcompₛₗ, llcomp, mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.LinearMap use dual_map
+  unfoldable pub from mathlib.LinearAlgebra.PerfectPairing.Basic.LinearMap use to_perf_pair
 
 mod Module where
   pub from mathlib.Algebra.Module.LinearMap.End.Module use End
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.Noetherian.Basic.Module use IsNoetherian-finite
+  pub from mathlib.LinearAlgebra.Dual.Defs.Module use Dual, dual_map-dual_map-eq_iff
+  unfoldable pub from mathlib.LinearAlgebra.Reflection.Module use pre_reflection, reflection
 
-  pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul_apply, one_apply
-
-  pub mod Finite where
-    pub from mathlib.LinearAlgebra.FreeModule.Finite.Basic.Module.Finite use matrix
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use pi, self
-
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use self
+  pub mod Dual where
+    unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.Module.Dual use transpose
 
   pub mod IsReflexive where
-    pub from mathlib.LinearAlgebra.Dual.Defs.Module.IsReflexive use to_is_torsion_free
     pub from mathlib.LinearAlgebra.PerfectPairing.Basic.Module.IsReflexive use of_IsPerfPair
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-succ-le_self
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero
-  pub from mathlib.Base.Data.Nat use rec
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-
-mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use
-      single-eq_of_ne, single-eq_of_ne', single-eq_same, single_apply, single₁
-  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use smul_apply, sub_apply, zero_apply
-  pub from mathlib.LinearAlgebra.Pi.Pi use mem-span-range-single-inl_iff
-  pub from mathlib.LinearAlgebra.StdBasis.Pi use basis_fun, basis_fun_apply
-
-mod RingHom where
-  pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix, map_matrix_apply
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.RingHom use map-det
+mod Monoid where
+  pub from mathlib.Algebra.Group.Action.Defs.Monoid use to_mul_action
+  pub from mathlib.Algebra.Group.Monoid.Monoid use of_defaults
 
 pub mod RootPairing where
-  pub from mathlib.LinearAlgebra.RootSystem.Base.RootPairing use Base
-  pub from mathlib.LinearAlgebra.RootSystem.Chain.RootPairing use
-      chain_bot_coeff, chain_top_coeff, root-add-nsmul-mem-range_iff_le-chain_top_coeff
   pub from mathlib.LinearAlgebra.RootSystem.Defs.RootPairing use
-      IsRootSystem, index_neg, index_neg-neg, ne-neg, ne-zero, reflection_apply_self,
-      root-eq-neg_iff, root-reflection_perm
-  pub from mathlib.LinearAlgebra.RootSystem.GeckConstruction.Basic.RootPairing.GeckConstruction use
-      f as GeckConstruction-f, h as GeckConstruction-h, u as GeckConstruction-u,
-      v as GeckConstruction-v
-  pub from mathlib.LinearAlgebra.RootSystem.Irreducible.RootPairing use IsIrreducible
-  pub from mathlib.LinearAlgebra.RootSystem.IsValuedIn.RootPairing use
-      IsCrystallographic, pairing_in, pairing_in-eq-zero_iff, pairing_in-reflection_perm_self_left
-  pub from mathlib.LinearAlgebra.RootSystem.Reduced.RootPairing use
-      IsReduced, nsmul-not_mem-range-root
-  unfoldable pub from mathlib.LinearAlgebra.RootSystem.GeckConstruction.Basic.RootPairing.GeckConstruction use
-      e as GeckConstruction-e, h' as GeckConstruction-h'
+      IsRootSystem, coreflection_apply, coroot', coroot-reflection_perm, reflection_apply,
+      reflection_perm-inv, reflection_perm_symm, root', root-reflection_perm
+  unfoldable pub from mathlib.LinearAlgebra.RootSystem.Defs.RootPairing use
+      coreflection, flip, map, pairing, reflection
 
-  pub mod Base where
-    pub from mathlib.LinearAlgebra.RootSystem.Base.RootPairing.Base use
-        exists_mem-support-pos-pairing_in-ne-zero, induction_add
-    pub from mathlib.LinearAlgebra.RootSystem.CartanMatrix.RootPairing.Base use
-        cartan_matrix, cartan_matrix-map-abs, cartan_matrix_apply_same,
-        det-four-sub-cartan_matrix-ne-zero, exists_mem-span-pairing_in-ne-zero-and-Pairwise-ne,
-        induction_on_cartan_matrix
+  pub mod IsRootSystem where
+    pub from mathlib.LinearAlgebra.RootSystem.Basic.RootPairing.IsRootSystem use ext
 
-  pub mod GeckConstruction where
-    pub from mathlib.LinearAlgebra.RootSystem.GeckConstruction.Basic.RootPairing.GeckConstruction use
-        apply_inr-eq-zero_of_mem-span-range-u, apply_sum-inl-eq-zero_of_mem-span-h,
-        cartan_subalgebra-le-lie_algebra, diagonal_elim_mem-span-h_iff, e-lie-u, e-lie-v-ne,
-        e-mem-lie_algebra, f-lie-v-ne, f-lie-v_same, f-mem-lie_algebra, h-eq-diagonal,
-        h-mem-cartan_subalgebra', h-mem-lie_algebra, lie-e-lie-f_apply,
-        mem-ω_conj_lie_submodule_iff, span-range-h'-eq-top, ω-mul-f, ω-mul-ω, ω_conj_lie_submodule
-    unfoldable pub from mathlib.LinearAlgebra.RootSystem.GeckConstruction.Basic.RootPairing.GeckConstruction use
-        cartan_subalgebra, cartan_subalgebra', lie_algebra, ω
+mod Semiring where
+  pub from mathlib.Algebra.Module.Defs.Semiring use to_module
+  pub from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring
 
-  pub mod IsReduced where
-    pub from mathlib.LinearAlgebra.RootSystem.Reduced.RootPairing.IsReduced use linear_independent
+mod Root where
+  pub mod Equiv where
+    pub from mathlib.Logic.Equiv.Defs.Equiv use
+        symm, coded, refl, coe-fn-mk, symm_mk, trans, ext, apply_symm_apply, symm_apply_apply
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-union, mem_of_subset_of_mem
-  pub from mathlib.Data.Set.Image.Set use range-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use smul-mem_iff
-  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Submodule use
-      mem-span-range_iff_exists_fun
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-le
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use decidable_eq, nonempty_right
-  pub from mathlib.Core.Data.Sum.Basic.Sum use elim_inl, elim_inr
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use forall, inl-ne-inr
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+    pub mod Perm where
+      pub from mathlib.Logic.Equiv.Defs.Equiv.Perm use ext
+      pub from mathlib.Algebra.Group.End.Equiv.Perm use coe-mul
 
 pub mod RootPairing where
-  pub mod GeckConstruction where
+  -- A morphism of root pairings is a pair of mutually transposed maps of weight and coweight spaces
+  -- that preserves roots and coroots.  We make the map of indexing sets explicit.
+  pub record Hom {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+      {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+      {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+      ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+      ⦃modRN₂ : Module R N₂⦄ (P : RootPairing ι R M N) (Q : RootPairing ι₂ R M₂ N₂)
+      : Type (ℓ₁ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₇) where
+    -- A linear map on weight space.
+    pub weight_map : M →ₗ⟨ R ⟩ M₂
+    -- A contravariant linear map on coweight space.
+    pub coweight_map : N₂ →ₗ⟨ R ⟩ N
+    -- A bijection on index sets.
+    pub index_equiv : ι ≃ ι₂
+    pub weight_coweight_transpose' :
+        LinearMap.dual_map weight_map
+          ∘ₗ (LinearMap.to_perf_pair
+              (flip Q).to_linear_map
+              ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄).to_linear_map
+        ≐ (LinearMap.to_perf_pair
+            (flip P).to_linear_map
+            ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄).to_linear_map
+          ∘ₗ coweight_map
+    pub root_weight_map' : ⟦ weight_map ⟧ ∘ ⟦ P.root ⟧ ≐ ⟦ Q.root ⟧ ∘ ⟦ index_equiv ⟧
+    pub coroot_coweight_map' :
+        ⟦ coweight_map ⟧ ∘ ⟦ Q.coroot ⟧ ≐ ⟦ P.coroot ⟧ ∘ ⟦ Root.Equiv.symm index_equiv ⟧
+
+  pub mod Hom where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+        {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+        ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+        ⦃modRN₂ : Module R N₂⦄ where
+      instance pub coded : {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} → Coded (Hom P Q)
+      coded = hlevel (codes, LinearMap.coded, Root.Equiv.coded)
+
+      pub weight-coweight-transpose :
+          {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} (f : Hom P Q)
+          → LinearMap.dual_map f.weight_map
+              ∘ₗ (LinearMap.to_perf_pair
+                  (flip Q).to_linear_map
+                  ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄).to_linear_map
+            ≡ (LinearMap.to_perf_pair
+                (flip P).to_linear_map
+                ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄).to_linear_map
+              ∘ₗ f.coweight_map
+      weight-coweight-transpose f = dec f.weight_coweight_transpose'
+
+      pub root-weight_map : {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} (f : Hom P Q)
+          → ⟦ f.weight_map ⟧ ∘ ⟦ P.root ⟧ ≡ ⟦ Q.root ⟧ ∘ ⟦ f.index_equiv ⟧
+      root-weight_map f = dec f.root_weight_map'
+
+      pub coroot-coweight_map : {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} (f : Hom P Q)
+          → ⟦ f.coweight_map ⟧ ∘ ⟦ Q.coroot ⟧ ≡ ⟦ P.coroot ⟧ ∘ ⟦ Root.Equiv.symm f.index_equiv ⟧
+      coroot-coweight_map f = dec f.coroot_coweight_map'
+
+      pub ext :
+          {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} {x y : Hom P Q}
+          (weight_map : x.weight_map ≡ y.weight_map)
+          (coweight_map : x.coweight_map ≡ y.coweight_map)
+          (index_equiv : x.index_equiv ≡ y.index_equiv)
+          → x ≡ y
+      ext {x} weight_map coweight_map index_equiv i = record {
+        weight_map = weight_map i;
+        coweight_map = coweight_map i;
+        index_equiv = index_equiv i;
+        weight_coweight_transpose' =
+            grind only (back weight_map i, back coweight_map i, x.weight_coweight_transpose');
+        root_weight_map' = rw (back weight_map i, back index_equiv i) x.root_weight_map';
+        coroot_coweight_map' = rw (back coweight_map i, back index_equiv i) x.coroot_coweight_map';
+      }
+
+      pub ext_iff : {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} {x y : Hom P Q}
+          → x ≡ y
+            ↔ x.weight_map ≡ y.weight_map
+              × (x.coweight_map ≡ y.coweight_map × x.index_equiv ≡ y.index_equiv)
+      ext_iff =
+          (λ h. (ap (λ z. z.weight_map) h, (ap (λ z. z.coweight_map) h, ap (λ z. z.index_equiv) h)),
+            λ (a, (b, c)). ext a b c)
+
+      pub pairing : {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} (f : Hom P Q) {i j : ι}
+          → RootPairing.pairing Q (⟦ f.index_equiv ⟧ i) (⟦ f.index_equiv ⟧ j)
+            ≡ RootPairing.pairing P i j
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          LinearMap.dual_map LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ
+          LinearMap.to_perf_pair Module.Dual.transpose flip RootPairing.pairing Submodule.subtype
+      pairing {P} {Q} f {i} {j} =
+          ap (λ a. ⟦ ⟦ Q.to_linear_map ⟧ a ⟧ (⟦ Q.coroot ⟧ (⟦ f.index_equiv ⟧ j)))
+            (sym (fun_ext⁻ (root-weight_map f) i))
+          ∙ ap (λ g. ⟦ ⟦ g ⟧ (⟦ Q.coroot ⟧ (⟦ f.index_equiv ⟧ j)) ⟧ (⟦ P.root ⟧ i))
+              (weight-coweight-transpose f)
+          ∙ ap (λ b. ⟦ ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ i) ⟧ b)
+              (fun_ext⁻ (coroot-coweight_map f) (⟦ f.index_equiv ⟧ j)
+                ∙ ap (λ k. ⟦ P.coroot ⟧ k)
+                    (mathlib.Logic.Equiv.Defs.Equiv.symm_apply_apply f.index_equiv j))
+
+      pub weight-coweight-transpose_apply :
+          (P : RootPairing ι R M N) (Q : RootPairing ι₂ R M₂ N₂) (x : N₂) (f : Hom P Q)
+          → ⟦ LinearMap.dual_map f.weight_map ⟧ (
+              ⟦ LinearMap.to_perf_pair
+                  (flip Q).to_linear_map
+                  ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄ ⟧
+                x)
+            ≡ ⟦ LinearMap.to_perf_pair
+                  (flip P).to_linear_map
+                  ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄ ⟧
+                (⟦ f.coweight_map ⟧ x)
+      unfolding DFunLike.coe LinearMap.dual_map LinearMap.to_perf_pair
+      weight-coweight-transpose_apply P Q x f = LinearMap.ext_iff.0 (weight-coweight-transpose f) x
+
+      pub root-weight_map_apply :
+          (P : RootPairing ι R M N) (Q : RootPairing ι₂ R M₂ N₂) (i : ι) (f : Hom P Q)
+          → ⟦ f.weight_map ⟧ (⟦ P.root ⟧ i) ≡ ⟦ Q.root ⟧ (⟦ f.index_equiv ⟧ i)
+      root-weight_map_apply P Q i f = fun_ext⁻ (root-weight_map f) i
+
+      pub coroot-coweight_map_apply :
+          (P : RootPairing ι R M N) (Q : RootPairing ι₂ R M₂ N₂) (i : ι₂) (f : Hom P Q)
+          → ⟦ f.coweight_map ⟧ (⟦ Q.coroot ⟧ i) ≡ ⟦ P.coroot ⟧ (⟦ Root.Equiv.symm f.index_equiv ⟧ i)
+      coroot-coweight_map_apply P Q i f = fun_ext⁻ (coroot-coweight_map f) i
+
     mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄
-        ⦃czR : CharZero R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄
-        ⦃modRN : Module R N⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ {P : RootPairing ι R M N}
-        ⦃cryP : IsCrystallographic P⦄ ⦃redP : IsReduced P⦄ {b : Base P} (i : ↥ b.support) where
-      -- An auxiliary lemma en route to `RootPairing.GeckConstruction.IsNilpotent-e`.
-      IsNilpotent-e_aux : {j : ι} (n : ℕ) (h : j ≢ -◌ ⦃i = (index_neg P).to_neg⦄ i.0)
-          → Matrix.col (GeckConstruction-e {b = b} i ^ n) (Sum.inr j) ≡ 𝟘
-            ∨₁ ∃₂ λ (k : ι) (x : ℕ).
-              ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + n • ⟦ P.root ⟧ i.0
-              × Matrix.col (GeckConstruction-e {b = b} i ^ n) (Sum.inr j)
-                ≡ x • Pi.single₁ (Sum.inr k) 𝟙
-      IsNilpotent-e_aux {j} n h = go n
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      -- The identity morphism of a root pairing.
+      unfoldable pub id : Hom P P
+      id = record {
+        weight_map = LinearMap.id;
+        coweight_map = LinearMap.id;
+        index_equiv = Root.Equiv.refl ι;
+        weight_coweight_transpose' =
+            unfold DFunLike.coe in
+            let instance iP = RootPairing-is_perf_pair_to_linear_map (flip P) in
+            in_eq (
+              ap (λ d. d ∘ₗ (LinearMap.to_perf_pair (flip P).to_linear_map).to_linear_map)
+                LinearMap.dual_map-id);
+        root_weight_map' =
+            unfold mathlib.Logic.Equiv.Defs.Equiv.refl in
+            in_eq (simp (LinearMap.id-coe, Root.Equiv.coe-fn-mk));
+        coroot_coweight_map' =
+            unfold mathlib.Logic.Equiv.Defs.Equiv.refl in
+            in_eq (simp (LinearMap.id-coe, Root.Equiv.symm_mk, Root.Equiv.coe-fn-mk));
+      }
+
+      pub id-weight_map_apply : (x : M) → ⟦ id.weight_map ⟧ x ≡ x
+      unfolding DFunLike.coe id
+      id-weight_map_apply x = refl
+
+      pub id-coweight_map_apply : (x : N) → ⟦ id.coweight_map ⟧ x ≡ x
+      unfolding DFunLike.coe id
+      id-coweight_map_apply x = refl
+
+      pub id-index_equiv_apply : (a : ι) → ⟦ id.index_equiv ⟧ a ≡ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe id
+      id-index_equiv_apply a = refl
+
+      pub id-index_equiv_symm_apply : (a : ι) → ⟦ Root.Equiv.symm id.index_equiv ⟧ a ≡ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe id
+      id-index_equiv_symm_apply a = refl
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+        {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {ι₁ : Type ℓ₅} ⦃cι₁ : Coded ι₁⦄ {M₁ : Type ℓ₆} ⦃cM₁ : Coded M₁⦄ {N₁ : Type ℓ₇}
+        ⦃cN₁ : Coded N₁⦄ {ι₂ : Type ℓ₈} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₉} ⦃cM₂ : Coded M₂⦄
+        {N₂ : Type ℓ₁₀} ⦃cN₂ : Coded N₂⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃modRM₁ : Module R M₁⦄
+        ⦃gN₁ : AddCommGroup N₁⦄ ⦃modRN₁ : Module R N₁⦄ ⦃gM₂ : AddCommGroup M₂⦄
+        ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ where
+      -- Composition of morphisms
+      unfoldable pub comp :
+          {P : RootPairing ι R M N} {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂}
+          (g : Hom P₁ P₂) (f : Hom P P₁)
+          → Hom P P₂
+      comp {P} {P₁} {P₂} g f = record {
+        weight_map = g.weight_map ∘ₗ f.weight_map;
+        coweight_map = f.coweight_map ∘ₗ g.coweight_map;
+        index_equiv = Root.Equiv.trans f.index_equiv g.index_equiv;
+        weight_coweight_transpose' =
+            let instance iP₂ = RootPairing-is_perf_pair_to_linear_map (flip P₂) in
+            let instance iP = RootPairing-is_perf_pair_to_linear_map (flip P) in
+            let i = RingHom.id R in
+            let a = (LinearMap.to_perf_pair (flip P).to_linear_map).to_linear_map in
+            let b =
+              (LinearMap.to_perf_pair (flip P₁).to_linear_map
+                ⦃ppp = RootPairing-is_perf_pair_to_linear_map (flip P₁)⦄).to_linear_map in
+            let c = (LinearMap.to_perf_pair (flip P₂).to_linear_map).to_linear_map in
+            in_eq (
+              ap (λ d. d ∘ₗ c) (sym (LinearMap.dual_map-comp-dual_map f.weight_map g.weight_map))
+              ∙ LinearMap.comp_assoc c (LinearMap.dual_map g.weight_map)
+                  (LinearMap.dual_map f.weight_map)
+              ∙ ap (λ d. LinearMap.dual_map f.weight_map ∘ₗ d) (weight-coweight-transpose g)
+              ∙ sym (LinearMap.comp_assoc g.coweight_map b (LinearMap.dual_map f.weight_map))
+              ∙ ap (λ d. d ∘ₗ g.coweight_map) (weight-coweight-transpose f)
+              ∙ LinearMap.comp_assoc g.coweight_map f.coweight_map a);
+        root_weight_map' =
+            unfold mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe in
+            in_eq (
+              ap (λ h. ⟦ g.weight_map ⟧ ∘ h) (root-weight_map f)
+              ∙ ap (λ h. h ∘ ⟦ f.index_equiv ⟧) (root-weight_map g));
+        coroot_coweight_map' =
+            unfold mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe in
+            in_eq (
+              ap (λ h. ⟦ f.coweight_map ⟧ ∘ h) (coroot-coweight_map g)
+              ∙ ap (λ h. h ∘ ⟦ Root.Equiv.symm g.index_equiv ⟧) (coroot-coweight_map f));
+      }
+
+      pub comp-weight_map_apply :
+          {P : RootPairing ι R M N} {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂}
+          (g : Hom P₁ P₂) (f : Hom P P₁) (x : M)
+          → ⟦ (comp g f).weight_map ⟧ x ≡ ⟦ g.weight_map ⟧ (⟦ f.weight_map ⟧ x)
+      unfolding DFunLike.coe comp
+      comp-weight_map_apply g f x = refl
+
+      pub comp-coweight_map_apply :
+          {P : RootPairing ι R M N} {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂}
+          (g : Hom P₁ P₂) (f : Hom P P₁) (x : N₂)
+          → ⟦ (comp g f).coweight_map ⟧ x ≡ ⟦ f.coweight_map ⟧ (⟦ g.coweight_map ⟧ x)
+      unfolding DFunLike.coe comp
+      comp-coweight_map_apply g f x = refl
+
+      pub comp-index_equiv_apply :
+          {P : RootPairing ι R M N} {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂}
+          (g : Hom P₁ P₂) (f : Hom P P₁) (a : ι)
+          → ⟦ (comp g f).index_equiv ⟧ a ≡ ⟦ g.index_equiv ⟧ (⟦ f.index_equiv ⟧ a)
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe comp
+      comp-index_equiv_apply g f a = refl
+
+      pub comp-index_equiv_symm_apply :
+          {P : RootPairing ι R M N} {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂}
+          (g : Hom P₁ P₂) (f : Hom P P₁) (a : ι₂)
+          → ⟦ Root.Equiv.symm (comp g f).index_equiv ⟧ a
+            ≡ ⟦ Root.Equiv.symm f.index_equiv ⟧ (⟦ Root.Equiv.symm g.index_equiv ⟧ a)
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe comp
+      comp-index_equiv_symm_apply g f a = refl
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃}
+        ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      mod _ {ℓ₅ ℓ₆ ℓ₇} {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄
+          {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄
+          ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ (P : RootPairing ι R M N)
+          (Q : RootPairing ι₂ R M₂ N₂) (f : Hom P Q) where
+        pub id-comp : comp f (id P) ≡ f
+        id-comp =
+            ext (LinearMap.ext λ x. rw (comp-weight_map_apply, id-weight_map_apply))
+              (LinearMap.ext λ x. rw (comp-coweight_map_apply, id-coweight_map_apply))
+              (Root.Equiv.ext λ x. rw (comp-index_equiv_apply, id-index_equiv_apply))
+
+        pub comp-id : comp (id Q) f ≡ f
+        comp-id =
+            ext (LinearMap.ext λ x. simp (comp-weight_map_apply, id-weight_map_apply) refl)
+              (LinearMap.ext λ x. simp (comp-coweight_map_apply, id-coweight_map_apply) refl)
+              (Root.Equiv.ext λ x. simp (comp-index_equiv_apply, id-index_equiv_apply) refl)
+
+      pub comp_assoc {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+          {ι₁ : Type ℓ₅} ⦃cι₁ : Coded ι₁⦄ {M₁ : Type ℓ₆} ⦃cM₁ : Coded M₁⦄ {N₁ : Type ℓ₇}
+          ⦃cN₁ : Coded N₁⦄ {ι₂ : Type ℓ₈} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₉} ⦃cM₂ : Coded M₂⦄
+          {N₂ : Type ℓ₁₀} ⦃cN₂ : Coded N₂⦄ {ι₃ : Type ℓ₁₁} ⦃cι₃ : Coded ι₃⦄ {M₃ : Type ℓ₁₂}
+          ⦃cM₃ : Coded M₃⦄ {N₃ : Type ℓ₁₃} ⦃cN₃ : Coded N₃⦄ ⦃gM₁ : AddCommGroup M₁⦄
+          ⦃modRM₁ : Module R M₁⦄ ⦃gN₁ : AddCommGroup N₁⦄ ⦃modRN₁ : Module R N₁⦄
+          ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+          ⦃modRN₂ : Module R N₂⦄ ⦃gM₃ : AddCommGroup M₃⦄ ⦃modRM₃ : Module R M₃⦄
+          ⦃gN₃ : AddCommGroup N₃⦄ ⦃modRN₃ : Module R N₃⦄ {P : RootPairing ι R M N}
+          {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂} {P₃ : RootPairing ι₃ R M₃ N₃}
+          (h : Hom P₂ P₃) (g : Hom P₁ P₂) (f : Hom P P₁)
+          → comp (comp h g) f ≡ comp h (comp g f)
+      comp_assoc h g f =
+          ext (LinearMap.ext λ x. simp comp-weight_map_apply refl)
+            (LinearMap.ext λ x. simp comp-coweight_map_apply refl)
+            (Root.Equiv.ext λ x. simp comp-index_equiv_apply refl)
+
+    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      pub monoid-one_mul : (P : RootPairing ι R M N) (a : Hom P P) → comp (id P) a ≐ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
+          DFunLike.coe comp id
+      monoid-one_mul P = recode (id-comp P P)
+
+      pub monoid-mul_one : (P : RootPairing ι R M N) (a : Hom P P) → comp a (id P) ≐ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
+          DFunLike.coe comp id
+      monoid-mul_one P = recode (comp-id P P)
+
+      -- The endomorphism monoid of a root pairing.
+      instance abbrev pub monoid : (P : RootPairing ι R M N) → Monoid (Hom P P)
+      monoid P =
+          Monoid.of_defaults ⦃oneM = record { one = id P }⦄ ⦃mulM = record { mul = comp }⦄
+            (recode (comp_assoc {P = P} {P₁ = P} {P₂ = P} {P₃ = P})) (monoid-one_mul P)
+            (monoid-mul_one P)
+
+      pub weight_map-one : (P : RootPairing ι R M N) → (𝟙 {α = Hom P P}).weight_map ≡ LinearMap.id
+      unfolding id
+      weight_map-one P = refl
+
+      pub coweight_map-one :
+          (P : RootPairing ι R M N) → (𝟙 {α = Hom P P}).coweight_map ≡ LinearMap.id
+      unfolding id
+      coweight_map-one P = refl
+
+      pub index_equiv-one :
+          (P : RootPairing ι R M N) → (𝟙 {α = Hom P P}).index_equiv ≡ Root.Equiv.refl ι
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl id
+      index_equiv-one P = refl
+
+      pub weight_map-mul : (P : RootPairing ι R M N) (x y : Hom P P)
+          → (x * y).weight_map ≡ x.weight_map ∘ₗ y.weight_map
+      unfolding comp
+      weight_map-mul P x y = refl
+
+      pub coweight_map-mul : (P : RootPairing ι R M N) (x y : Hom P P)
+          → (x * y).coweight_map ≡ y.coweight_map ∘ₗ x.coweight_map
+      unfolding comp
+      coweight_map-mul P x y = refl
+
+      pub index_equiv-mul : (P : RootPairing ι R M N) (x y : Hom P P)
+          → ⟦ (x * y).index_equiv ⟧ ≡ ⟦ x.index_equiv ⟧ ∘ ⟦ y.index_equiv ⟧
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe comp
+      index_equiv-mul P x y = refl
+
+  from Hom use coded as Hom-coded, monoid as Hom-monoid
+
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    -- The endomorphism monoid of a root pairing.
+    abbrev pub End : (P : RootPairing ι R M N) → Type (ℓ ⊔ μ ⊔ ν)
+    End P = Hom P P
+
+    pub mod End where
+      abbrev pub coded : {P : RootPairing ι R M N} → Coded (End P)
+      coded = Hom.coded
+
+  pub mod Hom where
+    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      -- The weight space representation of endomorphisms
+      unfoldable pub weight_hom : End P →* Module.End R M
+      weight_hom = record {
+        to_one_hom = record { to_fun = λ g. g.weight_map; map_one'' = unfold id in in_refl };
+        map_mul'' = unfold comp in λ _ _. in_refl;
+      }
+
+      pub weight_hom-Injective : Injective ⟦ weight_hom ⟧
+      weight_hom-Injective = Injective.fold λ f g hfg.
+          let hw : f.weight_map ≡ g.weight_map =
+            unfold DFunLike.coe Up.Hom.RootPairing.Hom.weight_hom in hfg in
+          ext hw
+            (LinearMap.ext λ x.
+              Injective.unfold
+                (LinearEquiv.injective (
+                  LinearMap.to_perf_pair (flip P).to_linear_map
+                    ⦃ppp = RootPairing-is_perf_pair_to_linear_map (flip P)⦄))
+                _ _
+                (sym (weight-coweight-transpose_apply P P x f)
+                  ∙ ap (λ w. ⟦ LinearMap.dual_map w ⟧ _) hw
+                  ∙ weight-coweight-transpose_apply P P x g))
+            (Root.Equiv.Perm.ext λ x. Injective.unfold (Embedding.injective P.root) _ _ (
+              sym (root-weight_map_apply P P x f)
+              ∙ ap (λ w. ⟦ w ⟧ (⟦ P.root ⟧ x)) hw
+              ∙ root-weight_map_apply P P x g))
+
+      -- The coweight space representation of endomorphisms
+      unfoldable pub coweight_hom : End P →* (N →ₗ⟨ R ⟩ N) ᵐᵒᵖ
+      coweight_hom = record {
+        to_one_hom = record {
+          to_fun = λ g. MulOpposite.op g.coweight_map;
+          map_one'' = unfold id in in_refl;
+        };
+        map_mul'' = unfold MulOpposite comp in λ _ _. in_refl;
+      }
+
+      pub coweight_hom-Injective : Injective ⟦ coweight_hom ⟧
+      unfolding DFunLike.coe LinearMap.dual_map LinearMap.flip LinearMap.to_perf_pair
+          Module.Dual.transpose coweight_hom flip
+      coweight_hom-Injective = Injective.fold λ f g hfg.
+          let T =
+            LinearMap.to_perf_pair (flip P).to_linear_map
+              ⦃ppp = RootPairing-is_perf_pair_to_linear_map (flip P)⦄ in
+          let hc : f.coweight_map ≡ g.coweight_map = MulOpposite.op_inj.0 hfg in
+          let hd : LinearMap.dual_map f.weight_map ≡ LinearMap.dual_map g.weight_map =
+            LinearMap.ext λ φ.
+              let x = ⟦ LinearEquiv.symm T ⟧ φ in
+              let s = LinearEquiv.apply_symm_apply T φ in
+              ap (λ z. ⟦ LinearMap.dual_map f.weight_map ⟧ z) (sym s)
+              ∙ weight-coweight-transpose_apply P P x f
+              ∙ ap (λ h. ⟦ T ⟧ (⟦ h ⟧ x)) hc
+              ∙ sym (weight-coweight-transpose_apply P P x g)
+              ∙ ap (λ z. ⟦ LinearMap.dual_map g.weight_map ⟧ z) s in
+          ext
+            ((Module.dual_map-dual_map-eq_iff R M
+                ⦃refRM = Module.IsReflexive.of_IsPerfPair P.to_linear_map
+                  ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄⦄
+                ⦃refRM' = Module.IsReflexive.of_IsPerfPair P.to_linear_map
+                  ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄⦄).0
+              (ap LinearMap.dual_map hd))
+            hc
+            (Root.Equiv.Perm.ext λ x.
+              let k : ⟦ Root.Equiv.symm f.index_equiv ⟧ (⟦ f.index_equiv ⟧ x)
+                  ≡ ⟦ Root.Equiv.symm g.index_equiv ⟧ (⟦ f.index_equiv ⟧ x) =
+                Injective.unfold (Embedding.injective P.coroot) _ _ (
+                  rw (← coroot-coweight_map_apply P P (⟦ f.index_equiv ⟧ x) f,
+                      ← coroot-coweight_map_apply P P (⟦ f.index_equiv ⟧ x) g, hc)
+                    refl) in
+              sym (
+                rw Root.Equiv.apply_symm_apply at
+                  (ap (λ z. ⟦ g.index_equiv ⟧ z) (rw Root.Equiv.symm_apply_apply at k))))
+
+      -- The permutation representation of the endomorphism monoid on the root index set
+      unfoldable pub index_hom : End P →* (ι ≃ ι)
+      index_hom = record {
+        to_one_hom = record { to_fun = λ f. f.index_equiv; map_one'' = unfold id in in_refl };
+        map_mul'' = unfold comp in λ _ _. in_refl;
+      }
+
+  -- An equivalence of root pairings is a morphism where the maps of weight and coweight spaces are
+  -- bijective.
+  --
+  -- See also `RootPairing.Equiv.to_end_unit`.
+  pub record Equiv {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+      {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+      {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+      ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+      ⦃modRN₂ : Module R N₂⦄ (P : RootPairing ι R M N) (Q : RootPairing ι₂ R M₂ N₂)
+      : Type (ℓ₁ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆ ⊔ ℓ₇) where
+    -- The root pairing homomorphism underlying an equivalence.
+    pub to_hom : Hom P Q
+    pub open to_hom use *
+    pub bijective_weight_map' : Bijective ⟦ to_hom.weight_map ⟧
+    pub bijective_coweight_map' : Bijective ⟦ to_hom.coweight_map ⟧
+
+  pub mod Equiv where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+        {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+        ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+        ⦃modRN₂ : Module R N₂⦄ {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} where
+      instance pub coded : Coded (Equiv P Q)
+      coded = hlevel (codes, Hom.coded)
+
+      pub ext :
+          {x y : Equiv P Q} (weight_map : x.weight_map ≡ y.weight_map)
+          (coweight_map : x.coweight_map ≡ y.coweight_map)
+          (index_equiv : x.index_equiv ≡ y.index_equiv)
+          → x ≡ y
+      ext {x} {y} weight_map coweight_map index_equiv i = record {
+        to_hom = p i;
+        bijective_weight_map' = bw i;
+        bijective_coweight_map' = bc i;
+      }
         where
-          aux : (m : ℕ)
-              → Matrix.col (GeckConstruction-e {b = b} i ^ (m + 1)) (Sum.inr j)
-                ≡ GeckConstruction-e {b = b} i
-                  *ᵥ Matrix.col (GeckConstruction-e {b = b} i ^ m) (Sum.inr j)
-          aux m =
-              ap (λ A. Matrix.col A (Sum.inr j)) (pow-succ' _ m)
-              ∙ sym (Matrix.mul_vec-single-one _ _)
-              ∙ sym (Matrix.mul_vec-mul_vec _ _ _)
-              ∙ ap (GeckConstruction-e {b = b} i *ᵥ◌) (Matrix.mul_vec-single-one _ _)
+          p : x.to_hom ≡ y.to_hom
+          p = Hom.ext weight_map coweight_map index_equiv
 
-          smul0 : {v : R} (x : ℕ) → v ≡ 𝟘 → x • v ≡ 𝟘
-          smul0 x e = ap (x •◌) e ∙ nsmul-zero x
+          bw : (i : 𝕀) → Bijective ⟦ (p i).weight_map ⟧
+          bw i =
+              subst (λ z. Bijective ⟦ z.weight_map ⟧) (λ j. conn_and p i j) x.bijective_weight_map'
 
-          off : (c : ℕ) (s r : ↥ b.support ⊎ ι) → r ≢ s → (c • Pi.single₁ s (𝟙 {α = R})) r ≡ 𝟘
-          off c s r ne = smul0 c (Pi.single-eq_of_ne {M = λ _. R} ne 𝟙)
+          bc : (i : 𝕀) → Bijective ⟦ (p i).coweight_map ⟧
+          bc i =
+              subst (λ z. Bijective ⟦ z.coweight_map ⟧) (λ j. conn_and p i j)
+                x.bijective_coweight_map'
 
-          col_l : (k : ι)
-              → k ≢ ⟦ P.reflection_perm i.0 ⟧ i.0
-              → (r : ↥ b.support)
-              → Matrix.col (GeckConstruction-e {b = b} i) (Sum.inr k) (Sum.inl r) ≡ 𝟘
-          col_l k hk r =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
-              ite-eq_right_of_eq-false {c = r ≡ᵖ i ∧ᵖ k ≡ᵖ ⟦ P.reflection_perm i.0 ⟧ i.0} 𝟙 𝟘
-                (eq-false λ c. hk (out_eq (c ⬝₁)))
+      pub ext_iff : {x y : Equiv P Q}
+          → x ≡ y
+            ↔ x.weight_map ≡ y.weight_map
+              × (x.coweight_map ≡ y.coweight_map × x.index_equiv ≡ y.index_equiv)
+      ext_iff =
+          (λ h. (ap (λ z. z.to_hom.weight_map) h, (ap (λ z. z.to_hom.coweight_map) h,
+              ap (λ z. z.to_hom.index_equiv) h)),
+            λ (a, (b, c)). ext a b c)
 
-          col_rpos : (k r : ι)
-              → ⟦ P.root ⟧ r ≡ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k
-              → Matrix.col (GeckConstruction-e {b = b} i) (Sum.inr k) (Sum.inr r)
-                ≡ ℕ↑ (chain_bot_coeff P i.0 k) + 𝟙
-          col_rpos k r hr =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
-              ite-eq_left_of_eq-true {c = ⟦ P.root ⟧ r ≡ᵖ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k}
-                (ℕ↑ (chain_bot_coeff P i.0 k) + 𝟙) 𝟘 (eq-true (in_eq hr))
+      -- The linear equivalence of weight spaces given by an equivalence of root pairings.
+      unfoldable pub weight_equiv : (e : Equiv P Q) → M ≃ₗ⟨ R ⟩ M₂
+      weight_equiv e = LinearEquiv.of_bijective e.weight_map e.bijective_weight_map'
 
-          col_rneg : (k r : ι)
-              → ⟦ P.root ⟧ r ≢ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k
-              → Matrix.col (GeckConstruction-e {b = b} i) (Sum.inr k) (Sum.inr r) ≡ 𝟘
-          col_rneg k r hr =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
-              ite-eq_right_of_eq-false {c = ⟦ P.root ⟧ r ≡ᵖ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k}
-                (ℕ↑ (chain_bot_coeff P i.0 k) + 𝟙) 𝟘 (eq-false λ c. hr (out_eq c))
+      pub weight_equiv_apply : (e : Equiv P Q) (m : M) → ⟦ weight_equiv e ⟧ m ≡ ⟦ e.weight_map ⟧ m
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          weight_equiv Submodule.subtype
+      weight_equiv_apply e m = refl
 
-          negroot : (t : ι) → ⟦ P.root ⟧ (⟦ P.reflection_perm t ⟧ t) ≡ - ⟦ P.root ⟧ t
-          negroot t = root-reflection_perm P t t ∙ reflection_apply_self P t
+      pub weight_equiv_symm_weight_map :
+          (e : Equiv P Q) (m : M) → ⟦ LinearEquiv.symm (weight_equiv e) ⟧ (⟦ e.weight_map ⟧ m) ≡ m
+      weight_equiv_symm_weight_map e m =
+          (LinearEquiv.symm_apply_eq (weight_equiv e)).1 (sym (weight_equiv_apply e m))
 
-          fin : (m : ℕ) → ⟦ P.root ⟧ (⟦ P.reflection_perm j ⟧ j) ≡ suc m • ⟦ P.root ⟧ i.0 → ⊥
-          fin zero e = h (
-              sym (neg-neg ⦃inG = index_neg P⦄ j)
-              ∙ ap (λ t. ⟦ P.reflection_perm t ⟧ t)
-                  (Injective.unfold (Embedding.injective P.root) _ _ (rw one-nsmul at e)))
-          fin (suc m) e =
-              let instance rf =
-                Module.IsReflexive.of_IsPerfPair P.to_linear_map
-                  ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄ in
-              nsmul-not_mem-range-root P ⦃udM = HasUniqueDiv.of_IsTorsionFree R M⦄ {n = suc (suc m)}
-                ⦃altn = AtLeastTwo.mk (omega nat_arith)⦄ {i = i.0}
-                (Set.mem-range.1 (∣ (⟦ P.reflection_perm j ⟧ j, e) ∣₁))
+      pub weight_map-weight_equiv_symm :
+          (e : Equiv P Q) (m : M₂) → ⟦ e.weight_map ⟧ (⟦ LinearEquiv.symm (weight_equiv e) ⟧ m) ≡ m
+      weight_map-weight_equiv_symm e m =
+          rw (← weight_equiv_apply e) (LinearEquiv.apply_symm_apply (weight_equiv e) m)
 
-          hki : (m : ℕ) (k : ι)
-              → ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + m • ⟦ P.root ⟧ i.0
-              → k ≢ ⟦ P.reflection_perm i.0 ⟧ i.0
-          hki m k hk e = fin m (
-              negroot j
-              ∙ neg-eq_iff_add-eq-zero.1 (
-                  ap (⟦ P.root ⟧ j +◌) (succ-nsmul _ m)
-                  ∙ sym (add_assoc ⦃sgG = AddMonoid.to_add_semigroup⦄ _ _ _)
-                  ∙ ap (◌+ ⟦ P.root ⟧ i.0) (sym hk ∙ ap (λ t. ⟦ P.root ⟧ t) e ∙ negroot i.0)
-                  ∙ neg-add_cancel _))
+      -- The contravariant equivalence of coweight spaces given by an equivalence of root pairings.
+      unfoldable pub coweight_equiv : (e : Equiv P Q) → N₂ ≃ₗ⟨ R ⟩ N
+      coweight_equiv e = LinearEquiv.of_bijective e.coweight_map e.bijective_coweight_map'
 
-          yesl : (k l : ι) (x : ℕ)
-              → ⟦ P.root ⟧ l ≡ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k
-              → (x • Matrix.col (GeckConstruction-e {b = b} i) (Sum.inr k)) (Sum.inr l)
-                ≡ ((x * (chain_bot_coeff P i.0 k + 1))
-                      • Pi.single₁ {ι = ↥ b.support ⊎ ι} (Sum.inr l) (𝟙 {α = R}))
-                    (Sum.inr l)
-          yesl k l x hl =
-              ap (x •◌) (col_rpos k l hl)
-              ∙ nsmul-eq-mul {α = R} x _
-              ∙ ap (λ (v : R). ℕ↑ x * (ℕ↑ (chain_bot_coeff P i.0 k) + v))
-                  (sym (Nat.cast-one {R = R}))
-              ∙ ap (λ (v : R). ℕ↑ x * v) (sym (Nat.cast-add {R = R} (chain_bot_coeff P i.0 k) 1))
-              ∙ sym (Nat.cast-mul {α = R} x _)
-              ∙ sym (mul-one {M = R} _)
-              ∙ sym (nsmul-eq-mul {α = R} _ 𝟙)
-              ∙ ap ((x * (chain_bot_coeff P i.0 k + 1)) •◌)
-                  (sym (Pi.single-eq_same {M = λ _. R} (Sum.inr l) 𝟙))
+      pub coweight_equiv_apply :
+          (e : Equiv P Q) (n : N₂) → ⟦ coweight_equiv e ⟧ n ≡ ⟦ e.coweight_map ⟧ n
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          coweight_equiv Submodule.subtype
+      coweight_equiv_apply e n = refl
 
-          yes : (k l : ι) (x : ℕ)
-              → ⟦ P.root ⟧ l ≡ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k
-              → k ≢ ⟦ P.reflection_perm i.0 ⟧ i.0
-              → (r : ↥ b.support ⊎ ι)
-              → (x • Matrix.col (GeckConstruction-e {b = b} i) (Sum.inr k)) r
-                ≡ ((x * (chain_bot_coeff P i.0 k + 1))
-                      • Pi.single₁ {ι = ↥ b.support ⊎ ι} (Sum.inr l) (𝟙 {α = R}))
-                    r
-          yes k l x hl hk (Sum.inl r) =
-              smul0 x (col_l k hk r) ∙ sym (off _ _ _ λ c. Sum.inl-ne-inr c)
-          yes k l x hl hk (Sum.inr r) =
-              by_em (r ≡ l) (λ e. rw e (yesl k l x hl))
-                λ ne.
-                  smul0 x (
-                    col_rneg k r
-                      λ c. ne (Injective.unfold (Embedding.injective P.root) r l (c ∙ sym hl)))
-                  ∙ sym (off _ _ _ λ c. ne (Injective.unfold Sum.inr-Injective _ _ c))
+      pub coweight_equiv_symm_coweight_map : (e : Equiv P Q) (n : N₂)
+          → ⟦ LinearEquiv.symm (coweight_equiv e) ⟧ (⟦ e.coweight_map ⟧ n) ≡ n
+      coweight_equiv_symm_coweight_map e n =
+          (LinearEquiv.symm_apply_eq (coweight_equiv e)).1 (sym (coweight_equiv_apply e n))
 
-          no : (k : ι) (x : ℕ)
-              → ((l : ι) → ⟦ P.root ⟧ l ≢ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k)
-              → k ≢ ⟦ P.reflection_perm i.0 ⟧ i.0
-              → (r : ↥ b.support ⊎ ι)
-              → (x • Matrix.col (GeckConstruction-e {b = b} i) (Sum.inr k)) r ≡ 𝟘
-          no k x nl hk (Sum.inl r) = smul0 x (col_l k hk r)
-          no k x nl hk (Sum.inr r) = smul0 x (col_rneg k r (nl r))
+      pub coweight_map-coweight_equiv_symm : (e : Equiv P Q) (n : N)
+          → ⟦ e.coweight_map ⟧ (⟦ LinearEquiv.symm (coweight_equiv e) ⟧ n) ≡ n
+      coweight_map-coweight_equiv_symm e n =
+          rw (← coweight_equiv_apply e) (LinearEquiv.apply_symm_apply (coweight_equiv e) n)
 
-          go : (m : ℕ)
-              → Matrix.col (GeckConstruction-e {b = b} i ^ m) (Sum.inr j) ≡ 𝟘
-                ∨₁ ∃₂ λ (k : ι) (x : ℕ).
-                  ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + m • ⟦ P.root ⟧ i.0
-                  × Matrix.col (GeckConstruction-e {b = b} i ^ m) (Sum.inr j)
-                    ≡ x • Pi.single₁ {ι = ↥ b.support ⊎ ι} (Sum.inr k) 𝟙
-          go zero = or_inr (
-              witness₂ j 1 (sym (ap (⟦ P.root ⟧ j +◌) (zero-nsmul _) ∙ add-zero _),
-                ap (λ A. Matrix.col A (Sum.inr j)) (pow-zero _)
-                  ∙ sym (Matrix.mul_vec-single-one _ _)
-                  ∙ Matrix.one-mul_vec _
-                  ∙ sym (one-nsmul _)))
-          go (suc m) =
-              or_elim (go m)
-                (λ hn.
-                  or_inl (aux m ∙ ap (GeckConstruction-e {b = b} i *ᵥ◌) hn ∙ Matrix.mul_vec-zero _))
-                λ ex. obtain₂ ex λ k x hk.
-                  let hc : Matrix.col (GeckConstruction-e {b = b} i ^ (m + 1)) (Sum.inr j)
-                      ≡ x • Matrix.col (GeckConstruction-e {b = b} i) (Sum.inr k) =
-                    aux m
-                    ∙ ap (GeckConstruction-e {b = b} i *ᵥ◌) hk.1
-                    ∙ Matrix.mul_vec-smul {R = ℕ} _ x _
-                    ∙ ap (x •◌) (Matrix.mul_vec-single-one _ _) in
-                  by_em (∃ λ (l : ι). ⟦ P.root ⟧ l ≡ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ k)
-                    (λ ex2. obtain ex2 λ l hl. or_inr (
-                      witness₂ l (x * (chain_bot_coeff P i.0 k + 1))
-                        (hl
-                            ∙ add_comm _ _
-                            ∙ ap (◌+ ⟦ P.root ⟧ i.0) hk.0
-                            ∙ add_assoc ⦃sgG = AddMonoid.to_add_semigroup⦄ _ _ _
-                            ∙ ap (⟦ P.root ⟧ j +◌) (sym (succ-nsmul _ m)),
-                          hc ∙ fun_ext (yes k l x hl (hki m k hk.0)))))
-                    λ nl. or_inl (
-                      hc
-                      ∙ fun_ext λ r.
-                        no k x (λ l c. nl (∣ (l, c) ∣₁)) (hki m k hk.0) r ∙ sym (Pi.zero_apply r))
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+        {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+        ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+        ⦃modRN₂ : Module R N₂⦄ {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂}
+        (s : Equiv P Q) where
+      pub Bijective-weight_map : Bijective ⟦ s.to_hom.weight_map ⟧
+      Bijective-weight_map = s.bijective_weight_map'
 
-      pub IsNilpotent-e : IsNilpotent (GeckConstruction-e {b = b} i)
-      unfolding MulOpposite
-      IsNilpotent-e = (Matrix.IsNilpotent-iff_forall_col ⦃dι = d⦄ {A = E}).1 go
-        where
-          E : Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R
-          E = GeckConstruction-e {b = b} i
+      pub Bijective-coweight_map : Bijective ⟦ s.to_hom.coweight_map ⟧
+      Bijective-coweight_map = s.bijective_coweight_map'
 
-          d : DecidableEq (↥ b.support ⊎ ι)
-          d x y = Sum.decidable_eq x y
+    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      -- The identity equivalence of a root pairing.
+      unfoldable pub id : Equiv P P
+      id =
+          let x : Hom P P = Hom.id P in
+          record {
+            to_hom = x;
+            bijective_weight_map' = unfold DFunLike.coe Hom.id in Bijective.id;
+            bijective_coweight_map' = unfold DFunLike.coe Hom.id in Bijective.id;
+          }
 
-          ng : ι → ι
-          ng = -◌ ⦃i = (index_neg P).to_neg⦄
+      pub id-weight_map_apply : (x : M) → ⟦ id.weight_map ⟧ x ≡ x
+      unfolding DFunLike.coe id Hom.id
+      id-weight_map_apply x = refl
 
-          r : M
-          r = ⟦ P.root ⟧ i.0
+      pub id-coweight_map_apply : (x : N) → ⟦ id.coweight_map ⟧ x ≡ x
+      unfolding DFunLike.coe id Hom.id
+      id-coweight_map_apply x = refl
 
-          T : ι → ℕ
-          T j = chain_top_coeff P i.0 j
+      pub id-index_equiv_apply : (a : ι) → ⟦ id.index_equiv ⟧ a ≡ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe id Hom.id
+      id-index_equiv_apply a = refl
 
-          pw : ℕ → Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R
-          pw n = ◌^◌ ⦃i = NPow.to_pow ⦃npM = (Matrix.semiring {α = R} ⦃dn = d⦄).to_npow⦄⦄ E n
+      pub id-index_equiv_symm_apply : (a : ι) → ⟦ Root.Equiv.symm id.index_equiv ⟧ a ≡ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe id Hom.id
+      id-index_equiv_symm_apply a = refl
 
-          hud : HasUniqueDiv M
-          hud =
-              let instance r' =
-                Module.IsReflexive.of_IsPerfPair P.to_linear_map
-                  ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄ in
-              HasUniqueDiv.of_IsTorsionFree R M
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+        {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {ι₁ : Type ℓ₅} ⦃cι₁ : Coded ι₁⦄ {M₁ : Type ℓ₆} ⦃cM₁ : Coded M₁⦄ {N₁ : Type ℓ₇}
+        ⦃cN₁ : Coded N₁⦄ {ι₂ : Type ℓ₈} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₉} ⦃cM₂ : Coded M₂⦄
+        {N₂ : Type ℓ₁₀} ⦃cN₂ : Coded N₂⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃modRM₁ : Module R M₁⦄
+        ⦃gN₁ : AddCommGroup N₁⦄ ⦃modRN₁ : Module R N₁⦄ ⦃gM₂ : AddCommGroup M₂⦄
+        ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ where
+      -- Composition of equivalences
+      unfoldable pub comp :
+          {P : RootPairing ι R M N} {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂}
+          (g : Equiv P₁ P₂) (f : Equiv P P₁)
+          → Equiv P P₂
+      comp {P} {P₂} g f =
+          let x : Hom P P₂ = Hom.comp g.to_hom f.to_hom in
+          record {
+            to_hom = x;
+            bijective_weight_map' =
+                unfold DFunLike.coe Hom.comp in
+                Bijective.comp g.bijective_weight_map' f.bijective_weight_map';
+            bijective_coweight_map' =
+                unfold DFunLike.coe Hom.comp in
+                Bijective.comp f.bijective_coweight_map' g.bijective_coweight_map';
+          }
 
-          ifalse :
-              {a : R} {c : Ω} {dc : Decidable c} → (El c → ⊥) → if◌then◌else◌ c ⦃dc = dc⦄ a 𝟘 ≡ 𝟘
-          ifalse {a} f =
-              ite-eq_right_of_eq-false a 𝟘 (propext (λ p. absurd (f p), λ g. absurd (out_false g)))
+      pub to_hom-comp :
+          {P : RootPairing ι R M N} {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂}
+          (g : Equiv P₁ P₂) (f : Equiv P P₁)
+          → (comp g f).to_hom ≡ Hom.comp g.to_hom f.to_hom
+      unfolding comp Hom.comp
+      to_hom-comp g f = refl
 
-          itrue : {a : R} {c : Ω} {dc : Decidable c} → El c → if◌then◌else◌ c ⦃dc = dc⦄ a 𝟘 ≡ a
-          itrue {a} p = ite-eq_left_of_eq-true a 𝟘 (propext (λ _. in_true, λ _. p))
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃}
+        ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      mod _ {ℓ₅ ℓ₆ ℓ₇} {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄
+          {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄
+          ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ (P : RootPairing ι R M N)
+          (Q : RootPairing ι₂ R M₂ N₂) (f : Equiv P Q) where
+        pub id-comp : comp f (id P) ≡ f
+        id-comp =
+            ext
+              (LinearMap.ext
+                λ x. simp (to_hom-comp, Hom.comp-weight_map_apply, id-weight_map_apply) refl)
+              (LinearMap.ext
+                λ x. simp (to_hom-comp, Hom.comp-coweight_map_apply, id-coweight_map_apply) refl)
+              (Root.Equiv.ext
+                λ x. simp (to_hom-comp, Hom.comp-index_equiv_apply, id-index_equiv_apply) refl)
 
-          mem : (k : ι) {x : M} → ⟦ P.root ⟧ k ≡ x → x ∈ Set.range ⟦ P.root ⟧
-          mem k h = subst (λ y. y ∈ Set.range ⟦ P.root ⟧) h (Set.mem-range_self k)
+        pub comp-id : comp (id Q) f ≡ f
+        comp-id =
+            ext
+              (LinearMap.ext
+                λ x. simp (to_hom-comp, Hom.comp-weight_map_apply, id-weight_map_apply) refl)
+              (LinearMap.ext
+                λ x. simp (to_hom-comp, Hom.comp-coweight_map_apply, id-coweight_map_apply) refl)
+              (Root.Equiv.ext
+                λ x. simp (to_hom-comp, Hom.comp-index_equiv_apply, id-index_equiv_apply) refl)
 
-          eA : (x y : ↥ b.support) → Matrix.col E (Sum.inl y) (Sum.inl x) ≡ 𝟘
-          eA x y =
-              unfold DFunLike.coe Equiv.refl Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
+      pub comp_assoc {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} :
+          {ι₁ : Type ℓ₅} ⦃cι₁ : Coded ι₁⦄ {M₁ : Type ℓ₆} ⦃cM₁ : Coded M₁⦄ {N₁ : Type ℓ₇}
+          ⦃cN₁ : Coded N₁⦄ {ι₂ : Type ℓ₈} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₉} ⦃cM₂ : Coded M₂⦄
+          {N₂ : Type ℓ₁₀} ⦃cN₂ : Coded N₂⦄ {ι₃ : Type ℓ₁₁} ⦃cι₃ : Coded ι₃⦄ {M₃ : Type ℓ₁₂}
+          ⦃cM₃ : Coded M₃⦄ {N₃ : Type ℓ₁₃} ⦃cN₃ : Coded N₃⦄ ⦃gM₁ : AddCommGroup M₁⦄
+          ⦃modRM₁ : Module R M₁⦄ ⦃gN₁ : AddCommGroup N₁⦄ ⦃modRN₁ : Module R N₁⦄
+          ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+          ⦃modRN₂ : Module R N₂⦄ ⦃gM₃ : AddCommGroup M₃⦄ ⦃modRM₃ : Module R M₃⦄
+          ⦃gN₃ : AddCommGroup N₃⦄ ⦃modRN₃ : Module R N₃⦄ {P : RootPairing ι R M N}
+          {P₁ : RootPairing ι₁ R M₁ N₁} {P₂ : RootPairing ι₂ R M₂ N₂} {P₃ : RootPairing ι₃ R M₃ N₃}
+          (h : Equiv P₂ P₃) (g : Equiv P₁ P₂) (f : Equiv P P₁)
+          → comp (comp h g) f ≡ comp h (comp g f)
+      comp_assoc h g f =
+          ext (LinearMap.ext λ x. simp (to_hom-comp, Hom.comp-weight_map_apply) refl)
+            (LinearMap.ext λ x. simp (to_hom-comp, Hom.comp-coweight_map_apply) refl)
+            (Root.Equiv.ext λ x. simp (to_hom-comp, Hom.comp-index_equiv_apply) refl)
+
+    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      pub monoid-one_mul : (P : RootPairing ι R M N) (a : Equiv P P) → comp (id P) a ≐ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
+          DFunLike.coe comp id Hom.comp Hom.id
+      monoid-one_mul P = recode (id-comp P P)
+
+      pub monoid-mul_one : (P : RootPairing ι R M N) (a : Equiv P P) → comp a (id P) ≐ a
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
+          DFunLike.coe comp id Hom.comp Hom.id
+      monoid-mul_one P = recode (comp-id P P)
+
+      -- Equivalences form a monoid.
+      instance abbrev pub monoid : (P : RootPairing ι R M N) → Monoid (Equiv P P)
+      monoid P =
+          Monoid.of_defaults ⦃oneM = record { one = id P }⦄ ⦃mulM = record { mul = comp }⦄
+            (recode (comp_assoc {P = P} {P₁ = P} {P₂ = P} {P₃ = P})) (monoid-one_mul P)
+            (monoid-mul_one P)
+
+      pub weight_equiv-one : (P : RootPairing ι R M N)
+          → (weight_equiv (𝟙 {α = Equiv P P})).to_linear_map ≡ LinearMap.id
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict id
+          weight_equiv Hom.id Submodule.subtype
+      weight_equiv-one P = refl
+
+      pub coweight_equiv-one : (P : RootPairing ι R M N)
+          → (coweight_equiv (𝟙 {α = Equiv P P})).to_linear_map ≡ LinearMap.id
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          coweight_equiv id Hom.id Submodule.subtype
+      coweight_equiv-one P = refl
+
+      pub to_hom-one : (P : RootPairing ι R M N) → (𝟙 {α = Equiv P P}).to_hom ≡ 𝟙
+      unfolding id Hom.id
+      to_hom-one P = refl
+
+      pub mul-eq-comp : {P : RootPairing ι R M N} (x y : Equiv P P) → x * y ≡ comp x y
+      mul-eq-comp x y = refl
+
+      pub weight_equiv-comp-to_lin : {P : RootPairing ι R M N} (x y : Equiv P P)
+          → weight_equiv (comp x y) ≡ weight_equiv y ≪≫ₗ weight_equiv x
+      unfolding DFunLike.coe LinearEquiv.trans
+      weight_equiv-comp-to_lin x y =
+          LinearEquiv.ext
+            λ m. simp (weight_equiv_apply, to_hom-comp, Hom.comp-weight_map_apply) refl
+
+      pub weight_equiv-mul : {P : RootPairing ι R M N} (x y : Equiv P P)
+          → weight_equiv x * weight_equiv y ≡ weight_equiv y ≪≫ₗ weight_equiv x
+      weight_equiv-mul x y = refl
+
+      pub coweight_equiv-comp-to_lin : {P : RootPairing ι R M N} (x y : Equiv P P)
+          → coweight_equiv (comp x y) ≡ coweight_equiv x ≪≫ₗ coweight_equiv y
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          coweight_equiv Submodule.subtype
+      coweight_equiv-comp-to_lin x y =
+          LinearEquiv.ext λ _. simp (to_hom-comp, Hom.comp-coweight_map_apply)
+
+      pub coweight_equiv-mul : {P : RootPairing ι R M N} (x y : Equiv P P)
+          → coweight_equiv x * coweight_equiv y ≡ coweight_equiv y ≪≫ₗ coweight_equiv x
+      coweight_equiv-mul x y = refl
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+        {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+        ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+        ⦃modRN₂ : Module R N₂⦄ (P : RootPairing ι R M N) (Q : RootPairing ι₂ R M₂ N₂)
+        (f : Equiv P Q) where
+      pub symm-weight-coweight-transpose :
+          LinearMap.dual_map (LinearEquiv.symm (weight_equiv f)).to_linear_map
+            ∘ₗ (LinearMap.to_perf_pair
+                (flip P).to_linear_map
+                ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄).to_linear_map
+          ≐ (LinearMap.to_perf_pair
+              (flip Q).to_linear_map
+              ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄).to_linear_map
+            ∘ₗ (LinearEquiv.symm (coweight_equiv f)).to_linear_map
+      unfolding DFunLike.coe LinearMap.dual_map Module.Dual.transpose LinearMap.flip
+          LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ
+      symm-weight-coweight-transpose = in_eq (
+          LinearMap.ext λ n. LinearMap.ext λ m.
+            let pP =
+              (LinearMap.to_perf_pair (flip P).to_linear_map
+                ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄).to_linear_map in
+            let pQ =
+              (LinearMap.to_perf_pair (flip Q).to_linear_map
+                ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄).to_linear_map in
+            let n' = DFunLike.coe (LinearEquiv.symm (coweight_equiv f)) n in
+            let m' = DFunLike.coe (LinearEquiv.symm (weight_equiv f)) m in
+            let h = LinearMap.ext_iff₂.0 (Hom.weight-coweight-transpose f.to_hom) n' m' in
+            -- move both arguments back by the inverse laws, around Lean's transposed equation
+            ap (λ (x : N). ⟦ ⟦ pP ⟧ x ⟧ m') (sym (coweight_map-coweight_equiv_symm f n))
+            ∙ sym h
+            ∙ ap (λ (y : M₂). ⟦ ⟦ pQ ⟧ n' ⟧ y) (weight_map-weight_equiv_symm f m))
+
+      -- The inverse of a root pairing equivalence.
+      unfoldable pub symm : Equiv Q P
+      symm = record {
+        to_hom = record {
+          weight_map = (LinearEquiv.symm (weight_equiv f)).to_linear_map;
+          coweight_map = (LinearEquiv.symm (coweight_equiv f)).to_linear_map;
+          index_equiv = Root.Equiv.symm f.index_equiv;
+          weight_coweight_transpose' = symm-weight-coweight-transpose;
+          root_weight_map' =
+              unfold DFunLike.coe in
+              in_eq (
+                fun_ext λ i.
+                  let this = Hom.root-weight_map f.to_hom in
+                  simp
+                    (← simp Root.Equiv.apply_symm_apply at
+                        ((↔_mp funext_iff this) (⟦ Root.Equiv.symm f.index_equiv ⟧ i)),
+                      weight_equiv_symm_weight_map));
+          coroot_coweight_map' =
+              unfold DFunLike.coe in
+              in_eq (
+                fun_ext λ i.
+                  let this = Hom.coroot-coweight_map f.to_hom in
+                  simp
+                    (← simp Root.Equiv.symm_apply_apply at
+                        ((↔_mp funext_iff this) (⟦ f.index_equiv ⟧ i)),
+                      coweight_equiv_symm_coweight_map));
+        };
+        bijective_weight_map' =
+            unfold DFunLike.coe in LinearEquiv.bijective (LinearEquiv.symm (weight_equiv f));
+        bijective_coweight_map' =
+            unfold DFunLike.coe in LinearEquiv.bijective (LinearEquiv.symm (coweight_equiv f));
+      }
+
+      pub inv-weight_map : symm.weight_map ≡ (LinearEquiv.symm (weight_equiv f)).to_linear_map
+      unfolding symm
+      inv-weight_map = refl
+
+      pub inv-coweight_map : symm.coweight_map ≡ (LinearEquiv.symm (coweight_equiv f)).to_linear_map
+      unfolding symm
+      inv-coweight_map = refl
+
+      pub inv-index_equiv : symm.index_equiv ≡ Root.Equiv.symm f.index_equiv
+      unfolding symm
+      inv-index_equiv = refl
+
+    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      pub group-inv-mul_cancel :
+          (P : RootPairing ι R M N) (e : Equiv P P) → comp (symm P P e) e ≐ id P
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe LinearEquiv.of_bijective
+          LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+          LinearMap.cod_restrict coweight_equiv id symm weight_equiv Hom.id Submodule.subtype
+      group-inv-mul_cancel P = λ e. in_eq (
+          ext
+            (LinearMap.ext λ m.
+              sym (weight_equiv_apply (comp (symm P P e) e) m)
+              ∙ ap (λ g. ⟦ g ⟧ m) (weight_equiv-comp-to_lin (symm P P e) e)
+              ∙ weight_equiv_symm_weight_map e m)
+            (LinearMap.ext λ m.
+              sym (coweight_equiv_apply (comp (symm P P e) e) m)
+              ∙ ap (λ g. ⟦ g ⟧ m) (coweight_equiv-comp-to_lin (symm P P e) e)
+              ∙ LinearEquiv.apply_symm_apply (coweight_equiv e) m)
+            (Root.Equiv.Perm.ext λ m.
+              ap (λ h. ⟦ h.index_equiv ⟧ m) (to_hom-comp (symm P P e) e)
+              ∙ Hom.comp-index_equiv_apply (symm P P e).to_hom e.to_hom m
+              ∙ Root.Equiv.symm_apply_apply e.to_hom.index_equiv m))
+
+      -- Equivalences form a group.
+      instance abbrev pub group : (P : RootPairing ι R M N) → Group (Equiv P P)
+      group P =
+          Group.of_defaults ⦃oneG = record { one = id P }⦄ ⦃mulG = record { mul = comp }⦄
+            (recode (comp_assoc {P = P} {P₁ = P} {P₂ = P} {P₃ = P})) (λ a. in_eq (comp-id P P a))
+            (λ a. in_eq (id-comp P P a)) ⦃invG = record { inv = symm P P }⦄ (group-inv-mul_cancel P)
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄
+        {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+        ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+        ⦃modRN₂ : Module R N₂⦄ where
+      mod _ (P : RootPairing ι R M N) (Q : RootPairing ι₂ R M₂ N₂) (f : M ≃ₗ⟨ R ⟩ M₂) where
+        pub mk'-weight-coweight-transpose :
+            let instance iQ = (flip Q).is_perf_pair_to_linear_map in
+            let instance iP = (flip P).is_perf_pair_to_linear_map in
+            LinearMap.dual_map f.to_linear_map
+              ∘ₗ (LinearMap.to_perf_pair (flip Q).to_linear_map).to_linear_map
+            ≐ (LinearMap.to_perf_pair (flip P).to_linear_map).to_linear_map
+              ∘ₗ (LinearMap.to_perf_pair (flip Q).to_linear_map
+                  ≪≫ₗ (LinearEquiv.dual_map f
+                      ≪≫ₗ LinearEquiv.symm
+                          (LinearMap.to_perf_pair (flip P).to_linear_map))).to_linear_map
+        unfolding DFunLike.coe LinearEquiv.dual_map LinearEquiv.trans
+        mk'-weight-coweight-transpose = in_eq (
+            LinearMap.ext λ n. sym (
+              LinearEquiv.apply_symm_apply
+                (LinearMap.to_perf_pair (flip P).to_linear_map
+                  ⦃ppp = RootPairing-is_perf_pair_to_linear_map (flip P)⦄)
+                (⟦ LinearEquiv.dual_map f ⟧ (
+                  ⟦ LinearMap.to_perf_pair (flip Q).to_linear_map
+                      ⦃ppp = RootPairing-is_perf_pair_to_linear_map (flip Q)⦄ ⟧
+                    n))))
+
+        pub mk'-root-weight_map :
+            (e : ι ≃ ι₂) (hf : (i : ι) → ⟦ f ⟧ (⟦ P.root ⟧ i) ≐ ⟦ Q.root ⟧ (⟦ e ⟧ i))
+            → ⟦ f.to_linear_map ⟧ ∘ ⟦ P.root ⟧ ≐ ⟦ Q.root ⟧ ∘ ⟦ e ⟧
+        mk'-root-weight_map e hf = in_eq (
+            fun_ext λ x.
+              simp
+                (LinearEquiv.coe-to_linear_map {R = R} {S = R} {M = M} {M₂ = M₂} _, out_eq (hf x)))
+
+      mod _ ⦃domR : IsDomain R⦄ ⦃czR : CharZero R⦄ ⦃finι₂ : Finite ι₂⦄ (P : RootPairing ι R M N)
+          ⦃rsP : IsRootSystem P⦄ (Q : RootPairing ι₂ R M₂ N₂) ⦃rsQ : IsRootSystem Q⦄
+          (f : M ≃ₗ⟨ R ⟩ M₂) (e : ι ≃ ι₂)
+          (hf : (i : ι) → ⟦ f ⟧ (⟦ P.root ⟧ i) ≐ ⟦ Q.root ⟧ (⟦ e ⟧ i)) where
+        pub mk'-coroot-coweight_map :
+            ⟦ (LinearMap.to_perf_pair
+                  (flip Q).to_linear_map
+                  ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄
+                ≪≫ₗ (LinearEquiv.dual_map f
+                    ≪≫ₗ LinearEquiv.symm (
+                        LinearMap.to_perf_pair
+                          (flip P).to_linear_map
+                          ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄))).to_linear_map ⟧
+              ∘ ⟦ Q.coroot ⟧
+            ≐ ⟦ P.coroot ⟧ ∘ ⟦ Root.Equiv.symm e ⟧
+        unfolding mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe Embedding.trans
+            LinearEquiv.dual_map LinearEquiv.of_bijective LinearEquiv.of_injective
+            LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict LinearMap.dual_map
+            LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ
+            LinearMap.to_perf_pair Module.Dual.transpose Submodule.subtype
+        mk'-coroot-coweight_map = in_eq (
+            fun_ext λ j.
+              (LinearEquiv.eq_symm_apply
+                  (pQ ≪≫ₗ (LinearEquiv.dual_map f ≪≫ₗ LinearEquiv.symm pP))).0
+                (ap (λ X. ⟦ X.coroot ⟧ j) hQm ∙ unfold map in refl))
+          where
+            pP : N ≃ₗ⟨ R ⟩ Module.Dual R M
+            pP =
+                LinearMap.to_perf_pair (flip P).to_linear_map
+                  ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄
+
+            pQ : N₂ ≃ₗ⟨ R ⟩ Module.Dual R M₂
+            pQ =
+                LinearMap.to_perf_pair (flip Q).to_linear_map
+                  ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄
+
+            g : N ≃ₗ⟨ R ⟩ N₂
+            g = pP ≪≫ₗ (LinearEquiv.dual_map (LinearEquiv.symm f) ≪≫ₗ LinearEquiv.symm pQ)
+
+            hQm : Q ≡ map P e f g
+            hQm =
+                IsRootSystem.ext
+                  (LinearMap.ext λ x. LinearMap.ext λ y.
+                    unfold flip map in
+                    sym (
+                      LinearMap.apply_to_perf_pair-flip P.to_linear_map
+                        ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄
+                        (⟦ LinearEquiv.symm (LinearEquiv.dual_map (LinearEquiv.symm f)) ⟧
+                          (⟦ pQ ⟧ y))
+                        (DFunLike.coe (LinearEquiv.symm f) x)
+                      ∙ ap (λ m. ⟦ Q.to_linear_map ⟧₂ m y) (LinearEquiv.apply_symm_apply f x)))
+                  (Embedding.ext λ i.
+                    unfold map in
+                    sym (
+                      out_eq (hf (⟦ Root.Equiv.symm e ⟧ i))
+                      ∙ ap (λ k. ⟦ Q.root ⟧ k) (Root.Equiv.apply_symm_apply e i)))
+
+        pub mk'-Bijective-weight_map : Bijective ⟦ f.to_linear_map ⟧
+        unfolding DFunLike.coe
+        mk'-Bijective-weight_map = LinearEquiv.bijective f
+
+        pub mk'-Bijective-coweight_map :
+            Bijective
+              ⟦ (LinearMap.to_perf_pair
+                  (flip Q).to_linear_map
+                  ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄
+                ≪≫ₗ (LinearEquiv.dual_map f
+                    ≪≫ₗ LinearEquiv.symm (
+                        LinearMap.to_perf_pair
+                          (flip P).to_linear_map
+                          ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄))).to_linear_map ⟧
+        unfolding DFunLike.coe
+        mk'-Bijective-coweight_map = LinearEquiv.bijective (
+            LinearMap.to_perf_pair (flip Q).to_linear_map
+              ⦃ppp = (flip Q).is_perf_pair_to_linear_map⦄
+            ≪≫ₗ (LinearEquiv.dual_map f
+                ≪≫ₗ LinearEquiv.symm (
+                    LinearMap.to_perf_pair (flip P).to_linear_map
+                      ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄)))
+
+        -- For finite roots systems in characteristic zero, a linear equivalence preserving roots,
+        -- also preserves coroots, and is thus an equivalence of root systems.
+        unfoldable pub mk' : Equiv P Q
+        mk' =
+            let instance iQ = RootPairing-is_perf_pair_to_linear_map (flip Q) in
+            let instance iP = RootPairing-is_perf_pair_to_linear_map (flip P) in
+            record {
+              to_hom = record {
+                weight_map = f.to_linear_map;
+                coweight_map =
+                    (LinearMap.to_perf_pair (flip Q).to_linear_map
+                      ≪≫ₗ (LinearEquiv.dual_map f
+                          ≪≫ₗ LinearEquiv.symm
+                              (LinearMap.to_perf_pair (flip P).to_linear_map))).to_linear_map;
+                index_equiv = e;
+                weight_coweight_transpose' = mk'-weight-coweight-transpose P Q f;
+                root_weight_map' = mk'-root-weight_map P Q f e hf;
+                coroot_coweight_map' = mk'-coroot-coweight_map;
+              };
+              bijective_weight_map' = mk'-Bijective-weight_map;
+              bijective_coweight_map' = mk'-Bijective-coweight_map;
+            }
+
+      mod _ {P : RootPairing ι R M N} {Q : RootPairing ι₂ R M₂ N₂} (e : Equiv P Q) where
+        pub to_linear_map-weight_equiv : (x : M) (y₂ : N₂)
+            → ⟦ Q.to_linear_map ⟧₂ (⟦ weight_equiv e ⟧ x) y₂
+              ≡ ⟦ P.to_linear_map ⟧₂ x (⟦ coweight_equiv e ⟧ y₂)
+        unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+            LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+            LinearMap.dual_map LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ
+            LinearMap.to_perf_pair Module.Dual.transpose coweight_equiv weight_equiv flip
+            Submodule.subtype
+        to_linear_map-weight_equiv x y₂ =
+            ap (λ φ. DFunLike.coe φ x) (Hom.weight-coweight-transpose_apply P Q y₂ e.to_hom)
+
+        pub coroot'-weight_equiv : (i : ι) (x : M)
+            → ⟦ coroot' Q (⟦ e.index_equiv ⟧ i) ⟧ (⟦ weight_equiv e ⟧ x) ≡ ⟦ coroot' P i ⟧ x
+        unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+            LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+            LinearMap.flip LinearMap.mk₂'ₛₗ coweight_equiv weight_equiv Submodule.subtype
+        coroot'-weight_equiv i x =
+            to_linear_map-weight_equiv x _
+            ∙ rw (Hom.coroot-coweight_map_apply P Q _ e.to_hom,
+                  mathlib.Logic.Equiv.Defs.Equiv.symm_apply_apply)
+                refl
+
+        pub root'-coweight_equiv : (i : ι) (y : N)
+            → ⟦ root' Q (⟦ e.index_equiv ⟧ i) ⟧ (⟦ LinearEquiv.symm (coweight_equiv e) ⟧ y)
+              ≡ ⟦ root' P i ⟧ y
+        unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+            LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+            weight_equiv Submodule.subtype
+        root'-coweight_equiv i y = rw (← Hom.root-weight_map_apply P Q i e.to_hom) (
+            to_linear_map-weight_equiv _ _
+            ∙ rw (LinearEquiv.apply_symm_apply {R = R} {S = R} {M = N₂} {M₂ = N}) refl)
+
+        pub weight_equiv-reflection : (i : ι) (x : M)
+            → ⟦ weight_equiv e ⟧ (⟦ RootPairing.reflection P i ⟧ x)
+              ≡ ⟦ RootPairing.reflection Q (⟦ e.index_equiv ⟧ i) ⟧ (⟦ weight_equiv e ⟧ x)
+        unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top
+            LinearEquiv.trans LinearMap.cod_restrict weight_equiv Submodule.subtype
+        weight_equiv-reflection i x =
+            let w = weight_equiv e in
+            let W = DFunLike.coe w in
+            let h : W (⟦ P.root ⟧ i) ≡ ⟦ Q.root ⟧ (⟦ e.to_hom.index_equiv ⟧ i) =
+              Hom.root-weight_map_apply P Q i e.to_hom in
+            let c = ⟦ coroot' P i ⟧ x in
+            let r = ⟦ P.root ⟧ i in
+            let j = ⟦ e.index_equiv ⟧ i in
+            ap W (reflection_apply P i x)
+            ∙ map-sub w x (c • r)
+            ∙ ap (◌-◌ ⦃i = mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid-to_sub⦄ (W x)) (
+                map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                  w c r
+                ∙ ap (λ y. c • y) h)
+            ∙ ap
+                (λ d.
+                  ◌-◌ ⦃i = mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid-to_sub⦄ (W x)
+                    (d • ⟦ Q.root ⟧ j))
+                (sym (coroot'-weight_equiv i x))
+            ∙ sym (reflection_apply Q j (W x))
+
+        pub coweight_equiv-coreflection : (i₂ : ι₂) (y₂ : N₂)
+            → ⟦ coweight_equiv e ⟧ (⟦ coreflection Q i₂ ⟧ y₂)
+              ≡ ⟦ coreflection P (⟦ Root.Equiv.symm e.index_equiv ⟧ i₂) ⟧ (⟦ coweight_equiv e ⟧ y₂)
+        unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+            LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+            coweight_equiv Submodule.subtype
+        coweight_equiv-coreflection i₂ y₂ =
+            let c = coweight_equiv e in
+            let i = ⟦ mathlib.Logic.Equiv.Defs.Equiv.symm e.to_hom.index_equiv ⟧ i₂ in
+            let h : ⟦ c ⟧ (⟦ Q.coroot ⟧ i₂) ≡ ⟦ P.coroot ⟧ i =
+              Hom.coroot-coweight_map_apply P Q i₂ e.to_hom in
+            let q : ⟦ LinearEquiv.symm c ⟧ (⟦ c ⟧ y₂) ≡ y₂ =
+              coweight_equiv_symm_coweight_map e y₂ in
+            rw (coreflection_apply Q i₂ y₂, coreflection_apply P i, map-sub {H = N} c,
+              map-smul {Y = N}
+                ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ c,
+              h, ← root'-coweight_equiv i, Root.Equiv.apply_symm_apply e.to_hom.index_equiv i₂, q)
+
+        pub weight_equiv_symm_conj-reflection : (i : ι)
+            → ⟦ LinearEquiv.conj (LinearEquiv.symm (weight_equiv e)) ⟧
+                (RootPairing.reflection Q (⟦ e.index_equiv ⟧ i)).to_linear_map
+              ≡ (RootPairing.reflection P i).to_linear_map
+        unfolding DFunLike.coe LinearEquiv.arrow_congr LinearEquiv.arrow_congr_add_equiv
+            LinearEquiv.conj LinearEquiv.of_bijective LinearEquiv.of_injective
+            LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+            weight_equiv Submodule.subtype
+        weight_equiv_symm_conj-reflection i =
+            LinearMap.ext
+              λ x. rw (← weight_equiv-reflection i x, weight_equiv_symm_weight_map e) refl
+
+        pub coweight_equiv-conj-coreflection : (i : ι)
+            → ⟦ LinearEquiv.conj (coweight_equiv e) ⟧
+                (coreflection Q (⟦ e.index_equiv ⟧ i)).to_linear_map
+              ≡ (coreflection P i).to_linear_map
+        unfolding DFunLike.coe LinearEquiv.arrow_congr LinearEquiv.arrow_congr_add_equiv
+            LinearEquiv.conj
+        coweight_equiv-conj-coreflection i = LinearMap.ext λ y.
+            rw (coweight_equiv-coreflection, mathlib.Logic.Equiv.Defs.Equiv.symm_apply_apply,
+                LinearEquiv.apply_symm_apply)
               refl
 
-          eB : (x : ↥ b.support) (y : ι)
-              → (El (x ≡ᵖ i ∧ᵖ y ≡ᵖ ng i.0) → ⊥)
-              → Matrix.col E (Sum.inr y) (Sum.inl x) ≡ 𝟘
-          eB x y f =
-              unfold DFunLike.coe Equiv.refl Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
-              ifalse {a = 𝟙} f
+  from Equiv use coded as Equiv-coded, monoid as Equiv-monoid, group as Equiv-group
 
-          eB1 : (x : ↥ b.support) (y : ι)
-              → El (x ≡ᵖ i ∧ᵖ y ≡ᵖ ng i.0)
-              → Matrix.col E (Sum.inr y) (Sum.inl x) ≡ 𝟙
-          eB1 x y p =
-              unfold DFunLike.coe Equiv.refl Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
-              itrue {a = 𝟙} p
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    -- The automorphism group of a root pairing.
+    abbrev pub Aut : (P : RootPairing ι R M N) → Type (ℓ ⊔ μ ⊔ ν)
+    Aut P = Equiv P P
 
-          eC : (x : ι) (y : ↥ b.support)
-              → (El (x ≡ᵖ i.0) → ⊥)
-              → Matrix.col E (Sum.inl y) (Sum.inr x) ≡ 𝟘
-          eC x y f =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
-              ifalse {a = ℤ↑ (∣ Base.cartan_matrix b i y ∣)} f
+    pub mod Aut where
+      abbrev pub coded : {P : RootPairing ι R M N} → Coded (Aut P)
+      coded = Equiv.coded
 
-          eD : (x y : ι)
-              → (El (⟦ P.root ⟧ x ≡ᵖ r + ⟦ P.root ⟧ y) → ⊥)
-              → Matrix.col E (Sum.inr y) (Sum.inr x) ≡ 𝟘
-          eD x y f =
-              unfold DFunLike.coe Equiv.refl Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose GeckConstruction-e Sum.elim in
-              ifalse {a = ℕ↑ (chain_bot_coeff P i.0 y) + 𝟙} f
-
-          sg : {a k : ↥ b.support ⊎ ι} {v : R} → (k ≡ a → ⊥) → Pi.single₁ ⦃dι = d⦄ a v k ≡ 𝟘
-          sg {a} {k} {v} f =
-              Pi.single_apply ⦃dι = d⦄ a v k ∙ ifalse {c = k ≡ᵖ a} {dc = d k a} λ p. f (out_eq p)
-
-          sg1 : {a k : ↥ b.support ⊎ ι} {v : R} → k ≡ a → Pi.single₁ ⦃dι = d⦄ a v k ≡ v
-          sg1 {a} {k} {v} e =
-              Pi.single_apply ⦃dι = d⦄ a v k ∙ itrue {c = k ≡ᵖ a} {dc = d k a} (in_eq e)
-
-          mc : (A : Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R) (k : ↥ b.support ⊎ ι)
-              → Matrix.col (A *ₘ E) k ≡ A *ᵥ Matrix.col E k
-          mc A k =
-              sym (Matrix.mul_vec-single-one ⦃dn = d⦄ (A *ₘ E) k)
-              ∙ sym (Matrix.mul_vec-mul_vec (Pi.single₁ ⦃dι = d⦄ k 𝟙) A E)
-              ∙ ap (◌*ᵥ◌ A) (Matrix.mul_vec-single-one ⦃dn = d⦄ E k)
-
-          cl : (j : ↥ b.support) (k : ↥ b.support ⊎ ι)
-              → Matrix.col E (Sum.inl j) k
-                ≡ Pi.single₁ ⦃dι = d⦄ (Sum.inr i.0) (Matrix.col E (Sum.inl j) (Sum.inr i.0)) k
-          cl j (Sum.inl x) = eA x j ∙ sym (sg Sum.inl-ne-inr)
-          cl j (Sum.inr x) =
-              by_em (x ≡ i.0)
-                (λ h. ap (λ y. Matrix.col E (Sum.inl j) (Sum.inr y)) h ∙ sym (sg1 (ap Sum.inr h)))
-                λ n.
-                  eC x j (λ p. n (out_eq p))
-                  ∙ sym (sg λ p. n (Injective.unfold Sum.inr-Injective x i.0 p))
-
-          zc : (k : ↥ b.support ⊎ ι) → Matrix.col E (Sum.inr i.0) k ≡ 𝟘
-          zc (Sum.inl x) = eB x i.0 λ p. ne-neg P i.0 ⦃h = CharZero.NeZero-two⦄ (out_eq (p ⬝₁))
-          zc (Sum.inr x) = eD x i.0 λ p.
-              nsmul-not_mem-range-root P ⦃udM = hud⦄ ⦃altn = NormNum.at_least_two 0⦄ {i = i.0}
-                (mem x (out_eq p ∙ sym (two-nsmul r)))
-
-          ci : (j : ↥ b.support) → Matrix.col (pw 2) (Sum.inl j) ≡ 𝟘
-          ci j =
-              fun_ext⁻ (ap Matrix.col (sq ⦃mM = (Matrix.semiring {α = R} ⦃dn = d⦄).to_monoid⦄ E))
-                (Sum.inl j)
-              ∙ mc E (Sum.inl j)
-              ∙ ap (◌*ᵥ◌ E) (fun_ext (cl j))
-              ∙ Matrix.mul_vec-single ⦃dn = d⦄ E (Sum.inr i.0) _
-              ∙ fun_ext λ k. ap (◌* Matrix.col E (Sum.inl j) (Sum.inr i.0)) (zc k) ∙ zero-mul _
-
-          cu : (j : ι)
-              → j ≡ ng i.0
-              → (k : ↥ b.support ⊎ ι)
-              → Matrix.col E (Sum.inr j) k ≡ Pi.single₁ ⦃dι = d⦄ (Sum.inl i) 𝟙 k
-          cu j h (Sum.inl x) =
-              by_em (x ≡ i)
-                (λ h'. eB1 x j (in_and (in_eq h') (in_eq h)) ∙ sym (sg1 (ap Sum.inl h')))
-                λ n.
-                  eB x j (λ p. n (out_eq (p ⬝₀)))
-                  ∙ sym (sg λ p. n (Injective.unfold Sum.inl-Injective x i p))
-          cu j h (Sum.inr x) =
-              eD x j (λ p. ne-zero P x ⦃h = CharZero.NeZero-two⦄ (
-                out_eq p
-                ∙ ap (r +◌) (
-                    ap ⟦ P.root ⟧ (h ∙ index_neg-neg P i.0)
-                    ∙ root-reflection_perm P i.0 i.0
-                    ∙ reflection_apply_self P i.0)
-                ∙ add-neg_cancel r))
-              ∙ sym (sg λ p. Sum.inl-ne-inr (sym p))
-
-          go : (j : ↥ b.support ⊎ ι) → ∃ λ n. Matrix.col (pw n) j ≡ 𝟘
-          go (Sum.inl j) = ∣ (2, ci j) ∣₁
-          go (Sum.inr j) =
-              by_em (j ≡ ng i.0)
-                (λ h. ∣ (2 + 1,
-                  fun_ext⁻
-                      (ap Matrix.col
-                        (pow-succ ⦃mM = (Matrix.semiring {α = R} ⦃dn = d⦄).to_monoid⦄ E 2))
-                      (Sum.inr j)
-                    ∙ mc (pw 2) (Sum.inr j)
-                    ∙ ap (◌*ᵥ◌ (pw 2)) (fun_ext (cu j h))
-                    ∙ Matrix.mul_vec-single-one ⦃dn = d⦄ _ (Sum.inl i)
-                    ∙ ci i) ∣₁)
-                λ n.
-                  or_elim
-                    (Up.Semisimple.RootPairing.GeckConstruction.IsNilpotent-e_aux i (T j + 1) n)
-                    (λ h. ∣ (T j + 1, h) ∣₁)
-                    λ h. obtain₂ h λ k x hkx.
-                      let hk1 = mem k hkx.0 in
-                      absurd (
-                        Nat.not-succ-le_self (T j) (
-                          (root-add-nsmul-mem-range_iff_le-chain_top_coeff (
-                              IsReduced.linear_independent P {i = i.0} {j = j}
-                                (λ e.
-                                  nsmul-not_mem-range-root P ⦃udM = hud⦄
-                                    ⦃altn = NormNum.at_least_two (T i.0)⦄ {i = i.0}
-                                    (subst (λ y. y ∈ Set.range ⟦ P.root ⟧)
-                                      (add_comm r ((T i.0 + 1) • r)
-                                        ∙ sym (succ-nsmul r (T i.0 + 1)))
-                                      (subst
-                                        (λ j'.
-                                          ⟦ P.root ⟧ j' + (T j' + 1) • r ∈ Set.range ⟦ P.root ⟧)
-                                        (sym e) hk1)))
-                                λ e. n (
-                                  sym (neg-neg ⦃inG = index_neg P⦄ j)
-                                  ∙ ap ng
-                                      (sym ((root-eq-neg_iff P).0 e ∙ sym (index_neg-neg P j)))))).0
-                            hk1))
-
+  pub mod Equiv where
     mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ where
-      pub IsNilpotent-f :
-          ⦃domR : IsDomain R⦄ ⦃czR : CharZero R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-          ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
-          {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ ⦃redP : IsReduced P⦄ {b : Base P}
-          (i : ↥ b.support)
-          → IsNilpotent (GeckConstruction-f {b = b} i)
-      unfolding IsNilpotentᵖ
-      IsNilpotent-f {P} {b} i =
-          obtain (IsNilpotent.unfold (IsNilpotent-e {M = M} {N = N} {P = P} {b = b} i)) λ n hn.
-            IsNilpotent.fold (
-              ∣ (n,
-                sym (Matrix.one-mul ⦃dm = D⦄ (pw F n))
-                  ∙ ap (◌*ₘ pw F n) (sym (ω-mul-ω {M = M} {N = N} {P = P} {b = b}))
-                  ∙ Matrix.mul_assoc W W (pw F n)
-                  ∙ ap (W *ₘ◌) (key n ∙ ap (◌*ₘ W) hn ∙ Matrix.zero-mul W)
-                  ∙ Matrix.mul-zero W) ∣₁)
-        where
-          D : DecidableEq (↥ b.support ⊎ ι)
-          D = λ a b'. Sum.decidable_eq a b'
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      pub to_end_unit-Bijective-weight_map :
+          (P : RootPairing ι R M N) (f : (End P) ˣ) → Bijective ⟦ f.val.weight_map ⟧
+      unfolding DFunLike.coe
+      to_end_unit-Bijective-weight_map P f = Bijective.iff_has_inverse.1 (
+          ∣ (⟦ f.inv.weight_map ⟧,
+            ((LeftInverse.iff_comp {f = ⟦ f.inv.weight_map ⟧}).1 (
+              subst (λ x. ⟦ x ⟧ ≡ mathlib.Prelude.Basic.id) (Hom.weight_map-mul P f.inv f.val)
+                (rw (Units.inv-val f, Hom.weight_map-one P))),
+            (RightInverse.iff_comp {g = ⟦ f.val.weight_map ⟧}).1 (
+              subst (λ x. ⟦ x ⟧ ≡ mathlib.Prelude.Basic.id) (Hom.weight_map-mul P f.val f.inv)
+                (rw (Units.val-inv f, Hom.weight_map-one P))))) ∣₁)
 
-          S : Semiring (Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R)
-          S = Matrix.semiring ⦃dn = D⦄
+      pub to_end_unit-Bijective-coweight_map :
+          (P : RootPairing ι R M N) (f : (End P) ˣ) → Bijective ⟦ f.val.coweight_map ⟧
+      unfolding DFunLike.coe
+      to_end_unit-Bijective-coweight_map P f = Bijective.iff_has_inverse.1 (
+          ∣ (⟦ f.inv.coweight_map ⟧,
+            ((LeftInverse.iff_comp {f = ⟦ f.inv.coweight_map ⟧}).1 (
+              subst (λ x. ⟦ x ⟧ ≡ mathlib.Prelude.Basic.id) (Hom.coweight_map-mul P f.val f.inv)
+                (rw (Units.val-inv f, Hom.coweight_map-one P))),
+            (RightInverse.iff_comp {g = ⟦ f.val.coweight_map ⟧}).1 (
+              subst (λ x. ⟦ x ⟧ ≡ mathlib.Prelude.Basic.id) (Hom.coweight_map-mul P f.inv f.val)
+                (rw (Units.inv-val f, Hom.coweight_map-one P))))) ∣₁)
 
-          pw :
-              Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R
-              → ℕ
-              → Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R
-          pw x m = ◌^◌ ⦃i = NPow.to_pow ⦃npM = S.to_npow⦄⦄ x m
+      -- The isomorphism between the automorphism group of a root pairing and the group of
+      -- invertible endomorphisms.
+      unfoldable pub to_end_unit : (P : RootPairing ι R M N) → Aut P ≃* (End P) ˣ
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
+          DFunLike.coe symm Hom.comp Hom.id Units-computes
+      to_end_unit P = record {
+        to_equiv =
+            mathlib.Logic.Equiv.Defs.Equiv.mk
+              (λ f. record {
+                val = f.to_hom;
+                inv = (symm P P f).to_hom;
+                val_inv' = in_eq (
+                    Hom.ext (LinearMap.ext λ _. simp weight_map-weight_equiv_symm)
+                      (LinearMap.ext λ _. simp coweight_equiv_symm_coweight_map)
+                      (mathlib.Logic.Equiv.Defs.Equiv.Perm.ext
+                        λ _. simp mathlib.Logic.Equiv.Defs.Equiv.apply_symm_apply));
+                inv_val' = in_eq (
+                    Hom.ext (LinearMap.ext λ _. simp weight_equiv_symm_weight_map)
+                      (LinearMap.ext λ _. simp coweight_map-coweight_equiv_symm)
+                      (mathlib.Logic.Equiv.Defs.Equiv.Perm.ext
+                        λ _. simp mathlib.Logic.Equiv.Defs.Equiv.symm_apply_apply));
+              })
+              (λ f.
+                let x : End P = f.val in
+                record {
+                  to_hom = x;
+                  bijective_weight_map' = to_end_unit-Bijective-weight_map P f;
+                  bijective_coweight_map' = to_end_unit-Bijective-coweight_map P f;
+                })
+              (in_all λ _. in_refl) (in_all λ f. in_eq (Units.ext refl));
+        map_mul'' = λ f g. in_eq (Units.ext (to_hom-comp f g));
+      }
 
-          W : Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R
-          W = ω b
+      pub to_end_unit-val :
+          (P : RootPairing ι R M N) (g : Aut P) → (⟦ to_end_unit P ⟧ g).val ≡ g.to_hom
+      unfolding DFunLike.coe to_end_unit
+      to_end_unit-val P g = refl
 
-          F : Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R
-          F = GeckConstruction-f {P = P} {b = b} i
+      pub to_end_unit-inv :
+          (P : RootPairing ι R M N) (g : Aut P) → (⟦ to_end_unit P ⟧ g).inv ≡ (symm P P g).to_hom
+      unfolding DFunLike.coe symm to_end_unit
+      to_end_unit-inv P g = refl
 
-          E : Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R
-          E = GeckConstruction-e {P = P} {b = b} i
+      -- The weight space representation of automorphisms
+      unfoldable pub weight_hom : (P : RootPairing ι R M N) → Aut P →* (M ≃ₗ⟨ R ⟩ M)
+      weight_hom P = record {
+        to_one_hom = record {
+          to_fun = weight_equiv;
+          map_one'' =
+              unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+                LinearEquiv.of_top LinearEquiv.refl LinearEquiv.trans LinearMap.cod_restrict id
+                weight_equiv Hom.id Submodule.subtype in
+              in_eq (LinearEquiv.ext λ _. refl);
+        };
+        map_mul'' = λ x y. in_eq (weight_equiv-comp-to_lin x y ∙ sym (weight_equiv-mul x y));
+      }
 
-          key : (m : ℕ) → W *ₘ pw F m ≡ pw E m *ₘ W
-          key zero =
-              ap (W *ₘ◌) (pow-zero ⦃mM = S.to_monoid⦄ F)
-              ∙ Matrix.mul-one ⦃dn = D⦄ W
-              ∙ sym (Matrix.one-mul ⦃dm = D⦄ W)
-              ∙ ap (◌*ₘ W) (sym (pow-zero ⦃mM = S.to_monoid⦄ E))
-          key (suc m) =
-              ap (W *ₘ◌) (pow-succ ⦃mM = S.to_monoid⦄ F m)
-              ∙ sym (Matrix.mul_assoc W (pw F m) F)
-              ∙ ap (◌*ₘ F) (key m)
-              ∙ Matrix.mul_assoc (pw E m) W F
-              ∙ ap (pw E m *ₘ◌) (ω-mul-f {M = M} {N = N} {P = P} {b = b} i)
-              ∙ sym (Matrix.mul_assoc (pw E m) E W)
-              ∙ ap (◌*ₘ W) (sym (pow-succ ⦃mM = S.to_monoid⦄ E m))
+      pub weight_hom_apply :
+          (P : RootPairing ι R M N) (e : Equiv P P) → ⟦ weight_hom P ⟧ e ≡ weight_equiv e
+      unfolding DFunLike.coe LinearEquiv.of_bijective weight_hom
+      weight_hom_apply P e = refl
 
-      pub trace-h-eq-zero :
-          ⦃czR : CharZero R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄
-          ⦃modRN : Module R N⦄ ⦃ftι : Fintype ι⦄ {P : RootPairing ι R M N}
-          ⦃cryP : IsCrystallographic P⦄ {b : Base P} (i : ↥ b.support)
-          → Matrix.trace (GeckConstruction-h {b = b} i) ≡ 𝟘
-      unfolding DFunLike.coe Involutive.to_perm Sum.elim
-      trace-h-eq-zero {P} i =
-          let instance iP = index_neg P in
-          let e1 : ∑ (λ j. - pairing_in P ℤ j i.0) ≡ ∑ (λ j. pairing_in P ℤ j i.0) =
-            rw (← Equiv.sum-comp (Involutive.to_perm -◌ neg-Involutive) λ j. pairing_in P ℤ j i.0) (
-              ap (λ g. ∑ g)
-                (fun_ext λ j. sym (
-                  rw (← index_neg-neg P j) at (pairing_in-reflection_perm_self_left P ℤ j i.0)))) in
-          let hn : - ∑ (λ j. pairing_in P ℤ j i.0) ≡ ∑ (λ j. pairing_in P ℤ j i.0) =
-            rw (← Finset.sum-neg_distrib λ j. pairing_in P ℤ j i.0) e1 in
-          let hs : ∑ (λ j. pairing_in P ℤ j i.0) ≡ # 0 = eq-zero_of_neg-eq hn in
-          let eq : ∑ (λ (a : ι). ℤ↑ (pairing_in P ℤ a i.0)) ≡ 𝟘 =
-            sym (Int.cast-sum Finset.univ λ a. pairing_in P ℤ a i.0) ∙ ap ℤ↑ hs ∙ Int.cast-zero in
-          rw (h-eq-diagonal ⦃dι = classical_eq⦄ i, Matrix.trace-diagonal, Fintype.sum-sum-type)
-            (ap₂ (λ a c. a + c) Finset.sum-const-zero eq ∙ zero-add 𝟘)
+      pub weight_hom-to_linear_map : {P : RootPairing ι R M N} (g : Aut P)
+          → (⟦ weight_hom P ⟧ g).to_linear_map ≡ ⟦ Hom.weight_hom P ⟧ g.to_hom
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top
+          LinearEquiv.trans LinearMap.cod_restrict weight_equiv weight_hom Hom.weight_hom
+          Submodule.subtype
+      weight_hom-to_linear_map g = refl
 
-    mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-      -- This is the main result of lemma 4.1 from [Geck][Geck2017].
-      pub trace-to_end-eq-zero {κ μ ν} :
-          {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄
-          ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃czR : CharZero R⦄ ⦃gM : AddCommGroup M⦄
-          ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ ⦃ftι : Fintype ι⦄
-          ⦃dι : DecidableEq ι⦄ {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄
-          ⦃redP : IsReduced P⦄ {b : Base P} (x : ↥ (lie_algebra b))
-          → ⟦ LinearMap.trace R (↥ b.support ⊎ ι → R) ⟧
-              (⟦ LieModule.to_end R (↥ (lie_algebra b)) (↥ b.support ⊎ ι → R) ⟧ x)
-            ≡ 𝟘
-      unfolding DFunLike.coe LieEquiv.symm LieHom.inverse Matrix Matrix.to_lin' lie_algebra
-          lie_equiv_matrix'
-      trace-to_end-eq-zero {R} {M} ⦃dι⦄ {b} x =
-          ap (⟦◌⟧ (LinearMap.trace R (↥ b.support ⊎ ι → R))) (
-            LieSubalgebra.to_end-eq R (Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R)
-              (↥ b.support ⊎ ι → R) ⦃rL = LieRing.of_associative_ring ⦃rA = r⦄⦄
-              ⦃algRL = LieAlgebra.of_associative_algebra ⦃rA = r⦄ ⦃algRA = Matrix.algebra ⦃dn = d⦄⦄⦄
-              ⦃modLM = Matrix.lie_ring_module ⦃dn = d⦄⦄ ⦃lmR = Matrix.lie_module ⦃dn = d⦄⦄
-              (lie_algebra b))
-          ∙ LieAlgebra.trace-to_end-eq-zero {L = Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R}
-              {M = ↥ b.support ⊎ ι → R} ⦃rL = LieRing.of_associative_ring ⦃rA = r⦄⦄
-              ⦃modLM = Matrix.lie_ring_module ⦃dn = d⦄⦄
-              ⦃algRL = LieAlgebra.of_associative_algebra ⦃rA = r⦄ ⦃algRA = Matrix.algebra ⦃dn = d⦄⦄⦄
-              ⦃lmR = Matrix.lie_module ⦃dn = d⦄⦄
-              {s = Set.range (GeckConstruction-h {b = b})
-                ∪ Set.range (GeckConstruction-e {b = b})
-                ∪ Set.range (GeckConstruction-f {b = b})}
-              (λ y hy.
-                let t : Matrix.trace y ≡ 𝟘 =
-                  or_elim ((Set.mem-union y _ _).0 hy)
-                    (λ h1.
-                      or_elim ((Set.mem-union y _ _).0 h1)
-                        (λ hh. obtain (Set.mem-range.0 hh) λ i e. rw (← e) (trace-h-eq-zero i))
-                        λ he. obtain (Set.mem-range.0 he) λ i e. rw (← e) (
-                          IsNilpotent.iff_eq-zero.0
-                            (Matrix.IsNilpotent-trace_of_IsNilpotent ⦃dn = _⦄ (IsNilpotent-e i))))
-                    λ hf. obtain (Set.mem-range.0 hf) λ i e. rw (← e) (
-                      IsNilpotent.iff_eq-zero.0
-                        (Matrix.IsNilpotent-trace_of_IsNilpotent ⦃dn = _⦄ (IsNilpotent-f i))) in
-                ap (⟦◌⟧ (LinearMap.trace R (↥ b.support ⊎ ι → R))) (
-                  LinearMap.ext λ u.
-                    LieModule.to_end_apply_apply R (Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R)
-                      (↥ b.support ⊎ ι → R) y u
-                    ∙ sym (Matrix.to_lin'_apply ⦃dn = d⦄ y u))
-                ∙ Matrix.trace-to_lin'-eq ⦃dι = d⦄ y
-                ∙ t)
-              x.1
-        where
-          d : DecidableEq (↥ b.support ⊎ ι)
-          d = λ a c. Sum.decidable_eq a c
+      pub weight_hom-Injective : (P : RootPairing ι R M N) → Injective ⟦ weight_hom P ⟧
+      weight_hom-Injective P = Injective.fold λ g g' h.
+          let h' : g.to_hom ≡ g'.to_hom =
+            Injective.unfold (Hom.weight_hom-Injective P) g.to_hom g'.to_hom (
+              sym (weight_hom-to_linear_map g)
+              ∙ ap (λ f. f.to_linear_map) h
+              ∙ weight_hom-to_linear_map g') in
+          ext (ap (λ f. f.weight_map) h') (ap (λ f. f.coweight_map) h') (ap (λ f. f.index_equiv) h')
 
-          r : Ring (Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) R)
-          r = Matrix.ring ⦃dn = d⦄
+      pub weight_equiv-inv :
+          {P : RootPairing ι R M N} (g : Aut P) → weight_equiv (g ⁻¹) ≡ (weight_equiv g) ⁻¹
+      unfolding Classical.choose Classical.indefinite_description DFunLike.coe
+          LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
+          LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict symm weight_equiv
+          Submodule.subtype
+      weight_equiv-inv g = LinearEquiv.to_linear_map_inj.0 refl
 
-      is_irreducible_aux₀ {κ μ ν} :
-          {K : Type κ} ⦃cK : Coded K⦄ {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄
-          ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
-          ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄ ⦃gN : AddCommGroup N⦄ ⦃modKN : Module K N⦄
-          {P : RootPairing ι K M N} ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄
-          {b : Base P} {U : LieSubmodule K (↥ (cartan_subalgebra' b)) (↥ b.support ⊎ ι → K)}
-          (χ : ↥ (cartan_subalgebra' b) → K) (hχ : χ ≢ 𝟘)
-          (hχ' : LieModule.gen_weight_space (↥ U) χ ≢ ⊥ₒ)
-          → ∃ λ (i : ι).
-            GeckConstruction-v b i
-            ∈ LieSubmodule.map (LieSubmodule.incl U) (LieModule.gen_weight_space (↥ U) χ)
-      is_irreducible_aux₀ {K} {M} {N} {P} {b} {U} χ hχ hχ' =
-          let I = ↥ b.support ⊎ ι in
-          let V = I → K in
-          let H = ↥ cartan_subalgebra' b in
-          let E = Module.End K V in
-          let inc = LieSubmodule.incl U in
-          let GU = LieModule.gen_weight_space (↥ U) χ in
-          let G = LieModule.gen_weight_space V χ in
-          let mv : (A : Matrix I I K) (v : V) → ⁅ A ， v ⁆ ≡ A *ᵥ v = λ A v.
-            sym (LieModule.to_end_apply_apply K _ V A v)
-            ∙ ap (λ (f : Matrix I I K →ₗ⁅⁆⟨ K ⟩ E). ⟦ ⟦ f ⟧ A ⟧ v) LieModule.to_end-Matrix
-            ∙ (unfold DFunLike.coe in refl)
-            ∙ ap (λ (g : E). ⟦ g ⟧ v) (lie_equiv_matrix'_symm_apply A)
-            ∙ Matrix.to_lin'_apply A v in
-          let el : (f : ι → K) (s : ↥ b.support) → Sum.elim 𝟘 f (Sum.inl s) ≡ 𝟘 =
-            λ f s. Sum.elim_inl 𝟘 f s ∙ Pi.zero_apply s in
-          let er : (f : ι → K) (j : ι) → Sum.elim 𝟘 f (Sum.inr j) ≡ f j = λ f. Sum.elim_inr 𝟘 f in
-          let powstep : (T : E) (e : K) (j : I)
-              → ((u : V) → ⟦ T ⟧ u j ≡ e * u j)
-              → (k : ℕ) (v : V) → ⟦ T ^ k ⟧ v j ≡ e ^ k * v j =
-            λ T e j h.
-              Nat.rec
-                (λ v.
-                  rw (pow-zero T, pow-zero e, Module.End.one_apply {R = K} v) (sym (one-mul (v j))))
-                λ k ih v.
-                  rw (pow-succ T k, Module.End.mul_apply (T ^ k) T v, ih (⟦ T ⟧ v), h v,
-                      pow-succ e k, mul_assoc (e ^ k) e (v j))
-                    refl in
-          let gz : (T : E) (e : K) (j : I) (v : V)
-              → ((u : V) → ⟦ T ⟧ u j ≡ e * u j)
-              → ∃ (λ (k : ℕ). ⟦ T ^ k ⟧ v ≡ 𝟘)
-              → v j ≢ 𝟘
-              → e ≡ 𝟘 =
-            λ T e j v h ex hv. obtain ex λ k hk. suppose_not λ ne.
-              or_elim (mul-eq-zero.0 (sym (powstep T e j h k v) ∙ fun_ext⁻ hk j ∙ Pi.zero_apply j))
-                (λ p. ne (pow-eq-zero_iff'.0 p).0) hv in
-          let sumz : (w : V)
-              → ((s : ↥ b.support) → w (Sum.inl s) ≡ 𝟘)
-              → ((i : ι) → w (Sum.inr i) ≡ 𝟘)
-              → w ≡ 𝟘 =
-            λ w hl hr.
-              fun_ext
-                λ j. (Sum.forall {p = λ (x : I). w x ≡ 𝟘}).1 (hl, hr) j ∙ sym (Pi.zero_apply j) in
-          let coord : (w : V) (i : ι)
-              → w (Sum.inr i) ≢ 𝟘
-              → ((s : ↥ b.support) → w (Sum.inl s) ≡ 𝟘)
-              → ((j : ι) → j ≢ i → w (Sum.inr j) ≡ 𝟘)
-              → (w (Sum.inr i)) ⁻¹ • w ≡ GeckConstruction-v b i =
-            λ w i hi hl hr.
-              let c = (w (Sum.inr i)) ⁻¹ in
-              -- off the index i both sides vanish
-              let z : (x : I) → Sum.inr i ≢ x → w x ≡ 𝟘 → c * w x ≡ GeckConstruction-v b i x =
-                λ x n e.
-                  ap (λ y. c * y) e ∙ mul-zero c ∙ sym (Pi.single-eq_of_ne' {M = λ _. K} n _) in
-              fun_ext λ j.
-                Pi.smul_apply {α = K} c w j
-                ∙ smul-eq-mul c (w j)
-                ∙ (Sum.forall {p = λ (x : I). c * w x ≡ GeckConstruction-v b i x}).1
-                    (λ s. z (Sum.inl s) (λ e. Sum.inl-ne-inr (sym e)) (hl s),
-                      λ m.
-                        or_elim (eq-or-ne m i)
-                          (λ e.
-                            rw (e, inv-mul_cancel₀ hi) (sym (Pi.single-eq_same {M = λ _. K} _ _)))
-                          λ ne.
-                            z (Sum.inr m) (λ e. ne (sym (Injective.unfold Sum.inr-Injective i m e)))
-                              (hr m ne))
-                    j in
-          let ex0 : ∃ λ (w : ↥ U). w ∈ GU × w ≢ 𝟘 = suppose_not λ n.
-            hχ' ((LieSubmodule.eq-bot_iff GU).1 λ m hm. suppose_not λ nm. n (∣ (m, (hm, nm)) ∣₁)) in
-          let nz : (w : ↥ U) → w ≢ 𝟘 → ⟦ inc ⟧ w ≢ 𝟘 = λ w h e. h (
-            ZeroMemClass.coe-eq-zero.0
-              let q : ⟦ inc ⟧ w ≡ w.0 =
-                  unfold DFunLike.coe LieSubmodule.incl Submodule.subtype in refl in
-                sym q ∙ e) in
-          let mapw : (w : ↥ U) → w ∈ GU → ⟦ inc ⟧ w ∈ G = λ w hw.
-            (LieSubmodule.mem-to_submodule G).0 (
-              (IsConcreteLe.le_iff ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄).0
-                ((LieSubmodule.to_submodule-le-to_submodule _ G).1
-                  (LieModule.map-gen_weight_space-le {χ = χ} inc))
-                _
-                ((LieSubmodule.mem-to_submodule _).1
-                  ((LieSubmodule.mem-map _).1 (∣ (w, (hw, refl)) ∣₁)))) in
-          let fin : (w : ↥ U)
-              → w ∈ GU
-              → (i : ι) (t : K) → t • ⟦ inc ⟧ w ≡ GeckConstruction-v b i
-              → GeckConstruction-v b i ∈ LieSubmodule.map inc GU =
-            λ w hw i t hi. (LieSubmodule.mem-map _).1 (
-              ∣ (t • w, (SMulMemClass.smul-mem t hw,
-                let q : ⟦ inc ⟧ (t • w) ≡ t • ⟦ inc ⟧ w =
-                    unfold DFunLike.coe LieSubmodule.incl Submodule.subtype in refl in
-                  q ∙ hi)) ∣₁) in
-          let brk : (x : H) (v : V) → ⟦ ⟦ LieModule.to_end K H V ⟧ x ⟧ v ≡ x.0.0 *ᵥ v = λ x v.
-            LieModule.to_end_apply_apply K _ _ x v
-            ∙ LieSubalgebra.coe-bracket_of_module (cartan_subalgebra' b) x v
-            ∙ LieSubalgebra.coe-bracket_of_module (lie_algebra b) x.0 v
-            ∙ mv x.0.0 v in
-          let step : (x : H) (d : V)
-              → x.0.0 ≡ Matrix.diagonal d
-              → (μ' : K) (v : V) (j : I)
-              → ⟦ ⟦ LieModule.to_end K H V ⟧ x - μ' • 𝟙 ⟧ v j ≡ (d j - μ') * v j =
-            λ x d hx μ' v j.
-              fun_ext⁻ (LinearMap.sub_apply _ _ v) j
-              ∙ Pi.sub_apply (⟦ ⟦ LieModule.to_end K H V ⟧ x ⟧ v) (⟦ μ' • 𝟙 {α = E} ⟧ v) j
-              ∙ ap₂ (λ (a c : K). a - c)
-                  (fun_ext⁻ (brk x v ∙ ap (λ m. m *ᵥ v) hx) j ∙ Matrix.mul_vec-diagonal d v j)
-                  (fun_ext⁻
-                      (LinearMap.smul_apply μ' (𝟙 {α = E}) v
-                        ∙ ap (λ (u : V). μ' • u) (Module.End.one_apply {R = K} v))
-                      j
-                    ∙ Pi.smul_apply μ' v j
-                    ∙ smul-eq-mul μ' (v j))
-              ∙ sym (sub-mul (d j) μ' (v j)) in
-          let aux2 : (v d : V) (x : H)
-              → x.0.0 ≡ Matrix.diagonal d
-              → v ∈ G
-              → (j : I) → v j ≢ 𝟘
-              → d j ≡ χ x =
-            λ v d x hx hv j hj. sub-eq-zero.0 (
-              gz _ (d j - χ x) j v (λ u. step x d hx (χ x) u j)
-                ((LieModule.mem-gen_weight_space V χ v).0 hv x) hj) in
-          let W : G ≢ ⊥ₒ → LieModule.Weight K H V =
-            λ ne. record { to_fun = χ; gen_weight_space_ne_bot'' = enc ne } in
-          let lin = λ (ne : G ≢ ⊥ₒ). LieModule.Weight.to_linear K H V (W ne) in
-          let wl : (ne : G ≢ ⊥ₒ) (x : H) → ⟦ lin ne ⟧ x ≡ χ x =
-            λ ne x. LieModule.Weight.to_linear_apply K _ _ (W ne) x ∙ unfold DFunLike.coe in refl in
-          let exl : G ≢ ⊥ₒ → ∃ λ (l : ↥ b.support). χ (GeckConstruction-h' l) ≢ 𝟘 = λ ne.
-            suppose_not λ n.
-              let lz : lin ne ≡ 𝟘 = LinearMap.ext_on (span-range-h'-eq-top b) (
-                EqOn.fold λ y hy. obtain (Set.mem-range.0 hy) λ l e.
-                  subst (λ t. ⟦ lin ne ⟧ t ≡ 𝟘) e
-                    (wl ne (GeckConstruction-h' l) ∙ suppose_not λ m. n (∣ (l, m) ∣₁))
-                  ∙ sym (LinearMap.zero_apply y)) in
-              hχ (
-                fun_ext λ x.
-                  sym (wl ne x)
-                  ∙ ap (λ (f : H →ₗ⟨ K ⟩ K). ⟦ f ⟧ x) lz
-                  ∙ LinearMap.zero_apply x
-                  ∙ sym (Pi.zero_apply x)) in
-          let Hl : (l : ↥ b.support)
-              → (GeckConstruction-h' l).0.0 ≡ GeckConstruction-h {M = M} {N = N} {P = P} {b = b} l =
-            λ l. unfold GeckConstruction-h' in refl in
-          let exi : (w : V) → w ≢ 𝟘 → w ∈ G → ∃ λ (i : ι). w (Sum.inr i) ≢ 𝟘 = λ w hw₀ hw.
-            obtain (exl λ e. hw₀ ((LieSubmodule.eq-bot_iff G).0 e w hw)) λ l hl. suppose_not λ n.
-              hw₀ (
-                sumz w
-                  (λ s. suppose_not λ e. hl (
-                    sym (
-                      aux2 w _ (GeckConstruction-h' l)
-                        (Hl l ∙ h-eq-diagonal {M = M} {N = N} {P = P} {b = b} l) hw (Sum.inl s) e)
-                    ∙ el _ s))
-                  λ i. suppose_not λ e. n (∣ (i, e) ∣₁)) in
-          let mk' : (y : ↥ lie_algebra b) → y.0 ∈ cartan_subalgebra b → y ∈ cartan_subalgebra' b =
-            λ y hy.
-              unfold cartan_subalgebra' in
-              (LieSubalgebra.mem-comap ⦃rL = _⦄ ⦃algRL = _⦄ ⦃rL₂ = _⦄ ⦃algRL₂ = _⦄
-                  (LieSubalgebra.incl ⦃rL = _⦄ ⦃algRL = _⦄ (lie_algebra b)) (cartan_subalgebra b)).1
-                unfold DFunLike.coe LieSubalgebra.incl Submodule.subtype in hy in
-          let last : (w : V)
-              → w ∈ G
-              → (i : ι) → w (Sum.inr i) ≢ 𝟘
-              → (d : ι → K) → ((j : ι) → d j ≢ 𝟘)
-              → ((j j' : ι) → j ≢ j' → d j ≢ d j')
-              → Matrix.diagonal (Sum.elim 𝟘 d) ∈ cartan_subalgebra b
-              → (w (Sum.inr i)) ⁻¹ • w ≡ GeckConstruction-v b i =
-            λ w hw i hi d hd₀ hd₁ hd₂.
-              let y : ↥ lie_algebra b = (Matrix.diagonal (Sum.elim 𝟘 d),
-                SetLike.mem-coe.0 (
-                  Set.mem_of_subset_of_mem
-                    ((LieSubalgebra.le_def _ _).0 (cartan_subalgebra-le-lie_algebra {b = b}))
-                    (SetLike.mem-coe.1 hd₂))) in
-              let a2 = aux2 w (Sum.elim 𝟘 d) (y, mk' y hd₂) refl hw in
-              coord w i hi
-                (λ s.
-                  suppose_not λ nz.
-                    hd₀ i (sym (er d i) ∙ a2 (Sum.inr i) hi ∙ sym (a2 (Sum.inl s) nz) ∙ el d s))
-                λ j ne. suppose_not λ nz.
-                  hd₁ j i ne
-                    (sym (er d j) ∙ a2 (Sum.inr j) nz ∙ sym (a2 (Sum.inr i) hi) ∙ er d i) in
-          obtain ex0 λ w hw. obtain (exi (⟦ inc ⟧ w) (nz w hw.1) (mapw w hw.0)) λ i hi.
-            obtain (Base.exists_mem-span-pairing_in-ne-zero-and-Pairwise-ne b) λ d hd. ∣ (i,
-              fin w hw.0 i _ (
-                last (⟦ inc ⟧ w) (mapw w hw.0) i hi d hd.1.0
-                  (λ j j' ne. dec (Pairwise.unfold hd.1.1 j j' ne))
-                  ((LieSubalgebra.mem-to_submodule (cartan_subalgebra b)).0
-                    unfold cartan_subalgebra in diagonal_elim_mem-span-h_iff.1 hd.0))) ∣₁
+      -- The coweight space representation of automorphisms
+      unfoldable pub coweight_hom : (P : RootPairing ι R M N) → Aut P →* (N ≃ₗ⟨ R ⟩ N) ᵐᵒᵖ
+      coweight_hom P = record {
+        to_one_hom = record {
+          to_fun = λ g. MulOpposite.op (coweight_equiv g);
+          map_one'' =
+              unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+                LinearEquiv.of_top LinearEquiv.refl LinearEquiv.trans LinearMap.cod_restrict
+                coweight_equiv id Hom.id Submodule.subtype in
+              in_eq ((MulOpposite.op-eq-one_iff _).1 (LinearEquiv.to_linear_map_inj.0 refl));
+        };
+        map_mul'' = unfold MulOpposite in simp coweight_equiv-comp-to_lin λ _ _. in_refl;
+      }
 
-    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄
-        ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄
-        ⦃gN : AddCommGroup N⦄ ⦃modKN : Module K N⦄ {P : RootPairing ι K M N} where
-      is_irreducible_aux₁ :
-          ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄ {b : Base P}
-          (U : LieSubmodule K (↥ (cartan_subalgebra' b)) (↥ b.support ⊎ ι → K))
-          (hU : ¬ U ≤ LieModule.gen_weight_space (↥ b.support ⊎ ι → K) 𝟘)
-          → ∃ λ (i : ι). GeckConstruction-v b i ∈ U
-      is_irreducible_aux₁ {b} U hU =
-          gen ⦃cV = _⦄ ⦃rL = _⦄ ⦃nilL = _⦄ ⦃gV = _⦄ ⦃modLV = _⦄ U hU
-            (LieModule.i_sup-gen_weight_space-eq-top K _ _ ⦃rL = _⦄ ⦃gM = _⦄ ⦃modLM = _⦄ ⦃lmK = _⦄)
-            (GeckConstruction-v b) is_irreducible_aux₀
-        where
-          fd_v : FiniteDimensional K (↥ b.support ⊎ ι → K)
-          fd_v = Module.Finite.pi ⦃h = λ _. Module.Finite.self K⦄
+      pub coweight_hom_apply : (P : RootPairing ι R M N) (g : Aut P)
+          → ⟦ coweight_hom P ⟧ g ≡ MulOpposite.op (coweight_equiv g)
+      unfolding DFunLike.coe coweight_hom
+      coweight_hom_apply P g = refl
 
-          gen :
-              {L : Type (ℓ ⊔ κ)} ⦃cL : Coded L⦄ {V : Type (ℓ ⊔ κ)} ⦃cV : Coded V⦄ ⦃rL : LieRing L⦄
-              ⦃algKL : LieAlgebra K L⦄ ⦃nilL : LieRing.IsNilpotent L⦄ ⦃gV : AddCommGroup V⦄
-              ⦃modKV : Module K V⦄ ⦃modLV : LieRingModule L V⦄ ⦃lmK : LieModule K L V⦄
-              (U : LieSubmodule K L V) (hU : ¬ U ≤ LieModule.gen_weight_space V 𝟘)
-              (top : ⨆ (λ (χ : L → K). LieModule.gen_weight_space (↥ U) χ) ≡ ⊤) (w : ι → V)
-              (a : (χ : L → K)
-                → χ ≢ 𝟘
-                → LieModule.gen_weight_space (↥ U) χ ≢ ⊥ₒ
-                → ∃ λ (i : ι).
-                  w i ∈ LieSubmodule.map (LieSubmodule.incl U) (LieModule.gen_weight_space (↥ U) χ))
-              → ∃ λ (i : ι). w i ∈ U
-          gen {L} U hU top w a = suppose_not λ nv.
-              let hb : ⨆ (λ (χ : L → K). ⨆ λ (_ : χ ≭ 𝟘). LieModule.gen_weight_space (↥ U) χ) ≡ ⊥ₒ =
-                i_sup-eq-bot.1 λ χ. i_sup-eq-bot.1 λ h0. suppose_not λ h1. nv (
-                  ∥∥₁_map (a χ (dec h0) h1) λ (i, hi). (i,
-                    obtain ((LieSubmodule.mem-map _).0 hi)
-                      λ m hm. subst (λ y. y ∈ U) (sym (LieSubmodule.incl_apply U m) ∙ hm.1) m.1)) in
-              hU (
-                le_trans
-                  (le_of_eq (
-                    sym (LieSubmodule.range-incl U)
-                    ∙ sym (LieModuleHom.map-top _)
-                    ∙ ap (LieSubmodule.map (LieSubmodule.incl U))
-                        (sym top ∙ i_sup-split-single _ 𝟘 ∙ ap (◌⊔◌ _) hb ∙ sup-bot-eq _)))
-                  (LieModule.map-gen_weight_space-le _))
+      pub coweight_hom-to_linear_map : {P : RootPairing ι R M N} (g : Aut P)
+          → (MulOpposite.unop (⟦ coweight_hom P ⟧ g)).to_linear_map
+            ≡ MulOpposite.unop (⟦ Hom.coweight_hom P ⟧ g.to_hom)
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top
+          LinearEquiv.trans LinearMap.cod_restrict MulOpposite coweight_equiv coweight_hom
+          Hom.coweight_hom Submodule.subtype
+      coweight_hom-to_linear_map g = refl
 
-      is_irreducible_aux₂ :
-          ⦃cryP : IsCrystallographic P⦄ {b : Base P} ⦃redP : IsReduced P⦄ ⦃irrP : IsIrreducible P⦄
-          {U : LieSubmodule K (↥ (lie_algebra b)) (↥ b.support ⊎ ι → K)} {i : ι}
-          (hi : GeckConstruction-v b i ∈ U)
-          → U ≡ ⊤
-      is_irreducible_aux₂ ⦃cryP⦄ {b} ⦃redP⦄ ⦃irrP⦄ {U} {i} hi =
-          (LieSubmodule.to_submodule-eq-top ⦃rR = _⦄ ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ U).0
-            ((eq-top_iff {a = U.to_submodule}).1 (
-              subst (λ z. z ≤ U.to_submodule)
-                (Basis.span-eq ⦃sR = _⦄ ⦃mM = _⦄ ⦃modRM = _⦄
-                  (Pi.basis_fun K (↥ b.support ⊎ ι) ⦃sR = _⦄ ⦃finη = Finite.of_fintype _⦄))
-                ((Submodule.span-le {R = K} ⦃sR = _⦄ ⦃mM = _⦄ ⦃modRM = _⦄ {p = U.to_submodule}).1 (
-                  (Set.range-subset_iff {s = ⟦ U.to_submodule ⟧}).1 λ y.
-                    subst (λ z. z ∈ ⟦ U.to_submodule ⟧)
-                      (sym (Pi.basis_fun_apply K _ ⦃sR = _⦄ ⦃finη = _⦄ ⦃dη = _⦄ y))
-                      ((SetLike.mem-coe {p = U.to_submodule}).1 (
-                        (LieSubmodule.mem-to_submodule ⦃rR = _⦄ ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄
-                            ⦃modLM = _⦄ U).1
-                          (ma y)))))))
-        where
-          isr : ↥ b.support ⊎ ι → Type 0
-          isr (Sum.inl _) = ⊥
-          isr (Sum.inr _) = Unit {0}
+      pub coweight_hom-Injective : (P : RootPairing ι R M N) → Injective ⟦ coweight_hom P ⟧
+      coweight_hom-Injective P = Injective.fold λ g g' h.
+          let e =
+            sym (coweight_hom-to_linear_map g)
+            ∙ ap (λ z. (MulOpposite.unop z).to_linear_map) h
+            ∙ coweight_hom-to_linear_map g' in
+          let h' : Equiv.to_hom g ≡ Equiv.to_hom g' =
+            Injective.unfold (Hom.coweight_hom-Injective P) _ _ (MulOpposite.unop_inj.0 e) in
+          ext (ap Hom.weight_map h') (ap Hom.coweight_map h') (ap Hom.index_equiv h')
 
-          inl' : ↥ b.support → ↥ b.support ⊎ ι
-          inl' x = Sum.inl x
+      pub coweight_hom-op : {P : RootPairing ι R M N} (g : Aut P)
+          → MulOpposite.unop (⟦ coweight_hom P ⟧ g) ≡ coweight_equiv g
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.trans MulOpposite coweight_hom
+      coweight_hom-op g = refl
 
-          inr' : ι → ↥ b.support ⊎ ι
-          inr' x = Sum.inr x
+      pub coweight_equiv-inv :
+          {P : RootPairing ι R M N} (g : Aut P) → coweight_equiv (g ⁻¹) ≡ (coweight_equiv g) ⁻¹
+      unfolding Classical.choose Classical.indefinite_description DFunLike.coe
+          LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
+          LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict coweight_equiv symm
+          Submodule.subtype
+      coweight_equiv-inv g = LinearEquiv.to_linear_map_inj.0 refl
 
-          getl : ↥ b.support → ↥ b.support ⊎ ι → ↥ b.support
-          getl d (Sum.inl x) = x
-          getl d (Sum.inr _) = d
+      -- The permutation representation of the automorphism group on the root index set
+      unfoldable pub index_hom : (P : RootPairing ι R M N) → Aut P →* (ι ≃ ι)
+      index_hom P = record {
+        to_one_hom = record {
+          to_fun = λ g. g.to_hom.index_equiv;
+          map_one'' = unfold id Hom.id in in_refl;
+        };
+        map_mul'' = λ _ _. in_eq (
+            Root.Equiv.Perm.ext
+              λ _. simp (Root.Equiv.Perm.coe-mul, to_hom-comp, Hom.comp-index_equiv_apply));
+      }
 
-          getr : ι → ↥ b.support ⊎ ι → ι
-          getr d (Sum.inl _) = d
-          getr d (Sum.inr x) = x
+      pub index_hom_apply :
+          (P : RootPairing ι R M N) (g : Aut P) → ⟦ index_hom P ⟧ g ≡ g.to_hom.index_equiv
+      unfolding DFunLike.coe index_hom
+      index_hom_apply P g = refl
 
-          vv : ι → ↥ b.support ⊎ ι → K
-          vv j = GeckConstruction-v b j
+      pub index_equiv-inv :
+          {P : RootPairing ι R M N} (g : Aut P) → (g ⁻¹).to_hom.index_equiv ≡ (⟦ index_hom P ⟧ g) ⁻¹
+      unfolding DFunLike.coe index_hom symm
+      index_equiv-inv g = refl
 
-          uu : ↥ b.support → ↥ b.support ⊎ ι → K
-          uu k = GeckConstruction-u {b = b} k
+      pub reflection-weight-coweight-transpose : (P : RootPairing ι R M N) (i : ι)
+          → let instance iP = (flip P).is_perf_pair_to_linear_map in
+            LinearMap.dual_map (RootPairing.reflection P i).to_linear_map
+              ∘ₗ (LinearMap.to_perf_pair (flip P).to_linear_map).to_linear_map
+            ≐ (LinearMap.to_perf_pair (flip P).to_linear_map).to_linear_map
+              ∘ₗ (coreflection P i).to_linear_map
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          LinearMap.dual_map LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ
+          LinearMap.smul_right LinearMap.to_perf_pair Module.Dual.transpose Module.pre_reflection
+          Module.reflection coreflection flip RootPairing.reflection Submodule.subtype
+      reflection-weight-coweight-transpose P i = in_eq (
+          LinearMap.ext λ f. LinearMap.ext λ x.
+            let r = ⟦ P.root ⟧ i in
+            let k = ⟦ P.coroot ⟧ i in
+            let c = ⟦ ⟦ P.to_linear_map ⟧ x ⟧ k in
+            let d = ⟦ ⟦ P.to_linear_map ⟧ r ⟧ f in
+            let e : c * d ≡ d * c =
+              mul_comm
+                ⦃cmG = NonUnitalNonAssocCommSemiring.to_comm_magma
+                  ⦃i = NonUnitalNonAssocCommRing.to_non_unital_non_assoc_comm_semiring⦄⦄
+                c d in
+            let a =
+              ap (λ g. ⟦ g ⟧ f)
+                (map-sub P.to_linear_map x (c • r)
+                  ∙ ap (λ z. ◌-◌ ⦃i = LinearMap.has_sub⦄ (⟦ P.to_linear_map ⟧ x) z)
+                      (LinearMap.map-smulₛₗ P.to_linear_map c r)) in
+            let b = map-sub (⟦ P.to_linear_map ⟧ x) f (d • k) in
+            let b' = LinearMap.map-smulₛₗ (⟦ P.to_linear_map ⟧ x) d k in
+            let q : c * d ≡ ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (d • k) = e ∙ sym b' in
+            a ∙ (sub_right_inj {a = ⟦ ⟦ P.to_linear_map ⟧ x ⟧ f}).1 q ∙ sym b)
 
-          oc : ↥ b.support ⊎ ι → ↥ b.support ⊎ ι → K
-          oc y x = Matrix.col (ω b) y x
+      -- The automorphism of a root pairing given by a reflection.
+      unfoldable pub reflection : (P : RootPairing ι R M N) (i : ι) → Aut P
+      reflection P i = record {
+        to_hom = record {
+          weight_map = (RootPairing.reflection P i).to_linear_map;
+          coweight_map = (coreflection P i).to_linear_map;
+          index_equiv = P.reflection_perm i;
+          weight_coweight_transpose' = reflection-weight-coweight-transpose P i;
+          root_weight_map' = in_eq (
+              fun_ext λ _. simp (LinearEquiv.coe-to_linear_map {R = R} {S = R} {M = M} {M₂ = M} _,
+                root-reflection_perm));
+          coroot_coweight_map' = in_eq (
+              fun_ext λ _. simp (LinearEquiv.coe-to_linear_map {R = R} {S = R} {M = N} {M₂ = N} _,
+                reflection_perm_symm, coroot-reflection_perm));
+        };
+        bijective_weight_map' =
+            unfold DFunLike.coe in LinearEquiv.bijective (RootPairing.reflection P i);
+        bijective_coweight_map' = unfold DFunLike.coe in LinearEquiv.bijective (coreflection P i);
+      }
 
-          om : (↥ b.support ⊎ ι → K) → ↥ b.support ⊎ ι → K
-          om x = ω b *ᵥ x
+      pub reflection-weight_equiv : (P : RootPairing ι R M N) (i : ι)
+          → weight_equiv (reflection P i) ≡ RootPairing.reflection P i
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe Involutive.to_perm
+          LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
+          LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict reflection weight_equiv
+          Submodule.subtype
+      reflection-weight_equiv P i = LinearEquiv.to_linear_map_inj.0 refl
 
-          gu' : (k : ↥ b.support) (l : ↥ b.support ⊎ ι) → oc (Sum.inl k) l ≡ uu k l
-          gu' k (Sum.inl j) =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose ω Sum.elim in
-              Matrix.one_apply ⦃dn = _⦄ ⦃zeroα = _⦄ ⦃oneα = _⦄ {i = j} {j = k}
-              ∙ ite_congr {c = inl' j ≡ᵖ inl' k} {x = 𝟙} {y = 𝟘} ⦃dc = _⦄
-                  (Eq.prop_intro (λ h. in_eq (ap inl' (out_eq h)))
-                    λ h. in_eq (ap (getl j) (out_eq h)))
-                  (λ _. refl) (λ _. refl)
-              ∙ sym (Pi.single_apply ⦃dι = _⦄ {M = K} ⦃zeroM = _⦄ _ _ _)
-          gu' k (Sum.inr l) =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose ω Sum.elim in
-              sym (Pi.single-eq_of_ne {M = λ _. K} ⦃zeroM = _⦄ ⦃dι = _⦄ (λ e. subst isr e tt) _)
+      pub reflection-coweight_equiv :
+          (P : RootPairing ι R M N) (i : ι) → coweight_equiv (reflection P i) ≡ coreflection P i
+      unfolding mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe Involutive.to_perm
+          LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
+          LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict coweight_equiv reflection
+          Submodule.subtype
+      reflection-coweight_equiv P i = LinearEquiv.to_linear_map_inj.0 refl
 
-          gv' : (j : ι) (l : ↥ b.support ⊎ ι) → oc (Sum.inr j) l ≡ vv (⟦ P.reflection_perm j ⟧ j) l
-          gv' j (Sum.inl l) =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose ω Sum.elim in
-              sym
-                (Pi.single-eq_of_ne {M = λ _. K} ⦃zeroM = _⦄ ⦃dι = _⦄ (λ e. subst isr (sym e) tt) _)
-          gv' j (Sum.inr l) =
-              unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.from_blocks Matrix.of
-                Matrix.transpose ω Sum.elim in
-              ite_congr {c = inr' l ≡ᵖ inr' (⟦ P.reflection_perm j ⟧ j)} {x = 𝟙} {y = 𝟘} ⦃dc = _⦄
-                (Eq.prop_intro (λ h. in_eq (ap inr' (out_eq h)))
-                  λ h. in_eq (ap (getr l) (out_eq h)))
-                (λ _. refl) (λ _. refl)
-              ∙ sym (Pi.single_apply ⦃dι = _⦄ {M = K} ⦃zeroM = _⦄ _ _ _)
+      pub reflection-index_equiv : (P : RootPairing ι R M N) (i : ι)
+          → (reflection P i).to_hom.index_equiv ≡ P.reflection_perm i
+      unfolding reflection
+      reflection-index_equiv P i = refl
 
-          gu : (k : ↥ b.support) → om (uu k) ≡ uu k
-          gu k = Matrix.mul_vec-single-one ⦃ftn = _⦄ ⦃dn = _⦄ _ _ ∙ fun_ext (gu' k)
+      pub reflection-inv : (P : RootPairing ι R M N) (i : ι) → (reflection P i) ⁻¹ ≡ reflection P i
+      unfolding DFunLike.coe Involutive.to_perm LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          Module.reflection coweight_equiv index_hom reflection symm weight_equiv coreflection
+          RootPairing.reflection Submodule.subtype
+      reflection-inv P i =
+          ext
+            (LinearMap.ext_iff.1 λ x.
+              ap (λ e. ⟦ e ⟧ x)
+                (weight_equiv-inv (reflection P i) ∙ ap (λ e. e ⁻¹) (reflection-weight_equiv P i)))
+            (LinearMap.ext_iff.1 λ x.
+              ap (λ e. ⟦ e ⟧ x)
+                (coweight_equiv-inv (reflection P i)
+                  ∙ ap (λ e. e ⁻¹) (reflection-coweight_equiv P i)))
+            (reflection_perm-inv P i)
 
-          gv : (j : ι) → om (vv j) ≡ vv (⟦ P.reflection_perm j ⟧ j)
-          gv j = Matrix.mul_vec-single-one ⦃ftn = _⦄ ⦃dn = _⦄ _ _ ∙ fun_ext (gv' j)
+      instance abbrev pub distrib_mul_action_aut :
+          (P : RootPairing ι R M N) → DistribMulAction (Aut P) M
+      distrib_mul_action_aut P = record {
+        to_mul_action = record {
+          to_semigroup_action = record {
+            to_smul = record { smul = λ w x. ⟦ ⟦ weight_hom P ⟧ w ⟧ x };
+            mul_smul' =
+                unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+                  LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+                  LinearMap.cod_restrict comp weight_equiv weight_hom Hom.comp Submodule.subtype in
+                λ _ _ _. in_refl;
+          };
+          one_smul' =
+              unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+                LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+                LinearMap.cod_restrict id weight_equiv weight_hom Hom.id Submodule.subtype in
+              λ _. in_refl;
+        };
+        smul_zero' = unfold law in λ w. in_eq (LinearEquiv.map-zero (⟦ weight_hom P ⟧ w));
+        smul_add' = unfold law in λ w x y. in_eq (LinearEquiv.map-add (⟦ weight_hom P ⟧ w) x y);
+      }
 
-          W :
-              ℕ
-              → LieSubmodule K
-                  (↥ (lie_algebra b ⦃finι = Finite.of_fintype ι⦄ ⦃czR = czK⦄ ⦃ftι = ftι⦄ ⦃dι = dι⦄))
-                  (↥ b.support ⊎ ι → K)
-          W zero = U
-          W (suc n) =
-              ω_conj_lie_submodule ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN₁ = _⦄ ⦃modRN₁ = _⦄ ⦃finι = _⦄
-                ⦃domR = _⦄ ⦃czR = czK⦄ ⦃dι = dι⦄ ⦃ftι = ftι⦄ (W n)
+      pub reflection-smul : (P : RootPairing ι R M N) (i : ι) (x : M)
+          → reflection P i • x ≡ ⟦ RootPairing.reflection P i ⟧ x
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          Module.pre_reflection Module.reflection reflection weight_equiv weight_hom
+          RootPairing.reflection Submodule.subtype
+      reflection-smul P i x = refl
 
-          mem : ℕ → (↥ b.support ⊎ ι → K) → Ω
-          mem n x = x ∈ᵖ W n
+      pub root-index_equiv-eq-smul : (P : RootPairing ι R M N) (i : ι) (g : Aut P)
+          → ⟦ P.root ⟧ (⟦ g.to_hom.index_equiv ⟧ i) ≡ g • ⟦ P.root ⟧ i
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          weight_equiv weight_hom Submodule.subtype
+      root-index_equiv-eq-smul P i g = sym (fun_ext⁻ (Hom.root-weight_map g.to_hom) i)
 
-          tr : (n : ℕ) {x y : ↥ b.support ⊎ ι → K} → x ≡ y → El (mem n x) → El (mem n y)
-          tr n e h = subst (λ z. El (mem n z)) e h
+      instance abbrev pub distrib_mul_action_mul_opposite_aut :
+          (P : RootPairing ι R M N) → DistribMulAction ((Aut P) ᵐᵒᵖ) N
+      distrib_mul_action_mul_opposite_aut P = record {
+        to_mul_action = record {
+          to_semigroup_action = record {
+            to_smul = record {
+              smul = λ w x. ⟦ MulOpposite.unop (⟦ coweight_hom P ⟧ (MulOpposite.unop w)) ⟧ x;
+            };
+            mul_smul' =
+                unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+                  LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+                  LinearMap.cod_restrict MulOpposite comp coweight_equiv coweight_hom Hom.comp
+                  Submodule.subtype in
+                λ _ _ _. in_refl;
+          };
+          one_smul' =
+              unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+                LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+                LinearMap.cod_restrict MulOpposite coweight_equiv coweight_hom id Hom.id
+                Submodule.subtype in
+              λ _. in_refl;
+        };
+        smul_zero' =
+            unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+              LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+              LinearMap.cod_restrict coweight_equiv Submodule.subtype in
+            λ _. in_eq (simp (coweight_hom_apply, MulOpposite.unop-op, map-zero));
+        smul_add' =
+            unfold DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+              LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+              LinearMap.cod_restrict coweight_equiv Submodule.subtype in
+            λ _ _ _. in_eq (simp (coweight_hom_apply, MulOpposite.unop-op, map-add));
+      }
 
-          cv : (n : ℕ) {m : ↥ b.support ⊎ ι → K} → El (mem n m) ↔ m ∈ (W n).carrier
-          cv n = (λ h. unfold SetLike.coe ◌∈ᵖ◌ in h, λ h. unfold SetLike.coe ◌∈ᵖ◌ in h)
+      instance pub smul_comm_class_aut : (P : RootPairing ι R M N) → SMulCommClass (Aut P) R M
+      unfolding DFunLike.coe
+      smul_comm_class_aut P = SMulCommClass.intro λ w t x. rw (weight_hom_apply P w) (
+          map-smul
+            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
+              ⦃i = SemilinearEquivClass.semilinear_map_class _
+                ⦃s = LinearEquiv.semilinear_equiv_class⦄⦄⦄
+            (weight_equiv w) t x)
 
-          lm :
-              (n : ℕ)
-              (x : ↥ (lie_algebra b ⦃finι = Finite.of_fintype ι⦄ ⦃czR = czK⦄ ⦃ftι = ftι⦄ ⦃dι = dι⦄))
-              {m y : ↥ b.support ⊎ ι → K}
-              → El (mem n m)
-              → ⁅ x.0 ， m ⁆ ≡ y
-              → El (mem n y)
-          lm n x h e = tr n e (
-              (cv n).1 (
-                LieSubmodule.lie-mem ⦃rR = _⦄ ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ (W n)
-                  {x = x} ((cv n).0 h)))
+      instance pub smul_comm_class_mul_opposite_aut :
+          (P : RootPairing ι R M N) → SMulCommClass ((Aut P) ᵐᵒᵖ) R N
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse MulOpposite coweight_equiv
+      smul_comm_class_mul_opposite_aut P = SMulCommClass.intro λ w t x.
+          simp (coweight_hom_apply P (MulOpposite.unop w)) (
+            map-smul
+              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
+                ⦃i = SemilinearEquivClass.semilinear_map_class _
+                  ⦃s = LinearEquiv.semilinear_equiv_class⦄⦄⦄
+              (coweight_equiv (MulOpposite.unop w)) t x)
 
-          fx :
-              ↥ b.support
-              → ↥ lie_algebra b ⦃finι = Finite.of_fintype ι⦄ ⦃czR = czK⦄ ⦃ftι = ftι⦄ ⦃dι = dι⦄
-          fx k = (_,
-              f-mem-lie_algebra ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃finι = _⦄
-                ⦃domR = _⦄ ⦃czR = czK⦄ ⦃ftι = ftι⦄ ⦃dι = dι⦄ ⦃cryP = cryP⦄ {b = b} k)
+      instance abbrev pub mul_action_aut : (P : RootPairing ι R M N) → MulAction (Aut P) ι
+      mul_action_aut P = record {
+        to_semigroup_action = record {
+          to_smul = record { smul = λ w. ⟦ ⟦ index_hom P ⟧ w ⟧ };
+          mul_smul' =
+              unfold mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe comp index_hom Hom.comp in
+              λ _ _ _. in_refl;
+        };
+        one_smul' =
+            unfold mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe id index_hom Hom.id in
+            λ _. in_refl;
+      }
 
-          ex :
-              ↥ b.support
-              → ↥ lie_algebra b ⦃finι = Finite.of_fintype ι⦄ ⦃czR = czK⦄ ⦃ftι = ftι⦄ ⦃dι = dι⦄
-          ex k = (_,
-              e-mem-lie_algebra ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃finι = _⦄
-                ⦃domR = _⦄ ⦃czR = czK⦄ ⦃ftι = ftι⦄ ⦃dι = dι⦄ ⦃cryP = cryP⦄ {b = b} k)
+  from Equiv use
+      distrib_mul_action_aut as Equiv-distrib_mul_action_aut,
+      distrib_mul_action_mul_opposite_aut as Equiv-distrib_mul_action_mul_opposite_aut,
+      smul_comm_class_aut as Equiv-smul_comm_class_aut,
+      smul_comm_class_mul_opposite_aut as Equiv-smul_comm_class_mul_opposite_aut,
+      mul_action_aut as Equiv-mul_action_aut
 
-          smv :
-              (n : ℕ) {c : K} {y : ↥ b.support ⊎ ι → K} → El (mem n (c • y)) → c ≢ 𝟘 → El (mem n y)
-          smv n h c0 =
-              (LieSubmodule.mem-to_submodule ⦃rR = _⦄ ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄
-                  (W n)).0
-                ((Submodule.smul-mem_iff ⦃sR = _⦄ ⦃mM = _⦄ ⦃modRM = _⦄ (W n).to_submodule c0).0 (
-                  (LieSubmodule.mem-to_submodule ⦃rR = _⦄ ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄
-                      (W n)).1
-                    h))
-
-          mw : (n : ℕ) {x : ↥ b.support ⊎ ι → K} → El (mem (suc n) x) ↔ El (mem n (om x))
-          mw n =
-              mem-ω_conj_lie_submodule_iff ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN₁ = _⦄ ⦃modRN₁ = _⦄
-                ⦃finι = _⦄ ⦃domR = _⦄ ⦃czR = czK⦄ ⦃dι = dι⦄ ⦃ftι = ftι⦄ ⦃cryP = cryP⦄ (W n)
-
-          nz : (c : ℤ) → c ≢ # 0 → ℤ↑ {R = K} (∣ c ∣) ≢ 𝟘
-          nz c hc e = hc ((abs-eq-zero {α = ℤ}).0 ((Int.cast-eq-zero {α = K} ⦃czα = czK⦄).0 e))
-
-          ind : (j : ι) (n : ℕ)
-              → (El (mem n (vv j)) → ∃ λ (k : ↥ b.support). El (mem n (uu k)))
-                × (((k : ↥ b.support) → El (mem n (uu k))) → El (mem n (vv j)))
-          ind j =
-              Base.induction_add ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃czR = czK⦄
-                ⦃finι = Finite.of_fintype ι⦄ ⦃domR = Field.is_domain⦄ {b = b} ⦃cryP = cryP⦄ j
-                {p = λ j.
-                  (n : ℕ)
-                  → (El (mem n (vv j)) → ∃ λ (k : ↥ b.support). El (mem n (uu k)))
-                    × (((k : ↥ b.support) → El (mem n (uu k))) → El (mem n (vv j)))}
-                (λ j h n.
-                  (λ hV.
-                      obtain ((h (suc n)).0 ((mw n).1 (tr n (sym (gv j)) hV)))
-                        λ k hk. ∣ (k, tr n (gu k) ((mw n).0 hk)) ∣₁,
-                    λ hV.
-                      tr n (gv j)
-                        ((mw n).0 ((h (suc n)).1 λ k. (mw n).1 (tr n (sym (gu k)) (hV k))))))
-                (λ k hk n.
-                  (λ hV. ∣ ((k, hk),
-                      lm n (fx (k, hk)) hV (
-                        f-lie-v_same ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃finι = _⦄
-                          ⦃domR = _⦄ ⦃czR = czK⦄ ⦃dι = dι⦄ ⦃ftι = ftι⦄ ⦃cryP = cryP⦄ {b = b}
-                          (k, hk))) ∣₁,
-                    λ hV.
-                      smv n
-                        (lm n (ex (k, hk)) (hV (k, hk)) (
-                          e-lie-u ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃finι = _⦄
-                            ⦃domR = _⦄ ⦃czR = czK⦄ ⦃dι = dι⦄ ⦃ftι = ftι⦄ ⦃cryP = cryP⦄ {b = b}
-                            (k, hk) (k, hk)
-                          ∙ sym (Int.cast-smul-eq-zsmul K _ _)))
-                        (nz _ λ e.
-                          two-ne-zero {α = K} ⦃zeroα = _⦄ ⦃onα = _⦄
-                            ⦃h = CharZero.NeZero-two ⦃czR = czK⦄⦄
-                            (sym (Int.cast-of_nat {R = K} 2)
-                              ∙ (Int.cast-eq-zero {α = K} ⦃czα = czK⦄).1
-                                  (sym (Base.cartan_matrix_apply_same b (k, hk)) ∙ e)))))
-                λ i j k h hi hj n.
-                  (λ hk. (hi n).0 (
-                      smv n
-                        (lm n (fx (j, hj)) hk (
-                          f-lie-v-ne ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃finι = _⦄
-                            ⦃domR = _⦄ ⦃czR = czK⦄ ⦃dι = dι⦄ ⦃ftι = ftι⦄ ⦃cryP = cryP⦄ {b = b}
-                            {k = (j, hj)} h))
-                        (Nat.cast-add-one-ne-zero ⦃czR = czK⦄ _)),
-                    λ hV.
-                      smv n
-                        (lm n (ex (j, hj)) ((hi n).1 hV) (
-                          e-lie-v-ne ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃finι = _⦄
-                            ⦃domR = _⦄ ⦃czR = czK⦄ ⦃dι = dι⦄ ⦃ftι = ftι⦄ ⦃cryP = cryP⦄ {b = b}
-                            {k = (j, hj)} (h ∙ add_comm _ _)))
-                        (Nat.cast-add-one-ne-zero ⦃czR = czK⦄ _))
-
-          hu : (k : ↥ b.support) → El (mem zero (uu k))
-          hu k = obtain ((ind i zero).0 hi) λ j hj.
-              Base.induction_on_cartan_matrix ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ b
-                ⦃czR = czK⦄ ⦃domR = Field.is_domain⦄ ⦃finι = Finite.of_fintype ι⦄ ⦃cryP = cryP⦄
-                ⦃redP = redP⦄ ⦃irrP = irrP⦄ (λ z. El (mem zero (uu z))) {i = j} {j = k} hj
-                λ l l' hl hne.
-                  smv zero
-                    (lm zero (ex l') (lm zero (fx l') hl refl) (
-                      lie-e-lie-f_apply ⦃rR = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
-                        ⦃finι = _⦄ ⦃domR = _⦄ ⦃czR = czK⦄ ⦃dι = dι⦄ ⦃ftι = ftι⦄ ⦃cryP = cryP⦄
-                        {b = b} l' l
-                      ∙ sym (Int.cast-smul-eq-zsmul K _ _)))
-                    (nz _ hne)
-
-          ma : (y : ↥ b.support ⊎ ι) → El (mem zero (Pi.single₁ {α = K} y 𝟙))
-          ma (Sum.inl k) = hu k
-          ma (Sum.inr j) = (ind j zero).1 hu
-
-      pub coe-gen_weight_space-zero-eq-span-range-u : ⦃cryP : IsCrystallographic P⦄ {b : Base P}
-          → (LieModule.gen_weight_space
-              (↥ b.support ⊎ ι → K)
-              (𝟘 {α = ↥ (cartan_subalgebra' b) → K})).to_submodule
-            ≡ Submodule.span K (Set.range (GeckConstruction-u {b = b}))
-      coe-gen_weight_space-zero-eq-span-range-u {b} =
-          le_antisymm
-            (le_i _ _ λ w hw.
-              dA ⦃cL = _⦄ ⦃rL = _⦄ ⦃aL = _⦄ ⦃mL = _⦄ ⦃lm = _⦄ ⦃nL = _⦄ w hw
-                (λ j.
-                  ⟮ ⟮ GeckConstruction-h j ， h-mem-lie_algebra j ⟯ ， h-mem-cartan_subalgebra' j _ ⟯)
-                λ j u. refl)
-            (dB ⦃cL = _⦄ ⦃rL = _⦄ ⦃aL = _⦄ ⦃mL = _⦄ ⦃lm = _⦄ ⦃nL = _⦄ hB)
-        where
-          le_i : (S T : Submodule K (↥ b.support ⊎ ι → K))
-              → ((x : ↥ b.support ⊎ ι → K) → x ∈ S → x ∈ T)
-              → S ≤ T
-          le_i S T h =
-              (IsConcreteLe.le_iff
-                  ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le
-                    (Submodule K (↥ b.support ⊎ ι → K))⦄).1
-                h
-
-          se : (f : ↥ b.support → K) (g : ι → K) (i : ι) → Sum.elim f g (Sum.inr i) ≡ g i
-          se f g i = unfold Sum.elim in refl
-
-          dS : DecidableEq (↥ b.support ⊎ ι)
-          dS = Sum.decidable_eq
-
-          key : (A : Matrix (↥ b.support ⊎ ι) (↥ b.support ⊎ ι) K) (i : ↥ b.support)
-              → ((j : ↥ b.support ⊎ ι) → ⇓ A j (Sum.inl i) ≡ 𝟘)
-              → A *ᵥ GeckConstruction-u {b = b} i ≡ 𝟘
-          key A i hA =
-              Matrix.mul_vec-single ⦃dn = dS⦄ A (Sum.inl i) 𝟙
-              ∙ op-smul-eq-smul {M = K} 𝟙 _
-              ∙ one-smul K _
-              ∙ unfold DFunLike.coe Equiv.refl Matrix Matrix.col Matrix.of Matrix.transpose in
-                fun_ext hA
-
-          act : (j : ↥ b.support) (i : ι) (u : ↥ b.support ⊎ ι → K)
-              → (GeckConstruction-h {b = b} j *ᵥ u) (Sum.inr i)
-                ≡ ℤ↑ {R = K} (pairing_in P ℤ i j.0) * u (Sum.inr i)
-          act j i u = rw (h-eq-diagonal j, Matrix.mul_vec-diagonal ⦃dm = dS⦄ _ u, se)
-
-          nz : (j : ↥ b.support) (i : ι)
-              → pairing_in P ℤ j.0 i ≢ # 0
-              → ℤ↑ {R = K} (pairing_in P ℤ i j.0) ≢ 𝟘
-          nz j i hj0 hp =
-              hj0 ((pairing_in-eq-zero_iff P ⦃h = CharZero.NeZero-two⦄).0 (Int.cast-eq-zero.0 hp))
-
-          sm : (T : Module.End K (↥ b.support ⊎ ι → K)) (c : K) → c ≡ 𝟘 → T - c • 𝟙 ≡ T
-          sm T c hc = rw (hc, zero-smul K, sub-zero T)
-
-          itr : (T : Module.End K (↥ b.support ⊎ ι → K)) (c : K) (i : ι)
-              → ((u : ↥ b.support ⊎ ι → K) → (⟦ T ⟧ u) (Sum.inr i) ≡ c * u (Sum.inr i))
-              → (k : ℕ) (w : ↥ b.support ⊎ ι → K)
-              → (⟦ T ^ k ⟧ w) (Sum.inr i) ≡ c ^ k * w (Sum.inr i)
-          itr T c i hT zero w =
-              rw (pow-zero T, Module.End.one_apply {R = K} w, pow-zero c, one-mul (w (Sum.inr i)))
-          itr T c i hT (suc k) w = rw (pow-succ' T k, Module.End.mul_apply T (T ^ k) w,
-              hT (⟦ T ^ k ⟧ w), itr T c i hT k w, pow-succ' c k, mul_assoc c (c ^ k))
-
-          low :
-              (L : Type (ℓ ⊔ κ)) ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃aL : LieAlgebra K L⦄
-              ⦃mL : LieRingModule L (↥ b.support ⊎ ι → K)⦄
-              ⦃lm : LieModule K L (↥ b.support ⊎ ι → K)⦄ (x : L) (χ : L → K) (hχ : χ x ≡ 𝟘) (c : K)
-              (i : ι)
-              → c ≢ 𝟘
-              → ((u : ↥ b.support ⊎ ι → K) → ⁅ x ， u ⁆ (Sum.inr i) ≡ c * u (Sum.inr i))
-              → (k : ℕ) (w : ↥ b.support ⊎ ι → K)
-              → ⟦ (⟦ LieModule.to_end K L (↥ b.support ⊎ ι → K) ⟧ x - χ x • 𝟙) ^ k ⟧ w ≡ 𝟘
-              → w (Sum.inr i) ≡ 𝟘
-          low L x χ hχ c i hc hx k w hk =
-              let T = ⟦ LieModule.to_end K L (↥ b.support ⊎ ι → K) ⟧ x in
-              let e : c ^ k * w (Sum.inr i) ≡ 𝟘 =
-                sym (
-                  itr T c i
-                    (λ u.
-                      fun_ext⁻ (LieModule.to_end_apply_apply K L (↥ b.support ⊎ ι → K) x u)
-                        (Sum.inr i)
-                      ∙ hx u)
-                    k w)
-                ∙ fun_ext⁻ (rw (sm T (χ x) hχ) at hk) (Sum.inr i) in
-              or_elim (mul-eq-zero.0 e) (λ hp. absurd' (in_eq (pow-eq-zero_iff'.0 hp).0) (enc hc))
-                λ e. e
-
-          up :
-              (L : Type (ℓ ⊔ κ)) ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃aL : LieAlgebra K L⦄
-              ⦃mL : LieRingModule L (↥ b.support ⊎ ι → K)⦄
-              ⦃lm : LieModule K L (↥ b.support ⊎ ι → K)⦄ (x : L) (χ : L → K) (hχ : χ x ≡ 𝟘)
-              (v : ↥ b.support ⊎ ι → K)
-              → ⁅ x ， v ⁆ ≡ 𝟘
-              → ⟦ ◌^◌ {β = ℕ} (⟦ LieModule.to_end K L (↥ b.support ⊎ ι → K) ⟧ x - χ x • 𝟙) 1 ⟧ v ≡ 𝟘
-          up L x χ hχ v h =
-              let T = ⟦ LieModule.to_end K L (↥ b.support ⊎ ι → K) ⟧ x in
-              rw (sm T (χ x) hχ, pow-one T,
-                LieModule.to_end_apply_apply K L (↥ b.support ⊎ ι → K) x v, h)
-
-          mem : (x : ↥ (cartan_subalgebra' b))
-              → x.0.0 ∈ Submodule.span K (Set.range (GeckConstruction-h {b = b}))
-          mem x =
-              let hx : x.0.0 ∈ cartan_subalgebra b =
-                unfold DFunLike.coe LieSubalgebra.incl cartan_subalgebra' in
-                (LieSubalgebra.mem-comap {R = K} ⦃rL = _⦄ ⦃algRL = _⦄ ⦃rL₂ = _⦄ ⦃algRL₂ = _⦄
-                    (LieSubalgebra.incl {R = K} ⦃rL = _⦄ ⦃algRL = _⦄ (lie_algebra b))
-                    (cartan_subalgebra b)).0
-                  x.1 in
-              unfold cartan_subalgebra in
-              (LieSubalgebra.mem-to_submodule {R = K} ⦃rL = _⦄ ⦃algRL = _⦄ (cartan_subalgebra b)).1
-                hx
-
-          hB : (x : ↥ (cartan_subalgebra' b)) (i : ↥ b.support)
-              → ⁅ x ， GeckConstruction-u {b = b} i ⁆ ≡ 𝟘
-          hB x i = key x.0.0 i λ j. apply_sum-inl-eq-zero_of_mem-span-h i j (mem x)
-
-          dA :
-              {L : Type (ℓ ⊔ κ)} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃aL : LieAlgebra K L⦄
-              ⦃mL : LieRingModule L (↥ b.support ⊎ ι → K)⦄
-              ⦃lm : LieModule K L (↥ b.support ⊎ ι → K)⦄ ⦃nL : LieRing.IsNilpotent L⦄
-              (w : ↥ b.support ⊎ ι → K)
-              → w ∈ (LieModule.gen_weight_space {R = K} {L = L}
-                  (↥ b.support ⊎ ι → K)
-                  𝟘).to_submodule
-              → (g : ↥ b.support → L)
-              → ((j : ↥ b.support) (u : ↥ b.support ⊎ ι → K)
-                  → ⁅ g j ， u ⁆ ≡ GeckConstruction-h {b = b} j *ᵥ u)
-              → w ∈ Submodule.span K (Set.range (GeckConstruction-u {b = b}))
-          dA {L} w hw g hg = Pi.mem-span-range-single-inl_iff.1 λ i.
-              obtain (Base.exists_mem-support-pos-pairing_in-ne-zero {b = b} i) λ j hjj.
-                obtain
-                  ((LieModule.mem-gen_weight_space _ _ _).0 ((LieSubmodule.mem-to_submodule _).0 hw)
-                    (g (j, hjj.0)))
-                  λ k hk.
-                    low L (g (j, hjj.0)) 𝟘 (Pi.zero_apply {M = λ _. K} (g (j, hjj.0))) _ i
-                      (nz (j, hjj.0) i hjj.1)
-                      (λ u. fun_ext⁻ (hg (j, hjj.0) u) (Sum.inr i) ∙ act (j, hjj.0) i u) k w hk
-
-          dB :
-              {L : Type (ℓ ⊔ κ)} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃aL : LieAlgebra K L⦄
-              ⦃mL : LieRingModule L (↥ b.support ⊎ ι → K)⦄
-              ⦃lm : LieModule K L (↥ b.support ⊎ ι → K)⦄ ⦃nL : LieRing.IsNilpotent L⦄
-              → ((x : L) (i : ↥ b.support) → ⁅ x ， GeckConstruction-u {b = b} i ⁆ ≡ 𝟘)
-              → Submodule.span K (Set.range (GeckConstruction-u {b = b}))
-                ≤ (LieModule.gen_weight_space {R = K} {L = L} (↥ b.support ⊎ ι → K) 𝟘).to_submodule
-          dB {L} hL = Submodule.span-le.1 (
-              Set.range-subset_iff.1 λ i. SetLike.mem-coe.1 (
-                (LieSubmodule.mem-to_submodule _).1 (
-                  (LieModule.mem-gen_weight_space _ _ _).1 λ x. ∣ (1,
-                    up L x 𝟘 (Pi.zero_apply {M = λ _. K} x) (GeckConstruction-u {b = b} i)
-                      (hL x i)) ∣₁)))
-
-    -- Lemma 4.2 from [Geck][Geck2017].
-    instance pub is_irreducible {ℓ κ μ ν} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ {M : Type μ} ⦃cM : Coded M⦄
-        {N : Type ν} ⦃cN : Coded N⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ {dι : DecidableEq ι}
-        ⦃ftι : Fintype ι⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄ ⦃gN : AddCommGroup N⦄
-        ⦃modKN : Module K N⦄ ⦃neι : Nonempty ι⦄ {P : RootPairing ι K M N} ⦃rsP : IsRootSystem P⦄
-        ⦃cryP : IsCrystallographic P⦄ {b : Base P} ⦃redP : IsReduced P⦄ ⦃irrP : IsIrreducible P⦄
-        → let instance idι = dι in
-          LieModule.IsIrreducible K (↥ (lie_algebra b)) (↥ b.support ⊎ ι → K)
-    is_irreducible {ι} {K} {M} {dι} {b} =
-        let instance idι = dι in
-        LieModule.IsIrreducible.mk ⦃rL = _⦄ ⦃modLM = _⦄
-          ⦃ntM = Function.nontrivial ⦃h = Sum.nonempty_right⦄
-            ⦃ntβ = IsLocalRing-to_nontrivial ⦃i = Field.is_local_ring K⦄⦄⦄
-          λ U hU.
-            let mt : (x : ↥ b.support ⊎ ι → K) → x ∈ U.to_submodule ↔ x ∈ U =
-              λ x. LieSubmodule.mem-to_submodule ⦃rL = _⦄ ⦃modLM = _⦄ U {x = x} in
-            let U' : LieSubmodule K (↥ cartan_subalgebra' b) (↥ b.support ⊎ ι → K) = record {
-              to_submodule = U.to_submodule;
-              lie_mem' = in_all₂ λ x m. U.lie_mem' ⬝ x.0 ⬝ m;
-            } in
-            obtain
-              (is_irreducible_aux₁ U' λ hle. hU (
-                (LieSubmodule.eq-bot_iff ⦃rL = _⦄ ⦃modLM = _⦄ U).1 λ x hx.
-                  czer U.to_submodule
-                    (λ y hy.
-                      let hle' =
-                        subst (λ T. U.to_submodule ≤ T)
-                          (coe-gen_weight_space-zero-eq-span-range-u {b = b})
-                          ((LieSubmodule.to_submodule-le-to_submodule U' _).1 hle) in
-                      unfold Set.Subsetᵖ ◌≤ᵖ◌ in hle' ⬝ y ⬝ hy)
-                    (λ j y hy. (mt _).1 (
-                      (LieSubmodule.mem-coe ⦃rL = _⦄ ⦃modLM = _⦄ U).0 (
-                        (LieSubmodule.mem-carrier ⦃rL = _⦄ ⦃modLM = _⦄ U).0 (
-                          LieSubmodule.lie-mem ⦃rL = _⦄ ⦃modLM = _⦄ U
-                            {x = (GeckConstruction-e j, e-mem-lie_algebra j)}
-                            ((LieSubmodule.mem-carrier ⦃rL = _⦄ ⦃modLM = _⦄ U).1
-                              ((LieSubmodule.mem-coe ⦃rL = _⦄ ⦃modLM = _⦄ U).1 ((mt y).0 hy)))))))
-                    x ((mt x).1 hx)))
-              λ i hi.
-                is_irreducible_aux₂
-                  ((mt _).0 ((LieSubmodule.mem-to_submodule ⦃rL = _⦄ ⦃modLM = _⦄ U').1 hi))
-      where
-        DS : ⦃d : DecidableEq ι⦄ → DecidableEq (↥ b.support ⊎ ι)
-        DS ⦃d⦄ a b' =
-            Sum.decidable_eq ⦃dα = λ a' b''. Subtype.decidable_eq ⦃dα = d⦄ a' b''⦄ ⦃dβ = d⦄ a b'
-
-        brk : ⦃d : DecidableEq ι⦄ (c : ↥ b.support → K) (j : ↥ b.support)
-            → GeckConstruction-e {b = b} j *ᵥ ∑ (λ k. c k • GeckConstruction-u {b = b} k)
-              ≡ ∑ (λ k. c k * ℤ↑ (abs (⇓ (Base.cartan_matrix b) j k))) • GeckConstruction-v b j.0
-        brk c j =
-            lie-sum ⦃rL = LieRing.of_associative_ring ⦃rA = Matrix.ring {α = K} ⦃dn = DS⦄⦄⦄
-              ⦃modLM = Matrix.lie_ring_module {R = K} ⦃dn = DS⦄⦄ Finset.univ
-              (λ k. c k • GeckConstruction-u {b = b} k) (GeckConstruction-e {b = b} j)
-            ∙ Finset.sum_congr refl (λ k _.
-              lie-smul ⦃rL = LieRing.of_associative_ring ⦃rA = Matrix.ring {α = K} ⦃dn = DS⦄⦄⦄
-                ⦃algRL = LieAlgebra.of_associative_algebra ⦃rA = Matrix.ring {α = K} ⦃dn = DS⦄⦄
-                  {R = K} ⦃algRA = Matrix.algebra ⦃dn = DS⦄⦄⦄
-                ⦃modLM = Matrix.lie_ring_module {R = K} ⦃dn = DS⦄⦄
-                ⦃lmR = Matrix.lie_module {R = K} ⦃dn = DS⦄⦄ (c k) _ _
-              ∙ ap (c k •◌) (e-lie-u j k ∙ sym (Int.cast-smul-eq-zsmul K _ _))
-              ∙ smul-smul {M = K} _ _ _)
-            ∙ sym (Finset.sum-smul {R = K})
-
-        mv : ⦃d : DecidableEq ι⦄ (c : ↥ b.support → K)
-            → ((j : ↥ b.support) → ∑ (λ k. c k * ℤ↑ (abs (⇓ (Base.cartan_matrix b) j k))) ≡ 𝟘)
-            → ⟦ RingHom.map_matrix {m = ↥ b.support} (Int.cast_ring_hom K) ⟧
-                  (# 4 - Base.cartan_matrix b)
-                *ᵥ c
-              ≡ 𝟘
-        mv c h =
-            ap (◌*ᵥ c) (
-              RingHom.map_matrix_apply _ _
-              ∙ ap (λ A. Matrix.map A ⟦ Int.cast_ring_hom K ⟧) (sym (Base.cartan_matrix-map-abs b))
-              ∙ Matrix.map-map)
-            ∙ (fun_ext λ j.
-                Matrix.mul_vec_apply_eq-sum _ c j
-                ∙ Finset.sum_congr refl (λ k _.
-                  ap (◌* c k) (Matrix.map_apply ∙ eq-int_cast (Int.cast_ring_hom K) _)
-                  ∙ mul_comm _ (c k))
-                ∙ h j
-                ∙ sym (Pi.zero_apply j))
-
-        czer : ⦃d : DecidableEq ι⦄ (S : Submodule K (↥ b.support ⊎ ι → K))
-            → ((y : ↥ b.support ⊎ ι → K)
-                → y ∈ S
-                → y ∈ Submodule.span K (Set.range (GeckConstruction-u {b = b})))
-            → ((j : ↥ b.support) (y : ↥ b.support ⊎ ι → K)
-                → y ∈ S
-                → GeckConstruction-e {b = b} j *ᵥ y ∈ S)
-            → (x : ↥ b.support ⊎ ι → K) → x ∈ S
-            → x ≡ 𝟘
-        czer S hsp hlie x hx =
-            obtain ((Submodule.mem-span-range_iff_exists_fun K).0 (hsp x hx)) λ c hc.
-              let h0 : c ≡ 𝟘 = Classical.by_contradiction λ hc'.
-                Base.det-four-sub-cartan_matrix-ne-zero b (
-                  (Int.cast-eq-zero {α = K}).0 (
-                    sym (eq-int_cast (Int.cast_ring_hom K) _)
-                    ∙ RingHom.map-det (Int.cast_ring_hom K) _
-                    ∙ Matrix.exists_mul_vec-eq-zero_iff.0 (
-                        ∣ (c, (hc',
-                          mv c λ j. suppose_not λ contra.
-                            one-ne-zero {α = K} ⦃h = NeZero.char_zero_one⦄ (
-                              sym (Pi.single-eq_same {M = λ _. K} (Sum.inr j.0) 𝟙)
-                              ∙ apply_inr-eq-zero_of_mem-span-range-u b j.0 (
-                                  hsp _ (
-                                    (Submodule.smul-mem_iff S contra).0 (
-                                      subst (λ z. z ∈ S) (brk c j)
-                                        (hlie j _ (subst (λ z. z ∈ S) (sym hc) hx)))))))) ∣₁))) in
-              sym hc
-              ∙ Finset.sum_congr refl (λ k _.
-                ap (λ z. z • GeckConstruction-u {b = b} k) (fun_ext⁻ h0 k ∙ Pi.zero_apply k)
-                ∙ zero-smul K _)
-              ∙ Finset.sum-const-zero
-
-    -- Lemma 4.3 from [Geck][Geck2017].
-    instance pub has_trivial_radical {ℓ κ μ ν} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ {M : Type μ} ⦃cM : Coded M⦄
-        {N : Type ν} ⦃cN : Coded N⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ {dι : DecidableEq ι}
-        ⦃ftι : Fintype ι⦄ ⦃gM : AddCommGroup M⦄ ⦃modKM : Module K M⦄ ⦃gN : AddCommGroup N⦄
-        ⦃modKN : Module K N⦄ ⦃acK : IsAlgClosed K⦄ {P : RootPairing ι K M N} ⦃rsP : IsRootSystem P⦄
-        ⦃cryP : IsCrystallographic P⦄ {b : Base P} ⦃redP : IsReduced P⦄ ⦃irrP : IsIrreducible P⦄
-        → let instance idι = dι in LieAlgebra.HasTrivialRadical K (↥ (lie_algebra b))
-    has_trivial_radical {ι} {K} {dι} {b} =
-        let instance idι = dι in
-        let L = lie_algebra b in
-        let S = ↥ b.support ⊎ ι in
-        let instance dS : DecidableEq S = λ a c. Sum.decidable_eq a c in
-        let instance rM : LieRing (Matrix S S K) = LieRing.of_associative_ring in
-        let instance lm = Matrix.lie_module {R = K} {n = S} in
-        let instance fp : Module.Finite K (S → K) =
-          Module.Finite.pi ⦃h = λ _. Module.Finite.self K⦄ in
-        or_elim (IsEmpty.or-Nonempty ι)
-          -- with ι empty the index type is empty, so all matrices are zero
-          (λ e.
-            LieAlgebra.has_trivial_radical K (↥ L)
-              ⦃ssL = Subsingleton.intro λ x y. in_eq (
-                Subtype.ext
-                  unfold Matrix in
-                    fun_ext λ i.
-                      absurd' in_true (in_not λ _. e.false' (Sum.elim (λ s. s.0) (λ j. j) i)))⦄)
-          λ n.
-            let instance hn = n in
-            let instance noe =
-              (IsNoetherian.iff_fg {K = K} {V = Matrix S S K}).1 (
-                Module.Finite.matrix ⦃freeRM = Module.Free.self K⦄
-                  ⦃finRM = Module.Finite.self K⦄) in
-            LieAlgebra.HasTrivialRadical.of_IsIrreducible_of_IsFaithful K (↥ L) (S → K)
-              trace-to_end-eq-zero
-
-  from GeckConstruction use
-      is_irreducible as GeckConstruction-is_irreducible,
-      has_trivial_radical as GeckConstruction-has_trivial_radical
-
-pub from RootPairing.GeckConstruction use
-    is_irreducible as RootPairing-GeckConstruction-is_irreducible,
-    has_trivial_radical as RootPairing-GeckConstruction-has_trivial_radical
+pub from RootPairing.Hom use coded as RootPairing-Hom-coded, monoid as RootPairing-Hom-monoid
+pub from RootPairing.Equiv use
+    coded as RootPairing-Equiv-coded, monoid as RootPairing-Equiv-monoid,
+    group as RootPairing-Equiv-group,
+    distrib_mul_action_aut as RootPairing-Equiv-distrib_mul_action_aut,
+    distrib_mul_action_mul_opposite_aut as RootPairing-Equiv-distrib_mul_action_mul_opposite_aut,
+    smul_comm_class_aut as RootPairing-Equiv-smul_comm_class_aut,
+    smul_comm_class_mul_opposite_aut as RootPairing-Equiv-smul_comm_class_mul_opposite_aut,
+    mul_action_aut as RootPairing-Equiv-mul_action_aut
 
 -- ── rulesets
-pub ruleset simps = (RootPairing.GeckConstruction.trace-h-eq-zero)
+pub ruleset simps = (RootPairing.Equiv.to_hom-comp, RootPairing.Hom.comp-weight_map_apply,
+    RootPairing.Hom.comp-coweight_map_apply, RootPairing.Hom.comp-index_equiv_apply,
+    RootPairing.Hom.comp_assoc, RootPairing.Equiv.comp_assoc, RootPairing.Equiv.id-weight_map_apply,
+    RootPairing.Equiv.id-coweight_map_apply, RootPairing.Equiv.id-index_equiv_apply,
+    RootPairing.Equiv.id-comp, RootPairing.Equiv.comp-id,
+    RootPairing.Equiv.weight_equiv-comp-to_lin, RootPairing.Hom.id-weight_map_apply,
+    RootPairing.Hom.id-coweight_map_apply, RootPairing.Hom.id-index_equiv_apply,
+    RootPairing.Hom.id-comp, RootPairing.Hom.comp-id,
+    RootPairing.Equiv.weight_equiv_symm_weight_map,
+    RootPairing.Equiv.coweight_equiv_symm_coweight_map, RootPairing.Equiv.index_hom_apply,
+    RootPairing.Equiv.weight_hom_apply, RootPairing.Equiv.root-index_equiv-eq-smul,
+    RootPairing.Equiv.reflection-weight_equiv, RootPairing.Equiv.weight_equiv_apply,
+    RootPairing.Equiv.weight_map-weight_equiv_symm, RootPairing.Equiv.coweight_equiv_apply,
+    RootPairing.Equiv.coweight_map-coweight_equiv_symm, RootPairing.Hom.weight_map-mul,
+    RootPairing.Hom.weight_map-one, RootPairing.Hom.coweight_map-mul,
+    RootPairing.Hom.coweight_map-one, RootPairing.Equiv.weight_equiv-one,
+    RootPairing.Equiv.coweight_equiv-comp-to_lin, RootPairing.Equiv.coweight_hom_apply,
+    RootPairing.Equiv.to_hom-one, RootPairing.Equiv.index_equiv-inv,
+    RootPairing.Equiv.reflection-coweight_equiv, RootPairing.Equiv.reflection-smul,
+    RootPairing.Equiv.coweight_equiv-one, RootPairing.Equiv.inv-weight_map,
+    RootPairing.Equiv.inv-index_equiv, RootPairing.Equiv.reflection-index_equiv,
+    RootPairing.Hom.pairing, RootPairing.Hom.index_equiv-one,
+    RootPairing.Hom.id-index_equiv_symm_apply, RootPairing.Hom.index_equiv-mul,
+    RootPairing.Equiv.id-index_equiv_symm_apply, RootPairing.Hom.comp-index_equiv_symm_apply,
+    RootPairing.Equiv.coweight_equiv-inv, RootPairing.Equiv.inv-coweight_map,
+    RootPairing.Equiv.weight_equiv-inv, RootPairing.Equiv.reflection-inv)

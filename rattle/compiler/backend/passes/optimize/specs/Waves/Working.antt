@@ -1,99 +1,63 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- What a worker promises, in terms of the theory's `Derived`.
+//! Puts the heuristics' choices in the forms that the passes ask for.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.mir.specs.Bodies use Body as Packed, body_of
-from Rattle.mir.specs.Items use function_of
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.specs.Types.Items.ItemFunction use Function as WrittenFunction
-from Rattle.mir_optimizer.specs.Copies use AreInstances, context_in
-from Rattle.mir_optimizer.specs.Terms use Fits, IsClosed, IsInstance, Known, Learns
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use IsTypedDraft
-from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
-from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
-from Rattle.mir_optimizer.specs.Types.Draft use Draft
-from RattleDenotation.Context use Context
-from RattleDenotation.Program use Program
-from RattleLanguage.Syntax use Body, Function, FunctionId, local_types
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Callee
-from RattleMirOptimizer.Copying use CopiesAt, Host, Instances, Starts
-from RattleMirOptimizer.Inlined use Functions, origin
-from RattleMirOptimizer.Optimized use Derived
-from native.List use length
-from std.List use List, [], map
-from std.Option use some
-from std.Path use ◌≡◌
+ghost { from Rattle.mir_optimizer.specs.Traversal.Taming use AreWalkable, IsWalkable };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from native.List use get_elem? as slice_get };
 
--- The functions that may be inlined.
-abbrev pub Offering : Type 1
-Offering = FunctionId → WrittenFunction → Type 0
+use crate::finished::Finished;
+use crate::passes::inline::Callees;
+use crate::table::at;
+use crate::waves::Jobs;
+use base::ItemId;
+use mir::PackedFunction;
 
-abbrev pub nothing : Offering
-nothing _ _ = ⊥
+/// The functions of earlier waves.
+#[derive(Drop)]
+pub struct Earlier<'p, 'l> {
+    pub jobs: &'p Jobs<'p, 'l>,
+    pub finished: &'p [Option<&'p Finished>],
+    /// How many calls of each node are left once all are optimized, or empty before that.
+    pub callers: &'p [u32],
+    ghost has_each: { length finished.now ≡ length jobs.now.jobs },
+    ghost are_walkable: { AreWalkable finished.now },
+}
 
-abbrev pub with_declarations : Program → Declarations → Program
-with_declarations program declarations = record program { declarations = declarations }
+impl<'p, 'l> Earlier<'p, 'l> {
+    /// Whether every node has been optimized once.
+    pub fn are_all(&self) -> bool {
+        !self.callers.is_empty()
+    }
 
-pub record AreOffered (Offers : Offering) (source : Program) (instances : Instances) : Type 0 where
-  pub functions : Functions
-  pub has_offers :
-      (id : FunctionId) (f : WrittenFunction) → Offers id f → functions id ≡ some (function_of f)
-  pub are_derived : (id : FunctionId) (f : Function)
-      → functions id ≡ some f
-      → Derived source instances (origin (instances id) id) f
+    pub fn result_of(&self, node: u32) -> Option<&'p Finished>
+        requires { node < length self.now.jobs.now.jobs }
+        ensures found { IfSome result λ it. slice_get self.now.finished.now node ≡ Some (Some it) }
+        ensures walkable { IfSome result λ it. IsWalkable it.now.function }
+    {
+        source_at(self.finished, node)
+    }
+}
 
--- In any program with these declarations, `new` stands for whatever `old` does.
-pub record Derives (Offers : Offering) (declarations : Declarations) (old new : Function)
-    : Type 0 where
-  pub derives : (program : Program) (instances : Instances) (callee : Callee)
-      → let source = with_declarations program declarations in
-        AreOffered Offers source instances
-        → Derived source instances callee old
-        → Derived source instances callee new
+impl<'p, 'l> Callees for Earlier<'p, 'l> {
+    ghost { from Rattle.mir_optimizer.specs.Waves.Jobs use offered };
 
--- `new` is `old` at the instance's generic arguments, optimized.
-abbrev pub Optimizes :
-    Offering
-    → (before after : Known) (old : Function) (term : ℕ) (new : Function) (calls : List (ℕ × ℕ))
-    → Type 0
-Optimizes Offers before after old term new called =
-    (host : Host)
-    → let c = context_in host in
-      Fits c after
-      → IsClosed c
-      → AreInstances host called
-      → Fits c before
-        × ((callee : Callee)
-            → IsInstance c term callee
-            → (first : Function) × CopiesAt host.program host.instances old callee.generic_args
-                first []
-              × Derives Offers c.declarations first new)
+    ghost offers = { λ it. offered it.jobs.now it.finished.now };
 
-pub record IsDraft (f : Function) (draft : Draft) (own : Body) : Type 0 where
-  pub locals : map ty_of draft.locals ≡ local_types f
-  pub parameters : length f.parameters ≡ draft.parameter_count
-  pub result : ty_of draft.result ≡ f.result
-  pub body : own ≡ f.body
+    fn get(&self, id: ItemId) -> Option<&PackedFunction> {
+        let (node, _job) = self.jobs.find(id)?;
+        let source = source_at(self.finished, node)?;
+        Some(&source.function)
+    }
+}
 
--- The draft has its parameters and its terms, and the passes can walk the body.
-abbrev pub IsReady : Draft → Packed → Type 0
-IsReady draft body =
-    (draft.parameter_count ≤ length draft.locals)
-    × IsScoped (length draft.locals) (body_of body)
-    × IsTame 0 (body_of body)
-    × IsTypedDraft draft (body_of body)
-
--- The drafts share their terms, and so their context.
-abbrev pub IsDerived : Offering → Context → (first : Function) → Draft → Packed → Type 0
-IsDerived Offers c first draft body =
-    (f : Function) × IsDraft f draft (body_of body)
-    × Derives Offers c.declarations first f
-    × Starts c.declarations f [] c.environment
-
--- Some more passes have run.
-abbrev pub Advances : Offering → (old new : Draft × Packed) → Type 0
-Advances Offers old new = Learns old.0.terms new.0.terms λ c.
-    (first : Function) → IsDerived Offers c first old.0 old.1 → IsDerived Offers c first new.0 new.1
+fn source_at<'p>(finished: &[Option<&'p Finished>], node: u32) -> Option<&'p Finished>
+    requires { node < length finished.now }
+    ensures { IfSome result λ it. slice_get finished.now node ≡ Some (Some it) }
+{
+    match at(finished, node as usize) {
+        Some(source) => Some(*source),
+        None => None,
+    }
+}

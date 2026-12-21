@@ -1,263 +1,187 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A state machine, from what its parts ensure.
+-- A function's MIR, from what its parts ensure.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
-use Rattle.body.specs.Coroutines as plan
-from Rattle.body.specs.Coroutines use StateMachine, awaits
-from Rattle.body.specs.Erasure use erase_table
-from Rattle.body.specs.Lemmas.Bodies use awaits_in_order
-from Rattle.body.specs.Lemmas.Built use built_parts
-from Rattle.body.specs.Lemmas.Plans use awaits_in-append
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Erasure use erase, erase_table
 use Rattle.body.specs.Lowering as Lower
-from Rattle.body.specs.Lowering use in_order, plain, single, ◌+++◌
-from Rattle.body.specs.Meaning use body_at, variables_of
-from Rattle.body.specs.Storage use Stored, after, awaits_in, is_planned, within
+from Rattle.body.specs.Lowering use in_order, plain
+from Rattle.body.specs.Meaning use body_at, declaration_of
 use Rattle.body.specs.Syntax
-from Rattle.body.specs.Syntax use statements
 from Rattle.body.specs.Types use Term
-from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
-from Rattle.body.types use handle-Body as Body, handle-Variable as Variable
-from Rattle.lower.specs.Internal.Framing use field_types, poll_body, typed_coroutine
-from Rattle.lower.specs.Internal.Scene use Covers, Scene, lang, number, seen, tables
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.types use
+    function-Declaration as Declaration, function-Home as Home, handle-Body as Body
+from Rattle.lower.specs.Internal.Scene use Scene, lang, number, tables, typed
 from Rattle.lower.specs.Known use Known
-from Rattle.lower.specs.Lemmas.Erasing.Order use visits_see
-from Rattle.lower.specs.Lemmas.Lists use bind_assoc
-from Rattle.lower.specs.Lowers use coroutine_lowering_with
-from Rattle.lower.specs.Order use bounds_among, coroutine_uses, function_uses, values_use
-from RattleDenotation.Coroutine use resumed
-from RattleLanguage.Options use bind, traverse
+from Rattle.lower.specs.Lemmas.Emitting.Scenes use counts
+from Rattle.lower.specs.Lemmas.Machines use function_from_parts, scene_of
+from Rattle.lower.specs.Lemmas.Sequences use append_skip
+from Rattle.lower.specs.Lowers use lowering_with
+from Rattle.mir.specs.Bodies use append
+from RattleLanguage.Options use bind
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Proofs.Quantifiers use
-    All-Contains, Contains-append_left, Contains-append_right, Contains-get_or
-from RattleLemmas.Proofs.Tests use eq_of_eqb
-from RattleLemmas.Quantifiers use Contains
-from RattleLemmas.Tests use IsTrue
-from RattleLists.Ends use is_empty
-from native.Bool use eqb
-from native.List use
-    drop, get_or, length, length-drop, length-map, take, take-append-drop, take_of_length-le
-from std.Bool use cond, true
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
+from RattleLemmas.Proofs.Lists.Appending use get_elem?-append_from, take-append_at
+from RattleLemmas.Proofs.Lists.Maps use get_elem?-map
+from RattleLists.Elements use still_at
+from native.List use drop, get_elem?, get_elem?-eq-get_or, length, length-append, length-map, take
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, map as option_map, none, some, some as Some
 from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (it : Stored) (body : Body) where
-  none_waits_after : (count : ℕ) (fields : List Variable)
-      → IsTrue (is_planned it body count fields)
-      → IsTrue (eqb (length (awaits_in (within it.nodes (after it body)))) 0)
-  unfolding is_planned
-  none_waits_after _ _ planned = grind_qf
+mod _ {A : Type 0} (first second : Option Mir.Body) (finish : Mir.Body → Option A) where
+  both_written : (a b : Mir.Body)
+      → first ≡ some a
+      → second ≡ some b
+      → bind (in_order [ first, second ]) finish ≡ finish (append a b)
+  both_written a b is_a is_b =
+      ap₂ (λ x y. bind (in_order [ x, y ]) finish) is_a is_b
+      ∙ ap (λ it. finish (append a it)) (append_skip b)
 
-  split_at_end :
-      body.field-0.start ≡ 0
-      → within it.nodes body.field-0 ++ within it.nodes (after it body) ≡ it.nodes
-  split_at_end starts =
-      let count : body.field-0.end - 0 ≡ body.field-0.end = omega in
-      let end = body.field-0.end in
-      ap₂ ◌++◌
-        (ap (λ start. take (end - start) (drop start it.nodes)) starts
-          ∙ ap (λ n. take n it.nodes) count)
-        (take_of_length-le (drop end it.nodes) {i = length it.nodes - end}
-          (omega (length-drop end it.nodes)))
-      ∙ take-append-drop end it.nodes
+second_refused : {A : Type 0} (first second : Option Mir.Body) (finish : Mir.Body → Option A)
+    → second ≡ none
+    → bind (in_order [ first, second ]) finish ≡ none
+second_refused none _ _ _ = refl
+second_refused (some a) second finish refused =
+    ap (λ it. bind (in_order [ some a, it ]) finish) refused
 
-bind_fails : {A B : Type 0} (first : Option A) (next : A → Option B)
-    → ((a : A) → next a ≡ none)
-    → bind first next ≡ none
-bind_fails none _ _ = refl
-bind_fails (some a) _ fails = fails a
+mod _ (s : Scene) where
+  pub typed_body : (typed s).body ≡ body_at (number s) (tables s) s.function.body.field-0
+  unfolding typed
+  typed_body = refl
 
-pub lacks_body : (it : Option Mir.Function) → bind it (λ its. some its.body) ≡ none → it ≡ none
-lacks_body none _ = refl
-lacks_body (some _) lacks = absurd cc
+  typed_result : (typed s).result ≡ number s s.function.result
+  unfolding typed
+  typed_result = refl
 
-mod _ (s : Scene) (c : Syntax.Coroutine) where
-  abbrev polls_by : Mir.Body → Mir.Function
-  polls_by body = resumed (record {
-    function = record {
-      generics = erase_table (lang s) c.function.table;
-      parameters = [ Mir.non_null, Mir.non_null ];
-      result = plan.mir_ty (lang s) c c.poll;
-      variables = plan.locals (lang s) c ++ [ plan.mir_ty (lang s) c c.poll ];
-      body = body;
-    };
-    tag = plan.frame_field (lang s) c 0;
-    tag_local = plan.tag (lang s) c;
-    label_count = plan.finished (lang s) c;
-  })
+  pub cursor_follows_flags : (f : Function) (first : ℕ)
+      → f ≡ s.function
+      → first ≡ s.convention.first_variable
+      → first + (length f.tables.declarations + length f.tables.flagged)
+        ≡ Lower.cursor_local (lang s) (typed s) s.convention
+  cursor_follows_flags f first same starts = rw (same, starts) (omega ((counts s).0, (counts s).1))
 
-  poll_is : plan.poll (lang s) c ≡ bind (poll_body s c) λ body. some (polls_by body)
-  poll_is = sym (
-      bind_assoc
-        (in_order [ plan.restore_all (lang s) c (plan.parameters (lang s) c),
-          Lower.lower_body (lang s) c.function (plan.convention (lang s) c) c.function.body ])
-        (λ body. some (single (Mir.label 0) +++ body)) λ body. some (polls_by body))
+  abbrev type_of_local : Syntax.Declaration → Mir.Ty
+  type_of_local x = elim x.home [
+    | Syntax.in_local ↦ erase (lang s) (typed s).table x.ty
+    | _ ↦ Mir.non_null
+  ]
 
-  -- The generics of the frame and of `create`, with a term for each field's type.
-  abbrev pub frame_generics : (written : List Mir.Ty) → Mir.Generics
-  frame_generics written =
-      let own = erase_table (lang s) c.function.table in
-      record own { terms = own.terms ++ map Mir.type_term written }
+  abbrev of_variables : List Mir.Ty
+  of_variables = map type_of_local (typed s).variables
 
-  abbrev pub frame_types : (written : List Mir.Ty) → List Mir.Ty
-  frame_types written =
-      let own = erase_table (lang s) c.function.table in
-      plan.as_terms (lang s) c (own.parameter_count + length own.terms) written
+  abbrev of_flags : List Mir.Ty
+  of_flags = map (λ _. Mir.bool) (typed s).flagged
 
-  abbrev pub creates : (written : List Mir.Ty) → Mir.Function
-  creates written = plan.create (lang s) c (frame_generics written) (frame_types written)
+  abbrev pub of_scratch : List Mir.Ty
+  of_scratch = [ Mir.non_null, Mir.non_null, Mir.usize, Mir.int Mir.u32, Mir.unit, Mir.raw_pointer,
+      Mir.non_null, Mir.non_null ]
 
-  abbrev machine_of : (written : List Mir.Ty) (poll drop : Mir.Function) → StateMachine
-  machine_of written poll drop = record {
-    frame = record {
-      generics = frame_generics written;
-      variants = [ plan.u32 ∷ frame_types written ];
-      hides_niche = true;
-      repr = Mir.default_repr;
-    };
-    create = creates written;
-    poll = poll;
-    finish = plan.finish (lang s) c;
-    drop = cond c.is_linear none (some drop);
-  }
+  abbrev locals : List Mir.Ty
+  locals = Lower.local_types (lang s) (typed s) s.convention
 
-  abbrev assembled : Option (List Mir.Ty) → (poll drop : Option Mir.Function) → Option StateMachine
-  assembled fields poll drop = bind fields λ written.
-      bind poll λ polling. bind drop λ dropping. some (machine_of written polling dropping)
+  variable_at : (x : ℕ) (declared : Declaration)
+      → get_elem? (tables s).declarations x ≡ Some declared
+      → get_elem? (typed s).variables x ≡ Some (declaration_of (number s) (tables s) declared)
+  unfolding typed
+  variable_at x declared found =
+      get_elem?-map (declaration_of (number s) (tables s)) (tables s).declarations x
+      ∙ ap (option_map (declaration_of (number s) (tables s))) found
 
-  machine_is :
-      plan.lower_coroutine (lang s) c
-      ≡ assembled (field_types s c) (plan.poll (lang s) c) (plan.drop (lang s) c)
-  machine_is = sym (
-      bind_assoc (traverse (plan.field_type (lang s) c) (plan.unshared (lang s) c))
-        (λ own. some (own ++ map (λ it. Mir.maybe_uninit (plan.mir_ty (lang s) c it.0)) c.shared))
-        λ written. assembled (some written) (plan.poll (lang s) c) (plan.drop (lang s) c))
+  declared_local : (x : ℕ) (declared : Declaration)
+      → get_elem? (tables s).declarations x ≡ Some declared
+      → get_elem? locals x ≡ Some (type_of_local (declaration_of (number s) (tables s) declared))
+  declared_local x declared found = still_at (of_variables ++ of_flags) of_scratch x (
+      still_at of_variables of_flags x (
+        get_elem?-map type_of_local (typed s).variables x
+        ∙ ap (option_map type_of_local) (variable_at x declared found)))
 
-  all_parts :
-      (fields : Option (List Mir.Ty)) (poll drop : Option Mir.Function) (written : List Mir.Ty)
-      (polling dropping : Mir.Function)
-      → fields ≡ some written
-      → poll ≡ some polling
-      → drop ≡ some dropping
-      → assembled fields poll drop ≡ some (machine_of written polling dropping)
-  all_parts _ _ _ _ _ _ has_fields polls drops = rw (has_fields, polls, drops)
+  pub local_in_local : (x : ℕ) (declared : Declaration)
+      → get_elem? (tables s).declarations x ≡ Some declared
+      → declared.home ≡ Home.InLocal
+      → get_elem? locals x ≡ Some (erase (lang s) (typed s).table (number s declared.ty))
+  local_in_local x declared found home = declared_local x declared found ∙ rw home refl
 
-  lacks_part : (fields : Option (List Mir.Ty)) (poll drop : Option Mir.Function)
-      → (poll ≡ none) ⊎ (drop ≡ none)
-      → assembled fields poll drop ≡ none
-  lacks_part fields _ _ (inl no_poll) = rw no_poll (bind_fails fields _ λ _. refl)
-  lacks_part fields poll _ (inr no_drop) =
-      rw no_drop (bind_fails fields _ λ _. bind_fails poll _ λ _. refl)
+  pub local_in_memory : (x : ℕ) (declared : Declaration)
+      → get_elem? (tables s).declarations x ≡ Some declared
+      → declared.home ≢ Home.InLocal
+      → get_elem? locals x ≡ Some Mir.non_null
+  local_in_memory x declared found elsewhere =
+      declared_local x declared found ∙ ap Some (by_home declared.home refl)
+    where
+      by_home : (home : Home)
+          → declared.home ≡ home
+          → type_of_local (declaration_of (number s) (tables s) declared) ≡ Mir.non_null
+      by_home Home.InLocal same = absurd (elsewhere same)
+      by_home _ same = rw same refl
 
-mod _ (known : Known) (c : Coroutine) (spare : List Term) where
-  abbrev pub scene : Scene
-  scene = record {
-    known = known;
-    function = c.function;
-    uses = coroutine_uses known c;
-    spare = spare;
-    convention = plain;
-  }
+  pub local_of_flag : (x : ℕ)
+      → length (tables s).declarations ≤ x
+      → x < length (tables s).declarations + length (tables s).flagged
+      → get_elem? locals x ≡ Some Mir.bool
+  local_of_flag x later inside =
+      let first = length (tables s).declarations in
+      let places = (typed s).flagged in
+      let flagged : x - first < length places = omega (counts s).1 in
+      still_at (of_variables ++ of_flags) of_scratch x {a = Mir.bool} (
+        get_elem?-append_from of_variables of_flags first x
+          (length-map (typed s).variables type_of_local ∙ (counts s).0) later
+        ∙ get_elem?-map (λ _. Mir.bool) places (x - first)
+        ∙ ap (option_map λ _. Mir.bool)
+            (get_elem?-eq-get_or places (Syntax.variable 0) {n = x - first} flagged))
 
-  pub covers_its_uses : Covers scene
-  covers_its_uses index default inside =
-      let f = c.function in
-      let bounds = bounds_among known f.table f.generics.parameters in
-      All-Contains (Contains (seen scene)) (coroutine_uses known c)
-        (get_or (function_uses f) index default)
-        (visits_see known f.generics f.table (coroutine_uses known c) [])
-        (Contains-append_left (bounds ++ function_uses f)
-          (c.frame ∷ c.poll ∷ values_use f.table (map (λ slot. slot.0) c.shared)) _
-          (Contains-append_right bounds (function_uses f) _
-            (Contains-get_or (function_uses f) index default inside)))
+  pub scratch_comes_last : (count : ℕ)
+      → count ≡ length (tables s).declarations + length (tables s).flagged
+      → take count locals ++ of_scratch ≡ locals
+  scratch_comes_last count same =
+      let long : length (of_variables ++ of_flags) ≡ count = omega ((counts s).0, (counts s).1,
+        length-append of_variables of_flags, length-map (typed s).variables type_of_local,
+        length-map (typed s).flagged λ _. Mir.bool) in
+      ap (◌++ of_scratch) (take-append_at (of_variables ++ of_flags) of_scratch count long)
 
-  pub awaits_are_listed :
-      awaits (statements (typed_coroutine scene c).function.body)
-      ≡ map
-          (λ its. (variables_of (number scene) (tables scene) its.0.kept,
-            body_at (number scene) (tables scene) its.1.field-0))
-          c.awaits
-  awaits_are_listed =
-      let it = tables scene in
-      let body = c.function.body in
-      let built = built_parts it body c.function.is_built in
-      let none_after : awaits_in (within it.nodes (after it body)) ≡ [] =
-        is_empty _ (eq_of_eqb _ 0 (none_waits_after it body _ _ c.is_planned)) in
-      let all_inside : awaits_in (within it.nodes body.field-0) ≡ c.awaits =
-        sym (ap (awaits_in (within it.nodes body.field-0) ++◌) none_after ∙ append-nil _)
-        ∙ sym (awaits_in-append (within it.nodes body.field-0) (within it.nodes (after it body)))
-        ∙ ap awaits_in (split_at_end it body (eq_of_eqb _ 0 built.starts))
-        ∙ sym c.lists_awaits in
-      awaits_in_order (number scene) it body c.function.is_built body.field-0 built.whole
-      ∙ ap (map _) all_inside
+mod _ (known : Known) (f : Function) (spare : List Term) (at : Body) (is_whole : at ≡ f.body) where
+  whole_body :
+      let s = scene_of known f spare in
+      Lower.lower_body (lang s) (typed s) plain (typed s).body
+      ≡ Lower.lower_body (lang s) (typed s) plain (body_at (number s) (tables s) at.field-0)
+  whole_body =
+      let s = scene_of known f spare in
+      let same : (typed s).body ≡ body_at (number s) (tables s) at.field-0 =
+        typed_body s
+        ∙ ap (λ (it : Body). body_at (number s) (tables s) it.field-0) (sym is_whole) in
+      ap (Lower.lower_body (lang s) (typed s) plain) same
 
-  pub counts_awaits : plan.finished (lang scene) (typed_coroutine scene c) ≡ length c.awaits + 1
-  counts_awaits = ap (◌+ 1) (ap length awaits_are_listed ∙ length-map c.awaits _)
-
-  pub poll_from_body : (body : Mir.Body)
-      → let its = lang scene in
-        let typed_c = typed_coroutine scene c in
-        poll_body scene typed_c ≡ some body
-        → plan.poll its typed_c
-          ≡ some (resumed (record {
-            function = record {
-              generics = erase_table its typed_c.function.table;
-              parameters = [ Mir.non_null, Mir.non_null ];
-              result = plan.mir_ty its typed_c typed_c.poll;
-              variables = plan.locals its typed_c ++ [ plan.mir_ty its typed_c typed_c.poll ];
-              body = body;
-            };
-            tag = plan.frame_field its typed_c 0;
-            tag_local = plan.tag its typed_c;
-            label_count = plan.finished its typed_c;
-          }))
-  poll_from_body _ found =
-      poll_is scene (typed_coroutine scene c)
-      ∙ ap (λ it. bind it λ body. some (polls_by scene (typed_coroutine scene c) body)) found
-
-  pub machine_from_parts : (written : List Mir.Ty) (poll drop : Mir.Function)
-      → let its = lang scene in
-        let typed_c = typed_coroutine scene c in
-        let own = erase_table its typed_c.function.table in
-        let generics = record own { terms = own.terms ++ map Mir.type_term written } in
-        let types = plan.as_terms its typed_c (own.parameter_count + length own.terms) written in
-        field_types scene typed_c ≡ some written
-        → plan.poll its typed_c ≡ some poll
-        → plan.drop its typed_c ≡ some drop
-        → coroutine_lowering_with known c spare
-          ≡ some (record {
-            frame = record {
-              generics = generics;
-              variants = [ plan.u32 ∷ types ];
-              hides_niche = true;
-              repr = Mir.default_repr;
-            };
-            create = plan.create its typed_c generics types;
-            poll = poll;
-            finish = plan.finish its typed_c;
-            drop = cond c.is_linear none (some drop);
+  pub lowered_from_parts : (flags body : Mir.Body) (made : Mir.Function)
+      → let s = scene_of known f spare in
+        let locals = Lower.local_types (lang s) (typed s) plain in
+        Lower.start_flags (lang s) (typed s) plain ≡ some flags
+        → Lower.lower_body (lang s) (typed s) plain (body_at (number s) (tables s) at.field-0)
+          ≡ some body
+        → made.generics ≡ erase_table (lang s) (typed s).table
+        → made.parameters ≡ take f.parameter_count locals
+        → made.result ≡ erase (lang s) (typed s).table (number s f.result)
+        → made.variables ≡ drop f.parameter_count locals
+        → made.body ≡ append (append Mir.skip flags) body
+        → lowering_with known f spare ≡ some made
+  lowered_from_parts flags body made are_flags is_body generics parameters result variables
+        written =
+      let s = scene_of known f spare in
+      function_from_parts known f spare
+      ∙ both_written _ _ _ flags body are_flags (whole_body ∙ is_body)
+      ∙ ap some (
+          sym λ i. record {
+            generics = generics i;
+            parameters = parameters i;
+            result = (result ∙ ap (erase (lang s) (typed s).table) (sym (typed_result s))) i;
+            variables = variables i;
+            body = written i;
           })
-  unfolding coroutine_lowering_with
-  machine_from_parts written poll drop has_fields polls drops =
-      let typed_c = typed_coroutine scene c in
-      machine_is scene typed_c
-      ∙ all_parts scene typed_c _ _ _ written poll drop has_fields polls drops
 
-  pub refused_with_part :
-      let its = lang scene in
-      let typed_c = typed_coroutine scene c in
-      (poll_body scene typed_c ≡ none) ⊎ (plan.drop its typed_c ≡ none)
-      → coroutine_lowering_with known c spare ≡ none
-  unfolding coroutine_lowering_with
-  refused_with_part lacks =
-      let typed_c = typed_coroutine scene c in
-      machine_is scene typed_c
-      ∙ lacks_part scene typed_c _ _ _ (elim lacks [
-        | inl no_body ↦ inl (
-            poll_is scene typed_c
-            ∙ ap (λ it. bind it λ body. some (polls_by scene typed_c body)) no_body)
-        | inr other ↦ inr other
-      ])
+  pub refused_with_body :
+      let s = scene_of known f spare in
+      Lower.lower_body (lang s) (typed s) plain (body_at (number s) (tables s) at.field-0) ≡ none
+      → lowering_with known f spare ≡ none
+  refused_with_body refused =
+      function_from_parts known f spare ∙ second_refused _ _ _ (whole_body ∙ refused)

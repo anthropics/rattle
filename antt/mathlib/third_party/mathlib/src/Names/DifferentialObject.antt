@@ -1,53 +1,57 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `DifferentialObject`.
+-- What the library has under `Digraph`.
 
-pub from mathlib.Algebra.Homology.DifferentialObject.DifferentialObject use
-    d_squared_apply, d_squared_apply_assoc, eq_to_hom-f', eq_to_hom-f'_assoc, obj_eq_to_hom,
-    obj_eq_to_hom-d, obj_eq_to_hom-d_assoc, obj_eq_to_hom_refl
-pub from mathlib.CategoryTheory.DifferentialObject use DifferentialObject
-pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject use
-    Hom, HomSubtype, category_of_differential_objects, coded, comp-f,
-    concrete_category_of_differential_objects, d_squared, d_squared_assoc, eq_to_hom-f, ext,
-    ext_iff, forget_faithful, has_forget₂, has_shift, has_zero_hom, has_zero_morphisms,
-    has_zero_object, id-f, iso_app-hom, iso_app-inv, iso_app_refl, iso_app_symm, iso_app_trans,
-    mk_iso-hom-f, mk_iso-inv-f, shift_functor, shift_functor-map-f, shift_functor-obj-d,
-    shift_functor-obj-obj, shift_functor_add-hom-app-f, shift_functor_add-inv-app-f,
-    shift_zero-hom-app-f, shift_zero-inv-app-f, zero-f
-unfoldable pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject use
-    forget, iso_app, mk_iso, shift_functor_add, shift_zero
-pub mod Hom where
-  pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject.Hom use
-      coded, comm, comm_assoc, comp-f, ext, ext_iff, id-f
-  unfoldable pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject.Hom use comp, id
-pub mod HomSubtype where
-  pub from mathlib.CategoryTheory.DifferentialObject.DifferentialObject.HomSubtype use
-      coded, fun_like
+pub from mathlib.Combinatorics.Digraph.Basic use Digraph
+pub from mathlib.Combinatorics.Digraph.Basic.Digraph use
+    Adj-Injective, Adj-decidable_rel, Adj-inj, Adjᵖ, IsSubgraph, SDiff-adj_decidable, bot-Adj,
+    bot-adj_decidable, coded, compl-Adj, compl-adj_decidable, complete_atomic_boolean_algebra,
+    complete_bipartite_graph-Adj, complete_digraph-eq-top, default_def, distrib_lattice,
+    empty_digraph-eq-bot, ext, ext_iff, fintype, has_compl, has_le, has_max, has_min, i_inf-Adj,
+    i_inf-Adjᵖ, i_sup-Adj, i_sup-Adjᵖ, inf-Adj, inf-adj_decidable, inf_set, inhabited, mk,
+    mk'_apply_Adj, mk-inj_eq, nontrivial, partial_order, s_inf-Adj, s_sup-Adj, sdiff, sdiff-Adj,
+    sup-Adj, sup-adj_decidable, sup_set, top-Adj, top-adj_decidable, unique
+unfoldable pub from mathlib.Combinatorics.Digraph.Basic.Digraph use
+    IsSubgraphᵖ, complete_bipartite_graph, complete_digraph, empty_digraph, mk'
+pub from mathlib.Combinatorics.Digraph.Orientation.Digraph use
+    to_simple_graph_inclusive-bot, to_simple_graph_inclusive-top, to_simple_graph_inclusive_mono,
+    to_simple_graph_inclusive_mono-gcongr, to_simple_graph_strict-bot, to_simple_graph_strict-top,
+    to_simple_graph_strict_mono, to_simple_graph_strict_mono-gcongr,
+    to_simple_graph_strict_subgraph_to_simple_graph_inclusive
+unfoldable pub from mathlib.Combinatorics.Digraph.Orientation.Digraph use
+    to_simple_graph_inclusive, to_simple_graph_strict
+pub mod IsSubgraph where
+  pub from mathlib.Combinatorics.Digraph.Basic.Digraph.IsSubgraph use eq-le, fold, «unfold»
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Homology.DifferentialObject.DifferentialObject.d_squared_apply,
-    mathlib.Algebra.Homology.DifferentialObject.DifferentialObject.d_squared_apply_assoc,
-    mathlib.Algebra.Homology.DifferentialObject.DifferentialObject.obj_eq_to_hom_refl,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.Hom.comm_assoc,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.Hom.comp-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.Hom.id-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.comp-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.d_squared_assoc,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.eq_to_hom-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.id-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.iso_app-hom,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.iso_app-inv,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.iso_app_refl,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.iso_app_symm,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.iso_app_trans,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.mk_iso-hom-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.mk_iso-inv-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.shift_functor_add-hom-app-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.shift_functor_add-inv-app-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.shift_zero-hom-app-f,
-    mathlib.CategoryTheory.DifferentialObject.DifferentialObject.shift_zero-inv-app-f)
+pub ruleset unmarked = (mathlib.Combinatorics.Digraph.Basic.Digraph.Adj-decidable_rel,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.bot-adj_decidable,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.compl-adj_decidable,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.inf-adj_decidable,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.SDiff-adj_decidable,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.sup-adj_decidable,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.top-adj_decidable)
 
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.DifferentialObject.DifferentialObject.HomSubtype.fun_like,
-      mathlib.CategoryTheory.DifferentialObject.DifferentialObject.concrete_category_of_differential_objects)
+pub ruleset simps = (mathlib.Combinatorics.Digraph.Basic.Digraph.Adj-inj,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.IsSubgraph.eq-le,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.bot-Adj,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.complete_bipartite_graph-Adj,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.i_inf-Adj,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.i_inf-Adjᵖ,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.i_sup-Adj,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.i_sup-Adjᵖ,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.mk'_apply_Adj,
+    mathlib.Combinatorics.Digraph.Basic.Digraph.top-Adj,
+    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive-bot,
+    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive-top,
+    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict-bot,
+    mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict-top)
+
+pub ruleset gcongr =
+    (mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive_mono-gcongr,
+      mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict_mono-gcongr)
+
+pub ruleset grw_rules =
+    (mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_inclusive_mono-gcongr,
+      mathlib.Combinatorics.Digraph.Orientation.Digraph.to_simple_graph_strict_mono-gcongr)

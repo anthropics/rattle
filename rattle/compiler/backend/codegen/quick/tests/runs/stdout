@@ -1,31 +1,25 @@
-mir-deep-words: true
-mir-deep-promoted: true
-mir-deep-lent: true
-mir-deep-by-value: true
-code-deep-words: true
-code-deep-promoted: true
-code-deep-lent: true
-code-deep-by-value: true
-code-deep-chained: true
-code-deep-generic: true
-declined in recursions: 0
-mir-returns-0: true
-mir-returns-1: true
-mir-returns-2: true
-mir-returns-3: true
-mir-returns-4: true
-mir-returns-5: true
-mir-traps-0: true
-mir-traps-1: true
-compiled from MIR is at least 270: true
-code-returns-0: true
-code-returns-1: true
-code-returns-2: true
-code-returns-3: true
-code-returns-4: true
-code-returns-5: true
-code-traps-0: true
-code-traps-1: true
-compiled from code is at least 255: true
-mir-panics: true
-declined in panics: 0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "flat_searches",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/backend/abi/tables",
+        "//compiler/backend/codegen/baseline/tests/programs:test_programs",
+        "//compiler/backend/codegen/baseline:x64_backend",
+        "//compiler/backend/codegen/quick:flat",
+        "//compiler/backend/object",
+        "//compiler/backend/passes/quick-specialize:specializer",
+        "//compiler/base",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//library/std",
+    ],
+)

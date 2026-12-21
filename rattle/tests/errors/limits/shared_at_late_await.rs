@@ -1,40 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this holds a value from `waits_first`, but `(Cursor, Cursor)` doesn't implement `Send`, since `*const u8` doesn't implement `Send`
+  --> shared_at_late_await.rs:39:19
+   |
+39 |     on_any_thread(waits_first());
+   |                   ^^^^^^^^^^^^^
 
-//! So many variables cross so many awaits here that most live in the frame. One that is moved out of
-//! and assigned again doesn't, and counts only at the awaits where it holds a value.
-
-use std::ptr::null;
-
-struct Cursor(*const u8);
-
-async fn tick() {}
-
-fn spend(_start: Cursor, _end: Cursor) {}
-
-fn on_any_thread(_future: impl Send) {}
-
-macro_rules! threefold { ($($step:tt)*) => { $($step)* $($step)* $($step)* }; }
-macro_rules! ninefold { ($($step:tt)*) => { threefold! { threefold! { $($step)* } } }; }
-
-macro_rules! busy {
-    ($name:ident, |$range:ident| $last:block) => {
-        async fn $name() {
-            ninefold! { ninefold! { let _note = String::new(); } }
-            let mut $range = (Cursor(null()), Cursor(null()));
-            spend($range.0, $range.1);
-            ninefold! { ninefold! { tick().await; } }
-            $range = (Cursor(null()), Cursor(null()));
-            $last
-        }
-    };
-}
-
-busy!(waits_first, |range| {
-    tick().await;
-    spend(range.0, range.1);
-});
-
-fn main() {
-    on_any_thread(waits_first());
-}
+found 1 error

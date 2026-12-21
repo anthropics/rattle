@@ -1,1177 +1,1558 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Going back through a run, the events of a processor up to its last use of bytes that it already
--- holds are set aside. The reference makes them when the bytes are read.
-use X86.Base.Address.{
-  ByteUpdate, Bytes, Bytes-loc, Contents, Loc, Loc-place, PAddr, byteAfter, newBytes,
-}
+-- Constants and addresses, written and read.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Lts
-use X86.Base.Prelude.{compareNat}
-use X86.Base.Table
-use X86.Base.Table.{Table}
-use X86.Config.Config.{Config, CpuModel}
-use X86.Config.Profile.{Profile}
+use X86.Base.Prelude.{compareNat, ltb_iff, ◌<ᵇ◌}
+use X86.Base.Size.{Size16Up, eqSize16Up}
+use X86.Base.Size.Size16Up.{b16, b32, b64}
+use X86.Config.Choice.{Choice}
+use X86.Decode.DecodeM
+use X86.Decode.DecodeM.{
+  DecodeM, DecodeState, ModrmAddress, PrefixField, TupleType, byTwoBits, change, changeHead,
+  dialect, dispScale, displacement, head, in64BitMode, mayReject, modrm, modrmAddress16,
+  modrmAddress32, parse, pure, state, ◌>>=◌,
+}
+use X86.Decode.Head.{Dialect, Dialect-is64Bit, Head}
+use X86.Decode.Parser
+use X86.Decode.Parser.{Parser}
+use X86.Decode.Parser.Parser.{ret}
+use X86.Encode.Address.{
+  RmBytes, Writing, address16, address32, addressBytes, baseOf, baseless, displaced, indexOf, rm16,
+  signedBytes, withSib,
+}
+use X86.Encode.Field.{form, rm}
+use X86.Encode.Form.{upper}
+use X86.Encode.Operands.{RmField-base, RmField-baseNumber, RmField-indexNumber}
+use X86.Encode.Operands.RmField.{mem, vsib}
+use X86.Encode.Prefixes.{bit3, bit4, byte, flag}
 use X86.Init.{
-  Bool, DecidableEq, Fin, List, Nat, Option, [], addNat, eqBits, eqBool, eqFin, eqList, eqNat,
-  eqPair, false, inl, inr, modNat, mulNat, ne_of_beq_false, none, refl, some, true, !◌, ◌!=◌, ◌&&◌,
-  ◌*◌, ◌++◌, ◌==◌, ◌∈◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌,
+  Bool, List, Nat, Option, [], addNat, divNat, eqBits, eqNat, eqOption, false, inl, inr, max,
+  modNat, mulBits, mulNat, ne_of_beq_false, none, refl, some, subNat, suc, true, zero, !◌,
+  if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌==◌, ◌^◌, ◌||◌, ◌∈◌, ◌∷◌,
+  ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌,
 }
-use X86.Machine.Label
-use X86.Machine.Label.{Label}
-use X86.Machine.Machine.{X86Machine}
-use X86.Machine.Memory
-use X86.Machine.Memory.{
-  Agent, BufferEntry, BufferEntry-bytes, BufferEntry-isFence, Fence, MemEvent, Memory, eqAgent,
-  eqBufferedFence, x86Memory,
-}
-use X86.Machine.Memory.BufferEntry.{write}
-use X86.Machine.Memory.BufferedFence.{mfence}
-use X86.Machine.Memory.Fence.{buffered, discardPrefetch, discardRewritten, drain, lfence}
-use X86.Machine.Memory.MemEvent.{rmw, walkRead, walkUpdate}
-use X86.Machine.Memory.RmwKind.{implicit, lock}
-use X86.Machine.Mmu.{Mmu}
-use X86.Machine.PageEntry.{PageEntry}
-use X86.Machine.Processor
-use X86.Machine.Processor.{
-  Isa, Processor, ProcessorEvent, ProcessorEvent-access, ProcessorEvent-isLocal,
-  ProcessorEvent-isWalkUpdate, ProcessorEvent-ofTranslation,
-}
-use X86.Machine.ReadAhead
-use X86.Machine.ReadAhead.{Bytes-unmark, EarlyRead, EarlyRead-claim, EarlyRead-forward, ReadAhead}
-use X86.Machine.Request.{PlatformReq, PlatformReq-Ans, Req, Req-Ans, VirtReq}
-use X86.Machine.Request.PlatformReq.{clock, eoi, invlpgb, ipi, random, readMsr, writeMsr}
-use X86.Machine.Shootdown.{Machine-ShootdownPrefetch, Machine-shootdown, Machine-splitShootdown}
-use X86.Machine.Step.{Machine-Serve, Machine-Step, Processor-Answer, Processor-Step, machine}
-use X86.Machine.Step.Machine-Step.{memory, shootdown, timer}
-use X86.Machine.Step.Processor-Answer.{
-  any, changeTlb, choice, persist, readApic, translatePhysical, virt, writeApic,
-}
-use X86.Machine.Step.Processor-Step.{
-  answer, answerEarly, interrupt, lease, raise, readAhead, resume, setDirty, walk,
-}
-use X86.Machine.Timers.{Machine-timerStep}
-use X86.Machine.Tlb
 use X86.Proofs.Basics.{
-  all_mono, and_left, and_right, beq_false_of_ne, beq_self, by_cases, eq_of_beq, foldl_append,
-  get_set_other, get_set_same, map_same, mem_of_take, or_true,
+  and_left, and_right, beq_false_of_ne, beq_self, by_cases, by_option, eq_of_beq, false_of_not,
 }
-use X86.Proofs.Bytes.{Contents-get_writes, place_values}
-use X86.Proofs.Ex86.{
-  History, Queues, Rest, Rest-enqueue, Rest-follows, Rest-internal, Rest-lfence, Rest-load,
-  Rest-nil, Rest-serve, Rest-skip, Sees, Sees-served, by_agent, cut, set_get, set_set,
+use X86.Proofs.Encode.Feed.{
+  Parser-feed, Parser-feed_bind, Parser-feed_byte, Parser-feed_bytes, Parser-feed_bytes_eq,
+  Parser-feed_bytes_length, Parser-feed_ret, bits, field_eq, length_append, none_ne, of_bind,
+  shift_eq, some_inj,
 }
-use X86.Proofs.GuestPaging.{
-  MemEvent-paging, Mmu-Fill-table, Mmu-SetDirty-table, Mmu-Translate-table, Tabled,
-}
-use X86.State.Mode.{Regs-paging}
-use X86.State.Paging.{Paging}
-use X86.State.Translation.{Access}
+use X86.Proofs.Encode.Head.{Tidy}
+use X86.State.Mode
+use X86.State.Regs.{Gpr, Gpr-number, Gpr-ofBits, Gpr-ofNumber, eqGpr}
+use X86.State.Regs.Gpr.{rax, rbp, rbx, rdi, rsi, rsp}
+use X86.Std.BitVec
 use X86.Std.List
 use X86.Std.Option
-use X86.Theory.Ex86.{BufferEntry-event, Bytes-outside, MemEvent-foreign, MemEvent-within}
-use X86.Theory.Runs.{
-  Label-dataAccess, Label-passes, MemEvent-isData, ProcessorEvent-blocks, ProcessorEvent-moves,
-  ReadAhead-unused, Reordered,
+use X86.Syntax.Operand.{AddrOrigin, Index, Scale, Scale-shift}
+use native.Nat.{
+  add-mod_right, add-mul-mod_self_left, div-div-eq-div-mul, mod-add-div, mod-eq_of_lt, mod-lt,
+  one-le-pow, pow-le-pow_right,
 }
-use X86.Theory.Theorems
-use std.Bool.{false≢true}
-use std.List.{append-nil, append_assoc, map-append}
+use std.List.{append-nil}
 use std.Path.{ap, subst, sym, ◌∙◌}
 
-abbrev pub EarlyRead-entries : MemEvent → List BufferEntry
-EarlyRead-entries (MemEvent.store kind bytes) = [ write kind bytes ]
-EarlyRead-entries (MemEvent.fence (buffered m)) = [ BufferEntry.fence m ]
-EarlyRead-entries _ = []
+unfoldable pub run : {α : Type 0} (m : DecodeM α) (s : DecodeState) (bs : List Byte)
+    → Option ((α × DecodeState) × List Byte)
+run m s bs = Parser-feed (m s) bs
 
-abbrev EarlyRead-passed : MemEvent → Bool
-EarlyRead-passed (MemEvent.fence drain) = false
-EarlyRead-passed (MemEvent.fence (buffered mfence)) = false
-EarlyRead-passed (MemEvent.store _ _) = true
-EarlyRead-passed (MemEvent.fence _) = true
-EarlyRead-passed _ = false
+unfoldable pub monad : Unit {0}
+unfolding run Parser-feed pure ◌>>=◌ Parser.bind Parser.byte state change parse DecodeM.invalid
+    mayReject DecodeM.require head dialect in64BitMode changeHead
+monad = tt
 
-EarlyRead-after : MemEvent → Bytes → Bytes
-EarlyRead-after e bytes =
-    List.map
-      (λ y.
-        (y.0, List.foldl (byteAfter y.0) y.1 (List.map BufferEntry-bytes (EarlyRead-entries e))))
-      bytes
+pub run_bind : {α β : Type 0} (s : DecodeState) (bs : List Byte) (m : DecodeM α) (f : α → DecodeM β)
+    → run (◌>>=◌ m f) s bs ≡ Option.bind (run m s bs) λ x. run (f x.0.0) x.0.1 x.1
+unfolding run ◌>>=◌
+run_bind s bs m f = Parser-feed_bind (m s) (λ x. f x.0 x.1) bs
 
-data EarlyRead-Takes (bytes : Bytes) : MemEvent → Type 0 where
-  loads : EarlyRead-Takes bytes (MemEvent.load bytes)
-  fetches : {loc : Loc} {v : Option (List Byte)} → EarlyRead-Takes bytes (MemEvent.fetch loc v)
+pub run_pure :
+    {α : Type 0} (s : DecodeState) (bs : List Byte) (a : α) → run (pure a) s bs ≡ some ((a, s), bs)
+unfolding monad
+run_pure s bs a = refl
 
--- Events to come, while some of these bytes are held.
-data EarlyRead-Uses : List Bytes → List MemEvent → Type 0 where
-  nil : {rs : List Bytes} → EarlyRead-Uses rs []
-  take :
-      {r : Bytes} {rs : List Bytes} {e : MemEvent} {es : List MemEvent}
-      (takes : EarlyRead-Takes r e) (rest : EarlyRead-Uses rs es)
-      → EarlyRead-Uses (r ∷ rs) (e ∷ es)
-  pass :
-      {r : Bytes} {rs : List Bytes} {e : MemEvent} {es : List MemEvent}
-      (ok : EarlyRead-passed e ≡ true)
-      (rest : EarlyRead-Uses (List.map (EarlyRead-after e) (r ∷ rs)) es)
-      → EarlyRead-Uses (r ∷ rs) (e ∷ es)
-  skip :
-      {r : Bytes} {rs : List Bytes} {loc : Loc} {v : Option (List Byte)} {es : List MemEvent}
-      (rest : EarlyRead-Uses (r ∷ rs) es)
-      → EarlyRead-Uses (r ∷ rs) (MemEvent.fetch loc v ∷ es)
+pub run_state : (s : DecodeState) (bs : List Byte) → run state s bs ≡ some ((s, s), bs)
+unfolding monad
+run_state s bs = refl
 
--- ## What one step of a processor does to the bytes it holds
+pub run_change : (s : DecodeState) (bs : List Byte) (f : DecodeState → DecodeState)
+    → run (change f) s bs ≡ some ((tt, f s), bs)
+unfolding monad
+run_change s bs f = refl
 
-abbrev EarlyRead-loaded : List EarlyRead → List Bytes
-EarlyRead-loaded rs = List.map (λ r. r.bytes) (List.filter (λ r. ! r.code) rs)
+pub run_parse : {α : Type 0} (s : DecodeState) (bs : List Byte) (p : Parser α)
+    → run (parse p) s bs ≡ Option.map (λ x. ((x.0, s), x.1)) (Parser-feed p bs)
+unfolding run parse Parser-feed
+run_parse s bs p =
+    Parser-feed_bind p (λ a. ret (a, s)) bs ∙ by_option (Parser-feed p bs) (λ e. rw e) λ x e. rw e
 
-loaded_map : (f : EarlyRead → EarlyRead) (g : Bytes → Bytes)
-    → ((r : EarlyRead) → ((f r).code ≡ r.code) × ((f r).bytes ≡ g r.bytes))
-    → (rs : List EarlyRead) → List.map g (EarlyRead-loaded rs) ≡ EarlyRead-loaded (List.map f rs)
-loaded_map f g h [] = refl
-loaded_map f g h (r ∷ rs) =
-    by_cases r.code (λ c. rw ((h r).0, c) (loaded_map f g h rs))
-      λ c. rw ((h r).0 ∙ c, (h r).1, c) (ap (g r.bytes ∷◌) (loaded_map f g h rs))
+pub run_invalid :
+    {α : Type 0} (s : DecodeState) (bs : List Byte) → run {α = α} DecodeM.invalid s bs ≡ none
+unfolding monad
+run_invalid s bs = refl
 
-loaded_append : (xs ys : List EarlyRead)
-    → EarlyRead-loaded (xs ++ ys) ≡ EarlyRead-loaded xs ++ EarlyRead-loaded ys
-loaded_append [] ys = refl
-loaded_append (r ∷ xs) ys =
-    by_cases r.code (λ c. rw c (loaded_append xs ys))
-      λ c. rw c (ap (r.bytes ∷◌) (loaded_append xs ys))
+pub run_mayReject : (s : DecodeState) (bs : List Byte) (c : Choice) → run (mayReject c) s bs ≡ none
+unfolding monad
+run_mayReject s bs c = refl
 
-abbrev EarlyRead-reads : Option ReadAhead → List Bytes
-EarlyRead-reads none = []
-EarlyRead-reads (some x) = EarlyRead-loaded x.reads
+pub run_ite : {α : Type 0} (s : DecodeState) (bs : List Byte) (c : Bool) (p q : DecodeM α)
+    → run (if c then p else q) s bs ≡ (if c then run p s bs else run q s bs)
+run_ite s bs true p q = refl
+run_ite s bs false p q = refl
 
-abbrev EarlyRead-Clean : (PAddr → Bool) → Option ReadAhead → Type 0
-EarlyRead-Clean shared none = Unit
-EarlyRead-Clean shared (some y) = (a : ByteUpdate) → a ∈ y.marked → shared a.addr ≡ false
+pub run_require : (s : DecodeState) (bs : List Byte) (b : Bool)
+    → run (DecodeM.require b) s bs ≡ (if b then some ((tt, s), bs) else none)
+unfolding monad
+run_require s bs true = refl
+run_require s bs false = refl
 
--- The step asks nothing and leaves the buffers alone.
-abbrev EarlyRead-quiet : ProcessorEvent → Bool
-EarlyRead-quiet (ProcessorEvent.speculative (MemEvent.load _)) = true
-EarlyRead-quiet (ProcessorEvent.speculative (rmw implicit _)) = true
-EarlyRead-quiet (ProcessorEvent.memory e) = ! MemEvent-isData e
-EarlyRead-quiet (ProcessorEvent.speculative e) = ! MemEvent-isData e
-EarlyRead-quiet (ProcessorEvent.early e) = ! MemEvent-isData e
-EarlyRead-quiet _ = true
+pub run_head : (s : DecodeState) (bs : List Byte) → run head s bs ≡ some ((s.head, s), bs)
+unfolding monad
+run_head s bs = refl
 
-data EarlyRead-Effect (shared : PAddr → Bool)
-    : List Bytes → ProcessorEvent → List Bytes → Type 0 where
-  drop : {rs : List Bytes} {e : ProcessorEvent} (ok : EarlyRead-quiet e ≡ true)
-      → EarlyRead-Effect shared rs e []
-  keep :
-      {rs : List Bytes} {e : ProcessorEvent} (ok : EarlyRead-quiet e ≡ true)
-      (free : ProcessorEvent-blocks e ≡ false)
-      → EarlyRead-Effect shared rs e rs
-  asks : {rs : List Bytes} {e : MemEvent} → EarlyRead-Effect shared rs (ProcessorEvent.memory e) []
-  pass : {r : Bytes} {rs : List Bytes} {e : MemEvent} (ok : EarlyRead-passed e ≡ true)
-      → EarlyRead-Effect shared
-          (r ∷ rs)
-          (ProcessorEvent.memory e)
-          (List.map (EarlyRead-after e) (r ∷ rs))
-  take : {r : Bytes} {rs : List Bytes} {e : MemEvent} (takes : EarlyRead-Takes r e)
-      → EarlyRead-Effect shared (r ∷ rs) (ProcessorEvent.early e) rs
-  skip : {r : Bytes} {rs : List Bytes} {loc : Loc} {v : Option (List Byte)}
-      → EarlyRead-Effect shared (r ∷ rs) (ProcessorEvent.early (MemEvent.fetch loc v)) (r ∷ rs)
-  read :
-      {rs : List Bytes} {b y : Bytes}
-      (same : (z : PAddr × Byte) → z ∈ y → shared z.0 ≡ true → z ∈ b)
-      → EarlyRead-Effect shared rs (ProcessorEvent.speculative (MemEvent.load b)) (rs ++ [ y ])
+pub run_dialect : (s : DecodeState) (bs : List Byte) → run dialect s bs ≡ some ((s.dialect, s), bs)
+unfolding monad
+run_dialect s bs = refl
 
-unfenced : (q : List BufferEntry) (e : MemEvent)
-    → EarlyRead-passed e ≡ true
-    → List.any q (BufferEntry-isFence mfence) ≡ false
-    → List.any (q ++ EarlyRead-entries e) (BufferEntry-isFence mfence) ≡ false
-unfolding BufferEntry-isFence
-unfenced [] (MemEvent.fence (buffered mfence)) ok h = absurd (false≢true ok)
-unfenced [] _ ok h = refl
-unfenced (x ∷ q) e ok h = let rest = unfenced q e ok grind_qf in grind_qf
+pub run_long : (s : DecodeState) (bs : List Byte)
+    → run in64BitMode s bs ≡ some ((Dialect-is64Bit s.dialect, s), bs)
+unfolding monad
+run_long s bs = refl
 
-all_map : {α β : Type 0} (P : β → Type 0) (f : α → β) (xs : List α)
-    → ((x : α) → x ∈ xs → P (f x))
-    → (y : β) → y ∈ List.map f xs
-    → P y
-all_map P f [] h y m = elim m [ ]
-all_map P f (x ∷ xs) h _ ◌∈◌.head = h x ◌∈◌.head
-all_map P f (x ∷ xs) h y (◌∈◌.tail m) = all_map P f xs (λ z k. h z (◌∈◌.tail k)) y m
+pub run_modrm : (s : DecodeState) (bs : List Byte) (m : Byte)
+    → s.head.modrm ≡ some m
+    → run modrm s bs ≡ some ((m, s), bs)
+unfolding monad modrm
+run_modrm s bs m e =
+    subst
+      (λ o.
+        let t = record s { head = record (s.head) { modrm = o } } in
+        o ≡ some m → run modrm t bs ≡ some ((m, t), bs))
+      (sym e) (λ _. refl) e
 
-Takes-entries : {r : Bytes} {e : MemEvent} → EarlyRead-Takes r e → EarlyRead-entries e ≡ []
-Takes-entries loads = refl
-Takes-entries fetches = refl
+unfoldable pub addressSizeOf : (d : Dialect) (p67 : Bool) → Size16Up
+addressSizeOf d p67 =
+    if p67 then (if Mode.codeSize d.mode == b32 then b16 else b32) else Mode.codeSize d.mode
 
-module _ {shared : PAddr → Bool} {c : Contents} where
-  sees : {q : List BufferEntry} {y : Bytes} (e : MemEvent)
-      → Sees shared c q y
-      → EarlyRead-passed e ≡ true
-      → Sees shared c (q ++ EarlyRead-entries e) (EarlyRead-after e y)
-  unfolding EarlyRead-after
-  sees {q} {y} e h ok = record {
-    free = unfenced q e ok h.free;
-    get = all_map _ _ y λ z m s. rw (map-append, foldl_append, ← Contents-get_writes, h.get z m s);
-  }
+pub run_addressSize : (s : DecodeState) (bs : List Byte)
+    → run DecodeM.addressSize s bs ≡ some ((addressSizeOf s.dialect s.head.prefix67, s), bs)
+unfolding monad DecodeM.addressSize addressSizeOf
+run_addressSize s bs = grind_qf
 
-  Uses-split : (es : List MemEvent) (rs : List Bytes) {q : List BufferEntry} {y : Bytes}
-      → EarlyRead-Uses (rs ++ [ y ]) es
-      → Sees shared c q y
-      → (a : List MemEvent) × (b : List MemEvent) × (z : Bytes) × (es ≡ a ++ b)
-        × EarlyRead-Uses rs a
-        × EarlyRead-Uses [ z ] b
-        × Sees shared c (q ++ List.flatMap EarlyRead-entries a) z
-  Uses-split [] rs {y} h k = ([], [], y, refl, nil, nil, rw append-nil k)
-  Uses-split (e ∷ es) [] {y} h k = ([], e ∷ es, y, refl, nil, h, rw append-nil k)
-  Uses-split (e ∷ es) (r ∷ rs) (take t h) k =
-      let x = Uses-split es rs h k in
-      (e ∷ x.0, x.1, x.2, ap (e ∷◌) x.3, take t x.4, x.5, rw (Takes-entries t) x.6)
-  Uses-split (e ∷ es) (r ∷ rs) (pass ok h) k =
-      let x =
-        Uses-split es (List.map (EarlyRead-after e) (r ∷ rs)) (rw map-append at h) (sees e k ok) in
-      (e ∷ x.0, x.1, x.2, ap (e ∷◌) x.3, pass ok x.4, x.5, rw (← append_assoc) x.6)
-  Uses-split (_ ∷ es) (r ∷ rs) (skip h) k =
-      let x = Uses-split es (r ∷ rs) h k in (_ ∷ x.0, x.1, x.2, ap (_ ∷◌) x.3, skip x.4, x.5, x.6)
+abbrev pub Width : (n : Nat) → Type 0
+Width n = (n ≡ 8) ⊎ ((n ≡ 16) ⊎ ((n ≡ 32) ⊎ (n ≡ 64)))
 
-abbrev EarlyRead-event : MemEvent → ProcessorEvent
-EarlyRead-event (MemEvent.store kind bytes) = ProcessorEvent.memory (MemEvent.store kind bytes)
-EarlyRead-event (MemEvent.fence f) = ProcessorEvent.memory (MemEvent.fence f)
-EarlyRead-event e = ProcessorEvent.early e
+unfoldable pub valueOf : (xs : List Byte) → Nat
+valueOf xs = List.foldr (λ x v. Bits.toNat x + 2 ^ 8 * v) 0 xs
 
-abbrev EarlyRead-label : {n : Nat} → Fin n × MemEvent → Label n
-EarlyRead-label x = Label.processor x.0 (EarlyRead-event x.1)
+pow_add : (a b : Nat) → 2 ^ (a + b) ≡ 2 ^ a * 2 ^ b
+pow_add a zero = let e : a + 0 ≡ a = omega in rw e omega
+pow_add a (suc b) = let e : a + suc b ≡ suc (a + b) = omega in rw e (omega (pow_add a b))
 
-abbrev EarlyRead-seen : {n : Nat} → (PAddr → Bool) → List (Label n) → History (Fin n)
-EarlyRead-seen shared ks = cut shared (List.filterMap Label-dataAccess ks)
+pow_byte : (k : Nat) → 2 ^ (8 * suc k) ≡ 2 ^ (8 * k) * 256
+pow_byte k = let e : 8 * suc k ≡ 8 * k + 8 = omega in rw e (pow_add (8 * k) 8)
 
-EarlyRead-seen_cons : {n : Nat} (shared : PAddr → Bool) (l : Label n) (ks : List (Label n))
-    → EarlyRead-seen shared (l ∷ ks)
-      ≡ cut shared (List.ofOption (Label-dataAccess l)) ++ EarlyRead-seen shared ks
-EarlyRead-seen_cons shared l ks = grind_qf
+pub valueOf_lt : (xs : List Byte) → valueOf xs < 2 ^ (8 * List.length xs)
+unfolding valueOf
+valueOf_lt [] = omega
+valueOf_lt (x ∷ xs) = omega (valueOf_lt xs, BitVec.toNat_lt x, pow_byte (List.length xs))
 
-abbrev tag : {n : Nat} → Fin n → List MemEvent → List (Fin n × MemEvent)
-tag i = List.map λ e. (i, e)
+toNat_lane : (n : Nat) (x : Bits n) (j : Nat)
+    → Bits.toNat (Bits.lane x 8 j) ≡ Bits.toNat x / 2 ^ (8 * j) % 256
+unfolding bits Bits.lane
+toNat_lane n x j = ap (λ v. v % 256) (shift_eq n (Bits.toNat x) (8 * j) (BitVec.toNat_lt x))
 
-Rest-pass :
-    {n : Nat} {p : Profile} {shared : PAddr → Bool} {final : Memory (Fin n)} {c : Contents}
-    (i : Fin n) (Q : Queues (Fin n)) {h : History (Fin n)} (e : MemEvent)
-    → EarlyRead-passed e ≡ true
-    → List.any (Table.get Q (Agent.processor i)) (BufferEntry-isFence mfence) ≡ false
-    → Rest p shared final c
-        (Table.set Q (Agent.processor i) (Table.get Q (Agent.processor i) ++ EarlyRead-entries e))
-        h
-    → Rest p shared final c Q
-        (cut shared (List.ofOption (Label-dataAccess (EarlyRead-label (i, e)))) ++ h)
-unfolding Label-dataAccess MemEvent-isData MemEvent-within BufferEntry-event
-Rest-pass i Q (MemEvent.store kind bytes) ok free rest =
-    Rest-enqueue _ _ _ _ (write kind bytes) rest
-Rest-pass i Q (MemEvent.fence (buffered m)) ok free rest =
-    Rest-enqueue _ _ _ _ (BufferEntry.fence m) rest
-Rest-pass i Q (MemEvent.fence lfence) ok free rest =
-    Rest-lfence _ _ _ _ free (rw (append-nil, set_get Q) at rest)
-Rest-pass i Q (MemEvent.fence discardPrefetch) ok free rest = rw (append-nil, set_get Q) at rest
-Rest-pass i Q (MemEvent.fence discardRewritten) ok free rest = rw (append-nil, set_get Q) at rest
-Rest-pass i Q _ ok free rest = absurd (false≢true ok)
+mod_mul : (v p : Nat) → 0 < p → v % 256 + 256 * (v / 256 % p) ≡ v % (p * 256)
+mod_mul v p h =
+    let r = v % 256 + 256 * (v / 256 % p) in
+    let lt : r < p * 256 = omega (mod-lt (v / 256) h) in
+    let e : r + p * 256 * (v / 256 / p) ≡ v = omega (mod-add-div (v / 256) p) in
+    sym (mod-eq_of_lt lt)
+    ∙ sym (add-mul-mod_self_left r (p * 256) (v / 256 / p))
+    ∙ ap (λ z. z % (p * 256)) e
 
-EarlyRead-Uses-serve :
-    {n : Nat} {p : Profile} {shared : PAddr → Bool} {final : Memory (Fin n)} {c : Contents}
-    (i : Fin n) (ks : List (Label n)) (es : List MemEvent) (Q : Queues (Fin n)) {y : Bytes}
-    → EarlyRead-Uses [ y ] es
-    → Sees shared c (Table.get Q (Agent.processor i)) y
-    → Rest p shared final c
-        (Table.set Q
-          (Agent.processor i)
-          (Table.get Q (Agent.processor i) ++ List.flatMap EarlyRead-entries es))
-        (EarlyRead-seen shared ks)
-    → Rest p shared final c Q (EarlyRead-seen shared (List.map EarlyRead-label (tag i es) ++ ks))
-unfolding Label-dataAccess MemEvent-isData
-EarlyRead-Uses-serve i ks [] Q h k rest = rw (append-nil, set_get Q) at rest
-EarlyRead-Uses-serve i ks (e ∷ _) Q (take loads nil) k rest =
-    unfold MemEvent-within in Rest-load _ _ _ _ k (rw (append-nil, set_get Q) at rest)
-EarlyRead-Uses-serve i ks (e ∷ _) Q (take fetches nil) k rest = rw (append-nil, set_get Q) at rest
-EarlyRead-Uses-serve {shared} i ks (e ∷ es) Q (pass ok h) k rest =
-    let later = List.map EarlyRead-label (tag i es) ++ ks in
-    subst (Rest _ _ _ _ Q) (sym (EarlyRead-seen_cons shared (EarlyRead-label (i, e)) later)) (
-      Rest-pass i Q e ok k.free (
-        EarlyRead-Uses-serve i ks es _ h (rw (get_set_same Q) (sees e k ok))
-          (rw (get_set_same Q, set_set Q, append_assoc) rest)))
-EarlyRead-Uses-serve i ks (_ ∷ es) Q (skip h) k rest = EarlyRead-Uses-serve i ks es Q h k rest
+pub valueOf_lanes : (n : Nat) (x : Bits n) (k j : Nat)
+    → valueOf (List.map (Bits.lane x 8) (List.range' j k))
+      ≡ Bits.toNat x / 2 ^ (8 * j) % 2 ^ (8 * k)
+unfolding valueOf
+valueOf_lanes n x zero j = omega
+valueOf_lanes n x (suc k) j =
+    (λ i. toNat_lane n x j i + 256 * valueOf_lanes n x k (suc j) i)
+    ∙ rw (pow_byte j, pow_byte k, ← div-div-eq-div-mul) (mod_mul _ _ (one-le-pow (8 * k) 2 omega))
 
-abbrev Outside : (PAddr → Bool) → ProcessorEvent → Type 0
-Outside shared e =
-    (x : MemEvent)
-    → ProcessorEvent-access e ≡ some x
-    → Bytes-outside shared (MemEvent-foreign x) ≡ true
+pub valueOf_toBytes : (n : Nat) → n % 8 ≡ 0 → (x : Bits n) → valueOf (Bits.toBytes x) ≡ Bits.toNat x
+unfolding Bits.toBytes
+valueOf_toBytes n w x =
+    let e : 8 * (n / 8) ≡ n = omega in
+    let one : Bits.toNat x / 1 ≡ Bits.toNat x = omega in
+    valueOf_lanes n x (n / 8) 0 ∙ (λ i. one i % 2 ^ e i) ∙ mod-eq_of_lt (BitVec.toNat_lt x)
 
-EarlyRead-Effect-passes : {shared : PAddr → Bool} (rs : List Bytes) (e : MemEvent)
-    → EarlyRead-passed e ≡ true
-    → EarlyRead-Effect shared rs (ProcessorEvent.memory e) (List.map (EarlyRead-after e) rs)
-EarlyRead-Effect-passes [] e ok = asks
-EarlyRead-Effect-passes (r ∷ rs) e ok = pass ok
+pub ofBytes_toBytes :
+    (n : Nat) → n % 8 ≡ 0 → (m : Nat) (x : Bits n) → Bits.ofBytes m (Bits.toBytes x) ≡ Bits.zext m x
+unfolding Bits.ofBytes Bits.ofList valueOf Bits.zext BitVec.setWidth
+ofBytes_toBytes n w m x = ap (Bits.ofNat m) (valueOf_toBytes n w x)
 
-EarlyRead-Effect-skips :
-    {shared : PAddr → Bool} (rs : List Bytes) {loc : Loc} {v : Option (List Byte)}
-    → EarlyRead-Effect shared rs (ProcessorEvent.early (MemEvent.fetch loc v)) rs
-unfolding MemEvent-isData
-EarlyRead-Effect-skips [] = drop refl
-EarlyRead-Effect-skips (r ∷ rs) = skip
+length_range :
+    {α : Type 0} (f : Nat → α) (k j : Nat) → List.length (List.map f (List.range' j k)) ≡ k
+length_range f zero j = refl
+length_range f (suc k) j = ap suc (length_range f k (suc j))
 
-after_fence : (f : Fence) (b : Bytes) → EarlyRead-after (MemEvent.fence f) b ≡ b
-unfolding EarlyRead-after BufferEntry-bytes byteAfter
-after_fence (buffered _) b = map_same _ b λ _. refl
-after_fence _ b = map_same _ b λ _. refl
+pub length_toBytes : (n : Nat) (x : Bits n) → List.length (Bits.toBytes x) ≡ n / 8
+unfolding Bits.toBytes
+length_toBytes n x = length_range (Bits.lane x 8) (n / 8) 0
 
-EarlyRead-Effect-fence : {shared : PAddr → Bool} (rs : List Bytes) (f : Fence)
-    → EarlyRead-passed (MemEvent.fence f) ≡ true
-    → EarlyRead-Effect shared rs (ProcessorEvent.memory (MemEvent.fence f)) rs
-EarlyRead-Effect-fence {shared} rs f ok =
-    subst (EarlyRead-Effect shared rs _) (map_same _ rs (after_fence f))
-      (EarlyRead-Effect-passes rs _ ok)
+pub zext_self : (n : Nat) (x : Bits n) → Bits.zext n x ≡ x
+unfolding bits
+zext_self n x = BitVec.ext _ _ (mod-eq_of_lt (BitVec.toNat_lt x))
 
-forall_cons : {α : Type 0} (P : α → Type 0) {y : α} {xs : List α}
-    → P y
-    → ((x : α) → x ∈ xs → P x)
-    → (x : α) → x ∈ y ∷ xs
-    → P x
-forall_cons P here there x ◌∈◌.head = here
-forall_cons P here there x (◌∈◌.tail m) = there x m
+feed_value : {α : Type 0} (f : List Byte → α) (n : Nat) (x : Bits n) (bs : List Byte)
+    → Parser-feed (Parser.bind (Parser.bytes (n / 8)) λ a. ret (f a)) (Bits.toBytes x ++ bs)
+      ≡ some (f (Bits.toBytes x), bs)
+feed_value f n x bs =
+    rw (Parser-feed_bind, ← length_toBytes n x, Parser-feed_bytes) (Parser-feed_ret _ _)
 
-forall_filter : {α : Type 0} (P : α → Type 0) (f : α → Bool) (xs : List α)
-    → ((x : α) → x ∈ xs → P x)
-    → (x : α) → x ∈ List.filter f xs
-    → P x
-forall_filter P f [] h = h
-forall_filter P f (y ∷ xs) h =
-    let rest = forall_filter P f xs λ x m. h x (◌∈◌.tail m) in
-    by_cases (f y) (λ c. rw c (forall_cons P (h y ◌∈◌.head) rest)) λ c. rw c rest
+of_value : {α : Type 0} (f : List Byte → α) (k : Nat) (bs : List Byte) (x : α × List Byte)
+    → Parser-feed (Parser.bind (Parser.bytes k) λ a. ret (f a)) bs ≡ some x
+    → (a : List Byte) × (f a ≡ x.0) × (List.length a ≡ k) × (List.length bs ≡ k + List.length x.1)
+unfolding Parser-feed
+of_value f k bs x e =
+    let (y, p) =
+      of_bind (Parser-feed (Parser.bytes k) bs) (λ z. some (f z.0, z.1))
+        (sym (Parser-feed_bind (Parser.bytes k) (λ a. ret (f a)) bs) ∙ e) in
+    (y.0, λ i. (some_inj p.1 i).0, Parser-feed_bytes_length k bs y p.0,
+      Parser-feed_bytes_eq k bs y p.0 ∙ λ i. k + List.length (some_inj p.1 i).1)
 
-second : {α β : Type 0} {x y : α × β} → some x ≡ some y → x.1 ≡ y.1
-second {y} h = ap (λ o. (Option.getD o y).1) h
+pub signed_sound : (bs : List Byte) (n bits : Nat) (v : Bits n) (xs : List Byte)
+    → Width bits
+    → signedBytes bits v ≡ some xs
+    → (y : Bits 64) × ((Parser-feed (Parser.signed bits) (xs ++ bs) ≡ some (y, bs))
+        × (Bits.zext n y ≡ v))
+unfolding signedBytes Parser.signed
+signed_sound bs n k v xs w e =
+    let low = Bits.zext k v in
+    by_cases (Bits.zext n (Bits.sext 64 low) == v)
+      (λ c.
+        let q : Bits.toBytes low ≡ xs = some_inj (rw c at e) in
+        (Bits.sext 64 low,
+          (rw (← q) (
+            feed_value (λ a. Bits.sext 64 (Bits.ofBytes k a)) k low bs
+            ∙ rw (ofBytes_toBytes k omega k low, zext_self k low)),
+          eq_of_beq _ v c)))
+      λ c. none_ne (rw c at e)
 
-mapped : {α β γ : Type 0} (g : γ → α) (f : γ → β) (o : Option γ) (a : α) (b : β)
-    → Option.map {B = α × β} (λ x. (g x, f x)) o ≡ some (a, b)
-    → (x : γ) × (b ≡ f x)
-mapped g f none a b h = absurd cc
-mapped g f (some x) a b h = (x, sym (second h))
+mod_pow : (a k n : Nat) → k ≤ n → a % 2 ^ n % 2 ^ k ≡ a % 2 ^ k
+mod_pow a k n le =
+    let sum : n ≡ k + (n - k) = omega in
+    let p : 2 ^ n ≡ 2 ^ k * 2 ^ (n - k) = ap (2 ^◌) sum ∙ pow_add k (n - k) in
+    let e : a % 2 ^ n + 2 ^ k * (2 ^ (n - k) * (a / 2 ^ n)) ≡ a =
+      omega (mod-add-div a (2 ^ n), ap (λ z. z * (a / 2 ^ n)) p) in
+    sym (add-mul-mod_self_left _ (2 ^ k) _) ∙ ap (λ z. z % 2 ^ k) e
 
-module _ (shared : PAddr → Bool) where
-  abbrev Private : List ByteUpdate → Type 0
-  Private loc = (a : ByteUpdate) → a ∈ loc → shared a.addr ≡ false
+toNat_sext : (k : Nat) (y : Bits k)
+    → k ≤ 64
+    → (Bits.toNat (Bits.sext 64 y) ≡ Bits.toNat y)
+      ⊎ (Bits.toNat (Bits.sext 64 y) + 2 ^ k ≡ Bits.toNat y + 2 ^ 64)
+unfolding bits Bits.sext BitVec.signExtend BitVec.ofInt BitVec.toInt
+toNat_sext k y le = grind_qf (BitVec.toNat_lt y, pow-le-pow_right {n = 2} omega le)
 
-  abbrev Result : Option ReadAhead → ProcessorEvent → Option ReadAhead → Type 0
-  Result old e new =
-      EarlyRead-Effect shared (EarlyRead-reads old) e (EarlyRead-reads new)
-      × EarlyRead-Clean shared new
+zext_sext :
+    (n k : Nat) → k ≤ n → n ≤ 64 → (y : Bits k) → Bits.zext k (Bits.zext n (Bits.sext 64 y)) ≡ y
+unfolding bits
+zext_sext n k le le' y =
+    let v = Bits.toNat (Bits.sext 64 y) in
+    let low : v % 2 ^ k ≡ Bits.toNat y % 2 ^ k = elim (toNat_sext k y omega) [
+      | inl e ↦ ap (λ z. z % 2 ^ k) e
+      | inr e ↦
+          sym (add-mod_right v (2 ^ k))
+          ∙ ap (λ z. z % 2 ^ k) e
+          ∙ sym (mod_pow _ k 64 omega)
+          ∙ ap (λ z. z % 2 ^ k) (add-mod_right (Bits.toNat y) (2 ^ 64))
+          ∙ mod_pow _ k 64 omega
+    ] in
+    BitVec.ext _ _ (mod_pow v k n le ∙ low ∙ mod-eq_of_lt (BitVec.toNat_lt y))
 
-  private_marks : (f : ByteUpdate → Bool) (changes marked : List ByteUpdate)
-      → Bytes-outside shared (newBytes changes) ≡ true
-      → Private marked
-      → Private (List.filter f changes ++ marked)
-  unfolding Bytes-outside newBytes Bytes-loc
-  private_marks f [] marked out h = h
-  private_marks f (y ∷ changes) marked out h =
-      let rest = private_marks f changes marked grind_qf h in
-      let here : shared y.addr ≡ false = grind_qf in
-      by_cases (f y) (λ c. rw c (forall_cons _ here rest)) λ c. rw c rest
+pub signed_complete : (bs : List Byte) (n bits : Nat) (x : Bits 64 × List Byte)
+    → bits ≤ n
+    → n ≤ 64
+    → Parser-feed (Parser.signed bits) bs ≡ some x
+    → (xs : List Byte) × ((signedBytes bits (Bits.zext n x.0) ≡ some xs)
+        × (List.length bs ≡ List.length xs + List.length x.1))
+unfolding signedBytes Parser.signed
+signed_complete bs n k x le le' e =
+    let (a, p, _, l) = of_value (λ a. Bits.sext 64 (Bits.ofBytes k a)) (k / 8) bs x e in
+    let y = Bits.ofBytes k a in
+    (Bits.toBytes y, (rw (← p, zext_sext n k le le' y, beq_self (Bits.zext n (Bits.sext 64 y))),
+      rw (length_toBytes k y) l))
 
-  none_missed : (missed : List ByteUpdate)
-      → Private missed
-      → (a : PAddr) → shared a ≡ true
-      → List.filter (λ z. z.addr == a) missed ≡ []
-  none_missed [] h a s = refl
-  none_missed (z ∷ missed) h a s =
-      by_cases (z.addr == a)
-        (λ c. absurd (false≢true (sym (h z ◌∈◌.head) ∙ ap shared (eq_of_beq z.addr a c) ∙ s)))
-        λ c. rw c (none_missed missed (λ x m. h x (◌∈◌.tail m)) a s)
+pub unsigned_sound : (bs : List Byte) (n : Nat)
+    → n % 8 ≡ 0
+    → (v : Bits n)
+    → Parser-feed (Parser.unsigned n) (Bits.toBytes v ++ bs) ≡ some (Bits.zext 64 v, bs)
+unfolding Parser.unsigned
+unsigned_sound bs n w v = feed_value (Bits.ofBytes 64) n v bs ∙ rw (ofBytes_toBytes n w 64 v)
 
-  unmark_same : (missed : List ByteUpdate)
-      → Private missed
-      → (b : Bytes) (z : PAddr × Byte) → z ∈ Bytes-unmark b missed
-      → shared z.0 ≡ true
-      → z ∈ b
-  unfolding Bytes-unmark
-  unmark_same missed h [] = λ z m s. m
-  unmark_same missed h (y ∷ b) =
-      forall_cons (λ z. shared z.0 ≡ true → z ∈ y ∷ b)
-        (λ s. rw (none_missed missed h y.0 s) ◌∈◌.head)
-        λ z m s. ◌∈◌.tail (unmark_same missed h b z m s)
+pub zext_zext : (n : Nat) → n ≤ 64 → (v : Bits n) → Bits.zext n (Bits.zext 64 v) ≡ v
+unfolding bits
+zext_zext n le v =
+    let lt : Bits.toNat v < 2 ^ 64 = omega (BitVec.toNat_lt v, pow-le-pow_right {n = 2} omega le) in
+    BitVec.ext _ _ (ap (λ z. z % 2 ^ n) (mod-eq_of_lt lt) ∙ mod-eq_of_lt (BitVec.toNat_lt v))
 
-  platform_effect : (q : PlatformReq) (a : PlatformReq-Ans q) (r : Paging) (old : Option ReadAhead)
-      → EarlyRead-Clean shared old
-      → Result old
-          (ProcessorEvent.platform q a)
-          (Option.bind old λ x. ReadAhead.after x r false (Req.platform q))
-  unfolding ReadAhead.after ProcessorEvent-blocks
-  platform_effect _ a r none clean = (drop refl, tt)
-  platform_effect clock a r (some x) clean = (keep refl refl, clean)
-  platform_effect random a r (some x) clean = (keep refl refl, clean)
-  platform_effect (invlpgb _) a r (some x) clean = (keep refl refl, clean)
-  platform_effect (readMsr _) a r (some x) clean = (keep refl refl, clean)
-  platform_effect (writeMsr _ _) a r (some x) clean = (keep refl refl, clean)
-  platform_effect (ipi _) a r (some x) clean = (keep refl refl, clean)
-  platform_effect (eoi _) a r (some x) clean = (keep refl refl, clean)
-  platform_effect _ a r (some x) clean = (drop refl, tt)
+pub unsigned_complete : (bs : List Byte) (n : Nat) (x : Bits 64 × List Byte)
+    → Parser-feed (Parser.unsigned n) bs ≡ some x
+    → (Bits.zext 64 (Bits.zext n x.0) ≡ x.0)
+      × (List.length bs ≡ List.length (Bits.toBytes (Bits.zext n x.0)) + List.length x.1)
+unfolding Parser.unsigned bits Bits.ofBytes Bits.ofList valueOf
+unsigned_complete bs n x e =
+    let (a, p, k, l) = of_value (Bits.ofBytes 64) (n / 8) bs x e in
+    let le : 8 * List.length a ≤ n = omega in
+    let lt : valueOf a % 2 ^ 64 < 2 ^ n = omega (valueOf_lt a, pow-le-pow_right {n = 2} omega le) in
+    let same : Bits.zext 64 (Bits.zext n (Bits.ofBytes 64 a)) ≡ Bits.ofBytes 64 a =
+      BitVec.ext _ _ (ap (λ z. z % 2 ^ 64) (mod-eq_of_lt lt) ∙ omega) in
+    (subst (λ y. Bits.zext 64 (Bits.zext n y) ≡ y) p same,
+      rw (length_toBytes n (Bits.zext n x.0)) l)
 
-  fence_effect : (f : Fence) (r : Paging) (x : ReadAhead)
-      → Private x.marked
-      → Result
-          (some x)
-          (ProcessorEvent.memory (MemEvent.fence f))
-          (ReadAhead.after x r false (Req.fence f))
-  unfolding ReadAhead.after
-  fence_effect drain r x clean = (asks, tt)
-  fence_effect (buffered mfence) r x clean = (asks, tt)
-  fence_effect f r x clean = (EarlyRead-Effect-fence _ f refl, clean)
+pub ofBytes_one : (b : Byte) → Bits.ofBytes 8 [ b ] ≡ b
+unfolding bits Bits.ofBytes Bits.ofList
+ofBytes_one b = BitVec.ext _ _ (omega (BitVec.toNat_lt b))
 
-  early_effect : (x : ReadAhead) (rs : List EarlyRead) (q : Req) (a : Req-Ans q) (e : MemEvent)
-      → ReadAhead.answer (record x { reads = rs }) q ≡ some (a, e)
-      → EarlyRead-Effect shared
-          (EarlyRead-loaded rs)
-          (ProcessorEvent.early e)
-          (EarlyRead-loaded (List.drop 1 rs))
-  unfolding ReadAhead.answer ReadAhead.oldest MemEvent-isData
-  early_effect x [] (Req.fetch loc) a e h =
-      rw (mapped (λ y. y) (MemEvent.fetch loc) none a e h).1 (drop refl)
-  early_effect x (r ∷ rs) (Req.fetch loc) a e h =
-      rw (mapped _ _ _ a e h).1
-        (by_cases r.code (λ c. rw c (EarlyRead-Effect-skips _)) λ c. rw c (take fetches))
-  early_effect x (r ∷ rs) (Req.load loc) a e h =
-      let ready = ReadAhead.changed (record x { reads = r ∷ rs }) && r.claimed && r.code == false in
-      let value = λ (l : Loc). Bits.ofBytes (8 * List.length l) (List.map (λ z. z.1) r.bytes) in
-      by_cases (ready && Bytes-loc r.bytes == loc)
+pub signed8 :
+    (bs : List Byte) (b : Byte) → Parser-feed (Parser.signed 8) (b ∷ bs) ≡ some (Bits.sext 64 b, bs)
+unfolding monad Parser.signed Parser.bytes
+signed8 bs b = λ i. some (Bits.sext 64 (ofBytes_one b i), bs)
+
+pub signed0 : (bs : List Byte) → Parser-feed (Parser.signed 0) bs ≡ some (0 # 64, bs)
+unfolding monad bits Parser.signed Parser.bytes Bits.ofBytes Bits.ofList Bits.sext BitVec.signExtend
+    BitVec.ofInt BitVec.toInt
+signed0 bs = refl
+
+pub run_displacement : (s : DecodeState) (bs : List Byte) (m : Byte)
+    → s.head.modrm ≡ some m
+    → (noBase : Bool) (bits : Nat)
+    → run (displacement noBase bits) s bs ≡ (
+        if Bits.field m 6 2 == 1
+        then Option.map
+            (λ x. ((x.0 * Bits.ofNat 64 (dispScale s.head s.tuple), s), x.1))
+            (Parser-feed (Parser.signed 8) bs)
+        else Option.map
+            (λ x. ((x.0, s), x.1))
+            (Parser-feed (Parser.signed (if noBase || Bits.field m 6 2 == 2 then bits else 0)) bs))
+unfolding displacement
+run_displacement s bs m e noBase k =
+    rw (run_bind, run_state)
+      (rw (run_bind, run_modrm s bs m e)
+        (by_cases (Bits.field m 6 2 == 1)
+          (λ c.
+            rw (c, run_bind, run_parse)
+              (by_option (Parser-feed (Parser.signed 8) bs) (λ q. rw q)
+                λ y q. rw q (run_pure _ _ _)))
+          λ c. rw c (run_parse _ _ _)))
+
+-- What a written displacement reads as.
+abbrev pub Displaces :
+    (scale bits : Nat) (noBase : Bool) (rb : RmBytes) (rm : Nat) (sib : List Byte) (disp : Bits 64)
+    → Type 0
+Displaces scale k noBase rb rm sib disp =
+    (rb.rm ≡ rm)
+    × ((rb.modBits < 3)
+        × ((tail : List Byte) × ((rb.rest ≡ sib ++ tail)
+              × ((s : DecodeState) (m : Byte) (bs : List Byte)
+                  → s.head.modrm ≡ some m
+                  → Bits.field m 6 2 ≡ rb.modBits
+                  → dispScale s.head s.tuple ≡ scale
+                  → run (displacement noBase k) s (tail ++ bs) ≡ some ((disp, s), bs)))))
+
+wide_sound :
+    (P : RmBytes → Type 0) (f : List Byte → RmBytes) (k : Nat) (disp : Bits 64) (rb : RmBytes)
+    → Width k
+    → Option.map f (signedBytes k disp) ≡ some rb
+    → ((xs : List Byte)
+        → ((bs : List Byte) → Parser-feed (Parser.signed k) (xs ++ bs) ≡ some (disp, bs))
+        → P (f xs))
+    → P rb
+wide_sound P f k disp rb w e p =
+    by_option (signedBytes k disp) (λ q. none_ne (rw q at e))
+      λ xs q. subst P (some_inj (rw q at e)) (
+        p xs λ bs.
+          let (y, a) = signed_sound bs 64 k disp xs w q in
+          a.0 ∙ λ i. some ((sym (zext_self 64 y) ∙ a.1) i, bs))
+
+pub displaced_sound :
+    (rm : Nat) (sib : List Byte) (form scale bits : Nat) (disp : Bits 64) (rb : RmBytes)
+    → Width bits
+    → displaced rm sib form scale bits disp ≡ some rb
+    → (form ≢ 0 → rb.modBits ≢ 0) × Displaces scale bits false rb rm sib disp
+unfolding displaced
+displaced_sound rm sib form scale k disp rb w e =
+    let P = λ (r : RmBytes). (form ≢ 0 → r.modBits ≢ 0) × Displaces scale k false r rm sib disp in
+    let short = byte (Bits.toNat disp / scale) in
+    let back = Bits.sext 64 short * Bits.ofNat 64 scale in
+    by_cases (form == 0 && disp == 0 # 64)
+      (λ a. subst P (some_inj (rw a at e)) (λ n _. n (eq_of_beq form 0 (and_left _ _ a)), (refl,
+        (omega, ([], (sym (append-nil sib),
+        λ s m bs hm f _. rw (run_displacement s bs m hm false k, f, signed0 bs,
+          eq_of_beq disp (0 # 64) (and_right (form == 0) _ a))))))))
+      λ a.
+        by_cases (form <ᵇ 2 && back == disp)
+          (λ b. subst P (some_inj (rw (a, b) at e)) (λ _. omega, (refl, (omega, ([ short ], (refl,
+            λ s m bs hm f sc.
+              run_displacement s (short ∷ bs) m hm false k
+              ∙ rw (f, signed8 bs short, sc)
+                  λ i. some ((eq_of_beq back disp (and_right (form <ᵇ 2) _ b) i, s), bs)))))))
+          λ b.
+            wide_sound P (λ xs. record { modBits = 2; rm = rm; rest = sib ++ xs }) k disp rb w
+              (rw (a, b) at e)
+              λ xs q. (λ _. omega, (refl, (omega, (xs, (refl,
+                λ s m bs hm f _. rw (run_displacement s (xs ++ bs) m hm false k, f, q bs))))))
+
+pub baseless_sound : (rm : Nat) (sib : List Byte) (scale bits : Nat) (disp : Bits 64) (rb : RmBytes)
+    → Width bits
+    → baseless rm sib bits disp ≡ some rb
+    → (rb.modBits ≡ 0) × Displaces scale bits true rb rm sib disp
+unfolding baseless
+baseless_sound rm sib scale k disp rb w e =
+    wide_sound (λ r. (r.modBits ≡ 0) × Displaces scale k true r rm sib disp)
+      (λ xs. record { modBits = 0; rm = rm; rest = sib ++ xs }) k disp rb w e
+      λ xs q. (refl, (refl, (omega, (xs, (refl,
+        λ s m bs hm f _. rw (run_displacement s (xs ++ bs) m hm true k, f, q bs))))))
+
+pub gpr_lt : (r : Gpr) → Gpr-number r < 32
+unfolding Gpr-number
+gpr_lt r = grind_qf
+
+registers : Unit {0}
+unfolding bits Gpr-number Gpr-ofNumber Gpr-ofBits upper bit3 bit4
+registers = tt
+
+pub ofNumber_number : (r : Gpr) → Gpr-ofNumber (Gpr-number r) ≡ r
+unfolding registers
+ofNumber_number rax = refl
+ofNumber_number _ = refl
+
+pub all_range : (p : Nat → Bool) (n start k : Nat)
+    → List.all (List.range' start n) p ≡ true
+    → start ≤ k
+    → k < start + n
+    → p k ≡ true
+all_range p zero start k h lo hi = absurd omega
+all_range p (suc n) start k h lo hi =
+    by_cases (k == start) (λ e. rw (eq_of_beq k start e) (and_left _ _ h))
+      λ e. all_range p n (suc start) k (and_right _ _ h) grind_qf omega
+
+pub number_ofNumber : (n : Nat) → n < 32 → Gpr-number (Gpr-ofNumber n) ≡ n
+number_ofNumber n h = eq_of_beq _ n (
+    all_range (λ k. Gpr-number (Gpr-ofNumber k) == k) 32 0 n (unfold registers in refl) omega omega)
+
+pub scale_lt : (c : Scale) → Scale-shift c < 4
+unfolding Scale-shift
+scale_lt c = grind_qf
+
+pub scale_code : (c : Scale)
+    → Option.getD (List.get? [ Scale.x1, Scale.x2, Scale.x4 ] (Scale-shift c)) Scale.x8 ≡ c
+unfolding Scale-shift
+scale_code Scale.x1 = refl
+scale_code _ = refl
+
+unfoldable pub originOf : (x4 : Nat) (m : ModrmAddress) → AddrOrigin
+originOf x4 m =
+    if m.ripRelative
+    then AddrOrigin.rip
+    else AddrOrigin.regs m.base (
+        Option.bind m.index λ n.
+          if Gpr-ofNumber (n + x4) == rsp
+          then none
+          else some (record { reg = Gpr-ofNumber (n + x4); scale = m.scale }))
+
+unfoldable pub addressParser : (sz : Size16Up) → DecodeM ModrmAddress
+addressParser sz = if sz == b16 then modrmAddress16 else modrmAddress32
+
+pub width16 : Width 16
+width16 = inr (inl refl)
+
+pub width32 : Width 32
+width32 = inr (inr (inl refl))
+
+abbrev pub parts : Bool → Option Gpr → Option Nat → Scale → Bits 64 → ModrmAddress
+parts rip base index scale disp = record {
+  ripRelative = rip;
+  base = base;
+  index = index;
+  scale = scale;
+  disp = disp;
+}
+
+abbrev pub stateOf :
+    Dialect → Head → TupleType → Option ModrmAddress → List PrefixField → DecodeState
+stateOf d h t o u = record { dialect = d; head = h; tuple = t; address = o; unused = u }
+
+-- These bytes read as the address.
+abbrev pub Spells :
+    (d : Dialect) (h : Head) (scale : Nat) (p : DecodeM ModrmAddress) (xs : List Byte)
+    (A : ModrmAddress)
+    → Type 0
+Spells d h scale p xs A =
+    (t : TupleType) (o : Option ModrmAddress) (u : List PrefixField) (bs : List Byte)
+    → dispScale h t ≡ scale
+    → run p (stateOf d h t o u) (xs ++ bs) ≡ some ((A, stateOf d h t o u), bs)
+
+-- The ModRM byte holds the fields, if they fit.
+abbrev pub Holds : (m : Byte) (rb : RmBytes) → Type 0
+Holds m rb =
+    rb.modBits < 4 → rb.rm < 8 → (Bits.field m 6 2 ≡ rb.modBits) × (Bits.field m 0 3 ≡ rb.rm)
+
+pub has_base :
+    (form low k f : Nat) → (max form (flag (low == k)) ≢ 0 → f ≢ 0) → (f == 0 && low == k) ≡ false
+unfolding flag
+has_base form low k f n = grind_qf
+
+pub ofNumber_low : (r : Gpr) → Gpr-ofNumber (Gpr-number r % 8 + upper (Gpr-number r)) ≡ r
+unfolding registers
+ofNumber_low rax = refl
+ofNumber_low _ = refl
+
+pub sib_fields : (c : Scale) (index low : Nat)
+    → low < 8
+    → let b = byte (64 * Scale-shift c + 8 * (index % 8) + low) in
+      (Bits.field b 0 3 ≡ low)
+      × ((Bits.field b 3 3 ≡ index % 8) × (Bits.field b 6 2 ≡ Scale-shift c))
+unfolding bits
+sib_fields c index low h = omega (scale_lt c)
+
+neither : (a b : Bool) → (a || b) ≡ false → (a ≡ false) × (b ≡ false)
+neither a b e = grind_qf
+
+abbrev bases16 : List Gpr
+bases16 = [ rbx, rbx, rbp, rbp, rsi, rdi, rbp, rbx ]
+
+module _ (s : DecodeState) (m : Byte) (hm : s.head.modrm ≡ some m) (xs bs : List Byte)
+    (disp : Bits 64) (noBase : Bool) where
+  via16 : (n : Nat)
+      → Bits.field m 0 3 ≡ n
+      → (Bits.field m 6 2 == 0 && n == 6) ≡ noBase
+      → run (displacement noBase 16) s xs ≡ some ((disp, s), bs)
+      → run modrmAddress16 s xs
+        ≡ some
+            ((parts false
+                  (if noBase then none else List.get? bases16 n)
+                  (List.get? [ 6, 7, 6, 7 ] n)
+                  Scale.x1 disp,
+                s),
+              bs)
+  unfolding modrmAddress16
+  via16 n f nb e = simp (run_bind, run_modrm s xs m hm, f, nb, e, run_pure)
+
+  via32 : (n : Nat)
+      → Bits.field m 0 3 ≡ n
+      → (n == 4) ≡ false
+      → (Bits.field m 6 2 == 0 && n == 5) ≡ noBase
+      → run (displacement noBase 32) s xs ≡ some ((disp, s), bs)
+      → run modrmAddress32 s xs
+        ≡ some
+            ((parts
+                  (noBase && Dialect-is64Bit s.dialect && true)
+                  (if noBase then none else some (Gpr-ofNumber (n + s.head.b)))
+                  none
+                  (byTwoBits m 6 Scale.x1 Scale.x2 Scale.x4 Scale.x8)
+                  disp,
+                s),
+              bs)
+  unfolding modrmAddress32
+  via32 n f sib nb e =
+      simp (run_bind, run_head, run_long, run_modrm s xs m hm, f, sib, nb, e, run_pure)
+
+  viaSib : (c : Scale) (index low : Nat)
+      → low < 8
+      → Bits.field m 0 3 ≡ 4
+      → (Bits.field m 6 2 == 0 && low == 5) ≡ noBase
+      → run (displacement noBase 32) s xs ≡ some ((disp, s), bs)
+      → run modrmAddress32 s (byte (64 * Scale-shift c + 8 * (index % 8) + low) ∷ xs)
+        ≡ some
+            ((parts false
+                  (if noBase then none else some (Gpr-ofNumber (low + s.head.b)))
+                  (some (index % 8 + s.head.x))
+                  c disp,
+                s),
+              bs)
+  unfolding modrmAddress32
+  viaSib c index low lt f nb e =
+      let k = sib_fields c index low lt in
+      let no : (noBase && Dialect-is64Bit s.dialect && false) ≡ false = grind_qf in
+      simp (run_bind, run_head, run_long, run_modrm s _ m hm, f, run_parse, Parser-feed_byte, k.0,
+        k.1.0, k.1.1, scale_code c, nb, e, no, run_pure)
+
+pub rm16_sound : (disp : Bits 64) (base : Gpr) (n : Nat) (index : Option Index)
+    → ¬ (Option.any (λ i. Scale-shift i.scale != 0) index ≡ true)
+    → rm16 base (Option.map (λ x. x.reg) index) ≡ some n
+    → (n < 8)
+      × ((bit4 (Option.getD (Option.map Gpr-number (Option.map (λ x. x.reg) index)) 0) ≡ 0)
+          × ((originOf 0 (parts false (some base) (List.get? [ 6, 7, 6, 7 ] n) Scale.x1 disp)
+                ≡ AddrOrigin.regs (some base) index)
+              × (List.get? bases16 n ≡ some base)))
+unfolding registers rm16 Scale-shift originOf
+rm16_sound disp base n index one e = grind_qf
+
+module _ (d : Dialect) (h : Head) (m : Byte) (how : Writing) (disp : Bits 64) (rb : RmBytes)
+    (hm : h.modrm ≡ some m) («mod» : Holds m rb) where
+  fields : {rm : Nat}
+      → rb.rm ≡ rm
+      → rm < 8
+      → rb.modBits < 3
+      → (Bits.field m 6 2 ≡ rb.modBits) × (Bits.field m 0 3 ≡ rm)
+  fields e lt f = let k = «mod» omega omega in (k.0, k.1 ∙ e)
+
+  pub withSib_sound : (scale : Scale) (index : Nat) (base : Option Gpr)
+      → withSib how scale index disp base ≡ some rb
+      → h.b ≡ upper (Option.getD (Option.map Gpr-number base) 0)
+      → (rb.rm ≡ 4)
+        × ((rb.modBits < 3)
+            × Spells d h how.dispUnit modrmAddress32 rb.rest
+                (parts false base (some (index % 8 + h.x)) scale disp))
+  unfolding withSib
+  withSib_sound scale index none e b =
+      let (m0, (rm, (lt, (tail, (rest, go))))) =
+        baseless_sound 4 _ how.dispUnit 32 disp rb width32 e in
+      let k = fields rm omega lt in
+      (rm, (lt,
+        λ t o u bs sc. rw rest (
+          viaSib (stateOf d h t o u) m hm (tail ++ bs) bs disp true scale index 5 omega k.1
+            (rw (k.0, m0)) (go _ m bs hm k.0 sc))))
+  withSib_sound scale index (some base) e b =
+      let low = Gpr-number base % 8 in
+      let (m0, (rm, (lt, (tail, (rest, go))))) =
+        displaced_sound 4 _ _ how.dispUnit 32 disp rb width32 e in
+      let k = fields rm omega lt in
+      (rm, (lt,
+        λ t o u bs sc. rw rest (
+          viaSib (stateOf d h t o u) m hm (tail ++ bs) bs disp false scale index low omega k.1
+            (rw k.0 (has_base how.least low 5 rb.modBits m0)) (go _ m bs hm k.0 sc)
+          ∙ λ i.
+              some
+                ((parts false (some ((ap (λ z. Gpr-ofNumber (low + z)) b ∙ ofNumber_low base) i))
+                      (some (index % 8 + h.x)) scale disp,
+                    stateOf d h t o u),
+                  bs))))
+
+  pub absolute_sound :
+      baseless 5 [] 32 disp ≡ some rb
+      → (rb.rm ≡ 5)
+        × ((rb.modBits < 3)
+            × Spells d h how.dispUnit modrmAddress32 rb.rest
+                (parts (Dialect-is64Bit d) none none Scale.x1 disp))
+  absolute_sound e =
+      let (m0, (rm, (lt, (tail, (rest, go))))) =
+        baseless_sound 5 [] how.dispUnit 32 disp rb width32 e in
+      let k = fields rm omega lt in
+      let long : (Dialect-is64Bit d && true) ≡ Dialect-is64Bit d = grind_qf in
+      (rm, (lt,
+        λ t o u bs sc. rw rest (
+          via32 (stateOf d h t o u) m hm (tail ++ bs) bs disp true 5 k.1 refl (rw (k.0, m0))
+            (go _ m bs hm k.0 sc)
+          ∙ rw (k.0, m0, long))))
+
+  pub based_sound : (base : Gpr) (low : Nat)
+      → low ≡ Gpr-number base % 8
+      → low ≢ 4
+      → displaced low [] (max how.least (flag (low == 5))) how.dispUnit 32 disp ≡ some rb
+      → h.b ≡ upper (Gpr-number base)
+      → (rb.rm ≡ low)
+        × ((rb.modBits < 3)
+            × Spells d h how.dispUnit modrmAddress32 rb.rest (
+                parts false
+                  (some base)
+                  none
+                  (byTwoBits m 6 Scale.x1 Scale.x2 Scale.x4 Scale.x8)
+                  disp))
+  based_sound base low l n e b =
+      let (m0, (rm, (lt, (tail, (rest, go))))) =
+        displaced_sound low [] _ how.dispUnit 32 disp rb width32 e in
+      let k = fields rm omega lt in
+      let hb : Gpr-ofNumber (low + h.b) ≡ base =
+        (λ i. Gpr-ofNumber (l i + b i)) ∙ ofNumber_low base in
+      (rm, (lt,
+        λ t o u bs sc. rw rest (
+          via32 (stateOf d h t o u) m hm (tail ++ bs) bs disp false low k.1
+            (beq_false_of_ne low 4 n) (rw k.0 (has_base how.least low 5 rb.modBits m0))
+            (go _ m bs hm k.0 sc)
+          ∙ rw hb)))
+
+  abbrev Found : AddrOrigin → DecodeM ModrmAddress → Type 0
+  Found origin p =
+      (A : ModrmAddress) × ((originOf h.x4 A ≡ origin)
+        × ((A.base ≡ baseOf origin) × ((A.disp ≡ disp) × Spells d h how.dispUnit p rb.rest A)))
+
+  pub address16_sound : (origin : AddrOrigin)
+      → address16 how disp origin ≡ some rb
+      → h.x4 ≡ 16 * bit4 (Option.getD (Option.map Gpr-number (indexOf origin)) 0)
+      → (rb.rm < 8) × ((rb.modBits < 3) × Found origin modrmAddress16)
+  unfolding address16 originOf baseOf indexOf
+  address16_sound (AddrOrigin.regs none none) e x4 =
+      let (m0, (rm, (lt, (tail, (rest, go))))) =
+        baseless_sound 6 [] how.dispUnit 16 disp rb width16 e in
+      let k = fields rm omega lt in
+      (omega, (lt, (parts false none none Scale.x1 disp, (refl, (refl, (refl,
+        λ t o u bs sc. rw rest (
+          via16 (stateOf d h t o u) m hm (tail ++ bs) bs disp true 6 k.1 (rw (k.0, m0))
+            (go _ m bs hm k.0 sc))))))))
+  address16_sound (AddrOrigin.regs (some base) index) e x4 =
+      by_cases (Option.any (λ i. Scale-shift i.scale != 0) index) (λ c. none_ne (rw c at e))
+        λ c.
+          let (n, (hn, e')) =
+            of_bind (rm16 base (Option.map (λ x. x.reg) index))
+              (λ rm. displaced rm [] (max how.least (flag (rm == 6))) how.dispUnit 16 disp)
+              (rw c at e) in
+          let (m0, (rm, (lt, (tail, (rest, go))))) =
+            displaced_sound n [] _ how.dispUnit 16 disp rb width16 e' in
+          let (n8, (low, (origin, got))) = rm16_sound disp base n index (λ q. cc) hn in
+          let k = fields rm n8 lt in
+          let A = parts false (some base) (List.get? [ 6, 7, 6, 7 ] n) Scale.x1 disp in
+          (omega, (lt, (A, (ap (λ z. originOf z A) (x4 ∙ ap (16 *◌) low) ∙ origin, (refl, (refl,
+            λ t o u bs sc. rw rest (
+              via16 (stateOf d h t o u) m hm (tail ++ bs) bs disp false n k.1
+                (rw k.0 (has_base how.least n 6 rb.modBits m0)) (go _ m bs hm k.0 sc)
+              ∙ rw got)))))))
+  address16_sound _ e x4 = none_ne e
+
+  abbrev Sound32 : AddrOrigin → Type 0
+  Sound32 origin =
+      (rb.rm < 8)
+      × ((rb.modBits < 3) × ((how.sib ≡ true → rb.rm ≡ 4) × Found origin modrmAddress32))
+
+  noIndex : (base : Option Gpr)
+      → withSib how Scale.x1 4 disp base ≡ some rb
+      → h.b ≡ upper (Option.getD (Option.map Gpr-number base) 0)
+      → h.x + h.x4 ≡ 0
+      → Sound32 (AddrOrigin.regs base none)
+  unfolding originOf baseOf registers
+  noIndex base e b x =
+      let (rm, (lt, r)) = withSib_sound Scale.x1 4 base e b in
+      let four : 4 + h.x + h.x4 ≡ 4 = omega in
+      (omega, (lt, (λ _. rm, (parts false base (some (4 + h.x)) Scale.x1 disp, (rw four, (refl,
+        (refl, r)))))))
+
+  pub address32_sound : (origin : AddrOrigin)
+      → address32 (Dialect-is64Bit d) how disp origin ≡ some rb
+      → h.b ≡ upper (Option.getD (Option.map Gpr-number (baseOf origin)) 0)
+      → h.x + h.x4 ≡ upper (Option.getD (Option.map Gpr-number (indexOf origin)) 0)
+      → Sound32 origin
+  unfolding address32 originOf baseOf indexOf upper bit3 bit4
+  address32_sound AddrOrigin.rip e b x =
+      by_cases (Dialect-is64Bit d && ! how.sib)
         (λ c.
-          let is : MemEvent.load (Loc-place loc (value loc)) ≡ e = second (rw c at h) in
-          let same = eq_of_beq (Bytes-loc r.bytes) loc (and_right ready _ c) in
-          let found = sym (place_values r.bytes) ∙ ap (λ l. Loc-place l (value l)) same in
-          let loaded = eq_of_beq r.code false (and_right _ _ (and_left ready _ c)) in
-          rw loaded (take (subst (EarlyRead-Takes r.bytes) (ap MemEvent.load found ∙ is) loads)))
-        λ c. absurd (cc (rw c at h))
-  early_effect x rs _ a e h = absurd cc
+          let (rm, (lt, r)) = absolute_sound (rw c at e) in
+          (omega, (lt, (λ q. absurd (cc (and_right (Dialect-is64Bit d) _ c)),
+            (parts (Dialect-is64Bit d) none none Scale.x1 disp,
+            (rw (and_left (Dialect-is64Bit d) (! how.sib) c), (refl, (refl, r))))))))
+        λ c. none_ne (rw c at e)
+  address32_sound (AddrOrigin.regs base (some i)) e b x =
+      by_cases (i.reg == rsp) (λ c. none_ne (rw c at e))
+        λ c.
+          let n = Gpr-number i.reg in
+          let (rm, (lt, r)) = withSib_sound i.scale n base (rw c at e) b in
+          let sum : n % 8 + h.x + h.x4 ≡ n % 8 + upper n = omega in
+          (omega, (lt, (λ _. rm, (parts false base (some (n % 8 + h.x)) i.scale disp,
+            (rw (ap Gpr-ofNumber sum ∙ ofNumber_low i.reg, c), (refl, (refl, r)))))))
+  address32_sound (AddrOrigin.regs none none) e b x =
+      by_cases (Dialect-is64Bit d || how.sib) (λ c. noIndex none (rw c at e) b x)
+        λ c.
+          let (rm, (lt, r)) = absolute_sound (rw c at e) in
+          let (short, plain) = neither (Dialect-is64Bit d) how.sib c in
+          (omega, (lt, (λ q. absurd cc, (parts (Dialect-is64Bit d) none none Scale.x1 disp,
+            (rw short, (refl, (refl, r)))))))
+  address32_sound (AddrOrigin.regs (some base) none) e b x =
+      let low = Gpr-number base % 8 in
+      by_cases (low == 4 || how.sib) (λ c. noIndex (some base) (rw c at e) b x)
+        λ c.
+          let (other, plain) = neither (low == 4) how.sib c in
+          let (rm, (lt, r)) =
+            based_sound base low refl (ne_of_beq_false low 4 other) (rw c at e) b in
+          (omega, (lt, (λ q. absurd cc,
+            (parts false (some base) none (byTwoBits m 6 Scale.x1 Scale.x2 Scale.x4 Scale.x8) disp,
+            (refl, (refl, (refl, r)))))))
 
-  watch_effect :
-      (entry : PAddr) (v : PageEntry) (faults : Bool) (bytes : Bytes) (old : Option ReadAhead)
-      → EarlyRead-Clean shared old
-      → Result old
-          (ProcessorEvent.speculative (walkRead faults bytes))
-          (some (ReadAhead.see entry v old))
-  unfolding ReadAhead.see MemEvent-isData ProcessorEvent-blocks
-  watch_effect entry v faults bytes none clean = (drop refl, λ a m. elim m [ ])
-  watch_effect entry v faults bytes (some x) clean =
-      by_cases (x.entry == entry) (λ c. rw c (keep refl refl, clean))
-        λ c. rw c (drop refl, λ a m. elim m [ ])
+  pub address_sound : (size : Size16Up) (origin : AddrOrigin) (sib : Bool)
+      → addressBytes (Dialect-is64Bit d) size how disp origin ≡ some rb
+      → h.b ≡ upper (RmField-baseNumber (mem origin disp sib))
+      → h.x ≡ 8 * bit3 (RmField-indexNumber (mem origin disp sib))
+      → h.x4 ≡ 16 * bit4 (RmField-indexNumber (mem origin disp sib))
+      → (rb.rm < 8)
+        × ((rb.modBits < 3)
+            × ((size ≢ b16 → how.sib ≡ true → rb.rm ≡ 4) × Found origin (addressParser size)))
+  unfolding addressBytes addressParser RmField-baseNumber RmField-base RmField-indexNumber upper
+  address_sound b16 origin sib e b x x4 =
+      let (rm, (lt, r)) = address16_sound origin e x4 in (rm, (lt, (λ n. absurd (n refl), r)))
+  address_sound _ origin sib e b x x4 =
+      let (rm, (lt, (four, r))) = address32_sound origin e b λ i. x i + x4 i in
+      (rm, (lt, (λ _. four, r)))
 
-  held : {old : Option ReadAhead} {x : ReadAhead} (e : ProcessorEvent) (new : Option ReadAhead)
-      → old ≡ some x
-      → EarlyRead-Clean shared old
-      → (Private x.marked → Result (some x) e new)
-      → Result old e new
-  held e new h clean k =
-      subst (λ o. Result o e new) (sym h) (k (subst (EarlyRead-Clean shared) h clean))
+  pub vsib_sound : (size : Size16Up) (scale : Scale) (index : Nat) (base : Option Gpr)
+      → size ≢ b16
+      → withSib how scale index disp base ≡ some rb
+      → h.b ≡ upper (RmField-baseNumber (vsib base index scale disp))
+      → h.x ≡ 8 * bit3 index
+      → (rb.rm ≡ 4)
+        × ((rb.modBits < 3)
+            × Spells d h how.dispUnit
+                (addressParser size)
+                rb.rest
+                (parts false base (some (index % 16)) scale disp))
+  unfolding addressParser RmField-baseNumber RmField-base bit3
+  vsib_sound b16 scale index base wide e b x = absurd (wide refl)
+  vsib_sound _ scale index base wide e b x =
+      let sum : index % 16 ≡ index % 8 + h.x = omega in rw sum (withSib_sound scale index base e b)
 
-  translate_effect : (r : Paging) (la : Bits 64) (acc : Access) (m : Option MemEvent)
-      → Tabled m
-      → (old : Option ReadAhead) → EarlyRead-Clean shared old
-      → let e = ProcessorEvent-ofTranslation m in
-        Result old e (
-          Option.bind old
-            λ x. ReadAhead.after x r (ProcessorEvent-isWalkUpdate e) (Req.translate la acc))
-  unfolding ReadAhead.after ProcessorEvent-ofTranslation ProcessorEvent-isWalkUpdate
-      ProcessorEvent-blocks MemEvent-paging MemEvent-isData EarlyRead-claim
-  translate_effect r la acc none _ none clean = (drop refl, tt)
-  translate_effect r la acc (some _) _ none clean = (asks, tt)
-  translate_effect r la acc none _ (some x) clean =
-      (subst (EarlyRead-Effect shared _ _)
-          (sym (map_same _ _ λ _. refl) ∙ loaded_map _ (λ b. b) (λ _. (refl, refl)) x.reads)
-          (keep refl refl),
-        clean)
-  translate_effect r la acc (some (walkRead _ _)) _ (some x) clean =
-      (subst (EarlyRead-Effect shared _ _)
-          (sym (map_same _ _ λ _. refl) ∙ loaded_map _ (λ b. b) (λ _. (refl, refl)) x.reads)
-          (keep refl refl),
-        clean)
-  translate_effect r la acc (some (walkUpdate _)) _ (some x) clean = (asks, tt)
-  translate_effect r la acc (some _) h (some x) clean = absurd (false≢true h)
+unfoldable pub scales : List Nat
+scales = [ 1, 2, 4, 8, 16, 32, 64, 128 ]
 
-  note_effect : (x : ReadAhead) (e : MemEvent)
-      → Tabled (some e)
-      → Bytes-outside shared (MemEvent-foreign e) ≡ true
-      → Private x.marked
-      → Result (some x) (ProcessorEvent.speculative e) (some (ReadAhead.note x e))
-  unfolding ReadAhead.note MemEvent-foreign MemEvent-isData MemEvent-paging ProcessorEvent-blocks
-  note_effect x (walkRead _ _) h out k = (keep refl refl, k)
-  note_effect x (walkUpdate _) h out k = (keep refl refl, private_marks _ _ x.marked out k)
-  note_effect x _ h out k = absurd (false≢true h)
+pub short_back :
+    List.all scales (λ c.
+      List.all
+        (List.range 256)
+        λ n. byte (Bits.toNat (Bits.sext 64 (byte n) * Bits.ofNat 64 c) / c) == byte n)
+    ≡ true
+unfolding scales X86.Proofs.Unfold.all
+short_back = refl
 
-  module _ {p : Profile} {cpu : CpuModel} {ram : PAddr → Bool} where
-    answer_effect : {c : Processor} {q : Req} {a : Req-Ans q} {e : ProcessorEvent} {d : Processor}
-        → Processor-Answer p cpu ram c q a e d
-        → (old : Option ReadAhead) → EarlyRead-Clean shared old
-        → Result old e (
-            Option.bind old
-              λ x. ReadAhead.after x (Regs-paging c.regs) (ProcessorEvent-isWalkUpdate e) q)
-    unfolding ReadAhead.after ProcessorEvent-isWalkUpdate ProcessorEvent-blocks EarlyRead-forward
-        EarlyRead-after BufferEntry-bytes ProcessorEvent-ofTranslation
-        ReadAhead.EarlyRead-claimControl
-    answer_effect (Processor-Answer.translate a) old clean =
-        translate_effect _ _ _ _ (Mmu-Translate-table a) old clean
-    answer_effect (translatePhysical {e = none} _) none clean = (drop refl, tt)
-    answer_effect (translatePhysical {e = none} _) (some x) clean = (drop refl, tt)
-    answer_effect virt none clean = (drop refl, tt)
-    answer_effect (virt {q = VirtReq.isRam _}) (some x) clean =
-        (subst (EarlyRead-Effect shared _ _)
-            (sym (map_same _ _ λ _. refl) ∙ loaded_map _ (λ b. b) (λ _. (refl, refl)) x.reads)
-            (keep refl refl),
-          clean)
-    answer_effect virt (some x) clean = (keep refl refl, clean)
-    answer_effect {c} (Processor-Answer.platform {q} {a}) old clean =
-        platform_effect q a (Regs-paging c.regs) old clean
-    answer_effect {c} (Processor-Answer.fence {f}) (some x) clean =
-        fence_effect f (Regs-paging c.regs) x clean
-    answer_effect (Processor-Answer.store {kind} {bytes}) (some x) clean =
-        (subst (EarlyRead-Effect shared _ _) (loaded_map _ _ (λ _. (refl, refl)) x.reads)
-            (EarlyRead-Effect-passes _ (MemEvent.store kind bytes) refl),
-          forall_filter _ _ x.marked clean)
-    answer_effect (Processor-Answer.rmw {who = lock}) (some x) clean =
-        (asks, forall_filter _ _ x.marked clean)
-    answer_effect (any _) none clean = (drop refl, tt)
-    answer_effect (any _) (some x) clean = (keep refl refl, clean)
-    answer_effect (choice _) none clean = (drop refl, tt)
-    answer_effect (choice _) (some x) clean = (keep refl refl, clean)
-    answer_effect persist none clean = (drop refl, tt)
-    answer_effect persist (some x) clean = (keep refl refl, clean)
-    answer_effect changeTlb none clean = (drop refl, tt)
-    answer_effect changeTlb (some x) clean = (keep refl refl, clean)
-    answer_effect readApic none clean = (drop refl, tt)
-    answer_effect readApic (some x) clean = (keep refl refl, clean)
-    answer_effect writeApic none clean = (drop refl, tt)
-    answer_effect writeApic (some x) clean = (keep refl refl, clean)
-    answer_effect (Processor-Answer.load {loc = _ ∷ _}) (some x) clean = (asks, clean)
-    answer_effect _ none clean = (asks, tt)
-    answer_effect _ (some x) clean = (asks, tt)
+all_mem : (p : Nat → Bool) (x : Nat) (xs : List Nat) → x ∈ xs → List.all xs p ≡ true → p x ≡ true
+all_mem p x _ ◌∈◌.head h = and_left _ _ h
+all_mem p x (y ∷ xs) (◌∈◌.tail k) h = all_mem p x xs k (and_right _ _ h)
 
-    ahead_effect :
-        {r : Paging} {la : Bits 64} {acc : Access} {t : Mmu} {old : Option ReadAhead} {e : MemEvent}
-        {u : Mmu} {y : ReadAhead}
-        → ReadAhead.Step p cpu ram r la acc t old e u y
-        → EarlyRead-Clean shared old
-        → Bytes-outside shared (MemEvent-foreign e) ≡ true
-        → Result old (ProcessorEvent.speculative e) (some y)
-    unfolding Tlb.read Tlb.markEvent ReadAhead.note ReadAhead.push MemEvent-foreign MemEvent-isData
-        ProcessorEvent-blocks ReadAhead.Bytes-read
-    ahead_effect {old} (ReadAhead.Step.watch _ _ _ _) clean out = watch_effect _ _ _ _ old clean
-    ahead_effect {y} (ReadAhead.Step.fill x e _ h f) clean out =
-        held _ (some y) h clean (note_effect x e (Mmu-Fill-table f) out)
-    ahead_effect {y} (ReadAhead.Step.dirty x e _ h f) clean out =
-        held _ (some y) h clean (note_effect x e (Mmu-SetDirty-table f) out)
-    ahead_effect {y} (ReadAhead.Step.read x _ _ _ _ missed true h _ _) clean out =
-        held _ (some y) h clean λ k. (rw (loaded_append, append-nil) (keep refl refl), k)
-    ahead_effect {y} (ReadAhead.Step.read x _ _ _ _ missed false h _ _) clean out =
-        held _ (some y) h clean λ k.
-          (rw loaded_append (read (unmark_same _ (λ a m. k a (mem_of_take missed x.marked m)) _)),
-            k)
+byte_toNat : (b : Byte) → byte (Bits.toNat b) ≡ b
+unfolding bits
+byte_toNat b = zext_self 8 b
 
-quiet_table :
-    (e : MemEvent) → Tabled (some e) → EarlyRead-quiet (ProcessorEvent.speculative e) ≡ true
-unfolding MemEvent-paging MemEvent-isData
-quiet_table (walkRead _ _) h = refl
-quiet_table (walkUpdate _) h = refl
-quiet_table _ h = absurd (false≢true h)
+pub short_fits : (c : Nat)
+    → c ∈ scales
+    → (b : Byte) → byte (Bits.toNat (Bits.sext 64 b * Bits.ofNat 64 c) / c) ≡ b
+short_fits c hc b =
+    let p : Nat → Nat → Bool =
+      λ c n. byte (Bits.toNat (Bits.sext 64 (byte n) * Bits.ofNat 64 c) / c) == byte n in
+    subst (λ a. byte (Bits.toNat (Bits.sext 64 a * Bits.ofNat 64 c) / c) ≡ a) (byte_toNat b)
+      (eq_of_beq _ _ (
+        all_range (p c) 256 0 (Bits.toNat b)
+          (all_mem (λ k. List.all (List.range 256) (p k)) c scales hc short_back) omega
+          (BitVec.toNat_lt b)))
 
-quiet_lease : (c d : Processor) (e : MemEvent)
-    → Processor.useLease c e ≡ some d
-    → (EarlyRead-quiet (ProcessorEvent.speculative e) ≡ true) × (d.readAhead ≡ c.readAhead)
-unfolding Processor.useLease
-quiet_lease c d (rmw implicit [ _ ]) h = (refl, grind_qf)
-quiet_lease c d (MemEvent.load _) h = (refl, grind_qf)
-quiet_lease c d _ h = absurd cc
+of_mapped : {α β : Type 0} (o : Option α) (f : α → β) {y : β}
+    → Option.map f o ≡ some y
+    → (x : α) × (o ≡ some x) × (f x ≡ y)
+of_mapped none f h = none_ne h
+of_mapped (some x) f h = (x, refl, some_inj h)
 
-EarlyRead-effect :
-    (shared : PAddr → Bool) {isa : Isa} {p : Profile} {cpu : CpuModel} {ram : PAddr → Bool}
-    {c : Processor} {e : ProcessorEvent} {d : Processor}
-    → Processor-Step isa p cpu ram c e d
-    → EarlyRead-Clean shared c.readAhead
-    → Outside shared e
-    → EarlyRead-Effect shared (EarlyRead-reads c.readAhead) e (EarlyRead-reads d.readAhead)
-      × EarlyRead-Clean shared d.readAhead
-unfolding Tlb.read Tlb.markEvent ReadAhead.pop MemEvent-isData ProcessorEvent-blocks
-    ProcessorEvent-access Processor.enter
-EarlyRead-effect shared {c} (answer _ a) clean out = answer_effect shared a c.readAhead clean
-EarlyRead-effect shared (answerEarly {q} {x} _ h a) clean out =
-    held shared _ (some (ReadAhead.pop x)) h clean λ k. (early_effect shared x x.reads q _ _ a, k)
-EarlyRead-effect shared (raise _) clean out = (drop refl, tt)
-EarlyRead-effect shared (interrupt _ _) clean out = (drop refl, tt)
-EarlyRead-effect shared (resume _) clean out = (drop refl, tt)
-EarlyRead-effect shared (walk f) clean out = (keep (quiet_table _ (Mmu-Fill-table f)) refl, clean)
-EarlyRead-effect shared (setDirty {nested = true} _ f _) clean out =
-    (keep (quiet_table _ (Mmu-SetDirty-table f)) refl, clean)
-EarlyRead-effect shared (setDirty {nested = false} _ f _) clean out =
-    (drop (quiet_table _ (Mmu-SetDirty-table f)), tt)
-EarlyRead-effect shared {c} (lease u) clean out =
-    let z = quiet_lease c _ _ u in rw z.1 (keep z.0 refl, clean)
-EarlyRead-effect shared (readAhead _ _ step) clean out = ahead_effect shared step clean (out _ refl)
-EarlyRead-effect shared _ clean out = (keep refl refl, clean)
+pub displacement_state :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (noBase : Bool) (bits : Nat)
+    (x : (Bits 64 × DecodeState) × List Byte)
+    → s.head.modrm ≡ some m
+    → run (displacement noBase bits) s bs ≡ some x
+    → x.0.1 ≡ s
+displacement_state s bs m noBase k x hm e =
+    let e' = sym (run_displacement s bs m hm noBase k) ∙ e in
+    by_cases (Bits.field m 6 2 == 1)
+      (λ c.
+        let (y, _, q) =
+          of_mapped (Parser-feed (Parser.signed 8) bs)
+            (λ x. ((x.0 * Bits.ofNat 64 (dispScale s.head s.tuple), s), x.1)) (rw c at e') in
+        sym λ i. (q i).0.1)
+      λ c.
+        let (y, _, q) =
+          of_mapped
+            (Parser-feed (Parser.signed (if noBase || Bits.field m 6 2 == 2 then k else 0)) bs)
+            (λ x. ((x.0, s), x.1)) (rw c at e') in
+        sym λ i. (q i).0.1
 
--- ## The whole run
+-- Writing takes no more bytes than reading took from `bs`, and gives these fields if `exact`.
+abbrev pub Written :
+    (o : Option RmBytes) (bs rest : List Byte) (exact : Type 0) (form rm : Nat) → Type 0
+Written o bs rest exact form rm =
+    (rb : RmBytes) × ((o ≡ some rb)
+      × ((List.length rb.rest + List.length rest ≤ List.length bs)
+          × (exact → (rb.modBits ≡ form) × (rb.rm ≡ rm))))
 
-abbrev EarlyRead-Aside : Nat → Type 0
-EarlyRead-Aside n = List (Fin n × MemEvent)
+pub Written-weaken :
+    (bs : List Byte) (o : Option RmBytes) (bs' rest : List Byte) (form rm rm' : Nat) {p q : Type 0}
+    → Written o bs rest p form rm
+    → List.length bs ≤ List.length bs'
+    → (q → p × (rm ≡ rm'))
+    → Written o bs' rest q form rm'
+Written-weaken bs o bs' rest form rm rm' (rb, (e, (l, x))) le pq =
+    (rb, (e, (omega, λ k. ((x (pq k).0).0, (x (pq k).0).1 ∙ (pq k).1))))
 
-EarlyRead-mine : {n : Nat} → EarlyRead-Aside n → Fin n → List MemEvent
-EarlyRead-mine P i = List.map (λ x. x.1) (List.filter (λ x. x.0 == i) P)
+-- The upper bits of register number `n` are among those of `m`.
+abbrev pub Within : (n m : Nat) → Type 0
+Within n m = (n < 32) × ((bit3 n ≤ bit3 m) × (bit4 n ≤ bit4 m))
 
-abbrev EarlyRead-future : {n : Nat} → EarlyRead-Aside n → Agent (Fin n) → List BufferEntry
-EarlyRead-future P (Agent.processor i) = List.flatMap EarlyRead-entries (EarlyRead-mine P i)
-EarlyRead-future P (Agent.device _) = []
+pub within_low : (n : Nat) → n < 8 → (k : Nat) → Within n k
+unfolding bit3 bit4
+within_low n h k = omega
 
-pub EarlyRead-queue_serve :
-    {π : Type 0} ⦃eqπ : DecidableEq π⦄ {p : Profile} {m : Memory π} {a : Agent π} {e : MemEvent}
-    {t : Memory π}
-    → Memory.Serve p m a e t
-    → t.buffer ≡ Table.set m.buffer a (Table.get m.buffer a ++ EarlyRead-entries e)
-unfolding Memory.noteWrites Memory.setPrefetched Memory.enqueue Memory.setBuffer Memory.land
-    Memory.overwrite Memory.addPrefetched
-EarlyRead-queue_serve (Memory.Serve.store _ _) = refl
-EarlyRead-queue_serve (Memory.Serve.buffered _) = refl
-EarlyRead-queue_serve {m} _ = rw (append-nil, set_get m.buffer)
+pub gpr_parts : (low up : Nat)
+    → low < 8
+    → (up % 8 ≡ 0) × (up < 32)
+    → (Gpr-number (Gpr-ofNumber (low + up)) % 8 ≡ low)
+      × Within (Gpr-number (Gpr-ofNumber (low + up))) up
+unfolding bit3 bit4
+gpr_parts low up l u = rw (number_ofNumber (low + up) omega) omega
 
-pub queue_internal :
-    {π : Type 0} ⦃eqπ : DecidableEq π⦄ {p : Profile} {m : Memory π} {a : Agent π} {t : Memory π}
-    → Memory.Internal p m a t
-    → (b : Agent π) → (b == a) ≡ false
-    → Table.get t.buffer b ≡ Table.get m.buffer b
-unfolding Memory.setBuffer Memory.land Memory.overwrite
-queue_internal {m} {a} (Memory.Internal.propagate _ _ _ _ _) b c = get_set_other m.buffer a b _ c
-queue_internal _ b c = refl
+pub field_lt : (b : Byte) (i : Nat) → Bits.field b i 3 < 8
+field_lt b i = rw (field_eq b i 3) (mod-lt _ omega)
 
-module _ {n : Nat} (p : Profile) (shared : PAddr → Bool) (final : Memory (Fin n)) where
-  -- `Rest`, with the stores and fences of `P` already buffered.
-  record EarlyRead-Ext (P : EarlyRead-Aside n) (m : Memory (Fin n)) (h : History (Fin n))
-      : Type 0 where
-    run : (Q : Queues (Fin n))
-        → ((a : Agent (Fin n)) → Table.get Q a ≡ Table.get m.buffer a ++ EarlyRead-future P a)
-        → Rest p shared final m.contents Q h
+unfoldable pub baseFrom : (noBase : Bool) (n : Nat) → Option Gpr
+baseFrom noBase n = if noBase then none else some (Gpr-ofNumber n)
 
-  module _ {P : EarlyRead-Aside n} {m : Memory (Fin n)} {a : Agent (Fin n)}
-      {h : History (Fin n)} where
-    Ext-serve : {e : MemEvent} {t : Memory (Fin n)}
-        → Memory.Serve p m a e t
-        → Bytes-outside shared (MemEvent-foreign e) ≡ true
-        → EarlyRead-future P a ≡ []
-        → EarlyRead-Ext P t h
-        → EarlyRead-Ext P m (cut shared [ (a, e) ] ++ h)
-    Ext-serve step out empty rest = record {
-      run = λ Q k. Rest-serve p shared final Q m a (rw (k a, empty, append-nil)) step out (
-          rest.run _ (
-            by_agent a (rw (get_set_same Q a, empty, append-nil)) λ b c.
-              rw (get_set_other Q a b _ c, EarlyRead-queue_serve step,
-                  get_set_other m.buffer a b _ c)
-                (k b)));
-    }
+pub base_within : (noBase : Bool) (low up : Nat)
+    → low < 8
+    → (up % 8 ≡ 0) × (up < 32)
+    → Within (Option.getD (Option.map Gpr-number (baseFrom noBase (low + up))) 0) up
+unfolding baseFrom
+base_within false low up l u = (gpr_parts low up l u).1
+base_within true low up l u = within_low 0 omega up
 
-    Ext-quiet : {e : MemEvent} {t : Memory (Fin n)}
-        → Memory.Serve p m a e t
-        → Bytes-outside shared (MemEvent-foreign e) ≡ true
-        → (EarlyRead-quiet (ProcessorEvent.speculative e) ≡ true)
-          ⊎ (e ≡ MemEvent.fence discardPrefetch)
-        → EarlyRead-Ext P t h
-        → EarlyRead-Ext P m h
-    unfolding MemEvent-isData MemEvent-foreign Memory.setPrefetched Memory.land Memory.overwrite
-        Memory.addPrefetched Memory.noteWrites
-    Ext-quiet (Memory.Serve.walkUpdate _ _ _) out ok rest = record {
-      run = λ Q k. Rest-skip p shared final _ out (rest.run Q k);
-    }
-    Ext-quiet (Memory.Serve.rmw implicit _ _ _) out ok rest = record {
-      run = λ Q k. Rest-skip p shared final _ out (rest.run Q k);
-    }
-    Ext-quiet (Memory.Serve.store _ _) out ok rest = absurd (elim ok [ inl x ↦ cc | inr x ↦ cc ])
-    Ext-quiet (Memory.Serve.rmw _ _ _ _) out ok rest = absurd (elim ok [ inl x ↦ cc | inr x ↦ cc ])
-    Ext-quiet (Memory.Serve.buffered _) out ok rest = absurd (elim ok [ inl x ↦ cc | inr x ↦ cc ])
-    Ext-quiet _ out ok rest = record { run = rest.run }
+-- A way to write that needs no more than the ModRM byte `m` gave.
+pub record Modest (s : DecodeState) (m : Byte) (how : Writing) : Type 0 where
+  pub scale : how.dispUnit ≡ dispScale s.head s.tuple
+  pub form : how.least ≤ Bits.field m 6 2
+  pub sib : how.sib ≡ true → Bits.field m 0 3 ≡ 4
 
-    Ext-internal :
-        {t : Memory (Fin n)} → Memory.Internal p m a t → EarlyRead-Ext P t h → EarlyRead-Ext P m h
-    Ext-internal step rest = record {
-      run = λ Q k. Rest-internal p shared final Q m a _ step (k a) (
-          rest.run _ (
-            by_agent a (get_set_same Q a _)
-              λ b c. rw (get_set_other Q a b _ c, queue_internal step b c) (k b)));
-    }
+abbrev pub Exact : (m : Byte) (how : Writing) → Type 0
+Exact m how = (how.least ≡ Bits.field m 6 2) × (how.sib ≡ (Bits.field m 0 3 == 4))
 
--- ## Reordering
+abbrev Displacement : Type 0
+Displacement = (Bits 64 × DecodeState) × List Byte
 
-module _ {α : Type 0} {ok : α → α → Bool} where
-  Reordered-cons : {x : α} {xs ys : List α} → Reordered ok xs ys → Reordered ok (x ∷ xs) (x ∷ ys)
-  Reordered-cons Reordered.same = Reordered.same
-  Reordered-cons {x} (Reordered.swap a y z b h k) =
-      Reordered.swap (x ∷ a) y z b (Reordered-cons h) k
+signed_read : (s s' : DecodeState) (bs rest : List Byte) (k : Nat) (disp : Bits 64)
+    → k ≤ 64
+    → Option.map {B = Displacement} (λ x. ((x.0, s), x.1)) (Parser-feed (Parser.signed k) bs)
+      ≡ some ((disp, s'), rest)
+    → (xs : List Byte) × ((signedBytes k disp ≡ some xs)
+        × (List.length bs ≡ List.length xs + List.length rest))
+signed_read s s' bs rest k disp w e =
+    let (y, p, q) = of_mapped (Parser-feed (Parser.signed k) bs) (λ x. ((x.0, s), x.1)) e in
+    let (xs, (a, l)) =
+      signed_complete bs 64 k (disp, rest) w omega (p ∙ λ i. some ((q i).0.0, (q i).1)) in
+    (xs, (rw (zext_self 64 disp) at a, l))
 
-  Reordered-trans :
-      {xs ys zs : List α} → Reordered ok xs ys → Reordered ok ys zs → Reordered ok xs zs
-  Reordered-trans h Reordered.same = h
-  Reordered-trans h (Reordered.swap a y z b g k) = Reordered.swap a y z b (Reordered-trans h g) k
+pub baseless_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
+    (rest : List Byte)
+    → s.head.modrm ≡ some m
+    → (bits : Nat) → bits ≤ 64
+    → Bits.field m 6 2 ≡ 0
+    → run (displacement true bits) s bs ≡ some ((disp, s'), rest)
+    → (rm : Nat) (sib : List Byte)
+    → Written (baseless rm sib bits disp) (sib ++ bs) rest (Unit {0}) (Bits.field m 6 2) rm
+unfolding baseless
+baseless_complete s bs m disp s' rest hm k w f e rm sib =
+    let (xs, (a, l)) =
+      signed_read s s' bs rest k disp w (rw f at (sym (run_displacement s bs m hm true k) ∙ e)) in
+    (record { modBits = 0; rm = rm; rest = sib ++ xs }, (rw a,
+      (omega (length_append sib xs, length_append sib bs), λ _. (sym f, refl))))
 
-  Reordered-move : {β : Type 0} (f : β → α) (x : α) (ys : List β) (b : List α)
-      → List.all ys (λ y. ok (f y) x) ≡ true
-      → Reordered ok (x ∷ List.map f ys ++ b) (List.map f ys ++ x ∷ b)
-  Reordered-move f x [] b k = Reordered.same
-  Reordered-move f x (y ∷ ys) b k =
-      Reordered-trans (Reordered.swap [] x (f y) _ Reordered.same (and_left _ _ k))
-        (Reordered-cons (Reordered-move f x ys b (and_right _ _ k)))
+after_modrm : (s : DecodeState) (m : Byte)
+    → s.head.modrm ≡ some m
+    → (bs : List Byte) (f : Byte → DecodeM ModrmAddress) → run (◌>>=◌ modrm f) s bs ≡ run (f m) s bs
+after_modrm s m hm bs f = run_bind s bs modrm f ∙ rw (run_modrm s bs m hm)
 
-passed_event :
-    (e : MemEvent) → EarlyRead-passed e ≡ true → ProcessorEvent.memory e ≡ EarlyRead-event e
-passed_event e ok = grind_qf
+after_head : (s : DecodeState) (bs : List Byte) (f : Head → DecodeM ModrmAddress)
+    → run (◌>>=◌ head f) s bs ≡ run (f s.head) s bs
+unfolding monad
+after_head s bs f = refl
 
-EarlyRead-Uses-moves : {rs : List Bytes} {es : List MemEvent}
-    → EarlyRead-Uses rs es
-    → List.all es (λ e. ProcessorEvent-moves (EarlyRead-event e)) ≡ true
-unfolding ProcessorEvent-moves
-EarlyRead-Uses-moves nil = refl
-EarlyRead-Uses-moves (take loads h) = EarlyRead-Uses-moves h
-EarlyRead-Uses-moves (take fetches h) = EarlyRead-Uses-moves h
-EarlyRead-Uses-moves (skip h) = EarlyRead-Uses-moves h
-EarlyRead-Uses-moves (pass ok h) = rw (EarlyRead-Uses-moves h) grind_qf
+after_long : (s : DecodeState) (bs : List Byte) (f : Bool → DecodeM ModrmAddress)
+    → run (◌>>=◌ in64BitMode f) s bs ≡ run (f (Dialect-is64Bit s.dialect)) s bs
+unfolding monad
+after_long s bs f = refl
 
-Uses-none : {es : List MemEvent} → EarlyRead-Uses [] es → es ≡ []
-Uses-none nil = refl
+after_byte : (s : DecodeState) (b : Byte) (bs : List Byte) (f : Byte → DecodeM ModrmAddress)
+    → run (◌>>=◌ (parse Parser.byte) f) s (b ∷ bs) ≡ run (f b) s bs
+unfolding monad
+after_byte s b bs f = refl
 
-module _ {n : Nat} where
-  abbrev Moves : EarlyRead-Aside n → Type 0
-  Moves P = List.all P (λ x. ProcessorEvent-moves (EarlyRead-event x.1)) ≡ true
+no_byte : (s : DecodeState) (f : Byte → DecodeM ModrmAddress)
+    → run (◌>>=◌ (parse Parser.byte) f) s [] ≡ none
+unfolding monad
+no_byte s f = refl
 
-  abbrev Passes : EarlyRead-Aside n → Label n → Type 0
-  Passes P l = List.all P (λ x. Label-passes (EarlyRead-label x) l) ≡ true
+of_last :
+    (p : DecodeM (Bits 64)) (rip : Bool) (base : Option Gpr) (index : Option Nat) (scale : Scale)
+    (s s' : DecodeState) (bs rest : List Byte) (A : ModrmAddress)
+    → run (◌>>=◌ p λ d. pure (parts rip base index scale d)) s bs ≡ some ((A, s'), rest)
+    → (run p s bs ≡ some ((A.disp, s'), rest))
+      × (A ≡ parts rip base index scale A.disp)
+      × (A ≡ parts rip base index A.scale A.disp)
+unfolding monad
+of_last p rip base index scale s s' bs rest A e =
+    let (x, (a, q)) =
+      of_bind (run p s bs) (λ x. some ((parts rip base index scale x.0.0, x.0.1), x.1))
+        (sym (run_bind s bs p λ d. pure (parts rip base index scale d)) ∙ e) in
+    let k = some_inj q in
+    let same : A ≡ parts rip base index scale x.0.0 = sym λ i. (k i).0.0 in
+    (a ∙ λ i. some (((k i).0.0.disp, (k i).0.1), (k i).1),
+      same ∙ λ i. parts rip base index scale (k i).0.0.disp,
+      same ∙ λ i. parts rip base index (k i).0.0.scale (k i).0.0.disp)
 
-  all_mine : (g : MemEvent → Bool) (P : EarlyRead-Aside n)
-      → ((i : Fin n) → List.all (EarlyRead-mine P i) g ≡ true)
-      → List.all P (λ x. g x.1) ≡ true
-  unfolding EarlyRead-mine
-  all_mine g [] h = refl
-  all_mine g (x ∷ P) h = rw (all_mine g P λ i. grind_qf (h i)) (grind_qf (h x.0, beq_self x.0))
+pub read16 :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress)
+    → s.head.modrm ≡ some m
+    → run modrmAddress16 s bs ≡ some ((A, s'), rest)
+    → let noBase = Bits.field m 6 2 == 0 && Bits.field m 0 3 == 6 in
+      (run (displacement noBase 16) s bs ≡ some ((A.disp, s'), rest))
+      × (A ≡ parts false
+            (if noBase
+              then none
+              else List.get? [ rbx, rbx, rbp, rbp, rsi, rdi, rbp, rbx ] (Bits.field m 0 3))
+            (List.get? [ 6, 7, 6, 7 ] (Bits.field m 0 3))
+            Scale.x1 A.disp)
+unfolding modrmAddress16
+read16 s bs m s' rest A hm e =
+    let k = of_last _ _ _ _ _ s s' bs rest A (rw (after_modrm s m hm, after_modrm s m hm) at e) in
+    (k.0, k.1)
 
-  module _ (j : Fin n) where
-    abbrev others : EarlyRead-Aside n → EarlyRead-Aside n
-    others = List.filter λ x. x.0 != j
+and_true : (a : Bool) → (a && true) ≡ a
+and_true true = refl
+and_true false = refl
 
-    mine_same : (e : MemEvent) (P : EarlyRead-Aside n)
-        → EarlyRead-mine ((j, e) ∷ P) j ≡ e ∷ EarlyRead-mine P j
-    unfolding EarlyRead-mine
-    mine_same e P = rw (beq_self j)
+pub read32 :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress)
+    → s.head.modrm ≡ some m
+    → Bits.field m 0 3 ≢ 4
+    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
+    → let noBase = Bits.field m 6 2 == 0 && Bits.field m 0 3 == 5 in
+      (run (displacement noBase 32) s bs ≡ some ((A.disp, s'), rest))
+      × (A ≡ parts
+            (noBase && Dialect-is64Bit s.dialect)
+            (baseFrom noBase (Bits.field m 0 3 + s.head.b))
+            none A.scale A.disp)
+unfolding modrmAddress32 baseFrom
+read32 s bs m s' rest A hm n e =
+    let step = after_modrm s m hm in
+    let k =
+      of_last _ _ _ _ _ s s' bs rest A
+        (rw (after_head, step, beq_false_of_ne _ 4 n, step, step, after_long) at e) in
+    (k.0, k.2 ∙ rw and_true)
 
-    mine_other : (e : MemEvent) (P : EarlyRead-Aside n) (i : Fin n)
-        → j ≢ i
-        → EarlyRead-mine ((j, e) ∷ P) i ≡ EarlyRead-mine P i
-    unfolding EarlyRead-mine
-    mine_other e P i h = rw (beq_false_of_ne j i h)
+pub readSib :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress)
+    → s.head.modrm ≡ some m
+    → Bits.field m 0 3 ≡ 4
+    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
+    → (b : Byte) × ((tail : List Byte) × ((bs ≡ b ∷ tail)
+          × let noBase = Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5 in
+            (run (displacement noBase 32) s tail ≡ some ((A.disp, s'), rest))
+            × (A ≡ parts false
+                  (baseFrom noBase (Bits.field b 0 3 + s.head.b))
+                  (some (Bits.field b 3 3 + s.head.x))
+                  A.scale A.disp)))
+unfolding modrmAddress32 baseFrom
+readSib s [] m s' rest A hm n e = none_ne (rw (after_head, after_modrm s m hm, n, no_byte) at e)
+readSib s (b ∷ bs) m s' rest A hm n e =
+    let step = after_modrm s m hm in
+    let k =
+      of_last _ _ _ _ _ s s' bs rest A
+        (rw (after_head, step, n, after_byte, step, after_long) at e) in
+    let rip : A.ripRelative ≡ false = (λ i. (k.2 i).ripRelative) ∙ grind_qf in
+    (b, (bs, (refl, (k.0, λ i. parts (rip i) (k.2 i).base (k.2 i).index A.scale A.disp))))
 
-    parts_same :
-        (P : EarlyRead-Aside n) (a : List MemEvent) → EarlyRead-mine (others P ++ tag j a) j ≡ a
-    unfolding EarlyRead-mine
-    parts_same [] = elim [ [] ↦ refl | e ∷ (a → ih) ↦ mine_same e (tag j a) ∙ ap (e ∷◌) ih ]
-    parts_same (x ∷ P) = λ a. grind_qf (parts_same P a)
+displaced_cases :
+    (rm : Nat) (sib : List Byte) (form scale k : Nat) (disp : Bits 64) (bs rest : List Byte)
+    (f : Nat)
+    → List.length rest ≤ List.length bs
+    → ((form == 0 && disp == 0 # 64) ≡ false → (List.length rest < List.length bs) × (0 < f))
+    → ((form == 0 && disp == 0 # 64) ≡ false
+        → (form <ᵇ 2 && Bits.sext 64 (byte (Bits.toNat disp / scale)) * Bits.ofNat 64 scale == disp)
+          ≡ false
+        → (2 ≡ f)
+          × ((xs : List Byte) × ((signedBytes k disp ≡ some xs)
+                × (List.length bs ≡ List.length xs + List.length rest))))
+    → Written (displaced rm sib form scale k disp) (sib ++ bs) rest (form ≡ f) f rm
+unfolding displaced
+displaced_cases rm sib form scale k disp bs rest f le one two =
+    let short = byte (Bits.toNat disp / scale) in
+    let l = length_append sib bs in
+    by_cases (form == 0 && disp == 0 # 64)
+      (λ c. (record { modBits = 0; rm = rm; rest = sib }, (rw c, (omega,
+        λ q. (sym (eq_of_beq form 0 (and_left _ _ c)) ∙ q, refl)))))
+      λ c.
+        by_cases (form <ᵇ 2 && Bits.sext 64 short * Bits.ofNat 64 scale == disp)
+          (λ d. (record { modBits = 1; rm = rm; rest = sib ++ [ short ] }, (rw (c, d),
+            (omega ((one c).0, length_append sib [ short ]),
+            λ q. (omega ((one c).1, (ltb_iff form 2).0 (and_left _ _ d)), refl)))))
+          λ d.
+            let (p, (xs, (a, n))) = two c d in
+            (record { modBits = 2; rm = rm; rest = sib ++ xs }, (rw (c, d, a),
+              (omega (length_append sib xs), λ _. (p, refl))))
 
-    parts_other : (P : EarlyRead-Aside n) (a : List MemEvent) (i : Fin n)
-        → j ≢ i
-        → EarlyRead-mine (others P ++ tag j a) i ≡ EarlyRead-mine P i
-    unfolding EarlyRead-mine
-    parts_other [] = elim [
-      | [] ↦ λ i h. refl
-      | e ∷ (a → ih) ↦ λ i h. mine_other e (tag j a) i h ∙ ih i h
+signed_length :
+    (k : Nat) (v : Bits 64) (xs : List Byte) → signedBytes k v ≡ some xs → List.length xs ≡ k / 8
+unfolding signedBytes
+signed_length k v xs e =
+    by_cases (Bits.zext 64 (Bits.sext 64 (Bits.zext k v)) == v)
+      (λ c.
+        let q : Bits.toBytes (Bits.zext k v) ≡ xs = some_inj (rw c at e) in
+        rw (← q) (length_toBytes k (Bits.zext k v)))
+      λ c. none_ne (rw c at e)
+
+short_read : (s s' : DecodeState) (c : Nat) (disp : Bits 64) (bs rest : List Byte)
+    → c ∈ scales
+    → Option.map {B = Displacement}
+        (λ x. ((x.0 * Bits.ofNat 64 c, s), x.1))
+        (Parser-feed (Parser.signed 8) bs)
+      ≡ some ((disp, s'), rest)
+    → (List.length rest < List.length bs)
+      × (Bits.sext 64 (byte (Bits.toNat disp / c)) * Bits.ofNat 64 c ≡ disp)
+short_read s s' c disp [] rest sc e =
+    let n : Parser-feed (Parser.signed 8) [] ≡ none =
+      unfold monad Parser.signed Parser.bytes in refl in
+    none_ne (rw n at e)
+short_read s s' c disp (b ∷ bs) rest sc e =
+    let q = some_inj (rw (signed8 bs b) at e) in
+    let l : List.length bs ≡ List.length rest = λ i. List.length (q i).1 in
+    let d : Bits.sext 64 b * Bits.ofNat 64 c ≡ disp = λ i. (q i).0.0 in
+    (omega, rw (← d, short_fits c sc b))
+
+pub displaced_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
+    (rest : List Byte)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → (bits form : Nat) → Width bits
+    → form ≤ Bits.field m 6 2
+    → run (displacement false bits) s bs ≡ some ((disp, s'), rest)
+    → (rm : Nat) (sib : List Byte)
+    → Written
+        (displaced rm sib form (dispScale s.head s.tuple) bits disp)
+        (sib ++ bs)
+        rest
+        (form ≡ Bits.field m 6 2)
+        (Bits.field m 6 2)
+        rm
+displaced_complete s bs m disp s' rest hm r sc k form w le e rm sib =
+    let e' = sym (run_displacement s bs m hm false k) ∙ e in
+    let scale = dispScale s.head s.tuple in
+    let go = displaced_cases rm sib form scale k disp bs rest (Bits.field m 6 2) in
+    let lt : Bits.field m 6 2 < 4 = rw (field_eq m 6 2) (mod-lt _ omega) in
+    let three : (Bits.field m 6 2 ≡ 0) ⊎ ((Bits.field m 6 2 ≡ 1) ⊎ (Bits.field m 6 2 ≡ 2)) =
+      grind_qf in
+    elim three [
+      | inl f ↦
+          let q = some_inj (rw (f, signed0 bs) at e') in
+          let l : List.length bs ≡ List.length rest = λ i. List.length (q i).1 in
+          let d : 0 # 64 ≡ disp = λ i. (q i).0.0 in
+          let z : form ≡ 0 = omega in
+          let c : (form == 0 && disp == 0 # 64) ≡ true = rw (z, ← d) (beq_self (0 # 64)) in
+          go omega (λ n. absurd cc) λ n _. absurd cc
+      | inr (inl f) ↦
+          let (l, d) = short_read s s' scale disp bs rest sc (rw f at e') in
+          go omega (λ _. (l, omega))
+            λ _ n.
+              let bad : true ≡ false = rw ((ltb_iff form 2).1 omega, d, beq_self disp) at n in
+              absurd cc
+      | inr (inr f) ↦
+          let (xs, (a, l)) = signed_read s s' bs rest k disp omega (rw f at e') in
+          go omega (λ _. omega (signed_length k disp xs a)) λ _ _. (sym f, (xs, (a, l)))
     ]
-    parts_other (x ∷ P) = λ a i h. grind_qf (parts_other P a i h, eq_of_beq x.0 i, eq_of_beq x.0 j)
 
-    future_other : (P R : EarlyRead-Aside n)
-        → ((i : Fin n) → j ≢ i → EarlyRead-mine R i ≡ EarlyRead-mine P i)
-        → (a : Agent (Fin n)) → (a == Agent.processor j) ≡ false
-        → EarlyRead-future R a ≡ EarlyRead-future P a
-    future_other P R same (Agent.processor i) h =
-        rw (same i λ e. ne_of_beq_false _ _ h (ap {B = Agent (Fin n)} Agent.processor (sym e)))
-    future_other P R same (Agent.device _) h = refl
+flag_le : (f : Nat) (b : Bool) → (f == 0 && b) ≡ false → flag b ≤ f
+unfolding flag
+flag_le f b = grind_qf
 
-    none_pass : (e : ProcessorEvent) (P : EarlyRead-Aside n)
-        → Moves P
-        → EarlyRead-mine P j ≡ []
-        → Passes P (Label.processor j e)
-    unfolding EarlyRead-mine Label-passes
-    none_pass e [] h k = refl
-    none_pass e (x ∷ P) h k = grind_qf (none_pass e P)
+pub based_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
+    (rest : List Byte) (how : Writing)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → (bits low k : Nat) → Width bits
+    → Modest s m how
+    → (Bits.field m 6 2 == 0 && low == k) ≡ false
+    → run (displacement false bits) s bs ≡ some ((disp, s'), rest)
+    → (rm : Nat) (sib : List Byte)
+    → Written
+        (displaced rm sib (max how.least (flag (low == k))) how.dispUnit bits disp)
+        (sib ++ bs)
+        rest
+        (how.least ≡ Bits.field m 6 2)
+        (Bits.field m 6 2)
+        rm
+based_complete s bs m disp s' rest how hm r sc n low k w ok nb e rm sib =
+    let le = flag_le (Bits.field m 6 2) (low == k) nb in
+    rw ok.scale (
+      Written-weaken (sib ++ bs) _ (sib ++ bs) rest _ _ _
+        (displaced_complete s bs m disp s' rest hm r sc n (max how.least (flag (low == k))) w
+          (omega ok.form) e rm sib)
+        omega λ q. (omega, refl))
 
-    others_pass : (e : ProcessorEvent) (P : EarlyRead-Aside n)
-        → Moves P
-        → Passes (others P) (Label.processor j e)
-    unfolding Label-passes
-    others_pass e [] h = refl
-    others_pass e (x ∷ P) h = grind_qf (others_pass e P)
+pub withSib_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
+    (rest : List Byte) (how : Writing)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → (b : Byte) (noBase : Bool) → Tidy s.head
+    → Modest s m how
+    → (Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5) ≡ noBase
+    → run (displacement noBase 32) s bs ≡ some ((disp, s'), rest)
+    → (scale : Scale) (index : Nat)
+    → Written
+        (withSib how scale index disp (baseFrom noBase (Bits.field b 0 3 + s.head.b)))
+        (b ∷ bs)
+        rest
+        (how.least ≡ Bits.field m 6 2)
+        (Bits.field m 6 2)
+        4
+unfolding baseFrom withSib
+withSib_complete s bs m disp s' rest how hm r sc b false t ok nb e scale index =
+    rw ((gpr_parts _ _ (field_lt b 0) t.b).0)
+      (based_complete s bs m disp s' rest how hm r sc 32 _ 5 width32 ok nb e 4 [ _ ])
+withSib_complete s bs m disp s' rest how hm r sc b true t ok nb e scale index =
+    Written-weaken (b ∷ bs) _ (b ∷ bs) rest _ _ _
+      (baseless_complete s bs m disp s' rest hm 32 omega (eq_of_beq _ 0 (and_left _ _ nb)) e 4
+        [ _ ])
+      omega λ _. (tt, refl)
 
-    free_pass : (e : ProcessorEvent) (P : EarlyRead-Aside n)
-        → Moves P
-        → ProcessorEvent-blocks e ≡ false
-        → Passes P (Label.processor j e)
-    unfolding Label-passes
-    free_pass e P h k = all_mono P _ _ (λ x z. rw (z, k) (or_true _)) h
+abbrev Written16 : DecodeState → (bs rest : List Byte) → Byte → Nat → ModrmAddress → Type 0
+Written16 s bs rest m n A =
+    (baseOf (originOf 0 A) ≡ A.base)
+    × ((Option.getD (Option.map Gpr-number A.base) 0 < 8)
+        × ((Option.getD (Option.map Gpr-number (indexOf (originOf 0 A))) 0 < 8)
+            × ((how : Writing)
+                → Modest s m how
+                → Written (address16 how A.disp (originOf 0 A)) bs rest
+                    (how.least ≡ Bits.field m 6 2) (Bits.field m 6 2) n)))
 
-    sort : (P : EarlyRead-Aside n) (ks : List (Label n))
-        → Moves P
-        → Reordered Label-passes (List.map EarlyRead-label P ++ ks) (
-            List.map EarlyRead-label (others P)
-            ++ (List.map EarlyRead-label (tag j (EarlyRead-mine P j)) ++ ks))
-    unfolding EarlyRead-mine
-    sort [] ks h = Reordered.same
-    sort (x ∷ P) ks h =
-        let k = and_right _ _ h in
-        by_cases (x.0 == j)
+based16 : (s : DecodeState) (bs rest : List Byte) (m : Byte) (disp : Bits 64) (n : Nat)
+    → n < 8
+    → ((how : Writing)
+        → Modest s m how
+        → Written
+            (displaced n [] (max how.least (flag (n == 6))) how.dispUnit 16 disp)
+            bs rest
+            (how.least ≡ Bits.field m 6 2)
+            (Bits.field m 6 2)
+            n)
+    → Written16 s bs rest m n (
+        parts false
+          (List.get? [ rbx, rbx, rbp, rbp, rsi, rdi, rbp, rbx ] n)
+          (List.get? [ 6, 7, 6, 7 ] n)
+          Scale.x1 disp)
+unfolding registers originOf baseOf indexOf address16 rm16 Scale-shift
+based16 s bs rest m disp (suc (suc (suc (suc (suc (suc (suc (suc n)))))))) h k = absurd omega
+based16 s bs rest m disp _ h k = (refl, (omega, (omega, k)))
+
+pub address16_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → run modrmAddress16 s bs ≡ some ((A, s'), rest)
+    → (baseOf (originOf 0 A) ≡ A.base)
+      × ((Option.getD (Option.map Gpr-number A.base) 0 < 8)
+          × ((Option.getD (Option.map Gpr-number (indexOf (originOf 0 A))) 0 < 8)
+              × ((how : Writing)
+                  → Modest s m how
+                  → Written
+                      (address16 how A.disp (originOf 0 A))
+                      bs rest
+                      (how.least ≡ Bits.field m 6 2)
+                      (Bits.field m 6 2)
+                      (Bits.field m 0 3))))
+unfolding originOf baseOf indexOf address16
+address16_complete s bs m s' rest A hm r sc e =
+    let (a, q) = read16 s bs m s' rest A hm e in
+    by_cases (Bits.field m 6 2 == 0 && Bits.field m 0 3 == 6)
+      (λ nb.
+        let six = eq_of_beq (Bits.field m 0 3) 6 (and_right _ _ nb) in
+        let q' : A ≡ parts false none none Scale.x1 A.disp = rw (nb, six) at q in
+        subst (Written16 s bs rest m (Bits.field m 0 3)) (sym q') (refl, (omega, (omega,
+          λ how ok.
+            Written-weaken bs _ bs rest _ _ _
+              (baseless_complete s bs m A.disp s' rest hm 16 omega (eq_of_beq _ 0 (and_left _ _ nb))
+                (rw nb at a) 6 [])
+              omega λ _. (tt, sym six)))))
+      λ nb. subst (Written16 s bs rest m (Bits.field m 0 3)) (sym (rw nb at q)) (
+        based16 s bs rest m A.disp (Bits.field m 0 3) (field_lt m 0) λ how ok.
+          based_complete s bs m A.disp s' rest how hm r sc 16 _ 6 width16 ok nb (rw nb at a)
+            (Bits.field m 0 3) [])
+
+absolute32 : (long : Bool) (how : Writing) (x4 : Nat) (scale : Scale) (disp : Bits 64)
+    → how.sib ≡ false
+    → address32 long how disp (originOf x4 (parts long none none scale disp))
+      ≡ baseless 5 [] 32 disp
+unfolding originOf address32
+absolute32 true how x4 scale disp e = rw e
+absolute32 false how x4 scale disp e = rw e
+
+pub noSib_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress) (how : Writing)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → Tidy s.head
+    → Bits.field m 0 3 ≢ 4
+    → Modest s m how
+    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
+    → Written
+        (address32 (Dialect-is64Bit s.dialect) how A.disp (originOf s.head.x4 A))
+        bs rest
+        (how.least ≡ Bits.field m 6 2)
+        (Bits.field m 6 2)
+        (Bits.field m 0 3)
+unfolding originOf baseFrom address32
+noSib_complete s bs m s' rest A how hm r sc t n ok e =
+    let (a, q) = read32 s bs m s' rest A hm n e in
+    let long = Dialect-is64Bit s.dialect in
+    let sib = false_of_not how.sib λ c. n (ok.sib c) in
+    let P : Option RmBytes → Type 0 =
+      λ o. Written o bs rest (how.least ≡ Bits.field m 6 2) (Bits.field m 6 2) (Bits.field m 0 3) in
+    let bytes : ModrmAddress → Option RmBytes =
+      λ x. address32 long how A.disp (originOf s.head.x4 x) in
+    by_cases (Bits.field m 6 2 == 0 && Bits.field m 0 3 == 5)
+      (λ nb.
+        subst P (sym (ap bytes (rw nb at q) ∙ absolute32 long how s.head.x4 A.scale A.disp sib)) (
+          Written-weaken bs _ bs rest _ _ _
+            (baseless_complete s bs m A.disp s' rest hm 32 omega (eq_of_beq _ 0 (and_left _ _ nb))
+              (rw nb at a) 5 [])
+            omega λ _. (tt, sym (eq_of_beq _ 5 (and_right _ _ nb)))))
+      λ nb. subst P (sym (ap bytes (rw nb at q))) (
+        rw ((gpr_parts _ _ (field_lt m 0) t.b).0, beq_false_of_ne _ 4 n, sib)
+          (based_complete s bs m A.disp s' rest how hm r sc 32 _ 5 width32 ok nb (rw nb at a)
+            (Bits.field m 0 3) []))
+
+written_if :
+    (c sib : Bool) (x y : Option RmBytes) (b : Byte) (bs rest : List Byte) {p q : Type 0}
+    (form rm : Nat)
+    → Written x (b ∷ bs) rest p form 4
+    → Written y bs rest q form rm
+    → Written (if c || sib then x else y) (b ∷ bs) rest (p × (sib ≡ true)) form 4
+written_if false false x y b bs rest form rm v w =
+    Written-weaken bs y (b ∷ bs) rest form rm 4 w omega λ k. absurd (cc k.1)
+written_if _ _ x y b bs rest form rm v w =
+    Written-weaken (b ∷ bs) x (b ∷ bs) rest form 4 4 v omega λ k. (k.0, refl)
+
+pub noIndex_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
+    (rest : List Byte) (how : Writing)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → (b : Byte) (noBase long : Bool) → Tidy s.head
+    → Modest s m how
+    → (Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5) ≡ noBase
+    → run (displacement noBase 32) s bs ≡ some ((disp, s'), rest)
+    → Written
+        (address32 long how disp
+          (AddrOrigin.regs (baseFrom noBase (Bits.field b 0 3 + s.head.b)) none))
+        (b ∷ bs)
+        rest
+        ((how.least ≡ Bits.field m 6 2) × (how.sib ≡ true))
+        (Bits.field m 6 2)
+        4
+unfolding baseFrom address32
+noIndex_complete s bs m disp s' rest how hm r sc b false long t ok nb e =
+    rw ((gpr_parts _ _ (field_lt b 0) t.b).0) (
+      written_if (Bits.field b 0 3 == 4) how.sib _ _ b bs rest _ _
+        (withSib_complete s bs m disp s' rest how hm r sc b false t ok nb e Scale.x1 4)
+        (based_complete s bs m disp s' rest how hm r sc 32 _ 5 width32 ok nb e (Bits.field b 0 3)
+          []))
+noIndex_complete s bs m disp s' rest how hm r sc b true long t ok nb e =
+    written_if long how.sib _ _ b bs rest _ _
+      (withSib_complete s bs m disp s' rest how hm r sc b true t ok nb e Scale.x1 4)
+      (baseless_complete s bs m disp s' rest hm 32 omega (eq_of_beq _ 0 (and_left _ _ nb)) e 5 [])
+
+indexed32 : (long : Bool) (how : Writing) (disp : Bits 64) (base : Option Gpr) (i : Index)
+    → (i.reg == rsp) ≡ false
+    → address32 long how disp (AddrOrigin.regs base (some i))
+      ≡ withSib how i.scale (Gpr-number i.reg) disp base
+unfolding address32
+indexed32 long how disp none i c = rw c
+indexed32 long how disp (some r) i c = rw c
+
+pub sib_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress) (how : Writing)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → Tidy s.head
+    → Bits.field m 0 3 ≡ 4
+    → Modest s m how
+    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
+    → Written
+        (address32 (Dialect-is64Bit s.dialect) how A.disp (originOf s.head.x4 A))
+        bs rest
+        ((how.least ≡ Bits.field m 6 2) × (how.sib ≡ true))
+        (Bits.field m 6 2)
+        4
+unfolding originOf
+sib_complete s bs m s' rest A how hm r sc t n ok e =
+    let (b, (tail, (l, (a, q)))) = readSib s bs m s' rest A hm n e in
+    let long = Dialect-is64Bit s.dialect in
+    let reg = Gpr-ofNumber (Bits.field b 3 3 + s.head.x + s.head.x4) in
+    subst
+      (λ x.
+        Written (address32 long how A.disp (originOf s.head.x4 x)) bs rest
+          ((how.least ≡ Bits.field m 6 2) × (how.sib ≡ true)) (Bits.field m 6 2) 4)
+      (sym q)
+      (by_cases (reg == rsp)
+        (λ c. rw (l, c) (noIndex_complete s tail m A.disp s' rest how hm r sc b _ long t ok refl a))
+        λ c.
+          rw (l, c, indexed32 long how A.disp _ (record { reg = reg; scale = A.scale }) c)
+            (Written-weaken (b ∷ tail) _ (b ∷ tail) rest _ _ _
+              (withSib_complete s tail m A.disp s' rest how hm r sc b _ t ok refl a A.scale
+                (Gpr-number reg))
+              omega λ k. (k.0, refl)))
+
+no_index : (noBase long : Bool) (x4 n : Nat) (scale : Scale) (disp : Bits 64)
+    → let origin = originOf x4 (parts (noBase && long) (baseFrom noBase n) none scale disp) in
+      (baseOf origin ≡ baseFrom noBase n)
+      × (Option.getD (Option.map Gpr-number (indexOf origin)) 0 < 8)
+unfolding originOf baseOf indexOf baseFrom
+no_index true true x4 n scale disp = (refl, omega)
+no_index _ _ x4 n scale disp = (refl, omega)
+
+index_within : (low x x4 : Nat) (base : Option Gpr) (scale : Scale) (disp : Bits 64)
+    → low < 8
+    → (x ≡ 0) ⊎ (x ≡ 8)
+    → (x4 ≡ 0) ⊎ (x4 ≡ 16)
+    → Within
+        (Option.getD
+          (Option.map Gpr-number
+            (indexOf (originOf x4 (parts false base (some (low + x)) scale disp))))
+          0)
+        (x + x4)
+unfolding originOf indexOf
+index_within low x x4 base scale disp l p q =
+    let sum : low + x + x4 ≡ low + (x + x4) = omega in
+    by_cases (Gpr-ofNumber (low + x + x4) == rsp) (λ c. rw c (within_low 0 omega (x + x4)))
+      λ c. rw (c, sum) ((gpr_parts low (x + x4) l omega).1)
+
+pub address32_within :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress)
+    → s.head.modrm ≡ some m
+    → Tidy s.head
+    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
+    → (s' ≡ s)
+      × ((baseOf (originOf s.head.x4 A) ≡ A.base)
+          × (Within (Option.getD (Option.map Gpr-number A.base) 0) s.head.b
+              × Within
+                  (Option.getD (Option.map Gpr-number (indexOf (originOf s.head.x4 A))) 0)
+                  (s.head.x + s.head.x4)))
+unfolding originOf baseOf
+address32_within s bs m s' rest A hm t e =
+    let P : ModrmAddress → Type 0 = λ x.
+      (baseOf (originOf s.head.x4 x) ≡ x.base)
+      × (Within (Option.getD (Option.map Gpr-number x.base) 0) s.head.b
+          × Within (Option.getD (Option.map Gpr-number (indexOf (originOf s.head.x4 x))) 0)
+              (s.head.x + s.head.x4)) in
+    by_cases (Bits.field m 0 3 == 4)
+      (λ c.
+        let (b, (tail, (l, (a, q)))) = readSib s bs m s' rest A hm (eq_of_beq _ 4 c) e in
+        (displacement_state s tail m _ 32 _ hm a,
+          subst P (sym q) (refl, (base_within _ _ _ (field_lt b 0) t.b,
+            index_within _ _ _ _ A.scale A.disp (field_lt b 3) t.x t.x4))))
+      λ c.
+        let (a, q) = read32 s bs m s' rest A hm grind_qf e in
+        let noBase = Bits.field m 6 2 == 0 && Bits.field m 0 3 == 5 in
+        let k =
+          no_index noBase (Dialect-is64Bit s.dialect) s.head.x4 (Bits.field m 0 3 + s.head.b)
+            A.scale A.disp in
+        (displacement_state s bs m _ 32 _ hm a,
+          subst P (sym q) (k.0, (base_within noBase _ _ (field_lt m 0) t.b, within_low _ k.1 _)))
+
+pub address_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → (size : Size16Up) → Tidy s.head
+    → (size ≡ b16 → s.head.x4 ≡ 0)
+    → run (addressParser size) s bs ≡ some ((A, s'), rest)
+    → (sib : Bool)
+    → let origin = originOf s.head.x4 A in
+      (s' ≡ s)
+      × ((baseOf origin ≡ A.base)
+          × (Within (RmField-baseNumber (mem origin A.disp sib)) s.head.b
+              × (Within (RmField-indexNumber (mem origin A.disp sib)) (s.head.x + s.head.x4)
+                  × ((how : Writing)
+                      → Modest s m how
+                      → Written
+                          (addressBytes (Dialect-is64Bit s.dialect) size how A.disp origin)
+                          bs rest
+                          (Exact m how)
+                          (Bits.field m 6 2)
+                          (Bits.field m 0 3)))))
+unfolding addressBytes addressParser RmField-baseNumber RmField-base RmField-indexNumber
+address_complete s bs m s' rest A hm r sc b16 t x4 e sib =
+    let (base, (b, (x, w))) = address16_complete s bs m s' rest A hm r sc e in
+    simp (x4 refl) (displacement_state s bs m _ 16 _ hm (read16 s bs m s' rest A hm e).0, (base,
+      (rw base (within_low _ b _), (within_low _ x _,
+      λ how ok. Written-weaken bs _ bs rest _ _ _ (w how ok) omega λ k. (k.0, refl)))))
+address_complete s bs m s' rest A hm r sc _ t x4 e sib =
+    let (q, (base, (b, x))) = address32_within s bs m s' rest A hm t e in
+    (q, (base, (rw base b, (x,
+      λ how ok.
+        by_cases (Bits.field m 0 3 == 4)
           (λ c.
-            rw (c, eq_of_beq x.0 j c)
-              (Reordered-trans (Reordered-cons (sort P ks k))
-                (Reordered-move EarlyRead-label _ (others P) _ (others_pass _ P k))))
-          λ c. rw c (Reordered-cons (sort P ks k))
+            let n = eq_of_beq _ 4 c in
+            Written-weaken bs _ bs rest _ _ _ (sib_complete s bs m s' rest A how hm r sc t n ok e)
+              omega λ k. ((k.0, k.1 ∙ c), sym n))
+          λ c.
+            Written-weaken bs _ bs rest _ _ _
+              (noSib_complete s bs m s' rest A how hm r sc t grind_qf ok e) omega
+              λ k. (k.0, refl)))))
 
--- ## The plan
+vsib_index : (low x : Nat) → low < 8 → (x ≡ 0) ⊎ (x ≡ 8) → (low + x < 16) × Within (low + x) x
+unfolding bit3 bit4
+vsib_index low x l p = omega
 
-flatMap_append : (a b : List MemEvent)
-    → List.flatMap EarlyRead-entries (a ++ b)
-      ≡ List.flatMap EarlyRead-entries a ++ List.flatMap EarlyRead-entries b
-flatMap_append [] b = refl
-flatMap_append (e ∷ a) b = rw (append_assoc, flatMap_append a b)
+pub vsib_complete :
+    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
+    (A : ModrmAddress)
+    → s.head.modrm ≡ some m
+    → Bits.field m 6 2 ≢ 3
+    → dispScale s.head s.tuple ∈ scales
+    → (size : Size16Up) → Tidy s.head
+    → size ≢ b16
+    → Bits.field m 0 3 ≡ 4
+    → run (addressParser size) s bs ≡ some ((A, s'), rest)
+    → (scale : Scale) (index : Nat)
+    → (s' ≡ s)
+      × (Within (RmField-baseNumber (vsib A.base index scale A.disp)) s.head.b
+          × ((Option.getD A.index 0 < 16)
+              × (Within (Option.getD A.index 0) s.head.x
+                  × ((how : Writing)
+                      → Modest s m how
+                      → Written
+                          (withSib how scale index A.disp A.base)
+                          bs rest
+                          (how.least ≡ Bits.field m 6 2)
+                          (Bits.field m 6 2)
+                          (Bits.field m 0 3)))))
+unfolding addressParser RmField-baseNumber RmField-base
+vsib_complete s bs m s' rest A hm r sc b16 t wide n e scale index = absurd (wide refl)
+vsib_complete s bs m s' rest A hm r sc _ t wide n e scale index =
+    let (b, (tail, (l, (a, q)))) = readSib s bs m s' rest A hm n e in
+    let noBase = Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5 in
+    let base : A.base ≡ baseFrom noBase (Bits.field b 0 3 + s.head.b) = λ i. (q i).base in
+    let x : A.index ≡ some (Bits.field b 3 3 + s.head.x) = λ i. (q i).index in
+    let k = vsib_index _ _ (field_lt b 3) t.x in
+    rw (n, l, x, base) (displacement_state s tail m _ 32 _ hm a,
+        (base_within noBase _ _ (field_lt b 0) t.b, (k.0, (k.1,
+        λ how ok.
+          withSib_complete s tail m A.disp s' rest how hm r sc b noBase t ok refl a scale index))))
 
-abbrev Served :
-    {n : Nat} → Profile → Memory (Fin n) → Fin n → Option MemEvent → Memory (Fin n) → Type 0
-Served p m j none t = t ≡ m
-Served p m j (some y) t = Memory.Serve p m (Agent.processor j) y t
+pub short_of_b16 : (d : Dialect) (p : Bool) → addressSizeOf d p ≡ b16 → Dialect-is64Bit d ≡ false
+unfolding addressSizeOf Dialect-is64Bit Mode.is64Bit Mode.codeSize
+short_of_b16 d p = grind_qf
 
-alone : (e : ProcessorEvent) → ProcessorEvent-isLocal e ≡ true → ProcessorEvent-access e ≡ none
-unfolding ProcessorEvent-isLocal ProcessorEvent-access
-alone e h = grind_qf
-
-served :
-    {n : Nat} {cfg : Config n} {p : Profile} {s : X86Machine n} {j : Fin n} {e : ProcessorEvent}
-    {u : X86Machine n}
-    → Machine-Serve cfg (x86Memory p) s j e u
-    → Served p s.mem j (ProcessorEvent-access e) u.mem
-served {e} (Machine-Serve.alone h) = rw (alone e h)
-served (Machine-Serve.memory h step) = rw h step
-served _ = unfold ProcessorEvent-access in refl
-
-module _ {n : Nat} {p : Profile} {m : Memory (Fin n)} {a : Agent (Fin n)} where
-  load_same : {b : Bytes} {t : Memory (Fin n)} → Memory.Serve p m a (MemEvent.load b) t → t ≡ m
-  load_same (Memory.Serve.load _ _ _) = refl
-
-  passed_contents : {e : MemEvent} {t : Memory (Fin n)}
-      → Memory.Serve p m a e t
-      → EarlyRead-passed e ≡ true
-      → t.contents ≡ m.contents
-  unfolding Memory.noteWrites Memory.enqueue Memory.setBuffer Memory.setPrefetched
-      Memory.addPrefetched
-  passed_contents (Memory.Serve.rmw _ _ _ _) ok = absurd (false≢true ok)
-  passed_contents (Memory.Serve.walkUpdate _ _ _) ok = absurd (false≢true ok)
-  passed_contents _ ok = refl
-
-unasked : (y : MemEvent)
-    → (! MemEvent-isData y) ≡ true
-    → (MemEvent-isData y ≡ false) × (EarlyRead-quiet (ProcessorEvent.speculative y) ≡ true)
-unasked y ok = grind_qf
-
-module _ {n : Nat} (p : Profile) (shared : PAddr → Bool) (final : Memory (Fin n)) where
-  -- The events set aside, and the others in their new order.
-  record Planned (held : Fin n → List Bytes) (m : Memory (Fin n)) (ls : List (Label n))
-      : Type 0 where
-    aside : EarlyRead-Aside n
-    order : List (Label n)
-    sorted : Reordered Label-passes ls (List.map EarlyRead-label aside ++ order)
-    uses : (i : Fin n) → EarlyRead-Uses (held i) (EarlyRead-mine aside i)
-    rest : EarlyRead-Ext p shared final aside m (EarlyRead-seen shared order)
-
-  module _ {next : Fin n → List Bytes} {t : Memory (Fin n)} {ls : List (Label n)}
-      (x : Planned next t ls) where
-    Planned-moves : Moves x.aside
-    Planned-moves =
-        all_mine (λ e. ProcessorEvent-moves (EarlyRead-event e)) x.aside
-          λ i. EarlyRead-Uses-moves (x.uses i)
-
-    behind : {held : Fin n → List Bytes} {m : Memory (Fin n)} (l : Label n)
-        → Passes x.aside l
-        → ((i : Fin n) → EarlyRead-Uses (held i) (EarlyRead-mine x.aside i))
-        → EarlyRead-Ext p shared final x.aside m (EarlyRead-seen shared (l ∷ x.order))
-        → Planned held m (l ∷ ls)
-    behind l ok uses rest = record {
-      aside = x.aside;
-      order = l ∷ x.order;
-      sorted =
-          Reordered-trans (Reordered-cons x.sorted) (Reordered-move EarlyRead-label l x.aside _ ok);
-      uses = uses;
-      rest = rest;
-    }
-
-  module _ {next : Fin n → List Bytes} {t : Memory (Fin n)} {ls : List (Label n)}
-      (x : Planned next t ls) (held : Fin n → List Bytes) (m : Memory (Fin n)) (j : Fin n)
-      (same : (i : Fin n) → j ≢ i → held i ≡ next i) where
-    uses : (P : EarlyRead-Aside n) {rs : List Bytes}
-        → held j ≡ rs
-        → EarlyRead-Uses rs (EarlyRead-mine P j)
-        → ((i : Fin n) → j ≢ i → EarlyRead-mine P i ≡ EarlyRead-mine x.aside i)
-        → (i : Fin n) → EarlyRead-Uses (held i) (EarlyRead-mine P i)
-    uses P is own other i =
-        by_cases (j == i) (λ c. rw (← eq_of_beq j i c, is) own)
-          λ c. let ne = ne_of_beq_false j i c in rw (same i ne, other i ne) (x.uses i)
-
-    silent : (e : ProcessorEvent)
-        → EarlyRead-quiet e ≡ true
-        → Served p m j (ProcessorEvent-access e) t
-        → Outside shared e
-        → EarlyRead-Ext p shared final x.aside m
-            (EarlyRead-seen shared (Label.processor j e ∷ x.order))
-    unfolding ProcessorEvent-access Label-dataAccess
-    silent (ProcessorEvent.memory y) ok step out =
-        rw (unasked y ok).0
-          (Ext-quiet p shared final step (out y refl) (inl (unasked y ok).1) x.rest)
-    silent (ProcessorEvent.speculative y) ok step out =
-        Ext-quiet p shared final step (out y refl) (inl ok) x.rest
-    silent (ProcessorEvent.early y) ok step out = rw ((unasked y ok).0, ← step) x.rest
-    silent _ ok step out = rw (← step) x.rest
-
-    stays : (e : ProcessorEvent)
-        → EarlyRead-Uses [] (EarlyRead-mine x.aside j)
-        → EarlyRead-Ext p shared final x.aside m
-            (EarlyRead-seen shared (Label.processor j e ∷ x.order))
-        → Planned held m (Label.processor j e ∷ ls)
-    stays e own =
-        behind x _ (none_pass j e x.aside (Planned-moves x) (Uses-none own))
-          (uses x.aside refl (rw (Uses-none own) nil) λ _ _. refl)
-
-    aside : (y : MemEvent) {rs : List Bytes}
-        → held j ≡ rs
-        → EarlyRead-Uses rs (y ∷ EarlyRead-mine x.aside j)
-        → t.contents ≡ m.contents
-        → t.buffer ≡ Table.set m.buffer
-            (Agent.processor j)
-            (Table.get m.buffer (Agent.processor j) ++ EarlyRead-entries y)
-        → Planned held m (Label.processor j (EarlyRead-event y) ∷ ls)
-    aside y is own mem queue = record {
-      aside = (j, y) ∷ x.aside;
-      order = x.order;
-      sorted = Reordered-cons x.sorted;
-      uses = uses _ is (rw (mine_same j y x.aside) own) (mine_other j y x.aside);
-      rest = record {
-        run = λ Q k. rw (← mem) (
-            x.rest.run Q (
-              by_agent (Agent.processor j)
-                (rw (k, queue, get_set_same m.buffer (Agent.processor j), mine_same j y x.aside,
-                  append_assoc))
-                λ a c. rw (k, queue, get_set_other m.buffer _ a _ c,
-                  future_other j x.aside _ (mine_other j y x.aside) a c)));
-      };
-    }
-
-    early : {rs : List Bytes} {y : Bytes}
-        → held j ≡ rs
-        → EarlyRead-Uses (rs ++ [ y ]) (EarlyRead-mine x.aside j)
-        → Sees shared t.contents (Table.get t.buffer (Agent.processor j)) y
-        → Planned held t ls
-    early {rs} is own k =
-        let (a, b, z, split, first, last, view) = Uses-split _ rs own k in
-        record {
-          aside = others j x.aside ++ tag j a;
-          order = List.map EarlyRead-label (tag j b) ++ x.order;
-          sorted =
-              simp (map-append, append_assoc)
-                (simp (split, map-append, append_assoc) at
-                  (Reordered-trans x.sorted (sort j x.aside x.order (Planned-moves x))));
-          uses = uses _ is (rw (parts_same j x.aside a) first) (parts_other j x.aside a);
-          rest = record {
-            run = λ Q h.
-                EarlyRead-Uses-serve j x.order b Q last (rw (h, parts_same j x.aside a) view) (
-                  x.rest.run _ (
-                    by_agent (Agent.processor j)
-                      (rw (get_set_same Q (Agent.processor j), h, parts_same j x.aside a, split,
-                        flatMap_append, append_assoc))
-                      λ d c. rw (get_set_other Q _ d _ c, h,
-                        future_other j x.aside _ (parts_other j x.aside a) d c)));
-          };
-        }
-
-    Planned-core : {rs : List Bytes} {e : ProcessorEvent} {rs' : List Bytes}
-        → EarlyRead-Effect shared rs e rs'
-        → held j ≡ rs
-        → EarlyRead-Uses rs' (EarlyRead-mine x.aside j)
-        → Served p m j (ProcessorEvent-access e) t
-        → Outside shared e
-        → Planned held m (Label.processor j e ∷ ls)
-    unfolding ProcessorEvent-access ProcessorEvent-blocks Label-dataAccess
-    Planned-core {e} (drop ok) is own step out = stays e own (silent e ok step out)
-    Planned-core {e} (keep ok free) is own step out =
-        behind x _ (free_pass j e x.aside (Planned-moves x) free) (uses x.aside is own λ _ _. refl)
-          (silent e ok step out)
-    Planned-core (asks {e = y}) is own step out = stays _ own (
-        by_cases (MemEvent-isData y)
-          (λ c.
-            rw (EarlyRead-seen_cons shared (Label.processor j (ProcessorEvent.memory y)) x.order, c)
-              (Ext-serve p shared final step (out y refl) (rw (Uses-none own)) x.rest))
-          λ c. silent (ProcessorEvent.memory y) (rw c) step out)
-    Planned-core (pass {e = y} ok) is own step out =
-        rw (passed_event y ok)
-          (aside y is (pass ok own) (passed_contents step ok) (EarlyRead-queue_serve step))
-    Planned-core (take loads) is own step out =
-        aside _ is (take loads own) (rw step) (rw (step, append-nil, set_get))
-    Planned-core (take fetches) is own step out =
-        aside _ is (take fetches own) (rw step) (rw (step, append-nil, set_get))
-    Planned-core skip is own step out =
-        aside _ is (skip own) (rw step) (rw (step, append-nil, set_get))
-    Planned-core (read {b} known) is own step out =
-        let k = rw (← load_same step) at (Sees-served shared step) in
-        let y = early is own (record { free = k.free; get = λ z h s. k.get z (known z h s) s }) in
-        rw (← load_same step) (
-          behind y _
-            (free_pass j (ProcessorEvent.speculative (MemEvent.load b)) y.aside (Planned-moves y)
-              refl)
-            y.uses y.rest)
-
-Uses-dropped : (rs : List Bytes) {es : List MemEvent} → EarlyRead-Uses [] es → EarlyRead-Uses rs es
-Uses-dropped rs nil = nil
-
-module _ {n : Nat} (isa : Isa) (cfg : Config n) (shared : PAddr → Bool) where
-  abbrev holds : X86Machine n → Fin n → List Bytes
-  holds s i = EarlyRead-reads (Table.get s.processors i).readAhead
-
-  abbrev AllClean : Table (Fin n) Processor → Type 0
-  AllClean cores = (i : Fin n) → EarlyRead-Clean shared (Table.get cores i).readAhead
-
-  abbrev outside : Agent (Fin n) × MemEvent → Bool
-  outside x = Bytes-outside shared (MemEvent-foreign x.1)
-
-  clean_set : (cores : Table (Fin n) Processor) (j : Fin n) (c : Processor)
-      → AllClean cores
-      → EarlyRead-Clean shared c.readAhead
-      → AllClean (Table.set cores j c)
-  clean_set cores j c clean now i =
-      by_cases (i == j) (λ h. rw (Table.get_set cores j i c, h) now)
-        λ h. rw (get_set_other cores j i c h) (clean i)
-
-  outside_core : (j : Fin n) (e : ProcessorEvent)
-      → Option.all outside (Label.access (Label.processor j e)) ≡ true
-      → Outside shared e
-  unfolding Label.access
-  outside_core j e out y h = rw h at out
-
-  refetched :
-      {final m : Memory (Fin n)} {i : Fin n} {P : EarlyRead-Aside n} {h : History (Fin n)}
-      {t : Memory (Fin n)}
-      → Machine-ShootdownPrefetch cfg (x86Memory cfg.profile) m i t
-      → EarlyRead-Ext cfg.profile shared final P t h
-      → EarlyRead-Ext cfg.profile shared final P m h
-  unfolding Bytes-outside Bytes-loc MemEvent-foreign
-  refetched (Machine-ShootdownPrefetch.dropped step) rest =
-      Ext-quiet _ _ _ step refl (inr refl) rest
-  refetched (Machine-ShootdownPrefetch.kept _) rest = rest
-
-  module _ {s : X86Machine n} (clean : AllClean s.processors) where
-    step_clean : {l : Label n} {u : X86Machine n}
-        → machine isa cfg s l u
-        → Option.all outside (Label.access l) ≡ true
-        → AllClean u.processors
-    unfolding Machine-timerStep Machine-shootdown Machine-splitShootdown
-    step_clean (Machine-Step.processor {i} {e} {c} step _) out =
-        clean_set s.processors i c clean
-          (EarlyRead-effect shared step (clean i) (outside_core i e out)).1
-    step_clean (timer {i}) out = clean_set s.processors i _ clean (clean i)
-    step_clean (shootdown _ _ {x} _ _ _ _ _) out = clean_set s.processors x.target _ clean tt
-    step_clean (Machine-Step.splitShootdown _ _ {x} _ _ _ _) out =
-        clean_set s.processors x.target _ clean (clean x.target)
-    step_clean _ out = clean
-
-    module _ {final : Memory (Fin n)} {ls : List (Label n)} where
-      step_plan : {l : Label n} {u : X86Machine n}
-          → machine isa cfg s l u
-          → Option.all outside (Label.access l) ≡ true
-          → Planned cfg.profile shared final (holds u) u.mem ls
-          → Planned cfg.profile shared final (holds s) s.mem (l ∷ ls)
-      unfolding Machine-timerStep Machine-shootdown Machine-splitShootdown Label.access
-          Label-dataAccess Label-passes
-      step_plan (Machine-Step.processor {i} {e} {c} step serve) out x =
-          Planned-core _ _ _ x (holds s) s.mem i
-            (λ k ne. rw (get_set_other s.processors i k c (beq_false_of_ne k i λ z. ne (sym z))))
-            (EarlyRead-effect shared step (clean i) (outside_core i e out)).0 refl
-            (rw (get_set_same s.processors i c) at (x.uses i)) (served serve) (outside_core i e out)
-      step_plan (memory step) out x =
-          behind _ _ _ x _ (Planned-moves _ _ _ x) x.uses (Ext-internal _ _ _ step x.rest)
-      step_plan (Machine-Step.device {d} {e} step) out x =
-          behind _ _ _ x _ (Planned-moves _ _ _ x) x.uses (
-            rw (EarlyRead-seen_cons shared (Label.device d e) x.order)
-              (Ext-serve _ _ _ step out refl x.rest))
-      step_plan (timer {i}) out x =
-          behind _ _ _ x _ (Planned-moves _ _ _ x)
-            (λ k.
-              by_cases (k == i)
-                (λ h. rw (eq_of_beq k i h) (rw (get_set_same s.processors i) at (x.uses i)))
-                λ h. rw (get_set_other s.processors i k _ h) at (x.uses k))
-            x.rest
-      step_plan (shootdown _ _ {x = f} _ _ _ _ code) out x =
-          let i = f.target in
-          behind _ _ _ x _ (Planned-moves _ _ _ x)
-            (λ k.
-              by_cases (k == i)
-                (λ h.
-                  rw (eq_of_beq k i h)
-                    (Uses-dropped _ (rw (get_set_same s.processors i) at (x.uses i))))
-                λ h. rw (get_set_other s.processors i k _ h) at (x.uses k))
-            (refetched code x.rest)
-      step_plan (Machine-Step.splitShootdown _ _ {x = f} _ _ _ _) out x =
-          let i = f.target in
-          behind _ _ _ x _ (Planned-moves _ _ _ x)
-            (λ k.
-              by_cases (k == i)
-                (λ h. rw (eq_of_beq k i h) (rw (get_set_same s.processors i) at (x.uses i)))
-                λ h. rw (get_set_other s.processors i k _ h) at (x.uses k))
-            x.rest
-      step_plan _ out x = behind _ _ _ x _ (Planned-moves _ _ _ x) x.uses x.rest
-
-  nothing : (m : Memory (Fin n)) (a : Agent (Fin n))
-      → Table.get m.buffer a ++ EarlyRead-future [] a ≡ Table.get m.buffer a
-  unfolding EarlyRead-mine
-  nothing m (Agent.processor _) = append-nil _
-  nothing m _ = append-nil _
-
-  plan : {s : X86Machine n} {ls : List (Label n)} {t : X86Machine n}
-      → Lts.Steps (machine isa cfg) s ls t
-      → AllClean s.processors
-      → List.all (List.filterMap Label.access ls) outside ≡ true
-      → Planned cfg.profile shared t.mem (holds s) s.mem ls
-  unfolding EarlyRead-mine
-  plan {s} Lts.Steps.nil clean out = record {
-    aside = [];
-    order = [];
-    sorted = Reordered.same;
-    uses = λ _. nil;
-    rest = record {
-      run = λ Q k. rw (Table.ext Q s.mem.buffer λ a. k a ∙ nothing s.mem a) (Rest-nil _ _ _);
-    };
-  }
-  plan (Lts.Steps.cons {l} step run) clean out =
-      let first : Option.all outside (Label.access l) ≡ true = grind_qf in
-      step_plan clean step first (plan run (step_clean clean step first) grind_qf)
-
-unmarked : (shared : PAddr → Bool) {a : ByteUpdate} {loc : List ByteUpdate}
-    → a ∈ loc
-    → List.any loc (λ y. shared y.addr) ≡ false
-    → shared a.addr ≡ false
-unmarked shared ◌∈◌.head h = grind_qf
-unmarked shared (◌∈◌.tail k) h = unmarked shared k grind_qf
-
-unused : (shared : PAddr → Bool) (x : Option ReadAhead)
-    → Option.all (λ y. ReadAhead-unused shared y) x ≡ true
-    → (EarlyRead-reads x ≡ []) × EarlyRead-Clean shared x
-unfolding ReadAhead-unused
-unused shared none h = (refl, tt)
-unused shared (some y) h = (grind_qf, λ a k. unmarked shared k grind_qf)
-
-none_aside : {n : Nat} (P : EarlyRead-Aside n)
-    → ((i : Fin n) → EarlyRead-Uses [] (EarlyRead-mine P i))
-    → P ≡ []
-none_aside [] h = refl
-none_aside (x ∷ P) h = absurd (cc (Uses-none (h x.0), mine_same x.0 x.1 P))
-
-pub runsAreEx86 : Theorems.RunsAreEx86
-runsAreEx86 n isa cfg s t ls shared start run out =
-    let free = λ (i : Fin n). unused shared (Table.get s.processors i).readAhead (start i) in
-    let x = plan isa cfg shared run (λ i. (free i).1) out in
-    let empty = none_aside x.aside λ i. rw (free i).0 at (x.uses i) in
-    (x.order, rw empty at x.sorted,
-      Rest-follows cfg.profile shared t.mem s.mem _
-        (x.rest.run s.mem.buffer λ a. rw empty (sym (nothing isa cfg shared s.mem a))))
+pub long_of_b64 : (d : Dialect) (p : Bool) → addressSizeOf d p ≡ b64 → Dialect-is64Bit d ≡ true
+unfolding addressSizeOf Dialect-is64Bit Mode.is64Bit Mode.codeSize
+long_of_b64 d p = grind_qf

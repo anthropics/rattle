@@ -1,201 +1,159 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A type that several fields have is released by one law, and what that says has one name. Without
-//! them, an enum with two variants of another would double the proof at each depth.
+//! Reborrowing a `&pin mut`, which needs nothing of its referent's type.
+//!
+//! The checker has no places behind one. So a loan of the referent is a loan of the place that holds it.
 
-use crate::Role;
-use crate::builder::Builder;
-use crate::ownership::values::Typed;
-use crate::terms::expr::{Binder, Expr, Node};
-use crate::terms::forms::Form;
+use crate::Unsupported;
+use crate::builder::{Builder, State};
+use crate::handles::{Operand, Place, Rvalue, Statement, Step, Variable};
+use crate::ownership::places::CURSOR;
+use crate::ownership::values::Value;
+use crate::terms::expr::Expr;
 use crate::terms::instances::Type;
-use crate::walks::{Fold, Visit};
-
-/// What is said of a value with no more parts than this is written out.
-const MOST_PARTS: u32 = 64;
-
-/// The same in a closure whose contract is read off its body, since that leaves out a fact with a name.
-const MOST_PARTS_READ: u32 = 1024;
-
-/// A part's type, with the definition of what its law says.
-#[derive(Clone, Drop)]
-pub(crate) struct Named<'a> {
-    ty: Type<'a>,
-    /// The list of the lifetimes that end.
-    ending: Expr<'a>,
-    ended: Expr<'a>,
-}
-
-/// What stands for the law of a named type.
-#[derive(Drop)]
-pub(super) struct Law<'a> {
-    ty: Type<'a>,
-    binder: Binder<'a>,
-    proof: Expr<'a>,
-}
-
-#[derive(Drop)]
-struct Visited<'a> {
-    ty: Type<'a>,
-    /// With itself, when all are written out. It stays at its greatest value.
-    part_count: u32,
-    is_repeated: bool,
-}
+use types::{Access, Head};
 
 impl<'a> Builder<'a> {
-    /// For each type that a large value has more than once, after those inside it.
-    pub(super) fn name_repeated(&mut self, ty: &Type<'a>, ending: &[Expr<'a>]) -> Vec<Named<'a>> {
-        let (x, mut named) = (self.exprs, Vec::new());
-        let listed = x.list(ending);
-        for part in self.repeated_parts(ty, ending) {
-            let ended = match self.name_among(&self.named_ends, &part, listed) {
-                Some(earlier) => earlier,
-                None => self.declare_ended(&part, ending, &named),
-            };
-            named.push(Named {
-                ty: part,
-                ending: listed,
-                ended,
-            });
-        }
-        named
-    }
-
-    fn declare_ended(
-        &mut self,
-        ty: &Type<'a>,
-        ending: &[Expr<'a>],
-        inside: &[Named<'a>],
-    ) -> Expr<'a> {
-        let x = self.exprs;
-        let claim = self.ended_with(ty, ending, Typed::fixed(x.the("value")), inside);
-        let ended = self.declare_plain(
-            &format!("ended-{}", self.named_ends.len()),
-            Role::Abbreviation,
-            x.arrow(self.value_type(ty), x.add(Node::UniverseAboveLevel(0))),
-            x.function(&["value"], claim.term),
-        );
-        self.named_ends.push(Named {
-            ty: ty.clone(),
-            ending: x.list(ending),
-            ended,
-        });
-        ended
-    }
-
-    pub(super) fn name_among(
-        &self,
-        named: &[Named<'a>],
-        ty: &Type<'a>,
-        ending: Expr<'a>,
-    ) -> Option<Expr<'a>> {
-        for it in named {
-            if it.ending == ending && self.is_same_part(&it.ty, ty) {
-                return Some(it.ended);
-            }
-        }
-        None
-    }
-
-    /// The type's law, after that of each named type.
-    pub(super) fn releases(
-        &mut self,
-        ty: &Type<'a>,
-        ending: &[Expr<'a>],
-        named: &[Named<'a>],
-    ) -> Expr<'a> {
-        let (x, mut laws) = (self.exprs, Vec::new());
-        for it in named {
-            let about = [self.type_name(&it.ty), self.decoder(&it.ty), it.ended];
-            let claim = x.apply(x.call("Releases", &[x.the("ending")]), &about);
-            let proof = self.releases_with(&it.ty, ending, &laws);
-            laws.push(Law {
-                ty: it.ty.clone(),
-                binder: x.fresh("releases"),
-                proof: x.call("as_typed", &[claim, proof]),
-            });
-        }
-
-        let mut whole = self.releases_with(ty, ending, &laws);
-        while let Some(it) = laws.pop() {
-            whole = x.add(Node::Let(it.binder, it.proof, whole));
-        }
-        whole
-    }
-
-    pub(super) fn law_among(&self, laws: &[Law<'a>], ty: &Type<'a>) -> Option<Expr<'a>> {
-        for it in laws {
-            if self.is_same_part(&it.ty, ty) {
-                return Some(self.exprs.bound(it.binder));
-            }
-        }
-        None
-    }
-
-    /// A definition can't name an opened type.
-    fn repeated_parts(&mut self, ty: &Type<'a>, ending: &[Expr<'a>]) -> Vec<Type<'a>> {
-        if self.has_openings() {
-            return Vec::new();
-        }
-
-        let (mut fold, mut visit) = (Fold::new(), Visit::Enter(ty.clone()));
-        let mut visited = Vec::<Visited<'a>>::new();
-        let part_count = loop {
-            visit = match visit {
-                Visit::Enter(part) => match self.visit_again(&mut visited, &part) {
-                    Some(part_count) => fold.value(part_count),
-                    None => fold.after(self.released_parts(&part, ending), part),
-                },
-                Visit::Leave(part, counts) => {
-                    let mut part_count = 1u32;
-                    for it in &counts {
-                        part_count = part_count.saturating_add(*it);
-                    }
-                    if !counts.is_empty() {
-                        visited.push(Visited {
-                            ty: part,
-                            part_count,
-                            is_repeated: false,
-                        });
-                    }
-                    fold.value(part_count)
+    /// Whether the function does more with a `&pin mut`'s referent than pin it again.
+    pub(crate) fn goes_behind(&self, reference: Place<'a>) -> bool {
+        let Some(referent) = self.function.places().find(reference, Step::Deref) else {
+            return false;
+        };
+        for point in self.function.body().points() {
+            let used = match self.function.statement(point) {
+                Statement::Assign(_, Rvalue::Borrow(Access::Pinned, it)) if it == referent => {
+                    continue;
                 }
-                Visit::Done(part_count) => break part_count,
+                Statement::Assign(
+                    _,
+                    Rvalue::Read(it)
+                    | Rvalue::Take(it)
+                    | Rvalue::Borrow(_, it)
+                    | Rvalue::VariantOf(it)
+                    | Rvalue::Reborrow(it),
+                )
+                | Statement::Write(it, _)
+                | Statement::Replace(it, ..)
+                | Statement::Switch(it, ..) => it,
+                _ => continue,
             };
-        };
-
-        let most = match self.asked.reading {
-            Some(_) => MOST_PARTS_READ,
-            None => MOST_PARTS,
-        };
-        let mut repeated = Vec::new();
-        for it in visited {
-            if it.is_repeated && part_count > most {
-                repeated.push(it.ty.clone());
+            if self.contains(referent, used) {
+                return true;
             }
         }
-        repeated
+        false
     }
 
-    fn visit_again(&self, visited: &mut [Visited<'a>], ty: &Type<'a>) -> Option<u32> {
-        for it in visited {
-            if self.is_same_part(&it.ty, ty) {
-                it.is_repeated = true;
-                return Some(it.part_count);
+    /// Whether the checker has a `&pin mut` there.
+    pub(crate) fn is_pinning(&self, place: Place<'a>) -> bool {
+        self.head_of(place) == Head::Reference(Access::Pinned) && !self.is_mut(place)
+    }
+
+    /// If the place is the referent of such a reference, the place of that.
+    pub(crate) fn pinned_by(&self, place: Place<'a>) -> Option<Place<'a>> {
+        let (parent, _) = self.function.places().split(place)?;
+        if self.is_pinning(parent) {
+            Some(parent)
+        } else {
+            None
+        }
+    }
+
+    /// For a place in memory that is overwritten, dropped or ended.
+    pub(crate) fn check_not_repinned(&self, place: Place<'a>) -> Result<(), Unsupported> {
+        for loan in &self.state.loans {
+            if self.is_pinning(loan.place) && self.contains(place, loan.place) {
+                return Err(self.refuse("a reborrow that outlasts the place of its `&pin mut`"));
             }
         }
-        None
+        Ok(())
     }
 
-    /// Those whose laws make this one's.
-    fn released_parts(&mut self, ty: &Type<'a>, ending: &[Expr<'a>]) -> Vec<Type<'a>> {
-        if super::as_unique(ty).is_some() || !self.has_mut(ty, ending) {
-            return Vec::new();
+    /// Before an `exit` to a statement that began in this state, or before a `return`.
+    pub(crate) fn check_none_left_repinned(
+        &self,
+        outer: Option<&State<'a>>,
+    ) -> Result<(), Unsupported> {
+        for loan in &self.state.loans {
+            let variable = self.function.places().root(loan.place);
+            if !self.is_in_local(variable)
+                && self.is_part_of_variable(loan.place)
+                && self.is_pinning(loan.place)
+                && !matches!(outer, Some(state) if state.binding(variable).is_some())
+            {
+                return self.check_not_repinned(loan.place);
+            }
         }
-        match ty.form() {
-            Form::Array { element, .. } => vec![element.clone()],
-            _ => self.all_field_types(ty),
+        Ok(())
+    }
+
+    fn is_part_of_variable(&self, mut place: Place<'a>) -> bool {
+        while let Some((parent, step)) = self.function.places().split(place) {
+            if matches!(step, Step::Deref) && !self.is_receiver(parent) {
+                return false;
+            }
+            place = parent;
         }
+        true
+    }
+
+    /// `&pin mut *reference`
+    pub(crate) fn reborrow_pinned(
+        &mut self,
+        variable: Variable<'a>,
+        ty: &Type<'a>,
+        key: Expr<'a>,
+        reference: Place<'a>,
+        referent: Place<'a>,
+        name: &str,
+    ) -> Result<Value<'a>, Unsupported> {
+        self.break_above(reference)?;
+        self.note_lent(reference, Access::Pinned, key);
+        let cursor = if self.is_whole_local(reference) {
+            self.local_of(self.function.places().root(reference))
+        } else {
+            self.scratch(CURSOR)
+        };
+        let (x, found, kind) = (self.exprs, self.reach(reference, cursor)?, self.kind(ty));
+        let step = x.call(
+            "reborrow_pinned",
+            &[self.local(variable), kind, key, found, x.number(cursor)],
+        );
+        self.step("with_pin", &[step]);
+        self.lent_value(ty, referent, name)
+    }
+
+    /// The same, of a variable that is never used again.
+    pub(crate) fn pass_on_pinned(
+        &mut self,
+        variable: Variable<'a>,
+        ty: &Type<'a>,
+        old: Variable<'a>,
+    ) -> Result<Value<'a>, Unsupported> {
+        if self.is_in_local(old) {
+            let (_, value) = self.argument(Operand::Move(old))?;
+            self.pass_from(variable, ty, self.local(old));
+            return Ok(value);
+        }
+
+        // The code loads it into the cursor, which counts as moving it there.
+        let (whole, cursor) = (self.function.places().of(old), self.scratch(CURSOR));
+        let (held, found) = (self.type_of(whole), self.reach(whole, cursor)?);
+        let (cursor, kind) = (self.exprs.number(cursor), self.kind(&held));
+        self.step("take", &[cursor, kind, found]);
+
+        let value = self.value_at(whole);
+        self.set_value(whole, value);
+        self.note_moved(whole);
+        self.pass_from(variable, ty, cursor);
+        self.step("discard", &[cursor]);
+        Ok(value)
+    }
+
+    fn pass_from(&mut self, variable: Variable<'a>, ty: &Type<'a>, local: Expr<'a>) {
+        let (x, kind) = (self.exprs, self.kind(ty));
+        let step = x.call("pass_on_pinned", &[self.local(variable), kind, local]);
+        self.step("with_pin", &[step]);
     }
 }

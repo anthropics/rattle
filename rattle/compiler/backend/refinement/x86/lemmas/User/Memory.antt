@@ -1,527 +1,455 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a thread's requests do to memory, on both sides.
+-- A sound task's thread is one that the model covers, and doesn't race with the kernel.
 
-from Prim.Native.Nat use ℕ, ◌/◌, ◌<◌
-from Rattle.x86_processor.specs.Lemmas.User.Matches use
-    AreValid, BufferMatches, IsCurrent, IsPatchFor, IsStoreFor, MemoryMatches, Pages, both_empty,
-    leftover, place_of, same_store
-from RattleLanguage.Options use any, is_some
-from RattleLemmas.Proofs.Tests use
-    and_of_both, by_equality, cond_of_false, cond_of_true, eqb_self, not-eqb_of_ne
-from RattleLists.Cases use both_true, both_true as and_right, by_test, same_some
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.x86_processor.specs.Instruction use
+    Host, IsOrdinary, Registers, grants, is_access, physical, registers_of
+from Rattle.x86_processor.specs.Lemmas.Entry use enters
+from Rattle.x86_processor.specs.Lemmas.Fetching use IsFetching
+from Rattle.x86_processor.specs.Lemmas.User.Alone use
+    Effect, IsReading, granted_is_readable, has_code_byte, updated, value_is_granted
+from Rattle.x86_processor.specs.Lemmas.User.Answer use
+    IsJustified, held_pages, is_justified, is_reading, justified_place, request_is_modeled,
+    tied_is_sound, tied_pages, value_has_patch
+from Rattle.x86_processor.specs.Lemmas.User.Control use keeps_privileged, stays_in_ring_3
+from Rattle.x86_processor.specs.Lemmas.User.Executing use
+    WritesBytes, access_is_permitted, alone_has_rights, attempt_is_safe, goes_on, has_stepped,
+    is_tame_after, same_write_rights
+from Rattle.x86_processor.specs.Lemmas.User.Matches use IsPatchFor
+from Rattle.x86_processor.specs.Lemmas.User.Memory use
+    patch_for, patch_has_bytes, patch_is_written, view_matches
+from Rattle.x86_processor.specs.Lemmas.User.Thread use
+    InAttempt, InUserMode, IsExecuting, IsRunning, IsTied, after_last_access, in_entry,
+    in_instruction, is_between
+from Rattle.x86_processor.specs.Processor use Abi, x86
+from RattleFunction.Processor use Access, Processor, Rights, atomic
+from RattleLanguage.Bytes use Range
+from RattleLanguage.Options use is_some
+from RattleLemmas.Proofs.Tests use cond_of_true, eqb_self
+from RattleLists.Cases use by_test
 from RattleMemory.Memory use ThreadId
 from RattleThreads.Buffers use
-    Buffered, Holds, IsWithin, Patch, Store, after_action, assigned, locks, no_patch, patched,
-    seen_by, stores, through
-from RattleThreads.Machine use code_bytes
-from RattleThreads.Proofs.Solo.Systems use by_option
-from RattleThreads.Runs use is_buffered
-from RattleX86Process.Memory use AllPrefetched
-from RattleX86Process.Proofs.Memory use
-    AllPrefetched-land, AllPrefetched-noteWrites, AllPrefetched-set, byteAfter_unwritten,
-    byteAfter_written, get-view, get-view_unwritten, get-write_unwritten
-from RattleX86Words.Proofs.Equality use get-set_of_ne
-from RattleX86Words.Proofs.Lists use contains_of_mem, mem_of_contains, not-mem-nil
-from X86.Base.Address use
-    ByteUpdate, Bytes, Bytes-loc, Contents, Contents-holds, Contents-write, Loc, Loc-Value,
-    Loc-change, Loc-place, PAddr, byteAfter, newBytes, oldBytes
-from X86.Base.Bits use Byte, ofNat, toNat
+    Action, Buffered, CanAct, Holds, Log, Patch, Store, assigned, patched, replayed, seen_by,
+    through
+from RattleThreads.Machine use
+    Host as Executable, Label, MayBeAlone, MayRetire, Process, ProcessStep, Task
+from RattleThreads.Runs use MayWrite, ProcessSteps, is_being_filled, is_update
+from RattleX86Words.Proofs.Addresses use canonical_of_low
+from RattleX86Words.Proofs.Equality use beq_of_eq
+from RattleX86Words.Proofs.Lists use map_source, mem_of_contains, not-mem-nil, range'_bounds
+from X86.Base.Address use Contents, Contents-read, Contents-write, Loc, Loc-Value, Loc-place, PAddr
+from X86.Base.Bits use toNat
 use X86.Base.Table
-from X86.Base.Table use Table
-from X86.Config.Profile use Profile
-from X86.Init use eqBits, eqNat, ◌++◌, ◌==◌, ◌∈◌
-from X86.Machine.Memory use
-    Agent, Agent-isProcessor, BufferEntry, BufferEntry-bytes, BufferEntry-isWrite, BufferedFence,
-    Fence, MemEvent, Memory, Prefetched, RmwKind, RmwKind-noticed, Serve, StoreKind, canRmw,
-    drained, enqueue, eqAgent, eqRmwKind, land, noteWrites, overwrite, setBuffer, setPrefetched,
-    view
-from X86.Proofs.Basics use get_set_same, map_congr_left
+from X86.Init use eqNat, if◌then◌else◌, ◌==◌, ◌∈◌
+from X86.Machine.Memory use Agent, RmwKind, view
+from X86.Machine.Prog use Exit, Prog
+from X86.Machine.Request use Req, Req-Ans
 from X86.Proofs.Bytes use
-    Contents-get_write, Loc-newBytes_change, Loc-oldBytes_change, Unqueued, drained_empty,
-    fetch_fresh, seenBy_drained
+    Contents-holds_place, Contents-read_congr, Contents-read_write_place, Loc-place_loc, nodup
+from X86.State.Interrupt use Exception
+from X86.State.Mode use Regs-inUserMode
+from X86.State.Regs use Regs
+from X86.State.Translation use Access-isShadow, Access-isUser, AccessKind
 use X86.Std.BitVec
-from X86.Std.BitVec use toNat_lt
+from X86.Std.BitVec use eqBits
 use X86.Std.List as L
-from X86User.Proofs.Basics use mem_filter, mem_right
-from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from X86User.Machine.AddressSpace use AddressSpace
+from X86User.Machine.Entry use SyscallEntry
+from X86User.Machine.Interface use Interface
+from X86User.Machine.Kernel use Kernel
+from X86User.Machine.Modelled use CommitsInModel, Thread-Modelled
+from X86User.Machine.Pins use Thread-accesses, Thread-updates
+from X86User.Machine.UserMachine use Thread, UserMachine
+from std.Bool use Bool, false, false≢true, true, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-unfoldable pub patch_for : Pages → Bytes → Patch
-patch_for pages bytes address =
-    cond (pages.is_present address && L.contains (Bytes-loc bytes) (place_of pages address))
-      (some (toNat (byteAfter (place_of pages address) (ofNat 8 0) bytes))) none
+drains :
+    {processor : Processor} (host : Executable processor) (id : ThreadId) (pending : List Store)
+    (now : Process processor)
+    → now.ended ≡ none
+    → now.memory.buffers id ≡ pending
+    → (labels : List Label) × (memory : Buffered) × ProcessSteps host now labels
+        (record now { memory = memory })
+      × (memory.buffers id ≡ [])
+      × (memory.ram ≡ through pending now.memory.ram)
+drains _ _ [] now _ empty = ([], now.memory, ProcessSteps.stays, empty, refl)
+drains host id (oldest ∷ rest) now live held =
+    let later =
+      drains host id rest
+        (record now {
+          memory = record {
+            ram = patched oldest.patch now.memory.ram;
+            buffers = assigned now.memory.buffers id rest;
+          };
+        })
+        live (cond_of_true _ _ _ (eqb_self id)) in
+    (_, later.1, ProcessSteps.then_steps id live (ProcessStep.flushes oldest rest held) later.2,
+      later.3, later.4)
 
-abbrev pub is_string : StoreKind → Bool
-is_string StoreKind.string = true
-is_string _ = false
+places_differ : (place : ℕ → PAddr) (size start : ℕ)
+    → ((a b : ℕ) → start ≤ a → a < b → b < start + size → place a ≢ place b)
+    → nodup (L.map place (L.range' start size)) ≡ true
+places_differ _ zero _ _ = refl
+places_differ place (suc size) start apart =
+    by_test (L.contains (L.map place (L.range' (suc start) size)) (place start))
+      (λ contained.
+        let (other, listed, same) = map_source place _ (mem_of_contains _ _ contained) in
+        let bounds = range'_bounds (suc start) size listed in
+        absurd (apart start other omega (omega bounds.0) (omega bounds.1) (sym same)))
+      λ missing.
+        rw missing (
+          places_differ place size (suc start)
+            λ a b low between high. apart a b omega between omega)
 
-abbrev pub after_fence : Buffered → ThreadId → Fence → Buffered
-after_fence middle id (Fence.buffered _) =
-    after_action middle id (stores (record { patch = no_patch; is_unordered = false }))
-after_fence middle _ _ = middle
+pub patched_in_vain : (patch : Patch) (old : ℕ → ℕ)
+    → Holds old patch
+    → (address : ℕ) → patched patch old address ≡ old address
+patched_in_vain patch old unchanged address =
+    (elim (patch address)
+        as (λ it. patch address ≡ it → patched (λ _. it) old address ≡ old address) [
+          | some n ↦ λ found. sym (unchanged address n found)
+          | none ↦ λ _. refl
+        ])
+      refl
 
-pub assigned_own :
-    {A : Type 0} (table : ThreadId → A) (id : ThreadId) (new : A) → assigned table id new id ≡ new
-assigned_own table id new = cond_of_true _ _ _ (eqb_self id)
+unless_listed : (test : Bool) (loc : Loc) {it : PAddr}
+    → it ∈ (if test then [] else loc)
+    → (test ≡ false) × it ∈ loc
+unless_listed true _ listed = absurd (not-mem-nil listed)
+unless_listed false _ listed = (refl, listed)
 
-pub assigned_other :
-    {A : Type 0} (table : ThreadId → A) (id : ThreadId) (new : A) (other : ThreadId)
-    → other ≢ id
-    → assigned table id new other ≡ table other
-assigned_other table id new other differs = cond_of_false _ _ _ (not-eqb_of_ne other id differs)
+abbrev pub Uses : {I : Interface} {κ : Type 0}
+    → AddressSpace
+    → Contents
+    → Thread I κ
+    → AccessKind
+    → PAddr
+    → Type 0
+Uses space seen thread kind it =
+    (it ∈ Thread-updates space seen thread) ⊎ (it ∈ Thread-accesses space thread kind)
 
-pub same_slot : (a b : ℕ) → ◌≡◌ {A = Agent ℕ} (Agent.processor a) (Agent.processor b) → a ≡ b
-same_slot a b same = cc
+updated_word : (rights : Rights)
+    → is_update rights ≡ true
+    → (word : Range) × (rights ≡ atomic (Access.updates word))
+updated_word (atomic (Access.updates word)) _ = (word, refl)
+updated_word _ never = absurd (false≢true never)
 
--- ## Patches
+mod _ {machine : Host} {abi : Abi} {host : Executable (x86 machine abi)} {I : Interface}
+    {κ : Type 0} {K : Kernel I κ} {real : UserMachine I κ} {frame_of : ℕ → ℕ} {is_spare : ℕ → Bool}
+    {seat : ℕ → Option ThreadId} {now : Process (x86 machine abi)} {slot : ℕ} {id : ThreadId}
+    (tied : IsTied machine abi host K real frame_of is_spare seat now slot id) where
+  abbrev pub EachExecutes : Registers → Log → (saved : Regs) → Prog Regs → Type 0
+  EachExecutes start log saved rest =
+      (rights : Rights) (bytes : ℕ → ℕ)
+      → MayBeAlone host (now.stable id) start log rights bytes
+      → IsExecuting machine host.image frame_of rights start bytes log saved true rest
 
-rewriting_keeps : (contents : Contents) (bytes : Bytes) (it : PAddr)
-    → Contents-holds contents bytes ≡ true
-    → byteAfter it (Table.get contents it) bytes ≡ Table.get contents it
-unfolding byteAfter Contents-holds
-rewriting_keeps _ [] _ _ = refl
-rewriting_keeps contents (first ∷ rest) it holds =
-    let later = rewriting_keeps contents rest it ((and_right _ _ holds).1) in
-    by_test (it == first.0)
-      (λ hit.
-        let same : first.1 ≡ Table.get contents it = sym (
-          ap (Table.get contents) (eqNat.eq_of_beq it first.0 hit)
-          ∙ eqBits.eq_of_beq _ _ ((both_true _ _ holds).0)) in
-        rw (hit, same) later)
-      λ miss. rw miss later
+  mod _ (within : (address : ℕ) → now.stable id address ≡ true → now.mapped address ≡ true)
+      {start : Registers} {log : Log} where
+    pub last_access_retires :
+        {saved new_saved : Regs} {request : Req} {next : Req-Ans request → Prog Regs}
+        {answer : Req-Ans request} {action : Action}
+        → EachExecutes start log saved (Prog.ask request next)
+        → Effect machine (tied_pages tied) true saved request answer new_saved action
+        → is_access request ≡ true
+        → WritesBytes action
+        → (r : Regs) → next answer ≡ Prog.ret r
+        → MayRetire host (now.stable id) start log action (registers_of r.user)
+    last_access_retires {new_saved} {request} {action} each effect accesses small r retired rights
+          bytes alone =
+        let held = held_pages tied within in
+        let under_way = each rights bytes alone in
+        ((access_is_permitted held alone under_way effect accesses).0,
+          λ replays.
+            has_stepped held alone under_way.retries
+              (subst
+                (λ rest.
+                  InAttempt machine host.image frame_of rights under_way.last
+                    (replayed (action ∷ log) bytes) new_saved true rest
+                    (is_access request || under_way.has_accessed))
+                retired (goes_on held alone under_way effect replays.0))
+              λ address. (is_tame_after held alone under_way effect small address).1)
 
-mod _ {pages : Pages} (valid : AreValid pages) where
-  pub patch_for_is_right : (bytes : Bytes)
-      → ((it : PAddr)
-          → it ∈ Bytes-loc bytes
-          → (address : ℕ) × (place_of pages address ≡ it) × (pages.is_present address ≡ true))
-      → IsPatchFor pages bytes (patch_for pages bytes)
-  unfolding patch_for
-  patch_for_is_right bytes placed =
-      let test = λ (address : ℕ).
-        pages.is_present address && L.contains (Bytes-loc bytes) (place_of pages address) in
-      record {
-        is_present = λ address written.
-            by_test (test address) (λ passes. (both_true _ _ passes).0)
-              λ fails. absurd (false≢true (sym (ap is_some (cond_of_false _ _ _ fails)) ∙ written));
-        has_all = λ it listed.
-            let found = placed it listed in
-            (found.0, found.1,
-              ap is_some (
-                cond_of_true (test found.0) _ _ (
-                  and_of_both _ _ found.2
-                    (contains_of_mem (subst⁻¹ (◌∈ Bytes-loc bytes) found.1 listed)))));
-        has_only = λ address n written.
-            by_test (test address)
-              (λ passes.
-                let listed =
-                  mem_of_contains (Bytes-loc bytes) (place_of pages address)
-                    ((and_right _ _ passes).1) in
-                (listed,
-                  λ old.
-                    ap toNat (byteAfter_written bytes _ listed old (ofNat 8 0))
-                    ∙ same_some (sym (cond_of_true _ _ _ passes) ∙ written)))
-              λ fails. absurd (false≢true (ap is_some (sym (cond_of_false _ _ _ fails) ∙ written)));
-      }
+    -- A locked update that changes something misses what the kernel has pinned.
+    pub update_is_calm :
+        {saved : Regs} {loc : Loc} {f : Loc-Value loc → Loc-Value loc}
+        {next : Loc-Value loc → Prog Regs} {value : Loc-Value loc} {old new : Patch}
+        → now.tasks id ≡ Task.executing start log
+        → EachExecutes start log saved (Prog.ask (Req.rmw RmwKind.lock loc f) next)
+        → IsReading machine (tied_pages tied) loc value old
+        → IsPatchFor (tied_pages tied) (Loc-place loc (f value)) new
+        → Holds (seen_by now.memory id) old
+        → (nodup loc ≡ true → ¬ Holds (seen_by now.memory id) new)
+        → (address : ℕ) → is_some (new address) ≡ true
+        → MayWrite host now id address
+    update_is_calm {saved} {loc} {f} {next} {value} {old} {new} is_task each reading is_patch finds
+          changes address written =
+        let held = held_pages tied within in
+        let witness = (tied_is_sound tied).instruction _ _ is_task in
+        let under_way = each _ _ witness.2 in
+        let fits = alone_has_rights held witness.2 in
+        let safe = attempt_is_safe held witness.2 under_way.retries under_way.inside in
+        let may =
+          value_is_granted held.are_valid fits under_way.inside AccessKind.write loc _ _ is_patch
+            safe.1 address written in
+        by_test (is_update witness.0)
+          (λ is_locked.
+            let (word, is_atomic) = updated_word witness.0 is_locked in
+            let exact = (safe.2 _ is_atomic).1 refl in
+            let readable : (it : ℕ)
+                → word.start ≤ it
+                → it < word.start + word.size
+                → grants host.image witness.0 AccessKind.read it ≡ true =
+              λ it low high.
+                subst⁻¹ (λ rights. grants host.image rights AccessKind.read it ≡ true) is_atomic
+                  (grind_qf only (low, high)) in
+            let distinct : nodup loc ≡ true =
+              ap nodup exact.0
+              ∙ places_differ _ word.size word.start λ a b low between high same. omega (
+                  under_way.inside.attempt.has_no_aliases a b (readable a low omega)
+                    (readable b omega high) same) in
+            let (labels, memory, steps, empty, landed) =
+              drains host id _ now tied.is_running refl in
+            let can : CanAct memory id (Action.locks old new) = record {
+              finds =
+                  subst⁻¹ (λ it. Holds it old) (ap (λ it. through it memory.ram) empty ∙ landed)
+                    finds;
+              writes_bytes = patch_has_bytes held.are_valid _ _ is_patch;
+              is_drained = λ _. empty;
+            } in
+            record {
+              is_mapped = fits.to_write address may;
+              no_race = λ other pinned.
+                  elim ((tied.stays_sound labels _ steps tied.is_running).update start _ log old new
+                    is_task can
+                    (last_access_retires each (updated reading is_patch) refl can.writes_bytes
+                      (exact.1 value).0 (exact.1 value).1)
+                    other address (grind_qf only (written, pinned))) [
+                      | inl same ↦ same
+                      | inr unchanged ↦
+                          absurd (changes distinct (subst (λ it. Holds it new) landed unchanged))
+                    ];
+            })
+          (witness.4 address (sym (same_write_rights witness.0 address) ∙ may))
 
-  pub is_patched : (bytes : Bytes) (patch : Patch)
-      → IsPatchFor pages bytes patch
-      → (address : ℕ) → pages.is_present address ≡ true
-      → place_of pages address ∈ Bytes-loc bytes
-      → is_some (patch address) ≡ true
-  is_patched bytes patch right address present listed =
-      let found = right.has_all _ listed in
-      subst (λ it. is_some (patch it) ≡ true)
-        (valid.has_no_aliases found.0 address (right.is_present found.0 found.2) present found.1)
-        found.2
+  abbrev Runs : Regs → Bool → Prog Regs → Task (x86 machine abi) → Bool → Type 0
+  Runs = IsRunning machine abi host frame_of now.mapped (now.stable id)
 
-  byte_is_patched : (bytes : Bytes) (patch : Patch)
-      → IsPatchFor pages bytes patch
-      → (old_byte : Byte) (old : ℕ → ℕ) (address : ℕ) → pages.is_present address ≡ true
-      → toNat old_byte ≡ old address
-      → toNat (byteAfter (place_of pages address) old_byte bytes) ≡ patched patch old address
-  byte_is_patched bytes patch right old_byte old address present same =
-      by_option (patch address)
-        (λ missing. rw missing (
-          ap toNat (
-            byteAfter_unwritten bytes _ old_byte λ listed.
-              false≢true
-                (sym (ap is_some missing) ∙ is_patched bytes patch right address present listed))
-          ∙ same))
-        λ n written. rw written ((right.has_only address n written).1 old_byte)
+  commit_is_modeled : {saved r : Regs} {delayed has_retired : Bool} (task : Task (x86 machine abi))
+      → now.tasks id ≡ task
+      → Runs saved delayed (Prog.ret r) task has_retired
+      → CommitsInModel saved r (Regs-inUserMode r)
+  commit_is_modeled {saved} {r} _ is_task (in_instruction within each) =
+      let witness = (tied_is_sound tied).instruction _ _ is_task in
+      let under_way = each _ _ true witness.2 λ _. refl in
+      let safe =
+        attempt_is_safe (held_pages tied within) witness.2 under_way.retries under_way.inside in
+      subst⁻¹ (CommitsInModel saved r) (stays_in_ring_3 under_way.inside.attempt r safe.1)
+        (keeps_privileged under_way.inside.attempt r safe.1 saved safe.0)
+  commit_is_modeled {saved} {r} _ _ (in_entry _ _ _ is_entry each) =
+      let inside = each true λ _. refl in
+      let entering = enters inside.attempt is_entry _ inside.gets in
+      subst⁻¹ (CommitsInModel saved r) entering.2.leaves_user_mode
+        (subst⁻¹ (λ it. SyscallEntry it r) entering.0 entering.2.is_modeled)
+  commit_is_modeled {saved} {r} _ _ (after_last_access _ in_user unchanged) =
+      subst⁻¹ (CommitsInModel saved r) in_user unchanged
 
-  pub patch_is_written : (bytes : Bytes) (patch : Patch)
-      → IsPatchFor pages bytes patch
-      → (contents : Contents) (old : ℕ → ℕ) (address : ℕ) → pages.is_present address ≡ true
-      → toNat (Table.get contents (place_of pages address)) ≡ old address
-      → toNat (Table.get (Contents-write contents bytes) (place_of pages address))
-        ≡ patched patch old address
-  patch_is_written bytes patch right contents old address present same =
-      ap toNat (Contents-get_write contents bytes _)
-      ∙ byte_is_patched bytes patch right _ old address present same
+  only_raises :
+      {saved : Regs} {delayed has_retired : Bool} (how : Exit) (task : Task (x86 machine abi))
+      → now.tasks id ≡ task
+      → Runs saved delayed (Prog.exit how) task has_retired
+      → (fault : Exception) × (how ≡ Exit.raise fault)
+  only_raises (Exit.raise fault) _ _ _ = (fault, refl)
+  only_raises _ _ is_task (in_instruction within each) =
+      let witness = (tied_is_sound tied).instruction _ _ is_task in
+      let under_way = each _ _ true witness.2 λ _. refl in
+      absurd
+        (attempt_is_safe (held_pages tied within) witness.2 under_way.retries under_way.inside).1
+  only_raises _ _ _ (in_entry _ _ _ is_entry each) =
+      let inside = each true λ _. refl in absurd (enters inside.attempt is_entry _ inside.gets)
 
-  pub patch_is_held : (bytes : Bytes) (patch : Patch)
-      → IsPatchFor pages bytes patch
-      → (contents : Contents) → Contents-holds contents bytes ≡ true
-      → Holds (λ address. toNat (Table.get contents (place_of pages address))) patch
-  patch_is_held bytes patch right contents holds address n written =
-      sym (ap toNat (rewriting_keeps contents bytes _ holds))
-      ∙ (right.has_only address n written).1 _
+  fetch_is_modeled : (saved : Regs) (delayed : Bool) (rest : Prog Regs)
+      → toNat saved.rip < 2 ^ 47
+      → IsOrdinary saved.user
+      → IsFetching saved.rip rest
+      → Thread-Modelled K real.kernel slot (Thread.running saved delayed rest)
+  unfolding Access-isUser Access-isShadow
+  fetch_is_modeled saved _ (Prog.ask (Req.translate _ _) _) is_low ordinary fetching = inl (
+      rw (fetching.0, fetching.1, beq_of_eq ⦃i = eqBits⦄ _ _ ordinary.has_default_keys,
+        canonical_of_low saved.rip is_low saved))
+  fetch_is_modeled _ _ (Prog.exit (Exit.raise _)) _ _ _ = tt
+  fetch_is_modeled _ _ _ _ _ never = absurd never
 
-  pub patch_has_bytes : (bytes : Bytes) (patch : Patch)
-      → IsPatchFor pages bytes patch
-      → (address n : ℕ) → patch address ≡ some n
-      → n < 256
-  patch_has_bytes bytes patch right address n written =
-      omega ((right.has_only address n written).1 (ofNat 8 0),
-        toNat_lt (byteAfter (place_of pages address) (ofNat 8 0) bytes))
+  pub thread_is_modeled : (thread : Thread I κ) {has_retired : Bool}
+      → InUserMode machine abi host frame_of now.mapped
+          (now.stable id)
+          thread
+          (now.tasks id)
+          has_retired
+      → Thread-Modelled K real.kernel slot thread
+  thread_is_modeled thread = by_task thread _ refl
+    where
+      by_task : (it : Thread I κ) (task : Task (x86 machine abi)) {has_retired : Bool}
+          → now.tasks id ≡ task
+          → InUserMode machine abi host frame_of now.mapped (now.stable id) it task has_retired
+          → Thread-Modelled K real.kernel slot it
+      by_task _ _ _ (is_between _) = tt
+      by_task _ _ _
+            (InUserMode.is_fetching {saved} {delayed} {rest} _ asks is_outside ordinary fetching) =
+          fetch_is_modeled saved delayed rest (tied.emulates _ _ asks is_outside).0 ordinary
+            fetching
+      by_task _ _ is_task (InUserMode.is_running {rest = Prog.ret _} runs) =
+          commit_is_modeled _ is_task runs
+      by_task _ _ _ (InUserMode.is_running {rest = Prog.exit (Exit.raise _)} _) = tt
+      by_task _ _ is_task (InUserMode.is_running {rest = Prog.exit _} runs) =
+          cc (only_raises _ _ is_task runs).1
+      by_task _ _ is_task (InUserMode.is_running {rest = Prog.ask _ _} runs) =
+          request_is_modeled tied _ _ _ (is_justified tied _ is_task runs).0
 
-  pub is_store_for_fence : (fence : BufferedFence)
-      → IsStoreFor pages
-          (BufferEntry.fence fence)
-          (record { patch = no_patch; is_unordered = false })
-  unfolding BufferEntry-bytes BufferEntry-isWrite Bytes-loc
-  is_store_for_fence _ = record {
-    patch = record {
-      is_present = λ _ never. absurd (false≢true never);
-      has_all = λ _ listed. elim listed [ ];
-      has_only = λ _ _ never. absurd (false≢true (ap is_some never));
-    };
-    is_writable = λ _ never. absurd (false≢true never);
-    is_ordered = refl;
-    is_unordered = λ never. never;
-  }
+  -- What a thread in user mode is about to use: code that it fetches, or bytes that it updates.
+  abbrev pub IsUsedSoundly : (seen : Contents) → AccessKind → (address : ℕ) → Type 0
+  IsUsedSoundly seen kind address =
+      ((tied_pages tied).is_present address ≡ true)
+      × ((other : ThreadId)
+          → is_being_filled (now.tasks other) address ≡ true
+          → (tied_pages tied).is_writable address ≡ true
+          → other ≡ id)
+      × (kind ≡ AccessKind.write
+          → seen ≡ view real.mem (Agent.processor slot)
+          → MayWrite host now id address)
 
-  -- ## Buffers
+  changed_is_calm :
+      {saved : Regs} {delayed has_retired : Bool} {loc : Loc} {f : Loc-Value loc → Loc-Value loc}
+      {next : Loc-Value loc → Prog Regs} (task : Task (x86 machine abi))
+      → now.tasks id ≡ task
+      → Runs saved delayed (Prog.ask (Req.rmw RmwKind.lock loc f) next) task has_retired
+      → IsJustified tied saved (Req.rmw RmwKind.lock loc f) next
+      → (value : Loc-Value loc) → value ≡ Contents-read (view real.mem (Agent.processor slot)) _ loc
+      → f value ≢ value
+      → (address : ℕ) → (tied_pages tied).is_present address ≡ true
+      → physical frame_of address ∈ loc
+      → MayWrite host now id address
+  changed_is_calm _ _ (in_entry _ _ _ is_entry each) _ _ _ _ _ _ _ =
+      let inside = each true λ _. refl in
+      absurd (false≢true (enters inside.attempt is_entry _ inside.gets).2)
+  changed_is_calm {loc} {f} _ is_task (in_instruction within each) why value is_read changes address
+        present listed =
+      let valid = tied.has_pages.are_valid in
+      let seen = view real.mem (Agent.processor slot) in
+      let reading =
+        is_reading tied why AccessKind.write loc value why.allowed
+          ((Contents-holds_place seen loc refl value).1 is_read) in
+      let is_patch = value_has_patch tied why AccessKind.write loc (f value) why.allowed in
+      let new = patch_for (tied_pages tied) (Loc-place loc (f value)) in
+      let covering = λ (it : PAddr) (among : it ∈ loc).
+        is_patch.has_all it (subst⁻¹ (it ∈◌) (Loc-place_loc loc (f value)) among) in
+      let (own, placed, written) = covering _ listed in
+      subst (MayWrite host now id)
+        (valid.has_no_aliases own address (is_patch.is_present own written) present placed)
+        (update_is_calm within is_task
+          (λ rights bytes alone. each rights bytes true alone λ _. refl) reading.0 is_patch
+          reading.1
+          (λ distinct unchanged. changes (
+            sym (Contents-read_write_place seen loc refl distinct (f value))
+            ∙ Contents-read_congr _ seen loc _ (λ it contained.
+              let (other, is_at, is_written) = covering it (mem_of_contains loc it contained) in
+              let is_present = is_patch.is_present other is_written in
+              let sees = view_matches valid tied.matches slot id tied.seated other is_present in
+              subst
+                (λ at.
+                  Table.get (Contents-write seen (Loc-place loc (f value))) at ≡ Table.get seen at)
+                is_at
+                (BitVec.ext _ _ (
+                  patch_is_written valid _ new is_patch seen (seen_by now.memory id) other
+                    is_present sees
+                  ∙ patched_in_vain new _ unchanged other
+                  ∙ sym sees)))
+            ∙ sym is_read))
+          own written)
 
-  through_matches : {entries : List BufferEntry} {queue : List Store}
-      → BufferMatches pages entries queue
-      → (old_byte : Byte) (ram : ℕ → ℕ) (address : ℕ) → pages.is_present address ≡ true
-      → toNat old_byte ≡ ram address
-      → toNat
-          (L.foldl (byteAfter (place_of pages address)) old_byte (L.map BufferEntry-bytes entries))
-        ≡ through queue ram address
-  through_matches both_empty _ _ _ _ same = same
-  through_matches (same_store first rest) old_byte ram address present same =
-      through_matches rest _ _ address present
-        (byte_is_patched _ _ first.patch old_byte ram address present same)
-  through_matches (leftover rest) old_byte ram address present same =
-      through_matches rest old_byte ram address present same
+  request_uses :
+      (saved : Regs) (delayed : Bool) {has_retired : Bool} (request : Req)
+      (next : Req-Ans request → Prog Regs)
+      → Runs saved delayed (Prog.ask request next) (now.tasks id) has_retired
+      → IsJustified tied saved request next
+      → (space : AddressSpace) (seen : Contents) (kind : AccessKind) (it : PAddr)
+      → Uses {I = I} {κ = κ} space seen
+          (Thread.running saved delayed (Prog.ask request next))
+          kind it
+      → (address : ℕ) × (physical frame_of address ≡ it) × IsUsedSoundly seen kind address
+  unfolding Thread-accesses Thread-updates
+  request_uses _ _ (Req.fetch loc) _ _ why _ _ AccessKind.read it (inr listed) =
+      let (address, placed, may) =
+        justified_place tied why AccessKind.execute loc why.allowed it listed in
+      let constant =
+        tied.has_pages.are_valid.image_is_constant address
+          (has_code_byte host.image address ∙ may) in
+      (address, placed, (constant.0,
+        λ _ _ writable. absurd (false≢true (sym constant.1 ∙ writable)),
+        λ never. absurd (cc never)))
+  request_uses _ _ (Req.rmw RmwKind.implicit _ _) _ _ why _ _ _ _ _ = absurd why.allowed
+  request_uses _ _ (Req.rmw RmwKind.lock loc f) _ runs why _ seen _ it (inl listed) =
+      let value = Contents-read seen (8 * L.length loc) loc in
+      let (changes, among) = unless_listed (f value == value) loc listed in
+      let (address, placed, may) =
+        justified_place tied why AccessKind.write loc why.allowed it among in
+      let present =
+        why.fits.to_read address
+          (granted_is_readable host.image why.rights AccessKind.write address may) in
+      (address, placed, (present,
+        λ other filled _. why.no_race address other (grind_qf only may) filled,
+        λ _ same.
+          changed_is_calm _ refl runs why value (ap (λ contents. Contents-read contents _ loc) same)
+            (λ unchanged. false≢true (sym changes ∙ beq_of_eq ⦃i = eqBits⦄ _ _ unchanged)) address
+            present (subst⁻¹ (◌∈ loc) placed among)))
+  request_uses _ _ _ _ _ _ _ _ _ _ (inl listed) = absurd (not-mem-nil listed)
+  request_uses _ _ _ _ _ _ _ _ _ _ (inr listed) = absurd (not-mem-nil listed)
 
-  pub store_of_entry : {entries : List BufferEntry} {queue : List Store}
-      → BufferMatches pages entries queue
-      → (entry : BufferEntry) → entry ∈ entries
-      → (it : Store) × IsStoreFor pages entry it
-        × ((test : Store → Bool) → test it ≡ true → any test queue ≡ true)
-  store_of_entry both_empty _ listed = elim listed [ ]
-  store_of_entry (same_store {it} first _) _ ◌∈◌.head = (it, first, λ test passes. rw passes)
-  store_of_entry (same_store {it} _ rest) entry (◌∈◌.tail listed) =
-      let found = store_of_entry rest entry listed in
-      (found.0, found.1, λ test passes. grind_qf only (found.2 test passes))
-  store_of_entry (leftover rest) entry listed =
-      let found = store_of_entry rest entry listed in
-      (found.0, found.1, λ test passes. grind_qf only (found.2 test passes))
+  fetch_uses_nothing : (saved : Regs) (delayed : Bool) (rest : Prog Regs)
+      → IsFetching saved.rip rest
+      → (space : AddressSpace) (seen : Contents) (kind : AccessKind) (it : PAddr)
+      → ¬ Uses {I = I} {κ = κ} space seen (Thread.running saved delayed rest) kind it
+  unfolding Thread-accesses Thread-updates
+  fetch_uses_nothing _ _ (Prog.ask (Req.translate _ _) _) _ _ _ _ _ (inl listed) =
+      not-mem-nil listed
+  fetch_uses_nothing _ _ (Prog.ask (Req.translate _ _) _) _ _ _ _ _ (inr listed) =
+      not-mem-nil listed
+  fetch_uses_nothing _ _ (Prog.exit _) _ _ _ _ _ (inl listed) = not-mem-nil listed
+  fetch_uses_nothing _ _ (Prog.exit _) _ _ _ _ _ (inr listed) = not-mem-nil listed
+  fetch_uses_nothing _ _ _ never _ _ _ _ _ = absurd never
 
-  -- ## Memory
-
-  mod _ {seat : ℕ → Option ThreadId} {real : Memory ℕ} {middle : Buffered}
-      (matches : MemoryMatches pages seat real middle) where
-    pub agent_is_seated : (agent : Agent ℕ)
-        → (Table.get real.buffer agent ≡ [])
-          ⊎ ((slot : ℕ) × (id : ThreadId) × (agent ≡ Agent.processor slot) × (seat slot ≡ some id))
-    agent_is_seated (Agent.device device) = inl (matches.devices device)
-    agent_is_seated (Agent.processor slot) =
-        by_option (seat slot) (λ free. inl (matches.free_slots slot free))
-          λ id seated. inr (slot, id, refl, seated)
-
-    -- A buffered byte is a writable one, and the same thread has it buffered on the other side.
-    pub buffered_address : (agent : Agent ℕ) (entry : BufferEntry)
-        → entry ∈ Table.get real.buffer agent
-        → (it : PAddr) → it ∈ Bytes-loc (BufferEntry-bytes entry)
-        → (address : ℕ) × (place_of pages address ≡ it)
-          × (pages.is_writable address ≡ true)
-          × (slot : ℕ) × (id : ThreadId) × (agent ≡ Agent.processor slot)
-          × (seat slot ≡ some id)
-          × (is_buffered middle id address ≡ true)
-    buffered_address agent entry listed it inside = elim (agent_is_seated agent) [
-      | inl empty ↦ absurd (not-mem-nil (subst (entry ∈◌) empty listed))
-      | inr (slot, id, own, seated) ↦
-          let found =
-            store_of_entry (matches.buffers slot id seated) entry
-              (subst (λ a. entry ∈ Table.get real.buffer a) own listed) in
-          let placed = found.1.patch.has_all it inside in
-          (placed.0, placed.1, found.1.is_writable placed.0 placed.2, slot, id, own, seated,
-            found.2 (λ (other : Store). is_some (other.patch placed.0)) placed.2)
-    ]
-
-    pub image_is_unqueued : (agent : Agent ℕ) (address : ℕ)
-        → is_some (code_bytes pages.image address) ≡ true
-        → Unqueued real agent (place_of pages address)
-    image_is_unqueued agent address in_image entry listed inside =
-        let found = buffered_address agent entry listed _ inside in
-        let constant = valid.image_is_constant address in_image in
-        let same =
-          valid.has_no_aliases found.0 address (valid.writable_is_present found.0 found.2)
-            constant.0 found.1 in
-        false≢true (sym constant.1 ∙ sym (ap pages.is_writable same) ∙ found.2)
-
-    pub view_has_image : (agent : Agent ℕ) (address byte : ℕ)
-        → code_bytes pages.image address ≡ some byte
-        → toNat (Table.get (view real agent) (place_of pages address)) ≡ byte
-    view_has_image agent address byte found =
-        ap toNat
-          (get-view_unwritten real agent _ (image_is_unqueued agent address (ap is_some found)))
-        ∙ matches.ram address (valid.image_is_constant address (ap is_some found)).0
-        ∙ matches.has_image address byte found
-
-    pub copies_match : (copies : Table (Agent ℕ) (List Prefetched))
-        → AllPrefetched (IsCurrent pages) copies
-        → MemoryMatches pages seat (record real { prefetched = copies }) middle
-    copies_match _ current = record {
-      ram = matches.ram;
-      has_image = matches.has_image;
-      copies = current;
-      one_seat = matches.one_seat;
-      buffers = matches.buffers;
-      drained = matches.drained;
-      free_slots = matches.free_slots;
-      devices = matches.devices;
-      unseated = matches.unseated;
-      spare_frames = matches.spare_frames;
-    }
-
-    pub fewer_copies_match : (agent : Agent ℕ) (kept : List Prefetched)
-        → ((it : Prefetched) → it ∈ kept → it ∈ Table.get real.prefetched agent)
-        → MemoryMatches pages seat (setPrefetched real agent kept) middle
-    unfolding setPrefetched
-    fewer_copies_match agent kept fewer = copies_match _ (
-        AllPrefetched-set (IsCurrent pages) _ agent kept matches.copies
-          λ it listed. matches.copies agent it (fewer it listed))
-
-    pub ram_matches : (bytes : Bytes) (patch : Patch)
-        → IsPatchFor pages bytes patch
-        → IsWithin patch pages.is_writable
-        → MemoryMatches pages seat
-            (record real { contents = Contents-write real.contents bytes })
-            (record middle { ram = patched patch middle.ram })
-    ram_matches bytes patch right writable = record {
-      ram = λ address present.
-          patch_is_written bytes patch right _ middle.ram address present
-            (matches.ram address present);
-      has_image = λ address byte found.
-          by_option (patch address) (λ missing. rw missing (matches.has_image address byte found))
-            λ _ written. absurd (false≢true (
-                sym (valid.image_is_constant address (ap is_some found)).1
-                ∙ writable address (ap is_some written)));
-      copies = matches.copies;
-      one_seat = matches.one_seat;
-      buffers = matches.buffers;
-      drained = matches.drained;
-      free_slots = matches.free_slots;
-      devices = matches.devices;
-      unseated = matches.unseated;
-      spare_frames = λ it spare.
-          ap toNat (
-            get-write_unwritten _ bytes it λ listed.
-              let found = right.has_all it listed in
-              let same : pages.frame_of (found.0 / 4096) ≡ it / 4096 = omega found.1 in
-              false≢true (
-                sym (valid.none_is_spare found.0 (right.is_present found.0 found.2))
-                ∙ ap pages.is_spare same
-                ∙ spare))
-          ∙ matches.spare_frames it spare;
-    }
-
-    mod _ (slot : ℕ) (id : ThreadId) (seated : seat slot ≡ some id) where
-      pub buffer_matches : (entries : List BufferEntry) (queue : List Store)
-          → BufferMatches pages entries queue
-          → (entries ≡ [] → queue ≡ [])
-          → MemoryMatches pages seat
-              (record real { buffer = Table.set real.buffer (Agent.processor slot) entries })
-              (record middle { buffers = assigned middle.buffers id queue })
-      buffer_matches entries queue same if_empty =
-          let elsewhere =
-            λ (agent : Agent ℕ). get-set_of_ne real.buffer (Agent.processor slot) agent entries in
-          let each : (other : ℕ) (its : ThreadId)
-              → seat other ≡ some its
-              → let own =
-                  Table.get (Table.set real.buffer (Agent.processor slot) entries)
-                    (Agent.processor other) in
-                BufferMatches pages own (assigned middle.buffers id queue its)
-                × (own ≡ [] → assigned middle.buffers id queue its ≡ []) =
-            λ other its there.
-              by_equality its id
-                (λ is_own.
-                  rw (matches.one_seat other slot id (there ∙ ap some is_own) seated, is_own,
-                      get_set_same real.buffer (Agent.processor slot) entries, eqb_self id)
-                    (same, if_empty))
-                λ differs.
-                  rw (not-eqb_of_ne its id differs,
-                      elsewhere (Agent.processor other) λ here. differs (same_some
-                          (sym there ∙ ap seat (same_slot other slot here) ∙ seated)))
-                    (matches.buffers other its there, matches.drained other its there) in
-          record {
-            ram = matches.ram;
-            has_image = matches.has_image;
-            copies = matches.copies;
-            one_seat = matches.one_seat;
-            buffers = λ other its there. (each other its there).0;
-            drained = λ other its there. (each other its there).1;
-            free_slots = λ other free.
-                elsewhere (Agent.processor other) (λ here.
-                  false≢true (ap is_some (sym free ∙ ap seat (same_slot other slot here) ∙ seated)))
-                ∙ matches.free_slots other free;
-            devices = λ device.
-                elsewhere (Agent.device device) (λ never. cc never) ∙ matches.devices device;
-            unseated = λ its nowhere.
-                assigned_other middle.buffers id queue its
-                  (λ is_own. nowhere slot (seated ∙ ap some (sym is_own)))
-                ∙ matches.unseated its nowhere;
-            spare_frames = matches.spare_frames;
-          }
-
-      pub view_matches : (address : ℕ)
-          → pages.is_present address ≡ true
-          → toNat (Table.get (view real (Agent.processor slot)) (place_of pages address))
-            ≡ seen_by middle id address
-      view_matches address present =
-          ap toNat (get-view real (Agent.processor slot) _)
-          ∙ through_matches (matches.buffers slot id seated) _ middle.ram address present
-              (matches.ram address present)
-
-  pub append_matches : {entries later_entries : List BufferEntry} {queue later : List Store}
-      → BufferMatches pages entries queue
-      → BufferMatches pages later_entries later
-      → BufferMatches pages (entries ++ later_entries) (queue ++ later)
-  append_matches both_empty second = second
-  append_matches (same_store first rest) second = same_store first (append_matches rest second)
-  append_matches (leftover rest) second = leftover (append_matches rest second)
-
-  mod _ {seat : ℕ → Option ThreadId} {real : Memory ℕ} {middle : Buffered}
-      (matches : MemoryMatches pages seat real middle) (slot : ℕ) (id : ThreadId)
-      (seated : seat slot ≡ some id) where
-    pub enqueue_matches : (entry : BufferEntry) (it : Store)
-        → IsStoreFor pages entry it
-        → MemoryMatches pages seat
-            (enqueue real (Agent.processor slot) entry)
-            (after_action middle id (stores it))
-    unfolding enqueue setBuffer
-    enqueue_matches entry it right =
-        buffer_matches matches slot id seated _ _
-          (append_matches (matches.buffers slot id seated) (same_store right both_empty))
-          λ empty. absurd (not-mem-nil (subst (entry ∈◌) empty (mem_right _ ◌∈◌.head)))
-
-    pub store_matches : {profile : Profile} {kind : StoreKind} {bytes : Bytes} {after : Memory ℕ}
-        → Serve profile real (Agent.processor slot) (MemEvent.store kind bytes) after
-        → (it : Store) → IsStoreFor pages (BufferEntry.write kind bytes) it
-        → MemoryMatches pages seat after (after_action middle id (stores it))
-    unfolding noteWrites setPrefetched
-    store_matches (Serve.store kind bytes) it right =
-        let buffered = enqueue_matches _ it right in
-        copies_match buffered _ (
-          AllPrefetched-noteWrites (IsCurrent pages)
-            (enqueue real (Agent.processor slot) (BufferEntry.write kind bytes)) buffered.copies
-            (Agent.processor slot) kind (Bytes-loc bytes))
-
-    served_update : {profile : Profile} {changes : List ByteUpdate} {after : Memory ℕ}
-        → Serve profile real (Agent.processor slot) (MemEvent.rmw RmwKind.lock changes) after
-        → (found patch : Patch) → IsPatchFor pages (newBytes changes) patch
-        → IsWithin patch pages.is_writable
-        → (drained real (Agent.processor slot) ≡ true)
-          × (Contents-holds real.contents (oldBytes changes) ≡ true)
-          × MemoryMatches pages seat after (after_action middle id (locks found patch))
-    unfolding canRmw noteWrites setPrefetched land overwrite
-    served_update (Serve.rmw _ changes is_ready current) _ patch right writable =
-        let noticed =
-          Agent-isProcessor (Agent.processor slot)
-          && ◌==◌ ⦃i = eqRmwKind⦄ RmwKind.lock RmwKind.lock in
-        (is_ready, current,
-          copies_match (ram_matches matches _ patch right writable) _ (
-            AllPrefetched-noteWrites (IsCurrent pages) (land real noticed (newBytes changes))
-              (AllPrefetched-land (IsCurrent pages) real matches.copies noticed (newBytes changes))
-              (Agent.processor slot) StoreKind.plain (RmwKind-noticed changes RmwKind.lock)))
-
-    pub update_matches :
-        {profile : Profile} (loc : Loc) (old new : Loc-Value loc) {after : Memory ℕ}
-        → Serve profile real
-            (Agent.processor slot)
-            (MemEvent.rmw RmwKind.lock (Loc-change loc old new))
-            after
-        → (found patch : Patch) → IsPatchFor pages (Loc-place loc new) patch
-        → IsWithin patch pages.is_writable
-        → (middle.buffers id ≡ [])
-          × (view real (Agent.processor slot) ≡ real.contents)
-          × (Contents-holds real.contents (Loc-place loc old) ≡ true)
-          × MemoryMatches pages seat after (after_action middle id (locks found patch))
-    update_matches loc old new served found patch right writable =
-        let facts =
-          served_update served found patch
-            (subst⁻¹ (λ bytes. IsPatchFor pages bytes patch) (Loc-newBytes_change loc old new)
-              right)
-            writable in
-        (matches.drained slot id seated (drained_empty real _ facts.0),
-          seenBy_drained real _ facts.0,
-          sym (ap (Contents-holds real.contents) (Loc-oldBytes_change loc old new)) ∙ facts.1,
-          facts.2)
-
-    pub fence_matches : {profile : Profile} {fence : Fence} {after : Memory ℕ}
-        → Serve profile real (Agent.processor slot) (MemEvent.fence fence) after
-        → MemoryMatches pages seat after (after_fence middle id fence)
-    fence_matches (Serve.buffered kind) = enqueue_matches _ _ (is_store_for_fence kind)
-    fence_matches (Serve.lfence _) = matches
-    fence_matches (Serve.drain _) = matches
-    fence_matches Serve.discardPrefetch =
-        fewer_copies_match matches _ [] λ _ listed. elim listed [ ]
-    fence_matches Serve.discardRewritten =
-        fewer_copies_match matches _ _ λ _ listed. (mem_filter _ _ listed).0
-
-    -- A fetch finds the image's bytes, as it would in any memory that has them.
-    pub fetch_matches :
-        {profile : Profile} {loc : Loc} {found : Option (List Byte)} {after : Memory ℕ}
-        → Serve profile real (Agent.processor slot) (MemEvent.fetch loc found) after
-        → ((it : PAddr)
-            → it ∈ loc
-            → (address : ℕ) × (place_of pages address ≡ it)
-              × (is_some (code_bytes pages.image address) ≡ true))
-        → MemoryMatches pages seat after middle
-          × ((contents : Contents)
-              → Holds
-                  (λ address. toNat (Table.get contents (place_of pages address)))
-                  (code_bytes pages.image)
-              → found ≡ some (L.map (Table.get contents) loc))
-    fetch_matches {loc} served in_image =
-        let agent : Agent ℕ = Agent.processor slot in
-        let is_seen : (it : PAddr) (value : Byte)
-            → it ∈ loc
-            → IsCurrent pages (it, value)
-            → value ≡ Table.get (view real agent) it =
-          λ it value listed current.
-            let placed = in_image it listed in
-            by_option ((code_bytes pages.image) placed.0)
-              (λ missing. absurd (false≢true (sym (ap is_some missing) ∙ placed.2)))
-              λ byte has_byte. BitVec.ext _ _ (
-                current placed.0 byte has_byte placed.1
-                ∙ sym (view_has_image matches agent placed.0 byte has_byte)
-                ∙ ap (λ a. toNat (Table.get (view real agent) a)) placed.1) in
-        let result =
-          fetch_fresh real agent served
-            (λ prefetched held y inside listed.
-              is_seen y.0 y.1 listed (matches.copies agent prefetched held y inside))
-            λ it listed.
-              let placed = in_image it listed in
-              subst (Unqueued real agent) placed.1
-                (image_is_unqueued matches agent placed.0 placed.2) in
-        (subst⁻¹ (λ it. MemoryMatches pages seat it middle) result.1.2
-            (fewer_copies_match matches agent result.1.0 result.1.1),
-          λ contents has_image.
-            result.0
-            ∙ ap some (
-                map_congr_left _ _ loc λ it listed. sym (
-                  is_seen it (Table.get contents it) listed λ address byte has_byte here.
-                    sym (ap (λ a. toNat (Table.get contents a)) here)
-                    ∙ has_image address byte has_byte)))
+  pub uses_soundly : (thread : Thread I κ) {has_retired : Bool}
+      → InUserMode machine abi host frame_of now.mapped
+          (now.stable id)
+          thread
+          (now.tasks id)
+          has_retired
+      → (space : AddressSpace) (seen : Contents) (kind : AccessKind) (it : PAddr)
+      → Uses space seen thread kind it
+      → (address : ℕ) × (physical frame_of address ≡ it) × IsUsedSoundly seen kind address
+  unfolding Thread-accesses Thread-updates
+  uses_soundly thread = by_task thread _ refl
+    where
+      by_task : (own : Thread I κ) (task : Task (x86 machine abi)) {has_retired : Bool}
+          → now.tasks id ≡ task
+          → InUserMode machine abi host frame_of now.mapped (now.stable id) own task has_retired
+          → (space : AddressSpace) (seen : Contents) (kind : AccessKind) (it : PAddr)
+          → Uses space seen own kind it
+          → (address : ℕ) × (physical frame_of address ≡ it) × IsUsedSoundly seen kind address
+      by_task _ _ {has_retired} is_task
+            (InUserMode.is_running {saved} {delayed} {rest = Prog.ask request next} runs) space seen
+            kind it listed =
+          request_uses _ _ _ _
+            (subst⁻¹ (λ task. Runs saved delayed (Prog.ask request next) task has_retired) is_task
+              runs)
+            (is_justified tied _ is_task runs).0 space seen kind it listed
+      by_task _ _ _ (InUserMode.is_fetching {saved} {delayed} {rest} _ _ _ _ fetching) space seen
+            kind it listed =
+          absurd (fetch_uses_nothing saved delayed rest fetching space seen kind it listed)
+      by_task _ _ _ _ _ _ _ _ (inl listed) = absurd (not-mem-nil listed)
+      by_task _ _ _ _ _ _ _ _ (inr listed) = absurd (not-mem-nil listed)

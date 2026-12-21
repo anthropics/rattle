@@ -1,78 +1,115 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where rays meet blocks.
+//! Eight boxes. Each stands for a block, for the ball that fits in it, or for a branch of the tree.
 
-use crate::boxes::{Boxes, HALFWAY};
-use crate::rays::{Landing, Meeting, Rays};
-use crate::spans::Span;
-use lanes::{Floats, Vectors};
+use crate::EPSILON;
+use crate::numbers::{fixed, point};
+use lanes::{Flags, Floats, Vectors};
+use optics::Shape;
 
-ghost { from Rattle.fast.specs.Shapes use AllLand, AllMeet, Encloses, IsBlockOf };
-ghost { from Rattle.fast.specs.Slabs use IsFace, IsSlab };
+ghost { from Rattle.fast.specs.Beams use bound };
+ghost { from Rattle.fast.specs.Refines use IsSpeed };
+ghost { from Rattle.fast.specs.Shapes use IsAround, IsBox, Joins, box };
+ghost { from std.Bool use cond };
+
+/// A box reaches halfway through its shape's skin. That is all the margin that any test needs.
+pub const HALFWAY: f32 = EPSILON / 2.0;
+
+#[derive(Clone, Copy)]
+pub struct Boxes {
+    pub low: Vectors,
+    pub high: Vectors,
+}
 
 impl<level l> Boxes
 where
     l >= 1,
     logic l
 {
-    #[inline(always)]
-    pub fn meet(&self, rays: &Rays) -> Meeting
-        ensures { AllMeet Encloses IsBlockOf self.now rays.now result }
+    /// A shape that is inside out has no points, and needs no box.
+    pub fn around(shape: Shape) -> Option<Boxes>
+        ensures { IsAround shape result }
     {
-        let x = Boxes::slab(self.low.x, self.high.x, rays.from.x, rays.inverse.x);
-        let y = Boxes::slab(self.low.y, self.high.y, rays.from.y, rays.inverse.y);
-        let z = Boxes::slab(self.low.z, self.high.z, rays.from.z, rays.inverse.z);
-        x.and(y.and(z)).before(rays.t)
-    }
-
-    #[inline(always)]
-    fn slab(low: Floats, high: Floats, from: Floats, inverse: Floats) -> Span
-        ensures { IsSlab low high from inverse result }
-    {
-        Span::between((low - from) * inverse, (high - from) * inverse)
-    }
-
-    /// A ray needn't recall which face it came in by. The spec lets it bounce off the nearest.
-    #[inline(always)]
-    pub fn land(&self, rays: &Rays) -> Landing
-        ensures { AllLand IsBlockOf self.now rays.now result }
-    {
-        let stop = rays.from + rays.toward * rays.t;
-        let x = Boxes::face(self.low.x, self.high.x, stop.x, rays.toward.x);
-        let y = Boxes::face(self.low.y, self.high.y, stop.y, rays.toward.y);
-        let z = Boxes::face(self.low.z, self.high.z, stop.z, rays.toward.z);
-        let (on_x, on_y) = (
-            y.height.max(z.height).below(x.height),
-            z.height.below(y.height),
-        );
-        let normal = Vectors {
-            x: x.normal.only(on_x),
-            y: y.normal.only(!on_x & on_y),
-            z: z.normal.only(!on_x & !on_y),
-        };
-        let height = x.height.max(y.height.max(z.height));
-        Landing {
-            point: stop + normal * (Floats::all(HALFWAY) - height),
-            normal,
+        match shape {
+            Shape::Ball { center, radius } => {
+                if radius < 0 {
+                    return None;
+                }
+                let reach = fixed(radius) + Floats::all(HALFWAY);
+                let reach = Vectors {
+                    x: reach,
+                    y: reach,
+                    z: reach,
+                };
+                let center = point(center);
+                Some(Boxes {
+                    low: center - reach,
+                    high: center + reach,
+                })
+            }
+            Shape::Block { low, high } => {
+                if high.x < low.x || high.y < low.y || high.z < low.z {
+                    return None;
+                }
+                let skin = Vectors::all(HALFWAY);
+                Some(Boxes {
+                    low: point(low) - skin,
+                    high: point(high) + skin,
+                })
+            }
         }
     }
 
     #[inline(always)]
-    fn face(low: Floats, high: Floats, stop: Floats, speed: Floats) -> Face
-        ensures { IsFace low high stop speed result }
+    pub fn empty() -> Boxes
+        ensures { (i : ℕ) → IsBox (box result i) }
+        ensures speeds { (side : _) (axis : _) (i : ℕ) → IsSpeed (bound result side axis i) }
     {
-        let rises = speed.is_positive();
-        Face {
-            normal: Floats::select(rises, Floats::all(-1.0), Floats::all(1.0)),
-            height: Floats::select(rises, low - stop, stop - high),
+        Boxes {
+            low: Vectors::all(2.0),
+            high: Vectors::all(-2.0),
         }
     }
-}
 
-/// The side of a slab that is turned to a ray, and how far above it the ray has stopped.
-#[derive(Clone, Copy)]
-pub struct Face {
-    pub normal: Floats,
-    pub height: Floats,
+    #[inline(always)]
+    pub fn join(self, other: Boxes) -> Boxes
+        ensures { (i : ℕ) → Joins (box self i) (box other i) (box result i) }
+    {
+        Boxes {
+            low: other.low.min(self.low),
+            high: other.high.max(self.high),
+        }
+    }
+
+    #[inline(always)]
+    pub fn select(flags: Flags, a: Boxes, b: Boxes) -> Boxes
+        ensures { (i : ℕ) → box result i ≡ cond (flags i) (box a i) (box b i) }
+    {
+        let low = Vectors::select(flags, a.low, b.low);
+        Boxes {
+            low,
+            high: Vectors::select(flags, a.high, b.high),
+        }
+    }
+
+    #[inline(always)]
+    pub fn spread(&self, lane: usize) -> Boxes
+        requires { lane < 8 }
+        ensures { (i : ℕ) → box result i ≡ box self.now lane }
+    {
+        Boxes {
+            low: self.low.spread(lane),
+            high: self.high.spread(lane),
+        }
+    }
+
+    /// The square of each box's distance from a point.
+    #[inline(always)]
+    pub fn gaps(&self, point: Vectors) -> Floats {
+        let gap = (self.low - point)
+            .max(point - self.high)
+            .max(Vectors::all(0.0));
+        gap.dot(gap)
+    }
 }

@@ -1,303 +1,769 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2026 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Andrew Yang, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Convex sets are null-measurable
+-- # Convex spaces with compatible metric structure
 --
--- Let `E` be a finite-dimensional real vector space, let `μ` be a Haar measure on `E`, let `s` be a
--- convex set in `E`. Then the frontier of `s` has measure zero (see `Convex.add_haar-frontier`),
--- hence `s` is a `NullMeasurableSet` (see `Convex.null_measurable_set`).
+-- A convex space has a compatible metric structure if dist(∑ tᵢ xᵢ, ∑ tᵢ yᵢ) ≤ ∑ tᵢ dist(xᵢ, yᵢ).
+-- This is what one would expect from the triangle inequality.
+--
+-- Note that there is a separate notion of
+-- [convex metric spaces](https://en.wikipedia.org/wiki/Convex_metric_space) in the literature
+-- that has little to do with this definition.
+--
+-- ## Main results
+--
+-- - `IsConvexDist`: The class of convex spaces with compatible metric structure.
+-- - `Continuous.convex_comb_pair`: Binary convex combination is continuous.
+-- - `IsConvexDist.subtype`: Convex subspaces of normed spaces are convex metric spaces.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Sub.Basic use tsub-eq-zero_iff_le
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
-use mathlib.Analysis.Convex as Up
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Normed.Group.AddTorsor use
-    NormedAddTorsor-to_add_torsor, SeminormedAddCommGroup-to_normed_add_torsor
-from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
-use mathlib.Analysis.Normed.Module.FiniteDimension.AffineSubspace
-from mathlib.Base.Codes use ℕ_coded
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.Group.Abs use abs-eq_self
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Algebra.Torsor.Defs use
+    AddTorsor-nonempty, AddTorsor-to_vsub, vadd-vsub-vadd_cancel_right, vsub-sub-vsub_cancel_right
+from mathlib.Analysis.Normed.Group.AddTorsor use NormedAddTorsor, dist-eq-norm-vsub
+from mathlib.Analysis.Normed.MulAction use norm-smul
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Real use Real
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
-    AffineSubspace-coded, AffineSubspace-complete_lattice, AffineSubspace-set_like-coe, affine_span,
-    subset-affine_span
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use
-    FiniteDimensional, FiniteDimensional-finite_dimensional_submodule
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.NullMeasurableSet
-from mathlib.MeasureTheory.Group.Measure use
-    Measure-IsAddHaarMeasure-to_is_finite_measure_on_compacts
-from mathlib.MeasureTheory.Measure.Basic use measure-sdiff
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
-from mathlib.MeasureTheory.OuterMeasure.Basic use
-    measure-i_union_null, measure_mono, measure_mono_null
-use mathlib.Order.Filter.Defs.Filter
+use mathlib.Basic.Nonempty.Nonempty
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Fin.VecNotation use []ᵥ, ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
+from mathlib.Data.Finsupp.Order use Finsupp-is_ordered_add_monoid
+from mathlib.Geometry.Convex.ConvexSpace.AffineSpace use IsAffineConvexSpace
+use mathlib.Geometry.Convex.ConvexSpace.AffineSpace.AddTorsor
+from mathlib.Geometry.Convex.ConvexSpace.Defs use
+    ConvexSpace, StdSimplex, convex_comb_pair, convex_comb_pair_def, convex_comb_pair_symm,
+    i_convex_comb, i_convex_comb-const, i_convex_comb-id', i_convex_comb-map, s_convex_comb,
+    s_convex_comb-map
+use mathlib.Geometry.Convex.ConvexSpace.Defs.StdSimplex
+from mathlib.Geometry.Convex.ConvexSpace.Module use
+    IsModuleConvexSpace, IsModuleConvexSpace-of_module, Subtype-convex_space, convex_space_self,
+    i_convex_comb-eq-sum
+use mathlib.Geometry.Convex.ConvexSpace.Module.IsConvexSet
+from mathlib.Geometry.Convex.Set use IsConvexSet, subtype_val-i_convex_comb
+use mathlib.Geometry.Convex.Set.ConvexSpace
+from mathlib.GroupTheory.GroupAction.SubMulAction use SMulMemClass
+from mathlib.Instances.Parts.Analysis use
+    add_groups, basics, finsupps, groups_with_zero, lattices, modules, normed_spaces, ordered_rings,
+    product_spaces, separation, sets
 use mathlib.Order.Filter.Tendsto.Tendsto
+from mathlib.Order.Max use no_top_order_of_no_max_order
+from mathlib.Order.Preorder.Finsupp use Finsupp-preorder
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-add_left_reflect_le_of_add_left_mono,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, FloorRing-to_floor_semiring,
-    FloorSemiring-char_zero, IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
-    IsOrderedAddMonoid-to_add_left_mono, IsStrictOrderedRing-to_no_max_order,
-    Module-to_distrib_mul_action, Monoid-to_npow, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Real-floor_ring, Ring-to_add_group_with_one, Ring-to_semiring, SMulZeroClass-to_smul,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    add-pos_of_nonneg_of_pos, distrib_of_semiring, is_left_cancel_add_of_add_left_reflect_le,
-    mul_zero_one_class_of_semiring, one-mul, one-pow, zero-lt-one, ℕ↑, ∣◌∣, ⌊◌⌋₊
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_one, AddSemigroup-to_add, AddSubmonoidClass,
+    AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid, CommRing-to_non_unital_comm_ring,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-right_distrib_class,
+    Distrib-to_mul, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_division_ring, Field-to_semifield, Fin-has_of_nat, Finsupp-add_comm_group,
+    Finsupp-add_zero_class, Int-has_nat_cast, IsOrderedRing-to_is_ordered_add_monoid, Module,
+    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
+    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-ne_zero_succ, NegZeroClass-to_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, PosMulStrictMono-to_pos_mul_mono, Real-archimedean,
+    Real-floor_ring, Ring-to_semiring, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubtractionCommMonoid-to_add_comm_monoid, SubtractionMonoid-to_sub_neg_monoid, abs,
+    abs-sub_comm, add-le-add, add-mul, add-sub_cancel, add-zero, add_assoc, add_comm, add_nonneg,
+    distrib_of_semiring, div-pos, le-abs_self, mul-le-mul_of_nonneg_left,
+    mul-le-mul_of_nonneg_right, mul-lt-mul_of_pos_left, mul-zero, mul_comm, smul-eq-mul, smul-sub,
+    sub-le_self, sub-mul, sub-zero, sub_nonneg, sub_self, zero-add, zero-mul, zero-ne-one, ∑∈, #◌,
+    ∣◌∣, ◌-ᵥ◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, EnnReal-add_comm_monoid,
-    EnnReal-canonically_ordered_add, EnnReal-coded, EnnReal-comm_semiring, EnnReal-has_le,
-    EnnReal-has_sub, EnnReal-has_top, EnnReal-has_zero, EnnReal-linear_order, EnnReal-ordered_sub,
-    EnnReal-partial_order, NnReal-coded, NnReal-densely_ordered, NnReal-has_one,
-    NnReal-is_strict_ordered_ring, NnReal-linear_order, NnReal-partial_order, NnReal-semiring,
-    NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedSpace, NormedSpace-to_module,
-    PolynormableSpace-continuous_smul, Real-add_comm_monoid, Real-add_group, Real-comm_ring,
-    Real-densely_normed_field, Real-division_ring, Real-has_nat_cast, Real-has_one,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-linear_order, Real-partial_order,
-    Real-preorder, Real-ring, Real-zero_le_one_class,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, is_normable_space,
-    polynormable_space_of_is_normable_space, ℝ, ℝ≥0, ↑ℝ≥0∞◌, ↑ℝ◌
+    NnReal-has_one, NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
+    NormedAddCommGroup-to_norm, NormedSpace, Real-add_comm_group, Real-comm_ring,
+    Real-div_inv_monoid, Real-field, Real-has_le, Real-has_lt, Real-has_max, Real-has_nat_cast,
+    Real-has_zero, Real-inhabited, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order,
+    Real-monoid, Real-nontrivial, Real-norm, Real-normed_comm_ring, Real-normed_field,
+    Real-partial_order, Real-preorder, Real-ring, Real-semiring, SeminormedAddCommGroup-to_norm,
+    dist-eq-norm, norm-sum-le, ℝ, 𝟘ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, ap, enc, le_of_le_of_eq, obtain, or_elim, subst, sym, Π_encodes, ℕ,
-    ℚ_coded, ≡_mere, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    #', Coded, Enc, Mere, Subtype, ap, ap₂, by_em, by_prf, dec, in_eq, law, obtain, out_eq, refl,
+    subst, suppose_not, sym, Ω, ↔_mpr, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌∣◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    Nat-countable, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order, Set, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-has_inter, Set-has_membership,
-    distrib_lattice_of_linear_order, ne-or-eq, ne_of_lt, set_of, ⊤, ⋃◌, ◌⊆◌
-from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class
+    LinearOrder-to_max, LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, SetLike,
+    classical_eq, le-max_left, le-max_right, le_antisymm, le_antisymm_iff, le_imp_le_of_le_of_le,
+    le_of_eq, le_of_not-ge, le_trans, ne_of_gt, nonempty_of_inhabited, not-lt, ◌ᶜ, ◌⁻¹'◌, ◌→₀◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Eventuallyᵖ, IsTopologicalSemiring-to_continuous_mul, NnReal-is_topological_semiring,
-    OrderTopology-to_order_closed_topology, PseudoMetricSpace-to_bornology,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Tendsto,
-    UniformSpace-to_topological_space, ball, closed_ici_topology, closure, closure_minimal,
-    continuous-pow, dist, frontier, frontier-inter-IsOpen-inter, frontier-subset-closure,
-    ge_of_Tendsto, interior, interior-inter, interior-subset, interior-subset-closure, ∀ᶠ, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.Bornology.Real use NnReal-order_topology
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.NhdsWithin use nhds_within-le-nhds, self_mem-nhds_within
-from mathlib.Topology.Order.DenselyOrdered use nhds_gt_ne_bot
-from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
-from mathlib.Topology.UniformSpace.Real use NnReal-topological_space, Real-complete_space
+    Continuous, ContinuousAt, ContinuousAtᵖ, ContinuousOn, EMetricSpace-to_pseudo_emetric_space,
+    OrderTopology-to_order_closed_topology, Prod-pseudo_emetric_space_max, Real-metric_space,
+    Real-order_topology, Real-pseudo_metric_space, Subtype-metric_space, Tendsto, TopologicalSpace,
+    abs-dist, abs-dist-sub-le, coe-nndist, continuous-Subtype-val, dist, dist_comm, dist_nonneg,
+    dist_self, dist_triangle, dist_triangle_left, 𝓝◌
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.Topology.Bornology.Basic use BoundedSpace
+use mathlib.Topology.Bornology.Basic.Bornology
+use mathlib.Topology.ContinuousOn.ContinuousOn
+use mathlib.Topology.Maps.Basic.IsOpenEmbedding
+from mathlib.Topology.MetricSpace.Defs use
+    MetricSpace, MetricSpace-to_pseudo_metric_space, dist-eq-zero
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use Prod-pseudo_metric_space_max
+use mathlib.Topology.MetricSpace.Pseudo.Constructions.Prod
+use mathlib.Topology.MetricSpace.Pseudo.Constructions.Subtype
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+pub mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use comp₃
+  pub from mathlib.Topology.Continuous.Continuous use
+      comp', continuous_at, iff_ContinuousAt, tendsto'
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.Continuous use prod_of_Continuous-LipschitzWith'
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use gt-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use and, exists, mono
 
-mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
+mod Filter where
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-right_iff
 
-  pub mod IsBounded where
-    pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Bornology.IsBounded use measure-lt-top
-    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use subset
+mod Fin where
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
 
-pub mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use inter
-  pub from mathlib.Analysis.Convex.Topology.Convex use
-      closure-subset-image-homothety-interior_of_one-lt
-  pub from mathlib.Analysis.Normed.Affine.AddTorsorBases.Convex use
-      interior-Nonempty_iff_affine_span-eq-top
-  pub from mathlib.Analysis.Normed.Module.Convex.Convex use ball
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
+  pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use
+      affine_combination-eq-weighted_vsub_of_point-vadd_of_sum-eq-one, weighted_vsub_of_point_apply
 
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+mod Finsupp where
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum-add_index, sum-single_index
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use single-add
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use map_domain, map_domain-add, map_domain-single
+  pub from mathlib.Data.Finsupp.Order.Finsupp use single_nonneg
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
 
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-one, of_real, of_real-coe_nn_real
-  pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal use
-      Continuous-coe, Continuous-mul-const
+mod IsClosed where
+  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
+  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
 
 mod IsOpen where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use null_measurable_set
-  pub from mathlib.Topology.Closure.IsOpen use interior, interior-eq
+  pub from mathlib.Topology.Constructions.IsOpen use IsOpenEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
 
-mod Measure where
-  pub from mathlib.MeasureTheory.Group.Measure.Measure use IsAddHaarMeasure
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.Measure use
-      add_haar-AffineSubspace, add_haar-image-homothety
+mod LipschitzWith where
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use continuous
+  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use of_dist-le-mul
 
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Bounded.Metric use IsBounded-ball
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-ball, mem-ball, mem-ball_self
-
-mod Nat where
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use lt-floor-add-one
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-subset_right, mem-inter, mem_of_mem-inter_left, subset_def
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioi
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
+  pub from mathlib.Data.Set.Basic.Set use mem-union_left, mem-union_right
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-preimage, mem-range_self, range
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Icc, mem-Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, wrap
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
 mod Root where
-  pub from mathlib.Prelude.Topology use ball
+  pub from mathlib.Geometry.Convex.ConvexSpace.Defs use convex_comb_pair
+  pub from mathlib.Prelude.Base use mere
 
-pub mod Convex where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-      (μ : Measure E) ⦃ahmμ : Measure.IsAddHaarMeasure μ⦄ {s : Set E} (hs : Convex ℝ s) where
-    -- Haar measure of the frontier of a convex set is zero.
-    pub add_haar-frontier : ⟦ μ ⟧ (frontier s) ≡ 𝟘
-    unfolding Cut.one Cut.zero Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-    add_haar-frontier =
-        or_elim (ne-or-eq (affine_span ℝ {V = E} s) ⊤)
-          (λ hspan. measure_mono_null sub1 (Measure.add_haar-AffineSubspace μ _ hspan))
-          λ hspan.
-            obtain (Set.Nonempty.unfold ((interior-Nonempty_iff_affine_span-eq-top hs).1 hspan))
-              reduce
-      where
-        sub1 : frontier s ⊆ ⟦ affine_span ℝ {V = E} s ⟧
-        sub1 = Set.Subset.trans frontier-subset-closure (
-            closure_minimal (subset-affine_span ℝ s)
-              (AffineSubspace.IsClosed-of_FiniteDimensional (affine_span ℝ {V = E} s)))
+-- A convex metric space is a real convex space with a compatible metric structure.
+-- Concretely, we ask for dist(∑ tᵢ xᵢ, ∑ tᵢ yᵢ) ≤ ∑ tᵢ dist(xᵢ, yᵢ),
+-- which is what one would expect from the triangle inequality.
+--
+-- In particular, convex subsets of normed affine spaces are convex metric spaces.
+--
+-- Note that there is a separate notion of
+-- [convex metric spaces](https://en.wikipedia.org/wiki/Convex_metric_space) in the literature
+-- that has little to do with this definition.
+pub record IsConvexDist {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄
+    ⦃metX : MetricSpace X⦄ : Type ℓ where
+  -- Use `dist-i_convex_comb-le` instead.
+  pub dist_i_convex_comb_fst_snd_le' : (f : StdSimplex ℝ (X × X))
+      → dist (i_convex_comb f λ a. a.0) (i_convex_comb f λ a. a.1)
+        ≤ i_convex_comb f λ x. dist x.0 x.1
 
-        mem_n : (x y : E)
-            → y ∈ frontier s
-            → y ∈ frontier (s ∩ mathlib.Prelude.Topology.ball x (ℕ↑ ⌊ dist y x ⌋₊ + 𝟙))
-                ∩ mathlib.Prelude.Topology.ball x (ℕ↑ ⌊ dist y x ⌋₊ + 𝟙)
-        mem_n x y hy =
-            subst (λ S. y ∈ S) (sym (frontier-inter-IsOpen-inter Metric.IsOpen-ball))
-              (Set.mem-inter hy (Metric.mem-ball.1 (Nat.lt-floor-add-one (dist y x))))
+abbrev pub IsConvexDistᵖ {ℓ} :
+    (X : Type ℓ) ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄ → Ω
+IsConvexDistᵖ X = ⟪ IsConvexDist X ⟫
 
-        hin : (x : E) → x ∈ interior s → (n : ℕ) → x ∈ interior (s ∩ Root.ball x (ℕ↑ n + 𝟙))
-        hin x hx n =
-            let instance ilc = is_left_cancel_add_of_add_left_reflect_le {α = ℝ} in
-            subst (λ S. x ∈ S)
-              (sym
-                (interior-inter ∙ ap (λ S. interior s ∩ S) (IsOpen.interior-eq Metric.IsOpen-ball)))
-              (Set.mem-inter hx (
-                Metric.mem-ball_self (
-                  add-pos_of_nonneg_of_pos (Nat.cast_nonneg n)
-                    (zero-lt-one ⦃h = NeZero.char_zero_one⦄))))
+pub mod IsConvexDist where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄ where
+    instance abbrev pub encodes : Enc (IsConvexDist X)
+    encodes = by_prf λ x _ _. x
 
-        hfin : (t : Set E) → Bornology.IsBounded t → ⟦ μ ⟧ (interior t) ≢ ⊤
-        hfin t hb = ne_of_lt (Bornology.IsBounded.measure-lt-top
-              (Bornology.IsBounded.subset hb interior-subset))
+    instance pub mere : Mere (IsConvexDist X)
+    mere = Root.mere λ x _ _. x
 
-        tend : (t : Set E)
-            → Bornology.IsBounded t
-            → Tendsto
-                (λ (r : ℝ≥0). ↑ℝ≥0∞ (r ^ finrank ℝ E) * ⟦ μ ⟧ (interior t))
-                (𝓝⟨ Set.Ioi 𝟙 ⟩ 𝟙)
-                (𝓝 (⟦ μ ⟧ (interior t)))
-        tend t hb =
-            Tendsto.mono_left
-              (Continuous.tendsto'
-                (Continuous.comp (EnnReal.Continuous-mul-const (hfin t hb))
-                  (Continuous.comp EnnReal.Continuous-coe (continuous-pow (finrank ℝ E))))
-                𝟙 (⟦ μ ⟧ (interior t))
-                (ap (λ z. ↑ℝ≥0∞ z * ⟦ μ ⟧ (interior t)) (one-pow (finrank ℝ E))
-                  ∙ ap (λ z. z * ⟦ μ ⟧ (interior t)) EnnReal.coe-one
-                  ∙ one-mul (⟦ μ ⟧ (interior t))))
-              nhds_within-le-nhds
+    pub mk :
+        (dist_i_convex_comb_fst_snd_le : (f : StdSimplex ℝ (X × X))
+          → dist (i_convex_comb f λ a. a.0) (i_convex_comb f λ a. a.1)
+            ≤ i_convex_comb f λ x. dist x.0 x.1)
+        → IsConvexDist X
+    mk dist_i_convex_comb_fst_snd_le = record {
+      dist_i_convex_comb_fst_snd_le' = dist_i_convex_comb_fst_snd_le;
+    }
 
-        step : (x : E) (t : Set E)
-            → Convex ℝ t
-            → x ∈ interior t
-            → (r : ℝ≥0) → 𝟙 < r
-            → ⟦ μ ⟧ (closure t) ≤ ↑ℝ≥0∞ (r ^ finrank ℝ E) * ⟦ μ ⟧ (interior t)
-        step x t ht hxt r hr =
-            le_of_le_of_eq
-              (measure_mono (
-                closure-subset-image-homothety-interior_of_one-lt ht hxt (↑ℝ r)
-                  (NnReal.one-lt-coe.1 hr)))
-              (Measure.add_haar-image-homothety μ x (↑ℝ r) (interior t)
-                ∙ ap (λ z. z * ⟦ μ ⟧ (interior t))
-                    (ap (λ z. EnnReal.of_real (∣ z ∣)) (sym (NnReal.coe-pow r (finrank ℝ E)))
-                      ∙ ap EnnReal.of_real (NnReal.abs-eq (r ^ finrank ℝ E))
-                      ∙ EnnReal.of_real-coe_nn_real))
+    pub dist-i_convex_comb-fst-snd-le : ⦃i : IsConvexDist X⦄ (f : StdSimplex ℝ (X × X))
+        → dist (i_convex_comb f λ a. a.0) (i_convex_comb f λ a. a.1)
+          ≤ i_convex_comb f λ x. dist x.0 x.1
+    dist-i_convex_comb-fst-snd-le ⦃i⦄ = i.dist_i_convex_comb_fst_snd_le'
 
-        mem2 : (x : E) (t : Set E)
-            → Convex ℝ t
-            → x ∈ interior t
-            → (r : ℝ≥0) → r ∈ Set.Ioi {α = ℝ≥0} 𝟙
-            → r ∈ set_of
-                λ (r : ℝ≥0). ⟦ μ ⟧ (closure t) ≤ᵖ ↑ℝ≥0∞ (r ^ finrank ℝ E) * ⟦ μ ⟧ (interior t)
-        mem2 x t ht hxt r hr =
-            rw
-              (Set.mem-of_pred-eq
-                {p = λ (r : ℝ≥0).
-                  ⟦ μ ⟧ (closure t) ≤ᵖ ↑ℝ≥0∞ (r ^ finrank ℝ E) * ⟦ μ ⟧ (interior t)})
-              (step x t ht hxt r (Set.mem-Ioi.0 hr))
+pub from IsConvexDist use encodes as IsConvexDist-encodes, mere as IsConvexDist-mere
 
-        sub2 : (x : E) (t : Set E)
-            → Convex ℝ t
-            → x ∈ interior t
-            → Set.Ioi 𝟙
-              ⊆ set_of
-                  λ (r : ℝ≥0). ⟦ μ ⟧ (closure t) ≤ᵖ ↑ℝ≥0∞ (r ^ finrank ℝ E) * ⟦ μ ⟧ (interior t)
-        sub2 x t ht hxt = rw Set.subset_def (enc (mem2 x t ht hxt))
+-- dist(∑ tᵢ xᵢ, ∑ tᵢ yᵢ) ≤ ∑ tᵢ dist(xᵢ, yᵢ)
+pub dist-i_convex_comb-le {ℓ κ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄
+    ⦃cdX : IsConvexDist X⦄ {ι : Type κ} ⦃cι : Coded ι⦄ (f : StdSimplex ℝ ι) (x y : ι → X)
+    → dist (i_convex_comb f x) (i_convex_comb f y) ≤ i_convex_comb f λ i. dist (x i) (y i)
+dist-i_convex_comb-le {X} {ι} f x y =
+    let p : ι → X × X = λ i. (x i, y i) in
+    rw (i_convex_comb-map f p λ a. a.0, i_convex_comb-map f p λ a. a.1,
+        i_convex_comb-map f p λ a. dist a.0 a.1)
+      at (IsConvexDist.dist-i_convex_comb-fst-snd-le (StdSimplex.map p f))
 
-        ev : (x : E) (t : Set E)
-            → Convex ℝ t
-            → x ∈ interior t
-            → ∀ᶠ
-                (𝓝⟨ Set.Ioi 𝟙 ⟩ 𝟙)
-                λ (r : ℝ≥0). ⟦ μ ⟧ (closure t) ≤ᵖ ↑ℝ≥0∞ (r ^ finrank ℝ E) * ⟦ μ ⟧ (interior t)
-        ev x t ht hxt =
-            unfold Eventuallyᵖ in Filter.mem_of_superset self_mem-nhds_within (sub2 x t ht hxt)
+mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄
+    ⦃metX : MetricSpace X⦄ ⦃cdX : IsConvexDist X⦄ where
+  pub dist-i_convex_comb_left_le : (f : StdSimplex ℝ I) (g : I → X) (x : X)
+      → dist (i_convex_comb f g) x ≤ i_convex_comb f λ i. dist (g i) x
+  dist-i_convex_comb_left_le f g x =
+      rw (i_convex_comb-const f x) at (dist-i_convex_comb-le f g λ _. x)
 
-        hle : (x : E) (t : Set E)
-            → Convex ℝ t
-            → x ∈ interior t
-            → Bornology.IsBounded t
-            → ⟦ μ ⟧ (closure t) ≤ ⟦ μ ⟧ (interior t)
-        hle x t ht hxt hb = ge_of_Tendsto (tend t hb) (ev x t ht hxt)
+  pub dist-i_convex_comb_right_le : (x : X) (f : StdSimplex ℝ I) (g : I → X)
+      → dist x (i_convex_comb f g) ≤ i_convex_comb f λ i. dist x (g i)
+  dist-i_convex_comb_right_le x f g =
+      rw (i_convex_comb-const f x) at (dist-i_convex_comb-le f (λ _. x) g)
 
-        H : (x : E) (t : Set E)
-            → Convex ℝ t
-            → x ∈ interior t
-            → Bornology.IsBounded t
-            → ⟦ μ ⟧ (frontier t) ≡ 𝟘
-        H x t ht hxt hb =
-            unfold frontier in
-            measure-sdiff interior-subset-closure (IsOpen.null_measurable_set IsOpen.interior)
-              (hfin t hb)
-            ∙ tsub-eq-zero_iff_le.1 (hle x t ht hxt hb)
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄
+    ⦃cdX : IsConvexDist X⦄ where
+  pub dist-s_convex_comb_left_le :
+      (f : StdSimplex ℝ X) (x : X) → dist (s_convex_comb f) x ≤ i_convex_comb f λ x'. dist x' x
+  dist-s_convex_comb_left_le f x =
+      rw (i_convex_comb-id' f) at (dist-i_convex_comb_left_le f (λ y. y) x)
 
-        coverm : (x y : E) → y ∈ frontier s → y ∈ ⋃ λ (n : ℕ). frontier (s ∩ Root.ball x (ℕ↑ n + 𝟙))
-        coverm x y hy =
-            Set.mem-i_union.1 (∣ (⌊ dist y x ⌋₊, Set.mem_of_mem-inter_left (mem_n x y hy)) ∣₁)
+  pub dist-s_convex_comb_right_le :
+      (x : X) (f : StdSimplex ℝ X) → dist x (s_convex_comb f) ≤ i_convex_comb f (dist x)
+  dist-s_convex_comb_right_le x f =
+      rw (i_convex_comb-id' f) at (dist-i_convex_comb_right_le x f λ y. y)
 
-        cover : (x : E) → frontier s ⊆ ⋃ λ (n : ℕ). frontier (s ∩ Root.ball x (ℕ↑ n + 𝟙))
-        cover x = rw Set.subset_def (enc (coverm x))
+  pub dist-convex_comb_pair_left : {s t : ℝ} (hs : 𝟘 ≤ s) (ht : 𝟘 ≤ t) (h : s + t ≐ 𝟙) (x y : X)
+      → dist (convex_comb_pair s t hs ht h x y) x ≡ t * dist x y
+  unfolding convex_comb_pair
+  dist-convex_comb_pair_left {s} {t} hs ht h x y =
+      le_antisymm (H hs ht (out_eq h) x y)
+        let q : dist (convex_comb_pair s t hs ht h x y) y ≤ s * dist x y =
+            subst (λ z. dist z y ≤ s * dist x y) (sym (convex_comb_pair_symm hs ht h))
+              (rw (dist_comm y x) at (H ht hs (add_comm t s ∙ out_eq h) y x)) in
+          linarith
+            (over_field ℝ
+              ⨾ (dist_triangle_left x y (convex_comb_pair s t hs ht h x y))
+              ⨾ q
+              ⨾ (ap (◌* dist x y) (out_eq h)))
+            (reify terms) found tt
+    where
+      H : {s t : ℝ} (hs : 𝟘 ≤ s) (ht : 𝟘 ≤ t) (h : s + t ≡ 𝟙) (x y : X)
+          → dist (convex_comb_pair s t hs ht (in_eq h) x y) x ≤ t * dist x y
+      H {s} {t} hs ht h x y =
+          let instance iX = classical_eq {α = X} in
+          let g = λ (i : X) (r : ℝ). r * dist i x in
+          let w : (StdSimplex.duple x y hs ht (in_eq h)).weights
+              ≡ Finsupp.single x s + Finsupp.single y t =
+            StdSimplex.weights-duple x y hs ht (in_eq h) in
+          let e : i_convex_comb (StdSimplex.duple x y hs ht (in_eq h)) (λ x'. dist x' x)
+              ≡ t * dist x y =
+            i_convex_comb-eq-sum (StdSimplex.duple x y hs ht (in_eq h)) _
+            ∙ ap (λ W. Finsupp.sum W g) w
+            ∙ Finsupp.sum-add_index (λ _ _. zero-mul _) (λ _ _ _ _. add-mul _ _ _)
+            ∙ ap₂ ◌+◌ (Finsupp.sum-single_index (zero-mul _))
+                (Finsupp.sum-single_index (zero-mul _))
+            ∙ rw (dist_self x, mul-zero s, zero-add (t * dist y x), dist_comm y x) in
+          rw (← e) (dist-s_convex_comb_left_le (StdSimplex.duple x y hs ht (in_eq h)) x)
 
-        reduce : (x : E) → x ∈ interior s → ⟦ μ ⟧ (frontier s) ≡ 𝟘
-        reduce x hx = measure_mono_null (cover x) (
-            measure-i_union_null {s = λ (n : ℕ). frontier (s ∩ Root.ball x (ℕ↑ n + 𝟙))} λ n.
-              H x (s ∩ Root.ball x (ℕ↑ n + 𝟙)) (inter hs (ball x (ℕ↑ n + 𝟙))) (hin x hx n)
-                (Bornology.IsBounded.subset Metric.IsBounded-ball Set.inter-subset_right))
+  pub dist-convex_comb_pair_right : {s t : ℝ} (hs : 𝟘 ≤ s) (ht : 𝟘 ≤ t) (h : s + t ≐ 𝟙) (x y : X)
+      → dist (convex_comb_pair s t hs ht h x y) y ≡ s * dist x y
+  dist-convex_comb_pair_right hs ht h x y =
+      rw (convex_comb_pair_symm _ _ _, dist-convex_comb_pair_left _ _ _ y x, dist_comm y x)
 
-    -- A convex set in a finite-dimensional real vector space is null measurable with respect to an
-    -- additive Haar measure on this space.
-    pub null_measurable_set : NullMeasurableSet s μ
-    null_measurable_set =
-        search (Up.Measure.Convex.add_haar-frontier, NullMeasurableSet.of_null_frontier)
+  pub dist_left_convex_comb_pair : {s t : ℝ} (hs : 𝟘 ≤ s) (ht : 𝟘 ≤ t) (h : s + t ≐ 𝟙) (x y : X)
+      → dist x (convex_comb_pair s t hs ht h x y) ≡ t * dist x y
+  dist_left_convex_comb_pair hs ht h x y = dist_comm x _ ∙ dist-convex_comb_pair_left hs ht h x y
+
+  pub dist_right_convex_comb_pair : {s t : ℝ} (hs : 𝟘 ≤ s) (ht : 𝟘 ≤ t) (h : s + t ≐ 𝟙) (x y : X)
+      → dist y (convex_comb_pair s t hs ht h x y) ≡ s * dist x y
+  dist_right_convex_comb_pair hs ht h x y = dist_comm y _ ∙ dist-convex_comb_pair_right hs ht h x y
+
+  -- dist(sx + (1-s)y, s'x + (1-s')y) = |s - s'| dist(x, y).
+  --
+  -- See `dist-convex_comb_pair-convex_comb_pair-le`
+  -- for the version where the weights are fixed and the points change.
+  pub dist-convex_comb_pair-convex_comb_pair :
+      {s t s' t' : ℝ} (hs : 𝟘 ≤ s) (ht : 𝟘 ≤ t) (h : s + t ≐ 𝟙) (hs' : 𝟘 ≤ s') (ht' : 𝟘 ≤ t')
+      (h' : s' + t' ≐ 𝟙) (x y : X)
+      → dist (convex_comb_pair s t hs ht h x y) (convex_comb_pair s' t' hs' ht' h' x y)
+        ≡ ∣ s - s' ∣ * dist x y
+  dist-convex_comb_pair-convex_comb_pair {s} {s'} hs ht h hs' ht' h' x y =
+      by_em (s' ≤ s) (key hs ht (out_eq h) hs' ht' (out_eq h')) λ n.
+        dist_comm {α = X} _ _
+        ∙ key hs' ht' (out_eq h') hs ht (out_eq h) (le_of_not-ge n)
+        ∙ ap (◌* dist x y) (abs-sub_comm s' s)
+    where
+      E :
+          {a b a' b' : ℝ} (ha : 𝟘 ≤ a) (hb : 𝟘 ≤ b) (e : a + b ≡ 𝟙) (ha' : 𝟘 ≤ a') (hb' : 𝟘 ≤ b')
+          (e' : a' + b' ≡ 𝟙)
+          → ∣ dist (convex_comb_pair a b ha hb (in_eq e) x y) x
+              - dist (convex_comb_pair a' b' ha' hb' (in_eq e') x y) x ∣
+            ≡ ∣ a - a' ∣ * dist x y
+      E {a} {b} {a'} {b'} ha hb e ha' hb' e' =
+          let bs : b - b' ≡ a' - a = ring_using (in_ring ℝ ⨾ (e ∙ sym e')) (reify terms) found tt in
+          let q : ∣ b * dist x y - b' * dist x y ∣ ≡ ∣ a - a' ∣ * dist x y =
+            ap abs (sym (sub-mul b b' (dist x y)))
+            ∙ ap (λ z. ∣ z * dist x y ∣) bs
+            ∙ abs-mul (a' - a) (dist x y)
+            ∙ ap₂ ◌*◌ (abs-sub_comm a' a) (abs-dist {b = y}) in
+          ap₂ (λ u v. ∣ u - v ∣) (dist-convex_comb_pair_left ha hb (in_eq e) x y)
+            (dist-convex_comb_pair_left ha' hb' (in_eq e') x y)
+          ∙ q
+
+      sum_w :
+          (a b a' : ℝ) (g : X × X → ℝ → ℝ) (g0 : (i : X × X) → g i 𝟘 ≡ 𝟘)
+          (gadd : (i : X × X) (r q : ℝ) → g i (r + q) ≡ g i r + g i q)
+          → Finsupp.sum
+              (Finsupp.single (x, x) a' + Finsupp.single (x, y) (a - a') + Finsupp.single (y, y) b)
+              g
+            ≡ g (x, x) a' + g (x, y) (a - a') + g (y, y) b
+      sum_w a b a' g g0 gadd =
+          let instance d = classical_eq {α = X × X} in
+          rw (Finsupp.sum-add_index (λ i _. g0 i) λ i _. gadd i,
+            Finsupp.sum-add_index (λ i _. g0 i) λ i _. gadd i, Finsupp.sum-single_index (g0 _),
+            Finsupp.sum-single_index (g0 _), Finsupp.sum-single_index (g0 _))
+
+      MD0 : (a b a' : ℝ)
+          → Finsupp.map_domain
+              (λ (z : X × X). z.0)
+              (Finsupp.single (x, x) a' + Finsupp.single (x, y) (a - a') + Finsupp.single (y, y) b)
+            ≡ Finsupp.single x a + Finsupp.single y b
+      MD0 a b a' = rw (Finsupp.map_domain-add, Finsupp.map_domain-add, Finsupp.map_domain-single,
+          Finsupp.map_domain-single, Finsupp.map_domain-single, ← Finsupp.single-add,
+          add-sub_cancel a' a)
+
+      MD1 : (a b a' b' : ℝ) (bb : a - a' + b ≡ b')
+          → Finsupp.map_domain
+              (λ (z : X × X). z.1)
+              (Finsupp.single (x, x) a' + Finsupp.single (x, y) (a - a') + Finsupp.single (y, y) b)
+            ≡ Finsupp.single x a' + Finsupp.single y b'
+      MD1 a b a' b' bb = rw (Finsupp.map_domain-add, Finsupp.map_domain-add,
+          Finsupp.map_domain-single, Finsupp.map_domain-single, Finsupp.map_domain-single,
+          add_assoc {G = X →₀ ℝ} _, ← Finsupp.single-add, bb)
+
+      upper :
+          {a b a' b' : ℝ} (ha : 𝟘 ≤ a) (hb : 𝟘 ≤ b) (e : a + b ≡ 𝟙) (ha' : 𝟘 ≤ a') (hb' : 𝟘 ≤ b')
+          (e' : a' + b' ≡ 𝟙)
+          → a' ≤ a
+          → dist
+              (convex_comb_pair a b ha hb (in_eq e) x y)
+              (convex_comb_pair a' b' ha' hb' (in_eq e') x y)
+            ≤ ∣ a - a' ∣ * dist x y
+      upper {a} {b} {a'} {b'} ha hb e ha' hb' e' le =
+          let tt1 : a' + (a - a') + b ≡ 𝟙 = rw (add-sub_cancel a' a) e in
+          let f : StdSimplex ℝ (X × X) = record {
+            weights =
+                Finsupp.single (x, x) a' + Finsupp.single (x, y) (a - a') + Finsupp.single (y, y) b;
+            nonneg' =
+                add_nonneg
+                  (add_nonneg (Finsupp.single_nonneg.1 ha')
+                    (Finsupp.single_nonneg.1 (sub_nonneg.1 le)))
+                  (Finsupp.single_nonneg.1 hb);
+            total' = in_eq (sum_w a b a' (λ _ r. r) (λ _. refl) (λ _ _ _. refl) ∙ tt1);
+          } in
+          let c1 : convex_comb_pair a b ha hb (in_eq e) x y
+              ≡ s_convex_comb (StdSimplex.duple x y ha hb (in_eq e)) =
+            unfold convex_comb_pair in refl in
+          let c2 : convex_comb_pair a' b' ha' hb' (in_eq e') x y
+              ≡ s_convex_comb (StdSimplex.duple x y ha' hb' (in_eq e')) =
+            unfold convex_comb_pair in refl in
+          let M1 : (StdSimplex.map (λ (z : X × X). z.0) f).weights
+              ≡ (StdSimplex.duple x y ha hb (in_eq e)).weights =
+            StdSimplex.weights-map (λ (z : X × X). z.0) f
+            ∙ MD0 a b a'
+            ∙ sym (StdSimplex.weights-duple x y ha hb (in_eq e)) in
+          let bb : a - a' + b ≡ b' = ring_using (in_ring ℝ ⨾ (e ∙ sym e')) (reify terms) found tt in
+          let M2 : (StdSimplex.map (λ (z : X × X). z.1) f).weights
+              ≡ (StdSimplex.duple x y ha' hb' (in_eq e')).weights =
+            StdSimplex.weights-map (λ (z : X × X). z.1) f
+            ∙ MD1 a b a' b' bb
+            ∙ sym (StdSimplex.weights-duple x y ha' hb' (in_eq e')) in
+          let L : i_convex_comb f (λ z. z.0) ≡ convex_comb_pair a b ha hb (in_eq e) x y =
+            sym (s_convex_comb-map f λ z. z.0) ∙ ap s_convex_comb (StdSimplex.ext M1) ∙ sym c1 in
+          let R : i_convex_comb f (λ z. z.1) ≡ convex_comb_pair a' b' ha' hb' (in_eq e') x y =
+            sym (s_convex_comb-map f λ z. z.1) ∙ ap s_convex_comb (StdSimplex.ext M2) ∙ sym c2 in
+          let S : i_convex_comb f (λ z. dist z.0 z.1) ≡ ∣ a - a' ∣ * dist x y =
+            i_convex_comb-eq-sum f _
+            ∙ sum_w a b a' (λ i r. r • dist i.0 i.1) (λ i. smul-eq-mul _ _ ∙ zero-mul _)
+                (λ i r q.
+                  smul-eq-mul _ _
+                  ∙ add-mul r q _
+                  ∙ ap₂ ◌+◌ (sym (smul-eq-mul _ _)) (sym (smul-eq-mul _ _)))
+            ∙ ap (λ z. a' • z + (a - a') • dist x y + b • dist y y) (dist_self x)
+            ∙ ap (λ z. a' • 𝟘 + (a - a') • dist x y + b • z) (dist_self y)
+            ∙ ap₂ (λ u v. u + (a - a') • dist x y + v) (smul-eq-mul a' 𝟘 ∙ mul-zero a')
+                (smul-eq-mul b 𝟘 ∙ mul-zero b)
+            ∙ ap (◌+ 𝟘) (zero-add _)
+            ∙ add-zero _
+            ∙ smul-eq-mul _ _
+            ∙ ap (◌* dist x y) (sym (abs-eq_self.1 (sub_nonneg.1 le))) in
+          le_imp_le_of_le_of_le (le_of_eq (sym (ap₂ dist L R))) (le_of_eq S)
+            (IsConvexDist.dist-i_convex_comb-fst-snd-le f)
+
+      key :
+          {a b a' b' : ℝ} (ha : 𝟘 ≤ a) (hb : 𝟘 ≤ b) (e : a + b ≡ 𝟙) (ha' : 𝟘 ≤ a') (hb' : 𝟘 ≤ b')
+          (e' : a' + b' ≡ 𝟙)
+          → a' ≤ a
+          → dist
+              (convex_comb_pair a b ha hb (in_eq e) x y)
+              (convex_comb_pair a' b' ha' hb' (in_eq e') x y)
+            ≡ ∣ a - a' ∣ * dist x y
+      key ha hb e ha' hb' e' le =
+          le_antisymm (upper ha hb e ha' hb' e' le)
+            (rw (← E ha hb e ha' hb' e') (abs-dist-sub-le _ _ x))
+
+  -- dist(sx + (1-s)y, sx' + (1-s)y') ≤ s dist(x, x') + (1-s) dist(y, y').
+  --
+  -- See `dist-convex_comb_pair-convex_comb_pair`
+  -- for the version where the points are fixed and the weights change.
+  pub dist-convex_comb_pair-convex_comb_pair-le :
+      {s t : ℝ} (hs : 𝟘 ≤ s) (ht : 𝟘 ≤ t) (h : s + t ≐ 𝟙) (x y x' y' : X)
+      → dist (convex_comb_pair s t hs ht h x y) (convex_comb_pair s t hs ht h x' y')
+        ≤ s * dist x x' + t * dist y y'
+  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons StdSimplex.duple
+  dist-convex_comb_pair-convex_comb_pair-le {s} {t} hs ht h x y x' y' =
+      let S = StdSimplex.duple (#' 0) (#' 1) hs ht h in
+      let e : i_convex_comb S (λ i. dist ((x ::ᵥ y ::ᵥ []ᵥ) i) ((x' ::ᵥ y' ::ᵥ []ᵥ) i))
+          ≡ s * dist x x' + t * dist y y' =
+        rw (i_convex_comb-eq-sum S,
+          Finsupp.sum-add_index ⦃dα = classical_eq⦄ (λ _ _. zero-mul _)
+            λ _ _ b₁ b₂. add-mul b₁ b₂ _,
+          Finsupp.sum-single_index (zero-mul _), Finsupp.sum-single_index (zero-mul _)) in
+      rw (convex_comb_pair_def hs ht h x y, convex_comb_pair_def hs ht h x' y', ← e)
+        (dist-i_convex_comb-le S (x ::ᵥ y ::ᵥ []ᵥ) (x' ::ᵥ y' ::ᵥ []ᵥ))
+
+pub mod Continuous where
+  -- The convex combination (t, p, q) ↦ t • p + (1 - t) • q is continuous on [0, 1] × X × X for a
+  -- convex metric space `X`.
+  pub convex_comb_pair {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄
+      ⦃cdX : IsConvexDist X⦄
+      → Continuous λ (x : ↥ (Set.Icc 𝟘ℝ 𝟙) × (X × X)).
+        Root.convex_comb_pair x.0.0
+          (𝟙 - x.0.0)
+          (unfold Set Set.Icc ◌∈ᵖ◌ in x.0.1 ⬝₀)
+          (unfold Set Set.Icc ◌∈ᵖ◌ in ↔_mpr sub_nonneg (x.0.1 ⬝₁))
+          (in_eq (add-sub_cancel x.0.0 𝟙))
+          x.1.0 x.1.1
+  convex_comb_pair =
+      prod_of_Continuous-LipschitzWith' _ 𝟙
+        (λ i. LipschitzWith.of_dist-le-mul λ x y.
+          le_trans
+            (dist-convex_comb_pair-convex_comb_pair-le (hs i) (ht i) (in_eq (add-sub_cancel i.0 𝟙))
+              x.0 x.1 y.0 y.1)
+            (le_trans
+              (add-le-add
+                (mul-le-mul_of_nonneg_left (le-max_left (dist x.0 y.0) (dist x.1 y.1)) (hs i))
+                (mul-le-mul_of_nonneg_left (le-max_right (dist x.0 y.0) (dist x.1 y.1)) (ht i)))
+              (le_of_eq (
+                sym (add-mul _ _ _)
+                ∙ ap₂ ◌*◌ (add-sub_cancel i.0 𝟙 ∙ sym NnReal.coe-one)
+                    (sym (Prod.dist-eq {y = y}))))))
+        λ b. LipschitzWith.continuous (
+          LipschitzWith.of_dist-le-mul λ x y. le_of_eq (
+            dist-convex_comb_pair-convex_comb_pair (hs x) (ht x) (in_eq (add-sub_cancel x.0 𝟙))
+              (hs y) (ht y) (in_eq (add-sub_cancel y.0 𝟙)) b.0 b.1
+            ∙ mul_comm _ _
+            ∙ ap₂ ◌*◌ (sym (coe-nndist b.0 b.1))
+                (sym (Subtype.dist-eq x y ∙ dist-eq-norm x.0 y.0 ∙ Real.norm-eq-abs _))))
+    where
+      hs : (i : ↥ (Set.Icc {α = ℝ} 𝟘 𝟙)) → 𝟘 ≤ i.0
+      hs i = unfold Set.Icc Set.Unwrapᵖ ◌∈ᵖ◌ in dec (i.1 ⬝₀)
+
+      ht : (i : ↥ (Set.Icc {α = ℝ} 𝟘 𝟙)) → 𝟘 ≤ 𝟙 - i.0
+      ht i = unfold Set.Icc Set.wrap ◌∈ᵖ◌ in sub_nonneg.1 (dec (i.1 ⬝₁))
+
+  pub convex_comb_pair_of_IsBounded {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄
+      ⦃cdX : IsConvexDist X⦄ {T : Type κ} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ (f : T → ℝ)
+      (hf : Continuous f) (hf0 : (t : T) → 𝟘 ≤ f t) (hf1 : (t : T) → f t ≤ 𝟙) (x y : T → X)
+      (hx : ContinuousOn x (f ⁻¹' ｛ 𝟘 ｝ˢ ᶜ)) (hy : ContinuousOn y (f ⁻¹' ｛ 𝟙 ｝ˢ ᶜ))
+      (hx' : Bornology.IsBounded (Set.range x)) (hy' : Bornology.IsBounded (Set.range y))
+      → Continuous λ (i : T).
+        Root.convex_comb_pair
+          (f i)
+          (𝟙 - f i)
+          (hf0 i)
+          (unfold law in ↔_mpr sub_nonneg (hf1 i))
+          (in_eq (add-sub_cancel (f i) 𝟙))
+          (x i)
+          (y i)
+  unfolding ContinuousAtᵖ
+  convex_comb_pair_of_IsBounded {X} {T} f hf hf0 hf1 x y hx hy hx' hy' = iff_ContinuousAt.1 λ t.
+      obtain
+        (Eventually.exists (
+          Eventually.and (Metric.IsBounded-iff_Eventually.0 (Bornology.IsBounded.union hx' hy'))
+            (Eventually.gt-at_top 𝟘)))
+        λ D hDD.
+          let hD0 : 𝟘 < D = hDD ⬝₁ in
+          let hD : (a b : T) → dist (x a) (y b) ≤ D = λ a b.
+            hDD ⬝₀
+            ⬝ x a
+            ⬝ Set.mem-union_left (Set.range y) (Set.mem-range_self a)
+            ⬝ y b
+            ⬝ Set.mem-union_right (Set.range x) (Set.mem-range_self b) in
+          let s : (j : T) → 𝟘 ≤ 𝟙 - f j = λ j. sub_nonneg.1 (hf1 j) in
+          let e : (j : T) → f j + (𝟙 - f j) ≐ 𝟙 = λ j. in_eq (add-sub_cancel (f j) 𝟙) in
+          let cc : T → X → X → X = λ j. Root.convex_comb_pair (f j) (𝟙 - f j) (hf0 j) (s j) (e j) in
+          by_em (t ∈ f ⁻¹' Set.Ioo 𝟘 𝟙)
+            (λ hi.
+              (IsOpenEmbedding.ContinuousAt-iff
+                  (IsOpen.IsOpenEmbedding-subtype_val (IsOpen.preimage hf IsOpen.ioo))
+                  {x = (t, hi)}).0
+                (continuous_at (
+                  comp₃ convex_comb_pair
+                    (Subtype-mk (comp' hf continuous-Subtype-val)
+                      λ w. Set.mem-Icc.1 (hf0 w.0, hf1 w.0))
+                    (ContinuousOn.comp-Continuous hx continuous-Subtype-val
+                      λ w. away 𝟘 w.0 (ne_of_gt (io w).0))
+                    (ContinuousOn.comp-Continuous hy continuous-Subtype-val
+                      λ w. away 𝟙 w.0 λ k. ne_of_gt (io w).1 (sym k)))))
+            λ ni.
+              by_em (f t ≡ 𝟘)
+                (λ ht.
+                  fix _ t (y t)
+                    (dist-eq-zero.0 (
+                      dist-convex_comb_pair_right (hf0 t) (s t) (e t) (x t) (y t)
+                      ∙ ap (◌* dist (x t) (y t)) ht
+                      ∙ zero-mul _))
+                    ((Filter.HasBasis.Tendsto-right_iff Metric.nhds-basis-ball).1 λ r hr.
+                      let hr' : 𝟘 < r = hr in
+                      Eventually.mono
+                        (Eventually.and
+                          (Tendsto.Eventually-mem
+                            (nb _ 𝟙 t hy λ k. zero-ne-one ⦃h = NeZero.one⦄ (sym ht ∙ k))
+                            (Metric.ball-mem-nhds (y t) (div-pos hr' three)))
+                          (Tendsto.Eventually-mem (tendsto' hf t 𝟘 ht)
+                            (Metric.ball-mem-nhds 𝟘 (div-pos (div-pos hr' hD0) three))))
+                        λ j h. Metric.mem-ball.1 (
+                          close _ _ _ _ (f j) _ D r
+                            (dist_triangle (cc j (x j) (y j)) (cc j (x j) (y t)) (y t))
+                            (le_trans
+                              (dist-convex_comb_pair-convex_comb_pair-le (hf0 j) (s j) (e j) (x j)
+                                (y j) (x j) (y t))
+                              (zA (f j) _ _ (dist_self (x j)) (hf0 j) (dist_nonneg {α = X})))
+                            (Metric.mem-ball.0 (h ⬝₀))
+                            (dist-convex_comb_pair_right (hf0 j) (s j) (e j) (x j) (y t)) (hD j t)
+                            (hf0 j) (rw (Real.dist-eq, sub-zero) at (Metric.mem-ball.0 (h ⬝₁))) hD0
+                            hr')))
+                λ nz.
+                  by_em (f t ≡ 𝟙)
+                    (λ ht.
+                      fix _ t (x t)
+                        (dist-eq-zero.0 (
+                          dist-convex_comb_pair_left (hf0 t) (s t) (e t) (x t) (y t)
+                          ∙ ap (λ z. (𝟙 - z) * dist (x t) (y t)) ht
+                          ∙ ap (◌* dist (x t) (y t)) (sub_self 𝟙)
+                          ∙ zero-mul _))
+                        ((Filter.HasBasis.Tendsto-right_iff Metric.nhds-basis-ball).1 λ r hr.
+                          let hr' : 𝟘 < r = hr in
+                          Eventually.mono
+                            (Eventually.and
+                              (Tendsto.Eventually-mem
+                                (nb _ 𝟘 t hx λ k. zero-ne-one ⦃h = NeZero.one⦄ (sym k ∙ ht))
+                                (Metric.ball-mem-nhds (x t) (div-pos hr' three)))
+                              (Tendsto.Eventually-mem (tendsto' hf t 𝟙 ht)
+                                (Metric.ball-mem-nhds 𝟙 (div-pos (div-pos hr' hD0) three))))
+                            λ j h. Metric.mem-ball.1 (
+                              close _ _ _ _ (𝟙 - f j) _ D r
+                                (dist_triangle (cc j (x j) (y j)) (cc j (x t) (y j)) (x t))
+                                (le_trans
+                                  (dist-convex_comb_pair-convex_comb_pair-le (hf0 j) (s j) (e j)
+                                    (x j) (y j) (x t) (y j))
+                                  (zB (f j) _ _ (dist_self (y j)) (hf1 j) (dist_nonneg {α = X})))
+                                (Metric.mem-ball.0 (h ⬝₀))
+                                (dist-convex_comb_pair_left (hf0 j) (s j) (e j) (x t) (y j))
+                                (hD t j) (s j)
+                                (rw (Real.dist-eq, abs-sub_comm) at (Metric.mem-ball.0 (h ⬝₁))) hD0
+                                hr')))
+                    λ no. suppose_not λ _. ni (Set.mem-preimage.1 (
+                        Set.mem-Ioo.1
+                          (Classical.by_contradiction
+                              λ h. nz (le_antisymm_iff.1 (not-lt.0 h, hf0 t)),
+                            Classical.by_contradiction
+                              λ h. no (le_antisymm_iff.1 (hf1 t, not-lt.0 h)))))
+    where
+      three : 𝟘 {α = ℝ} < # 3
+      three = by_numbers (over_field ℝ) (reify terms) tt
+
+      cancel3 : (D r : ℝ) (hD : D ≢ 𝟘) → D * (r / D / # 3) ≡ r / # 3
+      cancel3 D r hD = field_simp (in_field ℝ ⨾ hD) (reify terms) found tt
+
+      io : (w : Subtype λ (z : T). z ∈ᵖ f ⁻¹' Set.Ioo 𝟘 𝟙) → 𝟘 < f w.0 × f w.0 < 𝟙
+      io w = let m : w.0 ∈ f ⁻¹' Set.Ioo 𝟘 𝟙 = w.1 in Set.mem-Ioo.0 (Set.mem-preimage.0 m)
+
+      away : (c : ℝ) (t : T) (h : f t ≢ c) → t ∈ f ⁻¹' ｛ c ｝ˢ ᶜ
+      away c t h = Set.mem-preimage.1 ((Set.mem-compl_iff _ _).1 λ k. h (Set.mem-singleton_iff.0 k))
+
+      nb : (g : T → X) (c : ℝ) (t : T) (hg : ContinuousOn g (f ⁻¹' ｛ c ｝ˢ ᶜ)) (h : f t ≢ c)
+          → ContinuousAt g t
+      nb g c t hg h = ContinuousOn.continuous_at hg (
+          IsOpen.mem-nhds (IsOpen.preimage hf (IsClosed.IsOpen-compl ⦃i = IsClosed.singleton⦄))
+            (away c t h))
+
+      close :
+          (a b c d F w D r : ℝ) (e1 : a ≤ b + c) (e2 : b ≤ d) (hj : d < r / # 3) (e3 : c ≡ F * w)
+          (hw : w ≤ D) (h0 : 𝟘 ≤ F) (hF : ∣ F ∣ < r / D / # 3) (hD0 : 𝟘 < D) (hr : 𝟘 < r)
+          → a < r
+      close a b c d F w D r e1 e2 hj e3 hw h0 hF hD0 hr =
+          let k : F < r / D / # 3 =
+            linarith (over_field ℝ ⨾ le-abs_self F ⨾ hF) (reify terms) found tt in
+          linarith
+            (over_field ℝ
+              ⨾ e1
+              ⨾ e2
+              ⨾ hj
+              ⨾ e3
+              ⨾ cancel3 D r (ne_of_gt hD0)
+              ⨾ mul-le-mul_of_nonneg_left hw h0
+              ⨾ mul-lt-mul_of_pos_left k hD0
+              ⨾ hr)
+            (reify terms) found tt
+
+      zA : (F u d : ℝ) (e4 : u ≡ 𝟘) (h0 : 𝟘 ≤ F) (hd : 𝟘 ≤ d) → F * u + (𝟙 - F) * d ≤ d
+      zA F u d e4 h0 hd = rw e4 (
+          linarith (over_field ℝ ⨾ mul-le-mul_of_nonneg_right (sub-le_self 𝟙 h0) hd) (reify terms)
+            found tt)
+
+      zB : (F u d : ℝ) (e4 : u ≡ 𝟘) (h1 : F ≤ 𝟙) (hd : 𝟘 ≤ d) → F * d + (𝟙 - F) * u ≤ d
+      zB F u d e4 h1 hd =
+          rw e4 (linarith (over_field ℝ ⨾ mul-le-mul_of_nonneg_right h1 hd) (reify terms) found tt)
+
+      fix : (F : T → X) (t : T) (z : X) (e : F t ≡ z) (h : Tendsto F (𝓝 t) (𝓝 z)) → ContinuousAt F t
+      fix F t z e h = rw e h
+
+pub mod Convexity where
+  -- When `X` is a bounded convex metric space, to check continuity of
+  -- `λ t. f t • x t + (𝟙 - f t) • y t` it suffices to show that `f` is continuous,
+  -- `x` is continuous away from `f t ≡ 𝟘`, and `y` is continuous away from `f t ≡ 𝟙`.
+  pub Continuous-convex_comb_pair' {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄
+      ⦃cdX : IsConvexDist X⦄ ⦃bouX : BoundedSpace X⦄ {T : Type κ} ⦃cT : Coded T⦄
+      ⦃tT : TopologicalSpace T⦄ (f : T → ℝ) (hf : Continuous f) (hf0 : (t : T) → 𝟘 ≤ f t)
+      (hf1 : (t : T) → f t ≤ 𝟙) (x y : T → X) (hx : ContinuousOn x (f ⁻¹' ｛ 𝟘 ｝ˢ ᶜ))
+      (hy : ContinuousOn y (f ⁻¹' ｛ 𝟙 ｝ˢ ᶜ))
+      → Continuous λ (i : T).
+        convex_comb_pair
+          (f i)
+          (𝟙 - f i)
+          (hf0 i)
+          (unfold law in ↔_mpr sub_nonneg (hf1 i))
+          (in_eq (add-sub_cancel (f i) 𝟙))
+          (x i)
+          (y i)
+  Continuous-convex_comb_pair' f hf hf0 hf1 x y hx hy =
+      Continuous.convex_comb_pair_of_IsBounded f hf hf0 hf1 x y hx hy (Bornology.IsBounded.all _)
+        (Bornology.IsBounded.all _)
+
+pub is_convex_dist_of_is_affine_convex_space {ℓ κ} :
+    {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+    ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
+    ⦃conP : ConvexSpace ℝ P⦄ ⦃acV : IsAffineConvexSpace ℝ V P⦄
+    → IsConvexDist P
+unfolding DFunLike.coe Finsupp.sum ◌≤ᵖ◌
+is_convex_dist_of_is_affine_convex_space {V} {P} = IsConvexDist.mk λ f.
+    le_trans {α = ℝ} (le_of_eq (q f)) (
+      le_trans {α = Real} (norm-sum-le {E = V} _ _) (
+        le_of_eq
+          (Finset.sum_congr refl (λ x _. n f x) ∙ sym (i_convex_comb-eq-sum f λ x. dist x.0 x.1))))
+  where
+    p : P
+    p = Nonempty.some (AddTorsor-nonempty {G = V})
+
+    e : (f : StdSimplex ℝ (P × P)) (x : P × P)
+        → ◌≡◌ {A = V}
+            (⟦ f.weights ⟧ x • (x.0 -ᵥ p) - ⟦ f.weights ⟧ x • (x.1 -ᵥ p))
+            (⟦ f.weights ⟧ x • (x.0 -ᵥ x.1))
+    e f x =
+        sym (smul-sub (⟦ f.weights ⟧ x) (x.0 -ᵥ p) (x.1 -ᵥ p))
+        ∙ ap (⟦ f.weights ⟧ x •◌) (vsub-sub-vsub_cancel_right {G = V} x.0 x.1 p)
+
+    q : (f : StdSimplex ℝ (P × P))
+        → dist (i_convex_comb f λ a. a.0) (i_convex_comb f λ a. a.1)
+          ≡ ‖ ∑∈ f.weights.support (λ x. ⟦ f.weights ⟧ x • ◌-ᵥ◌ {G = V} x.0 x.1) ‖
+    q f =
+        ap₂ (λ (a : P) (b : P). dist a b)
+          (AddTorsor.i_convex_comb-eq-affine_combination f (λ a. a.0)
+            ∙ Finset.affine_combination-eq-weighted_vsub_of_point-vadd_of_sum-eq-one {V = V} _ _ _
+                (StdSimplex.total f) p)
+          (AddTorsor.i_convex_comb-eq-affine_combination f (λ a. a.1)
+            ∙ Finset.affine_combination-eq-weighted_vsub_of_point-vadd_of_sum-eq-one {V = V} _ _ _
+                (StdSimplex.total f) p)
+        ∙ dist-eq-norm-vsub V {P = P} _ _
+        ∙ ap (λ (v : V). ‖ v ‖)
+            (vadd-vsub-vadd_cancel_right _ _ p
+              ∙ ap₂ (λ (u : V) (v : V). u - v) (Finset.weighted_vsub_of_point_apply _ _ _ p)
+                  (Finset.weighted_vsub_of_point_apply _ _ _ p)
+              ∙ sym (Finset.sum-sub_distrib _ _)
+              ∙ Finset.sum_congr refl λ x _. e f x)
+
+    n : (f : StdSimplex ℝ (P × P)) (x : P × P)
+        → ‖ ⟦ f.weights ⟧ x • ◌-ᵥ◌ {G = V} x.0 x.1 ‖ ≡ ⟦ f.weights ⟧ x • dist x.0 x.1
+    n f x =
+        norm-smul (⟦ f.weights ⟧ x) (◌-ᵥ◌ {G = V} x.0 x.1)
+        ∙ ap (◌* ‖ ◌-ᵥ◌ {G = V} x.0 x.1 ‖)
+            (Real.norm-eq-abs _ ∙ abs-eq_self.1 (StdSimplex.nonneg f ⬝ x))
+        ∙ ap (⟦ f.weights ⟧ x *◌) (sym (dist-eq-norm-vsub V x.0 x.1))
+        ∙ sym (smul-eq-mul _ _)
+
+pub mod IsConvexDist where
+  instance pub subtype {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃conX : ConvexSpace ℝ X⦄ ⦃metX : MetricSpace X⦄
+      ⦃cdX : IsConvexDist X⦄ (s : Set X) (hs : IsConvexSet ℝ s)
+      → IsConvexDist (↥ s) ⦃conX = ConvexSpace.subtype s hs⦄
+  unfolding dist
+  subtype s hs =
+      let instance ihs = ConvexSpace.subtype s hs in
+      mk λ f.
+        rw
+          (← subtype_val-i_convex_comb s hs f λ a. a.0, ← subtype_val-i_convex_comb s hs f λ a. a.1)
+          at
+          (simp i_convex_comb-map at
+            (dist-i_convex_comb-fst-snd-le (StdSimplex.map (λ x. (x.0.0, x.1.0)) f)))
+
+  instance pub submodule {ℓ κ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃metM : MetricSpace M⦄ ⦃modM : Module ℝ M⦄ ⦃conM : ConvexSpace ℝ M⦄
+      ⦃mcM : IsModuleConvexSpace ℝ M⦄ ⦃cdM : IsConvexDist M⦄ ⦃slFM : SetLike F M⦄
+      ⦃asFM : AddSubmonoidClass F M⦄ ⦃smmF : SMulMemClass F ℝ M⦄ {S : F}
+      → IsConvexDist (Subtype λ (x : M). x ∈ᵖ S)
+  unfolding ◌∈ᵖ◌
+  submodule {S} = subtype (SetLike.coe S) (IsConvexSet.coe S)
+
+pub from IsConvexDist use subtype as IsConvexDist-subtype, submodule as IsConvexDist-submodule
+
+-- ── rulesets
+pub ruleset simps = (dist-convex_comb_pair_left, dist-convex_comb_pair_right,
+    dist_right_convex_comb_pair, dist_left_convex_comb_pair)
+
+pub ruleset unmarked = (is_convex_dist_of_is_affine_convex_space)

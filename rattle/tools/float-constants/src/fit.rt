@@ -1,157 +1,192 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Polynomials with floats as coefficients, whose largest error is nearly the least possible.
+//! Numbers with hundreds of bits after the point.
 
-use crate::fixed::{Wide, exact, ratio};
-use crate::functions::{cos, pi, power, two_to};
+use std::ops::{Add, Div, Mul, Neg, Sub};
 
-const NODES: usize = 64;
+/// How many words are before the point.
+const WHOLE_WORDS: usize = 3;
 
-/// How often the nodes' shares are adjusted.
-const ROUNDS: usize = 24;
+/// 2^64
+const RADIX: f64 = 18446744073709551616.0;
 
-/// Chebyshev's nodes.
-pub fn nodes(low: Wide, high: Wide) -> Vec<Wide> {
-    let (middle, radius, pi) = ((low + high).over(2), (high - low).over(2), pi());
-    let mut nodes = Vec::new();
-    for at in 0..NODES {
-        nodes.push(middle + radius * cos(pi * ratio(2 * at + 1, 2 * NODES)));
-    }
-    nodes
+/// In two's complement, from the least significant word.
+#[derive(Clone, Copy)]
+pub struct Fixed<const N: usize> {
+    words: [u64; N],
 }
 
-/// The coefficients of these powers, with a small absolute error from `-radius` to `radius`.
-pub fn fit(function: impl Fn(Wide) -> Wide, radius: Wide, powers: &[usize]) -> Vec<f64> {
-    weighted_fit(function, |_| exact(1.0), -radius, radius, powers)
+/// It has 384 bits after the point.
+pub type Wide = Fixed<9>;
+
+pub fn exact(value: f64) -> Wide {
+    Wide::new(value)
 }
 
-/// The coefficients of these powers, with an error that is a small part of `unit`.
-pub fn weighted_fit(
-    function: impl Fn(Wide) -> Wide,
-    unit: impl Fn(Wide) -> Wide,
-    low: Wide,
-    high: Wide,
-    powers: &[usize],
-) -> Vec<f64> {
-    rounded_fit(function, unit, low, high, powers, |it| it)
+pub fn ratio(top: usize, under: usize) -> Wide {
+    exact(top as f64).over(under)
 }
 
-/// The same, with coefficients that are `f32`s.
-pub fn narrow_fit(
-    function: impl Fn(Wide) -> Wide,
-    unit: impl Fn(Wide) -> Wide,
-    low: Wide,
-    high: Wide,
-    powers: &[usize],
-) -> Vec<f64> {
-    rounded_fit(function, unit, low, high, powers, |it| it as f32 as f64)
-}
-
-fn rounded_fit(
-    function: impl Fn(Wide) -> Wide,
-    unit: impl Fn(Wide) -> Wide,
-    low: Wide,
-    high: Wide,
-    powers: &[usize],
-    round: impl Fn(f64) -> f64,
-) -> Vec<f64> {
-    // The unknowns are the coefficients of the powers of x / size, which keeps the numbers in range.
-    let size = low.abs().max(high.abs());
-    let mut equations = Vec::new();
-    for x in nodes(low, high) {
-        let (weight, scaled) = (exact(1.0) / unit(x), x / size);
-        let mut factors = Vec::new();
-        for &exponent in powers {
-            factors.push(weight * power(scaled, exponent));
+impl<const N: usize> Fixed<N> {
+    pub fn new(value: f64) -> Self {
+        let mut words = [0; N];
+        let mut rest = value.abs() / RADIX.powi(WHOLE_WORDS as i32);
+        for at in (0..N).rev() {
+            rest *= RADIX;
+            words[at] = rest as u64;
+            rest = rest.fract();
         }
-        equations.push(Equation::new(factors, weight * function(x)));
-    }
-    for _ in 0..ROUNDS {
-        adjust_shares(&mut equations);
+        Fixed { words }.negated_if(value < 0.0)
     }
 
-    // Each coefficient is rounded in turn, and the later ones make up for that.
-    let mut coefficients = Vec::new();
-    for &exponent in powers {
-        let scale = power(size, exponent);
-        let coefficient = round((least_squares(&equations)[0] / scale).nearest());
-        for it in equations.iter_mut() {
-            it.target = it.target - exact(coefficient) * scale * it.factors.remove(0);
+    /// The nearest float. The last two words may be noise, so they are rounded away first.
+    pub fn nearest(self) -> f64 {
+        let mut half = [0; N];
+        half[1] = 1 << 63;
+        let words = (self.abs() + Fixed { words: half }).words;
+
+        // The two leading words, with the last bit set if anything follows them.
+        let (mut leading, mut place) = (0u128, RADIX.powi(WHOLE_WORDS as i32));
+        for at in (2..N).rev() {
+            if leading >> 64 == 0 {
+                leading = leading << 64 | words[at] as u128;
+                place /= RADIX;
+            } else if words[at] != 0 {
+                leading |= 1;
+            }
         }
-        coefficients.push(coefficient);
-    }
-    coefficients
-}
-
-/// It asks that the unknowns, each times its factor, add up to the target.
-pub struct Equation {
-    factors: Vec<Wide>,
-    target: Wide,
-    /// What the square of its error counts for.
-    share: Wide,
-}
-
-impl Equation {
-    pub fn new(factors: Vec<Wide>, target: Wide) -> Equation {
-        Equation {
-            factors,
-            target,
-            share: exact(1.0),
+        let size = leading as f64 * place;
+        if self.is_negative() && size != 0.0 {
+            -size
+        } else {
+            size
         }
     }
 
-    fn error(&self, unknowns: &[Wide]) -> Wide {
-        let mut error = -self.target;
-        for at in 0..unknowns.len() {
-            error = error + self.factors[at] * unknowns[at];
-        }
-        error
+    /// The nearest float, and the one nearest to what that leaves.
+    pub fn pair(self) -> [f64; 2] {
+        let high = self.nearest();
+        [high, (self - Self::new(high)).nearest()]
     }
 
-    /// Adds a multiple of another, but not to the factors before `first`.
-    fn add_multiple(&mut self, multiple: Wide, other: &Equation, first: usize) {
-        for at in first..self.factors.len() {
-            self.factors[at] = self.factors[at] + multiple * other.factors[at];
+    /// Word 0 is the first after the point.
+    pub fn word_after_point(self, index: usize) -> u64 {
+        self.words[N - WHOLE_WORDS - 1 - index]
+    }
+
+    pub fn is_negative(self) -> bool {
+        self.words[N - 1] >> 63 == 1
+    }
+
+    pub fn is_zero(self) -> bool {
+        self.words == [0; N]
+    }
+
+    pub fn is_below(self, other: Self) -> bool {
+        (self - other).is_negative()
+    }
+
+    pub fn abs(self) -> Self {
+        self.negated_if(self.is_negative())
+    }
+
+    pub fn max(self, other: Self) -> Self {
+        if self.is_below(other) { other } else { self }
+    }
+
+    pub fn floor(mut self) -> Self {
+        for at in 0..N - WHOLE_WORDS {
+            self.words[at] = 0;
         }
-        self.target = self.target + multiple * other.target;
+        self
+    }
+
+    /// Divides by a small number, toward zero.
+    pub fn over(self, divisor: usize) -> Self {
+        let (mut words, mut rest) = (self.abs().words, 0u128);
+        for at in (0..N).rev() {
+            rest = rest << 64 | words[at] as u128;
+            words[at] = (rest / divisor as u128) as u64;
+            rest %= divisor as u128;
+        }
+        Fixed { words }.negated_if(self.is_negative())
+    }
+
+    fn negated_if(self, condition: bool) -> Self {
+        if condition { -self } else { self }
     }
 }
 
-/// Lawson's rule multiplies each share by its equation's error, which evens the errors out.
-fn adjust_shares(equations: &mut [Equation]) {
-    let unknowns = least_squares(equations);
-    let mut most = exact(0.0);
-    for it in equations.iter_mut() {
-        it.share = it.share * it.error(&unknowns).abs();
-        most = most.max(it.share);
-    }
+impl<const N: usize> Add for Fixed<N> {
+    type Output = Self;
 
-    let (scale, least) = (exact(1.0) / most, two_to(-30));
-    for it in equations.iter_mut() {
-        it.share = it.share * scale + least;
+    fn add(mut self, other: Self) -> Self {
+        let mut carry = false;
+        for at in 0..N {
+            (self.words[at], carry) = self.words[at].carrying_add(other.words[at], carry);
+        }
+        self
     }
 }
 
-/// It solves the normal equations. They are symmetric, so only the diagonal and what is above it are kept.
-pub fn least_squares(equations: &[Equation]) -> Vec<Wide> {
-    let count = equations[0].factors.len();
-    let mut triangle: Vec<Equation> = Vec::new();
-    for at in 0..count {
-        let mut row = Equation::new(vec![exact(0.0); count], exact(0.0));
-        for it in equations {
-            row.add_multiple(it.share * it.factors[at], it, at);
-        }
-        for pivot in 0..at {
-            let above = &triangle[pivot];
-            row.add_multiple(-above.factors[at] / above.factors[pivot], above, at);
-        }
-        triangle.push(row);
-    }
+impl<const N: usize> Sub for Fixed<N> {
+    type Output = Self;
 
-    let mut unknowns = vec![exact(0.0); count];
-    for at in (0..count).rev() {
-        unknowns[at] = -triangle[at].error(&unknowns) / triangle[at].factors[at];
+    fn sub(mut self, other: Self) -> Self {
+        let mut borrow = false;
+        for at in 0..N {
+            (self.words[at], borrow) = self.words[at].borrowing_sub(other.words[at], borrow);
+        }
+        self
     }
-    unknowns
+}
+
+impl<const N: usize> Neg for Fixed<N> {
+    type Output = Self;
+
+    fn neg(self) -> Self {
+        Fixed { words: [0; N] } - self
+    }
+}
+
+impl<const N: usize> Mul for Fixed<N> {
+    type Output = Self;
+
+    /// Its last word is rough. It errs toward zero, so a series' terms reach zero.
+    fn mul(self, other: Self) -> Self {
+        let (left, right) = (self.abs().words, other.abs().words);
+        let point = N - WHOLE_WORDS;
+        let mut words = [0; N];
+        for i in 0..N {
+            if left[i] == 0 {
+                continue;
+            }
+
+            // The products below the last word are left out.
+            let mut carry = 0;
+            for j in point.saturating_sub(i)..N.min(N + point - i) {
+                let at = i + j - point;
+                (words[at], carry) = left[i].carrying_mul_add(right[j], carry, words[at]);
+            }
+            if i < point {
+                words[i + WHOLE_WORDS] = carry;
+            }
+        }
+        Fixed { words }.negated_if(self.is_negative() != other.is_negative())
+    }
+}
+
+impl<const N: usize> Div for Fixed<N> {
+    type Output = Self;
+
+    /// Newton's method finds the reciprocal.
+    fn div(self, other: Self) -> Self {
+        let (mut reciprocal, mut good_bits) = (Self::new(1.0 / other.nearest()), 50);
+        while good_bits < 64 * (N - WHOLE_WORDS) {
+            reciprocal = reciprocal * (Self::new(2.0) - other * reciprocal);
+            good_bits *= 2;
+        }
+        self * reciprocal
+    }
 }

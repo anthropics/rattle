@@ -1,13 +1,8 @@
-error: a value is dropped while it is borrowed
-  --> promoted.rt:19:59
-   |
-19 | fn bad_cell() -> &'static Pair<UnsafeCell<u8>> { &WITH_CELL }
-   |                                                           ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a borrowed value doesn't live long enough
-  --> promoted.rt:22:60
-   |
-22 | fn bad_something_to_change() -> &'static mut [u8] { &mut [1] }
-   |                                                            ^
+#![dialect(Rust)]
 
-found 2 errors
+// The first function leaves spare tables, which the second one's closures are then written into.
+fn a() { let x = 2..5u8; &1; &1; &1; &1; x; x; }
+fn main() { let mut v = vec![]; let r = v.resize_with(3+1, { let h = Box::new(9); move || { &h; Box::new(1) } }); v.resize_with(3+1, { let h = Box::new(9); move || { &h; Box::new(1) } }); }

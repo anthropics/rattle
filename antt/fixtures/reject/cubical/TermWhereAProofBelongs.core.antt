@@ -1,8 +1,9 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [BoundaryMismatch] badTube
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- "a proof is written `*` and nothing else, so `u *` is the one way to apply `u : [φ] → A`" (docs/kernel/cubical.md
--- "The judgmental layer"). The cofibration holds here; the argument is an element of A.
+-- hcom's cap must agree with every tube at r (docs/kernel/cubical.md, hcom's premise
+-- Γ ⊢ b : A [φ ↦ t[r/z]]): here the tube is constantly y but the cap is x.
+-- Twin: sym in accept/cubical/Prelude.core.antt.
 
-bad : (A : Type 0) (f : [0 = 0] → A) (a : A) → A
-bad = λ A f a. f a
+badTube : (A : Type 0) (x y : A) (i : 𝕀) → A
+badTube = λ A x y (i : 𝕀). hcom 0 1 A [ i = 0 ↦ j. y ] x

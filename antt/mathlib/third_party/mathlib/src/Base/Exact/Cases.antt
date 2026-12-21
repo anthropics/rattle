@@ -2,69 +2,155 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Case analyses with any type `G` as the goal, so that the goal keeps
--- AnTT's own form. Most need a proof that `G` is a proposition. Every argument is explicit.
-from Prim.Axiom use lem
-from mathlib.Base.Exact.Explicit use Coded, El, El-coded', Orᵖ, Ω, ∃ᵖ_elim, ∨ᵖ_elim, ≡ᵖ_intro
-from mathlib.Base.Logic use Nonemptyᵖ, ∃ᵖ, ◌≡ᵖ◌
-from mathlib.Base.Primitives use HEqᵖ', both_hold, heq_proofs
-from std.Logic use ⊎_elim, ◌∨₁◌
-from std.Path use conn_and, ◌≡◌
-mod Coded where
+-- The codes of Lean's connectives, and the steps in and out of them, with every argument explicit.
+from mathlib.Base.Codes use El-coded, Π_coded, Σ_coded
+pub from mathlib.Base.Codes use U, U-coded, Ω_coded
+from mathlib.Base.Logic use ∀ᵖ, ∃ᵖ, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌
+from mathlib.Base.Prop use El-prop, prf
+pub from mathlib.Base.Prop use El, Ω, ⟪◌⟫
+pub from mathlib.Base.Sets.Iter use Coded
+from std.HLevel use ×_prop, Π_prop, ⊥_prop
+from std.Logic use inl, inr, ∥∥₁_map, ⊎_elim, ◌∨₁◌
+from std.Path use ◌≡◌
+pub mod Coded where
   pub from mathlib.Base.Sets.Iter.Coded use set
-mod Prf where
-  pub from mathlib.Base.Prop.Prf use rec
+pub mod Prf where
+  pub from mathlib.Base.Prop.Prf use of_trunc, out, trunc
 
-pub path_prop {ℓ} : (A : Type ℓ) (c : Coded A) (a b : A) → IsProp (a ≡ b)
-path_prop A c a b = Coded.set c a b
+-- ── codes
+abbrev pub Allᵖ {ℓ} : (A : Type ℓ) (P : A → Ω) → Ω
+Allᵖ A P = ∀ᵖ {α = A} P
 
-pub trunc_prop {ℓ} : (X : Type ℓ) → IsProp ∥ X ∥₁
-trunc_prop X = squash₁
+abbrev pub Existsᵖ {ℓ} : (A : Type ℓ) (P : A → Ω) → Ω
+Existsᵖ A P = ∃ᵖ {α = A} P
 
-pub or_prop {ℓ κ} : (X : Type ℓ) (Y : Type κ) → IsProp (X ∨₁ Y)
-or_prop X Y = squash₁
+abbrev pub Eqᵖ {ℓ} : (A : Type ℓ) (a b : A) → Ω
+Eqᵖ A a b = ◌≡ᵖ◌ {A = A} a b
 
-pub ex_rec {ℓ κ μ} :
-    (A : Type ℓ) (Q : A → Type κ) (G : Type μ) (g : IsProp G) (t : ∥ ((x : A) × Q x) ∥₁)
-    (f : (x : A) → Q x → G)
-    → G
-ex_rec A Q G g t f = ∥∥₁_rec g (λ (w : (x : A) × Q x). f w.0 w.1) t
+abbrev pub Andᵖ : (p q : Ω) → Ω
+Andᵖ = ◌∧ᵖ◌
 
-pub ex_recᵖ {ℓ μ} :
-    (A : Type ℓ) (P : A → Ω) (G : Type μ) (g : IsProp G) (t : El (∃ᵖ P))
-    (f : (x : A) → El (P x) → G)
-    → G
-ex_recᵖ A P G g t f = ex_rec A (λ x. El (P x)) G g (∃ᵖ_elim A P (λ x. El (P x)) (λ _ h. h) t) f
+abbrev pub Orᵖ : (p q : Ω) → Ω
+Orᵖ = ◌∨ᵖ◌
 
-pub or_rec {ℓ κ μ} :
-    (X : Type ℓ) (Y : Type κ) (G : Type μ) (g : IsProp G) (t : X ∨₁ Y) (l : X → G) (r : Y → G) → G
-or_rec X Y G g t l r = ∥∥₁_rec g (⊎_elim l r) t
+abbrev pub Iffᵖ : (p q : Ω) → Ω
+Iffᵖ = ◌↔ᵖ◌
 
-pub or_recᵖ {μ} :
-    (p q : Ω) (G : Type μ) (g : IsProp G) (t : El (Orᵖ p q)) (l : El p → G) (r : El q → G) → G
-or_recᵖ p q G g t l r = or_rec (El p) (El q) G g (∨ᵖ_elim p q (El p) (El q) (λ h. h) (λ h. h) t) l r
+abbrev pub Trueᵖ : Ω
+Trueᵖ = ⊤ᵖ
 
-pub some_rec {ℓ μ} : (A : Type ℓ) (G : Type μ) (g : IsProp G) (t : El (Nonemptyᵖ A)) (f : A → G) → G
-unfolding Nonemptyᵖ
-some_rec A G g t f = Prf.rec g f t
+abbrev pub Falseᵖ : Ω
+Falseᵖ = ⊥ᵖ
 
-pub void {μ} : (G : Type μ) → ⊥ → G
-void G t = absurd t
+abbrev pub Impᵖ : (p q : Ω) → Ω
+Impᵖ = ◌→ᵖ◌
 
-pub prop_cases {ℓ μ} : (C : Type ℓ) (c : IsProp C) (G : Type μ) (l : C → G) (r : ¬ C → G) → G
-prop_cases C c G l r = go (lem C c)
-  where
-    go : Dec C → G
-    go (yes x) = l x
-    go (no n) = r n
+abbrev pub Notᵖ : (p : Ω) → Ω
+Notᵖ = ¬ᵖ◌
 
-pub by_contra {μ} : (G : Type μ) (g : IsProp G) (h : ¬ G → ⊥) → G
-by_contra G g h = prop_cases G g G (λ x. x) λ n. absurd (h n)
+-- ── in and out
+pub ∀ᵖ_intro {ℓ} : (A : Type ℓ) (P : A → Ω) → ((x : A) → El (P x)) → El (∀ᵖ P)
+unfolding ∀ᵖ
+∀ᵖ_intro A P f = prf f
 
--- The proof that the start of a path equals its point at `i`.
-pub eq_along {ℓ} : (A : Type ℓ) (a b : A) (t : a ≡ b) (i : 𝕀) → El (a ≡ᵖ t i)
-eq_along A a b t i = ≡ᵖ_intro A a (t i) λ j. conn_and t i j
+pub ∀ᵖ_elim {ℓ} : (A : Type ℓ) (P : A → Ω) → El (∀ᵖ P) → (x : A) → El (P x)
+unfolding ∀ᵖ
+∀ᵖ_elim A P h = Prf.out (Π_prop λ x. El-prop (P x)) h
 
-pub heq_any :
-    (p : Ω) (a : El p) (q : Ω) (b : El q) → El (HEqᵖ' (El p) (El-coded' p) a (El q) (El-coded' q) b)
-heq_any p a q b = heq_proofs p a q (both_hold p q a b) b
+pub ≡ᵖ_intro {ℓ} : (A : Type ℓ) (a b : A) → a ≡ b → El (a ≡ᵖ b)
+unfolding ◌≡ᵖ◌
+≡ᵖ_intro A a b e = prf e
+
+pub ≡ᵖ_elim {ℓ} : (A : Type ℓ) (c : Coded A) (a b : A) → El (a ≡ᵖ b) → a ≡ b
+unfolding ◌≡ᵖ◌
+≡ᵖ_elim A c a b h = Prf.out (Coded.set c a b) h
+
+pub ∧ᵖ_intro : (p q : Ω) → El p → El q → El (Andᵖ p q)
+unfolding ◌∧ᵖ◌
+∧ᵖ_intro p q hp hq = prf {P = El p × El q} (hp, hq)
+
+and_out : (p q : Ω) → El (Andᵖ p q) → El p × El q
+unfolding ◌∧ᵖ◌
+and_out p q h = Prf.out (×_prop (El-prop p) (El-prop q)) h
+
+pub ∧ᵖ_left : (p q : Ω) → El (Andᵖ p q) → El p
+∧ᵖ_left p q h = (and_out p q h).0
+
+pub ∧ᵖ_right : (p q : Ω) → El (Andᵖ p q) → El q
+∧ᵖ_right p q h = (and_out p q h).1
+
+pub ↔ᵖ_intro : (p q : Ω) (f : El p → El q) (g : El q → El p) → El (Iffᵖ p q)
+unfolding ◌↔ᵖ◌
+↔ᵖ_intro p q f g = prf {P = (El p → El q) × (El q → El p)} (f, g)
+
+iff_out : (p q : Ω) → El (Iffᵖ p q) → (El p → El q) × (El q → El p)
+unfolding ◌↔ᵖ◌
+iff_out p q h = Prf.out (×_prop (Π_prop λ _. El-prop q) (Π_prop λ _. El-prop p)) h
+
+pub ↔ᵖ_mp : (p q : Ω) → El (Iffᵖ p q) → El p → El q
+↔ᵖ_mp p q h = (iff_out p q h).0
+
+pub ↔ᵖ_mpr : (p q : Ω) → El (Iffᵖ p q) → El q → El p
+↔ᵖ_mpr p q h = (iff_out p q h).1
+
+pub ∃ᵖ_intro {ℓ κ} : (A : Type ℓ) (P : A → Ω) (Q : A → Type κ) (f : (x : A) → Q x → El (P x))
+    → ∥ ((x : A) × Q x) ∥₁
+    → El (∃ᵖ P)
+unfolding ∃ᵖ
+∃ᵖ_intro A P Q f h = Prf.of_trunc (∥∥₁_map h λ w. (w.0, f w.0 w.1))
+
+pub ∃ᵖ_elim {ℓ κ} : (A : Type ℓ) (P : A → Ω) (Q : A → Type κ) (f : (x : A) → El (P x) → Q x)
+    → El (∃ᵖ P)
+    → ∥ ((x : A) × Q x) ∥₁
+unfolding ∃ᵖ
+∃ᵖ_elim A P Q f h = ∥∥₁_map (Prf.trunc h) λ w. (w.0, f w.0 w.1)
+
+pub ∨ᵖ_intro {κ μ} :
+    (p q : Ω) (X : Type κ) (Y : Type μ) (f : X → El p) (g : Y → El q) → X ∨₁ Y → El (Orᵖ p q)
+unfolding ◌∨ᵖ◌
+∨ᵖ_intro p q X Y f g h = Prf.of_trunc (∥∥₁_map h (⊎_elim (λ x. inl (f x)) λ y. inr (g y)))
+
+pub ∨ᵖ_elim {κ μ} :
+    (p q : Ω) (X : Type κ) (Y : Type μ) (f : El p → X) (g : El q → Y) → El (Orᵖ p q) → X ∨₁ Y
+unfolding ◌∨ᵖ◌
+∨ᵖ_elim p q X Y f g h = ∥∥₁_map (Prf.trunc h) (⊎_elim (λ x. inl (f x)) λ y. inr (g y))
+
+pub ⊤ᵖ_intro : El Trueᵖ
+unfolding ⊤ᵖ
+⊤ᵖ_intro = prf {P = Unit {0}} tt
+
+pub ⊥ᵖ_intro : ⊥ → El Falseᵖ
+⊥ᵖ_intro x = absurd x
+
+pub ⊥ᵖ_elim : El Falseᵖ → ⊥
+unfolding ⊥ᵖ
+⊥ᵖ_elim h = Prf.out ⊥_prop h
+
+pub ¬ᵖ_intro : (p : Ω) → (El p → ⊥) → El (Notᵖ p)
+¬ᵖ_intro p f = ∀ᵖ_intro (El p) (λ _. Falseᵖ) λ h. ⊥ᵖ_intro (f h)
+
+pub ¬ᵖ_elim : (p : Ω) → El (Notᵖ p) → El p → ⊥
+¬ᵖ_elim p n h = ⊥ᵖ_elim (∀ᵖ_elim (El p) (λ _. Falseᵖ) n h)
+
+pub mod Prf where
+  -- a record of proofs and its code
+  pub intro {ℓ} : (R : Type ℓ) → R → El ⟪ R ⟫
+  intro R r = prf r
+
+  pub «elim» {ℓ} : (R : Type ℓ) → IsProp R → El ⟪ R ⟫ → R
+  «elim» R h e = out h e
+
+-- ── coded types
+abbrev pub U-mk {ℓ} : (A : Type ℓ) (c : Coded A) → U {ℓ}
+U-mk A c = record { carrier = A; coded = c }
+
+abbrev pub Π_coded' {ℓ κ} :
+    (A : Type ℓ) (B : A → Type κ) (a : Coded A) (b : (x : A) → Coded (B x)) → Coded ((x : A) → B x)
+Π_coded' A B a b = Π_coded {α = A} {β = B} ⦃a = a⦄ ⦃b = b⦄
+
+abbrev pub Σ_coded' {ℓ κ} :
+    (A : Type ℓ) (B : A → Type κ) (a : Coded A) (b : (x : A) → Coded (B x)) → Coded ((x : A) × B x)
+Σ_coded' A B a b = Σ_coded {α = A} {β = B} ⦃a = a⦄ ⦃b = b⦄
+
+abbrev pub El-coded' : (p : Ω) → Coded (El p)
+El-coded' p = El-coded {p = p}

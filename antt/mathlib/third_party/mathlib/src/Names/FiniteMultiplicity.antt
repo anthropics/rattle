@@ -1,24 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `FiniteMultiplicity`.
+-- What the library has under `FinitePlace`.
 
-pub from mathlib.RingTheory.Multiplicity use FiniteMultiplicity
-pub from mathlib.RingTheory.Multiplicity.FiniteMultiplicity use
-    def, emultiplicity-eq-multiplicity, emultiplicity-eq_iff_multiplicity-eq,
-    emultiplicity-le_of_multiplicity-le, emultiplicity-lt_of_multiplicity-lt, emultiplicity_self,
-    exists_eq-pow-mul-and-not-dvd, fold, iff_emultiplicity-ne-top,
-    le-multiplicity_of_le-emultiplicity, le-multiplicity_of_pow-dvd,
-    lt-multiplicity_of_lt-emultiplicity, mul_aux, mul_iff, mul_left, mul_right,
-    multiplicity-add_of_gt, multiplicity-eq_iff, multiplicity-le-multiplicity_iff,
-    multiplicity-lt_iff_not-dvd, multiplicity-pow, ne-zero, neg, neg_iff, not-IsUnit,
-    not-dvd_of_one_right, not-pow-dvd_of_multiplicity-lt, not_iff_forall, not_of_IsUnit_left,
-    not_of_one_left, not_of_unit_left, of_emultiplicity-eq-nat_cast, or_of_add, pow,
-    pow-dvd_iff_le-multiplicity, «unfold»
-pub from mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.FiniteMultiplicity use
-    of_Prime_left, of_not-IsUnit
+unfoldable pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace use FinitePlace
+pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace use
+    HasFiniteMulSupport-fun-pow-multiplicity, HasFiniteMulSupport-int, add-le,
+    apply_mul-abs_norm-pow-eq-one, coe_apply, embedding_apply, equiv_height_one_spectrum_apply,
+    equiv_height_one_spectrum_symm_apply, equiv_height_one_spectrum_symm_apply_algebra_map,
+    finprod-FinitePlace-pow-multiplicity, fun_like, has_finite_mul_support, is_finite_place,
+    maximal_ideal-Injective, maximal_ideal-mk, maximal_ideal_inj, mk-eq_iff, mk-maximal_ideal,
+    mk_apply, monoid_with_zero_hom_class, mul_ring_norm_class, nonarchimedean_hom_class,
+    nonneg_hom_class, norm-embedding, norm-embedding', norm-embedding-eq, norm-embedding_int,
+    norm-eq-one_iff_not_mem, norm-le-one, norm-lt-one_iff_mem, norm_def, pos_iff,
+    two-le-norm_of_one-lt-norm
+unfoldable pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace use
+    coded, embedding, equiv_height_one_spectrum, maximal_ideal, mk, unwrap, wrap
+pub from mathlib.NumberTheory.NumberField.ProductFormula.FinitePlace use
+    prod-eq-inv-abs-norm, prod-eq-inv-abs-norm_int
 
 -- ── rulesets
-pub ruleset simps = (mathlib.RingTheory.Multiplicity.FiniteMultiplicity.emultiplicity_self,
-    mathlib.RingTheory.Multiplicity.FiniteMultiplicity.neg_iff,
-    mathlib.RingTheory.Multiplicity.FiniteMultiplicity.not_of_IsUnit_left)
+pub ruleset fun_prop =
+    (mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace.HasFiniteMulSupport-int,
+      mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace.has_finite_mul_support)
+
+pub ruleset simps =
+    (mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace.equiv_height_one_spectrum_apply,
+      mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace.mk-eq_iff,
+      mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace.mk-maximal_ideal,
+      mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace.mk_apply,
+      mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace.norm-embedding-eq)

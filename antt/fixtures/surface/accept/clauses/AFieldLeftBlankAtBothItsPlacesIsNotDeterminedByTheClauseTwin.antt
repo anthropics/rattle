@@ -1,38 +1,45 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The honest half of reject/clauses/AFieldLeftBlankAtBothItsPlacesIsNotDeterminedByTheClause.antt. The match on `q` puts its field `m` at two
--- places: the argument `b` and the tuple's second component. A call that leaves ONE of them blank is determined by the clause as written: the type of
--- the call's own `q` makes the two equal, so what is written at the other place fills the blank (matches §13). `t` leaves the argument
--- blank, `t'` the component. What is compiled computes as the clauses say: at a closed value, and at open ones, where the clause holds by `rfl`.
+-- As accept/clauses/AFieldLeftBlankIsItsCurrentValueAtItsOwnType.antt, with the two fields beside the field recursed on, in the matched argument itself.
+-- That value has the type which the CLAUSE's own argument gives it, `F (suc a) × ℕ`. Its place in the hypothesis's instance has type `F (sel m a) × ℕ`. So it is read off the clause's own argument, with
+-- its type, as a witness is read off the call's, and a metavariable stands for it until the two types are known to be equal (matches §11.8). Before, `(zero , y)` was
+-- built at the place's type, at which `zero` is not known to be well typed while `m` is open. `e` decides `m`. With `suc zero` for it: reject/clauses/AFieldLeftBlankBesideTheFieldRecursedOnIsItsCurrentValueAtItsOwnTypeTwin.antt, which ended in an internal error.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq {A : Type 0} (x : A) : (x' : A) → Type 0 where
-  rfl : Eq {A = A} x x
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data Q : ℕ → ℕ → ℕ × ℕ → Type 0 where
-  q : {n m : ℕ} → Q n m (n, m)
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev t : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
-t a b (zero, c) q = c
-t a b (suc zero, c) q = c
-t a b (suc (suc k), c) q = suc (t (suc k) _ (suc k, c) q)
+abbrev F : ℕ → Type 0
+F zero = ℕ → ℕ
+F (suc n) = ℕ
 
-abbrev t' : (a b : ℕ) → (p : ℕ × ℕ) → Q a b p → ℕ
-t' a b (zero, c) q = c
-t' a b (suc zero, c) q = c
-t' a b (suc (suc k), c) q = suc (t' (suc k) c (suc k, _) q)
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev t-at-four : Eq {A = ℕ} (t (suc (suc (suc (suc zero)))) (suc (suc zero)) (suc (suc (suc (suc zero))), suc (suc zero)) q) (suc (suc (suc (suc (suc zero)))))
-t-at-four = rfl
+abbrev «use» : (n : ℕ) → F n → ℕ
+«use» zero g = g zero
+«use» (suc n) y = dbl y
 
-abbrev t'-at-four : Eq {A = ℕ} (t' (suc (suc (suc (suc zero)))) (suc (suc zero)) (suc (suc (suc (suc zero))), suc (suc zero)) q) (suc (suc (suc (suc (suc zero)))))
-t'-at-four = rfl
+abbrev sel : ℕ → ℕ → ℕ
+sel zero a = suc a
+sel (suc m) a = zero
 
-abbrev t-steps : (k b : ℕ) → Eq {A = ℕ} (t (suc (suc k)) b (suc (suc k), b) q) (suc (t (suc k) b (suc k, b) q))
-t-steps k b = rfl
+data P : Type 0 where
+  c : ℕ → (n : ℕ) → (F n × ℕ) → P
 
-abbrev t'-steps : (k b : ℕ) → Eq {A = ℕ} (t' (suc (suc k)) b (suc (suc k), b) q) (suc (t' (suc k) b (suc k, b) q))
-t'-steps k b = rfl
+abbrev useP : P → ℕ
+useP (c k n z) = «use» n z.0
+
+abbrev f : (p : P) → Vec ℕ (useP p) → ℕ
+f (c zero n z) v = zero
+f (c (suc k) zero z) v = zero
+f (c (suc k) (suc a) (zero , y)) v = let m : ℕ = _ in let z0 : F (sel m a) × ℕ = _ in let r : ℕ = f (c k (sel m a) z0) v in let e : Eq ℕ m zero = rfl in let e2 : Eq (ℕ × ℕ) z0 (zero , y) = rfl in r
+f (c (suc k) (suc a) (suc x , y)) v = zero

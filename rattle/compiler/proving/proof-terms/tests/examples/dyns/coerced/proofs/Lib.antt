@@ -1,15 +1,32 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-use Rattle.coerced.crate.needs as needs
-from std.Path use refl
+//! A method may lend from `self` for as long as the `dyn` lasts.
 
-pub impl-One-for-Offset-get {𝓁} : needs.impl-One-for-Offset-get-needs {𝓁}
-impl-One-for-Offset-get = record { returns = λ _. refl }
+pub trait Named {
+    fn name(&self) -> &u8;
+}
 
-pub get_offset {𝓁} : needs.get_offset-needs {𝓁}
-get_offset = record {
-  as_dyn-get = λ _ _ _ _ _ required. record { requires = required; ensures = λ _ it. it };
+pub struct Borrowed<'a>(&'a mut u8);
+
+impl Named for Borrowed<'_> {
+    fn name(&self) -> &u8 {
+        &*self.0
+    }
+}
+
+pub fn name_of<'r, 'a>(it: &'r (dyn Named + 'a)) -> &'r u8 {
+    it.name()
+}
+
+pub fn of_borrowed<'r>(it: &'r Borrowed<'_>) -> &'r u8 {
+    name_of(it)
+}
+
+pub fn as_named<'a, T: Named + 'a>(it: &'a T) -> &'a dyn Named {
+    it
+}
+
+pub fn of_generic<T: Named + Send>(it: &T) -> u8 {
+    *name_of(it)
 }

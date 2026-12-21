@@ -1,21 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- G2 with its body in such a call.
--- FAULTS: g2 g1b
+-- N1 with the body in an `unfold … in`, whose term the check takes from the leaf.
+-- FAULTS: m1t m1 m1p mL g1a g1b
 -- WATCH: f
 -- TRUE: ok
 
 shut : ℕ
 shut = zero
 
-abbrev f : ℕ → ℕ → ℕ → ℕ
-f zero x y = let u : ℕ = unfold shut in zero in assumption (pick zero)
-  where
-    pick : ℕ → ℕ
-    pick zero = x
-    pick (suc k) = y
-f (suc n) x y = f n x y
+abbrev f : P → ℕ
+f (mk a b) = unfold shut in a
 
-ok : Id ℕ (f zero n1 zero) n1
+ok : Id ℕ (f (mk zero n1)) zero
+unfolding shut
 ok = refl

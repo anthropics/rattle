@@ -1,347 +1,156 @@
--- Copyright (c) 2024 Christopher Hoskin. All rights reserved.
+-- Copyright (c) 2025 Monica Omar. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christopher Hoskin
+-- Authors: Monica Omar
 -- Modified by Anthropic, 2026-12-13
 --
--- # Star subrings
+-- # The star structure on tensor products
 --
--- A \*-subring is a subring of a \*-ring which is closed under `*`.
+-- This file defines the `Star` structure on tensor products. This also defines the `StarAddMonoid`
+-- and `StarModule` structures for tensor products.
 
-use mathlib.Algebra.Group.Submonoid.Defs.OneMemClass
-use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
-use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
-use mathlib.Algebra.Group.Subsemigroup.Defs.MulMemClass
-from mathlib.Algebra.Ring.Subsemiring.Defs use
-    Subsemiring, Subsemiring-partial_order, SubsemiringClass
-use mathlib.Algebra.Ring.Subsemiring.Defs.SubsemiringClass
-use mathlib.Algebra.Star.Basic.StarMemClass
-from mathlib.Algebra.Star.NonUnitalSubsemiring use SubStarSemigroup
-use mathlib.Basic.SetLike.Basic.PartialOrder
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-use mathlib.GroupTheory.Subsemigroup.Center.Subsemigroup
-from mathlib.Instances.Parts.Ring use basics, orders, semirings, star_rings, subrings
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Group.Hom.Defs use map-add
+from mathlib.Algebra.Group.Monoid use AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-semilinear_equiv_class, ◌≃ₛₗ⟨◌，◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+from mathlib.Algebra.Notation.Defs use Star, star
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-triples₂
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid
+from mathlib.Algebra.Star.Basic use
+    InvolutiveStar, RingHomInvPair-star_ring_end, StarAddMonoid, StarModule, StarRing, conj,
+    star-star, star_add_equiv
+use mathlib.Algebra.Star.Basic.StarModule
+from mathlib.Algebra.Star.Module use star_linear_equiv, star_linear_equiv_apply
+from mathlib.Base.Notation use ⟦◌⟧
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Prelude.List
+from mathlib.GroupTheory.GroupAction.Hom use map-smulₛₗ
+from mathlib.Instances.Parts.Ring use
+    algebra_homs, encodings, modules, semirings, star_rings, tensor_products
+from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+from mathlib.Logic.Function.Basic use Involutive
 use mathlib.Logic.Function.Basic.Involutive
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_zero, AddZero-to_add, AddZero-to_zero,
-    MulOne-to_mul, MulOne-to_one, NSMul-to_smul, Nat-has_add, NonAssocSemiring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring, NonUnitalNonAssocSemiring-to_add_comm_monoid, Star, StarMemClass,
-    StarMemClass-has_star, StarMul, StarRing, star, star-add, star-mul, star-star
-from mathlib.Prelude.Base use
-    Coded, CoeFun, CoeSort, El, Mul, Subtype, back, codes, dec, in_all, in_all₃, in_eq, law,
-    nat_cast, out_eq, refl, sym, ↔_mpr, ∀ᵖ, 𝟘, 𝟙, ↥◌, ◌*⟬◌⟭◌, ◌+⟬◌⟭◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Injective, Involutiveᵖ, PartialOrder, Set, Set-has_membership, SetLike, ⟦◌⟧ˢ⟨◌⟩
-use mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalSubsemiring
-use std.Logic.Iff
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
-mod Set where
-  pub from mathlib.Algebra.Star.Center.Set use star-mem-center
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-mod Subsemiring where
-  pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use coded, to_non_assoc_semiring
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use center
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy
+from mathlib.Prelude.Base use Coded, recode, refl, ◌+◌, ◌≐◌, ◌≡◌
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
 
--- A (unital) star subsemiring is a non-associative ring which is closed under the `star`
--- operation.
-pub record StarSubsemiring {ℓ} (R : Type ℓ) ⦃sR : NonAssocSemiring R⦄ ⦃starR : Star R⦄
-    : Type ℓ where
-  -- Reinterpret a `StarSubsemiring` as a `Subsemiring`.
-  pub to_subsemiring : Subsemiring R
-  pub open to_subsemiring use *
-  -- The `carrier` of a `StarSubsemiring` is closed under the `star` operation.
-  pub star_mem'' : (a : R) → a ∈ to_subsemiring.carrier → star a ∈ to_subsemiring.carrier
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
 
-pub mod StarSubsemiring where
-  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃starR : Star R⦄
-      → Coded (StarSubsemiring R)
-  coded = hlevel (codes, Subsemiring.coded)
+  pub mod Perm where
+    unfoldable pub from mathlib.Algebra.Star.Basic.Equiv.Perm use star
 
-  abbrev pub mk {ℓ} :
-      {R : Type ℓ} ⦃sR : NonAssocSemiring R⦄ ⦃starR : Star R⦄ (to_subsemiring : Subsemiring R)
-      (star_mem' : (a : R) → a ∈ to_subsemiring.carrier → star a ∈ to_subsemiring.carrier)
-      → StarSubsemiring R
-  mk to_subsemiring star_mem' = record { to_subsemiring = to_subsemiring; star_mem'' = star_mem' }
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use ext
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃starR : Star R⦄ where
-    pub star-mem' : (s : StarSubsemiring R) {a : R} → a ∈ s.carrier → star a ∈ s.carrier
-    star-mem' s {a} h = s.star_mem'' a h
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      compl₂, flip, lcompₛₗ, mk₂, mk₂', mk₂'ₛₗ
 
-    pub set_like-coe-Injective : Injective λ (s : StarSubsemiring R). s.carrier
-    set_like-coe-Injective = Injective.fold λ p q h.
-        let e : p.to_subsemiring ≡ q.to_subsemiring =
-          Path.shut
-            let e' : p.to_submonoid ≡ q.to_submonoid =
-                Path.shut
-                  let e'' : p.to_subsemigroup ≡ q.to_subsemigroup =
-                      Path.shut
-                        λ i. record { carrier = h i; mul_mem'' = rw (back h i) p.mul_mem'' } in
-                    λ i. record {
-                      to_subsemigroup = e'' i;
-                      one_mem'' = rw (back e'' i) p.one_mem'';
-                    } in
-              λ i. record {
-                to_submonoid = e' i;
-                add_mem'' = rw (back e' i) p.add_mem'';
-                zero_mem'' = rw (back e' i) p.zero_mem'';
-              } in
-        λ i. record { to_subsemiring = e i; star_mem'' = rw (back e i) p.star_mem'' }
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-    instance abbrev pub set_like : SetLike (StarSubsemiring R) R
-    set_like = record { coe' = λ s. s.carrier; coe_injective' = set_like-coe-Injective }
+pub mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use congr_congr, congr_refl_refl
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      lift, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use congr, map
 
-    instance abbrev pub partial_order : PartialOrder (StarSubsemiring R)
-    partial_order = PartialOrder.of_set_like (StarSubsemiring R) R
-
-  -- The actual `StarSubsemiring` obtained from an element of a type `S` with `SubsemiringClass S R`
-  -- and `StarMemClass S R`.
-  unfoldable pub of_class {ℓ κ} :
-      {S : Type ℓ} {R : Type κ} ⦃sR : NonAssocSemiring R⦄ ⦃slSR : SetLike S R⦄ ⦃rR : StarRing R⦄
-      ⦃subSR : SubsemiringClass S R⦄ ⦃smSR : StarMemClass S R⦄ (s : S)
-      → StarSubsemiring R
-  unfolding ◌∈ᵖ◌
-  of_class {S} {R} ⦃slSR⦄ ⦃subSR⦄ ⦃smSR⦄ s = record {
-    to_subsemiring = record {
-      to_submonoid = record {
-        to_subsemigroup = record { carrier = ⟦ s ⟧ˢ⟨ slSR ⟩; mul_mem'' = subSR.mul_mem' s };
-        one_mem'' = (SubsemiringClass.add_submonoid_with_one_class S R).one_mem' s;
-      };
-      add_mem'' = subSR.add_mem' s;
-      zero_mem'' = subSR.zero_mem' s;
-    };
-    star_mem'' = smSR.star_mem' s;
-  }
-
-  instance abbrev pub set_like-coe {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃starR : Star R⦄
-      → CoeFun (StarSubsemiring R)
-  set_like-coe {R} = record { Arrow = Set R; fn = SetLike.coe }
-
-  pub coe-of_class {ℓ κ} :
-      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄
-      ⦃slSR : SetLike S R⦄ ⦃rR : StarRing R⦄ ⦃subSR : SubsemiringClass S R⦄
-      ⦃smSR : StarMemClass S R⦄ (s : S)
-      → ⟦ of_class {R = R} s ⟧ ≡ ⟦ s ⟧ˢ⟨ slSR ⟩
-  unfolding SetLike.coe of_class
-  coe-of_class s = refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ where
-    instance pub star_mem_class : ⦃rR : StarRing R⦄ → StarMemClass (StarSubsemiring R) R
-    unfolding Set SetLike.coe ∀ᵖ ◌∈ᵖ◌
-    star_mem_class = StarMemClass.mk (dec (in_all₃ λ s r h. star-mem' s h))
-
-    instance pub subsemiring_class : ⦃rR : StarRing R⦄ → SubsemiringClass (StarSubsemiring R) R
-    unfolding SetLike.coe ◌∈ᵖ◌
-    subsemiring_class = record {
-      to_submonoid_class = record {
-        to_mul_mem_class = MulMemClass.mk λ s. s.mul_mem'';
-        to_one_mem_class = OneMemClass.mk λ s. s.one_mem'';
-      };
-      to_add_submonoid_class = record {
-        to_add_mem_class = AddMemClass.mk λ s. s.add_mem'';
-        to_zero_mem_class = ZeroMemClass.mk λ s. s.zero_mem'';
-      };
+pub mod TensorProduct where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃mA : AddCommMonoid A⦄ ⦃mA' : StarAddMonoid A⦄
+      ⦃modRA : Module R A⦄ ⦃smRA : StarModule R A⦄ ⦃mB : AddCommMonoid B⦄ ⦃mB' : StarAddMonoid B⦄
+      ⦃modRB : Module R B⦄ ⦃smRB : StarModule R B⦄ where
+    instance abbrev pub has_star : Star (A ⊗⟨ R ⟩ B)
+    has_star = record {
+      star = λ x. ⟦ congr (star_linear_equiv R {A = A}) (star_linear_equiv R {A = B}) ⟧ x;
     }
 
-    instance abbrev pub set_like-sort : ⦃starR : Star R⦄ → CoeSort (StarSubsemiring R)
-    set_like-sort = record { sort = λ x. Subtype λ (x' : R). x' ∈ᵖ x }
+    pub star-tmul : (x : A) (y : B) → star (x ⊗ₜ⟨ R ⟩ y) ≡ star x ⊗ₜ⟨ R ⟩ star y
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.Perm.star Equiv.refl
+        FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+        FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.compl₂ LinearMap.flip
+        LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk congr lift
+        lift_add_hom lift_aux map mk tmul star_add_equiv star_linear_equiv
+    star-tmul x y = refl
 
-    instance abbrev pub star_ring : ⦃rR : StarRing R⦄ (s : StarSubsemiring R) → StarRing (↥ s)
-    star_ring s = record {
-      to_star_mul = record {
-        to_involutive_star = record {
-          to_star = StarMemClass.has_star s;
-          star_involutive' = unfold law in Involutive.fold λ r. Subtype.ext (star-star r.0);
-        };
-        star_mul' = unfold Involutiveᵖ in λ r₁ r₂. in_eq (Subtype.ext (star-mul r₁.0 r₂.0));
-      };
-      star_add' = unfold law in λ r₁ r₂. in_eq (Subtype.ext (star-add r₁.0 r₂.0));
+    pub involutive_star-star-Involutive : Involutive (star {R = A ⊗⟨ R ⟩ B})
+    unfolding DFunLike.coe LinearEquiv.refl LinearEquiv.trans
+    involutive_star-star-Involutive = Involutive.fold {f = star {R = A ⊗⟨ R ⟩ B}} λ x.
+        let eA : LinearEquiv.trans ⦃rhipσ₁₃σ₃₁ = RingHomInvPair.ids⦄
+              ⦃rhipσ₃₁σ₁₃ = RingHomInvPair.ids⦄ (star_linear_equiv R) (star_linear_equiv R)
+            ≡ LinearEquiv.refl R A =
+          LinearEquiv.ext ⦃re₁ = _⦄ ⦃re₂ = _⦄
+            λ a. rw (star_linear_equiv_apply R, star_linear_equiv_apply R) (star-star a) in
+        let eB : LinearEquiv.trans ⦃rhipσ₁₃σ₃₁ = RingHomInvPair.ids⦄
+              ⦃rhipσ₃₁σ₁₃ = RingHomInvPair.ids⦄ (star_linear_equiv R) (star_linear_equiv R)
+            ≡ LinearEquiv.refl R B =
+          LinearEquiv.ext ⦃re₁ = _⦄ ⦃re₂ = _⦄
+            λ a. rw (star_linear_equiv_apply R, star_linear_equiv_apply R) (star-star a) in
+        rw
+          (congr_congr ⦃rhipσ₁₃σ₃₁ = RingHomInvPair.ids⦄ ⦃rhipσ₃₁σ₁₃ = RingHomInvPair.ids⦄
+              (star_linear_equiv R) (star_linear_equiv R) (star_linear_equiv R)
+              (star_linear_equiv R) x,
+            eA, eB, congr_refl_refl)
+          refl
+
+    instance abbrev pub involutive_star : InvolutiveStar (A ⊗⟨ R ⟩ B)
+    involutive_star = record {
+      to_star = has_star;
+      star_involutive' = involutive_star-star-Involutive;
     }
 
-pub from StarSubsemiring use
-    coded as StarSubsemiring-coded, set_like as StarSubsemiring-set_like,
-    partial_order as StarSubsemiring-partial_order, set_like-coe as StarSubsemiring-set_like-coe,
-    star_mem_class as StarSubsemiring-star_mem_class,
-    subsemiring_class as StarSubsemiring-subsemiring_class,
-    set_like-sort as StarSubsemiring-set_like-sort, star_ring as StarSubsemiring-star_ring
+    pub star_add_monoid-star-add : (x y : A ⊗⟨ R ⟩ B)
+        → ⟦ congr (star_linear_equiv R {A = A}) (star_linear_equiv R {A = B}) ⟧ (x + y)
+          ≐ ⟦ congr (star_linear_equiv R {A = A}) (star_linear_equiv R {A = B}) ⟧ x
+            + ⟦ congr (star_linear_equiv R {A = A}) (star_linear_equiv R {A = B}) ⟧ y
+    star_add_monoid-star-add = recode (
+        map-add {M = A ⊗⟨ R ⟩ B} {N = A ⊗⟨ R ⟩ B}
+          (congr (star_linear_equiv R {A = A}) (star_linear_equiv R {A = B})))
 
-pub mod Mul where
-  pub via_star_subsemiring-mem-to_subsemiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : NonAssocSemiring α⦄ ⦃rα : StarRing α⦄
-      {a : StarSubsemiring α} (a' : ↥ a)
-      → a'.0 ∈ a.to_subsemiring
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_star_subsemiring-mem-to_subsemiring a' = a'.1
+    instance abbrev pub star_add_monoid : StarAddMonoid (A ⊗⟨ R ⟩ B)
+    star_add_monoid = record {
+      to_involutive_star = involutive_star;
+      star_add' = star_add_monoid-star-add;
+    }
 
-pub mod AddMonoid where
-  abbrev pub via_star_subsemiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : NonAssocSemiring α⦄ ⦃rα : StarRing α⦄
-      {a : StarSubsemiring α} (x : AddMonoid (↥ a.to_subsemiring))
-      → AddMonoid (↥ a)
-  via_star_subsemiring x = record {
-    to_zero = record {
-      zero = ((𝟘 ⦃i = x.to_zero⦄).0, unfold SetLike.coe ◌∈ᵖ◌ in (𝟘 ⦃i = x.to_zero⦄).1);
-    };
-    to_add = record {
-      add = λ a a''.
-          (((a.0, Mul.via_star_subsemiring-mem-to_subsemiring a)
-              +⟬ x.to_add ⟭ (a''.0, Mul.via_star_subsemiring-mem-to_subsemiring a'')).0,
-            unfold SetLike.coe ◌∈ᵖ◌ in ((a.0, a.1) +⟬ x.to_add ⟭ (a''.0, a''.1)).1);
-    };
-    add_assoc' = unfold SetLike.coe ◌∈ᵖ◌ in x.add_assoc';
-    zero_add' = unfold SetLike.coe ◌∈ᵖ◌ in x.zero_add';
-    add_zero' = unfold SetLike.coe ◌∈ᵖ◌ in x.add_zero';
-    to_nsmul = record {
-      nsmul = λ a a''.
-          ((x.to_nsmul.nsmul a (a''.0, Mul.via_star_subsemiring-mem-to_subsemiring a'')).0,
-            unfold SetLike.coe ◌∈ᵖ◌ in (x.to_nsmul.nsmul a (a''.0, a''.1)).1);
-    };
-    nsmul_zero' = unfold SetLike.coe ◌∈ᵖ◌ in x.nsmul_zero';
-    nsmul_succ' = unfold SetLike.coe ◌∈ᵖ◌ in x.nsmul_succ';
-  }
+    instance pub star_module : StarModule R (A ⊗⟨ R ⟩ B)
+    unfolding DFunLike.coe
+    star_module = StarModule.mk (recode (
+          map-smulₛₗ
+            ⦃i = (SemilinearEquivClass.semilinear_map_class {M = A ⊗⟨ R ⟩ B} {M₂ = A ⊗⟨ R ⟩ B}
+              (A ⊗⟨ R ⟩ B ≃ₛₗ⟨ conj R ， conj R ⟩ A ⊗⟨ R ⟩ B) {σ = conj R}
+              {σ' = conj R}).to_mul_action_semi_hom_class⦄
+            (congr (star_linear_equiv R) (star_linear_equiv R))))
 
-pub mod NonUnitalNonAssocSemiring where
-  abbrev pub via_star_subsemiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : NonAssocSemiring α⦄ ⦃rα : StarRing α⦄
-      {a : StarSubsemiring α} (x : NonUnitalNonAssocSemiring (↥ a.to_subsemiring))
-      → NonUnitalNonAssocSemiring (↥ a)
-  via_star_subsemiring x = record {
-    to_add_comm_monoid = record {
-      to_add_monoid = AddMonoid.via_star_subsemiring x.to_add_comm_monoid.to_add_monoid;
-      add_comm' = unfold SetLike.coe ◌∈ᵖ◌ in x.to_add_comm_monoid.add_comm';
-    };
-    to_mul = record {
-      mul = λ a a''.
-          (((a.0, Mul.via_star_subsemiring-mem-to_subsemiring a)
-              *⟬ x.to_mul ⟭ (a''.0, Mul.via_star_subsemiring-mem-to_subsemiring a'')).0,
-            unfold SetLike.coe ◌∈ᵖ◌ in ((a.0, a.1) *⟬ x.to_mul ⟭ (a''.0, a''.1)).1);
-    };
-    left_distrib' = unfold SetLike.coe ◌∈ᵖ◌ in x.left_distrib';
-    right_distrib' = unfold SetLike.coe ◌∈ᵖ◌ in x.right_distrib';
-    zero_mul' = unfold SetLike.coe ◌∈ᵖ◌ in x.zero_mul';
-    mul_zero' = unfold SetLike.coe ◌∈ᵖ◌ in x.mul_zero';
-  }
+pub from TensorProduct use
+    has_star as TensorProduct-has_star, involutive_star as TensorProduct-involutive_star,
+    star_add_monoid as TensorProduct-star_add_monoid, star_module as TensorProduct-star_module
 
-pub mod NonAssocSemiring where
-  abbrev pub via_star_subsemiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : NonAssocSemiring α⦄ ⦃rα : StarRing α⦄
-      {a : StarSubsemiring α} (x : NonAssocSemiring (↥ a.to_subsemiring))
-      → NonAssocSemiring (↥ a)
-  via_star_subsemiring {a} x = record {
-    to_non_unital_non_assoc_semiring =
-        NonUnitalNonAssocSemiring.via_star_subsemiring x.to_non_unital_non_assoc_semiring;
-    to_one = record {
-      one = ((𝟙 ⦃i = x.to_one⦄).0, unfold SetLike.coe ◌∈ᵖ◌ in (𝟙 ⦃i = x.to_one⦄).1);
-    };
-    one_mul' = unfold SetLike.coe ◌∈ᵖ◌ in x.one_mul';
-    mul_one' = unfold SetLike.coe ◌∈ᵖ◌ in x.mul_one';
-    to_nat_cast = record {
-      nat_cast = λ a. ((nat_cast ⦃i = x.to_nat_cast⦄ a).0,
-          unfold SetLike.coe ◌∈ᵖ◌ in (nat_cast ⦃i = x.to_nat_cast⦄ a).1);
-    };
-    nat_cast_zero' = unfold SetLike.coe ◌∈ᵖ◌ in x.nat_cast_zero';
-    nat_cast_succ' = unfold SetLike.coe ◌∈ᵖ◌ in x.nat_cast_succ';
-  }
-
-pub mod StarSubsemiring where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃rR : StarRing R⦄ where
-    instance abbrev pub semiring : (s : StarSubsemiring R) → NonAssocSemiring (↥ s)
-    semiring s =
-        NonAssocSemiring.via_star_subsemiring (Subsemiring.to_non_assoc_semiring s.to_subsemiring)
-
-    pub mem-carrier : {s : StarSubsemiring R} {x : R} → x ∈ s.carrier ↔ x ∈ s
-    unfolding Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-carrier = Iff.rfl
-
-    pub ext : {S T : StarSubsemiring R} (h : (x : R) → x ∈ S ↔ x ∈ T) → S ≡ T
-    ext h = SetLike.ext h
-
-    pub ext_iff : {S T : StarSubsemiring R} → S ≡ T ↔ ((x : R) → x ∈ S ↔ x ∈ T)
-    ext_iff = (λ e x. rw e Iff.rfl, ext)
-
-    pub coe-mk :
-        (S : Subsemiring R) (h : (a : R) → a ∈ S.carrier → star a ∈ S.carrier) → ⟦ mk S h ⟧ ≡ ⟦ S ⟧
-    unfolding Set SetLike.coe
-    coe-mk S h = refl
-
-    pub mem-to_subsemiring : {S : StarSubsemiring R} {x : R} → x ∈ S.to_subsemiring ↔ x ∈ S
-    unfolding SetLike.coe ◌∈ᵖ◌
-    mem-to_subsemiring = Iff.rfl
-
-    pub coe-to_subsemiring : (S : StarSubsemiring R) → ⟦ S.to_subsemiring ⟧ ≡ ⟦ S ⟧
-    unfolding Set SetLike.coe
-    coe-to_subsemiring S = refl
-
-    pub to_subsemiring-Injective : Injective λ (a : StarSubsemiring R). a.to_subsemiring
-    to_subsemiring-Injective =
-        Injective.fold
-          λ S T h. ext λ x. Iff.trans (Iff.symm mem-to_subsemiring) (rw h mem-to_subsemiring)
-
-    pub to_subsemiring_inj : {S U : StarSubsemiring R} → S.to_subsemiring ≡ U.to_subsemiring ↔ S ≡ U
-    to_subsemiring_inj = Injective.eq_iff to_subsemiring-Injective
-
-    pub to_subsemiring-le_iff :
-        {S₁ S₂ : StarSubsemiring R} → S₁.to_subsemiring ≤ S₂.to_subsemiring ↔ S₁ ≤ S₂
-    unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_subsemiring-le_iff = Iff.rfl
-
-    -- Copy of a non-unital star subalgebra with a new `carrier` equal to the old one.
-    unfoldable pub copy : (S : StarSubsemiring R) (s : Set R) (hs : s ≐ ⟦ S ⟧) → StarSubsemiring R
-    unfolding SetLike.coe
-    copy S s hs =
-        let x : Subsemiring R = Subsemiring.copy S.to_subsemiring s hs in
-        record {
-          to_subsemiring = x;
-          star_mem'' =
-              unfold Subsemiring.copy in
-              λ a ha.
-                let h = sym (out_eq hs) in
-                let x : (hs : s ≡ ⟦ S ⟧)
-                    → El (
-                        a ∈ᵖ (Subsemiring.copy S.to_subsemiring s (in_eq hs)).carrier
-                        →ᵖ star a ∈ᵖ (Subsemiring.copy S.to_subsemiring s (in_eq hs)).carrier) =
-                  rw (← h) λ hs.
-                    in_all
-                      λ ha. S.star_mem'' a (↔_mpr SetLike.mem-coe (simp (SetLike.mem-coe) at ha)) in
-                x (dec hs) ⬝ ha;
-        }
-
-    pub coe-copy : (S : StarSubsemiring R) (s : Set R) (hs : s ≐ ⟦ S ⟧) → ⟦ copy S s hs ⟧ ≡ s
-    unfolding SetLike.coe copy Subsemiring.copy
-    coe-copy S s hs = refl
-
-    pub copy-eq : (S : StarSubsemiring R) (s : Set R) (hs : s ≐ ⟦ S ⟧) → copy S s hs ≡ S
-    unfolding SetLike.coe copy Subsemiring.copy
-    copy-eq S s hs = Injective.unfold SetLike.coe-Injective _ _ (out_eq hs)
-
-  -- The center of a semiring `R` is the set of elements that commute and associate with everything
-  -- in `R`
-  unfoldable pub center {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃rR : StarRing R⦄ → StarSubsemiring R
-  center R = record {
-    to_subsemiring = Subsemiring.center R;
-    star_mem'' =
-        unfold NonUnitalSubsemiring.center Subsemigroup.center Subsemiring.center in
-        λ _. Set.star-mem-center;
-  }
-
-pub from StarSubsemiring use semiring as StarSubsemiring-semiring
-
-pub mod SubStarSemigroup where
-  -- The center of magma `A` is the set of elements that commute and associate
-  -- with everything in `A`, here realized as a `SubStarSemigroup`.
-  unfoldable pub center {ℓ} :
-      (A : Type ℓ) ⦃cA : Coded A⦄ ⦃mulA : Mul A⦄ ⦃smA : StarMul A⦄ → SubStarSemigroup A
-  center A = record {
-    to_subsemigroup = Subsemigroup.center A;
-    star_mem'' = unfold Subsemigroup.center in λ _. Set.star-mem-center;
-  }
+pub star_linear_equiv-tensor {ℓ κ μ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+    ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃mA : AddCommMonoid A⦄ ⦃mA' : StarAddMonoid A⦄
+    ⦃modRA : Module R A⦄ ⦃smRA : StarModule R A⦄ ⦃mB : AddCommMonoid B⦄ ⦃mB' : StarAddMonoid B⦄
+    ⦃modRB : Module R B⦄ ⦃smRB : StarModule R B⦄
+    → star_linear_equiv R {A = A ⊗⟨ R ⟩ B}
+      ≡ TensorProduct.congr (star_linear_equiv R) (star_linear_equiv R)
+unfolding DFunLike.coe LinearEquiv.of_linear_map TensorProduct.congr TensorProduct.lift
+    TensorProduct.lift_aux star_add_equiv star_linear_equiv
+star_linear_equiv-tensor = refl
 
 -- ── rulesets
-pub ruleset simps = (StarSubsemiring.mem-to_subsemiring, StarSubsemiring.coe-copy,
-    StarSubsemiring.coe-mk, StarSubsemiring.coe-of_class, StarSubsemiring.coe-to_subsemiring)
+pub ruleset simps = (TensorProduct.star-tmul)

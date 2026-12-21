@@ -1,11 +1,8 @@
-{
- "functions": [
-  "tabulate"
- ],
- "verdict": "admitted",
- "rules": [
-  "5.1"
- ],
- "derivation": "The blank is forced to a part of its pattern: it is read as written (11.2a).",
- "term_by": "none"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub tabulate : {A : Type 0} {n : ℕ} → (Fin n → A) → Vec A n
+tabulate {n = zero} f = nil
+tabulate {n = suc m} f = cons (f fz) (tabulate (λ i. f (fs i)))

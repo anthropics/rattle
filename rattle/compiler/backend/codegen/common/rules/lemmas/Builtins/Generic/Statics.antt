@@ -1,73 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Pointers to statics and to thread locals.
+-- Code that aborts where MIR has no value.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.assembler.specs.Machine use wrap
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Running use already, past_choice, past_frame, past_table
+from Rattle.machine.types use Width
 use Rattle.mid.specs.Graph as Mid
 from Rattle.mid.specs.Graph use Code
-from Rattle.mid.types use Operand
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_interface.specs.Names use thread_offset
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Descriptors use TakesAddress
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Rvalues use Evaluates
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Words use word_given, word_then
-from Rattle.o3_rules.specs.Lemmas.Builtins.Operating use mid_call
-use Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Generic.Statics as Reading
-pub from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Generic.Statics use static_pointer_evaluates
-from Rattle.o3_rules.specs.Lemmas.Reading.Calling use call_less
-from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Within use operand_lasts
-from Rattle.o3_tracking.specs.Activation use setting
-from Rattle.o3_tracking.specs.Known use Known, Run, Scope
-from Rattle.o3_tracking.specs.Shared.Loans use AreHidden
+from Rattle.mid.specs.Meaning use Regs, step, test
+from Rattle.mid.specs.Ops use compare
+from Rattle.mid.types use Cond, Operand, Test-Type as Test
+from Rattle.o3_interface.specs.Boundary use IsReadyFor, destination, pc
+from Rattle.o3_interface.specs.Frame use Scene, processor_of
+from Rattle.o3_interface.specs.Lowered use MirState, Points, beside, may_read
+from Rattle.o3_interface.specs.Names use is_jump, to_symbol
+from Rattle.o3_refinement.specs.Lemmas.Traps use has_trapped
+from Rattle.o3_rules.specs.Lemmas.Calls use has_jumped
+from Rattle.o3_rules.specs.Lemmas.Following use branches, by_steps, is_now, knowing
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Generic.Serving use either_way
+from Rattle.o3_tracking.specs.Activation use Activation, Ends, IsLaidOut
+from Rattle.o3_tracking.specs.Known use Run, this
+use Rattle.o3_tracking.specs.Reading.Builtins.Finding as Reading
 from Rattle.o3_tracking.specs.Statements use reader_of
-from Rattle.o3_tracking.specs.Within use IsEarly, IsFresh, IsMore, Taken
-from Rattle.object.types use symbol-Symbol as Symbol
-from RattleLanguage.Syntax use StaticId, thread_local_pointer
-from RattleLemmas.Proofs.Memory use update_same
-from std.List use [], ◌∷◌
-from std.Path use ◌∙◌, ◌≡◌
+from Rattle.o3_tracking.specs.Tracks use Halts, Tracks
+from Rattle.o3_tracking.specs.Within use ShowsAlso, Taken
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+from Rattle.wide_run.specs.Run use Bytes, Junk, call
+from Rattle.x64_refinement.specs.Internal.TableRuntime use WillStop
+from RattleDenotation.Operations use for_frame, for_tables
+use RattleFunction.Processor as Processors
+from RattleFunction.Proofs.Frame use Slots
+from RattleFunction.Simulation use Reaches, State
+from RattleInstances.Thread use chooses, reserves
+from RattleMachine.Thread use Thread
+from RattleTrees.Node use ω
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- The code adds two words.
-abbrev pub Adds :
-    (it : Run) (taken : Taken) (from to : Code) (first second result : Operand) → Type 1
-Adds it = Reading.Adds (reader_of it)
+mod _ (scene : Scene) {Goal : State (processor_of scene) → Type 0} where
+  -- The code is at the routine that overflows, and MIR catches up.
+  overflows : {thread : Thread}
+      → WillStop thread
+      → (now : State (processor_of scene)) → now.thread ≡ thread
+      → pc scene now.cpu ≡ scene.linked.address (Symbol.Runtime Runtime.Overflow)
+      → Reaches (processor_of scene) scene.host.setting Goal now
+  overflows (already (inl aborting)) _ same is_at =
+      Reaches.aborts (scene.host.is_linked.entry Processors.overflow ∙ ap some (sym is_at))
+        (inl (rw same aborting))
+  overflows (already (inr faulted)) _ same _ = Reaches.faults (rw same faulted)
+  overflows (past_frame next callers later) _ same is_at =
+      Reaches.by_step (rw same (reserves for_frame next callers)) (overflows later _ refl is_at)
+  overflows (past_table next callers later) _ same is_at =
+      Reaches.by_step (rw same (reserves for_tables next callers)) (overflows later _ refl is_at)
+  overflows (past_choice next callers later) _ same is_at =
+      Reaches.by_step (rw same (chooses ω next callers 0)) (overflows later _ refl is_at)
 
--- A thread local is as far from its symbol as the call says.
-mod _ {it : Run} {taken second third : Taken} {middle ready to : Code} {in_main result : Operand}
-    (id : StaticId) (number register : ℕ) (grows : IsMore it taken second × IsMore it second third)
-    (early : register < second.registers × IsEarly third in_main)
-    (is_action : (it.call.scene.names.callee number).action ≡ thread_offset)
-    (fresh : IsFresh it taken register)
-    (taking : TakesAddress it second middle ready (Symbol.ThreadLocal id) in_main)
-    (adding : Adds it third ready to in_main (Operand.Reg (record { id = register })) result)
-    (locals : Known) (now : MirState) (hidden : AreHidden locals.loans) where
-  pub thread_local_pointer_evaluates :
-      Evaluates it taken
-        (Mid.call number [] [ register ] ∷ middle.0, middle.1)
-        to
-        (thread_local_pointer id)
-        result locals now
-  thread_local_pointer_evaluates =
-      let offset = Operand.Reg (record { id = register }) in
-      let distance = wrap (setting it.call).thread_pointer in
-      let first = it.call.scene.linked.address (Symbol.ThreadLocal id) in
-      let lasts = λ (scope : Scope). operand_lasts it scope second offset distance early.0 in
-      Reading.thread_local_pointer_evaluates id number (λ regs. regs register ≡ distance) grows.0
-        is_action
-        (call_less _ _ _ (λ _ _. tt) (λ _ _ _. tt)
-          (λ regs _ _ _ got same. rw (got, same) (update_same regs register distance))
-          (mid_call it taken number [] [ register ] middle (fresh, tt)))
-        lasts locals
-        (λ later tree.
-          word_then third ready (λ _ regs _. regs register ≡ distance) grows.1 early.1
-            (λ _ _ _ _ same. same) (word_given _ (λ _ _ _ _. tt) (taking.finds locals later tree))
-            (λ _ _ given. given) (λ scope _. lasts scope)
-            λ _ _ last _ _ _.
-              word_given _
-                (λ _ _ _ (has_distance, has).
-                  ((has.0 ∙ has.2, rw (← has.2) has.1), (has_distance, omega only)))
-                (adding.adds locals last tree first distance))
-        now hidden
+pub by_overflowing :
+    (this : Activation) {points : Points this.mid} {mir : Bool} {now : MirState} {bytes : Bytes}
+    {slots : Slots} {number : ℕ} {words : List ℕ} {next : List ℕ → Junk → this.mid.S}
+    → IsLaidOut this slots now
+    → (this.scene.names.callee number).action ≡ to_symbol (Symbol.Runtime Runtime.Overflow)
+    → length words ≡ length (this.scene.names.callee number).parameters
+    → WillStop now.thread
+    → Ends this points mir now bytes (call number words next)
+by_overflowing this {now = now} {bytes} {number = number} {words} laid_out is_trap counted stops =
+    let it = this.scene.names.callee number in
+    Halts.calls false (λ ready. ready ≡ now) (λ _ _. ⊥) (λ _. counted)
+      (λ _ _ _. Reaches.arrives (refl, (refl, laid_out.spills_are_private,
+        subst⁻¹ (λ action. IsReadyFor this.frame it words action (may_read this.scene now) bytes)
+          is_trap tt)))
+      (λ ready cpu count same at_call.
+        let jumped = has_jumped this it words it.action bytes cpu (ap is_jump is_trap) at_call.1 in
+        overflows this.scene stops (beside this.scene ready cpu count)
+          (ap (λ (state : MirState). state.thread) same)
+          (jumped.is_at ∙ ap (λ action. destination this.frame it words action bytes) is_trap))
+      (λ ready cpu count same stopped.
+        overflows this.scene stops (beside this.scene ready cpu count)
+          (ap (λ (state : MirState). state.thread) same)
+          (has_trapped stopped Runtime.Overflow is_trap))
+      λ _ _ never. absurd never
+
+abbrev pub StopsIf : (it : Run) (taken : Taken) (from to : Code) (word : Operand) (n : ℕ) → Type 1
+StopsIf it = Reading.StopsIf (reader_of it)
+
+abbrev pub is_number : Operand → ℕ → Test
+is_number word n = Test.Int Cond.Eq Width.W64 word (Operand.Imm n)
+
+pub stops_if :
+    {it : Run} {taken : Taken} {to : Code} (word : Operand) (n missing done number : ℕ)
+    (results : List ℕ) (lines : List Mid.Line) (end : Mid.End)
+    → n < 2 ^ 64
+    → get_elem? it.graph.blocks missing ≡ some (Mid.call number [] results ∷ lines, end)
+    → get_elem? it.graph.blocks done ≡ some to
+    → (it.call.scene.names.callee number).action ≡ to_symbol (Symbol.Runtime Runtime.Overflow)
+    → (it.call.scene.names.callee number).parameters ≡ []
+    → StopsIf it taken ([], Mid.branch (is_number word n) missing done) to word n
+unfolding compare step
+stops_if {it} word n missing done _ _ _ _ is_word is_trap is_done is_overflow has_none = record {
+  passes = λ known now tree seen stops points scope Extra _ _ settled given rest.
+      let tested : (regs : Regs) (bytes : Bytes)
+          → ShowsAlso it known Extra now regs bytes
+          → test regs (is_number word n) ≡ eqb seen n =
+        λ regs bytes shows. grind_qf only (given regs bytes shows, is_word) in
+      either_way (eqb seen n)
+        (λ same.
+          by_steps
+            (branches it now _ (is_number word n) missing done true
+              (λ regs bytes shows. tested regs bytes shows ∙ same) is_trap)
+            (record {
+              goes = λ is_running. Tracks.by_stopping λ _ bytes (regs, is_at, _). rw is_at (
+                  by_overflowing (this it) settled.is_laid_out is_overflow (rw has_none refl)
+                    (rw is_running (stops (grind_qf only same))));
+            }))
+        λ differs.
+          by_steps
+            (branches it now _ (is_number word n) missing done false
+              (λ regs bytes shows. tested regs bytes shows ∙ differs) is_done)
+            (knowing _ (λ _ _ shows. (shows, tt))
+              (rest tt now is_now settled (grind_qf only differs)));
+}

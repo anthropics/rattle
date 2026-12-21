@@ -2,42 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Choices {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod CopyEdges {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.specializer.contracts {𝓁} use targets-choices-Choices-invariant-as-written as IsChoices
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Internal.Ids use IsLink
+from Rattle.specializer.specs.Internal.Ids use JoinBelow
+from Rattle.specializer.specs.Internal.Links use AddsEdge
+from Rattle.specializer.specs.Internal.Terms.Steps use IsBefore
 from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub targets-choices-impl-Choices-decide : goal.targets-choices-impl-Choices-decide-given {0}
-targets-choices-impl-Choices-decide = record {
-  loop-next = λ now. record {
-    choices : length now.self.old.choices ≡ length now.args.self.old.choices;
-    next : IsLink now.next (length now.self.old.calls);
-  };
-}
-
-abbrev pub targets-choices-impl-Choices-find_partial :
-    goal.targets-choices-impl-Choices-find_partial-given {0}
-targets-choices-impl-Choices-find_partial = record {
-  loop-self = λ now. length now.self.old.choices ≡ length now.args.self.old.choices;
-}
-
-abbrev pub targets-choices-impl-Choices-find_ready :
-    goal.targets-choices-impl-Choices-find_ready-given {0}
-targets-choices-impl-Choices-find_ready = record {
+abbrev pub targets-copy_edges : goal.targets-copy_edges-given {0}
+targets-copy_edges = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
-        λ index-at. record {
-          choices : length now.self.old.choices ≡ length now.args.self.old.choices;
-          partial : now.self.old.partial ≡ now.self-initial.old.partial;
-          valid : IsChoices now.self.old;
-        };
+        λ index-at.
+          AddsEdge now.edges-initial.old now.edges.old
+          × ((count : ℕ) → JoinBelow now.edges-initial.old count → JoinBelow now.edges.old count)
+          × (length now.edges-initial.old ≤ length now.edges.old)
+          × IsBefore now.edges-initial.old now.edges.old;
 }
-
-abbrev pub targets-choices-impl-Choices-forget_calls :
-    goal.targets-choices-impl-Choices-forget_calls-given {0}
-targets-choices-impl-Choices-forget_calls = record { loop-self = λ now. IsChoices now.self.old }

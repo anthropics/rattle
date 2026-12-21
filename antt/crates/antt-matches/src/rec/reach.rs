@@ -1,416 +1,700 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a node generalizes (11.5).
+//! How a call is served (11.8).
 
-use super::descent::{self, InClause};
+use std::ops::Range;
 
-use crate::depend::{self, Leaves};
-use crate::deriv::NodeAt;
-use crate::judge;
-use crate::sem::{Ask, Asked, At, Client, Declared, Premise, Rule, Sem, Typed, Types, V, Var};
-use crate::state::{Down, Entry, NodeRecord, Served, Standing, State, TargetPlace, TargetStep};
-use crate::text::{Function, Pat, PatPlace};
-use crate::tree::Alive;
-use crate::why::{CallAt, FailedOf, Fault, Invariant, Made, ReachStart, Undesigned, Why};
+use super::{at_or_beneath, descent, taken_at};
+use crate::judge::{self, Differs, Elements, Formed};
+use crate::lower;
+use crate::sem::{
+    Ask, Bound, Hint, Rho, SegEntry, Segment, Sem, Tm, Typed, Types, V, ValueHead, Var,
+};
+use crate::state::{
+    ColumnThen, Label, NodeKind, NodeRecord, Nodes, Part, Present, Recursion, Served, served_among,
+};
+use crate::text::{Call, CallArg, PatPlace, PatStep};
+use crate::why::{CallAt, Ended, FailedOf, Fault, HeadKind, Invariant, Made, Why, as_asked};
 
-/// Which of the two forms a node takes (11.4).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Form {
-    /// `ind y`.
-    Ind,
-    /// `rec y`.
-    Rec,
-}
-
-/// A node that 11.3 and 11.4 have placed, before 11.5 is asked.
-pub(super) struct Node<'a, 'f, T: Types> {
-    /// y's position in Δ.
-    pub y: usize,
-    /// `ind` or `rec`.
-    pub form: Form,
-    /// X's declaration.
-    pub declared: &'a Declared<T>,
-    /// ps.
-    pub ps: &'a [Typed<T::V>],
-    /// ē.
-    pub indices: &'a [Typed<T::V>],
-    /// The calls that the node serves, each with its steps and with how many arguments an
-    /// infinitary part has.
-    pub served: Vec<(InClause<'f, T>, Vec<Down<T>>, usize)>,
-    /// The calls that it leaves in S.
-    pub left: Vec<InClause<'f, T>>,
-    /// Where y is later than a split above at a type with a path constructor, so that S is the pool of the outermost
-    /// such (11.3): the records of ALL such splits.
-    pub beneath: Vec<&'a NodeRecord<T>>,
-    /// In a block of functions declared together the reach is all of Δ₁ but the parameter columns, which stand
-    /// first, whatever the calls write (11.9.4): the position at which it begins.
-    pub whole: Option<usize>,
-    /// The text on whose account the node stands.
-    pub at: T::At,
-}
-
-/// The places at which an entry stands: a variable's, or each of a cube's dimensions'.
-fn places<T: Types>(entry: &Entry<T>) -> Vec<&PatPlace<T>> {
-    match entry {
-        Entry::Variable(v) => v.place.iter().collect(),
-        Entry::Cube(c) => c.places.iter().flatten().collect(),
-    }
-}
-
-/// *The calls that count* (11.5): those that the node serves, together with those that it leaves in S
-/// and that stand beneath one of its hypotheses. For `rec y` that is all that it leaves. For `ind y`
-/// it is those in clauses beneath a case whose constructor is declared with a recursive field.
+/// How a call is served (11.8, 19.8). Finding a recursive call is the elaborator's; serving it is
+/// this crate's.
 ///
-/// Which case a clause stands beneath is read off its open constraint at y's slot, since 4.7 can send a
-/// pattern of another column there. A call of a pool (11.3) can stand in a clause that is not alive at
-/// this node, being a neighboring case's: there it is read off the clause's own pattern at y's place,
-/// so that every case of the split above counts the same calls.
-fn that_count<'f, S: Sem>(
+/// `nodes` is the handle that [`crate::sem::Leaf`] gave. `call` is the call as text. `args` are
+/// its arguments' values, **one for each column**: an implicit one and a blank at its value, a
+/// column that the call leaves out at the variable of its η-expansion (11.1). `applied` are
+/// the arguments t̄ of a part `z t̄` of an infinitary field, which no judgment can take out of the
+/// part's value; [`super::descends_at`] says where they stand and how many there are.
+///
+/// **Nothing is settled here.** A stop goes out as it came and no refusal is made of it (11.8's
+/// last paragraph); the function keeps no state, and may be called again for the same call.
+pub fn serve<S: Sem>(
     s: &mut S,
-    f: &Function<S::T>,
-    st: &State<S::T>,
-    alive: &[Alive<S::T>],
-    node: &Node<'_, 'f, S::T>,
-) -> Made<S, Vec<InClause<'f, S::T>>> {
-    let mut count: Vec<InClause<'f, S::T>> = node.served.iter().map(|(c, ..)| *c).collect();
-    if node.form == Form::Rec {
-        count.extend(&node.left);
-        return Ok(count);
+    nodes: &Nodes<S::T>,
+    call: &Call<S::T>,
+    args: &[Typed<V<S>>],
+    applied: &[Typed<V<S>>],
+) -> Ask<Result<Tm<S>, FailedOf<S>>> {
+    as_asked(the_calls_term(s, nodes, call, args, applied))
+}
+
+/// The node 𝒩 that 11.3 gave the call to.
+struct Server<'a, T: Types> {
+    record: &'a NodeRecord<T>,
+    recursion: &'a Recursion<T>,
+    served: &'a Served<T>,
+    /// A `rec` node (11.7); otherwise `ind` (11.6).
+    rec: bool,
+}
+
+fn server<'a, T: Types>(nodes: &'a Nodes<T>, call: &Call<T>) -> Option<Server<'a, T>> {
+    nodes.list.iter().find_map(|record| {
+        let (recursion, rec) = match &record.kind {
+            NodeKind::Ind(recursion) => (recursion, false),
+            NodeKind::Rec(recursion) => (recursion, true),
+            NodeKind::Split | NodeKind::Opening(_) => return None,
+        };
+        let served = served_among(&recursion.serves, call.id)?;
+        Some(Server {
+            record,
+            recursion,
+            served,
+            rec,
+        })
+    })
+}
+
+/// The refusals' common parts.
+struct Telling<'a, T: Types> {
+    label: &'a Label<T>,
+    call: &'a Call<T>,
+}
+
+impl<T: Types> Telling<'_, T> {
+    fn call(&self) -> CallAt<T> {
+        CallAt::of(self.call)
     }
-    let y = &st.delta[node.y];
-    let slot = st.label.slot_of(y.key());
-    let has_a_hypothesis = |pattern: &Pat<S::T>| match pattern {
-        Pat::Con { cons, .. } => node
-            .declared
-            .pick(cons)
-            .is_some_and(|(_, _, decl)| decl.fields.iter().any(|f| f.recursive.is_some())),
-        // No constructor is written against y: the clause stands beneath every case.
-        _ => true,
+
+    fn failed<S: Sem<T = T>>(&self, s: &mut S, why: Why<T>) -> FailedOf<S> {
+        self.label.refused(s, why, self.call.at)
+    }
+
+    fn refused<S: Sem<T = T>>(&self, s: &mut S, why: Why<T>) -> Ended<T, S::Here> {
+        self.failed(s, why).into()
+    }
+
+    /// The node's record lacks what its maker owes it, or a present value lacks the constructor that
+    /// the clause's own pattern has there: antt's own fault (18.4).
+    fn fault<S: Sem<T = T>>(&self, s: &mut S) -> FailedOf<S> {
+        let fault = Fault::StateBroken {
+            invariant: Invariant::Slots,
+            state: Vec::new(),
+        };
+        self.failed(s, Why::Internal(fault))
+    }
+
+    /// [`Telling::fault`], as how the call's serving ends.
+    fn broken<S: Sem<T = T>>(&self, s: &mut S) -> Ended<T, S::Here> {
+        self.fault(s).into()
+    }
+}
+
+fn row<T: Types>(record: &NodeRecord<T>, part: Part) -> Option<&Present<T>> {
+    record.telescope.iter().find(|present| present.part == part)
+}
+
+/// 11.8, 2: from the value at the place's column, down along the path: at a step `c.k` by the head
+/// form, which must be c, or the call is refused; at a step `.k` by the projection of that label.
+fn what_the_call_has<S: Sem>(
+    s: &mut S,
+    telling: &Telling<'_, S::T>,
+    args: &[Typed<V<S>>],
+    place: &PatPlace<S::T>,
+) -> Made<S, Typed<V<S>>> {
+    let Some(mut here) = args.get(place.column).copied() else {
+        return Err(telling.broken(s));
     };
-    for c in &node.left {
-        let counts = match alive.iter().find(|a| a.clause == c.clause.id) {
-            Some(clause) => match slot.and_then(|slot| clause.open_at(slot).next()) {
-                Some(pattern) => has_a_hypothesis(pattern),
-                None => true,
-            },
-            None => {
-                let written = match y.as_variable().and_then(|y| y.place.as_ref()) {
+    let mut so_far = PatPlace::column(place.column);
+    let no_record = |s: &mut S, slot, head| {
+        let why = Why::ArgumentOfACallAtNoRecord {
+            call: telling.call(),
+            value: slot,
+            head,
+        };
+        telling.failed(s, why)
+    };
+    for step in place.path.iter() {
+        here = match *step {
+            PatStep::Con(wanted, k) => {
+                let no_head = |s: &mut S, path: &PatPlace<S::T>| {
+                    let why = Why::CallHasNoHead {
+                        call: telling.call(),
+                        path: path.clone(),
+                        value: here,
+                        wanted,
+                    };
+                    telling.failed(s, why)
+                };
+                // The step wants a constructor: if the value's type is not a data type, or its form is not yet settled,
+                // the call has no head there and is refused without reading the value.
+                let (_, Elements::MoreThanOne(data)) =
+                    judge::formed_unsettled(s, here.ty, |s| no_head(s, &so_far))??
+                else {
+                    return Err(no_head(s, &so_far).into());
+                };
+                match judge::value_head_for_a_call(s, here.value, &data)? {
+                    // (A place's step names a field of the constructor's declaration: one that the value lacks
+                    // is antt's own fault, not the call's.)
+                    ValueHead::Con { con, fields } | ValueHead::PathCon { con, fields }
+                        if con == wanted =>
+                    {
+                        match fields.get(k) {
+                            Some(field) => *field,
+                            None => return Err(telling.broken(s)),
+                        }
+                    }
+                    _ => return Err(no_head(s, &so_far).into()),
+                }
+            }
+            PatStep::Tuple(..) => {
+                let at_none = |s: &mut S| no_record(s, here, HeadKind::Stuck);
+                // (The call's earlier arguments can make the type another one than the pattern's.)
+                match judge::formed_unsettled(s, here.ty, at_none)??.0 {
+                    Formed::Record { fields, tele, .. }
+                        if let Some(k) =
+                            step.position(fields.len(), |k| s.label_of(fields[k], k)) =>
+                    {
+                        let mut earlier = Vec::new();
+                        for f in &fields[..k] {
+                            earlier.push(s.project(here.value, *f)?);
+                        }
+                        Typed {
+                            value: s.project(here.value, fields[k])?,
+                            ty: s.tele_type(&tele, &earlier)?,
+                        }
+                    }
+                    head => return Err(no_record(s, here, HeadKind::from(&head)).into()),
+                }
+            }
+        };
+        so_far = so_far.then(*step);
+    }
+    Ok(here)
+}
+
+/// 11.8, 6. The term hands on the hypotheses of the nodes above `record` as they are, and each holds only at what its node keeps and at its own part. So θ must fix those:
+/// as they stood at `record`, under θ, they are what they are now. The first that is not, with its place.
+#[allow(clippy::type_complexity)]
+fn moved_under_a_hypothesis<'n, S: Sem>(
+    s: &mut S,
+    telling: &Telling<'_, S::T>,
+    nodes: &'n Nodes<S::T>,
+    record: &NodeRecord<S::T>,
+    theta: &Rho<S::T>,
+) -> Made<S, Option<(Option<&'n PatPlace<S::T>>, Differs<S::T>)>> {
+    let trail = &nodes.label.trail;
+    let then = row(record, Part::InHand).map_or(0, |y| y.held.made_after());
+    let compared = |s: &mut S, called, now, types: Option<(V<S>, V<S>)>| match types {
+        Some((of_the_call, ty)) => match judge::types_convert(s, of_the_call, ty)? {
+            Ok(_) => judge::converts(s, called, now, ty),
+            differ => Ok(differ),
+        },
+        None => judge::dims_equal(s, called, now),
+    };
+    for node in (nodes.list.iter()).take_while(|node| !std::ptr::eq(&***node, record)) {
+        let (NodeKind::Ind(recursion) | NodeKind::Rec(recursion)) = &node.kind else {
+            continue;
+        };
+        // The recursive fields of the constructor that stands for the node's variable here, if one does.
+        let mut recursive = None;
+        if let Some(c) = taken_at(&nodes.label, &recursion.place) {
+            let declared = s.declared_by(c, telling.call.at)?;
+            let (_, decl) = declared.con(c).expect("a constructor of its type");
+            let fields = decl.fields.iter().enumerate();
+            let fields = fields.filter(|(_, field)| field.recursive.is_some());
+            recursive = Some(fields.map(|(k, _)| k).collect::<Vec<usize>>());
+        }
+        // (a node that serves no call has its hypotheses for faces alone, which the kernel holds: 11.4)
+        if recursion.serves.is_empty() || recursive.as_ref().is_some_and(Vec::is_empty) {
+            continue;
+        }
+        let rec = matches!(node.kind, NodeKind::Rec(_));
+        for (nth, kept) in node.telescope.iter().enumerate() {
+            // (θ sends what `record` keeps to what it is now)
+            let still = |it: &Present<S::T>| it.was == kept.was && it.part == Part::Before;
+            let by_its_fields = match kept.part {
+                Part::Before if record.telescope.get(nth).is_some_and(still) => continue,
+                Part::Before => None,
+                Part::Field(k) if row(node, Part::Hypothesis(k)).is_some() => None,
+                Part::InHand if rec => recursive.as_ref(),
+                _ => continue,
+            };
+            let (was, was_ty) = kept.held.read(s, &trail[..then])?;
+            let (called, (now, ty)) = (s.under(was, theta)?, kept.held.read(s, trail)?);
+            let of_the_call = was_ty.map(|ty| s.under_type(ty, theta)).transpose()?;
+            let mut pairs = vec![(called, now, of_the_call.zip(ty))];
+            if let (Some(recursive), Some((of_the_call, ty))) = (by_its_fields, pairs[0].2) {
+                let mut fields = |value, ty| -> Made<S, _> {
+                    let formed = judge::formed_unsettled(s, ty, |s| telling.fault(s))??;
+                    let (_, Elements::MoreThanOne(data)) = formed else {
+                        return Err(telling.broken(s));
+                    };
+                    Ok(judge::value_head_for_a_call(s, value, &data)?)
+                };
+                // (a type with a `Below` has no path constructor)
+                if let (ValueHead::Con { con, fields: a }, ValueHead::Con { con: c, fields: b }) =
+                    (fields(called, of_the_call)?, fields(now, ty)?)
+                    && con == c
+                {
+                    let pair = |&k: &usize| (a[k].value, b[k].value, Some((a[k].ty, b[k].ty)));
+                    pairs = recursive.iter().map(pair).collect();
+                }
+            }
+            for (called, now, types) in pairs {
+                if let Err(differs) = compared(s, called, now, types)? {
+                    return Ok(Some((kept.place.as_ref(), differs)));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Whether a column's value, as it stood at the node, hangs on nothing that the node binds again.
+fn is_kept<S: Sem>(s: &mut S, telescope: &[Present<S::T>], column: ColumnThen<S::T>) -> Ask<bool> {
+    let mut entries = Vec::new();
+    for row in telescope {
+        if matches!(row.part, Part::Reach | Part::InHand | Part::After) {
+            let (var, itself) = (row.was, s.var(row.was));
+            let value = s.eval(&itself)?;
+            entries.push(match row.was_ty {
+                Some(ty) => SegEntry::Variable(Bound { var, value, ty }),
+                None => SegEntry::Cube(vec![(var, value)]),
+            });
+        }
+    }
+    let Some(ty) = column.ty else {
+        return Ok(false);
+    };
+    let value = column.value;
+    judge::converts_with_its_copy(s, Typed { value, ty }, &Segment { entries })
+}
+
+fn the_calls_term<S: Sem>(
+    s: &mut S,
+    nodes: &Nodes<S::T>,
+    call: &Call<S::T>,
+    args: &[Typed<V<S>>],
+    applied: &[Typed<V<S>>],
+) -> Made<S, Tm<S>> {
+    let telling = Telling {
+        label: &nodes.label,
+        call,
+    };
+    let Some(Server {
+        record,
+        recursion,
+        served: entry,
+        rec,
+    }) = server(nodes, call)
+    else {
+        // No node above the leaf has it: 11.3, 6. The tree refuses such a call before the body is
+        // read, so this is met only by a call that the elaborator did not list among the clause's calls.
+        let why = Why::NotStructural {
+            call: telling.call(),
+            columns: Vec::new(),
+            passed: Vec::new(),
+            bound_by_a_local_elim: false,
+        };
+        return Err(telling.refused(s, why));
+    };
+    // In a block of functions declared together (11.9.7) the call is of a member fₖ, which may be
+    // another than the fᵢ at whose leaf it stands. The node keeps each member's root telescope,
+    // columns and indices: it is fₖ's that steps 2 to 5 go by. The part and the hypothesis are
+    // fᵢ's own.
+    let member = match &recursion.block {
+        Some(block) => match block.get(entry.of) {
+            Some(member) => Some(member),
+            None => return Err(telling.broken(s)),
+        },
+        None => None,
+    };
+    let (telescope, columns, indices_then, goal_then) = match member {
+        Some(member) => (
+            &member.telescope,
+            &member.columns,
+            &member.indices,
+            member.goal,
+        ),
+        None => (
+            &record.telescope,
+            &record.columns,
+            &recursion.indices,
+            recursion.goal,
+        ),
+    };
+    if args.len() != columns.len() || applied.len() != entry.applied {
+        return Err(telling.broken(s));
+    }
+
+    // The part: y's present value, followed down the steps at which the call descends. The splits
+    // between 𝒩 and the leaf have given that value the shape of the clause's pattern.
+    // At an `ind` node it is a field of the case itself, and is read as that: under a face of the body, a path
+    // constructor's value is what its face says.
+    let (from, steps) = match (rec, &entry.steps[..]) {
+        (false, [down]) => (Part::Field(down.field), &[][..]),
+        (_, steps) => (Part::InHand, steps),
+    };
+    let Some(from) = row(record, from) else {
+        return Err(telling.broken(s));
+    };
+    let trail = &nodes.label.trail;
+    let (value, Some(ty)) = from.held.read(s, trail)? else {
+        return Err(telling.broken(s));
+    };
+    let mut part = Typed { value, ty };
+    for down in steps {
+        // (y's present value, and each part of it on the way down, stands at X.)
+        let (_, Elements::MoreThanOne(data)) =
+            judge::formed_unsettled(s, part.ty, |s| telling.fault(s))??
+        else {
+            return Err(telling.broken(s));
+        };
+        part = match judge::value_head_for_a_call(s, part.value, &data)? {
+            ValueHead::Con { con, fields } | ValueHead::PathCon { con, fields }
+                if con == down.con && down.field < fields.len() =>
+            {
+                fields[down.field]
+            }
+            _ => return Err(telling.broken(s)),
+        };
+    }
+    for t in applied {
+        let Formed::Pi { cod, .. } = judge::formed_unsettled(s, part.ty, |s| telling.fault(s))??.0
+        else {
+            return Err(telling.broken(s));
+        };
+        part = Typed {
+            value: s.apply(part.value, t.value)?,
+            ty: s.inst(cod, t.value)?,
+        };
+    }
+
+    // 1: the projection, read from the place at which the call descends.
+    let hypothesis = match (rec, &entry.steps[..]) {
+        (true, [_, ..]) => row(record, Part::Below),
+        (false, [down]) => row(record, Part::Hypothesis(down.field)),
+        // A call is served where it descends, so by a step at least; at an `ind` node by just one (11.4).
+        (true, []) | (false, _) => None,
+    };
+    let Some(hypothesis) = hypothesis else {
+        return Err(telling.broken(s));
+    };
+    let (hypothesis, _) = hypothesis.held.read(s, trail)?;
+    let mut pr = s.quote(hypothesis)?;
+    if rec {
+        let last = entry.steps.len() - 1;
+        for (j, down) in entry.steps.iter().enumerate() {
+            let component = if j == last {
+                2 * down.nth
+            } else {
+                2 * down.nth + 1
+            };
+            pr = s.proj_nth(pr, component);
+        }
+    }
+    let mut applied_tms = Vec::new();
+    for t in applied {
+        applied_tms.push(s.quote(t.value)?);
+    }
+    pr = lower::apply(s, pr, applied_tms);
+    // fₖ is member j at its sort; where the sort has one member there is no tuple, and no `.j`.
+    if let Some(j) = member.and_then(|member| member.component) {
+        pr = s.proj_nth(pr, j);
+    }
+
+    // 2: what the call has, for each entry that 𝒩 binds again; and θ (3), which sends y to the part,
+    // each of those entries to what was found, and every other entry of 𝒩's telescope to its present
+    // value.
+    let mut sends = Vec::new();
+    let (mut sigma, mut after) = (Vec::new(), Vec::new());
+    for present in telescope {
+        let value = match present.part {
+            Part::InHand => part.value,
+            Part::Reach | Part::After => {
+                let (value, ty) = match &present.place {
                     Some(place) => {
-                        let pattern = descent::pattern_at(s, f, c.clause, place, c.call.at);
-                        st.asked(
-                            pattern,
-                            s,
-                            Asked::new(Rule::Reach, Premise::Declared),
-                            &[],
-                            node.at,
-                        )?
+                        let has = what_the_call_has(s, &telling, args, place)?;
+                        (has.value, Some(has.ty))
                     }
-                    None => None,
+                    None => (present.held.read(s, trail)?.0, None),
                 };
-                match written {
-                    Some(descent::Written::Pat(pattern)) => has_a_hypothesis(pattern),
-                    _ => true,
-                }
-            }
-        };
-        if counts {
-            count.push(*c);
-        }
-    }
-    Ok(count)
-}
-
-/// 11.5, "By the indices": what the reading of y's indices has in hand. A leaf may be a live entry before y, which
-/// is thereby named; any other leaf is step 5's refusal.
-struct Indices<'a, T: Types> {
-    st: &'a State<T>,
-    /// All of Δ: step 1's copy takes it whole, also the entries that would stay under a rule that binds again.
-    /// Nothing is bound on its answer, and a whole telescope always has a copy, so 6.1's premise on what stays is
-    /// not wanted.
-    all: judge::AllStay<T>,
-    /// y's position.
-    y: usize,
-    at: T::At,
-    /// Where the walk stands.
-    path: TargetPlace<T>,
-    /// The earliest entry that a leaf has named so far, with the path to that leaf.
-    earliest: Option<(usize, TargetPlace<T>)>,
-    /// Every entry that a leaf has named ([`crate::state::Recursion::pinned`]).
-    named: Vec<T::Var>,
-}
-
-impl<S: Sem> Leaves<S> for Indices<'_, S::T> {
-    type No = Why<S::T>;
-    type Stopped = FailedOf<S>;
-
-    fn asked<R>(
-        &self,
-        s: &mut S,
-        answer: Ask<R>,
-        premise: Premise,
-        t: Typed<V<S>>,
-    ) -> Result<R, FailedOf<S>> {
-        (self.st).asked(answer, s, Asked::new(Rule::Reach, premise), &[t], self.at)
-    }
-
-    /// t lives before Δ's first entry.
-    fn names_nothing(&mut self, s: &mut S, t: Typed<V<S>>) -> Result<bool, FailedOf<S>> {
-        let before = judge::holds_before(s, t, self.st.delta[0].key(), &self.all);
-        Ok(self.asked(s, before, Premise::Index, t)?.is_some())
-    }
-
-    fn may_name(&mut self, x: Var<S>) -> bool {
-        let Some(i) = self.st.position(x).filter(|&i| i < self.y) else {
-            return false;
-        };
-        if self.earliest.as_ref().is_none_or(|(j, _)| i < *j) {
-            self.earliest = Some((i, self.path.clone()));
-        }
-        self.named.push(x);
-        true
-    }
-
-    fn no(&mut self, _: &mut S, leaf: Typed<V<S>>) -> Result<Option<Why<S::T>>, FailedOf<S>> {
-        Ok(Some(Why::IndexLeaf {
-            y: self.st.tell(&self.st.delta[self.y]),
-            path: self.path.clone(),
-            leaf,
-        }))
-    }
-
-    fn enter(&mut self, step: TargetStep<S::T>) {
-        self.path.path = self.path.path.then(step);
-    }
-
-    fn leave(&mut self) {
-        self.path.path = self.path.path.before();
-    }
-}
-
-/// Why the reach starts at e₀, for a refusal that is certain. Where a call's text starts it, the words can say more if
-/// e₀'s type has one element: what the call writes there converts with e₀, so to write e₀ itself is the remedy. That is
-/// sought in the second run alone (18.2), and only the words of the refusal depend on it.
-fn told<S: Sem>(
-    s: &mut S,
-    st: &State<S::T>,
-    mut start: ReachStart<S::T>,
-    e0: &Entry<S::T>,
-    at: At<S>,
-) -> Made<S, ReachStart<S::T>> {
-    if let ReachStart::Call { one_element, .. } = &mut start
-        && let Some(e) = e0.as_variable()
-        && s.seeking()
-    {
-        let by = Asked::new(Rule::Reach, Premise::TypeHead);
-        let one = judge::elements(s, e.bound.ty);
-        *one_element = st.asked(one, s, by, &[e.bound.typed()], at)?.is_ok();
-    }
-    Ok(start)
-}
-
-/// 11.5 whole: where the reach starts, its three premises, and what the node keeps for its calls.
-pub(super) fn find<S: Sem>(
-    s: &mut S,
-    f: &Function<S::T>,
-    st: &State<S::T>,
-    alive: &[Alive<S::T>],
-    node: Node<'_, '_, S::T>,
-) -> Made<S, NodeAt<S::T>> {
-    let at: At<S> = node.at;
-    let y = &st.delta[node.y];
-    let by_declared = Asked::new(Rule::Reach, Premise::Declared);
-
-    // By the calls' text: every entry that stands at a place at which some call that counts does not
-    // repeat. Only the earliest matters.
-    //
-    // Where the node stands beneath splits that y is later than (`Node::beneath`, 11.3), every call that counts is
-    // read only at the places that `super::later` accepts for EACH of them; elsewhere only the calls of clauses alive
-    // here are read. A neighboring case's clause writes another constructor in such a split's column, so read at a
-    // place beneath this case's constructor its call would name this case's field and draw the reach back across
-    // the cube. That holds of an inner such split as of the outermost: neither restricts the pool (11.3 (a)).
-    let count = that_count(s, f, st, alive, &node)?;
-    let of_this_case = |c: &InClause<'_, S::T>| alive.iter().any(|a| a.clause == c.clause.id);
-    let mut start: Option<(usize, ReachStart<S::T>)> = (node.whole)
-        .filter(|first| *first < node.y)
-        .map(|first| (first, ReachStart::Block));
-    // A block does not read the calls' text: its reach starts as above, whatever they write (11.9.4).
-    if node.whole.is_none() {
-        'entries: for (i, entry) in st.delta[..node.y].iter().enumerate() {
-            for place in places(entry) {
-                let all_are_read = node.beneath.iter().all(|n| super::later(n, place));
-                for c in count.iter().filter(|c| all_are_read || of_this_case(c)) {
-                    let repeats = descent::repeats(s, f, *c, super::read_at(alive, c, place));
-                    if !st.asked(repeats, s, by_declared, &[], at)? {
-                        let call = CallAt::of(c.call);
-                        let place = place.clone();
-                        // (`one_element` is for the words, and is sought where a refusal is certain: `told`.)
-                        let by_a_call = ReachStart::Call {
-                            call,
-                            place,
-                            one_element: false,
-                        };
-                        start = Some((i, by_a_call));
-                        break 'entries;
-                    }
-                }
-            }
-        }
-    }
-
-    // By the indices. Every index is read to its end, whatever the text has named: step 5 refuses.
-    let mut reading = Indices {
-        st,
-        all: judge::whole_from(st, st.delta[0].key()),
-        y: node.y,
-        at,
-        path: TargetPlace::index(0),
-        earliest: None,
-        named: Vec::new(),
-    };
-    for (k, t) in node.indices.iter().enumerate() {
-        reading.path = TargetPlace::index(k);
-        if let Some(why) = depend::read_down(s, &mut reading, *t, at)? {
-            return Err(st.refused(s, why, at).into());
-        }
-    }
-    let pinned = std::mem::take(&mut reading.named);
-    if let Some((i, path)) = reading.earliest
-        && start.as_ref().is_none_or(|(j, _)| i < *j)
-    {
-        start = Some((i, ReachStart::Index(path)));
-    }
-
-    // With an empty reach, read y for e₀.
-    let first = start.as_ref().map_or(node.y, |(i, _)| *i);
-    let e0 = &st.delta[first];
-
-    // Premise 2: nothing stays from e₀ to y, and no cube there has a face. It is a matter of sorts and
-    // positions, and is held first: with it the copy from e₀ is well typed up to y.
-    for (i, entry) in st.delta.iter().enumerate().take(node.y).skip(first) {
-        let has_a_face = entry.as_cube().is_some_and(|cube| !cube.faces.is_empty());
-        if has_a_face || st.standing(i) == Standing::Stays {
-            let (_, starts_there_for) = start
-                .clone()
-                .expect("an entry stands from e₀ to y, so something has named e₀");
-            let why = Why::ReachNotMovable {
-                starts_there_for: told(s, st, starts_there_for, e0, at)?,
-                y: st.tell(y),
-                first_of_the_reach: st.tell(e0),
-                entry: st.tell(entry),
-            };
-            return Err(st.refused(s, why, at).into());
-        }
-    }
-
-    // 15.6, with 11.8, 4: `f r̄` is a function of all of Δᵍ, and the hypothesis is one of what the node binds again. So a
-    // node that serves a call has no entry of Δᵍ that stays, wherever it stands: an earlier split has put what stays
-    // before what it bound again, y among that. (A block has none: 11.9.3, 4.)
-    if let Some((c, ..)) = node.served.first()
-        && let Some(i) = (0..st.delta.len())
-            .find(|&i| st.delta[i].brought_in().is_some() && st.standing(i) == Standing::Stays)
-    {
-        let why = Why::NotDesigned {
-            entry: Some(st.tell(&st.delta[i])),
-            what: Undesigned::BroughtInThatStays,
-        };
-        return Err(st.refused(s, why, c.call.at).into());
-    }
-
-    // What the copy from e₀ takes (6.1): e₀ and every movable entry after it.
-    let from = st.copy_from(e0.key(), None, &[]);
-
-    // Premise 3, which 6.1 has asked before any other use of that copy.
-    let stays = judge::what_stays(
-        s,
-        st,
-        e0.key(),
-        Asked::new(Rule::Reach, Premise::Stays),
-        &from,
-    );
-    let stays = match st.asked(stays, s, Asked::new(Rule::Reach, Premise::Stays), &[], at)? {
-        Ok(stays) => stays,
-        Err((entry, no)) => {
-            // `judge::what_stays` was given `st` and a copy taken from it, so the entry that it names is live.
-            let entry = st.position(entry.var).map(|i| st.tell(&st.delta[i]));
-            let why = Why::StaysOver {
-                entry: entry.expect("what stays is live"),
-                not_before: Box::new(no.told(st)),
-            };
-            return Err(st.refused(s, why, at).into());
-        }
-    };
-
-    // Premise 1: ps lives before e₀. Its witness is what the node's term spells (11.6, 17.3).
-    let mut parameters = Vec::new();
-    for (k, p) in node.ps.iter().enumerate() {
-        let by = Asked::new(Rule::Reach, Premise::Parameters);
-        let before = judge::lives_before(s, *p, e0.key(), by, &stays);
-        let yes = match st.asked(before, s, by, &[*p], at)? {
-            Ok(yes) => yes,
-            Err(no) => {
-                let why = match &start {
-                    Some((_, start)) => Why::ParametersInTheReach {
-                        y: st.tell(y),
-                        first_of_the_reach: st.tell(e0),
-                        starts_there_for: told(s, st, start.clone(), e0, at)?,
-                        parameter: k as u32,
-                        not_before: Box::new(no.told(st)),
-                    },
-                    // y's own type would be typed over y or over what follows it.
-                    None => Why::Internal(Fault::StateBroken {
-                        invariant: Invariant::Telescope,
-                        state: st.told(),
-                    }),
+                let list = if present.part == Part::Reach {
+                    &mut sigma
+                } else {
+                    &mut after
                 };
-                return Err(st.refused(s, why, at).into());
+                list.push((present, value, ty));
+                value
             }
+            // A member's own rows are as they stood at its root. What stands before its reach is a
+            // parameter column, under the block's one binder for that position, which is an entry
+            // of fᵢ's state too: its present value is in fᵢ's record.
+            Part::Before if member.is_some() => {
+                let ours = (record.telescope.iter()).find(|ours| ours.was == present.was);
+                ours.unwrap_or(present).held.read(s, trail)?.0
+            }
+            Part::Before | Part::Stays | Part::BroughtIn => present.held.read(s, trail)?.0,
+            // What a case or the node itself has bound: the label as it stood at 𝒩 names none.
+            Part::Index(_)
+            | Part::Equation(_)
+            | Part::Field(_)
+            | Part::Hypothesis(_)
+            | Part::Below
+            | Part::Component(_) => continue,
         };
-        let witness = judge::witness(s, yes, Client::Parameters);
-        match st.asked(
-            witness,
-            s,
-            Asked::new(Rule::Reach, Premise::Witness),
-            &[*p],
-            at,
-        )? {
-            Ok(witnessed) => parameters.push(witnessed),
-            Err(fault) => return Err(st.refused(s, Why::Internal(fault), at).into()),
+        sends.push((present.was, value));
+    }
+    let theta = s.bind(&sends);
+
+    // 3: the columns are compared, from the left, each at the column's type under θ. **It halts before y's own
+    // column, for 5's `refl`s.** That column's type under θ is `X ps ē[θ]`, and the part's is `X ps v̄`: until the
+    // `refl`s have said that the two are one, neither what the call wrote nor the part is known to have the type at
+    // which they would be compared; and a later column can be typed over y.
+    let Some(in_hand) = (telescope.iter())
+        .find(|present| present.part == Part::InHand)
+        .and_then(|y| y.place.as_ref())
+        .filter(|place| place.column < columns.len())
+    else {
+        // A node on a variable at no place serves no call (11.3, 1).
+        return Err(telling.broken(s));
+    };
+    let own = in_hand.column;
+    // **It halts too before the first column that may name what 𝒩 binds again,** other than as that entry itself: θ's values are not yet known to
+    // have their entries' types, so such a column cannot be read under θ. There the types are asked first.
+    let taken = || (sigma.iter().chain(&after)).filter_map(|it| it.0.place.as_ref());
+    let may_name = (taken().filter(|place| !place.path.is_empty())).chain(&recursion.solved);
+    let halts = may_name.map(|place| place.column).min();
+    // `position` numbers the equations first and then the arguments whose types are asked, those of s̄
+    // before those of d̄; they are asked in another order: s̄'s, the equations, d̄'s.
+    let fails =
+        |position: usize, type_at: Option<&PatPlace<S::T>>, differs| Why::CallsEquationFails {
+            call: telling.call(),
+            position: position as u32,
+            type_at: type_at.cloned(),
+            differs,
+            to_write_out: entry.repeats.clone(),
+        };
+    let equations = indices_then.len();
+    // The call is refused, for `why`. If it has a blank in these columns that differs from what 𝒩 keeps there, that is told instead: whole
+    // columns first. Where 𝒩 keeps all that stands at π, `p|π[θ]` is the label's present value, and wants nothing of θ.
+    let refused = |s: &mut S, why, which: Range<usize>| -> Made<S, ()> {
+        let mut blanks = Vec::new();
+        for j in which {
+            blanks.extend(descent::blanks_at(s, &nodes.label, call, j)?);
         }
+        blanks.sort_by_key(|(place, _)| !place.path.is_empty());
+        for (place, slot) in blanks {
+            let meets = |other| at_or_beneath(&place, other) || at_or_beneath(other, &place);
+            if taken().chain([in_hand]).any(meets)
+                || recursion.solved.iter().any(meets)
+                    && !(place.path.is_empty() && is_kept(s, telescope, columns[place.column])?)
+            {
+                continue;
+            }
+            let has = what_the_call_has(s, &telling, args, &place)?;
+            if let (kept, Some(ty)) = nodes.label.read(s, slot)?
+                && judge::types_convert(s, has.ty, ty)?.is_ok()
+                && let Err(differs) = judge::converts(s, has.value, kept, ty)?
+            {
+                let why = Why::CallDiffers {
+                    call: telling.call(),
+                    place,
+                    differs,
+                    blank: true,
+                    above: false,
+                };
+                return Err(telling.refused(s, why));
+            }
+        }
+        Err(telling.refused(s, why))
+    };
+    let first_halt = halts.map_or(own, |halts| halts.min(own));
+    let not_yet_compared = halts.map_or(0..0, |_| first_halt..columns.len());
+    let the_columns_agree = |s: &mut S, which: Range<usize>| -> Made<S, ()> {
+        for j in which {
+            let (r, p) = (&args[j], &columns[j]);
+            let demanded = s.under(p.value, &theta)?;
+            let compared = match p.ty {
+                Some(ty) => {
+                    let ty = s.under_type(ty, &theta)?;
+                    judge::converts(s, r.value, demanded, ty)?
+                }
+                None => judge::dims_equal(s, r.value, demanded)?,
+            };
+            if let Err(differs) = compared {
+                let why = Why::CallDiffers {
+                    call: telling.call(),
+                    place: PatPlace::column(j),
+                    differs,
+                    blank: matches!(call.args.get(j), Some(CallArg::Blank)),
+                    above: false,
+                };
+                let which = match member {
+                    // (the label is the caller's, and at a block's root nothing inside a column is kept)
+                    Some(_) => 0..0,
+                    None if not_yet_compared.contains(&j) => not_yet_compared.clone(),
+                    None => j..j + 1,
+                };
+                return refused(s, why, which);
+            }
+        }
+        Ok(())
+    };
+    the_columns_agree(s, 0..first_halt)?;
+
+    // 5, in the motive's order. An argument with no place is asked to have the type that P gives it there; each
+    // `refl` is asked: ē[ρ ≔ s̄]ₖ ≡ v̄ₖ, v̄ being the indices in the head form of the part's type.
+    let Formed::Data { indices, .. } =
+        judge::formed_unsettled(s, part.ty, |s| telling.fault(s))??.0
+    else {
+        return Err(telling.broken(s));
+    };
+    if indices.len() != indices_then.len() {
+        return Err(telling.broken(s));
+    }
+    let mut asked = 0;
+    let mut has_its_type = |s: &mut S, present: &Present<S::T>, has| -> Made<S, ()> {
+        let has = match &present.place {
+            Some(_) if halts.is_none() => return Ok(()),
+            Some(_) => has,
+            None => present.held.read(s, trail)?.1,
+        };
+        asked += 1;
+        if let (Some(has), Some(was)) = (has, present.was_ty) {
+            let given = s.under_type(was, &theta)?;
+            if let Err(differs) = judge::types_convert(s, has, given)? {
+                let why = fails(equations + asked - 1, present.place.as_ref(), differs);
+                return refused(s, why, not_yet_compared.clone());
+            }
+        }
+        Ok(())
+    };
+    for (present, _, has) in &sigma {
+        has_its_type(s, present, *has)?;
+    }
+    for (k, (e, v)) in indices_then.iter().zip(&indices).enumerate() {
+        let (side, ty) = (s.under(e.value, &theta)?, s.under_type(e.ty, &theta)?);
+        if let Err(differs) = judge::converts(s, side, v.value, ty)? {
+            refused(s, fails(k, None, differs), not_yet_compared.clone())?;
+        }
+    }
+    // 3 goes on, as far as it can; then the rest of 5, and the rest of 3.
+    let halts = halts.unwrap_or(columns.len());
+    the_columns_agree(s, first_halt..halts)?;
+    for (present, _, has) in &after {
+        has_its_type(s, present, *has)?;
+    }
+    the_columns_agree(s, halts..columns.len())?;
+    if let Some((place, differs)) = moved_under_a_hypothesis(s, &telling, nodes, record, &theta)? {
+        let column = place.map_or(own, |place| place.column);
+        let why = Why::CallDiffers {
+            call: telling.call(),
+            place: PatPlace::column(column),
+            differs,
+            blank: matches!(call.args.get(column), Some(CallArg::Blank)),
+            above: true,
+        };
+        return Err(telling.refused(s, why));
     }
 
-    // What the node keeps for its calls (11.8).
-    let sigma = &st.delta[first..node.y];
-    let mut serves = Vec::new();
-    for (c, steps, applied) in node.served {
-        // "Repeats" is said of a function's calls of itself alone (11.9.1).
-        let of_itself = c.call.of == f.id;
-        let mut repeats: Vec<u32> = Vec::new();
-        if of_itself {
-            for place in sigma.iter().flat_map(places) {
-                let again = descent::repeats(s, f, c, super::read_at(alive, &c, place));
-                let column = place.column as u32;
-                if st.asked(again, s, by_declared, &[], at)? && !repeats.contains(&column) {
-                    repeats.push(column);
-                }
+    // 4: the term follows the motive's order: pr s̄ refl̄ d̄. What 15.4 brought into Δ at the root
+    // stands last and is no column: d̄ stops before it, and the call's term is a function of it.
+    // P binds a variable by a Π, and each cube by an extension type over all its dimensions
+    // (9.3): the kernel has an application for each, and the term says which.
+    let (mut term, mut spine) = (pr, Vec::new());
+    for (rows, equations) in [(&sigma, equations), (&after, 0)] {
+        let mut rows = rows.iter().peekable();
+        while let Some((present, value, _)) = rows.next() {
+            let Some(cube) = present.cube else {
+                spine.push(s.quote(*value)?);
+                continue;
+            };
+            let mut dims = vec![s.quote(*value)?];
+            while let Some((_, value, _)) = rows.next_if(|(next, ..)| next.cube == Some(cube)) {
+                dims.push(s.quote(*value)?);
             }
+            term = lower::apply(s, term, std::mem::take(&mut spine));
+            term = s.ext_app(term, dims);
         }
-        serves.push(Served {
-            call: c.call.id,
-            steps,
-            applied,
-            repeats,
-            of: c.call.of.0 as usize,
-        });
+        spine.extend((0..equations).map(|_| s.refl()));
     }
-    // (in the order of the calls' numbers, by which they are looked up: [`crate::state::served_among`])
-    serves.sort_by_key(|served| served.call);
-    Ok(NodeAt {
-        reach: sigma.iter().map(Entry::key).collect(),
-        serves,
-        stays,
-        parameters,
-        block: None,
-        pinned,
+    let term = lower::apply(s, term, spine);
+    let brought_in: Vec<&Present<S::T>> = (telescope.iter())
+        .filter(|present| present.part == Part::BroughtIn)
+        .collect();
+    Ok(as_a_function_of(s, term, &brought_in, sends, goal_then)?)
+}
+
+/// 11.8, 4: "the call's term is a function of them, as `f r̄` is". P binds a dimension of Δᵍ as a line (15.4: a motive
+/// lands in a universe, and a Π at 𝕀 is a pretype), while `f r̄` is a function from 𝕀. So where Δᵍ has a dimension the
+/// term is η-expanded: `the (Π Δᵍ. G[θ]) (λ Δᵍ. term Δᵍ)`. The type is stated because a λ is checked and not inferred,
+/// and the body applies the call. `sends` is θ; `goal` is G as it stood at the node.
+fn as_a_function_of<S: Sem>(
+    s: &mut S,
+    term: Tm<S>,
+    brought_in: &[&Present<S::T>],
+    mut sends: Vec<(Var<S>, V<S>)>,
+    goal: V<S>,
+) -> Ask<Tm<S>> {
+    if brought_in.iter().all(|present| present.cube.is_none()) {
+        return Ok(term);
+    }
+    sends.retain(|(was, _)| brought_in.iter().all(|present| present.was != *was));
+    s.scope(|s| {
+        // New binders for Δᵍ, each variable's type over the earlier ones; and the term applied to them as P binds them.
+        let mut binders: Vec<(Var<S>, Option<Tm<S>>)> = Vec::new();
+        let (mut applied, mut spine) = (term, Vec::new());
+        let mut rows = brought_in.iter().peekable();
+        while let Some(present) = rows.next() {
+            let Some(cube) = present.cube else {
+                let was_ty = present.was_ty.expect("a variable's row has its type (3.5)");
+                let theta = s.bind(&sends);
+                let ty = s.under_type(was_ty, &theta)?;
+                let new = Bound::fresh(s, ty, Hint::Like(present.was));
+                sends.push((present.was, new.value));
+                binders.push((new.var, Some(s.quote_type(ty)?)));
+                spine.push(s.var(new.var));
+                continue;
+            };
+            let mut of_the_cube = vec![present.was];
+            while let Some(next) = rows.next_if(|next| next.cube == Some(cube)) {
+                of_the_cube.push(next.was);
+            }
+            let hints: Vec<Hint<S::T>> = of_the_cube.iter().map(|was| Hint::Like(*was)).collect();
+            let dims = s.fresh_dims(&hints);
+            sends.extend(
+                of_the_cube
+                    .iter()
+                    .zip(&dims)
+                    .map(|(was, new)| (*was, new.1)),
+            );
+            binders.extend(dims.iter().map(|new| (new.0, None)));
+            applied = lower::apply(s, applied, std::mem::take(&mut spine));
+            let dims = dims.iter().map(|new| s.var(new.0)).collect();
+            applied = s.ext_app(applied, dims);
+        }
+        let applied = lower::apply(s, applied, spine);
+        let theta = s.bind(&sends);
+        let goal = s.under_type(goal, &theta)?;
+        let (mut ty, mut function) = (s.quote_type(goal)?, applied);
+        for (x, dom) in binders.into_iter().rev() {
+            ty = match dom {
+                Some(dom) => s.pi(x, dom, ty),
+                None => s.pi_dim(x, ty),
+            };
+            function = s.lam(x, function);
+        }
+        Ok(s.ascribe(ty, function))
     })
 }

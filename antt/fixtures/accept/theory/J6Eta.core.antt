@@ -1,10 +1,9 @@
 -- expect: accept
--- theory: J6.η
+-- theory: J6.1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row J6: in_s(out_s(u)) = u. An extent is no type, so the two sides are
--- compared through a function k into a type.
+-- docs/kernel/theory.md, row J6: under φ, out_s(u) = a(*).
 
-row : (φ : 𝔽) (A B : Type 0) (u : [φ] → A) (k : Sub A [φ ↦ u *] → B) (y : Sub A [φ ↦ u *]) →
-  Path B (k y) (k (in_s (out_s y)))
-row = λ (φ : 𝔽) A B u k y. ⟨_⟩ k y
+row : (φ : 𝔽) (A : Type 0) (u : [φ] → A) (y : Sub A [φ ↦ u *]) → [φ] →
+  Path A (out_s y) (u *)
+row = λ (φ : 𝔽) A u y. λ [φ]. ⟨_⟩ u *

@@ -1,382 +1,544 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A switch selected as a jump by a table: its cases copied, then the registers of the jump.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.bits_theory.specs.Lemmas.Loops use either
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.types use Case, Class, Run
-from Rattle.machine.types use Reg as XReg
+-- Steps that write a register, and what those of a whole line give.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.types use Class
+from Rattle.machine.types use Reg as XReg, Vreg
 use Rattle.mid.specs.Graph as Mid
-use Rattle.mid.specs.Grown as MidGrown
-from Rattle.mid.specs.Meaning use target
-from Rattle.mid.specs.Shape use Below, Shaped
-from Rattle.mid.types use Otherwise, Reg-Type as MidReg, Term as MidTerm
-from Rattle.select_base.specs.Appends use OnlyOut, frame_of_out
-from Rattle.select_base.specs.Emits use Emitted-then, Frame-then, row_at
-from Rattle.select_base.specs.Lemmas.BlockRows.Ends use Edge-here, end_List, end_regs_lem
+from Rattle.mid.specs.Meaning use Regs as Words
+from Rattle.mid.specs.Shape use line_writes
+from Rattle.mid.types use Inst as MidInst, Reg-Type as Reg
 from Rattle.select_base.specs.Lemmas.BlockRows.Lines use
-    Tidy-of, class_same, kept_above, live_reading, noted_reading, reading_small, row_same
-from Rattle.select_base.specs.Lemmas.LineForms.Sending use len-rows
-from Rattle.select_base.specs.Steps use EndSelected, EndsHere, Reaches
+    Line-of, Tidy-of, after_kept, kept_above, more_of, noted_reading, one_key, reading_small
+from Rattle.select_base.specs.Lemmas.Joining use
+    Between, Fact, For, Word, grows, made_then, set_after
+from Rattle.select_base.specs.Made use Knows, Made, Nothing, Prep, SetsV, step_of
 from Rattle.select_base.specs.Views use
-    Did, Fine, ListAt, Ready, SameFrame, block_of, frame_of, graph_of, live_of, mid_block, noted_of,
-    out, past_of, point_of, reading_of, row_of, source
+    Did, Emitted, Fine, LineSelected, PairSelected, Ready, Refused, RegOk, SameFrame, after_of,
+    block_of, frame_of, graph_of, noted_of, out, past_of, reading_of, row_of
+from Rattle.select_base.specs.Words use ForBoth
 from Rattle.select_base.types use cx-Cx as Cx
-from Rattle.selected.specs.Built use Grew, choice_of
+from Rattle.selected.specs.Built use Grew, Whole, choice_of
 from Rattle.selected.specs.Chip use Chip
-from Rattle.selected.specs.Lemmas.Built use Grew-Cased, Grew-by, Grew-here, Grew-then, rows_stay
-from Rattle.selected.specs.Lemmas.Edges use Edge
-from Rattle.selected.specs.Lemmas.Kit use free_new
-from Rattle.selected.specs.Lemmas.Registers use vreg
-from Rattle.selected.specs.Lemmas.Tables use Numbered, a_case, no_cases, table-Closes
+from Rattle.selected.specs.Lemmas.Landing use
+    Becomes-scratch, Becomes-scratch_v, Becomes-set, Becomes-set_v, Fitted
+from Rattle.selected.specs.Lemmas.Lines use Gives, Value
+from Rattle.selected.specs.Lemmas.Pairs use ActsBoth, Joins-set
+from Rattle.selected.specs.Lemmas.Registers use mov_x
+from Rattle.selected.specs.Lemmas.Steps use
+    Address-sets, ButV-Scratch, Grows, Moved-new, ScratchingAll, ScratchingGeneral, SettingAll,
+    SettingWhole, havoc_sets_all, move_sets_all, move_sets_v, none_emitted, op-idles, op_sets,
+    op_sets_all, op_sets_whole, weaken
+from Rattle.selected.specs.Lemmas.Values use Address-Gives
+from Rattle.selected.specs.Selected use Joins, Live
+from Rattle.selected.specs.Steps use
+    Above, Acts, Always, Below, But, ButV, Emits, HasV, Later, Moved, Now, RealV, Setting, SettingV
 from Rattle.wide_low.specs.Func use Func
-from Rattle.wide_low.specs.Graph use graph
-from Rattle.wide_low.specs.Grown use Cased, Sized
+from Rattle.wide_low.specs.Graph use Graph, graph
+from Rattle.wide_low.specs.Meaning use core
 from Rattle.wide_low.specs.Target use Target
-from Rattle.wide_low.types use Term as LowTerm
-from RattleLemmas.Proofs.Tests use Passes-eqb_self, eq_of_Passes-eqb
+from Rattle.wide_low.types use Inst, Loc
+from Rattle.wide_run.specs.Places use Places
+from Rattle.wide_run.specs.Run use Mem
+from RattleLemmas.Instructions use perform
+from RattleLemmas.Memory use update
+from RattleLemmas.Processor use Core, set_flags, set_gpr, set_vec, set_whole
+from RattleLemmas.Proofs.Tests use either_passes
 from RattleLemmas.Tests use Passes, is_one_of
-from native.Bool use eqb
-from native.List use drop, ext_get_or, get_elem?, get_or, get_or-drop, get_or-take, length, take
-from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use none, none-ne-some, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
--- what a case reads as where a table has no row
-abbrev pub no_case : Case
-no_case = record { key = 0; to = record { id = 0 } }
-
-mod _ {S O C : Type 0} where
-  -- the first k cases of the run stand after the rows of c, and nothing else moved
-  pub record Listing (c c' : Cx S O C) (rs : Run) (k : ℕ) : Type 0 where
-    pub grew : Grew (block_of c) (row_of c) (out c) (out c')
-    pub count : (out c').ncases ≡ (out c).ncases + k
-    pub rows : (out c').ninsts ≡ (out c).ninsts
-    pub same_row : row_of c' ≡ row_of c
-    pub same_live : (q : ℕ) → live_of c' q ≡ live_of c q
-    pub copied : (i : ℕ)
-        → i < k
-        → get_or (out c').cases ((out c).ncases + i) no_case
-          ≡ get_or (source c).cases (rs.first + i) no_case
-    pub keyed : (i : ℕ) → i < k → (get_or (source c).cases (rs.first + i) no_case).key ≡ i
-
-  pub Listing-none : (c : Cx S O C) (rs : Run) → Listing c c rs 0
-  Listing-none c rs = record {
-    grew = Grew-here (block_of c) (row_of c) (out c);
-    count = omega;
-    rows = refl;
-    same_row = refl;
-    same_live = λ q. refl;
-    copied = λ i l. absurd omega;
-    keyed = λ i l. absurd omega;
-  }
+from std.Bool use Bool, true, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ⊎_elim, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use refl, subst, ◌∙◌, ◌≡◌
 
 mod _ {S O C : Type 0} {τ : Target O C} (χ : Chip τ) where
-  -- a case written: what Ready asks stays
-  pub Ready-Cased : (c c' : Cx S O C) (x : Case)
-      → OnlyOut c c'
-      → Ready χ c
-      → Sized (out c')
-      → ((out c').full ≡ false → Cased (out c) (out c') x)
-      → Ready χ c'
-  Ready-Cased c c' x o r s a = record {
-    built = s;
-    read = subst MidGrown.Sized (sym o.same_source) r.read;
-    shaped = subst Shaped (sym o.same_source) r.shaped;
-    closed = rw (o.same_tables, o.same_source) r.closed;
-    in_source = rw (o.same_source, o.same_block) r.in_source;
-    block_row = rw (o.same_first, o.same_source, o.same_block) r.block_row;
-    in_block = rw (o.same_first, o.same_at) r.in_block;
-    to_end = rw (o.same_first, o.same_at, o.same_source, o.same_block) r.to_end;
-    noted = rw o.same_tables r.noted;
-    noted_small = rw (o.same_tables, o.same_source) r.noted_small;
-    noted_read =
-        rw (o.same_tables, o.same_source, o.same_block, o.same_first, o.same_at) r.noted_read;
-    sized = rw o.same_tables r.sized;
-    kept-is = rw (o.same_kept, o.same_source) r.kept-is;
-    flowing = rw (o.same_tables, o.same_source) r.flowing;
-    reached = rw (o.same_tables, o.same_block) r.reached;
-    head = λ e.
-        let p = a e in
-        let h = r.head (sym p.full ∙ e) in
+  -- ---- a new register, and the code that fills it
+
+  pub fresh_set_v : {c c₁ c₂ : Cx S O C} {fl : Bool} {g : Vreg} {R₂ : Word τ} {R : Between τ}
+      → Did χ c c₁ [] × (Fine c₁ → (g.n ≡ (out c).nxmms) × (g.n < (out c₁).nxmms))
+      → SetsV χ c₁ c₂ fl g R₂
+      → ((u : Above) (w w₁ w₂ : Below τ) (v : ℕ)
+          → Now χ u w₁
+          → Later true w w₁
+          → Later fl w w₂
+          → HasV g.n v w₂
+          → R₂ u w₁ v
+          → R u w w₂)
+      → Prep χ c c₂ fl R
+  fresh_set_v {c} {c₁} {g = g} h b join =
+      let new : Prep χ c c₁ true (λ u w w'. (w.x ≤ g.n) × (g.n < w'.x)) = (h.0.0, h.0.1,
         record {
-          kept = rw (o.same_kept, o.same_source) h.kept;
-          regs = rw (o.same_kept, p.nregs) h.regs;
-          vectors = rw (o.same_kept, p.nxmms) h.vectors;
-          count = rw (p.count, o.same_source) h.count;
-          area = rw (p.area, o.same_source) h.area;
-          stack = rw p.outgoing h.stack;
-        };
-    below = λ e.
-        let p = a e in
-        let was = r.below (sym p.full ∙ e) in
-        let same_row : row_of c' ≡ row_of c = rw (p.blocks, o.same_block) in
-        omega (same_row, p.ninsts);
-  }
+          made = λ fine.
+              let x = h.0.2 fine in
+              (x.0, [], x.1,
+                none_emitted (step_of χ c c₁ []) _ refl (grows χ x.1)
+                  λ u t e n vals. (omega ((h.1 fine).0), (h.1 fine).1));
+        }) in
+      made_then χ new b (λ u w k p. tt)
+        λ u w w₁ k p l r. (tt,
+          λ w₂ m' z.
+            let later = Moved-new l z.but (λ q e. absurd e) λ q e. omega r.0 in
+            record {
+              memory = z.memory;
+              later = later;
+              says = join u w w₁ w₂ _ k l later (omega (r.1, z.but.more_vectors), refl) z.says;
+            })
 
--- rows below a kept count read the same
-take_same : {A : Type 0} (a b : List A) (m i : ℕ) (d : A)
-    → take m a ≡ take m b
-    → i < m
-    → get_or a i d ≡ get_or b i d
-take_same {A = A} a b m i d e l =
-    sym (get_or-take m a i d l) ∙ ap (λ (x : List A). get_or x i d) e ∙ get_or-take m b i d l
+  -- a new vector register, and no code
+  pub fresh_v : {c c₁ : Cx S O C} {g : Vreg}
+      → Did χ c c₁ [] × (Fine c₁ → (g.n ≡ (out c).nxmms) × (g.n < (out c₁).nxmms))
+      → Prep χ c c₁ true λ u w w'. (w.x ≤ g.n) × (g.n < w'.x) × (w'.regs ≡ w.regs)
+  fresh_v {c} {c₁} h = (h.0.0, h.0.1,
+      record {
+        made = λ fine.
+            let x = h.0.2 fine in
+            (x.0, [], x.1,
+              none_emitted (step_of χ c c₁ []) _ refl (grows χ x.1)
+                λ u t e n vals. (omega ((h.1 fine).0), (h.1 fine).1, refl));
+      })
 
-one_more :
-    {A : Type 0} (l : List A) (m : ℕ) (d x : A) → take 1 (drop m l) ≡ x ∷ [] → get_or l m d ≡ x
-one_more {A = A} l m d x e =
-    let at : get_or (take 1 (drop m l)) 0 d ≡ get_or (drop m l) 0 d =
-      get_or-take 1 (drop m l) 0 d omega in
-    let m_is : m + 0 ≡ m = omega in
-    let first : get_or (drop m l) 0 d ≡ get_or l m d =
-      get_or-drop m l 0 d ∙ ap (λ (n : ℕ). get_or l n d) m_is in
-    sym first ∙ sym at ∙ ap (λ (y : List A). get_or y 0 d) e
+  -- a step writes a vector register that was not in use before the step ahead of it
+  pub set_new_all :
+      {c c₁ c₂ : Cx S O C} {fl : Bool} {g : ℕ} {P₂ : Fact τ} {R₁ : Between τ} {R₂ : Word τ}
+      {R : Between τ}
+      → Prep χ c c₁ true R₁
+      → Made χ c₁ c₂ P₂ (SettingAll fl g R₂)
+      → ((u : Above) (w w₁ : Below τ)
+          → Now χ u w₁
+          → Later true w w₁
+          → R₁ u w w₁
+          → (w.x ≤ g)
+            × P₂ u w₁
+            × ((w₂ : Below τ) → w₁.x ≤ w₂.x → R₂ u w₁ (w₂.regs.vec g) → R u w w₂))
+      → Prep χ c c₂ fl R
+  set_new_all a b join =
+      made_then χ a b (λ u w k p. tt)
+        λ u w w₁ k p l r.
+          let j = join u w w₁ k l r in
+          (j.1,
+            λ w₂ m' z. record {
+              memory = z.memory;
+              later = Moved-new l z.but (λ q e. absurd e) λ q e. omega j.0;
+              says = j.2 w₂ z.but.more_vectors z.says;
+            })
 
-mod _ {S O C : Type 0} where
-  -- one more case
-  pub Listing-step : (c c₂ c₃ : Cx S O C) (rs : Run) (k : ℕ) (x : Case)
-      → Listing c c₂ rs k
-      → SameFrame c₂ c₃
-      → Cased (out c₂) (out c₃) x
-      → x ≡ get_or (source c).cases (rs.first + k) no_case
-      → x.key ≡ k
-      → ((q : ℕ) → live_of c₃ q ≡ live_of c₂ q)
-      → row_of c₃ ≡ row_of c₂
-      → Listing c c₃ rs (k + 1)
-  Listing-step c c₂ c₃ rs k x h f a is key live row = record {
-    grew = Grew-then h.grew (Grew-Cased a);
-    count = omega (a.ncases, h.count);
-    rows = a.ninsts ∙ h.rows;
-    same_row = row ∙ h.same_row;
-    same_live = λ q. live q ∙ h.same_live q;
-    copied = λ i l.
-        either
-          (get_or (out c₃).cases ((out c).ncases + i) no_case
-            ≡ get_or (source c).cases (rs.first + i) no_case)
-          i k
-          (λ m.
-            let kept : Grew (block_of c₂) (row_of c₂) (out c₂) (out c₃) = Grew-Cased a in
-            take_same (out c₃).cases (out c₂).cases (out c₂).ncases ((out c).ncases + i) no_case
-              kept.cases (omega h.count)
-            ∙ h.copied i m)
-          λ m.
-            let at : (out c).ncases + i ≡ (out c₂).ncases = omega h.count in
-            let e : i ≡ k = omega in
-            rw (at, e) (one_more (out c₃).cases (out c₂).ncases no_case x a.new ∙ is);
-    keyed = λ i l.
-        either ((get_or (source c).cases (rs.first + i) no_case).key ≡ i) i k (λ m. h.keyed i m)
-          λ m. let e : i ≡ k = omega in rw e (ap (λ (y : Case). y.key) (sym is) ∙ key);
-  }
+  pub fresh_set_all : {c c₁ c₂ : Cx S O C} {fl : Bool} {g : Vreg} {R₂ : Word τ} {R : Between τ}
+      → Did χ c c₁ [] × (Fine c₁ → (g.n ≡ (out c).nxmms) × (g.n < (out c₁).nxmms))
+      → Made χ c₁ c₂ Always (SettingAll fl g.n R₂)
+      → ((u : Above) (w w₁ w₂ : Below τ)
+          → Now χ u w₁
+          → w₁.regs ≡ w.regs
+          → w.x ≤ g.n
+          → g.n < w₂.x
+          → R₂ u w₁ (w₂.regs.vec g.n)
+          → R u w w₂)
+      → Prep χ c c₂ fl R
+  fresh_set_all h b join =
+      set_new_all (fresh_v h) b
+        λ u w w₁ k l r. (r.0, tt, λ w₂ more z. join u w w₁ w₂ k r.2 r.0 (omega r.1) z)
 
-true_of : (b : Bool) → Passes b → b ≡ true
-true_of true t = refl
-true_of false t = absurd t
+  pub set_new_whole :
+      {c c₁ c₂ : Cx S O C} {fl : Bool} {g : ℕ} {P₂ : Fact τ} {R₁ : Between τ} {R₂ : Word τ}
+      {R : Between τ}
+      → Prep χ c c₁ true R₁
+      → Made χ c₁ c₂ P₂ (SettingWhole fl g R₂)
+      → ((u : Above) (w w₁ : Below τ)
+          → Now χ u w₁
+          → Later true w w₁
+          → R₁ u w w₁
+          → (w.x ≤ g)
+            × P₂ u w₁
+            × ((w₂ : Below τ)
+                → w₁.x ≤ w₂.x
+                → R₂ u w₁ (w₂.regs.vec g + 2 ^ 128 * w₂.regs.high g)
+                → R u w w₂))
+      → Prep χ c c₂ fl R
+  set_new_whole a b join =
+      made_then χ a b (λ u w k p. tt)
+        λ u w w₁ k p l r.
+          let j = join u w w₁ k l r in
+          (j.1,
+            λ w₂ m' z. record {
+              memory = z.memory;
+              later = Moved-new l z.but (λ q e. absurd e) λ q e. omega j.0;
+              says = j.2 w₂ z.but.more_vectors z.says;
+            })
 
-false_of : (b : Bool) → (Passes b → ⊥) → b ≡ false
-false_of true h = absurd (h tt)
-false_of false h = refl
+  -- ---- one instruction
+  pub Did-Made :
+      {c c' : Cx S O C} {code : List (Inst O)} {P : Fact τ}
+      {R : Above → Below τ → Below τ → Mem → Type 0}
+      → Did χ c c' code
+      → (Grows (step_of χ c c' code) → Emits (step_of χ c c' code) P R)
+      → Made χ c c' P R
+  Did-Made {code = code} d f =
+      (d.0, d.1, record { made = λ fine. let x = d.2 fine in (x.0, code, x.1, f (grows χ x.1)) })
 
-mod _ {S O C : Type 0} {τ : Target O C} (χ : Chip τ) where
-  -- a turn of the loop: the case tested, then written
-  pub table_step : (c₀ c₁ c₂ c₃ : Cx S O C) (rs : Run) (k first : ℕ) (x : Case)
-      → k + 1 ≤ rs.len
-      → first ≡ (out c₀).ncases
-      → SameFrame c₀ c₁
-      → (Fine c₁ → Fine c₀ × Listing c₀ c₁ rs k)
-      → Ready χ c₂
-      → SameFrame c₁ c₂
-      → (Fine c₂ → (c₂ ≡ c₁) × (x.key ≡ k))
-      → OnlyOut c₂ c₃
-      → Sized (out c₃)
-      → ((out c₃).full ≡ false → Cased (out c₂) (out c₃) x)
-      → x ≡ get_or (source c₀).cases (rs.first + k) no_case
-      → (k + 1 ≤ rs.len)
-        × Ready χ c₃
-        × SameFrame c₀ c₃
-        × (first ≡ (out c₀).ncases)
-        × (Fine c₃ → Fine c₀ × Listing c₀ c₃ rs (k + 1))
-  table_step c₀ c₁ c₂ c₃ rs k first x more at f₁ listed r₂ f₂ joined o s a is =
-      let f₂₃ = frame_of_out c₂ c₃ o in
-      (more, Ready-Cased χ c₂ c₃ x o r₂ s a, Frame-then f₁ (Frame-then f₂ f₂₃), at,
-        λ fine.
-          let p = a fine.0 in
-          let fine₂ : Fine c₂ =
-            (rw (← p.full) fine.0, rw (← o.same_outcome) fine.1, rw (← o.same_tables) fine.2) in
-          let j = joined fine₂ in
-          let fine₁ : Fine c₁ = subst (λ (y : Cx S O C). Fine y) j.0 fine₂ in
-          let q = listed fine₁ in
-          let h₂ : Listing c₀ c₂ rs k = subst (λ (y : Cx S O C). Listing c₀ y rs k) (sym j.0) q.1 in
-          (q.0,
-            Listing-step c₀ c₂ c₃ rs k x h₂ f₂₃ p is j.1
-              (λ q'. rw (o.same_tables, o.same_source, o.same_block))
-              (rw (p.blocks, o.same_block))))
+  pub op_set_if : {c c' : Cx S O C} {op : O} (g : XReg) {P : Fact τ} {R : Word τ}
+      → Did χ c c' (Inst.Op op ∷ [])
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → P u w
+          → (v : ℕ) × (perform (τ.meaning op) (core w.regs u.memory)
+              ≡ some (set_gpr (core w.regs u.memory) g.n v))
+            × R u w v)
+      → Made χ c c' P (Setting true g.n R)
+  op_set_if {op = op} g d f = Did-Made d λ more. op_sets _ op g.n _ _ refl more f
 
--- cases with the keys n, n + 1 and on
-Numbered-of : (xs : List Case) (n : ℕ)
-    → ((i : ℕ) → i < length xs → (get_or xs i no_case).key ≡ n + i)
-    → Numbered n (map (λ c. (c.key, c.to.id)) xs) (map (λ c. c.to.id) xs)
-Numbered-of [] n h = no_cases
-Numbered-of (x ∷ xs) n h =
-    let zero_key : x.key ≡ n = h 0 omega ∙ omega in
-    rw zero_key (a_case (Numbered-of xs (suc n) λ i l. h (suc i) omega ∙ omega))
+  pub op_set_all : {c c' : Cx S O C} {op : O} (g : Vreg) {P : Fact τ} {R : Word τ}
+      → Did χ c c' (Inst.Op op ∷ [])
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → P u w
+          → (v : ℕ) × (perform (τ.meaning op) (core w.regs u.memory)
+              ≡ some (set_vec (core w.regs u.memory) g.n v))
+            × R u w v)
+      → Made χ c c' P (SettingAll true g.n R)
+  op_set_all {op = op} g d f = Did-Made d λ more. op_sets_all _ op g.n _ _ refl more f
 
--- the block at position x is what the key n + x finds
-pub Numbered-target : {n : ℕ} {cases : List (ℕ × ℕ)} {ls : List ℕ} (x l : ℕ)
-    → Numbered n cases ls
-    → get_elem? ls x ≡ some l
-    → target cases none (n + x) ≡ some l
-Numbered-target x l no_cases e = absurd (none-ne-some _ e)
-Numbered-target {n} zero l (a_case {l = b} {cases = cases} {ls = ls} k) e =
-    let same : n + 0 ≡ n = omega in rw (same, true_of (eqb n n) (Passes-eqb_self n)) e
-Numbered-target {n} (suc x) l (a_case {l = b} {cases = cases} {ls = ls} k) e =
-    let at : suc n + x ≡ n + suc x = omega in
-    let apart : eqb n (n + suc x) ≡ false =
-      false_of (eqb n (n + suc x)) λ t. omega (eq_of_Passes-eqb n (n + suc x) t) in
-    rw (apart, ← at) (Numbered-target x l k e)
+  pub op_set_whole : {c c' : Cx S O C} {op : O} (g : Vreg) {P : Fact τ} {R : Word τ}
+      → Did χ c c' (Inst.Op op ∷ [])
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → P u w
+          → (v : ℕ) × (perform (τ.meaning op) (core w.regs u.memory)
+              ≡ some (set_whole (core w.regs u.memory) g.n v))
+            × R u w v)
+      → Made χ c c' P (SettingWhole true g.n R)
+  op_set_whole {op = op} g d f = Did-Made d λ more. op_sets_whole _ op g.n _ _ refl more f
 
-mod _ {S O C : Type 0} {τ : Target O C} (χ : Chip τ) where
-  -- the run lies in the table of cases
-  pub within_of : (c : Cx S O C) (rs : Run) (on : MidReg)
+  pub op_idle : {c c' : Cx S O C} {op : O}
+      → Did χ c c' (Inst.Op op ∷ [])
+      → ((k : Core τ.isa) → perform (τ.meaning op) k ≡ some (set_flags k k.flags))
+      → Nothing χ c c'
+  op_idle {op = op} d f = Did-Made d λ more. op-idles _ op refl more f
+
+  pub moved_v : {c c' : Cx S O C} (g h : Vreg)
+      → Did χ c c' (mov_x g h)
+      → SetsV χ c c' true g λ u w v. v ≡ w.regs.vec h.n % 2 ^ 64
+  moved_v g h d = Did-Made d λ more. move_sets_v _ g h refl more
+
+  pub havocked_all : {c c' : Cx S O C} (g : Vreg)
+      → Did χ c c' (Inst.Havoc (Loc.Xmm g) ∷ [])
+      → Made χ c c' Always (SettingAll true g.n λ u w v. Unit {0})
+  havocked_all g d = Did-Made d λ more. havoc_sets_all _ g refl more
+
+  pub moved_all : {c c' : Cx S O C} (g h : Vreg)
+      → Did χ c c' (mov_x g h)
+      → Made χ c c' Always (SettingAll true g.n λ u w v. v ≡ w.regs.vec h.n)
+  moved_all g h d = Did-Made d λ more. move_sets_all _ g h refl more
+
+  -- ---- a whole line
+  pub Fitted-of :
+      (π : ℕ → Places) (L : Graph τ) (c c' : Cx S O C) (live₀ : Live) (enter : List (Inst O))
+      (live : Live) (code : List (Inst O))
       → Ready χ c
-      → EndsHere c (MidTerm.Switch on rs Otherwise.Stuck)
-      → rs.first + rs.len ≤ (source c).ncases
-  within_of c rs on r here =
-      let b = block_of c in
-      let inside : b < length (source c).blocks =
-        omega (r.in_source, r.read.nblocks, r.read.blocks) in
-      let runs = r.shaped.block_runs b (mid_block c) r.in_source (
-        row_at (source c).blocks b
-          (record { insts = record { first = 0; len = 0 }; term = MidTerm.Stuck }) inside) in
-      rw here.0 at runs.1
+      → Fine c
+      → L.outgoing ≡ (out c).outgoing
+      → ((r : ℕ) → Passes (is_one_of (noted_of c') r) → Passes (live r))
+      → ((r : ℕ) → Passes (live r) → r < (frame_of χ c).regs)
+      → Fitted π
+          (graph_of c)
+          L
+          (choice_of (frame_of χ c) live₀ enter)
+          (past_of c)
+          live
+          (step_of χ c c' code)
+  Fitted-of π L c c' live₀ enter live code r f same more small =
+      let h = r.head f.0 in
+      record {
+        scene = rw same;
+        reads = more;
+        small = small;
+        tidy = Tidy-of χ c live₀ enter h;
+        apart = kept_above χ c r f;
+        general = h.regs;
+        vectors = rw (← h.kept) h.vectors;
+      }
 
-  -- the register that a switch reads stands at the end of its block
-  pub on_read : (c : Cx S O C) (on : MidReg) (rs : Run)
+  pub Fitted-line :
+      (π : ℕ → Places) (L : Graph τ) (c c' : Cx S O C) (live₀ : Live) (enter code : List (Inst O))
       → Ready χ c
-      → EndsHere c (MidTerm.Switch on rs Otherwise.Stuck)
-      → ListAt (point_of c) [ on.id ]
-  on_read c on rs r here =
-      let low : Below (source c).nregs [ on.id ] = rw here.0 at (end_regs_lem χ c r) in
-      end_List χ c (MidTerm.Switch on rs Otherwise.Stuck) [ on.id ] r here (λ q t. t) low
+      → Fine c
+      → Ready χ c'
+      → SameFrame c c'
+      → L.outgoing ≡ (out c).outgoing
+      → Fitted π
+          (graph_of c)
+          L
+          (choice_of (frame_of χ c) live₀ enter)
+          (past_of c)
+          (reading_of c')
+          (step_of χ c c' code)
+  Fitted-line π L c c' live₀ enter code r f r' s same =
+      Fitted-of π L c c' live₀ enter (reading_of c') code r f same (noted_reading c')
+        λ q t. rw s.same_source at (reading_small χ c' r' q t)
 
-get_or-rows : {A : Type 0} (l : List A) (r : Run) (i : ℕ) (d : A)
-    → i < r.len
-    → get_or (rows l r) i d ≡ get_or l (r.first + i) d
-get_or-rows l r i d h = get_or-take r.len (drop r.first l) i d h ∙ get_or-drop r.first l i d
-
-mod _ {S O C : Type 0} where
-  -- the cases of a finished function are those of the source
-  cases_copied : (c c₁ : Cx S O C) (g : Func O C) (rs run : Run)
-      → Listing c c₁ rs rs.len
-      → run.first ≡ (out c).ncases
-      → run.len ≡ rs.len
-      → take (out c₁).ncases g.cases ≡ take (out c₁).ncases (out c₁).cases
-      → rs.first + rs.len ≤ length (source c).cases
-      → (out c₁).ncases ≤ length (out c₁).cases
-      → rows g.cases run ≡ rows (source c).cases rs
-  cases_copied c c₁ g rs run h first len kept inside room =
-      let within : run.first + run.len ≤ (out c₁).ncases = omega h.count in
-      rows_stay g.cases (out c₁).cases (out c₁).ncases run within kept
-      ∙ ext_get_or no_case (rows (out c₁).cases run) (rows (source c).cases rs)
-          (len-rows (out c₁).cases run omega ∙ len ∙ sym (len-rows (source c).cases rs inside))
-          λ i l.
-            let small : i < rs.len = omega (len-rows (out c₁).cases run omega) in
-            let at : run.first + i ≡ (out c).ncases + i = ap (λ (n : ℕ). n + i) first in
-            get_or-rows (out c₁).cases run i no_case omega
-            ∙ rw at (h.copied i small)
-            ∙ sym (get_or-rows (source c).cases rs i no_case small)
-
-mod _ {S O C : Type 0} {τ : Target O C} (χ : Chip τ) where
-  pub Table-selected :
-      (c c₁ c₂ c₃ c₄ : Cx S O C) (on : MidReg) (rs : Run) (index base go : XReg) (run : Run)
+  pub line_set :
+      {c c' : Cx S O C} {fl : Bool} {g : ℕ} {P : Fact τ} {R : Word τ} (i : MidInst) (d : Reg)
+      (f : Value)
       → Ready χ c
-      → EndsHere c (MidTerm.Switch on rs Otherwise.Stuck)
-      → Ready χ c₁
-      → SameFrame c c₁
-      → (Fine c₁ → Fine c × Listing c c₁ rs rs.len)
-      → Did χ c₁ c₂ []
-      → (Fine c₂
-          → Passes (is_one_of (noted_of c₂) on.id)
-            × (index ≡ vreg τ on)
-            × ((frame_of χ c₁).class on.id ≡ Class.Int))
-      → Did χ c₂ c₃ []
-      → (Fine c₃ → (base.n ≡ (out c₂).nregs) × (base.n < (out c₃).nregs))
-      → Did χ c₃ c₄ []
-      → (Fine c₄ → (go.n ≡ (out c₃).nregs) × (go.n < (out c₄).nregs))
-      → (run.first ≡ (out c).ncases)
-      → (run.len ≡ (out c₄).ncases - (out c).ncases)
-      → EndSelected χ c c₄
-          (Mid.switch on.id (map (λ x. (x.key, x.to.id)) (rows (source c).cases rs)) none)
-          (LowTerm.Table index base go run)
-  Table-selected c c₁ c₂ c₃ c₄ on rs index base go run r here r₁ f₁ listed d₂ p₂ d₃ p₃ d₄ p₄
-        at_first at_len =
-      (d₄.0, Frame-then f₁ (Frame-then d₂.1 (Frame-then d₃.1 d₄.1)),
-        λ fine.
-          let q₄ = d₄.2 fine in
-          let q₃ = d₃.2 q₄.0 in
-          let q₂ = d₂.2 q₃.0 in
-          let q₁ = listed q₂.0 in
-          let h = q₁.1 in
-          let f₁₄ = Frame-then d₂.1 (Frame-then d₃.1 d₄.1) in
-          let f₀₄ = Frame-then f₁ f₁₄ in
-          let e₁₃ = Emitted-then q₂.1 q₃.1 in
-          let e₁₄ = Emitted-then e₁₃ q₄.1 in
-          let reach : Reaches c c₄ [] = record {
-            cases = (out c₁, h.grew, h.rows, e₁₄.rows);
-            same_row = row_same c₁ c₄ [] f₁₄ e₁₄ ∙ h.same_row;
-            fewer_live = λ q t. rw (e₁₄.same_live q ∙ h.same_live q) at t;
-          } in
-          (q₁.0, [], reach,
-            λ π live enter g grew whole.
-              let κ = choice_of (frame_of χ c) live enter in
-              let reading = reading_of c₄ in
-              let p₂' = p₂ q₃.0 in
-              let p₃' = p₃ q₄.0 in
-              let p₄' = p₄ fine in
-              let head = r.head q₁.0.0 in
-              let tidy = Tidy-of χ c live enter head in
-              let row₁ : row_of c ≤ (out c₁).ninsts = rw (← h.same_row) (r₁.below q₂.0.0) in
-              let after₁ : Grew (block_of c) (row_of c) (out c₁) g =
-                Grew-then (Grew-by row₁ e₁₄.rows) grew in
-              let early = Grew-then h.grew after₁ in
-              let more : (q : ℕ) → Passes (live_of c q) → Passes (reading q) =
-                λ q t. live_reading c₁ c₄ [] e₁₄ q (rw (h.same_live q) t) in
-              let e₂₄ = Emitted-then q₃.1 q₄.1 in
-              let lived : Passes (reading on.id) =
-                noted_reading c₄ on.id (e₂₄.noted_more on.id p₂'.0) in
-              let class : κ.class on.id ≡ Class.Int =
-                sym (class_same χ c c₁ on.id f₁.same_source) ∙ p₂'.2 in
-              let bound : (q : ℕ) → Passes (reading q) → q < κ.regs =
-                λ q t. rw (← f₀₄.same_source) (reading_small χ c₄ d₄.0 q t) in
-              let dead : ¬ (Passes (reading κ.regs)) =
-                λ t. let sm : κ.regs < κ.regs = bound _ t in omega in
-              let room = kept_above χ c r q₁.0 in
-              let low₂ : κ.fresh ≤ base.n =
-                omega (p₃'.0, head.regs, h.grew.regs, q₂.1.rows.nregs) in
-              let low₃ : κ.fresh ≤ go.n =
-                omega (p₄'.0, p₃'.1, head.regs, h.grew.regs, q₂.1.rows.nregs, q₃.1.rows.nregs) in
-              let xs = rows (source c).cases rs in
-              let inside : rs.first + rs.len ≤ length (source c).cases =
-                omega (within_of χ c rs on r here, r.read.ncases, r.read.cases) in
-              let long : length xs ≡ rs.len = len-rows (source c).cases rs inside in
-              let copy : rows g.cases run ≡ xs =
-                cases_copied c c₁ g rs run h at_first (omega (at_len, h.count, e₁₄.rows.ncases))
-                  after₁.cases inside (omega (r₁.built.ncases, r₁.built.cases)) in
-              let numbered : Numbered 0 (map (λ x. (x.key, x.to.id)) xs) (map (λ x. x.to.id) xs) =
-                Numbered-of xs 0 λ i l.
-                  let small : i < rs.len = omega long in
-                  ap (λ (y : Case). y.key) (get_or-rows (source c).cases rs i no_case small)
-                  ∙ h.keyed i small
-                  ∙ omega in
-              let edges : (x l : ℕ)
-                  → get_elem? (map (λ x. x.to.id) xs) x ≡ some l
-                  → Edge π (graph_of c) (graph τ g) κ reading l =
-                λ x l e.
-                  Edge-here χ π c live enter g reading (MidTerm.Switch on rs Otherwise.Stuck) l r
-                    q₁.0 here early whole (0 + x, Numbered-target x l numbered e) more in
-              rw (copy, p₂'.1)
-                (table-Closes π (graph_of c) (graph τ g) κ (past_of c) reading on
-                  (map (λ x. (x.key, x.to.id)) xs) base.n go.n (map (λ x. x.to.id) xs) lived class
-                  numbered (free_new κ tidy reading κ.regs base.n low₂ bound room)
-                  (free_new κ tidy reading κ.regs go.n low₃ bound room) dead edges)))
+      → RegOk c d
+      → Gives i d.id f
+      → line_writes (Mid.plain i) ≡ d.id ∷ []
+      → Made χ c c' P (Setting fl g R)
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → Acts i u
+          → P u w × ((v : ℕ) → R u w v → For τ Class.Int g d u × (v ≡ f u.area u.regs u.memory)))
+      → LineSelected χ c c' i
+  line_set {c} {c'} {fl} i d f ready ok gives writes a join = Line-of χ c c' i ready a.0 a.1 λ fine.
+      let x = a.2.made fine in
+      (x.0, x.1, x.2,
+        λ π live enter h grew whole same tidy.
+          Becomes-set π (graph_of c) (graph τ h) _ (past_of c) (reading_of c') (after_of c i) _ fl i
+            f d.id (Fitted-line π (graph τ h) c c' live enter x.1 ready x.0 a.0 a.1 same) gives ok
+            (more_of c c' x.1 i d.id x.2 writes)
+            (weaken x.3 λ u w k p. ((join u w k p).0,
+              λ w' m' z.
+                let j = (join u w k p).1 _ z.says in
+                record {
+                  memory = z.memory;
+                  but = subst (λ (y : ℕ). But fl y w w') j.0.0 z.but;
+                  says = (j.0.1, rw (← j.0.0) j.1);
+                })))
+
+  -- the address of a byte of the image, put in the register of `to`
+  pub Address-line : {c c₁ c₂ : Cx S O C} {dst : XReg} (to : Reg) (at : ℕ)
+      → Ready χ c
+      → RegOk c to
+      → Knows χ c c₁ (For τ Class.Int dst.n to)
+      → Did χ c₁ c₂ (Inst.Address dst at ∷ [])
+      → LineSelected χ c c₂ (MidInst.Address to at)
+  Address-line {dst = dst} to at ready ok def d =
+      line_set _ to _ ready ok (Address-Gives to at) refl
+        (set_after χ
+          {R = λ u w v. For τ Class.Int dst.n to u × (v ≡ u.memory.space.symbol at % 2 ^ 64)} def
+          (Did-Made d λ more. Address-sets _ dst at refl more) λ u w w₁ v n l for is. (for, is))
+        λ u w n acts. (tt, λ v is. is)
+
+  pub line_set_v :
+      {c c' : Cx S O C} {fl : Bool} {g : ℕ} {P : Fact τ} {R : Word τ} (i : MidInst) (d : Reg)
+      (f : Value)
+      → Ready χ c
+      → Gives i d.id f
+      → line_writes (Mid.plain i) ≡ d.id ∷ []
+      → Made χ c c' P (SettingV fl g R)
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → Acts i u
+          → P u w × ((v : ℕ) → R u w v → For τ Class.Float g d u × (v ≡ f u.area u.regs u.memory)))
+      → LineSelected χ c c' i
+  line_set_v {c} {c'} {fl} i d f ready gives writes a join = Line-of χ c c' i ready a.0 a.1 λ fine.
+      let x = a.2.made fine in
+      (x.0, x.1, x.2,
+        λ π live enter h grew whole same tidy.
+          Becomes-set_v π (graph_of c) (graph τ h) _ (past_of c) (reading_of c') (after_of c i) _ fl
+            i f d.id (Fitted-line π (graph τ h) c c' live enter x.1 ready x.0 a.0 a.1 same) gives
+            (more_of c c' x.1 i d.id x.2 writes)
+            (weaken x.3 λ u w k p. ((join u w k p).0,
+              λ w' m' z.
+                let j = (join u w k p).1 _ z.says in
+                record {
+                  memory = z.memory;
+                  but = subst (λ (y : ℕ). ButV fl y w w') j.0.0 z.but;
+                  says = (j.0.1, rw (← j.0.0) j.1);
+                })))
+
+  pub line_scratch :
+      {c c' : Cx S O C} {fl : Bool} {g : ℕ} {P : Fact τ} {R : Word τ} (i : MidInst) (d : Reg)
+      (f : Value)
+      → Ready χ c
+      → RegOk c d
+      → Gives i d.id f
+      → line_writes (Mid.plain i) ≡ d.id ∷ []
+      → Made χ c c' P (ScratchingGeneral fl g R)
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → Acts i u
+          → P u w × ((v : ℕ) → R u w v → For τ Class.Int g d u × (v ≡ f u.area u.regs u.memory)))
+      → LineSelected χ c c' i
+  line_scratch {c} {c'} {fl} i d f ready ok gives writes a join =
+      Line-of χ c c' i ready a.0 a.1 λ fine.
+        let x = a.2.made fine in
+        (x.0, x.1, x.2,
+          λ π live enter h grew whole same tidy.
+            Becomes-scratch π (graph_of c) (graph τ h) _ (past_of c) (reading_of c') (after_of c i)
+              _ fl i f d.id (Fitted-line π (graph τ h) c c' live enter x.1 ready x.0 a.0 a.1 same)
+              gives ok (more_of c c' x.1 i d.id x.2 writes)
+              (weaken x.3 λ u w k p. ((join u w k p).0,
+                λ w' m' z.
+                  let j = (join u w k p).1 _ z.says in
+                  record {
+                    memory = z.memory;
+                    but = subst (λ (y : ℕ). Moved fl (λ q. q ≡ y) (RealV τ) w w') j.0.0 z.but;
+                    says = (j.0.1, rw (← j.0.0) j.1);
+                  })))
+
+  pub line_scratch_v :
+      {c c' : Cx S O C} {fl : Bool} {g : ℕ} {P : Fact τ} {R : Word τ} (i : MidInst) (d : Reg)
+      (f : Value)
+      → Ready χ c
+      → Gives i d.id f
+      → line_writes (Mid.plain i) ≡ d.id ∷ []
+      → Made χ c c' P (ScratchingAll fl g R)
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → Acts i u
+          → P u w
+            × ((v : ℕ)
+                → R u w v
+                → For τ Class.Float g d u × (v % 2 ^ 64 ≡ f u.area u.regs u.memory)))
+      → LineSelected χ c c' i
+  line_scratch_v {c} {c'} {fl} i d f ready gives writes a join =
+      Line-of χ c c' i ready a.0 a.1 λ fine.
+        let x = a.2.made fine in
+        (x.0, x.1, x.2,
+          λ π live enter h grew whole same tidy.
+            Becomes-scratch_v π (graph_of c) (graph τ h) _ (past_of c) (reading_of c')
+              (after_of c i) _ fl i f d.id
+              (Fitted-line π (graph τ h) c c' live enter x.1 ready x.0 a.0 a.1 same) gives
+              (more_of c c' x.1 i d.id x.2 writes)
+              (weaken x.3 λ u w k p. ((join u w k p).0,
+                λ w' m' z.
+                  let j = (join u w k p).1 _ z.says in
+                  record {
+                    memory = z.memory;
+                    but =
+                        subst (λ (y : ℕ). Moved fl (λ q. ⊥) (λ q. (q ≡ y) ⊎ RealV τ q) w w') j.0.0
+                          z.but;
+                    says = (j.0.1, rw (← j.0.0) j.1);
+                  })))
+
+  pub line_Refused : {c c' : Cx S O C} (i : MidInst)
+      → Ready χ c' × SameFrame c c' × Refused c'
+      → LineSelected χ c c' i
+  line_Refused i r = (r.0, r.1, λ fine. absurd (r.2 fine))
+
+  -- ---- two lines
+  abbrev pub after_both : Cx S O C → MidInst → MidInst → Live
+  after_both c i j r = after_of c i r || is_one_of (line_writes (Mid.plain j)) r
+
+  abbrev pub PairRule : Cx S O C → Cx S O C → MidInst → MidInst → List (Inst O) → Type 0
+  PairRule c c' i j code =
+      (π : ℕ → Places) (live : Live) (enter : List (Inst O)) (g : Func O C)
+      → Grew (block_of c) (row_of c) (out c') g
+      → Whole g
+      → (graph τ g).outgoing ≡ (out c).outgoing
+      → Joins π (graph_of c) (graph τ g) (choice_of (frame_of χ c) live enter) (past_of c)
+          (reading_of c') i j code (after_both c i j)
+
+  pub pair_of : (c c' : Cx S O C) (i j : MidInst)
+      → Ready χ c'
+      → SameFrame c c'
+      → (Fine c' → Fine c × (code : List (Inst O)) × Emitted c c' code × PairRule c c' i j code)
+      → PairSelected χ c c' i j
+  unfolding graph
+  pair_of c c' i j r s h = (r, s,
+      λ fine.
+        let x = h fine in
+        (x.0, x.1, x.2,
+          λ π live enter g grew whole.
+            x.3 π live enter g grew whole (grew.outgoing ∙ x.2.rows.outgoing)))
+
+  pub more_of_both : (c c' : Cx S O C) (code : List (Inst O)) (i j : MidInst) (dl dh : ℕ)
+      → Emitted c c' code
+      → line_writes (Mid.plain i) ≡ dl ∷ []
+      → line_writes (Mid.plain j) ≡ dh ∷ []
+      → (r : ℕ) → Passes (after_both c i j r)
+      → r ≢ dl
+      → r ≢ dh
+      → Passes (reading_of c' r)
+  more_of_both c c' code i j dl dh e wi wj r t nl nh =
+      ⊎_elim (λ u. more_of c c' code i dl e wi r u nl)
+        (λ u. absurd (nh (one_key dh r (rw wj at u))))
+        (either_passes (after_of c i r) (is_one_of (line_writes (Mid.plain j)) r) t)
+
+  pub kept_of_both : (c c' : Cx S O C) (code : List (Inst O)) (i j : MidInst)
+      → Emitted c c' code
+      → line_writes (Mid.plain i) ≡ []
+      → line_writes (Mid.plain j) ≡ []
+      → (r : ℕ) → Passes (after_both c i j r)
+      → Passes (reading_of c' r)
+  kept_of_both c c' code i j e wi wj r t =
+      ⊎_elim (after_kept c c' code i e wi r) (λ u. absurd (rw wj at u))
+        (either_passes (after_of c i r) (is_one_of (line_writes (Mid.plain j)) r) t)
+
+  -- i sets dl to f, and j sets dh to f', which does not read dl
+  pub pair_scratch :
+      {c c' : Cx S O C} {fl : Bool} {g : ℕ} {P : Fact τ} {R : Word τ} (i j : MidInst) (dl dh : Reg)
+      (f f' : Value)
+      → Ready χ c
+      → Gives i dl.id f
+      → Gives j dh.id f'
+      → line_writes (Mid.plain i) ≡ dl.id ∷ []
+      → line_writes (Mid.plain j) ≡ dh.id ∷ []
+      → ((area : ℕ) (ρ : Words) (m : Mem) (v : ℕ) → f' area (update ρ dl.id v) m ≡ f' area ρ m)
+      → (Fine c' → dh.id ≡ dl.id + 1)
+      → Made χ c c' P (ScratchingAll fl g R)
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → ActsBoth i j dl.id f u
+          → P u w
+            × ((v : ℕ)
+                → R u w v
+                → ForBoth τ g dl dh u
+                  × (v % 2 ^ 64 ≡ f u.area u.regs u.memory)
+                  × (v / 2 ^ 64 ≡ f' u.area u.regs u.memory)))
+      → PairSelected χ c c' i j
+  pair_scratch {c} {c'} {fl} i j dl dh f f' ready gi gj wi wj blind up a join =
+      pair_of c c' i j a.0 a.1 λ fine.
+        let x = a.2.made fine in
+        (x.0, x.1, x.2,
+          λ π live enter h grew whole same.
+            Joins-set π (graph_of c) (graph τ h) _ (past_of c) (reading_of c') (after_both c i j) _
+              fl i j f f' dl.id dh.id
+              (Fitted-line π (graph τ h) c c' live enter x.1 ready x.0 a.0 a.1 same) gi gj (up fine)
+              (more_of_both c c' x.1 i j dl.id dh.id x.2 wi wj) blind
+              (weaken x.3 λ u w k p. ((join u w k p).0,
+                λ w' m' z.
+                  let y = (join u w k p).1 _ z.says in
+                  record {
+                    memory = z.memory;
+                    but =
+                        subst (λ (q : ℕ). Moved fl (λ y. ⊥) (λ y. (y ≡ q) ⊎ RealV τ y) w w') y.0.0
+                          z.but;
+                    says = (y.0.1, y.0.2, rw (← y.0.0) y.1, rw (← y.0.0) y.2);
+                  })))
+
+  pub pair_set :
+      {c c' : Cx S O C} {fl : Bool} {g : ℕ} {P : Fact τ} {R : Word τ} (i j : MidInst) (dl dh : Reg)
+      (f f' : Value)
+      → Ready χ c
+      → Gives i dl.id f
+      → Gives j dh.id f'
+      → line_writes (Mid.plain i) ≡ dl.id ∷ []
+      → line_writes (Mid.plain j) ≡ dh.id ∷ []
+      → ((area : ℕ) (ρ : Words) (m : Mem) (v : ℕ) → f' area (update ρ dl.id v) m ≡ f' area ρ m)
+      → (Fine c' → dh.id ≡ dl.id + 1)
+      → Made χ c c' P (SettingAll fl g R)
+      → ((u : Above) (w : Below τ)
+          → Now χ u w
+          → ActsBoth i j dl.id f u
+          → P u w
+            × ((v : ℕ)
+                → R u w v
+                → ForBoth τ g dl dh u
+                  × (v % 2 ^ 64 ≡ f u.area u.regs u.memory)
+                  × (v / 2 ^ 64 ≡ f' u.area u.regs u.memory)))
+      → PairSelected χ c c' i j
+  pair_set i j dl dh f f' ready gi gj wi wj blind up a join =
+      pair_scratch i j dl dh f f' ready gi gj wi wj blind up (a.0, a.1,
+          record {
+            made = λ fine.
+                let x = a.2.made fine in
+                (x.0, x.1, x.2,
+                  weaken x.3 λ u w k p. (p,
+                    λ w' m' z. record {
+                      memory = z.memory;
+                      but = ButV-Scratch z.but;
+                      says = z.says;
+                    }));
+          })
+        join

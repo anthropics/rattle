@@ -1,411 +1,273 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Nailin Guan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Nailin Guan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Adjunctions between exact functors and Ext-groups
+-- # Bijections Between Ext
 --
--- Assume that `adj : F ⊣ G` is an adjunction between two exact functors `F : 𝒞 ⥤ 𝒟` and `G : 𝒟 ⥤ 𝒞`
--- between abelian categories. In this file, we promote the bijection
--- `(F.obj X ⟶ Y) ≃ (X ⟶ G.obj Y)` given by `adj` into additive equivalences
--- `Adjunction.ext_equiv adj : Ext (F.obj X) Y n ≃+ Ext X (G.obj Y) n`.
+-- In this file, we show that the maps between `Ext` induced
+-- by a fully faithful exact functor `F : 𝒞 ⥤ 𝒟` are bijective when either
+-- 1. `F` preserves projective objects and `C` has enough projectives, or
+-- 2. `F` preserves injective objects and `C` has enough injectives.
 
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-equiv_like, AddEquiv-equiv_like-coe, ◌≃+◌
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Algebra.Category.Grp.Basic use AddCommGrpCat-carrier, AddCommGrpCat-concrete_category
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like-coe
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, add-zero, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+    AddMonoid-to_add_zero_class, AddZeroClass-to_add_zero, add-zero, zero-add
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_semigroup, Nat-add_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommSemigroup-to_add_comm_magma, add_comm
 from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic use
     Abelian-Ext-add_comm_group, Abelian-Ext-coded, HasExt
-from mathlib.Algebra.Homology.DerivedCategory.Ext.Linear use Abelian-Ext-has_module
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Ring.Defs use Ring, Ring-to_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Abelian.Basic use Abelian, Abelian-to_preadditive
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
+use mathlib.Basic.FunLike.Equiv.EquivLike
+from mathlib.CategoryTheory.Abelian.Basic use
+    Abelian, Abelian-has_coequalizers, Abelian-has_cokernels, Abelian-has_kernels,
+    Abelian-to_preadditive
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesColimits-preserves_finite_colimits, PreservesFiniteColimits, PreservesFiniteLimits,
-    PreservesLimits-preserves_finite_limits, comp_preserves_finite_colimits,
-    comp_preserves_finite_limits
-from mathlib.CategoryTheory.Linear.Basic use Linear
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use Functor-additive_id
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use categories, modules, semirings
+    PreservesFiniteColimits, PreservesFiniteLimits
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    HasCoequalizer-encodes, HasCoequalizer-of, HasEqualizer-encodes, WalkingParallelPair-coded,
+    coequalizer-π_epi, equalizer-ι_mono, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use
+    HasCokernels-has_colimit, cokernel-condition, cokernel-π, kernel, kernel-ι
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
+from mathlib.CategoryTheory.Preadditive.Injective.Basic use
+    EnoughInjectives, EnoughInjectives-presentation, InjectivePresentation,
+    InjectivePresentation-coded, InjectivePresentation-injective, InjectivePresentation-mono
+from mathlib.CategoryTheory.Preadditive.Projective.Basic use
+    EnoughProjectives, ProjectivePresentation-coded, ProjectivePresentation-epi,
+    ProjectivePresentation-projective
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Surjective
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, ap₂, enc, in_all, in_eq, in_refl, out_eq, refl, sym, Π_encodes, ℕ, ℕ#, ⇓,
-    ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Injectiveᵖ
+    Coded, El-encodes, ap, in_eq, in_refl, law, subst, subst⁻¹, suc, sym, zero, Π_encodes, ℕ,
+    ∥∥₁_map, ◌+◌, ◌∙◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Bijective, Equiv-coded, Equiv-equiv_like
 from mathlib.Prelude.Category use
-    Category, id_preserves_colimits_of_size, id_preserves_limits_of_size, ◌$₁◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌,
-    𝟙⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
+    Category, Functor-map, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded,
+    has_colimit_of_has_colimits_of_shape, ◌$₁◌, ◌⥤◌
 
 mod Abelian where
-  pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian use Ext
-
   pub mod Ext where
     pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
-        comp, comp-add, comp-mk₀-id, comp_assoc, comp_assoc_of_second_deg-zero, mk₀, mk₀-comp-mk₀,
-        mk₀-id-comp
-    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Linear.Abelian.Ext use comp-smul
+        comp, hom_equiv₀, mk₀, postcomp, precomp
+    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.EnoughInjectives.Abelian.Ext use
+        Subsingleton-of_Injective
+    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.EnoughProjectives.Abelian.Ext use
+        Subsingleton-of_Projective
+    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.ExactSequences.Abelian.Ext use
+        contravariant_sequence-Exact₁', contravariant_sequence_exact₃, covariant_sequence-Exact₃',
+        covariant_sequence_exact₁
     pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Map.Abelian.Ext use
-        comp-map_exact_functor, id-map_exact_functor, map_exact_functor, map_exact_functor-add,
-        map_exact_functor-comp, map_exact_functor-comp-mk₀-nat_trans_app, map_exact_functor-mk₀
+        map_exact_functor, map_exact_functor-comp, map_exact_functor-ext_class,
+        map_exact_functor-mk₀, map_exact_functor₀
+    unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Basic.Abelian.Ext use
+        bilinear_comp
 
-pub mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      hom_equiv, hom_equiv-unit, hom_equiv_symm_unit, left_triangle_components,
-      right_triangle_components
+mod AddMonoidHom where
+  pub from mathlib.Algebra.FiveLemma.AddMonoidHom use
+      Bijective-of_Surjective_of_Bijective_of_right_Exact
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use ext
+  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddMonoidHom use cast_of_add_comm_grp
+  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
+  unfoldable pub from mathlib.Algebra.Group.Hom.Instances.AddMonoidHom use flip
 
-mod Functor where
-  pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Map.Functor use map_exact_functor-smul
-  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive, additive_comp
+mod Bijective where
+  pub from mathlib.Logic.Function.Basic.Bijective use surjective
+  pub from mathlib.Logic.Function.Defs.Bijective use fold
 
-pub mod Adjunction where
-  ext_equiv-zero-add : {n : ℕ} → 0 + n ≐ n
-  ext_equiv-zero-add {n} = in_eq (zero-add n)
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ ⦃abC : Abelian 𝒞⦄ ⦃abD : Abelian 𝒟⦄
-      ⦃extC : HasExt {ℓ₁, ℓ₃, ℓ₅} 𝒞⦄ ⦃extD : HasExt {ℓ₂, ℓ₄, ℓ₆} 𝒟⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞}
-      ⦃addF : Functor.Additive F⦄ ⦃addG : Functor.Additive G⦄ ⦃pflF : PreservesFiniteLimits F⦄
-      ⦃pfcF : PreservesFiniteColimits F⦄ ⦃pflG : PreservesFiniteLimits G⦄
-      ⦃pfcG : PreservesFiniteColimits G⦄ (adj : F ⊣ G) where
-    pub ext_equiv-left_inv : {X : C} {Y : D} {n : ℕ} (e : Abelian.Ext 𝒟 (F.obj X) Y n)
-        → Abelian.Ext.comp
-            (Abelian.Ext.map_exact_functor F ⦃extD = extD⦄ (
-              Abelian.Ext.comp
-                (Abelian.Ext.mk₀ ((⇓ adj.unit).app X))
-                (Abelian.Ext.map_exact_functor G ⦃extD = extC⦄ e)
-                (in_eq (zero-add n))))
-            (Abelian.Ext.mk₀ ((⇓ adj.counit).app Y))
-            (in_eq (add-zero n))
-          ≐ e
-    ext_equiv-left_inv {X} {Y} {n} =
-        let u = (⇓ adj.unit).app X in
-        let w = (⇓ adj.counit).app (F.obj X) in
-        let mc = Abelian.Ext.mk₀ ((⇓ adj.counit).app Y) in
-        let mw = Abelian.Ext.mk₀ w in
-        let fu = Abelian.Ext.map_exact_functor F (Abelian.Ext.mk₀ u) in
-        λ e. in_eq (
-          ap (λ z. Abelian.Ext.comp z mc (in_eq (add-zero n)))
-            (Abelian.Ext.map_exact_functor-comp F (Abelian.Ext.mk₀ u)
-              (Abelian.Ext.map_exact_functor G e) (in_eq (zero-add n)))
-          ∙ Abelian.Ext.comp_assoc fu
-              (Abelian.Ext.map_exact_functor F (Abelian.Ext.map_exact_functor G e)) mc
-              (in_eq (zero-add n)) (in_eq (add-zero n)) (add-zero _ ∙ zero-add n)
-          ∙ ap (λ z. Abelian.Ext.comp fu z (in_eq (zero-add n)))
-              (ap (λ z. Abelian.Ext.comp z mc (in_eq (add-zero n)))
-                  (sym (Abelian.Ext.comp-map_exact_functor e G F))
-                ∙ Abelian.Ext.map_exact_functor-comp-mk₀-nat_trans_app e
-                    ⦃addF = Functor.additive_comp G F⦄ ⦃pflF = comp_preserves_finite_limits G F⦄
-                    ⦃pfcF = comp_preserves_finite_colimits G F⦄ adj.counit
-                ∙ ap (λ z. Abelian.Ext.comp mw z (in_eq (zero-add n)))
-                    (Abelian.Ext.id-map_exact_functor e))
-          ∙ ap
-              (λ z.
-                Abelian.Ext.comp z (Abelian.Ext.comp mw e (in_eq (zero-add n)))
-                  (in_eq (zero-add n)))
-              (Abelian.Ext.map_exact_functor-mk₀ F u)
-          ∙ sym (
-              Abelian.Ext.comp_assoc (Abelian.Ext.mk₀ (F $₁ u)) mw e in_refl (in_eq (zero-add n))
-                (omega only nat_arith))
-          ∙ ap (λ z. Abelian.Ext.comp z e (in_eq (zero-add n)))
-              (Abelian.Ext.mk₀-comp-mk₀ (F $₁ u) w
-                ∙ ap Abelian.Ext.mk₀ (left_triangle_components adj X))
-          ∙ Abelian.Ext.mk₀-id-comp e)
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Preserves.Functor use
+      PreservesInjectiveObjects
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Preserves.Functor use
+      PreservesProjectiveObjects
+  unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Ext.Map.Functor use map_ext_add_hom
 
-    pub ext_equiv-right_inv :
-        {X : C} {Y : D} {n : ℕ} (e : Abelian.Ext 𝒞 ⦃extC = extC⦄ X (G.obj Y) n)
-        → Abelian.Ext.comp {b = n}
-            (Abelian.Ext.mk₀ ((⇓ adj.unit).app X))
-            (Abelian.Ext.map_exact_functor G (
-              Abelian.Ext.comp
-                (Abelian.Ext.map_exact_functor F e)
-                (Abelian.Ext.mk₀ ⦃extC = extD⦄ ((⇓ adj.counit).app Y))
-                (in_eq (add-zero n))))
-            (in_eq (zero-add n))
-          ≐ e
-    ext_equiv-right_inv {X} {Y} {n} =
-        let c = (⇓ adj.counit).app Y in
-        let v = (⇓ adj.unit).app (G.obj Y) in
-        let mu = Abelian.Ext.mk₀ ((⇓ adj.unit).app X) in
-        let mv = Abelian.Ext.mk₀ v in
-        let counit_map = Abelian.Ext.map_exact_functor G (Abelian.Ext.mk₀ c) in
-        λ e. in_eq (
-          ap (λ z. Abelian.Ext.comp mu z (in_eq (zero-add n)))
-            (Abelian.Ext.map_exact_functor-comp G (Abelian.Ext.map_exact_functor F e)
-              (Abelian.Ext.mk₀ c) (in_eq (add-zero n)))
-          ∙ sym (
-              Abelian.Ext.comp_assoc mu
-                (Abelian.Ext.map_exact_functor G (Abelian.Ext.map_exact_functor F e)) counit_map
-                (in_eq (zero-add n)) (in_eq (add-zero n)) (add-zero _ ∙ zero-add n))
-          ∙ ap (λ z. Abelian.Ext.comp z counit_map (in_eq (add-zero n)))
-              (ap (λ z. Abelian.Ext.comp mu z (in_eq (zero-add n)))
-                  (sym (Abelian.Ext.comp-map_exact_functor e F G))
-                ∙ sym (
-                    Abelian.Ext.map_exact_functor-comp-mk₀-nat_trans_app e
-                      ⦃addG = Functor.additive_comp F G⦄ ⦃pflG = comp_preserves_finite_limits F G⦄
-                      ⦃pfcG = comp_preserves_finite_colimits F G⦄ adj.unit)
-                ∙ ap (λ z. Abelian.Ext.comp z mv (in_eq (add-zero n)))
-                    (Abelian.Ext.id-map_exact_functor e))
-          ∙ Abelian.Ext.comp_assoc e mv counit_map in_refl in_refl refl
-          ∙ ap (λ z. Abelian.Ext.comp e z (in_eq (add-zero n)))
-              (ap (λ z. Abelian.Ext.comp mv z (in_eq (zero-add 0)))
-                  (Abelian.Ext.map_exact_functor-mk₀ G c)
-                ∙ Abelian.Ext.mk₀-comp-mk₀ v (G $₁ c)
-                ∙ ap Abelian.Ext.mk₀ (right_triangle_components adj Y))
-          ∙ Abelian.Ext.comp-mk₀-id e)
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use map-Injective
 
-    -- The bijection of `Ext`-groups that is induced by an adjunction
-    -- between exact functors.
-    unfoldable pub ext_equiv : {X : C} {Y : D} {n : ℕ}
-        → Abelian.Ext 𝒟 ⦃extC = extD⦄ (F.obj X) Y n ≃+ Abelian.Ext 𝒞 ⦃extC = extC⦄ X (G.obj Y) n
-    ext_equiv {X} {Y} {n} = record {
-      to_equiv =
-          Equiv.mk
-            (λ e.
-              Abelian.Ext.comp (Abelian.Ext.mk₀ ⦃extC = extC⦄ ((⇓ adj.unit).app X))
-                (Abelian.Ext.map_exact_functor G e) (in_eq (zero-add n)))
-            (λ e.
-              Abelian.Ext.comp (Abelian.Ext.map_exact_functor F e)
-                (Abelian.Ext.mk₀ ⦃extC = extD⦄ ((⇓ adj.counit).app Y)) (in_eq (add-zero n)))
-            (in_all ext_equiv-left_inv) (in_all ext_equiv-right_inv);
-      map_add'' = λ x y. in_eq (
-          rw
-            (Abelian.Ext.map_exact_functor-add G, Abelian.Ext.comp-add _ _ _ (in_eq (zero-add n))));
-    }
+  pub mod Full where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use map-Surjective
 
-    pub ext_equiv_apply : {X : C} {Y : D} {n : ℕ} (e : Abelian.Ext 𝒟 (F.obj X) Y n)
-        → ⟦ ext_equiv {X = X} {Y = Y} {n = n} ⟧ e
-          ≡ Abelian.Ext.comp
-              (Abelian.Ext.mk₀ ((⇓ adj.unit).app X))
-              (Abelian.Ext.map_exact_functor G e)
-              (in_eq (zero-add n))
-    unfolding ext_equiv DFunLike.coe
-    ext_equiv_apply e = refl
+  pub mod PreservesInjectiveObjects where
+    pub from mathlib.CategoryTheory.Preadditive.Injective.Preserves.Functor.PreservesInjectiveObjects use
+        Injective-obj
 
-    pub ext_equiv_symm_apply : {X : C} {Y : D} {n : ℕ} (e : Abelian.Ext 𝒞 X (G.obj Y) n)
-        → ⟦ AddEquiv.symm (ext_equiv {X = X} {Y = Y} {n = n}) ⟧ e
-          ≡ Abelian.Ext.comp
-              (Abelian.Ext.map_exact_functor F e)
-              (Abelian.Ext.mk₀ ((⇓ adj.counit).app Y))
-              (in_eq (add-zero n))
-    unfolding AddEquiv.symm ext_equiv DFunLike.coe
-    ext_equiv_symm_apply e = refl
+  pub mod PreservesProjectiveObjects where
+    pub from mathlib.CategoryTheory.Preadditive.Projective.Preserves.Functor.PreservesProjectiveObjects use
+        Projective-obj
 
-    pub ext_equiv-mk₀ : {X : C} {Y : D} (f : F.obj X ⟶⟨ 𝒟 ⟩ Y)
-        → ⟦ ext_equiv {X = X} {Y = Y} {n = 0} ⟧ (Abelian.Ext.mk₀ f)
-          ≡ Abelian.Ext.mk₀ (⟦ hom_equiv adj X Y ⟧ f)
-    ext_equiv-mk₀ {X} {Y} f =
-        ext_equiv_apply (Abelian.Ext.mk₀ f)
-        ∙ ap
-            (λ e.
-              Abelian.Ext.comp (Abelian.Ext.mk₀ ((⇓ adj.unit).app X)) e (in_eq (zero-add (ℕ# 0))))
-            (Abelian.Ext.map_exact_functor-mk₀ G f)
-        ∙ Abelian.Ext.mk₀-comp-mk₀ ((⇓ adj.unit).app X) (G $₁ f)
-        ∙ ap Abelian.Ext.mk₀ (sym (hom_equiv-unit adj X Y f))
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Ab.ShortComplex use Ab-Exact_iff_function_Exact
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use mk
+  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
 
-    pub ext_equiv_symm_mk₀ : {X : C} {Y : D} (f : X ⟶⟨ 𝒞 ⟩ G.obj Y)
-        → ⟦ AddEquiv.symm (ext_equiv {X = X} {Y = Y} {n = 0}) ⟧ (Abelian.Ext.mk₀ f)
-          ≡ Abelian.Ext.mk₀ (⟦ Equiv.symm (hom_equiv adj X Y) ⟧ f)
-    unfolding Injectiveᵖ
-    ext_equiv_symm_mk₀ {X} {Y} f = out_eq (
-        AddEquiv.injective ext_equiv
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (
-            AddEquiv.apply_symm_apply ext_equiv _
-            ∙ sym (
-                ext_equiv-mk₀ _
-                ∙ ap Abelian.Ext.mk₀ (Equiv.apply_symm_apply (hom_equiv adj X Y) f))))
+  pub mod Exact where
+    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use cokernel, kernel
 
-    pub ext_equiv_symm_mk₀-unit-app : (X : C)
-        → ⟦ AddEquiv.symm (ext_equiv {X = X} {Y = F.obj X} {n = 0}) ⟧
-            (Abelian.Ext.mk₀ ((⇓ adj.unit).app X))
-          ≡ Abelian.Ext.mk₀ (𝟙⟨ 𝒟 ⟩ (F.obj X))
-    ext_equiv_symm_mk₀-unit-app X =
-        ext_equiv_symm_mk₀ ((⇓ adj.unit).app X) ∙ ap Abelian.Ext.mk₀ (hom_equiv_symm_unit adj X)
+  pub mod ShortExact where
+    pub from mathlib.Algebra.Homology.DerivedCategory.Ext.ExtClass.ShortComplex.ShortExact use
+        ext_class
+    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
+        map_of_exact, mk
 
-    pub ext_equiv-mk₀-counit-app : (Y : D)
-        → ⟦ ext_equiv {X = G.obj Y} {Y = Y} {n = 0} ⟧ (Abelian.Ext.mk₀ ((⇓ adj.counit).app Y))
-          ≡ Abelian.Ext.mk₀ (𝟙⟨ 𝒞 ⟩ (G.obj Y))
-    ext_equiv-mk₀-counit-app Y =
-        ext_equiv-mk₀ ((⇓ adj.counit).app Y)
-        ∙ ap Abelian.Ext.mk₀ (
-            hom_equiv-unit adj (G.obj Y) Y ((⇓ adj.counit).app Y) ∙ right_triangle_components adj Y)
+pub mod Functor where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ ⦃abC : Abelian 𝒞⦄
+      {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
+      ⦃extC : HasExt {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄ ⦃extD : HasExt {ℓ₃, ℓ₄, ℓ₆} 𝒟⦄ where
+    pub map_ext-Bijective_of_PreservesProjectiveObjects :
+        ⦃epC : EnoughProjectives 𝒞⦄ ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄
+        ⦃ppoF : PreservesProjectiveObjects F⦄ (X Y : C) (n : ℕ)
+        → Bijective ⟦ map_ext_add_hom F ⦃extC = extC⦄ ⦃extD = extD⦄ X Y n ⟧
+    unfolding Abelian.Ext.bilinear_comp AddMonoidHom.mk' DFunLike.coe map_ext_add_hom
+    map_ext-Bijective_of_PreservesProjectiveObjects X Y n = go n X
+      where
+        go : (m : ℕ) (Z : C) → Bijective ⟦ map_ext_add_hom F ⦃extC = extC⦄ ⦃extD = extD⦄ Z Y m ⟧
+        go zero Z =
+            subst Bijective (sym (Abelian.Ext.map_exact_functor₀ F ⦃extC = extC⦄ ⦃extD = extD⦄ Z Y))
+              ((EquivLike.comp-Bijective _ (
+                  Equiv.symm
+                    (Abelian.Ext.hom_equiv₀ 𝒟 ⦃extC = extD⦄ {X = F.obj Z} {Y = F.obj Y}))).1
+                ((EquivLike.Bijective-comp (Abelian.Ext.hom_equiv₀ 𝒞 ⦃extC = extC⦄ {X = Z} {Y = Y})
+                    (Functor-map F {X = Z} {Y = Y})).1
+                  (Bijective.fold (Faithful.map-Injective {F = F}, Full.map-Surjective {F = F}))))
+        go (suc m) Z =
+            let P = Classical.choice (
+              mathlib.CategoryTheory.Preadditive.Projective.Basic.EnoughProjectives-presentation
+                Z) in
+            let S =
+              ShortComplex.ShortExact.mk (ShortComplex.Exact.kernel P.f)
+                ⦃mono_f = equalizer-ι_mono ⦃equfg = _⦄⦄ ⦃epi_g = ProjectivePresentation-epi P⦄ in
+            let T = ShortComplex.ShortExact.map_of_exact S F in
+            let c = add_comm 1 m in
+            let z = zero-add m in
+            let i = in_eq z in
+            let j = in_eq c in
+            let V = F.obj Y in
+            let G = map_ext_add_hom F ⦃extC = extC⦄ ⦃extD = extD⦄ in
+            AddMonoidHom.Bijective-of_Surjective_of_Bijective_of_right_Exact
+              (Abelian.Ext.precomp (Abelian.Ext.mk₀ (kernel-ι P.f ⦃kerf = _⦄)) Y i)
+              (Abelian.Ext.precomp (ShortComplex.ShortExact.ext_class S) Y j)
+              (Abelian.Ext.precomp (Abelian.Ext.mk₀ (F $₁ kernel-ι P.f ⦃kerf = _⦄)) V i)
+              (Abelian.Ext.precomp (ShortComplex.ShortExact.ext_class T) V j) (G P.p Y m)
+              (G (kernel P.f ⦃kerf = _⦄) Y m) (G Z Y (m + 1))
+              (AddMonoidHom.ext λ x. sym (
+                Abelian.Ext.map_exact_functor-comp F ⦃extC = extC⦄ ⦃extD = extD⦄ _ x (in_eq z)
+                ∙ ap (λ a. Abelian.Ext.comp a (Abelian.Ext.map_exact_functor F ⦃extC = extC⦄ x) i)
+                    (Abelian.Ext.map_exact_functor-mk₀ F ⦃extC = extC⦄ ⦃extD = extD⦄
+                      (kernel-ι P.f ⦃kerf = _⦄))))
+              (AddMonoidHom.ext λ x. sym (
+                Abelian.Ext.map_exact_functor-comp F ⦃extC = extC⦄ ⦃extD = extD⦄ _ x (in_eq c)
+                ∙ ap (λ a. Abelian.Ext.comp a (Abelian.Ext.map_exact_functor F ⦃extC = extC⦄ x) j)
+                    (Abelian.Ext.map_exact_functor-ext_class F ⦃extC = extC⦄ ⦃extD = extD⦄ S)))
+              (let e =
+                  (ShortComplex.Ab-Exact_iff_function_Exact _).0
+                    (Abelian.Ext.contravariant_sequence-Exact₁' S Y m (m + 1) (in_eq c)) in
+                unfold AddCommGrpCat-carrier in e)
+              (let e =
+                  (ShortComplex.Ab-Exact_iff_function_Exact _).0
+                    (Abelian.Ext.contravariant_sequence-Exact₁' T V m (m + 1) (in_eq c)) in
+                unfold AddCommGrpCat-carrier in e)
+              (Bijective.surjective (go m P.p)) (go m (kernel P.f ⦃kerf = _⦄))
+              (Surjective.fold λ u.
+                ∥∥₁_map
+                  (Abelian.Ext.contravariant_sequence_exact₃ S Y u
+                    (Subsingleton.elim
+                      ⦃h = Abelian.Ext.Subsingleton-of_Projective P.p Y
+                        ⦃proP = ProjectivePresentation-projective P⦄ m⦄
+                      _ _)
+                    (in_eq c))
+                  λ p. p)
+              (Surjective.fold λ u.
+                ∥∥₁_map
+                  (Abelian.Ext.contravariant_sequence_exact₃ T V u
+                    (Subsingleton.elim
+                      ⦃h = Abelian.Ext.Subsingleton-of_Projective (F.obj P.p) V
+                        ⦃proP = PreservesProjectiveObjects.Projective-obj {F = F}
+                          (ProjectivePresentation-projective P)⦄
+                        m⦄
+                      _ _)
+                    (in_eq c))
+                  λ p. p)
 
-    pub ext_equiv_naturality_left :
-        {X₁ X₂ : C} {Y : D} {a b : ℕ} (e : Abelian.Ext 𝒞 X₁ X₂ a)
-        (e' : Abelian.Ext 𝒟 (F.obj X₂) Y b) {c : ℕ} (h : a + b ≐ c)
-        → ⟦ ext_equiv {X = X₁} {Y = Y} {n = c} ⟧
-            (Abelian.Ext.comp (Abelian.Ext.map_exact_functor F e) e' h)
-          ≡ Abelian.Ext.comp e (⟦ ext_equiv {X = X₂} {Y = Y} {n = b} ⟧ e') h
-    ext_equiv_naturality_left {X₁} {X₂} {a} {b} e e' {c} h =
-        let instance i = comp_preserves_finite_limits F G in
-        let instance j = comp_preserves_finite_colimits F G in
-        let instance k = Functor.additive_comp F G in
-        let u₁ = Abelian.Ext.mk₀ ((⇓ adj.unit).app X₁) in
-        let u₂ = Abelian.Ext.mk₀ ((⇓ adj.unit).app X₂) in
-        let g' = Abelian.Ext.map_exact_functor G e' in
-        ext_equiv_apply _
-        ∙ ap (λ z. Abelian.Ext.comp u₁ z (in_eq (zero-add c)))
-            (Abelian.Ext.map_exact_functor-comp G ⦃extD = extC⦄ (Abelian.Ext.map_exact_functor F e)
-                e' h
-              ∙ ap (λ z. Abelian.Ext.comp z g' h) (sym (Abelian.Ext.comp-map_exact_functor e F G)))
-        ∙ sym (
-            Abelian.Ext.comp_assoc u₁ (Abelian.Ext.map_exact_functor (F ⋙ G) e) g'
-              (in_eq (zero-add a)) h (ap (λ t. t + b) (zero-add a) ∙ out_eq h))
-        ∙ ap (λ z. Abelian.Ext.comp z g' h)
-            (sym (Abelian.Ext.map_exact_functor-comp-mk₀-nat_trans_app ⦃extD = extC⦄ e adj.unit)
-              ∙ ap (λ z. Abelian.Ext.comp z u₂ (in_eq (add-zero a)))
-                  (Abelian.Ext.id-map_exact_functor e))
-        ∙ Abelian.Ext.comp_assoc_of_second_deg-zero e u₂ g' h
-        ∙ ap (λ z. Abelian.Ext.comp e z h) (sym (ext_equiv_apply e'))
-
-    pub ext_equiv_naturality_left₀ :
-        {X₁ X₂ : C} {Y : D} (f : X₁ ⟶⟨ 𝒞 ⟩ X₂) {n : ℕ} (e : Abelian.Ext 𝒟 (F.obj X₂) Y n)
-        → ⟦ ext_equiv {X = X₁} {Y = Y} {n = n} ⟧
-            (Abelian.Ext.comp (Abelian.Ext.mk₀ (F $₁ f)) e (in_eq (zero-add n)))
-          ≡ Abelian.Ext.comp
-              (Abelian.Ext.mk₀ f)
-              (⟦ ext_equiv {X = X₂} {Y = Y} {n = n} ⟧ e)
-              (in_eq (zero-add n))
-    ext_equiv_naturality_left₀ {X₁} {X₂} f {n} e =
-        let h = ext_equiv_naturality_left (Abelian.Ext.mk₀ f) e (in_eq (zero-add n)) in
-        sym (
-          ap (DFunLike.coe ⦃i = _⦄ ext_equiv) (
-            ap
-              (λ (x : Abelian.Ext 𝒟 (F.obj X₁) (F.obj X₂) 0).
-                Abelian.Ext.comp x e (in_eq (zero-add n)))
-              (Abelian.Ext.map_exact_functor-mk₀ F f)))
-        ∙ h
-
-    pub ext_equiv_naturality_right :
-        {X : C} {Y₁ Y₂ : D} {a b : ℕ} (e : Abelian.Ext 𝒟 (F.obj X) Y₁ a)
-        (e' : Abelian.Ext 𝒟 Y₁ Y₂ b) {c : ℕ} (h : a + b ≐ c)
-        → ⟦ ext_equiv {X = X} {Y = Y₂} {n = c} ⟧ (Abelian.Ext.comp e e' h)
-          ≡ Abelian.Ext.comp
-              (⟦ ext_equiv {X = X} {Y = Y₁} {n = a} ⟧ e)
-              (Abelian.Ext.map_exact_functor G e')
-              h
-    ext_equiv_naturality_right {X} {a} {b} e e' h =
-        ext_equiv_apply (Abelian.Ext.comp e e' h)
-        ∙ ap (λ z. Abelian.Ext.comp (Abelian.Ext.mk₀ ((⇓ adj.unit).app X)) z ext_equiv-zero-add)
-            (Abelian.Ext.map_exact_functor-comp G e e' h)
-        ∙ sym (
-            Abelian.Ext.comp_assoc (Abelian.Ext.mk₀ ((⇓ adj.unit).app X))
-              (Abelian.Ext.map_exact_functor G e) (Abelian.Ext.map_exact_functor G e')
-              (in_eq (zero-add a)) h (ap (◌+ b) (zero-add a) ∙ (out_eq h)))
-        ∙ ap (λ z. Abelian.Ext.comp z (Abelian.Ext.map_exact_functor G e') h)
-            (sym (ext_equiv_apply e))
-
-    pub ext_equiv_naturality_right₀ :
-        {X : C} {Y₁ Y₂ : D} {n : ℕ} (e : Abelian.Ext 𝒟 (F.obj X) Y₁ n) (f : Y₁ ⟶⟨ 𝒟 ⟩ Y₂)
-        → ⟦ ext_equiv {X = X} {Y = Y₂} {n = n} ⟧
-            (Abelian.Ext.comp e (Abelian.Ext.mk₀ f) (in_eq (add-zero n)))
-          ≡ Abelian.Ext.comp
-              (⟦ ext_equiv {X = X} {Y = Y₁} {n = n} ⟧ e)
-              (Abelian.Ext.mk₀ (G $₁ f))
-              (in_eq (add-zero n))
-    ext_equiv_naturality_right₀ {n} e f =
-        ext_equiv_naturality_right e (Abelian.Ext.mk₀ f) (in_eq (add-zero n))
-        ∙ ap₂ (λ y x. Abelian.Ext.comp y x (in_eq (add-zero n))) refl
-            (Abelian.Ext.map_exact_functor-mk₀ G f)
-
-    pub ext_equiv_symm_naturality_left :
-        {X₁ X₂ : C} {Y : D} {a b : ℕ} (e : Abelian.Ext 𝒞 X₁ X₂ a)
-        (e' : Abelian.Ext 𝒞 X₂ (G.obj Y) b) {c : ℕ} (h : a + b ≐ c)
-        → ⟦ AddEquiv.symm (ext_equiv {X = X₁} {Y = Y} {n = c}) ⟧ (Abelian.Ext.comp e e' h)
-          ≡ Abelian.Ext.comp
-              (Abelian.Ext.map_exact_functor F e)
-              (⟦ AddEquiv.symm (ext_equiv {X = X₂} {Y = Y} {n = b}) ⟧ e')
-              h
-    ext_equiv_symm_naturality_left e e' h = Injective.unfold (AddEquiv.injective ext_equiv) _ _ (
-        AddEquiv.apply_symm_apply ext_equiv _
-        ∙ sym (
-            ext_equiv_naturality_left _ _ h
-            ∙ ap (λ z. Abelian.Ext.comp e z h) (AddEquiv.apply_symm_apply ext_equiv e')))
-
-    pub ext_equiv_symm_naturality_left₀ :
-        {X₁ X₂ : C} {Y : D} {n : ℕ} (f : X₁ ⟶⟨ 𝒞 ⟩ X₂) (e : Abelian.Ext 𝒞 X₂ (G.obj Y) n)
-        → ⟦ AddEquiv.symm (ext_equiv {X = X₁} {Y = Y} {n = n}) ⟧
-            (Abelian.Ext.comp (Abelian.Ext.mk₀ f) e (in_eq (zero-add n)))
-          ≡ Abelian.Ext.comp
-              (Abelian.Ext.mk₀ (F $₁ f))
-              (⟦ AddEquiv.symm (ext_equiv {X = X₂} {Y = Y} {n = n}) ⟧ e)
-              (in_eq (zero-add n))
-    ext_equiv_symm_naturality_left₀ {Y} {n} f e =
-        rw (Abelian.Ext.map_exact_functor-mk₀ F f) at
-          (ext_equiv_symm_naturality_left (Abelian.Ext.mk₀ f) e (in_eq (zero-add n)))
-
-    pub ext_equiv_symm_naturality_right :
-        {X : C} {Y₁ Y₂ : D} {a b : ℕ} (e : Abelian.Ext 𝒞 X (G.obj Y₁) a)
-        (e' : Abelian.Ext 𝒟 Y₁ Y₂ b) {c : ℕ} (h : a + b ≐ c)
-        → ⟦ AddEquiv.symm (ext_equiv {X = X} {Y = Y₂} {n = c}) ⟧
-            (Abelian.Ext.comp e (Abelian.Ext.map_exact_functor G e') h)
-          ≡ Abelian.Ext.comp (⟦ AddEquiv.symm (ext_equiv {X = X} {Y = Y₁} {n = a}) ⟧ e) e' h
-    ext_equiv_symm_naturality_right e e' h = Injective.unfold (AddEquiv.injective ext_equiv) _ _ (
-        AddEquiv.apply_symm_apply ext_equiv _
-        ∙ sym (
-            ext_equiv_naturality_right _ _ h
-            ∙ ap (λ z. Abelian.Ext.comp z (Abelian.Ext.map_exact_functor G e') h)
-                (AddEquiv.apply_symm_apply ext_equiv e)))
-
-    pub ext_equiv_symm_naturality_right₀ :
-        {X : C} {Y₁ Y₂ : D} {n : ℕ} (e : Abelian.Ext 𝒞 X (G.obj Y₁) n) (f : Y₁ ⟶⟨ 𝒟 ⟩ Y₂)
-        → ⟦ AddEquiv.symm (ext_equiv {X = X} {Y = Y₂} {n = n}) ⟧
-            (Abelian.Ext.comp e (Abelian.Ext.mk₀ (G $₁ f)) (in_eq (add-zero n)))
-          ≡ Abelian.Ext.comp
-              (⟦ AddEquiv.symm (ext_equiv {X = X} {Y = Y₁} {n = n}) ⟧ e)
-              (Abelian.Ext.mk₀ f)
-              (in_eq (add-zero n))
-    ext_equiv_symm_naturality_right₀ {n} e f =
-        rw (Abelian.Ext.map_exact_functor-mk₀ G f) at
-          (ext_equiv_symm_naturality_right e (Abelian.Ext.mk₀ ⦃extC = extD⦄ f) in_refl)
-
-    -- The linear equivalence on `Ext`-modules that is induced by an adjunction
-    -- between exact linear functors.
-    abbrev pub ext_linear_equiv {ℓ₇} :
-        (R : Type ℓ₇) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄ ⦃linRD : Linear R 𝒟⦄
-        ⦃linRG : Functor.Linear R G⦄ {X : C} {Y : D} {n : ℕ}
-        → Abelian.Ext 𝒟 ⦃extC = extD⦄ (F.obj X) Y n
-          ≃ₗ⟨ R ⟩ Abelian.Ext 𝒞 ⦃extC = extC⦄ X (G.obj Y) n
-    ext_linear_equiv R {X} {Y} {n} =
-        let x = ext_equiv in
-        record {
-          to_linear_map = record {
-            to_add_hom = record { to_fun = x.to_equiv.0; map_add'' = x.map_add'' };
-            map_smul'' =
-                unfold DFunLike.coe in
-                enc
-                  {P = (m : R) (x : Abelian.Ext 𝒟 ⦃extC = extD⦄ (F.obj X) Y n)
-                    → (ext_equiv).to_equiv.0 (m • x)
-                      ≐ ⟦ RingHom.id R ⟧ m • (ext_equiv).to_equiv.0 x}
-                  λ m x. in_eq (
-                    ext_equiv_apply (m • x)
-                    ∙ ap
-                        (λ z.
-                          Abelian.Ext.comp (Abelian.Ext.mk₀ ((⇓ adj.unit).app X)) z
-                            (in_eq (zero-add n)))
-                        (Functor.map_exact_functor-smul G ⦃extD = extC⦄ (F.obj X) Y n R m x)
-                    ∙ Abelian.Ext.comp-smul (Abelian.Ext.mk₀ ((⇓ adj.unit).app X))
-                        (Abelian.Ext.map_exact_functor G x) (in_eq (zero-add n)) m
-                    ∙ ap (λ z. m • z) (sym (ext_equiv_apply x)));
-          };
-          inv_fun = Equiv.inv_fun x.to_equiv;
-          left_inv' = Equiv.left_inv x.to_equiv;
-          right_inv' = Equiv.right_inv x.to_equiv;
-        }
-
--- ── rulesets
-pub ruleset simps = (Adjunction.ext_equiv-mk₀, Adjunction.ext_equiv_symm_mk₀-unit-app,
-    Adjunction.ext_equiv-mk₀-counit-app)
+    pub map_ext-Bijective_of_PreservesInjectiveObjects :
+        ⦃eiC : EnoughInjectives 𝒞⦄ ⦃addF : Additive F⦄ ⦃pflF : PreservesFiniteLimits F⦄
+        ⦃pfcF : PreservesFiniteColimits F⦄ ⦃fullF : Full F⦄ ⦃faiF : Faithful F⦄
+        ⦃pioF : PreservesInjectiveObjects F⦄ (X Y : C) (n : ℕ)
+        → Bijective ⟦ map_ext_add_hom F ⦃extC = extC⦄ ⦃extD = extD⦄ X Y n ⟧
+    unfolding Abelian.Ext.bilinear_comp AddMonoidHom.flip AddMonoidHom.mk' DFunLike.coe
+        map_ext_add_hom
+    map_ext-Bijective_of_PreservesInjectiveObjects X Y n = g n Y
+      where
+        g : (m : ℕ) (Z : C) → Bijective ⟦ map_ext_add_hom F ⦃extC = extC⦄ ⦃extD = extD⦄ X Z m ⟧
+        g zero Z = subst⁻¹ Bijective (Abelian.Ext.map_exact_functor₀ F X Z) (
+            (EquivLike.comp-Bijective _
+                (Equiv.symm (Abelian.Ext.hom_equiv₀ 𝒟 ⦃extC = extD⦄ {X = F.obj X} {Y = F.obj Z}))).1
+              ((EquivLike.Bijective-comp (Abelian.Ext.hom_equiv₀ 𝒞 ⦃extC = extC⦄ {X = X} {Y = Z})
+                  (Functor-map F)).1
+                (Bijective.fold (Faithful.map-Injective {F = F} {Y = Z},
+                  Full.map-Surjective {F = F} {X = X} {Y = Z}))))
+        g (suc m) Z =
+            let I = Classical.arbitrary (InjectivePresentation 𝒞 Z) in
+            let j = InjectivePresentation-injective I in
+            let S =
+              ShortComplex.mk I.f (cokernel-π I.f)
+                unfold law in in_eq (rw (cokernel-condition I.f)) in
+            let h : ShortComplex.ShortExact S =
+              ShortComplex.ShortExact.mk (ShortComplex.Exact.cokernel I.f)
+                ⦃mono_f = InjectivePresentation-mono I⦄ in
+            let k = ShortComplex.ShortExact.map_of_exact h F in
+            let M = map_ext_add_hom F ⦃extC = extC⦄ ⦃extD = extD⦄ X in
+            let FX = F.obj X in
+            let a = in_eq (add-zero m) in
+            let u =
+              (ShortComplex.Ab-Exact_iff_function_Exact _).0
+                (Abelian.Ext.covariant_sequence-Exact₃' X h m (m + 1) in_refl) in
+            let v =
+              (ShortComplex.Ab-Exact_iff_function_Exact _).0
+                (Abelian.Ext.covariant_sequence-Exact₃' FX k m (m + 1) in_refl) in
+            AddMonoidHom.Bijective-of_Surjective_of_Bijective_of_right_Exact
+              (Abelian.Ext.postcomp (Abelian.Ext.mk₀ ⦃extC = extC⦄ S.g) X a)
+              (Abelian.Ext.postcomp (ShortComplex.ShortExact.ext_class h) X in_refl)
+              (Abelian.Ext.postcomp (Abelian.Ext.mk₀ ⦃extC = extD⦄ (F $₁ S.g)) FX a)
+              (Abelian.Ext.postcomp (ShortComplex.ShortExact.ext_class k) FX in_refl) (M S.X₂ m)
+              (M S.X₃ m) (M Z _)
+              (AddMonoidHom.ext λ x.
+                ap (λ e. Abelian.Ext.comp (Abelian.Ext.map_exact_functor F x) e a)
+                  (sym (Abelian.Ext.map_exact_functor-mk₀ F S.g))
+                ∙ sym (Abelian.Ext.map_exact_functor-comp F x _ (in_eq (add-zero m))))
+              (AddMonoidHom.ext λ x.
+                ap (λ e. Abelian.Ext.comp (Abelian.Ext.map_exact_functor F x) e in_refl)
+                  (sym (Abelian.Ext.map_exact_functor-ext_class F h))
+                ∙ sym (Abelian.Ext.map_exact_functor-comp F {b = 1} x _ in_refl))
+              (unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp in u)
+              (unfold AddCommGrpCat-carrier AddMonoidHom.cast_of_add_comm_grp in v)
+              (Bijective.surjective (g m _)) (g m _)
+              (Surjective.fold λ y.
+                Abelian.Ext.covariant_sequence_exact₁ X h y
+                  (Subsingleton.elim ⦃h = Abelian.Ext.Subsingleton-of_Injective X _ ⦃injI = j⦄ m⦄ _
+                    _)
+                  in_refl)
+              (Surjective.fold λ y.
+                Abelian.Ext.covariant_sequence_exact₁ FX k y
+                  (Subsingleton.elim
+                    ⦃h = Abelian.Ext.Subsingleton-of_Injective FX _
+                      ⦃injI = PreservesInjectiveObjects.Injective-obj {F = F} j⦄ m⦄
+                    _ _)
+                  in_refl)

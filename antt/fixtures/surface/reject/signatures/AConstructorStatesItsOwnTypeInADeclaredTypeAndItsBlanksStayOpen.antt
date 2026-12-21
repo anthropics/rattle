@@ -1,14 +1,14 @@
--- expect: reject [Unsolved] f
+-- expect: reject [TypeMismatch] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As accept/signatures/AConstructorStatesItsOwnTypeInADeclaredType, with nothing to decide the blanks: they are told as unsolved. Guards against
--- antt's own error, "a comparison waits, and no run of check is in progress to stand for its term".
+-- As accept/signatures/AConstructorStatesItsOwnTypeInADeclaredType, with a later `let` that the constructor's stated type cannot meet. Guards against antt's
+-- own error.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Ix : Type 0 → Type 1 where
-  ix : (A : Type 0) → A → Ix A
+data El : (A : Type 0) → A → Type 1 where
+  el : (A : Type 0) (a : A) → El A a
 
-f : let v = ix (_ → _) _ in ℕ
+f : let v = el (_ × _) _ in let w : El ℕ zero = v in ℕ
 f = zero

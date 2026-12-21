@@ -1,61 +1,96 @@
--- Copyright (c) 2025 Lean FRO, LLC. or its affiliates. All Rights Reserved.
+-- Copyright (c) 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 --
--- # Instances for `ℤ` as an ordered module.
+-- Support for the linear arithmetic module for `Grind.IntModule`.
 
 from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_le as Int-has_le, has_lt as Int-has_lt
-use mathlib.Algebra.Arithmetic.IntOrder as Int
-from mathlib.Core.Data.Order.Classes use
-    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearPreorder-to_is_preorder
-use mathlib.Core.Data.Order.Classes.Std
-from mathlib.Core.Grind.Module.Basic use
-    Grind-AddCommMonoid-to_zero, Grind-NatModule-to_add_comm_monoid
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommRing-to_comm_semiring, Grind-CommSemiring-to_semiring, Grind-Semiring-of_nat,
-    Grind-Semiring-to_nat_module
-from mathlib.Core.GrindInstances.Ring.Int use Grind-comm_ring_int
-from mathlib.Core.Prelude use has_hadd
+    decidable_eq as Int-decidable_eq, lawful_beq as Int-lawful_beq
+from mathlib.Algebra.Arithmetic.Nat use lawful_beq as Nat-lawful_beq
+from mathlib.Base.Codes.Inductive use
+    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
+from mathlib.Base.Data use Bool-coded, ℕ_coded
+from mathlib.Core.Core use LawfulBEq, ReflBEq, beq_iff_eq
+use mathlib.Core.Core.BEq
+use mathlib.Core.Core.LawfulBEq
+use mathlib.Core.Core.ReflBEq
+from mathlib.Core.Data.BEq use EquivBEq-to_refl_beq, equiv_beq_of_lawful_beq
+from mathlib.Core.Prelude use BEq, Nat-decidable_eq, beq_of_decidable_eq, ◌==◌
 from mathlib.Prelude.Base use
-    El-coded, El-encodes, dec, enc, in_all₄, in_all₅, Π_encodes, ℤ, ℤ_coded, ≡_encodes
-from mathlib.Solve.Int use int_arith
+    Bool, Coded, Prf, V⁰, ap, ap₂, enc, false, out_eq, refl, true, ℕ, ℤ, ℤ_coded, ≡_encodes, ◌∙◌,
+    ◌≡◌, ◌⬝₀, ◌⬝₁
+from std.Bool use ◌&&◌
+mod Bool where
+  pub from mathlib.Core.Data.Bool.Bool use false-ne-true
+  pub from mathlib.Core.SimpLemmas.Bool use and-eq-true
+
+mod Root where
+  pub mod Id where
+    pub from mathlib.Base.Codes.Inductive.Id use cong₃
 
 pub mod Grind where
-  pub from mathlib.Core.Grind.Ordered.Module.Grind use OrderedAdd
-  pub from mathlib.Core.Grind.Ordered.Ring.Grind use OrderedRing
+  pub mod Linarith where
+    abbrev pub Var : Type 0
+    Var = ℕ
 
-  pub mod OrderedAdd where
-    pub from mathlib.Core.Grind.Ordered.Module.Grind.OrderedAdd use mk
+    pub data Poly : Type 0 where
+      nil : Poly
+      add : ℤ → Var → Poly → Poly
 
-  pub mod OrderedRing where
-    pub from mathlib.Core.Grind.Ordered.Ring.Grind.OrderedRing use mk
+    pub mod Poly where
+      abbrev pub code : Poly → V⁰ {0}
+      code Poly.nil = ind_tag 0 ind_nil
+      code (Poly.add k v p) = ind_tag 1 (ind_pair (leaf k) (ind_pair (leaf v) (code p)))
 
-pub mod Grind where
-  instance pub is_linear_order_int : Std.IsLinearOrder ℤ
-  is_linear_order_int =
-      Std.IsLinearOrder.intro
-        ⦃to_is_partial_order = Std.IsPartialOrder.mk
-          ⦃to_is_preorder = Std.IsPreorder.mk Int.le_refl
-            (dec (in_all₅ λ a b c h k. enc (Int.le_trans {a = a} {b = b} {c = c} (dec h) (dec k))))⦄
-          (dec (in_all₄ λ a b h k. enc (Int.le_antisymm {a = a} {b = b} (dec h) (dec k))))⦄
-        Int.le_total
+      abbrev pub code_inj : (x y : Poly) → Prf (code x ≡ code y) → Id {0} Poly x y
+      code_inj Poly.nil Poly.nil _ = Id.refl
+      code_inj (Poly.add _ _ p) (Poly.add _ _ p') p'' =
+          Root.Id.cong₃ Poly.add (leaf_inj (first_of (untag p'')))
+            (leaf_inj (first_of (rest_of (untag p''))))
+            (code_inj p p' (rest_of (rest_of (untag p''))))
+      code_inj _ _ p = tags_apart p tt
 
-  instance pub lawful_order_lt_int : Std.LawfulOrderLt ℤ
-  lawful_order_lt_int =
-      Std.LawfulOrderLt.mk
-        λ a b. (λ h. (omega int_arith, λ k. omega int_arith), λ p. omega (p.0, p.1, int_arith))
+      instance abbrev pub coded : Coded Poly
+      coded = record { code = code; inj = code_inj }
 
-  instance pub ordered_add_int : OrderedAdd ℤ
-  ordered_add_int = OrderedAdd.mk λ _ _ _. omega only int_arith
+      unfoldable pub has_beq-beq : (x y : Poly) → Bool
+      has_beq-beq Poly.nil Poly.nil = true
+      has_beq-beq Poly.nil (Poly.add _ _ _) = false
+      has_beq-beq (Poly.add _ _ _) Poly.nil = false
+      has_beq-beq (Poly.add k v p) (Poly.add b b' b'') = k == b && (v == b' && has_beq-beq p b'')
 
-  instance pub ordered_ring_int : OrderedRing ℤ
-  ordered_ring_int =
-      OrderedRing.mk (omega int_arith) (λ a b c. Int.mul-lt-mul_of_pos_left)
-        λ a b c. Int.mul-lt-mul_of_pos_right
+      instance abbrev pub has_beq : BEq Poly
+      has_beq = record { beq = has_beq-beq }
 
-pub from Grind use
-    is_linear_order_int as Grind-is_linear_order_int,
-    lawful_order_lt_int as Grind-lawful_order_lt_int, ordered_add_int as Grind-ordered_add_int,
-    ordered_ring_int as Grind-ordered_ring_int
+      instance pub refl_beq : ReflBEq Poly
+      unfolding has_beq-beq
+      refl_beq =
+          ReflBEq.intro
+            (elim [ Poly.nil ↦ refl | Poly.add k v (_ → h) ↦ rw (BEq.refl k, BEq.refl v, h) ])
+
+      instance pub lawful_beq : LawfulBEq Poly
+      unfolding has_beq-beq
+      lawful_beq = LawfulBEq.intro f
+        where
+          f : (x y : Poly) → x == y ≡ true → x ≡ y
+          f Poly.nil Poly.nil _ = refl
+          f Poly.nil (Poly.add k v p) h = absurd (Bool.false-ne-true h)
+          f (Poly.add k v p) Poly.nil h = absurd (Bool.false-ne-true h)
+          f (Poly.add k v p) (Poly.add k' v' p') h =
+              let s = rw (Bool.and-eq-true, Bool.and-eq-true) at (enc h) in
+              ap₂ (λ x y. Poly.add x y p) (beq_iff_eq.0 (out_eq (s ⬝₀)))
+                (beq_iff_eq.0 (out_eq (s ⬝₁ ⬝₀)))
+              ∙ ap (Poly.add k' v') (f p p' (out_eq (s ⬝₁ ⬝₁)))
+
+    from Poly use
+        coded as Poly-coded, has_beq as Poly-has_beq, refl_beq as Poly-refl_beq,
+        lawful_beq as Poly-lawful_beq
+
+  from Linarith.Poly use
+      coded as Linarith-Poly-coded, has_beq as Linarith-Poly-has_beq,
+      refl_beq as Linarith-Poly-refl_beq, lawful_beq as Linarith-Poly-lawful_beq
+
+pub from Grind.Linarith.Poly use
+    coded as Grind-Linarith-Poly-coded, has_beq as Grind-Linarith-Poly-has_beq,
+    refl_beq as Grind-Linarith-Poly-refl_beq, lawful_beq as Grind-Linarith-Poly-lawful_beq

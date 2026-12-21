@@ -1,16 +1,18 @@
--- expect: reject [Unsolved] tg
--- message: decided by a term of type `ℕ × ℕ` in place of `_`
+-- expect: reject [UnreachableClause] bad
+-- message: clause 2 can never apply: its case `bad n (step m)` is ruled out by the index equation `suc n` = `n`
+-- code: match-unreachable-clause bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `tg (_ , n)` against `((a , b) , suc (suc n))`: a `_` for a whole sub-tuple of the pattern. The call descends, at the last component (matches
--- §11.2, where a blank reads as the pattern again), but nothing that is written decides the blank's value, and a blank that the reading leaves open
--- refuses the clause (§13.6): it is asked for. With a term written for it the function is admitted:
--- accept/clauses/CourseOfValuesTupleSubWrittenWhole.
+-- A clause WRITTEN at a case that a cycle rules out (`step m : R2 m (suc m)` at `R2 n n`: `suc n ≗ n` once `m` is solved) is unreachable, like one
+-- written at a conflicting case (matches §7.4, §4.8).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev tg : (ℕ × ℕ) × ℕ → ℕ
-tg ((a , b) , zero) = a
-tg ((a , b) , suc zero) = b
-tg ((a , b) , suc (suc n)) = tg (_ , n)
+data R2 : ℕ → ℕ → Type 0 where
+  step : (n : ℕ) → R2 n (suc n)
+  base : R2 zero zero
+
+abbrev bad : (n : ℕ) → R2 n n → ℕ
+bad n base = n
+bad n (step m) = λ e₂ e₃. m

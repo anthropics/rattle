@@ -2,67 +2,81 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Picks {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌≤◌
+mod Runs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mid.specs.Grown use RowsGrew, Sized
+from Rattle.mid.specs.TheConstants use BLOCKS
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Copying use OnlyListed
-from Rattle.simplify.specs.TheConstants use walk-threading-COPIES as COPIES
+from Rattle.simplify.specs.Bounds.Copying use Grew
+from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub branches-picks-free_blocks : goal.branches-picks-free_blocks-given {0}
-branches-picks-free_blocks = record {
-  loop-count = λ now.
-      loops.Ranged now.count-initial (λ at. now.count-initial ≤ now.count-end → at ≤ now.count-end)
-        now.count λ count-at. Unit;
+abbrev pub branches-runs-copy_run : goal.branches-runs-copy_run-given {0}
+branches-runs-copy_run = record {
+  loop-left = λ now.
+      loops.Ranged 0
+        (λ at.
+          (at ≤ now.left-iterator-initial.end)
+          × (now.left-iterator.start ≡ now.left-iterator-initial.start))
+        now.left-iterator.end
+        λ left-at. Grew now.out-initial.old now.out.old × (length now.origins.old ≡ BLOCKS);
 }
 
-abbrev pub branches-picks-has_table : goal.branches-picks-has_table-given {0}
-branches-picks-has_table = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub branches-runs-impl-Runs-add_gates : goal.branches-runs-impl-Runs-add_gates-given {0}
+branches-runs-impl-Runs-add_gates = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Grew now.out-initial.old now.out.old × (length now.origins.old ≡ BLOCKS);
 }
 
-abbrev pub branches-picks-keep : goal.branches-picks-keep-given {0}
-branches-picks-keep = record {
+abbrev pub branches-runs-impl-Runs-copy : goal.branches-runs-impl-Runs-copy-given {0}
+branches-runs-impl-Runs-copy = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Grew now.out-initial.old now.out.old × (length now.origins.old ≡ BLOCKS);
+}
+
+abbrev pub branches-runs-impl-Runs-find : goal.branches-runs-impl-Runs-find-given {0}
+branches-runs-impl-Runs-find = record {
   loop-i = λ now.
       loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. OnlyListed now.copies-initial.old now.copies.old;
+        λ i-at. now.runs.count ≤ 64;
 }
 
-abbrev pub branches-picks-leads_to_join : goal.branches-picks-leads_to_join-given {0}
-branches-picks-leads_to_join = record {
+abbrev pub branches-runs-impl-Runs-push_rooms : goal.branches-runs-impl-Runs-push_rooms-given {0}
+branches-runs-impl-Runs-push_rooms = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Sized now.out.old × RowsGrew now.out-initial.old now.out.old;
+}
+
+abbrev pub branches-runs-is_bounded : goal.branches-runs-is_bounded-given {0}
+branches-runs-is_bounded = record {
   loop-counter = λ now.
       loops.Ranged now.counter-initial
         (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
         λ counter-at. Unit;
 }
 
-abbrev pub branches-picks-is_no_code : goal.branches-picks-is_no_code-given {0}
-branches-picks-is_no_code = record {
+abbrev pub branches-runs-is_light : goal.branches-runs-is_light-given {0}
+branches-runs-is_light = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Unit;
 }
 
-abbrev pub branches-picks-shorten_all : goal.branches-picks-shorten_all-given {0}
-branches-picks-shorten_all = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. OnlyListed now.copies-initial.old now.copies.old;
+abbrev pub branches-runs-mark : goal.branches-runs-mark-given {0}
+branches-runs-mark = record {
+  loop-counter = λ now.
+      loops.Ranged now.counter-initial
+        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
+        λ counter-at. Unit;
 }
 
-abbrev pub branches-picks-spare : goal.branches-picks-spare-given {0}
-branches-picks-spare = record {
+abbrev pub branches-runs-run_from : goal.branches-runs-run_from-given {0}
+branches-runs-run_from = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. (now.k-end ≤ COPIES) × OnlyListed now.copies-initial.old now.copies.old;
-}
-
-abbrev pub branches-picks-way_from : goal.branches-picks-way_from-given {0}
-branches-picks-way_from = record {
-  loop-passed = λ now.
-      loops.Ranged now.passed-initial
-        (λ at. now.passed-initial ≤ now.passed-end → at ≤ now.passed-end) now.passed
-        λ passed-at. Unit;
+        λ k-at. Unit;
 }

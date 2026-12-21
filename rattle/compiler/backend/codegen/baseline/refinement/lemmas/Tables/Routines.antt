@@ -1,484 +1,707 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Calling the routines that build tables.
+-- The expressions that read tables.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Is, Placement
-from Rattle.assembler.specs.Lemmas.Bytes use Writes, load-stored, load_unchanged, stored_writes
-from Rattle.assembler.specs.Lemmas.Running use
-    From, call_ends_low, forget_instruction, run_call, symbol_is_low, the_processor
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Lemmas.Bytes use load-stored, stored_writes
+from Rattle.assembler.specs.Lemmas.Running use From, already, forget_step, take_step
 from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, effective, load, push, set_register
-from Rattle.x64_refinement.specs.Instructions use
-    Address, Mem, Mov, Rax, Rcx, Rdi, Rdx, Register, Rsi, Rsp
-from Rattle.x64_refinement.specs.Internal.Generic use CallRoutine, TableRoutine, finding_method
-from Rattle.x64_refinement.specs.Internal.TableRuntime use
-    ArePrivate, HasCalled, IsBack, KeepsBytes, WaitsToBuild, WillStop, asker_for, routine_address,
-    routine_for
+from Rattle.assembler.specs.Machine use Core, bit, effective, load, set_bytes, set_register
+from Rattle.x64_refinement.specs.Instructions use Rax, Rbp, Rdx
+from Rattle.x64_refinement.specs.Internal.Codegen use LoadSlot
+from Rattle.x64_refinement.specs.Internal.Forms use Form, const_form, term_form
+from Rattle.x64_refinement.specs.Internal.Frame use ShapeId, below, deeper
+from Rattle.x64_refinement.specs.Internal.Generic use
+    CompareTables, ConstValue, Descriptor, LoadLiteral, Measure, MeasureAs, MeasureFrom,
+    MeasureTable, Measurement, ReadConst, ReadMeasure, TypeOf, its_align, its_size, measured
+from Rattle.x64_refinement.specs.Internal.Thunk use is_named
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Advances, Aim, At, DescribedIn, Heap, IsWhole, MayBuild, Shared, at_core, behind,
-    frame_base, may_run_out, runner_of, stack_limit, stays_behind, still_encodes, the_context,
-    the_declarations, updates_extend, world_at
-from Rattle.x64_refinement.specs.Lemmas.Changes use is_unreachable, with_others_changes
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Synchronizing use is_hidden
-from Rattle.x64_refinement.specs.Lemmas.Invariant use
-    IsOwn, IsScratch, Kept, Ready, Scope, bounds, kept, the_start
+    Activation, Aim, At, Heap, PublicIn, Shared, along, assuming, at_fault, go, passed,
+    past_reserves, the_context, the_declarations, world_at
+from Rattle.x64_refinement.specs.Lemmas.Changes use
+    AreNamed, CanAfford, Computes, is_unreachable, with_scratch
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use if_found
+from Rattle.x64_refinement.specs.Lemmas.Invariant use IsScratch, Kept, Ready, Scope, kept
+from Rattle.x64_refinement.specs.Lemmas.Operands use run_load_word
+from Rattle.x64_refinement.specs.Lemmas.Places.Offsets use has_form
+from Rattle.x64_refinement.specs.Lemmas.Tables.Arguments use
+    IsFoundOrAborts, is_term, run_load_witness, run_table_of
+from Rattle.x64_refinement.specs.Lemmas.Tables.Descriptors use list_address, run_descriptor
 from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use
-    IsTable, reads_at, run_load_known, same_declarations, seeing_cache
-from RattleDenotation.Denotation use context_of
-from RattleDenotation.Expressions use Locals, method_of
-from RattleDenotation.Program use Program
-from RattleFunction.Agreement use Encodes, IsWellFormed, has_byte
-from RattleFunction.Cache use Updates, no_updates
-from RattleFunction.Frames use Frame, call_frame
-from RattleFunction.Operations use HasFaulted, IsOverflowing, resumed
-from RattleFunction.Processor use Setting
-from RattleFunction.Proofs.Blocks use any_at, by_test
-from RattleFunction.Proofs.Frame use InFrame, Slots, grows_reflexive, is_spill, no_slots
-from RattleFunction.Simulation use the_cache
-from RattleLanguage.Bytes use Range, end_of, in_range, is_inside, range
-from RattleLanguage.Options use any, only_if
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Syntax use TraitId
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee
-from RattleMachine.Thread use Computation
-from RattleMemory.Memory use Memory
-from RattleTables.Executable use IsSharedWord
-use RattleTables.Prepared
+    IsLaidOut, ReadsAs, SeesCache, ShowsLayout, from_prepared, not_null, reading_layout,
+    reads_above, reads_at, run_load_known, run_load_table, same_declarations, seeing_cache
+from Rattle.x64_refinement.specs.Lemmas.Tables.Routines use IsRunning, only_scratch, seeing
+from Rattle.x64_refinement.specs.Lemmas.Tables.Slots use run_lay_out, run_load_slot, will_stop
+from Rattle.x64_refinement.specs.Lemmas.Values use Represents
+from RattleDenotation.Context use
+    Action, Context, concrete, gives, has_type, performs, usize_value, with_layout
+from RattleDenotation.Denotation use or_fault, run_action
+from RattleDenotation.Expressions use
+    Locals, any_pointer, evaluate, impl_of, nonzero_addresses, part_too_deep, pointer_to, read_any,
+    read_callee, read_generic, read_pointee, unless_too_deep
+from RattleDenotation.Operations use abort
+from RattleFunction.Operations use IsOverflowing, resumed
+from RattleInstances.Thread use chooses
+from RattleIntegers.Integer use pos
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Options use bind, is_some, only_if
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use
+    FunctionRef, GenericArg, Statement, TermIndex, Ty, align_from, align_of, const_value,
+    from_table, function_pointer, generic, indirect_c, is_same, known, size_from, size_of,
+    table_part, table_pointer, type_overflow
+from RattleLanguage.Target use address_space, unsigned_word
+from RattleLanguage.Types use
+    Concrete, a_const, as_const, compare_concrete, lookup, same_type, witness_of
+from RattleLanguage.Value use Callee, Provenance, Value, bool, int, ptr, to_function, to_table
+from RattleMachine.Thread use Caller, Computation, at_node
+from RattleTables.Executable use Executable
+from RattleTables.Prepared use IsPart
 use RattleTables.Proofs.Lists as TableLists
-from RattleTables.Proofs.Lists use value_in
-from RattleTables.Queries use IsAnswer, MayAsk, Query, method_query
-use RattleTables.Reads
-from RattleTables.Requests use has_method
-from RattleTables.Stored use Tables
-from RattleTables.Table use or_zero, vtable
-from native.Bool use leb, ltb
-from native.List use get_elem?, get_or, length
-from std.Bool use Bool, false, true, ◌&&◌
+from RattleTables.Reads use AreTables
+from RattleTables.Requests use vtable_request
+from RattleTables.Table use value_table
+from RattleTables.View use View
+from RattleTrees.Node use Choice, choose
+from RattleTrees.Proofs.Tree use fault-bind, pure-bind, root-bind, root-node
+from RattleTrees.Tree use root, ◌>>=◌
+from native.Bool use eqb
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub seeing : Tables → Heap → Heap
-seeing tables h = record h { shared = record h.shared { tables = tables } }
+abbrev overflows : Option Action
+overflows = performs (abort type_overflow) absurd
 
--- The thread uses the cache on behalf of this call.
-abbrev pub IsRunning : {linked : Linked} → Activation linked → List Frame → Type 0
-IsRunning this frames = (index : ℕ) × (get_elem? frames index ≡ some call_frame)
+is_aborting : (action : Option Action) (next : Value → Computation) (callers : List Caller)
+    → action ≡ overflows
+    → IsOverflowing (resumed (run_action action >>= next) callers)
+is_aborting _ _ _ same = rw (same, root-bind, root-node) tt
 
--- The words from this address on are the tables of these generic arguments.
-abbrev pub ListsTables : Shared → (start : ℕ) (bytes : ℕ → ℕ) → List Concrete → Type 0
-ListsTables shared start bytes values =
-    (index : ℕ) (value : Concrete)
-    → get_elem? values index ≡ some value
-    → IsTable shared (load 8 (start + 8 * index) bytes) value
+pub is_word_for : {linked : Linked} (this : Activation linked) (shared : Shared) (word n : ℕ)
+    → word ≡ n
+    → word < 2 ^ 64
+    → Represents (PublicIn this shared) word (usize_value (the_context this) n)
+is_word_for this shared word n same is_word =
+    subst⁻¹ (λ target. Represents (PublicIn this shared) word (int (unsigned_word target) (pos n)))
+      this.host.is_linked.is_for_x86 (grind_qf only (same, is_word), omega only (same, is_word), tt)
 
-mod _ {linked : Linked} (this : Activation linked) (h : Heap) (k : Kept) where
-  pub record CanCall : Type 0 where
-    pub has_room : (stack_limit this ≤ k.rsp) × (k.rsp ≤ frame_base this)
-    pub is_free : ArePrivate this.host.setting h.shared.memory this.host.setting.stack.start k.rsp
+mod _ (context : Context) (ty : Concrete) (use_it : Layout → Option Action) where
+  abbrev given_layout : Option Layout → Option Action
+  given_layout found = elim found [ some layout ↦ use_it layout | none ↦ overflows ]
 
-  -- A routine has returned, and has changed only the cache and the stack below `rsp`.
-  pub record HasServed (tables : Tables) (after : Kept) : Type 0 where
-    pub updates :
-        Updates
-          (the_cache (the_processor (runner_of this.host)) this.host.setting)
-          (λ _. true)
-          h.shared.tables tables
-    pub registers : after ≡ record k { bytes = after.bytes }
-    pub same_bytes : (address : ℕ)
-        → ((k.rsp ≤ address) × (address < end_of this.host.setting.stack))
-          ⊎ (any (has_byte address) h.shared.memory ≡ true)
-        → after.bytes address ≡ k.bytes address
+  with_layout-some : (layout : Layout)
+      → layout_of context.declarations ty ≡ some layout
+      → with_layout context ty use_it ≡ use_it layout
+  with_layout-some _ = ap given_layout
 
-mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} {rsp : ℕ} {locals : Locals}
-    {shared : Shared} {k : Kept} (ready : Ready scope rsp locals shared k) where
-  pub rsp_is_below :
-      (k.rsp ≤ frame_base this)
-      × ((address : ℕ)
-          → IsOwn scope address
-          → (k.rsp ≤ address) × (address < end_of this.host.setting.stack))
-  rsp_is_below =
-      let is_scope = ready.frame.is_scope in
-      (omega only (ready.has_rsp, is_scope.has_bottom.1, scope.places.is_ordered),
-        λ address. elim [
-          | inl inside ↦ omega only (inside, ready.has_rsp, is_scope.has_bottom.1,
-              scope.places.is_ordered, scope.places.has_locals, bounds this)
-          | inr (inl inside) ↦
-              omega only (inside, ready.has_rsp, is_scope.has_bottom.1, bounds this)
-          | inr (inr (inr (inr (_, _, (inside, _))))) ↦
-              omega only
-                (inside, ready.has_rsp, is_scope.has_bottom.1, scope.places.is_ordered, bounds this)
-          | inr (inr (inr (inl (local, is_out, inside)))) ↦ omega only (inside,
-              (is_scope.has_outcome local is_out).2.is_above, ready.has_rsp, is_scope.has_bottom.1,
-              scope.places.is_ordered, bounds this)
-          | inr (inr (inl (n, is_pinned))) ↦ elim (is_scope.has_pinned address n is_pinned).0 [
-            | inl inside ↦ omega only (inside, ready.has_rsp, is_scope.has_bottom.1,
-                is_scope.has_depth, scope.places.is_ordered, bounds this)
-            | inr inside ↦ omega only (inside, ready.has_rsp, scope.places.is_ordered, bounds this)
-          ]
-        ])
+  with_layout-none :
+      layout_of context.declarations ty ≡ none → with_layout context ty use_it ≡ overflows
+  with_layout-none = ap given_layout
 
-pub can_call_from :
-    {linked : Linked} {this : Activation linked} {scope : Scope this} {rsp : ℕ} {locals : Locals}
-    {k : Kept} {bytes : ℕ → ℕ} (h : Heap)
-    → Ready scope rsp locals h.shared k
-    → IsWellFormed this.host.setting h.shared.memory bytes
-    → CanCall this h k
-can_call_from _ ready well_formed = record {
-  has_room = (omega only ready.has_rsp, (rsp_is_below ready).0);
-  is_free = λ address low high.
-      is_unreachable ready.frame well_formed address
-        (inr (inl (low, omega only (high, ready.has_rsp))));
-}
+with_type_layout :
+    (context : Context) (found : Option Concrete) (ty : Concrete) (use_it : Layout → Option Action)
+    (layout : Layout)
+    → found ≡ some ty
+    → layout_of context.declarations ty ≡ some layout
+    → bind found (λ it. with_layout context it use_it) ≡ use_it layout
+with_type_layout context _ ty use_it layout is_found has_layout =
+    subst⁻¹ (λ other. bind other (λ it. with_layout context it use_it) ≡ use_it layout) is_found
+      (with_layout-some context ty use_it layout has_layout)
 
-pub only_scratch :
-    {linked : Linked} {this : Activation linked} (scope : Scope this) (start size : ℕ)
-    {old new : ℕ → ℕ}
-    → Writes start size old new
-    → ((a : ℕ) → start ≤ a → a < start + size → IsScratch scope a)
-    → (a : ℕ) → (new a ≡ old a) ⊎ IsScratch scope a
-only_scratch _ start size changes is_scratch a =
-    by_test (in_range (range start size) a)
-      (λ is_inside. inr (is_scratch a (grind_qf only is_inside) (grind_qf only is_inside)))
-      λ is_outside. inl (changes.keeps a (grind_qf only is_outside))
+eqb_comm : (a b : ℕ) → eqb a b ≡ eqb b a
+eqb_comm _ _ = grind_qf
 
-pub kept_when_back : (back : ℕ) (s t : Core)
-    → 8 ≤ s.register Rsp
-    → IsBack (push back s) t
-    → kept t ≡ record (kept s) { bytes = t.bytes }
-kept_when_back _ s t has_room (has_rsp, same) =
-    let same_rsp : t.register Rsp ≡ s.register Rsp = omega only (has_room, has_rsp) in
-    let with_saved : List ℕ → Kept = λ saved. record {
-      bytes = t.bytes;
-      rsp = s.register Rsp;
-      rbp = get_or saved 1 0;
-      others = [ get_or saved 0 0, get_or saved 2 0, get_or saved 3 0, get_or saved 4 0,
-          get_or saved 5 0 ];
-    } in
-    ap (λ rsp. record (kept t) { rsp = rsp }) same_rsp ∙ ap with_saved same
+low_byte_is_bit : (word : ℕ) (a b : Bool) → a ≡ b → (word / 256 * 256 + bit a) % 256 ≡ bit b
+low_byte_is_bit _ true _ same = omega only ∙ ap bit same
+low_byte_is_bit _ false _ same = omega only ∙ ap bit same
 
-mod _ {linked : Linked} {this : Activation linked} {h : Heap} {k after : Kept} {tables : Tables}
-    (served : HasServed this h k tables after) where
-  pub served_advances : Advances this h.shared (seeing tables h).shared
-  served_advances = record {
-    memory = grows_reflexive;
-    tables = (updates_extend this.host _ _ served.updates).0;
-  }
+abbrev measure : Measurement → Layout → ℕ
+measure its_size layout = layout.size
+measure its_align layout = layout.align
 
-  pub served_in_frame : {blocks : Slots}
-      → k.rsp ≤ frame_base this
-      → InFrame (the_start this) (DescribedIn this h.shared.tables) blocks h.shared.memory k.bytes
-      → InFrame (the_start this) (DescribedIn this tables) blocks h.shared.memory after.bytes
-  served_in_frame is_below it = record {
-    agree = λ id block address is_at has_it.
-        subst⁻¹ (Encodes (DescribedIn this tables) h.shared.memory (block.contents address))
-          (served.same_bytes address (inr (any_at (has_byte address) _ id block is_at has_it)))
-          (still_encodes served_advances (block.contents address) _
-            (it.agree id block address is_at has_it));
-    grows = it.grows;
-    blocks = it.blocks;
-    are_new = it.are_new;
-    keeps_callers = λ address is_above is_theirs.
-        let is_inside : address < end_of this.host.setting.stack = grind_qf only is_theirs in
-        served.same_bytes address
-          (inl (omega only (is_below, is_above, (bounds this).2), is_inside))
-        ∙ it.keeps_callers address is_above is_theirs;
-  }
+mod _ {linked : Linked} {this : Activation linked} {aim : Aim this} {h : Heap} {pc : ℕ} {s : Core}
+    (action : Option Action) (next : Value → Computation) where
+  if_defined :
+      (is_some action ≡ true → At aim (run_action action >>= next) h pc s)
+      → At aim (run_action action >>= next) h pc s
+  if_defined rest = elim (TableLists.inspect action) [
+    | inl missing ↦ along (ap (λ it. run_action it >>= next) missing ∙ fault-bind next) at_fault
+    | inr (_, is_found) ↦ rest (ap is_some is_found)
+  ]
 
-  pub served_ready : {scope : Scope this} {rsp : ℕ} {locals : Locals}
-      → Ready scope rsp locals h.shared k
-      → Ready scope rsp locals (seeing tables h).shared after
-  served_ready {scope} {rsp} {locals} ready =
-      let order = rsp_is_below ready in
-      subst⁻¹ (Ready scope rsp locals (seeing tables h).shared) served.registers (record {
-        frame =
-            with_others_changes ready.frame (seeing tables h).shared after.bytes served_advances
-              (served_in_frame order.0 ready.frame.in_frame) served.updates
-              λ address is_own. served.same_bytes address (inl (order.1 address is_own));
-        has_rsp = ready.has_rsp;
-        has_rbp = ready.has_rbp;
-        keeps_others = ready.keeps_others;
+  by_giving : (value : Value)
+      → action ≡ gives value
+      → At aim (next value) h pc s
+      → At aim (run_action action >>= next) h pc s
+  by_giving value same = along (ap (λ it. run_action it >>= next) same ∙ pure-bind value next)
+
+  -- MIR chooses the address that the code has.
+  by_choosing : (provenance : ℕ → Provenance) (locals : Locals) (word : ℕ)
+      → action ≡ any_pointer (the_context this) locals provenance
+      → (0 < word) × (word < 2 ^ 64)
+      → At aim
+          (next (ptr (record { address = word; provenance = provenance word })))
+          (passed h)
+          pc s
+      → At aim (run_action action >>= next) h pc s
+  by_choosing provenance _ word same is_word rest =
+      let arity = nonzero_addresses (the_declarations this).target in
+      let child =
+        λ (choice : Choice arity). or_fault (some (pointer_to provenance choice.0)) >>= next in
+      let has_root : root (run_action action >>= next) ≡ choose arity child =
+        rw (same, root-bind, root-node) in
+      let choice : Choice arity = (word - 1,
+        subst⁻¹ (λ target. word - 1 < suc (address_space target - 2)) this.host.is_linked.is_for_x86
+          (omega only is_word)) in
+      let is_chosen : word - 1 + 1 ≡ word = omega only is_word in
+      let chosen : At aim (child choice) (passed h) pc s =
+        along
+          (pure-bind _ next
+            ∙ ap
+                (λ address.
+                  next (ptr (record { address = address; provenance = provenance address })))
+                is_chosen)
+          rest in
+      past_reserves (record {
+        from =
+            subst⁻¹
+              (λ top.
+                From aim.goal
+                  (record (world_at this aim.frames (child choice) h) {
+                    thread = at_node top this.site.callers;
+                  })
+                  pc s)
+              has_root
+              (take_step _ (chooses arity child this.site.callers choice)
+                (forget_step chosen.from));
       })
 
-pub is_linked_function : {linked : Linked} (this : Activation linked) ⦃whole : IsWhole this⦄
-    → (this.host.linking.executable.program.functions this.site.callee.id ≡ some this.plan.f)
-      × (context_of this.host.linking.executable.program.declarations this.plan.f
-            this.site.callee.generic_args
-          ≡ some (the_context this))
-is_linked_function this ⦃whole⦄ =
-    (ap (λ (program : Program). program.functions this.site.callee.id)
-          this.host.has_table_runtime.data_agree.has_program
-        ∙ whole.has_function,
-      ap (λ declarations. context_of declarations this.plan.f this.site.callee.generic_args)
-          (same_declarations this)
-        ∙ whole.has_context)
+-- An expression that starts by reading a generic argument, unless that is too deep.
+mod _ {linked : Linked} (this : Activation linked) (locals : Locals) (argument : GenericArg)
+    (use_it : Concrete → Option Action) where
+  abbrev using_argument : Option Action
+  using_argument =
+      unless_too_deep (part_too_deep (the_context this) locals argument)
+        (bind (read_generic (the_context this) locals argument) use_it)
 
-pub both_true : (a b : Bool) → a && b ≡ true → (a ≡ true) × (b ≡ true)
-both_true true _ holds = (refl, holds)
-both_true false _ holds = absurd (cc only holds)
-
--- The words of the stack that a routine may read.
-abbrev lent_word : Range → (bytes : ℕ → ℕ) (address : ℕ) → Option ℕ
-lent_word part bytes address =
-    only_if (leb part.start address && leb (address + 8) (end_of part)) (load 8 address bytes)
-
-lends : (list count : ℕ) (bytes : ℕ → ℕ) (index : ℕ)
-    → index < count
-    → lent_word (range list (8 * count)) bytes (list + 8 * index)
-      ≡ some (load 8 (list + 8 * index) bytes)
-lends list count bytes index is_inside =
-    let is_lent : leb list (list + 8 * index) && leb (list + 8 * index + 8) (list + 8 * count)
-        ≡ true =
-      grind_qf only is_inside in
-    ap (λ b. only_if b (load 8 (list + 8 * index) bytes)) is_lent
-
-only_lends : (setting : Setting) (memory : Memory) (rsp list size : ℕ) (bytes : ℕ → ℕ)
-    → (rsp ≤ list) × ArePrivate setting memory list (list + size)
-    → (address n : ℕ) → lent_word (range list size) bytes address ≡ some n
-    → (rsp ≤ address) × ArePrivate setting memory address (address + 8) × (load 8 address bytes ≡ n)
-only_lends _ _ _ list size bytes (is_above, is_hidden) address _ is_lent =
-    let (is_inside, same) =
-      only_if_found (leb list address && leb (address + 8) (list + size)) (load 8 address bytes)
-        is_lent in
-    (grind_qf only (is_inside, is_above),
-      λ a low high. is_hidden a (grind_qf only (is_inside, low)) (grind_qf only (is_inside, high)),
-      same)
-
-mod _ {linked : Linked} {this : Activation linked} {h : Heap} (to : ℕ) (s : Core)
-    (can_call : CanCall this h (kept s)) where
-  pub has_served : (tables : Tables) (t : Core)
-      → Updates
-          (the_cache (the_processor (runner_of this.host)) this.host.setting)
-          (λ _. true)
-          h.shared.tables tables
-      → IsBack (push to s) t
-      → KeepsBytes this.host.setting h.shared.memory (push to s) t
-      → HasServed this h (kept s) tables (kept t)
-  has_served _ t has_grown is_back same_bytes =
-      let has_room : 8 ≤ s.register Rsp = omega only (can_call.has_room, (bounds this).0) in
-      let pushes = stored_writes 8 (s.register Rsp - 8) to s.bytes in
+  argument_is_found : (action : Option Action) (next : Value → Computation)
+      → action ≡ using_argument
+      → is_some action ≡ true
+      → IsFoundOrAborts this (run_action action >>= next) locals argument
+  argument_is_found action next same is_defined =
+      let given = λ (deep : Bool).
+        unless_too_deep deep (bind (read_generic (the_context this) locals argument) use_it) in
       record {
-        updates = has_grown;
-        registers = kept_when_back to s t has_room is_back;
-        same_bytes = λ address. elim [
-          | inl is_above ↦
-              same_bytes address (inl (omega only is_above))
-              ∙ pushes.keeps address (inr (omega only (is_above, has_room)))
-          | inr is_mirs ↦
-              same_bytes address (inr is_mirs)
-              ∙ pushes.keeps address (
-                  by_test (ltb address (s.register Rsp - 8))
-                    (λ is_lower. inl (grind_qf only is_lower))
-                    λ is_higher.
-                      by_test (ltb address (s.register Rsp))
-                        (λ is_pushed. absurd (
-                          grind_qf only (is_mirs,
-                            can_call.is_free address
-                              (grind_qf only (is_higher, can_call.has_room, (bounds this).0))
-                              (grind_qf only is_pushed))))
-                        λ is_above. inr (grind_qf only (is_above, has_room)))
-        ];
+        if_too_deep = λ holds. is_aborting action next _ (same ∙ ap given holds);
+        is_found = λ fails.
+            ap is_some
+              (bind_found (read_generic (the_context this) locals argument) use_it
+                (sym (same ∙ ap given fails) ∙ (TableLists.value_in action is_defined).1)).1;
       }
 
-mod _ {linked : Linked} (this : Activation linked) (tree : Computation) (h : Heap) where
-  abbrev pub Allows : (builds : Bool) → Type 0
-  Allows builds =
-      WaitsToBuild builds (resumed (behind h.reserves tree) this.site.callers)
-        (resumed tree this.site.callers)
+  with_argument : (value : Concrete)
+      → (part_too_deep (the_context this) locals argument ≡ false)
+        × (read_generic (the_context this) locals argument ≡ some value)
+      → using_argument ≡ use_it value
+  with_argument _ (is_shallow, is_found) =
+      ap
+        (λ deep.
+          unless_too_deep deep (bind (read_generic (the_context this) locals argument) use_it))
+        is_shallow
+      ∙ ap (λ found. bind found use_it) is_found
 
-  pub allows_nothing : Allows false
-  allows_nothing = record {
-    may_run_out = λ never. absurd (cc only never);
-    may_abort =
-        stays_behind (λ it. IsOverflowing it ⊎ HasFaulted it) this.site.callers h.reserves tree;
-  }
+-- `is_same` faults on a witness of any trait but `Any`.
+mod _ {linked : Linked} (this : Activation linked) (use_it : Concrete → Option Action) where
+  abbrev as_any : Concrete → Option Concrete
+  as_any witness =
+      bind (impl_of (the_declarations this) witness)
+        λ impl. only_if (eqb impl.trait (the_declarations this).any_trait) witness
 
-  pub allows_building : MayBuild h → Allows true
-  allows_building may_build = record {
-    may_run_out =
-        λ _. may_run_out this.site.callers tree h.reserves.frame h.reserves.table may_build;
-    may_abort = allows_nothing.may_abort;
-  }
+  abbrev if_any : Concrete → Option Action
+  if_any witness = bind (as_any witness) use_it
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) (s : Core) (can_call : CanCall this h (kept s)) where
-  pub calling : (routine : TableRoutine)
-      → CallRoutine routine at from to
-      → ((junk : ℕ)
-          → HasCalled this.host.setting h.shared.memory to (push to (set_register Rax junk s))
-          → From aim.goal
-              (world_at this aim.frames tree h)
-              (routine_address at.image routine)
-              (push to (set_register Rax junk s)))
-      → At aim tree h from s
-  calling _ code rest =
-      let is_low = call_ends_low code in
-      record {
-        from =
-            run_call code (symbol_is_low at.image _)
-              (omega only (can_call.has_room, (bounds this).0))
-              (record {
-                each = λ a low high. rw (
-                    can_call.is_free a (omega only (low, can_call.has_room, (bounds this).0))
-                      (omega only (high, can_call.has_room, (bounds this).0)));
-                is_low = omega only (can_call.has_room, bounds this);
-              })
-              λ junk. forget_instruction (
-                rest junk (record {
-                  has_room = omega only (can_call.has_room, bounds this);
-                  is_free = λ a low high.
-                      can_call.is_free a low
-                        (omega only (high, can_call.has_room, (bounds this).0));
-                  goes_back =
-                      (omega only (load-stored 8 (s.register Rsp - 8) to s.bytes, is_low), is_low);
-                }));
-      }
+  reading_any : (locals : Locals) (argument : GenericArg)
+      → unless_too_deep
+          (part_too_deep (the_context this) locals argument)
+          (bind (read_any (the_context this) locals argument) use_it)
+        ≡ using_argument this locals argument if_any
+  reading_any locals argument =
+      let regrouped : (found : Option Concrete)
+          → bind (bind found as_any) use_it ≡ bind found if_any =
+        elim [ some _ ↦ refl | none ↦ refl ] in
+      ap (unless_too_deep (part_too_deep (the_context this) locals argument))
+        (regrouped (read_generic (the_context this) locals argument))
 
-  pub serve : (builds : Bool) (query : Query) (routine : TableRoutine) (word : ℕ → Option ℕ)
-      → CallRoutine routine at from to
-      → routine_for query ≡ some routine
+  any_has_impl : (action : Option Action) (witness : Concrete)
+      → action ≡ if_any witness
+      → is_some action ≡ true
+      → is_some (impl_of (the_declarations this) witness) ≡ true
+  any_has_impl action witness same is_defined =
+      let (_, is_checked, _) =
+        bind_found (as_any witness) use_it (sym same ∙ (TableLists.value_in action is_defined).1) in
+      ap is_some (bind_found (impl_of (the_declarations this) witness) _ is_checked).1
+
+  is_any : (action : Option Action) (witness : Concrete)
+      → action ≡ if_any witness
+      → is_some action ≡ true
+      → action ≡ use_it witness
+  is_any action witness same is_defined =
+      let (own, is_checked, _) =
+        bind_found (as_any witness) use_it (sym same ∙ (TableLists.value_in action is_defined).1) in
+      let (impl, _, passes) = bind_found (impl_of (the_declarations this) witness) _ is_checked in
+      same
+      ∙ ap (λ found. bind found use_it) is_checked
+      ∙ ap use_it
+          (sym (only_if_found (eqb impl.trait (the_declarations this).any_trait) witness passes).1)
+
+-- A part that has a layout is a type.
+part_is_laid_out :
+    {linked : Linked} (this : Activation linked) (shared : Shared) (table : ℕ) (ty : Concrete)
+    (layout : Layout)
+    → layout_of (the_declarations this) ty ≡ some layout
+    → IsPart this.host.linking.executable shared.tables.view table ty
+    → IsLaidOut this shared table ty
+part_is_laid_out _ _ _ (witness_of _ _) layout found _ = absurd (none-ne-some layout found)
+part_is_laid_out this shared table ty _ found it =
+    from_prepared this shared table ty
+      (it.1 (ap is_some (ap (λ own. layout_of own ty) (same_declarations this) ∙ found)))
+
+same_address : {executable : Executable} {view : View}
+    → AreTables executable view
+    → (x y : ℕ) (a b : Concrete) → view.table_at x ≡ some (value_table a)
+    → view.table_at y ≡ some (value_table b)
+    → same_type a b ≡ eqb x y
+same_address {view = view} all x y a b is_a is_b =
+    elim (compare_concrete a b)
+      as (λ decision. (elim decision as (λ _. Bool) [ yes _ ↦ true | no _ ↦ false ]) ≡ eqb x y) [
+        | yes same ↦
+            grind_qf only (all.is_unique x y b (is_a ∙ λ i. some (value_table (same i))) is_b)
+        | no differ ↦
+            let apart : ¬ (x ≡ y) =
+              λ same. differ (cc only (sym is_a ∙ ap view.table_at same ∙ is_b)) in
+            grind_qf only apart
+      ]
+
+run_read_measure :
+    (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from to : ℕ} (s : Core) (which : Measurement) {ty : Concrete}
+    (shows : ShowsLayout this h s Rax ty)
+    → ReadMeasure which at from to
+    → shows.layout.align < 2 ^ 64
+    → ((t : Core)
+        → kept t ≡ kept s
+        → t.register Rax ≡ measure which shows.layout
+        → At aim tree h to t)
+    → At aim tree h from s
+run_read_measure _ s its_size shows code _ rest =
+    run_load_known s _ code shows.size (rest _ refl refl)
+run_read_measure at s its_align shows code is_small rest =
+    run_load_word at _ Rdx 1 code.first omega (
+      run_load_known (set_register Rdx 1 s) shows.info code.rest.first.first
+        (record { can_read = shows.has_info.can_read; has_word = shows.has_info.has_word })
+        (go code.rest.first.rest tt tt refl
+          (go code.rest.rest tt tt refl (rest _ refl (omega only (shows.align, is_small))))))
+
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) where
+  abbrev gives_measure : Measurement → Layout → Option Action
+  gives_measure which layout = gives (usize_value (the_context this) (measure which layout))
+
+  abbrev GivesInRax : Locals → Option Action → Type 0
+  GivesInRax locals action =
+      (h : Heap) (s : Core) (next : Value → Computation)
+      → CanAfford this aim.frames none h
+      → Ready scope scope.bottom locals h.shared (kept s)
+      → ((value : Value) (after : Heap) (t : Core)
+          → Ready scope scope.bottom locals after.shared (kept t)
+          → ((ty : Ty)
+              → has_type (the_context this) value ty ≡ true
+              → Represents (PublicIn this after.shared) (t.register Rax) value)
+          → At aim (next value) after to t)
+      → At aim (run_action action >>= next) h from s
+
+  run_type_of :
+      {tree : Computation} {h : Heap} {locals : Locals} {s : Core} (pc : ℕ) (argument : GenericArg)
+      → TypeOf this.plan argument at from pc
+      → Ready scope scope.bottom locals h.shared (kept s)
       → IsRunning this aim.frames
-      → Allows this tree h builds
-      → ((address n : ℕ)
-          → word address ≡ some n
-          → (s.register Rsp ≤ address)
-            × ArePrivate this.host.setting h.shared.memory address (address + 8)
-            × (load 8 address s.bytes ≡ n))
-      → MayAsk this.host.linking.executable h.shared.tables.view
-          (asker_for word builds (resumed tree this.site.callers))
-          query
-          (s.register Rdi)
-          (s.register Rsi)
-          (s.register Rdx)
-          (s.register Rcx)
-      → ((tables : Tables) (t : Core)
-          → HasServed this h (kept s) tables (kept t)
-          → IsAnswer this.host.linking.executable tables.view query
-              (s.register Rsi)
-              (t.register Rax)
-          → At aim tree (seeing tables h) to t)
-      → At aim tree h from s
-  serve builds query routine word code is_for (index, is_running) allows is_lent may_ask rest =
-      calling routine code λ junk called.
-        let has_room : 8 ≤ s.register Rsp = omega only (can_call.has_room, (bounds this).0) in
-        let pushes = stored_writes 8 (s.register Rsp - 8) to s.bytes in
-        this.host.has_table_runtime.answers aim.goal (world_at this aim.frames tree h) to
-          (push to (set_register Rax junk s)) query routine word called
-          (this.site.callee, index, is_running) is_for builds (resumed tree this.site.callers)
-          allows
-          (λ address n is_word.
-            let (is_above, is_hidden, has_word) = is_lent address n is_word in
-            (omega only (is_above, has_room), is_hidden,
-              load_unchanged 8 address pushes (inr (omega only (is_above, has_room))) ∙ has_word))
-          may_ask
-          λ tables t answer updates is_back same_bytes.
-            (rest tables t (has_served to s can_call tables t updates is_back same_bytes)
-              answer).from
+      → IsFoundOrAborts this tree locals argument
+      → let IsFound : Concrete → Type 0 = λ ty.
+        (part_too_deep (the_context this) locals argument ≡ false)
+        × (read_generic (the_context this) locals argument ≡ some ty) in
+        ((ty : Concrete)
+          → IsFound ty
+          → layout_of (the_declarations this) ty ≡ none
+          → (is_term argument ≡ true) × IsOverflowing (resumed tree this.site.callers))
+        → ((ty : Concrete) (t : Core)
+            → IsFound ty
+            → kept t ≡ kept s
+            → IsLaidOut this h.shared (t.register Rax) ty
+            → At aim tree h pc t)
+        → At aim tree h from s
+  run_type_of pc (known term) code ready _ mir if_missing rest =
+      let (ty, found) = TableLists.value_in (lookup this.environment term) (mir.is_found refl) in
+      run_lay_out at pc ready term ty code found
+        (λ missing. will_stop (already (inl (if_missing ty (refl, found) missing).1)))
+        λ t. rest ty t (refl, found)
+  run_type_of _ (from_table _) code _ _ _ _ _ = absurd code
+  run_type_of {h} pc (table_part source index) code ready is_running mir if_missing rest =
+      run_table_of at pc ready is_running (table_part source index) code mir
+        λ ty t same is_found it. elim (TableLists.inspect (layout_of (the_declarations this) ty)) [
+          | inl missing ↦
+              let never : false ≡ true = (if_missing ty is_found missing).0 in
+              absurd (cc only never)
+          | inr (layout, found) ↦
+              rest ty t is_found same
+                (part_is_laid_out this h.shared (t.register Rax) ty layout found it)
+        ]
 
-  pub call_method : (witness : Concrete) (trait : TraitId) (more : List Concrete)
-      → CallRoutine finding_method at from to
-      → IsRunning this aim.frames
-      → Allows this tree h true
-      → h.shared.tables.view.table_at (s.register Rdi) ≡ some (vtable witness)
-      → has_method (the_declarations this) witness trait (s.register Rsi) ≡ true
-      → (method_of (the_declarations this) witness trait (s.register Rsi) more ≡ none
-          → WillStop (resumed tree this.site.callers))
-      → (s.register Rcx ≡ length more) × s.register Rcx < 2 ^ 47
-      → (s.register Rsp ≤ s.register Rdx)
-        × ArePrivate this.host.setting h.shared.memory
-            (s.register Rdx)
-            (s.register Rdx + 8 * length more)
-      → ListsTables h.shared (s.register Rdx) s.bytes more
-      → ((tables : Tables) (t : Core) (callee : Callee)
-          → HasServed this h (kept s) tables (kept t)
-          → method_of (the_declarations this) witness trait (s.register Rsi) more ≡ some callee
-          → Prepared.CanCall this.host.linking.executable tables.view (t.register Rax) callee
-          → At aim tree (seeing tables h) to t)
-      → At aim tree h from s
-  call_method witness trait more code is_running allows is_vtable is_declared may_abort has_count
-        is_hidden lists rest =
-      let same =
-        ap (λ declarations. method_of declarations witness trait (s.register Rsi) more)
-          (same_declarations this) in
-      serve true (method_query witness trait more) finding_method
-        (lent_word (range (s.register Rdx) (8 * length more)) s.bytes) code refl is_running allows
-        (only_lends this.host.setting h.shared.memory (s.register Rsp) (s.register Rdx)
-          (8 * length more) s.bytes is_hidden)
-        (refl, is_vtable,
-          ap (λ declarations. has_method declarations witness trait (s.register Rsi))
-              (same_declarations this)
-            ∙ is_declared,
-          λ missing. may_abort (sym same ∙ missing), has_count,
-          λ index value found. (load 8 (s.register Rdx + 8 * index) s.bytes,
-            lends (s.register Rdx) (length more) s.bytes index
-              (TableLists.is_inside more index found),
-            lists index value found))
-        λ tables t served (callee, is_found, can_call).
-          rest tables t callee served (sym same ∙ is_found) can_call
-
-  -- Another thread may be filling the word.
-  pub run_load_shared : (into : Register) (word : Address) (address : ℕ)
-      → Is (Mov into (Mem word)) at from to
-      → IsRunning this aim.frames
-      → ((0 < address) × (address < 2 ^ 47) → effective word s ≡ address)
-      → Reads.CanRead this.host.linking.executable h.shared.tables.view address
-      → ((tables : Tables) (bytes : ℕ → ℕ)
-          → HasServed this h (kept s) tables (record (kept s) { bytes = bytes })
-          → At aim tree
-              (seeing tables h)
-              to
-              (set_register into (or_zero (tables.view.word address)) (record s { bytes = bytes })))
-      → At aim tree h from s
-  run_load_shared into word address code (index, is_running) is_at (inl (is_shared, is_awaited))
+  run_measure_table :
+      (argument : GenericArg) (which : Measurement) (use_it : Concrete → Option Action)
+      → MeasureTable this.plan argument which at from to
+      → ((ty : Concrete)
+          → layout_of (the_declarations this) ty ≡ none
+          → ((is_term argument ≡ true) × (use_it ty ≡ overflows)) ⊎ (use_it ty ≡ none))
+      → ((ty : Concrete) (layout : Layout)
+          → layout_of (the_declarations this) ty ≡ some layout
+          → use_it ty ≡ gives_measure which layout)
+      → (locals : Locals) → GivesInRax locals (using_argument this locals argument use_it)
+  run_measure_table argument which use_it code if_missing if_found locals h s next budget ready
         rest =
-      seeing_cache λ cache.
-        let placed = cache.are_tables.is_placed in
-        let same = is_at (elim is_shared.1 [
-          | inl inside ↦ omega only (inside, placed.cache_fits)
-          | inr inside ↦ omega only (inside, placed.words_fit)
-        ]) in
-        record {
-          from =
-              this.host.has_table_runtime.reads_slot aim.goal (world_at this aim.frames tree h)
-                at.base at.offset at.has_label from to s into word code
-                (omega only (can_call.has_room, bounds this)) can_call.is_free
-                (this.site.callee, index, is_running)
-                (subst⁻¹ (IsSharedWord this.host.linking.executable) same is_shared)
-                (subst⁻¹ (Reads.IsAwaited this.host.linking.executable h.shared.tables.view) same
-                  is_awaited)
-                λ tables bytes n is_word updates same_bytes.
-                  (at_core
-                    (ap (λ it. set_register into it (record s { bytes = bytes }))
-                      (sym (is_word ∙ ap (λ a. or_zero (tables.view.word a)) same)))
-                    (rest tables bytes (record {
-                      updates = updates;
-                      registers = refl;
-                      same_bytes = same_bytes;
-                    }))).from;
-        }
-  run_load_shared into word address code _ is_at (inr exists) rest = seeing_cache λ cache.
-      let (n, is_filled) = value_in (h.shared.tables.view.word address) exists in
-      let (is_low, can_read, has_word) = cache.word address n is_filled in
-      run_load_known s _ code
-        (reads_at this h s word address _ (is_at is_low) can_read
-          (has_word ∙ ap or_zero (sym is_filled)))
-        (rest h.shared.tables s.bytes
-          (record { updates = no_updates; registers = refl; same_bytes = λ _ _. refl }))
+      let action = using_argument this locals argument use_it in
+      if_defined action next λ is_defined.
+        run_type_of _ argument code.first ready budget.0
+          (argument_is_found this locals argument use_it action next refl is_defined)
+          (λ ty is_found missing.
+            let same = with_argument this locals argument use_it ty is_found in
+            elim (if_missing ty missing) [
+              | inl (is_own, too_large) ↦ (is_own, is_aborting action next _ (same ∙ too_large))
+              | inr is_none ↦
+                  let wrong : false ≡ true = sym (ap is_some (same ∙ is_none)) ∙ is_defined in
+                  absurd (cc only wrong)
+            ])
+          λ ty t is_found same is_laid_out.
+            reading_layout Rax ty is_laid_out λ (shows : ShowsLayout this h t Rax ty).
+              let is_layout =
+                some-injective _ _ (sym shows.has_layout ∙ is_laid_out.words.has_layout) in
+              run_read_measure at t which shows code.rest
+                (omega only
+                  (ap (λ (it : Layout). it.align) is_layout, is_laid_out.words.is_small.1))
+                λ u still has_measure. assuming λ _ words.
+                  by_giving action next _
+                    (with_argument this locals argument use_it ty is_found
+                      ∙ if_found ty shows.layout shows.has_layout)
+                    (rest _ h u
+                      (subst⁻¹ (Ready scope scope.bottom locals h.shared) (still ∙ same) ready)
+                      λ _ _. is_word_for this h.shared _ _ has_measure (words.register Rax))
 
-pub can_call_at_start : {linked : Linked} (this : Activation linked) (h : Heap) (s : Core)
-    → InFrame (the_start this) (DescribedIn this h.shared.tables) no_slots h.shared.memory s.bytes
-    → IsWellFormed this.host.setting h.shared.memory s.bytes
-    → stack_limit this ≤ s.register Rsp
-    → s.register Rsp ≤ frame_base this
-    → CanCall this h (kept s)
-can_call_at_start this _ _ in_frame well_formed has_room is_below = record {
-  has_room = (has_room, is_below);
-  is_free = λ address low high.
-      is_spill in_frame well_formed address (omega only (high, is_below, (bounds this).2))
-        (grind_qf only (low, high, is_below, (bounds this).2, (bounds this).3))
-        λ _ _ wrong. absurd (cc only wrong);
-}
+  run_measure : (which : Measurement) (found : Option ShapeId) (ty : Ty)
+      → this.plan.shapes.shape ty ≡ found
+      → MeasureAs this.plan found ty which at from to
+      → (locals : Locals)
+      → GivesInRax locals (
+          bind
+            (concrete (the_context this) ty)
+            λ own. with_layout (the_context this) own (gives_measure which))
+  run_measure which (some shape) ty has_shape code _ h s next _ ready rest =
+      let (own, has_own, describes) = this.has_shapes.shape ty shape has_shape in
+      let (layout, has_layout, has_size, has_align) = this.has_shapes.layout shape own describes in
+      let n = measured this.plan which shape in
+      let same : n ≡ measure which layout =
+        elim which as (λ it. measured this.plan it shape ≡ measure it layout) [
+          | its_size ↦ sym has_size
+          | its_align ↦ sym has_align
+        ] in
+      by_giving
+        (bind (concrete (the_context this) ty)
+          λ it. with_layout (the_context this) it (gives_measure which))
+        next (usize_value (the_context this) (measure which layout))
+        (with_type_layout (the_context this) (concrete (the_context this) ty) own
+          (gives_measure which) layout has_own has_layout)
+        (run_load_word at to Rax n code.code code.fact (
+          rest _ h (set_register Rax n s) ready
+            λ _ _. is_word_for this h.shared n _ same code.fact))
+  run_measure which none (generic term) _ code locals h s next budget ready rest =
+      run_measure_table (known term) which
+        (λ own. with_layout (the_context this) own (gives_measure which)) code
+        (λ own missing.
+          inl (refl, with_layout-none (the_context this) own (gives_measure which) missing))
+        (λ own. with_layout-some (the_context this) own (gives_measure which)) locals h s next
+        budget ready rest
+  run_measure _ none _ _ code _ _ _ _ _ _ _ = absurd code
+
+  run_measure_from : (which : Measurement) (argument : GenericArg)
+      → MeasureTable this.plan argument which at from to
+      → (locals : Locals)
+      → GivesInRax locals (
+          unless_too_deep (part_too_deep (the_context this) locals argument) (
+            bind
+              (bind
+                (read_generic (the_context this) locals argument)
+                (layout_of (the_declarations this)))
+              (gives_measure which)))
+  run_measure_from which argument code locals =
+      let use_it =
+        λ (ty : Concrete). bind (layout_of (the_declarations this) ty) (gives_measure which) in
+      let regrouped : (found : Option Concrete)
+          → bind found use_it
+            ≡ bind (bind found (layout_of (the_declarations this))) (gives_measure which) =
+        elim [ some _ ↦ refl | none ↦ refl ] in
+      subst
+        (λ it.
+          GivesInRax locals (unless_too_deep (part_too_deep (the_context this) locals argument) it))
+        (regrouped (read_generic (the_context this) locals argument))
+        (run_measure_table argument which use_it code
+          (λ _ missing. inr (ap (λ found. bind found (gives_measure which)) missing))
+          (λ _ _. ap λ found. bind found (gives_measure which)) locals)
+
+  run_measure_any : (which : Measurement) (argument : GenericArg)
+      → MeasureFrom this.plan argument which at from to
+      → (locals : Locals)
+      → GivesInRax locals (
+          unless_too_deep (part_too_deep (the_context this) locals argument) (
+            bind
+              (bind
+                (read_generic (the_context this) locals argument)
+                (layout_of (the_declarations this)))
+              (gives_measure which)))
+  run_measure_any which (from_table source) code locals =
+      run_measure_from which (from_table source) code locals
+  run_measure_any which (table_part source index) code locals =
+      run_measure_from which (table_part source index) code locals
+  run_measure_any which (known term) code locals =
+      let from_layout = λ (found : Option Concrete).
+        bind (bind found (layout_of (the_declarations this))) (gives_measure which) in
+      elim (TableLists.inspect (this.plan.shapes.shape (generic term))) [
+        | inl is_open ↦
+            run_measure_from which (known term)
+              (subst (λ found. MeasureAs this.plan found (generic term) which at from to) is_open
+                code)
+              locals
+        | inr (shape, has_shape) ↦
+            let (own, has_own, describes) = this.has_shapes.shape (generic term) shape has_shape in
+            let (layout, has_layout, _, _) = this.has_shapes.layout shape own describes in
+            subst (GivesInRax locals)
+              (with_type_layout (the_context this) (lookup this.environment term) own
+                  (gives_measure which) layout has_own has_layout
+                ∙ sym (
+                    ap from_layout has_own
+                    ∙ ap (λ found. bind found (gives_measure which)) has_layout))
+              (run_measure which _ (generic term) refl code locals)
+      ]
+
+  pub size_of_computes :
+      (ty : Ty) → Measure this.plan ty its_size at from to → Computes aim scope from to (size_of ty)
+  size_of_computes ty = run_measure its_size _ ty refl
+
+  pub align_of_computes : (ty : Ty)
+      → Measure this.plan ty its_align at from to
+      → Computes aim scope from to (align_of ty)
+  align_of_computes ty = run_measure its_align _ ty refl
+
+  pub size_from_computes : (ty : GenericArg)
+      → MeasureFrom this.plan ty its_size at from to
+      → Computes aim scope from to (size_from ty)
+  size_from_computes = run_measure_any its_size
+
+  pub align_from_computes : (ty : GenericArg)
+      → MeasureFrom this.plan ty its_align at from to
+      → Computes aim scope from to (align_from ty)
+  align_from_computes (known term) = run_measure_any its_align (known term)
+  align_from_computes other = run_measure_any its_align other
+
+  read_const_computes : (term : TermIndex)
+      → ReadConst this.plan term at from to
+      → Computes aim scope from to (const_value term)
+  read_const_computes term code locals h s next _ ready rest =
+      let action = evaluate (the_context this) locals (const_value term) in
+      if_defined action next λ is_defined. seeing_cache λ (cache : SeesCache this h s.bytes).
+        let (n, has_number, _) =
+          bind_found (bind (lookup this.environment term) as_const) _
+            (TableLists.value_in action is_defined).1 in
+        let (value, has_value, is_const) =
+          bind_found (lookup this.environment term) as_const has_number in
+        let same : (it : Concrete) → as_const it ≡ some n → it ≡ a_const n = elim [
+          | a_const _ ↦ λ equal. cc only equal
+          | _ ↦ λ equal. absurd (cc only equal)
+        ] in
+        run_load_table at _ ready Rax term (a_const n) code.first
+          (has_value ∙ ap some (same value is_const))
+          λ table is_table.
+            let t = set_register Rax table s in
+            run_load_known t n code.rest
+              (reads_above t cache Rax 24 n (
+                (cache.are_tables.tables table (value_table (a_const n)) is_table).2.if_const n
+                  refl))
+              (assuming λ _ words.
+                by_giving action next (usize_value (the_context this) n)
+                  (ap (λ found. bind found λ it. gives (usize_value (the_context this) it))
+                    has_number)
+                  (rest _ h (set_register Rax n t) ready
+                    λ _ _. is_word_for this h.shared n n refl (words.register Rax)))
+
+  literal_computes : (term : TermIndex) (form : Option Form)
+      → term_form this.plan.f.generics term ≡ form
+      → LoadLiteral this.plan form at from to
+      → Computes aim scope from to (const_value term)
+  literal_computes term (some (const_form n)) is_literal code locals h s next _ ready rest =
+      let action = evaluate (the_context this) locals (const_value term) in
+      if_defined action next λ is_defined.
+        let (_, has_number, _) =
+          bind_found (bind (lookup this.environment term) as_const) _
+            (TableLists.value_in action is_defined).1 in
+        let (value, has_value, _) = bind_found (lookup this.environment term) as_const has_number in
+        by_giving action next (usize_value (the_context this) n)
+          (ap (λ found. bind (bind found as_const) λ it. gives (usize_value (the_context this) it))
+            (has_value ∙ ap some (has_form this term (const_form n) value is_literal has_value)))
+          (run_load_word at to Rax n code.code code.fact (
+            rest _ h (set_register Rax n s) ready
+              λ _ _. is_word_for this h.shared n n refl code.fact))
+  literal_computes _ _ _ never _ _ _ _ _ _ _ = absurd never
+
+  pub const_value_computes : (term : TermIndex)
+      → ConstValue this.plan term at from to
+      → Computes aim scope from to (const_value term)
+  const_value_computes term (inl code) = read_const_computes term code
+  const_value_computes term (inr code) = literal_computes term _ refl code
+
+  pub table_pointer_computes : (term : TermIndex)
+      → LoadSlot this.plan Rax (vtable_request term) at from to
+      → Computes aim scope from to (table_pointer term)
+  table_pointer_computes term code locals h s next budget ready rest =
+      let action = evaluate (the_context this) locals (table_pointer term) in
+      if_defined action next λ is_defined. seeing_cache λ (cache : SeesCache this h s.bytes).
+        let (witness, has_witness, _) =
+          bind_found (lookup this.environment term) _ (TableLists.value_in action is_defined).1 in
+        run_load_slot at to ready Rax (vtable_request term) code λ table answers.
+          let it = answers witness has_witness in
+          assuming λ _ words.
+            by_choosing action next (λ origin. to_table origin witness) locals table
+              (ap
+                (λ found.
+                  bind found
+                    λ it. any_pointer (the_context this) locals λ origin. to_table origin it)
+                has_witness)
+              (omega only (cache.are_tables.tables table _ it.own.is_vtable).0, words.register Rax)
+              (rest _ (passed h) (set_register Rax table s) ready
+                λ _ _. (words.register Rax, refl, it))
+
+  pub function_pointer_computes : {local : ℕ} (name : FunctionRef)
+      → Descriptor this.plan scope.depth name at from to
+      → AreNamed this [ Statement.assign local (function_pointer name) ]
+      → Computes aim scope from to (function_pointer name)
+  function_pointer_computes {local} name code is_named locals h s next budget ready rest =
+      let action = evaluate (the_context this) locals (function_pointer name) in
+      let points = λ (callee : Callee).
+        any_pointer (the_context this) locals λ origin. to_function origin callee in
+      let given = λ (deep : Bool).
+        unless_too_deep deep (bind (read_pointee (the_context this) locals name) points) in
+      let by_name : (it : FunctionRef)
+          → Descriptor this.plan scope.depth it at from to
+          → read_pointee (the_context this) locals it ≡ read_callee (the_context this) locals it =
+        elim [ indirect_c _ ↦ λ never. absurd never | _ ↦ λ _. refl ] in
+      let is_callee = by_name name code in
+      if_defined action next λ is_defined.
+        run_descriptor at to ready name code
+          (λ id same. this.is_part.has_pointer id local (
+            is_named.each _
+              (inl (ap (λ it. Statement.assign local (function_pointer it)) (sym same)))))
+          budget.0 budget.1.may_build (λ holds. is_aborting action next _ (ap given holds))
+          (λ fails. ap is_some (
+            sym is_callee
+            ∙ (bind_found (read_pointee (the_context this) locals name) points
+                (sym (ap given fails) ∙ (TableLists.value_in action is_defined).1)).1))
+          λ callee tables t is_shallow has_callee still_ready describes. assuming λ _ words.
+            not_null {h = seeing tables h} _ callee describes λ is_not_null.
+              by_choosing action next (λ origin. to_function origin callee) locals (t.register Rax)
+                (ap given is_shallow ∙ ap (λ found. bind found points) (is_callee ∙ has_callee))
+                (is_not_null, words.register Rax)
+                (rest _ (passed (seeing tables h)) t still_ready
+                  λ _ _. (words.register Rax, refl, describes))
+
+  pub is_same_computes : (left right : GenericArg)
+      → CompareTables this.plan scope.depth left right at from to
+      → Computes aim scope from to (is_same left right)
+  is_same_computes left right code locals h s next budget ready rest =
+      let action = evaluate (the_context this) locals (is_same left right) in
+      let compares = λ (a b : Concrete). gives (bool (same_type a b)) in
+      let with_right = λ (a : Concrete). if_any this (compares a) in
+      let after_left = λ (a : Concrete).
+        unless_too_deep (part_too_deep (the_context this) locals right)
+          (bind (read_any (the_context this) locals right) (compares a)) in
+      let with_left = if_any this after_left in
+      let left_first : action ≡ using_argument this locals left with_left =
+        reading_any this after_left locals left in
+      let depth = deeper scope.depth 8 8 in
+      let has_room = code.rest.first.fact in
+      if_defined action next λ is_defined.
+        assuming {aim = aim} {h = h} {pc = from} {s = s} λ well_formed _.
+          run_load_witness at _ ready budget.0 left code.first
+            (argument_is_found this locals left with_left action next left_first is_defined)
+            (λ a has_left.
+              any_has_impl this after_left action a
+                (left_first ∙ with_argument this locals left with_left a has_left) is_defined)
+            λ a first same has_left is_left. assuming {aim = aim} {h = h} {s = first} λ _ words.
+              let first_ready = subst⁻¹ (Ready scope scope.bottom locals h.shared) same ready in
+              let address = effective (below Rbp depth) first in
+              let is_at = list_address scope depth first first_ready.has_rbp has_room in
+              let is_scratch : (it : ℕ) → address ≤ it → it < address + 8 → IsScratch scope it =
+                λ it low high.
+                  inr (omega only (is_at, low, high, has_room, scope.places.is_ordered)) in
+              let u = set_bytes 8 address (first.register Rax) first in
+              let spilled : Ready scope scope.bottom locals h.shared (kept u) = record {
+                frame = with_scratch first_ready.frame well_formed u.bytes (
+                    only_scratch scope address 8
+                      (stored_writes 8 address (first.register Rax) first.bytes) is_scratch);
+                has_rsp = first_ready.has_rsp;
+                has_rbp = first_ready.has_rbp;
+                keeps_others = first_ready.keeps_others;
+              } in
+              let right_next : action ≡ using_argument this locals right (with_right a) =
+                is_any this after_left action a
+                  (left_first ∙ with_argument this locals left with_left a has_left) is_defined
+                ∙ reading_any this (compares a) locals right in
+              go code.rest.first.code tt
+                (λ it low high.
+                  rw (is_unreachable ready.frame well_formed it (inr (is_scratch it low high))))
+                refl
+                (run_load_witness at {h = h} _ {s = u} spilled budget.0 right code.rest.rest.first
+                  (argument_is_found this locals right (with_right a) action next right_next
+                    is_defined)
+                  (λ b has_right.
+                    any_has_impl this (compares a) action b
+                      (right_next ∙ with_argument this locals right (with_right a) b has_right)
+                      is_defined)
+                  λ b t again has_right is_right. seeing_cache λ (cache : SeesCache this h t.bytes).
+                    let last_ready =
+                      subst⁻¹ (Ready scope scope.bottom locals h.shared) again spilled in
+                    let saved : ReadsAs this h t (below Rbp depth) (first.register Rax) =
+                      reads_at this _ t _ address _
+                        (list_address scope depth t last_ready.has_rbp has_room ∙ sym is_at)
+                        (λ it low high. rw (
+                          is_unreachable ready.frame well_formed it (inr (is_scratch it low high))))
+                        (ap (λ (k : Kept). load 8 address k.bytes) again
+                          ∙ omega only (load-stored 8 address (first.register Rax) first.bytes,
+                              words.register Rax)) in
+                    let agrees = same_address cache.are_tables _ _ a b is_left is_right in
+                    let tests : eqb (t.register Rax)
+                          (load 8 (effective (below Rbp depth) t) t.bytes)
+                        ≡ same_type a b =
+                      ap (eqb (t.register Rax)) saved.has_word
+                      ∙ eqb_comm (t.register Rax) (first.register Rax)
+                      ∙ sym agrees in
+                    let tail = code.rest.rest.rest in
+                    by_giving action next (bool (same_type a b))
+                      (is_any this (compares a) action b
+                        (right_next ∙ with_argument this locals right (with_right a) b has_right)
+                        is_defined)
+                      (go tail.first tt saved.can_read refl (
+                        go tail.rest.first refl tt refl (
+                          go tail.rest.rest tt tt refl (
+                            rest _ h _ last_ready
+                              λ _ _. low_byte_is_bit (t.register Rax) _ _ tests)))))

@@ -4,91 +4,186 @@ module
 
 public import X86.Virt.Vmx.Check
 
-/-! Checks on the controls. SDM 3C 29.2.1. -/
+/-! Checks on the guest's state. SDM 3C 29.3.1 and 29.8. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem Virt
+open Insn Sem Virt PendingDebug
+
+namespace SegmentFields
+variable (s : SegmentFields)
+
+/-- Present, with no reserved bit and a limit that fits the granularity. -/
+def wellFormed : Bool :=
+  s.present && Bits.subsetOf s.rights Vmcs.definedRights &&
+    if s.granular then s.limit.field 0 12 == 0xFFF else s.limit.field 20 12 == 0
+
+def like8086 : Bool := s.base == s.selector <<< 4 && s.limit == 0xFFFF#64 && s.rights == 0xF3#64
+
+end SegmentFields
 
 namespace Vmcs
 variable (v : Vmcs) (c : CpuModel)
 
-def settingsAllowed : Bool :=
-  c.vmx.controls.all fun x => !v.counts x.1 || x.2.admits everyBit (v.get x.1)
+/-- The bits above the widest address are equal, which is less than canonical. -/
+def evenAbove (field : Nat) : Bool := c.canonical ((v.get field).sshiftRight 1)
 
-def pages : List (VmxControl × List Nat) :=
-  [(.ioBitmaps, [ioBitmapA, ioBitmapB]), (.useMsrBitmaps, [msrBitmaps]),
-   (.tprShadow, [virtualApic]), (.apicAccesses, [apicAccess]), (.pml, [pmlAddress]),
-   (.subPageWrites, [subPageTable]), (.eptpSwitching, [eptpList]),
-   (.shadowing, [vmreadBitmap, vmwriteBitmap]), (.eptViolationVe, [veInformation]),
-   (.pasidTranslation, [lowPasidDirectory, highPasidDirectory])]
-
-/-- Any control on the left needs all those on the right. -/
-def needed : List (List VmxControl × List VmxControl) :=
-  [([.virtualNmis], [.nmiExiting]), ([.nmiWindow], [.virtualNmis]),
-   ([.x2apicMode, .apicRegisters, .interruptDelivery, .ipiVirtualization], [.tprShadow]),
-   ([.interruptDelivery], [.interruptExiting]),
-   ([.postedInterrupts], [.interruptDelivery, .acknowledge]),
-   ([.pml, .unrestricted, .modeBasedExecute, .subPageWrites, .tracePhysical, .pebsPhysical, .hlat,
-     .pagingWrite, .pagingVerification, .eptpSwitching], [.ept]),
-   ([.tracePhysical], [.loadRtitCtl, .clearRtitCtl]), ([.apicTimer], [.interruptDelivery]),
-   ([.saveTimer], [.preemption])]
-
-/-- The address is aligned, and so many bytes further on is still an address. -/
-def reaches (zeros field bytes : Nat) : Bool :=
-  c.aligned zeros (v.get field) && (v.get field).toNat + bytes <ᵇ 2 ^ c.physBits
-
-def msrLists : List (Nat × Nat) :=
-  [(exitMsrStore, exitMsrStoreCount), (exitMsrLoad, exitMsrLoadCount),
-   (entryMsrLoad, entryMsrLoadCount)]
-
-def msrListRules : EntryRules :=
-  msrLists.map fun x =>
-    (v.get x.2 != 0#64, [v.reaches c 4 x.1 (16 * (v.get x.2).toNat - 1)])
-
-def controlRules : EntryRules :=
+def registerRules : EntryRules :=
+  let long := v.has .guest64
   [(true,
-     [v.settingsAllowed c, (v.get cr3TargetCount).toNat ≤ᵇ c.vmx.cr3TargetLimit,
-      (v.select pages).all fun f => c.aligned 12 (v.get f),
-      !v.has .enterSmm, !v.has .endDualMonitor]),
-   (v.has .tprShadow && !v.has .interruptDelivery, [v.fits 4 tprThreshold]),
-   (v.has .x2apicMode, [!v.has .apicAccesses]),
-   (v.has .postedInterrupts, [v.fits 8 notificationVector, c.aligned 6 (v.get postedDescriptor)]),
-   (v.has .ipiVirtualization, [v.reaches c 3 pidPointerTable (8 * (v.get lastPidPointer).toNat)]),
-   (v.has .enableVpid, [v.get vpid != 0#64]),
-   (v.has .ept, [c.acceptsEptPointer (v.get eptPointer)]),
-   (v.has .tscScaling, [v.get tscMultiplier != 0#64]),
-   (v.has .hlat, [c.aligned 12 (v.get hlatPointer &&& ~~~bitsAt [3, 4])]),
-   (v.has .apicTimer, [!v.has .rdtscExiting, v.fits 8 timerVector])] ++
-  needed.map fun x => (x.1.any v.has, x.2.map v.has)
+     [v.controlRegsValid c v.checkedInCr0 guestCr0 guestCr3 guestCr4,
+      [guestSysenterEsp, guestSysenterEip, guestGdtrBase, guestIdtrBase].all (v.canonical c),
+      v.fits 16 guestGdtrLimit, v.fits 16 guestIdtrLimit,
+      if long && v.cs.long then v.evenAbove c guestRip else v.fits 32 guestRip,
+      v.get guestRflags &&& ~~~0x3F7FD5#64 == 2#64]),
+   (v.cr0.pg, [v.cr0.pe]),
+   (long, [v.cr0.pg, v.cr4.pae]),
+   (!long, [!v.cr4.pcide, !v.cr4.fred]),
+   (v.flags.vm, [!long, v.cr0.pe]),
+   (v.injects [.external], [v.flags.ie]),
+   (v.has .loadGuestCet, [v.evenAbove c guestSsp])]
 
-def injectionRules : EntryRules :=
-  let e := v.injected
-  let vector := e.vector.toNat
-  let length := (v.get injectedLength).toNat
-  let exception := v.injects [.hardwareException]
-  let mayPush := exception && (!v.has .unrestricted || v.cr0.pe)
-  let systemCall := v.injects [.other] && vector != 0
-  let software := v.injects [.softwareInterrupt, .privilegedException, .softwareException]
-  [(e.valid, [!v.injects [.reserved], Bits.subsetOf (v.get injectedEvent) 0x80002FFF#64]),
-   (v.injects [.nmi], [vector == 2]),
-   (exception, [vector ≤ᵇ 31]),
-   (v.injectsMonitorTrap, [c.vmx.allows .monitorTrap]),
-   (systemCall, [vector ≤ᵇ 2, c.has .fred, v.cr4.fred]),
-   (mayPush && !c.vmx.freeErrorCodes,
-     [e.hasErrorCode == [8, 10, 11, 12, 13, 14, 17].contains vector]),
-   (e.valid && e.hasErrorCode, [mayPush, v.fits 16 injectedErrorCode]),
-   (e.valid && e.nestedException, [exception, c.vmx.nestedExceptions]),
-   (software || systemCall, [length ≤ᵇ 15, length != 0 || c.vmx.emptyInstructions])]
+def eferRules : EntryRules :=
+  let efer := Efer.known (v.get guestEfer)
+  [(v.has .loadGuestEfer, [efer.lma == v.has .guest64, !v.cr0.pg || efer.lme == efer.lma])]
 
-def hasVirtualTpr : Bool := v.has .tprShadow && c.aligned 12 (v.get virtualApic)
+def systemSegmentRules : EntryRules :=
+  let ldtr := v.segmentFields .ldtr
+  let tr := v.segmentFields .tr
+  [(true, [tr.usable, tr.isBusyTask32 || (tr.isBusyTask16 && !v.has .guest64)]),
+   (ldtr.usable, [ldtr.isLocalTable])] ++
+  [ldtr, tr].map fun s => (s.usable, [!s.isLocal, c.canonical s.base, s.isSystem, s.wellFormed])
 
-def thresholdReached (left : Option Vmcs) : Sem Bool := do
-  let threshold := (v.get tprThreshold).field 0 4
-  if threshold == 0 || !v.hasVirtualTpr c || v.has .apicAccesses || v.has .interruptDelivery
-  then pure true
-  else if threshold ≤ᵇ (← loadPhysical 8 v.virtualTpr).field 4 4 then pure true
-  else anyBoolIf (left.any (v.agrees [tprThreshold, primaryControls, virtualApic]))
+def baseRules : EntryRules :=
+  (true, v.fits 32 (guestBase .cs) :: [guestBase .fs, guestBase .gs].map (v.canonical c)) ::
+  [Slot.es, .ss, .ds].map fun k => ((v.segmentFields k).usable, [v.fits 32 (guestBase k)])
+
+def dataRules (s : SegmentFields) : EntryRules :=
+  [(s.usable, [s.accessed, s.readable, !s.isSystem, s.wellFormed]),
+   (s.usable && !v.has .unrestricted && s.type ≤ᵇ 11, [s.rpl ≤ᵇ s.dpl])]
+
+def protectedRules : EntryRules :=
+  let cs := v.cs
+  let ss := v.ss
+  [(true,
+     [cs.isWritableData || cs.isNonconformingCode || cs.isConformingCode, !cs.isSystem,
+      cs.wellFormed]),
+   (cs.isWritableData, [v.has .unrestricted, cs.dpl == 0, ss.dpl == 0]),
+   (cs.isNonconformingCode, [cs.dpl == ss.dpl]),
+   (cs.isConformingCode, [cs.dpl ≤ᵇ ss.dpl]),
+   (v.has .guest64 && cs.long, [!cs.big]),
+   (ss.usable, [ss.isWritableData || ss.isWritableDown, !ss.isSystem, ss.wellFormed]),
+   (!v.has .unrestricted, [ss.rpl == cs.rpl, ss.dpl == ss.rpl]),
+   (!v.cr0.pe, [ss.dpl == 0]),
+   (v.cr4.fred && ss.dpl == 0, [cs.long]),
+   (v.cr4.fred && ss.dpl != 0, [ss.dpl == 3, v.flags.iopl == ring0, !v.blockedBySti])] ++
+  [Slot.es, .ds, .fs, .gs].flatMap fun k => v.dataRules (v.segmentFields k)
+
+def segmentRules : EntryRules :=
+  v.systemSegmentRules c ++ v.baseRules c ++
+    if v.flags.vm then [(true, Seg.all.map fun s => (v.segmentFields (.ofSeg s)).like8086)]
+    else v.protectedRules
+
+def activityRules : EntryRules :=
+  let injecting := v.injected.valid
+  let urgent := v.injects [.nmi] || v.injectsException VectorOf.machineCheck
+  [(true, [c.vmx.hasActivity (v.get activityState).toNat]),
+   (!v.inState .active, [!v.blockedBySti, !v.blockedByMovSs]),
+   (v.inState .halted, [v.ss.dpl == 0]),
+   (v.inState .halted && injecting,
+     [urgent || v.injects [.external] || v.injectsException VectorOf.debug ||
+        v.injectsMonitorTrap]),
+   (v.inState .shutdown && injecting, [urgent]),
+   (v.inState .waitForSipi, [!injecting])]
+
+def blockingRules (hidden : Bool) : EntryRules :=
+  [(true, [v.fits 5 interruptibility, !v.blockedBySmi]),
+   (v.blockedBySti, [!v.blockedByMovSs, v.flags.ie, !v.injects [.external]]),
+   (v.blockedByMovSs, [!v.injects [.external, .nmi], !v.leftEnclave]),
+   (v.blockedByNmi, [!(v.has .virtualNmis && v.injects [.nmi])]),
+   (v.leftEnclave, [c.reports .sgxPresent || hidden])]
+
+/-- The DEBUGCTL that counts is the `host`'s, unless the entry loads the field. -/
+def pendingDebugRules (host : DebugCtl) (hidden : Bool) : EntryRules :=
+  let x := v.get pendingDebug
+  let always := hits ||| bitsAt [enabled, singleStep, transaction]
+  let control := if v.has .loadDebug then DebugCtl.ofBits (v.get guestDebugCtl) else host
+  let steps := v.flags.tf && !control.btf
+  [(true, [Bits.subsetOf x (always ||| c.bitsFor [(busLock, .busLockDetect)])]),
+   (v.blockedBySti || v.blockedByMovSs || v.inState .halted, [v.pends singleStep == steps]),
+   (v.pends transaction,
+    [x == bitsAt [enabled, transaction], c.reports .rtm || hidden, !v.blockedByMovSs])]
+
+def eventRules (host : DebugCtl) (hidden : Bool) : EntryRules :=
+  v.activityRules c ++ v.blockingRules c hidden ++ v.pendingDebugRules c host hidden
+
+def segmentNumbers : List Nat :=
+  Slot.all.flatMap fun k => [guestSelector k, guestBase k, guestLimit k, guestRights k]
+
+/-- Rules that already failed at the exit may be skipped while their `fields` are unchanged. -/
+def accepts (left : Option Vmcs) (fields : List Nat) (rules : Vmcs → EntryRules) : Sem Bool :=
+  if (rules v).hold then pure true
+  else anyBoolIf (left.any fun w => v.agrees fields w && (rules v).noWorseThan (rules w))
+
+def segmentsAccepted (left : Option Vmcs) : Sem Bool :=
+  v.accepts left segmentNumbers (·.segmentRules c)
+
+/-- A hypervisor may hide enclaves and transactions. -/
+def eventsAccepted (left : Option Vmcs) : Sem Bool := do
+  let host := (← regs).debug.debugCtl
+  let hidden ← anyBoolIf (c.has .hypervisor && (v.leftEnclave || v.pends transaction))
+  v.accepts left [activityState, interruptibility, pendingDebug] (·.eventRules c host hidden)
+
+def eferAccepted (left : Option Vmcs) : Sem Bool :=
+  v.accepts left [entryControls, guestEfer, guestCr0, guestCr3] (·.eferRules)
+
+def ripFitsPaging : Sem Bool := do
+  let guest := { (← regs) with cr4 := v.cr4 }
+  let fits := Segmentation.canonical guest ((v.get guestRip).sshiftRight 1)
+  pure (fits || (← showsIf .guestRipWide !fits))
+
+def linkValid (current : PAddr) : Sem Bool := do
+  let link := v.get linkPointer
+  if link == everyBit then pure true
+  else if !c.aligned 12 link || link.toNat == current then pure false
+  else pure ((← loadPhysical 32 link.toNat) == Bits.ofBool 1 (v.has .shadowing) ++ c.vmx.revision)
+
+/-- Entries that the host already uses need not be checked. -/
+def pdptesValid : Sem Bool := do
+  let r := (← regs).paging
+  let guest :=
+    { r with cr0 := v.cr0, cr3 := .ofBits (v.get guestCr3), cr4 := v.cr4
+             efer.lma := v.has .guest64 }
+  let skipped ← anyBoolIf (r.usesPae && r.cr3.toBits == v.get guestCr3)
+  let top ←
+    if !guest.usesPae then pure []
+    else if v.has .ept then pure (guestPdptes.map v.get)
+    else if skipped then pure []
+    else parAll ((List.range 4).map fun k => loadPhysical 64 (Walk.topTable guest + 8 * k))
+  let c ← cpu
+  pure (!top.any fun e => PageEntry.present e && PageEntry.hasReservedBit e c guest .paePdpt)
 
 end Vmcs
+
+/-- The exit qualification of a check that fails. After an exit that lost the guest no check is
+skipped, and a failure is misuse. -/
+def VmxGuest.guestFailure (g : VmxGuest) : Sem (Option Nat) := do
+  let v := g.vmcs
+  let c ← cpu
+  let last := g.root.left.lookup g.address
+  let left := last.filter (!·.lostGuest)
+  let failure ← EntryCheck.anyFailure
+    [⟨EntryFailure.general, pure (v.registerRules c).hold⟩,
+     ⟨EntryFailure.general, v.eferAccepted left⟩,
+     ⟨EntryFailure.general, v.segmentsAccepted c left⟩,
+     ⟨EntryFailure.general, v.eventsAccepted c left⟩,
+     ⟨EntryFailure.general, v.loadable c left VmcsRegister.loadedAtEntry⟩,
+     ⟨EntryFailure.general, v.ripFitsPaging⟩,
+     ⟨EntryFailure.link, v.linkValid c g.address⟩,
+     ⟨EntryFailure.nmiAfterSti, pure !(v.injects [.nmi] && v.blockedBySti)⟩,
+     ⟨EntryFailure.pdptes, v.pdptesValid⟩]
+  misusedIf (failure.isSome && last.any Vmcs.lostGuest)
+  stuckUnless (failure.isSome || v.usesOnly c VmxControl.modelled)
+  pure failure
+
 end X86

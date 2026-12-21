@@ -1,92 +1,58 @@
--- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
+-- Copyright (c) 2025 Weiyi Wang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl
+-- Authors: Weiyi Wang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ordered monoid structures on the order dual.
+-- # Equivalence between `ℕ+` and `non_zero_divisors ℕ`
 
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOneClass-to_mul_one
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-from mathlib.Algebra.Group.Semigroup use CommSemigroup-to_comm_magma, add_comm, mul_comm
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-from mathlib.Algebra.Order.Group.Synonym use OrderDual-add_comm_monoid, OrderDual-comm_monoid
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_right_mono, IsOrderedCancelAddMonoid,
-    IsOrderedCancelAddMonoid-to_add_left_reflect_le,
-    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, IsOrderedCancelMonoid,
-    IsOrderedCancelMonoid-to_is_ordered_monoid, IsOrderedCancelMonoid-to_mul_left_reflect_le,
-    IsOrderedMonoid, IsOrderedMonoid-to_mul_right_mono
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelMonoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add_left, le_of_add-le-add_left, le_of_mul-le-mul_left', mul-le-mul_left
-from mathlib.Algebra.Order.Monoid.Unbundled.OrderDual use
-    OrderDual-add_left_reflect_le, OrderDual-add_right_mono, OrderDual-mul_left_reflect_le,
-    OrderDual-mul_right_mono
-from mathlib.Order.Defs.PartialOrder use Preorder, Preorder-to_le
-from mathlib.Order.OrderDual use OrderDual-coded, OrderDual-preorder, ◌ᵒᵈ
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, dec, in_all₄, subst, Π_encodes, ◌*◌, ◌+◌, ◌≤◌
-mod IsOrderedMonoid where
-  pub from mathlib.Algebra.Order.Monoid.Defs.IsOrderedMonoid use add_le_add_left, mk
+use mathlib.Algebra.Arithmetic.Nat
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
+    mem-non_zero_divisors_iff_ne-zero, non_zero_divisors-coe-ne-zero, ◌⁰
+from mathlib.Algebra.Order.Hom.Monoid use OrderMonoidIso-equiv_like-coe, ◌≃*o◌
+use mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Data.PNat.Basic use PNat-has_mul
+from mathlib.Data.PNat.Defs use PNat-linear_order
+from mathlib.Data.PNat.Notation use PNat-coded, PNat-unwrap-cast, PNat-wrap-cast, ℕ+
+from mathlib.Instances.Parts.Data use basics, class_codes, lattices, submonoids
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Basic.Subtype
+from mathlib.Prelude.Algebra use
+    IsDomain-to_no_zero_divisors, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroOneClass-to_mul_one_class, Nat-has_lt, Nat-is_domain, Nat-monoid_with_zero, Nat-semiring
+from mathlib.Prelude.Base use in_all, in_eq, in_refl, refl, ℕ, ↔_refl, ⇓, ↥◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Nat-nontrivial, Nat-preorder, SemilatticeInf-to_partial_order, Subtype-preorder
+pub mod PNat where
+  pub from mathlib.Data.PNat.Defs.PNat use coe-le-coe, ne-zero
+  unfoldable pub from mathlib.Data.PNat.Notation.PNat use val
 
-pub mod OrderDual where
-  instance pub is_ordered_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃omα : IsOrderedMonoid α⦄
-      → IsOrderedMonoid (α ᵒᵈ)
-  is_ordered_monoid {α} = IsOrderedMonoid.mk l r
-    where
-      l : (a b : α ᵒᵈ) → a ≤ b → (c : α ᵒᵈ) → a * c ≤ b * c
-      l a b h c = mul-le-mul_left h c
-
-      r : (a b : α ᵒᵈ) → a ≤ b → (c : α ᵒᵈ) → c * a ≤ c * b
-      r a b h c =
-          subst (λ x. x ≤ c * b) (mul_comm a c) (subst (λ y. a * c ≤ y) (mul_comm b c) (l a b h c))
-
-  instance pub is_ordered_add_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
-      ⦃oamα : IsOrderedAddMonoid α⦄
-      → IsOrderedAddMonoid (α ᵒᵈ)
-  is_ordered_add_monoid {α} = record {
-    add_le_add_left' = λ _ _. add-le-add_left;
-    add_le_add_right' = IsOrderedMonoid.add_le_add_left (α ᵒᵈ) λ _ _. add-le-add_left;
+pub mod PNat where
+  -- `ℕ+` is equivalent to `non_zero_divisors ℕ` in terms of order and multiplication.
+  unfoldable pub equiv_non_zero_divisors_nat : ℕ+ ≃*o ↥ (ℕ ⁰)
+  unfolding val
+  equiv_non_zero_divisors_nat = record {
+    to_mul_equiv = record {
+      to_equiv =
+          Equiv.mk (λ x. (val x, mem-non_zero_divisors_iff_ne-zero.1 (ne-zero x)))
+            (λ x. (x.0, Nat.pos_iff_ne-zero.1 (non_zero_divisors-coe-ne-zero x)))
+            (in_all λ x. in_eq refl) (in_all λ x. in_eq refl);
+      map_mul'' = λ _ _. in_refl;
+    };
+    map_le_map_iff'' = λ _ _. simp (Subtype.mk-le-mk {α = ℕ} {p = _}, coe-le-coe) ↔_refl;
   }
 
-  instance pub is_ordered_add_cancel_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
-      ⦃ocamα : IsOrderedCancelAddMonoid α⦄
-      → IsOrderedCancelAddMonoid (α ᵒᵈ)
-  is_ordered_add_cancel_monoid {α} = IsOrderedCancelAddMonoid.mk l r
-    where
-      l : (a b c : α ᵒᵈ) → a + b ≤ a + c → b ≤ c
-      l a b c h = le_of_add-le-add_left h
+  pub equiv_non_zero_divisors_nat_symm_apply_coe :
+      (x : ↥ (ℕ ⁰)) → (⇓ (⟦ OrderMonoidIso.symm equiv_non_zero_divisors_nat ⟧ x)).0 ≡ x.0
+  unfolding DFunLike.coe MulEquiv.symm OrderMonoidIso.symm equiv_non_zero_divisors_nat
+  equiv_non_zero_divisors_nat_symm_apply_coe x = refl
 
-      r : (a b c : α ᵒᵈ) → b + a ≤ c + a → b ≤ c
-      r a b c h = l a b c (
-          subst (λ x. x ≤ a + c)
-            (add_comm
-              ⦃acmG = AddCommSemigroup.to_add_comm_magma ⦃i = AddCommMonoid.to_add_comm_semigroup⦄⦄
-              b a)
-            (subst (λ y. b + a ≤ y)
-              (add_comm
-                ⦃acmG = AddCommSemigroup.to_add_comm_magma
-                  ⦃i = AddCommMonoid.to_add_comm_semigroup⦄⦄
-                c a)
-              h))
+  pub equiv_non_zero_divisors_nat_apply_coe :
+      (x : ℕ+) → (⟦ equiv_non_zero_divisors_nat ⟧ x).0 ≡ val x
+  unfolding DFunLike.coe equiv_non_zero_divisors_nat val
+  equiv_non_zero_divisors_nat_apply_coe x = refl
 
-  instance pub is_ordered_cancel_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄
-      ⦃ocmα : IsOrderedCancelMonoid α⦄
-      → IsOrderedCancelMonoid (α ᵒᵈ)
-  is_ordered_cancel_monoid =
-      IsOrderedCancelMonoid.mk (dec (in_all₄ λ a b c. le_of_mul-le-mul_left'))
-        (dec (in_all₄ λ a b c h. le_of_mul-le-mul_left' (rw (mul_comm b a, mul_comm c a) at h)))
-
-pub from OrderDual use
-    is_ordered_monoid as OrderDual-is_ordered_monoid,
-    is_ordered_add_monoid as OrderDual-is_ordered_add_monoid,
-    is_ordered_add_cancel_monoid as OrderDual-is_ordered_add_cancel_monoid,
-    is_ordered_cancel_monoid as OrderDual-is_ordered_cancel_monoid
+-- ── rulesets
+pub ruleset simps =
+    (PNat.equiv_non_zero_divisors_nat_symm_apply_coe, PNat.equiv_non_zero_divisors_nat_apply_coe)

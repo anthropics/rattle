@@ -1,238 +1,102 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2025 Weiyi Wang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
+-- Authors: Weiyi Wang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Relation isomorphisms form a group
---
--- This file contains `Monoid` instances for `RelHom` and `OrderHom`, where multiplication is given
--- by composition. Likewise there is a `Group` instance for `RelIso`.
+-- # Add/Mul equivalence for order type synonyms
 
-use mathlib.Algebra.Group.Defs.Group
-from mathlib.Algebra.Group.IsApply use
-    IsMulApplyEqComp, IsOneApplyEqSelf, mul_apply_eq-comp, one_apply_eq_self
-use mathlib.Algebra.Group.IsApply.IsMulApplyEqComp
-use mathlib.Algebra.Group.IsApply.IsOneApplyEqSelf
-use mathlib.Algebra.Group.Monoid.Monoid
+from mathlib.Algebra.Group.Equiv.Defs use
+    AddEquiv-equiv_like, AddEquiv-equiv_like-coe, MulEquiv-equiv_like, MulEquiv-equiv_like-coe,
+    ◌≃*◌, ◌≃+◌
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Order.Group.Synonym use Lex-has_add, Lex-has_mul
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Algebra use groups
-use mathlib.Logic.Embedding.Basic.Embedding
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, Group, Monoid, Monoid-to_mul_one_class,
-    MulOne-to_mul, MulOne-to_one
-from mathlib.Prelude.Base use
-    Coded, Mul, One, in_eq, in_refl, logic, refl, Ω, 𝟙, ◌*◌, ◌⁻¹, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    OrderHom-coded, OrderHom-fun_like, Preorder, RelEmbedding-fun_like-coe, RelHom-fun_like-coe,
-    RelIso-fun_like-coe, id, ◌→o◌, ◌→r◌, ◌↪r◌, ◌∘◌, ◌≃r◌
-pub mod OrderHom where
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderHom use comp, id
-pub mod RelEmbedding where
-  unfoldable pub from mathlib.Order.RelIso.Basic.RelEmbedding use trans
-pub mod RelHom where
-  unfoldable pub from mathlib.Order.RelIso.Basic.RelHom use comp, id
-pub mod RelIso where
-  pub from mathlib.Order.RelIso.Basic.RelIso use apply_symm_apply, ext, symm, symm_apply_apply
-  unfoldable pub from mathlib.Order.RelIso.Basic.RelIso use trans
+use mathlib.Logic.Equiv.Defs.EquivLike
+from mathlib.Order.Lex use Lex, Lex-coded, of_lex, of_lex·, to_lex, to_lex·
+from mathlib.Prelude.Base use Add, Coded, Mul, in_refl, refl, ◌≡◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
 
-mod Root where
-  pub from mathlib.Prelude.Basic use id
+mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
+  -- `to_lex` as a `MulEquiv`.
+  unfoldable pub to_lex_mul_equiv : ⦃mulα : Mul α⦄ → α ≃* Lex α
+  to_lex_mul_equiv =
+      let x : α ≃ Lex α = to_lex in
+      record { to_equiv = x; map_mul'' = unfold DFunLike.coe Equiv.refl to_lex in λ _ _. in_refl }
 
-  pub mod RelEmbedding where
-    pub from mathlib.Order.RelIso.Basic.RelEmbedding use refl
+  -- `to_lex` as an `AddEquiv`.
+  unfoldable pub to_lex_add_equiv : ⦃addα : Add α⦄ → α ≃+ Lex α
+  to_lex_add_equiv =
+      let x : α ≃ Lex α = to_lex in
+      record { to_equiv = x; map_add'' = unfold Equiv.refl Lex to_lex in λ x y. in_refl }
 
-  pub mod RelIso where
-    pub from mathlib.Order.RelIso.Basic.RelIso use refl
+  -- `of_lex` as a `MulEquiv`.
+  unfoldable pub of_lex_mul_equiv : ⦃mulα : Mul α⦄ → Lex α ≃* α
+  of_lex_mul_equiv =
+      let x : Lex α ≃ α = of_lex in
+      record { to_equiv = x; map_mul'' = unfold DFunLike.coe Equiv.refl of_lex in λ _ _. in_refl }
 
-pub mod RelHom where
-  mod _ {ℓ} {α : Type ℓ} {r : α → α → Ω} where
-    pub monoid-mul_assoc : (a b c : r →r r) → comp (comp a b) c ≐ comp a (comp b c)
-    unfolding DFunLike.coe comp
-    monoid-mul_assoc _ _ _ = in_refl
+  -- `of_lex` as an `AddEquiv`.
+  unfoldable pub of_lex_add_equiv : ⦃addα : Add α⦄ → Lex α ≃+ α
+  of_lex_add_equiv =
+      let x : Lex α ≃ α = of_lex in
+      record { to_equiv = x; map_add'' = unfold Equiv.refl Lex of_lex in λ x y. in_refl }
 
-    pub monoid-one-mul : (a : r →r r) → comp (id r) a ≐ a
-    unfolding DFunLike.coe comp id
-    monoid-one-mul _ = in_refl
+  pub coe-to_lex_mul_equiv : ⦃mulα : Mul α⦄ → ⟦ to_lex_mul_equiv ⟧ ≡ to_lex·
+  unfolding DFunLike.coe to_lex to_lex_mul_equiv
+  coe-to_lex_mul_equiv = refl
 
-    pub monoid-mul-one : (a : r →r r) → comp a (id r) ≐ a
-    unfolding DFunLike.coe comp id
-    monoid-mul-one _ = in_refl
+  pub coe-to_lex_add_equiv : ⦃addα : Add α⦄ → ⟦ to_lex_add_equiv ⟧ ≡ to_lex·
+  unfolding DFunLike.coe to_lex to_lex_add_equiv
+  coe-to_lex_add_equiv = refl
 
-    instance abbrev pub monoid : Monoid (r →r r)
-    monoid =
-        Monoid.of_defaults ⦃oneM = record { one = id r }⦄ ⦃mulM = record { mul = comp }⦄
-          monoid-mul_assoc monoid-one-mul monoid-mul-one
+  pub coe-of_lex_mul_equiv : ⦃mulα : Mul α⦄ → ⟦ of_lex_mul_equiv ⟧ ≡ of_lex·
+  unfolding DFunLike.coe of_lex of_lex_mul_equiv
+  coe-of_lex_mul_equiv = refl
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-    pub one_def : 𝟙 ≡ id r
-    one_def = refl
+  pub coe-of_lex_add_equiv : ⦃addα : Add α⦄ → ⟦ of_lex_add_equiv ⟧ ≡ of_lex·
+  unfolding DFunLike.coe of_lex of_lex_add_equiv
+  coe-of_lex_add_equiv = refl
 
-    pub mul_def : (f g : r →r r) → f * g ≡ comp f g
-    mul_def f g = refl
+  pub symm_to_lex_add_equiv : ⦃addα : Add α⦄ → AddEquiv.symm to_lex_add_equiv ≡ of_lex_add_equiv
+  unfolding AddEquiv.symm Equiv.refl of_lex of_lex_add_equiv to_lex to_lex_add_equiv
+  symm_to_lex_add_equiv = refl
 
-    pub coe-one : ⟦ 𝟙 {α = r →r r} ⟧ ≡ Root.id
-    unfolding DFunLike.coe id
-    coe-one = refl
+  pub symm_to_lex_mul_equiv : ⦃mulα : Mul α⦄ → MulEquiv.symm to_lex_mul_equiv ≡ of_lex_mul_equiv
+  unfolding Equiv.refl MulEquiv.symm of_lex of_lex_mul_equiv to_lex to_lex_mul_equiv
+  symm_to_lex_mul_equiv = refl
 
-    pub coe-mul : (f g : r →r r) → ⟦ f * g ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-    unfolding DFunLike.coe comp
-    coe-mul f g = refl
+  pub symm_of_lex_mul_equiv : ⦃mulα : Mul α⦄ → MulEquiv.symm of_lex_mul_equiv ≡ to_lex_mul_equiv
+  unfolding Equiv.refl MulEquiv.symm of_lex of_lex_mul_equiv to_lex to_lex_mul_equiv
+  symm_of_lex_mul_equiv = refl
 
-    pub one_apply : (a : α) → ⟦ 𝟙 {α = r →r r} ⟧ a ≡ a
-    unfolding DFunLike.coe id
-    one_apply a = refl
+  pub symm_of_lex_add_equiv : ⦃addα : Add α⦄ → AddEquiv.symm of_lex_add_equiv ≡ to_lex_add_equiv
+  unfolding AddEquiv.symm Equiv.refl of_lex of_lex_add_equiv to_lex to_lex_add_equiv
+  symm_of_lex_add_equiv = refl
 
-    pub mul_apply : (e₁ e₂ : r →r r) (x : α) → ⟦ e₁ * e₂ ⟧ x ≡ ⟦ e₁ ⟧ (⟦ e₂ ⟧ x)
-    unfolding DFunLike.coe comp
-    mul_apply e₁ e₂ x = refl
+  pub to_equiv-to_lex_add_equiv :
+      ⦃addα : Add α⦄ → EquivLike.to_equiv {β = Lex α} to_lex_add_equiv ≡ to_lex
+  unfolding DFunLike.coe Equiv.refl EquivLike.to_equiv to_lex to_lex_add_equiv
+  to_equiv-to_lex_add_equiv = refl
 
-pub from RelHom use monoid as RelHom-monoid
+  pub to_equiv-to_lex_mul_equiv :
+      ⦃mulα : Mul α⦄ → EquivLike.to_equiv {β = Lex α} to_lex_mul_equiv ≡ to_lex
+  unfolding DFunLike.coe Equiv.refl EquivLike.to_equiv to_lex to_lex_mul_equiv
+  to_equiv-to_lex_mul_equiv = refl
 
-pub mod RelEmbedding where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-    pub monoid-mul_assoc : (a b c : r ↪r r) → trans c (trans b a) ≐ trans (trans c b) a
-    unfolding DFunLike.coe Embedding.trans trans
-    monoid-mul_assoc _ _ _ = in_refl
+  pub to_equiv-of_lex_add_equiv :
+      ⦃addα : Add α⦄ → EquivLike.to_equiv {β = α} of_lex_add_equiv ≡ of_lex
+  unfolding DFunLike.coe Equiv.refl EquivLike.to_equiv of_lex of_lex_add_equiv
+  to_equiv-of_lex_add_equiv = refl
 
-    pub monoid-one-mul : (a : r ↪r r) → trans a (Root.RelEmbedding.refl r) ≐ a
-    unfolding mathlib.Order.RelIso.Basic.RelEmbedding.refl DFunLike.coe Embedding.refl
-        Embedding.trans trans
-    monoid-one-mul _ = in_refl
-
-    pub monoid-mul-one : (a : r ↪r r) → trans (Root.RelEmbedding.refl r) a ≐ a
-    unfolding mathlib.Order.RelIso.Basic.RelEmbedding.refl DFunLike.coe Embedding.refl
-        Embedding.trans trans
-    monoid-mul-one _ = in_refl
-
-    instance abbrev pub monoid : Monoid (r ↪r r)
-    monoid =
-        Monoid.of_defaults ⦃oneM = record { one = Root.RelEmbedding.refl r }⦄
-          ⦃mulM = record { mul = λ f g. trans g f }⦄ monoid-mul_assoc monoid-one-mul monoid-mul-one
-
-    pub one_def : 𝟙 ≡ Root.RelEmbedding.refl r
-    one_def = refl
-
-    pub mul_def : (f g : r ↪r r) → f * g ≡ trans g f
-    mul_def f g = refl
-
-    pub coe-one : ⟦ 𝟙 {α = r ↪r r} ⟧ ≡ id
-    unfolding mathlib.Order.RelIso.Basic.RelEmbedding.refl DFunLike.coe Embedding.refl
-    coe-one = refl
-
-    pub coe-mul : (f g : r ↪r r) → ⟦ f * g ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
-    unfolding DFunLike.coe Embedding.trans trans
-    coe-mul f g = refl
-
-    pub one_apply : (a : α) → ⟦ 𝟙 {α = r ↪r r} ⟧ a ≡ a
-    unfolding mathlib.Order.RelIso.Basic.RelEmbedding.refl DFunLike.coe Embedding.refl
-    one_apply a = refl
-
-    pub mul_apply : (e₁ e₂ : r ↪r r) (x : α) → ⟦ e₁ * e₂ ⟧ x ≡ ⟦ e₁ ⟧ (⟦ e₂ ⟧ x)
-    unfolding DFunLike.coe Embedding.trans trans
-    mul_apply e₁ e₂ x = refl
-
-pub from RelEmbedding use monoid as RelEmbedding-monoid
-
-pub mod RelIso where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-    pub group-one-mul : (x : r ≃r r) → trans x (Root.RelIso.refl r) ≐ x
-    unfolding mathlib.Order.RelIso.Basic.RelIso.refl DFunLike.coe Equiv.refl Equiv.trans trans
-    group-one-mul _ = in_eq (ext λ _. refl)
-
-    pub group-mul-one : (x : r ≃r r) → trans (Root.RelIso.refl r) x ≐ x
-    unfolding mathlib.Order.RelIso.Basic.RelIso.refl DFunLike.coe Equiv.refl Equiv.trans trans
-    group-mul-one _ = in_eq (ext λ _. refl)
-
-    pub group-inv-mul_cancel : (f : r ≃r r) → trans f (symm f) ≐ Root.RelIso.refl r
-    unfolding mathlib.Order.RelIso.Basic.RelIso.refl DFunLike.coe Equiv.refl Equiv.trans trans
-    group-inv-mul_cancel f = in_eq (ext (symm_apply_apply f))
-
-    pub group-mul_assoc : (a b c : r ≃r r) → trans c (trans b a) ≐ trans (trans c b) a
-    unfolding DFunLike.coe Equiv.trans trans
-    group-mul_assoc _ _ _ = in_refl
-
-    instance abbrev pub group : Group (r ≃r r)
-    group =
-        Group.of_defaults ⦃oneG = record { one = Root.RelIso.refl r }⦄
-          ⦃mulG = record { mul = λ f₁ f₂. trans f₂ f₁ }⦄ group-mul_assoc group-one-mul group-mul-one
-          ⦃invG = record { inv = symm }⦄ group-inv-mul_cancel
-
-    pub one_def : 𝟙 ≡ Root.RelIso.refl r
-    one_def = refl
-
-    pub mul_def : (f g : r ≃r r) → f * g ≡ trans g f
-    mul_def f g = refl
-
-    pub coe-one : ⟦ 𝟙 {α = r ≃r r} ⟧ ≡ id
-    unfolding mathlib.Order.RelIso.Basic.RelIso.refl DFunLike.coe Equiv.refl
-    coe-one = refl
-
-    pub coe-mul : (e₁ e₂ : r ≃r r) → ⟦ e₁ * e₂ ⟧ ≡ ⟦ e₁ ⟧ ∘ ⟦ e₂ ⟧
-    unfolding DFunLike.coe Equiv.trans trans
-    coe-mul e₁ e₂ = refl
-
-    pub one_apply : (x : α) → ⟦ 𝟙 {α = r ≃r r} ⟧ x ≡ x
-    unfolding mathlib.Order.RelIso.Basic.RelIso.refl DFunLike.coe Equiv.refl
-    one_apply x = refl
-
-    pub mul_apply : (e₁ e₂ : r ≃r r) (x : α) → ⟦ e₁ * e₂ ⟧ x ≡ ⟦ e₁ ⟧ (⟦ e₂ ⟧ x)
-    unfolding DFunLike.coe Equiv.trans trans
-    mul_apply e₁ e₂ x = refl
-
-    pub inv_apply_self : (e : r ≃r r) (x : α) → ⟦ e ⁻¹ ⟧ (⟦ e ⟧ x) ≡ x
-    inv_apply_self e x = symm_apply_apply _ _
-
-    pub apply_inv_self : (e : r ≃r r) (x : α) → ⟦ e ⟧ (⟦ e ⁻¹ ⟧ x) ≡ x
-    apply_inv_self e x = apply_symm_apply _ _
-
-pub from RelIso use group as RelIso-group
-
-pub mod OrderHom where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    instance abbrev pub has_mul : Mul (α →o α)
-    has_mul = record { mul = λ f g. comp f g }
-
-    instance abbrev pub has_one : One (α →o α)
-    has_one = record { one = id }
-
-    instance pub is_mul_apply_eq_comp : IsMulApplyEqComp (α →o α) α
-    unfolding DFunLike.coe comp
-    is_mul_apply_eq_comp = IsMulApplyEqComp.intro λ f g x. refl
-
-    instance pub is_one_apply_eq_self : IsOneApplyEqSelf (α →o α) α
-    unfolding DFunLike.coe id
-    is_one_apply_eq_self = IsOneApplyEqSelf.intro λ x. refl
-
-    pub mul-eq-comp : (f g : α →o α) → f * g ≡ comp f g
-    mul-eq-comp f g = refl
-
-    pub one-eq-id : 𝟙 {α = α →o α} ≡ id
-    one-eq-id = refl
-
-    instance abbrev pub monoid : Monoid (α →o α)
-    monoid =
-        Monoid.of_defaults
-          (λ f g h. in_eq (
-            simp (DFunLike.ext_iff {α = α} {β = λ _. α} {f = f * g * h},
-                mul_apply_eq-comp {F = α →o α} {α = α} _, logic)
-              tt))
-          (λ f. in_eq (
-            simp (DFunLike.ext_iff {α = α} {β = λ _. α} {f = 𝟙 * f},
-                mul_apply_eq-comp {F = α →o α} {α = α} _, one_apply_eq_self {F = α →o α} {α = α} _,
-                logic)
-              tt))
-          λ f. in_eq (
-            simp (DFunLike.ext_iff {α = α} {β = λ _. α} {f = f * 𝟙},
-                mul_apply_eq-comp {F = α →o α} {α = α} _, one_apply_eq_self {F = α →o α} {α = α} _,
-                logic)
-              tt)
-
-pub from OrderHom use
-    has_mul as OrderHom-has_mul, has_one as OrderHom-has_one,
-    is_mul_apply_eq_comp as OrderHom-is_mul_apply_eq_comp,
-    is_one_apply_eq_self as OrderHom-is_one_apply_eq_self, monoid as OrderHom-monoid
+  pub to_equiv-of_lex_mul_equiv :
+      ⦃mulα : Mul α⦄ → EquivLike.to_equiv {β = α} of_lex_mul_equiv ≡ of_lex
+  unfolding DFunLike.coe Equiv.refl EquivLike.to_equiv of_lex of_lex_mul_equiv
+  to_equiv-of_lex_mul_equiv = refl
 
 -- ── rulesets
-pub ruleset simps = (RelIso.coe-mul, RelEmbedding.coe-mul, RelIso.apply_inv_self, RelHom.coe-mul,
-    RelIso.inv_apply_self, RelHom.coe-one, RelIso.coe-one, RelEmbedding.coe-one)
+pub ruleset simps = (symm_of_lex_mul_equiv, coe-to_lex_mul_equiv, coe-to_lex_add_equiv,
+    to_equiv-to_lex_add_equiv, to_equiv-of_lex_add_equiv, coe-of_lex_mul_equiv,
+    symm_of_lex_add_equiv, symm_to_lex_add_equiv, to_equiv-of_lex_mul_equiv, coe-of_lex_add_equiv,
+    to_equiv-to_lex_mul_equiv, symm_to_lex_mul_equiv)

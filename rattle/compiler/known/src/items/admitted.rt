@@ -1,207 +1,489 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bodies that one function becomes, once they have passed every test.
+//! Handles on what may be lowered. Only `admit_all` and `admit_item` make them.
 
-ghost { from Rattle.body.specs.Internal.Testing use AreStructured };
+ghost {
+  from Rattle.body.specs.Admission use IsAdmittedCoroutine, IsAdmittedFunction, IsInView, IsReached
+};
 ghost { from Rattle.body.specs.Ranges use IsInRange };
-ghost { from Rattle.known.specs.Admissible use HaveStructure, IsAdmissible, item_lifetimes };
-ghost { from Rattle.known.specs.Admitting use IsAdmitted };
-ghost { from Rattle.known.specs.Bodies use bodies_of };
-ghost { from Rattle.known.specs.Snapshots use values_of };
-ghost { from Rattle.known.specs.World use IsSound };
+ghost { from Rattle.body.specs.Structure use IsPlanned, IsStructured };
+ghost { from Rattle.body.specs.Typing use IsWellTyped };
+ghost {
+  from Rattle.known.specs.Declaring use HasErasableMethods, IsDeclared, IsDescribed, IsErasable
+};
+ghost {
+  from Rattle.types.specs.Checks.Declarable use CallsTakeReceivers, IsSettledItem, NamesItsBounds
+};
 ghost { from Rattle.types.specs.Internal.LocalIndex use IsIndexOf };
-ghost { from Rattle.types.specs.Internal.Marks use marks_of };
 ghost { from Rattle.types.specs.Items use lang_id };
-ghost { from Rattle.types.specs.Checks.Reachable use has_passed };
-ghost { from Rattle.types.specs.Checks.Tested use StayMarked };
+ghost { from Rattle.types.specs.Checks.Kinds use IsKindedItem, IsScope };
+ghost { from Rattle.types.specs.Checks.Tested use NamesSeen, is_seen };
 ghost { from Rattle.types.specs.Views use world_of };
-ghost { from RattleLemmas.Options use IfSome, IsSome };
+ghost { from Rattle.types.types use lang-LangItem as LangItem };
+ghost { from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd };
 ghost { from RattleLemmas.Quantifiers use All };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from native.List use get_elem? as slice_get };
-ghost { from std.List use map };
 
-use super::listing::{Listing, Snapshots};
-use super::{Known, Marks};
+use super::Marks;
 use base::ItemId;
-use body::{Function, Ranged};
-use types::{Item, Items, LocalIndex, Tested};
+use body::{Ranged, RangedCoroutine};
+use types::{Item, ItemKind, Items, LangItem, LocalIndex, View, is_settled_item, names_its_bounds};
 
-/// It borrows the items and the bodies, but not what tested them.
-#[derive(Drop)]
-pub struct Admitted<'a> {
-    items: &'a Items,
-    marks: Marks,
-    local: &'a [Item],
-    index: LocalIndex<'a>,
-    snapshots: &'a Snapshots,
-    bodies: Vec<(ItemId, Ranged<'a>)>,
-    /// How many lifetimes each body starts with: those that the first has from its item.
-    inherited: usize,
-    pub ghost is_sound: { IsSound items.now marks.value local.now },
-    pub ghost is_admitted: {
-        (IsAdmitted items.now marks.value local.now inherited bodies)
-    },
-    pub ghost has_one: { 0 < length bodies },
-    ghost are_in_range: { All (λ it. IsInRange it.1) (bodies_of bodies) },
-    ghost is_indexed: { IsIndexOf index local.now },
-    ghost are_snapshots: { values_of snapshots.now ≡ local.now },
+/// A body as elaboration gives it.
+#[derive(Clone, Copy)]
+pub enum Source<'a> {
+    Function(&'a body::Function),
+    Coroutine(&'a body::Coroutine),
 }
 
-impl<'a> Admitted<'a> {
-    ghost { from Rattle.known.specs.Bodies use AreReady };
-    ghost { from Rattle.known.specs.Passing use Passed as Passed_ };
+#[derive(Clone, Copy)]
+pub enum Body<'a> {
+    Function(Function<'a>),
+    Coroutine(Coroutine<'a>),
+}
 
-    pub fn known(&self) -> Known<'_>
-        ensures items { result.items.now ≡ self.now.items.now }
-        ensures marks { result.marks.now.value ≡ self.now.marks.value }
-        ensures local { result.local.now ≡ self.now.local.now }
+#[derive(Clone, Copy)]
+pub struct Function<'a> {
+    pub(super) items: &'a Items,
+    pub(super) marks: &'a Marks,
+    pub(super) local: &'a [Item],
+    pub(super) index: LocalIndex<'a>,
+    pub(super) body: Ranged<'a>,
+    ghost is_admitted: {
+        (IsAdmittedFunction items.now marks.now.value local.now body.function.now)
+    },
+    ghost is_indexed: { IsIndexOf index local.now },
+}
+
+impl<'a> Function<'a> {
+    #[inline]
+    pub fn items(self) -> &'a Items
+        ensures { result.now ≡ self.items.now }
     {
-        Known {
-            items: self.items,
-            marks: &self.marks,
-            local: self.local,
-            index: self.index,
-            snapshots: std::slice::from_ref(self.snapshots),
-        }
+        self.items
     }
 
-    pub(super) fn index(&self) -> LocalIndex<'a>
-        ensures { IsIndexOf result self.now.local.now }
+    #[inline]
+    pub fn local(self) -> &'a [Item]
+        ensures { result.now ≡ self.local.now }
+    {
+        self.local
+    }
+
+    #[inline]
+    pub fn index(self) -> LocalIndex<'a>
+        ensures { IsIndexOf result self.local.now }
     {
         self.index
     }
 
-    /// For [`Known::body_at`]. The function's own body is first.
-    pub fn parts(&self) -> (Known<'_>, &[(ItemId, Ranged<'a>)], usize)
-        requires { Passed_ self.now }
-        ensures items { result.0.items.now ≡ self.now.items.now }
-        ensures marks { result.0.marks.now.value ≡ self.now.marks.value }
-        ensures local { result.0.local.now ≡ self.now.local.now }
-        ensures bodies { (result.1.now ≡ self.now.bodies) × (result.2 ≡ self.now.inherited) }
-        ensures ready { AreReady result.0 result.2 result.1.now }
+    #[inline]
+    pub fn body(self) -> Ranged<'a>
+        ensures value { result.function.now ≡ self.body.function.now }
+        ensures view {
+            IsInView self.items.now self.marks.now.value self.local.now
+        }
+        ensures in_range { IsInRange result.function.now }
+        ensures typed {
+            IsWellTyped (world_of self.items.now self.local.now) result.function.now
+        }
+        ensures reached {
+            IsReached
+              (world_of self.items.now self.local.now)
+              (is_seen self.items.now self.marks.now.value self.local.now)
+              result.function.now
+        }
+        ensures structured {
+            IsStructured
+              (world_of self.items.now self.local.now)
+              (lang_id self.items.now)
+              result.function.now false
+        }
     {
-        (self.known(), self.bodies.as_slice(), self.inherited)
-    }
-
-    pub fn len(&self) -> usize
-        ensures value { result ≡ length self.now.bodies }
-        ensures some { 0 < result }
-    {
-        self.bodies.len()
-    }
-
-    /// `is_admitted` has its facts.
-    pub fn body(&self, index: usize) -> (ItemId, Ranged<'a>)
-        requires { index < length self.now.bodies }
-        ensures { slice_get self.now.bodies index ≡ Some result }
-    {
-        let (id, body) = self.bodies.as_slice()[index];
-        (id, body)
+        self.body
     }
 }
 
-/// `None` if there is no body, or anything that they lead to is ill formed. `may_await` has an
-/// entry for each body that is to be lowered.
-pub fn admit<'a, 'b: 'a, 't: 'a>(
-    tested: &mut Tested<'t>,
-    listing: &'a mut Listing,
+#[derive(Clone, Copy)]
+pub struct Coroutine<'a> {
+    pub(super) items: &'a Items,
+    pub(super) marks: &'a Marks,
+    pub(super) local: &'a [Item],
+    pub(super) index: LocalIndex<'a>,
+    pub(super) body: RangedCoroutine<'a>,
+    ghost is_admitted: {
+        (IsAdmittedCoroutine items.now marks.now.value local.now body.coroutine.now)
+    },
+    ghost is_indexed: { IsIndexOf index local.now },
+}
+
+impl<'a> Coroutine<'a> {
+    #[inline]
+    pub fn items(self) -> &'a Items
+        ensures { result.now ≡ self.items.now }
+    {
+        self.items
+    }
+
+    #[inline]
+    pub fn local(self) -> &'a [Item]
+        ensures { result.now ≡ self.local.now }
+    {
+        self.local
+    }
+
+    #[inline]
+    pub fn index(self) -> LocalIndex<'a>
+        ensures { IsIndexOf result self.local.now }
+    {
+        self.index
+    }
+
+    #[inline]
+    pub fn body(self) -> RangedCoroutine<'a>
+        ensures value { result.coroutine.now ≡ self.body.coroutine.now }
+        ensures view {
+            IsInView self.items.now self.marks.now.value self.local.now
+        }
+        ensures in_range { IsInRange result.coroutine.now.function }
+        ensures typed {
+            IsWellTyped
+              (world_of self.items.now self.local.now)
+              result.coroutine.now.function
+        }
+        ensures reached {
+            IsReached
+              (world_of self.items.now self.local.now)
+              (is_seen self.items.now self.marks.now.value self.local.now)
+              result.coroutine.now.function
+        }
+        ensures planned {
+            IsPlanned
+              (world_of self.items.now self.local.now)
+              (lang_id self.items.now)
+              result.coroutine.now
+        }
+    {
+        self.body
+    }
+}
+
+/// The items, with all that lowering calls by name.
+#[derive(Clone, Copy)]
+pub struct InView<'a> {
+    pub(super) items: &'a Items,
+    pub(super) marks: &'a Marks,
+    pub(super) local: &'a [Item],
+    pub(super) index: LocalIndex<'a>,
+    ghost is_in_view: { IsInView items.now marks.now.value local.now },
+    ghost is_indexed: { IsIndexOf index local.now },
+}
+
+impl<'a> InView<'a> {
+    ghost { from Rattle.known.specs.Admissible use IsOwnItem };
+
+    #[inline]
+    pub fn items(self) -> &'a Items
+        ensures { result.now ≡ self.items.now }
+    {
+        self.items
+    }
+
+    #[inline]
+    pub fn local(self) -> &'a [Item]
+        ensures { result.now ≡ self.local.now }
+    {
+        self.local
+    }
+
+    #[inline]
+    pub fn index(self) -> LocalIndex<'a>
+        ensures { IsIndexOf result self.local.now }
+    {
+        self.index
+    }
+
+    #[inline]
+    fn view(self) -> View<'a>
+        ensures items { result.items.now ≡ self.items.now }
+        ensures local { result.local.now ≡ self.local.now }
+    {
+        View::new(self.items, self.local).indexed(self.index)
+    }
+
+    /// For the impls that lowering makes up.
+    pub fn built_ins(self) -> Option<BuiltIns<'a>>
+        ensures value {
+            IfSome result λ it.
+              (it.view.items.now ≡ self.items.now)
+              × (it.view.local.now ≡ self.local.now)
+        }
+        ensures exactly {
+            IsSome result
+            ↔ CallsTakeReceivers
+                (world_of self.items.now self.local.now)
+                (lang_id self.items.now)
+        }
+    {
+        if self.view().calls_take_receivers() {
+            Some(BuiltIns { view: self })
+        } else {
+            None
+        }
+    }
+
+    /// One of the function's own items, none of which is a trait.
+    pub fn local_item(self, id: ItemId) -> Option<Declared<'a>>
+        ensures found {
+            IfSome result
+              λ it. (world_of self.items.now self.local.now) id ≡ Some it.item.now
+        }
+        ensures kept {
+            IfSome result λ it.
+              (it.items.now ≡ self.items.now) × (it.local.now ≡ self.local.now)
+        }
+        ensures exactly { IsSome result ↔ IsOwnItem self.items.now self.local.now id }
+    {
+        self.view().find_local(id)?;
+        let item = self.erasable(id)?;
+        if let ItemKind::Trait(_) = item.kind() {
+            return None;
+        }
+        Some(self.declared(item))
+    }
+
+    pub(super) fn erasable(self, id: ItemId) -> Option<&'a Item>
+        requires { IsTrue (is_seen self.items.now self.marks.now.value self.local.now id) }
+        ensures found {
+            IfSome result
+              λ it. (world_of self.items.now self.local.now) id ≡ Some it.now
+        }
+        ensures erasable {
+            IfSome result λ it.
+              IsErasable self.items.now self.marks.now.value self.local.now
+                it.now
+        }
+        ensures complete {
+            IsSomeAnd (world_of self.items.now self.local.now id) (
+              IsSettledItem
+                (world_of self.items.now self.local.now)
+                (lang_id self.items.now LangItem.Drop))
+            → IsSome result
+        }
+    {
+        let view = self.view();
+        let item = view.find(id)?;
+        if is_settled_item(view, view.lang(LangItem::Drop), item) {
+            Some(item)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn are_erasable(self, ids: &[ItemId]) -> bool
+        requires {
+            All
+              (λ id. IsTrue (is_seen self.items.now self.marks.now.value self.local.now id))
+              ids.now
+        }
+        ensures erasable {
+            IsTrue result
+            → All
+                (λ id. IsSomeAnd (world_of self.items.now self.local.now id) (
+                  IsErasable self.items.now self.marks.now.value
+                    self.local.now))
+                ids.now
+        }
+        ensures complete {
+            All
+              (λ id. IsSomeAnd (world_of self.items.now self.local.now id) (
+                IsSettledItem
+                  (world_of self.items.now self.local.now)
+                  (lang_id self.items.now LangItem.Drop)))
+              ids.now
+            → IsTrue result
+        }
+    {
+        for &id in ids {
+            if self.erasable(id).is_none() {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub(super) fn declared(self, item: &'a Item) -> Declared<'a>
+        requires own {
+            IsErasable self.items.now self.marks.now.value self.local.now item.now
+        }
+        requires methods {
+            HasErasableMethods self.items.now self.marks.now.value self.local.now item.now
+        }
+        ensures {
+            (result.items.now ≡ self.items.now)
+            × (result.local.now ≡ self.local.now)
+            × (result.item.now ≡ item.now)
+        }
+    {
+        Declared {
+            items: self.items,
+            marks: self.marks,
+            local: self.local,
+            index: self.index,
+            item,
+        }
+    }
+}
+
+/// A library whose traits for calls have the methods that the built-in impls copy.
+#[derive(Clone, Copy)]
+pub struct BuiltIns<'a> {
+    view: InView<'a>,
+    ghost calls: {
+        CallsTakeReceivers (world_of view.items.now view.local.now) (lang_id view.items.now)
+    },
+}
+
+impl<'a> BuiltIns<'a> {
+    #[inline]
+    pub fn view(self) -> InView<'a>
+        ensures value { result ≡ self.view }
+        ensures view { IsInView result.items.now result.marks.now.value result.local.now }
+        ensures calls {
+            CallsTakeReceivers
+              (world_of result.items.now result.local.now)
+              (lang_id result.items.now)
+        }
+    {
+        self.view
+    }
+}
+
+/// An item whose header may be lowered.
+#[derive(Clone, Copy)]
+pub struct Declared<'a> {
+    items: &'a Items,
+    marks: &'a Marks,
     local: &'a [Item],
-    bodies: &[(ItemId, &'b Function)],
-    may_await: &[bool],
-) -> Option<Admitted<'a>>
-    requires { All (λ it. IsInRange it.1.now) bodies.now }
-    ensures items { tested.new.items.now ≡ tested.old.items.now }
-    ensures kept { StayMarked tested.old.items.now (marks_of tested.old) (marks_of tested.new) }
-    ensures marks { IfSome result λ it. it.marks.value ≡ marks_of tested.new }
-    ensures admitted {
-        IfSome result λ it.
-          (it.items.now ≡ tested.old.items.now)
-          × (it.local.now ≡ local.now)
-          × (length it.bodies ≡ length bodies.now)
-          × (bodies_of it.bodies ≡ map (λ b. (b.0, b.1.now)) bodies.now)
-          × IsAdmitted it.items.now it.marks.value it.local.now it.inherited it.bodies
-    }
-    ensures structured {
-        IfSome result λ it.
-          AreStructured
-            (world_of it.items.now it.local.now)
-            (lang_id it.items.now)
-            it.bodies may_await.now
-    }
-    ensures accepts {
-        (good : _)
-        → IsAdmissible tested.old.items.now good local.now (map (λ b. (b.0, b.1.now)) bodies.now)
-        → HaveStructure tested.old.items.now local.now
-            (map (λ b. (b.0, b.1.now)) bodies.now)
-            may_await.now
-        → IsSome result
-    }
-    ensures admissible {
-        IfSome result λ _.
-          IsAdmissible tested.old.items.now
-            (has_passed tested.old.items.now (marks_of tested.new))
-            local.now
-            (map (λ b. (b.0, b.1.now)) bodies.now)
-    }
-{
-    let bodies: Vec<(ItemId, Ranged<'a>)> = in_range(bodies)?;
-    let inherited = item_lifetimes(
-        tested.items(),
-        bodies[0].0,
-        bodies[0].1.generics().lifetimes().len(),
-    );
-    let (index, snapshots) = listing.fill(local);
-    let marks = Known::marks_for(tested, local, index, inherited, &bodies, may_await)?;
-    Some(Admitted {
-        items: tested.items(),
-        marks,
-        local,
-        index,
-        snapshots,
-        bodies,
-        inherited,
-    })
+    index: LocalIndex<'a>,
+    item: &'a Item,
+    ghost is_declared: { IsDeclared items.now marks.now.value local.now item.now },
+    ghost is_indexed: { IsIndexOf index local.now },
 }
 
-/// A body has more if it opens a `dyn`, and its closures don't inherit those.
-fn item_lifetimes(items: &Items, id: ItemId, of_body: usize) -> usize
-    ensures { result ≡ item_lifetimes items.now id of_body }
-{
-    match items.find(id) {
-        Some(item) => item.generics().lifetimes().len().min(of_body),
-        None => of_body,
+impl<'a> Declared<'a> {
+    #[inline]
+    pub fn items(self) -> &'a Items
+        ensures { result.now ≡ self.items.now }
+    {
+        self.items
+    }
+
+    #[inline]
+    pub fn local(self) -> &'a [Item]
+        ensures { result.now ≡ self.local.now }
+    {
+        self.local
+    }
+
+    #[inline]
+    pub fn index(self) -> LocalIndex<'a>
+        ensures { IsIndexOf result self.local.now }
+    {
+        self.index
+    }
+
+    #[inline]
+    pub fn item(self) -> &'a Item
+        ensures value { result.now ≡ self.item.now }
+        ensures declared {
+            IsDeclared self.items.now self.marks.now.value self.local.now
+              result.now
+        }
+        ensures view {
+            IsInView self.items.now self.marks.now.value self.local.now
+        }
+        ensures kinded {
+            IsKindedItem (world_of self.items.now self.local.now) result.now
+        }
+        ensures scope {
+            IsScope
+              (world_of self.items.now self.local.now)
+              result.now.table result.now.generics
+        }
+        ensures names {
+            NamesSeen
+              (is_seen self.items.now self.marks.now.value self.local.now)
+              result.now.table
+        }
+        ensures settled {
+            IsSettledItem
+              (world_of self.items.now self.local.now)
+              (lang_id self.items.now LangItem.Drop)
+              result.now
+        }
+    {
+        self.item
+    }
+
+    /// For the header that MIR's type checker reads.
+    pub fn described(self) -> Option<Described<'a>>
+        ensures value { IfSome result λ it. it.declared ≡ self }
+        ensures exactly {
+            IsSome result
+            ↔ IsDescribed (world_of self.items.now self.local.now) self.item.now
+        }
+    {
+        let view = View::new(self.items, self.local).indexed(self.index);
+        let passes = match self.item.kind() {
+            ItemKind::Trait(it) => name_their_bounds(view, it.methods()),
+            _ => names_its_bounds(view, self.item),
+        };
+        if passes {
+            Some(Described { declared: self })
+        } else {
+            None
+        }
     }
 }
 
-/// For a body that no proof comes with.
-pub fn are_in_range(bodies: &[(ItemId, &Function)]) -> bool
-    ensures { IsTrue result ↔ All (λ it. IsInRange it.1.now) bodies.now }
+fn name_their_bounds(view: View<'_>, ids: &[ItemId]) -> bool
+    ensures {
+        let world = world_of view.items.now view.local.now in
+        IsTrue result ↔ All (λ id. IsSomeAnd (world id) (NamesItsBounds world)) ids.now
+    }
 {
-    for &(_, function) in bodies {
-        if Ranged::in_range(function).is_none() {
-            return false;
+    for &id in ids {
+        match view.find(id) {
+            Some(item) if names_its_bounds(view, item) => {}
+            _ => return false,
         }
     }
     true
 }
 
-/// `None` if there is no body.
-pub fn in_range<'a, 'b: 'a>(bodies: &[(ItemId, &'b Function)]) -> Option<Vec<(ItemId, Ranged<'a>)>>
-    requires { All (λ it. IsInRange it.1.now) bodies.now }
-    ensures some { IfSome result λ it. 0 < length it }
-    ensures count { IfSome result λ it. length it ≡ length bodies.now }
-    ensures same { IfSome result λ it. bodies_of it ≡ map (λ b. (b.0, b.1.now)) bodies.now }
-    ensures complete { 0 < length bodies.now → IsSome result }
-{
-    let mut ranged = Vec::with_capacity(bodies.len());
-    for &(id, function) in bodies {
-        ranged.push((id, Ranged::proved(function)));
-    }
-    if ranged.is_empty() {
-        None
-    } else {
-        Some(ranged)
+/// An item whose bounds have a term for each argument.
+#[derive(Clone, Copy)]
+pub struct Described<'a> {
+    declared: Declared<'a>,
+    ghost is_described: {
+        IsDescribed (world_of declared.items.now declared.local.now) declared.item.now
+    },
+}
+
+impl<'a> Described<'a> {
+    #[inline]
+    pub fn declared(self) -> Declared<'a>
+        ensures described {
+            IsDescribed (world_of result.items.now result.local.now) result.item.now
+        }
+        ensures value {
+            (result.items.now ≡ self.declared.items.now)
+            × (result.local.now ≡ self.declared.local.now)
+            × (result.item.now ≡ self.declared.item.now)
+        }
+    {
+        self.declared
     }
 }

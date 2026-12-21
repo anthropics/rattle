@@ -1,47 +1,44 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A λ whose binders have types states its type where one is inferred (docs/elaborator/s4 §4.4).
-data N : Type 0 where
-  z : N
-  s : N → N
+-- docs/elaborator/s5 §5.9. What solves `{A : Type 0}` lies in `Type 0`, and that decides a level which is open in it.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data Vec : N → Type 0 where
-  nil : Vec z
-  cons : {n : N} → Vec n → Vec (s n)
+data Option {ℓ} (A : Type ℓ) : Type ℓ where
+  none : Option A
+  some : A → Option A
 
-abbrev id : {A : Type 0} → A → A
-id a = a
+small : {A : Type 0} → A → ℕ
+small a = zero
 
-abbrev underALet : N → N
-underALet n = let g = λ (x : N). s x in g n
+at_unit : ℕ
+at_unit = small tt
 
-abbrev asAHead : N → N
-asAHead n = (λ (x : N). s x) n
+inside : ℕ
+inside = small (some tt)
 
-abbrev aGroup : N → N
-aGroup n = let k = λ (x y : N). x in k n z
+a_function : ℕ
+a_function = let f : ℕ → Unit = λ n. tt in small f
 
-abbrev nested : N → N
-nested n = let k = λ (x : N). λ (y : N). y in k z n
+abbrev State : Type 0 → Type 0
+State A = ℕ → A × ℕ
 
-abbrev dependent : (n : N) → Vec n → Vec (s n)
-dependent n v = let c = λ (m : N) (w : Vec m). cons w in c n v
+pure : {A : Type 0} → A → State A
+pure a = λ s. (a, s)
 
-abbrev overAType : N → N
-overAType n = let i = λ (A : Type 0) (a : A). a in i N n
+◌>>◌ : {A B : Type 0} → State A → State B → State B
+◌>>◌ m k = λ s. k (m s).1
 
--- the blank in the binder's type is decided by the body
-abbrev aBlank : N → N
-aBlank n = let g = λ (x : _). s x in g n
+in_a_block : State ℕ
+in_a_block = do
+  pure tt
+  pure zero
 
--- an implicit argument of the body is inserted, as under any `let`
-abbrev anImplicit : N → N
-anImplicit n = let g = λ (x : N). id x in g n
+both : {A : Type 0} → A → (A → ℕ) → ℕ
+both a f = f a
 
--- its value may be a family of lines, which is in no universe
-abbrev aPretype : (𝕀 → N) → 𝕀 → N
-aPretype l = let g = λ (x : N) (m : 𝕀 → N). m in g z l
-
-computes : Id N (underALet z) (s z)
-computes = refl
+-- (the blank in `Option _` is still open when the level is wanted)
+beside_a_blank : ℕ
+beside_a_blank = let v : Option _ = none in both v (λ o. let u : Option Unit = o in zero)

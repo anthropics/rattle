@@ -3,812 +3,571 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Homotopies in model categories
+-- # Consequences of model category axioms
 --
--- In this file, we relate left and right homotopies between
--- morphisms `X ⟶ Y` in model categories. In particular, if `X` is cofibrant
--- and `Y` is fibrant, these notions coincide (for arbitrary choices of good
--- cylinders or good path objects).
---
--- Using the factorization lemma by K. S. Brown, we deduce versions of the Whitehead
--- theorem (`LeftHomotopyClass.whitehead` and `RightHomotopyClass.whitehead`)
--- which assert that when both `X` and `Y` are fibrant and cofibrant,
--- then any weak equivalence `X ⟶ Y` is a homotopy equivalence.
---
--- ## References
--- * [Daniel G. Quillen, Homotopical algebra, section I.1][Quillen1967]
+-- In this file, we deduce basic properties of fibrations, cofibrations,
+-- and weak equivalences from the axioms of model categories.
 
-use mathlib.AlgebraicTopology.ModelCategory.Basic as AlgebraicTopologyModelCategory
-from mathlib.AlgebraicTopology.ModelCategory.Basic use
-    ModelCategory, ModelCategory-category_with_cofibrations, ModelCategory-category_with_fibrations,
-    ModelCategory-category_with_weak_equivalences, ModelCategory-cm2, ModelCategory-cm3a,
-    ModelCategory-has_finite_colimits, ModelCategory-has_finite_limits,
-    ModelCategory-is_weak_factorization_system_cofibrations_trivial,
-    ModelCategory-is_weak_factorization_system_trivial_cofibrations
-from mathlib.AlgebraicTopology.ModelCategory.BrownLemma use
-    CofibrantBrownFactorization, CofibrantBrownFactorization-coded,
-    CofibrantBrownFactorization-cofibration_s, CofibrantBrownFactorization-nonempty,
-    FibrantBrownFactorization, FibrantBrownFactorization-coded,
-    FibrantBrownFactorization-fibration_r, FibrantBrownFactorization-nonempty
-use mathlib.AlgebraicTopology.ModelCategory.BrownLemma.CofibrantBrownFactorization
-use mathlib.AlgebraicTopology.ModelCategory.BrownLemma.FibrantBrownFactorization
 from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    Cofibration, Fibration, WeakEquivalence
-from mathlib.AlgebraicTopology.ModelCategory.Cylinder use
-    Cylinder, Cylinder-IsGood-encodes, Cylinder-coded
-from mathlib.AlgebraicTopology.ModelCategory.Instances use
-    cofibration_i_cofibrations_trivial_fibrations, fibration_p_trivial_cofibrations_fibrations,
-    is_multiplicative_cofibrations, is_multiplicative_fibrations,
-    is_multiplicative_weak_equivalences, is_stable_under_base_change_fibrations,
-    is_stable_under_cobase_change_cofibrations
-from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use IsCofibrant, IsFibrant
-from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy use
-    LeftHomotopyClass, LeftHomotopyRel, Precylinder-LeftHomotopy-coded
-from mathlib.AlgebraicTopology.ModelCategory.PathObject use
-    PathObject, PathObject-IsGood-encodes, PathObject-coded
-from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy use
-    PrepathObject-RightHomotopy-coded, RightHomotopyClass, RightHomotopyRel
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Classical
-from mathlib.CategoryTheory.Category.Basic use eq-whisker
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.CommSq use CommSq
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.LiftingProperties.Basic use sq_has_lift_of_has_lifting_property
-use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+    CategoryWithCofibrations, CategoryWithFibrations, CategoryWithWeakEquivalences, Cofibration,
+    Fibration, WeakEquivalence, cofibrations, fibrations, mem-trivial_cofibrations,
+    mem-trivial_fibrations, trivial_cofibrations, trivial_fibrations, weak_equivalences
+use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Cofibration
+use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Fibration
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.LiftingProperties.Basic use HasLiftingProperty-of_left_iso
 from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, HasBinaryCoproduct-encodes, HasBinaryCoproduct-of, HasBinaryProduct,
-    HasBinaryProduct-encodes, HasBinaryProduct-of, coprod-desc, coprod-desc-comp, coprod-hom_ext,
-    coprod-inl, coprod-inl-desc, coprod-inr, coprod-inr-desc, prod-comp-lift, prod-fst,
-    prod-hom_ext, prod-lift, prod-lift-fst, prod-lift-snd, prod-snd, ◌⨿⟨◌⟩◌
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteColimits-encodes, HasFiniteLimits-encodes, fintype_walking_pair
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits,
-    has_finite_products_of_has_finite_limits, has_limits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use
-    initial-to, initial-to_comp, terminal-comp_from, terminal-from
+    HasBinaryCoproduct, HasBinaryProduct, coprod-map, prod-map
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct, HasProduct
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback, HasPushout, pullback-fst, pullback-snd, pushout-inl, pushout-inr
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
 from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition,
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
+    MorphismProperty-HasTwoOutOfThreeProperty-to_has_of_postcomp_property,
+    MorphismProperty-HasTwoOutOfThreeProperty-to_has_of_precomp_property,
+    MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition
+from mathlib.CategoryTheory.MorphismProperty.LiftingProperty use
+    MorphismProperty-llp_is_multiplicative, MorphismProperty-llp_is_stable_under_cobase_change,
+    MorphismProperty-llp_is_stable_under_coproducts_of_shape,
+    MorphismProperty-rlp_is_multiplicative, MorphismProperty-rlp_is_stable_under_base_change,
+    MorphismProperty-rlp_is_stable_under_products_of_shape
+from mathlib.CategoryTheory.MorphismProperty.Retract use
+    MorphismProperty-is_stable_under_retracts_min
+use mathlib.CategoryTheory.MorphismProperty.RetractArgument.RetractArrow
+from mathlib.CategoryTheory.MorphismProperty.WeakFactorizationSystem use
+    MorphismProperty-IsWeakFactorizationSystem-has_factorization
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, enc, in_all, in_all₃, in_eq, in_ex, nonempty_elim, obtain, quot_ind, recode,
-    refl, subst, sym, ↔_mp, ↔_mpr, ∃, ∃ᵖ, ∥∥₁_map, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bijective, Bijectiveᵖ, Equiv-equiv_like-coe, Finite-of_fintype, PEmpty-coded, ◌∘◌
+    Coded, El, El-encodes, dec, in_all, in_all₄, in_eq, out_and, subst, sym, Π_encodes, ⇓, ∀ᵖ, ◌↔◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Discrete-coded, HasColimit-encodes, HasLimit-encodes,
-    Quiver-Hom-coded, WalkingPair-coded, discrete_category, has_colimit_of_has_colimits_of_shape,
-    has_limit_of_has_limits_of_shape, whisker-eq, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from std.Equiv use ◌≃◌
-mod Bijective where
-  pub from mathlib.Logic.Function.Basic.Bijective use of_comp_iff'
-  pub from mathlib.Logic.Function.Defs.Bijective use comp, fold, id
-
-mod Cylinder where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder.Cylinder use
-      IsGood, IsGood-cofibration_i, IsVeryGood-to_is_good, cofibration_i₀, exists_very_good,
-      weak_equivalence_i₀
-  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Cylinder use LeftHomotopy
-
-  pub mod LeftHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Cylinder.LeftHomotopy use
-        exists_IsGood-Cylinder
-
-pub mod LeftHomotopyClass where
-  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.LeftHomotopyClass use
-      mk-Surjective, mk-eq-mk_iff, mk-eq-mk_iffᵖ
-  unfoldable pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.LeftHomotopyClass use
-      mk, postcomp
-
-pub mod LeftHomotopyRel where
-  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.LeftHomotopyRel use
-      exists_IsGood-Cylinder, postcomp
+    Category, Category-to_category_struct, Discrete-coded, Functor-coded, HasColimit-encodes,
+    HasLimit-encodes, IsIso, IsIso-encodes, IsIso-id, Quiver-Hom-unwrap-cast, WalkingPair,
+    WalkingPair-coded, discrete_category, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 
 mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use
+      map_pair
+
+  pub mod Pi where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use map
+
+  pub mod Sigma where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use map
 
 mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use RespectsIso
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasTwoOutOfThreeProperty-to_is_stable_under_composition
+      ContainsIdentities, HasTwoOutOfThreeProperty, IsMultiplicative, IsStableUnderComposition,
+      comp-mem, id-mem, of_postcomp, of_precomp
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+      MapFactorizationData, factorization_data
+  pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
+      llp, llp_is_multiplicative, llp_is_stable_under_cobase_change,
+      llp_is_stable_under_coproducts_of_shape, llp_of_IsIso, rlp, rlp_is_multiplicative,
+      rlp_is_stable_under_base_change, rlp_is_stable_under_products_of_shape, rlp_of_IsIso
+  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+      IsStableUnderBaseChange, IsStableUnderCobaseChange, IsStableUnderCoproductsOfShape,
+      IsStableUnderProductsOfShape, colim_map, lim_map, of_IsPullback, of_IsPushout
+  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
+      IsStableUnderRetracts, is_stable_under_retracts_min, of_retract
+  pub from mathlib.CategoryTheory.MorphismProperty.WeakFactorizationSystem.MorphismProperty use
+      IsWeakFactorizationSystem, llp-eq_of_wfs, rlp-eq_of_wfs
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      functor_category
+
+  pub mod ContainsIdentities where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
+        mk
+
+  pub mod IsMultiplicative where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
+        mk
 
   pub mod MapFactorizationData where
     pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
-        fac, fac_assoc
+        fac
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
+  pub mod RespectsIso where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.RespectsIso use
+        of_IsStableUnderComposition
 
-mod PathObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PathObject use
-      IsGood, IsGood-fibration_p, IsVeryGood-to_is_good, exists_very_good, fibration_p₀,
-      weak_equivalence_p₀
-  pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PathObject use RightHomotopy
+pub mod WeakEquivalence where
+  pub from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.WeakEquivalence use iff
 
-  pub mod RightHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PathObject.RightHomotopy use
-        exists_IsGood-PathObject
+instance pub is_stable_under_retracts_trivial_cofibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄
+    ⦃surC : MorphismProperty.IsStableUnderRetracts (cofibrations 𝒞)⦄
+    ⦃surC' : MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)⦄
+    → MorphismProperty.IsStableUnderRetracts (trivial_cofibrations 𝒞)
+unfolding trivial_cofibrations
+is_stable_under_retracts_trivial_cofibrations C = MorphismProperty.is_stable_under_retracts_min _ _
 
-mod Precylinder where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder.Precylinder use
-      i, inl-i_assoc, inr-i_assoc, i₀-π_assoc, i₁-π_assoc
+instance pub is_stable_under_retracts_trivial_fibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithFibrations 𝒞⦄
+    ⦃surC : MorphismProperty.IsStableUnderRetracts (fibrations 𝒞)⦄
+    ⦃surC' : MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)⦄
+    → MorphismProperty.IsStableUnderRetracts (trivial_fibrations 𝒞)
+unfolding trivial_fibrations
+is_stable_under_retracts_trivial_fibrations C = MorphismProperty.is_stable_under_retracts_min _ _
 
-  pub mod LeftHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Precylinder.LeftHomotopy use
-        h₀, h₁
+instance pub cofibration_comp {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃catC : CategoryWithCofibrations 𝒞⦄
+    ⦃sucC : MorphismProperty.IsStableUnderComposition (cofibrations 𝒞)⦄ ⦃hf : Cofibration f⦄
+    ⦃hg : Cofibration g⦄
+    → Cofibration (f ≫ g)
+cofibration_comp C f g = grind (Cofibration.mem, Cofibration.iff, MorphismProperty.comp-mem)
 
-mod PrepathObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PrepathObject use
-      p, p-fst, p-snd, ι-p₀, ι-p₁
+instance pub fibration_comp {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃catC : CategoryWithFibrations 𝒞⦄
+    ⦃sucC : MorphismProperty.IsStableUnderComposition (fibrations 𝒞)⦄ ⦃hf : Fibration f⦄
+    ⦃hg : Fibration g⦄
+    → Fibration (f ≫ g)
+fibration_comp C f g = grind (Fibration.mem, Fibration.iff, MorphismProperty.comp-mem)
 
-  pub mod RightHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PrepathObject.RightHomotopy use
-        h₀, h₁
+instance pub weak_equivalence_comp {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃sucC : MorphismProperty.IsStableUnderComposition (weak_equivalences 𝒞)⦄
+    ⦃hf : WeakEquivalence f⦄ ⦃hg : WeakEquivalence g⦄
+    → WeakEquivalence (f ≫ g)
+weak_equivalence_comp C f g = grind
 
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use lift
+pub mod WeakEquivalence where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+      ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄ {X Y Z : C} where
+    pub of_postcomp :
+        (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃hg : WeakEquivalence g⦄ ⦃hfg : WeakEquivalence (f ≫ g)⦄
+        → WeakEquivalence f
+    of_postcomp f g ⦃hg⦄ ⦃hfg⦄ = record {
+      mem' =
+          MorphismProperty.of_postcomp (weak_equivalences 𝒞) {W' = weak_equivalences 𝒞} f g hg.mem'
+            hfg.mem';
+    }
 
-pub mod RightHomotopyClass where
-  pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.RightHomotopyClass use
-      mk-Surjective, mk-eq-mk_iff, mk-eq-mk_iffᵖ
-  unfoldable pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.RightHomotopyClass use
-      mk, precomp
+    pub of_precomp :
+        (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃hf : WeakEquivalence f⦄ ⦃hfg : WeakEquivalence (f ≫ g)⦄
+        → WeakEquivalence g
+    of_precomp f g ⦃hf⦄ ⦃hfg⦄ = record {
+      mem' =
+          MorphismProperty.of_precomp (weak_equivalences 𝒞) {W' = weak_equivalences 𝒞} f g hf.mem'
+            hfg.mem';
+    }
 
-pub mod RightHomotopyRel where
-  pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.RightHomotopyRel use
-      exists_IsGood-PathObject
+    pub postcomp_iff : (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃weg : WeakEquivalence g⦄
+        → WeakEquivalence (f ≫ g) ↔ WeakEquivalence f
+    postcomp_iff f g = (λ h. of_postcomp f g ⦃hfg = h⦄, λ h. weak_equivalence_comp C f g ⦃hf = h⦄)
 
-pub mod RightHomotopyRel where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    pub left_homotopy-i₁-lift-p₁-eq-has_binary_coproduct : (X : C) → HasBinaryCoproduct 𝒞 X X
-    left_homotopy-i₁-lift-p₁-eq-has_binary_coproduct X =
-        recode (has_colimit_of_has_colimits_of_shape (Limits.pair 𝒞 X X))
+    pub precomp_iff : (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃wef : WeakEquivalence f⦄
+        → WeakEquivalence (f ≫ g) ↔ WeakEquivalence g
+    precomp_iff f g = (λ h. of_precomp f g ⦃hfg = h⦄, λ h. weak_equivalence_comp C f g ⦃hg = h⦄)
 
-pub mod LeftHomotopyRel where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    pub right_homotopy-comm_sq :
-        {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h₁ : El (LeftHomotopyRel 𝒞 X Y f g)) (Q : PathObject 𝒞 Y)
-        (h₂ : Cylinder.LeftHomotopy (Exists.choose (enc (exists_IsGood-Cylinder h₁))) f g)
-        → CommSq
-            (f ≫ Q.ι)
-            (Exists.choose (enc (exists_IsGood-Cylinder h₁))).i₀
-            (PrepathObject.p Q.to_prepath_object)
-            (prod-lift ((Exists.choose (enc (exists_IsGood-Cylinder h₁))).π ≫ f) h₂.h)
-    right_homotopy-comm_sq h₁ Q h₂ = CommSq.intro (
-        rw (prod-comp-lift, Precylinder.i₀-π_assoc, Precylinder.LeftHomotopy.h₀ h₂)
-          (prod-hom_ext
-            (rw (Category.assoc, Category.assoc, PrepathObject.p-fst, PrepathObject.ι-p₀,
-              Category.comp-id, prod-lift-fst))
-            (rw (Category.assoc, Category.assoc, PrepathObject.p-snd, PrepathObject.ι-p₁,
-              Category.comp-id, prod-lift-snd))))
+    pub of_postcomp_of_fac :
+        {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ Z} {fg : X ⟶⟨ 𝒞 ⟩ Z} (fac : f ≫ g ≡ fg)
+        ⦃weg : WeakEquivalence g⦄ ⦃hfg : WeakEquivalence fg⦄
+        → WeakEquivalence f
+    of_postcomp_of_fac {f} {g} fac ⦃hfg⦄ =
+        of_postcomp f g ⦃hfg = subst (λ k. WeakEquivalence k) (sym fac) hfg⦄
 
-pub mod RightHomotopyRel where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    pub left_homotopy-i₁-lift-p₁-eq-has_binary_product : (Y : C) → HasBinaryProduct 𝒞 Y Y
-    left_homotopy-i₁-lift-p₁-eq-has_binary_product Y =
-        recode (has_limit_of_has_limits_of_shape (Limits.pair 𝒞 Y Y))
+    pub of_precomp_of_fac :
+        {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Y ⟶⟨ 𝒞 ⟩ Z} {fg : X ⟶⟨ 𝒞 ⟩ Z} (fac : f ≫ g ≡ fg)
+        ⦃wef : WeakEquivalence f⦄ ⦃wefg : WeakEquivalence fg⦄
+        → WeakEquivalence g
+    of_precomp_of_fac {f} {g} fac ⦃wefg⦄ =
+        of_precomp f g ⦃hfg = subst (λ k. WeakEquivalence k) (sym fac) wefg⦄
 
-pub mod LeftHomotopyRel where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ where
-    pub right_homotopy-has_lift :
-        {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄ (h₁ : El (LeftHomotopyRel 𝒞 X Y f g))
-        (Q : PathObject 𝒞 Y)
-        ⦃goodQ : PathObject.IsGood Q
-          ⦃bpA = (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_product {ℓ, κ} {C = C}
-              ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-            Y⦄⦄
-        (h₂ : Cylinder.LeftHomotopy (Exists.choose (enc (exists_IsGood-Cylinder h₁))) f g)
-        (h' : let instance iX =
-            (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_coproduct {ℓ, κ} {C = C}
-                ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-              X in
-          Cylinder.IsGood (Exists.choose (enc (
-            Cylinder.LeftHomotopy.exists_IsGood-Cylinder
-              {P = Exists.choose (enc (exists_IsGood-Cylinder h₁))} h₂))))
-        (sq : let instance iY =
-            (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_product {ℓ, κ} {C = C}
-                ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-              Y in
-          CommSq
-            (f ≫ Q.ι)
-            (Exists.choose (enc (exists_IsGood-Cylinder h₁))).i₀
-            (PrepathObject.p Q.to_prepath_object)
-            (prod-lift ((Exists.choose (enc (exists_IsGood-Cylinder h₁))).π ≫ f) h₂.h))
-        → CommSq.HasLift sq
-    right_homotopy-has_lift h₁ Q h₂ h' sq =
-        let m =
-          mathlib.AlgebraicTopology.ModelCategory.Instances.is_multiplicative_weak_equivalences C
-            ⦃sucC = MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition⦄ in
-        let P = Exists.choose (enc (exists_IsGood-Cylinder h₁)) in
-        let p = PrepathObject.p Q.to_prepath_object in
-        sq_has_lift_of_has_lifting_property P.i₀ p sq
-          ⦃hip = modelC.cm4a _ _ _ _ P.i₀ p (Cylinder.cofibration_i₀ P ⦃goodP = h'⦄)
-            (Cylinder.weak_equivalence_i₀ P ⦃ciC = m.to_contains_identities⦄)
-            (PathObject.IsGood-fibration_p {P = Q})⦄
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄
+    ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem
+      (trivial_cofibrations 𝒞)
+      (fibrations 𝒞)⦄ where
+  pub fibrations-llp : MorphismProperty.llp (fibrations 𝒞) ≡ trivial_cofibrations 𝒞
+  fibrations-llp = MorphismProperty.llp-eq_of_wfs _ _
 
-    pub right_homotopy-lift-p₀-eq-has_lift :
-        {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄ {h₁ : El (LeftHomotopyRel 𝒞 X Y f g)}
-        {Q : PathObject 𝒞 Y}
-        ⦃goodQ : PathObject.IsGood Q
-          ⦃bpA = (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_product {ℓ, κ} {C = C}
-              ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-            Y⦄⦄
-        {h₂ : Cylinder.LeftHomotopy (Exists.choose (enc (exists_IsGood-Cylinder h₁))) f g}
-        ⦃h' : let instance iX =
-            (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_coproduct {ℓ, κ} {C = C}
-                ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-              X in
-          Cylinder.IsGood (Exists.choose (enc (
-            Cylinder.LeftHomotopy.exists_IsGood-Cylinder
-              {P = Exists.choose (enc (exists_IsGood-Cylinder h₁))} h₂)))⦄
-        (sq : let instance iY =
-            (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_product {ℓ, κ} {C = C}
-                ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-              Y in
-          CommSq
-            (f ≫ Q.ι)
-            (Exists.choose (enc (exists_IsGood-Cylinder h₁))).i₀
-            (PrepathObject.p Q.to_prepath_object)
-            (prod-lift ((Exists.choose (enc (exists_IsGood-Cylinder h₁))).π ≫ f) h₂.h))
-        → CommSq.HasLift sq
-    right_homotopy-lift-p₀-eq-has_lift {h₁} {Q} sq =
-        HasLiftingProperty.sq-HasLift
-          ⦃lpip = AlgebraicTopologyModelCategory.ModelCategory-cm4a _ _
-            ⦃cofi = Cylinder.cofibration_i₀ (Exists.choose (enc (exists_IsGood-Cylinder h₁)))⦄
-            ⦃wei = Cylinder.weak_equivalence_i₀ (Exists.choose (enc (exists_IsGood-Cylinder h₁)))
-              ⦃ciC = (is_multiplicative_weak_equivalences C).to_contains_identities⦄⦄
-            ⦃fibp = PathObject.IsGood-fibration_p {P = Q}⦄⦄
-          sq
+  pub trivial_cofibrations-rlp : MorphismProperty.rlp (trivial_cofibrations 𝒞) ≡ fibrations 𝒞
+  trivial_cofibrations-rlp = MorphismProperty.rlp-eq_of_wfs _ _
 
-    mod _ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄
-        (h₁ : El (LeftHomotopyRel 𝒞 X Y f g)) (Q : PathObject 𝒞 Y)
-        ⦃goodQ : PathObject.IsGood Q
-          ⦃bpA = (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_product {ℓ, κ} {C = C}
-              ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-            Y⦄⦄
-        (h₂ : Cylinder.LeftHomotopy (Exists.choose (enc (exists_IsGood-Cylinder h₁))) f g)
-        (h' : let instance iX =
-            (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_coproduct {ℓ, κ} {C = C}
-                ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-              X in
-          Cylinder.IsGood (Exists.choose (enc (
-            Cylinder.LeftHomotopy.exists_IsGood-Cylinder
-              {P = Exists.choose (enc (exists_IsGood-Cylinder h₁))} h₂))))
-        (sq : let instance iY =
-            (RightHomotopyRel.left_homotopy-i₁-lift-p₁-eq-has_binary_product {ℓ, κ} {C = C}
-                ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃modelC = modelC⦄)
-              Y in
-          CommSq
-            (f ≫ Q.ι)
-            (Exists.choose (enc (exists_IsGood-Cylinder h₁))).i₀
-            (PrepathObject.p Q.to_prepath_object)
-            (prod-lift ((Exists.choose (enc (exists_IsGood-Cylinder h₁))).π ≫ f) h₂.h)) where
-      pub right_homotopy-lift-p₀-eq :
-          ((Exists.choose (enc (exists_IsGood-Cylinder h₁))).i₁
-              ≫ CommSq.lift sq
-                  ⦃hsq = right_homotopy-lift-p₀-eq-has_lift {h₁ = h₁} {Q = Q} {h₂ = h₂} ⦃h' = h'⦄
-                    sq⦄)
-            ≫ Q.p₀
-          ≐ f
-      right_homotopy-lift-p₀-eq =
-          let instance c =
-            mathlib.AlgebraicTopology.ModelCategory.Instances.is_multiplicative_weak_equivalences C
-              ⦃sucC = MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition⦄ in
-          let P = Exists.choose (enc (exists_IsGood-Cylinder h₁)) in
-          let p = PrepathObject.p Q.to_prepath_object in
-          let hs =
-            sq_has_lift_of_has_lifting_property P.i₀ p sq
-              ⦃hip = modelC.cm4a _ _ _ _ P.i₀ p (Cylinder.cofibration_i₀ P ⦃goodP = h'⦄)
-                (Cylinder.weak_equivalence_i₀ P ⦃ciC = c.to_contains_identities⦄)
-                (PathObject.IsGood-fibration_p {P = Q})⦄ in
-          let this = eq-whisker (CommSq.fac_right sq ⦃hsq = hs⦄) (prod-fst 𝒞) in
-          in_eq (
-            Category.assoc _ _ _
-            ∙ ap (λ k. P.i₁ ≫ k)
-                (ap (λ k. CommSq.lift sq ⦃hsq = hs⦄ ≫ k)
-                    (sym (PrepathObject.p-fst Q.to_prepath_object))
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ this
-                  ∙ prod-lift-fst _ _)
-            ∙ Precylinder.i₁-π_assoc P.to_precylinder f)
+instance pub is_stable_under_cobase_change_trivial_cofibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    → MorphismProperty.IsStableUnderCobaseChange (trivial_cofibrations 𝒞)
+is_stable_under_cobase_change_trivial_cofibrations C =
+    subst MorphismProperty.IsStableUnderCobaseChange (fibrations-llp C)
+      (MorphismProperty.llp_is_stable_under_cobase_change _)
 
-      pub right_homotopy-lift-p₁-eq :
-          ((Exists.choose (enc (exists_IsGood-Cylinder h₁))).i₁
-              ≫ CommSq.lift sq
-                  ⦃hsq = right_homotopy-lift-p₀-eq-has_lift {h₁ = h₁} {Q = Q} {h₂ = h₂} ⦃h' = h'⦄
-                    sq⦄)
-            ≫ Q.p₁
-          ≐ g
-      right_homotopy-lift-p₁-eq =
-          let instance c =
-            mathlib.AlgebraicTopology.ModelCategory.Instances.is_multiplicative_weak_equivalences C
-              ⦃sucC = MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition⦄ in
-          let P = Exists.choose (enc (exists_IsGood-Cylinder h₁)) in
-          let p = PrepathObject.p Q.to_prepath_object in
-          let hs =
-            sq_has_lift_of_has_lifting_property P.i₀ p sq
-              ⦃hip = modelC.cm4a _ _ _ _ P.i₀ p (Cylinder.cofibration_i₀ P ⦃goodP = h'⦄)
-                (Cylinder.weak_equivalence_i₀ P ⦃ciC = c.to_contains_identities⦄)
-                (PathObject.IsGood-fibration_p {P = Q})⦄ in
-          let this = eq-whisker (CommSq.fac_right sq ⦃hsq = hs⦄) (prod-snd 𝒞) in
-          in_eq (
-            Category.assoc _ _ _
-            ∙ ap (λ k. P.i₁ ≫ k)
-                (ap (λ k. CommSq.lift sq ⦃hsq = hs⦄ ≫ k)
-                    (sym (PrepathObject.p-snd Q.to_prepath_object))
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ this
-                  ∙ prod-lift-snd _ _)
-            ∙ Precylinder.LeftHomotopy.h₁ h₂)
+instance pub is_stable_under_base_change_fibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    → MorphismProperty.IsStableUnderBaseChange (fibrations 𝒞)
+is_stable_under_base_change_fibrations C =
+    subst MorphismProperty.IsStableUnderBaseChange (trivial_cofibrations-rlp C)
+      (MorphismProperty.rlp_is_stable_under_base_change _)
 
-  -- When two morphisms `X ⟶ Y` with `X` cofibrant are related by a left homotopy,
-  -- this is a choice of a right homotopy relative to any good path object for `Y`.
-  unfoldable pub right_homotopy {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄ (h : El (LeftHomotopyRel 𝒞 X Y f g))
-      (Q : PathObject 𝒞 Y) ⦃goodQ : PathObject.IsGood Q⦄
-      → PathObject.RightHomotopy Q f g
-  right_homotopy ⦃𝒞⦄ {X} {f} {g} h Q =
-      let P : Cylinder 𝒞 X = Exists.choose (enc (exists_IsGood-Cylinder h)) in
-      let h' : Cylinder.LeftHomotopy P f g =
-        Nonempty.some (dec (Exists.choose_spec (enc (exists_IsGood-Cylinder h)) ⬝₁)) in
-      record {
-        h =
-            P.i₁
-            ≫ CommSq.lift (right_homotopy-comm_sq h Q h')
-                ⦃hsq = right_homotopy-has_lift h Q h'
-                  (dec (
-                    Exists.choose_spec
-                      (enc (Cylinder.LeftHomotopy.exists_IsGood-Cylinder {P = P} h')) ⬝₀))
-                  (right_homotopy-comm_sq h Q h')⦄;
-        h₀' =
-            right_homotopy-lift-p₀-eq h Q h'
-              (dec (
-                Exists.choose_spec
-                  (enc (Cylinder.LeftHomotopy.exists_IsGood-Cylinder {P = P} h')) ⬝₀))
-              (right_homotopy-comm_sq h Q h');
-        h₁' =
-            right_homotopy-lift-p₁-eq h Q h'
-              (dec (
-                Exists.choose_spec
-                  (enc (Cylinder.LeftHomotopy.exists_IsGood-Cylinder {P = P} h')) ⬝₀))
-              (right_homotopy-comm_sq h Q h');
-      }
+instance pub is_multiplicative_trivial_cofibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    → MorphismProperty.IsMultiplicative (trivial_cofibrations 𝒞)
+is_multiplicative_trivial_cofibrations C ⦃𝒞⦄ =
+    rw (← fibrations-llp) (MorphismProperty.llp_is_multiplicative (fibrations 𝒞))
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} where
-    pub right_homotopy_rel : ⦃cofX : IsCofibrant 𝒞 X⦄ (h : El (LeftHomotopyRel 𝒞 X Y f g))
-        → El (RightHomotopyRel 𝒞 X Y f g)
-    unfolding RightHomotopyRel ∃ᵖ
-    right_homotopy_rel h = obtain (PathObject.exists_very_good Y) λ P hP.
-        in_ex P
-          (Nonempty.intro (right_homotopy h P ⦃goodQ = PathObject.IsVeryGood-to_is_good ⦃i = hP⦄⦄))
+instance pub is_multiplicative_fibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    → MorphismProperty.IsMultiplicative (fibrations 𝒞)
+is_multiplicative_fibrations C ⦃𝒞⦄ =
+    rw (← trivial_cofibrations-rlp)
+      (MorphismProperty.rlp_is_multiplicative (trivial_cofibrations 𝒞))
 
-pub mod RightHomotopyRel where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} where
-    pub left_homotopy-comm_sq-has_lift :
-        ⦃fibY : IsFibrant 𝒞 Y⦄ (h₁ : El (RightHomotopyRel 𝒞 X Y f g)) (Q : Cylinder 𝒞 X)
-        ⦃goodQ : Cylinder.IsGood Q ⦃bcA = left_homotopy-i₁-lift-p₁-eq-has_binary_coproduct X⦄⦄
-        (h₂ : PathObject.RightHomotopy (Exists.choose (enc (exists_IsGood-PathObject h₁))) f g)
-        (h' : let instance iY = left_homotopy-i₁-lift-p₁-eq-has_binary_product ⦃𝒞 = 𝒞⦄ Y in
-          PathObject.IsGood (Exists.choose (enc (
-            PathObject.RightHomotopy.exists_IsGood-PathObject
-              {P = Exists.choose (enc (exists_IsGood-PathObject h₁))} h₂))))
-        (sq : let instance iX = left_homotopy-i₁-lift-p₁-eq-has_binary_coproduct ⦃𝒞 = 𝒞⦄ X in
-          CommSq
-            (coprod-desc (f ≫ (Exists.choose (enc (exists_IsGood-PathObject h₁))).ι) h₂.h)
-            (Precylinder.i Q.to_precylinder)
-            (Exists.choose (enc (exists_IsGood-PathObject h₁))).p₀
-            (Q.π ≫ f))
-        → CommSq.HasLift sq
-    left_homotopy-comm_sq-has_lift h₁ Q h₂ h' sq =
-        let m =
-          mathlib.AlgebraicTopology.ModelCategory.Instances.is_multiplicative_weak_equivalences C
-            ⦃sucC = MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition⦄ in
-        let P = Exists.choose (enc (exists_IsGood-PathObject h₁)) in
-        let i = Precylinder.i Q.to_precylinder in
-        sq_has_lift_of_has_lifting_property i P.p₀ sq
-          ⦃hip = modelC.cm4b (◌⨿⟨◌⟩◌ X 𝒞 X) Q.I P.P Y i P.p₀ (Cylinder.IsGood-cofibration_i {P = Q})
-            (PathObject.fibration_p₀ P ⦃goodP = h'⦄)
-            (PathObject.weak_equivalence_p₀ P ⦃ciC = m.to_contains_identities⦄)⦄
+instance pub is_stable_under_coproducts_of_shape_trivial_cofibrations {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    (J : Type μ) ⦃cJ : Coded J⦄
+    → MorphismProperty.IsStableUnderCoproductsOfShape (trivial_cofibrations 𝒞) J
+is_stable_under_coproducts_of_shape_trivial_cofibrations C ⦃𝒞⦄ J =
+    rw (← fibrations-llp)
+      (MorphismProperty.llp_is_stable_under_coproducts_of_shape (fibrations 𝒞) J)
 
-  -- When two morphisms `X ⟶ Y` with `Y` fibrant are related by a right homotopy,
-  -- this is a choice of a left homotopy relative to any good cylinder object for `X`.
-  unfoldable pub left_homotopy {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃fibY : IsFibrant 𝒞 Y⦄ (h : El (RightHomotopyRel 𝒞 X Y f g))
-      (Q : Cylinder 𝒞 X) ⦃goodQ : Cylinder.IsGood Q⦄
-      → Cylinder.LeftHomotopy Q f g
-  left_homotopy {C} ⦃𝒞⦄ ⦃modelC⦄ {X} {Y} {f} {g} h Q =
-      let P : PathObject 𝒞 Y = Exists.choose (enc (exists_IsGood-PathObject h)) in
-      let h' : PathObject.RightHomotopy P f g =
-        Nonempty.some (dec (Exists.choose_spec (enc (exists_IsGood-PathObject h)) ⬝₁)) in
-      let g' = dec (
-        Exists.choose_spec
-          (enc (PathObject.RightHomotopy.exists_IsGood-PathObject {P = P} h')) ⬝₀) in
-      let s : CommSq (coprod-desc (f ≫ (Exists.choose (enc (exists_IsGood-PathObject h))).ι) h'.h)
-          (Precylinder.i Q.to_precylinder) (Exists.choose (enc (exists_IsGood-PathObject h))).p₀
-          (Q.π ≫ f) =
-        CommSq.intro (
-          rw (coprod-desc-comp, Category.assoc, PrepathObject.ι-p₀, Category.comp-id,
-              PrepathObject.RightHomotopy.h₀ h')
-            (coprod-hom_ext
-              (coprod-inl-desc f f
-                ∙ sym (
-                    Precylinder.inl-i_assoc Q.to_precylinder (Q.π ≫ f)
-                    ∙ Precylinder.i₀-π_assoc Q.to_precylinder f))
-              (coprod-inr-desc f f
-                ∙ sym (
-                    Precylinder.inr-i_assoc Q.to_precylinder (Q.π ≫ f)
-                    ∙ Precylinder.i₁-π_assoc Q.to_precylinder f)))) in
-      record {
-        h = CommSq.lift s ⦃hsq = left_homotopy-comm_sq-has_lift h Q h' g' s⦄ ≫ P.p₁;
-        h₀' =
-            let instance i3 =
-              mathlib.AlgebraicTopology.ModelCategory.Instances.is_multiplicative_weak_equivalences
-                C
-                ⦃sucC = MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition⦄ in
-            let b = has_colimit_of_has_colimits_of_shape (Limits.pair 𝒞 X X) in
-            let P = Exists.choose (enc (exists_IsGood-PathObject h)) in
-            let R = P.to_prepath_object in
-            let i = Precylinder.i Q.to_precylinder ⦃bcA = recode b⦄ in
-            let l =
-              sq_has_lift_of_has_lifting_property i R.p₀ s
-                ⦃hip = modelC.cm4b (◌⨿⟨◌⟩◌ X 𝒞 X ⦃bcXY = recode b⦄) Q.I R.P Y i R.p₀
-                  (Cylinder.IsGood-cofibration_i {P = Q} ⦃h = _⦄)
-                  (PathObject.fibration_p₀ P ⦃bpA = _⦄ ⦃goodP = g'⦄)
-                  (PathObject.weak_equivalence_p₀ P ⦃ciC = i3.to_contains_identities⦄)⦄ in
-            let L = CommSq.lift s ⦃hsq = l⦄ in
-            let t =
-              whisker-eq (coprod-inl 𝒞 {Y = X} ⦃bcXY = recode b⦄) (CommSq.fac_left s ⦃hsq = l⦄) in
-            let e =
-              sym (Precylinder.inl-i_assoc Q.to_precylinder ⦃bcA = recode b⦄ L)
-              ∙ t
-              ∙ coprod-inl-desc ⦃bcXY = recode b⦄ _ _ in
-            in_eq (
-              sym (Category.assoc Q.i₀ L R.p₁)
-              ∙ Reassoc.eq-whisker' e R.p₁
-              ∙ Category.assoc _ _ _
-              ∙ ap (λ x. f ≫ x) (PrepathObject.ι-p₁ R)
-              ∙ Category.comp-id f);
-        h₁' =
-            let instance c =
-              mathlib.AlgebraicTopology.ModelCategory.Instances.is_multiplicative_weak_equivalences
-                C
-                ⦃sucC = MorphismProperty.HasTwoOutOfThreeProperty-to_is_stable_under_composition⦄ in
-            let colim_pair = has_colimit_of_has_colimits_of_shape (Limits.pair 𝒞 X X) in
-            let P' = Exists.choose (enc (exists_IsGood-PathObject h)) in
-            let i = Precylinder.i Q.to_precylinder ⦃bcA = recode colim_pair⦄ in
-            let l =
-              sq_has_lift_of_has_lifting_property i P'.p₀ s
-                ⦃hip = modelC.cm4b _ _ _ _ i P'.p₀ (Cylinder.IsGood-cofibration_i {P = Q} ⦃h = _⦄)
-                  (PathObject.fibration_p₀ P' ⦃bpA = _⦄ ⦃goodP = g'⦄)
-                  (PathObject.weak_equivalence_p₀ P' ⦃ciC = c.to_contains_identities⦄)⦄ in
-            let L = CommSq.lift s ⦃hsq = l⦄ in
-            let this =
-              whisker-eq (coprod-inr 𝒞 {Y = X} ⦃bcXY = recode colim_pair⦄)
-                (CommSq.fac_left s ⦃hsq = l⦄) in
-            let e =
-              sym (Precylinder.inr-i_assoc Q.to_precylinder ⦃bcA = recode colim_pair⦄ L)
-              ∙ this
-              ∙ coprod-inr-desc ⦃bcXY = recode colim_pair⦄ _ _ in
-            in_eq (
-              sym (Category.assoc Q.i₁ L P'.p₁)
-              ∙ Reassoc.eq-whisker' e P'.p₁
-              ∙ PrepathObject.RightHomotopy.h₁ h');
-      }
+instance pub is_stable_under_products_of_shape_fibrations {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    (J : Type μ) ⦃cJ : Coded J⦄
+    → MorphismProperty.IsStableUnderProductsOfShape (fibrations 𝒞) J
+is_stable_under_products_of_shape_fibrations C ⦃𝒞⦄ J =
+    rw (← trivial_cofibrations-rlp)
+      (MorphismProperty.rlp_is_stable_under_products_of_shape (trivial_cofibrations 𝒞) J)
 
-  pub left_homotopy_rel {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃fibY : IsFibrant 𝒞 Y⦄ (h : El (RightHomotopyRel 𝒞 X Y f g))
-      → El (LeftHomotopyRel 𝒞 X Y f g)
-  unfolding LeftHomotopyRel ∃ᵖ
-  left_homotopy_rel {X} h = obtain (Cylinder.exists_very_good X) λ P hP.
-      in_ex P (Nonempty.intro (left_homotopy h P ⦃goodQ = Cylinder.IsVeryGood-to_is_good ⦃i = hP⦄⦄))
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄
+    ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem
+      (cofibrations 𝒞)
+      (trivial_fibrations 𝒞)⦄ where
+  pub trivial_fibrations-llp : MorphismProperty.llp (trivial_fibrations 𝒞) ≡ cofibrations 𝒞
+  trivial_fibrations-llp = MorphismProperty.llp-eq_of_wfs _ _
 
-pub mod LeftHomotopyRel where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ where
-    pub iff_RightHomotopyRel : El (LeftHomotopyRel 𝒞 X Y f g) ↔ El (RightHomotopyRel 𝒞 X Y f g)
-    iff_RightHomotopyRel = (right_homotopy_rel, RightHomotopyRel.left_homotopy_rel)
+  pub cofibrations-rlp : MorphismProperty.rlp (cofibrations 𝒞) ≡ trivial_fibrations 𝒞
+  cofibrations-rlp = MorphismProperty.rlp-eq_of_wfs _ _
 
-    -- When two morphisms `X ⟶ Y` with `X` cofibrant and `Y` fibrant are related
-    -- by a left homotopy, this is a choice of a left homotopy relative
-    -- to any good cylinder object for `X`.
-    unfoldable pub left_homotopy :
-        (h : El (LeftHomotopyRel 𝒞 X Y f g)) (Q : Cylinder 𝒞 X) ⦃goodQ : Cylinder.IsGood Q⦄
-        → Cylinder.LeftHomotopy Q f g
-    left_homotopy h Q = RightHomotopyRel.left_homotopy (↔_mp iff_RightHomotopyRel h) Q
+instance pub is_stable_under_cobase_change_cofibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    → MorphismProperty.IsStableUnderCobaseChange (cofibrations 𝒞)
+is_stable_under_cobase_change_cofibrations C =
+    rw (← trivial_fibrations-llp C) (MorphismProperty.llp_is_stable_under_cobase_change _)
 
-pub mod RightHomotopyRel where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ where
-    -- When two morphisms `X ⟶ Y` with `X` cofibrant and `Y` fibrant are related
-    -- by a right homotopy, this is a choice of a right homotopy relative
-    -- to any good path object for `Y`.
-    unfoldable pub right_homotopy :
-        (h : El (RightHomotopyRel 𝒞 X Y f g)) (P : PathObject 𝒞 Y) ⦃goodP : PathObject.IsGood P⦄
-        → PathObject.RightHomotopy P f g
-    right_homotopy h P =
-        LeftHomotopyRel.right_homotopy (↔_mpr LeftHomotopyRel.iff_RightHomotopyRel h) P
+instance pub is_stable_under_base_change_trivial_fibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    → MorphismProperty.IsStableUnderBaseChange (trivial_fibrations 𝒞)
+is_stable_under_base_change_trivial_fibrations C =
+    rw (← cofibrations-rlp C) (MorphismProperty.rlp_is_stable_under_base_change _)
 
-pub mod LeftHomotopyClass where
-  pub postcomp-Bijective_of_Fibration_of_WeakEquivalence {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ (X : C)
-      {Y Z : C} ⦃cofX : IsCofibrant 𝒞 X⦄ (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃fibg : Fibration g⦄
-      ⦃weg : WeakEquivalence g⦄
-      → Bijective λ (f : LeftHomotopyClass 𝒞 X Y). postcomp f g
-  unfolding mk postcomp LeftHomotopyRel
-  postcomp-Bijective_of_Fibration_of_WeakEquivalence ⦃𝒞⦄ X {Y} ⦃cofX⦄ g =
-      Bijective.fold
-        (Injective.fold λ a b h. obtain (Surjective.unfold mk-Surjective a) λ f₀ e₀.
-            obtain (Surjective.unfold mk-Surjective b) λ f₁ e₁.
-              sym e₀
-              ∙ (mk-eq-mk_iff f₀ f₁).1 (
-                  obtain
-                    (LeftHomotopyRel.exists_IsGood-Cylinder
-                      ((mk-eq-mk_iff (f₀ ≫ g) (f₁ ≫ g)).0 (rw (← e₀, ← e₁) at h)))
-                    λ P (good, ne). nonempty_elim ne (rel f₀ f₁ P good))
-              ∙ e₁,
-          Surjective.fold λ b.
-            let instance fc : HasFiniteColimits 𝒞 =
-              AlgebraicTopologyModelCategory.ModelCategory-cm1b in
-            obtain (Surjective.unfold mk-Surjective b) λ φ e.
-              let sq : CommSq (initial-to 𝒞 Y) (initial-to 𝒞 X) g φ =
-                CommSq.intro (initial-to_comp g ∙ sym (initial-to_comp φ)) in
-              let instance lift =
-                HasLiftingProperty.sq-HasLift
-                  ⦃lpip = AlgebraicTopologyModelCategory.ModelCategory-cm4b (initial-to 𝒞 X) g
-                    ⦃cofi = cofX⦄⦄
-                  sq in
-              ∣ (mk (CommSq.lift sq), ap mk (CommSq.fac_right sq) ∙ e) ∣₁)
-    where
-      rel :
-          (f₀ f₁ : X ⟶⟨ 𝒞 ⟩ Y) (P : Cylinder 𝒞 X) ⦃bcA : HasBinaryCoproduct 𝒞 X X⦄
-          (good : Cylinder.IsGood P) (H : Cylinder.LeftHomotopy P (f₀ ≫ g) (f₁ ≫ g))
-          → El (LeftHomotopyRel 𝒞 X Y f₀ f₁)
-      rel f₀ f₁ P good H =
-          let Q = P.to_precylinder in
-          let instance cof = Cylinder.IsGood-cofibration_i ⦃i = good⦄ in
-          let sq : CommSq (coprod-desc f₀ f₁) (Precylinder.i Q) g H.h = CommSq.intro (
-            coprod-hom_ext
-              (whisker-eq _ (coprod-desc-comp g f₀ f₁)
-                ∙ coprod-inl-desc _ _
-                ∙ sym (Precylinder.LeftHomotopy.h₀ H)
-                ∙ sym (Precylinder.inl-i_assoc Q H.h))
-              (whisker-eq _ (coprod-desc-comp g f₀ f₁)
-                ∙ coprod-inr-desc _ _
-                ∙ sym (Precylinder.LeftHomotopy.h₁ H)
-                ∙ sym (Precylinder.inr-i_assoc Q H.h))) in
-          let instance lift =
-            HasLiftingProperty.sq-HasLift
-              ⦃lpip = AlgebraicTopologyModelCategory.ModelCategory-cm4b (Precylinder.i Q) g⦄ sq in
-          in_ex P (
-            Nonempty.intro (record {
-              h = CommSq.lift sq;
-              h₀' = in_eq (
-                  sym (Precylinder.inl-i_assoc Q _)
-                  ∙ whisker-eq _ (CommSq.fac_left sq)
-                  ∙ coprod-inl-desc f₀ f₁);
-              h₁' = in_eq (
-                  sym (Precylinder.inr-i_assoc Q _)
-                  ∙ whisker-eq _ (CommSq.fac_left sq)
-                  ∙ coprod-inr-desc f₀ f₁);
-            }))
+instance pub is_multiplicative_cofibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    → MorphismProperty.IsMultiplicative (cofibrations 𝒞)
+is_multiplicative_cofibrations C ⦃𝒞⦄ =
+    rw (← trivial_fibrations-llp) (MorphismProperty.llp_is_multiplicative (trivial_fibrations 𝒞))
 
-  pub postcomp-Bijective_of_WeakEquivalence {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ (X : C)
-      {Y Z : C} ⦃cofX : IsCofibrant 𝒞 X⦄ (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃fibY : IsFibrant 𝒞 Y⦄
-      ⦃fibZ : IsFibrant 𝒞 Z⦄ ⦃weg : WeakEquivalence g⦄
-      → Bijective λ (f : LeftHomotopyClass 𝒞 X Y). postcomp f g
-  unfolding mk postcomp
-  postcomp-Bijective_of_WeakEquivalence {C} ⦃𝒞⦄ X {Y} g =
-      let s = Classical.arbitrary (FibrantBrownFactorization g) in
-      let d = s.to_map_factorization_data in
-      let k = Surjective.unfold mk-Surjective in
-      let hi : Bijective λ f. postcomp f d.i =
-        simp
-          (← Bijective.of_comp_iff' (
-            postcomp-Bijective_of_Fibration_of_WeakEquivalence X s.r
-              ⦃fibg = FibrantBrownFactorization-fibration_r s⦄
-              ⦃weg = FibrantBrownFactorization.weak_equivalence_r g s⦄))
-          (simp
-            (λ (φ : LeftHomotopyClass 𝒞 X Y). obtain (k φ) λ _ h.
-              subst (λ φ. ((λ f. postcomp f s.r) ∘ λ f. postcomp f d.i) φ ≡ φ) h
-                (simp (Category.assoc, FibrantBrownFactorization.i-r, Category.comp-id)))
-            Bijective.id) in
-      simp
-        (λ (φ : LeftHomotopyClass 𝒞 X Y). obtain (k φ) λ _ h.
-          subst (λ φ. postcomp φ g ≡ ((λ f. postcomp f d.p) ∘ λ f. postcomp f d.i) φ) h
-            (simp (Category.assoc, MorphismProperty.MapFactorizationData.fac)))
-        (Bijective.comp
-          (postcomp-Bijective_of_Fibration_of_WeakEquivalence X d.p
-            ⦃fibg = fibration_p_trivial_cofibrations_fibrations C g d⦄
-            ⦃weg = FibrantBrownFactorization.weak_equivalence_p g s⦄)
-          hi)
+instance pub is_multiplicative_trivial_fibrations {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    → MorphismProperty.IsMultiplicative (trivial_fibrations 𝒞)
+is_multiplicative_trivial_fibrations C ⦃𝒞⦄ =
+    rw (← cofibrations-rlp) (MorphismProperty.rlp_is_multiplicative (cofibrations 𝒞))
 
-pub mod RightHomotopyClass where
-  pub precomp-Bijective_of_Cofibration_of_WeakEquivalence {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      (Z : C) ⦃fibZ : IsFibrant 𝒞 Z⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃coff : Cofibration f⦄
-      ⦃wef : WeakEquivalence f⦄
-      → Bijective λ (g : RightHomotopyClass 𝒞 Y Z). precomp g f
-  unfolding mk precomp RightHomotopyRel
-  precomp-Bijective_of_Cofibration_of_WeakEquivalence {C} ⦃𝒞⦄ ⦃modelC⦄ {X} {Y} Z ⦃fibZ⦄ f =
-      Bijective.fold (Injective.fold inj, Surjective.fold surj)
-    where
-      inj'' : (f₀ f₁ : Y ⟶⟨ 𝒞 ⟩ Z)
-          → El (RightHomotopyRel 𝒞 X Z (f ≫ f₀) (f ≫ f₁))
-          → El (RightHomotopyRel 𝒞 Y Z f₀ f₁)
-      inj'' f₀ f₁ r =
-          let instance i = has_finite_products_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ in
-          obtain (RightHomotopyRel.exists_IsGood-PathObject r) λ P gn.
-            let instance good = gn.0 in
-            let instance fp = PathObject.IsGood-fibration_p {P = P} in
-            nonempty_elim gn.1 λ H.
-              let sq : CommSq H.h f (PrepathObject.p P.to_prepath_object) (prod-lift f₀ f₁) =
-                CommSq.intro (
-                  prod-hom_ext
-                    (Category.assoc _ _ _
-                      ∙ ap (H.h ≫◌) (PrepathObject.p-fst P.to_prepath_object)
-                      ∙ PrepathObject.RightHomotopy.h₀ H
-                      ∙ sym (Category.assoc _ _ _ ∙ ap (f ≫◌) (prod-lift-fst f₀ f₁)))
-                    (Category.assoc _ _ _
-                      ∙ ap (H.h ≫◌) (PrepathObject.p-snd P.to_prepath_object)
-                      ∙ PrepathObject.RightHomotopy.h₁ H
-                      ∙ sym (Category.assoc _ _ _ ∙ ap (f ≫◌) (prod-lift-snd f₀ f₁)))) in
-              let hl : CommSq.HasLift sq =
-                HasLiftingProperty.sq-HasLift
-                  ⦃lpip = AlgebraicTopologyModelCategory.ModelCategory-cm4a f _ ⦃fibp = fp⦄⦄ sq in
-              let H' : PathObject.RightHomotopy P f₀ f₁ = record {
-                h = CommSq.lift sq ⦃hsq = hl⦄;
-                h₀' = in_eq (
-                    sym (
-                      Category.assoc _ _ _
-                      ∙ ap (CommSq.lift sq ⦃hsq = hl⦄ ≫◌) (PrepathObject.p-fst P.to_prepath_object))
-                    ∙ eq-whisker (CommSq.fac_right sq ⦃hsq = hl⦄) (prod-fst 𝒞)
-                    ∙ prod-lift-fst f₀ f₁);
-                h₁' = in_eq (
-                    sym (
-                      Category.assoc _ _ _
-                      ∙ ap (CommSq.lift sq ⦃hsq = hl⦄ ≫◌) (PrepathObject.p-snd P.to_prepath_object))
-                    ∙ eq-whisker (CommSq.fac_right sq ⦃hsq = hl⦄) (prod-snd 𝒞)
-                    ∙ prod-lift-snd f₀ f₁);
-              } in
-              in_ex P (Nonempty.intro H')
+instance pub is_stable_under_coproducts_of_shape_cofibrations {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    (J : Type μ) ⦃cJ : Coded J⦄
+    → MorphismProperty.IsStableUnderCoproductsOfShape (cofibrations 𝒞) J
+is_stable_under_coproducts_of_shape_cofibrations C ⦃𝒞⦄ J =
+    rw (← trivial_fibrations-llp)
+      (MorphismProperty.llp_is_stable_under_coproducts_of_shape (trivial_fibrations 𝒞) J)
 
-      inj : (a b : RightHomotopyClass 𝒞 Y Z) → precomp a f ≡ precomp b f → a ≡ b
-      inj a b h = obtain (Surjective.unfold mk-Surjective a) λ f₀ e₀.
-          obtain (Surjective.unfold mk-Surjective b) λ f₁ e₁.
-            sym e₀
-            ∙ (mk-eq-mk_iff f₀ f₁).1 (
-                inj'' f₀ f₁ (
-                  (mk-eq-mk_iff (f ≫ f₀) (f ≫ f₁)).0
-                    (ap (λ a. precomp a f) e₀ ∙ h ∙ sym (ap (λ a. precomp a f) e₁))))
-            ∙ e₁
+instance pub is_stable_under_products_of_shape_trivial_fibrations {ℓ κ μ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    (J : Type μ) ⦃cJ : Coded J⦄
+    → MorphismProperty.IsStableUnderProductsOfShape (trivial_fibrations 𝒞) J
+is_stable_under_products_of_shape_trivial_fibrations C ⦃𝒞⦄ J =
+    rw (← cofibrations-rlp)
+      (MorphismProperty.rlp_is_stable_under_products_of_shape (cofibrations 𝒞) J)
 
-      surj : (b : RightHomotopyClass 𝒞 X Z) → ∃ λ (a : RightHomotopyClass 𝒞 Y Z). precomp a f ≡ b
-      surj b =
-          let instance i = has_finite_products_of_has_finite_limits C ⦃𝒞 = 𝒞⦄ in
-          let instance fz : Fibration (terminal-from 𝒞 Z) = fibZ in
-          obtain (Surjective.unfold mk-Surjective b) λ φ e.
-            let sq : CommSq φ f (terminal-from 𝒞 Z) (terminal-from 𝒞 Y) =
-              CommSq.intro (terminal-comp_from φ ∙ sym (terminal-comp_from f)) in
-            let hl : CommSq.HasLift sq =
-              HasLiftingProperty.sq-HasLift
-                ⦃lpip = AlgebraicTopologyModelCategory.ModelCategory-cm4a f (terminal-from 𝒞 Z)⦄
-                sq in
-            ∣ (mk (CommSq.lift sq ⦃hsq = hl⦄), ap mk (CommSq.fac_left sq ⦃hsq = hl⦄) ∙ e) ∣₁
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ ⦃catC : CategoryWithCofibrations 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
+      ⦃succC : MorphismProperty.IsStableUnderCobaseChange (cofibrations 𝒞)⦄
+      ⦃pusfg : HasPushout f g⦄ where
+    pub cofibration_pushout_inl : ⦃hg : Cofibration g⦄ → Cofibration (pushout-inl f g)
+    cofibration_pushout_inl ⦃hg⦄ = (Cofibration.iff _).1 (
+        MorphismProperty.of_IsPushout ⦃i = succC⦄ (IsPushout.of_HasPushout f g)
+          ((Cofibration.iff _).0 hg))
 
-  pub precomp-Bijective_of_WeakEquivalence {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      (Z : C) ⦃fibZ : IsFibrant 𝒞 Z⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃cofX : IsCofibrant 𝒞 X⦄
-      ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃wef : WeakEquivalence f⦄
-      → Bijective λ (g : RightHomotopyClass 𝒞 Y Z). precomp g f
-  unfolding mk precomp
-  precomp-Bijective_of_WeakEquivalence {C} ⦃𝒞⦄ {Y} Z f =
-      let s = Classical.arbitrary (CofibrantBrownFactorization f) in
-      let d = s.to_map_factorization_data in
-      let k = Surjective.unfold mk-Surjective in
-      let hj : Bijective λ g. precomp g d.p =
-        simp
-          (← Bijective.of_comp_iff' (
-            precomp-Bijective_of_Cofibration_of_WeakEquivalence Z s.s
-              ⦃coff = CofibrantBrownFactorization-cofibration_s s⦄
-              ⦃wef = CofibrantBrownFactorization.weak_equivalence_s f s⦄))
-          (simp
-            (λ (φ : RightHomotopyClass 𝒞 Y Z). obtain (k φ) λ _ h.
-              subst (λ φ. ((λ g. precomp g s.s) ∘ λ g. precomp g d.p) φ ≡ φ) h
-                (simp CofibrantBrownFactorization.s-p_assoc))
-            Bijective.id) in
-      simp
-        (λ (φ : RightHomotopyClass 𝒞 Y Z). obtain (k φ) λ _ h.
-          subst (λ φ. precomp φ f ≡ ((λ g. precomp g d.i) ∘ λ g. precomp g d.p) φ) h
-            (simp MorphismProperty.MapFactorizationData.fac_assoc))
-        (Bijective.comp
-          (precomp-Bijective_of_Cofibration_of_WeakEquivalence Z d.i
-            ⦃coff = cofibration_i_cofibrations_trivial_fibrations C f d⦄
-            ⦃wef = CofibrantBrownFactorization.weak_equivalence_i f s⦄)
-          hj)
+    pub cofibration_pushout_inr : ⦃hf : Cofibration f⦄ → Cofibration (pushout-inr f g)
+    cofibration_pushout_inr ⦃hf⦄ = (Cofibration.iff _).1 (
+        MorphismProperty.of_IsPushout ⦃i = succC⦄ (IsPushout.flip (IsPushout.of_HasPushout f g))
+          ((Cofibration.iff _).0 hf))
 
-  pub whitehead {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃fibX : IsFibrant 𝒞 X⦄
-      ⦃fibY : IsFibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃wef : WeakEquivalence f⦄
-      → ∃ λ (g : Y ⟶⟨ 𝒞 ⟩ X).
-        El (RightHomotopyRel 𝒞 X X (f ≫ g) (𝟙⟨ 𝒞 ⟩ X))
-        × El (RightHomotopyRel 𝒞 Y Y (g ≫ f) (𝟙⟨ 𝒞 ⟩ Y))
-  unfolding Bijectiveᵖ mk precomp
-  whitehead ⦃𝒞⦄ {X} {Y} f =
-      obtain (Surjective.unfold (precomp-Bijective_of_WeakEquivalence X f ⬝₁) (mk (𝟙⟨ 𝒞 ⟩ X)))
-        λ g hg. obtain (Surjective.unfold mk-Surjective g) λ g h.
-          let hg' = (mk-eq-mk_iff _ _).0 (rw (← h) at hg) in
-          ∣ (g, (hg',
-            (mk-eq-mk_iff _ _).0 (
-              Injective.unfold (precomp-Bijective_of_WeakEquivalence Y f ⬝₀) (mk (g ≫ f))
-                (mk (𝟙⟨ 𝒞 ⟩ Y))
-                (simp Category.comp-id (
-                  (mk-eq-mk_iff _ _).1 (
-                    LeftHomotopyRel.iff_RightHomotopyRel.0 (
-                      rw (Category.assoc, Category.id-comp) at
-                        (LeftHomotopyRel.postcomp (LeftHomotopyRel.iff_RightHomotopyRel.1 hg')
-                          f)))))))) ∣₁
+  mod _ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄ {X Y Z : C}
+      (f : X ⟶⟨ 𝒞 ⟩ Y) (g : X ⟶⟨ 𝒞 ⟩ Z)
+      ⦃succC : MorphismProperty.IsStableUnderCobaseChange (trivial_cofibrations 𝒞)⦄
+      ⦃pusfg : HasPushout f g⦄ where
+    pub weak_equivalence_pushout_inl :
+        ⦃cofg : Cofibration g⦄ ⦃weg : WeakEquivalence g⦄ → WeakEquivalence (pushout-inl f g)
+    unfolding trivial_cofibrations
+    weak_equivalence_pushout_inl = (WeakEquivalence.iff _).1 (
+        MorphismProperty.of_IsPushout ⦃i = succC⦄ (IsPushout.of_HasPushout f g)
+          (mem-trivial_cofibrations g) ⬝₁)
 
-pub mod LeftHomotopyClass where
-  pub whitehead {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-      ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃fibX : IsFibrant 𝒞 X⦄
-      ⦃fibY : IsFibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃wef : WeakEquivalence f⦄
-      → ∃ λ (g : Y ⟶⟨ 𝒞 ⟩ X).
-        El (LeftHomotopyRel 𝒞 X X (f ≫ g) (𝟙⟨ 𝒞 ⟩ X))
-        × El (LeftHomotopyRel 𝒞 Y Y (g ≫ f) (𝟙⟨ 𝒞 ⟩ Y))
-  whitehead f = ∥∥₁_map (RightHomotopyClass.whitehead f) λ (g, (a, b)).
-      (g, (RightHomotopyRel.left_homotopy_rel a, RightHomotopyRel.left_homotopy_rel b))
+    pub weak_equivalence_pushout_inr :
+        ⦃coff : Cofibration f⦄ ⦃wef : WeakEquivalence f⦄ → WeakEquivalence (pushout-inr f g)
+    unfolding trivial_cofibrations
+    weak_equivalence_pushout_inr = (WeakEquivalence.iff _).1 (
+        MorphismProperty.of_IsPushout ⦃i = succC⦄ (IsPushout.flip (IsPushout.of_HasPushout f g))
+          (mem-trivial_cofibrations f) ⬝₁)
 
--- Left homotopy classes of maps `X ⟶ Y` identify to right homotopy classes
--- when `X` is cofibrant and `Y` is fibrant.
-unfoldable pub left_homotopy_class_equiv_right_homotopy_class {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-    ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄
-    → LeftHomotopyClass 𝒞 X Y ≃ RightHomotopyClass 𝒞 X Y
-unfolding LeftHomotopyClass.mk RightHomotopyClass.mk
-left_homotopy_class_equiv_right_homotopy_class 𝒞 {X} {Y} =
-    let instance i𝒞 = 𝒞 in
-    let l : LeftHomotopyClass 𝒞 X Y → RightHomotopyClass 𝒞 X Y =
-      Quot.lift (λ f. RightHomotopyClass.mk f)
-        (in_all₃
-          λ _ _ h. rw RightHomotopyClass.mk-eq-mk_iffᵖ (LeftHomotopyRel.right_homotopy_rel h)) in
-    let r : RightHomotopyClass 𝒞 X Y → LeftHomotopyClass 𝒞 X Y =
-      Quot.lift (λ f. LeftHomotopyClass.mk f)
-        (in_all₃
-          λ _ _ h. rw LeftHomotopyClass.mk-eq-mk_iffᵖ (RightHomotopyRel.left_homotopy_rel h)) in
-    Equiv.mk l r (in_all λ x. in_eq (quot_ind {β = λ x. r (l x) ≡ x} (λ _. refl) x))
-      (in_all λ x. in_eq (quot_ind {β = λ x. l (r x) ≡ x} (λ _. refl) x))
+  mod _ ⦃catC : CategoryWithFibrations 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      ⦃subcC : MorphismProperty.IsStableUnderBaseChange (fibrations 𝒞)⦄
+      ⦃pulfg : HasPullback f g⦄ where
+    pub fibration_pullback_snd : ⦃hf : Fibration f⦄ → Fibration (pullback-snd f g)
+    fibration_pullback_snd ⦃hf⦄ = (Fibration.iff _).1 (
+        MorphismProperty.of_IsPullback ⦃i = subcC⦄ (IsPullback.of_HasPullback f g)
+          ((Fibration.iff _).0 hf))
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄ {X Y : C}
-    ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) where
-  pub left_homotopy_class_equiv_right_homotopy_class-mk :
-      ⟦ left_homotopy_class_equiv_right_homotopy_class 𝒞 {X = X} {Y = Y} ⟧ (LeftHomotopyClass.mk f)
-      ≡ RightHomotopyClass.mk f
-  unfolding DFunLike.coe LeftHomotopyClass.mk left_homotopy_class_equiv_right_homotopy_class
-  left_homotopy_class_equiv_right_homotopy_class-mk = refl
+    pub fibration_pullback_fst : ⦃hg : Fibration g⦄ → Fibration (pullback-fst f g)
+    fibration_pullback_fst ⦃hg⦄ = (Fibration.iff _).1 (
+        MorphismProperty.of_IsPullback ⦃i = subcC⦄ (IsPullback.flip (IsPullback.of_HasPullback f g))
+          ((Fibration.iff _).0 hg))
 
-  pub left_homotopy_class_equiv_right_homotopy_class_symm_mk :
-      ⟦ Equiv.symm (left_homotopy_class_equiv_right_homotopy_class 𝒞 {X = X} {Y = Y}) ⟧
-        (RightHomotopyClass.mk f)
-      ≡ LeftHomotopyClass.mk f
-  unfolding DFunLike.coe RightHomotopyClass.mk left_homotopy_class_equiv_right_homotopy_class
-  left_homotopy_class_equiv_right_homotopy_class_symm_mk = refl
+  mod _ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄ {X Y Z : C}
+      (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      ⦃subcC : MorphismProperty.IsStableUnderBaseChange (trivial_fibrations 𝒞)⦄
+      ⦃pulfg : HasPullback f g⦄ where
+    pub weak_equivalence_pullback_snd :
+        ⦃fibf : Fibration f⦄ ⦃wef : WeakEquivalence f⦄ → WeakEquivalence (pullback-snd f g)
+    unfolding trivial_fibrations
+    weak_equivalence_pullback_snd = (WeakEquivalence.iff _).1 (
+        MorphismProperty.of_IsPullback ⦃i = subcC⦄ (IsPullback.of_HasPullback f g)
+          (mem-trivial_fibrations f) ⬝₁)
+
+    pub weak_equivalence_pullback_fst :
+        ⦃fibg : Fibration g⦄ ⦃weg : WeakEquivalence g⦄ → WeakEquivalence (pullback-fst f g)
+    unfolding trivial_fibrations
+    weak_equivalence_pullback_fst = (WeakEquivalence.iff _).1 (
+        MorphismProperty.of_IsPullback ⦃i = subcC⦄ (IsPullback.flip (IsPullback.of_HasPullback f g))
+          (mem-trivial_fibrations g) ⬝₁)
+
+mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄
+    ⦃catC'' : CategoryWithFibrations 𝒞⦄ {J : Type μ} ⦃cJ : Coded J⦄ {X Y : J → C} where
+  instance pub cofibration_sigma_map :
+      (f : (i : J) → X i ⟶⟨ 𝒞 ⟩ Y i)
+      ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+      ⦃copX : HasCoproduct 𝒞 X⦄ ⦃copY : HasCoproduct 𝒞 Y⦄ ⦃h : (i : J) → Cofibration (f i)⦄
+      → Cofibration (Limits.Sigma.map f)
+  unfolding Limits.Sigma.map MorphismProperty.functor_category ∀ᵖ
+  cofibration_sigma_map f ⦃copX⦄ ⦃copY⦄ ⦃h⦄ = record {
+    mem' =
+        MorphismProperty.colim_map ⦃sucosWJ = is_stable_under_coproducts_of_shape_cofibrations C J⦄
+          _ ⦃colX = dec copX.out⦄ ⦃colY = dec copY.out⦄ (in_all λ i. (h i.as').mem');
+  }
+
+  instance pub weak_equivalence_sigma_map :
+      (f : (i : J) → X i ⟶⟨ 𝒞 ⟩ Y i)
+      ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+      ⦃copX : HasCoproduct 𝒞 X⦄ ⦃copY : HasCoproduct 𝒞 Y⦄ ⦃h : (i : J) → Cofibration (f i)⦄
+      ⦃wef : (i : J) → WeakEquivalence (f i)⦄
+      → WeakEquivalence (Limits.Sigma.map f)
+  unfolding Limits.Sigma.map MorphismProperty.functor_category trivial_cofibrations
+  weak_equivalence_sigma_map f ⦃copX⦄ ⦃copY⦄ = (WeakEquivalence.iff _).1 (
+      MorphismProperty.colim_map {W = trivial_cofibrations 𝒞} (Discrete.nat_trans λ i. f i.as')
+        ⦃colX = dec copX.out⦄ ⦃colY = dec copY.out⦄
+        (in_all λ x. mem-trivial_cofibrations (f x.as')) ⬝₁)
+
+  instance pub fibration_pi_map :
+      (f : (i : J) → X i ⟶⟨ 𝒞 ⟩ Y i)
+      ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+      ⦃proX : HasProduct 𝒞 X⦄ ⦃proY : HasProduct 𝒞 Y⦄ ⦃h : (i : J) → Fibration (f i)⦄
+      → Fibration (Limits.Pi.map f)
+  unfolding Limits.Pi.map MorphismProperty.functor_category
+  fibration_pi_map f ⦃proX⦄ ⦃proY⦄ ⦃h⦄ = (Fibration.iff _).1 (
+      MorphismProperty.lim_map {W = fibrations 𝒞} (Discrete.nat_trans λ i. f i.as')
+        ⦃limitX = dec proX.out⦄ ⦃limitY = dec proY.out⦄ (in_all λ x. (Fibration.iff _).0 (h x.as')))
+
+  instance pub weak_equivalence_pi_map :
+      (f : (i : J) → X i ⟶⟨ 𝒞 ⟩ Y i)
+      ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+      ⦃proX : HasProduct 𝒞 X⦄ ⦃proY : HasProduct 𝒞 Y⦄ ⦃h : (i : J) → Fibration (f i)⦄
+      ⦃wef : (i : J) → WeakEquivalence (f i)⦄
+      → WeakEquivalence (Limits.Pi.map f)
+  unfolding Limits.Pi.map MorphismProperty.functor_category trivial_fibrations
+  weak_equivalence_pi_map f ⦃proX⦄ ⦃proY⦄ = (WeakEquivalence.iff _).1 (
+      MorphismProperty.lim_map {W = trivial_fibrations 𝒞} (Discrete.nat_trans λ i. f i.as')
+        ⦃limitX = dec proX.out⦄ ⦃limitY = dec proY.out⦄
+        (in_all λ x. mem-trivial_fibrations (f x.as')) ⬝₁)
+
+instance pub cofibration_coprod_map {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄ {X₁ X₂ Y₁ Y₂ : C}
+    (f₁ : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (f₂ : X₂ ⟶⟨ 𝒞 ⟩ Y₂)
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    ⦃h₁ : Cofibration f₁⦄ ⦃h₂ : Cofibration f₂⦄ ⦃bcX₁X₂ : HasBinaryCoproduct 𝒞 X₁ X₂⦄
+    ⦃bcY₁Y₂ : HasBinaryCoproduct 𝒞 Y₁ Y₂⦄
+    → Cofibration (coprod-map f₁ f₂)
+unfolding Limits.map_pair MorphismProperty.functor_category coprod-map
+cofibration_coprod_map C ⦃𝒞⦄ f₁ f₂ ⦃h₁⦄ ⦃h₂⦄ ⦃bcX₁X₂⦄ ⦃bcY₁Y₂⦄ =
+    let m = Limits.map_pair f₁ f₂ in
+    (Cofibration.iff _).1 (
+      MorphismProperty.colim_map {W = cofibrations 𝒞} m ⦃colX = dec bcX₁X₂.out⦄
+        ⦃colY = dec bcY₁Y₂.out⦄
+        (in_all λ j. elim j.as' as (λ x. El (cofibrations 𝒞 _ _ ((⇓ m).app (Discrete.mk x)))) [
+          | WalkingPair.left ↦ (Cofibration.iff _).0 h₁
+          | WalkingPair.right ↦ (Cofibration.iff _).0 h₂
+        ]))
+
+instance pub fibration_prod_map {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄ {X₁ X₂ Y₁ Y₂ : C}
+    (f₁ : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (f₂ : X₂ ⟶⟨ 𝒞 ⟩ Y₂)
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    ⦃h₁ : Fibration f₁⦄ ⦃h₂ : Fibration f₂⦄ ⦃bpX₁X₂ : HasBinaryProduct 𝒞 X₁ X₂⦄
+    ⦃bpY₁Y₂ : HasBinaryProduct 𝒞 Y₁ Y₂⦄
+    → Fibration (prod-map f₁ f₂)
+unfolding Limits.map_pair prod-map MorphismProperty.functor_category
+fibration_prod_map C ⦃𝒞⦄ f₁ f₂ ⦃h₁⦄ ⦃h₂⦄ ⦃bpX₁X₂⦄ ⦃bpY₁Y₂⦄ =
+    let m = Limits.map_pair f₁ f₂ in
+    (Fibration.iff _).1 (
+      MorphismProperty.lim_map {W = fibrations 𝒞} m ⦃limitX = dec bpX₁X₂.out⦄
+        ⦃limitY = dec bpY₁Y₂.out⦄
+        (in_all λ j. elim j.as' as (λ x. El (fibrations 𝒞 _ _ ((⇓ m).app (Discrete.mk x)))) [
+          | WalkingPair.left ↦ (Fibration.iff _).0 h₁
+          | WalkingPair.right ↦ (Fibration.iff _).0 h₂
+        ]))
+
+instance pub cofibration_of_is_iso {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄ {X Y : C}
+    (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    ⦃isof : IsIso f⦄
+    → Cofibration f
+unfolding trivial_cofibrations
+cofibration_of_is_iso C ⦃𝒞⦄ f =
+    let this = MorphismProperty.llp_of_IsIso (fibrations 𝒞) f in
+    (Cofibration.iff _).1 ((rw (fibrations-llp C) at this) ⬝₀)
+
+instance pub fibration_of_is_iso {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄ {X Y : C}
+    (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
+    ⦃isof : IsIso f⦄
+    → Fibration f
+unfolding trivial_fibrations
+fibration_of_is_iso C ⦃𝒞⦄ f =
+    let this = MorphismProperty.rlp_of_IsIso (cofibrations 𝒞) f in
+    (Fibration.iff _).1 ((rw (cofibrations-rlp C) at this) ⬝₀)
+
+instance pub weak_equivalence_of_is_iso {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄ {X Y : C}
+    (f : X ⟶⟨ 𝒞 ⟩ Y)
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    ⦃surC : MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)⦄ ⦃isof : IsIso f⦄
+    → WeakEquivalence f
+unfolding trivial_cofibrations
+weak_equivalence_of_is_iso C ⦃𝒞⦄ {X} {Y} f =
+    let h = MorphismProperty.factorization_data (trivial_cofibrations 𝒞) (fibrations 𝒞) X Y f in
+    record {
+      mem' =
+          MorphismProperty.of_retract {P = weak_equivalences 𝒞}
+            (RetractArrow.of_left_lifting_property (in_eq
+                (MorphismProperty.MapFactorizationData.fac h)))
+            (h.hi' ⬝₁);
+    }
+
+pub is_multiplicative_weak_equivalences {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    ⦃surC : MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)⦄
+    ⦃sucC : MorphismProperty.IsStableUnderComposition (weak_equivalences 𝒞)⦄
+    → MorphismProperty.IsMultiplicative (weak_equivalences 𝒞)
+is_multiplicative_weak_equivalences C ⦃𝒞⦄ =
+    MorphismProperty.IsMultiplicative.mk
+      ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk
+        λ X. (weak_equivalence_of_is_iso C (𝟙⟨ 𝒞 ⟩ X)).mem'⦄
+
+instance pub respects_iso_weak_equivalences {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithFibrations 𝒞⦄
+    ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
+    ⦃surC : MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)⦄
+    ⦃sucC : MorphismProperty.IsStableUnderComposition (weak_equivalences 𝒞)⦄
+    → MorphismProperty.RespectsIso (weak_equivalences 𝒞)
+unfolding ◌≤ᵖ◌
+respects_iso_weak_equivalences C =
+    MorphismProperty.RespectsIso.of_IsStableUnderComposition (
+      in_all₄
+        λ _ _ x x'. (WeakEquivalence.iff _).0 (weak_equivalence_of_is_iso C x ⦃isof = dec x'⦄))
+
+instance pub weak_equivalence_id {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithWeakEquivalences 𝒞⦄
+    ⦃ciC : MorphismProperty.ContainsIdentities (weak_equivalences 𝒞)⦄ (X : C)
+    → WeakEquivalence (𝟙⟨ 𝒞 ⟩ X)
+weak_equivalence_id C ⦃𝒞⦄ X =
+    (WeakEquivalence.iff _).1 (MorphismProperty.id-mem (weak_equivalences 𝒞) X)
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ⦃catC : CategoryWithWeakEquivalences 𝒞⦄ ⦃catC' : CategoryWithCofibrations 𝒞⦄
+    ⦃catC'' : CategoryWithFibrations 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) where
+  mod _ (h : MorphismProperty.MapFactorizationData (cofibrations 𝒞) (trivial_fibrations 𝒞) f) where
+    pub cofibration_i_cofibrations_trivial_fibrations : Cofibration h.i
+    cofibration_i_cofibrations_trivial_fibrations = record { mem' = h.hi' }
+
+    pub fibration_p_cofibrations_trivial_fibrations : Fibration h.p
+    unfolding trivial_fibrations
+    fibration_p_cofibrations_trivial_fibrations = record { mem' = (out_and h.hp').0 }
+
+    pub weak_equivalence_p_trivial_fibrations : WeakEquivalence h.p
+    unfolding trivial_fibrations
+    weak_equivalence_p_trivial_fibrations = record { mem' = (out_and h.hp').1 }
+
+  mod _ (h : MorphismProperty.MapFactorizationData (trivial_cofibrations 𝒞) (fibrations 𝒞) f) where
+    pub cofibration_i_trivial_cofibrations_fibrations : Cofibration h.i
+    unfolding trivial_cofibrations
+    cofibration_i_trivial_cofibrations_fibrations = record { mem' = (out_and h.hi').0 }
+
+    pub weak_equivalence_i_trivial_cofibrations : WeakEquivalence h.i
+    unfolding trivial_cofibrations
+    weak_equivalence_i_trivial_cofibrations = record { mem' = (out_and h.hi').1 }
+
+    pub fibration_p_trivial_cofibrations_fibrations : Fibration h.p
+    fibration_p_trivial_cofibrations_fibrations = record { mem' = h.hp' }
 
 -- ── rulesets
-pub ruleset simps = (left_homotopy_class_equiv_right_homotopy_class-mk,
-    left_homotopy_class_equiv_right_homotopy_class_symm_mk)
+pub ruleset unmarked = (cofibration_pushout_inr, weak_equivalence_i_trivial_cofibrations,
+    fibration_pullback_fst, is_multiplicative_weak_equivalences, weak_equivalence_pullback_snd,
+    cofibration_i_trivial_cofibrations_fibrations, cofibration_i_cofibrations_trivial_fibrations,
+    cofibration_pushout_inl, fibration_p_trivial_cofibrations_fibrations,
+    weak_equivalence_pullback_fst, weak_equivalence_p_trivial_fibrations, fibration_pullback_snd,
+    fibration_p_cofibrations_trivial_fibrations, weak_equivalence_pushout_inl,
+    weak_equivalence_pushout_inr)

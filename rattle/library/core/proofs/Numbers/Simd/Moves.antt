@@ -1,94 +1,163 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The tactic for the loops that make a vector a lane at a time.
+-- A lane overflows just when its wrapped and saturated results differ.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Auto use auto
-from native.List use drop, get_elem?, get_elem?-eq-none, get_or, length, set, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Simd.Masks use FitsIn
+from Rattle.core.specs.Lemmas.Numbers.Lanes use all_agree, any_differ, none_differ, same_zip
+use Rattle.core.specs.Numbers.Lanes as Lanes
+from Rattle.core.specs.Numbers.Lanes use InEachLane
+use Rattle.core.specs.Numbers.Simd as Simd
+from Rattle.core.specs.Numbers.Simd use any
+from RattleLanguage.Syntax use IntTy, u8
+from RattleLanguage.Value use is_signed, width
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, false, false≢true, not, true
+from std.List use List, map, zip_with
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  pub at_set : (list : List A) (i : ℕ) (x : A) (k : ℕ)
-      → k < length list
-      → k ≡ i
-      → get_elem? (set list i x) k ≡ some x
-  at_set [] _ _ _ inside _ = absurd (omega only inside)
-  at_set (_ ∷ _) zero _ zero _ _ = refl
-  at_set (_ ∷ rest) (suc i) x (suc k) inside same =
-      at_set rest i x k (omega only inside) (omega only same)
-  at_set (_ ∷ _) _ _ _ _ same = absurd (omega only same)
+mod _ {A : Type 0} (InRange : A → Type 0) where
+  abbrev pub IsExact : (wrapping exact : A → A → A) (Fits : A → A → Type 0) → Type 0
+  IsExact wrapping exact Fits =
+      (x y : A) → InRange x → InRange y → Fits x y → wrapping x y ≡ exact x y
 
-  pub beside_set : (list : List A) (i : ℕ) (x : A) (k : ℕ)
-      → ¬ (k ≡ i)
-      → get_elem? (set list i x) k ≡ get_elem? list k
-  beside_set (_ ∷ _) zero _ zero other = absurd (other refl)
-  beside_set (_ ∷ rest) (suc i) x (suc k) other = beside_set rest i x k λ same. other (ap suc same)
-  beside_set _ _ _ _ _ = refl
+  pub record Detects (eq : A → A → Bool) (wrapping saturating exact : A → A → A)
+      (Fits : A → A → Type 0) : Type 0 where
+    pub finds :
+        (x y : A) → InRange x → InRange y → eq (wrapping x y) (saturating x y) ≡ true → Fits x y
+    pub passes :
+        (x y : A) → InRange x → InRange y → Fits x y → eq (wrapping x y) (saturating x y) ≡ true
+    pub is_exact : IsExact wrapping exact Fits
 
-  pub in_first : (first second : List A) (k : ℕ)
-      → k < length first
-      → get_elem? (first ++ second) k ≡ get_elem? first k
-  in_first [] _ _ inside = absurd (omega only inside)
-  in_first (_ ∷ _) _ zero _ = refl
-  in_first (_ ∷ rest) second (suc k) inside = in_first rest second k (omega only inside)
+mod _ {A : Type 0} {InRange : A → Type 0} {wrapping exact : A → A → A} {Fits : A → A → Type 0}
+    {a b : List A} (ranges : InEachLane (λ x y. InRange x × InRange y) a b) where
+  pub exactly :
+      IsExact InRange wrapping exact Fits
+      → InEachLane Fits a b
+      → zip_with wrapping a b ≡ zip_with exact a b
+  exactly is_exact fits = same_zip wrapping exact a b λ i x y p q.
+      let (first, second) = ranges i x y p q in is_exact x y first second (fits i x y p q)
 
-  pub in_second : (first second : List A) (k : ℕ)
-      → length first ≤ k
-      → get_elem? (first ++ second) k ≡ get_elem? second (k - length first)
-  in_second [] second _ _ = ap (get_elem? second) (omega only)
-  in_second (_ ∷ _) _ zero past = absurd (omega only past)
-  in_second (_ ∷ rest) second (suc k) past =
-      in_second rest second k (omega only past) ∙ ap (get_elem? second) (omega only)
+  mod _ {eq : A → A → Bool} {saturating : A → A → A}
+      (it : Detects InRange eq wrapping saturating exact Fits) {wrapped saturated : List A}
+      {mask : List Bool} {found : Bool} (is_wrapped : wrapped ≡ zip_with wrapping a b)
+      (is_saturated : saturated ≡ zip_with saturating a b)
+      (is_mask : mask ≡ map not (zip_with eq wrapped saturated)) (is_found : found ≡ any mask) where
+    tests : found ≡ any_differ eq wrapping saturating a b
+    tests =
+        is_found ∙ ap any is_mask ∙ λ j. any (map not (zip_with eq (is_wrapped j) (is_saturated j)))
 
-  pub in_front : (count : ℕ) (list : List A) (k : ℕ)
-      → k < count
-      → get_elem? (take count list) k ≡ get_elem? list k
-  in_front zero _ _ inside = absurd (omega only inside)
-  in_front (suc _) [] _ _ = refl
-  in_front (suc _) (_ ∷ _) zero _ = refl
-  in_front (suc count) (_ ∷ rest) (suc k) inside = in_front count rest k (omega only inside)
+    pub overflows : found ≡ true → ¬ InEachLane Fits a b
+    overflows is_set fits =
+        let none = none_differ eq wrapping saturating a b λ i x y p q.
+          let (first, second) = ranges i x y p q in it.passes x y first second (fits i x y p q) in
+        false≢true (sym none ∙ sym tests ∙ is_set)
 
-  pub is_found : (list : List A) (k : ℕ) (other : A)
-      → k < length list
-      → some (get_or list k other) ≡ get_elem? list k
-  is_found [] _ _ inside = absurd (omega only inside)
-  is_found (_ ∷ _) zero _ _ = refl
-  is_found (_ ∷ rest) (suc k) other inside = is_found rest k other (omega only inside)
+    pub all_fit : found ≡ false → InEachLane Fits a b
+    all_fit is_clear i x y p q =
+        let (first, second) = ranges i x y p q in
+        it.finds x y first second
+          (all_agree eq wrapping saturating a b (sym tests ∙ is_clear) i x y p q)
 
-  pub is_past : (list : List A) (k : ℕ) (other : A) → length list ≤ k → get_or list k other ≡ other
-  is_past [] _ _ _ = refl
-  is_past (_ ∷ _) zero _ past = absurd (omega only past)
-  is_past (_ ∷ rest) (suc k) other past = is_past rest k other (omega only past)
+    pub is_result : found ≡ false → wrapped ≡ zip_with exact a b
+    is_result is_clear = is_wrapped ∙ exactly it.is_exact (all_fit is_clear)
 
-  pub earlier_bytes : (size at start : ℕ) (list own later : List A)
-      → at + size ≤ start
-      → start ≤ length list
-      → take size (drop at (take start list ++ own ++ later)) ≡ take size (drop at list)
-  earlier_bytes zero _ _ _ _ _ _ _ = refl
-  earlier_bytes (suc _) _ zero _ _ _ before _ = absurd (omega only before)
-  earlier_bytes (suc _) _ (suc _) [] _ _ _ inside = absurd (omega only inside)
-  earlier_bytes (suc size) zero (suc start) (x ∷ rest) own later before inside =
-      ap (λ it. x ∷ it)
-        (earlier_bytes size 0 start rest own later (omega only before) (omega only inside))
-  earlier_bytes (suc size) (suc at) (suc start) (_ ∷ rest) own later before inside =
-      earlier_bytes (suc size) at start rest own later (omega only before) (omega only inside)
+abbrev pub Below : IntTy → ℕ → Type 0
+Below t x = x < 2 ^ width t
 
-  pub own_bytes : (size at start : ℕ) (list own later : List A)
-      → at ≡ start
-      → start ≤ length list
-      → size ≡ length own
-      → take size (drop at (take start list ++ own ++ later)) ≡ own
-  own_bytes zero _ _ _ [] _ _ _ _ = refl
-  own_bytes zero _ _ _ (_ ∷ _) _ _ _ fits = absurd (omega only fits)
-  own_bytes (suc _) _ _ _ [] _ _ _ fits = absurd (omega only fits)
-  own_bytes (suc size) zero zero list (x ∷ own) later _ inside fits =
-      ap (λ it. x ∷ it) (own_bytes size 0 0 list own later refl inside (omega only fits))
-  own_bytes (suc size) (suc at) (suc start) (_ ∷ rest) (x ∷ own) later same inside fits =
-      own_bytes (suc size) at start rest (x ∷ own) later (omega only same) (omega only inside) fits
-  own_bytes (suc _) _ _ _ (_ ∷ _) _ same inside _ = absurd (omega only (same, inside))
+pub unsigned_sum : (t : IntTy)
+    → Detects
+        (Below t)
+        (Simd.unsigned (width t)).eq
+        (Simd.unsigned (width t)).add
+        (Simd.unsigned (width t)).saturating_add
+        (Lanes.unsigned (width t)).add
+        (Lanes.unsigned (width t)).SumFits
+unsigned_sum u8 = record {
+  finds = λ _ _ x y same. grind_qf only (x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (x, y, fits);
+}
+unsigned_sum _ = record {
+  finds = λ _ _ x y same. grind_qf only (x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (x, y, fits);
+}
 
-pub ruleset by_lanes = (auto, at_set, beside_set, in_first, in_second, in_front, is_found,
-    is_past, get_elem?-eq-none, earlier_bytes, own_bytes)
+pub unsigned_difference : (t : IntTy)
+    → Detects
+        (Below t)
+        (Simd.unsigned (width t)).eq
+        (Simd.unsigned (width t)).sub
+        (Simd.unsigned (width t)).saturating_sub
+        (Lanes.unsigned (width t)).sub
+        (Lanes.unsigned (width t)).DifferenceFits
+unsigned_difference u8 = record {
+  finds = λ _ _ x y same. grind_qf only (x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (x, y, fits);
+}
+unsigned_difference _ = record {
+  finds = λ _ _ x y same. grind_qf only (x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (x, y, fits);
+}
+
+pub unsigned_product : (t : IntTy)
+    → IsExact
+        (Below t)
+        (Simd.unsigned (width t)).mul
+        (Lanes.unsigned (width t)).mul
+        (Lanes.unsigned (width t)).ProductFits
+unsigned_product _ _ _ _ _ fits = mod-eq_of_lt fits
+
+pub signed_sum : (t : IntTy)
+    → is_signed t ≡ true
+    → Detects
+        (FitsIn t)
+        (Simd.signed t).eq
+        (Simd.signed t).add
+        (Simd.signed t).saturating_add
+        (Lanes.signed (width t)).add
+        (Lanes.signed (width t)).SumFits
+signed_sum u8 signed = record {
+  finds = λ _ _ x y same. grind_qf only (signed, x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+}
+signed_sum _ signed = record {
+  finds = λ _ _ x y same. grind_qf only (signed, x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+}
+
+pub signed_difference : (t : IntTy)
+    → is_signed t ≡ true
+    → Detects
+        (FitsIn t)
+        (Simd.signed t).eq
+        (Simd.signed t).sub
+        (Simd.signed t).saturating_sub
+        (Lanes.signed (width t)).sub
+        (Lanes.signed (width t)).DifferenceFits
+signed_difference u8 signed = record {
+  finds = λ _ _ x y same. grind_qf only (signed, x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+}
+signed_difference _ signed = record {
+  finds = λ _ _ x y same. grind_qf only (signed, x, y, same);
+  passes = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+  is_exact = λ _ _ x y fits. grind_qf only (signed, x, y, fits);
+}
+
+pub signed_product : (t : IntTy)
+    → is_signed t ≡ true
+    → IsExact
+        (FitsIn t)
+        (Simd.signed t).mul
+        (Lanes.signed (width t)).mul
+        (Lanes.signed (width t)).ProductFits
+signed_product u8 signed _ _ _ _ fits = grind_qf only (signed, fits)
+signed_product _ signed _ _ _ _ fits = grind_qf only (signed, fits)

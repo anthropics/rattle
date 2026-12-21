@@ -1,74 +1,129 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A power of two, spelled as an `f32` by the last operation on `f64`s.
-//!
-//! For a whole n and a fraction f, the bits of 2^(n + f) are `(n + 126 + 2^f) * 2^23`. So adding 2^29 to that sum
-//! rounds it as an `f32` would, and leaves those bits in the low word, with nothing to scale or convert.
+//! The short paths of `powf` and `hypot`.
 
-use crate::intrinsics::truncating_cast;
+use super::log::{Reduced, reduce_narrow};
+use super::{UNCLEAR, widen};
+use crate::hint::select_unpredictable;
+use crate::intrinsics::{abs, truncating_cast};
 use crate::num::MaybeNan;
 use crate::num::elementary::double::bits_of_number;
 use crate::num::elementary::exact::Real;
+use crate::num::elementary::power::is_whole;
+use crate::num::elementary::tables::narrow_power::scaled_power;
 
-/// Adding this, 1.5 * 2^47, rounds to a multiple of 1/32, whose count is then in the low bits.
-const WHOLE_32NDS: Real = 211106232532992.0;
+/// Adding this, 1.5 * 2^46, rounds to a multiple of 1/64, whose count is then in the low bits.
+const WHOLE_64THS: Real = 105553116266496.0;
 
-/// The same plus 23/16, which is about 1 / ln(2).
-const CENTERED: Real = 211106232532993.4375;
+#[inline(always)]
+pub(super) fn powf(x: f32, y: f32) -> Real
+    ensures {
+        specs.narrow_model.Decides result (specs.power_model.powf x y)
+        × specs.narrow_model.FindsNearest result (specs.elementary.powf x y)
+    }
+{
+    // `raised` would decline +0 and a negative base too, but only after most of its work.
+    let bits = x.to_bits();
+    if truncating_cast::<u32, i32>(bits) <= 0 {
+        return if bits == 0 && y > 0.0 { 0.0 } else { UNCLEAR };
+    }
 
-/// `2^9 + 2^-24 + 2^-36`. Added to a significand within 2^-36 of a tie, it leaves bits 8 to 19 clear.
-const TIES: Real = 512.0000000596192;
-
-/// Row j is for the fractions from j / 32 to the next. The columns are together so that one address serves for both.
-struct Columns {
-    /// The power at the row's middle, times the polynomial's last coefficient.
-    factors: [f64; 32],
-    /// `2^29 + 126 + 23 / 16 - j / 32`.
-    lifts: [f64; 32],
+    let (x, y) = (reduce_narrow(bits), MaybeNan::new(widen(y)));
+    match raised(x, y) {
+        Some(estimate) => estimate,
+        None => saturated(x, y),
+    }
 }
 
-const COLUMNS: &Columns = &Columns {
-    factors: [
-        0.009757938110620068, 0.009971609131985986, 0.010189958939469829, 0.010413089985146746,
-        0.010641106964500198, 0.010874116865546214, 0.011112229019033318, 0.011355555149741679,
-        0.011604209428905592, 0.01185830852778384, 0.012117971672403104, 0.01238332069950009,
-        0.012654480113688643, 0.012931577145878646, 0.01321474181297413, 0.013504106978878595,
-        0.013799808416836194, 0.014101984873137987, 0.014410778132223193, 0.014726333083205978,
-        0.015048797787858977, 0.015378323550085466, 0.015715064986912792, 0.016059180101040325,
-        0.016410830354976036, 0.01677018074679644, 0.017137399887565446, 0.01751266008044851,
-        0.017896137401559105, 0.018288011782575542, 0.018688467095166836, 0.019097691237267272,
-    ],
-    lifts: [
-        536871039.4375, 536871039.40625, 536871039.375, 536871039.34375, 536871039.3125,
-        536871039.28125, 536871039.25, 536871039.21875, 536871039.1875, 536871039.15625,
-        536871039.125, 536871039.09375, 536871039.0625, 536871039.03125, 536871039.0,
-        536871038.96875, 536871038.9375, 536871038.90625, 536871038.875, 536871038.84375,
-        536871038.8125, 536871038.78125, 536871038.75, 536871038.71875, 536871038.6875,
-        536871038.65625, 536871038.625, 536871038.59375, 536871038.5625, 536871038.53125,
-        536871038.5, 536871038.46875,
-    ],
-};
-
-/// 2^(y + 1/64), unless it is too near a tie, as it is once in 4,000 times. That half of a row makes rounding `y`
-/// find the row that the exponent lies in, so that no row spans two binades.
-#[inline(always)]
-pub(super) fn raised(y: Real) -> Option<f32>
-    ensures { specs.settled_model.Raises y result }
+/// The power of a base below 0, which `powf` leaves out.
+#[inline]
+pub(super) fn negative_power(x: f32, y: f32) -> Real
+    ensures { specs.narrow_model.Decides result (specs.power_model.powf x y) }
 {
-    let shifted = y + WHOLE_32NDS;
-    let row = (bits_of_number(shifted) % 32) as usize;
-    let mark = shifted - CENTERED;
+    let y = MaybeNan::new(widen(y));
+    if !(x < 0.0 && is_whole(y)) {
+        return UNCLEAR;
+    }
+    match raised(reduce_narrow(x.abs().to_bits()), y) {
+        Some(size) => select_unpredictable(is_whole(y * 0.5), size, -size),
+        None => UNCLEAR,
+    }
+}
 
-    // To the fourth degree, 24 e^(z - 1) is `(z^2 + 3)^2 + 8 z`. This is that with each z over ln(2).
-    let z = y - mark;
-    let side = z.mul_add(z, 6.244106943016823);
-    let growth = side.mul_add(side, z * 24.022245657255244);
+/// log2(x), off by less than a part in 2^17.
+#[inline]
+fn rough_log2(x: Reduced) -> Real
+    ensures { result ≡ specs.narrow_power_model.rough (x.power, x.rest) }
+{
+    (x.rest * x.rest).mul_add(
+        -0.721347520426959,
+        x.rest.mul_add(1.4426950408889634, x.power),
+    )
+}
 
-    let factor = MaybeNan::new(COLUMNS.factors[row]);
-    if bits_of_number(growth.mul_add(factor, TIES)) & 0xf_ff00 == 0 {
+/// 2^(y * log2(x)). The logarithm's first terms pick the row, while its last are still being found.
+#[inline(always)]
+fn raised(x: Reduced, y: Real) -> Option<Real>
+    ensures { result ≡ specs.narrow_power_model.raised (x.power, x.rest) y }
+{
+    let (r, rough) = (x.rest, rough_log2(x));
+    let shifted = y.mul_add(rough, WHOLE_64THS);
+
+    // A base that isn't a normal number above 0 passes only where `y` is 0, and any base then gives 1.
+    let back = WHOLE_64THS - shifted;
+    if !(abs(back) < 124.0) {
         return None;
     }
-    let sum = growth.mul_add(factor, mark + MaybeNan::new(COLUMNS.lifts[row]));
-    Some(f32::from_bits(truncating_cast(bits_of_number(sum))))
+
+    // With the two of `rough`, these terms are fitted to log2(1 + r).
+    let square = r * r;
+    let later = square.mul_add(
+        0.28854360576262217,
+        r.mul_add(-0.36067835006939164, 0.4808983469413031),
+    );
+    let s = y.mul_add((square * r).mul_add(later, rough), back);
+
+    // This polynomial is fitted to 2^s, and divided by its last coefficient, which `start` has.
+    let start = scaled_power(bits_of_number(shifted));
+    let lower = s.mul_add(12.48818102977544, 18.01663684135743);
+    Some(start * (s * s).mul_add(s + 4.328086394381802, lower))
+}
+
+/// 0 or infinity, where the power surely rounds to that.
+#[inline]
+fn saturated(x: Reduced, y: Real) -> Real
+    ensures { result ≡ specs.narrow_power_model.saturated (x.power, x.rest) y }
+{
+    let rough = rough_log2(x);
+    let exponent = y * rough;
+
+    // The base has to be a normal number, and `y` finite.
+    if !(rough < 129.0 && abs(exponent) < 1e78) {
+        UNCLEAR
+    } else if exponent < -153.0 {
+        0.0
+    } else if exponent > 130.0 {
+        MaybeNan::new(f64::INFINITY)
+    } else {
+        UNCLEAR
+    }
+}
+
+#[inline]
+pub(super) fn hypot(x: f32, y: f32) -> Real
+    ensures {
+        specs.narrow_model.Decides result (specs.power_model.hypot x y)
+        × specs.narrow_model.FindsNearest result (specs.elementary.hypot x y)
+    }
+{
+    // Both squares are exact, so fusing one with the sum would only make it wait for the other.
+    let (x, y) = (MaybeNan::new(widen(x)), MaybeNan::new(widen(y)));
+    let squares = x * x + y * y;
+
+    // This leaves out a NaN, and a root that is subnormal as an `f32`. An infinite one is right.
+    if !(squares > 1e-74) {
+        return UNCLEAR;
+    }
+    squares.sqrt()
 }

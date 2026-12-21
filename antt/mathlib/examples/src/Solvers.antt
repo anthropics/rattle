@@ -1,142 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The solvers. The head of `mathlib.SolverAdapter` lists them all.
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, #⟨◌⟩
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.CharZero.Defs use CharZero
-from mathlib.Algebra.Field.Defs use Field
-from mathlib.Algebra.Group.Defs use AddCommGroup, Group
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing
-from mathlib.Algebra.Ring.Defs use CommRing, Ring
-from mathlib.Algebra.Ring.Subring.Defs use Subring
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+-- Open, closed, compact and convex sets, and a topology, a metric and a homeomorphism of one's own.
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Analysis.Convex.Function use ConcaveOn, ConvexOn
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Core.Data.OfScientific.Basic use ◌×10⁻◌
-from mathlib.Instances.Ring use all_rings
-from mathlib.Order.Defs.Lattice use Lattice
-from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use PartialOrder
+from mathlib.Basic.Real.Basic use ℝ, 𝟘ℝ
+from mathlib.Core.Prelude use DecidableEq, if◌then◌else◌, （◌，◌）
+from mathlib.Data.Set.Defs use set_of, ◌''◌, ｛◌｝ˢ
+from mathlib.Instances.Analysis use all_analysis
+from mathlib.Order.Defs.PartialOrder use le_of_lt, not-lt_of_ge
+from mathlib.Order.SetNotation use ⋃₀◌
 from mathlib.Prelude.Base use
-    Coded, El, dec, enc, max, min, Ω, ℕ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹,
-    ◌→ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧
-from mathlib.Rules.HomSimps use hom_simps
-from mathlib.SolverAdapter.Calls use
-    as_written, by_abel, by_arith, by_default, by_field, by_field', by_numbers, by_order, by_order₀,
-    by_ring, by_semiring, by_tauto, by_vectors, field_simp, found, in_field, in_field', in_lattice,
-    in_linear, in_partial, in_ring, linarith, nlinarith, over_field, over_ring, points, prop,
-    ring_using, tauto, terms, vectors, ◌&◌, ◌✕◌, ◌⨾◌
-from mathlib.SolverAdapter.Decimals use decimal-div
-from mathlib.SolverAdapter.Steps.Encoding use encode
-from mathlib.SolverAdapter.Words use group_rules, noncomm_rules
+    Coded, El, Nonempty, by_em, in_all, in_eq, in_left, in_right, obtain, or_elim, out_eq, out_or,
+    suppose_not, sym, ℕ, ℕ#, ∀ᵖ, ∃, ∅, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌∨ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+from mathlib.Rules.NnRealSimps use nn_real_simps
+from mathlib.Rules.RealSimps use real_simps
+from mathlib.SolverAdapter.ByReal.Call use by_real
+from mathlib.SolverAdapter.ByReal.Natively use natively
+from mathlib.SolverAdapter.ByReal.Syntax use reals
+from mathlib.SolverAdapter.Calls use by_default, by_field, terms
+from mathlib.SolverAdapter.Search.Analysis use continuity
+from mathlib.SolverAdapter.Search.Convexity use convex_after, convexity
+from mathlib.SolverAdapter.Search.OpenSets use topology_rules
+from mathlib.SolverAdapter.Steps.IfCases use if_cases
+from mathlib.Topology.Connected.Basic use IsPreconnected
+from mathlib.Topology.Defs.Basic use
+    Continuous, IsClosed, IsOpen, IsOpenᵖ, TopologicalSpace, IsOpen⟬◌⟭
+from mathlib.Topology.Defs.Filter use CompactSpace, IsCompact
+from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
+from mathlib.Topology.MetricSpace.Defs use MetricSpace
+from mathlib.Topology.MetricSpace.Pseudo.Defs use closed_ball, dist, dist_self
+mod Continuous where
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use univ
+  pub from mathlib.Topology.Order.Compact.IsCompact use exists_IsMinOn
+mod IsMinOn where
+  pub from mathlib.Order.Filter.Extr.IsMinOn use iff
+mod LipschitzWith where
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use continuous
+  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use of_dist-le-mul
+mod MetricSpace where
+  pub from mathlib.Topology.MetricSpace.Defs.MetricSpace use of_defaults
 mod Real where
-  pub from mathlib.Analysis.Real.Pi.Bounds.Real use pi-lt-d2
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use empty-inter, inter-empty, mem-inter, univ_nonempty
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-s_union_of_mem, s_union-eq-empty
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioi
 
-pub cubes {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (a b : R)
-    → a ^ₙ 3 + b ^ₙ 3 ≡ (a + b) * (a ^ₙ 2 - a * b + b ^ₙ 2)
-cubes a b = by_ring (reify terms) tt
+-- `search topology_rules` shows that a set is open, closed, compact, bounded or preconnected.
+pub strip_open : IsOpen (set_of λ (p : ℝ × ℝ). p.0 <ᵖ p.1 ∧ᵖ p.1 <ᵖ p.0 + 𝟙)
+strip_open = search topology_rules
 
--- Where the operations compute (ℕ, ℚ, pairs, functions, subrings), read the goal as it is written.
-pub squares_of_pairs {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p q : R × R) → (p + q) * (p - q) ≡ p * p - q * q
-squares_of_pairs p q = by_ring (simp as_written (reify terms)) tt
+pub half_square_compact : IsCompact (closed_ball (𝟘 {α = ℝ × ℝ}) 𝟙 ∩ set_of λ p. p.0 ≤ᵖ p.1)
+half_square_compact = search topology_rules
 
-pub in_subring {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (S : Subring R) (a b : ↥ S)
-    → (a + b) * a ≡ a * a + b * a
-in_subring S a b = by_ring (simp as_written (reify terms)) tt
+pub arc : IsPreconnected ((λ (t : ℝ). （ Real.cos t ， Real.sin t ）) '' Set.Icc 𝟘 𝟙)
+arc = search topology_rules
 
-pub on_naturals : (a n : ℕ) → a ^ (n + 1) * 2 ≡ a * a ^ n + a ^ n * a
-on_naturals a n = by_semiring (simp as_written (reify terms)) tt
+pub all_below : (f : ℕ → ℝ → ℝ)
+    → ((n : ℕ) → Continuous (f n))
+    → IsClosed (set_of λ (x : ℝ). ∀ᵖ λ (n : ℕ). f n x ≤ᵖ 𝟙)
+all_below f h = search topology_rules
 
-pub on_rationals : (n : ℕ) → ℕ↑ {R = ℚ} n / # 2 + ℕ↑ n / # 2 ≡ ℕ↑ n
-on_rationals n = by_field (simp as_written (reify terms)) tt
+-- `search convexity` shows that a set is convex, or a function convex or concave.
+pub above_exp : Convex ℝ (set_of λ (p : ℝ × ℝ). Real.exp p.0 ≤ᵖ p.1 ∧ᵖ p.1 <ᵖ # 2)
+above_exp = search convexity depth 8
 
-pub abel {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (a b : G) → a + b - a ≡ b
-abel a b = by_abel (reify vectors) tt
+pub log_less_line : ConcaveOn ℝ (Set.Ioi 𝟘) λ (x : ℝ). Real.log x - # 3 * x
+log_less_line = search convexity
 
-pub group_word {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (a b : G) → (a * b) ⁻¹ * a ≡ b ⁻¹
-group_word a b = simp group_rules
+pub reflected :
+    (f : ℝ → ℝ) (a : ℝ) → ConvexOn ℝ Set.univ f → ConvexOn ℝ (Set.Icc 𝟘 𝟙) λ (x : ℝ). f (a - x) + x
+reflected f a h = search (convex_after h, convexity) depth 8
 
-pub noncomm {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (a b : R)
-    → (a + b) * (a - b) ≡ a * a - a * b + b * a - b * b
-noncomm a b = simp noncomm_rules (by_abel (reify vectors) tt)
+-- A topology of one's own: a set is open if it is empty or has the point `p`.
+abbrev pub pointed {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ → X → TopologicalSpace X
+pointed p = record {
+  IsOpen = λ s. s ≡ᵖ ∅ ∨ᵖ p ∈ᵖ s;
+  is_open_univ' = in_right (Set.mem-univ p);
+  is_open_inter' = λ s t hs ht.
+      or_elim (out_or hs) (λ e. in_left (in_eq (rw (out_eq e, Set.empty-inter))))
+        λ a.
+          or_elim (out_or ht) (λ e. in_left (in_eq (rw (out_eq e, Set.inter-empty))))
+            λ b. in_right (Set.mem-inter a b);
+  is_open_s_union' = λ S h. by_em (p ∈ ⋃₀ S) in_right λ n. in_left (in_eq (
+        Set.s_union-eq-empty.1
+          λ t ht. or_elim (out_or (h t ht)) out_eq λ k. absurd (n (Set.mem-s_union_of_mem k ht))));
+}
 
-pub from_equations {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (a b : R)
-    → a + b ≡ # 3
-    → a - b ≡ 𝟙
-    → a * a - b * b ≡ # 3
-from_equations {R} a b h k = ring_using (in_ring R ⨾ h ⨾ k) (reify terms) found tt
+pub point_open : IsOpen⟬ pointed 0 ⟭ ｛ ℕ# 0 ｝ˢ
+unfolding IsOpenᵖ
+point_open = in_right (Set.mem-singleton 0)
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄
-    ⦃sK : IsStrictOrderedRing K⦄ where
-  pub linear : (a b : K) → a < b → a < (a + b) / # 2
-  linear a b h = linarith (over_field K ⨾ h) (reify terms) found tt
+-- A metric of one's own. `of_defaults` makes its uniformity and its topology.
+mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃dX : DecidableEq X⦄ where
+  pub apart_triangle : (x y z : X)
+      → (if x ≡ᵖ z then 𝟘ℝ else 𝟙) ≤ (if x ≡ᵖ y then 𝟘 else 𝟙) + (if y ≡ᵖ z then 𝟘 else 𝟙)
+  apart_triangle x y z =
+      let h : El (x ≡ᵖ y) → El (y ≡ᵖ z) → El (x ≡ᵖ z) = λ a b. in_eq (out_eq a ∙ out_eq b) in
+      by_real h (simp natively (reify reals)) tt
 
-  pub products : (a b : K) → 𝟘 < a → 𝟘 < b → a < b → a * a < b * b
-  products a b h k l = nlinarith (over_field K ⨾ h ⨾ k ⨾ l) (reify terms) found tt
+  pub apart_zero : (x y : X) → (if x ≡ᵖ y then 𝟘ℝ else 𝟙) ≡ 𝟘 → x ≡ y
+  apart_zero x y h = out_eq (by_real h (simp natively (reify reals)) tt)
 
-  pub hint : (a b : K) → 𝟘 < a → 𝟘 < b → - a * b < a * b
-  hint a b h k = linarith (over_field K ⨾ h ✕ k) (reify terms) found tt
+  pub discrete : MetricSpace X
+  discrete =
+      MetricSpace.of_defaults ⦃distα = record { dist = λ x y. if x ≡ᵖ y then 𝟘 else 𝟙 }⦄
+        (λ x. in_eq (grind if_cases)) (λ x y. in_eq (grind if_cases)) apart_triangle
+        λ x y h. in_eq (apart_zero x y h)
 
-  pub numbers : ◌<◌ {α = K} (# 2 ^ₙ 10 / # 3) (# 342)
-  numbers = by_numbers (over_field K) (reify terms) tt
+-- A homeomorphism from its two maps.
+pub shift : ℝ ≃ₜ ℝ
+shift = record {
+  to_equiv =
+      Equiv.mk (λ x. # 2 * x + 𝟙) (λ y. (y - 𝟙) / # 2)
+        (in_all λ x. in_eq (by_field (reify terms) tt))
+        (in_all λ x. in_eq (by_field (reify terms) tt));
+  continuous_to_fun' = search continuity;
+  continuous_inv_fun' = search continuity;
+}
 
-  pub thirds : (a : K) → a / # 3 + a / # 6 ≡ a / # 2
-  thirds a = by_field (reify terms) tt
-
-  pub fractions : (a b : K) → a ≢ 𝟘 → b ≢ 𝟘 → 𝟙 / a + 𝟙 / b ≡ (a + b) / (a * b)
-  fractions a b h k = field_simp (in_field K ⨾ h ⨾ k) (reify terms) found tt
-
--- These two prove codes; `dec` leads on to a plain goal.
-pub peirce : (p q : Ω) → El (((p →ᵖ q) →ᵖ p) →ᵖ p)
-peirce p q = by_tauto (reify prop) tt
-
-pub absorb {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ (a b : α) → a ⊔ a ⊓ b ≡ a
-absorb a b = dec (by_order₀ (in_lattice a) (reify points) tt)
-
--- At a plain goal the fact goes in by `enc` and the result comes out by `dec`.
-pub swap_plain : (p q : Ω) → El p × El q → El q ∨₁ El p
-swap_plain p q h = dec (tauto (enc h) (reify prop) tt)
-
--- One call for ring, field_simp, positivity and linarith over an ordered field.
-pub shares : (a b : ℝ) → 𝟘 < a → 𝟘 < b → a / (a + b) + b / (a + b) ≡ 𝟙
-shares a b h k = by_arith (over_field ℝ ⨾ h ⨾ k) (reify terms) tt
-
--- A decimal is a quotient of numerals, by `decimal-div`.
-pub pi_below : π < # 22 / # 7 + 1 ×10⁻ 2
-pi_below =
-    let h = simp (decimal-div ℝ) at Real.pi-lt-d2 in
-    simp (decimal-div ℝ) (linarith (over_field ℝ ⨾ h) (reify terms) found tt)
-
-pub middle {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (a b : α) → min a b ≤ max a b
-middle a b = by_order₀ (in_linear a) (reify points) tt
-
-pub squeezed {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (a b c : α) → a ≤ b → b ≤ c → c ≤ a → a ≡ c
-squeezed a b c h k l = simp encode (by_order (in_partial a) (h & k & l) (reify points) tt)
-
-pub in_ordered_ring {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄ ⦃sR : IsStrictOrderedRing R⦄
-    (a b : R)
-    → a + a ≤ b
-    → 𝟘 < a
-    → a < b
-in_ordered_ring {R} a b h k = linarith (over_ring R ⨾ h ⨾ k) (reify terms) found tt
-
-pub any_characteristic {ℓ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (a b c : K) → a / c + b / c ≡ (a + b) * c ⁻¹
-any_characteristic a b c = by_field' (reify terms) tt
-
-mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {V : Type κ} ⦃cV : Coded V⦄
-    ⦃gV : AddCommGroup V⦄ ⦃mV : Module K V⦄ where
-  pub halves : ⦃z : CharZero K⦄ (v w : V) → (#⟨ K ⟩ 2) ⁻¹ • (v + w) + (#⟨ K ⟩ 2) ⁻¹ • (v - w) ≡ v
-  halves v w = by_vectors K (reify vectors) tt
-
-  pub linear_map : (T : V →ₗ⟨ K ⟩ V) (c : K) (v w : V) → ⟦ T ⟧ (c • v + w) ≡ c • ⟦ T ⟧ v + ⟦ T ⟧ w
-  linear_map T c v w = simp hom_simps
-
-pub cancel {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (a b : K) → b ≢ 𝟘 → a / b * b ≡ a
-cancel {K} a b h = field_simp (in_field' K ⨾ h) (reify terms) found tt
+-- A map that brings points nearer has a fixed point, on a compact space.
+pub edelstein {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MetricSpace X⦄ ⦃k : CompactSpace X⦄ ⦃n : Nonempty X⦄
+    (f : X → X)
+    → ((x y : X) → x ≢ y → dist (f x) (f y) < dist x y)
+    → ∃ λ x. f x ≡ x
+edelstein f h =
+    let hf : Continuous f = LipschitzWith.continuous {K = 𝟙} (
+      LipschitzWith.of_dist-le-mul λ x y.
+        by_em (x ≡ y) (λ e. simp (e, dist_self, nn_real_simps, real_simps) tt)
+          λ n. simp (nn_real_simps, real_simps) (le_of_lt (h x y n))) in
+    obtain
+      (IsCompact.exists_IsMinOn IsCompact.univ Set.univ_nonempty
+        (Continuous.continuous_on {f = λ x. dist x (f x)} (search continuity)))
+      λ x hx. ∣ (x,
+        suppose_not λ n.
+          not-lt_of_ge (IsMinOn.iff.0 hx.1 (f x) (Set.mem-univ _)) (h x (f x) λ e. n (sym e))) ∣₁

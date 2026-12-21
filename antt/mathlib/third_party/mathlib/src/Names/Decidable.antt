@@ -1,41 +1,43 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Decidable`.
+-- What the library has under `DedekindCut`.
 
-pub from mathlib.Algebra.Order.GroupWithZero.Basic.Decidable use mul-lt-mul''
-pub from mathlib.Basic.Logic.Basic.Decidable use
-    and_forall_ne, eq-or-ne, forall_or_left, forall_or_right, ne-or-eq, not_forall₂, or-not_of_imp
-pub from mathlib.Basic.Nontrivial.Defs.Decidable use exists_ne
-pub from mathlib.Batteries.Logic.Decidable use exists_not_of_not_forall
-pub from mathlib.Computability.Partrec.Decidable use Partrec-const'
-pub from mathlib.Core.Core.Decidable use
-    by_contradiction, em, not-and_iff_or-not, not-and_iff_or-notᵖ, of_not-not, subsingleton
-unfoldable pub from mathlib.Core.Core.Decidable use by_cases
-pub from mathlib.Core.Prelude use Decidable
-pub from mathlib.Core.Prelude.Decidable use
-    coded, false_true_cases, intro, is_false, is_true, reflects_decide
-pub from mathlib.Core.PropLemmas.Decidable use
-    and-or_imp, and_iff_not-not-or-not, by_contra, iff_congr_left, iff_congr_right,
-    iff_iff_and-or-not-and-not, iff_iff_not-or-and-or-not, iff_not_comm, imp_iff_left_iff,
-    imp_iff_not-or, imp_iff_not-orᵖ, imp_iff_or-not, imp_iff_right_iff, imp_or, imp_or',
-    not-and-not_right, not-and_iff_not-or-not, not-and_iff_not-or-not', not-not, not-notᵖ,
-    not-or_of_imp, not-or_self, not_exists_not, not_forall, not_forall_not, not_iff, not_iff_comm,
-    not_iff_not, not_iff_notᵖ, not_imp_comm, not_imp_iff_and-not, not_imp_not, not_imp_self,
-    not_imp_symm, of_not_imp, or-not_self, or_congr_left', or_congr_right', or_iff_not-not-and-not,
-    or_iff_not_imp_left, or_iff_not_imp_right, peirce
-pub from mathlib.Core.SimpLemmas.Decidable use decide-congr_simp
-pub from mathlib.Data.List.Basic.Decidable use List-eq-or-ne-mem_of_mem
-pub from mathlib.Data.List.Lex.Decidable use List-Lex-ne_iff
-pub from mathlib.Link.Agree.Decidable use Equiv-Dec, of_dec, to_dec
-pub from mathlib.Order.Basic.Decidable use
-    eq-or-lt_of_le, eq-or-lt_of_le', eq_iff_ge-not-gt, eq_iff_le-not-lt, le_iff_eq-or-lt,
-    le_iff_eq-or-lt', ne_iff_gt_iff_ge, ne_iff_lt_iff_le
-pub from mathlib.Order.Defs.PartialOrder.Decidable use
-    le_iff_lt-or-eq, le_iff_lt-or-eq', le_iff_lt-or-eq'ᵖ, le_iff_lt-or-eqᵖ, lt-or-eq_of_le,
-    lt-or-eq_of_le'
+pub from mathlib.Order.Completion use DedekindCut
+pub from mathlib.Order.Completion.DedekindCut use
+    IsLowerSet-left, IsUpperSet-right, coded, coe-principal_embedding, complete_linear_order,
+    decidable_le, densely_ordered, ext, ext', ext_iff, factor_embedding-principal,
+    factor_embedding_apply, image_left_subset-lower_bounds, image_right_subset-upper_bounds,
+    le-principal_iff, left, left_principal, left_ssubset_left_iff, left_subset_left_iff,
+    linear_order, lower_bounds_right, lt-principal_iff, lt-principal_iffᵖ, lt_iff_exists,
+    lt_iff_exists', of_attribute-eq-principal, of_object-eq-principal, partial_order,
+    principal-le-principal, principal-le-principal-gcongr, principal-le_iff, principal-lt-principal,
+    principal-lt-principal-gcongr, principal-lt_iff, principal-lt_iffᵖ, principal-s_inf_right,
+    principal-s_sup_left, principal_embedding_apply, principal_embedding_trans_factor_embedding,
+    principal_inj, principal_iso_apply, principal_iso_symm_apply, right, right_principal,
+    right_ssubset_right_iff, right_subset_right_iff, total_le, upper_bounds_left
+unfoldable pub from mathlib.Order.Completion.DedekindCut use
+    factor_embedding, principal, principal_embedding, principal_iso
+pub from mathlib.Topology.Order.Completion.DedekindCut use Continuous-principal
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Core.PropLemmas.Decidable.iff_congr_left,
-    mathlib.Core.PropLemmas.Decidable.iff_congr_right, mathlib.Core.PropLemmas.Decidable.not-not,
-    mathlib.Core.PropLemmas.Decidable.not-notᵖ)
+pub ruleset simps = (mathlib.Order.Completion.DedekindCut.coe-principal_embedding,
+    mathlib.Order.Completion.DedekindCut.factor_embedding-principal,
+    mathlib.Order.Completion.DedekindCut.left_principal,
+    mathlib.Order.Completion.DedekindCut.lower_bounds_right,
+    mathlib.Order.Completion.DedekindCut.of_attribute-eq-principal,
+    mathlib.Order.Completion.DedekindCut.of_object-eq-principal,
+    mathlib.Order.Completion.DedekindCut.principal-le-principal,
+    mathlib.Order.Completion.DedekindCut.principal-lt-principal,
+    mathlib.Order.Completion.DedekindCut.principal-s_inf_right,
+    mathlib.Order.Completion.DedekindCut.principal-s_sup_left,
+    mathlib.Order.Completion.DedekindCut.principal_embedding_apply,
+    mathlib.Order.Completion.DedekindCut.principal_inj,
+    mathlib.Order.Completion.DedekindCut.principal_iso_apply,
+    mathlib.Order.Completion.DedekindCut.right_principal,
+    mathlib.Order.Completion.DedekindCut.upper_bounds_left)
+
+pub ruleset gcongr = (mathlib.Order.Completion.DedekindCut.principal-le-principal-gcongr,
+    mathlib.Order.Completion.DedekindCut.principal-lt-principal-gcongr)
+
+pub ruleset grw_rules = (mathlib.Order.Completion.DedekindCut.principal-le-principal-gcongr)

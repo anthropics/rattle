@@ -2,61 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod File {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
+mod Group {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.object.crate.given {𝓁} as goal
-from Rattle.object.specs.File use cut, join, last
+from Rattle.object.specs.Directory use AreAlike, kind_of, kinds_of
+from Rattle.object.specs.Object use Definition, symbol_of
 from RattleLemmas.Lists use flat_map
-from native.List use drop, length, take
-from std.List use List, map, ◌++◌
-from std.Option use map as option_map
+from RattleLemmas.Quantifiers use All
+from native.List use get_or, length, take
+from std.List use ◌++◌
 from std.Path use ◌≡◌
 
-abbrev pub file-all_or_none : goal.file-all_or_none-given {0}
-file-all_or_none = record {
-  loop-part = λ now.
-      join now.args.parts
-      ≡ option_map (λ rest. (flat_map (λ batch. batch) now.batches ++ now.last) ++ rest)
-          (join now.part-iterator);
+abbrev pub group-groups : goal.group-groups-given {0}
+group-groups = record {
+  loop-rest = λ now.
+      flat_map (λ group. group.definitions.now) now.groups ++ now.rest.now
+      ≡ now.args.definitions.now;
+  loop-rest-measure = λ now. length now.rest;
 }
 
-abbrev pub file-checksums_of : goal.file-checksums_of-given {0}
-file-checksums_of = record {
-  loop-block = λ now. loops.Counted now.block-iterator-initial now.block-iterator λ block-index.
-      now.checksums ≡ flat_map (last 8)
-        (map (λ block. block.now) (take block-index now.blocks.now));
-}
-
-abbrev pub file-copy_imports : goal.file-copy_imports-given {0}
-file-copy_imports = record {
-  loop-import = λ now.
-      loops.Counted now.import-iterator-initial now.import-iterator
-        λ import-index. now.copy ≡ take import-index now.imports.now;
-}
-
-abbrev pub file-cut : goal.file-cut-given {0}
-file-cut = record {
-  loop-len = λ now. loops.Counted now.len-iterator-initial now.len-iterator λ len-index.
-      cut now.lengths.now now.args.bytes.now
-      ≡ map (λ block. block.now) now.blocks ++ cut (drop len-index now.lengths.now) now.rest.now;
-}
-
-abbrev pub file-groups_in : goal.file-groups_in-given {0}
-file-groups_in = record {
-  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
-      flat_map (λ group. group.definitions.now) now.all
-      ≡ flat_map (λ batch. batch) (take batch-index now.batches.now);
-}
-
-abbrev pub file-index_of : goal.file-index_of-given {0}
-file-index_of = record {
-  loop-block = λ now. loops.Counted now.block-iterator-initial now.block-iterator λ block-index.
-      let done = take block-index now.blocks.now in
-      (now.lengths ≡ map length done) × (now.checksums ≡ flat_map (last 8) done);
-}
-
-abbrev pub file-room_for : goal.file-room_for-given {0}
-file-room_for = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub group-measure_first : goal.group-measure_first-given {0}
+group-measure_first = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          (now.kinds.bits ≡ kinds_of (take index-at now.definitions.now))
+          × All (AreAlike now.first.now) (take index-at now.definitions.now)
+          × ((k : ℕ) (d : Definition)
+              → k < index-at
+              → bit_and (kinds_of (take k now.definitions.now))
+                  (kind_of (symbol_of (get_or now.definitions.now k d)))
+                ≡ 0);
 }

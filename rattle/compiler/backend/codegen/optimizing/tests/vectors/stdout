@@ -1,52 +1,28 @@
-probe: true
-probe: compiled 1614 declined 0
-moved: true
-moved: compiled 654 declined 0
-add: true
-add: compiled 1856 declined 0
-sub: true
-sub: compiled 1856 declined 0
-mul: true
-mul: compiled 1856 declined 0
-bits: true
-bits: compiled 1846 declined 0
-min-max: true
-min-max: compiled 1227 declined 0
-shl: true
-shl: compiled 2334 declined 0
-shr: true
-shr: compiled 2334 declined 0
-unary: true
-unary: compiled 774 declined 0
-float: true
-float: compiled 2092 declined 0
-float-unary: true
-float-unary: compiled 1041 declined 0
-test: true
-test: compiled 7086 declined 0
-test-float: true
-test-float: compiled 2624 declined 0
-cast: true
-cast: compiled 6827 declined 0
-cast-float: true
-cast-float: compiled 5627 declined 0
-select: true
-select: compiled 2145 declined 0
-select-bits: true
-select-bits: compiled 11175 declined 0
-fold: true
-fold: compiled 3328 declined 0
-get-lane: true
-get-lane: compiled 1078 declined 0
-set-lane: true
-set-lane: compiled 3151 declined 0
-shuffle: true
-shuffle: compiled 10089 declined 0
-swizzle: true
-swizzle: compiled 2732 declined 0
-bitmask: true
-bitmask: compiled 241 declined 0
-reinterpret: true
-reinterpret: compiled 1617 declined 0
-unlisted: true
-unlisted: compiled 4522 declined 324
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+
+rattle_library(
+    name = "alloc_theory",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    threads = 6,
+    deps = [
+        "//compiler/backend/codegen/optimizing/ir/equation",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/low:wide_low",
+        "//compiler/backend/codegen/optimizing/run:wide_run",
+        "//compiler/backend/x86/machine",
+        "//library/std",
+    ],
+)
+
+theorem_test(
+    name = "alloc_theory_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":alloc_theory",
+)

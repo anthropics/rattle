@@ -3,77 +3,65 @@
 -- Authors: Johannes Hölzl, Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Extensionality principles for `DFinsupp`
+-- # Finiteness and infiniteness of the `DFinsupp` type
 --
 -- ## Main results
 --
--- * `DFinsupp.add_hom_ext`, `DFinsupp.add_hom_ext'`: if two additive homomorphisms from
---   `Π₀ λ i. β i` are equal on each `single a b`, then they are equal.
+-- * `DFinsupp.fintype`: if the domain and codomain are finite, then `DFinsupp` is finite
+-- * `DFinsupp.infinite_of_left`: if the domain is infinite, then `DFinsupp` is infinite
+-- * `DFinsupp.Infinite-of_exists_right`: if one fiber of the codomain is infinite,
+--   then `DFinsupp` is infinite
 
-from mathlib.Algebra.Group.Hom.Defs use ◌→+◌
-from mathlib.Algebra.Group.Monoid use AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero
-from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoid-has_top, AddSubmonoid-set_like
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Prelude use DecidableEq
-from mathlib.Data.DFinsupp.Defs use DFinsupp-add_zero_class, DFinsupp-coded, Π₀◌
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Data.Set.Operations use EqOnᵖ
-from mathlib.Instances.Parts.Algebra use basics, monoid_homs
-from mathlib.Order.Notation use ⊤
-from mathlib.Order.SetNotation use ⋃◌
-from mathlib.Prelude.Base use Coded, El, ap, enc, obtain, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ⟦◌⟧
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp
-  pub from mathlib.Algebra.Group.Submonoid.Basic.AddMonoidHom use eq_of_EqOn-dense_m
-mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use closure, mem-closure_of_mem
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use add-mem, zero-mem
-  pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use eq-top_iff'
+from mathlib.Data.DFinsupp.Defs use DFinsupp-coded, Π₀◌
+use mathlib.Data.Fintype.EquivFin.Infinite
+use mathlib.Data.Fintype.OfMap.Fintype
+from mathlib.Data.Fintype.Pi use Pi-fintype
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Base use
+    Coded, El, El-mere, Nonempty, Zero, dec, enc, in_exists, Π_coded, →_encodes, ∃, ∥∥₁_map,
+    ≡_encodes, ⊥_encodes, 𝟘, ◌≢ᵖ◌
+from mathlib.Prelude.Basic use DecidableEq, Fintype, Infinite, Nontrivial, exists_ne
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
+  pub from mathlib.Core.Classical.Classical use choose, choose_spec
 pub mod DFinsupp where
-  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use induction, single
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self, range
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
+      equiv_fun_on_fintype, single, single-Injective, single_left_Injective
 
 pub mod DFinsupp where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {β : ι → Type κ} ⦃cβ : (a : ι) → Coded (β a)⦄
-      ⦃dι : DecidableEq ι⦄ ⦃azβ : (i : ι) → AddZeroClass (β i)⦄ where
-    pub add-closure-i_union-range-single :
-        AddSubmonoid.closure {M = Π₀ β} (⋃ λ (i : ι). Set.range (single i)) ≡ ⊤
-    add-closure-i_union-range-single = (AddSubmonoid.eq-top_iff' _).1 λ x.
-        induction {p = λ y. El (y ∈ᵖ AddSubmonoid.closure (⋃ λ i. Set.range (single i)))} x
-          (AddSubmonoid.zero-mem _)
-          λ a b f _ _.
-            AddSubmonoid.add-mem _
-              (AddSubmonoid.mem-closure_of_mem (Set.mem-i_union.1 (∣ (a, Set.mem-range_self b) ∣₁)))
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄ where
+    instance abbrev pub fintype :
+        ⦃dι : DecidableEq ι⦄ ⦃zeroπ : (i : ι) → Zero (π i)⦄ ⦃ftι : Fintype ι⦄
+        ⦃ftπ : (i : ι) → Fintype (π i)⦄
+        → Fintype (Π₀ π)
+    fintype = Fintype.of_equiv ((i : ι) → π i) (Equiv.symm equiv_fun_on_fintype)
 
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃azγ : AddZeroClass γ⦄ {f g : Π₀ β →+ γ} where
-      -- If two additive homomorphisms from `Π₀ λ i. β i` are equal on each `single a b`, then
-      -- they are equal.
-      pub add_hom_ext : (H : (i : ι) (y : β i) → ⟦ f ⟧ (single i y) ≡ ⟦ g ⟧ (single i y)) → f ≡ g
-      unfolding EqOnᵖ
-      add_hom_ext H = AddMonoidHom.eq_of_EqOn-dense_m add-closure-i_union-range-single (enc helper)
-        where
-          helper : (x : Π₀ β) → x ∈ ⋃ (λ i. Set.range {ι = β i} (single i)) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x
-          helper x hx =
-              obtain (Set.mem-i_union.0 hx)
-                λ i hi. obtain (Set.mem-range.0 hi) λ y e. rw (← e) (H i y)
+    instance pub infinite_of_left :
+        ⦃ntπ : (i : ι) → Nontrivial (π i)⦄ ⦃zeroπ : (i : ι) → Zero (π i)⦄ ⦃infι : Infinite ι⦄
+        → Infinite (Π₀ π)
+    infinite_of_left = Infinite.of_Injective _ (
+        single_left_Injective ⦃dι = Classical.dec_eq ι⦄
+          {b = λ i. Classical.choose (in_exists (ex i))}
+          λ i. dec (Classical.choose_spec (in_exists (ex i))))
+      where
+        ex : (i : ι) → ∃ λ (y : π i). El (y ≢ᵖ 𝟘)
+        ex i = ∥∥₁_map (exists_ne 𝟘) λ (y, h). (y, enc h)
 
-      -- If two additive homomorphisms from `Π₀ λ i. β i` are equal on each `single a b`, then
-      -- they are equal.
-      pub add_hom_ext' :
-          (H : (x : ι)
-            → AddMonoidHom.comp f (single_add_hom β x) ≡ AddMonoidHom.comp g (single_add_hom β x))
-          → f ≡ g
-      unfolding single_add_hom DFunLike.coe
-      add_hom_ext' H = add_hom_ext λ i. DFunLike.congr_fun (H i)
+    -- See `DFinsupp.infinite_of_right` for this in instance form, with the drawback that
+    -- it needs all `π i` to be infinite.
+    pub Infinite-of_exists_right :
+        (i : ι) ⦃zeroπ : (i : ι) → Zero (π i)⦄ ⦃infπi : Infinite (π i)⦄ → Infinite (Π₀ π)
+    Infinite-of_exists_right i =
+        Infinite.of_Injective (single ⦃dι = Classical.dec_eq ι⦄ i)
+          (single-Injective ⦃dι = Classical.dec_eq ι⦄)
 
-      pub add_hom_ext'_iff : f ≡ g ↔ (
-          (x : ι)
-          → AddMonoidHom.comp f (single_add_hom β x) ≡ AddMonoidHom.comp g (single_add_hom β x))
-      add_hom_ext'_iff = (λ e x. ap (λ h. AddMonoidHom.comp h (single_add_hom β x)) e, add_hom_ext')
+    -- See `Infinite-of_exists_right` for the case that only one `π ι` is infinite.
+    instance pub infinite_of_right :
+        ⦃infπ : (i : ι) → Infinite (π i)⦄ ⦃zeroπ : (i : ι) → Zero (π i)⦄ ⦃neι : Nonempty ι⦄
+        → Infinite (Π₀ π)
+    infinite_of_right = Infinite-of_exists_right (Classical.arbitrary ι)
 
--- ── rulesets
-pub ruleset simps = (DFinsupp.add-closure-i_union-range-single)
+pub from DFinsupp use
+    fintype as DFinsupp-fintype, infinite_of_left as DFinsupp-infinite_of_left,
+    infinite_of_right as DFinsupp-infinite_of_right

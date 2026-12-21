@@ -1,155 +1,196 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The ids in the graph of calls are those of its nodes and edges, and what the plan's ids name.
+-- What the waves promise of each function that they optimize.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.mir_library.specs.Functions use has_function
-from Rattle.mir_library.specs.Types.LibraryLent use Lent
-from Rattle.mir_optimizer.specs.Terms use Known, Knows, callee_of
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.codegen.specs.Closed use HasFunction
+from Rattle.codegen.specs.Internal.Index use Every, IsDeclaredBy
+from Rattle.inlined.specs.Inlined use NamesExist
+from Rattle.mir.specs.Items use function_of
+from Rattle.mir.specs.Types.Items.ItemFunction use Function as WrittenFunction
+from Rattle.mir_library.specs.Reader use IsReader
+from Rattle.mir_library.types use reader-Reader as Reader
+from Rattle.mir_optimizer.specs.Steps.Resolving use AreKnown
+from Rattle.mir_optimizer.specs.Terms use Fits, IsClosed, IsInstance, Known
+from Rattle.mir_optimizer.specs.Traversal.Taming use AreWalkable, IsWalkable
+from Rattle.mir_optimizer.specs.Types.AdviceEarlier use Earlier
+from Rattle.mir_optimizer.specs.Types.WavesJobs use Jobs
+from Rattle.mir_optimizer.specs.Waves.Calls use KeepsSources
 from Rattle.mir_optimizer.types use
-    heuristics-graph-Edge as Edge, heuristics-graph-Node as Node, heuristics-plan-Choice as Choice,
-    terms-node-Instance as Instance, waves-jobs-Job as Job
-from Rattle.rewrite.specs.Internal.Rewrite use Item, has_id
-from Rattle.std.specs.Collections.Hashed use Map
+    finished-Finished as Finished, waves-jobs-Job as Job, waves-jobs-Sources as Sources,
+    waves-node-Done as Done
+from Rattle.resume.specs.Running use RunsAs
+from Rattle.rewrite.specs.Internal.Rewrite use Item
 from Rattle.std_lemmas.specs.Maps use get
-from RattleLanguage.Syntax use FunctionId
+from RattleDenotation.Context use Context
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use Body, Function, FunctionId
+from RattleLanguage.Types use Environment, instantiate
 from RattleLanguage.Value use Callee
-from RattleLemmas.Quantifiers use All
-from native.Bool use eqb, eqb as nat_eq
+from RattleMirOptimizer.Constants use IsResolved
+from RattleMirOptimizer.Copying use Instances
+from RattleMirOptimizer.Inlined use Functions, origin, plain_callee, with_functions
+from RattleMirOptimizer.Optimized use Derived
+from RattleOwnership.References use RefValue as Borrowed
+from native.Bool use eqb
 from native.List use get_elem?, length
-from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
-from std.List use List
-use std.Option as maybe
-from std.Option use Option, none, some, some as Some
+from std.Bool use true
+from std.List use List, []
+from std.Option use Option, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub HasEdges : (edges : ℕ) → Node → Type 0
-HasEdges edges it = (it.edges.start ≤ it.edges.end) × (it.edges.end ≤ edges)
+abbrev pub IsJob : Jobs → (node : ℕ) → Job → Type 0
+IsJob jobs node job = get_elem? jobs.jobs node ≡ Some (Some job)
 
-abbrev pub IsLinked : (nodes edges : ℕ) → Node → Type 0
-IsLinked nodes edges it =
-    HasEdges edges it × ((parent : ℕ) → it.parent ≡ Some parent → parent < nodes)
+abbrev pub RunsAsSource : Jobs → Job → (start : WrittenFunction) → Type 0
+RunsAsSource jobs job start =
+    (it : Item) × (get_elem? jobs.sources job.source ≡ Some it)
+    × RunsAs (function_of start) (function_of it.item)
 
-abbrev pub LeadBelow : (nodes : ℕ) → List Edge → Type 0
-LeadBelow nodes = All λ it. it.callee < nodes
+abbrev pub HasReader : Jobs → Job → Reader → Type 0
+HasReader jobs job reader =
+    (it : Item) → get_elem? jobs.sources job.source ≡ Some it → IsReader it.item reader
 
-abbrev pub AreBelow : (nodes : ℕ) → List ℕ → Type 0
-AreBelow nodes = All λ it. it < nodes
+abbrev pub AddsSources : (old new : Sources) → Type 0
+AddsSources old new =
+    KeepsSources old.sources new.sources
+    × (length old.originals ≡ length old.sources → length new.originals ≡ length new.sources)
 
-abbrev pub StartsBelow : {A : Type 0} (nodes : ℕ) → ℕ × A → Type 0
-StartsBelow nodes it = it.0 < nodes
+-- Calls that name this id go to this job's function.
+pub record IsNamed (jobs : Jobs) (id : FunctionId) (node : ℕ) (job : Job) : Type 0 where
+  pub is_found : get eqb jobs.nodes.now id ≡ Some node
+  pub is_job : IsJob jobs node job
+  pub has_id : job.id ≡ id
 
-abbrev pub StartBelow : {A : Type 0} (nodes : ℕ) → List (ℕ × A) → Type 0
-StartBelow nodes = All (StartsBelow nodes)
+-- ## Programs that have what the jobs read
 
--- ## Instances and ids
+pub record World : Type 0 where
+  pub source : Program
+  pub instances : Instances
+  pub values : Environment  -- of the plan's terms
 
-abbrev pub is_call_of : FunctionId → (is_instance : Bool) → maybe.Option Callee → Bool
-is_call_of function is_instance (some callee) =
-    eqb callee.id function && (is_instance || eqb (length callee.generic_args) 0)
-is_call_of _ _ none = false
+mod _ (w : World) where
+  abbrev pub context_with : Environment → Context
+  context_with values = record { declarations = w.source.declarations; environment = values }
 
--- The term names the function, and has generic arguments only if it counts as an instance.
-pub record IsInstanceOf (terms : Known) (term : ℕ) (function : FunctionId) (is_instance : Bool)
-    : Type 0 where
-  pub calls : Knows terms λ c. is_call_of function is_instance (callee_of c term) ≡ true
+  abbrev pub callee_for : FunctionId → Callee
+  callee_for id = origin (w.instances id) id
 
-abbrev pub IsResolved : Known → Instance → Type 0
-IsResolved terms it = IsInstanceOf terms it.term it.function true
+  abbrev pub StandsFor : FunctionId → WrittenFunction → Type 0
+  StandsFor id f = Derived w.source w.instances (callee_for id) (function_of f)
 
-abbrev pub HasFunction : Known → Node → Type 0
-HasFunction terms it = IsInstanceOf terms it.instance it.function it.is_instance
+  pub record HasJob (jobs : Jobs) (job : Job) : Type 0 where
+    pub has_term : IsInstance (context_with w.values) job.instance (callee_for job.id)
+    pub is_instance : is_some (w.instances job.id) ≡ job.is_instance
+    pub has_source : (it : Item)
+        → get_elem? jobs.sources job.source ≡ Some it
+        → w.source.functions (callee_for job.id).id ≡ some (function_of it.item)
 
--- A function that isn't generic goes by its own id.
-abbrev pub KeepsId : List Node → (index : ℕ) (id : FunctionId) → Type 0
-KeepsId nodes index id =
-    (it : Node) → get_elem? nodes index ≡ Some it → it.is_instance ≡ false → id ≡ it.function
+  pub record HasJobs (jobs : Jobs) : Type 0 where
+    pub has_terms : Fits (context_with w.values) jobs.terms.now
+    pub has_declarations : Every (IsDeclaredBy w.source.declarations) jobs.declarations.now.list
+    pub has_statics : AreKnown jobs.statics w.source.statics
+    pub each : (node : ℕ) (job : Job) → IsJob jobs node job → HasJob jobs job
 
-abbrev pub KeepIds : List Node → (ids : List FunctionId) → Type 0
-KeepIds nodes ids =
-    (index : ℕ) (it : Node) (id : FunctionId)
-    → get_elem? nodes index ≡ Some it
-    → get_elem? ids index ≡ Some id
-    → it.is_instance ≡ false
-    → id ≡ it.function
+  abbrev pub AreFinished : Jobs → List (Option (Borrowed Finished)) → Type 0
+  AreFinished jobs finished =
+      (node : ℕ) (job : Job) (it : Borrowed Finished)
+      → IsJob jobs node job
+      → get_elem? finished node ≡ Some (Some it)
+      → StandsFor job.id it.now.function
 
--- The map gives a place of the list that has the id.
-abbrev pub FindsIds : (ids : List FunctionId) → Map ℕ ℕ → Type 0
-FindsIds ids map =
-    (id : FunctionId) (index : ℕ) → get nat_eq map id ≡ Some index → get_elem? ids index ≡ Some id
+  pub record IsDone (jobs : Jobs) (it : Done) : Type 0 where
+    pub job : Job
+    pub is_job : IsJob jobs it.node job
+    pub has_id : job.id ≡ it.id
+    pub stands : StandsFor it.id it.source.function
+    pub names : (functions : Functions)
+        → let program = with_functions w.source functions in
+          Every (HasFunction program) it.named → NamesExist program (function_of it.source.function)
 
-abbrev pub IsChosen : List Choice → (node : ℕ) → Type 0
-IsChosen choices node = (it : Choice) → get_elem? choices node ≡ Some it → it.is_chosen ≡ true
+-- ## What the code ensures
 
--- What the map gives for the id at this place of the list.
-abbrev pub GivesAt : Map ℕ ℕ → (ids : List FunctionId) (index : ℕ) → Option ℕ → Type 0
-GivesAt map ids index found =
-    (id : FunctionId) → get_elem? ids index ≡ Some id → get nat_eq map id ≡ found
+abbrev pub offered :
+    Jobs → List (Option (Borrowed Finished)) → FunctionId → WrittenFunction → Type 0
+offered jobs finished id f =
+    (node : ℕ) × (job : Job) × (it : Borrowed Finished) × IsNamed jobs id node job
+    × (get_elem? finished node ≡ Some (Some it))
+    × (it.now.function ≡ f)
 
-abbrev pub FindsChosen : List Choice → (ids : List FunctionId) → Map ℕ ℕ → Type 0
-FindsChosen choices ids map =
-    (node : ℕ) → node < length choices → IsChosen choices node → GivesAt map ids node (Some node)
+pub record HasEarlier (w : World) (earlier : Earlier) (c : Context) : Type 0 where
+  pub has_jobs : HasJobs w earlier.jobs.now
+  pub are_finished : AreFinished w earlier.jobs.now earlier.finished.now
+  pub is_closed : IsClosed c
 
--- An instance doesn't have the id of one of the library's functions.
-abbrev pub IsFree : Lent → (is_instance : Bool) → FunctionId → Type 0
-IsFree library is_instance id = is_instance ≡ true → has_function library id ≡ false
+-- Like `Learns`, for a worker's terms.
+abbrev pub Works : Earlier → (old new : Known) → (World → Context → Type 0) → Type 0
+Works earlier old new Holds =
+    (w : World) (values : Environment)
+    → let c = context_with w values in HasEarlier w earlier c → Fits c new → Fits c old × Holds w c
 
-abbrev pub IsFreeFor : Lent → List Node → (node : ℕ) → FunctionId → Type 0
-IsFreeFor library nodes node id =
-    (it : Node) → get_elem? nodes node ≡ Some it → IsFree library it.is_instance id
+-- The function runs as the source's, is a reader of a constant with its impl's body, or is an
+-- optimized one that is optimized again.
+pub record Improves (w : World) (c : Context) (term : ℕ) (old new : WrittenFunction) : Type 0 where
+  pub from_source : (id : FunctionId) (written : Function)
+      → IsInstance c term (callee_for w id)
+      → w.source.functions (callee_for w id).id ≡ some written
+      → RunsAs (function_of old) written
+      → StandsFor w id new
+  pub from_constant : (id : FunctionId) (reader : Function) (terms : Environment) (body : Body)
+      → IsInstance c term (callee_for w id)
+      → w.source.functions (callee_for w id).id ≡ some reader
+      → instantiate w.source.declarations reader.generics (callee_for w id).generic_args
+        ≡ some terms
+      → IsResolved w.source.statics (context_with w terms) reader body
+      → function_of old ≡ record reader { body = body }
+      → StandsFor w id new
+  pub again : (id : FunctionId)
+      → IsInstance c term (plain_callee id)
+      → StandsFor w id old
+      → StandsFor w id new
 
-abbrev pub FindsFree : Lent → List Node → Map ℕ ℕ → Type 0
-FindsFree library nodes map =
-    (id : FunctionId) (node : ℕ) → get nat_eq map id ≡ Some node → IsFreeFor library nodes node id
+abbrev pub NamesInstance : Jobs → Known → (call : FunctionId × ℕ) → Type 0
+NamesInstance jobs terms call =
+    (w : World) (c : Context) (callee : Callee)
+    → HasJobs w jobs
+    → Fits c terms
+    → IsInstance c call.1 callee
+    → w.instances call.0 ≡ some callee
 
--- ## Jobs
+abbrev pub NameInstances : Jobs → Known → List (FunctionId × ℕ) → (count : ℕ) → Type 0
+NameInstances jobs terms calls count =
+    (index : ℕ) (call : FunctionId × ℕ)
+    → index < count
+    → get_elem? calls index ≡ Some call
+    → NamesInstance jobs terms call
 
-abbrev pub HasSourceAt : List Item → (place : ℕ) → (Item → Type 0) → Type 0
-HasSourceAt sources place P =
-    (place < length sources) × ((it : Item) → get_elem? sources place ≡ Some it → P it)
+abbrev pub IsListed : Jobs → Done → Type 0
+IsListed jobs it = (it.node < length jobs.jobs) × IsWalkable it.source.function
 
-abbrev pub FindsSources : (sources : List Item) → Map ℕ ℕ → Type 0
-FindsSources sources places =
-    (id : FunctionId) (place : ℕ)
-    → get nat_eq places id ≡ Some place
-    → HasSourceAt sources place λ it. it.id ≡ id
+mod _ (jobs : Jobs) (finished : List (Option (Borrowed Finished))) where
+  pub record AreDone (done : List Done) : Type 0 where
+    pub are_listed : Every (IsListed jobs) done
+    pub each :
+        (w : World) → HasJobs w jobs → AreFinished w jobs finished → Every (IsDone w jobs) done
 
-abbrev pub KeepsSources : (old new : List Item) → Type 0
-KeepsSources old new =
-    (place : ℕ)
-    → place < length old
-    → (place < length new) × (get_elem? new place ≡ get_elem? old place)
+  pub record Sees : Type 0 where
+    pub has_each : length finished ≡ length jobs.jobs
+    pub are_walkable : AreWalkable finished
+    pub are_finished : (w : World) → HasJobs w jobs → AreFinished w jobs finished
 
-pub record StartsFrom (terms : Known) (job : Job) (source : Item) : Type 0 where
-  pub has_callee : IsInstanceOf terms job.instance source.id job.is_instance
-  pub keeps_id : job.is_instance ≡ false → job.id ≡ source.id
+-- These hold whatever a thread has seen.
+mod _ (jobs : Jobs) where
+  abbrev pub IsSettled : Done → Type 0
+  IsSettled it = (w : World) → HasJobs w jobs → IsDone w jobs it
 
-abbrev pub HasSource : Known → (sources : List Item) → Job → Type 0
-HasSource terms sources job = HasSourceAt sources job.source (StartsFrom terms job)
+  abbrev pub AreSettled : List Done → Type 0
+  AreSettled done = (w : World) → HasJobs w jobs → Every (IsDone w jobs) done
 
-abbrev pub EachJob : List (Option Job) → ((node : ℕ) → Job → Type 0) → Type 0
-EachJob jobs P = (node : ℕ) (job : Job) → get_elem? jobs node ≡ Some (Some job) → P node job
-
-abbrev pub HaveSources : Known → (sources : List Item) → List (Option Job) → Type 0
-HaveSources terms sources jobs = EachJob jobs λ _. HasSource terms sources
-
-abbrev pub HaveIds : (ids : List FunctionId) → List (Option Job) → Type 0
-HaveIds ids jobs = EachJob jobs λ node job. get_elem? ids node ≡ Some job.id
-
-abbrev pub AreFound : Map ℕ ℕ → List (Option Job) → Type 0
-AreFound nodes jobs = EachJob jobs λ node job. get nat_eq nodes job.id ≡ Some node
-
-abbrev pub AreLent : Lent → (sources : List Item) → Type 0
-AreLent library = All λ it. has_function library it.id ≡ true
-
-abbrev pub AreFree : Lent → List (Option Job) → Type 0
-AreFree library jobs = EachJob jobs λ _ job. IsFree library job.is_instance job.id
-
--- No instance has the id of a source.
-abbrev pub AreNew : (sources : List Item) → List (Option Job) → Type 0
-AreNew sources jobs = EachJob jobs λ _ job. job.is_instance ≡ true → has_id sources job.id ≡ false
-
--- Their instances are in a table with this many terms.
-abbrev pub AreClosed : (terms : ℕ) → List (Option Job) → Type 0
-AreClosed terms jobs = EachJob jobs λ _ job. job.instance < terms
+  abbrev pub IsResultOf : (node : ℕ) → Finished → Type 0
+  IsResultOf node it =
+      (w : World) (job : Job)
+      → HasJobs w jobs
+      → IsJob jobs node job
+      → StandsFor w job.id it.function

@@ -2,20 +2,22 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Constants {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Values
-pub mod Tables
-pub mod Shapes
-pub mod Scalars
-pub mod Expressions
+mod Expressions {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
-from std.Path use ◌≡◌
 
-abbrev pub constants-state : goal.constants-state-given {0}
-constants-state = record {
-  loop-item = λ now. Unit;
-  loop-function = λ now. now.headers.old.locations ≡ now.args.headers.old.locations;
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-  loop-it-2 = λ now. Unit;
+abbrev pub constants-expressions-constants_in : goal.constants-expressions-constants_in-given {0}
+constants-expressions-constants_in = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub constants-expressions-has_plain_places :
+    goal.constants-expressions-has_plain_places-given {0}
+constants-expressions-has_plain_places = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }

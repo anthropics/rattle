@@ -1,183 +1,176 @@
--- Copyright (c) 2026 Violeta Hernández Palacios. All rights reserved.
+-- Copyright (c) 2022 Eric Rodriguez. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Violeta Hernández Palacios
+-- Authors: Eric Rodriguez
 -- Modified by Anthropic, 2026-12-13
 --
--- # `SuccOrder` structure on `ℕ∞`
+-- # `SuccOrder` and `PredOrder` of `Fin n`
+--
+-- In this file, we show that `Fin n` is both a `SuccOrder` and a `PredOrder`. Note that they are
+-- also archimedean, which follows from the general result for well-orderings.
 
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
-from mathlib.Algebra.Order.AddGroupWithTop use top-add
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add, WithBot-add_monoid_with_one, WithBot-has_nat_cast, WithBot-one, WithBot-zero
-from mathlib.Algebra.Order.SuccPred.Basic use SuccAddOrder
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Prelude use Nat-decidable_eq
-from mathlib.Data.ENat.Basic use
-    ENat-has_add, ENat-has_le, ENat-has_lt, ENat-has_one, ENat-has_sub, ENat-has_zero,
-    ENat-linear_order, ENat-order_top, ENat-preorder
-from mathlib.Data.ENat.Defs use
-    ENat, ENat-coded, ENat-has_nat_cast, ENat-has_top, ENat-unwrap-cast, ENat-wrap-cast, ℕ∞
-from mathlib.Data.ENat.Monoid use
-    ENat-add_monoid_with_one, ENat-canonically_ordered_add,
-    ENat-linear_ordered_add_comm_monoid_with_top
-from mathlib.Data.Nat.Basic use Nat-partial_order
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid, one-add-one-eq-two
-use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Instances.Parts.Algebra use lattices, semirings
-from mathlib.Order.BoundedOrder.Basic use
-    OrderBot-to_bot, bot-le, le-bot_iff, le-top, not-IsMax_iff_ne-top, not-lt-bot
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
-from mathlib.Order.Nat use Nat-no_max_order
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.SuccPred.Basic use SuccOrder, SuccOrder-succ, WithTop-succ_order
-use mathlib.Order.SuccPred.Basic.WithTop
-from mathlib.Order.SuccPred.Nat use Nat-succ_order
-from mathlib.Order.TypeTags use WithBot, WithBot-bot, WithBot-coded, WithTop, ↑⊥◌
-from mathlib.Order.WithBot use
-    WithBot-has_lt, WithBot-order_bot, WithBot-partial_order, WithTop-preorder
+from mathlib.Base.Solve use atoms, atomₛ, by_denial
+from mathlib.Instances.Parts.Data use basics, boolean_algebras, fins
+use mathlib.Order.BoundedOrder.Basic.IsMax
+use mathlib.Order.BoundedOrder.Basic.IsMin
+from mathlib.Order.Fin.Basic use Fin-coheyting_algebra, Fin-heyting_algebra
+from mathlib.Order.Max use IsMax, IsMin
+from mathlib.Order.SuccPred.Basic use PredOrder, SuccOrder
+use mathlib.Order.SuccPred.Basic.Order
+use mathlib.Order.SuccPred.Basic.PredOrder
+use mathlib.Order.SuccPred.Basic.SuccOrder
+from mathlib.Prelude.Algebra use
+    Nat-Le-encodes, Nat-has_add, Nat-has_le, Nat-has_lt, Nat-ne_zero_succ
 from mathlib.Prelude.Base use
-    El-mere, ap, in_eq, logic, or_elim, or_inl, propext, refl, ℕ, ⇑, ⇓, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌<ᵖ◌,
-    ◌<◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
-from std.Logic use ◌≢◌
+    #', El, Fin, dec, dec_iff, in_all, in_eq, in_refl, obtain, out_eq, out_false, refl, subst⁻¹,
+    suc, zero, ℕ, ↔_refl, ⊥ᵖ, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
+from mathlib.Prelude.Basic use SemilatticeInf-to_partial_order
+from mathlib.Solve.Omega use fin_arith, nat_arith
 use std.Logic.Iff
-pub mod ENat where
-  pub from mathlib.Data.ENat.Basic.ENat use
-      nat_cast-add, nat_cast-ne-top, nat_cast-one, one-ne-top, top-sub-one
-  pub from mathlib.Data.ENat.Defs.ENat use rec_top_coe
-  pub from mathlib.Data.ENat.Monoid.ENat use le-sub_of_add-le_right
-mod Order where
-  pub from mathlib.Algebra.Order.SuccPred.Basic.Order use
-      add-one-le_iff_of_not-IsMax, add-one-le_iff_of_not-IsMax', lt-add-one_iff_of_not-IsMax,
-      lt-add-one_iff_of_not-IsMax'
-  unfoldable pub from mathlib.Order.SuccPred.Basic.Order use succ
-mod WithBot where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
-      add-eq-bot, bot-lt-nat_cast, coe-add, coe-nat_cast, coe-one, nat_cast-ne-bot, one-ne-bot
-  pub from mathlib.Algebra.Order.Monoid.WithTop.WithBot use lt-zero_iff_eq-bot
-  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
-  pub from mathlib.Order.WithBot.WithBot use bot-lt-coe, coe-le-coe, coe-lt-coe
+pub mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, elim0, last, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use
+      cases_succ, cast_succ-lt_iff_succ-le, eq-succ_of_ne-zero, last_cases, last_cases-cast_succ,
+      last_cases-last, le-cast_succ_iff, lt_def, val-succ
+  pub from mathlib.Core.Prelude.Fin use law
+  pub from mathlib.Data.Fin.SuccPred.Fin use eq-cast_succ_of_ne-last
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatDiv use zero-mod
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use Le
+  pub from mathlib.Algebra.Arithmetic.NatPrelude.Le use «unfold» as Le-unfold
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
-mod Root where
-  pub from mathlib.Order.TypeTags use WithBot
+pub mod Fin where
+  pub succ_order-le-succ : (a : Fin 0) → a ≤ elim0 a
+  succ_order-le-succ a = elim0 a
 
-  pub mod WithBot where
-    pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
-    pub from mathlib.Order.WithBot.WithBot use bot-lt-coe, coe-lt-coe, coe-le-coe
-    pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
-        add-eq-bot, nat_cast-ne-bot, one-ne-bot, coe-one, coe-nat_cast, bot-lt-nat_cast, coe-add
-    pub from mathlib.Algebra.Order.Monoid.WithTop.WithBot use lt-zero_iff_eq-bot
+  pub succ_order-max_of_succ-le : (a : Fin 0) → elim0 a ≤ a → IsMax a
+  succ_order-max_of_succ-le a = elim0 a
 
-pub mod ENat where
-  instance abbrev pub succ_order : SuccOrder ℕ∞
-  succ_order = record {
-    succ = λ a. ⇑ (SuccOrder-succ (⇓ a));
-    le_succ' = unfold ENat ◌≤ᵖ◌ in WithTop.succ_order.le_succ';
-    max_of_succ_le' = unfold ENat ◌≤ᵖ◌ in WithTop.succ_order.max_of_succ_le';
-    succ_le_of_lt' = unfold ENat ◌<ᵖ◌ ◌≤ᵖ◌ in WithTop.succ_order.succ_le_of_lt';
-  }
+  pub succ_order-succ-le_of_lt : (a b : Fin 0) → a < b → elim0 a ≤ b
+  succ_order-succ-le_of_lt a _ = elim0 a
 
-  pub succ-nat_cast : (n : ℕ) → SuccOrder-succ (ℕ↑ {R = ℕ∞} n) ≡ ℕ↑ (n + 1)
-  unfolding ENat Order.succ
-  succ-nat_cast n = WithTop.succ-coe
+  pub succ_order-lt_iff_succ-le : (n : ℕ) (i : Fin (n + 1))
+      → ¬ IsMax i
+      → (j : Fin (n + 1)) → i < j ↔ last_cases (last n) succ i ≤ j
+  unfolding Nat.sub
+  succ_order-lt_iff_succ-le n _ hi _ =
+      obtain (eq-cast_succ_of_ne-last (simp IsMax.iff_eq-top at hi))
+        λ _ h. rw (← h) (simp (cast_succ-lt_iff_succ-le, last_cases-cast_succ) Iff.rfl)
 
-  pub succ-top : SuccOrder-succ (⊤ {α = ℕ∞}) ≡ ⊤
-  unfolding ENat WithTop
-  succ-top = refl
+  pub succ_order-succ-eq_of_max :
+      (n : ℕ) (i : Fin (n + 1)) → IsMax i → last_cases (last n) succ i ≐ i
+  unfolding Nat.sub
+  succ_order-succ-eq_of_max n _ hi =
+      subst⁻¹ (λ i. last_cases (last n) succ i ≐ i) (simp IsMax.iff_eq-top at hi)
+        (in_eq last_cases-last)
 
-  pub succ_add_order-succ-eq-add-one : (x : ℕ∞) → SuccOrder-succ x ≐ x + 𝟙
-  succ_add_order-succ-eq-add-one x = in_eq (
-      rec_top_coe {C = λ x. SuccOrder-succ x ≡ x + 𝟙} (simp (succ-top, top-add {α = ℕ∞} _))
-        (λ a. simp (succ-nat_cast, Nat.cast-add {R = ℕ∞} a 1)) x)
+  instance abbrev pub succ_order : {n : ℕ} → SuccOrder (Fin n)
+  succ_order {n} = elim n as (λ x. SuccOrder (Fin x)) [
+    | zero ↦ record {
+      succ = λ a. elim0 a;
+      le_succ' = succ_order-le-succ;
+      max_of_succ_le' = succ_order-max_of_succ-le;
+      succ_le_of_lt' = succ_order-succ-le_of_lt;
+    }
+    | suc n ↦
+        SuccOrder.of_core (λ i. last_cases {motive = λ _. Fin (n + 1)} (last n) succ i)
+          (succ_order-lt_iff_succ-le n) (succ_order-succ-eq_of_max n)
+  ]
 
-  instance abbrev pub succ_add_order : SuccAddOrder ℕ∞
-  succ_add_order = record {
-    to_succ_order = succ_order;
-    succ_eq_add_one' = succ_add_order-succ-eq-add-one;
-  }
+  pub order_succ-eq : {n : ℕ} → Order.succ ≡ λ i. last_cases (last n) succ i
+  unfolding Order.succ
+  order_succ-eq = refl
 
-  pub add-one-le_iff : {m n : ℕ∞} (hm : m ≢ ⊤) → m + 𝟙 ≤ n ↔ m < n
-  add-one-le_iff hm = Order.add-one-le_iff_of_not-IsMax (not-IsMax_iff_ne-top.1 hm)
+  pub order_succ_apply : {n : ℕ} (i : Fin (n + 1)) → Order.succ i ≡ last_cases (last n) succ i
+  unfolding Order.succ
+  order_succ_apply i = refl
 
-  pub add-one-le_iffᵖ : {m n : ℕ∞} (hm : m ≢ ⊤) → m + 𝟙 ≤ᵖ n ≡ m <ᵖ n
-  add-one-le_iffᵖ hm = propext (add-one-le_iff hm)
+  pub order_succ-last : (n : ℕ) → Order.succ (last n) ≡ last n
+  unfolding Order.succ
+  order_succ-last n = simp last_cases-last
 
-  pub add-one-le_iff' : {m n : ℕ∞} (hn : n ≢ ⊤) → m + 𝟙 ≤ n ↔ m < n
-  add-one-le_iff' hn = Order.add-one-le_iff_of_not-IsMax' (not-IsMax_iff_ne-top.1 hn)
+  pub order_succ-cast_succ : {n : ℕ} (i : Fin n) → Order.succ (cast_succ i) ≡ succ i
+  unfolding Order.succ
+  order_succ-cast_succ i = simp last_cases-cast_succ
 
-  pub nat_cast-add-one-le_iff : {m : ℕ} {n : ℕ∞} → ℕ↑ m + 𝟙 ≤ n ↔ ℕ↑ m < n
-  nat_cast-add-one-le_iff = search (add-one-le_iff, nat_cast-ne-top)
+  pub pred_order-pred-eq_of_min : (n : ℕ) (i : Fin (n + 1)) → IsMin i → cases (#' 0) cast_succ i ≐ i
+  unfolding cases induction induction-go
+  pred_order-pred-eq_of_min n _ hi =
+      subst⁻¹ (λ i. cases (#' 0) cast_succ i ≐ i) (simp IsMin.iff_eq-bot at hi) in_refl
 
-  pub add-one-le-nat_cast_iff : {m : ℕ∞} {n : ℕ} → m + 𝟙 ≤ ℕ↑ n ↔ m < ℕ↑ n
-  add-one-le-nat_cast_iff = search (add-one-le_iff', nat_cast-ne-top)
+  instance abbrev pub pred_order : {n : ℕ} → PredOrder (Fin n)
+  pred_order {n} = elim n as (λ x. PredOrder (Fin x)) [
+    | zero ↦ record {
+      pred = λ a. elim0 a;
+      pred_le' = λ a. elim0 a;
+      min_of_le_pred' = λ a. elim0 a;
+      le_pred_of_lt' = λ a _. elim0 a;
+    }
+    | suc n ↦
+        PredOrder.of_core (λ i. cases {motive = λ _. Fin (n + 1)} (#' 0) cast_succ i)
+          (λ _ hi _.
+            obtain (eq-succ_of_ne-zero (simp (IsMin.iff_eq-bot {α = Fin (n + 1)} {a = _}) at hi))
+              λ (_ : Fin n) h. rw h (simp (cases_succ, le-cast_succ_iff) ↔_refl))
+          (pred_order-pred-eq_of_min n)
+  ]
 
-  pub lt-add-one_iff : {m n : ℕ∞} (hn : n ≢ ⊤) → m < n + 𝟙 ↔ m ≤ n
-  lt-add-one_iff hn = Order.lt-add-one_iff_of_not-IsMax (not-IsMax_iff_ne-top.1 hn)
+  pub order_succ-lt_iff : {n : ℕ} {i j : Fin n} → Order.succ j < i ↔ j.val + 1 < i.val
+  unfolding ◌<ᵖ◌
+  order_succ-lt_iff {n = zero} {i} =
+      let l : Nat.Le (suc i.val) zero = dec (law i) in
+      absurd (out_false (
+        Nat.Le-unfold (suc i.val) zero l.out (λ m. zero ≡ᵖ m →ᵖ ⊥ᵖ) (in_all λ h. cc (out_eq h))
+          (λ _ _. in_all λ h. cc (out_eq h))
+        ⬝ in_refl))
+  order_succ-lt_iff {n = suc n} {i} {j} = dec_iff (
+      last_cases {motive = λ j. El (Order.succ j <ᵖ i ↔ᵖ j.val + 1 <ᵖ i.val)}
+        (rw order_succ-last
+          (by_denial (reify atomₛ) (grind only (nat_arith, fin_arith, atoms, lt_def, law i))))
+        (λ j'.
+          rw order_succ-cast_succ (
+            by_denial (reify atomₛ)
+              (grind only (nat_arith, fin_arith, atoms, lt_def, val-succ j'))))
+        j)
 
-  pub lt-add-one_iff' : {m n : ℕ∞} (hm : m ≢ ⊤) → m < n + 𝟙 ↔ m ≤ n
-  lt-add-one_iff' hm = Order.lt-add-one_iff_of_not-IsMax' (not-IsMax_iff_ne-top.1 hm)
+  pub order_pred-eq : {n : ℕ} → Order.pred {α = Fin (n + 1)} ≡ λ i. cases (#' 0) cast_succ i
+  unfolding Order.pred
+  order_pred-eq = refl
 
-  pub lt-two_iff : {n : ℕ∞} → n < # 2 ↔ n ≤ 𝟙
-  lt-two_iff = rw (← one-add-one-eq-two) (lt-add-one_iff one-ne-top)
+  pub order_pred_apply : {n : ℕ} (i : Fin (n + 1)) → Order.pred i ≡ cases (#' 0) cast_succ i
+  unfolding Order.pred
+  order_pred_apply i = refl
 
-  pub lt-nat_cast-add-one_iff : {m : ℕ∞} {n : ℕ} → m < ℕ↑ n + 𝟙 ↔ m ≤ ℕ↑ n
-  lt-nat_cast-add-one_iff = search (lt-add-one_iff, nat_cast-ne-top)
+  pub order_pred-zero : (n : ℕ) → Order.pred (#' {α = Fin (n + 1)} 0) ≡ #' 0
+  unfolding cases induction induction-go Order.pred
+  order_pred-zero n = refl
 
-  pub nat_cast-lt-add-one_iff : {m : ℕ} {n : ℕ∞} → ℕ↑ m < n + 𝟙 ↔ ℕ↑ m ≤ n
-  nat_cast-lt-add-one_iff = search (lt-add-one_iff', nat_cast-ne-top)
+  pub order_pred-succ : {n : ℕ} (i : Fin n) → Order.pred (succ i) ≡ cast_succ i
+  unfolding cases induction induction-go Order.pred
+  order_pred-succ i = refl
 
-  pub le-sub-one_of_lt : {a b : ℕ∞} (h : a < b) → a ≤ b - 𝟙
-  le-sub-one_of_lt {a} {b} h =
-      rec_top_coe {C = λ b. a < b → a ≤ b - 𝟙} (λ _. rw top-sub-one le-top)
-        (λ n hn. le-sub_of_add-le_right one-ne-top ((add-one-le_iff' (nat_cast-ne-top n)).1 hn)) b h
+  pub lt-order_pred_iff : {n : ℕ} {i j : Fin n} → i < Order.pred j ↔ i.val + 1 < j.val
+  unfolding ◌<ᵖ◌
+  lt-order_pred_iff {n = zero} {i} =
+      let l : Nat.Le (suc i.val) zero = dec (law i) in
+      absurd (out_false (
+        Nat.Le-unfold (suc i.val) zero l.out (λ m. zero ≡ᵖ m →ᵖ ⊥ᵖ) (in_all λ h. cc (out_eq h))
+          (λ _ _. in_all λ h. cc (out_eq h))
+        ⬝ in_refl))
+  lt-order_pred_iff {n = suc n} {i} {j} =
+      cases {motive = λ j. i < Order.pred j ↔ i.val + 1 < j.val}
+        (rw order_pred-zero (
+          dec_iff (
+            by_denial (reify atomₛ)
+              (grind only (nat_arith, fin_arith, atoms, lt_def, Nat.zero-mod (n + 1))))))
+        (λ j'. rw order_pred-succ (
+          dec_iff (
+            by_denial (reify atomₛ)
+              (grind only (nat_arith, fin_arith, atoms, lt_def, val-succ j')))))
+        j
 
-  pub mod WithBot where
-    pub lt-add-one_iff : {n : Root.WithBot ℕ∞} {m : ℕ} → n < ℕ↑ m + 𝟙 ↔ n ≤ ℕ↑ m
-    lt-add-one_iff {n} {m} = rw (← Nat.cast-add {R = Root.WithBot ℕ∞} m 1) (
-        Root.WithBot.rec_bot_coe {C = λ n. n < ↑⊥ (ℕ↑ (m + 1)) ↔ n ≤ ℕ↑ m}
-          (simp (Root.WithBot.bot-lt-coe {α = ℕ∞} _, bot-le {α = Root.WithBot ℕ∞} {a = _}, logic)
-            tt)
-          (λ a. Iff.trans Root.WithBot.coe-lt-coe (
-            simp (Nat.cast-add {R = ℕ∞} m 1, ENat.lt-add-one_iff (nat_cast-ne-top m),
-                ← Root.WithBot.coe-le-coe {a = a} {b = ℕ↑ m})
-              Iff.rfl))
-          n)
-
-    pub add-one-le_iff : {n : ℕ} {m : Root.WithBot ℕ∞} → ℕ↑ n + 𝟙 ≤ m ↔ ℕ↑ n < m
-    add-one-le_iff {n} {m} =
-        Root.WithBot.rec_bot_coe {C = λ m. ℕ↑ n + 𝟙 ≤ m ↔ ℕ↑ n < m}
-          (λ h.
-              or_elim (Root.WithBot.add-eq-bot.0 (le-bot_iff.0 h))
-                (λ e. absurd (Root.WithBot.nat_cast-ne-bot n e))
-                λ e. absurd (Root.WithBot.one-ne-bot e),
-            λ h. absurd (not-lt-bot h))
-          (λ a.
-            let e : ℕ↑ {R = ℕ∞} (n + 1) ≡ ℕ↑ n + 𝟙 = nat_cast-add n 1 ∙ ap (ℕ↑ n +◌) nat_cast-one in
-            rw (← Root.WithBot.coe-one {α = ℕ∞}, ← nat_cast-one,
-                Root.WithBot.coe-nat_cast {α = ℕ∞} 1, ← Nat.cast-add {R = Root.WithBot ℕ∞} n 1,
-                ← Root.WithBot.coe-nat_cast {α = ℕ∞} (n + 1),
-                ← Root.WithBot.coe-nat_cast {α = ℕ∞} n)
-              (simp (Root.WithBot.coe-le-coe, Root.WithBot.coe-lt-coe, e)
-                (ENat.add-one-le_iff (nat_cast-ne-top n))))
-          m
-
-    pub add-one-le-nat_cast_iff : {n : Root.WithBot ℕ∞} {m : ℕ} → n + 𝟙 ≤ ℕ↑ m ↔ n < ℕ↑ m
-    add-one-le-nat_cast_iff {n} {m} =
-        Root.WithBot.rec_bot_coe {C = λ n. n + 𝟙 ≤ ℕ↑ m ↔ n < ℕ↑ m}
-          (let z : ⊥ₒ {α = Root.WithBot ℕ∞} + 𝟙 ≡ ⊥ₒ = Root.WithBot.add-eq-bot.1 (or_inl refl) in
-            (λ _. Root.WithBot.bot-lt-nat_cast m, λ _. rw z bot-le))
-          (λ a.
-            rw (← Root.WithBot.coe-one, ← Root.WithBot.coe-add, ← Root.WithBot.coe-nat_cast m)
-              (simp (Root.WithBot.coe-le-coe, Root.WithBot.coe-lt-coe)
-                (add-one-le_iff' (nat_cast-ne-top m))))
-          n
-
-    pub add-one-le-zero_iff : (n : Root.WithBot ℕ∞) → n + 𝟙 ≤ 𝟘 ↔ n ≡ ⊥ₒ
-    add-one-le-zero_iff n = simp (add-one-le-nat_cast_iff, Root.WithBot.lt-zero_iff_eq-bot) Iff.rfl
-
-pub from ENat use succ_order as ENat-succ_order, succ_add_order as ENat-succ_add_order
+pub from Fin use succ_order as Fin-succ_order, pred_order as Fin-pred_order
 
 -- ── rulesets
 pub ruleset simps =
-    (ENat.succ-nat_cast, ENat.WithBot.add-one-le-zero_iff, ENat.lt-two_iff, ENat.succ-top)
+    (Fin.order_pred-zero, Fin.order_pred-succ, Fin.order_succ-cast_succ, Fin.order_succ-last)

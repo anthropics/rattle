@@ -1,26 +1,27 @@
--- expect: reject [Unsolved] test
+-- expect: reject [Unsolved] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A right program that antt refuses as unsolved: `b` can only be `tt`. Whether the tube `pathOf b j` starts at the cap, `gw ?b ≡ w tt`, cannot be decided until `b` is, so a metavariable
--- stands for the composition (docs/elaborator/s5 §5.3). Only the path's end at `i = 0`, where the composition is `pathOf ?b 1`, that is `w ?b`, would decide `b`, and it is stuck on
--- what stands for the composition. To compute that face would be to compute with a composition that is not yet known to have its type.
--- With `b` written out: accept/cubical/ABlankThatOnlyACompositionsOwnFaceDecidesTwin.antt.
-data B : Type 0 where
-  tt ff : B
+-- A right program that antt does not finish: `m` can only be `zero`. `sq m` stands bare where a square is wanted, so antt η-expands it over two cubes. The inner cube's boundary, `pt (pick ?m x) ≡ pt x`,
+-- cannot be decided until `m` is, so a metavariable stands for the inner cube. Only the outer boundary, `λ j. ln ?m j ≡ λ j. ln zero j`, would decide `m`, and it is stuck on what stands for the inner cube. A written
+-- `λ i j.` pays the same price: ABlankThatOnlyTheOuterBoundaryOfACubeInACubeDecides.antt. With `m` written out it is admitted: accept/cubical, this name and `Twin`.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+abbrev pick : ℕ → ℕ → ℕ
+pick zero n = n
+pick (suc m) n = zero
 
 abbrev Path : (A : Type 0) → A → A → Type 0
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-data W : Type 0 where
-  w : B → W
+data T (p : ℕ → ℕ) : Type 0 where
+  pt : ℕ → T p
+  ln : (n : ℕ) (j : 𝕀) → T p [ j = 0 ↦ pt (p n) | j = 1 ↦ pt (p n) ]
+  sq : (n : ℕ) (i j : 𝕀) → T p [ i = 0 ↦ ln n j | i = 1 ↦ ln n j | j = 0 ↦ pt (p n) | j = 1 ↦ pt (p n) ]
 
-abbrev gw : B → W
-gw tt = w tt
-gw ff = w ff
+abbrev SqT : ℕ → Type 0
+SqT x = (i : 𝕀) → Path (T (λ n. pick n x)) (pt x) (pt x) [ i = 0 ↦ λ j. ln zero j | i = 1 ↦ λ j. ln zero j ]
 
-abbrev pathOf : (b : B) → Path W (gw b) (w b)
-pathOf tt = λ _. w tt
-pathOf ff = λ _. w ff
-
-abbrev test : Path W (w tt) (w tt)
-test = let b : B = _ in λ i. hcom 0 1 (w tt) [ i = 0 ↦ j. pathOf b j | i = 1 ↦ _. w tt ]
+abbrev f : ℕ → ℕ
+f x = let m : ℕ = _ in let s : SqT x = sq m in zero

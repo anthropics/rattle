@@ -2,23 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod TablesOf {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod ImplReaderEnter {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.flat.crate.given {𝓁} as goal
 from Rattle.flat.specs.Internal.Flow use KeepsFlow
-from Rattle.flat.specs.Internal.Holding use ValuesExist
-from Rattle.flat.specs.Internal.Locals use GoesOn
-from Rattle.flat.specs.Internal.Mir.Listing use ReadsTables
+from Rattle.flat.specs.Internal.Holding use ArgumentsExist, StaysBacked
+from Rattle.flat.specs.Lemmas.Readers.Mir.Entering use IsKeeping
 use Rattle.goal_lemmas.specs.LargeLoops as loops
-from Rattle.tables.specs.Lemmas.Lists use HasGiven
+from std.Path use ◌≡◌
 
-abbrev pub from_mir-callees-tables_of : goal.from_mir-callees-tables_of-given {1}
-from_mir-callees-tables_of = record {
-  loop-argument = λ now.
-      loops.Yielded now.argument-iterator-initial now.argument-iterator λ argument-yielded. record {
-        given : HasGiven now.argument-iterator-initial argument-yielded now.argument-iterator;
-        meaning : ReadsTables now.args.r.old now.r.old argument-yielded now.tables;
-        exists : GoesOn now.args.r.old now.r.old × ValuesExist now.r.old.l now.tables;
-        flows : KeepsFlow now.args.r.old.l.b now.r.old.l.b;
-      };
+abbrev pub from_mir-impl-Reader-enter : goal.from_mir-impl-Reader-enter-given {1}
+from_mir-impl-Reader-enter = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. record {
+          meaning :
+              (now.self.old ≡ record now.self-initial.old { l = now.self.old.l })
+              × IsKeeping now.args.self.old now.self-initial.old.l now.self.old.l index-at
+              × (now.self.old.l.arguments ≡ now.self-initial.old.l.arguments);
+          flows : KeepsFlow now.args.self.old.l.b now.self.old.l.b;
+          exists : StaysBacked now.args.self.old.l now.self.old.l × ArgumentsExist now.self.old.l;
+        };
 }

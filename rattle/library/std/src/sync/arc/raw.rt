@@ -1,36 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An owner as a raw pointer to its value.
+#![dialect(Rust)]
 
-use core::mem::offset_of;
-use crate::intrinsics;
-use super::{Arc, ArcInner};
+use core::sync::atomic::Ordering::{AcqRel, Acquire};
+use core::sync::atomic::{AtomicU32, AtomicUsize};
+use crate::fmt::{self, Debug, Formatter};
+use super::futex;
 
-impl<T> Arc<T> {
-    /// The pointer still counts as an owner. This asks for `Drop`, as `mem::forget` does.
-    #[inline]
-    pub fn into_raw(this: Arc<T>) -> *const T
-    where
-        T: Drop,
-        ensures* { specs.arc.raw_owner (types.sync-arc-Arc-name T-name) T-name result this-model }
-        total_if { ⊤ }
-        panics_only_if { ⊥ }
-        spec defaults { record { ends = λ _. tt; panics = λ cause. absurd cause } }
-    {
-        let inner = this.0;
-        intrinsics::forget(this);
-        let place: *mut ArcInner<T> = unsafe { intrinsics::retype(inner) };
-        unsafe { &raw const (*place).value }
+/// Makes a number of threads wait for one another. It can be used again at once.
+pub struct Barrier {
+    threads: usize,
+    /// How many calls of `wait` there have been.
+    arrivals: AtomicUsize,
+    /// How many rounds have ended, wrapping around.
+    rounds: AtomicU32,
+}
+
+impl Barrier {
+    pub const fn new(threads: usize) -> Barrier {
+        Barrier { threads, arrivals: AtomicUsize::new(0), rounds: futex::zero() }
     }
 
-    #[inline]
-    pub unsafe fn from_raw(value: *const T) -> Arc<T>
-        ghost model: { specs.Model }
-        requires* { specs.arc.raw_owner (types.sync-arc-Arc-name T-name) T-name value model }
-        ensures* { specs.fact (result-model ≡ model) }
+    #[partial]
+    pub fn wait(&self) -> BarrierWaitResult
+        panics_only_if { ⊥ }
     {
-        let start = intrinsics::addr(value) - offset_of!(ArcInner<T>, value);
-        Arc(unsafe { intrinsics::retype(intrinsics::with_addr(value, start)) })
+        if self.threads <= 1 {
+            return BarrierWaitResult { is_leader: true };
+        }
+
+        let ticket = self.arrivals.fetch_add(1, AcqRel);
+        if ticket % self.threads == self.threads - 1 {
+            self.rounds.fetch_add(1, AcqRel);
+            futex::wake_all(&self.rounds);
+            return BarrierWaitResult { is_leader: true };
+        }
+
+        let round = (ticket / self.threads) as u32;
+        loop {
+            let ended = self.rounds.load(Acquire);
+            if ended.wrapping_sub(round) as i32 > 0 {
+                return BarrierWaitResult { is_leader: false };
+            }
+            futex::wait(&self.rounds, ended);
+        }
+    }
+}
+
+impl Debug for Barrier {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("Barrier { .. }")
+    }
+}
+
+#[derive(Debug)]
+pub struct BarrierWaitResult {
+    is_leader: bool,
+}
+
+impl BarrierWaitResult {
+    /// Whether this thread was the last of its round to arrive.
+    pub fn is_leader(&self) -> bool {
+        self.is_leader
     }
 }

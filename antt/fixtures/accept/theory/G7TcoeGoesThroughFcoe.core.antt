@@ -1,20 +1,14 @@
 -- expect: accept
--- theory: G7
+-- theory: G8, S6
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G7: tcoe goes through fcoe, and moves its line of indices by
--- mcoe. (Cavallo-Harper's Fig. 8 prints coe there; their Lemma 6.8 has mcoe.)
+-- docs/kernel/theory-data.md, row G8 with a face on a diagonal i = i' (S6).
 
-data Fam (A : Type 0) (B : A → Type 0) : (x : A) → (y : B x) → Type 0 where
-  mk : (a : A) (b : B a) → Fam A B a b
-  lp : (a : A) (b : B a) (i : 𝕀) → Fam A B a b [i = 0 ↦ mk a b | i = 1 ↦ mk a b]
+data T (A : Type 0) : Type 0 where
+  inc : A → T A
+  d : (a : A) (i j : 𝕀) → T A [i = j ↦ inc a]
 
-row : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (r s : 𝕀) (a1 a2 : 𝕀) (e : 𝕀 → A r)
-  (g : (y : 𝕀) → B r (e y)) (t : Fam (A r) (B r) (e a1) (g a1)) → Path
-  (Fam (A s) (B s) (coe r s (w. A w) (e a2)) (coe r s (w. B w (coe r w (v. A v) (e a2))) (g a2)))
-  (tcoe r s (z. Fam (A z) (B z)) ⟨e a2, g a2⟩ (fcoe a1 a2 (y. Fam (A r) (B r) (e y) (g y)) t))
-  (fcoe a1 a2
-    (y. Fam (A s) (B s) (coe r s (w. A w) (e y)) (coe r s (w. B w (coe r w (v. A v) (e y))) (g y)))
-    (tcoe r s (z. Fam (A z) (B z)) ⟨e a1, g a1⟩ t))
-row = λ A B (r s a1 a2 : 𝕀) e g t. ⟨_⟩ tcoe r s (z. Fam (A z) (B z)) ⟨e a2, g a2⟩
-  (fcoe a1 a2 (y. Fam (A r) (B r) (e y) (g y)) t)
+row : (A : 𝕀 → Type 0) (r s i j : 𝕀) (a : A r) → Path (T (A s)) (coe r s (z. T (A z)) (d (A r) a i j))
+  (hcom s r (T (A s)) [i = j ↦ y. coe y s (z. T (A z)) (inc (coe r y (z. A z) a))]
+    (d (A s) (coe r s (z. A z) a) i j))
+row = λ A (r s i j : 𝕀) a. ⟨_⟩ coe r s (z. T (A z)) (d (A r) a i j)

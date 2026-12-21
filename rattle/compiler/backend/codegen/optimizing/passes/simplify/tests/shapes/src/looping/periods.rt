@@ -1,62 +1,61 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-// A loop that reads a short table round and round reads each place by itself.
+// The second key of a pivot that was touched before the loop is loaded ahead of the tie's branch.
 use crate::Run;
-use crate::lines::{at, bin, branch, done, jump, load, local, open, set, store, words};
-use machine::{Scale, Width};
-use mid::{Addr, BinOp, Cond, Func, Index, Inst, Reg};
+use crate::lines::{at, bin, branch, branches, give, jump, load, local, open, set, store, words};
+use machine::Width;
+use mid::{BinOp, Cond, Func, Inst, Reg};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 
-const KEY: i32 = 64;
+const PIVOT: Reg = Reg { id: 0 };
 
-fn nth(base: Addr, place: Reg) -> Addr {
-    let (reg, scale) = (place, Scale::X1);
-    let index = Index::Scaled { reg, scale };
-    Addr { index, ..base }
+const ITEM: Reg = Reg { id: 1 };
+
+fn below(f: &mut Func, dst: Reg, lhs: Reg, rhs: Reg) {
+    let test = words(Cond::Ult, lhs, reg(rhs));
+    build::push(f, Inst::Set { test, dst });
 }
 
-fn masks(f: &mut Func, start: u64) {
+/// Counts the items below the pivot, after a store at that distance from it.
+fn counts(f: &mut Func, touched: i32) {
     let entry = open(f, 3);
-    let (head, turn, after) = (build::label(f), build::label(f), build::label(f));
-    let (count, place, key, byte) = (local(f), local(f), local(f), local(f));
-    set(f, count, imm(start));
+    let (head, tie, order) = (build::label(f), build::label(f), build::label(f));
+    let (join, after) = (build::label(f), build::label(f));
+    let (count, key, least, flag) = (local(f), local(f), local(f), local(f));
+    store(f, Width::W64, at(PIVOT, touched), imm(5));
+    set(f, count, imm(0));
     jump(f, entry, head);
     build::start(f, head);
+    load(f, Width::W64, key, at(ITEM, 0));
+    load(f, Width::W64, least, at(PIVOT, 0));
+    branch(f, head, words(Cond::Eq, key, reg(least)), tie, order);
+    build::start(f, tie);
+    load(f, Width::W64, least, at(PIVOT, 8));
+    below(f, flag, ITEM, least);
+    jump(f, tie, join);
+    build::start(f, order);
+    below(f, flag, key, least);
+    jump(f, order, join);
+    build::start(f, join);
+    bin(f, BinOp::Add, count, reg(count), reg(flag));
+    store(f, Width::W64, at(ITEM, 0), reg(count));
+    bin(f, BinOp::Add, ITEM, reg(ITEM), imm(8));
     branch(
         f,
+        join,
+        words(Cond::Ult, ITEM, reg(Reg { id: 2 })),
         head,
-        words(Cond::Ult, count, reg(Reg { id: 1 })),
-        turn,
         after,
     );
-    build::start(f, turn);
-    bin(f, BinOp::And, place, reg(count), imm(7));
-    load(f, Width::W8, key, nth(at(Reg { id: 2 }, KEY), place));
-    load(f, Width::W8, byte, nth(at(Reg { id: 0 }, 0), count));
-    bin(f, BinOp::Xor, byte, reg(byte), reg(key));
-    store(f, Width::W8, nth(at(Reg { id: 0 }, 0), count), reg(byte));
-    bin(f, BinOp::Add, count, reg(count), imm(1));
-    jump(f, turn, head);
     build::start(f, after);
-    done(f, after);
-}
-
-fn reads_one_place(f: &Func) -> bool {
-    for row in 0..f.ninsts {
-        if let Inst::Load { addr, .. } = f.insts[row] {
-            if matches!(addr.index, Index::None) && addr.disp >= KEY {
-                return true;
-            }
-        }
-    }
-    false
+    give(f, after, reg(count));
 }
 
 pub fn cases(r: &mut Run) {
-    masks(&mut r.f, 0);
-    assert!(reads_one_place(r.simplified(true)));
-    masks(&mut r.f, 3);
-    assert!(!reads_one_place(r.simplified(true)));
+    counts(&mut r.f, 8);
+    assert!(branches(r.simplified(false)) == 1);
+    counts(&mut r.f, 16);
+    assert!(branches(r.simplified(false)) == 2);
 }

@@ -1,60 +1,91 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A ladder of tests of a narrow value for numbers is written on whole words, which a switch takes.
+//! A word that is below another is no further than it after one step.
 
-ghost { from Rattle.simplify.specs.Kept use Good };
-ghost { from Rattle.simplify.specs.Walk.Conditions use KeptTest, LiveTest };
-ghost { from Rattle.simplify.specs.Walk.Told use WalkOk, out_of };
+ghost { from Rattle.mid.types use Test-Type as Test };
+ghost { from Rattle.simplify.specs.Rules.Gaps use Asked, SaysOf };
+ghost { from Rattle.simplify.specs.Rules.Steps use IsOrder, Moved as Moved_ };
+ghost { from Rattle.simplify.specs.Walk.Conditions use LiveTest };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_ };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::branches::ladders;
-use crate::walk::arith;
-use crate::walk::deciding::conditions::unextended;
-use crate::walk::deciding::ways;
-use crate::walk::state::{Dest, Stage, Walk};
-use machine::Width;
-use mid::{Operand, Test};
-use mid_func::operand::{imm, same};
+use crate::values::known::Truth;
+use crate::walk::arith::parts_of;
+use crate::walk::deciding::conditions::recorded_int;
+use crate::walk::state::Tables;
+use crate::walk::tables::values::Values;
+use ids::Label;
+use machine::{Size, Width};
+use mid::{Cond, Func, Operand, Test};
+use mid_flow::dom::Dom;
 use support::word;
 
-/// Whether the block ends in a rung of a ladder that is long enough to be joined.
-pub fn ends_rung(w: &Walk) -> bool
-    requires { WalkOk w.now × Good w.now.f.now }
+/// The word to whose low bits `a` adds `by`.
+fn before(out: &Func, v: &Values, w: Width, a: Operand, by: u64) -> Option<Operand>
+    requires { Readable_ out.now v.now × Live out.now a }
+    ensures { IfSome result (Moved_ out.now v.now w a by) }
 {
-    let least = match w.stage {
-        Stage::Early => ladders::MIN_RUNGS,
-        Stage::Last => ladders::MIN_LATE_RUNGS,
-    };
-    ladders::is_in_ladder(w.f, w.analyses, w.block, least)
+    let wide = parts_of(out, v, Size::S64, a);
+    if word::low(w, wide.by) == by {
+        return Some(wide.from);
+    }
+    if let Width::W64 = w {
+        return None;
+    }
+    let narrow = parts_of(out, v, Size::S32, a);
+    if word::low(w, narrow.by) == by {
+        Some(narrow.from)
+    } else {
+        None
+    }
 }
 
-/// The test on a whole word, where it asks for a number.
-pub fn widened(w: &mut Walk, test: Test) -> Test
-    requires { WalkOk w.old × LiveTest (out_of w.old) test }
-    ensures { KeptTest w.old w.new test result }
+/// Decides `low < high`, where one of them took a step toward the other.
+fn less(
+    out: &Func,
+    t: &Tables,
+    dom: &Dom,
+    at: Label,
+    order: Cond,
+    w: Width,
+    low: Operand,
+    high: Operand,
+) -> Truth
+    requires {
+        Asked out.now t.now dom.now at × Live out.now low × Live out.now high × IsOrder order
+    }
+    ensures { SaysOf out.now t.now dom.now at (Test.Int order w low high) result }
 {
-    let Test::Int {
-        cond,
-        w: width,
-        lhs,
-        rhs: Operand::Imm { bits },
-    } = test
-    else {
-        return test;
+    if let Some(x) = before(out, &t.values, w, high, 1) {
+        if let Truth::Holds = recorded_int(&t.table, dom, at, order, w, x, low) {
+            return Truth::Fails;
+        }
+    }
+    if let Some(x) = before(out, &t.values, w, low, word::mask(w)) {
+        if let Truth::Holds = recorded_int(&t.table, dom, at, order, w, high, x) {
+            return Truth::Fails;
+        }
+    }
+    Truth::Unknown
+}
+
+pub fn decide(out: &Func, t: &Tables, dom: &Dom, at: Label, test: Test) -> Truth
+    requires { Asked out.now t.now dom.now at × LiveTest out.now test }
+    ensures { SaysOf out.now t.now dom.now at test result }
+{
+    let Test::Int { cond, w, lhs, rhs } = test else {
+        return Truth::Unknown;
     };
-    if width == Width::W64 || !ways::is_equality(cond) {
-        return test;
-    }
-    let asked = unextended(w.out, &w.t.values, width, lhs);
-    let whole = arith::zext(w, Dest::Fresh, width, lhs);
-    let found = unextended(w.out, &w.t.values, width, whole);
-    if !same(found, asked) || !w.t.values.known_of(whole).fits(width) {
-        return test;
-    }
-    Test::Int {
-        cond,
-        w: Width::W64,
-        lhs: whole,
-        rhs: imm(word::low(width, bits)),
+    match cond {
+        Cond::Ult => less(out, t, dom, at, Cond::Ult, w, lhs, rhs),
+        Cond::Uge => less(out, t, dom, at, Cond::Ult, w, lhs, rhs).opposite(),
+        Cond::Ugt => less(out, t, dom, at, Cond::Ult, w, rhs, lhs),
+        Cond::Ule => less(out, t, dom, at, Cond::Ult, w, rhs, lhs).opposite(),
+        Cond::Slt => less(out, t, dom, at, Cond::Slt, w, lhs, rhs),
+        Cond::Sge => less(out, t, dom, at, Cond::Slt, w, lhs, rhs).opposite(),
+        Cond::Sgt => less(out, t, dom, at, Cond::Slt, w, rhs, lhs),
+        Cond::Sle => less(out, t, dom, at, Cond::Slt, w, rhs, lhs).opposite(),
+        Cond::Eq | Cond::Ne => Truth::Unknown,
     }
 }

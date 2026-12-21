@@ -1,296 +1,286 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A statement on vectors that goes one lane at a time. The code goes first, since MIR may have to
--- choose the bits that it finds.
+-- A statement on vectors, for both readers. MIR goes first, as it touches no memory.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Data use IsThere, datum_of, made_of, making
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Internal.Data use Goes, datum_of, made_of, making
 from Rattle.flat.specs.Internal.Invoking use HoldEach
+from Rattle.flat.specs.Internal.Operating use HoldsNumber
 from Rattle.flat.specs.Internal.Operating.Intrinsics use AreGiven
-from Rattle.flat.specs.Internal.Operating.Slow use
-    AreDescribed, CanStart, Deed, HoldsLanes, IsTask, lanes_made, operand_count, size_made
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating use Has
+from Rattle.flat.specs.Internal.Operating.Lanes use
+    AreAlike, AreEither, AreSpread, How, IsInteger, IsMadeFor, IsSize, IsWork, Means, Suits,
+    lane_count, result_type, width_for
+from Rattle.flat.specs.Internal.Operating.Listed use IsMove
+from Rattle.flat.specs.Internal.Types use is_signed
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Holding use holds_less
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating use Has, has_lasts
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Intrinsics use FetchesEach
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Vectors use operates_less
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Viewing use
-    Follows, HasBits, IsMade, faults_unread, plans
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use
-    Reaches, Suits, covers_making, reaches_then
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use are_earlier, only_memory
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Planning use
+    Gave, IsResult, faults_unread, is_result, operates
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use FetchesOne, reaches_then
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Spreading use fills_vector
 from Rattle.flat.specs.Open use count
 from Rattle.flat.types use
-    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, lanes-sides-Sides as Sides,
-    lanes-tasks-Task as Task
-from Rattle.flat_rules.specs.Lemmas.Reading.Finding use finds_by_moving
-from Rattle.flat_rules.specs.Lemmas.Reading.Keeping use IsLike, held_again
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, moves_less
-from Rattle.flat_rules.specs.Lemmas.Reading.Obeying use flat_obeys, has_without, settled_without
-from Rattle.flat_rules.specs.Lemmas.Reading.Places use unless_ill_typed
+    data-Datum as Datum, data-Lowerer as Lowerer, data-Type as Written-Type, lanes-Work as Work
+from Rattle.flat_rules.specs.Lemmas.Reading.Giving use ignores_steps
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, covers_nothing, moves_less
+from Rattle.flat_rules.specs.Lemmas.Reading.Obeying use flat_obeys
+from Rattle.flat_rules.specs.Lemmas.Reading.Places use evaluates_by_finding
+from Rattle.flat_rules.specs.Lemmas.Reading.Places.Loading use says_less, under_less
 use Rattle.flat_rules.specs.Reading.Data as Kept
-from Rattle.flat_rules.specs.Reading.Data use IsEarlier, MayGet, Regs
-from Rattle.flat_rules.specs.Reading.Evaluating use Evaluates
-from Rattle.flat_rules.specs.Reading.Known use
-    Code, IsSettled, Run, base, reader_of, stored, this, uses
-from Rattle.flat_rules.specs.Reading.Moving use Facts, IsFurther, IsWithin, Made, Travels
+from Rattle.flat_rules.specs.Reading.Data use Regs
+from Rattle.flat_rules.specs.Reading.Evaluating use Evaluates, anywhere
+from Rattle.flat_rules.specs.Reading.Known use Code, IsSettled, Run, reader_of, this
+from Rattle.flat_rules.specs.Reading.Moving use IsFurther, IsWithin, Made, nothing
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Reading.Following use knowing, later_again
+from Rattle.o3_lanes.specs.Bytes use KeepsBytes
+from Rattle.o3_lanes.specs.Lemmas.Bytes use
+    from_array_keeps_bytes, reinterpret_keeps_bytes, to_array_keeps_bytes
+from Rattle.o3_lanes.specs.Lemmas.Images use bytes_of_number
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
 from Rattle.o3_rules.specs.Lemmas.Reading.Values.Giving use finds_vector
-from Rattle.o3_rules.specs.Lemmas.Reading.Within use leaves_all
+from Rattle.o3_rules.specs.Lemmas.Values.Lanes use follows_less
+from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_number, image_of_typed, on_x86
 from Rattle.o3_tracking.specs.Homes use IsImage
 from Rattle.o3_tracking.specs.Known use Known, Scope
-from Rattle.o3_tracking.specs.Reading.Reader use Leaves, Shows, Taken, types
-from Rattle.o3_tracking.specs.Reading.Statements use At, run_reserved
-from Rattle.o3_tracking.specs.Reading.Vectors use CanOperate
-from Rattle.o3_tracking.specs.Reading.Within use Lasts
+from Rattle.o3_tracking.specs.Operands use image_of
+from Rattle.o3_tracking.specs.Reading.Reader use types
+from Rattle.o3_tracking.specs.Reading.Statements use run_reserved
+from Rattle.o3_tracking.specs.Reading.Vectors use CanOperate, needs_nans
 use Rattle.wide_run.specs.Run as Machine
-from RattleDenotation.Context use has_type
-from RattleDenotation.Expressions use read
-from RattleLanguage.Bytes use Bytes
+from Rattle.x64_refinement.specs.Convention use type_of
+from Rattle.x64_refinement.specs.Lemmas.Places.Digits use digit_is_byte
+from RattleDenotation.Context use Context, concrete
+from RattleDenotation.Expressions use Locals, read
+from RattleDenotation.Vectors use plan_for
+from RattleLanguage.Bytes use Bytes, digits
+from RattleLanguage.Layout use Layout, layout_of
 from RattleLanguage.Options use traverse
-from RattleLanguage.Syntax use Local, Operand, Ty, VectorOp, vector
-from RattleLanguage.Value use Value
-from RattleTrees.Tree use ◌>>=◌
+from RattleLanguage.Proofs.Information use ByteBelow, BytesBelow
+from RattleLanguage.Syntax use Local, Operand, Ty, VectorOp, u64, vector
+from RattleLanguage.Value use Byte, Value, no_provenance, uninit
 from native.List use get_elem?, length
-from std.Bool use true
-from std.List use List
-from std.Logic use inl, inr, ◌⊎◌
+from std.Bool use cond, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inr
 from std.Option use Option, none, some, some-injective
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+keeps_bytes :
+    (context : Context) (locals : Locals) (ty : Ty) (old : Value) (image : Bytes)
+    {operation : VectorOp} {source : Operand}
+    → IsMove operation source
+    → read context locals source ≡ some old
+    → IsImage context.declarations old image
+    → CanOperate context locals (KeepsBytes context ty old image) ty operation
+keeps_bytes context locals ty old image (IsMove.from_array a) =
+    from_array_keeps_bytes context ty image locals a old
+keeps_bytes context locals ty old image (IsMove.to_array a) =
+    to_array_keeps_bytes context ty image locals a old
+keeps_bytes context locals ty old image (IsMove.reinterprets a) =
+    reinterpret_keeps_bytes context ty image locals a old
+
+pub operates_less :
+    (context : Context) (locals : Locals) (ty : Ty) (operation : VectorOp)
+    (Holds Less : Value → Type 0)
+    → ((value : Value) → Holds value → Less value)
+    → CanOperate context locals Holds ty operation
+    → CanOperate context locals Less ty operation
+operates_less context locals ty operation _ _ less (nans, follows) = (nans,
+    follows_less
+      (plan_for context locals ty (cond (needs_nans context locals operation) nans 0) operation)
+      less follows)
 
 mod _ (it : Run) where
-  -- What is held outside memory stays while its values do.
-  held_while_left :
-      (scope : Scope) (taken : Taken) (place : Kept.Datum) (size : ℕ) (image : Bytes)
-      (now later : MirState) (regs new_regs : Regs) (bytes new : Machine.Bytes)
-      → IsEarlier place size taken.registers × ((pointer : ℕ) → ¬ (place ≡ Kept.memory pointer))
-      → Leaves (reader_of it) scope taken now regs bytes later new_regs new
-      → regs.state.base ≡ base it
-      → Kept.Holds (this it) it.program it.placement now regs bytes place 0 size image
-      → Kept.Holds (this it) it.program it.placement later new_regs new place 0 size image
-  held_while_left _ taken place size image now later regs new_regs bytes new (early, apart) leaves
-        has_base =
-      let like : IsLike it now later regs new_regs = record {
-        memory = leaves.memory;
-        tables = leaves.tables;
-        hiding = leaves.registers.hiding;
-        bases = (has_base, leaves.registers.base ∙ has_base);
-      } in
-      held_again it like bytes new 0 size (MayGet (this it) it.program it.placement now regs bytes)
-        (MayGet (this it) it.program it.placement later new_regs new) image place
-        (λ at used _ found. leaves.registers.values at (is_early place early at used) ∙ found)
-        λ pointer same. absurd (apart pointer same)
+  kept_below :
+      (now : MirState) (regs : Regs) (bytes : Machine.Bytes) (place : Kept.Datum) (address size : ℕ)
+      (less more : Bytes)
+      → BytesBelow size less more
+      → Kept.Holds (this it) it.program it.placement now regs bytes place address size more
+      → Kept.Holds (this it) it.program it.placement now regs bytes place address size less
+  kept_below now regs _ (Kept.scalar _ _) _ _ less more below (own, found, (each, rest, short)) =
+      (own, found,
+        (λ i inside. says_less (this it) regs.hiding now _ _ _ (below i inside) (each i inside),
+        rest, short))
+  kept_below now regs _ (Kept.vector _) _ _ less more below (own, found, (each, short)) = (own,
+      found,
+      (λ i inside. says_less (this it) regs.hiding now _ _ _ (below i inside) (each i inside),
+      short))
+  kept_below now regs _ (Kept.words _) _ _ less more below (all, found, each) = (all, found,
+      λ i inside. says_less (this it) regs.hiding now _ _ _ (below i inside) (each i inside))
+  kept_below now regs bytes (Kept.memory _) address size less more below (mark, points, under) =
+      (mark, points, under_less it now regs bytes mark address size less more below under)
+  kept_below _ _ _ Kept.blank _ _ less _ below unset =
+      λ i inside. still_unset (less i) (rw (← unset i inside) (below i inside))
     where
-      is_early : (own : Kept.Datum)
-          → IsEarlier own size taken.registers
-          → (at : ℕ) → uses it (stored own) size at
-          → at < taken.registers
-      is_early (Kept.scalar _ _) below _ same = rw same below
-      is_early (Kept.vector _) below _ same = rw same below
-      is_early (Kept.words _) below _ (index, inside, same) = rw same (below index inside)
-      is_early _ _ _ never = absurd never
+      still_unset : (own : Byte) → ByteBelow own uninit → own ≡ uninit
+      still_unset uninit _ = refl
+      still_unset _ never = absurd never
 
-mod _ (it : Run) (made : Made) (from : Code it) (scope : Scope) (target : Local)
-    (operation : VectorOp) where
-  mod _ (end : ℕ) (Gives : ℕ → Bytes → MirState → Facts) where
-    abbrev more : Taken
-    more = record { registers = end; depth = made.objects }
+  -- The value has the number's bytes.
+  image_of_result :
+      (work : Work) (total : ℕ) (lane made : Written-Type) (how : How) (n : ℕ) (value : Value)
+      (other : Bytes)
+      → IsSize total × IsInteger made
+      → IsImage it.context.declarations value other
+      → IsResult total lane made how work n value
+      → (image : Bytes) × IsImage it.context.declarations value image
+        × ((i : ℕ) → i < (result_type total work).size → image i ≡ digits n no_provenance i)
+  image_of_result Work.TakesSigns _ _ _ _ n value other _ is_other (own, is, _, same) =
+      let (image, is_image, spells) =
+        image_of_number it.context.declarations (is_for_x86 (reader_of it)) n value other is_other
+          (rw is same) in
+      let laid_out =
+        ap (λ own. layout_of it.context.declarations (type_of own)) is
+        ∙ on_x86 it.context.declarations (is_for_x86 (reader_of it)) (Ty.int u64) in
+      let size : is_other.layout.size ≡ 8 =
+        ap (λ (own : Layout). own.size) (some-injective _ _ (sym is_other.has_layout ∙ laid_out)) in
+      (image, is_image,
+        λ i inside. spells.each i (rw size inside) ∙ rw is (sym (digit_is_byte n no_provenance i)))
+  image_of_result _ total _ made _ n value other (is_size, (_, has_width)) is_other is = (other,
+      is_other,
+      λ i inside.
+        bytes_of_number it.context.declarations (is_for_x86 (reader_of it)) (width_for made)
+          (is_signed made.form) (lane_count total made) value other is_other n is i
+          (rw (fills_vector total made.size is_size has_width) inside)
+        ∙ sym (digit_is_byte n no_provenance i))
 
-    -- The code finds something, and each value that MIR then gives has an image that it shows.
-    pub record Leads (known : Known) (now : MirState) (ty : Ty) : Type 1 where
-      pub bound : ℕ
-      pub Found : MirState → Facts
-      pub lasts : (other : Scope) → Lasts (reader_of it) other more Found
-      pub moves :
-          Travels it made from
-            (some end)
-            known now
-            (making bound)
-            (Shows (reader_of it) known now)
-            λ _ _. Found now
-      pub Good : Value → Type 0
-      pub operates : CanOperate it.context known.locals Good ty operation
-      pub shows : (value : Value)
-          → Good value
-          → has_type it.context value ty ≡ true
-          → (image : Bytes) × IsImage it.context.declarations value image
-            × ((later : MirState) (regs : Regs) (bytes : Machine.Bytes)
-                → Found later regs bytes
-                → Gives 0 image later regs bytes)
+  mod _ (made : Made) (from : Code it) (scope : Scope) (bound : ℕ) (l new : Lowerer)
+      (target : Local) (total : ℕ) (first lane own : Written-Type) (how : How)
+      (result : Datum) where
+    abbrev pub WorksOn : Work → Type 1
+    WorksOn work =
+        (known : Known) (now : MirState) (given : AreGiven it l)
+        → AreEither first lane total given.values
+        → (x : ℕ) × (y : ℕ) × (z : ℕ) × (n : ℕ) × AreSpread first lane total [ x, y, z ]
+            given.values
+          × Means total lane work how x y z n
+          × Goes l new it known now nothing (HoldEach it now l given.address given.image)
+              (HoldsNumber it now new result n)
 
-    pub evaluates_after_moving :
-        (scope.owned target ≡ none) × IsWithin it made scope
+    abbrev Worked : Work → List Operand → Known → Value → Type 0
+    Worked work sources known value =
+        (values : List Value) × (traverse (read it.context known.locals) sources ≡ some values)
+        × (x : ℕ) × (y : ℕ) × (z : ℕ) × AreSpread first lane total [ x, y, z ] values
+        × Gave total lane own how work x y z value
+
+    pub evaluates_vector : {operation : VectorOp} {work : Work} {sources : List Operand}
+        → IsWork operation work sources
+        → IsSize total × IsInteger own × AreAlike work first lane own × Suits lane work how
+        → (scope.owned target ≡ none) × IsWithin it made scope × IsFurther it made (made_of l)
         → made.objects ≤ length it.program.objects
-        → ((known : Known) (now : MirState) (ty : Ty)
+        → ((ty : Ty)
+            → get_elem? (types (reader_of it)) target ≡ some ty
+            → IsMadeFor total work own (concrete it.context ty))
+        → ((known : Known) (now : MirState) (values : List Value)
             → IsSettled it scope known now
-            → get_elem? (types (reader_of it)) target ≡ some ty
-            → CanOperate it.context known.locals
-                (λ value. ¬ (has_type it.context value ty ≡ true))
-                ty operation
-              ⊎ Leads known now ty)
+            → traverse (read it.context known.locals) sources ≡ some values
+            → AreEither first lane total values)
+        → result.ty ≡ result_type total work
+        → FetchesEach it made from scope bound l sources
+        → WorksOn work
         → Evaluates it scope target from
-            (some end)
+            (some (count new.b))
             (run_reserved (reader_of it) (vector target operation))
-            Gives
-    evaluates_after_moving (is_free, within) few cases = record {
-      runs = λ points rest known now settled continues.
-          let fits : (scope.depth ≤ made.objects) × (made.objects ≤ length it.program.objects) =
-            (within.depth, few) in
-          let tree = run_reserved (reader_of it) (vector target operation) known.locals >>= rest in
-          let Goal = At (reader_of it) points tree now from (Shows (reader_of it) known now) in
-          let IsWrong = λ (value : Value).
-            (ty : Ty)
-            → get_elem? (types (reader_of it)) target ≡ some ty
-            → ¬ (has_type it.context value ty ≡ true) in
-          let faults : ((ty : Ty)
-                → get_elem? (types (reader_of it)) target ≡ some ty
-                → CanOperate it.context known.locals IsWrong ty operation)
-              → Goal =
-            λ operates.
-              knowing _ (λ _ _ shows. (shows, tt))
-                (finds_vector {it = reader_of it} ⦃laws = flat_obeys⦄ {taken = more} target
-                  operation IsWrong rest operates points scope (λ _ _ _. Unit) fits
-                  (λ _ _ _ _ _ _ _ _. tt) settled (λ _ _ _. tt)
-                  λ value _ _ _ wrong.
-                    unless_ill_typed it known.locals target value rest
-                      λ ty typed. absurd (wrong ty typed.0 typed.1)) in
-          let led : (ty : Ty)
-              → get_elem? (types (reader_of it)) target ≡ some ty
-              → Leads known now ty
-              → Goal =
-            λ ty has leads.
-              knowing _ (λ _ _ shows. (shows, tt))
-                (finds_by_moving it scope tree within settled (λ _ _ shows _. shows) leads.moves
-                  points scope (λ _ _ _. Unit) fits (λ _ _ _ _ _ _ _ _. tt) settled (λ _ _ _. tt)
-                  λ _ middle is_later still (_, same).
-                    knowing _
-                      (λ regs bytes ((shows, _), found). (shows,
-                        leads.lasts scope now regs bytes middle regs bytes
-                          (leaves_all (reader_of it) ⦃laws = flat_obeys⦄ scope more now middle regs
-                            bytes (rw same) (rw same))
-                          found))
-                      (finds_vector {it = reader_of it} ⦃laws = flat_obeys⦄ {taken = more} target
-                        operation leads.Good rest
-                        (λ own also. rw (some-injective own ty (sym also ∙ has)) leads.operates)
-                        points scope leads.Found fits (leads.lasts scope) still (λ _ _ _. tt)
-                        λ value later still_later last good.
-                          unless_ill_typed it known.locals target value rest λ own typed.
-                            let (image, is_image, gives) =
-                              leads.shows value good
-                                (rw (← some-injective own ty (sym typed.0 ∙ has)) typed.1) in
-                            let since = later_again is_later still_later in
-                            knowing _
-                              (λ regs bytes (((agrees, locals), found), _). ((agrees,
-                                  has_without it known later target regs bytes locals),
-                                gives later regs bytes found))
-                              (continues value own 0 image later typed.0 typed.1 (is_image, tt)
-                                (record {
-                                  slots = since.slots;
-                                  frames = since.frames;
-                                  memory = since.memory;
-                                  tables = since.tables;
-                                })
-                                (settled_without it scope known later target is_free last)))) in
-          let by_type : (found : Option Ty)
-              → get_elem? (types (reader_of it)) target ≡ found
-              → Goal =
-            elim [
-              | none ↦ λ missing. faults λ _ never. absurd (cc only (missing, never))
-              | some ty ↦ λ has. elim (cases known now ty settled has) [
-                | inl wrong ↦ faults λ own also.
-                    let same = some-injective own ty (sym also ∙ has) in
-                    rw same (
-                      operates_less it.context known.locals ty operation _ IsWrong
-                        (λ _ is_wrong other again.
-                          rw (some-injective other ty (sym again ∙ has)) is_wrong)
-                        wrong)
-                | inr leads ↦ led ty has leads
-              ]
-            ] in
-          by_type _ refl;
-    }
+            (Has it new result λ _. Unit)
+    evaluates_vector {operation} {work} {sources} is_work (is_size, is_integer, alike, suits)
+          (is_free, within, further) few typed either is_type fetches works =
+        evaluates_by_finding it {more = made} target (Has it new result λ _. Unit) bound is_free
+          within (ignores_steps it _ (has_lasts it new result λ _. Unit)) made _ (λ value. value)
+          (λ known value _. Worked work sources known value) (λ _ _ _ _ _. Unit) anywhere
+          (λ _ _ _ _ _ _. tt) (within.depth, few)
+          (λ known now rest settled.
+            finds_vector {it = reader_of it} ⦃laws = flat_obeys⦄ target operation
+              (Worked work sources known) rest
+              λ ty has. can_operate known now settled ty has _ refl)
+          λ known now value ty settled (values, found, x, y, z, spread, gave) has_type.
+            let (given, same, reaches) = fetches known now values settled found in
+            let (a, b, c, n, also, means, goes) =
+              works known now given (rw same (either known now values settled found)) in
+            let (other, is_other, _, _, _) = image_of_typed it.context value ty has_type.1 in
+            let (image, is_image, each) =
+              image_of_result work total lane own how n value other (is_size, is_integer) is_other
+                (is_result total lane own how first it.context known.locals values x y z a b c n
+                  value is_work alike found (spread, rw (← same) also) means gave) in
+            (0, image, (is_image, tt),
+              moves_less it (covers_itself it made (making bound)) (λ _ _ _ shows. shows.0)
+                (λ _ _ regs bytes _ _ holds.
+                  (holds_less it now regs bytes new 0 result image _
+                      (λ i inside. inr (each i (rw (← is_type) inside))) (holds 0),
+                    tt))
+                (reaches_then it l reaches further
+                  (omega only, covers_nothing it made (making bound)) (λ _ _ _ held. held) goes))
+      where
+        can_operate : (known : Known) (now : MirState)
+            → IsSettled it scope known now
+            → (ty : Ty) → get_elem? (types (reader_of it)) target ≡ some ty
+            → (found : Option (List Value))
+            → traverse (read it.context known.locals) sources ≡ found
+            → CanOperate it.context known.locals (Worked work sources known) ty operation
+        can_operate known _ _ ty has none unread =
+            faults_unread it.context known.locals total own ty (Worked work sources known) is_size
+              is_integer is_work (typed ty has) unread
+        can_operate known now settled ty has (some values) found =
+            let (given, same, _) = fetches known now values settled found in
+            let (x, y, z, _, spread, _, _) =
+              works known now given (rw same (either known now values settled found)) in
+            let is_spread : AreSpread first lane total [ x, y, z ] values = rw (← same) spread in
+            operates_less it.context known.locals ty operation (Gave total lane own how work x y z)
+              (Worked work sources known) (λ _ gave. (values, found, x, y, z, is_spread, gave))
+              (operates it.context known.locals total first lane own how ty values x y z is_work
+                (alike, suits) (typed ty has) found is_spread)
 
-  pub evaluates_slowly :
-      (bound : ℕ) (l new : Lowerer) (task : Task) (sides : Sides) (result : Datum)
-      (sources : List Operand)
-      → IsTask operation task sources
-      → CanStart task result.ty sides × (length l.arguments ≡ operand_count task)
-      → (scope.owned target ≡ none) × IsWithin it made scope × IsFurther it made (made_of l)
-      → made.objects ≤ length it.program.objects
-      → IsThere new result × ¬ (result.ty.form ≡ Form.Memory)
-      → Suits it target result.ty
-      → ((ty : Ty)
-          → get_elem? (types (reader_of it)) target ≡ some ty
-          → IsMade it (λ _. none) ty result.ty sides)
-      → ((known : Known) (now : MirState) (values : List Value)
-          → IsSettled it scope known now
-          → traverse (read it.context known.locals) sources ≡ some values
-          → AreDescribed sides values)
-      → FetchesEach it made from scope bound l sources
-      → ((known : Known) (now : MirState) → Deed l new task result.ty sides result it known now)
-      → Evaluates it scope target from
-          (some (count new.b))
-          (run_reserved (reader_of it) (vector target operation))
-          (Has it new result λ _. Unit)
-  evaluates_slowly bound l new task sides result sources is_task (can_start, counted)
-        (is_free, within, further) few (there, apart) suits is_made described fetches deed =
-      evaluates_after_moving (count new.b) _ (is_free, within) few
-        λ known now ty settled has. by_reading known now ty settled has _ refl
-    where
-      Found : (bits : ℕ → ℕ) → MirState → Facts
-      Found bits now regs bytes =
-          (regs.state.base ≡ base it)
-          × HoldsLanes it now new result (lanes_made task sides) (size_made task result.ty sides)
-              bits regs bytes
+  mod _ (made : Made) (from : Code it) (scope : Scope) (bound : ℕ) (l : Lowerer) (target : Local)
+      (held : Datum) (At : ℕ → Type 0) where
+    abbrev Moved : Operand → Known → Value → Type 0
+    Moved source known value =
+        (old : Value) × (read it.context known.locals source ≡ some old)
+        × (own : Ty) × (get_elem? (types (reader_of it)) target ≡ some own)
+        × KeepsBytes it.context own old (image_of it.context known source) value
 
-      led : (known : Known) (now : MirState) (ty : Ty) (given : AreGiven it l)
-          → Reaches it made from bound l known now (HoldEach it now l given.address given.image)
-          → Follows it known.locals ty result.ty sides l new result given operation task
-          → Leads (count new.b) (Has it new result λ _. Unit) known now ty
-      led known now ty given reaches follows =
-          let (bits, right, goes) =
-            deed known now given follows.inputs follows.are_of follows.are_fair in
-          let most = bound + length new.b.objects in
-          record {
-            bound = most;
-            Found = Found bits;
-            lasts = λ other old regs bytes later new_regs after leaves (has_base, holds).
-                (leaves.registers.base ∙ has_base,
-                  λ image is_of.
-                    held_while_left it other _ (datum_of new result) result.ty.size image old later
-                      regs new_regs bytes after (are_earlier new result _ there,
-                        λ pointer same. apart (only_memory result.ty.form result.at pointer _ same))
-                      leaves has_base (holds image is_of));
-            moves =
-                moves_less it (covers_itself it made (making most)) (λ _ _ _ shows. shows)
-                  (λ _ _ _ _ _ changes holds. (changes.same.0 ∙ changes.has_base, holds))
-                  (reaches_then it l reaches further (omega only,
-                      covers_making it made (length new.b.objects) (making most) (omega only))
-                    (λ _ _ _ held. held) goes);
-            Good = HasBits it known.locals ty result.ty sides task bits;
-            operates = follows.follows bits right;
-            shows = λ _ good typed.
-                let (image, is_image, is_of) = good typed in
-                (image, is_image, λ _ _ _ (_, holds). (holds image is_of, tt));
-          }
-
-      by_reading : (known : Known) (now : MirState) (ty : Ty)
-          → IsSettled it scope known now
-          → get_elem? (types (reader_of it)) target ≡ some ty
-          → (found : Option (List Value)) → traverse (read it.context known.locals) sources ≡ found
-          → CanOperate it.context known.locals
-              (λ value. ¬ (has_type it.context value ty ≡ true))
-              ty operation
-            ⊎ Leads (count new.b) (Has it new result λ _. Unit) known now ty
-      by_reading known _ ty _ has none unread = inl (
-          faults_unread it known.locals ty result.ty sides
-            (λ value. ¬ (has_type it.context value ty ≡ true)) is_task (can_start, is_made ty has)
-            unread)
-      by_reading known now ty settled has (some values) found =
-          let (given, same, reaches) = fetches known now values settled found in
-          elim (plans it known.locals ty result.ty sides l new result given is_task
-            (can_start, is_made ty has) (λ value typed. suits value ty (has, typed)) counted
-            (rw same found) (rw same (described known now values settled found))) [
-              | inl wrong ↦ inl wrong
-              | inr follows ↦ inr (led known now ty given reaches follows)
-            ]
+    pub evaluates_move : {operation : VectorOp} {source : Operand}
+        → IsMove operation source
+        → (scope.owned target ≡ none) × IsWithin it made scope
+        → made.objects ≤ length it.program.objects
+        → FetchesOne it made from bound scope l source held At
+        → Evaluates it scope target from
+            (some (count l.b))
+            (run_reserved (reader_of it) (vector target operation))
+            (Has it l held At)
+    evaluates_move {operation} {source} is_move (is_free, within) few fetches =
+        evaluates_by_finding it {more = made} target (Has it l held At) bound is_free within
+          (ignores_steps it _ (has_lasts it l held At)) made _ (λ value. value)
+          (λ known value _. Moved source known value) (λ _ _ _ _ _. Unit) anywhere
+          (λ _ _ _ _ _ _. tt) (within.depth, few)
+          (λ known now rest settled.
+            finds_vector {it = reader_of it} ⦃laws = flat_obeys⦄ target operation
+              (Moved source known) rest
+              λ ty has. can_operate known now settled ty has is_move _ refl)
+          λ known now value ty settled (old, found, own, has, keeps) has_type.
+            let same : own ≡ ty = some-injective own ty (sym has ∙ has_type.0) in
+            let (sized, (image, is_image, below)) = keeps (rw same has_type.1) in
+            let ((form, is_old), address, at, reaches) = fetches known now old settled found in
+            (address, image, (is_image, tt),
+              moves_less it (covers_itself it made (making bound)) (λ _ _ _ shows. shows.0)
+                (λ _ _ regs bytes _ _ holds.
+                  (kept_below now regs bytes (datum_of l held) address held.ty.size image _
+                      (rw (form.size, ← sized) below) holds,
+                    at))
+                reaches)
+      where
+        can_operate : (known : Known) (now : MirState)
+            → IsSettled it scope known now
+            → (ty : Ty) → get_elem? (types (reader_of it)) target ≡ some ty
+            → {own : VectorOp} → IsMove own source
+            → (found : Option Value) → read it.context known.locals source ≡ found
+            → CanOperate it.context known.locals (Moved source known) ty own
+        can_operate _ _ _ _ _ (IsMove.from_array _) none unread = (0, rw unread tt)
+        can_operate _ _ _ _ _ (IsMove.to_array _) none unread = (0, rw unread tt)
+        can_operate _ _ _ _ _ (IsMove.reinterprets _) none unread = (0, rw unread tt)
+        can_operate known now settled ty has {own} move (some old) found =
+            let is_old = (fetches known now old settled found).0.1 in
+            let image = image_of it.context known source in
+            operates_less it.context known.locals ty own (KeepsBytes it.context ty old image)
+              (Moved source known) (λ _ keeps. (old, found, ty, has, keeps))
+              (keeps_bytes it.context known.locals ty old image move found is_old)

@@ -1,704 +1,1033 @@
--- Copyright (c) 2021 Kevin Buzzard. All rights reserved.
+-- Copyright (c) 2024 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kevin Buzzard, David Kurniadi Angdinata
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Weierstrass equations of elliptic curves
+-- # Scheme-theoretic fiber
 --
--- This file defines the structure of an elliptic curve as a nonsingular Weierstrass curve given by
--- a Weierstrass equation, which is mathematically accurate in many cases but also good for
--- computation.
---
--- ## Mathematical background
---
--- Let `S` be a scheme. The actual category of elliptic curves over `S` is a large category, whose
--- objects are schemes `E` equipped with a map `E → S`, a section `S → E`, and some axioms (the map
--- is smooth and proper and the fibers are geometrically-connected one-dimensional group varieties).
--- In the special case where `S` is the spectrum of some commutative ring `R` whose Picard group is
--- zero (this includes all fields, all PIDs, and many other commutative rings) it can be shown
--- (using a lot of algebro-geometric machinery) that every elliptic curve `E` is a projective plane
--- cubic isomorphic to a Weierstrass curve given by the equation Y² + a₁XY + a₃Y = X³ + a₂X² + a₄X +
--- a₆ for some `aᵢ` in `R`, and such that a certain quantity called the discriminant of `E` is a
--- unit in `R`. If `R` is a field, this quantity divides the discriminant of a cubic polynomial
--- whose roots over a splitting field of `R` are precisely the `X`-coordinates of the non-zero
--- 2-torsion points of `E`.
---
--- ## Main definitions
---
--- * `WeierstrassCurve`: a Weierstrass curve over a commutative ring.
--- * `WeierstrassCurve.Δ`: the discriminant of a Weierstrass curve.
--- * `WeierstrassCurve.map`: the Weierstrass curve mapped over a ring homomorphism.
--- * `WeierstrassCurve.two_torsion_polynomial`: the 2-torsion polynomial of a Weierstrass curve.
--- * `WeierstrassCurve.IsElliptic`: class asserting that a Weierstrass curve is an elliptic curve.
--- * `WeierstrassCurve.j`: the j-invariant of an elliptic curve.
---
--- ## Main statements
---
--- * `WeierstrassCurve.two_torsion_polynomial-discr`: the discriminant of a Weierstrass curve is a
---   constant factor of the cubic discriminant of its 2-torsion polynomial.
---
--- ## Implementation notes
---
--- The definition of elliptic curves in this file makes sense for all commutative rings `R`, but it
--- only gives a type which can be beefed up to a category which is equivalent to the category of
--- elliptic curves over the spectrum Spec(R) of `R` in the case that `R` has trivial Picard group
--- Pic(R) or, slightly more generally, when its 12-torsion is trivial. The issue is that for a
--- general ring `R`, there might be elliptic curves over Spec(R) in the sense of algebraic geometry
--- which are not globally defined by a cubic equation valid over the entire base.
---
--- ## References
---
--- * [N Katz and B Mazur, *Arithmetic Moduli of Elliptic Curves*][katz_mazur]
--- * [P Deligne, *Courbes Elliptiques: Formulaire (d'après J. Tate)*][deligne_formulaire]
--- * [J Silverman, *The Arithmetic of Elliptic Curves*][silverman2009]
---
--- ## Tags
---
--- elliptic curve, weierstrass equation, j invariant
+-- ## Main result
+-- - `Scheme.Hom.fiber`: `Scheme.Hom.fiber f y` is the scheme-theoretic fiber of `f` at `y`.
+-- - `Scheme.Hom.fiber_homeo`: `Scheme.Hom.fiber f y` is homeomorphic to `f ⁻¹' ｛ y ｝ˢ`.
+-- - `Scheme.Hom.Finite-preimage` (in `mathlib.AlgebraicGeometry.Morphisms.QuasiFinite`): Finite
+--   morphisms have finite fibers.
 
-use mathlib.Algebra.Algebra.Tower.AlgHom
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.CharP.Defs use CharP
-use mathlib.Algebra.CharP.Defs.CharP
-from mathlib.Algebra.CubicDiscriminant use Cubic
-use mathlib.Algebra.CubicDiscriminant.Cubic
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Polynomial.Eval.Defs.Polynomial
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.AlgebraicGeometry.EllipticCurve as Up
+from mathlib.Algebra.Category.Ring.Basic use
+    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded
+use mathlib.Algebra.Category.Ring.Basic.CommRingCat
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.AlgebraicGeometry.AffineScheme use IsAffine, is_affine_spec
+from mathlib.AlgebraicGeometry.FiberCasts use
+    Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum,
+    Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom,
+    Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso,
+    Spec-fiber_to_spec_residue_field_iso-cast_spec_hom
+from mathlib.AlgebraicGeometry.Morphisms.Affine use
+    IsAffineHom, IsAffineHom-encodes, IsAffineHomᵖ, is_affine_hom_is_stable_under_base_change
+use mathlib.AlgebraicGeometry.Morphisms.Affine.IsAffine
+use mathlib.AlgebraicGeometry.Morphisms.Basic.HasAffineProperty
+from mathlib.AlgebraicGeometry.Morphisms.FiniteType use
+    LocallyOfFiniteType, LocallyOfFiniteType-encodes, LocallyOfFiniteTypeᵖ,
+    TopCat-carrier-jacobson_space_spec, locally_of_finite_type_is_stable_under_base_change
+use mathlib.AlgebraicGeometry.Morphisms.FiniteType.LocallyOfFiniteType
+from mathlib.AlgebraicGeometry.Morphisms.Preimmersion use
+    IsPreimmersion, IsPreimmersion-encodes, IsPreimmersion-is_stable_under_base_change,
+    IsPreimmersionᵖ
+use mathlib.AlgebraicGeometry.Morphisms.Preimmersion.IsPreimmersion
+from mathlib.AlgebraicGeometry.Morphisms.QuasiCompact use
+    QuasiCompact, QuasiCompact-encodes, QuasiCompact-has_affine_property, QuasiCompactᵖ,
+    quasi_compact_is_stable_under_base_change
+use mathlib.AlgebraicGeometry.Morphisms.QuasiCompact.QuasiCompact
+from mathlib.AlgebraicGeometry.Pullbacks use
+    Scheme-Pullback-has_pullback, pullback_spec_iso, pullback_spec_iso-hom-fst'
+from mathlib.AlgebraicGeometry.ResidueField use Scheme-is_preimmersion_from_spec_residue_field
+from mathlib.AlgebraicGeometry.Scheme use
+    Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, TopCat-carrier-nonempty,
+    is_iso_scheme_map_of_comm_ring_cat, ↥ˢ◌
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Opposite.Opposite
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.Iso.Functor
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback, pullback, pullback-condition, pullback-condition_assoc, pullback-congr_hom,
+    pullback-congr_hom-hom, pullback-fst, pullback-lift, pullback-lift-fst, pullback-lift-snd,
+    pullback-map, pullback-map-w, pullback-map_is_iso, pullback-snd, pullback_symmetry,
+    pullback_symmetry-hom-comp-fst_assoc
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPullback
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.MorphismProperty.Limits use
+    MorphismProperty-is_stable_under_base_change_along
+use mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty
+use mathlib.Combinatorics.Quiver.Basic.Quiver
 use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Data use basics, fields, monoid_homs, naturals, ring_homs, units
+use mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace
+from mathlib.Instances.Parts.Commutative use categories, commutative_algebra, ring_categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use algebras, basics, domains, localizations, sets
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddRightCancelSemigroup-to_is_right_cancel_add, AlgHom-fun_like,
-    AlgHom-ring_hom_class, Algebra, Algebra-to_smul, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, Field, Field-to_comm_ring, InvOneClass-to_inv,
-    IsReduced, IsScalarTower, IsUnit, Monoid-to_mul_one_class, NegZeroClass-to_neg,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Polynomial-semiring, Ring-to_add_comm_group, Semifield-to_comm_semiring,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_sub, Units-group, algebra_map,
-    is_dedekind_finite_monoid, map-add, map-inv, map-mul, map-neg, map-of_nat, map-pow, map-sub,
-    pow-eq-zero_iff, pow-mul, three-ne-zero, zero-pow, #◌, #⟨◌⟩, ◌ˣ, ◌→+*◌, ◌→ₐ⟨◌⟩◌
+    Algebra, Algebra-id, Algebra-to_module, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Field-to_division_ring,
+    Field-to_semifield, Monoid-to_mul_action, Ring-to_add_comm_group, Semifield-to_comm_semiring,
+    TensorProduct-coded, algebra_map
 from mathlib.Prelude.Base use
-    Coded, Enc, ap, ap₂, by_fields, by_prf, dec, refl, Ω, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌,
-    ◌∙◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Inhabited, Injective, Nontrivial, and_iff_right, default
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use mul_iff, pow
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use ne-zero
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, val-inv-eq-inv-val
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mul_right_eq-zero
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use copy
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
-
--- ## Weierstrass curves
-
--- A Weierstrass curve Y² + a₁XY + a₃Y = X³ + a₂X² + a₄X + a₆ with parameters `aᵢ`.
-pub record WeierstrassCurve {ℓ} (R : Type ℓ) : Type ℓ where
-  -- The `a₁` coefficient of a Weierstrass curve.
-  pub a₁ : R
-  -- The `a₂` coefficient of a Weierstrass curve.
-  pub a₂ : R
-  -- The `a₃` coefficient of a Weierstrass curve.
-  pub a₃ : R
-  -- The `a₄` coefficient of a Weierstrass curve.
-  pub a₄ : R
-  -- The `a₆` coefficient of a Weierstrass curve.
-  pub a₆ : R
-
-pub mod WeierstrassCurve where
-  instance abbrev pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Coded (WeierstrassCurve R)
-  coded =
-      by_fields (_ × (_ × (_ × (_ × _)))) (λ s. (s.a₁, (s.a₂, (s.a₃, (s.a₄, s.a₆)))))
-        (λ t. record { a₁ = t.0; a₂ = t.1.0; a₃ = t.1.1.0; a₄ = t.1.1.1.0; a₆ = t.1.1.1.1 })
-        λ _. Id.refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ {x y : WeierstrassCurve R} where
-    pub ext :
-        (a₁ : x.a₁ ≡ y.a₁) (a₂ : x.a₂ ≡ y.a₂) (a₃ : x.a₃ ≡ y.a₃) (a₄ : x.a₄ ≡ y.a₄)
-        (a₆ : x.a₆ ≡ y.a₆)
-        → x ≡ y
-    ext a₁ a₂ a₃ a₄ a₆ i = record { a₁ = a₁ i; a₂ = a₂ i; a₃ = a₃ i; a₄ = a₄ i; a₆ = a₆ i }
-
-    pub ext_iff : x ≡ y ↔ x.a₁ ≡ y.a₁ × (x.a₂ ≡ y.a₂ × (x.a₃ ≡ y.a₃ × (x.a₄ ≡ y.a₄ × x.a₆ ≡ y.a₆)))
-    ext_iff =
-        (λ e. (ap (λ w. w.a₁) e, (ap (λ w. w.a₂) e, (ap (λ w. w.a₃) e, (ap (λ w. w.a₄) e,
-            ap (λ w. w.a₆) e)))),
-          λ (a, (b, (c, (d, e)))). ext a b c d e)
-
-  instance abbrev pub inhabited {ℓ} :
-      {R : Type ℓ} ⦃inhR : Inhabited R⦄ → Inhabited (WeierstrassCurve R)
-  inhabited = record {
-    default = record { a₁ = default; a₂ = default; a₃ = default; a₄ = default; a₆ = default };
-  }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    -- ### Standard quantities
-
-    -- The `b₂` coefficient of a Weierstrass curve.
-    unfoldable pub b₂ : R
-    b₂ = W.a₁ ^ₙ 2 + # 4 * W.a₂
-
-    -- The `b₄` coefficient of a Weierstrass curve.
-    unfoldable pub b₄ : R
-    b₄ = # 2 * W.a₄ + W.a₁ * W.a₃
-
-    -- The `b₆` coefficient of a Weierstrass curve.
-    unfoldable pub b₆ : R
-    b₆ = W.a₃ ^ₙ 2 + # 4 * W.a₆
-
-    -- The `b₈` coefficient of a Weierstrass curve.
-    unfoldable pub b₈ : R
-    b₈ = W.a₁ ^ₙ 2 * W.a₆ + # 4 * W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 - W.a₄ ^ₙ 2
-
-    -- The `c₄` coefficient of a Weierstrass curve.
-    unfoldable pub c₄ : R
-    c₄ = b₂ ^ₙ 2 - # 24 * b₄
-
-    -- The `c₆` coefficient of a Weierstrass curve.
-    unfoldable pub c₆ : R
-    c₆ = - b₂ ^ₙ 3 + # 36 * b₂ * b₄ - # 216 * b₆
-
-    -- The discriminant `Δ` of a Weierstrass curve. If `R` is a field, then this polynomial vanishes
-    -- if and only if the cubic curve cut out by this equation is singular. Sometimes only defined
-    -- up to sign in the literature; we choose the sign used by the LMFDB. For more discussion, see
-    -- [the LMFDB page on discriminants](https://www.lmfdb.org/knowledge/show/ec.discriminant).
-    unfoldable pub Δ : R
-    Δ = - b₂ ^ₙ 2 * b₈ - # 8 * b₄ ^ₙ 3 - # 27 * b₆ ^ₙ 2 + # 9 * b₂ * b₄ * b₆
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    pub b_relation : # 4 * b₈ W ≡ b₂ W * b₆ W - b₄ W ^ₙ 2
-    unfolding b₂ b₄ b₆ b₈
-    b_relation = by_ring (reify terms) tt
-
-    pub c_relation : # 1728 * Δ W ≡ c₄ W ^ₙ 3 - c₆ W ^ₙ 2
-    unfolding b₂ b₄ b₆ b₈ c₄ c₆ Δ
-    c_relation = by_ring (reify terms) tt
-
-    pub b₂-eq_1 : b₂ W ≡ W.a₁ ^ₙ 2 + # 4 * W.a₂
-    unfolding b₂
-    b₂-eq_1 = refl
-
-    pub b₂_of_char-two : ⦃chR : CharP R 2⦄ → b₂ W ≡ W.a₁ ^ₙ 2
-    unfolding b₂
-    b₂_of_char-two =
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₂))
-          (by_ring (reify terms) tt)
-
-    pub b₄-eq_1 : b₄ W ≡ # 2 * W.a₄ + W.a₁ * W.a₃
-    unfolding b₄
-    b₄-eq_1 = refl
-
-    pub b₄_of_char-two : ⦃chR : CharP R 2⦄ → b₄ W ≡ W.a₁ * W.a₃
-    unfolding b₄
-    b₄_of_char-two =
-        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) W.a₄)
-          (by_ring (reify terms) tt)
-
-    pub b₆-eq_1 : b₆ W ≡ W.a₃ ^ₙ 2 + # 4 * W.a₆
-    unfolding b₆
-    b₆-eq_1 = refl
-
-    pub b₆_of_char-two : ⦃chR : CharP R 2⦄ → b₆ W ≡ W.a₃ ^ₙ 2
-    unfolding b₆
-    b₆_of_char-two =
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₆))
-          (by_ring (reify terms) tt)
-
-    pub b₈-eq_1 :
-        b₈ W
-        ≡ W.a₁ ^ₙ 2 * W.a₆ + # 4 * W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 - W.a₄ ^ₙ 2
-    unfolding b₈
-    b₈-eq_1 = refl
-
-    pub b₈_of_char-two : ⦃chR : CharP R 2⦄
-        → b₈ W ≡ W.a₁ ^ₙ 2 * W.a₆ + W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 + W.a₄ ^ₙ 2
-    unfolding b₈
-    b₈_of_char-two =
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2)
-            (# 2 * W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ - W.a₄ ^ₙ 2))
-          (by_ring (reify terms) tt)
-
-    pub c₄-eq_1 : c₄ W ≡ b₂ W ^ₙ 2 - # 24 * b₄ W
-    unfolding c₄
-    c₄-eq_1 = refl
-
-    pub c₄_of_char-two : ⦃chR : CharP R 2⦄ → c₄ W ≡ W.a₁ ^ₙ 4
-    unfolding c₄
-    c₄_of_char-two =
-        ap (λ x. x ^ₙ 2 - # 24 * b₄ W) b₂_of_char-two
-        ∙ LinearCombination.eq_of_eq
-            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (- # 12 * b₄ W))
-            (by_ring (reify terms) tt)
-
-    pub c₆-eq_1 : c₆ W ≡ - b₂ W ^ₙ 3 + # 36 * b₂ W * b₄ W - # 216 * b₆ W
-    unfolding c₆
-    c₆-eq_1 = refl
-
-    pub c₆_of_char-two : ⦃chR : CharP R 2⦄ → c₆ W ≡ W.a₁ ^ₙ 6
-    unfolding c₆
-    c₆_of_char-two =
-        ap (λ t. - t ^ₙ 3 + # 36 * t * b₄ W - # 216 * b₆ W) b₂_of_char-two
-        ∙ LinearCombination.eq_of_eq
-            (ap ((# 18 * W.a₁ ^ₙ 2 * b₄ W - # 108 * b₆ W - W.a₁ ^ₙ 6) *◌) (CharP.cast-eq-zero R 2))
-            (by_ring (reify terms) tt)
-
-    pub Δ-eq_1 :
-        Δ W ≡ - b₂ W ^ₙ 2 * b₈ W - # 8 * b₄ W ^ₙ 3 - # 27 * b₆ W ^ₙ 2 + # 9 * b₂ W * b₄ W * b₆ W
-    unfolding Δ
-    Δ-eq_1 = refl
-
-    pub Δ_of_char-two :
-        ⦃chR : CharP R 2⦄ → Δ W ≡ W.a₁ ^ₙ 4 * b₈ W + W.a₃ ^ₙ 4 + W.a₁ ^ₙ 3 * W.a₃ ^ₙ 3
-    unfolding Δ
-    Δ_of_char-two =
-        rw (b₂_of_char-two, b₄_of_char-two, b₆_of_char-two)
-          (LinearCombination.eq_of_eq
-            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2)
-              (- W.a₁ ^ₙ 4 * b₈ W - # 14 * W.a₃ ^ₙ 4))
-            (by_ring (reify terms) tt))
-
-    pub b_relation_of_char-two : ⦃chR : CharP R 2⦄ → b₂ W * b₆ W ≡ b₄ W ^ₙ 2
-    b_relation_of_char-two =
-        ring_using
-          (in_ring R ⨾ (ap₂ (λ x y. - x + # 2 * b₈ W * y) b_relation (CharP.cast-eq-zero R 2)))
-          (reify terms) found tt
-
-    pub c_relation_of_char-two : ⦃chR : CharP R 2⦄ → c₄ W ^ₙ 3 ≡ c₆ W ^ₙ 2
-    c_relation_of_char-two =
-        ring_using
-          (in_ring R ⨾ (ap₂ (λ x y. - x + # 864 * Δ W * y) c_relation (CharP.cast-eq-zero R 2)))
-          (reify terms) found tt
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      ⦃chR : CharP R 3⦄ where
-    pub b₂_of_char-three : b₂ W ≡ W.a₁ ^ₙ 2 + W.a₂
-    unfolding b₂
-    b₂_of_char-three =
-        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₂)
-          (by_ring (reify terms) tt)
-
-    pub b₄_of_char-three : b₄ W ≡ - W.a₄ + W.a₁ * W.a₃
-    unfolding b₄
-    b₄_of_char-three =
-        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₄)
-          (by_ring (reify terms) tt)
-
-    pub b₆_of_char-three : b₆ W ≡ W.a₃ ^ₙ 2 + W.a₆
-    unfolding b₆
-    b₆_of_char-three =
-        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₆)
-          (by_ring (reify terms) tt)
-
-    pub b₈_of_char-three :
-        b₈ W ≡ W.a₁ ^ₙ 2 * W.a₆ + W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 - W.a₄ ^ₙ 2
-    unfolding b₈
-    b₈_of_char-three =
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (W.a₂ * W.a₆))
-          (by_ring (reify terms) tt)
-
-    pub c₄_of_char-three : c₄ W ≡ b₂ W ^ₙ 2
-    unfolding c₄
-    c₄_of_char-three =
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (- # 8 * b₄ W))
-          (by_ring (reify terms) tt)
-
-    pub c₆_of_char-three : c₆ W ≡ - b₂ W ^ₙ 3
-    unfolding c₆
-    c₆_of_char-three =
-        LinearCombination.eq_of_eq
-          (ap ((# 12 * b₂ W * b₄ W - # 72 * b₆ W) *◌) (CharP.cast-eq-zero R 3))
-          (by_ring (reify terms) tt)
-
-    pub Δ_of_char-three : Δ W ≡ - b₂ W ^ₙ 2 * b₈ W - # 8 * b₄ W ^ₙ 3
-    unfolding Δ
-    Δ_of_char-three =
-        LinearCombination.eq_of_eq
-          (ap ((- # 9 * b₆ W ^ₙ 2 + # 3 * b₂ W * b₄ W * b₆ W) *◌) (CharP.cast-eq-zero R 3))
-          (by_ring (reify terms) tt)
-
-    pub b_relation_of_char-three : b₈ W ≡ b₂ W * b₆ W - b₄ W ^ₙ 2
-    b_relation_of_char-three =
-        ring_using (in_ring R ⨾ (ap₂ (λ x y. x - b₈ W * y) (b_relation W) (CharP.cast-eq-zero R 3)))
-          (reify terms) found tt
-
-    pub c_relation_of_char-three : c₄ W ^ₙ 3 ≡ c₆ W ^ₙ 2
-    c_relation_of_char-three =
-        ring_using
-          (in_ring R ⨾ (ap₂ (λ x y. - x + # 576 * Δ W * y) (c_relation W) (CharP.cast-eq-zero R 3)))
-          (reify terms) found tt
-
-  -- ### Maps and base changes
-
-  -- The Weierstrass curve mapped over a ring homomorphism `f : R →+* A`.
-  unfoldable pub map {ℓ κ} :
-      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) {A : Type κ} ⦃rA : CommRing A⦄
-      (f : R →+* A)
-      → WeierstrassCurve A
-  map W f = record {
-    a₁ = ⟦ f ⟧ W.a₁;
-    a₂ = ⟦ f ⟧ W.a₂;
-    a₃ = ⟦ f ⟧ W.a₃;
-    a₄ = ⟦ f ⟧ W.a₄;
-    a₆ = ⟦ f ⟧ W.a₆;
-  }
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) {A : Type κ}
-      ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (f : R →+* A) where
-    pub map-a₁ : (map W f).a₁ ≡ ⟦ f ⟧ W.a₁
-    unfolding map
-    map-a₁ = refl
-
-    pub map-a₆ : (map W f).a₆ ≡ ⟦ f ⟧ W.a₆
-    unfolding map
-    map-a₆ = refl
-
-    pub map-a₂ : (map W f).a₂ ≡ ⟦ f ⟧ W.a₂
-    unfolding map
-    map-a₂ = refl
-
-    pub map-a₃ : (map W f).a₃ ≡ ⟦ f ⟧ W.a₃
-    unfolding map
-    map-a₃ = refl
-
-    pub map-a₄ : (map W f).a₄ ≡ ⟦ f ⟧ W.a₄
-    unfolding map
-    map-a₄ = refl
-
-  -- The Weierstrass curve base changed to an algebra `A` over `R`.
-  unfoldable pub base_change {ℓ κ} :
-      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) (A : Type κ) ⦃rA : CommRing A⦄
-      ⦃algRA : Algebra R A⦄
-      → WeierstrassCurve A
-  base_change {R} W A = map W (algebra_map R A)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    mod _ {κ} (W : WeierstrassCurve R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        (f : R →+* A) where
-      pub map-b₂ : b₂ (map W f) ≡ ⟦ f ⟧ (b₂ W)
-      unfolding DFunLike.coe b₂ map
-      map-b₂ = rw (map-add {M = R} {N = A} {F = R →+* A} f, map-pow {G = R} {H = A} {F = R →+* A} f,
-          map-mul {M = R} {N = A} {F = R →+* A} f, map-of_nat {R = R} {S = A} {F = R →+* A} f)
-
-      pub map-b₄ : b₄ (map W f) ≡ ⟦ f ⟧ (b₄ W)
-      unfolding DFunLike.coe b₄ map
-      map-b₄ = rw (map-add {M = R} {N = A} {F = R →+* A} f, map-mul {M = R} {N = A} {F = R →+* A} f,
-          map-mul {M = R} {N = A} {F = R →+* A} f, map-of_nat {R = R} {S = A} {F = R →+* A} f)
-
-      pub map-b₆ : b₆ (map W f) ≡ ⟦ f ⟧ (b₆ W)
-      unfolding b₆
-      map-b₆ = rw (map-a₃, map-a₆, map-add f, map-mul f, map-pow f, map-of_nat f 4)
-
-      pub map-b₈ : b₈ (map W f) ≡ ⟦ f ⟧ (b₈ W)
-      unfolding b₈
-      map-b₈ =
-          simp
-            (map-a₁, map-a₂, map-a₃, map-a₄, map-a₆, map-sub, map-add, map-mul, map-pow, map-of_nat)
-            refl
-
-      pub map-c₄ : c₄ (map W f) ≡ ⟦ f ⟧ (c₄ W)
-      unfolding c₄
-      map-c₄ = rw (map-b₂, map-b₄, map-sub f, map-mul f, map-pow f, map-of_nat f)
-
-      pub map-c₆ : c₆ (map W f) ≡ ⟦ f ⟧ (c₆ W)
-      unfolding c₆
-      map-c₆ =
-          rw (Up.Weierstrass.WeierstrassCurve.map-b₂, Up.Weierstrass.WeierstrassCurve.map-b₄,
-              Up.Weierstrass.WeierstrassCurve.map-b₆)
-            (simp (map-sub, map-add, map-mul, map-neg, map-pow, map-of_nat) refl)
-
-      pub map-Δ : Δ (map W f) ≡ ⟦ f ⟧ (Δ W)
-      unfolding Δ
-      map-Δ =
-          simp (map-b₂, map-b₄, map-b₆, map-b₈, map-sub f, map-mul f, map-neg f, map-pow f,
-              map-add f, map-of_nat f)
-            refl
-
-    mod _ (W : WeierstrassCurve R) where
-      pub map-id : map W (RingHom.id R) ≡ W
-      unfolding DFunLike.coe map
-      map-id = refl
-
-      pub map-map {κ μ} :
-          {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (f : R →+* A) {B : Type μ} ⦃cB : Coded B⦄
-          ⦃rB : CommRing B⦄ (g : A →+* B)
-          → map (map W f) g ≡ map W (RingHom.comp g f)
-      unfolding DFunLike.coe map
-      map-map f g = refl
-
-      pub map-base_change {κ μ ν} :
-          {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {A : Type μ}
-          ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ ⦃algSA : Algebra S A⦄
-          ⦃stR : IsScalarTower R S A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄
-          ⦃algRB : Algebra R B⦄ ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄ (g : A →ₐ⟨ S ⟩ B)
-          → map (base_change W A) (RingHomClass.to_ring_hom g) ≡ base_change W B
-      unfolding DFunLike.coe base_change map
-      map-base_change g = ap (map W) (AlgHom.comp-algebra_map_of_tower R g)
-
-    pub map-Injective {κ} :
-        {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ {f : R →+* A} (hf : Injective ⟦ f ⟧)
-        → Injective λ (W : WeierstrassCurve R). map W f
-    unfolding map
-    map-Injective hf = Injective.fold λ V W h.
-        ext (Injective.unfold hf _ _ (ap (λ X. X.a₁) h))
-          (Injective.unfold hf _ _ (ap (λ X. X.a₂) h)) (Injective.unfold hf _ _ (ap (λ X. X.a₃) h))
-          (Injective.unfold hf _ _ (ap (λ X. X.a₄) h)) (Injective.unfold hf _ _ (ap (λ X. X.a₆) h))
-
-  -- ### 2-torsion polynomials
-
-  -- A cubic polynomial whose discriminant is a multiple of the Weierstrass curve discriminant. If
-  -- `W` is an elliptic curve over a field `R` of characteristic different from 2, then its roots
-  -- over a splitting field of `R` are precisely the `X`-coordinates of the non-zero 2-torsion
-  -- points of `W`.
-  unfoldable pub two_torsion_polynomial {ℓ} :
-      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Cubic R
-  two_torsion_polynomial W = record { a = # 4; b = b₂ W; c = # 2 * b₄ W; d = b₆ W }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    pub eval-to_poly-two_torsion_polynomial : (x : R)
-        → Polynomial.eval x (Cubic.to_poly (two_torsion_polynomial W))
-          ≡ # 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W
-    unfolding Cubic.to_poly two_torsion_polynomial
-    eval-to_poly-two_torsion_polynomial x = simp (Polynomial.eval-add, Polynomial.eval-mul {p = _},
-        Polynomial.eval-C, Polynomial.eval-pow {R = R} {p = _}, Polynomial.eval-X)
-
-    pub two_torsion_polynomial-discr : Cubic.discr (two_torsion_polynomial W) ≡ # 16 * Δ W
-    unfolding Cubic.discr b₂ b₄ b₆ b₈ two_torsion_polynomial Δ
-    two_torsion_polynomial-discr = by_ring (reify terms) tt
-
-    pub two_torsion_polynomial_of_char-two :
-        ⦃chR : CharP R 2⦄ → two_torsion_polynomial W ≡ record { a = 𝟘; b = b₂ W; c = 𝟘; d = b₆ W }
-    unfolding two_torsion_polynomial
-    two_torsion_polynomial_of_char-two =
-        Cubic.ext
-          (LinearCombination.eq_of_eq
-            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2))
-            (by_ring (reify terms) tt))
-          refl
-          (LinearCombination.eq_of_eq
-            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (b₄ W))
-            (by_ring (reify terms) tt))
-          refl
-
-    pub two_torsion_polynomial-discr_of_char-two :
-        ⦃chR : CharP R 2⦄ → Cubic.discr (two_torsion_polynomial W) ≡ 𝟘
-    two_torsion_polynomial-discr_of_char-two = rw two_torsion_polynomial-discr (
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 8 * Δ W))
-          (by_ring (reify terms) tt))
-
-    pub two_torsion_polynomial_of_char-three : ⦃chR : CharP R 3⦄
-        → two_torsion_polynomial W ≡ record { a = 𝟙; b = b₂ W; c = - b₄ W; d = b₆ W }
-    unfolding two_torsion_polynomial
-    two_torsion_polynomial_of_char-three =
-        Cubic.ext (LinearCombination.eq_of_eq (CharP.cast-eq-zero R 3) (by_ring (reify terms) tt))
-          refl
-          (LinearCombination.eq_of_eq (ap (b₄ W *◌) (CharP.cast-eq-zero R 3))
-            (by_ring (reify terms) tt))
-          refl
-
-    pub two_torsion_polynomial-discr_of_char-three :
-        ⦃chR : CharP R 3⦄ → Cubic.discr (two_torsion_polynomial W) ≡ Δ W
-    two_torsion_polynomial-discr_of_char-three = rw two_torsion_polynomial-discr (
-        LinearCombination.eq_of_eq
-          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (# 5 * Δ W))
-          (by_ring (reify terms) tt))
-
-    pub two_torsion_polynomial-discr-IsUnit :
-        (hu : IsUnit (#⟨ R ⟩ 2)) → IsUnit (Cubic.discr (two_torsion_polynomial W)) ↔ IsUnit (Δ W)
-    two_torsion_polynomial-discr-IsUnit hu =
-        rw Up.Weierstrass.WeierstrassCurve.two_torsion_polynomial-discr (
-          Iff.trans IsUnit.mul_iff (
-            rw (by_ring {R = R} {s = # 16} {t = # 2 ^ₙ 4} (reify terms) tt)
-              (and_iff_right (IsUnit.pow 4 hu))))
-
-    pub two_torsion_polynomial-discr-ne-zero :
-        ⦃ntR : Nontrivial R⦄ (hu : IsUnit (#⟨ R ⟩ 2)) (hΔ : IsUnit (Δ W))
-        → Cubic.discr (two_torsion_polynomial W) ≢ 𝟘
-    two_torsion_polynomial-discr-ne-zero hu hΔ =
-        IsUnit.ne-zero
-          ((Up.Weierstrass.WeierstrassCurve.two_torsion_polynomial-discr-IsUnit _ hu).1 hΔ)
-
-  -- ## Elliptic curves
-
-  -- `IsElliptic` is a class which asserts that a Weierstrass curve is an
-  -- elliptic curve: that its discriminant is a unit. Note that this definition is only
-  -- mathematically accurate for certain rings whose Picard group has trivial 12-torsion, such as a
-  -- field or a PID.
-  pub record IsElliptic {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
-    pub is_unit' : IsUnit (Δ W)
-
-  abbrev pub IsEllipticᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
-  IsEllipticᵖ W = ⟪ IsElliptic W ⟫
-
-  pub mod IsElliptic where
-    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
-      instance abbrev pub encodes : Enc (IsElliptic W)
-      encodes = by_prf λ x _ _. x
-
-      pub mk : (is_unit : IsUnit (Δ W)) → IsElliptic W
-      mk is_unit = record { is_unit' = is_unit }
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub iff : (W : WeierstrassCurve R) → IsElliptic W ↔ IsUnit (Δ W)
-      iff W = (λ a. let x = a in x.is_unit', mk)
-
-      pub is_unit : {W : WeierstrassCurve R} ⦃i : IsElliptic W⦄ → IsUnit (Δ W)
-      is_unit ⦃i⦄ = dec i.is_unit'
-
-  from IsElliptic use encodes as IsElliptic-encodes
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    mod _ ⦃ellW : IsElliptic W⦄ where
-      pub IsUnit-Δ : IsUnit (Δ W)
-      IsUnit-Δ = IsElliptic.is_unit
-
-      -- The discriminant `Δ'` of an elliptic curve over `R`, which is given as a unit in `R`.
-      unfoldable pub Δ' : R ˣ
-      Δ' = IsUnit.unit IsUnit-Δ
-
-      -- The discriminant `Δ'` of an elliptic curve is equal to the
-      -- discriminant `Δ` of it as a Weierstrass curve.
-      pub coe-Δ' : Δ'.val ≡ Δ W
-      unfolding IsUnit.unit Units.copy Δ'
-      coe-Δ' = refl
-
-      -- The j-invariant `j` of an elliptic curve, which is invariant under isomorphisms over `R`.
-      unfoldable pub j : R
-      j = (Δ' ⁻¹).val * c₄ W ^ₙ 3
-
-      pub j-eq_1 : j ≡ (Δ' ⁻¹).val * c₄ W ^ₙ 3
-      unfolding j
-      j-eq_1 = refl
-
-      -- A variant of `WeierstrassCurve.j-eq-zero_iff` without assuming a reduced ring.
-      pub j-eq-zero_iff' : j ≡ 𝟘 ↔ c₄ W ^ₙ 3 ≡ 𝟘
-      unfolding j
-      j-eq-zero_iff' = Units.mul_right_eq-zero (Δ' ⁻¹)
-
-      pub j-eq-zero : (h : c₄ W ≡ 𝟘) → j ≡ 𝟘
-      j-eq-zero h = (j-eq-zero_iff').1 (rw (h, zero-pow {n = _} three-ne-zero))
-
-    pub j-eq-zero_iff : ⦃redR : IsReduced R⦄ ⦃ellW : IsElliptic W⦄ → j ≡ 𝟘 ↔ c₄ W ≡ 𝟘
-    j-eq-zero_iff =
-        simp (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff', pow-eq-zero_iff three-ne-zero) Iff.rfl
-
-  pub j-eq {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (W : WeierstrassCurve K) ⦃ellW : IsElliptic W⦄
-      → j W ≡ (Δ W) ⁻¹ * c₄ W ^ₙ 3
-  unfolding j
-  j-eq {K} W = rw (← coe-Δ' W, ← Units.val-inv-eq-inv-val {α = K}) refl
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    mod _ (W : WeierstrassCurve R) where
-      pub j_of_char-two :
-          ⦃chR : CharP R 2⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ ((Δ' W) ⁻¹).val * W.a₁ ^ₙ 12
-      unfolding j
-      j_of_char-two = rw (c₄_of_char-two W, ← pow-mul)
-
-      -- A variant of `WeierstrassCurve.j-eq-zero_iff_of_char-two` without assuming a reduced ring.
-      pub j-eq-zero_iff_of_char-two' :
-          ⦃chR : CharP R 2⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ W.a₁ ^ₙ 12 ≡ 𝟘
-      j-eq-zero_iff_of_char-two' = rw j_of_char-two (Units.mul_right_eq-zero (Δ' W ⁻¹))
-
-      pub j-eq-zero_of_char-two : ⦃chR : CharP R 2⦄ ⦃ellW : IsElliptic W⦄ (h : W.a₁ ≡ 𝟘) → j W ≡ 𝟘
-      j-eq-zero_of_char-two h =
-          (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-two' _).1
-            (rw (h, zero-pow {M₀ = R} (Nat.succ-ne-zero 11)))
-
-      pub j-eq-zero_iff_of_char-two :
-          ⦃chR : CharP R 2⦄ ⦃redR : IsReduced R⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ W.a₁ ≡ 𝟘
-      j-eq-zero_iff_of_char-two =
-          simp (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-two',
-              pow-eq-zero_iff (Nat.succ-ne-zero 11))
-            Iff.rfl
-
-      pub j_of_char-three :
-          ⦃chR : CharP R 3⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ ((Δ' W) ⁻¹).val * b₂ W ^ₙ 6
-      unfolding j
-      j_of_char-three = rw (c₄_of_char-three W, ← pow-mul)
-
-      -- A variant of `WeierstrassCurve.j-eq-zero_iff_of_char-three` without assuming a reduced
-      -- ring.
-      pub j-eq-zero_iff_of_char-three' :
-          ⦃chR : CharP R 3⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ b₂ W ^ₙ 6 ≡ 𝟘
-      j-eq-zero_iff_of_char-three' = rw j_of_char-three (Units.mul_right_eq-zero (Δ' W ⁻¹))
-
-      pub j-eq-zero_of_char-three : ⦃chR : CharP R 3⦄ ⦃ellW : IsElliptic W⦄ (h : b₂ W ≡ 𝟘) → j W ≡ 𝟘
-      j-eq-zero_of_char-three h =
-          (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-three' _).1
-            (rw (h, zero-pow {M₀ = R} (Nat.succ-ne-zero 5)))
-
-      pub j-eq-zero_iff_of_char-three :
-          ⦃chR : CharP R 3⦄ ⦃redR : IsReduced R⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ b₂ W ≡ 𝟘
-      j-eq-zero_iff_of_char-three =
-          simp (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-three',
-              pow-eq-zero_iff (Nat.succ-ne-zero 5))
-            Iff.rfl
-
-      pub two_torsion_polynomial-discr-ne-zero_of_IsElliptic :
-          ⦃ntR : Nontrivial R⦄ ⦃ellW : IsElliptic W⦄ (hu : IsUnit (#⟨ R ⟩ 2))
-          → Cubic.discr (two_torsion_polynomial W) ≢ 𝟘
-      two_torsion_polynomial-discr-ne-zero_of_IsElliptic hu =
-          two_torsion_polynomial-discr-ne-zero W hu (IsUnit-Δ W)
-
-    -- ### Maps and base changes
-
-    instance pub is_elliptic_map {κ} :
-        (W : WeierstrassCurve R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃ellW : IsElliptic W⦄
-        (f : R →+* A)
-        → IsElliptic (map W f)
-    is_elliptic_map W f = (IsElliptic.iff _).1 (rw (map-Δ W f) (IsUnit.map f (IsUnit-Δ W)))
-
-    mod _ {κ} (W : WeierstrassCurve R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃ellW : IsElliptic W⦄ (f : R →+* A) where
-      pub coe-map-Δ' : (Δ' (map W f)).val ≡ ⟦ f ⟧ (Δ' W).val
-      coe-map-Δ' = rw (coe-Δ' (map W f), map-Δ _, coe-Δ')
-
-      pub map-Δ' : Δ' (map W f) ≡ ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} f) ⟧ (Δ' W)
-      unfolding DFunLike.coe MonoidHom.mk' Units.map
-      map-Δ' = Units.ext coe-map-Δ'
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) {A : Type κ}
-      ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃ellW : IsElliptic W⦄ (f : R →+* A) where
-    pub coe-inv-map-Δ' : ((Δ' (map W f)) ⁻¹).val ≡ ⟦ f ⟧ ((Δ' W) ⁻¹).val
-    unfolding DFunLike.coe MonoidHom.mk' Units.map
-    coe-inv-map-Δ' = simp (map-Δ' _)
-
-    pub inv-map-Δ' :
-        (Δ' (map W f)) ⁻¹ ≡ ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} f) ⟧ ((Δ' W) ⁻¹)
-    inv-map-Δ' = simp (map-Δ' _, map-inv _)
-
-    pub map-j : j (map W f) ≡ ⟦ f ⟧ (j W)
-    unfolding j
-    map-j = rw (coe-inv-map-Δ', map-c₄ W f, map-mul f, map-pow f)
-
-pub from WeierstrassCurve use
-    coded as WeierstrassCurve-coded, inhabited as WeierstrassCurve-inhabited,
-    is_elliptic_map as WeierstrassCurve-is_elliptic_map
-pub from WeierstrassCurve.IsElliptic use encodes as WeierstrassCurve-IsElliptic-encodes
+    Coded, ap, ap₂, dec, enc, in_eq, in_refl, law, out_eq, refl, subst, sym, ⇑, ⇓, ↥₁◌, ↥◌, ◌∈ᵖ◌,
+    ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Set, ◌ᵒᵖ₀, ◌⁻¹'◌, ｛◌｝ˢ
+from mathlib.Prelude.Category use
+    HasLimit-encodes, IsIso, as_iso, get_limit_cone, 𝟙ˡ, ◌ᵒᵖ₁, ◌≅◌, ◌≪≫◌, ◌≫◌, ◌⟶◌
+from mathlib.Prelude.Topology use
+    CompactSpace, CompactSpace-encodes, IsCompact, Subtype-topological_space
+from mathlib.RingTheory.Artinian.Module use DivisionRing-is_artinian_ring
+from mathlib.RingTheory.Jacobson.Ring use is_jacobson_ring_of_is_artinian_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing
+from mathlib.RingTheory.Localization.AtPrime.Basic use Localization-AtPrime-is_local_ring
+use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
+from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
+from mathlib.RingTheory.Spectrum.Prime.Defs use
+    PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-is_prime
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
+use mathlib.Topology.Compactness.Compact.IsCompact
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Lemmas.IsEmbedding
+from mathlib.Topology.JacobsonSpace use JacobsonSpace
+
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use id, to_module
+
+  pub mod TensorProduct where
+    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
+        comm_ring, left_algebra
+
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective, of_left_inverse
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
+
+mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use apply_symm_apply, symm
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use trans
+  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
+
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Fiber.Ideal use Fiber
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Ideal.Ideal use ResidueField
+
+  pub mod ResidueField where
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Ideal.Ideal.ResidueField use coded
+
+mod IsLocalRing where
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField
+  pub from mathlib.RingTheory.Spectrum.Prime.Topology.IsLocalRing use closed_point
+
+  pub mod ResidueField where
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use algebra
+    pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing.ResidueField use
+        coded, comm_ring, field
+
+pub mod IsPullback where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
+      of_right, paste_horiz
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
+      of_HasPullback
+
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_inv, symm
+  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use op
+
+mod OreLocalization where
+  pub from mathlib.GroupTheory.OreLocalization.Basic.OreLocalization use coded
+  pub from mathlib.GroupTheory.OreLocalization.OreSet.OreLocalization use ore_set_comm
+  pub from mathlib.RingTheory.OreLocalization.Ring.OreLocalization use algebra, comm_ring
+
+pub mod Scheme where
+  pub from mathlib.AlgebraicGeometry.Over.Scheme use CanonicallyOver, Over
+  pub from mathlib.AlgebraicGeometry.ResidueField.Scheme use
+      Spec-map-residue_field_iso-inv-eq-from_spec_residue_field, Spec-residue_field_iso,
+      field_carrier_residue_field, from_spec_residue_field, from_spec_residue_field_apply,
+      is_preimmersion_from_spec_residue_field, range-from_spec_residue_field, residue_field,
+      unique_spec_residue_field-uniq
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use
+      Spec, Spec-map, base, category, coded, presheaf, top
+
+  pub mod Hom where
+    pub from mathlib.AlgebraicGeometry.Morphisms.Preimmersion.Scheme.Hom use is_embedding
+    pub from mathlib.AlgebraicGeometry.ResidueField.Scheme.Hom use
+        residue_field_map, spec_map-residue_field_map-from_spec_residue_field
+    pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use comp_apply, continuous
+
+  pub mod Pullback where
+    pub from mathlib.AlgebraicGeometry.PullbackCarrier.Scheme.Pullback use range-fst
+    pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme.Pullback use has_pullback
+
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use range-eq-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use preimage, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+
+pub mod TopCat where
+  unfoldable pub from mathlib.AlgebraicGeometry.Scheme.TopCat use carrier-cast_residue_field_spec
+
+  pub mod Presheaf where
+    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use stalk
+
+mod Root where
+  pub from mathlib.AlgebraicGeometry.Scheme use Spec, Spec-map
+
+pub mod Scheme where
+  pub mod Hom where
+    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) (y : ↥ˢ Y) where
+      -- `fiber f y` is the scheme-theoretic fiber of `f` at `y`.
+      abbrev pub fiber : Scheme {ℓ}
+      fiber = pullback f (from_spec_residue_field Y y)
+
+      -- `fiber_ι f y : fiber f y ⟶ X` is the embedding of the scheme-theoretic
+      -- fiber into `X`.
+      unfoldable pub fiber_ι : fiber ⟶ X
+      fiber_ι = pullback-fst f (from_spec_residue_field Y y)
+
+      -- The canonical map from the scheme-theoretic fiber to the residue field.
+      unfoldable pub fiber_to_spec_residue_field : fiber ⟶ Root.Spec (residue_field Y y)
+      fiber_to_spec_residue_field = pullback-snd f (from_spec_residue_field Y y)
+
+      pub fiber_fac : fiber_ι ≫ f ≡ fiber_to_spec_residue_field ≫ from_spec_residue_field Y y
+      unfolding fiber_to_spec_residue_field fiber_ι
+      fiber_fac = pullback-condition
+
+      pub fiber_fac_assoc : {Z : Scheme {ℓ}} (h : Y ⟶ Z)
+          → fiber_ι ≫ f ≫ h ≡ fiber_to_spec_residue_field ≫ from_spec_residue_field Y y ≫ h
+      fiber_fac_assoc h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' fiber_fac h ∙ Category.assoc _ _ h
+
+      -- The fiber of `f` at `y` is naturally a κ(y)-scheme.
+      abbrev pub fiber_over_spec_residue_field : Over fiber (Root.Spec (residue_field Y y))
+      fiber_over_spec_residue_field = record { hom = fiber_to_spec_residue_field }
+
+      pub fiber_to_spec_residue_field_apply : (x : ↥ˢ fiber)
+          → let instance iy = field_carrier_residue_field Y y in
+            ⟦ base (⇓ fiber_to_spec_residue_field) ⟧ x
+            ≡ ⇑ (IsLocalRing.closed_point (↥₁ (residue_field Y y)))
+      fiber_to_spec_residue_field_apply x =
+          let u = unique_spec_residue_field-uniq Y y in out_eq (u _) ∙ sym (out_eq (u _))
+
+abbrev pub canonically_over_fiber {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) (y : ↥ˢ Y) → Scheme.CanonicallyOver (Scheme.Hom.fiber f y) X
+canonically_over_fiber f y = record { to_over_class = record { hom = Scheme.Hom.fiber_ι f y } }
+
+pub mod IsPullback where
+  pub fiber_to_spec_residue_field_of_IsPullback {ℓ} :
+      {P X Y Z : Scheme {ℓ}} {fst : P ⟶ X} {snd : P ⟶ Y} {f : X ⟶ Z} {g : Y ⟶ Z}
+      (h : IsPullback fst snd f g) (y : ↥ˢ Y)
+      → IsPullback
+          (pullback-map snd
+            (Scheme.from_spec_residue_field Y y)
+            f
+            (Scheme.from_spec_residue_field Z (⟦ Scheme.base (⇓ g) ⟧ y))
+            fst
+            (Spec-map (Scheme.Hom.residue_field_map g y))
+            g
+            (in_eq (sym (CommSq.w h.to_comm_sq')))
+            unfold law in
+              in_eq (rw (Scheme.Hom.spec_map-residue_field_map-from_spec_residue_field g y)))
+          (Scheme.Hom.fiber_to_spec_residue_field snd y)
+          (Scheme.Hom.fiber_to_spec_residue_field f (⟦ Scheme.base (⇓ g) ⟧ y))
+          (Spec-map (Scheme.Hom.residue_field_map g y))
+  unfolding Scheme.Hom.fiber_to_spec_residue_field
+  fiber_to_spec_residue_field_of_IsPullback {Y} {Z} {fst} {snd} {f} {g} h y =
+      of_right
+        (subst
+          (λ a. IsPullback a (pullback-snd snd (Scheme.from_spec_residue_field Y y)) f (
+            Spec-map (Scheme.Hom.residue_field_map g y)
+            ≫ Scheme.from_spec_residue_field Z (⟦ Scheme.base (⇓ g) ⟧ y)))
+          (sym (pullback-lift-fst _ _ (in_eq w)))
+          (subst
+            (IsPullback (pullback-fst snd (Scheme.from_spec_residue_field Y y) ≫ fst)
+              (pullback-snd snd (Scheme.from_spec_residue_field Y y)) f)
+            (sym (Scheme.Hom.spec_map-residue_field_map-from_spec_residue_field g y))
+            (paste_horiz (of_HasPullback snd (Scheme.from_spec_residue_field Y y)) h)))
+        (pullback-lift-snd _ _ (in_eq w))
+        (of_HasPullback f (Scheme.from_spec_residue_field Z (⟦ Scheme.base (⇓ g) ⟧ y)))
+    where
+      w :
+          (pullback-fst snd (Scheme.from_spec_residue_field Y y) ≫ fst) ≫ f
+          ≡ (pullback-snd snd (Scheme.from_spec_residue_field Y y)
+              ≫ Spec-map (Scheme.Hom.residue_field_map g y))
+            ≫ Scheme.from_spec_residue_field Z (⟦ Scheme.base (⇓ g) ⟧ y)
+      w =
+          Category.assoc _ _ _
+          ∙ ap (pullback-fst snd (Scheme.from_spec_residue_field Y y) ≫◌) (CommSq.w h.to_comm_sq')
+          ∙ pullback-condition_assoc g
+          ∙ ap (pullback-snd snd (Scheme.from_spec_residue_field Y y) ≫◌)
+              (sym (Scheme.Hom.spec_map-residue_field_map-from_spec_residue_field g y))
+          ∙ sym (Category.assoc _ _ _)
+
+mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
+  pub Spec-fiber_to_spec_residue_field_iso-eq₁ : ⦃rR : CommRing R⦄ (p : PrimeSpectrum R)
+      → let instance ip = p.is_prime in
+        let instance cp =
+          Ideal.ResidueField.coded
+            {I = (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal}
+            ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄ in
+        Spec-fiber_to_spec_residue_field_iso-cast_spec_hom (
+            Spec-map
+              (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso (
+                Scheme.Spec-residue_field_iso
+                  (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                  (TopCat.carrier-cast_residue_field_spec p))).inv
+            ≫ Spec-map (CommRingCat.of_hom (
+                algebra_map (↥₁ (CommRingCat.of ⟨ R ⟩)) (
+                  Ideal.ResidueField
+                    (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+                    ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄))))
+          ≫ 𝟙ˡ (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR }))
+        ≐ Spec-map (
+            Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom
+              (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso (
+                Scheme.Spec-residue_field_iso
+                  (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                  (TopCat.carrier-cast_residue_field_spec p))).inv)
+          ≫ Spec-map (CommRingCat.of_hom (algebra_map R (Ideal.ResidueField p.as_ideal)))
+  unfolding CommRingCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-eq₁ p = in_eq (Category.comp-id ⦃c_obj = Scheme.coded⦄ _)
+
+  pub Spec-fiber_to_spec_residue_field_iso-eq₂ :
+      (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+      → Spec-map (CommRingCat.of_hom (algebra_map R S)) ≫ 𝟙ˡ (Spec (CommRingCat.of ⟨ R ⟩))
+        ≐ 𝟙ˡ (Spec (CommRingCat.of ⟨ S ⟩)) ≫ Spec-map (CommRingCat.of_hom (algebra_map R S))
+  Spec-fiber_to_spec_residue_field_iso-eq₂ S = in_eq (
+      rw
+        (Category.comp-id ⦃i = Scheme.category {ℓ}⦄ {X = _}
+            (Spec-map (CommRingCat.of_hom (algebra_map R S))),
+          Category.id-comp ⦃i = Scheme.category {ℓ}⦄ {X = _}
+            (Spec-map (CommRingCat.of_hom (algebra_map R S)))))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ {a : PrimeSpectrum α} where
+  pub Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s-IsLocalRing : IsLocalRing (
+      Localization.AtPrime
+        (⇓ (TopCat.carrier-cast_residue_field_spec a)).as_ideal
+        ⦃hp = unfold TopCat-carrier in
+          (TopCat.carrier-cast_residue_field_spec ⦃cα = cα⦄ a).is_prime⦄)
+  Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s-IsLocalRing =
+      Localization.AtPrime.is_local_ring (⇓ (TopCat.carrier-cast_residue_field_spec a)).as_ideal
+        ⦃hp = (⇓ (TopCat.carrier-cast_residue_field_spec a)).is_prime⦄
+
+  pub Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-IsPrime :
+      Ideal.IsPrime (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal
+  unfolding CommRingCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-IsPrime = a.is_prime
+
+  pub Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-is_local_ring : IsLocalRing (
+      Localization.AtPrime
+        (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal
+        ⦃hp = unfold CommRingCat-carrier in a.is_prime⦄)
+  Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-is_local_ring =
+      Localization.AtPrime.is_local_ring
+        (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal
+        ⦃hp = (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).is_prime⦄
+
+  unfoldable abbrev pub Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s :
+      (x : let instance ia = (⇓ (TopCat.carrier-cast_residue_field_spec a)).is_prime in
+        Scheme.residue_field
+          (Spec (record { carrier = ⟨ α ⟩; comm_ring = rα }))
+          (TopCat.carrier-cast_residue_field_spec a)
+        ≅ record {
+          carrier =
+              ⟨◌⟩
+                (Ideal.ResidueField (⇓ (TopCat.carrier-cast_residue_field_spec a)).as_ideal)
+                ⦃c = Ideal.ResidueField.coded⦄;
+          comm_ring =
+              IsLocalRing.ResidueField.comm_ring
+                (Localization.AtPrime (⇓ (TopCat.carrier-cast_residue_field_spec a)).as_ideal)
+                ⦃lrR = Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s-IsLocalRing⦄;
+        })
+      → let instance ia = Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-IsPrime in
+        Scheme.residue_field
+          (Spec (record { carrier = ⟨ α ⟩; comm_ring = rα }))
+          (TopCat.carrier-cast_residue_field_spec a)
+        ≅ record {
+          carrier =
+              ⟨◌⟩
+                (Ideal.ResidueField
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal)
+                ⦃c = Ideal.ResidueField.coded⦄;
+          comm_ring =
+              IsLocalRing.ResidueField.comm_ring
+                (Localization.AtPrime
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal)
+                ⦃lrR = Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-is_local_ring⦄;
+        }
+  unfolding CommRingCat-carrier TopCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s x = x
+
+  unfoldable abbrev pub Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map :
+      (x : let instance ia =
+          Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-IsPrime in
+        record {
+          carrier =
+              ⟨◌⟩
+                (Ideal.ResidueField
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal)
+                ⦃c = Ideal.ResidueField.coded⦄;
+          comm_ring =
+              IsLocalRing.ResidueField.comm_ring
+                (Localization.AtPrime
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal)
+                ⦃lrR = Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-is_local_ring⦄;
+        }
+        ⟶ Scheme.residue_field
+            (Spec (record { carrier = ⟨ α ⟩; comm_ring = rα }))
+            (TopCat.carrier-cast_residue_field_spec a))
+      → let instance ia = a.is_prime in
+        record {
+          carrier = ⟨ Ideal.ResidueField a.as_ideal ⟩;
+          comm_ring =
+              IsLocalRing.ResidueField.comm_ring
+                (Localization.AtPrime a.as_ideal)
+                ⦃lrR = Localization.AtPrime.is_local_ring a.as_ideal⦄;
+        }
+        ⟶ Scheme.residue_field
+            (Spec (record { carrier = ⟨ α ⟩; comm_ring = rα }))
+            (TopCat.carrier-cast_residue_field_spec a)
+  unfolding CommRingCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map x = x
+
+  pub Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op-stalk-IsLocalRing :
+      IsLocalRing (
+        ↥₁ (
+          TopCat.Presheaf.stalk
+            (Scheme.presheaf (Spec (CommRingCat.of ⟨ α ⟩)))
+            (TopCat.carrier-cast_residue_field_spec a)))
+  unfolding CommRingCat-carrier TopCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op-stalk-IsLocalRing =
+      LocallyRingedSpace.is_local_ring_carrier_stalk
+        (Spec (CommRingCat.of (⟨◌⟩ α ⦃c = cα⦄) ⦃comm_ring = rα⦄)).to_locally_ringed_space a
+
+  unfoldable abbrev pub Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op :
+      (x : let instance ia =
+          Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-IsPrime in
+        (Scheme.residue_field
+          (Spec (record { carrier = ⟨ α ⟩; comm_ring = rα }))
+          (TopCat.carrier-cast_residue_field_spec a)) ᵒᵖ₀
+        ≅ (record {
+          carrier =
+              ⟨ Ideal.ResidueField
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal ⟩
+                ⦃c = Ideal.ResidueField.coded⦄;
+          comm_ring =
+              IsLocalRing.ResidueField.comm_ring
+                (Localization.AtPrime
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum a).as_ideal)
+                ⦃lrR = Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map-is_local_ring⦄;
+        }) ᵒᵖ₀)
+      → let instance ia = a.is_prime in
+        let instance i =
+          Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op-stalk-IsLocalRing in
+        (CommRingCat.of
+          ⟨ IsLocalRing.ResidueField (
+            ↥₁ (
+              TopCat.Presheaf.stalk
+                (Scheme.presheaf (Spec (record { carrier = ⟨ α ⟩; comm_ring = rα })))
+                (TopCat.carrier-cast_residue_field_spec a))) ⟩) ᵒᵖ₀
+        ≅ (record {
+          carrier = ⟨ Ideal.ResidueField a.as_ideal ⟩;
+          comm_ring =
+              IsLocalRing.ResidueField.comm_ring
+                (Localization.AtPrime a.as_ideal)
+                ⦃lrR = Localization.AtPrime.is_local_ring a.as_ideal⦄;
+        }) ᵒᵖ₀
+  unfolding CommRingCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op x = x
+
+pub Spec-fiber_to_spec_residue_field_iso-has_pullback' {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+    ⦃algRS : Algebra R S⦄ (p : PrimeSpectrum R)
+    → HasPullback
+        (Spec-fiber_to_spec_residue_field_iso-cast_spec_hom {a = p} (
+          Spec-map
+            (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s {a = p} (
+              Scheme.Spec-residue_field_iso
+                (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                (TopCat.carrier-cast_residue_field_spec p))).inv
+          ≫ Spec-map (CommRingCat.of_hom (
+              algebra_map (↥₁ (CommRingCat.of ⟨ R ⟩)) (
+                Ideal.ResidueField
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+                  ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄)))))
+        (Spec-map (CommRingCat.of_hom (algebra_map R S)))
+Spec-fiber_to_spec_residue_field_iso-has_pullback' R S ⦃rR⦄ p = record {
+  out = enc (
+      HasLimitsOfShape.has_limit
+        ⦃i = mathlib.AlgebraicGeometry.Pullbacks.Scheme.Pullback.has_pullbacks⦄
+        (cospan
+          (Spec-fiber_to_spec_residue_field_iso-cast_spec_hom (
+            Spec-map
+              (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s (
+                Scheme.Spec-residue_field_iso (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                  (TopCat.carrier-cast_residue_field_spec p))).inv
+            ≫ Spec-map (CommRingCat.of_hom (
+                algebra_map (↥₁ CommRingCat.of ⟨ R ⟩) (
+                  Ideal.ResidueField
+                    (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+                    ⦃primeI = _⦄)))))
+          (Spec-map (CommRingCat.of_hom (algebra_map R S)))));
+}
+
+mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : PrimeSpectrum R) where
+  pub Spec-fiber_to_spec_residue_field_iso-from_spec_residue_field-eq' :
+      Scheme.from_spec_residue_field
+        (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR }))
+        (TopCat.carrier-cast_residue_field_spec p)
+      ≐ Spec-fiber_to_spec_residue_field_iso-cast_spec_hom {a = p} (
+          Spec-map
+            (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s {a = p} (
+              Scheme.Spec-residue_field_iso
+                (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                (TopCat.carrier-cast_residue_field_spec p))).inv
+          ≫ Spec-map (CommRingCat.of_hom (
+              algebra_map (↥₁ (CommRingCat.of ⟨ R ⟩)) (
+                Ideal.ResidueField
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+                  ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄))))
+  unfolding CommRingCat-carrier TopCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-from_spec_residue_field-eq' = in_eq (sym (
+        Scheme.Spec-map-residue_field_iso-inv-eq-from_spec_residue_field
+          (record { carrier = ⟨◌⟩ R ⦃c = cR⦄; comm_ring = rR }) p))
+
+  pub Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-eq₁ :
+      let instance ip = p.is_prime in
+      let instance cp =
+        Ideal.ResidueField.coded
+          {I = (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal}
+          ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄ in
+      Spec-fiber_to_spec_residue_field_iso-cast_spec_hom (
+          Spec-map
+            (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s (
+              Scheme.Spec-residue_field_iso
+                (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                (TopCat.carrier-cast_residue_field_spec p))).inv
+          ≫ Spec-map (CommRingCat.of_hom (
+              algebra_map (↥₁ (CommRingCat.of ⟨ R ⟩)) (
+                Ideal.ResidueField
+                  (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+                  ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄))))
+        ≫ 𝟙ˡ (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR }))
+      ≐ Spec-map (
+          Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map
+            (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s (
+              Scheme.Spec-residue_field_iso
+                (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                (TopCat.carrier-cast_residue_field_spec p))).inv)
+        ≫ Spec-map (CommRingCat.of_hom (algebra_map R (Ideal.ResidueField p.as_ideal)))
+  unfolding CommRingCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-eq₁ =
+      in_eq (Category.comp-id ⦃c_obj = Scheme.coded⦄ _)
+
+  pub Spec-fiber_to_spec_residue_field_iso-as_ideal-IsPrime :
+      Ideal.IsPrime (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+  unfolding CommRingCat-carrier
+  Spec-fiber_to_spec_residue_field_iso-as_ideal-IsPrime = p.is_prime
+
+  pub Spec-fiber_to_spec_residue_field_iso-localization-IsLocalRing : IsLocalRing (
+      Localization.AtPrime
+        (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+        ⦃hp = unfold CommRingCat-carrier in p.is_prime⦄)
+  Spec-fiber_to_spec_residue_field_iso-localization-IsLocalRing =
+      Localization.AtPrime.is_local_ring
+        (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+        ⦃hp = (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).is_prime⦄
+
+pub Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-isof {ℓ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+    ⦃algRS : Algebra R S⦄ (p : PrimeSpectrum R)
+    → let instance ip = p.is_prime in
+      let instance i = Spec-fiber_to_spec_residue_field_iso-has_pullback' R S p in
+      let instance cp =
+        Ideal.ResidueField.coded
+          {I = (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal}
+          ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄ in
+      IsIso (
+        pullback-map
+          (Spec-fiber_to_spec_residue_field_iso-cast_spec_hom (
+            Spec-map
+              (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s (
+                Scheme.Spec-residue_field_iso
+                  (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                  (TopCat.carrier-cast_residue_field_spec p))).inv
+            ≫ Spec-map (CommRingCat.of_hom (
+                algebra_map (↥₁ (CommRingCat.of ⟨ R ⟩)) (
+                  Ideal.ResidueField
+                    (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+                    ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄)))))
+          (Spec-map (CommRingCat.of_hom (algebra_map R S)))
+          (Spec-map (CommRingCat.of_hom (algebra_map R (Ideal.ResidueField p.as_ideal))))
+          (Spec-map (CommRingCat.of_hom (algebra_map R S)))
+          ⦃pulg₁g₂ = Scheme.Pullback.has_pullback
+            (Spec-map (CommRingCat.of_hom (algebra_map R (Ideal.ResidueField p.as_ideal))))
+            (Spec-map (CommRingCat.of_hom (algebra_map R S)))⦄
+          (Spec-map (
+            Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map
+              (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s (
+                Scheme.Spec-residue_field_iso
+                  (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                  (TopCat.carrier-cast_residue_field_spec p))).inv))
+          (𝟙ˡ (Spec (record { carrier = ⟨ S ⟩; comm_ring = rS })))
+          (𝟙ˡ (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR })))
+          (Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-eq₁ R p)
+          unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
+Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-isof R ⦃cR⦄ S ⦃rR⦄ ⦃rS⦄ p =
+    let instance ip = p.is_prime in
+    let instance ip' = Spec-fiber_to_spec_residue_field_iso-has_pullback' R S p in
+    let instance cp = Ideal.ResidueField.coded {R = R} {I = p.as_ideal} in
+    h _ _ _ _
+      (Spec-map (
+        Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map
+          (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s (
+            Scheme.Spec-residue_field_iso (record { carrier = ⟨ R ⟩; comm_ring = rR })
+              (TopCat.carrier-cast_residue_field_spec p))).inv))
+      (𝟙ˡ (Spec (record { carrier = ⟨ S ⟩; comm_ring = rS })))
+      (𝟙ˡ (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR })))
+      (Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-eq₁ R p)
+      (e₂ (Spec-map (CommRingCat.of_hom (algebra_map R S))))
+      ⦃isoi₁ = is_iso_scheme_map_of_comm_ring_cat _
+        ⦃isof = unfold CommRingCat-carrier Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum
+            Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map
+            Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s TopCat-carrier
+            TopCat.carrier-cast_residue_field_spec in
+          Iso.is_iso_inv (
+            Scheme.Spec-residue_field_iso (record { carrier = ⟨◌⟩ R ⦃c = cR⦄; comm_ring = rR })
+              (TopCat.carrier-cast_residue_field_spec ⦃cα = cR⦄ ⦃rα = rR⦄ p))⦄⦄
+  where
+    e₂ : {A B : Scheme {ℓ}} (f : A ⟶ B) → f ≫ 𝟙ˡ B ≐ 𝟙ˡ A ≫ f
+    e₂ f = in_eq (
+        Category.comp-id ⦃i = Scheme.category {ℓ}⦄ f
+        ∙ sym (Category.id-comp ⦃i = Scheme.category {ℓ}⦄ f))
+
+    h :
+        {W X Y Z S' T : Scheme {ℓ}} (f₁ : W ⟶ S') (f₂ : X ⟶ S') ⦃pulf₁f₂ : HasPullback f₁ f₂⦄
+        (g₁ : Y ⟶ T) (g₂ : Z ⟶ T) ⦃pulg₁g₂ : HasPullback g₁ g₂⦄ (i₁ : W ⟶ Y) (i₂ : X ⟶ Z)
+        (i₃ : S' ⟶ T) (eq₁ : f₁ ≫ i₃ ≐ i₁ ≫ g₁) (eq₂ : f₂ ≫ i₃ ≐ i₂ ≫ g₂) ⦃isoi₁ : IsIso i₁⦄
+        ⦃isoi₂ : IsIso i₂⦄ ⦃isoi₃ : IsIso i₃⦄
+        → IsIso (pullback-map f₁ f₂ g₁ g₂ i₁ i₂ i₃ eq₁ eq₂)
+    h {W} {X} {T = T} f₁ f₂ g₁ g₂ i₁ i₂ i₃ eq₁ eq₂ =
+        let e₁ : f₁ ≫ i₃ ≡ i₁ ≫ g₁ = out_eq ⦃c = (⟨ W ⟶ T ⟩).coded⦄ eq₁ in
+        let e₂' : f₂ ≫ i₃ ≡ i₂ ≫ g₂ = out_eq ⦃c = (⟨ X ⟶ T ⟩).coded⦄ eq₂ in
+        pullback-map_is_iso f₁ f₂ g₁ g₂ i₁ i₂ i₃ (in_eq e₁) (in_eq e₂')
+
+mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (p : PrimeSpectrum R) where
+  pub Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq :
+      let instance ip = p.is_prime in
+      let instance j = Spec-fiber_to_spec_residue_field_iso-has_pullback' R S p in
+      let instance cp =
+        Ideal.ResidueField.coded
+          {I = (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal}
+          ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄ in
+      let map₁ = Spec-map (CommRingCat.of_hom (algebra_map R S)) in
+      let res_iso = Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s {a = p} (
+        Scheme.Spec-residue_field_iso
+          (record { carrier = ⟨ R ⟩; comm_ring = rR })
+          (TopCat.carrier-cast_residue_field_spec p)) in
+      (pullback_symmetry map₁
+            (Scheme.from_spec_residue_field
+              (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR }))
+              (TopCat.carrier-cast_residue_field_spec p))
+            ⦃pulfg = unfold CommRingCat-carrier TopCat-carrier in
+              Scheme.Pullback.has_pullback
+                (Spec-map (
+                  CommRingCat.of_hom ⦃cR = cR⦄ ⦃cS = cS⦄ ⦃rR = rR⦄ ⦃rS = rS⦄
+                    (algebra_map R S ⦃sR = _⦄ ⦃sA = _⦄ ⦃i = algRS⦄)))
+                (Scheme.from_spec_residue_field
+                  (Spec (record { carrier = ⟨◌⟩ R ⦃c = cR⦄; comm_ring = rR }))
+                  p)⦄
+          ≪≫ (pullback-congr_hom {g₁ = map₁}
+                (Spec-fiber_to_spec_residue_field_iso-from_spec_residue_field-eq' R p)
+                in_refl
+                ⦃pulf₁g₁ = unfold CommRingCat-carrier TopCat-carrier in
+                  HasPullback.symmetry ⦃cC = Scheme.coded⦄
+                    (Spec-map (
+                      CommRingCat.of_hom ⦃cR = cR⦄ ⦃cS = cS⦄ ⦃rR = rR⦄ ⦃rS = rS⦄
+                        (algebra_map R S ⦃sR = _⦄ ⦃sA = _⦄ ⦃i = algRS⦄)))
+                    (Scheme.from_spec_residue_field
+                      (Spec (record { carrier = ⟨◌⟩ R ⦃c = cR⦄; comm_ring = rR }))
+                      p)⦄
+                ⦃pulf₂g₂ = Spec-fiber_to_spec_residue_field_iso-has_pullback' R S p⦄
+              ≪≫ as_iso
+                  (let inv₁ = res_iso.inv in
+                    let map₂ = Spec-map (CommRingCat.of_hom
+                        (algebra_map R (Ideal.ResidueField p.as_ideal))) in
+                    pullback-map
+                      (Spec-fiber_to_spec_residue_field_iso-cast_spec_hom {a = p} (
+                        Spec-map inv₁
+                        ≫ Spec-map (CommRingCat.of_hom (
+                            algebra_map (↥₁ (CommRingCat.of ⟨ R ⟩)) (
+                              Ideal.ResidueField
+                                (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum
+                                  p).as_ideal
+                                ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄)))))
+                      map₁ map₂ map₁
+                      ⦃pulg₁g₂ = Scheme.Pullback.has_pullback map₂ map₁⦄
+                      (Spec-map (
+                        Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map {a = p}
+                          inv₁))
+                      (𝟙ˡ (Spec (record { carrier = ⟨ S ⟩; comm_ring = rS })))
+                      (𝟙ˡ (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR })))
+                      (Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-eq₁ R p)
+                      unfold law in
+                        in_eq (
+                          rw (Category.comp-id ⦃i = Scheme.category {ℓ}⦄ {X = _},
+                            Category.id-comp ⦃i = Scheme.category {ℓ}⦄ {X = _})))
+                  ⦃isof = Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-isof R S p⦄)
+          ≪≫ pullback_spec_iso R (Ideal.ResidueField p.as_ideal) S).hom
+        ≫ Spec-map (CommRingCat.of_hom (
+            algebra_map
+              (Ideal.ResidueField p.as_ideal)
+              (Ideal.Fiber p.as_ideal S)
+              ⦃i = Algebra.TensorProduct.left_algebra ⦃scR = Algebra.to_smul_comm_class⦄⦄))
+      ≐ Scheme.Hom.fiber_to_spec_residue_field map₁ (TopCat.carrier-cast_residue_field_spec p)
+        ≫ (Functor.map_iso Scheme.Spec (
+            Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op {a = p}
+              (Iso.op (Iso.symm res_iso)))).hom
+  unfolding Scheme.Hom.fiber_to_spec_residue_field
+  Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq =
+      let instance ip' = PrimeSpectrum-is_prime p in
+      let instance cp = Ideal.ResidueField.coded {I = p.as_ideal} in
+      in_eq (
+        G ⦃a = _⦄ ⦃b = _⦄ ⦃q = Spec-fiber_to_spec_residue_field_iso-has_pullback' R S p⦄ ⦃d = _⦄
+          ⦃j = Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq-isof R S p⦄
+          {e = pullback_spec_iso R (Ideal.ResidueField p.as_ideal) S}
+          (pullback_spec_iso-hom-fst' R _ S)
+          unfold CommRingCat-carrier Iso.op
+              Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map
+              Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op TopCat-carrier in
+            refl)
+    where
+      G :
+          {A B K K' F : Scheme {ℓ}} {f : A ⟶ B} {y y' : K ⟶ B} {m : K' ⟶ B} {i k : K ⟶ K'}
+          ⦃a : HasPullback f y⦄ ⦃b : HasPullback y f⦄ ⦃q : HasPullback y' f⦄ ⦃d : HasPullback m f⦄
+          {h : y ≐ y'} {u : y' ≫ 𝟙ˡ B ≐ i ≫ m} {v : f ≫ 𝟙ˡ B ≐ 𝟙ˡ A ≫ f}
+          ⦃j : IsIso (pullback-map y' f m f i (𝟙ˡ A) (𝟙ˡ B) u v)⦄ {e : pullback m f ≅ F}
+          {g : F ⟶ K'}
+          → e.hom ≫ g ≡ pullback-fst m f
+          → i ≡ k
+          → (pullback_symmetry f y
+                ≪≫ (pullback-congr_hom h in_refl
+                    ≪≫ as_iso (pullback-map y' f m f i (𝟙ˡ A) (𝟙ˡ B) u v))
+                ≪≫ e).hom
+              ≫ g
+            ≡ pullback-snd f y ≫ k
+      G {i} {h} {u} {v} {g} x z =
+          Category.assoc _ _ g
+          ∙ ap₂ ◌≫◌ refl (
+              Category.assoc _ _ g
+              ∙ ap₂ ◌≫◌ refl x
+              ∙ Category.assoc _ _ _
+              ∙ ap₂ ◌≫◌ refl (pullback-lift-fst _ _ (pullback-map-w _ _ _ _ _ _ _ u v))
+              ∙ sym (Category.assoc _ _ i)
+              ∙ ap₂ ◌≫◌
+                  (ap₂ ◌≫◌ (pullback-congr_hom-hom h in_refl) refl
+                    ∙ pullback-lift-fst _ _ (
+                        pullback-map-w _ _ _ _ _ _ _
+                          (in_eq (Category.comp-id _ ∙ out_eq h ∙ sym (Category.id-comp _))) v)
+                    ∙ Category.comp-id _)
+                  refl)
+          ∙ pullback_symmetry-hom-comp-fst_assoc _ _ i
+          ∙ ap₂ ◌≫◌ refl z
+
+  pub Spec-fiber_to_spec_residue_field_iso-pulfg :
+      HasPullback (Spec-map (CommRingCat.of_hom (algebra_map R S))) (
+        Scheme.from_spec_residue_field
+          (Spec (CommRingCat.of ⟨ R ⟩))
+          (TopCat.carrier-cast_residue_field_spec p))
+  Spec-fiber_to_spec_residue_field_iso-pulfg =
+      Scheme.Pullback.has_pullback (Spec-map (CommRingCat.of_hom (algebra_map R S))) (
+        Scheme.from_spec_residue_field (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR }))
+          (TopCat.carrier-cast_residue_field_spec p))
+
+  pub Spec-fiber_to_spec_residue_field_iso-isof :
+      let instance ip = p.is_prime in
+      let instance i = Spec-fiber_to_spec_residue_field_iso-has_pullback' R S p in
+      let instance cp =
+        Ideal.ResidueField.coded
+          {I = (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal}
+          ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄ in
+      IsIso (
+        pullback-map
+          (Spec-fiber_to_spec_residue_field_iso-cast_spec_hom {a = p} (
+            Spec-map
+              (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s {a = p} (
+                Scheme.Spec-residue_field_iso
+                  (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                  (TopCat.carrier-cast_residue_field_spec p))).inv
+            ≫ Spec-map (CommRingCat.of_hom (
+                algebra_map (↥₁ (CommRingCat.of ⟨ R ⟩)) (
+                  Ideal.ResidueField
+                    (Spec-fiber_to_spec_residue_field_iso-cast_prime_spectrum p).as_ideal
+                    ⦃primeI = unfold CommRingCat-carrier in p.is_prime⦄)))))
+          (Spec-map (CommRingCat.of_hom (algebra_map R S)))
+          (Spec-map (CommRingCat.of_hom (algebra_map R (Ideal.ResidueField p.as_ideal))))
+          (Spec-map (CommRingCat.of_hom (algebra_map R S)))
+          ⦃pulg₁g₂ = Scheme.Pullback.has_pullback
+            (Spec-map (CommRingCat.of_hom (algebra_map R (Ideal.ResidueField p.as_ideal))))
+            (Spec-map (CommRingCat.of_hom (algebra_map R S)))⦄
+          (Spec-map (
+            Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map {a = p}
+              (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s {a = p} (
+                Scheme.Spec-residue_field_iso
+                  (record { carrier = ⟨ R ⟩; comm_ring = rR })
+                  (TopCat.carrier-cast_residue_field_spec p))).inv))
+          (𝟙ˡ (Spec (record { carrier = ⟨ S ⟩; comm_ring = rS })))
+          (𝟙ˡ (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR })))
+          (unfold CommRingCat-carrier TopCat-carrier in
+            Spec-fiber_to_spec_residue_field_iso-eq₁ R ⦃cR = cR⦄ ⦃rR = rR⦄ p)
+          (Spec-fiber_to_spec_residue_field_iso-eq₂ R S))
+  Spec-fiber_to_spec_residue_field_iso-isof =
+      pullback-map_is_iso ⦃𝒞 = Scheme.category⦄ _ _ _ _ _
+        (𝟙ˡ (Spec (record { carrier = ⟨ S ⟩; comm_ring = rS })))
+        (𝟙ˡ (Spec (record { carrier = ⟨ R ⟩; comm_ring = rR })))
+        (in_eq (
+          out_eq ⦃c = Quiver.Hom-coded⦄
+            unfold CommRingCat-carrier TopCat-carrier in
+              Spec-fiber_to_spec_residue_field_iso-eq₁ R ⦃cR = cR⦄ ⦃rR = rR⦄ p))
+        (in_eq (
+          out_eq ⦃c = Quiver.Hom-coded⦄
+            (Spec-fiber_to_spec_residue_field_iso-eq₂ R ⦃cR = cR⦄ S ⦃cS = cS⦄ ⦃rR = rR⦄ ⦃rS = rS⦄)))
+        ⦃isoi₁ = h _
+          ⦃i = unfold Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map
+              Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s in
+            Iso.is_iso_inv (
+              Scheme.Spec-residue_field_iso (record { carrier = ⟨◌⟩ R ⦃c = cR⦄; comm_ring = rR })
+                (TopCat.carrier-cast_residue_field_spec ⦃cα = cR⦄ ⦃rα = rR⦄ p))⦄⦄
+    where
+      h : {A B : CommRingCat {ℓ}} (g : A ⟶ B) ⦃i : IsIso g⦄ → IsIso (Spec-map g)
+      h g = rw (Scheme.Spec-map (g ᵒᵖ₁)) at (
+          Functor.map_is_iso Scheme.Spec (g ᵒᵖ₁)
+            ⦃isof = mathlib.CategoryTheory.Opposites.is_iso_op g⦄)
+
+  -- The morphism from the fiber of `Spec S ⟶ Spec R` at some prime `p` to Spec κ(p) is isomorphic
+  -- to the map induced by κ(p) ⟶ κ(p) ⊗_R S.
+  unfoldable pub Spec-fiber_to_spec_residue_field_iso :
+      let instance ip = p.is_prime in
+      Arrow.mk (
+        Scheme.Hom.fiber_to_spec_residue_field
+          (Spec-map (CommRingCat.of_hom (algebra_map R S)))
+          (TopCat.carrier-cast_residue_field_spec p))
+      ≅ Arrow.mk (Spec-map (CommRingCat.of_hom
+          (algebra_map (Ideal.ResidueField p.as_ideal) (Ideal.Fiber p.as_ideal S))))
+  unfolding CommRingCat-carrier TopCat-carrier
+  Spec-fiber_to_spec_residue_field_iso =
+      let instance ip = p.is_prime in
+      let R_ring : CommRingCat {ℓ} = record { carrier = ⟨◌⟩ R ⦃c = cR⦄; comm_ring = rR } in
+      let map₁ = Spec-map (
+        CommRingCat.of_hom ⦃cR = cR⦄ ⦃cS = cS⦄ ⦃rR = rR⦄ ⦃rS = rS⦄
+          (algebra_map R S ⦃sR = _⦄ ⦃sA = _⦄ ⦃i = algRS⦄)) in
+      let pt = TopCat.carrier-cast_residue_field_spec ⦃cα = cR⦄ ⦃rα = rR⦄ p in
+      let res_iso =
+        Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_s ⦃cα = cR⦄ ⦃rα = rR⦄ {a = p}
+          (Scheme.Spec-residue_field_iso R_ring pt) in
+      Arrow.iso_mk' ⦃cT = Scheme.coded⦄ _ _
+        (pullback_symmetry ⦃cC = _⦄ map₁ (Scheme.from_spec_residue_field (Spec R_ring) pt)
+          ≪≫ (pullback-congr_hom ⦃cC = _⦄ {g₁ = map₁}
+                (Spec-fiber_to_spec_residue_field_iso-from_spec_residue_field-eq' R ⦃cR = cR⦄
+                  ⦃rR = rR⦄ p)
+                in_refl
+              ≪≫ as_iso ⦃cC = Scheme.coded⦄
+                  (pullback-map ⦃cC = _⦄ _ _ _ _
+                    (Spec-map (
+                      Spec-fiber_to_spec_residue_field_iso-cast_residue_field_hom_map ⦃cα = cR⦄
+                        ⦃rα = rR⦄ {a = p} res_iso.inv))
+                    (𝟙ˡ _) (𝟙ˡ _) (Spec-fiber_to_spec_residue_field_iso-eq₁ R ⦃cR = cR⦄ ⦃rR = rR⦄ p)
+                    (Spec-fiber_to_spec_residue_field_iso-eq₂ R ⦃cR = cR⦄ S ⦃cS = cS⦄ ⦃rR = rR⦄
+                      ⦃rS = rS⦄ ⦃algRS = algRS⦄))
+                  ⦃isof = Spec-fiber_to_spec_residue_field_iso-isof⦄)
+          ≪≫ pullback_spec_iso R ⦃cR = cR⦄ (Ideal.ResidueField ⦃cR = cR⦄ ⦃rR = rR⦄ p.as_ideal)
+              ⦃cS = _⦄ S ⦃cT = cS⦄ ⦃rR = rR⦄ ⦃rS = _⦄ ⦃rT = rS⦄ ⦃algRS = _⦄ ⦃algRT = algRS⦄)
+        (Functor.map_iso ⦃cC = Opposite.coded ⦃cα = CommRingCat.coded⦄⦄ ⦃𝒞 = _⦄ ⦃cD = Scheme.coded⦄
+          Scheme.Spec
+          (Spec-fiber_to_spec_residue_field_iso-cast_residue_field_iso_op ⦃cα = cR⦄ ⦃rα = rR⦄
+            {a = p} (Iso.op ⦃cC = _⦄ (Iso.symm res_iso))))
+        Spec-fiber_to_spec_residue_field_iso-fiber-to_spec-eq
+
+pub mod Scheme where
+  pub mod Hom where
+    pub range-fiber_ι {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) (y : ↥ˢ Y)
+        → Set.range ⟦ base (⇓ (fiber_ι f y)) ⟧ ≡ ⟦ base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ
+    unfolding fiber_ι
+    range-fiber_ι {Y} f y =
+        Pullback.range-fst f (from_spec_residue_field Y y)
+        ∙ ap (Set.preimage _) (range-from_spec_residue_field {X = Y} y)
+
+instance pub is_preimmersion_fiber_ι {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) (y : ↥ˢ Y) → IsPreimmersion (Scheme.Hom.fiber_ι f y)
+unfolding Scheme.Hom.fiber_ι
+is_preimmersion_fiber_ι {Y} f y = dec (
+    MorphismProperty.pullback-fst {P = λ _ _. IsPreimmersionᵖ} f _
+      (enc (Scheme.is_preimmersion_from_spec_residue_field {X = Y} y)))
+
+pub mod Scheme where
+  pub mod Hom where
+    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) where
+      -- The scheme-theoretic fiber of `f` at `y` is homeomorphic to `f ⁻¹' ｛ y ｝`.
+      unfoldable pub fiber_homeo : (y : ↥ˢ Y) → ↥ˢ (fiber f y) ≃ₜ ↥ (⟦ base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ)
+      fiber_homeo y =
+          Homeomorph.trans (IsEmbedding.to_homeomorph (is_embedding (fiber_ι f y)))
+            (Homeomorph.set_congr (in_eq (range-fiber_ι f y)))
+
+      pub fiber_homeo_apply :
+          (y : ↥ˢ Y) (x : ↥ˢ (fiber f y)) → (⟦ fiber_homeo y ⟧ x).0 ≡ ⟦ base (⇓ (fiber_ι f y)) ⟧ x
+      unfolding DFunLike.coe Equiv.of_injective Equiv.refl Equiv.subtype_equiv
+          Equiv.subtype_equiv_prop Equiv.to_homeomorph_of_is_inducing Equiv.trans
+          Homeomorph.set_congr Homeomorph.trans IsEmbedding.to_homeomorph fiber_homeo fiber_ι
+          Set.equiv_of_eq get_limit_cone
+      fiber_homeo_apply y x = refl
+
+      pub fiber_ι-fiber_homeo_symm : (y : ↥ˢ Y) (x : ↥ (⟦ base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ))
+          → ⟦ base (⇓ (fiber_ι f y)) ⟧ (⟦ Homeomorph.symm (fiber_homeo y) ⟧ x) ≡ x.0
+      unfolding DFunLike.coe Equiv.of_injective Equiv.of_left_inverse Equiv.refl Equiv.subtype_equiv
+          Equiv.subtype_equiv_prop Equiv.to_homeomorph_of_is_inducing Equiv.trans
+          Homeomorph.set_congr Homeomorph.trans IsEmbedding.to_homeomorph fiber_homeo fiber_ι
+          Set.equiv_of_eq
+      fiber_ι-fiber_homeo_symm y x = ap (λ z. z.0) (Homeomorph.apply_symm_apply (fiber_homeo y) x)
+
+      -- A point `x` as a point in the fiber of `f` at `f x`.
+      unfoldable pub as_fiber : (x : ↥ˢ X) → ↥ˢ (fiber f (⟦ base (⇓ f) ⟧ x))
+      unfolding Set Set.singleton ◌∈ᵖ◌
+      as_fiber x = ⟦ Homeomorph.symm (fiber_homeo (⟦ base (⇓ f) ⟧ x)) ⟧ (x, in_refl)
+
+      pub fiber_ι-as_fiber :
+          (x : ↥ˢ X) → ⟦ base (⇓ (fiber_ι f (⟦ base (⇓ f) ⟧ x))) ⟧ (as_fiber x) ≡ x
+      unfolding as_fiber
+      fiber_ι-as_fiber x = fiber_ι-fiber_homeo_symm _ _
+
+pub mod TopCat where
+  pub carrier-compact_space_fiber {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃qcf : QuasiCompact f⦄ (y : ↥ˢ Y)
+      → CompactSpace (↥ˢ (Scheme.Hom.fiber f y))
+  carrier-compact_space_fiber {Y} f ⦃qcf⦄ y = dec (
+      (HasAffineProperty.iff_of_IsAffine ⦃apPQ = QuasiCompact.has_affine_property⦄).0 (
+        MorphismProperty.pullback-snd {P = λ _ _. QuasiCompactᵖ} f
+          (Scheme.from_spec_residue_field Y y) (enc qcf)))
+
+pub mod Scheme where
+  pub mod Hom where
+    pub IsCompact-preimage-singleton {ℓ} :
+        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃qcf : QuasiCompact f⦄ (y : ↥ˢ Y)
+        → IsCompact (⟦ base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ)
+    IsCompact-preimage-singleton f y =
+        rw (← range-fiber_ι f y) (
+          IsCompact.range ⦃cptX = TopCat.carrier-compact_space_fiber f y⦄
+            (continuous (fiber_ι f y)))
+
+pub is_affine_fiber_of_is_affine_hom {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃ahf : IsAffineHom f⦄ (y : ↥ˢ Y)
+    → IsAffine (Scheme.Hom.fiber f y)
+unfolding Scheme.Hom.fiber_to_spec_residue_field
+is_affine_fiber_of_is_affine_hom f ⦃ahf⦄ y =
+    IsAffine.of_IsAffineHom (Scheme.Hom.fiber_to_spec_residue_field f y)
+      ⦃ahf = dec (MorphismProperty.pullback-snd {P = λ _ _. IsAffineHomᵖ} f _ (enc ahf))⦄
+
+pub mod TopCat where
+  pub carrier-jacobson_space_fiber {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) (y : ↥ˢ Y) ⦃loftf : LocallyOfFiniteType f⦄
+      → JacobsonSpace (↥ˢ (Scheme.Hom.fiber f y))
+  unfolding Scheme.Hom.fiber_to_spec_residue_field
+  carrier-jacobson_space_fiber {Y} f y ⦃loftf⦄ =
+      let instance iy = Scheme.field_carrier_residue_field Y y in
+      LocallyOfFiniteType.jacobson_space (Scheme.Hom.fiber_to_spec_residue_field f y)
+        ⦃loftf = dec
+          (MorphismProperty.pullback-snd {P = λ _ _. LocallyOfFiniteTypeᵖ} f _ (enc loftf))⦄
+
+pub mod Scheme where
+  pub mod Hom where
+    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) (x : ↥ˢ X) where
+      -- The κ(x)-point of `f ⁻¹' ｛ f x ｝ˢ` corresponding to `x`.
+      unfoldable pub as_fiber_hom : Root.Spec (residue_field X x) ⟶ fiber f (⟦ base (⇓ f) ⟧ x)
+      as_fiber_hom =
+          pullback-lift (from_spec_residue_field X x) (Root.Spec-map (residue_field_map f x))
+            (in_eq (rw (spec_map-residue_field_map-from_spec_residue_field f x)))
+
+      pub as_fiber_hom-fiber_ι :
+          as_fiber_hom ≫ fiber_ι f (⟦ base (⇓ f) ⟧ x) ≡ from_spec_residue_field X x
+      unfolding as_fiber_hom fiber_ι
+      as_fiber_hom-fiber_ι =
+          pullback-lift-fst _ _
+            (in_eq (sym (spec_map-residue_field_map-from_spec_residue_field f x)))
+
+      pub as_fiber_hom-fiber_ι_assoc : {Z : Scheme {ℓ}} (h : X ⟶ Z)
+          → as_fiber_hom ≫ fiber_ι f (⟦ base (⇓ f) ⟧ x) ≫ h ≡ from_spec_residue_field X x ≫ h
+      as_fiber_hom-fiber_ι_assoc h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' as_fiber_hom-fiber_ι h
+
+      pub as_fiber_hom-fiber_to_spec_residue_field :
+          as_fiber_hom ≫ fiber_to_spec_residue_field f (⟦ base (⇓ f) ⟧ x)
+          ≡ Root.Spec-map (residue_field_map f x)
+      unfolding as_fiber_hom fiber_to_spec_residue_field
+      as_fiber_hom-fiber_to_spec_residue_field =
+          pullback-lift-snd (from_spec_residue_field X x)
+            (mathlib.AlgebraicGeometry.Scheme.Spec-map (residue_field_map f x))
+            (in_eq (sym (spec_map-residue_field_map-from_spec_residue_field f x)))
+
+      pub as_fiber_hom-fiber_to_spec_residue_field_assoc :
+          {Z : Scheme {ℓ}} (h : Root.Spec (residue_field Y (⟦ base (⇓ f) ⟧ x)) ⟶ Z)
+          → as_fiber_hom ≫ fiber_to_spec_residue_field f (⟦ base (⇓ f) ⟧ x) ≫ h
+            ≡ Root.Spec-map (residue_field_map f x) ≫ h
+      as_fiber_hom-fiber_to_spec_residue_field_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' as_fiber_hom-fiber_to_spec_residue_field h
+
+      pub as_fiber_hom_apply :
+          (y : ↥ˢ (Root.Spec (residue_field X x))) → ⟦ base (⇓ as_fiber_hom) ⟧ y ≡ as_fiber f x
+      as_fiber_hom_apply y =
+          Injective.unfold (is_embedding (fiber_ι f (⟦ base (⇓ f) ⟧ x))).injective' _ _ (
+            sym (comp_apply as_fiber_hom (fiber_ι f (⟦ base (⇓ f) ⟧ x)) y)
+            ∙ ap (λ k. ⟦ base (⇓ k) ⟧ y) as_fiber_hom-fiber_ι
+            ∙ from_spec_residue_field_apply
+                {X = record {
+                  to_locally_ringed_space = record {
+                    to_sheafed_space = record {
+                      to_presheafed_space = record {
+                        carrier = top X;
+                        presheaf = record {
+                          obj = X.presheaf.obj;
+                          map = X.presheaf.map;
+                          map_id' = X.presheaf.map_id';
+                          map_comp' = X.presheaf.map_comp';
+                        };
+                      };
+                      IsSheaf' = X.IsSheaf';
+                    };
+                    is_local_ring = X.is_local_ring;
+                  };
+                  local_affine' = X.local_affine';
+                }}
+                x y
+            ∙ sym (fiber_ι-as_fiber f x))
+
+      pub range-as_fiber_hom : Set.range ⟦ base (⇓ as_fiber_hom) ⟧ ≡ ｛ as_fiber f x ｝ˢ
+      range-as_fiber_hom =
+          let instance ix = field_carrier_residue_field X x in
+          Set.range-eq-singleton_iff.1 as_fiber_hom_apply
+
+instance pub is_preimmersion_as_fiber_hom {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) (x : ↥ˢ X) → IsPreimmersion (Scheme.Hom.as_fiber_hom f x)
+is_preimmersion_as_fiber_hom f x =
+    IsPreimmersion.of_comp _ (Scheme.Hom.fiber_ι f _)
+      ⦃prefg = subst IsPreimmersion (sym (Scheme.Hom.as_fiber_hom-fiber_ι f x))
+        (Scheme.is_preimmersion_from_spec_residue_field x)⦄
 
 -- ── rulesets
-pub ruleset simps = (WeierstrassCurve.map-a₁, WeierstrassCurve.map-a₆, WeierstrassCurve.map-a₂,
-    WeierstrassCurve.map-a₃, WeierstrassCurve.map-a₄, WeierstrassCurve.map-b₈,
-    WeierstrassCurve.map-b₂, WeierstrassCurve.map-b₄, WeierstrassCurve.map-b₆,
-    WeierstrassCurve.map-Δ, WeierstrassCurve.coe-Δ', WeierstrassCurve.map-Δ',
-    WeierstrassCurve.map-c₄, WeierstrassCurve.map-j, WeierstrassCurve.map-id,
-    WeierstrassCurve.map-c₆, WeierstrassCurve.map-base_change)
+pub ruleset simps = (Scheme.Hom.as_fiber_hom-fiber_ι, Scheme.Hom.fiber_ι-fiber_homeo_symm,
+    Scheme.Hom.fiber_ι-as_fiber, Scheme.Hom.as_fiber_hom_apply,
+    Scheme.Hom.as_fiber_hom-fiber_to_spec_residue_field, Scheme.Hom.as_fiber_hom-fiber_ι_assoc,
+    Scheme.Hom.range-as_fiber_hom, Scheme.Hom.fiber_homeo_apply,
+    Scheme.Hom.as_fiber_hom-fiber_to_spec_residue_field_assoc)
+
+pub ruleset unmarked = (TopCat.carrier-compact_space_fiber, is_affine_fiber_of_is_affine_hom,
+    TopCat.carrier-jacobson_space_fiber, canonically_over_fiber)

@@ -1,88 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Places, with their source types.
+-- A temporary is dropped at the end of the innermost temporary scope, unless a `let` extends it.
+-- Each of these is a temporary scope:
+--
+--   a statement, and a `let` up to its `else`;
+--   a block's last expression, and the body of a function, a closure, a loop or an arm;
+--   a condition that isn't a `let`, and a branch of an `if`, so each side of `&&` and `||` too;
+--   an `if let` or a `while let` up to the end of its first block;
+--   a `match` arm, with its guard.
 
 from Rattle.body.specs.Syntax use Variable
-from Rattle.body.specs.Types use Access, pinned, shared, unique
+from RattleReference.Elaboration.Builder use
+    Build, DropScope, a_scope, store, temporary_scope, variable_scope
+from RattleReference.Elaboration.Jumps use in_new
+from RattleReference.Elaboration.Places use Place, Use
+from RattleReference.Elaboration.Uses use copy_or_move
 from RattleReference.Prelude use
-    Bool, List, [], all, any, false, length, not, same_list, take, true, ℕ, if◌then◌else◌, ◌&&◌,
-    ◌++◌, ◌+◌, ◌==◌, ◌||◌, ◌∷◌
-from RattleReference.Types use Ty, part, reference_ty
+    List, Option, filter_map, get, get_or, is_some, none, some, try_map, unwrap_or, if◌then◌else◌,
+    ◌>>=◌
+from RattleReference.Types use Ty
+from RattleReference.Typing.Tree use Expr, type_of
 
-pub data Projection : Type 0 where
-  deref : Projection  -- of a reference or a raw pointer
-  contents : Projection  -- of a slice or a `dyn`. They have no type, so the place has the pointer's
-  field : (variant number : ℕ) → Projection
-  index : Variable → Projection
-  from_start from_end : ℕ → Projection  -- an element. The last is `from_end 1`
-  all_but : (front back : ℕ) → Projection  -- it has its pointer's type too
+-- In `let r = (&f().0, 1)`, the tuple and the borrow are extending. So `f().0` and `f()` are
+-- extended, to the scope of `r`.
+pub record Position : Type 0 where
+  pub extending : Option DropScope
+  pub extended : Option DropScope
+  pub own_scope : Option DropScope  -- if the expression is itself a temporary scope
 
-pub data Place : Type 0 where
-  source_variable body_variable : Variable → Ty → Place
-  project : Place → Projection → Ty → Place
+abbrev pub ordinary : Position
+ordinary = record { extending = none; extended = none; own_scope = none }
 
-pub data Use : Type 0 where
-  reading writing moving : Use  -- a copy or a `&` reads, and a `&mut` writes
-  unpacking : (variant : ℕ) → Use  -- so as to move some of its fields
+-- This is the rule.
+abbrev pub temporary : Position → Ty → (value : Variable) → Build Place
+temporary position τ value = do
+  let scopes : List DropScope =
+      filter_map (elim [ a_scope temporary_scope it ↦ some it | _ ↦ none ]) (← get).enclosing
+  store (unwrap_or position.extended (get_or scopes 0 0)) τ value
 
-abbrev pub empties : Use → Bool
-empties = elim [ reading ↦ false | writing ↦ false | _ ↦ true ]
+-- Of a constructor, a cast, a block, an `if` or a `match`.
+abbrev pub of_operand : Position → Position
+of_operand outer = record ordinary { extending = outer.extending }
 
-abbrev pub writes : Use → Bool
-writes = elim [ writing ↦ true | _ ↦ false ]
+-- Of a field, an element or a `*`.
+abbrev pub of_base : Position → Position
+of_base outer = record ordinary { extended = outer.extended }
 
-abbrev pub strongest : List Use → Use
-strongest uses = if any empties uses then moving else if any writes uses then writing else reading
+abbrev pub of_borrowed : Position → Position
+of_borrowed outer = record (of_operand outer) {
+  extended = if is_some outer.extending then outer.extending else outer.extended;
+}
 
-abbrev pub use_for : Access → Use
-use_for = elim [ shared ↦ reading | unique ↦ writing | pinned ↦ writing | _ ↦ moving ]
-
-abbrev pub type_at : Place → Ty
-type_at = elim [ source_variable _ τ ↦ τ | body_variable _ τ ↦ τ | project _ _ τ ↦ τ ]
-
-abbrev pub deref_place : (reference : Place) → Place
-deref_place reference = project reference deref (part (type_at reference) 0)
-
--- The places on the way to this one, each with the projection that leaves it.
-abbrev pub route : Place → List (Place × Projection)
-route (project base projection _) = route base ++ [ (base, projection) ]
-route _ = []
-
-abbrev pub is_deref : Place × Projection → Bool
-is_deref (_, projection) = elim projection [ deref ↦ true | contents ↦ true | _ ↦ false ]
-
-abbrev pub is_index : Place × Projection → Bool
-is_index (_, projection) = elim projection [
-  | deref ↦ false
-  | contents ↦ false
-  | field _ _ ↦ false
-  | _ ↦ true
+-- Operands wait in their expression's scope, which drops them if a later one jumps away. So
+-- `f(a(), t().n, return);` drops `a()` first, but as a block's last expression it drops `t()`
+-- first.
+abbrev pub with_operands : Position → (DropScope → Build Variable) → Build Variable
+with_operands position inner = elim position.own_scope [
+  | some it ↦ inner it
+  | none ↦ in_new variable_scope inner
 ]
 
-abbrev pub is_owning : Ty → Bool
-is_owning = elim [ reference_ty access _ ↦ empties (use_for access) | _ ↦ false ]
+-- How to elaborate a smaller expression. `Expressions` ties the knot.
+pub record Elaborator : Type 0 where
+  pub value : Position → Expr → Build Variable
+  pub place : Position → Use → Expr → Build Place
 
-abbrev pub is_owned : Place → Bool
-is_owned place = all (λ it. not (is_deref it) || is_owning (type_at it.0)) (route place)
+mod _ ⦃inner : Elaborator⦄ where
+  abbrev pub as_value : Position → Expr → Build Variable
+  as_value = inner.value
 
-abbrev pub key : Place → List ℕ
-key (source_variable x _) = [ 0, x ]
-key (body_variable x _) = [ 1, x ]
-key (project base (field variant number) _) = key base ++ [ variant, number ]
-key (project base _ _) = key base ++ [ 0 ]
+  -- The use picks among `Deref`, `DerefMut` and `DerefMove`.
+  abbrev pub as_place : Position → Use → Expr → Build Place
+  as_place = inner.place
 
--- The same for all the places in one variable, so that tables can be indexed by it.
-abbrev pub root_key : Place → ℕ
-root_key (source_variable x _) = x + x
-root_key (body_variable x _) = x + x + 1
-root_key (project base _ _) = root_key base
+  abbrev pub as_operand : DropScope → Position → Expr → Build Place
+  as_operand scope position operand = as_value position operand >>= store scope (type_of operand)
 
-abbrev pub same_place : Place → Place → Bool
-same_place a b = same_list ◌==◌ (key a) (key b)
+  abbrev pub as_operands : DropScope → Position → List Expr → Build (List Variable)
+  as_operands scope position operands = do
+    try_map (← try_map operands (as_operand scope position)) copy_or_move
 
-abbrev pub is_prefix : (outer inner : Place) → Bool
-is_prefix outer inner = same_list ◌==◌ (key outer) (take (length (key outer)) (key inner))
-
-abbrev pub is_strict_prefix : (outer inner : Place) → Bool
-is_strict_prefix outer inner = is_prefix outer inner && not (same_place outer inner)
+  abbrev pub as_temporary_scope : Position → Expr → Build Variable
+  as_temporary_scope outer value =
+      in_new temporary_scope
+        λ scope. as_value (record (of_operand outer) { own_scope = some scope }) value

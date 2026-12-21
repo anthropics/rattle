@@ -1,56 +1,45 @@
--- Copyright (c) 2014 Floris van Doorn (c) 2016 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro, Floris van Doorn
+-- Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro
 -- Modified by Anthropic, 2026-12-15
 
--- Signs and monotonicity of the native numbers, as sets for `search`.
-from Prim.Native.Nat use Ordering, compare, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use native.Nat as N
-from native.Nat use
-    add-le-add, add-lt-add_of_le_of_lt, add-lt-add_of_lt_of_le, le_of_lt, le_refl, mul-le-mul,
-    mul-lt-mul_of_pos_left, mul-lt-mul_of_pos_right, mul-pos, one-le-pow, pow-le-pow_left,
-    pow-le-pow_right, pow-lt-pow_left, zero-lt-suc
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+-- Whole logarithms and square roots of native numbers. A test checks what the functions compute: `of_is_sqrt 99 (sqrt 99) refl`.
+from Prim.Native.Nat use log2, shift_left, suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bool use leb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.Path use ◌≡◌
 
--- At numerals `refl` proves the premise.
-pub lt_of_compare : (m n : ℕ) → compare m n ≡ Ordering.lt → m < n
-lt_of_compare m n e = grind_qf
+-- how often n can be divided by b; the first number bounds the steps
+abbrev pub divisions : ℕ → ℕ → ℕ → ℕ
+divisions zero b n = 0
+divisions (suc s) b n = elim (leb b n) [ true ↦ suc (divisions s b (n / b)) | false ↦ 0 ]
 
-pub add-pos_left : (m n : ℕ) → 0 < m → 0 < m + n
-add-pos_left m n h = omega
+abbrev pub log : ℕ → ℕ → ℕ
+log b n = cond (leb 2 b) (divisions n b n) 0
 
-pub add-pos_right : (m n : ℕ) → 0 < n → 0 < m + n
-add-pos_right m n h = omega
+abbrev pub is_log : ℕ → ℕ → ℕ → Bool
+is_log b n k = leb (b ^ k) n && ltb n (b ^ suc k)
 
-pub pow-pos : (m n : ℕ) → 0 < m → 0 < m ^ n
-pow-pos m n = one-le-pow n m
-
-pub pos_of_ne-zero : (n : ℕ) → n ≢ 0 → 0 < n
-pos_of_ne-zero n h = omega
-
-pub ne-zero_of_pos : (n : ℕ) → 0 < n → n ≢ 0
-ne-zero_of_pos n h = omega
-
-pub two-mul-mod : (n : ℕ) → 2 * n % 2 ≡ 0
-two-mul-mod n = omega
-
-pub ruleset positive_naturals = (lt_of_compare, zero-lt-suc, add-pos_right, add-pos_left, mul-pos,
-    pow-pos, pos_of_ne-zero, ne-zero_of_pos, two-mul-mod, le_of_lt)
-
-pub suc-le-suc : (m n : ℕ) → m ≤ n → suc m ≤ suc n
-suc-le-suc m n h = omega
-
-pub sub-le-sub : (a b c d : ℕ) → a ≤ b → d ≤ c → a - c ≤ b - d
-sub-le-sub a b c d h k = omega
-
-pub div-le-div_right : (a b c : ℕ) → a ≤ b → a / c ≤ b / c
-div-le-div_right a b c h = go (N.eq-zero-or-pos c)
+pub of_is_log : (b n k : ℕ) → is_log b n k ≡ true → (b ^ k ≤ n) × (n < b ^ suc k)
+of_is_log b n k = go (b ^ k) (b ^ suc k)
   where
-    go : (c ≡ 0) ⊎ (0 < c) → a / c ≤ b / c
-    go (inl e) = rw (e, N.div-zero a) omega
-    go (inr p) = (N.le-div_iff_mul-le p).1 (N.le_trans (N.div-mul-le_self a c) h)
+    go : (x y : ℕ) → leb x n && ltb n y ≡ true → (x ≤ n) × (n < y)
+    go x y e = grind_qf
 
-pub ruleset monotone_naturals = (le_refl, add-le-add, add-lt-add_of_lt_of_le,
-    add-lt-add_of_le_of_lt, mul-le-mul, mul-lt-mul_of_pos_left, mul-lt-mul_of_pos_right,
-    pow-le-pow_left, pow-le-pow_right, pow-lt-pow_left, suc-le-suc, sub-le-sub, div-le-div_right)
+-- Newton's steps from above, until one gains nothing
+abbrev pub descend : ℕ → ℕ → ℕ → ℕ
+descend zero n r = r
+descend (suc s) n r =
+    let next = (r + n / r) / 2 in elim (ltb next r) [ true ↦ descend s n next | false ↦ r ]
+
+abbrev pub sqrt : ℕ → ℕ
+sqrt n = descend (n + 2) n (shift_left 1 (log2 n / 2 + 1))
+
+abbrev pub is_sqrt : ℕ → ℕ → Bool
+is_sqrt n r = leb (r * r) n && ltb n (suc r * suc r)
+
+pub of_is_sqrt : (n r : ℕ) → is_sqrt n r ≡ true → (r * r ≤ n) × (n < suc r * suc r)
+of_is_sqrt n r = go (r * r) (suc r * suc r)
+  where
+    go : (x y : ℕ) → leb x n && ltb n y ≡ true → (x ≤ n) × (n < y)
+    go x y e = grind_qf

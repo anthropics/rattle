@@ -1,224 +1,66 @@
-#!/usr/bin/env python3
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+# tools/invisible-characters
 
-"""Counts what docs/overview.md quotes of this folder, and writes the figures between its marks.
+`invisible_characters.py` writes `crates/antt-text/src/invisible_table.rs`, the table of characters that no AnTT text may hold because a reader cannot count on seeing them where they stand.
+The rule that uses the table is `is_forbidden` in `crates/antt-text/src/lexer.rs`.
+The devloop runs the tool with `--check`, which fails if the committed table is not what the tool writes.
+Neither mode needs the network.
 
-  counts.py           prints the figures
-  counts.py --write   renews them there, with today's date
+## What is in the table
 
-A code line holds a character once comments are removed; tests and test-only items do not count.
-"""
+| class | what it is | source |
+| --- | --- | --- |
+| `Format` | General_Category Cf | Python |
+| `Unassigned` | General_Category Cn, which includes the noncharacters | Python |
+| `PrivateUse` | General_Category Co | Python |
+| `Ignorable` | Default_Ignorable_Code_Point, where it is none of the three above | a list in the tool |
+| `Blank` | no glyph of its own, not white space, and in no class above | a list in the tool |
+| `RightToLeft` | Bidi_Class R, AL or AN, where it is in no class above | Python |
 
-import datetime
-import pathlib
-import re
-import sys
-import tomllib
+Control characters (Cc) and white space are not in the table: `is_forbidden` asks Rust's `char::is_control` and `char::is_whitespace` for those.
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-TOKEN = re.compile(
-    r"""//[^\n]*|/\*|(?<![A-Za-z0-9_])[bc]?r(#*)"|"(?:\\.|[^"\\])*"|'\\.[^']*'|'[^'\n]'""",
-    re.S,
-)
-TEST = re.compile(
-    r"#\[cfg\((test|antt_second_reading)\)\]|#\[cfg\(any\(test,\s*antt_\w+\)\)\]|#\[cfg\(all\(test[^\]]*\)\]"
-)
-ITEM = re.compile(
-    r'(pub(\s*\([^)]*\))?\s+)?((unsafe|const|async|extern(\s*"S*")?|default)\s+)*'
-    r"(fn|mod|impl|struct|enum|trait|use|const|static|type|macro_rules|union|extern)\b"
-)
-# A crate is in no figure if a file of this name lies in its folder or in the one above.
-NOT_COUNTED = "NOT-COUNTED"
-ELABORATOR = ("elab", "matches", "tree", "values", "refiner", "tactics")
-MOD = re.compile(r"(pub(\s*\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+## Where the data comes from
 
+Everything is Unicode **15.1.0**.
+The version is the constant `UNICODE` in the tool and `UNICODE_VERSION` in the table.
 
-def fill(text: str, by: str) -> str:
-    return re.sub(r"[^\n]", by, text)
+1. **General_Category** and **Bidi_Class** are read from the `unicodedata` module of the Python that runs the tool.
+   `unicodedata.unidata_version` must be `15.1.0` (CPython 3.13 has it), or the tool stops and says so.
+2. **Default_Ignorable_Code_Point** is not in `unicodedata`.
+   The tool holds it as the constant `DEFAULT_IGNORABLE`: what `DerivedCoreProperties.txt` of Unicode 15.1.0 lists for the property (`https://www.unicode.org/Public/15.1.0/ucd/DerivedCoreProperties.txt`), merged into 17 ranges, 4,174 code points.
+   It was typed in by hand.
+   It was then compared, code point by code point, with two implementations that were at hand, and equals both: Perl 5.38.2 (Unicode 15.0.0) and ICU 78.3 through Bun 1.4.3's regular expressions (Unicode 17.0).
+   It is equal as well to the real file of 16.0.0 and of 17.0.0.
+   So the property is the same in 15.0.0 and in 17.0; that it is the same in 15.1.0, between them, is an inference.
+   To repeat the first comparison, print Perl's ranges and hold them against the constant:
 
+   ```sh
+   perl -e 'my @r; for (0..0x10FFFF) { next if $_ >= 0xD800 && $_ <= 0xDFFF; if (chr($_) =~ /\p{Default_Ignorable_Code_Point}/) { if (@r && $r[-1][1] == $_-1) { $r[-1][1] = $_ } else { push @r, [$_,$_] } } } printf "%04X..%04X\n", @$_ for @r' 2>/dev/null
+   ```
+3. **Blank** is the constant `BLANK`, kept by hand, because no Unicode property says "has no ink".
+   U+2800 BRAILLE PATTERN BLANK is the braille cell with no dot raised.
+   U+FFFC OBJECT REPLACEMENT CHARACTER stands for an object that is not text and has no glyph of its own.
+   U+13441 and U+13442, EGYPTIAN HIEROGLYPH FULL BLANK and HALF BLANK, and U+16FE4 KHITAN SMALL SCRIPT FILLER are blanks by their names.
+   U+1D159 MUSICAL SYMBOL NULL NOTEHEAD is a notehead that is not drawn.
+   The Hangul fillers, the other well-known blanks, are Default_Ignorable already.
 
-def mask(src: str) -> str:
-    """Blanks comments, and writes S over what strings and characters hold."""
-    out, at = [], 0
-    while found := TOKEN.search(src, at):
-        start, end = found.span()
-        out.append(src[at:start])
-        if found[0] == "/*":
-            depth = 1
-            while depth and (mark := re.compile(r"/\*|\*/").search(src, end)):
-                depth += 1 if mark[0] == "/*" else -1
-                end = mark.end()
-            out.append(fill(src[start:end], " "))
-        elif found[0].startswith("//"):
-            out.append(fill(found[0], " "))
-        elif found[0].startswith("'"):
-            out.append(fill(found[0], "S"))
-        else:
-            if found[1] is not None:
-                close = '"' + found[1]
-                end = src.index(close, end) + len(close)
-            out.append('"' + fill(src[start + 1 : end - 1], "S") + '"')
-        at = end
-    return "".join(out) + src[at:]
+## Moving to a later Unicode version
 
+An unassigned code point is refused by the tables of the version named above.
+So a character that a later Unicode adds is refused, with a message that says this, until the table is regenerated.
+The move is a change of its own:
 
-def item_end(text: str, at: int, is_item: bool) -> int:
-    depth = 0
-    for j in range(at, len(text)):
-        c = text[j]
-        if c in "([{":
-            depth += 1
-        elif c in ")]}":
-            if depth == 0:
-                return j
-            depth -= 1
-            if depth == 0 and c == "}":
-                rest = re.compile(r"[ \t]*([,;\n])").match(text, j + 1)
-                if is_item or (rest and rest[1] == "\n"):
-                    return j + 1
-                if rest:
-                    return rest.end()
-        elif depth == 0 and (c == ";" or (c == "," and not is_item)):
-            return j + 1
-    return len(text)
+1. Run a Python whose `unicodedata.unidata_version` is the new version.
+2. Set `UNICODE` to it, and bring `DEFAULT_IGNORABLE` and its count in `main` up to that version's `DerivedCoreProperties.txt`.
+3. Run the tool, then the tests of `antt-text`: `each_class_of_invisible_character_is_recognized` holds facts of the old version written by hand, and a code point it lists as unassigned may have been assigned.
+4. Say in the change which code points changed class.
+   A newly assigned one becomes acceptable unless its class is one the table refuses (a new format control, a new right-to-left letter).
 
+If the devloop fails here and your change touched none of this, the machine's Python has moved: the message says what to do.
 
-def without_tests(text: str) -> tuple[str, list[str]]:
-    """The text with test-only items blanked, and the modules that such items declare."""
-    out, modules, at = [], [], 0
-    while found := TEST.search(text, at):
-        head = found.end()
-        while True:
-            head += len(text[head:]) - len(text[head:].lstrip())
-            if not text.startswith("#[", head):
-                break
-            depth = 0
-            for head in range(head + 1, len(text)):  # noqa: B020
-                depth += (text[head] == "[") - (text[head] == "]")
-                if depth == 0:
-                    break
-            head += 1
-        end = item_end(text, head, bool(ITEM.match(text, head)))
-        if declared := MOD.match(text, head):
-            modules.append(declared[3])
-        out += [text[at : found.start()], fill(text[found.start() : end], " ")]
-        at = end
-    return "".join(out) + text[at:], modules
+## What the table does not do
 
-
-def crates() -> dict[str, pathlib.Path]:
-    """The folder of each crate that is counted, by the crate's name."""
-    folders = ("crates/*", "kernels/*", "kernels/*/*")
-    found = {
-        tomllib.loads(path.read_text())["package"]["name"]: path.parent
-        for at in folders
-        for path in ROOT.glob(f"{at}/Cargo.toml")
-    }
-    return {
-        name: at
-        for name, at in found.items()
-        if not any((it / NOT_COUNTED).exists() for it in (at, at.parent))
-    }
-
-
-def code_lines(crate: str) -> dict[str, int]:
-    src = crates()[crate] / "src"
-    lines, gated = {}, []
-    for path in src.rglob("*.rs"):
-        name = path.relative_to(src).as_posix()
-        text, modules = without_tests(mask(path.read_text()))
-        lines[name] = sum(1 for line in text.split("\n") if line.strip())
-        at_root = name in ("lib.rs", "main.rs")
-        folder = (
-            ""
-            if at_root
-            else name.removesuffix("mod.rs").removesuffix(".rs").rstrip("/") + "/"
-        )
-        gated += [folder + module for module in modules]
-    return {
-        name: n
-        for name, n in lines.items()
-        if not any(name == g + ".rs" or name.startswith(g + "/") for g in gated)
-    }
-
-
-def figures() -> dict[str, int]:
-    def total(crate: str, names: str = "") -> int:
-        return sum(n for name, n in code_lines(crate).items() if re.match(names, name))
-
-    def texts(folder: str) -> list[pathlib.Path]:
-        return list((ROOT / folder).rglob("*.antt"))
-
-    ports = texts("port/collections") + texts("port/cubical") + texts("port/seplogic")
-    heads = [path.read_text()[:40] for path in texts("fixtures")]
-    return {
-        "terms": total("antt-terms"),
-        "judge": total("antt-judge"),
-        "proved": sum(total(it) for it in crates() if it.startswith("antt-proved")),
-        "unproved": total("antt-proved", "(?!grammar)")
-        + total("antt-proved-kernel", r"knot\.rs")
-        + total("antt-proved-store", r"(raw|life|pool)\.rs")
-        + total("antt-proved-wide"),
-        "advice": total("antt-proved-kernel", "advice/")
-        + total("antt-proved", "grammar")
-        + total("antt-proved-store", r"hint\.rs"),
-        "wire": total("antt-text", r"door(\.rs|/(client|read|write)\.rs)")
-        + total("antt-bytes", r"wire\.rs")
-        + total("antt-elab", r"session/kernel\.rs")
-        + total("antt-terms", r"(behind|globals|published|syntax|native|trust)\.rs")
-        + total("antt-appendvec"),
-        "arena": total("antt-appendvec"),
-        "native": total("antt-native"),
-        "reader": total("antt-text", r"(binary|digest|hashed|wire)\.rs")
-        + total("antt-bytes", r"(checksum|hash|items)\.rs"),
-        "cache": total(
-            "antt-elab",
-            r"(artifact|records|judged|incr/|by_need|carried|stated|atomic_write|directory|appended|evacuate)",
-        )
-        + total("antt-formats")
-        + total("antt-bytes", r"(bytes|reads)\.rs"),
-        "core": total("antt-core")
-        + total("antt-bytes", r"(straight|wire|items)\.rs")
-        + total("antt-terms", r"prelude\.rs"),
-        "printer": total(
-            "antt-text",
-            r"(print|names|quoted|digest|lexer|invisible_table|session|hashed|door(/write)?)\.rs",
-        )
-        + total(
-            "antt-terms",
-            r"(globals|published|syntax(/scratch)?|native|data|record|level)\.rs",
-        )
-        + total("antt-bytes", r"(hash|made|atoms)\.rs")
-        + total("antt-appendvec"),
-        "session": total("antt-elab", "session"),
-        "elaborator": sum(total(f"antt-{crate}") for crate in ELABORATOR),
-        # (neither `antt` nor `antt-core` links antt-export)
-        "whole": sum(total(crate) for crate in crates() if crate != "antt-export"),
-        "library-lines": sum(
-            path.read_text().count("\n") for path in texts("lib") + ports
-        ),
-        "accept": sum(head.startswith("-- expect: accept") for head in heads),
-        "reject": sum(head.startswith("-- expect: reject") for head in heads),
-        "tests": sum(
-            path.read_text().count("#[test]")
-            for path in {p for at in crates().values() for p in at.rglob("*.rs")}
-        ),
-    }
-
-
-def main() -> None:
-    found = {name: f"{n:,}" for name, n in figures().items()}
-    if sys.argv[1:] != ["--write"]:
-        print("\n".join(f"{name}\t{n}" for name, n in found.items()))
-        return
-    found["counted"] = datetime.datetime.now(tz=datetime.UTC).date().isoformat()
-    page = ROOT / "docs" / "overview.md"
-    text = page.read_text()
-    for name, n in found.items():
-        text = re.sub(rf"(<!--{name}-->)[^<]*(<!---->)", rf"\g<1>{n}\g<2>", text)
-    page.write_text(text)
-
-
-if __name__ == "__main__":
-    main()
+It does not tell look-alikes apart (Cyrillic Е and Latin E, or an accented letter written as one code point and as two).
+It does not know which glyphs a reader's font has.
+The `BLANK` list is where it can still miss: some marks of scripts far from mathematics (joiners, selectors and modifiers such as U+1107F, U+1BC9D, U+13440) have no glyph of their own and are in no class.
+It goes by the class Unicode 15.1.0 gives a character.
+A display with older data takes a character it does not know for its block's default class, so it can draw a neutral mark of a right-to-left block (U+10EFD, added in 15.0) from right to left.

@@ -1,96 +1,126 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ways to say how items compare.
+//! A quicksort through a buffer, which keeps equal items in order. Where it finds a long run, it merges.
 
-use crate::cell::Seen;
-use crate::cmp::Ordering;
-use crate::lang::rust::LooseOrd;
-use crate::marker::PhantomData;
+use super::Order;
+use super::insertion::{MAX_INSERTION_LEN, insertion_sort, leading_run};
+use super::merge::{either, merge, move_run};
+use super::pivot::{choose_pivot, spend};
+use crate::mem::size_of;
+use crate::slot::{Slot, with_slots};
 
-pub trait Order<level l, T> logic l {
-    /// Its answers will agree with this order, if that is total.
-    ghost goes_by: { Self → (T → T → specs.cmp.Ordering) → Type l };
-    /// The items that it can be asked about.
-    ghost serving: { specs.sorting.Serving {l} Self T } = { specs.sorting.any_items };
+const MIN_RUN_LEN: usize = 32;
 
-    fn is_less(&mut self, left: &T, right: &T) -> bool
-        requires { specs.sorting.Serves serving self.old [ left.now, right.now ] }
-        ensures { specs.sorting.Under goes_by self λ cmp. specs.sorting.Answers cmp left.now right.now result }
-        ensures stays { specs.sorting.Stays serving self };
-}
+/// Past this size, the buffer has room for only half of the items.
+const MAX_WHOLE_BYTES: usize = 8_000_000;
 
-#[derive(Drop)]
-pub struct ByOrd;
-
-impl<level l, T: Ord> Order<l, T> for ByOrd {
-    ghost goes_by = { λ _ cmp. Lift {0, l} ((x y : T) → T-Ord.cmp x y ≡ cmp x y) };
-
-    #[inline]
-    fn is_less(&mut self, left: &T, right: &T) -> bool {
-        left < right
+/// How many spare slots to give `sort_stably`.
+pub fn spare_len<T>(len: usize) -> usize
+    ensures { specs.sorting.IsEnough len result }
+{
+    if len <= MAX_INSERTION_LEN {
+        return 0;
     }
+    if size_of::<T>() <= MAX_WHOLE_BYTES / len { len } else { len - len / 2 }
 }
 
-/// By an order that has no laws, so a sort promises only a permutation.
-#[derive(Drop)]
-pub struct ByLooseOrd;
-
-impl<level l, T: LooseOrd> Order<l, T> for ByLooseOrd {
-    ghost goes_by = { λ _ _. Lift {0, l} ⊥ };
-
-    #[inline]
-    fn is_less(&mut self, left: &T, right: &T) -> bool {
-        T::lt(left, right)
+pub fn sort_stably<T, O: Order<T> + Drop>(items: &mut [T], spare: &mut [Slot<T>], mut order: O)
+    requires { specs.sorting.IsEnough (length items.old) (length spare.old) }
+    requires serves { specs.sorting.Serves O-Order.serving order items.old }
+    ensures permutes { specs.sort.Permutes items }
+    ensures moves { specs.sort.Moves items }
+    ensures sorts {
+        (cmp : T → T → specs.cmp.Ordering)
+        → specs.cmp.IsTotalOrder cmp × O-Order.goes_by order cmp
+        → specs.sort.Sorts cmp items
     }
+{
+    let len = items.len();
+    stable_sort(items, len, spare, len, &mut order);
 }
 
-/// What a slice held when a sort began, for contracts.
-type Items<'a, T> = Seen<&'a mut [T]>;
+fn stable_sort<T, O: Order<T>>(items: &mut [T], len: usize, spare: &mut [Slot<T>], credit: usize, order: &mut O)
+    requires { (len ≡ length items.old) × specs.sorting.IsEnough len (length spare.old) }
+    requires serves { specs.sorting.Serves O-Order.serving order.old items.old }
+    ensures { specs.sorting.Under O-Order.goes_by order λ cmp. specs.sorting.Arranges cmp cmp items.old items.new }
+    ensures stays { specs.sorting.Stays O-Order.serving order }
+{
+    let room = spare.len();
+    if len <= MAX_INSERTION_LEN {
+        return insertion_sort(items, order);
+    }
+    let run = leading_run(items, order);
+    if run == len {
+        return;
+    }
 
-pub struct By<'a, T, F>(pub F, pub Items<'a, T>);
+    if (run < MIN_RUN_LEN) & (credit > 0) & (len <= room) {
+        let middle = partition(items, spare, order);
+        let (lesser, rest) = items.split_at_mut(middle);
+        stable_sort(lesser, middle, spare, spend(credit), order);
+        stable_sort(rest.split_at_mut(1).1, len - middle - 1, spare, spend(credit), order);
+        return;
+    }
 
-impl<'a, T, F: Drop> Drop for By<'a, T, F> {
-    fn drop(&mut self);
+    let mut middle = if run < room { run } else { room };
+    if middle < len / 2 {
+        middle = len / 2;
+        stable_sort(items.split_at_mut(middle).0, middle, spare, credit, order);
+    }
+    stable_sort(items.split_at_mut(middle).1, len - middle, spare, credit, order);
+    merge(items, middle, spare, order);
 }
 
-impl<'a, T, F: FnMut(&T, &T) -> Ordering> Order<T> for By<'a, T, F> {
-    ghost goes_by = { λ it. specs.sort.GoesBy F-FnMut.post it.field-0 };
-    ghost serving = {
-        record {
-          is_ready = λ it. specs.sorting.TakesPairs F-FnMut.pre F-FnMut.post it.field-0 it.field-1.1.old;
-          items = λ it. Some it.field-1.1.old;
+/// Returns where the pivot ends up. The items that go after it wait in `spare`.
+fn partition<T, O: Order<T>>(items: &mut [T], spare: &mut [Slot<T>], order: &mut O) -> usize
+    requires { 0 < length items.old × length items.old ≤ length spare.old }
+    requires serves { specs.sorting.Serves O-Order.serving order.old items.old }
+    ensures fits { result < length items.old }
+    ensures partitions {
+        specs.sorting.Under O-Order.goes_by order λ cmp. specs.sorting.Partitions cmp cmp items.old items.new result
+    }
+    ensures stays { specs.sorting.Stays O-Order.serving order }
+{
+    let chosen = choose_pivot(items, 0, items.len(), order);
+    let work = move |slots: &mut [Slot<T>]| -> usize
+        requires full { specs.sorting.IsFilled slots.old }
+        requires fits { chosen < length slots.old × length slots.old ≤ length spare.old }
+        requires serves { specs.sorting.Serves O-Order.serving order.old (specs.slot.contents slots.old) }
+        ensures full { specs.sorting.IsFilled slots.new }
+        ensures fits { result < length slots.old }
+        ensures partitions {
+            specs.sorting.Under O-Order.goes_by order λ cmp.
+              specs.sorting.Partitions cmp cmp (specs.slot.contents slots.old) (specs.slot.contents slots.new) result
         }
-    };
+        ensures stays { specs.sorting.Stays O-Order.serving order }
+    {
+        let (spare, order) = (spare, order);
+        let len = slots.len();
+        let pivot = slots[chosen].take();
 
-    #[inline]
-    fn is_less(&mut self, left: &T, right: &T) -> bool {
-        (self.0)(left, right).is_lt()
-    }
-}
-
-pub struct ByKey<'a, T, F, K>(pub F, pub Items<'a, T>, pub PhantomData<K>);
-
-impl<'a, T, F: Drop, K> Drop for ByKey<'a, T, F, K> {
-    fn drop(&mut self);
-}
-
-impl<'a, T, K: Ord + Drop, F: FnMut(&T) -> K> Order<T> for ByKey<'a, T, F, K> {
-    ghost goes_by = {
-        λ it cmp. (part : T → K)
-          × specs.search.Computes F-FnMut.post it.field-0 part
-          × ((x y : T) → K-Ord.cmp (part x) (part y) ≡ cmp x y)
-    };
-    ghost serving = {
-        record {
-          is_ready = λ it. specs.sorting.TakesEach F-FnMut.pre F-FnMut.post it.field-0 it.field-1.1.old;
-          items = λ it. Some it.field-1.1.old;
+        let (mut kept, mut moved, mut index) = (0, 0, 0);
+        'earlier: while index < chosen {
+            let stays = !order.is_less(&pivot, slots[index].get());
+            let item = slots[index].take();
+            either(stays, &mut slots[kept], &mut spare[moved]).put(item);
+            kept += stays as usize;
+            moved += !stays as usize;
+            index += 1;
         }
-    };
+        index += 1;
+        'later: while index < len {
+            let stays = order.is_less(slots[index].get(), &pivot);
+            let item = slots[index].take();
+            either(stays, &mut slots[kept], &mut spare[moved]).put(item);
+            kept += stays as usize;
+            moved += !stays as usize;
+            index += 1;
+        }
 
-    #[inline]
-    fn is_less(&mut self, left: &T, right: &T) -> bool {
-        let (left, right) = ((self.0)(left), (self.0)(right));
-        K::lt(&left, &right)
-    }
+        slots[kept].put(pivot);
+        move_run(spare, 0, slots, kept + 1, moved);
+        kept
+    };
+    with_slots(items, work)
 }

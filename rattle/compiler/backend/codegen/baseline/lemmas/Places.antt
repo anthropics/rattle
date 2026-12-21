@@ -1,372 +1,204 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Joins the parts in `specs/Places.antt` into whole fragments.
+-- An array of one value: each copy is written as the first is, further on.
 
-from Prim use omega, rw
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Appends, Draft, Fragment, Is, Placement, ◌▹◌
-from Rattle.assembler.specs.Lemmas.Appends use appends_nothing, next_turn, weaken, ◌▸◌
-from Rattle.assembler.specs.Machine use byte_count
-from Rattle.assembler.types use
-    instruction-Address as Address, instruction-Instruction as Instruction,
-    instruction-Register as Register, instruction-Width as Width
-from Rattle.mir.specs.Meaning use operand_of, project, ty_of
-from Rattle.mir.types use
-    rvalue-Operand as Value-Operand, rvalue-Projection as Projection, ty-Ty as Written-Ty
-from Rattle.x64_backend.specs.Emits use Agrees, HasRoom
-from Rattle.x64_backend.specs.Lemmas.Inner use goes_on
-from Rattle.x64_backend.specs.Places use
-    CopyRest, Follow, Locate, TestTags, Walk, any_field, form_at, known_at, known_from,
-    last_address, last_known, last_path, lays_out_root
-from Rattle.x64_backend.specs.Statements.Inner use Rest
-from Rattle.x64_backend.specs.Types.Codegen use Codegen
-from Rattle.x64_backend.types use place-Known as Known
-from Rattle.x64_refinement.specs.Internal.Codegen use LoadScalar, WriteAny, widest
-from Rattle.x64_refinement.specs.Internal.Forms use form_of
-from Rattle.x64_refinement.specs.Internal.Frame use Plan, Repr, ShapeId, above, open_repr, plus
-use Rattle.x64_refinement.specs.Internal.Place as Whole
-from Rattle.x64_refinement.specs.Internal.Place use
-    AddOffset, AddPath, ClosedPlace, PlaceCode, PlaceFrom, Steps, TestTag, WriteFields,
-    address_from, closed_address, closed_known, has_field, is_projected, is_type_of, known_of,
-    known_path, known_shape, path_of, root_ty
-from Rattle.x64_refinement.specs.Internal.Statement.Placed use FieldAt, FieldsAt
-from RattleLanguage.Options use bind
-use RattleLanguage.Syntax as Mir
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Machine use stored
+from Rattle.layout.specs.Shape use multiples
+from Rattle.x64_backend.specs.Rows use AreWritten, repeated
+from Rattle.x64_backend.specs.Statics use IsRow, as_written
+from Rattle.x64_refinement.specs.Internal.Frame use ShapeId, Shapes
+from Rattle.x64_refinement.specs.Internal.Statics use
+    Holder, Reference, WritesConstant, WritesEach, WritesFields, WritesTable, Written,
+    nothing_written, write_number, write_reference
 from RattleLanguage.Syntax use
-    Operand, Place, Ty, deref, element_of, field_of, further, generic, unaligned
-from RattleTables.Requests use FieldPath
-from native.Bool use eqb, ltb
-from native.List use get_elem?, length
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], map, ◌∷◌
-use std.Option as Maybe
-from std.Option use none, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+    Constant, Constants, Ty, aggregate_constant, function_constant, next_constant, no_constants,
+    repeat_constant, scalar_constant, static_constant, table_constant
+from RattleLemmas.Proofs.Lists.Appending use get_or-append_from
+from native.Bool use ltb
+from native.List use get_elem?, get_or, get_or-append, length, length-append
+from native.Nat use mul-le-mul_right, suc-mul, zero-mul
+from std.Bool use cond
+from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## Sequences
+pub length-repeated : (count : ℕ) (bytes : List ℕ) → length (repeated count bytes) ≡ count * length bytes
+unfolding repeated
+length-repeated zero bytes = sym (zero-mul (length bytes))
+length-repeated (suc count) bytes =
+    omega only (length-append (repeated count bytes) bytes, length-repeated count bytes,
+      suc-mul count (length bytes))
 
-mod _ (plan : Plan) where
-  -- What `Emits` says for one plan.
-  abbrev pub Emitted : (old new : Codegen) → Fragment → Type 0
-  Emitted old new fragment =
-      (new ≡ record old { asm = new.asm; table = new.table })
-      × (HasRoom plan new → HasRoom plan old × Appends old.asm new.asm fragment)
+pub one_more_fits : (done count : ℕ) (bytes : List ℕ)
+    → done < count
+    → length (repeated done bytes) + length bytes ≤ count * length bytes
+one_more_fits done count bytes fewer =
+    omega only (length-repeated done bytes, suc-mul done (length bytes),
+      mul-le-mul_right {m = suc done} {n = count} (length bytes) (omega only fewer))
 
-  pub still_agrees : (old new : Codegen)
-      → (new ≡ record old { asm = new.asm; table = new.table })
-      → Agrees plan old
-      → Agrees plan new
-  still_agrees old new same agrees = subst⁻¹ (Agrees plan) same agrees
+mod _ (front : List ℕ) where
+  abbrev after_front : (ℕ → ℕ) → ℕ → ℕ
+  after_front bytes i = cond (ltb i (length front)) (get_or front i 0) (bytes (i - length front))
 
-  pub in_turn : (a b c : Codegen) {First Rest : Fragment}
-      → Emitted a b First
-      → Emitted b c Rest
-      → Emitted a c (First ▹ Rest)
-  in_turn a b c first rest =
-      (subst (λ (it : Codegen). c ≡ record it { asm = c.asm; table = c.table }) first.0 rest.0,
-        λ has_room.
-          let later = rest.1 has_room in
-          let earlier = first.1 later.0 in (earlier.0, earlier.1 ▸ later.1))
+  abbrev moved : Reference → Reference
+  moved it = record it { offset = length front + it.offset }
 
--- ## Copies
+  -- What is written, when it follows these bytes.
+  abbrev behind : Written → Written
+  behind it = record { bytes = after_front it.bytes; references = map moved it.references }
 
-has_bytes : (width : Width) → 1 ≤ byte_count width
-has_bytes Width.Bits8 = omega
-has_bytes _ = omega
+  stored_behind : (size p q n : ℕ) (bytes : ℕ → ℕ) (i : ℕ)
+      → q ≡ length front + p
+      → stored size q n (after_front bytes) i ≡ after_front (stored size p n bytes) i
+  unfolding stored
+  stored_behind zero _ _ _ _ _ _ = refl
+  stored_behind (suc size) p q n bytes i at =
+      grind_qf only (at, stored_behind size (p + 1) (q + 1) (n / 256) bytes i (omega only at))
 
-mod _ {old new : Draft} (to from : Address) (size done : ℕ) where
-  pub copy_step :
-      done < size
-      → Appends old new (
-          Is (Instruction.Load Register.Rax (widest (size - done)) (plus from done))
-          ▹ Is (Instruction.Store (widest (size - done)) (plus to done) Register.Rax)
-          ▹ CopyRest to from size (done + byte_count (widest (size - done))))
-      → Appends old new (CopyRest to from size done)
-  copy_step has_more appends = weaken appends λ at start stop code.
-      let goes_on : ltb done size ≡ true = grind_qf only has_more in
-      record {
-        code = elim [
-          | zero ↦ λ enough. absurd (omega only (has_more, enough))
-          | suc count ↦ λ enough. rw goes_on (record {
-            middle = code.middle;
-            first = code.first;
-            rest = record {
-              middle = code.rest.middle;
-              first = code.rest.first;
-              rest =
-                  code.rest.rest.code count (omega only (enough, has_bytes (widest (size - done))));
-            };
-          })
-        ];
-      }
+  number_behind : (size p q : ℕ) (number : Option ℕ) (before : Written)
+      → q ≡ length front + p
+      → write_number q size number (behind before) ≡ behind (write_number p size number before)
+  number_behind _ _ _ none _ _ = refl
+  number_behind size p q (some n) before at =
+      ap (λ (it : ℕ → ℕ). record (behind before) { bytes = it })
+        (fun_ext λ i. stored_behind size p q n before.bytes i at)
 
-pub copy_done : (draft : Draft) (to from : Address) (size done : ℕ)
-    → size ≤ done
-    → Appends draft draft (CopyRest to from size done)
-copy_done draft to from size done is_done = weaken appends_nothing λ at start stop is_empty.
-    let stops : ltb done size ≡ false = grind_qf only is_done in
-    record {
-      code = elim [
-        | zero ↦ λ _. record { fact = is_done; code = is_empty }
-        | suc _ ↦ λ _. rw stops is_empty
-      ];
-    }
+  reference_behind : (p q : ℕ) (target : _) (addend : ℕ) (before after : Written)
+      → q ≡ length front + p
+      → write_reference p target addend before ≡ after
+      → write_reference q target addend (behind before) ≡ behind after
+  reference_behind _ _ target addend before _ at wrote =
+      ap (λ offset. write_reference offset target addend (behind before)) at ∙ ap behind wrote
 
--- ## Projections
+  each_behind : (Each : (offset : ℕ) (before after : Written) → Type 0)
+      → ((p q : ℕ) (before after : Written)
+          → q ≡ length front + p
+          → Each p before after
+          → Each q (behind before) (behind after))
+      → (count : ℕ) (offsets : ℕ → Option ℕ) (p q : ℕ) (before after : Written)
+      → q ≡ length front + p
+      → WritesEach Each count offsets p before after
+      → WritesEach Each count offsets q (behind before) (behind after)
+  each_behind _ _ zero _ _ _ _ _ _ same = ap behind same
+  each_behind Each one (suc count) offsets p q before after at
+        (inner, middle, has_inner, first, rest) =
+      (inner, behind middle, has_inner, one (p + inner) (q + inner) before middle (omega only at) first,
+        each_behind Each one count (λ index. offsets (suc index)) p q middle after at rest)
 
-stays_laid_out : (projections : List Projection) → lays_out_root true projections ≡ true
-stays_laid_out [] = refl
-stays_laid_out (Projection.Unaligned ∷ rest) = stays_laid_out rest
-stays_laid_out (_ ∷ _) = refl
+  mod _ (shapes : Shapes) (holder : Holder) where
+    table_behind : (request : _) (p q : ℕ) (before after : Written)
+        → q ≡ length front + p
+        → WritesTable holder request p before after
+        → WritesTable holder request q (behind before) (behind after)
+    table_behind _ p q before after at (addend, slot, wrote) =
+        (addend, slot, reference_behind p q _ addend before after at wrote)
 
-root_ty-project : (place : Place) (projections : List Projection)
-    → root_ty (project place projections) ≡ root_ty place
-root_ty-project _ [] = refl
-root_ty-project _ (Projection.Unaligned ∷ rest) = root_ty-project _ rest
-root_ty-project _ (_ ∷ rest) = root_ty-project _ rest
+    mutual
+      writes_behind : (it : Constant) (p q : ℕ) (before after : Written)
+          → q ≡ length front + p
+          → WritesConstant shapes holder it p before after
+          → WritesConstant shapes holder it q (behind before) (behind after)
+      writes_behind (scalar_constant _ _) _ _ _ _ _ (inl (is_zero, same)) =
+          inl (is_zero, ap behind same)
+      writes_behind (scalar_constant _ bits) p q before _ at (inr (shape, has_shape, wrote)) =
+          inr (shape, has_shape, number_behind _ p q (some bits) before at ∙ ap behind wrote)
+      writes_behind (aggregate_constant _ _ fields) p q before _ at
+            (shape, untagged, has_shape, inside, tag) =
+          (shape, behind untagged, has_shape, fields_behind fields _ p q before untagged at inside,
+            number_behind _ (p + (shapes.tag shape).start) _ _ untagged (omega only at)
+              ∙ ap behind tag)
+      writes_behind (repeat_constant _ _ _) _ _ _ _ _ (inl (is_zero, same)) =
+          inl (is_zero, ap behind same)
+      writes_behind (repeat_constant _ count element) p q before _ at
+            (inr (shape, untagged, has_shape, inside, tag)) =
+          inr (shape, behind untagged, has_shape,
+            each_behind (WritesConstant shapes holder element) (writes_behind element) count _ p q
+              before untagged at inside,
+            number_behind _ (p + (shapes.tag shape).start) _ _ untagged (omega only at)
+              ∙ ap behind tag)
+      writes_behind (static_constant _ addend) p q before after at wrote =
+          reference_behind p q _ addend before after at wrote
+      writes_behind (function_constant _ []) p q before after at wrote =
+          reference_behind p q _ 8 before after at wrote
+      writes_behind (function_constant _ (_ ∷ _)) p q before after at wrote =
+          table_behind _ p q before after at wrote
+      writes_behind (table_constant _) p q before after at wrote =
+          table_behind _ p q before after at wrote
 
-path_of-project : (place : Place) (projections : List Projection)
-    → (path_of (project place projections) ≡ last_path (path_of place) projections)
-      × (has_field (project place projections) ≡ any_field (has_field place) projections)
-      × (is_projected (project place projections) ≡ lays_out_root (is_projected place) projections)
-path_of-project _ [] = (refl, refl, refl)
-path_of-project place (Projection.Unaligned ∷ rest) = path_of-project (unaligned place) rest
-path_of-project place (Projection.Field variant index ∷ rest) =
-    let later = path_of-project (field_of place variant index) rest in
-    (later.0, later.1, later.2 ∙ stays_laid_out rest)
-path_of-project place (Projection.Element index ∷ rest) =
-    let later = path_of-project (element_of place (operand_of index)) rest in
-    (later.0, later.1, later.2 ∙ stays_laid_out rest)
-path_of-project place (Projection.Further count ∷ rest) =
-    let later = path_of-project (further place (operand_of count)) rest in
-    (later.0, later.1, later.2 ∙ stays_laid_out rest)
+      fields_behind : (fields : Constants) (offsets : ℕ → Option ℕ) (p q : ℕ) (before after : Written)
+          → q ≡ length front + p
+          → WritesFields shapes holder fields offsets p before after
+          → WritesFields shapes holder fields offsets q (behind before) (behind after)
+      fields_behind no_constants _ _ _ _ _ _ same = ap behind same
+      fields_behind (next_constant first rest) offsets p q before after at
+            (inner, middle, has_inner, one, others) =
+          (inner, behind middle, has_inner,
+            writes_behind first (p + inner) (q + inner) before middle (omega only at) one,
+            fields_behind rest (λ index. offsets (suc index)) p q middle after at others)
 
-mod _ (plan : Plan) (base : Register) where
-  follows : (place : Place) (projections : List Projection) (at : Placement) (start middle stop : ℕ)
-      → ClosedPlace plan base place at start middle
-      → Follow plan base
-          (closed_address plan base place)
-          (closed_known plan place)
-          projections at middle stop
-      → ClosedPlace plan base (project place projections) at start stop
-  follows place [] at start _ _ first is_empty =
-      subst⁻¹ (ClosedPlace plan base place at start) is_empty first
-  follows place (Projection.Field variant index ∷ rest) at start middle stop first next =
-      follows (field_of place variant index) rest at start next.middle stop
-        (record { middle = middle; first = first; rest = next.first }) next.rest
-  follows place (Projection.Element index ∷ rest) at start middle stop first next =
-      follows (element_of place (operand_of index)) rest at start next.middle stop
-        (record { middle = middle; first = first; rest = next.first }) next.rest
-  follows place (Projection.Further count ∷ rest) at start middle stop first next =
-      follows (further place (operand_of count)) rest at start next.middle stop
-        (record { middle = middle; first = first; rest = next.first }) next.rest
-  follows place (Projection.Unaligned ∷ rest) at start _ stop first next =
-      follows (unaligned place) rest at start next.middle stop
-        (subst⁻¹ (ClosedPlace plan base place at start) next.first first) next.rest
+  appended_at : (more : List ℕ) (i : ℕ)
+      → after_front (λ j. get_or more j 0) i ≡ get_or (front ++ more) i 0
+  appended_at more i =
+      let cases : (i < length front) ⊎ (length front ≤ i) = omega only in
+      elim cases [
+        | inl inside ↦ grind_qf only (inside, get_or-append front more 0 i inside)
+        | inr past ↦ grind_qf only (past, get_or-append_from front more _ i 0 refl past)
+      ]
 
-  ends_at : (place : Place) (projections : List Projection)
-      → (last_address plan base
-            (closed_address plan base place)
-            (closed_known plan place)
-            projections
-          ≡ closed_address plan base (project place projections))
-        × (last_known plan (closed_known plan place) projections
-            ≡ closed_known plan (project place projections))
-  ends_at place [] = (refl, refl)
-  ends_at place (Projection.Field variant index ∷ rest) =
-      ends_at (field_of place variant index) rest
-  ends_at place (Projection.Element index ∷ rest) =
-      ends_at (element_of place (operand_of index)) rest
-  ends_at place (Projection.Further count ∷ rest) = ends_at (further place (operand_of count)) rest
-  ends_at place (Projection.Unaligned ∷ rest) = ends_at (unaligned place) rest
+  appended : (more : List ℕ) → behind (as_written more []) ≡ as_written (front ++ more) []
+  appended more =
+      ap (λ (it : ℕ → ℕ). record nothing_written { bytes = it }) (fun_ext (appended_at more))
 
-  walks :
-      (term : ℕ) (place : Place) (projections : List Projection) (at : Placement)
-      (start middle stop : ℕ)
-      → Steps plan base term place at start middle
-      → Walk plan base term (path_of place) projections at middle stop
-      → Steps plan base term (project place projections) at start stop
-  walks term place [] at start _ _ first is_empty =
-      subst⁻¹ (Steps plan base term place at start) is_empty first
-  walks term place (Projection.Field variant index ∷ rest) at start _ stop first next =
-      walks term (field_of place variant index) rest at start next.middle stop
-        (subst⁻¹ (Steps plan base term place at start) next.first first) next.rest
-  walks term place (Projection.Element index ∷ rest) at start middle stop first next =
-      walks term (element_of place (operand_of index)) rest at start next.middle stop
-        (record { middle = middle; first = first; rest = next.first }) next.rest
-  walks term place (Projection.Further count ∷ rest) at start middle stop first next =
-      walks term (further place (operand_of count)) rest at start next.middle stop
-        (record { middle = middle; first = first; rest = next.first }) next.rest
-  walks term place (Projection.Unaligned ∷ rest) at start _ stop first next =
-      walks term (unaligned place) rest at start next.middle stop
-        (subst⁻¹ (Steps plan base term place at start) next.first first) next.rest
-
-  pub not_one : (term : ℕ) (path : FieldPath)
-      → ¬ (length path ≡ 1)
-      → (at : Placement) (from to : ℕ) → AddPath plan base term path at from to
-      → AddOffset plan base term path at from to
-  not_one _ [] _ _ _ _ code = code
-  not_one _ [ _ ] never _ _ _ _ = absurd (never refl)
-  not_one _ (_ ∷ _ ∷ _) _ _ _ _ code = code
-
-  mod _ (lays_out : Bool) (pointer : Operand) (projections : List Projection) where
-    pub record IsWholePlace (root : Maybe.Option ShapeId) (ty : Ty) (place : Place)
-        (found : Address) (last : Whole.Known) (Code : Fragment) : Type 0 where
-      pub address : found ≡ address_from plan root base place
-      pub known : last ≡ Whole.known_from plan root ty place
-      pub code : (at : Placement) (from to : ℕ)
-          → Code at from to
-          → PlaceFrom plan root ty base place lays_out at from to
-
-    abbrev pub Locates : Ty → Address → Whole.Known → Fragment → Type 0
-    Locates ty =
-        let place = project (deref pointer ty) projections in
-        IsWholePlace (plan.shapes.shape (root_ty place)) (root_ty place) place
-
-    by_root :
-        (ty : Ty) (root : Maybe.Option ShapeId) {found : Address} {last : Whole.Known}
-        {Code : Fragment}
-        → plan.shapes.shape ty ≡ root
-        → IsWholePlace root ty (project (deref pointer ty) projections) found last Code
-        → Locates ty found last Code
-    by_root ty _ {found} {last} {Code} is_root whole =
-        let place = project (deref pointer ty) projections in
-        subst⁻¹ (λ it. IsWholePlace (plan.shapes.shape it) it place found last Code)
-          (root_ty-project (deref pointer ty) projections)
-          (subst⁻¹ (λ it. IsWholePlace it ty place found last Code) is_root whole)
-
-    pub closed_place : (ty : Ty) (shape : ShapeId)
-        → plan.shapes.shape ty ≡ some shape
-        → Locates ty
-            (last_address plan base (above base 0) (known_shape shape) projections)
-            (last_known plan (known_shape shape) projections)
-            (LoadScalar plan base pointer
-              ▹ Follow plan base (above base 0) (known_shape shape) projections)
-    closed_place ty shape has_shape =
+mod _ {shapes : Shapes} {holder : Holder} {element : Constant} {bytes : List ℕ}
+    (one : AreWritten shapes holder element bytes []) where
+  writes_copy : (done offset : ℕ)
+      → offset ≡ done * length bytes
+      → WritesConstant shapes holder element offset
+          (as_written (repeated done bytes) [])
+          (as_written (repeated (suc done) bytes) [])
+  unfolding repeated
+  writes_copy done offset at =
+      let front = repeated done bytes in
+      let before = appended front [] ∙ ap (λ it. as_written it []) (append-nil front) in
+      subst (λ it. WritesConstant shapes holder element offset (as_written front []) it)
+        (appended front bytes) (
         subst
-          (λ first.
-            Locates ty (last_address plan base (above base 0) first projections)
-              (last_known plan first projections)
-              (LoadScalar plan base pointer ▹ Follow plan base (above base 0) first projections))
-          (ap known_of has_shape)
-          (by_root ty (some shape) has_shape (record {
-            address = (ends_at (deref pointer ty) projections).0;
-            known = (ends_at (deref pointer ty) projections).1;
-            code = λ at start stop code.
-                follows (deref pointer ty) projections at start code.middle stop code.first
-                  code.rest;
-          }))
+          (λ it. WritesConstant shapes holder element offset it (behind front (as_written bytes [])))
+          before
+          (writes_behind front shapes holder element 0 offset nothing_written (as_written bytes [])
+            (omega only (at, length-repeated done bytes)) one.writes))
 
-    pub open_place : (term : ℕ)
-        → plan.shapes.shape (generic term) ≡ none
-        → Locates (generic term) (above base 0) (known_path term (last_path [] projections)) (
-            Locate plan base pointer term projections (lays_out || lays_out_root false projections))
-    open_place term is_open =
-        let root = deref pointer (generic term) in
-        let (has_path, has_fields, projects) = path_of-project root projections in
-        by_root (generic term) none is_open (record {
-          address = refl;
-          known = ap (known_path term) (sym has_path);
-          code = λ at _ _ code. record {
-            middle = code.middle;
-            first = rw projects code.first;
-            rest = record {
-              middle = code.rest.middle;
-              first =
-                  walks term root projections at _ code.rest.first.middle _ code.rest.first.first
-                    code.rest.first.rest;
-              rest = rw (has_path, has_fields) code.rest.rest;
-            };
-          };
-        })
+  writes_copies : (count done total start : ℕ) (offsets : ℕ → Option ℕ)
+      → (done + count ≡ total) × (start ≡ done * length bytes)
+      → ((index : ℕ) → offsets index ≡ get_elem? (multiples (length bytes) start count) index)
+      → WritesEach (WritesConstant shapes holder element) count offsets 0
+          (as_written (repeated done bytes) [])
+          (as_written (repeated total bytes) [])
+  writes_copies zero done total _ _ so_far _ =
+      ap (λ n. as_written (repeated n bytes) []) {x = done} {y = total} (omega only so_far.0)
+  writes_copies (suc count) done total start offsets so_far are_these = (start,
+      as_written (repeated (suc done) bytes) [], are_these 0,
+      writes_copy done (0 + start) (omega only so_far.1),
+      writes_copies count (suc done) total (start + length bytes) (λ index. offsets (suc index))
+        (omega only (so_far, suc-mul done (length bytes))) λ index. are_these (suc index))
 
-mod _ (plan : Plan) (base : Register) (lays_out : Bool) (pointer : Operand)
-    (projections : List Projection) where
-  pub emitted_place :
-      (old new : Codegen) (ty : Ty) {found : Address} {last : Whole.Known} {Code : Fragment}
-      → Locates plan base lays_out pointer projections ty found last Code
-      → Emitted plan old new Code
-      → Emitted plan old new (PlaceCode plan base (project (deref pointer ty) projections) lays_out)
-  emitted_place _ _ _ whole all =
-      (all.0, λ has_room. ((all.1 has_room).0, weaken (all.1 has_room).1 whole.code))
-
-pub form_at-eq : (terms : List Mir.Term) (position : ℕ)
-    → bind (get_elem? terms position) form_of ≡ form_at terms position
-form_at-eq [] _ = refl
-form_at-eq (_ ∷ _) zero = refl
-form_at-eq (_ ∷ rest) (suc position) =
-    let is_later : eqb (suc position) 0 ≡ false = grind_qf in
-    let is_back : suc position - 1 ≡ position = omega only in
-    rw (is_later, is_back) (form_at-eq rest position)
-
-pub known_at-nil : (it : Known) → known_at it [] ≡ known_from it
-known_at-nil (Known.Term _) = refl
-known_at-nil _ = refl
-
--- Only a place with no projections has a local's type.
-pub is_type_of-project : (repr : Repr) (place : Place) (projections : List Projection)
-    → (length projections ≡ 0 → is_type_of repr place ≡ false)
-    → is_type_of repr (project place projections) ≡ false
-is_type_of-project repr place [] if_empty = if_empty refl
-is_type_of-project (open_repr term) place (Projection.Unaligned ∷ rest) _ =
-    is_type_of-project (open_repr term) _ rest λ _. refl
-is_type_of-project (open_repr term) place (_ ∷ rest) _ =
-    is_type_of-project (open_repr term) _ rest λ _. refl
-is_type_of-project _ _ _ _ = refl
-
-pub project-empty : (place : Place) (projections : List Projection)
-    → length projections ≡ 0
-    → project place projections ≡ place
-project-empty place [] _ = refl
-project-empty place (_ ∷ _) is_empty = absurd (omega only is_empty)
-
-pub is_type_of-scalar : (repr : Repr) (pointer : Operand) (ty : Written-Ty)
-    → ((term : ℕ) → ty ≡ Written-Ty.Term term → ⊥)
-    → is_type_of repr (deref pointer (ty_of ty)) ≡ false
-is_type_of-scalar (open_repr _) _ (Written-Ty.Term term) is_scalar = absurd (is_scalar term refl)
-is_type_of-scalar _ _ _ _ = refl
-
--- ## Fields
-
-mod _ (plan : Plan) (local variant : ℕ) (all : List Value-Operand) where
-  -- Code that writes all the fields if the code for the `rest` comes next.
-  abbrev pub FieldsBefore : (rest : List Value-Operand) (index : ℕ) → Fragment
-  FieldsBefore rest index at start middle =
-      (stop : ℕ)
-      → WriteFields plan local variant (map operand_of rest) index at middle stop
-      → WriteFields plan local variant (map operand_of all) 0 at start stop
-
-  pub next_field : (value : Value-Operand) (rest : List Value-Operand) (index : ℕ) (a b c : Draft)
-      → Appends a b (FieldsBefore (value ∷ rest) index)
-      → Appends b c (
-          Whole.InField plan Register.Rdi local variant index
-            λ to. WriteAny plan to (operand_of value))
-      → Appends a c (FieldsBefore rest (suc index))
-  next_field _ _ _ _ _ _ so_far next = weaken (so_far ▸ next) λ _ _ middle code stop later.
-      code.first stop (record { middle = middle; first = code.rest; rest = later })
-
-mod _ (plan : Plan) (word : Address) (whole : Whole.Known) (variant : ℕ)
-    (all : List Value-Operand) where
-  abbrev pub FieldsAtBefore : (rest : List Value-Operand) (index : ℕ) → Fragment
-  FieldsAtBefore rest index at start middle =
-      (stop : ℕ)
-      → FieldsAt plan word whole variant (map operand_of rest) index at middle stop
-      → FieldsAt plan word whole variant (map operand_of all) 0 at start stop
-
-  pub next_field_at :
-      (value : Value-Operand) (rest : List Value-Operand) (index : ℕ) (a b c : Draft)
-      → Appends a b (FieldsAtBefore (value ∷ rest) index)
-      → Appends b c (FieldAt plan word whole variant index (operand_of value))
-      → Appends a c (FieldsAtBefore rest (suc index))
-  next_field_at _ _ _ _ _ _ so_far next = weaken (so_far ▸ next) λ _ _ middle code stop later.
-      code.first stop (record { middle = middle; first = code.rest; rest = later })
-
--- ## Tags
-
-mod _ (plan : Plan) (shape : ShapeId) where
-  pub next_tag : (count : ℕ) (a b c : Draft)
-      → Appends a b (TestTags plan shape count)
-      → Appends b c (TestTag count (plan.shapes.tag_of_variant shape count))
-      → Appends a c (TestTags plan shape (count + 1))
-  next_tag count _ _ _ = next_turn count _
+  pub row_is_written : {ty : Ty} {shape : ShapeId} {stride count : ℕ}
+      → shapes.shape ty ≡ some shape
+      → IsRow shapes shape stride count
+      → length bytes ≡ stride
+      → AreWritten shapes holder (repeat_constant ty count element) (repeated count bytes) []
+  unfolding repeated
+  row_is_written {shape = shape} {count = count} has_shape row is_stride = record {
+    writes =
+        let after = as_written (repeated count bytes) [] in
+        let tag = shapes.tag shape in
+        inr (shape, after, has_shape,
+          writes_copies count 0 count 0 (shapes.offset shape 0)
+            (omega only (zero-mul (length bytes)))
+            λ index. row.offsets index
+              ∙ ap (λ n. get_elem? (multiples n 0 count) index) (sym is_stride),
+          ap (λ number. write_number (0 + tag.start) tag.size number after) row.has_no_tag);
+  }

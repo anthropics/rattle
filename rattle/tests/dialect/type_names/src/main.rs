@@ -1,30 +1,21 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Names that get a verdict.
+load("//tests:defs.bzl", "errors_test", "program_test")
 
-use std::any::{Any, type_name, type_name_of_val};
+program_test(
+    name = "unsized_paths",
+    output = "expected.txt",
+    deps = ["//library/std"],
+)
 
-mod shapes {
-    pub struct Point;
-    pub struct main;
-
-    pub enum AVeryLongNameThatTakesMoreThanTwoPiecesToSpell {
-        One,
-    }
-}
-
-/// It has the function's name, but not its path.
-struct main {}
-
-#[inline(never)]
-fn name<T: Any>() -> &'static str {
-    type_name::<T>()
-}
-
-fn main() {
-    println!("{} {} {}", name::<u64>(), name::<usize>(), name::<()>());
-    println!("{} {}", name::<shapes::Point>(), name::<shapes::Point>());
-    println!("{}", type_name_of_val(&shapes::AVeryLongNameThatTakesMoreThanTwoPiecesToSpell::One));
-    println!("{} {}", name::<shapes::main>(), name::<main>().ends_with("::main"));
-}
+errors_test(
+    name = "refused_test",
+    size = "small",
+    src = "refused.rs",
+    expected = "refused.stderr",
+    deps = [
+        "//library/core",
+        "//library/std",
+    ],
+)

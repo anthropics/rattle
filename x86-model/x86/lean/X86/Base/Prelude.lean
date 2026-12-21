@@ -2,25 +2,66 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-/-! Boolean comparisons, for use in definitions. -/
+/-! Operand sizes, and the ranges of sizes that some operands are limited to. -/
 
 @[expose] public section
 namespace X86
 
-/-- A decidable order, as tests that return `Bool`. -/
-class Compare (α : Type) where
-  lt : α → α → Bool
-  le : α → α → Bool
+inductive Size | b8 | b16 | b32 | b64
+  deriving DecidableEq
 
-scoped infix:50 " <ᵇ " => Compare.lt
-scoped infix:50 " ≤ᵇ " => Compare.le
+inductive Size16Up | b16 | b32 | b64
+  deriving DecidableEq
 
-instance compareNat : Compare Nat := ⟨fun a b => decide (a < b), fun a b => decide (a ≤ b)⟩
-instance compareInt : Compare Int := ⟨fun a b => decide (a < b), fun a b => decide (a ≤ b)⟩
+inductive Size32Up | b32 | b64
+  deriving DecidableEq
 
-attribute [default_instance] compareNat
+inductive Size32Down | b8 | b16 | b32
 
-@[simp] theorem ltb_iff {a b : Nat} : (a <ᵇ b) = true ↔ a < b := decide_eq_true_iff
-@[simp] theorem leb_iff {a b : Nat} : (a ≤ᵇ b) = true ↔ a ≤ b := decide_eq_true_iff
+inductive Size16Down | b8 | b16
+
+inductive Size16To32 | b16 | b32
+  deriving DecidableEq
+
+abbrev Size.bits : Size → Nat
+  | .b8 => 8
+  | .b16 => 16
+  | .b32 => 32
+  | .b64 => 64
+
+abbrev Size16Up.size : Size16Up → Size
+  | .b16 => .b16
+  | .b32 => .b32
+  | .b64 => .b64
+
+abbrev Size32Up.size : Size32Up → Size
+  | .b32 => .b32
+  | .b64 => .b64
+
+abbrev Size16Up.bits (s : Size16Up) : Nat := s.size.bits
+abbrev Size32Up.bits (s : Size32Up) : Nat := s.size.bits
+
+abbrev Size32Down.size : Size32Down → Size
+  | .b8 => .b8
+  | .b16 => .b16
+  | .b32 => .b32
+
+abbrev Size16Down.size : Size16Down → Size
+  | .b8 => .b8
+  | .b16 => .b16
+
+abbrev Size16To32.size : Size16To32 → Size
+  | .b16 => .b16
+  | .b32 => .b32
+
+def Size.bytes (sz : Size) : Nat := sz.bits / 8
+
+abbrev Size16Up.bytes (s : Size16Up) : Nat := s.size.bytes
+
+abbrev Size32Up.bytes (s : Size32Up) : Nat := s.size.bytes
+
+def Size32Up.embed : Size32Up → Size16Up
+  | .b32 => .b32
+  | .b64 => .b64
 
 end X86

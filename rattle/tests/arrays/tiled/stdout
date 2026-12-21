@@ -1,12 +1,10 @@
-one 1 4 7 100 1001
-bytes 1 4 7 100 1001
-three 1 4 7 100 1001
-padded 1 4 7 100 1001
-some 1 4 7 100 1001
-none 1 4 7 100 1001
-halves 1 4 7 100 1001
-floats 1 4 7 100 1001
-length 1 4 7 100 1001
-words 1 4 7 100 1001
-known 1200
-unset 7
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+program_test(
+    name = "buffer_lists",
+    input = "src/main.rt",
+    deps = ["//library/std"],
+)

@@ -1,47 +1,50 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACallInATypeThatAnElimsMotiveAbstracts.antt. Here several parts of the call name the variable that the motive abstracts, and the type of one hangs on
--- another: an argument and a constructor's implicit field; the two components of a dependent pair.
+-- The matches specification, 17.4, rule 4 (a): a folded call that cannot be written by its head and its arguments is read a layer down. `sel2 (k zero) (idn (suc zero))` is `zero`, and names no
+-- `k`, so it lives before `w`, and `w` is solved by it. A layer down it is an eliminator that is applied to the folded call `idn (suc zero)`: a chain of principals that ends in a definition, through
+-- the eliminator's scrutinee. The walk followed an application through its function alone, took that for no folded call, and found no spelling: an internal error.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data Eq {A : Type 0} (x : A) : A → Type 0 where
+  rf : Eq x x
 
-abbrev the : (A : Type 0) → A → A
-the A a = a
+abbrev idn : ℕ → ℕ
+idn x = x
 
-data Fin : ℕ → Type 0 where
-  fzero : {n : ℕ} → Fin (suc n)
-  fsuc : {n : ℕ} → Fin n → Fin (suc n)
+abbrev sel2 : ℕ → ℕ → ℕ
+sel2 y zero = y
+sel2 y (suc _) = zero
 
-abbrev f : ℕ → (m : ℕ) → Fin (suc m) → (k : ℕ) × Eq ℕ k k
-f zero m i = (m, rfl)
-f (suc n) m i = (suc (f n (suc m) fzero).0, elim m [ zero ↦ rfl | suc j ↦ rfl ])
+abbrev pick : ℕ → (ℕ → ℕ) → ℕ → ℕ
+pick zero g = g
+pick (suc _) g = idn
 
-abbrev tf : Eq ℕ (f (suc (suc zero)) zero fzero).0 (suc (suc (suc (suc zero))))
-tf = rfl
+abbrev at-the-scrutinee : (w : ℕ) (k : ℕ → ℕ) (q : Eq w (sel2 (k zero) (idn (suc zero)))) → ℕ
+at-the-scrutinee _ k rf = zero
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+abbrev two-layers : (w : ℕ) (k : ℕ → ℕ) (q : Eq w (sel2 (k zero) (idn (idn (suc zero))))) → ℕ
+two-layers _ k rf = zero
 
-abbrev rep : (n : ℕ) → Vec ℕ n
-rep zero = nil
-rep (suc n) = cons zero (rep n)
+abbrev under-a-constructor : (w : ℕ) (k : ℕ → ℕ) (q : Eq w (suc (sel2 (k zero) (idn (suc zero))))) → ℕ
+under-a-constructor _ k rf = zero
 
-abbrev g : ℕ → (k : ℕ) × Vec ℕ k → ℕ
-g zero p = p.0
-g (suc n) p = let r = the ((m : ℕ) → Eq ℕ (g n (m, rep m)) (g n (m, rep m))) (λ m. elim m [ zero ↦ rfl | suc k ↦ rfl ]) in suc (g n p)
+-- the eliminator's value is applied further
+abbrev as-a-principal : (w : ℕ) (k : ℕ → ℕ) (q : Eq w (pick (idn (suc zero)) k zero)) → ℕ
+as-a-principal _ k rf = zero
 
-abbrev tg : Eq ℕ (g (suc (suc zero)) (suc zero, rep (suc zero))) (suc (suc (suc zero)))
-tg = rfl
+sealed : ℕ → ℕ
+sealed x = x
 
-abbrev h : ℕ → (m : ℕ) → Vec ℕ m → ℕ
-h zero m v = m
-h (suc n) m v = let r = the (Eq ℕ (h n (suc m) (cons zero (rep m))) (h n (suc m) (cons zero (rep m)))) (elim m [ zero ↦ rfl | suc k ↦ rfl ]) in suc (h n (suc m) (cons zero (rep m)))
+abbrev first : ℕ → ℕ → ℕ
+first a b = a
 
-abbrev th : Eq ℕ (h (suc (suc zero)) (suc zero) (rep (suc zero))) (suc (suc (suc (suc (suc zero)))))
-th = rfl
+-- no layer lies beneath an eliminator that is applied to a sealed call
+abbrev past-a-sealed-call : (x w k : ℕ) (q : Eq w (first x (pick (sealed x) (λ _. x) k))) → ℕ
+past-a-sealed-call x _ k rf = zero
+
+abbrev past-a-written-eliminator :
+  (x w k : ℕ) (q : Eq w (first x ((elim (sealed x) as (λ _. ℕ → ℕ) [ zero ↦ idn | suc _ ↦ λ _. x ]) k))) → ℕ
+past-a-written-eliminator x _ k rf = zero

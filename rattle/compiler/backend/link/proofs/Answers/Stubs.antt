@@ -1,56 +1,61 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Stubs {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.link.crate.needs {𝓁} as goal
-from Rattle.link.specs.Lemmas.Stubs use stay, stubbed_batches
-from Rattle.link.specs.Stubs use stubbed, stubbed_object
-from Rattle.link.specs.Types.SectionSizes use view_fields as sizes_fields
-from Rattle.link.specs.Types.SectionWidest use view_fields as widest_fields
-from RattleLemmas.Proofs.Rules use bounds as rules, common_steps
-from std.List use map, ◌∷◌
-from std.Path use ◌≡◌
-
-pub stubs-added-returns : goal.stubs-added-returns-goal
-stubs-added-returns known =
-    bridge.maps_function stubbed_object (λ input output post. search rules) _ _
-      known.map.ensures.value
-
-pub stubs-in_batch-returns-then-is_ok : goal.stubs-in_batch-returns-then-is_ok-goal
-stubs-in_batch-returns-then-is_ok known =
-    let far =
-      rw known.definitions-definitions.ensures.value at
-        (known.check_batch.ensures.value.0 (search rules)) in
-    rw (stay known.args.batch.now far) (search rules)
-
-pub stubs-in_batch-loop-definition-preserved : goal.stubs-in_batch-loop-definition-preserved-goal
-stubs-in_batch-loop-definition-preserved known =
-    let definition-same : known.into_iter.result ≡ known.definitions-definitions.result.now =
-      grind_qf in
-    let definition-loop = known.loop-definition.invariant in
-    let definition-steps : known.loop-definition.definition-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let definition-item =
-      loops.counted_item definition-loop definition-same definition-steps
-        known.in-Some.field-0.now in
-    loops.counted_step definition-loop definition-steps
-      (grind (usual, sizes_fields, widest_fields, common_steps))
-
-pub stubs-in_batch-returns : goal.stubs-in_batch-returns-goal
-stubs-in_batch-returns known = grind (usual, sizes_fields, widest_fields, common_steps)
-
-pub stubs-in_object-returns : goal.stubs-in_object-returns-goal
-stubs-in_object-returns known =
-    let restated-0 = bridge.copied known.to_vec.ensures.value in
-    let batches : known.map-batches.result ≡ map (map stubbed) known.batches.result.now =
-      bridge.maps_function _ (λ input output post. search rules) _ _
-        known.map-batches.ensures.value in
-    let imports : known.to_vec.result ≡ known.args.object.now.imports = search rules in
-    rw (known.from_batches.ensures.value, batches, stubbed_batches, known.batches.ensures.value,
-      imports)
+mod invariants {𝓁} where
+pub mod Stubs
+pub mod Relink
+pub mod References
+pub mod Reach
+pub mod Parts
+pub mod Locals
+pub mod Layout
+pub mod Elf
+pub mod Contents
+pub from Rattle.link.crate.invariants.Contents {𝓁} use
+    contents-batches, contents-of_piece, contents-patch, contents-push_object, contents-push_pieces,
+    contents-size_of_piece, contents-write_pointers
+pub from Rattle.link.crate.invariants.Elf.BuildId {𝓁} use
+    elf-build_id-hash_piece, elf-build_id-hash_rope, elf-build_id-pieces_of
+pub from Rattle.link.crate.invariants.Elf {𝓁} use elf-dynamic_tables, elf-first_page
+pub from Rattle.link.crate.invariants.Elf.Format {𝓁} use
+    elf-format-put_u16s, elf-format-put_u32s, elf-format-put_u64s
+pub from Rattle.link.crate.invariants.Elf.Sections {𝓁} use elf-sections-impl-SectionTable-new
+pub from Rattle.link.crate.invariants.Elf.Symbols {𝓁} use
+    elf-symbols-entries_of, elf-symbols-is_literal, elf-symbols-join_names, elf-symbols-names_of
+pub from Rattle.link.crate.invariants.Layout {𝓁} use
+    layout-definition_count, layout-impl-Layout-a-owners
+pub from Rattle.link.crate.invariants.Layout.Measure {𝓁} use
+    layout-measure-definition_count, layout-measure-impl-Measure-a-add_all,
+    layout-measure-impl-Measure-a-add_batches
+pub from Rattle.link.crate.invariants.Layout.Table {𝓁} use
+    layout-table-impl-Shard-a-filled, layout-table-impl-Shard-a-first_conflict, layout-table-numbers
+pub from Rattle.link.crate.invariants.Locals {𝓁} use locals-in_batch, locals-in_batches
+pub from Rattle.link.crate.invariants.Parts {𝓁} use parts-impl-Parts-joined
+pub from Rattle.link.crate.invariants.Reach {𝓁} use reach-check_batch, reach-check_batches
+pub from Rattle.link.crate.invariants.References {𝓁} use
+    references-check_imports, references-impl-Declared-a-check,
+    references-impl-Declared-a-check_targets, references-keys_of
+pub from Rattle.link.crate.invariants.Relink.Changes {𝓁} use
+    relink-changes-are_same_pointers, relink-changes-are_same_relocations,
+    relink-changes-are_same_runs, relink-changes-by_first_symbol,
+    relink-changes-impl-Changes-check_imports, relink-changes-impl-Changes-compare_batches,
+    relink-changes-impl-Changes-take, relink-changes-impl-Placed-a-place_all,
+    relink-changes-impl-Placed-a-place_batch, relink-changes-impl-Placed-a-remove_rest,
+    relink-changes-impl-Placed-a-note, relink-changes-impl-Placed-a-note_all,
+    relink-changes-same_at_end, relink-changes-same_at_start, relink-changes-same_ends
+pub from Rattle.link.crate.invariants.Relink.Image {𝓁} use
+    relink-image-ends_in_label, relink-image-hash_all, relink-image-impl-Image-find_entries,
+    relink-image-impl-Image-new, relink-image-impl-Image-record_object,
+    relink-image-impl-Image-write_pointers, relink-image-markers_of
+pub from Rattle.link.crate.invariants.Relink.Imports {𝓁} use
+    relink-imports-impl-Imports-check_some, relink-imports-impl-Imports-new,
+    relink-imports-impl-Imports-replace
+pub from Rattle.link.crate.invariants.Relink {𝓁} use relink-share, relink-unshare
+pub from Rattle.link.crate.invariants.Relink.Spare {𝓁} use relink-spare-object
+pub from Rattle.link.crate.invariants.Relink.Uses {𝓁} use
+    relink-uses-candidates, relink-uses-impl-Filter-add_targets, relink-uses-impl-Filter-meets,
+    relink-uses-impl-Filter-of, relink-uses-impl-Filter-of_keys, relink-uses-users_in,
+    relink-uses-uses_any, relink-uses-write_users
+pub from Rattle.link.crate.invariants.Relink.Write {𝓁} use
+    relink-write-definitions, relink-write-pointer_entries, relink-write-relocated
+pub from Rattle.link.crate.invariants.Stubs {𝓁} use stubs-in_batch

@@ -1,602 +1,222 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Jack McKoen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Jack McKoen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lifting properties and parametrized adjunctions
+-- # Lifting properties and pushout-products / pullback-homs
 --
--- If we have a parametrized adjunction `adj₂ : ParametrizedAdjunction F G`,
--- `sq₁₂ : Functor.PushoutObjObj F f₁ f₂` and `sq₁₃ : Functor.PullbackObjObj G f₁ f₃`, we show that
--- `sq₁₂.ι` has the left lifting property with respect to `f₃` if and only if `f₂` has the left
--- lifting property with respect to `sq₁₃.π`: this is the lemma
--- `ParametrizedAdjunction.HasLiftingProperty-iff`.
+-- Various equivalent lifting properties involving pushout-products and pullback-homs. For
+-- `f : A ⟶ B`, `g : K ⟶ L`, `h : X ⟶ Y` in a monoidal closed category with pushouts and pullbacks,
+-- f □ g lifts against `h` if and only if `g` lifts against f ⋔ h.
+--
+-- Special cases are considered when any of A = ∅, K = ∅, or Y = ⋆ are true.
+--
+-- ## References
+--
+-- * [Charles Rezk, *Introduction to Quasi-categories*, Proposition 21.5][Rezk2022]
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Adjunction.Parametrized use ParametrizedAdjunction
-from mathlib.CategoryTheory.Category.Basic use eq-whisker
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.CommSq use CommSq-LiftStruct-coded
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Comma.Arrow use Arrowᶜ
-use mathlib.CategoryTheory.LiftingProperties as Up
-from mathlib.CategoryTheory.LiftingProperties.Basic use
-    HasLiftingProperty, HasLiftingProperty-encodes, HasLiftingPropertyᵖ
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback, IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-mere, ap, eqv, in_all, in_eq, in_refl, obtain, refl, sym, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like, Equiv-equiv_like-coe, EquivLike-to_fun_like, ◌ᵒᵖ₀
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_shape
+from mathlib.CategoryTheory.Comma.Arrow use Arrow
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.LiftingProperties.Adjunction.Adjunction
+from mathlib.CategoryTheory.LiftingProperties.Basic use HasLiftingProperty
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+use mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial, IsTerminal
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback-of, HasPullbacks, HasPushout-of, HasPushouts
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+    WidePullbackShape-category, WidePushoutShape-category
+from mathlib.CategoryTheory.Monoidal.Braided.Basic use BraidedCategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
+    CartesianMonoidalCategory, CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
+    SemiCartesianMonoidalCategory-to_monoidal_category
+from mathlib.CategoryTheory.Monoidal.Category use MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Closed.Basic use
+    MonoidalClosed, MonoidalClosed-closed, ihom, ihom-adjunction, ihom-is_right_adjoint
+use mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed
+from mathlib.Prelude.Base use Coded, El-encodes, in_eq, Π_encodes, ⇓, ≡_encodes, ◌↔◌
+from mathlib.Prelude.Basic use Opposite-coded, Option-coded, PEmpty-coded, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Comma-coded, Functor-coded, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
-from std.Equiv use ◌≃◌
+    Category, Discrete-coded, Functor-coded, PreservesLimitsOfShape-preserves_limit,
+    Quiver-Hom-unwrap-cast, WalkingPair-coded, discrete_category,
+    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, ◌$₁◌, ◌⟶⟨◌⟩◌
+use std.Logic.Iff
 
-mod Arrow where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use
-      hom, hom_ext, hom_mk, left, mk, mk-hom, right, w, w_mk_right
-  pub from mathlib.CategoryTheory.LiftingProperties.Basic.Arrow use
-      HasLiftingProperty-iff, LiftStruct
+mod Functor where
+  pub mod PullbackObjObj where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor.PullbackObjObj use
+        of_has_pullback
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Arrow.Arrow.Hom use left, right
+  pub mod PushoutObjObj where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor.PushoutObjObj use
+        of_has_pushout
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod IsTerminal where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.IsTerminal use is_terminal_obj
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use
+      from, hom_ext, unique_up_to_iso
 
-pub mod ParametrizedAdjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Parametrized.ParametrizedAdjunction use
-      hom_equiv, hom_equiv_naturality_one, hom_equiv_naturality_three, hom_equiv_naturality_two,
-      hom_equiv_symm_naturality_one, hom_equiv_symm_naturality_three, hom_equiv_symm_naturality_two
+pub mod MonoidalCategory where
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.Monoidal.PushoutProduct.MonoidalCategory.Arrow use
+        pullback_hom, pushout_product
 
-pub mod ParametrizedAdjunction where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄
-      ⦃𝒞₃ : Category {ℓ₃, ℓ₆} C₃⦄ {F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒞₃} {G : 𝒞₁ ᵒᵖᶜ ⥤ 𝒞₃ ⥤ᶜ 𝒞₂}
-      (adj₂ : ParametrizedAdjunction F G) {X₁ Y₁ : C₁} {f₁ : X₁ ⟶⟨ 𝒞₁ ⟩ Y₁} {X₂ Y₂ : C₂}
-      {f₂ : X₂ ⟶⟨ 𝒞₂ ⟩ Y₂} {X₃ Y₃ : C₃} {f₃ : X₃ ⟶⟨ 𝒞₃ ⟩ Y₃} where
-    pub arrow_hom_equiv-w_inr :
-        (sq₁₂ : Functor.PushoutObjObj F f₁ f₂) (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃)
-        → ⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧
-              (sq₁₂.inr ≫ Arrow.Hom.left α)
-            ≫ G.obj (X₁ ᵒᵖ₀) $₁ f₃
-          ≐ ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = Y₃} ⟧
-              (Arrow.Hom.right α)
-            ≫ (⇓ (G $₁ f₁ ᵒᵖ₁)).app Y₃
-    arrow_hom_equiv-w_inr sq₁₂ α = in_eq (
-        simp (← hom_equiv_naturality_three, Category.assoc, Arrow.w_mk_right,
-          Functor.PushoutObjObj.inr-ι_assoc, ← hom_equiv_naturality_one))
+    pub mod PullbackHom where
+      pub from mathlib.CategoryTheory.Monoidal.PushoutProduct.MonoidalCategory.Arrow.PullbackHom use
+          is_terminal_iso
 
-    pub arrow_hom_equiv-w_inl :
-        (sq₁₂ : Functor.PushoutObjObj F f₁ f₂) (sq₁₃ : Functor.PullbackObjObj G f₁ f₃)
-        (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃)
-        → ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.left (Arrow.mk f₂)} {X₃ = X₃} ⟧
-              (sq₁₂.inl ≫ Arrow.Hom.left α)
-            ≫ Arrow.hom (Arrow.mk sq₁₃.π)
-          ≐ Arrow.hom (Arrow.mk f₂)
-            ≫ IsPullback.lift
-                (Functor.PullbackObjObj.is_pullback sq₁₃)
-                (⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧
-                  (sq₁₂.inr ≫ Arrow.Hom.left α))
-                (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = Y₃} ⟧
-                  (Arrow.Hom.right α))
-                (arrow_hom_equiv-w_inr sq₁₂ α)
-    arrow_hom_equiv-w_inl sq₁₂ sq₁₃ α = in_eq (
-        IsPullback.hom_ext (Functor.PullbackObjObj.is_pullback sq₁₃)
-          (Category.assoc _ _ _
-            ∙ ap
-                (λ x.
-                  ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃} ⟧ (sq₁₂.inl ≫ Arrow.Hom.left α)
-                  ≫ x)
-                (Functor.PullbackObjObj.π-fst sq₁₃)
-            ∙ sym (hom_equiv_naturality_one adj₂ f₁ _)
-            ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = X₂} {X₃ = X₃} ⟧ x)
-                (CommSq.w_assoc (IsPushout.to_comm_sq (Functor.PushoutObjObj.is_pushout sq₁₂)) _)
-            ∙ hom_equiv_naturality_two adj₂ f₂ _
-            ∙ ap (f₂ ≫◌) (
-                sym (
-                  IsPullback.lift-fst (Functor.PullbackObjObj.is_pullback sq₁₃) _ _
-                    (arrow_hom_equiv-w_inr sq₁₂ α)))
-            ∙ sym (Category.assoc _ _ _))
-          (Category.assoc _ _ _
-            ∙ ap
-                (λ x.
-                  ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃} ⟧ (sq₁₂.inl ≫ Arrow.Hom.left α)
-                  ≫ x)
-                (Functor.PullbackObjObj.π-snd sq₁₃)
-            ∙ sym (hom_equiv_naturality_three adj₂ f₃ _)
-            ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Y₃} ⟧ x)
-                (Category.assoc _ _ _
-                  ∙ ap (sq₁₂.inl ≫◌) (Arrow.w_mk_right α)
-                  ∙ Functor.PushoutObjObj.inl-ι_assoc sq₁₂ _)
-            ∙ hom_equiv_naturality_two adj₂ f₂ _
-            ∙ ap (f₂ ≫◌) (
-                sym (
-                  IsPullback.lift-snd (Functor.PullbackObjObj.is_pullback sq₁₃) _ _
-                    (arrow_hom_equiv-w_inr sq₁₂ α)))
-            ∙ sym (Category.assoc _ _ _)))
+    pub mod PushoutProduct where
+      pub from mathlib.CategoryTheory.Monoidal.PushoutProduct.MonoidalCategory.Arrow.PushoutProduct use
+          braiding, is_initial_iso'
 
-    pub arrow_hom_equiv-symm_w_fst :
-        (sq₁₃ : Functor.PullbackObjObj G f₁ f₃) (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π)
-        → (⇓ (F $₁ f₁)).app X₂
-            ≫ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                (Arrow.Hom.left β)
-          ≐ F.obj X₁ $₁ f₂
-            ≫ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                (Arrow.Hom.right β ≫ sq₁₃.fst)
-    arrow_hom_equiv-symm_w_fst sq₁₃ β =
-        let this = eq-whisker (Arrow.w β) sq₁₃.fst in
-        in_eq (
-          simp (← hom_equiv_symm_naturality_one,
-            rw (Category.assoc (Arrow.Hom.left β) sq₁₃.π sq₁₃.fst, Functor.PullbackObjObj.π-fst,
-                Category.assoc)
-              at this,
-            ← hom_equiv_symm_naturality_two))
+mod Root where
+  pub from mathlib.CategoryTheory.Comma.Arrow use Arrow
 
-    mod _ (sq₁₂ : Functor.PushoutObjObj F f₁ f₂) (sq₁₃ : Functor.PullbackObjObj G f₁ f₃) where
-      pub arrow_hom_equiv-symm_w_snd : (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π)
-          → IsPushout.desc
-                (Functor.PushoutObjObj.is_pushout sq₁₂)
-                (⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                  (Arrow.Hom.left β))
-                (⟦ Equiv.symm (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                  (Arrow.Hom.right β ≫ sq₁₃.fst))
-                (arrow_hom_equiv-symm_w_fst sq₁₃ β)
-              ≫ Arrow.hom (Arrow.mk f₃)
-            ≐ Arrow.hom (Arrow.mk sq₁₂.ι)
-              ≫ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Arrow.right (Arrow.mk f₃)}) ⟧
-                  (Arrow.Hom.right β ≫ sq₁₃.snd)
-      arrow_hom_equiv-symm_w_snd β =
-          let P = Functor.PushoutObjObj.is_pushout sq₁₂ in
-          let w = arrow_hom_equiv-symm_w_fst sq₁₃ β in
-          let D = IsPushout.desc P _ _ w in
-          let e₁ : sq₁₂.inl ≫ D ≫ Arrow.hom (Arrow.mk f₃) ≡ _ =
-            IsPushout.inl-desc_assoc P _ _ w (Arrow.hom (Arrow.mk f₃)) in
-          let e₂ : sq₁₂.inr ≫ D ≫ Arrow.hom (Arrow.mk f₃) ≡ _ =
-            IsPushout.inr-desc_assoc P _ _ w (Arrow.hom (Arrow.mk f₃)) in
-          in_eq (
-            IsPushout.hom_ext P
-              (rw (e₁, Functor.PushoutObjObj.inl-ι_assoc, ← hom_equiv_symm_naturality_three,
-                ← hom_equiv_symm_naturality_two, ← Functor.PullbackObjObj.π-snd sq₁₃,
-                ← Category.assoc (Arrow.Hom.left β), Arrow.w_mk_right β, Category.assoc))
-              (rw (e₂, Functor.PushoutObjObj.inr-ι_assoc, ← hom_equiv_symm_naturality_three,
-                ← hom_equiv_symm_naturality_one, Category.assoc, Category.assoc,
-                CommSq.w (IsPullback.to_comm_sq (Functor.PullbackObjObj.is_pullback sq₁₃)))))
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use hom, mk, iso_mk'
 
-      pub arrow_hom_equiv-left_inv : (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃)
-          → (let left_adj =
-                ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.left (Arrow.mk f₂)} {X₃ = X₃} ⟧
-                  (sq₁₂.inl ≫ Arrow.Hom.left α) in
-              let lift₁ =
-                IsPullback.lift
-                  (Functor.PullbackObjObj.is_pullback sq₁₃)
-                  (⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧
-                    (sq₁₂.inr ≫ Arrow.Hom.left α))
-                  (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = Y₃} ⟧
-                    (Arrow.Hom.right α))
-                  (arrow_hom_equiv-w_inr sq₁₂ α) in
-              let h₁ = arrow_hom_equiv-w_inl sq₁₂ sq₁₃ α in
-              let hom_mk₁ = Arrow.hom_mk {f = Arrow.mk f₂} left_adj lift₁ h₁ in
-              Arrow.hom_mk
-                (IsPushout.desc
-                  (Functor.PushoutObjObj.is_pushout sq₁₂)
-                  (⟦ Equiv.symm
-                      (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                    (Arrow.Hom.left hom_mk₁))
-                  (⟦ Equiv.symm
-                      (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                    (Arrow.Hom.right hom_mk₁ ≫ sq₁₃.fst))
-                  (arrow_hom_equiv-symm_w_fst sq₁₃ (Arrow.hom_mk left_adj lift₁ h₁)))
-                (⟦ Equiv.symm
-                    (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Arrow.right (Arrow.mk f₃)}) ⟧
-                  (Arrow.Hom.right hom_mk₁ ≫ sq₁₃.snd))
-                (arrow_hom_equiv-symm_w_snd (Arrow.hom_mk left_adj lift₁ h₁)))
-            ≐ α
-      arrow_hom_equiv-left_inv α = in_eq (
-          Arrow.hom_ext _ _
-            (IsPushout.hom_ext (Functor.PushoutObjObj.is_pushout sq₁₂)
-              (rw (dl, Equiv.symm_apply_apply)) (rw (dr, lf, Equiv.symm_apply_apply)))
-            (rw (ls, Equiv.symm_apply_apply)))
-        where
-          dl :
-              {Z X Y P W : C₃} {f : Z ⟶⟨ 𝒞₃ ⟩ X} {g : Z ⟶⟨ 𝒞₃ ⟩ Y} {i : X ⟶⟨ 𝒞₃ ⟩ P}
-              {j : Y ⟶⟨ 𝒞₃ ⟩ P} (hP : IsPushout f g i j) (h : X ⟶⟨ 𝒞₃ ⟩ W) (k : Y ⟶⟨ 𝒞₃ ⟩ W)
-              (w : f ≫ h ≐ g ≫ k)
-              → i ≫ IsPushout.desc hP h k w ≡ h
-          dl hP h k w = IsPushout.inl-desc hP h k w
+pub mod MonoidalCategory where
+  pub mod Arrow where
+    pub mod PushoutProduct where
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃pusC : HasPushouts 𝒞⦄ where
+        mod _ ⦃pulC : HasPullbacks 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃mcC : MonoidalClosed 𝒞⦄ where
+          -- X □ Y lifts against `Z` if and only if `Y` lifts against X ⋔ Z.
+          pub HasLiftingProperty-iff : {X Y Z : Root.Arrow 𝒞}
+              → HasLiftingProperty
+                  (Root.Arrow.hom (((pushout_product 𝒞).obj X).obj Y))
+                  (Root.Arrow.hom Z)
+                ↔ HasLiftingProperty
+                    (Root.Arrow.hom Y)
+                    (Root.Arrow.hom (((pullback_hom 𝒞).obj (X ᵒᵖ₀)).obj Z))
+          HasLiftingProperty-iff =
+              ParametrizedAdjunction.HasLiftingProperty-iff
+                (MonoidalClosed.internal_hom_adjunction₂ _)
+                (Functor.PushoutObjObj.of_has_pushout _ _ _)
+                (Functor.PullbackObjObj.of_has_pullback _ _ _)
 
-          dr :
-              {Z X Y P W : C₃} {f : Z ⟶⟨ 𝒞₃ ⟩ X} {g : Z ⟶⟨ 𝒞₃ ⟩ Y} {i : X ⟶⟨ 𝒞₃ ⟩ P}
-              {j : Y ⟶⟨ 𝒞₃ ⟩ P} (hP : IsPushout f g i j) (h : X ⟶⟨ 𝒞₃ ⟩ W) (k : Y ⟶⟨ 𝒞₃ ⟩ W)
-              (w : f ≫ h ≐ g ≫ k)
-              → j ≫ IsPushout.desc hP h k w ≡ k
-          dr hP h k w = IsPushout.inr-desc hP h k w
+          -- X □ Y lifts against `Z` if and only if `X` lifts against Y ⋔ Z.
+          pub HasLiftingProperty-iff' : ⦃braC : BraidedCategory 𝒞⦄ {X Y Z : Root.Arrow 𝒞}
+              → HasLiftingProperty
+                  (Root.Arrow.hom (((pushout_product 𝒞).obj X).obj Y))
+                  (Root.Arrow.hom Z)
+                ↔ HasLiftingProperty
+                    (Root.Arrow.hom X)
+                    (Root.Arrow.hom (((pullback_hom 𝒞).obj (Y ᵒᵖ₀)).obj Z))
+          HasLiftingProperty-iff' {X} {Y} =
+              Iff.trans (HasLiftingProperty.iff_of_Arrow-iso_left (braiding X Y) _)
+                HasLiftingProperty-iff
 
-          lf :
-              {P X Y Z W : C₂} {fs : P ⟶⟨ 𝒞₂ ⟩ X} {sn : P ⟶⟨ 𝒞₂ ⟩ Y} {f : X ⟶⟨ 𝒞₂ ⟩ Z}
-              {g : Y ⟶⟨ 𝒞₂ ⟩ Z} (hP : IsPullback fs sn f g) (h : W ⟶⟨ 𝒞₂ ⟩ X) (k : W ⟶⟨ 𝒞₂ ⟩ Y)
-              (w : h ≫ f ≐ k ≫ g)
-              → IsPullback.lift hP h k w ≫ fs ≡ h
-          lf hP h k w = IsPullback.lift-fst hP h k w
+          -- f □ g lifts against `h` if and only if `g` lifts against f ⋔ h.
+          pub HasLiftingProperty-mk_iff :
+              {A B K L X Y : C} {f : A ⟶⟨ 𝒞 ⟩ B} {g : K ⟶⟨ 𝒞 ⟩ L} {h : X ⟶⟨ 𝒞 ⟩ Y}
+              → HasLiftingProperty
+                  (Root.Arrow.hom
+                    (((pushout_product 𝒞).obj (Root.Arrow.mk f)).obj (Root.Arrow.mk g)))
+                  h
+                ↔ HasLiftingProperty g (
+                    Root.Arrow.hom
+                      (((pullback_hom 𝒞).obj ((Root.Arrow.mk f) ᵒᵖ₀)).obj (Root.Arrow.mk h)))
+          HasLiftingProperty-mk_iff =
+              ParametrizedAdjunction.HasLiftingProperty-iff
+                (MonoidalClosed.internal_hom_adjunction₂ _)
+                (Functor.PushoutObjObj.of_has_pushout _ _ _)
+                (Functor.PullbackObjObj.of_has_pullback _ _ _)
 
-          ls :
-              {P X Y Z W : C₂} {fs : P ⟶⟨ 𝒞₂ ⟩ X} {sn : P ⟶⟨ 𝒞₂ ⟩ Y} {f : X ⟶⟨ 𝒞₂ ⟩ Z}
-              {g : Y ⟶⟨ 𝒞₂ ⟩ Z} (hP : IsPullback fs sn f g) (h : W ⟶⟨ 𝒞₂ ⟩ X) (k : W ⟶⟨ 𝒞₂ ⟩ Y)
-              (w : h ≫ f ≐ k ≫ g)
-              → IsPullback.lift hP h k w ≫ sn ≡ k
-          ls hP h k w = IsPullback.lift-snd hP h k w
+          -- f □ g lifts against `h` if and only if `f` lifts against g ⋔ h.
+          pub HasLiftingProperty-mk_iff' :
+              ⦃braC : BraidedCategory 𝒞⦄ {A B K L X Y : C} {f : A ⟶⟨ 𝒞 ⟩ B} {g : K ⟶⟨ 𝒞 ⟩ L}
+              {h : X ⟶⟨ 𝒞 ⟩ Y}
+              → HasLiftingProperty
+                  (Root.Arrow.hom
+                    (((pushout_product 𝒞).obj (Root.Arrow.mk f)).obj (Root.Arrow.mk g)))
+                  h
+                ↔ HasLiftingProperty f (
+                    Root.Arrow.hom
+                      (((pullback_hom 𝒞).obj ((Root.Arrow.mk g) ᵒᵖ₀)).obj (Root.Arrow.mk h)))
+          HasLiftingProperty-mk_iff' {h} =
+              Iff.trans (HasLiftingProperty.iff_of_Arrow-iso_left (braiding _ _) h)
+                HasLiftingProperty-mk_iff
 
-      pub arrow_hom_equiv-right_inv : (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π)
-          → (let desc₁ =
-                IsPushout.desc
-                  (Functor.PushoutObjObj.is_pushout sq₁₂)
-                  (⟦ Equiv.symm
-                      (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                    (Arrow.Hom.left β))
-                  (⟦ Equiv.symm
-                      (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                    (Arrow.Hom.right β ≫ sq₁₃.fst))
-                  (arrow_hom_equiv-symm_w_fst sq₁₃ β) in
-              let right_desc =
-                ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Arrow.right (Arrow.mk f₃)}) ⟧
-                  (Arrow.Hom.right β ≫ sq₁₃.snd) in
-              let h₁ = arrow_hom_equiv-symm_w_snd β in
-              let hom_mk₁ = Arrow.hom_mk {g = Arrow.mk f₃} desc₁ right_desc h₁ in
-              Arrow.hom_mk
-                (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.left (Arrow.mk f₂)} {X₃ = X₃} ⟧
-                  (sq₁₂.inl ≫ Arrow.Hom.left hom_mk₁))
-                (IsPullback.lift
-                  (Functor.PullbackObjObj.is_pullback sq₁₃)
-                  (⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧
-                    (sq₁₂.inr ≫ Arrow.Hom.left hom_mk₁))
-                  (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = Y₃} ⟧
-                    (Arrow.Hom.right hom_mk₁))
-                  (arrow_hom_equiv-w_inr sq₁₂ (Arrow.hom_mk desc₁ right_desc h₁)))
-                (arrow_hom_equiv-w_inl sq₁₂ sq₁₃ (Arrow.hom_mk desc₁ right_desc h₁)))
-            ≐ β
-      arrow_hom_equiv-right_inv β = in_eq (
-          Arrow.hom_ext _ _ (rw (dl, Equiv.apply_symm_apply)) (
-            IsPullback.hom_ext (Functor.PullbackObjObj.is_pullback sq₁₃)
-              (rw (lf, dr, Equiv.apply_symm_apply)) (rw (ls, Equiv.apply_symm_apply))))
-        where
-          dl :
-              {Z X Y P W : C₃} {f : Z ⟶⟨ 𝒞₃ ⟩ X} {g : Z ⟶⟨ 𝒞₃ ⟩ Y} {i : X ⟶⟨ 𝒞₃ ⟩ P}
-              {j : Y ⟶⟨ 𝒞₃ ⟩ P} (hP : IsPushout f g i j) (h : X ⟶⟨ 𝒞₃ ⟩ W) (k : Y ⟶⟨ 𝒞₃ ⟩ W)
-              (w : f ≫ h ≐ g ≫ k)
-              → i ≫ IsPushout.desc hP h k w ≡ h
-          dl hP h k w = IsPushout.inl-desc hP h k w
+        mod _ ⦃cmC : CartesianMonoidalCategory 𝒞⦄ ⦃mcC : MonoidalClosed 𝒞⦄
+            ⦃braC : BraidedCategory 𝒞⦄ where
+          -- The pushout-product of ∅ ⟶ B with `g` lifts against `h : X ⟶ Y` if and only if `g`
+          -- lifts against `ihom 𝒞 B $₁ h`.
+          pub HasLiftingProperty-mk-IsInitial_iff :
+              {A B K L X Y : C} {g : K ⟶⟨ 𝒞 ⟩ L} {h : X ⟶⟨ 𝒞 ⟩ Y} (i : IsInitial 𝒞 A)
+              → HasLiftingProperty
+                  (Root.Arrow.hom (
+                    ((pushout_product 𝒞).obj (Root.Arrow.mk (IsInitial.to i B))).obj
+                      (Root.Arrow.mk g)))
+                  h
+                ↔ HasLiftingProperty g (ihom 𝒞 B $₁ h)
+          HasLiftingProperty-mk-IsInitial_iff {B} {g} {h} i =
+              Iff.trans
+                (HasLiftingProperty.iff_of_Arrow-iso_left (is_initial_iso' (Root.Arrow.mk g) i) h)
+                (Adjunction.HasLiftingProperty-iff (ihom-adjunction _ B) g h)
 
-          dr :
-              {Z X Y P W : C₃} {f : Z ⟶⟨ 𝒞₃ ⟩ X} {g : Z ⟶⟨ 𝒞₃ ⟩ Y} {i : X ⟶⟨ 𝒞₃ ⟩ P}
-              {j : Y ⟶⟨ 𝒞₃ ⟩ P} (hP : IsPushout f g i j) (h : X ⟶⟨ 𝒞₃ ⟩ W) (k : Y ⟶⟨ 𝒞₃ ⟩ W)
-              (w : f ≫ h ≐ g ≫ k)
-              → j ≫ IsPushout.desc hP h k w ≡ k
-          dr hP h k w = IsPushout.inr-desc hP h k w
+          -- The pushout-product of `f` with ∅ ⟶ L lifts against `h : X ⟶ Y` if and only if `f`
+          -- lifts against `ihom 𝒞 L $₁ h`.
+          pub HasLiftingProperty-mk-IsInitial_iff' :
+              {A B K L X Y : C} {f : A ⟶⟨ 𝒞 ⟩ B} {h : X ⟶⟨ 𝒞 ⟩ Y} (i : IsInitial 𝒞 K)
+              → HasLiftingProperty
+                  (Root.Arrow.hom (
+                    ((pushout_product 𝒞).obj (Root.Arrow.mk f)).obj
+                      (Root.Arrow.mk (IsInitial.to i L))))
+                  h
+                ↔ HasLiftingProperty f (ihom 𝒞 L $₁ h)
+          HasLiftingProperty-mk-IsInitial_iff' {h} i =
+              Iff.trans (HasLiftingProperty.iff_of_Arrow-iso_left (braiding _ _) h)
+                (HasLiftingProperty-mk-IsInitial_iff i)
 
-          lf :
-              {P X Y Z W : C₂} {fs : P ⟶⟨ 𝒞₂ ⟩ X} {sn : P ⟶⟨ 𝒞₂ ⟩ Y} {f : X ⟶⟨ 𝒞₂ ⟩ Z}
-              {g : Y ⟶⟨ 𝒞₂ ⟩ Z} (hP : IsPullback fs sn f g) (h : W ⟶⟨ 𝒞₂ ⟩ X) (k : W ⟶⟨ 𝒞₂ ⟩ Y)
-              (w : h ≫ f ≐ k ≫ g)
-              → IsPullback.lift hP h k w ≫ fs ≡ h
-          lf hP h k w = IsPullback.lift-fst hP h k w
+        -- f □ g lifts against X ⟶ ⋆ if and only if `g` lifts against (B ⟹ X) ⟶ (A ⟹ X).
+        pub HasLiftingProperty-mk-IsTerminal_iff :
+            ⦃pulC : HasPullbacks 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃mcC : MonoidalClosed 𝒞⦄
+            {A B K L X Y : C} {f : A ⟶⟨ 𝒞 ⟩ B} {g : K ⟶⟨ 𝒞 ⟩ L} (t : IsTerminal 𝒞 Y)
+            → HasLiftingProperty
+                (Root.Arrow.hom (((pushout_product 𝒞).obj (Root.Arrow.mk f)).obj (Root.Arrow.mk g)))
+                (IsTerminal.from t X)
+              ↔ HasLiftingProperty g ((⇓ (MonoidalClosed.pre f)).app X)
+        HasLiftingProperty-mk-IsTerminal_iff {g} t =
+            Iff.trans HasLiftingProperty-mk_iff
+              (HasLiftingProperty.iff_of_Arrow-iso_right g (PullbackHom.is_terminal_iso _ t))
 
-          ls :
-              {P X Y Z W : C₂} {fs : P ⟶⟨ 𝒞₂ ⟩ X} {sn : P ⟶⟨ 𝒞₂ ⟩ Y} {f : X ⟶⟨ 𝒞₂ ⟩ Z}
-              {g : Y ⟶⟨ 𝒞₂ ⟩ Z} (hP : IsPullback fs sn f g) (h : W ⟶⟨ 𝒞₂ ⟩ X) (k : W ⟶⟨ 𝒞₂ ⟩ Y)
-              (w : h ≫ f ≐ k ≫ g)
-              → IsPullback.lift hP h k w ≫ sn ≡ k
-          ls hP h k w = IsPullback.lift-snd hP h k w
+        mod _ ⦃cmC : CartesianMonoidalCategory 𝒞⦄ ⦃mcC : MonoidalClosed 𝒞⦄
+            ⦃braC : BraidedCategory 𝒞⦄ {A B K L X Y : C} where
+          -- (∅ ⟶ B) □ g lifts against X ⟶ ⋆ if and only if `g` lifts against (B ⟹ X) ⟶ ⋆.
+          pub HasLiftingProperty-mk-IsInitial-IsTerminal_iff :
+              {g : K ⟶⟨ 𝒞 ⟩ L} (i : IsInitial 𝒞 A) (t : IsTerminal 𝒞 Y)
+              → HasLiftingProperty
+                  (Root.Arrow.hom (
+                    ((pushout_product 𝒞).obj (Root.Arrow.mk (IsInitial.to i B))).obj
+                      (Root.Arrow.mk g)))
+                  (IsTerminal.from t X)
+                ↔ HasLiftingProperty g (IsTerminal.from t ((ihom 𝒞 B).obj X))
+          HasLiftingProperty-mk-IsInitial-IsTerminal_iff {g} i t =
+              let instance iB = ihom-is_right_adjoint ⦃𝒞 = 𝒞⦄ B in
+              Iff.trans (HasLiftingProperty-mk-IsInitial_iff i) (
+                HasLiftingProperty.iff_of_Arrow-iso_right g (
+                  Root.Arrow.iso_mk' (ihom 𝒞 B $₁ IsTerminal.from t X)
+                    (IsTerminal.from t ((ihom 𝒞 B).obj X)) (Iso.refl 𝒞 ((ihom 𝒞 B).obj X))
+                    (IsTerminal.unique_up_to_iso (IsTerminal.is_terminal_obj (ihom 𝒞 B) Y t) t)
+                    (in_eq (IsTerminal.hom_ext t _ _))))
 
-      -- Given a parametrized adjunction `ParametrizedAdjunction F G` between bifunctors, and
-      -- structures `sq₁₂ : Functor.PushoutObjObj F f₁ f₂` and
-      -- `sq₁₃ : Functor.PullbackObjObj G f₁ f₃`, there are as many commutative squares with left
-      -- map `sq₁₂.ι` and right map `f₃` as commutative squares with left map `f₂` and right map
-      -- `sq₁₃.π`.
-      unfoldable pub arrow_hom_equiv :
-          Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃ ≃ Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π
-      arrow_hom_equiv =
-          Equiv.mk
-            (λ α.
-              Arrow.hom_mk
-                (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.left (Arrow.mk f₂)} {X₃ = X₃} ⟧
-                  (sq₁₂.inl ≫ Arrow.Hom.left α))
-                (IsPullback.lift (Functor.PullbackObjObj.is_pullback sq₁₃)
-                  (⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧
-                    (sq₁₂.inr ≫ Arrow.Hom.left α))
-                  (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = Y₃} ⟧
-                    (Arrow.Hom.right α))
-                  (in_eq
-                    let e : (sq₁₂.inr ≫ Arrow.Hom.left α) ≫ f₃
-                          ≡ (⇓ (F $₁ f₁)).app Y₂ ≫ Arrow.Hom.right α =
-                        simp
-                          (Category.assoc {obj = C₃} {W = (F.obj X₁).obj Y₂} {X = sq₁₂.pt}
-                              {Y = Arrow.left (Arrow.mk f₃)} {Z = Y₃},
-                            Arrow.w_mk_right α,
-                            Arrow.mk-hom {T = C₃} {X = sq₁₂.pt} {Y = (F.obj Y₁).obj Y₂},
-                            Functor.PushoutObjObj.inr-ι_assoc) in
-                      rw (← hom_equiv_naturality_three adj₂, ← hom_equiv_naturality_one adj₂)
-                        (cc e)))
-                (in_eq (
-                  IsPullback.hom_ext (Functor.PullbackObjObj.is_pullback sq₁₃)
-                    (Category.assoc _ _ _
-                      ∙ ap
-                          (λ x.
-                            ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃} ⟧
-                              (sq₁₂.inl ≫ Arrow.Hom.left α)
-                            ≫ x)
-                          (Functor.PullbackObjObj.π-fst sq₁₃)
-                      ∙ sym (hom_equiv_naturality_one adj₂ f₁ _)
-                      ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = X₂} {X₃ = X₃} ⟧ x)
-                          (CommSq.w_assoc
-                            (IsPushout.to_comm_sq (Functor.PushoutObjObj.is_pushout sq₁₂)) _)
-                      ∙ hom_equiv_naturality_two adj₂ f₂ _
-                      ∙ ap (f₂ ≫◌) (
-                          sym (
-                            IsPullback.lift-fst (Functor.PullbackObjObj.is_pullback sq₁₃) _ _
-                              (arrow_hom_equiv-w_inr sq₁₂ α)))
-                      ∙ sym (Category.assoc _ _ _))
-                    (Category.assoc _ _ _
-                      ∙ ap
-                          (λ x.
-                            ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃} ⟧
-                              (sq₁₂.inl ≫ Arrow.Hom.left α)
-                            ≫ x)
-                          (Functor.PullbackObjObj.π-snd sq₁₃)
-                      ∙ sym (hom_equiv_naturality_three adj₂ f₃ _)
-                      ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Y₃} ⟧ x)
-                          (Category.assoc _ _ _
-                            ∙ ap (sq₁₂.inl ≫◌) (Arrow.w_mk_right α)
-                            ∙ Functor.PushoutObjObj.inl-ι_assoc sq₁₂ _)
-                      ∙ hom_equiv_naturality_two adj₂ f₂ _
-                      ∙ ap (f₂ ≫◌) (
-                          sym (
-                            IsPullback.lift-snd (Functor.PullbackObjObj.is_pullback sq₁₃) _ _
-                              (arrow_hom_equiv-w_inr sq₁₂ α)))
-                      ∙ sym (Category.assoc _ _ _)))))
-            (λ β.
-              Arrow.hom_mk
-                (IsPushout.desc (Functor.PushoutObjObj.is_pushout sq₁₂)
-                  (⟦ Equiv.symm
-                      (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                    (Arrow.Hom.left β))
-                  (⟦ Equiv.symm
-                      (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                    (Arrow.Hom.right β ≫ sq₁₃.fst))
-                  (in_eq
-                    let e : Arrow.Hom.left β ≫ (⇓ (G $₁ f₁ ᵒᵖ₁)).app X₃
-                          ≡ f₂ ≫ Arrow.Hom.right β ≫ sq₁₃.fst =
-                        simp (Category.assoc, Functor.PullbackObjObj.π-fst, Arrow.mk-hom) at
-                          (ap (◌≫ sq₁₃.fst) (Arrow.w_mk_right β)) in
-                      rw
-                        (← hom_equiv_symm_naturality_one adj₂, ← hom_equiv_symm_naturality_two adj₂)
-                        (cc e)))
-                (⟦ Equiv.symm
-                    (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Arrow.right (Arrow.mk f₃)}) ⟧
-                  (Arrow.Hom.right β ≫ sq₁₃.snd))
-                (arrow_hom_equiv-symm_w_snd β))
-            (in_all arrow_hom_equiv-left_inv) (in_all arrow_hom_equiv-right_inv)
-
-      pub arrow_hom_equiv_apply_left : (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃)
-          → (⇓ (⟦ arrow_hom_equiv ⟧ α)).left
-            ≡ ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃} ⟧ (sq₁₂.inl ≫ Arrow.Hom.left α)
-      unfolding DFunLike.coe arrow_hom_equiv
-      arrow_hom_equiv_apply_left α = refl
-
-      pub arrow_hom_equiv_symm_apply_right : (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π)
-          → (⇓ (⟦ Equiv.symm arrow_hom_equiv ⟧ β)).right
-            ≡ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Y₃}) ⟧
-                (Arrow.Hom.right β ≫ sq₁₃.snd)
-      unfolding DFunLike.coe arrow_hom_equiv
-      arrow_hom_equiv_symm_apply_right β = refl
-
-      pub arrow_hom_equiv_apply_right_fst : (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃)
-          → Arrow.Hom.right (⟦ arrow_hom_equiv ⟧ α) ≫ sq₁₃.fst
-            ≡ ⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)} ⟧
-                (sq₁₂.inr ≫ Arrow.Hom.left α)
-      unfolding arrow_hom_equiv
-      arrow_hom_equiv_apply_right_fst α =
-          unfold DFunLike.coe in
-          IsPullback.lift-fst (Functor.PullbackObjObj.is_pullback sq₁₃)
-            (⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧
-              (sq₁₂.inr ≫ Arrow.Hom.left α))
-            (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = Y₃} ⟧
-              (Arrow.Hom.right α))
-            (simp (← hom_equiv_naturality_three ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄,
-                Category.assoc ⦃c_obj = cC₃⦄, Arrow.w_mk_right ⦃cT = cC₃⦄,
-                Functor.PushoutObjObj.inr-ι_assoc ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄,
-                ← hom_equiv_naturality_one ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄)
-              in_refl)
-
-      pub arrow_hom_equiv_apply_right_fst_assoc :
-          (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃) {Z : C₂}
-          (h : (G.obj (X₁ ᵒᵖ₀)).obj X₃ ⟶⟨ 𝒞₂ ⟩ Z)
-          → Arrow.Hom.right (⟦ arrow_hom_equiv ⟧ α) ≫ sq₁₃.fst ≫ h
-            ≡ ⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)} ⟧
-                (sq₁₂.inr ≫ Arrow.Hom.left α)
-              ≫ h
-      arrow_hom_equiv_apply_right_fst_assoc α h =
-          rw (← Category.assoc, arrow_hom_equiv_apply_right_fst α)
-
-      pub arrow_hom_equiv_apply_right_snd : (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃)
-          → Arrow.Hom.right (⟦ arrow_hom_equiv ⟧ α) ≫ sq₁₃.snd
-            ≡ ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Arrow.right (Arrow.mk f₃)} ⟧
-                (Arrow.Hom.right α)
-      unfolding arrow_hom_equiv
-      arrow_hom_equiv_apply_right_snd α =
-          unfold DFunLike.coe in
-          IsPullback.lift-snd (Functor.PullbackObjObj.is_pullback sq₁₃)
-            (⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧
-              (sq₁₂.inr ≫ Arrow.Hom.left α))
-            (⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = Y₃} ⟧
-              (Arrow.Hom.right α))
-            (simp (← hom_equiv_naturality_three ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄,
-                Category.assoc ⦃c_obj = cC₃⦄, Arrow.w_mk_right ⦃cT = cC₃⦄,
-                Functor.PushoutObjObj.inr-ι_assoc ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄,
-                ← hom_equiv_naturality_one ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄)
-              in_refl)
-
-      pub arrow_hom_equiv_apply_right_snd_assoc :
-          (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃) {Z : C₂}
-          (h : (G.obj (Y₁ ᵒᵖ₀)).obj Y₃ ⟶⟨ 𝒞₂ ⟩ Z)
-          → Arrow.Hom.right (⟦ arrow_hom_equiv ⟧ α) ≫ sq₁₃.snd ≫ h
-            ≡ ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Arrow.right (Arrow.mk f₃)} ⟧
-                (Arrow.Hom.right α)
-              ≫ h
-      arrow_hom_equiv_apply_right_snd_assoc α h =
-          rw (← Category.assoc, arrow_hom_equiv_apply_right_snd α)
-
-      pub inl-arrow_hom_equiv_symm_apply_left : (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π)
-          → sq₁₂.inl ≫ Arrow.Hom.left (⟦ Equiv.symm arrow_hom_equiv ⟧ β)
-            ≡ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.left (Arrow.mk f₂)} {X₃ = X₃}) ⟧
-                (Arrow.Hom.left β)
-      unfolding arrow_hom_equiv
-      inl-arrow_hom_equiv_symm_apply_left β =
-          unfold DFunLike.coe in
-          IsPushout.inl-desc (Functor.PushoutObjObj.is_pushout sq₁₂)
-            (⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-              (Arrow.Hom.left β))
-            (⟦ Equiv.symm (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-              (Arrow.Hom.right β ≫ sq₁₃.fst))
-            let a =
-                simp (Category.assoc, Functor.PullbackObjObj.π-fst) at
-                  (eq-whisker (Arrow.w β) sq₁₃.fst) in
-              simp (← hom_equiv_symm_naturality_one ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄, a,
-                  ← hom_equiv_symm_naturality_two ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄)
-                in_refl
-
-      pub inl-arrow_hom_equiv_symm_apply_left_assoc :
-          (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π) {Z : C₃}
-          (h : Arrow.left (Arrow.mk f₃) ⟶⟨ 𝒞₃ ⟩ Z)
-          → sq₁₂.inl ≫ Arrow.Hom.left (⟦ Equiv.symm arrow_hom_equiv ⟧ β) ≫ h
-            ≡ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.left (Arrow.mk f₂)} {X₃ = X₃}) ⟧
-                (Arrow.Hom.left β)
-              ≫ h
-      inl-arrow_hom_equiv_symm_apply_left_assoc β h =
-          rw (← Category.assoc, inl-arrow_hom_equiv_symm_apply_left β)
-
-      pub inr-arrow_hom_equiv_symm_apply_left : (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π)
-          → sq₁₂.inr ≫ Arrow.Hom.left (⟦ Equiv.symm arrow_hom_equiv ⟧ β)
-            ≡ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃}) ⟧
-                (Arrow.Hom.right β ≫ sq₁₃.fst)
-      unfolding arrow_hom_equiv
-      inr-arrow_hom_equiv_symm_apply_left β =
-          unfold DFunLike.coe in
-          IsPushout.inr-desc (Functor.PushoutObjObj.is_pushout sq₁₂)
-            (⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-              (Arrow.Hom.left β))
-            (⟦ Equiv.symm (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-              (Arrow.Hom.right β ≫ sq₁₃.fst))
-            let a =
-                simp (Category.assoc, Functor.PullbackObjObj.π-fst) at
-                  (eq-whisker (Arrow.w β) sq₁₃.fst) in
-              simp (← hom_equiv_symm_naturality_one ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄, a,
-                  ← hom_equiv_symm_naturality_two ⦃cC₁ = cC₁⦄ ⦃cC₂ = cC₂⦄ ⦃cC₃ = cC₃⦄)
-                in_refl
-
-      pub inr-arrow_hom_equiv_symm_apply_left_assoc :
-          (β : Arrow.mk f₂ ⟶⟨ Arrowᶜ 𝒞₂ ⟩ Arrow.mk sq₁₃.π) {Z : C₃}
-          (h : Arrow.left (Arrow.mk f₃) ⟶⟨ 𝒞₃ ⟩ Z)
-          → sq₁₂.inr ≫ Arrow.Hom.left (⟦ Equiv.symm arrow_hom_equiv ⟧ β) ≫ h
-            ≡ ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = X₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃}) ⟧
-                (Arrow.Hom.right β ≫ sq₁₃.fst)
-              ≫ h
-      inr-arrow_hom_equiv_symm_apply_left_assoc β h =
-          rw (← Category.assoc, inr-arrow_hom_equiv_symm_apply_left β)
-
-      -- Given a parametrized adjunction `ParametrizedAdjunction F G` between bifunctors, structures
-      -- `sq₁₂ : Functor.PushoutObjObj F f₁ f₂` and `sq₁₃ : Functor.PullbackObjObj G f₁ f₃`, there
-      -- are as many liftings for the commutative square given by a map
-      -- `α : Arrow.mk sq₁₂.ι ⟶ Arrow.mk f₃` as there are liftings for the square given by the
-      -- corresponding map `Arrow.mk f₂ ⟶ Arrow.mk sq₁₃.π`.
-      unfoldable pub lift_struct_equiv : (α : Arrow.mk sq₁₂.ι ⟶⟨ Arrowᶜ 𝒞₃ ⟩ Arrow.mk f₃)
-          → Arrow.LiftStruct α ≃ Arrow.LiftStruct (⟦ arrow_hom_equiv ⟧ α)
-      unfolding DFunLike.coe arrow_hom_equiv
-      lift_struct_equiv α =
-          Equiv.mk
-            (λ l. record {
-              l = ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Arrow.right (Arrow.mk f₂)} {X₃ = X₃} ⟧ l.l;
-              fac_left' = in_eq (
-                  rw (← hom_equiv_naturality_two adj₂ f₂ l.l,
-                      ← Functor.PushoutObjObj.inl-ι_assoc sq₁₂ l.l)
-                    (ap (λ x. ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃} ⟧ (sq₁₂.inl ≫ x))
-                      (CommSq.LiftStruct.fac_left l)));
-              fac_right' = in_eq (
-                  IsPullback.hom_ext (Functor.PullbackObjObj.is_pullback sq₁₃)
-                    (Category.assoc _ _ _
-                      ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = X₃} ⟧ l.l ≫ x)
-                          (Functor.PullbackObjObj.π-fst sq₁₃)
-                      ∙ sym (hom_equiv_naturality_one adj₂ f₁ l.l)
-                      ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = X₃} ⟧ x)
-                          (sym (Functor.PushoutObjObj.inr-ι_assoc sq₁₂ l.l)
-                            ∙ ap (sq₁₂.inr ≫◌) (CommSq.LiftStruct.fac_left l))
-                      ∙ sym (arrow_hom_equiv_apply_right_fst α))
-                    (Category.assoc _ _ _
-                      ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = X₃} ⟧ l.l ≫ x)
-                          (Functor.PullbackObjObj.π-snd sq₁₃)
-                      ∙ sym (hom_equiv_naturality_three adj₂ f₃ l.l)
-                      ∙ ap (λ x. ⟦ hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Y₃} ⟧ x)
-                          (CommSq.LiftStruct.fac_right l)
-                      ∙ sym (arrow_hom_equiv_apply_right_snd α)));
-            })
-            (λ l. record {
-              l =
-                  ⟦ Equiv.symm
-                      (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = Arrow.left (Arrow.mk f₃)}) ⟧
-                    l.l;
-              fac_left' = in_eq (
-                  IsPushout.hom_ext (Functor.PushoutObjObj.is_pushout sq₁₂)
-                    (Functor.PushoutObjObj.inl-ι_assoc sq₁₂ _
-                      ∙ sym (hom_equiv_symm_naturality_two adj₂ f₂ l.l)
-                      ∙ ap (λ x. ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃}) ⟧ x)
-                          (CommSq.LiftStruct.fac_left l)
-                      ∙ Equiv.symm_apply_apply (hom_equiv adj₂ {X₁ = Y₁} {X₂ = X₂} {X₃ = X₃}) _)
-                    (Functor.PushoutObjObj.inr-ι_assoc sq₁₂ _
-                      ∙ sym (hom_equiv_symm_naturality_one adj₂ f₁ l.l)
-                      ∙ ap (λ x. ⟦ Equiv.symm (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = X₃}) ⟧ x)
-                          (ap (λ y. l.l ≫ y) (sym (Functor.PullbackObjObj.π-fst sq₁₃))
-                            ∙ sym (Category.assoc l.l sq₁₃.π sq₁₃.fst)
-                            ∙ eq-whisker (CommSq.LiftStruct.fac_right l) sq₁₃.fst
-                            ∙ arrow_hom_equiv_apply_right_fst α)
-                      ∙ Equiv.symm_apply_apply (hom_equiv adj₂ {X₁ = X₁} {X₂ = Y₂} {X₃ = X₃}) _));
-              fac_right' =
-                  let this = eq-whisker (CommSq.LiftStruct.fac_right l) sq₁₃.snd in
-                  rw (← hom_equiv_symm_naturality_three,
-                      simp (Category.assoc, Functor.PullbackObjObj.π-snd,
-                          Up.ParametrizedAdjunction.ParametrizedAdjunction.arrow_hom_equiv_apply_right_snd)
-                        at this,
-                      Equiv.symm_apply_apply)
-                    in_refl;
-            })
-            (in_all λ x. in_eq (CommSq.LiftStruct.ext
-                (Equiv.symm_apply_apply (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = X₃}) x.l)))
-            (in_all λ x. in_eq (CommSq.LiftStruct.ext
-                (Equiv.apply_symm_apply (hom_equiv adj₂ {X₁ = Y₁} {X₂ = Y₂} {X₃ = X₃}) x.l)))
-
-      pub HasLiftingProperty-iff : HasLiftingProperty sq₁₂.ι f₃ ↔ HasLiftingProperty f₂ sq₁₃.π
-      HasLiftingProperty-iff =
-          simp Arrow.HasLiftingProperty-iff
-            (λ h β.
-                obtain (Surjective.unfold (Equiv.surjective arrow_hom_equiv) β) λ α h'.
-                  rw (← h') (Nonempty.intro (⟦ lift_struct_equiv α ⟧ (Nonempty.some (h α)))),
-              λ h α.
-                Nonempty.intro (
-                  ⟦ Equiv.symm (lift_struct_equiv α) ⟧ (Nonempty.some (h (⟦ arrow_hom_equiv ⟧ α)))))
-
-      pub HasLiftingProperty-iffᵖ : HasLiftingPropertyᵖ sq₁₂.ι f₃ ≡ HasLiftingPropertyᵖ f₂ sq₁₃.π
-      HasLiftingProperty-iffᵖ = eqv HasLiftingProperty-iff
-
--- ── rulesets
-pub ruleset simps = (ParametrizedAdjunction.arrow_hom_equiv_apply_right_fst,
-    ParametrizedAdjunction.arrow_hom_equiv_apply_right_snd,
-    ParametrizedAdjunction.inl-arrow_hom_equiv_symm_apply_left,
-    ParametrizedAdjunction.inl-arrow_hom_equiv_symm_apply_left_assoc,
-    ParametrizedAdjunction.arrow_hom_equiv_apply_left,
-    ParametrizedAdjunction.inr-arrow_hom_equiv_symm_apply_left,
-    ParametrizedAdjunction.arrow_hom_equiv_apply_right_snd_assoc,
-    ParametrizedAdjunction.arrow_hom_equiv_symm_apply_right,
-    ParametrizedAdjunction.inr-arrow_hom_equiv_symm_apply_left_assoc,
-    ParametrizedAdjunction.arrow_hom_equiv_apply_right_fst_assoc)
+          -- f □ (∅ ⟶ L) lifts against X ⟶ ⋆ if and only if `f` lifts against (L ⟹ X) ⟶ ⋆.
+          pub HasLiftingProperty-mk-IsInitial-IsTerminal_iff' :
+              {f : A ⟶⟨ 𝒞 ⟩ B} (i : IsInitial 𝒞 K) (t : IsTerminal 𝒞 Y)
+              → HasLiftingProperty
+                  (Root.Arrow.hom (
+                    ((pushout_product 𝒞).obj (Root.Arrow.mk f)).obj
+                      (Root.Arrow.mk (IsInitial.to i L))))
+                  (IsTerminal.from t X)
+                ↔ HasLiftingProperty f (IsTerminal.from t ((ihom 𝒞 L).obj X))
+          HasLiftingProperty-mk-IsInitial-IsTerminal_iff' {f} i t =
+              let instance iL = ihom-is_right_adjoint ⦃𝒞 = 𝒞⦄ L in
+              Iff.trans (HasLiftingProperty-mk-IsInitial_iff' i) (
+                HasLiftingProperty.iff_of_Arrow-iso_right f (
+                  Root.Arrow.iso_mk' (ihom 𝒞 L $₁ IsTerminal.from t X)
+                    (IsTerminal.from t ((ihom 𝒞 L).obj X)) (Iso.refl 𝒞 ((ihom 𝒞 L).obj X))
+                    (IsTerminal.unique_up_to_iso (IsTerminal.is_terminal_obj (ihom 𝒞 L) Y t) t)
+                    (in_eq (IsTerminal.hom_ext t _ _))))

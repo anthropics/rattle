@@ -1,200 +1,50 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Types whose ghost fields cite a bound's members.
+# Sourced by ../variants.sh.
 
-use core::hash::Hash;
-use core::marker::Model;
+check_keyed() {
+    local pairs=keyed/pairs/src/lib.rt app=keyed/app/src/main.rt bank=keyed/bank/src/main.rt
 
-pub trait Key {
-    ghost key_of: { Self → ℕ };
+    edit $pairs 'Pair { low: b, high: a, note }' 'Pair { low: a, high: b, note }'
+    fails keyed/app 'building a value that lacks its invariant' Pair-K-V-new
 
-    fn key(&self) -> u8
-        ensures { result ≡ key_of self.now };
-}
+    edit $pairs 'if self.high.key() <= high.key() {' 'if high.key() <= self.high.key() {'
+    fails keyed/app 'a write that breaks it' Pair-K-V-raise
 
-impl Key for u8 {
-    ghost key_of = { λ it. it };
+    edit $app 'it.pair.raise(it.cached.key());' 'it.pair.high = it.cached.key();'
+    fails keyed/app "a client's write that breaks it" invariant_of
 
-    fn key(&self) -> u8 {
-        *self
-    }
-}
+    edit $app 'sorted::<pairs::Descending>' 'sorted::<u8>'
+    fails keyed/app "relying on another impl's order" descending
 
-pub impl Key for u8 as Descending {
-    ghost key_of = { λ it. 255 - it };
+    edit $pairs 'use core::hash::Hash;' 'use core::hash::Hash; pub mod other { pub trait Key {} } #[keyed_by(Key)] pub struct Both<K: other::Key + Key> { it: K, ghost small: { K-Key.key_of it < 10 } }'
+    fails keyed/app 'two bounds with one name' 'pub struct Both'
 
-    fn key(&self) -> u8 {
-        255 - *self
-    }
-}
+    edit $pairs 'let seed = builder.build().key();' 'let seed = 5;'
+    fails keyed/app 'guessing the member of a bound with an associated type' Seeded-B-new
 
-#[derive(Drop)]
-#[keyed_by(Key)]
-pub struct Pair<K: Key, V> {
-    pub low: K,
-    pub high: K,
-    pub note: V,
-    pub ghost sorted: { K-Key.key_of low ≤ K-Key.key_of high },
-}
+    edit $bank 'bank.right += 1;' ''
+    fails keyed/bank 'losing a coin under the lock' pay
 
-impl<K: Key, V> Pair<K, V> {
-    pub fn new(a: K, b: K, note: V) -> Self {
-        if a.key() <= b.key() {
-            Pair { low: a, high: b, note }
-        } else {
-            Pair { low: b, high: a, note }
-        }
-    }
+    edit keyed/bank/proofs/Invariants.antt 'args.total' '0'
+    fails keyed/bank "picking the impl's own total" run-requires
 
-    pub fn is_sorted(&self) -> bool
-        ensures { result ≡ true }
-    {
-        self.low.key() <= self.high.key()
-    }
+    edit $bank 'fn main()' 'fn leak(total: u8) -> Bank<Brand> { open::<Brand>(total) } fn main()'
+    fails keyed/bank 'a value that leaves its pick' 'is keyed by'
 
-    pub fn raise(&mut self, high: K)
-    where
-        K: Drop,
-    {
-        if self.high.key() <= high.key() {
-            self.high = high;
-        }
-    }
-}
+    local channel=keyed/in_order/src/channel.rt
 
-/// Other crates see neither its fields nor its invariant.
-#[derive(Drop)]
-#[keyed_by(Key)]
-pub struct Cached<K: Key> {
-    value: K,
-    key: u8,
-    ghost is_current: { key ≡ K-Key.key_of value },
-}
+    edit $channel 'state.queue.push_back(message);' ''
+    fails keyed/in_order 'dropping a message' Sender-T-K-send invariant_of-state
 
-impl<K: Key> Model for Cached<K> {
-    ghost Value = { K };
-    ghost Cached = { λ value key. value };
-}
+    edit $channel push_back push_front
+    fails keyed/in_order 'reordering messages' Sender-T-K-send invariant_of-state
 
-impl<K: Key> Cached<K> {
-    pub fn new(value: K) -> Self
-        ensures { result ≡ value }
-    {
-        let key = value.key();
-        Cached { value, key }
-    }
+    local swap='if state.queue.len() == 0 { std::mem::swap(&mut state.sent, &mut state.received); }'
+    edit keyed/channel/src/lib.rt '|state| state.queue.len()' "|state| { $swap state.queue.len() }"
+    fails keyed/channel "changing a mutex's key" wait_while_holding keeps_key
 
-    pub fn key(&self) -> u8
-        ensures { result ≡ K-Key.key_of self.now }
-    {
-        self.key
-    }
-}
-
-#[derive(Drop)]
-#[keyed_by(Key)]
-pub enum Small<K: Key> {
-    Unknown,
-    Known { value: K, ghost small: { K-Key.key_of value < 10 } },
-}
-
-impl<K: Key> Small<K> {
-    pub fn key(&self) -> u8
-        ensures { result < 10 }
-    {
-        match self {
-            Small::Unknown => 0,
-            Small::Known { value } => value.key(),
-        }
-    }
-}
-
-// ---- A supertrait's members
-
-#[keyed_by(Ord)]
-pub struct Twins<T: Ord> {
-    one: T,
-    other: T,
-    ghost same: { T-PartialEq.eq one other ≡ true },
-}
-
-impl<T: Ord> Twins<T> {
-    pub fn are_equal(&self) -> bool
-        ensures { result ≡ true }
-    {
-        self.one == self.other
-    }
-}
-
-#[keyed_by(Ord)]
-pub struct Lent<'a, T: Ord> {
-    twins: &'a mut Twins<T>,
-}
-
-impl<'a, T: Ord> Lent<'a, T> {
-    pub fn are_equal(&self) -> bool {
-        self.twins.are_equal()
-    }
-}
-
-#[derive(Drop)]
-#[keyed_by(Eq, Hash)]
-pub struct Distinct<K: Eq + Hash> {
-    one: K,
-    other: K,
-    ghost differ: { K-PartialEq.eq one other ≡ false },
-}
-
-impl<K: Eq + Hash + Drop> Distinct<K> {
-    pub fn new(one: K, other: K) -> Option<Self> {
-        if one == other { None } else { Some(Distinct { one, other }) }
-    }
-}
-
-// ---- A bound with an associated type
-
-pub trait Build {
-    type State: Key + Drop;
-
-    ghost start: { ℕ };
-
-    fn build(&self) -> Self::State
-        ensures { Self-State-Key.key_of result ≡ start };
-}
-
-#[derive(Drop)]
-#[keyed_by(Build)]
-pub struct Seeded<B: Build> {
-    builder: B,
-    seed: u8,
-    ghost is_start: { seed ≡ B-Build.start },
-}
-
-impl<B: Build> Seeded<B> {
-    pub fn new(builder: B) -> Self {
-        let seed = builder.build().key();
-        Seeded { builder, seed }
-    }
-
-    pub fn begin(&mut self) -> Begun<'_, B> {
-        let state = self.builder.build();
-        Begun { seeded: self, state }
-    }
-}
-
-#[derive(Drop)]
-#[keyed_by(Build)]
-pub struct Begun<'a, B: Build> {
-    seeded: &'a mut Seeded<B>,
-    state: B::State,
-    ghost is_fresh: { B-State-Key.key_of state ≡ B-Build.start },
-}
-
-impl<'a, B: Build> Begun<'a, B> {
-    pub fn agrees(&self) -> bool
-        ensures { result ≡ true }
-    {
-        self.state.key() == self.seeded.seed
-    }
+    edit keyed/counting/src/main.rt 'sender.send(1);' 'sender.send(2);'
+    fails keyed/counting 'sending out of order' send-2-requires
 }

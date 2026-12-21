@@ -1,236 +1,98 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a trace holds.
-//!
-//! A header lists the tags. Chunks follow, each of which one thread fills with entries. An entry is
-//! a word, with a tag's number in its top 16 bits, and an event is an entry for each of its fields.
+//! Adds probes to an executable. A function's first bytes become a jump to its probe.
 
 #![dialect(Rust)]
 
-const MAGIC: &str = "Rattle trace 1\n";
+mod code;
+mod elf;
+mod moving;
+mod probes;
+mod recorder;
 
-pub const PAGE_BYTES: usize = 4096;
+use code::{Code, JUMP_BYTES};
+use elf::{Executable, Function};
+use probes::Probes;
+use recorder::{Recorder, STATE_BYTES};
+use std::collections::{HashMap, HashSet};
 
-pub const CHUNK_BYTES: usize = 65536;
-
-// Offsets into a chunk. The two clocks are read together, which tells how long a tick is.
-pub const CHUNK_THREAD: usize = 0;
-
-pub const CHUNK_TICKS: usize = 8;
-
-pub const CHUNK_SECONDS: usize = 16;
-
-pub const CHUNK_NANOSECONDS: usize = 24;
-
-pub const CHUNK_ENTRIES: usize = 32;
-
-pub const MAX_TEXT_BYTES: usize = 64;
-
-// The tags that every trace has. An entry whose tag is 0 ends its chunk.
-pub const RETURN_TAG: u16 = 1;
-
-pub const USAGE_TAG: u16 = 2;
-
-/// `README.md` says what a list's kinds mean, and `instrument/always.txt` the others.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Zone,
-    Phase,
-    Task,
-    Thread,
-    Kernel,
-    Lock,
-    Wait,
-    Begin,
-    End,
-    /// A call's zone ends.
-    Return,
-    /// What the thread has used so far.
-    Usage,
-    Label,
-    Offer,
-    Join,
-    Await,
-    Wake,
-    Count,
-    Sum,
-    Counter,
-    Allocate,
-    Free,
-}
-
-/// A header names a kind by its place here.
-const KINDS: [(&str, Kind); 21] = [
-    ("zone", Kind::Zone),
-    ("phase", Kind::Phase),
-    ("task", Kind::Task),
-    ("thread", Kind::Thread),
-    ("kernel", Kind::Kernel),
-    ("lock", Kind::Lock),
-    ("wait", Kind::Wait),
-    ("begin", Kind::Begin),
-    ("end", Kind::End),
-    ("return", Kind::Return),
-    ("usage", Kind::Usage),
-    ("label", Kind::Label),
-    ("offer", Kind::Offer),
-    ("join", Kind::Join),
-    ("await", Kind::Await),
-    ("wake", Kind::Wake),
-    ("count", Kind::Count),
-    ("sum", Kind::Sum),
-    ("counter", Kind::Counter),
-    ("allocate", Kind::Allocate),
-    ("free", Kind::Free),
-];
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Field {
-    Nothing,
-    Ticks,
-    /// A word of the arguments, or the result.
-    Word,
-    /// A `&str` among the arguments. Its entry has the length, and whole words of bytes follow.
-    Text,
-    /// The thread's page faults so far.
-    Faults,
-    /// The nanoseconds that the thread has had a processor for.
-    Processor,
-}
-
-impl Kind {
-    pub fn named(name: &str) -> Option<Kind> {
-        KINDS.iter().find(|it| it.0 == name).map(|it| it.1)
+/// Changes `file` so that it writes a trace to `path`, and gives notes on what it left out.
+pub fn instrument(file: &mut Vec<u8>, path: &str, lists: &[String]) -> Result<Vec<String>, String> {
+    let executable = Executable::parse(file).map_err(|reason| format!("the program {reason}"))?;
+    let mut probes = Probes::new()?;
+    for list in lists {
+        probes.add_list(list)?;
     }
 
-    pub fn fields(self) -> (Field, Option<Field>) {
-        match self {
-            Kind::Usage => (Field::Faults, Some(Field::Processor)),
-            Kind::Label => (Field::Text, None),
-            Kind::Offer | Kind::Join | Kind::Await | Kind::Sum | Kind::Allocate | Kind::Free => (
-                Field::Word,
-                None,
-            ),
-            Kind::Wake => (Field::Word, Some(Field::Word)),
-            Kind::Count => (Field::Nothing, None),
-            Kind::Counter => (Field::Text, Some(Field::Word)),
-            Kind::Begin | Kind::End => (Field::Ticks, Some(Field::Text)),
-            Kind::Zone
-            | Kind::Phase
-            | Kind::Task
-            | Kind::Thread
-            | Kind::Kernel
-            | Kind::Lock
-            | Kind::Wait
-            | Kind::Return => (Field::Ticks, None),
+    let (mut actions, mut notes) = (Vec::new(), Vec::new());
+    for function in &executable.functions {
+        actions.push(probes.actions_of(function)?);
+    }
+    probes.note_unused(&mut notes);
+
+    let mut code = Code::new(executable.code_address(STATE_BYTES));
+    let recorder = Recorder::new(
+        &mut code,
+        executable.end,
+        executable.entry,
+        path,
+        &probes.header(),
+    );
+    let (mut probed, mut routines) = (HashSet::new(), HashMap::new());
+    for index in 0..actions.len() {
+        let function = &executable.functions[index];
+        if actions[index].is_empty() || !probed.insert(function.address) {
+            continue;
+        }
+
+        let original = code.routine();
+        if let Err(reason) = moving::move_start(
+            &mut code,
+            &file[function.start..function.end],
+            function.address,
+        ) {
+            notes.push(format!("{} has no probe, since {reason}", function.name));
+            continue;
+        }
+        let mut jump = Code::new(function.address);
+        jump.jump(recorder.probe(&mut code, &actions[index], original));
+        overwrite(file, function.start, jump.bytes());
+        if function.is_routine() {
+            routines.insert(function.address, original);
         }
     }
 
-    /// Whether it opens a zone that ends when its function returns.
-    pub fn spans_call(self) -> bool {
-        self.is_timed() && !matches!(self, Kind::Begin | Kind::End | Kind::Return)
+    for function in &executable.functions {
+        if function.is_routine() {
+            bypass_probes(file, function, &routines);
+        }
     }
-
-    /// Whether a `Usage` comes before each end of its zone.
-    pub fn has_usage(self) -> bool {
-        matches!(self, Kind::Phase | Kind::Task | Kind::Thread)
+    if executable
+        .functions
+        .iter()
+        .any(|it| code.here() - it.address > i32::MAX as usize)
+    {
+        return Err(String::from("the program's statics are too large to jump over"));
     }
-
-    pub fn is_timed(self) -> bool {
-        self.fields().0 == Field::Ticks
-    }
-
-    /// How many words of the arguments it reads.
-    pub fn words(self) -> usize {
-        let (first, second) = self.fields();
-        first.words() + second.unwrap_or(Field::Nothing).words()
-    }
+    executable.extend(file, STATE_BYTES, code.bytes(), recorder.start);
+    Ok(notes)
 }
 
-impl Field {
-    pub fn words(self) -> usize {
-        match self {
-            Field::Word => 1,
-            Field::Text => 2,
-            _ => 0,
+/// The runtime's routines call each other while a thread has no stack limit, which a probe needs.
+fn bypass_probes(file: &mut [u8], routine: &Function, originals: &HashMap<usize, usize>) {
+    for end in JUMP_BYTES..routine.end - routine.start + 1 {
+        let Some(target) = moving::callee(&file[routine.start..routine.end], end) else {
+            continue;
+        };
+        if let Some(original) = originals.get(&target.wrapping_add(routine.address)) {
+            let mut call = Code::new(routine.address + end - 4);
+            call.distance(*original, 0);
+            overwrite(file, routine.start + end - 4, call.bytes());
         }
     }
 }
 
-pub struct Tag {
-    pub kind: Kind,
-    pub name: String,
-}
-
-/// A tag's number is one more than its place.
-pub fn first_tags() -> Vec<Tag> {
-    vec![Tag { kind: Kind::Return, name: String::new() }, Tag { kind: Kind::Usage, name: String::new() }]
-}
-
-pub fn write_header(tags: &[Tag]) -> Vec<u8> {
-    let mut bytes = MAGIC.as_bytes().to_vec();
-    push(&mut bytes, 2, tags.len() as u64);
-    for tag in tags {
-        let kind = tag.kind;
-        push(
-            &mut bytes,
-            1,
-            KINDS.iter().position(|it| it.1 == kind).unwrap_or(0) as u64,
-        );
-        push(&mut bytes, 4, tag.name.len() as u64);
-        bytes.extend_from_slice(tag.name.as_bytes());
-    }
-    bytes.resize(round_up(bytes.len(), PAGE_BYTES), 0);
-    bytes
-}
-
-/// Gives the tags, and where the first chunk starts.
-pub fn read_header(bytes: &[u8]) -> Option<(Vec<Tag>, usize)> {
-    if !bytes.starts_with(MAGIC.as_bytes()) {
-        return None;
-    }
-    let (mut tags, mut at) = (Vec::new(), MAGIC.len() + 2);
-    for _ in 0..read(bytes, MAGIC.len(), 2)? {
-        let kind = KINDS.get(read(bytes, at, 1)? as usize)?.1;
-        let len = read(bytes, at + 1, 4)? as usize;
-        tags.push(Tag {
-            kind,
-            name: read_text(bytes, at + 5, len)?,
-        });
-        at += 5 + len;
-    }
-    Some((tags, round_up(at, PAGE_BYTES)))
-}
-
-pub fn round_up(number: usize, unit: usize) -> usize {
-    number.div_ceil(unit) * unit
-}
-
-/// Reads a little-endian number of `width` bytes.
-pub fn read(bytes: &[u8], at: usize, width: usize) -> Option<u64> {
-    if at > bytes.len() || bytes.len() - at < width {
-        return None;
-    }
-    let mut number = 0u64;
-    for index in 0..width {
-        number |= (bytes[at + index] as u64) << (8 * index);
-    }
-    Some(number)
-}
-
-pub fn read_text(bytes: &[u8], at: usize, len: usize) -> Option<String> {
-    Some(String::from_utf8_lossy(bytes.get(at..at + len)?).into_owned())
-}
-
-pub fn write(bytes: &mut [u8], at: usize, width: usize, number: u64) {
-    for index in 0..width {
-        bytes[at + index] = (number >> (8 * index)) as u8;
-    }
-}
-
-pub fn push(bytes: &mut Vec<u8>, width: usize, number: u64) {
-    for index in 0..width {
-        bytes.push((number >> (8 * index)) as u8);
-    }
+fn overwrite(file: &mut [u8], start: usize, bytes: &[u8]) {
+    file[start..start + bytes.len()].copy_from_slice(bytes);
 }

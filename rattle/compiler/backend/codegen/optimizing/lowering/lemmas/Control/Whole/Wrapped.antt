@@ -1,332 +1,450 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call of a shared function, from the body's first block, once the wrapper has called it.
+-- The locals that share homes get them when the body starts.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Machine use load
-use Rattle.mid.specs.Graph as MidGraph
-from Rattle.mid.specs.Meaning use Regs, meaning
-from Rattle.mid.types use Reg-Type as Reg
-from Rattle.mir.specs.Items use function_of
-from Rattle.o3_graph.specs.Meaning use func_of, mid_of, names_of
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.mid.types use Base
+from Rattle.mir.specs.Meaning use ty_of
 from Rattle.o3_graph.types use Graph
-from Rattle.o3_interface.specs.Compiled use Input, Needs, plan_of
-from Rattle.o3_interface.specs.Lowered use MirState, Points
-from Rattle.o3_rules.specs.Lemmas.Following use by_jump, knowing
-from Rattle.o3_rules.specs.Lemmas.Function.Beginning use same_address, with_table
-from Rattle.o3_rules.specs.Lemmas.Function.Functions use whole_body
-from Rattle.o3_rules.specs.Lemmas.Function.Listed use
-    frame_with_table, is_temporary, reading_run, reads_table_first, still_listed
-from Rattle.o3_rules.specs.Lemmas.Function.Placing use AreInArea, closed_are_below, placed_aside
-from Rattle.o3_rules.specs.Lemmas.Function.Wrapped use
-    are_above, keeps_at_entry, result_is_above, started_wrapped, wrapped_run
-from Rattle.o3_rules.specs.Lemmas.Machine.Entering use IsTyped
-from Rattle.o3_rules.specs.Lemmas.Machine.Loops use knowing_more
-from Rattle.o3_rules.specs.Lemmas.Within use all_imply
-from Rattle.o3_rules.specs.Lemmas.Wrapper.Listing use IsAfter, has_frame, start_for, table_is_listed
-from Rattle.o3_rules.specs.Lemmas.Wrapper.Theorem use BeginsWrapped, wrapped_call
-from Rattle.o3_tracking.specs.Activation use Activation, setting
-from Rattle.o3_tracking.specs.Known use Run, lending, over
-from Rattle.o3_tracking.specs.Parameters use waiting
-from Rattle.o3_tracking.specs.Shared.Frames use HasFrame, IsListed
-from Rattle.o3_tracking.specs.Shared.Wrapper use
-    Chain, HasWrapped, Wrapper, buffer_starts, buffers_top, list, result_address, table_depth
-from Rattle.o3_tracking.specs.Statements use At, Facts, jump_to
-from Rattle.o3_tracking.specs.Tracks use no_points
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Function.Beginning use
+    same_homes, same_pin, still_homes, with_table, with_word
+from Rattle.o3_rules.specs.Lemmas.Function.Granting use start_in
+use Rattle.o3_rules.specs.Lemmas.Function.Hiding
+use Rattle.o3_rules.specs.Lemmas.Function.Overlaying
+from Rattle.o3_rules.specs.Lemmas.Function.Overlaying use AreSpots, either_place
+use Rattle.o3_rules.specs.Lemmas.Function.Pointing
+from Rattle.o3_rules.specs.Lemmas.Function.Pointing use AreFree
+from Rattle.o3_rules.specs.Lemmas.Function.Sparing use sparing
+from Rattle.o3_rules.specs.Lemmas.Writing.Homes use has_no_spot
+from Rattle.o3_tracking.specs.Activation use setting, the_start
+from Rattle.o3_tracking.specs.Homes use
+    address_of, in_pieces, is_for_open, is_overlaid, spot_of, unread
+from Rattle.o3_tracking.specs.Known use
+    IsInCallers, IsSettled, IsUnshared, Known, Run, Scope, base, covers, is_home_of, result_room,
+    room_of, types
 from Rattle.o3_tracking.specs.Within use IsTemporary
-from Rattle.object.specs.Code use Code
-from Rattle.to_mid.specs.Internal.Asking use AreWithin
-from Rattle.to_mid.specs.Internal.Shared.Frames use AreBuffers
-from Rattle.to_mid.specs.Internal.Shared.Open use HasOpen
-from Rattle.to_mid.specs.Internal.Shared.Wrapping use chains_of, sets_nothing_aside
-from Rattle.to_mid.specs.Internal.Statements use Fixed, scope_of
-from Rattle.to_mid.specs.Internal.Temporaries use count
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Arrived use
-    HaveCome, IsCall, IsEntry, come_wrapped, has_list
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Called use
-    are_few, has_graph, is_shared_call, result_is_late
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Opened use has_open, is_after, open_exist, opened_by
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Overlaying use
-    IsShared, Opened, fits_with_table, is_shared_plan, shared_fits, shared_in_area, shared_plan,
-    shared_temporaries
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Planning use is_result
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Shared use Body, FindsFirst
-from Rattle.to_mid.specs.Lemmas.Control.Whole.Suiting use InEachCall, IsMadeFor
-from Rattle.to_mid.types use function-Lowering as Lowering, shared-Shared as Shared
-from Rattle.wide_run.specs.Run use Bytes, Floats
-from Rattle.x64_backend.specs.Inputs use AreFrom
-from Rattle.x64_refinement.specs.Instructions use Rsp
-from Rattle.x64_refinement.specs.Internal.Generic use SuitsNeeds
-from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
-from RattleDenotation.Denotation use prologue
+from Rattle.to_mid.specs.Internal.Control.Overlays use IsSpot, LiesAt, Overlays, start_of
+from Rattle.to_mid.specs.Internal.Locals use IsWithin, at_base
+from Rattle.to_mid.specs.Internal.Slots use
+    Fixed, cedes_in, fixed, is_bare_in, is_hidden_in, is_lent_in, is_rooted_in, is_shared_in,
+    is_unread, mirror_in, stays_in
+from Rattle.to_mid.specs.Internal.Statements use Fits, origin, place_of
+from Rattle.to_mid.specs.Lemmas.Control.Housing use IsMoved, fits_housing
+from Rattle.to_mid.specs.Lemmas.Control.Sights use shared_has_spot, spot_is_shared
+from Rattle.to_mid.specs.Lemmas.Control.Whole.Hiding use fits_hiding
+from Rattle.to_mid.specs.Lemmas.Control.Whole.Opening use AreWaiting, IsZoned
+from Rattle.to_mid.specs.Lemmas.Control.Whole.Pointing use fits_pointing, fits_sparing
+from Rattle.to_mid.types use
+    function-Lowering as Lowering, shared-spots-Spot as Spot, value-Source as Source,
+    value-Value as Value
+from Rattle.x64_refinement.specs.Convention use by_address, padded
+from RattleDenotation.Expressions use Locals
+from RattleFunction.Agreement use is_private
 from RattleFunction.Proofs.Blocks use by_test
-from RattleMachine.Thread use Computation
-from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use cond, false, true, ◌||◌
-from std.List use List
-from std.Option use Option, Option as prelude-Option, none as None, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Bytes use end_of, in_range, range
+from RattleLanguage.Proofs.Options use index_in_bounds
+from native.Bool use ltb
+from native.List use get_elem?, get_or, length, length-map
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-open_with_table :
-    (it : Run) (pass : Lowering) (shared : Shared) (table n : ℕ) (is_free : IsTemporary it table)
-    → HasOpen it pass.layouts.now shared
-    → HasOpen (with_table it table n is_free) pass.layouts.now shared
-open_with_table it _ _ table n is_free has = record {
-  has_types = has.has_types;
-  has_result = has.has_result;
-  knows_open = has.knows_open;
-  open_is_required = has.open_is_required;
-  fixed_homes = λ local start is_fixed is_open found.
-      has.fixed_homes local start is_fixed is_open
-        (sym (same_address it table n is_free _ (it.is_plan.homes local)) ∙ found);
-  other_homes = has.other_homes;
-  has_frame = frame_with_table it table n is_free has.has_frame;
-  is_unshared = has.is_unshared;
-  has_no_spares = has.has_no_spares;
+pub zoned_with_table :
+    (it : Run) (basis : Fixed) (depth table n : ℕ) (is_free : IsTemporary it table)
+    → IsZoned it basis depth
+    → IsZoned (with_table it table n is_free) basis depth
+zoned_with_table it _ _ table n is_free zoned = record {
+  has_types = zoned.has_types;
+  are_open = zoned.are_open;
+  have_no_home = zoned.have_no_home;
+  bare_sizes = zoned.bare_sizes;
+  stayers_share = zoned.stayers_share;
+  is_unshared = zoned.is_unshared;
+  spots = zoned.spots;
+  has_homes = zoned.has_homes;
+  has_room = zoned.has_room;
+  has_anchor = zoned.has_anchor;
+  is_taken = zoned.is_taken;
+  are_above = λ local address is_home.
+      zoned.are_above local address (rw (same_homes it table n is_free local) at is_home);
 }
 
--- The wrapper was made from the frame.
-pub record IsForFrame (input : Input) (graph : Graph) (shared : Shared) (it : Wrapper)
-    : Type 0 where
-  pub made : IsMadeFor input (names_of graph).parameters it
-  pub has_owners : made.owners ≡ shared.frame.buffers.owners
-  pub has_chains : it.chains ≡ chains_of shared.frame.chains
-  pub are_buffers : AreBuffers input.layouts shared.types made.owners it.buffers
-  pub sets_aside : sets_nothing_aside shared.frame ≡ false
+pub zoned_with_word : (it : Run) (basis : Fixed) (depth word n : ℕ) (is_free : IsTemporary it word)
+    → IsZoned it basis depth
+    → IsZoned (with_word it word n is_free) basis depth
+zoned_with_word it _ _ word n is_free zoned = record {
+  has_types = zoned.has_types;
+  are_open = zoned.are_open;
+  have_no_home = zoned.have_no_home;
+  bare_sizes = zoned.bare_sizes;
+  stayers_share = zoned.stayers_share;
+  is_unshared = zoned.is_unshared;
+  spots = zoned.spots;
+  has_homes = zoned.has_homes;
+  has_room = zoned.has_room;
+  has_anchor = zoned.has_anchor;
+  is_taken = zoned.is_taken;
+  are_above = λ local address is_home.
+      zoned.are_above local address (rw (still_homes it word n is_free local) at is_home);
+}
 
-mod _ {graph : Graph} {declared last : Lowering} {shared : Shared} (call : Activation)
-    (is_call : IsCall graph declared call)
-    (body : Body graph declared last shared is_call.input.id call.function) (wrapper : Wrapper)
-    (is_for : IsForFrame is_call.input graph shared wrapper)
-    (has_slots : AreWithin last.slots call.function.generics is_call.needs)
-    (suits : SuitsNeeds (plan_of is_call.input is_call.needs))
-    (typed : IsTyped (setting call).program.declarations call.function call.site) (now : MirState)
-    (bytes : Bytes)
-    (wrapped : HasWrapped
-      (over call (MidGraph.graph (func_of graph)))
-      wrapper typed.context now bytes) where
-  abbrev mid : MidGraph.Graph
-  mid = MidGraph.graph (func_of graph)
+mod _ (it : Run) (basis : Fixed) (known : Known) (arguments : Locals) (word n : ℕ)
+    (is_free : IsTemporary it word) (waiting : AreWaiting it basis known arguments) where
+  pub waiting_with_word : AreWaiting (with_word it word n is_free) basis known arguments
+  waiting_with_word = record {
+    learns = waiting.learns;
+    are_lent = λ local stays.
+        let (listed, is_at, pinned) = waiting.are_lent local stays in
+        (listed, is_at ∙ sym (same_pin it word n is_free local pinned), grind_qf only pinned);
+    others_are_unset = waiting.others_are_unset;
+  }
 
-  abbrev pointer : ℕ
-  pointer = count body.laid
+  pub waiting_with_table : AreWaiting (with_table it word n is_free) basis known arguments
+  waiting_with_table = record {
+    learns = waiting.learns;
+    are_lent = waiting_with_word.are_lent;
+    others_are_unset = waiting.others_are_unset;
+  }
 
-  abbrev list_address : ℕ
-  list_address = list (over call mid) wrapper typed.context
+abbrev pub AreStaying : Run → Fixed → MirState → Type 0
+AreStaying it basis now =
+    (local : ℕ)
+    → stays_in basis.homes local ≡ true
+    → (it.plan.is_pinned local ≡ true)
+      × IsInCallers it (it.pin local) (room_of it local)
+      × ((address : ℕ)
+          → in_range (range (it.pin local) (room_of it local)) address ≡ true
+          → is_private (setting it.call) now.memory address ≡ true)
 
-  abbrev buffer : ℕ → Option ℕ
-  buffer = start_for is_for.made.owners (
-      buffer_starts typed.context (buffers_top (over call mid) wrapper typed.context)
-        wrapper.buffers)
+pub are_staying :
+    {it : Run} {basis : Fixed} {known : Known} {arguments : Locals} {scope : Scope} (now : MirState)
+    → AreWaiting it basis known arguments
+    → IsSettled it scope known now
+    → AreStaying it basis now
+are_staying _ waiting settled local stays =
+    let (listed, is_at, pinned) = waiting.are_lent local stays in
+    let (low, high, each, _) = rw is_at at (settled.lent _ listed).lies in
+    (pinned, (low, high),
+      λ address within. each address (grind_qf only within) (grind_qf only within))
 
-  abbrev opened : Opened
-  opened = opened_by declared.layouts.now shared buffer
+abbrev pub IsAnchored : Run → Fixed → Type 0
+IsAnchored it basis =
+    0 < basis.zone.room
+    → (it.plan.is_pinned basis.zone.anchor.id ≡ true)
+      × (it.pin basis.zone.anchor.id ≡ it.result_address)
+      × (it.result_passing ≡ by_address)
+      × (((the_start it.call).top ≤ (result_room it).start)
+          × (end_of (result_room it) ≤ end_of (setting it.call).stack))
 
-  abbrev pin : ℕ → ℕ
-  pin register =
-      cond (eqb register pointer) list_address
-        (result_address (over call mid) wrapper typed.context)
+abbrev place_in : Run → Option Value → ℕ
+place_in it (some record { source = Source.Memory start; .. }) = place_of it start
+place_in _ _ = 0
 
-  abbrev run : Run
-  run =
-      wrapped_run call mid typed wrapper now bytes wrapped
-        (shared_plan body.has_pointer opened (open_exist declared shared buffer body.are_closed))
-        (is_shared_plan body.has_pointer opened (open_exist declared shared buffer body.are_closed))
-        pin λ register found. rw (result_is_late body register _ refl found) refl
+mod _ (it : Run) (basis : Fixed) {depth : ℕ} (zoned : IsZoned it basis depth) where
+  abbrev pub hidden : Run
+  hidden = Hiding.hiding it (is_hidden_in basis)
 
-  abbrev is_shared :
-      IsShared body.has_pointer opened (open_exist declared shared buffer body.are_closed) run graph
-  is_shared = is_shared_call run is_call body buffer refl refl wrapped.can_start refl refl
+  abbrev pub spot : ℕ → Option ℕ
+  spot local =
+      cond (is_shared_in basis local) (some (place_in it (get_elem? basis.homes local))) none
 
-  in_area : AreInArea run body.laid.depth
-  in_area = shared_in_area body.has_pointer opened _ is_shared body.is_before
+  at_spot : (own : Spot) → IsSpot basis own → spot own.local ≡ some (start_of it own)
+  at_spot own is_spot = rw (spot_is_shared basis own is_spot, is_spot.has_home, is_spot.is_at) refl
 
-  after : IsAfter run wrapper bytes (shapes_of declared.layouts.now) pointer is_for.made.owners
-  after =
-      let is_pointer : eqb pointer pointer ≡ true = grind_qf only in
-      is_after declared shared buffer body.are_closed run body.has_types body.has_pointer wrapper
-        bytes is_for.made.owners refl (λ _. refl) (λ _. refl) (λ _. refl) (rw is_pointer refl)
-        is_for.made.are_different (rw (← is_call.has_layouts) is_for.are_buffers)
-        (rw (← is_call.has_layouts, ← is_call.is_function.0) is_for.made.are_for)
+  spot_found : (local start : ℕ)
+      → spot local ≡ some start
+      → (own : Spot) × (own.local ≡ local) × IsSpot basis own × (start ≡ start_of it own)
+  spot_found local start found =
+      by_test (is_shared_in basis local)
+        (λ is_it.
+          let (own, same, is_spot) = shared_has_spot basis local is_it in
+          (own, same, is_spot, some-injective _ _ (sym found ∙ rw same at (at_spot own is_spot))))
+        λ other. absurd (cc only (rw other at found))
 
-  knows_open : HasOpen run declared.layouts.now shared
-  knows_open =
-      has_open declared shared buffer body.are_closed run body.has_types body.has_pointer refl
-        body.has_result is_call suits
-        (subst (λ (all : ℕ × List ℕ × List Chain). HasFrame run all.0 all.1 all.2)
-          (λ i. (sym body.is_pointer i, is_for.has_owners i, is_for.has_chains i))
-          (has_frame run wrapper bytes after wrapped (closed_are_below run in_area) (
-            result_is_above call mid typed wrapper now bytes wrapped run.plan run.is_plan pin
-              run.has_result)))
+  pub had_none : (local address : ℕ) → spot local ≡ some address → hidden.plan.home local ≡ unread
+  had_none local address found =
+      let (own, same, is_spot, _) = spot_found local address found in
+      Hiding.either_home it (is_hidden_in basis) (λ home. home ≡ unread) local refl
+        λ _.
+          zoned.have_no_home local (grind_qf only (rw same at (spot_is_shared basis own is_spot)))
 
-  abbrev total : ℕ
-  total = length body.received.passings
+  abbrev pub overlaid : Run
+  overlaid = Overlaying.overlaying hidden spot had_none
 
-  pin_is_early : (register : ℕ) (found : prelude-Option Reg)
-      → declared.result_address ≡ found
-      → is_result body.has_pointer.locals found register || eqb register pointer ≡ true
-      → register < count declared.out
-  pin_is_early _ None _ pinned = grind_qf only (pinned, body.has_pointer.has_reserved)
-  pin_is_early _ (Some it) same pinned =
-      grind_qf only
-        (pinned, body.has_pointer.has_reserved, body.has_pointer.locals.has_result it same)
+  pub spot_of_argument : (local : ℕ)
+      → is_shared_in basis local ≡ true
+      → stays_in basis.homes local ≡ true
+      → start_in (spot_of (overlaid.plan.home local)) ≡ it.pin local
+  spot_of_argument local is_shared stays =
+      let (own, same, is_spot) = shared_has_spot basis local is_shared in
+      rw (← same, at_spot own is_spot)
+        (elim (zoned.spots own is_spot).1 [
+          | inl inside ↦ absurd (
+              is_not_within own.base _ own.start own.local is_spot.home inside is_spot.has_home
+                is_spot.is_at (rw same stays))
+          | inr (inl (_, is_own, at_start)) ↦ rw is_own (omega only at_start)
+          | inr (inr (_, _, is_other, (early, _), _)) ↦
+              let found =
+                rw (is_spot.has_home, is_spot.is_at, is_other) at (rw (← same) at stays) in
+              absurd (grind_qf only (found, early))
+        ])
+    where
+      is_not_within : (own : Base) (end offset local : ℕ) (home : Value)
+          → IsWithin basis.zone own end
+          → get_elem? basis.homes local ≡ some home
+          → home.source ≡ Source.Memory (at_base own offset)
+          → ¬ (stays_in basis.homes local ≡ true)
+      is_not_within Base.Area _ _ _ _ _ found is_at stays = false≢true (rw (found, is_at) at stays)
+      is_not_within (Base.Reg _) _ _ local home (is_anchor, _) found is_at stays =
+          grind_qf only (rw (found, is_at, is_anchor) at stays, zoned.has_anchor, zoned.has_homes,
+            index_in_bounds basis.homes local home found)
 
-  come : HaveCome body run now bytes
-  come =
-      come_wrapped body call is_call refl typed run.plan run.is_plan pin (λ _. refl) wrapper now
-        bytes wrapped run.has_result
+  pub is_unshared : IsUnshared hidden
+  is_unshared local =
+      Hiding.either_home it (is_hidden_in basis) (λ home. is_overlaid home ≡ false) local refl
+        λ _. zoned.is_unshared local
 
-  mod _ (points : Points (meaning mid)) where
-    abbrev tree : Computation
-    tree =
-        prologue call.function
-          (whole_body typed.context call.function (get_elem? call.site.arguments))
+  still_above : (local address : ℕ)
+      → is_home_of hidden local address ≡ true
+      → (base it + basis.zone.end ≤ address) × (address < base it + it.call.scene.area)
+  still_above local address =
+      Hiding.either_home it (is_hidden_in basis)
+        (λ home.
+          covers (address_of (base it) it.pin home) (room_of it local) address ≡ true
+          → (base it + basis.zone.end ≤ address) × (address < base it + it.call.scene.area))
+        local (λ never. absurd (false≢true never)) λ _. zoned.are_above local address
 
-    abbrev IsEntered : Facts
-    IsEntered regs last = IsEntry graph call regs × (last ≡ bytes)
+  fits_overlaid : {graph : Graph} {pass : Lowering} → Fits it graph pass → Fits overlaid graph pass
+  fits_overlaid {pass = pass} fits =
+      fits_housing (Overlaying.home hidden spot had_none) (Overlaying.is_plan hidden spot had_none)
+        (λ local.
+          either_place hidden spot had_none
+            (λ home.
+              is_for_open home ≡ false
+              → (home ≡ hidden.plan.home local) ⊎ IsMoved hidden pass local home)
+            local (λ _ _ never. absurd (cc only never)) λ _ _. inl refl)
+        (λ local pieces. Overlaying.same_home hidden spot had_none local (in_pieces pieces) refl)
+        (Overlaying.was_used hidden spot had_none)
+        (fits_hiding (is_hidden_in basis) (Hiding.is_plan it (is_hidden_in basis)) it.has_result
+          fits)
 
-    pins : (regs : Regs) (register : ℕ) (found : prelude-Option Reg)
-        → IsEntry graph call regs
-        → declared.result_address ≡ found
-        → is_result body.has_pointer.locals found register || eqb register pointer ≡ true
-        → (regs register ≡ pin register) × pin register < 2 ^ 64
-    pins regs register found entry same pinned =
-        by_test (eqb register pointer)
-          (λ is_pointer.
-            let equal : register ≡ shared.frame.pointer.id =
-              grind_qf only (is_pointer, body.is_pointer) in
-            rw is_pointer
-              (ap regs equal
-                  ∙ has_list body call is_call refl typed run.plan run.is_plan pin (λ _. refl)
-                      wrapper now bytes wrapped regs entry,
-                omega only (call.scene.host.follows.are_words call.start.cpu.registers Rsp)))
-          λ differs. by_result found same (rw differs at pinned) differs
+  same_home : (local : ℕ)
+      → is_shared_in basis local ≡ false
+      → overlaid.plan.home local ≡ hidden.plan.home local
+  same_home _ is_own = rw is_own refl
+
+  still_open : (local : ℕ)
+      → is_shared_in basis local ≡ false
+      → overlaid.plan.is_open local ≡ is_hidden_in basis local || is_bare_in basis local
+  still_open local is_own =
+      ap is_for_open (same_home local is_own)
+      ∙ sym (hidden.is_plan.knows_open local)
+      ∙ rw (zoned.are_open local, is_own) grind_qf
+
+  bare_exists : (local : ℕ) → is_bare_in basis local ≡ true → ltb local (length basis.homes) ≡ true
+  bare_exists local = by_home _ refl
+    where
+      by_home : (found : Option Value)
+          → get_elem? basis.homes local ≡ found
+          → is_bare_in basis local ≡ true
+          → ltb local (length basis.homes) ≡ true
+      by_home (some home) same _ = grind_qf only (index_in_bounds basis.homes local home same)
+      by_home none same bare = absurd (false≢true (rw same at bare))
+
+  opens : (unread rooted wanted bare shares exists : Bool)
+      → shares ≡ false
+      → (bare ≡ true → exists ≡ true)
+      → let is_lent = (wanted || bare) && not unread && not shares && exists in
+        is_lent || ((unread || rooted) || bare) ≡ unread || (is_lent || rooted)
+  opens _ _ _ _ _ _ is_own inside = grind_qf only (is_own, inside)
+
+  lent_exists : (local : ℕ)
+      → is_lent_in basis local ≡ true
+      → local < length (types it) × local < basis.reserved
+  lent_exists local is_it =
+      let inside : local < length basis.homes = grind_qf only is_it in
+      omega only (inside, zoned.has_homes, zoned.has_anchor, length-map basis.types ty_of,
+        ap length zoned.has_types)
+
+  mod _ {graph : Graph} {pass : Lowering} (fits : Fits it graph pass)
+      (same : fixed pass ≡ basis) where
+    pub are_free : AreFree overlaid (is_lent_in basis)
+    are_free local is_it =
+        let inside = (lent_exists local is_it).0 in
+        let (is_free, own) = (fits_overlaid fits).own_registers local (omega only inside) in
+        (elim is_free [
+          | inl free ↦ free
+          | inr (_, stays) ↦ absurd (
+              grind_qf only (is_it,
+                zoned.stayers_share local (rw (ap (λ (at : Fixed). at.homes) same) at stays)))
+        ],
+          λ other used. omega only (inside, own other used))
+
+    abbrev pub pointing : Run
+    pointing = Pointing.pointing overlaid (is_lent_in basis) are_free
+
+    abbrev pub final : Run
+    final = sparing pointing (cedes_in basis) (mirror_in basis)
+
+    pub fits_finally : Fits final graph pass
+    fits_finally = fits_sparing (cedes_in basis) (mirror_in basis) fits_pointed
       where
-        by_result : (own : prelude-Option Reg)
-            → declared.result_address ≡ own
-            → is_result body.has_pointer.locals own register || false ≡ true
-            → eqb register pointer ≡ false
-            → (regs register ≡ pin register) × pin register < 2 ^ 64
-        by_result None _ never _ = absurd (cc only never)
-        by_result (Some it) is_it is_result differs =
-            let equal : register ≡ it.id = grind_qf only is_result in
-            let (has, small) = come.has_result regs it entry is_it in
-            rw differs (ap regs equal ∙ has, small)
+        fits_pointed : Fits pointing graph pass
+        fits_pointed =
+            fits_pointing (is_lent_in basis) (Pointing.is_plan overlaid (is_lent_in basis) are_free)
+              (λ local is_it. rw (ap (λ (at : Fixed). at.reserved) same) (lent_exists local is_it))
+              (fits_overlaid fits)
 
-    from_entry :
-        FindsFirst graph declared last shared is_call.input.id call.function body.entry_code
-          (jump_to body.start)
-        → At run points tree now body.entry_code IsEntered
-    from_entry finds =
-        let arrival = come.arrival in
-        let table = finds.table.id in
-        let n = load 8 (list_address - table_depth) bytes in
-        let free =
-          shared_temporaries body.has_pointer opened _ is_shared body.is_before table
-            finds.is_late.0 in
-        let pinned = with_table run table n free in
-        let reading = reading_run run total arrival pointer (are_few body) in
-        let due = come.are_due in
-        knowing _
-          (λ regs _ (entry, same). (same, (λ local inside. come.has_words regs local entry inside,
-            λ register. pins regs register _ entry refl)))
-          (reads_table_first run total arrival pointer (are_few body)
-            (lending (scope_of body.begun) (waiting run 0 total)) finds.taken table n free points
-            tree now bytes body.entry_code (jump_to body.start) finds.found
-            (record {
-              started =
-                  started_wrapped call mid typed wrapper now bytes wrapped run.plan run.is_plan pin
-                    run.has_result;
-              agrees = wrapped.agrees;
-              keeps =
-                  keeps_at_entry call mid typed wrapper now bytes wrapped run.plan run.is_plan pin
-                    run.has_result;
-              is_pinned = after.is_pinned;
-              has_size = come.has_size;
-              lends_open = due.are_lent;
-              arrived = come.arrived;
-              are_early = λ local inside.
-                  all_imply _ (come.are_early local inside)
-                    λ _ early. omega only (early, finds.is_late);
-              pins_are_early = λ register is_pinned.
-                  omega only (pin_is_early register _ refl is_pinned, finds.is_late);
-              has_area = omega only (finds.has_depth, is_call.has_area);
-              is_placed = placed_aside run in_area (
-                  are_above call mid typed wrapper now bytes wrapped run.plan run.is_plan pin
-                    run.has_result after);
-              is_plain = (body.is_plain.0, refl, body.is_plain.1,
-                  λ local. (knows_open.has_no_spares local).1);
-              has_depth = omega only (in_area.has_depth, body.is_plain.2);
-              homes_are_taken = λ local offset is_there.
-                  omega only (in_area.fit local offset is_there, body.is_plain.2);
-              is_unshared = in_area.is_unshared;
-              has_no_table = refl;
-            })
-            wrapped.is_instance
-            (finds.by_list reading n _ now tree is_for.sets_aside
-              (has_graph is_call reading refl refl)
-              (λ register late.
-                is_temporary run total arrival pointer (are_few body) register
-                  (omega only (late, body.has_pointer.has_reserved)))
-              (subst (λ own. IsListed reading own table_depth n) (sym body.is_pointer)
-                (still_listed run total arrival pointer (are_few body)
-                  (table_is_listed run wrapper bytes after wrapped))))
-            λ later settled. by_jump body.start body.at_start (
-              body.proceeds pinned arrival points later refl
-                (fits_with_table run graph last finds.table n free body.is_ready finds.is_used
-                  (omega only (finds.is_late, body.has_pointer.has_reserved,
-                    ap (λ (own : Fixed). own.reserved) body.same_fixed))
-                  refl
-                  (ap (λ (own : Fixed). own.zone.room) body.same_fixed
-                    ∙ body.has_pointer.has_no_zone.1)
-                  (shared_fits body.has_pointer opened _ is_shared body.is_before
-                    (record last { table = None }) body.same_fixed body.extends has_slots refl))
-                (open_with_table run declared shared table n free knows_open)
-                (record { are_typed = due.are_typed; each = due.each; are_lent = due.are_lent })
-                settled))
+  mod _ (anchored : IsAnchored it basis) {scope : Scope} {known : Known} {now : MirState}
+      (settled : IsSettled it scope known now) (staying : AreStaying it basis now) where
+    lies_within : (own : Base) (offset room : ℕ)
+        → 0 < room
+        → IsWithin basis.zone own (offset + room)
+        → LiesAt it basis.zone own offset room
+    lies_within Base.Area _ _ _ inside = omega only (inside, zoned.is_taken)
+    lies_within (Base.Reg _) _ _ has_bytes (is_anchor, inside) =
+        let (pinned, is_result, is_lent, above) = anchored (omega only (has_bytes, inside)) in
+        rw (is_anchor, is_result) (pinned, omega only (inside, zoned.has_room, above),
+            λ _. (is_lent, omega only (inside, zoned.has_room)))
 
-    runs_wrapped : At run points tree now (jump_to 0) IsEntered
-    runs_wrapped = by_jump 0 body.at_entry (from_entry body.finds)
+    lies :
+        (own : Spot) → IsSpot basis own → LiesAt it basis.zone own.base own.start (padded own.size)
+    lies own is_spot =
+        let (sizes, placed) = zoned.spots own is_spot in
+        elim placed [
+          | inl inside ↦ lies_within own.base own.start _ (omega only sizes) inside
+          | inr (inl (stays, is_own, at_start)) ↦
+              let (pinned, above, _) = staying own.local stays in
+              rw (is_own, sizes.0) (pinned, omega only (above, at_start),
+                  λ never. absurd (grind_qf only (never, at_start, zoned.has_anchor)))
+          | inr (inr (parameter, stays, is_other, early, inside)) ↦
+              let (pinned, above, _) = staying parameter stays in
+              rw is_other (pinned, omega only (above, inside),
+                λ never. absurd (grind_qf only (never, early, zoned.has_anchor)))
+        ]
 
-mod _ {graph : Graph} {declared last : Lowering} {shared : Shared} (input : Input)
-    (body : Body graph declared last shared input.id (function_of input.function)) (floats : Floats)
-    (needs : Needs) (wrapper : Wrapper) (code : Code) where
-  pub begins_wrapped :
-      IsForFrame input graph shared wrapper
-      → (input.layouts ≡ declared.layouts.now) × AreFrom input.known declared.signatures.now
-      → AreWithin last.slots (function_of input.function).generics needs
-      → SuitsNeeds (plan_of input needs)
-      → InEachCall input
-          (names_of graph)
-          floats needs wrapper code
-          (mid_of graph)
-          λ scene site start starts.
-            BeginsWrapped scene
-              (function_of input.function)
-              (mid_of graph)
-              site start starts wrapper
-  unfolding MidGraph.graph
-  begins_wrapped is_for has_inputs has_slots suits _ _ _ is_linked site start is_callee is_first_way
-        starts cpu area at_entry placed below typed now bytes wrapped is_waiting =
-      let call =
-        wrapped_call _ (function_of input.function) (mid_of graph) site start starts wrapper cpu
-          area at_entry placed below in
-      let is_call : IsCall graph declared call = record {
-        input = input;
-        needs = needs;
-        is_linked = is_linked;
-        is_function = (refl, is_callee);
-        is_generic = is_for.made.is_generic;
-        has_layouts = has_inputs.0;
-        has_signatures = has_inputs.1;
-        has_names = refl;
-        has_area = refl;
-        is_first_way = is_first_way;
-      } in
-      knowing_more call.frame (mid_of graph) _ _
-        (λ _ _ (junk, is_state, same). (_, is_state, ((junk, refl), same)))
-        ((runs_wrapped call is_call body wrapper is_for has_slots suits typed now bytes wrapped
-            (no_points (mid_of graph))).goes
-          is_waiting)
+    abbrev IsOnASide : (start room : ℕ) → Type 0
+    IsOnASide start room =
+        ((base it ≤ start) × (start + room ≤ base it + basis.zone.end))
+        ⊎ (IsInCallers it start room
+            × ((address : ℕ)
+                → in_range (range start room) address ≡ true
+                → is_private (setting it.call) now.memory address ≡ true))
+
+    either_side : (own : Base) (offset room : ℕ)
+        → 0 < room
+        → IsWithin basis.zone own (offset + room)
+        → IsOnASide (origin it own + offset) room
+    either_side Base.Area _ _ _ inside = inl (omega only inside)
+    either_side (Base.Reg register) offset room has_bytes inside =
+        let (_, above, lent) = lies_within (Base.Reg register) offset room has_bytes inside in
+        let (is_lent, within) = lent (rw inside.0 (grind_qf only)) in
+        inr (above,
+          λ address here.
+            (settled.result_is_own address (is_lent, grind_qf only (here, within))).is_hidden)
+
+    side_of : (own : Spot)
+        → IsSpot basis own
+        → (0 < room_of it own.local) × IsOnASide (start_of it own) (room_of it own.local)
+    side_of own is_spot =
+        let (sizes, placed) = zoned.spots own is_spot in
+        (omega only sizes,
+          elim placed [
+            | inl inside ↦
+                rw (← sizes.0) (either_side own.base own.start _ (omega only sizes) inside)
+            | inr (inl (stays, is_own, at_start)) ↦
+                let (_, above, hidden) = staying own.local stays in
+                let begins : start_of it own ≡ it.pin own.local = rw is_own (omega only at_start) in
+                rw begins (inr (above, hidden))
+            | inr (inr (parameter, stays, is_other, _, inside)) ↦
+                let (_, above, hidden) = staying parameter stays in
+                let begins : start_of it own ≡ it.pin parameter + own.start = rw is_other refl in
+                rw (begins, ← sizes.0)
+                  (inr (omega only (above, inside),
+                    λ address here. hidden address (grind_qf only (here, inside))))
+          ])
+
+    is_apart : (own : Spot) (other address : ℕ)
+        → IsSpot basis own
+        → in_range (range (start_of it own) (room_of it own.local)) address ≡ true
+        → ¬ (is_home_of hidden other address ≡ true)
+    is_apart own other address is_spot within is_home =
+        let above = still_above other address is_home in
+        elim (side_of own is_spot).1 [
+          | inl below ↦ grind_qf only (within, below, above)
+          | inr (beyond, _) ↦
+              grind_qf only (within, beyond, above, it.call.is_placed.is_inside, it.call.is_below)
+        ]
+
+    pub are_spots : AreSpots hidden spot had_none depth now
+    are_spots = record {
+      lie = λ local start found.
+          let (own, same, is_spot, is_start) = spot_found local start found in
+          let (has_bytes, side) = side_of own is_spot in
+          rw (← same, is_start)
+            (elim side [
+              | inl below ↦ inl (omega only (has_bytes, below, zoned.is_taken))
+              | inr (beyond, _) ↦ inr beyond
+            ]);
+      are_apart = λ local start address other found within.
+          let (own, same, is_spot, is_start) = spot_found local start found in
+          is_apart own other address is_spot (rw (← same, is_start) at within);
+      are_hidden = λ local start address found within above.
+          let (own, same, is_spot, is_start) = spot_found local start found in
+          let inside = rw (← same, is_start) at within in
+          elim (side_of own is_spot).1 [
+            | inl below ↦ absurd (
+                grind_qf only (inside, below, above, zoned.is_taken, it.call.is_placed.is_inside,
+                  it.call.is_below))
+            | inr (_, hidden_there) ↦ hidden_there address inside
+          ];
+    }
+
+    pub overlays :
+        {graph : Graph} {pass : Lowering} (fits : Fits it graph pass) (same : fixed pass ≡ basis)
+        → Overlays (final fits same) basis
+    overlays fits same = record {
+      has_types = zoned.has_types;
+      are_open = λ local is_own. rw (still_open local is_own) (
+          opens (is_unread basis local) (is_rooted_in basis local) (get_or basis.lent local false)
+            (is_bare_in basis local) (is_shared_in basis local) (ltb local (length basis.homes))
+            is_own (bare_exists local));
+      is_lending = record {
+        has_types = zoned.has_types;
+        are_pointed = λ _ is_it. rw is_it refl;
+        have_sizes = λ local home _. zoned.bare_sizes local home;
+        has_mirrors = λ _. refl;
+      };
+      cedes = λ _. refl;
+      have_no_home = λ local is_own is_hidden.
+          let other : is_lent_in basis local ≡ false = grind_qf only is_hidden in
+          rw other (same_home local is_own ∙ rw is_hidden refl);
+      are_plain = λ local is_own.
+          Pointing.either_home overlaid (is_lent_in basis) (λ home. is_overlaid home ≡ false) local
+            (λ _. refl) λ _. ap is_overlaid (same_home local is_own) ∙ is_unshared local;
+      are_spots = λ own is_spot.
+          let other : is_lent_in basis own.local ≡ false =
+            grind_qf only (spot_is_shared basis own is_spot) in
+          (rw (other, at_spot own is_spot) refl, (zoned.spots own is_spot).0, lies own is_spot);
+      are_apart = λ local other address is_spot is_home.
+          by_test (is_shared_in basis local)
+            (λ is_it.
+              let (own, is_local, found) = shared_has_spot basis local is_it in
+              let is_kept : is_lent_in basis local ≡ false = grind_qf only is_it in
+              is_apart own other address found
+                (rw (← is_local, at_spot own found) at (rw is_kept at is_spot))
+                (Overlaying.was_home hidden spot had_none other address (
+                  Pointing.was_home overlaid (is_lent_in basis) (are_free fits same) other address
+                    is_home)))
+            λ is_own.
+              Pointing.either_home overlaid (is_lent_in basis)
+                (λ home. ¬ (covers (spot_of home) (room_of it local) address ≡ true)) local
+                (λ _. false≢true)
+                (λ _ never.
+                  false≢true
+                    (rw (same_home local is_own, has_no_spot hidden is_unshared local) at never))
+                is_spot;
+    }

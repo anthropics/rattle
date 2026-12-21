@@ -1,259 +1,86 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes each block whole, with the tails to which it jumps, and checks where its end goes.
+//! After allocation, blocks that end in the same lines and go on to the same places jump to one
+//! copy of those lines. `search` does that, and `apart` writes each block out whole again, for
+//! `check_alloc` to hold against the function before allocation.
 
-ghost { from Rattle.alloc_theory.specs.Merged use Lands, Merged };
-ghost { from Rattle.ids.specs.Rows use rows };
-ghost {
-  from Rattle.tails.specs.Apart use
-    AllGo, Begun, Followed, Goes, Landing, Named, Skipping, Written, going
-};
+#![targets("x86_64-linux")]
+#![total]
+
+mod alike;
+pub mod apart;
+mod search;
+
+ghost { from Rattle.alloc_theory.specs.Merged use Merged };
 ghost { from Rattle.wide_low.specs.Graph use graph };
-ghost { from Rattle.wide_low.specs.Grown use Appended, Grew, Sized };
-ghost { from Rattle.wide_low.specs.TheConstants use INSTS };
+ghost { from Rattle.wide_low.specs.Grown use Sized };
 
-use crate::{Told, Ways};
-use ids::{Label, Run};
-use low_func::target::{FuncOf, Machine};
-use low_func::{build, rows};
-use support::run;
-use wide_low::{BLOCKS, Func, Term};
+use ids::Label;
+use low_func::target::FuncOf;
+use low_pairs::Paired;
+use wide_low::{BLOCKS, Block, Func, INSTS};
 
-/// The end, with these ways where it is a jump or a branch.
-pub fn going<C: Copy>(term: Term<C>, ways: Ways) -> Term<C>
-    ensures { result ≡ going term ways }
-{
-    match term {
-        Term::Jmp { .. } => Term::Jmp { to: ways.yes },
-        Term::Jcc { cond, .. } => Term::Jcc {
-            cond,
-            yes: ways.yes,
-            no: ways.no,
-        },
-        Term::JccEither { .. } | Term::Table { .. } | Term::Ret | Term::Trap => term,
-    }
+/// Where a block's end went before the search, as far as it named labels.
+#[derive(Clone, Copy)]
+pub struct Ways {
+    pub yes: Label,
+    pub no: Label,
 }
 
-fn copy_rows<O: Copy, C>(f: &Func<O, C>, insts: Run, out: &mut Func<O, C>)
-    requires { Sized out.old × (insts.first + insts.len ≤ INSTS) }
+/// What the search tells `apart`, which checks what it uses.
+#[derive(Drop)]
+pub struct Told {
+    /// The function's blocks before the search.
+    pub nblocks: usize,
+    pub ways: [Ways; BLOCKS],
+    /// How many jumps lead from the block to the one that holds its last line and its end.
+    pub hops: [u32; BLOCKS],
+}
+
+/// The pass's tables, lent for each function.
+#[derive(Drop)]
+pub struct Scratch<C: Copy> {
+    /// The blocks as they were before the search.
+    pub kept: [Block<C>; BLOCKS],
+    pub nkept: usize,
+    pub nrows: usize,
+    pub lists: search::Lists,
+    pub told: Told,
+    pub last: [Label; BLOCKS],
+    /// The latest function's shared form was refused.
+    pub was_refused: bool,
+}
+
+/// Makes blocks of `f` jump to common tails, and writes to `whole` each block with its tails in
+/// line. Where it returns false, `f` has changed all the same.
+pub fn share<M: Paired>(f: &mut FuncOf<M>, whole: &mut FuncOf<M>, s: &mut Scratch<M::Cond>) -> bool
+    requires { Sized f.old × Sized whole.old }
     ensures {
-        Sized out.new
-        × (out.new.full ≡ false → Appended out.old out.new (rows f.now.insts insts))
-        × Grew out.old out.new
+        Sized f.new
+        × Sized whole.new
+        × (result ≡ true → Merged (graph M-Machine.target whole.new) (graph M-Machine.target f.new))
     }
 {
-    for row in insts.first..insts.first + insts.len {
-        build::push(out, *rows::inst(f, row as usize));
+    for b in 0..f.nblocks {
+        s.kept[b] = f.blocks[b];
     }
+    s.nkept = f.nblocks;
+    s.nrows = f.ninsts;
+    search::share::<M>(f, &mut s.lists, &mut s.told);
+    apart::write::<M>(f, &s.told, &mut s.last, whole)
 }
 
-/// Copies the rows of the block and of those to which it jumps. Returns the last of them.
-fn follow<M: Machine>(f: &FuncOf<M>, block: Label, hops: u32, out: &mut FuncOf<M>) -> Option<Label>
-    requires { Sized f.now × Sized out.old × (block.id < f.now.nblocks) }
-    ensures {
-        Sized out.new
-        × Followed M-Machine.target f.now block.id out.old out.new result
-        × Grew out.old out.new
-    }
+/// Gives `f` the blocks and the count of rows that it had before the last `share`. `share` never
+/// fills the table of rows, so `full` stands.
+pub fn undo<O, C: Copy>(f: &mut Func<O, C>, s: &Scratch<C>)
+    requires { Sized f.old }
+    ensures { Sized f.new }
 {
-    let mut at = block;
-    let mut left = hops;
-    loop {
-        let row = rows::block(f, at.id as usize);
-        if !run::within(row.insts, wide_low::INSTS) {
-            return None;
-        }
-        copy_rows(f, row.insts, out);
-        if left == 0 {
-            return Some(at);
-        }
-        match row.term {
-            Term::Jmp { to } if (to.id as usize) < f.nblocks => at = to,
-            _ => return None,
-        }
-        left -= 1;
+    let count = s.nkept.min(BLOCKS);
+    for b in 0..count {
+        f.blocks[b] = s.kept[b];
     }
-}
-
-/// Whether the first block of `f` comes to the second, past blocks that only jump.
-fn goes_on<M: Machine>(f: &FuncOf<M>, from: Label, to: Label) -> bool
-    requires { Sized f.now }
-    ensures { result ≡ true → Skipping M-Machine.target f.now from.id to.id }
-{
-    let mut at = from;
-    let mut left = f.nblocks;
-    while at.id != to.id {
-        if left == 0 || at.id as usize >= f.nblocks {
-            return false;
-        }
-        let row = rows::block(f, at.id as usize);
-        match row.term {
-            Term::Jmp { to: next } if row.insts.len == 0 => at = next,
-            _ => return false,
-        }
-        left -= 1;
-    }
-    true
-}
-
-/// Whether a jump of `whole` to the first block comes to the second, past blocks that only jump in
-/// `whole` and then in `f`. It goes ahead in `f` only of a block that does something in `whole`.
-fn lands<M: Machine>(f: &FuncOf<M>, whole: &FuncOf<M>, from: Label, to: Label) -> bool
-    requires { Sized f.now × Sized whole.now }
-    ensures { result ≡ true → Landing M-Machine.target f.now whole.now from.id to.id }
-{
-    let mut at = from;
-    let mut left = BLOCKS;
-    while at.id != to.id {
-        if at.id as usize >= whole.nblocks {
-            return false;
-        }
-        let row = rows::block(whole, at.id as usize);
-        if row.insts.len > 0 {
-            return run::within(row.insts, wide_low::INSTS) && goes_on::<M>(f, at, to);
-        }
-        match row.term {
-            Term::Jmp { to: next } => at = next,
-            Term::Jcc { .. }
-            | Term::JccEither { .. }
-            | Term::Table { .. }
-            | Term::Ret
-            | Term::Trap => return goes_on::<M>(f, at, to),
-        }
-        if left == 0 {
-            return false;
-        }
-        left -= 1;
-    }
-    true
-}
-
-/// The same, where the second is a block of `f`.
-fn arrives<M: Machine>(f: &FuncOf<M>, whole: &FuncOf<M>, from: Label, to: Label) -> bool
-    requires { Sized f.now × Sized whole.now }
-    ensures {
-        result ≡ true
-        → f.now.full ≡ false
-        → whole.now.full ≡ false
-        → Lands (graph M-Machine.target whole.now) (graph M-Machine.target f.now) from.id to.id
-    }
-{
-    if to.id as usize >= f.nblocks {
-        return false;
-    }
-    lands::<M>(f, whole, from, to)
-}
-
-/// Whether the ways come to where the end goes.
-fn goes<M: Machine>(f: &FuncOf<M>, whole: &FuncOf<M>, ways: Ways, term: Term<M::Cond>) -> bool
-    requires { Sized f.now × Sized whole.now }
-    ensures { result ≡ true → Goes M-Machine.target f.now whole.now ways term }
-{
-    match term {
-        Term::Jmp { to } => arrives::<M>(f, whole, ways.yes, to),
-        Term::Jcc { yes, no, .. } => {
-            if !arrives::<M>(f, whole, ways.yes, yes) {
-                return false;
-            }
-            arrives::<M>(f, whole, ways.no, no)
-        }
-        Term::Table { cases, .. } => run::within(cases, f.ncases),
-        Term::JccEither { .. } => true,
-        Term::Ret => true,
-        Term::Trap => true,
-    }
-}
-
-fn begin<M: Machine>(f: &FuncOf<M>, nblocks: usize, out: &mut FuncOf<M>)
-    requires { Sized f.now × Sized out.old × (nblocks ≤ f.now.nblocks) }
-    ensures { Sized out.new × (out.new.full ≡ false → Begun f.now nblocks out.new) }
-{
-    build::clear::<M>(out, f.id, nblocks);
-    out.outgoing = f.outgoing;
-    out.area = f.area;
-    out.nregs = f.nregs;
-    out.nxmms = f.nxmms;
-    for k in 0..f.ncases {
-        build::push_case(out, f.cases[k]);
-    }
-}
-
-/// Writes the blocks, and notes in `last` whose end each has.
-fn write_blocks<M: Machine>(
-    f: &FuncOf<M>,
-    told: &Told,
-    last: &mut [Label; BLOCKS],
-    out: &mut FuncOf<M>,
-) -> bool
-    requires {
-        Sized f.now
-        × Sized out.old
-        × (told.now.nblocks ≤ f.now.nblocks)
-        × (out.old.full ≡ false → Begun f.now told.now.nblocks out.old)
-    }
-    ensures {
-        Sized out.new
-        × (result ≡ true
-            → Named f.now last.new told.now.nblocks
-              × Written M-Machine.target f.now told.now last.new out.new told.now.nblocks)
-    }
-{
-    for b in 0..told.nblocks {
-        let block = Label { id: b as u32 };
-        build::start(out, block);
-        let Some(end) = follow::<M>(f, block, told.hops[b], out) else {
-            return false;
-        };
-        last[b] = end;
-        let term = rows::block(f, end.id as usize).term;
-        build::end(out, block, going(term, told.ways[b]), 0);
-    }
-    true
-}
-
-fn all_go<M: Machine>(f: &FuncOf<M>, told: &Told, last: &[Label; BLOCKS], whole: &FuncOf<M>) -> bool
-    requires {
-        Sized f.now
-        × Sized whole.now
-        × (told.now.nblocks ≤ f.now.nblocks)
-        × Named f.now last.now told.now.nblocks
-    }
-    ensures { result ≡ true → AllGo M-Machine.target f.now told.now last.now whole.now told.now.nblocks }
-{
-    for b in 0..told.nblocks {
-        let term = rows::block(f, last[b].id as usize).term;
-        if !goes::<M>(f, whole, told.ways[b], term) {
-            return false;
-        }
-    }
-    true
-}
-
-/// Returns whether `out` is `f` with each of its first blocks whole.
-pub fn write<M: Machine>(
-    f: &FuncOf<M>,
-    told: &Told,
-    last: &mut [Label; BLOCKS],
-    out: &mut FuncOf<M>,
-) -> bool
-    requires { Sized f.now × Sized out.old }
-    ensures {
-        Sized out.new × (result ≡ true → Merged (graph M-Machine.target out.new) (graph M-Machine.target f.now))
-    }
-{
-    if f.full {
-        return false;
-    }
-    if told.nblocks > f.nblocks {
-        return false;
-    }
-    begin::<M>(f, told.nblocks, out);
-    if !write_blocks::<M>(f, told, last, out) {
-        return false;
-    }
-    if out.full {
-        return false;
-    }
-    all_go::<M>(f, told, last, out)
+    f.nblocks = count;
+    f.ninsts = s.nrows.min(INSTS);
 }

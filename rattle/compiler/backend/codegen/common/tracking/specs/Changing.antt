@@ -1,46 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What code may change beside its result: temporaries, scratch bytes and spills.
+-- Values that a word holds, and copies.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mid.specs.Meaning use Regs
-from Rattle.o3_interface.specs.Frame use is_spill
-from Rattle.o3_tracking.specs.Homes use uses
-from Rattle.o3_tracking.specs.Known use Run, Scope, base
-from Rattle.o3_tracking.specs.Statements use Facts
-from Rattle.wide_run.specs.Run use AreBytes, Bytes
-from RattleLanguage.Syntax use Local
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.mid.specs.Graph use Code
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Homes use IsImage
+from Rattle.o3_tracking.specs.Known use Known, Run
+from Rattle.o3_tracking.specs.Operands use image_of
+from Rattle.o3_tracking.specs.Within use Sets, Taken
+from Rattle.x64_refinement.specs.Internal.Value.Typing use value_size
+from RattleDenotation.Expressions use read
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Syntax use Local, Operand, Rvalue, intrinsic
+from RattleLanguage.Value use Value
 from std.Bool use Bool, false, true
 from std.Logic use ◌⊎◌
+from std.Option use some
 from std.Path use ◌≡◌
 
-mod _ (it : Run) (scope : Scope) where
-  -- The area above the scope's depth.
-  abbrev pub IsScratch : (address : ℕ) → Type 0
-  IsScratch address = (base it + scope.depth ≤ address) × (address < base it + it.call.scene.area)
+abbrev pub has_word : Value → Bool
+has_word Value.unit = false
+has_word (Value.any_bytes _ _) = false
+has_word (Value.aggregate _ _ _) = false
+has_word _ = true
 
-  -- Code may change temporaries, scratch bytes, and what passes these tests.
-  pub record Changes (register_may : ℕ → Bool) (AddressMay : ℕ → Type 0) (regs : Regs)
-      (bytes : Bytes) (new_regs : Regs) (new : Bytes) : Type 0 where
-    pub registers : (register : ℕ)
-        → (it.plan.is_pinned register ≡ true)
-          ⊎ ((local : Local) × (uses (it.plan.home local) register ≡ true))
-        → register_may register ≡ false
-        → new_regs register ≡ regs register
-    pub memory : (address : ℕ)
-        → (new address ≡ bytes address)
-          ⊎ ((IsScratch address ⊎ AddressMay address) × (new address < 256))
+-- All but a few intrinsics take one action.
+abbrev pub IsOneAction : Rvalue → Type 0
+IsOneAction (intrinsic _ _) = ⊥
+IsOneAction _ = Unit
 
 mod _ (it : Run) where
-  abbrev pub AreAlike : (seen new : Bytes) → Type 0
-  AreAlike seen new =
-      (address : ℕ) → is_spill it.call.frame address ≡ false → new address ≡ seen address
+  -- It has the bytes of the operand's value, and registers hold it in the same way.
+  pub record IsLike (known : Known) (source : Operand) (value new : Value) : Type 0 where
+    pub image : Mir.Bytes
+    pub is_image : IsImage it.context.declarations new image
+    pub same_size :
+        value_size it.context.declarations new ≡ value_size it.context.declarations value
+    pub same_bytes : (i : ℕ)
+        → i < value_size it.context.declarations value
+        → image i ≡ image_of it.context known source i
+    pub same_kind : (new ≡ value) ⊎ ((has_word value ≡ true) × (has_word new ≡ true))
 
-  abbrev pub IgnoresSpills : Facts → Type 0
-  IgnoresSpills Then =
-      (regs : Regs) (seen new : Bytes)
-      → AreBytes new
-      → AreAlike seen new
-      → Then regs seen
-      → Then regs new
+  -- The code gives the local the operand's bytes, whatever value they are taken for.
+  abbrev pub Copies : Taken → (from to : Code) → Local → Operand → Type 0
+  Copies taken from to target source =
+      (known : Known) (now : MirState) (value new : Value)
+      → read it.context known.locals source ≡ some value
+      → IsLike known source value new
+      → Sets it taken from to known now (λ _ _. Unit) target new

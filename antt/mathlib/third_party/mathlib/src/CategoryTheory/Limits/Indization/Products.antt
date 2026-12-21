@@ -1,131 +1,294 @@
--- Copyright (c) 2024 Markus Himmel. All rights reserved.
+-- Copyright (c) 2024 Paul Reichert. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Paul Reichert
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ind-objects are closed under products
+-- # Colimits of connected index categories
 --
--- We show that if `C` admits products indexed by `α`, then `IsIndObject` is closed under taking
--- products in `𝒞 ᵒᵖᶜ ⥤ Type κ` indexed by `α`. This will imply that the functor
--- `Ind C ⥤ 𝒞 ᵒᵖᶜ ⥤ Type κ` creates products indexed by `α` and that the functor `𝒞 ⥤ Ind C`
--- preserves them.
+-- This file proves two characterizations of connected categories by means of colimits.
 --
--- ## References
--- * [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006], Prop. 6.1.16(ii)
+-- ## Characterization of connected categories by means of the unit-valued functor
+--
+-- First, it is proved that a category `C` is connected if and only if `colim F` is a singleton,
+-- where `F : 𝒞 ⥤ Type μ` and `F.obj _ ≡ PUnit` (for arbitrary `μ`).
+--
+-- See `Types.IsConnected-iff_colimit-const_punit_functor-iso-PUnit` for the proof of this
+-- characterization and `Types.const_punit_functor` for the definition of the constant functor used
+-- in the statement. A formulation based on `IsColimit` instead of `colimit` is given in
+-- `Types.IsConnected-iff_IsColimit-p_unit_cocone`.
+--
+-- The "if" direction is also available directly in several formulations: For connected index
+-- categories `C`, `PUnit {μ}` is a colimit of the `Types.const_punit_functor`, where `μ` is
+-- arbitrary. See `Types.has_colimit_const_punit_functor`, `Types.is_colimit_punit_cocone` and
+-- `Types.colimit_const_punit_iso_punit`.
+--
+-- ## Final functors preserve connectedness of categories (in both directions)
+--
+-- `Functor.IsConnected-iff_of_Final` proves that the domain of a final functor is connected if and
+-- only if its codomain is connected.
+--
+-- ## Tags
+--
+-- unit-valued, singleton, colimit
 
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.Filtered.Basic use IsFiltered, Pi-is_filtered
-use mathlib.CategoryTheory.Functor.Basic.Functor
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Filtered use
-    has_filtered_colimits_of_size_of_has_colimits_of_size
-from mathlib.CategoryTheory.Limits.FilteredColimitCommutesProduct use
-    Functor-is_ipc_of_shape, colimit_pointwise_product_to_product_colimit,
-    is_ipc_of_shape_of_is_ipc_of_small, is_ipc_type, is_iso_colimit_pointwise_product,
-    pointwise_product
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
-    functor_category_has_colimit, functor_category_has_limit, functor_category_has_limits_of_shape
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-from mathlib.CategoryTheory.Limits.Indization.IndObject use IndObjectPresentation, IsIndObject
-use mathlib.CategoryTheory.Limits.Indization.IndObject.IndObjectPresentation
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.IsConnected use
+    CategoryTheory-IsConnected-mere, CategoryTheory-IsConnected-to_is_preconnected, Zigzag,
+    constant_of_preserves_morphisms
+use mathlib.CategoryTheory.IsConnected.Zag
+use mathlib.CategoryTheory.IsConnected.Zigzag
+use mathlib.CategoryTheory.Limits as Up
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasProduct-of, ∏ᶜ⟨◌⟩
-from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit, Types-has_colimits_of_size
-from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limits_of_shape
-from mathlib.CategoryTheory.Limits.Types.Products use Types-has_products_type
-from mathlib.CategoryTheory.Limits.Yoneda use yoneda_functor_preserves_limits
-use mathlib.CategoryTheory.Pi.Basic.CategoryTheory
-from mathlib.CategoryTheory.Yoneda use yoneda
-from mathlib.Prelude.Base use Coded, El-encodes, U, U-coded, Π_coded, Π_encodes
-from mathlib.Prelude.Basic use Opposite-coded, ◌∘◌
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial, IsTerminal
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use
+    HasInitial, HasTerminal, initial_is_initial, terminal_is_terminal
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit
+use mathlib.CategoryTheory.NatTrans.NatTrans
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Classical
+use mathlib.Core.Prelude.PUnit
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Relation.Relation
+from mathlib.Prelude.Base use
+    Coded, El-encodes, El-mere, Nonempty, PUnit, U, U-coded, fun_ext, in_eq, nonempty_elim, obtain₂,
+    refl, Π_encodes, ⇓, ≡_encodes, ◌↔◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Opposite-coded, PUnit-coded, Sigma, Subsingleton
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Discrete, Discrete-coded, Functor-category, Functor-coded,
-    HasLimit-encodes, HasLimitsOfShape, PreservesLimitsOfShape-preserves_limit,
-    PreservesLimitsOfSize-preserves_limits_of_shape, SmallCategory, as_iso, colimit,
-    colimit-is_colimit, discrete_category, has_limit_of_has_limits_of_shape, limit, types, ⌜◌⌝,
-    ⌜◌⌝ₛ, ◌ᵒᵖᶜ, ◌≅⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
-pub mod IsIndObject where
-  pub from mathlib.CategoryTheory.Limits.Indization.FilteredColimits.IsIndObject use colimit
-  pub from mathlib.CategoryTheory.Limits.Indization.IndObject.IsIndObject use
-      limit-comp-yoneda, map, presentation
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, Cocone, Functor-coded, HasColimit, IsColimit, Iso-coded, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe,
+    colimit, colimit-is_colimit, colimit-iso_colimit_cocone, colimit-ι, types, 𝟙ᶠ, ⌜◌⌝, ◌≅◌, ◌⥤◌
+from std.List use [], ◌∷◌
+use std.Logic.Iff
 
-mod Limits where
-  pub mod Pi where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use iso_limit, map_iso
+pub mod CategoryTheory where
+  pub from mathlib.CategoryTheory.IsConnected.CategoryTheory use
+      IsConnected, IsConnected-is_nonempty, IsPreconnected
 
-mod Root where
-  pub from mathlib.Prelude.Category use colimit
+  pub mod IsConnected where
+    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use
+        of_zigzag, op_iff_IsConnected
 
-pub mod IsIndObject where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    mod _ (h : (g : α → C) → IsIndObject (∏ᶜ⟨ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝ ⟩ ((yoneda 𝒞).obj ∘ g))) where
-      pub pi : (f : α → 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) (hf : (a : α) → IsIndObject (f a))
-          → IsIndObject (∏ᶜ⟨ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝ ⟩ f)
-      pi f hf =
-          let instance c₀ = cd in
-          let instance c₁ = fl in
-          let instance c₂ = ins in
-          map e.inv ⦃isoη = Iso.is_iso_inv e⦄ (colimit _ ⦃ℐ = pc⦄ G λ i. h λ a. (P a).F.obj (i a))
-        where
-          P : (a : α) → IndObjectPresentation (f a)
-          P a = presentation (hf a)
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, Initial, final_op_of_initial
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  unfoldable pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor use ColimitTypeRelᵖ
 
-          cd : (a : α) → Coded (P a).I.carrier
-          cd a = (P a).I.coded
+  pub mod Final where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use colimit_iso
 
-          ins : (a : α) → SmallCategory (P a).I.carrier
-          ins a = (P a).ℐ
+mod IsTerminal where
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from
 
-          fl : (a : α) → IsFiltered (P a).ℐ
-          fl a = IndObjectPresentation.I-is_filtered (P a)
+mod Iso where
+  pub from mathlib.CategoryTheory.HomCongr.Iso use iso_congr_left
+  pub from mathlib.CategoryTheory.Types.Basic.Iso use to_equiv
 
-          pc : Category {κ, κ} ((a : α) → (P a).I.carrier)
-          pc =
-              let instance code₁ : (a : α) → Coded (presentation (hf a)).I.carrier =
-                λ a. (presentation (hf a)).I.coded in
-              CategoryTheory.pi (λ a. (P a).I.carrier) ⦃𝒞 = ins⦄
+mod List where
+  pub from mathlib.Data.List.Chain.List use is_chain-singleton
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last
 
-          F : (a : α) → (P a).ℐ ⥤ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)
-          F a = Functor.comp ⦃𝒞 = (P a).ℐ⦄ (P a).F (yoneda 𝒞)
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons-cons
 
-          G : pc ⥤ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)
-          G = pointwise_product ⦃cI = λ a. (P a).I.coded⦄ ⦃ℐ = ins⦄ F
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-          e :
-              let instance c₀ = cd in
-              ∏ᶜ⟨ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝ ⟩ f ≅⟨ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝ ⟩ Root.colimit ⦃𝒥 = pc⦄ G
-          e =
-              let instance c₀ = cd in
-              let instance c₁ = fl in
-              let instance c₂ = ins in
-              Iso.trans
-                (Limits.Pi.map_iso λ s.
-                  IsColimit.cocone_point_unique_up_to_iso (P s).is_colimit
-                    (colimit-is_colimit (F s)))
-                (Iso.symm (as_iso
-                    (colimit_pointwise_product_to_product_colimit ⦃cI = λ a. (P a).I.coded⦄ F)))
+mod TypeCat where
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext,
+        to_fun_apply
 
-      pub limit_of_Discrete :
-          (F : ⌜ Discrete α ⌝ₛ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) (hF : (a : Discrete α) → IsIndObject (F.obj a))
-          → IsIndObject (limit F)
-      limit_of_Discrete F hF =
-          let e =
-            Limits.Pi.iso_limit F
-              ⦃proαX = record {
-                out =
-                    HasLimit.enc _
-                      (functor_category_has_limit (Discrete.functor _ λ x. F.obj (Discrete.mk x)));
-              }⦄ in
-          map e.hom ⦃isoη = Iso.is_iso_hom e⦄ (pi _ λ a. hF (Discrete.mk a))
+pub mod Types where
+  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use
+      Nonempty-of_Nonempty-colimit, colimit-eq, colimit-sound, jointly_surjective'
 
-    pub limit_of_Discrete_of_HasLimitsOfShape :
-        ⦃losαC : HasLimitsOfShape ⌜ Discrete α ⌝ₛ 𝒞⦄ (F : ⌜ Discrete α ⌝ₛ ⥤ 𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)
-        (hF : (a : Discrete α) → IsIndObject (F.obj a))
-        → IsIndObject (limit F)
-    limit_of_Discrete_of_HasLimitsOfShape F hF =
-        limit_of_Discrete
-          (λ g.
-            let e = HasLimit.iso_of_nat_iso (Discrete.comp_nat_iso_discrete g (yoneda _)) in
-            map e.hom ⦃isoη = Iso.is_iso_hom e⦄ (limit-comp-yoneda (Discrete.functor _ g)))
-          F hF
+pub mod Types where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) where
+    -- The functor mapping every object to `PUnit`.
+    abbrev pub const_punit_functor {μ} : 𝒞 ⥤ ⌜ U {μ} ⌝
+    const_punit_functor = (Functor.const 𝒞 ⌜ U ⌝).obj ⟨ PUnit ⟩
+
+    -- The cocone on `const_punit_functor` with cone point `PUnit`.
+    abbrev pub p_unit_cocone {μ} : Cocone ⦃𝒥 = 𝒞⦄ ⦃𝒞 = types {μ}⦄ const_punit_functor
+    p_unit_cocone = record { pt = ⟨ PUnit ⟩; ι = 𝟙ᶠ const_punit_functor }
+
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub p_unit_cocone-ι {μ} : (p_unit_cocone {ℓ, κ, μ} 𝒞).ι ≡ 𝟙ᶠ (const_punit_functor 𝒞)
+    p_unit_cocone-ι = refl
+
+    pub p_unit_cocone-pt {μ} : (p_unit_cocone {ℓ, κ, μ} 𝒞).pt ≡ ⟨ PUnit ⟩
+    p_unit_cocone-pt = refl
+
+  -- If `C` is connected, the cocone on `const_punit_functor` with cone point `PUnit` is a
+  -- colimit cocone.
+  unfoldable pub is_colimit_punit_cocone {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃conC : CategoryTheory.IsConnected 𝒞⦄
+      → IsColimit ⦃𝒥 = 𝒞⦄ (p_unit_cocone {ℓ, κ, μ} 𝒞)
+  is_colimit_punit_cocone {C} 𝒞 ⦃conC⦄ = record {
+    desc = λ s. (⇓ s.ι).app (Classical.of_nonempty ⦃neα = conC.is_nonempty⦄);
+    fac' =
+        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe in
+        λ s j.
+          let u = C in
+          let instance i𝒞 = 𝒞 in
+          let instance i = CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒞⦄ in
+          in_eq (
+            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+              ⦃conCFC = TypeCat.Fun.concrete_category⦄
+              (TypeCat.Fun.ext ⦃cX = ((const_punit_functor 𝒞).obj j).coded⦄ ⦃cY = s.pt.coded⦄ (
+                fun_ext λ _.
+                  constant_of_preserves_morphisms ⦃𝒥 = 𝒞⦄ ⦃cα = s.pt.coded⦄
+                    (λ k. ⟦ (⇓ s.ι).app k ⟧ PUnit.unit)
+                    (λ _ _ f. rw (← NatTrans.naturality (⇓ s.ι) f)) Classical.of_nonempty j)));
+    uniq' =
+        unfold CategoryStruct-id in
+        λ s m h.
+          let u = C in
+          let instance c𝒞 = (p_unit_cocone {ℓ, κ, μ} 𝒞).pt.coded in
+          let instance cs = s.pt.coded in
+          in_eq (
+            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+              ⦃conCFC = TypeCat.Fun.concrete_category⦄
+              (TypeCat.Fun.ext
+                (fun_ext λ _. simp (TypeCat.Fun.to_fun_apply, ← h, Category.id-comp ⦃i = types⦄))));
+  }
+
+  instance pub has_colimit_const_punit_functor {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃conC : CategoryTheory.IsConnected 𝒞⦄
+      → HasColimit (const_punit_functor {ℓ, κ, μ} 𝒞)
+  has_colimit_const_punit_functor C ⦃𝒞⦄ = HasColimit.mk' (Nonempty.intro
+        (record { cocone = p_unit_cocone 𝒞; is_colimit = is_colimit_punit_cocone 𝒞 }))
+
+  instance pub subsingleton_colimit_punit {ℓ κ μ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃preC : CategoryTheory.IsPreconnected 𝒞⦄
+      ⦃colC : HasColimit (const_punit_functor {ℓ, κ, μ} 𝒞)⦄
+      → Subsingleton (colimit (const_punit_functor {ℓ, κ, μ} 𝒞)).carrier
+  subsingleton_colimit_punit C ⦃𝒞⦄ = Subsingleton.intro λ a b.
+      obtain₂ (jointly_surjective' a) λ (c : C) _ h. rw (← h) (
+        obtain₂ (jointly_surjective' b) λ (d : C) _ h'. rw (← h') (
+          in_eq (
+            constant_of_preserves_morphisms ⦃cα = (colimit (const_punit_functor 𝒞)).coded⦄
+              (λ x. ⟦ colimit-ι ⦃𝒞 = types {μ}⦄ (const_punit_functor 𝒞) x ⟧ PUnit.unit)
+              (λ _ _ f. colimit-sound f refl) c d)))
+
+  -- Given a connected index category, the colimit of the constant unit-valued functor is `PUnit`.
+  unfoldable pub colimit_const_punit_iso_punit {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃conC : CategoryTheory.IsConnected 𝒞⦄
+      → colimit ⦃𝒥 = 𝒞⦄ (const_punit_functor 𝒞) ≅ ⟨ PUnit {μ} ⟩
+  colimit_const_punit_iso_punit 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      IsColimit.cocone_point_unique_up_to_iso (colimit-is_colimit (const_punit_functor 𝒞))
+        (is_colimit_punit_cocone 𝒞)
+
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    -- Let `F` be a `Type`-valued functor. If two elements `a : F.obj c` and `b : F.obj d` represent
+    -- the same element of `colimit F`, then `c` and `d` are related by a `Zigzag`.
+    pub Zigzag-of_EqvGen-ColimitTypeRel {μ} :
+        (F : 𝒞 ⥤ ⌜ U {μ} ⌝) (c d : Sigma λ (j : C). (F.obj j).carrier)
+        (h : Relation.EqvGen (Functor.ColimitTypeRelᵖ F) c d)
+        → Zigzag 𝒞 c.fst d.fst
+    unfolding Functor.ColimitTypeRelᵖ
+    Zigzag-of_EqvGen-ColimitTypeRel F c d h = Relation.EqvGen.open h λ d.
+        elim d as (λ c d _. Zigzag 𝒞 c.fst d.fst) [
+          | Relation.EqvGen.relᴰ _ _ h ↦ Zigzag.of_hom (Exists.choose h)
+          | Relation.EqvGen.reflᴰ x ↦ Zigzag.refl x.fst
+          | Relation.EqvGen.symmᴰ _ _ (_ → ih) ↦ Zigzag.symm ih
+          | Relation.EqvGen.transᴰ _ _ _ (_ → ih₁) (_ → ih₂) ↦ Zigzag.trans ih₁ ih₂
+        ]
+
+    -- An index category is connected iff the colimit of the constant singleton-valued functor is a
+    -- singleton.
+    pub IsConnected-iff_colimit-const_punit_functor-iso-PUnit {μ} :
+        ⦃colC : HasColimit (const_punit_functor {ℓ, κ, μ} 𝒞)⦄
+        → CategoryTheory.IsConnected 𝒞 ↔ Nonempty (colimit (const_punit_functor 𝒞) ≅ ⟨ PUnit {μ} ⟩)
+    IsConnected-iff_colimit-const_punit_functor-iso-PUnit =
+        let instance i = (colimit (const_punit_functor {ℓ, κ, μ} 𝒞)).coded in
+        (λ x. Nonempty.intro (colimit_const_punit_iso_punit 𝒞 ⦃conC = x⦄),
+          λ x. nonempty_elim x λ h.
+            Zigzag.is_connected
+              ⦃neJ = Nonempty-of_Nonempty-colimit (Nonempty.intro (⟦ h.inv ⟧ PUnit.unit))⦄
+              λ c d.
+                Zigzag-of_EqvGen-ColimitTypeRel _ (Sigma.mk c PUnit.unit) (Sigma.mk d PUnit.unit)
+                  (colimit-eq (Injective.unfold (Equiv.injective (Iso.to_equiv h)) _ _ refl)))
+
+    pub IsConnected-iff_IsColimit-p_unit_cocone {μ} :
+        CategoryTheory.IsConnected 𝒞 ↔ Nonempty (IsColimit (p_unit_cocone {ℓ, κ, μ} 𝒞))
+    IsConnected-iff_IsColimit-p_unit_cocone =
+        (λ i. Nonempty.intro (is_colimit_punit_cocone 𝒞 ⦃conC = i⦄),
+          λ x. nonempty_elim x λ h.
+            let this : HasColimit (const_punit_functor 𝒞) = HasColimit.mk' (Nonempty.intro
+                (record { cocone = p_unit_cocone 𝒞; is_colimit = h })) in
+            (Up.IsConnected.Types.IsConnected-iff_colimit-const_punit_functor-iso-PUnit _
+                ⦃colC = this⦄).1
+              (Nonempty.intro (
+                colimit-iso_colimit_cocone ⦃colF = this⦄
+                  (record { cocone = p_unit_cocone 𝒞; is_colimit = h }))))
+
+pub from Types use
+    has_colimit_const_punit_functor as Types-has_colimit_const_punit_functor,
+    subsingleton_colimit_punit as Types-subsingleton_colimit_punit
+
+pub mod Functor where
+  -- The domain of a final functor is connected if and only if its codomain is connected.
+  pub IsConnected-iff_of_Final {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃finalF : Final F⦄
+      → CategoryTheory.IsConnected 𝒞 ↔ CategoryTheory.IsConnected 𝒟
+  IsConnected-iff_of_Final {C} {D} ⦃𝒟⦄ F =
+      let instance j = univ_le_of_max {ℓ, ℓ ⊔ μ ⊔ κ ⊔ ν} in
+      let instance k = univ_le_of_max {μ, ℓ ⊔ μ ⊔ κ ⊔ ν} in
+      Iff.trans
+        (Types.IsConnected-iff_colimit-const_punit_functor-iso-PUnit {ℓ, κ, ℓ ⊔ μ ⊔ κ ⊔ ν} C)
+        (Iff.trans
+          (Equiv.Nonempty-congr (Iso.iso_congr_left
+              (Final.colimit_iso F (Types.const_punit_functor 𝒟))))
+          (Iff.symm (Types.IsConnected-iff_colimit-const_punit_functor-iso-PUnit D)))
+
+  -- The domain of an initial functor is connected if and only if its codomain is connected.
+  pub IsConnected-iff_of_Initial {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃iniF : Initial F⦄
+      → CategoryTheory.IsConnected 𝒞 ↔ CategoryTheory.IsConnected 𝒟
+  IsConnected-iff_of_Initial {C} {D} F =
+      Iff.trans (Iff.symm (CategoryTheory.IsConnected.op_iff_IsConnected C)) (
+        Iff.trans (IsConnected-iff_of_Final (op F) ⦃finalF = final_op_of_initial F⦄)
+          (CategoryTheory.IsConnected.op_iff_IsConnected D))
+
+pub mod CategoryTheory where
+  pub mod IsConnected where
+    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      -- Prove that a category is connected by supplying an explicit initial object.
+      pub of_IsInitial : {x : C} (h : IsInitial 𝒞 x) → IsConnected 𝒞
+      unfolding List.get_last
+      of_IsInitial {x} h = of_zigzag ⦃neJ = Nonempty.intro x⦄ λ j₁ j₂. ∣ ([ x, j₂ ],
+          (List.IsChain.cons-cons.1 (Zag.symm (Zag.of_hom (IsInitial.to h j₁)),
+            List.IsChain.cons-cons.1 (Zag.of_hom (IsInitial.to h j₂), List.is_chain-singleton j₂)),
+          refl)) ∣₁
+
+      -- Prove that a category is connected by supplying an explicit terminal object.
+      pub of_IsTerminal : {x : C} (h : IsTerminal 𝒞 x) → IsConnected 𝒞
+      unfolding List.get_last
+      of_IsTerminal {x} h = of_zigzag ⦃neJ = Nonempty.intro x⦄ λ j₁ j₂. ∣ ([ x, j₂ ],
+          (List.IsChain.cons-cons.1 (Zag.of_hom (IsTerminal.from h j₁),
+            List.IsChain.cons-cons.1
+              (Zag.symm (Zag.of_hom (IsTerminal.from h j₂)), List.is_chain-singleton j₂)),
+          refl)) ∣₁
+
+      pub of_HasInitial : ⦃iniC : HasInitial 𝒞⦄ → IsConnected 𝒞
+      of_HasInitial = of_IsInitial (initial_is_initial 𝒞)
+
+      pub of_HasTerminal : ⦃terC : HasTerminal 𝒞⦄ → IsConnected 𝒞
+      of_HasTerminal = of_IsTerminal (terminal_is_terminal 𝒞)

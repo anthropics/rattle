@@ -1,390 +1,209 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The items that the library has in place of a type or a trait at an argument with no size.
+//! Binding the names of impls, and finding those that each module imports.
 //!
-//! `str`, `[T]` and `dyn Trait` aren't types. So `Box<str>` is another name for the item that `Box`'s
-//! `#[str_form(..)]` gives, which is called a form of `Box`.
-
-ghost { from Rattle.resolve.specs.Formats.ResolverFormsForm use format as format_of_Form };
-ghost { from Rattle.resolve.specs.Formats.ResolverFormsShape use format as format_of_Shape };
+//! Several impls may share a name, which is bound to the first of them.
 
 use super::Resolver;
-use crate::attributes::Attributes;
-use crate::collect::{Declared, Kind};
-use crate::error::{Outcome, at};
-use crate::names::{Names, Namespace, Target};
-use crate::scope::no_arguments;
-use crate::{Definitions, Error, ImplError};
+use crate::collect::{Declared, Kind, bind, visibility};
+use crate::definitions::index::{Ids, or_empty, push};
+use crate::error::Outcome;
+use crate::names::imports::Import;
+use crate::names::{Binding, Namespace, Target};
+use crate::{Definitions, Error, Feature, ImplError};
 use base::ItemId;
-use encoding::{DecodeError, DecodeErrorKind, Decoder, Encode, Encoder};
-use std::collections::HashSet;
-use syntax::{Attribute, ExprKind, ItemKind, Path};
+use parallel::cheap_tasks;
+use pool::Pool;
+use std::collections::HashMap;
+use syntax::{Ident, ItemKind};
+use types::Visibility;
 
-/// What picks a form: the first type argument, or the `&` before a name with no size.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Shape {
-    Str,
-    Slice,
-    Dyn,
-    /// A type, with no argument after it.
-    Sized,
-    Reference,
-    /// A name with no size, such as `Path`.
-    Named(ItemId),
-    /// A type that ends in a `dyn`, such as `Mutex<dyn Trait>`.
-    Tail,
-    /// The `&` before such a type.
-    TailReference,
-    /// This picks no form. Its target is the last argument of a pointer to such a type.
-    TailOuter,
+/// What headers need to know before the impls themselves are resolved.
+#[derive(Drop)]
+pub(crate) struct ImplNames {
+    /// The crate's own, by the first with each name.
+    namesakes: HashMap<ItemId, Ids>,
+    /// By module.
+    imported: HashMap<ItemId, Ids>,
 }
 
-impl Encode for Shape {
-    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-
-    ghost format = { format_of_Shape };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        match self {
-            Shape::Str => 0u8.encode(out),
-            Shape::Slice => 1u8.encode(out),
-            Shape::Dyn => 2u8.encode(out),
-            Shape::Sized => 3u8.encode(out),
-            Shape::Reference => 4u8.encode(out),
-            Shape::Named(it) => {
-                5u8.encode(out);
-                it.encode(out);
-            }
-            Shape::Tail => 6u8.encode(out),
-            Shape::TailReference => 7u8.encode(out),
-            Shape::TailOuter => 8u8.encode(out),
-        }
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        match u8::decode(input)? {
-            0 => Ok(Shape::Str),
-            1 => Ok(Shape::Slice),
-            2 => Ok(Shape::Dyn),
-            3 => Ok(Shape::Sized),
-            4 => Ok(Shape::Reference),
-            5 => Ok(Shape::Named(ItemId::decode(input)?)),
-            6 => Ok(Shape::Tail),
-            7 => Ok(Shape::TailReference),
-            8 => Ok(Shape::TailOuter),
-            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
-        }
-    }
-}
-
-/// At this shape, `origin` means `target`.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Form {
-    pub(crate) origin: ItemId,
-    pub(crate) shape: Shape,
-    pub(crate) target: ItemId,
-}
-
-impl Form {
-    /// The item that has the attribute. A crate that knows this item knows the form.
-    pub(crate) fn home(self) -> ItemId {
-        match self.shape {
-            Shape::Named(name) => name,
-            _ => self.origin,
-        }
-    }
-}
-
-impl Encode for Form {
-    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-
-    ghost format = { format_of_Form };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.origin.encode(out);
-        self.shape.encode(out);
-        self.target.encode(out);
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        Ok(Form {
-            origin: ItemId::decode(input)?,
-            shape: Shape::decode(input)?,
-            target: ItemId::decode(input)?,
-        })
-    }
-}
-
-/// Only the library and a crate's own pointers have forms, so there are few.
-#[derive(Clone, Drop)]
-pub(crate) struct Forms {
-    all: Vec<Form>,
-    origins: HashSet<ItemId>,
-}
-
-impl Forms {
+impl ImplNames {
     pub(crate) fn new() -> Self {
-        Forms {
-            all: Vec::new(),
-            origins: HashSet::new(),
+        ImplNames {
+            namesakes: HashMap::new(),
+            imported: HashMap::new(),
         }
     }
 
-    pub(crate) fn all(&self) -> &[Form] {
-        &self.all
+    pub(crate) fn is_empty(&self) -> bool {
+        self.namesakes.is_empty() && self.imported.is_empty()
+    }
+}
+
+impl Definitions {
+    /// If a name of impls is bound to this id, those impls.
+    pub(crate) fn namesakes(&self, first: ItemId) -> &[ItemId] {
+        match self.items().find(first) {
+            Some(item) => item.namesakes(),
+            None => or_empty(self.impl_names.namesakes.get(&first)),
+        }
     }
 
-    /// It is false if that would give a shape two meanings, or a target two.
-    pub(crate) fn add(&mut self, form: Form) -> bool {
-        if self.all.contains(&form) {
-            return true;
-        }
-        if self.find(form.origin, form.shape).is_some() || self.with_target(form.target).is_some() {
-            return false;
-        }
-        self.all.push(form);
-        self.origins.insert(form.origin);
-        true
-    }
-
-    pub(crate) fn add_all(&mut self, forms: &[Form]) -> bool {
-        for &form in forms {
-            if !self.add(form) {
-                return false;
-            }
-        }
-        true
-    }
-
-    pub(crate) fn mention(&self, id: ItemId) -> bool {
-        self.is_origin(id) || self.all.iter().any(|it| it.target == id)
+    /// Whether a binding from `first` on imports a name of impls.
+    pub(crate) fn imports_impls(&self, first: usize) -> bool {
+        !bindings_of_impls(self, first).is_empty()
     }
 
     #[inline]
-    pub(crate) fn is_origin(&self, id: ItemId) -> bool {
-        self.origins.contains(&id)
-    }
-
-    /// Whether this only names something with no size, as `str` does.
-    #[inline]
-    pub(crate) fn is_unsized(&self, id: ItemId) -> bool {
-        self.is_origin(id) && self.find(id, Shape::Reference).is_some()
-    }
-
-    pub(crate) fn find(&self, origin: ItemId, shape: Shape) -> Option<ItemId> {
-        for &form in &self.all {
-            if form.origin == origin && form.shape == shape {
-                return Some(form.target);
-            }
+    pub(crate) fn imported_impls(&self, module: ItemId) -> &[ItemId] {
+        if self.impl_names.imported.is_empty() {
+            return &[];
         }
-        None
+        or_empty(
+            self.impl_names
+                .imported
+                .get(&self.names().named_module(module)),
+        )
     }
-
-    /// What an item is a form of, or else the item itself.
-    pub(crate) fn origin_of(&self, id: ItemId) -> ItemId {
-        match self.with_target(id) {
-            Some(form) => form.origin,
-            None => id,
-        }
-    }
-
-    fn with_target(&self, id: ItemId) -> Option<Form> {
-        for &form in &self.all {
-            if form.target == id && form.shape != Shape::TailOuter {
-                return Some(form);
-            }
-        }
-        None
-    }
-}
-
-pub(crate) fn declares_form(attribute: Attribute<'_>) -> bool {
-    matches!(
-        attribute.name().as_str(),
-        "dyn_form"
-            | "form_in"
-            | "ref_form"
-            | "sized_form"
-            | "slice_form"
-            | "str_form"
-            | "tail_form"
-            | "tail_ref_form"
-    )
-}
-
-pub(crate) fn refuse_form(attribute: Attribute<'_>) -> Outcome<()> {
-    if declares_form(attribute) {
-        return Err((attribute.name().span(), Error::MisplacedAttribute));
-    }
-    Ok(())
-}
-
-pub(crate) fn refuse_forms(attributes: Attributes<'_>) -> Outcome<()> {
-    for index in 0..attributes.len() {
-        refuse_form(attributes.element(index))?;
-    }
-    Ok(())
-}
-
-/// A name with no size is declared as an enum with no parameters and no variants.
-pub(crate) fn check_form_on(attribute: Attribute<'_>, item: syntax::Item<'_>) -> Outcome<()> {
-    let is_for_name = matches!(attribute.name().as_str(), "form_in" | "ref_form");
-    let is_for_struct = matches!(attribute.name().as_str(), "tail_form" | "tail_ref_form");
-    let fits = match item.kind() {
-        ItemKind::Struct(_) => !is_for_name,
-        _ if is_for_struct => false,
-        ItemKind::Enum(it) => !is_for_name || it.variants().is_empty() && it.generics().is_empty(),
-        ItemKind::Trait(_) | ItemKind::TypeAlias { .. } => !is_for_name,
-        _ => false,
-    };
-    if fits { Ok(()) } else { refuse_form(attribute) }
 }
 
 impl<'s> Resolver<'s> {
-    /// This needs only names, so every header sees all the forms.
-    pub(super) fn read_forms(&mut self, declared: &[(Kind, &Declared<'s>)]) {
+    /// This waits until macros are expanded, since each call may write one impl of a name.
+    pub(super) fn bind_impl_names(&mut self, declared: &[(Kind, &Declared<'s>)]) {
         for &(kind, entry) in declared {
-            if matches!(kind, Kind::Type | Kind::Trait | Kind::Other) {
-                let outcome = read_forms_of(&mut self.definitions, entry);
+            if matches!(kind, Kind::Impl | Kind::NegativeImpl)
+                && let Some(name) = written_name(entry.item)
+            {
+                let outcome = bind_impl_name(&mut self.definitions, entry, name);
                 self.report(entry.file, outcome);
             }
         }
     }
-}
 
-fn read_forms_of(definitions: &mut Definitions, entry: &Declared<'_>) -> Outcome<()> {
-    let attributes = entry.item.attributes();
-    for index in 0..attributes.len() {
-        let attribute = attributes.element(index);
-        if declares_form(attribute) {
-            let form = written_form(definitions, entry, attribute)?;
-            add_written(definitions, attribute, form)?;
-            if form.shape == Shape::TailReference && attribute.arguments().len() == 2 {
-                let target = item_at(definitions.names(), entry.home.module, attribute, 1)?;
-                add_written(
-                    definitions,
-                    attribute,
-                    Form {
-                        origin: form.origin,
-                        shape: Shape::TailOuter,
-                        target,
-                    },
-                )?;
+    /// The imports made the bindings from `first` on.
+    pub(super) fn import_impls(&mut self, imports: &[&Import<'s>], first: usize) {
+        for binding in bindings_of_impls(&self.definitions, first) {
+            if self.definitions.names().is_block(binding.parent) {
+                self.refuse_import(imports, &binding);
+            } else {
+                add_imported(&mut self.definitions, binding.parent, binding.target.id());
             }
         }
     }
-    Ok(())
-}
 
-fn add_written(definitions: &mut Definitions, attribute: Attribute<'_>, form: Form) -> Outcome<()> {
-    if definitions.forms.add(form) {
-        Ok(())
-    } else {
-        Err((attribute.name().span(), Error::RepeatedAttribute))
-    }
-}
-
-fn written_form(
-    definitions: &Definitions,
-    entry: &Declared<'_>,
-    attribute: Attribute<'_>,
-) -> Outcome<Form> {
-    let (name, span) = (attribute.name().as_str(), attribute.name().span());
-    let count: usize = if name == "form_in" { 2 } else { 1 };
-    let written = attribute.arguments().len();
-    if written != count && (name != "tail_ref_form" || written != 2) {
-        return Err((span, Error::MalformedAttribute));
-    }
-
-    let (names, module, own) = (definitions.names(), entry.home.module, entry.path.id());
-    let (origin, shape) = match name {
-        "dyn_form" => (own, Shape::Dyn),
-        "ref_form" => (own, Shape::Reference),
-        "sized_form" => (own, Shape::Sized),
-        "slice_form" => (own, Shape::Slice),
-        "str_form" => (own, Shape::Str),
-        "tail_form" => (own, Shape::Tail),
-        "tail_ref_form" => (own, Shape::TailReference),
-        _ => (item_at(names, module, attribute, 0)?, Shape::Named(own)),
-    };
-    let form = Form {
-        origin,
-        shape,
-        target: item_at(names, module, attribute, count.saturating_sub(1))?,
-    };
-    if !definitions.is_library() {
-        at(span, check_outside_library(definitions, entry.item, form))?;
-    }
-    Ok(form)
-}
-
-/// Any crate may give its own type a form for a `dyn`. That has to be its own too, so that no other crate's
-/// item changes its meaning.
-fn check_outside_library(
-    definitions: &Definitions,
-    item: syntax::Item<'_>,
-    form: Form,
-) -> Result<(), Error> {
-    let is_open = matches!(form.shape, Shape::Dyn | Shape::Tail | Shape::TailReference);
-    if !is_open || !matches!(item.kind(), ItemKind::Struct(_) | ItemKind::Enum(_)) {
-        return Err(Error::OnlyInLibrary);
-    }
-    if is_foreign(definitions, form.origin) || is_foreign(definitions, form.target) {
-        return Err(Error::Impl(ImplError::ForeignForm));
-    }
-    Ok(())
-}
-
-/// The crate's own items may not be defined yet.
-fn is_foreign(definitions: &Definitions, id: ItemId) -> bool {
-    matches!(definitions.items().find(id), Some(item) if item.krate() != definitions.krate())
-}
-
-/// The type or the trait that one of an attribute's arguments names.
-fn item_at(
-    names: &Names,
-    module: ItemId,
-    attribute: Attribute<'_>,
-    index: usize,
-) -> Outcome<ItemId> {
-    if let Some(argument) = attribute.arguments().get(index)
-        && let ExprKind::Path(path) = argument.kind()
-        && path.qualifier().is_none()
-        && let Some(Target::Item(id)) = follow(names, module, path)?
-    {
-        return Ok(id);
-    }
-    Err((attribute.name().span(), Error::MalformedAttribute))
-}
-
-fn follow(names: &Names, module: ItemId, path: Path<'_>) -> Outcome<Option<Target>> {
-    let mut reached = None;
-    for index in 0..path.segments().len() {
-        let segment = path.segments().element(index);
-        no_arguments(segment)?;
-
-        let name = segment.name().as_str();
-        let found = match reached {
-            None => names.first(module, name, Namespace::Types),
-            Some(Target::Module(parent)) => names.next(module, parent, name, Namespace::Types),
-            Some(_) => Err(Error::UnknownName),
-        };
-        reached = Some(at(segment.name().span(), found)?);
-    }
-    Ok(reached)
-}
-
-pub(super) fn has_forms(entry: &Declared<'_>) -> bool {
-    let attributes = entry.item.attributes();
-    for index in 0..attributes.len() {
-        if declares_form(attributes.element(index)) {
-            return true;
+    fn refuse_import(&mut self, imports: &[&Import<'s>], binding: &Binding) {
+        for &import in imports {
+            if let Some(name) = import.name
+                && import.module == binding.parent
+                && name.as_str() == binding.name.as_str()
+            {
+                let error = Error::Unsupported(Feature::ImplImportInBody);
+                self.report(import.file, Err((name.span(), error)));
+            }
         }
     }
-    false
+}
+
+pub(crate) fn written_name<'s>(item: syntax::Item<'s>) -> Option<Ident<'s>> {
+    match item.kind() {
+        ItemKind::Impl(it) => it.name(),
+        _ => None,
+    }
+}
+
+fn bind_impl_name(
+    definitions: &mut Definitions,
+    entry: &Declared<'_>,
+    name: Ident<'_>,
+) -> Outcome<()> {
+    let (module, id) = (entry.home.module, entry.path.id());
+    let reach = visibility(definitions.names(), module, entry.item.visibility())?;
+
+    let mut first = id;
+    if let Some(earlier) = definitions
+        .names()
+        .get(module, name.as_str(), Namespace::Types)
+        && !definitions.namesakes(earlier.target.id()).is_empty()
+    {
+        if earlier.visibility != reach {
+            return Err((name.span(), Error::Impl(ImplError::UnlikeNamesake)));
+        }
+        first = earlier.target.id();
+    }
+
+    if first == id {
+        bind(
+            definitions.names_mut(),
+            module,
+            name,
+            &[Namespace::Types],
+            Target::Item(id),
+            reach,
+        )?;
+    }
+    push(&mut definitions.impl_names.namesakes, first, id);
+    Ok(())
+}
+
+fn bindings_of_impls(definitions: &Definitions, first: usize) -> Vec<Binding> {
+    let mut found = Vec::new();
+    for binding in definitions.names().added().get(first..).unwrap_or(&[]) {
+        if binding.namespace == Namespace::Types
+            && is_private(definitions, binding)
+            && !definitions.namesakes(binding.target.id()).is_empty()
+        {
+            found.push(binding.clone());
+        }
+    }
+    found
+}
+
+/// A `pub use` only passes the name on.
+fn is_private(definitions: &Definitions, binding: &Binding) -> bool {
+    binding.visibility == Visibility::Within(definitions.names().named_module(binding.parent))
+}
+
+/// A module may import one name twice, under different aliases.
+fn add_imported(definitions: &mut Definitions, module: ItemId, first: ItemId) {
+    if definitions.imported_impls(module).contains(&first) {
+        return;
+    }
+    for id in definitions.namesakes(first).to_vec() {
+        push(&mut definitions.impl_names.imported, module, id);
+    }
+}
+
+pub(super) fn has_name(entry: &Declared<'_>) -> bool {
+    written_name(entry.item).is_some()
+}
+
+/// The entries that have a name or forms to read.
+pub(super) fn marked_among<'d, 's>(
+    pool: &Pool,
+    declared: &[(Kind, &'d Declared<'s>)],
+) -> Vec<(Kind, &'d Declared<'s>)> {
+    let mut all = Vec::new();
+    for mut some in pool.map(&cheap_tasks(pool, declared), |task| marked_in(task)) {
+        all.append(&mut some);
+    }
+    all
+}
+
+fn marked_in<'d, 's>(declared: &[(Kind, &'d Declared<'s>)]) -> Vec<(Kind, &'d Declared<'s>)> {
+    let mut found = Vec::new();
+    for &(kind, entry) in declared {
+        if is_marked(kind, entry) {
+            found.push((kind, entry));
+        }
+    }
+    found
+}
+
+fn is_marked(kind: Kind, entry: &Declared<'_>) -> bool {
+    match kind {
+        Kind::Function => false,
+        Kind::Impl | Kind::NegativeImpl => has_name(entry),
+        _ => super::forms::has_forms(entry),
+    }
 }

@@ -1,19 +1,13 @@
-{
- "functions": [
-  "size",
-  "g",
-  "tl2"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "7.6 block",
-  "7.5 case 2",
-  "7.4 conflict",
-  "7.7 no field",
-  "7.7",
-  "5.1"
- ],
- "derivation": "attack/walk6/p54-forced/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub size : {A : Type 0} {n : ℕ} → Vec A n → ℕ
+size {n = zero} nil = zero
+size {n = suc m} (cons x xs) = suc m
+abbrev pub g : {A : Type 0} {n : ℕ} → Vec A n → ℕ
+g nil = zero
+g {n = suc m} (cons x xs) = m
+abbrev pub tl2 : {A : Type 0} {n : ℕ} → Vec A (suc n) → Vec A n
+tl2 {n = k} (cons x xs) = xs

@@ -1,334 +1,222 @@
--- Copyright (c) 2022 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2026 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Conditional expectation of indicator functions
+-- # Results about both conditional expectations
 --
--- This file proves some results about the conditional expectation of an indicator function and
--- as a corollary, also proves several results about the behavior of the conditional expectation on
--- a restricted measure.
+-- For non-negative real functions, we have two versions of the conditional expectation:
+-- `cond_exp` and `cond_l_exp`, built from the Bochner and Lebesgue integrals respectively.
+-- In this file, we gather results that involve both versions.
 --
--- ## Main result
+-- ## Main statements
 --
--- * `cond_exp-indicator`: If `s` is an `m`-measurable set, then the conditional expectation of the
---   indicator function of `s` is almost everywhere equal to the indicator of `s` of the conditional
---   expectation. Namely,
---   `cond_exp m μ (Set.indicator s f) =ᵐ⟨ μ ⟩ Set.indicator s (cond_exp m μ f)`.
+-- * `to_real-cond_l_exp`: the two definitions of the conditional expectation agree almost
+--   everywhere. That is, `(λ x. EnnReal.to_real (cond_l_exp m μ f x)) =ᵐ⟨ μ ⟩ cond_exp m μ (λ x.
+--   EnnReal.to_real (f x))`.
 
+from mathlib.Analysis.Normed.Group.Indicator use enorm-indicator-eq-indicator-enorm
+use mathlib.Analysis.Normed.Group.Real.Real
+use mathlib.Basic.EnnReal.Basic.EnnReal
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Instances.Parts.Measure use
+    basics, extended_reals, measures, normed_fields, ordered_modules, real_numbers, rings
 from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use
-    ae-eq-cond_exp_of_forall_set_integral-eq, cond_exp, cond_exp-add, cond_exp_congr_ae,
-    cond_exp_of_not-Integrable, cond_exp_of_not-SigmaFinite, cond_exp_of_not-le,
-    set_integral-cond_exp
-from mathlib.MeasureTheory.Function.ConditionalExpectation.Unique use
-    ae-eq_of_forall_set_integral-eq_of_SigmaFinite'
+    ae-eq-cond_exp_of_forall_set_integral-eq, cond_exp, cond_exp_congr_ae, cond_exp_nonneg,
+    cond_exp_of_not-SigmaFinite, cond_exp_of_not-le
+from mathlib.MeasureTheory.Function.ConditionalLExpectation use
+    cond_l_exp, cond_l_exp-lt-top, cond_l_exp-ne-top, cond_l_exp_congr_ae,
+    cond_l_exp_of_not-SigmaFinite, cond_l_exp_of_not-le, lintegral-cond_l_exp,
+    set_lintegral-cond_l_exp
+from mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral use HasFiniteIntegralᵖ
 from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
-use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-zero, ∫∈∂
-from mathlib.MeasureTheory.Integral.Bochner.Set use
-    integral-add-compl, integral-indicator, set_integral_congr_ae
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
-from mathlib.MeasureTheory.Measure.Restrict use
-    ae-eq-restrict_iff_indicator-ae-eq, indicator-ae-eq-restrict-compl,
-    indicator-ae-eq_of_restrict-compl-ae-eq-zero
-from mathlib.MeasureTheory.Measure.Trim use restrict-trim
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    Restrict-sigma_finite, SigmaFinite, SigmaFinite-mere
-use mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Restrict
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-to_real
+use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    lintegral, lintegral-const, lintegral-indicator, lintegral_congr_ae, set_lintegral-le-lintegral,
+    ∫⁻∂, ∫⁻∈∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Markov use ae-lt-top, ae-lt-top'
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+from mathlib.MeasureTheory.Measure.Restrict use ae-restrict_of_ae
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite, SigmaFinite-mere
+use mathlib.Order.BoundedOrder.Basic.Ne
 use mathlib.Order.Filter.Basic.Eventually
 use mathlib.Order.Filter.Basic.EventuallyEq
 use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, NegZeroClass-to_zero, Pi-add_zero_class, Pi-has_add, Pi-has_zero,
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zero
+    MulZeroClass-to_smul_with_zero, NegZeroClass-to_zero, Pi-has_one, Pi-has_zero, one-mul,
+    zero-le-one
 from mathlib.Prelude.Analysis use
-    ESeminormedAddMonoid-to_add_monoid, ESeminormedAddMonoid-to_continuous_enorm,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedSpace, Real-normed_field,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_eseminormed_add_monoid, ℝ
+    EnnReal-comm_semiring, InnerProductSpace-to_normed_space, Real-normed_add_comm_group,
+    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space, enorm-ne-top, enorm-one, ℝ,
+    ℝ≥0∞, ∞, ‖◌‖, ‖◌‖ₑ
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, U-coded, by_em, in_all, in_eq, out_eq, refl, sym, Π_coded,
-    Π_encodes, 𝟘, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
-from mathlib.Prelude.Basic use Set, Set-has_compl, Set-has_inter, Set-has_membership, ◌ᶜ
+    Coded, El, ap, by_em, enc, fun_ext, in_all, in_eq, out_eq, sym, Ω, 𝟘, 𝟙, ◌<ᵖ◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set,
+    Set-has_membership, WithTop, is_trans_of_trans, lt_of_le_of_lt, ne_of_lt, set_of, ⊤
 from mathlib.Prelude.Measure use
-    MeasurableSet, MeasurableSpace, MeasurableSpace-has_le, Measure, Measure-coded,
-    Measure-fun_like, Measure-outer_measure_class, ae, MeasurableSet⟬◌⟭, ◌=ᵐ⟨◌⟩◌
+    AeMeasurable, MeasurableSet, MeasurableSpace, Measure, ae, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, EventuallyEqᵖ, Eventuallyᵖ, PseudoMetricSpace-to_uniform_space,
-    UniformSpace-to_topological_space
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEq-has_trans, EventuallyEqᵖ, EventuallyLeᵖ,
+    Eventuallyᵖ, Filter-has_membership, closed_ici_topology
+use mathlib.Tactic.GCongr.Core.GCongr
+from std.Logic use ◌≢◌
+mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.AeMeasurable use EnnReal-of_real
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use restrict
 mod Integrable where
-  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.Integrable use cond_exp
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use zero
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use
-      indicator, indicator_iff, integrable_on
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, inter
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+      aemeasurable, to_real_iff, «unfold»
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator_iff, integrable_on
+mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
+  pub from mathlib.MeasureTheory.Function.ConditionalLExpectation.Measurable use
+      cond_l_exp, cond_l_exp'
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
+      strongly_measurable
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict, restrict-restrict
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict_apply
   pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
 mod Set where
-  pub from mathlib.Algebra.Group.Indicator.Set use indicator-add', indicator_self_add-compl
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator-empty', indicator-indicator, indicator-zero', indicator_of_mem,
-      indicator_of_not_mem
-  pub from mathlib.Data.Set.Basic.Set use inter-univ, inter_assoc, inter_comm, inter_self
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use inter-compl_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use wrap
-mod StronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.StronglyMeasurable use
-      cond_exp
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable use
-      aestrongly_measurable
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
-      indicator, zero
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator_nonneg
+  pub from mathlib.Data.Set.Basic.Set use univ-inter
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-  mod _ {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ where
-    pub cond_exp-ae-eq-restrict-zero :
-        {μ : Measure α} {f : α → E} {s : Set α} (hs : MeasurableSet⟬ m ⟭ s)
-        (hf : f =ᵐ⟨ Measure.restrict μ s ⟩ 𝟘)
-        → cond_exp m μ f =ᵐ⟨ Measure.restrict μ s ⟩ 𝟘
-    unfolding EventuallyEqᵖ Eventuallyᵖ IntegrableOnᵖ ◌≤ᵖ◌
-    cond_exp-ae-eq-restrict-zero {μ} {f} {s} hs hf =
-        let r = EventuallyEq.refl (ae (Measure.restrict μ s)) 𝟘 in
-        by_em (m ≤ m0)
-          (λ hm.
-            by_em (SigmaFinite (Measure.trim μ hm))
-              (λ hμm.
-                let this : SigmaFinite (Measure.trim (Measure.restrict μ s) hm) =
-                  rw (← restrict-trim hm _ hs) (Restrict.sigma_finite ⦃m0 = _⦄ _ ⦃sfμ = hμm⦄ s) in
-                by_em (Integrable f μ)
-                  (λ hf_int.
-                    ae-eq_of_forall_set_integral-eq_of_SigmaFinite' hm ⦃sfμhm = this⦄
-                      (λ _ _ _.
-                        Integrable.integrable_on (Integrable.integrable_on Integrable.cond_exp))
-                      (λ _ _ _. Integrable.integrable_on (Integrable.zero _ _ _))
-                      (λ t ht _.
-                        let h = hm ⬝ t ⬝ ht in
-                        rw (Measure.restrict-restrict h,
-                            set_integral-cond_exp hm ⦃sfμhm = hμm⦄ hf_int
-                              (MeasurableSet.inter ⦃m = _⦄ ht hs),
-                            ← Measure.restrict-restrict h)
-                          (set_integral_congr_ae h (
-                            Eventually.mono {f = ae (Measure.restrict μ s)} hf
-                              λ (_ : α) hx. in_all λ _. hx)))
-                      (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp)
-                      (StronglyMeasurable.aestrongly_measurable
-                        (StronglyMeasurable.zero ⦃msα = _⦄)))
-                  λ n. rw (cond_exp_of_not-Integrable n) r)
-              λ n. rw (cond_exp_of_not-SigmaFinite hm n) r)
-          λ n. rw (cond_exp_of_not-le n) r
+mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ (m : MeasurableSpace 𝓧) ⦃m𝓧 : MeasurableSpace 𝓧⦄
+    {μ : Measure 𝓧} where
+  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
+  -- Lebesgue integrals respectively) agree almost everywhere.
+  pub to_real-cond_l_exp : {f : 𝓧 → ℝ≥0∞} (hf_meas : AeMeasurable f μ) (hf : ∫⁻∂ μ f ≢ ∞)
+      → (λ x. EnnReal.to_real (cond_l_exp m μ f x)) =ᵐ⟨ μ ⟩ cond_exp m μ λ x. EnnReal.to_real (f x)
+  unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Eventuallyᵖ NnReal.mk
+      NnReal.to_real Set WithTop WithTop.rec_top_coe WithTop.some WithTop.untop_d ◌∈ᵖ◌
+  to_real-cond_l_exp {f} hf_meas hf =
+      by_em (m ≤ m𝓧)
+        (λ hm.
+          by_em (SigmaFinite (Measure.trim μ hm))
+            (λ hμ.
+              ae-eq-cond_exp_of_forall_set_integral-eq hm ⦃sfμhm = hμ⦄
+                ((Integrable.to_real_iff hf_meas (
+                    Filter.mp_mem {f = ae μ} (ae-lt-top' hf_meas hf)
+                      (Filter.univ-mem' {f = ae μ} λ x. in_all λ h. enc (ne_of_lt h)))).1
+                  hf)
+                (λ s hs hsμ. Integrable.integrable_on (
+                  (Integrable.to_real_iff (Measurable.aemeasurable (Measurable.cond_l_exp' m μ f))
+                      (cond_l_exp-ne-top hf)).1
+                    (rw (lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ f) hf)))
+                (λ s hs hsμ.
+                  integral-to_real (Measurable.aemeasurable (Measurable.cond_l_exp' m μ f))
+                    (ae-restrict_of_ae (cond_l_exp-lt-top hf))
+                  ∙ ap EnnReal.to_real (set_lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ f hs)
+                  ∙ sym (
+                      integral-to_real (AeMeasurable.restrict hf_meas) (
+                        ae-lt-top' (AeMeasurable.restrict hf_meas) (
+                          ne_of_lt
+                            (lt_of_le_of_lt (set_lintegral-le-lintegral s f) (Ne.lt-top hf))))))
+                (StronglyMeasurable.aestrongly_measurable (
+                  Measurable.strongly_measurable ⦃mα = m⦄
+                    (Measurable.EnnReal-to_real ⦃mα = m⦄ (Measurable.cond_l_exp m μ f)))))
+            λ hμ.
+              rw (cond_l_exp_of_not-SigmaFinite {X = f} hm hμ, cond_exp_of_not-SigmaFinite hm hμ)
+                (EventuallyEq.refl _ 𝟘))
+        λ hm. rw (cond_l_exp_of_not-le hm, cond_exp_of_not-le hm) (EventuallyEq.refl _ 𝟘)
 
-    -- Auxiliary lemma for `cond_exp-indicator`.
-    pub cond_exp-indicator_aux :
-        {μ : Measure α} {f : α → E} {s : Set α} (hs : MeasurableSet⟬ m ⟭ s)
-        (hf : f =ᵐ⟨ Measure.restrict μ (s ᶜ) ⟩ 𝟘)
-        → cond_exp m μ (Set.indicator s f) =ᵐ⟨ μ ⟩ Set.indicator s (cond_exp m μ f)
-    unfolding ◌≤ᵖ◌
-    cond_exp-indicator_aux {μ} {s} hs hf =
-        by_em (m ≤ m0)
-          (λ hm.
-            let hsm : MeasurableSet ⦃msα = m0⦄ s = hm ⬝ s ⬝ hs in
-            EventuallyEq.symm (
-              EventuallyEq.trans
-                (indicator-ae-eq_of_restrict-compl-ae-eq-zero hsm
-                  (cond_exp-ae-eq-restrict-zero (MeasurableSet.compl ⦃m = _⦄ hs) hf))
-                (cond_exp_congr_ae (EventuallyEq.symm
-                    (indicator-ae-eq_of_restrict-compl-ae-eq-zero hsm hf)))))
-          λ hn.
-            rw (cond_exp_of_not-le hn, cond_exp_of_not-le hn, Set.indicator-zero' E)
-              (EventuallyEq.refl (ae μ) 𝟘)
-
-    -- The conditional expectation of the indicator of a function over an `m`-measurable set with
-    -- respect to the σ-algebra `m` is a.e. equal to the indicator of the conditional expectation.
-    pub cond_exp-indicator :
-        {μ : Measure α} {f : α → E} {s : Set α} (hf_int : Integrable f μ)
-        (hs : MeasurableSet⟬ m ⟭ s)
-        → cond_exp m μ (Set.indicator s f) =ᵐ⟨ μ ⟩ Set.indicator s (cond_exp m μ f)
-    cond_exp-indicator {μ} {f} {s} hf_int hs = by_em (m ≤ m0) main λ hm.
-        rw (cond_exp_of_not-le hm, cond_exp_of_not-le {f = f} hm, Set.indicator-zero' E)
-          EventuallyEq.rfl
-      where
-        hs0 : m ≤ m0 → MeasurableSet s
-        hs0 hm = unfold ◌≤ᵖ◌ in hm ⬝ s ⬝ hs
-
-        emono : (g h g' h' : α → E)
-            → g =ᵐ⟨ μ ⟩ h
-            → ((x : α) → g x ≡ h x → El (g' x ≡ᵖ h' x))
-            → g' =ᵐ⟨ μ ⟩ h'
-        emono g h g' h' H k =
-            unfold EventuallyEqᵖ Eventuallyᵖ in
-            Filter.mp_mem H
-              (Filter.univ-mem' λ x. unfold Set.wrap ◌∈ᵖ◌ in in_all λ e. k x (out_eq e))
-
-        indc : (g h : α → E) → g =ᵐ⟨ μ ⟩ h → Set.indicator s g =ᵐ⟨ μ ⟩ Set.indicator s h
-        indc g h H = emono g h _ _ H λ x e.
-            by_em (x ∈ s)
-              (λ hx. in_eq (rw (Set.indicator_of_mem hx g, Set.indicator_of_mem hx h) e))
-              λ hx. in_eq (rw (Set.indicator_of_not_mem hx g, Set.indicator_of_not_mem hx h) refl)
-
-        T1 :
-            m ≤ m0
-            → Set.indicator s (cond_exp m μ (Set.indicator s f))
-              =ᵐ⟨ μ ⟩
-                Set.indicator s
-                  (cond_exp m μ (Set.indicator s f) + cond_exp m μ (Set.indicator (s ᶜ) f))
-        T1 hm = rw (Set.indicator-add' s _ _) (
-            rw (Set.indicator-indicator s (s ᶜ) _, Set.inter-compl_self s, Set.indicator-empty' _,
-                add-zero _)
-              at
-              (EventuallyEq.add
-                (EventuallyEq.refl (ae μ) (Set.indicator s (cond_exp m μ (Set.indicator s f))))
-                (indc _ _ (
-                  EventuallyEq.symm (
-                    rw (Set.indicator-indicator (s ᶜ) (s ᶜ) f, Set.inter_self (s ᶜ)) at
-                      (cond_exp-indicator_aux {μ = μ} {f = Set.indicator (s ᶜ) f}
-                        (MeasurableSet.compl ⦃m = m⦄ hs)
-                        (indicator-ae-eq-restrict-compl (MeasurableSet.null_measurable_set (
-                          MeasurableSet.compl (hs0 hm))))))))))
-
-        main : m ≤ m0 → cond_exp m μ (Set.indicator s f) =ᵐ⟨ μ ⟩ Set.indicator s (cond_exp m μ f)
-        main hm =
-            EventuallyEq.trans
-              (rw (Set.indicator-indicator s s f, Set.inter_self s) at
-                (cond_exp-indicator_aux {μ = μ} {f = Set.indicator s f} hs
-                  (indicator-ae-eq-restrict-compl (MeasurableSet.null_measurable_set (hs0 hm)))))
-              (EventuallyEq.trans (T1 hm) (
-                indc _ _ (
-                  EventuallyEq.symm (
-                    rw (Set.indicator_self_add-compl s f) at (
-                      cond_exp-add (Integrable.indicator hf_int (hs0 hm))
-                        (Integrable.indicator hf_int (MeasurableSet.compl (hs0 hm))) m)))))
-
-    pub cond_exp-restrict-ae-eq-restrict :
-        {μ : Measure α} {f : α → E} {s : Set α} (hm : m ≤ m0)
-        ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (hs_m : MeasurableSet⟬ m ⟭ s)
-        (hf_int : Integrable f μ)
-        → cond_exp m (Measure.restrict μ s) f =ᵐ⟨ Measure.restrict μ s ⟩ cond_exp m μ f
-    unfolding IntegrableOnᵖ
-    cond_exp-restrict-ae-eq-restrict {μ} {f} {s} hm hs_m hf_int =
-        (ae-eq-restrict_iff_indicator-ae-eq hs0).1 (
-          EventuallyEq.trans
-            (ae-eq-cond_exp_of_forall_set_integral-eq hm (Integrable.indicator hf_int hs0)
-              (λ t ht _. I t ht) (λ t ht _. J t ht)
-              (StronglyMeasurable.aestrongly_measurable
-                (StronglyMeasurable.indicator ⦃msα = _⦄ StronglyMeasurable.cond_exp hs_m)))
-            (cond_exp-indicator hf_int hs_m))
-      where
-        hmt : (t : Set α) → MeasurableSet ⦃msα = m⦄ t → MeasurableSet t
-        hmt t ht = unfold ◌≤ᵖ◌ in hm ⬝ t ⬝ ht
-
-        hs0 : MeasurableSet s
-        hs0 = hmt s hs_m
-
-        sfr : SigmaFinite (Measure.trim (Measure.restrict μ s) hm)
-        sfr = rw (← restrict-trim hm μ hs_m) (Restrict.sigma_finite ⦃m0 = m⦄ (Measure.trim μ hm) s)
-
-        sw : (h : α → E) (t : Set α)
-            → MeasurableSet ⦃msα = m⦄ t
-            → ∫∈∂ s (Measure.restrict μ t) h ≡ ∫∈∂ t (Measure.restrict μ s) h
-        sw h t ht =
-            rw (Measure.restrict-restrict hs0, Set.inter_comm s t,
-                Measure.restrict-restrict (hmt t ht))
-              refl
-
-        I : (t : Set α)
-            → MeasurableSet ⦃msα = m⦄ t
-            → IntegrableOn (Set.indicator s (cond_exp m (Measure.restrict μ s) f)) t μ
-        I t ht = (Integrable.indicator_iff (hmt t ht)).0 (
-            rw (Set.indicator-indicator s t (cond_exp m (Measure.restrict μ s) f),
-                Set.inter_comm s t,
-                ← Set.indicator-indicator t s (cond_exp m (Measure.restrict μ s) f))
-              at
-              ((Integrable.indicator_iff {f = Set.indicator t (cond_exp m (Measure.restrict μ s) f)}
-                  hs0).1
-                (Integrable.indicator Integrable.cond_exp (hmt t ht))))
-
-        J : (t : Set α)
-            → MeasurableSet ⦃msα = m⦄ t
-            → ∫∈∂ t μ (Set.indicator s (cond_exp m (Measure.restrict μ s) f))
-              ≡ ∫∈∂ t μ (Set.indicator s f)
-        J t ht =
-            integral-indicator hs0
-            ∙ sw (cond_exp m (Measure.restrict μ s) f) t ht
-            ∙ set_integral-cond_exp hm ⦃sfμhm = sfr⦄ (Integrable.integrable_on hf_int) ht
-            ∙ sym (integral-indicator hs0 ∙ sw f t ht)
-
-  -- If the restriction to an `m`-measurable set `s` of a σ-algebra `m` is equal to the restriction
-  -- to `s` of another σ-algebra `m₂` (hypothesis `hs`), then
-  -- `cond_exp m μ f =ᵐ⟨ Measure.restrict μ s ⟩ cond_exp m₂ μ f`.
-  pub cond_exp-ae-eq-restrict_of_MeasurableSpace-eq_on :
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
-      {m m₂ : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {f : α → E} {s : Set α} {μ : Measure α}
-      (hm : m ≤ m0) (hm₂ : m₂ ≤ m0) ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄
-      ⦃sfμhm₂ : SigmaFinite (Measure.trim μ hm₂)⦄ (hs_m : MeasurableSet⟬ m ⟭ s)
-      (hs : (t : Set α) → MeasurableSet⟬ m ⟭ (s ∩ t) ↔ MeasurableSet⟬ m₂ ⟭ (s ∩ t))
-      → cond_exp m μ f =ᵐ⟨ Measure.restrict μ s ⟩ cond_exp m₂ μ f
-  unfolding EventuallyEqᵖ Eventuallyᵖ IntegrableOnᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
-  cond_exp-ae-eq-restrict_of_MeasurableSpace-eq_on {m} {m₂} ⦃m0⦄ {f} {s} {μ} hm hm₂ hs_m hs =
-      by_em (Integrable f μ)
-        (λ hfi. (ae-eq-restrict_iff_indicator-ae-eq hsm).1 (
-          EventuallyEq.trans {l = ae μ}
-            (EventuallyEq.trans {l = ae μ}
-              (EventuallyEq.symm {α = α} {β = E} {l = ae μ} (cond_exp-indicator hfi hs_m))
-              (ae-eq_of_forall_set_integral-eq_of_SigmaFinite' hm₂
-                (λ _ _ _. Integrable.integrable_on Integrable.cond_exp)
-                (λ _ _ _. Integrable.integrable_on Integrable.cond_exp)
-                (λ t ht _.
-                  e1 t ht
-                  ∙ set_integral-cond_exp hm (Integrable.indicator hfi hsm)
-                      ((hs t).1 (MeasurableSet.inter ⦃m = _⦄ hs₂ ht))
-                  ∙ e3 t
-                  ∙ sym (set_integral-cond_exp hm₂ (Integrable.indicator hfi hsm) ht))
-                (AeStronglyMeasurable.of_MeasurableSpace-le_on hm hs_m (λ t. (hs t).0)
-                  (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp) hz)
-                (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp)))
-            (cond_exp-indicator hfi hs₂)))
-        λ n.
-          rw (cond_exp_of_not-Integrable {m = m} n, cond_exp_of_not-Integrable {m = m₂} n)
-            (EventuallyEq.refl {β = E} (ae (Measure.restrict μ s)) 𝟘)
+  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
+  -- Lebesgue integrals respectively) agree almost everywhere.
+  pub cond_l_exp-of_real : {f : 𝓧 → ℝ} (hf : Integrable f μ) (h'f : 𝟘 ≤ᵐ⟨ μ ⟩ f)
+      → cond_l_exp m μ (λ x. EnnReal.of_real (f x)) =ᵐ⟨ μ ⟩ λ x. EnnReal.of_real (cond_exp m μ f x)
+  unfolding EventuallyEqᵖ EventuallyLeᵖ Eventuallyᵖ HasFiniteIntegralᵖ
+  cond_l_exp-of_real {f} hf h'f =
+      by_em (m ≤ m𝓧)
+        (λ hm.
+          by_em (SigmaFinite (Measure.trim μ hm))
+            (λ hμ.
+              let E : (λ x. EnnReal.of_real (f x)) =ᵐ⟨ μ ⟩ (λ x. ‖ f x ‖ₑ) =
+                ev1 h'f
+                  (Filter.univ-mem' λ x. put (in_all λ h. in_eq (sym (Real.enorm-eq-of_real h)))) in
+              let I : ∫⁻∂ μ (λ x. EnnReal.of_real (f x)) ≢ ⊤ =
+                λ e. ne_of_lt (Integrable.unfold hf).1 (sym (lintegral_congr_ae E) ∙ e) in
+              let A : (λ x. EnnReal.to_real (EnnReal.of_real (f x))) =ᵐ⟨ μ ⟩ f =
+                ev1 h'f
+                  (Filter.univ-mem' λ x. put (in_all λ h. in_eq (EnnReal.to_real-of_real h))) in
+              ev1 (to_real-cond_l_exp (AeMeasurable.EnnReal-of_real (Integrable.aemeasurable hf)) I)
+                (ev1 (cond_exp_congr_ae A) (
+                  ev1 (cond_exp_nonneg h'f) (
+                    ev1
+                      (ae-lt-top (Measurable.cond_l_exp' m μ λ x. EnnReal.of_real (f x))
+                        (rw (lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ λ x. EnnReal.of_real (f x)) I))
+                      (Filter.univ-mem' λ x. put (
+                        in_all λ c.
+                          in_all
+                            λ b. in_all λ a. in_all λ e. in_eq (key c b (out_eq e ∙ out_eq a))))))))
+            λ n. w (cond_l_exp_of_not-SigmaFinite hm n) (cond_exp_of_not-SigmaFinite hm n))
+        λ n. w (cond_l_exp_of_not-le n) (cond_exp_of_not-le n)
     where
-      hsm : MeasurableSet ⦃msα = m0⦄ s
-      hsm = hm ⬝ s ⬝ hs_m
+      put : {p : 𝓧 → Ω} {x : 𝓧} (h : El (p x)) → El (x ∈ᵖ set_of p)
+      put h = unfold Set ◌∈ᵖ◌ in h
 
-      hs₂ : MeasurableSet ⦃msα = m₂⦄ s
-      hs₂ = rw (Set.inter-univ s) at ((hs Set.univ).0 (rw (Set.inter-univ s) hs_m))
+      ev1 :
+          {p r : 𝓧 → Ω} (h₁ : set_of p ∈ ae {α = 𝓧} μ) (h : set_of (λ x. p x →ᵖ r x) ∈ ae {α = 𝓧} μ)
+          → set_of r ∈ ae {α = 𝓧} μ
+      ev1 h₁ h =
+          Filter.mp_mem h₁ (
+            Filter.mp_mem h
+              (Filter.univ-mem' λ x. unfold Set ◌∈ᵖ◌ in in_all λ b. in_all λ a. b ⬝ a))
 
-      hz : cond_exp m μ (Set.indicator s f) =ᵐ⟨ Measure.restrict μ (s ᶜ) ⟩ 𝟘
-      hz =
-          cond_exp-ae-eq-restrict-zero (MeasurableSet.compl ⦃m = _⦄ hs_m)
-            (indicator-ae-eq-restrict-compl (MeasurableSet.null_measurable_set hsm))
+      key : {a : ℝ≥0∞} {r : ℝ} (c : El (a <ᵖ ⊤)) (b : 𝟘 ≤ r) (e : EnnReal.to_real a ≡ r)
+          → a ≡ EnnReal.of_real r
+      key {a} c b e =
+          (EnnReal.to_real-eq-to_real_iff' (ne_of_lt c) EnnReal.of_real-ne-top).0
+            (e ∙ sym (EnnReal.to_real-of_real b))
 
-      z : (t : Set α)
-          → MeasurableSet ⦃msα = m₂⦄ t
-          → ∫∈∂ (s ᶜ) (Measure.restrict μ t) (cond_exp m μ (Set.indicator s f)) ≡ 𝟘
-      z t ht =
-          rw (Measure.restrict-restrict (MeasurableSet.compl hsm), Set.inter_comm (s ᶜ) t,
-              ← Measure.restrict-restrict (hm₂ ⬝ t ⬝ ht))
-            (set_integral_congr_ae {g = λ _. 𝟘} (hm₂ ⬝ t ⬝ ht)
-                (Eventually.mono {f = ae (Measure.restrict μ (s ᶜ))} hz λ _ hx. in_all λ _. hx)
-              ∙ integral-zero _ _)
+      w : {a : 𝓧 → ℝ≥0∞} {b : 𝓧 → ℝ} (p : a ≡ 𝟘) (q : b ≡ 𝟘) → a =ᵐ⟨ μ ⟩ λ x. EnnReal.of_real (b x)
+      w p q = rw (p, q) (Filter.univ-mem' λ x. put (in_eq (sym EnnReal.of_real-zero)))
 
-      e1 : (t : Set α)
-          → MeasurableSet ⦃msα = m₂⦄ t
-          → ∫∈∂ t μ (cond_exp m μ (Set.indicator s f))
-            ≡ ∫∈∂ (s ∩ t) μ (cond_exp m μ (Set.indicator s f))
-      e1 t ht =
-          sym (integral-add-compl hsm (Integrable.integrable_on Integrable.cond_exp))
-          ∙ rw (z t ht, add-zero, Measure.restrict-restrict hsm) refl
+  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
+  -- Lebesgue integrals respectively) agree almost everywhere.
+  pub cond_l_exp-enorm : {f : 𝓧 → ℝ} (hf : Integrable f μ) (h'f : 𝟘 ≤ᵐ⟨ μ ⟩ f)
+      → cond_l_exp m μ (λ x. ‖ f x ‖ₑ) =ᵐ⟨ μ ⟩ λ x. ‖ cond_exp m μ f x ‖ₑ
+  unfolding EventuallyEqᵖ EventuallyLeᵖ
+  cond_l_exp-enorm {f} hf h'f =
+      let F : 𝓧 → ℝ≥0∞ = λ x. ‖ cond_exp m μ f x ‖ₑ in
+      GCongr.rel_imp_rel {r = EventuallyEqᵖ (ae μ)}
+        (EventuallyEq.symm (cond_l_exp_congr_ae (e f h'f))) (EventuallyEq.refl (ae μ) F)
+        (GCongr.rel_imp_rel {r = EventuallyEqᵖ (ae μ)} (cond_l_exp-of_real hf h'f)
+          (EventuallyEq.refl (ae μ) F) (e (cond_exp m μ f) (cond_exp_nonneg h'f)))
+    where
+      e : (h : 𝓧 → ℝ) → 𝟘 ≤ᵐ⟨ μ ⟩ h → (λ x. EnnReal.of_real (h x)) =ᵐ⟨ μ ⟩ λ x. ‖ h x ‖ₑ
+      e h k = Eventually.mono k λ _ hx. in_eq (simp (Real.enorm-eq-of_real hx))
 
-      e3 : (t : Set α) → ∫∈∂ (s ∩ t) μ (Set.indicator s f) ≡ ∫∈∂ t μ (Set.indicator s f)
-      e3 t =
-          integral-indicator hsm
-          ∙ rw (Measure.restrict-restrict hsm, ← Set.inter_assoc, Set.inter_self,
-                ← Measure.restrict-restrict hsm)
-              (sym (integral-indicator hsm))
+pub lintegral-enorm-cond_exp-indicator {ℓ} :
+    {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ {m : MeasurableSpace 𝓧} ⦃m𝓧 : MeasurableSpace 𝓧⦄ (hm : m ≤ m𝓧)
+    {μ : Measure 𝓧} ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ {s : Set 𝓧} (hs : MeasurableSet s)
+    (h's : ⟦ μ ⟧ s ≢ ∞)
+    → ∫⁻∂ μ (λ a. ‖ cond_exp m μ (Set.indicator {M = ℝ} s 𝟙) a ‖ₑ) ≡ ⟦ μ ⟧ s
+lintegral-enorm-cond_exp-indicator {𝓧} {m} hm {μ} {s} hs h's =
+    lintegral_congr_ae (EventuallyEq.symm (cond_l_exp-enorm m hf h'f))
+    ∙ lintegral-cond_l_exp hm μ _
+    ∙ ap (lintegral μ) (fun_ext (enorm-indicator-eq-indicator-enorm {ε = ℝ} 𝟙))
+    ∙ lintegral-indicator hs _
+    ∙ t
+  where
+    hf : Integrable (Set.indicator {M = ℝ} s 𝟙) μ
+    hf = (Integrable.indicator_iff hs).1 (IntegrableOn.const h's (enorm-ne-top {E = ℝ}))
+
+    h'f : 𝟘 ≤ᵐ⟨ μ ⟩ Set.indicator {M = ℝ} s 𝟙
+    h'f =
+        unfold EventuallyLeᵖ Eventuallyᵖ in
+        Filter.univ-mem' λ x. unfold Set ◌∈ᵖ◌ in Set.indicator_nonneg (λ a _. zero-le-one) x
+
+    e : ◌≡◌ {A = 𝓧 → ℝ≥0∞} (λ (a : 𝓧). ‖ 𝟙 {α = 𝓧 → ℝ} a ‖ₑ) λ _. 𝟙
+    e = fun_ext λ a. enorm-one {G = ℝ}
+
+    t : ∫⁻∈∂ s μ (λ a. ‖ 𝟙 {α = 𝓧 → ℝ} a ‖ₑ) ≡ ⟦ μ ⟧ s
+    t = rw (e, lintegral-const 𝟙, Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s,
+        one-mul (⟦ μ ⟧ s))

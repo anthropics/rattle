@@ -1,10 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "row": "21.2.14",
- "derivation": "12.2: the split of x at (x : ℕ) → P x, the goal over x.",
- "term_by": "none",
- "remedy_of": "R.21.2.14-goal-must-follow-the-scrutinee"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc
+
+mod _ (P : ℕ → Type 0) (pz : P zero) (ps : (k : ℕ) → P (suc k)) where
+  abbrev pub f : (m : ℕ) → P m
+  f = elim [ zero ↦ pz | suc k ↦ ps k ]

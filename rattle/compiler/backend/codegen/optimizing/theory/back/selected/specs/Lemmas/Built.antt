@@ -1,614 +1,330 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps between the pass's running states: each is what a function of the pass does once its
--- own walk is proved.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.types use Case, FnId, Run
-use Rattle.mid.specs.Graph as Mid
-from Rattle.mid.specs.Meaning use Regs as Words
-from Rattle.mid.specs.Shape use Successor
-from Rattle.mid.types use Func as MidFunc, Inst as MidInst, Operand
-from Rattle.selected.specs.Built use
-    Done, Entered, Finally, Frame, Framed, Grew, Selects, SelectsBoth, Walked, Whole, between,
-    choice_of
+-- A call: words go to the callee's places, and its answers from theirs to Mid's registers. Every
+-- virtual register of Low is the caller's own, and a call leaves it.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.types use Class, FnId
+from Rattle.machine.types use Reg as XReg, Vreg
+from Rattle.mid.specs.Graph use Graph as MidGraph, Line
+from Rattle.mid.specs.Meaning use assign
+from Rattle.mid.types use Operand, Reg-Type as Reg
 from Rattle.selected.specs.Chip use Chip
-from Rattle.selected.specs.Lemmas.Compare use order
-from Rattle.selected.specs.Lemmas.Edges use Edge, weaker
-from Rattle.selected.specs.Lemmas.Ends use entered
-from Rattle.selected.specs.Lemmas.Facts use Each, Leaves, OrIs, Since, left_it, wrote_it
-from Rattle.selected.specs.Lemmas.Tables use found
-from Rattle.selected.specs.Selected use
-    Choice, Closes, Live, Moment, Passes, Selected, Walk, both, calls, closes, lead, line
-from Rattle.wide_low.specs.Func use Func
-use Rattle.wide_low.specs.Graph as Low
-from Rattle.wide_low.specs.Graph use End, Graph, end_of, graph
-from Rattle.wide_low.specs.Grown use Appended, Cased, Opened, Sealed
-from Rattle.wide_low.specs.Meaning use Regs
-from Rattle.wide_low.specs.Target use Target, below
-from Rattle.wide_low.types use Block, Inst, Term
-from Rattle.wide_run.specs.Places use Places
-from Rattle.wide_run.specs.Run use Mem
-from RattleLemmas.Tests use Passes as T
-from native.List use drop, get_elem?, length, take
-from native.Nat use le_refl, le_trans, zero-add
-from std.Bool use Bool, false
-from std.List use
-    List, [], head-eq_of_cons-eq, map, reverse, reverse-append, tail-eq_of_cons-eq, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none-ne-some, some, some-injective
-from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from Rattle.selected.specs.Lemmas.Fit use after_call-Fit, receive_all_Fit
+from Rattle.selected.specs.Lemmas.Kit use
+    Keeps, Keeps-then, Runs-Fit, Runs-append, Runs-map, StaysGeneral, Tidy, free_own, stood
+from Rattle.selected.specs.Lemmas.Registers use
+    Only, Only-Keeps, OnlyX, free_own_x, mov_code, mov_word, mov_x, mov_x_lem, only_x_Keeps,
+    put-Only, vreg, vxmm
+from Rattle.selected.specs.Lemmas.Sends use AllReal, Apart, Real, Sends, Sends-run, word_at
+from Rattle.selected.specs.Lemmas.Takes use Receives, Takes, Takes-run, held_at, receive_Holding
+from Rattle.selected.specs.Selected use Choice, Fit, Holds, Live, Passes, Runs, Stands, next
+from Rattle.wide_low.specs.Graph use Graph
+from Rattle.wide_low.specs.Lemmas.Calls use after_either
+from Rattle.wide_low.specs.Meaning use Regs, after_call, clobber, keeps, put, receive, receive_all
+from Rattle.wide_low.specs.Target use Target
+from Rattle.wide_low.types use Inst, Loc
+from Rattle.wide_run.specs.Places use Places, Where, gpr, stack, vec
+from Rattle.wide_run.specs.Run use Junk, Mem, refill
+from RattleLemmas.Proofs.Memory use update_other, update_same
+from RattleLemmas.Proofs.Tests use Passes-eqb_self, Passes-leb, true_of_Passes
+from RattleLemmas.Tests use Passes as T, is_one_of
+from RattleLemmas.Widths use bytes
+from native.Bool use eqb, leb
+from native.List use length
+from std.Bool use Bool, false, not, true, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- lists by position
-take-take : {A : Type 0} (a b : ℕ) (x : List A) → a ≤ b → take a (take b x) ≡ take a x
-take-take zero b x l = refl
-take-take (suc a) zero x l = absurd omega
-take-take (suc a) (suc b) [] l = refl
-take-take (suc a) (suc b) (y ∷ ys) l = ap (λ (r : List _). y ∷ r) (take-take a b ys omega)
+mod _ {O C : Type 0} (τ : Target O C) where
+  -- ---- what a call leaves
+  -- a general register that places do not name: a virtual one, or the stack pointer
+  abbrev pub Unnamed : ℕ → Type 0
+  Unnamed g = (r : ℕ) → r < τ.first → r ≢ τ.isa.sp → g ≢ r
 
-pub take_less :
-    {A : Type 0} (a b : ℕ) (x y : List A) → a ≤ b → take b x ≡ take b y → take a x ≡ take a y
-take_less a b x y l e = sym (take-take a b x l) ∙ ap (take a) e ∙ take-take a b y l
+mod _ {O C : Type 0} {τ : Target O C} where
+  pub receive-gpr :
+      (t : Regs τ) (p : Where) (w g : ℕ) → Real τ p → Unnamed τ g → (receive t p w).gpr g ≡ t.gpr g
+  receive-gpr t (gpr r) w g c u = update_other t.gpr r w g (u r c.0 c.1)
+  receive-gpr t (vec x) w g c u = refl
+  receive-gpr t (stack k) w g c u = refl
 
-take_next : {A : Type 0} (k : ℕ) (l : List A) (x : A) (rest : List A)
-    → drop k l ≡ x ∷ rest
-    → take (suc k) l ≡ take k l ++ [ x ]
-take_next zero [] x rest e = absurd (omega (ap length e))
-take_next (suc k) [] x rest e = absurd (omega (ap length e))
-take_next zero (y ∷ ys) x rest e = ap (λ (v : _). [ v ]) (head-eq_of_cons-eq e)
-take_next (suc k) (y ∷ ys) x rest e = ap (λ (r : List _). y ∷ r) (take_next k ys x rest e)
+  pub receive_all_gpr : (t : Regs τ) (ps : List Where) (ws : List ℕ) (g : ℕ)
+      → AllReal τ ps
+      → Unnamed τ g
+      → (receive_all t ps ws).gpr g ≡ t.gpr g
+  receive_all_gpr t [] ws g c u = refl
+  receive_all_gpr t (p ∷ ps) [] g c u =
+      receive_all_gpr (receive t p 0) ps [] g c.1 u ∙ receive-gpr t p 0 g c.0 u
+  receive_all_gpr t (p ∷ ps) (w ∷ ws) g c u =
+      receive_all_gpr (receive t p w) ps ws g c.1 u ∙ receive-gpr t p w g c.0 u
 
-drop_next : {A : Type 0} (k : ℕ) (l : List A) (x : A) (rest : List A)
-    → drop k l ≡ x ∷ rest
-    → drop (suc k) l ≡ rest
-drop_next zero [] x rest e = absurd (omega (ap length e))
-drop_next (suc k) [] x rest e = absurd (omega (ap length e))
-drop_next zero (y ∷ ys) x rest e = tail-eq_of_cons-eq e
-drop_next (suc k) (y ∷ ys) x rest e = drop_next k ys x rest e
+  pub receive_xmm :
+      (t : Regs τ) (p : Where) (w x : ℕ) → Real τ p → τ.first ≤ x → (receive t p w).vec x ≡ t.vec x
+  receive_xmm t (gpr r) w x c l = refl
+  receive_xmm t (vec y) w x c l = update_other t.vec y _ x λ e. omega (c, e)
+  receive_xmm t (stack k) w x c l = refl
 
-take_all : {A : Type 0} (l : List A) → take (length l) l ≡ l
-take_all [] = refl
-take_all (x ∷ xs) = ap (λ (r : List _). x ∷ r) (take_all xs)
+  pub receive_all_xmm : (t : Regs τ) (ps : List Where) (ws : List ℕ) (x : ℕ)
+      → AllReal τ ps
+      → τ.first ≤ x
+      → (receive_all t ps ws).vec x ≡ t.vec x
+  receive_all_xmm t [] ws x c l = refl
+  receive_all_xmm t (p ∷ ps) [] x c l =
+      receive_all_xmm (receive t p 0) ps [] x c.1 l ∙ receive_xmm t p 0 x c.0 l
+  receive_all_xmm t (p ∷ ps) (w ∷ ws) x c l =
+      receive_all_xmm (receive t p w) ps ws x c.1 l ∙ receive_xmm t p w x c.0 l
 
-drop_all : {A : Type 0} (l : List A) → drop (length l) l ≡ []
-drop_all [] = refl
-drop_all (x ∷ xs) = drop_all xs
+pub ors : (a b : Bool) → (a || b || true) ≡ true
+ors true true = refl
+ors true false = refl
+ors false true = refl
+ors false false = refl
 
--- the lines before a point, the latest first, one line on
-past_next : {A : Type 0} (k : ℕ) (l : List A) (x : A) (rest : List A)
-    → drop k l ≡ x ∷ rest
-    → reverse (take (suc k) l) ≡ x ∷ reverse (take k l)
-past_next k l x rest e = ap reverse (take_next k l x rest e) ∙ reverse-append (take k l) [ x ]
+mod _ {O C : Type 0} (τ : Target O C) where
+  -- what keeps says of a virtual register and of the stack pointer
+  pub keeps_high : (g : ℕ) → τ.first ≤ g → keeps τ g ≡ true
+  keeps_high g l =
+      rw (true_of_Passes (leb τ.first g) (Passes-leb τ.first g l))
+        (ors (eqb g τ.isa.sp) (is_one_of τ.saved g))
 
-drop-nil : {A : Type 0} (p : ℕ) (l : List A) → l ≡ [] → drop p l ≡ []
-drop-nil zero l e = e
-drop-nil (suc p) [] e = refl
-drop-nil (suc p) (x ∷ xs) e = absurd (omega (ap length e))
+mod _ {O C : Type 0} (τ : Target O C) where
+  pub keeps-sp : keeps τ τ.isa.sp ≡ true
+  keeps-sp = rw (true_of_Passes (eqb τ.isa.sp τ.isa.sp) (Passes-eqb_self τ.isa.sp))
 
-take-nil : {A : Type 0} (q : ℕ) (l : List A) → l ≡ [] → take q l ≡ []
-take-nil zero l e = refl
-take-nil (suc q) [] e = refl
-take-nil (suc q) (x ∷ xs) e = absurd (omega (ap length e))
+mod _ {O C : Type 0} {τ : Target O C} where
+  clobber-gpr : (t : Regs τ) (z : Junk) (g : ℕ) → keeps τ g ≡ true → (clobber t z).gpr g ≡ t.gpr g
+  unfolding clobber
+  clobber-gpr t z g e = rw e
 
-take-drop : {A : Type 0} (p q : ℕ) (a : List A) → take q (drop p a) ≡ drop p (take (p + q) a)
-take-drop zero q a = ap (λ (n : ℕ). take n a) (sym (zero-add q))
-take-drop (suc p) q [] = take-nil q [] refl ∙ sym (ap (drop (suc p)) (take-nil (suc p + q) [] refl))
-take-drop (suc p) q (y ∷ ys) =
-    let e : suc p + q ≡ suc (p + q) = omega in
-    take-drop p q ys ∙ sym (ap (λ (n : ℕ). drop (suc p) (take n (y ∷ ys))) e)
+  clobber_xmm : (t : Regs τ) (z : Junk) (x : ℕ) → τ.first ≤ x → (clobber t z).vec x ≡ t.vec x
+  unfolding clobber
+  clobber_xmm t z x l = rw (true_of_Passes (leb τ.first x) (Passes-leb τ.first x l))
 
--- position b of a list cut at n and mapped
-look_up : {A B : Type 0} (h : A → B) (b n : ℕ) (l : List A) (x : A)
-    → b < n
-    → get_elem? l b ≡ some x
-    → get_elem? (map h (take n l)) b ≡ some (h x)
-look_up h zero zero l x p e = absurd omega
-look_up h (suc b) zero l x p e = absurd omega
-look_up h b (suc n) [] x p e = absurd (none-ne-some _ e)
-look_up h zero (suc n) (y ∷ ys) x p e = ap (λ (v : _). some (h v)) (some-injective _ _ e)
-look_up h (suc b) (suc n) (y ∷ ys) x p e = look_up h b n ys x omega e
+  pub after_call-gpr : (p : Places) (t : Regs τ) (z : Junk) (g : ℕ)
+      → keeps τ g ≡ true
+      → (after_call p t z).gpr g ≡ t.gpr g
+  after_call-gpr p t z g e =
+      after_either (λ (u : Regs τ). u.gpr g ≡ t.gpr g) p t z refl (clobber-gpr t z g e)
 
-closed_block : {A : Type 0} (b : ℕ) (x y : List A) (k : A)
-    → take (suc b) x ≡ take (suc b) y
-    → get_elem? y b ≡ some k
-    → get_elem? x b ≡ some k
-closed_block zero [] [] k e f = f
-closed_block zero [] (v ∷ vs) k e f = absurd (omega (ap length e))
-closed_block zero (u ∷ us) [] k e f = absurd (none-ne-some _ f)
-closed_block zero (u ∷ us) (v ∷ vs) k e f = rw (head-eq_of_cons-eq e) f
-closed_block (suc b) [] [] k e f = f
-closed_block (suc b) [] (v ∷ vs) k e f = absurd (omega (ap length e))
-closed_block (suc b) (u ∷ us) [] k e f = absurd (none-ne-some _ f)
-closed_block (suc b) (u ∷ us) (v ∷ vs) k e f = closed_block b us vs k (tail-eq_of_cons-eq e) f
+  pub after_call_xmm : (p : Places) (t : Regs τ) (z : Junk) (x : ℕ)
+      → τ.first ≤ x
+      → (after_call p t z).vec x ≡ t.vec x
+  after_call_xmm p t z x l =
+      after_either (λ (u : Regs τ). u.vec x ≡ t.vec x) p t z refl (clobber_xmm t z x l)
 
-take_split : {A : Type 0} (from to : ℕ) (l : List A)
-    → from ≤ to
-    → take to l ≡ take from l ++ take (to - from) (drop from l)
-take_split zero to l h = let e : to ≡ to - 0 = omega in ap (λ (n : ℕ). take n l) e
-take_split (suc from) zero l h = absurd omega
-take_split (suc from) (suc to) [] h = sym (take-nil (suc to - suc from) [] refl)
-take_split (suc from) (suc to) (y ∷ ys) h =
-    let e : to - from ≡ suc to - suc from = omega in
-    ap (λ (r : List _). y ∷ r)
-      (take_split from to ys omega ∙ ap (λ (n : ℕ). take from ys ++ take n (drop from ys)) e)
+  -- a place but a general register keeps what it held, and that of another number
+  pub gpr_others : (t t' : Regs τ) (n : ℕ)
+      → Only n t t'
+      → (q : Where) → Real τ q
+      → q ≢ gpr n
+      → word_at t' q ≡ word_at t q
+  gpr_others t t' n o (gpr r) c h = o.general r λ e. h (ap gpr e)
+  gpr_others t t' n o (vec x) c h = ap (λ (v : ℕ). v % 2 ^ 64) (o.vector x)
+  gpr_others t t' n o (stack k) c h = o.outgoing k
 
--- ---- the lines before a point, from a line further back
-pub past_split : (ls : List Mid.Line) (from to : ℕ)
-    → from ≤ to
-    → reverse (take to ls) ≡ between ls from to ++ reverse (take from ls)
-past_split ls from to h = ap reverse (take_split from to ls h) ∙ reverse-append (take from ls) _
+  pub stack_others : (t : Regs τ) (k v : ℕ) (q : Where)
+      → Real τ q
+      → q ≢ stack k
+      → word_at (put t (Loc.Out k) v) q ≡ word_at t q
+  stack_others t k v (gpr r) c h = refl
+  stack_others t k v (vec x) c h = refl
+  stack_others t k v (stack j) c h = update_other t.outs k v j λ e. h (ap stack e)
 
--- the last line to write d was line k, and the lines from it up to the point have left R and d
-pub Since-of : (later past : List Mid.Line) (i : MidInst) (d : ℕ) (R : ℕ → Type 0) (mem : Bool)
-    → Each (Leaves (OrIs R d) mem) later
-    → Since i d R mem (later ++ (Mid.plain i ∷ past))
-Since-of [] past i d R mem h = wrote_it
-Since-of (l ∷ later) past i d R mem h = left_it (Since-of later past i d R mem h.1) h.0
+  -- the new register is no place of the call
+  pub new_others : (t t₁ : Regs τ) (k g : ℕ)
+      → τ.first ≤ g
+      → Only g t t₁
+      → (q : Where) → Real τ q
+      → q ≢ stack k
+      → word_at (put t₁ (Loc.Out k) (t₁.gpr g)) q ≡ word_at t q
+  new_others t t₁ k g l o (gpr r) c h = o.general r λ e. omega (c.0, e)
+  new_others t t₁ k g l o (vec x) c h = ap (λ (v : ℕ). v % 2 ^ 64) (o.vector x)
+  new_others t t₁ k g l o (stack j) c h =
+      update_other t₁.outs k (t₁.gpr g) j (λ e. h (ap stack e)) ∙ o.outgoing j
 
-pub Since-at :
-    (ls : List Mid.Line) (k to : ℕ) (i : MidInst) (rest : List Mid.Line) (d : ℕ) (R : ℕ → Type 0)
-    (mem : Bool)
-    → k < to
-    → drop k ls ≡ Mid.plain i ∷ rest
-    → Each (Leaves (OrIs R d) mem) (between ls (suc k) to)
-    → Since i d R mem (reverse (take to ls))
-Since-at ls k to i rest d R mem l e h =
-    subst (Since i d R mem)
-      (sym (
-        past_split ls (suc k) to omega
-        ∙ ap (λ (x : List Mid.Line). between ls (suc k) to ++ x)
-            (past_next k ls (Mid.plain i) rest e)))
-      (Since-of (between ls (suc k) to) (reverse (take k ls)) i d R mem h)
+  -- a real place stays where a virtual register is written
+  pub Real-others : (t t' : Regs τ) (g : ℕ)
+      → τ.first ≤ g
+      → Only g t t'
+      → (q : Where) → Real τ q
+      → held_at t' q ≡ held_at t q
+  Real-others t t' g l o (gpr r) c = o.general r λ e. omega (c.0, e)
+  Real-others t t' g l o (vec x) c = ap (λ (v : ℕ). v % 2 ^ 64) (o.vector x)
+  Real-others t t' g l o (stack k) c = o.arguments k
 
--- rows that were written stay, in a function further on
-pub rows_stay : {A : Type 0} (a b : List A) (n : ℕ) (r : Run)
-    → r.first + r.len ≤ n
-    → take n a ≡ take n b
-    → rows a r ≡ rows b r
-rows_stay a b n r h e =
-    take-drop r.first r.len a
-    ∙ ap (drop r.first) (take_less _ n a b h e)
-    ∙ sym (take-drop r.first r.len b)
-
-drop-drop : {A : Type 0} (p n : ℕ) (l : List A) → drop p (drop n l) ≡ drop (n + p) l
-drop-drop p zero l = ap (λ (k : ℕ). drop k l) (sym (zero-add p))
-drop-drop p (suc n) [] = drop-nil p [] refl ∙ sym (drop-nil (suc n + p) [] refl)
-drop-drop p (suc n) (y ∷ ys) =
-    let e : suc n + p ≡ suc (n + p) = omega in
-    drop-drop p n ys ∙ sym (ap (λ (k : ℕ). drop k (y ∷ ys)) e)
-
-joined_length : {A : Type 0} (a b : List A) → length (a ++ b) ≡ length a + length b
-joined_length [] b = omega
-joined_length (x ∷ xs) b = omega (joined_length xs b)
-
-omega_span : (a b : ℕ) → a + b - a ≡ b
-omega_span a b = omega
-
-mod _ {O C : Type 0} where
-  -- ---- two pushes are one
-  pub Appended-then : {f f' f'' : Func O C} {a b : List (Inst O)}
-      → Appended f f' a
-      → Appended f' f'' b
-      → Appended f f'' (a ++ b)
-  Appended-then {f} {f'} {f''} {a} {b} p q =
-      let la = length a in
-      let lb = length b in
-      let at = f.ninsts in
-      let mid = p.rows in
-      let end = q.rows in
-      let y = drop at f''.insts in
-      let sized : la ≡ f'.ninsts - at = omega in
-      let first_part : take la y ≡ a =
-        rows_stay f''.insts f'.insts f'.ninsts (record { first = at; len = la }) omega q.old
-        ∙ ap (λ (k : ℕ). take k (drop at f'.insts)) sized
-        ∙ p.new in
-      let more : lb ≡ f''.ninsts - f'.ninsts = omega in
-      let second_part : take lb (drop la y) ≡ b =
-        ap (take lb) (drop-drop la at f''.insts)
-        ∙ rw (← mid) (ap (λ (k : ℕ). take k (drop f'.ninsts f''.insts)) more ∙ q.new) in
-      let span : f''.ninsts - at ≡ la + lb = omega (joined_length a b) in
-      let whole_rows : take (la + lb) y ≡ a ++ b =
-        take_split la (la + lb) y omega ∙ ap₂ ◌++◌ first_part (rw (omega_span la lb) second_part) in
-      record {
-        id = q.id ∙ p.id;
-        full = q.full ∙ p.full;
-        count = q.count ∙ p.count;
-        blocks = q.blocks ∙ p.blocks;
-        cases = q.cases ∙ p.cases;
-        ncases = q.ncases ∙ p.ncases;
-        nregs = le_trans p.nregs q.nregs;
-        nxmms = le_trans p.nxmms q.nxmms;
-        outgoing = q.outgoing ∙ p.outgoing;
-        area = q.area ∙ p.area;
-        rows = end ∙ ap (λ (x : ℕ). x + lb) mid ∙ omega (joined_length a b);
-        new = ap (λ (k : ℕ). take k y) span ∙ whole_rows;
-        old = take_less at f'.ninsts _ _ omega q.old ∙ p.old;
-      }
-
-at_index : {A : Type 0} (l : List A) (b : ℕ) → b < length l → (x : A) × (get_elem? l b ≡ some x)
-at_index [] b h = absurd omega
-at_index (y ∷ ys) zero h = (y, refl)
-at_index (y ∷ ys) (suc b) h = at_index ys b omega
-
-mod _ {O C : Type 0} where
-  -- ---- a function further on
-  pub Grew-here : (n first : ℕ) (f : Func O C) → Grew n first f f
-  Grew-here n first f = record {
-    id = refl;
-    whole = λ e. e;
-    rows = le_refl _;
-    count = refl;
-    outgoing = refl;
-    area = refl;
-    closed = refl;
-    written = refl;
-    cases = refl;
-    tables = le_refl _;
-    regs = le_refl _;
-    vectors = le_refl _;
-  }
-
-  -- what the builder appended, from a block's rows on
-  pub Grew-by : {n first : ℕ} {f f' : Func O C} {code : List (Inst O)}
-      → first ≤ f.ninsts
-      → Appended f f' code
-      → Grew n first f f'
-  Grew-by {n} {first} {f} {f'} {code} h a = record {
-    id = a.id;
-    whole = λ e. sym a.full ∙ e;
-    rows = omega;
-    count = a.count;
-    outgoing = a.outgoing;
-    area = a.area;
-    closed = ap (take n) a.blocks;
-    written = take_less first f.ninsts _ _ h a.old;
-    cases = ap (take f.ncases) a.cases;
-    tables = omega;
-    regs = a.nregs;
-    vectors = a.nxmms;
-  }
-
-  -- opening block b keeps what is below it
-  pub Grew-Opened : {n b first : ℕ} {f f' : Func O C} → n ≤ b → Opened f f' b → Grew n first f f'
-  Grew-Opened {n} {b} {first} {f} {f'} h o = record {
-    id = o.id;
-    whole = λ e. sym o.full ∙ e;
-    rows = omega;
-    count = o.count;
-    outgoing = o.outgoing;
-    area = o.area;
-    closed = take_less n b _ _ h o.closed;
-    written = ap (take first) o.insts;
-    cases = ap (take f.ncases) o.cases;
-    tables = omega;
-    regs = omega;
-    vectors = omega;
-  }
-
-  -- a block's end written, above the blocks that stay
-  pub Grew-Sealed :
-      {n b first : ℕ} {f f' : Func O C} {t : Term C} → n ≤ b → Sealed f f' b t → Grew n first f f'
-  Grew-Sealed {n} {b} {first} {f} {f'} h o = record {
-    id = o.id;
-    whole = λ e. sym o.full ∙ e;
-    rows = omega o.ninsts;
-    count = o.count;
-    outgoing = o.outgoing;
-    area = o.area;
-    closed = take_less n b _ _ h o.closed;
-    written = ap (take first) o.insts;
-    cases = ap (take f.ncases) o.cases;
-    tables = omega o.ncases;
-    regs = omega o.nregs;
-    vectors = omega o.nxmms;
-  }
-
-  -- a case after the others keeps them
-  pub Grew-Cased : {n first : ℕ} {f f' : Func O C} {c : Case} → Cased f f' c → Grew n first f f'
-  Grew-Cased {n} {first} {f} {f'} k = record {
-    id = k.id;
-    whole = λ e. sym k.full ∙ e;
-    rows = omega;
-    count = k.count;
-    outgoing = k.outgoing;
-    area = k.area;
-    closed = ap (take n) k.blocks;
-    written = ap (take first) k.insts;
-    cases = k.old;
-    tables = omega;
-    regs = omega;
-    vectors = omega;
-  }
-
-  -- a function further on is further on from fewer blocks and rows
-  pub fewer : (b first first' : ℕ) (f g : Func O C)
-      → first ≤ first'
-      → Grew (suc b) first' f g
-      → Grew b first f g
-  fewer b first first' f g h k = record {
-    id = k.id;
-    whole = k.whole;
-    rows = k.rows;
-    vectors = k.vectors;
-    count = k.count;
-    outgoing = k.outgoing;
-    area = k.area;
-    closed = take_less b (suc b) _ _ omega k.closed;
-    written = take_less first first' _ _ h k.written;
-    cases = k.cases;
-    tables = k.tables;
-    regs = k.regs;
-  }
-
-  pub Grew-then :
-      {n first : ℕ} {f g h : Func O C} → Grew n first f g → Grew n first g h → Grew n first f h
-  Grew-then a b = record {
-    id = b.id ∙ a.id;
-    whole = λ e. a.whole (b.whole e);
-    rows = le_trans a.rows b.rows;
-    vectors = le_trans a.vectors b.vectors;
-    count = b.count ∙ a.count;
-    outgoing = b.outgoing ∙ a.outgoing;
-    area = b.area ∙ a.area;
-    closed = b.closed ∙ a.closed;
-    written = b.written ∙ a.written;
-    cases = take_less _ _ _ _ a.tables b.cases ∙ a.cases;
-    tables = le_trans a.tables b.tables;
-    regs = le_trans a.regs b.regs;
-  }
-
-mod _ {O C : Type 0} {τ : Target O C} {χ : Chip τ} (π : ℕ → Places) (G : Mid.Graph) (L : Graph τ)
+mod _ {O C : Type 0} {τ : Target O C} {χ : Chip τ} (π : ℕ → Places) (G : MidGraph) (L : Graph τ)
     (κ : Choice χ) where
-  -- more registers to agree on is a stronger starting point
-  Moment-more :
-      (past : List Mid.Line) (live more : Live) (P : ℕ → Words → Mem → Regs τ → (ℕ → ℕ) → Type 0)
-      → ((r : ℕ) → T (live r) → T (more r))
-      → Moment π G L κ past live P
-      → Moment π G L κ past more P
-  Moment-more past live more P h k area ρ m t first p st =
-      k area ρ m t first p (weaker π G L κ h st)
+  pub across : (p : Places) (t : Regs τ) (z : Junk) (ps : List Where) (ws : List ℕ) (g : ℕ)
+      → AllReal τ ps
+      → Unnamed τ g
+      → keeps τ g ≡ true
+      → (receive_all (after_call p t z) ps ws).gpr g ≡ t.gpr g
+  across p t z ps ws g real u k =
+      receive_all_gpr (after_call p t z) ps ws g real u ∙ after_call-gpr p t z g k
 
-  pub Walk-more :
-      {e : Mid.End} {e' : End C} {past : List Mid.Line} {live : Live} {ls : List Mid.Line}
-      {code : List (Inst O)} (more : Live)
-      → ((r : ℕ) → T (live r) → T (more r))
-      → Walk π G L κ e e' past live ls code
-      → Walk π G L κ e e' past more ls code
-  Walk-more {past = past} {live = live} more h (line code rest b w) =
-      line code rest (Moment-more past live more _ h b) w
-  Walk-more {past = past} {live = live} more h (both code rest b w) =
-      both code rest (Moment-more past live more _ h b) w
-  Walk-more {past = past} {live = live} more h (calls before later rest p w) =
-      calls before later rest (Moment-more past live more _ h p) w
-  Walk-more {past = past} {live = live} more h (closes c) =
-      closes (Moment-more past live more _ h c)
+  pub above_kept : Tidy κ → (i : ℕ) → i < length τ.saved → Unnamed τ (κ.kept i)
+  above_kept tidy i l r a b e = omega (tidy.above i l, a, e)
 
-mod _ {O C : Type 0} {τ : Target O C} {χ : Chip τ} (π : ℕ → Places) (G : Mid.Graph)
-    (fr : Frame χ) where
-  -- ---- the steps of a block, from its end to its start
-  -- the end of a block
-  pub Walked-end :
-      (b first : ℕ) (f : Func O C) (c : Mid.Code) (term : Term C) (live : Live)
-      (code : List (Inst O))
-      → Finally π G fr b first f (λ L κ g.
-        Moment π G L κ
-          (reverse c.0)
-          live
-          λ area ρ m t first₁. Closes π G L κ c.1 code (end_of g term) ρ area m t first₁)
-      → Walked π G fr b first f c term (length c.0) live code
-  Walked-end b first f c term live code k live₀ enter g grew full =
-      rw (take_all c.0, drop_all c.0) (closes (k live₀ enter g grew full))
+  -- Mid's register holds the same word in a virtual register that the call left
+  pub held_across :
+      (p : Places) (t : Regs τ) (z : Junk) (ps : List Where) (ws : List ℕ) (q x : ℕ) (c : Class)
+      → AllReal τ ps
+      → Holds π G L κ c t q x
+      → Holds π G L κ c (receive_all (after_call p t z) ps ws) q x
+  held_across p t z ps ws q x Class.Int real h =
+      receive_all_gpr (after_call p t z) ps ws (τ.first + q) real (λ r a b e. omega (a, e))
+      ∙ after_call-gpr p t z (τ.first + q) (keeps_high τ (τ.first + q) omega)
+      ∙ h
+  held_across p t z ps ws q x Class.Float real h =
+      ap (λ (n : ℕ). n % 2 ^ 64)
+        (receive_all_xmm (after_call p t z) ps ws (τ.first + q) real omega
+          ∙ after_call_xmm p t z (τ.first + q) omega)
+      ∙ h
+  held_across p t z ps ws q x Class.Low real h =
+      ap (λ (n : ℕ). n % 2 ^ 64)
+        (receive_all_xmm (after_call p t z) ps ws (τ.first + q) real omega
+          ∙ after_call_xmm p t z (τ.first + q) omega)
+      ∙ h
+  held_across p t z ps ws q x Class.High real h = λ l.
+      ap (λ (n : ℕ). n / 2 ^ 64)
+        (receive_all_xmm (after_call p t z) ps ws (τ.first + (q - 1)) real omega
+          ∙ after_call_xmm p t z (τ.first + (q - 1)) omega)
+      ∙ h l
 
-  -- a line before them, whose code comes before theirs
-  pub Walked-Line :
-      (b first k : ℕ) (f : Func O C) (c : Mid.Code) (term : Term C) (live after : Live)
-      (i : MidInst) (ls : List Mid.Line) (code rest : List (Inst O))
-      → drop k c.0 ≡ Mid.plain i ∷ ls
-      → Selects π G fr b first f (reverse (take k c.0)) live i code after
-      → Walked π G fr b first f c term (suc k) after rest
-      → Walked π G fr b first f c term k live (code ++ rest)
-  Walked-Line b first k f c term live after i ls code rest e sel w live₀ enter g grew full = rw e (
-      line code rest (sel live₀ enter g grew full) (
-        subst₂
-          (λ (p q : List Mid.Line).
-            Walk π G (graph τ g) (choice_of fr live₀ enter) c.1 (end_of g term) p after q rest)
-          (past_next k c.0 (Mid.plain i) ls e) (drop_next k c.0 (Mid.plain i) ls e)
-          (w live₀ enter g grew full)))
+  pub call_Passes :
+      (past : List Line) (live after : Live) (tidy : Tidy κ) (g : FnId) (args : List Operand)
+      (results : List ℕ) (before later : List (Inst O))
+      → Sends π G L κ past live (π g.id).params args before
+      → Apart (π g.id).params
+      → AllReal τ (π g.id).params
+      → Receives π G L κ after (π g.id).results results later
+      → AllReal τ (π g.id).results
+      → Apart (π g.id).results
+      → ¬ (T (live κ.regs))
+      → ((r : ℕ) → T (after r) → T (not (is_one_of results r)) → T (live r))
+      → Passes π G L κ past live g args results before later after
+  call_Passes past live after tidy g args results before later sends apart sent receives real
+        distinct dead more area ρ m t first p st =
+      Runs-map before t m _ _
+        (λ t₁ m₁ h.
+          let u = h.0 in
+          let st₁ : Stands π G L κ live ρ area m₁ t₁ first =
+            stood π G L κ κ.regs st h.1 h.2 u.1 dead λ r l. l in
+          (u.0, u.2,
+            λ ws at w z words bytes.
+              let ps = (π g.id).results in
+              let t₂ = receive_all (after_call (π g.id) t₁ z) ps ws in
+              let fit₂ : Fit t₂ = receive_all_Fit (after_call-Fit (π g.id) h.1 z) ps ws words in
+              let goal : Regs τ → Mem → Type 0 = λ t₃ m₃.
+                (m₃ ≡ refill m at w)
+                × Stands π G L κ after (assign ρ results ws) area m₃ t₃ first in
+              Runs-map later t₂ (refill m at w) _ goal
+                (λ t₃ m₃ c.
+                  let d = c.0 in
+                  (d.0,
+                    record {
+                      values = d.2;
+                      kept = λ i l.
+                          d.1.kept i l
+                          ∙ across (π g.id) t₁ z ps ws (κ.kept i) real (above_kept tidy i l)
+                              (keeps_high τ (κ.kept i) (omega (tidy.above i l)))
+                          ∙ st₁.kept i l;
+                      stack =
+                          rw (d.1.stack,
+                              across (π g.id) t₁ z ps ws τ.isa.sp real (λ r a b e. b (sym e))
+                                (keeps-sp τ))
+                            st₁.stack;
+                      fit = c.1;
+                      bytes = c.2;
+                    }))
+                (Runs-Fit χ later t₂ (refill m at w) _ fit₂ bytes (
+                  Takes-run π G L κ receives real ρ ws t₂ (refill m at w) words
+                    (receive_Holding (after_call (π g.id) t₁ z) ps ws distinct words)
+                    λ q a n.
+                      held_across (π g.id) t₁ z ps ws q (ρ q) (κ.class q) real
+                        (st₁.values q (more q a n))))))
+        (Runs-Fit χ before t m _ st.fit st.bytes
+          (Sends-run π G L κ sends apart sent dead area ρ m t first p st))
 
-  -- two lines before them, whose code comes before theirs
-  pub Walked-both :
-      (b first k : ℕ) (f : Func O C) (c : Mid.Code) (term : Term C) (live after : Live)
-      (i j : MidInst) (ls : List Mid.Line) (code rest : List (Inst O))
-      → drop k c.0 ≡ Mid.plain i ∷ (Mid.plain j ∷ ls)
-      → SelectsBoth π G fr b first f (reverse (take k c.0)) live i j code after
-      → Walked π G fr b first f c term (suc (suc k)) after rest
-      → Walked π G fr b first f c term k live (code ++ rest)
-  Walked-both b first k f c term live after i j ls code rest e sel w live₀ enter g grew full =
-      let e₁ = drop_next k c.0 (Mid.plain i) _ e in
-      rw e (
-        both code rest (sel live₀ enter g grew full) (
-          subst₂
-            (λ (p q : List Mid.Line).
-              Walk π G (graph τ g) (choice_of fr live₀ enter) c.1 (end_of g term) p after q rest)
-            (past_next (suc k) c.0 (Mid.plain j) ls e₁
-              ∙ ap (λ (x : List Mid.Line). Mid.plain j ∷ x) (past_next k c.0 (Mid.plain i) _ e))
-            (drop_next (suc k) c.0 (Mid.plain j) ls e₁) (w live₀ enter g grew full)))
+  -- ---- a word to Mid's register from a general register of the processor
+  pub Takes-gpr : (after : Live) (tidy : Tidy κ) (n r : ℕ)
+      → r < κ.regs
+      → κ.class r ≡ Class.Int
+      → Takes π G L κ after (gpr n) r (mov_code (record { n = τ.first + r }) (record { n = n }))
+  Takes-gpr after tidy n r l c t m w f e =
+      Runs-map (mov_code (record { n = τ.first + r }) (record { n = n })) t m _ _
+        (λ t' m' b. (b.0, Only-Keeps κ after r (τ.first + r) (free_own κ tidy after r l) b.2,
+          Real-others t t' (τ.first + r) omega b.2, λ a. rw c (b.1 ∙ e)))
+        (mov_word (record { n = τ.first + r }) (record { n = n }) t m)
 
-  -- what block b of a finished function holds, from the table of blocks
-  pub Block-of : (g : Func O C) (b : ℕ) (k : Block C)
-      → g.full ≡ false
-      → b < g.nblocks
-      → get_elem? g.blocks b ≡ some k
-      → get_elem? (graph τ g).blocks b ≡ some (rows g.insts k.insts, end_of g k.term)
-  unfolding graph
-  Block-of g b k full l e = rw full (
-      look_up (λ (x : Block C). (rows g.insts x.insts, end_of g x.term)) b g.nblocks g.blocks k l e)
+mod _ {O C : Type 0} {τ : Target O C} where
+  -- a real place stays where one vector register is written
+  pub x_others : (t t' : Regs τ) (n : ℕ)
+      → OnlyX n t t'
+      → (q : Where) → Real τ q
+      → q ≢ vec n
+      → word_at t' q ≡ word_at t q
+  x_others t t' n o (gpr r) c h = o.general r
+  x_others t t' n o (vec x) c h = ap (λ (v : ℕ). v % 2 ^ 64) (o.vector x λ e. h (ap vec e))
+  x_others t t' n o (stack k) c h = o.outgoing k
 
-  -- ---- a block closed: f' has its rows, the walk from its start holds of every finished function,
-  -- and with the blocks before it that makes one block more
-  pub Block-closed :
-      (live₀ : Live) (enter : List (Inst O)) (b first : ℕ) (f f' : Func O C) (c : Mid.Code)
-      (k : Block C) (term : Term C) (live : Live) (ls : List (Inst O))
-      → Done π G fr live₀ enter b first f
-      → Grew b first f f'
-      → Walked π G fr b first f' c term 0 live ls
-      → get_elem? G.blocks b ≡ some c
-      → b < f'.nblocks
-      → get_elem? f'.blocks b ≡ some k
-      → k.term ≡ term
-      → rows f'.insts k.insts ≡ lead (choice_of fr live₀ enter) b ++ ls
-      → k.insts.first + k.insts.len ≤ f'.ninsts
-      → ((r : ℕ) → T (live r) → T ((choice_of fr live₀ enter).start b r))
-      → first ≤ f'.ninsts
-      → Done π G fr live₀ enter (suc b) f'.ninsts f'
-  Block-closed live₀ enter b first f f' c k term live ls done grew walked source l found ends code
-        inside wider below b₂ c₂ l₂ reach q g g' full =
-      by (order b₂ b)
-    where
-      less : Grew b first f' g
-      less = fewer b first f'.ninsts f' g below g'
+  pub high_x_others : (t t' : Regs τ) (g : ℕ)
+      → τ.first ≤ g
+      → OnlyX g t t'
+      → (q : Where) → Real τ q
+      → held_at t' q ≡ held_at t q
+  high_x_others t t' g l o (gpr r) c = o.general r
+  high_x_others t t' g l o (vec x) c = ap (λ (v : ℕ). v % 2 ^ 64) (o.vector x λ e. omega (c, e))
+  high_x_others t t' g l o (stack k) c = o.arguments k
 
-      by :
-          (b₂ < b) ⊎ (b ≤ b₂)
-          → (ls₂ : List (Inst O)) × (e' : End C) × (get_elem? (graph τ g).blocks b₂
-              ≡ some (lead (choice_of fr live₀ enter) b₂ ++ ls₂, e'))
-            × Walk π G
-                (graph τ g)
-                (choice_of fr live₀ enter)
-                c₂.1 e' []
-                ((choice_of fr live₀ enter).start b₂)
-                c₂.0 ls₂
-      by (inl h) = done b₂ c₂ h reach q g (Grew-then grew less) full
-      by (inr h) =
-          let κ = choice_of fr live₀ enter in
-          let same : b ≡ b₂ = omega in
-          let code_same : c ≡ c₂ =
-            some-injective _ _
-              (sym source ∙ subst (λ (x : ℕ). get_elem? G.blocks x ≡ some c₂) (sym same) q) in
-          let at_g : get_elem? g.blocks b ≡ some k =
-            closed_block b g.blocks f'.blocks k g'.closed found in
-          let in_g : get_elem? (graph τ g).blocks b ≡ some (rows g.insts k.insts, end_of g k.term) =
-            Block-of g b k full.room (rw g'.count l) at_g in
-          let rows_g : rows g.insts k.insts ≡ lead κ b ++ ls =
-            rows_stay g.insts f'.insts f'.ninsts k.insts inside g'.written ∙ code in
-          let walk =
-            Walk-more π G (graph τ g) κ (κ.start b) wider (walked live₀ enter g less full) in
-          subst₂
-            (λ (x : ℕ) (y : Mid.Code).
-              (ls₂ : List (Inst O)) × (e' : End C) × (get_elem? (graph τ g).blocks x
-                ≡ some (lead κ x ++ ls₂, e'))
-              × Walk π G (graph τ g) κ y.1 e' [] (κ.start x) y.0 ls₂)
-            same code_same (ls, end_of g term, rw (← rows_g, ← ends) in_g, walk)
+mod _ {O C : Type 0} {τ : Target O C} {χ : Chip τ} (π : ℕ → Places) (G : MidGraph) (L : Graph τ)
+    (κ : Choice χ) where
+  -- ---- a word from a vector register of the processor, or from the stack
+  abbrev pub real_x : ℕ → Vreg
+  real_x n = record { n = n }
 
-  -- a call before them
-  pub Walked-call :
-      (b first k : ℕ) (f : Func O C) (c : Mid.Code) (term : Term C) (live after : Live) (g₁ : FnId)
-      (args : List Operand) (results : List ℕ) (ls : List Mid.Line)
-      (before later rest : List (Inst O))
-      → drop k c.0 ≡ Mid.call g₁.id args results ∷ ls
-      → Finally π G fr b first f
-          (λ L κ g. Passes π G L κ (reverse (take k c.0)) live g₁ args results before later after)
-      → Walked π G fr b first f c term (suc k) after rest
-      → Walked π G fr b first f c term k live (before ++ (Inst.Call g₁ ∷ (later ++ rest)))
-  Walked-call b first k f c term live after g₁ args results ls before later rest e pass w live₀
-        enter g grew full =
-      rw e (
-        calls before later rest (pass live₀ enter g grew full) (
-          subst₂
-            (λ (p q : List Mid.Line).
-              Walk π G (graph τ g) (choice_of fr live₀ enter) c.1 (end_of g term) p after q rest)
-            (past_next k c.0 (Mid.call g₁.id args results) ls e)
-            (drop_next k c.0 (Mid.call g₁.id args results) ls e) (w live₀ enter g grew full)))
+  pub Takes-xmm_x : (after : Live) (n : ℕ) (r : Reg)
+      → κ.class r.id ≡ Class.Float
+      → Takes π G L κ after (vec n) r.id (mov_x (vxmm τ r) (real_x n))
+  Takes-xmm_x after n r c t m w f e =
+      Runs-map (mov_x (vxmm τ r) (real_x n)) t m _ _
+        (λ t' m' b. (b.0,
+          only_x_Keeps κ after r.id (τ.first + r.id) (free_own_x κ after r.id c) b.2,
+          high_x_others t t' (τ.first + r.id) omega b.2, λ a. rw (c, b.1) e))
+        (mov_x_lem (vxmm τ r) (real_x n) t m)
 
-  -- what holds of every finished function of f holds of those of f', further on
-  pub Walked-on :
-      (b first k : ℕ) (f f' : Func O C) (c : Mid.Code) (term : Term C) (live : Live)
-      (code : List (Inst O))
-      → Grew b first f f'
-      → Walked π G fr b first f c term k live code
-      → Walked π G fr b first f' c term k live code
-  Walked-on b first k f f' c term live code grew w live₀ enter g more full =
-      w live₀ enter g (Grew-then grew more) full
+  -- a word on the stack goes through a new register
+  pub stack_run : (k : ℕ) (g : XReg) (t : Regs τ) (m : Mem) (P : Regs τ → Mem → Type 0)
+      → (Only g.n t (put t (Loc.Gpr g) (t.ins k)) → P (put t (Loc.Gpr g) (t.ins k)) m)
+      → Runs [ Inst.Move (Loc.Gpr g) (Loc.In k) ] t m P
+  unfolding Runs
+  stack_run k g t m P next = (tt, next (put-Only t g (t.ins k)))
 
-  -- ---- the function finished
-  pub finished :
-      (live₀ : Live) (enter : List (Inst O)) (source : MidFunc) (f : Func O C) (first : ℕ)
-      → Framed G fr source f
-      → Done π G fr live₀ enter f.nblocks first f
-      → Entered π G fr live₀ enter f.nblocks first f
-      → Whole f
-      → Selected χ π G (graph τ f)
-  unfolding graph
-  finished live₀ enter source f first framed done entered whole = record {
-    choice = choice_of fr live₀ enter;
-    area = framed.area;
-    entry = entered f (Grew-here f.nblocks first f) whole;
-    first = framed.first;
-    blocks = λ b c t q. done b c (framed.blocks b c q) t q f (Grew-here f.nblocks first f) whole;
-  }
-
-  -- before any block
-  pub Done-none : (live₀ : Live) (enter : List (Inst O)) (first : ℕ) (f : Func O C)
-      → Done π G fr live₀ enter 0 first f
-  Done-none live₀ enter first f b c l = absurd omega
-
-  -- a block that is not reached owes nothing
-  pub Done-skipped : (live₀ : Live) (enter : List (Inst O)) (b first first' : ℕ) (f f' : Func O C)
-      → first ≤ first'
-      → Grew b first f f'
-      → ¬ (T (fr.reached b))
-      → Done π G fr live₀ enter b first f
-      → Done π G fr live₀ enter (suc b) first' f'
-  Done-skipped live₀ enter b first first' f f' h grew dead done b₂ c₂ l₂ reach q g g' whole =
-      by (order b₂ b)
-    where
-      by :
-          (b₂ < b) ⊎ (b ≤ b₂)
-          → (ls₂ : List (Inst O)) × (e' : End C) × (get_elem? (graph τ g).blocks b₂
-              ≡ some (lead (choice_of fr live₀ enter) b₂ ++ ls₂, e'))
-            × Walk π G
-                (graph τ g)
-                (choice_of fr live₀ enter)
-                c₂.1 e' []
-                ((choice_of fr live₀ enter).start b₂)
-                c₂.0 ls₂
-      by (inl k) = done b₂ c₂ k reach q g (Grew-then grew (fewer b first first' f' g h g')) whole
-      by (inr k) =
-          let same : b₂ ≡ b = omega in
-          absurd (dead (subst (λ (x : ℕ). T (fr.reached x)) same reach))
-
-  -- a block of the table is a block of the finished function
-  pub has_block : (g : Func O C) (b : ℕ)
-      → Whole g
-      → b < g.nblocks
-      → (c : Low.Code O C) × (get_elem? (graph τ g).blocks b ≡ some c)
-  has_block g b w l =
-      let x = at_index g.blocks b (omega w.blocks) in (_, Block-of g b x.0 w.room l x.1)
-
-  -- ---- what a frame knows stays true further on
-  -- an edge of a reached block, in every finished function
-  pub Edge-of :
-      {n first : ℕ} {source : MidFunc} {f g : Func O C} (live₀ : Live) (enter : List (Inst O))
-      (b l : ℕ) (c : Mid.Code) (after : Live)
-      → Framed G fr source f
-      → Grew n first f g
-      → Whole g
-      → T (fr.reached b)
-      → get_elem? G.blocks b ≡ some c
-      → Successor c.1 l
-      → ((r : ℕ) → T (fr.exit b r) → T (after r))
-      → Edge π G (graph τ g) (choice_of fr live₀ enter) after l
-  Edge-of live₀ enter b zero c after k grew whole t q s more =
-      absurd (omega ((k.edges b 0 c t q s).1))
-  Edge-of {g = g} live₀ enter b (suc l) c after k grew whole t q s more =
-      let e = k.edges b (suc l) c t q s in
-      let bound : suc l < g.nblocks = rw grew.count e.2 in
-      let there = has_block g (suc l) whole bound in
-      record {
-        later = omega;
-        reached = e.0;
-        code = there.0;
-        here = there.1;
-        live = λ r h. more r (e.3 r h);
-      }
+  pub Takes-stack-Int : (after : Live) (tidy : Tidy κ) (k : ℕ) (g : XReg) (r : Reg)
+      → r.id < κ.regs
+      → κ.class r.id ≡ Class.Int
+      → τ.first ≤ g.n
+      → ¬ (StaysGeneral κ after r.id g.n)
+      → Takes π G L κ after
+          (stack k)
+          r.id
+          (Inst.Move (Loc.Gpr g) (Loc.In k) ∷ mov_code (vreg τ r) g)
+  Takes-stack-Int after tidy k g r l c high free t m w f e =
+      let goal : Regs τ → Mem → Type 0 = λ t' m'.
+        (m' ≡ m)
+        × Keeps κ after r.id t t'
+        × ((q : Where) → Real τ q → held_at t' q ≡ held_at t q)
+        × (T (after r.id) → Holds π G L κ (κ.class r.id) t' r.id w) in
+      Runs-append [ Inst.Move (Loc.Gpr g) (Loc.In k) ] (mov_code (vreg τ r) g) t m goal (
+        stack_run k g t m (λ t₁ m₁. Runs (mov_code (vreg τ r) g) t₁ m₁ goal)
+          λ o.
+            Runs-map (mov_code (vreg τ r) g) _ m _ goal
+              (λ t' m' b. (b.0,
+                Keeps-then κ after r.id (Only-Keeps κ after r.id g.n free o)
+                  (Only-Keeps κ after r.id (τ.first + r.id) (free_own κ tidy after r.id l) b.2),
+                λ q h.
+                  Real-others _ t' (τ.first + r.id) omega b.2 q h ∙ Real-others t _ g.n high o q h,
+                λ a. rw c (b.1 ∙ update_same t.gpr g.n (t.ins k) ∙ e)))
+              (mov_word (vreg τ r) g _ m))

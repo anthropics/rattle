@@ -1,193 +1,353 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The mathematical integers, and the ranges of the integer types. See `Integer.antt` and
-//! `Value.antt`.
+//! What the operators compute. See `Operators.antt`.
 
-use mir::IntTy;
+// Its floats may be NaNs.
+#![dialect(Rust)]
+
+ghost { from Rattle.interpreter.specs.Holding use IsPlain };
+ghost { from Rattle.mir.specs.Meaning use int_ty_of };
+ghost { from RattleLanguage.Value use width };
+ghost { from RattleLemmas.Results use IfOk };
+
+use crate::language::bits;
+use crate::language::floats::{self, Float, FloatTy, Number};
+use crate::language::integer::Integer;
+use crate::language::value::Value;
+use crate::outcome::{Fault, require};
+use mir::{BinaryOp, IntTy, Mode, Rounding, UnaryOp};
 use std::cmp::Ordering;
+use std::lang::rust::native::{Eq, Ord, PartialEq, PartialOrd};
 
-/// A natural number of 256 bits.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[total]
-struct Magnitude {
-    high: u128,
-    low: u128,
+/// An exact result, which has to fit its type.
+pub(crate) fn exact<level l>(ty: IntTy, n: Integer) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    require(n.fits(ty), Fault::Overflow)?;
+    Ok(Value::Int(ty, n))
 }
 
-impl Magnitude {
-    fn new(low: u128) -> Magnitude {
-        Magnitude { high: 0, low }
-    }
+/// A result that is truncated to its type's width.
+pub(crate) fn wrapped<level l>(ty: IntTy, bits: u128) -> Value
+    logic l
+    ensures { (IsPlain {l}) result }
+{
+    Value::Int(ty, Integer::from_bits(ty, bits))
+}
 
-    fn add(self, other: Magnitude) -> Magnitude {
-        let (low, carry) = self.low.overflowing_add(other.low);
-        let (high, _) = self.high.carrying_add(other.high, carry);
-        Magnitude { high, low }
-    }
-
-    fn sub(self, other: Magnitude) -> Magnitude {
-        let (low, borrow) = self.low.overflowing_sub(other.low);
-        let (high, _) = self.high.borrowing_sub(other.high, borrow);
-        Magnitude { high, low }
-    }
-
-    /// Shifts by at most 128.
-    fn shr(self, amount: u32) -> Magnitude {
-        let carried = self.high.unbounded_shl(128u32.saturating_sub(amount));
-        Magnitude {
-            high: self.high.unbounded_shr(amount),
-            low: self.low.unbounded_shr(amount) | carried,
-        }
+fn int_result<level l>(mode: Mode, ty: IntTy, n: Integer) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match mode {
+        Mode::Strict => exact(ty, n),
+        Mode::Wrapping => Ok(Value::Int(ty, n.wrap(ty))),
+        Mode::Saturating => Ok(Value::Int(ty, n.clamp(ty))),
+        Mode::AnyNan => Err(Fault::InvalidOperands),
     }
 }
 
-/// An integer that is wide enough for the exact result of any one operator.
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[total]
-pub(crate) struct Integer {
-    is_negative: bool,
-    magnitude: Magnitude,
+pub(crate) fn float_result<level l>(mode: Mode, ty: FloatTy, number: Number) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    Ok(Value::Float(Float::from_arithmetic(mode, ty, number)?))
 }
 
-/// The number whose bits are all set, at this type's width.
-fn all_ones(ty: IntTy) -> u128 {
-    !u128::MAX.unbounded_shl(ty.width())
+pub(crate) fn three_way<level l>(order: Ordering) -> Value
+    logic l
+    ensures { (IsPlain {l}) result }
+{
+    Value::Int(
+        IntTy::I8,
+        Integer::new(order.is_lt(), order.is_ne() as u128),
+    )
 }
 
-impl Integer {
-    fn with_sign(is_negative: bool, magnitude: Magnitude) -> Integer {
-        Integer {
-            is_negative: is_negative && magnitude != Magnitude::new(0),
-            magnitude,
+/// Operands have no order if one is a NaN.
+fn comparison<level l>(op: BinaryOp, order: Option<Ordering>) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    let less = order == Some(Ordering::Less);
+    let equal = order == Some(Ordering::Equal);
+    let greater = order == Some(Ordering::Greater);
+
+    let holds = match op {
+        BinaryOp::Eq => equal,
+        BinaryOp::Ne => !equal,
+        BinaryOp::Lt => less,
+        BinaryOp::Le => less || equal,
+        BinaryOp::Gt => greater,
+        BinaryOp::Ge => greater || equal,
+        _ => return Err(Fault::InvalidOperands),
+    };
+    Ok(Value::Bool(holds))
+}
+
+/// Only integers and pointers have `ThreeWay`.
+fn number_comparison<level l>(op: BinaryOp, order: Ordering) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    if op == BinaryOp::ThreeWay {
+        Ok(three_way(order))
+    } else {
+        comparison(op, Some(order))
+    }
+}
+
+fn quotient(a: Integer, b: Integer) -> Result<Integer, Fault> {
+    a.checked_div(b).ok_or(Fault::DivisionByZero)
+}
+
+/// `MIN % -1` overflows, as `MIN / -1` does.
+fn remainder<level l>(mode: Mode, ty: IntTy, a: Integer, b: Integer) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    let times = quotient(a, b)?;
+    int_result(mode, ty, times)?;
+    exact(ty, a.sub(times.mul(b)))
+}
+
+pub(crate) fn shift_amount(mode: Mode, ty: IntTy, amount: Integer) -> Result<u32, Fault>
+    ensures { IfOk result λ it. it < width (int_ty_of ty) }
+{
+    // Every width is a power of two below 256.
+    let reduced = (amount.to_bits(IntTy::U8) % 256) as u32 & (ty.width() - 1);
+    match mode {
+        Mode::Strict if amount != Integer::natural(reduced as u64) => Err(Fault::ShiftOutOfRange),
+        Mode::Strict | Mode::Wrapping => Ok(reduced),
+        _ => Err(Fault::InvalidOperands),
+    }
+}
+
+pub(crate) fn int_binary<level l>(
+    op: BinaryOp,
+    ty: IntTy,
+    a: Integer,
+    b: Integer,
+) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match op {
+        BinaryOp::Add(mode) => int_result(mode, ty, a.add(b)),
+        BinaryOp::Sub(mode) => int_result(mode, ty, a.sub(b)),
+        BinaryOp::Mul(mode) => int_result(mode, ty, a.mul(b)),
+        BinaryOp::Div(mode) => int_result(mode, ty, quotient(a, b)?),
+        BinaryOp::Rem(mode) => remainder(mode, ty, a, b),
+        BinaryOp::Min(Mode::Strict) => exact(ty, if b.compare(a).is_lt() { b } else { a }),
+        BinaryOp::Max(Mode::Strict) => exact(ty, if a.compare(b).is_lt() { b } else { a }),
+        BinaryOp::Shr(mode) => exact(ty, a.shr(shift_amount(mode, ty, b)?)),
+        _ => match bitwise(op, ty, a.to_bits(ty), b)? {
+            Some(bits) => Ok(wrapped(ty, bits)),
+            None => number_comparison(op, a.compare(b)),
+        },
+    }
+}
+
+/// Gives `None` for an operator that doesn't work on bits.
+fn bitwise(op: BinaryOp, ty: IntTy, a: u128, right: Integer) -> Result<Option<u128>, Fault> {
+    let (width, b) = (ty.width(), right.to_bits(ty));
+    let rotation = shift_amount(Mode::Wrapping, ty, right)?;
+
+    Ok(Some(match op {
+        BinaryOp::BitAnd => a & b,
+        BinaryOp::BitOr => a | b,
+        BinaryOp::BitXor => a ^ b,
+        BinaryOp::BitNand => !(a & b),
+        BinaryOp::Shl(mode) => a.unbounded_shl(shift_amount(mode, ty, right)?),
+        BinaryOp::RotateLeft => bits::funnel_left(width, a, a, rotation),
+        BinaryOp::RotateRight => bits::funnel_right(width, a, a, rotation),
+        BinaryOp::BitDeposit => bits::deposited(a, b),
+        BinaryOp::BitExtract => bits::extracted(a, b),
+        BinaryOp::CarrylessMul => bits::carryless_product(width, a, b).0,
+        _ => return Ok(None),
+    }))
+}
+
+fn bool_binary<level l>(op: BinaryOp, a: bool, b: bool) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match op {
+        BinaryOp::BitAnd => Ok(Value::Bool(a && b)),
+        BinaryOp::BitOr => Ok(Value::Bool(a || b)),
+        BinaryOp::BitXor => Ok(Value::Bool(a != b)),
+        BinaryOp::BitNand => Ok(Value::Bool(!(a && b))),
+        _ => comparison(op, Some(a.cmp(&b))),
+    }
+}
+
+/// A NaN wins, and -0 is below +0.
+fn extreme(wants_least: bool, a: Float, b: Float) -> Number {
+    let (x, y) = (a.number(), b.number());
+    let is_less = x < y || x == y && a.is_sign_negative();
+    if x.is_nan() || !y.is_nan() && is_less == wants_least {
+        x
+    } else {
+        y
+    }
+}
+
+fn float_binary<level l>(op: BinaryOp, a: Float, b: Float) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    if op == BinaryOp::CopySign {
+        // Only a `float` always has a sign to give.
+        require(
+            b.ty() == FloatTy::plain(a.ty().format),
+            Fault::InvalidOperands,
+        )?;
+        return Ok(Value::Float(a.with_sign(b.is_sign_negative())));
+    }
+
+    let ty = a.ty().common(b.ty())?;
+    let (x, y) = (a.number(), b.number());
+    match op {
+        BinaryOp::Add(mode) => float_result(mode, ty, x + y),
+        BinaryOp::Sub(mode) => float_result(mode, ty, x - y),
+        BinaryOp::Mul(mode) => float_result(mode, ty, x * y),
+        BinaryOp::Div(mode) => float_result(mode, ty, x / y),
+        BinaryOp::Rem(mode) => float_result(mode, ty, float_remainder(x, y)),
+        BinaryOp::Min(mode) => float_result(mode, ty, if x.is_nan() || y < x { y } else { x }),
+        BinaryOp::Max(mode) => float_result(mode, ty, if x.is_nan() || x < y { y } else { x }),
+        BinaryOp::Minimum(mode) => float_result(mode, ty, extreme(true, a, b)),
+        BinaryOp::Maximum(mode) => float_result(mode, ty, extreme(false, a, b)),
+        _ => comparison(op, x.partial_cmp(&y)),
+    }
+}
+
+/// The bootstrap's backend lacks this, and leaves out the whole function that has it.
+fn float_remainder(x: Number, y: Number) -> Number {
+    x % y
+}
+
+pub(crate) fn binary_value<level l>(
+    op: BinaryOp,
+    left: &Value,
+    right: &Value,
+) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match (left, right) {
+        (Value::Int(ty, a), Value::Int(right_ty, b)) => {
+            let is_shift = matches!(
+                op,
+                BinaryOp::Shl(_) | BinaryOp::Shr(_) | BinaryOp::RotateLeft | BinaryOp::RotateRight
+            );
+            require(is_shift || *ty == *right_ty, Fault::InvalidOperands)?;
+            int_binary(op, *ty, *a, *b)
         }
+        (Value::Bool(a), Value::Bool(b)) => bool_binary(op, *a, *b),
+        (Value::Pointer(a), Value::Pointer(b)) => number_comparison(op, a.address.cmp(&b.address)),
+        (Value::Float(a), Value::Float(b)) => float_binary(op, *a, *b),
+        _ => Err(Fault::InvalidOperands),
     }
+}
 
-    pub(crate) fn new(is_negative: bool, magnitude: u128) -> Integer {
-        Integer::with_sign(is_negative, Magnitude::new(magnitude))
+pub(crate) fn mul_add_value<level l>(
+    mode: Mode,
+    a: Float,
+    b: Float,
+    c: Float,
+) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    let ty = a.ty().common(b.ty())?.common(c.ty())?;
+    float_result(
+        mode,
+        ty,
+        floats::mul_add(ty.format, a.number(), b.number(), c.number()),
+    )
+}
+
+fn to_whole(way: Rounding, x: Number) -> Number {
+    match way {
+        Rounding::TowardZero => x.trunc(),
+        Rounding::TowardNegative => x.floor(),
+        Rounding::TowardPositive => x.ceil(),
+        Rounding::TiesAway => x.round(),
+        Rounding::TiesEven => x.round_ties_even(),
     }
+}
 
-    pub(crate) fn natural(magnitude: u64) -> Integer {
-        Integer::new(false, magnitude as u128)
+fn float_unary<level l>(op: UnaryOp, a: Float) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    let (ty, x) = (a.ty(), a.number());
+    match op {
+        UnaryOp::Neg => Ok(Value::Float(a.with_sign(!a.is_sign_negative()))),
+        UnaryOp::Abs(Mode::Strict) => Ok(Value::Float(a.with_sign(false))),
+        UnaryOp::Canonical => Ok(Value::Float(Float::new(FloatTy::plain(ty.format), x))),
+        UnaryOp::Sqrt(mode) => float_result(mode, ty, x.sqrt()),
+        UnaryOp::ToWhole(mode, way) => float_result(mode, ty, to_whole(way, x)),
+        UnaryOp::IsNan => Ok(Value::Bool(x.is_nan())),
+        _ => Err(Fault::InvalidOperands),
     }
+}
 
-    /// Reads the low bits as two's complement.
-    #[inline]
-    pub(crate) fn from_bits(ty: IntTy, bits: u128) -> Integer {
-        let mask = all_ones(ty);
-        if ty.is_signed() && bits & mask > mask / 2 {
-            Integer::new(true, bits.wrapping_neg() & mask)
-        } else {
-            Integer::new(false, bits & mask)
-        }
+fn int_unary<level l>(op: UnaryOp, ty: IntTy, a: Integer) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    let bits = a.to_bits(ty);
+    let at_the_top = bits.unbounded_shl(128 - ty.width());
+
+    match op {
+        UnaryOp::Neg => exact(ty, a.neg()),
+        UnaryOp::Abs(mode) if ty.is_signed() => int_result(mode, ty, a.abs()),
+        UnaryOp::Not => Ok(wrapped(ty, !bits)),
+        UnaryOp::LeadingZeros => Ok(wrapped(
+            ty,
+            at_the_top.leading_zeros().min(ty.width()) as u128,
+        )),
+        UnaryOp::TrailingZeros => Ok(wrapped(ty, bits.trailing_zeros().min(ty.width()) as u128)),
+        UnaryOp::CountOnes => Ok(wrapped(ty, bits.count_ones() as u128)),
+        UnaryOp::SwapBytes => Ok(wrapped(ty, at_the_top.swap_bytes())),
+        UnaryOp::ReverseBits => Ok(wrapped(ty, at_the_top.reverse_bits())),
+        _ => Err(Fault::InvalidOperands),
     }
+}
 
-    #[inline]
-    pub(crate) fn to_bits(self, ty: IntTy) -> u128 {
-        if self.is_negative {
-            self.magnitude.low.wrapping_neg() & all_ones(ty)
-        } else {
-            self.magnitude.low & all_ones(ty)
-        }
+pub(crate) fn unary_value<level l>(op: UnaryOp, value: &Value) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match value {
+        Value::Int(ty, a) => int_unary(op, *ty, *a),
+        Value::Bool(a) if op == UnaryOp::Not => Ok(Value::Bool(!*a)),
+        Value::Float(a) => float_unary(op, *a),
+        _ => Err(Fault::InvalidOperands),
     }
+}
 
-    #[inline]
-    pub(crate) fn wrap(self, ty: IntTy) -> Integer {
-        Integer::from_bits(ty, self.to_bits(ty))
+pub(crate) fn binary_mode(op: BinaryOp) -> Mode {
+    match op {
+        BinaryOp::Add(mode)
+        | BinaryOp::Sub(mode)
+        | BinaryOp::Mul(mode)
+        | BinaryOp::Div(mode)
+        | BinaryOp::Rem(mode)
+        | BinaryOp::Min(mode)
+        | BinaryOp::Max(mode)
+        | BinaryOp::Minimum(mode)
+        | BinaryOp::Maximum(mode) => mode,
+        _ => Mode::Strict,
     }
+}
 
-    #[inline]
-    pub(crate) fn fits(self, ty: IntTy) -> bool {
-        self.wrap(ty) == self
-    }
-
-    pub(crate) fn clamp(self, ty: IntTy) -> Integer {
-        if self.fits(ty) {
-            return self;
-        }
-
-        let largest = if ty.is_signed() {
-            all_ones(ty) / 2
-        } else {
-            all_ones(ty)
-        };
-        Integer::from_bits(ty, if self.is_negative { !largest } else { largest })
-    }
-
-    pub(crate) fn is_negative(self) -> bool {
-        self.is_negative
-    }
-
-    /// This saturates, which it never does for a value of some type.
-    pub(crate) fn magnitude(self) -> u128 {
-        if self.magnitude.high == 0 {
-            self.magnitude.low
-        } else {
-            u128::MAX
-        }
-    }
-
-    pub(crate) fn to_u64(self) -> Option<u64> {
-        if self.is_negative {
-            None
-        } else {
-            u64::try_from(self.magnitude()).ok()
-        }
-    }
-
-    pub(crate) fn compare(self, other: Integer) -> Ordering {
-        match (self.is_negative, other.is_negative) {
-            (false, false) => self.magnitude.cmp(&other.magnitude),
-            (false, true) => Ordering::Greater,
-            (true, false) => Ordering::Less,
-            (true, true) => other.magnitude.cmp(&self.magnitude),
-        }
-    }
-
-    pub(crate) fn neg(self) -> Integer {
-        Integer::with_sign(!self.is_negative, self.magnitude)
-    }
-
-    pub(crate) fn abs(self) -> Integer {
-        Integer::with_sign(false, self.magnitude)
-    }
-
-    #[inline]
-    pub(crate) fn add(self, other: Integer) -> Integer {
-        if self.is_negative == other.is_negative {
-            Integer::with_sign(self.is_negative, self.magnitude.add(other.magnitude))
-        } else if self.magnitude >= other.magnitude {
-            Integer::with_sign(self.is_negative, self.magnitude.sub(other.magnitude))
-        } else {
-            Integer::with_sign(other.is_negative, other.magnitude.sub(self.magnitude))
-        }
-    }
-
-    pub(crate) fn sub(self, other: Integer) -> Integer {
-        self.add(other.neg())
-    }
-
-    pub(crate) fn mul(self, other: Integer) -> Integer {
-        let (low, high) = self.magnitude().carrying_mul(other.magnitude(), 0);
-        Integer::with_sign(
-            self.is_negative != other.is_negative,
-            Magnitude { high, low },
-        )
-    }
-
-    /// Rounds toward zero.
-    pub(crate) fn checked_div(self, other: Integer) -> Option<Integer> {
-        let quotient = self.magnitude().checked_div(other.magnitude())?;
-        Some(Integer::new(self.is_negative != other.is_negative, quotient))
-    }
-
-    /// Divides by a power of two, and rounds down.
-    pub(crate) fn shr(self, amount: u32) -> Integer {
-        let one = Magnitude::new(1);
-        if self.is_negative {
-            Integer::with_sign(true, self.magnitude.sub(one).shr(amount).add(one))
-        } else {
-            Integer::with_sign(false, self.magnitude.shr(amount))
-        }
+pub(crate) fn unary_mode(op: UnaryOp) -> Mode {
+    match op {
+        UnaryOp::Sqrt(mode) | UnaryOp::ToWhole(mode, _) => mode,
+        _ => Mode::Strict,
     }
 }

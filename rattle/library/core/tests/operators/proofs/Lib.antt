@@ -1,18 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.operators.crate.needs {𝓁} as needs
-from std.Logic use inl, inr
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-
--- The caller may panic if a method of its fifth or sixth bound does.
-pub comparing-within-clamp-allowed : needs.comparing-within-clamp-allowed-goal
-comparing-within-clamp-allowed generics known = elim [
-  | inl is_greater ↦ absurd grind
-  | inr cause ↦ inr (inr (inr (inr (elim cause [
-      | inl it ↦ inl (inl (record { now = it.0 }, (record { now = it.1 }, it.2)))
-      | inr it ↦ inr (inl (inl it))
-    ]))))
-]
+mod specs {𝓁} where
+pub from Rattle.core.specs.Numbers.F64 use is_nan
+pub use Rattle.core.specs.Numbers.F64.Methods as floats
+pub use Rattle.core.specs.Numbers.F64.Operators as float_operators
+pub use Rattle.core.specs.Numbers.Int as int
+pub from Rattle.core.specs.Numbers.Int.Duration use nanos

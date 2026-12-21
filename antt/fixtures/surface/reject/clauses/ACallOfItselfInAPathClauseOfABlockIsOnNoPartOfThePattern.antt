@@ -1,35 +1,47 @@
--- expect: reject [NotStructural] fb
--- message: the call `fb A t mb0` is not structural: at no argument is what it passes a proper part of that argument's own pattern
--- code: match-not-structural fb
+-- expect: reject [NotStructural] grows
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call at fault is the second function's call of itself, in its path constructor's clause: `mb0` is no part of `mbp x i` (matches §11.9.2, 3). `fb A t b`, in `fa`, is
--- blameless: `b` is a proper part of `ma1 b`. What to write: the value itself, `plus (fa A t x) t`, which meets the clause's two faces by computation.
--- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `fb`; broken: the path constructor's clause calls `fb A t mb0` where the twin writes that call's value
+-- also: [NotStructural] swaps
+-- also: [NotStructural] a-blank
+-- also: [NotStructural] stays
+-- Beside a call that descends at the argument, one that writes its constructor again must write each recursive field's own variable, and descend in
+-- another field (docs/elaborator/matches/s11.md, 11.3).
+
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
+  suc : ℕ → ℕ
 
-abbrev plus : ℕ → ℕ → ℕ
-plus zero    n = n
-plus (suc m) n = suc (plus m n)
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
 
-mutual
-  data MA (A : Type 0) : Type 0 where
-    ma0 : ℕ → MA A
-    ma1 : MB A → MA A
-    map : (k : ℕ) (i : 𝕀) → MA A [ i = 0 ↦ ma0 k | i = 1 ↦ ma0 k ]
-  data MB (A : Type 0) : Type 0 where
-    mb0 : MB A
-    mb1 : MA A → MB A → MB A
-    mbp : (x : MA A) (i : 𝕀) → MB A [ i = 0 ↦ mb1 x mb0 | i = 1 ↦ mb1 x mb0 ]
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vn : Vec A zero
+  vc : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev mutual
-  fa : (A : Type 0) (t : ℕ) (y : MA A) → ℕ
-  fa A t (ma0 k)   = plus k t
-  fa A t (map k i) = plus k t
-  fa A t (ma1 b)   = fb A t b
-  fb : (A : Type 0) (t : ℕ) (y : MB A) → ℕ
-  fb A t mb0       = t
-  fb A t (mb1 x r) = plus (fa A t x) (fb A t r)
-  fb A t (mbp x i) = plus (fa A t x) (fb A t mb0)
+data Tree : Type 0 where
+  leaf : Tree
+  node : Tree → ℕ → Tree → Tree
+
+grows : List ℕ → ℕ
+grows nil = zero
+grows (cons zero t) = grows t
+grows (cons (suc a) t) = grows (cons a (cons (suc a) t))
+
+swaps : Tree → ℕ
+swaps leaf = zero
+swaps (node l zero r) = swaps l
+swaps (node l (suc a) r) = swaps (node r a l)
+
+data At : List ℕ → Type 0 where
+  at : (l : List ℕ) → At l
+
+a-blank : (l : List ℕ) → At l → ℕ
+a-blank nil p = zero
+a-blank (cons zero t) p = a-blank t (at t)
+a-blank (cons (suc a) t) p = a-blank (cons a _) (at (cons a (cons (suc a) t)))
+
+stays : List ℕ → ℕ
+stays nil = zero
+stays (cons zero t) = stays t
+stays (cons (suc a) t) = stays (cons (suc (suc a)) t)

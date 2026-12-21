@@ -1,68 +1,58 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `WithCStarModule`.
+-- What the library has under `WithConv`.
 
-pub from mathlib.Analysis.CStarAlgebra.Module.Constructions.WithCStarModule use
-    IsBounded-prod_iff_aux, cstar_module_complex, cstar_module_forall, cstar_module_prod,
-    cstar_module_self, has_norm_forall, has_norm_prod, inner-single_left, inner-single_right,
-    inner_def, max-le-prod-norm, norm-equiv-le-norm-pi, norm-equiv-le-norm-prod, norm-single,
-    norm_apply_le-norm, normed_add_comm_group, normed_add_comm_group_pi_aux,
-    normed_add_comm_group_prod, normed_add_comm_group_prod_aux, normed_space, normed_space_prod,
-    pi-inner, pi-norm, pi-norm-le-sum-norm, pi-norm-sq, prod-inner, prod-norm,
-    prod-norm-le-norm-add, prod-norm-sq, uniformity-pi-eq_aux, uniformity-prod-eq_aux
-unfoldable pub from mathlib.Analysis.CStarAlgebra.Module.Synonym use WithCStarModule
-pub from mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule use
-    add-fst, add-snd, add_apply, add_comm_group, add_monoid, bornology, complete_space,
-    continuous_add, continuous_smul, equiv-add, equiv-fst, equiv-neg, equiv-pi_apply, equiv-smul,
-    equiv-snd, equiv-sub, equiv-zero, equiv_l_apply, equiv_l_symm_apply, equiv_symm_add,
-    equiv_symm_fst, equiv_symm_neg, equiv_symm_pi_apply, equiv_symm_smul, equiv_symm_snd,
-    equiv_symm_sub, equiv_symm_zero, ext, ext_iff, has_add, has_module, has_neg, has_smul, has_sub,
-    has_zero, inhabited, is_scalar_tower, is_uniform_add_group, linear_equiv_apply,
-    linear_equiv_symm_apply, map-top-Submodule, module_finite, neg-fst, neg-snd, neg_apply,
-    nonempty, nontrivial, smul-fst, smul-snd, smul_apply, smul_comm_class, sub-fst, sub-snd,
-    sub_apply, sub_neg_monoid, sub_neg_zero_monoid, uniform_space, unique, zero-fst, zero-snd,
-    zero_apply
-unfoldable pub from mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule use
-    add_equiv, coded, equiv, equiv_l, linear_equiv, uniform_equiv, unwrap, wrap
+pub from mathlib.Algebra.WithConv use WithConv
+pub from mathlib.Algebra.WithConv.WithConv use
+    add_action, add_comm_group, add_comm_monoid, add_equiv_apply, add_equiv_symm_apply_of_conv,
+    add_group, add_monoid, coded, congr_apply, congr_linear_equiv_apply, decidable_eq,
+    distrib_mul_action, equiv_apply, ext, ext_iff, has_module, linear_equiv_apply, mul_action,
+    nontrivial, of_conv-Bijective, of_conv-Injective, of_conv-Surjective, of_conv-add,
+    of_conv-eq-zero, of_conv-list_sum, of_conv-multiset_sum, of_conv-neg, of_conv-smul, of_conv-sub,
+    of_conv-sum, of_conv-to_conv, of_conv-zero, symm_congr, symm_congr_apply,
+    symm_congr_linear_equiv, symm_congr_linear_equiv_apply, symm_equiv_apply,
+    symm_linear_equiv_apply, to_add_equiv-linear_equiv, to_conv, to_conv-Bijective,
+    to_conv-Injective, to_conv-Surjective, to_conv-add, to_conv-eq-zero, to_conv-inj_eq,
+    to_conv-list_sum, to_conv-multiset_sum, to_conv-neg, to_conv-of_conv, to_conv-smul, to_conv-sub,
+    to_conv-sum, to_conv-zero, to_equiv-add_equiv, to_equiv-congr_linear_equiv, unique
+unfoldable pub from mathlib.Algebra.WithConv.WithConv use
+    add_equiv, congr, congr_linear_equiv, equiv, linear_equiv
+pub from mathlib.LinearAlgebra.Matrix.WithConv.WithConv use
+    algebra, comm_magma, comm_monoid, comm_ring, comm_semiring, has_mul, has_one, has_star,
+    involutive_star, matrix_to_lin'_star_alg_equiv_apply, monoid, mul_one_class,
+    non_assoc_comm_ring, non_assoc_comm_semiring, non_assoc_ring, non_assoc_semiring,
+    non_unital_comm_ring, non_unital_comm_semiring, non_unital_non_assoc_comm_ring,
+    non_unital_non_assoc_comm_semiring, non_unital_non_assoc_ring, non_unital_non_assoc_semiring,
+    non_unital_ring, non_unital_semiring, ring, semigroup, semiring, star_add_monoid, star_mul,
+    star_ring, symm_matrix_to_lin'_star_alg_equiv_apply
+unfoldable pub from mathlib.LinearAlgebra.Matrix.WithConv.WithConv use matrix_to_lin'_star_alg_equiv
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.CStarAlgebra.Module.Constructions.WithCStarModule.inner-single_left,
-      mathlib.Analysis.CStarAlgebra.Module.Constructions.WithCStarModule.inner-single_right,
-      mathlib.Analysis.CStarAlgebra.Module.Constructions.WithCStarModule.norm-single,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.add-fst,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.add-snd,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.add_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-add,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-fst,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-neg,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-pi_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-smul,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-snd,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-sub,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv-zero,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_l_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_l_symm_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_add,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_fst,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_neg,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_pi_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_smul,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_snd,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_sub,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.equiv_symm_zero,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.linear_equiv_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.linear_equiv_symm_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.neg-fst,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.neg-snd,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.neg_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.smul-fst,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.smul-snd,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.smul_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.sub-fst,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.sub-snd,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.sub_apply,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.zero-fst,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.zero-snd,
-      mathlib.Analysis.CStarAlgebra.Module.Synonym.WithCStarModule.zero_apply)
+pub ruleset simps = (mathlib.Algebra.WithConv.WithConv.add_equiv_apply,
+    mathlib.Algebra.WithConv.WithConv.congr_apply,
+    mathlib.Algebra.WithConv.WithConv.congr_linear_equiv_apply,
+    mathlib.Algebra.WithConv.WithConv.equiv_apply,
+    mathlib.Algebra.WithConv.WithConv.linear_equiv_apply,
+    mathlib.Algebra.WithConv.WithConv.of_conv-add,
+    mathlib.Algebra.WithConv.WithConv.of_conv-eq-zero,
+    mathlib.Algebra.WithConv.WithConv.of_conv-list_sum,
+    mathlib.Algebra.WithConv.WithConv.of_conv-multiset_sum,
+    mathlib.Algebra.WithConv.WithConv.of_conv-neg, mathlib.Algebra.WithConv.WithConv.of_conv-smul,
+    mathlib.Algebra.WithConv.WithConv.of_conv-sub, mathlib.Algebra.WithConv.WithConv.of_conv-sum,
+    mathlib.Algebra.WithConv.WithConv.of_conv-zero, mathlib.Algebra.WithConv.WithConv.symm_congr,
+    mathlib.Algebra.WithConv.WithConv.symm_congr_linear_equiv,
+    mathlib.Algebra.WithConv.WithConv.symm_equiv_apply,
+    mathlib.Algebra.WithConv.WithConv.symm_linear_equiv_apply,
+    mathlib.Algebra.WithConv.WithConv.to_add_equiv-linear_equiv,
+    mathlib.Algebra.WithConv.WithConv.to_conv-add,
+    mathlib.Algebra.WithConv.WithConv.to_conv-eq-zero,
+    mathlib.Algebra.WithConv.WithConv.to_conv-list_sum,
+    mathlib.Algebra.WithConv.WithConv.to_conv-multiset_sum,
+    mathlib.Algebra.WithConv.WithConv.to_conv-neg, mathlib.Algebra.WithConv.WithConv.to_conv-smul,
+    mathlib.Algebra.WithConv.WithConv.to_conv-sub, mathlib.Algebra.WithConv.WithConv.to_conv-sum,
+    mathlib.Algebra.WithConv.WithConv.to_conv-zero,
+    mathlib.Algebra.WithConv.WithConv.to_equiv-add_equiv,
+    mathlib.Algebra.WithConv.WithConv.to_equiv-congr_linear_equiv,
+    mathlib.LinearAlgebra.Matrix.WithConv.WithConv.matrix_to_lin'_star_alg_equiv_apply,
+    mathlib.LinearAlgebra.Matrix.WithConv.WithConv.symm_matrix_to_lin'_star_alg_equiv_apply)

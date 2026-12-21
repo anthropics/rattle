@@ -1,250 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Atomic operations on a `usize`.
-mod Words {𝓁} where
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleContracts.Proofs.Digits use Below
-from RattleContracts.Proofs.WordOps {𝓁} use
-    AtomicType, WordOp, an_exchange, found_some, represents_a_number
-from RattleDenotation.Operations use AtomicOp, Request, on_world
-from RattleIntegers.Integer use difference, pos
-from RattleLanguage.Bytes use Bytes, byte_number, number_bytes, read_digits, read_number
-from RattleLanguage.Layout use Layout
-from RattleLanguage.Layout.Scalars use int_layout, is_byte
-from RattleLanguage.Operators use wrap
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Proofs.Value use eqb_IntTy_refl
-from RattleLanguage.Syntax use
-    BinaryOp, Intrinsic, Operand, Ty, acquire_release, intrinsic, wrapping
-from RattleLanguage.Target use
-    Endianness, PointerSize, address_space, big_endian, bits32, bits64, little_endian,
-    unsigned_word, word_bytes
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use
-    Byte, Pointer, Value, byte, from_bits, int, no_provenance, ptr, to_bits, uninit, width
-from RattleOwnership.Values use
-    AreBytes, HasType, Represents, a_usize, layout_for, number_of, type_size
-from RattleSep.Places.Typing use layout_is, stored_are_bytes, stored_decodes
-from RattleSep.Proofs.Operators use fits-wrap
-from RattleSep.State.Messages {𝓁} use stored_by
-from RattleSep.Statements.Effects {𝓁} use
-    Does, added_bytes, adds_atomically, fetch_op, has_atomics, wide_atomic
-from RattleSep.Statements.Scalars use of_size, typed_usize, unsigned_fits, usize_type, usize_typed
-from RattleSep.Statements.Symbolic use Frame
-from RattleTypes.Rules.Words {𝓁} use IsAtomic, Stores
-from native.Bool use eqb
-from std.Bool use cond, true, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+-- Calling a function that asks for its type parameters' tokens, which last as long as the caller's bounds.
 
-one_more : (size : ℕ) (low : Byte) (high : Option ℕ)
-    → is_byte low ≡ true
-    → Below (256 ^ size) high
-    → Below (256 ^ suc size) (bind (byte_number low) λ m. bind high λ n. some (m + 256 * n))
-one_more _ uninit _ _ _ = tt
-one_more _ (byte _ _) none _ _ = tt
-one_more size (byte m _) (some n) digit small =
-    let low : m < 256 = grind in omega (native.Nat.pow-suc 256 size)
+mod Tokens {𝓁} where
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use bound_floor
+from Rattle.core.specs.Lemmas.Written use fact_of
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Forms.Facts use by_fact
+from RattleDescriptions.Callable {𝓁} use header_at
+from RattleDescriptions.Calls use Floor, asked_at, needs_for
+from RattleDescriptions.Function {𝓁} use
+    FunctionContract, callee_at, lasts_the_call, ranked_offer, relaxed
+from RattleDescriptions.Mode {𝓁} use throughout
+from RattleDescriptions.Rows {𝓁} use GenericRows, calls_rows
+from RattleDescriptions.Use {𝓁} use Basics, IsOffered, UseHolds, lower_rank
+from RattleOwnership.Formula {𝓁} use Row
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Name {𝓁} use Name, life_in
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Declared
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Forms.Header {𝓁, 𝓁} use contract_at
+from RattleSpecs.Forms.Picking use row_of
+from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Contract
+from RattleStatements.Goal {𝓁} use AreMet, Budget, IsMet, MayRoam, own_floor
+from RattleStatements.Proofs.Calls {𝓁} use all_met_above, called, declared_at
+from RattleStatements.Proofs.Floors {𝓁} use may_call_at, same_floor, to_height
+from RattleStatements.Proofs.Rows {𝓁} use row_declared
+from RattleTriples.Fold use MayCall
+from RattleTypes.Lifetime use ⊑_append, ⊑_refl
+from std.Bool use Bool
+from std.List use [], ◌++◌
 
-digits_below : (size : ℕ) (b : Bytes) → AreBytes b → Below (256 ^ size) (read_digits size b)
-digits_below zero _ _ = omega
-digits_below (suc size) b each =
-    one_more size (b 0) (read_digits size λ i. b (suc i)) (each 0)
-      (digits_below size (λ i. b (suc i)) λ i. each (suc i))
+-- A precondition, for a callee that returns a borrow of its type parameter.
+pub outliving {a b c} : {A : Type a} {B : Type b} {C : Type c} {Bounds : Type 0}
+    → Bounds
+    → A × B × C × Unit {0}
+    → A × B × C × Bounds
+outliving bounds it = (it.0, it.1, it.2, bounds)
 
-number_below : (order : Endianness) (size : ℕ) (b : Bytes)
-    → AreBytes b
-    → Below (256 ^ size) (read_number order size b)
-number_below little_endian size b each = digits_below size b each
-number_below big_endian size b each =
-    digits_below size (λ i. b (size - 1 - i)) λ i. each (size - 1 - i)
+pub calls_bounded : (B : Budget) (height : ℕ)
+    → MayCall
+        (needs_for B.wanted (own_floor B)).fold
+        (needs_for B.wanted (bound_floor B height)).fold
+calls_bounded B = may_call_at B B.witnesses.during B.witnesses.level
 
-word_size : (size : PointerSize)
-    → let bytes = width (unsigned_word (of_size size)) / 8 in
-      (bytes ≡ word_bytes (of_size size)) × 0 < bytes × (256 ^ bytes ≡ address_space (of_size size))
-word_size bits32 = (refl, omega, refl)
-word_size bits64 = (refl, omega, refl)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  abbrev pub with_bound : Budget → (f : FunctionContract) → f.Generics → Contract
+  with_bound B f g =
+      contract_at (header_at (f.at_generics S.declarations g).callable B.wanted (bound_floor B 1)) 0
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub word_layout : Layout
-  word_layout = int_layout D.target (unsigned_word D.target)
+  pub for_ever : {G : Basics} {is_total : Bool} {floor : Floor}
+      → IsMet G is_total floor (lasts_the_call [])
+  for_ever = record { satisfied = by_fact ⊑_static }
 
-  abbrev decoded : ℕ → Option Value
-  decoded bits = some (int (unsigned_word D.target) (from_bits (unsigned_word D.target) bits))
-
-  pub atomic_usize : AtomicType usize_type (int_layout D.target (unsigned_word D.target))
-  atomic_usize = record {
-    is = sym (layout_is usize_type word_layout refl);
-    is_number = λ v b. found_some decoded (read_number D.target.endianness word_layout.size b);
+  -- For a type whose one parameter has this lifetime.
+  pub live_inside : (G : Basics) (B : Budget) (κ : Lifetime)
+      → IsMet G B.wanted.is_total B.witnesses (lasts_the_call κ)
+      → IsMet G B.wanted.is_total B.witnesses (lasts_the_call (κ ++ []))
+  live_inside _ _ κ met = record {
+    satisfied = by_fact (⊑_append {α = κ} {β = []} (fact_of met.satisfied) ⊑_static);
   }
 
-  pub usize_is_atomic : word_bytes D.target ≤ D.target.int_max_align → IsAtomic usize_type
-  usize_is_atomic enough =
-      let (size, sized, _) = word_size D.target.pointer_size in
-      let aligned : min word_layout.size D.target.int_max_align ≡ word_layout.size =
-        omega only (subst (λ n. n ≤ D.target.int_max_align) (sym size) enough) in
-      record {
-        sized = subst (λ (l : Layout). 0 < l.size) atomic_usize.is sized;
-        aligned = subst (λ (l : Layout). l.align ≡ l.size) atomic_usize.is aligned;
-      }
+  -- For a caller whose header implies `T: 'a`.
+  pub live_throughout : (G : Basics) (B : Budget) (κ : Lifetime) (T : Name)
+      → let Has = IsMet G B.wanted.is_total B.witnesses in
+        Has (lasts_the_call κ)
+        → Has (relaxed (throughout κ) (lasts_the_call (life_in T)))
+        → Has (lasts_the_call (life_in T))
+  live_throughout _ _ _ _ lasts lives = record {
+    satisfied = by_fact (⊑_trans (fact_of lasts.satisfied) (fact_of lives.satisfied));
+  }
 
-  pub wide_usize :
-      let layout = int_layout D.target (unsigned_word D.target) in
-      word_bytes D.target ≤ D.target.max_atomic_size
-      → only_if (has_atomics layout.size) layout ≡ some layout
-  wide_usize wide =
-      wide_atomic word_layout
-        (subst (λ n. n ≤ D.target.max_atomic_size) (sym (word_size D.target.pointer_size).0) wide)
+  -- It takes the constraints as the caller has its own.
+  pub bounded_callee : (G : Basics) (B : Budget) (f : FunctionContract) (g : f.Generics)
+      → IsOffered G.markers f.id (ranked_offer f) B.callees
+      → MayRoam f
+        × AreMet G B.wanted.is_total B.witnesses (f.at_generics S.declarations g).constraints
+      → Declared (callee_at f S.declarations g) (row_of (with_bound B f g))
+  bounded_callee G B f g it h = declared_at B.wanted (
+      called G f g (bound_floor B 0) it h.0
+        (all_met_above G B.wanted.is_total (f.at_generics S.declarations g).constraints
+          (to_height B B.witnesses.during 0 ⊑_refl) h.1))
 
-  pub usize_read : {v : Value} (b : Bytes)
-      → AreBytes b
-      → (layout_for usize_type).decode b ≡ some v
-      → (n : ℕ) × (a_usize n ≡ v)
-        × (read_number D.target.endianness (type_size usize_type) b ≡ some n)
-  usize_read {v} b are_bytes decodes =
-      let t = unsigned_word D.target in
-      let (n, read, e) =
-        bind_found (read_number D.target.endianness word_layout.size b) decoded
-          (ap (λ (l : Layout). l.decode b) atomic_usize.is ∙ decodes) in
-      let small : n < address_space D.target =
-        subst (λ limit. n < limit) (word_size D.target.pointer_size).2
-          (subst (Below (256 ^ word_layout.size)) read
-            (number_below D.target.endianness word_layout.size b are_bytes)) in
-      let same_value : int t (from_bits t n) ≡ v = cc only e in
-      (n,
-        ap (λ ok. int t (cond ok (pos n) (difference n (2 ^ width t))))
-            (sym (unsigned_fits D.target n small))
-          ∙ same_value,
-        ap (λ (l : Layout). read_number D.target.endianness l.size b) (sym atomic_usize.is) ∙ read)
-
-  pub a_usize_exchange : {F : Frame} {sources : List Operand} {p : Pointer} {u : Value} (old : ℕ)
-      → word_bytes D.target ≤ D.target.max_atomic_size
-      → old < address_space D.target
-      → HasType usize_type u
-      → WordOp F
-          (intrinsic (Intrinsic.compare_exchange acquire_release Ty.usize) sources)
-          [ ptr p, a_usize old, u ]
-          usize_type p true
-          λ v w. (n : ℕ) × (a_usize n ≡ v) × (only_if (eqb n old) u ≡ w)
-  a_usize_exchange {F} {sources} {p} {u} old wide small typed =
-      let expected = usize_typed small in
-      let (_, is, read) =
-        usize_read expected.bytes (stored_are_bytes expected) (stored_decodes expected) in
-      let it =
-        an_exchange {F = F} {sources = sources} {ty = Ty.usize} {p = p} atomic_usize
-          (wide_usize wide) {old = a_usize old} old
-          (ap (λ b. bind b (read_number D.target.endianness (type_size usize_type)))
-              expected.encodes
-            ∙ read
-            ∙ ap (λ v. some (number_of v)) is)
-          typed in
-      record {
-        op = it.op;
-        finds_a_number = it.finds_a_number;
-        result = it.result;
-        does = it.does;
-        is_reading = it.is_reading;
-        answers = it.answers;
-        writes = λ v b represents.
-            let (w, stores, (bytes, again, wrote)) = it.writes v b represents in
-            let (n, is_n, read_n) = usize_read bytes again.are_bytes again.decodes in
-            (w, stores, (n, is_n,
-              ap (λ o. bind o λ k. only_if (eqb k old) u) (sym read_n) ∙ wrote));
-      }
-
--- ---- Adding
-
-abbrev pub IsWrappedSum : (space m n sum : ℕ) → Type 0
-IsWrappedSum space m n sum = m < space × sum < space × ((sum ≡ m + n) ⊎ (sum + space ≡ m + n))
-
-wrapped_sum : (size : PointerSize) (m n : ℕ)
-    → m < address_space (of_size size)
-    → n < address_space (of_size size)
-    → (sum : ℕ) × (wrap (unsigned_word (of_size size)) (pos (m + n)) ≡ pos sum)
-      × IsWrappedSum (address_space (of_size size)) m n sum
-wrapped_sum bits32 m n h k =
-    let sum = (m + n) % 4294967296 in
-    (sum,
-      ap (λ ok. cond ok (pos sum) (difference sum (2 ^ 32)))
-        (unsigned_fits (of_size bits32) sum omega),
-      (h, omega, omega))
-wrapped_sum bits64 m n h k =
-    let sum = (m + n) % 18446744073709551616 in
-    (sum,
-      ap (λ ok. cond ok (pos sum) (difference sum (2 ^ 64)))
-        (unsigned_fits (of_size bits64) sum omega),
-      (h, omega, omega))
-
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub Added : (amount : ℕ) → Value → Option Value → Type 0
-  Added amount v w =
-      (old : ℕ) × (new : ℕ) × (a_usize old ≡ v) × (some (a_usize new) ≡ w)
-      × IsWrappedSum (address_space D.target) old amount new
-
-  mod _ {F : Frame} {p : Pointer} (amount : ℕ) (small : amount < address_space D.target) where
-    abbrev pub adding : AtomicOp
-    adding = fetch_op F (BinaryOp.add wrapping) word_layout (a_usize amount)
-
-    pub adds : (v : Value) (b : Bytes)
-        → Represents usize_type p v b
-        → (w : Option Value)
-          × Stores usize_type p w (stored_by adding (type_size usize_type) b)
-          × Added amount v w
-    adds v b it =
-        let t = unsigned_word D.target in
-        let n = number_of v in
-        let (is_n, in_range) = typed_usize it.typed in
-        let (new, is_new, is_sum) = wrapped_sum D.target.pointer_size n amount in_range small in
-        let sum = wrap t (pos (n + amount)) in
-        let written =
-          number_bytes D.target.endianness word_layout.size (to_bits t sum) no_provenance in
-        let typed : HasType usize_type (int t sum) = record {
-          has_layout = it.typed.has_layout;
-          bytes = written;
-          encodes = ap (λ (l : Layout). l.encode 0 (int t sum)) (sym atomic_usize.is)
-              ∙ λ i. only_if (eqb_IntTy_refl t i && fits-wrap t (pos (n + amount)) i) written;
-        } in
-        let added = added_bytes F t (pos amount) b (pos n)
-          (ap (λ (l : Layout). l.decode b) atomic_usize.is ∙ it.decodes ∙ ap some is_n) in
-        (some (int t sum),
-          subst {A = Option Bytes}
-            (λ o.
-              Represents usize_type p (int t sum)
-                (elim o as (λ _. Bytes) [ some bytes ↦ bytes | none ↦ λ _. uninit ]))
-            (sym added)
-            (record {
-              place = it.place;
-              typed = typed;
-              decodes = stored_decodes typed;
-              are_bytes = stored_are_bytes typed;
-            }),
-          (n, new, sym is_n, ap (λ z. some (int t z)) (sym is_new), is_sum))
-
-    pub a_usize_addition : {sources : List Operand}
-        → word_bytes D.target ≤ D.target.max_atomic_size
-        → WordOp F
-            (intrinsic (Intrinsic.fetch (BinaryOp.add wrapping) acquire_release Ty.usize) sources)
-            [ ptr p, a_usize amount ]
-            usize_type p true (Added amount)
-    a_usize_addition {sources} wide = record {
-      op = adding;
-      finds_a_number = λ _. represents_a_number atomic_usize;
-      result = (layout_for usize_type).decode;
-      does =
-          subst
-            (λ (l : Layout).
-              Does F
-                (intrinsic (Intrinsic.fetch (BinaryOp.add wrapping) acquire_release Ty.usize) sources)
-                [ ptr p, a_usize amount ]
-                (on_world (Request.atomic acquire_release adding p l.size)) l.decode)
-            atomic_usize.is
-            (adds_atomically {t = unsigned_word D.target} {n = pos amount}
-              λ i. (wide_usize wide i, some usize_type));
-      is_reading = refl;
-      answers = λ _ _ it. it.decodes;
-      writes = adds;
-    }
+  pub bounded_row :
+      {row : Row} (G : Basics) (B : Budget) (f : FunctionContract) (rows : GenericRows f)
+      (g : f.Generics)
+      → UseHolds G B.callees (calls_rows lower_rank f rows)
+      → MayRoam f
+        × AreMet G B.wanted.is_total B.witnesses (f.at_generics S.declarations g).constraints
+      → rows S.declarations g (asked_at B.wanted (bound_floor B 1)) row
+      → Declared (callee_at f S.declarations g) row
+  bounded_row G B f rows g it h =
+      row_declared G f rows lower_rank g B.wanted (bound_floor B 0) (bound_floor B 1) it
+        (same_floor (bound_floor B 1)) h.0
+        (all_met_above G B.wanted.is_total (f.at_generics S.declarations g).constraints
+          (to_height B B.witnesses.during 0 ⊑_refl) h.1)

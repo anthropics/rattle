@@ -10,550 +10,279 @@
 --
 -- ## Main declarations
 --
--- * `Multiset.prod` (in `mathlib.Algebra.BigOperators.Group.Multiset.Defs`): `Multiset.prod s f` is
---   the product of `f i` over all `i ∈ s`. Not to be mistaken with the Cartesian product
---   `Multiset.product`.
--- * `Multiset.sum` (in `mathlib.Algebra.BigOperators.Group.Multiset.Defs`): `Multiset.sum s f` is
---   the sum of `f i` over all `i ∈ s`.
+-- * `Multiset.prod`: `Multiset.prod s f` is the product of `f i` over all `i ∈ s`. Not to be
+--   mistaken with the Cartesian product `Multiset.product`.
+-- * `Multiset.sum`: `Multiset.sum s f` is the sum of `f i` over all `i ∈ s`.
 
-from mathlib.Algebra.Arithmetic.IntDivMod use has_mod
-from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_right, dvd_refl, mul-dvd-mul
-from mathlib.Algebra.Group.Basic use
-    AddSemigroup-to_is_associative, AddSemigroup-to_is_lawful_identity, Semigroup-to_is_associative,
-    Semigroup-to_is_lawful_identity, add-add-add_comm, add-sub-add_comm, div-one, mul-div-mul_comm,
-    mul-mul-mul_comm, sub-zero
+from mathlib.Algebra.Group.Basic use AddSemigroup-to_is_associative, Semigroup-to_is_associative
+use mathlib.Algebra.Group.Basic.AddSemigroup
 use mathlib.Algebra.Group.Basic.Semigroup
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivisionCommMonoid, DivisionCommMonoid-to_comm_monoid,
-    DivisionMonoid-to_div_inv_monoid, InvOneClass-to_inv, NegZeroClass-to_neg,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubtractionCommMonoid,
-    SubtractionCommMonoid-to_add_comm_monoid, SubtractionMonoid-to_sub_neg_monoid, ZSMul-to_smul
-from mathlib.Algebra.Group.Hom.Basic use
-    inv_monoid_hom, neg_add_monoid_hom, nsmul_add_monoid_hom, pow_monoid_hom, zpow_group_hom,
-    zpow_group_hom_apply, zsmul_add_group_hom, zsmul_add_group_hom_apply
-from mathlib.Algebra.Group.Hom.Defs use
-    AddHom-add_hom_class, AddHomClass, AddMonoidHomClass, MonoidHomClass, MulHom-fun_like,
-    MulHom-mul_hom_class, MulHomClass, ◌→*◌, ◌→+◌, ◌→ₙ*◌, ◌→ₙ+◌
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_monoid, Int-comm_monoid, Int-monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
-    HasUniqueDiv, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
-    NSMul-to_smul, add-nsmul, add-zero, mul-one, nsmul-zero, one-nsmul, one-pow, pow-add, pow-one,
-    pow-zero, zero-nsmul
-use mathlib.Algebra.Group.Monoid.HasUniqueDiv
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-comm_monoid
-from mathlib.Algebra.Group.Prod use
-    Prod-add_comm_monoid, Prod-add_zero_class, Prod-comm_monoid, Prod-mul_one_class
-from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul
-from mathlib.Algebra.Order.Group.Multiset use
-    Multiset-add_cancel_comm_monoid, Multiset-exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftMono, AddLeftReflectLe
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use ExistsAddOfLe, exists_add_of_le
-from mathlib.Algebra.Order.Sub.Defs use OrderedSub, eq-tsub_of_add-eq
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use Std-LawfulIdentity-to_lawful_left_identity
-from mathlib.Core.Data.Function use Injectiveᵖ
-use mathlib.Core.Data.Int.DivMod.Bootstrap.Int
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid,
+    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-zero, mul-one, nsmul-zero,
+    one-pow
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommMagma-to_is_commutative, CommMagma-to_is_commutative,
+    CommMagma-to_mul, CommSemigroup-to_comm_magma, add_comm, mul_comm
+use mathlib.Algebra.Group.Semigroup.AddCommMagma
+use mathlib.Algebra.Group.Semigroup.CommMagma
+use mathlib.Core.Core.Quotient
 from mathlib.Core.Data.List.Perm use List-is_setoid
-from mathlib.Core.Prelude use
-    DecidableEq, DecidablePred, Nat-has_mod, Not-decidable, beq_of_decidable_eq
-from mathlib.Data.Multiset.Defs use
-    Multiset, Multiset-coded, Multiset-has_membership, Multiset-partial_order
-from mathlib.Data.Multiset.ZeroCons use Multiset-has_singleton, Multiset-has_zero
-from mathlib.Instances.Parts.Algebra use basics, fields, monoid_homs, orders
-from mathlib.Order.Defs.PartialOrder use PartialOrder
+from mathlib.Core.Prelude use DecidableEq
+from mathlib.Data.Multiset.Defs use Multiset, Multiset-coded, Multiset-has_membership
+from mathlib.Data.Multiset.Filter.Multiset use filter-eq as Multiset-filter-eq
+from mathlib.Data.Multiset.ZeroCons use
+    Multiset-has_empty_collection, Multiset-has_insert, Multiset-has_singleton, Multiset-has_zero,
+    ◌::ₘ◌
+from mathlib.Instances.Parts.Algebra use basics, semirings
+from mathlib.Logic.OpClass use
+    LeftCommutative, RightCommutative, left_commutative_of_commutative_of_associative,
+    right_commutative_of_commutative_of_associative, right_commutative_of_left_commutative
 from mathlib.Prelude.Base use
-    Coded, El, Sub, ap, in_all₃, in_eq, obtain, out_eq, recode, refl, suc, sym, zero, Ω, ℕ, ℤ, 𝟘, 𝟙,
-    -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ｛◌｝
+    Coded, List, Mere, by_em, fun_ext, insert, is_true, logic, of_true, refl, subst, ℕ, ∅, 𝟘, 𝟙,
+    ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ｛◌｝
 from std.Logic use ◌≢◌
-pub mod AddMonoidHom where
-  unfoldable pub from mathlib.Algebra.Group.Prod.AddMonoidHom use fst, snd
 mod List where
-  pub from mathlib.Algebra.BigOperators.Group.List.Basic.List use
-      prod-eq-one, prod-eq-pow-single, prod-erase, prod-hom, prod-hom_nonempty, prod-hom₂,
-      prod-hom₂_nonempty, prod-map-eq-pow-single, prod-map-erase, sum-eq-nsmul-single, sum-eq-zero,
-      sum-erase, sum-hom, sum-hom_nonempty, sum-hom₂, sum-hom₂_nonempty, sum-map-eq-nsmul-single,
-      sum-map-erase
-  pub from mathlib.Algebra.BigOperators.Group.List.Lemmas.List use dvd-prod
-  pub from mathlib.Core.Data.List.Basic.List use erase
-  pub from mathlib.Core.Data.List.Lemmas.List use prod-append, sum-append
+  pub from mathlib.Algebra.BigOperators.Group.List.Defs.List use
+      prod-hom-rel, prod-replicate, sum-hom-rel, sum-replicate
+  pub from mathlib.Core.Data.List.Basic.List use replicate
+  pub from mathlib.Core.Data.List.Perm.List use is_setoid
   pub from mathlib.Core.Prelude.List use map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-pub mod MonoidHom where
-  unfoldable pub from mathlib.Algebra.Group.Prod.MonoidHom use fst, snd
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum
+mod Mere where
+  pub from mathlib.Base.Plain.Mere use encodes
 pub mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use
-      prod-coe, prod-cons, prod-replicate, sum-coe, sum-cons, sum-replicate, sum-zero
-  pub from mathlib.Algebra.Order.Group.Multiset.Multiset use count-nsmul
-  pub from mathlib.Data.Multiset.AddSub.Multiset use coe-add, coe-erase, erase, singleton-add
-  pub from mathlib.Data.Multiset.Basic.Multiset use coe-to_list, mem-to_list, to_list
-  pub from mathlib.Data.Multiset.Count.Multiset use coe-count, count, ext'
-  pub from mathlib.Data.Multiset.Defs.Multiset use card
-  pub from mathlib.Data.Multiset.Filter.Multiset use filter, filter-add-not
+  pub from mathlib.Data.Multiset.Basic.Multiset use coe-to_list, to_list
+  pub from mathlib.Data.Multiset.Count.Multiset use count
+  pub from mathlib.Data.Multiset.Filter.Multiset use filter
   pub from mathlib.Data.Multiset.MapFold.Multiset use
-      map-coe, map-cons, map-const', map-map, map-zero, map_congr
+      foldl, foldr-cons, foldr-swap, foldr_induction, map-coe, map-const'
   pub from mathlib.Data.Multiset.ZeroCons.Multiset use
-      coe-eq-zero, induction, induction_on, induction_on'
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
+      cons-zero, induction_on, insert-eq-cons, mem-cons_of_mem, mem-cons_self, mem-singleton
   unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
   unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDvd use mod-mod_of_dvd
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-mod, mul-mod, mul_right_inj
-
-pub mod Multiset where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub prod-map-erase :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {m : Multiset ι} {f : ι → M} {a : ι} (h : a ∈ m)
-        → f a * prod (map f (erase m a)) ≡ prod (map f m)
-    prod-map-erase {m} {f} h = rw (← coe-to_list m, coe-erase, map-coe, map-coe, prod-coe, prod-coe,
-        List.prod-map-erase f (mem-to_list.1 h))
-
-    pub sum-map-erase :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {m : Multiset ι} {f : ι → M} {a : ι} (h : a ∈ m)
-        → f a + sum (map f (erase m a)) ≡ sum (map f m)
-    sum-map-erase {m} {f} {a} h = rw (← coe-to_list m, coe-erase (to_list m) a,
-        map-coe f (List.erase (to_list m) a), map-coe f (to_list m),
-        sum-coe (List.map f (List.erase (to_list m) a)), sum-coe (List.map f (to_list m)),
-        List.sum-map-erase f (mem-to_list.1 h))
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub prod-erase : ⦃mM : CommMonoid M⦄ ⦃dM : DecidableEq M⦄ {s : Multiset M} {a : M} (h : a ∈ s)
-        → a * prod (erase s a) ≡ prod s
-    prod-erase {s} h =
-        rw (← coe-to_list s, coe-erase, prod-coe, prod-coe, List.prod-erase (mem-to_list.1 h))
-
-    pub sum-erase : ⦃mM : AddCommMonoid M⦄ ⦃dM : DecidableEq M⦄ {s : Multiset M} {a : M} (h : a ∈ s)
-        → a + sum (erase s a) ≡ sum s
-    sum-erase {s} {a} h = rw (← coe-to_list s, coe-erase (to_list s) a,
-        sum-coe (List.erase (to_list s) a), sum-coe (to_list s), List.sum-erase (mem-to_list.1 h))
-
-    pub sum-add : ⦃mM : AddCommMonoid M⦄ (s t : Multiset M) → sum (s + t) ≡ sum s + sum t
-    sum-add s t =
-        rw (← coe-to_list s, ← coe-to_list t, coe-add, sum-coe, sum-coe, sum-coe, List.sum-append)
-
-    pub prod-add : ⦃mM : CommMonoid M⦄ (s t : Multiset M) → prod (s + t) ≡ prod s * prod t
-    prod-add s t = rw (← coe-to_list s, ← coe-to_list t, coe-add, prod-coe, prod-coe, prod-coe,
-        List.prod-append ⦃assα = Semigroup.to_is_associative⦄)
-
-  pub prod-nsmul {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (m : Multiset M) (n : ℕ)
-      → prod (n • m) ≡ prod m ^ n
-  unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr foldr of_list prod
-  prod-nsmul {M} m zero = rw (zero-nsmul m, pow-zero {M = M}) refl
-  prod-nsmul {M} m (suc n) = rw (add-nsmul m n 1, one-nsmul m, pow-add (prod m) n 1,
-      pow-one {M = M}, prod-add {M = M}, prod-nsmul m n)
-
-  pub sum-nsmul {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (m : Multiset M) (n : ℕ)
-      → sum (n • m) ≡ n • sum m
-  unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr foldr of_list sum
-  sum-nsmul m zero = rw (zero-nsmul m, zero-nsmul) refl
-  sum-nsmul m (suc n) =
-      rw (add-nsmul m n 1, one-nsmul m, add-nsmul (sum m) n 1, one-nsmul, sum-add, sum-nsmul m n)
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub sum-map-eq-nsmul-single :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {m : Multiset ι} {f : ι → M} (i : ι)
-        (hf : (i' : ι) → i' ≢ i → i' ∈ m → f i' ≡ 𝟘)
-        → sum (map f m) ≡ count i m • f i
-    sum-map-eq-nsmul-single {m} {f} i hf = rw (← coe-to_list m, map-coe, sum-coe, coe-count,
-        List.sum-map-eq-nsmul-single i f λ i' n mem. hf i' n (mem-to_list.0 mem))
-
-    pub prod-map-eq-pow-single :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {m : Multiset ι} {f : ι → M} (i : ι)
-        (hf : (i' : ι) → i' ≢ i → i' ∈ m → f i' ≡ 𝟙)
-        → prod (map f m) ≡ f i ^ count i m
-    prod-map-eq-pow-single {m} {f} i hf = rw (← coe-to_list m, map-coe, prod-coe, coe-count,
-        List.prod-map-eq-pow-single i f λ i' n mem. hf i' n (mem-to_list.0 mem))
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub sum-filter-add-sum-filter-not :
-        ⦃mM : AddCommMonoid M⦄ {s : Multiset M} (p : M → Ω) ⦃dp : DecidablePred p⦄
-        → sum (filter p s) + sum (filter (λ a. ¬ᵖ p a) s) ≡ sum s
-    sum-filter-add-sum-filter-not {s} p = rw (← sum-add, filter-add-not p s)
-
-    pub prod-filter-mul-prod-filter-not :
-        ⦃mM : CommMonoid M⦄ {s : Multiset M} (p : M → Ω) ⦃dp : DecidablePred p⦄
-        → prod (filter p s) * prod (filter (λ a. ¬ᵖ p a) s) ≡ prod s
-    prod-filter-mul-prod-filter-not {s} p = rw (← prod-add, filter-add-not p s)
-
-    pub sum-eq-nsmul-single :
-        ⦃mM : AddCommMonoid M⦄ ⦃dM : DecidableEq M⦄ {s : Multiset M} (a : M)
-        (h : (a' : M) → a' ≢ a → a' ∈ s → a' ≡ 𝟘)
-        → sum s ≡ count a s • a
-    sum-eq-nsmul-single {s} a h = rw (← coe-to_list s, sum-coe, coe-count,
-        List.sum-eq-nsmul-single a λ a' n mem. h a' n (mem-to_list.0 mem))
-
-    pub prod-eq-pow-single :
-        ⦃mM : CommMonoid M⦄ ⦃dM : DecidableEq M⦄ {s : Multiset M} (a : M)
-        (h : (a' : M) → a' ≢ a → a' ∈ s → a' ≡ 𝟙)
-        → prod s ≡ a ^ count a s
-    prod-eq-pow-single {s} a h = rw (← coe-to_list s, prod-coe, coe-count,
-        List.prod-eq-pow-single a λ a' n mem. h a' n (mem-to_list.0 mem))
-
-    pub sum-eq-zero :
-        ⦃mM : AddCommMonoid M⦄ {s : Multiset M} (h : (x : M) → x ∈ s → x ≡ 𝟘) → sum s ≡ 𝟘
-    sum-eq-zero {s} h =
-        rw (← coe-to_list s, sum-coe, List.sum-eq-zero λ x mem. h x (mem-to_list.0 mem))
-
-    pub prod-eq-one :
-        ⦃mM : CommMonoid M⦄ {s : Multiset M} (h : (x : M) → x ∈ s → x ≡ 𝟙) → prod s ≡ 𝟙
-    prod-eq-one {s} h =
-        rw (← coe-to_list s, prod-coe, List.prod-eq-one λ x mem. h x (mem-to_list.0 mem))
-
-    pub prod-hom-ne-zero {κ μ} :
-        {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ {s : Multiset M}
-        (hs : s ≢ 𝟘) {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄ ⦃mhF : MulHomClass F M N⦄
-        (f : F)
-        → prod (map ⟦ f ⟧⟨ flF ⟩ s) ≡ ⟦ f ⟧⟨ flF ⟩ (prod s)
-    prod-hom-ne-zero {s} hs f = rw (← coe-to_list s, map-coe, prod-coe, prod-coe,
-        List.prod-hom_nonempty f λ e. hs (sym (coe-to_list s) ∙ (coe-eq-zero (to_list s)).1 e))
-
-    pub sum-hom-ne-zero {κ μ} :
-        {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ {s : Multiset M}
-        (hs : s ≢ 𝟘) {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄ ⦃ahF : AddHomClass F M N⦄
-        (f : F)
-        → sum (map ⟦ f ⟧⟨ flF ⟩ s) ≡ ⟦ f ⟧⟨ flF ⟩ (sum s)
-    sum-hom-ne-zero {s} hs f = rw (← coe-to_list s, map-coe, sum-coe, sum-coe,
-        List.sum-hom_nonempty f λ e. hs (sym (coe-to_list s) ∙ (coe-eq-zero (to_list s)).1 e))
-
-    pub sum-hom {κ μ} :
-        {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ (s : Multiset M)
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄ ⦃amhF : AddMonoidHomClass F M N⦄ (f : F)
-        → sum (map ⟦ f ⟧⟨ flF ⟩ s) ≡ ⟦ f ⟧⟨ flF ⟩ (sum s)
-    sum-hom s f = rw (← coe-to_list s, map-coe, sum-coe, sum-coe) (List.sum-hom _ f)
-
-    pub prod-hom {κ μ} :
-        {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ (s : Multiset M)
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄ ⦃mhF : MonoidHomClass F M N⦄ (f : F)
-        → prod (map ⟦ f ⟧⟨ flF ⟩ s) ≡ ⟦ f ⟧⟨ flF ⟩ (prod s)
-    prod-hom s f = rw (← coe-to_list s, map-coe, prod-coe, prod-coe) (List.prod-hom _ f)
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    mod _ {μ} {N : Type μ} ⦃cN : Coded N⦄ where
-      pub sum-hom' {ν} :
-          ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ (s : Multiset ι) {F : Type ν} ⦃cF : Coded F⦄
-          ⦃flF : FunLike F M N⦄ ⦃amhF : AddMonoidHomClass F M N⦄ (f : F) (g : ι → M)
-          → sum (map (λ i. ⟦ f ⟧⟨ flF ⟩ (g i)) s) ≡ ⟦ f ⟧⟨ flF ⟩ (sum (map g s))
-      sum-hom' s f g = rw (← sum-hom (map g s) f, map-map) refl
-
-      pub prod-hom' {ν} :
-          ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ (s : Multiset ι) {F : Type ν} ⦃cF : Coded F⦄
-          ⦃flF : FunLike F M N⦄ ⦃mhF : MonoidHomClass F M N⦄ (f : F) (g : ι → M)
-          → prod (map (λ i. ⟦ f ⟧⟨ flF ⟩ (g i)) s) ≡ ⟦ f ⟧⟨ flF ⟩ (prod (map g s))
-      prod-hom' s f g = rw map-map at (prod-hom {N = N} (map g s) f)
-
-      pub prod-hom₂-ne-zero {ν} :
-          {O : Type ν} ⦃cO : Coded O⦄ ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ ⦃mO : CommMonoid O⦄
-          {s : Multiset ι} (hs : s ≢ 𝟘) (f : M → N → O)
-          (hf : (a b : M) (c d : N) → f (a * b) (c * d) ≡ f a c * f b d) (f₁ : ι → M) (f₂ : ι → N)
-          → prod (map (λ i. f (f₁ i) (f₂ i)) s) ≡ f (prod (map f₁ s)) (prod (map f₂ s))
-      prod-hom₂-ne-zero {s} hs f hf f₁ f₂ = rw (← coe-to_list s, map-coe, map-coe, map-coe,
-          prod-coe, prod-coe, prod-coe,
-          List.prod-hom₂_nonempty f hf f₁ f₂
-            λ e. hs (sym (coe-to_list s) ∙ (coe-eq-zero (to_list s)).1 e))
-
-      pub sum-hom₂-ne-zero {ν} :
-          {O : Type ν} ⦃cO : Coded O⦄ ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄
-          ⦃mO : AddCommMonoid O⦄ {s : Multiset ι} (hs : s ≢ 𝟘) (f : M → N → O)
-          (hf : (a b : M) (c d : N) → f (a + b) (c + d) ≡ f a c + f b d) (f₁ : ι → M) (f₂ : ι → N)
-          → sum (map (λ i. f (f₁ i) (f₂ i)) s) ≡ f (sum (map f₁ s)) (sum (map f₂ s))
-      sum-hom₂-ne-zero {s} hs f hf f₁ f₂ = rw (← coe-to_list s, map-coe, map-coe, map-coe, sum-coe,
-          sum-coe, sum-coe,
-          List.sum-hom₂_nonempty f hf f₁ f₂
-            λ e. hs (sym (coe-to_list s) ∙ (coe-eq-zero (to_list s)).1 e))
-
-      pub sum-hom₂ {ν} :
-          {O : Type ν} ⦃cO : Coded O⦄ ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄
-          ⦃mO : AddCommMonoid O⦄ (s : Multiset ι) (f : M → N → O)
-          (hf : (a b : M) (c d : N) → f (a + b) (c + d) ≡ f a c + f b d) (hf' : f 𝟘 𝟘 ≡ 𝟘)
-          (f₁ : ι → M) (f₂ : ι → N)
-          → sum (map (λ i. f (f₁ i) (f₂ i)) s) ≡ f (sum (map f₁ s)) (sum (map f₂ s))
-      sum-hom₂ s f hf hf' f₁ f₂ =
-          rw (← coe-to_list s, map-coe, map-coe, map-coe, sum-coe, sum-coe, sum-coe)
-            (List.sum-hom₂ _ f hf hf' f₁ f₂)
-
-      pub prod-hom₂ {ν} :
-          {O : Type ν} ⦃cO : Coded O⦄ ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ ⦃mO : CommMonoid O⦄
-          (s : Multiset ι) (f : M → N → O)
-          (hf : (a b : M) (c d : N) → f (a * b) (c * d) ≡ f a c * f b d) (hf' : f 𝟙 𝟙 ≡ 𝟙)
-          (f₁ : ι → M) (f₂ : ι → N)
-          → prod (map (λ i. f (f₁ i) (f₂ i)) s) ≡ f (prod (map f₁ s)) (prod (map f₂ s))
-      prod-hom₂ s f hf hf' f₁ f₂ =
-          rw (← coe-to_list s, map-coe, map-coe, map-coe, prod-coe, prod-coe, prod-coe)
-            (List.prod-hom₂ _ f hf hf' f₁ f₂)
-
-    pub sum-map-add : ⦃mM : AddCommMonoid M⦄ {m : Multiset ι} {f g : ι → M}
-        → sum (map (λ i. f i + g i) m) ≡ sum (map f m) + sum (map g m)
-    sum-map-add = grind (sum-hom₂, add-add-add_comm, add-zero)
-
-    pub prod-map-mul : ⦃mM : CommMonoid M⦄ {m : Multiset ι} {f g : ι → M}
-        → prod (map (λ i. f i * g i) m) ≡ prod (map f m) * prod (map g m)
-    prod-map-mul = grind (prod-hom₂, mul-mul-mul_comm, mul-one)
-
-    pub sum-map-nsmul : ⦃mM : AddCommMonoid M⦄ {m : Multiset ι} {f : ι → M} {n : ℕ}
-        → sum (map (λ i. n • f i) m) ≡ n • sum (map f m)
-    unfolding DFunLike.coe nsmul_add_monoid_hom
-    sum-map-nsmul {m} {f} {n} = sum-hom' m (nsmul_add_monoid_hom {α = M} n) f
-
-    pub prod-map-pow : ⦃mM : CommMonoid M⦄ {m : Multiset ι} {f : ι → M} {n : ℕ}
-        → prod (map (λ i. f i ^ n) m) ≡ prod (map f m) ^ n
-    unfolding DFunLike.coe pow_monoid_hom
-    prod-map-pow {m} {f} {n} = prod-hom' m (pow_monoid_hom {α = M} n) f
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {M : Type ℓ₃}
-      ⦃cM : Coded M⦄ where
-    pub sum-map-sum-map : ⦃mM : AddCommMonoid M⦄ (m : Multiset ι) (n : Multiset κ) {f : ι → κ → M}
-        → sum (map (λ a. sum (map (f a) n)) m) ≡ sum (map (λ b. sum (map (λ a. f a b) m)) n)
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr foldr map sum
-    sum-map-sum-map m n {f} =
-        induction_on
-          {p = λ m.
-            sum (map (λ a. sum (map (f a) n)) m) ≡ sum (map (λ b. sum (map (λ a. f a b) m)) n)}
-          m (simp (map-const', sum-replicate) (sym (nsmul-zero (card n))))
-          λ a m ih. simp (map-cons, sum-cons, sum-map-add, ih) refl
-
-    pub prod-map-prod-map : ⦃mM : CommMonoid M⦄ (m : Multiset ι) (n : Multiset κ) {f : ι → κ → M}
-        → prod (map (λ a. prod (map (f a) n)) m) ≡ prod (map (λ b. prod (map (λ a. f a b) m)) n)
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr foldr map prod
-    prod-map-prod-map m n {f} =
-        induction_on
-          {p = λ m.
-            prod (map (λ a. prod (map (f a) n)) m) ≡ prod (map (λ b. prod (map (λ a. f a b) m)) n)}
-          m (simp (map-const', prod-replicate, one-pow {M = M}) refl)
-          λ a s ih. simp (map-cons, prod-cons, prod-map-mul, ih) refl
-
-  pub prod-dvd-prod_of_le {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {s t : Multiset M} (h : s ≤ t)
-      → prod s ∣ prod t
-  prod-dvd-prod_of_le h = obtain (exists_add_of_le h) λ z hz. rw (hz, prod-add) (dvd-mul_right _ _)
-
-mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ}
-    ⦃cN : Coded N⦄ where
-  pub map-Multiset-sum :
-      ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ ⦃flF : FunLike F M N⦄
-      ⦃amhF : AddMonoidHomClass F M N⦄ (f : F) (s : Multiset M)
-      → ⟦ f ⟧⟨ flF ⟩ (Multiset.sum s) ≡ Multiset.sum (Multiset.map ⟦ f ⟧⟨ flF ⟩ s)
-  map-Multiset-sum f s = simp Multiset.sum-hom
-
-  pub map-Multiset-prod :
-      ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ ⦃flF : FunLike F M N⦄ ⦃mhF : MonoidHomClass F M N⦄
-      (f : F) (s : Multiset M)
-      → ⟦ f ⟧⟨ flF ⟩ (Multiset.prod s) ≡ Multiset.prod (Multiset.map ⟦ f ⟧⟨ flF ⟩ s)
-  map-Multiset-prod f s = simp Multiset.prod-hom
-
-  pub map-Multiset-ne-zero-prod :
-      ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ ⦃flF : FunLike F M N⦄ ⦃mhF : MulHomClass F M N⦄
-      (f : F) {s : Multiset M} (hs : s ≢ 𝟘)
-      → ⟦ f ⟧⟨ flF ⟩ (Multiset.prod s) ≡ Multiset.prod (Multiset.map ⟦ f ⟧⟨ flF ⟩ s)
-  map-Multiset-ne-zero-prod f hs = simp Multiset.prod-hom-ne-zero
-
-  pub map-Multiset-ne-zero-sum :
-      ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ ⦃flF : FunLike F M N⦄ ⦃ahF : AddHomClass F M N⦄
-      (f : F) {s : Multiset M} (hs : s ≢ 𝟘)
-      → ⟦ f ⟧⟨ flF ⟩ (Multiset.sum s) ≡ Multiset.sum (Multiset.map ⟦ f ⟧⟨ flF ⟩ s)
-  map-Multiset-ne-zero-sum f hs = simp Multiset.sum-hom-ne-zero
-
-pub mod MonoidHom where
-  pub map-Multiset-prod {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : CommMonoid M⦄
-      ⦃mN : CommMonoid N⦄ (f : M →* N) (s : Multiset M)
-      → ⟦ f ⟧ (Multiset.prod s) ≡ Multiset.prod (Multiset.map ⟦ f ⟧ s)
-  map-Multiset-prod f s = simp Multiset.prod-hom
-
-pub mod AddMonoidHom where
-  pub map-Multiset-sum {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mN : AddCommMonoid N⦄ (f : M →+ N) (s : Multiset M)
-      → ⟦ f ⟧ (Multiset.sum s) ≡ Multiset.sum (Multiset.map ⟦ f ⟧ s)
-  map-Multiset-sum f s = simp Multiset.sum-hom
-
-pub mod MulHom where
-  pub map-Multiset-ne-zero-prod {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : CommMonoid M⦄
-      ⦃mN : CommMonoid N⦄ (f : M →ₙ* N) (s : Multiset M) (hs : s ≢ 𝟘)
-      → ⟦ f ⟧ (Multiset.prod s) ≡ Multiset.prod (Multiset.map ⟦ f ⟧ s)
-  map-Multiset-ne-zero-prod f s hs = simp Multiset.prod-hom-ne-zero
-
-pub mod AddHom where
-  pub map-Multiset-ne-zero-sum {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mN : AddCommMonoid N⦄ (f : M →ₙ+ N) (s : Multiset M) (hs : s ≢ 𝟘)
-      → ⟦ f ⟧ (Multiset.sum s) ≡ Multiset.sum (Multiset.map ⟦ f ⟧ s)
-  map-Multiset-ne-zero-sum f s hs = simp Multiset.sum-hom-ne-zero
+  unfoldable pub from mathlib.Data.Multiset.Replicate.Multiset use replicate
 
 pub mod Multiset where
   mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub dvd-prod : ⦃mM : CommMonoid M⦄ {s : Multiset M} {a : M} → a ∈ s → a ∣ prod s
-    dvd-prod {s} h = rw (← coe-to_list s, prod-coe) (List.dvd-prod (mem-to_list.1 h))
+    -- Product of a multiset given a commutative monoid structure on `M`. `prod` of {a, b, c}
+    -- is a * b * c.
+    unfoldable pub prod : ⦃mM : CommMonoid M⦄ → Multiset M → M
+    prod s = let instance imM = (CommMagma.to_is_commutative {G = M}).is_comm in foldr ◌*◌ 𝟙 s
 
-    mod _ {κ} {N : Type κ} ⦃cN : Coded N⦄ where
-      pub fst-sum : ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ (s : Multiset (M × N))
-          → (sum s).0 ≡ sum (map (λ a. a.0) s)
-      unfolding AddMonoidHom.fst DFunLike.coe sum
-      fst-sum s = map-Multiset-sum (AddMonoidHom.fst M N) s
+    -- Sum of a multiset given a commutative additive monoid structure on `M`. `sum` of {a,
+    -- b, c} is a + b + c.
+    unfoldable pub sum : ⦃mM : AddCommMonoid M⦄ → Multiset M → M
+    sum s = let instance imM = (AddCommMagma.to_is_commutative {G = M}).is_comm in foldr ◌+◌ 𝟘 s
 
-      pub fst-prod : ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ (s : Multiset (M × N))
-          → (prod s).0 ≡ prod (map (λ a. a.0) s)
-      unfolding DFunLike.coe MonoidHom.fst prod
-      fst-prod s = map-Multiset-prod (MonoidHom.fst M N) s
+  pub sum-eq-foldr-left_commutative {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ → LeftCommutative λ (x₁ x₂ : M). x₁ + x₂
+  sum-eq-foldr-left_commutative M =
+      left_commutative_of_commutative_of_associative ⦃hc = AddCommMagma.to_is_commutative.is_comm⦄
+        ⦃ha = AddSemigroup.to_is_associative⦄
 
-      pub snd-sum : ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ (s : Multiset (M × N))
-          → (sum s).1 ≡ sum (map (λ a. a.1) s)
-      unfolding AddMonoidHom.snd DFunLike.coe sum
-      snd-sum s = map-Multiset-sum (AddMonoidHom.snd M N) s
+  pub sum-eq-foldr {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (s : Multiset M)
+      → sum s ≡ foldr ◌+◌ ⦃lcf = sum-eq-foldr-left_commutative M⦄ 𝟘 s
+  unfolding sum foldr
+  sum-eq-foldr s = refl
 
-      pub snd-prod : ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ (s : Multiset (M × N))
-          → (prod s).1 ≡ prod (map (λ a. a.1) s)
-      unfolding DFunLike.coe MonoidHom.snd prod
-      snd-prod s = map-Multiset-prod (MonoidHom.snd M N) s
+  pub prod-eq-foldr-left_commutative {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ → LeftCommutative λ (x₁ x₂ : M). x₁ * x₂
+  prod-eq-foldr-left_commutative M =
+      left_commutative_of_commutative_of_associative ⦃hc = CommMagma.to_is_commutative.is_comm⦄
+        ⦃ha = Semigroup.to_is_associative⦄
 
-      pub prod-dvd-prod_of_dvd :
-          ⦃mN : CommMonoid N⦄ {S : Multiset M} (g1 g2 : M → N) (h : (a : M) → a ∈ S → g1 a ∣ g2 a)
-          → prod (map g1 S) ∣ prod (map g2 S)
-      prod-dvd-prod_of_dvd {S} g1 g2 h =
-          induction_on' {p = λ T. El (prod (map g1 T) ∣ᵖ prod (map g2 T))} S
-            (rw (map-zero g1, map-zero g2) (dvd_refl _))
-            λ a s ha _ ih.
-              rw (map-cons g1 a s, map-cons g2 a s, prod-cons (g1 a), prod-cons (g2 a))
-                (mul-dvd-mul (h a ha) ih)
+  pub prod-eq-foldr {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (s : Multiset M)
+      → prod s ≡ foldr ◌*◌ ⦃lcf = prod-eq-foldr-left_commutative M⦄ 𝟙 s
+  unfolding prod foldr
+  prod-eq-foldr s = refl
 
-    -- `Multiset.sum`, the sum of the elements of a multiset, promoted to a morphism of
-    -- `AddCommMonoid`s.
-    unfoldable pub sum_add_monoid_hom : ⦃mM : AddCommMonoid M⦄ → Multiset M →+ M
-    sum_add_monoid_hom = record {
-      to_zero_hom = record { to_fun = sum; map_zero'' = in_eq sum-zero };
-      map_add'' = recode (sum-add {M = M});
-    }
+  pub sum-eq-foldl-right_commutative {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ → RightCommutative λ (x₁ x₂ : M). x₁ + x₂
+  sum-eq-foldl-right_commutative M =
+      right_commutative_of_commutative_of_associative ⦃hc = AddCommMagma.to_is_commutative.is_comm⦄
+        ⦃ha = AddSemigroup.to_is_associative⦄
 
-    pub coe-sum_add_monoid_hom : ⦃mM : AddCommMonoid M⦄ → ⟦ sum_add_monoid_hom ⟧ ≡ sum
-    unfolding DFunLike.coe sum_add_monoid_hom foldr sum
-    coe-sum_add_monoid_hom = refl
+  pub sum-eq-foldl {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (s : Multiset M)
+      → sum s ≡ foldl ◌+◌ ⦃rcf = sum-eq-foldl-right_commutative M⦄ 𝟘 s
+  unfolding sum
+  sum-eq-foldl {M} s =
+      foldr-swap _ ⦃lcf = _⦄ _ s ∙ k ⦃hf = _⦄ ⦃hg = _⦄ (fun_ext λ x. fun_ext λ y. add_comm y x)
+    where
+      k : {f g : M → M → M} ⦃hf : RightCommutative f⦄ ⦃hg : RightCommutative g⦄ (p : f ≡ g)
+          → foldl f 𝟘 s ≡ foldl g 𝟘 s
+      k {f} ⦃hg⦄ p =
+          subst (λ g. (hg' : RightCommutative g) → foldl f 𝟘 s ≡ foldl g ⦃rcf = hg'⦄ 𝟘 s) p
+            (λ hg'. refl) hg
 
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub prod-map-inv' :
-        ⦃mG : DivisionCommMonoid G⦄ (m : Multiset G) → prod (map ◌⁻¹ m) ≡ (prod m) ⁻¹
-    unfolding DFunLike.coe inv_monoid_hom
-    prod-map-inv' m = prod-hom m (inv_monoid_hom {α = G})
+  pub prod-eq-foldl-right_commutative {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ → RightCommutative λ (x₁ x₂ : M). x₁ * x₂
+  prod-eq-foldl-right_commutative M =
+      right_commutative_of_commutative_of_associative ⦃hc = CommMagma.to_is_commutative.is_comm⦄
+        ⦃ha = Semigroup.to_is_associative⦄
 
-    pub sum-map-neg' : ⦃mG : SubtractionCommMonoid G⦄ (m : Multiset G) → sum (map -◌ m) ≡ - sum m
-    unfolding DFunLike.coe neg_add_monoid_hom
-    sum-map-neg' m = sum-hom m (neg_add_monoid_hom {α = G})
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    pub prod-eq-foldl : ⦃mM : CommMonoid M⦄ (s : Multiset M)
+        → prod s ≡ foldl ◌*◌ ⦃rcf = prod-eq-foldl-right_commutative M⦄ 𝟙 s
+    unfolding prod
+    prod-eq-foldl s =
+        foldr-swap _ ⦃lcf = _⦄ _ s
+        ∙ k (λ x y. y * x) ◌*◌ (fun_ext λ x. fun_ext λ y. mul_comm y x) _ _
+      where
+        k : (f g : M → M → M) (e : f ≡ g) (hf : RightCommutative f) (hg : RightCommutative g)
+            → foldl f ⦃rcf = hf⦄ 𝟙 s ≡ foldl g ⦃rcf = hg⦄ 𝟙 s
+        k f g e hf hg =
+            subst
+              (λ g'.
+                (hg' : RightCommutative g') → foldl f ⦃rcf = hf⦄ 𝟙 s ≡ foldl g' ⦃rcf = hg'⦄ 𝟙 s)
+              e (λ hg'. refl) hg
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ where
-    pub sum-map-neg : ⦃mG : SubtractionCommMonoid G⦄ {m : Multiset ι} {f : ι → G}
-        → sum (map (λ i. - f i) m) ≡ - sum (map f m)
-    sum-map-neg {m} {f} = rw (← sum-map-neg' (map f m), map-map)
+    pub sum-coe : ⦃mM : AddCommMonoid M⦄ (l : List M) → sum (of_list l) ≡ List.sum l
+    unfolding List.foldr List.sum sum foldr of_list
+    sum-coe l = refl
 
-    pub prod-map-inv : ⦃mG : DivisionCommMonoid G⦄ {m : Multiset ι} {f : ι → G}
-        → prod (map (λ i. (f i) ⁻¹) m) ≡ (prod (map f m)) ⁻¹
-    prod-map-inv {m} {f} = rw (← prod-map-inv' (map f m), map-map)
+    pub prod-coe : ⦃mM : CommMonoid M⦄ (l : List M) → prod (of_list l) ≡ List.prod l
+    unfolding List.foldr List.prod prod foldr of_list
+    prod-coe l = refl
 
-    pub prod-map-div : ⦃mG : DivisionCommMonoid G⦄ {m : Multiset ι} {f g : ι → G}
-        → prod (map (λ i. f i / g i) m) ≡ prod (map f m) / prod (map g m)
-    prod-map-div {m} {f} {g} = prod-hom₂ m ◌/◌ mul-div-mul_comm (div-one 𝟙) f g
+    pub sum-to_list : ⦃mM : AddCommMonoid M⦄ (s : Multiset M) → List.sum (to_list s) ≡ sum s
+    sum-to_list s = rw (← sum-coe (to_list s), coe-to_list)
 
-    pub sum-map-sub : ⦃mG : SubtractionCommMonoid G⦄ {m : Multiset ι} {f g : ι → G}
-        → sum (map (λ i. f i - g i) m) ≡ sum (map f m) - sum (map g m)
-    sum-map-sub {m} {f} {g} = sum-hom₂ m ◌-◌ add-sub-add_comm (sub-zero 𝟘) f g
+    pub prod-to_list : ⦃mM : CommMonoid M⦄ (s : Multiset M) → List.prod (to_list s) ≡ prod s
+    prod-to_list s = grind (prod-coe, coe-to_list)
 
-    pub prod-map-zpow : ⦃mG : DivisionCommMonoid G⦄ {m : Multiset ι} {f : ι → G} {n : ℤ}
-        → prod (map (λ i. f i ^ n) m) ≡ prod (map f m) ^ n
-    prod-map-zpow {m} {f} {n} = rw (← zpow_group_hom_apply n (prod (map f m)),
-        ← prod-hom (map f m) (zpow_group_hom n), map-map,
-        map_congr refl λ x _. zpow_group_hom_apply n (f x))
+    pub sum-zero : ⦃mM : AddCommMonoid M⦄ → sum {M = M} 𝟘 ≡ 𝟘
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr sum foldr of_list
+    sum-zero = refl
 
-    pub sum-map-zsmul : ⦃mG : SubtractionCommMonoid G⦄ {m : Multiset ι} {f : ι → G} {n : ℤ}
-        → sum (map (λ i. n • f i) m) ≡ n • sum (map f m)
-    sum-map-zsmul {m} {f} {n} =
-        ap sum
-          (map_congr refl (λ x _. sym (zsmul_add_group_hom_apply n (f x))) ∙ sym (map-map _ f m))
-        ∙ sum-hom (map f m) (zsmul_add_group_hom n)
-        ∙ zsmul_add_group_hom_apply n _
+    pub prod-zero : ⦃mM : CommMonoid M⦄ → prod {M = M} 𝟘 ≡ 𝟙
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr prod foldr of_list
+    prod-zero = refl
 
-  pub sum-map-singleton {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ (s : Multiset M) → sum (map (λ a. ｛ a ｝) s) ≡ s
-  sum-map-singleton {M} s =
-      induction_on {p = λ t. sum (map (λ a. ｛ a ｝) t) ≡ t} s (rw (map-zero, sum-zero))
-        λ a t h. rw (map-cons, sum-cons, h, singleton-add)
+    pub sum-cons : ⦃mM : AddCommMonoid M⦄ (a : M) (s : Multiset M) → sum (a ::ₘ s) ≡ a + sum s
+    unfolding sum
+    sum-cons a s = simp foldr-cons
 
-  pub sum-Nat-mod : (s : Multiset ℕ) (n : ℕ) → sum s % n ≡ sum (map (◌% n) s) % n
-  sum-Nat-mod s n =
-      induction {p = λ s. sum s % n ≡ sum (map (λ x. x % n) s) % n} (rw map-zero)
-        (λ a t ih.
-          rw (sum-cons, map-cons, sum-cons)
-            (Nat.add-mod a (sum t) n
-              ∙ ap (λ y. (a % n + y) % n) ih
-              ∙ sym (
-                  Nat.add-mod (a % n) (sum (map (λ x. x % n) t)) n
-                  ∙ ap (λ y. (y + sum (map (λ x. x % n) t) % n) % n)
-                      (Nat.mod-mod_of_dvd a (dvd_refl n)))))
-        s
+    pub prod-cons : ⦃mM : CommMonoid M⦄ (a : M) (s : Multiset M) → prod (a ::ₘ s) ≡ a * prod s
+    unfolding prod
+    prod-cons a s = simp foldr-cons
 
-  pub prod-Nat-mod : (s : Multiset ℕ) (n : ℕ) → prod s % n ≡ prod (map (◌% n) s) % n
-  prod-Nat-mod s n =
-      induction {p = λ s. prod s % n ≡ prod (map (λ x. x % n) s) % n} (rw map-zero)
-        (λ a t ih.
-          rw (prod-cons, map-cons, prod-cons)
-            (Nat.mul-mod a (prod t) n
-              ∙ ap (λ y. a % n * y % n) ih
-              ∙ sym (
-                  Nat.mul-mod (a % n) (prod (map (λ x. x % n) t)) n
-                  ∙ ap (λ y. y * (prod (map (λ x. x % n) t) % n) % n)
-                      (Nat.mod-mod_of_dvd a (dvd_refl n)))))
-        s
+    pub sum-singleton : ⦃mM : AddCommMonoid M⦄ (a : M) → sum ｛ a ｝ ≡ a
+    sum-singleton a = rw (← cons-zero a, sum-cons a 𝟘, sum-zero, add-zero a)
 
-  pub sum-Int-mod : (s : Multiset ℤ) (n : ℤ) → sum s % n ≡ sum (map (◌% n) s) % n
-  sum-Int-mod s n =
-      induction {p = λ s. sum s % n ≡ sum (map (λ x. x % n) s) % n} (rw map-zero)
-        (λ a t ih.
-          rw (sum-cons, map-cons, sum-cons)
-            (Int.add-emod a (sum t) n
-              ∙ ap (λ y. (a % n + y) % n) ih
-              ∙ sym (
-                  Int.add-emod (a % n) (sum (map (λ x. x % n) t)) n
-                  ∙ ap (λ y. (y + sum (map (λ x. x % n) t) % n) % n)
-                      (Int.emod-emod_of_dvd a (dvd_refl n)))))
-        s
+    pub prod-singleton : ⦃mM : CommMonoid M⦄ (a : M) → prod ｛ a ｝ ≡ a
+    prod-singleton a = rw (← cons-zero a, prod-cons a 𝟘, prod-zero, mul-one a)
 
-  pub prod-Int-mod : (s : Multiset ℤ) (n : ℤ) → prod s % n ≡ prod (map (◌% n) s) % n
-  prod-Int-mod s n =
-      induction {p = λ s. prod s % n ≡ prod (map (λ x. x % n) s) % n} (rw map-zero)
-        (λ a t ih.
-          rw (prod-cons, map-cons, prod-cons)
-            (Int.mul-emod a (prod t) n
-              ∙ ap (λ y. a % n * y % n) ih
-              ∙ sym (
-                  Int.mul-emod (a % n) (prod (map (λ x. x % n) t)) n
-                  ∙ ap (λ y. y * (prod (map (λ x. x % n) t) % n) % n)
-                      (Int.emod-emod_of_dvd a (dvd_refl n)))))
-        s
+    pub sum-pair : ⦃mM : AddCommMonoid M⦄ (a b : M) → sum (insert a ｛ b ｝) ≡ a + b
+    sum-pair a b = rw (insert-eq-cons, sum-cons, sum-singleton)
 
-  pub sum-map-tsub {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃oM : PartialOrder M⦄ ⦃eaolM : ExistsAddOfLe M⦄ ⦃almM : AddLeftMono M⦄
-      ⦃alrlM : AddLeftReflectLe M⦄ ⦃subM : Sub M⦄ ⦃osM : OrderedSub M⦄ (l : Multiset ι)
-      {f g : ι → M} (hfg : (x : ι) → x ∈ l → g x ≤ f x)
-      → sum (map (λ x. f x - g x) l) ≡ sum (map f l) - sum (map g l)
-  sum-map-tsub l hfg =
-      eq-tsub_of_add-eq
-        (sym sum-map-add ∙ ap sum (map_congr refl λ x hx. tsub-add_cancel_of_le (hfg x hx)))
+    pub prod-pair : ⦃mM : CommMonoid M⦄ (a b : M) → prod (insert a ｛ b ｝) ≡ a * b
+    prod-pair a b = rw (insert-eq-cons, prod-cons, prod-singleton)
 
-  instance pub has_unique_div {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ → HasUniqueDiv (Multiset M)
-  unfolding Injectiveᵖ
-  has_unique_div = HasUniqueDiv.mk λ n hn. in_all₃ λ x y e. in_eq (
-      ext' ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ λ a.
-        (Nat.mul_right_inj hn).0
-          (rw (← count-nsmul ⦃dα = _⦄ a n x, ← count-nsmul ⦃dα = _⦄ a n y, out_eq e)))
+    pub prod-replicate : ⦃mM : CommMonoid M⦄ (n : ℕ) (a : M) → prod (replicate n a) ≡ a ^ n
+    unfolding replicate
+    prod-replicate n a = prod-coe (List.replicate n a) ∙ List.prod-replicate n a
 
-pub from Multiset use has_unique_div as Multiset-has_unique_div
+    pub sum-replicate : ⦃mM : AddCommMonoid M⦄ (n : ℕ) (a : M) → sum (replicate n a) ≡ n • a
+    unfolding replicate
+    sum-replicate n a = sum-coe (List.replicate n a) ∙ List.sum-replicate n a
+
+    pub nsmul-count : ⦃mM : AddCommMonoid M⦄ ⦃dM : DecidableEq M⦄ {s : Multiset M} (a : M)
+        → count a s • a ≡ sum (filter (a ≡ᵖ◌) s)
+    nsmul-count a = rw (Multiset-filter-eq {α = M}, sum-replicate)
+
+    pub pow-count : ⦃mM : CommMonoid M⦄ ⦃dM : DecidableEq M⦄ {s : Multiset M} (a : M)
+        → a ^ count a s ≡ prod (filter (a ≡ᵖ◌) s)
+    pow-count a =
+        let Multiset-filter-eq = Multiset-filter-eq {α = M} in
+        simp (prod-replicate, Multiset-filter-eq)
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    pub prod-map-to_list : ⦃mM : CommMonoid M⦄ (s : Multiset ι) (f : ι → M)
+        → List.prod (List.map f (to_list s)) ≡ prod (map f s)
+    prod-map-to_list s f = rw (← prod-coe, ← map-coe, coe-to_list)
+
+    pub sum-map-to_list : ⦃mM : AddCommMonoid M⦄ (s : Multiset ι) (f : ι → M)
+        → List.sum (List.map f (to_list s)) ≡ sum (map f s)
+    sum-map-to_list s f = rw (← sum-coe, ← map-coe, coe-to_list)
+
+    pub sum-hom-rel {μ ν} :
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄ (s : Multiset ι)
+        {r : M → N → Type ν} ⦃mr : (a : M) (a' : N) → Mere (r a a')⦄ {f : ι → M} {g : ι → N}
+        (h₁ : r 𝟘 𝟘) (h₂ : (a : ι) (b : M) (c : N) → r b c → r (f a + b) (g a + c))
+        → r (sum (map f s)) (sum (map g s))
+    unfolding List.foldr List.sum Multiset sum foldr map Quotient.mk
+    sum-hom-rel s {r} {f} {g} h₁ h₂ =
+        Quotient.induction_on {s = List.is_setoid ι}
+          {motive = λ q. r (sum (map f q)) (sum (map g q))} s λ l. List.sum-hom-rel l h₁ h₂
+
+    pub prod-hom-rel {μ ν} :
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃mM : CommMonoid M⦄ ⦃mN : CommMonoid N⦄ (s : Multiset ι)
+        {r : M → N → Type ν} ⦃mr : (a : M) (a' : N) → Mere (r a a')⦄ {f : ι → M} {g : ι → N}
+        (h₁ : r 𝟙 𝟙) (h₂ : (a : ι) (b : M) (c : N) → r b c → r (f a * b) (g a * c))
+        → r (prod (map f s)) (prod (map g s))
+    unfolding Multiset prod foldr map Quotient.mk
+    prod-hom-rel s {r} {f} {g} h₁ h₂ =
+        Quotient.induction_on {s = List.is_setoid ι}
+          {motive = λ q. r (prod (map f q)) (prod (map g q))} s
+          λ l. rw (prod-coe (List.map f l), prod-coe (List.map g l)) (List.prod-hom-rel l h₁ h₂)
+
+    pub prod-map-one : ⦃mM : CommMonoid M⦄ {m : Multiset ι} → prod {M = M} (map (λ _. 𝟙) m) ≡ 𝟙
+    prod-map-one {m} = rw (map-const' m 𝟙, prod-replicate, one-pow)
+
+    pub sum-map-zero : ⦃mM : AddCommMonoid M⦄ {m : Multiset ι} → sum {M = M} (map (λ _. 𝟘) m) ≡ 𝟘
+    sum-map-zero {m} = rw (map-const' m 𝟘, sum-replicate, nsmul-zero)
+
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    pub prod_induction {κ} :
+        ⦃mM : CommMonoid M⦄ (p : M → Type κ) ⦃mp : (a : M) → Mere (p a)⦄ (s : Multiset M)
+        (p_mul : (a b : M) → p a → p b → p (a * b)) (p_one : p 𝟙) (p_s : (a : M) → a ∈ s → p a)
+        → p (prod s)
+    prod_induction p s p_mul p_one p_s =
+        let instance imM = (CommMagma.to_is_commutative {G = M}).is_comm in
+        rw prod-eq-foldr (foldr_induction ◌*◌ 𝟙 p s p_mul p_one p_s)
+
+    pub sum_induction {κ} :
+        ⦃mM : AddCommMonoid M⦄ (p : M → Type κ) ⦃mp : (a : M) → Mere (p a)⦄ (s : Multiset M)
+        (p_add : (a b : M) → p a → p b → p (a + b)) (p_zero : p 𝟘) (p_s : (a : M) → a ∈ s → p a)
+        → p (sum s)
+    sum_induction p s p_add p_zero p_s =
+        rw (sum-eq-foldr s) (foldr_induction (λ x₁ x₂. x₁ + x₂) ⦃lcf = _⦄ 𝟘 p s p_add p_zero p_s)
+
+    pub sum_induction_nonempty {κ} :
+        ⦃mM : AddCommMonoid M⦄ {s : Multiset M} (p : M → Type κ) ⦃mp : (a : M) → Mere (p a)⦄
+        (p_add : (a b : M) → p a → p b → p (a + b)) (hs : s ≢ ∅) (p_s : (a : M) → a ∈ s → p a)
+        → p (sum s)
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr sum foldr of_list
+    sum_induction_nonempty {s} p p_add hs p_s =
+        induction_on {p = λ t. t ≢ ∅ → ((x : M) → x ∈ t → p x) → p (sum t)} s (λ n. absurd (n refl))
+          (λ a t ih hn hps. rw (sum-cons a t) (
+            by_em (t ≡ ∅) (λ e. rw (e, add-zero a) (hps a (mem-cons_self a t)))
+              λ n.
+                p_add a (sum t) (hps a (mem-cons_self a t))
+                  (ih n λ x hx. hps x (mem-cons_of_mem hx))))
+          hs p_s
+
+    pub prod_induction_nonempty {κ} :
+        ⦃mM : CommMonoid M⦄ {s : Multiset M} (p : M → Type κ) ⦃mp : (a : M) → Mere (p a)⦄
+        (p_mul : (a b : M) → p a → p b → p (a * b)) (hs : s ≢ ∅) (p_s : (a : M) → a ∈ s → p a)
+        → p (prod s)
+    prod_induction_nonempty {s} p p_mul hs p_s =
+        induction_on {p = λ s. s ≢ ∅ → ((a : M) → a ∈ s → p a) → p (prod s)} s
+          (λ hs _. absurd (simp logic at hs))
+          (λ a s hsa _ p_s. rw prod-cons (
+            by_em (s ≡ ∅)
+              (λ hs_empty. of_true ⦃d = Mere.encodes⦄ (
+                simp (hs_empty, prod-zero, mul-one _,
+                  is_true ⦃d = Mere.encodes⦄ (p_s a (simp (hs_empty, mem-singleton))))))
+              λ hs_empty.
+                let hps : (a : M) → a ∈ s → p a = λ x hxs. p_s x (mem-cons_of_mem hxs) in
+                p_mul a (prod s) (p_s a (mem-cons_self a s)) (hsa hs_empty hps)))
+          hs p_s
 
 -- ── rulesets
-pub ruleset simps = (Multiset.sum-add, Multiset.prod-add, Multiset.prod-erase, Multiset.sum-map-add,
-    Multiset.sum-map-neg, Multiset.sum-map-singleton, Multiset.prod-map-erase, Multiset.sum-erase,
-    Multiset.prod-map-inv, Multiset.prod-map-div, Multiset.prod-map-mul, Multiset.sum-map-sub,
-    Multiset.coe-sum_add_monoid_hom, Multiset.sum-map-erase)
+pub ruleset simps = (Multiset.sum-coe, Multiset.sum-to_list, Multiset.prod-replicate,
+    Multiset.sum-cons, Multiset.sum-singleton, Multiset.sum-replicate, Multiset.prod-coe,
+    Multiset.prod-map-to_list, Multiset.prod-cons, Multiset.prod-singleton, Multiset.sum-zero,
+    Multiset.sum-map-to_list, Multiset.prod-to_list, Multiset.prod-zero)

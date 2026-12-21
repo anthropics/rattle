@@ -1,84 +1,105 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an instruction does to a state. There is none where it faults or leaves user space.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌^◌
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Reg
-pub from Rattle.x64.specs.Meaning use
-    alu, alu_writes, bit_writes, exec_op, imul, lane_of, mulx, one_bit, shift, three, unary, wide,
-    wide_high
-unfoldable pub from Rattle.x64.specs.Meaning use longer, meaning
-pub from Rattle.x64.specs.Places use
-    Dst, Micro, Result, Src, distance, fetched, imm_val, imm_width, narrow, put, rax, rcx, rdi, rdx,
-    rm, rsi, stored, to_rm, xm, xm_of, ym
-from Rattle.x64.specs.State use Core, State, address, rsp
-from Rattle.x64.specs.Values use alu_flags, alu_val, holds
-from Rattle.x64.types use AluOp, Coding, Inst, Mem-Type as Mem, SyncOp
-from RattleLanguage.Options use only_if, ◌>>=◌
-from RattleLemmas.Instructions use gpr, mem, move, perform, reading2, reading3, to_gpr, to_mem
-from RattleLemmas.Processor use at, load, set_gpr, set_high, store
-from RattleLemmas.Widths use Width, bytes
-from RattleLemmas.Words use displace, low_part
-from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
+-- What is known of the status flags. AF is left out: nothing here reads it.
+from Prim.Native.Nat use ℕ
+from Rattle.x64.specs.Operand use cc
+from Rattle.x64.types use Cond
+from RattleLanguage.Options use ◌>>=◌
+from RattleLemmas.Widths use Width, bits
+from X86.Arith.Scalar use Cond-holds, resultFlags
+from X86.Base.Bits use Bits, ofNat
+use X86.State.Control as X
+from X86.State.Control use Flag, Flags-set
+from std.Bool use Bool, false
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
--- An access of w bits to a word that other threads see.
-abbrev pub synced : SyncOp → Width → Mem → Reg → Micro
-synced SyncOp.Load w m r = move (mem m (bytes w)) (to_gpr r.n) λ old. old
-synced SyncOp.Swap w m r =
-    reading2 (mem m (bytes w)) (gpr r.n) [ to_gpr r.n, to_mem m (bytes w) ]
-      λ old b f. some ([ put w b old, low_part w b ], f)
-synced SyncOp.Add w m r =
-    reading2 (mem m (bytes w)) (gpr r.n) [ to_gpr r.n, to_mem m (bytes w) ] λ old b f.
-      some ([ put w b old, alu_val AluOp.Add 0 w old (low_part w b) ],
-        alu_flags AluOp.Add 0 w old (low_part w b))
-synced SyncOp.CompareSwap w m r =
-    reading3 (gpr rax) (mem m (bytes w)) (gpr r.n) [ to_gpr rax, to_mem m (bytes w) ] λ a old b f.
-      let same = eqb (low_part w a) old in
-      some ([ cond same a (put w a old), cond same (low_part w b) old ],
-        alu_flags AluOp.Cmp 0 w (low_part w a) old)
+abbrev pub word : (w : Width) → ℕ → Bits (bits w)
+word w a = ofNat (bits w) a
 
-abbrev pub push : Core → ℕ → Option Core
-push c v = let top = (c.gpr rsp + (2 ^ 64 - 8)) % 2 ^ 64 in store (set_gpr c rsp top) 8 top v
+pub record Flags : Type 0 where
+  pub cf : Option Bool
+  pub pf : Option Bool
+  pub zf : Option Bool
+  pub sf : Option Bool
+  pub of : Option Bool
 
-abbrev pub pop : Core → Option (ℕ × Core)
-pop c = load c 8 (c.gpr rsp) >>= λ v. some (v, set_gpr c rsp ((c.gpr rsp + 8) % 2 ^ 64))
+abbrev pub undefined : Flags
+undefined = record { cf = none; pf = none; zf = none; sf = none; of = none }
 
-abbrev pub goto : ℕ → Core → Option State
-goto a c = only_if (ltb a (2 ^ 47)) (at a c)
+abbrev pub known : X.Flags → Flags
+known g = record { cf = some g.cf; pf = some g.pf; zf = some g.zf; sf = some g.sf; of = some g.of }
 
--- `next` is the address after the instruction. Only VEX reaches the bits above 128.
-unfoldable pub exec : Inst → (next : ℕ) → Core → Option State
-exec (Inst.Op Coding.Plain op) next c = exec_op op c >>= λ d. some (at next (set_high d c.high))
-exec (Inst.Op _ op) next c = exec_op op c >>= λ d. some (at next d)
-exec (Inst.Jmp r) next c = goto (displace next (distance r)) c
-exec (Inst.Jcc k r) next c =
-    holds k c.flags >>= λ taken. cond taken (goto (displace next (distance r)) c) (some (at next c))
-exec (Inst.JmpTo r) next c = goto (c.gpr r.n) c
-exec (Inst.Call z) next c = push c next >>= goto (displace next z)
-exec (Inst.CallTo r) next c = push c next >>= goto (c.gpr r.n)
-exec Inst.Ret next c = pop c >>= λ r. goto r.0 r.1
-exec (Inst.LeaRip r z) next c = some (at next (set_gpr c r.n (displace next z)))
-exec Inst.Ud2 next c = none
-exec Inst.Vzeroupper next c = some (at next (set_high c λ x. cond (ltb x 16) 0 (c.high x)))
-exec Inst.Pause next c = some (at next c)
-exec (Inst.Sync o w m r) next c = only_if (eqb (address c.gpr m % bytes (width w)) 0) c >>= λ e.
-    perform (synced o (width w) m r) e >>= λ d. some (at next d)
-exec (Inst.Push r) next c = push c (c.gpr r.n) >>= λ d. some (at next d)
-exec (Inst.Pop r) next c = pop c >>= λ p. some (at next (set_gpr p.1 r.n p.0))
+abbrev pub blank : X.Flags
+blank = record {
+  cf = false;
+  pf = false;
+  af = false;
+  zf = false;
+  sf = false;
+  of = false;
+  df = false;
+}
 
-abbrev pub is_sync : Inst → Bool
-is_sync (Inst.Sync o w m r) = true
-is_sync _ = false
+abbrev pub flag : Flags → Flag → Option Bool
+flag f Flag.cf = f.cf
+flag f Flag.pf = f.pf
+flag f Flag.af = none
+flag f Flag.zf = f.zf
+flag f Flag.sf = f.sf
+flag f Flag.of = f.of
 
--- the address of the shared word, and its bytes
-abbrev pub named : Core → Inst → ℕ
-named c (Inst.Sync o w m r) = address c.gpr m
-named c _ = 0
+abbrev pub without : Flag → Flags → Flags
+without Flag.cf f = record f { cf = none }
+without Flag.pf f = record f { pf = none }
+without Flag.af f = f
+without Flag.zf f = record f { zf = none }
+without Flag.sf f = record f { sf = none }
+without Flag.of f = record f { of = none }
 
-abbrev pub spanned : Inst → ℕ
-spanned (Inst.Sync o w m r) = bytes (width w)
-spanned _ = 0
+abbrev pub forget : List Flag → Flags → Flags
+forget [] f = f
+forget (x ∷ xs) f = forget xs (without x f)
+
+abbrev pub by_result : {n : ℕ} → Bits n → Option Bool → Option Bool → Flags
+by_result x c o = record (known (resultFlags x blank)) { cf = c; of = o }
+
+abbrev pub Is : Bool → Option Bool → Type 0
+Is b none = Unit {0}
+Is b (some x) = b ≡ x
+
+pub record Known (g : X.Flags) (f : Flags) : Type 0 where
+  pub cf : Is g.cf f.cf
+  pub pf : Is g.pf f.pf
+  pub zf : Is g.zf f.zf
+  pub sf : Is g.sf f.sf
+  pub of : Is g.of f.of
+
+abbrev pub tested : Cond → List Flag
+tested Cond.O = [ Flag.of ]
+tested Cond.No = [ Flag.of ]
+tested Cond.B = [ Flag.cf ]
+tested Cond.Ae = [ Flag.cf ]
+tested Cond.E = [ Flag.zf ]
+tested Cond.Ne = [ Flag.zf ]
+tested Cond.Be = [ Flag.cf, Flag.zf ]
+tested Cond.A = [ Flag.cf, Flag.zf ]
+tested Cond.S = [ Flag.sf ]
+tested Cond.Ns = [ Flag.sf ]
+tested Cond.P = [ Flag.pf ]
+tested Cond.Np = [ Flag.pf ]
+tested Cond.L = [ Flag.sf, Flag.of ]
+tested Cond.Ge = [ Flag.sf, Flag.of ]
+tested Cond.Le = [ Flag.zf, Flag.sf, Flag.of ]
+tested Cond.G = [ Flag.zf, Flag.sf, Flag.of ]
+
+-- The test t of g with the listed flags taken from f, if they are known.
+abbrev pub asking : (X.Flags → Bool) → Flags → List Flag → X.Flags → Option Bool
+asking t f [] g = some (t g)
+asking t f (x ∷ xs) g = flag f x >>= λ b. asking t f xs (Flags-set g b x)
+
+unfoldable pub holds : Cond → Flags → Option Bool
+unfolding Cond-holds Flags-set
+holds k f = asking (λ g. Cond-holds g (cc k)) f (tested k) blank

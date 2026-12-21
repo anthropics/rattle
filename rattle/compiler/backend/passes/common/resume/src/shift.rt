@@ -1,223 +1,147 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Copies code into a piece, where its exits have other blocks to leave.
+//! Writes once what the arms of a switch end in.
+//!
+//! A coroutine's `drop` has an arm for each `await`, which drops all that is in scope there.
 
-ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
-ghost {
-  from Rattle.resume.specs.Shifting use
-    Entered, IsNextArm, above, before_closing, before_statement, outcome
-};
-ghost { from Rattle.specializer_rules.specs.Shifting use shifted };
+ghost { from Rattle.mir.specs.Bodies use Body as Packed, arms_with, body_of };
+ghost { from Rattle.mir.specs.Meaning use operand_of };
+ghost { from Rattle.resume.specs.Running use RunAlike };
+ghost { from Rattle.resume.specs.Tails use Grows, IsSound, Leads, Runs, rewound, rewound_arms };
+ghost { from RattleDenotation.Expressions use Locals };
+ghost { use RattleLanguage.Syntax };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::pieces::Target;
-use base::ItemId;
-use mir::{Arm, ArmBuf, Body, BodyBuf, List, Local, Operand, Statement, Term, Ty, Walk};
-use std::mem::replace;
+use crate::labels::switch;
+use crate::pieces::{END, Pending, Pieces, Target};
+use mir::{Arm, Body, BodyBuf, List, Operand, Statement};
+use stack::Stack;
 
-/// Where the exits that leave some code go.
-#[derive(Clone, Copy)]
-pub(crate) struct Exits<'a> {
-    /// Innermost first. Any further exit leaves every piece too.
-    pub(crate) targets: &'a [Target],
-    /// The piece that follows the copy.
-    pub(crate) nearest: Target,
-}
-
-/// `None` if a depth overflows.
-pub(crate) fn with_exits<'a>(body: Body<'a>, by: Exits<'a>) -> Option<BodyBuf>
-    ensures { IfSome result λ it. body_of it ≡ shifted (above by 0) (body_of body) }
-{
-    let mut shift = Shift {
-        by,
-        depth: 0,
-        walk: Walk::new(body),
-        out: BodyBuf::new(),
-    };
-    'steps: loop {
-        if let Some(statement) = shift.walk.next() {
-            if !shift.statement(statement) {
-                return None;
-            }
-        } else if let Some(frame) = shift.walk.leave() {
-            shift.close(frame);
-        } else {
-            return Some(shift.out);
-        }
-    }
-}
-
-#[derive(Drop)]
-struct Shift<'a> {
-    by: Exits<'a>,
-    /// The blocks and loops of the body that are open.
-    depth: u32,
-    walk: Walk<'a, Open<'a>>,
-    /// What is written of the innermost body.
-    out: BodyBuf,
-}
-
-/// A statement that is being copied, and the body around it.
-#[derive(Drop)]
-struct Open<'a> {
-    inner: Inner<'a>,
-    outer: BodyBuf,
-    depth: u32,
-}
-
-/// Which body of the statement is being copied.
-#[derive(Drop)]
-enum Inner<'a> {
-    Storage(Local, Ty),
-    Witness(Operand, ItemId, List<'a, Term<'a>>, List<'a, Ty>),
-    Block,
-    Loop,
-    /// Keeps the false arm, not yet copied.
-    OnTrue(Operand, Body<'a>),
-    /// Keeps the true arm, already copied.
-    OnFalse(Operand, BodyBuf),
-    Arm(Switch<'a>, List<'a, u128>),
-    Otherwise(Operand, ArmBuf),
-}
-
-#[derive(Drop)]
-struct Switch<'a> {
+pub(crate) fn share_tails<'a>(
     test: Operand,
-    written: ArmBuf,
-    left: List<'a, Arm<'a>>,
-    otherwise: Body<'a>,
-}
-
-impl<'a> Switch<'a> {
-    fn next_arm(mut self) -> (Body<'a>, Inner<'a>)
-        ensures { IsNextArm self result.0 result.1 }
-    {
-        match self.left.next() {
-            Some(arm) => (arm.body, Inner::Arm(self, arm.keys)),
-            None => (self.otherwise, Inner::Otherwise(self.test, self.written)),
-        }
+    arms: List<'a, Arm<'a>>,
+    last: Body<'a>,
+) -> Option<BodyBuf>
+    ensures {
+        IfSome result λ it. (locals : Locals)
+          → RunAlike locals (body_of it) (Syntax.◌⨾◌ (Syntax.switch (operand_of test) (arms_with body_of arms last)) Syntax.skip)
     }
-}
-
-impl<'a> Shift<'a> {
-    /// Gives `false` if a depth overflows.
-    fn statement(&mut self, statement: Statement<'a>) -> bool
-        ensures {
-            IsTrue result
-            → outcome self.new ≡ before_statement self.old (statement_of statement)
-        }
-    {
-        let depth = self.depth;
-        match statement {
-            Statement::WithStorage(pointer, ty, body) => {
-                self.enter(body, Inner::Storage(pointer, ty), depth);
-            }
-            Statement::WithWitness(table, id, terms, variables, body) => {
-                self.enter(body, Inner::Witness(table, id, terms, variables), depth);
-            }
-            Statement::Cond(test, on_true, on_false) => {
-                self.enter(on_true, Inner::OnTrue(test, on_false), depth);
-            }
-            Statement::Switch(test, left, otherwise) => {
-                let switch = Switch {
-                    test,
-                    written: ArmBuf::new(),
-                    left,
-                    otherwise,
-                };
-                let (body, inner) = switch.next_arm();
-                self.enter(body, inner, depth);
-            }
-            Statement::Block(body) => {
-                let Some(inside) = depth.checked_add(1) else {
-                    return false;
-                };
-                self.enter(body, Inner::Block, inside);
-            }
-            Statement::Loop(body) => {
-                let Some(inside) = depth.checked_add(1) else {
-                    return false;
-                };
-                self.enter(body, Inner::Loop, inside);
-            }
-            Statement::Exit(levels) => {
-                let Some(moved) = moved(levels, depth, self.by) else {
-                    return false;
-                };
-                self.out.push(&Statement::Exit(moved));
-            }
-            other => self.out.push(&other),
-        }
-        true
-    }
-
-    fn enter(&mut self, body: Body<'a>, inner: Inner<'a>, inside: u32)
-        ensures { Entered self.old body inner inside self.new }
-    {
-        let outer = replace(&mut self.out, BodyBuf::new());
-        let depth = replace(&mut self.depth, inside);
-        let frame = Open {
-            inner,
-            outer,
-            depth,
-        };
-        self.walk.enter(body, frame);
-    }
-
-    /// Writes the statement whose body has ended, or enters its next arm.
-    fn close(&mut self, frame: Open<'a>)
-        ensures { outcome self.new ≡ before_closing self.old frame }
-    {
-        let Open {
-            inner,
-            outer,
-            depth,
-        } = frame;
-        let mut written = replace(&mut self.out, outer);
-        self.depth = depth;
-        match inner {
-            Inner::Storage(pointer, ty) => self.out.push_storage(pointer, ty, &mut written),
-            Inner::Witness(table, id, terms, variables) => {
-                self.out
-                    .push_witness(table, id, &terms, &variables, &mut written);
-            }
-            Inner::Block => self.out.push_block(&mut written),
-            Inner::Loop => self.out.push_loop(&mut written),
-            Inner::OnTrue(test, on_false) => {
-                self.enter(on_false, Inner::OnFalse(test, written), depth);
-            }
-            Inner::OnFalse(test, mut on_true) => {
-                self.out.push_cond(test, &mut on_true, &mut written);
-            }
-            Inner::Arm(mut switch, keys) => {
-                switch.written.push_arm(keys, &mut written);
-                let (body, next) = switch.next_arm();
-                self.enter(body, next, depth);
-            }
-            Inner::Otherwise(test, mut arms) => {
-                self.out.push_switch(test, &mut arms, &mut written);
-            }
-        }
-    }
-}
-
-fn moved(levels: u32, depth: u32, by: Exits<'_>) -> Option<u32>
-    ensures { IfSome result λ it. it ≡ above by depth levels }
 {
-    if levels < depth {
-        return Some(levels);
+    let mut it = Sharer {
+        pieces: Pieces::new(),
+        links: Vec::new(),
+    };
+    let (mut left, mut starts) = (arms_backward(arms), Stack::new());
+    let otherwise = add_arm(&mut it, last)?;
+    while let Some(arm) = left.pop() {
+        let Arm { keys, body } = arm;
+        starts.push((keys, Pending::at(add_arm(&mut it, body)?)));
     }
-    leaving(levels - depth, by)?.checked_add(depth)
+
+    let Sharer { pieces, .. } = it;
+    let whole = switch(&pieces, test, starts, Pending::at(otherwise))?;
+    let start = pieces.placed(whole)?;
+    Some(pieces.after(start))
 }
 
-fn leaving(levels: u32, by: Exits<'_>) -> Option<u32>
-    ensures { IfSome result λ it. it ≡ above by 0 levels }
+#[derive(Drop)]
+struct Sharer {
+    pieces: Pieces,
+    /// Those of the latest arm, from its end.
+    links: Vec<Link>,
+}
+
+/// The piece `target` runs the code and then `next`.
+#[derive(Drop)]
+struct Link {
+    target: Target,
+    code: BodyBuf,
+    next: Target,
+}
+
+fn add_arm(it: &mut Sharer, body: Body<'_>) -> Option<Target>
+    requires { IsSound it.old }
+    ensures { IfSome result λ start. Grows it.old it.new × Runs it.new.pieces start (body_of body) }
 {
-    let count = u32::try_from(by.targets.len()).ok()?;
-    if levels < count {
-        return by.nearest.checked_sub(by.targets[levels as usize]);
+    let (mut left, mut start, mut position) = (steps_backward(body), END, 0usize);
+    while let Some(code) = left.pop() {
+        start = add_step(it, position, code, start)?;
+        position = position.saturating_add(1);
     }
-    (levels - count).checked_add(by.nearest)?.checked_add(1)
+    Some(start)
+}
+
+/// `position` counts from the arm's end.
+fn add_step(it: &mut Sharer, position: usize, code: BodyBuf, next: Target) -> Option<Target>
+    requires { IsSound it.old × (next ≤ length it.old.pieces) }
+    ensures {
+        IfSome result λ start. Grows it.old it.new × Leads it.new.pieces start (body_of code) next
+    }
+{
+    if let Some(target) = find_link(it, position, &code, next) {
+        return Some(target);
+    }
+    add_link(it, position, code, next)
+}
+
+fn find_link(it: &Sharer, position: usize, code: &BodyBuf, next: Target) -> Option<Target>
+    requires { IsSound it.now }
+    ensures { IfSome result λ start. Leads it.now.pieces start (body_of code.now) next }
+{
+    if position >= it.links.len() {
+        return None;
+    }
+    let link = &it.links[position];
+    if link.next != next {
+        return None;
+    }
+    if !link.code.as_body().is_same(&code.as_body()) {
+        return None;
+    }
+    Some(link.target)
+}
+
+fn add_link(it: &mut Sharer, position: usize, code: BodyBuf, next: Target) -> Option<Target>
+    requires { IsSound it.old × (next ≤ length it.old.pieces) }
+    ensures { IfSome result λ start. Grows it.old it.new × Leads it.new.pieces start (body_of code) next }
+{
+    let piece = it
+        .pieces
+        .with_plain(code.as_body(), &[], Pending::at(next))?;
+    let target = it.pieces.add(piece)?;
+    it.links.truncate(position);
+    it.links.push(Link { target, code, next });
+    Some(target)
+}
+
+/// A step ends at each statement that isn't an assignment, so it has a call with its arguments.
+fn steps_backward(mut body: Body<'_>) -> Stack<BodyBuf>
+    ensures { rewound result Syntax.skip ≡ body_of body }
+{
+    let (mut all, mut step) = (Stack::new(), BodyBuf::new());
+    while let Some(statement) = body.next() {
+        step.push(&statement);
+        if !is_assignment(&statement) {
+            all.push(step);
+            step = BodyBuf::new();
+        }
+    }
+    all.push(step);
+    all
+}
+
+#[total]
+fn is_assignment(statement: &Statement<'_>) -> bool {
+    matches!(statement, Statement::Assign(..))
+}
+
+fn arms_backward<'a>(mut arms: List<'a, Arm<'a>>) -> Stack<Arm<'a>>
+    ensures { (last : Packed) → rewound_arms result (Syntax.otherwise (body_of last)) ≡ arms_with body_of arms last }
+{
+    let mut all = Stack::new();
+    while let Some(arm) = arms.next() {
+        all.push(arm);
+    }
+    all
 }

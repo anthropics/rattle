@@ -1,89 +1,21 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A file in a trait's methods, in a `dyn Fn`, and behind a returned `impl Trait`.
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//bazel:rules.bzl", "rattle_binary")
 
-use std::fs::File;
-use std::io::{self, Write};
+rattle_binary(
+    name = "same_file",
+    deps = ["//library/std"],
+)
 
-trait Opens {
-    fn open(&self) -> io::Result<File>;
-}
-
-/// It mentions `File` only through its supertrait.
-trait Counted: Opens {
-    fn count(&self) -> u8;
-}
-
-struct Path(&'static str);
-
-impl Opens for Path {
-    fn open(&self) -> io::Result<File> {
-        File::create(self.0)
-    }
-}
-
-impl Counted for Path {
-    fn count(&self) -> u8 {
-        1
-    }
-}
-
-trait Sink {
-    fn file(&mut self) -> &mut File;
-
-    fn note(&mut self) -> io::Result<()> {
-        self.file().write_all(b"note")
-    }
-
-    fn with<R>(&mut self, work: impl FnOnce(&mut File) -> R) -> R {
-        work(self.file())
-    }
-}
-
-struct Journal {
-    file: File,
-}
-
-impl Sink for Journal {
-    fn file(&mut self) -> &mut File {
-        &mut self.file
-    }
-}
-
-/// No field is a file.
-struct Store {
-    opener: Box<dyn Opens>,
-}
-
-impl Store {
-    fn journal(&self) -> io::Result<Journal> {
-        Ok(Journal {
-            file: self.opener.open()?,
-        })
-    }
-}
-
-fn can_open<T: Counted>(it: &T) -> bool {
-    it.count() > 0 && it.open().is_ok()
-}
-
-fn writer(opener: &dyn Opens) -> io::Result<impl Write + use<>> {
-    opener.open()
-}
-
-fn run() -> io::Result<bool> {
-    let store = Store {
-        opener: Box::new(Path("journal")),
-    };
-    let mut journal = store.journal()?;
-    journal.note()?;
-    writer(&Path("other"))?.write_all(b"line")?;
-
-    let empty: Box<dyn Fn(&File) -> bool> = Box::new(|file| file.set_len(0).is_ok());
-    Ok(journal.with(|file| empty(file)) && can_open(&Path("third")))
-}
-
-fn main() {
-    let _ = run();
-}
+sh_test(
+    name = "run_test",
+    size = "small",
+    srcs = ["run.sh"],
+    args = ["$(rootpath same_file)"],
+    data = ["same_file"],
+    tags = [
+        "runs_program",
+    ],
+)

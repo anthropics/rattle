@@ -1,157 +1,148 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Entering and leaving the bodies of statements.
+-- How the slots of places change.
 
-from Rattle.body.specs.Lemmas.Walking use leaves
-from Rattle.body.specs.Ranges use CanWalk
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.specs.Walking use Nested, inside, outside
-from Rattle.body.types use handle-Body as Body
-from Rattle.borrowck.specs.Internal.Slots.Layout use Grows, slot_count
-from Rattle.borrowck.specs.Internal.Slots.Walking use
-    AddsNothing, AddsTarget, HasEnded, IsFor, IsIn, IsNested, Keeps, Level, Links, Waits, level,
-    size, sizes
-from Rattle.borrowck.specs.Lemmas.OnMoves.Joins use length_sizes, sizes_popped
-from Rattle.borrowck.specs.Lemmas.OnMoves.Slots use grows_by_nothing, grows_then
-from Rattle.borrowck.specs.Types.Moves use Moves
-from Rattle.borrowck.types use
-    moves-flow-Frame as Frame, moves-flow-Join as Join, moves-flow-Nest as Nest
-from native.List use length
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.borrowck.specs.Internal.Slots.Layout use
+    AreLaid, Closes, Ends, Grows, IsCut, IsLaid, Layout, slot_count, slots_at
+from Rattle.borrowck.types use moves-slots-Slots as Slots
+from RattleLemmas.Proofs.Rules use elements
+from native.List use get_or, get_or-eq_default, length, set, take
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-mod _ {function : Function} where
-  still_for : {old new : Moves} → IsFor function old → Keeps old new → IsFor function new
-  still_for is_for keeps = record {
-    state = rw (keeps.state, keeps.layout) is_for.state;
-    places = rw keeps.layout is_for.places;
-    point = rw keeps.point is_for.point;
-    may_drop = rw keeps.may_drop is_for.may_drop;
-  }
+set_cases : (all : List Slots) (place other : ℕ) (it : Slots)
+    → (slots_at (set all place it) other ≡ slots_at all other)
+      ⊎ ((other ≡ place) × (slots_at (set all place it) other ≡ it))
+set_cases all place other it = grind (elements, get_or-eq_default)
 
-  still_nested : {first old : Level} {frames : List (Frame × Body)} (new : Level)
-      → Nested (Links function) first frames old
-      → Grows old.layout new.layout
-      → AddsNothing function old (slot_count new.layout) new.targets
-      → IsNested function frames new
-  still_nested new (outside none) _ _ = record { outermost = new; frames = outside none }
-  still_nested {first = first} new (inside around last outer found nested links) grows same =
-      let now : Links function outer last new = record {
-        layout = grows_then links.layout grows;
-        frame = rw (same.0, same.1) links.frame;
-        rest = links.rest;
-      } in
-      record { outermost = first; frames = inside around last outer found nested now }
+pub none_laid : (all : List Slots) → ((place : ℕ) → (slots_at all place).end ≡ 0) → AreLaid all []
+unfolding AreLaid
+none_laid _ empty = (λ place. inl (empty place), λ _ never. absurd omega)
 
-  pub starts : (it : Moves) (nest : Nest)
-      → IsFor function it
-      → CanWalk function (length nest.targets) nest.bodies.rest
-      → nest.bodies.open ≡ []
-      → IsIn function it nest
-  starts it nest is_for rest none = record {
-    is_for = is_for;
-    rest = rest;
-    nested = record { outermost = level it nest; frames = outside none };
-  }
+pub laid_within : (all : List Slots) (owners : List ℕ) (place : ℕ)
+    → AreLaid all owners
+    → (slots_at all place).end ≤ length owners
+unfolding AreLaid
+laid_within _ _ place laid = elim (laid.0 place) [ inl none ↦ omega | inr some ↦ some.1 ]
 
-  mod _ {old new : Moves} {before : Nest} where
-    pub stays :
-        IsIn function old before
-        → IsFor function new
-        → new.layout ≡ old.layout
-        → IsIn function new before
-    stays is_in is_for same = record {
-      is_for = is_for;
-      rest = is_in.rest;
-      nested = rw same is_in.nested;
-    }
+pub owner_exists : (all : List Slots) (owners : List ℕ) (slot : ℕ)
+    → AreLaid all owners
+    → slot < length owners
+    → get_or owners slot 0 < length all
+unfolding AreLaid
+owner_exists _ _ slot laid = laid.1 slot
 
-    pub keeps_in : IsIn function old before → Keeps old new → IsIn function new before
-    keeps_in is_in keeps = stays is_in (still_for is_in.is_for keeps) keeps.layout
+pub cut_at_end :
+    (all : List Slots) (owners : List ℕ) → AreLaid all owners → IsCut all (length owners)
+unfolding IsCut
+cut_at_end all owners laid place = inl (laid_within all owners place laid)
 
-    pub resumes :
-        IsIn function old before
-        → (new.layout ≡ old.layout) × (new.may_drop ≡ old.may_drop) × (new.point ≡ old.point)
-        → length new.state ≡ slot_count old.layout
-        → IsIn function new before
-    resumes is_in same state = keeps_in is_in (record {
-      layout = same.0;
-      state = state ∙ sym is_in.is_for.state;
-      point = same.2;
-      may_drop = rw same.1 refl;
-    })
+pub laid_after_set : (all : List Slots) (owners : List ℕ) (place : ℕ) (it : Slots)
+    → AreLaid all owners
+    → IsLaid owners place it
+    → AreLaid (set all place it) owners
+unfolding AreLaid
+laid_after_set all owners place it laid own =
+    (λ other. elim (set_cases all place other it) [
+      | inl same ↦ rw same (laid.0 other)
+      | inr (is, now) ↦ rw (now, is) own
+    ],
+      λ slot inside. grind (elements, laid.1 slot inside))
 
-    pub enters : (after : Nest) (frame : Frame) (body : Body)
-        → IsIn function old before
-        → IsFor function new
-        → Grows old.layout new.layout
-        → Waits function (level old before) (slot_count new.layout) (sizes after.targets) frame
-        → CanWalk function (length after.targets) body
-        → after.bodies.rest ≡ body
-        → after.bodies.open ≡ before.bodies.open ++ [ (frame, before.bodies.rest) ]
-        → IsIn function new after
-    enters after frame _ is_in is_for grows waits inner rest pushed =
-        let links : Links function (level old before) (frame, before.bodies.rest)
-            (level new after) =
-          record { layout = grows; frame = waits; rest = rw (length_sizes _) is_in.rest } in
-        record {
-          is_for = is_for;
-          rest = rw rest inner;
-          nested = record {
-            outermost = is_in.nested.outermost;
-            frames = inside _ _ _ pushed is_in.nested.frames links;
-          };
-        }
+pub cut_after_set : (all : List Slots) (place at : ℕ) (it : Slots)
+    → (it.end ≤ at) ⊎ (at ≤ it.start)
+    → IsCut all at
+    → IsCut (set all place it) at
+unfolding IsCut
+cut_after_set all place at it own cut other = elim (set_cases all place other it) [
+  | inl same ↦ rw same (cut other)
+  | inr (_, now) ↦ rw now own
+]
 
-    pub goes_back : {frame : Frame} (after : Nest) (ended : HasEnded function old before frame)
-        → IsFor function new
-        → Grows ended.outer.layout new.layout
-        → AddsNothing function ended.outer (slot_count new.layout) (sizes after.targets)
-        → after.bodies ≡ before.bodies
-        → IsIn function new after
-    goes_back after ended is_for grows same bodies = record {
-      is_for = is_for;
-      rest = rw (bodies, ← length_sizes after.targets, same.1) ended.links.rest;
-      nested = rw bodies (still_nested (level new after) ended.nested.frames grows same);
-    }
+pub laid_after_push : (all : List Slots) (owners : List ℕ) (place : ℕ)
+    → AreLaid all owners
+    → place < length all
+    → AreLaid all (owners ++ place ∷ [])
+unfolding AreLaid
+laid_after_push all owners place laid exists =
+    (λ other. elim (laid.0 other) [
+      | inl none ↦ inl none
+      | inr some ↦ inr (some.0, grind (elements, some), grind (elements, some))
+    ],
+      λ slot inside. grind (elements, laid.1 slot))
 
-  pub enters_here : {it : Moves} {before : Nest} (after : Nest) (frame : Frame) (body : Body)
-      → IsIn function it before
-      → Waits function (level it before) (slot_count it.layout) (sizes after.targets) frame
-      → CanWalk function (length after.targets) body
-      → after.bodies.rest ≡ body
-      → after.bodies.open ≡ before.bodies.open ++ [ (frame, before.bodies.rest) ]
-      → IsIn function it after
-  enters_here after frame body is_in =
-      enters after frame body is_in is_in.is_for (grows_by_nothing _)
+pub grows_by_push : (all : List Slots) (owners : List ℕ) (place : ℕ)
+    → Grows
+        (record { by_place = all; owners = owners })
+        (record { by_place = all; owners = owners ++ place ∷ [] })
+grows_by_push _ _ _ = record {
+  places = refl;
+  slots = grind elements;
+  earlier = (λ _ _ cut. cut, λ _ inside. grind elements);
+}
 
-  pub pops :
-      {it : Moves} {before : Nest} {frame : Frame} (after : Nest) (last : Join)
-      (ended : HasEnded function it before frame)
-      → AddsTarget function ended.outer (slot_count it.layout) (sizes before.targets)
-      → sizes (after.targets ++ [ last ]) ≡ sizes before.targets
-      → after.bodies ≡ before.bodies
-      → IsIn function it after × (size last ≡ slot_count it.layout)
-  pops after last ended adds popped bodies =
-      let (rest, own) = sizes_popped _ last _ _ (popped ∙ adds.1) in
-      (goes_back after ended ended.is_for ended.links.layout (adds.0, rest) bodies, own)
+-- Each place whose slots start at `first` or later, and before `next`, has lost them.
+unfoldable pub AreCleared : List Slots → (first next : ℕ) → Type 0
+AreCleared all first next =
+    (place : ℕ) → ((slots_at all place).end ≤ first) ⊎ (next ≤ (slots_at all place).start)
 
-  pub is_back : {it : Moves} {nest : Nest} {frame : Frame} (ended : HasEnded function it nest frame)
-      → AddsNothing function ended.outer (slot_count it.layout) (sizes nest.targets)
-      → IsIn function it nest
-  is_back {nest = nest} ended same = goes_back nest ended ended.is_for ended.links.layout same refl
+pub cleared_at_first : (all : List Slots) (first : ℕ) → IsCut all first → AreCleared all first first
+unfolding AreCleared IsCut
+cleared_at_first _ _ cut = cut
 
-  pub ends : {it : Moves} {frames : List (Frame × Body)} (after : Nest) (frame : Frame)
-      → IsFor function it
-      → IsNested function frames (level it after)
-      → frames ≡ after.bodies.open ++ [ (frame, after.bodies.rest) ]
-      → HasEnded function it after frame
-  ends _ _ is_for nested popped =
-      let (outer, around, links) = leaves _ _ _ _ nested.frames popped in
-      record {
-        is_for = is_for;
-        outer = outer;
-        links = links;
-        nested = record { outermost = nested.outermost; frames = around };
-      }
+pub clears_next : (all : List Slots) (owners : List ℕ) (first next : ℕ) (it : Slots)
+    → AreLaid all owners
+    → AreCleared all first next
+    → next < length owners
+    → it.end ≡ 0
+    → AreCleared (set all (get_or owners next 0) it) first (next + 1)
+unfolding AreCleared AreLaid
+clears_next all owners first next it laid cleared inside none other =
+    grind (elements, laid.0 other, laid.1 next inside, cleared other)
+
+pub laid_after_truncate : (all : List Slots) (owners : List ℕ) (first : ℕ)
+    → AreLaid all owners
+    → AreCleared all first (length owners)
+    → first ≤ length owners
+    → AreLaid all (take first owners)
+unfolding AreCleared AreLaid
+laid_after_truncate all owners first laid cleared inside =
+    (λ place. grind (elements, laid.0 place, cleared place),
+      λ slot within. grind (elements, laid.1 slot))
+
+pub grows_by_nothing : (it : Layout) → Grows it it
+grows_by_nothing _ = record {
+  places = refl;
+  slots = omega;
+  earlier = (λ _ _ cut. cut, λ _ _. refl);
+}
+
+pub grows_then : {a b c : Layout} → Grows a b → Grows b c → Grows a c
+grows_then first second = record {
+  places = second.places ∙ first.places;
+  slots = omega only (first.slots, second.slots);
+  earlier =
+      (λ at inside cut.
+          second.earlier.0 at (omega only (inside, first.slots)) (first.earlier.0 at inside cut),
+        λ slot inside.
+          second.earlier.1 slot (omega only (inside, first.slots)) ∙ first.earlier.1 slot inside);
+}
+
+pub grows_by_closing : {a b c : Layout} → Grows a b → Closes b c (slot_count a) → Grows a c
+grows_by_closing grows closes = record {
+  places = closes.places ∙ grows.places;
+  slots = rw closes.owners grows.slots;
+  earlier = (λ at inside cut. closes.cuts at inside (grows.earlier.0 at inside cut),
+      λ slot inside. rw closes.owners (grows.earlier.1 slot inside));
+}
+
+pub grows_by_ending : {a b c : Layout} → Grows a b → Ends b c (slot_count a) → Grows a c
+grows_by_ending grows ends = record {
+  places = ends.places ∙ grows.places;
+  slots = omega only ends.slots;
+  earlier = (λ at inside cut. ends.cuts at (grows.earlier.0 at inside cut),
+      λ slot inside. ends.owners slot inside ∙ grows.earlier.1 slot inside);
+}

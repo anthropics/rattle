@@ -1,119 +1,72 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A lock that sleeps, and a counted pointer.
+//! Threads that have to be joined.
 
 use crate::alloc::{allocate, deallocate};
-use crate::intrinsics::{fetch_add, wait, wake_all};
-use core::cell::UnsafeCell;
-use core::operations::{drop_in_place, store, swap};
-use core::ops::{Deref, DerefMut};
+use crate::intrinsics::{self, wait, wake_all};
+use core::operations::{atomic_load, atomic_store, heap_overflow, load, store};
 use core::ptr::NonNull;
 
-const FREE: u32 = 0;
+const STACK_BYTES: u64 = 1 << 20;
 
-const HELD: u32 = 1;
-
-#[derive(Drop)]
-pub struct Mutex<T> {
-    state: UnsafeCell<u32>,
-    value: UnsafeCell<T>,
+struct Job<F, T> {
+    work: F,
+    is_done: NonNull<u32>,
+    result: NonNull<T>,
 }
 
-unsafe impl<T: Send> Send for Mutex<T> {}
+pub struct JoinHandle<T> {
+    is_done: NonNull<u32>,
+    result: NonNull<T>,
+}
 
-unsafe impl<T: Send> Sync for Mutex<T> {}
-
-impl<T> Mutex<T> {
-    pub fn new(value: T) -> Mutex<T> {
-        Mutex {
-            state: UnsafeCell::new(FREE),
-            value: UnsafeCell::new(value),
+pub fn spawn<T: Send + 'static, F: FnOnce() -> T + Send + 'static>(work: F) -> JoinHandle<T> {
+    let (is_done, result) = (allocate::<u32>(1), allocate::<T>(1));
+    let job = allocate::<Job<F, T>>(1);
+    unsafe {
+        store(is_done.as_ptr(), 0);
+        store(
+            job.as_ptr(),
+            Job {
+                work,
+                is_done,
+                result,
+            },
+        );
+        if !intrinsics::spawn(run::<T, F>, job.as_ptr(), STACK_BYTES) {
+            heap_overflow();
         }
     }
+    JoinHandle { is_done, result }
+}
 
-    pub fn lock(&self) -> MutexGuard<'_, T> {
-        let state = self.state.get();
-        while unsafe { swap(state, HELD) } != FREE {
-            unsafe { wait(state, HELD) };
-        }
-        MutexGuard {
-            state,
-            value: unsafe { &mut *self.value.get() },
-        }
+unsafe fn run<T, F: FnOnce() -> T>(job: *mut Job<F, T>) {
+    unsafe {
+        let Job {
+            work,
+            is_done,
+            result,
+        } = load(job);
+        deallocate::<Job<F, T>>(intrinsics::retype(job), 1);
+        store(result.as_ptr(), work());
+        // The flag may be freed as soon as it is set, but waking reads no memory.
+        atomic_store(is_done.as_ptr(), 1);
+        wake_all(is_done.as_ptr());
     }
 }
 
-pub struct MutexGuard<'a, T> {
-    state: *mut u32,
-    value: &'a mut T,
-}
-
-impl<T> Deref for MutexGuard<'_, T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        self.value
-    }
-}
-
-impl<T> DerefMut for MutexGuard<'_, T> {
-    fn deref_mut(&mut self) -> &mut T {
-        self.value
-    }
-}
-
-impl<T> Drop for MutexGuard<'_, T> {
-    fn drop(&mut self) {
-        let state = self.state;
-        unsafe { swap(state, FREE) };
-        wake_all(state);
-    }
-}
-
-struct Counted<T> {
-    count: usize,
-    value: T,
-}
-
-pub struct Arc<T>(NonNull<Counted<T>>);
-
-unsafe impl<T: Send + Sync> Send for Arc<T> {}
-
-unsafe impl<T: Send + Sync> Sync for Arc<T> {}
-
-impl<T> Arc<T> {
-    pub fn new(value: T) -> Arc<T> {
-        let place = allocate::<Counted<T>>(1);
-        unsafe { store(place.as_ptr(), Counted { count: 1, value }) };
-        Arc(place)
-    }
-}
-
-impl<T> Clone for Arc<T> {
-    fn clone(&self) -> Arc<T> {
-        unsafe { fetch_add(&raw mut (*self.0.as_ptr()).count, 1) };
-        Arc(self.0)
-    }
-}
-
-impl<T> Deref for Arc<T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        unsafe { &(*self.0.as_ptr()).value }
-    }
-}
-
-impl<T: Drop> Drop for Arc<T> {
-    fn drop(&mut self) {
-        let place = self.0;
-        // Adding the largest number takes one away.
-        if unsafe { fetch_add(&raw mut (*place.as_ptr()).count, usize::MAX) } == 1 {
-            unsafe {
-                drop_in_place(&raw mut (*place.as_ptr()).value);
-                deallocate(place, 1);
+impl<T> JoinHandle<T> {
+    pub fn join(self) -> T {
+        let JoinHandle { is_done, result } = self;
+        unsafe {
+            while atomic_load(is_done.as_ptr()) == 0 {
+                wait(is_done.as_ptr(), 0);
             }
+            let value = load(result.as_ptr());
+            deallocate(result, 1);
+            deallocate(is_done, 1);
+            value
         }
     }
 }

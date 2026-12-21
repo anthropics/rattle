@@ -1,19 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Values that are compared by a number that each has.
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Lemmas.Traits.PartialCmp use of_equivalence
-from Rattle.core.specs.Traits.Cmp use IsEquivalence, IsPartialEquivalence
-from native.Bool use eqb
+-- The function that a handle is from.
 
-mod _ {A : Type 0} (key : A → ℕ) where
-  pub equal_keys : IsEquivalence λ x y. eqb (key x) (key y)
-  equal_keys = record {
-    refl = λ _. grind_qf;
-    symm = λ _ _. grind_qf;
-    congr = λ _ _ _ same. grind_qf only same;
-  }
+from Rattle.body.specs.Reading use read
+from Rattle.body.specs.Types.Function use Function as Body
+from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
+from Rattle.proof_terms.types use handles-Function as Function
+from Rattle.types.specs.Layout.Lookup use Items
+from std.Option use Option, map
 
-  pub same_keys : IsPartialEquivalence λ x y. eqb (key x) (key y)
-  same_keys = of_equivalence equal_keys
+abbrev pub body_of : Function → Body
+body_of it = read it.subject.now.ranged
+
+abbrev pub items_seen_by : Function → Items
+items_seen_by it = it.subject.now.items.items.now
+
+abbrev pub frame_of : Function → Option Coroutine
+frame_of it = map (λ frame. frame.ranged.coroutine.now) it.subject.now.frame

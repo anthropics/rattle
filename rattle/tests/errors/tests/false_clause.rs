@@ -1,11 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a `cfg` can't leave this out
+ --> false_clause.rs:8:5
+  |
+8 |     #[cfg(test)]
+  |     ^^^^^^^^^^^^
 
-trait spec {}
-
-// Here it takes `spec {}` for a clause, and the next block for the body.
-fn main() {
-    #[cfg(test)]
-    fn helper<T>() where T: Copy + spec {}
-    { unreachable!(); }
-}
+found 1 error

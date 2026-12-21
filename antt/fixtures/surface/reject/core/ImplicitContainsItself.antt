@@ -1,28 +1,23 @@
--- expect: reject [TypeMismatch] occ
--- message: the implicit argument {A} of `k` (`?0`, introduced at 28:7) would have to contain itself
+-- expect: reject [TypeMismatch] scoped
+-- message: the implicit argument {A} of `atZero` (`?0`, introduced at 23:14) must be one term over the variables in scope there, and `i` is not among them
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The occurs check (docs/elaborator/s5 §5.3, condition 3 "occurs"): `k`'s `{A}` is the λ's
--- domain, so `x : ?0`; `pair x (single x)` then asks `?0 ≡ List ?0`, which no term satisfies
--- (a solution reaching `?0` again would make forcing loop). The comparison fails outright and the
--- report names the metavariable by what it stands for and where it arose (§5.3 "Failed
--- constraints") rather than showing only `?0` against `List ?0`.
+-- An omitted implicit is ONE term over the variables in scope where it is introduced
+-- (docs/elaborator/s5 §5.3, condition 3 "scope"). `atZero`'s `{A}` is introduced at the
+-- application, before the λ binds `i`; the λ's body then has type `P i`, so `A` would have to
+-- be `P i` — no single term is. The comparison fails outright (nothing later can change it), and
+-- the report says WHY in the reader's terms: which metavariable, where it arose, which variable
+-- its value cannot see (§5.3 "Failed constraints"). `fine` is the honest twin: there the body's
+-- type `P zero` mentions nothing bound later.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data List {ℓ} (A : Type ℓ) : Type ℓ where
-  nil : List A
-  cons : A → List A → List A
+abbrev atZero {ℓ} : {A : Type ℓ} → ((i : 𝕀) → A) → A
+atZero p = p 0
 
-abbrev single {ℓ} : {A : Type ℓ} → A → List A
-single x = cons x nil
+abbrev fine : (P : ℕ → Type 0) → ((n : ℕ) → P n) → P zero
+fine P h = atZero (λ i. h zero)
 
-abbrev pair {ℓ} : {A : Type ℓ} → A → A → A
-pair a b = a
-
-abbrev k : {A : Type 0} → (A → A) → ℕ
-k f = zero
-
-abbrev occ : ℕ
-occ = k (λ x. pair x (single x))
+abbrev scoped : (P : 𝕀 → Type 0) → ((i : 𝕀) → P i) → P 0
+scoped P h = atZero (λ i. h i)

@@ -1,6 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ∥◌∥ (A : Type 0) : Type 0 where
-  inc    : A → ∥ A ∥
-  squash : (x y : ∥ A ∥) → (i : 𝕀) → ∥ A ∥ [ i = 0 ↦ x | i = 1 ↦ y ]
+from fx.Prelude use ∥◌∥, inc, squash
+from fx.src use idT
+from fx.hand use idT·hand
+
+abbrev agree : (A : Type 0) (t : ∥ A ∥) → Id {0} (∥ A ∥) (idT A t) (idT·hand A t)
+agree A t = refl

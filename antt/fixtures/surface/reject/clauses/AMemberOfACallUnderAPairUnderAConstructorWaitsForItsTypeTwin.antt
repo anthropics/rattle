@@ -1,7 +1,12 @@
 -- expect: reject [TypeMismatch] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/clauses/AMemberOfACallUnderAPairUnderAConstructorWaitsForItsType.antt with `m` decided as `suc zero`: the call's argument is not the pattern's instance.
+-- The call `f (mk (sel m a) (pty m a y)) k v` is the induction hypothesis at the split of the second argument. That hypothesis takes the field `y` of the first argument as a
+-- parameter, at `F (suc a)`, and reads it off what the call writes where `y` stands: `pty m a y`, which has the type `F (sel ?m a)` there. What vouches for it is the
+-- comparison of the whole argument with the pattern `mk (suc a) …`, and that must wait for the blank `m`. So what stands for the member goes to the hypothesis
+-- (docs/elaborator/s5 §5.3, "A rule fits a term in hand"). `e` decides `m` as `suc zero`, and the comparison fails. Given the member itself, the hypothesis's
+-- later domain, `Vec ℕ (useP (mk (suc a) …))`, would compute `use (suc a)` on a function.
+-- The same text with `m` decided as `zero`: accept/clauses/AMemberReadOffACallWaitsForItsColumnTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -34,12 +39,12 @@ pty zero a y = y
 pty (suc m) a y = λ k. k
 
 data P : Type 0 where
-  mk : ((a : ℕ) × F a) → P
+  mk : (a : ℕ) → F a → P
 
 abbrev useP : P → ℕ
-useP (mk p) = «use» p.0 p.1
+useP (mk a y) = «use» a y
 
 abbrev f : (p : P) → ℕ → Vec ℕ (useP p) → ℕ
-f (mk (zero , g)) k v = zero
-f (mk (suc a , y)) zero v = zero
-f (mk (suc a , y)) (suc k) v = let m : ℕ = _ in let r : ℕ = f (mk (sel m a , pty m a y)) k v in let e : Eq ℕ m (suc zero) = rfl in r
+f (mk zero g) k v = zero
+f (mk (suc a) y) zero v = zero
+f (mk (suc a) y) (suc k) v = let m : ℕ = _ in let r : ℕ = f (mk (sel m a) (pty m a y)) k v in let e : Eq ℕ m (suc zero) = rfl in r

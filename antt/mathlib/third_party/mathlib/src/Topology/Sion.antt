@@ -1,787 +1,650 @@
--- Copyright (c) 2025 Antoine Chambert-Loir. All rights reserved.
+-- Copyright (c) 2021 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Chambert-Loir, Anatole Dedecker
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Formalization of Sion's version of the von Neumann minimax theorem
+-- # Sober spaces
 --
--- ## Statements
+-- A quasi-sober space is a topological space where every irreducible closed subset has a generic
+-- point. A sober space is a quasi-sober space where every irreducible closed subset has a *unique*
+-- generic point. This is if and only if the space is T0, and thus sober spaces can be stated via
+-- `⦃_ : QuasiSober α⦄ ⦃_ : T0Space α⦄`.
 --
--- `Sion.exists_IsSaddlePointOn` :
--- Let `X` and `Y` be convex subsets of topological vector spaces `E` and `F`,
--- `X` being moreover compact,
--- and let `f : X × Y → ℝ` be a function such that
--- - for all `x ∈ X`, the function y ↦ f(x, y) is upper semicontinuous and quasiconcave
--- - for all `y ∈ Y`, the function x ↦ f(x, y) is lower semicontinuous and quasiconvex. Then ⨅_x ⨆_y
---   f(x, y) = ⨆_y ⨅_x f(x, y).
+-- ## Main definition
 --
--- The classical case of the theorem assumes that `f` is continuous, y ↦ f(x, y) is concave, x ↦
--- f(x, y) is convex.
---
--- As a particular case, one gets the von Neumann theorem where `f` is bilinear and `E`, `F` are
--- finite dimensional.
---
--- We follow the proof of [Komiya (1988)][Komiya-1988].
---
--- ## Remark on implementation
---
---   * The essential part of the proof holds for a function
---   `f : X → Y → β`, where `β` is a complete dense linear order.
---   * We have written part of it for just a dense linear order,
---
---   * On the other hand, if the theorem holds for such `β`, it must hold for any linear order, for
---     the reason that any linear order embeds into a complete dense linear order. Although one can
---     construct such an embedding using the Dedekind-Mac Neille completion, this result does not
---     seem to be known to this library.
---
---   * When `β` is `ℝ`, one can use `Real.to_ereal` and one gets a proof for `ℝ`.
---
--- ## References
---
--- - [Neumann, John von (1928).
---   ”Zur Theorie der Gesellschaftsspiele”. *Mathematische Annalen* 100 (1):
---   295‑320][vonNeumann-1928]
---
--- - [Sion, Maurice (1958).
---   ”On general minimax theorems”. *Pacific Journal of Mathematics* 8 (1): 171‑76.][Sion-1958]
---
--- - [Komiya, Hidetoshi (1988).
---   “Elementary Proof for Sion’s Minimax Theorem”. *Kodai Mathematical Journal* 11
---   (1).][Komiya-1988]
+-- * `IsGenericPoint` : `x` is the generic point of `S` if `S` is the closure of `x`.
+-- * `QuasiSober` : A space is quasi-sober if every irreducible closed subset has a generic point.
+-- * `generic_points` : The set of generic points of irreducible components.
 
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Convex.Quasiconvex use QuasiconcaveOn, QuasiconvexOn
-use mathlib.Analysis.Convex.Quasiconvex.QuasiconcaveOn
-use mathlib.Analysis.Convex.Quasiconvex.QuasiconvexOn
-from mathlib.Analysis.Convex.Segment use left_mem-segment, right_mem-segment, segment_symm, ◌─⟨◌⟩◌
-from mathlib.Base.Real use Real-coded
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use
-    Real-has_le, Real-is_ordered_ring, Real-linear_order, Real-monoid, Real-partial_order,
-    Real-preorder, Real-semiring, Real-zero_le_one_class, ℝ
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Prelude.Or
-from mathlib.Data.EReal.Basic use EReal-coded, EReal-complete_linear_order, EReal-densely_ordered
-use mathlib.Data.EReal.Basic.EReal
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Set.Image.Subtype
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Bounds.Basic use
-    le-IsGlb_iff, lt-IsGlb_iff, lt-IsLub_iff, mem-lower_bounds, mem-upper_bounds
-use mathlib.Order.CompleteLattice.Basic.IsGlb
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Basic.Frequently
-use mathlib.Order.Filter.Defs.Filter
-from mathlib.Order.Filter.Extr use IsMaxOn, IsMaxOnᵖ, IsMinFilterᵖ, IsMinOn, IsMinOnᵖ
-use mathlib.Order.Filter.Extr.IsMaxOn
-use mathlib.Order.Filter.Extr.IsMinOn
-use mathlib.Order.Hom.Basic.OrderEmbedding
-from mathlib.Order.SaddlePoint use IsSaddlePointOn
-use mathlib.Order.SaddlePoint.IsSaddlePointOn
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
-    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, SMulZeroClass-to_smul,
-    SubNegMonoid-to_add_monoid, Zero-nonempty
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.Function.HasRightInverse
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Fintype.EquivFin.Finite
+from mathlib.Instances.Parts.Order use basics, orders
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+use mathlib.Order.Defs.Unbundled.Maximal
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, by_em, dec, enc, in_and, in_eq, in_ex,
-    in_left, in_refl, in_right, insert, obtain, or_elim, out_and, out_eq, out_ex, refl, subst,
-    suppose_not, sym, via, ×_encodes, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ∃,
-    ∃_encodes, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere, ∨_encodes, ≡_encodes, ⊥_mere, ↥◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, Mere, ap, ap_proof₂, by_prf, dec, enc, eqv, iff_by, in_all, in_all₃, in_and,
+    in_eq, in_ex, in_exists, in_refl, logicᵖ, mere, obtain, of_true, out_and, out_eq, out_ex,
+    recode, refl, subst, suppose_not, sym, Ω, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ∥∥₁_map, ↥◌, ◌<ᵖ◌, ◌<⟬◌⟭◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLinearOrder,
-    CompleteLinearOrder-to_completely_distrib_lattice,
-    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
-    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeSup-to_sup_set,
-    CompletelyDistribLattice-to_complete_lattice, ConditionallyCompleteLinearOrder-to_linear_order,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order, DenselyOrdered,
-    Disjoint, DistribLattice-to_lattice, Finset-set_like, Finset-set_like-coe, IsGlb, IsLub,
-    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder, LinearOrder-to_lattice,
-    OrderEmbedding-fun_like-coe, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
-    SemilatticeSup-to_partial_order, Set, Set-Elem-sort, Set-bounded_order, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_insert, Set-has_inter,
-    Set-has_le, Set-has_membership, Set-has_union, SetLike-has_membership,
-    distrib_lattice_of_linear_order, exists_between, forall_lt_iff_le, i_sup₂-le_iff, inf-le_iffᵖ,
-    inf-le_left, inf-le_right, le-i_inf₂, le-sup_left, le-sup_right, le_antisymm,
-    le_imp_le_of_le_of_le, le_of_lt, le_refl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le, not-le,
-    not-le_of_gt, set_of, sup-le_iff, sup_comm, ⨅∈, ⨆∈, ◌⁻¹'◌, ◌↪o◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ⟮◌，◌⟯
-from mathlib.Prelude.Topology use
-    Continuous, Eventuallyᵖ, IsClosed, IsCompact, IsTopologicalAddGroup,
-    IsTopologicalAddGroup-to_continuous_add, OrderTopology, PseudoMetricSpace-to_uniform_space,
-    Real-order_topology, Real-pseudo_metric_space, Subtype-topological_space, TopologicalSpace,
-    UniformSpace-to_topological_space, ∀ᶠ, 𝓝⟨◌⟩
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-use mathlib.Topology.ClusterPt.IsClosed
-from mathlib.Topology.Connected.Basic use IsPreconnected
-use mathlib.Topology.Connected.Clopen.IsPreconnected
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
-use mathlib.Topology.NhdsWithin.ClusterPt
-from mathlib.Topology.Order.Real use EReal-order_topology, EReal-topological_space
-use mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousWithinAt
-from mathlib.Topology.Semicontinuity.Defs use
-    LowerSemicontinuousOn, LowerSemicontinuousWithinAt, SemicontinuousOnᵖ, UpperSemicontinuousOn,
-    UpperSemicontinuousWithinAt
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, Equiv-equiv_like-coe,
+    Finite-encodes, HasRightInverseᵖ, HeytingAlgebra-to_order_bot, Injective, Injectiveᵖ,
+    Order-Frame-to_heyting_algebra, RelIso-fun_like-coe, Set, Set-Elem-sort, Set-boolean_algebra,
+    Set-complete_atomic_boolean_algebra, Set-has_inter, Set-has_le, Set-has_membership,
+    SetLike-has_membership, Surjective, le_antisymm, le_trans, set_of, subset_antisymm, ⊤, ⋃₀◌,
+    ◌''◌, ◌⁻¹'◌, ◌≃o◌, ◌⊆◌, ｛◌｝ˢ
+use mathlib.Topology as Up
+from mathlib.Topology.Closure use
+    closure-closure, closure-eq_iff_IsClosed, closure_minimal, closure_mono, subset-closure
+from mathlib.Topology.Constructions use continuous-Subtype-val
+from mathlib.Topology.Continuous use closure-image-closure
+from mathlib.Topology.Defs.Basic use
+    Continuous, IsClosed, IsClosed-encodes, IsClosedMapᵖ, IsOpen, TopologicalSpace, closure
+from mathlib.Topology.Defs.Filter use specialization_preorder, ◌~ᵢ◌, ◌⤳◌
+from mathlib.Topology.Defs.Induced use IsClosedEmbedding, IsOpenEmbedding, Subtype-topological_space
+use mathlib.Topology.Inseparable.Specializes
+from mathlib.Topology.Irreducible use
+    IrreducibleSpace, IsIrreducible, IsIrreducibleᵖ, irreducible_component,
+    irreducible_component-mem-irreducible_components, irreducible_components,
+    irreducible_components-eq-singleton, mem-irreducible_component,
+    subset-closure-inter_of_IsPreirreducible_of_IsOpen
+use mathlib.Topology.Irreducible.IrreducibleSpace
+from mathlib.Topology.Separation.Basic use R1Space, T0Space, specialization_order
+use mathlib.Topology.Separation.Basic.Inseparable
+from mathlib.Topology.Sets.Closeds use
+    IrreducibleCloseds, IrreducibleCloseds-coded, IrreducibleCloseds-partial_order,
+    IrreducibleCloseds-set_like-coe
+use mathlib.Topology.Sets.Closeds.IrreducibleCloseds
+from mathlib.Topology.Sets.OpenCover use IsOpenCover
+from mathlib.Topology.Sets.Opens use
+    Opens, Opens-coded, Opens-set_like, Opens-set_like-coe, Opens-set_like-sort
+use mathlib.Topology.Sets.Opens.Opens
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Continuous where
-  pub from mathlib.Topology.Instances.EReal.Lemmas.Continuous use coe-Real-EReal
-  pub from mathlib.Topology.Semicontinuity.Basic.Continuous use
-      comp-LowerSemicontinuousOn, comp-UpperSemicontinuousOn
-mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use iff_segment-subset, segment, segment-subset
-  pub from mathlib.Analysis.Convex.PathConnected.Convex use is_preconnected
-  pub from mathlib.Analysis.Convex.Quasiconvex.Convex use QuasiconvexOn-restrict
-mod Disjoint where
-  pub from mathlib.Data.Set.Disjoint.Disjoint use inter-eq
-  pub from mathlib.Order.Disjoint.Disjoint use «unfold»
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
-mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use IsClosed-preimage
-  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
-mod IsInducing where
-  pub from mathlib.Topology.Connected.Basic.IsInducing use IsPreconnected-image
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
-mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use le_iff
-  pub from mathlib.Order.CompleteLattice.Basic.IsLub use bi_sup
-mod LowerSemicontinuous where
-  pub from mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuous use iff_IsClosed-preimage
-  pub from mathlib.Topology.Semicontinuity.Defs.LowerSemicontinuous use restrict_iff
-mod LowerSemicontinuousOn where
-  pub from mathlib.Topology.Semicontinuity.Basic.LowerSemicontinuousOn use
-      Disjoint-bi_inter-preimage-Iic_iff_exists_Finset, IsCompact-inter-preimage-Iic,
-      exists_IsMinOn, of_forall_IsMaxOn-and-mem, sup
-  pub from mathlib.Topology.Semicontinuity.Defs.LowerSemicontinuousOn use mono
+  pub from mathlib.Topology.Continuous.Continuous use closure-preimage-subset
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use univ
+  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq, closure-subset_iff
+  pub from mathlib.Topology.Constructions.IsClosed use preimage-val
+  pub from mathlib.Topology.Irreducible.IsClosed use of_mem-irreducible_components
+pub mod IsClosedEmbedding where
+  pub from mathlib.Topology.Constructions.IsClosedEmbedding use inclusion
+  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use to_is_embedding
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use
+      closure-image-eq, continuous, is_closed_map
+mod IsEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsEmbedding use injective
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use closure-eq-preimage-closure-image
+pub mod IsIrreducible where
+  pub from mathlib.Topology.Irreducible.IsIrreducible use
+      closure, image, is_preirreducible, nonempty, singleton, «unfold»
+pub mod IsOpenCover where
+  pub from mathlib.Topology.Sets.OpenCover.IsOpenCover use exists_mem, mk
+pub mod IsOpenEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use IsOpen-range
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use continuous, is_embedding
+mod IsPreirreducible where
+  pub from mathlib.Topology.Irreducible.IsPreirreducible use preimage
+  pub from mathlib.Topology.Separation.Hausdorff.IsPreirreducible use
+      iff_forall_mem-subset-closure-singleton
 
 mod Set where
   pub from mathlib.Basic.Finite.Defs.Set use Finite
   pub from mathlib.Data.Set.Basic.Set use
-      eq-empty-or-Nonempty, eq-empty_iff_forall_not_mem, eq-empty_of_forall_not_mem, inter-empty,
-      inter-subset_left, mem-empty_iff_false, mem-inter_iff, mem-unionᵖ, subset-inter
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Image.Set use image-univ
-  pub from mathlib.Data.Set.Insert.Set use mem-insert, subset-insert
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage, mem-univ
-  pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq_apply
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iic
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, insert, inter, union
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff, iff_inter-eq-empty
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, induction_on
+      eq-univ_iff_forall, inter-subset_left, inter_comm, mem-inter_iff, subset_def, univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, ext_iff, univ
+  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff_Nonempty-inter
+  pub from mathlib.Data.Set.Image.Set use
+      image-Injective, image-singleton, image-subset_iff, image_mono
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-eq-i_union, subset-s_inter_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-univ
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use
+      Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, inter, singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use s_inter
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use not-subset-empty
     pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-mod UpperSemicontinuousOn where
-  pub from mathlib.Topology.Semicontinuity.Basic.UpperSemicontinuousOn use
-      exists_IsMaxOn, of_forall_IsMinOn-and-mem
-  pub from mathlib.Topology.Semicontinuity.Defs.UpperSemicontinuousOn use iff
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use mk, property
+  pub from mathlib.Data.Set.Image.Subtype use image-preimage-coe, preimage-coe_self_inter
 
-mod UpperSemicontinuousWithinAt where
-  pub from mathlib.Topology.Semicontinuity.Basic.UpperSemicontinuousWithinAt use i_inf
-  pub from mathlib.Topology.Semicontinuity.Defs.UpperSemicontinuousWithinAt use iff
+mod Root where
+  pub from mathlib.Topology.Defs.Basic use closure
+  pub from mathlib.Prelude.Base use mere
 
-pub mod Sion where
-  -- The familywise sublevel sets of `f`, the first variable serving as a parameter
-  unfoldable pub sublevel_left {ℓ κ μ} :
-      {E : Type ℓ} {F : Type κ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ (X : Set E)
-      (f : E → F → β) (b : β) (z : F)
-      → Set (↥ X)
-  sublevel_left {E} X f b z = (λ (x : E). f x z) ∘ (λ x. x.0) ⁻¹' Set.Iic b
+mod _ {ℓ} {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (x : α) (S : Set α) where
+  unfoldable pub IsGenericPointᵖ : Ω
+  IsGenericPointᵖ = closure ｛ x ｝ˢ ≡ᵖ S
 
-  mod _ {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃oβ : LinearOrder β⦄ where
-    mem-sublevel_left_iff : {X : Set E} {Y : Set F} {f : E → F → β} {b : β} {y : ↥ Y} {x : ↥ X}
-        → x ∈ sublevel_left X f b y.0 ↔ f x.0 y.0 ≤ b
-    unfolding sublevel_left
-    mem-sublevel_left_iff = simp (Set.mem-preimage, Set.mem-Iic) Iff.rfl
+  -- `x` is a generic point of `S` if `S` is the closure of `x`.
+  abbrev pub IsGenericPoint : Type 0
+  IsGenericPoint = El IsGenericPointᵖ
 
-    -- `sublevel_left` is parameterwise monotone
-    monotone_sublevel_left : {X : Set E} {Y : Set F} {f : E → F → β} {u v : β} (y : ↥ Y) (h : u ≤ v)
-        → sublevel_left X f u y.0 ⊆ sublevel_left X f v y.0
-    unfolding Set Set.Iic sublevel_left ◌∈ᵖ◌ ◌≤ᵖ◌
-    monotone_sublevel_left {u} y h = Set.Subset.fold λ x hxu. le_trans {b = u} hxu h
+pub mod IsGenericPoint where
+  pub «unfold» {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {x : α} {S : Set α}
+      (h : IsGenericPoint x S)
+      → Root.closure ｛ x ｝ˢ ≡ S
+  unfolding IsGenericPointᵖ
+  «unfold» h = out_eq h
 
-    -- Disjointness criterion for two `sublevel_left` at different values of the parameter
-    Disjoint-sublevel_left :
-        {X : Set E} {Y : Set F} {f : E → F → β} {a : E} {b : β} {y y' : ↥ Y}
-        (ha : (x : E) → x ∈ X → f a y.0 ⊔ f a y'.0 ≤ f x y.0 ⊔ f x y'.0)
-        (hb : b < f a y.0 ⊔ f a y'.0)
-        → Disjoint (sublevel_left X f b y.0) (sublevel_left X f b y'.0)
-    unfolding Set Set.Iic Set.inter sublevel_left ◌∈ᵖ◌ ◌≤ᵖ◌
-    Disjoint-sublevel_left ha hb = Set.Disjoint.iff.1 (dec (
-          Set.Subset.fold λ (x, hx) p.
-            let (h₁, h₂) = out_and p in
-            absurd (
-              not-le_of_gt hb
-                (le_trans {α = β} (ha x (dec hx)) ((sup-le_iff {α = β}).1 (dec h₁, dec h₂))))))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {x : α} {S : Set α} where
+    pub fold : (h : Root.closure ｛ x ｝ˢ ≡ S) → IsGenericPoint x S
+    unfolding IsGenericPointᵖ
+    fold h = in_eq h
 
-    -- From lower semicontinuity of x ↦ f x y and compactness of `X`, deduce that `sublevel_left`
-    -- sets are nonempty
-    Nonempty-sublevel_left :
-        ⦃tE : TopologicalSpace E⦄ {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X)
-        (kX : IsCompact X) (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X) (y : ↥ Y)
-        {b : β} (h : (y : F) → y ∈ Y → ∃ λ (x : E). x ∈ X × f x y ≤ b)
-        → Set.Nonempty (sublevel_left X f b y.0)
-    unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Iic sublevel_left ◌∈ᵖ◌ ◌≤ᵖ◌
-    Nonempty-sublevel_left {f} ne_X kX hfy y h =
-        let (y, hy) = y in
-        obtain (LowerSemicontinuousOn.exists_IsMinOn ne_X kX (hfy y (dec hy))) λ x (hx, m).
-          obtain (h y (dec hy)) λ x' (hx', c).
-            Set.Nonempty.fold
-              (∣ ((x, hx), dec (le_trans {a = f x y} (dec (Set.Subset.unfold m x' hx')) c)) ∣₁)
+    pub def : (h : IsGenericPoint x S) → Root.closure ｛ x ｝ˢ ≡ S
+    unfolding IsGenericPointᵖ
+    def h = dec h
 
-    -- From lower semicontinuity of x ↦ f x y, deduce that `sublevel_left` sets are closed
-    IsClosed-sublevel_left :
-        ⦃tE : TopologicalSpace E⦄ {X : Set E} {Y : Set F} {f : E → F → β}
-        (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X) (b : β) (y : ↥ Y)
-        → IsClosed (sublevel_left X f b y.0)
-    unfolding Set.dom_restrict sublevel_left
-    IsClosed-sublevel_left hfy b y =
-        LowerSemicontinuous.iff_IsClosed-preimage.0
-          (LowerSemicontinuous.restrict_iff.1 (hfy y.0 y.1)) b
+pub is_generic_point_def {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {x : α} {S : Set α}
+    → IsGenericPoint x S ↔ closure ｛ x ｝ˢ ≡ S
+unfolding IsGenericPointᵖ
+is_generic_point_def = (out_eq, in_eq)
 
-    -- From the quasi-convexity of x ↦ f x y, deduce that `sublevel_left` is connected
-    IsPreconnected-sublevel_left :
-        ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄
-        ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ {X : Set E} {Y : Set F}
-        {f : E → F → β} (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) (b : β) (y : ↥ Y)
-        → IsPreconnected (sublevel_left X f b y.0)
-    unfolding Set sublevel_left ◌∈ᵖ◌
-    IsPreconnected-sublevel_left hfy' b y =
-        QuasiconvexOn.IsPreconnected-preimage-subtype (hfy' y.0 y.1)
+pub mod IsGenericPoint where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
+    pub closure : {x : α} → IsGenericPoint x (Root.closure ｛ x ｝ˢ)
+    unfolding IsGenericPointᵖ
+    closure = of_true (simp logicᵖ)
 
-    -- From the quasi-concavity of y ↦ f x y, deduce an inclusion of `sublevel_left` sets
-    sublevel_left-subset-union :
-        ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ {X : Set E} {Y : Set F} {f : E → F → β}
-        (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x)) (b : β) (y y' : ↥ Y)
-        (z : ↥ (y.0 ─⟨ ℝ ⟩ y'.0))
-        → sublevel_left X f b z.0 ⊆ sublevel_left X f b y.0 ∪ sublevel_left X f b y'.0
-    unfolding Set Set.Iic sublevel_left ◌∈ᵖ◌ ◌≤ᵖ◌
-    sublevel_left-subset-union {f} hfx' b y y' z = dec (
-        Set.Subset.fold λ x hx.
-          let r = f x.0 y.0 ⊓ f x.0 y'.0 in
-          via
-            (le_trans {a = r} {b = f x.0 z.0} {c = b}
-              (dec (
-                Set.Subset.unfold
-                  (Convex.segment-subset (QuasiconcaveOn.unfold (hfx' x.0 (dec x.1)) r) {x = y.0}
-                    {y = y'.0} (dec (in_and y.1 (inf-le_left {α = β})))
-                    (dec (in_and y'.1 (inf-le_right {α = β}))))
-                  z.0 (dec z.1) ⬝₁))
-              (dec hx))
-            (simp (Set.mem-unionᵖ, ← inf-le_iffᵖ)))
+    pub iff_Specializes : {x : α} {S : Set α} → IsGenericPoint x S ↔ ((y : α) → x ⤳ y ↔ y ∈ S)
+    iff_Specializes = simp (is_generic_point_def, Set.ext_iff, Specializes.iff_mem-closure) Iff.rfl
 
-    -- `sublevel_left X f b z.0` is contained in either `sublevel_left X f b y.0` or in
-    -- `sublevel_left X f b y'.0`.
-    --
-    -- The hypotheses imply that `sublevel_left X f b z.0` is connected, and that the two other
-    -- are disjoint.
-    sublevel_left-subset-or :
-        ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃modE : Module ℝ E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄
-        {X : Set E} {Y : Set F} {f : E → F → β} (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x))
-        (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-        (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) (cY : Convex ℝ Y) (a : E) (b : β)
-        (y y' : ↥ Y) (ha : (x : E) → x ∈ X → f a y.0 ⊔ f a y'.0 ≤ f x y.0 ⊔ f x y'.0)
-        (hb : b < f a y.0 ⊔ f a y'.0) (z : ↥ (y.0 ─⟨ ℝ ⟩ y'.0))
-        → sublevel_left X f b z.0 ⊆ sublevel_left X f b y.0
-          ∨₁ sublevel_left X f b z.0 ⊆ sublevel_left X f b y'.0
-    unfolding ◌≤ᵖ◌
-    sublevel_left-subset-or {f} hfx' hfy hfy' cY a b y y' ha hb z =
-        IsPreconnected.iff_subset_of_disjoint_IsClosed.0
-          (IsPreconnected-sublevel_left hfy' b (z.0,
-            Set.Subset.unfold (Convex.segment-subset cY {x = y.0} {y = y'.0} (dec y.1) (dec y'.1))
-              z.0 (dec z.1)))
-          _ _ (IsClosed-sublevel_left hfy b y) (IsClosed-sublevel_left hfy b y')
-          (sublevel_left-subset-union hfx' b y y' z)
-          (simp (Disjoint.inter-eq (Disjoint-sublevel_left {f = f} {y = y} {y' = y'} ha hb),
-            Set.inter-empty))
+    pub Specializes-iff_mem : {x y : α} {S : Set α} (h : IsGenericPoint x S) → x ⤳ y ↔ y ∈ S
+    Specializes-iff_mem h = grind iff_Specializes
 
-  -- The set of parameters `z` in the segment [y, y'] such that `f b z ≤ f b' y`.
-  unfoldable pub set_of_pred_sublevel_left_subset {ℓ κ μ} :
-      {E : Type ℓ} {F : Type κ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ (X : Set E)
-      (Y : Set F) (f : E → F → β) ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ (b b' : β) (y y' : ↥ Y)
-      → Set (↥ (y.0 ─⟨ ℝ ⟩ y'.0))
-  set_of_pred_sublevel_left_subset X Y f b b' y y' =
-      set_of λ z. sublevel_left X f b z.0 ⊆ᵖ sublevel_left X f b' y.0
+    pub specializes : {x y : α} {S : Set α} (h : IsGenericPoint x S) (h' : y ∈ S) → x ⤳ y
+    specializes h h' = grind Specializes-iff_mem
 
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ where
-    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃csmE : ContinuousSMul ℝ E⦄ where
-      -- Under suitable inequalities, `set_of_pred_sublevel_left_subset` is closed
-      IsClosed-set_of_pred-sublevel_left-subset :
-          {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X) (kX : IsCompact X)
-          (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-          (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-          ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ (cY : Convex ℝ Y)
-          (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-          (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x)) (a : E) (b b' : β) (y y' : ↥ Y)
-          (ha : (x : E) → x ∈ X → f a y.0 ⊔ f a y'.0 ≤ f x y.0 ⊔ f x y'.0)
-          (hb : (y : F) → y ∈ Y → ∃ λ (x : E). x ∈ X × f x y ≤ b) (hb' : b' < f a y.0 ⊔ f a y'.0)
-          (hbb' : b < b')
-          → IsClosed (set_of_pred_sublevel_left_subset X Y f b b' y y')
-      unfolding Set Set.Iic set_of_pred_sublevel_left_subset sublevel_left ◌∈ᵖ◌ ◌≤ᵖ◌
-      IsClosed-set_of_pred-sublevel_left-subset {X} {Y} {f} ne_X kX hfy hfy' cY hfx hfx' a b b' y y'
-            ha hb hb' hbb' =
-          let S = y.0 ─⟨ ℝ ⟩ y'.0 in
-          let J = set_of_pred_sublevel_left_subset X Y f b b' y y' in
-          let L = sublevel_left X f in
-          let sS = Convex.segment-subset cY y.1 y'.1 in
-          IsClosed.iff_ClusterPt.1 λ z hz. Set.Subset.fold λ x hx.
-            let ev : ∀ᶠ (𝓝⟨ Y ⟩ z.0) λ z'.
-              ∃ᵖ (λ (h : z' ∈ S). ⟮◌，◌⟯ {p = ◌∈ᵖ S} z' h ∈ᵖ J)
-              →ᵖ ∃ᵖ λ (h : z' ∈ S). x ∈ᵖ L b' z' ∧ᵖ ⟮◌，◌⟯ {p = ◌∈ᵖ S} z' h ∈ᵖ J =
-              Eventually.mp
-                ((simp UpperSemicontinuousWithinAt.iff at (
-                    (simp UpperSemicontinuousOn.iff at (hfx x.0 x.1)) z.0
-                      (Set.Subset.unfold sS z.0 z.1)))
-                  b' (lt_of_le_of_lt hx hbb'))
-                (Eventually.of_forall λ _.
-                  in_all₂ λ h k. obtain (out_ex k) λ h1 h2. in_ex h1 (in_and (le_of_lt h) h2)) in
-            let ex : ∃ λ (z' : ↥ S). z' ∈ J × x ∈ L b' z'.0 =
-              obtain
-                (Frequently.exists
-                  (Frequently.mp (simp (ClusterPt.principal-Subtype_iff_Frequently sS) at hz) ev))
-                λ z' h.
-                  obtain {P = λ h'. x ∈ L b' z' × ⟮◌，◌⟯ {p = ◌∈ᵖ S} z' h' ∈ J} (dec h)
-                    λ (h' : z' ∈ S) (h1, h2). ∣ ((z', h'), (h2, h1)) ∣₁ in
-            obtain ex λ z' (hz', hxz').
-              Set.Subset.unfold
-                (Or.resolve_right (sublevel_left-subset-or hfx' hfy hfy' cY a b' y y' ha hb' z')
-                  λ h2.
-                    Set.Nonempty.not-subset-empty
-                      (Nonempty-sublevel_left ne_X kX hfy (z'.0,
-                          Set.Subset.unfold (Convex.iff_segment-subset.0 cY y.0 y.1 y'.0 y'.1) z'.0
-                            z'.1)
-                        hb)
-                      (rw
-                        (← Disjoint.inter-eq
-                          (Disjoint-sublevel_left {f = f} {y = y} {y' = y'} ha hb'))
-                        (Set.subset-inter hz' (
-                          le_imp_le_of_le_of_le {c = L b z'.0}
-                            (monotone_sublevel_left {f = f} z' (le_of_lt hbb'))
-                            (le_refl (L b' y'.0)) h2))))
-                x hxz'
+    pub mem : {x : α} {S : Set α} (h : IsGenericPoint x S) → x ∈ S
+    mem h = (Specializes-iff_mem h).0 Specializes.rfl
 
-      pub exists_lt-i_inf_of_lt-i_inf_of_sup :
-          {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X) (kX : IsCompact X)
-          (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-          (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-          ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ (cY : Convex ℝ Y)
-          (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-          (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x)) ⦃doβ : DenselyOrdered β⦄
-          ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csmF : ContinuousSMul ℝ F⦄ {y1 : F} (hy1 : y1 ∈ Y)
-          {y2 : F} (hy2 : y2 ∈ Y) {t : β} (ht : (x : E) → x ∈ X → t < f x y1 ⊔ f x y2)
-          → ∃ λ (y0 : F). y0 ∈ Y × ((x : E) → x ∈ X → t < f x y0)
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      exists_lt-i_inf_of_lt-i_inf_of_sup {X} {Y} {f} ne_X kX hfy hfy' cY hfx hfx' {y1} hy1 {y2} hy2
-            {t} ht =
-          suppose_not λ h.
-            obtain
-              (LowerSemicontinuousOn.exists_IsMinOn ne_X kX
-                (LowerSemicontinuousOn.sup (hfy y1 hy1) (hfy y2 hy2)))
-              λ a p. obtain (exists_between (ht a p.0)) λ t' q.
-                main
-                  (λ y hy.
-                    suppose_not
-                      λ m. h (∣ (y, (hy, λ x hx. not-le.0 λ l. m (∣ (x, (hx, l)) ∣₁))) ∣₁))
-                  a
-                  (unfold Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Subsetᵖ ◌∈ᵖ◌
-                      ◌≤ᵖ◌ in
-                    dec p.1)
-                  t' q.0 q.1
-        where
-          main :
-              ((y : F) → y ∈ Y → ∃ λ (x : E). x ∈ X × f x y ≤ t)
-              → (a : E) → ((x : E) → x ∈ X → f a y1 ⊔ f a y2 ≤ f x y1 ⊔ f x y2)
-              → (t' : β) → t < t'
-              → t' < f a y1 ⊔ f a y2
-              → ⊥
-          main hl a ha' t' htt' ht' =
-              let φ = Homeomorph.set_congr (in_eq (segment_symm ℝ y1 y2)) in
-              let S = set_of_pred_sublevel_left_subset X Y f t t' in
-              let C =
-                IsClosed-set_of_pred-sublevel_left-subset ne_X kX hfy hfy' cY hfx hfx' a t t' in
-              fin (S (y1, hy1) (y2, hy2)) (⟦ φ ⟧ ⁻¹' S (y2, hy2) (y1, hy1))
-                (λ z. unfold Set set_of_pred_sublevel_left_subset ◌∈ᵖ◌ in Iff.rfl)
-                (λ z.
-                  let p : (⟦ φ ⟧ z).0 ≡ z.0 =
-                    unfold DFunLike.coe Homeomorph.set_congr in
-                    ap (λ w. w.0) (Set.equiv_of_eq_apply (in_eq (segment_symm ℝ y1 y2)) z) in
-                  unfold Set set_of_pred_sublevel_left_subset ◌∈ᵖ◌ in rw p Iff.rfl)
-                (C (y1, hy1) (y2, hy2) ha' hl ht' htt')
-                ((Homeomorph.IsClosed-preimage φ).1 (
-                  C (y2, hy2) (y1, hy1)
-                    (λ x hx. rw (sup_comm (f a y1), sup_comm (f x y1)) at (ha' x hx)) hl
-                    (rw (sup_comm (f a y1)) at ht') htt'))
-            where
-              fin : (J1 J2 : Set (↥ (y1 ─⟨ ℝ ⟩ y2)))
-                  → ((z : ↥ (y1 ─⟨ ℝ ⟩ y2))
-                      → z ∈ J1 ↔ sublevel_left X f t z.0 ⊆ sublevel_left X f t' y1)
-                  → ((z : ↥ (y1 ─⟨ ℝ ⟩ y2))
-                      → z ∈ J2 ↔ sublevel_left X f t z.0 ⊆ sublevel_left X f t' y2)
-                  → IsClosed J1
-                  → IsClosed J2
-                  → ⊥
-              fin J1 J2 m1 m2 c1 c2 =
-                  let r : ↥ (y1 ─⟨ ℝ ⟩ y2) = (y2, right_mem-segment ℝ y1 y2) in
-                  let l : ↥ (y1 ─⟨ ℝ ⟩ y2) = (y1, left_mem-segment ℝ y1 y2) in
-                  or_elim
-                    (IsPreconnected.iff_subset_of_disjoint_IsClosed.0 pc J1 J2 c1 c2
-                      (dec (Set.Subset.fold λ z _. un z))
-                      (Set.eq-empty_iff_forall_not_mem.1 λ z m.
-                        let k =
-                          (Set.mem-inter_iff z J1 J2).0
-                            ((Set.mem-inter_iff z Set.univ (J1 ∩ J2)).0 m).1 in
-                        disj z k.0 k.1))
-                    (λ h1. disj r (Set.Subset.unfold h1 _ (Set.mem-univ _)) ((m2 r).1 (mono r)))
-                    λ h2. disj l ((m1 l).1 (mono l)) (Set.Subset.unfold h2 _ (Set.mem-univ _))
-                where
-                  mY : (z : ↥ (y1 ─⟨ ℝ ⟩ y2)) → z.0 ∈ Y
-                  mY z = Set.Subset.unfold (Convex.segment-subset cY hy1 hy2) z.0 z.1
+    pub is_closed : {x : α} {S : Set α} (h : IsGenericPoint x S) → IsClosed S
+    is_closed h = grind (def, IsClosed.closure)
 
-                  mono : (z : ↥ (y1 ─⟨ ℝ ⟩ y2)) → sublevel_left X f t z.0 ⊆ sublevel_left X f t' z.0
-                  mono z = monotone_sublevel_left (z.0, mY z) (le_of_lt htt')
+    pub is_irreducible : {x : α} {S : Set α} (h : IsGenericPoint x S) → IsIrreducible S
+    is_irreducible h = grind (def, IsIrreducible.closure, IsIrreducible.singleton)
 
-                  disj : (z : ↥ (y1 ─⟨ ℝ ⟩ y2)) → z ∈ J1 → z ∈ J2 → ⊥
-                  disj z h1 h2 =
-                      Set.Nonempty.not-subset-empty
-                        (Nonempty-sublevel_left ne_X kX hfy (z.0, mY z) hl)
-                        (Disjoint.unfold
-                          (Disjoint-sublevel_left {y = (y1, hy1)} {y' = (y2, hy2)} ha' ht') _
-                          ((m1 z).0 h1) ((m2 z).0 h2))
+    pub inseparable :
+        {x y : α} {S : Set α} (h : IsGenericPoint x S) (h' : IsGenericPoint y S) → x ~ᵢ y
+    inseparable h h' = search (specializes, mem, Specializes.antisymm)
 
-                  pc : IsPreconnected (Set.univ {α = ↥ (y1 ─⟨ ℝ ⟩ y2)})
-                  pc = (IsInducing.IsPreconnected-image IsInducing.subtype_val).0 (
-                      rw (Set.image-univ, Subtype.range-coe-Subtype)
-                        unfold Set ◌∈ᵖ◌ in Convex.is_preconnected (Convex.segment y1 y2))
+    -- In a T₀ space, each set has at most one generic point.
+    pub eq :
+        ⦃t0α : T0Space α⦄ {x y : α} {S : Set α} (h : IsGenericPoint x S) (h' : IsGenericPoint y S)
+        → x ≡ y
+    eq h h' = search (inseparable, Inseparable.eq)
 
-                  un : (z : ↥ (y1 ─⟨ ℝ ⟩ y2)) → z ∈ J1 ∪ J2
-                  un z =
-                      or_elim
-                        (sublevel_left-subset-or hfx' hfy hfy' cY a t' (y1, hy1) (y2, hy2) ha' ht'
-                          z)
-                        (λ k.
-                          let k1 : z ∈ J1 = (m1 z).1 (le_trans {α = Set (↥◌ X)} (mono z) k) in
-                          unfold Set Set.union ◌∈ᵖ◌ in in_left k1)
-                        λ k.
-                          let k2 : z ∈ J2 = (m2 z).1 (le_trans {α = Set (↥◌ X)} (mono z) k) in
-                          unfold Set Set.union ◌∈ᵖ◌ in in_right k2
+    pub mem-IsOpen-Set_iff : {x : α} {S U : Set α} (h : IsGenericPoint x S) (hU : IsOpen U)
+        → x ∈ U ↔ Set.Nonempty (S ∩ U)
+    unfolding Set.Nonemptyᵖ Set.Unwrapᵖ Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌
+    mem-IsOpen-Set_iff {x} {S} {U} h hU = (λ h'. in_ex x (in_and (mem h) h'),
+        λ ne.
+          obtain (dec {P = ∥ ((y : α) × El (y ∈ᵖ S ∩ U)) ∥₁} ne)
+            λ y hy. Specializes.mem-IsOpen (specializes h (out_and hy).0) hU (out_and hy).1)
 
-      pub exists_lt-i_inf_of_lt-i_inf_of_Finite :
-          {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X) (kX : IsCompact X)
-          (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-          (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-          ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ (cY : Convex ℝ Y)
-          (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-          (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x)) ⦃doβ : DenselyOrdered β⦄
-          ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csmF : ContinuousSMul ℝ F⦄ (cX : Convex ℝ X) {s : Set F}
-          (hs : Set.Finite s) (hsY : s ⊆ Y) {t : β}
-          (ht : (x : E) → x ∈ X → ∃ λ (y : F). y ∈ s × t < f x y)
-          → ∃ λ (y0 : F). y0 ∈ Y × ((x : E) → x ∈ X → t < f x y0)
-      unfolding Set Set.Iic Set.insert Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-      exists_lt-i_inf_of_lt-i_inf_of_Finite {X} {Y} {f} ne_X kX hfy hfy' cY hfx hfx' cX {s} hs hsY
-            {t} ht =
-          Set.Finite.induction_on
-            {motive = λ r _.
-              (X' : Set E)
-              → X' ⊆ X
-              → Set.Nonempty X'
-              → IsCompact X'
-              → Convex ℝ X'
-              → r ⊆ Y
-              → ((x : E) → x ∈ X' → ∃ λ (y : F). y ∈ r × t < f x y)
-              → ∃ λ (y0 : F). y0 ∈ Y × ((x : E) → x ∈ X' → t < f x y0)}
-            s hs
-            (λ X' _ ne _ _ _ h.
-              obtain (Set.Nonempty.unfold ne)
-                λ x hx. obtain (h x hx) λ y p. absurd ((Set.mem-empty_iff_false y).0 p.0))
-            (λ b r _ _ hrec X' hX' ne' kX' cX' hY h.
-              let P = (λ z. f z b) ⁻¹' Set.Iic t in
-              let S = X' ∩ P in
-              let hb : b ∈ Y = Set.Subset.unfold hY b (Set.mem-insert b r) in
-              let ins : (y : F) → y ∈ insert b r → y ≡ b ∨₁ y ∈ r = λ y. dec in
-              let mem : (x : E) → x ∈ X' → f x b ≤ t → x ∈ S = λ x hx l.
-                (Set.mem-inter_iff x X' P).1 (hx,
-                  (Set.mem-preimage {f = λ z. f z b} {s = Set.Iic t}).1
-                    ((Set.mem-Iic {b = t}).1 l)) in
-              or_elim (Set.eq-empty-or-Nonempty S)
-                (λ e. ∣ (b, (hb,
-                  λ x hx.
-                    not-le.0
-                      λ l. (Set.mem-empty_iff_false x).0 (subst (λ Z. x ∈ Z) e (mem x hx l)))) ∣₁)
-                λ ne''.
-                  obtain
-                    (hrec S (le_trans {α = Set E} Set.inter-subset_left hX') ne''
-                      (LowerSemicontinuousOn.IsCompact-inter-preimage-Iic
-                        (LowerSemicontinuousOn.mono (hfy b hb) hX') kX' t)
-                      (QuasiconvexOn.unfold (Convex.QuasiconvexOn-restrict (hfy' b hb) hX' cX') t)
-                      (le_trans {α = Set F} (Set.subset-insert b r) hY)
-                      λ x hx.
-                        let hx' = (Set.mem-inter_iff x X' P).0 hx in
-                        obtain (h x hx'.0) λ y p.
-                          or_elim (ins y p.0)
-                            (λ e. absurd (
-                              not-le_of_gt (rw e at p.1) (
-                                (Set.mem-Iic {b = t}).0
-                                  ((Set.mem-preimage {f = λ z. f z b} {s = Set.Iic t}).0 hx'.1))))
-                            λ hy. ∣ (y, (hy, p.1)) ∣₁)
-                    λ y1 q.
-                      exists_lt-i_inf_of_lt-i_inf_of_sup ne' kX'
-                        (λ y hy. LowerSemicontinuousOn.mono (hfy y hy) hX')
-                        (λ y hy. Convex.QuasiconvexOn-restrict (hfy' y hy) hX' cX') cY
-                        (λ x hx. hfx x (Set.Subset.unfold hX' x hx))
-                        (λ x hx. hfx' x (Set.Subset.unfold hX' x hx)) hb q.0
-                        λ x hx.
-                          by_em (x ∈ S) (λ k. lt_of_lt_of_le (q.1 x k) (le-sup_right {α = β}))
-                            λ n.
-                              lt_of_lt_of_le (not-le.0 λ l. n (mem x hx l)) (le-sup_left {α = β}))
-            X (le_refl X) ne_X kX cX hsY ht
+    pub Disjoint-iff :
+        {x : α} {S U : Set α} (h : IsGenericPoint x S) (hU : IsOpen U) → Disjoint S U ↔ x ∉ U
+    Disjoint-iff h hU =
+        (λ d m. Set.not-Disjoint_iff_Nonempty-inter.1 ((mem-IsOpen-Set_iff h hU).0 m) d,
+          λ n.
+            suppose_not
+              λ nd. n ((mem-IsOpen-Set_iff h hU).1 (Set.not-Disjoint_iff_Nonempty-inter.0 nd)))
 
-      -- A minimax theorem without completeness, using `IsGlb` and `IsLub`.
-      pub minimax :
-          {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X) (kX : IsCompact X)
-          (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-          (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-          ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ (cY : Convex ℝ Y)
-          (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-          (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x)) ⦃doβ : DenselyOrdered β⦄
-          ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csmF : ContinuousSMul ℝ F⦄ (cX : Convex ℝ X)
-          (sup_y : E → β)
-          (hsup_y : (x : E)
-            → x ∈ X
-            → IsLub (set_of λ x'. ∃ᵖ λ (y : F). y ∈ᵖ Y ∧ᵖ f x y ≡ᵖ x') (sup_y x))
-          (inf_sup : β)
-          (hinf_sup : IsGlb (set_of λ x. ∃ᵖ λ (x' : E). x' ∈ᵖ X ∧ᵖ sup_y x' ≡ᵖ x) inf_sup)
-          (inf_x : F → β)
-          (hinf_x : (y : F)
-            → y ∈ Y
-            → IsGlb (set_of λ x. ∃ᵖ λ (x' : E). x' ∈ᵖ X ∧ᵖ f x' y ≡ᵖ x) (inf_x y))
-          (sup_inf : β)
-          (hsup_inf : IsLub (set_of λ x. ∃ᵖ λ (y : F). y ∈ᵖ Y ∧ᵖ inf_x y ≡ᵖ x) sup_inf)
-          → inf_sup ≡ sup_inf
-      minimax {X} {Y} {f} ne_X kX hfy hfy' cY hfx hfx' cX sup_y hsup_y inf_sup hinf_sup inf_x hinf_x
-            sup_inf hsup_inf =
-          sym (
-            le_antisymm
-              ((le-IsGlb_iff hinf_sup).1 (
-                mem-lower_bounds.1 λ z hz. obtain (out_ex unfold Set ◌∈ᵖ◌ in hz) λ x hx.
-                  let e : sup_y x ≡ z = out_eq (hx ⬝₁) in
-                  rw (← e) (
-                    (IsLub.le_iff hsup_inf).1 (
-                      mem-upper_bounds.1 λ w hw. obtain (out_ex unfold Set ◌∈ᵖ◌ in hw) λ y hy.
-                        let e : inf_x y ≡ w = out_eq (hy ⬝₁) in
-                        rw (← e) (
-                          le_trans
-                            (mem-lower_bounds.0 ((le-IsGlb_iff (hinf_x y (hy ⬝₀))).0 (le_refl _))
-                              (f x y) unfold Set ◌∈ᵖ◌ in in_ex x (in_and (hx ⬝₀) in_refl))
-                            (mem-upper_bounds.0 ((IsLub.le_iff (hsup_y x (hx ⬝₀))).0 (le_refl _))
-                              (f x y) unfold Set ◌∈ᵖ◌ in in_ex y (in_and (hy ⬝₀) in_refl)))))))
-              (forall_lt_iff_le.0 λ t ht.
-                obtain
-                  ((LowerSemicontinuousOn.Disjoint-bi_inter-preimage-Iic_iff_exists_Finset kX hfy).0
-                    (Set.Disjoint.iff_inter-eq-empty.1 (
-                      Set.eq-empty_of_forall_not_mem λ x hx.
-                        let (hX, hI) = (Set.mem-inter_iff x _ _).0 hx in
-                        obtain ((lt-IsGlb_iff hinf_sup).0 ht) λ c (hc, htc). not-le.1 htc (
-                          le_trans
-                            (mem-lower_bounds.0 hc (sup_y x)
-                              unfold Set ◌∈ᵖ◌ in in_ex x (in_and hX in_refl))
-                            ((IsLub.le_iff (hsup_y x hX)).1 (
-                              mem-upper_bounds.1 λ z hz.
-                                obtain (out_ex unfold Set ◌∈ᵖ◌ in hz) λ y hy.
-                                  let e : f x y ≡ z = out_eq (hy ⬝₁) in
-                                  rw (← e) (
-                                    Set.mem-Iic.0 (Set.mem-preimage.0
-                                      (Set.mem-i_inter.0 (Set.mem-i_inter.0 hI y) (hy ⬝₀))))))))))
-                  λ u hu.
-                    obtain
-                      (exists_lt-i_inf_of_lt-i_inf_of_Finite ne_X kX hfy hfy' cY hfx hfx' cX
-                        (Set.Finite.image (λ (a : ↥ Y). a.0) (Finset.Finite-to_set u))
-                        (Subtype.coe-image-subset Y ⟦ u ⟧)
-                        λ x hx. ∥∥₁_map (hu x hx) λ (i, (hi, lt)). (i.0,
-                          ((Set.mem-image _ _ _).1 (∣ (i, (Finset.mem-coe.1 hi, refl)) ∣₁), lt)))
-                      λ b (hb, hl).
-                        obtain (LowerSemicontinuousOn.exists_IsMinOn ne_X kX (hfy b hb))
-                          λ a (ha, h).
-                            let hm : (x : E) → x ∈ X → f a b ≤ f x b =
-                              unfold Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set
-                                Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                              dec h in
-                            (lt-IsLub_iff hsup_inf).1 (
-                              ∣ (inf_x b, (unfold Set ◌∈ᵖ◌ in in_ex b (in_and hb in_refl),
-                                lt_of_lt_of_le (hl a ha) (
-                                  (le-IsGlb_iff (hinf_x b hb)).1 (
-                                    mem-lower_bounds.1 λ z hz.
-                                      obtain (out_ex unfold Set ◌∈ᵖ◌ in hz) λ x hx.
-                                        let e : f x b ≡ z = out_eq (hx ⬝₁) in
-                                        rw (← e) (hm x (hx ⬝₀)))))) ∣₁)))
+    pub mem-IsClosed-Set_iff :
+        {x : α} {S Z : Set α} (h : IsGenericPoint x S) (hZ : IsClosed Z) → x ∈ Z ↔ S ⊆ Z
+    mem-IsClosed-Set_iff h hZ =
+        rw (← def h)
+          (Iff.symm (Iff.trans (IsClosed.closure-subset_iff hZ) Set.singleton-subset_iff))
 
-      -- The Sion-von Neumann minimax theorem (saddle point form)
-      pub exists_IsSaddlePointOn' :
-          {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X) (kX : IsCompact X)
-          (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-          (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-          ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ (cY : Convex ℝ Y) (kY : IsCompact Y)
-          (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-          (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x)) ⦃doβ : DenselyOrdered β⦄
-          ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csmF : ContinuousSMul ℝ F⦄ (cX : Convex ℝ X)
-          (ne_Y : Set.Nonempty Y)
-          → ∃ λ (a : E). a ∈ X × ∃ λ (b : F). b ∈ Y × IsSaddlePointOn X Y f a b
-      exists_IsSaddlePointOn' {X} {Y} {f} ne_X kX hfy hfy' cY kY hfx hfx' cX ne_Y =
-          let M : (x : E) → x ∈ X → ∃ λ (y : F). y ∈ Y × IsMaxOn (f x) Y y =
-            λ x hx. UpperSemicontinuousOn.exists_IsMaxOn ne_Y kY (hfx x hx) in
-          let η = λ (x : E).
-            Function.sometimes λ (hx : El (x ∈ᵖ X)). Classical.choose (enc (M x (dec hx))) in
-          let hη : (x : E) → x ∈ X → η x ∈ Y × IsMaxOn (f x) Y (η x) = λ x hx. dec (
-            Function.sometimes_spec (λ (y : F). El (y ∈ᵖ Y ∧ᵖ IsMaxOnᵖ (f x) Y y))
-              (λ hx. Classical.choose (enc (M x (dec hx)))) hx
-              (Classical.choose_spec (enc (M x hx)))) in
-          let N : (y : F) → y ∈ Y → ∃ λ (x : E). x ∈ X × IsMinOn (λ x. f x y) X x =
-            λ y hy. LowerSemicontinuousOn.exists_IsMinOn ne_X kX (hfy y hy) in
-          let ξ = λ (y : F).
-            Function.sometimes λ (hy : El (y ∈ᵖ Y)). Classical.choose (enc (N y (dec hy))) in
-          let hξ : (y : F) → y ∈ Y → ξ y ∈ X × IsMinOn (λ x. f x y) X (ξ y) = λ y hy. dec (
-            Function.sometimes_spec (λ (x : E). El (x ∈ᵖ X ∧ᵖ IsMinOnᵖ (λ x. f x y) X x))
-              (λ hy. Classical.choose (enc (N y (dec hy)))) hy
-              (Classical.choose_spec (enc (N y hy)))) in
-          obtain
-            (LowerSemicontinuousOn.exists_IsMinOn ne_X kX (
-              LowerSemicontinuousOn.of_forall_IsMaxOn-and-mem hfy (λ x h. (hη x h).0)
-                λ x h. (hη x h).1))
-            λ a (ha, ha').
-              obtain
-                (UpperSemicontinuousOn.exists_IsMaxOn ne_Y kY (
-                  UpperSemicontinuousOn.of_forall_IsMinOn-and-mem hfx (λ y h. (hξ y h).0)
-                    λ y h. (hξ y h).1))
-                λ b (hb, hb'). ∣ (a, (ha,
-                  ∣ (b, (hb,
-                    IsSaddlePointOn.fold λ x hx y hy. le_trans (IsMaxOn.iff.0 (hη a ha).1 y hy) (
-                      rw
-                        (minimax ne_X kX hfy hfy' cY hfx hfx' cX _
-                          (λ x h. IsMaxOn.is_lub (hη x h).0 (hη x h).1) _ (IsMinOn.is_glb ha ha') _
-                          (λ y h. IsMinOn.is_glb (hξ y h).0 (hξ y h).1) _ (IsMaxOn.is_lub hb hb'))
-                        (IsMinOn.iff.0 (hξ b hb).1 x hx)))) ∣₁)) ∣₁
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub image {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {x : α}
+        {S : Set α} (h : IsGenericPoint x S) {f : α → β} (hf : Continuous f)
+        → IsGenericPoint (f x) (Root.closure (f '' S))
+    image h {f} hf =
+        is_generic_point_def.1
+          (rw (← def h, ← Set.image-singleton {f = f}, closure-image-closure hf))
 
-    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃oβ : CompleteLinearOrder β⦄ ⦃doβ : DenselyOrdered β⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄
-        ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ where
-      -- A minimax theorem in inf-sup form, for complete linear orders.
-      pub minimax' :
-          {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X) (cX : Convex ℝ X)
-          (kX : IsCompact X) (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-          (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-          ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-          ⦃csmF : ContinuousSMul ℝ F⦄ (cY : Convex ℝ Y)
-          (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-          (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x))
-          → ⨅∈ X (λ (x : E). ⨆∈ Y (f x)) ≡ ⨆∈ Y λ (y : F). ⨅∈ X λ (x : E). f x y
-      unfolding Set.image
-      minimax' ne_X cX kX hfy hfy' cY hfx hfx' =
-          minimax ne_X kX hfy hfy' cY hfx hfx' cX _ (λ _ _. IsLub.bi_sup) _ IsGlb.bi_inf _
-            (λ _ _. IsGlb.bi_inf) _ IsLub.bi_sup
+    pub iff_forall_IsClosed :
+        ⦃tα : TopologicalSpace α⦄ {x : α} {S : Set α} (hS : IsClosed S) (hxS : x ∈ S)
+        → IsGenericPoint x S ↔ ((Z : Set α) → IsClosed Z → x ∈ Z → S ⊆ Z)
+    unfolding mathlib.Topology.Defs.Basic.closure IsGenericPointᵖ Set ◌∈ᵖ◌ ◌≡ᵖ◌
+    iff_forall_IsClosed hS hxS =
+        (λ g Z hZ hx. rw (← def g) (closure_minimal (Set.singleton-subset_iff.1 hx) hZ),
+          λ k. in_eq (
+            subset_antisymm (closure_minimal (Set.singleton-subset_iff.1 hxS) hS) (
+              Set.subset-s_inter_iff.1 λ t ht.
+                let p = ht in
+                k t (dec (out_and p).0)
+                  ((Set.singleton-subset_iff {s = t}).0 (dec (out_and p).1)))))
 
-      -- The Sion-von Neumann minimax theorem (saddle point form),
-      -- case of complete linear orders.
-      pub exists_saddle_point_on' :
-          {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X) (cX : Convex ℝ X)
-          (kX : IsCompact X) (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-          (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-          ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-          ⦃csmF : ContinuousSMul ℝ F⦄ (cY : Convex ℝ Y) (ne_Y : Set.Nonempty Y) (kY : IsCompact Y)
-          (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-          (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x))
-          → ∃ λ (a : E). a ∈ X × ∃ λ (b : F). b ∈ Y × IsSaddlePointOn X Y f a b
-      unfolding SemicontinuousOnᵖ
-      exists_saddle_point_on' {X} {Y} {f} ne_X cX kX hfy hfy' cY ne_Y kY hfx hfx' =
-          obtain (LowerSemicontinuousOn.exists_IsMinOn ne_X kX hlsc) λ a p.
-            obtain (UpperSemicontinuousOn.exists_IsMaxOn ne_Y kY husc) λ b q. ∣ (a, (p.0,
-              ∣ (b, (q.0,
-                (IsSaddlePointOn.iff' p.0 q.0).1 (
-                  le_trans (le-i_inf₂ (IsMinOn.iff.0 p.1)) (
-                    rw (minimax' ne_X cX kX hfy hfy' cY hfx hfx')
-                      (i_sup₂-le_iff.1 (IsMaxOn.iff.0 q.1)))))) ∣₁)) ∣₁
-        where
-          hlsc : LowerSemicontinuousOn (λ x. ⨆∈ Y (f x)) X
-          hlsc = dec (
-              in_all₂ λ x hx.
-                let h : LowerSemicontinuousWithinAt (λ x. ⨆∈ Y (f x)) X x =
-                  LowerSemicontinuousWithinAt.i_sup
-                    λ i. LowerSemicontinuousWithinAt.i_sup λ j. dec (enc (hfy i j) ⬝ x ⬝ hx) in
-                enc h)
+-- A space is sober if every irreducible closed subset has a generic point.
+pub record QuasiSober {ℓ} (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ : Type ℓ where
+  pub sober' : (S : Set α) → IsIrreducible S → IsClosed S → El (∃ᵖ λ (x : α). IsGenericPointᵖ x S)
 
-          husc : UpperSemicontinuousOn (λ y. ⨅∈ X λ x. f x y) Y
-          husc = dec (
-              in_all₂ λ y hy.
-                let h : UpperSemicontinuousWithinAt (λ y. ⨅∈ X λ x. f x y) Y y =
-                  UpperSemicontinuousWithinAt.i_inf
-                    λ i. UpperSemicontinuousWithinAt.i_inf λ j. dec (enc (hfx i j) ⬝ y ⬝ hy) in
-                enc h)
+abbrev pub QuasiSoberᵖ {ℓ} : (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ → Ω
+QuasiSoberᵖ α = ⟪ QuasiSober α ⟫
 
-    -- The minimax theorem, in the saddle point form,
-    -- when `β` is given a Dedekind-MacNeille completion `ι : β ↪o γ`
-    pub DmCompletion-exists_IsSaddlePointOn {μ ν} :
-        {β : Type μ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃csmE : ContinuousSMul ℝ E⦄ {X : Set E} {Y : Set F} {f : E → F → β} (ne_X : Set.Nonempty X)
-        (cX : Convex ℝ X) (kX : IsCompact X)
-        (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-        (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-        ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-        ⦃csmF : ContinuousSMul ℝ F⦄ (cY : Convex ℝ Y) (ne_Y : Set.Nonempty Y) (kY : IsCompact Y)
-        (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-        (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x)) ⦃tβ : TopologicalSpace β⦄
-        ⦃otβ : OrderTopology β⦄ {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃oγ : CompleteLinearOrder γ⦄
-        ⦃doγ : DenselyOrdered γ⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃otγ : OrderTopology γ⦄ {ι : β ↪o γ}
-        (hι : Continuous ⟦ ι ⟧)
-        → ∃ λ (a : E). a ∈ X × ∃ λ (b : F). b ∈ Y × IsSaddlePointOn X Y f a b
-    DmCompletion-exists_IsSaddlePointOn ne_X cX kX hfy hfy' cY ne_Y kY hfx hfx' {ι} hι =
-        let m = OrderEmbedding.monotone ι in
+pub mod QuasiSober where
+  mod _ {ℓ} {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ where
+    instance abbrev pub encodes : Enc (QuasiSober α)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (QuasiSober α)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        (sober : (S : Set α)
+          → IsIrreducible S
+          → IsClosed S
+          → El (∃ᵖ λ (x : α). IsGenericPointᵖ x S))
+        → QuasiSober α
+    mk sober = record { sober' = sober }
+
+  pub intro {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
+      (sober : (S : Set α) → IsIrreducible S → IsClosed S → ∃ λ (x : α). IsGenericPoint x S)
+      → QuasiSober α
+  intro sober = record { sober' = λ S h h₁. enc (sober S h h₁) }
+
+  pub sober {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃i : QuasiSober α⦄ {S : Set α}
+      → IsIrreducible S
+      → IsClosed S
+      → ∃ λ (x : α). IsGenericPoint x S
+  sober ⦃i⦄ {S} h₁ h₂ = dec (enc i.sober' ⬝ S ⬝ enc h₁ ⬝ enc h₂)
+
+  pub iff {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
+      → QuasiSober α
+        ↔ ((S : Set α) → IsIrreducible S → IsClosed S → ∃ λ (x : α). IsGenericPoint x S)
+  iff α = (λ q S. sober ⦃i = q⦄, λ h. mk (dec (in_all₃ λ S h₁ h₂. enc (h S (dec h₁) (dec h₂)))))
+
+pub from QuasiSober use encodes as QuasiSober-encodes, mere as QuasiSober-mere
+
+pub mod IsIrreducible where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃qsα : QuasiSober α⦄ {S : Set α}
+      (hS : IsIrreducible S) where
+    -- A generic point of the closure of an irreducible space.
+    unfoldable pub generic_point : α
+    generic_point = Exists.choose (in_exists (QuasiSober.sober (closure hS) IsClosed.closure))
+
+    pub IsGenericPoint-generic_point-closure : IsGenericPoint generic_point (Root.closure S)
+    unfolding generic_point
+    IsGenericPoint-generic_point-closure = Exists.choose_spec (in_exists
+          (∥∥₁_map (QuasiSober.sober (closure hS) IsClosed.closure) λ (x, hx). (x, hx)))
+
+    pub IsGenericPoint-generic_point : (hS' : IsClosed S) → IsGenericPoint generic_point S
+    IsGenericPoint-generic_point hS' =
+        subst (IsGenericPoint generic_point) (IsClosed.closure-eq hS')
+          IsGenericPoint-generic_point-closure
+
+    pub generic_point-closure-eq : Root.closure ｛ generic_point ｝ˢ ≡ Root.closure S
+    unfolding IsGenericPointᵖ ◌≡ᵖ◌
+    generic_point-closure-eq = out_eq IsGenericPoint-generic_point-closure
+
+    pub closure-generic_point : (hS' : IsClosed S) → Root.closure ｛ generic_point ｝ˢ ≡ S
+    closure-generic_point hS' = generic_point-closure-eq ∙ IsClosed.closure-eq hS'
+
+mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃qsα : QuasiSober α⦄
+    ⦃irrα : IrreducibleSpace α⦄ where
+  -- A generic point of a sober irreducible space.
+  unfoldable pub generic_point : α
+  generic_point = IsIrreducible.generic_point (IrreducibleSpace.IsIrreducible-univ α)
+
+  pub generic_point_spec : IsGenericPoint generic_point Set.univ
+  unfolding generic_point
+  generic_point_spec =
+      IsIrreducible.IsGenericPoint-generic_point (IrreducibleSpace.IsIrreducible-univ α)
+        IsClosed.univ
+
+  pub generic_point-closure : closure ｛ generic_point ｝ˢ ≡ Set.univ
+  unfolding IsGenericPointᵖ ◌≡ᵖ◌
+  generic_point-closure = out_eq generic_point_spec
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃qsα : QuasiSober α⦄ where
+  pub generic_point-Specializes : ⦃irrα : IrreducibleSpace α⦄ (x : α) → generic_point α ⤳ x
+  unfolding generic_point
+  generic_point-Specializes x =
+      IsGenericPoint.specializes
+        (IsIrreducible.IsGenericPoint-generic_point-closure (IrreducibleSpace.IsIrreducible-univ α))
+        (rw (IsClosed.closure-eq IsClosed.univ) (Set.mem-univ x))
+
+  -- The closed irreducible subsets of a sober space bijects with the points of the space.
+  unfoldable pub irreducible_set_equiv_points :
+      ⦃t0α : T0Space α⦄ → (IrreducibleCloseds α ≃o α) ⦃leβ = (specialization_order α).to_le⦄
+  unfolding SetLike.coe
+  irreducible_set_equiv_points = record {
+    to_equiv =
+        Equiv.mk (λ s. IsIrreducible.generic_point s.is_irreducible'')
+          (λ x. record {
+            carrier = closure ｛ x ｝ˢ;
+            is_irreducible'' = IsIrreducible.closure IsIrreducible.singleton;
+            is_closed'' = IsClosed.closure;
+          })
+          (in_all λ s. in_eq (IrreducibleCloseds.ext (
+              coe 1 0
+                (i.
+                  ⟦ ap_proof₂ (IrreducibleCloseds.mk {α = α})
+                    (IsIrreducible.generic_point-closure-eq s.is_irreducible''
+                      ∙ ↔_mpr closure-eq_iff_IsClosed (IrreducibleCloseds.is_closed' s))
+                    (IsIrreducible.closure IsIrreducible.singleton) IsClosed.closure i ⟧
+                  ≡ ⟦ s ⟧)
+                refl)))
+          (in_all λ x. in_eq (
+            IsGenericPoint.eq
+              (IsIrreducible.IsGenericPoint-generic_point-closure
+                (IsIrreducible.closure IsIrreducible.singleton))
+              (rw closure-closure IsGenericPoint.closure)));
+    map_rel_iff'' =
+        unfold DFunLike.coe Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+        λ a b.
+          Iff.trans
+            {B = closure ｛ IsIrreducible.generic_point a.is_irreducible'' ｝ˢ
+              ⊆ closure ｛ IsIrreducible.generic_point b.is_irreducible'' ｝ˢ}
+            (iff_by (eqv (
+                Specializes.iff_closure-subset {x = IsIrreducible.generic_point b.is_irreducible''}
+                  {y = IsIrreducible.generic_point a.is_irreducible''})))
+            (simp (IsIrreducible.generic_point-closure-eq a.is_irreducible'',
+                IsClosed.closure-eq a.is_closed'',
+                IsIrreducible.generic_point-closure-eq b.is_irreducible'',
+                IsClosed.closure-eq b.is_closed'')
+              (iff_by refl));
+  }
+
+  pub coe-irreducible_equiv_points_symm_apply : ⦃t0α : T0Space α⦄ (x : α)
+      → let instance i = specialization_order α in
+        ⟦ ⟦ OrderIso.symm irreducible_set_equiv_points ⟧ x ⟧ ≡ closure ｛ x ｝ˢ
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm Set.s_inter SetLike.coe
+      irreducible_set_equiv_points
+  coe-irreducible_equiv_points_symm_apply x = refl
+
+pub mod IsClosedEmbedding where
+  pub quasi_sober {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (hf : IsClosedEmbedding f) ⦃qsβ : QuasiSober β⦄
+      → QuasiSober α
+  unfolding IsClosedMapᵖ IsGenericPointᵖ Set.Unwrapᵖ Set.image ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
+  quasi_sober {f} hf = QuasiSober.mk (dec (
+        in_all λ S. in_all₂ λ hS hS'.
+          let hS'' = IsIrreducible.image (dec hS) f (Continuous.continuous_on (continuous hf)) in
+          let hc = dec (is_closed_map hf ⬝ S ⬝ hS') in
+          obtain (QuasiSober.sober hS'' hc) λ x hx. obtain (out_ex (IsGenericPoint.mem hx)) λ y hy.
+            in_ex y (
+              in_eq (
+                Injective.unfold
+                  (Set.image-Injective.1 (IsEmbedding.injective (to_is_embedding hf))) _ _
+                  (sym (closure-image-eq hf ｛ y ｝ˢ)
+                    ∙ ap closure (Set.image-singleton ∙ ap (λ z. ｛ z ｝ˢ) (out_eq (out_and hy).1))
+                    ∙ IsGenericPoint.def hx)))))
+
+pub mod IsOpenEmbedding where
+  pub quasi_sober {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (hf : IsOpenEmbedding f) ⦃qsβ : QuasiSober β⦄
+      → QuasiSober α
+  unfolding Injectiveᵖ IsGenericPointᵖ IsIrreducibleᵖ Set Set.Subsetᵖ Set.Unwrapᵖ Set.inter
+      Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+  quasi_sober {β} ⦃tβ⦄ {f} hf = QuasiSober.mk λ S hS hS'.
+      obtain (Set.Nonempty.unfold (IsIrreducible.unfold hS).0) λ s hs.
         obtain
-          (exists_IsSaddlePointOn' ne_X kX
-            (λ y hy. Continuous.comp-LowerSemicontinuousOn hι (hfy y hy) m)
-            (λ y hy. QuasiconvexOn.Monotone-comp m (hfy' y hy)) cY kY
-            (λ x hx. Continuous.comp-UpperSemicontinuousOn hι (hfx x hx) m)
-            (λ x hx. QuasiconcaveOn.Monotone-comp m (hfx' x hx)) cX ne_Y)
-          λ a (ha, r). obtain r λ b (hb, hab). ∣ (a, (ha,
-            ∣ (b, (hb,
-              IsSaddlePointOn.fold λ x hx y hy.
-                simp OrderEmbedding.le_iff_le at (IsSaddlePointOn.unfold hab x hx y hy))) ∣₁)) ∣₁
+          (QuasiSober.sober
+            (IsIrreducible.closure
+              (IsIrreducible.image hS f (Continuous.continuous_on (continuous hf))))
+            IsClosed.closure)
+          λ x hx.
+            let xr : x ∈ Set.range f = (IsGenericPoint.mem-IsOpen-Set_iff hx (IsOpen-range hf)).1 (
+              Set.Nonempty.fold (
+                ∣ (f s,
+                  (Set.mem-inter_iff (f s)
+                      (λ x'. closure {X = β} ⦃tX = tβ⦄ (λ x''. Set.image f S x'') x')
+                      λ x'. Set.range f x').1
+                    (Set.Subset.unfold subset-closure (f s)
+                        ((Set.mem-image f S (f s)).1 (∣ (s, (hs, refl)) ∣₁)),
+                      in_ex s in_refl)) ∣₁)) in
+            obtain (dec {P = ∃ λ y. f y ≡ x} xr) λ y e. in_ex y (
+              IsGenericPoint.fold (
+                IsEmbedding.closure-eq-preimage-closure-image (is_embedding hf) ｛ y ｝ˢ
+                ∙ rw (Set.image-singleton, e, IsGenericPoint.def hx)
+                    (sym (IsEmbedding.closure-eq-preimage-closure-image (is_embedding hf) S)
+                      ∙ IsClosed.closure-eq hS')))
 
-    -- The minimax theorem, in the saddle point form
-    pub exists_IsSaddlePointOn :
-        ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄
-        ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ {X : Set E} {Y : Set F}
-        {f : E → F → ℝ} (ne_X : Set.Nonempty X) (cX : Convex ℝ X) (kX : IsCompact X)
-        (hfy : (y : F) → y ∈ Y → LowerSemicontinuousOn (λ x. f x y) X)
-        (hfy' : (y : F) → y ∈ Y → QuasiconvexOn ℝ X λ x. f x y) ⦃tF : TopologicalSpace F⦄
-        ⦃gF : AddCommGroup F⦄ ⦃modF : Module ℝ F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-        ⦃csmF : ContinuousSMul ℝ F⦄ (cY : Convex ℝ Y) (ne_Y : Set.Nonempty Y) (kY : IsCompact Y)
-        (hfx : (x : E) → x ∈ X → UpperSemicontinuousOn (f x) Y)
-        (hfx' : (x : E) → x ∈ X → QuasiconcaveOn ℝ Y (f x))
-        → ∃ λ (a : E). a ∈ X × ∃ λ (b : F). b ∈ Y × IsSaddlePointOn X Y f a b
-    unfolding DFunLike.coe EReal.order_embedding
-    exists_IsSaddlePointOn ne_X cX kX hfy hfy' cY ne_Y kY hfx hfx' =
-        DmCompletion-exists_IsSaddlePointOn ne_X cX kX hfy hfy' cY ne_Y kY hfx hfx'
-          {ι = EReal.order_embedding} Continuous.coe-Real-EReal
+pub mod IsOpenCover where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      {U : ι → Opens α} (hU : IsOpenCover U) where
+    pub QuasiSober-iff_forall : QuasiSober α ↔ ((i : ι) → QuasiSober (↥ (U i)))
+    unfolding IsGenericPointᵖ IsIrreducibleᵖ Set Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌
+    QuasiSober-iff_forall =
+        (λ h i. IsOpenEmbedding.quasi_sober (Opens.is_open_embedding' (U i)) ⦃qsβ = h⦄,
+          λ k. (QuasiSober.iff α).1 λ t a c. obtain (out_ex (a ⬝₀)) λ x p.
+            obtain (exists_mem hU x) λ i q.
+              let instance j = k i in
+              let V = λ (b : ↥ (U i)). b.0 in
+              let H : IsIrreducible (V ⁻¹' t) =
+                in_and (in_ex (x, q) p)
+                  (IsPreirreducible.preimage (a ⬝₁) (Opens.is_open_embedding' (U i))) in
+              let g = IsIrreducible.generic_point H in
+              ∣ (g.0,
+                in_eq (
+                  rw (← Set.image-singleton {f = V}, ← closure-image-closure continuous-Subtype-val,
+                      IsGenericPoint.def (IsIrreducible.IsGenericPoint-generic_point-closure H))
+                    (le_antisymm
+                      ((IsClosed.closure-subset_iff c).1 (
+                        Set.image-subset_iff.1 (
+                          rw (IsClosed.closure-eq c) at
+                            (Continuous.closure-preimage-subset {f = V} continuous-Subtype-val t))))
+                      (le_trans {α = Set α}
+                        (subset-closure-inter_of_IsPreirreducible_of_IsOpen (a ⬝₁)
+                          (Opens.is_open (U i)) (in_ex x (in_and p q)))
+                        (closure_mono (
+                          rw (Set.inter_comm, ← Subtype.image-preimage-coe)
+                            (Set.image_mono subset-closure))))))) ∣₁)
+
+    pub quasi_sober : ⦃qsαU : (i : ι) → QuasiSober (↥ (U i))⦄ → QuasiSober α
+    quasi_sober = grind Up.Sober.IsOpenCover.QuasiSober-iff_forall
+
+pub mod QuasiSober where
+  -- A space is quasi-sober if it can be covered by open quasi-sober subsets.
+  pub of_OpenCover {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (S : Set (Set α))
+      (hS : (s : ↥ S) → IsOpen s.0) ⦃h : (s : ↥ S) → QuasiSober (↥ s.0)⦄ (hS' : ⋃₀ S ≡ ⊤)
+      → QuasiSober α
+  unfolding SetLike.coe ◌∈ᵖ◌
+  of_OpenCover S hS ⦃h⦄ hS' =
+      IsOpenCover.quasi_sober {U = λ s. record { carrier = s.0; is_open'' = hS s }}
+        (IsOpenCover.mk (
+          rw (Opens.i_sup-mk (λ s. s.0) hS)
+            (SetLike.coe-Set-eq.0 (sym Set.s_union-eq-i_union ∙ hS'))))
+        ⦃qsαU = h⦄
+
+pub mod R1Space where
+  -- Any R1 space is a quasi-sober space because any irreducible set is
+  -- contained in the closure of a singleton.
+  instance pub quasi_sober {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃r1α : R1Space α⦄ → QuasiSober α
+  unfolding IsGenericPointᵖ ◌≡ᵖ◌
+  quasi_sober {α} = QuasiSober.mk (recode helper)
+    where
+      helper : (S : Set α) → IsIrreducible S → IsClosed S → ∥ ((x : α) × IsGenericPoint x S) ∥₁
+      helper S h hs = obtain (Set.Nonempty.unfold (IsIrreducible.nonempty h)) λ x hx. ∣ (x,
+          in_eq (
+            subset_antisymm
+              (rw (← IsClosed.closure-eq hs) (closure_mono (Set.singleton-subset_iff.1 hx)))
+              (IsPreirreducible.iff_forall_mem-subset-closure-singleton.0
+                (IsIrreducible.is_preirreducible h) x hx))) ∣₁
+
+pub from R1Space use quasi_sober as R1Space-quasi_sober
+
+pub mod QuasiSober where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
+    -- In a quasi-sober irreducible space, every point of a non-dense subset is a strict
+    -- specialization of the generic point of the whole space.
+    pub val-lt-generic_point_of_closure-ne-univ :
+        ⦃qsα : QuasiSober α⦄ ⦃irrα : IrreducibleSpace α⦄ {p : Set α} (hp : closure p ≢ Set.univ)
+        (x : ↥ p)
+        → x.0 <⟬ (specialization_preorder α).to_lt ⟭ generic_point α
+    unfolding ◌<ᵖ◌
+    val-lt-generic_point_of_closure-ne-univ hp x =
+        let n : ¬ (x.0 ⤳ generic_point α) = λ s. hp (Set.univ-subset_iff.0 (
+            le_trans (rw (generic_point-closure α) at (Specializes.iff_closure-subset.0 s))
+              (closure_mono (Set.singleton-subset_iff.1 x.1)))) in
+        in_and (enc (generic_point-Specializes x.0)) (enc n)
+
+    pub of_subset :
+        {V W : Set α} ⦃qsW : QuasiSober (↥ W)⦄ (hV : IsClosed ((λ (s : ↥ W). s.0) ⁻¹' V))
+        (h : V ⊆ W)
+        → QuasiSober (↥ V)
+    of_subset hV h = IsClosedEmbedding.quasi_sober (IsClosedEmbedding.inclusion h hV)
+
+    pub inter_of_IsClosed_of_QuasiSober_left :
+        {V : Set α} (W : Set α) ⦃qsW : QuasiSober (↥ W)⦄ (hV : IsClosed V) → QuasiSober (↥ (W ∩ V))
+    inter_of_IsClosed_of_QuasiSober_left {V} W hV =
+        of_subset (rw (Subtype.preimage-coe_self_inter W V) (IsClosed.preimage-val hV))
+          Set.inter-subset_left
+
+    pub inter_of_IsClosed_of_QuasiSober_right :
+        {V : Set α} (W : Set α) ⦃qsV : QuasiSober (↥ V)⦄ (hW : IsClosed W) → QuasiSober (↥ (W ∩ V))
+    inter_of_IsClosed_of_QuasiSober_right {V} W hW =
+        subst (λ s. QuasiSober (↥ s)) (Set.inter_comm V W)
+          (inter_of_IsClosed_of_QuasiSober_left V hW)
+
+-- The set of generic points of irreducible components.
+unfoldable pub generic_points {ℓ} : (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ → Set α
+generic_points α = set_of λ x. closure ｛ x ｝ˢ ∈ᵖ irreducible_components α
+
+-- The irreducible component of a generic point
+unfoldable pub generic_points-component {ℓ} :
+    {α : Type ℓ} ⦃tα : TopologicalSpace α⦄ (x : ↥ (generic_points α)) → ↥ (irreducible_components α)
+generic_points-component x = (closure ｛ x.0 ｝ˢ, unfold Set generic_points ◌∈ᵖ◌ in x.1)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
+  pub generic_points-is_generic_point :
+      (x : ↥ (generic_points α)) → IsGenericPoint x.0 (generic_points-component x).0
+  unfolding IsGenericPointᵖ generic_points-component ◌≡ᵖ◌
+  generic_points-is_generic_point x = in_refl
+
+  pub generic_points-component-Injective :
+      ⦃t0α : T0Space α⦄ → Injective (generic_points-component {α = α})
+  generic_points-component-Injective = Injective.fold λ x y e. Subtype.ext (
+      IsGenericPoint.eq (generic_points-is_generic_point x)
+        (rw e (generic_points-is_generic_point y)))
+
+  -- The generic point of an irreducible component.
+  unfoldable pub generic_points-of_component :
+      ⦃qsα : QuasiSober α⦄ (x : ↥ (irreducible_components α)) → ↥ (generic_points α)
+  unfolding Set irreducible_components ◌∈ᵖ◌
+  generic_points-of_component x = (IsIrreducible.generic_point (Maximal.unfold x.1).0,
+      unfold IsGenericPointᵖ Set generic_points in
+        rw
+          (out_eq (
+            IsIrreducible.IsGenericPoint-generic_point (Maximal.unfold x.1).0
+              (IsClosed.of_mem-irreducible_components x.0 x.1)))
+          x.1)
+
+  pub generic_points-IsGenericPoint-of_component :
+      ⦃qsα : QuasiSober α⦄ (x : ↥ (irreducible_components α))
+      → IsGenericPoint (generic_points-of_component x).0 x.0
+  unfolding Set generic_points-of_component
+  generic_points-IsGenericPoint-of_component x =
+      search (IsIrreducible.IsGenericPoint-generic_point, IsClosed.of_mem-irreducible_components)
+
+  pub generic_points-component-of_component :
+      ⦃qsα : QuasiSober α⦄ (x : ↥ (irreducible_components α))
+      → generic_points-component (generic_points-of_component x) ≡ x
+  unfolding IsGenericPointᵖ generic_points-component
+  generic_points-component-of_component x =
+      Subtype.ext (out_eq (generic_points-IsGenericPoint-of_component x))
+
+  pub generic_points-of_component-component :
+      ⦃t0α : T0Space α⦄ ⦃qsα : QuasiSober α⦄ (x : ↥ (generic_points α))
+      → generic_points-of_component (generic_points-component x) ≡ x
+  unfolding Injectiveᵖ
+  generic_points-of_component-component x =
+      out_eq (
+        generic_points-component-Injective
+        ⬝ _
+        ⬝ _
+        ⬝ in_eq (generic_points-component-of_component _))
+
+  pub generic_points-component-Surjective :
+      ⦃qsα : QuasiSober α⦄ → Surjective (generic_points-component {α = α})
+  unfolding HasRightInverseᵖ
+  generic_points-component-Surjective = HasRightInverse.surjective (
+      in_ex generic_points-of_component
+        (in_all λ x. in_eq (generic_points-component-of_component x)))
+
+  pub generic_points-finite :
+      ⦃t0α : T0Space α⦄ (h : Set.Finite (irreducible_components α)) → Set.Finite (generic_points α)
+  unfolding Set.Finiteᵖ
+  generic_points-finite h = enc (
+      Finite.of_Injective ⦃finβ = dec h⦄ (generic_points-component {α = α})
+        generic_points-component-Injective)
+
+  -- In a sober space, the generic points corresponds bijectively to irreducible components
+  unfoldable pub generic_points-equiv :
+      ⦃t0α : T0Space α⦄ ⦃qsα : QuasiSober α⦄ → ↥ (generic_points α) ≃ ↥ (irreducible_components α)
+  generic_points-equiv =
+      Equiv.mk generic_points-component generic_points-of_component
+        (enc generic_points-of_component-component) (enc generic_points-component-of_component)
+
+  pub generic_points-equiv_apply : ⦃t0α : T0Space α⦄ ⦃qsα : QuasiSober α⦄ (x : ↥ (generic_points α))
+      → ⟦ generic_points-equiv ⟧ x ≡ generic_points-component x
+  unfolding DFunLike.coe generic_points-component generic_points-equiv
+  generic_points-equiv_apply x = refl
+
+  pub generic_points-equiv_symm_apply :
+      ⦃t0α : T0Space α⦄ ⦃qsα : QuasiSober α⦄ (x : ↥ (irreducible_components α))
+      → ⟦ Equiv.symm generic_points-equiv ⟧ x ≡ generic_points-of_component x
+  unfolding DFunLike.coe generic_points-equiv generic_points-of_component
+  generic_points-equiv_symm_apply x = refl
+
+  pub generic_points-closure : ⦃qsα : QuasiSober α⦄ → closure (generic_points α) ≡ Set.univ
+  generic_points-closure = Set.eq-univ_iff_forall.1 λ x.
+      let c =
+        Subtype.mk (irreducible_component x) (irreducible_component-mem-irreducible_components x) in
+      let hg = generic_points-IsGenericPoint-of_component c in
+      let sub : irreducible_component x ⊆ closure (generic_points α) =
+        rw (← IsGenericPoint.def hg) (
+          closure_mono (Set.singleton-subset_iff.1 (Subtype.property
+            (generic_points-of_component c)))) in
+      (rw Set.subset_def at sub) ⬝ x ⬝ mem-irreducible_component
+
+  pub generic_points-eq-singleton :
+      ⦃qsα : QuasiSober α⦄ ⦃irrα : IrreducibleSpace α⦄ ⦃t0α : T0Space α⦄
+      → generic_points α ≡ ｛ generic_point α ｝ˢ
+  unfolding IsGenericPointᵖ Set Set.singleton generic_points ◌∈ᵖ◌
+  generic_points-eq-singleton = Set.ext λ x.
+      rw irreducible_components-eq-singleton
+        (λ h. in_eq (sym (IsGenericPoint.eq (generic_point_spec α) h)),
+          λ h. subst (λ y. IsGenericPoint y Set.univ) (sym (out_eq h)) (generic_point_spec α))
+
+-- ── rulesets
+pub ruleset simps = (generic_points-component-of_component, generic_points-of_component-component,
+    generic_points-equiv_apply, IsIrreducible.generic_point-closure-eq,
+    generic_points-equiv_symm_apply, generic_point-closure, coe-irreducible_equiv_points_symm_apply)

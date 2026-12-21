@@ -2,71 +2,125 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Lean's `tauto`, `aesop` and `ext; simp; tauto` on logic and sets:
--- `simp unpacked (grind logic_rules)`. Leave the facts in the goal, or list them as
--- `simp unpacked at h`. Where `simp` finds nothing to do, leave it out. `grind` takes a fact
--- `h : (x : α) → P x` only at terms that fit `P x`: list `h a`, or call `grind_qf`, which takes
--- it at the goal's variables.
-from mathlib.Algebra.Arithmetic.NatDvd use dvd_iff_mod-eq-zero as Nat-dvd_iff_mod-eq-zero
-from mathlib.Algebra.Group.Int.Even.Int use Even-iff as Int-Even-iff
-from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff as Nat-Even-iff
-from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use ext_iff as AddSubgroup-ext_iff
-from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext_iff as Subgroup-ext_iff
-from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use ext_iff as AddSubmonoid-ext_iff
-from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use ext_iff as Submonoid-ext_iff
-from mathlib.Algebra.Module.Submodule.Defs.Submodule use ext_iff as Submodule-ext_iff
-from mathlib.Algebra.Ring.Int.Parity.Int.Odd use iff as Int-Odd-iff
-from mathlib.Algebra.Ring.Parity.Nat.Odd use iff as Nat-Odd-iff
-from mathlib.Algebra.Ring.Subring.Defs.Subring use ext_iff as Subring-ext_iff
-from mathlib.Base.Mere use props, ∥∥₁_mere, ≡_mere, ⊥_mere
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Solve use decided
-from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use dvd_iff_emod-eq-zero as Int-dvd_iff_emod-eq-zero
-from mathlib.Core.PropLemmas use forall_eq, forall_eq'
-from mathlib.Data.Finset.Defs.Finset use ext_iff as Finset-ext_iff
-from mathlib.Data.Set.Defs.Set use ext_iff as Set-ext_iff
-from mathlib.Order.Defs.PartialOrder use le_of_lt, le_refl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le
+-- Lean's `filter_upwards [h, k] with x a b` is `filter_upwards （ h ， k ） λ x a b. …`, at a goal
+-- `∀ᶠ l p` or `∀ᵐ μ p`.
+from mathlib.Base.Logic use El-iff, El-imp, El-true
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+from mathlib.Order.Filter.Defs use
+    EventuallyEqᵖ, EventuallyLeᵖ, Filter, Filter-has_membership, ∀ᶠ, ◌=ᶠˢ⟨◌⟩◌, ◌=ᶠ⟨◌⟩◌, ◌≤ᶠ⟨◌⟩◌,
+    ◌⊆ᶠ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, Mere, funext_iff, logic, obtain, refl, subst, suppose_not, sym, ◌↔◌, ◌≡◌
-from mathlib.SolverAdapter.Logic use stable
-from mathlib.SolverAdapter.Search.Entries use cases_→, ∨_as_→
-from mathlib.SolverAdapter.Steps.Negation use ¬-<, ¬-≤
-from mathlib.SolverAdapter.Steps.Sets use opened
+    Coded, El, Le, in_eq, out_and, Ω, ⊤ᵖ, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use and, mem-Set, mono, of_forall
 
-pub ×-→ {ℓ κ μ} : {A : Type ℓ} {B : Type κ} {C : Type μ} → (A × B → C) ↔ (A → B → C)
-×-→ = (λ f x y. f (x, y), λ f h. f h.0 h.1)
+mod Filter where
+  pub mod EventuallyEqSet where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use mem_iff
 
-pub ∃-→ {ℓ κ μ} : {α : Type ℓ} {P : α → Type κ} {C : Type μ} ⦃m : Mere C⦄
-    → (∥ ((x : α) × P x) ∥₁ → C) ↔ ((x : α) → P x → C)
-∃-→ = (λ f x y. f (∣ (x, y) ∣₁), λ f h. obtain h f)
+  pub mod EventuallySubset where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallySubset use eventually
 
--- The left side is written out, not as `∃ P`, so that `simp` tries `∃-→` first.
-pub ∃_as_¬ {ℓ κ} : {α : Type ℓ} {P : α → Type κ} → ∥ ((x : α) × P x) ∥₁ ↔ ¬ ((x : α) → ¬ P x)
-∃_as_¬ = (obtain, λ n. suppose_not λ k. n λ x y. k (∣ (x, y) ∣₁))
+-- What the facts `P` say at each point, eventually along `l`. `Asks x G` is `G` under one premise
+-- for each fact.
+pub record Along {ℓ κ} {α : Type ℓ} (l : Filter α) (P : Type 0) : Type (ℓ ⊔ (κ + 1)) where
+  pub code : α → Ω
+  pub Asks : α → Type κ → Type κ
+  pub give : (x : α) (G : Type κ) → Asks x G → El (code x) → G
+  pub out : P → ∀ᶠ l code
 
--- An equation with `｛ a ｝ˢ` or `insert a s` leaves `x ≡ a → P x` in a pair under its `∀`, where
--- `forall_eq` doesn't fit. The first two take `P a` out.
-mod _ {ℓ κ μ} {α : Type ℓ} {P : α → Type κ} {Q : α → Type μ} where
-  pub Π-eq-× : {a : α} → ((x : α) → (x ≡ a → P x) × Q x) ↔ P a × ((x : α) → Q x)
-  Π-eq-× {a} = (λ f. ((f a).0 refl, λ x. (f x).1), λ h x. (λ e. subst P (sym e) h.0, h.1 x))
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : Filter α} where
+  instance abbrev pub along_none : Along {ℓ, κ} l (Unit {0})
+  along_none = record {
+    code = λ _. ⊤ᵖ;
+    Asks = λ _ G. G;
+    give = λ _ _ g _. g;
+    out = λ _. Eventually.of_forall λ _. El-true.1 tt;
+  }
 
-  pub Π-×-eq : {a : α} → ((x : α) → Q x × (x ≡ a → P x)) ↔ ((x : α) → Q x) × P a
-  Π-×-eq {a} = (λ f. (λ x. (f x).0, (f a).1 refl), λ h x. (h.0 x, λ e. subst P (sym e) h.1))
+  instance abbrev pub along_eventually : {p : α → Ω} → Along {ℓ, κ} l (∀ᶠ l p)
+  along_eventually {p} = record {
+    code = p;
+    Asks = λ x G. El (p x) → G;
+    give = λ _ _ g. g;
+    out = λ h. h;
+  }
 
-  pub Π-×_assoc {ν} :
-      {R : α → Type ν} → ((x : α) → (P x × Q x) × R x) ↔ ((x : α) → P x × (Q x × R x))
-  Π-×_assoc = (λ f x. ((f x).0.0, ((f x).0.1, (f x).1)), λ f x. (((f x).0, (f x).1.0), (f x).1.1))
+  instance abbrev pub along_mem : {s : Set α} → Along {ℓ, κ} l (s ∈ l)
+  along_mem {s} = record {
+    code = λ x. x ∈ᵖ s;
+    Asks = λ x G. x ∈ s → G;
+    give = λ _ _ g. g;
+    out = Eventually.mem-Set.1;
+  }
 
-pub ≡-stable {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (a b : α) → ¬ a ≢ b → a ≡ b
-≡-stable a b = suppose_not
+  instance abbrev pub along_eq {ν} : {β : Type ν} {f g : α → β} → Along {ℓ, κ} l (f =ᶠ⟨ l ⟩ g)
+  along_eq {f} {g} = record {
+    code = λ x. f x ≡ᵖ g x;
+    Asks = λ x G. f x ≐ g x → G;
+    give = λ _ _ k. k;
+    out = unfold EventuallyEqᵖ in λ h. h;
+  }
 
--- Opens all that `opened` does and equations of sets, subgroups and functions, and leaves no `∨₁`
--- or `∃`. Parity and `∣` on ℕ and ℤ go to `%`.
-pub ruleset unpacked = (Nat-Even-iff, Nat-Odd-iff, Int-Even-iff, Int-Odd-iff,
-    Nat-dvd_iff_mod-eq-zero, Int-dvd_iff_emod-eq-zero, opened, Set-ext_iff, Finset-ext_iff,
-    Submonoid-ext_iff, AddSubmonoid-ext_iff, Subgroup-ext_iff, AddSubgroup-ext_iff, Subring-ext_iff,
-    Submodule-ext_iff, ∃-→, ×-→, cases_→, ∨_as_→, ∃_as_¬, ¬-≤, ¬-<, forall_eq, forall_eq', logic,
-    Π-eq-×, Π-×-eq, Π-×_assoc, funext_iff)
+  instance abbrev pub along_le {ν} :
+      {β : Type ν} ⦃i : Le β⦄ {f g : α → β} → Along {ℓ, κ} l (f ≤ᶠ⟨ l ⟩ g)
+  along_le {f} {g} = record {
+    code = λ x. f x ≤ᵖ g x;
+    Asks = λ x G. f x ≤ g x → G;
+    give = λ _ _ k. k;
+    out = unfold EventuallyLeᵖ in λ h. h;
+  }
 
-pub ruleset logic_rules =
-    (props, decided, stable, ≡-stable, le_refl, le_trans, le_of_lt, lt_of_lt_of_le, lt_of_le_of_lt)
+  instance abbrev pub along_eq_set : {s t : Set α} → Along {ℓ, κ} l (s =ᶠˢ⟨ l ⟩ t)
+  along_eq_set {s} {t} = record {
+    code = λ x. x ∈ᵖ s ↔ᵖ x ∈ᵖ t;
+    Asks = λ x G. (x ∈ s ↔ x ∈ t) → G;
+    give = λ _ _ k h. k (El-iff.0 h);
+    out = Filter.EventuallyEqSet.mem_iff;
+  }
+
+  instance abbrev pub along_subset : {s t : Set α} → Along {ℓ, κ} l (s ⊆ᶠ⟨ l ⟩ t)
+  along_subset {s} {t} = record {
+    code = λ x. x ∈ᵖ s →ᵖ x ∈ᵖ t;
+    Asks = λ x G. (x ∈ s → x ∈ t) → G;
+    give = λ _ _ k h. k (El-imp.0 h);
+    out = Filter.EventuallySubset.eventually;
+  }
+
+  instance abbrev pub along_both :
+      {P Q : Type 0} ⦃a : Along {ℓ, κ} l P⦄ ⦃b : Along {ℓ, κ} l Q⦄ → Along {ℓ, κ} l (P × Q)
+  along_both ⦃a⦄ ⦃b⦄ = record {
+    code = λ x. a.code x ∧ᵖ b.code x;
+    Asks = λ x G. a.Asks x (b.Asks x G);
+    give = λ x G g h. b.give x G (a.give x _ g (out_and h).0) (out_and h).1;
+    out = λ h. Eventually.and (a.out h.0) (b.out h.1);
+  }
+
+pub instances filter_facts = (along_none, along_eventually, along_mem, along_eq, along_le,
+    along_eq_set, along_subset, along_both)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : Filter α} {H : Type 0} where
+  -- A fact is `∀ᶠ`, `=ᶠ`, `≤ᶠ`, `=ᶠˢ`, `⊆ᶠ`, `s ∈ l` or the same for a measure; for one write `h`,
+  -- and for none `tt`. An equation comes in its box: `out_eq a`.
+  pub filter_upwards :
+      {p : α → Ω} (h : H) ⦃a : Along {ℓ, 0} l H⦄ → ((x : α) → a.Asks x (El (p x))) → ∀ᶠ l p
+  filter_upwards h ⦃a⦄ k = Eventually.mono (a.out h) λ x. a.give x _ (k x)
+
+  -- The same at `s ∈ l`, `f =ᶠ⟨ l ⟩ g` and `f ≤ᶠ⟨ l ⟩ g`.
+  pub filter_upwards_mem :
+      {s : Set α} (h : H) ⦃a : Along {ℓ, 0} l H⦄ → ((x : α) → a.Asks x (x ∈ s)) → s ∈ l
+  filter_upwards_mem h k = Eventually.mem-Set.0 (filter_upwards h k)
+
+  mod _ {κ} {β : Type κ} where
+    pub filter_upwards_eq : ⦃cβ : Coded β⦄ {f g : α → β} (h : H) ⦃a : Along {ℓ, κ} l H⦄
+        → ((x : α) → a.Asks x (f x ≡ g x))
+        → f =ᶠ⟨ l ⟩ g
+    unfolding EventuallyEqᵖ
+    filter_upwards_eq h ⦃a⦄ k = Eventually.mono (a.out h) λ x e. in_eq (a.give x _ (k x) e)
+
+    pub filter_upwards_le : ⦃i : Le β⦄ {f g : α → β} (h : H) ⦃a : Along {ℓ, 0} l H⦄
+        → ((x : α) → a.Asks x (f x ≤ g x))
+        → f ≤ᶠ⟨ l ⟩ g
+    unfolding EventuallyLeᵖ
+    filter_upwards_le h k = filter_upwards h k

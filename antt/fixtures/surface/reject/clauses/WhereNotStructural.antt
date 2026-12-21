@@ -1,20 +1,16 @@
--- expect: reject [NotStructural] bad
+-- expect: reject [Scope] loop
+-- message: `loop` is not in scope inside its own `where` block: a `where`-bound function is lifted out of the clause as a definition of its own over the clause's variables, so it cannot use `loop`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `where`-bound function by clauses recurses by the ordinary structural rule (matches §11.2),
--- and a call of it that no split expresses is rejected INSIDE the block, at the call — here
--- `go (x ∷ ys) acc` rebuilds the matched list instead of passing its field.
+-- The enclosing function is not in scope inside its own `where` block (spec s4 §4.12, s9 D10:
+-- no recursion through the back door); the message says why, and how a helper gets a recursive
+-- result instead (the call made in the clause's own right-hand side and passed in), which cannot
+-- rescue `go` here: it would recurse on its OWN argument.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixr 5 ◌∷◌
-data List {ℓ} (A : Type ℓ) : Type ℓ where
-  []  : List A
-  ◌∷◌ : A → List A → List A
-
-abbrev bad {ℓ} : {A : Type ℓ} → List A → List A
-bad {A} xs = go xs [] where
-  go : List A → List A → List A
-  go []       acc = acc
-  go (x ∷ ys) acc = go (x ∷ ys) acc
+abbrev loop : ℕ → ℕ
+loop n = go n where
+  go : ℕ → ℕ
+  go m = loop m

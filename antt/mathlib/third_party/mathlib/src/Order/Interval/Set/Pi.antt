@@ -1,540 +1,431 @@
 -- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Yury Kudryashov, Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Intervals in `pi`-space
+-- # Projection of a line onto a closed interval
 --
--- In this we prove various simple lemmas about intervals in `(i : _) → α i`. Closed intervals
--- (`Set.Ici x`, `Set.Iic x`, `Set.Icc x y`) are equal to products of their projections to `α i`,
--- while (semi-)open intervals usually include the corresponding products as proper subsets.
+-- Given a linearly ordered type `α`, in this file we define
+--
+-- * `Set.proj_ici a` to be the map from α to [a, ∞) sending (-∞, a] to `a`, and each point x ∈ [a,
+--   ∞) to itself;
+-- * `Set.proj_iic b` to be the map from α to (-∞, b] sending [b, ∞) to `b`, and each point x ∈ (-∞,
+--   b] to itself;
+-- * `Set.proj_icc a b h` (for `h : a ≤ b`) to be the map from α to [a, b] sending (-∞, a] to `a`,
+--   [b, ∞) to `b`, and each point x ∈ [a, b] to itself;
+-- * `Set.icc_extend h f` (for `h : a ≤ b` and `f : ↥ (Set.Icc a b) → β`) to be the extension of `f`
+--   to `α` defined as `f ∘ Set.proj_icc a b h`.
+-- * the extension of a function `f : ↥ (Set.Ici a) → β` to `α`, defined as `f ∘ Set.proj_ici a`.
+-- * the extension of a function `f : ↥ (Set.Iic b) → β` to `α`, defined as `f ∘ Set.proj_iic b`.
+--
+-- We also prove some trivial properties of these maps.
 
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_one, Pi-has_zero
-from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Steps use in_all₂
-use mathlib.Data.Set.Operations
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Interval.Set as Up
-from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+from mathlib.Instances.Parts.Order use lattices
+from mathlib.Order.MinMax use max-le-max, max-min_distrib_left, min-le-min
+use mathlib.Order.Monotone.Defs.StrictMonoOn
 from mathlib.Prelude.Base use
-    Coded, Nonempty, One, Zero, ap, dec, enc, in_all, in_and, in_eq, in_ex, in_true, obtain,
-    or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_not, refl, suppose_not, ∀ᵖ, 𝟘, 𝟙, ◌<ᵖ◌,
-    ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El-coded, El-encodes, El-mere, ap, back, dec, false-∨, fun_ext, in_and, in_eq, in_ex,
+    logic, or_elim, or_inr, refl, sym, Σ_coded, ↔-false, ∀ᵖ, ∃ᵖ, ≡_mere, ↥◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, CompleteLattice-to_complete_semilattice_inf,
-    CompleteSemilatticeInf-to_partial_order, Decidable, DecidableEq, Disjoint,
-    HeytingAlgebra-to_order_bot, Lattice, LinearOrder, LinearOrder-to_partial_order,
-    Order-Frame-to_heyting_algebra, PartialOrder, Pi-lattice, Pi-partial_order, Pi-preorder,
-    Preorder, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set,
-    Set-complete_atomic_boolean_algebra, Set-has_inter, Set-has_le, Set-has_membership,
-    Set-has_sdiff, Set-has_union, le-or-gt, le-update_iff, le_antisymm_iff, le_of_lt, le_trans,
-    lt-or-ge, lt_iff_le-not-ge, lt_of_le_of_lt, not-lt_of_ge, set_of, update-le-update_iff',
-    update-le_iff, ⋃◌, ◌''◌, ◌ᶜ, ◌⊆◌, ｛◌｝ˢ
-use std.Logic.Or
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use
-      update, update-Injective, update-eq_self, update_self
-  pub from mathlib.Order.Lattice.Function use update-inf, update-sup
-mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use «elim»
-mod Pi where
-  pub from mathlib.Order.Defs.Prop.Pi use le_def
-  unfoldable pub from mathlib.Algebra.Notation.Pi.Basic.Pi use mul_single, single
+    LinearOrder, LinearOrder-to_partial_order, Monotone, OrdConnected, Preorder,
+    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_membership,
+    StrictMono, StrictMonoOn, Subtype-preorder, SurjOn, SurjOnᵖ, Surjective, inf-eq_left,
+    inf-eq_right, inf_of_le_left, inf_of_le_right, le-max_iff, le-max_left, le-or-gt, le_of_lt,
+    le_rfl, le_trans, lt-or-ge, max-eq_left, max-le, min-eq_left, min-le_iff, min-le_left,
+    not-le_of_gt, set_of, sup-eq_left, sup-eq_right, sup_of_le_left, sup_of_le_right, ◌∘◌, ⟮◌，◌⟯
+use std.Logic.Iff
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use comp, fold
+pub mod OrdConnected where
+  pub from mathlib.Order.Interval.Set.Defs.OrdConnected use mk
+  pub from mathlib.Order.Interval.Set.OrdConnected.OrdConnected use out
+mod Path where
+  pub from mathlib.Base.Plain.Path use shut
 
 pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      inter_assoc, mem-inter_iff, mem-union, union-inter_distrib_right, univ-inter
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-sdiff, image-singleton
-  pub from mathlib.Data.Set.Operations.Set use mem-pi, mem-univ
-  pub from mathlib.Data.Set.Piecewise.Set use le-piecewise, piecewise-le
-  pub from mathlib.Data.Set.Prod.Set use pi-inter-compl, singleton-pi', univ-pi-update
-  pub from mathlib.Logic.Function.Basic.Set use piecewise
-  pub from mathlib.Order.Interval.Set.Defs.Set use
-      Ici, Iic, mem-Icc, mem-Ici, mem-Iic, mem-Ioc, mem-Ioo
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, diff, image, inter, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Iio, Ioc, Ioi, Ioo
-  unfoldable pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use sdiff_left, sdiff_right
-
-  pub mod Ico where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ico use sdiff_left
+  pub from mathlib.Data.Set.Image.Set use image-univ, range-comp
+  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Order.Interval.Set.Basic.Set use left_mem-Icc, right_mem-Icc
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, univ
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Iic
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Root where
-  pub from mathlib.Prelude.Basic use Disjoint
+pub mod StrictMono where
+  pub from mathlib.Order.Monotone.Defs.StrictMono use comp-StrictMonoOn
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.Subtype use property
+
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use fold
+  pub from mathlib.Data.Set.Image.Surjective use range-eq
 
 pub mod Set where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃oα : (i : ι) → Preorder (α i)⦄ where
-    pub pi-univ-Iic : (x : (i : ι) → α i) → pi univ (λ i. Iic (x i)) ≡ Iic x
-    pi-univ-Iic x = ext λ y.
-        (λ h. mem-Iic.1 (Pi.le_def.1 λ i. mem-Iic.0 (mem-pi.0 h i (mem-univ i))),
-          λ h. mem-pi.1 λ i _. mem-Iic.1 (Pi.le_def.0 (mem-Iic.0 h) i))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    -- Projection of `α` to the closed interval [a, ∞).
+    unfoldable pub proj_ici : (a x : α) → ↥ (Ici a)
+    proj_ici a x = (a ⊔ x, unfold Set Ici ◌∈ᵖ◌ in le-max_left a x)
 
-    pub pi-univ-Ici : (x : (i : ι) → α i) → pi univ (λ i. Ici (x i)) ≡ Ici x
-    pi-univ-Ici x = ext λ y.
-        (λ h. mem-Ici.1 (Pi.le_def.1 λ i. mem-Ici.0 (mem-pi.0 h i (mem-univ i))),
-          λ h. mem-pi.1 λ i _. mem-Ici.1 (Pi.le_def.0 (mem-Ici.0 h) i))
+    -- Projection of `α` to the closed interval (-∞, b].
+    unfoldable pub proj_iic : (b x : α) → ↥ (Iic b)
+    proj_iic b x = (b ⊓ x, unfold Set Iic ◌∈ᵖ◌ in min-le_left b x)
 
-    pub pi-univ-Icc : (x y : (i : ι) → α i) → pi univ (λ i. Icc (x i) (y i)) ≡ Icc x y
-    pi-univ-Icc x y = ext λ z.
-        (λ h. mem-Icc.1 (Pi.le_def.1 λ i. (mem-Icc.0 (mem-pi.0 h i (mem-univ i))).0,
-            Pi.le_def.1 λ i. (mem-Icc.0 (mem-pi.0 h i (mem-univ i))).1),
-          λ h.
-            mem-pi.1
-              λ i _. mem-Icc.1 (Pi.le_def.0 (mem-Icc.0 h).0 i, Pi.le_def.0 (mem-Icc.0 h).1 i))
+    -- Projection of `α` to the closed interval [a, b].
+    unfoldable pub proj_icc : (a b : α) (h : a ≤ b) (x : α) → ↥ (Icc a b)
+    proj_icc a b h x = (a ⊔ b ⊓ x,
+        unfold Set Icc ◌∈ᵖ◌ in in_and (le-max_left a (b ⊓ x)) (max-le h (min-le_left b x)))
 
-    pub piecewise-mem-Icc :
-        {s : Set ι} ⦃ds : (j : ι) → Decidable (j ∈ᵖ s)⦄ {f₁ f₂ g₁ g₂ : (i : ι) → α i}
-        (h₁ : (i : ι) → i ∈ s → f₁ i ∈ Icc (g₁ i) (g₂ i))
-        (h₂ : (i : ι) → i ∉ s → f₂ i ∈ Icc (g₁ i) (g₂ i))
-        → piecewise s f₁ f₂ ∈ Icc g₁ g₂
-    unfolding Icc Unwrapᵖ ◌∈ᵖ◌
-    piecewise-mem-Icc h₁ h₂ =
-        in_and (le-piecewise (λ i hi. (out_and (h₁ i hi)).0) λ i hi. (out_and (h₂ i hi)).0)
-          (piecewise-le (λ i hi. (out_and (h₁ i hi)).1) λ i hi. (out_and (h₂ i hi)).1)
+    pub coe-proj_ici : (a x : α) → (proj_ici a x).0 ≡ a ⊔ x
+    unfolding proj_ici
+    coe-proj_ici a x = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃oα : (i : ι) → Preorder (α i)⦄ where
-    pub piecewise-mem-Icc' :
-        {s : Set ι} ⦃ds : (j : ι) → Decidable (j ∈ᵖ s)⦄ {f₁ f₂ g₁ g₂ : (i : ι) → α i}
-        (h₁ : f₁ ∈ Icc g₁ g₂) (h₂ : f₂ ∈ Icc g₁ g₂)
-        → piecewise s f₁ f₂ ∈ Icc g₁ g₂
-    unfolding ∀ᵖ ◌≤ᵖ◌
-    piecewise-mem-Icc' h₁ h₂ =
-        piecewise-mem-Icc (λ i _. mem-Icc.1 ((mem-Icc.0 h₁).0 ⬝ i, (mem-Icc.0 h₁).1 ⬝ i))
-          λ i _. mem-Icc.1 ((mem-Icc.0 h₂).0 ⬝ i, (mem-Icc.0 h₂).1 ⬝ i)
+    pub coe-proj_iic : (b x : α) → (proj_iic b x).0 ≡ b ⊓ x
+    unfolding proj_iic
+    coe-proj_iic b x = refl
 
-    pub pi-univ-Ioi-subset :
-        (x : (i : ι) → α i) ⦃neι : Nonempty ι⦄ → pi univ (λ i. Ioi (x i)) ⊆ Ioi x
-    unfolding Set Ioi ◌∈ᵖ◌ ◌≤ᵖ◌
-    pi-univ-Ioi-subset x ⦃neι⦄ = dec (
-        Subset.fold λ z hz.
-          let h : (i : ι) → x i < z i = λ i. mem-pi.0 hz i (mem-univ i) in
-          lt_iff_le-not-ge.1 ((Pi.le_def {π = α}).1 λ i. le_of_lt (h i),
-            λ g.
-              dec (
-                Nonempty.elim (enc neι) λ i. enc (not-lt_of_ge ((Pi.le_def {π = α}).0 g i) (h i)))))
+    pub coe-proj_icc : (a b : α) (h : a ≤ b) (x : α) → (proj_icc a b h x).0 ≡ a ⊔ b ⊓ x
+    unfolding proj_icc
+    coe-proj_icc a b h x = refl
 
-    pub pi-univ-Iio-subset :
-        (x : (i : ι) → α i) ⦃neι : Nonempty ι⦄ → pi univ (λ i. Iio (x i)) ⊆ Iio x
-    unfolding Set Iio ◌∈ᵖ◌ ◌≤ᵖ◌
-    pi-univ-Iio-subset x ⦃neι⦄ = dec (
-        Subset.fold λ z hz.
-          let h : (i : ι) → z i < x i = λ i. mem-pi.0 hz i (mem-univ i) in
-          lt_iff_le-not-ge.1 ((Pi.le_def {π = α}).1 λ i. le_of_lt (h i),
-            λ g.
-              dec (
-                Nonempty.elim (enc neι) λ i. enc (not-lt_of_ge ((Pi.le_def {π = α}).0 g i) (h i)))))
+    pub proj_ici_of_le : {a x : α} (hx : x ≤ a) → proj_ici a x ≡ (a, unfold Set Ici ◌∈ᵖ◌ in le_rfl)
+    unfolding proj_ici
+    proj_ici_of_le hx = Subtype.ext (max-eq_left hx)
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃oα : (i : ι) → Preorder (α i)⦄ where
-    pub pi-univ-Ioo-subset :
-        (x y : (i : ι) → α i) ⦃neι : Nonempty ι⦄ → pi univ (λ i. Ioo (x i) (y i)) ⊆ Ioo x y
-    unfolding Set Iio Ioi Ioo pi ◌∈ᵖ◌ ◌≤ᵖ◌
-    pi-univ-Ioo-subset x y = dec (
-        Subset.fold λ a hx.
-          in_and (Subset.unfold (pi-univ-Ioi-subset x) a (in_all₂ λ i hi. (hx ⬝ i ⬝ hi) ⬝₀))
-            (Subset.unfold (pi-univ-Iio-subset y) a (in_all₂ λ i hi. (hx ⬝ i ⬝ hi) ⬝₁)))
+    pub proj_iic_of_le : {b x : α} (hx : b ≤ x) → proj_iic b x ≡ (b, unfold Set Iic ◌∈ᵖ◌ in le_rfl)
+    unfolding proj_iic
+    proj_iic_of_le hx = Subtype.ext (min-eq_left hx)
 
-    pub pi-univ-Ico-subset :
-        (x y : (i : ι) → α i) ⦃neι : Nonempty ι⦄ → pi univ (λ i. Ico (y i) (x i)) ⊆ Ico y x
-    unfolding Ico Iio Subsetᵖ Unwrapᵖ pi univ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    pi-univ-Ico-subset x y = in_all₂ λ f hx.
-        in_and (in_all λ i. (out_and (hx ⬝ i ⬝ in_true)).0)
-          (pi-univ-Iio-subset x ⬝ f ⬝ in_all₂ λ i hi. (out_and (hx ⬝ i ⬝ hi)).1)
+    pub proj_icc_of_le_left :
+        {a b : α} (h : a ≤ b) {x : α} (hx : x ≤ a) → proj_icc a b h x ≡ (a, left_mem-Icc.1 h)
+    unfolding Set proj_icc Icc ◌∈ᵖ◌
+    proj_icc_of_le_left {a} {b} h {x} hx =
+        let e : a ⊔ b ⊓ x ≡ a =
+          Path.shut (rw (inf_of_le_right (le_trans hx h), sup_of_le_left hx)) in
+        λ i. (e i, rw (back e i) (in_and (le-max_left a (b ⊓ x)) (max-le h (min-le_left b x))))
 
-    pub pi-univ-Ioc-subset :
-        (x y : (i : ι) → α i) ⦃neι : Nonempty ι⦄ → pi univ (λ i. Ioc (x i) (y i)) ⊆ Ioc x y
-    unfolding Ioc Ioi Subsetᵖ Unwrapᵖ pi univ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    pi-univ-Ioc-subset x y = in_all₂ λ f hx.
-        in_and (pi-univ-Ioi-subset x ⬝ f ⬝ in_all₂ λ i hi. (out_and (hx ⬝ i ⬝ hi)).0)
-          (in_all λ i. (out_and (hx ⬝ i ⬝ in_true)).1)
+    pub proj_icc_of_right_le :
+        {a b : α} (h : a ≤ b) {x : α} (hx : b ≤ x) → proj_icc a b h x ≡ (b, right_mem-Icc.1 h)
+    unfolding Set proj_icc Icc ◌∈ᵖ◌
+    proj_icc_of_right_le {a} {b} h {x} hx =
+        let e : a ⊔ b ⊓ x ≡ b = Path.shut (rw (inf_of_le_left hx, sup_of_le_right h)) in
+        λ i. (e i, rw (back e i) (in_and (le-max_left a (b ⊓ x)) (max-le h (min-le_left b x))))
 
-    pub pi-univ-Ioc-update_left :
-        ⦃dι : DecidableEq ι⦄ {x y : (i : ι) → α i} {i₀ : ι} {m : α i₀} (hm : x i₀ ≤ m)
-        → pi univ (λ (i : ι). Ioc (Function.update x i₀ m i) (y i))
-          ≡ set_of (λ z. m <ᵖ z i₀) ∩ pi univ λ i. Ioc (x i) (y i)
-    unfolding Set Ioc ◌∈ᵖ◌
-    pi-univ-Ioc-update_left {x} {y} {i₀} {m} hm =
-        rw (univ-pi-update i₀ x m λ i z. Ioc z (y i), ← pi-inter-compl ｛ i₀ ｝ˢ, singleton-pi',
-            ← inter_assoc)
-          (ap
-            (λ s.
-              inter s (pi (◌ᶜ ⦃complα = Operations.Set.has_compl⦄ ｛ i₀ ｝ˢ) λ j. Ioc (x j) (y j)))
-            (ext λ z.
-              (λ h. (mem-inter_iff z _ _).1 (h ⬝₀, in_and (lt_of_le_of_lt hm (h ⬝₀)) (h ⬝₁)),
-                λ h. let (h1, h2) = (mem-inter_iff z _ _).0 h in in_and h1 (h2 ⬝₁))))
+    pub proj_ici_self : (a : α) → proj_ici a a ≡ (a, unfold Set Ici ◌∈ᵖ◌ in le_rfl)
+    proj_ici_self a = proj_ici_of_le le_rfl
 
-    pub pi-univ-Ioc-update_right :
-        ⦃dι : DecidableEq ι⦄ {x y : (i : ι) → α i} {i₀ : ι} {m : α i₀} (hm : m ≤ y i₀)
-        → pi univ (λ (i : ι). Ioc (x i) (Function.update y i₀ m i))
-          ≡ set_of (λ z. z i₀ ≤ᵖ m) ∩ pi univ λ i. Ioc (x i) (y i)
-    unfolding Set Ioc inter ◌∈ᵖ◌
-    pi-univ-Ioc-update_right {x} {y} {i₀} {m} hm =
-        rw (univ-pi-update i₀ y m λ i. Ioc (x i), ← pi-inter-compl ｛ i₀ ｝ˢ, singleton-pi',
-            ← inter_assoc)
-          (ap
-            (λ s.
-              inter s (pi (◌ᶜ ⦃complα = Operations.Set.has_compl⦄ ｛ i₀ ｝ˢ) λ j. Ioc (x j) (y j)))
-            (ext λ z.
-              (λ h. let l : z i₀ ≤ m = h ⬝₁ in in_and (h ⬝₁) (in_and (h ⬝₀) (le_trans l hm)),
-                λ h. in_and ((h ⬝₁) ⬝₀) (h ⬝₀))))
+    pub proj_iic_self : (b : α) → proj_iic b b ≡ (b, unfold Set Iic ◌∈ᵖ◌ in le_rfl)
+    proj_iic_self b = proj_iic_of_le le_rfl
 
-  pub mod Disjoint where
-    pub pi-univ-Ioc-update_left_right {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-        ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃dι : DecidableEq ι⦄ {x y : (i : ι) → α i} {i₀ : ι}
-        {m : α i₀}
-        → Root.Disjoint
-            (pi univ λ (i : ι). Ioc (x i) (Function.update y i₀ m i))
-            (pi univ λ i. Ioc (Function.update x i₀ m i) (y i))
-    unfolding Set Ioc pi ◌∈ᵖ◌
-    pi-univ-Ioc-update_left_right {x} {y} {i₀} {m} = left.1 λ z h₁ h₂.
-        let a : z i₀ ≤ Function.update y i₀ m i₀ = ((h₁ ⬝ i₀) ⬝ mem-univ i₀) ⬝₁ in
-        let b : Function.update x i₀ m i₀ < z i₀ = ((h₂ ⬝ i₀) ⬝ mem-univ i₀) ⬝₀ in
-        not-lt_of_ge (rw (Function.update_self i₀ m y) at a) (rw (Function.update_self i₀ m x) at b)
+    pub proj_icc_left : {a b : α} (h : a ≤ b) → proj_icc a b h a ≡ (a, left_mem-Icc.1 h)
+    proj_icc_left h = proj_icc_of_le_left h le_rfl
 
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub image-update-Icc {κ} :
-        {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃dι : DecidableEq ι⦄
-        ⦃oα : (i : ι) → PartialOrder (α i)⦄ (f : (i : ι) → α i) (i : ι) (a b : α i)
-        → Function.update f i '' Icc a b ≡ Icc (Function.update f i a) (Function.update f i b)
-    unfolding Set image ◌∈ᵖ◌
-    image-update-Icc f i a b = ext λ x.
-        (λ h. obtain (out_ex h) λ c hc.
-            let hac : c ∈ Icc a b = hc ⬝₀ in
-            let (h1, h2) = mem-Icc.0 hac in
-            rw (← out_eq (hc ⬝₁))
-              (mem-Icc.1 (update-le-update_iff'.1 h1, update-le-update_iff'.1 h2)),
-          λ h.
-            let (h1, h2) = mem-Icc.0 h in
-            let p1 : a ≤ x i × ((j : ι) → j ≢ i → f j ≤ x j) = update-le_iff.0 h1 in
-            let p2 : x i ≤ b × ((j : ι) → j ≢ i → x j ≤ f j) = le-update_iff.0 h2 in
-            let r : x i ≤ x i = (le_antisymm_iff.0 refl).0 in
-            let e : Function.update f i (x i) ≡ x =
-              le_antisymm_iff.1 (update-le_iff.1 (r, p1.1), le-update_iff.1 (r, p2.1)) in
-            let hm : x i ∈ Icc a b = mem-Icc.1 (p1.0, p2.0) in in_ex (x i) (in_and hm (in_eq e)))
+    pub proj_icc_right : {a b : α} (h : a ≤ b) → proj_icc a b h b ≡ (b, right_mem-Icc.1 h)
+    proj_icc_right h = proj_icc_of_right_le h le_rfl
 
-    pub image-update-Ico {κ} :
-        {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃dι : DecidableEq ι⦄
-        ⦃oα : (i : ι) → PartialOrder (α i)⦄ (f : (i : ι) → α i) (i : ι) (a b : α i)
-        → Function.update f i '' Ico a b ≡ Ico (Function.update f i a) (Function.update f i b)
-    image-update-Ico f i a b = rw (← Icc.sdiff_right, ← Icc.sdiff_right,
-        image-sdiff (Function.update-Injective f i), image-singleton, image-update-Icc f i a b)
+    pub proj_ici-eq_self : {a x : α} → proj_ici a x ≡ (a, unfold Set Ici ◌∈ᵖ◌ in le_rfl) ↔ x ≤ a
+    unfolding proj_ici
+    proj_ici-eq_self = simp (Subtype.ext_iff, sup-eq_left) Iff.rfl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
-    mod _ ⦃dι : DecidableEq ι⦄ ⦃oα : (i : ι) → PartialOrder (α i)⦄ (f : (i : ι) → α i) (i : ι) where
-      pub image-update-Ioc : (a b : α i)
-          → Function.update f i '' Ioc a b ≡ Ioc (Function.update f i a) (Function.update f i b)
-      image-update-Ioc a b = rw (← Icc.sdiff_left, ← Icc.sdiff_left,
-          image-sdiff (Function.update-Injective f i), image-singleton, image-update-Icc f i a b)
+    pub proj_iic-eq_self : {b x : α} → proj_iic b x ≡ (b, unfold Set Iic ◌∈ᵖ◌ in le_rfl) ↔ b ≤ x
+    unfolding proj_iic
+    proj_iic-eq_self = simp (Subtype.ext_iff, inf-eq_left) Iff.rfl
 
-      pub image-update-Ioo : (a b : α i)
-          → Function.update f i '' Ioo a b ≡ Ioo (Function.update f i a) (Function.update f i b)
-      image-update-Ioo a b = rw (← Ico.sdiff_left, ← Ico.sdiff_left,
-          image-sdiff (Function.update-Injective f i), image-singleton, image-update-Ico f i a b)
+    pub proj_icc-eq_left : {a b x : α} (h : a < b)
+        → proj_icc a b (le_of_lt h) x ≡ (a, left_mem-Icc.1 (le_of_lt h)) ↔ x ≤ a
+    unfolding proj_icc Icc
+    proj_icc-eq_left h =
+        simp (Subtype.ext_iff, sup-eq_left, min-le_iff, ↔-false (not-le_of_gt h), false-∨, logic) tt
 
-      pub image-update-Icc_left :
-          (a : α i) → Function.update f i '' Icc a (f i) ≡ Icc (Function.update f i a) f
-      image-update-Icc_left a = grind (image-update-Icc, Function.update-eq_self)
+    pub proj_icc-eq_right : {a b x : α} (h : a < b)
+        → proj_icc a b (le_of_lt h) x ≡ (b, right_mem-Icc.1 (le_of_lt h)) ↔ b ≤ x
+    unfolding proj_icc
+    proj_icc-eq_right {a} {b} {x} h = Iff.trans Subtype.ext_iff (
+        rw (max-min_distrib_left a b x, sup_of_le_right (le_of_lt h))
+          (Iff.trans inf-eq_left (
+            Iff.trans le-max_iff (λ o. or_elim o (λ k. absurd (not-le_of_gt h k)) λ k. k, or_inr))))
 
-      pub image-update-Ico_left :
-          (a : α i) → Function.update f i '' Ico a (f i) ≡ Ico (Function.update f i a) f
-      image-update-Ico_left a = grind (image-update-Ico, Function.update-eq_self)
+    pub proj_ici_of_mem : {a x : α} (hx : x ∈ Ici a) → proj_ici a x ≡ (x, hx)
+    unfolding Set proj_ici Ici ◌∈ᵖ◌
+    proj_ici_of_mem hx = Subtype.ext_iff.1 (sup-eq_right.1 hx)
 
-      pub image-update-Ioc_left :
-          (a : α i) → Function.update f i '' Ioc a (f i) ≡ Ioc (Function.update f i a) f
-      image-update-Ioc_left a = grind (Up.Pi.Set.image-update-Ioc, Function.update-eq_self)
+    pub proj_iic_of_mem : {b x : α} (hx : x ∈ Iic b) → proj_iic b x ≡ (x, hx)
+    unfolding Set proj_iic Iic ◌∈ᵖ◌
+    proj_iic_of_mem hx = Subtype.ext_iff.1 (inf-eq_right.1 hx)
 
-      pub image-update-Ioo_left :
-          (a : α i) → Function.update f i '' Ioo a (f i) ≡ Ioo (Function.update f i a) f
-      image-update-Ioo_left a = grind (Up.Pi.Set.image-update-Ioo, Function.update-eq_self)
+    pub proj_icc_of_mem :
+        {a b : α} (h : a ≤ b) {x : α} (hx : x ∈ Icc a b) → proj_icc a b h x ≡ (x, hx)
+    unfolding Set proj_icc Icc ◌∈ᵖ◌
+    proj_icc_of_mem {a} {b} h {x} hx =
+        let e : a ⊔ b ⊓ x ≡ x = Path.shut (rw (inf_of_le_right (hx ⬝₁), sup_of_le_right (hx ⬝₀))) in
+        λ i. (e i, rw (back e i) (in_and (le-max_left a (b ⊓ x)) (max-le h (min-le_left b x))))
 
-      pub image-update-Icc_right :
-          (b : α i) → Function.update f i '' Icc (f i) b ≡ Icc f (Function.update f i b)
-      image-update-Icc_right b = grind (image-update-Icc, Function.update-eq_self)
+    pub proj_ici-coe : {a : α} (x : ↥ (Ici a)) → proj_ici a x.0 ≡ x
+    proj_ici-coe x = proj_ici_of_mem _
 
-      pub image-update-Ico_right :
-          (b : α i) → Function.update f i '' Ico (f i) b ≡ Ico f (Function.update f i b)
-      image-update-Ico_right b = grind (image-update-Ico, Function.update-eq_self)
+    pub proj_iic-coe : {b : α} (x : ↥ (Iic b)) → proj_iic b x.0 ≡ x
+    proj_iic-coe x = proj_iic_of_mem _
 
-      pub image-update-Ioc_right :
-          (b : α i) → Function.update f i '' Ioc (f i) b ≡ Ioc f (Function.update f i b)
-      image-update-Ioc_right b = grind (Up.Pi.Set.image-update-Ioc, Function.update-eq_self)
+    pub proj_icc-val : {a b : α} (h : a ≤ b) (x : ↥ (Icc a b)) → proj_icc a b h x.0 ≡ x
+    proj_icc-val h x = proj_icc_of_mem _ _
 
-      pub image-update-Ioo_right :
-          (b : α i) → Function.update f i '' Ioo (f i) b ≡ Ioo f (Function.update f i b)
-      image-update-Ioo_right b = grind (Up.Pi.Set.image-update-Ioo, Function.update-eq_self)
+    pub proj_ici-SurjOn : {a : α} → SurjOn (proj_ici a) (Ici a) univ
+    unfolding proj_ici Ici Subsetᵖ Unwrapᵖ image univ SurjOnᵖ ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    proj_ici-SurjOn =
+        in_all₂ λ x _. in_ex x.0 (in_and (Subtype.property x) (in_eq (proj_ici-coe x)))
 
-    mod _ ⦃dι : DecidableEq ι⦄ ⦃oα : (i : ι) → PartialOrder (α i)⦄ where
-      pub image-mul_single-Icc : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a b : α i)
-          → Pi.mul_single {M = α} i '' Icc a b ≡ Icc (Pi.mul_single i a) (Pi.mul_single i b)
-      unfolding Pi.mul_single Icc
-      image-mul_single-Icc i a b = search image-update-Icc
+    pub proj_iic-SurjOn : {b : α} → SurjOn (proj_iic b) (Iic b) univ
+    unfolding proj_iic Iic Subsetᵖ Unwrapᵖ image univ SurjOnᵖ ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    proj_iic-SurjOn =
+        in_all₂ λ x _. in_ex x.0 (in_and (Subtype.property x) (in_eq (proj_iic-coe x)))
 
-      pub image-single-Icc : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a b : α i)
-          → Pi.single {M = α} i '' Icc a b ≡ Icc (Pi.single i a) (Pi.single i b)
-      unfolding Pi.single Icc
-      image-single-Icc i a b = search image-update-Icc
+    pub proj_icc-SurjOn : {a b : α} (h : a ≤ b) → SurjOn (proj_icc a b h) (Icc a b) univ
+    unfolding proj_icc Icc Subsetᵖ Unwrapᵖ image univ SurjOnᵖ ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    proj_icc-SurjOn h =
+        in_all₂ λ x _. in_ex x.0 (in_and (Subtype.property x) (in_eq (proj_icc-val h x)))
 
-      pub image-single-Ico : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a b : α i)
-          → Pi.single {M = α} i '' Ico a b ≡ Ico (Pi.single i a) (Pi.single i b)
-      unfolding Pi.single Ico
-      image-single-Ico i a b = search image-update-Ico
+    pub proj_ici-Surjective : {a : α} → Surjective (proj_ici a)
+    proj_ici-Surjective = Surjective.fold λ x. ∣ (x.0, proj_ici-coe x) ∣₁
 
-      pub image-mul_single-Ico : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a b : α i)
-          → Pi.mul_single {M = α} i '' Ico a b ≡ Ico (Pi.mul_single i a) (Pi.mul_single i b)
-      unfolding Pi.mul_single Ico
-      image-mul_single-Ico i a b = search image-update-Ico
+    pub proj_iic-Surjective : {b : α} → Surjective (proj_iic b)
+    proj_iic-Surjective = Surjective.fold λ x. ∣ (x.0, proj_iic-coe x) ∣₁
 
-      pub image-single-Ioc : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a b : α i)
-          → Pi.single {M = α} i '' Ioc a b ≡ Ioc (Pi.single i a) (Pi.single i b)
-      unfolding Pi.single Ioc
-      image-single-Ioc i a b = search image-update-Ioc
+    pub proj_icc-Surjective : {a b : α} (h : a ≤ b) → Surjective (proj_icc a b h)
+    proj_icc-Surjective h = Surjective.fold λ x. ∣ (x.0, proj_icc-val h x) ∣₁
 
-      pub image-mul_single-Ioc : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a b : α i)
-          → Pi.mul_single {M = α} i '' Ioc a b ≡ Ioc (Pi.mul_single i a) (Pi.mul_single i b)
-      unfolding Pi.mul_single Ioc
-      image-mul_single-Ioc i a b = search image-update-Ioc
+    pub range-proj_ici : {a : α} → range (proj_ici a) ≡ univ
+    range-proj_ici = search (proj_ici-Surjective, Surjective.range-eq)
 
-      pub image-single-Ioo : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a b : α i)
-          → Pi.single {M = α} i '' Ioo a b ≡ Ioo (Pi.single i a) (Pi.single i b)
-      unfolding Pi.single Ioo
-      image-single-Ioo i a b = search image-update-Ioo
+    pub range-proj_iic : {a : α} → range (proj_iic a) ≡ univ
+    range-proj_iic = search (proj_iic-Surjective, Surjective.range-eq)
 
-      pub image-mul_single-Ioo : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a b : α i)
-          → Pi.mul_single {M = α} i '' Ioo a b ≡ Ioo (Pi.mul_single i a) (Pi.mul_single i b)
-      unfolding Pi.mul_single Ioo
-      image-mul_single-Ioo i a b = search image-update-Ioo
+    pub range-proj_icc : {a b : α} (h : a ≤ b) → range (proj_icc a b h) ≡ univ
+    range-proj_icc h = search (proj_icc-Surjective, Surjective.range-eq)
 
-      pub image-single-Icc_left : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a : α i)
-          → Pi.single {M = α} i '' Icc a 𝟘 ≡ Icc (Pi.single i a) 𝟘
-      unfolding Pi.single Icc
-      image-single-Icc_left i a = search image-update-Icc_left
+    pub Monotone-proj_ici : {a : α} → Monotone (proj_ici a)
+    unfolding proj_ici ◌≤ᵖ◌
+    Monotone-proj_ici {a} = Monotone.fold λ x y. max-le-max {α = α} (le_rfl {a = a})
 
-      pub image-mul_single-Icc_left : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a : α i)
-          → Pi.mul_single {M = α} i '' Icc a 𝟙 ≡ Icc (Pi.mul_single i a) 𝟙
-      unfolding Pi.mul_single Icc
-      image-mul_single-Icc_left i a = search image-update-Icc_left
+    pub Monotone-proj_iic : {a : α} → Monotone (proj_iic a)
+    unfolding proj_iic ◌≤ᵖ◌
+    Monotone-proj_iic {a} = Monotone.fold λ x y. min-le-min {α = α} (le_rfl {a = a})
 
-      pub image-mul_single-Ico_left : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a : α i)
-          → Pi.mul_single {M = α} i '' Ico a 𝟙 ≡ Ico (Pi.mul_single i a) 𝟙
-      unfolding Pi.mul_single Ico
-      image-mul_single-Ico_left i a = search image-update-Ico_left
+    pub Monotone-proj_icc : {a b : α} (h : a ≤ b) → Monotone (proj_icc a b h)
+    unfolding proj_icc ◌≤ᵖ◌
+    Monotone-proj_icc {a} {b} h =
+        Monotone.fold
+          λ _ _ hxy. max-le-max {c = a} (le_rfl {α = α}) (min-le-min {c = b} (le_rfl {α = α}) hxy)
 
-      pub image-single-Ico_left : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a : α i)
-          → Pi.single {M = α} i '' Ico a 𝟘 ≡ Ico (Pi.single i a) 𝟘
-      unfolding Pi.single Ico
-      image-single-Ico_left i a = search image-update-Ico_left
+    pub StrictMonoOn-proj_ici : {a : α} → StrictMonoOn (proj_ici a) (Ici a)
+    unfolding ◌<ᵖ◌
+    StrictMonoOn-proj_ici =
+        StrictMonoOn.fold λ x hx y hy hxy. rw (proj_ici_of_mem hx, proj_ici_of_mem hy) hxy
 
-      pub image-single-Ioc_left : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a : α i)
-          → Pi.single {M = α} i '' Ioc a 𝟘 ≡ Ioc (Pi.single i a) 𝟘
-      unfolding Pi.single Ioc
-      image-single-Ioc_left i a = search image-update-Ioc_left
+    pub StrictMonoOn-proj_iic : {b : α} → StrictMonoOn (proj_iic b) (Iic b)
+    unfolding ◌<ᵖ◌
+    StrictMonoOn-proj_iic =
+        StrictMonoOn.fold λ x hx y hy hxy. rw (proj_iic_of_mem hx, proj_iic_of_mem hy) hxy
 
-      pub image-mul_single-Ioc_left : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a : α i)
-          → Pi.mul_single {M = α} i '' Ioc a 𝟙 ≡ Ioc (Pi.mul_single i a) 𝟙
-      unfolding Pi.mul_single Ioc
-      image-mul_single-Ioc_left i a = search image-update-Ioc_left
+    pub StrictMonoOn-proj_icc : {a b : α} (h : a ≤ b) → StrictMonoOn (proj_icc a b h) (Icc a b)
+    unfolding ◌<ᵖ◌
+    StrictMonoOn-proj_icc h =
+        StrictMonoOn.fold λ x hx y hy hxy. rw (proj_icc_of_mem h hx, proj_icc_of_mem h hy) hxy
 
-      pub image-single-Ioo_left : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a : α i)
-          → Pi.single {M = α} i '' Ioo a 𝟘 ≡ Ioo (Pi.single i a) 𝟘
-      unfolding Pi.single Ioo
-      image-single-Ioo_left i a = search image-update-Ioo_left
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃oα : LinearOrder α⦄ where
+    -- Extend a function [a, ∞) → β to a map `α → β`.
+    unfoldable pub ici_extend : {a : α} (f : ↥ (Ici a) → β) → α → β
+    ici_extend {a} f b = (f ∘ proj_ici a) b
 
-      pub image-mul_single-Ioo_left : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a : α i)
-          → Pi.mul_single {M = α} i '' Ioo a 𝟙 ≡ Ioo (Pi.mul_single i a) 𝟙
-      unfolding Pi.mul_single Ioo
-      image-mul_single-Ioo_left i a = search image-update-Ioo_left
+    -- Extend a function (-∞, b] → β to a map `α → β`.
+    unfoldable pub iic_extend : {b : α} (f : ↥ (Iic b) → β) → α → β
+    iic_extend {b} f a = (f ∘ proj_iic b) a
 
-      pub image-mul_single-Icc_right : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (b : α i)
-          → Pi.mul_single {M = α} i '' Icc 𝟙 b ≡ Icc 𝟙 (Pi.mul_single i b)
-      unfolding Pi.mul_single Icc
-      image-mul_single-Icc_right i b = search image-update-Icc_right
+    -- Extend a function [a, b] → β to a map `α → β`.
+    unfoldable pub icc_extend : {a b : α} (h : a ≤ b) (f : ↥ (Icc a b) → β) → α → β
+    icc_extend {a} {b} h f c = (f ∘ proj_icc a b h) c
 
-      pub image-single-Icc_right : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (b : α i)
-          → Pi.single {M = α} i '' Icc 𝟘 b ≡ Icc 𝟘 (Pi.single i b)
-      unfolding Pi.single Icc
-      image-single-Icc_right i b = search image-update-Icc_right
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ where
+    pub ici_extend_apply : {a : α} (f : ↥ (Ici a) → β) (x : α)
+        → ici_extend f x ≡ f (a ⊔ x, unfold Set Ici ◌∈ᵖ◌ in le-max_left a x)
+    unfolding ici_extend proj_ici
+    ici_extend_apply f x = refl
 
-      pub image-mul_single-Ico_right : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (b : α i)
-          → Pi.mul_single {M = α} i '' Ico 𝟙 b ≡ Ico 𝟙 (Pi.mul_single i b)
-      unfolding Pi.mul_single Ico
-      image-mul_single-Ico_right i b = search image-update-Ico_right
+    pub iic_extend_apply : {b : α} (f : ↥ (Iic b) → β) (x : α)
+        → iic_extend f x ≡ f (b ⊓ x, unfold Set Iic ◌∈ᵖ◌ in min-le_left b x)
+    unfolding iic_extend proj_iic
+    iic_extend_apply f x = refl
 
-      pub image-single-Ico_right : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (b : α i)
-          → Pi.single {M = α} i '' Ico 𝟘 b ≡ Ico 𝟘 (Pi.single i b)
-      unfolding Pi.single Ico
-      image-single-Ico_right i b = search image-update-Ico_right
+    pub icc_extend_apply : {a b : α} (h : a ≤ b) (f : ↥ (Icc a b) → β) (x : α)
+        → icc_extend h f x
+          ≡ f (a ⊔ b ⊓ x,
+              unfold Set Icc ◌∈ᵖ◌ in in_and (le-max_left a (b ⊓ x)) (max-le h (min-le_left b x)))
+    unfolding icc_extend proj_icc
+    icc_extend_apply h f x = refl
 
-      pub image-single-Ioc_right : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (b : α i)
-          → Pi.single {M = α} i '' Ioc 𝟘 b ≡ Ioc 𝟘 (Pi.single i b)
-      unfolding Pi.single Ioc
-      image-single-Ioc_right i b = search image-update-Ioc_right
+    pub range-ici_extend : {a : α} (f : ↥ (Ici a) → β) → range (ici_extend f) ≡ range f
+    unfolding ici_extend
+    range-ici_extend {a} f = rw (range-comp f (proj_ici a), range-proj_ici, image-univ)
 
-      pub image-mul_single-Ioc_right : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (b : α i)
-          → Pi.mul_single {M = α} i '' Ioc 𝟙 b ≡ Ioc 𝟙 (Pi.mul_single i b)
-      unfolding Pi.mul_single Ioc
-      image-mul_single-Ioc_right i b = search image-update-Ioc_right
+    pub range-iic_extend : {b : α} (f : ↥ (Iic b) → β) → range (iic_extend f) ≡ range f
+    unfolding iic_extend
+    range-iic_extend {b} f = rw (range-comp f (proj_iic b), range-proj_iic, image-univ)
 
-      pub image-mul_single-Ioo_right : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (b : α i)
-          → Pi.mul_single {M = α} i '' Ioo 𝟙 b ≡ Ioo 𝟙 (Pi.mul_single i b)
-      unfolding Pi.mul_single Ioo
-      image-mul_single-Ioo_right i b = search image-update-Ioo_right
+    pub icc_extend-range :
+        {a b : α} (h : a ≤ b) (f : ↥ (Icc a b) → β) → range (icc_extend h f) ≡ range f
+    unfolding icc_extend
+    icc_extend-range {a} {b} h f = rw (range-comp f (proj_icc a b h), range-proj_icc h, image-univ)
 
-      pub image-single-Ioo_right : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (b : α i)
-          → Pi.single {M = α} i '' Ioo 𝟘 b ≡ Ioo 𝟘 (Pi.single i b)
-      unfolding Pi.single Ioo
-      image-single-Ioo_right i b = search image-update-Ioo_right
+    pub ici_extend_of_le : {a x : α} (f : ↥ (Ici a) → β) (hx : x ≤ a)
+        → ici_extend f x ≡ f (a, unfold Set Ici ◌∈ᵖ◌ in le_rfl)
+    unfolding ici_extend
+    ici_extend_of_le f hx = ap f (proj_ici_of_le hx)
 
-    mod _ ⦃lα : (i : ι) → Lattice (α i)⦄ where
-      pub pi-univ-u_icc : (a b : (i : ι) → α i) → pi univ (λ i. ⟦⟦ a i ， b i ⟧⟧) ≡ ⟦⟦ a ， b ⟧⟧
-      unfolding Icc pi u_icc
-      pi-univ-u_icc a b = pi-univ-Icc _ _
+    pub iic_extend_of_le : {b x : α} (f : ↥ (Iic b) → β) (hx : b ≤ x)
+        → iic_extend f x ≡ f (b, unfold Set Iic ◌∈ᵖ◌ in le_rfl)
+    unfolding iic_extend
+    iic_extend_of_le f hx = ap f (proj_iic_of_le hx)
 
-      pub image-update-u_icc : ⦃dι : DecidableEq ι⦄ (f : (i : ι) → α i) (i : ι) (a b : α i)
-          → Function.update f i '' ⟦⟦ a ， b ⟧⟧ ≡ ⟦⟦ Function.update f i a ， Function.update f i b ⟧⟧
-      unfolding Set image u_icc
-      image-update-u_icc f i a b =
-          rw (image-update-Icc f i, Function.update-inf f i, Function.update-sup f i)
+    pub icc_extend_of_le_left : {a b : α} (h : a ≤ b) {x : α} (f : ↥ (Icc a b) → β) (hx : x ≤ a)
+        → icc_extend h f x ≡ f (a, left_mem-Icc.1 h)
+    unfolding icc_extend
+    icc_extend_of_le_left h f hx = simp proj_icc_of_le_left
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
-    mod _ ⦃lα : (i : ι) → Lattice (α i)⦄ ⦃dι : DecidableEq ι⦄ where
-      pub image-update-u_icc_left : (f : (i : ι) → α i) (i : ι) (a : α i)
-          → Function.update f i '' ⟦⟦ a ， f i ⟧⟧ ≡ ⟦⟦ Function.update f i a ， f ⟧⟧
-      image-update-u_icc_left f i a =
-          rw (Function.update-eq_self i f) at (image-update-u_icc f i a (f i))
+    pub icc_extend_of_right_le : {a b : α} (h : a ≤ b) {x : α} (f : ↥ (Icc a b) → β) (hx : b ≤ x)
+        → icc_extend h f x ≡ f (b, right_mem-Icc.1 h)
+    unfolding icc_extend
+    icc_extend_of_right_le h f hx = simp proj_icc_of_right_le
 
-      pub image-update-u_icc_right : (f : (i : ι) → α i) (i : ι) (b : α i)
-          → Function.update f i '' ⟦⟦ f i ， b ⟧⟧ ≡ ⟦⟦ f ， Function.update f i b ⟧⟧
-      image-update-u_icc_right f i b =
-          rw (Function.update-eq_self i f) at (image-update-u_icc f i (f i) b)
+    pub ici_extend_self :
+        {a : α} (f : ↥ (Ici a) → β) → ici_extend f a ≡ f (a, unfold Set Ici ◌∈ᵖ◌ in le_rfl)
+    ici_extend_self f = ici_extend_of_le f le_rfl
 
-      pub image-mul_single-u_icc : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a b : α i)
-          → Pi.mul_single {M = α} i '' ⟦⟦ a ， b ⟧⟧ ≡ ⟦⟦ Pi.mul_single i a ， Pi.mul_single i b ⟧⟧
-      unfolding Pi.mul_single
-      image-mul_single-u_icc i a b = search image-update-u_icc
+    pub iic_extend_self :
+        {b : α} (f : ↥ (Iic b) → β) → iic_extend f b ≡ f (b, unfold Set Iic ◌∈ᵖ◌ in le_rfl)
+    iic_extend_self f = iic_extend_of_le f le_rfl
 
-      pub image-single-u_icc : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a b : α i)
-          → Pi.single {M = α} i '' ⟦⟦ a ， b ⟧⟧ ≡ ⟦⟦ Pi.single i a ， Pi.single i b ⟧⟧
-      unfolding Pi.single
-      image-single-u_icc i a b = search image-update-u_icc
+    pub icc_extend_left :
+        {a b : α} (h : a ≤ b) (f : ↥ (Icc a b) → β) → icc_extend h f a ≡ f (a, left_mem-Icc.1 h)
+    icc_extend_left h f = icc_extend_of_le_left h f le_rfl
 
-      pub image-single-u_icc_left : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (a : α i)
-          → Pi.single {M = α} i '' ⟦⟦ a ， 𝟘 ⟧⟧ ≡ ⟦⟦ Pi.single i a ， 𝟘 ⟧⟧
-      unfolding Pi.single
-      image-single-u_icc_left i a = search image-update-u_icc_left
+    pub icc_extend_right :
+        {a b : α} (h : a ≤ b) (f : ↥ (Icc a b) → β) → icc_extend h f b ≡ f (b, right_mem-Icc.1 h)
+    icc_extend_right h f = icc_extend_of_right_le h f le_rfl
 
-      pub image-mul_single-u_icc_left : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (a : α i)
-          → Pi.mul_single {M = α} i '' ⟦⟦ a ， 𝟙 ⟧⟧ ≡ ⟦⟦ Pi.mul_single i a ， 𝟙 ⟧⟧
-      unfolding Pi.mul_single
-      image-mul_single-u_icc_left i a = search image-update-u_icc_left
+    pub ici_extend_of_mem :
+        {a x : α} (f : ↥ (Ici a) → β) (hx : x ∈ Ici a) → ici_extend f x ≡ f (x, hx)
+    unfolding ici_extend
+    ici_extend_of_mem f hx = ap f (proj_ici_of_mem hx)
 
-      pub image-mul_single-u_icc_right : ⦃oneα : (i : ι) → One (α i)⦄ (i : ι) (b : α i)
-          → Pi.mul_single {M = α} i '' ⟦⟦ 𝟙 ， b ⟧⟧ ≡ ⟦⟦ 𝟙 ， Pi.mul_single i b ⟧⟧
-      unfolding Pi.mul_single
-      image-mul_single-u_icc_right i b = search image-update-u_icc_right
+    pub iic_extend_of_mem :
+        {b x : α} (f : ↥ (Iic b) → β) (hx : x ∈ Iic b) → iic_extend f x ≡ f (x, hx)
+    unfolding iic_extend
+    iic_extend_of_mem f hx = ap f (proj_iic_of_mem hx)
 
-      pub image-single-u_icc_right : ⦃zeroα : (i : ι) → Zero (α i)⦄ (i : ι) (b : α i)
-          → Pi.single {M = α} i '' ⟦⟦ 𝟘 ， b ⟧⟧ ≡ ⟦⟦ 𝟘 ， Pi.single i b ⟧⟧
-      unfolding Pi.single
-      image-single-u_icc_right i b = search image-update-u_icc_right
+    pub icc_extend_of_mem : {a b : α} (h : a ≤ b) {x : α} (f : ↥ (Icc a b) → β) (hx : x ∈ Icc a b)
+        → icc_extend h f x ≡ f (x, hx)
+    unfolding icc_extend
+    icc_extend_of_mem h f hx = ap f (proj_icc_of_mem h hx)
 
-    pub pi-univ-Ioc-update-union :
-        ⦃dι : DecidableEq ι⦄ ⦃oα : (i : ι) → LinearOrder (α i)⦄ (x y : (i : ι) → α i) (i₀ : ι)
-        (m : α i₀) (hm : m ∈ Icc (x i₀) (y i₀))
-        → pi univ (λ (i : ι). Ioc (x i) (Function.update y i₀ m i))
-            ∪ pi univ (λ i. Ioc (Function.update x i₀ m i) (y i))
-          ≡ pi univ λ i. Ioc (x i) (y i)
-    unfolding Set ◌∈ᵖ◌
-    pi-univ-Ioc-update-union x y i₀ m hm =
-        let U : set_of (λ z. z i₀ ≤ᵖ m) ∪ set_of (λ (z : (i : ι) → α i). m <ᵖ z i₀) ≡ univ =
-          ext λ z. (λ _. mem-univ z,
-            λ _. (mem-union z _ _).1 (Or.imp (λ h. h) (λ h. h) (le-or-gt (z i₀) m))) in
-        rw (pi-univ-Ioc-update_right (mem-Icc.0 hm).1, pi-univ-Ioc-update_left (mem-Icc.0 hm).0,
-          ← union-inter_distrib_right, U, univ-inter)
+    pub ici_extend-coe : {a : α} (f : ↥ (Ici a) → β) (x : ↥ (Ici a)) → ici_extend f x.0 ≡ f x
+    unfolding ici_extend
+    ici_extend-coe f x = simp proj_ici-coe
 
-  pub mod Icc where
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-        ⦃dι : DecidableEq ι⦄ ⦃oα : (i : ι) → LinearOrder (α i)⦄ (x y : (i : ι) → α i) where
-      -- If `x`, `y`, `x'`, and `y'` are functions `(i : ι) → α i`, then the set difference between
-      -- the box [x, y] and the product of the open intervals (x' i, y' i) is covered by the union
-      -- of the following boxes: for each `i : ι`, we take [x, update y i (x' i)] and [update x i
-      -- (y' i), y].
-      --
-      -- E.g., if `x' ≡ x` and `y' ≡ y`, then this lemma states that the difference between a closed
-      -- box [x, y] and the corresponding open box {z | ∀ i, x i < z i < y i} is covered by the
-      -- union of the faces of [x, y].
-      pub sdiff-pi-univ-Ioo-subset : (x' y' : (i : ι) → α i)
-          → Icc x y ∖ pi univ (λ i. Ioo (x' i) (y' i))
-            ⊆ ⋃ (λ (i : ι). Icc x (Function.update y i (x' i)))
-              ∪ ⋃ λ (i : ι). Icc (Function.update x i (y' i)) y
-      unfolding Set diff ◌∈ᵖ◌ ◌≤ᵖ◌
-      sdiff-pi-univ-Ioo-subset x' y' = dec (
-          Subset.fold λ a ha.
-            let hxy : a ∈ Icc x y = ha ⬝₀ in
-            let hp = rw (← pi-univ-Icc x y) at hxy in
-            let (hxa, hay) = mem-Icc.0 hxy in
-            let comp : (j : ι) → x j ≤ a j × a j ≤ y j =
-              λ j. mem-Icc.0 (mem-pi.0 hp j (mem-univ j)) in
-            let np : ¬ (a ∈ pi univ λ i. Ioo (x' i) (y' i)) = out_not (ha ⬝₁) in
-            suppose_not λ n. np (
-              mem-pi.1 λ i _.
-                or_elim (lt-or-ge (x' i) (a i))
-                  (λ h1.
-                    or_elim (lt-or-ge (a i) (y' i)) (λ h2. mem-Ioo.1 (h1, h2))
-                      λ h2. absurd (n (
-                          (mem-union a _ _).1 (
-                            or_inr (mem-i_union.1 (
-                              ∣ (i,
-                                mem-Icc.1
-                                  ((update-le_iff {π = α}).1 (h2, λ j _. (comp j).0), hay)) ∣₁))))))
-                  λ h1. absurd (n (
-                      (mem-union a _ _).1 (
-                        or_inl (mem-i_union.1 (
-                          ∣ (i,
-                            mem-Icc.1
-                              (hxa, (le-update_iff {π = α}).1 (h1, λ j _. (comp j).1))) ∣₁)))))))
+    pub iic_extend-coe : {b : α} (f : ↥ (Iic b) → β) (x : ↥ (Iic b)) → iic_extend f x.0 ≡ f x
+    unfolding iic_extend
+    iic_extend-coe f x = simp proj_iic-coe
 
-      -- If `x`, `y`, `z` are functions `(i : ι) → α i`, then
-      -- the set difference between the box [x, z] and the product of the intervals (y i, z i]
-      -- is covered by the union of the boxes [x, update z i (y i)].
-      --
-      -- E.g., if `x ≡ y`, then this lemma states that the difference between a closed box [x, y]
-      -- and the product of half-open intervals {z | ∀ i, x i < z i ≤ y i} is covered by the union
-      -- of the faces of [x, y] adjacent to `x`.
-      pub sdiff-pi-univ-Ioc-subset : (z : (i : ι) → α i)
-          → Icc x z ∖ pi univ (λ i. Ioc (y i) (z i))
-            ⊆ ⋃ λ (i : ι). Icc x (Function.update z i (y i))
-      unfolding Set diff ◌∈ᵖ◌ ◌≤ᵖ◌
-      sdiff-pi-univ-Ioc-subset z = dec (
-          Subset.fold λ a ha.
-            let hxz : a ∈ Icc x z = ha ⬝₀ in
-            let hp = rw (← pi-univ-Icc x z) at hxz in
-            let (hax, haz) = mem-Icc.0 hxz in
-            let comp : (j : ι) → x j ≤ a j × a j ≤ z j =
-              λ j. mem-Icc.0 (mem-pi.0 hp j (mem-univ j)) in
-            let np : ¬ (a ∈ pi univ λ i. Ioc (y i) (z i)) = out_not (ha ⬝₁) in
-            suppose_not λ n. np (
-              mem-pi.1 λ i _.
-                or_elim (lt-or-ge (y i) (a i)) (λ h. mem-Ioc.1 (h, (comp i).1))
-                  λ h. absurd (n (mem-i_union.1 (
-                      ∣ (i,
-                        mem-Icc.1 (hax, (le-update_iff {π = α}).1 (h, λ j _. (comp j).1))) ∣₁)))))
+    pub icc_extend-val :
+        {a b : α} (h : a ≤ b) (f : ↥ (Icc a b) → β) (x : ↥ (Icc a b)) → icc_extend h f x.0 ≡ f x
+    unfolding icc_extend
+    icc_extend-val h f x = simp proj_icc-val
+
+    -- If `f : α → β` is a constant both on (-∞, a] and on [b, +∞), then the extension of this
+    -- function from [a, b] to the whole line is equal to the original function.
+    pub icc_extend-eq_self :
+        {a b : α} (h : a ≤ b) (f : α → β) (ha : (x : α) → x < a → f x ≡ f a)
+        (hb : (x : α) → b < x → f x ≡ f b)
+        → icc_extend h (f ∘ λ s. s.0) ≡ f
+    unfolding Set Icc ◌∈ᵖ◌
+    icc_extend-eq_self {a} {b} h f ha hb = fun_ext λ x.
+        or_elim (lt-or-ge x a)
+          (λ hxa. icc_extend_of_le_left h (f ∘ λ s. s.0) (le_of_lt hxa) ∙ sym (ha x hxa))
+          λ hax.
+            or_elim (le-or-gt x b) (λ hxb. icc_extend-val h (f ∘ λ s. s.0) ⟮ x ， in_and hax hxb ⟯)
+              λ hbx. icc_extend_of_right_le h (f ∘ λ s. s.0) (le_of_lt hbx) ∙ sym (hb x hbx)
+
+pub mod Monotone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄
+      ⦃oβ : Preorder β⦄ where
+    pub ici_extend : {a : α} {f : ↥ (Set.Ici a) → β} (hf : Monotone f) → Monotone (Set.ici_extend f)
+    unfolding Set.ici_extend
+    ici_extend hf = comp hf Set.Monotone-proj_ici
+
+    pub iic_extend : {b : α} {f : ↥ (Set.Iic b) → β} (hf : Monotone f) → Monotone (Set.iic_extend f)
+    unfolding Set.iic_extend
+    iic_extend hf = comp hf Set.Monotone-proj_iic
+
+    pub icc_extend : {a b : α} (h : a ≤ b) {f : ↥ (Set.Icc a b) → β} (hf : Monotone f)
+        → Monotone (Set.icc_extend h f)
+    unfolding Set.icc_extend
+    icc_extend h hf = comp hf (Set.Monotone-proj_icc h)
+
+pub mod StrictMono where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄
+      ⦃oβ : Preorder β⦄ where
+    pub StrictMonoOn-ici_extend : {a : α} {f : ↥ (Set.Ici a) → β} (hf : StrictMono f)
+        → StrictMonoOn (Set.ici_extend f) (Set.Ici a)
+    unfolding Set.ici_extend
+    StrictMonoOn-ici_extend hf = comp-StrictMonoOn hf Set.StrictMonoOn-proj_ici
+
+    pub StrictMonoOn-iic_extend : {b : α} {f : ↥ (Set.Iic b) → β} (hf : StrictMono f)
+        → StrictMonoOn (Set.iic_extend f) (Set.Iic b)
+    unfolding Set.iic_extend
+    StrictMonoOn-iic_extend hf = comp-StrictMonoOn hf Set.StrictMonoOn-proj_iic
+
+    pub StrictMonoOn-icc_extend :
+        {a b : α} (h : a ≤ b) {f : ↥ (Set.Icc a b) → β} (hf : StrictMono f)
+        → StrictMonoOn (Set.icc_extend h f) (Set.Icc a b)
+    unfolding Set.icc_extend
+    StrictMonoOn-icc_extend h hf = comp-StrictMonoOn hf (Set.StrictMonoOn-proj_icc h)
+
+pub mod OrdConnected where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    pub ici_extend : {a : α} {s : Set (↥ (Set.Ici a))} (hs : OrdConnected s)
+        → OrdConnected (set_of λ (x : α). Set.ici_extend {a = a} (◌∈ᵖ s) x)
+    unfolding Set Set.ici_extend Set.proj_ici Set.Icc ◌∈ᵖ◌ ◌≤ᵖ◌
+    ici_extend {a} hs = mk λ x hx y hy. dec (
+        Set.Subset.fold λ z hz. dec (
+          Set.Subset.unfold (out hs {x = Set.proj_ici a x} (dec hx) {y = Set.proj_ici a y} (dec hy))
+            (Set.proj_ici a z)
+            (dec (
+              in_and (max-le-max {d = z} (le_rfl {a = a}) (dec (hz ⬝₀)))
+                (max-le-max {d = y} (le_rfl {a = a}) (dec (hz ⬝₁)))))))
+
+    pub iic_extend : {b : α} {s : Set (↥ (Set.Iic b))} (hs : OrdConnected s)
+        → OrdConnected (set_of λ (x : α). Set.iic_extend {b = b} (◌∈ᵖ s) x)
+    unfolding Set Set.iic_extend Set.proj_iic Set.Icc ◌∈ᵖ◌ ◌≤ᵖ◌
+    iic_extend {b} hs = mk λ x hx y hy. dec (
+        Set.Subset.fold λ z hz. dec (
+          Set.Subset.unfold (out hs {x = Set.proj_iic b x} (dec hx) {y = Set.proj_iic b y} (dec hy))
+            (Set.proj_iic b z)
+            (dec (
+              in_and (min-le-min {d = x} (le_rfl {a = b}) (dec (hz ⬝₀)))
+                (min-le-min {d = z} (le_rfl {a = b}) (dec (hz ⬝₁)))))))
+
+    pub dom_restrict : {s t : Set α} (hs : OrdConnected s)
+        → OrdConnected (set_of λ (x : ↥ t). Set.dom_restrict t (◌∈ᵖ s) x)
+    unfolding Set Set.Icc Set.Subsetᵖ Set.dom_restrict ◌∈ᵖ◌ ◌≤ᵖ◌
+    dom_restrict hs = mk λ x hx y hy. in_all₂ λ z hz. out hs hx hy ⬝ z.0 ⬝ hz
 
 -- ── rulesets
-pub ruleset simps = (Set.pi-univ-Icc, Set.pi-univ-Iic, Set.pi-univ-Ici, Set.pi-univ-u_icc)
+pub ruleset simps = (Set.proj_ici-coe, Set.ici_extend-coe, Set.icc_extend_right, Set.proj_icc-val,
+    Set.proj_icc_left, Set.ici_extend_self, Set.icc_extend_left, Set.icc_extend-val,
+    Set.iic_extend_self, Set.range-proj_icc, Set.proj_iic-coe, Set.range-proj_iic,
+    Set.proj_icc_right, Set.range-proj_ici, Set.range-ici_extend, Set.iic_extend-coe,
+    Set.icc_extend-range, Set.proj_ici_self, Set.proj_iic_self, Set.range-iic_extend)

@@ -1,314 +1,229 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A text that does not parse, made to parse for the editor. What cannot be read is put aside: blanks stand in its place, byte for
-//! byte, so every other byte offset stays, and a hole stands there if a term can.
+//! One step at a hole: the term in it replaces the hole, applied to holes if need be; an empty hole gets the form that its type asks for.
 
-use crate::error::{SyntaxError, SyntaxErrorKind};
+use super::{Edit, Surface, SurfaceAnalysis, recovery};
 use crate::span::Span;
-use std::ops::Range;
+use antt_ide::Analysis;
 
-/// How many parses are tried before all from the first error on is put aside.
-const READINGS: usize = 96;
+/// How many arguments are tried, at most, beyond those that the term's type shows.
+const HIDDEN: usize = 3;
+/// And how many in all, beside the likely number.
+const MOST: usize = 8;
 
-pub(super) struct Mended {
-    /// as long as the text that was written
-    pub(super) text: String,
-    /// why stretches were put aside
-    pub(super) errors: Vec<SyntaxError>,
-    pub(super) aside: Vec<Aside>,
-}
+const NO_STEP: &str = "antt has no first step for this goal. Write a constructor or a function in the hole, as in `{! f !}`";
 
-/// A stretch that was put aside.
-pub(super) struct Aside {
-    pub(super) span: Span,
-    /// of a stretch that begins a line and is all blanks: its first word after the [`MARKS`]; of a signature, the declared name
-    pub(super) declares: Option<String>,
-}
-
-const MARKS: [&str; 8] = [
-    "pub",
-    "unfoldable",
-    "abbrev",
-    "instance",
-    "pattern",
-    "axiom",
-    "data",
-    "record",
-];
-
-/// What stands at the beginning of the blanks.
-type With = &'static str;
-const NOTHING: With = "";
-const HOLE: With = "?";
-const HOLE_APART: With = " ?";
-
-/// `None` if `written` parses, if it cannot be made to, or if a `use … syntax` line is at fault. `read` parses a text. The items are mended from the top: a try counts if
-/// all down to the end of its item parses.
-pub(super) fn mended(
-    written: &str,
-    read: &dyn Fn(&str) -> Result<(), SyntaxError>,
-) -> Option<Mended> {
-    let first = read(written).err()?;
-    let left = std::cell::Cell::new(READINGS);
-    let error_in = |text: &str| {
-        left.set(left.get().saturating_sub(1));
-        read(text).err()
-    };
-    let mut so_far = Mended {
-        text: written.to_owned(),
-        errors: Vec::new(),
-        aside: Vec::new(),
-    };
-    let mut next = Some(first.clone());
-    while let Some(mut error) = next.take_if(|it| it.kind != SyntaxErrorKind::ResourceLimit) {
-        let (text, plain) = (&so_far.text, without_comments(&so_far.text));
-        let lines = Lines::of(&plain);
-        let item = |line: usize| lines.item_around(&plain, lines.0[line].start);
-        // (the lexer's errors come before the parser's, wherever they stand, so look for an earlier one above)
-        while let Some(line) = lines.blamed(error.span.start as usize)[0]
-            && let above = lines.0[lines.outermost(line)].start
-            && left.get() > 0
-            && let Some(earlier) = error_in(&text[..above])
-            && earlier.span.start < error.span.start
-        {
-            error = earlier;
+impl Surface {
+    /// The edit that takes one step at the hole that touches `offset`. `{! e !}` becomes `e` if that fits, else `e` applied to as many holes as fit. An empty hole
+    /// at a function or path type becomes a `λ`, at a product a tuple of holes, and at a record type a record of holes. `seen` is this front end's analysis of `text`. Each try costs a check of the edited text; mostly
+    /// there are one or two, and up to ten before a refusal. `Err`: why there is none, in words.
+    pub fn refine(
+        &self,
+        (path, text): (&str, &str),
+        seen: &SurfaceAnalysis,
+        offset: u32,
+    ) -> Result<Edit, String> {
+        let (hole, goals) = seen.written_hole_at(offset)?;
+        if seen.is_in_a_probe(*hole) {
+            return Err(super::IN_A_PROBE.to_owned());
         }
-        let blamed = lines.blamed(error.span.start as usize);
-        let at_fault = |line: &usize| error_in(&text[..item(*line).end]).is_some();
-        let is_blank =
-            |it: &Range<usize>| text.get(it.clone()).is_some_and(|it| it.trim().is_empty());
-        // (a tab, say)
-        let odd = Some(error.span.start as usize..error.span.end as usize).filter(is_blank);
-        let odd = odd.map(|it| (lines.item_around(&plain, it.start).end, it, NOTHING));
-        let by_lines = (blamed.into_iter().flatten().filter(at_fault)).flat_map(|line| {
-            let end = item(line).end;
-            tries(&plain, &lines, line).map(move |(stretch, with)| (end, stretch, with))
-        });
-        let found = (odd.into_iter().chain(by_lines))
-            .filter(|(_, it, with)| !it.is_empty() && (*with != HOLE_APART || is_blank(it)))
-            .take_while(|_| left.get() > 0)
-            .find_map(|(end, stretch, with)| {
-                let tried = put_aside(text, &stretch, with);
-                let parses = error_in(&tried[..end.max(stretch.end)]).is_none();
-                (parses && tried != *text).then_some((tried, stretch, with))
-            });
-        let Some((tried, stretch, with)) = found else {
-            next = Some(error);
-            break;
+        let (from, to) = (hole.start as usize, hole.end as usize);
+        let term = super::in_the_hole(text, *hole);
+        let plain = recovery::without_comments(text);
+        if text[from..to] != plain[from..to] {
+            return Err(super::A_COMMENT.to_owned());
+        }
+        // (a `do` block is read by columns: if its first statement is on the first of several lines, it keeps its column)
+        let first = term.split_once('\n').map_or("", |it| it.0.trim_end());
+        let before = match first.rsplit(['(', ' ']).skip(1).any(|it| it == "do") {
+            true => text[from..term.as_ptr() as usize - text.as_ptr() as usize].replace("{!", "  "),
+            false => String::new(),
         };
-        // (a `use … syntax` line can't be put aside: the text below would parse differently)
-        let mut words = plain[stretch.clone()].split(|c: char| !c.is_alphabetic());
-        if with == NOTHING && words.any(|it| it == "use") && words.any(|it| it == "syntax") {
+        let opens = term.len() - term.trim_start_matches('(').len();
+        let lacks = std::cell::RefCell::new(Vec::new());
+        let tried = |term: &str| {
+            let new = seen.written_for(&plain, *hole, term, before.is_empty());
+            let (added, rest) = new.split_at(new.len() - new.trim_start_matches('(').len() - opens);
+            let before = before.get(added.len()..).unwrap_or_default();
+            let edit = Edit {
+                span: (*hole).into(),
+                text: format!("{added}{before}{rest}"),
+            };
+            let checked = self.check((path, text), &edit)?;
+            let Some(refusal) = edit.refused(&checked) else {
+                let open = super::split::left_open(&edit.written(), goals, &checked);
+                return open.map_or(Ok(edit), Err);
+            };
+            lacks.replace(fields_lacking(refusal));
+            Err(crate::report::abridged(&refusal.words()))
+        };
+        let goal = (goals.first())
+            .and_then(|g| g.computed.clone().or(Some(g.goal.as_ref()?.glued.clone())));
+        let goal = goal.unwrap_or_default();
+        if term.is_empty() {
+            let taken = seen.names_at(hole.start);
+            let taken = |name: &str| taken.iter().any(|it| it.0 == name);
+            if let Some(form) = introduction(&goal, &taken) {
+                // (the goal shows implicit arguments as explicit ones and a λ skips them: if refused, bind the first alone)
+                let first = (form.strip_prefix("λ ")).and_then(|it| Some(it.split_once(' ')?.0));
+                let shorter = first.filter(|it| !it.ends_with('.'));
+                let shorter = || tried(&format!("λ {}. ?", shorter?)).ok();
+                return tried(&form).or_else(|why| shorter().ok_or(why));
+            }
+            // (`record {}` is a type too)
+            if !goal.starts_with("Type ")
+                && let Ok(edit) = tried("record {}")
+            {
+                return Ok(edit);
+            }
+            let fields = lacks.take();
+            if !fields.is_empty() {
+                let each = fields.iter().map(|field| format!("{field} = ?"));
+                return tried(&format!("record {{ {} }}", Vec::from_iter(each).join("; ")));
+            }
+            // (a path is a function of a dimension)
+            let line = format!("λ {}. ?", super::split::fresh("i", &|it| !taken(it)));
+            return tried(&line).map_err(|_| NO_STEP.to_owned());
+        }
+        if (goals.iter().filter_map(|g| g.probe.as_ref())).all(|it| it.fits) {
+            return tried(term);
+        }
+        let at = term.as_ptr() as usize - text.as_ptr() as usize;
+        let hover = seen.type_of(antt_ide::Span::new(at, at + term.len()));
+        let its = hover.map(|it| match it.instantiated {
+            Some(ty) => ty,
+            None => {
+                (it.declared.split_once(" : ")).map_or(it.declared.clone(), |it| it.1.to_owned())
+            }
+        });
+        let shown = binders(&its.unwrap_or_default()).len();
+        let likely = shown.saturating_sub(binders(&goal).len()).max(1);
+        let words = parts(term, " ");
+        let is_of_an_operator = |word: &&str| {
+            let its = seen.hover((word.as_ptr() as usize - text.as_ptr() as usize) as u32);
+            let named = |it: &antt_ide::Hover| Some(it.declared.split_once(" : ")?.0.contains('◌'));
+            !word.contains(['◌', '(']) && its.as_ref().and_then(named) == Some(true)
+        };
+        let runs_on = words.iter().any(|it| ["λ", "let", "do"].contains(it));
+        // (`f ∘ g ?` would apply `g` alone, which is tried last)
+        let whole = runs_on || words.iter().any(is_of_an_operator);
+        let applied = |k: usize| match whole {
+            true => format!("({term}){}", " ?".repeat(k)),
+            false => format!("{term}{}", " ?".repeat(k)),
+        };
+        let others = (1..=(shown + HIDDEN).min(MOST)).filter(|k| *k != likely);
+        let last = (whole && !runs_on).then(|| format!("{term} ?"));
+        let mut others = others.map(applied).chain(last);
+        tried(&applied(likely)).or_else(|why| (others.find_map(|it| tried(&it).ok())).ok_or(why))
+    }
+}
+
+impl SurfaceAnalysis {
+    /// `term`, in parentheses if it needs them in the place of `hole`. `plain`: the text without its comments. `as_closed`: whether parentheses that already enclose `term` are enough.
+    pub(super) fn written_for(
+        &self,
+        plain: &str,
+        hole: Span,
+        term: &str,
+        as_closed: bool,
+    ) -> String {
+        let apart = plain[..hole.start as usize].ends_with(|c: char| c.is_whitespace() || c == '(')
+            && !plain[hole.end as usize..]
+                .starts_with(|c: char| !c.is_whitespace() && !")}⦄;,".contains(c));
+        let word = !term.contains(|c: char| c.is_whitespace() || "([{⦃".contains(c));
+        let closed = term.starts_with('(') && parts(term, ")").len() == 1;
+        match closed && as_closed || apart && (word || self.sides_of(plain, hole).is_some()) {
+            true => term.to_owned(),
+            false => format!("({term})"),
+        }
+    }
+}
+
+/// The fields that a record value lacks, if that is why it is refused.
+fn fields_lacking(refusal: &crate::elab::error::ElabError) -> Vec<String> {
+    use crate::matter::{Matter, type_mismatch::Finding};
+    let Some(Matter::TypeMismatch(finding)) = refusal.message.matter() else {
+        return Vec::new();
+    };
+    match &**finding {
+        Finding::MissingField { fields, .. } | Finding::MissingFieldsOfARecord { fields, .. } => {
+            Vec::from_iter(fields.iter().map(|it| it.spelled().to_owned()))
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// `text` cut at each `by` that stands in no bracket and no quoted text.
+pub(super) fn parts<'t>(text: &'t str, by: &str) -> Vec<&'t str> {
+    let (mut all, mut from, mut depth) = (Vec::new(), 0, 0i32);
+    for (at, c) in outside_quotes(text) {
+        depth += i32::from("([{⦃‹".contains(c)) - i32::from(")]}⦄›".contains(c));
+        if depth == 0 && at >= from && text[at..].starts_with(by) {
+            all.push(text[from..at].trim());
+            from = at + by.len();
+        }
+    }
+    all.push(text[from..].trim());
+    all.retain(|it| !it.is_empty());
+    all
+}
+
+/// The characters of `text` that stand in no quoted text or byte literal, with their byte offsets.
+pub(super) fn outside_quotes(text: &str) -> impl Iterator<Item = (usize, char)> {
+    let (mut quotes, mut quoted_to) = (crate::token::Quotes::default(), 0);
+    text.char_indices().filter(move |&(at, _)| {
+        if quoted_to <= at {
+            quoted_to = quotes.text_at(text, at).unwrap_or(at);
+        }
+        quoted_to <= at
+    })
+}
+
+/// The explicit arguments that the printed type `ty` shows, each with its name if it has one.
+fn binders(ty: &str) -> Vec<Option<&str>> {
+    fn names<'t>(group: &&'t str) -> Option<std::str::SplitWhitespace<'t>> {
+        let inside = group.strip_prefix('(')?.strip_suffix(')')?;
+        let [names, _, ..] = parts(inside, " : ")[..] else {
             return None;
-        }
-        let is_an_item = with == NOTHING && lines.0.iter().any(|it| it.start == stretch.start);
-        let is_a_mark = |word: &&str| MARKS.contains(word);
-        let declares = (plain[stretch.clone()].split_whitespace()).find(|word| !is_a_mark(word));
-        let span = Span::new(stretch.start, stretch.end);
-        (so_far.aside).retain(|it| it.span.start < span.start);
-        so_far.aside.push(Aside {
-            span,
-            declares: declares.filter(|_| is_an_item).map(str::to_owned),
-        });
-        if !so_far.errors.contains(&error) {
-            so_far.errors.push(error);
-        }
-        next = error_in(&tried);
-        so_far.text = tried;
-    }
-    let Some(error) = next else {
-        return Some(so_far);
-    };
-    // (no try held: all from this top-level item on is put aside)
-    let plain = without_comments(&so_far.text);
-    let lines = Lines::of(&plain);
-    let line = lines.blamed(error.span.start as usize)[0]?;
-    let rest = lines.0[lines.outermost(line)].start..written.len();
-    so_far.text = put_aside(&so_far.text, &rest, NOTHING);
-    read(&so_far.text).ok()?;
-    let span = Span::new(rest.start, rest.end);
-    (so_far.aside).retain(|it| it.span.start < span.start);
-    let declares = None;
-    so_far.aside.push(Aside { span, declares });
-    so_far.errors.push(error);
-    Some(so_far)
-}
-
-/// `text` with blanks for its comments, except an unclosed `{-`.
-pub(super) fn without_comments(text: &str) -> String {
-    let mut plain = text.as_bytes().to_vec();
-    let ends = |(_, it): &(_, _)| *it != crate::token::Comment::Block { closed: false };
-    for (at, _) in crate::token::comments(text, 0, text.len()).filter(ends) {
-        let bytes = plain[at.start as usize..at.end as usize].iter_mut();
-        bytes.filter(|it| **it != b'\n').for_each(|it| *it = b' ');
-    }
-    String::from_utf8(plain).expect("whole characters were replaced")
-}
-
-fn put_aside(text: &str, stretch: &Range<usize>, with: With) -> String {
-    let blank = |byte: u8| if byte == b'\n' { '\n' } else { ' ' };
-    let mut blanks: String = text[stretch.clone()].bytes().map(blank).collect();
-    blanks.replace_range(..with.len(), with);
-    [&text[..stretch.start], &blanks, &text[stretch.end..]].concat()
-}
-
-/// The stretches to try where `line` is blamed, from it outward.
-fn tries<'t>(
-    text: &'t str,
-    lines: &'t Lines,
-    line: usize,
-) -> impl Iterator<Item = (Range<usize>, With)> + 't {
-    std::iter::successors(Some(line), |it| lines.above(*it)).flat_map(move |it| {
-        let whole = lines.with_what_continues(it);
-        // (a last line that begins with a closing bracket may close what was opened above)
-        let last = text[whole.clone()].rsplit_once('\n');
-        let short = last.filter(|(_, last)| closes(last.trim_start()));
-        let short = whole.start..whole.start + short.map_or(0, |(it, _)| it.trim_end().len());
-        // (in a `do` block a hole can stand for all the lines that are left)
-        let rest = (lines.above(it)).map(|above| whole.start..lines.with_what_continues(above).end);
-        (probes(text, &whole).take(4).map(|inside| (inside, NOTHING)))
-            .chain(right_sides(text, &short))
-            .chain(right_sides(text, &whole))
-            .chain(rest.map(|rest| (rest, HOLE)))
-            .chain([(whole, NOTHING)])
-    })
-}
-
-/// What each outermost `{! … !}` in `within` holds, if anything.
-fn probes<'t>(
-    text: &'t str,
-    within: &Range<usize>,
-) -> impl Iterator<Item = Range<usize>> + use<'t> {
-    let (mut depth, mut from) = (0usize, 0);
-    let end = within.end.saturating_sub(1);
-    (within.start..end).filter_map(move |at| {
-        match &text.as_bytes()[at..at + 2] {
-            b"{!" => {
-                from = if depth == 0 { at + 2 } else { from };
-                depth += 1;
-            }
-            b"!}" if depth > 0 && at >= from => {
-                depth -= 1;
-                let holds = depth == 0 && !text[from..at].trim().is_empty();
-                return holds.then_some(from..at);
-            }
-            _ => {}
-        }
-        None
-    })
-}
-
-/// What follows the first `=`, `←` or `↦` of `within` that stands in no bracket: up to a `where`, and up to the end. Where nothing follows, a blank that
-/// has room for a hole.
-fn right_sides(
-    text: &str,
-    within: &Range<usize>,
-) -> impl Iterator<Item = (Range<usize>, With)> + use<> {
-    let place = |word: &str| word.as_ptr() as usize - text.as_ptr() as usize;
-    let mut words = text[within.clone()].split_whitespace();
-    let mut depth = 0i32;
-    let sign = words.find(|word| {
-        let found = depth == 0 && matches!(*word, "=" | "←" | "↦");
-        depth += word.matches(['(', '[', '{', '⦃']).count() as i32;
-        depth -= word.matches([')', ']', '}', '⦄']).count() as i32;
-        found
-    });
-    let after = sign.map(|sign| place(sign) + sign.len());
-    let first = words.clone().next().filter(|word| *word != "where");
-    let sides = match (after, first) {
-        (Some(_), Some(first)) => {
-            let cut = words.find(|word| *word == "where").map(place);
-            let cut = cut.map(|cut| text[..cut].trim_end().len());
-            [cut, Some(within.end)].map(|end| Some((place(first)..end?, HOLE)))
-        }
-        // (the last line break before what follows stays)
-        (Some(after), None) => {
-            let rest = &text[after..];
-            let blanks = &rest[..rest.len() - rest.trim_start().len()];
-            let is_the_end = blanks.len() == rest.len();
-            let room = (blanks.rfind('\n').filter(|_| !is_the_end)).unwrap_or(blanks.len());
-            let fits = blanks.is_ascii() && room >= HOLE_APART.len();
-            let there = after..after + HOLE_APART.len();
-            [fits.then_some((there, HOLE_APART)), None]
-        }
-        (None, _) => [None, None],
-    };
-    sides.into_iter().flatten()
-}
-
-fn closes(words: &str) -> bool {
-    words.starts_with([')', ']', '}', '⦄']) || words.starts_with("!}")
-}
-
-/// A line that is not blank.
-struct Line {
-    /// its first character
-    start: usize,
-    /// just past its last character
-    end: usize,
-    /// in bytes; one more if it begins with a closing bracket, which may stand at its block's column and continues the line above
-    indent: usize,
-}
-
-/// The lines of a text that has no comments ([`without_comments`]).
-pub(super) struct Lines(Vec<Line>);
-
-impl Lines {
-    pub(super) fn of(text: &str) -> Lines {
-        let mut from = 0;
-        let all = text.split_inclusive('\n').filter_map(|line| {
-            let begins = from;
-            from += line.len();
-            let words = line.trim_start();
-            let indent = line.len() - words.len();
-            (!words.is_empty()).then(|| Line {
-                start: begins + indent,
-                end: begins + line.trim_end().len(),
-                indent: indent + usize::from(closes(words)),
-            })
-        });
-        Lines(all.collect())
-    }
-
-    /// The lines to blame for an error at `at`. An error at a line's first character mostly says that the line before it is unfinished.
-    fn blamed(&self, at: usize) -> [Option<usize>; 2] {
-        let begun = self.0.partition_point(|line| line.start < at);
-        let here = self.0.get(begun).is_some_and(|line| line.start == at);
-        let (before, here) = (begun.checked_sub(1), here.then_some(begun));
-        [before.or(here), before.and(here)]
-    }
-
-    /// The line with those below it that are indented further.
-    fn with_what_continues(&self, line: usize) -> Range<usize> {
-        let further = |next: &&Line| next.indent > self.0[line].indent;
-        let last = self.0[line + 1..].iter().take_while(further).last();
-        self.0[line].start..last.unwrap_or(&self.0[line]).end
-    }
-
-    /// The nearest line above that is indented less.
-    fn above(&self, line: usize) -> Option<usize> {
-        let indent = Some(self.0[line].indent).filter(|it| *it > 0)?;
-        self.0[..line].iter().rposition(|it| it.indent < indent)
-    }
-
-    fn outermost(&self, line: usize) -> usize {
-        let up = std::iter::successors(Some(line), |it| self.above(*it));
-        up.last().unwrap_or(line)
-    }
-
-    /// The signature, clause or other item of the file, or of a `module` or `mutual` block, in which `at` lies, with the blanks after it.
-    pub(super) fn item_around(&self, text: &str, at: usize) -> Range<usize> {
-        let begun = self.0.partition_point(|line| line.start <= at);
-        let holds_items = |line: &usize| {
-            let mut words = text[self.0[*line].start..].split_whitespace();
-            let first = words.find(|it| *it != "pub");
-            matches!(first, Some("module" | "mod" | "mutual"))
         };
-        let up = |it: &usize| self.above(*it).filter(|above| !holds_items(above));
-        let line = std::iter::successors(begun.checked_sub(1), up).last();
-        let whole = line.map_or(0..0, |line| self.with_what_continues(line));
-        let next = self.0.partition_point(|line| line.start < whole.end);
-        whole.start..self.0.get(next).map_or(text.len(), |line| line.start)
+        Some(names.split_whitespace())
+    }
+    let mut domains = parts(ty, " → ");
+    domains.pop();
+    let mut all = Vec::new();
+    for domain in domains {
+        let groups = parts(domain, " ");
+        let binds = |group: &&str| group.starts_with(['{', '⦃']) || names(group).is_some();
+        match groups.iter().all(binds) {
+            true => all.extend(groups.iter().filter_map(names).flatten().map(Some)),
+            false => all.push(None),
+        }
+    }
+    all
+}
+
+/// `λ x y. ?` for a function type, `(? , ?)` for a product.
+fn introduction(goal: &str, taken: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
+    for binder in binders(goal) {
+        let stem = binder.filter(|it| *it != "_").unwrap_or("x");
+        let free = |it: &str| !taken(it) && !names.iter().any(|name| name == it);
+        names.push(super::split::fresh(stem, &free));
+    }
+    let factors = parts(goal, " × ").len();
+    match (names.is_empty(), factors) {
+        (false, _) => Some(format!("λ {}. ?", names.join(" "))),
+        (true, 2..) => Some(format!("({})", vec!["?"; factors].join(" , "))),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_bracket_in_a_quoted_text_is_no_bracket() {
+        let words = super::parts(r#"("(" ++ a) ++ (b'(' ++ ")")"#, " ");
+        assert_eq!(words, [r#"("(" ++ a)"#, "++", r#"(b'(' ++ ")")"#]);
     }
 }

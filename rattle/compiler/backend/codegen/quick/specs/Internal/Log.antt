@@ -1,186 +1,270 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the builder's private functions do to its tables.
+-- What `promote.rt` notes before it chooses.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Open use BindsHere, count, unknown
-from Rattle.flat.specs.View use program_of
+from Prim.Native.Nat use max, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Cells use Peeks, before, is_halved
+from Rattle.flat.specs.Internal.Promoting use IsAccess, keeps_whole
+from Rattle.flat.specs.View use number_of, program_of
 from Rattle.flat.types use
-    builder-Builder as Builder, builder-Change as Change, builder-Knowledge as Knowledge,
-    builder-Target as Target
-from Rattle.flat_ir.specs.Program use op_at
-from Rattle.flat_ir.types use Kind
-from native.Bool use eqb, leb
-from native.List use get_elem?, length, set
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use [], ◌++◌, ◌∷◌
+    builder-Builder as Builder, promote-Accesses as Accesses, promote-Promoter as Promoter
+from Rattle.flat_ir.specs.Operators use widened
+from Rattle.flat_ir.specs.Program use IsShaped, kind_at, op_at, third
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.flat_rules.specs.Rebuilt use HasWord, may_be_dropped, missing
+from Rattle.limits.specs.TheConstants use MAX_FLAT_PROMOTED_BYTES
+from native.List use get_elem?, get_or, length, set
+from std.Bool use Bool, cond, false, true
+from std.List use List
 from std.Logic use ◌⊎◌
-from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub restored : Knowledge → Change → (now : ℕ) (still_holds : Bool) → Knowledge
-restored known change now still_holds = record known {
-  value = change.value;
-  since = cond still_holds change.since 0;
-  changed = cond (eqb change.since 0) change.changed now;
+abbrev pub unused : Accesses
+unused = record {
+  is_used = false;
+  escapes = false;
+  halved = 0;
+  singles = 0;
+  doubles = 0;
+  by_parts = false;
+  is_peeked = false;
+  is_loaded = false;
+  stores = 0;
+  first = missing;
 }
 
-abbrev pub renewed : Change → (latest : Knowledge) (now : ℕ) → Change
-renewed change latest now = record change {
-  from = latest.changed;
-  until = now - 1;
-  value = latest.value;
-  since = latest.since;
-}
+abbrev pub access_of : List Accesses → (object : ℕ) → Accesses
+access_of accesses object = get_or accesses object unused
 
--- The same change, or one that keeps what is known now.
-abbrev pub IsRenewal : Builder → (was it : Change) → Type 0
-IsRenewal b was it =
-    (it ≡ was)
-    ⊎ ((latest : Knowledge) × (get_elem? b.variables was.variable ≡ some latest)
-        × (it ≡ renewed was latest (count b)))
+abbrev pub size_of : Builder → (object : ℕ) → ℕ
+size_of b object = (get_or b.objects object (record { size = 0; align = 0; outer = 0 })).size
 
-abbrev pub was_read : Builder → Change → Bool
-was_read b change =
-    let op = op_at (program_of b) change.value in
-    elim op.kind [ Kind.Get ↦ eqb op.c change.variable | _ ↦ false ]
+abbrev pub words_of : Builder → (object : ℕ) → ℕ
+words_of b object = (size_of b object + 7) / 8
 
-abbrev pub may_hold : Builder → Change → (position : ℕ) (is_only_way : Bool) → Bool
-may_hold b change position is_only_way =
-    is_only_way && leb change.from position && leb position change.until && not (was_read b change)
+pub record Raises (old new : List ℕ) (index level : ℕ) : Type 0 where
+  pub is_set : new ≡ set old index (max (get_or old index 0) level)
 
--- What is known of the variable, if it exists.
-abbrev pub IsEntry : Builder → (variable : ℕ) → Knowledge → Type 0
-IsEntry b variable it = variable < length b.variables → get_elem? b.variables variable ≡ some it
+abbrev pub Halves : (old new offset width : ℕ) → Type 0
+Halves old new offset width =
+    (size : ℕ)
+    → (offset + width ≤ size) × (size ≤ MAX_FLAT_PROMOTED_BYTES)
+    → old < 2 ^ ((size + 7) / 8)
+    → new < 2 ^ ((size + 7) / 8)
 
-abbrev pub IsFirstAfter : Builder → (position start : ℕ) → Type 0
-IsFirstAfter b position start =
-    (start ≤ length b.changes)
-    × ((index : ℕ) (it : Change)
-        → get_elem? b.changes index ≡ some it
-        → (start ≤ index → position < it.position) × (index + 1 ≡ start → it.position ≤ position))
+abbrev pub KeepsWidths : (old new : Accesses) → Type 0
+KeepsWidths old new = old.by_parts ≡ true → new.by_parts ≡ true
 
-mod _ (old new : Builder) where
-  pub record ForgetsBelow (index : ℕ) : Type 0 where
-    pub keeps : new ≡ record old { variables = new.variables }
-    pub same_count : length new.variables ≡ length old.variables
-    pub each : (variable : ℕ) (now : Knowledge)
-        → get_elem? new.variables variable ≡ some now
-        → (was : Knowledge) × (get_elem? old.variables variable ≡ some was)
-          × (now.is_float ≡ was.is_float)
-          × (variable < index → now ≡ unknown was.is_float)
+abbrev pub HasWidth : Accesses → (offset width : ℕ) (Else : Type 0) → Type 0
+HasWidth it offset width Else = it.by_parts ≡ false → (width ≡ 16) × (offset % 16 ≡ 0) ⊎ Else
 
-  pub record Numbers (variable : ℕ) : Type 0 where
-    pub known : Knowledge
-    pub is_known : get_elem? old.variables variable ≡ some known
-    pub numbers :
-        (¬ (known.number ≡ 2 ^ 32 - 1) × (new ≡ old))
-        ⊎ ((known.number ≡ 2 ^ 32 - 1)
-            × (new.variables ≡ set old.variables variable
-                  (record known { number = old.read_count }))
-            × (new.read_count ≡ (old.read_count + 1) % 2 ^ 32)
-            × (new ≡ record old { variables = new.variables; read_count = new.read_count }))
+abbrev pub NotesWidth : (old new : Accesses) (offset width : ℕ) (Else : Type 0) → Type 0
+NotesWidth old new offset width Else = KeepsWidths old new × HasWidth new offset width Else
 
-  pub record Learns (variable value : ℕ) (is_final : Bool) : Type 0 where
-    pub known : Knowledge
-    pub is_known : get_elem? old.variables variable ≡ some known
-    pub position : ℕ
-    pub is_last : 0 < count old → position + 1 ≡ count old
-    pub logs :
-        new.changes ≡ old.changes ++ [
-          record {
-            variable = variable;
-            position = position;
-            from = known.changed;
-            until = position;
-            value = known.value;
-            since = known.since;
-            changed = known.changed;
-          },
-        ]
-    pub learns :
-        new.variables ≡ set old.variables variable (record known {
-          value = value;
-          since = cond is_final (2 ^ 32 - 1) position;
-          changed = position;
-        })
-    pub keeps : new ≡ record old { variables = new.variables; changes = new.changes }
+-- One object's entry has changed, and has lost nothing.
+pub record Notes (b : Builder) (old new : List Accesses) (object : ℕ) : Type 0 where
+  pub entry : Accesses
+  pub exists : object < length old
+  pub is_set : new ≡ set old object entry
+  pub escapes : (access_of old object).escapes ≡ true → entry.escapes ≡ true
+  pub first : entry.first ≡ (access_of old object).first
+  pub halved :
+      (access_of old object).halved < 2 ^ words_of b object → entry.halved < 2 ^ words_of b object
+  pub widths : KeepsWidths (access_of old object) entry
 
-  pub record RenewsFrom (start : ℕ) : Type 0 where
-    pub keeps : new ≡ record old { changes = new.changes }
-    pub same_length : length new.changes ≡ length old.changes
-    pub each : (index : ℕ) (it : Change)
-        → get_elem? new.changes index ≡ some it
-        → (was : Change) × (get_elem? old.changes index ≡ some was) × IsRenewal old was it
-    pub earlier : (at : ℕ) → at < start → get_elem? new.changes at ≡ get_elem? old.changes at
+abbrev pub IsValue : (marks : List ℕ) (index : ℕ) → Type 0
+IsValue marks index = (index ≡ 0) ⊎ (2 ≤ get_or marks index 0)
 
-  abbrev pub RenewsOne : (index : ℕ) → Type 0
-  RenewsOne index =
-      (new ≡ old)
-      ⊎ ((was : Change) × (get_elem? old.changes index ≡ some was)
-          × (it : Change) × IsRenewal old was it
-          × (new ≡ record old { changes = set old.changes index it }))
+mod _ (b : Builder) where
+  abbrev pub offset_of : Op → ℕ
+  offset_of op = (widened (op_at (program_of b) op.a).d + widened op.d) % 2 ^ 64
 
-  pub record Restores (change : Change) (still_holds : Bool) : Type 0 where
-    pub known : Knowledge
-    pub is_known : IsEntry old change.variable known
-    pub restores :
-        new.variables ≡ set old.variables change.variable
-          (restored known change (count old) still_holds)
-    pub keeps : new ≡ record old { variables = new.variables }
+  abbrev pub object_of : Op → ℕ
+  object_of op = (op_at (program_of b) op.a).c
 
-  mod _ (position : ℕ) (is_only_way : Bool) (start index kept : ℕ) where
-    -- The first change of its variable after the position, among those that have been looked at.
-    pub record IsUndone (change : Change) : Type 0 where
-      pub at : ℕ
-      pub is_seen : (start ≤ at) × (at < index)
-      pub is_there : get_elem? old.changes at ≡ some change
-      pub is_first : change.changed ≤ position
+  abbrev pub IsTame : List Accesses → (object : ℕ) → Type 0
+  IsTame accesses object =
+      ((access_of accesses object).escapes ≡ true) ⊎ (size_of b object ≤ MAX_FLAT_PROMOTED_BYTES)
 
-    abbrev pub IsLoggedAgain : Change → Type 0
-    IsLoggedAgain change =
-        (at : ℕ) × ((start ≤ at) × (at < kept))
-        × (get_elem? new.changes at ≡ some (record change { position = count old }))
+  abbrev pub IsNoted : List Accesses → Op → Type 0
+  IsNoted accesses op =
+      ((access_of accesses (object_of op)).escapes ≡ true)
+      ⊎ ((offset_of op + op.width ≤ size_of b (object_of op))
+          × (size_of b (object_of op) ≤ MAX_FLAT_PROMOTED_BYTES)
+          × HasWidth (access_of accesses (object_of op)) (offset_of op) op.width
+              (Peeks op (offset_of op)))
 
-    pub data IsRewound (variable : ℕ) (was now : Knowledge) : Type 0 where
-      untouched :
-          now ≡ was
-          → ((change : Change) → IsUndone change → ¬ (change.variable ≡ variable))
-          → IsRewound variable was now
-      undone : (change : Change)
-          → IsUndone change
-          → change.variable ≡ variable
-          → now ≡ restored was change (count old) (may_hold old change position is_only_way)
-          → (change.since ≡ 0) ⊎ IsLoggedAgain change
-          → IsRewound variable was now
-      forgotten : (change : Change)
-          → IsUndone change
-          → change.variable ≡ variable
-          → now ≡ restored was (record change { since = 0 }) (count old) false
-          → IsRewound variable was now
+  abbrev pub IsBased : Op → Type 0
+  IsBased op = IsAccess op × (op.b ≡ 0) × (kind_at (program_of b) op.a ≡ Kind.Frame)
 
-    pub record RewindsBelow : Type 0 where
-      pub in_order : (start ≤ kept) × (kept ≤ index)
-      pub keeps : new ≡ record old { variables = new.variables; changes = new.changes }
-      pub same_count : length new.variables ≡ length old.variables
-      pub variables : (variable : ℕ) (now : Knowledge)
-          → get_elem? new.variables variable ≡ some now
-          → (was : Knowledge) × (get_elem? old.variables variable ≡ some was)
-            × IsRewound variable was now
-      pub earlier : (at : ℕ) → at < start → get_elem? new.changes at ≡ get_elem? old.changes at
-      pub again : (at : ℕ) (it : Change)
-          → (start ≤ at) × (at < kept)
-          → get_elem? new.changes at ≡ some it
-          → (change : Change) × IsUndone change × (it ≡ record change { position = count old })
+  abbrev pub IsUnread : Op → Type 0
+  IsUnread op = (op.kind ≡ Kind.Set) × (number_of b op.c ≡ missing)
 
-  pub record Rewinds (position : ℕ) (is_only_way : Bool) : Type 0 where
-    pub start : ℕ
-    pub is_start : IsFirstAfter old position start
-    pub rewinds : RewindsBelow position is_only_way start (length old.changes) (length new.changes)
+  -- The objects that the operation names have entries.
+  pub record HasEntries (accesses : List Accesses) (op : Op) : Type 0 where
+    pub all_objects : length accesses ≡ length b.objects
+    pub own : op.kind ≡ Kind.Frame → op.c < length b.objects
+    pub base : kind_at (program_of b) op.a ≡ Kind.Frame → object_of op < length b.objects
 
-  abbrev pub PlacesLabel : (label : ℕ) → Target → (is_only_way : Bool) → Type 0
-  PlacesLabel label target is_only_way =
-      get_elem? old.targets label ≡ some target
-      → (is_only_way ≡ true → (target.jumps ≡ 1) × (old.is_reached ≡ false))
-      → BindsHere old new label
+  abbrev pub NotesAccess : (old new : List Accesses) → Op → Type 0
+  NotesAccess old new op =
+      (it : Notes b old new (object_of op)) × (it.entry.is_used ≡ (access_of old
+          (object_of op)).is_used)
+      × IsNoted new op
+
+  -- What becomes of the entries, and how the first operand is used.
+  abbrev pub NotesUse : (old new : List Accesses) → Op → (mark result : ℕ) → Type 0
+  NotesUse old new op mark result =
+      ((op.kind ≡ Kind.Frame)
+        × (result ≡ 3)
+        × (it : Notes b old new op.c) × (it.entry.is_used ≡ true)
+        × (2 ≤ mark → it.entry.escapes ≡ true))
+      ⊎ (IsBased op × (result ≡ 1) × NotesAccess old new op)
+      ⊎ (¬ (op.kind ≡ Kind.Frame) × (result ≡ 3) × (new ≡ old))
+
+  abbrev pub IsNeeded : (old new : List ℕ) → Op → (position mark : ℕ) → Bool → Type 0
+  IsNeeded old new op position mark result =
+      ((result ≡ false)
+        × (new ≡ old)
+        × (IsUnread op ⊎ ((mark ≡ 0) × ((may_be_dropped op.kind ≡ true) ⊎ (op.kind ≡ Kind.Frame)))))
+      ⊎ ((result ≡ true)
+          × (((op.kind ≡ Kind.Set) × ¬ (number_of b op.c ≡ missing) × Raises old new op.c position)
+              ⊎ (¬ (op.kind ≡ Kind.Set) × (new ≡ old) × (op.kind ≡ Kind.Frame → ¬ (mark ≡ 0)))))
+
+  mod _ (marks : List ℕ) where
+    abbrev pub IsDropped : (position : ℕ) → Type 0
+    IsDropped position =
+        get_or marks position 0 ≡ 0
+        → (may_be_dropped (kind_at (program_of b) position) ≡ true)
+          ⊎ IsUnread (op_at (program_of b) position)
+          ⊎ (kind_at (program_of b) position ≡ Kind.Frame)
+
+    abbrev pub IsSeenSet : (last_sets : List ℕ) (position : ℕ) → Type 0
+    IsSeenSet last_sets position =
+        let op = op_at (program_of b) position in
+        ¬ (get_or marks position 0 ≡ 0) × (op.kind ≡ Kind.Set)
+        → ¬ (number_of b op.c ≡ missing) × (position ≤ get_or last_sets op.c 0)
+
+    abbrev pub IsSeenFrame : List Accesses → (position : ℕ) → Type 0
+    IsSeenFrame accesses position =
+        let it = access_of accesses (op_at (program_of b) position).c in
+        ¬ (get_or marks position 0 ≡ 0) × (kind_at (program_of b) position ≡ Kind.Frame)
+        → (it.is_used ≡ true) × (2 ≤ get_or marks position 0 → it.escapes ≡ true)
+
+  abbrev pub HasOperands : (marks : List ℕ) → List Accesses → (position : ℕ) → Type 0
+  HasOperands marks accesses position =
+      let op = op_at (program_of b) position in
+      ¬ (get_or marks position 0 ≡ 0)
+      → (IsValue marks op.a ⊎ (IsBased op × ¬ (get_or marks op.a 0 ≡ 0) × IsNoted accesses op))
+        × IsValue marks op.b
+        × IsValue marks (third op)
+
+  mod _ (marks : List ℕ) (accesses : List Accesses) (last_sets : List ℕ) where
+    abbrev mark : ℕ → ℕ
+    mark index = get_or marks index 0
+
+    -- The operations from this position on have been seen.
+    pub record IsMarked (from : ℕ) : Type 0 where
+      pub all_ops : length marks ≡ length b.ops
+      pub all_objects : length accesses ≡ length b.objects
+      pub all_variables : length last_sets ≡ length b.variables
+      pub words : (index : ℕ) → index < from → ¬ (mark index ≡ 0) → HasWord (program_of b) index
+      pub pending : (index : ℕ)
+          → (0 < index) × (index < from)
+          → ¬ (mark index ≡ 0) × (kind_at (program_of b) index ≡ Kind.Frame)
+          → (2 ≤ mark index) ⊎ IsTame accesses (op_at (program_of b) index).c
+      pub tame : (object : ℕ) → (access_of accesses object).is_used ≡ true → IsTame accesses object
+      pub fresh : (object : ℕ)
+          → ((access_of accesses object).first ≡ missing)
+            × ((access_of accesses object).halved < 2 ^ words_of b object)
+      pub dropped :
+          (position : ℕ) → (from ≤ position) × (position < length b.ops) → IsDropped marks position
+      pub operands : (position : ℕ) → from ≤ position → HasOperands marks accesses position
+      pub sets : (position : ℕ) → from ≤ position → IsSeenSet marks last_sets position
+      pub frames : (position : ℕ) → from ≤ position → IsSeenFrame marks accesses position
+
+  abbrev pub HasMarked : Promoter → (from : ℕ) → Type 0
+  HasMarked p from = IsShaped (program_of b) → IsMarked p.values p.accesses p.last_sets from
+
+-- An entry for each operation, object and variable.
+abbrev pub HasTables : Builder → Promoter → Type 0
+HasTables b p =
+    (length p.values ≡ length b.ops)
+    × (length p.accesses ≡ length b.objects)
+    × (length p.last_sets ≡ length b.variables)
+
+-- ## Choosing
+
+pub record AddsVariables (old new : Builder) : Type 0 where
+  pub keeps : new ≡ record old { variables = new.variables }
+  pub are_more : length old.variables ≤ length new.variables
+  pub fit : length old.variables < 2 ^ 32 → length new.variables < 2 ^ 32
+  pub same : (variable : ℕ)
+      → variable < length old.variables
+      → get_elem? new.variables variable ≡ get_elem? old.variables variable
+  pub numbers : (variable : ℕ) → number_of new variable ≡ number_of old variable
+
+abbrev pub AddsFloats : (old new : Builder) → Type 0
+AddsFloats old new =
+    (variable : ℕ)
+    → (length old.variables ≤ variable) × (variable < length new.variables)
+    → (program_of new).is_float variable ≡ true
+
+abbrev pub AddsWord : (old new : Builder) (halved word : ℕ) → Type 0
+AddsWord old new halved word =
+    AddsVariables old new
+    × (length new.variables ≡ length old.variables + cond (is_halved halved (word % 32)) 2 1)
+
+abbrev pub AddsCells : (old new : Builder) (halved words : ℕ) → Type 0
+AddsCells old new halved words =
+    AddsVariables old new
+    × (words ≤ 32 → length new.variables ≡ length old.variables + before halved words)
+
+mod _ (old new : Builder) (noted chosen : List Accesses) where
+  abbrev pub end_of : (object : ℕ) → ℕ
+  end_of object =
+      (access_of chosen object).first
+      + before (access_of chosen object).halved (words_of old object)
+
+  abbrev pub IsPromoted : (object : ℕ) → Type 0
+  IsPromoted object = ¬ ((access_of chosen object).first ≡ missing)
+
+  pub record HasVariables (object next : ℕ) : Type 0 where
+    pub is_early : object < next
+    pub is_used : (access_of noted object).is_used ≡ true
+    pub stays : (access_of noted object).escapes ≡ false
+    pub are_new : length old.variables ≤ (access_of chosen object).first
+    pub exist : end_of object ≤ length new.variables
+    pub are_floats :
+        keeps_whole (access_of noted object) ≡ true
+        → (variable : ℕ) → ((access_of chosen object).first ≤ variable) × (variable < end_of object)
+        → (program_of new).is_float variable ≡ true
+
+  -- The objects below this one have their variables.
+  pub record IsChoosing (next : ℕ) : Type 0 where
+    pub all_objects : length chosen ≡ length noted
+    pub same : (object : ℕ)
+        → access_of chosen object
+          ≡ record (access_of noted object) { first = (access_of chosen object).first }
+    pub are_few : length old.variables < 2 ^ 32 → length new.variables < 2 ^ 32
+    pub promoted : (object : ℕ) → IsPromoted object → HasVariables object next
+    pub apart : (object later : ℕ)
+        → object < later
+        → IsPromoted object × IsPromoted later
+        → end_of object ≤ (access_of chosen later).first
+
+-- What `choose` needs of the marks.
+abbrev pub AreFresh : Builder → List Accesses → Type 0
+AreFresh b accesses =
+    (object : ℕ)
+    → ((access_of accesses object).first ≡ missing)
+      × ((access_of accesses object).halved < 2 ^ words_of b object)
+      × ((access_of accesses object).is_used ≡ true → IsTame b accesses object)
+
+abbrev pub HasChosen : (p q : Promoter) (old new : Builder) (promotes : Bool) (next : ℕ) → Type 0
+HasChosen p q old new promotes next =
+    (q ≡ record p { accesses = q.accesses })
+    × AddsVariables old new
+    × (promotes ≡ false → new ≡ old)
+    × (AreFresh old p.accesses → IsChoosing old new p.accesses q.accesses next)

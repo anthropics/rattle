@@ -3,357 +3,384 @@
 -- Authors: Ziyan Wei, Anatole Dedecker
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bourbaki Strict Maps
+-- # Strict Group Homomorphisms
 --
--- This file defines Bourbaki strict maps (`IsStrictMap`) and proves some of their
--- basic properties.
+-- In this file, we study homomorphisms of topological groups which are *strict* in the sense
+-- of `IsStrictMap`.
 --
--- A map `f : X → Y` between topological spaces is called *strict* in the sense of Bourbaki
--- if the natural corestriction to its image (i.e., `Set.range_factorization f`) is a quotient map.
--- Equivalently, these are precisely the maps for which the first isomorphism
--- theorem yields a homeomorphism: the canonical bijection `X ⧸ Setoid.ker f ≃ range f`
--- is a homeomorphism if and only if `f` is strict. This provides a natural
--- generalization of quotient maps to non-surjective maps.
---
--- Many important classes of maps are automatically continuous strict maps, including:
--- - continuous open maps (`IsOpenMap.is_strict_map`);
--- - continuous closed maps (`IsClosedMap.is_strict_map`).
---
--- ## Equivalent characterizations
---
--- We provide several equivalent ways to characterize a strict map `f`:
--- * `IsStrictMap.iff_IsHomeomorph-quotient_ker_equiv_range`: `f` is strict if and only if
---   the canonical bijection `Quotient (Setoid.ker f) ≃ Set.range f` is a homeomorphism.
--- * `IsStrictMap.iff_IsEmbedding-ker_lift`: `f` is strict if and only if
---   the canonical injection `Quotient (Setoid.ker f) → Y` (`Setoid.ker_lift f`) is an embedding.
+-- We provide specialized variations of general facts about `IsStrictMap` for convenience.
+-- But we also show that strict group homomorphisms enjoy some extra properties compared to general
+-- strict maps. Namely, we provide:
+-- * `MonoidHom.IsStrictMap-iff_IsOpenQuotientMap-range_restrict`: `f` is a strict group
+--   homomorphism if and only if the `MonoidHom.range_restrict` of `f` is an *open* quotient map.
+--   This ultimately relies on `MonoidHom.IsOpenQuotientMap-of_IsQuotientMap`.
+-- * `MonoidHom.IsStrictMap-prod_map`: The product (in the sense of `MonoidHom.prod_map`) of strict
+--   group homomorphisms is strict. Note that this result is false for general maps; what makes
+--   things work in our context is that, unlike `IsQuotientMap`, `IsOpenQuotientMap` is stable under
+--   product.
 
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Subgroup.Ker use AddMonoidHom-normal_ker, MonoidHom-normal_ker
+use mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid
+use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
+use mathlib.Algebra.Quotient.HasQuotient
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Set.Image.Surjective
-use mathlib.Logic.Equiv.Defs.EquivLike
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Order.Setoid.Basic use Setoid-complete_lattice
-use mathlib.Order.Setoid.Basic.Setoid
+use mathlib.Basic.FunLike.Equiv.EquivLike
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.GroupTheory.Coset.Defs use
+    QuotientAddGroup-has_quotient_add_subgroup, QuotientGroup-has_quotient_subgroup
+from mathlib.GroupTheory.QuotientGroup.Defs use
+    QuotientAddGroup-Quotient-add_group, QuotientGroup-Quotient-group
+use mathlib.Logic.Function.Defs.Function
+from mathlib.Prelude.Algebra use
+    AddEquiv-equiv_like-coe, AddGroup, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddSubgroup-add_subgroup_class, AddSubgroup-set_like,
+    AddSubgroup-set_like-sort, AddSubgroup-to_add_group, AddSubgroupClass-to_add_submonoid_class,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, DivInvMonoid-to_monoid, Group,
+    Group-to_div_inv_monoid, HasQuotient-Quotient-coded, Monoid-to_mul_one_class, MonoidHom-coded,
+    MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class, MulEquiv-coded,
+    MulEquiv-equiv_like, MulEquiv-equiv_like-coe, MulOne-to_mul, MulOne-to_one,
+    MulOneClass-to_mul_one, One-nonempty, Prod-add_group, Prod-add_zero_class, Prod-group,
+    Prod-mul_one_class, SubNegMonoid-to_add_monoid, Subgroup-set_like, Subgroup-set_like-sort,
+    Subgroup-subgroup_class, Subgroup-to_group, SubgroupClass-to_submonoid_class, Zero-nonempty,
+    ◌→*◌, ◌→+◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-mere, ap, dec, enc, fun_ext, in_eq, in_refl, logic, out_eq, subst, sym,
-    Σ_coded, Ω, ↔_mp, ↔_symm, ↔_trans, ↥◌, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bijective, BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_lattice, Equiv-equiv_like-coe, Injective, Lattice-to_semilattice_sup,
-    OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le, Quotient, Quotient-coded,
-    SemilatticeSup-to_partial_order, Set-Elem-sort, Set-has_membership, Surjective, id, ⊥ₒ, ◌∘◌
+    Coded, El-coded, ap, dec, enc, in_and, in_eq, Σ_coded, ↥◌, ◌↔◌, ◌∈ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Set-Elem-sort, SetLike-has_membership, Subtype-coded
 from mathlib.Prelude.Topology use
-    Continuous, IsClosedMap, IsEmbedding, IsOpenMap, IsQuotientMap, IsQuotientMap-encodes,
-    IsQuotientMapᵖ, Quotient-topological_space, Subtype-topological_space, TopologicalSpace
-use mathlib.Topology.Constructions.Continuous
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, IsHomeomorph, ◌≃ₜ◌
+    IsEmbedding, IsOpenQuotientMap, IsQuotientMap, IsQuotientMap-encodes, IsTopologicalAddGroup,
+    IsTopologicalAddGroup-to_continuous_add, IsTopologicalGroup,
+    IsTopologicalGroup-to_continuous_mul, Prod-topological_space, Subtype-topological_space,
+    TopologicalSpace
+from mathlib.Topology.Algebra.ContinuousMonoidHom use ◌≃ₜ*◌, ◌≃ₜ+◌
+from mathlib.Topology.Algebra.Group.Basic use
+    Prod-is_topological_add_group, Prod-is_topological_group
+from mathlib.Topology.Algebra.Group.Quotient use
+    QuotientAddGroup-topological_space, QuotientGroup-topological_space
+use mathlib.Topology.Constructions.SumProd.IsOpenQuotientMap
+from mathlib.Topology.Homeomorph.Defs use IsHomeomorph
+from mathlib.Topology.Maps.Strict.Basic use IsStrictMap, IsStrictMapᵖ
+use mathlib.Topology.Maps.Strict.Basic.IsQuotientMap
 use std.Logic.Iff
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Subgroup.Basic.AddMonoidHom use range-prod_map
+  pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use ker, range
+  pub from mathlib.Topology.Algebra.Group.Neighborhood.AddMonoidHom use
+      IsOpenQuotientMap-iff_IsQuotientMap
+  unfoldable pub from mathlib.Algebra.Group.Prod.AddMonoidHom use fst, prod, prod_map, snd
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use range_restrict
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.AddMonoidHom use cod_restrict
+mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use to_add_group
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use prod
+mod Con where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.Con use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.Con use lift
 
 mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, surjective
   unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective, of_left_inverse
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective, refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use subtype_prod-Equiv-Prod
 
   pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use univ
+    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use prod
 
-pub mod Homeomorph where
+mod Homeomorph where
   pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use
-      equiv_like-coe, is_embedding, is_quotient_map, self_comp_symm
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl, symm, trans
+      Continuous-inv_fun, Continuous-to_fun, comp-IsOpenQuotientMap_iff
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use trans
   unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
-  unfoldable pub from mathlib.Topology.Homeomorph.Quotient.Homeomorph use
-      Quotient-congr_right, quotient_bot
-
-  pub mod Quot where
-    unfoldable pub from mathlib.Topology.Homeomorph.Quotient.Homeomorph.Quot use congr, congr_right
 
   pub mod Set where
-    unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph.Set use univ
+    unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph.Set use prod
 
-pub mod IsClosedMap where
-  pub from mathlib.Topology.Constructions.IsClosedMap use Subtype-mk
-  pub from mathlib.Topology.Maps.Basic.IsClosedMap use is_quotient_map
-
-pub mod IsEmbedding where
+mod IsEmbedding where
   pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
-  pub from mathlib.Topology.Defs.Induced.IsEmbedding use injective
-  pub from mathlib.Topology.Maps.Basic.IsEmbedding use comp, of_comp_iff
+  pub from mathlib.Topology.Maps.Strict.Basic.IsEmbedding use
+      IsStrictMap-iff, iff_IsStrictMap-Injective
 
-pub mod IsHomeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.IsHomeomorph use continuous, homeomorph, id, is_open_map
-  pub from mathlib.Topology.Homeomorph.Lemmas.IsHomeomorph use
-      iff_IsEmbedding-Surjective, iff_IsQuotientMap-Injective
+mod IsHomeomorph where
+  pub from mathlib.Topology.Maps.Strict.Basic.IsHomeomorph use iff_IsStrictMap-Bijective
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.IsHomeomorph use homeomorph
 
-pub mod IsOpenMap where
-  pub from mathlib.Topology.Constructions.IsOpenMap use Subtype-mk
-  pub from mathlib.Topology.Maps.Basic.IsOpenMap use is_quotient_map
-
-pub mod IsQuotientMap where
-  pub from mathlib.Topology.Constructions.IsQuotientMap use quotient-mk'
-  pub from mathlib.Topology.Maps.Basic.IsQuotientMap use
-      comp, continuous, of_comp-IsQuotientMap, of_comp_iff
-
-mod Quot where
-  unfoldable pub from mathlib.Data.Quot.Quot use map
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Quot use congr
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Subgroup.Basic.MonoidHom use range-prod_map
+  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker
+  pub from mathlib.Topology.Algebra.Group.Neighborhood.MonoidHom use
+      IsOpenQuotientMap-iff_IsQuotientMap
+  unfoldable pub from mathlib.Algebra.Group.Prod.MonoidHom use fst, prod, prod_map, snd
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use range, range_restrict
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use cod_restrict
 
 mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded, ind
-  pub from mathlib.Topology.Constructions.Quotient use topological_space
   unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+
+mod QuotientAddGroup where
+  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use has_quotient_add_subgroup
+  pub from mathlib.GroupTheory.QuotientGroup.Basic.QuotientAddGroup use
+      ker_lift-Injective, range_ker_lift-Injective, range_ker_lift-Surjective
+  pub from mathlib.Topology.Algebra.Group.Quotient.QuotientAddGroup use IsQuotientMap-mk
+  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Basic.QuotientAddGroup use
+      ker_lift, quotient_ker_equiv_range, range_ker_lift
+  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use lift
+
+mod QuotientGroup where
+  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use has_quotient_subgroup
+  pub from mathlib.GroupTheory.QuotientGroup.Basic.QuotientGroup use ker_lift-Injective
+  pub from mathlib.Topology.Algebra.Group.Quotient.QuotientGroup use
+      IsQuotientMap-mk, topological_space
+  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Basic.QuotientGroup use
+      ker_lift, quotient_ker_equiv_range, range_ker_lift
+  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use lift
 
 mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self, range_factorization-Surjective
   unfoldable pub from mathlib.Data.Set.Operations.Set use range_factorization
   unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
 
-mod Root where
-  pub from mathlib.Prelude.Basic use id
+mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use to_group
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use prod
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use copy
 
-  pub mod Set where
-    pub from mathlib.Data.Set.Operations.Set use range
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
 
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) where
-  unfoldable pub IsStrictMapᵖ : Ω
-  IsStrictMapᵖ = IsQuotientMapᵖ (Set.range_factorization f)
+pub mod MonoidHom where
+  -- A group homomorphism is strict if and only if its `QuotientGroup.ker_lift` is an embedding.
+  pub IsStrictMap-iff_IsEmbedding-ker_lift {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ {f : G →* H}
+      → IsStrictMap ⟦ f ⟧ ↔ IsEmbedding ⟦ QuotientGroup.ker_lift f ⟧
+  unfolding Con.lift Con.lift_on DFunLike.coe Quotient.lift_on' Quotient.mk QuotientGroup.ker_lift
+      QuotientGroup.lift
+  IsStrictMap-iff_IsEmbedding-ker_lift ⦃cG⦄ ⦃cH⦄ {f} =
+      Iff.trans
+        (Iff.symm (
+          IsQuotientMap.IsStrictMap-iff ⦃cX = cG⦄ ⦃cY = _⦄ ⦃cZ = cH⦄ ⦃tY = _⦄
+            (QuotientGroup.IsQuotientMap-mk ⦃cG = cG⦄ (ker ⦃cG = cG⦄ ⦃cM = cH⦄ f))))
+        (Iff.trans (λ h. (h, QuotientGroup.ker_lift-Injective ⦃cG = cG⦄ ⦃cH = cH⦄ f), λ p. p.0)
+          (Iff.symm (IsEmbedding.iff_IsStrictMap-Injective ⦃cX = _⦄ ⦃cY = cH⦄ ⦃tX = _⦄)))
 
-  -- A map is a strict map in the sense of Bourbaki if the natural map to its image
-  -- is a quotient map.
-  abbrev pub IsStrictMap : Type 0
-  IsStrictMap = El IsStrictMapᵖ
+pub mod AddMonoidHom where
+  -- An additive group homomorphism is strict if and only if its
+  -- `QuotientAddGroup.ker_lift` is an embedding.
+  pub IsStrictMap-iff_IsEmbedding-ker_lift {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ {f : G →+ H}
+      → IsStrictMap ⟦ f ⟧ ↔ IsEmbedding ⟦ QuotientAddGroup.ker_lift f ⟧
+  unfolding AddCon.lift AddCon.lift_on DFunLike.coe Quotient.lift_on' Quotient.mk
+      QuotientAddGroup.ker_lift QuotientAddGroup.lift
+  IsStrictMap-iff_IsEmbedding-ker_lift ⦃cG⦄ ⦃cH⦄ {f} =
+      Iff.trans
+        (Iff.symm (
+          IsQuotientMap.IsStrictMap-iff ⦃cX = cG⦄ ⦃cY = _⦄ ⦃cZ = cH⦄ ⦃tY = _⦄
+            (QuotientAddGroup.IsQuotientMap-mk ⦃cG = cG⦄ (ker ⦃cG = cG⦄ ⦃cM = cH⦄ f))))
+        (Iff.trans (λ h. (h, QuotientAddGroup.ker_lift-Injective ⦃cG = cG⦄ ⦃cH = cH⦄ f), λ p. p.0)
+          (Iff.symm (IsEmbedding.iff_IsStrictMap-Injective ⦃cX = _⦄ ⦃cY = cH⦄ ⦃tX = _⦄)))
 
-pub mod IsStrictMap where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
-    pub fold : (h : IsQuotientMap (Set.range_factorization f)) → IsStrictMap f
-    unfolding IsStrictMapᵖ
-    fold h = enc h
+pub mod MonoidHom where
+  -- A group homomorphism is strict if and only if the canonical isomorphism
+  -- `G ⧸ ker f ≃ range f` is a homeomorphism.
+  pub IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ {f : G →* H}
+      → IsStrictMap ⟦ f ⟧ ↔ IsHomeomorph ⟦ QuotientGroup.quotient_ker_equiv_range f ⟧
+  unfolding Con.lift Con.lift_on DFunLike.coe Equiv.of_bijective cod_restrict range_restrict
+      MulEquiv.of_bijective Quotient.lift_on' Quotient.mk QuotientGroup.lift
+      QuotientGroup.quotient_ker_equiv_range QuotientGroup.range_ker_lift
+  IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range ⦃cG⦄ ⦃cH⦄ {f} =
+      let c = HasQuotient.Quotient-coded {i = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄} in
+      let s = Subtype.coded ⦃cα = cH⦄ in
+      let q =
+        IsQuotientMap.IsStrictMap-iff ⦃cX = _⦄ ⦃cY = c⦄ ⦃cZ = _⦄ ⦃tY = _⦄ ⦃tZ = _⦄
+          (QuotientGroup.IsQuotientMap-mk ⦃cG = _⦄ (ker ⦃cG = _⦄ ⦃cM = _⦄ f)) in
+      let e =
+        IsEmbedding.IsStrictMap-iff ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = cH⦄ ⦃tY = _⦄
+          (IsEmbedding.subtype_val ⦃cX = cH⦄) in
+      let b = IsHomeomorph.iff_IsStrictMap-Bijective ⦃cX = c⦄ ⦃cY = _⦄ ⦃tX = _⦄ ⦃tY = _⦄ in
+      (λ h. b.1 (q.1 (e.1 h),
+          EquivLike.bijective ⦃cE = MulEquiv.coded ⦃cM = c⦄ ⦃cN = s⦄ ⦃mulM = _⦄ ⦃mulN = _⦄⦄ ⦃cα = c⦄
+            ⦃cβ = s⦄ ⦃elE = MulEquiv.equiv_like ⦃cM = c⦄ ⦃cN = s⦄ ⦃mulM = _⦄ ⦃mulN = _⦄⦄
+            (QuotientGroup.quotient_ker_equiv_range ⦃cG = cG⦄ ⦃cH = cH⦄ f)),
+        λ h. e.0 (q.0 (b.0 h).0))
 
-    pub «unfold» : (h : IsStrictMap f) → IsQuotientMap (Set.range_factorization f)
-    unfolding IsStrictMapᵖ
-    «unfold» h = dec h
+pub mod AddMonoidHom where
+  -- An additive group homomorphism is strict if and only if the canonical isomorphism
+  -- `G ⧸ ker f ≃ range f` is a homeomorphism.
+  pub IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ {f : G →+ H}
+      → IsStrictMap ⟦ f ⟧ ↔ IsHomeomorph ⟦ QuotientAddGroup.quotient_ker_equiv_range f ⟧
+  unfolding AddCon.lift AddCon.lift_on AddEquiv.of_bijective cod_restrict range_restrict
+      DFunLike.coe Quotient.lift_on' Quotient.mk QuotientAddGroup.lift
+      QuotientAddGroup.quotient_ker_equiv_range QuotientAddGroup.range_ker_lift
+  IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range ⦃cG⦄ ⦃cH⦄ {f} =
+      let k = ker ⦃cG = cG⦄ ⦃cM = cH⦄ f in
+      let cq =
+        HasQuotient.Quotient-coded {i = QuotientAddGroup.has_quotient_add_subgroup ⦃cα = cG⦄} in
+      Iff.trans
+        (Iff.trans
+          (Iff.symm (
+            IsEmbedding.IsStrictMap-iff ⦃cX = cG⦄ ⦃cY = _⦄ ⦃cZ = cH⦄ ⦃tY = _⦄
+              (IsEmbedding.subtype_val ⦃cX = cH⦄)))
+          (Iff.symm (
+            IsQuotientMap.IsStrictMap-iff ⦃cX = cG⦄ ⦃cY = cq⦄ ⦃cZ = _⦄ ⦃tY = _⦄ ⦃tZ = _⦄
+              (QuotientAddGroup.IsQuotientMap-mk ⦃cG = cG⦄ k))))
+        (λ s. (IsHomeomorph.iff_IsStrictMap-Bijective ⦃cX = cq⦄ ⦃cY = _⦄ ⦃tX = _⦄ ⦃tY = _⦄).1 (s,
+            in_and (QuotientAddGroup.range_ker_lift-Injective ⦃cG = cG⦄ ⦃cH = cH⦄ f)
+              (QuotientAddGroup.range_ker_lift-Surjective ⦃cG = cG⦄ ⦃cH = cH⦄ f)),
+          λ h.
+            ((IsHomeomorph.iff_IsStrictMap-Bijective ⦃cX = cq⦄ ⦃cY = _⦄ ⦃tX = _⦄ ⦃tY = _⦄).0 h).0)
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
-    pub iff_IsQuotientMap-range_factorization :
-        IsStrictMap f ↔ IsQuotientMap (Set.range_factorization f)
-    unfolding IsStrictMapᵖ
-    iff_IsQuotientMap-range_factorization = (dec, enc)
-
-    -- A map is a strict map if and only if the canonical bijection
-    -- `Quotient (Setoid.ker f) ≃ Set.range f` is a homeomorphism.
-    pub iff_IsHomeomorph-quotient_ker_equiv_range :
-        IsStrictMap f ↔ IsHomeomorph ⟦ Setoid.quotient_ker_equiv_range f ⟧
-    unfolding DFunLike.coe Equiv.of_injective Equiv.of_left_inverse Equiv.refl Equiv.subtype_equiv
-        Equiv.subtype_equiv_prop Equiv.trans IsStrictMapᵖ Quotient.mk Set.equiv_of_eq
-        Set.range_factorization Setoid.ker_lift Setoid.quotient_ker_equiv_range
-        Setoid.quotient_ker_equiv_range_ker_lift
-    iff_IsHomeomorph-quotient_ker_equiv_range =
-        (λ h.
-            (IsHomeomorph.iff_IsQuotientMap-Injective ⦃cX = Quotient.coded {s = Setoid.ker f}⦄
-                ⦃tX = _⦄).1
-              (IsQuotientMap.of_comp-IsQuotientMap ⦃cY = Quotient.coded {s = Setoid.ker f}⦄ ⦃tY = _⦄
-                  (IsQuotientMap.quotient-mk' ⦃s = Setoid.ker f⦄) (dec h),
-                Equiv.injective ⦃cα = Quotient.coded {s = Setoid.ker f}⦄
-                  (Setoid.quotient_ker_equiv_range f)),
-          λ h. enc (
-            IsQuotientMap.comp ⦃cY = Quotient.coded {s = Setoid.ker f}⦄ ⦃tY = _⦄
-              ((IsHomeomorph.iff_IsQuotientMap-Injective ⦃cX = Quotient.coded {s = Setoid.ker f}⦄
-                  ⦃tX = _⦄).0
-                h).0
-              (IsQuotientMap.quotient-mk' ⦃s = Setoid.ker f⦄)))
-
-    -- A map is a strict map if and only if the canonical injection `Quotient (Setoid.ker f) → Y`
-    -- (`Setoid.ker_lift f`) is an embedding.
-    pub iff_IsEmbedding-ker_lift : IsStrictMap f ↔ IsEmbedding (Setoid.ker_lift f)
-    unfolding DFunLike.coe Equiv.of_injective Equiv.of_left_inverse Equiv.refl Equiv.subtype_equiv
-        Equiv.subtype_equiv_prop Equiv.trans Set.equiv_of_eq Setoid.quotient_ker_equiv_range
-        Setoid.quotient_ker_equiv_range_ker_lift
-    iff_IsEmbedding-ker_lift =
-        simp (iff_IsHomeomorph-quotient_ker_equiv_range, IsHomeomorph.iff_IsEmbedding-Surjective,
-            Equiv.surjective, logic)
-          (Iff.symm (IsEmbedding.of_comp_iff IsEmbedding.subtype_val))
-
-    -- A strict map is continuous, since the range factorization is continuous.
-    pub continuous : (hf : IsStrictMap f) → Continuous f
-    continuous hf = Continuous.range_factorization_iff.0 (IsQuotientMap.continuous
-          (iff_IsQuotientMap-range_factorization.0 hf))
-
-pub mod Homeomorph where
-  -- The homeomorphism `Quotient (Setoid.ker f) ≃ₜ Set.range f` given by a strict map `f`.
-  -- This is the homeomorphism obtained from the first isomorphism theorem.
+pub mod ContinuousMulEquiv where
+  -- The isomorphism of topological groups `G ⧸ MonoidHom.ker f ≃ MonoidHom.range f` given by a
+  -- strict group homomorphism `f`. This is an avatar of the first isomorphism theorem.
   unfoldable pub quotient_ker_equiv_range {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : IsStrictMap f)
-      → Quotient (Setoid.ker f) ≃ₜ ↥ (Root.Set.range f)
-  quotient_ker_equiv_range {f} hf =
-      IsHomeomorph.homeomorph ⟦ Setoid.quotient_ker_equiv_range f ⟧
-        (↔_mp IsStrictMap.iff_IsHomeomorph-quotient_ker_equiv_range hf)
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ {f : G →* H} (hf : IsStrictMap ⟦ f ⟧)
+      → G ⧸ MonoidHom.ker f ≃ₜ* ↥ (MonoidHom.range f)
+  quotient_ker_equiv_range {f} hf = record {
+    to_mul_equiv = QuotientGroup.quotient_ker_equiv_range f;
+    continuous_to_fun' =
+        unfold DFunLike.coe Equiv.of_bijective IsHomeomorph.homeomorph in
+        Homeomorph.Continuous-to_fun (
+          IsHomeomorph.homeomorph ⟦ QuotientGroup.quotient_ker_equiv_range f ⟧
+            (MonoidHom.IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range.0 hf));
+    continuous_inv_fun' =
+        unfold DFunLike.coe Equiv.of_bijective IsHomeomorph.homeomorph MulEquiv.of_bijective
+          QuotientGroup.quotient_ker_equiv_range in
+        Homeomorph.Continuous-inv_fun (
+          IsHomeomorph.homeomorph ⟦ QuotientGroup.quotient_ker_equiv_range f ⟧
+            (MonoidHom.IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range.0 hf));
+  }
 
-pub mod IsOpenMap where
-  -- An open continuous map is a strict map.
-  pub is_strict_map {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (ho : IsOpenMap f) (h_cont : Continuous f)
-      → IsStrictMap f
-  unfolding Set.range_factorization
-  is_strict_map ho h_cont = IsStrictMap.iff_IsQuotientMap-range_factorization.1 (
-      is_quotient_map (Subtype-mk ho Set.mem-range_self) (Continuous.range_factorization h_cont)
-        Set.range_factorization-Surjective)
+pub mod ContinuousAddEquiv where
+  -- The isomorphism of topological additive groups `G ⧸ AddMonoidHom.ker f ≃ AddMonoidHom.range f`
+  -- given by a strict additive group homomorphism `f`. This is an avatar of the first isomorphism
+  -- theorem.
+  unfoldable pub quotient_ker_equiv_range {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ {f : G →+ H} (hf : IsStrictMap ⟦ f ⟧)
+      → G ⧸ AddMonoidHom.ker f ≃ₜ+ ↥ (AddMonoidHom.range f)
+  quotient_ker_equiv_range {f} hf = record {
+    to_add_equiv = QuotientAddGroup.quotient_ker_equiv_range f;
+    continuous_to_fun' =
+        unfold DFunLike.coe Equiv.of_bijective IsHomeomorph.homeomorph in
+        Homeomorph.Continuous-to_fun (
+          IsHomeomorph.homeomorph ⟦ QuotientAddGroup.quotient_ker_equiv_range f ⟧
+            (AddMonoidHom.IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range.0 hf));
+    continuous_inv_fun' =
+        unfold AddEquiv.of_bijective DFunLike.coe Equiv.of_bijective IsHomeomorph.homeomorph
+          QuotientAddGroup.quotient_ker_equiv_range in
+        Homeomorph.Continuous-inv_fun (
+          IsHomeomorph.homeomorph ⟦ QuotientAddGroup.quotient_ker_equiv_range f ⟧
+            (AddMonoidHom.IsStrictMap-iff_IsHomeomorph-quotient_ker_equiv_range.0 hf));
+  }
 
-pub mod IsClosedMap where
-  -- A closed continuous map is a strict map.
-  pub is_strict_map {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hc : IsClosedMap f) (h_cont : Continuous f)
-      → IsStrictMap f
-  unfolding Set.range_factorization
-  is_strict_map hc h_cont = IsStrictMap.iff_IsQuotientMap-range_factorization.1 (
-      is_quotient_map (Subtype-mk hc Set.mem-range_self) (Continuous.range_factorization h_cont)
-        Set.range_factorization-Surjective)
+pub mod MonoidHom where
+  -- A group homomorphism is strict if and only if its `MonoidHom.range_restrict` is an open
+  -- quotient map.
+  pub IsStrictMap-iff_IsOpenQuotientMap-range_restrict {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ ⦃tgG : IsTopologicalGroup G⦄ {f : G →* H}
+      → IsStrictMap ⟦ f ⟧ ↔ IsOpenQuotientMap ⟦ range_restrict f ⟧
+  unfolding DFunLike.coe IsStrictMapᵖ cod_restrict range_restrict Set.range_factorization ◌∈ᵖ◌
+  IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f} =
+      let i : IsOpenQuotientMap ⟦ range_restrict f ⟧ ↔ IsQuotientMap ⟦ range_restrict f ⟧ =
+        IsOpenQuotientMap-iff_IsQuotientMap ⦃gB = Subgroup.to_group (range f)⦄
+          {φ = range_restrict f} in
+      (λ h. i.1 (dec h), λ h. enc (i.0 h))
 
-pub mod IsHomeomorph where
-  -- A homeomorphism is a strict map.
-  pub is_strict_map {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (f_homeo : IsHomeomorph f)
-      → IsStrictMap f
-  is_strict_map f_homeo = search (IsOpenMap.is_strict_map, is_open_map, continuous)
+pub mod AddMonoidHom where
+  -- An additive group homomorphism is strict if and only if its `AddMonoidHom.range_restrict` is an
+  -- open quotient map.
+  pub IsStrictMap-iff_IsOpenQuotientMap-range_restrict {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ ⦃tagG : IsTopologicalAddGroup G⦄
+      {f : G →+ H}
+      → IsStrictMap ⟦ f ⟧ ↔ IsOpenQuotientMap ⟦ range_restrict f ⟧
+  unfolding cod_restrict range_restrict DFunLike.coe IsStrictMapᵖ Set.range_factorization ◌∈ᵖ◌
+  IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f} =
+      let i : IsOpenQuotientMap ⟦ range_restrict f ⟧ ↔ IsQuotientMap ⟦ range_restrict f ⟧ =
+        IsOpenQuotientMap-iff_IsQuotientMap ⦃gB = AddSubgroup.to_add_group (range f)⦄
+          {φ = range_restrict f} in
+      (λ h. i.1 (dec h), λ h. enc (i.0 h))
 
-pub mod IsStrictMap where
-  -- The identity is a strict map.
-  pub id {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → IsStrictMap (Root.id {α = X})
-  id = search (IsHomeomorph.is_strict_map, IsHomeomorph.id)
+pub mod MonoidHom where
+  -- The product (in the sense of `MonoidHom.prod_map`) of group homomorphisms is strict if and only
+  -- if both homomorphisms are strict.
+  pub IsStrictMap-prod_map_iff {ℓ κ μ ν} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {G' : Type μ} ⦃cG' : Coded G'⦄
+      {H' : Type ν} ⦃cH' : Coded H'⦄ ⦃gG' : Group G'⦄ ⦃gH' : Group H'⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ ⦃tgG : IsTopologicalGroup G⦄
+      ⦃tG' : TopologicalSpace G'⦄ ⦃tgG' : IsTopologicalGroup G'⦄ ⦃tH' : TopologicalSpace H'⦄
+      {f : G →* H} {g : G' →* H'}
+      → IsStrictMap ⟦ prod_map f g ⟧ ↔ IsStrictMap ⟦ f ⟧ × IsStrictMap ⟦ g ⟧
+  unfolding DFunLike.coe Equiv.Set.prod Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+      Equiv.subtype_prod-Equiv-Prod Equiv.trans Function.prod Homeomorph.Set.prod
+      Homeomorph.set_congr Homeomorph.trans cod_restrict fst prod prod_map range range_restrict snd
+      Set.equiv_of_eq SetLike.coe Subgroup.copy Subgroup.prod Submonoid.prod ◌∈ᵖ◌
+  IsStrictMap-prod_map_iff {f} {g} =
+      Iff.trans (IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f = prod_map f g}) (
+        Iff.trans
+          (Iff.symm (Homeomorph.comp-IsOpenQuotientMap_iff (
+              Homeomorph.trans (Homeomorph.set_congr (in_eq (ap SetLike.coe (range-prod_map f g))))
+                (Homeomorph.Set.prod (SetLike.coe (range f)) (SetLike.coe (range g))))))
+          (Iff.trans IsOpenQuotientMap.prod_map_iff (
+            Iff.and (Iff.symm (IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f = f}))
+              (Iff.symm (IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f = g})))))
 
-pub mod IsQuotientMap where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
-    -- Assume that `f : X → Y` is a quotient map. Then `g : Y → Z` is strict
-    -- if and only if `g ∘ f` is strict.
-    pub IsStrictMap-iff {μ} :
-        {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-        ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z} (f_quot : IsQuotientMap f)
-        → IsStrictMap g ↔ IsStrictMap (g ∘ f)
-    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
-        Homeomorph.set_congr Homeomorph.symm Set.equiv_of_eq Set.range_factorization
-    IsStrictMap-iff {g} f_quot = simp IsStrictMap.iff_IsQuotientMap-range_factorization (
-        simp (← of_comp_iff f_quot)
-          (comp (Homeomorph.is_quotient_map (Homeomorph.symm (Homeomorph.set_congr (in_eq
-                (Surjective.range-comp f_quot.surjective' g))))),
-            comp (Homeomorph.is_quotient_map (Homeomorph.set_congr (in_eq
-                (Surjective.range-comp f_quot.surjective' g))))))
+pub mod AddMonoidHom where
+  -- The product (in the sense of `AddMonoidHom.prod_map`) of
+  -- additive group homomorphisms is strict if and only if both homomorphisms are strict.
+  pub IsStrictMap-prod_map_iff {ℓ κ μ ν} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {G' : Type μ} ⦃cG' : Coded G'⦄
+      {H' : Type ν} ⦃cH' : Coded H'⦄ ⦃gG' : AddGroup G'⦄ ⦃gH' : AddGroup H'⦄ ⦃gG : AddGroup G⦄
+      ⦃gH : AddGroup H⦄ ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄
+      ⦃tagG : IsTopologicalAddGroup G⦄ ⦃tG' : TopologicalSpace G'⦄
+      ⦃tagG' : IsTopologicalAddGroup G'⦄ ⦃tH' : TopologicalSpace H'⦄ {f : G →+ H} {g : G' →+ H'}
+      → IsStrictMap ⟦ prod_map f g ⟧ ↔ IsStrictMap ⟦ f ⟧ × IsStrictMap ⟦ g ⟧
+  unfolding cod_restrict fst prod prod_map range_restrict snd AddSubgroup.prod AddSubmonoid.prod
+      DFunLike.coe Equiv.Set.prod Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+      Equiv.subtype_prod-Equiv-Prod Equiv.trans Function.prod Homeomorph.Set.prod
+      Homeomorph.set_congr Homeomorph.trans Set.equiv_of_eq SetLike.coe ◌∈ᵖ◌
+  IsStrictMap-prod_map_iff {f} {g} =
+      Iff.trans (IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f = prod_map f g}) (
+        Iff.trans
+          (Iff.symm (Homeomorph.comp-IsOpenQuotientMap_iff (
+              Homeomorph.trans (Homeomorph.set_congr (in_eq (ap SetLike.coe (range-prod_map f g))))
+                (Homeomorph.Set.prod (SetLike.coe (range f)) (SetLike.coe (range g))))))
+          (Iff.trans IsOpenQuotientMap.prod_map_iff (
+            Iff.and (Iff.symm (IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f = f}))
+              (Iff.symm (IsStrictMap-iff_IsOpenQuotientMap-range_restrict {f = g})))))
 
-    -- A quotient map is strict. See also `IsQuotientMap.iff_IsStrictMap-Surjective`.
-    pub is_strict_map :
-        ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (f_quot : IsQuotientMap f)
-        → IsStrictMap f
-    is_strict_map f_quot = (IsStrictMap-iff f_quot).0 IsStrictMap.id
+pub mod MonoidHom where
+  -- The product (in the sense of `MonoidHom.prod_map`) of strict group homomorphisms is strict.
+  pub IsStrictMap-prod_map {ℓ κ μ ν} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {G' : Type μ} ⦃cG' : Coded G'⦄
+      {H' : Type ν} ⦃cH' : Coded H'⦄ ⦃gG' : Group G'⦄ ⦃gH' : Group H'⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄ ⦃tgG : IsTopologicalGroup G⦄
+      ⦃tG' : TopologicalSpace G'⦄ ⦃tgG' : IsTopologicalGroup G'⦄ ⦃tH' : TopologicalSpace H'⦄
+      {f : G →* H} {g : G' →* H'} (hf : IsStrictMap ⟦ f ⟧) (hg : IsStrictMap ⟦ g ⟧)
+      → IsStrictMap ⟦ prod_map f g ⟧
+  IsStrictMap-prod_map hf hg = IsStrictMap-prod_map_iff.1 (hf, hg)
 
-pub mod IsEmbedding where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    IsStrictMap-iff_aux {a b c d} :
-        {A : Type a} ⦃cA : Coded A⦄ {B : Type b} ⦃cB : Coded B⦄ {C : Type c} ⦃cC : Coded C⦄
-        {W : Type d} ⦃cW : Coded W⦄ ⦃tA : TopologicalSpace A⦄ ⦃tB : TopologicalSpace B⦄
-        ⦃tC : TopologicalSpace C⦄ ⦃tW : TopologicalSpace W⦄ {k : A → B} {g : B → C} {k' : W → C}
-        (hg : IsEmbedding g) (Φ : W ≃ₜ A) (key : (q : W) → El (g (k (⟦ Φ ⟧ q)) ≡ᵖ k' q))
-        → IsEmbedding k ↔ IsEmbedding k'
-    IsStrictMap-iff_aux {k} {g} {k'} hg Φ key =
-        let e : g ∘ k ∘ ⟦ Φ ⟧ ≡ k' = fun_ext λ q. out_eq (key q) in
-        (λ h. subst IsEmbedding e (comp (comp hg h) (Homeomorph.is_embedding Φ)),
-          λ h. (of_comp_iff hg).0 (
-            subst IsEmbedding (ap (λ φ. g ∘ k ∘ φ) (Homeomorph.self_comp_symm Φ))
-              (comp (subst IsEmbedding (sym e) h) (Homeomorph.is_embedding (Homeomorph.symm Φ)))))
-
-    -- Assume that `g : Y → Z` is an embedding. Then `f : X → Y` is strict
-    -- if and only if `g ∘ f` is strict.
-    pub IsStrictMap-iff {κ μ} :
-        {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ {f : X → Y} {g : Y → Z}
-        (g_emb : IsEmbedding g)
-        → IsStrictMap f ↔ IsStrictMap (g ∘ f)
-    unfolding DFunLike.coe Equiv.refl EquivLike.to_equiv Homeomorph.Quot.congr
-        Homeomorph.Quot.congr_right Homeomorph.Quotient-congr_right Homeomorph.refl Quot.congr
-        Quot.map Quotient.mk Setoid.ker_lift
-    IsStrictMap-iff {f} {g} g_emb =
-        let Φ = Homeomorph.Quotient-congr_right {r = Setoid.ker (g ∘ f)} {r' = Setoid.ker f} λ a b.
-          Iff.trans (Setoid.ker_def {f = g ∘ f})
-            (Iff.trans (Injective.eq_iff (injective g_emb)) (Iff.symm (Setoid.ker_def {f = f}))) in
-        ↔_trans IsStrictMap.iff_IsEmbedding-ker_lift (
-          ↔_trans
-            (IsStrictMap-iff_aux ⦃cA = Quotient.coded {s = Setoid.ker f}⦄
-              ⦃cW = Quotient.coded {s = Setoid.ker (g ∘ f)}⦄ ⦃tA = _⦄ ⦃tW = _⦄
-              {k' = Setoid.ker_lift (g ∘ f)} g_emb Φ
-              (Quotient.ind {s = Setoid.ker (g ∘ f)} λ a. in_refl))
-            (↔_symm IsStrictMap.iff_IsEmbedding-ker_lift))
-
-    -- An embedding is strict. See also `IsEmbedding.iff_IsStrictMap-Injective`.
-    pub is_strict_map {κ} :
-        {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
-        (f_emb : IsEmbedding f)
-        → IsStrictMap f
-    is_strict_map f_emb = (IsStrictMap-iff f_emb).0 IsStrictMap.id
-
-pub mod IsQuotientMap where
-  -- Quotient maps are precisely surjective strict maps.
-  pub iff_IsStrictMap-Surjective {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
-      → IsQuotientMap f ↔ IsStrictMap f × Surjective f
-  unfolding DFunLike.coe Equiv.Set.univ Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
-      Equiv.trans Homeomorph.Set.univ Homeomorph.set_congr Homeomorph.trans Set.equiv_of_eq
-      Set.range_factorization
-  iff_IsStrictMap-Surjective {Y} = (λ H. (is_strict_map H, H.surjective'),
-      λ (f_strict, f_surj).
-        comp
-          (Homeomorph.is_quotient_map (
-            Homeomorph.trans (Homeomorph.set_congr (in_eq (Surjective.range-eq f_surj)))
-              (Homeomorph.Set.univ Y)))
-          (simp IsStrictMap.iff_IsQuotientMap-range_factorization at f_strict))
-
-pub mod IsEmbedding where
-  -- Embeddings are precisely injective strict maps.
-  pub iff_IsStrictMap-Injective {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
-      → IsEmbedding f ↔ IsStrictMap f × Injective f
-  unfolding DFunLike.coe Equiv.refl Equiv.trans EquivLike.to_equiv Homeomorph.Quot.congr
-      Homeomorph.Quot.congr_right Homeomorph.Quotient-congr_right Homeomorph.quotient_bot
-      Homeomorph.refl Homeomorph.symm Homeomorph.trans Quot.congr Quot.map Setoid.ker_lift
-      Setoid.quotient_bot_equiv
-  iff_IsStrictMap-Injective ⦃tX⦄ {f} = (λ H. (is_strict_map H, H.injective'),
-      λ (s, j). comp ⦃cY = _⦄ ⦃tY = _⦄ (IsStrictMap.iff_IsEmbedding-ker_lift.0 s) (
-        Homeomorph.is_embedding ⦃cY = Quotient.coded {s = Setoid.ker f}⦄ ⦃tY = _⦄ (
-          Homeomorph.symm ⦃cX = Quotient.coded {s = Setoid.ker f}⦄ ⦃tX = _⦄ (
-            Homeomorph.trans ⦃cX = Quotient.coded {s = Setoid.ker f}⦄ ⦃cY = Quotient.coded {s = ⊥ₒ}⦄
-              ⦃tX = _⦄ ⦃tY = _⦄
-              (Homeomorph.Quotient-congr_right {r = Setoid.ker f} {r' = ⊥ₒ} λ a b.
-                Iff.trans (Setoid.ker_def {f = f})
-                  (Iff.trans (Injective.eq_iff j) (Iff.symm (Setoid.ker_def {f = λ x. x}))))
-              Homeomorph.quotient_bot))))
-
-pub mod IsHomeomorph where
-  -- Homeomorphisms are precisely bijective strict maps.
-  pub iff_IsStrictMap-Bijective {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
-      → IsHomeomorph f ↔ IsStrictMap f × Bijective f
-  iff_IsStrictMap-Bijective =
-      Iff.trans iff_IsEmbedding-Surjective
-        (λ p.
-            let q = IsEmbedding.iff_IsStrictMap-Injective.0 p.0 in (q.0, Bijective.fold (q.1, p.1)),
-          λ p.
-            let b = Bijective.unfold p.1 in
-            (IsEmbedding.iff_IsStrictMap-Injective.1 (p.0, b.0), b.1))
-
-pub mod Homeomorph where
-  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ where
-    -- Strict maps are preserved when precomposing with a homeomorphism.
-    pub IsStrictMap-comp_iff : (e : X ≃ₜ Y) {f : Y → Z} → IsStrictMap (f ∘ ⟦ e ⟧) ↔ IsStrictMap f
-    IsStrictMap-comp_iff e = grind (IsQuotientMap.IsStrictMap-iff, is_quotient_map)
-
-    -- Strict maps are preserved when postcomposing with a homeomorphism.
-    pub comp-IsStrictMap_iff : (e : Y ≃ₜ Z) {f : X → Y} → IsStrictMap (⟦ e ⟧ ∘ f) ↔ IsStrictMap f
-    comp-IsStrictMap_iff e = grind (IsEmbedding.IsStrictMap-iff, is_embedding)
+pub mod AddMonoidHom where
+  -- The product (in the sense of `AddMonoidHom.prod_map`) of strict
+  -- additive group homomorphisms is strict.
+  pub IsStrictMap-prod_map {ℓ κ μ ν} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {G' : Type μ} ⦃cG' : Coded G'⦄
+      {H' : Type ν} ⦃cH' : Coded H'⦄ ⦃gG' : AddGroup G'⦄ ⦃gH' : AddGroup H'⦄ ⦃gG : AddGroup G⦄
+      ⦃gH : AddGroup H⦄ ⦃tG : TopologicalSpace G⦄ ⦃tH : TopologicalSpace H⦄
+      ⦃tagG : IsTopologicalAddGroup G⦄ ⦃tG' : TopologicalSpace G'⦄
+      ⦃tagG' : IsTopologicalAddGroup G'⦄ ⦃tH' : TopologicalSpace H'⦄ {f : G →+ H} {g : G' →+ H'}
+      (hf : IsStrictMap ⟦ f ⟧) (hg : IsStrictMap ⟦ g ⟧)
+      → IsStrictMap ⟦ prod_map f g ⟧
+  IsStrictMap-prod_map hf hg = IsStrictMap-prod_map_iff.1 (hf, hg)

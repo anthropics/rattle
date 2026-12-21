@@ -1,138 +1,242 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bytes that a string literal stands for.
+//! The forms of a tree's nodes.
 
-use crate::literal::Literal;
-use crate::raw::raw_text;
-
-/// What a string's escapes may give.
+/// A variant's comment lists its children in source order. A child marked `?` may be `Absent`, and
+/// one in the plural is a `List`, or `Absent` if it is left out.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Escapes {
-    Characters,
-    /// Any byte. The rest of the string is ASCII.
-    Bytes,
-    /// A C string has both.
-    Both,
-}
+pub enum Form {
+    /// One token, or antt text or a body with its braces.
+    Token,
+    /// A part that the text leaves out.
+    Absent,
+    /// Any number of children.
+    List,
 
-/// `text` is what lies between the quotes.
-pub fn unescape(text: &[u8], escapes: Escapes) -> Option<Vec<u8>> {
-    let (mut bytes, mut rest) = (Vec::new(), text);
-    for _ in 0..text.len() {
-        let Some((&first, after)) = rest.split_first() else {
-            break;
-        };
-        rest = after;
-        match first {
-            b'\\' => rest = rest.get(escape(rest, escapes, &mut bytes)?..)?,
-            b'\r' if rest.first().copied() == Some(b'\n') => {}
-            b'\r' => return None,
-            _ if escapes == Escapes::Bytes && first > 0x7f => return None,
-            _ => bytes.push(first),
-        }
-    }
-    Some(bytes)
-}
+    /// `Qualifier`?, segments... A path that is one plain name is just its token.
+    Path,
+    /// type, trait?
+    Qualifier,
+    /// name, arguments
+    Segment,
+    /// name, types, result?
+    FnSegment,
+    /// name, levels, inputs, output?
+    LevelFnSegment,
+    /// name, type
+    AssociatedType,
+    /// type, type
+    GenericAssociatedType,
+    /// type, bounds
+    AssociatedBound,
+    /// expression
+    ConstArgument,
 
-/// The same for a raw string.
-fn from_raw(text: &str, escapes: Escapes) -> Option<Vec<u8>> {
-    unescape(text.replace("\\", "\\\\").as_bytes(), escapes)
-}
+    /// lifetime?, `pin`?, `mut`?, type
+    ReferenceType,
+    /// `mut`?, type
+    PointerType,
+    /// type
+    SliceType,
+    /// type, length
+    ArrayType,
+    /// types...
+    TupleType,
+    /// lifetimes, `unsafe`?, ABI?, levels, types, result?
+    FnType,
+    /// bounds
+    DynType,
+    /// bounds
+    ImplType,
+    /// `?`?, lifetimes, path
+    TraitBound,
+    /// any number of lifetimes and names
+    UseBound,
 
-/// What a string of any kind stands for, raw or not. A C string's last zero is not among them.
-pub fn bytes_of(literal: Literal<'_>) -> Option<Vec<u8>> {
-    match literal {
-        Literal::String(text) => unescape(text.as_bytes(), Escapes::Characters),
-        Literal::ByteString(text) => unescape(text.as_bytes(), Escapes::Bytes),
-        Literal::CString(text) => unescape(text.as_bytes(), Escapes::Both),
-        Literal::RawString(text) => from_raw(text, Escapes::Characters),
-        Literal::RawByteString(text) => from_raw(text, Escapes::Bytes),
-        Literal::RawCString(text) => from_raw(text, Escapes::Both),
-        _ => None,
-    }
-}
+    /// `ref`?, `pin`?, `mut`?, name
+    Binding,
+    /// binding, pattern
+    AtPattern,
+    /// `-`?, literal
+    LiteralPattern,
+    /// pattern?, operator, pattern?
+    RangePattern,
+    /// `mut`?, pattern
+    ReferencePattern,
+    /// patterns...
+    TuplePattern,
+    /// patterns...
+    SlicePattern,
+    /// patterns...
+    OrPattern,
+    /// path, patterns
+    VariantPattern,
+    /// path, fields, `..`?
+    StructPattern,
+    /// name, pattern
+    FieldPattern,
 
-/// What a token stands for, if it is a string, raw or not.
-pub fn string_of(token: &str) -> Option<String> {
-    let bytes = if token.starts_with("r") {
-        from_raw(raw_text(token)?, Escapes::Characters)?
-    } else {
-        unescape(
-            token.strip_prefix("\"")?.strip_suffix("\"")?.as_bytes(),
-            Escapes::Characters,
-        )?
-    };
-    String::from_utf8(bytes).ok()
-}
+    /// operator, operand
+    Unary,
+    /// `pin`?, `mut`?, operand
+    Borrow,
+    /// `mut`?, operand
+    RawBorrow,
+    /// left, operator, right
+    Binary,
+    /// start?, operator, end?
+    Range,
+    /// operand, type
+    Cast,
+    /// callee, arguments
+    Call,
+    /// receiver, segment, arguments
+    MethodCall,
+    /// operand, name
+    FieldAccess,
+    /// operand, index
+    Index,
+    /// operand
+    Try,
+    /// operand
+    Await,
+    /// path, fields, base?
+    StructLiteral,
+    /// name, value
+    FieldValue,
+    /// expressions...
+    Tuple,
+    /// expressions...
+    Array,
+    /// value, count
+    Repeat,
+    /// `move`?, parameters, result?, clauses, body
+    Closure,
+    /// path, and the arguments as one token
+    Macro,
+    MacroItem,
+    MacroPattern,
+    MacroType,
+    /// path, antt text
+    GhostMacro,
+    /// pattern, value
+    Let,
+    /// value?
+    Return,
+    /// label?, value?
+    Break,
+    /// label?
+    Continue,
 
-pub fn character(text: &[u8]) -> Option<char> {
-    let bytes = unescape(text, Escapes::Characters)?;
-    let mut characters = std::str::from_utf8(&bytes).ok()?.chars();
-    let only = characters.next()?;
-    if characters.next().is_none() {
-        Some(only)
-    } else {
-        None
-    }
-}
+    /// statements...
+    Block,
+    /// label?, block
+    Labeled,
+    /// block
+    Unsafe,
+    /// block
+    ConstBlock,
+    /// `move`?, clauses, block
+    Async,
+    /// closure
+    AsyncClosure,
+    /// block, block
+    DoFinally,
+    /// condition, block, otherwise?
+    If,
+    /// scrutinee, arms
+    Match,
+    /// pattern, guard?, body
+    Arm,
+    /// label?, block
+    Loop,
+    /// label?, condition, block
+    While,
+    /// label?, pattern, iterator, block
+    For,
+    /// pattern, type?, value?, block?
+    LetStatement,
+    /// text
+    ItemStatement,
+    /// An expression that ends in `;`.
+    Statement,
 
-/// Reads what follows a backslash, and gives its length.
-fn escape(text: &[u8], escapes: Escapes, out: &mut Vec<u8>) -> Option<usize> {
-    match *text.first()? {
-        b'0' => out.push(0),
-        b'n' => out.push(b'\n'),
-        b'r' => out.push(b'\r'),
-        b't' => out.push(b'\t'),
-        same @ (b'\\' | b'\'' | b'"') => out.push(same),
+    /// attributes, name, bounds
+    LifetimeParameter,
+    /// attributes, name, bounds, default?
+    TypeParameter,
+    /// attributes, name, type, default?
+    ConstParameter,
+    /// attributes, name
+    LevelParameter,
+    /// lifetimes, subject, bounds
+    Predicate,
+    /// name, number
+    LevelBound,
+    /// name
+    Logic,
+    /// pattern, type?
+    Parameter,
+    /// lifetime?, `pin`?, `mut`?, `self`
+    Receiver,
+    /// keyword, `*`?, name?, antt text
+    Clause,
 
-        b'\n' | b'\r' => {
-            return Some(
-                text.iter()
-                    .position(|it| !matches!(*it, b' ' | b'\t' | b'\n' | b'\r'))
-                    .unwrap_or(text.len()),
-            );
-        }
-        b'x' => {
-            let byte = u8::try_from(hexadecimal(text.get(1..3)?)?).ok()?;
-            out.push(byte);
-            return if escapes != Escapes::Characters || byte <= 0x7f {
-                Some(3)
-            } else {
-                None
-            };
-        }
-        b'u' if escapes != Escapes::Bytes && text.get(1).copied() == Some(b'{') => {
-            let end = text.iter().position(|it| *it == b'}')?;
-            let character = code_point(text.get(2..end)?)?;
-            out.extend_from_slice(character.to_string().as_bytes());
-            return Some(end.saturating_add(1));
-        }
-        _ => return None,
-    }
-    Some(1)
-}
-
-/// Underscores may follow any digit.
-fn code_point(text: &[u8]) -> Option<char> {
-    if text.starts_with(b"_") {
-        return None;
-    }
-    let mut digits = text.to_vec();
-    digits.retain(|it| *it != b'_');
-    char::from_u32(hexadecimal(&digits)?)
-}
-
-/// Of one to six digits.
-fn hexadecimal(digits: &[u8]) -> Option<u32> {
-    if digits.is_empty() || digits.len() > 6 {
-        return None;
-    }
-    let mut value: u32 = 0;
-    for &digit in digits {
-        value = value
-            .checked_mul(16)?
-            .checked_add((digit as char).to_digit(16)?)?;
-    }
-    Some(value)
+    /// attributes, visibility?, `final`?, `const`?, `async`?, `unsafe`?, (`safe` or `asm`)?, and a form below
+    Item,
+    /// An item with a syntax error.
+    Broken,
+    /// `!`?, name, value?, arguments
+    Attribute,
+    /// `pub`, path
+    Restricted,
+    /// ABI?, name, generics, parameters, result?, predicates, clauses, body?
+    Function,
+    /// name, generics, predicates, fields?
+    Struct,
+    /// name, generics, fields, predicates
+    TupleStruct,
+    /// fields...
+    TupleFields,
+    /// fields...
+    NamedFields,
+    /// attributes, visibility?, `pin`?, name?, type
+    Field,
+    /// attributes, visibility?, name, antt text
+    GhostField,
+    /// name, generics, predicates, variants
+    Enum,
+    /// attributes, name, fields?, discriminant?
+    Variant,
+    /// name, generics, bounds, predicates, items
+    Trait,
+    /// generics, `!` or `?`?, type, type?, name?, predicates, items
+    Impl,
+    /// name, generics, bounds, predicates, type?, predicates
+    TypeAlias,
+    /// name, type, value?
+    Const,
+    /// `mut`?, name, type, value?
+    Static,
+    /// name, items?
+    Module,
+    /// ABI, items
+    Extern,
+    /// name, alias?
+    ExternCrate,
+    /// name, type?, value?
+    Ghost,
+    /// module's names, items?, alias?
+    GhostUse,
+    /// name, and the rules as one token
+    MacroRules,
+    /// import
+    Use,
+    /// name, import
+    ImportPath,
+    /// name, alias
+    ImportAs,
+    /// imports...
+    ImportGroup,
 }

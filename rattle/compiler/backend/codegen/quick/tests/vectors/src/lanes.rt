@@ -1,258 +1,188 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Each operation on vectors of integers, by itself.
+//! Integers of 128 bits between this backend's functions and the simplest backend's.
 
-use crate::harness::{Group, Subject};
-use crate::writer::{BYTE, WORD};
-use mir::BinaryOp::*;
-use mir::Mode::{Saturating, Strict, Wrapping};
-use mir::Operand::Constant;
-use mir::{BinaryOp, IntTy, List, Mask, Operand, Rvalue, Ty, UnaryOp, VectorOp};
+use crate::checked;
+use crate::harness::{Group, NEVER_INLINED, Subject, helper_id};
+use crate::writer::{BYTE, WORD, Writer};
+use base::ItemId;
+use mir::BinaryOp::{Add, BitOr, BitXor, Mul, Rem, Shr, Sub};
+use mir::Mode::{Strict, Wrapping};
+use mir::Operand::{Constant, Copy, WideConstant};
+use mir::{FunctionRef, IntTy, Intrinsic, List, Operand, PackedFunction, Rvalue, Statement, Ty};
 
-const ARITHMETIC: [BinaryOp; 10] = [
-    Add(Wrapping),
-    Sub(Wrapping),
-    Mul(Wrapping),
-    Add(Saturating),
-    Sub(Saturating),
-    BitAnd,
-    BitOr,
-    BitXor,
-    Min(Strict),
-    Max(Strict),
-];
+const UNSIGNED: Ty = Ty::Int(IntTy::U128);
 
-const COMPARISONS: [BinaryOp; 6] = [Eq, Ne, Lt, Le, Gt, Ge];
+const SIGNED: Ty = Ty::Int(IntTy::I128);
 
-const FOLDS: [BinaryOp; 6] = [
-    Add(Wrapping),
-    BitAnd,
-    BitOr,
-    BitXor,
-    Min(Strict),
-    Max(Strict),
-];
+/// The first of the functions that are left to the simplest backend.
+const OUTSIDE: u64 = 910;
+
+/// The same, for those that give a pointer to a function.
+const POINTERS: u64 = 600;
+
+/// How many words come before the first integer. With five it misses the registers by one.
+const WORDS_BEFORE: [usize; 3] = [0, 5, 7];
 
 #[derive(Clone, Copy)]
-struct Lanes {
-    own: IntTy,
-    count: u32,
+enum Road {
+    Direct,
+    Pointer,
 }
 
-/// Vectors of this many bits, with lanes of either type.
-pub fn lanes(name: &str, bits: u32, types: &[IntTy]) -> Group {
-    let mut group = Group::new(name);
-    for &own in types {
-        let count = bits / own.width();
-        Lanes { own, count }.add_all(&mut group);
+pub fn long() -> Group {
+    let mut group = Group::new("long");
+    for (index, &before) in WORDS_BEFORE.iter().enumerate() {
+        let index = index as u64;
+        let (inside, outside) = (helper_id(NEVER_INLINED + index), outside_id(3 * index));
+        for id in [inside, outside] {
+            group.helpers.push((id, callee(before)));
+            group.helpers.push((pointer_id(id), pointer_to(id)));
+        }
+        group.wanted.push(inside);
+
+        for (number, road, name) in [(1, Road::Direct, "direct"), (2, Road::Pointer, "pointer")] {
+            let relay_id = outside_id(3 * index + number);
+            group.helpers.push((relay_id, relay(inside, road, before)));
+            caller(
+                &mut group,
+                &format!("out {} {}", name, before),
+                outside,
+                road,
+                before,
+            );
+            caller(
+                &mut group,
+                &format!("within {} {}", name, before),
+                inside,
+                road,
+                before,
+            );
+            caller(
+                &mut group,
+                &format!("in {} {}", name, before),
+                relay_id,
+                Road::Direct,
+                before,
+            );
+        }
     }
+    aligned(&mut group);
+    checked::add_to(&mut group);
     group
 }
 
-/// Of two, four and eight registers.
-pub fn long_lanes(name: &str) -> Group {
-    let mut group = lanes(name, 256, &[IntTy::I8, IntTy::U32]);
-    for (own, count) in [
-        (IntTy::U8, 64),
-        (IntTy::I16, 32),
-        (IntTy::U64, 8),
-        (IntTy::U32, 32),
-        (IntTy::I64, 16),
-    ] {
-        Lanes { own, count }.add_all(&mut group);
-    }
-    group
+fn outside_id(index: u64) -> ItemId {
+    ItemId::from_bits(OUTSIDE + index)
 }
 
-impl Lanes {
-    fn ty(self) -> Ty {
-        Ty::Int(self.own)
+fn pointer_id(to: ItemId) -> ItemId {
+    ItemId::from_bits(POINTERS + to.to_bits() % 200)
+}
+
+fn pointer_to(to: ItemId) -> PackedFunction {
+    let mut w = Writer::new(0);
+    let direct = FunctionRef::Function(to, List::empty());
+    let pointer = w.compute(Ty::NonNull, Rvalue::FunctionPointer(direct));
+    w.finish(Ty::NonNull, pointer)
+}
+
+fn parameters(w: &mut Writer, before: usize) -> Vec<Operand> {
+    let mut all = Vec::new();
+    for _ in 0..before {
+        all.push(w.parameter(WORD));
     }
-
-    fn operands(self) -> (Subject, Operand, Operand) {
-        let mut s = Subject::new();
-        let a = s.w.load_lanes(s.data, 0, self.ty(), self.count);
-        let b = s.w.load_lanes(s.data, 32, self.ty(), self.count);
-        (s, a, b)
+    for ty in [UNSIGNED, BYTE, SIGNED] {
+        all.push(w.parameter(ty));
     }
+    all
+}
 
-    fn add_vector(self, group: &mut Group, name: &str, mut s: Subject, op: VectorOp<'_>) {
-        let simd = s.w.simd(self.ty(), self.count);
-        let value = s.w.vector(simd, op);
-        s.w.store_lanes(s.data, 96, self.ty(), self.count, value);
-        group.add(&format!("{:?} {}", self.own, name), s, Constant(WORD, 0));
+fn cast(w: &mut Writer, from: Ty, to: Ty, value: Operand) -> Operand {
+    w.compute(to, Rvalue::TruncatingCast(from, to, value))
+}
+
+/// Every bit of the result depends on every parameter.
+fn callee(before: usize) -> PackedFunction {
+    let mut w = Writer::new(0);
+    let all = parameters(&mut w, before);
+    let factor = WideConstant(UNSIGNED, 0x9E37_79B9_7F4A_7C15_F39C_C060_5CED_C835);
+
+    let mut total = all[before];
+    for &word in &all[..before] {
+        let wide = cast(&mut w, WORD, UNSIGNED, word);
+        let scaled = w.binary(Mul(Wrapping), UNSIGNED, total, factor);
+        total = w.binary(Add(Wrapping), UNSIGNED, scaled, wide);
     }
+    let moved = w.binary(Shr(Wrapping), SIGNED, all[before + 2], all[before + 1]);
+    let moved = cast(&mut w, SIGNED, UNSIGNED, moved);
+    let scaled = w.binary(Mul(Wrapping), UNSIGNED, total, factor);
+    let result = w.binary(Sub(Wrapping), UNSIGNED, scaled, moved);
+    w.finish(UNSIGNED, result)
+}
 
-    fn add_scalar(self, group: &mut Group, name: &str, mut s: Subject, op: VectorOp<'_>) {
-        let value = s.w.vector(self.ty(), op);
-        let word = s.w.widened(self.ty(), value);
-        group.add(&format!("{:?} {}", self.own, name), s, word);
+fn relay(to: ItemId, road: Road, before: usize) -> PackedFunction {
+    let mut w = Writer::new(0);
+    let all = parameters(&mut w, before);
+    let result = call(&mut w, to, road, &all);
+    w.finish(UNSIGNED, result)
+}
+
+fn call(w: &mut Writer, to: ItemId, road: Road, arguments: &[Operand]) -> Operand {
+    let Road::Pointer = road else {
+        return w.call(UNSIGNED, to, arguments);
+    };
+    let pointer = w.call(Ty::NonNull, pointer_id(to), &[]);
+    let (local, callee) = (w.local(UNSIGNED), FunctionRef::Indirect(pointer));
+    w.push(Statement::Call(local, callee, List::new(arguments)));
+    Copy(local)
+}
+
+fn caller(group: &mut Group, name: &str, to: ItemId, road: Road, before: usize) {
+    let mut s = Subject::new();
+    let mut arguments = Vec::new();
+    for index in 0..before {
+        arguments.push(s.w.load(s.data, 8 * index as u64, WORD));
     }
+    arguments.push(s.w.load(s.data, 64, UNSIGNED));
+    arguments.push(s.w.truncated(BYTE, s.word));
+    arguments.push(s.w.load(s.data, 80, SIGNED));
 
-    /// One that isn't known until the program runs.
-    fn below(self, s: &mut Subject, ty: Ty, bound: u32) -> Operand {
-        let small = Constant(WORD, bound as u64 - 1);
-        let word = s.w.binary(BitAnd, WORD, s.word, small);
-        s.w.truncated(ty, word)
+    let result = call(&mut s.w, to, road, &arguments);
+    s.w.store(s.data, 96, UNSIGNED, result);
+    let high =
+        s.w.binary(Shr(Strict), UNSIGNED, result, Constant(BYTE, 64));
+    let both = s.w.binary(BitXor, UNSIGNED, result, high);
+    let word = cast(&mut s.w, UNSIGNED, WORD, both);
+    group.add(name, s, word);
+}
+
+/// Storage after a byte's, and after a word's.
+fn aligned(group: &mut Group) {
+    let mut s = Subject::new();
+    let remainders = s.w.variable(Ty::Usize, Constant(Ty::Usize, 0));
+    let types = [BYTE, UNSIGNED, WORD, SIGNED];
+    let mut pointers = Vec::new();
+    for _ in types {
+        pointers.push(s.w.open_storage());
     }
-
-    fn add_all(self, group: &mut Group) {
-        let ty = self.ty();
-        for op in ARITHMETIC {
-            let (s, a, b) = self.operands();
-            let each = VectorOp::EachLane(Rvalue::Binary(op, ty, a, b));
-            self.add_vector(group, &format!("{:?}", op), s, each);
-        }
-        for op in COMPARISONS {
-            let (s, a, b) = self.operands();
-            let test = VectorOp::AllOnesIf(Rvalue::Binary(op, ty, a, b));
-            self.add_vector(group, &format!("{:?}", op), s, test);
-        }
-        for op in FOLDS {
-            let (mut s, a, _) = self.operands();
-            let start = s.w.truncated(ty, s.word);
-            let fold = VectorOp::Fold(op, start, a);
-            self.add_scalar(group, &format!("fold {:?}", op), s, fold);
-        }
-        self.scalars(group);
-        self.shifts(group);
-        self.picks(group);
-        self.casts(group);
+    for index in [1, 3] {
+        let (pointer, ty) = ([Copy(pointers[index])], types[index]);
+        let value = s.w.load(s.data, 16 * index as u64, ty);
+        s.w.store(pointer[0], 0, ty, value);
+        let address = Rvalue::Intrinsic(Intrinsic::Addr, List::new(&pointer));
+        let address = s.w.compute(Ty::Usize, address);
+        let rest =
+            s.w.binary(Rem(Strict), Ty::Usize, address, Constant(Ty::Usize, 16));
+        let either = s.w.binary(BitOr, Ty::Usize, Copy(remainders), rest);
+        s.w.assign(remainders, either);
+        let back = s.w.load(pointer[0], 0, ty);
+        s.w.store(s.data, 64 + 16 * index as u64, ty, back);
     }
-
-    fn scalars(self, group: &mut Group) {
-        let ty = self.ty();
-        let (s, a, _) = self.operands();
-        let flipped = VectorOp::EachLane(Rvalue::Unary(UnaryOp::Not, ty, a));
-        self.add_vector(group, "not", s, flipped);
-        if self.own.is_signed() {
-            let (s, a, _) = self.operands();
-            let size = Rvalue::Unary(UnaryOp::Abs(Wrapping), ty, a);
-            self.add_vector(group, "abs", s, VectorOp::EachLane(size));
-        }
-
-        let (mut s, a, _) = self.operands();
-        let bits = s.w.bitmask(a);
-        group.add(&format!("{:?} bitmask", self.own), s, bits);
-
-        let (mut s, _, _) = self.operands();
-        let one = s.w.truncated(ty, s.word);
-        self.add_vector(group, "splat", s, VectorOp::EachLane(Rvalue::Operand(one)));
-
-        let (mut s, _, b) = self.operands();
-        let one = s.w.truncated(ty, s.word);
-        let from = VectorOp::EachLane(Rvalue::Binary(Sub(Wrapping), ty, one, b));
-        self.add_vector(group, "from scalar", s, from);
-
-        let (s, a, _) = self.operands();
-        let above = VectorOp::AllOnesIf(Rvalue::Binary(Gt, ty, a, Constant(ty, 1)));
-        self.add_vector(group, "above constant", s, above);
+    for index in (0..types.len()).rev() {
+        s.w.close_storage(pointers[index], types[index]);
     }
-
-    fn shifts(self, group: &mut Group) {
-        let (ty, width) = (self.ty(), self.own.width());
-        for op in [Shl(Strict), Shr(Strict)] {
-            for amount in [0, 3, width as u64 - 1] {
-                let (s, a, _) = self.operands();
-                let each = VectorOp::EachLane(Rvalue::Binary(op, ty, a, Constant(ty, amount)));
-                self.add_vector(group, &format!("{:?} by {}", op, amount), s, each);
-            }
-
-            let (mut s, a, _) = self.operands();
-            let amount = self.below(&mut s, ty, width);
-            let each = VectorOp::EachLane(Rvalue::Binary(op, ty, a, amount));
-            self.add_vector(group, &format!("{:?} by scalar", op), s, each);
-        }
-        for op in [Shl(Wrapping), Shr(Wrapping)] {
-            let (s, a, b) = self.operands();
-            let each = VectorOp::EachLane(Rvalue::Binary(op, ty, a, b));
-            self.add_vector(group, &format!("{:?} by lanes", op), s, each);
-        }
-    }
-
-    fn picks(self, group: &mut Group) {
-        let (ty, count) = (self.ty(), self.count);
-        let (mut s, a, b) = self.operands();
-        let signs = s.w.load_lanes(s.data, 64, ty, count);
-        let select = VectorOp::Select(Mask::TopBits(signs), a, b);
-        self.add_vector(group, "select", s, select);
-
-        let (mut s, a, b) = self.operands();
-        let mask = s.w.mask(Eq, ty, count, a, b);
-        let select = VectorOp::Select(Mask::TopBits(mask), a, Constant(ty, 5));
-        self.add_vector(group, "select by mask", s, select);
-
-        let (s, a, b) = self.operands();
-        let select = VectorOp::Select(Mask::SetBits(s.word), a, b);
-        self.add_vector(group, "select by bits", s, select);
-
-        let last = Constant(Ty::Usize, count as u64 - 1);
-        let (s, a, _) = self.operands();
-        self.add_scalar(group, "get last", s, VectorOp::GetLane(a, last));
-        let (mut s, a, _) = self.operands();
-        let index = self.below(&mut s, Ty::Usize, count);
-        self.add_scalar(group, "get any", s, VectorOp::GetLane(a, index));
-
-        let (mut s, a, _) = self.operands();
-        let one = s.w.truncated(ty, s.word);
-        self.add_vector(group, "set last", s, VectorOp::SetLane(a, last, one));
-        let (mut s, a, _) = self.operands();
-        let index = self.below(&mut s, Ty::Usize, count);
-        let set = VectorOp::SetLane(a, index, Constant(ty, 9));
-        self.add_vector(group, "set any", s, set);
-
-        let (mut reversed, mut woven, mut turned) = (Vec::new(), Vec::new(), Vec::new());
-        for lane in 0..count {
-            reversed.push(count - 1 - lane);
-            woven.push(lane / 2 + lane % 2 * count);
-            turned.push(count + (lane + 1) % count);
-        }
-        let (s, a, b) = self.operands();
-        let shuffle = VectorOp::Shuffle(a, b, List::new(&reversed));
-        self.add_vector(group, "reversed", s, shuffle);
-        let (s, a, b) = self.operands();
-        let shuffle = VectorOp::Shuffle(a, b, List::new(&woven));
-        self.add_vector(group, "woven", s, shuffle);
-        let (s, a, b) = self.operands();
-        let shuffle = VectorOp::Shuffle(a, b, List::new(&turned));
-        self.add_vector(group, "turned", s, shuffle);
-
-        if !self.own.is_signed() {
-            let (mut s, a, b) = self.operands();
-            let most = Constant(ty, 2 * count as u64 - 1);
-            let indices = s.w.lanes(BitAnd, ty, count, b, most);
-            self.add_vector(group, "swizzle", s, VectorOp::Swizzle(None, a, indices));
-            let (s, a, b) = self.operands();
-            self.add_vector(group, "swizzle any", s, VectorOp::Swizzle(None, a, b));
-        }
-    }
-
-    fn casts(self, group: &mut Group) {
-        let (ty, count) = (self.ty(), self.count);
-        let (mut s, _, _) = self.operands();
-        let bytes = count * self.own.width() / 8;
-        if bytes <= 64 {
-            let raw = s.w.load_lanes(s.data, 67, BYTE, bytes);
-            self.add_vector(group, "reinterpret", s, VectorOp::Reinterpret(raw));
-        }
-
-        for other in [IntTy::U8, IntTy::I8, IntTy::I16, IntTy::U32, IntTy::I64] {
-            if count * other.width() <= 1024 {
-                let mut s = Subject::new();
-                let from = s.w.load_lanes(s.data, 0, Ty::Int(other), count);
-                let cast = Rvalue::TruncatingCast(Ty::Int(other), ty, from);
-                let name = format!("from {:?}", other);
-                self.add_vector(group, &name, s, VectorOp::EachLane(cast));
-            }
-        }
-        for own in [IntTy::U16, IntTy::I32, IntTy::U64] {
-            if own.width() == 2 * self.own.width() && count * own.width() <= 1024 {
-                let (s, a, _) = self.operands();
-                let cast = Rvalue::TruncatingCast(ty, Ty::Int(own), a);
-                let name = format!("from {:?} of half the width", self.own);
-                Lanes { own, count }.add_vector(group, &name, s, VectorOp::EachLane(cast));
-            }
-        }
-    }
+    let word = cast(&mut s.w, Ty::Usize, WORD, Copy(remainders));
+    group.add("aligned", s, word);
 }

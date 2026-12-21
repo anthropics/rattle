@@ -1,563 +1,414 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Hash maps and sets that cannot be walked in table order.
-//!
-//! The order in which `std`'s `HashMap` and `HashSet` hand out their entries is an accident: of the
-//! hasher's seed, of the table's layout in this version of `std`, of the history of inserts and
-//! removals, of the capacity a cleared table kept. Anything that follows it (which error is
-//! named, the order arena nodes are built in and so step counts and cache bytes) is then an
-//! accident too. [`Map`] and [`Set`] are `std`'s tables behind a type with the lookups and edits
-//! antt uses and NO iteration: no `iter`, `keys`, `values`, `drain` or `IntoIterator`. In its place:
-//!
-//! - a walk in the order of the keys ([`Map::sorted`], [`Map::into_sorted`]), or of a rank and
-//!   then the keys ([`Map::sorted_by_key`]);
-//! - questions whose answer has no order ([`Map::any`], [`Map::sum`], [`Map::least`]);
-//! - edits of the whole table ([`Map::retain`], [`Map::for_each_value_mut`], [`Map::absorb`],
-//!   [`Map::map_values`], [`Map::rekeyed`]).
-//!
-//! What this does not close. But for [`Map::rekeyed`]'s, which is called in key order, the
-//! closures those take are called in table order, and `any` stops at the first yes. They are
-//! `Fn`, so that one cannot write to what it captured; but it can
-//! still show the order through a cell, or through `Terms::add`, which takes `&self` and builds a
-//! node. They are for closures that only look: one that builds, prints, counts steps or fails
-//! wants a sorted walk. The keys' and values' own `Clone`, `Drop`,
-//! `PartialEq`, `Hash` and `Ord` are likewise called in an order that follows the table, when
-//! a table is copied, dropped, compared, grown or sorted. And [`Map::capacity`] tells a table's history, though not its order. What
-//! needs to be walked often, in order, wants a `BTreeMap` or a vector in the first place.
-//!
-//! The hasher. By default the kernel's fixed one ([`FixedState`]), seeded by nothing and cheap:
-//! for keys that are antt's own (ids, positions). For keys that a text chooses (names, strings,
-//! what is built of them), `std`'s seeded one ([`TextMap`], [`TextSet`]), which a text cannot make
-//! collide. A seed is no harm to
-//! reproducibility behind these types, since it can show only through an order, and the order
-//! cannot be walked. It does sharpen what is left open above: on the fixed hasher the order a
-//! closure might show is the same in every run of one build; on the seeded one it differs from
-//! run to run.
-//! `clippy.toml` holds the rule: in `antt-text`,
-//! `antt-elab` and `antt` it forbids `std`'s two types. The types stand in this crate because it is
-//! the lowest one outside the trusted base: it uses them, and so do `antt-elab` and `antt` above
-//! it. The kernel does not.
+//! The core text format as a language-server front end (`antt_ide::FrontEnd`; `docs/tooling.md`).
+//! What it knows: every token the lexer sees, classified by how the scopes resolved the
+//! identifiers; for a top-level name — definition, sort, constructor (known by its sort, `X.c`:
+//! the spelling that is unique, `docs/kernel/signatures.md` "Names"), record — where it is
+//! declared and its declared type; the first error of the file, at the offending term. What it
+//! does not: binding sites and types of LOCAL variables, and types "under the current
+//! substitution" — those are the elaborator's resolution table and info tree
+//! (`docs/elaborator` §3.3, §7.3) and arrive with its front end.
 
-#![expect(
-    clippy::disallowed_types,
-    reason = "the one place that names std's tables: the types that wrap them"
-)]
+use crate::hashed::{Map, TextMap};
+use crate::lexer::{Piece, Tok, blocks, lex_with_comments, piece};
+use crate::pool::{Pool, Schedule};
+use crate::scope::RefKind;
+use crate::{FrontErrorKind, Session};
+use antt_ide::{Analysis, DefSite, Diagnostic, FrontEnd, Hover, Severity, Span, Token, TokenKind};
+use std::collections::BTreeMap;
 
-use antt_terms::store::FixedState;
-use std::borrow::Borrow;
-use std::collections::hash_map::{self, HashMap};
-use std::collections::{HashSet, TryReserveError};
-use std::fmt;
-use std::hash::{BuildHasher, Hash};
+/// The core text front end. Handles `.core.antt` files — the core format's extension (kernel
+/// fixtures included), the surface language owning plain `.antt` (`docs/elaborator` §7.4 names
+/// `antt explain`'s loadable output so). The extension alone decides; a fixture's `-- expect:`
+/// header pins its verdict and says nothing about the file type. The two front ends' claims are
+/// disjoint, so the order the binary asks in does not matter. Files are checked on `pool`: the
+/// language server is the one long-lived process, so its pool's threads serve every analysis of
+/// every document for the editor session's whole life.
+pub struct CoreText {
+    pool: Pool,
+    /// the stack budget of the thread analyses run on (the pool's helpers take their own)
+    stack: antt_terms::StackBudget,
+    open: Box<Opens>,
+}
 
-/// A hash map with no iteration (see the module).
-#[derive(Clone)]
-pub struct Map<K, V, S = FixedState>(HashMap<K, V, S>);
+/// Makes the session of one analysis out of fresh tables, with the kernel that decides behind them.
+pub type Opens = dyn Fn(antt_terms::Globals) -> Session;
 
-/// A hash set with no iteration (see the module).
-#[derive(Clone)]
-pub struct Set<T, S = FixedState>(HashSet<T, S>);
-
-/// `std`'s hasher, seeded anew in every process: for a table whose keys a TEXT chooses (names,
-/// strings). On the fixed hasher a text can choose forty thousand names with one hash, and then
-/// every lookup walks them all (see the module).
-pub type Seeded = std::collections::hash_map::RandomState;
-
-/// A [`Map`] keyed on what a text chooses.
-pub type TextMap<K, V> = Map<K, V, Seeded>;
-
-/// A [`Set`] of what a text chooses.
-pub type TextSet<T> = Set<T, Seeded>;
-
-impl<K, V, S: Default> Default for Map<K, V, S> {
-    fn default() -> Self {
-        Map(HashMap::default())
+impl CoreText {
+    /// The front end, checking on `pool`'s threads as well as the caller's (`Pool::new(0)`: the
+    /// caller's alone), the caller's checks probing `stack` — its thread's budget, which
+    /// `antt_terms::with_large_stack` hands over (`StackBudget::UNLIMITED` to probe nothing).
+    pub fn on(pool: Pool, stack: antt_terms::StackBudget, open: Box<Opens>) -> CoreText {
+        CoreText { pool, stack, open }
     }
 }
 
-impl<T, S: Default> Default for Set<T, S> {
-    fn default() -> Self {
-        Set(HashSet::default())
+impl FrontEnd for CoreText {
+    fn name(&self) -> &str {
+        "core"
+    }
+    fn handles(&self, path: &str, text: &str) -> bool {
+        let _ = text;
+        path.ends_with(".core.antt")
+    }
+    fn analyze(&self, _path: &str, text: &str) -> Box<dyn Analysis> {
+        Box::new(analyze(text, &self.pool, self.stack, &self.open))
     }
 }
 
-/// (On the default hasher alone, as `std`'s `new` is, so that `Map::new()` needs no annotation; a
-/// [`TextMap`] is made by `default()`.)
-impl<K, V> Map<K, V> {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn with_capacity(n: usize) -> Self {
-        Map(HashMap::with_capacity_and_hasher(n, FixedState::default()))
-    }
+/// Everything precomputed: the session is dropped, the answers are plain data.
+pub struct CoreAnalysis {
+    tokens: Vec<Token>,
+    /// occurrence span → the top-level name it refers to
+    refs: Vec<(Span, String)>,
+    /// name → declaration site, and name → declared type (printed)
+    sites: TextMap<String, Span>,
+    types: TextMap<String, String>,
+    diagnostics: Vec<Diagnostic>,
+    /// why the analysis could not begin or could not go on ([`Analysis::refused`])
+    refused: Option<String>,
 }
 
-impl<K, V, S> Map<K, V, S> {
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
+pub fn analyze(
+    text: &str,
+    pool: &Pool,
+    stack: antt_terms::StackBudget,
+    open: &Opens,
+) -> CoreAnalysis {
+    let arena = antt_terms::syntax::ArenaCapacity::for_this_process();
+    analyze_in(text, pool, stack, arena, open)
+}
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn capacity(&self) -> usize {
-        self.0.capacity()
-    }
-
-    pub fn clear(&mut self) {
-        self.0.clear()
-    }
-
-    /// Whether some entry satisfies `look`, which only looks (see the module).
-    pub fn any(&self, look: impl Fn(&K, &V) -> bool) -> bool {
-        self.0.iter().any(|(k, v)| look(k, v))
-    }
-
-    /// The sum of `measure` over the entries. (Integers: a sum of floats depends on its order.)
-    pub fn sum(&self, measure: impl Fn(&K, &V) -> usize) -> usize {
-        self.0.iter().map(|(k, v)| measure(k, v)).sum()
-    }
-
-    /// Of the entries that satisfy `look`, which only looks, the one with the least key. For a
-    /// search whose match is unique by an invariant kept elsewhere: if the invariant goes, the
-    /// answer is still the same from run to run.
-    pub fn least(&self, look: impl Fn(&K, &V) -> bool) -> Option<(&K, &V)>
-    where
-        K: Ord,
-    {
-        (self.0.iter().filter(|(k, v)| look(k, v))).min_by(|a, b| a.0.cmp(b.0))
-    }
-
-    /// Keeps the entries `keep` says to. It may alter the value it is shown, and only looks at
-    /// anything else.
-    pub fn retain(&mut self, keep: impl Fn(&K, &mut V) -> bool) {
-        self.0.retain(keep)
-    }
-
-    /// Lets `alter` alter each value in turn; it only looks at anything else.
-    pub fn for_each_value_mut(&mut self, alter: impl Fn(&K, &mut V)) {
-        for (k, v) in &mut self.0 {
-            alter(k, v);
+impl CoreAnalysis {
+    /// The analysis that could not begin or could not go on: one `ResourceLimit` diagnostic at the
+    /// top of the text saying why, and no other answer ([`Analysis::refused`] says the same).
+    fn only(text: &str, message: String) -> CoreAnalysis {
+        CoreAnalysis {
+            tokens: Vec::new(),
+            refs: Vec::new(),
+            sites: TextMap::default(),
+            types: TextMap::default(),
+            diagnostics: vec![Diagnostic {
+                span: Span::visible(text, 0, 0),
+                severity: Severity::Error,
+                kind: FrontErrorKind::ResourceLimit.name(),
+                message: message.clone(),
+                related: Vec::new(),
+            }],
+            refused: Some(message),
         }
     }
-
-    /// The entries in the order of their keys.
-    pub fn sorted(&self) -> std::vec::IntoIter<(&K, &V)>
-    where
-        K: Ord,
-    {
-        let mut v: Vec<(&K, &V)> = self.0.iter().collect();
-        v.sort_unstable_by(|a, b| a.0.cmp(b.0));
-        v.into_iter()
-    }
-
-    /// The entries whose key `keep` accepts, in the order of their keys; `keep` only looks.
-    pub fn sorted_where(&self, keep: impl Fn(&K) -> bool) -> std::vec::IntoIter<(&K, &V)>
-    where
-        K: Ord,
-    {
-        let mut v: Vec<(&K, &V)> = self.0.iter().filter(|e| keep(e.0)).collect();
-        v.sort_unstable_by(|a, b| a.0.cmp(b.0));
-        v.into_iter()
-    }
-
-    /// The entries themselves, in the order of their keys.
-    pub fn into_sorted(self) -> std::vec::IntoIter<(K, V)>
-    where
-        K: Ord,
-    {
-        let mut v: Vec<(K, V)> = self.0.into_iter().collect();
-        v.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        v.into_iter()
-    }
-
-    /// The entries in the order of `rank`, which only looks; those of one rank in the order of
-    /// their keys.
-    pub fn sorted_by_key<R: Ord>(
-        &self,
-        rank: impl Fn(&K, &V) -> R,
-    ) -> impl Iterator<Item = (&K, &V)>
-    where
-        K: Ord,
-    {
-        let mut v: Vec<(R, (&K, &V))> = self.0.iter().map(|e| (rank(e.0, e.1), e)).collect();
-        v.sort_unstable_by(|a, b| (&a.0, a.1.0).cmp(&(&b.0, b.1.0)));
-        v.into_iter().map(|(_, e)| e)
-    }
 }
 
-impl<K: Eq + Hash, V, S: BuildHasher> Map<K, V, S> {
-    pub fn try_reserve(&mut self, more: usize) -> Result<(), TryReserveError> {
-        self.0.try_reserve(more)
-    }
-
-    pub fn get<Q: ?Sized + Eq + Hash>(&self, k: &Q) -> Option<&V>
-    where
-        K: Borrow<Q>,
-    {
-        self.0.get(k)
-    }
-
-    pub fn get_mut<Q: ?Sized + Eq + Hash>(&mut self, k: &Q) -> Option<&mut V>
-    where
-        K: Borrow<Q>,
-    {
-        self.0.get_mut(k)
-    }
-
-    pub fn contains_key<Q: ?Sized + Eq + Hash>(&self, k: &Q) -> bool
-    where
-        K: Borrow<Q>,
-    {
-        self.0.contains_key(k)
-    }
-
-    pub fn insert(&mut self, k: K, v: V) -> Option<V> {
-        self.0.insert(k, v)
-    }
-
-    pub fn remove<Q: ?Sized + Eq + Hash>(&mut self, k: &Q) -> Option<V>
-    where
-        K: Borrow<Q>,
-    {
-        self.0.remove(k)
-    }
-
-    pub fn entry(&mut self, k: K) -> hash_map::Entry<'_, K, V> {
-        self.0.entry(k)
-    }
-
-    /// Takes in every entry of `other`; where both have a key, `other`'s value stands (under the
-    /// key that was there, should equal keys differ in anything).
-    pub fn absorb(&mut self, other: Map<K, V, S>) {
-        self.0.extend(other.0)
-    }
-
-    /// The same keys, each with what `turn` makes of its value; `turn` only looks at anything else.
-    pub fn map_values<V2>(self, turn: impl Fn(&K, V) -> V2) -> Map<K, V2, S>
-    where
-        S: Default,
-    {
-        let turned = self.0.into_iter().map(|(k, v)| {
-            let v = turn(&k, v);
-            (k, v)
-        });
-        Map(turned.collect())
-    }
-
-    /// The entries under other keys, without those `turn` drops. They are taken in the order of
-    /// their old keys, so that of two sent to one key the later's value stands.
-    pub fn rekeyed<K2: Eq + Hash>(self, mut turn: impl FnMut(K) -> Option<K2>) -> Map<K2, V, S>
-    where
-        K: Ord,
-        S: Default,
-    {
-        (self.into_sorted().filter_map(|(k, v)| Some((turn(k)?, v)))).collect()
-    }
-}
-
-impl<K: Eq + Hash + Borrow<Q>, Q: ?Sized + Eq + Hash, V, S: BuildHasher> std::ops::Index<&Q>
-    for Map<K, V, S>
-{
-    type Output = V;
-    fn index(&self, k: &Q) -> &V {
-        &self.0[k]
-    }
-}
-
-impl<K: Eq + Hash, V, S: BuildHasher + Default> FromIterator<(K, V)> for Map<K, V, S> {
-    fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
-        Map(entries.into_iter().collect())
-    }
-}
-
-impl<K: Eq + Hash, V, S: BuildHasher> Extend<(K, V)> for Map<K, V, S> {
-    fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, entries: I) {
-        self.0.extend(entries)
-    }
-}
-
-impl<K: Eq + Hash, V: PartialEq, S: BuildHasher> PartialEq for Map<K, V, S> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-
-impl<K: Eq + Hash, V: Eq, S: BuildHasher> Eq for Map<K, V, S> {}
-
-/// In the order of the keys: a `Debug` text is compared, hashed and read like any other output.
-impl<K: Ord + fmt::Debug, V: fmt::Debug, S> fmt::Debug for Map<K, V, S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_map().entries(self.sorted()).finish()
-    }
-}
-
-/// (As [`Map::new`].)
-impl<T> Set<T> {
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-
-impl<T, S> Set<T, S> {
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn capacity(&self) -> usize {
-        self.0.capacity()
-    }
-
-    pub fn clear(&mut self) {
-        self.0.clear()
-    }
-
-    /// Whether some member satisfies `look`, which only looks (see the module).
-    pub fn any(&self, look: impl Fn(&T) -> bool) -> bool {
-        self.0.iter().any(look)
-    }
-
-    /// Keeps the members `keep` says to; `keep` only looks.
-    pub fn retain(&mut self, keep: impl Fn(&T) -> bool) {
-        self.0.retain(keep)
-    }
-
-    /// The members in their order.
-    pub fn sorted(&self) -> std::vec::IntoIter<&T>
-    where
-        T: Ord,
-    {
-        let mut v: Vec<&T> = self.0.iter().collect();
-        v.sort_unstable();
-        v.into_iter()
-    }
-
-    /// The members themselves, in their order.
-    pub fn into_sorted(self) -> std::vec::IntoIter<T>
-    where
-        T: Ord,
-    {
-        let mut v: Vec<T> = self.0.into_iter().collect();
-        v.sort_unstable();
-        v.into_iter()
-    }
-}
-
-impl<T: Eq + Hash, S: BuildHasher> Set<T, S> {
-    pub fn contains<Q: ?Sized + Eq + Hash>(&self, t: &Q) -> bool
-    where
-        T: Borrow<Q>,
-    {
-        self.0.contains(t)
-    }
-
-    /// Whether `t` was new.
-    pub fn insert(&mut self, t: T) -> bool {
-        self.0.insert(t)
-    }
-
-    /// Whether `t` was there.
-    pub fn remove<Q: ?Sized + Eq + Hash>(&mut self, t: &Q) -> bool
-    where
-        T: Borrow<Q>,
-    {
-        self.0.remove(t)
-    }
-
-    pub fn is_disjoint(&self, other: &Self) -> bool {
-        self.0.is_disjoint(&other.0)
-    }
-
-    /// Takes in every member of `other`.
-    pub fn absorb(&mut self, other: Set<T, S>) {
-        self.0.extend(other.0)
-    }
-
-    /// Takes in a copy of every member of `other`.
-    pub fn absorb_copies(&mut self, other: &Set<T, S>)
-    where
-        T: Clone,
-    {
-        self.0.extend(other.0.iter().cloned())
-    }
-
-    /// A copy of the members `keep` says to; `keep` only looks.
-    pub fn filtered(&self, keep: impl Fn(&T) -> bool) -> Set<T, S>
-    where
-        T: Clone,
-        S: Default,
-    {
-        Set(self.0.iter().filter(|t| keep(t)).cloned().collect())
-    }
-}
-
-impl<T: Eq + Hash, S: BuildHasher + Default> FromIterator<T> for Set<T, S> {
-    fn from_iter<I: IntoIterator<Item = T>>(members: I) -> Self {
-        Set(members.into_iter().collect())
-    }
-}
-
-impl<T: Eq + Hash, S: BuildHasher> Extend<T> for Set<T, S> {
-    fn extend<I: IntoIterator<Item = T>>(&mut self, members: I) {
-        self.0.extend(members)
-    }
-}
-
-impl<T: Eq + Hash, S: BuildHasher> PartialEq for Set<T, S> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-
-impl<T: Eq + Hash, S: BuildHasher> Eq for Set<T, S> {}
-
-/// In the members' order (as [`Map`]'s).
-impl<T: Ord + fmt::Debug, S> fmt::Debug for Set<T, S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_set().entries(self.sorted()).finish()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Two tables with the same entries and other histories: put in the other way round, and one
-    /// grown large and emptied first, so that its table is laid out otherwise.
-    fn two_histories() -> (Map<u32, u32>, Map<u32, u32>) {
-        let a: Map<u32, u32> = (0..100).map(|k| (k * 7919, k)).collect();
-        let mut b: Map<u32, u32> = (0..10_000).map(|k| (k, k)).collect();
-        b.clear();
-        b.extend((0..100).rev().map(|k| (k * 7919, k)));
-        (a, b)
-    }
-
-    #[test]
-    fn what_a_map_answers_does_not_follow_its_table() {
-        let (a, b) = two_histories();
-        // (the premise: std walks the two in different orders)
-        let walk = |m: &Map<u32, u32>| m.0.keys().copied().collect::<Vec<_>>();
-        assert_ne!(walk(&a), walk(&b));
-        assert_eq!(a, b);
-        assert_eq!(format!("{a:?}"), format!("{b:?}"));
-        assert!(a.sorted().eq(b.sorted()));
-        assert!(a.sorted().is_sorted_by_key(|(k, _)| *k));
-        // by a rank that tells them apart, and by one that does not: then by the key
-        fn values_by(m: &Map<u32, u32>, rank: impl Fn(u32) -> u32) -> Vec<u32> {
-            m.sorted_by_key(|_, v| rank(*v)).map(|e| *e.1).collect()
+/// [`analyze`] on a session whose term arena has the capacity `arena`.
+pub fn analyze_in(
+    text: &str,
+    pool: &Pool,
+    stack: antt_terms::StackBudget,
+    arena: antt_terms::syntax::ArenaCapacity,
+    open: &Opens,
+) -> CoreAnalysis {
+    // Check the file on a fresh session, on `pool` and this thread. The kernel needs its large
+    // stack; the language server already runs us on it (antt's `lsp` subcommand), and so does
+    // every test through `with_large_stack`; the pool's threads have their own. `stack` is this
+    // thread's budget: a definition too deep for it is a diagnostic, not a dead server.
+    let limits = antt_terms::store::Limits::on(stack).with_arena(arena);
+    let mut session = match antt_terms::Globals::try_with_limits(limits) {
+        Ok(globals) => open(globals),
+        // nothing was checked: the one thing to show is why
+        Err(why) => return CoreAnalysis::only(text, crate::not_analyzed(arena, &why)),
+    };
+    // (the arena can fill outside any item's check, while the text is loaded: that unwinds past
+    // the session, which is not read again, and the file's one answer is why)
+    let loaded =
+        antt_terms::store::catch_resource_limit(|| session.load_on(text, pool, Schedule::Fifo));
+    let outcome = match loaded {
+        Ok(outcome) => outcome,
+        Err(limit) => return CoreAnalysis::only(text, crate::analysis_stopped(&limit, arena)),
+    };
+    let diagnostics = match &outcome {
+        Ok(_) => Vec::new(),
+        Err(e) => {
+            let (s, en) = e.span.unwrap_or((0, 0));
+            vec![Diagnostic {
+                span: Span::visible(text, s, en),
+                severity: Severity::Error,
+                kind: match e.kind {
+                    FrontErrorKind::Kernel(k) => format!("{k:?}"),
+                    k => k.name().to_owned(),
+                },
+                message: crate::with_editor_note(
+                    crate::names::one_line(&e.message).into_owned(),
+                    arena,
+                ),
+                related: Vec::new(),
+            }]
         }
-        let back = |m| values_by(m, |v| u32::MAX - v);
-        assert_eq!(back(&a), (0..100).rev().collect::<Vec<u32>>());
-        assert_eq!(back(&a), back(&b));
-        let tens = |m| values_by(m, |v| v % 10);
-        let expected: Vec<u32> = (0..10)
-            .flat_map(|r| (0..10).map(move |t| t * 10 + r))
-            .collect();
-        assert_eq!((tens(&a), tens(&b)), (expected.clone(), expected));
-        assert_eq!(a.least(|_, v| v % 10 == 3), Some((&(3 * 7919), &3)));
-        assert_eq!(a.least(|_, v| v % 10 == 3), b.least(|_, v| v % 10 == 3));
-        assert_eq!(
-            (a.sum(|_, v| *v as usize), b.sum(|_, v| *v as usize)),
-            (4950, 4950)
-        );
-        for m in [&a, &b] {
-            assert!(m.any(|_, v| *v == 99) && !m.any(|_, v| *v == 100));
+    };
+    // resolved occurrences (also those of a rejected item, up to the error)
+    let mut kinds: BTreeMap<(u32, u32), RefKind> = BTreeMap::new();
+    let mut refs: Vec<(Span, String)> = Vec::new();
+    for r in session.refs() {
+        let span = Span::new(r.span.start, r.span.end);
+        kinds.insert((span.start, span.end), r.kind);
+        if let Some(t) = r.target {
+            refs.push((span, t));
         }
-        let doubled = |m: Map<u32, u32>| m.map_values(|k, v| k + v * 2);
-        let expected = (0..100).map(|k| (k * 7919, k * 7919 + k * 2));
-        assert!(doubled(a.clone()).into_sorted().eq(expected));
-        assert_eq!(doubled(a.clone()), doubled(b.clone()));
-        // under other keys: some dropped; and of two sent to one key, the later in the old order
-        let evens = |m: Map<u32, u32>| m.rekeyed(|k| (k % 2 == 0).then_some(k / 7919));
-        assert!(
-            evens(a.clone())
-                .into_sorted()
-                .eq((0..50).map(|k| (k * 2, k * 2)))
-        );
-        let pairs = |m: Map<u32, u32>| m.rekeyed(|k| Some(k / 7919 / 2));
-        assert!(
-            pairs(a.clone())
-                .into_sorted()
-                .eq((0..50).map(|k| (k, k * 2 + 1)))
-        );
-        assert_eq!(pairs(a), pairs(b));
     }
-
-    #[test]
-    fn what_a_set_answers_does_not_follow_its_table() {
-        let a: Set<u32> = (0..100).map(|k| k * 7919).collect();
-        let mut b: Set<u32> = (0..10_000).collect();
-        b.clear();
-        b.extend((0..100).rev().map(|k| k * 7919));
-        let walk = |s: &Set<u32>| s.0.iter().copied().collect::<Vec<_>>();
-        assert_ne!(walk(&a), walk(&b));
-        assert_eq!(a, b);
-        assert_eq!(format!("{a:?}"), format!("{b:?}"));
-        assert!(a.sorted().eq(b.sorted()) && a.sorted().is_sorted());
-        assert_eq!(a.filtered(|k| k % 2 == 0), b.filtered(|k| k % 2 == 0));
-        let small = a.filtered(|k| *k < 3 * 7919);
-        assert!(small.into_sorted().eq([0, 7919, 2 * 7919]));
-        assert!(a.any(|k| *k == 7919) && !a.any(|k| *k == 1));
-        assert!(a.into_sorted().eq(b.into_sorted()));
+    refs.sort_by_key(|(s, _)| s.start);
+    refs.dedup_by_key(|(s, _)| s.start);
+    // declaration sites and types of every admitted top-level name
+    let mut sites = TextMap::default();
+    let mut types = TextMap::default();
+    let mut site_kind: Map<(u32, u32), TokenKind> = Map::new();
+    // (one type too deep to print costs that name's hover its type, and the analysis nothing else)
+    let type_of = |name: &str| match session.type_of_name(name, stack) {
+        Ok(t) => Some(t),
+        Err(e) if e.kind == antt_terms::ErrorKind::ResourceLimit => {
+            Some(crate::session::TOO_DEEP.to_string())
+        }
+        Err(_) => None,
+    };
+    for name in refs
+        .iter()
+        .map(|(_, n)| n.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        if let Some(s) = session.site(&name) {
+            sites.insert(name.clone(), Span::new(s.start, s.end));
+        }
+        if let Some(t) = type_of(&name) {
+            types.insert(name.clone(), t);
+        }
     }
-
-    /// Two seeded tables have two seeds, so `std` walks them in different orders though they were
-    /// filled alike; they answer alike.
-    #[test]
-    fn what_a_seeded_table_answers_does_not_follow_its_seed() {
-        let fill = || {
-            (0..100)
-                .map(|k| (format!("n{k}"), k))
-                .collect::<TextMap<String, u32>>()
+    // every declared name gets its site recorded even if nothing refers to it yet, so that the
+    // declaration itself is colored by what it declares
+    for (name, kind) in declared_names(&session) {
+        if let Some(s) = session.site(&name) {
+            let span = Span::new(s.start, s.end);
+            sites.entry(name.clone()).or_insert(span);
+            site_kind.insert((span.start, span.end), kind);
+            types
+                .entry(name.clone())
+                .or_insert_with(|| type_of(&name).unwrap_or_default());
+        }
+    }
+    // record fields are colored where they are declared but enter no name-keyed map: two
+    // records, or a record and a definition, may use the same field name
+    for s in session.field_sites() {
+        site_kind.insert((s.start as u32, s.end as u32), TokenKind::Field);
+    }
+    // tokens, block by block from the lexer, comments included (a block that fails to lex falls
+    // back to a comment-only scan, so that at least its comments stay gray); identifiers
+    // classified by the resolution recorded for their span. Text before the first block is
+    // comment or blank, or the load was refused for it.
+    let blks = blocks(text);
+    let mut tokens = comment_tokens(text, 0, blks.first().map_or(text.len(), |b| b.0));
+    for (start, block) in blks {
+        let end = start + block.len();
+        let toks = match lex_with_comments(text, start, end) {
+            Ok(lexed) => {
+                tokens.extend(
+                    lexed
+                        .comments
+                        .into_iter()
+                        .map(|c| comment_token(text, c.start, c.end)),
+                );
+                lexed.tokens
+            }
+            Err(_) => {
+                tokens.extend(comment_tokens(text, start, end));
+                continue;
+            }
         };
-        let (a, b) = (fill(), fill());
-        let walk = |m: &TextMap<String, u32>| m.0.values().copied().collect::<Vec<_>>();
-        assert_ne!(walk(&a), walk(&b));
-        assert_eq!(a, b);
-        assert_eq!(format!("{a:?}"), format!("{b:?}"));
-        assert!(a.sorted().eq(b.sorted()));
-        assert_eq!(a.least(|_, v| v % 7 == 3), b.least(|_, v| v % 7 == 3));
-        assert_eq!(a.sum(|_, v| *v as usize), b.sum(|_, v| *v as usize));
-        let names =
-            |m: &TextMap<String, u32>| m.sorted().map(|e| e.0.clone()).collect::<TextSet<_>>();
-        assert_eq!(
-            names(&a).filtered(|n| n.len() == 2),
-            names(&b).filtered(|n| n.len() == 2)
-        );
-        assert!(
-            a.map_values(|_, v| v + 1)
-                .into_sorted()
-                .eq(b.map_values(|_, v| v + 1).into_sorted())
-        );
+        for (tok, sp) in toks {
+            let span = Span::new(sp.start, sp.end);
+            let kind = match tok {
+                // (a marked global's reference is noted at the name alone, without `@k`)
+                Tok::Ident(_) | Tok::Marked(..) => match (kinds.get(&(span.start, span.end)))
+                    .or_else(|| {
+                        kinds.get(&(
+                            span.start,
+                            (sp.start + text[sp.start..sp.end].rfind('@')?) as u32,
+                        ))
+                    }) {
+                    Some(RefKind::Local) => TokenKind::Variable,
+                    Some(RefKind::Def) => TokenKind::Definition,
+                    Some(RefKind::Con) => TokenKind::Constructor,
+                    Some(RefKind::Sort) => TokenKind::DataType,
+                    Some(RefKind::Record) => TokenKind::Record,
+                    Some(RefKind::Proj) => TokenKind::Projection,
+                    Some(RefKind::LevelParam) => TokenKind::Level,
+                    Some(RefKind::Hole) => TokenKind::Hole,
+                    None => match site_kind.get(&(span.start, span.end)) {
+                        Some(k) => *k,
+                        // binders, field names in telescopes, names past the first error
+                        None => TokenKind::Variable,
+                    },
+                },
+                // `.c` of `X.c`, a constructor written by its sort, and `.X` of `Prim.X`, a
+                // builtin by its module, resolved as what they are
+                Tok::Proj(_) => match kinds.get(&(span.start, span.end)) {
+                    Some(RefKind::Con) => TokenKind::Constructor,
+                    Some(RefKind::Def) => TokenKind::Definition,
+                    _ => TokenKind::Projection,
+                },
+                Tok::Num(_) | Tok::Lit(..) => TokenKind::Number,
+                Tok::Hole => TokenKind::Hole,
+                Tok::Reserved(_)
+                | Tok::KwI
+                | Tok::KwCof
+                | Tok::KwSym
+                | Tok::KwSealed
+                | Tok::KwSymbol
+                | Tok::KwAxiom
+                | Tok::KwExt
+                | Tok::KwPathP
+                | Tok::KwPath
+                | Tok::KwCoe
+                | Tok::KwFCoe
+                | Tok::KwTCoe
+                | Tok::KwHCom
+                | Tok::KwInS
+                | Tok::KwOutS
+                | Tok::KwSub
+                | Tok::KwType
+                | Tok::KwLet
+                | Tok::KwIn
+                | Tok::KwThe
+                | Tok::KwRecord
+                | Tok::KwV
+                | Tok::KwVIn
+                | Tok::KwVProj
+                | Tok::KwBox
+                | Tok::KwCap
+                | Tok::Lambda => TokenKind::Keyword,
+                Tok::Top | Tok::Bot => TokenKind::Cofibration,
+                // punctuation and operators: left to the editor's grammar
+                _ => continue,
+            };
+            tokens.push(Token { span, kind });
+        }
     }
+    tokens.sort_by_key(|t| t.span.start);
+    CoreAnalysis {
+        tokens,
+        refs,
+        sites,
+        types,
+        diagnostics,
+        refused: None,
+    }
+}
 
-    #[test]
-    fn edits_of_the_whole_table() {
-        let mut m: Map<u32, u32> = (0..10).map(|k| (k, k)).collect();
-        m.retain(|k, v| {
-            *v += 1;
-            k % 2 == 0
-        });
-        m.for_each_value_mut(|_, v| *v *= 10);
-        let expected = (0..5).map(|k| (k * 2, (k * 2 + 1) * 10));
-        assert!(m.sorted().map(|(k, v)| (*k, *v)).eq(expected));
-        // where both have a key, the one taken in stands
-        m.absorb([(0, 0), (1, 1)].into_iter().collect());
-        assert_eq!((m[&0], m[&1], m[&2], m.len()), (0, 1, 30, 6));
-        let set = |members: &[u32]| members.iter().copied().collect::<Set<u32>>();
-        let mut s = set(&[1, 2, 3]);
-        s.absorb_copies(&set(&[3, 4]));
-        s.absorb(set(&[5]));
-        s.retain(|t| *t != 2);
-        assert!(s.remove(&1) && !s.remove(&1));
-        assert!(s.sorted().copied().eq([3, 4, 5]));
-        assert!(set(&[2, 6]).is_disjoint(&s) && !set(&[2, 5]).is_disjoint(&s));
+/// Every top-level name the session admitted, with the color of its kind.
+fn declared_names(session: &Session) -> Vec<(String, TokenKind)> {
+    let g = session.globals();
+    let mut out = Vec::new();
+    for d in g.defs().iter().flatten() {
+        out.push((d.name.to_string(), TokenKind::Definition));
+    }
+    for d in g.datas().iter().flatten() {
+        for s in &d.sorts {
+            out.push((s.name.to_string(), TokenKind::DataType));
+        }
+        // a constructor by its sort, `X.c` — the key its site and its references carry
+        // (`Session::site`): unique, which its bare name need not be
+        for c in &d.cons {
+            let q = format!("{}.{}", d.sorts[c.sort as usize].name, c.name);
+            out.push((q, TokenKind::Constructor));
+        }
+    }
+    for r in g.records().iter().flatten() {
+        out.push((r.name.to_string(), TokenKind::Record));
+    }
+    out
+}
+
+/// The fallback for text the lexer did not tokenize (before the first block; a block with a
+/// lexical error): the comments within `lo..hi`, found by the lexer's own walk, which goes on past
+/// what the lexer stops at. `lo` is where a piece starts. Only comments come out of it, so nothing
+/// it emits can overlap a real token.
+fn comment_tokens(text: &str, lo: usize, hi: usize) -> Vec<Token> {
+    let mut out = Vec::new();
+    let mut i = lo;
+    while i < hi {
+        let (piece, end) = piece(&text[..hi], i);
+        if matches!(piece, Piece::Comment | Piece::UnclosedComment) {
+            out.push(comment_token(text, i, end));
+        }
+        i = end;
+    }
+    out
+}
+
+/// A comment token over `start..end`, less a trailing carriage return (a CRLF file's line
+/// comment ends before the `\r`, which the editor counts as part of the line break).
+fn comment_token(text: &str, start: usize, mut end: usize) -> Token {
+    if end > start && text.as_bytes()[end - 1] == b'\r' {
+        end -= 1;
+    }
+    Token {
+        span: Span::new(start, end),
+        kind: TokenKind::Comment,
+    }
+}
+
+impl CoreAnalysis {
+    fn ref_at(&self, offset: u32) -> Option<&(Span, String)> {
+        // refs are sorted and disjoint: the last one starting at or before the offset; the
+        // caret just past a name's last character still counts as on it
+        let k = self.refs.partition_point(|(s, _)| s.start <= offset);
+        let r = self.refs.get(k.checked_sub(1)?)?;
+        (offset <= r.0.end).then_some(r)
+    }
+    /// A declaration site under the cursor also answers (hovering a name where it is declared).
+    fn site_at(&self, offset: u32) -> Option<(Span, &str)> {
+        // (two names' spans do not so much as touch, so at most one fits)
+        self.sites
+            .least(|_, s| s.start <= offset && offset <= s.end)
+            .map(|(n, s)| (*s, n.as_str()))
+    }
+}
+
+impl Analysis for CoreAnalysis {
+    fn diagnostics(&self) -> Vec<Diagnostic> {
+        self.diagnostics.clone()
+    }
+    fn refused(&self) -> Option<String> {
+        self.refused.clone()
+    }
+    fn tokens(&self) -> Vec<Token> {
+        self.tokens.clone()
+    }
+    fn definition(&self, offset: u32) -> Vec<DefSite> {
+        let name = match self.ref_at(offset) {
+            Some((_, n)) => Some(n.as_str()),
+            None => self.site_at(offset).map(|s| s.1),
+        };
+        name.and_then(|n| self.sites.get(n))
+            .map(|s| DefSite::ThisFile(*s))
+            .into_iter()
+            .collect()
+    }
+    fn hover(&self, offset: u32) -> Option<Hover> {
+        let (span, name) = match self.ref_at(offset) {
+            Some((s, n)) => (*s, n.as_str()),
+            None => self.site_at(offset)?,
+        };
+        let ty = self.types.get(name).filter(|t| !t.is_empty())?;
+        Some(Hover {
+            span,
+            declared: format!("{} : {ty}", crate::names::stated(name)),
+            instantiated: None,
+            context: None,
+            doc: None,
+            declared_names: Vec::new(),
+            instantiated_names: Vec::new(),
+            // (this front end prints a type under no cap)
+            declared_cut: None,
+            instantiated_cut: None,
+        })
     }
 }

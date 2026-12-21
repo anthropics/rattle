@@ -1,8 +1,8 @@
--- expect: reject [RewriteNeedsPath] term
+-- expect: reject [Scope] S
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `ruleset`'s name is no term (docs/elaborator/s4 §4.13 "Named sets"): it is a row of the elaborator's table, with
--- nothing in the kernel.
+-- A `ruleset` cannot stand in a `mutual` block (docs/elaborator/s4 §4.13 "Named sets"): it stands at the top level of
+-- a file, after what it lists.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -30,7 +30,13 @@ abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
 +-suc zero k = refl
 +-suc (suc n) k = ap suc (+-suc n k)
 
-ruleset Nat·simp = (+-zero, +-suc)
+abbrev mutual
+  even : ℕ → ℕ
+  even zero = zero
+  even (suc n) = odd n
 
-abbrev term : ℕ
-term = Nat·simp
+  odd : ℕ → ℕ
+  odd zero = suc zero
+  odd (suc n) = even n
+
+  ruleset S = (+-zero, +-suc)

@@ -1,577 +1,667 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Property test: face-restriction coherence of coe/hcom at V types and at formal composite
-//! types (hcom at a universe), generated through the text front door.
+//! The oracle for `use` leaves that nothing uses.
 //!
-//! A generator produced tens of thousands of configurations
-//! of these Kan operations over NEUTRAL data and checked, for each well-formed one, that the value
-//! built at generic dimensions j, k and THEN restricted to a face (j = ε, k = ε, j = k) converts
-//! with the same term written at that face. This file keeps that generator as a test, so the
-//! property stays checked while the kernel's value layer changes. Ported: coe along a line of
-//! composite types applied to a neutral element, hcom inside a composite type with a neutral tube
-//! and cap, and the three rules at V (coe along, coe across, hcom);
-//! not ported (worth adding next): its box-valued element
-//! family, where coe at a composite meets a canonical box rather than a neutral, and its family
-//! with V- and composite-typed caps. Two deliberate deviations: the univalence line is over an
-//! ABSTRACT equivalence e rather than a concrete one (the data is neutral either way, and a vin's
-//! printed annotation is then the variable e, an inferable term, so normal forms re-admit), and
-//! the composite's cap may itself be the univalence line at the type line's variable, so that
-//! coe at a composite does real work on its cap line too.
+//! THE CONTRACT: a leaf that antt calls unused can be taken off its line, and nothing moves. Not a verdict, not a kernel item's content hash,
+//! not what an item mentions or what its check read (the numbers by which conversion chooses what to unfold first are among the reads), not
+//! a step.
 //!
-//! Restriction after building is the point, so the element is bound by a `let` where j and k are
-//! generic, and in_s compares the VARIABLE with each face's term under that face.
+//! A tree is checked without a cache. Every leaf that the check calls unused is taken off, all at once, in a copy of the tree. The copy is
+//! checked, and the two runs are compared, declaration by declaration and item by item. The second run is to call nothing unused.
 //!
-//! Everything goes through antt_text::Session — source text in, verdict out — so nothing here
-//! depends on the kernel's value representation. A configuration whose composite TYPE is
-//! ill-formed (two tubes disagreeing where both hold, or a tube disagreeing with the cap) is
-//! rejected by the kernel with BoundaryMismatch in 'g', the definition that merely states the
-//! operation, and is skipped; any other error — a front-end error anywhere, another kind in 'g',
-//! or any error in a 'coh*' definition — fails the test.
-//! Every few well-formed results the normal form of 'g' is also written back as a definition at
-//! the same type and proved equal to 'g' by a reflexivity path: the kernel's own output (the boxes
-//! and vins the rules build) must pass the rules' premises again. The default test runs every V
-//! configuration and a deterministic 1-in-101 stride of the composite families (about a thousand
-//! configurations, seconds); the #[ignore]d one runs all of them (about a hundred thousand,
-//! several minutes: cargo test -p antt --test universe_coherence -- --ignored).
+//! NOT COMPARED: the words of goals and notes. How a name is printed goes by what the header brings, so they may write a name otherwise. Places, which
+//! move with the header's lines. A module that was in the session only for a line that is gone: what the second run no longer holds.
+//!
+//! OVER A CACHE ([`over_a_cache`]). The line of a checked file that states the module's unused leaves counts for the module's
+//! place in the unfolding order. So a tree goes through a row of states over ONE cache directory. The files that hold such leaves are edited in two
+//! ways: the leaves are taken off, or `pub` is written before each unmarked line that holds one, which makes the line count. First all of them are
+//! edited, then every other one, so that a module is taken from its file, list and all, while a module below or above it changes. Between two
+//! edits the tree is as it was. In each
+//! state the run over the cache is held to a run from nothing: in the leaves that are called unused, what else the header is warned of, each reported declaration's verdict,
+//! each kernel item's hashes and mentions, and each definition's number in the unfolding order. In half of the states that run has two more
+//! threads, as `Cache::threads` is under `-j 3`; the run from nothing has one.
+//!
+//! UNOPENED. In each state a second run goes over a copy of the cache as the state found it, with `CheckOptions::session_wanted` false, the flag
+//! that `antt check DIR` sets. It leaves a file that holds unopened, and says of the module what the file's head says, the unused leaves among
+//! that. It is held to the run from nothing in the same things, but that it need not hold an item: its session holds none of a module that
+//! was left unopened (tests/incremental_oracle.rs holds that module by module).
+//!
+//! UNDER `-j`, besides: tests/walks_oracle.rs and tests/schedule_oracle.rs hold a run on threads to a run on one, in what
+//! tests/common/seen.rs sees, and each module's unused leaves and its header's other warnings are among that.
+//!
+//! NOT COVERED: leaves one by one (all of a file's go at once).
 
-#[path = "common/core_text.rs"]
-mod core_text;
+mod common;
 
+use antt_elab::cst::{Decl, UseDecl, UseTree};
+use antt_elab::span::Span;
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use antt_text::FrontErrorKind;
+#[path = "common/seen.rs"]
+mod seen;
+use seen::*;
 
-/// Shared by every generated file: booleans and the univalence line of an abstract equivalence.
-const PRELUDE: &str = "data Bool : Type 0 where\n  true  : Bool\n  false : Bool\n\nua : Equiv {0} Bool Bool → Path (Type 0) Bool Bool\nua = λ e. ⟨x⟩ V x Bool Bool e\n\n";
-
-/// Dimension atoms a configuration draws from: x is the bound variable of a type line; j, k are
-/// the free dimensions every definition abstracts over.
-const DIMS: [&str; 5] = ["0", "1", "x", "j", "k"];
-
-/// The (r, r') pairs an operation runs between: the endpoints, an endpoint and a free dimension,
-/// two free dimensions, and the diagonals r = r'. (The j ↔ k mirror images of the mixed pairs are
-/// covered for the composite families by the symmetric tube enumeration and the separate j- and
-/// k-face checks, and for the V families, where V sits at j, in kind by the pairs listed.)
-const ENDS: [(&str, &str); 10] = [
-    ("0", "1"),
-    ("1", "0"),
-    ("0", "j"),
-    ("j", "0"),
-    ("1", "k"),
-    ("k", "1"),
-    ("j", "k"),
-    ("k", "j"),
-    ("j", "j"),
-    ("k", "k"),
-];
-
-/// The faces a neutral hcom tube may sit on.
-const PSIS: [(&str, &str); 5] = [("j", "0"), ("j", "1"), ("k", "0"), ("k", "1"), ("j", "k")];
-
-/// A type line in z: the constant line Bool, the univalence line 'ua e @ z', or the univalence
-/// line frozen at the TYPE line's variable, 'ua e @ x' (constant in z, varying in x).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Line {
-    Const,
-    Ua,
-    UaAtX,
-}
-const LINES: [Line; 3] = [Line::Const, Line::Ua, Line::UaAtX];
-
-/// A face substitution: (variable, replacement) pairs.
-type Face<'a> = [(&'static str, &'a str)];
-
-/// A dimension atom under a face substitution.
-fn at<'a>(d: &'a str, face: &Face<'a>) -> &'a str {
-    face.iter().find(|(v, _)| *v == d).map_or(d, |(_, r)| r)
-}
-
-/// What stands under the face `a = b`, both already under the face substitution: `body`, or the
-/// empty system where the substitution has made the face false. That is a dead position
-/// (docs/kernel/cubical.md "Dead positions"). `body` could stay there too.
-fn under(a: &str, b: &str, body: String) -> String {
-    match (a, b) {
-        ("0", "1") | ("1", "0") => "[]".to_string(),
-        _ => body,
-    }
-}
-
-/// A type line's body at binder z, under a face substitution.
-fn line(l: Line, face: &Face<'_>) -> String {
-    match l {
-        Line::Const => "Bool".to_string(),
-        Line::Ua => "ua e @ z".to_string(),
-        Line::UaAtX => format!("ua e @ {x}", x = at("x", face)),
-    }
-}
-
-/// A formal composite type 'hcom s s2 (Type 0) [a = b ↦ z. B | ...] A'.
-#[derive(Clone, Debug)]
-struct Composite {
-    s: &'static str,
-    s2: &'static str,
-    tubes: Vec<(&'static str, &'static str, Line)>,
-    /// the cap A: Bool, or the univalence line at the type line's variable (never Line::Ua —
-    /// there is no z at the cap)
-    cap: Line,
-}
-
-impl Composite {
-    fn render(&self, face: &Face<'_>) -> String {
-        let tubes: Vec<String> = self
-            .tubes
+/// `src` without the leaves of its `use` lines that stand at `unused` (`antt_elab::session::ModuleReport::unused`). A group that is left empty goes
+/// with them, and so does a line. A line of which something stays is written anew on one line, and a comment that stood inside it is lost.
+fn without(src: &str, unused: &[Span], stack: antt_terms::StackBudget) -> String {
+    let (toks, cst) = antt_elab::parse_file(src, stack).expect("a text that was checked parses");
+    let text = |t| toks.text(src, t);
+    let gone = |path| {
+        unused
             .iter()
-            .map(|&(a, b, l)| {
-                let (a, b) = (at(a, face), at(b, face));
-                format!("{a} = {b} ↦ z. {body}", body = under(a, b, line(l, face)))
-            })
-            .collect();
-        format!(
-            "hcom {s} {s2} (Type 0) [{tubes}] ({cap})",
-            s = at(self.s, face),
-            s2 = at(self.s2, face),
-            tubes = tubes.join(" | "),
-            cap = line(self.cap, face),
-        )
-    }
-
-    fn mentions_x(&self) -> bool {
-        self.s == "x"
-            || self.s2 == "x"
-            || self.cap == Line::UaAtX
-            || self
-                .tubes
-                .iter()
-                .any(|&(a, b, l)| a == "x" || b == "x" || l == Line::UaAtX)
-    }
-}
-
-/// Every composite-type shape: s ≠ s2 over all atoms (s = s2 is the cap type itself and
-/// exercises nothing); one tube — any variable = any other atom, along any of the three lines —
-/// over either cap; or two tubes on different variables, the second along the constant or the
-/// univalence line, over the constant cap.
-fn composites() -> Vec<Composite> {
-    let eqs: Vec<(&str, &str)> = ["x", "j", "k"]
-        .into_iter()
-        .flat_map(|a| {
-            DIMS.into_iter()
-                .filter(move |&b| b != a)
-                .map(move |b| (a, b))
-        })
-        .collect();
-    let mut out = Vec::new();
-    for s in DIMS {
-        for s2 in DIMS {
-            if s == s2 {
-                continue;
+            .any(|leaf| leaf.start == toks.span(path).start)
+    };
+    fn kept(
+        line: &UseDecl,
+        tree: &UseTree,
+        text: &dyn Fn(antt_elab::token::TokIx) -> String,
+        gone: &dyn Fn(antt_elab::token::TokIx) -> bool,
+    ) -> Option<String> {
+        match tree {
+            UseTree::Leaf { path, .. } if gone(*path) => None,
+            UseTree::Leaf {
+                syntax,
+                path,
+                alias,
+            } => Some(format!(
+                "{}{}{}",
+                syntax.map_or(String::new(), |word| text(word) + " "),
+                text(*path),
+                alias.map_or(String::new(), |(_, name)| format!(" as {}", text(name)))
+            )),
+            UseTree::Group { path, items, .. } => {
+                let inner: Vec<String> = (items.iter())
+                    .filter_map(|i| kept(line, line.item(*i), text, gone))
+                    .collect();
+                (!inner.is_empty())
+                    .then(|| format!("from {} use {}", text(*path), inner.join(", ")))
             }
-            for (i, &(a, b)) in eqs.iter().enumerate() {
-                for la in LINES {
-                    for cap in [Line::Const, Line::UaAtX] {
-                        out.push(Composite {
-                            s,
-                            s2,
-                            tubes: vec![(a, b, la)],
-                            cap,
-                        });
-                    }
-                    for &(c, d) in &eqs[i + 1..] {
-                        if c == a {
-                            continue;
-                        }
-                        for lc in [Line::Const, Line::Ua] {
-                            out.push(Composite {
-                                s,
-                                s2,
-                                tubes: vec![(a, b, la), (c, d, lc)],
-                                cap: Line::Const,
-                            });
-                        }
-                    }
-                }
+        }
+    }
+    // (from the last line to the first, so that the places before a cut stand)
+    let mut out = src.to_string();
+    let mut lines: Vec<&UseDecl> = Vec::new();
+    for d in &cst.file {
+        let mut d = cst.decl(*d);
+        while let Decl::Marked { inner, .. } = d {
+            d = cst.decl(*inner);
+        }
+        if let Decl::Use(line) = d {
+            lines.push(line);
+        }
+    }
+    for line in lines.into_iter().rev() {
+        let leaves = line.leaves(false, false);
+        if !leaves.iter().any(|leaf| gone(leaf.path)) {
+            continue;
+        }
+        let (first, last) = line.span_tokens();
+        let (start, end) = (
+            toks.span(first).start as usize,
+            toks.span(last).end as usize,
+        );
+        match kept(line, &line.tree, &|t| text(t).to_string(), &gone) {
+            Some(line) => out.replace_range(start..end, &line),
+            // (with the marks before the word, and the end of the line)
+            None => {
+                let from = src[..start].rfind('\n').map_or(0, |at| at + 1);
+                let to = src[end..].find('\n').map_or(src.len(), |at| end + at + 1);
+                out.replace_range(from..to, "");
             }
         }
     }
     out
 }
 
-fn v(d: &str) -> String {
-    format!(
-        "V {d} {a} Bool {e}",
-        a = under(d, "0", "Bool".to_string()),
-        e = under(d, "0", "e".to_string())
-    )
-}
-
-/// One configuration: which rule, at which type, between which dimensions.
-#[derive(Clone, Copy, Debug)]
-enum Config<'c> {
-    /// 'coe r r2 (x. H x) (m j k)' along a line of composite types, m neutral
-    CoeAtComposite {
-        h: &'c Composite,
-        r: &'static str,
-        r2: &'static str,
-    },
-    /// 'hcom r r2 H [ψ ↦ y. m y j k] (m r j k)' IN a composite type (no line variable: the
-    /// composite's own dimensions are j, k), tube and cap neutral
-    HComInComposite {
-        h: &'c Composite,
-        r: &'static str,
-        r2: &'static str,
-        psi: (&'static str, &'static str),
-    },
-    /// coe along 'x. V x Bool Bool e'
-    CoeAlongV { r: &'static str, r2: &'static str },
-    /// coe along 'x. V j Bool Bool e' — constant in x, the V dimension a free one
-    CoeAcrossV { r: &'static str, r2: &'static str },
-    /// hcom at 'V j Bool Bool e' with a neutral tube on ψ
-    HComAtV {
-        r: &'static str,
-        r2: &'static str,
-        psi: (&'static str, &'static str),
-    },
-}
-
-/// A term renderer under a face substitution.
-type Render<'c> = Box<dyn Fn(&Face<'_>) -> String + 'c>;
-
-/// One rendered file, with the binder telescope and result type of its 'g' kept apart for the
-/// re-admission check.
-struct Generated {
-    src: String,
-    /// '(e : …) (m : …) (j k : 𝕀)'
-    binders: String,
-    /// the type of 'g e m j k'
-    ty: String,
-}
-
-impl Config<'_> {
-    fn family(&self) -> &'static str {
-        match self {
-            Config::CoeAtComposite { .. } => "coe at composite",
-            Config::HComInComposite { .. } => "hcom in composite",
-            Config::CoeAlongV { .. } => "coe along V",
-            Config::CoeAcrossV { .. } => "coe across V",
-            Config::HComAtV { .. } => "hcom at V",
-        }
-    }
-
-    fn at_v(&self) -> bool {
-        matches!(
-            self,
-            Config::CoeAlongV { .. } | Config::CoeAcrossV { .. } | Config::HComAtV { .. }
-        )
-    }
-
-    /// m's declared type, the type of 'g e m j k' under a face, and g's body under a face.
-    fn parts(&self) -> (String, Render<'_>, Render<'_>) {
-        match *self {
-            Config::CoeAtComposite { h, r, r2 } => (
-                format!("(m : (j k : 𝕀) → {})", h.render(&[("x", r)])),
-                Box::new(move |face| {
-                    let mut with_x = face.to_vec();
-                    with_x.push(("x", at(r2, face)));
-                    h.render(&with_x)
-                }),
-                Box::new(move |face| {
-                    format!(
-                        "coe {r} {r2} (x. {h}) (m {j} {k})",
-                        r = at(r, face),
-                        r2 = at(r2, face),
-                        h = h.render(face),
-                        j = at("j", face),
-                        k = at("k", face)
-                    )
-                }),
-            ),
-            Config::HComInComposite { h, r, r2, psi } => (
-                format!("(m : (y j k : 𝕀) → {})", h.render(&[])),
-                Box::new(move |face| h.render(face)),
-                Box::new(move |face| {
-                    let (a, b, j, k) = (
-                        at(psi.0, face),
-                        at(psi.1, face),
-                        at("j", face),
-                        at("k", face),
-                    );
-                    format!(
-                        "hcom {r} {r2} ({h}) [{a} = {b} ↦ y. {tube}] (m {r} {j} {k})",
-                        r = at(r, face),
-                        r2 = at(r2, face),
-                        h = h.render(face),
-                        tube = under(a, b, format!("m y {j} {k}")),
-                    )
-                }),
-            ),
-            Config::CoeAlongV { r, r2 } => (
-                format!("(m : (x j k : 𝕀) → {})", v("x")),
-                Box::new(move |face| v(at(r2, face))),
-                Box::new(move |face| {
-                    format!(
-                        "coe {r} {r2} (x. {vx}) (m {r} {j} {k})",
-                        r = at(r, face),
-                        r2 = at(r2, face),
-                        vx = v("x"),
-                        j = at("j", face),
-                        k = at("k", face)
-                    )
-                }),
-            ),
-            Config::CoeAcrossV { r, r2 } => (
-                format!("(m : (x j k : 𝕀) → {})", v("j")),
-                Box::new(move |face| v(at("j", face))),
-                Box::new(move |face| {
-                    format!(
-                        "coe {r} {r2} (x. {vj}) (m {r} {j} {k})",
-                        r = at(r, face),
-                        r2 = at(r2, face),
-                        vj = v(at("j", face)),
-                        j = at("j", face),
-                        k = at("k", face)
-                    )
-                }),
-            ),
-            Config::HComAtV { r, r2, psi } => (
-                format!("(m : (y j k : 𝕀) → {})", v("j")),
-                Box::new(move |face| v(at("j", face))),
-                Box::new(move |face| {
-                    let (a, b, j, k) = (
-                        at(psi.0, face),
-                        at(psi.1, face),
-                        at("j", face),
-                        at("k", face),
-                    );
-                    format!(
-                        "hcom {r} {r2} ({vj}) [{a} = {b} ↦ y. {tube}] (m {r} {j} {k})",
-                        r = at(r, face),
-                        r2 = at(r2, face),
-                        vj = v(j),
-                        tube = under(a, b, format!("m y {j} {k}")),
-                    )
-                }),
-            ),
-        }
-    }
-
-    /// The file: 'g e m j k' states the operation; cohJ, cohK, cohJK put the generic value, let-bound, in
-    /// the Sub type whose faces are the operation's body written at j = 0 ∨ j = 1, k = 0 ∨ k = 1,
-    /// j = k — never g applied at the face, which a same-head comparison would accept without
-    /// evaluating anything.
-    fn render(&self) -> Generated {
-        let (decl_m, ty, body) = self.parts();
-        let binders = format!("(e : Equiv {{0}} Bool Bool) {decl_m} (j k : 𝕀)");
-        let t = ty(&[]);
-        let g = format!(
-            "g : {binders} → {t}\ng = λ e m (j k : 𝕀). {b}\n\n",
-            b = body(&[])
-        );
-        let coh_j = format!(
-            "cohJ : {binders} → Sub ({t}) [j = 0 ∨ j = 1 ↦ [j = 0 ↦ {b0} | j = 1 ↦ {b1}]]\ncohJ = λ e m (j k : 𝕀). let v : {t} = g e m j k in in_s v\n\n",
-            b0 = body(&[("j", "0")]),
-            b1 = body(&[("j", "1")])
-        );
-        let coh_k = format!(
-            "cohK : {binders} → Sub ({t}) [k = 0 ∨ k = 1 ↦ [k = 0 ↦ {b0} | k = 1 ↦ {b1}]]\ncohK = λ e m (j k : 𝕀). let v : {t} = g e m j k in in_s v\n\n",
-            b0 = body(&[("k", "0")]),
-            b1 = body(&[("k", "1")])
-        );
-        let coh_jk = format!(
-            "cohJK : {binders} → Sub ({t}) [j = k ↦ {b}]\ncohJK = λ e m (j k : 𝕀). let v : {t} = g e m j k in in_s v\n",
-            b = body(&[("k", "j")])
-        );
-        Generated {
-            src: format!("{PRELUDE}{g}{coh_j}{coh_k}{coh_jk}"),
-            binders,
-            ty: t,
-        }
-    }
-}
-
-/// Every configuration, in a fixed order; cheap to build, rendered on demand.
-fn all_configs(comps: &[Composite]) -> Vec<Config<'_>> {
-    let mut out = Vec::new();
-    for h in comps {
-        for (r, r2) in ENDS {
-            out.push(Config::CoeAtComposite { h, r, r2 });
-        }
-    }
-    for h in comps.iter().filter(|h| !h.mentions_x()) {
-        for (r, r2) in ENDS {
-            for psi in PSIS {
-                out.push(Config::HComInComposite { h, r, r2, psi });
-            }
-        }
-    }
-    for (r, r2) in ENDS {
-        out.push(Config::CoeAlongV { r, r2 });
-        out.push(Config::CoeAcrossV { r, r2 });
-        for psi in PSIS {
-            out.push(Config::HComAtV { r, r2, psi });
+/// `src` with `pub` before each `use` line that has no mark and holds a leaf at one of `unused`. A leaf of a `pub` line counts as used.
+fn marked_pub(src: &str, unused: &[Span], stack: antt_terms::StackBudget) -> String {
+    let (toks, cst) = antt_elab::parse_file(src, stack).expect("a text that was checked parses");
+    let called_unused = |leaf: &antt_elab::cst::UseLeaf| {
+        let at = toks.span(leaf.path).start;
+        unused.iter().any(|unused| unused.start == at)
+    };
+    let mut out = src.to_string();
+    // (from the last line to the first, so that the places before a mark stand)
+    for d in cst.file.iter().rev() {
+        if let Decl::Use(line) = cst.decl(*d)
+            && line.leaves(false, false).iter().any(called_unused)
+        {
+            out.insert_str(toks.span(line.span_tokens().0).start as usize, "pub ");
         }
     }
     out
 }
 
-#[derive(Default, Debug)]
-struct Family {
-    tried: usize,
-    well_formed: usize,
+/// What is compared of one run over the project at `root`, and the leaves that it called unused, by file.
+struct Shot {
+    /// by library, module and declaration: its status and its steps
+    decls: BTreeMap<String, String>,
+    /// by library and kernel item: its hashes and mentions; how it came in and what its check read
+    items: BTreeMap<String, String>,
+    unused: Vec<(PathBuf, Vec<Span>)>,
+    /// what a run over a cache shares with one from nothing. By library, module and declaration: its status and the words of its refusal
+    verdicts: BTreeMap<String, String>,
+    /// by library and kernel item: its hashes and mentions; by library and definition: its number in the unfolding order
+    hashes: BTreeMap<String, String>,
+    /// by library and module: the places of the leaves that are called unused, and what else the header is warned of
+    lists: BTreeMap<String, String>,
+    /// how many modules were taken from their checked files with a list that is not empty
+    believed: usize,
+    /// how many of those were left unopened
+    believed_unopened: usize,
+    /// how many modules were left unopened whose header is warned of something else than an unused leaf
+    warned_unopened: usize,
 }
 
-#[derive(Default, Debug)]
-struct Tally {
-    families: BTreeMap<&'static str, Family>,
-    readmitted: usize,
-    /// configurations whose composite type was ill-formed (skipped, not test cases)
-    skipped: usize,
-    /// incoherent faces, front-end errors and failed re-admissions, each with its file
-    failures: Vec<String>,
+/// How a run goes over a cache.
+#[derive(Clone, Copy)]
+struct Over<'a> {
+    /// the cache's directory
+    dir: &'a Path,
+    /// as `-j` counts them
+    threads: usize,
+    /// `CheckOptions::session_wanted`
+    session_wanted: bool,
 }
 
-impl Tally {
-    fn tried(&self) -> usize {
-        self.families.values().map(|f| f.tried).sum()
-    }
-    fn well_formed(&self) -> usize {
-        self.families.values().map(|f| f.well_formed).sum()
-    }
-}
-
-/// Run the configurations; re-admit the normal form of every 'readmit_every'-th well-formed
-/// result (normal forms are large, so this is rarer than the coherence check).
-fn run<'c>(configs: impl Iterator<Item = Config<'c>>, readmit_every: usize) -> Tally {
-    let mut tally = Tally::default();
-    for cfg in configs {
-        let family = cfg.family();
-        let Generated { src, binders, ty } = cfg.render();
-        let fam = tally.families.entry(family).or_default();
-        fam.tried += 1;
-        let mut session = core_text::session(antt_terms::StackBudget::UNLIMITED);
-        match session.load(&src) {
-            Ok(_) => {
-                fam.well_formed += 1;
-                if tally.well_formed() % readmit_every == 0 {
-                    let nf = session
-                        .normal_form("g", core_text::BY)
-                        .expect("g was admitted");
-                    let again = format!(
-                        "gNf : {binders} → {ty}\ngNf = {nf}\n\ngSame : {binders} → Path ({ty}) (g e m j k) (gNf e m j k)\ngSame = λ e m (j k : 𝕀). ⟨_⟩ g e m j k\n"
-                    );
-                    match session.load(&again) {
-                        Ok(_) => tally.readmitted += 1,
-                        Err(e) => tally.failures.push(format!(
-                            "{family}, re-admission: [{}] in {:?}: {}\n--- file ---\n{src}\n--- then ---\n{again}",
-                            e.kind.name(),
-                            e.definition,
-                            e.message
-                        )),
-                    }
-                }
+/// `cache`: the cache to go over. `None`: a run from nothing, which asks for the session.
+fn shot(root: &Path, stack: antt_terms::StackBudget, cache: Option<Over<'_>>) -> Shot {
+    let project = antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE))
+        .expect("a project file");
+    let mut shot = Shot {
+        decls: BTreeMap::new(),
+        items: BTreeMap::new(),
+        unused: Vec::new(),
+        verdicts: BTreeMap::new(),
+        hashes: BTreeMap::new(),
+        lists: BTreeMap::new(),
+        believed: 0,
+        believed_unopened: 0,
+        warned_unopened: 0,
+    };
+    for lib in own_libraries(root, &project) {
+        let name = &project.libraries[lib].name;
+        // (as in `antt check` with no flag, the native extensions that are enabled are those that the project file names)
+        let registry = antt_terms::native::NativeRegistry::new(antt_native::ALL);
+        let options = antt_elab::session::CheckOptions {
+            natives: antt_terms::native::NativeSet::none_of(registry),
+            session_wanted: cache.is_none_or(|over| over.session_wanted),
+            ..options(stack, cache.map(|over| (over.dir, over.threads)), false)
+        };
+        let checked = antt_elab::session::check_library(&project, lib, options).expect("a session");
+        // (a check that starts over asks for the session, so a run that was not to ask would be the other run over again, in silence)
+        assert!(
+            checked.first_attempt.is_none(),
+            "library {name}: the check started over: a file of an honest cache that it had left unopened could not be loaded when it was wanted"
+        );
+        internal::none(internal::in_library(&checked));
+        for m in &checked.modules {
+            for d in &m.decls {
+                // (with the words of a refusal, which say what went wrong where a leaf was needed after all)
+                let refusal = d.errors.first().map(|e| e.message.finding());
+                let said = format!("{:?} {:?} {refusal:?}", d.status, d.steps);
+                (shot.decls).insert(format!("{name}: {}: {}", m.name, d.name), said);
+                let said = format!("{:?} {refusal:?}", d.status);
+                (shot.verdicts).insert(format!("{name}: {}: {}", m.name, d.name), said);
             }
-            // the composite type itself is ill-formed — two tubes disagreeing where both hold, or
-            // a tube disagreeing with the cap; the only way a generated configuration fails to be
-            // a test case — and is skipped
-            Err(e)
-                if e.definition.as_deref() == Some("g")
-                    && e.kind
-                        == FrontErrorKind::Kernel(antt_terms::ErrorKind::BoundaryMismatch) =>
-            {
-                tally.skipped += 1;
+            let warned_of = format!("{:?} {:?}", m.unused, m.header_warnings);
+            (shot.lists).insert(format!("{name}: {}", m.name), warned_of);
+            let loaded = m.origin.taken_from_its_file().is_some();
+            shot.believed += usize::from(loaded && !m.unused.is_empty());
+            let unopened = matches!(&m.checked_file, antt_elab::session::CheckedFile::Held(how) if how.unopened());
+            shot.believed_unopened += usize::from(unopened && !m.unused.is_empty());
+            shot.warned_unopened += usize::from(unopened && !m.header_warnings.is_empty());
+            if let Some(path) = m.path.as_ref().filter(|_| !m.unused.is_empty()) {
+                // (one name for one file, by whichever project's road it was come to)
+                let path = std::fs::canonicalize(path).expect("a file");
+                shot.unused.push((path, m.unused.clone()));
             }
-            Err(e) => {
-                tally.failures.push(format!(
-                    "{family}: [{}] in {:?}: {}\n--- file ---\n{src}",
-                    e.kind.name(),
-                    e.definition,
-                    e.message
+        }
+        let seen = seen(name, &checked);
+        for (item, said) in &seen.items {
+            (shot.hashes).insert(format!("{name}: {item}"), said.clone());
+        }
+        for d in checked.globals.defs().iter().flatten() {
+            // (its module's)
+            let number = (d.unfold_rank >> 64).to_string();
+            (shot.hashes).insert(format!("{name}: the number of {}", d.name), number);
+        }
+        for (item, said) in seen.items.into_iter().chain(seen.ledger) {
+            let row = shot.items.entry(format!("{name}: {item}")).or_default();
+            row.push_str(&said);
+            row.push('\n');
+        }
+    }
+    shot
+}
+
+/// Copies the folder `from` to `to`, which is not there.
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+    for entry in std::fs::read_dir(from).expect("a folder").flatten() {
+        let (path, there) = (entry.path(), to.join(entry.file_name()));
+        match path.is_dir() {
+            true => copy(&path, &there),
+            false => drop(std::fs::copy(&path, &there).expect("copied")),
+        }
+    }
+}
+
+/// The oracle over `trees`, folders under antt's root, each with a project file. They are copied together, as they lie, since a project may
+/// list a library of another tree. It gives how many leaves it took off, and what differed.
+fn take_them_off(tag: &str, trees: &[&str]) -> (usize, Vec<String>) {
+    let base =
+        std::env::temp_dir().join(format!("antt-unused-oracle-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    for tree in trees {
+        copy(&antt_root().join(tree), &base.join(tree));
+    }
+    let trees: Vec<PathBuf> = trees.iter().map(|tree| base.join(tree)).collect();
+    let found = antt_terms::with_large_stack(move |stack| {
+        let before: Vec<Shot> = trees.iter().map(|tree| shot(tree, stack, None)).collect();
+        let (mut taken, mut differs) = (0, Vec::new());
+        // (a module of one tree is met again as a dependency of another's: it is to have the same list there)
+        let mut by_file: BTreeMap<&Path, &[Span]> = BTreeMap::new();
+        for (path, unused) in before.iter().flat_map(|shot| &shot.unused) {
+            let first = *by_file.entry(path).or_insert(unused);
+            if first != unused {
+                differs.push(format!(
+                    "{}: {} leaves are called unused in one session and {} in another",
+                    path.display(),
+                    first.len(),
+                    unused.len()
                 ));
             }
         }
-    }
-    tally
-}
-
-fn check(tally: &Tally) {
-    assert!(
-        tally.failures.is_empty(),
-        "{} incoherent configuration(s), front-end error(s) or failed re-admission(s) among {} well-formed; first:\n{}",
-        tally.failures.len(),
-        tally.well_formed(),
-        tally.failures[0]
-    );
-    let families: Vec<&str> = tally.families.keys().copied().collect();
-    assert_eq!(
-        families,
-        [
-            "coe across V",
-            "coe along V",
-            "coe at composite",
-            "hcom at V",
-            "hcom in composite"
-        ],
-        "a family of configurations was not run at all"
-    );
-    for (name, fam) in &tally.families {
-        assert!(
-            fam.well_formed > 0,
-            "no well-formed configuration in family '{name}' ({} tried)",
-            fam.tried
-        );
-    }
-    assert!(
-        4 * tally.well_formed() >= tally.tried(),
-        "only {} of {} configurations were well-formed — the generator has drifted from the front end's syntax or the typing rules, and the test is close to vacuous",
-        tally.well_formed(),
-        tally.tried()
-    );
-    assert!(tally.readmitted > 0, "no normal form was re-admitted");
-}
-
-/// Every V configuration and a deterministic 1-in-101 stride of the composite families: about
-/// a thousand configurations.
-#[test]
-fn face_restriction_coherence_sampled() {
-    antt_terms::with_large_stack(|_| {
-        let comps = composites();
-        let configs = all_configs(&comps);
-        assert!(
-            configs.len() > 50_000,
-            "the generator shrank: {} configurations",
-            configs.len()
-        );
-        let sampled = configs
-            .iter()
-            .enumerate()
-            .filter(|(i, c)| c.at_v() || i % 101 == 0)
-            .map(|(_, c)| *c);
-        let tally = run(sampled, 7);
-        eprintln!(
-            "{} configurations sampled, {} well-formed, {} normal forms re-admitted, {} ill-formed composite types skipped",
-            tally.tried(),
-            tally.well_formed(),
-            tally.readmitted,
-            tally.skipped
-        );
-        check(&tally);
+        for (path, unused) in by_file {
+            let src = std::fs::read_to_string(path).expect("a text");
+            std::fs::write(path, without(&src, unused, stack)).expect("written");
+            taken += unused.len();
+        }
+        for (tree, before) in trees.iter().zip(&before).filter(|_| taken > 0) {
+            let after = shot(tree, stack, None);
+            for (path, unused) in &after.unused {
+                differs.push(format!(
+                    "{}: {} leaves are still called unused",
+                    path.display(),
+                    unused.len()
+                ));
+            }
+            for (what, before, after) in [
+                ("declaration", &before.decls, &after.decls),
+                ("item", &before.items, &after.items),
+            ] {
+                for (name, said) in after {
+                    match before.get(name) {
+                        Some(earlier) if earlier == said => {}
+                        Some(earlier) => {
+                            let (a, b) = from_the_difference(earlier, said);
+                            differs.push(format!(
+                                "{what} {name}: with the leaves …{a}… and without …{b}…"
+                            ));
+                        }
+                        None => differs.push(format!("{what} {name}: only without the leaves")),
+                    }
+                }
+            }
+            // (a library's own declarations are all there still)
+            let lost = (before.decls.keys()).filter(|name| !after.decls.contains_key(*name));
+            let own = |name: &&String| {
+                let (library, rest) = name.split_once(": ").expect("a library");
+                rest.starts_with(&format!("{library}."))
+            };
+            differs.extend(
+                lost.filter(own)
+                    .map(|name| format!("declaration {name}: only with the leaves")),
+            );
+        }
+        (taken, differs)
     });
+    let _ = std::fs::remove_dir_all(&base);
+    found
 }
 
-/// Every configuration (about a hundred thousand; several minutes).
+/// What [`over_a_cache`] found.
+struct OverACache {
+    /// in how many files a line was marked
+    marked: usize,
+    /// how many of a run's hashes, mentions and numbers the marks on every such line moved, in a run from nothing
+    moved: usize,
+    /// by leg, but for the first: how many modules were taken from their checked files with a list that is not empty
+    believed: Vec<(&'static str, usize)>,
+    /// by leg, but for the first: how many modules the run with `session_wanted` false left unopened with such a list
+    believed_unopened: Vec<(&'static str, usize)>,
+    /// by leg, but for the first: how many modules that run left unopened whose header is warned of something else than an unused leaf
+    warned_unopened: Vec<(&'static str, usize)>,
+    differs: Vec<String>,
+}
+
+/// The oracle over a cache, over `trees` as in [`take_them_off`], each with a cache directory of its own.
+fn over_a_cache(tag: &str, trees: &[&str]) -> OverACache {
+    let base = std::env::temp_dir().join(format!(
+        "antt-unused-oracle-cache-{tag}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&base);
+    for tree in trees {
+        copy(&antt_root().join(tree), &base.join(tree));
+    }
+    let trees: Vec<(PathBuf, PathBuf)> = (trees.iter().enumerate())
+        .map(|(n, tree)| (base.join(tree), base.join(format!("cache-{n}"))))
+        .collect();
+    let found =
+        antt_terms::with_large_stack(move |stack| {
+            // (a tree in whose sessions nothing is called unused has nothing to edit)
+            let (trees, as_it_is): (Vec<&(PathBuf, PathBuf)>, Vec<Shot>) = (trees.iter())
+                .map(|tree| (tree, shot(&tree.0, stack, None)))
+                .filter(|(_, shot)| !shot.unused.is_empty())
+                .unzip();
+            let by_file: BTreeMap<&Path, &[Span]> = (as_it_is.iter().flat_map(|shot| &shot.unused))
+                .map(|(path, unused)| (&**path, &**unused))
+                .collect();
+            // each file's text: as it is, with the leaves off, with the marks
+            let (plain, off, marked) = (0, 1, 2);
+            let texts: Vec<(PathBuf, [String; 3])> = (by_file.into_iter())
+                .map(|(path, unused)| {
+                    let src = std::fs::read_to_string(path).expect("a text");
+                    let without = without(&src, unused, stack);
+                    let with_marks = marked_pub(&src, unused, stack);
+                    (path.to_path_buf(), [src, without, with_marks])
+                })
+                .collect();
+            let mut found = OverACache {
+                marked: (texts.iter())
+                    .filter(|(_, text)| text[plain] != text[marked])
+                    .count(),
+                moved: 0,
+                believed: Vec::new(),
+                believed_unopened: Vec::new(),
+                warned_unopened: Vec::new(),
+                differs: Vec::new(),
+            };
+            // A leg: its name, the text that every other file gets, beginning with the first, and the text of the rest. (A checked file is believed for
+            // the very text that it was written for, and the cache holds one for each module. So a list that is not empty is believed only of a file that
+            // has the text of the leg before: between two edits the tree is as it was.)
+            for (nth, (leg, even, odd)) in [
+                ("cold", plain, plain),
+                ("warm", plain, plain),
+                ("with the leaves off", off, off),
+                ("with the leaves back", plain, plain),
+                ("with the lines marked", marked, marked),
+                ("with the marks off", plain, plain),
+                ("with every other file's lines marked", marked, plain),
+                ("with those marks off", plain, plain),
+                ("with the other files' lines marked", plain, marked),
+                ("with those marks off too", plain, plain),
+                ("with every other file's leaves off", off, plain),
+                ("with those leaves back", plain, plain),
+                ("with the other files' leaves off", plain, off),
+                ("as it was", plain, plain),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                for (n, (path, text)) in texts.iter().enumerate() {
+                    std::fs::write(path, &text[[even, odd][n % 2]]).expect("written");
+                }
+                let (mut believed, mut believed_unopened, mut warned_unopened) = (0, 0, 0);
+                for ((tree, cache), as_it_is) in trees.iter().zip(&as_it_is) {
+                    let edited = (even, odd) != (plain, plain);
+                    let fresh = edited.then(|| shot(tree, stack, None));
+                    let fresh = fresh.as_ref().unwrap_or(as_it_is);
+                    // (over the cache as this state found it, before the other run brings it up to date)
+                    let copied = cache.with_extension("unasked");
+                    if cache.is_dir() {
+                        copy(cache, &copied);
+                    }
+                    let unasked = shot(
+                        tree,
+                        stack,
+                        Some(Over {
+                            dir: &copied,
+                            threads: 1,
+                            session_wanted: false,
+                        }),
+                    );
+                    let _ = std::fs::remove_dir_all(&copied);
+                    believed_unopened += unasked.believed_unopened;
+                    warned_unopened += unasked.warned_unopened;
+                    let cached = shot(
+                        tree,
+                        stack,
+                        Some(Over {
+                            dir: cache,
+                            // (the odd states are those in which the tree is as it was)
+                            threads: [1, 3][nth / 2 % 2],
+                            session_wanted: true,
+                        }),
+                    );
+                    believed += cached.believed;
+                    if (even, odd) == (marked, marked) {
+                        let same = |(name, said): &(&String, &String)| {
+                            as_it_is.hashes.get(*name) == Some(*said)
+                        };
+                        found.moved += fresh.hashes.iter().filter(|row| !same(row)).count();
+                    }
+                    // (a module that is loaded reports no admitted declaration, and the session holds no item of one that is left unopened)
+                    const ASKED: &str = "over the cache";
+                    const UNASKED: &str = "over the cache with session_wanted false";
+                    for (how, what, fresh, cached, all) in [
+                        (
+                            ASKED,
+                            "what is warned of in the header of",
+                            &fresh.lists,
+                            &cached.lists,
+                            true,
+                        ),
+                        (
+                            ASKED,
+                            "declaration",
+                            &fresh.verdicts,
+                            &cached.verdicts,
+                            false,
+                        ),
+                        (ASKED, "item", &fresh.hashes, &cached.hashes, true),
+                        (
+                            UNASKED,
+                            "what is warned of in the header of",
+                            &fresh.lists,
+                            &unasked.lists,
+                            true,
+                        ),
+                        (
+                            UNASKED,
+                            "declaration",
+                            &fresh.verdicts,
+                            &unasked.verdicts,
+                            false,
+                        ),
+                        (UNASKED, "item", &fresh.hashes, &unasked.hashes, false),
+                    ] {
+                        for (name, said) in cached {
+                            match fresh.get(name) {
+                                Some(from_nothing) if from_nothing == said => {}
+                                Some(from_nothing) => {
+                                    let (a, b) = from_the_difference(from_nothing, said);
+                                    found.differs.push(format!(
+                                        "{leg}, {what} {name}: from nothing …{a}… and {how} …{b}…"
+                                    ));
+                                }
+                                None => (found.differs)
+                                    .push(format!("{leg}, {what} {name}: only {how}")),
+                            }
+                        }
+                        let lost = fresh
+                            .keys()
+                            .filter(|name| all && !cached.contains_key(*name));
+                        (found.differs).extend(lost.map(|name| {
+                            format!("{leg}, {what} {name}: from nothing, and not {how}")
+                        }));
+                    }
+                }
+                if leg != "cold" {
+                    found.believed.push((leg, believed));
+                    found.believed_unopened.push((leg, believed_unopened));
+                    found.warned_unopened.push((leg, warned_unopened));
+                }
+            }
+            found
+        });
+    let _ = std::fs::remove_dir_all(&base);
+    found
+}
+
+fn holds(tag: &str, trees: &[&str], at_least: usize) {
+    let (taken, differs) = take_them_off(tag, trees);
+    assert!(
+        differs.is_empty(),
+        "UNUSED-ORACLE: {} difference(s) after {taken} leaves that antt calls unused were taken off their `use` lines. Such a leaf is one that nothing leans on, and its line counts for no module's place in the unfolding order:\n{}",
+        differs.len(),
+        differs
+            .iter()
+            .take(30)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    println!("UNUSED-ORACLE: {tag}: {taken} leaves taken off, and nothing differs");
+    assert!(
+        taken >= at_least,
+        "PREMISE: {taken} leaves were taken off, and at least {at_least} were to be: the oracle has nothing to go by"
+    );
+}
+
+/// The fixture libraries, whose unused leaves stay as they are. In `unfolding`, `PickF` has a line that would raise it over `PickQ` if it counted, and
+/// `PickUses` would then have another body with the line than without.
 #[test]
-#[ignore]
-fn face_restriction_coherence_exhaustive() {
-    antt_terms::with_large_stack(|_| {
-        let comps = composites();
-        let configs = all_configs(&comps);
-        let tally = run(configs.iter().copied(), 50);
-        eprintln!(
-            "{} configurations, {} well-formed, {} normal forms re-admitted, {} ill-formed composite types skipped",
-            tally.tried(),
-            tally.well_formed(),
-            tally.readmitted,
-            tally.skipped
+fn a_leaf_that_is_called_unused_can_go_in_the_fixture_libraries() {
+    let root = antt_root();
+    let trees: Vec<String> = (fixture_libraries().iter())
+        .map(|tree| {
+            let under = tree.strip_prefix(&root).expect("under antt's root");
+            under.display().to_string()
+        })
+        .collect();
+    for tree in &trees {
+        let tag = tree.rsplit('/').next().expect("a folder's name");
+        holds(tag, &[tree], 0);
+    }
+    // (the premise, over all of them together)
+    let trees: Vec<&str> = trees.iter().map(String::as_str).collect();
+    holds("all", &trees, 20);
+}
+
+/// The fixture libraries over a cache. In `unfolding`, the mark on `PickF`'s line raises it over `PickQ`, and `PickUses` gets another body.
+#[test]
+fn over_a_cache_the_unused_leaves_count_as_they_do_from_nothing() {
+    let root = antt_root();
+    let trees: Vec<String> = (fixture_libraries().iter())
+        .map(|tree| {
+            let under = tree.strip_prefix(&root).expect("under antt's root");
+            under.display().to_string()
+        })
+        .collect();
+    let trees: Vec<&str> = trees.iter().map(String::as_str).collect();
+    let OverACache {
+        marked,
+        moved,
+        believed,
+        believed_unopened,
+        warned_unopened,
+        differs,
+    } = over_a_cache("all", &trees);
+    assert!(
+        differs.is_empty(),
+        "UNUSED-ORACLE: {} difference(s) between a run over a cache and a run from nothing, after edits to `use` lines that hold leaves which antt calls unused. What a checked file states of such leaves counts for its module's place in the unfolding order:\n{}",
+        differs.len(),
+        differs
+            .iter()
+            .take(30)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    println!(
+        "UNUSED-ORACLE: over a cache: lines marked in {marked} files, which moved {moved} hashes, mentions or numbers; modules taken from their files with a list that is not empty: {believed:?}; left unopened with such a list, with session_wanted false: {believed_unopened:?}; and nothing differs from a run from nothing"
+    );
+    assert!(
+        marked >= 5 && moved > 0,
+        "PREMISE: lines were marked in {marked} files (at least 5 were to be), and in a run from nothing that moved {moved} hashes, mentions or numbers in the unfolding order (some were to move): the oracle has nothing to go by"
+    );
+    // (where every listed file is edited, or was in the leg before, none of them is taken from its file)
+    for leg in [
+        "warm",
+        "with every other file's lines marked",
+        "with those marks off",
+        "with the other files' lines marked",
+        "with those marks off too",
+        "with every other file's leaves off",
+        "with those leaves back",
+        "with the other files' leaves off",
+        "as it was",
+    ] {
+        assert!(
+            believed.iter().any(|(l, n)| *l == leg && *n > 0),
+            "PREMISE: {leg}, no module was taken from its checked file with a list of unused leaves that is not empty, so no such list was believed: {believed:?}"
         );
-        check(&tally);
+        assert!(
+            believed_unopened.iter().any(|(l, n)| *l == leg && *n > 0),
+            "PREMISE: {leg}, the run with session_wanted false left no module unopened with a list of unused leaves that is not empty, so no list was taken from a file's head: {believed_unopened:?}"
+        );
+        assert!(
+            warned_unopened.iter().any(|(l, n)| *l == leg && *n > 0),
+            "PREMISE: {leg}, the run with session_wanted false left no module unopened whose header is warned of a name that a member covers (fixtures/surface/libraries/shared-names has such headers), so no such warning was taken from a file's head: {warned_unopened:?}"
+        );
+    }
+}
+
+/// The library and the ports. Run by hand: once their unused leaves are gone there is nothing here to go by.
+#[test]
+#[ignore = "minutes long, and of use only while lib and the ports hold unused leaves"]
+fn a_leaf_that_is_called_unused_can_go_in_lib_and_the_ports() {
+    holds(
+        "ports",
+        &[
+            "lib",
+            "lib/native",
+            "lib/native-text",
+            "port/cubical",
+            "port/collections",
+            "port/seplogic",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn the_leaves_are_taken_off_as_written() {
+    let src = "pub from Aa use xx, yy as zz\nuse Bb\nunfoldable from Cc use Dd.ee, Dd.ff, gg\nfrom Hh use ii,\n  jj\n\nt : Type 1\nt = Type 0\n";
+    let at = |leaf: &str| {
+        let start = src.find(leaf).expect("it stands in the text") as u32;
+        Span {
+            start,
+            end: start + leaf.len() as u32,
+        }
+    };
+    antt_terms::with_large_stack(move |stack| {
+        for (unused, expected) in [
+            (vec![], src.to_string()),
+            (vec!["yy as zz"], src.replace("use xx, yy as zz", "use xx")),
+            (vec!["Bb"], src.replace("use Bb\n", "")),
+            (
+                vec!["Dd.ee", "Dd.ff"],
+                src.replace("use Dd.ee, Dd.ff, gg", "use gg"),
+            ),
+            (
+                vec!["Dd.ee", "Dd.ff", "gg"],
+                src.replace("unfoldable from Cc use Dd.ee, Dd.ff, gg\n", ""),
+            ),
+            (vec!["ii"], src.replace("use ii,\n  jj", "use jj")),
+        ] {
+            let places: Vec<Span> = unused.iter().map(|leaf| at(leaf)).collect();
+            assert_eq!(without(src, &places, stack), expected, "{unused:?}");
+        }
     });
 }

@@ -1,530 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `sync/rw_lock/guards.rt`.
+-- An `RwLock` ends in its value.
 from RattleGenerated.Prelude use ThisTarget
-mod Releasing {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use calls_down
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered
+mod Tails {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+use Rattle.core.contracts {𝓁} as core_contracts
+use Rattle.core.mir as core_mir
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
+from Rattle.core.specs.Threads.Guarded use value_in
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use calls_down, with_plain
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
 from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed, may_allocate
-from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use known_struct
-from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use struct_fields
-from Rattle.core.specs.Lemmas.Written use fact_of, to_clause, with_clause
-use Rattle.os.contracts {𝓁} as os_contracts
-from Rattle.os.specs.Lemmas.Lock.Basics {𝓁} use not_both
-from Rattle.os.specs.Lemmas.Semaphore {𝓁} use is_semaphore_twice
-from Rattle.os.specs.Semaphore.Whole {𝓁} use semaphore_at, to_exit, to_exit_owing, to_lighten
+from Rattle.core.specs.Lemmas.Objects.Tails.Cells {𝓁} use
+    IsCell, OwnsPart, guarded_by, guarded_cell, is_tail, tail_made, with_marker
+from Rattle.core.specs.Lemmas.Objects.Tails.Marks {𝓁} use cell_marks
+from Rattle.core.specs.Lemmas.Objects.Tails.Structs use is_struct
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use the_row
+use Rattle.core.types {𝓁} as core_types
+from Rattle.os.specs.Lock.Whole use raw_lock_type
 use Rattle.std.contracts {𝓁} as contracts
 use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.Concurrency.Allocating {𝓁} use allocating_by
-from Rattle.std.crate.proofs.Concurrency.RwLock.Calls {𝓁} use exiting
-from Rattle.std.crate.proofs.Concurrency.RwLock.Guards {𝓁} use
-    RwLockReadGuard, RwLockWriteGuard, is_writer, lock_of_reader, lock_of_writer, look_reader,
-    look_writer, reader_again, reader_arguments, reader_ends, reader_head, reader_type,
-    value_of_reader, value_of_writer, writer_arguments, writer_ends, writer_head, writer_type
-from Rattle.std.crate.proofs.Concurrency.RwLock.Phases {𝓁} use freader_of, writer_reads
-from Rattle.std.crate.proofs.Concurrency.Sync.Guards {𝓁} use lend_value
-from Rattle.std.crate.proofs.Concurrency.Sync.Mutex {𝓁} use same_debt, the_row, usual_row
-from Rattle.std.crate.proofs.Concurrency.Sync.Releasing {𝓁} use after_paying
+from Rattle.std.crate.proofs.Concurrency.RwLock.Types {𝓁} use
+    HasRwLock, RwLock, is_mutex, the_rw_lock
+from Rattle.std.crate.proofs.Concurrency.Sync.Tails {𝓁} use Declares, nth_declared
+from Rattle.std.crate.proofs.Concurrency.Sync.Types {𝓁} use Unleveled, applied_to, cell_of
 use Rattle.std.crate.src
-from Rattle.std.specs.Concurrency.Mutex use debt_for, decode_guard, guard_value, held_in, raw_level
-from Rattle.std.specs.Concurrency.RwLock {𝓁} use
-    by_weight, content_at, fholding, reader_load, writer_load
-from RattleAssertions.Assertion {𝓁} use Resources, emp
-from RattleAssertions.Shares use whole
-from RattleContracts.Steps {𝓁, 𝓁} use implementing_spec, leaving
-from RattleContracts.Steps use implementing
-from RattleContracts.Witness {𝓁} use unpinned
-from RattleDescriptions.Locking use paying
-from RattleDescriptions.Rows {𝓁} use calls_rows
-from RattleDescriptions.Use {𝓁} use Use, lower_rank
+use Rattle.std.mir
+use Rattle.std.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Steps {𝓁, 𝓁} use leaving, with_laws
+from RattleDescriptions.Pointers {𝓁} use droppable_dyn
+from RattleDescriptions.Rows {𝓁} use calls_rows, row_for_index
+from RattleDescriptions.Use {𝓁} use lower_rank
+from RattleGenerated.Logic.Types.Forms {𝓁} use only_named
+from RattleGenerated.Logic.Types.Rules {𝓁} use as_marker_rule, rule_use
 from RattleLanguage.Options use all
 from RattleLanguage.Syntax use Ty
-from RattleLanguage.Value use ptr, unit
-from RattleOwnership.Formula {𝓁} use Row, fpoints
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use left_of, right_of
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Place {𝓁} use points
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use mut, mut_now, scalar_model
+from RattleLanguage.Types use Concrete, instance_of, to_args
+from RattleOwnership.Builtin {𝓁} use Scalar
+from RattleOwnership.Model use nil
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use
-    HasType, first_value, non_null_type, other_values, pointer_of, values_in
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place, points_room, points_typed
-from RattleSep.Script {𝓁} use resuming
-from RattleSep.Statements.Accesses {𝓁} use loading_from
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing, addressing_part
-from RattleSep.Statements.Rules {𝓁} use argument
-from RattleSep.Statements.Steps {𝓁} use assigning, calling, finishing, returning, rewriting, typing
-from RattleSep.Statements.Symbolic use directly
-from RattleSpecs.Accounts use account_of
+from RattleOwnership.Values use unit_type
+from RattleSep.Statements.Known use Known
+from RattleSep.Statements.Steps {𝓁} use returning
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, first, itself, mono, same, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepAssertion {𝓁} use first, itself, ◌⨾◌
 from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, others, update, ◌>>=◌, ◌>>◌
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use known_by
 from RattleTriples.Tests use T
-from RattleTypes.Builtin.Owned {𝓁} use scalar_in
-from RattleTypes.Builtin.Shared {𝓁} use read_close, read_open, ref_in, ref_out
-from RattleTypes.Lifetime use meet_left, meet_right
-from RattleTypes.Observing use observed_possible
-from RattleTypes.Rules.Inclusion {𝓁} use extend, included_twice
-from RattleTypes.World {𝓁} use on_borrows
-from RattleTyping.Givens {𝓁} use use_among
-from std.Bool use false, true
+from RattleTyping.Givens use use_among
 from std.List use [], ◌∷◌
 from std.Option use none
-from std.Path use ap, refl, subst, sym, ◌∙◌
+from std.Path use refl
 
-abbrev pub calls_release : Use
-calls_release =
-    calls_rows lower_rank os_contracts.semaphore-release-contract os_contracts.semaphore-release-rows
+abbrev pub rw_lock_at : Concrete → Concrete
+rw_lock_at c = instance_of types.sync-rw_lock-RwLock-head.id (to_args [ c, concrete_of Unleveled ])
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- ---- A reader
+  pub rw_lock_cell : (K : Known)
+      → Declares K [
+        (types.sync-rw_lock-RwLock-head.id, mir.sync-rw_lock-RwLock),
+        (core_types.marker-PhantomData-head.id, core_mir.marker-PhantomData),
+        (core_types.cell-UnsafeCell-head.id, core_mir.cell-UnsafeCell),
+      ]
+      → IsCell rw_lock_at unit_type (cell_of (raw_lock_type {𝓁})) value_in
+  rw_lock_cell K e = guarded_cell {lock = raw_lock_type {𝓁}} rw_lock_at λ c.
+      guarded_by {value_cell = cell_of c}
+        (with_marker
+          {marker = applied_to core_types.marker-PhantomData-head (cell_of (concrete_of Unleveled))}
+          (is_struct K (nth_declared 0 e) refl) (is_struct K (nth_declared 1 e) refl))
+        (is_struct K (nth_declared 2 e) refl) (is_struct K (nth_declared 2 e) refl)
 
-  pub sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-by_hand :
-      goals.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop
-  sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-by_hand G B g uses met _ =
-      let all = goals.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-uses in
+  pub rw_lock_owns : HasRwLock → (T : Name) → OwnsPart (RwLock T Unleveled) T value_in
+  rw_lock_owns it T m v =
+      (is_mutex it T Unleveled).unpacks m v ⨾ for_each λ x. choosing _ x (first _)
+
+  pub sync-tails-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-by_hand :
+      goals.sync-tails-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail
+  sync-tails-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-by_hand G B x uses _ _ =
+      let all = goals.sync-tails-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-uses in
       let has = use_among G B.callees all uses in
       let K = known_by G B.callees all uses in
-      let defines = has contracts.sync-rw_lock-guards-RwLockReadGuard-ownership refl in
-      implementing_listed src.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop
-        [ concrete_of g.T.name ]
-        contracts.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-contract none B g K
-        refl refl
-        λ permitted (a, _) τ t during suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let T = g.T.name
-          let κ = g.lifetime-0
-          let lasts =
-              ⊑_trans during (⊑_trans (meet_right (a.ghost.0 0) _) (fact_of met.0.satisfied))
-          let m = left_of a.models
-          let held = held_in (right_of m)
-          let p = pointer_of (first_value a.values)
-          v ← obtain "pre" (
-              first _
-              ⨾ first _
-              ⨾ unpinned (reader_type T) (reader_arguments κ T) m p defines λ _. refl)
-          have [ "pre" ] [ "bytes", "guard" ] itself
-          update [ "guard", "alive" ] [ "guard", "alive" ] (reader_ends defines κ T τ m v lasts)
-          U ← obtain₁ "guard" itself
-          (c, lock, names, _, is) ← obtain "guard" itself
-          let s = semaphore_at (raw_level held.mutex) c.lifetime lock names
-          let Kept = by_weight U c
-          let extra = reader_load.extra
-          is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-          addressing refl is_place
-          loading_from _ _ _ "bytes" refl (
-              along (points (reader_type T) whole p) (sym is)
-              ⨾ lock_of_reader (K.has_types reader_head.id _ refl) T whole p lock c.value)
-          past_copies refl
-          let callee =
-              the_row G B os_contracts.semaphore-release-contract os_contracts.semaphore-release-rows
-                (record {}) (has calls_release refl) (tt, tt)
-                (to_exit_owing κ s Kept extra 4294967295)
-          _ ←
-              invoking τ t callee (held.hold, []) [ "guard" ] "_" refl lasts refl (calls_down B 1) itself
-          returning refl
-          leaving [ "bytes" ] refl (
-              choosing _ (scalar_model unit) (
-                alone
-                ⨾ mono (points_room _ _ _) (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit unit)
-                ⨾ with_clause λ _. tt))
-
-  pub sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-releasing-by_hand :
-      goals.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-releasing
-  sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-releasing-by_hand _ _ _ _ _ _ true =
-      λ caller. absurd (not_both refl caller.suits.3)
-  sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-releasing-by_hand G B g uses met _ false =
-      let all = goals.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let defines = has contracts.sync-rw_lock-guards-RwLockReadGuard-ownership refl in
-      implementing_spec src.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop
-        [ concrete_of g.T.name ]
-        (usual_row contracts.sync-rw_lock-guards-impl-Drop-for-RwLockReadGuard-T-drop-locking B g)
-        K refl refl
-        λ caller arguments. do
-          let a = caller.picked.0
-          let T = g.T.name
-          let κ = g.lifetime-0
-          let m = left_of a.models
-          let held = held_in (right_of m)
-          let p = pointer_of (first_value a.values)
-          are_given ← obtain "pre" itself
-          have [ "pre" ] [ "alive", "thread", "place", "clauses", "_" ] itself
-          rewriting 0 refl (ap (λ values. argument values 0) (sym are_given))
-          v ←
-              obtain "place"
-                (first _ ⨾ unpinned (reader_type T) (reader_arguments κ T) m p defines λ _. refl)
-          have [ "place" ] [ "bytes", "guard" ] itself
-          let lasts =
-              ⊑_trans caller.lasts (⊑_trans (meet_right (a.ghost.0 0) _) (fact_of met.0.satisfied))
-          update [ "guard", "alive" ] [ "guard", "alive" ]
-              (reader_ends defines κ T caller.token m v lasts)
-          U ← obtain₁ "guard" itself
-          (c, lock, names, is_here, is) ← obtain "guard" itself
-          let s = semaphore_at (raw_level held.mutex) c.lifetime lock names
-          let Kept = by_weight U c
-          let extra = reader_load.extra
-          is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-          addressing refl is_place
-          loading_from _ _ _ "bytes" refl (
-              along (points (reader_type T) whole p) (sym is)
-              ⨾ lock_of_reader (K.has_types reader_head.id _ refl) T whole p lock c.value)
-          past_copies refl
-          let declared = λ (row : Row).
-              the_row {row = row} G B os_contracts.semaphore-release-contract
-                os_contracts.semaphore-release-rows (record {}) (has calls_release refl)
-                (tt, tt)
-          facts ← learn [ "clauses" ] (observed_possible _)
-          let instance allocating = allocating_by B.wanted (facts.1).2
-          _ ←
-              calling (λ _. after_paying caller.token caller.thread (debt_for held))
-                [ "alive", "thread", "guard" ] "post" refl directly
-                (exiting B κ s Kept extra 4294967295 held.hold caller.token caller.thread
-                  (debt_for held) (declared _ (to_exit κ s Kept extra 4294967295))
-                  (declared _ (to_exit_owing κ s Kept extra 4294967295)) refl
-                  (λ others. same_debt c.lifetime lock names.0 others held is_here) lasts
-                  caller.suits.0)
-          returning refl
-          have [ "post" ] [ "alive", "thread" ] itself
-          have [] [ "result" ] (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit unit)
-          finishing [ "alive", "thread", "bytes", "result" ] (
-              mono itself (
-                choosing _ (paying (debt_for held) (account_of caller.thread)) (
-                  mono itself (
-                    add_emp
-                    ⨾ mono itself (
-                        choosing _ (scalar_model unit) (
-                          mono (points_room _ _ _) itself
-                          ⨾ with_clause (λ _.
-                            ap (paying (debt_for held)) (sym caller.suits.2))
-                          ⨾ mono itself alone))))))
-
-  pub sync-rw_lock-guards-impl-Deref-for-RwLockReadGuard-T-deref-by_hand :
-      goals.sync-rw_lock-guards-impl-Deref-for-RwLockReadGuard-T-deref
-  sync-rw_lock-guards-impl-Deref-for-RwLockReadGuard-T-deref-by_hand G B g uses _ _ =
-      let f = contracts.sync-rw_lock-guards-impl-Deref-for-RwLockReadGuard-T-deref-contract in
-      let all = goals.sync-rw_lock-guards-impl-Deref-for-RwLockReadGuard-T-deref-uses in
-      let K = known_by G B.callees all uses in
-      let defines =
-        use_among G B.callees all uses contracts.sync-rw_lock-guards-RwLockReadGuard-ownership refl in
-      implementing src.sync-rw_lock-guards-impl-Deref-for-RwLockReadGuard-T-deref
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ _ during _. do
-          let α = a.ghost.0 0
-          let lasts = ⊑_trans during (meet_left α B.witnesses.during)
-          let c = reader_type g.T.name
-          let m = left_of a.models
-          let p = pointer_of (first_value a.values)
-          facts ← learn [ "pre" ] (second _ ⨾ observed_possible _)
-          have [ "pre" ] [ "guard" ] (
-              first _
-              ⨾ first _
-              ⨾ ref_out ⦃B = G.runtime.builtins⦄ α (RwLockReadGuard g.lifetime-0 g.T.name) m
-                  (first_value a.values))
-          update [ "guard", "alive" ] [ "guard", "alive" ]
-              (look_reader defines g.T.name τ m p lasts facts.1.3.0)
-          z ← obtain "guard" itself
-          have [ "guard" ] [ "bytes", "value" ] itself
-          update [ "bytes", "alive" ] [ "bytes" ] (read_open _ τ c p (guard_value c z.0 z.1) lasts)
-          q ← obtain "bytes" itself
-          have [ "bytes" ] [ "opened", "bytes" ] itself
-          let field = value_of_reader (K.has_types reader_head.id _ refl) g.T.name q p z.0 z.1
-          past_copies refl
-          loading_from _ _ _ "bytes" refl field
-          past_copies refl
-          update [ "opened", "bytes" ] [ "alive" ]
-              (read_close emp α τ (fpoints c q p (guard_value c z.0 z.1)))
-          returning refl
-          leaving [ "value" ] refl (
-              choosing _ (left_of m) (
-                ref_in ⦃B = G.runtime.builtins⦄ α g.T.name (left_of m) (ptr z.1)
-                ⨾ with_clause λ _. refl))
-
-  -- ---- A writer
-
-  pub sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-by_hand :
-      goals.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop
-  sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-by_hand G B g uses met _ =
-      let all = goals.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let defines = has contracts.sync-rw_lock-guards-RwLockWriteGuard-ownership refl in
-      implementing_listed src.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop
-        [ concrete_of g.T.name ]
-        contracts.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-contract none B g K
-        refl refl
-        λ permitted (a, _) τ t during suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
-          let instance calm = entered B t suits
-          let T = g.T.name
-          let κ = g.lifetime-0
-          let lasts =
-              ⊑_trans during (⊑_trans (meet_right (a.ghost.0 0) _) (fact_of met.0.satisfied))
-          let m = left_of a.models
-          let held = held_in (right_of m)
-          let p = pointer_of (first_value a.values)
-          v ← obtain "pre" (
-              first _
-              ⨾ first _
-              ⨾ unpinned (writer_type T) (writer_arguments κ T) m p defines λ _. refl)
-          have [ "pre" ] [ "bytes", "guard" ] itself
-          update [ "guard", "alive" ] [ "guard", "alive" ] (writer_ends defines κ T τ m v lasts)
-          U ← obtain₁ "guard" itself
-          (c, lock, names, _, is) ← obtain "guard" itself
-          let s = semaphore_at (raw_level held.mutex) c.lifetime lock names
-          let Kept = by_weight U c
-          let extra = writer_load.extra
-          is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-          addressing refl is_place
-          loading_from _ _ _ "bytes" refl (
-              along (points (writer_type T) whole p) (sym is)
-              ⨾ lock_of_writer (K.has_types writer_head.id _ refl) T whole p lock c.value)
-          past_copies refl
-          let callee =
-              the_row G B os_contracts.semaphore-release-contract os_contracts.semaphore-release-rows
-                (record {}) (has calls_release refl) (tt, tt)
-                (to_exit_owing κ s Kept extra 2147483649)
-          _ ←
-              invoking τ t callee (held.hold, []) [ "guard" ] "_" refl lasts refl (calls_down B 1) itself
-          returning refl
-          leaving [ "bytes" ] refl (
-              choosing _ (scalar_model unit) (
-                alone
-                ⨾ mono (points_room _ _ _) (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit unit)
-                ⨾ with_clause λ _. tt))
-
-  pub sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-releasing-by_hand :
-      goals.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-releasing
-  sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-releasing-by_hand _ _ _ _ _ _ true =
-      λ caller. absurd (not_both refl caller.suits.3)
-  sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-releasing-by_hand G B g uses met _ false =
-      let all = goals.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let defines = has contracts.sync-rw_lock-guards-RwLockWriteGuard-ownership refl in
-      implementing_spec src.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop
-        [ concrete_of g.T.name ]
-        (usual_row contracts.sync-rw_lock-guards-impl-Drop-for-RwLockWriteGuard-T-drop-locking B g)
-        K refl refl
-        λ caller arguments. do
-          let a = caller.picked.0
-          let T = g.T.name
-          let κ = g.lifetime-0
-          let m = left_of a.models
-          let held = held_in (right_of m)
-          let p = pointer_of (first_value a.values)
-          are_given ← obtain "pre" itself
-          have [ "pre" ] [ "alive", "thread", "place", "clauses", "_" ] itself
-          rewriting 0 refl (ap (λ values. argument values 0) (sym are_given))
-          v ←
-              obtain "place"
-                (first _ ⨾ unpinned (writer_type T) (writer_arguments κ T) m p defines λ _. refl)
-          have [ "place" ] [ "bytes", "guard" ] itself
-          let lasts =
-              ⊑_trans caller.lasts (⊑_trans (meet_right (a.ghost.0 0) _) (fact_of met.0.satisfied))
-          update [ "guard", "alive" ] [ "guard", "alive" ]
-              (writer_ends defines κ T caller.token m v lasts)
-          U ← obtain₁ "guard" itself
-          (c, lock, names, is_here, is) ← obtain "guard" itself
-          let s = semaphore_at (raw_level held.mutex) c.lifetime lock names
-          let Kept = by_weight U c
-          let extra = writer_load.extra
-          is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-          addressing refl is_place
-          loading_from _ _ _ "bytes" refl (
-              along (points (writer_type T) whole p) (sym is)
-              ⨾ lock_of_writer (K.has_types writer_head.id _ refl) T whole p lock c.value)
-          past_copies refl
-          let declared = λ (row : Row).
-              the_row {row = row} G B os_contracts.semaphore-release-contract
-                os_contracts.semaphore-release-rows (record {}) (has calls_release refl)
-                (tt, tt)
-          facts ← learn [ "clauses" ] (observed_possible _)
-          let instance allocating = allocating_by B.wanted (facts.1).2
-          _ ←
-              calling (λ _. after_paying caller.token caller.thread (debt_for held))
-                [ "alive", "thread", "guard" ] "post" refl directly
-                (exiting B κ s Kept extra 2147483649 held.hold caller.token caller.thread
-                  (debt_for held) (declared _ (to_exit κ s Kept extra 2147483649))
-                  (declared _ (to_exit_owing κ s Kept extra 2147483649)) refl
-                  (λ others. same_debt c.lifetime lock names.0 others held is_here) lasts
-                  caller.suits.0)
-          returning refl
-          have [ "post" ] [ "alive", "thread" ] itself
-          have [] [ "result" ] (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit unit)
-          finishing [ "alive", "thread", "bytes", "result" ] (
-              mono itself (
-                choosing _ (paying (debt_for held) (account_of caller.thread)) (
-                  mono itself (
-                    add_emp
-                    ⨾ mono itself (
-                        choosing _ (scalar_model unit) (
-                          mono (points_room _ _ _) itself
-                          ⨾ with_clause (λ _.
-                            ap (paying (debt_for held)) (sym caller.suits.2))
-                          ⨾ mono itself alone))))))
-
-  pub sync-rw_lock-guards-impl-Deref-for-RwLockWriteGuard-T-deref-by_hand :
-      goals.sync-rw_lock-guards-impl-Deref-for-RwLockWriteGuard-T-deref
-  sync-rw_lock-guards-impl-Deref-for-RwLockWriteGuard-T-deref-by_hand G B g uses _ _ =
-      let f = contracts.sync-rw_lock-guards-impl-Deref-for-RwLockWriteGuard-T-deref-contract in
-      let all = goals.sync-rw_lock-guards-impl-Deref-for-RwLockWriteGuard-T-deref-uses in
-      let K = known_by G B.callees all uses in
-      let defines =
-        use_among G B.callees all uses contracts.sync-rw_lock-guards-RwLockWriteGuard-ownership refl in
-      implementing src.sync-rw_lock-guards-impl-Deref-for-RwLockWriteGuard-T-deref
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ _ during _. do
-          let α = a.ghost.0 0
-          let lasts = ⊑_trans during (meet_left α B.witnesses.during)
-          let c = writer_type g.T.name
-          let m = left_of a.models
-          let p = pointer_of (first_value a.values)
-          facts ← learn [ "pre" ] (second _ ⨾ observed_possible _)
-          have [ "pre" ] [ "guard" ] (
-              first _
-              ⨾ first _
-              ⨾ ref_out ⦃B = G.runtime.builtins⦄ α (RwLockWriteGuard g.lifetime-0 g.T.name) m
-                  (first_value a.values))
-          update [ "guard", "alive" ] [ "guard", "alive" ]
-              (look_writer defines g.T.name τ m p lasts facts.1.3.0)
-          z ← obtain "guard" itself
-          have [ "guard" ] [ "bytes", "value" ] itself
-          update [ "bytes", "alive" ] [ "bytes" ] (read_open _ τ c p (guard_value c z.0 z.1) lasts)
-          q ← obtain "bytes" itself
-          have [ "bytes" ] [ "opened", "bytes" ] itself
-          let field = value_of_writer (K.has_types writer_head.id _ refl) g.T.name q p z.0 z.1
-          is_reference ← learn [ "bytes" ] (field ⨾ first _ ⨾ points_typed _ _ _ _)
-          past_copies refl
-          loading_from _ _ _ "bytes" refl field
-          past_copies refl
-          addressing_part refl refl is_reference
-          past_copies refl
-          update [ "opened", "bytes" ] [ "alive" ]
-              (read_close emp α τ (fpoints c q p (guard_value c z.0 z.1)))
-          returning refl
-          leaving [ "value" ] refl (
-              choosing _ (left_of m) (
-                ref_in ⦃B = G.runtime.builtins⦄ α g.T.name (left_of m) (ptr z.1)
-                ⨾ with_clause λ _. refl))
-
-  pub sync-rw_lock-guards-impl-DerefMut-for-RwLockWriteGuard-T-deref_mut-by_hand :
-      goals.sync-rw_lock-guards-impl-DerefMut-for-RwLockWriteGuard-T-deref_mut
-  sync-rw_lock-guards-impl-DerefMut-for-RwLockWriteGuard-T-deref_mut-by_hand G B g uses _ _ =
-      let f = contracts.sync-rw_lock-guards-impl-DerefMut-for-RwLockWriteGuard-T-deref_mut-contract in
-      let all = goals.sync-rw_lock-guards-impl-DerefMut-for-RwLockWriteGuard-T-deref_mut-uses in
-      let K = known_by G B.callees all uses in
-      let defines =
-        use_among G B.callees all uses contracts.sync-rw_lock-guards-RwLockWriteGuard-ownership refl in
-      implementing src.sync-rw_lock-guards-impl-DerefMut-for-RwLockWriteGuard-T-deref_mut
-        (f.at_generics S.declarations g).generic_args (goal_contract f none B g) K refl refl
-        λ (a, _) τ _ during _. do
-          let lasts = ⊑_trans during (meet_left (a.ghost.0 0) B.witnesses.during)
-          let self = left_of a.models
-          facts ← learn [ "pre" ] (second _ ⨾ observed_possible _)
-          have [ "pre" ] [ "guard" ] (first _ ⨾ first _)
-          update [ "guard", "alive" ] [ "guard" ] (
-              lend_value ⦃B = G.runtime.builtins⦄ (is_writer defines g.lifetime-0 g.T.name) τ lasts
-                facts.1.3.0 self (first_value a.values))
-          z ← obtain "guard" itself
-          have [ "guard" ] [ "bytes", "later" ] itself
-          let field =
-              value_of_writer (K.has_types writer_head.id _ refl) g.T.name whole
-                (pointer_of (first_value a.values)) z.0 z.1
-          is_reference ← learn [ "bytes" ] (field ⨾ first _ ⨾ points_typed _ _ _ _)
-          past_copies refl
-          loading_from _ _ _ "bytes" refl field
-          past_copies refl
-          addressing_part refl refl is_reference
-          past_copies refl
-          update [ "later", "bytes" ] [ "value", "alive" ] (resuming _)
-          returning refl
-          leaving [ "value" ] refl (
-              for_each λ ε. choosing _ (mut ε (left_of (mut_now self))) (
-                mono itself (
-                  to_clause λ π ends_so. record {
-                    value = refl;
-                    unnamed-2 = ap (decode_guard g.T.decode π) ends_so;
-                  })))
-
-  pub sync-rw_lock-guards-impl-RwLockWriteGuard-a-T-downgrade-by_hand :
-      goals.sync-rw_lock-guards-impl-RwLockWriteGuard-a-T-downgrade
-  sync-rw_lock-guards-impl-RwLockWriteGuard-a-T-downgrade-by_hand G B g uses met _ =
-      let all = goals.sync-rw_lock-guards-impl-RwLockWriteGuard-a-T-downgrade-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let writers = has contracts.sync-rw_lock-guards-RwLockWriteGuard-ownership refl in
-      let readers = has contracts.sync-rw_lock-guards-RwLockReadGuard-ownership refl in
-      implementing_listed src.sync-rw_lock-guards-impl-RwLockWriteGuard-a-T-downgrade
-        [ concrete_of g.T.name ]
-        contracts.sync-rw_lock-guards-impl-RwLockWriteGuard-a-T-downgrade-contract none B g K refl
+      let new = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-contract in
+      let rows = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-rows in
+      let T = x.T.name in
+      let drop_id : ℕ = _ in
+      let its_drop = core_contracts.ops-Drop-drop-dyn {𝓁, 𝓁} S.declarations x.D-Drop in
+      let D = (droppable_dyn x.D-dyn drop_id its_drop).name in
+      let U = RwLock T Unleveled in
+      let C = RwLock D Unleveled in
+      let O = Scalar Ty.unit in
+      let it = the_rw_lock K (has contracts.sync-rw_lock-RwLock-ownership refl) refl in
+      implementing_listed src.sync-tails-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail
+        [ concrete_of T, concrete_of D ]
+        contracts.sync-tails-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-contract none B x K refl
         refl
-        λ permitted (a, _) τ t during suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
+        λ _ _ τ t _ suits. do
           let instance calm = entered B t suits
-          let T = g.T.name
-          let κ = g.lifetime-a
-          let lasts = ⊑_trans during (fact_of met.0.satisfied)
-          let m = left_of a.models
-          let held = held_in (right_of m)
-          typed ← typing 0 refl
-          (β, δ, lock, value, is) ←
-              obtain "pre"
-                (first _ ⨾ first _ ⨾ (is_writer writers κ T).unpacks m (first_value a.values))
-          have [ "pre" ] [ "included", "value", "lock" ] itself
-          ghosts ← obtain "lock" itself
-          have [ "lock" ] [ "lock", "phase" ] itself
-          (names, is_here) ← obtain "lock" itself
-          let c = content_at β value δ ghosts
-          let s = semaphore_at (raw_level held.mutex) β lock names
-          have [ "lock" ] [ "lock", "entered" ] itself
-          have [ "lock" ] [ "lock", "copy" ] (is_semaphore_twice s (by_weight T c))
-          have [ "included" ] [ "included", "longer", "for call" ]
-              (included_twice _ _ ⨾ mono itself (included_twice _ _))
-          update [ "longer", "alive" ] [ "alive" ] (on_borrows emp (extend β τ lasts))
-          σ ← obtain "alive" itself
-          have [ "alive" ] [ "alive", "back" ] itself
-          update [ "value", "phase", "alive" ] [ "way", "alive" ]
-              (writer_reads T c σ.0 σ.1 (left_of m))
-          update [ "back", "alive" ] [ "alive" ] (on_borrows emp (resuming _))
-          let (_, is_made, each) = struct_fields (known_struct K (writer_type T) refl) typed
-          let is_reference : HasType non_null_type (ptr value) =
-              subst (λ v. HasType non_null_type (first_value (other_values (values_in v))))
-                (is_made ∙ sym is) each.1.0
-          rewriting 0 refl (sym is)
-          assigning refl
-          assigning refl
-          past_copies refl
-          addressing_part refl refl is_reference
-          past_copies refl
-          let callee =
-              the_row G B os_contracts.semaphore-release-contract
-                os_contracts.semaphore-release-rows (record {}) (has calls_release refl) (tt, tt)
-                (to_lighten κ s (by_weight T c) writer_load.extra 0 2147483650
-                  (freader_of T c (left_of m)))
-          _ ←
-              invoking τ t callee held.hold [ "for call", "copy", "entered", "way" ] "post" refl
-                lasts (omega, refl) (calls_down B 1) itself
-          have [ "post" ] [ "entered", "mine" ] itself
-          have [ "lock", "entered" ] [ "lock" ] (
-              choosing _ (names, is_here) itself ⨾ same (mean (fholding reader_load held lock T c)))
-          addressing_part refl refl is_reference
-          past_copies refl
-          assigning refl
-          past_copies refl
+          v ←
+              invoking τ t
+                (the_row G B new rows
+                  (record {
+                    U = only_named U;
+                    T = x.T;
+                    D = only_named D;
+                    C = only_named C;
+                    O = only_named O;
+                  })
+                  (has (calls_rows lower_rank new rows) refl) (tt, tt) (row_for_index tt))
+                tt [] "_" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
+          let rule = contracts.sync-rw_lock-RwLock-threads-rule
+          with_laws [] [ "tail" ] (
+              tail_made U T D C O nil v (has core_contracts.object-tail-Tail-ownership refl) refl
+                (is_tail U T C O (rw_lock_cell K refl) refl (rw_lock_owns it T))
+                (cell_marks (as_marker_rule rule) U T D C O (has (rule_use rule) refl) refl))
           returning refl
-          leaving [ "included", "lock", "mine" ] refl
-              (choosing _ m (reader_again readers κ T c lock m ⨾ with_clause λ _. refl))
+          leaving [ "tail" ] refl (choosing _ nil (with_plain λ _. tt))

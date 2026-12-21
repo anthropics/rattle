@@ -1,21 +1,35 @@
-MIT License
+-- Modified by Anthropic, 2026-12-14
 
-Copyright (c) 2018 DeepSpec
+-- What proofs need about `specs/src/Termination.antt`.
+from RattleDenotation.Operations use Builtin, Invocation, Op
+from RattleDenotation.Program use Program
+from RattleLanguage.Value use Value
+from RattleSpecs.Termination use HasChild, IsFree, MayPerform, Root, interp_calls
+from RattleTrees.Tree use Tree, ret, root, trigger
+from std.Logic use inr, ◌⊎◌
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+-- A call's whole tree, in which each call is replaced by the callee's tree.
+mod _ (program : Program) where
+  -- Everything that a call can do in this program. It solves the equation
+  -- `solution invocation ≡ step (interp_calls (enter invocation))`.
+  abbrev pub solution : Invocation → Tree Op Value
+  solution invocation = (interp_calls program) (trigger (inr invocation))
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+mod _ {A : Type 0} where
+  pub data HasPathTo (result : A) : Root A → Type 0 where
+    here : HasPathTo result (ret result)
+    through : (parent child : Root A)
+        → HasChild parent child
+        → HasPathTo result child
+        → HasPathTo result parent
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+  -- A clause may say this, but the machine need not take that path.
+  abbrev pub MayReturn : Tree Op A → A → Type 0
+  MayReturn run result = HasPathTo result (root run)
+
+  abbrev pub ReturnsOnly : Tree Op A → (A → Type 0) → Type 0
+  ReturnsOnly run Allowed = (result : A) → MayReturn run result → Allowed result
+
+  -- A thread that it starts has a tree of its own, so this says nothing of that one.
+  abbrev pub PerformsOnly : Tree Op A → (Builtin → Type 0) → Type 0
+  PerformsOnly run Allowed = (o : Builtin) → MayPerform run o → IsFree o ⊎ Allowed o

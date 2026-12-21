@@ -1,214 +1,179 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The two threads look the same to the scheduler, the ledger and an observer.
+-- Integers in memory, and what a fetch makes of them.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
-from RattleBehavior.Behavior use HangingCalls, MayAsk, Shows, Status
-from RattleBehavior.Budget use
-    Resource, RuntimeConfig, Usage, asks, mapped_bytes, unmappings, usage_after
-from RattleDenotation.Operations use
-    Call, Op, abort, await_reply, for_frame, on_world, plain, reserve, spawn
-from RattleDenotation.Platform use Event, calls_in
-from RattleDenotation.Program use Program
-from RattleLanguage.MemoryOp use allocate_stack, load, map_pages, store
-from RattleMachine.Fairness use in_calls, is_runnable
-from RattleMachine.Machine use
-    Deadlocked, State, ending, has_returned, is_asleep, is_blocked, running, runs_out, trace_of
-from RattleMachine.Thread use Caller, Computation, Thread, at_node
-from RattleMachine.World use World
-from RattleOneThread.Proofs.Alone use Alike
-from RattleOneThread.Proofs.Following use is_shared
-from RattleOneThread.Proofs.States use
-    Like, NeverFaults, Similar, both_halted, both_running, chooses_too, like, loads_for,
-    next_caller, no_callers, returns_too, stores_for, together
-from RattleTrees.Node use choose, fault, op, ret, ◌⊕◌
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use cond, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from RattleDenotation.Context use gives
+from RattleDenotation.Expressions use gives_in
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, negsuc, pos, ℤ
+from RattleLanguage.Bytes use Bytes, byte_number, in_order, read_digits, read_number
+from RattleLanguage.Layout.Scalars use is_byte
+from RattleLanguage.Operators use binary_mode, int_binary, is_shift
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Information use AreBytes
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Proofs.Value use
+    fits-from_bits, from_bits-to_bits, to_bits-from_bits, to_bits-lt
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use BinaryOp, IntTy, can_fetch
+from RattleLanguage.Target use Endianness, big_endian, little_endian
+from RattleLanguage.Value use Byte, Value, byte, fits, from_bits, int, to_bits, uninit, width
+from native.Bits use bit_and-le_left, bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.Bool use eqb, eqb-eq-true_iff
+from native.Nat use pow-suc
+from std.Bool use Bool, cond, false, false≢true, true
 from std.Option use none-ne-some, some, some-injective
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub record UsesAlike (new old : Usage) : Type 0 where
-  pub asked : (resource : Resource) → new resource ≡ old resource
+pub whole_bytes : (ty : IntTy) → 256 ^ (width ty / 8) ≡ 2 ^ width ty
+whole_bytes Mir.u8 = refl
+whole_bytes _ = refl
 
-mod _ (source : Program) where
-  pub record Counts (t s : Thread) : Type 0 where
-    pub ends : ending 0 t ≡ ending 0 s
-    pub exhausts : runs_out t ≡ runs_out s
-    pub returned : has_returned t ≡ has_returned s
-    pub hangs : (may_hang : HangingCalls) → in_calls may_hang t ≡ in_calls may_hang s
-    pub asked : (config : RuntimeConfig) (resource : Resource)
-        → asks config t resource ≡ asks config s resource
+pub is_not_empty : (ty : IntTy) → 0 < width ty / 8
+is_not_empty Mir.u8 = omega
+is_not_empty _ = omega
 
-  abbrev Next : (Op ⊕ Call).Operation → Type 0
-  Next o = (Op ⊕ Call).Answer o → Computation
+digits_are_small : (size : ℕ) (bytes : Bytes) (n : ℕ)
+    → AreBytes bytes
+    → read_digits size bytes ≡ some n
+    → n < 256 ^ size
+digits_are_small zero _ n _ found = omega only (some-injective 0 n found)
+digits_are_small (suc size) bytes n valid found =
+    let rest = λ (i : ℕ). bytes (suc i) in
+    let (low, has_low, more) =
+      bind_found (byte_number (bytes 0))
+        (λ low. bind (read_digits size rest) λ high. some (low + 256 * high)) found in
+    let (high, has_high, sum) =
+      bind_found (read_digits size rest) (λ high. some (low + 256 * high)) more in
+    let below = digits_are_small size rest high (λ i. valid (suc i)) has_high in
+    omega only
+      (below, a_digit (bytes 0) low (valid 0) has_low, some-injective _ n sum, pow-suc 256 size)
+  where
+    a_digit : (it : Byte) (low : ℕ) → is_byte it ≡ true → byte_number it ≡ some low → low < 256
+    a_digit (byte m _) low small same =
+        let is = some-injective m low same in grind_qf only (small, is)
+    a_digit uninit low _ never = absurd (none-ne-some low never)
 
-  mod _ (cs ds : List Caller) where
-    same_asks :
-        (config : RuntimeConfig) (resource : Resource) (o : (Op ⊕ Call).Operation) (t s : Next o)
-        → is_shared o ≡ true
-        → asks config (at_node (op o t) cs) resource ≡ asks config (at_node (op o s) ds) resource
-    same_asks _ _ (inl (spawn _ _)) _ _ never = absurd (false≢true never)
-    same_asks _ mapped_bytes (inl (on_world (plain (map_pages _)))) _ _ _ = refl
-    same_asks _ unmappings (inl (on_world (plain (map_pages _)))) _ _ _ = refl
-    same_asks _ _ (inl (on_world (plain (map_pages _)))) _ _ _ = refl
-    same_asks _ _ _ _ _ _ = refl
+in_order_are_bytes : (order : Endianness) (size : ℕ) (bytes : Bytes)
+    → AreBytes bytes
+    → AreBytes (in_order order size bytes)
+in_order_are_bytes little_endian _ _ valid i = valid i
+in_order_are_bytes big_endian size _ valid i = valid (size - 1 - i)
 
-    same_op : (o : (Op ⊕ Call).Operation) (t s : Next o)
-        → is_shared o ≡ true
-        → Counts (at_node (op o t) cs) (at_node (op o s) ds)
-    same_op o t s shared = record {
-      ends = ends o t s;
-      exhausts = exhausts o t s;
-      returned = refl;
-      hangs = λ may_hang. hangs may_hang o t s;
-      asked = λ config resource. same_asks config resource o t s shared;
-    }
-      where
-        ends : (o : (Op ⊕ Call).Operation) (t s : Next o)
-            → ending 0 (at_node (op o t) cs) ≡ ending 0 (at_node (op o s) ds)
-        ends (inl (abort _)) _ _ = refl
-        ends _ _ _ = refl
+pub read_is_small : (order : Endianness) (ty : IntTy) (bytes : Bytes) (n : ℕ)
+    → AreBytes bytes
+    → read_number order (width ty / 8) bytes ≡ some n
+    → n < 2 ^ width ty
+read_is_small order ty bytes n valid found =
+    subst (λ it. n < it) (whole_bytes ty)
+      (digits_are_small (width ty / 8) _ n (in_order_are_bytes order (width ty / 8) bytes valid)
+        found)
 
-        exhausts : (o : (Op ⊕ Call).Operation) (t s : Next o)
-            → runs_out (at_node (op o t) cs) ≡ runs_out (at_node (op o s) ds)
-        exhausts (inl (reserve for_frame)) _ _ = refl
-        exhausts (inl (on_world (plain (allocate_stack _ _)))) _ _ = refl
-        exhausts _ _ _ = refl
+same_integer : (a b : ℤ) → eqb_ℤ a b ≡ true → a ≡ b
+same_integer (pos m) (pos n) same = ap pos (grind_qf only same)
+same_integer (negsuc m) (negsuc n) same = ap negsuc (grind_qf only same)
+same_integer (pos _) (negsuc _) never = absurd (grind_qf only never)
+same_integer (negsuc _) (pos _) never = absurd (grind_qf only never)
 
-        hangs : (may_hang : HangingCalls) (o : (Op ⊕ Call).Operation) (t s : Next o)
-            → in_calls may_hang (at_node (op o t) cs) ≡ in_calls may_hang (at_node (op o s) ds)
-        hangs _ (inl (on_world (await_reply _))) _ _ = refl
-        hangs _ _ _ _ = refl
+itself : (a : ℤ) → eqb_ℤ a a ≡ true
+itself (pos _) = grind_qf
+itself (negsuc _) = grind_qf
 
-  pub counts : (world : World) (t s : Thread) → Like source world t s → Counts t s
-  counts _ (at_node (op o t) cs) _ (inl (together s ds shared _ _ _)) = same_op cs ds o t s shared
-  counts _ (at_node (op (inl (on_world (plain (load _ _ _)))) _) _) _
-        (inr (loads_for _ _ _ _ _ _ _ _ _)) =
-      record {
-        ends = refl;
-        exhausts = refl;
-        returned = refl;
-        hangs = λ _. refl;
-        asked = λ _. elim [ mapped_bytes ↦ refl | _ ↦ refl ];
-      }
-  counts _ (at_node (op (inl (on_world (plain (store _ _ _ _)))) _) _) _
-        (inr (stores_for _ _ _ _ _ _ _ _ _ _ _ _)) =
-      record {
-        ends = refl;
-        exhausts = refl;
-        returned = refl;
-        hangs = λ _. refl;
-        asked = λ _. elim [ mapped_bytes ↦ refl | _ ↦ refl ];
-      }
-  counts _ (at_node (op _ _) _) _ (inr never) = elim never [ ]
-  counts _ (at_node (choose _ _) _) _ (chooses_too _ _ _ _) = record {
-    ends = refl;
-    exhausts = refl;
-    returned = refl;
-    hangs = λ _. refl;
-    asked = λ _. elim [ mapped_bytes ↦ refl | _ ↦ refl ];
-  }
-  counts _ (at_node (ret _) _) _ (returns_too _ no_callers) = record {
-    ends = refl;
-    exhausts = refl;
-    returned = refl;
-    hangs = λ _. refl;
-    asked = λ _. elim [ mapped_bytes ↦ refl | _ ↦ refl ];
-  }
-  counts _ (at_node (ret _) _) _ (returns_too _ (next_caller _ _)) = record {
-    ends = refl;
-    exhausts = refl;
-    returned = refl;
-    hangs = λ _. refl;
-    asked = λ _. elim [ mapped_bytes ↦ refl | _ ↦ refl ];
-  }
-  counts _ (at_node fault _) _ never = elim never [ ]
+both_ways : (a b : Bool) → (a ≡ true → b ≡ true) → (b ≡ true → a ≡ true) → a ≡ b
+both_ways true _ to _ = sym (to refl)
+both_ways false false _ _ = refl
+both_ways false true _ from = from refl
 
-  pub same_asleep : (new old : World) → Alike new old → is_asleep new 0 ≡ is_asleep old 0
-  same_asleep new _ it = λ i. is_asleep (record new { sleepers = it.sleepers i }) 0
+pub same_test : (ty : IntTy) (n : ℕ) (m : ℤ)
+    → n < 2 ^ width ty
+    → fits ty m ≡ true
+    → eqb n (to_bits ty m) ≡ eqb_ℤ (from_bits ty n) m
+same_test ty n m small fitting =
+    both_ways _ _
+      (λ same.
+        let is =
+          ap (from_bits ty) ((eqb-eq-true_iff n _).0 same) ∙ from_bits-to_bits ty m fitting in
+        ap (λ it. eqb_ℤ it m) is ∙ itself m)
+      λ same.
+        (eqb-eq-true_iff n _).1
+          (sym (to_bits-from_bits ty n small) ∙ ap (to_bits ty) (same_integer _ m same))
 
-  same_blocked : (new old : World) → Alike new old → is_blocked new 0 ≡ is_blocked old 0
-  same_blocked new _ it = λ i. is_blocked (record new { sleepers = it.sleepers i }) 0
+pub record Fetches (operator : BinaryOp) (ty : IntTy) (a b : ℤ) : Type 0 where
+  pub result : ℤ
+  pub computes : int_binary operator ty a b ≡ some (int ty result)
+  pub fitting : fits ty result ≡ true
+  pub is_no_shift : is_shift operator ≡ false
+  pub is_plain : (value : Value) → gives_in (binary_mode operator) value ≡ gives value
 
-  pub same_trace : {a b : State} → Similar source a b → trace_of a ≡ trace_of b
-  same_trace (both_running _ _ _ _ _ alike _) = alike.trace
-  same_trace (both_halted _ _) = refl
+either : (ty : IntTy) (test : Bool) (a b : ℤ)
+    → fits ty a ≡ true
+    → fits ty b ≡ true
+    → fits ty (cond test a b) ≡ true
+either _ true _ _ first _ = first
+either _ false _ _ _ second = second
 
-  pub the_thread :
-      (t thread : Thread) (id : ℕ) → get_elem? [ t ] id ≡ some thread → (id ≡ 0) × (t ≡ thread)
-  the_thread t thread zero found = (refl, some-injective t thread found)
-  the_thread _ thread (suc _) never = absurd (none-ne-some thread never)
-
-  pub same_runnable : {a b : State} (may_hang : HangingCalls) (id : ℕ)
-      → Similar source a b
-      → NeverFaults source b
-      → is_runnable (in_calls may_hang) a id ≡ is_runnable (in_calls may_hang) b id
-  same_runnable may_hang zero (both_running t s new old paired alike _) safe =
-      let it = counts old t s (like source old alike.old_alone paired safe) in
-      λ i. not (
-        cond (same_asleep new old alike i) (same_blocked new old alike i)
-          (it.hangs may_hang i || it.returned i && false))
-  same_runnable _ (suc _) (both_running _ _ _ _ _ _ _) _ = refl
-  same_runnable _ _ (both_halted _ _) _ = refl
-
-  deadlocked_too : (t s : Thread) (new old : World)
-      → Counts t s
-      → Alike new old
-      → Deadlocked (running [ t ] new)
-      → Deadlocked (running [ s ] old)
-  deadlocked_too t s new old it alike stuck = λ id thread found.
-      let (is_first, same) = the_thread s thread id found in
-      let here : cond (is_asleep old 0) (is_blocked old 0) (has_returned s && false) ≡ true =
-        sym (λ i.
-          cond (same_asleep new old alike i) (same_blocked new old alike i)
-            (it.returned i && false))
-        ∙ stuck 0 t refl in
-      coe 0 1
-        (i.
-          cond (is_asleep old (sym is_first i)) (is_blocked old (sym is_first i))
-            (has_returned (same i) && not (eqb (sym is_first i) 0))
-          ≡ true)
-        here
-
-  pub shows_too : {a b : State} {status : Status} {trace : List Event}
-      → Shows a status trace
-      → Similar source a b
-      → NeverFaults source b
-      → Shows b status trace
-  shows_too Shows.is_running (both_running _ s _ old _ alike _) _ =
-      subst (λ it. Shows (running [ s ] old) Status.running (calls_in it)) (sym alike.trace)
-        Shows.is_running
-  shows_too (Shows.is_deadlocked stuck) (both_running t s new old paired alike _) safe =
-      subst (λ it. Shows (running [ s ] old) Status.deadlocked (calls_in it)) (sym alike.trace)
-        (Shows.is_deadlocked {state = running [ s ] old} (
-          deadlocked_too t s new old (counts old t s (like source old alike.old_alone paired safe))
-            alike stuck))
-  shows_too shown (both_halted _ _) _ = shown
-
-  mod _ (config : RuntimeConfig) where
-    pub asks_too : {a b : State} (earlier other asked : Resource → ℕ)
-        → Similar source a b
-        → NeverFaults source b
-        → ((resource : Resource) → earlier resource ≡ other resource)
-        → MayAsk config a earlier asked
-        → MayAsk config b other asked
-    asks_too _ _ asked (both_running t s new old paired alike _) safe same may = λ resource.
-        let it = counts old t s (like source old alike.old_alone paired safe) in
-        subst (λ n. asked resource ≤ n)
-          (λ i.
-            same resource i
-            + (cond (same_asleep new old alike i) 0 (it.asked config resource i) + 0))
-          (may resource)
-    asks_too _ _ _ (both_halted _ _) _ _ _ = tt
-
-    pub both_use : (t s : Thread) (new old : Usage)
-        → Counts t s
-        → UsesAlike new old
-        → UsesAlike (usage_after config (some (0, t)) new) (usage_after config (some (0, s)) old)
-    both_use _ _ _ _ it uses = record {
-      asked = λ resource i. uses.asked resource i + it.asked config resource i;
-    }
+pub fetches : (operator : BinaryOp) (ty : IntTy) (a b : ℤ)
+    → can_fetch operator ≡ true
+    → fits ty a ≡ true
+    → fits ty b ≡ true
+    → Fetches operator ty a b
+fetches (Mir.add Mir.wrapping) ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting = fits-from_bits ty _ (to_bits-lt ty _);
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches (Mir.sub Mir.wrapping) ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting = fits-from_bits ty _ (to_bits-lt ty _);
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches Mir.bit_and ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting =
+      let x = to_bits ty a in
+      fits-from_bits ty _ (omega only (bit_and-le_left x (to_bits ty b), to_bits-lt ty a));
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches Mir.bit_or ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting = fits-from_bits ty _ (bit_or-lt-two-pow _ _ _ (to_bits-lt ty a) (to_bits-lt ty b));
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches Mir.bit_xor ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting = fits-from_bits ty _ (bit_xor-lt-two-pow _ _ _ (to_bits-lt ty a) (to_bits-lt ty b));
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches Mir.bit_nand ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting = fits-from_bits ty _ (omega only (to_bits-lt ty a));
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches (Mir.min Mir.strict) ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting = either ty (ltb_ℤ b a) b a second first;
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches (Mir.max Mir.strict) ty a b _ first second = record {
+  result = _;
+  computes = refl;
+  fitting = either ty (ltb_ℤ a b) b a second first;
+  is_no_shift = refl;
+  is_plain = λ _. refl;
+}
+fetches _ _ _ _ never _ _ = absurd (false≢true never)

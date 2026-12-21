@@ -2,103 +2,102 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Keys {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Numbers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.encoding.crate.needs {𝓁} as goal
-from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.encoding.specs.Keys use bucket_of, position_of, start_of
-from Rattle.encoding.specs.Lemmas.Buckets use in_bucket, start_before, start_high, start_low
-from Rattle.encoding.specs.Lemmas.Finding use lacks_at_end, none_left, step
+from Rattle.encoding.specs.Lemmas.Filling use four_more, two_more
+from Rattle.encoding.specs.Numbers use AreBelow, number_at, number_below
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleLanguage.Proofs.Usable.Lists use get_or_at
 from RattleLemmas.Proofs.Lists.Appending use length-push
-from RattleLemmas.Proofs.Lists.Elements use get_or-get_elem?
-from RattleLemmas.Proofs.Rules use common_steps, elements
-from native.List use get_or, length
+from RattleLists.Cases use below_or_beyond
+from native.List use get_elem?, get_or, get_or-eq_default, length
+from std.Bool use false, true
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ◌≡◌
+from std.Option use some as Some
+from std.Path use refl, ◌≡◌
 
-pub keys-bucket_in-returns : goal.keys-bucket_in-returns-goal
-unfolding bucket_of
-keys-bucket_in-returns known = grind_qf
+pub numbers-impl-Numbers-at-returns : goal.numbers-impl-Numbers-at-returns-goal
+unfolding number_below
+numbers-impl-Numbers-at-returns known = grind usual
 
-pub keys-impl-Keys-start_of-returns : goal.keys-impl-Keys-start_of-returns-goal
-unfolding start_of
-keys-impl-Keys-start_of-returns known = grind (usual, common_steps)
+wide : (words : List ℕ) (index word : ℕ)
+    → get_elem? words (index / 2) ≡ Some word
+    → number_at true words index ≡ word / 2 ^ (index % 2 * 32) % 4294967296
+unfolding number_at
+wide words index word there = rw (get_or_at words (index / 2) word 0 there) refl
 
-pub keys-impl-Keys-position-returns-then-get-key :
-    goal.keys-impl-Keys-position-returns-then-get-key-goal
-unfolding position_of
-keys-impl-Keys-position-returns-then-get-key known =
-    let keys = known.args.self.now.keys in
-    let end = known.loop-end.end in
-    let next = step keys known.args.key known.range-start.result.0 (end - 1) end omega omega in
-    let read : get_or keys (end - 1) 0 ≡ known.args.key = grind only (known.end.is,
-      known.get.ensures.value, known.if-get-key.is, get_or-get_elem? keys (end - 1) 0) in
-    grind only
-      (next, read, known.end.is, known.loop-end.invariant.1, known.range-start.ensures.value)
+narrow : (words : List ℕ) (index word : ℕ)
+    → get_elem? words (index / 4) ≡ Some word
+    → number_at false words index ≡ word / 2 ^ (index % 4 * 16) % 65536
+unfolding number_at
+narrow words index word there = rw (get_or_at words (index / 4) word 0 there) refl
 
-pub keys-impl-Keys-position-loop-end-preserved :
-    goal.keys-impl-Keys-position-loop-end-preserved-goal
-keys-impl-Keys-position-loop-end-preserved known =
-    let keys = known.args.self.now.keys in
-    let end = known.loop-end.end in
-    let next = step keys known.args.key known.range-start.result.0 (end - 1) end omega omega in
-    let read : get_or keys (end - 1) 0 ≡ known.get.result =
-      grind only (known.end.is, known.get.ensures.value, get_or-get_elem? keys (end - 1) 0) in
-    (omega only (known.end.is, known.loop-end.invariant.0),
-      grind only (next, read, known.if-get-key.is, known.end.is, known.loop-end.invariant.1))
+pub numbers-impl-Numbers-get-returns : goal.numbers-impl-Numbers-get-returns-goal
+numbers-impl-Numbers-get-returns known = elim known.if-are_wide.branch [
+  | inl way ↦
+      let value = wide _ known.args.index _ way.get.ensures.value in
+      grind_qf (way.if-are_wide.is, value, way.value-is)
+  | inr way ↦
+      let value = narrow _ known.args.index _ way.get-else-are_wide.ensures.value in
+      grind_qf (way.if-are_wide.is, value, way.value-is)
+]
 
-pub keys-impl-Keys-position-returns : goal.keys-impl-Keys-position-returns-goal
-unfolding position_of
-keys-impl-Keys-position-returns known =
-    let none =
-      none_left known.args.self.now.keys known.args.key _ known.loop-end.end
-        known.loop-end-test.is in
-    grind only (none, known.loop-end.invariant.1, known.range-start.ensures.value)
+quarter_below : (words : List ℕ) (limit index : ℕ)
+    → AreBelow words limit (length words)
+    → index < length words * 4
+    → number_at false words index < limit
+unfolding number_at
+quarter_below words limit index all inside =
+    let word = all (index / 4) (omega only inside) in
+    let part : (index % 4 ≡ 0) ⊎ ((index % 4 ≡ 1) ⊎ ((index % 4 ≡ 2) ⊎ (index % 4 ≡ 3))) = omega in
+    elim part [
+      | inl first ↦ rw first (omega only word.0)
+      | inr rest ↦ elim rest [
+        | inl second ↦ rw second word.1
+        | inr rest ↦ elim rest [ inl third ↦ rw third word.2 | inr last ↦ rw last word.3 ]
+      ]
+    ]
 
-pub keys-impl-Keys-lacks_all-returns : goal.keys-impl-Keys-lacks_all-returns-goal
-keys-impl-Keys-lacks_all-returns known = λ _ these those.
-    lacks_at_end _ _ _ known.merge.this known.merge.that grind_qf
-      (known.merge.invariant.2 these those)
+pub numbers-impl-Numbers-are_below-returns : goal.numbers-impl-Numbers-are_below-returns-goal
+numbers-impl-Numbers-are_below-returns known = λ are index inside. elim known.if-are_wide.branch [
+  | inl way ↦ way.each_is_below.ensures.value (rw (← way.value-is) are) index inside
+  | inr way ↦ rw way.if-are_wide.is (
+      quarter_below _ _ index (way.quarters_are_below.ensures.value (rw (← way.value-is) are))
+        (omega only (inside, known.ranges.self-invariant.fit.0)))
+]
 
-pub keys-impl-Keys-columns-loop-word-preserved :
-    goal.keys-impl-Keys-columns-loop-word-preserved-goal
-keys-impl-Keys-columns-loop-word-preserved known =
-    let keys = known.args.keys.now in
-    let starts = known.loop-word.starts in
+pub numbers-in_twos-loop-word-preserved : goal.numbers-in_twos-loop-word-preserved-goal
+numbers-in_twos-loop-word-preserved known =
+    let words = known.loop-word.words in
     let word = known.loop-word.word in
-    let low = known.first_from-low.result in
-    let high = known.first_from-position.result in
-    let (count, _, _, earlier) = known.loop-word.invariant in
-    let at_low = known.first_from-low.ensures.value in
-    let at_high = known.first_from-position.ensures.value in
+    let (count, earlier) = known.loop-word.invariant in
     let next : (word + 1) % 2 ^ 64 ≡ word + 1 = grind_qf in
     rw (known.wide_words.address_space, next, known.push.ensures.value)
-      (omega only (count, length-push starts known.wrapping_add.result), at_high.0,
-        λ at before. omega only (at_high.1 at before),
-        λ small bucket before.
-          let pair : known.wrapping_add.result ≡ high * 2 ^ 32 + low = grind_qf in
-          let cases : (bucket < word * 2) ⊎ (bucket ≡ word * 2) ⊎ (bucket ≡ word * 2 + 1) =
-            omega only before in
-          rw pair (elim cases [
-            | inl older ↦
-                rw (start_before keys starts low high bucket (omega only (older, count)))
-                  (earlier small bucket older)
-            | inr (inl even) ↦
-                rw (even, ← count, start_low keys starts low high omega at_low.0)
-                  (rw (← count) at at_low)
-            | inr (inr odd) ↦
-                rw (odd, ← count, start_high keys starts low high omega at_high.0)
-                  (rw (← count) at at_high)
-          ]))
+      (rw (length-push words _, count) refl,
+        rw (← count) (
+          two_more words known.args.numbers.now _ grind_qf grind_qf grind_qf
+            (rw (← count) at earlier)))
 
-pub keys-impl-Keys-columns-returns-clause-starts :
-    goal.keys-impl-Keys-columns-returns-clause-starts-goal
-keys-impl-Keys-columns-returns-clause-starts known =
-    let keys = known.args.keys.now in
-    let starts = known.loop-word.starts in
-    let (count, _, _, splits) = known.loop-word.invariant in
-    let written : known.of-2.result ≡ starts = grind usual in
-    let words : known.words.result ≡ length starts = grind_qf in
-    λ small ordered. rw written (
-      in_bucket keys starts grind_qf (λ at inside. grind (usual, elements)) ordered
-        λ bucket before. rw words at (splits small bucket (omega only (before, count))))
+pub numbers-in_fours-loop-word-preserved : goal.numbers-in_fours-loop-word-preserved-goal
+numbers-in_fours-loop-word-preserved known =
+    let words = known.loop-word.words in
+    let word = known.loop-word.word in
+    let (count, earlier) = known.loop-word.invariant in
+    let next : (word + 1) % 2 ^ 64 ≡ word + 1 = grind_qf in
+    rw (known.wide_words.address_space, next, known.push.ensures.value)
+      (rw (length-push words _, count) refl,
+        rw (← count) (
+          four_more words known.args.numbers.now _ known.requires grind_qf
+            (rw (← count) at earlier)))
+
+pub numbers-are_narrow-returns : goal.numbers-are_narrow-returns-goal
+numbers-are_narrow-returns known = λ _ index. elim (below_or_beyond index known.loop-index.index) [
+  | inl inside ↦ known.loop-index.invariant index inside
+  | inr beyond ↦ grind_qf (get_or-eq_default known.args.numbers.now 0 {n = index})
+]
+
+pub numbers-or_zero-returns : goal.numbers-or_zero-returns-goal
+numbers-or_zero-returns known =
+    grind (usual, get_or-eq_default known.args.numbers.now 0 {n = known.args.index})

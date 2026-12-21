@@ -1,27 +1,18 @@
 -- Copyright (c) 2018 Robert Y. Lewis. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Robert Y. Lewis, Mario Carneiro, Johan Commelin
+-- Authors: Robert Y. Lewis
 -- Modified by Anthropic, 2026-12-13
 --
--- # p-adic integers
+-- # p-adic norm
 --
--- This file defines the `p`-adic integers `ℤ_⟨ p ⟩` as the subtype of `ℚ_⟨ p ⟩` with norm `≤ 𝟙`.
--- We show that `ℤ_⟨ p ⟩`
--- * is complete,
--- * is nonarchimedean,
--- * is a normed ring,
--- * is a local ring, and
--- * is a discrete valuation ring.
+-- This file defines the `p`-adic norm on `ℚ`.
 --
--- The relation between `ℤ_⟨ p ⟩` and `ZMod p` is established in another file.
+-- The `p`-adic valuation on `ℚ` is the difference of the multiplicities of `p` in the numerator and
+-- denominator of `q`. This function obeys the standard properties of a valuation, with the
+-- appropriate assumptions on `p`.
 --
--- ## Important definitions
---
--- * `PadicInt` : the type of `p`-adic integers
---
--- ## Notation
---
--- We introduce the notation `ℤ_⟨ p ⟩` for the `p`-adic integers.
+-- The valuation induces a norm on `ℚ`. This norm is a nonarchimedean absolute value.
+-- It takes values in {0} ∪ {1/p^k | k ∈ ℤ}.
 --
 -- ## Implementation notes
 --
@@ -36,1268 +27,442 @@
 --
 -- ## Tags
 --
--- p-adic, p adic, padic, p-adic integer
+-- p-adic, p adic, padic, norm, valuation
 
-from mathlib.Algebra.Algebra.Operations use Submodule-one
-from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
-from mathlib.Algebra.Arithmetic.Rat use has_pow_int, ℚ
-use mathlib.Algebra.CharZero.Defs.CharZero
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-use mathlib.Algebra.Group.Units.Defs.Units
-use mathlib.Algebra.GroupWithZero.Associated.Associated
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use mem-non_zero_divisors_iff_ne-zero, ◌⁰
-use mathlib.Algebra.Module.Submodule.Defs.Submodule
-from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
-from mathlib.Algebra.Order.CauSeq.Basic use
-    CauSeq, CauSeq-equiv, CauSeq-has_zero, CauSeq-unwrap-cast, CauSeq-wrap-cast, IsCauSeq, IsCauSeqᵖ
-use mathlib.Algebra.Order.CauSeq.Basic.IsCauSeq
-from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Right
-use mathlib.Algebra.Order.GroupWithZero.Basic.Bound
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.Algebra.Prime.Defs use Prime
-use mathlib.Algebra.Prime.Defs.Prime
-use mathlib.Algebra.Ring.Basic.NoZeroDivisors
-use mathlib.Algebra.Ring.InjSurj.CommRing
-from mathlib.Algebra.Ring.Subring.Defs use Subring
-use mathlib.Algebra.Ring.Subring.Defs.Subring
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-use mathlib.Analysis.Normed.Ring.Basic.NormMulClass
-use mathlib.Analysis.Normed.Ring.Basic.NormOneClass
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real.Carry use field
+from mathlib.Algebra.Arithmetic.Rat use decidable_eq, has_pow_int, ℚ, ℚ#
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
+from mathlib.Algebra.Order.AbsoluteValue.Basic use IsAbsoluteValue
+use mathlib.Algebra.Order.AbsoluteValue.Basic.IsAbsoluteValue
+from mathlib.Algebra.Order.Group.Defs use neg-le-neg
+use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
+from mathlib.Algebra.Order.Monoid.Unbundled.MinMax use max-le-add_of_nonneg
+from mathlib.Algebra.Order.Ring.Basic use IsNonarchimedeanᵖ
+from mathlib.Algebra.Order.Ring.Rat use Rat-is_ordered_add_monoid
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-has_sup, Rat-semilattice_sup
+from mathlib.Algebra.Ring.Rat use Rat-is_domain
+from mathlib.Base.Encode use the
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Core.Quotient
-use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.List.Basic.List
 use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
-from mathlib.Instances.Parts.Analysis use
-    basics, fields, filters, ideals, lattices, linear_ordered_monoids, naturals, normed_fields,
-    ordered_rings, rationals, real_line, ring_homs, sets, submonoids, subrings
-use mathlib.LinearAlgebra.SModEq.Basic.SModEq
-from mathlib.NumberTheory.Padics.PadicNorm use
-    padic_norm, padic_norm-is_absolute_value_rat, padic_norm-of_int
-from mathlib.NumberTheory.Padics.PadicNumbers use
-    Padic, Padic-char_zero, Padic-coded, Padic-comm_ring, Padic-complete, Padic-complete_space,
-    Padic-field, Padic-is_absolute_value, Padic-is_ultrametric_dist, Padic-metric_space,
-    Padic-normed_field, padic_norm_e, ℚ_⟨◌⟩
-use mathlib.NumberTheory.Padics.PadicNumbers.PadicSeq
-from mathlib.NumberTheory.Padics.PadicVal.Basic use padic_val_nat_self
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.NnRat.Defs use Rat-pos_mul_mono
+from mathlib.Data.Rat.Defs use Rat-add_comm_semigroup, Rat-add_monoid, Rat-monoid
+from mathlib.Instances.Parts.Data use
+    add_groups, basics, class_codes, finsets, groups_with_zero, integers, linear_ordered_monoids,
+    naturals, ordered_rings, orders, rationals
+from mathlib.NumberTheory.Padics.PadicVal.Basic use
+    padic_val_int, padic_val_int-of_ne-one-ne-zero, padic_val_nat-self, padic_val_nat_primes,
+    padic_val_rat, padic_val_rat-min-le-padic_val_rat-add, padic_val_rat-mul, padic_val_rat-neg,
+    padic_val_rat-of_int, padic_val_rat-of_nat, padic_val_rat-one, padic_val_rat_of_nat
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add,
-    AddMonoid-to_zero, AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra,
-    Algebra-id, Algebra-of_subsemiring, Algebra-to_smul, CharZero, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
-    DivInvMonoid-to_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_rat_cast,
-    DivisionRing-to_ring, GroupWithZero-to_div_inv_monoid, Ideal, Int-char_zero, Int-comm_ring,
-    Int-has_add, Int-has_dvd, Int-has_le, Int-has_nat_cast, Int-has_neg, Int-has_sub, Int-monoid,
-    Int-zero_le_one_class, InvOneClass-to_inv, IsDomain, IsUnit, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_one, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NeZero-of_gt', NegZeroClass-to_neg,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, Ring-to_int_cast, Semifield-to_comm_semiring,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid_with_zero, Semiring-to_nat_cast, SubNegMonoid-to_sub, algebra_map, inv-inv,
-    inv-lt-inv₀, inv-lt-one_of_one-lt₀, inv-one, inv-pow, inv_nonnegᵖ, le_self_add, map-nat_cast,
-    map-one, map-pow, map-sum, mul-inv_cancel₀, mul-le-mul_of_nonneg_left, mul-le_of_le-one_left,
-    mul-lt-mul', mul-one, mul-zero, mul_assoc, mul_comm, neg-add_cancel, neg-le-neg_iff, neg-neg,
-    neg-sub, nontrivial_of_char_zero, one-ne-zero, pow-dvd-pow, pow-ne-zero, pow-one, pow-zero,
-    sub-add-sub_cancel, sub-add_cancel, sub-zero, zero-le-one, zero-lt-one, zero-ne-one, zpow-add',
-    zpow-add₀, zpow-le-zpow_iff_right₀, zpow-nat_cast, zpow-neg, zpow-of_nat, zpow-pos, zpow-zero,
-    ℕ↑, ℤ↑, ∑∈, #◌, ↑ℤ◌, ∣◌∣, ◌^ℤ◌, ◌ˣ, ◌→+*◌
-from mathlib.Prelude.Analysis use
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, Norm, Norm-norm, NormMulClass,
-    NormOneClass, NormedCommRing, NormedDivisionRing-to_norm, Real-field,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
-    SeminormedRing-to_pseudo_metric_space, continuous-norm, dist-eq-norm-neg-add, dist-eq-norm-sub,
-    norm, norm-inv, norm-mul, norm-neg, norm-one, norm-pow, norm-zero, norm_nonneg, ℝ, 𝟘ℝ, 𝟙ℝ, ‖◌‖
+    AddCommMagma-to_add, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddSemigroup-to_add, CommRing-to_non_unital_comm_ring, DivisionMonoid-to_div_inv_monoid,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_semifield, Int-add_comm_group, Int-comm_ring, Int-has_min, Int-monoid,
+    InvOneClass-to_inv, InvOneClass-to_one, MulZeroClass-to_mul,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalSemiring-to_semigroup_with_zero,
+    Ring-to_add_group_with_one, Semifield-to_division_semiring, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, add-zero,
+    add_comm, div-mul_cancel₀, div-zero, eq-div_of_mul-eq, inv-lt-one_iff₀, inv-lt-one₀,
+    inv-lt-zero, mul-eq-zero, mul-zero, mul_comm, mul_zero_class_of_semiring, neg-add_rev,
+    neg-eq-zeroᵖ, neg-le-neg_iff, neg-zero, one-ne-zero, pos_of_gt, pow-one, pow-zero,
+    sub-eq-add-neg, zero-add, zero-le-one, zero-mul, zpow-add₀, zpow-le-one_of_nonpos₀,
+    zpow-le-zpow_iff_right₀, zpow-le-zpow_right₀, zpow-lt-zpow_iff_right₀, zpow-ne-zero, zpow-neg,
+    zpow-neg-one, zpow-of_nat, zpow-zero, zpow_nonneg, ℕ↑, ℤ↑, ∑∈, #◌, ↑ℤ◌, ∣◌∣
 from mathlib.Prelude.Base use
-    Coded, El, Unwrap, Wrap, ap, ap_left, ap₂, by_em, dec, enc, fun_ext, iff_by, in_all, in_eq,
-    in_ex, in_refl, in_true, le_of_eq_of_le, logic, max, min, obtain, or_inl, out_eq, out_ex,
-    propext, refl, subst, subst⁻¹, suppose_not, sym, via, ℕ, ℤ, ↔_encodes, ↔_mpr, ↔_symm, ↔_trans,
-    ⇑, ⇓, ∃, ∃ᵖ, ∨_self, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, by_em, dec, enc, in_false, is_false, logicᵖ, max, of_eq-false, of_true, or_elim,
+    or_inl, or_inr, out_eq, out_false, propext, refl, suppose_not, sym, true, ℕ, ℤ, ∀ᵖ, ∃,
+    ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Fact, Finset, HasEquiv-Equivˢ⁰-encodes, Inhabited, LinearOrder-to_max,
-    LinearOrder-to_partial_order, Nat-has_min, SemilatticeInf-to_partial_order, Set,
-    Set-Unwrap-cast, Set-wrap-cast, dite, dite-eq_left, dite-eq_left_of_eq-true, dite-eq_right,
-    has_equiv_of_setoid, iff_true, infer_instance, le-max_left, le-max_right, le_antisymm,
-    le_antisymm_iff, le_of_eq, le_of_lt, le_refl, le_rfl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le,
-    max-le_iff, max-lt, min-le_iff, ne_iff_lt_iff_le, not-le, not-lt, not-lt_of_ge, set_of,
-    sup_of_le_left, ⊤, ⊥ₒ, ◌≈ᵖ◌, ⟮◌，◌⟯, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    CompleteSpace, Dist-dist, Filter, IsOpen, IsOpenEmbedding,
-    OrderTopology-to_order_closed_topology, PseudoMetricSpace-edist, Subtype-metric_space,
-    Subtype-topological_space, UniformSpace-uniformity, closed_ball, dist
-from mathlib.RingTheory.AdicCompletion.Basic use IsAdicComplete
-use mathlib.RingTheory.AdicCompletion.Basic.IsAdicComplete
-use mathlib.RingTheory.AdicCompletion.Basic.IsPrecomplete
-from mathlib.RingTheory.Coprime.Basic use IsCoprime
-from mathlib.RingTheory.DiscreteValuationRing.Basic use
-    IsDiscreteValuationRing, IsDiscreteValuationRing-is_hausdorff_maximal_ideal
-use mathlib.RingTheory.DiscreteValuationRing.Basic.IsDiscreteValuationRing
-from mathlib.RingTheory.Ideal.Nonunits use mem-nonunits_iff, nonunits
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing
-use mathlib.RingTheory.Localization.Defs.IsLocalization'
-from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
-from mathlib.Topology.Bornology.Basic use cobounded
-use mathlib.Topology.Constructions.IsOpen
-use mathlib.Topology.Continuous.Continuous
-use mathlib.Topology.Defs.Basic.TopologicalSpace
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Ultra.Basic use IsUltrametricDist, IsUltrametricDist-subtype
-use mathlib.Topology.MetricSpace.Ultra.Basic.IsUltrametricDist
-from mathlib.Topology.UniformSpace.UniformEmbedding use IsClosed-complete_space_coe
+    Fact, Finset, LinearOrder-to_partial_order, eq-or-ne, eq_iff_le-not-lt, ite, ite-eq_left,
+    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false, le-max_iff, le-max_left,
+    le_of_lt, le_of_not-ge, le_trans, lt_of_le_of_lt, lt_trans, max-eq_left, max-eq_right, max_comm,
+    min-eq_left, ne_of_gt, not-le, not-lt, if◌then◌else◌
+use mathlib.RingTheory.Multiplicity.FiniteMultiplicity
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+use mathlib.Tactic.Linarith.Lemmas.Linarith
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Basic.Algebra use of_subsemiring
-  unfoldable pub from mathlib.Algebra.Algebra.BasicCasts.Algebra use of_subsemiring-cast
-
-mod CauSeq where
-  pub from mathlib.Algebra.Order.CauSeq.Basic.CauSeq use cauchy, equiv, equiv_def₃
-  pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq use IsComplete, equiv-lim, lim
-  unfoldable pub from mathlib.Algebra.Order.CauSeq.Basic.CauSeq use LimZeroᵖ, const, of_eq
-
-  pub mod IsComplete where
-    pub from mathlib.Algebra.Order.CauSeq.Completion.CauSeq.IsComplete use intro
-
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use lt, one, rat, zero
-
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use span-singleton-Prime
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use one-eq-top, smul-eq-mul, span-singleton-pow
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use
-      mem-span-singleton, mem-span-singletonᵖ, span, span-le
-
+mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, eq-empty-or-Nonempty
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup'-le_iff, sup'-lt_iff
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 mod Int where
   pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-dvd-nat_cast
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use of_nat_inj
-  pub from mathlib.Algebra.Arithmetic.IntOrder use of_nat-le, of_nat-to_nat, to_nat_of_nonneg
-  pub from mathlib.Base.Int.Int use to_nat
-  pub from mathlib.Data.Int.Basic.Int use nat_cast-dvd
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-nat_cast
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-zero
   pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
+  pub from mathlib.RingTheory.Multiplicity.Int use FiniteMultiplicity-iff
   unfoldable pub from mathlib.Base.Int.Int use computes
-
-mod IsClosed where
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsClosed use complete_space_coe
-
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.Basic.IsLocalRing use of_nonunits-add
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use mem-maximal_idealᵖ
-  pub from mathlib.RingTheory.Spectrum.Prime.Topology.IsLocalRing use closed_point-is_prime
-  unfoldable pub from mathlib.RingTheory.LocalRing.Basic.IsLocalRing use nonunits_add_submonoid
-  unfoldable pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-
-mod IsUnit where
-  pub from mathlib.Algebra.Divisibility.Units.IsUnit use dvd-mul_left, iff_dvd-one
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use fold
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
+mod IsNonarchimedean where
+  pub from mathlib.Algebra.Order.Ring.Basic.IsNonarchimedean use fold
+  pub from mathlib.Algebra.Order.Ring.IsNonarchimedean.IsNonarchimedean use
+      add-eq-max_of_ne, apply_sum-le-sup
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use gcd-eq-one as Coprime-gcd-eq-one
-  pub from mathlib.Algebra.Arithmetic.NatGcd use dvd-gcd_iff
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt-pow_self
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-Injective, cast-ne-zero
-  pub from mathlib.Algebra.Group.Nat.Defs.Nat use monoid
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-leᵖ, cast-lt, cast-ltᵖ
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-min
-  unfoldable pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+  pub from mathlib.Algebra.Arithmetic.Nat use pow-one
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast-eq-zeroᵖ, cast_injᵖ
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-pow
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero, not-dvd-one, one-lt, pos
-
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero, char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.Basic.NeZero use pow
-  pub from mathlib.Core.Data.NeZero.NeZero use ne
-
-pub mod Padic where
-  pub from mathlib.NumberTheory.Padics.PadicNumbers.Padic use
-      add-eq-max_of_ne, complete, is_absolute_value, le-valuation-add, nonarchimedean,
-      norm-Int-le-pow_iff_dvd, norm-eq-zpow-neg-valuation, norm-int_cast-eq-one_iff,
-      norm-int_cast-lt-one_iff, norm-le-one_iff_val_nonneg, norm-le-pow_iff_norm-lt-pow-add-one,
-      norm-nat_cast-eq-one_iff, norm-nat_cast-lt-one_iff, norm-nat_cast-p-sub-one, norm-p,
-      norm-p-pow, norm-p-zpow, padic_norm_e-lim-le, padic_norm_e-mul, valuation, valuation-mul,
-      valuation-nat_cast, valuation-one, valuation-pow, valuation-zero
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-one, ne-zero, one-le, one-lt, pos
 
 mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat.Rat use reduced
-  pub from mathlib.Algebra.Ring.Rat.Rat use mul-den-eq-num
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-mul, cast-zpow
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-int_cast, cast-nat_cast, cast-one, cast-zero
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-le, cast-lt, nat_cast-lt-castᵖ
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
-
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, univ
-
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use coe-one
-
-  pub mod IsLocalizationMap where
-    pub from mathlib.GroupTheory.MonoidLocalization.Basic.Submonoid.IsLocalizationMap use mk
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded, property
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective, coe_inj
-  pub from mathlib.Topology.MetricSpace.Basic.Subtype use metric_space
-
-pub mod PadicInt where
-  -- The `p`-adic integers as a subring of `ℚ_⟨ p ⟩`.
-  unfoldable pub subring : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → Subring ℚ_⟨ p ⟩
-  subring p = record {
-    to_subsemiring = record {
-      to_submonoid = record {
-        to_subsemigroup = record {
-          carrier = set_of λ x. ‖ x ‖ ≤ᵖ 𝟙;
-          mul_mem'' =
-              unfold Set ◌∈ᵖ◌ in
-              λ a b hx hy.
-                le_of_eq_of_le (Padic.padic_norm_e-mul a b)
-                  (Bound.mul-le-one hx hy (simp (norm_nonneg {E = ℚ_⟨ p ⟩} _, ∨_self, logic) tt));
-        };
-        one_mem'' = unfold Set ◌∈ᵖ◌ in rw norm-one (Std.le_refl 𝟙);
-      };
-      add_mem'' =
-          unfold Set ◌∈ᵖ◌ in
-          λ a b hx hy. le_trans (Padic.nonarchimedean a b) (max-le_iff.1 (hx, hy));
-      zero_mem'' =
-          unfold Set ◌∈ᵖ◌ in
-          let e : ‖ 𝟘 {α = ℚ_⟨ p ⟩} ‖ ≡ _ = norm-zero {E = ℚ_⟨ p ⟩} in simp e zero-le-one;
-    };
-    neg_mem'' = unfold Set ◌∈ᵖ◌ in λ x. le_of_eq_of_le (norm-neg x);
-  }
-
--- The `p`-adic integers `ℤ_⟨ p ⟩` are the `p`-adic numbers with norm `≤ 𝟙`.
-unfoldable pub PadicInt : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → Type 0
-PadicInt p = ↥ (PadicInt.subring p)
-
-pub mod PadicInt where
-  instance unfoldable abbrev pub coded :
-      {p : ℕ} {hp : Fact (Nat.Primeᵖ p)} → Coded (PadicInt p ⦃hp = hp⦄)
-  unfolding PadicInt
-  coded = Subtype.coded
-
-unfoldable pub from PadicInt use coded as PadicInt-coded
-
-abbrev pub ℤ_⟨◌⟩ : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → Type 0
-ℤ_⟨◌⟩ p = PadicInt p
-
-pub mod PadicInt where
-  mod _ {p : ℕ} {hp : Fact (Nat.Primeᵖ p)} where
-    unfoldable abbrev pub wrap : (x : let instance ihp = hp in ↥ (subring p)) → ℤ_⟨◌⟩ p ⦃hp = hp⦄
-    unfolding PadicInt
-    wrap x = x
-
-    unfoldable abbrev pub unwrap : (x : ℤ_⟨◌⟩ p ⦃hp = hp⦄) → let instance ihp = hp in ↥ (subring p)
-    unfolding PadicInt
-    unwrap x = x
-
-  mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    pub comm_ring-wrap_unwrap : (a : ℤ_⟨ p ⟩) → wrap (unwrap a) ≐ a
-    unfolding PadicInt
-    comm_ring-wrap_unwrap _ = in_refl
-
-    pub comm_ring-unwrap_wrap : (b : ↥ (subring p)) → unwrap (wrap b) ≐ b
-    unfolding PadicInt
-    comm_ring-unwrap_wrap _ = in_refl
-
-  abbrev pub ring_by_subring : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → CommRing ℤ_⟨ p ⟩
-  ring_by_subring p = CommRing.along wrap unwrap (comm_ring-wrap_unwrap p) (comm_ring-unwrap_wrap p)
-
-  -- The operations have names of their own, which unfold only where `PadicInt` does; elsewhere
-  -- `a + b` computes to `add a b`, and no further.
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    unfoldable abbrev pub add : ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    add = (ring_by_subring p).add
-
-    unfoldable abbrev pub neg : ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    neg = (ring_by_subring p).neg
-
-    unfoldable abbrev pub sub : ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    sub = (ring_by_subring p).sub
-
-    unfoldable abbrev pub nsmul : ℕ → ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    nsmul = (ring_by_subring p).nsmul
-
-    unfoldable abbrev pub zsmul : ℤ → ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    zsmul = (ring_by_subring p).zsmul
-
-    unfoldable abbrev pub mul : ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    mul = (ring_by_subring p).mul
-
-    unfoldable abbrev pub npow : ℕ → ℤ_⟨ p ⟩ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    npow = (ring_by_subring p).npow
-
-    unfoldable abbrev pub of_nat : ℕ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    of_nat = (ring_by_subring p).nat_cast
-
-    unfoldable abbrev pub of_int : ℤ → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    of_int = (ring_by_subring p).int_cast
-
-  instance abbrev pub comm_ring : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → CommRing ℤ_⟨ p ⟩
-  comm_ring p =
-      let m = ring_by_subring p in
-      record {
-        to_ring = record {
-          to_semiring = record {
-            to_add_comm_monoid = record {
-              to_add_monoid = record {
-                to_zero = m.to_zero;
-                to_add = record { add = add };
-                add_assoc' = unfold PadicInt in m.add_assoc';
-                zero_add' = unfold PadicInt in m.zero_add';
-                add_zero' = unfold PadicInt in m.add_zero';
-                to_nsmul = record { nsmul = nsmul };
-                nsmul_zero' = unfold PadicInt in m.nsmul_zero';
-                nsmul_succ' = unfold PadicInt in m.nsmul_succ';
-              };
-              add_comm' = unfold PadicInt in m.add_comm';
-            };
-            to_monoid = record {
-              to_one = m.to_one;
-              to_mul = record { mul = mul };
-              mul_assoc' = unfold PadicInt in m.mul_assoc';
-              one_mul' = unfold PadicInt in m.one_mul';
-              mul_one' = unfold PadicInt in m.mul_one';
-              to_npow = record { npow = npow };
-              npow_zero' = unfold PadicInt in m.npow_zero';
-              npow_succ' = unfold PadicInt in m.npow_succ';
-            };
-            zero_mul' = unfold PadicInt in m.zero_mul';
-            mul_zero' = unfold PadicInt in m.mul_zero';
-            left_distrib' = unfold PadicInt in m.left_distrib';
-            right_distrib' = unfold PadicInt in m.right_distrib';
-            to_nat_cast = record { nat_cast = of_nat };
-            nat_cast_zero' = unfold PadicInt in m.nat_cast_zero';
-            nat_cast_succ' = unfold PadicInt in m.nat_cast_succ';
-          };
-          to_neg = record { neg = neg };
-          to_sub = record { sub = sub };
-          to_zsmul = record { zsmul = zsmul };
-          sub_eq_add_neg' = unfold PadicInt in m.sub_eq_add_neg';
-          zsmul_zero'' = unfold PadicInt in m.zsmul_zero'';
-          zsmul_succ'' = unfold PadicInt in m.zsmul_succ'';
-          zsmul_neg'' = unfold PadicInt in m.zsmul_neg'';
-          neg_add_cancel' = unfold PadicInt in m.neg_add_cancel';
-          to_int_cast = record { int_cast = of_int };
-          int_cast_of_nat' = unfold PadicInt in m.int_cast_of_nat';
-          int_cast_neg_succ' = unfold PadicInt in m.int_cast_neg_succ';
-        };
-        mul_comm' = unfold PadicInt in m.mul_comm';
-      }
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {x y : ℤ_⟨ p ⟩} where
-    -- ### Ring structure and inclusion into `ℚ_⟨ p ⟩`
-
-    pub ext : (unwrap x).0 ≡ (unwrap y).0 → x ≡ y
-    unfolding PadicInt
-    ext h = Subtype.ext h
-
-    pub ext_iff : x ≡ y ↔ (unwrap x).0 ≡ (unwrap y).0
-    ext_iff = (ap λ a. (unwrap a).0, ext)
-
-    pub coe_inj : (unwrap x).0 ≡ (unwrap y).0 ↔ x ≡ y
-    unfolding Nat.Primeᵖ Padic PadicInt subring
-    coe_inj = simp Subtype.coe_inj Iff.rfl
-
-pub from PadicInt use comm_ring as PadicInt-comm_ring
-
-pub mod Padic where
-  -- When a p-adic number `x` has norm `≤ 𝟙`, it is a p-adic integer.
-  unfoldable pub lift : {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (x : ℚ_⟨ p ⟩) (hx : ‖ x ‖ ≤ 𝟙) → ℤ_⟨ p ⟩
-  unfolding PadicInt
-  lift x hx = (x, unfold PadicInt.subring Set SetLike.coe ◌∈ᵖ◌ in hx)
-
-pub mod PadicInt where
-  pub mem-subring_iff : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ {x : ℚ_⟨ p ⟩} → x ∈ subring p ↔ ‖ x ‖ ≤ 𝟙
-  unfolding subring Set SetLike.coe ◌∈ᵖ◌
-  mem-subring_iff p = Iff.rfl
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    pub coe-lift : {x : ℚ_⟨ p ⟩} (hx : ‖ x ‖ ≤ 𝟙) → (unwrap (Padic.lift x hx)).0 ≡ x
-    unfolding Padic.lift
-    coe-lift hx = refl
-
-    pub coe_eta : {x : ℤ_⟨ p ⟩} (hx : ‖ (unwrap x).0 ‖ ≤ 𝟙) → Padic.lift (unwrap x).0 hx ≡ x
-    unfolding Padic.lift
-    coe_eta hx = refl
-
-    instance abbrev pub inhabited : Inhabited ℤ_⟨ p ⟩
-    inhabited = record { default = 𝟘 }
-
-    pub coe-add : (z1 z2 : ℤ_⟨ p ⟩) → (unwrap (z1 + z2)).0 ≡ (unwrap z1).0 + (unwrap z2).0
-    unfolding PadicInt
-    coe-add z1 z2 = refl
-
-    pub coe-mul : (z1 z2 : ℤ_⟨ p ⟩) → (unwrap (z1 * z2)).0 ≡ (unwrap z1).0 * (unwrap z2).0
-    unfolding PadicInt
-    coe-mul z1 z2 = refl
-
-    pub coe-neg : (z1 : ℤ_⟨ p ⟩) → (unwrap (- z1)).0 ≡ - (unwrap z1).0
-    unfolding PadicInt
-    coe-neg z1 = refl
-
-    pub coe-sub : (z1 z2 : ℤ_⟨ p ⟩) → (unwrap (z1 - z2)).0 ≡ (unwrap z1).0 - (unwrap z2).0
-    unfolding PadicInt
-    coe-sub z1 z2 = refl
-
-    pub coe-one : (unwrap (𝟙 {α = ℤ_⟨ p ⟩})).0 ≡ 𝟙
-    unfolding PadicInt
-    coe-one = refl
-
-    pub coe-zero : (unwrap (𝟘 {α = ℤ_⟨ p ⟩})).0 ≡ 𝟘
-    unfolding PadicInt
-    coe-zero = refl
-
-    pub coe-eq-zero : {x : ℤ_⟨ p ⟩} → (unwrap x).0 ≡ 𝟘 ↔ x ≡ 𝟘
-    coe-eq-zero = Iff.trans (λ h. h ∙ sym coe-zero, λ h. h ∙ coe-zero) coe_inj
-
-    pub coe-ne-zero : {x : ℤ_⟨ p ⟩} → (unwrap x).0 ≢ 𝟘 ↔ x ≢ 𝟘
-    coe-ne-zero = simp coe-eq-zero Iff.rfl
-
-    pub coe-nat_cast : (n : ℕ) → (unwrap (ℕ↑ {R = ℤ_⟨ p ⟩} n)).0 ≡ ℕ↑ n
-    unfolding PadicInt
-    coe-nat_cast n = refl
-
-    pub coe-int_cast : (z : ℤ) → (unwrap (ℤ↑ {R = ℤ_⟨ p ⟩} z)).0 ≡ ℤ↑ z
-    unfolding PadicInt
-    coe-int_cast z = refl
-
-    -- The inclusion of `ℤ_⟨ p ⟩` into `ℚ_⟨ p ⟩` as a ring homomorphism.
-    unfoldable pub Coe-ring_hom : ℤ_⟨ p ⟩ →+* ℚ_⟨ p ⟩
-    unfolding PadicInt
-    Coe-ring_hom = Subring.subtype (subring p)
-
-    pub Coe-ring_hom_apply : (x : ℤ_⟨ p ⟩) → ⟦ Coe-ring_hom ⟧ x ≡ (unwrap x).0
-    unfolding DFunLike.coe Coe-ring_hom Subring.subtype
-    Coe-ring_hom_apply x = refl
-
-    pub coe-pow : (x : ℤ_⟨ p ⟩) (n : ℕ) → (unwrap (x ^ n)).0 ≡ (unwrap x).0 ^ n
-    unfolding PadicInt
-    coe-pow x n = refl
-
-    pub mk-coe : (k : ℤ_⟨ p ⟩) → ((unwrap k).0, unfold PadicInt in k.1) ≡ unwrap k
-    mk-coe k = refl
-
-  pub coe-sum {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (s : Finset α)
-      (f : α → ℤ_⟨ p ⟩)
-      → (unwrap (∑∈ s f)).0 ≡ ∑∈ s λ z. (unwrap (f z)).0
-  unfolding DFunLike.coe Coe-ring_hom Subring.subtype
-  coe-sum {p} s f = map-sum (Coe-ring_hom {p = p}) f s
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    pub IsOpenEmbedding-coe : IsOpenEmbedding λ (a : ↥ (subring p)). a.0
-    unfolding subring SetLike.coe closed_ball ◌∈ᵖ◌
-    IsOpenEmbedding-coe = IsOpen.IsOpenEmbedding-subtype_val (
-        subst IsOpen
-          (ap set_of (fun_ext λ y. ap (λ t. t ≤ᵖ 𝟙) (dist-eq-norm-sub y 𝟘 ∙ ap ‖◌‖ (sub-zero y))))
-          (IsUltrametricDist.IsOpen-closed_ball 𝟘 (one-ne-zero ⦃h = NeZero.char_zero_one⦄)))
-
-    -- The inverse of a `p`-adic integer with norm equal to `𝟙` is also a `p`-adic integer.
-    -- Otherwise, the inverse is defined to be `𝟘`.
-    unfoldable pub inv : (z : ℤ_⟨ p ⟩) → ℤ_⟨ p ⟩
-    unfolding PadicInt
-    inv z =
-        dite (‖ z.0 ‖ ≡ᵖ 𝟙)
-          (λ h. Padic.lift (z.0 ⁻¹) (
-            coe 1 0
-              (i.
-                (coe 1 0 (j. norm-inv z.0 j ≡ 𝟙)
-                    (coe 0 1 (j. ‖ z.0 ‖ ⁻¹ ≡ inv-one j) λ i. (out_eq h i) ⁻¹))
-                  i
-                ≤ 𝟙)
-              (coe 1 0 (i. El (Std.le_reflᵖ 𝟙ℝ i)) in_true)))
-          λ _. 𝟘
-
-    instance pub char_zero : CharZero ℤ_⟨ p ⟩
-    unfolding PadicInt
-    char_zero =
-        CharZero.mk
-          (Injective.fold λ m n h. Injective.unfold Nat.cast-Injective m n (simp (← coe_inj) at h))
-
-    pub int_cast-eq : (z1 z2 : ℤ) → ℤ↑ {R = ℤ_⟨ p ⟩} z1 ≡ ℤ↑ z2 ↔ z1 ≡ z2
-    int_cast-eq z1 z2 = Int.cast_inj
-
-    -- A sequence of integers that is Cauchy with respect to the `p`-adic norm converges to a
-    -- `p`-adic integer.
-    unfoldable pub of_int_seq :
-        (seq : ℕ → ℤ) (h : IsCauSeq (padic_norm p) λ n. ℤ↑ (seq n)) → ℤ_⟨ p ⟩
-    unfolding DFunLike.coe PadicInt subring PadicSeq.norm Set SetLike.coe padic_norm_e ◌∈ᵖ◌
-    of_int_seq seq h = (Quotient.mk CauSeq.equiv (λ n. ℤ↑ (seq n), h),
-        unfold norm in
-          by_em (El (⟮◌，◌⟯ {p = λ f. IsCauSeqᵖ (padic_norm p) f} (λ n. ℤ↑ (seq n)) h ≈ᵖ 𝟘))
-            (λ hne. rw (dite-eq_left hne, Rat.cast-zero) zero-le-one)
-            λ hne.
-              rw (dite-eq_right hne, ← Rat.cast-one {α = ℝ}) (Rat.cast-le.1 (padic_norm-of_int _)))
-
-  mod _ {a : ℕ} ⦃ha : Fact (Nat.Primeᵖ a)⦄ where
-    -- ### Instances
-    --
-    -- We now show that `ℤ_⟨ p ⟩` is a
-    -- * complete metric space
-    -- * normed ring
-    -- * integral domain
-
-    unfoldable abbrev pub metric_space-cast_uniformity :
-        (x : Filter (↥ (subring a) × ↥ (subring a))) → Filter (ℤ_⟨ a ⟩ × ℤ_⟨ a ⟩)
-    unfolding PadicInt
-    metric_space-cast_uniformity x = x
-
-    unfoldable abbrev pub metric_space-cast : (x : Filter (↥ (subring a))) → Filter ℤ_⟨ a ⟩
-    unfolding PadicInt
-    metric_space-cast x = x
-
-  instance abbrev pub metric_space : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → MetricSpace ℤ_⟨ p ⟩
-  metric_space p = record {
-    to_pseudo_metric_space = record {
-      to_dist = record { dist = λ a a'. Dist-dist (unwrap a) (unwrap a') };
-      dist_self' =
-          unfold PadicInt dist in
-          (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).dist_self';
-      dist_comm' =
-          unfold PadicInt dist in
-          (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).dist_comm';
-      dist_triangle' =
-          unfold PadicInt dist in
-          (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).dist_triangle';
-      edist = λ a a'. PseudoMetricSpace-edist (unwrap a) (unwrap a');
-      edist_dist' =
-          unfold PadicInt dist in
-          (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).edist_dist';
-      to_uniform_space = record {
-        to_topological_space = record {
-          IsOpen = λ a. TopologicalSpace.IsOpenᵖ {X = ↥ (subring p)} (⇑ λ a'. ⇓ a (wrap a'));
-          is_open_univ' =
-              unfold Set Set.univ in
-              (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).is_open_univ';
-          is_open_inter' =
-              unfold PadicInt Set in
-              (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).is_open_inter';
-          is_open_s_union' =
-              unfold PadicInt Set in
-              (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).is_open_s_union';
-        };
-        uniformity = metric_space-cast_uniformity UniformSpace-uniformity;
-        symm' = unfold PadicInt in (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).symm';
-        comp' = unfold PadicInt in (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).comp';
-        nhds_eq_comap_uniformity' =
-            unfold PadicInt Set in
-            (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).nhds_eq_comap_uniformity';
-      };
-      uniformity_dist' =
-          unfold PadicInt Set dist in
-          (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).uniformity_dist';
-      to_bornology = record {
-        cobounded = metric_space-cast (cobounded (↥ (subring p)));
-        le_cofinite' =
-            unfold PadicInt in
-            (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).le_cofinite';
-      };
-      cobounded_sets' =
-          unfold PadicInt dist in
-          (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).cobounded_sets';
-    };
-    eq_of_dist_eq_zero' =
-        unfold PadicInt dist in
-        (Subtype.metric_space {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}).eq_of_dist_eq_zero';
-  }
-
-  instance pub is_ultrametric_dist : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → IsUltrametricDist ℤ_⟨ p ⟩
-  unfolding PadicInt
-  is_ultrametric_dist p = IsUltrametricDist.subtype _
-
-  instance pub complete_space : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → CompleteSpace ℤ_⟨ p ⟩
-  unfolding PadicInt subring Set SetLike.coe ◌∈ᵖ◌
-  complete_space p = IsClosed.complete_space_coe ⦃hs = IsClosed.le continuous-norm Continuous.const⦄
-
-  instance abbrev pub has_norm : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → Norm ℤ_⟨ p ⟩
-  has_norm p = record { norm = λ z. Norm-norm ((unwrap z).0) }
-
-  pub norm_def : {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {z : ℤ_⟨ p ⟩} → ‖ z ‖ ≡ ‖ (unwrap z).0 ‖
-  unfolding norm
-  norm_def = refl
-
-  instance abbrev pub normed_comm_ring : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → NormedCommRing ℤ_⟨ p ⟩
-  normed_comm_ring p = record {
-    to_normed_ring = record {
-      to_norm = has_norm p;
-      to_ring = (comm_ring p).to_ring;
-      to_metric_space = metric_space p;
-      dist_eq' = unfold PadicInt dist norm in λ (x', _) (y', _). in_eq (dist-eq-norm-neg-add x' y');
-      norm_mul_le' = unfold PadicInt norm in λ _ _. simp (norm-mul {α = ℚ_⟨ p ⟩} _) (Std.le_refl _);
-    };
-    mul_comm' = (comm_ring p).mul_comm';
-  }
-
-  instance pub norm_one_class : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → NormOneClass ℤ_⟨ p ⟩
-  unfolding PadicInt
-  norm_one_class p = NormOneClass.intro (norm_def {z = 𝟙} ∙ norm-one {α = Padic p})
-
-  instance pub norm_mul_class : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → NormMulClass ℤ_⟨ p ⟩
-  unfolding PadicInt
-  norm_mul_class p = NormMulClass.intro λ a b.
-      norm_def {z = a * b}
-      ∙ norm-mul {α = Padic p} _ _
-      ∙ sym (ap₂ ◌*◌ (norm_def {z = a}) (norm_def {z = b}))
-
-  instance pub is_domain : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → IsDomain ℤ_⟨ p ⟩
-  is_domain p = NoZeroDivisors.to_IsDomain _
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    -- ### Norm
-
-    pub norm-le-one : (z : ℤ_⟨ p ⟩) → ‖ z ‖ ≤ 𝟙
-    unfolding PadicInt subring Set SetLike.coe ◌∈ᵖ◌ norm
-    norm-le-one z = Subtype.property z
-
-    pub nonarchimedean : (q r : ℤ_⟨ p ⟩) → ‖ q + r ‖ ≤ max ‖ q ‖ ‖ r ‖
-    unfolding PadicInt norm
-    nonarchimedean q r = Padic.nonarchimedean _ _
-
-    pub norm-add-eq-max_of_ne : {q r : ℤ_⟨ p ⟩} (h : ‖ q ‖ ≢ ‖ r ‖) → ‖ q + r ‖ ≡ max ‖ q ‖ ‖ r ‖
-    unfolding PadicInt norm
-    norm-add-eq-max_of_ne h = Padic.add-eq-max_of_ne h
-
-    pub norm-eq_of_norm-add-lt_right :
-        {z1 z2 : ℤ_⟨ p ⟩} (h : ‖ z1 + z2 ‖ < ‖ z2 ‖) → ‖ z1 ‖ ≡ ‖ z2 ‖
-    norm-eq_of_norm-add-lt_right h =
-        suppose_not λ hne. not-lt_of_ge (rw (norm-add-eq-max_of_ne hne) (le-max_right _ _)) h
-
-    pub norm-eq_of_norm-add-lt_left : {z1 z2 : ℤ_⟨ p ⟩} (h : ‖ z1 + z2 ‖ < ‖ z1 ‖) → ‖ z1 ‖ ≡ ‖ z2 ‖
-    norm-eq_of_norm-add-lt_left h =
-        suppose_not λ hne. not-lt_of_ge (rw (norm-add-eq-max_of_ne hne) (le-max_left _ _)) h
-
-    pub norm-coe : (z : ℤ_⟨ p ⟩) → ‖ (unwrap z).0 ‖ ≡ ‖ z ‖
-    unfolding norm
-    norm-coe z = search
-
-    pub norm-int_cast-eq-Padic-norm : (z : ℤ) → ‖ ℤ↑ {R = ℤ_⟨ p ⟩} z ‖ ≡ ‖ ℤ↑ {R = ℚ_⟨ p ⟩} z ‖
-    unfolding PadicInt norm
-    norm-int_cast-eq-Padic-norm z = refl
-
-    pub norm-lift : {q : ℚ_⟨ p ⟩} (hq : ‖ q ‖ ≤ 𝟙) → ‖ Padic.lift q hq ‖ ≡ ‖ q ‖
-    unfolding Padic.lift norm
-    norm-lift hq = refl
-
-    pub norm-p : ‖ ℕ↑ {R = ℤ_⟨ p ⟩} p ‖ ≡ (ℕ↑ p) ⁻¹
-    norm-p =
-        let e : ‖ ℕ↑ {R = ℤ_⟨ p ⟩} p ‖ ≡ ‖ ℕ↑ {R = ℚ_⟨ p ⟩} p ‖ =
-          norm_def ∙ ap norm (coe-nat_cast {p = p} p) in
-        e ∙ Padic.norm-p
-
-    pub norm-p-pow : (n : ℕ) → ‖ ℕ↑ {R = ℤ_⟨ p ⟩} p ^ n ‖ ≡ ℕ↑ p ^ (- ↑ℤ n)
-    norm-p-pow n = rw (norm-pow {α = ℤ_⟨ p ⟩} (ℕ↑ p) n, norm-p, zpow-neg, zpow-nat_cast, inv-pow)
-
-    pub one-le-norm_iff : {x : ℤ_⟨ p ⟩} → 𝟙 ≤ ‖ x ‖ ↔ ‖ x ‖ ≡ 𝟙
-    one-le-norm_iff {x} = (λ h. le_antisymm_iff.1 (norm-le-one x, h), λ e. rw e (le_refl _))
-
-    pub norm-nat_cast-p-sub-one : ‖ ℕ↑ {R = ℤ_⟨ p ⟩} (p - 1) ‖ ≡ 𝟙
-    unfolding PadicInt norm
-    norm-nat_cast-p-sub-one = Padic.norm-nat_cast-p-sub-one
-
-    pub cau_seq_to_rat_cau_seq-IsCauSeq :
-        (f : CauSeq ℤ_⟨ p ⟩ norm) → IsCauSeq (λ (a : ℚ_⟨ p ⟩). ‖ a ‖) λ n. (unwrap ((⇓ f).0 n)).0
-    unfolding CauSeq PadicInt norm
-    cau_seq_to_rat_cau_seq-IsCauSeq f = IsCauSeq.fold λ _. CauSeq.cauchy f
-
-    unfoldable pub cau_seq_to_rat_cau_seq : (f : CauSeq ℤ_⟨ p ⟩ norm) → CauSeq ℚ_⟨ p ⟩ λ a. ‖ a ‖
-    cau_seq_to_rat_cau_seq f = ⇑ (λ n. (unwrap ((⇓ f).0 n)).0, cau_seq_to_rat_cau_seq-IsCauSeq f)
-
-  instance pub complete : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      → CauSeq.IsComplete ℤ_⟨ p ⟩ norm ⦃h = NormMulClass.is_absolute_value_norm⦄
-  unfolding CauSeq.LimZeroᵖ CauSeq.const CauSeq.of_eq cau_seq_to_rat_cau_seq subring SetLike.coe
-      ◌∈ᵖ◌ norm
-  complete p ⦃hp⦄ =
-      let instance i = Padic.is_absolute_value p in
-      let instance c = Padic.complete {p = p} in
-      CauSeq.IsComplete.intro ⦃h = _⦄ λ f.
-        let g = cau_seq_to_rat_cau_seq f in
-        let l = CauSeq.lim g in
-        let hq : ‖ l ‖ ≤ 𝟙 =
-          Padic.padic_norm_e-lim-le (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-            λ x. norm-le-one (f.0 x) in
-        unfold PadicInt in
-        ∣ ((l, unfold Set in hq), dec (in_all λ ε. enc (CauSeq.equiv-lim g) ⬝ ε)) ∣₁
-
-  mod _ (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    pub exists_pow-neg-lt : {ε : ℝ} (hε : 𝟘 < ε) → ∃ λ (k : ℕ). ℕ↑ p ^ (- ↑ℤ k) < ε
-    unfolding Cut.zero
-    exists_pow-neg-lt {ε} hε = obtain (exists_Nat-gt (ε ⁻¹)) λ k hk. ∣ (k,
-        simp
-          (← inv-lt-inv₀ hε (
-            zpow-pos {G₀ = ℝ} {a = ℕ↑ p}
-              (simp (Nat.cast-lt {α = ℝ} {m = _}) (Nat.Prime.pos hp.out')) (- ↑ℤ k)))
-          (rw (zpow-neg {α = ℝ} _, inv-inv {G = ℝ} _, zpow-nat_cast (ℕ↑ {R = ℝ} p) k)
-            (lt_of_lt_of_le hk (
-              simp (← Nat.cast-pow {α = ℝ} _, Nat.cast-le {α = ℝ} {m = _})
-                (le_of_lt (Nat.lt-pow_self (Nat.Prime.one-lt hp.out'))))))) ∣₁
-
-    pub exists_pow-neg-lt_rat : {ε : ℚ} (hε : 𝟘 < ε) → ∃ λ (k : ℕ). ℕ↑ p ^ (- ↑ℤ k) < ε
-    unfolding Cut.zero
-    exists_pow-neg-lt_rat {ε} hε =
-        obtain (exists_pow-neg-lt {ε = ℚ↑ ε} (via hε (simp (← Rat.nat_cast-lt-castᵖ {K = ℝ}))))
-          λ k hk. ∣ (k, simp (← Rat.cast-zpow {α = ℝ} _, Rat.cast-lt) at hk) ∣₁
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    pub norm-Int-lt-one_iff_dvd : (k : ℤ) → ‖ ℤ↑ {R = ℤ_⟨ p ⟩} k ‖ < 𝟙 ↔ ↑ℤ p ∣ k
-    norm-Int-lt-one_iff_dvd k =
-        rw (norm-int_cast-eq-Padic-norm {p = p} k) Padic.norm-int_cast-lt-one_iff
-
-    pub norm-Int-le-pow_iff_dvd :
-        {k : ℤ} {n : ℕ} → ‖ ℤ↑ {R = ℤ_⟨ p ⟩} k ‖ ≤ ℕ↑ p ^ (- ↑ℤ n) ↔ ↑ℤ p ^ n ∣ k
-    norm-Int-le-pow_iff_dvd {k} {n} =
-        rw (norm-int_cast-eq-Padic-norm {p = p} k) (Padic.norm-Int-le-pow_iff_dvd k n)
-
-    pub norm-nat_cast-eq-one_iff : {n : ℕ} → ‖ ℕ↑ {R = ℤ_⟨ p ⟩} n ‖ ≡ 𝟙 ↔ Nat.Coprime p n
-    norm-nat_cast-eq-one_iff {n} =
-        let e : ‖ ℕ↑ {R = ℤ_⟨ p ⟩} n ‖ ≡ ‖ ℕ↑ {R = ℚ_⟨ p ⟩} n ‖ =
-          norm_def ∙ ap norm (coe-nat_cast {p = p} n) in
-        subst (λ x. (x ≡ 𝟙) ↔ Nat.Coprime p n) (sym e) Padic.norm-nat_cast-eq-one_iff
-
-    pub norm-nat_cast-lt-one_iff : {n : ℕ} → ‖ ℕ↑ {R = ℤ_⟨ p ⟩} n ‖ < 𝟙 ↔ p ∣ n
-    norm-nat_cast-lt-one_iff {n} =
-        let e : ‖ ℕ↑ {R = ℤ_⟨ p ⟩} n ‖ ≡ ‖ ℕ↑ {R = ℚ_⟨ p ⟩} n ‖ =
-          norm_def ∙ ap norm (coe-nat_cast {p = p} n) in
-        subst (λ x. (x < 𝟙) ↔ p ∣ n) (sym e) Padic.norm-nat_cast-lt-one_iff
-
-    pub norm-int_cast-eq-one_iff : {z : ℤ} → ‖ ℤ↑ {R = ℤ_⟨ p ⟩} z ‖ ≡ 𝟙 ↔ IsCoprime z (↑ℤ p)
-    norm-int_cast-eq-one_iff {z} =
-        rw (norm_def {p = p} {z = ℤ↑ z}, coe-int_cast {p = p} z) Padic.norm-int_cast-eq-one_iff
-
-    pub norm-int_cast-lt-one_iff : {z : ℤ} → ‖ ℤ↑ {R = ℤ_⟨ p ⟩} z ‖ < 𝟙 ↔ ↑ℤ p ∣ z
-    norm-int_cast-lt-one_iff {z} =
-        rw (norm_def {p = p} {z = ℤ↑ z}, coe-int_cast {p = p} z) Padic.norm-int_cast-lt-one_iff
-
-    -- ### Valuation on `ℤ_⟨ p ⟩`
-
-    pub valuation-coe_nonneg : {x : ℤ_⟨ p ⟩} → 𝟘 ≤ Padic.valuation (unwrap x).0
-    valuation-coe_nonneg {x} =
-        (Padic.norm-le-one_iff_val_nonneg _).0
-          unfold subring Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ in (unwrap x).1
-
-    -- `valuation` lifts the `p`-adic valuation on `ℚ` to `ℤ_⟨ p ⟩`.
-    unfoldable pub valuation : (x : ℤ_⟨ p ⟩) → ℕ
-    unfolding PadicInt
-    valuation x = Int.to_nat (Padic.valuation x.0)
-
-    pub valuation-coe : (x : ℤ_⟨ p ⟩) → Padic.valuation (unwrap x).0 ≡ ↑ℤ (valuation x)
-    unfolding valuation
-    valuation-coe x = rw (Int.of_nat-to_nat, sup_of_le_left valuation-coe_nonneg)
-
-    pub valuation-zero : valuation 𝟘 ≡ 0
-    unfolding Int.computes valuation
-    valuation-zero = ap Int.to_nat Padic.valuation-zero
-
-    pub valuation-one : valuation 𝟙 ≡ 0
-    unfolding Int.computes valuation
-    valuation-one = ap Int.to_nat Padic.valuation-one
-
-    pub valuation-p : valuation (ℕ↑ p) ≡ 1
-    unfolding Int.computes valuation
-    valuation-p = ap Int.to_nat (Padic.valuation-nat_cast p ∙ ap (λ n. ↑ℤ n) padic_val_nat_self)
-
-    pub le-valuation-add :
-        {x y : ℤ_⟨ p ⟩} (hxy : x + y ≢ 𝟘) → min (valuation x) (valuation y) ≤ valuation (x + y)
-    unfolding PadicInt
-    le-valuation-add {x} {y} hxy =
-        simp (← Int.of_nat-le, Nat.cast-min {α = ℤ} _)
-          (simp (← valuation-coe, min-le_iff {α = ℤ} {a = _})
-            (simp (min-le_iff {α = ℤ} {a = _}) at
-              (Padic.le-valuation-add {x = x.0} {y = y.0} (coe-ne-zero.1 hxy))))
-
-    pub valuation-mul :
-        {x y : ℤ_⟨ p ⟩} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) → valuation (x * y) ≡ valuation x + valuation y
-    unfolding PadicInt
-    valuation-mul hx hy =
-        simp (← Int.of_nat_inj, Nat.cast-add {R = ℤ} _)
-          (simp (← valuation-coe, Padic.valuation-mul (coe-ne-zero.1 hx) (coe-ne-zero.1 hy)))
-
-    pub valuation-pow : (x : ℤ_⟨ p ⟩) (n : ℕ) → valuation (x ^ n) ≡ n * valuation x
-    unfolding PadicInt
-    valuation-pow x n =
-        simp (← Int.of_nat_inj, Nat.cast-mul {α = ℤ} _)
-          (simp (← valuation-coe, Padic.valuation-pow))
-
-    pub norm-eq-zpow-neg-valuation :
-        {x : ℤ_⟨ p ⟩} (hx : x ≢ 𝟘) → ‖ x ‖ ≡ ℕ↑ p ^ (- ↑ℤ (valuation x))
-    unfolding norm
-    norm-eq-zpow-neg-valuation hx =
-        simp (Padic.norm-eq-zpow-neg-valuation (coe-ne-zero.1 hx), valuation-coe)
-
-    pub valuation-p-pow-mul :
-        (n : ℕ) (c : ℤ_⟨ p ⟩) (hc : c ≢ 𝟘) → valuation (ℕ↑ p ^ n * c) ≡ n + valuation c
-    valuation-p-pow-mul n c hc =
-        rw (valuation-mul (NeZero.ne _ ⦃h = NeZero.pow ⦃nza = NeZero.char_zero⦄⦄) hc, valuation-pow,
-          valuation-p, mul-one)
-
-    -- ### Units of `ℤ_⟨ p ⟩`
-
-    pub mul-inv : {z : ℤ_⟨ p ⟩} (h : ‖ z ‖ ≡ 𝟙) → z * inv z ≡ 𝟙
-    unfolding Padic.lift inv
-    mul-inv {z} h = ext (
-        coe-mul z (inv z)
-        ∙ ap (λ d. (unwrap z).0 * (unwrap d).0)
-            (dite-eq_left_of_eq-true {dc = infer_instance} (propext (λ _. in_true, λ _. enc h')))
-        ∙ mul-inv_cancel₀ (λ e.
-          zero-ne-one ⦃h = NeZero.char_zero_one⦄
-            (sym (norm-zero {E = ℚ_⟨ p ⟩}) ∙ ap ‖◌‖ (sym e) ∙ h'))
-        ∙ sym coe-one)
-      where
-        h' : ‖ (unwrap z).0 ‖ ≡ 𝟙
-        h' = rw (norm_def {p = p} {z = z}) at h
-
-    pub inv-mul : {z : ℤ_⟨ p ⟩} (hz : ‖ z ‖ ≡ 𝟙) → inv z * z ≡ 𝟙
-    inv-mul {z} hz = mul_comm (inv z) z ∙ mul-inv hz
-
-    pub IsUnit-iff : {z : ℤ_⟨ p ⟩} → IsUnit z ↔ ‖ z ‖ ≡ 𝟙
-    unfolding ◌∣ᵖ◌
-    IsUnit-iff {z} =
-        (λ h. obtain (out_ex (IsUnit.iff_dvd-one.0 h)) λ w eq. le_antisymm (norm-le-one z) (
-            rw (mul-one ‖ z ‖, ← norm-mul z w, ← out_eq eq, norm-one {α = ℤ_⟨ p ⟩}) at
-              (mul-le-mul_of_nonneg_left (norm-le-one w) (norm_nonneg z))),
-          λ h. IsUnit.fold (
-            ∣ (record {
-              val = z;
-              inv = inv z;
-              val_inv' = in_eq (mul-inv h);
-              inv_val' = in_eq (inv-mul h);
-            },
-              refl) ∣₁))
-
-    pub norm-lt-one-add : {z1 z2 : ℤ_⟨ p ⟩} (hz1 : ‖ z1 ‖ < 𝟙) (hz2 : ‖ z2 ‖ < 𝟙) → ‖ z1 + z2 ‖ < 𝟙
-    norm-lt-one-add {z1} {z2} hz1 hz2 = lt_of_le_of_lt (nonarchimedean z1 z2) (max-lt hz1 hz2)
-
-    pub norm-lt-one-mul : {z1 z2 : ℤ_⟨ p ⟩} (hz2 : ‖ z2 ‖ < 𝟙) → ‖ z1 * z2 ‖ < 𝟙
-    norm-lt-one-mul {z1} {z2} hz2 =
-        rw (norm-mul z1 z2)
-          (lt_of_le_of_lt (mul-le_of_le-one_left (norm_nonneg z2) (norm-le-one z1)) hz2)
-
-    pub mem-nonunits : {z : ℤ_⟨ p ⟩} → z ∈ nonunits ℤ_⟨ p ⟩ ↔ ‖ z ‖ < 𝟙
-    mem-nonunits {z} =
-        Iff.trans mem-nonunits_iff
-          (Iff.trans (Iff.not IsUnit-iff) (ne_iff_lt_iff_le.1 (norm-le-one z)))
-
-    pub not-IsUnit_iff : {z : ℤ_⟨ p ⟩} → ¬ IsUnit z ↔ ‖ z ‖ < 𝟙
-    not-IsUnit_iff = Iff.trans (Iff.symm mem-nonunits_iff) mem-nonunits
-
-    -- A `p`-adic number `u` with `‖ u ‖ ≡ 𝟙` is a unit of `ℤ_⟨ p ⟩`.
-    unfoldable pub mk_units : {u : ℚ_⟨ p ⟩} (h : ‖ u ‖ ≐ 𝟙) → ℤ_⟨ p ⟩ ˣ
-    unfolding PadicInt subring Set SetLike.coe ◌∈ᵖ◌
-    mk_units {u} h = record {
-      val = (u, le_of_eq (dec h));
-      inv = inv (u, le_of_eq (dec h));
-      val_inv' = unfold norm in in_eq (mul-inv (dec h));
-      inv_val' = unfold norm in in_eq (inv-mul (dec h));
-    }
-
-    pub val-mk_units : {u : ℚ_⟨ p ⟩} (h : ‖ u ‖ ≐ 𝟙)
-        → (mk_units h).val ≡ wrap (u, unfold subring Set SetLike.coe ◌∈ᵖ◌ in le_of_eq (dec h))
-    unfolding mk_units
-    val-mk_units h = refl
-
-    pub mk_units-eq : {u : ℚ_⟨ p ⟩} (h : ‖ u ‖ ≐ 𝟙) → (unwrap (mk_units h).val).0 ≡ u
-    unfolding mk_units
-    mk_units-eq h = refl
-
-    pub norm-Units : (u : ℤ_⟨ p ⟩ ˣ) → ‖ u.val ‖ ≡ 𝟙
-    norm-Units u = IsUnit-iff.0 (Units.is_unit u)
-
-    -- `unit_coeff hx` is the unit `u` in the unique representation `x ≡ u * p ^ n`.
-    -- See `PadicInt.unit_coeff_spec`.
-    unfoldable pub unit_coeff : {x : ℤ_⟨ p ⟩} (hx : x ≢ 𝟘) → ℤ_⟨ p ⟩ ˣ
-    unfolding PadicInt
-    unit_coeff {x} hx = mk_units {u = x.0 * ℕ↑ p ^ (- ↑ℤ valuation x)} (
-        in_eq (
-          rw (norm-mul {α = ℚ_⟨ p ⟩} x.0, norm-coe x, norm-eq-zpow-neg-valuation hx,
-            Padic.norm-p-zpow, neg-neg {G = ℤ} (↑ℤ valuation x),
-            ← zpow-add₀ (NeZero.ne (ℕ↑ {R = ℝ} p) ⦃h = NeZero.char_zero {n = p}⦄),
-            neg-add_cancel {G = ℤ}, zpow-zero {G = ℝ} (ℕ↑ p))))
-
-    pub unit_coeff-coe : {x : ℤ_⟨ p ⟩} (hx : x ≢ 𝟘)
-        → (unwrap (unit_coeff hx).val).0 ≡ (unwrap x).0 * ℕ↑ p ^ (- ↑ℤ (valuation x))
-    unfolding mk_units unit_coeff
-    unit_coeff-coe hx = refl
-
-    pub unit_coeff_spec : {x : ℤ_⟨ p ⟩} (hx : x ≢ 𝟘) → x ≡ (unit_coeff hx).val * ℕ↑ p ^ valuation x
-    unfolding PadicInt
-    unit_coeff_spec {x} hx =
-        Injective.unfold (Subtype.coe-Injective {α = ℚ_⟨ p ⟩} {p = ◌∈ᵖ subring p}) x
-          ((unit_coeff hx).val * ℕ↑ p ^ valuation x)
-          (rw (unit_coeff-coe hx, mul_assoc {G = ℚ_⟨ p ⟩} _, ← zpow-nat_cast {G = ℚ_⟨ p ⟩} _,
-            ← zpow-add₀ (NeZero.ne (ℕ↑ {R = ℚ_⟨ p ⟩} p) ⦃h = NeZero.char_zero {n = p}⦄),
-            neg-add_cancel {G = ℤ} _, zpow-of_nat (ℕ↑ {R = ℚ_⟨ p ⟩} p) 0,
-            pow-zero (ℕ↑ {R = ℚ_⟨ p ⟩} p), mul-one x.0))
-
-  pub IsUnit-den : {p : ℕ} ⦃hp_prime : Fact (Nat.Primeᵖ p)⦄ (r : ℚ) (h : ‖ ℚ↑ {R = ℚ_⟨ p ⟩} r ‖ ≤ 𝟙)
-      → IsUnit (ℕ↑ {R = ℤ_⟨ p ⟩} (Rat.den r))
-  unfolding subring Rat.computes SetLike.coe ◌∈ᵖ◌ norm
-  IsUnit-den {p} r h =
-      let s = ℕ↑ (Rat.den r) in
-      IsUnit-iff.1 (
-        le_antisymm (norm-le-one s) (
-          not-lt.0 λ d.
-            let d' : ‖ ℕ↑ {R = ℚ_⟨ p ⟩} (Rat.den r) ‖ < 𝟙 = unfold PadicInt in d in
-            let e : ℚ↑ r * ℕ↑ (Rat.den r) ≡ ℤ↑ (Rat.num r) =
-              ap (λ (q : ℚ_⟨ p ⟩). ℚ↑ r * q) (sym (Rat.cast-nat_cast (Rat.den r)))
-              ∙ sym (Rat.cast-mul r (ℕ↑ (Rat.den r)))
-              ∙ ap (λ (q : ℚ). ℚ↑ q) (Rat.mul-den-eq-num r)
-              ∙ Rat.cast-int_cast (Rat.num r) in
-            let key : ‖ ℤ↑ {R = ℚ_⟨ p ⟩} (Rat.num r) ‖ < 𝟙 =
-              rw (← ap {B = ℝ} norm e, Padic.padic_norm_e-mul (ℚ↑ {R = ℚ_⟨ p ⟩} r) (ℕ↑ (Rat.den r)),
-                  ← mul-one {M = ℝ} 𝟙)
-                (mul-lt-mul' h d' (norm_nonneg (ℕ↑ {R = ℚ_⟨ p ⟩} (Rat.den r)))
-                  (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) in
-            let key' : ‖ ℤ↑ {R = ℤ_⟨ p ⟩} (Rat.num r) ‖ < 𝟙 = unfold PadicInt in key in
-            Nat.Prime.not-dvd-one Fact.out (
-              subst (p ∣◌) (Nat.Coprime-gcd-eq-one (Rat.reduced r)) (
-                Nat.dvd-gcd_iff.1
-                  (Int.nat_cast-dvd.0 ((norm-Int-lt-one_iff_dvd (Rat.num r)).0 key'),
-                    Int.nat_cast-dvd-nat_cast.0
-                      ((norm-Int-lt-one_iff_dvd (ℕ↑ (Rat.den r))).0 unfold Padic PadicInt in d))))))
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    -- ### Various characterizations of open unit balls
-
-    pub norm-le-pow_iff_le-valuation :
-        (x : ℤ_⟨ p ⟩) (hx : x ≢ 𝟘) (n : ℕ) → ‖ x ‖ ≤ ℕ↑ p ^ (- ↑ℤ n) ↔ n ≤ valuation x
-    unfolding Cut.lt Cut.one Cut.rat field mathlib.Base.Real.Cut.Real.ordered_field
-        reals.Dedekind.RealField.ℝ_field ◌<ᵖ◌
-    norm-le-pow_iff_le-valuation x hx n =
-        simp (norm-eq-zpow-neg-valuation hx,
-            zpow-le-zpow_iff_right₀ {G₀ = ℝ} {a = ℕ↑ p}
-              (simp Nat.cast-lt (Nat.Prime.one-lt hp.out')),
-            neg-le-neg_iff, Nat.cast-le)
-          Iff.rfl
-
-    pub mem-span-pow_iff_le-valuation : (x : ℤ_⟨ p ⟩) (hx : x ≢ 𝟘) (n : ℕ)
-        → x ∈ Ideal.span ｛ ℕ↑ {R = ℤ_⟨ p ⟩} p ^ n ｝ˢ ↔ n ≤ valuation x
-    unfolding ◌∣ᵖ◌
-    mem-span-pow_iff_le-valuation x hx n =
-        Iff.trans Ideal.mem-span-singleton
-          (λ a. obtain (out_ex a) λ c h.
-              subst (λ y. n ≤ valuation y) (sym (out_eq h))
-                (subst (λ k. n ≤ k)
-                  (sym (
-                    valuation-p-pow-mul n c
-                      λ e. hx (out_eq h ∙ ap (λ t. ℕ↑ p ^ n * t) e ∙ mul-zero _)))
-                  le_self_add),
-            subst⁻¹ (λ y. n ≤ valuation x → ℕ↑ p ^ n ∣ y) (unit_coeff_spec hx)
-              (simp (IsUnit.dvd-mul_left (Units.is_unit (unit_coeff hx))) (pow-dvd-pow _)))
-
-    pub norm-le-pow_iff_mem-span-pow :
-        (x : ℤ_⟨ p ⟩) (n : ℕ) → ‖ x ‖ ≤ ℕ↑ p ^ (- ↑ℤ n) ↔ x ∈ Ideal.span ｛ ℕ↑ {R = ℤ_⟨ p ⟩} p ^ n ｝ˢ
-    norm-le-pow_iff_mem-span-pow x n =
-        let instance i = Nat.monoid in
-        by_em (x ≡ 𝟘)
-          (λ hx.
-            subst⁻¹ (λ x. ‖ x ‖ ≤ ℕ↑ p ^ (- ↑ℤ n) ↔ x ∈ Ideal.span ｛ ℕ↑ {R = ℤ_⟨ p ⟩} p ^ n ｝ˢ) hx
-              (dec ⦃d = ↔_encodes⦄ (
-                Eq.mpr⁰
-                  ((ap_left ◌↔ᵖ◌ (
-                        (ap_left ◌≤ᵖ◌ (norm-zero {E = ℤ_⟨ p ⟩})
-                          ∙ ap (𝟘ℝ ≤ᵖ◌) (zpow-neg _ _ ∙ ap ◌⁻¹ (zpow-nat_cast _ n)))
-                        ∙ inv_nonnegᵖ)
-                      ∙ ap (◌↔ᵖ◌ _) (Submodule.zero-memᵖ _))
-                    ∙ iff_true _)
-                  (Eq.mpr⁰
-                    (ap_left ◌≤ᵖ◌ (sym Nat.cast-zero)
-                      ∙ ap (◌≤ᵖ◌ _) (sym (Nat.cast-pow p n))
-                      ∙ Nat.cast-leᵖ {m = 0} {n = p ^ n})
-                    (Nat.zero-le _)))))
-          λ hx.
-            ↔_trans (norm-le-pow_iff_le-valuation x hx n)
-              (↔_symm (mem-span-pow_iff_le-valuation x hx n))
-
-    pub norm-le-pow_iff_norm-lt-pow-add-one :
-        (x : ℤ_⟨ p ⟩) (n : ℤ) → ‖ x ‖ ≤ ℕ↑ p ^ n ↔ ‖ x ‖ < ℕ↑ p ^ (n + 𝟙)
-    norm-le-pow_iff_norm-lt-pow-add-one x n =
-        rw norm_def (Padic.norm-le-pow_iff_norm-lt-pow-add-one (unwrap x).0 n)
-
-    pub norm-lt-pow_iff_norm-le-pow-sub-one :
-        (x : ℤ_⟨ p ⟩) (n : ℤ) → ‖ x ‖ < ℕ↑ p ^ n ↔ ‖ x ‖ ≤ ℕ↑ p ^ (n - 𝟙)
-    norm-lt-pow_iff_norm-le-pow-sub-one x n =
-        Iff.symm (rw (sub-add_cancel n (# 1)) at (norm-le-pow_iff_norm-lt-pow-add-one x (n - # 1)))
-
-    pub norm-lt-one_iff_dvd : (x : ℤ_⟨ p ⟩) → ‖ x ‖ < 𝟙 ↔ ℕ↑ p ∣ x
-    norm-lt-one_iff_dvd x =
-        let this = norm-le-pow_iff_mem-span-pow x 1 in
-        simp
-          (← rw (Ideal.mem-span-singletonᵖ {α = ℤ_⟨ p ⟩} {x = _}, pow-one (ℕ↑ {R = ℤ_⟨ p ⟩} p)) at
-              this,
-            norm-le-pow_iff_norm-lt-pow-add-one)
-          unfold Int.computes in iff_by (simp (zpow-zero {G = ℝ} _))
-
-    norm-lt-one_iff_dvdᵖ : (x : ℤ_⟨ p ⟩) → ‖ x ‖ <ᵖ 𝟙 ≡ ℕ↑ p ∣ᵖ x
-    norm-lt-one_iff_dvdᵖ x = propext (norm-lt-one_iff_dvd x)
-
-    pub pow-p-dvd-Int_iff : (n : ℕ) (a : ℤ) → ℕ↑ {R = ℤ_⟨ p ⟩} p ^ n ∣ ℤ↑ a ↔ ↑ℤ p ^ n ∣ a
-    pow-p-dvd-Int_iff n a =
-        Iff.trans (Iff.symm Ideal.mem-span-singleton)
-          (Iff.trans (Iff.symm (norm-le-pow_iff_mem-span-pow (ℤ↑ a) n)) norm-Int-le-pow_iff_dvd)
-
-    -- ### Discrete valuation ring
-
-    mem-nonunitsᵖ : {z : ℤ_⟨ p ⟩} → z ∈ᵖ nonunits ℤ_⟨ p ⟩ ≡ ‖ z ‖ <ᵖ 𝟙
-    mem-nonunitsᵖ = propext mem-nonunits
-
-    instance pub is_local_ring : IsLocalRing ℤ_⟨ p ⟩
-    is_local_ring = IsLocalRing.of_nonunits-add ⦃ntR = nontrivial_of_char_zero⦄ λ a b ha hb.
-        mem-nonunits.1
-          (norm-lt-one-add ⦃hp = hp⦄ (mem-nonunits.0 ha) ((mem-nonunits ⦃hp = hp⦄).0 hb))
-
-    pub p_nonunit : ℕ↑ {R = ℤ_⟨ p ⟩} p ∈ nonunits ℤ_⟨ p ⟩
-    unfolding Cut.one
-    p_nonunit = mem-nonunits.1 (
-        rw (norm-p {p = p})
-          (inv-lt-one_of_one-lt₀ (via (Nat.Prime.one-lt hp.out') (simp (← Nat.cast-ltᵖ {α = ℝ})))))
-
-    pub maximal_ideal-eq-span-p : IsLocalRing.maximal_ideal ℤ_⟨ p ⟩ ≡ Ideal.span ｛ ℕ↑ p ｝ˢ
-    unfolding IsLocalRing.maximal_ideal IsLocalRing.nonunits_add_submonoid SetLike.coe ◌≤ᵖ◌
-    maximal_ideal-eq-span-p =
-        le_antisymm
-          (dec (
-            in_all₂ λ x hx. (Ideal.mem-span-singleton {x = x} {y = ℕ↑ p}).1 (
-              via hx
-                (simp (← norm-lt-one_iff_dvdᵖ, IsLocalRing.mem-maximal_idealᵖ, mem-nonunitsᵖ)))))
-          (↔_mpr (Ideal.span-le {s = ｛ ℕ↑ p ｝ˢ}) (↔_mpr Set.singleton-subset_iff p_nonunit))
-
-    pub Prime-p : Prime (ℕ↑ {R = ℤ_⟨ p ⟩} p)
-    Prime-p =
-        (Ideal.span-singleton-Prime (NeZero.ne _ ⦃h = NeZero.char_zero⦄)).0
-          (rw (← maximal_ideal-eq-span-p) (IsLocalRing.closed_point-is_prime _))
-
-    pub Irreducible-p : Irreducible (ℕ↑ {R = ℤ_⟨ p ⟩} p)
-    Irreducible-p = search (Prime-p, Prime.irreducible)
-
-    instance pub is_discrete_valuation_ring : IsDiscreteValuationRing ℤ_⟨ p ⟩
-    is_discrete_valuation_ring =
-        IsDiscreteValuationRing.of_has_unit_mul_pow_irreducible_factorization (
-        IsDiscreteValuationRing.HasUnitMulPowIrreducibleFactorization.fold (
-          ∣ (ℕ↑ p, (Irreducible-p,
-            λ x hx. ∣ (valuation x,
-              Associated.fold (
-                ∣ (unit_coeff hx,
-                  rw (mul_comm {G = ℤ_⟨ p ⟩} _, ← unit_coeff_spec hx)) ∣₁)) ∣₁)) ∣₁))
-
-    pub Ideal-eq-span-pow-p :
-        {s : Ideal ℤ_⟨ p ⟩} (hs : s ≢ ⊥ₒ) → ∃ λ (n : ℕ). s ≡ Ideal.span ｛ ℕ↑ p ^ n ｝ˢ
-    Ideal-eq-span-pow-p hs = IsDiscreteValuationRing.Ideal-eq-span-pow-Irreducible hs Irreducible-p
-
-    instance pub is_adic_complete : IsAdicComplete (IsLocalRing.maximal_ideal ℤ_⟨ p ⟩) ℤ_⟨ p ⟩
-    unfolding CauSeq.const
-    is_adic_complete =
-        IsAdicComplete.mk
-          ⦃to_is_precomplete = IsPrecomplete.mk λ f h.
-            let E = λ (m : ℕ).
-              let K = IsLocalRing.maximal_ideal ℤ_⟨ p ⟩ ^ m in
-              Ideal.smul-eq-mul K ⊤
-              ∙ ap (◌*◌ K) (sym Ideal.one-eq-top)
-              ∙ mul-one K
-              ∙ ap (◌^ m) maximal_ideal-eq-span-p
-              ∙ Ideal.span-singleton-pow (ℕ↑ p) m in
-            let g : (m n : ℕ) → m ≤ n → ‖ f m - f n ‖ ≤ ℕ↑ p ^ (- ↑ℤ m) = λ m n k.
-              (norm-le-pow_iff_mem-span-pow (f m - f n) m).1
-                (subst (λ U. f m - f n ∈ U) (E m) (SModEq.sub-mem.0 (h m n k))) in
-            let s : CauSeq ℤ_⟨ p ⟩ norm = (f,
-              IsCauSeq.fold λ ε e. obtain (exists_pow-neg-lt p e) λ m q. ∣ (m,
-                λ n k.
-                  lt_of_le_of_lt
-                    (subst (λ (x : ℝ). x ≤ ℕ↑ p ^ (- ↑ℤ m))
-                      (ap (λ (x : ℤ_⟨ p ⟩). ‖ x ‖) (sym (neg-sub (f n) (f m)))
-                        ∙ norm-neg (f n - f m))
-                      (g m n k))
-                    q) ∣₁) in
-            let L = CauSeq.lim ⦃h = NormMulClass.is_absolute_value_norm⦄ s in
-            in_ex L (
-              in_all λ n. SModEq.sub-mem.1 (
-                subst (λ U. f n - L ∈ U) (sym (E n))
-                  ((norm-le-pow_iff_mem-span-pow _ n).0 (b s g n))))⦄
-      where
-        b :
-            (s : CauSeq ℤ_⟨ p ⟩ norm) (g : (m n : ℕ) → m ≤ n → ‖ s.0 m - s.0 n ‖ ≤ ℕ↑ p ^ (- ↑ℤ m))
-            (n : ℕ)
-            → ‖ s.0 n - CauSeq.lim ⦃h = NormMulClass.is_absolute_value_norm⦄ s ‖ ≤ ℕ↑ p ^ (- ↑ℤ n)
-        b s g n =
-            let instance a = NormMulClass.is_absolute_value_norm {α = ℤ_⟨ p ⟩} in
-            let L = CauSeq.lim s in
-            obtain
-              (CauSeq.equiv_def₃ (CauSeq.equiv-lim s) (
-                zpow-pos
-                  (rw Nat.cast-zero at
-                    ((Nat.cast-lt {α = ℝ}).1 (Nat.Prime.pos (Fact.out {p = Nat.Primeᵖ p}))))
-                  (- ↑ℤ n)))
-              λ i q.
-                by_em (i ≤ n) (λ k. le_of_lt (q i le_rfl n k))
-                  λ k.
-                    le_trans
-                      (subst (λ (x : ℤ_⟨ p ⟩). ‖ x ‖ ≤ max ‖ s.0 n - s.0 i ‖ ‖ s.0 i - L ‖)
-                        (sub-add-sub_cancel (s.0 n) (s.0 i) L) (nonarchimedean _ _))
-                      (max-le_iff.1 (g n i (le_of_lt (not-le.0 k)), le_of_lt (q i le_rfl i le_rfl)))
-
-  unfoldable abbrev pub algebra-cast :
-      {a : ℕ} ⦃ha : Fact (Nat.Primeᵖ a)⦄ (x : ↥ (subring a) →+* ℚ_⟨ a ⟩) → ℤ_⟨ a ⟩ →+* ℚ_⟨ a ⟩
-  unfolding PadicInt
-  algebra-cast x = x
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    instance abbrev pub algebra : Algebra ℤ_⟨ p ⟩ ℚ_⟨ p ⟩
-    algebra = record {
-      to_smul = record { smul = λ a. unwrap a •◌ };
-      algebra_map = algebra-cast (algebra_map (↥ (subring p)) ℚ_⟨ p ⟩);
-      laws = unfold PadicInt in (Algebra.of_subsemiring (subring p)).laws;
-    }
-
-    pub algebra_map_apply : (x : ℤ_⟨ p ⟩) → ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ x ≡ (unwrap x).0
-    unfolding Algebra.of_subsemiring-cast DFunLike.coe algebra-cast Subsemiring.subtype
-    algebra_map_apply x = refl
-
-    instance pub is_fraction_ring : IsFractionRing ℤ_⟨ p ⟩ ℚ_⟨ p ⟩
-    unfolding PadicInt
-    is_fraction_ring =
-        let instance ihp = hp in IsLocalization'.mk (Submonoid.IsLocalizationMap.mk mu su eo)
-      where
-        im : let instance ihp = hp in (z : ℚ_⟨ p ⟩) → ‖ z ‖ ≤ 𝟙 → z ∈ subring p
-        im z h = let instance ihp = hp in unfold subring Set SetLike.coe ◌∈ᵖ◌ in h
-
-        nz : let instance ihp = hp in (x : ℤ_⟨ p ⟩) → x ≢ 𝟘 → x ∈ ℤ_⟨ p ⟩ ⁰
-        nz x h = let instance ihp = hp in mem-non_zero_divisors_iff_ne-zero.1 h
-
-        pnz : p ≢ 0
-        pnz = Nat.Prime.ne-zero hp.out'
-
-        mu :
-            let instance ihp = hp in
-            (y : ↥ (ℤ_⟨ p ⟩ ⁰)) → IsUnit (⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ y.0)
-        mu y =
-            let instance ihp = hp in
-            subst⁻¹ IsUnit (algebra_map_apply y.0)
-              (IsUnit.iff_ne-zero.1 (coe-ne-zero.1 (mem-non_zero_divisors_iff_ne-zero.0 y.1)))
-
-        sb :
-            let instance ihp = hp in
-            (z : ℚ_⟨ p ⟩)
-            → ¬ ‖ z ‖ ≤ 𝟙
-            → El (
-                ∃ᵖ λ (x : ℤ_⟨ p ⟩ × ↥ (ℤ_⟨ p ⟩ ⁰)).
-                  z * ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ x.1.0 ≡ᵖ ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ x.0)
-        sb z hz =
-            let instance ihp = hp in
-            let n : ℕ = Int.to_nat (- Padic.valuation z) in
-            let hv : # 0 ≤ - Padic.valuation z = Right.nonneg_neg_iff.1 (le_of_lt (not-le.0
-                ((Iff.not (Padic.norm-le-one_iff_val_nonneg z)).0 hz))) in
-            let hn : ↑ℤ n ≡ - Padic.valuation z = Int.to_nat_of_nonneg hv in
-            let hx : z ≢ 𝟘 =
-              λ h0. hz (subst⁻¹ (λ t. t ≤ 𝟙) (ap ‖◌‖ h0 ∙ norm-zero {E = ℚ_⟨ p ⟩}) zero-le-one) in
-            let pr : ℕ↑ {R = ℝ} p ≢ 𝟘 = Nat.cast-ne-zero.1 pnz in
-            let ha : ‖ z * ℕ↑ p ^ n ‖ ≡ 𝟙 =
-              Padic.padic_norm_e-mul z (ℕ↑ p ^ n)
-              ∙ ap₂ ◌*◌ (Padic.norm-eq-zpow-neg-valuation hx) (Padic.norm-p-pow n)
-              ∙ sym (zpow-add' (or_inl pr))
-              ∙ ap (λ k. ℕ↑ {R = ℝ} p ^ℤ k)
-                  (ap (λ m. - Padic.valuation z + - m) hn
-                    ∙ ap (λ m. - Padic.valuation z + m) (neg-neg (Padic.valuation z))
-                    ∙ neg-add_cancel (Padic.valuation z))
-              ∙ zpow-zero _ in
-            let pq : ℕ↑ {R = ℤ_⟨ p ⟩} p ^ n ≢ 𝟘 = pow-ne-zero n (Nat.cast-ne-zero.1 pnz) in
-            let w : ℤ_⟨ p ⟩ = wrap (z * ℕ↑ p ^ n, im (z * ℕ↑ p ^ n) (le_of_eq ha)) in
-            in_ex (w, (ℕ↑ p ^ n, nz (ℕ↑ p ^ n) pq))
-              (in_eq (
-                ap (λ t. z * t)
-                  (map-pow (algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩) (ℕ↑ p) n
-                    ∙ ap (λ t. t ^ n) (map-nat_cast (algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩) p))
-                ∙ sym (algebra_map_apply w)))
-
-        su :
-            let instance ihp = hp in
-            (z : ℚ_⟨ p ⟩)
-            → El (
-                ∃ᵖ λ (x : ℤ_⟨ p ⟩ × ↥ (ℤ_⟨ p ⟩ ⁰)).
-                  z * ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ x.1.0 ≡ᵖ ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ x.0)
-        su z =
-            let instance ihp = hp in
-            by_em (‖ z ‖ ≤ 𝟙)
-              (λ hz.
-                let w : ℤ_⟨ p ⟩ = wrap (z, im z hz) in
-                in_ex (w, 𝟙)
-                  (in_eq (
-                    ap (λ t. z * t)
-                      (ap ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ (Submonoid.coe-one (ℤ_⟨ p ⟩ ⁰))
-                        ∙ map-one (algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩))
-                    ∙ mul-one z
-                    ∙ sym (algebra_map_apply w))))
-              λ hz. sb z hz
-
-        eo :
-            let instance ihp = hp in
-            (x y : ℤ_⟨ p ⟩)
-            → ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ x ≡ ⟦ algebra_map ℤ_⟨ p ⟩ ℚ_⟨ p ⟩ ⟧ y
-            → El (∃ᵖ λ (c : ↥ (ℤ_⟨ p ⟩ ⁰)). c.0 * x ≡ᵖ c.0 * y)
-        eo x y h =
-            let instance ihp = hp in
-            let e : x ≡ y =
-              Subtype.coe_inj.0 (sym (algebra_map_apply x) ∙ h ∙ algebra_map_apply y) in
-            in_ex 𝟙 (in_eq (ap (λ t. 𝟙 * t) e))
-
-  mod _ {p : ℕ} {hp : Fact (Nat.Primeᵖ p)} where
-    instance abbrev pub wrap-cast : Wrap (ℤ_⟨◌⟩ p ⦃hp = hp⦄)
-    wrap-cast = let instance ihp = hp in record { Inner = ↥ (subring p); fn = wrap }
-
-    instance abbrev pub unwrap-cast : Unwrap (ℤ_⟨◌⟩ p ⦃hp = hp⦄)
-    unwrap-cast = let instance ihp = hp in record { Inner = ↥ (subring p); fn = unwrap }
-
-pub from PadicInt use
-    inhabited as PadicInt-inhabited, char_zero as PadicInt-char_zero,
-    metric_space as PadicInt-metric_space, is_ultrametric_dist as PadicInt-is_ultrametric_dist,
-    complete_space as PadicInt-complete_space, has_norm as PadicInt-has_norm,
-    normed_comm_ring as PadicInt-normed_comm_ring, norm_one_class as PadicInt-norm_one_class,
-    norm_mul_class as PadicInt-norm_mul_class, is_domain as PadicInt-is_domain,
-    complete as PadicInt-complete, is_local_ring as PadicInt-is_local_ring,
-    is_discrete_valuation_ring as PadicInt-is_discrete_valuation_ring,
-    is_adic_complete as PadicInt-is_adic_complete, algebra as PadicInt-algebra,
-    is_fraction_ring as PadicInt-is_fraction_ring, wrap-cast as PadicInt-wrap-cast,
-    unwrap-cast as PadicInt-unwrap-cast
+  pub from mathlib.Algebra.Arithmetic.Rat use decidable_eq, is_int
+  pub from mathlib.Base.Rat.Rat use num
+  pub from mathlib.Data.Rat.Defs.Rat use eq-num_of_is_int
+
+-- If `q ≢ 𝟘`, the `p`-adic norm of a rational `q` is `p ^ (- padic_val_rat p q)`. If `q ≡ 𝟘`, the
+-- `p`-adic norm of `q` is `𝟘`.
+unfoldable pub padic_norm : (p : ℕ) (q : ℚ) → ℚ
+padic_norm p q = if q ≡ᵖ # 0 then # 0 else ℕ↑ p ^ (- padic_val_rat p q)
+
+-- Unfolds the definition of the `p`-adic norm of `q` when `q ≢ # 0`.
+pub padic_norm-eq-zpow_of_nonzero :
+    {p : ℕ} {q : ℚ} (hq : q ≢ 𝟘) → padic_norm p q ≡ ℕ↑ p ^ (- padic_val_rat p q)
+unfolding padic_norm
+padic_norm-eq-zpow_of_nonzero hq = ite-eq_right (λ h. hq (out_eq h)) {t = ℚ# 0}
+
+-- The `p`-adic norm is nonnegative.
+pub padic_norm-nonneg : {p : ℕ} (q : ℚ) → 𝟘 ≤ padic_norm p q
+unfolding padic_norm
+padic_norm-nonneg {p} q =
+    by_em (El (q ≡ᵖ # 0)) (λ h. rw (ite-eq_left h) (Std.le_refl (# 0)))
+      λ n. rw (ite-eq_right n, Nat.cast-zero) (zpow_nonneg (Nat.cast_nonneg p) _)
+
+-- The `p`-adic norm of `𝟘` is `𝟘`.
+pub padic_norm-zero : {p : ℕ} → padic_norm p 𝟘 ≡ 𝟘
+unfolding padic_norm
+padic_norm-zero = of_true (simp (ite-eq_left_of_eq-true, logicᵖ))
+
+-- The `p`-adic norm of `𝟙` is `𝟙`.
+pub padic_norm-one : {p : ℕ} → padic_norm p 𝟙 ≡ 𝟙
+unfolding padic_norm
+padic_norm-one =
+    simp (ite-eq_right (λ x. one-ne-zero {α = ℚ} ⦃h = NeZero.char_zero_one⦄ (dec x)) {α = ℚ},
+      padic_val_rat-one, the (neg-zero {G = ℤ}), zpow-of_nat {G = ℚ} _, pow-zero {M = ℚ} _)
+
+-- The `p`-adic norm of `p` is `p ⁻¹` if `p > 1`.
+--
+-- See also `padic_norm-padic_norm-p_of_Prime` for a version assuming `p` is prime.
+pub padic_norm-padic_norm-p : {p : ℕ} (hp : 1 < p) → padic_norm p (ℕ↑ p) ≡ (ℕ↑ p) ⁻¹
+unfolding padic_norm
+padic_norm-padic_norm-p hp =
+    rw
+      (ite-eq_right_of_eq-false _ _ (
+          propext (λ e. in_false (ne_of_gt (pos_of_gt hp) (Nat.cast-eq-zero.0 (out_eq e))),
+            λ b. absurd (out_false b))),
+        padic_val_rat-of_nat, padic_val_nat-self hp, zpow-neg, zpow-of_nat, pow-one)
+
+-- The `p`-adic norm of `p` is `p ⁻¹` if `p` is prime.
+--
+-- See also `padic_norm-padic_norm-p` for a version assuming `1 < p`.
+pub padic_norm-padic_norm-p_of_Prime :
+    {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ → padic_norm p (ℕ↑ p) ≡ (ℕ↑ p) ⁻¹
+padic_norm-padic_norm-p_of_Prime = search (padic_norm-padic_norm-p, Nat.Prime.one-lt, Fact.out)
+
+-- The `p`-adic norm of `q` is `𝟙` if `q` is prime and not equal to `p`.
+pub padic_norm-padic_norm_of_Prime_of_ne :
+    {p q : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃hq : Fact (Nat.Primeᵖ q)⦄ (ne : p ≢ q)
+    → padic_norm p (ℕ↑ q) ≡ 𝟙
+unfolding padic_norm
+padic_norm-padic_norm_of_Prime_of_ne {q} ⦃hq⦄ ne =
+    let p' =
+      simp (← Nat.cast_injᵖ {R = ℤ}, padic_val_rat_of_nat) at (enc (padic_val_nat_primes ne)) in
+    rw (out_eq p') (
+      simp
+        (ite-eq_right
+            (of_eq-false (Nat.cast-eq-zeroᵖ {R = ℚ} {n = q} ∙ is_false (Nat.Prime.ne-zero hq.out')))
+            {α = ℚ},
+          the (neg-zero {G = ℤ}), zpow-of_nat {G = ℚ} _, pow-zero {M = ℚ} _))
+
+-- The `p`-adic norm of `p` is less than `𝟙` if `1 < p`.
+--
+-- See also `padic_norm-padic_norm-p-lt-one_of_Prime` for a version assuming `p` is prime.
+pub padic_norm-padic_norm-p-lt-one : {p : ℕ} (hp : 1 < p) → padic_norm p (ℕ↑ p) < 𝟙
+padic_norm-padic_norm-p-lt-one hp =
+    rw (padic_norm-padic_norm-p hp)
+      (inv-lt-one_iff₀.1 (or_inr (rw Nat.cast-one at ((Nat.cast-lt {α = ℚ}).1 hp))))
+
+-- The `p`-adic norm of `p` is less than `𝟙` if `p` is prime.
+--
+-- See also `padic_norm-padic_norm-p-lt-one` for a version assuming `1 < p`.
+pub padic_norm-padic_norm-p-lt-one_of_Prime :
+    {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ → padic_norm p (ℕ↑ p) < 𝟙
+padic_norm-padic_norm-p-lt-one_of_Prime =
+    search (padic_norm-padic_norm-p-lt-one, Nat.Prime.one-lt, Fact.out)
+
+-- `padic_norm p q` takes discrete values `p ^ (- z)` for `z : ℤ`.
+pub padic_norm-values_discrete :
+    {p : ℕ} {q : ℚ} (hq : q ≢ 𝟘) → ∃ λ (z : ℤ). padic_norm p q ≡ ℕ↑ p ^ (- z)
+unfolding padic_norm
+padic_norm-values_discrete {p} {q} hq = ∣ (padic_val_rat p q,
+    rw (
+      ite-eq_right_of_eq-false _ _
+        (propext (λ e. in_false (hq (out_eq e)), λ b. absurd (out_false b))))) ∣₁
+
+-- `padic_norm p` is symmetric.
+pub padic_norm-neg : {p : ℕ} (q : ℚ) → padic_norm p (- q) ≡ padic_norm p q
+unfolding padic_norm
+padic_norm-neg q =
+    by_em (q ≡ # 0) (λ h. simp (h, the (neg-zero {G = ℚ})))
+      λ h. simp (ite-eq_right (of_eq-false (neg-eq-zeroᵖ {a = q} ∙ is_false h)), padic_val_rat-neg,
+        ite-eq_right λ a. h (dec a))
+
+mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+  -- If `q ≢ 𝟘`, then `padic_norm p q ≢ 𝟘`.
+  pub padic_norm-nonzero : {q : ℚ} (hq : q ≢ 𝟘) → padic_norm p q ≢ 𝟘
+  padic_norm-nonzero hq = rw (padic_norm-eq-zpow_of_nonzero hq) (
+      zpow-ne-zero _
+        (ne_of_gt (rw Nat.cast-zero at ((Nat.cast-lt {α = ℚ} {n = p}).1 (Nat.Prime.pos Fact.out)))))
+
+  -- If the `p`-adic norm of `q` is `𝟘`, then `q` is `𝟘`.
+  pub padic_norm-zero_of_padic_norm-eq-zero : {q : ℚ} (h : padic_norm p q ≡ 𝟘) → q ≡ 𝟘
+  unfolding padic_norm
+  padic_norm-zero_of_padic_norm-eq-zero h = suppose_not λ hq.
+      zpow-ne-zero _ (λ e. Nat.Prime.ne-zero Fact.out (Nat.cast-eq-zero.0 e))
+        (rw Nat.cast-zero at (rw (ite-eq_right λ h2. hq (out_eq h2)) at h))
+
+  -- The `p`-adic norm is multiplicative.
+  pub padic_norm-mul : (q r : ℚ) → padic_norm p (q * r) ≡ padic_norm p q * padic_norm p r
+  unfolding padic_norm
+  padic_norm-mul q r =
+      by_em (q ≡ # 0) (λ hq. rw (hq, zero-mul r, padic_norm-zero, zero-mul (padic_norm p r)) refl)
+        λ hq.
+          by_em (r ≡ # 0)
+            (λ hr. rw (hr, mul-zero q, padic_norm-zero, mul-zero (padic_norm p q)) refl)
+            λ hr.
+              rw (ite-eq_right λ e. or_elim (mul-eq-zero.0 (out_eq e)) hq hr,
+                  ite-eq_right λ e. hq (out_eq e), ite-eq_right λ e. hr (out_eq e),
+                  padic_val_rat-mul hq hr, neg-add_rev {G = ℤ})
+                (zpow-add₀ (λ e. Nat.Prime.ne-zero Fact.out (Nat.cast-eq-zero.0 e)) _ _
+                  ∙ mul_comm _ _)
+
+  -- The `p`-adic norm respects division.
+  pub padic_norm-div : (q r : ℚ) → padic_norm p (q / r) ≡ padic_norm p q / padic_norm p r
+  padic_norm-div q r =
+      by_em (r ≡ # 0) (λ hr. rw (hr, div-zero, padic_norm-zero, div-zero) refl)
+        λ hr.
+          eq-div_of_mul-eq (padic_norm-nonzero hr)
+            (rw (← padic_norm-mul, div-mul_cancel₀ _ hr) refl)
+
+  -- The `p`-adic norm of an integer is at most `𝟙`.
+  pub padic_norm-of_int : (z : ℤ) → padic_norm p (ℤ↑ z) ≤ 𝟙
+  unfolding padic_norm
+  padic_norm-of_int z =
+      or_elim (eq-or-ne z (# 0)) (λ hz. rw (hz, Int.cast-zero, padic_norm-zero) zero-le-one)
+        λ hz. rw (ite-eq_right λ e. hz (Int.cast_inj.0 (out_eq e ∙ sym Int.cast-zero))) (
+          zpow-le-one_of_nonpos₀ (rw (← Nat.cast-one) (Nat.cast-le.1 (Nat.Prime.one-le Fact.out)))
+            (rw padic_val_rat-of_int (Left.neg_nonpos_iff.1 (Nat.cast_nonneg _))))
+
+  padic_norm-nonarchimedean_aux : {q r : ℚ} (h : padic_val_rat p q ≤ padic_val_rat p r)
+      → padic_norm p (q + r) ≤ max (padic_norm p q) (padic_norm p r)
+  unfolding padic_norm
+  padic_norm-nonarchimedean_aux {q} {r} h =
+      by_em (q ≡ # 0)
+        (λ hq.
+          simp (hq, zero-add {M = ℚ} _, padic_norm-zero, max-eq_right (padic_norm-nonneg {p = p} r))
+            (Std.le_refl (padic_norm p r)))
+        λ hq.
+          by_em (r ≡ # 0)
+            (λ hr.
+              simp
+                (hr, add-zero {M = ℚ} _, padic_norm-zero, max-eq_left (padic_norm-nonneg {p = p} q))
+                (Std.le_refl (padic_norm p q)))
+            λ hr.
+              by_em (q + r ≡ # 0)
+                (λ hqr.
+                  le_trans (rw (hqr, padic_norm-zero) (padic_norm-nonneg {p = p} q))
+                    (le-max_left (padic_norm p q) (padic_norm p r)))
+                λ hqr.
+                  simp (ite-eq_right λ a. hqr (dec a), ite-eq_right λ a. hq (dec a),
+                      ite-eq_right λ a. hr (dec a))
+                    (le-max_iff.1 (or_inl (
+                        zpow-le-zpow_right₀ {a = ℕ↑ p}
+                          (simp (Nat.cast-le {α = ℚ} {m = _}) (le_of_lt (Nat.Prime.one-lt hp.out')))
+                          (neg-le-neg (
+                            rw (min-eq_left h) at
+                              (padic_val_rat-min-le-padic_val_rat-add {p = p} hqr))))))
+
+  -- The `p`-adic norm is nonarchimedean: the norm of `q + r` is at most the max of the norm of `q`
+  -- and the norm of `r`.
+  pub padic_norm-nonarchimedean :
+      {q r : ℚ} → padic_norm p (q + r) ≤ max (padic_norm p q) (padic_norm p r)
+  padic_norm-nonarchimedean {q} {r} =
+      by_em (padic_val_rat p q ≤ padic_val_rat p r) padic_norm-nonarchimedean_aux λ n.
+        rw (add_comm q r, max_comm (padic_norm p q))
+          (padic_norm-nonarchimedean_aux (le_of_not-ge n))
+
+  -- The `p`-adic norm respects the triangle inequality: the norm of `q + r` is at most the norm of
+  -- `q` plus the norm of `r`.
+  pub padic_norm-triangle_ineq : (q r : ℚ) → padic_norm p (q + r) ≤ padic_norm p q + padic_norm p r
+  padic_norm-triangle_ineq q r =
+      le_trans padic_norm-nonarchimedean
+        (max-le-add_of_nonneg (padic_norm-nonneg q) (padic_norm-nonneg r))
+
+  -- The `p`-adic norm of a difference is at most the max of each component. Restates the
+  -- nonarchimedean property of the `p`-adic norm.
+  pub padic_norm-sub : {q r : ℚ} → padic_norm p (q - r) ≤ max (padic_norm p q) (padic_norm p r)
+  padic_norm-sub {r} = rw (sub-eq-add-neg, ← padic_norm-neg r) padic_norm-nonarchimedean
+
+  -- The `p`-adic norm is an absolute value: positive-definite and multiplicative, satisfying the
+  -- triangle inequality.
+  instance pub padic_norm-is_absolute_value_rat : IsAbsoluteValue (padic_norm p)
+  padic_norm-is_absolute_value_rat =
+      IsAbsoluteValue.intro padic_norm-nonneg
+        (λ x.
+          (λ h.
+              let e : x ≡ # 0 = padic_norm-zero_of_padic_norm-eq-zero (h ∙ sym Nat.cast-zero) in
+              e ∙ Nat.cast-zero,
+            λ hx.
+              let e : x ≡ # 0 = hx ∙ sym Nat.cast-zero in
+              ap (padic_norm p) e ∙ padic_norm-zero ∙ Nat.cast-zero))
+        padic_norm-triangle_ineq padic_norm-mul
+
+  -- If the `p`-adic norms of `q` and `r` are different, then the norm of `q + r` is equal to the
+  -- max of the norms of `q` and `r`.
+  pub padic_norm-add-eq-max_of_ne : {q r : ℚ} (hne : padic_norm p q ≢ padic_norm p r)
+      → padic_norm p (q + r) ≡ max (padic_norm p q) (padic_norm p r)
+  unfolding IsNonarchimedeanᵖ ∀ᵖ
+  padic_norm-add-eq-max_of_ne hne =
+      IsNonarchimedean.add-eq-max_of_ne padic_norm-neg (in_all₂ λ x y. padic_norm-nonarchimedean)
+        hne
+
+  pub padic_norm-dvd_iff_norm-le :
+      {n : ℕ} {z : ℤ} → ↑ℤ (p ^ n) ∣ z ↔ padic_norm p (ℤ↑ z) ≤ ℕ↑ p ^ (- ↑ℤ n)
+  padic_norm-dvd_iff_norm-le {n} {z} =
+      or_elim (eq-or-ne z (# 0))
+        (λ hz. (λ _. rw (hz, Int.cast-zero, padic_norm-zero) (zpow_nonneg (Nat.cast_nonneg p) _),
+          λ _. rw hz unfold Int.computes in dvd-zero _))
+        λ hz.
+          let hq : ℤ↑ {R = ℚ} z ≢ 𝟘 = λ e. hz (Int.cast_inj.0 (e ∙ sym Int.cast-zero)) in
+          let hp1 : 𝟙 < ℕ↑ {R = ℚ} p =
+            rw (← Nat.cast-one) (Nat.cast-lt.1 (Nat.Prime.one-lt Fact.out)) in
+          simp (padic_norm-eq-zpow_of_nonzero hq, zpow-le-zpow_iff_right₀ hp1,
+              neg-le-neg_iff {α = ℤ}, padic_val_rat-of_int, padic_val_int-of_ne-one-ne-zero,
+              Nat.cast-le {α = ℤ}, Nat.cast-pow {α = ℤ} p n)
+            (FiniteMultiplicity.pow-dvd_iff_le-multiplicity (
+              (Int.FiniteMultiplicity-iff {a = ↑ℤ p} {b = z}).1
+                (rw (Int.nat_abs-nat_cast p) (Nat.Prime.ne-one Fact.out), hz)))
+
+  -- The `p`-adic norm of an integer `m` is one iff `p` doesn't divide `m`.
+  pub padic_norm-Int-eq-one_iff : (m : ℤ) → padic_norm p (ℤ↑ m) ≡ 𝟙 ↔ ¬ ↑ℤ p ∣ m
+  unfolding padic_norm
+  padic_norm-Int-eq-one_iff m =
+      (λ h d. not-le.1 ((inv-lt-one₀ hp0).1 hp1) (rw (h, Nat.cast-one {R = ℚ}) at (D.0 d)),
+        λ nd.
+          let lt : (ℕ↑ {R = ℚ} p) ⁻¹
+              < ite (ℤ↑ {R = ℚ} m ≡ᵖ # 0) (# 0) (ℕ↑ p ^ (- padic_val_rat p (ℤ↑ m))) =
+            not-le.0 λ le. nd (D.1 le) in
+          by_em (El (ℤ↑ {R = ℚ} m ≡ᵖ # 0))
+            (λ z. absurd (Linarith.lt_irrefl
+                (lt_trans hp0 (inv-lt-zero.0 (rw (ite-eq_left z, Nat.cast-zero {R = ℚ}) at lt)))))
+            λ nz.
+              let l : - # 1 < - ℕ↑ {R = ℤ} (padic_val_int p m) = rw padic_val_rat-of_int at (
+                (zpow-lt-zpow_iff_right₀ hp1).0
+                  (rw (← zpow-neg-one (ℕ↑ {R = ℚ} p), ite-eq_right nz) at lt)) in
+              let e : - padic_val_rat p (ℤ↑ m) ≡ # 0 =
+                rw padic_val_rat-of_int (omega (nat_arith, int_arith)) in
+              rw (ite-eq_right nz, e, zpow-zero, Nat.cast-one {R = ℚ}))
+    where
+      hp1 : 𝟙 < ℕ↑ {R = ℚ} p
+      hp1 =
+          rw (← Nat.cast-one {R = ℚ})
+            (Nat.cast-lt.1 (Nat.Prime.one-lt (Fact.out {p = Nat.Primeᵖ p})))
+
+      hp0 : 𝟘 < ℕ↑ {R = ℚ} p
+      hp0 =
+          rw (← Nat.cast-zero {R = ℚ}) (Nat.cast-lt.1 (Nat.Prime.pos (Fact.out {p = Nat.Primeᵖ p})))
+
+      D : ℕ↑ p ∣ m ↔ padic_norm p (ℤ↑ m) ≤ (ℕ↑ p) ⁻¹
+      D = rw (Nat.pow-one p, zpow-neg-one) at (padic_norm-dvd_iff_norm-le {n = 1} {z = m})
+
+  pub padic_norm-Int-lt-one_iff : (m : ℤ) → padic_norm p (ℤ↑ m) < 𝟙 ↔ ↑ℤ p ∣ m
+  padic_norm-Int-lt-one_iff m =
+      (λ h. suppose_not λ n. Linarith.lt_irrefl (rw ((padic_norm-Int-eq-one_iff m).1 n) at h),
+        λ d.
+          suppose_not
+            λ n. (padic_norm-Int-eq-one_iff m).0 (eq_iff_le-not-lt.1 (padic_norm-of_int m, n)) d)
+
+  pub padic_norm-of_nat : (m : ℕ) → padic_norm p (ℕ↑ m) ≤ 𝟙
+  padic_norm-of_nat m = rw (← Int.cast-nat_cast m) (padic_norm-of_int (ℕ↑ m))
+
+  -- The `p`-adic norm of a natural `m` is one iff `p` doesn't divide `m`.
+  pub padic_norm-Nat-eq-one_iff : (m : ℕ) → padic_norm p (ℕ↑ m) ≡ 𝟙 ↔ ¬ p ∣ m
+  padic_norm-Nat-eq-one_iff m =
+      Iff.trans (rw (Int.cast-nat_cast m) at (padic_norm-Int-eq-one_iff (ℕ↑ m)))
+        (Iff.not Int.nat_cast-dvd-nat_cast)
+
+  pub padic_norm-Nat-lt-one_iff : (m : ℕ) → padic_norm p (ℕ↑ m) < 𝟙 ↔ p ∣ m
+  padic_norm-Nat-lt-one_iff m =
+      rw (← Int.cast-nat_cast m)
+        (Iff.trans (padic_norm-Int-lt-one_iff (ℕ↑ m)) Int.nat_cast-dvd-nat_cast)
+
+-- If a rational is not a p-adic integer, it is not an integer.
+pub padic_norm-not_int_of_not-PadicInt :
+    (p : ℕ) {a : ℚ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (H : 𝟙 < padic_norm p a) → Rat.is_int a ≢ true
+padic_norm-not_int_of_not-PadicInt p {a} H h =
+    not-lt.1 (rw (Rat.eq-num_of_is_int h) (padic_norm-of_int (Rat.num a))) H
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+  pub padic_norm-sum-lt :
+      {F : α → ℚ} {t : ℚ} {s : Finset α} (hs : Finset.Nonempty s)
+      (hF : (i : α) → i ∈ s → padic_norm p (F i) < t)
+      → padic_norm p (∑∈ s F) < t
+  padic_norm-sum-lt hs hF =
+      lt_of_le_of_lt
+        (IsNonarchimedean.apply_sum-le-sup
+          (IsNonarchimedean.fold {f = padic_norm p} λ _ _. padic_norm-nonarchimedean) hs)
+        ((Finset.sup'-lt_iff hs).1 hF)
+
+  pub padic_norm-sum-le :
+      {F : α → ℚ} {t : ℚ} {s : Finset α} (hs : Finset.Nonempty s)
+      (hF : (i : α) → i ∈ s → padic_norm p (F i) ≤ t)
+      → padic_norm p (∑∈ s F) ≤ t
+  padic_norm-sum-le {F} hs hF =
+      le_trans
+        (IsNonarchimedean.apply_sum-le-sup
+          (IsNonarchimedean.fold {f = padic_norm p} λ _ _. padic_norm-nonarchimedean) hs)
+        ((Finset.sup'-le_iff hs λ i. padic_norm p (F i)).1 hF)
+
+  pub padic_norm-sum-lt' :
+      {F : α → ℚ} {t : ℚ} {s : Finset α} (hF : (i : α) → i ∈ s → padic_norm p (F i) < t)
+      (ht : 𝟘 < t)
+      → padic_norm p (∑∈ s F) < t
+  unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
+      Multiset.zero
+  padic_norm-sum-lt' {s} hF ht =
+      or_elim (Finset.eq-empty-or-Nonempty s) (λ e. rw (e, padic_norm-zero) ht)
+        λ hs. padic_norm-sum-lt hs hF
+
+  pub padic_norm-sum-le' :
+      {F : α → ℚ} {t : ℚ} {s : Finset α} (hF : (i : α) → i ∈ s → padic_norm p (F i) ≤ t)
+      (ht : 𝟘 ≤ t)
+      → padic_norm p (∑∈ s F) ≤ t
+  unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
+      Multiset.zero
+  padic_norm-sum-le' {s} hF ht =
+      or_elim (Finset.eq-empty-or-Nonempty s) (λ e. rw (e, padic_norm-zero) ht)
+        λ hs. padic_norm-sum-le hs hF
 
 -- ── rulesets
-pub ruleset simps = (PadicInt.mem-subring_iff, PadicInt.coe-sub, PadicInt.coe-zero,
-    PadicInt.coe-eq-zero, PadicInt.valuation-coe, PadicInt.unit_coeff-coe, PadicInt.valuation-p,
-    PadicInt.coe-nat_cast, PadicInt.norm-nat_cast-lt-one_iff, PadicInt.valuation-mul,
-    PadicInt.valuation-pow, PadicInt.valuation-p-pow-mul, PadicInt.norm-Units, PadicInt.norm-lift,
-    PadicInt.pow-p-dvd-Int_iff, PadicInt.norm-p, PadicInt.one-le-norm_iff, PadicInt.coe-add,
-    PadicInt.coe_eta, PadicInt.coe-int_cast, PadicInt.norm-int_cast-eq-one_iff,
-    PadicInt.norm-nat_cast-eq-one_iff, PadicInt.norm-nat_cast-p-sub-one, PadicInt.val-mk_units,
-    PadicInt.coe-pow, PadicInt.coe-neg, PadicInt.coe-mul, PadicInt.Coe-ring_hom_apply,
-    PadicInt.norm-int_cast-lt-one_iff, PadicInt.valuation-zero, PadicInt.algebra_map_apply,
-    PadicInt.valuation-one, PadicInt.coe-sum, PadicInt.coe-one)
+pub ruleset simps = (padic_norm-zero, padic_norm-mul, padic_norm-eq-zpow_of_nonzero,
+    padic_norm-padic_norm-p_of_Prime, padic_norm-div, padic_norm-neg)

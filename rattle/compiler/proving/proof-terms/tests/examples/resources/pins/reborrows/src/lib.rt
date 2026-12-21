@@ -1,87 +1,57 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reborrows of a `&pin mut`, whose referent needn't be `Unpin`.
+//! Pinned variables, `&pin mut`, and receivers in place.
+
+use core::marker::Unpin;
 
 pub trait Tick {
     ghost rate: { Self → ℕ };
 
-    fn tick(&pin mut self) -> bool
+    fn tick(&pin mut self)
         ensures { rate self.new ≡ rate self.old };
 }
 
-pub fn same<T>(clock: &pin mut T) -> &pin mut T
-    ensures { result ≡ clock }
+/// `clock` is pinned before the loop, and is dropped in place.
+pub fn tick_often<T: Tick + Drop>(mut times: u32, mut clock: T)
+    ensures { (last : T) × (T-Tick.rate last ≡ T-Tick.rate clock) × T-Drop.dropped last }
 {
-    clock
-}
-
-/// Borrowing the variable puts it in memory, which the result outlasts.
-pub fn borrowed<T>(clock: &pin mut T) -> &pin mut T
-    ensures { result ≡ clock }
-{
-    let _seen = &clock;
-    clock
-}
-
-/// The reference ends with what its last reborrow left.
-pub fn twice<T: Tick>(clock: &pin mut T)
-    ensures { T-Tick.rate clock.new ≡ T-Tick.rate clock.old }
-{
-    clock.tick();
-    clock.tick();
-}
-
-pub fn until_done<T: Tick>(clock: &pin mut T)
-    ensures { T-Tick.rate clock.new ≡ T-Tick.rate clock.old }
-{
-    while clock.tick() {}
-}
-
-pub fn run<T: Tick + Drop>(mut clock: T) {
-    let pinned = &pin mut clock;
-    while pinned.tick() {}
-}
-
-pub struct Either<'a, A, B>(&'a pin mut A, &'a pin mut B);
-
-impl<A: Tick, B: Tick> Either<'_, A, B> {
-    pub fn tick(&pin mut self) -> bool {
-        self.0.tick() || self.1.tick()
+    while times > 0 {
+        T::tick(&pin mut clock);
+        times -= 1;
     }
 }
 
-pub fn in_closure<T: Tick>(clock: &pin mut T) -> bool {
-    let mut tick = move || clock.tick();
-    tick() && tick()
+pub struct Timer {
+    pub left: u8,
 }
 
-/// Going behind one does need that.
-pub fn through_result() -> u8
+impl Unpin for Timer {}
+
+impl Drop for Timer {
+    fn drop(&mut self) {
+        while self.left > 0 {
+            self.left -= 1;
+        }
+    }
+}
+
+pub fn reset(timer: &pin mut Timer)
+    ensures { timer.new.left ≡ 3 }
+{
+    timer.left = 3;
+}
+
+pub fn after_reset() -> u8
     ensures { result ≡ 3 }
 {
-    let mut count = 0;
-    let pinned = same(&pin mut count);
-    *pinned = 3;
-    count
+    let mut timer = Timer { left: 0 };
+    reset(&pin mut timer);
+    timer.left
 }
 
-pub struct Flagged<F>(pin F, bool);
-
-impl<F: Drop> Drop for Flagged<F> {
-    fn drop(&pin mut self) {
-        self.1 = false;
-    }
-}
-
-pub fn read_through_a_shared(it: &&pin mut u8) -> u8
-    ensures { result ≡ it.now.old }
-{
-    **it
-}
-
-pub struct Holder<'a, T>(&'a pin mut T);
-
-pub fn see_through_a_field<'a, T>(it: &'a Holder<'_, T>) -> &'a T {
-    &*it.0
+#[derive(Drop)]
+pub struct Both<T> {
+    pub first: T,
+    pub second: T,
 }

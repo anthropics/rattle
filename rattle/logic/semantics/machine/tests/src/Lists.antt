@@ -1,160 +1,201 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- System calls that load a list of buffers, as `readv`, `writev` and `sendmsg` do.
+-- Every outcome of a few atomic accesses to three bytes, over all schedules and ages.
 
-from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from RattleDenotation.Intrinsics use null
-from RattleDenotation.Platform use Buffer, Footprint, OpenCall, SystemCall, SystemRequest, requested
-from RattleLanguage.Bytes use
-    Bytes, Range, digits, from_offset, overwrite, range, read_digits, read_provenance
-from RattleLanguage.MemoryOp use load, store
-from RattleLanguage.Options use bind
-from RattleLanguage.Target use Target, x86_64
-from RattleLanguage.Value use Pointer, Value, no_provenance, ptr, uninit
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from RattleDenotation.Operations use
+    AtomicAnswer, AtomicOp, atomic, atomic_load, atomic_store, compare_exchange, fence, swap, wait,
+    wake
+from RattleLanguage.Bytes use Bytes, number_bytes, read_number
+from RattleLanguage.MemoryOp use map_pages
+from RattleLanguage.Options use any
+from RattleLanguage.Syntax use acquire_release, seq_cst
+from RattleLanguage.Target use little_endian, x86_64
+from RattleLanguage.Value use Pointer, no_provenance
 from RattleMachine.History use empty_history
-from RattleMachine.World use World, perform_plain, send_buffers, start_call
-from RattleMachineTests.Linux use fallible
-from RattleMemory.Memory use Block, new_block, pages, pointer_into
-from RattleMemory.Result use Result, done, require, required, undefined, ◌>>=◌, ◌>>◌
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, get_or, none, some
+from RattleMachine.World use World, perform
+from RattleMemory.Memory use ThreadId, load_bytes, perform_memory
+from RattleMemory.Result use Result, assume, done, impossible, undefined, ◌>>=◌, ◌>>◌
+from native.Bool use eqb
+from native.List use get_elem?, length, set
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use none, some
 from std.Path use refl, ◌≡◌
 
-abbrev one_item : (fills : Bool) (list : Bytes) → Option Footprint
-one_item fills list = bind (read_digits 8 list) λ address.
-    bind (read_digits 8 (from_offset 8 list)) λ size.
-      let start : Pointer = record { address = address; provenance = read_provenance 8 list } in
-      let it : List Buffer = [ record { start = start; size = size } ] in
-      some (record { arguments = []; sent = cond fills [] it; filled = cond fills it [] })
+pub data Line : Type 0 where
+  weak strong : AtomicOp → (byte : ℕ) → Line
+  a_fence : Line
 
--- The operand points to a pointer and a size.
-abbrev vectored : (fills : Bool) → SystemCall
-vectored fills = record (fallible (λ _. none) λ _ _ _. true) {
-  list = λ _ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 16 };
-  footprint = λ _ list _. one_item fills list;
-}
+abbrev pub gather : {A B : Type 0} → List A → (A → List B) → List B
+gather [] _ = []
+gather (first ∷ rest) f = f first ++ gather rest f
 
--- The operand points to a pointer to such a list.
-abbrev with_header : SystemCall
-with_header = record (vectored false) {
-  header = λ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 8 };
-  list = λ bytes _. record {
-    start = record {
-      address = get_or (read_digits 8 bytes) 0;
-      provenance = read_provenance 8 bytes;
-    };
-    size = 16;
-  };
-}
+abbrev pub below : ℕ → List ℕ
+below zero = []
+below (suc n) = below n ++ [ n ]
 
-abbrev buffer : Pointer
-buffer = pointer_into 0 16
+abbrev pub number_in : Bytes → List ℕ
+number_in bytes = elim (read_number little_endian 1 bytes) [ some n ↦ [ n ] | none ↦ [] ]
 
-abbrev list : Pointer
-list = pointer_into 1 32
+abbrev pub answered : (o : AtomicOp) → AtomicAnswer o → List ℕ
+answered (atomic_store _) _ = []
+answered _ old = number_in old
 
-abbrev header : Pointer
-header = pointer_into 2 48
+mod _ (page : Pointer) where
+  abbrev pub byte_at : ℕ → Pointer
+  byte_at offset = record page { address = page.address + offset }
 
-abbrev number : ℕ → Bytes
-number n = digits n no_provenance
+  abbrev pub run_line : ThreadId → Line → (age : ℕ) → World → Result (List ℕ × World)
+  run_line me (weak o byte) age world =
+      perform x86_64 me (atomic acquire_release o (byte_at byte) 1) age world >>= λ it.
+      done (answered o it.0, it.1)
+  run_line me (strong o byte) age world =
+      perform x86_64 me (atomic seq_cst o (byte_at byte) 1) age world >>= λ it.
+      done (answered o it.0, it.1)
+  run_line me a_fence age world =
+      assume (eqb age 0) >> (perform x86_64 me fence tt world >>= λ it. done ([], it.1))
 
-abbrev item : Pointer → (size : Bytes) → Bytes
-item start size = overwrite (range 8 8) size (digits start.address start.provenance)
+  -- An outcome is what each thread read, and then the three bytes. That of a fault is empty.
+  abbrev pub explore : (left taken : ℕ) → List (List Line × List ℕ) → World → List (List ℕ)
+  explore zero _ threads world =
+      [ gather threads (λ it. it.1)
+          ++ gather (below 3) λ byte. elim (load_bytes world.memory (byte_at byte) 1 1) [
+            | done bytes ↦ number_in bytes
+            | _ ↦ []
+          ] ]
+  explore (suc left) taken threads world = gather (below (length threads)) λ me.
+      elim (get_elem? threads me) [
+        | some (line ∷ rest, read) ↦ gather (below (taken + 1)) λ age.
+            elim (run_line me line age world) [
+              | done it ↦ explore left (taken + 1) (set threads me (rest, read ++ it.0)) it.1
+              | impossible ↦ []
+              | undefined ↦ [ [] ]
+            ]
+        | _ ↦ []
+      ]
 
-abbrev one_byte : Bytes
-one_byte = item buffer (number 1)
+abbrev pub outcomes : List (List Line) → List (List ℕ)
+outcomes threads = elim (perform_memory x86_64 (map_pages 4096) (some 4096) []) [
+  | done (some page, memory) ↦
+      explore page (length (gather threads λ lines. lines)) 0
+        (map {B = List Line × List ℕ} (λ lines. (lines, [])) threads)
+        (record { memory = memory; history = empty_history; sleepers = []; trace = [] })
+  | _ ↦ []
+]
 
-abbrev holding : Range → Bytes → Block
-holding addresses bytes = new_block pages addresses (overwrite addresses bytes λ _. uninit)
+abbrev same_numbers : List ℕ → List ℕ → Bool
+same_numbers [] [] = true
+same_numbers (a ∷ rest) (b ∷ others) = eqb a b && same_numbers rest others
+same_numbers _ _ = false
 
-abbrev world_with : (listed : Bytes) → World
-world_with listed = record {
-  memory = [ holding (range 16 1) (number 65), holding (range 32 16) listed,
-      holding (range 48 8) (digits list.address list.provenance) ];
-  history = empty_history;
-  sleepers = [];
-  trace = [];
-}
+abbrev Ordering : Type 0
+Ordering = AtomicOp → (byte : ℕ) → Line
 
--- What the call sends, and what it may fill.
-abbrev calling : (fills : Bool) → Pointer → (listed : Bytes) → Result (List (List ℕ) × List Buffer)
-calling fills start listed = do
-  it ← start_call x86_64 0 (some (vectored fills)) "" [ ptr start ] (λ _. 0) (world_with listed)
-  done (it.0.request.sent, it.0.filled)
+-- Acquire and release allow the outcome, and `SeqCst` doesn't.
+abbrev OnlyIfWeak : (Ordering → List (List Line)) → (outcome : List ℕ) → Type 0
+OnlyIfWeak test outcome =
+    (any (same_numbers outcome) (outcomes (test weak)) ≡ true)
+    × (any (same_numbers outcome) (outcomes (test strong)) ≡ false)
 
-only_the_buffer_shows : calling false list one_byte ≡ done ([ [ 65 ] ], [])
-only_the_buffer_shows = refl
+abbrev pub a_byte : ℕ → Bytes
+a_byte n = number_bytes little_endian 1 n no_provenance
 
-a_listed_buffer_is_filled :
-    calling true list one_byte ≡ done ([], [ record { start = buffer; size = 1 } ])
-a_listed_buffer_is_filled = refl
+abbrev put : ℕ → AtomicOp
+put n = atomic_store (a_byte n)
 
-too_short_a_list_faults : calling false (pointer_into 1 40) one_byte ≡ undefined
-too_short_a_list_faults = refl
+store_buffering :
+    OnlyIfWeak
+      (λ at. [ [ at (put 1) 0, at atomic_load 1 ], [ at (put 1) 1, at atomic_load 0 ] ])
+      [ 0, 0, 1, 1, 0 ]
+store_buffering = (refl, refl)
 
-too_large_a_size_faults : calling false list (item buffer (number 2)) ≡ undefined
-too_large_a_size_faults = refl
+-- The same, by a swap and a compare-exchange that fails.
+buffering_by_updates :
+    let side = λ (at : Ordering) (mine theirs : ℕ).
+      at (swap (a_byte 1)) mine ∷ at (compare_exchange 9 (a_byte 9)) theirs ∷ [] in
+    OnlyIfWeak (λ at. [ side at 0 1, side at 1 0 ]) [ 0, 0, 0, 0, 1, 1, 0 ]
+buffering_by_updates = (refl, refl)
 
-an_unset_size_faults : calling false list (item buffer λ _. uninit) ≡ undefined
-an_unset_size_faults = refl
+both_first_writes_win :
+    OnlyIfWeak
+      (λ at. [ [ at (put 1) 0, at (put 2) 1 ], [ at (put 1) 1, at (put 2) 0 ] ])
+      [ 1, 1, 0 ]
+both_first_writes_win = (refl, refl)
 
-an_address_alone_faults :
-    calling false list (item (record buffer { provenance = no_provenance }) (number 1)) ≡ undefined
-an_address_alone_faults = refl
+readers_disagree :
+    OnlyIfWeak
+      (λ at. [
+        [ at (put 1) 0 ],
+        [ at (put 1) 1 ],
+        [ at atomic_load 0, at atomic_load 1 ],
+        [ at atomic_load 1, at atomic_load 0 ],
+      ])
+      [ 1, 0, 1, 0, 1, 1, 0 ]
+readers_disagree = (refl, refl)
 
-abbrev during_the_call : {A : Type 0} → (World → Result A) → Result Bool
-during_the_call other = do
-  it ← start_call x86_64 0 (some (vectored false)) "" [ ptr list ] (λ _. 0) (world_with one_byte)
-  _ ← other it.1
-  done true
+-- With one release store among `SeqCst` accesses, the machine allows this and C++20 doesn't.
+mixing_is_weaker :
+    any (same_numbers [ 1, 0, 0, 1, 1, 0 ]) (
+      outcomes [
+        [ weak (put 1) 0 ],
+        [ strong atomic_load 0, strong atomic_load 1 ],
+        [ strong (put 1) 1, strong atomic_load 0 ],
+      ])
+    ≡ true
+mixing_is_weaker = refl
 
-another_thread_may_read_the_list :
-    during_the_call (perform_plain x86_64 1 (load list 8 1) tt) ≡ done true
-another_thread_may_read_the_list = refl
+-- ---- A handshake on a futex
+--
+--     asleep.store(1); wait(word, 0)  ||  word.store(1); if asleep.load() == 1 { wake(word, 1) }
 
-a_write_to_the_list_races :
-    during_the_call (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
-a_write_to_the_list_races = refl
+abbrev Move : Type 0
+Move = ThreadId → (last_read age : ℕ) → World → Result (ℕ × World)
 
-abbrev through_the_header : {A : Type 0} → (World → Result A) → Result (List (List ℕ))
-through_the_header other = do
-  it ← start_call x86_64 0 (some with_header) "" [ ptr header ] (λ _. 0) (world_with one_byte)
-  _ ← other it.1
-  done it.0.request.sent
+abbrev on_word : (is_seq_cst : Bool) → AtomicOp → Pointer → Move
+on_word is_seq_cst o p me _ age world =
+    cond is_seq_cst (perform x86_64 me (atomic seq_cst o p 4) age world)
+      (perform x86_64 me (atomic acquire_release o p 4) age world)
+    >>= λ it. done (cond (any (eqb 1) (answered o it.0)) 1 0, it.1)
 
-the_header_is_hidden_and_may_be_read :
-    through_the_header (perform_plain x86_64 1 (load header 8 1) tt) ≡ done [ [ 65 ] ]
-the_header_is_hidden_and_may_be_read = refl
+abbrev handshake : (is_seq_cst : Bool) (word asleep : Pointer) → List (List Move × ℕ)
+handshake is_seq_cst word asleep =
+    let waits : Move =
+      λ me _ age world. perform x86_64 me (wait word 0 false) age world >>= λ it. done (0, it.1) in
+    let wakes : Move = λ me last_read _ world.
+      perform x86_64 me (wake word.address none) (λ _. 0) world >>= λ it.
+      done (0, cond (eqb last_read 1) it.1 world) in
+    [
+      ([ on_word is_seq_cst (put 1) asleep, waits ], 0),
+      ([ on_word is_seq_cst (put 1) word, on_word is_seq_cst atomic_load asleep, wakes ], 0),
+    ]
 
-a_write_to_the_header_races :
-    through_the_header (perform_plain x86_64 1 (store header 8 1 (number 0)) tt) ≡ undefined
-a_write_to_the_header_races = refl
+-- Whether some run faults, or leaves a thread asleep.
+abbrev goes_wrong : (left taken : ℕ) → List (List Move × ℕ) → World → Bool
+goes_wrong zero _ _ world = any (λ _. true) world.sleepers
+goes_wrong (suc left) taken threads world =
+    any
+      (λ me. elim (get_elem? threads me) [
+        | some (move ∷ rest, last_read) ↦
+            any
+              (λ age. elim (move me last_read age world) [
+                | done it ↦ goes_wrong left (taken + 1) (set threads me (rest, it.0)) it.1
+                | impossible ↦ false
+                | undefined ↦ true
+              ])
+              (below (taken + 1))
+        | _ ↦ false
+      ])
+      (below (length threads))
 
-a_write_to_its_list_races :
-    through_the_header (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
-a_write_to_its_list_races = refl
+abbrev loses_a_wake : (is_seq_cst : Bool) → Bool
+loses_a_wake is_seq_cst = elim (perform_memory x86_64 (map_pages 4096) (some 4096) []) [
+  | done (some page, memory) ↦
+      goes_wrong 5 0 (handshake is_seq_cst page (byte_at page 4))
+        (record { memory = memory; history = empty_history; sleepers = []; trace = [] })
+  | _ ↦ true
+]
 
-mod _ (target : Target) (me : ℕ) (row : SystemCall) (name : String) (operands : List Value)
-    (junk : ℕ → ℕ) (world : World) where
-  abbrev with_no_list : SystemCall
-  with_no_list = record row {
-    header = λ _. record { start = null; size = 0 };
-    list = λ _ _. record { start = null; size = 0 };
-  }
-
-  abbrev without_loading : Result (OpenCall × World)
-  without_loading = do
-    footprint ← required (row.footprint (λ _. uninit) (λ _. uninit) operands)
-    sent ← send_buffers target me junk footprint.sent world
-    require (row.accepts sent.0)
-    let it : SystemRequest = record { name = name; arguments = footprint.arguments; sent = sent.0 }
-    done (record { row = with_no_list; request = it; filled = footprint.filled },
-        record sent.1 { trace = world.trace ++ [ requested me it ] })
-
-  other_calls_load_nothing :
-      start_call target me (some with_no_list) name operands junk world ≡ without_loading
-  other_calls_load_nothing = refl
+only_seq_cst_always_wakes : (loses_a_wake true ≡ false) × (loses_a_wake false ≡ true)
+only_seq_cst_always_wakes = (refl, refl)

@@ -1,175 +1,120 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The triangulated subcategory of acyclic complex in the homotopy category
+-- # Homotopy equivalences between chain complexes
 --
--- In this file, we define the triangulated subcategory
--- `HomotopyCategory.subcategory_acyclic C` of the homotopy category of
--- cochain complexes in an abelian category `C`.
--- In the lemma `HomotopyCategory.quasi_iso-eq-tr_w-subcategory_acyclic` we obtain
--- that the class of quasiisomorphisms `HomotopyCategory.quasi_iso C (ComplexShape.up ℤ)`
--- consists of morphisms whose cone belongs to the triangulated subcategory
--- `HomotopyCategory.subcategory_acyclic C` of acyclic complexes.
+-- If `𝟘 ⟶ K₁ ⟶ K₂ ⟶ K₃ ⟶ 𝟘` is a degreewise short exact sequence of
+-- chain complexes, we show that `K₁ ⟶ K₂` is a homotopy equivalence
+-- iff `K₃` is contractible, and `K₂ ⟶ K₃` is a homotopy equivalence
+-- iff `K₁`.
 
-from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, has_nat_cast as Int-has_nat_cast
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_cancel_comm_monoid, AddGroup-to_add_cancel_monoid
-from mathlib.Algebra.Group.Int.Defs use
-    Int-add_comm_group, Int-add_comm_semigroup, Int-add_group, Int-add_monoid
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
+from mathlib.Algebra.Group.Defs use AddGroup-to_add_cancel_monoid
+from mathlib.Algebra.Group.Int.Defs use Int-add_group
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddCancelCommMonoid-to_add_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
     AddRightCancelMonoid-to_add_right_cancel_semigroup
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-has_one
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
-    AddLeftCancelSemigroup-to_is_left_cancel_add
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add
+from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_zero_hom
+from mathlib.Algebra.Homology.Embedding.Basic use ComplexShape-is_rel_iff_nat_int_embedding_down_nat
+from mathlib.Algebra.Homology.Embedding.Extend use
+    ComplexShape-Embedding-preserves_zero_morphisms_homological_complex
+use mathlib.Algebra.Homology.Embedding.ExtendHomotopy.Homotopy
 from mathlib.Algebra.Homology.HomologicalComplex use
-    CochainComplex, HomologicalComplex-category, HomologicalComplex-coded
-from mathlib.Algebra.Homology.HomotopyCategory use
-    HomotopyCategory, HomotopyCategory-category, HomotopyCategory-coded,
-    HomotopyCategory-has_zero_object, HomotopyCategory-preadditive, HomotopyCategoryᶜ
-from mathlib.Algebra.Homology.HomotopyCategory.HomologicalFunctor use
-    HomotopyCategory-is_homological_int_up_homology_functor
-from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated use HomotopyCategory-pretriangulated
-from mathlib.Algebra.Homology.HomotopyCategory.Shift use HomotopyCategory-has_shift
-from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence use
-    HomotopyCategory-shift_sequence_int_up_homology_functor
-from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use HomologicalComplex-HasHomology-of
-use mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex
-from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    Int-add_left_mono, is_right_cancel_add_of_add_right_reflect_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono-to_add_left_reflect_lt, IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
-    add_right_reflect_le_of_add_left_reflect_le
+    ChainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded,
+    HomologicalComplex-has_zero_hom', HomologicalComplex-has_zero_morphisms, HomologicalComplexᶜ
+from mathlib.Algebra.Homology.Homotopy use Homotopy, Homotopy-coded
+use mathlib.Algebra.Homology.HomotopyCategory.DegreewiseSplit.CochainComplex
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
 from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one
 from mathlib.Algebra.Ring.Int.Defs use Int-ring
-from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_binary_biproducts, Abelian-has_zero_object, Abelian-to_preadditive
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use IsZero
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.Triangulated.HomologicalFunctor use
-    Functor-is_closed_under_isomorphisms_homological_kernel,
-    Functor-is_triangulated_homological_kernel
-use mathlib.CategoryTheory.Triangulated.HomologicalFunctor.Functor
-from mathlib.CategoryTheory.Triangulated.Subcategory use
-    ObjectProperty-IsTriangulated-to_is_stable_under_shift,
-    ObjectProperty-is_compatible_with_shift_tr_w_int
+from mathlib.Base.Data use ℕ_coded
+use mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use HasBinaryBiproducts
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
 from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order
 from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le
-from mathlib.Prelude.Base use
-    Coded, El, El-encodes, eqv, iff_by, subst, sym, Π_congr, Π_encodes, ℤ, ℤ_coded, ≡_encodes, ◌↔◌,
-    ◌≡◌
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Base use Coded, El, Nonempty, subst, ℕ, ℤ_coded, ∃_encodes, ≡_encodes, 𝟘, ◌↔◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, IsIso-encodes,
-    Preadditive-preadditive_has_zero_morphisms, ◌ˢᵗ
+    Category, Preadditive, Preadditive-preadditive_has_zero_morphisms, 𝟙⟨◌⟩
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
-pub mod HomotopyCategory where
-  pub from mathlib.Algebra.Homology.HomotopyCategory.HomotopyCategory use
-      homology_functor, homology_functor_factors, quotient
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.HomotopyCategory use
-      additive_int_up_shift_functor
-  unfoldable pub from mathlib.Algebra.Homology.Localization.HomotopyCategory use quasi_iso
-mod Iso where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.Iso use IsZero-iff
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use ext
-  pub from mathlib.CategoryTheory.Shift.Localization.MorphismProperty use IsCompatibleWithShift
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms
-  pub from mathlib.CategoryTheory.Triangulated.Subcategory.ObjectProperty use
-      IsTriangulated, IsTriangulated-to_is_stable_under_shift, is_compatible_with_shift_tr_w_int,
-      tr_w
 
-pub mod HomotopyCategory where
-  -- The triangulated subcategory of `HomotopyCategory C (ComplexShape.up ℤ)` consisting
-  -- of acyclic complexes.
-  unfoldable pub subcategory_acyclic {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      → ObjectProperty ((HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ)) ˢᵗ)
-  subcategory_acyclic 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      Functor.homological_kernel (homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
+mod ComplexShape where
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use down
+  pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use embedding_down_nat
 
-  instance pub is_triangulated_int_up_subcategory_acyclic {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      → ObjectProperty.IsTriangulated
-          (HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ))
-          ⦃addC = additive_int_up_shift_functor C⦄
-          (subcategory_acyclic 𝒞)
-  unfolding subcategory_acyclic
-  is_triangulated_int_up_subcategory_acyclic C ⦃𝒞⦄ =
-      Functor.is_triangulated_homological_kernel (homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
-        ⦃addC = additive_int_up_shift_functor C⦄
+  pub mod Embedding where
+    pub from mathlib.Algebra.Homology.Embedding.Extend.ComplexShape.Embedding use extend_functor
+    pub from mathlib.Algebra.Homology.Embedding.Splitting.ComplexShape.Embedding use
+        splitting_extend
 
-  instance pub is_closed_under_isomorphisms_acyclic {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      → ObjectProperty.IsClosedUnderIsomorphisms
-          (HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ))
-          (subcategory_acyclic 𝒞)
-  unfolding subcategory_acyclic
-  is_closed_under_isomorphisms_acyclic C ⦃𝒞⦄ =
-      Functor.is_closed_under_isomorphisms_homological_kernel
-        (homology_functor 𝒞 (ComplexShape.up ℤ) (# 0))
+mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.Embedding.Extend.HomologicalComplex use
+      extend_map, extend_map-id, extend_map-zero
+  pub from mathlib.Algebra.Homology.Embedding.ExtendHomotopy.HomologicalComplex use
+      homotopy_equivalences-extend_map_iff
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
+      eval, preserves_zero_morphisms_eval
+  pub from mathlib.Algebra.Homology.Homotopy.HomologicalComplex use homotopy_equivalences
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    pub mem-subcategory_acyclic_iff : (X : HomotopyCategory 𝒞 (ComplexShape.up ℤ))
-        → El (subcategory_acyclic 𝒞 X)
-          ↔ ((n : ℤ) → IsZero 𝒞 ((homology_functor 𝒞 (ComplexShape.up ℤ) n).obj X))
-    unfolding subcategory_acyclic
-    mem-subcategory_acyclic_iff X =
-        Functor.mem-homological_kernel_iff (homology_functor 𝒞 _ (# 0)) X
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map
+  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Splitting
 
-    pub quotient-obj-mem-subcategory_acyclic_iff_ExactAt : (K : CochainComplex 𝒞 ℤ)
-        → El (subcategory_acyclic 𝒞 ((quotient 𝒞 (ComplexShape.up ℤ)).obj K))
-          ↔ ((n : ℤ) → HomologicalComplex.ExactAt K n)
-    quotient-obj-mem-subcategory_acyclic_iff_ExactAt K = Iff.trans (mem-subcategory_acyclic_iff _) (
-        Π_congr λ n.
-          Iff.trans (Iso.IsZero-iff (Iso.app (homology_functor_factors 𝒞 (ComplexShape.up ℤ) n) K))
-            (Iff.symm (HomologicalComplex.ExactAt.iff_IsZero-homology K n)))
+pub mod ChainComplex where
+  pub homotopy_equivalences-short_complex_f_iff_of_degreewise_split-preserves_zero_morphisms {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (n : ℕ)
+      → Functor.PreservesZeroMorphisms (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
+  homotopy_equivalences-short_complex_f_iff_of_degreewise_split-preserves_zero_morphisms C n =
+      HomologicalComplex.preserves_zero_morphisms_eval C (ComplexShape.down ℕ) n
 
-    pub quotient-obj-mem-subcategory_acyclic_iff_Acyclic : (K : CochainComplex 𝒞 ℤ)
-        → El (subcategory_acyclic 𝒞 ((quotient 𝒞 (ComplexShape.up ℤ)).obj K))
-          ↔ HomologicalComplex.Acyclic K
-    quotient-obj-mem-subcategory_acyclic_iff_Acyclic K =
-        Iff.trans (quotient-obj-mem-subcategory_acyclic_iff_ExactAt K)
-          (HomologicalComplex.Acyclic.fold, HomologicalComplex.Acyclic.unfold)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ ⦃bbC : HasBinaryBiproducts 𝒞⦄ (S : ShortComplex (ChainComplexᶜ 𝒞 ℕ))
+      (σ : (n : ℕ)
+        → ShortComplex.Splitting (
+            ShortComplex.map S
+              (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
+              ⦃pzmF = homotopy_equivalences-short_complex_f_iff_of_degreewise_split-preserves_zero_morphisms
+                C n⦄)) where
+    pub homotopy_equivalences-short_complex_f_iff_of_degreewise_split :
+        El (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.down ℕ) S.X₁ S.X₂ S.f)
+        ↔ Nonempty (Homotopy (𝟙⟨ ChainComplexᶜ 𝒞 ℕ ⟩ S.X₃) 𝟘)
+    homotopy_equivalences-short_complex_f_iff_of_degreewise_split =
+        let E = ComplexShape.embedding_down_nat in
+        let N = HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) in
+        let G = Homotopy (𝟙⟨ N ⟩ S.X₃) 𝟘 in
+        Iff.trans (Iff.symm (HomologicalComplex.homotopy_equivalences-extend_map_iff S.f E)) (
+          Iff.trans
+            (CochainComplex.homotopy_equivalences-short_complex_f_iff_of_Splitting
+              (ShortComplex.map S (ComplexShape.Embedding.extend_functor E 𝒞))
+              (ComplexShape.Embedding.splitting_extend E {S = S} σ))
+            (Equiv.Nonempty-congr (
+              subst (λ a. Homotopy a 𝟘 ≃ G) (HomologicalComplex.extend_map-id S.X₃ E)
+                (subst (λ b. Homotopy (HomologicalComplex.extend_map (𝟙⟨ N ⟩ S.X₃) E) b ≃ G)
+                  (HomologicalComplex.extend_map-zero S.X₃ S.X₃ E)
+                  (Equiv.symm (Homotopy.extend_equiv 𝒞 E))))))
 
-  pub quasi_iso-eq-tr_w-subcategory_acyclic {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      → quasi_iso 𝒞 (ComplexShape.up ℤ)
-        ≡ ObjectProperty.tr_w
-            (HomotopyCategoryᶜ 𝒞 (ComplexShape.up ℤ))
-            ⦃addC = additive_int_up_shift_functor C⦄
-            (subcategory_acyclic 𝒞)
-  unfolding subcategory_acyclic quasi_iso
-  quasi_iso-eq-tr_w-subcategory_acyclic C ⦃𝒞⦄ = MorphismProperty.ext _ _ λ _ _ f. Iff.symm (iff_by (
-      eqv (
-        Functor.mem-homological_kernel-tr_w_iff (homology_functor 𝒞 _ (# 0))
-          ⦃addC = additive_int_up_shift_functor C⦄ f)))
-
-  instance pub is_compatible_with_shift_int_up_quasi_iso {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      → MorphismProperty.IsCompatibleWithShift (quasi_iso 𝒞 (ComplexShape.up ℤ)) ℤ
-  is_compatible_with_shift_int_up_quasi_iso C ⦃𝒞⦄ =
-      subst (λ W. MorphismProperty.IsCompatibleWithShift W ℤ)
-        (sym (quasi_iso-eq-tr_w-subcategory_acyclic C))
-        (ObjectProperty.is_compatible_with_shift_tr_w_int ⦃addC = additive_int_up_shift_functor C⦄
-          (subcategory_acyclic 𝒞)
-          ⦃susP = ObjectProperty.IsTriangulated-to_is_stable_under_shift
-            ⦃addC = additive_int_up_shift_functor C⦄⦄)
-
-pub from HomotopyCategory use
-    is_triangulated_int_up_subcategory_acyclic as HomotopyCategory-is_triangulated_int_up_subcategory_acyclic,
-    is_closed_under_isomorphisms_acyclic as HomotopyCategory-is_closed_under_isomorphisms_acyclic,
-    is_compatible_with_shift_int_up_quasi_iso as HomotopyCategory-is_compatible_with_shift_int_up_quasi_iso
+    pub homotopy_equivalences-short_complex_g_iff_of_degreewise_split :
+        El (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.down ℕ) S.X₂ S.X₃ S.g)
+        ↔ Nonempty (Homotopy (𝟙⟨ ChainComplexᶜ 𝒞 ℕ ⟩ S.X₁) 𝟘)
+    homotopy_equivalences-short_complex_g_iff_of_degreewise_split =
+        let E = ComplexShape.embedding_down_nat in
+        let N = HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) in
+        let G = Homotopy (𝟙⟨ N ⟩ S.X₁) 𝟘 in
+        Iff.trans (Iff.symm (HomologicalComplex.homotopy_equivalences-extend_map_iff S.g E)) (
+          Iff.trans
+            (CochainComplex.homotopy_equivalences-short_complex_g_iff_of_Splitting
+              (ShortComplex.map S (ComplexShape.Embedding.extend_functor E 𝒞))
+              (ComplexShape.Embedding.splitting_extend E {S = S} σ))
+            (Equiv.Nonempty-congr (
+              subst (λ a. Homotopy a 𝟘 ≃ G) (HomologicalComplex.extend_map-id S.X₁ E)
+                (subst (λ b. Homotopy (HomologicalComplex.extend_map (𝟙⟨ N ⟩ S.X₁) E) b ≃ G)
+                  (HomologicalComplex.extend_map-zero S.X₁ S.X₁ E)
+                  (Equiv.symm (Homotopy.extend_equiv 𝒞 E))))))

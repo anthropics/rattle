@@ -1,290 +1,323 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What an operation may cost, and where the helpers of a bound definition are found.
-use super::*;
-use crate::{globals, laws};
-use std::collections::{HashMap, HashSet, VecDeque};
+//! Bindings are checked: the item has to satisfy laws.rs, with every seal open.
+use crate::prelude::*;
+use crate::{check, cof, data, globals, laws, level, native};
 
-#[derive(Default)]
-pub struct State {
-    /// the aux of the sorts of the three extensions
-    sorts: [u64; 3],
-    used: u128,
-    /// of each operation, a definition whose reads this task has noted
-    noted: [u32; 15],
-    seen: HashSet<u64>,
-    ways: VecDeque<(usize, usize)>,
-    now: (usize, usize),
-    /// of each definition that was met, its type as laws.rs writes it
-    types: HashMap<u64, u64>,
-    /// the root's body, if that is another definition
-    alias: Option<u64>,
+/// The item that is to be bound, as a constant, and the sorts that it leads to; `n` stands in for one that it does not.
+pub struct Site {
+    pub cx: T,
+    pub root: T,
+    pub op: u64,
+    pub n: T,
+    pub o: T,
+    pub c: T,
+    pub t: T,
 }
 
-impl State {
-    pub fn begin_task(&mut self) {
-        self.noted = [0; 15]
-    }
-}
-
-/// The names of the definitions for which an extension's operations are meant, by number.
-pub fn operations(extension: &str) -> Vec<&'static str> {
-    macro_rules! names { ($($n:literal)*) => { vec![$(concat!("Prim.Native.", $n)),*] } }
-    match extension {
-        "nat" => {
-            names!("Nat.◌+◌" "Nat.◌*◌" "Nat.◌-◌" "Nat.◌/◌" "Nat.◌%◌" "Nat.compare" "Nat.◌^◌" "Nat.min" "Nat.max"
-            "Nat.bit_and" "Nat.bit_or" "Nat.bit_xor" "Nat.shift_left" "Nat.shift_right" "Nat.log2")
-        }
-        "char" => names!("Char.len_utf8"),
-        "string" => {
-            names!("String.◌++◌" "String.len" "String.count" "String.compare" "String.char_at" "String.slice" "String.find")
-        }
-        _ => vec![],
-    }
-}
-
-pub fn operation(g: &G, ext: u64, k: u64) -> u8 {
-    match (ext, k) {
-        _ if is_none(globals::find(g, NAT, ext)) => stop(Stop::No(INTERNAL)),
-        (EXT_NAT, 0..=14) => OP_ADD + k as u8,
-        (EXT_CHAR, 0) => OP_WIDTH,
-        (EXT_STRING, 0..=6) => OP_APPEND + k as u8,
-        _ => stop(Stop::No(INTERNAL)),
-    }
-}
-
-#[inline(always)]
-pub fn arity(bound: u64) -> usize {
-    match (bound % 32) as u8 {
-        0 => 0,
-        OP_LOG2 | OP_WIDTH | OP_LEN | OP_COUNT => 1,
-        OP_SLICE => 3,
-        _ => 2,
-    }
-}
-
-#[inline(always)]
-pub fn is_short(op: u8, x: u64, y: u64) -> bool {
-    match op {
-        OP_ADD => x.checked_add(y).is_some(),
-        OP_MUL => x.checked_mul(y).is_some(),
-        OP_POW => x == 2 && y < 64,
-        OP_SHL => y < 64 && y <= x.leading_zeros().into(),
-        OP_SHR => y < 64,
-        OP_LOG2 => false,
-        _ => true,
-    }
-}
-
-#[inline(always)]
-pub fn answered(a: &mut Advice, c: T, answer: T) {
-    if !is_none(answer) {
-        door::read(a, APP, aux(c));
-        door::read(a, NAT, EXT_NAT);
-    }
-}
-
-/// A literal of this extension was met.
-#[inline(always)]
-pub fn met(a: &mut Advice, ext: u64) {
-    door::read(a, NAT, ext)
-}
-
-/// The place and value of a numeral's highest digit that is not 0.
-fn highest(v: T) -> (usize, u64) {
-    if tag(v) == NAT {
-        return (0, aux(v));
-    }
-    (0..len(kid(v, 0)))
-        .map(|k| (k, aux(kid(kid(v, 0), k))))
-        .rfind(|it| it.1 != 0)
-        .unwrap_or((0, 0))
-}
-
-fn bits(v: T) -> u64 {
-    let (below, last) = highest(v);
-    48 * below as u64 + 64 - u64::from(last.leading_zeros())
-}
-
-fn is_power_of_two(v: T) -> bool {
-    let (below, last) = highest(v);
-    last.is_power_of_two() && (0..below).all(|k| aux(kid(kid(v, 0), k)) == 0)
-}
-
-/// The work of an operation; none if its answer or its count is too wide.
-fn cost(op: u8, x: T, y: T) -> Option<u64> {
-    let (m, n) = (bits(x) / 64 + 1, bits(y) / 64 + 1);
-    let count = (tag(y) == NAT).then(|| aux(y));
-    let words = |bits: Option<u64>| bits.filter(|&all| all <= 1 << 30).map(|all| all / 64 + 1);
-    Some(match op {
-        OP_MUL | OP_DIV | OP_MOD if !is_power_of_two(y) => m + n + m * n / 16,
-        OP_POW if bits(x) == 2 && is_power_of_two(x) => words(count)?,
-        OP_POW if bits(x) > 1 => words(bits(x).checked_mul(count?)).map(|w| w + w * w / 48)?,
-        OP_SHL if bits(x) > 0 => words(bits(x).checked_add(count?))?,
-        // (wide::arith panics at a count past 32 bits)
-        OP_SHR if count.is_some_and(|by| (1 << 32..bits(x)).contains(&by)) => return None,
-        _ => m + n,
-    })
-}
-
-#[inline(never)]
-fn is_cheap(a: &mut Advice, op: u8, x: T, y: T) -> bool {
-    cost(op, x, y)
-        .filter(|&work| work < 32)
-        .inspect(|work| a.spent += 2 + work)
-        .is_some()
-}
-
-#[inline(always)]
-pub fn at_sight(a: &mut Advice, c: T, bound: u64, x: T, y: T) -> bool {
-    let op = (bound % 32) as u8;
-    let cheap =
-        tag(x) == NAT && tag(y) == NAT && is_short(op, aux(x), aux(y)) || is_cheap(a, op, x, y);
-    if cheap && std::mem::replace(&mut a.native.noted[op as usize], aux(c) as u32) != aux(c) as u32
-    {
-        answered(a, c, c);
-    }
-    cheap
-}
-
-/// Charges for the operation. False: a trial is cut short by it.
-pub fn affords(a: &mut Advice, bound: u64, x: T, y: T) -> bool {
-    match cost((bound % 32) as u8, x, y) {
-        Some(work) if work < 64 || a.spent.saturating_add(work) <= a.until => {
-            tick(a, work);
-            true
-        }
-        None if a.until == u64::MAX => stop(Stop::Limit(2)),
-        _ => {
-            a.spent = a.spent.max(a.until + 1);
-            false
-        }
-    }
-}
-
-pub fn begin_binding(a: &mut Advice, g: &G, ext: u64, own: u64, op: u8, root: T) {
-    let row = |x| globals::find(g, NAT, x);
-    let mut sorts = [0, 1, 2].map(|x| {
-        if is_none(row(x)) {
-            u64::MAX
+/// A part of a text, or of the item that it names; or none.
+fn next_to(m: &mut M, g: &G, cx: T, t: T, k: usize) -> T {
+    if tag(t) == DEF {
+        if k == 0 {
+            globals::type_text(m, g, t)
         } else {
-            aux(row(x)) * PAIR
+            globals::body_text(m, g, cx, t)
         }
-    });
-    if if op == 0 {
-        sorts.contains(&own) || !is_none(row(ext))
+    } else if tag(t) == DATA {
+        assert!(closed(t) && aux(t) % PAIR == 0 && k < 2);
+        data::con_type(m, g, t, aux(t) + k as u64)
     } else {
-        crate::native::binding(g, root) != 0
-    } {
-        refuse(INTERNAL)
+        assert!(
+            tag(t) != FVAR && (tag(t) < STATIC || tag(t) >= BINDERS) && (k == 0 || !is_closure(t))
+        );
+        kid(t, k)
     }
-    sorts[ext as usize] = own;
-    let text = [laws::of_sort(ext), laws::of_operation(op)].concat();
-    let used = text
-        .iter()
-        .filter(|c| !b" ()=NOCTU".contains(c))
-        .fold(0, |all, c| all | 1 << c);
-    a.native = State {
-        sorts,
-        used,
-        ..State::default()
-    };
 }
 
-pub fn is_used(a: &Advice, ch: u8) -> bool {
-    a.native.used >> ch & 1 == 1
+/// Texts that the item leads to. Whatever table has the item has all that they name.
+fn explore(m: &mut M, g: &G, cx: T, root: T) -> Vec<T> {
+    let mut near = Vec::new();
+    near.push(root);
+    while advice::native::explores(&mut m.adv, g, &near) {
+        let t = next_to(
+            m,
+            g,
+            cx,
+            near[advice::native::source(&m.adv)],
+            advice::native::way(&m.adv),
+        );
+        assert!(!is_none(t));
+        near.push(t);
+    }
+    near
 }
 
-fn code_of(s: &State, ty: T, depth: u32) -> u64 {
-    match tag(ty) {
-        DATA => s
-            .sorts
-            .iter()
-            .position(|&x| x == aux(ty))
-            .map_or(2, |x| [1, 3, 4][x]),
-        UNIV => 5,
-        PI if depth < 8 => {
-            let dom = match code_of(s, kid(ty, 0), depth + 1) {
-                11 => 6,
-                111 => 7,
-                other => other.min(9),
-            };
-            dom + 10 * code_of(s, kid(ty, 1), depth + 1)
+fn pick(m: &mut M, g: &G, near: &Vec<T>, ch: u8) -> T {
+    let t = near[advice::native::pick(&m.adv, g, near, ch)];
+    assert!(closed(t) && top(t) == 0);
+    t
+}
+
+fn pick_sort(m: &mut M, g: &G, near: &Vec<T>, ch: u8) -> T {
+    let t = pick(m, g, near, ch);
+    want(
+        tag(t) == DATA && aux(t) % PAIR == 0 && len(kid(t, 0)) == 0,
+        INVALID_SIGNATURE,
+    );
+    t
+}
+
+fn sort_at(m: &mut M, s: &Site, k: u64) -> T {
+    match k {
+        1 => s.n,
+        2 => s.o,
+        3 => s.c,
+        4 => s.t,
+        5 => level::zero(m),
+        6 => mk2(m, PI, 0, s.n, s.n),
+        7 => {
+            let rest = mk2(m, PI, 0, s.n, s.n);
+            mk2(m, PI, 0, s.n, rest)
         }
-        _ => 9,
+        _ => panic!(),
     }
 }
 
-/// Looks at the text that was found last. False if no way is left.
-pub fn explores(a: &mut Advice, g: &G, near: &Vec<T>) -> bool {
-    let (s, at) = (&mut a.native, near.len() - 1);
-    let (t, from) = (near[at], near[s.now.0]);
-    if at > 0 && tag(from) == DEF && s.now.1 == 0 {
-        s.types.insert(aux(from), code_of(s, t, 0));
+fn type_at(m: &mut M, s: &Site, code: u64) -> T {
+    let a = sort_at(m, s, code % 10);
+    if code < 10 {
+        return a;
     }
-    if s.now == (0, 1) && tag(t) == DEF {
-        s.alias = Some(aux(t));
+    let b = type_at(m, s, code / 10);
+    mk2(m, PI, 0, a, b)
+}
+
+fn two_fields(m: &mut M, con: u64) -> T {
+    let a = mk0(m, BVAR, 1);
+    let b = mk0(m, BVAR, 0);
+    mk2(m, CON, con, a, b)
+}
+
+fn two_lams(m: &mut M, body: T) -> T {
+    let inner = mk1(m, LAM, 0, body);
+    mk1(m, LAM, 0, inner)
+}
+
+fn constructor(m: &mut M, s: &Site, code: u64, k: u64) -> T {
+    match code {
+        1 => mk0(m, CON, aux(s.n)),
+        2 => mk0(m, CON, aux(s.o) + k),
+        4 => mk0(m, CON, aux(s.t)),
+        11 => {
+            let x = mk0(m, BVAR, 0);
+            let body = mk1(m, CON, aux(s.n) + 1, x);
+            mk1(m, LAM, 0, body)
+        }
+        443 => {
+            let body = two_fields(m, aux(s.t) + 1);
+            two_lams(m, body)
+        }
+        _ => panic!(),
     }
-    let ways = match tag(t) {
-        _ if !s.seen.insert(store::word(t)) || at > 1 << 14 => 0..0,
-        DEF => {
-            0..if crate::native::binding(g, t) == 0 {
-                2
+}
+
+fn earlier(m: &mut M, g: &G, s: &Site, near: &Vec<T>, ch: u8, op: u64) -> T {
+    let c = pick(m, g, near, ch);
+    let bound = native::binding(g, c);
+    want(bound % 32 == op, INVALID_SIGNATURE);
+    if op == 6 || op == 20 {
+        want(bound / 32 * PAIR == aux(s.o), INVALID_SIGNATURE);
+    }
+    c
+}
+
+fn equal(m: &mut M, g: &G, cx: T, ty: T, a: T, b: T) {
+    let ty = at_levels(m, none(), ty);
+    let a = at_levels(m, none(), a);
+    let b = at_levels(m, none(), b);
+    want(knot::conv(m, g, cx, ty, a, b), INVALID_SIGNATURE);
+}
+
+fn itself(m: &mut M, g: &G, s: &Site, ty: T) -> T {
+    let own = knot::type_of(m, g, s.cx, s.root);
+    assert!(!is_none(own));
+    want(knot::conv_ty(m, g, s.cx, own, ty), INVALID_SIGNATURE);
+    s.root
+}
+
+/// What a letter stands for, which has the letter's type.
+fn meaning(m: &mut M, g: &G, s: &Site, near: &Vec<T>, ch: u8) -> T {
+    let (kind, code, n) = laws::letter(ch);
+    let ty = type_at(m, s, code);
+    check::is_type(m, g, s.cx, ty);
+    let t = match kind {
+        0 => return fvar(m, ch as u64, ty),
+        1 => mk0(m, NAT, n),
+        2 => constructor(m, s, code, n),
+        3 => {
+            if n == s.op {
+                itself(m, g, s, ty)
             } else {
-                1
+                earlier(m, g, s, near, ch, n)
             }
         }
-        DATA if aux(t) == s.sorts[1] => 0..1,
-        DATA if aux(t) == s.sorts[2] => 1..2,
-        CLO | WCLO => 0..1,
-        APP | CASES | PI | LAM | LAMP | LET | THE | CON | CON1 | TUPLE => 0..len(t),
-        _ => 0..0,
-    };
-    s.ways.extend(ways.map(|k| (at, k)));
-    s.ways.pop_front().map(|way| s.now = way).is_some()
-}
-
-pub fn source(a: &Advice) -> usize {
-    a.native.now.0
-}
-
-pub fn way(a: &Advice) -> usize {
-    a.native.now.1
-}
-
-/// The place of the text that a letter is likely to mean.
-pub fn pick(a: &Advice, g: &G, near: &Vec<T>, ch: u8) -> usize {
-    let s = &a.native;
-    let first = |test: &dyn Fn(T) -> bool| near.iter().position(|&t| test(t));
-    let sort = |k| first(&|t| tag(t) == DATA && code_of(s, t, 0) == k);
-    let typed = |t, code| tag(t) == DEF && s.types.get(&aux(t)) == Some(&code);
-    let bound = |t| crate::native::binding(g, t);
-    let found = match ch {
-        b'O' if let Some(at) = first(&|t| bound(t) % 32 == 6) => {
-            first(&|t| tag(t) == DATA && aux(t) == bound(near[at]) / 32 * PAIR)
+        4 => pick(m, g, near, ch),
+        5 => {
+            assert!(aux(s.c) == native::first(g, EXT_CHAR));
+            mk0(m, CHAR, 0)
         }
-        b'N' | b'O' | b'C' | b'T' => sort(laws::sort(ch)).or(sort(1)),
-        b'u' => first(&|t| matches!(tag(t), RECORD | RECTY) && !has_params(t)),
-        b'Z' | b'F' => first(&|t| tag(t) == APP && len(t) > 2 && typed(kid(t, 0), 11176))
-            .and_then(|at| first(&|t| same(t, kid(near[at], if ch == b'Z' { 1 } else { 2 })))),
-        _ => match laws::letter(ch) {
-            (3, _, op) => first(&|t| bound(t) % 32 == op),
-            (_, code, _) => first(&|t| {
-                typed(t, code) && bound(t) == 0 && !same(t, near[0]) && s.alias != Some(aux(t))
-            }),
-        },
+        _ => panic!(),
     };
-    found.unwrap_or_else(|| stop(Stop::No(INVALID_SIGNATURE)))
+    check::definition(m, g, s.cx, ty, t);
+    t
 }
 
-/// Counts the steps of `chars::find`, which tries `t` at each place of `s`.
-pub fn search(a: &mut Advice, s: &Vec<u64>, t: &Vec<u64>) {
-    for k in 0..s.len() {
-        let alike = s[k..].iter().zip(t).take_while(|(x, y)| x == y).count();
-        tick(a, alike as u64 / 16);
-        if alike == t.len() {
-            return;
-        }
+/// A LIST of what each letter stands for, or none.
+#[expect(unused_variables)]
+fn meanings(m: &mut M, g: &G, s: &Site, near: &Vec<T>, ext: u64) -> T {
+    let mut all = buffer(m);
+    let mut ch = 0u8;
+    while ch < 128 {
+        let t = if advice::native::is_used(&m.adv, ch) {
+            meaning(m, g, s, near, ch)
+        } else {
+            none()
+        };
+        all.push(t);
+        ch += 1;
     }
+    finish(m, LIST, 0, all)
+}
+
+fn applied(m: &mut M, f: T, a: T) -> T {
+    if is_none(f) { a } else { mk2(m, APP, 0, f, a) }
+}
+
+fn known(all: T, ch: u8) -> T {
+    let t = kid(all, ch as usize);
+    assert!(!is_none(t));
+    t
+}
+
+/// One more letter of the laws. `now` is the term that is being read, and `outer` a CONS list of those around it.
+fn read(m: &mut M, g: &G, s: &Site, all: T, ch: u8, now: T, outer: T) -> (T, T) {
+    if ch == b' ' {
+        (now, outer)
+    } else if ch == b'(' || ch == b'=' {
+        (none(), mk2(m, CONS, 0, now, outer))
+    } else if ch == b')' {
+        (applied(m, kid(outer, 0), now), kid(outer, 1))
+    } else if laws::sort(ch) != 0 {
+        let ty = sort_at(m, s, laws::sort(ch));
+        equal(m, g, s.cx, ty, kid(outer, 0), now);
+        (none(), none())
+    } else {
+        (applied(m, now, known(all, ch)), outer)
+    }
+}
+
+fn obeys(m: &mut M, g: &G, s: &Site, all: T, text: &Vec<u8>) {
+    let mut now = none();
+    let mut outer = none();
+    let mut i = 0;
+    while i < text.len() {
+        let (a, b) = read(m, g, s, all, text[i], now, outer);
+        now = a;
+        outer = b;
+        i += 1;
+    }
+}
+
+/// `(n : N) → P n → result`
+fn over_fields(m: &mut M, s: &Site, all: T, result: T) -> T {
+    let n = mk0(m, BVAR, 0);
+    let proof = mk2(m, APP, 0, known(all, b'P'), n);
+    let rest = mk2(m, PI, 0, proof, result);
+    mk2(m, PI, 0, s.n, rest)
+}
+
+/// `k` is the first field of a character.
+fn code(m: &mut M, g: &G, s: &Site, all: T) {
+    let ty = over_fields(m, s, all, s.n);
+    let c = two_fields(m, aux(s.c));
+    let left = mk2(m, APP, 0, known(all, b'k'), c);
+    let left = two_lams(m, left);
+    let right = mk0(m, BVAR, 1);
+    let right = two_lams(m, right);
+    check::is_type(m, g, s.cx, ty);
+    check::definition(m, g, s.cx, ty, left);
+    check::definition(m, g, s.cx, ty, right);
+    equal(m, g, s.cx, ty, left, right);
+}
+
+/// A character is a number with an element of `P`, and the empty record is an element of `u`.
+fn characters(m: &mut M, g: &G, s: &Site, all: T) {
+    let unit = native::unit(m);
+    check::definition(m, g, s.cx, known(all, b'u'), unit);
+    let ty = over_fields(m, s, all, s.c);
+    let c = two_fields(m, aux(s.c));
+    let c = two_lams(m, c);
+    check::definition(m, g, s.cx, ty, c);
+    if !is_none(kid(all, 107)) {
+        code(m, g, s, all);
+    }
+}
+
+/// The sort of extension `x` is `found`, if that matters to `ext`, whose own is `own`.
+fn is_sort(g: &G, x: u64, ext: u64, own: u64, found: T) {
+    if x < ext {
+        want(aux(found) == native::first(g, x), INVALID_SIGNATURE);
+    } else if x == ext {
+        want(aux(found) == own, INVALID_SIGNATURE);
+    }
+}
+
+/// Checks the laws. The answer is the id of the type of orderings.
+fn lawful(m: &mut M, g: &G, ext: u64, own: u64, op: u8, root: T) -> u64 {
+    advice::native::begin_binding(&mut m.adv, g, ext, own, op, root);
+    let cx = cof::unsealed(m);
+    let near = explore(m, g, cx, root);
+    let n = pick_sort(m, g, &near, b'N');
+    let o = pick_sort(m, g, &near, b'O');
+    let c = pick_sort(m, g, &near, b'C');
+    let t = pick_sort(m, g, &near, b'T');
+    is_sort(g, EXT_NAT, ext, own, n);
+    is_sort(g, EXT_CHAR, ext, own, c);
+    is_sort(g, EXT_STRING, ext, own, t);
+    let s = Site {
+        cx,
+        root,
+        op: op as u64,
+        n,
+        o,
+        c,
+        t,
+    };
+    let all = meanings(m, g, &s, &near, ext);
+    obeys(m, g, &s, all, &laws::of_sort(ext));
+    obeys(m, g, &s, all, &laws::of_operation(op));
+    if ext != EXT_NAT {
+        characters(m, g, &s, all);
+    }
+    aux(o) / PAIR
+}
+
+/// Part 6, as a task. After it a NAT of aux `id` may stand under (NAT, ext).
+pub fn sort(m: &mut M, g: &G, ext: u64, id: u64) -> u64 {
+    let levels = mk0(m, LIST, 0);
+    let root = mk1(m, DATA, id * PAIR, levels);
+    let cx = cof::unsealed(m);
+    check::is_type(m, g, cx, root);
+    lawful(m, g, ext, id * PAIR, 0, root);
+    id
+}
+
+/// Part 7, as a task. After it a NAT whose aux is the answer may stand under (APP, id).
+pub fn op(m: &mut M, g: &G, ext: u64, k: u64, id: u64) -> u64 {
+    let op = advice::native::operation(g, ext, k);
+    assert!(0 < op && op < 24 && ext == crate::numeral::order(op as u64, 16));
+    let levels = mk0(m, LIST, 0);
+    let root = mk1(m, DEF, id, levels);
+    lawful(m, g, ext, native::first(g, ext), op, root) * 32 + op as u64
 }

@@ -1,17 +1,21 @@
--- expect: reject [IndexEquationNotSolved] f
--- message: cannot solve the index equation `suc m` = `a`
--- code: match-no-step-solves-the-equation f
+-- expect: reject [UnreachableClause] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `suc m ≗ a` is stuck on a variable of the context, which an `elim` expression does not solve (matches §12.2). The match is refused
--- there. What stands behind that equation is not looked at (§7.0): here `suc k ≗ suc zero`, no clash; in
--- ACaseIsRefutedPastAnEquationStuckOnARigidVariable a clash, and the verdict is the same.
+-- also: [UnreachableClause] g
+-- message: clause 3 can never apply: those above it take every value that it matches
+-- code: match-clause-covers-nothing f
+-- A catch-all must cover a case (matches §4.9).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data T : ℕ → ℕ → ℕ → Type 0 where
-  both : {m n k : ℕ} → T (suc m) (suc n) (suc k)
-  other : {m n k : ℕ} → T m n k
 
-abbrev f : (a b : ℕ) → T a b (suc zero) → ℕ
-f a b v = elim v [ other ↦ zero ]
+data Color : Type 0 where
+  red green blue : Color
+
+f : ℕ → ℕ
+f zero = zero
+f (suc n) = n
+f _ = zero
+
+g : ℕ → ℕ
+g n = elim n as (λ _. ℕ) [ zero ↦ zero | suc k ↦ k | _ ↦ zero ]

@@ -1,481 +1,295 @@
--- Copyright (c) 2025 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2022 Justin Thomas. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Justin Thomas
 -- Modified by Anthropic, 2026-12-13
 --
--- # Uncurrying alternating maps
+-- # Annihilating Ideal
 --
--- Given a function `f` which is linear in the first argument and is alternating form in the other
--- `n` arguments, this file defines an alternating form `AlternatingMap.alternatize_uncurry_fin f`
--- in `n + 1` arguments.
+-- Given a commutative ring `R` and an `R`-algebra `A`,
+-- every element `a : A` defines
+-- an ideal `Polynomial.ann_ideal a ⊆ R [X]`.
+-- Simply put, this is the set of polynomials `p` where
+-- the polynomial evaluation `p a` is 0.
 --
--- This function is given by
--- `AlternatingMap.alternatize_uncurry_fin f v ≡ ∑ λ (i : Fin (n + 1)). (- 𝟙) ^ i • f (v i)
--- (Fin.remove_nth i v)`
+-- ## Special case where the ground ring is a field
 --
--- Given an alternating map `f` of `n + 1` arguments, each term in the sum above written for
--- `AlternatingMap.curry_left f` equals the original map, thus
--- `AlternatingMap.alternatize_uncurry_fin (AlternatingMap.curry_left f) ≡ (n + 1) • f`.
+-- In the special case that `R` is a field, we use the notation `R ≡ 𝕜`. Here `𝕜 [X]` is a PID, so
+-- there is a polynomial `g ∈ Polynomial.ann_ideal 𝕜 a` which generates the ideal. We show that if
+-- this generator is chosen to be monic, then it is the minimal polynomial of `a`, as defined in
+-- `mathlib.FieldTheory.Minpoly`.
 --
--- We do not multiply the result of `AlternatingMap.alternatize_uncurry_fin` by `(n + 1) ⁻¹`
--- so that the construction works for `R`-multilinear maps over any commutative ring `R`,
--- not only a field of characteristic zero.
+-- ## Special case: endomorphism algebra
 --
--- ## Main results
---
--- - `AlternatingMap.alternatize_uncurry_fin-curry_left`:
---   the round-trip formula for currying/uncurrying, see above.
---
--- - `AlternatingMap.alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_of_symmetric`:
---   If `f` is a symmetric bilinear map taking values in the space of alternating maps,
---   then the twice uncurried `f` is zero.
+-- Given an `R`-module `M` (`⦃_ : AddCommGroup M⦄ ⦃_ : Module R M⦄`)
+-- there are some common specializations which may be more familiar.
+-- * Example 1: `A ≡ M →ₗ⟨ R ⟩ M`, the endomorphism algebra of an `R`-module M.
+-- * Example 2: `A` = n × n matrices with entries in `R`.
 
-from mathlib.Algebra.Arithmetic.Int use ℤ#
-use mathlib.Algebra.Arithmetic.NatLemmas as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈, ∑◌
-from mathlib.Algebra.BigOperators.Pi use sum_apply
-from mathlib.Algebra.Group.Action.Defs use
-    SMulCommClass, SemigroupAction-to_smul, mul-smul, one-smul, smul-smul, smul_comm
-use mathlib.Algebra.Group.Action.Units.Units
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, neg-add_cancel,
-    sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
-    InvolutiveNeg-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, ZSMul-to_smul, sub-eq-add-neg
-from mathlib.Algebra.Group.Int.Defs use Int-monoid, Int-semigroup
-from mathlib.Algebra.Group.IsApply use smul_apply, zero_apply
+from mathlib.Algebra.Algebra.Basic use Module-End-algebra
+from mathlib.Algebra.Algebra.Defs use Algebra
+use mathlib.Algebra.Algebra.Hom.Algebra
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.Field.Defs use
+    DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield-to_comm_semiring
+from mathlib.Algebra.Group.Defs use AddCommGroup, AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Group.DivInvMonoid use InvOneClass-to_inv
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid, Monoid,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, one-pow, pow-add, pow-mul,
-    pow-mul', sq
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.Group.Units.Defs use Units-computes
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddGroup-int_smul_comm_class, DistribMulAction, SMulZeroClass-to_smul, smul-add, smul-neg,
-    smul-sub, smul-zero
-use mathlib.Algebra.GroupWithZero.Action.Defs.AddGroup
-from mathlib.Algebra.Module.Defs use Module, neg-one-smul, neg-smul
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ⟦◌⟧₂
-from mathlib.Algebra.Ring.Commute use neg-one-pow-two
+    AddCancelMonoid-to_is_cancel_add, AddCommMonoid-to_add_monoid, AddZero-to_zero,
+    CommMonoid-to_monoid
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+use mathlib.Algebra.GroupWithZero.Associated.Associated
+from mathlib.Algebra.GroupWithZero.Basic use inv-eq-zero
+from mathlib.Algebra.GroupWithZero.Defs use
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    SemigroupWithZero-to_semigroup, mul-eq-zero, mul-ne-zero_iff
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.LinearMap.End use
+    Module-End-apply_is_scalar_tower, Module-End-apply_module
+from mathlib.Algebra.Polynomial.Basic use ◌[X], 𝐂◌
+from mathlib.Algebra.Polynomial.FieldDivision use Polynomial-euclidean_domain
+from mathlib.Algebra.Polynomial.Module.AEval use
+    Module-AEval-add_comm_monoid, Module-AEval-coded, Module-AEval-has_module
+from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommSemiring-to_comm_monoid
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommSemiring, CommSemiring-to_comm_monoid,
+    Ring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Fin.VecNotation use ◌::ᵥ◌
-use mathlib.Data.Fin.VecNotation.Matrix
-from mathlib.Instances.Parts.Data use
-    basics, class_codes, fins, integers, linear_maps, modules, number_modules, orders, rings
-from mathlib.LinearAlgebra.Alternating.Basic use
-    AlternatingMap, AlternatingMap-add_comm_group, AlternatingMap-add_comm_monoid,
-    AlternatingMap-coded, AlternatingMap-distrib_mul_action, AlternatingMap-fun_like,
-    AlternatingMap-fun_like-coe, AlternatingMap-has_add, AlternatingMap-has_module,
-    AlternatingMap-has_smul, AlternatingMap-has_zero, AlternatingMap-is_zero_apply,
-    AlternatingMap-smul_comm_class
-from mathlib.LinearAlgebra.Multilinear.Basic use
-    MultilinearMap-add_comm_group, MultilinearMap-add_comm_monoid, MultilinearMap-coded,
-    MultilinearMap-fun_like, MultilinearMap-fun_like-coe, MultilinearMap-has_module,
-    MultilinearMap-is_add_apply, MultilinearMap-is_zero_apply
-use mathlib.LinearAlgebra.Multilinear.Curry.LinearMap
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Interval.Finset.Fin use Fin-locally_finite_order_top
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-eq-zero
+from mathlib.FieldTheory.Minpoly.Field use minpoly-unique
+from mathlib.Instances.Parts.Ring use
+    basics, class_codes, domains, fields, ideals, linear_maps, modules, polynomials
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, ap₂, enc, fun_ext, in_eq, in_true, obtain, propext, recode, refl, subst, suc,
-    sym, zero, ℕ, ℤ, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌^◌, ◌•◌, ◌∎, ◌∙◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use dite-eq_left_of_eq-true, ne_of_apply_ne, ◌∘◌
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
+    Coded, by_em, eq_comm, in_eq, obtain, or_elim, or_inl, out_eq, refl, sym, ∃, ∃_congr, ∨_congr,
+    𝟘, ◌*◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use Nat-preorder, Preorder-to_le, Set, WithBot-preorder, ⊥ₒ, ｛◌｝ˢ
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing-principal
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegralᵖ
+from mathlib.RingTheory.PrincipalIdealDomain use EuclideanDomain-is_principal_ideal_ring
 from std.Logic use ◌≢◌
-pub mod AlternatingMap where
-  pub from mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap use
-      ext, map-Perm, map-eq-zero_of_eq, to_multilinear_map_lm, to_multilinear_map_lm_apply
-  unfoldable pub from mathlib.LinearAlgebra.Alternating.Curry.AlternatingMap use curry_left
+use std.Logic.Iff
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext, mul-mem_right
+  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use mem-bot
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use
+      mem-span-singleton, span, span-singleton-eq-bot, span-singleton-eq-span-singleton,
+      span-singleton-mul_right_IsUnit, span-zero
+  pub from mathlib.RingTheory.PrincipalIdealDomain.Ideal use span-singleton-generator
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
+mod Module where
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+  pub from mathlib.Algebra.Polynomial.Module.AEval.Module use AEval'
+  pub from mathlib.RingTheory.Ideal.Maps.Module use annihilator, mem-annihilator
+  unfoldable pub from mathlib.Algebra.Polynomial.Module.AEval.Module use AEval
 
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like-coe
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C-eq-zero
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use IsUnit-C
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      Monic, degree, leading_coeff, leading_coeff-eq-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use degree-le_of_dvd
+  pub from mathlib.Algebra.Polynomial.Monic.Polynomial use eq_of_Monic_of_Associated
+  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      aeval, aeval_equiv, eval₂_alg_hom
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂_ring_hom'
 
-  pub mod Perm where
-    pub from mathlib.GroupTheory.Perm.Sign.Equiv.Perm use sign·
+  pub mod Monic where
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use ne-zero
+    pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial.Monic use mul-leading_coeff-inv
 
-mod Even where
-  pub from mathlib.Algebra.Group.Even.Even use fold
-  pub from mathlib.Algebra.Ring.Parity.Even use neg-one-pow
+mod RingHom where
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker
 
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, pos, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use pred-succ
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use dec_lt
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-sum-eq-sum_triangle_add
-  pub from mathlib.Data.Fin.Parity.Fin use neg-one-pow-succ_above-add-pred_above
-  pub from mathlib.Data.Fin.SuccPred.Fin use
-      cast_succ-le-cast_succ_iff, cast_succ-lt-succ_iff, exists_succ_above-eq, succ_above,
-      succ_above-succ_above-pred_above, succ_above_of_cast_succ-lt, succ_above_of_le-cast_succ
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use
-      cons, insert_nth, insert_nth-remove_nth, insert_nth_self_remove_nth,
-      remove_nth-remove_nth-eq-swap
-  pub from mathlib.GroupTheory.Perm.Fin.Fin use cons-comp-cycle_range, cycle_range, sign-cycle_range
-  unfoldable pub from mathlib.Data.Fin.SuccPred.Fin use pred_above
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use remove_nth
+  pub mod IsIntegralElem where
+    pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom.IsIntegralElem use «unfold»
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-const, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ici, mem-Ici
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use singleton-zero
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
 
-mod Fintype where
-  pub from mathlib.Data.Fintype.BigOperators.Fintype use sum-eq-add, sum_congr
-  pub from mathlib.Data.Fintype.Card.Fintype use card-Fin
-  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+mod Submodule where
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span-singleton
 
-mod MultilinearMap where
-  pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use is_smul_apply
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use mk'
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Curry.MultilinearMap use curry_left
+  pub mod IsPrincipal where
+    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use generator
+    pub from mathlib.RingTheory.PrincipalIdealDomain.Submodule.IsPrincipal use
+        eq-bot_iff_generator-eq-zero, generator-mem
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+pub mod Polynomial where
+  -- `ann_ideal R a` is the *annihilating ideal* of all `p : R [X]` such that `p a ≡ 𝟘`.
+  --
+  -- The informal notation p(a) stands for `Polynomial.aeval· a p`. Again informally, the
+  -- annihilating ideal of `a` is { p ∈ R[X] | p(a) = 0 }. This is an ideal in `R [X]`. The formal
+  -- definition uses the kernel of the aeval map.
+  unfoldable pub ann_ideal {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
+      → A
+      → Ideal (R [X])
+  ann_ideal R a = RingHom.ker· (aeval a).to_ring_hom
 
-pub mod AlternatingMap where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
-      ⦃modRN : Module R N⦄ where
-    -- If `f` is a `(n + 1)`-multilinear alternating map, `x` is an element of the domain,
-    -- and `v` is an `n`-vector, then the value of `f` at `v` with `x` inserted at the `p`th place
-    -- equals `(- 𝟙) ^ p` times the value of `f` at `v` with `x` prepended.
-    pub map-insert_nth :
-        {n : ℕ} (f : AlternatingMap R M N (Fin (n + 1))) (p : Fin (n + 1)) (x : M) (v : Fin n → M)
-        → ⟦ f ⟧ (Fin.insert_nth p x v) ≡ (- ℤ# 1) ^ p.val • ⟦ f ⟧ (x ::ᵥ v)
-    unfolding Units-computes
-    map-insert_nth {n} f p x v =
-        let instance igN = Units.has_smul {M = ℤ} {α = N} in
-        let instance in' = Equiv.equiv_like-coe {α = Fin (n + 1)} {β = Fin (n + 1)} in
-        _
-        ≡⟨ _
-          ≡⟨ (λ i. ⟦ f ⟧ (sym (Fin.cons-comp-cycle_range x v p) i)) ⟩
-            ⟦ f ⟧ (Fin.cons x v ∘ ⟦ Fin.cycle_range p ⟧)
-          ≡⟨ map-Perm f (Fin.cons x v) (Fin.cycle_range p) ⟩ ◌∎ _ ⟩
-          Equiv.Perm.sign· (Fin.cycle_range p) • ⟦ f ⟧ (Fin.cons x v)
-        ≡⟨ rw (Matrix.vec_cons-eq_1 x v) (simp Fin.sign-cycle_range) ⟩
-          (- ℤ# 1) ^ p.val • ⟦ f ⟧ (x ::ᵥ v) ∎
+  -- It is useful to refer to ideal membership sometimes
+  -- and the annihilation condition other times.
+  pub mem-ann_ideal_iff_aeval-eq-zero {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ {a : A} {p : R [X]}
+      → p ∈ ann_ideal R a ↔ aeval· a p ≡ 𝟘
+  unfolding DFunLike.coe Ideal.comap ann_ideal RingHom.ker Set Set.singleton SetLike.coe ◌∈ᵖ◌
+  mem-ann_ideal_iff_aeval-eq-zero = (out_eq, in_eq)
 
-    pub neg-one-pow-smul-map-insert_nth :
-        {n : ℕ} (f : AlternatingMap R M N (Fin (n + 1))) (p : Fin (n + 1)) (x : M) (v : Fin n → M)
-        → (- ℤ# 1) ^ p.val • ⟦ f ⟧ (Fin.insert_nth p x v) ≡ ⟦ f ⟧ (x ::ᵥ v)
-    neg-one-pow-smul-map-insert_nth f p x v = rw (map-insert_nth, smul-smul {M = ℤ} {α = N} _,
-        ← pow-add {M = ℤ} _,
-        Even.neg-one-pow {α = ℤ} {n = p.val + p.val} (Even.fold (∣ (p.val, refl) ∣₁)),
-        one-smul ℤ {α = N} _)
+  -- `ann_ideal_generator 𝕜 a` is the monic generator of `ann_ideal 𝕜 a` if one
+  -- exists, otherwise `𝟘`.
+  --
+  -- Since `𝕜 [X]` is a principal ideal domain there is a polynomial `g` such that
+  -- `Submodule.span 𝕜 ｛ g ｝ ≡ ann_ideal 𝕜 a`. This picks some generator. We prefer the
+  -- monic generator of the ideal.
+  unfoldable pub ann_ideal_generator {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+      ⦃alg𝕜A : Algebra 𝕜 A⦄
+      → A
+      → 𝕜 [X]
+  ann_ideal_generator 𝕜 a =
+      let g : 𝕜 [X] = Submodule.IsPrincipal.generator (ann_ideal 𝕜 a) in
+      g * 𝐂 ((leading_coeff g) ⁻¹)
 
-    -- Let `v` be an `(n + 1)`-tuple with two equal elements `v i ≡ v j`, `i ≢ j`. Let `w i` (resp.,
-    -- `w j`) be the vector `v` with `i`th (resp., `j`th) element removed. Then
-    -- `(- 𝟙) ^ i • f (w i) + (- 𝟙) ^ j • f (w j) ≡ 𝟘`.
-    -- This follows from the fact that these two vectors differ by a permutation of sign
-    -- `(- 𝟙) ^ (i + j)`.
-    --
-    -- These are the only two nonzero terms in the proof of `AlternatingMap.map-eq-zero_of_eq`
-    -- in the definition of `AlternatingMap.alternatize_uncurry_fin` below.
-    pub neg-one-pow-smul-map-remove_nth-add-eq-zero_of_eq :
-        {n : ℕ} (f : AlternatingMap R M N (Fin n)) {v : Fin (n + 1) → M} {i j : Fin (n + 1)}
-        (hvij : v i ≡ v j) (hij : i ≢ j)
-        → (- ℤ# 1) ^ i.val • ⟦ f ⟧ (Fin.remove_nth i v)
-            + (- ℤ# 1) ^ j.val • ⟦ f ⟧ (Fin.remove_nth j v)
-          ≡ 𝟘
-    unfolding Fin.remove_nth
-    neg-one-pow-smul-map-remove_nth-add-eq-zero_of_eq {n = zero} f {v} {j} hvij hij =
-        obtain (Fin.exists_succ_above-eq hij)
-          λ k _. obtain (Nat.exists_add-one-eq.1 (Fin.pos k)) λ m e. absurd (subst no e tt)
-      where
-        no : ℕ → Type 0
-        no zero = ⊥
-        no (suc _) = Unit
-    neg-one-pow-smul-map-remove_nth-add-eq-zero_of_eq {n = suc m} f {v} {j} hvij hij =
-        obtain (Fin.exists_succ_above-eq hij) λ k h.
-          rw (← h)
-            let o : ℤ = - ℤ# 1 in
-              let p = Fin.pred_above k j in
-              let w = Fin.remove_nth k (Fin.remove_nth j v) in
-              let X = ⟦ f ⟧ (Fin.remove_nth j v) in
-              let c = o ^ k.val in
-              let Y = c • X in
-              ap (λ y. y + o ^ j.val • X)
-                (ap (o ^ (Fin.succ_above j k).val •◌) (
-                    ap (λ u. ⟦ f ⟧ u)
-                      (sym
-                          (Fin.insert_nth_self_remove_nth p (Fin.remove_nth (Fin.succ_above j k) v))
-                        ∙ ap₂ (Fin.insert_nth p) (ap v (Fin.succ_above-succ_above-pred_above j k))
-                            (sym (Fin.remove_nth-remove_nth-eq-swap v k j)))
-                    ∙ map-insert_nth f _ (v j) w
-                    ∙ ap (o ^ p.val •◌) (
-                        sym (neg-one-pow-smul-map-insert_nth f k (v j) w)
-                        ∙ ap (λ u. c • ⟦ f ⟧ u)
-                            (ap (λ x. Fin.insert_nth k x w) (sym (ap v h ∙ hvij))
-                              ∙ Fin.insert_nth_self_remove_nth k (Fin.remove_nth j v))))
-                  ∙ smul-smul {M = ℤ} _ _ Y
-                  ∙ ap (λ r. r • Y)
-                      (sym (pow-add _ _ _) ∙ Fin.neg-one-pow-succ_above-add-pred_above {R = ℤ} j k)
-                  ∙ neg-smul {R = ℤ} _ Y
-                  ∙ ap (λ y. - y)
-                      (ap (λ r. r • Y) (pow-add o j.val k.val)
-                        ∙ mul-smul _ c Y
-                        ∙ ap (o ^ j.val •◌) (
-                            smul-smul c c X
-                            ∙ ap (λ r. r • X)
-                                (sym (sq c)
-                                  ∙ sym (pow-mul o k.val 2)
-                                  ∙ pow-mul' o k.val 2
-                                  ∙ ap (λ z. z ^ k.val) neg-one-pow-two
-                                  ∙ one-pow k.val)
-                            ∙ one-smul ℤ X)))
-              ∙ neg-add_cancel _
+  pub ann_ideal_generator-eq-zero_iff {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+      ⦃alg𝕜A : Algebra 𝕜 A⦄ {a : A}
+      → ann_ideal_generator 𝕜 a ≡ 𝟘 ↔ ann_ideal 𝕜 a ≡ ⊥ₒ
+  unfolding ann_ideal_generator
+  ann_ideal_generator-eq-zero_iff {𝕜} {a} = Iff.trans mul-eq-zero (
+      Iff.trans
+        (∨_congr Iff.rfl (Iff.trans C-eq-zero (Iff.trans inv-eq-zero leading_coeff-eq-zero)))
+        (Iff.trans (λ h. or_elim h (λ x. x) λ x. x, or_inl)
+          (Iff.symm (Submodule.IsPrincipal.eq-bot_iff_generator-eq-zero (ann_ideal 𝕜 a)))))
 
-    -- Given a function which is linear in the first argument
-    -- and is alternating in the other `n` arguments,
-    -- build an alternating form in `n + 1` arguments.
-    --
-    -- The function is given by
-    -- `alternatize_uncurry_fin f v ≡ ∑ λ (i : Fin (n + 1)). (- 𝟙) ^ i • f (v i) (Fin.remove_nth i
-    -- v)`
-    --
-    -- Note that the round-trip with currying multiplies the form by `n + 1`, since we want to avoid
-    -- division in this definition.
-    unfoldable pub alternatize_uncurry_fin :
-        {n : ℕ} (f : M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n)) → AlternatingMap R M N (Fin (n + 1))
-    alternatize_uncurry_fin {n} f = record {
-      to_multilinear_map = ∑ λ (p : Fin (n + 1)).
-          (- ℤ# 1) ^ p.val • LinearMap.uncurry_mid p (to_multilinear_map_lm ∘ₗ f);
-      map_eq_zero_of_eq'' =
-          unfold DFunLike.coe Fin.remove_nth in
-          λ v i j hvij hij. in_eq (
-            sum_apply Finset.univ
-              (λ x. (- ℤ# 1) ^ x.val • LinearMap.uncurry_mid x (to_multilinear_map_lm ∘ₗ f)) v
-            ∙ Finset.sum_congr refl (λ k _.
-              smul_apply ⦃i = MultilinearMap.is_smul_apply ⦃scR = AddGroup.int_smul_comm_class'⦄⦄
-                (LinearMap.uncurry_mid k (to_multilinear_map_lm ∘ₗ f)) ((- ℤ# 1) ^ k.val) v
-              ∙ ap ((- ℤ# 1) ^ k.val •◌) (
-                  LinearMap.uncurry_mid_apply k (to_multilinear_map_lm ∘ₗ f) v
-                  ∙ ap (λ g. ⟦ g ⟧ (Fin.remove_nth k v))
-                      (to_multilinear_map_lm_apply (⟦ f ⟧ (v k)))))
-            ∙ Fintype.sum-eq-add i j hij (λ k (a, b).
-              obtain (Fin.exists_succ_above-eq (Ne.symm a)) λ z h.
-                obtain (Fin.exists_succ_above-eq (Ne.symm b)) λ z' g.
-                  ap ((- ℤ# 1) ^ k.val •◌) (
-                    map-eq-zero_of_eq (⟦ f ⟧ (v k)) (Fin.remove_nth k v)
-                      (ap v h ∙ hvij ∙ sym (ap v g))
-                      (ne_of_apply_ne (Fin.succ_above k) λ e. hij (sym h ∙ e ∙ g)))
-                  ∙ smul-zero {M = ℤ} {A = N} _)
-            ∙ ap
-                (λ x.
-                  (- ℤ# 1) ^ i.val • ⟦ ⟦ f ⟧ x ⟧ (Fin.remove_nth i v)
-                  + (- ℤ# 1) ^ j.val • ⟦ ⟦ f ⟧ (v j) ⟧ (Fin.remove_nth j v))
-                hvij
-            ∙ neg-one-pow-smul-map-remove_nth-add-eq-zero_of_eq (⟦ f ⟧ (v j)) {v = v} hvij hij);
-    }
+  mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+      ⦃alg𝕜A : Algebra 𝕜 A⦄ where
+    -- `ann_ideal_generator 𝕜 a` is indeed a generator.
+    pub span-singleton-ann_ideal_generator :
+        (a : A) → Ideal.span ｛ ann_ideal_generator 𝕜 a ｝ˢ ≡ ann_ideal 𝕜 a
+    unfolding ann_ideal_generator
+    span-singleton-ann_ideal_generator a =
+        by_em (ann_ideal_generator 𝕜 a ≡ 𝟘)
+          (λ h. rw (h, ann_ideal_generator-eq-zero_iff.0 h, Set.singleton-zero {α = 𝕜 [X]},
+            Ideal.span-zero {α = 𝕜 [X]}))
+          λ n.
+            let ne : leading_coeff (Submodule.IsPrincipal.generator (ann_ideal 𝕜 a)) ⁻¹ ≢ 𝟘 =
+              λ e. (mul-ne-zero_iff.0 n).0 (leading_coeff-eq-zero.0 (inv-eq-zero.0 e)) in
+            let e : ann_ideal_generator 𝕜 a
+                ≡ Submodule.IsPrincipal.generator (ann_ideal 𝕜 a)
+                  * 𝐂 (leading_coeff (Submodule.IsPrincipal.generator (ann_ideal 𝕜 a)) ⁻¹) =
+              refl in
+            rw (e, Ideal.span-singleton-mul_right_IsUnit (IsUnit-C.1 (IsUnit.mk0 _ ne)),
+              Ideal.span-singleton-generator (ann_ideal 𝕜 a))
 
-    pub alternatize_uncurry_fin_apply :
-        {n : ℕ} (f : M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n)) (v : Fin (n + 1) → M)
-        → ⟦ alternatize_uncurry_fin f ⟧ v
-          ≡ ∑ λ (i : Fin (n + 1)). (- ℤ# 1) ^ i.val • ⟦ ⟦ f ⟧ (v i) ⟧ (Fin.remove_nth i v)
-    unfolding alternatize_uncurry_fin DFunLike.coe
-    alternatize_uncurry_fin_apply f v =
-        sum_apply Finset.univ
-          (λ x. (- ℤ# 1) ^ x.val • LinearMap.uncurry_mid x (to_multilinear_map_lm ∘ₗ f)) v
-        ∙ Finset.sum_congr refl λ x _. ap ((- ℤ# 1) ^ x.val •◌) (
-            LinearMap.uncurry_mid_apply x (to_multilinear_map_lm ∘ₗ f) v
-            ∙ ap (λ m. ⟦ m ⟧ (Fin.remove_nth x v)) (to_multilinear_map_lm_apply (⟦ f ⟧ (v x))))
+    -- The annihilating ideal generator is a member of the annihilating ideal.
+    pub ann_ideal_generator-mem : (a : A) → ann_ideal_generator 𝕜 a ∈ ann_ideal 𝕜 a
+    unfolding ann_ideal ann_ideal_generator
+    ann_ideal_generator-mem a = search (Submodule.IsPrincipal.generator-mem, Ideal.mul-mem_right)
 
-  pub alternatize_uncurry_fin-add {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
-      ⦃modRN : Module R N⦄ {n : ℕ} (f g : M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n))
-      → alternatize_uncurry_fin (f + g) ≡ alternatize_uncurry_fin f + alternatize_uncurry_fin g
+    pub mem_iff_eq-smul-ann_ideal_generator :
+        {p : 𝕜 [X]} (a : A) → p ∈ ann_ideal 𝕜 a ↔ ∃ λ (s : 𝕜 [X]). p ≡ s • ann_ideal_generator 𝕜 a
+    mem_iff_eq-smul-ann_ideal_generator a =
+        rw (← span-singleton-ann_ideal_generator a)
+          (Iff.trans Submodule.mem-span-singleton (∃_congr λ s. eq_comm))
+
+  pub mod Monic where
+    -- The generator we chose for the annihilating ideal is monic when the ideal is non-zero.
+    pub ann_ideal_generator {ℓ κ} :
+        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+        ⦃alg𝕜A : Algebra 𝕜 A⦄ (a : A) (hg : Polynomial.ann_ideal_generator 𝕜 a ≢ 𝟘)
+        → Monic (Polynomial.ann_ideal_generator 𝕜 a)
+    unfolding Polynomial.ann_ideal_generator
+    ann_ideal_generator 𝕜 a hg = mul-leading_coeff-inv (mul-ne-zero_iff.0 hg).0
+
+  -- We are working toward showing the generator of the annihilating ideal
+  -- in the field case is the minimal polynomial. We are going to use a uniqueness
+  -- theorem of the minimal polynomial.
+  --
+  -- This is the first condition: it must annihilate the original element `a : A`.
+
+  pub ann_ideal_generator-aeval-eq-zero {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+      ⦃alg𝕜A : Algebra 𝕜 A⦄ (a : A)
+      → aeval· a (ann_ideal_generator 𝕜 a) ≡ 𝟘
   unfolding DFunLike.coe
-  alternatize_uncurry_fin-add {N} f g =
-      ext λ _.
-        simp (alternatize_uncurry_fin_apply, smul-add {M = ℤ} {A = N} _, Finset.sum-add_distrib)
+  ann_ideal_generator-aeval-eq-zero 𝕜 a =
+      grind (ann_ideal_generator-mem, mem-ann_ideal_iff_aeval-eq-zero)
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
-      ⦃modRN : Module R N⦄ where
-    pub alternatize_uncurry_fin-curry_left : {n : ℕ} (f : AlternatingMap R M N (Fin (n + 1)))
-        → alternatize_uncurry_fin (curry_left f) ≡ (n + 1) • f
-    unfolding curry_left DFunLike.coe Fintype.card Matrix.vec_cons MultilinearMap.curry_left
-        MultilinearMap.mk'
-    alternatize_uncurry_fin-curry_left {n} f = ext λ v.
-        alternatize_uncurry_fin_apply (curry_left f) v
-        ∙ ap (λ g. ∑ g)
-            (fun_ext λ i.
-              sym (map-insert_nth f i (v i) (Fin.remove_nth i v))
-              ∙ ap (⟦ f ⟧) (Fin.insert_nth-remove_nth i (v i) v ∙ Function.update-eq_self i v))
-        ∙ Finset.sum-const (⟦ f ⟧ v)
-        ∙ ap (◌• ⟦ f ⟧ v) (Fintype.card-Fin (n + 1))
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+      ⦃alg𝕜A : Algebra 𝕜 A⦄ where
+    pub mem_iff_ann_ideal_generator-dvd :
+        {p : 𝕜 [X]} {a : A} → p ∈ ann_ideal 𝕜 a ↔ ann_ideal_generator 𝕜 a ∣ p
+    mem_iff_ann_ideal_generator-dvd {a} =
+        rw (← span-singleton-ann_ideal_generator 𝕜 a) Ideal.mem-span-singleton
 
-    pub alternatize_uncurry_fin-smul {ν} :
-        {S : Type ν} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSN : DistribMulAction S N⦄
-        ⦃scR : SMulCommClass R S N⦄ {n : ℕ} (c : S) (f : M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n))
-        → alternatize_uncurry_fin (c • f) ≡ c • alternatize_uncurry_fin f
-    unfolding DFunLike.coe
-    alternatize_uncurry_fin-smul {n} c f = ext λ v.
-        let e = alternatize_uncurry_fin_apply (c • f) v in
-        let e' = λ (x : Fin (n + 1)).
-          let a : (- ℤ# 1) ^ x.val • c • ⟦ ⟦ f ⟧ (v x) ⟧ (Fin.remove_nth x v) ≡ _ =
-            smul_comm ((- ℤ# 1) ^ x.val) c (⟦ ⟦ f ⟧ (v x) ⟧ (Fin.remove_nth x v)) in
-          a in
-        let e'' = alternatize_uncurry_fin_apply f v in
-        let e₃ : c
-              • ∑ (λ (i : Fin (n + 1)). (- ℤ# 1) ^ i.val • ⟦ ⟦ f ⟧ (v i) ⟧ (Fin.remove_nth i v))
-            ≡ _ =
-          Finset.smul-sum {r = c} in
-        simp (e, e', e'', e₃) refl
+    -- The generator of the annihilating ideal has minimal degree among
+    -- the non-zero members of the annihilating ideal
+    pub degree-ann_ideal_generator-le_of_mem :
+        (a : A) (p : 𝕜 [X]) (hp : p ∈ ann_ideal 𝕜 a) (hpn0 : p ≢ 𝟘)
+        → degree (ann_ideal_generator 𝕜 a) ≤ degree p
+    degree-ann_ideal_generator-le_of_mem a p hp hpn0 =
+        grind (mem_iff_ann_ideal_generator-dvd, degree-le_of_dvd)
 
-    -- `alternatize_uncurry_fin` as a linear map.
-    unfoldable pub alternatize_uncurry_fin_lm : {n : ℕ}
-        → (M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n)) →ₗ⟨ R ⟩ AlternatingMap R M N (Fin (n + 1))
-    alternatize_uncurry_fin_lm {n} = record {
-      to_add_hom = record {
-        to_fun = alternatize_uncurry_fin;
-        map_add'' = recode (alternatize_uncurry_fin-add {R = R} {M = M} {N = N} {n = n});
-      };
-      map_smul'' = unfold DFunLike.coe in enc (alternatize_uncurry_fin-smul {S = R} {n = n});
-    }
+  -- The generator of the annihilating ideal is the minimal polynomial.
+  pub ann_ideal_generator-eq-minpoly {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+      ⦃alg𝕜A : Algebra 𝕜 A⦄ (a : A)
+      → ann_ideal_generator 𝕜 a ≡ minpoly 𝕜 a
+  unfolding Algebra.of_id DFunLike.coe IsIntegralᵖ aeval aeval_equiv eval₂_alg_hom eval₂_ring_hom'
+      RingHomClass.to_ring_hom
+  ann_ideal_generator-eq-minpoly 𝕜 a =
+      by_em (ann_ideal_generator 𝕜 a ≡ 𝟘)
+        (λ h. rw (h,
+          minpoly-eq-zero λ a. obtain (RingHom.IsIntegralElem.unfold a) λ _ (p_monic, hp).
+            Monic.ne-zero p_monic (
+              Ideal.mem-bot.0 (
+                rw (ann_ideal_generator-eq-zero_iff.0 h) at
+                  (mem-ann_ideal_iff_aeval-eq-zero.1 hp)))))
+        λ h.
+          minpoly-unique 𝕜 a (Monic.ann_ideal_generator 𝕜 a h)
+            (ann_ideal_generator-aeval-eq-zero 𝕜 a)
+            λ q q_monic hq.
+              degree-ann_ideal_generator-le_of_mem a q (mem-ann_ideal_iff_aeval-eq-zero.1 hq)
+                (Monic.ne-zero q_monic)
 
-    pub alternatize_uncurry_fin_lm_apply : {n : ℕ} (f : M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n))
-        → ⟦ alternatize_uncurry_fin_lm {n = n} ⟧ f ≡ alternatize_uncurry_fin f
-    unfolding alternatize_uncurry_fin alternatize_uncurry_fin_lm DFunLike.coe
-    alternatize_uncurry_fin_lm_apply f = refl
+  pub mod Monic where
+    -- If a monic generates the annihilating ideal, it must match our choice
+    -- of the annihilating ideal generator.
+    pub generator-eq-minpoly {ℓ κ} :
+        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃rA : Ring A⦄
+        ⦃alg𝕜A : Algebra 𝕜 A⦄ (a : A) (p : 𝕜 [X]) (p_monic : Monic p)
+        (p_gen : Ideal.span ｛ p ｝ˢ ≡ ann_ideal 𝕜 a)
+        → Polynomial.ann_ideal_generator 𝕜 a ≡ p
+    generator-eq-minpoly 𝕜 a p p_monic p_gen =
+        let q =
+          Ideal.span-singleton-eq-span-singleton.0
+            (span-singleton-ann_ideal_generator 𝕜 a ∙ sym p_gen) in
+        by_em (p ≡ 𝟘)
+          (λ h.
+            ann_ideal_generator-eq-zero_iff.1 (sym p_gen ∙ Ideal.span-singleton-eq-bot.1 h) ∙ sym h)
+          λ n.
+            eq_of_Monic_of_Associated (ann_ideal_generator 𝕜 a ((Associated.ne-zero_iff q).1 n))
+              p_monic q
 
-    -- If `f` is a bilinear map taking values in the space of alternating maps,
-    -- then evaluation of the twice uncurried `f` on a tuple of vectors `v`
-    -- can be represented as a sum of
-    --
-    -- f(vᵢ, vⱼ; v₀, …, v̂ᵢ, …, v̂ⱼ-) - f(vⱼ, vᵢ; v₀, …, v̂ᵢ, …, v̂ⱼ-)
-    --
-    -- over all `i j : Fin (n + 2)`, `i < j`, taken with appropriate signs. Here v̂ᵢ and v̂ⱼ mean
-    -- that these vectors are removed from the tuple.
-    --
-    -- We use pairs of `i j : Fin (n + 1)`, `i ≤ j`, to encode pairs `(Fin.cast_succ i, Fin.succ j)`
-    -- of elements of `Fin (n + 2)`, so the power of `- 𝟙` is off by one compared to the informal
-    -- texts.
-    --
-    -- In particular, if `f` is symmetric in the first two arguments, then the resulting alternating
-    -- map is zero, see
-    -- `AlternatingMap.alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_of_symmetric` below.
-    pub alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_apply :
-        {n : ℕ} (f : M →ₗ⟨ R ⟩ M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n)) (v : Fin (n + 2) → M)
-        → ⟦ alternatize_uncurry_fin (alternatize_uncurry_fin_lm ∘ₗ f) ⟧ v
-          ≡ ∑ λ (i : Fin (n + 1)). ∑∈ (Finset.Ici i) λ j.
-            (- ℤ# 1) ^ (i.val + j.val)
-            • (⟦ ⟦ f ⟧₂ (v (Fin.cast_succ i)) (v (Fin.succ j)) ⟧
-                  (Fin.remove_nth j (Fin.remove_nth (Fin.cast_succ i) v))
-                - ⟦ ⟦ f ⟧₂ (v (Fin.succ j)) (v (Fin.cast_succ i)) ⟧
-                    (Fin.remove_nth j (Fin.remove_nth (Fin.cast_succ i) v)))
-    unfolding Fin.pred_above
-    alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_apply {n} f v =
-        alternatize_uncurry_fin_apply _ v
-        ∙ Fintype.sum_congr _ _ step
-        ∙ Fin.sum-sum-eq-sum_triangle_add F
-        ∙ Fintype.sum_congr _ _ λ i. Finset.sum_congr refl λ j hj. key i j (Finset.mem-Ici.0 hj)
-      where
-        F : Fin (n + 2) → Fin (n + 1) → N
-        F i j =
-            (- ℤ# 1) ^ i.val
-            • (- ℤ# 1) ^ j.val
-            • ⟦ ⟦ ⟦ f ⟧ (v i) ⟧ (Fin.remove_nth i v j) ⟧ (Fin.remove_nth j (Fin.remove_nth i v))
-
-        W : Fin (n + 1) → Fin (n + 1) → Fin n → M
-        W i j = Fin.remove_nth j (Fin.remove_nth (Fin.cast_succ i) v)
-
-        comp_ap :
-            (x : M) → ⟦ alternatize_uncurry_fin_lm ∘ₗ f ⟧ x ≡ alternatize_uncurry_fin (⟦ f ⟧ x)
-        comp_ap x = (unfold DFunLike.coe in refl) ∙ alternatize_uncurry_fin_lm_apply (⟦ f ⟧ x)
-
-        step : (i : Fin (n + 2))
-            → (- ℤ# 1) ^ i.val • ⟦ ⟦ alternatize_uncurry_fin_lm ∘ₗ f ⟧ (v i) ⟧ (Fin.remove_nth i v)
-              ≡ ∑ F i
-        step i =
-            rw (comp_ap (v i), alternatize_uncurry_fin_apply (⟦ f ⟧ (v i)) (Fin.remove_nth i v))
-              (Finset.smul-sum {M = ℤ})
-
-        alg : (a a' b c s : ℤ) (A B : N)
-            → a * b ≡ s
-            → c * a' ≡ s * (- 𝟙)
-            → a • b • A + c • a' • B ≡ s • (A - B)
-        alg a a' b c s A B p q =
-            ap₂ ◌+◌ (sym (mul-smul a b A) ∙ ap (◌• A) p) (
-              sym (mul-smul c a' B)
-              ∙ ap (◌• B) q
-              ∙ mul-smul s (- 𝟙) B
-              ∙ ap (s •◌) (neg-one-smul ℤ B)
-              ∙ smul-neg s B)
-            ∙ sym (sub-eq-add-neg (s • A) (s • B))
-            ∙ sym (smul-sub s A B)
-
-        key : (i j : Fin (n + 1))
-            → i ≤ j
-            → F (Fin.cast_succ i) j + F (Fin.succ j) i
-              ≡ (- ℤ# 1) ^ (i.val + j.val)
-                • (⟦ ⟦ f ⟧₂ (v (Fin.cast_succ i)) (v (Fin.succ j)) ⟧ (W i j)
-                    - ⟦ ⟦ f ⟧₂ (v (Fin.succ j)) (v (Fin.cast_succ i)) ⟧ (W i j))
-        key i j hij =
-            alg _ _ _ _ _ _ _ (sym (pow-add (- ℤ# 1) i.val j.val)) e₂
-            ∙ ap ((- ℤ# 1) ^ (i.val + j.val) •◌) (
-                ap₂ ◌-◌ (ap (λ y. ⟦ ⟦ ⟦ f ⟧ (v (Fin.cast_succ i)) ⟧ y ⟧ (W i j)) H₁)
-                  (ap₂ (λ y w. ⟦ ⟦ ⟦ f ⟧ (v (Fin.succ j)) ⟧ y ⟧ w) H₂ H₃))
-          where
-            e₂ : (- ℤ# 1) ^ (j.val + 1) * (- ℤ# 1) ^ i.val ≡ (- ℤ# 1) ^ (i.val + j.val) * (- 𝟙)
-            e₂ =
-                rw (pow-add (- ℤ# 1) j.val 1, pow-add (- ℤ# 1) i.val j.val)
-                  (by_ring (reify terms) tt)
-
-            h2 : Fin.succ_above (Fin.succ j) i ≡ Fin.cast_succ i
-            h2 = Fin.succ_above_of_cast_succ-lt _ i (Fin.cast_succ-lt-succ_iff.1 hij)
-
-            H₁ : Fin.remove_nth (Fin.cast_succ i) v j ≡ v (Fin.succ j)
-            H₁ =
-                unfold Fin.remove_nth in
-                ap v (Fin.succ_above_of_le-cast_succ _ j (Fin.cast_succ-le-cast_succ_iff.1 hij))
-
-            H₂ : Fin.remove_nth (Fin.succ j) v i ≡ v (Fin.cast_succ i)
-            H₂ = unfold Fin.remove_nth in ap v h2
-
-            pa : Fin.pred_above i (Fin.succ j) ≡ j
-            pa =
-                let E : (Fin.cast_succ i <ᵖ Fin.succ j) ≡ ⊤ᵖ =
-                  propext (λ _. in_true, λ _. Fin.cast_succ-lt-succ_iff.1 hij) in
-                dite-eq_left_of_eq-true {dc = Fin.dec_lt (Fin.cast_succ i) (Fin.succ j)} E
-                ∙ Fin.pred-succ j
-
-            H₃ : Fin.remove_nth i (Fin.remove_nth (Fin.succ j) v) ≡ W i j
-            H₃ = Fin.remove_nth-remove_nth-eq-swap v i (Fin.succ j) ∙ rw (pa, h2) refl
-
-    -- If `f` is a symmetric bilinear map taking values in the space of alternating maps,
-    -- then the twice uncurried `f` is zero.
-    --
-    -- See also `alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_apply`
-    -- for a formula that does not assume `f` to be symmetric.
-    pub alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_of_symmetric :
-        {n : ℕ} {f : M →ₗ⟨ R ⟩ M →ₗ⟨ R ⟩ AlternatingMap R M N (Fin n)}
-        (hf : (x y : M) → ⟦ f ⟧₂ x y ≡ ⟦ f ⟧₂ y x)
-        → alternatize_uncurry_fin (alternatize_uncurry_fin_lm ∘ₗ f) ≡ 𝟘
-    alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_of_symmetric {n} {f} hf = ext λ v'.
-        alternatize_uncurry_fin-alternatize_uncurry_fin_lm-comp_apply f v'
-        ∙ Fintype.sum_congr _ (λ _. 𝟘)
-            (λ i. Finset.sum_congr refl (λ j _. H _ _ _ _ (hf _ _)) ∙ Finset.sum-const-zero)
-        ∙ Finset.sum-const-zero
-        ∙ sym (zero_apply v')
-      where
-        H : (k : ℤ) (g g' : AlternatingMap R M N (Fin n)) (w' : Fin n → M)
-            → g ≡ g'
-            → k • (⟦ g ⟧ w' - ⟦ g' ⟧ w') ≡ 𝟘
-        H k g g' w' e =
-            subst (λ h. k • (⟦ h ⟧ w' - ⟦ g' ⟧ w') ≡ 𝟘) (sym e)
-              (ap (λ y. k • y) (sub_self _) ∙ smul-zero k)
+  pub span-minpoly-eq-annihilator {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃mod𝕜M : Module 𝕜 M⦄ (f : Module.End 𝕜 M)
+      → Ideal.span ｛ minpoly 𝕜 f ｝ˢ ≡ Module.annihilator (𝕜 [X]) (Module.AEval' f)
+  unfolding DFunLike.coe
+  span-minpoly-eq-annihilator 𝕜 {M} f =
+      rw (← ann_ideal_generator-eq-minpoly 𝕜 f, span-singleton-ann_ideal_generator 𝕜 f)
+        (Ideal.ext λ p. Iff.trans mem-ann_ideal_iff_aeval-eq-zero (
+          Iff.trans (DFunLike.ext_iff {α = M} {β = λ _. M})
+            (Iff.trans (unfold Module.AEval in Iff.rfl) (Iff.symm Module.mem-annihilator))))
 
 -- ── rulesets
-pub ruleset simps = (AlternatingMap.alternatize_uncurry_fin-curry_left,
-    AlternatingMap.alternatize_uncurry_fin-add, AlternatingMap.alternatize_uncurry_fin-smul,
-    AlternatingMap.alternatize_uncurry_fin_lm_apply)
+pub ruleset simps =
+    (Polynomial.ann_ideal_generator-eq-zero_iff, Polynomial.span-singleton-ann_ideal_generator)

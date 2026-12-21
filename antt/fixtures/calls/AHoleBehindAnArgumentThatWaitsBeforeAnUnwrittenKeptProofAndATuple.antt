@@ -1,12 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A sketch: the kept place has `idw c b`, and `c` is a hole bound by a `let`.
--- IT IS REFUSED, and that is right: a recursive call is read as any application is (matches §13.6; §11.8:
--- "Nothing is chosen by a comparison"), and antt says of this sketch what it says of the same sketch with an
--- `axiom` in the function's place. `ExpectedRecord`: "a tuple is checked against a type not yet determined here": it is the implicit `{e}`. It stood
--- by the pass for recursive calls, which put the hypothesis's own term for what a call leaves out at a kept place;
--- what stands above tells of that compiler.
+-- The sketch before, filled.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -41,6 +36,6 @@ E2 n m refl = ℕ × ℕ
 abbrev g : (n : ℕ) → (m : ℕ) → {e : Id ℕ n m} → Vec ℕ (suc n) → E2 n m e → R n m e
 g n m {e = refl} (cons x nil) q = rr m
 g n m {e = refl} (cons x (cons {n = b} y ys)) q =
-    let c : ℕ = ? in
+    let c : ℕ = zero in
     let r : R b b refl = g b (idw c b) (cons y ys) (zero, zero) in
     rr (rd r)

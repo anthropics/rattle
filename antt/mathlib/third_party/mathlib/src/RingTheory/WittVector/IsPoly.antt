@@ -1,855 +1,618 @@
--- Copyright (c) 2020 Johan Commelin. All rights reserved.
+-- Copyright (c) 2022 Heather Macbeth. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Robert Y. Lewis
+-- Authors: Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # The `WittVector.IsPoly` predicate
+-- ## F-isocrystals over a perfect field
 --
--- `WittVector.IsPoly` is a (type-valued) predicate on functions `f : (R : _) → WittVector p R →
--- WittVector p R`. It asserts that there is a family of polynomials `φ : ℕ → MvPolynomial ℕ ℤ`,
--- such that the `n`th coefficient of `f x` is equal to `φ n` evaluated on the coefficients of `x`.
--- Many operations on Witt vectors satisfy this predicate (or an analog for higher arity functions).
--- We say that such a function `f` is a *polynomial function*.
+-- When `k` is an integral domain, so is `WittVector p k`, and we can consider its field of
+-- fractions K(p, k). The endomorphism `WittVector.frobenius` lifts to φ : K(p, k) → K(p, k); if `k`
+-- is perfect, `φ` is an automorphism.
 --
--- The power of satisfying this predicate comes from `WittVector.IsPoly.ext`. It shows that if `φ`
--- and `ψ` witness that `f` and `g` are polynomial functions, then `f ≡ g` not merely when `φ ≡ ψ`,
--- but in fact it suffices to prove
--- `(n : _) → MvPolynomial.bind₁ φ (witt_polynomial p _ n) ≡ MvPolynomial.bind₁ ψ (witt_polynomial p
--- _ n)` (in other words, when evaluating the Witt polynomials on `φ` and `ψ`, we get the same
--- values) which will then imply `φ ≡ ψ` and hence `f ≡ g`.
+-- Let `k` be a perfect integral domain. Let `V` be a vector space over K(p,k). An *isocrystal* is a
+-- bijective map `V → V` that is `φ`-semilinear. A theorem of Dieudonné and Manin classifies the
+-- finite-dimensional isocrystals over algebraically closed fields. In the one-dimensional case
+-- this classification states that the isocrystal structures are parametrized by their "slope"
+-- `m : ℤ`. Any one-dimensional isocrystal is isomorphic to the map x ↦ φ(p^m • x) from K(p,k) to
+-- K(p,k) for some `m`.
 --
--- Even though this sufficient condition looks somewhat intimidating,
--- it is rather pleasant to check in practice;
--- more so than direct checking of `φ ≡ ψ`.
---
--- In practice, we apply this technique to show that the composition of `WittVector.frobenius`
--- and `WittVector.verschiebung` is equal to multiplication by `p`.
+-- This file proves this one-dimensional case of the classification theorem.
+-- The construction is described in Dupuis, Lewis, and Macbeth
+-- [Formalized functional analysis via semilinear maps][dupuis-lewis-macbeth2022].
 --
 -- ## Main declarations
 --
--- * `WittVector.IsPoly`, `WittVector.IsPoly₂`:
---   two predicates that assert that a unary/binary function on Witt vectors
---   is polynomial in the coefficients of the input values.
--- * `WittVector.IsPoly.ext`, `WittVector.IsPoly₂.ext`:
---   two polynomial functions are equal if their families of polynomials are equal
---   after evaluating the Witt polynomials on them.
--- * `WittVector.IsPoly.comp` (+ many variants) show that unary/binary compositions
---   of polynomial functions are polynomial.
--- * `WittVector.id_is_poly`, `WittVector.neg_is_poly`,
---   `WittVector.add_is_poly₂`, `WittVector.mul_is_poly₂`:
---   several well-known operations are polynomial functions
---   (for Verschiebung, Frobenius, and multiplication by `p`, see their respective files).
+-- * `WittVector.Isocrystal`: a vector space over the field K(p, k) additionally equipped with a
+--   Frobenius-linear automorphism.
+-- * `WittVector.Isocrystal.classification`: a one-dimensional isocrystal admits an isomorphism to
+--   one of the standard one-dimensional isocrystals.
 --
--- ## On higher arity analogs
+-- ## Notation
 --
--- Nullary functions (a.k.a. constants) are treated as constant functions and fall under the unary
--- case.
+-- * K(p, k): written so in comments for `FractionRing (WittVector p k)`
+-- * φ(p, k) (written so in comments): `WittVector.FractionRing.frobenius_ring_hom p k`
+-- * Φ(p, k) (written so in comments): `WittVector.Isocrystal.frobenius p k`
 --
 -- ## References
 --
--- * [Hazewinkel, *Witt Vectors*][Haze09]
---
--- * [Commelin and Lewis, *Formalizing the Ring of Witt Vectors*][CL21]
+-- * [Formalized functional analysis via semilinear maps][dupuis-lewis-macbeth2022]
+-- * [Theory of commutative formal groups over fields of finite characteristic][manin1963]
+-- * <https://www.math.ias.edu/~lurie/205notes/Lecture26-Isocrystals.pdf>
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp
-from mathlib.Algebra.CharP.Invertible use invertible_of_pos
+from mathlib.Algebra.CharP.Defs use CharP, exp_char_prime
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.ULift use ULift-add, ULift-mul
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial, MvPolynomial-nontrivial_of_nontrivial
-from mathlib.Algebra.MvPolynomial.Nilpotent use MvPolynomial-is_reduced
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Group.InjSurj.AddCommGroup
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use ◌⁰
+use mathlib.Algebra.GroupWithZero.Units.Basic.Units
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.ULift use ULift-comm_ring, ULift-comm_semiring, ULift-non_assoc_semiring
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Std.Lifts use ULift
+from mathlib.Base.Notation use Unwrap, Wrap, ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Function
 use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Fin.VecNotation use []ᵥ, !⟨◌，◌⟩, ◌::ᵥ◌
-use mathlib.Data.Fin.VecNotation.Matrix
-use mathlib.Data.Fintype.Defs.Fintype
-use mathlib.Data.Int.Cast.Lemmas.Int
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, class_codes, fields, fins, finsupps, integers, lattices,
-    linear_ordered_monoids, monoid_algebras, naturals, ordered_rings, rationals
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed, IsAlgClosed-perfect_field
+from mathlib.FieldTheory.Perfect use PerfectField-to_perfect_ring, PerfectRing
+from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization
+from mathlib.Instances.Parts.Ring use algebras, groups, linear_maps, localizations, rings
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Basic use
+    finrank-eq-one_iff_of_nonzero, finrank-eq-one_iff_of_nonzero'
 from mathlib.Prelude.Algebra use
-    AddZero-to_zero, Algebra-id, CommRing, CommRing-coded, CommRing-to_comm_semiring,
-    CommRing-to_ring, DivisionRing-to_ring, Finsupp-add_monoid, Finsupp-add_zero_class,
-    Int-comm_ring, Int-monoid, Nat-monoid_with_zero, NeZero-of_gt',
-    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-has_zero, Ring-to_int_algebra, Semiring-to_monoid_with_zero, algebra_map, map-mul, map-one,
-    map-pow, map-sum, map-zero, mul-zero, one-mul, one-pow, pow-zero, zero-pow, ℕ↑, ◌→+*◌, ◌≃+*◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_zero,
+    AddSemigroup-to_add, AddZero-to_zero, Algebra-id, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    GroupWithZero-to_monoid_with_zero, Int-has_nat_cast, IsDomain, IsDomain-to_no_zero_divisors,
+    IsDomain-to_nontrivial, LinearEquiv-semilinear_equiv_class, Module, Module-coded,
+    Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
+    MulOne-to_one, Nat-has_add, NegZeroClass-to_zero, Ring-to_add_comm_group, RingHomCompTriple,
+    RingHomCompTriple-right_ids, RingHomInvPair, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, is_domain_of_semifield, mul-smul, smul-eq-mul, zero-smul, zpow-ne-zero, ℕ↑,
+    ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌≃+*◌, ◌≃ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Fin, Mere, U, ap, ap₂, by_prf, dec, enc, fun_ext, fun_ext⁻, funext_iff, in_all₃,
-    in_all₄, in_eq, in_ex, law, mere, obtain, or_elim, out_eq, out_ex, refl, suc, sym, zero,
-    Π_encodes, Ω, ℕ, ℤ, ∀₃ᵖ, ∀₄ᵖ, ∃, ∃_encodes, ∃ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌∈ᵖ◌,
-    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Fact, False-is_empty, Inhabited, Injectiveᵖ, Int-infinite, SemilatticeInf-to_partial_order, Set,
-    id, if◌then◌else◌, ◌*⟨◌⟩◌, ◌+⟨◌⟩◌, ◌∘◌
+    Coded, El-coded, El-encodes, Nonempty, U-coded, ap, codes, in_and, in_eq, in_refl, obtain,
+    out_eq, refl, sym, Π_coded, Π_encodes, Σ_coded, ℕ, ℤ, ∃, ∥∥₁_map, ∥∥₁_mere, 𝟘, ◌*◌, ◌^◌, ◌•◌,
+    ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Bijective, Bijectiveᵖ, Fact, exists_ne
+use mathlib.RingTheory.Localization.Defs.IsLocalization
+from mathlib.RingTheory.Localization.FractionRing use FractionRing, FractionRing-field
+use mathlib.RingTheory.Localization.FractionRing.FractionRing
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+from mathlib.RingTheory.OreLocalization.NonZeroDivisors use OreLocalization-group_with_zero
+from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
 from mathlib.RingTheory.WittVector.Basic use WittVector-comm_ring
-from mathlib.RingTheory.WittVector.Defs use
-    WittVector, WittVector-coded, WittVector-has_add, WittVector-has_mul, WittVector-has_neg,
-    WittVector-has_one, WittVector-has_zero
-from mathlib.RingTheory.WittVector.WittPolynomial use
-    bind₁-witt_polynomial-x_in_terms_of_w, constant_coeff-witt_polynomial, map-witt_polynomial,
-    witt_polynomial, witt_polynomial-eq-sum-C-mul-X-pow, x_in_terms_of_w
-from mathlib.Solve.Omega use nat_arith
-mod AddMonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Basic.AddMonoidAlgebra use algebra
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coeff_equiv
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use elim0
-  pub from mathlib.Core.Prelude.Fin use law, mk
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-single
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons, not-mem-nil
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
-  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C, X
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval-X, aeval-eq-eval₂_hom, aeval-zero, aeval·, eval₂_hom_congr, map, map-Injective,
-      map-aeval, map-eval₂_hom, map·
-  pub from mathlib.Algebra.MvPolynomial.Funext.MvPolynomial use funext
-  pub from mathlib.Algebra.MvPolynomial.Monad.MvPolynomial use
-      aeval-bind₁, aeval-eq-bind₁, bind₁, bind₁-X_right, bind₁-bind₁, hom-bind₁, map-bind₁
-  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use
-      aeval-rename, eval₂_hom-rename, rename
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval, eval, eval₂, eval₂_hom
-
+from mathlib.RingTheory.WittVector.Defs use WittVector, WittVector-coded
+from mathlib.RingTheory.WittVector.Domain use WittVector-is_domain
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+mod DistribMulAction where
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Action.Basic.DistribMulAction use to_add_equiv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.DistribMulAction use to_linear_equiv
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use smul_of_ne_zero_apply
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      coded, injective, map-zero, trans_apply, map-smulₛₗ
+  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_bijective_apply
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
+      smul_of_ne_zero, smul_of_unit
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_bijective
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coded
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-bot
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range-eq-top
+  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use
+      ker-to_span_singleton, span-singleton-eq-range, to_span_singleton_apply
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+mod Module where
+  pub from mathlib.Algebra.Module.Defs.Module use coded
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use Nontrivial-of_finrank-eq-succ
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use pow-eq-zero
-  pub from mathlib.Data.Nat.Init.Nat use succ-pos'
   pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
-
-mod Pi where
-  unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use eval_monoid_hom
-  unfoldable pub from mathlib.Algebra.Ring.Pi.Pi use eval_ring_hom
-
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, id
-  pub from mathlib.Data.Int.Cast.Lemmas.RingHom use ext_int
-
-mod ULift where
-  pub from mathlib.Algebra.Ring.ULift.ULift use comm_ring
-  pub from mathlib.Core.Prelude.ULift use up
-  unfoldable pub from mathlib.Algebra.Ring.ULift.ULift use ring_equiv
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+mod OreLocalization where
+  pub from mathlib.GroupTheory.OreLocalization.Basic.OreLocalization use coded
+  pub from mathlib.RingTheory.OreLocalization.Ring.OreLocalization use semiring
+mod RingEquiv where
+  pub from mathlib.Algebra.Ring.Equiv.RingEquiv use coded
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.RingEquiv use to_semilinear_equiv
+  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use symm
 
 pub mod WittVector where
-  pub from mathlib.RingTheory.WittVector.Basic.WittVector use ghost_component_apply, map-coeff
-  pub from mathlib.RingTheory.WittVector.Defs.WittVector use
-      add-coeff, ext, has_add, has_mul, has_neg, has_one, has_zero, mul-coeff, neg-coeff,
-      one-coeff-eq_of_pos, one-coeff-zero, witt_add, witt_mul, witt_neg, zero-coeff
-  unfoldable pub from mathlib.RingTheory.WittVector.Basic.WittVector use
-      ghost_component, ghost_fun, ghost_map, map, map_fun
-  unfoldable pub from mathlib.RingTheory.WittVector.Defs.WittVector use mk, peval
+  pub from mathlib.RingTheory.WittVector.Defs.WittVector use coded
+  pub from mathlib.RingTheory.WittVector.Frobenius.WittVector use frobenius_equiv
+  pub from mathlib.RingTheory.WittVector.FrobeniusFractionField.WittVector use
+      exists_frobenius_solution_FractionRing
+
+  pub mod FractionRing where
+    pub from mathlib.RingTheory.WittVector.Identities.WittVector.FractionRing use p_nonzero
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.RingTheory.Localization.FractionRing use FractionRing
 
--- ### The `WittVector.IsPoly` predicate
+  pub mod FractionRing where
+    pub from mathlib.RingTheory.Localization.FractionRing.FractionRing use coded
 
 pub mod WittVector where
-  pub poly-eq_of_witt_polynomial-bind-eq' {ℓ} :
-      (p : ℕ) {idx : Type ℓ} ⦃c_idx : Coded idx⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      (f g : ℕ → MvPolynomial (idx × ℕ) ℤ)
-      (h : (n : ℕ)
-        → ⟦ MvPolynomial.bind₁ f ⟧ (witt_polynomial p ℤ n)
-          ≡ ⟦ MvPolynomial.bind₁ g ⟧ (witt_polynomial p ℤ n))
-      → f ≡ g
-  unfolding DFunLike.coe Injectiveᵖ
-  poly-eq_of_witt_polynomial-bind-eq' p {idx} f g h = fun_ext λ n.
-      let c = Int.cast_ring_hom ℚ in
-      let instance ip = invertible_of_pos {K = ℚ} p in
-      let m : MvPolynomial (idx × ℕ) ℤ → MvPolynomial (idx × ℕ) ℚ =
-        λ q. ⟦ MvPolynomial.map {σ = idx × ℕ} c ⟧ q in
-      let F : ℕ → MvPolynomial (idx × ℕ) ℚ = λ k. m (f k) in
-      let G : ℕ → MvPolynomial (idx × ℕ) ℚ = λ k. m (g k) in
-      let x = x_in_terms_of_w p ℚ n in
-      let K : (i : ℕ)
-          → ⟦ MvPolynomial.bind₁ F ⟧ (witt_polynomial p ℚ i)
-            ≡ ⟦ MvPolynomial.bind₁ G ⟧ (witt_polynomial p ℚ i) =
-        λ i.
-          ap (λ q. ⟦ MvPolynomial.bind₁ F ⟧ q) (sym (map-witt_polynomial p c i))
-          ∙ sym (MvPolynomial.map-bind₁ c f (witt_polynomial p ℤ i))
-          ∙ ap m (h i)
-          ∙ MvPolynomial.map-bind₁ c g (witt_polynomial p ℤ i)
-          ∙ ap (λ q. ⟦ MvPolynomial.bind₁ G ⟧ q) (map-witt_polynomial p c i) in
-      Injective.unfold (MvPolynomial.map-Injective {σ = idx × ℕ} c Int.cast-Injective) (f n) (g n) (
-        sym (MvPolynomial.bind₁-X_right F n)
-        ∙ ap (λ q. ⟦ MvPolynomial.bind₁ F ⟧ q) (sym (bind₁-witt_polynomial-x_in_terms_of_w p ℚ n))
-        ∙ MvPolynomial.bind₁-bind₁ (witt_polynomial p ℚ) F x
-        ∙ ap (λ φ. ⟦ MvPolynomial.bind₁ {σ = ℕ} {τ = idx × ℕ} {R = ℚ} φ ⟧ x) (fun_ext K)
-        ∙ sym (MvPolynomial.bind₁-bind₁ (witt_polynomial p ℚ) G x)
-        ∙ ap (λ q. ⟦ MvPolynomial.bind₁ G ⟧ q) (bind₁-witt_polynomial-x_in_terms_of_w p ℚ n)
-        ∙ MvPolynomial.bind₁-X_right G n)
+  pub mod FractionRing where
+    mod _ {ℓ} (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ where
+      -- ### Frobenius-linear maps
 
-  pub poly-eq_of_witt_polynomial-bind-eq :
-      (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (f g : ℕ → MvPolynomial ℕ ℤ)
-      (h : (n : ℕ)
-        → ⟦ MvPolynomial.bind₁ f ⟧ (witt_polynomial p ℤ n)
-          ≡ ⟦ MvPolynomial.bind₁ g ⟧ (witt_polynomial p ℤ n))
-      → f ≡ g
-  unfolding DFunLike.coe
-  poly-eq_of_witt_polynomial-bind-eq p f g h = fun_ext λ n.
-      Injective.unfold (MvPolynomial.map-Injective (Int.cast_ring_hom ℚ) Int.cast-Injective) (f n)
-        (g n)
-        let h' =
-            ap
-              (λ x.
-                ⟦ MvPolynomial.bind₁ (MvPolynomial.map· (Int.cast_ring_hom ℚ) ∘ x) ⟧
-                  (x_in_terms_of_w p ℚ ⦃invp = invertible_of_pos p⦄ n))
-              (funext_iff.1 h) in
-          simp (MvPolynomial.map-bind₁, map-witt_polynomial _ _, ← MvPolynomial.bind₁-bind₁,
-              bind₁-witt_polynomial-x_in_terms_of_w, MvPolynomial.bind₁-X_right)
-            at h'
+      -- The Frobenius automorphism of `k` induces an automorphism of `K`.
+      unfoldable pub frobenius :
+          Root.FractionRing (WittVector p k) ≃+* Root.FractionRing (WittVector p k)
+      frobenius = IsFractionRing.ring_equiv_of_ring_equiv (frobenius_equiv p k)
 
-  -- A function `f : (R : _) → WittVector p R → WittVector p R` that maps Witt vectors to Witt
-  -- vectors over arbitrary base rings is said to be *polynomial* if there is a family of
-  -- polynomials `φₙ` over `ℤ` such that the `n`th coefficient of `f x` is given by evaluating `φₙ`
-  -- at the coefficients of `x`.
-  --
-  -- See also `WittVector.IsPoly₂` for the binary variant.
-  pub record IsPoly {ℓ} (p : ℕ)
-      (f : (R : U {ℓ}) → CommRing R.carrier → WittVector p R.carrier → WittVector p R.carrier)
-      : Type 0 where
-    pub poly' : El (
-        ∃ᵖ λ (φ : ℕ → MvPolynomial ℕ ℤ). ∀₃ᵖ λ (R : U {ℓ}).
-          let instance cR = R.coded in
-          λ (i : CommRing R.carrier).
-            let instance i' = i in
-            λ (x : WittVector p R.carrier).
-              (f R i x).coeff ≡ᵖ λ n. MvPolynomial.aeval· x.coeff (φ n))
+      -- The Frobenius automorphism of `k` induces an endomorphism of `K`.
+      unfoldable pub frobenius_ring_hom :
+          Root.FractionRing (WittVector p k) →+* Root.FractionRing (WittVector p k)
+      frobenius_ring_hom = RingHomClass.to_ring_hom frobenius
 
-  abbrev pub IsPolyᵖ {ℓ} :
-      (p : ℕ)
-      (f : (R : U {ℓ}) → CommRing R.carrier → WittVector p R.carrier → WittVector p R.carrier)
-      → Ω
-  IsPolyᵖ p f = ⟪ IsPoly p f ⟫
+  instance pub inv_pair₁ {ℓ} :
+      (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+      ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄
+      → RingHomInvPair
+          (FractionRing.frobenius_ring_hom p k)
+          (RingHomClass.to_ring_hom (RingEquiv.symm (FractionRing.frobenius p k)))
+  unfolding FractionRing.frobenius_ring_hom
+  inv_pair₁ p k = RingHomInvPair.of_RingEquiv (FractionRing.frobenius p k)
 
-  pub mod IsPoly where
-    mod _ {ℓ} {p : ℕ}
-        {f : (R : U {ℓ})
-          → CommRing R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier} where
-      instance abbrev pub encodes : Enc (IsPoly p f)
-      encodes = by_prf λ x _ _. x
+  instance pub inv_pair₂ {ℓ} :
+      (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+      ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄
+      → RingHomInvPair
+          (RingHomClass.to_ring_hom {α = Root.FractionRing (WittVector p k)}
+            {β = Root.FractionRing (WittVector p k)}
+            (RingEquiv.symm (WittVector.FractionRing.frobenius p k)))
+          (RingHomClass.to_ring_hom (WittVector.FractionRing.frobenius p k))
+  unfolding IsFractionRing.ring_equiv_of_ring_equiv IsLocalization.ring_equiv_of_ring_equiv
+      MulEquiv.symm RingEquiv.symm WittVector.FractionRing.frobenius
+  inv_pair₂ p k =
+      RingHomInvPair.of_RingEquiv (RingEquiv.symm (WittVector.FractionRing.frobenius p k))
 
-      instance pub mere : Mere (IsPoly p f)
-      mere = Root.mere λ x _ _. x
+  -- ### Isocrystals
 
-      pub mk' :
-          (poly : El (
-            ∃ᵖ λ (φ : ℕ → MvPolynomial ℕ ℤ). ∀₃ᵖ λ (R : U {ℓ}).
-              let instance cR = R.coded in
-              λ (i : CommRing R.carrier).
-                let instance i' = i in
-                λ (x : WittVector p R.carrier).
-                  (f R i x).coeff ≡ᵖ λ n. MvPolynomial.aeval· x.coeff (φ n)))
-          → IsPoly p f
-      mk' poly = record { poly' = poly }
+  -- An isocrystal is a vector space over the field K(p, k) additionally equipped with a
+  -- Frobenius-linear automorphism.
+  pub record Isocrystal {ℓ κ} (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄
+      ⦃rk : CommRing k⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ (V : Type κ)
+      ⦃gV : AddCommGroup V⦄ : Type (ℓ ⊔ κ) where
+    pub to_module : Module (Root.FractionRing (WittVector p k)) V
+    pub open to_module use *
+    pub frob :
+        let instance i = to_module in
+        ◌≃ₛₗ⟨◌，◌⟩◌ V
+          (WittVector.FractionRing.frobenius_ring_hom p k)
+          (RingHomClass.to_ring_hom (RingEquiv.symm (WittVector.FractionRing.frobenius p k)))
+          ⦃rhipτσ = unfold WittVector.FractionRing.frobenius_ring_hom in inv_pair₂ p k⦄
+          V
 
-      pub poly : ⦃i : IsPoly p f⦄
-          → ∃ λ (φ : ℕ → MvPolynomial ℕ ℤ). (R : U {ℓ})
-              → let instance cR = R.coded in
-                (i : CommRing R.carrier)
-                → let instance i' = i in
-                  (x : WittVector p R.carrier)
-                  → (f R i x).coeff ≡ λ n. MvPolynomial.aeval· x.coeff (φ n)
-      poly ⦃i⦄ =
-          dec ⦃d = ∃_encodes ⦃a = λ _. Π_encodes ⦃a = λ R. let instance cR = R.coded in Π_encodes⦄⦄⦄
-            i.poly'
+  pub mod Isocrystal where
+    instance pub coded {ℓ κ} :
+        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ {V : Type κ} ⦃cV : Coded V⦄
+        ⦃gV : AddCommGroup V⦄
+        → Coded (Isocrystal p k V)
+    coded = hlevel (codes, WittVector.coded, OreLocalization.coded, Module.coded, RingEquiv.coded,
+        LinearEquiv.coded)
 
-      pub intro :
-          (poly : ∃ λ (φ : ℕ → MvPolynomial ℕ ℤ). (R : U {ℓ})
-            → let instance cR = R.coded in
-              (i : CommRing R.carrier)
-              → let instance i' = i in
-                (x : WittVector p R.carrier)
-                → (f R i x).coeff ≡ λ n. MvPolynomial.aeval· x.coeff (φ n))
-          → IsPoly p f
-      intro poly = mk' (
-          enc ⦃d = ∃_encodes ⦃a = λ _. Π_encodes ⦃a = λ R. let instance cR = R.coded in Π_encodes⦄⦄⦄
-            poly)
+  from Isocrystal use coded as Isocrystal-coded
 
-  from IsPoly use encodes as IsPoly-encodes, mere as IsPoly-mere
+  instance abbrev pub Isocrystal-to_module {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ {V : Type κ} ⦃gV : AddCommGroup V⦄ {p : ℕ}
+      ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ ⦃i : Isocrystal p k V⦄
+      → Module (Root.FractionRing (WittVector p k)) V
+  Isocrystal-to_module ⦃i⦄ = i.to_module
 
-  -- The identity function on Witt vectors is a polynomial function.
-  instance pub id_is_poly {ℓ} : (p : ℕ) → IsPoly {ℓ} p λ _ _. id
-  id_is_poly p = IsPoly.mk' (
-      in_ex MvPolynomial.X (
-        in_all₃ λ R i x. in_eq (
-          fun_ext λ n. sym (
-            MvPolynomial.aeval-X ⦃cS₁ = R.coded⦄ ⦃sS₁ = CommRing.to_comm_semiring ⦃s = i⦄⦄
-              ⦃algRS₁ = _⦄ x.coeff n))))
+  pub mod Isocrystal where
+    pub frob-inv_pair_frobenius {ℓ κ} :
+        {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+        ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄
+        → RingHomInvPair
+            (RingHomClass.to_ring_hom (RingEquiv.symm (FractionRing.frobenius p k)))
+            (FractionRing.frobenius_ring_hom p k)
+    unfolding FractionRing.frobenius_ring_hom
+    frob-inv_pair_frobenius {k} {p} = inv_pair₂ p k
 
-  instance pub id_is_poly_i' {ℓ} : (p : ℕ) → IsPoly {ℓ} p λ _ _ a. a
-  id_is_poly_i' p = id_is_poly p
+  abbrev pub Isocrystal-frob {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ {V : Type κ} ⦃gV : AddCommGroup V⦄ {p : ℕ}
+      ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ ⦃i : Isocrystal p k V⦄
+      → ◌≃ₛₗ⟨◌，◌⟩◌ V
+          (FractionRing.frobenius_ring_hom p k)
+          (RingHomClass.to_ring_hom (RingEquiv.symm (FractionRing.frobenius p k)))
+          ⦃rhipτσ = Isocrystal.frob-inv_pair_frobenius {ℓ, κ}⦄
+          V
+  Isocrystal-frob ⦃i⦄ = i.frob
 
-  pub mod IsPoly where
-    instance abbrev pub inhabited {ℓ} : (p : ℕ) → Inhabited (El (IsPolyᵖ {ℓ} p λ _ _. id))
-    inhabited p = record { default = unfold law in enc (id_is_poly {ℓ} p) }
+  pub mod Isocrystal where
+    mod _ {ℓ} (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ where
+      pub frobenius-inv_pair_frobenius {κ} : ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄
+          → RingHomInvPair
+              (RingHomClass.to_ring_hom (RingEquiv.symm (FractionRing.frobenius p k)))
+              (FractionRing.frobenius_ring_hom p k)
+      unfolding FractionRing.frobenius_ring_hom
+      frobenius-inv_pair_frobenius = inv_pair₂ p k
 
-    pub ext {ℓ} :
-        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        {f g : (R : U {ℓ}) → CommRing R.carrier → WittVector p R.carrier → WittVector p R.carrier}
-        (hf : IsPoly p f) (hg : IsPoly p g)
-        (h : (R : U {ℓ})
-          → let instance cR = R.coded in
-            (x : CommRing R.carrier) (x' : WittVector p R.carrier) (n : ℕ)
-            → ⟦ ghost_component ⦃rR = x⦄ {p = p} n ⟧ (f R x x')
-              ≡ ⟦ ghost_component ⦃rR = x⦄ {p = p} n ⟧ (g R x x'))
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (x : WittVector p R)
-        → f ⟨ R ⟩ rR x ≡ g ⟨ R ⟩ rR x
-    unfolding DFunLike.coe MulEquiv.symm MvPolynomial.aeval MvPolynomial.eval Pi.eval_monoid_hom
-        Pi.eval_ring_hom RingEquiv.symm RingHomClass.to_ring_hom ULift.ring_equiv ghost_component
-        ghost_fun ghost_map
-    ext {p} hf hg h R ⦃rR⦄ x = WittVector.ext λ n. obtain (out_ex hf.poly') λ φ hφ.
-        obtain (out_ex hg.poly') λ ψ hψ. rw (out_eq (hφ ⬝ ⟨ R ⟩ ⬝ rR ⬝ x),
-          out_eq (hψ ⬝ ⟨ R ⟩ ⬝ rR ⬝ x),
-          poly-eq_of_witt_polynomial-bind-eq p φ ψ λ k. MvPolynomial.funext λ y.
-            let L = ⟨ ULift {ℓ, 0} ℤ ⟩ in
-            let w : WittVector p (ULift {ℓ, 0} ℤ) = record { coeff = λ i. ULift.up (y i) } in
-            let A = λ (q : ℕ → ULift {ℓ, 0} ℤ).
-              ⟦ MvPolynomial.aeval {R = ℤ} q ⟧ (witt_polynomial p ℤ k) in
-            Injective.unfold (RingEquiv.injective E) _ _ (
-              X φ _ y
-              ∙ ap A (sym (out_eq (hφ ⬝ L ⬝ ULift.comm_ring ⬝ w)))
-              ∙ h L ULift.comm_ring w k
-              ∙ ap A (out_eq (hψ ⬝ L ⬝ ULift.comm_ring ⬝ w))
-              ∙ sym (X ψ _ y)))
+      -- Project the Frobenius automorphism from an isocrystal.
+      unfoldable pub frobenius {κ} :
+          {V : Type κ} ⦃gV : AddCommGroup V⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄
+          ⦃isop : Isocrystal p k V⦄
+          → ◌≃ₛₗ⟨◌，◌⟩◌ V
+              (FractionRing.frobenius_ring_hom p k)
+              (RingHomClass.to_ring_hom (RingEquiv.symm (FractionRing.frobenius p k)))
+              ⦃rhipτσ = frobenius-inv_pair_frobenius {κ}⦄
+              V
+      frobenius = Isocrystal-frob
+
+  -- A homomorphism between isocrystals respects the Frobenius map.
+  pub record IsocrystalHom {ℓ κ μ} (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄
+      ⦃rk : CommRing k⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ (V : Type κ) ⦃cV : Coded V⦄
+      ⦃gV : AddCommGroup V⦄ ⦃isop : Isocrystal p k V⦄ (V₂ : Type μ) ⦃cV₂ : Coded V₂⦄
+      ⦃gV₂ : AddCommGroup V₂⦄ ⦃isop' : Isocrystal p k V₂⦄ : Type (κ ⊔ μ) where
+    pub to_linear_map : V →ₗ⟨ Root.FractionRing (WittVector p k) ⟩ V₂
+    pub open to_linear_map use *
+    pub frob_equivariant' : (x : V)
+        → ⟦ Isocrystal.frobenius p k {V = V₂} ⟧ (⟦ to_linear_map ⟧ x)
+          ≐ ⟦ to_linear_map ⟧ (⟦ Isocrystal.frobenius p k {V = V} ⟧ x)
+
+  pub mod IsocrystalHom where
+    instance pub coded {ℓ κ μ} :
+        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ {V : Type κ} ⦃cV : Coded V⦄
+        ⦃gV : AddCommGroup V⦄ ⦃isop : Isocrystal p k V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃isop' : Isocrystal p k V₂⦄
+        → Coded (IsocrystalHom p k V V₂)
+    coded = hlevel (codes, WittVector.coded, LinearMap.coded)
+
+  from IsocrystalHom use coded as IsocrystalHom-coded
+
+  pub mod IsocrystalHom where
+    pub frob_equivariant {ℓ κ μ} :
+        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ {V : Type κ} ⦃cV : Coded V⦄
+        ⦃gV : AddCommGroup V⦄ ⦃isop : Isocrystal p k V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃isop' : Isocrystal p k V₂⦄ (s : IsocrystalHom p k V V₂) (x : V)
+        → ⟦ Isocrystal.frobenius p k {V = V₂} ⟧ (⟦ s.to_linear_map ⟧ x)
+          ≡ ⟦ s.to_linear_map ⟧ (⟦ Isocrystal.frobenius p k {V = V} ⟧ x)
+    frob_equivariant s x = out_eq (s.frob_equivariant' x)
+
+  -- An isomorphism between isocrystals respects the Frobenius map.
+  pub record IsocrystalEquiv {ℓ κ μ} (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄
+      ⦃rk : CommRing k⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ (V : Type κ) ⦃cV : Coded V⦄
+      ⦃gV : AddCommGroup V⦄ ⦃isop : Isocrystal p k V⦄ (V₂ : Type μ) ⦃cV₂ : Coded V₂⦄
+      ⦃gV₂ : AddCommGroup V₂⦄ ⦃isop' : Isocrystal p k V₂⦄ : Type (κ ⊔ μ) where
+    pub to_linear_equiv : V ≃ₗ⟨ Root.FractionRing (WittVector p k) ⟩ V₂
+    pub open to_linear_equiv use *
+    pub frob_equivariant' : (x : V)
+        → ⟦ Isocrystal.frobenius p k {V = V₂} ⟧ (⟦ to_linear_equiv ⟧ x)
+          ≐ ⟦ to_linear_equiv ⟧ (⟦ Isocrystal.frobenius p k {V = V} ⟧ x)
+
+  pub mod IsocrystalEquiv where
+    instance pub coded {ℓ κ μ} :
+        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ {V : Type κ} ⦃cV : Coded V⦄
+        ⦃gV : AddCommGroup V⦄ ⦃isop : Isocrystal p k V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃isop' : Isocrystal p k V₂⦄
+        → Coded (IsocrystalEquiv p k V V₂)
+    coded = hlevel (codes, WittVector.coded, LinearEquiv.coded)
+
+  from IsocrystalEquiv use coded as IsocrystalEquiv-coded
+
+  pub mod IsocrystalEquiv where
+    pub frob_equivariant {ℓ κ μ} :
+        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ {V : Type κ} ⦃cV : Coded V⦄
+        ⦃gV : AddCommGroup V⦄ ⦃isop : Isocrystal p k V⦄ {V₂ : Type μ} ⦃cV₂ : Coded V₂⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃isop' : Isocrystal p k V₂⦄ (s : IsocrystalEquiv p k V V₂) (x : V)
+        → ⟦ Isocrystal.frobenius p k {V = V₂} ⟧ (⟦ s.to_linear_equiv ⟧ x)
+          ≡ ⟦ s.to_linear_equiv ⟧ (⟦ Isocrystal.frobenius p k {V = V} ⟧ x)
+    frob_equivariant s x = out_eq (s.frob_equivariant' x)
+
+  -- ### Classification of isocrystals in dimension 1
+
+  -- Type synonym for `FractionRing (WittVector p k)` to carry the standard 1-dimensional isocrystal
+  -- structure of integer slope `m`.
+  unfoldable pub StandardOneDimIsocrystal {ℓ} :
+      (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ (m : ℤ)
+      → Type ℓ
+  StandardOneDimIsocrystal p k m = Root.FractionRing (WittVector p k)
+
+  pub mod StandardOneDimIsocrystal where
+    instance unfoldable abbrev pub coded {ℓ} :
+        {p : ℕ} {hp : Fact (Nat.Primeᵖ p)} {k : Type ℓ} ⦃ck : Coded k⦄ {rk : CommRing k} {m : ℤ}
+        → Coded (StandardOneDimIsocrystal p ⦃hp = hp⦄ k ⦃rk = rk⦄ m)
+    unfolding StandardOneDimIsocrystal
+    coded {hp} {rk} = let instance ihp = hp in let instance irk = rk in Root.FractionRing.coded
+
+    mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ {rk : CommRing k} {p : ℕ} {hp : Fact (Nat.Primeᵖ p)}
+        {m : ℤ} where
+      unfoldable abbrev pub wrap :
+          (x : let instance irk = rk in let instance ihp = hp in Root.FractionRing (WittVector p k))
+          → StandardOneDimIsocrystal p ⦃hp = hp⦄ k ⦃rk = rk⦄ m
+      unfolding StandardOneDimIsocrystal
+      wrap x = x
+
+      unfoldable abbrev pub unwrap : (x : StandardOneDimIsocrystal p ⦃hp = hp⦄ k ⦃rk = rk⦄ m)
+          → let instance ihp = hp in let instance irk = rk in Root.FractionRing (WittVector p k)
+      unfolding StandardOneDimIsocrystal
+      unwrap x = x
+
+    mod _ {ℓ} {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        {m : ℤ} where
+      instance abbrev pub wrap-cast : Wrap (StandardOneDimIsocrystal p k m)
+      wrap-cast = record { Inner = Root.FractionRing (WittVector p k); fn = wrap }
+
+      instance abbrev pub unwrap-cast : Unwrap (StandardOneDimIsocrystal p k m)
+      unwrap-cast = record { Inner = Root.FractionRing (WittVector p k); fn = unwrap }
+
+    mod _ {ℓ} (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        (m : ℤ) where
+      pub add_comm_group-wrap_unwrap : (a : StandardOneDimIsocrystal p k m) → wrap (unwrap a) ≐ a
+      unfolding StandardOneDimIsocrystal
+      add_comm_group-wrap_unwrap _ = in_refl
+
+      pub add_comm_group-unwrap_wrap :
+          (b : OreLocalization ((WittVector p k) ⁰) (WittVector p k)) → unwrap (wrap {m = m} b) ≐ b
+      unfolding StandardOneDimIsocrystal
+      add_comm_group-unwrap_wrap _ = in_refl
+
+    instance abbrev pub add_comm_group {ℓ} :
+        (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ (m : ℤ)
+        → AddCommGroup (StandardOneDimIsocrystal p k m)
+    add_comm_group p k m =
+        AddCommGroup.along wrap unwrap (add_comm_group-wrap_unwrap p k m)
+          (add_comm_group-unwrap_wrap p k m)
+
+    instance abbrev pub has_module {ℓ} :
+        (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ (m : ℤ)
+        → Module (Root.FractionRing (WittVector p k)) (StandardOneDimIsocrystal p k m)
+    has_module p k m = record {
+      to_distrib_mul_action = record {
+        to_mul_action = record {
+          to_semigroup_action = record {
+            to_smul = record { smul = λ x₁ x₂. wrap (x₁ * unwrap x₂) };
+            mul_smul' = unfold StandardOneDimIsocrystal in OreLocalization.semiring.mul_assoc';
+          };
+          one_smul' = unfold StandardOneDimIsocrystal in OreLocalization.semiring.one_mul';
+        };
+        smul_zero' = unfold StandardOneDimIsocrystal in OreLocalization.semiring.mul_zero';
+        smul_add' = unfold StandardOneDimIsocrystal in OreLocalization.semiring.left_distrib';
+      };
+      add_smul' = unfold StandardOneDimIsocrystal in OreLocalization.semiring.right_distrib';
+      zero_smul' = unfold StandardOneDimIsocrystal in OreLocalization.semiring.zero_mul';
+    }
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ where
+      mod _ {a : ℕ} ⦃ha : Fact (Nat.Primeᵖ a)⦄ ⦃chαa : CharP α a⦄ ⦃prαa : PerfectRing α a⦄ where
+        pub isocrystal-cast-inv_pair_frobenius :
+            RingHomInvPair
+              (RingHomClass.to_ring_hom (RingEquiv.symm (FractionRing.frobenius a α)))
+              (FractionRing.frobenius_ring_hom a α)
+        unfolding FractionRing.frobenius_ring_hom
+        isocrystal-cast-inv_pair_frobenius = inv_pair₂ a α
+
+        unfoldable abbrev pub isocrystal-cast :
+            {b : ℤ}
+            (x : ◌≃ₛₗ⟨◌，◌⟩◌
+              (Root.FractionRing (WittVector a α))
+              (WittVector.FractionRing.frobenius_ring_hom a α)
+              (RingHomClass.to_ring_hom (RingEquiv.symm (WittVector.FractionRing.frobenius a α)))
+              ⦃rhipτσ = isocrystal-cast-inv_pair_frobenius⦄
+              (StandardOneDimIsocrystal a α b))
+            → ◌≃ₛₗ⟨◌，◌⟩◌
+                (StandardOneDimIsocrystal a α b)
+                (WittVector.FractionRing.frobenius_ring_hom a α)
+                (RingHomClass.to_ring_hom (RingEquiv.symm (WittVector.FractionRing.frobenius a α)))
+                ⦃rhipτσ = isocrystal-cast-inv_pair_frobenius⦄
+                (StandardOneDimIsocrystal a α b)
+        unfolding StandardOneDimIsocrystal
+        isocrystal-cast x = x
+
+      unfoldable abbrev pub isocrystal-cast_to_isocrystal :
+          ⦃domα : IsDomain α⦄ {a : ℕ} ⦃ha : Fact (Nat.Primeᵖ a)⦄ ⦃chαa : CharP α a⦄ {b : ℤ}
+          (x : Root.FractionRing (WittVector a α)
+            ≃ₗ⟨ Root.FractionRing (WittVector a α) ⟩ Root.FractionRing (WittVector a α))
+          → Root.FractionRing (WittVector a α)
+            ≃ₗ⟨ Root.FractionRing (WittVector a α) ⟩ StandardOneDimIsocrystal a α b
+      unfolding StandardOneDimIsocrystal
+      isocrystal-cast_to_isocrystal x = x
+
+    mod _ {ℓ} (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ where
+      pub isocrystal-comp_triple_frobenius :
+          ⦃domk : IsDomain k⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄
+          → RingHomCompTriple
+              (RingHomClass.to_ring_hom (WittVector.FractionRing.frobenius p k))
+              (RingHom.id (Root.FractionRing (WittVector p k)))
+              (WittVector.FractionRing.frobenius_ring_hom p k)
+      unfolding WittVector.FractionRing.frobenius_ring_hom
+      isocrystal-comp_triple_frobenius = RingHomCompTriple.right_ids
+
+      pub isocrystal-inv_pair_frobenius : ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄
+          → RingHomInvPair
+              (RingHomClass.to_ring_hom (RingEquiv.symm (FractionRing.frobenius p k)))
+              (FractionRing.frobenius_ring_hom p k)
+      unfolding FractionRing.frobenius_ring_hom
+      isocrystal-inv_pair_frobenius = inv_pair₂ p k
+
+    -- The standard one-dimensional isocrystal of slope `m : ℤ` is an isocrystal.
+    instance abbrev pub isocrystal {ℓ} :
+        (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃domk : IsDomain k⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ (m : ℤ)
+        → Isocrystal p k (StandardOneDimIsocrystal p k m)
+    isocrystal p k m = record {
+      to_module = has_module p k m;
+      frob = isocrystal-cast (
+          LinearEquiv.trans ⦃rhctσ₁₂ = isocrystal-comp_triple_frobenius p k⦄ ⦃re₁₂ = _⦄
+            ⦃rhipσ₃₁σ₁₃ = isocrystal-inv_pair_frobenius p k⦄
+            (RingEquiv.to_semilinear_equiv (WittVector.FractionRing.frobenius p k))
+            (isocrystal-cast_to_isocrystal (
+              LinearEquiv.smul_of_ne_zero (Root.FractionRing (WittVector p k))
+                (Root.FractionRing (WittVector p k)) (ℕ↑ p ^ m)
+                (zpow-ne-zero m (WittVector.FractionRing.p_nonzero p k)))));
+    }
+
+    pub frobenius_apply {ℓ} :
+        (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄
+        ⦃domk : IsDomain k⦄ ⦃chkp : CharP k p⦄ ⦃prkp : PerfectRing k p⦄ (m : ℤ)
+        (x : StandardOneDimIsocrystal p k m)
+        → ⟦ Isocrystal.frobenius p k {V = StandardOneDimIsocrystal p k m} ⟧ x
+          ≡ wrap (
+              ℕ↑ {R = Root.FractionRing (WittVector p k)} p ^ m
+              • ⟦ WittVector.FractionRing.frobenius_ring_hom p k ⟧ (unwrap x))
+    unfolding DFunLike.coe DistribMulAction.to_add_equiv DistribMulAction.to_linear_equiv
+        DistribSMul.to_add_monoid_hom LinearEquiv.smul_of_ne_zero LinearEquiv.smul_of_unit
+        LinearEquiv.trans RingEquiv.to_semilinear_equiv RingHomClass.to_ring_hom Units.mk0
+        WittVector.FractionRing.frobenius_ring_hom Isocrystal.frobenius StandardOneDimIsocrystal
+        isocrystal-cast_to_isocrystal
+    frobenius_apply p k m x = refl
+
+  from StandardOneDimIsocrystal use
+      coded as StandardOneDimIsocrystal-coded,
+      add_comm_group as StandardOneDimIsocrystal-add_comm_group,
+      has_module as StandardOneDimIsocrystal-has_module,
+      isocrystal as StandardOneDimIsocrystal-isocrystal
+
+  pub mod Isocrystal where
+    -- A one-dimensional isocrystal over an algebraically closed field
+    -- admits an isomorphism to one of the standard (indexed by `m : ℤ`) one-dimensional
+    -- isocrystals.
+    pub classification {ℓ κ} :
+        (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (k : Type ℓ) ⦃ck : Coded k⦄ ⦃fk : Field k⦄
+        ⦃ack : IsAlgClosed k⦄ ⦃chkp : CharP k p⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄
+        ⦃isop : Isocrystal p k V⦄ (h_dim : finrank (Root.FractionRing (WittVector p k)) V ≡ 1)
+        → ∃ λ (m : ℤ). Nonempty (IsocrystalEquiv p k (StandardOneDimIsocrystal p k m) V)
+    unfolding Bijectiveᵖ RingHomClass.to_ring_hom WittVector.FractionRing.frobenius_ring_hom
+    classification p k V h_dim =
+        obtain (exists_ne {α = V} ⦃ntα = Module.Nontrivial-of_finrank-eq-succ h_dim⦄ 𝟘) λ x hx.
+          obtain (step x hx) λ a ah. obtain (exists_frobenius_solution_FractionRing p ah.0) λ b bh.
+            obtain bh.1 λ m hmb. ∣ (m,
+              Nonempty.intro (
+                equiv x hx a ah b bh.0 m
+                  unfold DFunLike.coe RingHomClass.to_ring_hom WittVector.FractionRing.frobenius
+                      WittVector.FractionRing.frobenius_ring_hom in
+                    hmb)) ∣₁
       where
-        E : ℤ ≃+* ULift {ℓ, 0} ℤ
-        E = RingEquiv.symm ULift.ring_equiv
+        step : (x : V)
+            → x ≢ 𝟘
+            → ∃ λ (a : Root.FractionRing (WittVector p k)).
+              a ≢ 𝟘 × ⟦ frobenius p k {V = V} ⟧ x ≡ a • x
+        step x hx =
+            ∥∥₁_map ((finrank-eq-one_iff_of_nonzero' x hx).0 h_dim (⟦ frobenius p k {V = V} ⟧ x))
+              λ (a, ha). (a,
+                (λ ha'. hx (
+                  Injective.unfold (LinearEquiv.injective ⦃re₂ = _⦄ (frobenius p k {V = V})) x 𝟘 (
+                    sym ha
+                    ∙ rw ha' (zero-smul (Root.FractionRing (WittVector p k)) x)
+                    ∙ sym (LinearEquiv.map-zero ⦃re₂ = _⦄ _))),
+                sym ha))
 
-        X : (Φ : ℕ → MvPolynomial ℕ ℤ) (P : MvPolynomial ℕ ℤ) (y : ℕ → ℤ)
-            → ⟦ E ⟧ (⟦ MvPolynomial.eval y ⟧ (⟦ MvPolynomial.bind₁ Φ ⟧ P))
-              ≡ ⟦ MvPolynomial.aeval {R = ℤ}
-                    (λ n. ⟦ MvPolynomial.aeval {R = ℤ} (λ i. ULift.up {ℓ, 0} (y i)) ⟧ (Φ n)) ⟧
-                  P
-        X Φ P y =
-            MvPolynomial.hom-bind₁ (RingHom.comp (RingHomClass.to_ring_hom E) (MvPolynomial.eval y))
-              Φ P
-            ∙ MvPolynomial.eval₂_hom_congr (RingHom.ext_int _ _)
-                (fun_ext λ i.
-                  MvPolynomial.map-eval₂_hom (RingHom.id ℤ) y (RingHomClass.to_ring_hom E) (Φ i)
-                  ∙ MvPolynomial.eval₂_hom_congr (RingHom.ext_int _ _) refl refl)
-                refl
+        bij : (x : V)
+            → x ≢ 𝟘
+            → Bijective ⟦ LinearMap.to_span_singleton (Root.FractionRing (WittVector p k)) V x ⟧
+        bij x hx = in_and (LinearMap.ker-eq-bot.0 (LinearMap.ker-to_span_singleton _ hx)) (
+            LinearMap.range-eq-top.0 (
+              sym (LinearMap.span-singleton-eq-range _ V x)
+              ∙ (finrank-eq-one_iff_of_nonzero x hx).0 h_dim))
 
-    -- The composition of polynomial functions is polynomial.
-    pub comp {ℓ} :
-        {p : ℕ}
-        {g f : (R : U {ℓ}) → CommRing R.carrier → WittVector p R.carrier → WittVector p R.carrier}
-        ⦃hg : IsPoly p g⦄ ⦃hf : IsPoly p f⦄
-        → IsPoly p λ R x. g R x ∘ f R x
-    comp {g} {f} ⦃hg⦄ ⦃hf⦄ = obtain (poly {f = f}) λ φ hf. obtain (poly {f = g}) λ ψ hg. intro (
-        ∣ (λ n. ⟦ MvPolynomial.bind₁ φ ⟧ (ψ n),
-          λ R.
-            let instance c = R.coded in
-            λ i.
-              let instance a = CommRing.to_comm_semiring ⦃s = i⦄ in
-              let instance b = i.to_ring in λ _. simp (hg, hf, MvPolynomial.aeval-bind₁)) ∣₁)
+        hh : (x : V)
+            → x ≢ 𝟘
+            → (b : Root.FractionRing (WittVector p k)) → b ≢ 𝟘
+            → (e : Root.FractionRing (WittVector p k) ≃ₗ⟨ Root.FractionRing (WittVector p k) ⟩ V)
+              × ((c : Root.FractionRing (WittVector p k)) → ⟦ e ⟧ c ≡ (b • c) • x)
+        hh x hx b hb =
+            (LinearEquiv.trans {σ₁₃ = RingHom.id _} {σ₃₁ = RingHom.id _}
+                {σ₃₂ = RingHom.id (Root.FractionRing (WittVector p k))}
+                (LinearEquiv.smul_of_ne_zero _ _ b hb)
+                (LinearEquiv.of_bijective (LinearMap.to_span_singleton _ V x) (bij x hx)),
+              λ c. rw (LinearEquiv.trans_apply, LinearEquiv.smul_of_ne_zero_apply,
+                LinearEquiv.of_bijective_apply, LinearMap.to_span_singleton_apply))
 
-  from IsPoly use inhabited as IsPoly-inhabited
+        lin : (x : V)
+            → x ≢ 𝟘
+            → (b : Root.FractionRing (WittVector p k)) → b ≢ 𝟘
+            → (m : ℤ) → StandardOneDimIsocrystal p k m ≃ₗ⟨ Root.FractionRing (WittVector p k) ⟩ V
+        lin x hx b hb m = unfold StandardOneDimIsocrystal in (hh x hx b hb).0
 
-  -- A binary function `f : (R : _) → WittVector p R → WittVector p R → WittVector p R` on Witt
-  -- vectors is said to be *polynomial* if there is a family of polynomials `φₙ` over `ℤ` such that
-  -- the `n`th coefficient of `f x y` is given by evaluating `φₙ` at the coefficients of `x` and
-  -- `y`.
-  --
-  -- See also `IsPoly` for the unary variant.
-  pub record IsPoly₂ {ℓ} (p : ℕ)
-      (f : (R : U {ℓ})
-        → CommRing R.carrier
-        → WittVector p R.carrier
-        → WittVector p R.carrier
-        → WittVector p R.carrier)
-      : Type 0 where
-    pub poly' : El (
-        ∃ᵖ λ (φ : ℕ → MvPolynomial (Fin 2 × ℕ) ℤ). ∀₄ᵖ λ (R : U {ℓ}) (i : CommRing R.carrier).
-          let instance i' = i in
-          λ (x y : WittVector p R.carrier).
-            (f R i x y).coeff ≡ᵖ λ n. peval ⦃cR = R.coded⦄ (φ n) !⟨ x.coeff ， y.coeff ⟩)
+        la :
+            (x : V) (hx : x ≢ 𝟘) (b : Root.FractionRing (WittVector p k)) (hb : b ≢ 𝟘) (m : ℤ)
+            (c : StandardOneDimIsocrystal p k m)
+            → ⟦ lin x hx b hb m ⟧ c ≡ (b • StandardOneDimIsocrystal.unwrap c) • x
+        la x hx b hb m c = unfold StandardOneDimIsocrystal in (hh x hx b hb).1 c
 
-  abbrev pub IsPoly₂ᵖ {ℓ} :
-      (p : ℕ)
-      (f : (R : U {ℓ})
-        → CommRing R.carrier
-        → WittVector p R.carrier
-        → WittVector p R.carrier
-        → WittVector p R.carrier)
-      → Ω
-  IsPoly₂ᵖ p f = ⟪ IsPoly₂ p f ⟫
+        uw : (m : ℤ) (y : Root.FractionRing (WittVector p k))
+            → StandardOneDimIsocrystal.unwrap {m = m} (StandardOneDimIsocrystal.wrap y) ≡ y
+        uw m y = unfold StandardOneDimIsocrystal in refl
 
-  pub mod IsPoly₂ where
-    mod _ {ℓ} {p : ℕ}
-        {f : (R : U {ℓ})
-          → CommRing R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier} where
-      instance abbrev pub encodes : Enc (IsPoly₂ p f)
-      encodes = by_prf λ x _ _. x
+        alg : (u v a w b : Root.FractionRing (WittVector p k))
+            → u * a ≡ w * b
+            → u * v * a ≡ b * (w * v)
+        alg u v a w b e =
+            ring_using (in_ring (Root.FractionRing (WittVector p k)) ⨾ ap (v *◌) e) (reify terms)
+              found tt
 
-      instance pub mere : Mere (IsPoly₂ p f)
-      mere = Root.mere λ x _ _. x
+        key : (b a c : Root.FractionRing (WittVector p k)) (m : ℤ)
+            → ⟦ WittVector.FractionRing.frobenius_ring_hom p k ⟧ b * a ≡ ℕ↑ p ^ m * b
+            → ⟦ WittVector.FractionRing.frobenius_ring_hom p k ⟧ (b • c) * a
+              ≡ b
+                • (ℕ↑ {R = Root.FractionRing (WittVector p k)} p ^ m
+                    • ⟦ WittVector.FractionRing.frobenius_ring_hom p k ⟧ c)
+        key b a c m e =
+            ap (◌* a) (
+              ap ⟦ WittVector.FractionRing.frobenius_ring_hom p k ⟧ (smul-eq-mul b c)
+              ∙ RingHom.map-mul _ b c)
+            ∙ alg _ _ a _ b e
+            ∙ sym (ap (b •◌) (smul-eq-mul _ _) ∙ smul-eq-mul b _)
 
-      pub mk' :
-          (poly : El (
-            ∃ᵖ λ (φ : ℕ → MvPolynomial (Fin 2 × ℕ) ℤ). ∀₄ᵖ λ (R : U {ℓ}) (i : CommRing R.carrier).
-              let instance i' = i in
-              λ (x y : WittVector p R.carrier).
-                (f R i x y).coeff ≡ᵖ λ n. peval ⦃cR = R.coded⦄ (φ n) !⟨ x.coeff ， y.coeff ⟩))
-          → IsPoly₂ p f
-      mk' poly = record { poly' = poly }
+        equiv : (x : V)
+            → x ≢ 𝟘
+            → (a : Root.FractionRing (WittVector p k)) → a ≢ 𝟘 × ⟦ frobenius p k {V = V} ⟧ x ≡ a • x
+            → (b : Root.FractionRing (WittVector p k)) → b ≢ 𝟘
+            → (m : ℤ) → ⟦ WittVector.FractionRing.frobenius_ring_hom p k ⟧ b * a ≡ ℕ↑ p ^ m * b
+            → IsocrystalEquiv p k (StandardOneDimIsocrystal p k m) V
+        equiv x hx a ah b hb m hmb = record {
+          to_linear_equiv = lin x hx b hb m;
+          frob_equivariant' = λ c. in_eq (
+              ap ⟦ frobenius p k {V = V} ⟧ (la x hx b hb m c)
+              ∙ LinearEquiv.map-smulₛₗ ⦃re₂ = _⦄ (frobenius p k {V = V}) _ x
+              ∙ ap
+                  (λ y.
+                    ⟦ WittVector.FractionRing.frobenius_ring_hom p k ⟧
+                      (b • StandardOneDimIsocrystal.unwrap c)
+                    • y)
+                  ah.1
+              ∙ sym (mul-smul _ a x)
+              ∙ ap (◌• x) (key b a (StandardOneDimIsocrystal.unwrap c) m hmb)
+              ∙ sym (
+                  ap ⟦ lin x hx b hb m ⟧ (StandardOneDimIsocrystal.frobenius_apply p k m c)
+                  ∙ la x hx b hb m _
+                  ∙ ap (λ y. (b • y) • x) (uw m _)));
+        }
 
-      pub poly : ⦃i : IsPoly₂ p f⦄
-          → ∃ λ (φ : ℕ → MvPolynomial (Fin 2 × ℕ) ℤ). (R : U {ℓ}) (i : CommRing R.carrier)
-              → let instance i' = i in
-                (x y : WittVector p R.carrier)
-                → (f R i x y).coeff ≡ λ n. peval ⦃cR = R.coded⦄ (φ n) !⟨ x.coeff ， y.coeff ⟩
-      poly ⦃i⦄ =
-          dec ⦃d = ∃_encodes ⦃a = λ _. Π_encodes ⦃a = λ R. let instance cR = R.coded in Π_encodes⦄⦄⦄
-            i.poly'
-
-      pub intro :
-          (poly : ∃ λ (φ : ℕ → MvPolynomial (Fin 2 × ℕ) ℤ). (R : U {ℓ}) (i : CommRing R.carrier)
-            → let instance i' = i in
-              (x y : WittVector p R.carrier)
-              → (f R i x y).coeff ≡ λ n. peval ⦃cR = R.coded⦄ (φ n) !⟨ x.coeff ， y.coeff ⟩)
-          → IsPoly₂ p f
-      intro poly = mk' (
-          enc ⦃d = ∃_encodes ⦃a = λ _. Π_encodes ⦃a = λ R. let instance cR = R.coded in Π_encodes⦄⦄⦄
-            poly)
-
-    -- The composition of polynomial functions is polynomial.
-    pub comp {ℓ} :
-        {p : ℕ}
-        {h : (R : U {ℓ})
-          → CommRing R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier}
-        {f g : (R : U {ℓ}) → CommRing R.carrier → WittVector p R.carrier → WittVector p R.carrier}
-        ⦃hh : IsPoly₂ p h⦄ ⦃hf : IsPoly p f⦄ ⦃hg : IsPoly p g⦄
-        → IsPoly₂ p λ x x' x'' y. h x x' (f x x' x'') (g x x' y)
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Function.uncurry Matrix.vec_cons
-        peval
-    comp {f} {g} ⦃hh⦄ ⦃hf⦄ ⦃hg⦄ = mk' (
-        obtain (out_ex hf.poly') λ φ hφ. obtain (out_ex hg.poly') λ ψ hψ.
-          obtain (out_ex hh.poly') λ χ hχ.
-            let Φ : Fin 2 → ℕ → MvPolynomial ℕ ℤ = φ ::ᵥ ψ ::ᵥ []ᵥ in
-            let B : Fin 2 × ℕ → MvPolynomial (Fin 2 × ℕ) ℤ = Function.uncurry λ (j : Fin 2) (k : ℕ).
-              ⟦ MvPolynomial.rename {τ = Fin 2 × ℕ} {R = ℤ} (λ m. (j, m)) ⟧ (Φ j k) in
-            in_ex (λ n. ⟦ MvPolynomial.bind₁ B ⟧ (χ n))
-              (in_all₄ λ R i x y.
-                let instance cR = R.coded in
-                let instance i' = i in
-                let X : Fin 2 → ℕ → R.carrier = x.coeff ::ᵥ y.coeff ::ᵥ []ᵥ in
-                let a : ℕ → R.carrier = λ k. ⟦ MvPolynomial.aeval {R = ℤ} x.coeff ⟧ (φ k) in
-                let b : ℕ → R.carrier = λ k. ⟦ MvPolynomial.aeval {R = ℤ} y.coeff ⟧ (ψ k) in
-                let V : Fin 2 → ℕ → R.carrier = a ::ᵥ b ::ᵥ []ᵥ in
-                let C : (j : Fin 2) (k : ℕ) → V j k ≡ ⟦ MvPolynomial.aeval {R = ℤ} (X j) ⟧ (Φ j k) =
-                  Fin.cases (λ k. refl) (Fin.cases (λ k. refl) λ z. Fin.elim0 z) in
-                in_eq (
-                  out_eq (hχ ⬝ R ⬝ i ⬝ f R i x ⬝ g R i y)
-                  ∙ fun_ext λ n.
-                    ap₂ (λ (c d : ℕ → R.carrier). peval (χ n) (c ::ᵥ d ::ᵥ []ᵥ))
-                      (out_eq (hφ ⬝ R ⬝ i ⬝ x)) (out_eq (hψ ⬝ R ⬝ i ⬝ y))
-                    ∙ ap (λ (F : Fin 2 × ℕ → R.carrier). ⟦ MvPolynomial.aeval {R = ℤ} F ⟧ (χ n))
-                        (fun_ext λ (j, k).
-                          C j k
-                          ∙ sym (
-                              MvPolynomial.aeval-rename (λ m. (j, m)) (Function.uncurry X) (Φ j k)))
-                    ∙ sym (MvPolynomial.aeval-bind₁ (Function.uncurry X) B (χ n)))))
-
-  from IsPoly₂ use encodes as IsPoly₂-encodes, mere as IsPoly₂-mere
-
-  pub mod IsPoly where
-    -- The composition of a polynomial function with a binary polynomial function is polynomial.
-    pub comp₂ {ℓ} :
-        {p : ℕ}
-        {g : (R : U {ℓ}) → CommRing R.carrier → WittVector p R.carrier → WittVector p R.carrier}
-        {f : (R : U {ℓ})
-          → CommRing R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier}
-        ⦃hg : IsPoly p g⦄ ⦃hf : IsPoly₂ p f⦄
-        → IsPoly₂ p λ x x' x'' y. g x x' (f x x' x'' y)
-    unfolding peval
-    comp₂ {g} {f} ⦃hg⦄ ⦃hf⦄ = obtain (IsPoly₂.poly {f = f}) λ φ hf. obtain (poly {f = g}) λ ψ hg.
-        IsPoly₂.intro (
-          ∣ (λ n. ⟦ MvPolynomial.bind₁ φ ⟧ (ψ n),
-            λ R.
-              let instance c = R.coded in
-              λ i.
-                let instance a = CommRing.to_comm_semiring ⦃s = i⦄ in
-                let instance b = i.to_ring in λ _ _. simp (hg, hf, MvPolynomial.aeval-bind₁)) ∣₁)
-
-  pub mod IsPoly₂ where
-    -- The diagonal `λ x. f x x` of a polynomial function `f` is polynomial.
-    pub diag {ℓ} :
-        {p : ℕ}
-        {f : (R : U {ℓ})
-          → CommRing R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier}
-        ⦃hf : IsPoly₂ p f⦄
-        → IsPoly p λ x x' x''. f x x' x'' x''
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Function.uncurry Matrix.vec_cons
-        peval
-    diag ⦃hf⦄ = obtain (out_ex hf.poly') λ φ hφ. IsPoly.mk' (
-        in_ex (λ n. ⟦ MvPolynomial.bind₁ {R = ℤ} (λ (jk : Fin 2 × ℕ). MvPolynomial.X jk.1) ⟧ (φ n))
-          (in_all₃ λ R i x.
-            let instance cR = R.coded in
-            let instance i' = i in
-            in_eq (
-              out_eq (hφ ⬝ R ⬝ i ⬝ x ⬝ x)
-              ∙ fun_ext λ n.
-                ap (λ F. ⟦ MvPolynomial.aeval {R = ℤ} {σ = Fin 2 × ℕ} F ⟧ (φ n))
-                  (fun_ext λ jk.
-                    Fin.cases {motive = λ j. (x.coeff ::ᵥ x.coeff ::ᵥ []ᵥ) j jk.1 ≡ x.coeff jk.1}
-                      refl (λ k. fun_ext⁻ (Matrix.cons-val-Fin-one x.coeff []ᵥ k) jk.1) jk.0
-                    ∙ sym (MvPolynomial.aeval-X x.coeff jk.1))
-                ∙ sym (
-                    MvPolynomial.aeval-bind₁ x.coeff (λ (jk : Fin 2 × ℕ). MvPolynomial.X jk.1)
-                      (φ n)))))
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    -- The additive negation is a polynomial function on Witt vectors.
-    instance pub neg_is_poly {ℓ} : IsPoly {ℓ} p λ R x. -◌ ⦃i = has_neg ⦃cR = R.coded⦄ ⦃rR = x⦄⦄
-    unfolding DFunLike.coe Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
-        Fin.induction-go Function.uncurry List.ctor_idx List.of_fn Matrix.vec_cons Multiset.Memᵖ
-        Multiset.of_list MvPolynomial.aeval Set SetLike.coe peval ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    neg_is_poly =
-        let instance h = hp in
-        IsPoly.intro (
-          ∣ (λ n. ⟦ MvPolynomial.rename {R = ℤ} (λ (a : Fin 1 × ℕ). a.1) ⟧ (witt_neg p n),
-            λ R.
-              let instance c = R.coded in
-              λ i.
-                let instance a = CommRing.to_comm_semiring ⦃s = i⦄ in
-                let instance b = i.to_ring in
-                λ x. fun_ext λ n.
-                  let w = witt_neg p n in
-                  neg-coeff ⦃rR = i⦄ x n
-                  ∙ MvPolynomial.aeval-eq-eval₂_hom (Function.uncurry (x.coeff ::ᵥ []ᵥ)) w
-                  ∙ MvPolynomial.eval₂_hom_congr refl
-                      (fun_ext λ (j : Fin 1 × ℕ). e x.coeff j.0.val (Fin.law j.0) j.1) refl
-                  ∙ sym (MvPolynomial.eval₂_hom-rename _ (λ (a : Fin 1 × ℕ). a.1) x.coeff w)
-                  ∙ sym (
-                      MvPolynomial.aeval-eq-eval₂_hom x.coeff
-                        (⟦ MvPolynomial.rename {R = ℤ} (λ (a : Fin 1 × ℕ). a.1) ⟧ w))) ∣₁)
-      where
-        e : {A : Type ℓ} ⦃cA : Coded A⦄ (q : ℕ → A) (m : ℕ) (l : m < 1) (k : ℕ)
-            → (q ::ᵥ []ᵥ) (Fin.mk m l) k ≡ q k
-        e q zero l k = refl
-        e q (suc m) l k = let z : ⊥ = omega nat_arith in absurd z
-
-    -- The function that is constantly zero on Witt vectors is a polynomial function.
-    instance pub zero_is_poly {ℓ} : IsPoly {ℓ} p λ x x' _. 𝟘 ⦃i = has_zero ⦃cR = x.coded⦄ ⦃rR = x'⦄⦄
-    zero_is_poly = IsPoly.intro (
-        ∣ (𝟘,
-          λ R.
-            let instance c = R.coded in
-            λ i.
-              let instance a = CommRing.to_comm_semiring ⦃s = i⦄ in
-              λ x. fun_ext λ _. rw (zero-coeff _ _ ⦃rR = i⦄ ⦃hp = hp⦄,
-                map-zero (MvPolynomial.aeval {R = ℤ} ⦃algRS₁ = _⦄ x.coeff))) ∣₁)
-
-  pub bind₁-zero-witt_polynomial {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (n : ℕ)
-      → ⟦ MvPolynomial.bind₁ {σ = ℕ} {τ = ℕ} {R = R} 𝟘 ⟧ (witt_polynomial p R n) ≡ 𝟘
-  bind₁-zero-witt_polynomial {R} {p} n = rw (← MvPolynomial.aeval-eq-bind₁, MvPolynomial.aeval-zero,
-      constant_coeff-witt_polynomial p R n, map-zero)
-
-  -- The coefficients of `𝟙 : WittVector p R` as polynomials.
-  unfoldable pub one_poly : (n : ℕ) → MvPolynomial ℕ ℤ
-  one_poly n = if n ≡ᵖ 0 then 𝟙 else 𝟘
-
-  mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    pub bind₁-one_poly-witt_polynomial :
-        (n : ℕ) → ⟦ MvPolynomial.bind₁ one_poly ⟧ (witt_polynomial p ℤ n) ≡ 𝟙
-    unfolding one_poly
-    bind₁-one_poly-witt_polynomial n =
-        ap (λ x. ⟦ MvPolynomial.bind₁ one_poly ⟧ x) (witt_polynomial-eq-sum-C-mul-X-pow p ℤ n)
-        ∙ map-sum (MvPolynomial.bind₁ one_poly)
-            (λ i.
-              ⟦ MvPolynomial.C {R = ℤ} {σ = ℕ} ⟧ (ℕ↑ {R = ℤ} p ^ₙ i)
-              * MvPolynomial.X {R = ℤ} i ^ₙ (p ^ₙ (n - i)))
-            (Finset.range (n + 1))
-        ∙ Finset.sum-eq-single {s = Finset.range (n + 1)} 0 (λ b _. h0 b)
-            (λ h. absurd (h ((Finset.mem-range {n = n + 1} {m = 0}).1 (omega nat_arith))))
-        ∙ main
-      where
-        pne : p ≢ 0
-        pne = Nat.Prime.ne-zero (Fact.out {p = Nat.Primeᵖ p})
-
-        e1 : one_poly 0 ≡ 𝟙
-        e1 = refl
-
-        e2 : (b : ℕ) → b ≢ 0 → one_poly b ≡ 𝟘
-        e2 zero hb = absurd (hb refl)
-        e2 (suc m) _ = refl
-
-        h0 : (b : ℕ)
-            → b ≢ 0
-            → ⟦ MvPolynomial.bind₁ one_poly ⟧ (
-                ⟦ MvPolynomial.C {R = ℤ} {σ = ℕ} ⟧ (ℕ↑ {R = ℤ} p ^ₙ b)
-                * MvPolynomial.X {R = ℤ} b ^ₙ (p ^ₙ (n - b)))
-              ≡ 𝟘
-        h0 b hb =
-            map-mul (MvPolynomial.bind₁ one_poly)
-              (⟦ MvPolynomial.C {R = ℤ} {σ = ℕ} ⟧ (ℕ↑ {R = ℤ} p ^ₙ b))
-              (MvPolynomial.X {R = ℤ} b ^ₙ (p ^ₙ (n - b)))
-            ∙ ap
-                (λ z.
-                  ⟦ MvPolynomial.bind₁ one_poly ⟧
-                    (⟦ MvPolynomial.C {R = ℤ} {σ = ℕ} ⟧ (ℕ↑ {R = ℤ} p ^ₙ b))
-                  * z)
-                (map-pow (MvPolynomial.bind₁ one_poly) (MvPolynomial.X {R = ℤ} b) (p ^ₙ (n - b))
-                  ∙ ap (λ z. z ^ₙ (p ^ₙ (n - b))) (MvPolynomial.bind₁-X_right one_poly b ∙ e2 b hb)
-                  ∙ zero-pow {M₀ = MvPolynomial ℕ ℤ} λ e. pne (Nat.pow-eq-zero.0 e).0)
-            ∙ mul-zero {M₀ = MvPolynomial ℕ ℤ} _
-
-        main :
-            ⟦ MvPolynomial.bind₁ one_poly ⟧ (
-              ⟦ MvPolynomial.C {R = ℤ} {σ = ℕ} ⟧ (ℕ↑ {R = ℤ} p ^ₙ 0)
-              * MvPolynomial.X {R = ℤ} 0 ^ₙ (p ^ₙ (n - 0)))
-            ≡ 𝟙
-        main =
-            map-mul (MvPolynomial.bind₁ one_poly)
-              (⟦ MvPolynomial.C {R = ℤ} {σ = ℕ} ⟧ (ℕ↑ {R = ℤ} p ^ₙ 0))
-              (MvPolynomial.X {R = ℤ} 0 ^ₙ (p ^ₙ (n - 0)))
-            ∙ ap₂ (λ a c. a * c)
-                (ap (λ z. ⟦ MvPolynomial.bind₁ one_poly ⟧ (⟦ MvPolynomial.C {R = ℤ} {σ = ℕ} ⟧ z))
-                    (pow-zero (ℕ↑ {R = ℤ} p))
-                  ∙ ap (λ z. ⟦ MvPolynomial.bind₁ one_poly ⟧ z)
-                      (map-one (MvPolynomial.C {R = ℤ} {σ = ℕ}))
-                  ∙ map-one (MvPolynomial.bind₁ one_poly))
-                (map-pow (MvPolynomial.bind₁ one_poly) (MvPolynomial.X {R = ℤ} 0) (p ^ₙ (n - 0))
-                  ∙ ap (λ z. z ^ₙ (p ^ₙ (n - 0))) (MvPolynomial.bind₁-X_right one_poly 0 ∙ e1)
-                  ∙ one-pow {M = MvPolynomial ℕ ℤ} _)
-            ∙ one-mul {M = MvPolynomial ℕ ℤ} 𝟙
-
-    -- The function that is constantly one on Witt vectors is a polynomial function.
-    instance pub one_is_poly {ℓ} : IsPoly {ℓ} p λ x x' _. 𝟙 ⦃i = has_one ⦃cR = x.coded⦄ ⦃rR = x'⦄⦄
-    unfolding AddMonoidAlgebra.coeff_equiv DFunLike.coe Finset.empty Finset.sum Finsupp.sum
-        List.foldr Multiset.foldr Multiset.map Multiset.of_list Multiset.sum Multiset.zero
-        MvPolynomial.aeval MvPolynomial.eval₂ MvPolynomial.eval₂_hom one_poly
-    one_is_poly =
-        let instance h = hp in
-        IsPoly.intro (
-          ∣ (one_poly,
-            λ R.
-              let instance cR = R.coded in
-              λ i.
-                let instance c = i in
-                let F =
-                  AlgHom.fun_like {R = ℤ} {A = MvPolynomial ℕ ℤ} {B = R.carrier}
-                    ⦃algRA = AddMonoidAlgebra.algebra⦄ in
-                λ _. fun_ext (elim [
-                  | zero ↦
-                      simp (one-coeff-zero _ _)
-                        (sym (map-one ⦃flF = F⦄ (MvPolynomial.aeval {R = ℤ} _)))
-                  | suc _ ↦ simp (one-coeff-eq_of_pos _ _ _ Nat.succ-pos')
-                ])) ∣₁)
-
-    -- Addition of Witt vectors is a polynomial function.
-    instance pub add_is_poly₂ {ℓ} :
-        IsPoly₂ {ℓ} p λ x x' x₁ x₂. x₁ +⟨ has_add ⦃cR = x.coded⦄ ⦃rR = x'⦄ ⟩ x₂
-    add_is_poly₂ = IsPoly₂.mk' (
-        in_ex (witt_add p)
-          (in_all₄ λ R i x y. in_eq (fun_ext (add-coeff ⦃cR = R.coded⦄ ⦃rR = _⦄ x y))))
-
-    -- Multiplication of Witt vectors is a polynomial function.
-    instance pub mul_is_poly₂ {ℓ} :
-        IsPoly₂ {ℓ} p λ x x' x₁ x₂. x₁ *⟨ has_mul ⦃cR = x.coded⦄ ⦃rR = x'⦄ ⟩ x₂
-    mul_is_poly₂ = IsPoly₂.mk' (
-        in_ex (witt_mul p)
-          (in_all₄ λ R i x y. in_eq (fun_ext (mul-coeff ⦃cR = R.coded⦄ ⦃rR = _⦄ x y))))
-
-  pub mod IsPoly where
-    pub map {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        {f : (R : U {ℓ}) → CommRing R.carrier → WittVector p R.carrier → WittVector p R.carrier}
-        (hf : IsPoly p f) (g : R →+* S) (x : WittVector p R)
-        → ⟦ WittVector.map {p = p} g ⟧ (f ⟨ R ⟩ rR x) ≡ f ⟨ S ⟩ rS (⟦ WittVector.map {p = p} g ⟧ x)
-    map {R} {S} ⦃rR⦄ ⦃rS⦄ {p} hf g x = obtain (out_ex hf.poly') λ φ h. WittVector.ext λ n.
-        map-coeff g _ n
-        ∙ ap (λ z. ⟦ g ⟧ z) (fun_ext⁻ (out_eq (h ⬝ ⟨ R ⟩ ⬝ rR ⬝ x)) n)
-        ∙ MvPolynomial.map-aeval _ g _
-        ∙ MvPolynomial.eval₂_hom_congr (RingHom.ext_int _ _) (fun_ext λ i. sym (map-coeff g x i))
-            refl
-        ∙ sym (MvPolynomial.aeval-eq-eval₂_hom _ _)
-        ∙ sym (fun_ext⁻ (out_eq (h ⬝ ⟨ S ⟩ ⬝ rS ⬝ (⟦ WittVector.map {p = p} g ⟧ x))) n)
-
-  pub mod IsPoly₂ where
-    mod _ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-      instance abbrev pub inhabited {ℓ} :
-          Inhabited (El (IsPoly₂ᵖ {ℓ} p λ x x' x₁ x₂. x₁ +⟨ has_add ⦃cR = x.coded⦄ ⦃rR = x'⦄ ⟩ x₂))
-      inhabited = record { default = unfold law in enc (add_is_poly₂ {ℓ} {p = p}) }
-
-      pub ext {ℓ} :
-          {f g : (R : U {ℓ})
-            → CommRing R.carrier
-            → WittVector p R.carrier
-            → WittVector p R.carrier
-            → WittVector p R.carrier}
-          (hf : IsPoly₂ p f) (hg : IsPoly₂ p g)
-          (h : (R : U {ℓ})
-            → let instance cR = R.coded in
-              (x : CommRing R.carrier) (x' y : WittVector p R.carrier) (n : ℕ)
-              → ⟦ ghost_component ⦃rR = x⦄ {p = p} n ⟧ (f R x x' y)
-                ≡ ⟦ ghost_component ⦃rR = x⦄ {p = p} n ⟧ (g R x x' y))
-          (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (x y : WittVector p R)
-          → f ⟨ R ⟩ rR x y ≡ g ⟨ R ⟩ rR x y
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Function.uncurry Matrix.vec_cons
-          MvPolynomial.eval peval
-      ext {f} {g} hf hg h R ⦃rR⦄ x y = WittVector.ext λ n. obtain (out_ex hf.poly') λ φ hφ.
-          obtain (out_ex hg.poly') λ ψ hψ.
-            fun_ext⁻ (out_eq (hφ ⬝ ⟨ R ⟩ ⬝ rR ⬝ x ⬝ y)) n
-            ∙ ap (λ χ. peval (χ n) (x.coeff ::ᵥ y.coeff ::ᵥ []ᵥ))
-                (poly-eq_of_witt_polynomial-bind-eq' p φ ψ λ k. MvPolynomial.funext λ z.
-                  sym (
-                    N ⟨ ULift {ℓ, 0} ℤ ⟩ ULift.comm_ring
-                      (RingHomClass.to_ring_hom (ULift.ring_equiv {0, ℓ} {R = ℤ})) ULift.up
-                      (λ t. unfold DFunLike.coe RingHomClass.to_ring_hom ULift.ring_equiv in refl) φ
-                      (f ⟨ ULift ℤ ⟩ ULift.comm_ring)
-                      (λ a b. out_eq (hφ ⬝ ⟨ ULift ℤ ⟩ ⬝ ULift.comm_ring ⬝ a ⬝ b)) k z)
-                  ∙ ap
-                      (DFunLike.coe {β = λ _. ℤ}
-                        (RingHomClass.to_ring_hom (ULift.ring_equiv {0, ℓ} {R = ℤ})))
-                      (h ⟨ ULift ℤ ⟩ ULift.comm_ring _ _ k)
-                  ∙ N ⟨ ULift {ℓ, 0} ℤ ⟩ ULift.comm_ring
-                      (RingHomClass.to_ring_hom (ULift.ring_equiv {0, ℓ} {R = ℤ})) ULift.up
-                      (λ t. unfold DFunLike.coe RingHomClass.to_ring_hom ULift.ring_equiv in refl) ψ
-                      (g ⟨ ULift ℤ ⟩ ULift.comm_ring)
-                      (λ a b. out_eq (hψ ⬝ ⟨ ULift ℤ ⟩ ⬝ ULift.comm_ring ⬝ a ⬝ b)) k z)
-            ∙ sym (fun_ext⁻ (out_eq (hψ ⬝ ⟨ R ⟩ ⬝ rR ⬝ x ⬝ y)) n)
-        where
-          Q : (S : U {ℓ})
-              → let instance cS = S.coded in
-                (w : Fin 2 × ℕ → S.carrier) (j : Fin 2) (i : ℕ)
-                → Function.uncurry
-                    ((λ i. w (Fin.mk zero (omega nat_arith), i))
-                      ::ᵥ (λ i. w (Fin.mk (suc zero) (omega nat_arith), i))
-                      ::ᵥ []ᵥ)
-                    (j, i)
-                  ≡ w (j, i)
-          Q S w record { val = zero; bound = l } i =
-              ap (λ b. w (record { val = zero; bound = b }, i)) (fun_ext λ q. absurd (l q))
-          Q S w record { val = suc zero; bound = l } i =
-              ap (λ b. w (record { val = suc zero; bound = b }, i)) (fun_ext λ q. absurd (l q))
-          Q S w record { val = suc (suc m); bound = l } i = absurd (l (omega nat_arith))
-
-          N : (S : U {ℓ}) (rS : CommRing S.carrier)
-              → let instance cS = S.coded in
-                let instance r = rS in
-                (e : S.carrier →+* ℤ) (u : ℤ → S.carrier) (he : (t : ℤ) → ⟦ e ⟧ (u t) ≡ t)
-                (χ : ℕ → MvPolynomial (Fin 2 × ℕ) ℤ)
-                (F : WittVector p S.carrier → WittVector p S.carrier → WittVector p S.carrier)
-                (hF : (a b : WittVector p S.carrier)
-                  → (F a b).coeff ≡ λ i. peval (χ i) (a.coeff ::ᵥ b.coeff ::ᵥ []ᵥ))
-                (k : ℕ) (z : Fin 2 × ℕ → ℤ)
-                → ⟦ e ⟧ (
-                    ⟦ ghost_component {R = S.carrier} {p = p} k ⟧ (
-                      F
-                        (record { coeff = λ i. u (z (Fin.mk zero (omega nat_arith), i)) })
-                        (record { coeff = λ i. u (z (Fin.mk (suc zero) (omega nat_arith), i)) })))
-                  ≡ ⟦ MvPolynomial.eval {R = ℤ} {σ = Fin 2 × ℕ} z ⟧ (
-                      ⟦ MvPolynomial.bind₁ {σ = ℕ} {τ = Fin 2 × ℕ} {R = ℤ} χ ⟧
-                        (witt_polynomial p ℤ k))
-          N S rS e u he χ F hF k z =
-              let instance cS = S.coded in
-              let instance r = rS in
-              ap ⟦ e ⟧ (
-                ghost_component_apply k _
-                ∙ MvPolynomial.aeval-eq-eval₂_hom _ (witt_polynomial p ℤ k))
-              ∙ MvPolynomial.map-eval₂_hom (algebra_map ℤ S.carrier) _ e (witt_polynomial p ℤ k)
-              ∙ MvPolynomial.eval₂_hom_congr (RingHom.ext_int _ _)
-                  (fun_ext λ i.
-                    ap ⟦ e ⟧ (fun_ext⁻ (hF _ _) i ∙ MvPolynomial.aeval-eq-eval₂_hom _ (χ i))
-                    ∙ MvPolynomial.map-eval₂_hom (algebra_map ℤ S.carrier) _ e (χ i)
-                    ∙ MvPolynomial.eval₂_hom_congr {f₂ = RingHom.id ℤ} {g₂ = z} {p₂ = χ i}
-                        (RingHom.ext_int _ _)
-                        (fun_ext λ q. ap ⟦ e ⟧ (Q S (λ q. u (z q)) q.0 q.1) ∙ he _) refl)
-                  refl
-              ∙ sym (MvPolynomial.hom-bind₁ (MvPolynomial.eval z) χ (witt_polynomial p ℤ k))
-
-    pub map {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        {f : (R : U {ℓ})
-          → CommRing R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier
-          → WittVector p R.carrier}
-        (hf : IsPoly₂ p f) (g : R →+* S) (x y : WittVector p R)
-        → ⟦ WittVector.map {p = p} g ⟧ (f ⟨ R ⟩ rR x y)
-          ≡ f ⟨ S ⟩ rS (⟦ WittVector.map {p = p} g ⟧ x) (⟦ WittVector.map {p = p} g ⟧ y)
-    unfolding DFunLike.coe Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction
-        Fin.induction-go Function.uncurry List.of_fn Matrix.vec_cons Multiset.Memᵖ Multiset.of_list
-        MvPolynomial.aeval Set SetLike.coe WittVector.map map_fun mk peval ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    map {R} {S} hf g x y = obtain (poly ⦃i = hf⦄) λ φ hf. WittVector.ext λ n.
-        simp (hf, MvPolynomial.map-aeval {R = ℤ} {S₁ = R} {σ = Fin 2 × ℕ} {B = S} _)
-          (MvPolynomial.eval₂_hom_congr {f₁ = RingHom.comp g (algebra_map ℤ R)}
-            {f₂ = algebra_map ℤ S} (RingHom.ext_int _ _)
-            (fun_ext λ (x : Fin 2 × ℕ).
-              or_elim (List.mem-cons.0 (Fintype.complete x.0)) (λ h. rw h)
-                λ h.
-                  or_elim (List.mem-cons.0 h) (λ h. rw h)
-                    λ h. absurd (List.not-mem-nil {a = x.0} h))
-            (refl {a = φ n}))
-
-  from IsPoly₂ use inhabited as IsPoly₂-inhabited
-
-pub from WittVector.IsPoly use
-    encodes as WittVector-IsPoly-encodes, mere as WittVector-IsPoly-mere,
-    inhabited as WittVector-IsPoly-inhabited
+pub from WittVector.StandardOneDimIsocrystal use
+    wrap-cast as WittVector-StandardOneDimIsocrystal-wrap-cast,
+    unwrap-cast as WittVector-StandardOneDimIsocrystal-unwrap-cast
 pub from WittVector use
-    id_is_poly as WittVector-id_is_poly, id_is_poly_i' as WittVector-id_is_poly_i',
-    neg_is_poly as WittVector-neg_is_poly, zero_is_poly as WittVector-zero_is_poly,
-    one_is_poly as WittVector-one_is_poly, add_is_poly₂ as WittVector-add_is_poly₂,
-    mul_is_poly₂ as WittVector-mul_is_poly₂
-pub from WittVector.IsPoly₂ use
-    encodes as WittVector-IsPoly₂-encodes, mere as WittVector-IsPoly₂-mere,
-    inhabited as WittVector-IsPoly₂-inhabited
+    inv_pair₁ as WittVector-inv_pair₁, inv_pair₂ as WittVector-inv_pair₂,
+    Isocrystal-to_module as WittVector-Isocrystal-to_module
+pub from WittVector.IsocrystalHom use coded as WittVector-IsocrystalHom-coded
+pub from WittVector.IsocrystalEquiv use coded as WittVector-IsocrystalEquiv-coded
+pub from WittVector.Isocrystal use coded as WittVector-Isocrystal-coded
+unfoldable pub from WittVector.StandardOneDimIsocrystal use
+    coded as WittVector-StandardOneDimIsocrystal-coded
+pub from WittVector.StandardOneDimIsocrystal use
+    add_comm_group as WittVector-StandardOneDimIsocrystal-add_comm_group,
+    has_module as WittVector-StandardOneDimIsocrystal-has_module,
+    isocrystal as WittVector-StandardOneDimIsocrystal-isocrystal
 
 -- ── rulesets
-pub ruleset unmarked = (WittVector.IsPoly.comp, WittVector.IsPoly₂.diag, WittVector.IsPoly.comp₂,
-    WittVector.IsPoly₂.comp)
-
-pub ruleset simps =
-    (WittVector.bind₁-one_poly-witt_polynomial, WittVector.bind₁-zero-witt_polynomial)
+pub ruleset simps = (WittVector.StandardOneDimIsocrystal.frobenius_apply)

@@ -1,168 +1,235 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the pool's invariant says of threads that have ended, may hang in a call, or are asleep.
-mod Settled {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Ghost {𝓁} use each_below
-from RattleAssertions.Quantifiers use given, truth
-from RattleDenotation.Operations use await_reply, on_world
-from RattleLanguage.Proofs.Options use index_in_bounds
-from RattleLanguage.Types use Declarations
-from RattleMachine.Machine use is_asleep
-from RattleMachine.World use World
-from RattleMemory.Memory use ThreadId
-from RattleSep.Adequate.Books {𝓁} use Books, holds_of, reseated
-from RattleSep.Adequate.Machine use Thread, at_node, dozing, is_blocked, is_idle, is_over
-from RattleSep.Adequate.Plans {𝓁} use AtStep, step_of
-from RattleSep.Adequate.Pool {𝓁} use is_at, pool_of, seat
-from RattleSep.Adequate.Seats {𝓁} use take_one
-from RattleSep.Adequate.Thread {𝓁} use Allowed, Bodies, Mode, claim, thread_rule
-from RattleSep.Operations.Ledger {𝓁} use obligations_objective
-from RattleSep.State.Interpretation {𝓁} use state_objective
-from RattleSep.State.Roll {𝓁} use retired_objective
-from RattleSep.State.Sleep {𝓁} use accounted_for, ticket_objective, true_or_false
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, along, applied, at_join, at_mono, both_objective, comm, emp_objective, first,
-    from_view, itself, mono, second, to_view, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right, or_objective
-from RattleSpecs.Proofs.SepFold use is_careful
-from RattleSpecs.Proofs.SepQuantifiers use
-    choosing, exists_objective, for_each, for_each_beside, give, picking
-from RattleTrees.Tree use op, ret
-from RattleTriples.Fold use Fold, may_deadlock
-from RattleTriples.Memory {𝓁} use Machine, all_joined, obligations
-from RattleTriples.Milestones {𝓁} use may_end
-from RattleTriples.Rule {𝓁} use AllowsResting, Logic
-from RattleTriples.State {𝓁} use machine_state
-from RattleTriples.State.Sleep {𝓁} use ticket
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, []
-from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+-- Counting sleepers. Only a wait adds one.
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌≤◌
+from RattleDenotation.Operations use
+    AtomicOp, Request, atomic, fence, find_thread_local, plain, remap_pages, wait, wake
+from RattleLanguage.Bytes use read_number
+from RattleLanguage.MemoryOp use MemoryOp, load, map_pages, store, unmap_pages
+from RattleLanguage.Options use any, is_some, without
+from RattleLanguage.Syntax use acquire_release, seq_cst
+from RattleLanguage.Target use Target
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use
+    History, insert_message, join, learn, message_at_age, messages_at, record_access
+from RattleMachine.World use
+    RequestChoice, Sleeper, World, access_at, before_seq_cst, left_asleep, may_write,
+    needs_a_number, perform, perform_atomic, perform_plain, plain_access, reads,
+    skips_nothing_fenced, written
+from RattleMemory.Memory use MemoryChoice, ThreadId, load_bytes, perform_memory, store_bytes
+from RattleMemory.Result use Result, assume, assumed, done, require, required, ◌>>=◌
+from RattleMemory.ThreadLocals use own_copy
+from RattleSep.State.Threads {0} use reply_keeps
+from native.Bool use eqb, ltb
+from native.List use drop, length, take
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
 
-pub blocked_sleeps : (w : World) (id : ThreadId) (thread : Thread)
-    → is_blocked w id thread ≡ true
-    → is_asleep w id ≡ true
-blocked_sleeps w id (dozing _ _ _) h = grind
-blocked_sleeps w id (at_node _ _) h = absurd cc
+abbrev pub one_if : Bool → ℕ
+one_if b = cond b 1 0
 
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ ⦃B : Bodies⦄ where
-  pub account_objective : (id : ThreadId) (May : Type 0) → Objective (accounted_for id May)
-  account_objective id May =
-      or_objective (exists_objective λ _. obligations_objective _ _)
-        (exists_objective λ _. ticket_objective _ _ _)
+abbrev pub tally : (Sleeper → Bool) → List Sleeper → ℕ
+tally test [] = 0
+tally test (s ∷ rest) = one_if (test s) + tally test rest
 
-  pub end_objective : (id : ThreadId) → Objective (may_end id)
-  end_objective id =
-      or_objective (obligations_objective _ _)
-        (exists_objective λ _. both_objective (obligations_objective _ _) (retired_objective id))
+abbrev pub is_of : ThreadId → Sleeper → Bool
+is_of t s = eqb s.thread t
 
-  mod _ (w : World) (n : ℕ) where
-    pub ended_clear :
-        (lingers : Bool) (id : ThreadId) (mode : Mode) (O : Thread → Assertion) (thread : Thread)
-        → is_over lingers id thread ≡ true
-        → machine_state w n ∗ thread_rule id mode O thread
-          ⊢ given (mode.strict ≡ true → id ≡ 0) (may_end id)
-    ended_clear _ id mode O (at_node (ret v) []) h =
-        comm _ _
-        ⨾ for_each_beside _ _
-            λ z. mono (picking _ (w, n, none)) itself ⨾ applied _ ⨾ second _ ⨾ second _ ⨾ give z.2
-    ended_clear _ id mode O _ h = absurd cc
+pub any_tally : (test : Sleeper → Bool) (all : List Sleeper) → any test all ≡ ltb 0 (tally test all)
+any_tally test [] = refl
+any_tally test (s ∷ rest) = one (test s) (any test rest) (tally test rest) (any_tally test rest)
+  where
+    one : (a b : Bool) (n : ℕ) → b ≡ ltb 0 n → (a || b) ≡ ltb 0 (one_if a + n)
+    one true b n e = grind
+    one false b n e = grind
 
-    pub main_joined : (mode : Mode) (O : Thread → Assertion) (thread : Thread)
-        → is_over true 0 thread ≡ true
-        → machine_state w n ∗ thread_rule 0 mode O thread ⊢ all_joined
-    main_joined mode O (at_node (ret v) []) h =
-        comm _ _
-        ⨾ for_each_beside _ _
-            λ z. mono (picking _ (w, n, none)) itself ⨾ applied _ ⨾ second _ ⨾ first _ ⨾ second _
-    main_joined mode O _ h = absurd cc
+pub tally_split : (whole left right : Sleeper → Bool)
+    → ((s : Sleeper) → one_if (whole s) ≡ one_if (left s) + one_if (right s))
+    → (all : List Sleeper) → tally whole all ≡ tally left all + tally right all
+tally_split whole left right each [] = refl
+tally_split whole left right each (s ∷ rest) =
+    let a = each s in let b = tally_split whole left right each rest in omega
 
-    is_lax : (id : ThreadId) (mode : Mode) (f : Fold)
-        → Allowed mode f
-        → may_deadlock f ≡ true
-        → mode.strict ≡ false
-    is_lax id mode f it may = elim (true_or_false mode.strict) [
-      | inl is ↦ let clash = sym may ∙ is_careful f (it.1 is) in absurd (cc only clash)
-      | inr is ↦ is
-    ]
+tally-append :
+    (test : Sleeper → Bool) (a b : List Sleeper) → tally test (a ++ b) ≡ tally test a + tally test b
+tally-append test [] b = omega
+tally-append test (s ∷ a) b = let e = tally-append test a b in omega
 
-    pub idle_clear : (id : ThreadId) (mode : Mode) (O : Thread → Assertion) (thread : Thread)
-        → is_idle M.outside thread ≡ true
-        → thread_rule id mode O thread ⊢ given (mode.strict ≡ false) (obligations id [])
-    idle_clear id mode O (at_node (op (inl (on_world (await_reply _))) _) _) h =
-        for_each λ z. picking _ (some h) ⨾ for_each λ may. give (is_lax id mode z.0 z.1 may)
-    idle_clear id mode O _ h = absurd cc
+pub tally-without : (test gone : Sleeper → Bool) (all : List Sleeper)
+    → tally test (without (λ s. not (gone s)) all) + tally test (without gone all) ≡ tally test all
+tally-without test gone [] = refl
+tally-without test gone (s ∷ rest) = one (gone s) _ _ (tally-without test gone rest)
+  where
+    one : (b : Bool) (x y : List Sleeper)
+        → tally test x + tally test y ≡ tally test rest
+        → tally test (cond (not b) x (s ∷ x)) + tally test (cond b y (s ∷ y))
+          ≡ one_if (test s) + tally test rest
+    one true x y e = omega
+    one false x y e = omega
 
-    pub blocked_account :
-        (id : ThreadId) (mode : Mode) (O : Thread → Assertion) (thread : Thread) (May : Type 0)
-        → is_blocked w id thread ≡ true
-        → (mode.strict ≡ false → May)
-        → thread_rule id mode O thread ⊢ accounted_for id May
-    blocked_account id mode O (at_node _ _) May h may = absurd cc
-    blocked_account id mode O (dozing it node callers) May h may = for_each λ z.
-        picking _ (some grind)
-        ⨾ either (on_left _) (
-            for_each λ y.
-              let s = y.0 in
-              elim y.1
-                as (λ owed.
-                  ticket id s owed ∗ cond owed emp (truth (AllowsResting (claim id z.0) s))
-                  ⊢ accounted_for id May) [
-                    | true ↦ first _ ⨾ choosing _ (s, true, inl refl) itself ⨾ on_right _
-                    | false ↦
-                        comm _ _
-                        ⨾ for_each_beside _ _ λ rests.
-                          second _
-                          ⨾ choosing _
-                              (s, false, inr (may (is_lax id mode z.0 z.1 rests.0), rests.1)) itself
-                          ⨾ on_right _
-                  ])
+pub none_are_left : (test : Sleeper → Bool) (all : List Sleeper) → tally test (without test all) ≡ 0
+none_are_left test [] = refl
+none_are_left test (s ∷ rest) = one (test s) refl _ (none_are_left test rest)
+  where
+    one : (b : Bool)
+        → test s ≡ b
+        → (x : List Sleeper) → tally test x ≡ 0
+        → tally test (cond b x (s ∷ x)) ≡ 0
+    one true _ x e = e
+    one false is x e = λ i. one_if (is i) + e i
 
-    abbrev pub seats_of : Books → List Thread → ThreadId → Assertion
-    seats_of books threads = seat (λ u. holds_of (books.seats u)) threads w.history.views
+pub none_to_remove :
+    (test : Sleeper → Bool) (all : List Sleeper) → any test all ≡ false → without test all ≡ all
+none_to_remove test [] _ = refl
+none_to_remove test (s ∷ rest) h = one (none_to_remove test rest) (test s) h
+  where
+    one :
+        (any test rest ≡ false → without test rest ≡ rest)
+        → (b : Bool) → (b || any test rest) ≡ false
+        → cond b (without test rest) (s ∷ without test rest) ≡ s ∷ rest
+    one later true e = absurd cc
+    one later false e = λ i. s ∷ later e i
 
-    -- What follows from the rule for a thread's next step.
-    mod _ (books : Books) (threads : List Thread) (id : ThreadId) (thread : Thread) (P : Assertion)
-        (objective : Objective P) (found : get_elem? threads id ≡ some thread)
-        (ready : AtStep (books.seats id).stands.plan) where
-      abbrev its_next : Thread → Assertion
-      its_next = holds_of (reseated (books.seats id) (step_of (books.seats id).stands.plan ready).0)
+one_gone : (test : Sleeper → Bool) (index : ℕ) (first : Sleeper) (rest : List Sleeper)
+    → tally test (take index (first ∷ rest) ++ drop index rest) ≤ tally test (first ∷ rest)
+one_gone test zero first rest = omega
+one_gone test (suc zero) first [] = omega
+one_gone test (suc (suc _)) first [] = omega
+one_gone test (suc index) first (second ∷ rest) = let e = one_gone test index second rest in omega
 
-      abbrev its_rule : Assertion
-      its_rule = thread_rule id (books.seats id).mode its_next thread
+some_gone : (test : Sleeper → Bool) (count : ℕ) (pick : ℕ → ℕ) (all : List Sleeper)
+    → tally test (left_asleep count pick all) ≤ tally test all
+some_gone test (suc count) pick (first ∷ rest) =
+    let index = min (pick count) (length rest) in
+    let a = some_gone test count pick (take index (first ∷ rest) ++ drop index rest) in
+    let b = one_gone test index first rest in omega
+some_gone test _ pick _ = omega
 
-      one_seat :
-          (X : Assertion) → Objective X → X ∗ its_rule ⊢ P → X ∗ seats_of books threads id ⊢ P
-      one_seat X anywhere e =
-          let s = books.seats id in
-          mono (to_view _ anywhere) itself
-          ⨾ at_join _ _ _
-          ⨾ at_mono _ (
-              mono itself
-                (along (is_at (holds_of s)) found ⨾ (step_of s.stands.plan ready).1 thread)
-              ⨾ e)
-          ⨾ from_view _ objective
+-- ---- What a request does to them
 
-      its_seat : each_below (length threads) (seats_of books threads) ⊢ seats_of books threads id
-      its_seat =
-          take_one (length threads) id (seats_of books threads)
-            (index_in_bounds threads id thread found)
-          ⨾ first _
+abbrev pub joins : (Sleeper → Bool) → ThreadId → Request → ℕ
+joins test me (wait p _ has_timeout) =
+    one_if (test (record { thread = me; address = p.address; has_timeout = has_timeout }))
+joins _ _ _ = 0
 
-      pub seat_shows :
-          ((O : Thread → Assertion)
-            → machine_state w n ∗ thread_rule id (books.seats id).mode O thread ⊢ P)
-          → machine_state w n ∗ pool_of (length threads) (λ u. holds_of (books.seats u)) threads w
-            ⊢ P
-      seat_shows e =
-          mono itself (second _ ⨾ its_seat) ⨾ one_seat _ (state_objective _ _) (e its_next)
+abbrev pub IsWithin : {A : Type 0} (test : Sleeper → Bool) (bound : ℕ) → Result (A × World) → Type 0
+IsWithin test bound (done it) = tally test it.1.sleepers ≤ bound
+IsWithin _ _ _ = Unit {0}
 
-      pub seat_gives :
-          ((O : Thread → Assertion) → thread_rule id (books.seats id).mode O thread ⊢ P)
-          → each_below (length threads) (seats_of books threads) ⊢ P
-      seat_gives e = its_seat ⨾ add_emp ⨾ one_seat emp emp_objective (second _ ⨾ e its_next)
+mod _ (test : Sleeper → Bool) (bound : ℕ) where
+  past : {A B : Type 0} (next : A → Result (B × World)) (result : Result A)
+      → ((a : A) → IsWithin test bound (next a))
+      → IsWithin test bound (result >>= next)
+  past _ (done a) rest = rest a
+  past _ _ _ = tt
+
+  through : {A B : Type 0} (next : A × World → Result (B × World)) (result : Result (A × World))
+      → IsWithin test bound result
+      → ((a : A × World) → tally test a.1.sleepers ≤ bound → IsWithin test bound (next a))
+      → IsWithin test bound (result >>= next)
+  through _ (done a) h rest = rest a h
+  through _ _ _ _ = tt
+
+  both_ways :
+      {A B : Type 0} (absent : Result (B × World)) (present : A → Result (B × World)) (x : Option A)
+      → IsWithin test bound absent
+      → ((a : A) → IsWithin test bound (present a))
+      → IsWithin test bound
+          (elim x as (λ _. Result (B × World)) [ none ↦ absent | some a ↦ present a ])
+  both_ways _ _ none h _ = h
+  both_ways _ _ (some a) _ h = h a
+
+  mod _ (target : Target) (me : ThreadId) where
+    after_atomic : (o : AtomicOp) (p : Pointer) (size age : ℕ) (w : World)
+        → tally test w.sleepers ≤ bound
+        → IsWithin test bound (perform_atomic target me o p size age w)
+    after_atomic o p size age w few = past _ (load_bytes w.memory p size size) λ current.
+        past _ (required (access_at p size false true)) λ new.
+          let messages = messages_at new.location current w.history in
+          past _ (message_at_age (w.history.views me) age messages) λ found.
+            past _
+              (require (
+                not (needs_a_number o) || is_some (read_number target.endianness size found.bytes)))
+              λ _.
+                let acquired = cond (reads o) (learn me found.view w.history) w.history in
+                past _
+                  (cond (may_write o) (store_bytes w.memory p size size current) (done w.memory))
+                  λ _.
+                    both_ways _ _ (written target.endianness o size found.bytes)
+                      (past _ (record_access me new acquired) λ _. omega)
+                      λ bytes. past _ (insert_message found age messages) λ _.
+                        past _ (record_access me (record new { writes = true }) acquired) λ _.
+                          past _ (insert_message _ age messages) λ _.
+                            past _
+                              (store_bytes w.memory p size size (cond (eqb age 0) bytes current))
+                              λ _. omega
+
+    after_plain : (o : MemoryOp) (choice : MemoryChoice o) (w : World)
+        → tally test w.sleepers ≤ bound
+        → IsWithin test bound (perform_plain target me o choice w)
+    after_plain o choice w few = past _ (perform_memory target o choice w.memory) λ result.
+        past _
+          (elim (plain_access o result.0) as (λ _. Result History) [
+            | some new ↦ record_access me new w.history
+            | none ↦ done w.history
+          ])
+          λ _. few
+
+    maybe_joined : (b : Bool) (s : Sleeper) (all : List Sleeper)
+        → tally test all + one_if (test s) ≤ bound
+        → tally test (cond b (s ∷ all) all) ≤ bound
+    maybe_joined true s all few = omega
+    maybe_joined false s all few = omega
+
+    pub after_any : (w : World) (request : Request) (choice : RequestChoice request)
+        → tally test w.sleepers + joins test me request ≤ bound
+        → IsWithin test bound (perform target me request choice w)
+    after_any w (plain o) choice few = after_plain o choice w omega
+    after_any w (remap_pages _ _ _) none few = omega
+    after_any w (remap_pages p size new_size) (some address) few =
+        through _ _ (after_plain (load p size 1) tt w omega) λ loaded once.
+          through _ _ (after_plain (unmap_pages p size) tt loaded.1 once) λ freed twice.
+            through _ _ (after_plain (map_pages new_size) (some address) freed.1 twice)
+              λ mapped thrice. past _ (assumed mapped.0) λ moved.
+                through _ _ (after_plain (store moved new_size 1 loaded.0) tt mapped.1 thrice)
+                  λ _ h. h
+    after_any w (atomic acquire_release o p size) age few =
+        through _ (perform_atomic target me o p size age w) (after_atomic o p size age w omega)
+          λ _ h. h
+    after_any w (atomic seq_cst o p size) age few =
+        past _ (assume (skips_nothing_fenced w p size age)) λ _.
+          let v = before_seq_cst target me o w in
+          through _ (perform_atomic target me o p size age v) (after_atomic o p size age v omega)
+            λ _ h. h
+    after_any w (find_thread_local id size align) address few =
+        past _ (own_copy target me id size align address w.memory) λ _. omega
+    after_any w (Request.await_reply it) choice few =
+        let answered = perform target me (Request.await_reply it) choice w in
+        (elim answered as (λ r. answered ≡ r → IsWithin test bound r) [
+          | done last ↦ λ e.
+              let same = ap (tally test) (reply_keeps target me w it choice last.0 last.1 e).0 in
+              omega only (same, few)
+          | _ ↦ λ _. tt
+        ])
+          refl
+    after_any w fence _ few = omega
+    after_any w (wait p expected _) age few = past _ (assume (skips_nothing_fenced w p 4 age)) λ _.
+        past _ (load_bytes w.memory p 4 4) λ current.
+          past _ (required (access_at p 4 false true)) λ new.
+            past _
+              (message_at_age (join (w.history.views me) (w.history.woken p.address)) age
+                (messages_at new.location current w.history))
+              λ found. past _ (required (read_number target.endianness 4 found.bytes)) λ held.
+                past _ (record_access me new w.history)
+                  λ _. maybe_joined (eqb held expected) _ w.sleepers few
+    after_any w (wake address none) _ few =
+        let c = tally-without test (λ it. eqb it.address address) w.sleepers in omega
+    after_any w (wake address (some count)) pick few =
+        let here = without (λ (it : Sleeper). not (eqb it.address address)) w.sleepers in
+        let elsewhere = without (λ (it : Sleeper). eqb it.address address) w.sleepers in
+        let a = tally-append test (left_asleep count pick here) elsewhere in
+        let b = some_gone test count pick here in
+        let c = tally-without test (λ it. eqb it.address address) w.sleepers in omega

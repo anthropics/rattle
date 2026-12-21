@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same, where the form names what the catch-all stands for.
--- FAULTS: m1 g1d
+-- The same in the copies of a clause.
+-- FAULTS: m1 g1c g1d
 -- WATCH: f
 -- TRUE: ok ok'
 
@@ -12,7 +12,8 @@ pick cb n = n
 pick cc n = suc n
 
 abbrev f : C3 → W → ℕ
-f c x = suc (elim c [ ca ↦ zero | y ↦ elim x [ w (mk a b) ↦ pick y a ] ])
+f ca x = zero
+f y x = suc (elim x [ w (mk a b) ↦ pick y a ])
 
 ok : Id ℕ (f cb (w (mk zero n2))) n1
 ok = refl

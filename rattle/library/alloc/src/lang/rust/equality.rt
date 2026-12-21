@@ -1,39 +1,19 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A vector equals any list of equal elements, which may have another type.
+//! Vectors and boxes, in any allocator. `std` has them under the same names.
 
-use crate::alloc::Allocator;
-use crate::vec::Vec;
-use core::lang::rust::LoosePartialEq;
+#![total]
 
-impl<T: LoosePartialEq<U>, U, A: Allocator, B: Allocator> LoosePartialEq<Vec<U, B>> for Vec<T, A> {
-    #[inline]
-    fn eq(&self, other: &Vec<U, B>) -> bool {
-        LoosePartialEq::eq(&self.as_slice(), &other.as_slice())
-    }
-}
+pub mod alloc;
+pub mod boxed;
+mod intrinsics;
+mod lang;
+pub mod object;
+pub mod pin;
+pub mod slot;
+pub mod vec;
 
-impl<T: LoosePartialEq<U>, U, A: Allocator, const N: usize> LoosePartialEq<[U; N]> for Vec<T, A> {
-    fn eq(&self, other: &[U; N]) -> bool {
-        LoosePartialEq::eq(&self.as_slice(), &other.as_slice())
-    }
-}
-
-impl<'b, T: LoosePartialEq<U>, U, A: Allocator, const N: usize> LoosePartialEq<&'b [U; N]> for Vec<T, A> {
-    fn eq(&self, other: &&'b [U; N]) -> bool {
-        LoosePartialEq::eq(&self.as_slice(), &other.as_slice())
-    }
-}
-
-impl<'b, T: LoosePartialEq<U>, U, A: Allocator> LoosePartialEq<&'b [U]> for Vec<T, A> {
-    fn eq(&self, other: &&'b [U]) -> bool {
-        LoosePartialEq::eq(&self.as_slice(), other)
-    }
-}
-
-impl<T: LoosePartialEq<U>, U, A: Allocator> LoosePartialEq<Vec<U, A>> for &[T] {
-    fn eq(&self, other: &Vec<U, A>) -> bool {
-        LoosePartialEq::eq(self, &other.as_slice())
-    }
-}
+/// For std's collections.
+pub use vec::gap::Gap;
+pub use vec::removing::retained;

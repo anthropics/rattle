@@ -1,329 +1,287 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Ranges within a turn, if the limit and the values that the loop keeps are small numbers. Tests
-//! before the copy say so of each value that a decided test needs.
+//! Writes the rooms, then empty blocks for the tests, and then the copies and the tests.
 
+ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
+ghost { from Rattle.simplify.specs.Bounds.Copying use Grew };
+ghost { from Rattle.simplify.specs.Kept use Good };
+ghost { from Rattle.simplify.specs.Renaming use EndsIn };
+ghost { from Rattle.simplify.specs.TheConstants use unroll-limits-WANTS as WANTS };
 ghost { from Rattle.simplify.specs.Bounds.Unrolling use Turns };
-ghost { from Rattle.simplify.specs.Walk.Known use Ordered, k_of };
+ghost { from Rattle.simplify.specs.View use Analyzed };
 
+use crate::analyses::Analyses;
+use crate::blocks::{in_order, way_to};
+use crate::branches::copies::{has_room, redirect};
 use crate::edit;
-use crate::edit::Written;
-use crate::unroll::limits::{Counter, Ends, MAX_COST, RUNS, Sight, Want, int, is_kept};
-use crate::unroll::measure::def;
-use crate::unroll::peel::Loop;
-use crate::values::known;
-use crate::values::known::Known;
-use machine::{Size, Width};
-use mid::{BinOp, Cond, INSTS, Inst, Operand, Reg, Test, UnOp};
-use mid_func::operand::{imm, is_imm, reg, same};
-use support::run;
+use crate::ssa::roles::Roles;
+use crate::unroll::copying::{branch, copy_rest, copy_up_to_phis, set_end};
+use crate::unroll::limits::{PLANS, Plan, Plans, ROOMS, Room, STEPS, WANTS, Want, int};
+use crate::unroll::peel::{Loop, Twins};
+use crate::unroll::unswitch::close;
+use check_reshape::Origin;
+use ids::{Class, Label};
+use machine::Size;
+use mid::{BLOCKS, BinOp, Cond, Func, Inst, Operand, Reg, Test, UnOp};
+use mid_func::build;
+use mid_func::operand::{imm, reg};
 
-/// The product of two such numbers, and a few sums of them, stay below half of a word's range.
-pub const FACTOR: u64 = 1 << 30;
+/// A lower limit leaves too few turns to earn back the tests.
+const FEW_TURNS: u64 = 4;
 
-/// So does the sum of a few of these.
-pub const SUMMAND: u64 = 1 << 60;
-
-/// What the complement of a number that is no larger is at least.
-const LARGE: u64 = 1 << 63;
-
-/// The most values that are taken to be small. The limit has the bit after theirs.
-pub const LEAVES: usize = 6;
-
-const ROWS: usize = MAX_COST as usize;
-
-/// A range, and a bit for each value that it takes to be small.
-#[derive(Clone, Copy)]
-struct Found {
-    known: Known,
-    needs: u8,
-}
-
-const NOTHING: Found = Found {
-    known: known::ANY,
-    needs: 0,
-};
-
-#[derive(Drop)]
-pub struct Small {
-    counter: Counter,
-    /// What the values are taken to be at most.
-    most: u64,
-    regs: [Reg; ROWS],
-    found: [Found; ROWS],
-    len: usize,
-    leaves: [Option<Test>; LEAVES],
-    /// The bits of the values that the decided tests need.
-    needs: u8,
-    /// How many selects on a word's sign are decided.
-    pub signs: u32,
-}
-
-impl Found {
-    fn range(self) -> Known
-        ensures { Ordered (k_of result) }
-    {
-        if self.known.lo <= self.known.hi {
-            self.known
-        } else {
-            known::ANY
-        }
-    }
-}
-
-impl Small {
-    fn leaf(&mut self, turns: &Loop, s: &Sight, r: Reg) -> Found
-        requires { Turns turns.now }
-    {
-        let is_flipped = matches!(def(turns.f, s.rows, r), Inst::Un { op: UnOp::Not, .. });
-        let (test, known) = if is_flipped {
-            let known = known::range(LARGE, u64::MAX);
-            (int(Cond::Uge, reg(r), imm(LARGE)), known)
-        } else {
-            let known = known::range(0, self.most);
-            (int(Cond::Ule, reg(r), imm(self.most)), known)
-        };
-        for k in 0..LEAVES {
-            let is_free = match self.leaves[k] {
-                Some(Test::Int { lhs, .. }) => same(lhs, reg(r)),
-                _ => true,
-            };
-            if is_free {
-                self.leaves[k] = Some(test);
-                let needs = 1 << k;
-                return Found { known, needs };
-            }
-        }
-        NOTHING
-    }
-
-    fn read(&mut self, turns: &Loop, s: &Sight, a: Operand) -> Found
-        requires { Turns turns.now }
-    {
-        let r = match a {
-            Operand::Imm { bits } => {
-                let known = known::exactly(bits);
-                return Found { known, needs: 0 };
-            }
-            Operand::Reg { reg } => reg,
-        };
-        if r.id == self.counter.read.id {
-            let known = known::range(0, self.most);
-            let needs = 1 << LEAVES;
-            return Found { known, needs };
-        }
-        for k in 0..self.len.min(ROWS) {
-            if self.regs[k].id == r.id {
-                return self.found[k];
-            }
-        }
-        if is_kept(turns, s, a) {
-            self.leaf(turns, s, r)
-        } else {
-            NOTHING
-        }
-    }
-
-    /// What the line writes, if that is a sum, a product, a shift or a part of a word.
-    fn result(&mut self, turns: &Loop, s: &Sight, inst: Inst) -> Found
-        requires { Turns turns.now }
-    {
-        match inst {
-            Inst::Bin {
-                op: op @ (BinOp::Add
-                | BinOp::Mul
-                | BinOp::MulHigh
-                | BinOp::Shl
-                | BinOp::Shr
-                | BinOp::And),
-                s: size,
-                lhs,
-                rhs,
-                ..
-            } => {
-                let (a, b) = (self.read(turns, s, lhs), self.read(turns, s, rhs));
-                let known = known::bin(op, size, a.range(), b.range());
-                let needs = a.needs | b.needs;
-                Found { known, needs }
-            }
-            Inst::Un {
-                op: UnOp::Not,
-                s: size,
-                src,
-                ..
-            } => {
-                let a = self.read(turns, s, reg(src));
-                let known = known::un(UnOp::Not, size, a.range());
-                Found { known, ..a }
-            }
-            Inst::Zext { from, src, .. } => {
-                let a = self.read(turns, s, reg(src));
-                let known = known::low(from, a.range());
-                Found { known, ..a }
-            }
-            Inst::Load { w, .. } => {
-                let known = known::of_width(w);
-                Found { known, needs: 0 }
-            }
-            _ => NOTHING,
-        }
-    }
-
-    /// Whether `sum < part` asks for a carry, and none comes.
-    fn lacks_carry(&mut self, turns: &Loop, s: &Sight, sum: Operand, part: Operand) -> bool
-        requires { Turns turns.now }
-    {
-        let Operand::Reg { reg: whole } = sum else {
-            return false;
-        };
-        let Inst::Bin {
-            op: BinOp::Add,
-            s: Size::S64,
-            lhs,
-            rhs,
-            ..
-        } = def(turns.f, s.rows, whole)
-        else {
-            return false;
-        };
-        if !same(part, lhs) && !same(part, rhs) {
-            return false;
-        }
-        let (a, b) = (self.read(turns, s, lhs), self.read(turns, s, rhs));
-        let fits = a.known.hi <= u64::MAX - b.known.hi;
-        self.needs |= if fits { a.needs | b.needs } else { 0 };
-        fits
-    }
-
-    /// Whether the test is sure to have that outcome.
-    pub fn decides(&mut self, turns: &Loop, s: &Sight, test: Test, holds: bool) -> bool
-        requires { Turns turns.now }
-    {
-        let Test::Int { cond, w, lhs, rhs } = test else {
-            return false;
-        };
-        let asks_carry = (cond == Cond::Ult && !holds) || (cond == Cond::Uge && holds);
-        if asks_carry && w == Width::W64 && self.lacks_carry(turns, s, lhs, rhs) {
-            return true;
-        }
-        let (a, b) = (self.read(turns, s, lhs), self.read(turns, s, rhs));
-        let (x, y) = (a.range(), b.range());
-        let found = known::compare(known::unsigned_if_positive(cond, w, x, y), w, x, y);
-        let is_sure = found == known::truth_of(holds);
-        self.needs |= if is_sure { a.needs | b.needs } else { 0 };
-        is_sure
-    }
-
-    fn take(&mut self, turns: &Loop, s: &Sight, inst: Inst)
-        requires { Turns turns.now }
-    {
-        if let Inst::Select {
-            test: test @ Test::Int {
-                cond: Cond::Slt,
-                w: Width::W64,
-                ..
+impl Plan {
+    /// The register that holds the room of a want.
+    fn holder(&self, nth: usize, room: Room) -> Reg {
+        match room {
+            Room::Value { of } => of,
+            _ => Reg {
+                id: self.rooms.wrapping_add((nth % WANTS) as u32),
             },
-            ..
-        } = inst
-        {
-            let is_sure = self.decides(turns, s, test, false);
-            self.signs = self.signs.saturating_add(is_sure as u32);
-        }
-        let found = self.result(turns, s, inst);
-        if let Written::One { dst } = edit::written_by(&inst) {
-            if self.len < ROWS {
-                self.regs[self.len] = dst;
-                self.found[self.len] = found;
-                self.len += 1;
-            }
         }
     }
 
-    /// The test that the nth value is small, if one that was decided needs it.
-    pub fn want(&self, nth: usize) -> Want {
-        let test = if nth < LEAVES {
-            self.leaves[nth]
-        } else {
-            Some(int(Cond::Ule, self.counter.limit, imm(self.most)))
-        };
-        match test {
-            Some(test) if nth <= LEAVES && self.needs >> nth & 1 == 1 => {
-                Want::Kept { test, holds: true }
-            }
-            _ => Want::None,
+    fn step(&self, nth: usize) -> Label {
+        Label {
+            id: self.steps.wrapping_add((nth % STEPS) as u32),
         }
     }
-}
 
-pub fn ranges(turns: &Loop, s: &Sight, ends: &Ends, counter: Counter, most: u64) -> Small
-    requires { Turns turns.now }
-{
-    let mut small = Small {
-        counter,
-        most,
-        regs: [counter.read; ROWS],
-        found: [NOTHING; ROWS],
-        len: 0,
-        leaves: [None; LEAVES],
-        needs: 0,
-        signs: 0,
-    };
-    for k in 0..RUNS {
-        let insts = ends.rows[k];
-        if run::within(insts, INSTS) {
-            for row in insts.first..insts.first + insts.len {
-                small.take(turns, s, turns.f.insts[row as usize]);
-            }
-        }
-    }
-    small
-}
-
-/// The most of a number that the loop keeps, whose product with a signed one of 16 bits fits 32.
-const GAIN: u64 = 0xffff;
-
-fn is_short(turns: &Loop, s: &Sight, a: Operand) -> bool
-    requires { Turns turns.now }
-{
-    let Operand::Reg { reg } = a else {
-        return false;
-    };
-    match def(turns.f, s.rows, reg) {
-        Inst::Sext { from, .. } => from == Width::W8 || from == Width::W16,
-        _ => false,
-    }
-}
-
-/// What decides the test, if it asks whether such a product fits.
-pub fn gain(turns: &Loop, s: &Sight, test: Test) -> Want
-    requires { Turns turns.now }
-{
-    let Test::Int {
-        cond: Cond::Ne | Cond::Eq,
-        w: Width::W64,
-        rhs: Operand::Reg { reg: product },
-        ..
-    } = test
-    else {
-        return Want::None;
-    };
-    let Inst::Bin {
-        op: BinOp::Mul,
-        lhs,
-        rhs,
-        ..
-    } = def(turns.f, s.rows, product)
-    else {
-        return Want::None;
-    };
-    let kept = if is_short(turns, s, lhs) { rhs } else { lhs };
-    if is_imm(kept)
-        || !is_kept(turns, s, kept)
-        || !(is_short(turns, s, lhs) || is_short(turns, s, rhs))
+    fn push_rooms(&self, out: &mut Func)
+        requires { Sized out.old }
+        ensures { Sized out.new × RowsGrew out.old out.new }
     {
-        return Want::None;
+        let s = Size::S64;
+        for k in 0..WANTS {
+            if let Want::Within { room, .. } = self.wants[k] {
+                let dst = self.holder(k, room);
+                match room {
+                    Room::Value { .. } => {}
+                    Room::Rest { end, base } => {
+                        let (op, lhs, rhs) = (BinOp::Sub, reg(end), reg(base));
+                        build::push(
+                            out,
+                            Inst::Bin {
+                                op,
+                                s,
+                                dst,
+                                lhs,
+                                rhs,
+                            },
+                        );
+                    }
+                    Room::Flipped { base } => {
+                        let (op, src) = (UnOp::Not, base);
+                        build::push(out, Inst::Un { op, s, dst, src });
+                    }
+                }
+            }
+        }
     }
-    let test = int(Cond::Ule, kept, imm(GAIN));
-    Want::Kept { test, holds: true }
+}
+
+fn push_rooms(out: &mut Func, plans: &Plans, b: Label)
+    requires { Sized out.old }
+    ensures { Sized out.new × RowsGrew out.old out.new }
+{
+    for k in 0..PLANS {
+        if let Some(plan) = &plans.all[k] {
+            if plan.entry.id == b.id {
+                plan.push_rooms(out);
+            }
+        }
+    }
+}
+
+fn copy_with_rooms(f: &Func, out: &mut Func, roles: &Roles, plans: &Plans, b: Label)
+    requires { Good f.now × Sized out.old × (b.id < f.now.nblocks) }
+    ensures { Sized out.new }
+{
+    let rest = copy_up_to_phis(f, out, roles, b);
+    push_rooms(out, plans, b);
+    copy_rest(f, out, b, rest);
+}
+
+/// Writes to `out` the function with the rooms computed before their loops.
+pub fn add_rooms(f: &Func, out: &mut Func, roles: &Roles, plans: &Plans)
+    requires { Good f.now × Sized out.old }
+    ensures { Sized out.new }
+{
+    edit::begin(f, out);
+    edit::name_blocks(f, out);
+    for counter in 0..ROOMS {
+        build::fresh(out, Class::Int);
+    }
+    for b in 0..f.nblocks {
+        copy_with_rooms(f, out, roles, plans, Label { id: b as u32 });
+    }
+}
+
+fn turn(out: &mut Func, from: Label, old: Label, new: Label)
+    requires { Sized out.old × EndsIn out.old }
+    ensures { Grew out.old out.new }
+{
+    if (from.id as usize) < out.nblocks {
+        redirect(out, from, old, new);
+    }
+}
+
+/// Turns the edges into the loop's head from `old` to `new`.
+fn turn_all(turns: &Loop, out: &mut Func, old: Label, new: Label)
+    requires { Turns turns.now × Sized out.old × EndsIn out.old }
+    ensures { Grew out.old out.new }
+{
+    let g = &turns.analyses.graph;
+    for k in 0..g.npreds(turns.head) {
+        turn(out, g.pred(turns.head, k), old, new);
+    }
+}
+
+fn add_steps_of(turns: &Loop, out: &mut Func, origins: &mut [Origin], plan: &Plan)
+    requires { Turns turns.now × Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+{
+    for nth in 1..STEPS {
+        way_to(out, origins, plan.step(nth));
+    }
+    let front = way_to(out, origins, plan.head);
+    turn_all(turns, out, plan.head, front);
+    turn(out, plan.entry, front, plan.step(0));
+}
+
+/// Adds the empty blocks to `out`, a copy of `f`.
+pub fn add_steps<'a>(
+    f: &'a Func,
+    out: &mut Func,
+    origins: &mut [Origin],
+    analyses: &'a Analyses,
+    plans: &Plans,
+)
+    requires {
+        Good f.now
+        × Analyzed analyses.now f.now
+        × Sized out.old
+        × EndsIn out.old
+        × (length origins.old ≡ BLOCKS)
+    }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+{
+    for k in 0..PLANS {
+        if let Some(plan) = &plans.all[k] {
+            let head = plan.head;
+            if in_order(&analyses.graph, head) {
+                add_steps_of(&Loop { f, analyses, head }, out, origins, plan);
+            }
+        }
+    }
+}
+
+/// Where a test leads if it has the outcome that the copy wants, and if not.
+#[derive(Clone, Copy)]
+struct Ways {
+    on: Label,
+    old: Label,
+}
+
+fn ask(out: &mut Func, origins: &mut [Origin], at: Label, test: Test, holds: bool, ways: Ways)
+    requires { Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+{
+    let pass = way_to(out, origins, ways.on);
+    let fail = way_to(out, origins, ways.old);
+    let (yes, no) = if holds { (pass, fail) } else { (fail, pass) };
+    if (at.id as usize) < out.nblocks {
+        set_end(out, at, branch(test, yes, no));
+    }
+}
+
+/// The tests of a want, in its two blocks. `after` says where they lead.
+fn ask_want(out: &mut Func, origins: &mut [Origin], plan: &Plan, nth: usize, after: Ways)
+    requires { Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) × (nth < WANTS) }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+{
+    let (at, then) = (plan.step(2 * nth + 1), plan.step(2 * nth + 2));
+    let ways = Ways { on: then, ..after };
+    match plan.wants[nth] {
+        Want::None => {}
+        Want::Kept { test, holds } => ask(out, origins, at, test, holds, ways),
+        Want::Within { room, below } => {
+            let cond = if below { Cond::Ugt } else { Cond::Uge };
+            let fits = int(cond, reg(plan.holder(nth, room)), plan.counter.limit);
+            ask(out, origins, at, fits, true, ways);
+            if let Room::Rest { end, base } = room {
+                let starts = int(Cond::Ule, reg(base), reg(end));
+                ask(out, origins, then, starts, true, after);
+            }
+        }
+    }
+}
+
+fn ask_wants(out: &mut Func, origins: &mut [Origin], plan: &Plan, after: Ways)
+    requires { Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+{
+    for k in 0..WANTS {
+        let on = if k + 1 < WANTS {
+            plan.step(2 * k + 3)
+        } else {
+            after.on
+        };
+        ask_want(out, origins, plan, k, Ways { on, ..after });
+    }
+}
+
+/// The loop's head is its front, whose copy tests the limit. The old loop goes round without it.
+fn split(turns: &Loop, out: &mut Func, origins: &mut [Origin], twins: &mut Twins, plan: &Plan)
+    requires { Turns turns.now × Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+{
+    let (front, c) = (turns.head, plan.counter);
+    turns.copy_turn(out, origins, twins);
+    close(turns, out, twins);
+    turn_all(turns, out, front, plan.head);
+    let old = way_to(out, origins, plan.head);
+    let gate = twins.copy[front.id as usize];
+    let on = twins.copy[plan.head.id as usize % BLOCKS];
+    let cond = if c.rises { Cond::Ult } else { Cond::Ule };
+    let stays = int(cond, reg(c.phi), c.limit);
+    ask(out, origins, gate, stays, true, Ways { on, old });
+    turn(out, plan.step(STEPS - 2), plan.head, gate);
+    if let Operand::Reg { .. } = c.limit {
+        let few = if plan.waits { 3 * FEW_TURNS } else { FEW_TURNS };
+        let is_long = int(Cond::Uge, c.limit, imm(few));
+        let on = plan.step(1);
+        ask(out, origins, plan.step(0), is_long, true, Ways { on, old });
+    }
+    ask_wants(out, origins, plan, Ways { on: gate, old });
+}
+
+/// Copies the loops in `out`, a copy of `f`.
+pub fn copy_loops<'a>(
+    f: &'a Func,
+    out: &mut Func,
+    origins: &mut [Origin],
+    analyses: &'a Analyses,
+    plans: &Plans,
+    twins: &mut Twins,
+)
+    requires {
+        Good f.now
+        × Analyzed analyses.now f.now
+        × Sized out.old
+        × EndsIn out.old
+        × (length origins.old ≡ BLOCKS)
+    }
+    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
+{
+    twins.clear(f);
+    for k in 0..PLANS {
+        if let Some(plan) = &plans.all[k] {
+            let head = plan.step(STEPS - 1);
+            if has_room(out) && in_order(&analyses.graph, head) {
+                split(&Loop { f, analyses, head }, out, origins, twins, plan);
+            }
+        }
+    }
 }

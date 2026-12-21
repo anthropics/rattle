@@ -1,85 +1,80 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks that a splat, a bitmask and a widening of 256 bits get instructions of that width.
-
-mod widenings;
+//! Checks that a cast of lanes to four times their width is one instruction for 256 bits.
 
 use base::ItemId;
 use layout::{ItemMap, Layouts};
 use limits::CompilationConfig;
-use mir::Operand::Copy;
+use mir::Operand::{Constant, Copy};
 use mir::{
-    BinaryOp, BodyBuf, Entry, Function, Generics, IntTy, List, Local, PackedFunction, Place,
-    Rvalue, Statement, Term, TermBuf, Ty, VectorOp,
+    BodyBuf, Entry, Function, Generics, IntTy, List, Local, PackedFunction, Place, Rvalue,
+    Statement, Term, TermBuf, Ty, VectorOp,
 };
 use o3_worker::Worker;
 use x64_backend::Signatures;
 
-const WORD: Ty = Ty::Int(IntTy::U64);
-
-fn main() {
-    let Some(mut worker) = Worker::fresh() else {
-        return;
-    };
-    for (lane, count) in [(IntTy::I32, 8), (IntTy::I64, 4)] {
-        match wide_opcodes(&finds(Ty::Int(lane), count).get(), &mut worker) {
-            Some((splats, masks)) => println!("{count} lanes: {splats} splat, {masks} bitmask"),
+pub fn all(worker: &mut Worker) {
+    let casts = [
+        ("u8 to u32", IntTy::U8, IntTy::U32, 8, 0x31),
+        ("i8 to i32", IntTy::I8, IntTy::I32, 8, 0x21),
+        ("u16 to u64", IntTy::U16, IntTy::U64, 4, 0x34),
+        ("i16 to i64", IntTy::I16, IntTy::I64, 4, 0x24),
+    ];
+    for (name, from, to, count, opcode) in casts {
+        let function = widens(Ty::Int(from), Ty::Int(to), count);
+        match occurrences(&function.get(), opcode, worker) {
+            Some(found) => println!("{name}: {found}"),
             None => println!("declined"),
         }
     }
-    widenings::all(&mut worker);
 }
 
-fn load<'a>(pointer: Local, ty: Ty) -> Rvalue<'a> {
-    Rvalue::Load(Place {
+fn place<'a>(pointer: Local, ty: Ty) -> Place<'a> {
+    Place {
         pointer: Copy(pointer),
         ty,
         projections: List::empty(),
-    })
+    }
 }
 
-/// Given pointers to a vector and to a number, it returns which lanes are that number.
-fn finds(lane: Ty, count: u32) -> PackedFunction {
+/// Given pointers to two vectors and to the places of their results, it widens both.
+fn widens(from: Ty, to: Ty, count: u32) -> PackedFunction {
     let mut terms = TermBuf::new();
-    let vector = Ty::Term(terms.push(&Term::FixedSimd(lane, count)));
-    let splat = VectorOp::EachLane(Rvalue::Operand(Copy(3)));
-    let test = VectorOp::AllOnesIf(Rvalue::Binary(BinaryOp::Eq, lane, Copy(2), Copy(4)));
+    let narrow = Ty::Term(terms.push(&Term::FixedSimd(from, count)));
+    let wide = Ty::Term(terms.push(&Term::FixedSimd(to, count)));
     let mut body = BodyBuf::new();
-    body.push(&Statement::Assign(2, load(0, vector)));
-    body.push(&Statement::Assign(3, load(1, lane)));
-    body.push(&Statement::Vector(4, splat));
-    body.push(&Statement::Vector(5, test));
-    body.push(&Statement::Vector(6, VectorOp::ToBitmask(Copy(5))));
-    body.push(&Statement::Return(Copy(6)));
+    for k in 0..2 {
+        let cast = VectorOp::EachLane(Rvalue::TruncatingCast(from, to, Copy(4 + k)));
+        body.push(&Statement::Assign(4 + k, Rvalue::Load(place(k, narrow))));
+        body.push(&Statement::Vector(6 + k, cast));
+        body.push(&Statement::Store(place(2 + k, wide), Copy(6 + k)));
+    }
+    body.push(&Statement::Return(Constant(Ty::Unit, 0)));
 
     PackedFunction::new(&Function {
         generics: Generics {
             parameter_count: 0,
             terms: terms.as_list(),
         },
-        parameters: List::new(&[Ty::NonNull, Ty::NonNull]),
-        result: WORD,
-        variables: List::new(&[vector, lane, vector, vector, WORD]),
+        parameters: List::new(&[Ty::NonNull, Ty::NonNull, Ty::NonNull, Ty::NonNull]),
+        result: Ty::Unit,
+        variables: List::new(&[narrow, narrow, wide, wide]),
         entry: Entry::Start,
         body: body.as_body(),
     })
 }
 
-/// How often the code has the opcodes of `vpbroadcast` and of `vmovmsk` on 256 bits.
-fn wide_opcodes(function: &Function<'_>, worker: &mut Worker) -> Option<(usize, usize)> {
+/// How often the code has the opcode on 256 bits.
+fn occurrences(function: &Function<'_>, opcode: u8, worker: &mut Worker) -> Option<usize> {
     let items = ItemMap::new(CompilationConfig::default());
     let layouts = Layouts::new(&function.generics, &mut &items).ok()?;
     let (id, signatures) = (ItemId::root("tested"), Signatures::new());
     let compiled = worker.compile(id, function, &layouts, &signatures).ok()?;
-
-    let (mut splats, mut masks) = (0, 0);
-    for pair in compiled.code.bytes().windows(2) {
-        match (pair[0], pair[1]) {
-            (0x7D, 0x58 | 0x59) => splats += 1,
-            (0xFC | 0xFD, 0x50) => masks += 1,
-            _ => {}
-        }
-    }
-    Some((splats, masks))
+    let pairs = compiled.code.bytes().windows(2);
+    Some(
+        pairs
+            .filter(|pair| pair[0] == 0x7D && pair[1] == opcode)
+            .count(),
+    )
 }

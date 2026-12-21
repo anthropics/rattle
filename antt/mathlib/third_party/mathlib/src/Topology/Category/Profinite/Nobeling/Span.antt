@@ -3,613 +3,1213 @@
 -- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # The good products span
+-- # The successor case in the induction for Nöbeling's theorem
 --
--- Most of the argument is developing an API for `π C (◌∈ᵖ s)` when `s : Finset I`; then the image
--- of `C` is finite with the discrete topology. In this case, there is a direct argument that the
--- good products span. The general result is deduced from this.
+-- Here we assume that `o` is an ordinal such that `Profinite.NobelingProof.Contained C (o + 𝟙)` and
+-- `o < I`. The element in `I` corresponding to `o` is called `term I ho`, but in this informal
+-- comment we refer to it simply as `o`.
+--
+-- This section follows the proof in [scholze2019condensed] quite closely. A translation of the
+-- notation there is as follows:
+--
+-- ```
+-- [scholze2019condensed]                  | This file
+-- `S₀`                                    |`C0`
+-- `S₁`                                    |`C1`
+-- `\overline{S}`                          |`π C (λ x. ord I x <ᵖ o)`
+-- `\overline{S}'`                         |`C'`
+-- The left map in the exact sequence      |`πs`
+-- The right map in the exact sequence     |`Linear_Cc'`
+-- ```
+--
+-- When comparing the proof of the successor case in Theorem 5.4 in [scholze2019condensed] with this
+-- proof, one should read the phrase "is a basis" as "is linearly independent". Also, the short
+-- exact sequence in [scholze2019condensed] is only proved to be left exact here (indeed, that is
+-- enough since we are only proving linear independence).
+--
+-- This section is split into two parts. The first one defines the left exact sequence mentioned in
+-- the previous paragraph (see `Profinite.NobelingProof.succ-Mono` and
+-- `Profinite.NobelingProof.succ-Exact`). It corresponds to the penultimate paragraph of the proof
+-- in [scholze2019condensed]. The second one, on good products, corresponds to the last paragraph in
+-- the proof in [scholze2019condensed].
 --
 -- For the overall proof outline see `mathlib.Topology.Category.Profinite.Nobeling.Basic`.
 --
--- ## Main theorems
+-- ## Main definitions
 --
--- * `Profinite.NobelingProof.GoodProducts.span_fin` : The good products span the locally constant
---   functions on `π C (◌∈ᵖ s)` if `s` is finite.
--- * `Profinite.NobelingProof.GoodProducts.span` : The good products span `LocallyConstant C ℤ` for
---   every closed subset `C`.
+-- The main definitions in the part on the exact sequence are all just notation explained in the
+-- table above.
+--
+-- The main definitions in the section on good products are as follows:
+--
+-- * `Profinite.NobelingProof.GoodProducts.MaxProducts`: the set of good products that contain the
+--   ordinal `o` (since we have `Profinite.NobelingProof.Contained C (o + 𝟙)`, these all start with
+--   `o`).
+--
+-- * `Profinite.NobelingProof.GoodProducts.sum_equiv`: the equivalence between
+--   `Profinite.NobelingProof.GoodProducts C` and the disjoint union of
+--   `Profinite.NobelingProof.GoodProducts.MaxProducts C` and
+--   `Profinite.NobelingProof.GoodProducts (π C (λ x. ord I x <ᵖ o))`.
+--
+-- ## Main results
+--
+-- * The main results in the part on the exact sequence are `Profinite.NobelingProof.succ-Mono` and
+--   `Profinite.NobelingProof.succ-Exact` which together say that the sequence given by `πs` and
+--   `Profinite.NobelingProof.linear_cc'` is left exact:
+--   ```
+--                                          f                        g
+--   0 --→ LocallyConstant (π C (ord < o)) ℤ --→ LocallyConstant C ℤ --→ LocallyConstant C' ℤ
+--   ```
+--   where `f` is `πs` and `g` is `Profinite.NobelingProof.linear_cc'`.
+--
+-- The main results about good products are as follows:
+--
+-- * `Profinite.NobelingProof.Products.max-eq-eval` says that the linear map on the right in the
+--   exact sequence, i.e. `Profinite.NobelingProof.linear_cc'`, takes the evaluation of a term of
+--   `Profinite.NobelingProof.GoodProducts.MaxProducts` to the evaluation of the corresponding list
+--   with the leading `o` removed.
+--
+-- * `Profinite.NobelingProof.GoodProducts.max_tail-IsGood` says that removing the leading `o` from
+--   a term of `Profinite.NobelingProof.GoodProducts.MaxProducts C` yields a list which satisfies
+--   `Profinite.NobelingProof.Products.IsGood` with respect to `C'`.
 --
 -- ## References
 --
 -- - [scholze2019condensed], Theorem 5.4.
 
-from mathlib.Algebra.BigOperators.Finsupp.Basic use map-finsupp_sum
-from mathlib.Algebra.BigOperators.Group.List.Basic use map-List-prod
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-use mathlib.Algebra.Ring.Basic.AddMonoidHom
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
+    ModuleCat-carrier-wrap-cast, ModuleCat-coded, ModuleCat-concrete_category-coe,
+    ModuleCat-is_module, ModuleCat-module_category, ModuleCat-preadditive, ↟◌, ↥ᴹ◌
 from mathlib.Base.Data use Bool-coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
 from mathlib.Batteries.Data.List.Basic use List-IsChain-encodes
-from mathlib.CategoryTheory.Filtered.Basic use
-    is_cofiltered_op_of_is_filtered, is_filtered_of_directed_le_nonempty
-from mathlib.CategoryTheory.Functor.Basic use Functor-coded
-use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Classical.Classical
 use mathlib.Core.Prelude.Function
-from mathlib.Data.Finset.Basic use Finset-is_directed_subset
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-use mathlib.Data.Fintype.OfMap.Fintype
-from mathlib.Data.Fintype.Pi use Pi-fintype
-from mathlib.Data.List.Lex use List-has_le', List-linear_order
-from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Core.Prelude.Inhabited
+use mathlib.Data.Finset.Defs.Finset
+use mathlib.Data.Set.Image.EquivLike
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent
+use mathlib.Order.SuccPred.Basic.Order
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommGroup-to_int_module,
-    AddCommGroupWithOne-to_add_group_with_one, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_one, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
-    Algebra-to_smul_comm_class, CommRing-to_non_assoc_comm_ring, Distrib-to_mul,
-    Finsupp-add_comm_monoid, Int-add_comm_group, Int-add_comm_monoid, Int-comm_ring,
-    Int-comm_semiring, Int-has_mul, Int-has_nat_cast, Int-has_sub, Int-monoid, Int-ring,
-    Int-semiring, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, Module-to_distrib_mul_action, MonoidHom-coded, MonoidHom-fun_like,
-    MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class, MonoidWithZero-to_mul_zero_one_class,
-    MulOneClass-to_mul_one, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    MulZeroOneClass-to_mul_zero_class, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_group_with_one, RingHomSurjective-ids, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_zsmul, Submodule-coded, Submodule-has_top, Submodule-partial_order,
-    Submodule-set_like, Submodule-set_like-coe, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZSMul-to_smul, mul-one, mul-zero, one-sub-mul,
-    sub-zero, sub_self, ℤ#, #◌, ◌→ₗ⟨◌⟩◌
+    AddCommGroup, AddCommGroup-to_int_module, AddCommMonoid-to_add_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddMonoid, AddMonoid-to_add,
+    AddMonoid-to_add_zero_class, AddMonoid-to_zero, AddZero-to_zero, AddZeroClass-to_add_zero,
+    Int-add_comm_group, Int-add_comm_monoid, Int-add_group, Int-has_mul, Int-has_nat_cast, Int-ring,
+    Int-semiring, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_sub,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NSMul-to_smul, Nat-has_add,
+    NegZeroClass-to_zero, Ring-to_semiring, RingHomSurjective-ids, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule-has_top,
+    Submodule-partial_order, Submodule-set_like, SubtractionMonoid-to_sub_neg_zero_monoid,
+    ZSMul-to_smul, eq-sub_iff_add-eq, sub-eq-zero, sub-zero, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Bool, Coded, El, El-coded, El-encodes, El-mere, List, SameCode-refl, ap, by_em, dec, enc, false,
-    fun_ext, fun_ext⁻, in_and, in_eq, in_ex, in_refl, obtain, obtain₂, or_inl, out_eq, out_ex,
-    out_false, recode, refl, subst, suppose_not, sym, true, witness₂, Π_coded, Π_encodes, Σ_coded,
-    ℤ, ℤ_coded, ∃, ∃₂, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌>ᵖ◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Bool, Coded, El, El-coded, El-encodes, El-mere, Eqᵖ, List, Subtype, ap, ap₂, by_em, dec, decode,
+    enc, eq_self, false, fun_ext, in_and, in_eq, in_refl, logic, obtain, or_elim, or_inl, or_inr,
+    out_eq, out_ex, out_false, propext, refl, subst, sym, true, ×_encodes, Π_coded, Π_encodes,
+    Σ_coded, ℤ, ℤ_coded, ↔-false, ⇑, ⇓, ∀ᵖ, ∃, ∃_encodes, ≡_encodes, ≡_mere, ⊤ᵖ, ⊥_mere, 𝟘, -◌, ↥◌,
+    ◌*◌, ◌+◌, ◌+⟬◌⟭◌, ◌-◌, ◌-⟬◌⟭◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Bool-decidable_eq, Bool-finite, Bool-fintype, Decidable, DistribLattice-to_lattice,
-    Finite-of_fintype, Finset, Finset-Subtype-fintype, Finset-coded, Finset-decidable_mem,
-    Finset-inhabited_finset, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
-    Finset-set_like-sort, Finsupp-fun_like-coe, Fintype, Injective, Lattice-to_semilattice_inf,
-    Le-le-antisymm_ge, Le-le-is_trans_ge, Le-total', LinearOrder, LinearOrder-to_decidable_eq,
-    LinearOrder-to_decidable_le, LinearOrder-to_partial_order, List-coded, List-has_membership,
-    Opposite-coded, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_le, Set-has_membership,
-    SetLike-has_membership, Subtype-decidable_eq, WellFoundedLt, classical_eq,
-    distrib_lattice_of_linear_order, ite-eq_left, ite-eq_right, le_of_lt, le_refl, le_trans,
-    nonempty_of_inhabited, set_of, ⊤, if◌then◌else◌, ◌''◌, ◌→₀◌, ◌⊆◌
+    Bool-decidable_eq, DecidablePred, DistribLattice-to_lattice, Equiv-coded, Equiv-equiv_like,
+    Equiv-has_trans, Gt-gt-has_trans_gt, Inhabited, Injective, Lattice-to_semilattice_inf,
+    LinearOrder, LinearOrder-to_decidable_eq, LinearOrder-to_decidable_lt,
+    LinearOrder-to_partial_order, List-coded, List-decidable_b_all, List-has_membership,
+    Lt-lt-is_trans_gt, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    RelEmbedding-fun_like-coe, SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_inter,
+    Set-has_membership, Set-has_union, SetLike-has_membership, Sum-coded, Trans-trans,
+    True-decidable, WellFoundedLt, and-or_left, and_iff_left_iff_imp, decidable_eq_of_decidable_le,
+    distrib_lattice_of_linear_order, eq_of_le_of_not-lt, if_ctx_congr, is_well_order_lt,
+    ite-cond_congr, ite-eq_left, ite-eq_right, ite_congr, le_of_lt, lt-or-eq_of_le, lt_of_le_of_lt,
+    lt_of_le_of_ne, lt_of_le_of_ne', lt_self_iff_false, ne_of_lt, not-lt, set_of, ⊤, if◌then◌else◌,
+    ◌''◌, ◌→₀◌, ◌∘◌, ｛◌｝ˢ
+from mathlib.Prelude.Category use
+    Category-to_category_struct, CategoryStruct-comp, HasZeroMorphisms-zero, Mono,
+    Preadditive-preadditive_has_zero_morphisms, ◌≫◌
 from mathlib.Prelude.Topology use
-    Bool-discrete_topology, Bool-topological_space, Int-discrete_topology, Int-topological_space,
-    IsClosed, Pi-t1_space, Pi-topological_space, Subtype-t1_space, Subtype-topological_space,
-    T2Space-t1_space, TopologicalSpace-t2_space_of_metrizable_space
-from mathlib.Topology.Category.CompHausLike.Basic use CompHausLike-coded
+    Bool-discrete_topology, Bool-topological_space, Continuous, ContinuousMap-fun_like-coe,
+    IsClosed, Pi-topological_space, Subtype-topological_space, continuous-Subtype-val
+from mathlib.SetTheory.Ordinal.Basic use
+    Ordinal, Ordinal-coded, Ordinal-linear_order, Ordinal-no_max_order, Ordinal-partial_order,
+    Ordinal-succ_order
+use mathlib.SetTheory.Ordinal.Basic.Ordinal
 use mathlib.Topology.Category.Profinite.Nobeling as Up
-from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-coded
-from mathlib.Topology.Compactness.Compact use Finite-compact_space, Function-compact_space
-use mathlib.Topology.Compactness.Compact.IsClosed
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+from mathlib.Topology.Category.Profinite.Nobeling.Basic use
+    Profinite-NobelingProof-Products-linear_order
 from mathlib.Topology.LocallyConstant.Algebra use
-    LocallyConstant-add_comm_group, LocallyConstant-add_comm_monoid, LocallyConstant-algebra,
-    LocallyConstant-has_module, LocallyConstant-has_one, LocallyConstant-has_sub,
-    LocallyConstant-mul_one_class, LocallyConstant-non_assoc_ring, LocallyConstant-semiring
+    LocallyConstant-add_comm_group, LocallyConstant-add_comm_monoid, LocallyConstant-add_group,
+    LocallyConstant-has_mul, LocallyConstant-has_one
 from mathlib.Topology.LocallyConstant.Basic use
     LocallyConstant, LocallyConstant-coded, LocallyConstant-fun_like-coe
-use mathlib.Topology.LocallyConstant.Basic.IsLocallyConstant
-use mathlib.Topology.Metrizable.Basic.TopologicalSpace
-use mathlib.Topology.Separation.Basic.Finite
+from std.Equiv use ◌≃◌
 from std.List use [], ◌∷◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+pub mod AddCommGroup where
+  pub from mathlib.Algebra.Module.NatInt.AddCommGroup use to_int_module
 mod Bool where
   pub from mathlib.Core.Data.Bool.Bool use false-eq-true
-  pub from mathlib.Core.Prelude.Bool use decidable_eq
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use coded, decidable_mem, mem-coe
-  pub from mathlib.Data.Finset.Sort.Finset use SortedGt-sort, mem-sort, sort_by
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.Data.Bool.Basic.Bool use dichotomy
+mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk, apply, pi
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp'
+  pub from mathlib.Topology.Order.Defs.Continuous use bot
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use has_trans, to_fun_as_coe
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective, of_left_inverse
 mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum, sum-ite-eq
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff, on_finset, on_finset_apply
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum_congr
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use mem-support_iff
   pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
-      linear_combination_apply, mem-span-image_iff_linear_combination,
-      mem-span-range_iff_exists_Finsupp
-  pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use mem-supported
+      apply_linear_combination, linear_combination, linear_combination_apply,
+      mem-span-image_iff_linear_combination, mem-span-range_iff_exists_Finsupp
+  pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use mem-supported, supported
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold
+  pub from mathlib.Data.Sum.Basic.Injective use sum_elim
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use has_one_of_of_nat
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use inter
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+  pub from mathlib.Topology.Order.Defs.IsClosed use discrete
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, sub_apply
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, sub-mem-ker_iff
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
 
 mod List where
-  pub from mathlib.Algebra.BigOperators.Group.List.Basic.List use prod-eq-one
-  pub from mathlib.Algebra.BigOperators.Ring.List.List use prod-eq-zero
-  pub from mathlib.Batteries.Data.List.Basic.List use IsChain
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-map
-  pub from mathlib.Core.Data.List.Lex.List use cons-lt-cons_iff, nil-lt-cons
+  pub from mathlib.Batteries.Data.List.Basic.List use IsChain, IsChainᵖ
+  pub from mathlib.Core.Data.List.Basic.List use Lex, decidable_b_all, pairwise_cons
+  pub from mathlib.Core.Data.List.Lemmas.List use cons-ne-nil, mem-cons, ne-nil_of_mem
+  pub from mathlib.Core.Data.List.Lex.List use not-Lex-nil
+  pub from mathlib.Core.Data.List.Pairwise.List use rel_of_Pairwise-cons
+  pub from mathlib.Core.Data.List.Sublist.List use tail-sublist
   pub from mathlib.Core.Prelude.List use map
-  pub from mathlib.Data.List.Chain.List use is_chain-cons, is_chain-nil
-  pub from mathlib.Data.List.Lex.List use cons-le-cons
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod
+  pub from mathlib.Data.List.Basic.List use cons-head!-tail, head!-mem_self
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, tail
+  unfoldable pub from mathlib.Core.Data.List.BasicAux.List use head!
 
   pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons-cons
-    pub from mathlib.Data.List.Chain.List.IsChain use cons_of_le
+    pub from mathlib.Batteries.Data.List.Lemmas.List.IsChain use iff_Pairwise
+    pub from mathlib.Data.List.Chain.List.IsChain use rel-cons, sublist, tail
 
-  pub mod SortedGt where
-    pub from mathlib.Data.List.Sort.List.SortedGt use iff_IsChain
+  pub mod Lex where
+    pub from mathlib.Core.Data.List.Basic.List.Lex use cons, nil, rel
 
 mod LocallyConstant where
-  pub from mathlib.Topology.LocallyConstant.Algebra.LocallyConstant use
-      coe-one, coe-smul, eval_monoid_hom_apply, evalₗ, evalₗ_apply, sub_apply
-  pub from mathlib.Topology.LocallyConstant.Basic.LocallyConstant use coe-mk, ext
-  unfoldable pub from mathlib.Topology.LocallyConstant.Algebra.LocallyConstant use
-      coe_fn_monoid_hom, comapₗ, eval_monoid_hom
+  pub from mathlib.Topology.LocallyConstant.Algebra.LocallyConstant use add_comm_group, has_one
+  pub from mathlib.Topology.LocallyConstant.Basic.LocallyConstant use
+      ext, piecewise', piecewise'_apply_left, piecewise'_apply_right
+  unfoldable pub from mathlib.Topology.LocallyConstant.Algebra.LocallyConstant use comapₗ
   unfoldable pub from mathlib.Topology.LocallyConstant.Basic.LocallyConstant use comap, const
 
-mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use one_apply, smul_apply
-  unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use eval_monoid_hom
+mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use hom_ext, of
+  pub from mathlib.Algebra.Category.ModuleCat.EpiMono.ModuleCat use Mono-iff_Injective
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
 pub mod Profinite where
-  pub from mathlib.Topology.Category.Profinite.CofilteredLimit.Profinite use exists_LocallyConstant
+  pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof use
+      Contained as NobelingProof-Contained, Products as NobelingProof-Products
+  pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof.Contained use
+      «unfold» as NobelingProof-Contained-unfold
   unfoldable pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof use
       e as NobelingProof-e
 
   pub mod NobelingProof where
     pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof use
-        Continuous-proj_restrict, Products, proj_restrict, span_cone, span_cone_is_limit
+        Injective-π_s, IsClosed-proj, ord-term, ord-term_aux, π_s_apply_apply
     unfoldable pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof use
-        proj_on, π
+        GoodProducts, ord, proj_on, proj_restrict, term, π, π_s
+
+    pub mod Contained where
+      pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof.Contained use
+          eq-proj, fold, proj
 
     pub mod GoodProducts where
-      pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof.GoodProducts use
-          span_iff_Products
       unfoldable pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof.GoodProducts use
           eval
 
     pub mod Products where
       pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof.Products use
-          IsGood, eval_fac_prop, prop_of_IsGood
+          IsGood, IsGoodᵖ, eval-eq, eval-π_s, eval-π_s-image, head!-le_of_lt, lt_iff_Lex-lt,
+          prop_of_IsGood, prop_of_IsGood_of_Contained, rel-head!_of_mem
       unfoldable pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof.Products use
           eval
 
+      pub mod IsGood where
+        pub from mathlib.Topology.Category.Profinite.Nobeling.Basic.Profinite.NobelingProof.Products.IsGood use
+            fold, mono, «unfold»
+
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use image-subset-range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, mem-union, mem_of_subset_of_mem
+  pub from mathlib.Data.Set.Defs.Set use Subset, ext
+  pub from mathlib.Data.Set.Image.Set use Sum-elim_range
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter, singleton
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use mk
+  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
+  pub from mathlib.Algebra.Homology.ShortComplex.ModuleCat.ShortComplex use
+      ModuleCat-Exact_iff, ModuleCat-Exact_iff_range-eq-ker
+
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem, sub-mem
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem, smul-mem
   pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
   pub from mathlib.LinearAlgebra.Finsupp.LSum.Submodule use finsupp_sum-mem
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use apply_mem-span-image_of_mem-span
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      mem-span, span, span-le, span_mono, subset-span
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use apply_mem-span-image_iff_mem-span
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span_of_mem, span
 
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
+  pub from mathlib.Data.Subtype.Subtype use coe_eta, val-Injective
+  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use inl-at
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
 pub mod Profinite where
   pub mod NobelingProof where
-    mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ where
-      mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ (s : Finset I) where
-        -- The `ℤ`-linear map induced by precomposition of the projection `C → π C (◌∈ᵖ s)`.
-        unfoldable pub π_j : LocallyConstant (↥ (π C (◌∈ᵖ s))) ℤ →ₗ⟨ ℤ ⟩ LocallyConstant (↥ C) ℤ
-        π_j = LocallyConstant.comapₗ ℤ (record {
-          to_fun = proj_restrict C (◌∈ᵖ s);
-          continuous_to_fun' = Continuous-proj_restrict C (◌∈ᵖ s);
-        })
+    mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+        ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}} where
+      -- The subset of `C` consisting of those elements whose `o`-th entry is `false`.
+      unfoldable pub C0 :
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) → Set (I → Bool)
+      C0 ho = C ∩ set_of λ f. f (term I ho) ≡ᵖ false
 
-        pub eval-eq-π_j : (l : Products I) (hl : Products.IsGood (π C (◌∈ᵖ s)) l)
-            → Products.eval C l ≡ ⟦ π_j ⟧ (Products.eval (π C (◌∈ᵖ s)) l)
-        unfolding DFunLike.coe LocallyConstant.comap LocallyConstant.comapₗ π_j
-        eval-eq-π_j l hl = LocallyConstant.ext λ x.
-            sym
-              (fun_ext⁻ (Products.eval_fac_prop C (◌∈ᵖ s) (Products.prop_of_IsGood C (◌∈ᵖ s) hl)) x)
+      -- The subset of `C` consisting of those elements whose `o`-th entry is `true`.
+      unfoldable pub C1 :
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) → Set (I → Bool)
+      C1 ho = C ∩ set_of λ f. f (term I ho) ≡ᵖ true
 
-        pub fintype_elem_forall_bool_π_mem_finset-Injective-restrict :
-            Injective {β = ↥ s → Bool} λ (x : ↥ (π C (◌∈ᵖ s))) j. x.0 j.0
-        unfolding proj_on π Set Set.image ◌∈ᵖ◌
-        fintype_elem_forall_bool_π_mem_finset-Injective-restrict = Injective.fold λ a b h.
-            Injective.unfold Subtype.coe-Injective a b (
-              fun_ext λ i.
-                by_em (i ∈ s) (λ hi. fun_ext⁻ h (i, hi))
-                  λ hi. obtain (out_ex a.1) λ c hc. obtain (out_ex b.1) λ d hd.
-                    rw (← out_eq (hc ⬝₁), ← out_eq (hd ⬝₁), ite-eq_right hi, ite-eq_right hi))
+      pub IsClosed-C0 : (hC : IsClosed C) (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+          → IsClosed (C0 ho)
+      unfolding C0 Set Set.singleton ◌∈ᵖ◌
+      IsClosed-C0 hC ho =
+          IsClosed.inter hC
+            let h = Continuous.apply (term I ho) in
+              IsClosed.preimage h (IsClosed.discrete (｛◌｝ˢ false))
 
-      -- `π C (◌∈ᵖ s)` is finite for a finite set `s`.
-      instance abbrev pub fintype_elem_forall_bool_π_mem_finset :
-          (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ (s : Finset I) → Fintype (↥ (π C (◌∈ᵖ s)))
-      fintype_elem_forall_bool_π_mem_finset C s =
-          Fintype.of_injective (λ x j. x.0 j.0)
-            (fintype_elem_forall_bool_π_mem_finset-Injective-restrict C s)
+      pub IsClosed-C1 : (hC : IsClosed C) (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+          → IsClosed (C1 ho)
+      unfolding C1 Set Set.singleton ◌∈ᵖ◌
+      IsClosed-C1 hC ho =
+          IsClosed.inter hC
+            let h = Continuous.apply (term I ho) in
+              IsClosed.preimage h (IsClosed.discrete (｛◌｝ˢ true))
 
-      mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ (s : Finset I) where
-        -- The Kronecker delta as a locally constant map from `π C (◌∈ᵖ s)` to `ℤ`.
-        unfoldable pub span_fin_basis : (x : ↥ (π C (◌∈ᵖ s))) → LocallyConstant (↥ (π C (◌∈ᵖ s))) ℤ
-        span_fin_basis x =
-            let instance i = TopologicalSpace.DiscreteTopology-metrizable_space {X = Bool} in
-            let instance iI = classical_eq {α = I → Bool} in
-            record {
-              to_fun = λ y. if y ≡ᵖ x then # 1 else # 0;
-              is_locally_constant' =
-                  IsLocallyConstant.of_discrete ⦃dtX = Finite.discrete_topology⦄
-                    λ y. if y ≡ᵖ x then # 1 else # 0;
-            }
+      pub union-C0C1-eq :
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) → C0 ho ∪ C1 ho ≡ C
+      unfolding C0 C1 Set ◌∈ᵖ◌
+      union-C0C1-eq ho = Set.ext λ _.
+          simp (Set.mem-union, Set.mem-inter_iff, ← and-or_left, Bool.dichotomy,
+              and_iff_left_iff_imp, decode, logic)
+            tt
 
-        pub span_fin_basis-span : ⊤ ≤ Submodule.span ℤ (Set.range span_fin_basis)
-        span_fin_basis-span =
-            unfold ◌≤ᵖ◌ in
-            in_all₂ λ f _. Finsupp.mem-span-range_iff_exists_Finsupp.1 (
-              ∣ (c f,
-                LocallyConstant.ext λ x.
-                  sym (LocallyConstant.evalₗ_apply ℤ x _)
-                  ∙ map-finsupp_sum (LocallyConstant.evalₗ ℤ x) (c f) (λ i a. a • span_fin_basis i)
-                  ∙ ap (Finsupp.sum (c f)) (fun_ext λ i. fun_ext (h x i))
-                  ∙ Finsupp.sum-ite-eq ⦃dα = classical_eq⦄ (c f) x (λ _ v. v)
-                  ∙ k f x) ∣₁)
+      -- The intersection of `C0 ho` and the projection of
+      -- `C1 ho`. We will apply the inductive hypothesis to this set.
+      unfoldable pub C' :
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) → Set (I → Bool)
+      C' ho = C0 ho ∩ π (C1 ho) λ x. ord I x <ᵖ o
+
+      pub IsClosed-C' : (hC : IsClosed C) (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+          → IsClosed (C' ho)
+      unfolding C'
+      IsClosed-C' hC ho = IsClosed.inter (IsClosed-C0 hC ho) (IsClosed-proj _ o (IsClosed-C1 hC ho))
+
+    pub mod Contained where
+      mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+          ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}}
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) where
+        pub C1 : NobelingProof-Contained (π (Profinite.NobelingProof.C1 C ho) λ x. ord I x <ᵖ o) o
+        C1 = proj (Profinite.NobelingProof.C1 C ho) o
+
+        pub C' : NobelingProof-Contained (Profinite.NobelingProof.C' C ho) o
+        unfolding Profinite.NobelingProof.C'
+        C' = fold λ f hf. NobelingProof-Contained-unfold C1 _ ((Set.mem-inter_iff _ _ _).0 hf).1
+
+    mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃oI : LinearOrder I⦄ ⦃wflI : WellFoundedLt I⦄
+        (o : Ordinal {ℓ}) where
+      -- Swapping the `o`-th coordinate to `true`.
+      unfoldable pub swap_true : (I → Bool) → I → Bool
+      swap_true f a = if ord I a ≡ᵖ o then true else f a
+
+      pub Continuous-swap_true : Continuous swap_true
+      unfolding swap_true
+      Continuous-swap_true =
+          Continuous.pi λ i.
+            Continuous.comp' {g = λ b. swap_true (λ _. b) i} Continuous.bot (Continuous.apply i)
+
+    mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+        ⦃wflI : WellFoundedLt I⦄ where
+      mod _ {o : Ordinal {ℓ}} where
+        pub swap_true-mem-C1 :
+            (hsC : NobelingProof-Contained C (Order.succ o))
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+            (f : ↥ (π (C1 C ho) λ x. ord I x <ᵖ o))
+            → swap_true o f.0 ∈ C1 C ho
+        swap_true-mem-C1 hsC ho f = obtain h λ g hg. rw (← hg.1, fun_ext (key g hg.0)) hg.0
           where
-            c : (f : LocallyConstant (↥ π C (◌∈ᵖ s)) ℤ) → ↥ π C (◌∈ᵖ s) →₀ ℤ
-            c f = Finsupp.on_finset Finset.univ ⟦ f ⟧ λ a _. Finset.mem-univ a
+            h : ∃ λ (g : I → Bool).
+                (g ∈ C1 C ho)
+                × (proj_on
+                      (λ x. ord I x <ᵖ o)
+                      ⦃dJ = λ i. Ordinal.linear_order.to_decidable_lt (ord I i) o⦄
+                      g
+                    ≡ f.0)
+            h = dec unfold π Set Set.image ◌∈ᵖ◌ in f.1
 
-            g1 : (x i : ↥ π C (◌∈ᵖ s)) → x ≡ i → ⟦ span_fin_basis i ⟧ x ≡ 𝟙
-            g1 x i m =
-                unfold DFunLike.coe Up.Span.Profinite.NobelingProof.span_fin_basis in
-                let r : ⟦ span_fin_basis i ⟧ x ≡ 𝟙 = ite-eq_left (in_eq m) {e = # 0} in r
+            bcase : (b : Bool) → ¬ (b ≡ true) → false ≡ b
+            bcase false _ = refl
+            bcase true n = absurd (n refl)
 
-            g0 : (x i : ↥ π C (◌∈ᵖ s)) → x ≢ i → ⟦ span_fin_basis i ⟧ x ≡ 𝟘
-            g0 x i m =
-                unfold DFunLike.coe Up.Span.Profinite.NobelingProof.span_fin_basis in
-                let r : ⟦ span_fin_basis i ⟧ x ≡ 𝟘 = ite-eq_right (λ e. m (out_eq e)) {t = # 1} in r
+            key : (g : I → Bool)
+                → g ∈ C1 C ho
+                → (i : I)
+                → swap_true o
+                    (proj_on
+                      (λ x. ord I x <ᵖ o)
+                      ⦃dJ = λ i. Ordinal.linear_order.to_decidable_lt (ord I i) o⦄
+                      g)
+                    i
+                  ≡ g i
+            key g hg i =
+                let gC : g ∈ C = unfold C1 Set Set.inter ◌∈ᵖ◌ in hg ⬝₀ in
+                let gt : g (term I ho) ≡ true = dec unfold C1 Set Set.inter ◌∈ᵖ◌ in hg ⬝₁ in
+                unfold swap_true proj_on in
+                by_em (El (ord I i ≡ᵖ o))
+                  (λ e. rw (ite-eq_left e {α = Bool}) (rw (← ((ord-term ho i).0 (dec e))) (sym gt)))
+                  λ n. rw (ite-eq_right n {α = Bool}) (
+                    by_em (ord I i < o) (λ l. rw (ite-eq_left l {α = Bool}) refl)
+                      λ m. rw (ite-eq_right m {α = Bool}) (
+                        bcase (g i) λ t.
+                          not-lt.1
+                            (Order.succ-le_of_lt (lt_of_le_of_ne' (not-lt.0 m) λ q. n (enc q)))
+                            (NobelingProof-Contained-unfold hsC g gC i t)))
 
-            h : (x i : ↥ π C (◌∈ᵖ s)) (a : ℤ)
-                → ⟦ LocallyConstant.evalₗ {Y = ℤ} ℤ x ⟧ (a • span_fin_basis i)
-                  ≡ if◌then◌else◌ (x ≡ᵖ i) ⦃dc = classical_eq x i⦄ a 𝟘
-            h x i a =
-                LocallyConstant.evalₗ_apply ℤ x _
-                ∙ (fun_ext⁻ (LocallyConstant.coe-smul a (span_fin_basis i)) x
-                    ∙ Pi.smul_apply a ⟦ span_fin_basis i ⟧ x)
-                ∙ (by_em (x ≡ i)
-                    (λ m.
-                      ap (λ (z : ℤ). a • z) (g1 x i m)
-                      ∙ mul-one a
-                      ∙ sym (ite-eq_left (in_eq m) {e = 𝟘}))
-                    λ m.
-                      ap (λ (z : ℤ). a • z) (g0 x i m)
-                      ∙ mul-zero a
-                      ∙ sym (ite-eq_right (λ e. m (out_eq e)) {t = a}))
+        -- The first way to map `C'` into `C`.
+        unfoldable pub cc'₀ :
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) → ↥ (C' C ho) → ↥ C
+        cc'₀ ho a = (a.0, unfold C' C0 Set Set.inter ◌∈ᵖ◌ in a.1 ⬝₀ ⬝₀)
 
-            k :
-                (f : LocallyConstant (↥ π C (◌∈ᵖ s)) ℤ) (x : ↥ π C (◌∈ᵖ s))
-                {d : Decidable (x ∈ᵖ (c f).support)}
-                → if◌then◌else◌ (x ∈ᵖ (c f).support) ⦃dc = d⦄ (⟦ c f ⟧ x) 𝟘 ≡ ⟦ f ⟧ x
-            k f x {d} =
-                by_em (x ∈ (c f).support) (λ m. ite-eq_left {h = d} m ∙ Finsupp.on_finset_apply)
-                  λ n.
-                    let z : ⟦ c f ⟧ x ≡ 𝟘 = suppose_not λ w. n (Finsupp.mem-support_iff.1 w) in
-                    ite-eq_right {h = d} n ∙ sym z ∙ Finsupp.on_finset_apply
+        -- The second way to map `C'` into `C`.
+        unfoldable pub cc'₁ :
+            (hsC : NobelingProof-Contained C (Order.succ o))
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+            → ↥ (C' C ho)
+            → ↥ C
+        cc'₁ hsC ho a = (swap_true o a.0,
+            unfold C' C1 Set Set.inter ◌∈ᵖ◌ in swap_true-mem-C1 hsC ho (a.0, a.1 ⬝₁) ⬝₀)
 
-        -- A certain explicit list of locally constant maps. The theorem
-        -- `Profinite.NobelingProof.factors-prod-eq-basis` shows that the product of the elements in
-        -- this list is the delta function `span_fin_basis C s x`.
-        unfoldable pub factors : (x : ↥ (π C (◌∈ᵖ s))) → List (LocallyConstant (↥ (π C (◌∈ᵖ s))) ℤ)
-        factors x =
-            List.map
-              (λ i.
-                if x.0 i ≡ᵖ true
-                then NobelingProof-e (π C (◌∈ᵖ s)) i
-                else 𝟙 - NobelingProof-e (π C (◌∈ᵖ s)) i)
-              (Finset.sort_by s ◌≥ᵖ◌)
+        pub Continuous-cc'₀ :
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) → Continuous (cc'₀ ho)
+        unfolding cc'₀
+        Continuous-cc'₀ ho = Continuous.Subtype-mk continuous-Subtype-val _
 
-      pub List-prod_apply : (C : Set (I → Bool)) (x : ↥ C) (l : List (LocallyConstant (↥ C) ℤ))
-          → ⟦ List.prod l ⟧ x ≡ List.prod (List.map ⟦ LocallyConstant.eval_monoid_hom {Y = ℤ} x ⟧ l)
-      List-prod_apply C x l = rw (← map-List-prod (LocallyConstant.eval_monoid_hom x) l,
-          LocallyConstant.eval_monoid_hom_apply)
+        pub Continuous-cc'₁ :
+            (hsC : NobelingProof-Contained C (Order.succ o))
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+            → Continuous (cc'₁ hsC ho)
+        unfolding cc'₁
+        Continuous-cc'₁ hsC ho =
+            Continuous.Subtype-mk (Continuous.comp (Continuous-swap_true o) continuous-Subtype-val)
+              _
 
-      mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ (s : Finset I) {x : ↥ (π C (◌∈ᵖ s))} where
-        pub factors-prod-eq-basis_of_eq :
-            {y : ↥ (π C (◌∈ᵖ s))} (h : y ≡ x) → ⟦ List.prod (factors C s x) ⟧ y ≡ 𝟙
-        unfolding DFunLike.coe Function.const LocallyConstant.coe_fn_monoid_hom
-            LocallyConstant.const LocallyConstant.eval_monoid_hom Pi.eval_monoid_hom factors
-            NobelingProof-e
-        factors-prod-eq-basis_of_eq {y} h =
-            rw (List-prod_apply (π C λ x'. x' ∈ᵖ s) y (factors C s x)) (
-              List.prod-eq-one λ z m. obtain (List.mem-map.0 m) λ c (hc, r).
-                obtain (List.mem-map.0 hc) λ b (_, r').
-                  rw (← r, ← r', h)
-                    (by_em (x.0 b ≡ true)
-                      (λ hh.
-                        rw
-                          (ite-eq_left {c = x.0 b ≡ᵖ true} {h = Bool.decidable_eq (x.0 b) true}
-                              (in_eq hh),
-                            ite-eq_left (in_eq hh) {α = ℤ}))
-                      λ hh.
-                        rw (ite-eq_right λ z. hh (dec z), LocallyConstant.sub_apply,
-                            ite-eq_right (λ z. hh (dec z)) {α = ℤ})
-                          (sub-zero _)))
+        -- The `ℤ`-linear map induced by precomposing with `Cc'₀`
+        unfoldable pub linear_cc'₀ : (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+            → LocallyConstant (↥ C) ℤ →ₗ⟨ ℤ ⟩ LocallyConstant (↥ (C' C ho)) ℤ
+        linear_cc'₀ ho =
+            LocallyConstant.comapₗ ℤ
+              (record { to_fun = cc'₀ ho; continuous_to_fun' = Continuous-cc'₀ ho })
 
-        pub e-mem_of_eq-true :
-            {a : I} (hx : x.0 a ≡ true) → NobelingProof-e (π C (◌∈ᵖ s)) a ∈ factors C s x
-        unfolding factors proj_on π Set Set.image ◌∈ᵖ◌
-        e-mem_of_eq-true {a} hx = List.mem-map.1 (
-            ∣ (a, ((Finset.mem-sort _ ⦃dr = λ a b. oI.to_decidable_le b a⦄).1 H,
-              ite-eq_left {h = Bool.decidable_eq (x.0 a) true} (in_eq hx))) ∣₁)
+      mod _ {o : Ordinal {ℓ}} (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) where
+        -- The `ℤ`-linear map induced by precomposing with `Cc'₁`
+        unfoldable pub linear_cc'₁ : LocallyConstant (↥ C) ℤ →ₗ⟨ ℤ ⟩ LocallyConstant (↥ (C' C ho)) ℤ
+        linear_cc'₁ =
+            LocallyConstant.comapₗ ℤ
+              (record { to_fun = cc'₁ hsC ho; continuous_to_fun' = Continuous-cc'₁ hsC ho })
+
+        -- The difference between `linear_cc'₁` and
+        -- `linear_cc'₀`.
+        unfoldable pub linear_cc' : LocallyConstant (↥ C) ℤ →ₗ⟨ ℤ ⟩ LocallyConstant (↥ (C' C ho)) ℤ
+        linear_cc' = linear_cc'₁ - linear_cc'₀ ho
+
+        pub cc-comp-zero :
+            (y : LocallyConstant (↥ (π C λ x. ord I x <ᵖ o)) ℤ) → ⟦ linear_cc' ⟧ (⟦ π_s C o ⟧ y) ≡ 𝟘
+        unfolding DFunLike.coe Function.const LocallyConstant.comap LocallyConstant.comapₗ
+            LocallyConstant.const MapsTo.restrict C1 cc'₀ cc'₁ linear_cc' linear_cc'₀ linear_cc'₁
+            swap_true proj_on proj_restrict π_s Set Set.inter Subtype.map ◌∈ᵖ◌
+        cc-comp-zero y = LocallyConstant.ext λ x. sub-eq-zero.1 (
+            ap (λ z. ⟦ y ⟧ z)
+              (Subtype.ext (
+                fun_ext λ i.
+                  if_ctx_congr {Q = ord I i <ᵖ o} Iff.rfl
+                    (λ h.
+                      ite-eq_right {h = Ordinal.linear_order.to_decidable_eq (ord I i) o}
+                        λ e. ne_of_lt h (dec e))
+                    λ _. refl)))
+
+        pub C0-proj_ord : {x : I → Bool} (hx : x ∈ C0 C ho) → proj_on (λ x. ord I x <ᵖ o) x ≡ x
+        unfolding C0 proj_on Set Set.inter ◌∈ᵖ◌
+        C0-proj_ord {x} hx = fun_ext λ i.
+            by_em (ord I i < o) (λ p. ite-eq_left p {e = false})
+              λ n. rw (ite-eq_right n) (
+                or_elim (lt-or-eq_of_le (not-lt.0 n))
+                  (λ q. hb (x i) λ t.
+                    not-lt.1
+                      (Order.lt-succ_iff.0 (NobelingProof-Contained-unfold hsC x (hx ⬝₀) i t)) q)
+                  λ e. rw (← (ord-term ho i).0 (sym e)) (sym (out_eq (hx ⬝₁))))
           where
-            H : a ∈ s
-            H = obtain (out_ex x.1) λ z hz.
-                by_em (El (a ∈ᵖ s)) (λ k. k)
-                  λ n.
-                    let F : false ≡ true =
-                      sym (ite-eq_right n {t = z a}) ∙ fun_ext⁻ (out_eq (hz ⬝₁)) a ∙ hx in
-                    absurd (out_false (rw Bool.false-eq-true at (in_eq F)))
+            hb : (b : Bool) → (b ≡ true → ⊥) → false ≡ b
+            hb false _ = refl
+            hb true f = absurd (f refl)
 
-        pub one-sub-e-mem_of_false :
-            {y : ↥ (π C (◌∈ᵖ s))} {a : I} (ha : y.0 a ≡ true) (hx : x.0 a ≡ false)
-            → 𝟙 - NobelingProof-e (π C (◌∈ᵖ s)) a ∈ factors C s x
-        unfolding factors proj_on π Set Set.image ◌∈ᵖ◌
-        one-sub-e-mem_of_false {y} {a} ha hx = List.mem-map.1 (
-            ∣ (a, ((Finset.mem-sort _ ⦃dr = λ a b. oI.to_decidable_le b a⦄).1 H,
-              ite-eq_right (λ p. out_false (rw (hx, Bool.false-eq-true) at p))
-                {t = NobelingProof-e
-                  (π C (λ x'. x' ∈ᵖ s)
-                    ⦃dJ = λ i. Finset.decidable_mem ⦃h = oI.to_decidable_eq⦄ i s⦄)
-                  a})) ∣₁)
+        pub C1-proj_ord :
+            {x : I → Bool} (hx : x ∈ C1 C ho) → swap_true o (proj_on (λ x. ord I x <ᵖ o) x) ≡ x
+        unfolding C1 swap_true proj_on Set Set.inter ◌∈ᵖ◌
+        C1-proj_ord {x} hx = fun_ext λ i.
+            let d = (Ordinal.linear_order {ℓ}).to_decidable_eq (ord I i) o in
+            by_em (ord I i ≡ o)
+              (λ hi. rw (ite-eq_left {h = d} (in_eq hi), ← out_eq (hx ⬝₁), (ord-term ho _).0 hi))
+              λ hi. rw (ite-eq_right {h = d} λ e. hi (dec e)) (
+                by_em (ord I i < o) (λ h. rw (ite-eq_left h))
+                  λ h. rw (ite-eq_right h) (
+                    bf (x i) λ e.
+                      not-lt.1 (Order.succ-le_iff.1 (lt_of_le_of_ne (not-lt.0 h) (Ne.symm hi)))
+                        (NobelingProof-Contained-unfold hsC x (hx ⬝₀) i e)))
           where
-            H : a ∈ s
-            H = obtain (out_ex y.1) λ z hz.
-                by_em (El (a ∈ᵖ s)) (λ k. k)
-                  λ n.
-                    let F : false ≡ true =
-                      sym (ite-eq_right n {t = z a}) ∙ fun_ext⁻ (out_eq (hz ⬝₁)) a ∙ ha in
-                    absurd (out_false (rw Bool.false-eq-true at (in_eq F)))
+            bf : (b : Bool) → b ≢ true → false ≡ b
+            bf false _ = refl
+            bf true n = absurd (n refl)
 
-        pub factors-prod-eq-basis_of_ne :
-            {y : ↥ (π C (◌∈ᵖ s))} (h : y ≢ x) → ⟦ List.prod (factors C s x) ⟧ y ≡ 𝟘
-        unfolding NobelingProof-e
-        factors-prod-eq-basis_of_ne {y} h = obtain E λ a ha. K a ha _ _ refl refl
-          where
-            E : ∃ λ a. y.0 a ≢ x.0 a
-            E = suppose_not λ n. h (Subtype.ext (fun_ext λ a. suppose_not λ m. n (∣ (a, m) ∣₁)))
+      pub cc_exact :
+          {o : Ordinal {ℓ}} (hC : IsClosed C) (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) {f : LocallyConstant (↥ C) ℤ}
+          (hf : ⟦ linear_cc' hsC ho ⟧ f ≡ 𝟘)
+          → ∃ λ (y : LocallyConstant (↥ (π C λ x. ord I x <ᵖ o)) ℤ). ⟦ π_s C o ⟧ y ≡ f
+      unfolding proj_on Subtype.map
+      cc_exact {o} hC hsC ho {f} hf = ∣ (y, hy) ∣₁
+        where
+          K0 : Set (I → Bool)
+          K0 = C0 C ho
 
-            K : (a : I)
-                → y.0 a ≢ x.0 a
-                → (t₁ t₂ : Bool) → x.0 a ≡ t₁
-                → y.0 a ≡ t₂
-                → ⟦ List.prod (factors C s x) ⟧ y ≡ # 0
-            K a ha false false p q = absurd (ha (q ∙ sym p))
-            K a ha true true p q = absurd (ha (q ∙ sym p))
-            K a ha false true p q =
-                List-prod_apply (π C (◌∈ᵖ s)) y _
-                ∙ List.prod-eq-zero (List.mem-map.1 (
-                    ∣ (_, (one-sub-e-mem_of_false {y = y} q p,
-                      let p1 : ⟦ NobelingProof-e (π C (◌∈ᵖ s)) a ⟧ y ≡ 𝟙 =
-                          fun_ext⁻ (LocallyConstant.coe-mk _ _) y
-                          ∙ ite-eq_left (in_eq q) {e = ℤ# 0} in
-                        LocallyConstant.eval_monoid_hom_apply y
-                          (𝟙 - NobelingProof-e (π C (◌∈ᵖ s)) a)
-                        ∙ LocallyConstant.sub_apply 𝟙 (NobelingProof-e (π C (◌∈ᵖ s)) a) y
-                        ∙ ap (λ (z : ℤ). z - ⟦ NobelingProof-e (π C (◌∈ᵖ s)) a ⟧ y)
-                            (fun_ext⁻ LocallyConstant.coe-one y ∙ Pi.one_apply y)
-                        ∙ ap (λ (z : ℤ). 𝟙 - z) p1
-                        ∙ sub_self 𝟙)) ∣₁))
-            K a ha true false p q =
-                List-prod_apply (π C (◌∈ᵖ s)) y _
-                ∙ List.prod-eq-zero (List.mem-map.1 (
-                    ∣ (_, (e-mem_of_eq-true p,
-                      LocallyConstant.eval_monoid_hom_apply y _
-                        ∙ fun_ext⁻ (LocallyConstant.coe-mk _ _) y
-                        ∙ ite-eq_right (λ k. out_false (rw (q, Bool.false-eq-true) at k))
-                            {t = ℤ# 1})) ∣₁))
+          K1 : Set (I → Bool)
+          K1 = C1 C ho
 
-      mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ where
-        -- If `s` is finite, the product of the elements of the list `factors C s x`
-        -- is the delta function at `x`.
-        pub factors-prod-eq-basis :
-            (s : Finset I) (x : ↥ (π C (◌∈ᵖ s))) → List.prod (factors C s x) ≡ span_fin_basis C s x
-        unfolding DFunLike.coe span_fin_basis
-        factors-prod-eq-basis s x = LocallyConstant.ext λ y.
-            by_em (y ≡ x)
-              (λ h. rw (ite-eq_left {h = _} (enc h) {α = ℤ}) (factors-prod-eq-basis_of_eq C s h))
+          P0 : Set (I → Bool)
+          P0 = π C λ x. ord I x <ᵖ o
+
+          P1 : Set (I → Bool)
+          P1 = π K1 λ x. ord I x <ᵖ o
+
+          r : ↥ C → ↥ P0
+          r = proj_restrict C _
+
+          C₀C : ↥ K0 → ↥ C
+          C₀C x = (x.0, unfold C0 Set Set.inter ◌∈ᵖ◌ in x.1 ⬝₀)
+
+          C₁C : ↥ P1 → ↥ C
+          C₁C x = (swap_true o x.0, unfold C1 Set Set.inter ◌∈ᵖ◌ in swap_true-mem-C1 hsC ho x ⬝₀)
+
+          g₀ : LocallyConstant (↥ K0) ℤ
+          g₀ =
+              LocallyConstant.comap
+                (record {
+                  to_fun = C₀C;
+                  continuous_to_fun' = Continuous.Subtype-mk continuous-Subtype-val λ x. (C₀C x).1;
+                })
+                f
+
+          g₁ : LocallyConstant (↥ P1) ℤ
+          g₁ =
+              LocallyConstant.comap
+                (record {
+                  to_fun = C₁C;
+                  continuous_to_fun' =
+                      Continuous.Subtype-mk
+                        (Continuous.comp (Continuous-swap_true o) continuous-Subtype-val)
+                        λ x. (C₁C x).1;
+                })
+                f
+
+          d : DecidablePred λ (z : I → Bool). z ∈ᵖ K0
+          d z = Classical.prop_decidable _
+
+          cl0 : IsClosed K0
+          cl0 = IsClosed-C0 C hC ho
+
+          cl1 : IsClosed P1
+          cl1 = IsClosed-proj K1 o (IsClosed-C1 C hC ho)
+
+          hf' : (x : I → Bool) (hx : x ∈ K0 ∩ P1)
+              → ⟦ g₀ ⟧ (x, unfold Set Set.inter ◌∈ᵖ◌ in hx ⬝₀)
+                ≡ ⟦ g₁ ⟧ (x, unfold Set Set.inter ◌∈ᵖ◌ in hx ⬝₁)
+          hf' x hx =
+              let e : ⟦ linear_cc'₁ hsC ho ⟧ f ≡ ⟦ linear_cc'₀ ho ⟧ f = sub-eq-zero.0 (
+                sym (LinearMap.sub_apply _ _ f)
+                ∙ unfold Up.Successor.Profinite.NobelingProof.linear_cc' in hf) in
+              unfold DFunLike.coe LocallyConstant.comap LocallyConstant.comapₗ C'
+                Up.Successor.Profinite.NobelingProof.cc'₀ Up.Successor.Profinite.NobelingProof.cc'₁
+                Up.Successor.Profinite.NobelingProof.linear_cc'₀
+                Up.Successor.Profinite.NobelingProof.linear_cc'₁ in
+              sym (ap (λ (g : LocallyConstant (↥ C' C ho) ℤ). ⟦ g ⟧ (x, hx)) e)
+
+          U : (z : I → Bool) → z ∈ C → z ∈ K0 ∨₁ z ∈ K1
+          U z h = (Set.mem-union z K0 K1).0 (rw (union-C0C1-eq C ho) h)
+
+          m1 : (z : I → Bool) → z ∈ K1 → proj_on (λ x. ord I x <ᵖ o) z ∈ P1
+          m1 z h = unfold π in Set.mem-image_of_mem _ h
+
+          himg : (a : I → Bool)
+              → a ∈ P0
+              → ∃ λ (g : I → Bool). (g ∈ C) × (proj_on (λ x. ord I x <ᵖ o) g ≡ a)
+          himg a ha = dec unfold π Set Set.image ◌∈ᵖ◌ in ha
+
+          hsub : Set.Subset P0 (K0 ∪ P1)
+          hsub = Set.Subset.fold λ a ha. obtain (himg a ha) λ g hg.
+              or_elim (U g hg.0)
+                (λ h0.
+                  (Set.mem-union a _ _).1
+                    (or_inl (subst (λ z. z ∈ K0) (sym (C0-proj_ord hsC ho h0) ∙ hg.1) h0)))
+                λ h1. (Set.mem-union a _ _).1 (or_inr (subst (λ z. z ∈ P1) hg.1 (m1 g h1)))
+
+          y : LocallyConstant (↥ P0) ℤ
+          y =
+              LocallyConstant.piecewise' (unfold Set.Subsetᵖ ◌≤ᵖ◌ in hsub) cl0 cl1 g₀ g₁ ⦃dXC₁ = d⦄
+                λ x hx. in_eq (hf' x hx)
+
+          hy : ⟦ π_s C o ⟧ y ≡ f
+          hy = LocallyConstant.ext λ x.
+              π_s_apply_apply C o y x
+              ∙ unfold DFunLike.coe LocallyConstant.comap MapsTo.restrict proj_restrict in
+                or_elim (U x.0 x.1)
+                  (λ h0.
+                    let e = C0-proj_ord hsC ho h0 in
+                    LocallyConstant.piecewise'_apply_left _ cl0 cl1 g₀ g₁ ⦃dXC₁ = d⦄
+                      (λ x hx. in_eq (hf' x hx)) (r x) (subst (λ z. z ∈ K0) (sym e) h0)
+                    ∙ ap (λ z. ⟦ f ⟧ z) (Subtype.ext e))
+                  λ h1.
+                    LocallyConstant.piecewise'_apply_right _ cl0 cl1 g₀ g₁ ⦃dXC₁ = d⦄
+                      (λ x hx. in_eq (hf' x hx)) (r x) (m1 x.0 h1)
+                    ∙ ap (λ z. ⟦ f ⟧ z) (Subtype.ext (C1-proj_ord hsC ho h1))
+
+      pub succ-Mono : (o : Ordinal {ℓ}) → Mono (↟ (π_s C o))
+      succ-Mono o =
+          unfold ModuleCat-carrier in
+          (ModuleCat.Mono-iff_Injective ⦃cR = ℤ_coded⦄ _).1 (Injective-π_s ⦃cI = cI⦄ C o)
+
+      pub succ-Exact-comp-eq-zero :
+          {o : Ordinal {ℓ}} (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄)
+          → ↟ (π_s C o) ≫ ↟ (linear_cc' hsC ho) ≐ 𝟘
+      succ-Exact-comp-eq-zero hsC ho = in_eq (ModuleCat.hom_ext (
+            LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ λ x.
+              unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier in cc-comp-zero hsC ho x))
+
+      pub succ-Exact :
+          {o : Ordinal {ℓ}} (hC : IsClosed C) (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+          → ShortComplex.Exact (
+              ShortComplex.mk
+                (↟ (π_s C o))
+                (↟ (linear_cc' hsC ho))
+                (succ-Exact-comp-eq-zero hsC ho))
+      unfolding LinearMap.cast_to_module_cat_of ModuleCat-carrier
+      succ-Exact hC hsC ho = (ShortComplex.ModuleCat-Exact_iff ⦃cR = _⦄ _).1 λ f. cc_exact hC hsC ho
+
+    pub mod GoodProducts where
+      mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+          ⦃wflI : WellFoundedLt I⦄ where
+        -- The `Profinite.NobelingProof.GoodProducts` in `C` that contain `o` (they necessarily
+        -- start with `o`, see `Profinite.NobelingProof.GoodProducts.head!-eq-o_of_MaxProducts`)
+        unfoldable pub MaxProducts :
+            {o : Ordinal {ℓ}}
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄)
+            → Set (NobelingProof-Products I)
+        MaxProducts ho = set_of λ l. Products.IsGoodᵖ C l ∧ᵖ term I ho ∈ᵖ l.0
+
+        pub union-succ :
+            {o : Ordinal {ℓ}} (hsC : NobelingProof-Contained C (Order.succ o))
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+            → GoodProducts C ≡ GoodProducts (π C λ x. ord I x <ᵖ o) ∪ MaxProducts ho
+        unfolding MaxProducts GoodProducts Set ◌∈ᵖ◌
+        union-succ {o} hsC ho = Set.ext λ l.
+            (λ h. (Set.mem-union l _ _).1 (
+                by_em (term I ho ∈ l.0) (λ hh. or_inr (in_and h hh))
+                  λ hh.
+                    let hh' : (a : I) → a ∈ l.0 → ord I a < o = λ a ha.
+                      lt_of_le_of_ne
+                        (Order.lt-succ_iff.0
+                          (Products.prop_of_IsGood_of_Contained C (Order.succ o) h hsC a ha))
+                        λ e. hh (rw ((ord-term ho a).0 e) ha) in
+                    or_inl (
+                      Products.IsGood.fold λ he. Products.IsGood.unfold h (
+                        grind only (Products.eval-π_s-image C {l = l} hh',
+                          Products.eval-π_s C {l = l} hh',
+                          (Submodule.apply_mem-span-image_iff_mem-span (Injective-π_s C o)).1
+                            he)))),
               λ h.
-                rw (ite-eq_right {h = _} (λ e. h (dec e)) {α = ℤ})
-                  (factors-prod-eq-basis_of_ne C s h)
+                or_elim ((Set.mem-union l _ _).0 h)
+                  (λ hh.
+                    rw (← Contained.eq-proj C (Order.succ o) hsC) at
+                      (Products.IsGood.mono C (le_of_lt (Order.lt-succ o)) hh))
+                  λ hh. hh ⬝₀)
 
-    pub mod GoodProducts where
+        mod _ {o : Ordinal {ℓ}}
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) where
+          -- The inclusion map from the sum of `Profinite.NobelingProof.GoodProducts
+          -- (π C λ x. ord I x <ᵖ o)` and
+          -- `GoodProducts-MaxProducts ho` to
+          -- `Profinite.NobelingProof.Products I`.
+          unfoldable pub sum_to :
+              ↥ (GoodProducts (π C λ x. ord I x <ᵖ o)) ⊎ ↥ (MaxProducts ho)
+              → NobelingProof-Products I
+          sum_to a = Sum.elim (λ s. s.0) (λ s. s.0) a
+
+          pub Injective-sum_to : Injective sum_to
+          unfolding MaxProducts sum_to GoodProducts Set ◌∈ᵖ◌
+          Injective-sum_to =
+              Injective.sum_elim Subtype.val-Injective Subtype.val-Injective λ (_, ha) (_, hb) hab.
+                (lt_self_iff_false o).0 (
+                  rw (ord-term_aux ho) at
+                    (Products.prop_of_IsGood C _ ha _ ((rw (← hab) at hb) ⬝₁)))
+
+          pub sum_to_range :
+              Set.range sum_to ≡ GoodProducts (π C λ x. ord I x <ᵖ o) ∪ MaxProducts ho
+          unfolding sum_to Set ◌∈ᵖ◌
+          sum_to_range =
+              Set.Sum-elim_range _ _
+              ∙ rw (Subtype.range-coe-Subtype, Subtype.range-coe-Subtype) refl
+
+        mod _ {o : Ordinal {ℓ}} (hsC : NobelingProof-Contained C (Order.succ o))
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) where
+          -- The equivalence from the sum of
+          -- `Profinite.NobelingProof.GoodProducts (π C (λ x. ord I x <ᵖ o))` and
+          -- `(GoodProducts-MaxProducts C ho)` to
+          -- `Profinite.NobelingProof.GoodProducts C`.
+          unfoldable pub sum_equiv :
+              ↥ (GoodProducts (π C λ x. ord I x <ᵖ o)) ⊎ ↥ (MaxProducts ho) ≃ ↥ (GoodProducts C)
+          sum_equiv =
+              Trans-trans ⦃i = Equiv.has_trans⦄
+                {a = ⟨ ↥ (GoodProducts (π C λ x. ord I x <ᵖ o)) ⊎ ↥ (MaxProducts ho) ⟩}
+                {b = ⟨ ↥ (Set.range (sum_to ho)) ⟩} {c = ⟨ ↥ (GoodProducts C) ⟩}
+                (Equiv.of_injective (sum_to ho) (Injective-sum_to ho))
+                (Set.equiv_of_eq (
+                  rw (Up.Successor.Profinite.NobelingProof.GoodProducts.sum_to_range _ ho,
+                      union-succ hsC ho)
+                    in_refl))
+
+          pub sum-equiv-comp-eval-eq_elim :
+              eval C ∘ (λ (a : ↥ (GoodProducts (π C λ x. ord I x <ᵖ o)) ⊎ ↥ (MaxProducts ho)).
+                ((sum_equiv.0 a).0, unfold GoodProducts Set ◌∈ᵖ◌ in (sum_equiv.0 a).1))
+              ≡ Sum.elim (λ l. Products.eval C l.0) λ l. Products.eval C l.0
+          unfolding DFunLike.coe Equiv.of_injective Equiv.of_left_inverse Equiv.refl
+              Equiv.subtype_equiv Equiv.subtype_equiv_prop Equiv.trans sum_equiv sum_to eval Set
+              Set.equiv_of_eq Sum.elim ◌∈ᵖ◌
+          sum-equiv-comp-eval-eq_elim = fun_ext λ x.
+              elim x
+                as (λ z.
+                  Products.eval C ((sum_equiv).0 z).0
+                  ≡ Sum.elim (λ (l : ↥ GoodProducts (π C λ x. ord I x <ᵖ o)). Products.eval C l.0)
+                      (λ (l : ↥ MaxProducts ho). Products.eval C l.0) z) [
+                        | Sum.inl a ↦ refl
+                        | Sum.inr b ↦ refl
+                      ]
+
       mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ where
-        mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ where
-          pub finsupp_sum-mem-span-eval :
-              (s : Finset I) {a : I} {as' : List I} (ha : List.IsChain ◌>ᵖ◌ (a ∷ as'))
-              {c : Products I →₀ ℤ} (hc : ⟦ c.support ⟧ ⊆ set_of λ m. m.0 ≤ᵖ as')
-              → Finsupp.sum c
-                  (λ a' b. NobelingProof-e (π C (◌∈ᵖ s)) a * b • Products.eval (π C (◌∈ᵖ s)) a')
-                ∈ Submodule.span ℤ (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ a ∷ as')
-          unfolding AddMonoidHom.mul_left DFunLike.coe LinearMap.mul_left List.foldr List.prod
-              Products.eval Set Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-          finsupp_sum-mem-span-eval s {a} {as'} ha {c} hc =
-              let P = π C (◌∈ᵖ s) ⦃dJ = λ i. Finset.decidable_mem ⦃h = oI.to_decidable_eq⦄ i s⦄ in
-              let S = Submodule.span ℤ (Products.eval P '' set_of λ m. m.0 ≤ᵖ a ∷ as') in
-              Submodule.finsupp_sum-mem ℤ S c _ λ m hm.
-                let H : El (m.0 ≤ᵖ as') =
-                  hc ⬝ m ⬝ Finset.mem-coe.1 ((Finsupp.mem-support_iff {f = c}).1 hm) in
-                subst (λ z. z ∈ S)
-                  (sym (
-                    LinearMap.map-smul (LinearMap.mul_left ℤ (NobelingProof-e P a)) (⟦ c ⟧ m)
-                      (Products.eval P m)))
-                  (Submodule.smul-mem S _ (
-                    dec (
-                      Submodule.subset-span
-                      ⬝ _
-                      ⬝ in_ex (a ∷ m.0, (List.IsChain.cons_of_le ha (dec m.1) (dec H)).out)
-                          (in_and (List.cons-le-cons a (dec H)) in_refl))))
-
-          -- If `s` is a finite subset of `I`, then the good products span.
-          pub span_fin : (s : Finset I) ⦃wflI : WellFoundedLt I⦄
-              → ⊤ ≤ Submodule.span ℤ (Set.range (eval (π C (◌∈ᵖ s))))
-          span_fin s = (span_iff_Products (π C (◌∈ᵖ s))).1 (
-              le_trans (span_fin_basis-span C s) (
-                Submodule.span-le.1
-                  unfold Set.Subsetᵖ ◌≤ᵖ◌ in
-                    in_all₂ λ y hy. obtain (out_ex unfold Set Set.range ◌∈ᵖ◌ in hy) λ x hx.
-                      SetLike.mem-coe.1 (
-                        subst
-                          (λ z.
-                            z ∈ Submodule.span ℤ (Set.range (Products.eval (π C (◌∈ᵖ s) ⦃dJ = _⦄))))
-                          ((factors-prod-eq-basis C) s x ∙ out_eq hx) (main x))))
-            where
-              mem : (l : List I) (m : Products I)
-                  → m.0 ≤ l
-                  → Products.eval (π C (◌∈ᵖ s)) m
-                    ∈ Submodule.span ℤ (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ l)
-              mem l m H =
-                  unfold Set Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                  dec (Submodule.subset-span ⬝ _ ⬝ in_ex m (in_and H in_refl))
-
-              sup : (l : List I) (c : Products I →₀ ℤ)
-                  → ⟦ c.support ⟧ ⊆ set_of (λ m. m.0 ≤ᵖ l)
-                  → (m : Products I) → ⟦ c ⟧ m ≢ 𝟘
-                  → m.0 ≤ l
-              sup l c hcs m hm =
-                  unfold Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                  hcs ⬝ m ⬝ Finset.mem-coe.1 ((Finsupp.mem-support_iff {f = c}).1 hm)
-
-              tl : (a : I) (bs : List I) → List.IsChain ◌>ᵖ◌ (a ∷ bs) → bs ≤ a ∷ bs
-              tl a [] h = le_of_lt (List.nil-lt-cons a [])
-              tl a (b ∷ l) h = le_of_lt (List.cons-lt-cons_iff.1 (or_inl
-                    (recode (List.IsChain.cons-cons.0 h).0)))
-
-              mm : (a : I) (c : Products I →₀ ℤ)
-                  → NobelingProof-e (π C (◌∈ᵖ s)) a
-                      * Finsupp.sum c (λ i b. b • Products.eval (π C (◌∈ᵖ s)) i)
-                    ≡ Finsupp.sum c
-                        λ i b. NobelingProof-e (π C (◌∈ᵖ s)) a * b • Products.eval (π C (◌∈ᵖ s)) i
-              mm a c =
-                  let t =
-                    map-finsupp_sum {P = LocallyConstant (↥ π C (◌∈ᵖ s)) ℤ}
-                      (LinearMap.mul_left ℤ (NobelingProof-e (π C (◌∈ᵖ s)) a)) c
-                      λ i b. b • Products.eval (π C (◌∈ᵖ s)) i in
-                  unfold AddMonoidHom.mul_left DFunLike.coe LinearMap.mul_left in t
-
-              go : (x : ↥ π C (◌∈ᵖ s)) (l : List I)
-                  → List.IsChain ◌>ᵖ◌ l
-                  → List.prod (
-                      List.map
-                        (λ i.
-                          if x.0 i ≡ᵖ true
-                          then NobelingProof-e (π C (◌∈ᵖ s)) i
-                          else 𝟙 - NobelingProof-e (π C (◌∈ᵖ s)) i)
-                        l)
-                    ∈ Submodule.span ℤ (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ l)
-              go x [] h =
-                  unfold List.foldr List.prod Products.eval in
-                  mem [] ([], List.is_chain-nil.out) (le_refl {α = List I} [])
-              go x (a ∷ bs) h =
-                  let ih = go x bs (List.is_chain-cons.0 h).1 in
-                  obtain ((Finsupp.mem-span-image_iff_linear_combination ℤ).0 ih) λ c hc.
-                    let hcs = (Finsupp.mem-supported ℤ c).0 hc.0 in
-                    unfold List.foldr List.prod in
-                    subst
-                      (λ z.
-                        (if x.0 a ≡ᵖ true
-                            then NobelingProof-e (π C (◌∈ᵖ s)) a
-                            else 𝟙 - NobelingProof-e (π C (◌∈ᵖ s)) a)
-                          * z
-                        ∈ Submodule.span ℤ
-                            (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ (a ∷ bs)))
-                      (sym (Finsupp.linear_combination_apply ℤ c) ∙ hc.1)
-                      (by_em (El (x.0 a ≡ᵖ true))
-                        (λ hx.
-                          subst
-                            (λ z.
-                              z * Finsupp.sum c (λ i b. b • Products.eval (π C (◌∈ᵖ s)) i)
-                              ∈ Submodule.span ℤ
-                                  (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ (a ∷ bs)))
-                            (sym (ite-eq_left hx {e = 𝟙 - NobelingProof-e (π C (◌∈ᵖ s)) a}))
-                            (subst
-                              (λ z.
-                                z ∈ Submodule.span ℤ
-                                  (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ (a ∷ bs)))
-                              (sym (mm a c)) (finsupp_sum-mem-span-eval s h hcs)))
-                        λ hx.
-                          subst
-                            (λ z.
-                              z * Finsupp.sum c (λ i b. b • Products.eval (π C (◌∈ᵖ s)) i)
-                              ∈ Submodule.span ℤ
-                                  (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ (a ∷ bs)))
-                            (sym (ite-eq_right hx {t = NobelingProof-e (π C (◌∈ᵖ s)) a}))
-                            (subst
-                              (λ z.
-                                z ∈ Submodule.span ℤ
-                                  (Products.eval (π C (◌∈ᵖ s)) '' set_of λ m. m.0 ≤ᵖ (a ∷ bs)))
-                              (sym (
-                                one-sub-mul (NobelingProof-e (π C (◌∈ᵖ s)) a)
-                                  (Finsupp.sum c λ i b. b • Products.eval (π C (◌∈ᵖ s)) i)
-                                ∙ ap
-                                    (λ w.
-                                      Finsupp.sum c (λ i b. b • Products.eval (π C (◌∈ᵖ s)) i) - w)
-                                    (mm a c)))
-                              (Submodule.sub-mem _
-                                (Submodule.finsupp_sum-mem ℤ _ c _ λ m hm.
-                                  Submodule.smul-mem _ _
-                                    (mem (a ∷ bs) m (le_trans (sup bs c hcs m hm) (tl a bs h))))
-                                (finsupp_sum-mem-span-eval s h hcs))))
-
-              main : (x : ↥ π C (◌∈ᵖ s))
-                  → List.prod (factors C s x)
-                    ∈ Submodule.span ℤ (Set.range (Products.eval (π C (◌∈ᵖ s))))
-              main x =
-                  let h =
-                    go x (Finset.sort_by s ◌≥ᵖ◌)
-                      (List.SortedGt.iff_IsChain.0 (Finset.SortedGt-sort s)) in
-                  let m = Submodule.span_mono {R = ℤ} (
-                    Set.image-subset-range (Products.eval (π C (◌∈ᵖ s)))
-                      (set_of λ m. m.0 ≤ᵖ Finset.sort_by s ◌≥ᵖ◌)) in
-                  unfold factors in Submodule.mem-span.0 h _ (Submodule.span-le.0 m)
+        mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ ⦃wflI : WellFoundedLt I⦄
+            {o : Ordinal {ℓ}} where
+          -- Let
+          --
+          -- `N = LocallyConstant (π C (λ x. ord I x <ᵖ o)) ℤ`
+          --
+          -- `M = LocallyConstant C ℤ`
+          --
+          -- `P = LocallyConstant (C' C ho) ℤ`
+          --
+          -- `ι = GoodProducts (π C (λ x. ord I x <ᵖ o))`
+          --
+          -- `ι' = GoodProducts (C' C ho')`
+          --
+          -- `v : ι → N = GoodProducts-eval (π C (λ x. ord I x <ᵖ o))`
+          --
+          -- Then `GoodProducts-SumEval C ho` is the map `u` in the diagram below.
+          -- It is linearly independent if and only if `Profinite.NobelingProof.GoodProducts.eval C`
+          -- is, see `Profinite.NobelingProof.GoodProducts.LinearIndependent-iff_sum`. The top row
+          -- is the exact sequence given by `succ-Exact` and
+          -- `succ-Mono`. The left square commutes by
+          -- `Profinite.NobelingProof.GoodProducts.square_commutes`.
+          -- ```
+          -- 0 --→ N --→ M --→  P
+          --       ↑     ↑      ↑
+          --      v|    u|      |
+          --       ι → ι ⊎ ι' ← ι'
+          -- ```
+          unfoldable pub sum_eval : (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+              → ↥ (GoodProducts (π C λ x. ord I x <ᵖ o)) ⊎ ↥ (MaxProducts C ho)
+              → LocallyConstant (↥ C) ℤ
+          sum_eval ho a = Sum.elim (λ l. Products.eval C l.0) (λ l. Products.eval C l.0) a
 
     mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ where
-      mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ where
-        pub fin_comap-JointlySurjective : (hC : IsClosed C) (f : LocallyConstant (↥ C) ℤ)
-            → ∃₂ λ (s : Finset I) (g : LocallyConstant (↥ (π C (◌∈ᵖ s))) ℤ).
-              f ≡ LocallyConstant.comap
-                (ContinuousMap.mk (proj_restrict C (◌∈ᵖ s)) (Continuous-proj_restrict C (◌∈ᵖ s)))
-                g
-        fin_comap-JointlySurjective hC f =
-            let K = IsClosed.is_compact hC in
-            obtain₂
-              (exists_LocallyConstant {ℓ, ℓ, 0} ⦃cJ = _⦄ ⦃𝒥 = _⦄
-                ⦃cofJ = is_cofiltered_op_of_is_filtered (Finset I) ⦃cC = Finset.coded⦄ ⦃𝒞 = _⦄
-                  ⦃filC = is_filtered_of_directed_le_nonempty (Finset I)⦄⦄
-                (span_cone K) ⦃cα = ℤ_coded⦄ (span_cone_is_limit K) unfold Set TopCat-carrier in f)
-              λ J g h.
-                witness₂ J.unop (unfold Set TopCat-carrier in g) unfold Set TopCat-carrier in h
+      pub swap_true-eq-true :
+          ⦃oI : LinearOrder I⦄ ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}}
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) (x : I → Bool)
+          → swap_true o x (term I ho) ≡ true
+      unfolding swap_true
+      swap_true-eq-true {o} ho x =
+          let t = term I ho in
+          simp (
+            ite-cond_congr {c = ⊤ᵖ} {s = Ordinal.linear_order.to_decidable_eq (ord I t) o}
+              (rw (ord-term_aux ho, eq_self)))
+
+      pub mem-C'-eq-false :
+          (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}}
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) (x : I → Bool)
+          → x ∈ C' C ho
+          → x (term I ho) ≡ false
+      unfolding C' proj_on π Set Set.image Set.inter ◌∈ᵖ◌
+      mem-C'-eq-false C {o} ho x h = obtain (out_ex (h ⬝₁)) λ y hy. rw (← out_eq (hy ⬝₁)) (
+          ite-eq_right (λ p. (lt_self_iff_false o).0 (rw (ord-term_aux ho) at p))
+            {t = y (term I ho)})
 
     pub mod GoodProducts where
       mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ where
-        mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ where
-          -- The good products span all of `LocallyConstant C ℤ` if `C` is closed.
-          pub span :
-              ⦃wflI : WellFoundedLt I⦄ (hC : IsClosed C) → ⊤ ≤ Submodule.span ℤ (Set.range (eval C))
-          unfolding DFunLike.coe LocallyConstant.comapₗ π_j eval Set Set.image Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-          span hC = (span_iff_Products C).1 (
-              dec (
-                in_all₂ λ f _. obtain₂ ((fin_comap-JointlySurjective C) hC f) λ K f' h.
-                  subst (λ z. z ∈ Submodule.span ℤ (Set.range (Products.eval C))) (sym h)
-                    (Submodule.span_mono (dec (
-                          Set.Subset.fold λ l a. obtain (out_ex a) λ y p.
-                            obtain (out_ex (p ⬝₀)) λ m e.
-                              rw (← out_eq (p ⬝₁), ← out_eq e)
-                                (dec (in_ex m.0 (in_eq (eval-eq-π_j C K m.0 m.1))))))
-                      ⬝ _
-                      ⬝ Submodule.apply_mem-span-image_of_mem-span (π_j C K)
-                          {s = Set.range (eval (π C (◌∈ᵖ K) ⦃dJ = i K⦄))}
-                          (dec ((span_fin C) K ⬝ f' ⬝ Submodule.mem-top)))))
-            where
-              i : (s : Finset I) (j : I) → Decidable (j ∈ᵖ s)
-              i s j = Finset.decidable_mem ⦃h = oI.to_decidable_eq⦄ j s
+        mod _ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄ ⦃wflI : WellFoundedLt I⦄
+            {o : Ordinal {ℓ}} where
+          pub LinearIndependent-iff_sum :
+              (hsC : NobelingProof-Contained C (Order.succ o))
+              (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+              → LinearIndependent ℤ (eval C) ↔ LinearIndependent ℤ ((sum_eval C) ho)
+          unfolding DFunLike.coe sum_eval GoodProducts Set ◌∈ᵖ◌
+          LinearIndependent-iff_sum hsC ho =
+              subst (λ g. LinearIndependent ℤ (eval C) ↔ LinearIndependent ℤ g)
+                (sum-equiv-comp-eval-eq_elim C hsC ho)
+                (Iff.symm (LinearIndependent.equiv (sum_equiv C hsC ho)))
 
-  from NobelingProof use
-      fintype_elem_forall_bool_π_mem_finset as NobelingProof-fintype_elem_forall_bool_π_mem_finset
+          pub span-sum :
+              (hsC : NobelingProof-Contained C (Order.succ o))
+              (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+              → Set.range (eval C)
+                ≡ Set.range (
+                    Sum.elim
+                      (λ (l : ↥ (GoodProducts (π C λ x. ord I x <ᵖ o))). Products.eval C l.0)
+                      λ (l : ↥ (MaxProducts C ho)). Products.eval C l.0)
+          unfolding GoodProducts Set ◌∈ᵖ◌
+          span-sum hsC ho =
+              let e = sum_equiv C hsC ho in
+              rw (← sum-equiv-comp-eval-eq_elim C hsC ho, Equiv.to_fun_as_coe e,
+                EquivLike.range-comp (eval C) e)
 
-pub from Profinite.NobelingProof use
-    fintype_elem_forall_bool_π_mem_finset as Profinite-NobelingProof-fintype_elem_forall_bool_π_mem_finset
+          pub square_commutes : (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+              → (sum_eval C) ho ∘ Sum.inl-at ≡ λ a. ⇓ (
+                  (⟦ ↟ (π_s C o) ⟧
+                      ∘ λ (a : Subtype λ (l : NobelingProof-Products I).
+                        Products.IsGoodᵖ (π C λ x. ord I x <ᵖ o) l).
+                          ⇑ (eval (π C λ x. ord I x <ᵖ o) a))
+                    (a.0, unfold GoodProducts Set ◌∈ᵖ◌ in a.1))
+          unfolding sum_eval eval Sum.elim
+          square_commutes ho = fun_ext λ l.
+              unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier in
+              sym (
+                Products.eval-π_s ⦃cI = cI⦄ C (
+                  Products.prop_of_IsGood ⦃cI = cI⦄ C {l = l.0} _
+                    unfold GoodProducts Set ◌∈ᵖ◌ in l.1))
+
+    pub mod Products where
+      mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃oI : LinearOrder I⦄ where
+        -- `List.tail` as a `Profinite.NobelingProof.Products`.
+        unfoldable pub tail : (l : NobelingProof-Products I) → NobelingProof-Products I
+        tail l = (List.tail l.0, (List.IsChain.tail (dec {P = List.IsChain ◌>ᵖ◌ l.0} l.1)).out)
+
+        mod _ ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}}
+            (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) ⦃inhI : Inhabited I⦄
+            (l : NobelingProof-Products I) (hl : l.0 ≢ []) (hlh : List.head! l.0 ≡ term I ho) where
+          pub max-eq-o-cons-tail : l.0 ≡ term I ho ∷ (tail l).0
+          unfolding tail
+          max-eq-o-cons-tail = sym (rw hlh at (List.cons-head!-tail hl))
+
+          pub max-eq-o-cons-tail' : (hlc : List.IsChain ◌>ᵖ◌ (term I ho ∷ (tail l).0))
+              → l ≡ (term I ho ∷ (tail l).0, hlc.out)
+          max-eq-o-cons-tail' hlc = sym ((rw max-eq-o-cons-tail at (Subtype.coe_eta l)) hlc.out)
+
+        pub eval_cons : {C : Set (I → Bool)} {l : List I} {a : I} (hla : List.IsChain ◌>ᵖ◌ (a ∷ l))
+            → eval C (a ∷ l, hla.out)
+              ≡ NobelingProof-e C a
+                * eval C (l,
+                    unfold List.tail in (List.IsChain.sublist hla (List.tail-sublist (a ∷ l))).out)
+        unfolding List.foldr List.prod List.tail eval NobelingProof-e Set
+        eval_cons hla = refl
+
+      pub max-eq-eval {ℓ} :
+          {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+          ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}}
+          (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) ⦃inhI : Inhabited I⦄
+          (l : NobelingProof-Products I) (hl : l.0 ≢ []) (hlh : List.head! l.0 ≡ term I ho)
+          → ⟦ linear_cc' C hsC ho ⟧ (eval C l) ≡ eval (C' C ho) (tail l)
+      unfolding swap_true
+      max-eq-eval {I} C {o} hsC ho l hl hlh = LocallyConstant.ext λ x.
+          step x
+          ∙ ap₂ (λ a b. a - b)
+              (eval-eq C l (cc'₁ C hsC ho x)
+                ∙ ite_congr (propext (λ h. enc ((hiff x).0 (dec h)), λ h. enc ((hiff x).1 (dec h))))
+                    (λ _. refl) λ _. refl)
+              (eval-eq C l _
+                ∙ ite-eq_right
+                    {h = List.decidable_b_all (λ i. Eqᵖ Bool ((cc'₀ C ho x).0 i) true) l.0} (nB x))
+          ∙ sub-zero _
+          ∙ sym (eval-eq _ _ x)
+        where
+          hcons : l.0 ≡ term I ho ∷ (tail l).0
+          hcons = max-eq-o-cons-tail ho l hl hlh
+
+          c1 : (x : ↥ C' C ho) → (cc'₁ C hsC ho x).0 ≡ swap_true o x.0
+          c1 x = unfold cc'₁ in refl
+
+          sw : (x : ↥ C' C ho) (i : I) → i ∈ (tail l).0 → (cc'₁ C hsC ho x).0 i ≡ x.0 i
+          sw x i hi =
+              ap (λ f. f i) (c1 x)
+              ∙ ite-eq_right
+                  {h = record {
+                    decide = (decidable_eq_of_decidable_le ⦃dα = _⦄ (ord I i) o).decide;
+                    reflects_decide' = (LinearOrder-to_decidable_eq (ord I i) o).reflects_decide';
+                  }}
+                  λ e.
+                    ne_of_lt
+                      (List.IsChain.rel-cons
+                        (subst (List.IsChain ◌>ᵖ◌) hcons (record { out = l.1 })) hi)
+                      (sym ((ord-term ho i).0 (out_eq e)))
+
+          hiff : (x : ↥ C' C ho)
+              → ((i : I) → i ∈ l.0 → (cc'₁ C hsC ho x).0 i ≡ true)
+                ↔ ((i : I) → i ∈ (tail l).0 → x.0 i ≡ true)
+          hiff x =
+              (λ h i hi.
+                  sym (sw x i hi)
+                  ∙ h i (subst (λ m. i ∈ m) (sym hcons) (List.mem-cons.1 (or_inr hi))),
+                λ h i hi.
+                  or_elim (List.mem-cons.0 (subst (λ m. i ∈ m) hcons hi))
+                    (λ e.
+                      ap (λ f. f i) (c1 x)
+                      ∙ subst (λ j. swap_true o x.0 j ≡ true) (sym e) (swap_true-eq-true ho x.0))
+                    λ hi'. sw x i hi' ∙ h i hi')
+
+          nB : (x : ↥ C' C ho) → ¬ El (∀ᵖ λ (i : I). i ∈ᵖ l.0 →ᵖ (cc'₀ C ho x).0 i ≡ᵖ true)
+          nB x h = out_false (
+              subst El Bool.false-eq-true (
+                in_eq (
+                  sym (mem-C'-eq-false C ho x.0 x.1)
+                  ∙ unfold cc'₀ in
+                    out_eq (
+                      h
+                      ⬝ term I ho
+                      ⬝ subst (λ m. term I ho ∈ m) (sym hcons) (List.mem-cons.1 (or_inl refl))))))
+
+          step : (x : ↥ C' C ho)
+              → ⟦ ⟦ linear_cc' C hsC ho ⟧ (eval C l) ⟧ x
+                ≡ ⟦ eval C l ⟧ (cc'₁ C hsC ho x) - ⟦ eval C l ⟧ (cc'₀ C ho x)
+          step x =
+              unfold DFunLike.coe LocallyConstant.comap LocallyConstant.comapₗ linear_cc'
+                linear_cc'₀ linear_cc'₁ in
+              refl
+
+    pub mod GoodProducts where
+      mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+          ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}}
+          (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄) where
+        pub head!-eq-o_of_MaxProducts :
+            ⦃inhI : Inhabited I⦄ (l : ↥ (MaxProducts C ho)) → List.head! l.0.0 ≡ term I ho
+        unfolding MaxProducts ord Set ◌∈ᵖ◌
+        head!-eq-o_of_MaxProducts l = sym (
+            (ord-term ho _).0 (
+              eq_of_le_of_not-lt
+                (Order.lt-succ_iff.0 (
+                  Products.prop_of_IsGood_of_Contained C _ (l.1 ⬝₀) hsC _
+                    (List.head!-mem_self (List.ne-nil_of_mem (l.1 ⬝₁)))))
+                (not-lt.1
+                  let h : ord I (term I ho) ≤ ord I (List.head! l.0.0) =
+                      simp (Ordinal.typein-le-typein, not-lt)
+                        (Products.rel-head!_of_mem {l = l.0} (l.1 ⬝₁)) in
+                    rw (ord-term_aux ho) at h)))
+
+        pub max-eq-o-cons-tail :
+            (l : ↥ (MaxProducts C ho)) → l.0.0 ≡ term I ho ∷ (Products.tail l.0).0
+        unfolding MaxProducts Set ◌∈ᵖ◌
+        max-eq-o-cons-tail l =
+            let instance iho = Inhabited.mk (term I ho) in
+            Products.max-eq-o-cons-tail ho l.0 (List.ne-nil_of_mem (l.1 ⬝₁))
+              (head!-eq-o_of_MaxProducts l)
+
+        pub max-eq-eval : (l : ↥ (MaxProducts C ho))
+            → ⟦ linear_cc' C hsC ho ⟧ (Products.eval C l.0)
+              ≡ Products.eval (C' C ho) (Products.tail l.0)
+        unfolding MaxProducts Set ◌∈ᵖ◌
+        max-eq-eval l =
+            let instance iho = Inhabited.mk (term I ho) in
+            Products.max-eq-eval C hsC ho l.0 (List.ne-nil_of_mem (l.1 ⬝₁))
+              (head!-eq-o_of_MaxProducts l)
+
+        pub max-eq-eval_unapply :
+            ⟦ linear_cc' C hsC ho ⟧ ∘ (λ (l : ↥ (MaxProducts C ho)). Products.eval C l.0) ≡ λ l.
+            Products.eval (C' C ho) (Products.tail l.0)
+        max-eq-eval_unapply = fun_ext max-eq-eval
+
+        pub IsChain-cons_of_lt :
+            (l : ↥ (MaxProducts C ho)) (q : NobelingProof-Products I) (hq : q < Products.tail l.0)
+            → List.IsChain ◌>ᵖ◌ (term I ho ∷ q.0)
+        IsChain-cons_of_lt l q hq =
+            let instance iho = Inhabited.mk (term I ho) in
+            List.IsChain.iff_Pairwise.1 (
+              simp List.pairwise_cons
+                (λ _ ha. lt_of_le_of_lt (Products.rel-head!_of_mem {l = q} ha) (
+                    lt_of_le_of_lt (Products.head!-le_of_lt hq (List.ne-nil_of_mem ha)) (
+                      by_em ((Products.tail l.0).0 ≡ [])
+                        (λ hM. absurd (
+                          simp (↔-false List.not-Lex-nil) at
+                            (rw hM at ((Products.lt_iff_Lex-lt _ _).0 hq))))
+                        λ hM.
+                          let this : El (List.IsChainᵖ ◌>ᵖ◌ l.0.0) = l.0.1 in
+                          List.rel_of_Pairwise-cons
+                            ((List.IsChain.iff_Pairwise {R = ◌>ᵖ◌}).0 (
+                              dec (
+                                rw
+                                  (Up.Successor.Profinite.NobelingProof.GoodProducts.max-eq-o-cons-tail
+                                    _ hsC ho)
+                                  at this)))
+                            (List.head!-mem_self hM))),
+                  List.IsChain.iff_Pairwise.0 (dec q.1)))
+
+        pub good_lt-MaxProducts :
+            (q : ↥ (GoodProducts (π C λ x. ord I x <ᵖ o))) (l : ↥ (MaxProducts C ho))
+            → List.Lex ◌<ᵖ◌ q.0.0 l.0.0
+        unfolding GoodProducts ord term
+        good_lt-MaxProducts q l =
+            let instance iho = Inhabited.mk (term I ho) in
+            by_em (q.0.0 ≡ [])
+              (λ h.
+                rw
+                  (h, Up.Successor.Profinite.NobelingProof.GoodProducts.max-eq-o-cons-tail _ hsC ho)
+                  List.Lex.nil)
+              λ h.
+                rw (← List.cons-head!-tail h,
+                    Up.Successor.Profinite.NobelingProof.GoodProducts.max-eq-o-cons-tail _ hsC ho)
+                  (List.Lex.rel (
+                    (Ordinal.typein-lt-typein (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃woαr = is_well_order_lt⦄).0
+                      (simp (Ordinal.typein-enum _ ⦃woαr = is_well_order_lt⦄ ho) (
+                        Products.prop_of_IsGood C (λ x. ord I x <ᵖ o) q.1 _
+                          (List.head!-mem_self h)))))
+
+      -- Removing the leading `o` from a term of `GoodProducts-MaxProducts C`
+      -- yields a list which satisfies `Profinite.NobelingProof.Products.IsGood` with respect to
+      -- `C'`.
+      pub max_tail-IsGood {ℓ} :
+          {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+          ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}} (hC : IsClosed C)
+          (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄) (l : ↥ (MaxProducts C ho))
+          (h₁ : ⊤ ≤ Submodule.span ℤ (Set.range (eval (π C λ x. ord I x <ᵖ o))))
+          → Products.IsGood (C' C ho) (Products.tail l.0)
+      unfolding GoodProducts Set ◌∈ᵖ◌
+      max_tail-IsGood {I} ⦃cI⦄ C {o} hC hsC ho l h₁ = Products.IsGood.fold λ h.
+          obtain ((Finsupp.mem-span-image_iff_linear_combination ℤ).0 h) λ m hm.
+            obtain
+              (LinearMap.mem-range.0 (
+                rw (← hse) at
+                  (LinearMap.sub-mem-ker_iff.1 (max-eq-eval C hsC ho l ∙ sym hm.1 ∙ sumc hm.0 ev))))
+              λ n hn. obtain (Finsupp.mem-span-range_iff_exists_Finsupp.0 (topmem n)) λ w hc.
+                Products.IsGood.unfold (unfold MaxProducts Set ◌∈ᵖ◌ in l.1 ⬝₀) (
+                  mv
+                    (ap (λ z. ⟦ π_s C o ⟧ z + _) (Finsupp.linear_combination_apply ℤ w ∙ hc)
+                      ∙ eq-sub_iff_add-eq.0 hn)
+                    (Submodule.add-mem _
+                      (mv
+                        (sym (
+                          Finsupp.apply_linear_combination ℤ (π_s C o) _ w
+                          ∙ Finsupp.linear_combination_apply ℤ w))
+                        (Submodule.finsupp_sum-mem ℤ _ w _ λ q _. Submodule.smul-mem _ _ (
+                          mv
+                            (sym
+                              unfold eval in Products.eval-π_s C (Products.prop_of_IsGood C _ q.1))
+                            (img q.0 (
+                              (Products.lt_iff_Lex-lt q.0 l.0).1
+                                (good_lt-MaxProducts C hsC ho q l))))))
+                      (mv (sym (Finsupp.linear_combination_apply ℤ m)) (
+                        Submodule.finsupp_sum-mem ℤ _ m _ λ q hq.
+                          let hl = sup q (
+                            Set.mem_of_subset_of_mem ((Finsupp.mem-supported ℤ m).0 hm.0)
+                              (Finset.mem-coe.1 (Finsupp.mem-support_iff.1 hq))) in
+                          Submodule.smul-mem _ _
+                            unfold Products.eval in
+                              img (pp q hl) (
+                                (Products.lt_iff_Lex-lt (pp q hl) l.0).1 (
+                                  rw (max-eq-o-cons-tail C hsC ho l)
+                                    (List.Lex.cons ((Products.lt_iff_Lex-lt _ _).0 hl))))))))
+        where
+          mv : {x y : LocallyConstant (↥ C) ℤ}
+              → x ≡ y
+              → x ∈ Submodule.span ℤ (Products.eval C '' set_of (◌<ᵖ l.0))
+              → y ∈ Submodule.span ℤ (Products.eval C '' set_of (◌<ᵖ l.0))
+          mv e = subst (λ z. z ∈ Submodule.span ℤ (Products.eval C '' set_of (◌<ᵖ l.0))) e
+
+          img : (p : NobelingProof-Products I)
+              → p < l.0
+              → Products.eval C p ∈ Submodule.span ℤ (Products.eval C '' set_of (◌<ᵖ l.0))
+          img p hp = Submodule.mem-span_of_mem (Set.mem-image_of_mem (Products.eval C) hp)
+
+          pp : (q : NobelingProof-Products I) → q < Products.tail l.0 → NobelingProof-Products I
+          pp q hq = (term I ho ∷ q.0, (IsChain-cons_of_lt C hsC ho l q hq).out)
+
+          ev : (q : NobelingProof-Products I)
+              → q < Products.tail l.0
+              → Products.eval (C' C ho) q
+                ≡ ⟦ linear_cc' C hsC ho ⟧ (
+                    List.prod ⦃oneα = LocallyConstant.has_one ⦃oneY = Int.has_one_of_of_nat⦄⦄
+                      (List.map (NobelingProof-e C) (term I ho ∷ q.0)))
+          ev q hq =
+              unfold List.tail Products.tail Products.eval in
+              sym (
+                Products.max-eq-eval C hsC ho ⦃inhI = record { default = term I ho }⦄ (pp q hq)
+                  (List.cons-ne-nil _ _) unfold List.head! in refl)
+
+          sup : (q : NobelingProof-Products I)
+              → q ∈ set_of (◌<ᵖ Products.tail l.0)
+              → q < Products.tail l.0
+          sup q r = r
+
+          sumc :
+              {m : NobelingProof-Products I →₀ ℤ}
+              {u : NobelingProof-Products I → LocallyConstant (↥ (C' C ho)) ℤ}
+              {v : NobelingProof-Products I → LocallyConstant (↥ C) ℤ}
+              → m ∈ Finsupp.supported ℤ ℤ (set_of (◌<ᵖ Products.tail l.0))
+              → ((q : NobelingProof-Products I)
+                  → q < Products.tail l.0
+                  → u q ≡ ⟦ linear_cc' C hsC ho ⟧ (v q))
+              → ⟦ Finsupp.linear_combination ℤ u ⟧ m
+                ≡ ⟦ linear_cc' C hsC ho ⟧ (⟦ Finsupp.linear_combination ℤ v ⟧ m)
+          sumc {m} {v} hsub h =
+              Finsupp.linear_combination_apply ℤ m
+              ∙ Finsupp.sum_congr (λ q hq. rw (
+                  h q (
+                    sup q (
+                      Set.mem_of_subset_of_mem ((Finsupp.mem-supported ℤ m).0 hsub)
+                        (Finset.mem-coe.1 hq)))))
+              ∙ sym (Finsupp.linear_combination_apply ℤ m)
+              ∙ sym (Finsupp.apply_linear_combination ℤ (linear_cc' C hsC ho) v m)
+
+          hse : LinearMap.range (π_s C o) ≡ LinearMap.ker (linear_cc' C hsC ho)
+          hse =
+              unfold ModuleCat-carrier in
+              (ShortComplex.ModuleCat-Exact_iff_range-eq-ker ⦃cR = _⦄ _).0
+                (succ-Exact ⦃cI = cI⦄ C hC hsC ho)
+
+          topmem : (n : LocallyConstant (↥ π C λ a. ord I a <ᵖ o) ℤ)
+              → n ∈ Submodule.span ℤ (Set.range (eval (π C λ a. ord I a <ᵖ o)))
+          topmem n = unfold ◌≤ᵖ◌ in h₁ ⬝ n ⬝ Submodule.mem-top
+
+      mod _ {ℓ} {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+          ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}} (hC : IsClosed C)
+          (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄)
+          (h₁ : ⊤ ≤ Submodule.span ℤ (Set.range (eval (π C λ x. ord I x <ᵖ o)))) where
+        -- Given `l : GoodProducts-MaxProducts C ho`, its tail
+        -- `Products.Tail l.0` is a
+        -- `Profinite.NobelingProof.GoodProducts (C' C ho)`.
+        unfoldable pub max_to_good : ↥ (MaxProducts C ho) → ↥ (GoodProducts (C' C ho))
+        max_to_good a =
+            (Products.tail a.0, unfold GoodProducts Set ◌∈ᵖ◌ in max_tail-IsGood C hC hsC ho a h₁)
+
+        pub max_to_good-Injective : Injective max_to_good
+        unfolding max_to_good
+        max_to_good-Injective = Injective.fold λ m n h. Subtype.ext (Subtype.ext (
+              rw (max-eq-o-cons-tail C hsC ho m, max-eq-o-cons-tail C hsC ho n,
+                simp Subtype.ext_iff at h)))
+
+pub mod AddMonoid where
+  abbrev pub via_of_locally_constant {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃h₁ : WellFoundedLt α⦄ {a : Set (α → Bool)}
+      {b : Ordinal {ℓ}} {h₂ : b < Ordinal.type (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄}
+      (x : AddMonoid (LocallyConstant (↥ (Profinite.NobelingProof.C' a h₂)) ℤ))
+      → AddMonoid (↥ᴹ (ModuleCat.of ℤ (LocallyConstant (↥ (Profinite.NobelingProof.C' a h₂)) ℤ)))
+  via_of_locally_constant x = record {
+    to_zero = record { zero = ⇑ (𝟘 ⦃i = x.to_zero⦄) };
+    to_add = record { add = λ a a''. ⇑ (⇓ a +⟬ x.to_add ⟭ ⇓ a'') };
+    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
+    zero_add' = unfold ModuleCat-carrier in x.zero_add';
+    add_zero' = unfold ModuleCat-carrier in x.add_zero';
+    to_nsmul = record { nsmul = λ a a''. ⇑ (x.to_nsmul.nsmul a (⇓ a'')) };
+    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
+    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
+  }
+
+pub mod AddCommGroup where
+  abbrev pub via_of_locally_constant {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃h₁ : WellFoundedLt α⦄ {a : Set (α → Bool)}
+      {b : Ordinal {ℓ}} {h₂ : b < Ordinal.type (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ⦃wo = is_well_order_lt⦄}
+      (x : AddCommGroup (LocallyConstant (↥ (Profinite.NobelingProof.C' a h₂)) ℤ))
+      → AddCommGroup (↥ᴹ (ModuleCat.of ℤ (LocallyConstant (↥ (Profinite.NobelingProof.C' a h₂)) ℤ)))
+  via_of_locally_constant x = record {
+    to_add_group = record {
+      to_sub_neg_monoid = record {
+        to_add_monoid =
+            AddMonoid.via_of_locally_constant x.to_add_group.to_sub_neg_monoid.to_add_monoid;
+        to_neg = record { neg = λ a. ⇑ (-◌ ⦃i = x.to_add_group.to_sub_neg_monoid.to_neg⦄ (⇓ a)) };
+        to_sub = record {
+          sub = λ a a''. ⇑ (⇓ a -⟬ x.to_add_group.to_sub_neg_monoid.to_sub ⟭ ⇓ a'');
+        };
+        to_zsmul = record {
+          zsmul = λ a a''. ⇑ (x.to_add_group.to_sub_neg_monoid.to_zsmul.zsmul a (⇓ a''));
+        };
+        sub_eq_add_neg' =
+            unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.sub_eq_add_neg';
+        zsmul_zero'' = unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.zsmul_zero'';
+        zsmul_succ'' = unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.zsmul_succ'';
+        zsmul_neg'' = unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.zsmul_neg'';
+      };
+      neg_add_cancel' = unfold ModuleCat-carrier in x.to_add_group.neg_add_cancel';
+    };
+    add_comm' = unfold ModuleCat-carrier in x.add_comm';
+  }
+
+pub mod Profinite where
+  pub mod NobelingProof where
+    pub mod GoodProducts where
+      pub LinearIndependent-comp_of_eval {ℓ} :
+          {I : Type ℓ} ⦃cI : Coded I⦄ (C : Set (I → Bool)) ⦃oI : LinearOrder I⦄
+          ⦃wflI : WellFoundedLt I⦄ {o : Ordinal {ℓ}} (hC : IsClosed C)
+          (hsC : NobelingProof-Contained C (Order.succ o))
+          (ho : o < Ordinal.type (λ (x₁ x₂ : I). x₁ <ᵖ x₂) ⦃wo = _⦄)
+          (h₁ : ⊤ ≤ Submodule.span ℤ (Set.range (eval (π C λ x. ord I x <ᵖ o))))
+          → LinearIndependent ℤ (eval (C' C ho))
+          → LinearIndependent ℤ
+              (⟦ ↟ (linear_cc' C hsC ho) ⟧
+                ∘ (λ (a : ↥ (GoodProducts (π C λ x. ord I x <ᵖ o)) ⊎ ↥ (MaxProducts C ho)).
+                    ⇑ (sum_eval C ho a))
+                ∘ Sum.inr)
+              ⦃mM = _⦄
+              ⦃modRM = AddCommGroup.to_int_module _
+                ⦃gM = AddCommGroup.via_of_locally_constant LocallyConstant.add_comm_group⦄⦄
+      unfolding max_to_good sum_eval GoodProducts eval Set Sum.elim ◌∈ᵖ◌
+      LinearIndependent-comp_of_eval C hC hsC ho h₁ h =
+          let h2 =
+            subst (λ g. LinearIndependent ℤ g) (sym (max-eq-eval_unapply C hsC ho))
+              (LinearIndependent.comp h _ (max_to_good-Injective C hC hsC ho h₁)) in
+          unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier in h2

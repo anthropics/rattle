@@ -1,23 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Why a type may recur through each of these.
-from RattleGenerated.Prelude use ThisTarget
-mod Agreeing {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.std.crate.goals {𝓁} as goals
-from RattleStatements.Proofs.Reader {𝓁} use same_reader
-
-pub rc-weak-Weak-agrees-by_hand : goals.rc-weak-Weak-agrees
-rc-weak-Weak-agrees-by_hand _ _ _ _ _ _ _ = same_reader _ _
-
-pub sync-arc-weak-Weak-agrees-by_hand : goals.sync-arc-weak-Weak-agrees
-sync-arc-weak-Weak-agrees-by_hand _ _ _ _ _ _ _ = same_reader _ _
-
-pub sync-mutex-Mutex-agrees-by_hand : goals.sync-mutex-Mutex-agrees
-sync-mutex-Mutex-agrees-by_hand _ _ _ _ _ _ _ _ _ _ agrees = agrees
-
-pub sync-rw_lock-RwLock-agrees-by_hand : goals.sync-rw_lock-RwLock-agrees
-sync-rw_lock-RwLock-agrees-by_hand _ _ _ _ _ _ _ _ _ _ agrees = agrees
-
-pub thread-JoinHandle-agrees-by_hand : goals.thread-JoinHandle-agrees
-thread-JoinHandle-agrees-by_hand _ _ _ _ _ _ _ = same_reader _ _
+-- Collections.
+pub mod Counting
+pub mod HashTable
+pub mod Hashed
+pub mod Heap
+pub mod HeapFacts
+pub mod Sinking
+pub mod Mending
+pub mod Merging
+pub mod Deque
+pub mod Linked
+pub mod Dropping
+pub mod Ordered
+pub mod Rows
+pub mod Shapes
+pub mod Sifting
+pub mod Sort
+pub mod Sorted
+pub mod CachedKeys
+pub mod Vec
+pub mod KeyRanges
+pub mod SetOperations
+pub mod OrderedSets
+pub mod Built
+pub mod ByRules

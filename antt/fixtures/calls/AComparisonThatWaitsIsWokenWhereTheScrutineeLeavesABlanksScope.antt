@@ -1,29 +1,62 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A right text. In the first order of matching the call has `dd3 …` where the hypothesis's pattern has `dd2 _`, with a `_` in it that makes the comparison wait; a later attempt serves the
--- function. It is admitted with no `elim`, with an `elim` on another variable, and with that `_` written. Beneath the `elim` antt admits it too. Guards
--- against a refusal (NotStructural) where taking `m` out of the open blank's scope wakes the comparison, and its failure is held against the call.
+-- A twin (tools/call-twins, mode B) of a right text. `Q` and `E` each have a constructor `c`. The call's first argument is a blank that
+-- later text decides as `mk zero e0`, so the second, `c (u , v) k`, is `E`'s; the first attempt's hypothesis keeps `mk (suc a) y`, where it would be
+-- `Q`'s. Guards against a refusal with TypeMismatch.
+data ZZ0 : Type 0 where
+  zz0c : ZZ0
+  zz1c : ZZ0
+
+data ZZI (a : ZZ0) : ZZ0 → Type 0 where
+  zzrf : ZZI a a
+
+zzdd : ZZ0 → ZZ0
+zzdd x = x
+
+abbrev zzidw : {A : Type 0} → ZZ0 → A → A
+zzidw zz0c x = x
+zzidw zz1c x = x
+
+abbrev zzsq : {A : Type 0} → {b : ZZ0} → A → ZZI b zz0c → A
+zzsq x p = x
+
+data ZZJ {A : Type 0} (a : A) : A → Type 0 where
+  zzjr : ZZJ a a
+
+abbrev zzsame : {A B : Type 0} → (b x : B) → A → ZZJ b x → A
+zzsame b x r p = r
+
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-dd : ℕ → ℕ
-dd n = n
+data Un : Type 0 where
+  tt : Un
 
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
+data Q : Type 0 where
+  c : ((a : ℕ) × ℕ) → ℕ → Q
 
-abbrev idw : ℕ → ℕ → ℕ
-idw zero x = x
-idw (suc b) x = x
+data E : Type 0 where
+  c : ((a : ℕ) × ℕ) → ℕ → E
 
-data D : ℕ → Type 0 where
-  dd2 : (k : ℕ) → D k
-  dd3 : (k : ℕ) → D k
+abbrev T : ℕ → Type 0
+T zero = E
+T (suc n) = Q
 
-abbrev f : (y : ℕ) → D (suc y) → ℕ → ℕ
-f y (dd2 _) zero = y
-f y (dd2 _) (suc m) = elim m [ zero ↦ (let z0 : ℕ = unfold dd in zero in let b : ℕ = _ in let r : ℕ = f (idw b zero) (dd3 (suc (idw b _))) m in let e : Id ℕ b zero = refl in r) | suc q0 ↦ (let z0 : ℕ = unfold dd in zero in let b : ℕ = _ in let r : ℕ = f (idw b zero) (dd3 (suc (idw b _))) m in let e : Id ℕ b zero = refl in r) ]
-f y (dd3 _) zero = y
-f y (dd3 _) (suc m) = y
+data P : Type 0 where
+  mk : (n : ℕ) → T n → P
+
+abbrev pn : P → ℕ
+pn (mk n g) = n
+
+abbrev e0 : E
+e0 = c (zero , zero) zero
+
+abbrev f : (p : P) → T (pn p) → ℕ → ℕ
+f (mk zero g) q zero = zero
+f (mk zero g) q (suc m) = zero
+f (mk (suc a) y) (c (u , v) zero) zero = zero
+f (mk (suc a) y) (c (u , v) (suc k)) zero = zero
+f (mk (suc a) y) (c (u , v) zero) (suc m) = zero
+f (mk (suc a) y) (c (u , v) (suc k)) (suc m) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzb : P = _ in zzsame zzb (mk zero e0) (f zzb (c (u , v) k) m) zzjr

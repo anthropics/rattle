@@ -1,437 +1,438 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where the bodies and statements of a listing begin and end.
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Code.Control use opens
-from Rattle.specializer_rules.specs.Source use closes
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Arms, Body, FunctionRef, Place, Rvalue, Statement, skip, ◌⨾◌
-from RattleLanguage.Value use Callee
-from RattleLists.Cases use by_test
-from RattleSpecializer.Code use Instruction, Op, blank, is_address
-from RattleSpecializer.Meaning use
-    Acts, AreAmong, CanRun, Closes, Computes, Frame, Leaves, Names, Ready, Says, Spells, SpellsArms,
-    Steps, Target, aborts, acts, allocates, also, an_instance, at, calls, computes, copies,
-    encloses, ends, exits, faults, goes_on, last_arm, leaves, next_arm, repeats, returns, sets,
-    skips, steps, stores, switches, tests, the_function, to_element, to_field, to_further
-from native.Bool use ltb
-from native.List use get_elem?, get_or-eq_default, length
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, ◌∷◌
+-- What the reader finds of the types that terms stand for.
+
+from Prim.Native.Nat use max, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Code.Forms use AreLasting, Remembers
+from Rattle.flat.specs.Internal.Code.Handle use
+    CanServe, Handle, IsFollowing, IsKept, reading_of, terms_in
+from Rattle.flat.specs.Internal.Code.Reading use Fact, IsAbout, Source, State, both
+from Rattle.flat.specs.Internal.Code.Values use
+    FindsAlign, FindsField, FindsOffset, FindsShape, FindsType, LaysOut, LooksUp, Places
+from Rattle.flat.specs.Internal.Code.Vectors use Looks
+from Rattle.flat.specs.Internal.Data use IsFit
+use Rattle.flat.specs.Internal.Types
+from Rattle.flat.specs.Internal.Types use IsType, is_kept, kept_type
+from Rattle.flat.specs.Lemmas.Following use still_follows
+from Rattle.flat.specs.Lemmas.Readers.Code.Straight use kept_as_is, reads_less, reads_then
+from Rattle.flat.specs.Lemmas.Types use kept_is_right, other_is_empty
+from Rattle.flat.specs.Ready use IsFormOf
+from Rattle.flat.specs.Types.FromCodeBuffers use Buffers
+from Rattle.flat.specs.Types.FromCodeReader use Reader
+from Rattle.flat.types use
+    data-Lowerer as Lowerer, data-Type as Written-Type, from_code-Known as Known
+from Rattle.layout.specs.Internal.Functions use answers_of
+from Rattle.layout.specs.Lemmas.Functions use ids_are_sound
+from Rattle.layout.specs.Shape use offsets_of
+from Rattle.layout.specs.Soundness use Answers, AreSound
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.o3_rules.specs.Lemmas.Values.Numbers use on_x86
+from Rattle.specializer.specs.Handles use specializer_in
+from Rattle.specializer.specs.Internal.Core use Core
+from Rattle.specializer.specs.Internal.Graph use Holds
+from Rattle.specializer.specs.Internal.Terms.Meaning use as_value, closed, scalars
+from Rattle.specializer.specs.Internal.Terms.Offsets use HasOffset
+from Rattle.specializer.specs.Lemmas.Terms.Reading use scalar_means
+from Rattle.x64_refinement.specs.Convention use type_size
+from Rattle.x64_refinement.specs.Internal.Shapes use field_at
+from Rattle.x64_refinement.specs.Lemmas.Places.Arrangement use field_has_layout
+from Rattle.x64_refinement.specs.Lemmas.Values use size_of_layout
+from RattleDenotation.Program use Program
+from RattleIeee.Float use binary32
+from RattleLanguage.Layout use Layout, layout_of, scalar_layout
+from RattleLanguage.Layout.Rules use Extent
+from RattleLanguage.Layout.Shapes use Field
+from RattleLanguage.Options use is_some, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete, Declarations, concrete_type, scalar, variants_of
+from RattleLists.Cases use by_test, same_found, same_some
+from RattleLists.Elements use at_below, mapped_from, passes_at
+from native.List use get_elem?
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+from std.Option use Option as prelude-Option, get_or, none as None, some, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- It neither ends a body nor lies past the listing.
-abbrev pub is_start : Op → Bool
-is_start Op.nothing = false
-is_start Op.end_storage = false
-is_start Op.end_block = false
-is_start Op.end_loop = false
-is_start Op.case = false
-is_start Op.end_switch = false
-is_start _ = true
+-- ## Scalars
 
-start_is_open : (op : Op) → is_start op ≡ true → closes op ≡ false
-start_is_open Op.end_storage never = absurd (cc only never)
-start_is_open Op.end_block never = absurd (cc only never)
-start_is_open Op.end_loop never = absurd (cc only never)
-start_is_open Op.case never = absurd (cc only never)
-start_is_open Op.end_switch never = absurd (cc only never)
-start_is_open _ _ = refl
+pub is_for_x86 :
+    {core : Core} {program : Program} → Holds core program → program.declarations.target ≡ x86_64
+is_for_x86 ready = ready.table.lists.is_for_x86
 
-address_is_open : (op : Op) → is_address op ≡ true → closes op ≡ false
-address_is_open Op.field _ = refl
-address_is_open Op.element _ = refl
-address_is_open Op.further _ = refl
-address_is_open _ never = absurd (cc only never)
+pub scalar_is : (s : Handle) (program : Program) (term : ℕ) (ty : Mir.Ty) (own : Concrete)
+    → CanServe s program
+    → get_elem? scalars term ≡ some ty
+    → concrete_type x86_64 [] ty ≡ some own
+    → (reading_of s).value term ≡ some own
+scalar_is s _ term ty _ ready found is_own =
+    ap (λ meant. meant >>= as_value) (scalar_means (terms_in s) ready.table closed term ty found).1
+    ∙ rw (is_for_x86 ready, is_own)
 
--- The next instruction may not be the next to run.
-abbrev pub steers : Op → Bool
-steers Op.exit = true
-steers Op.return = true
-steers (Op.abort _) = true
-steers Op.unreachable = true
-steers op = opens op
+mod _ (declarations : Declarations) (for_x86 : declarations.target ≡ x86_64) where
+  mod _ (ty : Written-Type) where
+    sized : (own : Mir.Ty) (layout : Layout)
+        → IsFormOf declarations (scalar own) ty
+        → scalar_layout x86_64 own ≡ some layout
+        → ty.size ≡ layout.size
+    sized own layout form found =
+        form.size
+        ∙ size_of_layout declarations (scalar own) layout (on_x86 declarations for_x86 own ∙ found)
 
-address_goes_on : (op : Op) → is_address op ≡ true → steers op ≡ false
-address_goes_on Op.field _ = refl
-address_goes_on Op.element _ = refl
-address_goes_on Op.further _ = refl
-address_goes_on _ never = absurd (cc only never)
+    pub form_is_type : (own : Concrete) → IsFormOf declarations own ty → 0 < ty.size → IsType ty
+    form_is_type (scalar (Mir.int Mir.u8)) form _ = rw (form.form, form.size)
+    form_is_type (scalar (Mir.int _)) form _ = rw (form.form, form.size)
+    form_is_type (scalar (Mir.float binary32)) form _ = rw (form.form, form.size)
+    form_is_type (scalar (Mir.float _)) form _ = rw (form.form, form.size)
+    form_is_type (scalar (Mir.maybe_nan binary32)) form _ = rw (form.form, form.size)
+    form_is_type (scalar (Mir.maybe_nan _)) form _ = rw (form.form, form.size)
+    form_is_type (scalar Mir.bool) form _ = rw (form.form, form.size)
+    form_is_type (scalar Mir.raw_pointer) form _ = rw (form.form, sized Mir.raw_pointer _ form refl)
+    form_is_type (scalar Mir.non_null) form _ = rw (form.form, sized Mir.non_null _ form refl)
+    form_is_type (scalar _) form has_bytes = absurd (omega only (form.size, has_bytes))
+    form_is_type _ form _ = grind_qf only (form.form, form.is_small)
 
-mod _ (it : Frame) where
-  computing_goes_on :
-      (row : Instruction) (op : Op) (e : Rvalue) → Computes it row op e → steers op ≡ false
-  computing_goes_on _ Op.exit _ never = absurd never
-  computing_goes_on _ Op.return _ never = absurd never
-  computing_goes_on _ (Op.abort _) _ never = absurd never
-  computing_goes_on _ Op.unreachable _ never = absurd never
-  computing_goes_on _ Op.storage _ never = absurd never
-  computing_goes_on _ Op.block _ never = absurd never
-  computing_goes_on _ Op.loop _ never = absurd never
-  computing_goes_on _ Op.switch _ never = absurd never
-  computing_goes_on _ _ _ _ = refl
+  -- A scalar of up to a word is aligned to its size.
+  scalar_align : (own : Mir.Ty) (layout : Layout)
+      → scalar_layout x86_64 own ≡ some layout
+      → max layout.size 1 ≡ layout.align
+  scalar_align (Mir.int Mir.u8) _ found = rw (← same_some found)
+  scalar_align (Mir.int _) _ found = rw (← same_some found)
+  scalar_align (Mir.float binary32) _ found = rw (← same_some found)
+  scalar_align (Mir.float _) _ found = rw (← same_some found)
+  scalar_align (Mir.maybe_nan binary32) _ found = rw (← same_some found)
+  scalar_align (Mir.maybe_nan _) _ found = rw (← same_some found)
+  scalar_align Mir.unit _ found = rw (← same_some found)
+  scalar_align Mir.bool _ found = rw (← same_some found)
+  scalar_align Mir.raw_pointer _ found = rw (← same_some found)
+  scalar_align Mir.non_null _ found = rw (← same_some found)
+  scalar_align _ _ never = absurd (cc only never)
 
-  computing_starts :
-      (row : Instruction) (op : Op) (e : Rvalue) → Computes it row op e → is_start op ≡ true
-  computing_starts _ Op.nothing _ never = absurd never
-  computing_starts _ Op.end_storage _ never = absurd never
-  computing_starts _ Op.end_block _ never = absurd never
-  computing_starts _ Op.end_loop _ never = absurd never
-  computing_starts _ Op.case _ never = absurd never
-  computing_starts _ Op.end_switch _ never = absurd never
-  computing_starts _ _ _ _ = refl
+pub follows_lasting : (own : Buffers) (s : Handle) (program : Program)
+    → CanServe s program
+    → AreLasting own.types
+    → IsFollowing own s program
+follows_lasting _ s program ready last term known found = elim (last term known found) [
+  | inl empty ↦ inl empty
+  | inr (_, ty, is_scalar, form) ↦ rw form (
+      by_test (is_kept ty)
+        (λ kept.
+          let (own, is_own, has) =
+            (kept_is_right ty kept).1 program.declarations [] (is_for_x86 ready) in
+          inr (own, scalar_is s program term (ty_of ty) own ready is_scalar is_own, has))
+        λ other. inl (other_is_empty ty other))
+]
 
-  stepping_starts :
-      {row : Instruction} {place : Place} → Steps it row place → is_start row.op ≡ true
-  stepping_starts (to_field is _) = rw is
-  stepping_starts (to_element is _ _) = rw is
-  stepping_starts (to_further is _ _) = rw is
+-- ## Types
 
-  pub stepping_is_address :
-      {row : Instruction} {place : Place} → Steps it row place → is_address row.op ≡ true
-  stepping_is_address (to_field is _) = rw is
-  stepping_is_address (to_element is _ _) = rw is
-  stepping_is_address (to_further is _ _) = rw is
+mod _ {old new : State} {term : ℕ} {Claim : Declarations → Concrete → Type 0}
+    (looks : LooksUp old new term Claim) where
+  -- The claim, of the type that the code's own reading gives.
+  pub looked_up : {source : Source} (own : Concrete)
+      → IsAbout source old
+      → (new.r.l.is_supported ≡ true) × IsFit old.r.l.b
+      → source.reading.value term ≡ some own
+      → Claim source.program.declarations own
+  looked_up {source} own about (is, fit) found =
+      let (other, has, claim) = (looks.reads.claim source about is fit).holds in
+      let keeps = (looks.reads.is_kept.each source.program about.is_ready).1 in
+      let later = keeps.reading.values term own (about.has_reading.values term own found) in
+      rw (same_found later has) claim
 
-  acting_starts :
-      {here : ℕ} {first : Statement} → Acts it here first → is_start (at it here).op ≡ true
-  acting_starts {here} (computes how _) = computing_starts (at it here) _ _ how
-  acting_starts (steps how _ _) = stepping_starts how
-  acting_starts (sets is _ _) = rw is
-  acting_starts (stores is _ _) = rw is
-  acting_starts (calls is _ _ _) = rw is
-  acting_starts (copies is _ _) = rw is
+  pub same_lowerer : new.r.l.is_supported ≡ true → new.r.l ≡ old.r.l
+  same_lowerer is =
+      ap (λ (r : Reader). r.l) looks.keeps ∙ rw (is ∙ sym (looks.reads.was_supported is))
 
-  leaving_starts : {around : List Target} {ready : Ready} {here : ℕ} {last : Statement}
-      → Leaves it around ready here last
-      → is_start (at it here).op ≡ true
-  leaving_starts (exits is _ _) = rw is
-  leaving_starts (returns is _) = rw is
-  leaving_starts (aborts is) = rw is
-  leaving_starts (faults is) = rw is
-
-  pub statement_starts :
-      {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
-      → Says it around before here next first after
-      → is_start (at it here).op ≡ true
-  statement_starts (acts how) = acting_starts how
-  statement_starts (leaves how) = leaving_starts how
-  statement_starts (allocates is _ _ _ _) = rw is
-  statement_starts (encloses is _ _) = rw is
-  statement_starts (repeats is _ _ _) = rw is
-  statement_starts (tests (is, _, _) _ _ _ _ _) = rw is
-  statement_starts (switches (is, _) _ _) = rw is
-
-  -- If it ends something, that began at `first` or later. If it calls, the callee is known.
-  pub record IsInner (first position : ℕ) : Type 0 where
-    pub ends :
-        closes (at it position).op ≡ true
-        → (first ≤ (at it position).c) × ((at it position).c ≤ position)
-    pub calls :
-        (at it position).op ≡ Op.call
-        → (callee : Callee) × (it.reading.callee (at it position).c ≡ some callee)
-
-  pub record IsNested (first from to : ℕ) : Type 0 where
-    pub is_onward : from ≤ to
-    pub each : (position : ℕ) → (from ≤ position) × (position < to) → IsInner first position
-
-  nothing_between : (first here : ℕ) → IsNested first here here
-  nothing_between _ _ = record {
-    is_onward = omega only;
-    each = λ _ never. absurd (omega only never);
+  pub looks_less : {Other : Declarations → Concrete → Type 0}
+      → ((program : Program) (own : Concrete)
+          → CanServe new.s program × ((reading_of new.s).value term ≡ some own)
+          → Claim program.declarations own
+          → Other program.declarations own)
+      → LooksUp old new term Other
+  looks_less implies = record {
+    keeps = looks.keeps;
+    reads = reads_less looks.reads λ source about _ did.
+        let (own, has, claim) = did.holds in
+        let ready = (looks.reads.is_kept.each source.program about.is_ready).0 in
+        record { holds = (own, has, implies source.program own (ready, has) claim) };
   }
 
-  just_one : {first here : ℕ} → IsInner first here → IsNested first here (suc here)
-  just_one {here} inner = record {
-    is_onward = omega only;
-    each = λ position inside. let same : position ≡ here = omega only inside in rw same inner;
+  -- It may decline afterwards.
+  pub looks_and_tests : {Other : Declarations → Concrete → Type 0} (test : Bool)
+      → (test ≡ true
+          → (program : Program) (own : Concrete) → CanServe new.s program
+          → Claim program.declarations own
+          → Other program.declarations own)
+      → LooksUp old
+          (both (record new.r { l.is_supported = new.r.l.is_supported && test }) new.s)
+          term Other
+  looks_and_tests test implies = record {
+    keeps = rw looks.keeps;
+    reads = record {
+      is_kept = looks.reads.is_kept;
+      follows = looks.reads.follows;
+      same = looks.reads.same;
+      was_supported = λ is. looks.reads.was_supported (grind_qf only is);
+      claim = λ source about is fit.
+          let (own, has, claim) = (looks.reads.claim source about (grind_qf only is) fit).holds in
+          let ready = (looks.reads.is_kept.each source.program about.is_ready).0 in
+          record { holds = (own, has, implies (grind_qf only is) source.program own ready claim) };
+    };
   }
 
-  plain : (first here : ℕ)
-      → closes (at it here).op ≡ false
-      → ¬ ((at it here).op ≡ Op.call)
-      → IsNested first here (suc here)
-  plain _ _ other no_call = just_one (record {
-    ends = λ never. absurd (cc only (other, never));
-    calls = λ never. absurd (no_call never);
-  })
+pub finds_remembered : (old : State) (term : ℕ) (known : Known)
+    → get_elem? old.r.own.types term ≡ some known
+    → (0 < known.ty.size) ⊎ (term ≡ 0)
+    → FindsType old old term known.ty
+finds_remembered old term known found which = record {
+  keeps = refl;
+  reads = record {
+    is_kept = kept_as_is old.s;
+    follows = λ _ _ follows. follows;
+    same = (refl, refl);
+    was_supported = λ is. is;
+    claim = λ source about _ _.
+        let declarations = source.program.declarations in
+        let is_unit = scalar_is old.s source.program 0 Mir.unit _ about.is_ready refl refl in
+        record {
+          holds = elim (about.follows term known found) [
+            | inl (size, form) ↦
+                let first : term ≡ 0 = grind_qf only (which, size) in
+                (scalar Mir.unit, rw first is_unit, (rw (form, size),
+                  record {
+                    size = size;
+                    is_small = omega only size;
+                    wide = false;
+                    form = form;
+                    fits = inl form;
+                  }))
+            | inr (own, has, form) ↦ (own, has,
+                (elim which [
+                  | inl has_bytes ↦
+                      form_is_type declarations (is_for_x86 about.is_ready) _ own form has_bytes
+                  | inr first ↦
+                      let empty = rw (same_found (rw first at has) is_unit) at form in
+                      rw (empty.form, empty.size)
+                ],
+                form))
+          ];
+        };
+  };
+}
 
-  closing : (first here : ℕ) {op : Op} {start : ℕ}
-      → Closes it op start here
-      → (closes op ≡ true) × ((first ≤ start) × (start ≤ here))
-      → IsNested first here (suc here)
-  closing _ _ (is, own) (is_end, range) = just_one (record {
-    ends = λ _. rw own range;
-    calls = λ never. absurd (cc only (rw (← is, never) at is_end));
-  })
+mod _ (old : State) (s : Handle) (l : Lowerer) (term : ℕ) (shape : prelude-Option ShapeId)
+    (ty : Written-Type) (lays_out : LaysOut old.s s term shape)
+    (finds : Types.FindsType (terms_in s).layouts old.r.l l shape ty) where
+  has_form : (program : Program)
+      → CanServe old.s program
+      → l.is_supported ≡ true
+      → (own : Concrete) × ((reading_of s).value term ≡ some own)
+        × IsFormOf program.declarations own ty
+  has_form program ready is =
+      let (_, is_id, each) = finds.has_form is in
+      let (own, has, stands) = rw is_id at (lays_out.shape program ready) in
+      (own, has, each program.declarations own (is_for_x86 ready) stands)
 
-  joined : {first second from middle to : ℕ}
-      → first ≤ second
-      → IsNested first from middle
-      → IsNested second middle to
-      → IsNested first from to
-  joined {middle} more early late = record {
-    is_onward = omega only (early.is_onward, late.is_onward);
-    each = λ position inside.
-        by_test (ltb position middle) (λ below. early.each position (inside.0, grind_qf only below))
-          λ above.
-            let inner = late.each position (grind_qf only above, inside.1) in
-            record { ends = λ is_end. omega only (more, inner.ends is_end); calls = inner.calls };
+  pub finds_laid_out : (doubles : ℕ) (types : List Known)
+      → (types ≡ old.r.own.types)
+        ⊎ ((l.is_supported ≡ true)
+            × Remembers old.r.own.types types term (record { ty = ty; doubles = doubles }))
+      → FindsType old (both (record old.r { l = l; own.types = types }) s) term ty
+  finds_laid_out _ types which = record {
+    keeps = ap (λ own. record old.r { l = own; own.types = types }) finds.checks.keeps;
+    reads = record {
+      is_kept = lays_out.is_kept;
+      follows = λ program ready follows other entry found.
+          let still =
+            still_follows old.r.own (specializer_in old.s) (specializer_in s) program ready
+              (lays_out.is_kept.each program ready).1.grows follows other entry in
+          elim which [
+            | inl same ↦ still (rw same at found)
+            | inr (is, remembers) ↦ elim (remembers other entry found) [
+              | inl before ↦ still before
+              | inr (inl empty) ↦ inl empty
+              | inr (inr (here, same)) ↦ rw (here, ← same) (inr (has_form program ready is))
+            ]
+          ];
+      same = (refl, refl);
+      was_supported = finds.checks.was_supported;
+      claim = λ source about is _.
+          let (own, has, form) = has_form source.program about.is_ready is in
+          record { holds = (own, has, (finds.checks.claim is, form)) };
+    };
   }
 
-  named : {term : ℕ} {name : FunctionRef}
-      → Names it term name
-      → (callee : Callee) × (it.reading.callee term ≡ some callee)
-  named (an_instance _ callee found _) = (callee, found)
-  named (the_function callee _ found _ _) = (callee, found)
+-- ## Shapes
 
-  acting_calls : {here : ℕ} {first : Statement}
-      → Acts it here first
-      → (at it here).op ≡ Op.call
-      → (callee : Callee) × (it.reading.callee (at it here).c ≡ some callee)
-  acting_calls (computes how _) is = absurd (rw is at how)
-  acting_calls (steps how _ _) is = absurd (false≢true (rw is at (stepping_is_address how)))
-  acting_calls (sets other _ _) is = absurd (cc only (other, is))
-  acting_calls (stores other _ _) is = absurd (cc only (other, is))
-  acting_calls (calls _ name _ _) _ = named name
-  acting_calls (copies other _ _) is = absurd (cc only (other, is))
+mod _ (answers : Answers) (program : Program) (Describes : ShapeId → Concrete → Type 0)
+    (sound : AreSound answers program.declarations [] Describes) (id : ShapeId) (own : Concrete)
+    (describes : Describes id own) where
+  align_is : (layout : Layout)
+      → layout_of program.declarations own ≡ some layout
+      → (answers.layout id).align ≡ layout.align
+  align_is _ found =
+      let (_, has, extent) = sound.layout id own describes in
+      sym (ap (λ (it : Extent). it.align) extent)
+      ∙ ap (λ (it : Layout). it.align) (same_found has found)
 
-  leaving_calls_nothing : {around : List Target} {ready : Ready} {here : ℕ} {last : Statement}
-      → Leaves it around ready here last
-      → ¬ ((at it here).op ≡ Op.call)
-  leaving_calls_nothing (exits other _ _) is = cc only (other, is)
-  leaving_calls_nothing (returns other _) is = cc only (other, is)
-  leaving_calls_nothing (aborts other) is = cc only (other, is)
-  leaving_calls_nothing (faults other) is = cc only (other, is)
+field_is : (declarations : Declarations) (own : Concrete) (variant index offset : ℕ)
+    → declarations.target ≡ x86_64
+    → HasOffset declarations own variant index offset
+    → (field : Concrete) × (field_at declarations own variant index ≡ some (offset, field))
+      × (offset + type_size declarations field ≤ type_size declarations own)
+field_is declarations own variant index offset for_x86 it =
+    let (variants, has_variants, is_inner) =
+      bind_found (variants_of declarations own) _ it.has_type in
+    let (offsets, has_offsets, is_offset) =
+      bind_found (get_elem? (offsets_of it.shape) variant) _ it.is_at in
+    let (fields, has_fields, are_offsets) =
+      mapped_from (map λ (field : Field). field.offset) it.shape.variants variant has_offsets in
+    let (field, is_field, starts) =
+      mapped_from (λ (field : Field). field.offset) fields index
+        (ap (λ all. get_elem? all index) are_offsets ∙ is_offset) in
+    let is_at : field_at declarations own variant index ≡ some (offset, it.inner) =
+      rw (it.has_shape, has_fields, is_field, has_variants, is_inner, starts) in
+    (it.inner, is_at,
+      (field_has_layout declarations for_x86 own it.inner variant index offset it.has_layout
+        is_at).1)
 
-  opening : (first here : ℕ) (op : Op)
-      → (at it here).op ≡ op
-      → (closes op ≡ false) × ¬ (op ≡ Op.call)
-      → IsNested first here (suc here)
-  opening first here _ is (other, no_call) = plain first here (rw is other) (rw is no_call)
+pub looks_in_vain : (old : State) (s : Handle) → IsKept old.s s → Looks old (both old.r s) λ _. Unit
+looks_in_vain old s is_kept = record {
+  keeps = refl;
+  reads = record {
+    is_kept = is_kept;
+    follows = λ program ready.
+        still_follows old.r.own (specializer_in old.s) (specializer_in s) program ready
+          (is_kept.each program ready).1.grows;
+    same = (refl, refl);
+    was_supported = λ is. is;
+    claim = λ _ _ _ _. record { holds = tt };
+  };
+}
 
-  -- A row, a body, and the row that ends it.
-  around_body : {first here end start : ℕ} {op : Op}
-      → IsNested first here (suc here)
-      → IsNested (suc here) (suc here) end
-      → Closes it op start end
-      → (closes op ≡ true) × ((first ≤ start) × (start ≤ here))
-      → IsNested first here (suc end)
-  around_body {first} {end} head body ending (is_end, range) =
-      joined omega (joined (omega only range) head body)
-        (closing first end ending (is_end, omega only (range, body.is_onward)))
+pub finds_shape : (old : State) (s : Handle) (term : ℕ) (shape : prelude-Option ShapeId)
+    → LaysOut old.s s term shape
+    → FindsShape old
+        (both (record old.r { l.is_supported = old.r.l.is_supported && is_some shape }) s)
+        term shape
+finds_shape old s _ shape lays_out = record {
+  keeps = refl;
+  reads = record {
+    is_kept = lays_out.is_kept;
+    follows = λ program ready.
+        still_follows old.r.own (specializer_in old.s) (specializer_in s) program ready
+          (lays_out.is_kept.each program ready).1.grows;
+    same = (refl, refl);
+    was_supported = λ is. grind_qf only is;
+    claim = λ source about is _.
+        let (id, is_id) = some_shape shape (grind_qf only is) in
+        let (own, has, stands) = rw is_id at (lays_out.shape source.program about.is_ready) in
+        record { holds = (own, has, (id, is_id, stands)) };
+  };
+}
+  where
+    some_shape : (it : prelude-Option ShapeId) → is_some it ≡ true → (id : ShapeId) × (it ≡ Some id)
+    some_shape (Some id) _ = (id, refl)
+    some_shape None never = absurd (cc only never)
 
-  mutual
-    pub body_is_nested : {around : List Target} {before after : Ready} {from to : ℕ} {body : Body}
-        → Spells it around before from to body after
-        → IsNested from from to
-    body_is_nested (ends _) = nothing_between _ _
-    body_is_nested {from} (skips (inl idle) _ _ rest) =
-        joined omega (opening from from _ idle (refl, λ never. cc only never)) (body_is_nested rest)
-    body_is_nested {from} (skips (inr (is, _)) _ _ rest) =
-        joined omega (plain from from (address_is_open _ is) λ never. false≢true (rw never at is))
-          (body_is_nested rest)
-    body_is_nested (goes_on _ _ first rest) =
-        let early = statement_is_nested first in joined early.is_onward early (body_is_nested rest)
+pub offset_in_value : {old middle new : State} {term variant index offset : ℕ} {ty : Written-Type}
+    → FindsType old middle term ty
+    → FindsField middle new term variant index offset
+    → FindsOffset old new term variant index offset
+offset_in_value {term = term} typed finds = record {
+  keeps = rw (finds.keeps, typed.keeps) refl;
+  reads = reads_then typed.reads finds.reads λ source (_, about) (_, fit) early late.
+      let (own, has, (_, form)) = early.holds in
+      let (other, has_other, (field, is_at, inside)) = (late (rw typed.keeps fit)).holds in
+      let later =
+        (finds.reads.is_kept.each source.program about.is_ready).1.reading.values term own has in
+      let same = same_found has_other later in
+      record {
+        holds = (other, has_other, (field, is_at,
+            omega only (rw same at inside, form.size, form.is_small)));
+      };
+}
 
-    pub statement_is_nested :
-        {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
-        → Says it around before here next first after
-        → IsNested here here next
-    statement_is_nested (acts how) = just_one (record {
-      ends = λ never. absurd (cc only (never, start_is_open _ (acting_starts how)));
-      calls = acting_calls how;
-    })
-    statement_is_nested {here} (leaves how) =
-        plain here here (start_is_open _ (leaving_starts how)) (leaving_calls_nothing how)
-    statement_is_nested {here} (allocates is _ _ body ending) =
-        around_body (opening here here _ is (refl, λ never. cc only never)) (body_is_nested body)
-          ending (refl, omega only)
-    statement_is_nested {here} (encloses is body ending) =
-        around_body (opening here here _ is (refl, λ never. cc only never)) (body_is_nested body)
-          ending (refl, omega only)
-    statement_is_nested {here} (repeats is _ body ending) =
-        around_body (opening here here _ is (refl, λ never. cc only never)) (body_is_nested body)
-          ending (refl, omega only)
-    statement_is_nested {here} (tests (is, _, _) _ (first, second) on_true on_false ending) =
-        let taken = body_is_nested on_true in
-        joined omega (opening here here _ is (refl, λ never. cc only never)) (
-          joined omega (joined omega (closing here _ first (refl, omega only)) taken) (
-            around_body (closing here _ second (refl, omega only taken.is_onward))
-              (body_is_nested on_false) ending (refl, omega only taken.is_onward)))
-    statement_is_nested {here} (switches (is, _) _ arms) =
-        joined omega (opening here here _ is (refl, λ never. cc only never))
-          (arms_are_nested omega arms)
+abbrev is_plain : Mir.Ty → Bool
+is_plain own = elim (concrete_type x86_64 [] own) [ some (scalar _) ↦ true | _ ↦ false ]
 
-    pub arms_are_nested :
-        {around : List Target} {before after : Ready} {start first count here end : ℕ} {arms : Arms}
-        → start ≤ here
-        → SpellsArms it start around before first count here end arms after
-        → IsNested start here (suc end)
-    arms_are_nested {start} {here} later (last_arm case _ body ending) =
-        around_body (closing start here case (refl, omega only later)) (body_is_nested body) ending
-          (refl, omega only later)
-    arms_are_nested {start} {here} later (next_arm case _ body rest) =
-        let inner = body_is_nested body in
-        joined omega
-          (joined (omega only later) (closing start here case (refl, omega only later)) inner)
-          (arms_are_nested (omega only (later, inner.is_onward)) rest)
+is_concrete : (written : Mir.Ty)
+    → is_plain written ≡ true
+    → (kind : Mir.Ty) × (concrete_type x86_64 [] written ≡ some (scalar kind))
+is_concrete written =
+    elim (concrete_type x86_64 [] written)
+      as (λ found.
+        (elim found [ some (scalar _) ↦ true | _ ↦ false ]) ≡ true
+        → (kind : Mir.Ty) × (found ≡ some (scalar kind))) [
+          | some (scalar kind) ↦ λ _. (kind, refl)
+          | _ ↦ λ never. absurd (cc only never)
+        ]
 
-  arms_are_longer :
-      {around : List Target} {before after : Ready} {start first count here end : ℕ} {arms : Arms}
-      → SpellsArms it start around before first count here end arms after
-      → here < end
-  arms_are_longer (last_arm _ _ body _) = (body_is_nested body).is_onward
-  arms_are_longer (next_arm _ _ body rest) =
-      omega only ((body_is_nested body).is_onward, arms_are_longer rest)
+mod _ {old new : State} {term : ℕ} where
+  pub has_no_shape : {Claim : Declarations → Concrete → Type 0}
+      → FindsShape old new term None
+      → LooksUp old new term Claim
+  has_no_shape finds = looks_less finds λ _ _ _ (_, never, _). absurd (cc only never)
 
-  pub statement_is_longer :
-      {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
-      → Says it around before here next first after
-      → here < next
-  statement_is_longer (acts _) = omega only
-  statement_is_longer (leaves _) = omega only
-  statement_is_longer (allocates _ _ _ body _) = omega only (body_is_nested body).is_onward
-  statement_is_longer (encloses _ body _) = omega only (body_is_nested body).is_onward
-  statement_is_longer (repeats _ _ body _) = omega only (body_is_nested body).is_onward
-  statement_is_longer (tests _ _ _ on_true on_false _) =
-      omega only ((body_is_nested on_true).is_onward, (body_is_nested on_false).is_onward)
-  statement_is_longer (switches _ _ arms) = omega only (arms_are_longer arms)
+  pub align_of_scalar : (ty : Written-Type)
+      → term < 20
+      → FindsType old new term ty
+      → FindsAlign old new term (max ty.size 1)
+  align_of_scalar ty is_scalar finds =
+      looks_less finds λ program own (ready, has) (_, form) layout found.
+        let (written, is_listed) = at_below scalars term is_scalar in
+        let (kind, is_kind) =
+          is_concrete written (passes_at is_plain scalars term refl is_listed) in
+        let same =
+          same_found has (scalar_is new.s program term written _ ready is_listed is_kind) in
+        let for_x86 = is_for_x86 ready in
+        rw (form.size, size_of_layout program.declarations own layout found)
+          (scalar_align program.declarations for_x86 kind layout
+            (sym (on_x86 program.declarations for_x86 kind) ∙ rw same at found))
 
-  pub is_listed :
-      (position : ℕ) → ¬ ((at it position).op ≡ Op.nothing) → position < length it.listing
-  is_listed position exists =
-      by_test (ltb position (length it.listing)) (λ below. grind_qf only below)
-        λ past. absurd (exists (rw (get_or-eq_default it.listing blank (grind_qf only past)) refl))
+  pub align_of_shape : (id : ShapeId) (align : ℕ)
+      → FindsShape old new term (Some id)
+      → align ≡ ((answers_of (terms_in new.s).layouts).layout id).align
+      → FindsAlign old new term align
+  align_of_shape id _ finds is_align =
+      looks_less finds λ program own _ (other, same, stands) layout found.
+        let same_id : other ≡ id = cc only same in
+        is_align
+        ∙ align_is _ program _ (ids_are_sound (terms_in new.s).layouts program.declarations) id own
+            (rw same_id at stands) layout found
 
-  pub statement_is_listed :
-      {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
-      → Says it around before here next first after
-      → here < length it.listing
-  statement_is_listed {here} says =
-      is_listed here λ idle. false≢true (rw idle at (statement_starts says))
-
-  -- A body that has begun doesn't begin with an end.
-  pub body_starts : {around : List Target} {before after : Ready} {from to : ℕ} {body : Body}
-      → Spells it around before from to body after
-      → ((from ≡ to) × (body ≡ skip) × AreAmong after before)
-        ⊎ ((from < to) × (from < length it.listing) × (closes (at it from).op ≡ false))
-  body_starts (ends among) = inl (refl, refl, among)
-  body_starts (skips (inl idle) inside _ rest) =
-      inr ((body_is_nested rest).is_onward, inside, rw idle refl)
-  body_starts (skips (inr (is, _)) inside _ rest) =
-      inr ((body_is_nested rest).is_onward, inside, address_is_open _ is)
-  body_starts (goes_on _ _ first rest) =
-      inr (omega only (statement_is_longer first, (body_is_nested rest).is_onward),
-        statement_is_listed first, start_is_open _ (statement_starts first))
-
-  pub record Skipping (around : List Target) (before : Ready) (from to : ℕ) (body : Body)
-      (after : Ready) : Type 0 where
-    pub is_silent :
-        ((at it from).op ≡ Op.nothing)
-        ⊎ ((is_address (at it from).op ≡ true) × ((at it from).folds ≡ true))
-    pub can_run : CanRun it before from
-    pub rest : Spells it around (also from before) (suc from) to body after
-
-  pub record Stating (around : List Target) (before : Ready) (from to : ℕ) (body : Body)
-      (after : Ready) : Type 0 where
-    pub middle : Ready
-    pub next : ℕ
-    pub first : Statement
-    pub others : Body
-    pub has_parts : body ≡ (first ⨾ others)
-    pub can_run : CanRun it before from × ((at it from).folds ≡ false)
-    pub says : Says it around before from next first middle
-    pub rest : Spells it around middle next to others after
-
-  pub first_row : {around : List Target} {before after : Ready} {from to : ℕ} {body : Body}
-      → Spells it around before from to body after
-      → from < to
-      → Skipping around before from to body after ⊎ Stating around before from to body after
-  first_row (ends _) never = absurd (omega only never)
-  first_row (skips how _ can rest) _ = inl (record { is_silent = how; can_run = can; rest = rest })
-  first_row (goes_on plain can says rest) _ = inr (record {
-    middle = _;
-    next = _;
-    first = _;
-    others = _;
-    has_parts = refl;
-    can_run = (can, plain);
-    says = says;
-    rest = rest;
-  })
-
-  -- ## The statement that an instruction begins
-
-  pub acting_goes_on :
-      {here : ℕ} {first : Statement} → Acts it here first → steers (at it here).op ≡ false
-  acting_goes_on {here} (computes how _) = computing_goes_on (at it here) _ _ how
-  acting_goes_on {here} (steps how _ _) = address_goes_on (at it here).op (stepping_is_address how)
-  acting_goes_on (sets is _ _) = rw is
-  acting_goes_on (stores is _ _) = rw is
-  acting_goes_on (calls is _ _ _) = rw is
-  acting_goes_on (copies is _ _) = rw is
-
-  pub leaving_opens_nothing : {around : List Target} {ready : Ready} {here : ℕ} {last : Statement}
-      → Leaves it around ready here last
-      → opens (at it here).op ≡ false
-  leaving_opens_nothing (exits is _ _) = rw is
-  leaving_opens_nothing (returns is _) = rw is
-  leaving_opens_nothing (aborts is) = rw is
-  leaving_opens_nothing (faults is) = rw is
-
-  pub leaving_row :
-      {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
-      → Says it around before here next first after
-      → (steers (at it here).op ≡ true) × (opens (at it here).op ≡ false)
-      → (next ≡ suc here) × Leaves it around before here first
-  leaving_row (acts how) (is, _) = absurd (cc only (is, acting_goes_on how))
-  leaving_row (leaves how) _ = (refl, how)
-  leaving_row (allocates is _ _ _ _) (_, never) = absurd (cc only (rw is at never))
-  leaving_row (encloses is _ _) (_, never) = absurd (cc only (rw is at never))
-  leaving_row (repeats is _ _ _) (_, never) = absurd (cc only (rw is at never))
-  leaving_row (tests (is, _, _) _ _ _ _ _) (_, never) = absurd (cc only (rw is at never))
-  leaving_row (switches (is, _) _ _) (_, never) = absurd (cc only (rw is at never))
-
-  pub exit_row : {around : List Target} {ready : Ready} {here : ℕ} {last : Statement}
-      → Leaves it around ready here last
-      → (at it here).op ≡ Op.exit
-      → (depth : ℕ) × (there : Ready) × (last ≡ Syntax.exit depth)
-        × (get_elem? around depth ≡ some ((at it here).c, there))
-        × AreAmong there ready
-  exit_row (exits _ found among) _ = (_, _, refl, found, among)
-  exit_row (returns other _) is = absurd (cc only (other, is))
-  exit_row (aborts other) is = absurd (cc only (other, is))
-  exit_row (faults other) is = absurd (cc only (other, is))
-
-  pub block_row : {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
-      → Says it around before here next first after
-      → (at it here).op ≡ Op.block
-      → (end : ℕ) × (body : Body) × ((next ≡ suc end) × (first ≡ Syntax.block body))
-        × Spells it ((here, after) ∷ around) before (suc here) end body after
-        × Closes it Op.end_block here end
-  block_row (acts how) is = absurd (cc only (rw is at (acting_goes_on how)))
-  block_row (leaves how) is = absurd (cc only (rw is at (leaving_opens_nothing how)))
-  block_row (allocates other _ _ _ _) is = absurd (cc only (other, is))
-  block_row (encloses _ body ending) _ = (_, _, (refl, refl), body, ending)
-  block_row (repeats other _ _ _) is = absurd (cc only (other, is))
-  block_row (tests (other, _, _) _ _ _ _ _) is = absurd (cc only (other, is))
-  block_row (switches (other, _) _ _) is = absurd (cc only (other, is))
-
-  pub loop_row : {around : List Target} {here next : ℕ} {before after : Ready} {first : Statement}
-      → Says it around before here next first after
-      → (at it here).op ≡ Op.loop
-      → (end : ℕ) × (body : Body) × (head : Ready) × ((next ≡ suc end) × (first ≡ Syntax.loop body))
-        × (AreAmong head before × ((value : ℕ) → head value ≡ true → value < here))
-        × Spells it ((here, head) ∷ around) head (suc here) end body head
-        × Closes it Op.end_loop here end
-  loop_row (acts how) is = absurd (cc only (rw is at (acting_goes_on how)))
-  loop_row (leaves how) is = absurd (cc only (rw is at (leaving_opens_nothing how)))
-  loop_row (allocates other _ _ _ _) is = absurd (cc only (other, is))
-  loop_row (encloses other _ _) is = absurd (cc only (other, is))
-  loop_row (repeats _ fewer body ending) _ = (_, _, _, (refl, refl), fewer, body, ending)
-  loop_row (tests (other, _, _) _ _ _ _ _) is = absurd (cc only (other, is))
-  loop_row (switches (other, _) _ _) is = absurd (cc only (other, is))
+pub finds_field : (old : State) (s : Handle) (term variant index : ℕ) (found : prelude-Option ℕ)
+    → Places old.s s term variant index found
+    → FindsField old
+        (both (record old.r { l.is_supported = old.r.l.is_supported && is_some found }) s)
+        term variant index
+        (get_or found 0)
+finds_field old s _ variant index found places = record {
+  keeps = refl;
+  reads = record {
+    is_kept = places.is_kept;
+    follows = λ program ready.
+        still_follows old.r.own (specializer_in old.s) (specializer_in s) program ready
+          (places.is_kept.each program ready).1.grows;
+    same = (refl, refl);
+    was_supported = λ is. grind_qf only is;
+    claim = λ source about is _.
+        let (offset, is_it) = some_offset found (grind_qf only is) in
+        let (own, has, placed) = rw is_it at (places.offset source.program about.is_ready) in
+        record {
+          holds = (own, has,
+              rw is_it (
+                field_is source.program.declarations own variant index offset
+                  (is_for_x86 about.is_ready) placed));
+        };
+  };
+}
+  where
+    some_offset : (it : prelude-Option ℕ) → is_some it ≡ true → (offset : ℕ) × (it ≡ Some offset)
+    some_offset (Some offset) _ = (offset, refl)
+    some_offset None never = absurd (cc only never)

@@ -1,227 +1,193 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! MIR's two kinds of float. See `Floats.antt`.
-//!
-//! The host does the arithmetic, as an `f64`. That has more than twice the precision of an
-//! `f32`, so rounding a sum, product, quotient or root a second time gives the right `f32`.
+//! The mathematical integers, and the ranges of the integer types. See `Integer.antt` and
+//! `Value.antt`.
 
-// Its floats may be NaNs.
-#![dialect(Rust)]
+use mir::IntTy;
+use std::cmp::Ordering;
 
-ghost { from Rattle.layout.specs.Handles use is_scalar };
+/// A natural number of 256 bits.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[total]
+struct Magnitude {
+    high: u128,
+    low: u128,
+}
 
-use crate::choices::Choices;
-use crate::language::integer::Integer;
-use crate::outcome::{Fault, require};
-use mir::{Format, Mode, Ty};
-use std::lang::rust::native::{Eq, Ord, PartialEq, PartialOrd};
+impl Magnitude {
+    fn new(low: u128) -> Magnitude {
+        Magnitude { high: 0, low }
+    }
 
-pub(crate) type Number = f64;
+    fn add(self, other: Magnitude) -> Magnitude {
+        let (low, carry) = self.low.overflowing_add(other.low);
+        let (high, _) = self.high.carrying_add(other.high, carry);
+        Magnitude { high, low }
+    }
 
+    fn sub(self, other: Magnitude) -> Magnitude {
+        let (low, borrow) = self.low.overflowing_sub(other.low);
+        let (high, _) = self.high.borrowing_sub(other.high, borrow);
+        Magnitude { high, low }
+    }
+
+    /// Shifts by at most 128.
+    fn shr(self, amount: u32) -> Magnitude {
+        let carried = self.high.unbounded_shl(128u32.saturating_sub(amount));
+        Magnitude {
+            high: self.high.unbounded_shr(amount),
+            low: self.low.unbounded_shr(amount) | carried,
+        }
+    }
+}
+
+/// An integer that is wide enough for the exact result of any one operator.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[total]
-pub(crate) struct FloatTy {
-    pub(crate) format: Format,
-    pub(crate) is_maybe_nan: bool,
+pub(crate) struct Integer {
+    is_negative: bool,
+    magnitude: Magnitude,
 }
 
-/// A `float` or a `maybe_nan`. The NaN that has no bits is kept as the canonical NaN.
-#[derive(Clone, Copy)]
-pub(crate) struct Float {
-    ty: FloatTy,
-    bits: u64,
+/// The number whose bits are all set, at this type's width.
+fn all_ones(ty: IntTy) -> u128 {
+    !u128::MAX.unbounded_shl(ty.width())
 }
 
-fn sign_bit(format: Format) -> u64 {
-    match format {
-        Format::Binary32 => 1 << 31,
-        Format::Binary64 => 1 << 63,
-    }
-}
-
-fn infinity_bits(format: Format) -> u64 {
-    to_bits(format, f64::INFINITY)
-}
-
-fn from_bits(format: Format, bits: u64) -> Number {
-    match format {
-        Format::Binary32 => f32::from_bits((bits & 0xffff_ffff) as u32) as f64,
-        Format::Binary64 => f64::from_bits(bits),
-    }
-}
-
-/// Rounds to the format. Every NaN becomes the canonical one.
-fn to_bits(format: Format, number: Number) -> u64 {
-    match format {
-        Format::Binary32 if number.is_nan() => 0x7fc0_0000,
-        Format::Binary64 if number.is_nan() => 0x7ff8_0000_0000_0000,
-        Format::Binary32 => (number as f32).to_bits() as u64,
-        Format::Binary64 => number.to_bits(),
-    }
-}
-
-/// Whether the format has every integer up to this one's magnitude.
-pub(crate) fn has_no_gaps_to(format: Format, integer: Integer) -> bool {
-    match format {
-        Format::Binary32 => integer.magnitude() <= 1 << 24,
-        Format::Binary64 => integer.magnitude() <= 1 << 53,
-    }
-}
-
-/// Rounds only once, which going through an `f64` wouldn't.
-pub(crate) fn nearest(format: Format, integer: Integer) -> Number {
-    let magnitude: Number = match format {
-        Format::Binary32 => integer.magnitude() as f32 as f64,
-        Format::Binary64 => integer.magnitude() as f64,
-    };
-    if integer.is_negative() {
-        -magnitude
-    } else {
-        magnitude
-    }
-}
-
-/// This also has to round only once.
-pub(crate) fn mul_add(format: Format, a: Number, b: Number, c: Number) -> Number {
-    match format {
-        Format::Binary32 => (a as f32).mul_add(b as f32, c as f32) as f64,
-        Format::Binary64 => a.mul_add(b, c),
-    }
-}
-
-/// Drops the fraction, and stops just past the range of every type. A NaN has no such integer.
-pub(crate) fn truncate(number: Number) -> Option<Integer> {
-    if number.is_nan() {
-        return None;
-    }
-
-    // No float is exactly `u128::MAX`, so only one that saturates gives it.
-    let magnitude = number.abs() as u128;
-    let whole = Integer::new(false, magnitude).add(Integer::natural(
-        (magnitude == u128::MAX) as u64,
-    ));
-    Some(if number < 0.0 { whole.neg() } else { whole })
-}
-
-impl FloatTy {
-    pub(crate) fn plain(format: Format) -> FloatTy {
-        FloatTy {
-            format,
-            is_maybe_nan: false,
+impl Integer {
+    fn with_sign(is_negative: bool, magnitude: Magnitude) -> Integer {
+        Integer {
+            is_negative: is_negative && magnitude != Magnitude::new(0),
+            magnitude,
         }
     }
 
-    pub(crate) fn maybe_nan(format: Format) -> FloatTy {
-        FloatTy {
-            format,
-            is_maybe_nan: true,
-        }
+    pub(crate) fn new(is_negative: bool, magnitude: u128) -> Integer {
+        Integer::with_sign(is_negative, Magnitude::new(magnitude))
     }
 
-    pub(crate) fn of(ty: Ty) -> Result<FloatTy, Fault> {
-        match ty {
-            Ty::Float(format) => Ok(FloatTy::plain(format)),
-            Ty::MaybeNan(format) => Ok(FloatTy::maybe_nan(format)),
-            _ => Err(Fault::InvalidOperands),
-        }
+    pub(crate) fn natural(magnitude: u64) -> Integer {
+        Integer::new(false, magnitude as u128)
     }
 
-    pub(crate) fn to_ty(self) -> Ty
-        ensures { is_scalar result ≡ true }
-    {
-        if self.is_maybe_nan {
-            Ty::MaybeNan(self.format)
+    /// Reads the low bits as two's complement.
+    #[inline]
+    pub(crate) fn from_bits(ty: IntTy, bits: u128) -> Integer {
+        let mask = all_ones(ty);
+        if ty.is_signed() && bits & mask > mask / 2 {
+            Integer::new(true, bits.wrapping_neg() & mask)
         } else {
-            Ty::Float(self.format)
+            Integer::new(false, bits & mask)
         }
     }
 
-    /// Operands have one format. If either is a `maybe_nan`, so is the result.
-    pub(crate) fn common(self, other: FloatTy) -> Result<FloatTy, Fault> {
-        require(self.format == other.format, Fault::InvalidOperands)?;
-        Ok(if self.is_maybe_nan { self } else { other })
-    }
-}
-
-impl Float {
-    /// Rounds to the type.
-    pub(crate) fn new(ty: FloatTy, number: Number) -> Float {
-        Float {
-            ty,
-            bits: to_bits(ty.format, number),
-        }
-    }
-
-    /// A `maybe_nan` forgets which NaN the bits are.
-    pub(crate) fn from_bits(ty: FloatTy, bits: u64) -> Float {
-        if ty.is_maybe_nan {
-            Float::new(ty, from_bits(ty.format, bits))
+    #[inline]
+    pub(crate) fn to_bits(self, ty: IntTy) -> u128 {
+        if self.is_negative {
+            self.magnitude.low.wrapping_neg() & all_ones(ty)
         } else {
-            Float { ty, bits }
+            self.magnitude.low & all_ones(ty)
         }
     }
 
-    /// The result of arithmetic. With `AnyNan` it is a `maybe_nan`, whose bits are chosen next.
-    pub(crate) fn from_arithmetic(mode: Mode, ty: FloatTy, number: Number) -> Result<Float, Fault> {
-        match mode {
-            Mode::Strict => {
-                require(ty.is_maybe_nan || !number.is_nan(), Fault::NanResult)?;
-                Ok(Float::new(ty, number))
-            }
-            Mode::AnyNan => Ok(Float::new(FloatTy::maybe_nan(ty.format), number)),
-            Mode::Wrapping | Mode::Saturating => Err(Fault::InvalidOperands),
+    #[inline]
+    pub(crate) fn wrap(self, ty: IntTy) -> Integer {
+        Integer::from_bits(ty, self.to_bits(ty))
+    }
+
+    #[inline]
+    pub(crate) fn fits(self, ty: IntTy) -> bool {
+        self.wrap(ty) == self
+    }
+
+    pub(crate) fn clamp(self, ty: IntTy) -> Integer {
+        if self.fits(ty) {
+            return self;
+        }
+
+        let largest = if ty.is_signed() {
+            all_ones(ty) / 2
+        } else {
+            all_ones(ty)
+        };
+        Integer::from_bits(ty, if self.is_negative { !largest } else { largest })
+    }
+
+    pub(crate) fn is_negative(self) -> bool {
+        self.is_negative
+    }
+
+    /// This saturates, which it never does for a value of some type.
+    pub(crate) fn magnitude(self) -> u128 {
+        if self.magnitude.high == 0 {
+            self.magnitude.low
+        } else {
+            u128::MAX
         }
     }
 
-    pub(crate) fn ty(self) -> FloatTy {
-        self.ty
-    }
-
-    pub(crate) fn number(self) -> Number {
-        from_bits(self.ty.format, self.bits)
-    }
-
-    /// Only the NaN of a `maybe_nan` has none.
-    pub(crate) fn bits(self) -> Option<u64> {
-        if self.ty.is_maybe_nan && self.number().is_nan() {
+    pub(crate) fn to_u64(self) -> Option<u64> {
+        if self.is_negative {
             None
         } else {
-            Some(self.bits)
+            u64::try_from(self.magnitude()).ok()
         }
     }
 
-    /// Gives that NaN any NaN's bits, even a signaling one's.
-    pub(crate) fn choose_bits(self, choices: &mut Choices) -> u64 {
-        if let Some(bits) = self.bits() {
-            return bits;
+    pub(crate) fn compare(self, other: Integer) -> Ordering {
+        match (self.is_negative, other.is_negative) {
+            (false, false) => self.magnitude.cmp(&other.magnitude),
+            (false, true) => Ordering::Greater,
+            (true, false) => Ordering::Less,
+            (true, true) => other.magnitude.cmp(&self.magnitude),
         }
+    }
 
-        choices.has_chosen_nan = true;
-        let sign = sign_bit(self.ty.format);
-        let bits = choices.bits() & (sign | sign.wrapping_sub(1)) | infinity_bits(self.ty.format);
-        let is_nan = from_bits(self.ty.format, bits).is_nan();
-        if is_nan && !choices.has_one_nan && choices.one_in(2) {
-            bits
+    pub(crate) fn neg(self) -> Integer {
+        Integer::with_sign(!self.is_negative, self.magnitude)
+    }
+
+    pub(crate) fn abs(self) -> Integer {
+        Integer::with_sign(false, self.magnitude)
+    }
+
+    #[inline]
+    pub(crate) fn add(self, other: Integer) -> Integer {
+        if self.is_negative == other.is_negative {
+            Integer::with_sign(self.is_negative, self.magnitude.add(other.magnitude))
+        } else if self.magnitude >= other.magnitude {
+            Integer::with_sign(self.is_negative, self.magnitude.sub(other.magnitude))
         } else {
-            self.bits
+            Integer::with_sign(other.is_negative, other.magnitude.sub(self.magnitude))
         }
     }
 
-    pub(crate) fn is_sign_negative(self) -> bool {
-        self.bits & sign_bit(self.ty.format) != 0
+    pub(crate) fn sub(self, other: Integer) -> Integer {
+        self.add(other.neg())
     }
 
-    /// Keeps every other bit, even of a NaN.
-    pub(crate) fn with_sign(self, is_negative: bool) -> Float {
-        let sign = sign_bit(self.ty.format);
-        Float::from_bits(
-            self.ty,
-            if is_negative {
-                self.bits | sign
-            } else {
-                self.bits & !sign
-            },
+    pub(crate) fn mul(self, other: Integer) -> Integer {
+        let (low, high) = self.magnitude().carrying_mul(other.magnitude(), 0);
+        Integer::with_sign(
+            self.is_negative != other.is_negative,
+            Magnitude { high, low },
         )
+    }
+
+    /// Rounds toward zero.
+    pub(crate) fn checked_div(self, other: Integer) -> Option<Integer> {
+        let quotient = self.magnitude().checked_div(other.magnitude())?;
+        Some(Integer::new(self.is_negative != other.is_negative, quotient))
+    }
+
+    /// Divides by a power of two, and rounds down.
+    pub(crate) fn shr(self, amount: u32) -> Integer {
+        let one = Magnitude::new(1);
+        if self.is_negative {
+            Integer::with_sign(true, self.magnitude.sub(one).shr(amount).add(one))
+        } else {
+            Integer::with_sign(false, self.magnitude.shr(amount))
+        }
     }
 }

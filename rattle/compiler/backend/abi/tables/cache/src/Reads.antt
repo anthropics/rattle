@@ -1,287 +1,204 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The cache has what compiled code reads.
+-- Each listing binds its labels once, and how assembling one makes and binds them.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from RattleDenotation.Expressions use impl_of
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Layout.Scalars use scalar_layout
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Impl
-from RattleLanguage.Types use
-    Concrete, Declarations, a_const, array_of, as_const, instance_of, maybe_uninit_of, no_args,
-    scalar, simd_of, witness_of
-from RattleTableRuntime.Contents use is_witness_value
-from RattleTableRuntime.Keys use Position, a_part, head_for, location
-from RattleTableRuntime.Proofs.Adopt use bare_head
-from RattleTableRuntime.Proofs.Heads use with_depth
-from RattleTableRuntime.Proofs.Sharing use has_part_word
-from RattleTableRuntime.Proofs.Steps.Decoding use same_inside
-from RattleTableRuntime.Proofs.Steps.Recipes use
-    argument_word, element_of_map, has_arguments, moved_word, recipe_fits, witness_at
-from RattleTableRuntime.Proofs.Steps.Started use
-    has_first_slot, slot_address, started_if_filled, started_with_no_slots
-from RattleTableRuntime.Proofs.Tables use
-    IsInCache, const_word, constant_type, content_of, inspect_table, own_word, table_fits
-from RattleTableRuntime.Proofs.Words use global_is_inside, link_is_inside
-from RattleTableRuntime.Protocol use
-    HasPosition, IsCache, a_constant_word, a_global, a_root, of_block, word_of
-from RattleTables.Encoding use
-    IsConstantAt, IsConstantTable, IsLinked, are_globals, is_plain_function, is_plain_type,
-    is_scalar, is_zero
-from RattleTables.Executable use Executable, IsSharedWord, number_at
-from RattleTables.Format use const_head, constant_head, first_argument, first_part, uncallable_head
-from RattleTables.Metadata use is_scalar_type
-from RattleTables.Prepared use address_of
-from RattleTables.Proofs.Growing use still_has_layout
-from RattleTables.Proofs.Lists use holds_at
-from RattleTables.Reads use
-    AreTables, HasSlots, IsAwaited, IsTable, IsValue, first_slot, vtable_part
-from RattleTables.Recipe use IsRecipeOf, Recipe
-from RattleTables.Requests use in_slot
-from RattleTables.Steps use arguments_of, scalars
-from RattleTables.Stored use Tables
-from RattleTables.Table use
-    Item, Table, descriptor, fields_of, function_item, globals, or_zero, scope_table, uncallable,
-    value_table, vtable, word_at
-from RattleTables.View use PointsTo
-from native.List use get_elem?, length
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Draft, Label
+from Rattle.assembler.specs.Labels use
+    Closes, IsComplete, IsOpen, Opens, Settles, is_among, open_labels, without
+from Rattle.assembler.specs.Lemmas.Labels use among-here, among-later, without-first
+from Rattle.table_listings.types use Bind, Line
+from Rattle.tables.specs.Labels use
+    AreNamed, Awaits, HasNamed, IsLabeled, are_aimed, are_distinct, binds, is_aimed, is_labeled,
+    label_in, label_of
+from Rattle.tables.specs.Listings use listed
+from Rattle.tables.specs.Object use IsListingAt
+from RattleLanguage.Options use all
+from RattleLists.Cases use both_true
+from RattleLists.Elements use at_below, at_other, at_set, or_is, passes_at
+from RattleLists.Ends use same_ends
+from RattleTableAssembly.Compile use power_of_two
+from RattleTableAssembly.Listings use listings, number_of
+from native.Bool use ltb
+from native.Decide use ℕ_discrete
+from native.List use drop, get_or, length, set
 from std.Bool use false, true
-from std.Logic use inl, inr
-from std.Option use none, none-ne-some, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], map, reverse, reverse-cons, ◌++◌, ◌∷◌
+from std.Option use Option, some as Some
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-has_an_impl : (declarations : Declarations) (impl : Impl) (value : Concrete)
-    → impl_of declarations value ≡ some impl
-    → is_witness_value value ≡ true
-has_an_impl _ _ (witness_of _ _) _ = refl
-has_an_impl _ _ (scalar _) wrong = absurd (none-ne-some _ wrong)
-has_an_impl _ _ (array_of _ _) wrong = absurd (none-ne-some _ wrong)
-has_an_impl _ _ (simd_of _ _) wrong = absurd (none-ne-some _ wrong)
-has_an_impl _ _ (maybe_uninit_of _) wrong = absurd (none-ne-some _ wrong)
-has_an_impl _ _ (a_const _) wrong = absurd (none-ne-some _ wrong)
-has_an_impl _ _ (instance_of _ _) wrong = absurd (none-ne-some _ wrong)
+-- ## The listings
 
-is_no_scalar : (executable : Executable) (head : ℕ) (value : Concrete)
-    → is_scalar_type value ≡ true
-    → ¬ (head_for executable (value_table value) ≡ some head)
-is_no_scalar _ _ (scalar _) _ = none-ne-some _
-is_no_scalar _ _ (witness_of _ _) wrong = absurd (grind_qf only wrong)
-is_no_scalar _ _ (array_of _ _) wrong = absurd (grind_qf only wrong)
-is_no_scalar _ _ (simd_of _ _) wrong = absurd (grind_qf only wrong)
-is_no_scalar _ _ (maybe_uninit_of _) wrong = absurd (grind_qf only wrong)
-is_no_scalar _ _ (a_const _) wrong = absurd (grind_qf only wrong)
-is_no_scalar _ _ (instance_of _ _) wrong = absurd (grind_qf only wrong)
+all_are_labeled : all (λ code. is_labeled (listed code [])) listings ≡ true
+unfolding listings number_of power_of_two
+all_are_labeled = refl
 
-mod _ {executable : Executable} {tables : Tables} (linked : IsLinked executable)
-    (is_cache : IsCache linked tables) where
-  can_read : {address : ℕ} {table : Table} {position : Position}
-      → tables.view.table_at address ≡ some table
-      → HasPosition linked table position
-      → (at : ℕ) → at ≡ location table address position
-      → IsSharedWord executable at × (word_of executable tables at ≡ or_zero (tables.view.word at))
-  can_read is_table has_position _ same =
-      subst⁻¹
-        (λ at.
-          IsSharedWord executable at
-          × (word_of executable tables at ≡ or_zero (tables.view.word at)))
-        same (own_word linked is_cache is_table has_position)
+pub listing_is_labeled : (index : ℕ) (lines : List Line)
+    → index < length listings
+    → IsListingAt index lines
+    → IsLabeled lines
+listing_is_labeled index lines inside is_listing =
+    let (code, found) = at_below listings index inside in
+    subst⁻¹ IsLabeled (is_listing.same code found) (record {
+      holds = passes_at (λ it. is_labeled (listed it [])) listings index all_are_labeled found;
+    })
 
-  has_part : {address : ℕ} (witness : Concrete) (impl : Impl) (index : ℕ)
-      → tables.view.table_at address ≡ some (vtable witness)
-      → impl_of executable.program.declarations witness ≡ some impl
-      → index < length impl.parts
-      → HasPosition linked (vtable witness) (a_part index)
-  has_part witness impl index is_table found inside =
-      let own =
-        argument_word linked is_cache (vtable witness) is_table 0 (value_table witness) refl in
-      let it =
-        witness_at linked is_cache witness own.2
-          (has_an_impl executable.program.declarations impl witness found) in
-      let same : impl ≡ it.at.impl = same_inside (
-        sym found
-        ∙ ap (impl_of executable.program.declarations) it.is_witness
-        ∙ it.at.is_declared) in
-      has_part_word linked it index
-        (subst (λ (other : Impl). index < length other.parts) same inside)
+mod _ {lines : List Line} (labeled : IsLabeled lines) where
+  front : (are_distinct (binds lines) ≡ true) × (are_aimed (binds lines) lines ≡ true)
+  front = both_true _ _ (both_true _ (ltb (length lines) 4096) labeled.holds).0
 
-  -- A link may hold a mark while it is empty, but code never tests one.
-  pub awaited_word : (address : ℕ)
-      → IsAwaited executable tables.view address
-      → IsSharedWord executable address
-        × (word_of executable tables address ≡ or_zero (tables.view.word address))
-  awaited_word address (first_slot own table needs is_table has_needs some_slots is_at) =
-      can_read is_table
-        (has_first_slot linked is_cache own table needs is_table has_needs some_slots) address
-        (is_at ∙ slot_address linked own 0 table)
-  awaited_word address (vtable_part _ witness impl index is_table found inside is_at) =
-      can_read is_table (has_part witness impl index is_table found inside) address is_at
+  pub binds_once : are_distinct (binds lines) ≡ true
+  binds_once = front.0
 
-  has_slots : (address : ℕ) (table : Table)
-      → tables.view.table_at address ≡ some table
-      → HasSlots executable tables.view address table
-  has_slots address table is_table = record {
-    if_none = λ needs has_needs.
-        started_with_no_slots linked is_cache address table needs is_table has_needs;
-    if_any = λ needs has_needs some_slots.
-        let awaited : IsAwaited executable tables.view (address_of table address (in_slot 0)) =
-          first_slot address table needs is_table has_needs some_slots refl in
-        (inl ((awaited_word _ awaited).0, awaited),
-          λ is_set.
-            started_if_filled linked is_cache address table needs is_table has_needs some_slots
-              is_set.0 is_set.1);
-  }
+  pub aims_within : are_aimed (binds lines) lines ≡ true
+  aims_within = front.1
 
-  constant_value : {address : ℕ} (ty : Concrete)
-      → as_const ty ≡ none
-      → (layout_of executable.program.declarations ty ≡ none → is_scalar_type ty ≡ false)
-      → IsConstantTable executable address ty
-      → IsValue executable tables.view address ty
-  constant_value _ not_const if_none it = record {
-    if_const = λ _ same. absurd (none-ne-some _ (sym not_const ∙ ap as_const same));
-    head = constant_head;
-    has_head = is_cache.has_constants.word _ _ it.head;
-    if_scalar = λ _. refl;
-    if_constant = λ _. elim it.layout [
-      | inl has ↦ inl (still_has_layout is_cache.has_constants has)
-      | inr lacks ↦ inr (if_none lacks.0, is_cache.has_constants.word _ _ lacks.1)
-    ];
-  }
+  pub is_short : length lines < 4096
+  is_short =
+      let short = (both_true _ (ltb (length lines) 4096) labeled.holds).1 in grind_qf only short
 
-  constant_table : {address : ℕ} {table : Table}
-      → IsConstantAt executable address table
-      → HasSlots executable tables.view address table
-      → IsTable executable tables.view address table
-  constant_table (is_scalar index ty found is_at) _ =
-      constant_value (scalar ty) refl
-        (λ lacks.
-          let wrong =
-            sym (
-              holds_at (λ own. is_some (scalar_layout executable.program.declarations.target own))
-                scalars refl index found)
-            ∙ ap is_some lacks in
-          wrong)
-        (subst⁻¹ (λ at. IsConstantTable executable at (scalar ty)) is_at
-          (linked.has_scalar index ty found))
-  constant_table {address} (is_zero is_at) _ = record {
-    head = const_head;
-    has_head =
-        is_cache.has_constants.word address _
-          (ap (number_at executable 8) is_at ∙ linked.has_zero.0);
-    if_const = λ n same. const_word linked is_cache n (
-        is_cache.has_constants.table_at _ _ (linked.all_constants address _ (is_zero is_at)) ∙ λ i.
-        some (value_table (same i)));
-    if_scalar = λ wrong. absurd (grind_qf only wrong);
-    if_constant = λ wrong. absurd (omega only wrong);
-  }
-  constant_table (is_plain_type id _ _ found plain has is_at) _ =
-      constant_value (instance_of id no_args) refl (λ _. refl)
-        (subst⁻¹ (λ at. IsConstantTable executable at (instance_of id no_args)) is_at
-          (constant_type linked found plain has).0)
-  constant_table {address} (is_plain_function id found) slots =
-      let it = linked.has_descriptor id address found in
-      record {
-        code = (it.0, record { choice = 0; id = id; is_chosen = refl; is_at = it.1 },
-            is_cache.has_constants.word _ _ it.2);
-        arguments = λ _ _ wrong. absurd (grind_qf only wrong);
-        slots = slots;
-        has_needs = λ wrong. absurd (omega only wrong);
-      }
-  constant_table (are_globals _ _) slots = slots
+distinct_rest : (line : Line) (rest : List Line)
+    → are_distinct (binds (line ∷ rest)) ≡ true
+    → are_distinct (binds rest) ≡ true
+distinct_rest (Bind _) rest once = (both_true _ (are_distinct (binds rest)) once).1
+distinct_rest _ _ once = once
 
-  points_to : {address : ℕ} (table : Table)
-      → tables.view.table_at address ≡ some table
-      → (index : ℕ) (value : Concrete)
-      → get_elem? (arguments_of table) index ≡ some (value_table value)
-      → PointsTo tables.view (word_at address (first_argument + index)) value
-  points_to table is_table index value found =
-      let it = argument_word linked is_cache table is_table index (value_table value) found in
-      (it.0, moved_word linked is_cache omega it.1, it.2)
+pub distinct_from : (position : ℕ) (lines : List Line)
+    → are_distinct (binds lines) ≡ true
+    → are_distinct (binds (drop position lines)) ≡ true
+distinct_from zero _ once = once
+distinct_from (suc _) [] once = once
+distinct_from (suc position) (line ∷ rest) once =
+    distinct_from position rest (distinct_rest line rest once)
 
-  recipe_has_needs : {item : Item} {recipe : Recipe}
-      → IsRecipeOf executable item recipe
-      → (id : ℕ) → item ≡ function_item id
-      → is_some (executable.needs item) ≡ true
-  recipe_has_needs (IsRecipeOf.for_code _ found _ _) _ _ = ap is_some found
-  recipe_has_needs (IsRecipeOf.for_type _ _ _) _ wrong = absurd (cc only wrong)
-  recipe_has_needs (IsRecipeOf.for_impl _ _ _) _ wrong = absurd (cc only wrong)
+pub aimed_at : (bound : List ℕ) (lines : List Line) (index : ℕ) (default : Line)
+    → are_aimed bound lines ≡ true
+    → index < length lines
+    → is_aimed bound (get_or lines index default) ≡ true
+aimed_at bound lines index default each inside =
+    let (line, found) = at_below lines index inside in
+    ap (is_aimed bound) (or_is lines index default found)
+    ∙ passes_at (is_aimed bound) lines index each found
 
-  cached_table : {address : ℕ} (table : Table)
-      → tables.view.table_at address ≡ some table
-      → IsInCache linked is_cache address table
-      → IsTable executable tables.view address table
-  cached_table (value_table value) is_table it =
-      let is_set =
-        (with_depth linked (value_table value) it.head 0 it.has_head omega
-          λ _. refl).is_head.fits.0 in
-      record {
-        if_const =
-            λ n same. const_word linked is_cache n (is_table ∙ λ i. some (value_table (same i)));
-        head = _;
-        has_head = it.head_word.0;
-        if_scalar = λ is_one. absurd (is_no_scalar executable it.head value is_one it.has_head);
-        if_constant = λ wrong. absurd (omega only (wrong, is_set));
-      }
-  cached_table {address} (vtable witness) is_table _ = record {
-    has_witness = points_to (vtable witness) is_table 0 witness refl;
-    too_deep = λ impl index found inside lacks.
-        let awaited : IsAwaited executable tables.view (word_at address (first_part + index)) =
-          vtable_part address witness impl index is_table found inside refl in
-        (inl ((awaited_word _ awaited).0, awaited),
-          λ is_set. none-ne-some _ (
-            sym lacks
-            ∙ (content_of linked is_cache is_table
-                (has_part witness impl index is_table found inside) is_set.1).plays.1.1));
-  }
-  cached_table {address} (descriptor callee) is_table it = record {
-    code = (it.code.0, it.code.1,
-        it.code.2 (omega only (linked.targets_fit _ it.code.0 (inl it.code.1.is_at))));
-    arguments = λ index value found. points_to (descriptor callee) is_table index value (
-        element_of_map value_table callee.generic_args index ∙ λ i.
-        bind (found i) λ own. some (value_table own));
-    slots = has_slots address _ is_table;
-    has_needs = λ _.
-        let item = function_item callee.id in
-        let (recipe, found, _) = bind_found (executable.recipe_address item) _ it.has_head in
-        recipe_has_needs (linked.has_recipe item recipe found).0 callee.id refl;
-  }
-  cached_table uncallable is_table it =
-      (bare_head linked is_cache uncallable_head is_table refl refl,
-        it.code.2 (omega only (it.code.1, linked.overflow_fits)) ∙ ap some it.code.1)
-  cached_table {address} (globals _) is_table _ = has_slots address _ is_table
-  cached_table {address} (fields_of _) is_table _ = has_slots address _ is_table
-  cached_table {address} (scope_table _ _ _) is_table _ = has_slots address _ is_table
+-- ## Making labels
 
-  pub cache_has_tables : AreTables executable tables.view
-  cache_has_tables = record {
-    is_placed = linked.is_placed;
-    words = λ address n has.
-        let it = is_cache.words address n has in
-        (it.0,
-          elim it.1 [
-            | a_constant_word constant ↦ inr constant
-            | a_root root _ ↦
-                let inside = link_is_inside linked is_cache address (inl root) in
-                inl (inside.2, inl (omega only inside, inside.1))
-            | of_block table block has_block within aligned _ ↦
-                let fits = (is_cache.blocks table block has_block).fits in
-                inl (aligned, inl (omega only (fits, within), omega only (fits, within, aligned)))
-            | a_global item table index found low high is_at _ ↦
-                let inside = global_is_inside linked item table index found low high in
-                inl (omega only (is_at, inside),
-                  inr (omega only (is_at, inside), omega only (is_at, inside)))
-          ]);
-    tables = λ address table is_table.
-        let fits = table_fits linked is_cache is_table in
-        (fits.0, fits.1,
-          elim (inspect_table linked is_cache is_table) [
-            | inl constant ↦ constant_table constant (has_slots address table is_table)
-            | inr it ↦ cached_table table is_table it
-          ]);
-    has_globals = λ item address found.
-        is_cache.has_constants.table_at _ _
-          (linked.all_constants address _ (are_globals item found));
-    is_unique = λ a b value. is_cache.is_unique (value_table value) a b;
-  }
+mod _ (named : List (Option Label)) (number : ℕ) (label : Label) where
+  own_label : number < length named → label_of (set named number (Some label)) number ≡ label
+  own_label inside = ap label_in (at_set named number (Some label) inside)
+
+  other_labels : (numbers : List ℕ)
+      → is_among number numbers ≡ false
+      → map (label_of (set named number (Some label))) numbers ≡ map (label_of named) numbers
+  other_labels [] _ = refl
+  other_labels (first ∷ rest) is_new =
+      let apart = among-later number first rest in
+      let same =
+        ap label_in (at_other named number first (Some label) (grind_qf only (is_new, apart))) in
+      let others = other_labels rest (grind_qf only (is_new, apart)) in λ i. same i ∷ others i
+
+  mod _ (old new : Draft) (numbers : List ℕ) (inside : number < length named)
+      (is_new : is_among number numbers ≡ false) (opens : Opens old new label) where
+    awaits_one_more : (unbound : List Label)
+        → Awaits old named unbound numbers
+        → Awaits new (set named number (Some label)) (unbound ++ [ label ]) (number ∷ numbers)
+    awaits_one_more unbound awaits =
+        let labels = map (label_of named) numbers in
+        let same : label ∷ labels
+            ≡ map (label_of (set named number (Some label))) (number ∷ numbers) =
+          λ i. sym (own_label inside) i ∷ sym (other_labels numbers is_new) i in
+        record {
+          are_open = opens.0 ∙ ap (label ∷◌) awaits.are_open ∙ same;
+          are_stacked =
+              ap (◌++ [ label ]) awaits.are_stacked
+              ∙ sym (reverse-cons label labels)
+              ∙ ap reverse same;
+        }
+
+    names_one_more :
+        AreNamed old named numbers → AreNamed new (set named number (Some label)) (number ∷ numbers)
+    names_one_more are_named other is_in = elim (ℕ_discrete other number) [
+      | yes same ↦
+          let found = at_set named number (Some label) inside in
+          let own = own_label inside in
+          rw same (record {
+            found = found ∙ ap (λ it. Some (Some it)) (sym own);
+            is_made = omega only (own, opens.1, opens.2);
+          })
+      | no apart ↦
+          let it =
+            are_named other (grind_qf only (is_in, apart, among-later other number numbers)) in
+          let found = at_other named number other (Some label) apart in
+          let kept = ap label_in found in
+          record {
+            found = found ∙ it.found ∙ ap (λ it. Some (Some it)) (sym kept);
+            is_made = omega only (kept, it.is_made, opens.1, opens.2);
+          }
+    ]
+
+pub names_line :
+    (old new : Draft) (named : List (Option Label)) (unbound : List Label) (number : ℕ)
+    (label : Label) (rest : List Line)
+    → number < length named
+    → Opens old new label
+    → are_distinct (binds (Bind number ∷ rest)) ≡ true
+    → HasNamed old named unbound rest
+    → HasNamed new (set named number (Some label)) (unbound ++ [ label ]) (Bind number ∷ rest)
+names_line old new named unbound number label rest inside opens once has =
+    let is_new : is_among number (binds rest) ≡ false = grind_qf only once in
+    record {
+      awaits =
+          awaits_one_more named number label old new (binds rest) inside is_new opens unbound
+            has.awaits;
+      are_named =
+          names_one_more named number label old new (binds rest) inside is_new opens has.are_named;
+    }
+
+pub still_named : (old new : Draft) (named : List (Option Label)) (numbers : List ℕ)
+    → length old.labels ≤ length new.labels
+    → AreNamed old named numbers
+    → AreNamed new named numbers
+still_named old new named numbers more are_named number is_in =
+    let it = are_named number is_in in
+    record { found = it.found; is_made = omega only (it.is_made, more) }
+
+-- ## Binding them
+
+pub still_awaits :
+    (old new : Draft) {named : List (Option Label)} {unbound : List Label} {numbers : List ℕ}
+    → Settles old new
+    → Awaits old named unbound numbers
+    → Awaits new named unbound numbers
+still_awaits old new settles awaits = record {
+  are_open = settles.0 ∙ awaits.are_open;
+  are_stacked = awaits.are_stacked;
+}
+
+pub none_awaits : {draft : Draft} {named : List (Option Label)} {unbound : List Label}
+    → Awaits draft named unbound []
+    → IsComplete draft
+none_awaits awaits = awaits.are_open
+
+mod _ {old : Draft} {named : List (Option Label)} {unbound : List Label} {number : ℕ}
+    {numbers : List ℕ} (awaits : Awaits old named unbound (number ∷ numbers)) where
+  pub is_stacked : unbound ≡ reverse (map (label_of named) numbers) ++ [ label_of named number ]
+  is_stacked =
+      awaits.are_stacked ∙ reverse-cons (label_of named number) (map (label_of named) numbers)
+
+  mod _ (below : List Label) (top : Label) (popped : unbound ≡ below ++ [ top ]) where
+    pub top_is_next : top ≡ label_of named number
+    top_is_next = (same_ends _ _ _ _ (sym popped ∙ is_stacked)).1
+
+    pub top_is_open : IsOpen old top
+    top_is_open =
+        rw (awaits.are_open, top_is_next)
+          (among-here (label_of named number) (map (label_of named) numbers))
+
+    pub awaits_the_rest : (new : Draft) → Closes old new top → Awaits new named below numbers
+    awaits_the_rest new closes = record {
+      are_open =
+          let left = closes.0 ∙ ap (without top) awaits.are_open in
+          let next = label_of named number in
+          grind_qf only (left, top_is_next, without-first top next (map (label_of named) numbers));
+      are_stacked = (same_ends _ _ _ _ (sym popped ∙ is_stacked)).0;
+    }

@@ -1,101 +1,155 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How a clause reads the model of a struct or an enum.
+-- A ring is the types that reach each other through their fields. antt's data types can't recur inside a
+-- list, an option or a pair, so a ring's block of data types has its own copy of each that it needs.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from RattleDescriptions.Rings use Each, Leaf, at_leaf
-from RattleOwnership.Model use Model, left_of, number, pair, right_of, unlisted
-from RattleOwnership.References use variant_number
-from std.List use List, [], map, ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub Reader : Type 0 → Type 0
-Reader A = Model → A
+-- ---- Copies
 
-abbrev pub a_field : {X A : Type 0} → Reader X → (X → Reader A) → Reader A
-a_field read go_on fields = go_on (read (left_of fields)) (right_of fields)
+abbrev pub from_list : {A Copy : Type 0} → Copy → (A → Copy → Copy) → List A → Copy
+from_list nil _ [] = nil
+from_list nil cons (x ∷ rest) = cons x (from_list nil cons rest)
 
-abbrev pub making : {A : Type 0} → A → Reader A
-making value _ = value
+abbrev pub from_option : {A Copy : Type 0} → Copy → (A → Copy) → Option A → Copy
+from_option absent _ none = absent
+from_option _ present (some x) = present x
 
--- One reader of fields for each variant.
-pub data Cases (A : Type 0) : Type 0 where
-  last_case : Reader A → Cases A
-  next_case : Reader A → Cases A → Cases A
+abbrev pub from_pair : {A B Copy : Type 0} → (A → B → Copy) → A × B → Copy
+from_pair both x = both x.0 x.1
 
-abbrev pub case_at : {A : Type 0} → Cases A → (variant : ℕ) → Reader A
-case_at (last_case read) _ = read
-case_at (next_case read _) zero = read
-case_at (next_case _ rest) (suc k) = case_at rest k
+-- This is `back`, which is as it is written here, and which `view` undoes.
+abbrev pub copied : {A Copy : Type 0} (view : Copy → A) (back : A → Copy)
+    → ((x : A) → view (back x) ≡ x)
+    → (written : A → Copy) → back ≡ written
+    → A
+    → Copy
+copied _ back _ _ _ = back
 
-abbrev pub by_cases : {A : Type 0} → Cases A → Reader A
-by_cases each m = case_at each (variant_number m) (right_of m)
+-- Its second argument is a match on that type.
+abbrev pub matched : (A : Type 0) → (A → ℕ) → A → ℕ
+matched _ cases = cases
 
-abbrev pub model_size : Model → ℕ
-model_size (number _) = 0
-model_size (pair a b) = suc (model_size a + model_size b)
+-- ---- Lists of types
 
-abbrev pub to_a_depth : {A : Type 0} → A → (Reader A → Cases A) → (depth : ℕ) → Reader A
-to_a_depth fallback each (suc depth) (pair a b) =
-    by_cases (each λ m. to_a_depth fallback each depth m) (pair a b)
-to_a_depth fallback _ _ _ = fallback
+abbrev pub Leaf : List (Type 0) → ℕ → Type 0
+Leaf [] _ = Unit
+Leaf (first ∷ _) zero = first
+Leaf (_ ∷ rest) (suc i) = Leaf rest i
 
--- A type that recurs through another can't see how that one reads its parts, so its own reader
--- doesn't compute. `statements/src/Proofs/Reader.antt` has its equation. Any value will do as the fallback.
-unfoldable pub recursively : {A : Type 0} (fallback : A) → (Reader A → Cases A) → Reader A
-recursively fallback each m = to_a_depth fallback each (suc (model_size m)) m
+abbrev pub Each : (Has : Type 0 → Type 0) → List (Type 0) → Type 0
+Each _ [] = Unit
+Each Has (first ∷ rest) = Has first × Each Has rest
 
-abbrev pub list_reader : {A : Type 0} → Reader A → Reader (List A)
-list_reader f m = map f (unlisted m)
+abbrev pub at_leaf : {Has : Type 0 → Type 0} (R : Type 0 → Type 0)
+    → ((A : Type 0) → Has A → R A)
+    → R Unit
+    → (leaves : List (Type 0)) → Each Has leaves
+    → (i : ℕ) → R (Leaf leaves i)
+at_leaf _ _ beyond [] _ _ = beyond
+at_leaf _ member _ (first ∷ _) all zero = member first all.0
+at_leaf R member beyond (_ ∷ rest) all (suc i) = at_leaf R member beyond rest all.1 i
 
-abbrev pub Readers : (members : List (Type 0)) → Type 0
-Readers members = (i : ℕ) → Reader (Leaf members i)
+-- Unlike `Leaf`, this is empty beyond the list.
+abbrev pub Nth : List (Type 0) → ℕ → Type 0
+Nth [] _ = ⊥
+Nth (first ∷ _) zero = first
+Nth (_ ∷ rest) (suc i) = Nth rest i
 
-pub record Member (members : List (Type 0)) (A : Type 0) : Type 0 where
-  pub fallback : A
-  pub each : Readers members → Cases A
+-- One function for each member.
+abbrev pub Table : (members : List (Type 0)) → ((i : ℕ) → Nth members i → Type 0) → Type 0
+Table [] _ = Unit
+Table (first ∷ rest) P = ((x : first) → P 0 x) × Table rest λ i. P (suc i)
 
-abbrev pub member_at : (members types : List (Type 0))
-    → Each (Member members) types
-    → (i : ℕ) → Member members (Leaf types i)
-member_at members =
-    at_leaf {Has = Member members} (Member members) (λ _ it. it)
-      (record { fallback = tt; each = λ _. last_case (making tt) })
+abbrev pub by_member : (members : List (Type 0)) (P : (i : ℕ) → Nth members i → Type 0)
+    → Table members P
+    → (i : ℕ) (x : Nth members i) → P i x
+by_member [] _ _ _ x = absurd x
+by_member (_ ∷ _) _ table zero x = table.0 x
+by_member (_ ∷ rest) P table (suc i) x = by_member rest (λ j. P (suc j)) table.1 i x
 
-mod _ (members : List (Type 0)) (all : Each (Member members) members) where
-  abbrev pub all_to_a_depth : (depth : ℕ) → Readers members
-  all_to_a_depth zero i _ = (member_at members members all i).fallback
-  all_to_a_depth (suc _) i (number _) = (member_at members members all i).fallback
-  all_to_a_depth (suc depth) i (pair a b) =
-      by_cases ((member_at members members all i).each λ j m. all_to_a_depth depth j m) (pair a b)
+abbrev pub tabulated : (members : List (Type 0)) (P : (i : ℕ) → Nth members i → Type 0)
+    → ((i : ℕ) (x : Nth members i) → P i x)
+    → Table members P
+tabulated [] _ _ = tt
+tabulated (_ ∷ rest) P f = (f 0, tabulated rest (λ i. P (suc i)) λ i. f (suc i))
 
-  unfoldable pub mutually : Readers members
-  mutually i m = all_to_a_depth (suc (model_size m)) i m
+-- ---- One layer of a value
 
-pub record AgreeBelow {A : Type 0} (limit : ℕ) (f g : Reader A) : Type 0 where
-  pub on : (m : Model) → model_size m < limit → f m ≡ g m
+-- How a field holds members. A leaf holds none. Each of those two is given by its position in a list of types.
+pub data Form : Type 0 where
+  a_leaf a_member : ℕ → Form
+  in_list in_option : Form → Form
+  in_pair : Form → Form → Form
 
-abbrev pub CasesAgree : {A : Type 0} (limit : ℕ) → Cases A → Cases A → Type 0
-CasesAgree limit (last_case f) (last_case g) = AgreeBelow limit f g
-CasesAgree limit (next_case f rest) (next_case g more) =
-    AgreeBelow limit f g × CasesAgree limit rest more
-CasesAgree _ _ _ = ⊥
+-- Each variant's fields.
+abbrev pub Outline : Type 0
+Outline = List (List Form)
 
-abbrev pub ReadsParts : {A B : Type 0} → (Reader A → Cases B) → Type 0
-ReadsParts {A} each =
-    (limit : ℕ) (f g : Reader A) → AgreeBelow limit f g → CasesAgree limit (each f) (each g)
+abbrev pub on_either : {A B R : Type 0} → (A → R) → (B → R) → A ⊎ B → R
+on_either left _ (inl x) = left x
+on_either _ right (inr x) = right x
 
-pub record Unfolds {A : Type 0} (read : Reader A) (cases : Cases A) : Type 0 where
-  pub at : (k : ℕ) (fields : Model) → read (pair (number k) fields) ≡ case_at cases k fields
+abbrev pub list_weight : {A : Type 0} → (A → ℕ) → List A → ℕ
+list_weight _ [] = 0
+list_weight each (x ∷ rest) = each x + list_weight each rest
 
-mod _ (members : List (Type 0)) where
-  abbrev pub ReadsMembers : {A : Type 0} → (Readers members → Cases A) → Type 0
-  ReadsMembers each =
-      (limit : ℕ) (f g : Readers members)
-      → ((i : ℕ) → AgreeBelow limit (f i) (g i))
-      → CasesAgree limit (each f) (each g)
+abbrev pub option_weight : {A : Type 0} → (A → ℕ) → Option A → ℕ
+option_weight _ none = 0
+option_weight each (some x) = each x
 
-  abbrev pub AllRead : (types : List (Type 0)) → Each (Member members) types → Type 0
-  AllRead [] _ = Unit
-  AllRead (_ ∷ rest) all = ReadsMembers all.0.each × AllRead rest all.1
+abbrev pub Sizes : List (Type 0) → Type 0
+Sizes members = (i : ℕ) → Nth members i → ℕ
+
+mod _ (leaves members : List (Type 0)) where
+  abbrev pub At : Form → Type 0
+  At (a_leaf i) = Leaf leaves i
+  At (a_member i) = Nth members i
+  At (in_list inner) = List (At inner)
+  At (in_option inner) = Option (At inner)
+  At (in_pair left right) = At left × At right
+
+  -- The sum of the sizes of the members that it holds.
+  abbrev pub weight : Sizes members → (form : Form) → At form → ℕ
+  weight _ (a_leaf _) _ = 0
+  weight size (a_member i) x = size i x
+  weight size (in_list inner) x = list_weight (weight size inner) x
+  weight size (in_option inner) x = option_weight (weight size inner) x
+  weight size (in_pair left right) x = weight size left x.0 + weight size right x.1
+
+-- ---- Copies
+
+abbrev pub pair_of : {A B : Type 0} → A → B → A × B
+pair_of x y = (x, y)
+
+-- A generated case takes its λs for the constructor's arguments, so a path goes inside this.
+abbrev pub along : {A : Type 0} {x y : A} → x ≡ y → x ≡ y
+along path = path
+
+-- ---- One layer of a value
+
+abbrev pub pair_weight : {A B : Type 0} → (A → ℕ) → (B → ℕ) → A × B → ℕ
+pair_weight left right x = left x.0 + right x.1
+
+abbrev pub sum_of : ℕ → ℕ → ℕ
+sum_of one other = one + other
+
+abbrev pub one_more : ℕ → ℕ
+one_more = suc
+
+abbrev pub WeightAfter : {A Copy : Type 0} (view : Copy → A) → Type 0
+WeightAfter {A} _ = A → ℕ
+
+mod _ (leaves members : List (Type 0)) where
+  abbrev pub Row : List Form → Type 0
+  Row [] = Unit
+  Row (first ∷ rest) = (At leaves members) first × Row rest
+
+  abbrev pub Layer : Outline → Type 0
+  Layer [] = ⊥
+  Layer (first ∷ rest) = Row first ⊎ Layer rest

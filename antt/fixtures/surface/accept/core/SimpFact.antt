@@ -1,74 +1,90 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A side condition that is no path is proved by an instance of a lemma written in `simp`'s list (docs/elaborator/s4 §4.13,
--- "Side conditions"): by its bare name, by a hypothesis that is a function, listed or not, and where the condition is a negation.
--- The lemma's own premises are proved in turn, at most three lemmas deep.
+-- An entry of `simp`'s list that ends in a pair of converse functions, `A ↔ B`, is an equation between two types
+-- (docs/elaborator/s4 §4.13, "`↔` steps"). It is applied at the goal itself and wherever function types and
+-- record types `×` lead from there, and the term is made of `let`s, λs, record values, projections and the lemma's two halves: no
+-- path lies between the two types, which may stand at two universe levels (`levels`).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
 
 infix 4 ◌≡◌
 abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
 abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
 ap f p = λ i. f (p i)
 
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = ap suc (+-zero n)
+infix 1 ◌↔◌
+abbrev ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')
+A ↔ B = (A → B) × (B → A)
 
-abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
-+-suc zero k = refl
-+-suc (suc n) k = ap suc (+-suc n k)
+abbrev ↔-refl {ℓ} : {A : Type ℓ} → A ↔ A
+↔-refl = (λ a. a, λ a. a)
 
-infix 4 ◌≤◌
-data ◌≤◌ : ℕ → ℕ → Type 0 where
-  z≤ : (n : ℕ) → zero ≤ n
-  s≤ : (m n : ℕ) → m ≤ n → suc m ≤ suc n
+mod _ (P Q : ℕ → Type 0) (e : (n : ℕ) → P n ↔ Q n) (R : Type 0) (a b : ℕ) where
+  abbrev the-goal : Q a → P a
+  the-goal q = simp e q
 
-abbrev ≤-refl : (n : ℕ) → n ≤ n
-≤-refl zero = z≤ zero
-≤-refl (suc n) = s≤ n n (≤-refl n)
+  abbrev the-other-way : P a → Q a
+  the-other-way p = simp (← e) p
 
-abbrev ≤-step : (m n : ℕ) → m ≤ n → m ≤ suc n
-≤-step zero n h = z≤ (suc n)
-≤-step (suc m) zero h = elim h [ ]
-≤-step (suc m) (suc n) (s≤ _ _ h) = s≤ m (suc n) (≤-step m n h)
+  abbrev a-hypothesis : P a → Q a
+  a-hypothesis p = simp e at p
 
-abbrev max : ℕ → ℕ → ℕ
-max zero n = n
-max (suc m) zero = suc m
-max (suc m) (suc n) = suc (max m n)
+  -- the instance names the variable that the goal binds
+  abbrev a-codomain : ((n : ℕ) → Q n) → (n : ℕ) → P n
+  a-codomain h = simp e h
 
-abbrev max-right : (m n : ℕ) → m ≤ n → max m n ≡ n
-max-right zero n h = refl
-max-right (suc m) zero h = elim h [ ]
-max-right (suc m) (suc n) (s≤ _ _ h) = ap suc (max-right m n h)
+  abbrev a-domain : (Q a → Q b) → P a → P b
+  a-domain h = simp e h
 
-abbrev bare : (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
-bare f k = simp (max-right, ≤-refl) refl
+  abbrev a-domain-forth : (P a → P b) → Q a → Q b
+  a-domain-forth h = simp e at h
 
-abbrev hypothesis : (f g : ℕ → ℕ) (h : (x : ℕ) → x ≤ g x) (k : ℕ) → f (max k (g k)) ≡ f (g k)
-hypothesis f g h k = simp (max-right, h) refl
+  abbrev a-negation : ¬ Q a → ¬ P a
+  a-negation h = simp e h
 
-abbrev negated : (f g : ℕ → ℕ) (P : ℕ → Type 0) (e : (n : ℕ) → ¬ P n → g n ≡ n) (np : (n : ℕ) → ¬ P n) (k : ℕ) → f (g k) ≡ f k
-negated f g P e np k = simp (e, np) refl
+  abbrev fields : Q a × R × Q b → P a × R × P b
+  fields h = simp e h
 
-abbrev premise : (f : ℕ → ℕ) (k : ℕ) → f (max k (suc k)) ≡ f (suc k)
-premise f k = simp (max-right, ≤-step, ≤-refl) refl
+  -- each side of an `↔` stands at a domain and at a codomain
+  abbrev a-side : P a ↔ Q a
+  a-side = simp e ↔-refl
 
-abbrev three-deep : (f : ℕ → ℕ) (k : ℕ) → f (max k (suc (suc k))) ≡ f (suc (suc k))
-three-deep f k = simp (max-right, ≤-step, ≤-refl) refl
+  -- under a field that the later field's type mentions
+  abbrev under-a-field : (n : ℕ) × Q n → (n : ℕ) × P n
+  under-a-field h = simp e h
 
-abbrev not-listed : (f : ℕ → ℕ) (k n : ℕ) → k ≤ n → f (max k n) ≡ f n
-not-listed f k n h = simp max-right refl
+  abbrev under-a-field-forth : (n : ℕ) × R × P n → (n : ℕ) × R × Q n
+  under-a-field-forth h = simp e at h
+
+abbrev levels : (P : ℕ → Type 0) (Q : ℕ → Type 1) (e : (n : ℕ) → P n ↔ Q n) → ((n : ℕ) → Q n) → (n : ℕ) → P n
+levels P Q e h = simp e h
+
+-- a side may be a path type, and the steps go on until none fits
+abbrev pred : ℕ → ℕ
+pred zero = zero
+pred (suc n) = n
+
+abbrev suc-inj-iff : (m n : ℕ) → (suc m ≡ suc n) ↔ (m ≡ n)
+suc-inj-iff m n = (λ p. ap pred p, λ p. ap suc p)
+
+abbrev three : (m n : ℕ) → m ≡ n → suc (suc (suc m)) ≡ suc (suc (suc n))
+three m n h = simp suc-inj-iff h
+
+-- A call that stands for a function type is tried whole before it is opened. Were its parts tried first, `mem-single` would
+-- rewrite inside `Sub (single a) t`, and `single-sub` would never fit.
+abbrev Sub : (ℕ → Type 0) → (ℕ → Type 0) → Type 0
+Sub s t = (x : ℕ) → s x → t x
+
+abbrev single : ℕ → ℕ → Type 0
+single a x = x ≡ a
+
+abbrev whole : (E : ℕ → ℕ → Type 0) (mem-single : (a x : ℕ) → single a x ↔ E x a) (single-sub : (a : ℕ) (t : ℕ → Type 0) → Sub (single a) t ↔ t a) (a : ℕ) (t : ℕ → Type 0) → t a → Sub (single a) t
+whole E mem-single single-sub a t h = simp (mem-single, single-sub) h
+
+-- the proof of a side condition is the variable of the domain as it stood, though the domain is rewritten too
+abbrev conditional : (P Q Pos Neg : ℕ → Type 0) (c : (n : ℕ) → Pos n → (P n ↔ Q n)) (d : (n : ℕ) → Pos n ↔ Neg n) (a : ℕ) → (Pos a → P a) → Neg a → Q a
+conditional P Q Pos Neg c d a h = simp (c, d) at h

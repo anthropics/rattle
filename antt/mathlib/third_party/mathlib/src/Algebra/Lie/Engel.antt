@@ -1,801 +1,450 @@
--- Copyright (c) 2022 Oliver Nash. All rights reserved.
+-- Copyright (c) 2024 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Engel's theorem
+-- # Engel subalgebras
 --
--- This file contains a proof of Engel's theorem providing necessary and sufficient conditions for
--- Lie algebras and Lie modules to be nilpotent.
+-- This file defines Engel subalgebras of a Lie algebra and provides basic related properties.
 --
--- The key result `LieModule.IsNilpotent.iff_forall` says that if `M` is a Lie module of a
--- Noetherian Lie algebra `L`, then `M` is nilpotent iff the image of L → End(M) consists of
--- nilpotent elements. In the special case that we have the adjoint representation `M ≡ L`, this
--- says that a Lie algebra is nilpotent iff ad x : End(L) is nilpotent for all `x : L`.
+-- The Engel subalgebra `LieSubalgebra.engel R x` consists of
+-- all `y : L` such that `(ad R L x) ^ n` kills `y` for some `n`.
 --
--- Engel's theorem is true for any coefficients (i.e., it is really a theorem about Lie rings) and
--- so we work with coefficients in any commutative ring `R` throughout.
+-- ## Main results
 --
--- On the other hand, Engel's theorem is not true for infinite-dimensional Lie algebras and so a
--- finite-dimensionality assumption is required. We prove the theorem subject to the assumption
--- that the Lie algebra is Noetherian as an `R`-module, though actually we only need the slightly
--- weaker property that the relation `>` is well-founded on the complete lattice of Lie subalgebras.
+-- Engel subalgebras are self-normalizing (`LieSubalgebra.normalizer-engel`), and minimal ones are
+-- nilpotent, hence Cartan subalgebras.
 --
--- ## Remarks about the proof
---
--- Engel's theorem is usually proved in the special case that the coefficients are a field, and uses
--- an inductive argument on the dimension of the Lie algebra. One begins by choosing either a
--- maximal proper Lie subalgebra (in some proofs) or a maximal nilpotent Lie subalgebra (in other
--- proofs, at the cost of obtaining a weaker end result).
---
--- Since we work with general coefficients, we cannot induct on dimension and an alternate approach
--- must be taken. The key ingredient is the concept of nilpotency, not just for Lie algebras, but
--- for Lie modules. Using this concept, we define an _Engelian Lie algebra_ `LieAlgebra.IsEngelian`
--- to be one for which a Lie module is nilpotent whenever the action consists of nilpotent
--- endomorphisms. The argument then proceeds by selecting a maximal Engelian Lie subalgebra and
--- showing that it cannot be proper.
---
--- The first part of the traditional statement of Engel's theorem consists of the statement that if
--- `M` is a non-trivial `R`-module and L ⊆ End(M) is a finite-dimensional Lie subalgebra of
--- nilpotent elements, then there exists a non-zero element `m : M` that is annihilated by every
--- element of `L`. This follows trivially from the result established here
--- `LieModule.IsNilpotent.iff_forall`, that `M` is a nilpotent Lie module over `L`, since the last
--- non-zero term in the lower central series will consist of such elements `m` (see:
--- `LieModule.Nontrivial-max_triv_of_IsNilpotent`). It seems that this result has not previously
--- been established at this level of generality.
---
--- The second part of the traditional statement of Engel's theorem concerns nilpotency of the Lie
--- algebra and a proof of this for general coefficients appeared in the literature as long ago [as
--- 1937][zorn1937]. This also follows trivially from `LieModule.IsNilpotent.iff_forall` simply by
--- taking `M ≡ L`.
---
--- It is pleasing that the two parts of the traditional statements of Engel's theorem are thus
--- unified into a single statement about nilpotency of Lie modules. This is not usually emphasized.
---
--- ## Main definitions
---
---   * `LieAlgebra.IsEngelian`
---   * `LieAlgebra.IsEngelian.of_IsNoetherian`
---   * `LieModule.IsNilpotent.iff_forall`
---   * `LieAlgebra.IsNilpotent-iff_forall`
+-- * `LieSubalgebra.normalizer-eq_self_of_engel-le`:
+--   Lie subalgebras containing an Engel subalgebra are self-normalizing,
+--   provided the ambient Lie algebra is Artinian.
+-- * `LieSubalgebra.IsNilpotent-of_forall_le-engel`:
+--   A Lie subalgebra of a Noetherian Lie algebra is nilpotent
+--   if it is contained in the Engel subalgebra of all its elements.
 
 from mathlib.Algebra.Algebra.Basic use Module-End-algebra
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_mul as Nat-has_mul
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+use mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset
 from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, sub-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_npow, NPow-to_pow,
-    pow-succ', pow-zero
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
-from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
+    AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_npow, NPow-to_pow, nsmul-zero,
+    pow-one, pow-succ, pow-succ', pow-zero
+from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroupClass-to_neg_mem_class, neg-mem_iff
+from mathlib.Algebra.Group.Submonoid.Defs use
+    AddSubmonoid-set_like, AddSubmonoidClass-to_add_comm_monoid
+use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid
+from mathlib.Algebra.Group.Subsemigroup.Defs use AddSubsemigroup-set_like
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
 from mathlib.Algebra.GroupWithZero.Action.Defs use
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, IsNilpotentᵖ
+    MulActionWithZero-to_smul_with_zero, zero-smul
 use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
-from mathlib.Algebra.GroupWithZero.Defs use zero-mul
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-from mathlib.Algebra.Lie.Abelian use LieModule-is_trivial_of_subsingleton
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieAlgebra-to_module, LieHom-fun_like, LieHom-fun_like-coe, LieModule,
-    LieModule-encodes, LieModuleᵖ, LieRing, LieRing-lie_algebra, LieRing-to_add_comm_group,
-    LieRingModule, LieRingModule-to_bracket, add-lie, lie-smul, lie_algebra_self_module,
-    lie_ring_self_module, smul-lie, ◌→ₗ⁅⁆⟨◌⟩◌, ◌≃ₗ⁅⁆⟨◌⟩◌
-use mathlib.Algebra.Lie.Basic.LieRingModule
-from mathlib.Algebra.Lie.Ideal use
-    LieIdeal, LieIdeal-lie_algebra, LieIdeal-lie_module, LieIdeal-lie_ring, LieIdeal-lie_ring_module
-from mathlib.Algebra.Lie.IdealOperations use LieSubmodule-has_bracket
-from mathlib.Algebra.Lie.Nilpotent use LieModule-IsNilpotent-encodes, LieModule-IsNilpotent-mere
+    LieAlgebra, LieHom-add_monoid_hom_class, LieRing, lie-zero, lie_self, lie_skew, zero-lie
 use mathlib.Algebra.Lie.Nilpotent.LieRing
 from mathlib.Algebra.Lie.OfAssociative use
-    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring, Module-End-lie_module,
-    Module-End-lie_ring_module
-from mathlib.Algebra.Lie.Quotient use
-    LieSubmodule-Quotient-add_comm_group, LieSubmodule-Quotient-has_module,
-    LieSubmodule-Quotient-lie_quotient_lie_module,
-    LieSubmodule-Quotient-lie_quotient_lie_ring_module, LieSubmodule-has_quotient
+    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
+use mathlib.Algebra.Lie.OfAssociative.LieModule
 from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra, LieSubalgebra-add_subgroup_class, LieSubalgebra-coded, LieSubalgebra-has_bot,
-    LieSubalgebra-has_top, LieSubalgebra-is_noetherian_subtype_mem, LieSubalgebra-lie_algebra,
-    LieSubalgebra-lie_module, LieSubalgebra-lie_ring, LieSubalgebra-lie_ring_module,
+    LieSubalgebra, LieSubalgebra-add_subgroup_class, LieSubalgebra-coded,
+    LieSubalgebra-complete_lattice, LieSubalgebra-has_top, LieSubalgebra-is_noetherian_subtype_mem,
+    LieSubalgebra-lie_algebra, LieSubalgebra-lie_ring, LieSubalgebra-module_subtype_mem,
     LieSubalgebra-partial_order, LieSubalgebra-set_like, LieSubalgebra-set_like-coe,
-    LieSubalgebra-set_like-sort, LieSubalgebra-well_founded_gt_of_noetherian
-from mathlib.Algebra.Lie.Submodule use
-    LieSubmodule, LieSubmodule-coded, LieSubmodule-complete_lattice, LieSubmodule-has_bot,
-    LieSubmodule-has_top, LieSubmodule-partial_order, LieSubmodule-set_like,
-    LieSubmodule-set_like-sort
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
+    LieSubalgebra-set_like-sort
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Module-to_mul_action_with_zero
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_zero
-from mathlib.Algebra.Module.LinearMap.End use Module-End-monoid, Module-End-ring
-from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module
+    LinearMap-add_comm_group, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
+    LinearMap-has_smul, LinearMap-has_sub
+from mathlib.Algebra.Module.LinearMap.End use Module-End-has_one, Module-End-monoid, Module-End-ring
 from mathlib.Algebra.Module.Submodule.Defs use
     Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
     Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort
-from mathlib.Algebra.Module.Submodule.Lattice use
-    Submodule-complete_lattice, Submodule-has_top, Submodule-order_bot
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-complete_lattice, Submodule-order_top
 from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
-from mathlib.Algebra.Order.Group.Nat use Nat-canonically_ordered_add
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use le_self_add
-from mathlib.Algebra.Quotient use HasQuotient-Quotient, HasQuotient-Quotient-coded, ◌⧸◌
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids, RingHomSurjective-ids
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
+from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-to_is_ordered_ring
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommSemiring-to_semiring,
-    Distrib-to_mul, Semiring-to_monoid, Semiring-to_non_assoc_semiring, distrib_of_semiring
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_semiring, Distrib-to_mul, Ring-to_semiring, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, distrib_of_semiring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Set.Defs.Set
-from mathlib.LinearAlgebra.Span.Defs use ◌∙ₛ◌
-from mathlib.Order.BoundedOrder.Lattice use bot-sup-eq
-use mathlib.Order.Monotone.Defs.Antitone
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
+from mathlib.Instances.Parts.Ring use basics, extended_naturals, lie_algebras, naturals, sets
+use mathlib.Order.Disjoint.Codisjoint
+use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+use mathlib.Order.Hom.Basic.OrderHom
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, U, ap, ap₂, by_em, dec, enc, in_all₅, in_and, in_eq,
-    in_ex, in_refl, obtain, obtain₂, or_elim, out_eq, out_ex, out_or, refl, subst, suc, sym, zero,
-    Π_encodes, Σ_coded, Ω, ℕ, ℤ, ℤ_coded, →_encodes, ∀ᵖ, ∀₅ᵖ, ∃, ∃ᵖ, ∃₂, ∥∥₁_mere, ≡_encodes,
-    ≡_mere, ⊥_mere, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, ap, by_em, dec, enc, fun_ext, in_all, obtain, or_elim, refl, subst, suc, sym, zero,
+    ℕ, ∀ᵖ, ∃, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
+    BoundedOrder-to_order_top, Codisjoint, CompleteLattice-to_bounded_order,
     CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    Lattice-to_semilattice_sup, Le-le-refl, Nat-preorder, Nontrivial, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set,
-    Set-has_membership, Set-has_union, SetLike-has_membership, Subsingleton, Surjective,
-    is_concrete_le, le-bot_iff, le-sup_left, le-sup_of_le_left, le-sup_of_le_right, le-sup_right,
-    le_antisymm, le_of_lt, le_refl, le_trans, lt_iff_le-and-ne, lt_of_le_of_ne, set_of, smul_of_mul,
-    sup-le, sup-le-sup, sup-le_iff, ⊤, ⊥ₒ
-from mathlib.RingTheory.Noetherian.Basic use Module-IsNoetherian-finite, is_noetherian_linear_map
-use mathlib.RingTheory.Noetherian.Basic.IsNoetherian
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherian
+    Lattice-to_semilattice_sup, OrderHom-fun_like-coe, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeSup-to_max, eq-top_iff, i_sup, i_sup-pos, le-sup_of_le_left, le-sup_of_le_right,
+    le-top, le_antisymm, le_total, nonempty_of_inhabited, smul_of_mul, sup-eq_right, ⊤, ⋂◌
+from mathlib.RingTheory.Artinian.Defs use IsArtinian
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherian, monotone_stabilizes_iff_IsNoetherian
+from mathlib.Solve.Omega use nat_arith
 use std.Logic.Iff
-pub mod LieAlgebra where
-  pub from mathlib.Algebra.Lie.AdjointAction.Basic.LieAlgebra use IsNilpotent-ad_of_IsNilpotent
-  pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad_apply
+mod LieAlgebra where
+  pub from mathlib.Algebra.Lie.Engel.LieAlgebra use IsNilpotent-iff_forall
+  pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad-pow-lie, ad_apply
   unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad
-pub mod LieEquiv where
-  pub from mathlib.Algebra.Lie.Basic.LieEquiv use surjective, symm, trans
-  pub from mathlib.Algebra.Lie.Subalgebra.LieEquiv use of_eq
-mod LieHom where
-  pub from mathlib.Algebra.Lie.Basic.LieHom use id_apply
-  pub from mathlib.Algebra.Lie.Subalgebra.LieHom use
-      Surjective-range_restrict, mem-range, range, range_restrict
-  unfoldable pub from mathlib.Algebra.Lie.Basic.LieHom use id
-mod LieIdeal where
-  pub from mathlib.Algebra.Lie.Nilpotent.LieIdeal use coe-lcs-eq, lcs-succ
-  unfoldable pub from mathlib.Algebra.Lie.Ideal.LieIdeal use to_lie_subalgebra
-  unfoldable pub from mathlib.Algebra.Lie.Nilpotent.LieIdeal use lcs
-
-pub mod LieModule where
-  pub from mathlib.Algebra.Lie.Basic.LieModule use comp_lie_hom
-  pub from mathlib.Algebra.Lie.Nilpotent.LieModule use
-      Antitone-lower_central_series, IsNilpotent, IsNilpotentᵖ, Nontrivial-max_triv_of_IsNilpotent,
-      lower_central_series-succ
-  pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end-Module-End, to_end_apply_apply
-  unfoldable pub from mathlib.Algebra.Lie.Nilpotent.LieModule use lower_central_series
-  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end
-
-  pub mod IsNilpotent where
-    pub from mathlib.Algebra.Lie.Nilpotent.LieModule.IsNilpotent use
-        iff, intro, nilpotent, of_top_iff, range-to_end_iff, to_end_of_IsNilpotent
-
-mod LieSubalgebra where
+pub mod LieSubalgebra where
   pub from mathlib.Algebra.Lie.Normalizer.LieSubalgebra use
-      exists_nested_LieIdeal-of_le-normalizer, le-normalizer, lie-mem-sup_of_mem-normalizer,
-      normalizer, normalizer-eq_self_iff
-  pub from mathlib.Algebra.Lie.OfAssociative.LieSubalgebra use to_end-eq, to_end-mk
+      le-normalizer, mem-normalizer_iff, normalizer
+  pub from mathlib.Algebra.Lie.OfAssociative.LieSubalgebra use coe-ad-pow
   pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use
-      Subsingleton-bot, coe-of_le, equiv_of_le, lie-mem, mem-to_submodule, of_le,
-      to_submodule-eq-top, to_submodule-le-to_submodule
-  unfoldable pub from mathlib.Algebra.Lie.Submodule.LieSubalgebra use to_lie_submodule
-
-pub mod LieSubmodule where
-  pub from mathlib.Algebra.Lie.Abelian.LieSubmodule use IsTrivial-lie_oper_zero
-  pub from mathlib.Algebra.Lie.IdealOperations.LieSubmodule use
-      LieIdeal-oper_eq_linear_span', mono_lie
-  pub from mathlib.Algebra.Lie.OfAssociative.LieSubmodule use coe-map-to_end-le
-  pub from mathlib.Algebra.Lie.Submodule.LieSubmodule use
-      Nontrivial-iff_ne-bot, mem-top, to_submodule-le-to_submodule, to_submodule_inj
-  unfoldable pub from mathlib.Algebra.Lie.Nilpotent.LieSubmodule use lcs
-
-  pub mod Quotient where
-    unfoldable pub from mathlib.Algebra.Lie.Quotient.LieSubmodule.Quotient use action_as_endo_map
-
+      is_noetherian_subtype_mem, mem-to_submodule
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use id
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range-eq-top
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, mem-ker
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-restrict_apply, restrict
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
+  pub from mathlib.RingTheory.Artinian.Module.LinearMap use Eventually-Codisjoint-ker-pow-range-pow
 
 mod Module where
   pub from mathlib.Algebra.Module.LinearMap.End.Module use End
 
   pub mod End where
-    pub mod IsNilpotent where
-      pub from mathlib.RingTheory.Nilpotent.Lemmas.Module.End.IsNilpotent use map_q
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use
+        mul_apply, one_apply, pow-map-zero_of_le
+    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
+        max_gen_eigenspace, mem-max_gen_eigenspace
+    unfoldable pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use gen_eigenspace
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-mul
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
+
+mod Set where
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_congr_Prop
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem'
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use Injective-subtype, subtype
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
-      comap, map-Injective_of_Injective, map-comp, map-id, map-sup, map-zero, map_mono, mem-comap
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use
-      map-subtype-range-inclusion, map-top, range-subtype
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use map_q
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use has_quotient
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use map-subtype-span-singleton
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      mem-span-singleton, mem-sup, span, span-le, span-singleton-le_iff_mem, span_mono, subset-span,
-      sup-span
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+      add_comm_group, coe-zero, mem-to_add_submonoid
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype, subtype_apply
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map-le_iff_le-comap, mem-comap
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-subtype-top
 
-  pub mod Quotient where
-    pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule.Quotient use Nontrivial-iff
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
 
-pub mod Surjective where
-  pub from mathlib.Algebra.Lie.Nilpotent.Surjective use lie_module_is_nilpotent
-  pub from mathlib.Core.Data.Function.Surjective use id
-
-mod WellFounded where
-  pub from mathlib.Order.RelClasses.WellFounded use gt
-  pub from mathlib.Order.WellFounded.WellFounded use has_min
-
-mod Root where
-  pub from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
-
-pub mod LieSubmodule where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ where
-    pub exists_smul-add_of_span-sup-eq-top :
-        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {I : LieIdeal R L} {x : L}
-        (hxI : R ∙ₛ x ⊔ (LieIdeal.to_lie_subalgebra R L I).to_submodule ≡ ⊤) (y : L)
-        → ∃₂ λ (t : R) (z : L). z ∈ I × y ≡ t • x + z
-    unfolding LieIdeal.to_lie_subalgebra SetLike.coe ◌∈ᵖ◌
-    exists_smul-add_of_span-sup-eq-top hxI y =
-        obtain (Submodule.mem-sup.0 (subst (λ S. y ∈ S) (sym hxI) (Submodule.mem-top {R = R})))
-          λ a p.
-            obtain (Submodule.mem-span-singleton.0 p.0)
-              λ t ht. obtain p.1 λ z q. ∣ (t, ∣ (z, (q.0, sym (rw ht q.1))) ∣₁) ∣₁
-
-    pub lie-top-eq_of_span-sup-eq-top {μ} :
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
-        ⦃lmR : LieModule R L M⦄ {I : LieIdeal R L} {x : L}
-        (hxI : R ∙ₛ x ⊔ (LieIdeal.to_lie_subalgebra R L I).to_submodule ≡ ⊤)
-        (N : LieSubmodule R L M)
-        → (⁅ ⊤ {α = LieIdeal R L} ， N ⁆).to_submodule
-          ≡ Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule ⊔ (⁅ I ， N ⁆).to_submodule
-    unfolding Set Set.Subsetᵖ Set.image Set.union SetLike.coe Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌
-    lie-top-eq_of_span-sup-eq-top {M} {I} {x} hxI N =
-        LieIdeal-oper_eq_linear_span' N ⊤
-        ∙ le_antisymm
-            ((Submodule.span-le
-                {p = Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule
-                  ⊔ (⁅ I ， N ⁆).to_submodule}).1
-              (dec (
-                Set.Subset.fold λ z hz.
-                  obtain (out_ex hz)
-                    λ y hy. obtain (out_ex (hy ⬝₁)) λ n hn. le1 z y n (hn ⬝₀) (out_eq (hn ⬝₁)))))
-            (subst
-              (λ S.
-                S ≤ Submodule.span R (
-                  set_of λ z. ∃ᵖ λ (x' : L).
-                    x' ∈ᵖ ⊤ {α = LieIdeal R L} ∧ᵖ ∃ᵖ λ (n : M). n ∈ᵖ N ∧ᵖ ⁅ x' ， n ⁆ ≡ᵖ z))
-              (sym eqn)
-              (Submodule.span_mono (dec (
-                  Set.Subset.fold λ z hz.
-                    or_elim (out_or hz)
-                      (λ h. obtain (out_ex h) λ a ha. in_ex x (
-                        in_and (mem-top {R = R} {L = L} x) (
-                          in_ex a (
-                            in_and (ha ⬝₀) (
-                              in_eq
-                                (sym (LieModule.to_end_apply_apply R L M x a) ∙ out_eq (ha ⬝₁)))))))
-                      λ h.
-                        obtain (out_ex h)
-                          λ y hy. in_ex y (in_and (mem-top {R = R} {L = L} y) (hy ⬝₁))))))
-      where
-        eqn :
-            Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule ⊔ (⁅ I ， N ⁆).to_submodule
-            ≡ Submodule.span R (
-                ⟦ Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule ⟧
-                ∪ set_of λ z. ∃ᵖ λ (x' : L). x' ∈ᵖ I ∧ᵖ ∃ᵖ λ (n : M). n ∈ᵖ N ∧ᵖ ⁅ x' ， n ⁆ ≡ᵖ z)
-        eqn =
-            ap (λ q. Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule ⊔ q)
-              (LieIdeal-oper_eq_linear_span' N I)
-            ∙ Submodule.sup-span (Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule)
-
-        sub : (s : Set M) (m : M) → m ∈ s → m ∈ Submodule.span R s
-        sub s m h = Set.Subset.unfold Submodule.subset-span m h
-
-        le1 : (z : M) (y : L) (n : M)
-            → n ∈ N
-            → ⁅ y ， n ⁆ ≡ z
-            → z ∈ (
-                Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule
-                ⊔ (⁅ I ， N ⁆).to_submodule)
-        le1 z y n hn e = obtain₂ (exists_smul-add_of_span-sup-eq-top hxI y) λ t w tw.
-            (Submodule.mem-sup {p = Submodule.map (⟦ LieModule.to_end R L M ⟧ x) N.to_submodule}
-                {p' = (⁅ I ， N ⁆).to_submodule}).1
-              (∣ (t • ⁅ x ， n ⁆,
-                (in_ex (t • n) (
-                  in_and (Submodule.smul-mem' N.to_submodule t hn)
-                    (in_eq (LieModule.to_end_apply_apply R L M x (t • n) ∙ lie-smul t x n))),
-                ∣ (⁅ w ， n ⁆,
-                  (subst (λ S. ⁅ w ， n ⁆ ∈ S) (sym (LieIdeal-oper_eq_linear_span' N I))
-                    (sub _ ⁅ w ， n ⁆ (in_ex w (in_and tw.0 (in_ex n (in_and hn in_refl))))),
-                  sym (
-                      ap (λ q. ⁅ q ， n ⁆) tw.1
-                      ∙ add-lie (t • x) w n
-                      ∙ ap (λ v. v + ⁅ w ， n ⁆) (smul-lie t x n))
-                    ∙ e)) ∣₁)) ∣₁)
-
-    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ {I : LieIdeal R L} {x : L}
-        (hxI : R ∙ₛ x ⊔ (LieIdeal.to_lie_subalgebra R L I).to_submodule ≡ ⊤) where
-      pub lcs-le-lcs_of_IsNilpotent-span-sup-eq-top :
-          {n i j : ℕ} (hxn : ⟦ LieModule.to_end R L M ⟧ x ^ n ≡ 𝟘)
-          (hIM : LieModule.lower_central_series R L M i ≤ LieIdeal.lcs I M j)
-          → LieModule.lower_central_series R L M (i + n) ≤ LieIdeal.lcs I M (j + 1)
-      unfolding LieIdeal.lcs LieModule.lower_central_series lcs
-      lcs-le-lcs_of_IsNilpotent-span-sup-eq-top {n} {i} {j} hxn hIM =
-          (to_submodule-le-to_submodule _ _).0 (
-            subst (λ q. (LieIdeal.lcs ⦃algRL = algRL⦄ ⊤ M (i + n)).to_submodule ≤ q)
-              (ap
-                  (λ g.
-                    Submodule.map g (LieIdeal.lcs I M j).to_submodule
-                    ⊔ (LieIdeal.lcs I M (j + 1)).to_submodule)
-                  hxn
-                ∙ ap (λ q. q ⊔ (LieIdeal.lcs I M (j + 1)).to_submodule)
-                    (Submodule.map-zero (LieIdeal.lcs I M j).to_submodule)
-                ∙ bot-sup-eq (LieIdeal.lcs I M (j + 1)).to_submodule)
-              (go n))
-        where
-          go : (l : ℕ)
-              → (LieIdeal.lcs ⦃algRL = algRL⦄ ⊤ M (i + l)).to_submodule
-                ≤ Submodule.map (⟦ LieModule.to_end R L M ⟧ x ^ l) (LieIdeal.lcs I M j).to_submodule
-                  ⊔ (LieIdeal.lcs I M (j + 1)).to_submodule
-          go zero =
-              subst
-                (λ q.
-                  (LieIdeal.lcs ⦃algRL = algRL⦄ ⊤ M i).to_submodule
-                  ≤ q ⊔ (LieIdeal.lcs I M (j + 1)).to_submodule)
-                (sym (
-                  ap (λ f. Submodule.map f (LieIdeal.lcs I M j).to_submodule)
-                    (pow-zero (⟦ LieModule.to_end R L M ⟧ x))
-                  ∙ Submodule.map-id (LieIdeal.lcs I M j).to_submodule))
-                (le-sup_of_le_left ((to_submodule-le-to_submodule _ _).1 hIM))
-          go (suc l) =
-              subst
-                (λ q.
-                  q ≤ Submodule.map (⟦ LieModule.to_end R L M ⟧ x ^ (l + 1))
-                      (LieIdeal.lcs I M j).to_submodule
-                    ⊔ (LieIdeal.lcs I M (j + 1)).to_submodule)
-                (sym (
-                  ap (λ K. K.to_submodule) (LieIdeal.lcs-succ ⦃algRL = algRL⦄ ⊤ M (i + l))
-                  ∙ lie-top-eq_of_span-sup-eq-top hxI (LieIdeal.lcs ⦃algRL = algRL⦄ ⊤ M (i + l))))
-                (sup-le_iff.1
-                  (le_trans (Submodule.map_mono ⦃modR₂M₂ = modRM⦄ (go l)) (
-                      subst
-                        (λ q.
-                          q ≤ Submodule.map (⟦ LieModule.to_end R L M ⟧ x ^ (l + 1))
-                              (LieIdeal.lcs I M j).to_submodule
-                            ⊔ (LieIdeal.lcs I M (j + 1)).to_submodule)
-                        (sym (
-                          Submodule.map-sup
-                            (Submodule.map (⟦ LieModule.to_end R L M ⟧ x ^ l)
-                              (LieIdeal.lcs I M j).to_submodule)
-                            (LieIdeal.lcs I M (j + 1)).to_submodule (⟦ LieModule.to_end R L M ⟧ x)
-                          ∙ ap
-                              (λ q.
-                                q
-                                ⊔ Submodule.map (⟦ LieModule.to_end R L M ⟧ x)
-                                    (LieIdeal.lcs I M (j + 1)).to_submodule)
-                              (sym (
-                                  Submodule.map-comp (⟦ LieModule.to_end R L M ⟧ x ^ l)
-                                    (⟦ LieModule.to_end R L M ⟧ x)
-                                    (LieIdeal.lcs I M j).to_submodule)
-                                ∙ ap (λ g. Submodule.map g (LieIdeal.lcs I M j).to_submodule)
-                                    (sym (pow-succ' (⟦ LieModule.to_end R L M ⟧ x) l)))))
-                        (sup-le-sup (le_refl _)
-                          (coe-map-to_end-le ⦃lmR = lmR⦄ {N = LieIdeal.lcs I M (j + 1)}))),
-                    le-sup_of_le_right (
-                      rw (LieIdeal.lcs-succ I M j) (
-                        (to_submodule-le-to_submodule _ _).1 (
-                          mono_lie (le_refl I) (
-                            le_trans
-                              (Antitone.unfold (LieModule.Antitone-lower_central_series R L M) i
-                                (i + l) le_self_add)
-                              hIM))))))
-
-      pub is_nilpotent_of_is_nilpotent_span_sup_eq_top :
-          (hnp : IsNilpotent (⟦ LieModule.to_end R L M ⟧ x)) (hIM : LieModule.IsNilpotent (↥ I) M)
-          → LieModule.IsNilpotent L M
-      unfolding LieIdeal.lcs LieModule.lower_central_series lcs Nat.iterate
-      is_nilpotent_of_is_nilpotent_span_sup_eq_top hnp hIM = obtain (IsNilpotent.unfold hnp) λ n hn.
-          obtain (LieModule.IsNilpotent.nilpotent R (↥ I) M ⦃nilLM = hIM⦄) λ k hk.
-            let hk' : LieIdeal.lcs I M k ≡ ⊥ₒ =
-              (to_submodule_inj _ _).0 (LieIdeal.coe-lcs-eq I M k ∙ ap (λ N. N.to_submodule) hk) in
-            let this : (l : ℕ) → LieModule.lower_central_series R L M (l * n) ≤ LieIdeal.lcs I M l =
-              elim [
-                | zero ↦ rw (zero-mul n) (Std.le_refl ⊤)
-                | suc (l → ih) ↦
-                    rw (Nat.succ-mul l n) (lcs-le-lcs_of_IsNilpotent-span-sup-eq-top {j = l} hn ih)
-              ] in
-            (LieModule.IsNilpotent.iff R L M).1 (∣ (k * n, le-bot_iff.0 (rw hk' at (this k))) ∣₁)
-
-pub mod LieAlgebra where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+pub mod LieSubalgebra where
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
       ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    unfoldable pub IsEngelianᵖ {μ} : Ω
-    IsEngelianᵖ = ∀₅ᵖ λ (M : U {μ}).
-        let instance cM = M.coded in
-        λ (i : AddCommGroup M.carrier).
-          let instance i' = i in
-          λ (i : Module R M.carrier).
-            let instance i'' = i in
-            λ (i : LieRingModule L M.carrier).
-              let instance i''' = i in
-              λ (i : El (LieModuleᵖ R L M.carrier)).
-                ∀ᵖ (λ (x : L). IsNilpotentᵖ (⟦ LieModule.to_end R L M.carrier ⦃lmR = dec i⦄ ⟧ x))
-                →ᵖ LieModule.IsNilpotentᵖ L M.carrier
-
-    -- A Lie algebra `L` is said to be Engelian if a sufficient condition for any `L`-Lie module `M`
-    -- to be nilpotent is that the image of the map L → End(M) consists of nilpotent elements.
+    -- The Engel subalgebra `engel R x` consists of all `y : L` such that
+    -- `(ad R L x) ^ n` kills `y` for some `n`.
     --
-    -- Engel's theorem `LieAlgebra.IsEngelian.of_IsNoetherian` states that any Noetherian Lie
-    -- algebra is Engelian.
-    abbrev pub IsEngelian {μ} : Type 0
-    IsEngelian = El (IsEngelianᵖ {μ})
-
-  pub mod IsEngelian where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-        ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-      pub fold {μ} :
-          (h : (M : U {μ})
-            → let instance cM = M.coded in
-              (i : AddCommGroup M.carrier)
-              → let instance i' = i in
-                (i : Module R M.carrier)
-                → let instance j = i in
-                  (i : LieRingModule L M.carrier)
-                  → let instance k = i in
-                    (i : LieModule R L M.carrier)
-                    → let instance l = i in
-                      ((x : L) → IsNilpotent (⟦ LieModule.to_end R L M.carrier ⟧ x))
-                      → LieModule.IsNilpotent L M.carrier)
-          → IsEngelian {ℓ, κ, μ} R L
-      unfolding IsEngelianᵖ
-      fold h = in_all₅ λ M i j k l. enc ⦃d = →_encodes⦄ (h M i j k (dec l))
-
-      pub of_Subsingleton {μ} : ⦃ssL : Subsingleton L⦄ → IsEngelian {ℓ, κ, μ} R L
-      unfolding LieModule.lower_central_series LieSubmodule.lcs Nat.iterate
-      of_Subsingleton = fold λ M.
-          let instance cM = M.coded in
-          λ i1.
-            let instance j1 = i1 in
-            λ _ i3.
-              let instance j3 = i3 in
-              λ _ _. LieModule.IsNilpotent.intro (
-                ∣ (1,
-                  LieModule.lower_central_series-succ ℤ L M.carrier 0
-                    ∙ LieSubmodule.IsTrivial-lie_oper_zero ⊤ ⊤) ∣₁)
-
-      pub «unfold» {μ} : (h : IsEngelian {ℓ, κ, μ} R L) (M : U {μ})
-          → let instance cM = M.coded in
-            (i : AddCommGroup M.carrier)
-            → let instance i' = i in
-              (i : Module R M.carrier)
-              → let instance j = i in
-                (i : LieRingModule L M.carrier)
-                → let instance k = i in
-                  (i : LieModule R L M.carrier)
-                  → let instance l = i in
-                    ((x : L) → IsNilpotent (⟦ LieModule.to_end R L M.carrier ⟧ x))
-                    → LieModule.IsNilpotent L M.carrier
-      unfolding IsEngelianᵖ
-      «unfold» h M i j k l = dec ⦃d = →_encodes⦄ (h ⬝ M ⬝ i ⬝ j ⬝ k ⬝ enc l)
-
-pub mod Surjective where
-  pub is_engelian {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄
-      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rL₂ : LieRing L₂⦄
-      ⦃algRL₂ : LieAlgebra R L₂⦄ {f : L →ₗ⁅⁆⟨ R ⟩ L₂} (hf : Surjective ⟦ f ⟧)
-      (h : LieAlgebra.IsEngelian {ℓ, κ, ν} R L)
-      → LieAlgebra.IsEngelian {ℓ, μ, ν} R L₂
-  unfolding DFunLike.coe LieModule.to_end
-  is_engelian {f} hf h = LieAlgebra.IsEngelian.fold λ M.
-      let instance cM = M.coded in
-      λ i1.
-        let instance j1 = i1 in
-        λ i2.
-          let instance j2 = i2 in
-          λ i3 i4 h'.
-            let instance k3 = LieRingModule.comp_lie_hom M.carrier ⦃modL₂M = i3⦄ f in
-            let instance k4 = LieModule.comp_lie_hom M.carrier ⦃modL₂M = i3⦄ f ⦃lmR = i4⦄ in
-            lie_module_is_nilpotent ⦃modL₂M₂ = _⦄ {f = f} {g = LinearMap.id} (λ _ _. refl)
-              ⦃lmR' = i4⦄ hf id
-              ⦃nilLM = LieAlgebra.IsEngelian.unfold h M i1 i2 k3 k4 λ x. h' (⟦ f ⟧ x)⦄
-
-pub mod LieEquiv where
-  pub IsEngelian-iff {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {L₂ : Type μ} ⦃cL₂ : Coded L₂⦄
-      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rL₂ : LieRing L₂⦄
-      ⦃algRL₂ : LieAlgebra R L₂⦄ (e : L ≃ₗ⁅⁆⟨ R ⟩ L₂)
-      → LieAlgebra.IsEngelian {ℓ, κ, ν} R L ↔ LieAlgebra.IsEngelian {ℓ, μ, ν} R L₂
-  IsEngelian-iff e =
-      (Surjective.is_engelian (surjective e), Surjective.is_engelian (surjective (symm e)))
-
-pub mod LieAlgebra where
-  pub exists_IsEngelian-LieSubalgebra_of_lt-normalizer {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {K : LieSubalgebra R L} (hK₁ : IsEngelian {ℓ, κ, μ} R (↥ K))
-      (hK₂ : K < LieSubalgebra.normalizer K)
-      → ∃ λ (K' : LieSubalgebra R L). IsEngelian {ℓ, κ, μ} R (↥ K') × K < K'
-  exists_IsEngelian-LieSubalgebra_of_lt-normalizer {R} {L} ⦃rL⦄ ⦃algRL⦄ {K} hK₁ hK₂ =
-      obtain (IsConcreteLe.exists_of_lt hK₂) λ x hx. ∣ (K' x hx.0, (eng x hx.0,
-        lt_iff_le-and-ne.1 (hKK' x hx.0, λ c. hx.1 (subst (λ S. x ∈ S) (sym c) (hx_k' x hx.0))))) ∣₁
-    where
-      gen :
-          (p : Submodule R L) (y : L) (hy : y ∈ p) (J : Submodule R (↥ p))
-          (hJ : Submodule.map (Submodule.subtype p) J ≡ K.to_submodule)
-          (hp : p ≡ R ∙ₛ y ⊔ K.to_submodule)
-          → R ∙ₛ (y, hy) ⊔ J ≡ ⊤
-      gen p y hy J hJ hp =
-          Injective.unfold (Submodule.map-Injective_of_Injective (Submodule.Injective-subtype p)) _
-            _
-            (Submodule.map-sup (R ∙ₛ (y, hy)) J (Submodule.subtype p)
-              ∙ ap₂ (λ a b. a ⊔ b) (Submodule.map-subtype-span-singleton (y, hy)) hJ
-              ∙ sym hp
-              ∙ sym (Submodule.map-top (Submodule.subtype p) ∙ Submodule.range-subtype p))
-
-      lm : (x : L) (hx₁ : x ∈ LieSubalgebra.normalizer K) (y z : L)
-          → y ∈ (R ∙ₛ x ⊔ K.to_submodule).carrier
-          → z ∈ (R ∙ₛ x ⊔ K.to_submodule).carrier
-          → ⁅ y ， z ⁆ ∈ (R ∙ₛ x ⊔ K.to_submodule).carrier
-      lm x hx₁ y z hy hz =
-          unfold SetLike.coe in
-          (SetLike.mem-coe).1 (
-            LieSubalgebra.lie-mem-sup_of_mem-normalizer hx₁ ((SetLike.mem-coe).0 hy)
-              ((SetLike.mem-coe).0 hz))
-
-      K' : (x : L) → x ∈ LieSubalgebra.normalizer K → LieSubalgebra R L
-      K' x hx₁ = record { to_submodule = R ∙ₛ x ⊔ K.to_submodule; lie_mem'' = lm x hx₁ }
-
-      hx_k' : (x : L) (hx₁ : x ∈ LieSubalgebra.normalizer K) → x ∈ K' x hx₁
-      hx_k' x hx₁ =
-          let hm : x ∈ (K' x hx₁).to_submodule =
-            (Submodule.span-singleton-le_iff_mem x (R ∙ₛ x ⊔ K.to_submodule)).0 le-sup_left in
-          (LieSubalgebra.mem-to_submodule (K' x hx₁)).0 hm
-
-      hKK' : (x : L) (hx₁ : x ∈ LieSubalgebra.normalizer K) → K ≤ K' x hx₁
-      hKK' x hx₁ = (LieSubalgebra.to_submodule-le-to_submodule K (K' x hx₁)).0 le-sup_right
-
-      hK' : (x : L) (hx₁ : x ∈ LieSubalgebra.normalizer K) → K' x hx₁ ≤ LieSubalgebra.normalizer K
-      hK' x hx₁ =
-          (LieSubalgebra.to_submodule-le-to_submodule (K' x hx₁) (LieSubalgebra.normalizer K)).0 (
-            sup-le
-              ((Submodule.span-singleton-le_iff_mem x (LieSubalgebra.normalizer K).to_submodule).1
-                ((LieSubalgebra.mem-to_submodule (LieSubalgebra.normalizer K)).1 hx₁))
-              ((LieSubalgebra.to_submodule-le-to_submodule K _).1 (le_of_lt hK₂)))
-
-      hI₂ :
-          (x : L) (hx₁ : x ∈ LieSubalgebra.normalizer K) (I : LieIdeal R (↥ (K' x hx₁)))
-          (hI₁ : LieIdeal.to_lie_subalgebra R (↥ (K' x hx₁)) I ≡ LieSubalgebra.of_le (hKK' x hx₁))
-          → R ∙ₛ (x, hx_k' x hx₁) ⊔ (LieIdeal.to_lie_subalgebra R (↥ (K' x hx₁)) I).to_submodule ≡ ⊤
-      hI₂ x hx₁ I hI₁ =
-          unfold SetLike.coe ◌∈ᵖ◌ in
-          gen (K' x hx₁).to_submodule x (hx_k' x hx₁)
-            (LieIdeal.to_lie_subalgebra R (↥ (K' x hx₁)) ⦃rL = _⦄ ⦃algRL = _⦄ I).to_submodule
-            (ap
-                (λ S.
-                  Submodule.map ⦃mM = _⦄ ⦃modRM = _⦄ (Submodule.subtype (K' x hx₁).to_submodule)
-                    S.to_submodule)
-                hI₁
-              ∙ ap (Submodule.map ⦃mM = _⦄ ⦃modRM = _⦄ (Submodule.subtype (K' x hx₁).to_submodule))
-                  (LieSubalgebra.coe-of_le (hKK' x hx₁))
-              ∙ (Submodule.map-subtype-range-inclusion _))
-            refl
-
-      hI₃ :
-          (x : L) (hx₁ : x ∈ LieSubalgebra.normalizer K) (I : LieIdeal R (↥ (K' x hx₁)))
-          (hI₁ : LieIdeal.to_lie_subalgebra R (↥ (K' x hx₁)) I ≡ LieSubalgebra.of_le (hKK' x hx₁))
-          → IsEngelian {ℓ, κ, μ} R (↥ I)
-      hI₃ x hx₁ I hI₁ =
-          let e = LieEquiv.trans (LieSubalgebra.equiv_of_le (hKK' x hx₁)) (
-            LieEquiv.of_eq (LieSubalgebra.of_le (hKK' x hx₁))
-              (LieIdeal.to_lie_subalgebra R (↥ (K' x hx₁)) I)
-              (in_eq (ap (λ S. ⟦ S ⟧) (sym hI₁)))) in
-          let h = (LieEquiv.IsEngelian-iff e).0 hK₁ in
-          unfold LieIdeal.to_lie_subalgebra SetLike.coe ◌∈ᵖ◌ in h
-
-      eng : (x : L) (hx₁ : x ∈ LieSubalgebra.normalizer K) → IsEngelian {ℓ, κ, μ} R (↥ (K' x hx₁))
-      eng x hx₁ = IsEngelian.fold λ M i1 i2 i3 i4 h.
-          let instance cM = M.coded in
-          let instance j1 = i1 in
-          let instance j2 = i2 in
-          let instance j3 = i3 in
-          let instance j4 = i4 in
-          obtain (LieSubalgebra.exists_nested_LieIdeal-of_le-normalizer (hKK' x hx₁) (hK' x hx₁))
-            λ I hI₁.
-              let hy : (y : ↥ I) → IsNilpotent (⟦ LieModule.to_end R (↥ I) M.carrier ⟧ y) =
-                λ y. unfold DFunLike.coe LieModule.to_end in h y.0 in
-              let hIM : LieModule.IsNilpotent (↥ I) M.carrier =
-                IsEngelian.unfold (hI₃ x hx₁ I hI₁) M i1 i2 _ _ hy in
-              LieSubmodule.is_nilpotent_of_is_nilpotent_span_sup_eq_top (hI₂ x hx₁ I hI₁) (h _) hIM
-
-  pub mod IsEngelian where
-    -- *Engel's theorem*.
-    --
-    -- Note that this implies all traditional forms of Engel's theorem via
-    -- `LieModule.Nontrivial-max_triv_of_IsNilpotent`, `LieModule.IsNilpotent.iff_forall`,
-    -- `LieAlgebra.IsNilpotent-iff_forall`.
-    pub of_IsNoetherian {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄
-        → IsEngelian {ℓ, κ, μ} R L
-    of_IsNoetherian {R} {L} ⦃rR⦄ = fold λ M i1 i2 i3 i4 h.
-        let instance cM = M.coded in
-        let instance j1 = i1 in
-        let instance j2 = i2 in
-        let instance j3 = i3 in
-        let instance j4 = i4 in (LieModule.IsNilpotent.range-to_end_iff R L M.carrier).0 (mainr h)
+    -- Engel subalgebras are self-normalizing (`LieSubalgebra.normalizer-engel`),
+    -- and minimal ones are nilpotent, hence Cartan subalgebras.
+    unfoldable pub engel : (x : L) → LieSubalgebra R L
+    engel x = record {
+      to_submodule = Module.End.max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘;
+      lie_mem'' = λ a b ha hb. obtain ((e a).0 ha) λ m hm. obtain ((e b).0 hb) λ n hn.
+          (e ⁅ a ， b ⁆).1 (
+            ∣ (m + n,
+              rw (LieAlgebra.ad-pow-lie R x a b (m + n)) (
+                Finset.sum-eq-zero λ ij hij.
+                  by_em (m ≤ ij.0)
+                    (λ h.
+                      rw (Module.End.pow-map-zero_of_le h hm) (
+                        ap (rL.nsmul (Nat.choose (m + n) ij.0)) (zero-lie {L = L} _)
+                        ∙ nsmul-zero _))
+                    λ h'.
+                      rw
+                        (Module.End.pow-map-zero_of_le {R = R} {M = L} {m = b} {k = n} {l = ij.1}
+                          (grind (nat_arith, HasAntidiagonal.mem-antidiagonal.0 hij, h')) hn)
+                        (ap (rL.nsmul (Nat.choose (m + n) ij.0)) (lie-zero {L = L} _)
+                          ∙ nsmul-zero _))) ∣₁);
+    }
       where
-        ne_step :
-            {L' : Type μ} ⦃cL' : Coded L'⦄ ⦃rL' : LieRing L'⦄ ⦃algL' : LieAlgebra R L'⦄
-            (h : (y : L') → IsNilpotent (⟦ ad R L' ⟧ y)) (K : LieSubalgebra R L')
-            (hK1 : IsEngelian {ℓ, μ, μ} R (↥ K)) (n : K ≢ ⊤)
-            → K ≢ LieSubalgebra.normalizer K
-        ne_step {L'} h K hK1 n e =
-            (LieSubmodule.Nontrivial-iff_ne-bot R (↥ K) (L' ⧸ LieSubalgebra.to_lie_submodule K)).0
-              (LieModule.Nontrivial-max_triv_of_IsNilpotent R (↥ K)
-                (L' ⧸ LieSubalgebra.to_lie_submodule K)
-                ⦃ntM = let ntq : Nontrivial (
-                      HasQuotient-Quotient L'
-                        ⦃i = Submodule.has_quotient
-                          ⦃rR = mathlib.Algebra.Ring.Defs.CommRing-to_ring⦄⦄
-                        K.to_submodule) =
-                    (Submodule.Quotient.Nontrivial-iff
-                        ⦃rR = mathlib.Algebra.Ring.Defs.CommRing-to_ring⦄).1
-                      λ e2. n ((LieSubalgebra.to_submodule-eq-top K).0 e2) in
-                  unfold HasQuotient-Quotient LieSubalgebra.to_lie_submodule in ntq⦄
-                ⦃nilLM = let nilx : (x : ↥ K)
-                      → IsNilpotent
-                          (⟦ LieModule.to_end R (↥ K) (L' ⧸ LieSubalgebra.to_lie_submodule K) ⟧ x) =
-                    λ x.
-                      let hp : K.to_submodule ≤ Submodule.comap (⟦ ad R L' ⟧ x.0) K.to_submodule =
-                        IsConcreteLe.le_iff.1 λ X HX. Submodule.mem-comap.1 (
-                          (LieSubalgebra.mem-to_submodule K).1 (
-                            subst (λ (v : L'). v ∈ K) (sym (ad_apply R L' x.0 X))
-                              (LieSubalgebra.lie-mem K x.1
-                                ((LieSubalgebra.mem-to_submodule K).0 HX)))) in
-                      let hq : IsNilpotent (
-                          Submodule.map_q ⦃rR = mathlib.Algebra.Ring.Defs.CommRing-to_ring⦄
-                            K.to_submodule ⦃rR₂ = mathlib.Algebra.Ring.Defs.CommRing-to_ring⦄
-                            K.to_submodule (⟦ ad R L' ⟧ x.0) hp) =
-                        Module.End.IsNilpotent.map_q
-                          ⦃rR = mathlib.Algebra.Ring.Defs.CommRing-to_ring⦄ hp (h x.0) in
-                      unfold ad LieSubalgebra.to_lie_submodule
-                        LieSubmodule.Quotient.action_as_endo_map in
-                      hq in
-                  LieAlgebra.IsEngelian.unfold hK1 ⟨ L' ⧸ LieSubalgebra.to_lie_submodule K ⟩ _ _ _ _
-                    nilx⦄)
-              ((LieSubalgebra.normalizer-eq_self_iff K).0 (sym e))
+        e : (z : L)
+            → z ∈ (Module.End.max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘).carrier
+              ↔ ∃ λ (k : ℕ). ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ k ⟧ z ≡ 𝟘
+        e z =
+            subst
+              (λ f.
+                z ∈ (Module.End.max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘).carrier
+                ↔ ∃ λ (k : ℕ). ⟦ f ^ k ⟧ z ≡ 𝟘)
+              (ap (◌-◌ (⟦ LieAlgebra.ad R L ⟧ x)) (zero-smul R 𝟙) ∙ sub-zero _)
+              (Iff.trans AddSubsemigroup.mem-carrier (
+                Iff.trans AddSubmonoid.mem-to_subsemigroup (
+                  Iff.trans (Submodule.mem-to_add_submonoid _ z)
+                    (Module.End.mem-max_gen_eigenspace _ 𝟘 z))))
 
-        top_eng :
-            {L' : Type μ} ⦃cL' : Coded L'⦄ ⦃rL' : LieRing L'⦄ ⦃algL' : LieAlgebra R L'⦄
-            ⦃noe : IsNoetherian R L'⦄ (h : (y : L') → IsNilpotent (⟦ ad R L' ⟧ y))
-            → IsEngelian {ℓ, μ, μ} R (↥ ⊤ {α = LieSubalgebra R L'})
-        top_eng h =
+    pub engel-carrier : (x : L)
+        → ⟦ engel x ⟧
+          ≡ ⋂ λ (s : Submodule R L).
+            ⋂ λ (_ : El (∀ᵖ λ (a : ℕ). LinearMap.ker (⟦ LieAlgebra.ad R L ⟧ x ^ a) ≤ᵖ s)). ⟦ s ⟧
+    unfolding DFunLike.coe engel Module.End.gen_eigenspace Set.Unwrapᵖ SetLike.coe i_sup ◌∈ᵖ◌
+    engel-carrier x i = ⋂ λ (s : Submodule R L).
+        Set.i_inter_congr_Prop {f₁ = λ _. ⟦ s ⟧}
+          (subst
+            (λ f.
+              El (∀ᵖ λ (t : Submodule R L). t ∈ᵖ Set.range f →ᵖ t ≤ᵖ s)
+              ↔ El (∀ᵖ λ (a : ℕ). LinearMap.ker (⟦ LieAlgebra.ad R L ⟧ x ^ a) ≤ᵖ s))
+            (fun_ext λ l. sym (
+              i_sup-pos {f = λ _. LinearMap.ker ((⟦ LieAlgebra.ad R L ⟧ x - 𝟘 {α = R} • 𝟙) ^ l)}
+                (le-top {a = ℕ↑ {R = ℕ∞} l})
+              ∙ ap (λ f. LinearMap.ker (f ^ l))
+                  (ap (λ y. ⟦ LieAlgebra.ad R L ⟧ x - y) (zero-smul R 𝟙) ∙ sub-zero _)))
+            (h (λ l. LinearMap.ker (⟦ LieAlgebra.ad R L ⟧ x ^ l)) s))
+          (λ _. refl) i
+      where
+        h : (g : ℕ → Submodule R L) (s : Submodule R L)
+            → El (∀ᵖ λ (t : Submodule R L). t ∈ᵖ Set.range g →ᵖ t ≤ᵖ s)
+              ↔ El (∀ᵖ λ (a : ℕ). g a ≤ᵖ s)
+        h g s = (λ k. in_all λ a. k ⬝ g a ⬝ Set.mem-range.1 (∣ (a, refl) ∣₁),
+            λ k.
+              in_all₂ λ t m. obtain (Set.mem-range.0 m) λ a e. subst (λ y. El (y ≤ᵖ s)) e (k ⬝ a))
+
+    pub mem-engel_iff : (x y : L) → y ∈ engel x ↔ ∃ λ (n : ℕ). ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ n ⟧ y ≡ 𝟘
+    unfolding engel SetLike.coe ◌∈ᵖ◌
+    mem-engel_iff x y =
+        let q : ⟦ LieAlgebra.ad R L ⟧ x - ◌•◌ {M = R} 𝟘 𝟙 ≡ ⟦ LieAlgebra.ad R L ⟧ x =
+          ap (◌-◌ (⟦ LieAlgebra.ad R L ⟧ x)) (zero-smul R 𝟙) ∙ sub-zero (⟦ LieAlgebra.ad R L ⟧ x) in
+        subst (λ f. y ∈ engel x ↔ ∃ λ (n : ℕ). ⟦ f ^ n ⟧ y ≡ 𝟘) q
+          (Module.End.mem-max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘 y)
+
+    pub self_mem-engel : (x : L) → x ∈ engel x
+    unfolding DFunLike.coe LieAlgebra.ad LieModule.to_end
+    self_mem-engel x =
+        (mem-engel_iff x x).1 (∣ (1, rw (pow-one (⟦ LieAlgebra.ad R L ⟧ x)) (lie_self x)) ∣₁)
+
+    pub engel-zero : engel 𝟘 ≡ ⊤
+    unfolding DFunLike.coe ◌≤ᵖ◌
+    engel-zero = eq-top_iff.1 (dec (
+          in_all₂ λ x _. (mem-engel_iff 𝟘 x).1 (
+            ∣ (1,
+              ap (λ f. ⟦ f ⟧ x)
+                (pow-one (⟦ LieAlgebra.ad R L ⟧ 𝟘) ∙ map-zero {M = L} (LieAlgebra.ad R L))) ∣₁)))
+
+    -- Engel subalgebras are self-normalizing.
+    -- See `LieSubalgebra.normalizer-eq_self_of_engel-le` for a proof that Lie-subalgebras
+    -- containing an Engel subalgebra are also self-normalizing,
+    -- provided that the ambient Lie algebra is Artinian.
+    pub normalizer-engel : (x : L) → normalizer (engel x) ≡ engel x
+    unfolding DFunLike.coe LieAlgebra.ad LieModule.to_end ◌≤ᵖ◌
+    normalizer-engel x =
+        le_antisymm
+          (dec (
+            in_all₂ λ y hy.
+              obtain
+                ((mem-engel_iff x _).0 (
+                  neg-mem_iff.0 (
+                    rw (← lie_skew) at ((mem-normalizer_iff _ y).0 (dec hy) x (self_mem-engel x)))))
+                λ n hn.
+                  (mem-engel_iff x y).1 (∣ (n + 1, rw (pow-succ {M = Module.End R L}) hn) ∣₁)))
+          (le-normalizer _)
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+    -- A Lie-subalgebra of an Artinian Lie algebra is self-normalizing
+    -- if it contains an Engel subalgebra.
+    -- See `normalizer-engel` for a proof that Engel subalgebras are self-normalizing,
+    -- avoiding the Artinian condition.
+    pub normalizer-eq_self_of_engel-le :
+        ⦃artRL : IsArtinian R L⦄ (H : LieSubalgebra R L) (x : L) (h : engel R x ≤ H)
+        → normalizer H ≡ H
+    normalizer-eq_self_of_engel-le H x h = le_antisymm main (le-normalizer H)
+      where
+        le_l : (A B : LieSubalgebra R L) → A ≤ B → (y : L) → y ∈ A → y ∈ B
+        le_l A B e y hy = let f : (z : L) → z ∈ A → z ∈ B = dec unfold ◌≤ᵖ◌ in e in f y hy
+
+        to_s : (A B : LieSubalgebra R L) → A ≤ B → A.to_submodule ≤ B.to_submodule
+        to_s A B e =
+            let f : (y : L) → y ∈ A.to_submodule → y ∈ B.to_submodule =
+              λ y hy. (mem-to_submodule B).1 (le_l A B e y ((mem-to_submodule A).0 hy)) in
+            unfold ◌≤ᵖ◌ in enc f
+
+        of_s : (A B : LieSubalgebra R L) → A.to_submodule ≤ B.to_submodule → A ≤ B
+        of_s A B e =
+            let g : (z : L) → z ∈ A.to_submodule → z ∈ B.to_submodule = dec unfold ◌≤ᵖ◌ in e in
+            let f : (y : L) → y ∈ A → y ∈ B =
+              λ y hy. (mem-to_submodule B).0 (g y ((mem-to_submodule A).1 hy)) in
+            unfold ◌≤ᵖ◌ in enc f
+
+        le_n : (A B : Submodule R (↥ (normalizer H).to_submodule))
+            → ((y : ↥ (normalizer H).to_submodule) → y ∈ A → y ∈ B)
+            → A ≤ B
+        le_n A B f = unfold ◌≤ᵖ◌ in enc f
+
+        hx : x ∈ H
+        hx = le_l _ _ h x (self_mem-engel R x)
+
+        aux₁ : (n : L) → n ∈ normalizer H → ⁅ x ， n ⁆ ∈ H
+        aux₁ n hn = neg-mem_iff.0 (rw (← lie_skew n x) at ((mem-normalizer_iff H n).0 hn x hx))
+
+        ad_a : (n : L) → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ⟧ n ≡ ⁅ x ， n ⁆
+        ad_a n = LieAlgebra.ad_apply R L x n
+
+        aux₂ : (n : L)
+            → n ∈ (normalizer H).to_submodule
+            → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ⟧ n ∈ (normalizer H).to_submodule
+        aux₂ n hn = rw (ad_a n) (
+            (mem-to_submodule _).1
+              (le_l _ _ (le-normalizer H) _ (aux₁ n ((mem-to_submodule _).0 hn))))
+
+        dx : Module.End R (↥ (normalizer H).to_submodule)
+        dx = LinearMap.restrict (⟦ LieAlgebra.ad R L ⟧ x) aux₂
+
+        dxv : (w : ↥ (normalizer H).to_submodule) → (⟦ dx ⟧ w).0 ≡ ⁅ x ， w.0 ⁆
+        dxv w = LinearMap.coe-restrict_apply aux₂ w ∙ ad_a w.0
+
+        pow_s :
+            (k : ℕ) (z : ↥ (normalizer H).to_submodule) → ⟦ dx ^ (k + 1) ⟧ z ≡ ⟦ dx ⟧ (⟦ dx ^ k ⟧ z)
+        pow_s k z =
+            ap (λ (f : Module.End R (↥ (normalizer H).to_submodule)). ⟦ f ⟧ z) (pow-succ' dx k)
+            ∙ Module.End.mul_apply dx (dx ^ k) z
+
+        ad_s : (k : ℕ) (v : L)
+            → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ (k + 1) ⟧ v ≡ ⁅ x ， ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ k ⟧ v ⁆
+        ad_s k v =
+            ap (λ (f : Module.End R L). ⟦ f ⟧ v) (pow-succ' (⟦ LieAlgebra.ad R L ⟧ x) k)
+            ∙ Module.End.mul_apply _ _ v
+            ∙ ad_a _
+
+        pow_dx : (m : ℕ) (y : ↥ (normalizer H).to_submodule)
+            → (⟦ dx ^ m ⟧ y).0 ≡ ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ m ⟧ y.0
+        pow_dx zero y =
+            ap (λ (f : Module.End R (↥ (normalizer H).to_submodule)). (⟦ f ⟧ y).0) (pow-zero dx)
+            ∙ ap (λ (w : ↥ (normalizer H).to_submodule). w.0) (Module.End.one_apply y)
+            ∙ sym (
+                ap (λ (f : Module.End R L). ⟦ f ⟧ y.0) (pow-zero (⟦ LieAlgebra.ad R L ⟧ x))
+                ∙ Module.End.one_apply y.0)
+        pow_dx (suc m) y =
+            ap (λ (w : ↥ (normalizer H).to_submodule). w.0) (pow_s m y)
+            ∙ dxv _
+            ∙ ap (λ t. ⁅ x ， t ⁆) (pow_dx m y)
+            ∙ sym (ad_s m y.0)
+
+        sub_apply : (y : ↥ (normalizer H).to_submodule)
+            → ⟦ Submodule.subtype (normalizer H).to_submodule ⟧ y ≡ y.0
+        sub_apply y = Submodule.subtype_apply y
+
+        ker0v : (m : ℕ) (y : ↥ (normalizer H).to_submodule)
+            → y ∈ LinearMap.ker (dx ^ m)
+            → (⟦ dx ^ m ⟧ y).0 ≡ 𝟘
+        ker0v m y hy =
+            ap (λ (w : ↥ (normalizer H).to_submodule). w.0) (LinearMap.mem-ker.0 hy)
+            ∙ Submodule.coe-zero {p = (normalizer H).to_submodule}
+
+        mem_range : (m : ℕ) (y : ↥ (normalizer H).to_submodule)
+            → y ∈ LinearMap.range (dx ^ m)
+            → ∃ λ (z : ↥ (normalizer H).to_submodule). ⟦ dx ^ m ⟧ z ≡ y
+        mem_range m y hy = LinearMap.mem-range.0 hy
+
+        mem_e :
+            (y : L) (m : ℕ) → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ m ⟧ y ≡ 𝟘 → y ∈ (engel R x).to_submodule
+        mem_e y m e = (mem-to_submodule (engel R x)).1 ((mem-engel_iff R x y).1 (∣ (m, e) ∣₁))
+
+        kE : (k : ℕ)
+            → LinearMap.ker (dx ^ (k + 1))
+              ≤ Submodule.comap
+                  (Submodule.subtype (normalizer H).to_submodule)
+                  (engel R x).to_submodule
+        kE k = le_n _ _ λ y hy.
+            Submodule.mem-comap.1
+              (rw (sub_apply y) (mem_e y.0 (k + 1) (sym (pow_dx (k + 1) y) ∙ ker0v (k + 1) y hy)))
+
+        rH : (k : ℕ)
+            → LinearMap.range (dx ^ (k + 1))
+              ≤ Submodule.comap (Submodule.subtype (normalizer H).to_submodule) H.to_submodule
+        rH k = le_n _ _ λ y hy. obtain (mem_range (k + 1) y hy) λ z hz. Submodule.mem-comap.1 (
+            rw (sub_apply y, ← hz, pow_s k z, dxv _)
+              ((mem-to_submodule H).1
+                (aux₁ _ ((mem-to_submodule _).0 (SetLike.coe-mem (⟦ dx ^ k ⟧ z))))))
+
+        hK : (k : ℕ)
+            → LinearMap.ker (dx ^ (k + 1))
+              ≤ Submodule.comap
+                  (Submodule.subtype (normalizer H).to_submodule)
+                  ((engel R x).to_submodule ⊔ H.to_submodule)
+        hK k = Submodule.map-le_iff_le-comap.0 (le-sup_of_le_left (Submodule.map-le_iff_le-comap.1
+              (kE k)))
+
+        hR : (k : ℕ)
+            → LinearMap.range (dx ^ (k + 1))
+              ≤ Submodule.comap
+                  (Submodule.subtype (normalizer H).to_submodule)
+                  ((engel R x).to_submodule ⊔ H.to_submodule)
+        hR k = Submodule.map-le_iff_le-comap.0 (le-sup_of_le_right (
+            Submodule.map-le_iff_le-comap.1 (rH k)))
+
+        fromk : (k : ℕ)
+            → Codisjoint (LinearMap.ker (dx ^ (k + 1))) (LinearMap.range (dx ^ (k + 1)))
+            → (normalizer H).to_submodule ≤ (engel R x).to_submodule ⊔ H.to_submodule
+        fromk k hc =
+            subst (λ (s : Submodule R L). s ≤ (engel R x).to_submodule ⊔ H.to_submodule)
+              (Submodule.map-subtype-top (normalizer H).to_submodule)
+              (Submodule.map-le_iff_le-comap.1 (Codisjoint.unfold hc _ (hK k) (hR k)))
+
+        sub_n : (normalizer H).to_submodule ≤ (engel R x).to_submodule ⊔ H.to_submodule
+        sub_n =
             obtain
-              (WellFounded.has_min WellFounded.gt (Set.of_pred λ K. IsEngelianᵖ R (↥ K)) (
-                Set.Nonempty.fold (
-                  ∣ (⊥ₒ,
-                    unfold Set ◌∈ᵖ◌ in of_Subsingleton ⦃ssL = LieSubalgebra.Subsingleton-bot⦄) ∣₁)))
-              λ K hK.
-                by_em (K ≡ ⊤) (λ e. subst (λ k. IsEngelian R (↥ k)) e unfold Set ◌∈ᵖ◌ in hK.0)
-                  λ n. absurd (
-                    obtain
-                      (exists_IsEngelian-LieSubalgebra_of_lt-normalizer (unfold Set ◌∈ᵖ◌ in hK.0) (
-                        lt_of_le_of_ne (LieSubalgebra.le-normalizer K)
-                          (ne_step h K (unfold Set ◌∈ᵖ◌ in hK.0) n)))
-                      λ K' hK'. hK.1 K' (unfold Set ◌∈ᵖ◌ in hK'.0) hK'.1)
+              (Eventually.at_top.0 (
+                LinearMap.Eventually-Codisjoint-ker-pow-range-pow
+                  ⦃gM = Submodule.add_comm_group (normalizer H).to_submodule⦄
+                  ⦃artRM = mathlib.RingTheory.Artinian.Module.is_artinian_submodule'
+                    (normalizer H).to_submodule⦄
+                  dx))
+              λ k hk. fromk k (hk (k + 1) (Nat.le-add_right k 1))
 
-        fin :
-            {M : Type μ} ⦃cM : Coded M⦄ ⦃i1 : AddCommGroup M⦄ ⦃i2 : Module R M⦄
-            {K0 : LieSubalgebra R (Module.End R M)} ⦃noe : IsNoetherian R (↥ K0)⦄
-            (h : (y : ↥ K0) → IsNilpotent y.0)
-            → LieModule.IsNilpotent (↥ K0) M
-        fin {M} {K0} h =
-            let htop : (x : ↥ ⊤ {α = LieSubalgebra R (↥ K0)})
-                → IsNilpotent (⟦ LieModule.to_end R (↥ ⊤ {α = LieSubalgebra R (↥ K0)}) M ⟧ x) =
-              λ x.
-                subst (λ (v : Module.End R M). IsNilpotent v)
-                  (sym (
-                    LieSubalgebra.to_end-eq R (↥ K0) M ⊤
-                    ∙ LieSubalgebra.to_end-eq R (Module.End R M) M K0))
-                  (subst
-                    (λ (φ : Module.End R M →ₗ⁅⁆⟨ R ⟩ Module.End R M). IsNilpotent (⟦ φ ⟧ x.0.0))
-                    (sym (LieModule.to_end-Module-End R M))
-                    (subst (λ (v : Module.End R M). IsNilpotent v) (sym (LieHom.id_apply x.0.0))
-                      (h x.0))) in
-            (LieModule.IsNilpotent.of_top_iff).0 (
-              LieAlgebra.IsEngelian.unfold (top_eng λ y. IsNilpotent-ad_of_IsNilpotent (h y)) ⟨ M ⟩
-                _ _ _ _ htop)
+        main : normalizer H ≤ H
+        main = of_s _ _ (
+            subst (λ (s : Submodule R L). (normalizer H).to_submodule ≤ s)
+              (sup-eq_right.1 (to_s _ _ h)) sub_n)
 
-        mainr :
-            {M : Type μ} ⦃cM : Coded M⦄ ⦃i1 : AddCommGroup M⦄ ⦃i2 : Module R M⦄
-            ⦃i3 : LieRingModule L M⦄ ⦃i4 : LieModule R L M⦄
-            (h : (x : L) → IsNilpotent (⟦ LieModule.to_end R L M ⟧ x))
-            → LieModule.IsNilpotent (↥ LieHom.range (LieModule.to_end R L M)) M
-        mainr {M} h =
-            let instance noe : IsNoetherian R (↥ LieHom.range (LieModule.to_end R L M)) =
-              IsNoetherian.of_surjective
-                (LieHom.range_restrict (LieModule.to_end R L M)).to_linear_map
-                (LinearMap.range-eq-top.1
-                  unfold DFunLike.coe in
-                    LieHom.Surjective-range_restrict (LieModule.to_end R L M)) in
-            let hr : (y : ↥ LieHom.range (LieModule.to_end R L M)) → IsNilpotent y.0 = λ y.
-              obtain ((LieHom.mem-range (LieModule.to_end R L M) y.0).0 y.1)
-                λ z hz. subst (λ (v : Module.End R M). IsNilpotent v) hz (h z) in
-            fin hr
+    -- A Lie subalgebra of a Noetherian Lie algebra is nilpotent
+    -- if it is contained in the Engel subalgebra of all its elements.
+    pub IsNilpotent-of_forall_le-engel :
+        ⦃noeRL : IsNoetherian R L⦄ (H : LieSubalgebra R L) (h : (x : L) → x ∈ H → H ≤ engel R x)
+        → LieRing.IsNilpotent (↥ H)
+    unfolding DFunLike.coe ◌≤ᵖ◌
+    IsNilpotent-of_forall_le-engel H h = (LieAlgebra.IsNilpotent-iff_forall {R = R}).1 λ x.
+        obtain
+          (monotone_stabilizes_iff_IsNoetherian.1 (is_noetherian_subtype_mem R L H) (record {
+            to_fun = λ n. LinearMap.ker (⟦ LieAlgebra.ad R (↥ H) ⟧ x ^ n);
+            monotone'' = Monotone.fold λ m n hmn. in_all₂ λ y hy.
+                LinearMap.mem-ker.1 (Module.End.pow-map-zero_of_le hmn (LinearMap.mem-ker.0 hy));
+          }))
+          λ n hn. IsNilpotent.fold (
+            ∣ (n,
+              LinearMap.ext λ y. Subtype.ext (
+                rw (coe-ad-pow R L H x y n) (
+                  obtain ((mem-engel_iff _ _ _).0 (h x.0 x.1 ⬝ y.0 ⬝ y.1)) λ m hm.
+                    or_elim (le_total m n) (λ hmn. Module.End.pow-map-zero_of_le hmn hm)
+                      λ hmn.
+                        let this : (k : ℕ)
+                            → ⟦ ⟦ LieAlgebra.ad R L ⟧ x.0 ^ k ⟧ y.0 ≡ 𝟘
+                              ↔ y ∈ ⟦ OrderHom.mk
+                                    (λ (n : ℕ). LinearMap.ker (⟦ LieAlgebra.ad R (↥ H) ⟧ x ^ n))
+                                    (Monotone.fold λ m n hmn. in_all₂ λ y hy. LinearMap.mem-ker.1 (
+                                      Module.End.pow-map-zero_of_le hmn (LinearMap.mem-ker.0 hy))) ⟧
+                                  k =
+                          λ _. simp (LinearMap.mem-ker, Subtype.ext_iff, coe-ad-pow) Iff.rfl in
+                        (this n).1 (rw (← hn m hmn) at ((this m).0 hm))))) ∣₁)
 
-pub mod LieModule where
-  pub mod IsNilpotent where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-      -- Engel's theorem.
-      --
-      -- See also `LieModule.IsNilpotent.iff_forall'` which assumes that `M` is Noetherian instead
-      -- of `L`.
-      pub iff_forall {κ μ} :
-          {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-          ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-          ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃noeRL : IsNoetherian R L⦄
-          → IsNilpotent L M ↔ ((x : L) → Root.IsNilpotent (⟦ to_end R L M ⟧ x))
-      iff_forall {L} {M} ⦃gM⦄ ⦃modRM⦄ ⦃modLM⦄ ⦃lmR⦄ =
-          (λ hn. to_end_of_IsNilpotent R L M ⦃nilLM = hn⦄,
-            λ h.
-              LieAlgebra.IsEngelian.unfold LieAlgebra.IsEngelian.of_IsNoetherian ⟨ M ⟩ gM modRM
-                modLM lmR h)
-
-      -- Engel's theorem.
-      pub iff_forall' {κ μ} :
-          {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-          ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-          ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃noeRM : IsNoetherian R M⦄
-          → IsNilpotent L M ↔ ((x : L) → Root.IsNilpotent (⟦ to_end R L M ⟧ x))
-      iff_forall' {L} {M} = Iff.trans (Iff.symm (range-to_end_iff R L M)) (
-          Iff.trans iff_forall
-            (λ h x.
-                subst Root.IsNilpotent (key _)
-                  (h (⟦ to_end R L M ⟧ x, (LieHom.mem-range _ _).1 (∣ (x, refl) ∣₁))),
-              λ h y.
-                subst Root.IsNilpotent (sym (key y))
-                  (obtain ((LieHom.mem-range _ _).0 y.1) λ x e. subst Root.IsNilpotent e (h x))))
-        where
-          key : (y : ↥ (LieHom.range (to_end R L M)))
-              → ⟦ to_end R (↥ (LieHom.range (to_end R L M))) M ⟧ y ≡ y.0
-          key (f, hf) =
-              LieSubalgebra.to_end-mk R (Module.End R M) M _ hf
-              ∙ ap (λ g. ⟦ g ⟧ f) (to_end-Module-End R M)
-              ∙ unfold DFunLike.coe LieHom.id in refl
-
-pub mod LieAlgebra where
-  -- Engel's theorem.
-  pub IsNilpotent-iff_forall {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄
-      → LieRing.IsNilpotent L ↔ ((x : L) → IsNilpotent (⟦ ad R L ⟧ x))
-  unfolding ad LieModule.to_end
-  IsNilpotent-iff_forall = LieModule.IsNilpotent.iff_forall
+-- ── rulesets
+pub ruleset simps =
+    (LieSubalgebra.engel-zero, LieSubalgebra.engel-carrier, LieSubalgebra.normalizer-engel)

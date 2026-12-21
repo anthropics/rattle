@@ -1,323 +1,375 @@
--- Copyright (c) 2025 Markus Himmel. All rights reserved.
+-- Copyright (c) 2026 Sophie Morel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Sophie Morel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Commutative group objects in additive categories.
+-- # The comma category is preadditive
 --
--- We construct an inverse of the forgetful functor `CommGrp C ⥤ 𝒞` if `C` is an additive category.
+-- If we have additive functors `L : 𝒜 ⥤ 𝒯` and `R : ℬ ⥤ 𝒯` between preadditive categories,
+-- then there is a structure of preadditive category on `Comma L R` such that addition commutes
+-- with the left and right projections.
 --
--- This looks slightly strange because the additive structure of `C` maps to the multiplicative
--- structure of the commutative group objects.
+-- We then apply this to `Arrow T` for `T` a preadditive category.
+--
+-- ## Tags
+--
+-- comma, arrow, preadditive
 
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-neg_cancel, neg-add_cancel
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Monoid use add-zero, zero-add
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_assoc, add_comm
-from mathlib.Basic.Unique use Unique-subsingleton
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.InducedCategory use fully_faithful_induced_functor
-use mathlib.CategoryTheory.InducedCategory.InducedCategory
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Monoidal.Braided.Basic use BraidedCategory
-from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
-    CartesianMonoidalCategory, CartesianMonoidalCategory-tensor_product_is_binary_product,
-    CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
-    SemiCartesianMonoidalCategory-to_monoidal_category,
-    SemiCartesianMonoidalCategory-unique_hom_tensor_unit
-use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory
-use mathlib.CategoryTheory.Monoidal.Cartesian.Mon.MonObj
-from mathlib.CategoryTheory.Monoidal.Category use
-    MonoidalCategory-to_monoidal_category_struct, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌
-use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
-from mathlib.CategoryTheory.Monoidal.CommGrp use CommGrp, CommGrp-category, CommGrp-coded, CommGrpᶜ
-use mathlib.CategoryTheory.Monoidal.CommGrp.CommGrp
-from mathlib.CategoryTheory.Monoidal.Grp use
-    Grp, Grp-category, Grp-coded, GrpObj, GrpObj-to_mon_obj, ι⟨◌，◌⟩
-use mathlib.CategoryTheory.Monoidal.Grp.Grp
-from mathlib.CategoryTheory.Monoidal.Mon use IsCommMonObj, Mon-category, Mon-coded, η⟨◌，◌⟩, μ⟨◌，◌⟩
-use mathlib.CategoryTheory.Monoidal.Mon.IsCommMonObj
-use mathlib.CategoryTheory.Monoidal.Mon.Mon
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Preadditive.Biproducts use
-    binary_bicone_is_bilimit_of_limit_cone_of_is_limit
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Zero.Zero
-from mathlib.Instances.Parts.Algebra use add_groups, encodings
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrow-category, Arrowᶜ
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-additive_id, Functor-preserves_zero_morphisms_of_additive
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddMonoid-to_nsmul, Int-has_nat_cast, Int-semiring, MulZeroClass-to_zero, NSMul-to_smul,
+    Nat-has_add, Nat-monoid, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    ZSMul-to_smul, add-nsmul, add-zero, add_assoc, add_comm, mul_action_nat_of_add_monoid,
+    mul_zero_class_of_semiring, nat_cast-zsmul, neg-add_cancel, neg_succ-zsmul, one-nsmul, one-smul,
+    smul_with_zero_int, sub-eq-add-neg, zero-add, zero-nsmul, zero-smul
 from mathlib.Prelude.Base use
-    #', Coded, ap, in_eq, in_refl, law, refl, sym, via, ⇓, 𝟘, -◌, ◌+◌, ◌-◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Add, Coded, Neg, Sub, Zero, ap, in_eq, in_refl, law, refl, suc, sym, ℕ, ℤ, ℤ_coded, ⇑, ⇓, 𝟘, -◌,
+    ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
+    Category, Category-to_category_struct, CategoryStruct-comp, Comma, Comma-coded, Commaᶜ,
     HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, comp-zero,
-    zero-comp, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, comma_category, comp-zero, zero-comp, 𝟭, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
 
-mod BinaryCofan where
-  pub mod IsColimit where
-    pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan.IsColimit use
-        hom_ext
+pub mod Arrow where
+  pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use left_func, right_func
 
-mod BinaryFan where
-  pub mod IsLimit where
-    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan.IsLimit use
-        lift, lift'
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Comma.Arrow.Arrow.Hom use left, right
 
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero use iff_id-eq-zero
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_src
+pub mod Comma where
+  pub from mathlib.CategoryTheory.Comma.Basic.Comma use comp_left, comp_right, fst, hom_ext, snd
 
-pub mod Preadditive where
-  pub from mathlib.CategoryTheory.Preadditive.Basic.Preadditive use add-comp, comp-add
+pub mod CommaMorphism where
+  pub from mathlib.CategoryTheory.Comma.Basic.CommaMorphism use w
 
-pub mod Preadditive where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃cmC : CartesianMonoidalCategory 𝒞⦄ where
-    instance abbrev pub grp_obj : (X : C) → GrpObj 𝒞 X
-    grp_obj X = record {
-      to_mon_obj = record {
-        one = 𝟘;
-        mul = CartesianMonoidalCategory.fst 𝒞 X X + CartesianMonoidalCategory.snd 𝒞 X X;
-        one_mul' =
+mod Functor where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
+      Additive, map-add, map-neg, map-nsmul, map-sub, map-zsmul
+
+  pub mod Additive where
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
+
+pub mod CommaMorphism where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
+      ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄
+      ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄
+      ⦃paT : Preadditive 𝒯⦄ where
+    pub has_add_hom_comma-w :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → L $₁ ((⇓ α).left + (⇓ β).left) ≫ v.hom ≐ u.hom ≫ R $₁ ((⇓ α).right + (⇓ β).right)
+    has_add_hom_comma-w L R α β = in_eq (
+        rw (Functor.map-add L, Preadditive.add-comp, w (⇓ α), w, Functor.map-add,
+          Preadditive.comp-add))
+
+    instance abbrev pub has_add_hom_comma :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R}
+        → Add (u ⟶⟨ Commaᶜ L R ⟩ v)
+    has_add_hom_comma L R = record {
+      add = λ α β. ⇑ (record {
+        left = (⇓ α).left + (⇓ β).left;
+        right = (⇓ α).right + (⇓ β).right;
+        w' = has_add_hom_comma-w L R α β;
+      });
+    }
+
+    pub add_left :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → (⇓ (α + β)).left ≡ (⇓ α).left + (⇓ β).left
+    add_left L R α β = refl
+
+    pub add_right :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → (⇓ (α + β)).right ≡ (⇓ α).right + (⇓ β).right
+    add_right L R α β = refl
+
+    pub has_sub_hom_comma-w :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → L $₁ ((⇓ α).left - (⇓ β).left) ≫ v.hom ≐ u.hom ≫ R $₁ ((⇓ α).right - (⇓ β).right)
+    has_sub_hom_comma-w L R α β = in_eq (
+        rw (Functor.map-sub L, Preadditive.sub-comp, w (⇓ α), w, Functor.map-sub,
+          Preadditive.comp-sub))
+
+    instance abbrev pub has_sub_hom_comma :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R}
+        → Sub (u ⟶⟨ Commaᶜ L R ⟩ v)
+    has_sub_hom_comma L R = record {
+      sub = λ α β. ⇑ (record {
+        left = (⇓ α).left - (⇓ β).left;
+        right = (⇓ α).right - (⇓ β).right;
+        w' = has_sub_hom_comma-w L R α β;
+      });
+    }
+
+    pub sub_right :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → (⇓ (α - β)).right ≡ (⇓ α).right - (⇓ β).right
+    sub_right L R α β = refl
+
+    pub sub_left :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → (⇓ (α - β)).left ≡ (⇓ α).left - (⇓ β).left
+    sub_left L R α β = refl
+
+    pub has_zero_hom_comma-w :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R}
+        → L $₁ 𝟘 ≫ v.hom ≐ u.hom ≫ R $₁ 𝟘
+    has_zero_hom_comma-w L R {u} {v} =
+        in_eq (rw (Functor.map-zero L u.left v.left, zero-comp, Functor.map-zero _, comp-zero))
+
+    instance abbrev pub has_zero_hom_comma :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R}
+        → Zero (u ⟶⟨ Commaᶜ L R ⟩ v)
+    has_zero_hom_comma L R = record {
+      zero = ⇑ (record { left = 𝟘; right = 𝟘; w' = has_zero_hom_comma-w L R });
+    }
+
+    pub zero_left :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R}
+        → (⇓ (𝟘 {α = u ⟶⟨ Commaᶜ L R ⟩ v})).left ≡ 𝟘
+    zero_left L R = refl
+
+    pub zero_right :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R}
+        → (⇓ (𝟘 {α = u ⟶⟨ Commaᶜ L R ⟩ v})).right ≡ 𝟘
+    zero_right L R = refl
+
+    pub has_neg_hom_comma-w :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → L $₁ (- (⇓ α).left) ≫ v.hom ≐ u.hom ≫ R $₁ (- (⇓ α).right)
+    has_neg_hom_comma-w L R α =
+        in_eq
+          (rw (Functor.map-neg L, Preadditive.neg-comp, w, Functor.map-neg, Preadditive.comp-neg))
+
+    instance abbrev pub has_neg_hom_comma :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R}
+        → Neg (u ⟶⟨ Commaᶜ L R ⟩ v)
+    has_neg_hom_comma L R = record {
+      neg = λ α.
+          ⇑ (record { left = - (⇓ α).left; right = - (⇓ α).right; w' = has_neg_hom_comma-w L R α });
+    }
+
+    pub neg_right :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → (⇓ (- α)).right ≡ - (⇓ α).right
+    neg_right L R α = refl
+
+    pub neg_left :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        {u v : Comma L R} (α : u ⟶⟨ Commaᶜ L R ⟩ v)
+        → (⇓ (- α)).left ≡ - (⇓ α).left
+    neg_left L R α = refl
+
+pub from CommaMorphism use
+    has_add_hom_comma as CommaMorphism-has_add_hom_comma,
+    has_sub_hom_comma as CommaMorphism-has_sub_hom_comma,
+    has_zero_hom_comma as CommaMorphism-has_zero_hom_comma,
+    has_neg_hom_comma as CommaMorphism-has_neg_hom_comma
+
+pub mod Quiver where
+  instance abbrev pub Hom-add_comm_group {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄ ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃}
+      ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄ ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
+      ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄ ⦃paT : Preadditive 𝒯⦄ (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄
+      (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄ {u v : Comma L R}
+      → AddCommGroup (u ⟶⟨ Commaᶜ L R ⟩ v)
+  Hom-add_comm_group L R = record {
+    to_add_group = record {
+      to_sub_neg_monoid = record {
+        to_add_monoid = record {
+          to_zero = CommaMorphism.has_zero_hom_comma L R;
+          to_add = CommaMorphism.has_add_hom_comma L R;
+          add_assoc' =
+              unfold CommaMorphism.has_add_hom_comma in
+              λ a b c. in_eq (Comma.hom_ext _ _ (add_assoc _ _ _) (add_assoc _ _ _));
+          zero_add' = λ a. in_eq (Comma.hom_ext _ _ (zero-add _) (zero-add _));
+          add_zero' = λ a. in_eq (Comma.hom_ext _ _ (add-zero _) (add-zero _));
+          to_nsmul = record {
+            nsmul = λ n α. record {
+              out = record {
+                left = n • (⇓ α).left;
+                right = n • (⇓ α).right;
+                w' =
+                    unfold law in
+                    in_eq (
+                      rw (Functor.map-nsmul L {f = (⇓ α).left} {n = n}, Preadditive.nsmul-comp,
+                        CommaMorphism.w, Functor.map-nsmul, Preadditive.comp-nsmul));
+              };
+            };
+          };
+          nsmul_zero' =
+              unfold law in
+              λ x. in_eq (Comma.hom_ext _ _ (zero-nsmul (⇓ x).left) (zero-nsmul (⇓ x).right));
+          nsmul_succ' =
+              unfold law in
+              λ x x'. in_eq (
+                Comma.hom_ext _ _ (rw (add-nsmul (⇓ x').left x 1, one-smul ℕ (⇓ x').left))
+                  (rw (add-nsmul (⇓ x').right x 1, one-smul ℕ (⇓ x').right)));
+        };
+        to_neg = CommaMorphism.has_neg_hom_comma L R;
+        to_sub = CommaMorphism.has_sub_hom_comma L R;
+        to_zsmul = record {
+          zsmul = λ n α. record {
+            out = record {
+              left = n • (⇓ α).left;
+              right = n • (⇓ α).right;
+              w' =
+                  unfold law in
+                  in_eq (
+                    rw (Functor.map-zsmul L {f = (⇓ α).left} {r = n}, Preadditive.zsmul-comp,
+                      CommaMorphism.w, Functor.map-zsmul, Preadditive.comp-zsmul));
+            };
+          };
+        };
+        sub_eq_add_neg' =
+            λ a b. in_eq (Comma.hom_ext _ _ (sub-eq-add-neg _ _) (sub-eq-add-neg _ _));
+        zsmul_zero'' = unfold law in λ a. in_eq (Comma.hom_ext _ _ (zero-smul ℤ _) (zero-smul ℤ _));
+        zsmul_succ'' =
             unfold law in
-            in_eq (
-              simp (comp-add, CartesianMonoidalCategory.whisker_right-fst, comp-zero,
-                CartesianMonoidalCategory.whisker_right-snd,
-                ← CartesianMonoidalCategory.left_unitor-hom, zero-add _));
-        mul_one' =
+            λ x x'. in_eq (
+              Comma.hom_ext _ _
+                (nat_cast-zsmul (⇓ x').left (suc x)
+                  ∙ add-nsmul (⇓ x').left x 1
+                  ∙ ap (λ y. x • (⇓ x').left + y) (one-nsmul (⇓ x').left)
+                  ∙ ap (λ y. y + (⇓ x').left) (sym (nat_cast-zsmul (⇓ x').left x)))
+                (nat_cast-zsmul (⇓ x').right (suc x)
+                  ∙ add-nsmul (⇓ x').right x 1
+                  ∙ ap (λ y. x • (⇓ x').right + y) (one-nsmul (⇓ x').right)
+                  ∙ ap (λ y. y + (⇓ x').right) (sym (nat_cast-zsmul (⇓ x').right x))));
+        zsmul_neg'' =
             unfold law in
-            in_eq (
-              simp (comp-add, CartesianMonoidalCategory.whisker_left-fst,
-                ← CartesianMonoidalCategory.right_unitor-hom,
-                CartesianMonoidalCategory.whisker_left-snd, comp-zero, add-zero _));
-        mul_assoc' =
-            unfold law in
-            in_eq (
-              simp (comp-add, CartesianMonoidalCategory.whisker_right-fst,
-                CartesianMonoidalCategory.whisker_right-snd, add_assoc,
-                CartesianMonoidalCategory.whisker_left-fst,
-                CartesianMonoidalCategory.whisker_left-snd,
-                CartesianMonoidalCategory.associator-hom-fst,
-                CartesianMonoidalCategory.associator-hom-snd-fst,
-                CartesianMonoidalCategory.associator-hom-snd-snd));
+            λ x x'. in_eq (
+              Comma.hom_ext _ _
+                (neg_succ-zsmul (⇓ x').left x
+                  ∙ ap (λ y. - y) (sym (nat_cast-zsmul (⇓ x').left (suc x))))
+                (neg_succ-zsmul (⇓ x').right x
+                  ∙ ap (λ y. - y) (sym (nat_cast-zsmul (⇓ x').right (suc x)))));
       };
-      inv = - 𝟙⟨ 𝒞 ⟩ X;
-      left_inv' =
-          unfold law in
-          in_eq (
-            simp (comp-add, CartesianMonoidalCategory.lift-fst, CartesianMonoidalCategory.lift-snd,
-              neg-add_cancel, comp-zero));
-      right_inv' =
-          unfold law in
-          in_eq (
-            simp (comp-add, CartesianMonoidalCategory.lift-fst, CartesianMonoidalCategory.lift-snd,
-              add-neg_cancel, comp-zero));
-    }
+      neg_add_cancel' = λ a. in_eq (Comma.hom_ext _ _ (neg-add_cancel _) (neg-add_cancel _));
+    };
+    add_comm' =
+        unfold CommaMorphism.has_add_hom_comma in
+        λ a b. in_eq (Comma.hom_ext _ _ (add_comm _ _) (add_comm _ _));
+  }
 
-    pub mul_def : (X : C)
-        → μ⟨ 𝒞 ， X ⟩ ≡ CartesianMonoidalCategory.fst 𝒞 X X + CartesianMonoidalCategory.snd 𝒞 X X
-    mul_def X = refl
+pub from Quiver use Hom-add_comm_group as Quiver-Hom-add_comm_group
 
-    pub one_def : (X : C) → η⟨ 𝒞 ， X ⟩ ≡ 𝟘
-    one_def X = refl
+pub mod Comma where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
+      ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄
+      ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄
+      ⦃paT : Preadditive 𝒯⦄ where
+    pub preadditive-add-comp :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        (P Q R' : Comma L R) (f f' : P ⟶⟨ Commaᶜ L R ⟩ Q) (g : Q ⟶⟨ Commaᶜ L R ⟩ R')
+        → (f + f') ≫ g ≐ f ≫ g + f' ≫ g
+    unfolding CategoryStruct-comp
+    preadditive-add-comp L R = λ _ _ _ _ _ _. in_eq (
+        hom_ext _ _ (simp (comp_left, Preadditive.add-comp {C = A}))
+          (simp (comp_right, Preadditive.add-comp {C = B})))
 
-    pub inv_def : (X : C) → ι⟨ 𝒞 ， X ⟩ ≡ - 𝟙⟨ 𝒞 ⟩ X
-    inv_def X = refl
+    pub preadditive-comp-add :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        (P Q R' : Comma L R) (f : P ⟶⟨ Commaᶜ L R ⟩ Q) (g g' : Q ⟶⟨ Commaᶜ L R ⟩ R')
+        → f ≫ (g + g') ≐ f ≫ g + f ≫ g'
+    unfolding CategoryStruct-comp
+    preadditive-comp-add L R = λ _ _ _ _ _ _. in_eq (
+        hom_ext _ _ (simp (comp_left, Preadditive.comp-add {C = A}))
+          (simp (comp_right, Preadditive.comp-add {C = B})))
 
-    instance pub is_comm_mon_obj : ⦃braC : BraidedCategory 𝒞⦄ (X : C) → IsCommMonObj 𝒞 X
-    is_comm_mon_obj X = IsCommMonObj.intro (
-        rw (comp-add, CartesianMonoidalCategory.braiding-hom-fst,
-            CartesianMonoidalCategory.braiding-hom-snd, add_comm)
-          refl)
+    -- If we have additive functors `L : 𝒜 ⥤ 𝒯` and `R : ℬ ⥤ 𝒯` between preadditive categories,
+    -- then the category `Comma L R` is preadditive.
+    instance abbrev pub preadditive :
+        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+        → Preadditive (Commaᶜ L R)
+    preadditive L R =
+        Preadditive.of_defaults (λ _ _. Quiver.Hom-add_comm_group L R) (preadditive-add-comp L R)
+          (preadditive-comp-add L R)
 
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃cmC : CartesianMonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄ {X Y : C}
-      (f : X ⟶⟨ 𝒞 ⟩ Y) where
-    pub to_comm_grp-one-f :
-        η⟨ 𝒞 ， (CommGrp.to_grp (CommGrp.mk ⦃𝒞 = 𝒞⦄ X)).X ⟩ ≫ f
-        ≐ η⟨ 𝒞 ， (CommGrp.to_grp (CommGrp.mk ⦃𝒞 = 𝒞⦄ Y)).X ⟩
-    to_comm_grp-one-f = in_eq (simp zero-comp)
+pub from Comma use preadditive as Comma-preadditive
 
-    pub to_comm_grp-mul-f :
-        μ⟨ 𝒞 ， (CommGrp.to_grp (CommGrp.mk ⦃𝒞 = 𝒞⦄ X)).X ⟩ ≫ f
-        ≐ (f ⊗ₘ f) ≫ μ⟨ 𝒞 ， (CommGrp.to_grp (CommGrp.mk ⦃𝒞 = 𝒞⦄ Y)).X ⟩
-    to_comm_grp-mul-f = in_eq (
-        simp (add-comp, comp-add, CartesianMonoidalCategory.tensor_hom-fst,
-          CartesianMonoidalCategory.tensor_hom-snd))
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
+    ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄
+    ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄
+    ⦃paT : Preadditive 𝒯⦄ where
+  instance pub additive_comma_fst :
+      (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+      → Functor.Additive (Comma.fst L R)
+  additive_comma_fst L R = Functor.Additive.mk λ X Y f g. in_refl
 
-  -- The canonical functor from an additive category into its commutative group objects. This is
-  -- always an equivalence, see `Preadditive.comm_grp_equivalence`.
-  abbrev pub to_comm_grp {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-      ⦃cmC : CartesianMonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄
-      → 𝒞 ⥤ CommGrpᶜ 𝒞
-  to_comm_grp {C} 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      record {
-        obj = λ X. record { X = X; grp = grp_obj X; comm = is_comm_mon_obj X };
-        map = λ _ _ f.
-            InducedCategory.hom_mk' {D = Grp 𝒞} {F = CommGrp.to_grp}
-              (Grp.hom_mk'' f (to_comm_grp-one-f C f) (to_comm_grp-mul-f C f));
-        map_id' = unfold CategoryStruct-id Mon.id in λ _. in_refl;
-        map_comp' = unfold CategoryStruct-comp Mon.comp in λ _ _ _ _ _. in_refl;
-      }
+  instance pub additive_comma_snd :
+      (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
+      → Functor.Additive (Comma.snd L R)
+  additive_comma_snd L R = Functor.Additive.mk λ X Y f g. in_refl
 
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃cmC : CartesianMonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄ where
-    pub to_comm_grp-map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → to_comm_grp 𝒞 $₁ f
-          ≡ InducedCategory.hom_mk'
-              (Grp.hom_mk'' f (unfold law in in_eq (simp zero-comp)) (to_comm_grp-mul-f C f))
-    to_comm_grp-map f = refl
+pub mod Arrow where
+  -- If a category `T` is preadditive, then so is its category of arrows.
+  instance abbrev pub preadditive {ℓ κ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ, κ} T⦄ ⦃paT : Preadditive 𝒯⦄
+      → Preadditive (Arrowᶜ 𝒯)
+  preadditive ⦃𝒯⦄ =
+      Preadditive.of_defaults Preadditive-hom_group (Comma.preadditive (𝟭 𝒯) (𝟭 𝒯)).add_comp'
+        (Comma.preadditive (𝟭 𝒯) (𝟭 𝒯)).comp_add'
 
-    pub to_comm_grp-obj-X : (X : C) → ((to_comm_grp 𝒞).obj X).X ≡ X
-    to_comm_grp-obj-X X = refl
+pub from Arrow use preadditive as Arrow-preadditive
 
-    pub to_comm_grp-obj-grp : (X : C) → ((to_comm_grp 𝒞).obj X).grp ≡ grp_obj X
-    to_comm_grp-obj-grp X = refl
+mod _ {ℓ κ} {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ, κ} T⦄ ⦃paT : Preadditive 𝒯⦄ where
+  instance pub additive_arrow_left_func : Functor.Additive (Arrow.left_func 𝒯)
+  additive_arrow_left_func = additive_comma_fst (𝟭 𝒯) (𝟭 𝒯)
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub monoidal_hom_ext {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃cmC : CartesianMonoidalCategory 𝒞⦄
-        {X Y Z : C} {f g : X ⊗ᶜ⟨ ⌜ 𝒞 ⌝ᵐ ⟩ Y ⟶⟨ 𝒞 ⟩ Z}
-        (h₁ : CartesianMonoidalCategory.lift (𝟙⟨ 𝒞 ⟩ X) 𝟘 ≫ f
-          ≡ CartesianMonoidalCategory.lift (𝟙⟨ 𝒞 ⟩ X) 𝟘 ≫ g)
-        (h₂ : CartesianMonoidalCategory.lift 𝟘 (𝟙⟨ 𝒞 ⟩ Y) ≫ f
-          ≡ CartesianMonoidalCategory.lift 𝟘 (𝟙⟨ 𝒞 ⟩ Y) ≫ g)
-        → f ≡ g
-    unfolding BinaryFan.IsLimit.lift BinaryFan.IsLimit.lift' CartesianMonoidalCategory.lift
-    monoidal_hom_ext ⦃𝒞⦄ {X} {Y} h₁ h₂ =
-        BinaryCofan.IsColimit.hom_ext
-          (binary_bicone_is_bilimit_of_limit_cone_of_is_limit
-            (CartesianMonoidalCategory-tensor_product_is_binary_product 𝒞 X Y)).is_colimit
-          h₁ h₂
+  instance pub additive_arrow_right_func : Functor.Additive (Arrow.right_func 𝒯)
+  additive_arrow_right_func = additive_comma_snd (𝟭 𝒯) (𝟭 𝒯)
 
-    -- Auxiliary definition for `Preadditive.comm_grp_equivalence`.
-    unfoldable pub comm_grp_equivalence_aux {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃cmC : CartesianMonoidalCategory 𝒞⦄
-        ⦃braC : BraidedCategory 𝒞⦄
-        → CommGrp.forget 𝒞 ⋙ to_comm_grp 𝒞 ≅ᶠ 𝟭 (CommGrpᶜ 𝒞)
-    unfolding CategoryStruct-comp CategoryStruct-id CommGrp.fully_faithful_forget₂_grp
-        CommGrp.mk_iso' Grp.fully_faithful_forget₂_mon Grp.mk_iso' Mon.comp Mon.id
-        fully_faithful_induced_functor
-    comm_grp_equivalence_aux 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        NatIso.of_components
-          (λ x.
-            CommGrp.mk_iso (Iso.refl 𝒞 ((CommGrp.forget 𝒞 ⋙ to_comm_grp 𝒞).obj x).X)
-              (in_eq (IsZero.eq_of_src ((IsZero.iff_id-eq-zero _).1 (Subsingleton.elim _ _)) _ _))
-              let l = (CommGrp.grp ((𝟭 CommGrp.category).obj x)).to_mon_obj in
-                let a = ((CommGrp.forget 𝒞 ⋙ to_comm_grp 𝒞).obj x).X in
-                let instance ix =
-                  Zero.to_of_nat0
-                    {α = a
-                      ⟶⟨ 𝒞 ⟩ 𝟙ᵗ (SemiCartesianMonoidalCategory-to_monoidal_category ⦃𝒞 = 𝒞⦄)} in
-                let d = 𝟙⟨ 𝒞 ⟩ a in
-                let z : 𝟘 {α = a ⟶⟨ 𝒞 ⟩ a} ≡ #' 0 ≫ l.one = simp (zero-comp ⦃𝒞 = 𝒞⦄ {X = _}) in
-                simp (Category.comp-id, MonoidalCategory.tensor_hom-id,
-                    MonoidalCategory.id-whisker_right, Category.id-comp)
-                  (in_eq (
-                    monoidal_hom_ext {X = a} {Y = a}
-                      (simp (comp-add, CartesianMonoidalCategory.lift-fst,
-                          CartesianMonoidalCategory.lift-snd, add-zero {M = a ⟶⟨ 𝒞 ⟩ a} _)
-                        (via (sym (MonObj.lift-comp-one_right ⦃moB = l⦄ d (#' 0)))
-                          (simp (ap (λ w. CartesianMonoidalCategory.lift d w ≫ l.mul) z))))
-                      (simp (comp-add, CartesianMonoidalCategory.lift-fst,
-                          CartesianMonoidalCategory.lift-snd, zero-add {M = a ⟶⟨ 𝒞 ⟩ a} _)
-                        (via (sym (MonObj.lift-comp-one_left ⦃moB = l⦄ (#' 0) d))
-                          (simp (ap (λ w. CartesianMonoidalCategory.lift w d ≫ l.mul) z)))))))
-          λ X Y f.
-            in_eq (CommGrp.hom_ext _ _ (Category.comp-id ⦃i = 𝒞⦄ _ ∙ sym (Category.id-comp _)))
+pub mod Arrow where
+  pub mod Hom where
+    mod _ {ℓ κ} {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ, κ} T⦄ ⦃paT : Preadditive 𝒯⦄
+        {u v : Arrow 𝒯} where
+      pub add_left : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → left (α + β) ≡ left α + left β
+      add_left α β = refl
 
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃cmC : CartesianMonoidalCategory 𝒞⦄
-        ⦃braC : BraidedCategory 𝒞⦄ (X : CommGrp 𝒞) where
-      pub comm_grp_equivalence_aux-hom-app-hom-hom-hom :
-          (⇓ (⇓ (⇓ ((⇓ (comm_grp_equivalence_aux 𝒞).hom).app X)).hom).hom).hom ≡ 𝟙⟨ 𝒞 ⟩ X.X
-      unfolding CommGrp.fully_faithful_forget₂_grp CommGrp.mk_iso' Grp.fully_faithful_forget₂_mon
-          Grp.mk_iso' comm_grp_equivalence_aux fully_faithful_induced_functor
-      comm_grp_equivalence_aux-hom-app-hom-hom-hom = refl
+      pub add_right : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → right (α + β) ≡ right α + right β
+      add_right α β = refl
 
-      pub comm_grp_equivalence_aux-inv-app-hom-hom-hom :
-          (⇓ (⇓ (⇓ ((⇓ (comm_grp_equivalence_aux 𝒞).inv).app X)).hom).hom).hom ≡ 𝟙⟨ 𝒞 ⟩ X.X
-      unfolding CommGrp.fully_faithful_forget₂_grp CommGrp.mk_iso' Grp.fully_faithful_forget₂_mon
-          Grp.mk_iso' comm_grp_equivalence_aux fully_faithful_induced_functor
-      comm_grp_equivalence_aux-inv-app-hom-hom-hom = refl
+      pub sub_left : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → left (α - β) ≡ left α - left β
+      sub_left α β = refl
 
-    -- An additive category is equivalent to its category of commutative group objects.
-    abbrev pub comm_grp_equivalence {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃cmC : CartesianMonoidalCategory 𝒞⦄
-        ⦃braC : BraidedCategory 𝒞⦄
-        → 𝒞 ≌ CommGrpᶜ 𝒞
-    comm_grp_equivalence 𝒞 = record {
-      functor = to_comm_grp 𝒞;
-      inverse = CommGrp.forget 𝒞;
-      unit_iso = Iso.refl (𝒞 ⥤ᶜ 𝒞) (𝟭 𝒞);
-      counit_iso = comm_grp_equivalence_aux 𝒞;
-      functor_unit_iso_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id CommGrp.fully_faithful_forget₂_grp
-            CommGrp.mk_iso' Grp.fully_faithful_forget₂_mon Grp.mk_iso' Mon.comp Mon.id
-            comm_grp_equivalence_aux fully_faithful_induced_functor in
-          let instance i𝒞 = 𝒞 in
-          λ X. in_eq (CommGrp.hom_ext _ _ (simp (Category.comp-id (𝟙⟨ 𝒞 ⟩ X))));
-    }
+      pub sub_right : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → right (α - β) ≡ right α - right β
+      sub_right α β = refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃cmC : CartesianMonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄ where
-    pub comm_grp_equivalence-functor-map-hom-hom-hom : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → (⇓ (⇓ (⇓ ((comm_grp_equivalence 𝒞).functor $₁ f)).hom).hom).hom ≡ f
-    comm_grp_equivalence-functor-map-hom-hom-hom f = refl
+      pub zero_left : left {X = u} {Y = v} 𝟘 ≡ 𝟘
+      zero_left = refl
 
-    pub comm_grp_equivalence-inverse-map : {X Y : CommGrp 𝒞} (f : X ⟶⟨ CommGrpᶜ 𝒞 ⟩ Y)
-        → (comm_grp_equivalence 𝒞).inverse $₁ f ≡ (⇓ (⇓ (⇓ f).hom).hom).hom
-    comm_grp_equivalence-inverse-map f = refl
+      pub zero_right : right {X = v} {Y = u} 𝟘 ≡ 𝟘
+      zero_right = refl
 
-    pub comm_grp_equivalence-unit_iso-hom-app :
-        (X : C) → (⇓ (comm_grp_equivalence 𝒞).unit_iso.hom).app X ≡ 𝟙⟨ 𝒞 ⟩ X
-    unfolding CategoryStruct-id
-    comm_grp_equivalence-unit_iso-hom-app X = refl
+      pub neg_left : (α : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → left (- α) ≡ - left α
+      neg_left α = refl
 
-    pub comm_grp_equivalence-functor-obj-grp-mul : (X : C)
-        → μ⟨ 𝒞 ， X ⟩ ≡ CartesianMonoidalCategory.fst 𝒞 X X + CartesianMonoidalCategory.snd 𝒞 X X
-    comm_grp_equivalence-functor-obj-grp-mul X = refl
-
-    pub comm_grp_equivalence-inverse-obj :
-        (X : CommGrp 𝒞) → (comm_grp_equivalence 𝒞).inverse.obj X ≡ X.X
-    comm_grp_equivalence-inverse-obj X = refl
-
-    pub comm_grp_equivalence-functor-obj-X :
-        (X : C) → ((comm_grp_equivalence 𝒞).functor.obj X).X ≡ X
-    comm_grp_equivalence-functor-obj-X X = refl
-
-    pub comm_grp_equivalence-functor-obj-grp-inv : (X : C) → ι⟨ 𝒞 ， X ⟩ ≡ - 𝟙⟨ 𝒞 ⟩ X
-    comm_grp_equivalence-functor-obj-grp-inv X = refl
-
-    pub comm_grp_equivalence-functor-obj-grp-one : (X : C) → η⟨ 𝒞 ， X ⟩ ≡ 𝟘
-    comm_grp_equivalence-functor-obj-grp-one X = refl
-
-    pub comm_grp_equivalence-unit_iso-inv-app :
-        (X : C) → (⇓ (comm_grp_equivalence 𝒞).unit_iso.inv).app X ≡ 𝟙⟨ 𝒞 ⟩ X
-    unfolding CategoryStruct-id
-    comm_grp_equivalence-unit_iso-inv-app X = refl
-
-    pub comm_grp_equivalence-counit_iso-inv-app-hom-hom-hom : (X : CommGrp 𝒞)
-        → (⇓ (⇓ (⇓ ((⇓ (comm_grp_equivalence 𝒞).counit_iso.inv).app X)).hom).hom).hom ≡ 𝟙⟨ 𝒞 ⟩ X.X
-    unfolding CommGrp.fully_faithful_forget₂_grp CommGrp.mk_iso' Grp.fully_faithful_forget₂_mon
-        Grp.mk_iso' comm_grp_equivalence_aux fully_faithful_induced_functor
-    comm_grp_equivalence-counit_iso-inv-app-hom-hom-hom X = refl
-
-    pub comm_grp_equivalence-counit_iso-hom-app-hom-hom-hom : (X : CommGrp 𝒞)
-        → (⇓ (⇓ (⇓ ((⇓ (comm_grp_equivalence 𝒞).counit_iso.hom).app X)).hom).hom).hom ≡ 𝟙⟨ 𝒞 ⟩ X.X
-    unfolding CommGrp.fully_faithful_forget₂_grp CommGrp.mk_iso' Grp.fully_faithful_forget₂_mon
-        Grp.mk_iso' comm_grp_equivalence_aux fully_faithful_induced_functor
-    comm_grp_equivalence-counit_iso-hom-app-hom-hom-hom X = refl
-
-pub from Preadditive use
-    grp_obj as Preadditive-grp_obj, is_comm_mon_obj as Preadditive-is_comm_mon_obj
-
--- ── rulesets
-pub ruleset simps = (Preadditive.comm_grp_equivalence-unit_iso-hom-app,
-    Preadditive.comm_grp_equivalence_aux-hom-app-hom-hom-hom,
-    Preadditive.comm_grp_equivalence_aux-inv-app-hom-hom-hom,
-    Preadditive.comm_grp_equivalence-unit_iso-inv-app,
-    Preadditive.comm_grp_equivalence-counit_iso-inv-app-hom-hom-hom,
-    Preadditive.comm_grp_equivalence-counit_iso-hom-app-hom-hom-hom)
+      pub neg_right : (α : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → right (- α) ≡ - right α
+      neg_right α = refl

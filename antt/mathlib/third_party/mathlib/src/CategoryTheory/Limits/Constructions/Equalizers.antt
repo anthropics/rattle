@@ -1,576 +1,557 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Andrew Yang
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Constructing equalizers from pullbacks and binary products.
+-- # Limits of eventually constant functors
 --
--- If a category has pullbacks and binary products, then it has equalizers.
+-- If `F : 𝒥 ⥤ 𝒞` is a functor from a cofiltered category, and `j : J`,
+-- we introduce a property `Functor.IsEventuallyConstantTo F j` which says
+-- that for any `f : i ⟶ j`, the induced morphism `F $₁ f` is an isomorphism.
+-- Under this assumption, it is shown that `F` admits `F.obj j` as a limit
+-- (`Functor.IsEventuallyConstantTo.is_limit_cone`).
+--
+-- A class `IsCofiltered.IsEventuallyConstant` is also introduced, and the dual results for filtered
+-- categories and colimits are also obtained.
 
-from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom_refl
+from mathlib.CategoryTheory.Filtered.Basic use
+    IsCofiltered, IsCofiltered-to_is_cofiltered_or_empty, IsFiltered,
+    IsFiltered-to_is_filtered_or_empty
+use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.Cones.Cone
+use mathlib.CategoryTheory.Limits.Constructions as Up
 use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
 use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
-    map_is_colimit_of_preserves_of_is_colimit, map_is_limit_of_preserves_of_is_limit
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks.HasPullback
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks.HasPushout
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks.PreservesPullback
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks.PreservesPushout
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct-of, HasBinaryCoproducts, HasBinaryProduct-of, HasBinaryProducts, coprod-desc,
-    coprod-desc-comp, coprod-inl, coprod-inl-desc, coprod-inr-desc, coprod_is_coprod,
-    prod-comp-lift, prod-fst, prod-lift, prod-lift-fst, prod-lift-snd, prod-snd, prod_is_prod
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasCoequalizers, HasEqualizers, WalkingParallelPair, WalkingParallelPair-coded,
-    WalkingParallelPairHom, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cocone
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-of, HasPullbacks, HasPushout, HasPushout-of, HasPushouts, pullback,
-    pullback-condition, pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst,
-    pullback-lift-fst_assoc, pullback-lift-snd, pullback-snd, pushout, pushout-condition,
-    pushout-desc, pushout-hom_ext, pushout-inl, pushout-inl-desc, pushout-inr, pushout-inr-desc
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
-    WidePullbackShape-category, WidePushoutShape-category, WidePushoutShape-coded
-use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape
-use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePushoutShape
-use mathlib.CategoryTheory.NatTrans.NatTrans
-from mathlib.Core.Prelude use Option-coded
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
+    StrongEpi-epi, StrongMono-mono, strong_epi_of_is_iso, strong_mono_of_is_iso
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, dec, enc, in_all, in_eq, in_refl, out_eq, refl, sym, Π_encodes, ⇑, ⇓,
-    ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, El, El-encodes, El-reads, Enc, Mere, Nonempty, by_prf, code_of, dec, enc, in_eq,
+    in_exists, in_refl, law, mere, obtain, obtain₃, refl, sym, Π_encodes, Π_reads, Ω, →_encodes, ⇓,
+    ∃, ∃_encodes, ∃ᵖ, ≡_mere, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Cocone, Cone, Discrete,
-    Discrete-coded, Functor-coded, HasColimit-encodes, HasLimit-encodes, IsColimit, IsLimit,
-    PreservesColimitsOfShape, PreservesColimitsOfShape-preserves_colimit, PreservesLimitsOfShape,
-    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, WalkingPair, WalkingPair-coded, discrete_category,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, whisker-eq, ⌜◌⌝ₛ, ◌$₁◌,
-    ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-mod Cone where
-  pub from mathlib.CategoryTheory.Limits.Cones.Cone use w
-  pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cone use of_fork
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp, map-comp, map-comp_assoc
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const-obj-map
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
+    Category, Category-to_category_struct, Cocone, Cone, Functor-coded, HasColimit, HasColimit-mere,
+    HasLimit, HasLimit-mere, IsColimit, IsIso, IsIso-encodes, IsIsoᵖ, IsLimit, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, as_iso, cancel_Epi, cancel_Mono, ◌$₁◌, ◌≅⟨◌⟩◌,
+    ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+pub mod IsCofiltered where
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsCofiltered use
+      bowtie, min, min_to_left, min_to_right
+pub mod IsFiltered where
+  pub from mathlib.CategoryTheory.Filtered.Basic.IsFiltered use
+      bowtie, left_to_max, max, right_to_max
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod HasEqualizersOfHasPullbacksAndBinaryProducts {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ where
-  mod _ ⦃pulC : HasPullbacks 𝒞⦄ (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) where
-    -- Define the equalizing object
-    abbrev pub construct_equalizer : C
-    construct_equalizer =
-        pullback
-          (prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.left))
-          (prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.right))
+pub mod Functor where
+  mod _ {ℓ κ μ ν} {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄
+      (F : 𝒥 ⥤ 𝒞) where
+    unfoldable pub IsEventuallyConstantToᵖ : (j : J) → Ω
+    IsEventuallyConstantToᵖ j = code_of ((i : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (IsIsoᵖ (F $₁ f)))
 
-    -- Define the equalizing morphism
-    abbrev pub pullback_fst : construct_equalizer ⟶⟨ 𝒞 ⟩ F.obj WalkingParallelPair.zero
-    pullback_fst =
-        pullback-fst
-          (prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.left))
-          (prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.right))
+    -- A functor `F : 𝒥 ⥤ 𝒞` is eventually constant to `j : J` if
+    -- for any map `f : i ⟶ j`, the induced morphism `F $₁ f` is an isomorphism.
+    -- If `J` is cofiltered, this implies `F` has a limit.
+    abbrev pub IsEventuallyConstantTo : (j : J) → Type 0
+    IsEventuallyConstantTo j = El (IsEventuallyConstantToᵖ j)
 
-    pub pullback_fst-eq-pullback-snd :
-        pullback_fst ≡ pullback-snd
-          (prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero)) (F $₁ ⇑ WalkingParallelPairHom.left))
-          (prod-lift
-            (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero))
-            (F $₁ ⇑ WalkingParallelPairHom.right))
-    pullback_fst-eq-pullback-snd =
-        let w =
-          eq-whisker
-            (pullback-condition
-              {f = prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero))
-                (◌$₁◌ F (⇑ WalkingParallelPairHom.left))}
-              {g = prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero))
-                (◌$₁◌ {Y = WalkingParallelPair.one} F (⇑ WalkingParallelPairHom.right))})
-            (prod-fst 𝒞) in
-        simp (Category.assoc, prod-lift-fst, Category.comp-id) at w
+    unfoldable pub IsEventuallyConstantFromᵖ : (i : J) → Ω
+    IsEventuallyConstantFromᵖ i = code_of ((j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (IsIsoᵖ (F $₁ f)))
 
-    -- Define the equalizing cone
-    abbrev pub equalizer_cone : Cone F
-    equalizer_cone = Cone.of_fork (
-        Fork.of_ι pullback_fst (
-          in_eq (
-            sym (whisker-eq _ (prod-lift-snd _ _))
-            ∙ sym (Category.assoc _ _ _)
-            ∙ eq-whisker pullback-condition _
-            ∙ Category.assoc _ _ _
-            ∙ whisker-eq _ (prod-lift-snd _ _)
-            ∙ eq-whisker (sym pullback_fst-eq-pullback-snd) _)))
+    -- A functor `F : 𝒥 ⥤ 𝒞` is eventually constant from `i : J` if
+    -- for any map `f : i ⟶ j`, the induced morphism `F $₁ f` is an isomorphism.
+    -- If `J` is filtered, this implies `F` has a colimit.
+    abbrev pub IsEventuallyConstantFrom : (i : J) → Type 0
+    IsEventuallyConstantFrom i = El (IsEventuallyConstantFromᵖ i)
 
-  pub equalizer_cone_is_limit-cone-condition : (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (c : Cone F)
-      → (⇓ c.π).app WalkingParallelPair.zero
-          ≫ prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero)) (
-              F
-              $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                  WalkingParallelPairHom.left)
-        ≐ (⇓ c.π).app WalkingParallelPair.zero
-          ≫ prod-lift (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero)) (
-              F
-              $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                  WalkingParallelPairHom.right)
-  equalizer_cone_is_limit-cone-condition F c = in_eq (
-      rw
-        (prod-comp-lift ((⇓ c.π).app WalkingParallelPair.zero)
-            (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.zero))
-            (F
-              $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                  WalkingParallelPairHom.left),
-          Category.comp-id, Cone.w, prod-comp-lift _, Category.comp-id, Cone.w))
+  pub mod IsEventuallyConstantTo where
+    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞} where
+      pub «unfold» :
+          {j : J} (h : IsEventuallyConstantTo F j) (i : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)
+      unfolding IsEventuallyConstantToᵖ
+      «unfold» h = dec h
 
-  pub equalizer_cone_is_limit-fac :
-      ⦃pulC : HasPullbacks 𝒞⦄ (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (s : Cone F)
-      (j : WalkingParallelPair)
-      → pullback-lift
-            ((⇓ s.π).app WalkingParallelPair.zero)
-            ((⇓ s.π).app WalkingParallelPair.zero)
-            (equalizer_cone_is_limit-cone-condition F s)
-          ≫ (⇓ (equalizer_cone F).π).app j
-        ≐ (⇓ s.π).app j
-  equalizer_cone_is_limit-fac F s WalkingParallelPair.zero = in_eq (
-      whisker-eq _ (whisker-eq _ (eq_to_hom_refl _ in_refl) ∙ Category.comp-id _)
-      ∙ pullback-lift-fst _ _ (equalizer_cone_is_limit-cone-condition F s))
-  equalizer_cone_is_limit-fac F s WalkingParallelPair.one = in_eq (
-      whisker-eq _ (whisker-eq _ (eq_to_hom_refl _ in_refl) ∙ Category.comp-id _)
-      ∙ sym (Category.assoc _ _ _)
-      ∙ eq-whisker (pullback-lift-fst _ _ (equalizer_cone_is_limit-cone-condition F s)) _
-      ∙ Cone.w s {j = WalkingParallelPair.zero} {j' = WalkingParallelPair.one}
-          (⇑ WalkingParallelPairHom.left))
+      pub IsIso-map :
+          {i₀ : J} (h : IsEventuallyConstantTo F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j) (π : j ⟶⟨ 𝒥 ⟩ i₀)
+          → IsIso (F $₁ φ)
+      IsIso-map h {i} {j} φ π =
+          IsIso.of_IsIso_fac_right ⦃isof = «unfold» h j π⦄ ⦃hh = «unfold» h i (φ ≫ π)⦄
+            (sym (map-comp F φ π))
 
-  -- Show the equalizing cone is a limit
-  unfoldable pub equalizer_cone_is_limit :
-      ⦃pulC : HasPullbacks 𝒞⦄ (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) → IsLimit (equalizer_cone F)
-  equalizer_cone_is_limit F = record {
-    lift = λ c.
-        pullback-lift ((⇓ c.π).app WalkingParallelPair.zero) ((⇓ c.π).app WalkingParallelPair.zero)
-          (equalizer_cone_is_limit-cone-condition F c);
-    fac' = equalizer_cone_is_limit-fac F;
-    uniq' = λ s m J.
-        let w = out_eq (equalizer_cone_is_limit-cone-condition F s) in
-        let j1 =
-          sym (
-            whisker-eq m
-              (whisker-eq _ (eq_to_hom_refl _ in_refl) ∙ Category.comp-id (pullback_fst F)))
-          ∙ J WalkingParallelPair.zero in
-        in_eq (
-          pullback-hom_ext (j1 ∙ sym (pullback-lift-fst _ _ (in_eq w))) (
-            whisker-eq m (sym (pullback_fst-eq-pullback-snd F))
-            ∙ j1
-            ∙ sym (pullback-lift-snd _ _ (in_eq w))));
-  }
+      pub fold :
+          {j : J} (h : (i : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)) → IsEventuallyConstantTo F j
+      unfolding IsEventuallyConstantToᵖ
+      fold h = enc h
 
-pub mod HasEqualizers where
-  -- Any category with pullbacks and binary products, has equalizers.
-  pub of_HasPullbacks-and_binary_products {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄
-      ⦃pulC : HasPullbacks 𝒞⦄
-      → HasEqualizers 𝒞
-  of_HasPullbacks-and_binary_products = HasLimitsOfShape.mk (dec (
-        in_all λ F. enc (
-          HasLimit.mk record {
-            cone = HasEqualizersOfHasPullbacksAndBinaryProducts.equalizer_cone F;
-            is_limit = HasEqualizersOfHasPullbacksAndBinaryProducts.equalizer_cone_is_limit F;
-          })))
+      pub precomp : {i₀ : J} (h : IsEventuallyConstantTo F i₀) {j : J} (f : j ⟶⟨ 𝒥 ⟩ i₀)
+          → IsEventuallyConstantTo F j
+      precomp h f = fold λ i φ. IsIso-map h φ f
 
--- A functor that preserves pullbacks and binary products also preserves equalizers.
-pub preserves_equalizers_of_preserves_pullbacks-and-binary_products {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) ⦃bpC : HasBinaryProducts 𝒞⦄ ⦃pulC : HasPullbacks 𝒞⦄
-    ⦃plosG : PreservesLimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ G⦄
-    ⦃plosG' : PreservesLimitsOfShape (WidePullbackShape.category {J = WalkingPair}) G⦄
-    → PreservesLimitsOfShape ⌜ WalkingParallelPair ⌝ₛ G
-preserves_equalizers_of_preserves_pullbacks-and-binary_products ⦃𝒞⦄ {D} ⦃𝒟⦄ G =
-    PreservesLimitsOfShape.mk λ K.
-      PreservesLimit.of_PreservesLimit-Cone
-        (HasEqualizersOfHasPullbacksAndBinaryProducts.equalizer_cone_is_limit K)
-        (IsLimit.mk (lift K) (λ s j. in_eq (fac K s j)) λ s m h. in_eq (uniq K s m h))
-  where
-    pb : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞)
-        → HasPullback
-            (G
-              $₁ prod-lift (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.zero)) (
-                  K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.left))
-            (G
-              $₁ prod-lift
-                  (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.zero))
-                  (K $₁ ⇑ WalkingParallelPairHom.right))
-    pb K = HasPullback.of_preserves_pullback G _ _
+      -- The isomorphism `F.obj i ≅ F.obj j` induced by `φ : i ⟶ j`,
+      -- when `h : IsEventuallyConstantTo F i₀` and there exists a map `j ⟶ i₀`.
+      unfoldable pub iso_map :
+          {i₀ : J} (h : IsEventuallyConstantTo F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (j ⟶⟨ 𝒥 ⟩ i₀))
+          → F.obj i ≅⟨ 𝒞 ⟩ F.obj j
+      iso_map h φ hφ = as_iso (F $₁ φ) ⦃isof = IsIso-map h φ (Nonempty.some hφ)⦄
 
-    w : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (s : Cone (K ⋙ G))
-        → (⇓ s.π).app WalkingParallelPair.zero
-            ≫ G
-              $₁ prod-lift (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.zero)) (
-                  K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.left)
-          ≡ (⇓ s.π).app WalkingParallelPair.zero
-            ≫ G
-              $₁ prod-lift (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.zero)) (
-                  K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.right)
-    w K s =
-        BinaryFan.IsLimit.hom_ext
-          (map_is_limit_of_preserves_of_is_limit G (prod-fst 𝒞) (prod-snd 𝒞) (prod_is_prod 𝒞 _ _))
-          (simp
-            (BinaryFan.mk-fst {C = D} {X = G.obj (K.obj WalkingParallelPair.zero)}
-                {Y = G.obj (K.obj WalkingParallelPair.one)},
-              Category.assoc, ← Functor.map-comp G, prod-lift-fst)
-            refl)
-          (simp
-            (BinaryFan.mk-snd {C = D} {X = G.obj (K.obj WalkingParallelPair.zero)}
-                {Y = G.obj (K.obj WalkingParallelPair.one)},
-              Category.assoc, ← Functor.map-comp G, prod-lift-snd)
-            (sym (NatTrans.naturality (⇓ s.π) (⇑ WalkingParallelPairHom.left))
-              ∙ NatTrans.naturality (⇓ s.π) (⇑ WalkingParallelPairHom.right)))
+      pub iso_map-hom :
+          {i₀ : J} (h : IsEventuallyConstantTo F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (j ⟶⟨ 𝒥 ⟩ i₀))
+          → (iso_map h φ hφ).hom ≡ F $₁ φ
+      unfolding iso_map
+      iso_map-hom h φ hφ = refl
 
-    lift : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (s : Cone (K ⋙ G))
-        → s.pt ⟶⟨ 𝒟 ⟩ G.obj (HasEqualizersOfHasPullbacksAndBinaryProducts.construct_equalizer K)
-    lift K s =
-        let instance p = pb K in
-        pullback-lift ((⇓ s.π).app WalkingParallelPair.zero) ((⇓ s.π).app WalkingParallelPair.zero)
-          (in_eq (w K s))
-        ≫ (PreservesPullback.iso G _ _).inv
+      pub iso_map-hom-inv-id :
+          {i₀ : J} (h : IsEventuallyConstantTo F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (j ⟶⟨ 𝒥 ⟩ i₀))
+          → F $₁ φ ≫ (iso_map h φ hφ).inv ≡ 𝟙⟨ 𝒞 ⟩ (F.obj i)
+      unfolding iso_map
+      iso_map-hom-inv-id h φ hφ = Iso.hom-inv-id (iso_map h φ hφ)
 
-    mc0 : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞)
-        → (⇓
-              (Functor.map_cone G
-                (HasEqualizersOfHasPullbacksAndBinaryProducts.equalizer_cone K)).π).app
-            WalkingParallelPair.zero
-          ≡ G $₁ HasEqualizersOfHasPullbacksAndBinaryProducts.pullback_fst K
-    mc0 K = simp (eq_to_hom_refl, Category.comp-id)
+      pub iso_map-hom-inv-id_assoc :
+          {i₀ : J} (h₁ : IsEventuallyConstantTo F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (j ⟶⟨ 𝒥 ⟩ i₀)) {Z : C} (h₂ : F.obj i ⟶⟨ 𝒞 ⟩ Z)
+          → F $₁ φ ≫ (iso_map h₁ φ hφ).inv ≫ h₂ ≡ h₂
+      iso_map-hom-inv-id_assoc h₁ φ hφ h₂ =
+          sym (Category.assoc _ _ h₂)
+          ∙ Reassoc.eq-whisker' (iso_map-hom-inv-id h₁ φ hφ) h₂
+          ∙ Category.id-comp h₂
 
-    mc1 : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞)
-        → (⇓
-              (Functor.map_cone G
-                (HasEqualizersOfHasPullbacksAndBinaryProducts.equalizer_cone K)).π).app
-            WalkingParallelPair.one
-          ≡ G $₁ HasEqualizersOfHasPullbacksAndBinaryProducts.pullback_fst K
-            ≫ G
-              $₁ (K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.left)
-    mc1 K = simp (eq_to_hom_refl, Category.comp-id, Functor.map-comp G)
+      pub iso_map-inv-hom-id :
+          {i₀ : J} (h : IsEventuallyConstantTo F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (j ⟶⟨ 𝒥 ⟩ i₀))
+          → (iso_map h φ hφ).inv ≫ F $₁ φ ≡ 𝟙⟨ 𝒞 ⟩ (F.obj j)
+      unfolding iso_map
+      iso_map-inv-hom-id h φ hφ = Iso.inv-hom-id (iso_map h φ hφ)
 
-    fac : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (s : Cone (K ⋙ G)) (j : WalkingParallelPair)
-        → lift K s
-            ≫ (⇓
-                  (Functor.map_cone G
-                    (HasEqualizersOfHasPullbacksAndBinaryProducts.equalizer_cone K)).π).app
-                j
-          ≡ (⇓ s.π).app j
-    fac K s WalkingParallelPair.zero =
-        let instance p = pb K in
-        rw (mc0 K, Category.assoc, PreservesPullback.iso-inv-fst G, pullback-lift-fst) refl
-    fac K s WalkingParallelPair.one =
-        let instance p = pb K in
-        rw (mc1 K, Category.assoc, PreservesPullback.iso-inv-fst_assoc G, pullback-lift-fst_assoc)
-          (sym (
-            rw (Functor.const-obj-map, Category.id-comp) at
-              (NatTrans.naturality (⇓ s.π) (
-                ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                  WalkingParallelPairHom.left))))
+      pub iso_map-inv-hom-id_assoc :
+          {i₀ : J} (h₁ : IsEventuallyConstantTo F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (j ⟶⟨ 𝒥 ⟩ i₀)) {Z : C} (h₂ : F.obj j ⟶⟨ 𝒞 ⟩ Z)
+          → (iso_map h₁ φ hφ).inv ≫ F $₁ φ ≫ h₂ ≡ h₂
+      iso_map-inv-hom-id_assoc h₁ φ hφ h₂ =
+          sym (Category.assoc _ _ h₂)
+          ∙ Reassoc.eq-whisker' (iso_map-inv-hom-id h₁ φ hφ) h₂
+          ∙ Category.id-comp h₂
 
-    uniq :
-        (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (s : Cone (K ⋙ G))
-        (m : s.pt ⟶⟨ 𝒟 ⟩ G.obj (HasEqualizersOfHasPullbacksAndBinaryProducts.construct_equalizer K))
-        → ((j : WalkingParallelPair)
-            → m
-                ≫ (⇓
-                      (Functor.map_cone G
-                        (HasEqualizersOfHasPullbacksAndBinaryProducts.equalizer_cone K)).π).app
-                    j
-              ≡ (⇓ s.π).app j)
-        → m ≡ lift K s
-    uniq K s m h =
-        let instance p = pb K in
-        let h0 = rw (mc0 K) at (h WalkingParallelPair.zero) in
-        (Iso.eq-comp-inv (PreservesPullback.iso G _ _)).1 (
-          pullback-hom_ext
-            (rw (Category.assoc, PreservesPullback.iso-hom-fst G, pullback-lift-fst) h0)
-            (rw (Category.assoc, PreservesPullback.iso-hom-snd G, pullback-lift-snd,
-                ← HasEqualizersOfHasPullbacksAndBinaryProducts.pullback_fst-eq-pullback-snd K)
-              h0))
+      mod _ {i₀ : J} (h : IsEventuallyConstantTo F i₀) ⦃cofJ : IsCofiltered 𝒥⦄ where
+        -- Auxiliary definition for `Functor.IsEventuallyConstantTo.cone`.
+        unfoldable pub cone_π_app : (j : J) → F.obj i₀ ⟶⟨ 𝒞 ⟩ F.obj j
+        cone_π_app j =
+            (iso_map h (IsCofiltered.min_to_left 𝒥 i₀ j) (Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀))).inv
+            ≫ F $₁ IsCofiltered.min_to_right 𝒥 i₀ j
 
-pub mod HasCoequalizersOfHasPushoutsAndBinaryCoproducts {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ where
-  mod _ ⦃pusC : HasPushouts 𝒞⦄ (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) where
-    -- Define the equalizing object
-    abbrev pub construct_coequalizer : C
-    construct_coequalizer =
-        pushout
-          (coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.left))
-          (coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.right))
+        pub cone_π_app-eq : (j j' : J) (α : j' ⟶⟨ 𝒥 ⟩ i₀) (β : j' ⟶⟨ 𝒥 ⟩ j)
+            → cone_π_app j ≡ (iso_map h α (Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀))).inv ≫ F $₁ β
+        unfolding cone_π_app
+        cone_π_app-eq j j' α β =
+            let N = Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀) in
+            let instance iα = Iso.is_iso_hom (iso_map h α N) in
+            obtain₃
+              (IsCofiltered.bowtie (IsCofiltered.min_to_right 𝒥 i₀ j) β
+                (IsCofiltered.min_to_left 𝒥 i₀ j) α)
+              λ _ _ δ.
+                let instance iδ = Iso.is_iso_hom (iso_map h δ (Nonempty.intro α)) in
+                λ (h₁, h₂). (cancel_Epi (iso_map h α N).hom).0 (
+                  rw (iso_map-hom h _ N, iso_map-hom-inv-id_assoc h _ N)
+                    ((cancel_Epi (iso_map h δ (Nonempty.intro α)).hom).0 (
+                      rw (iso_map-hom h _ (Nonempty.intro α), ← map-comp, ← h₁, map-comp,
+                        ← map-comp_assoc, ← h₂, map-comp_assoc, iso_map-hom-inv-id_assoc h _ N))))
 
-    -- Define the equalizing morphism
-    abbrev pub pushout_inl : F.obj WalkingParallelPair.one ⟶⟨ 𝒞 ⟩ construct_coequalizer
-    pushout_inl =
-        pushout-inl
-          (coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.left))
-          (coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.right))
+        pub cone_π_app-eq-id : cone_π_app i₀ ≡ 𝟙⟨ 𝒞 ⟩ (F.obj i₀)
+        cone_π_app-eq-id = rw (cone_π_app-eq i₀ i₀ (𝟙⟨ 𝒥 ⟩ i₀) (𝟙⟨ 𝒥 ⟩ i₀),
+            iso_map-inv-hom-id h (𝟙⟨ 𝒥 ⟩ i₀) (Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀)))
 
-    pub pushout_inl-eq-pushout-inr :
-        pushout_inl ≡ pushout-inr
-          (coprod-desc
-            (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one))
-            (F $₁ ⇑ WalkingParallelPairHom.left))
-          (coprod-desc
-            (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one))
-            (F $₁ ⇑ WalkingParallelPairHom.right))
-    pushout_inl-eq-pushout-inr =
-        let w = whisker-eq (coprod-inl 𝒞 {Y = F.obj WalkingParallelPair.zero}) (
-          pushout-condition
-            {f = coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one))
-              (F $₁ ⇑ WalkingParallelPairHom.left)}
-            {g = coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one))
-              (F $₁ ⇑ WalkingParallelPairHom.right)}) in
-        simp (← Category.assoc, coprod-inl-desc, Category.id-comp) at w
+        -- Given `h : IsEventuallyConstantTo F i₀`, this is the (limit) cone for `F` whose
+        -- point is `F.obj i₀`.
+        abbrev pub cone : Cone F
+        cone = record {
+          pt = F.obj i₀;
+          π = record {
+            out = record {
+              app = cone_π_app;
+              naturality' =
+                  unfold law in
+                  enc
+                    {P = (j j' : J) (φ : j ⟶⟨ 𝒥 ⟩ j')
+                      → (const 𝒥 𝒞).obj (F.obj i₀) $₁ φ ≫ cone_π_app j' ≐ cone_π_app j ≫ F $₁ φ}
+                    λ j _ φ.
+                      rw (Category.id-comp,
+                          cone_π_app-eq j (IsCofiltered.min 𝒥 i₀ j)
+                            (IsCofiltered.min_to_left 𝒥 i₀ j) (IsCofiltered.min_to_right 𝒥 i₀ j),
+                          Category.assoc,
+                          cone_π_app-eq _ (IsCofiltered.min 𝒥 i₀ j)
+                            (IsCofiltered.min_to_left 𝒥 i₀ j)
+                            (IsCofiltered.min_to_right 𝒥 i₀ j ≫ φ),
+                          map-comp)
+                        in_refl;
+            };
+          };
+        }
 
-    -- Define the equalizing cocone
-    abbrev pub coequalizer_cocone : Cocone F
-    coequalizer_cocone = Cocone.of_cofork (
-        Cofork.of_π pushout_inl
-          let e1 = coprod-inr-desc _ _ in
-            let e2 = coprod-inr-desc _ _ in
-            in_eq (
-              eq-whisker (sym e1) _
-              ∙ Category.assoc _ _ _
-              ∙ whisker-eq _ pushout-condition
-              ∙ sym (Category.assoc _ _ _)
-              ∙ eq-whisker e2 _
-              ∙ whisker-eq _ (sym pushout_inl-eq-pushout-inr)))
+        pub cone-π-app : (j : J) → (⇓ cone.π).app j ≡ cone_π_app j
+        cone-π-app j = refl
 
-  pub coequalizer_cocone_is_colimit-cocone-condition :
-      (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (c : Cocone F)
-      → coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.left)
-          ≫ (⇓ c.ι).app WalkingParallelPair.one
-        ≐ coprod-desc (𝟙⟨ 𝒞 ⟩ (F.obj WalkingParallelPair.one)) (
-            F
-            $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                WalkingParallelPairHom.right)
-          ≫ (⇓ c.ι).app WalkingParallelPair.one
-  coequalizer_cocone_is_colimit-cocone-condition F c = in_eq (
-      coprod-desc-comp _ _ _
-      ∙ ap (coprod-desc _)
-          (NatTrans.naturality (⇓ c.ι) (⇑ WalkingParallelPairHom.left) ∙ Category.comp-id _)
-      ∙ sym (
-          coprod-desc-comp _ _ _
-          ∙ ap (coprod-desc _)
-              (NatTrans.naturality (⇓ c.ι) (⇑ WalkingParallelPairHom.right) ∙ Category.comp-id _)))
+        pub cone-pt : cone.pt ≡ F.obj i₀
+        cone-pt = refl
 
-  pub coequalizer_cocone_is_colimit-fac :
-      ⦃pusC : HasPushouts 𝒞⦄ (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (s : Cocone F)
-      (j : WalkingParallelPair)
-      → (⇓ (coequalizer_cocone F).ι).app j
-          ≫ pushout-desc
-              ((⇓ s.ι).app WalkingParallelPair.one)
-              ((⇓ s.ι).app WalkingParallelPair.one)
-              (coequalizer_cocone_is_colimit-cocone-condition F s)
-        ≐ (⇓ s.ι).app j
-  coequalizer_cocone_is_colimit-fac F s WalkingParallelPair.zero = in_eq (
-      eq-whisker (eq-whisker (eq_to_hom_refl _ in_refl) _ ∙ Category.id-comp _) _
-      ∙ Category.assoc _ _ _
-      ∙ whisker-eq _ (
-          eq-whisker (pushout_inl-eq-pushout-inr F) _
-          ∙ pushout-inr-desc _ _ (coequalizer_cocone_is_colimit-cocone-condition F s))
-      ∙ NatTrans.naturality (⇓ s.ι) {X = WalkingParallelPair.zero} {Y = WalkingParallelPair.one}
-          (⇑ WalkingParallelPairHom.left)
-      ∙ Category.comp-id _)
-  coequalizer_cocone_is_colimit-fac F s WalkingParallelPair.one = in_eq (
-      eq-whisker (eq-whisker (eq_to_hom_refl _ in_refl) _ ∙ Category.id-comp _) _
-      ∙ pushout-inl-desc _ _ (coequalizer_cocone_is_colimit-cocone-condition F s))
+        -- When `h : IsEventuallyConstantTo F i₀`, the limit of `F` exists and is `F.obj i₀`.
+        unfoldable pub is_limit_cone : IsLimit cone
+        is_limit_cone = record {
+          lift = λ s. (⇓ s.π).app i₀;
+          fac' =
+              unfold Up.EventuallyConstant.Functor.IsEventuallyConstantTo.cone_π_app in
+              λ s j.
+                rw (← Cone.w s (IsCofiltered.min_to_left 𝒥 i₀ j),
+                    ← Cone.w s (IsCofiltered.min_to_right 𝒥 i₀ j), Category.assoc,
+                    iso_map-hom-inv-id_assoc)
+                  in_refl;
+          uniq' = λ _ _ hm. in_eq (simp (← hm, cone_π_app-eq-id, Category.comp-id));
+        }
 
-  -- Show the equalizing cocone is a colimit
-  unfoldable pub coequalizer_cocone_is_colimit :
-      ⦃pusC : HasPushouts 𝒞⦄ (F : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) → IsColimit (coequalizer_cocone F)
-  coequalizer_cocone_is_colimit F = record {
-    desc = λ c.
-        pushout-desc ((⇓ c.ι).app WalkingParallelPair.one) ((⇓ c.ι).app WalkingParallelPair.one) (
-          in_eq (
-            coprod-desc-comp _ _ _
-            ∙ ap (coprod-desc _)
-                (NatTrans.naturality (⇓ c.ι) (⇑ WalkingParallelPairHom.left) ∙ Category.comp-id _)
-            ∙ sym (
-                coprod-desc-comp _ _ _
-                ∙ ap (coprod-desc _) (
-                    NatTrans.naturality (⇓ c.ι) (⇑ WalkingParallelPairHom.right)
-                    ∙ Category.comp-id _))));
-    fac' = coequalizer_cocone_is_colimit-fac F;
-    uniq' =
-        unfold CategoryStruct-comp in
-        λ s m J.
-          let J1 : pushout_inl F ≫ m ≡ (⇓ s.ι).app WalkingParallelPair.one =
-            let h =
-              rw (Cocone.of_cofork-ι {C = C} {F = F}, eq_to_hom_refl _ _, Category.id-comp) at
-                (J WalkingParallelPair.one) in
-            let e =
-              Cofork.of_π-ι-app (pushout_inl F)
-                (let e1 = coprod-inr-desc _ _ in
-                  let e2 = coprod-inr-desc _ _ in
-                  in_eq (
-                    eq-whisker (sym e1) _
-                    ∙ Category.assoc _ _ _
-                    ∙ whisker-eq _ pushout-condition
-                    ∙ sym (Category.assoc _ _ _)
-                    ∙ eq-whisker e2 _
-                    ∙ whisker-eq _ (sym (pushout_inl-eq-pushout-inr F))))
-                WalkingParallelPair.one in
-            ap (◌≫ m) (sym e) ∙ h in
-          in_eq (
-            pushout-hom_ext
-              (J1 ∙ sym (pushout-inl-desc _ _ (coequalizer_cocone_is_colimit-cocone-condition F s)))
-              (ap (◌≫ m) (sym (pushout_inl-eq-pushout-inr F))
-                ∙ J1
-                ∙ sym (pushout-inr-desc _ _ (coequalizer_cocone_is_colimit-cocone-condition F s))));
-  }
+        pub has_limit : HasLimit F
+        has_limit = HasLimit.mk' (Nonempty.intro record { cone = cone; is_limit = is_limit_cone })
 
-pub mod HasCoequalizers where
-  -- Any category with pushouts and binary coproducts, has coequalizers.
-  pub of_HasPushouts-and_binary_coproducts {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄
-      ⦃pusC : HasPushouts 𝒞⦄
-      → HasCoequalizers 𝒞
-  of_HasPushouts-and_binary_coproducts = HasColimitsOfShape.mk (dec (
-        in_all λ F. enc (HasColimit.mk (record {
-          cocone = HasCoequalizersOfHasPushoutsAndBinaryCoproducts.coequalizer_cocone F;
-          is_colimit =
-              HasCoequalizersOfHasPushoutsAndBinaryCoproducts.coequalizer_cocone_is_colimit F;
-        }))))
+        pub IsIso-π_of_IsLimit : {c : Cone F} (hc : IsLimit c) → IsIso ((⇓ c.π).app i₀)
+        IsIso-π_of_IsLimit hc =
+            simp (← IsLimit.cone_point_unique_up_to_iso-hom-comp hc is_limit_cone i₀,
+                Up.EventuallyConstant.Functor.IsEventuallyConstantTo.cone_π_app-eq-id,
+                Category.comp-id)
+              (Iso.is_iso_hom (IsLimit.cone_point_unique_up_to_iso hc is_limit_cone))
 
--- A functor that preserves pushouts and binary coproducts also preserves coequalizers.
-pub preserves_coequalizers_of_preserves_pushouts-and-binary_coproducts {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) ⦃bcC : HasBinaryCoproducts 𝒞⦄ ⦃pusC : HasPushouts 𝒞⦄
-    ⦃pcosG : PreservesColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ G⦄
-    ⦃pcosG' : PreservesColimitsOfShape (WidePushoutShape.category {J = WalkingPair}) G⦄
-    → PreservesColimitsOfShape ⌜ WalkingParallelPair ⌝ₛ G
-preserves_coequalizers_of_preserves_pushouts-and-binary_coproducts ⦃𝒞⦄ ⦃𝒟⦄ G =
-    PreservesColimitsOfShape.mk λ K.
-      PreservesColimit.of_PreservesColimit-Cocone
-        (HasCoequalizersOfHasPushoutsAndBinaryCoproducts.coequalizer_cocone_is_colimit K)
-        (record {
-          desc = dsc K;
-          fac' = λ s j. in_eq (fc K s j);
-          uniq' = λ s m h.
-              let e =
-                rw (eq_to_hom_refl, Category.id-comp ⦃i = 𝒞⦄) at (h WalkingParallelPair.one) in
-              in_eq (
-                (Iso.eq-inv-comp (PreservesPushout.iso G _ _ ⦃pusGf = hp K⦄)).1 (
-                  pushout-hom_ext ⦃pusfg = hp K⦄
-                    (simp
-                      (PreservesPushout.inl-iso-hom_assoc G _ _ ⦃pusGf = hp K⦄, pushout-inl-desc) e)
-                    (simp (PreservesPushout.inr-iso-hom_assoc G _ _ ⦃pusGf = hp K⦄,
-                        pushout-inr-desc,
-                        ← HasCoequalizersOfHasPushoutsAndBinaryCoproducts.pushout_inl-eq-pushout-inr
-                          K)
-                      e)));
-        })
-  where
-    hp : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞)
-        → HasPushout
-            (G
-              $₁ coprod-desc (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.one)) (
-                  K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.left))
-            (G
-              $₁ coprod-desc (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.one)) (
-                  K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.right))
-    hp K = HasPushout.of_preserves_pushout G _ _
+      mod _ {i₀ : J} (h : IsEventuallyConstantTo F i₀) ⦃cofJ : IsCofiltered 𝒥⦄ where
+        -- More general version of `IsIso-π_of_IsLimit`.
+        pub IsIso-π_of_IsLimit' :
+            {c : Cone F} (hc : IsLimit c) (j : J) (π : j ⟶⟨ 𝒥 ⟩ i₀) → IsIso ((⇓ c.π).app j)
+        IsIso-π_of_IsLimit' hc j π = search (IsIso-π_of_IsLimit, precomp)
 
-    wq : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (c : Cocone (Functor.comp K G))
-        → G
-              $₁ coprod-desc (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.one)) (
-                  K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.left)
-            ≫ (⇓ c.ι).app WalkingParallelPair.one
-          ≡ G
-              $₁ coprod-desc (𝟙⟨ 𝒞 ⟩ (K.obj WalkingParallelPair.one)) (
-                  K
-                  $₁ ⇑ {F = WalkingParallelPair.zero ⟶ₛ WalkingParallelPair.one}
-                      WalkingParallelPairHom.right)
-            ≫ (⇓ c.ι).app WalkingParallelPair.one
-    wq K c =
-        BinaryCofan.IsColimit.hom_ext
-          (map_is_colimit_of_preserves_of_is_colimit G _ _
-            (coprod_is_coprod 𝒞 (K.obj WalkingParallelPair.one) (K.obj WalkingParallelPair.zero)))
-          (simp (BinaryCofan.mk-inl, ← Functor.map-comp_assoc G, coprod-inl-desc) refl)
-          (simp (BinaryCofan.mk-inr, ← Functor.map-comp_assoc G, coprod-inr-desc)
-            (NatTrans.naturality (⇓ c.ι) (⇑ WalkingParallelPairHom.left)
-              ∙ sym (NatTrans.naturality (⇓ c.ι) (⇑ WalkingParallelPairHom.right))))
+        -- Given a cone `c` on a cofiltered diagram `F` which satisfies
+        -- `IsEventuallyConstantTo F i₀`, such that `c.π.app i₀` is an isomorphism, `c` is a
+        -- limit cone.
+        unfoldable pub is_limit_of_is_iso :
+            (c : Cone F) ⦃isoci₀ : IsIso ((⇓ c.π).app i₀)⦄ → IsLimit c
+        is_limit_of_is_iso c = IsLimit.of_iso_limit (is_limit_cone h) (
+            Cone.ext (Iso.symm (as_iso ((⇓ c.π).app i₀))) λ j.
+              let a = IsCofiltered.min_to_left 𝒥 i₀ j in
+              let b = IsCofiltered.min_to_right 𝒥 i₀ j in
+              rw (IsIso.eq-inv-compᵖ, ← Cone.w c a, ← Cone.w c b, cone_π_app-eq h _ _ a b,
+                  Category.assoc, iso_map-hom-inv-id_assoc h _ (Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀)))
+                in_refl)
 
-    dsc : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (c : Cocone (Functor.comp K G))
-        → G.obj (HasCoequalizersOfHasPushoutsAndBinaryCoproducts.construct_coequalizer K)
-          ⟶⟨ 𝒟 ⟩ c.pt
-    dsc K c =
-        (PreservesPushout.iso G _ _ ⦃pusGf = hp K⦄).inv
-        ≫ pushout-desc ⦃pusfg = hp K⦄ ((⇓ c.ι).app WalkingParallelPair.one)
-            ((⇓ c.ι).app WalkingParallelPair.one) (in_eq (wq K c))
+  pub mod IsEventuallyConstantFrom where
+    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞} where
+      pub «unfold» :
+          {i : J} (h : IsEventuallyConstantFrom F i) (j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)
+      unfolding IsEventuallyConstantFromᵖ
+      «unfold» h = dec h
 
-    dl : (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (c : Cocone (Functor.comp K G))
-        → G $₁ HasCoequalizersOfHasPushoutsAndBinaryCoproducts.pushout_inl K ≫ dsc K c
-          ≡ (⇓ c.ι).app WalkingParallelPair.one
-    dl K c =
-        PreservesPushout.inl-iso-inv_assoc G _ _ ⦃pusGf = hp K⦄ _
-        ∙ pushout-inl-desc ⦃pusfg = hp K⦄ _ _ _
+      pub IsIso-map :
+          {i₀ : J} (h : IsEventuallyConstantFrom F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j) (ι : i₀ ⟶⟨ 𝒥 ⟩ i)
+          → IsIso (F $₁ φ)
+      IsIso-map h {i} {j} φ ι =
+          IsIso.of_IsIso_fac_left ⦃isof = «unfold» h i ι⦄ ⦃hh = «unfold» h j (ι ≫ φ)⦄
+            (sym (map-comp F ι φ))
 
-    fc :
-        (K : ⌜ WalkingParallelPair ⌝ₛ ⥤ 𝒞) (s : Cocone (Functor.comp K G)) (j : WalkingParallelPair)
-        → (⇓
-                (Functor.map_cocone G
-                  (HasCoequalizersOfHasPushoutsAndBinaryCoproducts.coequalizer_cocone K)).ι).app
-              j
-            ≫ dsc K s
-          ≡ (⇓ s.ι).app j
-    fc K s WalkingParallelPair.zero =
-        rw (eq_to_hom_refl, Category.id-comp ⦃i = 𝒞⦄, Functor.map-comp_assoc G, dl K s)
-          (NatTrans.naturality (⇓ s.ι) (⇑ WalkingParallelPairHom.left) ∙ Category.comp-id _)
-    fc K s WalkingParallelPair.one = rw (eq_to_hom_refl, Category.id-comp ⦃i = 𝒞⦄) (dl K s)
+      pub fold :
+          {i : J} (h : (j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → IsIso (F $₁ f)) → IsEventuallyConstantFrom F i
+      unfolding IsEventuallyConstantFromᵖ
+      fold h = enc h
+
+      pub postcomp : {i₀ : J} (h : IsEventuallyConstantFrom F i₀) {j : J} (f : i₀ ⟶⟨ 𝒥 ⟩ j)
+          → IsEventuallyConstantFrom F j
+      postcomp h f = fold λ _ φ. IsIso-map h φ f
+
+      -- The isomorphism `F.obj i ≅ F.obj j` induced by `φ : i ⟶ j`,
+      -- when `h : IsEventuallyConstantFrom F i₀` and there exists a map `i₀ ⟶ i`.
+      unfoldable pub iso_map :
+          {i₀ : J} (h : IsEventuallyConstantFrom F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (i₀ ⟶⟨ 𝒥 ⟩ i))
+          → F.obj i ≅⟨ 𝒞 ⟩ F.obj j
+      iso_map h φ hφ = as_iso (F $₁ φ) ⦃isof = IsIso-map h φ (Nonempty.some hφ)⦄
+
+      pub iso_map-hom :
+          {i₀ : J} (h : IsEventuallyConstantFrom F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (i₀ ⟶⟨ 𝒥 ⟩ i))
+          → (iso_map h φ hφ).hom ≡ F $₁ φ
+      unfolding iso_map
+      iso_map-hom h φ hφ = refl
+
+      pub iso_map-hom-inv-id :
+          {i₀ : J} (h : IsEventuallyConstantFrom F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (i₀ ⟶⟨ 𝒥 ⟩ i))
+          → F $₁ φ ≫ (iso_map h φ hφ).inv ≡ 𝟙⟨ 𝒞 ⟩ (F.obj i)
+      unfolding iso_map
+      iso_map-hom-inv-id h φ hφ = Iso.hom-inv-id (iso_map h φ hφ)
+
+      pub iso_map-hom-inv-id_assoc :
+          {i₀ : J} (h₁ : IsEventuallyConstantFrom F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (i₀ ⟶⟨ 𝒥 ⟩ i)) {Z : C} (h₂ : F.obj i ⟶⟨ 𝒞 ⟩ Z)
+          → F $₁ φ ≫ (iso_map h₁ φ hφ).inv ≫ h₂ ≡ h₂
+      iso_map-hom-inv-id_assoc h₁ φ hφ h₂ =
+          sym (Category.assoc _ _ h₂)
+          ∙ Reassoc.eq-whisker' (iso_map-hom-inv-id h₁ φ hφ) h₂
+          ∙ Category.id-comp h₂
+
+      pub iso_map-inv-hom-id :
+          {i₀ : J} (h : IsEventuallyConstantFrom F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (i₀ ⟶⟨ 𝒥 ⟩ i))
+          → (iso_map h φ hφ).inv ≫ F $₁ φ ≡ 𝟙⟨ 𝒞 ⟩ (F.obj j)
+      unfolding iso_map
+      iso_map-inv-hom-id h φ hφ = Iso.inv-hom-id (iso_map h φ hφ)
+
+      pub iso_map-inv-hom-id_assoc :
+          {i₀ : J} (h₁ : IsEventuallyConstantFrom F i₀) {i j : J} (φ : i ⟶⟨ 𝒥 ⟩ j)
+          (hφ : Nonempty (i₀ ⟶⟨ 𝒥 ⟩ i)) {Z : C} (h₂ : F.obj j ⟶⟨ 𝒞 ⟩ Z)
+          → (iso_map h₁ φ hφ).inv ≫ F $₁ φ ≫ h₂ ≡ h₂
+      iso_map-inv-hom-id_assoc h₁ φ hφ h₂ =
+          sym (Category.assoc _ _ h₂)
+          ∙ Reassoc.eq-whisker' (iso_map-inv-hom-id h₁ φ hφ) h₂
+          ∙ Category.id-comp h₂
+
+      mod _ {i₀ : J} (h : IsEventuallyConstantFrom F i₀) ⦃filJ : IsFiltered 𝒥⦄ where
+        -- Auxiliary definition for `Functor.IsEventuallyConstantFrom.cocone`.
+        unfoldable pub cocone_ι_app : (j : J) → F.obj j ⟶⟨ 𝒞 ⟩ F.obj i₀
+        cocone_ι_app j =
+            F $₁ IsFiltered.right_to_max 𝒥 i₀ j
+            ≫ (iso_map h (IsFiltered.left_to_max 𝒥 i₀ j) (Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀))).inv
+
+        pub cocone_ι_app-eq : (j j' : J) (α : j ⟶⟨ 𝒥 ⟩ j') (β : i₀ ⟶⟨ 𝒥 ⟩ j')
+            → cocone_ι_app j ≡ F $₁ α ≫ (iso_map h β (Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀))).inv
+        unfolding cocone_ι_app
+        cocone_ι_app-eq j j' α β =
+            let N = Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀) in
+            let instance iβ = Iso.is_iso_hom (iso_map h β N) in
+            obtain₃
+              (IsFiltered.bowtie (IsFiltered.left_to_max 𝒥 i₀ j) β (IsFiltered.right_to_max 𝒥 i₀ j)
+                α)
+              λ _ _ δ.
+                let instance iδ = Iso.is_iso_hom (iso_map h δ (Nonempty.intro β)) in
+                λ (h₁, h₂). (cancel_Mono (iso_map h β N).hom).0 (
+                  rw (Category.assoc (F $₁ IsFiltered.right_to_max 𝒥 i₀ j), Category.assoc,
+                      iso_map-hom h _ N, iso_map-inv-hom-id h _ N, Category.comp-id)
+                    ((cancel_Mono (iso_map h δ (Nonempty.intro β)).hom).0 (
+                      rw (iso_map-hom h _ (Nonempty.intro β), Category.assoc, Category.assoc,
+                        ← map-comp F α δ, ← h₂, map-comp, ← map-comp F β δ, ← h₁, map-comp,
+                        iso_map-inv-hom-id_assoc h _ N))))
+
+        pub cocone_ι_app-eq-id : cocone_ι_app i₀ ≡ 𝟙⟨ 𝒞 ⟩ (F.obj i₀)
+        cocone_ι_app-eq-id = rw (cocone_ι_app-eq i₀ i₀ (𝟙⟨ 𝒥 ⟩ i₀) (𝟙⟨ 𝒥 ⟩ i₀),
+            iso_map-hom-inv-id h (𝟙⟨ 𝒥 ⟩ i₀) (Nonempty.intro (𝟙⟨ 𝒥 ⟩ i₀)))
+
+        -- Given `h : IsEventuallyConstantFrom F i₀`, this is the (colimit) cocone for `F` whose
+        -- point is `F.obj i₀`.
+        abbrev pub cocone : Cocone F
+        cocone = record {
+          pt = F.obj i₀;
+          ι = record {
+            out = record {
+              app = cocone_ι_app;
+              naturality' =
+                  unfold law in
+                  enc
+                    {P = (j j' : J) (φ : j ⟶⟨ 𝒥 ⟩ j')
+                      → F $₁ φ ≫ cocone_ι_app j' ≐ cocone_ι_app j ≫ (const 𝒥 𝒞).obj (F.obj i₀) $₁ φ}
+                    λ _ j' φ.
+                      rw (Category.comp-id,
+                          cocone_ι_app-eq j' (IsFiltered.max 𝒥 i₀ j')
+                            (IsFiltered.right_to_max 𝒥 i₀ j') (IsFiltered.left_to_max 𝒥 i₀ j'),
+                          cocone_ι_app-eq _ (IsFiltered.max 𝒥 i₀ j')
+                            (φ ≫ IsFiltered.right_to_max 𝒥 i₀ j') (IsFiltered.left_to_max 𝒥 i₀ j'),
+                          map-comp, Category.assoc)
+                        in_refl;
+            };
+          };
+        }
+
+        pub cocone-pt : cocone.pt ≡ F.obj i₀
+        cocone-pt = refl
+
+        pub cocone-ι-app : (j : J) → (⇓ cocone.ι).app j ≡ cocone_ι_app j
+        cocone-ι-app j = refl
+
+        -- When `h : IsEventuallyConstantFrom F i₀`, the colimit of `F` exists and is
+        -- `F.obj i₀`.
+        unfoldable pub is_colimit_cocone : IsColimit cocone
+        is_colimit_cocone = record {
+          desc = λ s. (⇓ s.ι).app i₀;
+          fac' =
+              unfold Up.EventuallyConstant.Functor.IsEventuallyConstantFrom.cocone_ι_app in
+              λ s j.
+                rw (← Cocone.w s (IsFiltered.right_to_max 𝒥 i₀ j),
+                    ← Cocone.w s (IsFiltered.left_to_max 𝒥 i₀ j), Category.assoc,
+                    iso_map-inv-hom-id_assoc)
+                  in_refl;
+          uniq' = λ _ _ hm. in_eq (simp (← hm, cocone_ι_app-eq-id, Category.id-comp));
+        }
+
+        pub has_colimit : HasColimit F
+        has_colimit = HasColimit.mk' (Nonempty.intro
+              (record { cocone = cocone; is_colimit = is_colimit_cocone }))
+
+        pub IsIso-ι_of_IsColimit : {c : Cocone F} (hc : IsColimit c) → IsIso ((⇓ c.ι).app i₀)
+        IsIso-ι_of_IsColimit hc =
+            rw (← IsColimit.comp-cocone_point_unique_up_to_iso-inv hc is_colimit_cocone i₀,
+                cocone-ι-app i₀, cocone_ι_app-eq-id, Category.id-comp)
+              (Iso.is_iso_inv (IsColimit.cocone_point_unique_up_to_iso hc is_colimit_cocone))
+
+      mod _ {i₀ : J} (h : IsEventuallyConstantFrom F i₀) ⦃filJ : IsFiltered 𝒥⦄ where
+        -- More general version of `IsIso-ι_of_IsColimit`.
+        pub IsIso-ι_of_IsColimit' :
+            {c : Cocone F} (hc : IsColimit c) (j : J) (ι : i₀ ⟶⟨ 𝒥 ⟩ j) → IsIso ((⇓ c.ι).app j)
+        IsIso-ι_of_IsColimit' hc j ι = search (IsIso-ι_of_IsColimit, postcomp)
+
+        -- Given a cocone `c` on a filtered diagram `F` which satisfies
+        -- `IsEventuallyConstantFrom F i₀`, such that `(⇓ c.ι).app i₀` is an isomorphism, `c` is
+        -- a colimit cocone.
+        unfoldable pub is_colimit_of_is_iso :
+            (c : Cocone F) ⦃isoci₀ : IsIso ((⇓ c.ι).app i₀)⦄ → IsColimit c
+        is_colimit_of_is_iso c = IsColimit.of_iso_colimit (is_colimit_cocone h) (
+            Cocone.ext (as_iso ((⇓ c.ι).app i₀)) λ j.
+              rw (← Cocone.w c (IsFiltered.left_to_max 𝒥 i₀ j),
+                  ← Cocone.w c (IsFiltered.right_to_max 𝒥 i₀ j),
+                  cocone_ι_app-eq _ _ (IsFiltered.max 𝒥 i₀ j) (IsFiltered.right_to_max 𝒥 i₀ j)
+                    (IsFiltered.left_to_max 𝒥 i₀ j),
+                  Category.assoc, iso_map-inv-hom-id_assoc)
+                in_refl)
+
+pub mod IsCofiltered where
+  -- A functor `F : 𝒥 ⥤ 𝒞` from a cofiltered category is eventually constant if there
+  -- exists `j : J`, such that for any `f : i ⟶ j`, the induced map `F $₁ f` is an isomorphism.
+  pub record IsEventuallyConstant {ℓ κ μ ν} {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄
+      ⦃𝒞 : Category {κ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) : Type 0 where
+    pub exists_is_eventually_constant_to' : El (∃ᵖ λ (j : J). Functor.IsEventuallyConstantToᵖ F j)
+
+  abbrev pub IsEventuallyConstantᵖ {ℓ κ μ ν} :
+      {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) → Ω
+  IsEventuallyConstantᵖ F = ⟪ IsEventuallyConstant F ⟫
+
+  pub mod IsEventuallyConstant where
+    instance abbrev pub encodes {ℓ κ μ ν} :
+        {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞}
+        → Enc (IsEventuallyConstant F)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ℓ κ μ ν} :
+        {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞}
+        → Mere (IsEventuallyConstant F)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ℓ κ μ ν} :
+        {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞}
+        (exists_is_eventually_constant_to : El (∃ᵖ λ (j : J). Functor.IsEventuallyConstantToᵖ F j))
+        → IsEventuallyConstant F
+    mk exists_is_eventually_constant_to = record {
+      exists_is_eventually_constant_to' = exists_is_eventually_constant_to;
+    }
+
+    pub intro {ℓ κ μ ν} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞}
+        (exists_is_eventually_constant_to : ∃ λ (j : J). Functor.IsEventuallyConstantTo F j)
+        → IsEventuallyConstant F
+    intro exists_is_eventually_constant_to = record {
+      exists_is_eventually_constant_to' = enc exists_is_eventually_constant_to;
+    }
+
+    pub exists_IsEventuallyConstantTo {ℓ κ μ ν} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞} ⦃i : IsEventuallyConstant F⦄
+        → ∃ λ (j : J). Functor.IsEventuallyConstantTo F j
+    exists_IsEventuallyConstantTo ⦃i⦄ = dec i.exists_is_eventually_constant_to'
+
+  from IsEventuallyConstant use
+      encodes as IsEventuallyConstant-encodes, mere as IsEventuallyConstant-mere
+
+  instance pub has_limit {ℓ κ μ ν} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+      ⦃𝒞 : Category {κ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) ⦃cofJ : IsCofiltered 𝒥⦄ ⦃hF : IsEventuallyConstant F⦄
+      → HasLimit F
+  has_limit F =
+      obtain IsEventuallyConstant.exists_IsEventuallyConstantTo
+        λ j h. Functor.IsEventuallyConstantTo.has_limit h
+
+pub from IsCofiltered.IsEventuallyConstant use
+    encodes as IsCofiltered-IsEventuallyConstant-encodes,
+    mere as IsCofiltered-IsEventuallyConstant-mere
+pub from IsCofiltered use has_limit as IsCofiltered-has_limit
+
+pub mod IsFiltered where
+  -- A functor `F : 𝒥 ⥤ 𝒞` from a filtered category is eventually constant if there
+  -- exists `i : J`, such that for any `f : i ⟶ j`, the induced map `F $₁ f` is an isomorphism.
+  pub record IsEventuallyConstant {ℓ κ μ ν} {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄
+      ⦃𝒞 : Category {κ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) : Type 0 where
+    pub exists_is_eventually_constant_from' :
+        El (∃ᵖ λ (i : J). Functor.IsEventuallyConstantFromᵖ F i)
+
+  abbrev pub IsEventuallyConstantᵖ {ℓ κ μ ν} :
+      {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) → Ω
+  IsEventuallyConstantᵖ F = ⟪ IsEventuallyConstant F ⟫
+
+  pub mod IsEventuallyConstant where
+    mod _ {ℓ κ μ ν} {J : Type ℓ} {C : Type κ} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄
+        {F : 𝒥 ⥤ 𝒞} where
+      instance abbrev pub encodes : Enc (IsEventuallyConstant F)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (IsEventuallyConstant F)
+      mere = Root.mere λ x _ _. x
+
+      pub mk :
+          (exists_is_eventually_constant_from : El
+            (∃ᵖ λ (i : J). Functor.IsEventuallyConstantFromᵖ F i))
+          → IsEventuallyConstant F
+      mk exists_is_eventually_constant_from = record {
+        exists_is_eventually_constant_from' = exists_is_eventually_constant_from;
+      }
+
+    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ {F : 𝒥 ⥤ 𝒞} where
+      pub intro :
+          (exists_is_eventually_constant_from : ∃ λ (i : J). Functor.IsEventuallyConstantFrom F i)
+          → IsEventuallyConstant F
+      intro exists_is_eventually_constant_from = mk (in_exists exists_is_eventually_constant_from)
+
+      pub exists_IsEventuallyConstantFrom :
+          ⦃i : IsEventuallyConstant F⦄ → ∃ λ (i : J). Functor.IsEventuallyConstantFrom F i
+      exists_IsEventuallyConstantFrom ⦃i⦄ = dec i.exists_is_eventually_constant_from'
+
+  from IsEventuallyConstant use
+      encodes as IsEventuallyConstant-encodes, mere as IsEventuallyConstant-mere
+
+  instance pub has_colimit {ℓ κ μ ν} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+      ⦃𝒞 : Category {κ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) ⦃filJ : IsFiltered 𝒥⦄ ⦃hF : IsEventuallyConstant F⦄
+      → HasColimit F
+  has_colimit F =
+      obtain IsEventuallyConstant.exists_IsEventuallyConstantFrom
+        λ j h. Functor.IsEventuallyConstantFrom.has_colimit h
+
+pub from IsFiltered.IsEventuallyConstant use
+    encodes as IsFiltered-IsEventuallyConstant-encodes, mere as IsFiltered-IsEventuallyConstant-mere
+pub from IsFiltered use has_colimit as IsFiltered-has_colimit
+
+-- ── rulesets
+pub ruleset simps = (Functor.IsEventuallyConstantTo.iso_map-inv-hom-id,
+    Functor.IsEventuallyConstantTo.iso_map-hom, Functor.IsEventuallyConstantTo.iso_map-hom-inv-id,
+    Functor.IsEventuallyConstantTo.iso_map-hom-inv-id_assoc,
+    Functor.IsEventuallyConstantFrom.iso_map-hom,
+    Functor.IsEventuallyConstantFrom.iso_map-inv-hom-id,
+    Functor.IsEventuallyConstantFrom.iso_map-inv-hom-id_assoc,
+    Functor.IsEventuallyConstantTo.cone_π_app-eq-id,
+    Functor.IsEventuallyConstantFrom.iso_map-hom-inv-id,
+    Functor.IsEventuallyConstantFrom.cocone_ι_app-eq-id,
+    Functor.IsEventuallyConstantTo.iso_map-inv-hom-id_assoc,
+    Functor.IsEventuallyConstantFrom.iso_map-hom-inv-id_assoc)

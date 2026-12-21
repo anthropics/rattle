@@ -1,29 +1,24 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Flag`.
+-- What the library has under `Flat`.
 
-pub from mathlib.Algebra.Order.Group.Action.Flag.Flag use coe-smul, has_smul, mul_action
-pub from mathlib.Data.Fin.FlagRange.Flag use mem-range_fin, range_fin-carrier
-unfoldable pub from mathlib.Data.Fin.FlagRange.Flag use range_fin
-pub from mathlib.Order.Grade.Flag use
-    IsMax-coe, IsMin-coe, coe-CovBy-coe, coe-WCovBy-coe, grade-coe, grade_bounded_order_subtype_mem,
-    grade_max_order_subtype_mem, grade_min_order_subtype_mem, grade_order_subtype_mem
-pub from mathlib.Order.Preorder.Chain use Flag
-pub from mathlib.Order.Preorder.Chain.Flag use
-    IsChain-le, IsChain-lt, bot-mem, bounded_order_subtype_mem, chain', coded, coe-map, coe-mk,
-    coe-of_is_max_chain, ext, ext_iff, le-or-le, linear_order_subtype_mem, max-IsChain', max_chain,
-    mem-coe_iff, mem_iff_forall_le-or-ge, mk, mk-coe, order_bot_subtype_mem, order_top_subtype_mem,
-    partial_order, set_like, symm_map, top-mem, unique
-unfoldable pub from mathlib.Order.Preorder.Chain.Flag use map, of_is_max_chain
-pub from mathlib.Order.Zorn.Flag use exists_mem, exists_mem-mem, nonempty
+pub from mathlib.AlgebraicGeometry.Morphisms.Flat use Flat
+pub from mathlib.AlgebraicGeometry.Morphisms.Flat.Flat use
+    Epi-of_Flat_of_Surjective, Flat-and-Surjective_iff_FaithfullyFlat_of_IsAffine, Flat-app_le,
+    IsQuotientMap-of_Surjective, and-Surjective-spec_map_iff, comp, desc_scheme, encodes,
+    fst_scheme, has_ring_hom_property, iff, iff_Flat-stalk_map, is_multiplicative,
+    is_stable_under_base_change, is_stable_under_composition, mere, mk, morphism_restrict,
+    of_is_open_immersion, of_stalk_map, of_subsingleton_of_is_integral, res_le, respects,
+    snd_scheme, spec_map_iff, stalk_map
+pub from mathlib.AlgebraicGeometry.Morphisms.FlatDescent.Flat use
+    surjective_descends_along_surjective_inf_flat_inf_quasicompact
+pub from mathlib.AlgebraicGeometry.Morphisms.FlatMono.Flat use IsIso-of_Surjective_of_Mono
+pub from mathlib.AlgebraicGeometry.Morphisms.UniversallyOpen.Flat use generalizing_map
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Group.Action.Flag.Flag.coe-smul,
-    mathlib.Data.Fin.FlagRange.Flag.mem-range_fin,
-    mathlib.Data.Fin.FlagRange.Flag.range_fin-carrier, mathlib.Order.Grade.Flag.IsMax-coe,
-    mathlib.Order.Grade.Flag.IsMin-coe, mathlib.Order.Grade.Flag.coe-CovBy-coe,
-    mathlib.Order.Grade.Flag.coe-WCovBy-coe, mathlib.Order.Grade.Flag.grade-coe,
-    mathlib.Order.Preorder.Chain.Flag.coe-map, mathlib.Order.Preorder.Chain.Flag.coe-mk,
-    mathlib.Order.Preorder.Chain.Flag.coe-of_is_max_chain, mathlib.Order.Preorder.Chain.Flag.mk-coe,
-    mathlib.Order.Preorder.Chain.Flag.symm_map)
+pub ruleset simps = (mathlib.AlgebraicGeometry.Morphisms.Flat.Flat.spec_map_iff)
+
+pub ruleset unmarked = (mathlib.AlgebraicGeometry.Morphisms.Flat.Flat.desc_scheme,
+    mathlib.AlgebraicGeometry.Morphisms.Flat.Flat.fst_scheme,
+    mathlib.AlgebraicGeometry.Morphisms.Flat.Flat.snd_scheme)

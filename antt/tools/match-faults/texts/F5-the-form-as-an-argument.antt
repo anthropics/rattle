@@ -1,16 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A bare `elim [ … ]` that is not flat, as an argument, in a definition with no pattern.
+-- A form that is not flat, in a case of one that is, in a `where` function.
 -- FAULTS: m1t m1 m1p
 -- WATCH: f
 -- TRUE: ok
 
-abbrev at : (W → ℕ) → W → ℕ
-at g x = g x
+abbrev f : Bool → W → ℕ
+f c x = g c
+  where
+    g : Bool → ℕ
+    g d = elim d [ true ↦ elim x [ w (mk a b) ↦ a ] | false ↦ zero ]
 
-abbrev f : W → ℕ
-f = at (elim [ w (mk a b) ↦ a ])
-
-ok : Id ℕ (f (w (mk zero n1))) zero
+ok : Id ℕ (f true (w (mk zero n1))) zero
 ok = refl

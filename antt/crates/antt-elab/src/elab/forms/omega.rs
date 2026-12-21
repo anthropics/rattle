@@ -1,810 +1,683 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `omega` finds, as data and in words.
+//! What `rw` finds, as data and in words.
 
+pub use super::Rewritten;
 use super::*;
 
 antt_elab::shaped! {
-/// What `omega`'s own code finds.
+/// What the code of `rw.rs` finds, of a call of `rw` or of `rw⁻¹`. `tactic`: which of the two it was, by the name that `Prim` exports it under.
 pub enum Finding of a tactic {
-    /// An entry of the list that is no part of the kit, and is neither read as a fact nor as a rule. The name of a definition is told beside the call's own refusal, unless a term is unread too.
-    EntryIsNotRead = "omega-entry-is-not-read" in TacticRefused, EntryUnusable {
-        entry: Quoted,
+    /// Neither what is rewritten nor the list settles an argument that the equation leaves open. The error's place is the equation.
+    ArgumentIsNotSettled = "rw-argument-is-not-settled" in RewriteUndetermined, EntryUnusable { what: Box<NotSettled> },
+    /// The type of the equation, once its arguments are given, is an open unknown. The error's place is the equation.
+    EquationHasAnUnknownType = "rw-equation-has-an-unknown-type" in RewriteUndetermined, NotDeterminedYet { tactic: NamedItem, its_type: Box<Undetermined> },
+    /// The cases of a stuck eliminator, with the occurrences in them abstracted, come to more than so many nodes. The error's place is the call.
+    CasesAreTooLarge = "rw-cases-are-too-large" in TacticRefused, BoundMet { nodes: u64 },
+    /// The type of the equation, once its arguments are given, is no path type. The error's place is the equation.
+    EquationIsNoPath = "rw-equation-is-no-path" in RewriteNeedsPath, EntryUnusable {
+        tactic: NamedItem,
         its_type: ShownTerm,
-        fields: NotLookedInto,
+        it_is: NoPath,
+        /// whose the unknowns are that `its_type` shows
+        whose: Reason,
     },
-    /// The goal does not follow from what was read: all of that holds, and the goal fails, at these values of the atoms.
-    GoalDoesNotFollow = "omega-goal-does-not-follow" in TacticRefused, NothingFound {
-        /// Atoms with their values: all of them, if there are few enough; else the first so many that are not 0.
-        fails_at: Vec<AtomAt>,
-        /// how many atoms there are, but for the monomials that the reading writes for itself
-        atoms: usize,
-        /// how many of them are at 0
-        at_zero: usize,
-        /// The goal, unfolded as far as its statement, if no atom was read and it is short. Left out for `search` and for a tried call.
-        closed: Option<ShownTerm>,
-        /// An atom that names a variable which is an atom too, so that the values may be no real counterexample. Left out likewise.
-        untied: Option<Box<Untied>>,
-        read: Box<Reading>,
+    /// The equation is a path over a line of types that varies, so its endpoints are not of one type. The error's place is the equation.
+    EquationLiesOverALineThatVaries = "rw-equation-lies-over-a-line-that-varies" in RewriteNeedsPath, EntryUnusable {
+        tactic: NamedItem,
+        its_type: ShownTerm,
+        /// whose the unknowns are that `its_type` shows
+        whose: Reason,
     },
-    /// The goal has more than `parts` parts, and from there on the call has taken more than `steps` steps.
-    GoalHasTooManyParts = "omega-goal-has-too-many-parts" in TacticRefused, BoundMet { parts: u32, steps: u64 },
-    /// The goal, or a part of it, is none of the forms that `omega` reads.
-    GoalIsNotRead = "omega-goal-is-not-read" in TacticRefused, CallIllFormed {
-        /// the way to the part; empty of the whole goal
-        way: Vec<WayStep>,
-        shown: ShownTerm,
-        /// its head form, where that prints otherwise than the part itself
-        computes_to: Option<ShownTerm>,
-        /// what it is by its head form, where `omega` can say
-        is: Option<Box<NotRead>>,
-        /// of a part: what kind of type the whole goal is
-        whole_is: Option<Box<KindOfType>>,
-        /// the variables in those two prints that stand for proofs of earlier parts
-        stand_ins: Vec<StandsIn>,
+    /// The type of the equation is an extension type over one dimension whose boundary does not give both endpoints. The error's place is the equation.
+    EquationShowsNotBothEnds = "rw-equation-shows-not-both-ends" in RewriteNeedsPath, EntryUnusable {
+        tactic: NamedItem,
+        its_type: ShownTerm,
+        /// whose the unknowns are that `its_type` shows
+        whose: Reason,
     },
-    /// The goal is not determined yet. The elaborator's own refusal says which unknown is open.
-    GoalIsNotDetermined = "omega-goal-is-not-determined" in CannotInfer, NotDeterminedYet { refusal: HeldMessage },
-    /// The call does not have the theorems of the `nat` extension, from which `omega` builds its proofs.
-    NoKit = "omega-has-no-kit" in TacticRefused, CallIllFormed {
-        /// the `use` line that brings them
-        add: Box<Import>,
+    /// The first part of what is rewritten that looks like an instance of the equation's side was taken, and what stands there for an argument cannot be that argument: it is not of the
+    /// argument's type, or something else stands for the argument already. The error's place is the equation.
+    FirstInstanceDoesNotFit = "rw-first-instance-does-not-fit" in RewriteNoOccurrence, NothingFound {
+        tactic: NamedItem,
+        rewrites: Rewritten,
+        stands_there: ShownTerm,
+        argument: LeftOpen,
     },
-    /// The mark `←` stands on an entry: `omega` takes a fact either way round.
-    MarkOnAnEntry = "omega-mark-on-an-entry" in TacticRefused, EntryUnusable { entry: Quoted },
-    /// The reading of the goal and the hypotheses met a bound.
-    ReadingStopped = "omega-reading-stopped" in TacticRefused, BoundMet {
-        met: Bound,
-        /// the part of the goal that was to be proved, if it is not the whole
-        part: Option<Box<PartOfTheGoal>>,
-        /// what a listed rule has turned the goal, or that part, into. (No word says it. The counts of what was read are not kept: a reading that stopped has not counted.)
-        turned: Option<ShownTerm>,
+    /// An entry of the list was taken for an argument that the equation leaves open, since its type looked fitting, and comparing it with the argument failed. The error's place is the
+    /// equation.
+    GivenDoesNotFit = "rw-given-does-not-fit" in RewriteUndetermined, EntryUnusable {
+        given: ShownTerm,
+        /// the argument's type
+        wanted: ShownTerm,
     },
-    /// To decide whether all that was read can hold while the goal fails took more steps than one question to the solver may take.
-    SolvingStopped = "omega-solving-stopped" in TacticRefused, BoundMet {
-        most: u64,
-        read: Box<Reading>,
+    /// No entry of the list has a type that ends in a path. The error's place is the list.
+    ListHasNoEquation = "rw-list-has-no-equation" in RewriteNeedsPath, CallIllFormed { tactic: NamedItem },
+    /// The kernel refuses the motive that the call builds: with the occurrences abstracted, what is rewritten is no well-typed family. The error's place is the term that the kernel blames, or else the call.
+    MotiveIsIllTyped = "rw-motive-is-ill-typed" in RewriteMotiveIllTyped, KernelRefusedWhatWasBuilt { motive: Box<IllTypedMotive> },
+    /// The endpoint of the path that the call is to replace occurs at no position of what is rewritten. The error's place is the call.
+    NoOccurrenceOfTheEndpoint = "rw-no-occurrence-of-the-endpoint" in RewriteNoOccurrence, NothingFound { what: Box<NoOccurrence> },
+    /// No part of what is rewritten is an instance of the equation's side. The error's place is the equation.
+    NoPartIsAnInstance = "rw-no-part-is-an-instance" in RewriteNoOccurrence, NothingFound {
+        tactic: NamedItem,
+        rewrites: Rewritten,
+        /// what is rewritten
+        whole: ShownTerm,
+        /// the side that is looked for, with `?n …` for each argument that the equation leaves open
+        side: ShownTerm,
+        /// a part is an instance of the other side
+        the_other_side_fits: Option<Box<Turned>>,
     },
-}
-}
-
-antt_elab::shaped! {
-/// What a goal, or a part of one, that `omega` does not read is.
-pub enum NotRead {
-    /// a type of this kind
-    OfAKind { kind: KindOfType },
-    /// A record one of whose fields is private to another module: no proof of it can be written where the call stands.
-    HasAPrivateField {
-        /// what kind of type it is, where that is known
-        kind: Option<KindOfType>,
-        field: NamedItem,
+    /// A part of what is rewritten looks like an instance of the equation's side, and what stands there for an argument cannot be checked against that argument's type: nothing has settled
+    /// what the type turns on. The error's place is the equation. (The refusal is final: it holds no refusal of the elaborator's, and the call does not wait.)
+    PartCannotBeCheckedYet = "rw-part-cannot-be-checked-yet" in RewriteUndetermined, NotDeterminedYet { looks_like: Box<LooksLikeAnInstance> },
+    /// A part of what is rewritten looks like an instance of the equation's side, and what stands there for an argument is not of that argument's type. The error's place is the equation.
+    PartIsNotOfTheArgumentsType = "rw-part-is-not-of-the-arguments-type" in RewriteNoOccurrence, NothingFound { looks_like: Box<LooksLikeAnInstance> },
+    /// The type of the equation's path, or the endpoint that is to be replaced, is not determined yet. The elaborator's own refusal says which unknown is open. The error's place is the equation.
+    PathIsNotDetermined = "rw-path-is-not-determined" in RewriteUndetermined, NotDeterminedYet {
+        tactic: NamedItem,
+        rewrites: Rewritten,
+        part: OfThePath,
+        refusal: HeldMessage,
     },
-    /// stuck on a native operation, which computes at literals alone
-    StuckOnANativeOperation { operation: NamedItem },
-    /// Stuck on a definition that does not unfold where the call stands.
-    StuckOnWhatDoesNotUnfold {
-        definition: NamedItem,
-        /// the call stands in a signature, which is read with nothing unfolded
-        in_a_signature: bool,
-    },
-    /// Stuck on a variable.
-    StuckOnAVariable {
-        variable: NamedItem,
-        /// it is the variable itself that is eliminated, and a text can write it: so it computes once the variable is split into its cases
-        splitting_helps: bool,
+    /// The side of the equation that is to be found is a bare variable, one of the arguments that the equation leaves open, which every part fits. The error's place is the equation. (`simp` finds the like of an
+    /// entry of its list: `simp-side-to-find-is-a-bare-variable`.)
+    SideToFindIsABareVariable = "rw-side-to-find-is-a-bare-variable" in RewriteUndetermined, EntryUnusable { tactic: NamedItem, rewrites: Rewritten },
+    /// What the call is to rewrite is not determined yet. The elaborator's own refusal says which unknown is open. The error's place is the call.
+    WhatItRewritesIsNotDetermined = "rw-what-it-rewrites-is-not-determined" in RewriteUndetermined, NotDeterminedYet {
+        tactic: NamedItem,
+        rewrites: Rewritten,
+        /// It looks like a path type one of whose ends is an unknown, as a step of a chain `p ∙ q` does. The refusal says so only of the goal.
+        an_end_is_open: bool,
+        refusal: HeldMessage,
     },
 }
 }
 
 antt_elab::shaped! {
-/// What kind of type a type is, by its head form.
-pub enum KindOfType {
-    /// a universe
-    Universe,
-    /// a function of a dimension, of a cofibration or of a face's proof
-    FunctionOfADimension,
-    /// a function of a term
-    Function,
-    /// a path, and not between native numbers; `ends_in`: the type of its ends, if they have one and it is not the native numbers
-    Path { ends_in: Option<ShownTerm> },
-    /// an extension type of several dimensions
-    Extension,
-    /// a structural product of so many types
-    Product { of: usize },
-    /// a structural record type with so many fields
-    RecordType { fields: usize },
-    /// a declared data type
-    DataType { name: NamedItem },
-    /// a declared record
-    Record { name: NamedItem },
-    /// a cubical subtype
-    CubicalSubtype,
-}
-}
-
-antt_elab::shaped! {
-/// A variable that stands for a proof of an earlier part of the goal, where a later part that mentions that proof is looked at.
-pub struct StandsIn {
-    pub variable: NamedItem,
-    /// the way to the part whose proof it stands for
-    pub way: Vec<WayStep>,
-}
-}
-
-impl Worded for KindOfType {
-    fn word(&self, to: &mut Wording) {
-        match self {
-            KindOfType::Universe => to.words("a universe"),
-            KindOfType::FunctionOfADimension => to.words("a function of a dimension, of a cofibration or of a face's proof, which it does not enter"),
-            KindOfType::Function => to.words("a function"),
-            KindOfType::Path { ends_in: None } => to.words("a path, and not between native numbers"),
-            KindOfType::Path { ends_in: Some(it) } => to.words("a path with its ends in `").term(it).words("`, and not between native numbers"),
-            KindOfType::Extension => to.words("an extension type of several dimensions"),
-            KindOfType::Product { of: 2 } => to.words("a pair"),
-            KindOfType::Product { of } => to.words("a product of ").number(*of as u64).words(" types"),
-            KindOfType::RecordType { fields: 0 } => to.words("a record type with no field"),
-            KindOfType::RecordType { fields: 1 } => to.words("a record type with one field"),
-            KindOfType::RecordType { fields } => to
-                .words("a record type with ")
-                .number(*fields as u64)
-                .words(" fields"),
-            KindOfType::DataType { name } => to.words("the data type `").name(name).words("`"),
-            KindOfType::Record { name } => to.words("the record `").name(name).words("`"),
-            KindOfType::CubicalSubtype => to.words("a cubical subtype"),
-        };
-    }
-}
-
-antt_elab::shaped! {
-/// An atom, a term that `omega` does not look into, with its value in a model.
-pub struct AtomAt {
-    pub atom: ShownTerm,
-    pub value: i128,
-}
-}
-
-antt_elab::shaped! {
-/// A bound that the reading met.
-pub enum Bound {
-    /// more atoms than `most`
-    Atoms { most: usize },
-    /// more facts about numbers than `most`
-    Facts { most: usize },
-    /// more case splits in the goal than `most`
-    Splits { most: usize },
-    /// more cases that had to be split than `most`
-    Cases { most: usize },
-    /// more steps than `most`, which is what `search` gives the attempt that it makes; `search` goes on, and does not show this refusal
-    Share { most: u64 },
-}
-}
-
-antt_elab::shaped! {
-/// A bound that the attempt which takes sums apart met: more of these than `most`.
-pub enum BoundOfTheLastAttempt {
-    /// atoms
-    Atoms { most: usize },
-    /// facts about numbers
-    Facts { most: usize },
-    /// case splits that the goal brings
-    SplitsRead { most: usize },
-    /// case splits to make
-    SplitsMade { most: usize },
-    /// steps for one question to the solver
-    Steps { most: usize },
-}
-}
-
-antt_elab::shaped! {
-/// A part of the goal: a field of a record or of a pair, or what a function ends in.
-pub struct PartOfTheGoal {
-    /// what one writes after a proof of the goal to come to it
-    pub way: Vec<WayStep>,
+/// A motive that the kernel refuses.
+pub struct IllTypedMotive {
+    /// `rw` or `rw⁻¹`, by the name that `Prim` exports it under
+    pub tactic: NamedItem,
+    pub rewrites: Rewritten,
+    pub refusal: KernelsRefusal,
+    /// the name by which the motive's variable is shown; none where the motive is shown whole
+    pub variable: Option<NamedItem>,
+    /// the motive's body, beneath `variable`; or the whole motive, as a λ
     pub shown: ShownTerm,
-    /// its number among the statements that the goal comes to, from 1
-    pub statement: usize,
-    /// how many those are
-    pub statements: usize,
-    /// it lies under a binder of the goal's own
-    pub under_a_binder: bool,
+    /// how many occurrences the variable stands in place of
+    pub occurrences: usize,
+    /// the search for those of them that can be rewritten ran out of steps
+    pub gave_up: bool,
+    pub where_they_stand: NotYet,
+    /// what is said of the positions that the search left unsearched or untested, if there are any
+    pub left_unsearched: Option<NotYet>,
+    /// What is assumed where the call stands, as in [`NoOccurrence::under`].
+    pub under: Vec<ShownTerm>,
 }
 }
 
 antt_elab::shaped! {
-/// A step of the way to a part of the goal.
-pub enum WayStep {
-    /// into a field
-    Field { name: NamedItem },
-    /// under a binder of the goal's own
-    Under { binder: NamedItem },
+/// What the type of an equation is that is no path type.
+pub enum NoPath {
+    /// an extension type over another number of dimensions than one
+    ACube { dimensions: usize },
+    /// the identity family `Prim.Id`
+    TheIdentityFamily,
+    /// another data type
+    ADataType,
+    /// a function type of terms alone that ends in no extension type and not in `Prim.Id`
+    AFunctionType,
+    /// any other type
+    SomethingElse,
 }
 }
 
 antt_elab::shaped! {
-/// What `omega` read before it found no proof.
-pub struct Reading {
-    /// the part of the goal that was to be proved, if it is not the whole
-    pub part: Option<PartOfTheGoal>,
-    /// what a listed rule has turned the goal, or that part, into
-    pub turned: Option<ShownTerm>,
-    /// hypotheses in reach, binders of the goal's own and entries of the list that were read
-    pub hypotheses_read: usize,
-    /// how many of those come from the fields of hypotheses that are records, if there was a field or a seal at all
-    pub from_fields: Option<usize>,
-    /// How many case splits it made; what is told is one case of them. (Which case of each is not kept: a case's number says nothing without its split, which is no datum yet.)
-    pub splits: usize,
-    /// hypotheses that were read and share no atom with the goal, directly or through others
-    pub apart: usize,
-    /// groups of those of which it did not find out whether they are absurd by themselves
-    pub untried: usize,
-    /// hypotheses in reach that are no numbers and that it does not read
-    pub unread: usize,
-    /// hypotheses that were left out because a bound was met in them
-    pub beyond: usize,
-    /// what the walk over the fields of records could not look into, if there was a field or a seal at all
-    pub fields: Option<NotLookedInto>,
-    /// The attempt with the products multiplied out stopped at its bound of so many atoms: what is told is an attempt without that.
-    pub multiplying_stopped_at: Option<usize>,
-    /// A product came to more than so many monomials, and was not multiplied out.
-    pub a_product_was_left_past: Option<usize>,
-    /// The attempt that takes sums apart stopped at this bound: what is told is the attempt before it.
-    pub splitting_stopped_at: Option<BoundOfTheLastAttempt>,
-    /// what came of the listed lemmas that are taken at an atom, if one fitted an atom
-    pub at_atoms: Option<AtAtoms>,
+/// A part of an equation's path `a ≡ b`.
+pub enum OfThePath {
+    /// the type of its two endpoints
+    Type,
+    /// the endpoint that the call is to replace
+    Endpoint,
+}
+}
+
+impl OfThePath {
+    pub(crate) fn in_words(&self) -> &'static str {
+        match self {
+            OfThePath::Type => "the path's type",
+            OfThePath::Endpoint => "the path's endpoint",
+        }
+    }
+}
+
+antt_elab::shaped! {
+/// An argument that an equation of the list leaves open, by its place among those.
+pub struct LeftOpen {
+    /// which of them, from 1, implicit ones counted
+    pub nth: u32,
+    /// how many the equation leaves open
+    pub among: u32,
+    /// its binder's name, where known
+    pub named: Option<Box<NamedItem>>,
 }
 }
 
 antt_elab::shaped! {
-/// An atom, and a variable that it names.
-pub struct Untied {
-    pub atom: ShownTerm,
-    pub variable: ShownTerm,
+/// A search for an endpoint of a path that found no occurrence, and what was found out besides.
+pub struct NoOccurrence {
+    /// `rw` or `rw⁻¹`, by the name that `Prim` exports it under
+    pub tactic: NamedItem,
+    pub rewrites: Rewritten,
+    /// which endpoint of the path was looked for
+    pub side: Endpoint,
+    /// The endpoint that was looked for. It and `whole` are printed by one assignment of names, and with every implicit argument written if that is what tells them apart.
+    pub endpoint: ShownTerm,
+    /// what is rewritten
+    pub whole: ShownTerm,
+    /// `whole`, as it is printed, shows `endpoint` all the same: the sentence says how that can be
+    pub the_whole_shows_the_endpoint: bool,
+    /// What is assumed where the call stands: the face of each branch of a system or of an extension type that it stands in.
+    pub under: Vec<ShownTerm>,
+    /// the definitions that the search looked inside, first opened first: the first five at most
+    pub looked_inside: Vec<NamedItem>,
+    /// how many it looked inside in all
+    pub looked_inside_in_all: u32,
+    /// how many positions the search did not go into, since it does not search a shape such as a `box`
+    pub left_as_they_stand: u32,
+    /// how many positions were searched inside and not tested themselves, since the search could not derive their type
+    pub not_tested: u32,
+    /// The sentence's clause on the positions that `left_as_they_stand` and `not_tested` count, not yet data; `None` if both are 0.
+    pub said_of_those: Option<NotYet>,
+    /// A definition whose call the search left shut, and inside which the endpoint does stand. Looked for after the refusal was made, among the first four such definitions, for a list of one
+    /// equation. `None` does not say that there is none: a limit may have cut that search short.
+    pub stands_inside_a_call_of: Option<ShutCall>,
+    /// The path's other endpoint does occur. Looked for after the refusal was made. `None` does not say that it does not: a limit may have cut that search short.
+    pub the_other_endpoint_occurs: Option<Turned>,
 }
 }
 
 antt_elab::shaped! {
-/// What came of the listed lemmas that are taken at an atom.
-pub struct AtAtoms {
-    /// how many facts they brought
-    pub facts: usize,
-    /// the first few premises that were not proved, so that a lemma which fits an atom was not taken there
-    pub wanted: Vec<ShownTerm>,
-    /// how many more there are
-    pub more_wanted: usize,
-    /// one of these bounds was met, or the steps for the hypotheses that are functions or for the deep parts of lemmas were spent
-    pub cut_at: Option<TakenAndTried>,
-    /// The attempt with those facts stopped at this bound: what is told is the attempt before it.
-    pub stopped_at: Option<BoundOfTheLastAttempt>,
+/// An endpoint of a path.
+pub enum Endpoint {
+    /// at `0`
+    Left,
+    /// at `1`
+    Right,
 }
 }
 
 antt_elab::shaped! {
-/// How often the lemmas at an atom may be taken for one statement, how often they may lead on to a larger atom, and how many statements of their premises may be tried.
-pub struct TakenAndTried {
-    pub taken: usize,
-    pub grown: usize,
-    pub tried: usize,
+/// A definition whose calls a search has left as calls.
+pub struct ShutCall {
+    /// the definition; `to_write` is what to put in the list
+    pub item: NamedItem,
+    /// how the text can write it as an entry of the list, which opens its calls
+    pub to_write: Quoted,
 }
 }
 
-impl BoundOfTheLastAttempt {
-    /// "more than 64 atoms."
-    pub(crate) fn say(&self, to: &mut Wording) {
-        use BoundOfTheLastAttempt::*;
-        let (most, what) = match self {
-            Atoms { most } => (most, " atoms."),
-            Facts { most } => (most, " facts."),
-            SplitsRead { most } => (most, " case splits in the goal."),
-            SplitsMade { most } => (most, " case splits to make."),
-            Steps { most } => (most, " steps for one question to its solver."),
+antt_elab::shaped! {
+/// How the entry of the list is written that takes the equation the other way round.
+pub struct Turned {
+    /// the equation, as the list has it, without its `←` if it has one
+    pub entry: Quoted,
+    pub by: TurnedBy,
+}
+}
+
+antt_elab::shaped! {
+/// What turns an entry round.
+pub enum TurnedBy {
+    /// a `←` is written before it
+    WritingTheArrow,
+    /// its `←` is left out
+    DroppingTheArrow,
+}
+}
+
+antt_elab::shaped! {
+/// An argument that an equation leaves open, and that nothing settles.
+pub struct NotSettled {
+    /// `rw` or `rw⁻¹`, by the name that `Prim` exports it under
+    pub tactic: NamedItem,
+    pub rewrites: Rewritten,
+    pub argument: LeftOpen,
+    /// The argument's type. A long one may be shown computed. `None`: it is not known, and the sentence has nothing between its backticks.
+    pub of_type: Option<ShownTerm>,
+    /// whether a proof of it was looked for, as a side condition
+    pub sought: SoughtAsASideCondition,
+    /// Whether a term of its type, added to the list, could fill it, so that the sentence offers that too. Not where the argument is itself a type, since every type of its universe would fit,
+    /// nor where its type is not known.
+    pub a_listed_term_could_fill_it: bool,
+}
+}
+
+antt_elab::shaped! {
+/// Whether a proof of an argument was looked for among the hypotheses and the list, as `simp` looks for a side condition.
+pub enum SoughtAsASideCondition {
+    /// it is no side condition
+    No,
+    /// it was, and none was found
+    InVain {
+        /// the bound that cut the search short, if one did
+        cut_short_by: Option<BoundMet>,
+    },
+}
+}
+
+antt_elab::shaped! {
+/// A part of what is rewritten that looks like an instance of an equation's side, and is not known to be one.
+pub struct LooksLikeAnInstance {
+    /// `rw` or `rw⁻¹`, by the name that `Prim` exports it under
+    pub tactic: NamedItem,
+    pub rewrites: Rewritten,
+    /// what is rewritten
+    pub whole: ShownTerm,
+    /// the side that is looked for, with `?n …` for each argument that the equation leaves open
+    pub side: ShownTerm,
+    /// what stands in that part for `argument`
+    pub stands_there: ShownTerm,
+    pub argument: LeftOpen,
+}
+}
+
+/// The tactic's name, in backticks.
+pub(crate) fn ticked(to: &mut Wording, tactic: &NamedItem) {
+    to.words("`").name(tactic).words("`");
+}
+
+/// " under the hypothesis `i = 0`" where the call stands in a branch of the context's cofibration, so that a refusal in one branch says which; else nothing.
+pub(crate) fn under_the_hypothesis(to: &mut Wording, faces: &[ShownTerm]) {
+    if !faces.is_empty() {
+        to.words(" under the hypothesis `")
+            .list(faces, " ∧ ", |to, face| {
+                to.term(face);
+            })
+            .words("`");
+    }
+}
+
+impl Worded for IllTypedMotive {
+    /// The kernel's reason, what to do and the clause on what the reason shows come first. Every surface cuts a long message at its end, and the list of occurrences and the motive can be
+    /// thousands of bytes long.
+    fn word(&self, to: &mut Wording) {
+        ticked(to, &self.tactic);
+        to.words(": the motive that it builds is not a well-typed family: ");
+        self.refusal.sentence(to);
+        if self.gave_up {
+            to.words(". The search for the occurrences that can be rewritten ran out of steps; `simp` with the same list (`simp (← e)` for `rw⁻¹ e`) may find them");
+        }
+        match self.rewrites {
+            // (only a goal can take a hypothesis in)
+            Rewritten::TheGoal => to
+                .words(". If a hypothesis in the context has a type mentioning the rewritten term, move it into the goal through a typed `let` (`let r : (v : …) → … = ")
+                .name(&self.tactic)
+                .words(" e q in r v`); if"),
+            Rewritten::TheTypeOfAHypothesis => to.words(". If"),
         };
-        to.words("more than ").number(*most as u64).words(what);
+        to.words(" a face of a square in ")
+            .words(self.rewrites.in_words())
+            .words(" is a path out of the rewritten endpoint, transport with `coe`/`com` and a written line instead; otherwise write the motive yourself with `subst`");
+        self.refusal.whose_and_then(to);
+        to.words("The motive, with its variable");
+        if let Some(variable) = &self.variable {
+            to.words(" ");
+            ticked(to, variable);
+        }
+        to.words(" in place of the ")
+            .number(self.occurrences as u64)
+            .words(match self.occurrences {
+                1 => " occurrence [",
+                _ => " occurrences [",
+            })
+            .not_yet(&self.where_they_stand)
+            .words("]");
+        if let Some(said) = &self.left_unsearched {
+            to.words(" [").not_yet(said).words("]");
+        }
+        under_the_hypothesis(to, &self.under);
+        to.words(": `").term(&self.shown).words("`");
     }
 }
 
-impl AtAtoms {
-    pub(crate) fn say(&self, to: &mut Wording) {
-        match &self.stopped_at {
-            None if self.facts == 0 => {}
-            None => {
-                to.words(" Of what it read, ")
-                    .number(self.facts as u64)
-                    .words(" fact(s) are what lemmas of the list, or hypotheses that are functions, say of its atoms.");
-            }
-            Some(met) => {
-                to.words(" An attempt with what lemmas of the list, or hypotheses that are functions, say of its atoms stopped at a bound of its own: ");
-                met.say(to);
-            }
-        }
-        if !self.wanted.is_empty() {
-            to.words(" A lemma of the list, or a hypothesis that is a function, fits an atom and was not taken there, since `omega` did not prove its premise: ");
-            to.list(&self.wanted, ", ", |to, premise| {
-                to.words("`").term(premise).words("`");
-            });
-            if self.more_wanted > 0 {
-                to.words(", and ")
-                    .number(self.more_wanted as u64)
-                    .words(" more");
-            }
-            to.words(".");
-        }
-        if let Some(most) = &self.cut_at {
-            to.words(" It takes lemmas at atoms at most ")
-                .number(most.taken as u64)
-                .words(" times, follows them at most ")
-                .number(most.grown as u64)
-                .words(" times to a larger atom, and tries at most ")
-                .number(most.tried as u64)
-                .words(" statements of their premises. It has met one of these bounds, or spent the steps that it has for hypotheses that are functions, or for what lies deep in a lemma.");
-        }
-    }
-}
-
-/// What stands before each step of a way from a proof of the goal: `p.1.fits`, `(p κs).0`. Unless `named`, the proof is left out where no bracket holds it: `.1.fits`.
-pub(crate) fn before_the_steps(way: &[WayStep], named: bool) -> Vec<Vec<&'static str>> {
-    let a_field = |k: usize| matches!(way[k], WayStep::Field { .. });
-    let closes = |k: usize| k > 0 && a_field(k) && !a_field(k - 1);
-    let brackets = (0..way.len()).filter(|k| closes(*k)).count();
-    let proof = match named || brackets > 0 {
-        true => the_proofs_name(way),
-        false => "",
-    };
-    let before = |k: usize| {
-        let joint = match a_field(k) {
-            true if closes(k) => ").",
-            true => ".",
-            false if k == 0 && proof.is_empty() => "",
-            false => " ",
-        };
-        match k {
-            0 => [vec!["("; brackets], vec![proof, joint]].concat(),
-            _ => vec![joint],
-        }
-    };
-    (0..way.len()).map(before).collect()
-}
-
-/// A way as one writes it ([`before_the_steps`]).
-pub(crate) fn say_the_way(way: &[WayStep], named: bool, to: &mut Wording) {
-    for (step, before) in way.iter().zip(before_the_steps(way, named)) {
-        let (WayStep::Field { name } | WayStep::Under { binder: name }) = step;
-        before.into_iter().fold(&mut *to, Wording::words).name(name);
-    }
-}
-
-/// A name for a proof of the goal that no step of the way has.
-pub(crate) fn the_proofs_name(way: &[WayStep]) -> &'static str {
-    let taken = |p: &str| {
-        (way.iter()).any(|step| matches!(step, WayStep::Under { binder } if binder.spelled() == p))
-    };
-    (["p", "q", "r", "s"].into_iter())
-        .find(|p| !taken(p))
-        .unwrap_or("p")
-}
-
-/// What a way means.
-pub(crate) fn say_what_the_way_means(way: &[WayStep], to: &mut Wording) {
-    let p = the_proofs_name(way);
-    to.words("what `");
-    say_the_way(way, true, to);
-    to.words("` proves if `")
-        .words(p)
-        .words("` proves the goal");
-}
-
-/// " in the part `…` of the goal", or nothing of the whole goal.
-pub(crate) fn say_in_which_part(part: Option<&PartOfTheGoal>, to: &mut Wording) {
-    if let Some(part) = part {
-        to.words(" in the part `");
-        say_the_way(&part.way, false, to);
-        to.words("` of the goal");
-    }
-}
-
-pub(crate) const SMALLER: &str =
-    "Prove a part of the goal as a lemma of its own, with fewer hypotheses in reach";
-
-impl Reading {
-    /// How a further fact is listed. (The list stands outside a binder that `omega` has entered.)
-    fn listing(&self) -> &'static str {
-        match self.part.as_ref().is_some_and(|part| part.under_a_binder) {
-            false => "`omega h`",
-            true => {
-                "`omega h`; for one that mentions a binder of the goal's own, write the binder: `λ x. omega (h x)`"
-            }
-        }
-    }
-
-    /// Where the walk over the fields met its bound.
-    fn advise(&self, to: &mut Wording) {
-        if (self.fields.as_ref()).is_some_and(|fields| fields.bound.is_some()) {
-            to.advice_that_may_not_bear().words(
-                "`grind` with the same list opens more records, and may find the fact by itself",
-            );
-        }
-    }
-
-    /// What the sentences around call the goal, and what was read. `with_values`: the refusal shows values, and has shown what a rule turned the goal into.
-    fn say(&self, to: &mut Wording, with_values: bool) {
-        match (&self.part, &self.turned) {
-            (None, None) => {}
-            (None, Some(_)) if with_values => {}
-            (None, Some(turned)) => {
-                to.words("By \"the goal\" is meant `")
-                    .term(turned)
-                    .words("`, from which a listed rule or a hypothesis proves the goal as it is written. ");
-            }
-            (Some(part), None) => {
-                to.words("By \"the goal\" is meant that part, `")
-                    .term(&part.shown)
-                    .words("` (");
-                say_what_the_way_means(&part.way, to);
-                to.words("). ");
-            }
-            (Some(part), Some(_)) if with_values => {
-                to.words(
-                    "By \"the goal\" is meant what the rule proves that part from. The part is ",
-                );
-                say_what_the_way_means(&part.way, to);
-                to.words(". ");
-            }
-            (Some(part), Some(turned)) => {
-                to.words("By \"the goal\" is meant `")
-                    .term(turned)
-                    .words("`, from which a listed rule or a hypothesis proves that part (");
-                say_what_the_way_means(&part.way, to);
-                to.words("). ");
-            }
-        }
-        to.words("It read ")
-            .number(self.hypotheses_read as u64)
-            .words(match self.hypotheses_read {
-                1 => " hypothesis about numbers",
-                _ => " hypotheses about numbers",
-            });
-        if let Some(fields) = self.from_fields.filter(|fields| *fields > 0) {
-            to.words(", ")
-                .number(fields as u64)
-                .words(" of them from the fields of hypotheses that are records");
-        }
-        if self.splits > 0 {
-            to.words(", and split ")
-                .number(self.splits as u64)
-                .words(" time(s), of which this is one case");
-        }
-        to.words(".");
-        if self.apart > 0 {
-            let (have, are) = match self.apart {
-                1 => (" of them has", ", and is not absurd by itself."),
-                _ => (" of them have", ", and are not absurd by themselves."),
-            };
-            to.words(" ")
-                .number(self.apart as u64)
-                .words(have)
-                .words(" no atom in common with the goal, directly or through others");
-            match self.untried {
-                0 => {
-                    to.words(are);
-                }
-                n => {
-                    to.words("; for ").number(n as u64).words(
-                        " group(s) of those it did not find out whether they are absurd by themselves.",
-                    );
-                }
-            }
-        }
-        if self.unread > 0 {
-            to.words(" It passed over ")
-                .number(self.unread as u64)
-                .words(" in reach that it does not read.");
-        }
-        if self.beyond > 0 {
-            to.words(" It left out ")
-                .number(self.beyond as u64)
-                .words(" in which it met a bound of its own.");
-            if with_values {
-                to.words(" The values may break those, so the goal may hold: ")
-                    .words("prove a part as a lemma of its own, with fewer hypotheses in reach.");
-            }
-        }
-        if let Some(fields) = &self.fields {
-            to.clause(fields);
-        }
-        if let Some(most) = self.multiplying_stopped_at {
-            to.words(" In all that, each product of two unknowns counted as an unknown of its own. `omega` also tried with the products multiplied out, and stopped at a bound of its own: each monomial is then an atom, and it takes at most ")
-                .number(most as u64)
-                .words(" atoms. Prove the equation between the products as a lemma of its own, or hand it over in the list.");
-        }
-        if let Some(most) = self.a_product_was_left_past {
-            to.words(" A product that comes to more than ")
-                .number(most as u64)
-                .words(" monomials was not multiplied out. If the goal turns on it, state what a part of it comes to as a lemma, and rewrite by that first.");
-        }
-        if let Some(met) = &self.splitting_stopped_at {
-            to.words(" A last attempt, which takes a `⊎` apart and knows a division by an unknown, stopped at a bound of its own: ");
-            met.say(to);
-            to.words(" Prove a part as a lemma of its own, or take a `⊎` apart yourself.");
-        }
-        if let Some(at_atoms) = &self.at_atoms {
-            at_atoms.say(to);
-        }
-        if let Some(part) = self.part.as_ref().filter(|part| part.statements > 1) {
-            to.words(" That part is statement ")
-                .number(part.statement as u64)
-                .words(" of the ")
-                .number(part.statements as u64)
-                .words(" that the whole goal comes to")
-                .words(match part.statement > 1 {
-                    true => "; those before it are proved.",
-                    false => ".",
-                });
-        }
-    }
+/// The elaborator's `refusal`, and that `tactic` needs `what` determined.
+pub(crate) fn needs_determined(
+    to: &mut Wording,
+    tactic: &NamedItem,
+    refusal: &HeldMessage,
+    what: &'static str,
+    rewrites: &Rewritten,
+) {
+    ticked(to, tactic);
+    to.words(": ").held(refusal).words(". ");
+    ticked(to, tactic);
+    to.words(" needs ")
+        .words(what)
+        .words(" fully determined before it searches ")
+        .words(rewrites.in_words());
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
         match self {
-            Finding::EntryIsNotRead {
-                entry,
+            Finding::CasesAreTooLarge { nodes } => {
+                to.words("the term to be rewritten occurs in the cases of a stuck eliminator, and rewritten they come to more than ")
+                    .number(*nodes)
+                    .words(" nodes");
+                to.advice().words("use `simp`, rewrite in a smaller type, or write the family yourself and transport with `subst`");
+            }
+            Finding::ArgumentIsNotSettled { what } => {
+                ticked(to, &what.tactic);
+                to.words(": neither ")
+                    .words(what.rewrites.in_words())
+                    .words(" nor the list settles ");
+                what.argument.which(to);
+                to.words(" that this equation leaves open (implicit ones counted), of type `");
+                if let Some(of_type) = &what.of_type {
+                    to.term(of_type);
+                }
+                to.words("`");
+                if let SoughtAsASideCondition::InVain { cut_short_by } = &what.sought {
+                    to.words(", and no proof of it was found among the hypotheses and the list");
+                    // (of rules, where `simp` speaks of lemmas: here the hypotheses are among them)
+                    match cut_short_by {
+                        Some(BoundMet::Depth { most }) => {
+                            to.words(" (the search stopped ").number((*most).into());
+                            to.words(" rules deep, with rules still to try)");
+                        }
+                        Some(BoundMet::Count { most }) => {
+                            to.words(" (the search stopped after ");
+                            to.number((*most).into()).words(" rules had fitted)");
+                        }
+                        None => {}
+                    }
+                }
+                to.words(match what.a_listed_term_could_fill_it {
+                    true => "; write it, or list a term of that type",
+                    false => "; write it",
+                });
+            }
+            Finding::EquationHasAnUnknownType { tactic, its_type } => {
+                ticked(to, tactic);
+                to.words(": the type of this path is not yet determined");
+                its_type.which_it_is(to);
+                its_type.or_else(to);
+                to.words("name the path with a typed `let`");
+            }
+            // (What to do comes before the type: the type stands last, next to the clause that explains its unknowns.)
+            Finding::EquationIsNoPath {
+                tactic,
                 its_type,
-                fields,
+                it_is,
+                whose,
             } => {
-                to.words("`omega` does not read the entry `")
-                    .quoted(entry)
-                    .words("`, whose type is `")
-                    .term(its_type)
-                    .words("`: it reads `≤`, `<`, `≡` and `≢` between native numbers, `¬ (a ≤ b)` and `¬ (a < b)`, `⊥`, a record that has such a field, a `⊎` of such, and a rule: a function whose last argument or whose result is such a statement or a pair of such, and not both, where nothing depends on that last argument and every other argument shows in the one of the two that is not read. It also takes a function that ends in what it reads at each term that fits it, if one term of that result, such as `f a b`, shows every argument but the premises, and the premises come last. Any other lemma is listed with its arguments, `lemma x`.")
-                    .clause(fields);
-            }
-            Finding::GoalDoesNotFollow {
-                fails_at,
-                atoms,
-                at_zero,
-                closed,
-                untied,
-                read,
-            } => {
-                match (&read.part, &read.turned) {
-                    (None, None) => {
-                        to.words("`omega`: the goal does not follow from what it read. All of that holds, and the goal fails");
-                    }
-                    (None, Some(turned)) => {
-                        to.words("`omega`: a listed rule or a hypothesis proves the goal from `")
-                            .term(turned)
-                            .words("`, and that does not follow from what it read. All of that holds, and it fails");
-                    }
-                    (Some(part), None) => {
-                        to.words("`omega`: the part `");
-                        say_the_way(&part.way, false, to);
-                        to.words("` of the goal does not follow from what it read. All of that holds, and the part fails");
-                    }
-                    (Some(part), Some(turned)) => {
-                        to.words("`omega`: a listed rule or a hypothesis proves the part `");
-                        say_the_way(&part.way, false, to);
-                        to.words("` of the goal from `")
-                            .term(turned)
-                            .words("`, and that does not follow from what it read. All of that holds, and it fails");
-                    }
-                }
-                if let Some(goal) = closed {
-                    to.words(": it has no unknown, and computes to `")
-                        .term(goal)
-                        .words("`");
-                }
-                for (i, AtomAt { atom, value }) in fails_at.iter().enumerate() {
-                    to.words(if i == 0 { ", at `" } else { ", `" })
-                        .term(atom)
-                        .words("` = ")
-                        .signed(*value);
-                }
-                // (of many atoms those at 0 were left out, with what a message cannot hold; and any whose value is too long)
-                if *atoms > fails_at.len() {
-                    let rest = atoms - fails_at.len();
-                    let at_zero = at_zero - fails_at.iter().filter(|at| at.value == 0).count();
-                    if fails_at.is_empty() && rest == at_zero {
-                        to.words(", at 0 for every atom");
-                    } else if fails_at.is_empty() {
-                        to.words(", at values of which some are too long to tell");
-                    } else if rest == at_zero {
-                        to.words(", and 0 for every other atom");
-                    } else {
-                        to.words(", and others: ")
-                            .number(rest as u64)
-                            .words(" in all, ")
-                            .number(at_zero as u64)
-                            .words(" of them at 0");
-                    }
-                }
-                to.words(". ");
-                if let Some(it) = untied {
-                    to.words("These values may be no real counterexample: `omega` takes `")
-                        .term(&it.atom)
-                        .words("` for a number of its own, and may not know how it depends on `")
-                        .term(&it.variable)
-                        .words("`. ");
-                }
-                read.say(to, true);
-                to.words(
-                    " A fact that it needs may stand in no hypothesis: hand it over in the list, ",
-                )
-                .words(read.listing());
-                to.advice_that_may_not_bear().words("`grind` with the same list may prove it: it also splits on the premise of a hypothesis, opens more records and compares products by their factors");
-            }
-            Finding::GoalHasTooManyParts { parts, steps } => {
-                to.words("`omega` stopped at a bound of its own: for a goal of more than ")
-                    .number(u64::from(*parts))
-                    .words(" parts it takes at most ")
-                    .number(*steps)
-                    .words(" steps. Prove a part of the goal as a lemma of its own. (A part is a field of a record or of a pair, what a function ends in, or a case of a `⊎`; the parts of a part count too.)");
-            }
-            Finding::GoalIsNotRead {
-                way,
-                shown,
-                computes_to,
-                is,
-                whole_is,
-                stand_ins,
-            } => {
-                // (What it is, and what to do, stand first and in words: the prints are long, a long print is cut in the middle, and authors cut the lines: spec §7.2, "What to put first".)
-                match way.is_empty() {
-                    true => {
-                        to.words("`omega` does not read the goal");
-                    }
-                    false => {
-                        to.words("`omega` does not read the part `");
-                        say_the_way(way, false, to);
-                        to.words("` of the goal");
-                    }
-                }
-                let by_hand = match way.is_empty() {
-                    true => "",
-                    false => {
-                        " Write the record or the λ yourself, with `omega` at the parts that it reads."
-                    }
+                ticked(to, tactic);
+                to.words(" needs a homogeneous path `e : a ≡ b` for an equation");
+                match it_is {
+                    NoPath::ACube { dimensions } => to
+                        .words(", and its type ends in a ")
+                        .number(*dimensions as u64)
+                        .words("-dimensional cube: rewrite along one dimension at a time, with `coe`/`com` by hand; the type is `"),
+                    NoPath::TheIdentityFamily => to.words(", and its type ends in the identity family `Prim.Id`, not in a cubical path: `rw` along `Id` is not supported, so go through its path form; the type is `"),
+                    NoPath::ADataType | NoPath::AFunctionType | NoPath::SomethingElse => to.words("; this has type `"),
                 };
-                match is.as_deref() {
-                    None => {
-                        to.words(".").words(by_hand);
-                    }
-                    Some(NotRead::OfAKind { kind }) => {
-                        to.words(": it is ").clause(kind).words(".").words(by_hand);
-                    }
-                    Some(NotRead::HasAPrivateField { kind, field }) => {
-                        if let Some(kind) = kind {
-                            to.words(": it is ")
-                                .clause(kind)
-                                .words(", whose field `")
-                                .name(field)
-                                .words("` is private to another module: no proof of it can be written here");
-                        }
-                        to.words(". Prove it by a lemma of the module that declares the record.");
-                    }
-                    Some(NotRead::StuckOnANativeOperation { operation }) => {
-                        to.words(": it is stuck on the native operation `")
-                            .name(operation)
-                            .words("`, which computes at literals alone. List a rule that says what the statement means: `omega lemma`.");
-                    }
-                    Some(NotRead::StuckOnWhatDoesNotUnfold {
-                        definition,
-                        in_a_signature,
-                    }) => {
-                        to.words(": it is stuck on `")
-                            .name(definition)
-                            .words("`, which does not unfold here.");
-                        match in_a_signature {
-                            false => to
-                                .words(" If this module may unfold `")
-                                .name(definition)
-                                .words("`, name it on an `unfolding` line under the signature; if not, use a lemma about it."),
-                            true => to
-                                .words(" A signature is read with nothing unfolded: use a lemma about `")
-                                .name(definition)
-                                .words("`."),
-                        };
-                    }
-                    Some(NotRead::StuckOnAVariable {
-                        variable,
-                        splitting_helps,
-                    }) => {
-                        to.words(": it is stuck on the variable `")
-                            .name(variable)
-                            .words("`.");
-                        if *splitting_helps {
-                            to.words(" It computes once `")
-                                .name(variable)
-                                .words("` is split into its cases.");
-                        }
-                        to.words(by_hand);
-                    }
-                }
-                match way.is_empty() {
-                    true => {
-                        to.words(" The goal is `");
-                    }
-                    false => {
-                        to.words(" That part (");
-                        say_what_the_way_means(way, to);
-                        if let Some(whole) = whole_is {
-                            to.words(", ").clause(&**whole);
-                        }
-                        to.words(") is `");
-                    }
-                }
-                to.term(shown).words("`");
-                if let Some(computed) = computes_to {
-                    to.words(", which computes to `").term(computed).words("`");
-                }
-                for StandsIn { variable, way } in stand_ins {
-                    to.words(", where `")
-                        .name(variable)
-                        .words("` stands for a proof of the part `");
-                    say_the_way(way, false, to);
-                    to.words("`");
-                }
-                to.words(". `omega` proves `a ≤ b`, `a < b`, `a ≡ b` and `a ≢ b` between native numbers (`Prim.Native.Nat`), `¬ (a ≤ b)` and `¬ (a < b)`, `⊥`, what a listed rule makes of one of these (`lt→ltb : (m n : ℕ) → m < n → T (ltb m n)`), a record, a pair or a function whose every part is one of these, and a `⊎` of which a side holds");
+                to.term(its_type).words(match it_is {
+                    NoPath::ACube { .. } | NoPath::TheIdentityFamily => "`",
+                    NoPath::ADataType => "`, a data type, not a path type",
+                    NoPath::AFunctionType => "`, which ends in no path type",
+                    NoPath::SomethingElse => "`, not a path type",
+                });
+                to.clause(whose);
             }
-            Finding::GoalIsNotDetermined { refusal } => {
-                to.words("`omega`: ").held(refusal).words(". `omega` proves a statement that is known where the call stands; here the statement would have to come from its proof. Give that argument, or state the fact by itself, in a `let` with its type or as a lemma");
+            Finding::EquationLiesOverALineThatVaries {
+                tactic,
+                its_type,
+                whose,
+            } => {
+                ticked(to, tactic);
+                to.words(" needs a homogeneous path `a ≡ b` (both endpoints in one type), and this path lies over a line of types that varies: transport with `coe`/`com` and a line of types you write yourself; its type is `");
+                to.term(its_type).words("`").clause(whose);
             }
-            Finding::NoKit { add } => has_no_kit(to.words("`omega`"), add),
-            Finding::MarkOnAnEntry { entry } => {
-                to.words("`omega` takes a fact either way round, so its list has no use for the mark in `")
-                    .quoted(entry)
-                    .words("`: take it off");
+            Finding::EquationShowsNotBothEnds {
+                tactic,
+                its_type,
+                whose,
+            } => {
+                ticked(to, tactic);
+                to.words(" needs a path with both endpoints, `a ≡ b`; this has type `");
+                to.term(its_type)
+                    .words("`, whose boundary does not give both endpoints")
+                    .clause(whose);
             }
-            Finding::ReadingStopped { met, part, .. } => {
-                to.words("`omega` stopped at a bound of its own");
-                say_in_which_part(part.as_deref(), to);
-                to.words(", having met ");
-                match met {
-                    Bound::Atoms { most } => {
-                        to.words("more than ").number(*most as u64).words(" atoms (an atom is a term that it does not look into: a variable, a call, a product of two unknowns)");
+            Finding::MotiveIsIllTyped { motive } => {
+                to.clause(&**motive);
+            }
+            Finding::PathIsNotDetermined {
+                tactic,
+                rewrites,
+                part,
+                refusal,
+            } => needs_determined(to, tactic, refusal, part.in_words(), rewrites),
+            Finding::WhatItRewritesIsNotDetermined {
+                tactic,
+                rewrites,
+                an_end_is_open,
+                refusal,
+            } => {
+                needs_determined(to, tactic, refusal, rewrites.in_words(), rewrites);
+                // (`rw L at h`, whatever the tactic: `rw⁻¹` has no such form)
+                if let Rewritten::TheGoal = rewrites {
+                    to.words(" (`rw L at h` needs no goal: it rewrites the type of a term `h` that you already have, each equation's left side to its right");
+                    // (the commonest cause by far, in a rewriting of a math library: 36 of the 56 refusals of this kind)
+                    if *an_end_is_open {
+                        to.words("; and if this call is a step of a chain, `p ∙ q`, beside another such call, nothing states the point between the two: one call with both equations in its list, `");
+                        to.name(tactic).words(" (e₁, e₂) t`, needs none");
                     }
-                    Bound::Facts { most } => {
-                        to.words("more than ")
-                            .number(*most as u64)
-                            .words(" facts about numbers");
-                    }
-                    Bound::Splits { most } => {
-                        to.words("more than ").number(*most as u64).words(" case splits in the goal (each `-`, `pred`, `min` and `max` makes one)");
-                    }
-                    Bound::Cases { most } => {
-                        to.words("more than ").number(*most as u64).words(" cases that still had to be split (each `-`, `pred`, `min`, `max` and `≢` splits, and the cases multiply)");
-                    }
-                    Bound::Share { most } => {
-                        to.words("the end of the ")
-                            .number(*most)
-                            .words(" steps that `search` gives it");
-                    }
-                }
-                to.words(". ").words(SMALLER);
-                if let Some(part) = part {
-                    to.words(". That part is `").term(&part.shown).words("` (");
-                    say_what_the_way_means(&part.way, to);
                     to.words(")");
                 }
             }
-            Finding::SolvingStopped { most, read } => {
-                to.words("`omega` stopped at a bound of its own");
-                say_in_which_part(read.part.as_ref(), to);
-                to.words(": to decide whether all that it read can hold while the goal fails took more than ")
-                    .number(*most)
-                    .words(" steps. ");
-                read.say(to, false);
-                to.words(" ").words(SMALLER);
-                read.advise(to);
+            Finding::FirstInstanceDoesNotFit {
+                tactic,
+                rewrites,
+                stands_there,
+                argument,
+            } => {
+                ticked(to, tactic);
+                to.words(": the first part of ")
+                    .words(rewrites.in_words())
+                    .words(
+                        " that looks like an instance of this equation's side does not fit it: `",
+                    )
+                    .term(stands_there)
+                    .words("` stands there for ");
+                argument.word(to);
+                to.words(", and cannot be that argument");
+                to.advice().words("write the equation's arguments");
+            }
+            Finding::GivenDoesNotFit { given, wanted } => {
+                to.words("the listed `")
+                    .term(given)
+                    .words("` looks as if it fitted an argument of type `")
+                    .term(wanted)
+                    .words("` that this equation leaves open, and does not");
+                to.advice().words("write that argument");
+            }
+            Finding::ListHasNoEquation { tactic } => {
+                ticked(to, tactic);
+                to.words(" needs an equation in its list: none of these entries has a type that ends in a path `a ≡ b`");
+            }
+            Finding::NoOccurrenceOfTheEndpoint { what } => what.word(to),
+            Finding::NoPartIsAnInstance {
+                tactic,
+                rewrites,
+                whole,
+                side,
+                the_other_side_fits,
+            } => {
+                ticked(to, tactic);
+                to.words(": no part of ")
+                    .words(rewrites.in_words())
+                    .words(" `")
+                    .term(whole)
+                    .words("` is an instance of `")
+                    .term(side)
+                    .words("`, where each `?n …` is an argument that the equation leaves open");
+                if let Some(turned) = the_other_side_fits {
+                    to.words(". A part does fit the equation's other side");
+                    turned.word(to, "looks for that one");
+                }
+            }
+            Finding::PartCannotBeCheckedYet { looks_like } => {
+                looks_like.word(to);
+                to.words(", cannot be checked until what its type turns on is known");
+                to.advice().words("write the equation's arguments");
+            }
+            Finding::PartIsNotOfTheArgumentsType { looks_like } => {
+                looks_like.word(to);
+                to.words(", is not of that argument's type");
+                to.advice().words("write the equation's arguments");
+            }
+            Finding::SideToFindIsABareVariable { tactic, rewrites } => {
+                ticked(to, tactic);
+                to.words(": the side of this equation that is to be found in ")
+                    .words(rewrites.in_words())
+                    .words(" is a bare variable, which every part of ")
+                    .words(rewrites.in_words())
+                    .words(" fits");
+                to.advice().words("give the equation its arguments");
             }
         }
     }
 }
 
-/// What a tactic that needs the kit says without it, after its name.
-pub(crate) fn has_no_kit(to: &mut Wording, add: &Import) {
-    to.words(" builds its proofs from theorems that come with the native extension `nat`, and this call does not have them");
-    to.advice()
-        .words("if `nat` is on, add `")
-        .import(add)
-        .words("`; if it is off, write `\"native-extensions\": [\"nat\"]` in the project file, or pass `--allow-native-ext nat`");
+impl LooksLikeAnInstance {
+    /// As far as "…, which stands there for argument 2 of the 3 that the equation leaves open (implicit ones counted)".
+    pub(crate) fn word(&self, to: &mut Wording) {
+        ticked(to, &self.tactic);
+        to.words(": a part of ")
+            .words(self.rewrites.in_words())
+            .words(" `")
+            .term(&self.whole)
+            .words("` looks like an instance of `")
+            .term(&self.side)
+            .words("`, but `")
+            .term(&self.stands_there)
+            .words("`, which stands there for ");
+        self.argument.word(to);
+    }
+}
+
+impl Worded for NoOccurrence {
+    /// (What to do comes before the endpoint, the goal and the list of what was unfolded, which are long: a message is cut at its cap from the end.)
+    fn word(&self, to: &mut Wording) {
+        let (whole, on_the_goal) = (
+            self.rewrites.in_words(),
+            matches!(self.rewrites, Rewritten::TheGoal),
+        );
+        ticked(to, &self.tactic);
+        to.words(": no occurrence of the path's ")
+            .words(match self.side {
+                Endpoint::Left => "left",
+                Endpoint::Right => "right",
+            })
+            .words(" endpoint in ")
+            .words(whole)
+            .words(".");
+        if let Some(shut) = &self.stands_inside_a_call_of {
+            to.words(" The endpoint stands inside a call of `")
+                .quoted(&shut.to_write)
+                .words("`, which the search left shut: put `")
+                .quoted(&shut.to_write)
+                .words("` in the list as well, and that call is opened.");
+        }
+        if let Some(turned) = &self.the_other_endpoint_occurs {
+            to.words(" The path's other endpoint does occur in ")
+                .words(whole);
+            turned.word(to, "rewrites that one.");
+        }
+        let a_cure =
+            self.stands_inside_a_call_of.is_some() || self.the_other_endpoint_occurs.is_some();
+        to.words(if a_cure { " Else write" } else { " Write" })
+            .words(" the family yourself and transport, ")
+            .words(match (&self.side, on_the_goal) {
+                (Endpoint::Left, true) => "`subst (λ x. …) (sym e) t`",
+                (Endpoint::Right, true) => "`subst (λ x. …) e t`",
+                (Endpoint::Left, false) => "`subst (λ x. …) e h`",
+                (Endpoint::Right, false) => "`subst (λ x. …) (sym e) h`",
+            })
+            .words(".");
+        if self.the_whole_shows_the_endpoint {
+            let (it, shows) = match on_the_goal {
+                true => (" The goal", "the goal"),
+                false => (" That type", "the type"),
+            };
+            to.words(it).words(" as printed shows that endpoint, but it is printed as written: either the endpoint stands under a call that computes, and what that computes to keeps only its parts or drops it (a projection of a pair or record has fired, a function by cases has taken a step, a definition does not use that argument), or it stands at a place that is not searched (a dimension, a face, a constructor's parameter), or what ").words(shows).words(" shows is another term that is written alike (a path at the dimension `0` is written as a function at the number `0` is).");
+        }
+        to.words(" The search is in what ")
+            .words(whole)
+            .words(" computes to. A call of which no clause has fired shows only its arguments, unless the list names its definition, as in `")
+            .name(&self.tactic)
+            .words(match on_the_goal {
+                true => " (e, d) t`",
+                false => " (e, d) at h`",
+            });
+        if let Some(said) = &self.said_of_those {
+            to.words(" [").not_yet(said).words("]");
+        }
+        to.words(". Looked for `")
+            .term(&self.endpoint)
+            .words("` in ")
+            .words(whole)
+            .words(" `")
+            .term(&self.whole)
+            .words("`");
+        under_the_hypothesis(to, &self.under);
+        let shown = LOOKED_SHOWN as u32;
+        if self.looked_inside_in_all > 0 {
+            to.words(" (looked inside ")
+                .list(&self.looked_inside, ", ", ticked);
+            if self.looked_inside_in_all > shown {
+                to.words(" and ")
+                    .number(u64::from(self.looked_inside_in_all - shown))
+                    .words(" more definitions");
+            }
+            to.words(")");
+        }
+    }
+}
+
+/// How many of the definitions a search looked inside a refusal names.
+pub(crate) const LOOKED_SHOWN: usize = 5;
+
+impl LeftOpen {
+    /// "argument 2 (`n`) of the 3 that the equation leaves open (implicit ones counted)"
+    pub(crate) fn word(&self, to: &mut Wording) {
+        self.which(to);
+        to.words(" that the equation leaves open (implicit ones counted)");
+    }
+
+    /// "argument 2 (`n`) of the 3"
+    pub(crate) fn which(&self, to: &mut Wording) {
+        to.words("argument ").number(u64::from(self.nth));
+        if let Some(named) = &self.named {
+            to.words(" (`").name(named).words("`)");
+        }
+        to.words(" of the ").number(u64::from(self.among));
+    }
+}
+
+impl Turned {
+    pub(crate) fn word(&self, to: &mut Wording, does: &'static str) {
+        let (before, after) = match self.by {
+            TurnedBy::WritingTheArrow => (": `← ", "` in the list "),
+            TurnedBy::DroppingTheArrow => (": `", "` in the list, without the `←`, "),
+        };
+        to.words(before)
+            .quoted(&self.entry)
+            .words(after)
+            .words(does);
+    }
 }

@@ -1,22 +1,18 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md: a sealed TYPE. Under Υ υT, T is ℕ, zero is an element of it, and coe along it computes.
--- Twin of reject/sealed/CoeInASealedTypeComputesUnderItsSymbol.core.antt.
+-- docs/kernel/sealed.md, "A reference to a sealed constant": a stuck reference is a neutral of type A, here a function type, and η holds of it as of any neutral.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υT
+symbol υf
 
-δT : Type 0
-δT = ℕ
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-row : [Υ υT] → (x : T) → Path ℕ (coe 0 1 (i. T) x) x
-row = λ [Υ υT]. λ x. ⟨_⟩ x
-
-element : [Υ υT] → T
-element = λ [Υ υT]. zero
+row : (k : (ℕ → ℕ) → Type 0) → k f → k (λ n. f n)
+row = λ k x. x

@@ -1,50 +1,115 @@
--- Copyright (c) 2021 Damiano Testa. All rights reserved.
+-- Copyright (c) 2025 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Product of regular elements
+-- # Results about `IsRegular` and `Prod`
 
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset
-from mathlib.Algebra.Group.Monoid use
-    CommMonoid, CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
-    MulOneClass-to_mul_one
+from mathlib.Algebra.Notation.Prod use Prod-has_add, Prod-has_mul, Prod-has_smul
 from mathlib.Algebra.Regular.Defs use
-    IsLeftRegular, IsLeftRegularᵖ, IsRegular, IsRightRegular, IsRightRegularᵖ
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Data.Finset.Defs use Finset, Finset-set_like
-from mathlib.Prelude.Base use Coded, El, El-mere, ◌∈◌
-pub mod IsLeftRegular where
-  pub from mathlib.Algebra.Regular.Basic.IsLeftRegular use mul
-pub mod IsRegular where
-  pub from mathlib.Algebra.Regular.Basic.IsRegular use one
-  pub from mathlib.Algebra.Regular.Defs.IsRegular use left, mk, right
-pub mod IsRightRegular where
-  pub from mathlib.Algebra.Regular.Basic.IsRightRegular use mul
+    IsAddLeftRegular, IsAddRegular, IsAddRightRegular, IsLeftRegular, IsRegular, IsRightRegular
+from mathlib.Algebra.Regular.SMul use IsSMulRegular, IsSMulRegularᵖ
+from mathlib.Core.Prelude use （◌，◌）
+from mathlib.Prelude.Base use Add, Coded, Mul, Nonempty, SMul, ◌↔◌
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod Prod where
+  pub from mathlib.Data.Prod.Basic.Prod use map-Injective
+
+pub mod Prod where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
+    pub IsAddLeftRegular-mk : ⦃addR : Add R⦄ ⦃addS : Add S⦄ {a : R} {b : S}
+        → IsAddLeftRegular （ a ， b ） ↔ IsAddLeftRegular a × IsAddLeftRegular b
+    IsAddLeftRegular-mk {a} {b} =
+        let P = map-Injective ⦃neα = Nonempty.intro a⦄ ⦃neβ = Nonempty.intro b⦄ in
+        (λ h. let r = P.0 h in (r.0, r.1), λ p. P.1 (p.0, p.1))
+
+    pub IsLeftRegular-mk : ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ {a : R} {b : S}
+        → IsLeftRegular （ a ， b ） ↔ IsLeftRegular a × IsLeftRegular b
+    IsLeftRegular-mk {a} {b} =
+        let P = map-Injective ⦃neα = Nonempty.intro a⦄ ⦃neβ = Nonempty.intro b⦄ in
+        (λ h. let r = P.0 h in (r.0, r.1), λ p. P.1 (p.0, p.1))
+
+    pub IsAddRightRegular-mk : ⦃addR : Add R⦄ ⦃addS : Add S⦄ {a : R} {b : S}
+        → IsAddRightRegular （ a ， b ） ↔ IsAddRightRegular a × IsAddRightRegular b
+    IsAddRightRegular-mk {a} {b} =
+        let P = map-Injective ⦃neα = Nonempty.intro a⦄ ⦃neβ = Nonempty.intro b⦄ in
+        (λ h. let r = P.0 h in (r.0, r.1), λ p. P.1 (p.0, p.1))
+
+    pub IsRightRegular-mk : ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ {a : R} {b : S}
+        → IsRightRegular （ a ， b ） ↔ IsRightRegular a × IsRightRegular b
+    IsRightRegular-mk {a} {b} =
+        let P = map-Injective ⦃neα = Nonempty.intro a⦄ ⦃neβ = Nonempty.intro b⦄ in
+        (λ h. let r = P.0 h in (r.0, r.1), λ p. P.1 (p.0, p.1))
+
+    pub IsAddRegular-mk : ⦃addR : Add R⦄ ⦃addS : Add S⦄ {a : R} {b : S}
+        → IsAddRegular （ a ， b ） ↔ IsAddRegular a × IsAddRegular b
+    IsAddRegular-mk =
+        let L = IsAddLeftRegular-mk in
+        let Q = IsAddRightRegular-mk in
+        (λ r. (record { left' = (L.0 r.left').0; right' = (Q.0 r.right').0 },
+            record { left' = (L.0 r.left').1; right' = (Q.0 r.right').1 }),
+          λ p. record { left' = L.1 (p.0.left', p.1.left'); right' = Q.1 (p.0.right', p.1.right') })
+
+    pub IsRegular-mk : ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ {a : R} {b : S}
+        → IsRegular （ a ， b ） ↔ IsRegular a × IsRegular b
+    IsRegular-mk =
+        let L = IsLeftRegular-mk in
+        let Q = IsRightRegular-mk in
+        (λ r. (record { left' = (L.0 r.left').0; right' = (Q.0 r.right').0 },
+            record { left' = (L.0 r.left').1; right' = (Q.0 r.right').1 }),
+          λ p. record { left' = L.1 (p.0.left', p.1.left'); right' = Q.1 (p.0.right', p.1.right') })
 
 pub mod IsLeftRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsLeftRegular (f i))
-      → IsLeftRegular (∏∈ s f)
-  prod {f} h =
-      Finset.prod_induction f (λ c. El (IsLeftRegularᵖ c)) (λ a b. mul)
-        (IsRegular.left IsRegular.one) h
+  pub prod_mk {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ {a : R}
+      {b : S} (ha : IsLeftRegular a) (hb : IsLeftRegular b)
+      → IsLeftRegular （ a ， b ）
+  prod_mk ha hb = grind Prod.IsLeftRegular-mk
+
+pub mod IsAddLeftRegular where
+  pub sum_mk {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃addR : Add R⦄ ⦃addS : Add S⦄ {a : R}
+      {b : S} (ha : IsAddLeftRegular a) (hb : IsAddLeftRegular b)
+      → IsAddLeftRegular （ a ， b ）
+  sum_mk ha hb = grind Prod.IsAddLeftRegular-mk
+
+pub mod IsAddRightRegular where
+  pub sum_mk {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃addR : Add R⦄ ⦃addS : Add S⦄ {a : R}
+      {b : S} (ha : IsAddRightRegular a) (hb : IsAddRightRegular b)
+      → IsAddRightRegular （ a ， b ）
+  sum_mk ha hb = grind Prod.IsAddRightRegular-mk
 
 pub mod IsRightRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsRightRegular (f i))
-      → IsRightRegular (∏∈ s f)
-  prod {f} h =
-      Finset.prod_induction f (λ c. El (IsRightRegularᵖ c)) (λ a b. mul)
-        (IsRegular.right IsRegular.one) h
+  pub prod_mk {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ {a : R}
+      {b : S} (ha : IsRightRegular a) (hb : IsRightRegular b)
+      → IsRightRegular （ a ， b ）
+  prod_mk ha hb = grind Prod.IsRightRegular-mk
+
+pub mod IsAddRegular where
+  pub sum_mk {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃addR : Add R⦄ ⦃addS : Add S⦄ {a : R}
+      {b : S} (ha : IsAddRegular a) (hb : IsAddRegular b)
+      → IsAddRegular （ a ， b ）
+  sum_mk ha hb = Prod.IsAddRegular-mk.1 (ha, hb)
 
 pub mod IsRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsRegular (f i))
-      → IsRegular (∏∈ s f)
-  prod h =
-      mk (IsLeftRegular.prod λ a ha. left (h a ha)) (IsRightRegular.prod λ a ha. right (h a ha))
+  pub prod_mk {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mulR : Mul R⦄ ⦃mulS : Mul S⦄ {a : R}
+      {b : S} (ha : IsRegular a) (hb : IsRegular b)
+      → IsRegular （ a ， b ）
+  prod_mk ha hb = Prod.IsRegular-mk.1 (ha, hb)
+
+pub mod Prod where
+  pub IsSMulRegular-iff {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃smulαR : SMul α R⦄ ⦃smulαS : SMul α S⦄ ⦃neR : Nonempty R⦄ ⦃neS : Nonempty S⦄ {r : α}
+      → IsSMulRegular (R × S) r ↔ IsSMulRegular R r × IsSMulRegular S r
+  unfolding IsSMulRegularᵖ
+  IsSMulRegular-iff = map-Injective
+
+-- ── rulesets
+pub ruleset simps = (Prod.IsAddLeftRegular-mk, Prod.IsAddRightRegular-mk, Prod.IsAddRegular-mk,
+    Prod.IsSMulRegular-iff, Prod.IsLeftRegular-mk, Prod.IsRightRegular-mk, Prod.IsRegular-mk)

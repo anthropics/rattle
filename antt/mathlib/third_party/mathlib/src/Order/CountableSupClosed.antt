@@ -1,1007 +1,1527 @@
--- Copyright (c) 2026 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2021 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
+-- Authors: Yaël Dillies, Violeta Hernández Palacios, Grayson Burton, Floris van Doorn, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sets closed under countable join/meet
+-- # The covering relation
 --
--- This file defines predicates for sets closed under countable supremum and dually for countable
--- infimum.
+-- This file proves properties of the covering relation in an order.
+-- We say that `b` *covers* `a` if `a < b` and there is no element in between.
+-- We say that `b` *weakly covers* `a` if `a ≤ b` and there is no element between `a` and `b`.
+-- In a partial order this is equivalent to `a ⋖ b ∨₁ a ≡ b`,
+-- in a preorder this is equivalent to `a ⋖ b ∨₁ (a ≤ b × b ≤ a)`
 --
--- ## Main declarations
+-- ## Notation
 --
--- * `CountableSupClosed`: Predicate for a set to be closed under countable supremum.
--- * `CountableInfClosed`: Predicate for a set to be closed under countable infimum.
--- * `countable_sup_closure`: countable Sup-closure. Smallest countable sup-closed set containing
---   a given set.
--- * `countable_inf_closure`: countable Inf-closure. Smallest countable inf-closed set containing
---   a given set.
---
--- ## Implementation notes
---
--- The list of properties in this file is copied and adapted from the file about `SupClosed`.
+-- * `a ⋖ b` means that `b` covers `a`.
+-- * `a ⩿ b` means that `b` weakly covers `a`.
 
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.FunLike.Equiv use EquivLike, ⟦◌⟧ᵉ⟨◌⟩
+from mathlib.Basic.Logic.Basic use eq-or-ne
 use mathlib.Core.Classical.Classical
-from mathlib.Data.Nat.Pairing use i_inf-unpair, i_sup-unpair
-use mathlib.Data.Nat.Pairing.Nat
-use mathlib.Data.Set.Image.Subtype
+from mathlib.Core.Core use insert-empty-eq, or_commᵖ
+from mathlib.Core.Data.Bool use Bool-decidable_lt, Bool-has_le, Bool-has_lt
+from mathlib.Core.Data.Order.Classes use Std-IsLinearOrder-to_is_linear_preorder
+from mathlib.Core.Prelude use DecidableEq, Not-decidable, of_decide-eq-true, ◌⊆◌, （◌，◌）
+from mathlib.Core.SimpLemmas use
+    and_congr_right, false-and, implies_congr, not-false-eq-true, true_implies
+from mathlib.Data.Set.Defs use
+    Set, Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership, Set-has_sdiff,
+    Set-has_singleton, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.Data.Set.Insert use Set-lawful_singleton
 from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order as Up
-from mathlib.Order.Bounds.Basic use le-IsGlb_iff, lower_bounds_mono_Set, upper_bounds_mono_Set
-from mathlib.Order.Bounds.Image use is_glb-prod, is_lub-prod
-from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
-use mathlib.Order.Closure.ClosureOperator
-use mathlib.Order.CompleteBooleanAlgebra.Order
-from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_inf-const, ci_sup-const
-from mathlib.Order.Directed use DirectedOn
-use mathlib.Order.Hom.Basic.OrderHom
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.Antisymmetrization use
+    AntisymmRel, AntisymmRelᵖ, lt_of_AntisymmRel_of_lt, lt_of_lt_of_AntisymmRel
+from mathlib.Order.Basic use
+    DenselyOrdered, Pi-preorder, Prod-has_le, Prod-preorder, eq-or-lt_of_le, eq-or-lt_of_le',
+    eq_of_le_of_not-lt, eq_of_le_of_not-lt', exists_between, le-update_iff, le-update_self_iff,
+    lt-update_self_iff, lt_self_iff_false, lt_self_iff_falseᵖ, update-le_iff
+from mathlib.Order.BooleanAlgebra.Basic use
+    BooleanAlgebra-to_biheyting_algebra, BooleanAlgebra-to_generalized_boolean_algebra, sdiff-lt
+from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
+from mathlib.Order.BoundedOrder.Basic use
+    OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top, bot-le, le-top
+from mathlib.Order.Bounds.Defs use
+    IsGlb, IsGlbᵖ, IsGreatestᵖ, IsLeastᵖ, IsLub, IsLubᵖ, lower_bounds, upper_bounds
+from mathlib.Order.Defs.Lattice use
+    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup, le-inf,
+    sup-le
+from mathlib.Order.Defs.LinearOrder use LinearOrder, is_linear_order', le_of_not-gt, not-lt
+from mathlib.Order.Defs.PartialOrder use
+    CovBy, CovByᵖ, PartialOrder, Preorder, WCovBy, WCovByᵖ, ge_antisymm, gt_trans, is_preorder,
+    lawful_order_lt', le_antisymm, le_antisymm_iffᵖ, le_of_lt, le_refl, le_rfl, le_trans, lt_asymm,
+    lt_iff_le-not-ge, lt_of_le-not-ge, lt_of_le_of_lt, lt_of_le_of_lt', lt_of_le_of_ne,
+    lt_of_lt_of_le, lt_trans, ne_of_gt, ne_of_lt, not-le_of_gt, not-lt_of_ge, ◌⋖ᵖ◌, ◌⋖◌, ◌⩿ᵖ◌, ◌⩿◌
+from mathlib.Order.Defs.Unbundled use antisymm, asymm
+from mathlib.Order.Heyting.Basic use
+    BiheytingAlgebra-to_coheyting_algebra, CoheytingAlgebra-to_generalized_coheyting_algebra,
+    GeneralizedCoheytingAlgebra-to_lattice
+from mathlib.Order.Hom.Basic use
+    OrderEmbedding-fun_like-coe, OrderIso-equiv_like, OrderIso-order_iso_class, OrderIsoClass, ◌↪o◌
+use mathlib.Order.Hom.Basic.OrderEmbedding
+use mathlib.Order.Hom.Basic.OrderIso
+from mathlib.Order.Interval.Set.Defs use OrdConnected
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_range
+from mathlib.Order.Lattice use Bool-partial_order
+from mathlib.Order.Max use
+    IsBot, IsMax, IsMin, IsTop, NoMaxOrder, NoMinOrder, exists_gt, exists_lt, not-IsMax,
+    not-IsMax_iff, not-IsMin, not-IsMin_iff
+use mathlib.Order.Max.IsBot
+use mathlib.Order.Max.IsMax
+use mathlib.Order.Max.IsMin
+use mathlib.Order.Max.IsTop
+from mathlib.Order.Monotone.Defs use StrictMonoᵖ
 use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Notation use ⊤, ⊥ₒ
+from mathlib.Order.OrderDual use
+    OrderDual, OrderDual-coded, OrderDual-has_lt, OrderDual-preorder, ◌ᵒᵈ
 use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.SupClosed use InfClosed, InfClosedᵖ, SupClosed, SupClosedᵖ
+from mathlib.Order.RelClasses use
+    IsNonstrictStrictOrder, Lt-lt-has_asymm, WellFoundedGt, WellFoundedLt, has_antisymm_le,
+    subset_antisymm
+use mathlib.Order.RelClasses.IsNonstrictStrictOrder
+from mathlib.Order.RelIso.Basic use RelIso-coded
+use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.TypeTags use
+    WithBot, WithBot-bot, WithBot-coded, WithTop, WithTop-coded, WithTop-top, ↑⊤◌, ↑⊥◌
+from mathlib.Order.WithBot use
+    WithBot-has_lt, WithBot-order_bot, WithBot-preorder, WithTop-has_lt, WithTop-order_top,
+    WithTop-preorder
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Le, Mere, Nonempty, ap, by_prf, dec, dec_iff, enc, enc_iff, fun_ext, iff_by,
-    in_all, in_and, in_eq, in_ex, in_exists, mere, nonempty_elim, obtain, obtain₃, or_elim, out_eq,
-    out_ex, recode, refl, witness₃, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∃₄, ∃₄ᵖ, ∅, ∥∥₁_map, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeSup-to_sup_set,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderInf-to_inf_set,
-    ConditionallyCompletePartialOrderSup-to_partial_order,
-    ConditionallyCompletePartialOrderSup-to_sup_set, Countable, Countable-encodes, Countableᵖ,
-    Finset, Finset-set_like, IsGlb, IsGlbᵖ, IsGreatestᵖ, IsLeastᵖ, IsLub, IsLubᵖ, Monotone,
-    Nat-countable, Nat-inhabited, Order-Coframe-to_complete_lattice,
-    Order-Frame-to_complete_lattice, OrderBot, OrderDual, OrderDual-has_le, OrderTop, PartialOrder,
-    Preorder, Prod-has_le, Prod-preorder, SemilatticeInf, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, SemilatticeSup, Set, Set-Elem-sort,
-    Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_inter, Set-has_le,
-    Set-has_membership, SetLike-has_membership, i_inf, i_inf-prod', i_inf-sup-i_inf, i_sup,
-    i_sup-inf-i_sup, i_sup-prod', le_antisymm, le_trans, lower_bounds, nonempty_of_inhabited, s_inf,
-    s_inf-eq-i_inf', s_sup, s_sup-eq-i_sup', set_of, upper_bounds, ⋂₀◌, ⋂◌, ⋃◌, ◌''◌, ◌×ˢ◌, ◌ᵒᵈ,
-    ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ⨅◌, ⨆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    Bool, Coded, El, Lt, Nonempty, by_em, dec, enc, eq-false, eq_comm, eqv, false, fun_ext, iff_by,
+    in_all, in_and, in_ex, in_exists, in_not, insert, logicᵖ, none, nonempty_elim, obtain, of_true,
+    or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_not, propext, refl, some, subst,
+    suppose_not, sym, true, ∀ᵖ, ∃, ∃_congr, ∃₂, ∅, ∥∥₁_map, ∨_congr, ⊤ᵖ, ⊥ᵖ, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      inf, inf', inf'-eq-inf, sup, sup', sup'-eq-sup
-pub mod InfClosed where
-  pub from mathlib.Order.SupClosed.InfClosed use codirected_on, finset_inf'-mem, fold, «unfold»
-pub mod IsGlb where
-  pub from mathlib.Order.Bounds.Basic.IsGlb use pair, prod, singleton, unique
-  pub from mathlib.Order.Bounds.Lattice.IsGlb use i_union_iff_of_IsGlb
-  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use i_inf
-pub mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use le_iff, pair, prod, singleton, unique
-  pub from mathlib.Order.Bounds.Lattice.IsLub use i_union_iff_of_IsLub
-  pub from mathlib.Order.CompleteLattice.Basic.IsLub use i_sup
+pub mod AntisymmRel where
+  pub from mathlib.Order.Antisymmetrization.AntisymmRel use eq, iff_eq, symm, «unfold»
+pub mod CovBy where
+  pub from mathlib.Order.Defs.PartialOrder.CovBy use fold, «unfold»
+pub mod DenselyOrdered where
+  pub from mathlib.Order.Basic.DenselyOrdered use intro
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
+mod EquivLike where
+  pub from mathlib.Basic.FunLike.Equiv.EquivLike use surjective
+  unfoldable pub from mathlib.Logic.Equiv.Defs.EquivLike use to_equiv
 
-mod Set where
+mod Grind where
+  pub mod Order where
+    pub from mathlib.Core.Grind.Order.Grind.Order use le-lt_trans, le_of_not-lt, lt-le_trans
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Order.Basic.Ne use lt_of_le
+  pub from mathlib.Order.Lattice.Ne use inf-lt-or-inf-lt, lt-sup-or-lt-sup
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod OrdConnected where
+  pub from mathlib.Order.Interval.Set.OrdConnected.OrdConnected use out
+
+pub mod Pi where
+  pub from mathlib.Order.Basic.Pi use lt_def
+
+pub mod Prod where
+  pub from mathlib.Core.Data.Prod.Prod use swap
+  pub from mathlib.Order.Basic.Prod use
+      mk-le-mk_iff_left, mk-lt-mk, mk-lt-mk_iff_left, mk-lt-mk_iff_right
+
+mod Relation where
+  pub from mathlib.Core.Core.Relation use TransGenᵖ
+  pub from mathlib.Logic.Relation.Relation use ReflGenᵖ, ReflTransGenᵖ
+
+  pub mod ReflGen where
+    pub from mathlib.Logic.Relation.Relation.ReflGen use iff
+
+  pub mod ReflTransGen where
+    pub from mathlib.Logic.Relation.Relation.ReflTransGen use refl_gen
+
+  pub mod TransGen where
+    pub from mathlib.Logic.Relation.Relation.TransGen use refl_gen
+
+pub mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      inter-subset_left, inter-subset_right, nonempty-coe-sort, not-Nonempty-empty, subset-empty_iff
-  pub from mathlib.Data.Set.Countable.Set use Countable, countable-insert
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, of_pred, univ
-  pub from mathlib.Data.Set.Image.Set use image-Nonempty
+      empty-union, eq-empty_iff_forall_not_mem, not_mem-empty, union-empty, union_self
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, ext_iff
+  pub from mathlib.Data.Set.Image.Set use image-eq-empty, range-eq-univ
   pub from mathlib.Data.Set.Insert.Set use
-      insert-Nonempty, mem-insert_iff, mem-singleton_iff, singleton-Nonempty, singleton-subset_iff,
-      subset-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_inter-subset_of_mem, subset-s_inter_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-prod, mem-range, mem-univ
-  pub from mathlib.Data.Set.Prod.Set use prod-Nonempty_iff, prod_mono
-  pub from mathlib.Order.SetNotation.Set use mem-s_inter
-  unfoldable pub from mathlib.Data.Set.Countable.Set use Countableᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter
+      insert-subset_iff, mem-singleton_iff, pair_comm, singleton-ne-empty, singleton-subset_iff,
+      ssubset-insert, ssubset_iff_insert, subset-insert
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      insert-sdiff_self_of_mem, sdiff-singleton-eq_self, sdiff-singleton-subset_iff,
+      ssubset_iff_sdiff-singleton
+  pub from mathlib.Order.Interval.Set.Basic.Set use Iio-eq-empty_iff, Ioi-eq-empty_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use
+      Ici, Ico, Iic, Ioc, mem-Ico, mem-Ico-to_dual, mem-Iio, mem-Ioc, mem-Ioi, mem-Ioo,
+      mem-Ioo-to_dual
+  pub from mathlib.Order.Interval.Set.OrdConnected.Set use ord_connected_range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, insert, singleton
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, s_inter
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Iio, Ioi, Ioo
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use
-        coe_iff, exists_eq-range, i_union, image, prod, range, singleton
+  pub mod Icc where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use sdiff_left, sdiff_right
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-    pub from mathlib.Data.Set.Lattice.Indexed.Set.Nonempty use i_union
+  pub mod Iic where
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Iic use union-Ioo-eq-Iio
+
+  pub mod Ioc where
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioc use union-Ico-eq-Ioo
+
+  pub mod Ioo where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use union_left, union_right
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioo use union-Ici-eq-Ioi
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-pub mod SupClosed where
-  pub from mathlib.Order.SupClosed.SupClosed use directed_on, finset_sup'-mem, fold, «unfold»
+mod Std where
+  pub from mathlib.Core.Core.Std use Antisymm, Asymm, Refl
+  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
+
+  pub mod Antisymm where
+    pub from mathlib.Core.Core.Std.Antisymm use intro
+
+  pub mod Asymm where
+    pub from mathlib.Core.Core.Std.Asymm use mk
+
+  pub mod Refl where
+    pub from mathlib.Core.Core.Std.Refl use mk
+
+pub mod WCovBy where
+  pub from mathlib.Order.Defs.PartialOrder.WCovBy use fold, «unfold»
+
+mod WellFounded where
+  pub from mathlib.Order.RelClasses.WellFounded use gt, lt
+  pub from mathlib.Order.WellFounded.WellFounded use min, min-mem, not-lt-min
+
+pub mod WithBot where
+  pub from mathlib.Order.Interval.Set.WithBotTop.WithBot use image-coe-Iio
+  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+  pub from mathlib.Order.WithBot.WithBot use
+      bot-lt-coe, bot-lt_iff_ne-bot, coe-le-coe, coe-lt-coe, coe-ne-bot, le-bot_iff,
+      ne-bot_iff_exists, not-lt-bot
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
+
+pub mod WithTop where
+  pub from mathlib.Order.Interval.Set.WithBotTop.WithTop use image-coe-Ioi
+  pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  pub from mathlib.Order.WithBot.WithTop use
+      coe-le-coe, coe-lt-coe, coe-lt-top, coe-ne-top, lt-top_iff_ne-top, ne-top_iff_exists,
+      not-top-lt, not-top-ltᵖ, top-le_iff
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Order.Defs.PartialOrder use le_of_lt
+  pub from mathlib.Order.Defs.Unbundled use antisymm, asymm
+  pub from mathlib.Prelude.Base use insert, some
 
--- A set `s` is closed under countable supremum if for every nonempty countable subset of `s`, any
--- least upper bound of that subset is in `s`.
-pub record CountableSupClosed {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) : Type ℓ where
-  pub is_lub_mem' :
-      (t : Set α) → t ⊆ s → Set.Nonempty t → Set.Countable t → (x : α) → IsLub t x → x ∈ s
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub le : {a b : α} (h : a ⩿ b) → a ≤ b
+    unfolding WCovByᵖ
+    le h = (out_and h).0
 
-abbrev pub CountableSupClosedᵖ {ℓ} : {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) → Ω
-CountableSupClosedᵖ s = ⟪ CountableSupClosed s ⟫
+    pub refl : (a : α) → a ⩿ a
+    refl a = fold (le_rfl, λ c. lt_asymm)
 
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
-    instance abbrev pub encodes : Enc (CountableSupClosed s)
-    encodes = by_prf λ x _ _. x
+    pub rfl : {a : α} → a ⩿ a
+    rfl = refl _
 
-    instance pub mere : Mere (CountableSupClosed s)
-    mere = Root.mere λ x _ _. x
+pub mod Eq {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} (h : a ≡ b) where
+  pub wcov_by' : b ⩿ a
+  wcov_by' = grind WCovBy.rfl
 
-    pub mk :
-        (is_lub_mem : (t : Set α)
-          → t ⊆ s
-          → Set.Nonempty t
-          → Set.Countable t
-          → (x : α) → IsLub t x
-          → x ∈ s)
-        → CountableSupClosed s
-    mk is_lub_mem = record { is_lub_mem' = is_lub_mem }
+  pub wcov_by : a ⩿ b
+  wcov_by = grind WCovBy.rfl
 
-  pub IsLub-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} (h₁ : CountableSupClosed s) (t : Set α)
-      → t ⊆ s
-      → Set.Nonempty t
-      → Set.Countable t
-      → (x : α) → IsLub t x
-      → x ∈ s
-  IsLub-mem h₁ t h₂ h₃ h₄ x h₅ = h₁.is_lub_mem' t h₂ h₃ h₄ x h₅
+pub wcov_by_of_le_of_le {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} (h1 : a ≤ b) (h2 : b ≤ a) → a ⩿ b
+unfolding WCovByᵖ
+wcov_by_of_le_of_le {α} {a} {b} h1 h2 =
+    let f : (c : α) → a < c → ¬ (c < b) = λ c hac hcb. not-le_of_gt (lt_trans hac hcb) h2 in
+    in_and h1 (enc f)
 
-pub from CountableSupClosed use
-    encodes as CountableSupClosed-encodes, mere as CountableSupClosed-mere
+pub mod AntisymmRel where
+  pub wcov_by {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} (h : AntisymmRel ◌≤ᵖ◌ a b) → a ⩿ b
+  unfolding AntisymmRelᵖ
+  wcov_by {a} {b} h =
+      let r1 : a ≤ b = (out_and h).0 in let r2 : b ≤ a = (out_and h).1 in wcov_by_of_le_of_le r1 r2
 
--- A set `s` is closed under countable infimum if for every nonempty countable subset of `s`, any
--- greatest lower bound of that subset is in `s`.
-pub record CountableInfClosed {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) : Type ℓ where
-  pub is_glb_mem' :
-      (t : Set α) → t ⊆ s → Set.Nonempty t → Set.Countable t → (x : α) → IsGlb t x → x ∈ s
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} where
+    pub WCovBy-iff_le : (hab : a ⩿ b) → b ⩿ a ↔ b ≤ a
+    WCovBy-iff_le hab = search (le, wcov_by_of_le_of_le)
 
-abbrev pub CountableInfClosedᵖ {ℓ} : {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) → Ω
-CountableInfClosedᵖ s = ⟪ CountableInfClosed s ⟫
+    pub of_eq-or-eq : (hab : a ≤ b) (h : (c : α) → a ≤ c → c ≤ b → c ≡ a ∨₁ c ≡ b) → a ⩿ b
+    of_eq-or-eq hab h = fold (hab,
+        λ c ha hb. or_elim (h c (Root.le_of_lt ha) (Root.le_of_lt hb)) (ne_of_gt ha) (ne_of_lt hb))
 
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
-    instance abbrev pub encodes : Enc (CountableInfClosed s)
-    encodes = by_prf λ x _ _. x
+pub mod AntisymmRel where
+  pub trans_WCovBy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b c : α} (hab : AntisymmRel ◌≤ᵖ◌ a b)
+      (hbc : b ⩿ c)
+      → a ⩿ c
+  unfolding AntisymmRelᵖ
+  trans_WCovBy {a} {b} hab hbc =
+      let k = WCovBy.unfold hbc in
+      let r1 : a ≤ b = (out_and hab).0 in
+      let r2 : b ≤ a = (out_and hab).1 in
+      WCovBy.fold (le_trans r1 k.0, λ d had. k.1 d (lt_of_le_of_lt r2 had))
 
-    instance pub mere : Mere (CountableInfClosed s)
-    mere = Root.mere λ x _ _. x
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub congr_left : {a b c : α} (hab : AntisymmRel ◌≤ᵖ◌ a b) → a ⩿ c ↔ b ⩿ c
+    congr_left hab = search (AntisymmRel.trans_WCovBy, AntisymmRel.symm)
 
-    pub mk :
-        (is_glb_mem : (t : Set α)
-          → t ⊆ s
-          → Set.Nonempty t
-          → Set.Countable t
-          → (x : α) → IsGlb t x
-          → x ∈ s)
-        → CountableInfClosed s
-    mk is_glb_mem = record { is_glb_mem' = is_glb_mem }
+    pub trans_AntisymmRel : {a b c : α} (hab : a ⩿ b) (hbc : AntisymmRel ◌≤ᵖ◌ b c) → a ⩿ c
+    unfolding AntisymmRelᵖ
+    trans_AntisymmRel {b} {c} hab hbc =
+        let k = WCovBy.unfold hab in
+        let r1 : b ≤ c = (out_and hbc).0 in
+        let r2 : c ≤ b = (out_and hbc).1 in
+        fold (le_trans k.0 r1, λ d had hdc. k.1 d had (lt_of_lt_of_le hdc r2))
 
-  pub IsGlb-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} (h₁ : CountableInfClosed s) (t : Set α)
-      → t ⊆ s
-      → Set.Nonempty t
-      → Set.Countable t
-      → (x : α) → IsGlb t x
-      → x ∈ s
-  IsGlb-mem h₁ = h₁.is_glb_mem'
+    pub congr_right : {a b c : α} (hab : AntisymmRel ◌≤ᵖ◌ a b) → c ⩿ a ↔ c ⩿ b
+    congr_right hab = search (trans_AntisymmRel, AntisymmRel.symm)
 
-pub from CountableInfClosed use
-    encodes as CountableInfClosed-encodes, mere as CountableInfClosed-mere
+-- If `a ≤ b`, then `b` does not cover `a` iff there's an element in between.
+pub not-WCovBy_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} (h : a ≤ b)
+    → ¬ a ⩿ b ↔ ∃ λ (c : α). a < c × c < b
+not-WCovBy_iff h =
+    (λ nw. suppose_not λ n. nw (WCovBy.fold (h, λ c hac hcb. n (∣ (c, (hac, hcb)) ∣₁))),
+      λ e w. obtain e λ c p. (WCovBy.unfold w).1 c p.0 p.1)
 
-pub mod CountableSupClosed where
-  pub i_sup-mem {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-      ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} (hs : CountableSupClosed s) {A : ι → α}
-      (hA : (n : ι) → A n ∈ s)
-      → ⨆ A ∈ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_sup-mem ⦃neι⦄ hs {A} hA =
-      hs.is_lub_mem' (Set.range A)
-        (dec (Set.Subset.fold λ y hy. obtain (Set.mem-range.0 hy) λ n e. rw (← e) (hA n)))
-        (nonempty_elim neι λ i. Set.Nonempty.fold (∣ (A i, Set.mem-range.1 (∣ (i, refl) ∣₁)) ∣₁))
-        (Set.Countable.range A) (⨆ A) IsLub.i_sup
-
-pub mod CountableInfClosed where
-  pub i_inf-mem {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-      ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} (hs : CountableInfClosed s) {A : ι → α}
-      (hA : (n : ι) → A n ∈ s)
-      → ⨅ A ∈ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_inf-mem ⦃neι⦄ hs {A} hA =
-      IsGlb-mem hs (Set.range A)
-        (dec (Set.Subset.fold λ y hy. obtain (Set.mem-range.0 hy) λ n e. rw (← e) (hA n)))
-        (nonempty_elim neι λ i. Set.Nonempty.fold (∣ (A i, Set.mem-range.1 (∣ (i, refl) ∣₁)) ∣₁))
-        (Set.Countable.range A) (⨅ A) IsGlb.i_inf
-
-  pub of_i_inf-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
-      (hs : (A : ℕ → α) → ((n : ℕ) → A n ∈ s) → ⨅ A ∈ s)
-      → CountableInfClosed s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  of_i_inf-mem hs = mk λ t ht hn hc x hx. obtain (Set.Countable.exists_eq-range hc hn) λ f e.
-      rw (IsGlb.unique {b = ⨅ f} hx (rw e IsGlb.i_inf))
-        (hs f λ n. Set.Subset.unfold ht (f n) (rw e (Set.mem-range.1 (∣ (n, refl) ∣₁))))
-
-pub mod CountableSupClosed where
-  pub of_i_sup-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
-      (hs : (A : ℕ → α) → ((n : ℕ) → A n ∈ s) → ⨆ A ∈ s)
-      → CountableSupClosed s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  of_i_sup-mem hs = mk λ t ht hn hc x hx. obtain (Set.Countable.exists_eq-range hc hn) λ f e.
-      rw (IsLub.unique {b = ⨆ f} hx (rw e IsLub.i_sup))
-        (hs f λ n. Set.Subset.unfold ht (f n) (rw e (Set.mem-range.1 (∣ (n, refl) ∣₁))))
-
-pub mod CountableInfClosed where
-  pub s_inf-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} (hs : CountableInfClosed s)
-      {A : Set α} (hA_c : Set.Countable A) (hA_ne : Set.Nonempty A) (hA : (a : α) → a ∈ A → a ∈ s)
-      → s_inf A ∈ s
-  unfolding Set.Countableᵖ
-  s_inf-mem hs {A} hA_c hA_ne hA =
-      rw s_inf-eq-i_inf'
-        let this : El (Countableᵖ (↥ A)) = hA_c in
-          let this' = Set.nonempty-coe-sort.1 hA_ne in
-          i_inf-mem ⦃cntι = dec this⦄ ⦃neι = this'⦄ hs λ a. hA a.0 a.1
-
-pub mod CountableSupClosed where
-  pub s_sup-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} (hs : CountableSupClosed s)
-      {A : Set α} (hA_c : Set.Countable A) (hA_ne : Set.Nonempty A) (hA : (a : α) → a ∈ A → a ∈ s)
-      → s_sup A ∈ s
-  unfolding Set.Countableᵖ
-  s_sup-mem hs {A} hA_c hA_ne hA =
-      rw s_sup-eq-i_sup'
-        let this : El (Countableᵖ (↥ A)) = hA_c in
-          let this' = Set.nonempty-coe-sort.1 hA_ne in
-          i_sup-mem ⦃cntι = dec this⦄ ⦃neι = this'⦄ hs λ a. hA a.0 a.1
-
-pub mod CountableInfClosed where
-  pub inf_closed {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} (hs : CountableInfClosed s)
-      → InfClosed s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  inf_closed hs = InfClosed.fold λ a ha b hb.
-      hs.is_glb_mem' ｛ a ， b ｝ˢ
-        (dec (
-          Set.Subset.fold λ y hy.
-            or_elim (Set.mem-insert_iff.0 hy) (λ e. rw e ha)
-              λ h. rw (Set.mem-singleton_iff.0 h) hb))
-        (Set.insert-Nonempty a ｛ b ｝ˢ) (Set.countable-insert.1 (Set.Countable.singleton b)) (a ⊓ b)
-        IsGlb.pair
-
-pub mod CountableSupClosed where
+pub mod WCovBy where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sup_closed : ⦃lα : SemilatticeSup α⦄ {s : Set α} (hs : CountableSupClosed s) → SupClosed s
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    sup_closed hs = SupClosed.fold λ a ha b hb.
-        hs.is_lub_mem' ｛ a ， b ｝ˢ
-          (dec (
-            Set.Subset.fold λ y hy.
-              or_elim (Set.mem-insert_iff.0 hy) (λ e. rw e ha)
-                λ h. rw (Set.mem-singleton_iff.0 h) hb))
-          (Set.insert-Nonempty a ｛ b ｝ˢ) (Set.countable-insert.1 (Set.Countable.singleton b))
-          (a ⊔ b) IsLub.pair
+    instance pub has_refl : ⦃oα : Preorder α⦄ → Std.Refl λ (x₁ x₂ : α). x₁ ⩿ᵖ x₂
+    has_refl = Std.Refl.mk refl
 
-    pub singleton : ⦃oα : PartialOrder α⦄ {x : α} → CountableSupClosed ｛ x ｝ˢ
-    singleton {x} = mk λ t ht hn _ y hy. obtain (Set.Nonempty.unfold hn) λ z hz.
-        let e : t ≡ ｛ x ｝ˢ = Set.ext λ w.
-          (λ h. Set.mem-singleton_iff.1 (Set.subset-singleton_iff.0 ht w h),
-            λ h. rw (Set.mem-singleton_iff.0 h, ← Set.subset-singleton_iff.0 ht z hz) hz) in
-        Set.mem-singleton_iff.1 (IsLub.unique hy (rw e IsLub.singleton))
+    instance pub antisymm : ⦃oα : PartialOrder α⦄ → Std.Antisymm λ (x₁ x₂ : α). x₁ ⩿ᵖ x₂
+    antisymm =
+        Std.Antisymm.intro λ a b h1 h2.
+          let w1 = h1 in let w2 = h2 in Root.antisymm {r = λ x y. x ≤ᵖ y} (le w1) (le w2)
 
-pub mod CountableInfClosed where
-  pub singleton {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {x : α} → CountableInfClosed ｛ x ｝ˢ
-  singleton {x} = mk λ t ht hn _ y hy. obtain (Set.Nonempty.unfold hn) λ z hz.
-      let e : t ≡ ｛ x ｝ˢ = Set.ext λ w.
-        (λ h. Set.mem-singleton_iff.1 (Set.subset-singleton_iff.0 ht w h),
-          λ h. rw (Set.mem-singleton_iff.0 h, ← Set.subset-singleton_iff.0 ht z hz) hz) in
-      Set.mem-singleton_iff.1 (IsGlb.unique hy (rw e IsGlb.singleton))
+    mod _ ⦃oα : Preorder α⦄ {a b : α} where
+      pub Ioo-eq : (h : a ⩿ b) → Set.Ioo a b ≡ ∅
+      unfolding Set.Ioo Set.Unwrapᵖ WCovByᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+      Ioo-eq h = Set.eq-empty_iff_forall_not_mem.1 λ x hx.
+          let p : (a < x) × (x < b) = dec hx in
+          let d : (a ≤ b) × ((c : α) → a < c → ¬ (c < b)) = dec h in d.1 x p.0 p.1
 
-pub mod CountableSupClosed where
-  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableSupClosed (Set.univ {α = α})
-  univ = mk λ _ _ _ _ x _. Set.mem-univ x
+      pub iff_Ioo-eq : a ⩿ b ↔ a ≤ b × Set.Ioo a b ≡ ∅
+      iff_Ioo-eq =
+          (λ w.
+              let k = WCovBy.unfold w in
+              (k.0,
+                Set.eq-empty_iff_forall_not_mem.1 λ x m. let p = Set.mem-Ioo.0 m in k.1 x p.0 p.1),
+            λ (hle, e).
+              fold (hle, λ c p q. Set.eq-empty_iff_forall_not_mem.0 e c (Set.mem-Ioo.1 (p, q))))
 
-pub mod CountableInfClosed where
-  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableInfClosed (Set.univ {α = α})
-  univ = mk λ _ _ _ _ x _. Set.mem-univ x
+      pub of_le_of_le : {c : α} (hac : a ⩿ c) (hab : a ≤ b) (hbc : b ≤ c) → b ⩿ c
+      of_le_of_le hac hab hbc =
+          fold (hbc, λ x hbx. (WCovBy.unfold hac).1 x (lt_of_le_of_lt hab hbx))
 
-pub mod CountableSupClosed where
-  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableSupClosed {α = α} ∅
-  empty =
-      mk λ t hts hne _ _ _. absurd (Set.not-Nonempty-empty (rw (Set.subset-empty_iff.0 hts) at hne))
+      pub of_le_of_le' : {c : α} (hac : c ⩿ a) (hab : b ≤ a) (hbc : c ≤ b) → c ⩿ b
+      of_le_of_le' hac hab hbc =
+          fold (hbc, λ x hcx hxb. (WCovBy.unfold hac).1 x hcx (lt_of_le_of_lt' hab hxb))
 
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
-    pub empty : CountableInfClosed {α = α} ∅
-    empty =
-        mk λ t hts hne _ _ _.
-          absurd (Set.not-Nonempty-empty (rw (Set.subset-empty_iff.0 hts) at hne))
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {a b : α}
+        (f : α ↪o β) where
+      pub of_image : (h : ⟦ f ⟧ a ⩿ ⟦ f ⟧ b) → a ⩿ b
+      of_image h =
+          let d = WCovBy.unfold h in
+          fold ((OrderEmbedding.le_iff_le f).0 d.0,
+            λ c hac hcb.
+              d.1 (⟦ f ⟧ c) ((OrderEmbedding.lt_iff_lt f).1 hac)
+                ((OrderEmbedding.lt_iff_lt f).1 hcb))
 
-    pub inter : {s t : Set α} (hs : CountableInfClosed s) (ht : CountableInfClosed t)
-        → CountableInfClosed (s ∩ t)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    inter hs ht = mk λ A h ne c x hx.
-        in_and (IsGlb-mem hs A (le_trans h Set.inter-subset_left) ne c x hx)
-          (IsGlb-mem ht A (le_trans h Set.inter-subset_right) ne c x hx)
+      pub image : (hab : a ⩿ b) (h : OrdConnected (Set.range ⟦ f ⟧)) → ⟦ f ⟧ a ⩿ ⟦ f ⟧ b
+      unfolding Set Set.Icc Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+      image hab h = fold (Monotone.unfold (OrderEmbedding.monotone f) a b (le hab),
+          λ c ha hb.
+            obtain
+              (out_ex (
+                Set.Subset.unfold (OrdConnected.out h (Set.mem-range_self a) (Set.mem-range_self b))
+                  c
+                  (in_and (mathlib.Order.Defs.PartialOrder.le_of_lt ha)
+                    (mathlib.Order.Defs.PartialOrder.le_of_lt hb))))
+              λ c h.
+                let ha' = rw (← out_eq h) at ha in
+                let hb' = rw (← out_eq h) at hb in
+                (WCovBy.unfold hab).1 c (simp OrderEmbedding.lt_iff_lt at ha')
+                  (simp OrderEmbedding.lt_iff_lt at hb'))
 
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
-    pub inter : {s t : Set α} (hs : CountableSupClosed s) (ht : CountableSupClosed t)
-        → CountableSupClosed (s ∩ t)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    inter hs ht = mk λ A h ne c x hx.
-        in_and (IsLub-mem hs A (le_trans h Set.inter-subset_left) ne c x hx)
-          (IsLub-mem ht A (le_trans h Set.inter-subset_right) ne c x hx)
+    pub of_IsLub-Iio : ⦃oα : Preorder α⦄ {a b : α} (h : IsLub (Set.Iio b) a) → a ⩿ b
+    unfolding IsLeastᵖ IsLubᵖ Set.Iio Set.Unwrapᵖ lower_bounds upper_bounds ∀ᵖ ◌∈ᵖ◌
+    of_IsLub-Iio {b} h =
+        let d = h in
+        let ub : b ∈ upper_bounds (Set.Iio b) =
+          in_all₂ λ z. mathlib.Order.Defs.PartialOrder.le_of_lt in
+        fold (d ⬝₁ ⬝ b ⬝ ub, λ c hac hcb. not-le_of_gt hac (d ⬝₀ ⬝ c ⬝ hcb))
 
-    pub s_inter : {S : Set (Set α)} (hS : (s : Set α) → s ∈ S → CountableSupClosed s)
-        → CountableSupClosed (⋂₀ S)
-    s_inter hS = mk λ A h ne c x hx.
-        Set.mem-s_inter.1 λ s hs. IsLub-mem (hS s hs) A (Set.subset-s_inter_iff.0 h s hs) ne c x hx
+    pub of_IsGlb-Ioi : ⦃oα : Preorder α⦄ {a b : α} (h : IsGlb (Set.Ioi a) b) → a ⩿ b
+    unfolding IsGlbᵖ IsGreatestᵖ Set.Ioi Set.Unwrapᵖ lower_bounds upper_bounds ∀ᵖ ◌∈ᵖ◌
+    of_IsGlb-Ioi {a} h =
+        let d = h in
+        let lb : a ∈ lower_bounds (Set.Ioi a) =
+          in_all₂ λ z. mathlib.Order.Defs.PartialOrder.le_of_lt in
+        fold (d ⬝₁ ⬝ a ⬝ lb, λ c hac hcb. not-le_of_gt hcb (d ⬝₀ ⬝ c ⬝ hac))
 
-pub mod CountableInfClosed where
-  pub s_inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {S : Set (Set α)}
-      (hS : (s : Set α) → s ∈ S → CountableInfClosed s)
-      → CountableInfClosed (⋂₀ S)
-  s_inter hS = mk λ A h ne c x hx.
-      Set.mem-s_inter.1 λ s hs. IsGlb-mem (hS s hs) A (Set.subset-s_inter_iff.0 h s hs) ne c x hx
+pub from WCovBy use has_refl as WCovBy-has_refl, antisymm as WCovBy-antisymm
 
-pub mod CountableSupClosed where
-  pub i_inter {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {f : ι → Set α}
-      (hf : (i : ι) → CountableSupClosed (f i))
-      → CountableSupClosed (⋂ f)
-  unfolding Set.Unwrapᵖ Set.i_inter Set.range Set.s_inter i_inf ∃ᵖ ◌∈ᵖ◌
-  i_inter {ι} {f} hf =
-      s_inter λ s hs. let e : ∃ λ (i : ι). f i ≡ s = dec hs in obtain e λ i p. rw (← p) (hf i)
-
-pub mod CountableInfClosed where
-  pub i_inter {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {f : ι → Set α}
-      (hf : (i : ι) → CountableInfClosed (f i))
-      → CountableInfClosed (⋂ f)
-  unfolding Set.Unwrapᵖ Set.i_inter Set.range Set.s_inter i_inf ∃ᵖ ◌∈ᵖ◌
-  i_inter {ι} {f} hf =
-      s_inter λ s hs. let e : ∃ λ (i : ι). f i ≡ s = dec hs in obtain e λ i p. rw (← p) (hf i)
-
-  pub directed_on {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} (hs : CountableInfClosed s)
-      → DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s
-  directed_on hs = InfClosed.codirected_on (inf_closed hs)
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub directed_on :
-        ⦃lα : SemilatticeSup α⦄ {s : Set α} (hs : CountableSupClosed s) → DirectedOn ◌≤ᵖ◌ s
-    directed_on hs = SupClosed.directed_on (sup_closed hs)
-
-    pub prod {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {s : Set α} {t : Set β}
-        (hs : CountableSupClosed s) (ht : CountableSupClosed t)
-        → CountableSupClosed (s ×ˢ t)
-    unfolding ◌≤ᵖ◌
-    prod hs ht = mk λ A h ne c p hp.
-        Set.mem-prod.1
-          (IsLub-mem hs ((λ a. a.0) '' A)
-              (dec (
-                Set.Subset.fold λ x hx.
-                  obtain ((Set.mem-image (λ a. a.0) A x).0 hx)
-                    λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).0))
-              (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.0) p.0 (is_lub-prod.0 hp).0,
-            IsLub-mem ht ((λ a. a.1) '' A)
-              (dec (
-                Set.Subset.fold λ x hx.
-                  obtain ((Set.mem-image (λ a. a.1) A x).0 hx)
-                    λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).1))
-              (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.1) p.1 (is_lub-prod.0 hp).1)
-
-pub mod CountableInfClosed where
-  pub prod {ℓ κ} :
+pub mod OrdConnected where
+  pub apply_WCovBy_apply_iff {ℓ κ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {s : Set α} {t : Set β} (hs : CountableInfClosed s) (ht : CountableInfClosed t)
-      → CountableInfClosed (s ×ˢ t)
+      {a b : α} (f : α ↪o β) (h : OrdConnected (Set.range ⟦ f ⟧))
+      → ⟦ f ⟧ a ⩿ ⟦ f ⟧ b ↔ a ⩿ b
+  apply_WCovBy_apply_iff f h = search (WCovBy.of_image, WCovBy.image)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub apply_WCovBy_apply_iff {κ μ} :
+      {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃elE : EquivLike E α β⦄ ⦃oiE : OrderIsoClass E α β⦄ {a b : α} (e : E)
+      → ⟦ e ⟧ᵉ⟨ elE ⟩ a ⩿ ⟦ e ⟧ᵉ⟨ elE ⟩ b ↔ a ⩿ b
+  unfolding DFunLike.coe EquivLike.to_equiv OrderIso.of_class
+  apply_WCovBy_apply_iff e =
+      OrdConnected.apply_WCovBy_apply_iff (RelIso.to_rel_embedding (OrderIso.of_class e)) (
+        rw (Set.range-eq-univ.1 (EquivLike.surjective e))
+          mathlib.Order.Interval.Set.OrdConnected.Set.ord_connected_univ)
+
+  pub to_dual-WCovBy-to_dual_iff :
+      ⦃oα : Preorder α⦄ {a b : α} → OrderDual.to_dual· b ⩿ OrderDual.to_dual· a ↔ a ⩿ b
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual ◌<ᵖ◌ ◌≤ᵖ◌
+  to_dual-WCovBy-to_dual_iff =
+      (λ h. let d = WCovBy.unfold ⦃oα = _⦄ h in WCovBy.fold ⦃oα = _⦄ (d.0, λ c l1 l2. d.1 c l2 l1),
+        λ h. let d = WCovBy.unfold ⦃oα = _⦄ h in WCovBy.fold ⦃oα = _⦄ (d.0, λ c l1 l2. d.1 c l2 l1))
+
+  pub of_dual-WCovBy-of_dual_iff :
+      ⦃oα : Preorder α⦄ {a b : α ᵒᵈ} → OrderDual.of_dual· a ⩿ OrderDual.of_dual· b ↔ b ⩿ a
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual ◌<ᵖ◌ ◌≤ᵖ◌
+  of_dual-WCovBy-of_dual_iff =
+      (λ h. let d = WCovBy.unfold ⦃oα = _⦄ h in WCovBy.fold ⦃oα = _⦄ (d.0, λ c l1 l2. d.1 c l2 l1),
+        λ h. let d = WCovBy.unfold ⦃oα = _⦄ h in WCovBy.fold ⦃oα = _⦄ (d.0, λ c l1 l2. d.1 c l2 l1))
+
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub to_dual : ⦃oα : Preorder α⦄ {a b : α} → a ⩿ b → OrderDual.to_dual· b ⩿ OrderDual.to_dual· a
+    to_dual h = grind to_dual-WCovBy-to_dual_iff
+
+    pub of_dual :
+        ⦃oα : Preorder α⦄ {a b : α ᵒᵈ} → b ⩿ a → OrderDual.of_dual· a ⩿ OrderDual.of_dual· b
+    of_dual h = grind of_dual-WCovBy-of_dual_iff
+
+    mod _ ⦃oα : PartialOrder α⦄ {a b : α} where
+      pub eq-or-eq : {c : α} (h : a ⩿ b) (h2 : a ≤ c) (h3 : c ≤ b) → c ≡ a ∨₁ c ≡ b
+      unfolding WCovByᵖ
+      eq-or-eq {c} h h2 h3 =
+          let d : (a ≤ b) × ((z : α) → a < z → ¬ (z < b)) = dec h in
+          or_elim (eq-or-lt_of_le h2) (λ e. or_inl (sym e))
+            λ l. or_elim (eq-or-lt_of_le h3) or_inr λ l2. absurd (d.1 c l l2)
+
+      -- An `iff` version of `eq-or-eq` and `of_eq-or-eq`.
+      pub iff_le-and-eq-or-eq : a ⩿ b ↔ a ≤ b × ((c : α) → a ≤ c → c ≤ b → c ≡ a ∨₁ c ≡ b)
+      iff_le-and-eq-or-eq = grind (le, eq-or-eq, of_eq-or-eq)
+
+      pub le-and-le_iff : {c : α} (h : a ⩿ b) → a ≤ c × c ≤ b ↔ c ≡ a ∨₁ c ≡ b
+      le-and-le_iff h = (λ p. eq-or-eq h p.0 p.1,
+          λ o. or_elim o (λ e. rw e (le_rfl, le h)) λ e. rw e (le h, le_rfl))
+
+      pub Icc-eq : (h : a ⩿ b) → Set.Icc a b ≡ ｛ a ， b ｝ˢ
+      unfolding Set.Icc Set.Unwrapᵖ Set.insert Set.singleton ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌
+      Icc-eq h = Set.ext λ x. (λ m. enc ((le-and-le_iff {c = x} h).0 (dec m)),
+          λ m. enc ((le-and-le_iff {c = x} h).1 (dec m)))
+
+      pub Ico-subset : (h : a ⩿ b) → Set.Ico a b ⊆ ｛ a ｝ˢ
+      Ico-subset h =
+          rw (← Set.Icc.sdiff_right, Icc-eq h)
+            (Set.sdiff-singleton-subset_iff.1 (rw (Set.pair_comm a b) (le_refl _)))
+
+      pub Ioc-subset : (h : a ⩿ b) → Set.Ioc a b ⊆ ｛ b ｝ˢ
+      Ioc-subset h =
+          rw (← Set.Icc.sdiff_left, Icc-eq h) (Set.sdiff-singleton-subset_iff.1 (le_refl _))
+
+    pub sup-eq :
+        ⦃lα : SemilatticeSup α⦄ {a b c : α} (hac : a ⩿ c) (hbc : b ⩿ c) (hab : a ≢ b) → a ⊔ b ≡ c
+    unfolding WCovByᵖ
+    sup-eq {a} {b} hac hbc hab = eq_of_le_of_not-lt (sup-le (le hac) (le hbc)) λ hl.
+        or_elim (Ne.lt-sup-or-lt-sup hab) (λ h'. w hac (a ⊔ b) h' hl) λ h'. w hbc (a ⊔ b) h' hl
+      where
+        w : {x y : α} → x ⩿ y → (z : α) → x < z → ¬ (z < y)
+        w {x} {y} hw = let d : (x ≤ y) × ((z : α) → x < z → ¬ (z < y)) = dec hw in d.1
+
+    pub inf-eq :
+        ⦃lα : SemilatticeInf α⦄ {a b c : α} (hac : c ⩿ a) (hbc : c ⩿ b) (hab : a ≢ b) → a ⊓ b ≡ c
+    inf-eq {a} {b} hac hbc hab = eq_of_le_of_not-lt' (le-inf (le hac) (le hbc)) λ hl.
+        or_elim (Ne.inf-lt-or-inf-lt hab) ((WCovBy.unfold hac).1 (a ⊓ b) hl)
+          ((WCovBy.unfold hbc).1 (a ⊓ b) hl)
+
+pub mod CovBy where
+  pub lt {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a b : α} (h : a ⋖ b) → a < b
+  unfolding CovByᵖ
+  lt h = (out_and h).0
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ where
+  pub not-CovBy : {a b : α} → ¬ a ⋖ b ↔ (a < b → ∃ λ (c : α). a < c × c < b)
+  unfolding CovByᵖ
+  not-CovBy {a} {b} =
+      (λ n hab. suppose_not λ k.
+          let g : (c : α) → a < c → ¬ (c < b) = λ c h1 h2. k (∣ (c, (h1, h2)) ∣₁) in
+          n (in_and hab (in_all λ c. enc (g c))),
+        λ f cov.
+          let g : (c : α) → a < c → ¬ (c < b) = dec (out_and cov).1 in
+          obtain (f (CovBy.lt cov)) λ c hc. g c hc.0 hc.1)
+
+  -- If `a < b`, then `b` does not cover `a` iff there's an element in between.
+  pub not-CovBy_iff : {a b : α} (h : a < b) → ¬ a ⋖ b ↔ ∃ λ (c : α). a < c × c < b
+  not-CovBy_iff h = grind (not-CovBy, implies_congr, true_implies)
+
+  pub exists_lt-lt_of_not-CovBy : {a b : α} (h : a < b) → ¬ a ⋖ b → ∃ λ (c : α). a < c × c < b
+  exists_lt-lt_of_not-CovBy h h' = grind not-CovBy_iff
+
+  -- In a dense order, nothing covers anything.
+  pub not-CovBy_of_DenselyOrdered : ⦃doα : DenselyOrdered α⦄ {a b : α} → ¬ a ⋖ b
+  unfolding CovByᵖ
+  not-CovBy_of_DenselyOrdered {a} {b} h =
+      let d : (a < b) × ((z : α) → a < z → ¬ (z < b)) = dec h in
+      obtain (exists_between d.0) λ c hc. d.1 c hc.0 hc.1
+
+  pub not-CovBy_of_DenselyOrderedᵖ : ⦃doα : DenselyOrdered α⦄ {a b : α} → a ⋖ᵖ b ≡ ⊥ᵖ
+  not-CovBy_of_DenselyOrderedᵖ = eq-false not-CovBy_of_DenselyOrdered
+
+  pub to_dual-CovBy-to_dual_iff : {a b : α} → OrderDual.to_dual· b ⋖ OrderDual.to_dual· a ↔ a ⋖ b
+  unfolding CovByᵖ DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual ◌<ᵖ◌
+  to_dual-CovBy-to_dual_iff =
+      (λ h. in_and (out_and h).0 (in_all₂ λ c h1. in_not λ h2. out_not ((out_and h).1 ⬝ c ⬝ h2) h1),
+        λ h.
+          in_and (out_and h).0 (in_all₂ λ c h1. in_not λ h2. out_not ((out_and h).1 ⬝ c ⬝ h2) h1))
+
+  pub of_dual-CovBy-of_dual_iff : {a b : α ᵒᵈ} → OrderDual.of_dual· a ⋖ OrderDual.of_dual· b ↔ b ⋖ a
+  unfolding CovByᵖ DFunLike.coe Equiv.refl OrderDual OrderDual.of_dual ◌<ᵖ◌
+  of_dual-CovBy-of_dual_iff =
+      (λ h. in_and (out_and h).0 (in_all₂ λ c h1. in_not λ h2. out_not ((out_and h).1 ⬝ c ⬝ h2) h1),
+        λ h.
+          in_and (out_and h).0 (in_all₂ λ c h1. in_not λ h2. out_not ((out_and h).1 ⬝ c ⬝ h2) h1))
+
+pub mod DenselyOrdered where
+  pub iff_forall_not-CovBy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ → DenselyOrdered α ↔ ((a b : α) → ¬ a ⋖ b)
+  iff_forall_not-CovBy = (λ d x y. not-CovBy_of_DenselyOrdered ⦃doα = d⦄,
+      λ k. intro λ x y hxy. exists_lt-lt_of_not-CovBy hxy (k x y))
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub to_dual : ⦃ltα : Lt α⦄ {a b : α} → a ⋖ b → OrderDual.to_dual· b ⋖ OrderDual.to_dual· a
+    to_dual h = grind to_dual-CovBy-to_dual_iff
+
+    pub of_dual : ⦃ltα : Lt α⦄ {a b : α ᵒᵈ} → b ⋖ a → OrderDual.of_dual· a ⋖ OrderDual.of_dual· b
+    of_dual h = grind of_dual-CovBy-of_dual_iff
+
+    pub irrefl : ⦃oα : Preorder α⦄ {a : α} → ¬ a ⋖ a
+    unfolding CovByᵖ
+    irrefl = of_true (simp (not-false-eq-true, false-and, lt_self_iff_falseᵖ))
+
+pub not-CovBy_iff_Nonempty-Ioo {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} (h : a < b)
+    → ¬ a ⋖ b ↔ Set.Nonempty (Set.Ioo a b)
+unfolding Set.Ioo Set.Nonemptyᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+not-CovBy_iff_Nonempty-Ioo h =
+    Iff.trans (not-CovBy_iff h) (λ e. obtain e λ c hc. in_ex c (in_and hc.0 hc.1),
+      λ n. obtain (out_ex n) λ c hc. let q = out_and hc in ∣ (c, (q.0, q.1)) ∣₁)
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} where
+    pub le : (h : a ⋖ b) → a ≤ b
+    unfolding CovByᵖ
+    le h = mathlib.Order.Defs.PartialOrder.le_of_lt (out_and h).0
+
+    pub ne' : (h : b ⋖ a) → a ≢ b
+    ne' h = search (lt, ne_of_gt)
+
+    pub ne : (h : a ⋖ b) → a ≢ b
+    ne h = search (lt, ne_of_lt)
+
+    pub wcov_by : (h : a ⋖ b) → a ⩿ b
+    unfolding CovByᵖ WCovByᵖ
+    wcov_by h = in_and (le h) (out_and h).1
+
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} (h : a ⩿ b) where
+    pub CovBy-of_not-le : (h2 : ¬ b ≤ a) → a ⋖ b
+    unfolding CovByᵖ WCovByᵖ
+    CovBy-of_not-le h2 = in_and (lt_of_le-not-ge (le h) h2) (out_and h).1
+
+    pub CovBy-of_lt : (h2 : a < b) → a ⋖ b
+    unfolding CovByᵖ WCovByᵖ
+    CovBy-of_lt h2 = in_and h2 (out_and h).1
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b c : α} (hac : a ⋖ c) where
+    pub of_le_of_lt : (hab : a ≤ b) (hbc : b < c) → b ⋖ c
+    unfolding CovByᵖ
+    of_le_of_lt hab hbc =
+        let f : (x : α) → b < x → ¬ (x < c) =
+          λ x hbx. out_not ((out_and hac).1 ⬝ x ⬝ lt_of_le_of_lt hab hbx) in
+        in_and hbc (enc f)
+
+    pub of_lt_of_le : (hab : a < b) (hbc : b ≤ c) → a ⋖ b
+    of_lt_of_le hab hbc =
+        fold (hab, λ x hax hxb. (CovBy.unfold hac).1 x hax (lt_of_lt_of_le hxb hbc))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} where
+  pub not-CovBy_of_lt_of_lt : {c : α} (h₁ : a < b) (h₂ : b < c) → ¬ a ⋖ c
+  not-CovBy_of_lt_of_lt h₁ h₂ = (not-CovBy_iff (lt_trans h₁ h₂)).1 (∣ (b, (h₁, h₂)) ∣₁)
+
+  pub not-CovBy_iff_exists_mem-Ioo : (h : a < b) → ¬ a ⋖ b ↔ ∃ λ (c : α). c ∈ Set.Ioo a b
+  unfolding Set.Ioo Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  not-CovBy_iff_exists_mem-Ioo h =
+      Iff.trans (not-CovBy_iff h)
+        (∃_congr λ c. (λ p. in_and p.0 p.1, λ m. ((out_and m).0, (out_and m).1)))
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} where
+    pub iff_WCovBy-and-lt : a ⋖ b ↔ a ⩿ b × a < b
+    iff_WCovBy-and-lt = grind (wcov_by, lt, WCovBy.CovBy-of_lt)
+
+    pub iff_WCovBy-and-not-le : a ⋖ b ↔ a ⩿ b × ¬ b ≤ a
+    iff_WCovBy-and-not-le = grind (WCovBy.CovBy-of_not-le, wcov_by, lt, not-le_of_gt)
+
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub iff_CovBy-or-le-and-le : {a b : α} → a ⩿ b ↔ a ⋖ b ∨₁ a ≤ b × b ≤ a
+    iff_CovBy-or-le-and-le {a} {b} =
+        (λ h. by_em (b ≤ a) (λ hba. or_inr (le h, hba)) λ n. or_inl (CovBy-of_not-le h n),
+          λ h'. or_elim h' CovBy.wcov_by λ h. wcov_by_of_le_of_le h.0 h.1)
+
+    pub CovBy-or-le-and-le : {a b : α} → a ⩿ b → a ⋖ b ∨₁ a ≤ b × b ≤ a
+    CovBy-or-le-and-le h = grind iff_CovBy-or-le-and-le
+
+    pub bot_iff : ⦃oα' : OrderBot α⦄ {a : α} → a ⩿ ⊥ₒ ↔ a ≤ ⊥ₒ
+    bot_iff = (le, λ h. iff_CovBy-or-le-and-le.1 (or_inr (h, bot-le)))
+
+    iff_CovBy-or-le-and-leᵖ : {a b : α} → a ⩿ᵖ b ≡ a ⋖ᵖ b ∨ᵖ a ≤ᵖ b ∧ᵖ b ≤ᵖ a
+    iff_CovBy-or-le-and-leᵖ {a} {b} = eqv (iff_CovBy-or-le-and-le {a = a} {b = b})
+
+pub top-WCovBy_iff {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃oα' : OrderTop α⦄ {a : α} → ⊤ ⩿ a ↔ ⊤ ≤ a
+top-WCovBy_iff = (WCovBy.le, λ h. WCovBy.iff_CovBy-or-le-and-le.1 (or_inr (h, le-top)))
+
+pub mod AntisymmRel where
+  pub trans_CovBy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b c : α} (hab : AntisymmRel ◌≤ᵖ◌ a b)
+      (hbc : b ⋖ c)
+      → a ⋖ c
+  unfolding AntisymmRelᵖ
+  trans_CovBy {a} {b} hab hbc =
+      let h1 : a ≤ b = (out_and hab).0 in
+      let h2 : b ≤ a = (out_and hab).1 in
+      CovBy.fold
+        (lt_of_le_of_lt h1 (CovBy.lt hbc), λ d had. (CovBy.unfold hbc).1 d (lt_of_le_of_lt h2 had))
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub congr_left : {a b c : α} (hab : AntisymmRel ◌≤ᵖ◌ a b) → a ⋖ c ↔ b ⋖ c
+    congr_left hab = search (AntisymmRel.trans_CovBy, AntisymmRel.symm)
+
+    pub trans_AntisymmRel : {a b c : α} (hab : a ⋖ b) (hbc : AntisymmRel ◌≤ᵖ◌ b c) → a ⋖ c
+    unfolding AntisymmRelᵖ
+    trans_AntisymmRel {b} {c} hab hbc =
+        let h1 : b ≤ c = (out_and hbc).0 in
+        let h2 : c ≤ b = (out_and hbc).1 in
+        fold (lt_of_lt_of_le (lt hab) h1,
+          λ d had hdc. (CovBy.unfold hab).1 d had (lt_of_lt_of_le hdc h2))
+
+    pub congr_right : {a b c : α} (hab : AntisymmRel ◌≤ᵖ◌ a b) → c ⋖ a ↔ c ⋖ b
+    congr_right hab = search (trans_AntisymmRel, AntisymmRel.symm)
+
+pub mod WCovBy where
+  instance pub is_nonstrict_strict_order {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → IsNonstrictStrictOrder α ◌⩿ᵖ◌ ◌⋖ᵖ◌
+  is_nonstrict_strict_order = IsNonstrictStrictOrder.mk λ a b.
+      let e : a ⋖ b ↔ a ⩿ b × ¬ b ⩿ a =
+        Iff.trans CovBy.iff_WCovBy-and-not-le
+          (and_congr_right λ h. Iff.symm (Iff.not (WCovBy-iff_le h))) in
+      (λ h. let r = e.0 h in (r.0, r.1), λ p. e.1 (p.0, p.1))
+
+pub from WCovBy use is_nonstrict_strict_order as WCovBy-is_nonstrict_strict_order
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    instance pub asymm : Std.Asymm λ (x₁ x₂ : α). x₁ ⋖ᵖ x₂
+    asymm = Std.Asymm.mk λ x y h1 h2. Root.asymm {r = λ a b. a <ᵖ b} (lt h1) (lt h2)
+
+    pub Ioo-eq : {a b : α} (h : a ⋖ b) → Set.Ioo a b ≡ ∅
+    Ioo-eq h = search (WCovBy.Ioo-eq, wcov_by)
+
+    pub iff_Ioo-eq : {a b : α} → a ⋖ b ↔ a < b × Set.Ioo a b ≡ ∅
+    unfolding CovByᵖ
+    iff_Ioo-eq {a} {b} =
+        (λ h.
+            let p = out_and h in
+            (p.0,
+              Set.eq-empty_iff_forall_not_mem.1 λ x hx.
+                let q = Set.mem-Ioo.0 hx in
+                let nn : El (x <ᵖ b) → ⊥ = dec (p.1 ⬝ x ⬝ q.0) in nn q.1),
+          λ hh. in_and hh.0 (
+            in_all λ c.
+              let f : El (a <ᵖ c) → ¬ El (c <ᵖ b) =
+                λ h1 h2. Set.eq-empty_iff_forall_not_mem.0 hh.1 c (Set.mem-Ioo.1 (h1, h2)) in
+              enc f))
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      ⦃oβ : Preorder β⦄ {a b : α} (f : α ↪o β) where
+    pub of_image : (h : ⟦ f ⟧ a ⋖ ⟦ f ⟧ b) → a ⋖ b
+    unfolding CovByᵖ
+    of_image h = in_and ((OrderEmbedding.lt_iff_lt f).0 (lt h)) (enc q)
+      where
+        k : (c : β) → ⟦ f ⟧ a < c → ¬ (c < ⟦ f ⟧ b)
+        k = dec (out_and h).1
+
+        q : (c : α) → a < c → ¬ (c < b)
+        q c hac hcb =
+            k (⟦ f ⟧ c) ((OrderEmbedding.lt_iff_lt f).1 hac) ((OrderEmbedding.lt_iff_lt f).1 hcb)
+
+    pub image : (hab : a ⋖ b) (h : OrdConnected (Set.range ⟦ f ⟧)) → ⟦ f ⟧ a ⋖ ⟦ f ⟧ b
+    unfolding StrictMonoᵖ
+    image hab h = WCovBy.CovBy-of_lt (WCovBy.image f (wcov_by hab) h) (sm a b (lt hab))
+      where
+        sm : (x y : α) → x < y → ⟦ f ⟧ x < ⟦ f ⟧ y
+        sm x y hxy = OrderEmbedding.strict_mono f ⬝ x ⬝ y ⬝ hxy
+
+pub from CovBy use asymm as CovBy-asymm
+
+pub mod OrdConnected where
+  pub apply_CovBy_apply_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {a b : α} (f : α ↪o β) (h : OrdConnected (Set.range ⟦ f ⟧))
+      → ⟦ f ⟧ a ⋖ ⟦ f ⟧ b ↔ a ⋖ b
+  apply_CovBy_apply_iff f h = search (CovBy.of_image, CovBy.image)
+
+pub apply_CovBy_apply_iff {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+    {E : Type μ} ⦃cE : Coded E⦄ ⦃elE : EquivLike E α β⦄ ⦃oiE : OrderIsoClass E α β⦄ {a b : α}
+    (e : E)
+    → ⟦ e ⟧ᵉ⟨ elE ⟩ a ⋖ ⟦ e ⟧ᵉ⟨ elE ⟩ b ↔ a ⋖ b
+unfolding DFunLike.coe EquivLike.to_equiv OrderIso.of_class
+apply_CovBy_apply_iff e =
+    OrdConnected.apply_CovBy_apply_iff (RelIso.to_rel_embedding (OrderIso.of_class e))
+      (record { out'' = (Set.ord_connected_range e).out'' })
+
+pub mod CovBy where
+  pub of_eq-or-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} (hab : a < b)
+      (h : (c : α) → a ≤ c → c ≤ b → c ≡ a ∨₁ c ≡ b)
+      → a ⋖ b
+  of_eq-or-eq hab h = fold (hab,
+      λ c ha hb. or_elim (h c (Root.le_of_lt ha) (Root.le_of_lt hb)) (ne_of_gt ha) (ne_of_lt hb))
+
+pub mod WCovBy where
+  pub CovBy-of_ne {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b : α} (h : a ⩿ b) (h2 : a ≢ b) → a ⋖ b
+  CovBy-of_ne h h2 = CovBy.fold (lt_of_le_of_ne (le h) h2, (WCovBy.unfold h).1)
+
+pub mod CovBy where
+  pub iff_WCovBy-and-ne {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b : α} → a ⋖ b ↔ a ⩿ b × a ≢ b
+  iff_WCovBy-and-ne = grind (wcov_by, ne, WCovBy.CovBy-of_ne)
+
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b : α} where
+    pub iff_CovBy-or-eq : a ⩿ b ↔ a ⋖ b ∨₁ a ≡ b
+    iff_CovBy-or-eq = iff_by (simp (iff_CovBy-or-le-and-leᵖ, le_antisymm_iffᵖ))
+
+    iff_CovBy-or-eqᵖ : a ⩿ᵖ b ≡ a ⋖ᵖ b ∨ᵖ a ≡ᵖ b
+    iff_CovBy-or-eqᵖ = eqv iff_CovBy-or-eq
+
+    pub iff_eq-or-CovBy : a ⩿ b ↔ a ≡ b ∨₁ a ⋖ b
+    iff_eq-or-CovBy = iff_by (simp (iff_CovBy-or-eqᵖ, or_commᵖ))
+
+    pub CovBy-or-eq : a ⩿ b → a ⋖ b ∨₁ a ≡ b
+    CovBy-or-eq h = grind iff_CovBy-or-eq
+
+    pub eq-or-CovBy : a ⩿ b → a ≡ b ∨₁ a ⋖ b
+    eq-or-CovBy h = grind iff_eq-or-CovBy
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b : α} where
+    pub eq-or-eq : {c : α} (h : a ⋖ b) (h2 : a ≤ c) (h3 : c ≤ b) → c ≡ a ∨₁ c ≡ b
+    eq-or-eq h h2 h3 = search (WCovBy.eq-or-eq, wcov_by)
+
+    -- An `iff` version of `eq-or-eq` and `of_eq-or-eq`.
+    pub iff_lt-and-eq-or-eq : a ⋖ b ↔ a < b × ((c : α) → a ≤ c → c ≤ b → c ≡ a ∨₁ c ≡ b)
+    iff_lt-and-eq-or-eq = grind (of_eq-or-eq, eq-or-eq, lt)
+
+    pub Ico-eq : (h : a ⋖ b) → Set.Ico a b ≡ ｛ a ｝ˢ
+    Ico-eq h = rw (← Set.Ioo.union_left (lt h), Ioo-eq h, Set.empty-union)
+
+    pub Ioc-eq : (h : b ⋖ a) → Set.Ioc b a ≡ ｛ a ｝ˢ
+    Ioc-eq h = rw (← Set.Ioo.union_right (lt h), Ioo-eq h, Set.empty-union)
+
+    pub Icc-eq : (h : a ⋖ b) → Set.Icc a b ≡ ｛ a ， b ｝ˢ
+    Icc-eq h = search (wcov_by, WCovBy.Icc-eq)
+
+pub mod Set where
+  pub mod Ico where
+    pub eq-singleton_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b c : α}
+        → Ico a b ≡ ｛ c ｝ˢ ↔ a ≡ c × a ⋖ b
+    eq-singleton_iff {a} {c} =
+        (λ h.
+            let H = ext_iff.0 h in
+            let hc = mem-Ico.0 ((H c).1 (mem-singleton_iff.1 refl)) in
+            let e : a ≡ c =
+              mem-singleton_iff.0 ((H a).0 (mem-Ico.1 (le_refl a, lt_of_le_of_lt hc.0 hc.1))) in
+            (e,
+              CovBy.fold (lt_of_le_of_lt hc.0 hc.1,
+                λ d had hdb.
+                  ne_of_lt had
+                    (e ∙ sym (mem-singleton_iff.0 ((H d).0 (mem-Ico.1 (le_of_lt had, hdb))))))),
+          λ (e, hcov). rw (← e) (CovBy.Ico-eq hcov))
+
+  pub mod Ioc where
+    pub eq-singleton_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b c : α}
+        → Ioc b a ≡ ｛ c ｝ˢ ↔ a ≡ c × b ⋖ a
+    eq-singleton_iff {a} {c} =
+        (λ h.
+            let H = ext_iff.0 h in
+            let hc = mem-Ioc.0 ((H c).1 (mem-singleton_iff.1 refl)) in
+            let e : a ≡ c =
+              mem-singleton_iff.0 ((H a).0 (mem-Ioc.1 (lt_of_le_of_lt' hc.1 hc.0, le_refl a))) in
+            (e,
+              CovBy.fold (lt_of_le_of_lt' hc.1 hc.0,
+                λ d hbd hda.
+                  ne_of_gt hda
+                    (e ∙ sym (mem-singleton_iff.0 ((H d).0 (mem-Ioc.1 (hbd, le_of_lt hda))))))),
+          λ (e, hcov). rw (← e) (CovBy.Ioc-eq hcov))
+
+  pub mod Ico where
+    pub eq-singleton_left_iff {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b : α} → Ico a b ≡ ｛ a ｝ˢ ↔ a ⋖ b
+    eq-singleton_left_iff = (λ h. (eq-singleton_iff.0 h).1, λ h. eq-singleton_iff.1 (refl, h))
+
+  pub mod Ioc where
+    pub eq-singleton_right_iff {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {a b : α} → Ioc b a ≡ ｛ a ｝ˢ ↔ b ⋖ a
+    eq-singleton_right_iff = (λ h. (eq-singleton_iff.0 h).1, λ h. eq-singleton_iff.1 (refl, h))
+
+pub mod WCovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b c : α} where
+    pub le_of_lt : (hab : a ⩿ b) (hcb : c < b) → c ≤ a
+    unfolding WCovByᵖ
+    le_of_lt hab hcb = not-lt.0 λ hac. k c hac hcb
+      where
+        k : (d : α) → a < d → ¬ (d < b)
+        k = dec (out_and hab).1
+
+    pub ge_of_gt : (hab : b ⩿ a) (hcb : b < c) → a ≤ c
+    unfolding WCovByᵖ
+    ge_of_gt hab hcb = not-lt.0 (k c hcb)
+      where
+        k : (d : α) → b < d → ¬ (d < a)
+        k = dec (out_and hab).1
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    pub le_of_lt : {a b c : α} (hab : a ⋖ b) → c < b → c ≤ a
+    le_of_lt hab h = search (wcov_by, WCovBy.le_of_lt)
+
+    pub ge_of_gt : {a b c : α} (hab : b ⋖ a) → b < c → a ≤ c
+    ge_of_gt hab h = search (WCovBy.ge_of_gt, wcov_by)
+
+    pub Ioi-eq : {a b : α} (h : a ⋖ b) → Set.Ioi a ≡ Set.Ici b
+    Ioi-eq h = rw (← Set.Ioo.union-Ici-eq-Ioi (lt h), Ioo-eq h, Set.empty-union) refl
+
+    pub Iio-eq : {a b : α} (h : a ⋖ b) → Set.Iio b ≡ Set.Iic a
+    Iio-eq h = rw (← Set.Iic.union-Ioo-eq-Iio (lt h), Ioo-eq h, Set.union-empty)
+
+    pub Ioo-eq-Ioc : {a b : α} (h : b ⋖ a) (c : α) → Set.Ioo c a ≡ Set.Ioc c b
+    Ioo-eq-Ioc h c = Set.ext λ x.
+        (λ m. let (p, q) = Set.mem-Ioo-to_dual.0 m in Set.mem-Ico-to_dual.1 (le_of_lt h p, q),
+          λ m.
+            let (p, q) = Set.mem-Ico-to_dual.0 m in
+            Set.mem-Ioo-to_dual.1
+              (or_elim (eq-or-lt_of_le p) (λ e. rw e (lt h)) (gt_trans (lt h)), q))
+
+    pub Ioo-eq-Ico : {a b : α} (h : a ⋖ b) (c : α) → Set.Ioo a c ≡ Set.Ico b c
+    Ioo-eq-Ico h c = Set.ext λ x.
+        (λ m. let (p, q) = Set.mem-Ioo.0 m in Set.mem-Ico.1 (ge_of_gt h p, q),
+          λ m.
+            let (p, q) = Set.mem-Ico.0 m in
+            Set.mem-Ioo.1 (or_elim (eq-or-lt_of_le' p) (λ e. rw e (lt h)) (lt_trans (lt h)), q))
+
+pub mod Set where
+  pub mod Ioo where
+    pub eq-singleton_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b c : α}
+        → Ioo a b ≡ ｛ c ｝ˢ ↔ a ⋖ c × c ⋖ b
+    eq-singleton_iff {c} =
+        (λ h.
+            let H = ext_iff.0 h in
+            let hc = mem-Ioo.0 ((H c).1 (mem-singleton_iff.1 refl)) in
+            (CovBy.fold (hc.0,
+                λ d had hdc.
+                  ne_of_lt hdc
+                    (mem-singleton_iff.0 ((H d).0 (mem-Ioo.1 (had, lt_trans hdc hc.1))))),
+              CovBy.fold (hc.1,
+                λ d hcd hdb.
+                  ne_of_lt hcd
+                    (sym (mem-singleton_iff.0 ((H d).0 (mem-Ioo.1 (lt_trans hc.0 hcd, hdb))))))),
+          λ (hac, hcb). rw (← Ioc.union-Ico-eq-Ioo (CovBy.lt hac) (CovBy.lt hcb), CovBy.Ioc-eq hac,
+            CovBy.Ico-eq hcb, union_self))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b : α} where
+    pub Iio-eq-singleton_iff : Iio a ≡ ｛ b ｝ˢ ↔ IsBot b × b ⋖ a
+    Iio-eq-singleton_iff =
+        (λ h.
+            let H = ext_iff.0 h in
+            let hb : b < a = mem-Iio.0 ((H b).1 (mem-singleton_iff.1 refl)) in
+            (IsBot.fold λ c. not-lt.0 λ hc.
+                ne_of_gt hc (sym (mem-singleton_iff.0 ((H c).0 (mem-Iio.1 (gt_trans hb hc))))),
+              CovBy.fold
+                (hb, λ c hbc hca. ne_of_gt hbc (mem-singleton_iff.0 ((H c).0 (mem-Iio.1 hca))))),
+          λ (hb, hab). ext_iff.1 λ x.
+            (λ m. mem-singleton_iff.1 (
+                le_antisymm (not-lt.0 λ hbx. (CovBy.unfold hab).1 x hbx (mem-Iio.0 m))
+                  (IsBot.unfold hb x)),
+              λ m. mem-Iio.1 (rw (mem-singleton_iff.0 m) (CovBy.lt hab))))
+
+    pub Ioi-eq-singleton_iff : Ioi a ≡ ｛ b ｝ˢ ↔ IsTop b × a ⋖ b
+    Ioi-eq-singleton_iff =
+        (λ h.
+            let H = ext_iff.0 h in
+            let hb : a < b = mem-Ioi.0 ((H b).1 (mem-singleton_iff.1 refl)) in
+            (IsTop.fold λ c. not-lt.0 λ hc.
+                ne_of_lt hc (sym (mem-singleton_iff.0 ((H c).0 (mem-Ioi.1 (lt_trans hb hc))))),
+              CovBy.fold
+                (hb, λ c hac hcb. ne_of_lt hcb (mem-singleton_iff.0 ((H c).0 (mem-Ioi.1 hac))))),
+          λ (hb, hab). ext λ x.
+            (λ m.
+                mem-singleton_iff.1
+                  (le_antisymm (IsTop.unfold hb x) (CovBy.ge_of_gt hab (mem-Ioi.0 m))),
+              λ m. mem-Ioi.1 (rw (mem-singleton_iff.0 m) (CovBy.lt hab))))
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    pub unique_right : {a b c : α} (ha : c ⋖ a) (hb : c ⋖ b) → a ≡ b
+    unique_right ha hb = ge_antisymm (ge_of_gt hb (lt ha)) (ge_of_gt ha (lt hb))
+
+    pub unique_left : {a b c : α} (ha : a ⋖ c) (hb : b ⋖ c) → a ≡ b
+    unique_left ha hb = le_antisymm (le_of_lt hb (lt ha)) (le_of_lt ha (lt hb))
+
+    -- If `a`, `b`, `c` are consecutive and a < x < c then `x ≡ b`.
+    pub eq_of_between :
+        {a b c x : α} (hab : a ⋖ b) (hbc : b ⋖ c) (hax : a < x) (hxc : x < c) → x ≡ b
+    eq_of_between {x} hab hbc hax hxc =
+        le_antisymm (le_of_not-gt λ h. (CovBy.unfold hbc).1 x h hxc)
+          (le_of_not-gt ((CovBy.unfold hab).1 x hax))
+
+    pub iff_lt_iff_le_left : {x y : α} → x ⋖ y ↔ ((z : α) → z < y ↔ z ≤ x)
+    iff_lt_iff_le_left {x} = (λ hx z. (le_of_lt hx, λ hz. lt_of_le_of_lt hz (lt hx)),
+        λ H. fold ((H x).1 le_rfl, λ z hx hz. not-lt_of_ge ((H z).0 hz) hx))
+
+    pub iff_lt_iff_le_right : {x y : α} → y ⋖ x ↔ ((z : α) → y < z ↔ x ≤ z)
+    iff_lt_iff_le_right {x} = (λ hx z. (ge_of_gt hx, λ hz. lt_of_le_of_lt' hz (lt hx)),
+        λ H. fold ((H x).1 le_rfl, λ z hx. not-lt_of_ge ((H z).0 hx)))
+
+    pub iff_le_iff_lt_left : {x y : α} → x ⋖ y ↔ ((z : α) → z ≤ x ↔ z < y)
+    iff_le_iff_lt_left = (λ c z. ((iff_lt_iff_le_left.0 c z).1, (iff_lt_iff_le_left.0 c z).0),
+        λ H. iff_lt_iff_le_left.1 λ z. ((H z).1, (H z).0))
+
+    pub iff_le_iff_lt_right : {x y : α} → y ⋖ x ↔ ((z : α) → x ≤ z ↔ y < z)
+    iff_le_iff_lt_right = (λ c z. ((iff_lt_iff_le_right.0 c z).1, (iff_lt_iff_le_right.0 c z).0),
+        λ H. iff_lt_iff_le_right.1 λ z. ((H z).1, (H z).0))
+
+    pub lt_iff_le_right : {x y : α} → y ⋖ x → {z : α} → y < z ↔ x ≤ z
+    lt_iff_le_right h = grind iff_lt_iff_le_right
+
+    pub lt_iff_le_left : {x y : α} → x ⋖ y → {z : α} → z < y ↔ z ≤ x
+    lt_iff_le_left h = grind iff_lt_iff_le_left
+
+    pub le_iff_lt_left : {x y : α} → x ⋖ y → {z : α} → z ≤ x ↔ z < y
+    le_iff_lt_left h = grind iff_le_iff_lt_left
+
+    pub le_iff_lt_right : {x y : α} → y ⋖ x → {z : α} → x ≤ z ↔ y < z
+    le_iff_lt_right h = grind iff_le_iff_lt_right
+
+pub mod Lt where
+  -- If `a < b` then there exist `a' > a` and `b' < b` such that the interval (-∞, a') is strictly
+  -- to the left of the interval (b', ∞).
+  pub lt-exists_disjoint_Iio-Ioi {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b : α} (h : a < b)
+      → ∃ λ (a' : α). a' > a × ∃ λ (b' : α). b' < b × ((x : α) → x < a' → (y : α) → y > b' → x < y)
+  lt-exists_disjoint_Iio-Ioi {α} {a} {b} h =
+      by_em (∥ ((c : α) × (a < c × c < b)) ∥₁)
+        (λ hc. obtain hc λ c hc'. ∣ (c, (hc'.0,
+          ∣ (c, (hc'.1, λ x hx y hy. Grind.Order.lt-le_trans hx (le_of_lt hy))) ∣₁)) ∣₁)
+        λ n. ∣ (b, (h,
+          ∣ (a, (h,
+            λ x hx y hy.
+              Grind.Order.le-lt_trans (Grind.Order.le_of_not-lt λ hax. n (∣ (x, (hax, hx)) ∣₁)) (
+                Grind.Order.lt-le_trans h
+                  (Grind.Order.le_of_not-lt λ hyb. n (∣ (y, (hy, hyb)) ∣₁))))) ∣₁)) ∣₁
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b : α} (h : a ⋖ b) where
+    pub IsGlb-Ioi_of_LinearOrder : IsGlb (Set.Ioi a) b
+    unfolding IsGlbᵖ IsGreatestᵖ Set Set.Ioi lower_bounds upper_bounds ◌∈ᵖ◌
+    IsGlb-Ioi_of_LinearOrder =
+        in_and (in_all λ _. in_all (ge_of_gt h)) (in_all₂ λ _ hc. hc ⬝ b ⬝ lt h)
+
+    pub IsLub-Iio_of_LinearOrder : IsLub (Set.Iio b) a
+    unfolding IsLeastᵖ IsLubᵖ Set Set.Iio lower_bounds upper_bounds ◌∈ᵖ◌
+    IsLub-Iio_of_LinearOrder =
+        in_and (in_all λ _. in_all (le_of_lt h)) (in_all₂ λ _ hc. hc ⬝ a ⬝ lt h)
+
+pub mod Bool where
+  pub WCovBy-iff : {a b : Bool} → a ⩿ b ↔ a ≤ b
+  WCovBy-iff {a} {b} = (λ h. (WCovBy.unfold h).0, λ h. WCovBy.fold (h, λ c. g a c b))
+    where
+      g : (x c y : Bool) → x < c → c < y → ⊥
+      g x true true p q = out_not (of_decide-eq-true refl) q
+      g x true false p q = out_not (of_decide-eq-true refl) q
+      g true false y p q = out_not (of_decide-eq-true refl) p
+      g false false y p q = out_not (of_decide-eq-true refl) p
+
+  pub CovBy-iff : {a b : Bool} → a ⋖ b ↔ a < b
+  CovBy-iff {a} {b} = (λ h. (CovBy.unfold h).0, λ h. CovBy.fold (h, λ c. g a c b))
+    where
+      g : (x c y : Bool) → x < c → c < y → ⊥
+      g x true true p q = out_not (of_decide-eq-true refl) q
+      g x true false p q = out_not (of_decide-eq-true refl) q
+      g true false y p q = out_not (of_decide-eq-true refl) p
+      g false false y p q = out_not (of_decide-eq-true refl) p
+
+pub mod Set where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub WCovBy-insert : (x : α) (s : Set α) → s ⩿ Root.insert x s
+    WCovBy-insert x s = WCovBy.of_eq-or-eq (subset-insert x s) λ t hst h2t.
+        by_em (x ∈ t) (λ h. or_inr (subset_antisymm h2t (insert-subset_iff.1 (h, hst))))
+          λ h. or_inl (
+            subset_antisymm (rw (← sdiff-singleton-eq_self h) (sdiff-singleton-subset_iff.1 h2t))
+              hst)
+
+    pub sdiff-singleton-WCovBy : (s : Set α) (a : α) → s ∖ ｛ a ｝ˢ ⩿ s
+    sdiff-singleton-WCovBy s a =
+        by_em (a ∈ s) (λ ha. rw (insert-sdiff_self_of_mem ha) at (WCovBy-insert a (s ∖ ｛ a ｝ˢ)))
+          λ ha. rw (sdiff-singleton-eq_self ha) WCovBy.rfl
+
+    pub CovBy-insert : {s : Set α} {a : α} (ha : a ∉ s) → s ⋖ Root.insert a s
+    CovBy-insert ha = search (WCovBy-insert, WCovBy.CovBy-of_lt, ssubset-insert)
+
+    pub empty-CovBy-singleton : (a : α) → ∅ ⋖ ｛ a ｝ˢ
+    empty-CovBy-singleton a = rw (← insert-empty-eq {β = Set α} a) (CovBy-insert (not_mem-empty a))
+
+    pub sdiff-singleton-CovBy : {s : Set α} {a : α} (ha : a ∈ s) → s ∖ ｛ a ｝ˢ ⋖ s
+    sdiff-singleton-CovBy {s} {a} ha =
+        CovBy.fold (sdiff-lt (singleton-subset_iff.1 ha) (singleton-ne-empty a),
+          (WCovBy.unfold (sdiff-singleton-WCovBy s a)).1)
+
+pub mod CovBy where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s t : Set α} (h : s ⋖ t) where
+    pub exists_Set-insert : ∃ λ (a : α). a ∉ s × insert a s ≡ t
+    exists_Set-insert = obtain (Set.ssubset_iff_insert.0 (lt h)) λ a (ha, hst). ∣ (a, (ha,
+        sym (eq_of_le_of_not-lt' hst ((CovBy.unfold h).1 (insert a s) (Set.ssubset-insert ha))))) ∣₁
+
+    pub exists_Set-sdiff-singleton : ∃ λ (a : α). a ∈ t × t ∖ ｛ a ｝ˢ ≡ s
+    exists_Set-sdiff-singleton = obtain (Set.ssubset_iff_sdiff-singleton.0 (lt h)) λ a (ha, hst).
+        ∣ (a, (ha,
+          sym (
+            eq_of_le_of_not-lt hst λ h'.
+              (CovBy.unfold h).1 (t ∖ ｛ a ｝ˢ) h'
+                (sdiff-lt (Set.singleton-subset_iff.1 ha) (Set.singleton-ne-empty a))))) ∣₁
+
+pub mod Set where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s t : Set α} where
+    pub CovBy-iff_exists_insert : s ⋖ t ↔ ∃ λ (a : α). a ∉ s × Root.insert a s ≡ t
+    CovBy-iff_exists_insert =
+        (CovBy.exists_Set-insert, λ h. obtain h λ a p. subst (λ u'. s ⋖ u') p.1 (CovBy-insert p.0))
+
+    pub CovBy-iff_exists_sdiff-singleton : s ⋖ t ↔ ∃ λ (a : α). a ∈ t × t ∖ ｛ a ｝ˢ ≡ s
+    CovBy-iff_exists_sdiff-singleton = (CovBy.exists_Set-sdiff-singleton,
+        λ h. obtain h λ a p. subst (λ u'. u' ⋖ t) p.1 (sdiff-singleton-CovBy p.0))
+
+pub mod WCovBy where
+  pub eq-ReflGen-CovBy {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄
+      → ◌⩿ᵖ◌ ≡ Relation.ReflGenᵖ λ (x₁ x₂ : α). x₁ ⋖ᵖ x₂
+  eq-ReflGen-CovBy = fun_ext λ x. fun_ext λ y. propext (
+      Iff.trans iff_eq-or-CovBy
+        (Iff.trans (∨_congr eq_comm Iff.rfl) (Iff.symm (Relation.ReflGen.iff (λ a b. a ⋖ᵖ b) x y))))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ where
+  pub TransGen-WCovBy-eq-ReflTransGen-CovBy :
+      Relation.TransGenᵖ (λ (x₁ x₂ : α). x₁ ⩿ᵖ x₂) ≡ Relation.ReflTransGenᵖ ◌⋖ᵖ◌
+  TransGen-WCovBy-eq-ReflTransGen-CovBy = rw (WCovBy.eq-ReflGen-CovBy, Relation.TransGen.refl_gen)
+
+  pub ReflTransGen-WCovBy-eq-ReflTransGen-CovBy :
+      Relation.ReflTransGenᵖ (λ (x₁ x₂ : α). x₁ ⩿ᵖ x₂) ≡ Relation.ReflTransGenᵖ ◌⋖ᵖ◌
+  ReflTransGen-WCovBy-eq-ReflTransGen-CovBy =
+      rw (WCovBy.eq-ReflGen-CovBy, Relation.ReflTransGen.refl_gen)
+
+pub mod Prod where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+      ⦃oβ : PartialOrder β⦄ {x y : α × β} where
+    pub swap-WCovBy-swap : swap x ⩿ swap y ↔ x ⩿ y
+    unfolding DFunLike.coe Equiv.prod_comm OrderIso.prod_comm
+    swap-WCovBy-swap = apply_WCovBy_apply_iff (OrderIso.prod_comm {α = α} {β = β})
+
+    pub swap-CovBy-swap : swap x ⋖ swap y ↔ x ⋖ y
+    unfolding DFunLike.coe Equiv.prod_comm OrderIso.prod_comm
+    swap-CovBy-swap = apply_CovBy_apply_iff (OrderIso.prod_comm {α = α} {β = β})
+
+    pub fst-eq-or-snd-eq_of_WCovBy : x ⩿ y → x.0 ≡ y.0 ∨₁ x.1 ≡ y.1
+    unfolding ◌≤ᵖ◌
+    fst-eq-or-snd-eq_of_WCovBy h = by_em (x.0 ≡ y.0) or_inl λ ha. by_em (x.1 ≡ y.1) or_inr λ hb.
+        let w = WCovBy.unfold h in
+        let l = w.0 in
+        absurd (
+          w.1 (y.0, x.1) (mk-lt-mk.1 (or_inl (Ne.lt_of_le ha (out_and l).0, le_rfl {α = β})))
+            (mk-lt-mk.1 (or_inr (le_rfl {α = α}, Ne.lt_of_le hb (out_and l).1))))
+
+pub mod WCovBy where
+  pub fst {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+      ⦃oβ : PartialOrder β⦄ {x y : α × β} (h : x ⩿ y)
+      → x.0 ⩿ y.0
   unfolding ◌≤ᵖ◌
-  prod hs ht = mk λ A h ne c p hp.
-      Set.mem-prod.1
-        (IsGlb-mem hs ((λ a. a.0) '' A)
-            (dec (
-              Set.Subset.fold λ x hx.
-                obtain ((Set.mem-image (λ a. a.0) A x).0 hx)
-                  λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).0))
-            (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.0) p.0 (is_glb-prod.0 hp).0,
-          IsGlb-mem ht ((λ a. a.1) '' A)
-            (dec (
-              Set.Subset.fold λ x hx.
-                obtain ((Set.mem-image (λ a. a.1) A x).0 hx)
-                  λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).1))
-            (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.1) p.1 (is_glb-prod.0 hp).1)
+  fst {x} h =
+      let w = WCovBy.unfold h in
+      fold ((out_and w.0).0,
+        λ c h₁ h₂.
+          w.1 (c, x.1) (Prod.mk-lt-mk_iff_left.1 h₁)
+            (lt_of_le-not-ge (in_and (Root.le_of_lt h₂) (out_and w.0).1)
+              λ hc. not-le_of_gt h₂ (out_and hc).0))
 
-pub mod CountableSupClosed where
-  pub finset_sup'-mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄ {s : Set α}
-      {f : ι → α} {t : Finset ι} (hs : CountableSupClosed s) (ht : Finset.Nonempty t)
-      → ((i : ι) → i ∈ t → f i ∈ s)
-      → Finset.sup' t ht f ∈ s
-  finset_sup'-mem hs ht h = SupClosed.finset_sup'-mem (sup_closed hs) ht h
+  pub snd {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+      ⦃oβ : PartialOrder β⦄ {x y : α × β} (h : x ⩿ y)
+      → x.1 ⩿ y.1
+  snd h = fst (Prod.swap-WCovBy-swap.0 h)
 
-pub mod CountableInfClosed where
-  pub finset_inf'-mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α}
-      {f : ι → α} {t : Finset ι} (hs : CountableInfClosed s) (ht : Finset.Nonempty t)
-      → ((i : ι) → i ∈ t → f i ∈ s)
-      → Finset.inf' t ht f ∈ s
-  finset_inf'-mem hs ht h = InfClosed.finset_inf'-mem (inf_closed hs) ht h
+pub mod Prod where
+  pub mk-WCovBy-mk_iff_left {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+      ⦃oβ : PartialOrder β⦄ {a₁ a₂ : α} {b : β}
+      → （ a₁ ， b ） ⩿ (a₂, b) ↔ a₁ ⩿ a₂
+  mk-WCovBy-mk_iff_left {a₁} {a₂} {b} = (WCovBy.fst,
+      λ h.
+        let (hl, hc) = WCovBy.unfold h in
+        WCovBy.fold (mk-le-mk_iff_left.1 hl,
+          λ c h₁ h₂.
+            let e : c.1 ≡ b =
+              le_antisymm (or_elim (mk-lt-mk.0 h₂) (λ p. p.1) λ p. le_of_lt p.1)
+                (or_elim (mk-lt-mk.0 h₁) (λ p. p.1) λ p. le_of_lt p.1) in
+            hc c.0 (mk-lt-mk_iff_left.0 (subst (λ z. （ a₁ ， b ） < （ c.0 ， z ）) e h₁))
+              (mk-lt-mk_iff_left.0 (subst (λ z. （ c.0 ， z ） < （ a₂ ， b ）) e h₂))))
 
-pub mod CountableSupClosed where
-  pub finset_sup-mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃oα : OrderBot α⦄ {s : Set α} {f : ι → α} {t : Finset ι} (hs : CountableSupClosed s)
-      (ht : Finset.Nonempty t)
-      → ((i : ι) → i ∈ t → f i ∈ s)
-      → Finset.sup t f ∈ s
-  finset_sup-mem {f} hs ht h = rw (← Finset.sup'-eq-sup ht f) (finset_sup'-mem hs ht h)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+      ⦃oβ : PartialOrder β⦄ where
+    pub mk-WCovBy-mk_iff_right : {a : α} {b₁ b₂ : β} → （ a ， b₁ ） ⩿ (a, b₂) ↔ b₁ ⩿ b₂
+    mk-WCovBy-mk_iff_right = Iff.trans swap-WCovBy-swap mk-WCovBy-mk_iff_left
 
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub finset_inf-mem {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ {s : Set α}
-        {f : ι → α} {t : Finset ι} (hs : CountableInfClosed s) (ht : Finset.Nonempty t)
-        → ((i : ι) → i ∈ t → f i ∈ s)
-        → Finset.inf t f ∈ s
-    finset_inf-mem {f} hs ht h = rw (← Finset.inf'-eq-inf ht f) (finset_inf'-mem hs ht h)
+    pub mk-CovBy-mk_iff_left : {a₁ a₂ : α} {b : β} → （ a₁ ， b ） ⋖ (a₂, b) ↔ a₁ ⋖ a₂
+    mk-CovBy-mk_iff_left =
+        simp (CovBy.iff_WCovBy-and-lt, mk-WCovBy-mk_iff_left, mk-lt-mk_iff_left) Iff.rfl
 
-    pub preimage-to_dual : ⦃leα : Le α⦄ {s : Set (α ᵒᵈ)}
-        → CountableInfClosed (OrderDual.to_dual· ⁻¹' s) ↔ CountableSupClosed s
-    unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.to_dual
-        Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    preimage-to_dual ⦃leα⦄ = (λ h. CountableSupClosed.mk ⦃leα = _⦄ (IsGlb-mem ⦃leα = _⦄ h),
-        λ h. mk ⦃leα = _⦄ (CountableSupClosed.IsLub-mem ⦃leα = _⦄ h))
+    pub mk-CovBy-mk_iff_right : {a : α} {b₁ b₂ : β} → （ a ， b₁ ） ⋖ (a, b₂) ↔ b₁ ⋖ b₂
+    mk-CovBy-mk_iff_right =
+        simp (CovBy.iff_WCovBy-and-lt, mk-WCovBy-mk_iff_right, mk-lt-mk_iff_right) Iff.rfl
 
-pub mod CountableSupClosed where
-  pub preimage-to_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set (α ᵒᵈ)}
-      → CountableSupClosed (OrderDual.to_dual· ⁻¹' s) ↔ CountableInfClosed s
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.to_dual
-      Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  preimage-to_dual ⦃leα⦄ = (λ h. CountableInfClosed.mk ⦃leα = _⦄ (IsLub-mem ⦃leα = _⦄ h),
-      λ h. mk ⦃leα = _⦄ (CountableInfClosed.IsGlb-mem ⦃leα = _⦄ h))
+    pub mk-WCovBy-mk_iff :
+        {a₁ a₂ : α} {b₁ b₂ : β} → （ a₁ ， b₁ ） ⩿ (a₂, b₂) ↔ a₁ ⩿ a₂ × b₁ ≡ b₂ ∨₁ b₁ ⩿ b₂ × a₁ ≡ a₂
+    mk-WCovBy-mk_iff {a₁} {a₂} {b₁} {b₂} =
+        (λ h.
+            or_elim (fst-eq-or-snd-eq_of_WCovBy h)
+              (λ e.
+                or_inr (mk-WCovBy-mk_iff_right.0 (subst (λ z. （ z ， b₁ ） ⩿ （ a₂ ， b₂ ）) e h), e))
+              λ e. or_inl (mk-WCovBy-mk_iff_left.0 (subst (λ z. （ a₁ ， z ） ⩿ （ a₂ ， b₂ ）) e h), e),
+          λ o.
+            or_elim o
+              (λ (h, e). subst (λ z. （ a₁ ， b₁ ） ⩿ （ a₂ ， z ）) e (mk-WCovBy-mk_iff_left.1 h))
+              λ (h, e). subst (λ z. （ a₁ ， b₁ ） ⩿ （ z ， b₂ ）) e (mk-WCovBy-mk_iff_right.1 h))
 
-pub mod CountableInfClosed where
-  pub preimage-of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
-      → CountableInfClosed (OrderDual.of_dual· ⁻¹' s) ↔ CountableSupClosed s
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.of_dual
-      Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  preimage-of_dual ⦃leα⦄ = (λ h. CountableSupClosed.mk ⦃leα = _⦄ (IsGlb-mem ⦃leα = _⦄ h),
-      λ h. mk ⦃leα = _⦄ (CountableSupClosed.IsLub-mem ⦃leα = _⦄ h))
+    pub mk-CovBy-mk_iff :
+        {a₁ a₂ : α} {b₁ b₂ : β} → （ a₁ ， b₁ ） ⋖ (a₂, b₂) ↔ a₁ ⋖ a₂ × b₁ ≡ b₂ ∨₁ b₁ ⋖ b₂ × a₁ ≡ a₂
+    mk-CovBy-mk_iff {a₁} {a₂} {b₁} {b₂} =
+        (λ h.
+            or_elim (fst-eq-or-snd-eq_of_WCovBy (CovBy.wcov_by h))
+              (λ e. or_inr (mk-CovBy-mk_iff_right.0 (subst (λ z. （ z ， b₁ ） ⋖ （ a₂ ， b₂ ）) e h), e))
+              λ e. or_inl (mk-CovBy-mk_iff_left.0 (subst (λ z. （ a₁ ， z ） ⋖ （ a₂ ， b₂ ）) e h), e),
+          λ o.
+            or_elim o (λ (h, e). subst (λ z. （ a₁ ， b₁ ） ⋖ （ a₂ ， z ）) e (mk-CovBy-mk_iff_left.1 h))
+              λ (h, e). subst (λ z. （ a₁ ， b₁ ） ⋖ （ z ， b₂ ）) e (mk-CovBy-mk_iff_right.1 h))
 
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
-    pub preimage-of_dual : CountableSupClosed (OrderDual.of_dual· ⁻¹' s) ↔ CountableInfClosed s
-    unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.of_dual
-        Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    preimage-of_dual = (λ h. CountableInfClosed.mk ⦃leα = _⦄ (IsLub-mem ⦃leα = _⦄ h),
-        λ h. mk ⦃leα = _⦄ (CountableInfClosed.IsGlb-mem ⦃leα = _⦄ h))
+    pub WCovBy-iff : {x y : α × β} → x ⩿ y ↔ x.0 ⩿ y.0 × x.1 ≡ y.1 ∨₁ x.1 ⩿ y.1 × x.0 ≡ y.0
+    WCovBy-iff = mk-WCovBy-mk_iff
 
-    pub dual : CountableSupClosed s → CountableInfClosed (OrderDual.of_dual· ⁻¹' s)
-    dual h = CountableInfClosed.preimage-of_dual.1 h
+    pub CovBy-iff : {x y : α × β} → x ⋖ y ↔ x.0 ⋖ y.0 × x.1 ≡ y.1 ∨₁ x.1 ⋖ y.1 × x.0 ≡ y.0
+    CovBy-iff = mk-CovBy-mk_iff
 
-pub mod CountableInfClosed where
-  pub dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
-      → CountableInfClosed s
-      → CountableSupClosed (OrderDual.of_dual· ⁻¹' s)
-  dual h = CountableSupClosed.preimage-of_dual.1 h
+    pub CovBy-iffᵖ : {x y : α × β} → x ⋖ᵖ y ≡ x.0 ⋖ᵖ y.0 ∧ᵖ x.1 ≡ᵖ y.1 ∨ᵖ x.1 ⋖ᵖ y.1 ∧ᵖ x.0 ≡ᵖ y.0
+    CovBy-iffᵖ {x} {y} = eqv (CovBy-iff {x = x} {y = y})
+
+pub mod WCovBy where
+  pub eval {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃oα : (i : ι) → Preorder (α i)⦄ {a b : (i : ι) → α i} (h : a ⩿ b) (i : ι)
+      → a i ⩿ b i
+  unfolding ◌≤ᵖ◌
+  eval {α} {a} {b} h i =
+      let (hab, hc) = WCovBy.unfold h in
+      fold (hab ⬝ i,
+        λ c h₁ h₂.
+          let hcb : Function.update ⦃dα = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄ a i c ≤ b =
+            (update-le_iff {π = α} ⦃dι = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄).1
+              (Root.le_of_lt h₂, λ j _. hab ⬝ j) in
+          hc (Function.update ⦃dα = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄ a i c)
+            ((lt-update_self_iff ⦃dι = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄).1 h₁)
+            (lt_of_le-not-ge hcb λ hb.
+              not-le_of_gt h₂
+                ((le-update_iff {π = α} ⦃dι = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄).0 hb).0))
+
+pub mod Pi where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    pub exists_forall_AntisymmRel_of_CovBy {κ} :
+        {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+        {a b : (i : ι) → α i} (h : a ⋖ b)
+        → ∃ λ (i : ι). (j : ι) → j ≢ i → AntisymmRel ◌≤ᵖ◌ (a j) (b j)
+    unfolding AntisymmRelᵖ ◌∧ᵖ◌ ◌≤ᵖ◌
+    exists_forall_AntisymmRel_of_CovBy {α} {a} {b} h =
+        let hu = CovBy.unfold h in
+        let hl = lt_def.0 hu.0 in
+        let d : DecidableEq ι = λ x y. Classical.prop_decidable (x ≡ᵖ y) in
+        obtain hl.1 λ i hi. ∣ (i,
+          λ j hj.
+            let bja : b j ≤ a j = suppose_not λ n.
+              hu.1 (Function.update ⦃dα = d⦄ a i (b i))
+                (lt_def.1 ((le-update_self_iff {π = α} ⦃dι = d⦄).1 (le_of_lt hi),
+                  ∣ (i, rw (Function.update_self ⦃dα = d⦄ i (b i) a) hi) ∣₁))
+                (lt_def.1 ((update-le_iff {π = α} ⦃dι = d⦄).1 (Std.le_refl (b i), λ k _. hl.0 ⬝ k),
+                  ∣ (j,
+                    rw (Function.update_of_ne ⦃dα = d⦄ hj (b i) a)
+                      (lt_iff_le-not-ge.1 (hl.0 ⬝ j, n))) ∣₁)) in
+            in_and (hl.0 ⬝ j) bja) ∣₁
+
+    pub exists_forall_AntisymmRel_of_WCovBy {κ} :
+        {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+        ⦃neι : Nonempty ι⦄ {a b : (i : ι) → α i} (h : a ⩿ b)
+        → ∃ λ (i : ι). (j : ι) → j ≢ i → AntisymmRel ◌≤ᵖ◌ (a j) (b j)
+    unfolding AntisymmRelᵖ ◌≤ᵖ◌
+    exists_forall_AntisymmRel_of_WCovBy ⦃neι⦄ h =
+        or_elim (WCovBy.iff_CovBy-or-le-and-le.0 h) exists_forall_AntisymmRel_of_CovBy
+          λ pq. nonempty_elim neι λ i. ∣ (i, λ j _. in_and (pq.0 ⬝ j) (pq.1 ⬝ j)) ∣₁
+
+    -- A characterization of the `WCovBy` relation in products of preorders. See `Pi.WCovBy-iff` for
+    -- the (more common) version in products of partial orders.
+    pub WCovBy-iff_AntisymmRel {κ} :
+        {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+        ⦃neι : Nonempty ι⦄ {a b : (i : ι) → α i}
+        → a ⩿ b ↔ ∃ λ (i : ι). a i ⩿ b i × ((j : ι) → j ≢ i → AntisymmRel ◌≤ᵖ◌ (a j) (b j))
+    unfolding ◌≤ᵖ◌
+    WCovBy-iff_AntisymmRel {a} {b} =
+        (λ h. ∥∥₁_map (exists_forall_AntisymmRel_of_WCovBy h) λ (i, hi). (i, (WCovBy.eval h i, hi)),
+          λ e. obtain e λ i p.
+            WCovBy.fold
+              (in_all λ j.
+                  or_elim (eq-or-ne j i)
+                    (λ e'. subst (λ k. El (a k ≤ᵖ b k)) (sym e') (WCovBy.unfold p.0).0)
+                    λ n. (AntisymmRel.unfold (p.1 j n)).0,
+                λ c hac hcb.
+                  (WCovBy.unfold p.0).1 (c i)
+                    (obtain (lt_def.0 hac).1 λ k hk.
+                      or_elim (eq-or-ne k i) (λ e'. subst (λ m. a m < c m) e' hk)
+                        λ n. absurd (
+                          not-le_of_gt (lt_of_AntisymmRel_of_lt (AntisymmRel.symm (p.1 k n)) hk)
+                            ((lt_def.0 hcb).0 ⬝ k)))
+                    (obtain (lt_def.0 hcb).1 λ k hk.
+                      or_elim (eq-or-ne k i) (λ e'. subst (λ m. c m < b m) e' hk)
+                        λ n. absurd (
+                          not-le_of_gt (lt_of_lt_of_AntisymmRel hk (AntisymmRel.symm (p.1 k n)))
+                            ((lt_def.0 hac).0 ⬝ k)))))
+
+    -- A characterization of the `CovBy` relation in products of preorders. See `Pi.CovBy-iff` for
+    -- the (more common) version in products of partial orders.
+    pub CovBy-iff_AntisymmRel {κ} :
+        {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+        {a b : (i : ι) → α i}
+        → a ⋖ b ↔ ∃ λ (i : ι). a i ⋖ b i × ((j : ι) → j ≢ i → AntisymmRel ◌≤ᵖ◌ (a j) (b j))
+    unfolding AntisymmRelᵖ ◌∧ᵖ◌ ◌≤ᵖ◌
+    CovBy-iff_AntisymmRel {a} {b} =
+        (λ h. obtain (lt_def.0 (CovBy.unfold h).0).1 λ j hj.
+            obtain (exists_forall_AntisymmRel_of_WCovBy ⦃neι = Nonempty.intro j⦄ (CovBy.wcov_by h))
+              λ i hi.
+                by_em (i ≡ j)
+                  (λ e'. ∣ (j, (CovBy.iff_WCovBy-and-lt.1 (WCovBy.eval (CovBy.wcov_by h) j, hj),
+                    λ k nk. hi k λ q. nk (q ∙ e'))) ∣₁)
+                  λ n. absurd (not-lt_of_ge (out_and (hi j (Ne.symm n))).1 hj),
+          λ e. obtain e λ i p.
+            CovBy.iff_WCovBy-and-lt.1
+              ((WCovBy-iff_AntisymmRel ⦃neι = Nonempty.intro i⦄).1
+                  (∣ (i, (CovBy.wcov_by p.0, p.1)) ∣₁),
+                lt_def.1
+                  (in_all λ j.
+                      or_elim (eq-or-ne j i)
+                        (λ e'.
+                          subst (λ k. El (a k ≤ᵖ b k)) (sym e') (le_of_lt (CovBy.unfold p.0).0))
+                        λ n. (out_and (p.1 j n)).0,
+                    ∣ (i, (CovBy.unfold p.0).0) ∣₁)))
+
+    mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+        ⦃oα : (i : ι) → PartialOrder (α i)⦄ where
+      pub exists_forall_eq_of_CovBy :
+          {a b : (i : ι) → α i} (h : a ⋖ b) → ∃ λ (i : ι). (j : ι) → j ≢ i → a j ≡ b j
+      exists_forall_eq_of_CovBy h =
+          ∥∥₁_map (exists_forall_AntisymmRel_of_CovBy h)
+            λ (i, hi). (i, λ j hj. AntisymmRel.eq (hi j hj))
+
+      pub exists_forall_eq_of_WCovBy : ⦃neι : Nonempty ι⦄ {a b : (i : ι) → α i} (h : a ⩿ b)
+          → ∃ λ (i : ι). (j : ι) → j ≢ i → a j ≡ b j
+      exists_forall_eq_of_WCovBy h =
+          ∥∥₁_map (exists_forall_AntisymmRel_of_WCovBy h)
+            λ (i, hi). (i, λ j hj. AntisymmRel.eq (hi j hj))
+
+      pub WCovBy-iff : ⦃neι : Nonempty ι⦄ {a b : (i : ι) → α i}
+          → a ⩿ b ↔ ∃ λ (i : ι). a i ⩿ b i × ((j : ι) → j ≢ i → a j ≡ b j)
+      WCovBy-iff = Iff.trans WCovBy-iff_AntisymmRel (simp (AntisymmRel.iff_eq, Iff.trunc) Iff.rfl)
+
+      pub CovBy-iff :
+          {a b : (i : ι) → α i} → a ⋖ b ↔ ∃ λ (i : ι). a i ⋖ b i × ((j : ι) → j ≢ i → a j ≡ b j)
+      CovBy-iff = Iff.trans CovBy-iff_AntisymmRel (simp (AntisymmRel.iff_eq, Iff.trunc) Iff.rfl)
+
+    mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+        ⦃oα : (i : ι) → PartialOrder (α i)⦄ where
+      pub WCovBy-iff_exists_right_eq : ⦃neι : Nonempty ι⦄ ⦃dι : DecidableEq ι⦄ {a b : (i : ι) → α i}
+          → a ⩿ b ↔ ∃₂ λ (i : ι) (x : α i). a i ⩿ x × b ≡ Function.update a i x
+      WCovBy-iff_exists_right_eq {a} {b} =
+          Iff.trans WCovBy-iff
+            (λ e. ∥∥₁_map e λ (i, p).
+                (i, ∣ (b i, (p.0, Function.eq-update_iff.1 (refl, λ x hx. sym (p.1 x hx)))) ∣₁),
+              λ e. obtain e λ i e2. obtain e2 λ x q.
+                let r = Function.eq-update_iff.0 q.1 in
+                ∣ (i, (subst (λ y. a i ⩿ y) (sym r.0) q.0, λ j hj. sym (r.1 j hj))) ∣₁)
+
+      pub CovBy-iff_exists_right_eq : ⦃dι : DecidableEq ι⦄ {a b : (i : ι) → α i}
+          → a ⋖ b ↔ ∃₂ λ (i : ι) (x : α i). a i ⋖ x × b ≡ Function.update a i x
+      CovBy-iff_exists_right_eq {a} {b} =
+          Iff.trans CovBy-iff
+            (λ e. ∥∥₁_map e λ (i, p).
+                (i, ∣ (b i, (p.0, Function.eq-update_iff.1 (refl, λ x hx. sym (p.1 x hx)))) ∣₁),
+              λ e. obtain e λ i e2. obtain e2 λ x q.
+                let r = Function.eq-update_iff.0 q.1 in
+                ∣ (i, (subst (λ y. a i ⋖ y) (sym r.0) q.0, λ j hj. sym (r.1 j hj))) ∣₁)
+
+      pub WCovBy-iff_exists_left_eq : ⦃neι : Nonempty ι⦄ ⦃dι : DecidableEq ι⦄ {a b : (i : ι) → α i}
+          → a ⩿ b ↔ ∃₂ λ (i : ι) (x : α i). x ⩿ b i × a ≡ Function.update b i x
+      WCovBy-iff_exists_left_eq {a} {b} =
+          Iff.trans WCovBy-iff
+            (λ p. obtain p λ i q. ∣ (i, ∣ (a i, (q.0, Function.eq-update_iff.1 (refl, q.1))) ∣₁) ∣₁,
+              λ p. obtain p λ i q. obtain q λ x r. ∣ (i, (rw (r.1, Function.update_self) r.0,
+                λ j n. rw r.1 (Function.update_of_ne n x b))) ∣₁)
+
+      pub CovBy-iff_exists_left_eq : ⦃dι : DecidableEq ι⦄ {a b : (i : ι) → α i}
+          → a ⋖ b ↔ ∃₂ λ (i : ι) (x : α i). x ⋖ b i × a ≡ Function.update b i x
+      CovBy-iff_exists_left_eq {a} {b} =
+          Iff.trans CovBy-iff
+            (λ p. obtain p λ i q. ∣ (i, ∣ (a i, (q.0, Function.eq-update_iff.1 (refl, q.1))) ∣₁) ∣₁,
+              λ p. obtain p λ i q. obtain q λ x r. ∣ (i, (rw (r.1, Function.update_self) r.0,
+                λ j n. rw r.1 (Function.update_of_ne n x b))) ∣₁)
+
+pub mod WithBot where
+  pub coe-CovBy-coe {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a b : α} → ↑⊥ b ⋖ ↑⊥ a ↔ b ⋖ a
+  unfolding some
+  coe-CovBy-coe {α} {a} {b} =
+      (λ h. CovBy.fold (coe-lt-coe.0 (CovBy.unfold h).0,
+          λ c h1 h2. (CovBy.unfold h).1 (↑⊥ c) (coe-lt-coe.1 h1) (coe-lt-coe.1 h2)),
+        λ h. CovBy.fold (coe-lt-coe.1 (CovBy.unfold h).0, g h))
+    where
+      g : (H : CovBy b a) (c : WithBot α) → ↑⊥ b < c → ¬ c < ↑⊥ a
+      g H none h1 _ = not-lt-bot _ h1
+      g H (Root.some c) h1 h2 = (CovBy.unfold H).1 c (coe-lt-coe.0 h1) (coe-lt-coe.0 h2)
+
+pub mod WithTop where
+  pub coe-CovBy-coe {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a b : α} → ↑⊤ a ⋖ ↑⊤ b ↔ a ⋖ b
+  coe-CovBy-coe =
+      (λ h. CovBy.fold (coe-lt-coe.0 (CovBy.unfold h).0,
+          λ c h1 h2. (CovBy.unfold h).1 (↑⊤ c) (coe-lt-coe.1 h1) (coe-lt-coe.1 h2)),
+        λ h. CovBy.fold (coe-lt-coe.1 (CovBy.unfold h).0,
+          rec_top_coe (λ _. not-top-lt _)
+            λ c h1 h2. (CovBy.unfold h).1 c (coe-lt-coe.0 h1) (coe-lt-coe.0 h2)))
+
+pub mod WithBot where
+  pub not-bot-CovBy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ ⦃nmoα : NoMinOrder α⦄ {a : WithBot α} → ¬ ⊥ₒ ⋖ a
+  not-bot-CovBy h =
+      let (hlt, hc) = CovBy.unfold h in
+      obtain (ne-bot_iff_exists.0 (bot-lt_iff_ne-bot.0 hlt)) λ b e.
+        obtain (exists_lt b)
+          λ c hbc. hc (↑⊥ c) (bot-lt-coe c) (subst (λ z. ↑⊥ c < z) e (coe-lt-coe.1 hbc))
+
+pub mod WithTop where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ where
+    pub not-CovBy-top : ⦃nmoα : NoMaxOrder α⦄ {a : WithTop α} → ¬ a ⋖ ⊤
+    not-CovBy-top h =
+        let (hlt, hc) = CovBy.unfold h in
+        obtain (ne-top_iff_exists.0 (lt-top_iff_ne-top.0 hlt)) λ b e.
+          obtain (exists_gt b) λ c hbc. hc (↑⊤ c) (rw (← e) (coe-lt-coe.1 hbc)) (coe-lt-top c)
+
+    pub not-top-CovBy : {a : WithTop α} → ¬ ⊤ ⋖ a
+    unfolding CovByᵖ ⊤ᵖ
+    not-top-CovBy = of_true (simp (not-top-ltᵖ, logicᵖ))
+
+pub mod WithBot where
+  pub not-CovBy-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a : WithBot α} → ¬ a ⋖ ⊥ₒ
+  not-CovBy-bot {a} h = not-lt-bot a (CovBy.lt h)
+
+pub mod WithTop where
+  pub coe-WCovBy-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} → ↑⊤ a ⩿ ↑⊤ b ↔ a ⩿ b
+  coe-WCovBy-coe =
+      (λ h. WCovBy.fold (coe-le-coe.0 (WCovBy.unfold h).0,
+          λ c h1 h2. (WCovBy.unfold h).1 (↑⊤ c) (coe-lt-coe.1 h1) (coe-lt-coe.1 h2)),
+        λ h. WCovBy.fold (coe-le-coe.1 (WCovBy.unfold h).0,
+          rec_top_coe (λ _. not-top-lt _)
+            λ c h1 h2. (WCovBy.unfold h).1 c (coe-lt-coe.0 h1) (coe-lt-coe.0 h2)))
+
+pub mod WithBot where
+  pub coe-WCovBy-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} → ↑⊥ b ⩿ ↑⊥ a ↔ b ⩿ a
+  unfolding some
+  coe-WCovBy-coe {α} {a} {b} =
+      (λ h. WCovBy.fold (coe-le-coe.0 (WCovBy.unfold h).0,
+          λ c h1 h2. (WCovBy.unfold h).1 (↑⊥ c) (coe-lt-coe.1 h1) (coe-lt-coe.1 h2)),
+        λ h. WCovBy.fold (coe-le-coe.1 (WCovBy.unfold h).0, g h))
+    where
+      g : (H : WCovBy b a) (c : WithBot α) → ↑⊥ b < c → ¬ c < ↑⊥ a
+      g H none h1 _ = not-lt-bot _ h1
+      g H (Root.some c) h1 h2 = (WCovBy.unfold H).1 c (coe-lt-coe.0 h1) (coe-lt-coe.0 h2)
+
+pub mod WithTop where
+  pub CovBy-top_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : WithTop α}
+      → a ⋖ ⊤ ↔ ∃ λ (b : α). a ≡ ↑⊤ b × IsMax b
+  CovBy-top_iff {α} {a} =
+      (rec_top_coe {C = λ x. x ⋖ ⊤ → ∃ λ (b : α). x ≡ ↑⊤ b × IsMax b}
+          (λ g. absurd (not-top-lt ⊤ (CovBy.lt g)))
+          (λ x g. ∣ (x, (refl,
+            IsMax.iff_forall_not-lt.1
+              λ c hc. (CovBy.unfold g).1 (↑⊤ c) (coe-lt-coe.1 hc) (coe-lt-top c))) ∣₁)
+          a,
+        λ p. obtain p λ x q. rw q.0 (
+          CovBy.fold (coe-lt-top x,
+            rec_top_coe (λ _. not-top-lt _)
+              λ c h1 _. IsMax.iff_forall_not-lt.0 q.1 c (coe-lt-coe.0 h1))))
+
+pub mod WithBot where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : WithBot α} where
+    pub bot-CovBy_iff : ⊥ₒ ⋖ a ↔ ∃ λ (b : α). a ≡ ↑⊥ b × IsMin b
+    bot-CovBy_iff =
+        (rec_bot_coe {C = λ y. ⊥ₒ ⋖ y → ∃ λ b. y ≡ ↑⊥ b × IsMin b}
+            (λ g. absurd ((lt_self_iff_false ⊥ₒ).0 (CovBy.unfold g).0))
+            (λ x g. ∣ (x, (refl,
+              IsMin.iff_forall_not-lt.1
+                λ c hc. (CovBy.unfold g).1 (↑⊥ c) (bot-lt-coe c) (coe-lt-coe.1 hc))) ∣₁)
+            a,
+          λ p. obtain p λ x q. rw q.0 (
+            CovBy.fold (bot-lt-coe x,
+              rec_bot_coe (λ h1 _. (lt_self_iff_false ⊥ₒ).0 h1)
+                λ c _ h2. IsMin.iff_forall_not-lt.0 q.1 c (coe-lt-coe.0 h2))))
+
+    pub bot-WCovBy_iff : ⊥ₒ ⩿ a ↔ a ≡ ⊥ₒ ∨₁ ∃ λ (b : α). a ≡ ↑⊥ b × IsMin b
+    bot-WCovBy_iff =
+        Iff.trans WCovBy.iff_CovBy-or-le-and-le
+          (λ h. or_elim h (λ c. or_inr (bot-CovBy_iff.0 c)) λ l. or_inl (le-bot_iff.0 l.1),
+            λ h.
+              or_elim h (λ e. or_inr (bot-le, rw e (le-bot_iff.1 refl)))
+                λ c. or_inl (bot-CovBy_iff.1 c))
+
+pub mod WithTop where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    pub WCovBy-top_iff : {a : WithTop α} → a ⩿ ⊤ ↔ a ≡ ⊤ ∨₁ ∃ λ (b : α). a ≡ ↑⊤ b × IsMax b
+    WCovBy-top_iff =
+        Iff.trans WCovBy.iff_CovBy-or-le-and-le
+          (λ h. or_elim h (λ c. or_inr (CovBy-top_iff.0 c)) λ l. or_inl (top-le_iff.0 l.1),
+            λ h.
+              or_elim h (λ e. or_inr (le-top, rw e (top-le_iff.1 refl)))
+                λ c. or_inl (CovBy-top_iff.1 c))
+
+    pub coe-CovBy-top : {a : α} → ↑⊤ a ⋖ ⊤ ↔ IsMax a
+    coe-CovBy-top {a} =
+        Iff.trans CovBy.iff_Ioo-eq
+          (λ h. Set.Ioi-eq-empty_iff.0 (Set.image-eq-empty.0 (rw (← image-coe-Ioi) at h.1)),
+            λ m. (coe-lt-top a,
+              rw (← image-coe-Ioi) (Set.image-eq-empty.1 (Set.Ioi-eq-empty_iff.1 m))))
+
+pub mod WithBot where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : α} where
+    pub bot-CovBy-coe : ⊥ₒ ⋖ ↑⊥ a ↔ IsMin a
+    bot-CovBy-coe =
+        Iff.trans CovBy.iff_Ioo-eq
+          (λ h. Set.Iio-eq-empty_iff.0 (Set.image-eq-empty.0 (rw (← image-coe-Iio) at h.1)),
+            λ m. (bot-lt-coe a,
+              rw (← image-coe-Iio) (Set.image-eq-empty.1 (Set.Iio-eq-empty_iff.1 m))))
+
+    pub bot-WCovBy-coe : ⊥ₒ ⩿ ↑⊥ a ↔ IsMin a
+    bot-WCovBy-coe =
+        Iff.trans WCovBy.iff_Ioo-eq
+          (λ h. Set.Iio-eq-empty_iff.0 (Set.image-eq-empty.0 (rw (← image-coe-Iio) at h.1)),
+            λ m. (bot-le, rw (← image-coe-Iio) (Set.image-eq-empty.1 (Set.Iio-eq-empty_iff.1 m))))
+
+pub mod WithTop where
+  pub coe-WCovBy-top {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : α} → ↑⊤ a ⩿ ⊤ ↔ IsMax a
+  coe-WCovBy-top =
+      Iff.trans WCovBy.iff_Ioo-eq
+        (λ h. Set.Ioi-eq-empty_iff.0 (Set.image-eq-empty.0 (rw (← image-coe-Ioi) at h.1)),
+          λ m. (le-top, rw (← image-coe-Ioi) (Set.image-eq-empty.1 (Set.Ioi-eq-empty_iff.1 m))))
+
+pub mod WithBot where
+  pub not-bot-WCovBy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α} → ¬ ⊥ₒ ⩿ ↑⊥ a
+  not-bot-WCovBy {a} h = not-IsMin a (bot-WCovBy-coe.0 h)
+
+pub mod WithTop where
+  pub not-coe-WCovBy-top {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} → ¬ ↑⊤ a ⩿ ⊤
+  not-coe-WCovBy-top {a} h = not-IsMax a (coe-WCovBy-top.0 h)
+
+pub mod WithBot where
+  pub not-WCovBy-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : α} → ¬ ↑⊥ a ⩿ ⊥ₒ
+  not-WCovBy-bot h = coe-ne-bot (le-bot_iff.0 (WCovBy.bot_iff.0 h))
+
+pub mod WithTop where
+  pub not-top-WCovBy-coe {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a : α} → ¬ ⊤ ⩿ ↑⊤ a
+  not-top-WCovBy-coe h = coe-ne-top (top-le_iff.0 (top-WCovBy_iff.0 h))
 
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  -- ### Closure
+  pub exists_CovBy_of_WellFoundedLt :
+      ⦃wf : WellFoundedLt α⦄ {a : α} (h : ¬ IsMax a) → ∃ λ (a' : α). a ⋖ a'
+  unfolding Set Set.Ioi Set.Nonemptyᵖ ◌∈ᵖ◌
+  exists_CovBy_of_WellFoundedLt ⦃wf⦄ {a} h =
+      ∣ (WellFounded.min WellFounded.lt (Set.Ioi a) (in_exists (not-IsMax_iff.0 h)),
+        CovBy.fold (WellFounded.min-mem WellFounded.lt (Set.Ioi a) (in_exists (not-IsMax_iff.0 h)),
+          λ a'. WellFounded.not-lt-min wf (Set.Ioi a))) ∣₁
 
-  pub countable_sup_closure-countable_sup_closed : (s : Set α)
-      → CountableSupClosed (
-          set_of λ (a : α).
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLubᵖ A a)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_sup_closure-countable_sup_closed s = CountableSupClosed.mk λ A hA hne hc x hx.
-      let B : ↥ A → Set α = λ i. Classical.choose (hA ⬝ i.0 ⬝ i.1) in
-      let sp : (i : ↥ A)
-          → El (
-              ∃ᵖ λ (_ : El (B i ⊆ᵖ s)).
-                ∃ᵖ λ (_ : Set.Nonempty (B i)). ∃ᵖ λ (_ : Set.Countable (B i)). IsLubᵖ (B i) i.0) =
-        λ i. Classical.choose_spec (hA ⬝ i.0 ⬝ i.1) in
-      let h1 : (i : ↥ A) → B i ⊆ s = λ i. obtain (out_ex (sp i)) λ h _. h in
-      let h2 : (i : ↥ A) → Set.Nonempty (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ h _. h in
-      let h3 : (i : ↥ A) → Set.Countable (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ h _. h in
-      let h4 : (i : ↥ A) → IsLub (B i) i.0 =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ _ h. h in
-      in_ex (⋃ B) (
-        in_ex (Set.i_union-subset_iff.1 h1) (
-          in_ex
-            (Set.Nonempty.i_union.1
-              (∥∥₁_map (Set.Nonempty.unfold hne) λ (a, ha). ((a, ha), h2 (a, ha))))
-            (in_ex (Set.Countable.i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ h3)
-              ((IsLub.i_union_iff_of_IsLub h4 x).0 (rw Subtype.range-coe-Subtype hx)))))
-
-  -- Every set generates a set closed under countable supremum.
-  unfoldable pub countable_sup_closure : ClosureOperator (Set α)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_sup_closure =
-      ClosureOperator.of_pred
-        (λ s.
-          set_of λ a.
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLubᵖ A a)
-        CountableSupClosedᵖ
-        (λ s. Set.Subset.fold λ x hxs. in_ex ｛ x ｝ˢ (
-          in_ex ((Set.singleton-subset_iff {s = s}).1 hxs)
-            (in_ex (Set.singleton-Nonempty x) (in_ex (Set.Countable.singleton x) IsLub.singleton))))
-        (recode countable_sup_closure-countable_sup_closed)
-        λ s t hst ht. Set.Subset.fold λ a x. obtain (out_ex x) λ A h. obtain (out_ex h) λ hAs h.
-          obtain (out_ex h) λ hA_ne h. obtain (out_ex h) λ hA_c hA_lub.
-            (dec {P = CountableSupClosed t} ht).is_lub_mem' A
-              (le_trans {a = A} {b = s} {c = t} hAs hst) hA_ne hA_c a hA_lub
-
-  pub countable_inf_closure-countable_inf_closed : (s : Set α)
-      → CountableInfClosed (
-          set_of λ (a : α).
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlbᵖ A a)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_inf_closure-countable_inf_closed s = CountableInfClosed.mk λ t hA hne hc x hx.
-      let B : ↥ t → Set α = λ i. Classical.choose (hA ⬝ i.0 ⬝ i.1) in
-      let sp : (i : ↥ t)
-          → El (
-              ∃ᵖ λ (_ : El (B i ⊆ᵖ s)).
-                ∃ᵖ λ (_ : Set.Nonempty (B i)). ∃ᵖ λ (_ : Set.Countable (B i)). IsGlbᵖ (B i) i.0) =
-        λ i. Classical.choose_spec (hA ⬝ i.0 ⬝ i.1) in
-      let h1 : (i : ↥ t) → El (B i ⊆ᵖ s) = λ i. obtain (out_ex (sp i)) λ h _. h in
-      let h2 : (i : ↥ t) → Set.Nonempty (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ h _. h in
-      let h3 : (i : ↥ t) → Set.Countable (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ h _. h in
-      let h4 : (i : ↥ t) → IsGlb (B i) i.0 =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ _ h. h in
-      in_ex (⋃ B) (
-        in_ex (Set.i_union-subset_iff.1 h1) (
-          in_ex
-            (Set.Nonempty.i_union.1
-              (∥∥₁_map (Set.Nonempty.unfold hne) λ (a, ha). ((a, ha), h2 (a, ha))))
-            (in_ex (Set.Countable.i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ h3)
-              ((IsGlb.i_union_iff_of_IsGlb h4 x).0 (rw Subtype.range-coe-Subtype hx)))))
-
-  -- Every set generates a set closed under countable infimum.
-  unfoldable pub countable_inf_closure : ClosureOperator (Set α)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_inf_closure =
-      ClosureOperator.of_pred
-        (λ s.
-          set_of λ a.
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlbᵖ A a)
-        CountableInfClosedᵖ
-        (λ s. Set.Subset.fold λ x hxs. in_ex ｛ x ｝ˢ (
-          in_ex ((Set.singleton-subset_iff {s = s}).1 hxs)
-            (in_ex (Set.singleton-Nonempty x) (in_ex (Set.Countable.singleton x) IsGlb.singleton))))
-        (recode countable_inf_closure-countable_inf_closed)
-        λ s t hst ht. Set.Subset.fold λ a x. obtain (out_ex x) λ A h. obtain (out_ex h) λ hAs h.
-          obtain (out_ex h) λ hA h. obtain (out_ex h) λ hc hg.
-            (dec {P = CountableInfClosed t} ht).is_glb_mem' A
-              (le_trans {a = A} {b = s} {c = t} hAs hst) hA hc a hg
-
-  pub subset-countable_sup_closure : {s : Set α} → s ⊆ ⟦ countable_sup_closure ⟧ s
-  subset-countable_sup_closure = ClosureOperator.le-closure _ _
-
-  pub subset-countable_inf_closure : {s : Set α} → s ⊆ ⟦ countable_inf_closure ⟧ s
-  subset-countable_inf_closure = ClosureOperator.le-closure _ _
-
-  pub countable_inf_closure-min :
-      {s t : Set α} (hst : s ⊆ t) (ht : CountableInfClosed t) → ⟦ countable_inf_closure ⟧ s ⊆ t
-  unfolding ClosureOperator.of_pred countable_inf_closure
-  countable_inf_closure-min hst ht = ClosureOperator.closure-min {α = Set α} hst (enc ht)
-
-  pub countable_sup_closure-min :
-      {s t : Set α} (hst : s ⊆ t) (ht : CountableSupClosed t) → ⟦ countable_sup_closure ⟧ s ⊆ t
-  unfolding ClosureOperator.of_pred countable_sup_closure
-  countable_sup_closure-min hst ht = ClosureOperator.closure-min {α = Set α} hst (enc ht)
-
-  pub countable_inf_closure_mono : Monotone ⟦ countable_inf_closure ⟧
-  unfolding DFunLike.coe
-  countable_inf_closure_mono = OrderHom.mono countable_inf_closure.to_order_hom
-
-  pub countable_sup_closure_mono : Monotone ⟦ countable_sup_closure ⟧
-  unfolding DFunLike.coe
-  countable_sup_closure_mono = OrderHom.mono countable_sup_closure.to_order_hom
-
-  pub countable_sup_closure_mono-gcongr :
-      {a b : Set α} → a ⊆ b → ⟦ countable_sup_closure ⟧ a ⊆ ⟦ countable_sup_closure ⟧ b
-  countable_sup_closure_mono-gcongr {a} {b} h = Monotone.unfold countable_sup_closure_mono a b h
-
-  pub countable_inf_closure_mono-gcongr :
-      {a b : Set α} → a ⊆ b → ⟦ countable_inf_closure ⟧ a ⊆ ⟦ countable_inf_closure ⟧ b
-  countable_inf_closure_mono-gcongr {a} {b} h = Monotone.unfold countable_inf_closure_mono a b h
-
-  pub countable_sup_closure-eq_self :
-      {s : Set α} → ⟦ countable_sup_closure ⟧ s ≡ s ↔ CountableSupClosed s
-  unfolding ClosureOperator.of_pred DFunLike.coe countable_sup_closure
-  countable_sup_closure-eq_self {s} =
-      Iff.symm (dec_iff (enc_iff (ClosureOperator.IsClosed-iff countable_sup_closure {x = s})))
-
-  pub countable_inf_closure-eq_self :
-      {s : Set α} → ⟦ countable_inf_closure ⟧ s ≡ s ↔ CountableInfClosed s
-  unfolding ClosureOperator.of_pred DFunLike.coe countable_inf_closure
-  countable_inf_closure-eq_self =
-      Iff.trans (Iff.symm (ClosureOperator.IsClosed-iff countable_inf_closure))
-        (λ e. recode e, λ h. recode h)
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_sup_closure : {s : Set α}
-        → CountableSupClosed (⟦ (Up.CountableSupClosed.countable_sup_closure {α = α}) ⟧ s)
-    unfolding ClosureOperator.of_pred Up.CountableSupClosed.countable_sup_closure
-    countable_sup_closure {s} =
-        dec
-          (ClosureOperator.IsClosed-closure (Up.CountableSupClosed.countable_sup_closure {α = α}) s)
-
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_inf_closure : {s : Set α}
-        → CountableInfClosed (⟦ (Up.CountableSupClosed.countable_inf_closure {α = α}) ⟧ s)
-    unfolding ClosureOperator.of_pred Up.CountableSupClosed.countable_inf_closure
-    countable_inf_closure {s} =
-        dec
-          (ClosureOperator.IsClosed-closure (Up.CountableSupClosed.countable_inf_closure {α = α}) s)
-
-  pub countable_inf_closure-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      → CountableInfClosed s
-      → ⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s ≡ s
-  countable_inf_closure-eq h = countable_inf_closure-eq_self.1 h
-
-pub mod CountableSupClosed where
-  pub countable_sup_closure-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      → CountableSupClosed s
-      → ⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s ≡ s
-  countable_sup_closure-eq h = countable_sup_closure-eq_self.1 h
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  pub countable_inf_closure_idem : (s : Set α)
-      → ⟦ countable_inf_closure {α = α} ⟧ (⟦ countable_inf_closure {α = α} ⟧ s)
-        ≡ ⟦ countable_inf_closure {α = α} ⟧ s
-  countable_inf_closure_idem s = ClosureOperator.idempotent _ _
-
-  pub countable_sup_closure_idem : (s : Set α)
-      → ⟦ countable_sup_closure {α = α} ⟧ (⟦ countable_sup_closure {α = α} ⟧ s)
-        ≡ ⟦ countable_sup_closure {α = α} ⟧ s
-  countable_sup_closure_idem s = ClosureOperator.idempotent _ _
-
-  pub countable_inf_closure-eq-s_inter : (s : Set α)
-      → ⟦ countable_inf_closure {α = α} ⟧ s ≡ ⋂₀ (set_of λ t. s ⊆ᵖ t ∧ᵖ CountableInfClosedᵖ t)
-  unfolding Set ◌∈ᵖ◌
-  countable_inf_closure-eq-s_inter s =
-      le_antisymm
-        (countable_inf_closure-min (Set.subset-s_inter_iff.1 λ t h. h ⬝₀) (
-          CountableInfClosed.mk λ t ht n c x g. Set.mem-s_inter.1 λ u' h.
-            CountableInfClosed.IsGlb-mem (dec {P = CountableInfClosed u'} (h ⬝₁)) t
-              (Set.subset-s_inter_iff.0 ht u' h) n c x g))
-        (Set.s_inter-subset_of_mem (dec (
-            in_and (subset-countable_inf_closure {s = s})
-              (enc (CountableInfClosed.countable_inf_closure {s = s})))))
-
-  pub countable_sup_closure-eq-s_inter : (s : Set α)
-      → ⟦ countable_sup_closure {α = α} ⟧ s ≡ ⋂₀ (set_of λ t. s ⊆ᵖ t ∧ᵖ CountableSupClosedᵖ t)
-  unfolding Set ◌∈ᵖ◌
-  countable_sup_closure-eq-s_inter s =
-      le_antisymm
-        (countable_sup_closure-min (Set.subset-s_inter_iff.1 λ t h. h ⬝₀) (
-          CountableSupClosed.mk λ t ht n c x g. Set.mem-s_inter.1 λ u' h.
-            CountableSupClosed.IsLub-mem (dec {P = CountableSupClosed u'} (h ⬝₁)) t
-              (Set.subset-s_inter_iff.0 ht u' h) n c x g))
-        (Set.s_inter-subset_of_mem (dec (
-            in_and (subset-countable_sup_closure {s = s})
-              (enc (CountableSupClosed.countable_sup_closure {s = s})))))
-
-  pub mem-countable_sup_closure_iff : {s : Set α} {a : α}
-      → a ∈ ⟦ countable_sup_closure {α = α} ⟧ s
-        ↔ ∃₄ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLub A a
-  unfolding ClosureOperator.mk₂ ClosureOperator.of_pred DFunLike.coe countable_sup_closure
-  mem-countable_sup_closure_iff = iff_by refl
-
-  pub mem-countable_inf_closure_iff : {s : Set α} {a : α}
-      → a ∈ ⟦ countable_inf_closure {α = α} ⟧ s
-        ↔ ∃₄ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlb A a
-  unfolding ClosureOperator.mk₂ ClosureOperator.of_pred DFunLike.coe countable_inf_closure ◌∈ᵖ◌
-  mem-countable_inf_closure_iff = (dec, enc)
-
-  pub countable_sup_closure-univ : ⟦ countable_sup_closure {α = α} ⟧ Set.univ ≡ Set.univ
-  countable_sup_closure-univ = countable_sup_closure-eq_self.1 CountableSupClosed.univ
-
-  pub countable_inf_closure-univ : ⟦ countable_inf_closure {α = α} ⟧ Set.univ ≡ Set.univ
-  countable_inf_closure-univ = countable_inf_closure-eq_self.1 CountableInfClosed.univ
-
-  pub countable_sup_closure-empty : ⟦ countable_sup_closure {α = α} ⟧ ∅ ≡ ∅
-  countable_sup_closure-empty = countable_sup_closure-eq_self.1 CountableSupClosed.empty
-
-  pub countable_inf_closure-empty : ⟦ countable_inf_closure {α = α} ⟧ ∅ ≡ ∅
-  countable_inf_closure-empty = countable_inf_closure-eq_self.1 CountableInfClosed.empty
-
-  pub lower_bounds-countable_inf_closure :
-      (s : Set α) → lower_bounds (⟦ countable_inf_closure {α = α} ⟧ s) ≡ lower_bounds s
-  unfolding Set lower_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  lower_bounds-countable_inf_closure s =
-      le_antisymm (lower_bounds_mono_Set subset-countable_inf_closure) (
-        dec (
-          Set.Subset.fold λ a h. dec (
-            in_all₂ λ b k. obtain (mem-countable_inf_closure_iff.0 k) λ t p.
-              obtain₃ p
-                λ u' _ _ g. (le-IsGlb_iff g).1 (Set.Subset.unfold (lower_bounds_mono_Set u') a h))))
-
-  pub upper_bounds-countable_sup_closure :
-      (s : Set α) → upper_bounds (⟦ countable_sup_closure {α = α} ⟧ s) ≡ upper_bounds s
-  unfolding Set upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  upper_bounds-countable_sup_closure s =
-      le_antisymm (upper_bounds_mono_Set subset-countable_sup_closure) (
-        Set.Subset.fold λ a ha. in_all₂ λ _ hb.
-          obtain (simp mem-countable_sup_closure_iff at hb) λ t h. obtain₃ h λ hts _ _ ht_lub.
-            let hat : a ∈ upper_bounds t = in_all₂ λ x hx. ha ⬝ x ⬝ Set.Subset.unfold hts x hx in
-            (IsLub.le_iff ht_lub).1 hat)
-
-pub mod IsGlb where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_inf_closure : {s : Set α} {a : α}
-        → IsGlb (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s) a ↔ IsGlb s a
-    unfolding IsGlbᵖ
-    countable_inf_closure {s} = rw ((lower_bounds-countable_inf_closure {α = α}) s) Iff.rfl
-
-pub mod IsLub where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_sup_closure : {s : Set α} {a : α}
-        → IsLub (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s) a ↔ IsLub s a
-    unfolding IsLubᵖ
-    countable_sup_closure {s} = rw ((upper_bounds-countable_sup_closure {α = α}) s) Iff.rfl
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-    ⦃oβ : Preorder β⦄ (s : Set α) (t : Set β) where
-  pub countable_inf_closure-prod :
-      ⟦ countable_inf_closure {α = α × β} ⟧ (s ×ˢ t)
-      ≡ ⟦ countable_inf_closure {α = α} ⟧ s ×ˢ ⟦ countable_inf_closure {α = β} ⟧ t
-  unfolding Set ◌≤ᵖ◌
-  countable_inf_closure-prod =
-      le_antisymm
-        (countable_inf_closure-min
-          (Set.prod_mono (subset-countable_inf_closure {s = s})
-            (subset-countable_inf_closure {s = t}))
-          (CountableInfClosed.prod (CountableInfClosed.countable_inf_closure {s = s})
-            (CountableInfClosed.countable_inf_closure {s = t})))
-        (dec (
-          Set.Subset.fold λ (a, b) h.
-            let p =
-              (Set.mem-prod {α = α} {β = β} {s = ⟦ countable_inf_closure {α = α} ⟧ s}
-                  {t = ⟦ countable_inf_closure {α = β} ⟧ t}).0
-                h in
-            mem-countable_inf_closure_iff.1 (
-              obtain (mem-countable_inf_closure_iff.0 p.0) λ u h. obtain₃ h λ hu hun huc hug.
-                obtain (mem-countable_inf_closure_iff.0 p.1) λ v h. obtain₃ h λ hv hvn hvc hvg.
-                  let hst : u ×ˢ v ⊆ s ×ˢ t = Set.prod_mono (dec hu) (dec hv) in
-                  ∣ (u ×ˢ v,
-                    witness₃ hst (Set.prod-Nonempty_iff.1 (hun, hvn)) (Set.Countable.prod huc hvc)
-                      (IsGlb.prod hun hvn hug hvg)) ∣₁)))
-
-  pub countable_sup_closure-prod :
-      ⟦ countable_sup_closure {α = α × β} ⟧ (s ×ˢ t)
-      ≡ ⟦ countable_sup_closure {α = α} ⟧ s ×ˢ ⟦ countable_sup_closure {α = β} ⟧ t
-  unfolding Set ◌≤ᵖ◌
-  countable_sup_closure-prod =
-      le_antisymm
-        (countable_sup_closure-min
-          (Set.prod_mono subset-countable_sup_closure subset-countable_sup_closure)
-          (CountableSupClosed.prod CountableSupClosed.countable_sup_closure
-            CountableSupClosed.countable_sup_closure))
-        (dec (
-          Set.Subset.fold λ (a, b) h.
-            let p =
-              (Set.mem-prod {s = ⟦◌⟧ (countable_sup_closure {α = α}) s}
-                  {t = ⟦◌⟧ (countable_sup_closure {α = β}) t}).0
-                h in
-            mem-countable_sup_closure_iff.1 (
-              obtain (mem-countable_sup_closure_iff.0 p.0) λ u h. obtain₃ h λ hu hun huc hug.
-                obtain (mem-countable_sup_closure_iff.0 p.1) λ v h. obtain₃ h λ hv hvn hvc hvg.
-                  ∣ (u ×ˢ v,
-                    witness₃ (Set.prod_mono (dec hu) (dec hv)) (Set.prod-Nonempty_iff.1 (hun, hvn))
-                      (Set.Countable.prod huc hvc) (IsLub.prod hun hvn hug hvg)) ∣₁)))
-
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-    ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} {A : ι → α} (hA : (n : ι) → A n ∈ s) where
-  pub i_sup-mem-countable_sup_closure : ⨆ A ∈ ⟦ countable_sup_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_sup-mem-countable_sup_closure =
-      CountableSupClosed.i_sup-mem CountableSupClosed.countable_sup_closure
-        λ n. Set.Subset.unfold subset-countable_sup_closure (A n) (hA n)
-
-  pub i_inf-mem-countable_inf_closure : ⨅ A ∈ ⟦ countable_inf_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_inf-mem-countable_inf_closure =
-      CountableInfClosed.i_inf-mem CountableInfClosed.countable_inf_closure
-        λ n. Set.Subset.unfold subset-countable_inf_closure (A n) (hA n)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub mem-countable_inf_closure_iff_i_inf : ⦃lα : CompleteLattice α⦄ {s : Set α} {a : α}
-      → a ∈ ⟦ countable_inf_closure {α = α} ⟧ s ↔ ∃ λ (t : ℕ → α). ((n : ℕ) → t n ∈ s) × ⨅ t ≡ a
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  mem-countable_inf_closure_iff_i_inf {s} {a} =
-      (λ h. dec (Set.Subset.unfold (countable_inf_closure-min hsub hcl) a h),
-        λ h. obtain h λ t (ht, e). rw (← e) (
-          CountableInfClosed.i_inf-mem CountableInfClosed.countable_inf_closure
-            λ n. Set.Subset.unfold subset-countable_inf_closure (t n) (ht n)))
-    where
-      S : Set α
-      S = Set.of_pred λ x. ∃ᵖ λ (t : ℕ → α). (∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨅ t ≡ᵖ x
-
-      hsub : s ⊆ S
-      hsub =
-          dec
-            (Set.Subset.fold λ x hx. in_ex (λ _. x) (in_and (in_all λ _. hx) (in_eq ci_inf-const)))
-
-      hB : (A : ℕ → α)
-          → ((n : ℕ) → A n ∈ S)
-          → (i : ℕ) → ∃ λ (t : ℕ → α). El ((∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨅ t ≡ᵖ A i)
-      hB A hA i = dec (hA i)
-
-      hcl : CountableInfClosed S
-      hcl = CountableInfClosed.of_i_inf-mem λ A hA.
-          in_ex (λ k. Classical.choose (in_exists (hB A hA (Nat.unpair k).0)) (Nat.unpair k).1)
-            (in_and
-              (in_all λ k.
-                Classical.choose_spec (in_exists (hB A hA (Nat.unpair k).0)) ⬝₀ ⬝ (Nat.unpair k).1)
-              (in_eq (
-                i_inf-unpair (λ i. Classical.choose (in_exists (hB A hA i)))
-                ∙ ap i_inf
-                    (fun_ext λ i. out_eq (Classical.choose_spec (in_exists (hB A hA i)) ⬝₁)))))
-
-  pub mem-countable_sup_closure_iff_i_sup : ⦃lα : CompleteLattice α⦄ {s : Set α} {a : α}
-      → a ∈ ⟦ countable_sup_closure {α = α} ⟧ s ↔ ∃ λ (t : ℕ → α). ((n : ℕ) → t n ∈ s) × ⨆ t ≡ a
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  mem-countable_sup_closure_iff_i_sup {s} {a} =
-      (λ h. dec (Set.Subset.unfold (countable_sup_closure-min hsub hcl) a h),
-        λ h. obtain h λ t (ht, e). rw (← e) (
-          CountableSupClosed.i_sup-mem CountableSupClosed.countable_sup_closure
-            λ n. Set.Subset.unfold subset-countable_sup_closure (t n) (ht n)))
-    where
-      S : Set α
-      S = Set.of_pred λ x. ∃ᵖ λ (t : ℕ → α). (∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨆ t ≡ᵖ x
-
-      hsub : s ⊆ S
-      hsub =
-          dec
-            (Set.Subset.fold λ x hx. in_ex (λ _. x) (in_and (in_all λ _. hx) (in_eq ci_sup-const)))
-
-      hB : (A : ℕ → α)
-          → ((n : ℕ) → A n ∈ S)
-          → (i : ℕ) → ∃ λ (t : ℕ → α). El ((∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨆ t ≡ᵖ A i)
-      hB A hA i = dec (hA i)
-
-      hcl : CountableSupClosed S
-      hcl = CountableSupClosed.of_i_sup-mem λ A hA.
-          in_ex (λ k. Classical.choose (in_exists (hB A hA (Nat.unpair k).0)) (Nat.unpair k).1)
-            (in_and
-              (in_all λ k.
-                Classical.choose_spec (in_exists (hB A hA (Nat.unpair k).0)) ⬝₀ ⬝ (Nat.unpair k).1)
-              (in_eq (
-                i_sup-unpair (λ i. Classical.choose (in_exists (hB A hA i)))
-                ∙ ap i_sup
-                    (fun_ext λ i. out_eq (Classical.choose_spec (in_exists (hB A hA i)) ⬝₁)))))
-
-pub mod SupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub countable_sup_closure : ⦃lα : SemilatticeSup α⦄ {s : Set α}
-        → SupClosed (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s)
-    countable_sup_closure = CountableSupClosed.sup_closed CountableSupClosed.countable_sup_closure
-
-pub mod InfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub countable_inf_closure : ⦃lα : SemilatticeInf α⦄ {s : Set α}
-        → InfClosed (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s)
-    countable_inf_closure = CountableInfClosed.inf_closed CountableInfClosed.countable_inf_closure
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub countable_inf_closure-singleton :
-      ⦃oα : PartialOrder α⦄ {x : α} → ⟦ countable_inf_closure {α = α} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
-  countable_inf_closure-singleton = countable_inf_closure-eq_self.1 CountableInfClosed.singleton
-
-  pub countable_sup_closure-singleton :
-      ⦃oα : PartialOrder α⦄ {x : α} → ⟦ countable_sup_closure {α = α} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
-  countable_sup_closure-singleton = countable_sup_closure-eq_self.1 CountableSupClosed.singleton
-
-  pub sup-mem-countable_sup_closure :
-      ⦃lα : SemilatticeSup α⦄ {s : Set α} {a b : α} (ha : a ∈ s) (hb : b ∈ s)
-      → a ⊔ b ∈ ⟦ countable_sup_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ SupClosedᵖ ◌≤ᵖ◌
-  sup-mem-countable_sup_closure {a} {b} ha hb =
-      SupClosed.unfold SupClosed.countable_sup_closure a
-        (Set.Subset.unfold subset-countable_sup_closure a ha) b
-        (Set.Subset.unfold subset-countable_sup_closure b hb)
-
-  pub inf-mem-countable_inf_closure :
-      ⦃lα : SemilatticeInf α⦄ {s : Set α} {a b : α} (ha : a ∈ s) (hb : b ∈ s)
-      → a ⊓ b ∈ ⟦ countable_inf_closure {α = α} ⟧ s
-  unfolding InfClosedᵖ Set.Subsetᵖ ◌≤ᵖ◌
-  inf-mem-countable_inf_closure {a} {b} ha hb =
-      InfClosed.unfold InfClosed.countable_inf_closure a
-        (Set.Subset.unfold subset-countable_inf_closure a ha) b
-        (Set.Subset.unfold subset-countable_inf_closure b hb)
-
-  pub finset_inf'-mem-countable_inf_closure {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} {t : Finset ι}
-      (ht : Finset.Nonempty t) {f : ι → α} (hf : (i : ι) → i ∈ t → f i ∈ s)
-      → Finset.inf' t ht f ∈ ⟦ countable_inf_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  finset_inf'-mem-countable_inf_closure ht {f} hf =
-      InfClosed.finset_inf'-mem InfClosed.countable_inf_closure ht
-        λ i hi. Set.Subset.unfold subset-countable_inf_closure (f i) (hf i hi)
-
-  pub finset_sup'-mem-countable_sup_closure {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄ {s : Set α} {t : Finset ι}
-      (ht : Finset.Nonempty t) {f : ι → α} (hf : (i : ι) → i ∈ t → f i ∈ s)
-      → Finset.sup' t ht f ∈ ⟦ countable_sup_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  finset_sup'-mem-countable_sup_closure ht {f} hf =
-      SupClosed.finset_sup'-mem SupClosed.countable_sup_closure ht
-        λ i hi. Set.Subset.unfold subset-countable_sup_closure (f i) (hf i hi)
-
-pub mod SupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- If a set is closed under binary suprema, then its countable infimum closure is also closed
-    -- under binary suprema.
-    pub countable_inf_closure : ⦃cofα : Order.Coframe α⦄ {s : Set α} (hs : SupClosed s)
-        → SupClosed (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s)
-    countable_inf_closure hs = SupClosed.fold λ _ ha _ hb.
-        (mem-countable_inf_closure_iff_i_inf {α = α}).1 (
-          obtain ((mem-countable_inf_closure_iff_i_inf {α = α}).0 ha) λ t (ht, right).
-            rw (← right) (
-              obtain ((mem-countable_inf_closure_iff_i_inf {α = α}).0 hb) λ u (hu, right').
-                rw (← right', i_inf-sup-i_inf)
-                  (∣ (λ n. t (Nat.unpair n).0 ⊔ u (Nat.unpair n).1,
-                    (λ n.
-                      SupClosed.unfold hs (t (Nat.unpair n).0) (ht (Nat.unpair n).0)
-                        (u (Nat.unpair n).1) (hu (Nat.unpair n).1),
-                    rw (i_inf-unpair λ n j. t n ⊔ u j, i_inf-prod'))) ∣₁)))
-
-pub mod InfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- If a set is closed under binary infima, then its countable supremum closure is also closed
-    -- under binary infima.
-    pub countable_sup_closure : ⦃frameα : Order.Frame α⦄ {s : Set α} (hs : InfClosed s)
-        → InfClosed (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s)
-    countable_sup_closure hs = InfClosed.fold λ _ ha _ hb.
-        (mem-countable_sup_closure_iff_i_sup {α = α}).1 (
-          obtain ((mem-countable_sup_closure_iff_i_sup {α = α}).0 ha) λ t (ht, e).
-            obtain ((mem-countable_sup_closure_iff_i_sup {α = α}).0 hb) λ u' (hu, e').
-              rw (← e, ← e', i_sup-inf-i_sup)
-                (∣ (λ n. t (Nat.unpair n).0 ⊓ u' (Nat.unpair n).1,
-                  (λ n. InfClosed.unfold hs _ (ht (Nat.unpair n).0) _ (hu (Nat.unpair n).1),
-                  rw (i_sup-unpair λ n j. t n ⊓ u' j, i_sup-prod'))) ∣₁))
+  pub exists_CovBy_of_WellFoundedGt :
+      ⦃wf : WellFoundedGt α⦄ {a : α} (h : ¬ IsMin a) → ∃ λ (a' : α). a' ⋖ a
+  unfolding Set.Iio Set.Nonemptyᵖ Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌
+  exists_CovBy_of_WellFoundedGt {a} h = obtain (not-IsMin_iff.0 h) λ b hb.
+      let ne = in_ex b hb in
+      ∣ (WellFounded.min WellFounded.gt (Set.Iio a) ne,
+        CovBy.fold (WellFounded.min-mem WellFounded.gt (Set.Iio a) ne,
+          λ c hmc hca. WellFounded.not-lt-min WellFounded.gt (Set.Iio a) hca hmc)) ∣₁
 
 -- ── rulesets
-pub ruleset simps = (CountableInfClosed.preimage-to_dual, CountableInfClosed.preimage-of_dual,
-    countable_sup_closure-eq_self, CountableSupClosed.empty, countable_sup_closure-empty,
-    CountableSupClosed.univ, subset-countable_sup_closure, CountableSupClosed.countable_sup_closure,
-    CountableInfClosed.countable_inf_closure, subset-countable_inf_closure,
-    countable_inf_closure-eq_self, lower_bounds-countable_inf_closure, IsGlb.countable_inf_closure,
-    CountableInfClosed.univ, CountableSupClosed.singleton, CountableInfClosed.singleton,
-    upper_bounds-countable_sup_closure, IsLub.countable_sup_closure,
-    SupClosed.countable_sup_closure, CountableInfClosed.empty, CountableSupClosed.preimage-to_dual,
-    countable_inf_closure-prod, CountableSupClosed.preimage-of_dual,
-    countable_inf_closure-singleton, countable_sup_closure-univ, countable_sup_closure-singleton,
-    countable_sup_closure-prod, InfClosed.countable_inf_closure, countable_inf_closure-empty,
-    countable_inf_closure-univ)
-
-pub ruleset gcongr = (countable_inf_closure_mono-gcongr, countable_sup_closure_mono-gcongr)
-
-pub ruleset grw_rules = (countable_inf_closure_mono-gcongr, countable_sup_closure_mono-gcongr)
+pub ruleset simps = (Set.WCovBy-insert, Set.CovBy-insert, Set.empty-CovBy-singleton, WCovBy.bot_iff,
+    of_dual-WCovBy-of_dual_iff, WCovBy.rfl, Set.sdiff-singleton-WCovBy, WithBot.bot-WCovBy-coe,
+    apply_WCovBy_apply_iff, Prod.swap-WCovBy-swap, Bool.WCovBy-iff, WithTop.coe-CovBy-top,
+    WithTop.coe-WCovBy-top, WithBot.coe-CovBy-coe, apply_CovBy_apply_iff, Bool.CovBy-iff,
+    WithBot.bot-CovBy-coe, to_dual-WCovBy-to_dual_iff, Prod.swap-CovBy-swap, top-WCovBy_iff,
+    Set.sdiff-singleton-CovBy, WithTop.not-top-CovBy, WithBot.not-bot-CovBy, CovBy.irrefl,
+    WithBot.not-CovBy-bot, WithTop.coe-WCovBy-coe, WithBot.coe-WCovBy-coe,
+    of_dual-CovBy-of_dual_iff, to_dual-CovBy-to_dual_iff, WithTop.coe-CovBy-coe,
+    WithTop.not-CovBy-top)

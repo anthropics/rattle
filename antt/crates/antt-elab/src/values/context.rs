@@ -1,282 +1,178 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The context of a goal or a refusal, made again, and the forms that are computed in it.
+//! Words for a declaration that the kernel has refused: the walk over what it states, typed on values.
 
-use super::calls::WrittenCalls;
-use super::lets::{Lets, LetsShown};
-use super::read::{How, METAS, Q, Reader, Unfolding};
-use crate::elab::seen::Seen;
-use crate::elab::{LevelKind, NfSpec};
-use crate::hash::Set;
-use antt_terms::syntax::{Ix, RecordId, Tm, TmId};
-use antt_text::readback::{Stands, WrittenCall};
-use antt_values::{Lenv, Scope, Val, View};
-use std::cell::Cell;
+use super::read::Reader;
+use crate::pvec::PVec;
+use antt_terms::data::{ConSig, DataSig, Typing};
+use antt_terms::error::Part;
+use antt_terms::globals::ItemRef;
+use antt_terms::level::Level;
+use antt_terms::record::RecordSig;
+use antt_terms::store::Limits;
+use antt_terms::syntax::{DataId, Name, TmId};
+use antt_terms::{Error, ErrorKind};
+use antt_values::limit::No;
+use antt_values::{self as new, Lenv, Val};
+use std::sync::Arc;
 
-/// The values of the variables, and the types of those that are bound or opened, as far as the job has them.
-pub(crate) struct Context {
-    pub(crate) env: Scope,
-    pub(crate) types: Vec<Val>,
+#[derive(Clone, Copy)]
+pub(crate) enum Declared<'a> {
+    Data(DataId, &'a DataSig),
+    Record(&'a RecordSig),
 }
 
-/// A term that was read back, and the calls that stand for parts of it.
-pub(crate) type ReadWithCalls = (TmId, Vec<WrittenCall>);
+struct OnValues<'x, 'a, 'h> {
+    r: &'x mut Reader<'a, 'h>,
+    levels: Vec<Arc<str>>,
+    /// the data declaration, until the machine has taken it in
+    own: Option<(DataId, &'x DataSig)>,
+    /// the rules said no, and the place was not found
+    lost: bool,
+    passed: bool,
+}
 
-const NOT_REESTABLISHED: &str = "antt could not re-establish the faces this stands under, so it was not normalized (an internal limitation, not a problem with the file)";
+type Cx = (new::Cx, PVec<Name>);
 
-impl<'h> Reader<'_, 'h> {
-    /// Level by level, each face put in at its depth.
-    pub(crate) fn rebuilt(&mut self, spec: &NfSpec) -> Result<Context, &'static str> {
-        let unopened = self.rebuilt_over(spec, None)?;
-        match spec.opened.is_empty() {
-            true => Ok(unopened),
-            false => self.rebuilt_over(spec, Some(&unopened)),
-        }
+fn listed(names: &PVec<Name>) -> Vec<Name> {
+    names.iter().copied().collect()
+}
+
+impl OnValues<'_, '_, '_> {
+    fn lost(&mut self) -> Error {
+        self.lost = true;
+        Error::new(ErrorKind::Internal, "")
     }
 
-    /// With `unopened`, the same context in which the names of `NfSpec::opened` are variables, those names are defined, and every other term variable stays as it is there.
-    fn rebuilt_over(
+    fn check(
         &mut self,
-        spec: &NfSpec,
-        unopened: Option<&Context>,
-    ) -> Result<Context, &'static str> {
-        let (mut env, mut types) = (Scope::empty(Lenv::NONE), Vec::new());
-        let mut faces = spec.assumed.iter().peekable();
-        let some_type = self.m.var(METAS as usize - 1, Val::NONE);
-        for level in 0..=spec.depth {
-            while let Some(&(face, _)) = faces.next_if(|it| it.1 == level) {
-                let face = self.eval(env, face);
-                let mut clauses = self.m.is_cof(face).then(|| self.m.clauses(face));
-                let one = clauses
-                    .as_mut()
-                    .filter(|it| it.len() == 1)
-                    .and_then(Iterator::next);
-                let s = one.ok_or(NOT_REESTABLISHED)?;
-                env = self.m.subst_scope(env, s);
-                types.iter_mut().for_each(|ty| *ty = self.m.subst(*ty, s));
-            }
-            if level == spec.depth {
-                break;
-            }
-            let at = |all: &[(TmId, u32)]| all.iter().find(|it| it.1 == level).map(|it| it.0);
-            let (v, ty) = match (at(&spec.lets), spec.kinds[level as usize], unopened) {
-                (Some(definition), ..) => (self.put_off(env, definition), Val::NONE),
-                (_, LevelKind::Term, Some(unopened)) => {
-                    let v = match at(&spec.opened) {
-                        Some(t) => self.eval(unopened.env, t),
-                        None => self.m.at_level(unopened.env, level),
-                    };
-                    (v, unopened.types[level as usize])
-                }
-                (_, LevelKind::Term, None) => {
-                    let ty = at(&spec.types).map_or(some_type, |ty| self.eval(env, ty));
-                    (self.m.var(level as usize, ty), ty)
-                }
-                (_, LevelKind::Dim, _) => (Val::dim(level), Val::NONE),
-                (_, LevelKind::Cof, _) => (Val::cof_var(level), Val::NONE),
-                (_, LevelKind::Prf, _) => (Val::STAR, Val::NONE),
-            };
-            env = self.m.push_on(env, v);
-            types.push(ty);
-        }
-        match faces.peek() {
-            Some(_) => Err(NOT_REESTABLISHED),
-            None => Ok(Context { env, types }),
-        }
-    }
-
-    /// A cell of its own for the value of a `let`, but for a variable or its field.
-    pub(crate) fn put_off(&mut self, env: Scope, t: TmId) -> Val {
-        let of = match self.ts.get(t) {
-            Tm::Proj(of, _) => of,
-            _ => t,
-        };
-        if let Tm::Var(Ix(x)) = self.ts.get(of)
-            && let View::Var(_) = self.m.view(self.m.at_index(env, x))
-        {
-            return self.eval(env, t);
-        }
-        self.thunk(env, t)
-    }
-
-    /// What `read` makes of a value. If that shows a variable which no text can write and which a value of `NfSpec::opened` holds, it is read again with `NfSpec::wholes` written for
-    /// their values, and taken so if no such variable is left. (An equal value at another type is not taken for it.) The second reading is made only if as many steps as the first took are left.
-    fn by_name_if_that_reads_back(
-        &mut self,
-        cx: &Context,
-        (spec, until): (&NfSpec, u64),
-        read: &dyn Fn(&mut Self, Option<&Lets>) -> ReadWithCalls,
-    ) -> ReadWithCalls {
-        use crate::elab::derived::free_levels;
-        let (ts, began) = (self.ts, self.steps());
-        let plain = read(self, None);
-        let unwritable = |l: u32| spec.names.unwritable.get(l as usize) == Some(&true);
-        let mut held: Set<u32> = Set::default();
-        for &(value, _) in &spec.opened {
-            free_levels(ts, value, spec.depth, &mut |l| {
-                held.extend(unwritable(l).then_some(l))
-            });
-        }
-        let shows_one = |(t, calls): &ReadWithCalls| {
-            let mut any = false;
-            for (t, over) in (calls.iter().map(|c| (c.call, c.depth))).chain([(*t, spec.depth)]) {
-                free_levels(ts, t, over, &mut |l| any |= held.contains(&l));
-            }
-            any
-        };
-        if held.is_empty() || 2 * self.steps() - began > until || !shows_one(&plain) {
-            return plain;
-        }
-        let mut names = Lets::default();
-        for &written in &spec.wholes {
-            if let Some((index, fields)) = crate::elab::path_from_a_variable(ts, written)
-                && let level = spec.depth - 1 - index.0
-                && !unwritable(level)
-            {
-                // (a variable that no text can write may stand in the form as a part of a name)
-                let mut told = spec.types.iter().find(|it| it.1 == level);
-                told.inspect(|it| {
-                    free_levels(ts, it.0, level, &mut |l| {
-                        told = told.filter(|_| !unwritable(l))
-                    })
-                });
-                let (mut value, mut ty) = (
-                    self.m.at_level(cx.env, level),
-                    told.map(|_| cx.types[level as usize]),
-                );
-                for field in &fields {
-                    let field = self.m.name(&ts.name_str(*field));
-                    ty = ty
-                        .map(|ty| self.m.force(ty))
-                        .and_then(|ty| self.m.field_by_name(ty, value, field));
-                    value = self.m.proj(value, field);
-                }
-                names.list_at(self.force(value).v, ty, (level, fields));
-            }
-        }
-        let named = read(self, Some(&names));
-        if shows_one(&named) { plain } else { named }
-    }
-
-    /// `v` computed where something fires or a long call shrinks, as far as `until` steps go.
-    pub(crate) fn computed(
-        &mut self,
-        (cx, seen, spec): (&Context, Seen<'_>, &NfSpec),
-        (v, stands): (Val, Stands),
-        (until, [statements, shortens]): (u64, [Option<&Cell<bool>>; 2]),
-        room: Option<&Cell<u32>>,
-    ) -> ReadWithCalls {
-        // (taken before the reading, so the match can miss a call here that the closure tells: it is the same call)
-        let read = spec.place.read.and(&self.reads());
-        let lets = self.lets_at(cx.env, &spec.named);
-        self.by_name_if_that_reads_back(cx, (spec, until), &|r, names| {
-            let calls = WrittenCalls {
-                room,
-                statements,
-                shortens,
-                names,
-                lets: (lets.as_ref()).map(|it| LetsShown::new(it, stands != Stands::AsAGoal)),
-                ..WrittenCalls::at(seen, spec, &read)
-            };
-            let how = How {
-                eliminators_as_written: true,
-                written_calls: Some(&calls),
-                calls: Some(stands),
-                ..Unfolding::Everything.into()
-            };
-            let t = r.quote_how(Q::new(spec.depth).until(until), v, how);
-            (t, calls.kept.into_inner())
+        (cx, names): (new::Cx, &PVec<Name>),
+        t: TmId,
+        ty: Val,
+    ) -> Result<(), Error> {
+        let its = super::taken(self.r.g, self.r.m, &[t])[0];
+        (self.r.m.check_in(cx, its, ty)).map_err(|no| {
+            (self.r.refused(&listed(names), &self.levels, t, no)).unwrap_or_else(|| self.lost())
         })
     }
 
-    /// What is shown of the normal form of `v`. `room`: how many values a reading may read, and afterward how many were left. With it the arguments of the calls that are shown are computed too.
-    pub(crate) fn normal_as_shown(
-        &mut self,
-        (cx, seen, spec): (&Context, Seen<'_>, &NfSpec),
-        v: (Option<Val>, Val),
-        until: u64,
-        (room, proofs): (Option<&Cell<u32>>, Option<&super::proofs::Proofs<'_>>),
-    ) -> ReadWithCalls {
-        let read = spec.place.read.and(&self.reads());
-        let all = room.map(|room| (room, room.get()));
-        self.by_name_if_that_reads_back(cx, (spec, until), &|r, names| {
-            all.inspect(|(room, all)| room.set(*all));
-            let calls = WrittenCalls {
-                room,
-                computes_arguments: room.is_some(),
-                names,
-                ..WrittenCalls::at(seen, spec, &read)
-            };
-            let shown = r.quote_computed(Q::new(spec.depth), v, &calls, proofs);
-            (shown, calls.kept.into_inner())
-        })
+    /// The context and the type under each clause of the face.
+    fn under(&mut self, [cx, base]: [&Cx; 2], [face, sort]: [TmId; 2]) -> Vec<(new::Cx, Val)> {
+        let (face, sort) = (self.r.eval(cx.0.env, face), self.r.eval(base.0.env, sort));
+        let m = &mut *self.r.m;
+        let all = Vec::from_iter(m.clauses(face));
+        Vec::from_iter((all.into_iter()).map(|s| (m.under(cx.0, s), m.subst(sort, s))))
+    }
+}
+
+impl Typing for OnValues<'_, '_, '_> {
+    type Cx = Cx;
+
+    fn empty(&mut self) -> Cx {
+        (new::Cx::empty(Lenv::NONE), PVec::new())
     }
 
-    /// Appends to `to` the label paths of the fields of `v : ty`, each behind `way`. False if more than `until` steps were spent.
-    pub(crate) fn paths_from(
+    fn sees_itself(&mut self) -> bool {
+        let Some((id, sig)) = self.own.take() else {
+            return true;
+        };
+        self.r.so_far.2.set(Some(ItemRef::Data(id)));
+        let names = |c: &ConSig| [&c.name, &sig.sorts[c.sort as usize].name].map(String::clone);
+        self.r.own_names = sig.cons.iter().map(names).collect();
+        // (it stays in the copy, where nothing meets it again: an id is issued once)
+        #[expect(clippy::disallowed_methods, reason = "it writes what it is handed")]
+        let part = antt_text::door::data_part(self.r.g.showing(), id, sig);
+        self.r.m.install(&part).is_ok()
+    }
+
+    fn found_nothing(&mut self) {
+        self.passed = true;
+    }
+
+    fn universe(&mut self, cx: &Cx, a: TmId) -> Result<Option<Level>, Error> {
+        let its = super::taken(self.r.g, self.r.m, &[a])[0];
+        let no = match self.r.m.sort_in(cx.0, its) {
+            Ok(new::Sort::Kan(l)) => {
+                let l = self.r.level(l);
+                return Ok(Some(self.r.ts.with_level(l, Level::clone)));
+            }
+            Ok(_) => {
+                self.r.m.refused = (its, cx.0.depth, [Val::STAR, Val::NONE]);
+                No("ExpectedType")
+            }
+            Err(no) => no,
+        };
+        Err((self.r.refused(&listed(&cx.1), &self.levels, a, no)).unwrap_or_else(|| self.lost()))
+    }
+
+    fn bind(&mut self, cx: &Cx, x: Name, a: Option<TmId>) -> Cx {
+        let ty = a.map_or(Val::INTERVAL, |a| self.r.eval(cx.0.env, a));
+        let mut names = cx.1.clone();
+        names.push(x);
+        (self.r.m.assume(cx.0, ty).0, names)
+    }
+
+    fn instance(
         &mut self,
-        seen: Seen<'_>,
-        (mut v, mut ty): (Val, Val),
-        until: u64,
-        way: &mut Vec<String>,
-        to: &mut Vec<Vec<String>>,
-    ) -> bool {
-        const DEEPEST: usize = 3;
-        // (and so on behind the parent, whose fields are written as its own; of parents with one name the nearest is meant)
-        let (mut passed, mut to_come) = (Vec::new(), Vec::new());
-        loop {
-            let declared = loop {
-                ty = self.m.force(ty);
-                match self.m.view(ty) {
-                    View::RecTy(labels, _) => {
-                        let mut labels = self.m.terms.labels(labels).iter().enumerate();
-                        if labels.all(|(k, &it)| self.m.text_of(it) == k.to_string()) {
-                            return true;
-                        }
-                        break None;
-                    }
-                    View::Record(id, ..) => {
-                        let id = RecordId(self.m.outer_id(id.0).1);
-                        seen.record_read(id);
-                        break Some(id);
-                    }
-                    View::Sub(of, ..) => ty = of,
-                    _ => return true,
-                }
-            };
-            let mut fields = Vec::new();
-            for (k, &label) in self.m.terms.labels(self.m.labels(ty)).iter().enumerate() {
-                if declared.is_some_and(|id| seen.field_is_hidden(id, k)) {
-                    continue;
-                }
-                let field = (self.m.proj(v, label), self.m.field_type(ty, v, k));
-                let is_parent = declared.is_some_and(|id| seen.looks_through(id, k, None));
-                if !passed.contains(&label) {
-                    fields.push((label, (!is_parent).then_some(field)));
-                }
-                if is_parent {
-                    passed.push(label);
-                    to_come.push(field);
-                }
-            }
-            if way.is_empty() {
-                fields.reverse();
-            }
-            let ended = fields.into_iter().all(|(label, below)| {
-                way.push(self.m.text_of(label));
-                to.push(way.clone());
-                let ended = self.steps() <= until
-                    && (below.filter(|_| way.len() < DEEPEST))
-                        .is_none_or(|below| self.paths_from(seen, below, until, way, to));
-                way.pop();
-                ended
-            });
-            match to_come.pop() {
-                Some(next) if ended && self.steps() <= until => (v, ty) = next,
-                Some(_) => return false,
-                None => return ended,
-            }
+        [cx, base]: [&Cx; 2],
+        tys: &[TmId],
+        terms: &[TmId],
+    ) -> Result<(), Error> {
+        let mut env = base.0.env;
+        for (&a, &t) in tys.iter().zip(terms) {
+            let ty = self.r.eval(env, a);
+            self.check((cx.0, &cx.1), t, ty)?;
+            let v = self.r.later(cx.0.env, t);
+            env = self.r.m.push_on(env, v);
+        }
+        Ok(())
+    }
+
+    fn face(&mut self, at: [&Cx; 2], its: [TmId; 3]) -> Result<(), Error> {
+        let [face, sort, m] = its;
+        let all = self.under(at, [face, sort]);
+        (all.into_iter()).try_for_each(|(cx, sort)| self.check((cx, &at[0].1), m, sort))
+    }
+
+    fn differ(&mut self, at: [&Cx; 2], face_sort: [TmId; 2], both: [TmId; 2]) -> Option<[Part; 2]> {
+        let all = self.under(at, face_sort);
+        all.into_iter().find_map(|(cx, sort)| {
+            let [a, b] = both.map(|t| self.r.eval(cx.env, t));
+            let differ = !self.r.m.conv(cx.depth as usize, sort, a, b);
+            differ.then(|| [a, b].map(|v| self.r.part_for(&listed(&at[0].1), &self.levels, v)))
+        })
+    }
+}
+
+impl Reader<'_, '_> {
+    /// Whether the rules on values take `it`. If not: what is wrong, if that is found.
+    pub(crate) fn fault_of(
+        &mut self,
+        limits: Limits,
+        it: Declared<'_>,
+    ) -> Result<(), Option<Error>> {
+        let (g, (levels, own)) = (
+            self.g,
+            match it {
+                Declared::Data(id, sig) => (&sig.level_names, Some((id, sig))),
+                Declared::Record(sig) => (&sig.level_names, None),
+            },
+        );
+        let typing = &mut OnValues {
+            r: self,
+            levels: Vec::from_iter(levels.iter().map(|it| Arc::from(it.as_str()))),
+            own,
+            lost: false,
+            passed: false,
+        };
+        let found = match it {
+            Declared::Data(id, sig) => g.fault_of_data(limits, (id, sig), typing),
+            Declared::Record(sig) => g.fault_of_record(limits, sig, typing),
+        };
+        match typing.passed && !typing.lost {
+            true => Ok(()),
+            false => Err(found.filter(|_| !typing.lost)),
         }
     }
 }

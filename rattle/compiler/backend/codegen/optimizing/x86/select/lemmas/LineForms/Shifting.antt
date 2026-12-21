@@ -1,310 +1,234 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lines that work on Mid's own register in place: not, and shifts.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.ids.types use Class
+-- The code that tests bits of a word, from the steps that wrote it.
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.machine.specs.Sizes use size, width
 from Rattle.machine.types use Reg as XReg, Size, Width
-use Rattle.mid.specs.Graph as Mid
-from Rattle.mid.specs.Meaning use operand
-from Rattle.mid.specs.Shape use line_writes, operand_regs
-from Rattle.mid.types use BinOp, Inst as MidInst, Operand, Reg-Type as Reg, UnOp
-from Rattle.select_base.specs.Emits use Emitted-then, Frame-then
-from Rattle.select_base.specs.Lemmas.BlockRows.Lines use
-    Line-of, more_of, noted_reading, reading_small
-from Rattle.select_base.specs.Views use Fine, RegOk, after_of, graph_of, past_of, reading_of
+from Rattle.mid.specs.Meaning use Regs as Words, operand, test
+from Rattle.mid.types use BinOp, Cond, Func as MidFunc, Operand, Test-Type as Test
+from Rattle.select_base.specs.Emits use Did-then, Emitted-then, Frame-then, list_on
+from Rattle.select_base.specs.Lemmas.BlockRows.Lines use Tidy-of, past_same
+from Rattle.select_base.specs.Views use
+    Emitted, Fine, OperandOk, SameFrame, graph_of, out, past_of, source
 from Rattle.selected.specs.Built use choice_of
-from Rattle.selected.specs.Lemmas.Kit use Keeps, Runs-map, Tidy, free_own, free_real
-from Rattle.selected.specs.Lemmas.Values use Bin-Gives, Un-Gives, bin_of, un_of
-from Rattle.selected.specs.Selected use Becomes, Live, Moment, Runs
+from Rattle.selected.specs.Lemmas.Kit use Keeps-fewer, Runs-map
+from Rattle.selected.specs.Selected use Fit
+from Rattle.support.specs.Support use width_of
 from Rattle.wide_low.types use Inst
-from Rattle.wide_run.specs.Places use Places
 from Rattle.wide_run.specs.Run use Mem
-from Rattle.wide_x64_low.specs.Low use Graph, LowInst, Regs, graph
-from Rattle.x64.types use Op-Type as Op, Rm, ShiftOp, UnaryOp
-from Rattle.x64_select.specs.At use Cx, Did, LineSelected, Ready, choice_now, frame_of
-from Rattle.x64_select.specs.Emits use IsWord-same, set_code_same
-from Rattle.x64_select.specs.Lemmas.BlockRows.Lines use readable, set_code_any, with_code
-from Rattle.x64_select.specs.Lemmas.LineForms.Bins use app_assoc, set_acc, size_is, wide_is
-from Rattle.x64_select.specs.Steps use width_of
-from Rattle.x64_select.specs.Views use ForLines, IsWord, Noted, bin_of_shift
-from Rattle.x64_select_theory.specs.At use Choice
+from Rattle.wide_x64_low.specs.Low use LowInst, graph
+from Rattle.x64.specs.Places use imm_val, imm_width
+from Rattle.x64.types use BitOp, Cond as XCond, Imm, Op-Type as Op, Rm
+from Rattle.x64_select.specs.At use Cx, Did, Ready, frame_of
+from Rattle.x64_select.specs.Lemmas.BlockRows.Lines use Flagged-back
+from Rattle.x64_select.specs.Lemmas.BlockRows.Stages use
+    HeldWord, Stage-at, Stage-then, held_Stage, held_below
+from Rattle.x64_select.specs.Lemmas.Places.Placed use Placed-source
+from Rattle.x64_select.specs.Lemmas.Places.Restated use
+    Ending, after_look, both, both_small, flag_as, flag_by, or_left, or_right
+from Rattle.x64_select.specs.Views use BitOf, Held, MadeBy, Placed, TestsBits
+from Rattle.x64_select.types use compare-Holds as Holds, made-Made as Made
+from Rattle.x64_select_theory.specs.At use Past
 from Rattle.x64_select_theory.specs.Chip use chip
-from Rattle.x64_select_theory.specs.Lemmas.At use vreg
-from Rattle.x64_select_theory.specs.Lemmas.Operands use set_code
-from Rattle.x64_select_theory.specs.Lemmas.Rules.Ints use
-    Shift-Line, Shifts, Swap-Line, neg_line, not-Line, rols, sars, shift_cl_Line, shls, shrs
-from Rattle.x64_select_theory.specs.Lemmas.Sources use Supplies, held_then
+from Rattle.x64_select_theory.specs.Lemmas.Rules.Alu use low-cut
+from Rattle.x64_select_theory.specs.Lemmas.Rules.Choose use ComparedAs, when
+from Rattle.x64_select_theory.specs.Lemmas.Rules.OneBit use bit_compared, mask_compared, mask_test
+from RattleLanguage.Bits use bit_at
 from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use Fits, bits, w8
+from RattleLemmas.Widths use bits
 from RattleLemmas.Words use low_part, truncate
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use some-injective
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.Bool use eqb
+from std.Bool use not
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
--- the rule of a line that holds its first operand in Mid's register, then one operation
-abbrev pub OneRule : Cx → Op → MidInst → Reg → Operand → Type 0
-OneRule c o i to x =
-    (π : ℕ → Places) (L : Graph) (κ : Choice) (past : List Mid.Line) (live after : Live)
-    → Tidy κ
-    → (pre : List LowInst) → to.id < κ.regs
-    → κ.class to.id ≡ Class.Int
-    → ((r : ℕ) → Passes (after r) → r ≢ to.id → Passes (live r))
-    → Moment π (graph_of c) L κ past live (λ area ρ m t first.
-      Runs pre t m
-        λ t₁ m₁. (m₁ ≡ m) × (t₁.gpr (32 + to.id) ≡ operand ρ x) × Keeps κ after to.id t t₁)
-    → Becomes π (graph_of c) L κ past live i (pre ++ [ Inst.Op o ]) after
+abbrev pub Holding : Cx → Cx → XReg → Operand → Type 0
+Holding c c' g x =
+    Ready c'
+    × SameFrame c c'
+    × (Fine c' → Fine c × (code : List LowInst) × Emitted c c' code × Held c c' code g x)
 
-pub one_selected : (c c₁ c₂ c₃ : Cx) (o : Op) (i : MidInst) (to : Reg) (x : Operand) (dst : XReg)
-    → OneRule c o i to x
+abbrev pub Placing : Cx → Cx → Width → Rm → Operand → Type 0
+Placing c c' w p x =
+    Ready c'
+    × SameFrame c c'
+    × (Fine c' → Fine c × (code : List LowInst) × Emitted c c' code × Placed c c' code w p x)
+
+-- two words in registers, and then bt
+pub bit_tested : (c c₁ c₂ c₃ : Cx) (s : Size) (x n : Operand) (g a : XReg)
     → Ready c
-    → RegOk c to
-    → line_writes (Mid.plain i) ≡ to.id ∷ []
+    → OperandOk c x
+    → Holding c c₁ g x
+    → Holding c₁ c₂ a n
+    → Did c₂ c₃ (Inst.Op (Op.Bit BitOp.Test s g a) ∷ [])
+    → Ready c₃
+      × SameFrame c c₃
+      × (Fine c₃ → Fine c × (code : List LowInst) × Emitted c c₃ code × BitOf c c₃ code s x n)
+bit_tested c c₁ c₂ c₃ s x n g a ready ok h₁ h₂ o = (o.0, Frame-then (Frame-then h₁.1 h₂.1) o.1,
+    λ fine.
+      let z = o.2 fine in
+      let y = h₂.2 z.0 in
+      let r = h₁.2 y.0 in
+      let rest = Emitted-then y.2 z.1 in
+      let e = Emitted-then r.2 rest in
+      (r.0, _, e,
+        λ X same.
+          flag_as c c₃ (r.1 ++ (y.1 ++ [ Inst.Op (Op.Bit BitOp.Test s g a) ]))
+            (r.1 ++ (y.1 ++ [ Inst.Op (Op.Bit BitOp.Test s g a) ])) X XCond.B ready r.0 e
+            λ π live after d noted small small' live₀ enter f tidy same'.
+              let κ = choice_of (frame_of c) live₀ enter in
+              let keep = both live after in
+              let e₀ = (source c).nregs in
+              let in-live : (q : ℕ) → Passes (live q) → Passes (keep q) =
+                λ q u. or_left (live q) (after q) u in
+              let in_after : (q : ℕ) → Passes (after q) → Passes (keep q) =
+                λ q u. or_right (live q) (after q) u in
+              let keep-small = both_small live after e₀ small small' in
+              let dead : Passes (keep e₀) → ⊥ = λ u. let l = keep-small e₀ u in omega in
+              let dead-live : Passes (live e₀) → ⊥ = λ u. dead (in-live e₀ u) in
+              let dead-after : Passes (after e₀) → ⊥ = λ u. dead (in_after e₀ u) in
+              let n₁ : (source c₁).nregs ≡ (source c).nregs =
+                ap (λ (v : MidFunc). v.nregs) h₁.1.same_source in
+              let small₁ : (q : ℕ) → Passes (keep q) → q < (frame_of c₁).regs =
+                λ q u. rw n₁ (keep-small q u) in
+              let first =
+                held_Stage π (graph_of c) (graph f) c c₁ live₀ enter (past_of c) live keep e₀ r.1 g
+                  x ready r.0 tidy r.3 (λ q u. noted q (rest.noted_more q (r.3.0 q u)))
+                  keep-small in
+              let second = Stage-at π (graph f) c c₁ live₀ enter live keep e₀ y.1 _ h₁.1 (
+                held_Stage π (graph_of c₁) (graph f) c₁ c₂ live₀ enter (past_of c₁) live keep e₀ y.1
+                  a n h₁.0 y.0 (Tidy-of chip c₁ live₀ enter (h₁.0.head y.0.0)) y.3
+                  (λ q u. noted q (z.1.noted_more q (y.3.0 q u))) small₁) in
+              let low-g = held_below c c₁ r.1 g x ready r.0 ok r.2.rows.nregs r.3 in
+              let run =
+                Stage-then π (graph_of c) (graph f) κ (past_of c) live keep e₀ r.1 y.1
+                  (HeldWord g x (out c).nregs) (HeldWord a n (out c₁).nregs)
+                  (λ area ρ t t₂ m.
+                    (t₂.gpr g.n ≡ operand ρ x) × (t₂.gpr a.n ≡ operand ρ n) × Fit t₂)
+                  in-live dead dead-live first second
+                  λ area ρ t t₁ t₂ m u v fit. (v.2 g.n low-g ∙ u.0, v.0, fit) in
+              subst
+                (λ (l : List LowInst).
+                  ComparedAs π (graph_of c) (graph f) κ (past_of c) live after d l (when XCond.B) X)
+                (append_assoc r.1 y.1 [ Inst.Op (Op.Bit BitOp.Test s g a) ])
+                (bit_compared π (graph_of c) (graph f) κ (past_of c) live after d X s g a
+                  (r.1 ++ y.1)
+                  λ area ρ m t first q st.
+                    Runs-map _ t m _ _
+                      (λ t₁ m₁ b.
+                        let u = b.2 in
+                        (b.0, Keeps-fewer κ in_after dead-after b.1,
+                          rw (low-cut s (t₁.gpr g.n) (u.2.general g.n), u.0, u.1)
+                            (sym (same area ρ m q))))
+                      (run area ρ m t first q st))))
+
+-- the low bits at a size, as word::low gives them at that size's width
+pub low_size : (s : Size) (u : Width) (k n : ℕ)
+    → u ≡ width_of s
+    → n ≡ k % 2 ^ bits (width u)
+    → n ≡ truncate (size s) k
+low_size Size.S32 u k n e f = rw e at f
+low_size Size.S64 u k n e f = rw e at f
+
+wide_enough : (w : Width) → bits (width w) ≤ 64
+wide_enough Width.W8 = omega
+wide_enough Width.W16 = omega
+wide_enough Width.W32 = omega
+wide_enough Width.W64 = omega
+
+-- a place, and then a test of it with a mask
+pub mask_tested : (c c₁ c₂ : Cx) (w v : Width) (d : Made) (p : Rm) (i : Imm) (k n : ℕ)
+    → Ready c
+    → Placing c c₁ v p d.lhs
+    → Did c₁ c₂ (Inst.Op (Op.TestImm p i) ∷ [])
+    → width v ≡ imm_width i
+    → d.op ≡ BinOp.And
+    → d.rhs ≡ Operand.Imm k
+    → low_part (imm_width i) (imm_val i) ≡ n
+    → n ≡ truncate (width w) (truncate (size d.s) k)
+    → n < 2 ^ bits (imm_width i)
+    → TestsBits c c₂ w d (Option.some XCond.Ne)
+mask_tested c c₁ c₂ w v d p i k n ready pl o ew eo er el em lt = (o.0, Frame-then pl.1 o.1,
+    λ fine.
+      let z = o.2 fine in
+      let r = pl.2 z.0 in
+      let e = Emitted-then r.2 z.1 in
+      (r.0, _, e,
+        λ x made.
+          let tst = Test.Int Cond.Ne w x (Operand.Imm 0) in
+          flag_by c c₂ (r.1 ++ [ Inst.Op (Op.TestImm p i) ]) (r.1 ++ [ Inst.Op (Op.TestImm p i) ])
+            tst (Holds.When XCond.Ne) ready r.0 e
+            λ π live after dd noted small small' live₀ enter g tidy same.
+              mask_compared π (graph_of c) (graph g) (choice_of (frame_of c) live₀ enter)
+                (past_of c) live after dd tst p i r.1
+                λ area ρ m t first q st.
+                  Runs-map r.1 t m _ _
+                    (λ t₁ m₁ b.
+                      let sup = b.2 in
+                      let fact = made.2 area ρ m q in
+                      let L = operand ρ d.lhs in
+                      let value : test ρ tst ≡ not (eqb (bit_and (truncate (imm_width i) L) n) 0) =
+                        rw (fact, eo, er) (mask_test d.s w (imm_width i) L k n em lt) in
+                      let kept : low_part (imm_width i) sup.word ≡ truncate (imm_width i) L =
+                        rw ew at sup.same in
+                      (b.0, b.1, sup.word, rw (← ew) sup.reads, rw (kept, el) (sym value)))
+                    (Placed-source π (graph g) c c₁ live₀ enter live after dd r.1 v p d.lhs ready
+                      r.0 tidy same (wide_enough v) r.3 (λ q u. noted q (z.1.noted_more q u)) small'
+                      area ρ m t first q st)))
+
+-- what the operand holds stands through a look that wrote nothing
+made_on : (c c₁ : Cx) (x : Operand) (d : Made)
+    → SameFrame c c₁
+    → MadeBy c x (Option.some d)
+    → MadeBy c₁ x (Option.some d)
+made_on c c₁ x d s m =
+    (list_on _ s m.0, list_on _ s m.1, λ area ρ w p. m.2 area ρ w (rw (← past_same c c₁ s) p))
+
+pub tests_after : (c c₁ c₂ : Cx) (w : Width) (d : Made) (r : Option XCond)
     → Did c c₁ []
-    → (Fine c₁ → (dst ≡ vreg to) × ((frame_of c).class to.id ≡ Class.Int))
-    → Did c₁ c₂ (set_code (choice_now c₁) dst x)
-    → (Fine c₂ → Noted c₂ (operand_regs x) × IsWord c₁ x)
-    → Did c₂ c₃ (Inst.Op o ∷ [])
-    → LineSelected c c₃ i
-one_selected c c₁ c₂ c₃ o i to x dst rule ready low' writes d facts put m op =
-    let frame = Frame-then d.1 (Frame-then put.1 op.1) in
-    Line-of chip c c₃ i ready op.0 frame λ fine.
-      let q₂ = op.2 fine in
-      let q₁ = put.2 q₂.0 in
-      let q₀ = d.2 q₁.0 in
-      let fact = facts q₁.0 in
-      let word = m q₂.0 in
-      let e = Emitted-then q₀.1 (Emitted-then q₁.1 q₂.1) in
-      (q₀.0, _, e,
-        λ π live enter g grew whole same tidy.
-          let κ = choice_of (frame_of c) live enter in
-          let reading = reading_of c₃ in
-          let after = after_of c i in
-          let free = free_own κ tidy after to.id low' in
-          let more = more_of c c₃ _ i to.id e writes in
-          let rx =
-            readable c reading x (IsWord-same d.1 x word.1)
-              λ r t. noted_reading c₃ r (q₂.1.noted_more r (word.0 r t)) in
-          let set_eq : set_code (choice_now c₁) dst x ≡ set_code κ (vreg to) x =
-            rw fact.0 (set_code_same d.1 (vreg to) x ∙ set_code_any c live enter (vreg to) x) in
-          with_code π (graph_of c) (graph g) κ (past_of c) reading after i _ _ (rw set_eq refl) (
-            rule π (graph g) κ (past_of c) reading after tidy (set_code κ (vreg to) x) low' fact.1
-              more (set_acc π (graph_of c) (graph g) κ (past_of c) reading after to x rx free)))
+    → TestsBits c₁ c₂ w d r
+    → TestsBits c c₂ w d r
+tests_after c c₁ c₂ w d Option.none dd t = Did-then chip dd t
+tests_after c c₁ c₂ w d (Option.some k) dd t = (t.0, Frame-then dd.1 t.1,
+    λ fine.
+      let u = t.2 fine in
+      let b = dd.2 u.0 in
+      (b.0, u.1, Emitted-then b.1 u.2,
+        λ x made.
+          Flagged-back c c₁ c₂ [] u.1 (Test.Int Cond.Ne w x (Operand.Imm 0)) (Holds.When k) dd.1 b.1
+            (u.3 x (made_on c c₁ x d dd.1 made))))
 
-pub Shifts-of : (o : ShiftOp) → Shifts (bin_of_shift o) o
-Shifts-of ShiftOp.Shl = shls
-Shifts-of ShiftOp.Shr = shrs
-Shifts-of ShiftOp.Sar = sars
-Shifts-of ShiftOp.Rol = rols
-
-count_of :
-    (s : Size) (k : ℕ) → (k % bits (size s)) % bits (size s) ≡ truncate (size s) k % bits (size s)
-count_of Size.S32 k = omega
-count_of Size.S64 k = omega
-
--- a shift by a constant, as the code reduces it
-pub Shift-rule : (c : Cx) (o : ShiftOp) (s : Size) (to : Reg) (x : Operand) (n k : ℕ)
-    → n ≡ k % bits (size s)
-    → OneRule c
-        (Op.Shift o s (Rm.Reg (vreg to)) n)
-        (MidInst.Bin (bin_of_shift o) s to x (Operand.Imm k))
-        to x
-Shift-rule c o s to x n k e π L κ past live after tidy pre low' cl more prep =
-    Shift-Line π (graph_of c) L κ past live after tidy
-      (MidInst.Bin (bin_of_shift o) s to x (Operand.Imm k)) (bin_of_shift o) o (Shifts-of o) s to x
-      (Operand.Imm k) (bin_of (bin_of_shift o) s x (Operand.Imm k)) n pre
-      (λ area ρ m. rw e (count_of s k)) low' cl (Bin-Gives (bin_of_shift o) s to x (Operand.Imm k))
-      (λ area ρ m. refl) more prep
-
-word_small : (s : Size) → bits (size s) ≤ 64
-word_small Size.S32 = omega
-word_small Size.S64 = omega
-
-pub count_small : (s : Size) (x : ℕ) → Fits w8 (x % bits (size s))
-count_small Size.S32 x = record { fits = omega }
-count_small Size.S64 x = record { fits = omega }
-
-pub bits_above : (s : Size) → 0 < bits (size s)
-bits_above Size.S32 = omega
-bits_above Size.S64 = omega
-
-pub bits_is :
-    (s : Size) (w : Width) (r : ℕ) → w ≡ width_of s → r ≡ bits (width w) → r ≡ bits (size s)
-bits_is s w r e f = f ∙ rw (e, size_is s)
-
-abbrev pub rcx_reg : XReg
-rcx_reg = record { n = 1 }
-
-low_count : (s : Size) (a b : ℕ)
-    → low_part (size s) a ≡ truncate (size s) b
-    → a % bits (size s) ≡ truncate (size s) b % bits (size s)
-low_count Size.S32 a b e = omega
-low_count Size.S64 a b e = omega
-
-count_held : (s : Size) (t : Regs) (m : Mem) (y : ℕ)
-    → Supplies t m (size s) (Rm.Reg rcx_reg) y
-    → t.gpr 1 % bits (size s) ≡ truncate (size s) y % bits (size s)
-count_held s t m y u = rw (some-injective _ _ u.reads) (low_count s u.word y u.same)
-
-pub shift_cl_selected :
-    (c c₁ c₂ c₃ c₄ : Cx) (o : ShiftOp) (s : Size) (to : Reg) (x y : Operand) (dst : XReg)
-    → Ready c
-    → RegOk c to
+-- a look, and then bt of a word whose bit says the test
+pub bits_after : (c c₁ c₂ : Cx) (s : Size) (w : Width) (d : Made) (l n : Operand)
     → Did c c₁ []
-    → (Fine c₁ → (dst ≡ vreg to) × ((frame_of c).class to.id ≡ Class.Int))
-    → Did c₁ c₂ (set_code (choice_now c₁) rcx_reg y)
-    → (Fine c₂ → Noted c₂ (operand_regs y) × IsWord c₁ y)
-    → Did c₂ c₃ (set_code (choice_now c₂) dst x)
-    → (Fine c₃ → Noted c₃ (operand_regs x) × IsWord c₂ x)
-    → Did c₃ c₄ (Inst.Op (Op.ShiftCl o s (Rm.Reg dst)) ∷ [])
-    → LineSelected c c₄ (MidInst.Bin (bin_of_shift o) s to x y)
-shift_cl_selected c c₁ c₂ c₃ c₄ o s to x y dst ready low' d facts p my put mx op =
-    let i = MidInst.Bin (bin_of_shift o) s to x y in
-    let frame = Frame-then d.1 (Frame-then p.1 (Frame-then put.1 op.1)) in
-    Line-of chip c c₄ i ready op.0 frame λ fine.
-      let q₃ = op.2 fine in
-      let q₂ = put.2 q₃.0 in
-      let q₁ = p.2 q₂.0 in
-      let q₀ = d.2 q₁.0 in
-      let fact = facts q₁.0 in
-      let wy = my q₂.0 in
-      let wx = mx q₃.0 in
-      let tail = Emitted-then q₂.1 q₃.1 in
-      let e = Emitted-then q₀.1 (Emitted-then q₁.1 tail) in
-      (q₀.0, _, e,
-        λ π live enter g grew whole same tidy.
-          let κ = choice_of (frame_of c) live enter in
-          let G = graph_of c in
-          let past = past_of c in
-          let reading = reading_of c₄ in
-          let after = after_of c i in
-          let small : (r : ℕ) → Passes (reading r) → r < (frame_of c).regs =
-            λ r t. rw frame.same_source at (reading_small chip c₄ op.0 r t) in
-          let dead : ¬ (Passes (reading κ.regs)) = λ t. absurd (omega (small κ.regs t)) in
-          let not_rsp : 1 ≢ 4 = λ h. absurd (omega h) in
-          let ne : 1 ≢ 32 + to.id = λ h. absurd (omega h) in
-          let more = more_of c c₄ _ i to.id e refl in
-          let ry =
-            readable c reading y (IsWord-same d.1 y wy.1)
-              λ r t. noted_reading c₄ r (tail.noted_more r (wy.0 r t)) in
-          let rx =
-            readable c reading x (IsWord-same (Frame-then d.1 p.1) x wx.1)
-              λ r t. noted_reading c₄ r (q₃.1.noted_more r (wx.0 r t)) in
-          let first_eq : set_code (choice_now c₁) rcx_reg y ≡ set_code κ rcx_reg y =
-            set_code_same d.1 rcx_reg y ∙ set_code_any c live enter rcx_reg y in
-          let second_eq : set_code (choice_now c₂) dst x ≡ set_code κ (vreg to) x = rw fact.0 (
-            set_code_same (Frame-then d.1 p.1) (vreg to) x
-            ∙ set_code_any c live enter (vreg to) x) in
-          with_code π G (graph g) κ past reading after i _ _
-            (rw (first_eq, second_eq, fact.0)
-              (app_assoc (set_code κ rcx_reg y) (set_code κ (vreg to) x)
-                [ Inst.Op (Op.ShiftCl o s (Rm.Reg (vreg to))) ]))
-            (shift_cl_Line π G (graph g) κ past reading after tidy i (bin_of_shift o) o
-              (Shifts-of o) s to x y (bin_of (bin_of_shift o) s x y)
-              (set_code κ rcx_reg y ++ set_code κ (vreg to) x) low' fact.1
-              (Bin-Gives (bin_of_shift o) s to x y) (λ area ρ m. refl) more
-              λ area ρ m t first q st.
-                Runs-map (set_code κ rcx_reg y ++ set_code κ (vreg to) x) t m _ _
-                  (λ t₁ m₁ v. (v.0, v.1, v.2, count_held s t₁ m₁ (operand ρ y) v.3))
-                  (held_then π G (graph g) κ past reading after to.id rcx_reg (vreg to) x y (size s)
-                    (word_small s) ry rx ne (free_real κ tidy reading κ.regs 1 omega not_rsp) dead
-                    (free_real κ tidy after to.id 1 omega not_rsp)
-                    (free_own κ tidy after to.id low') area ρ m t first q st)))
+    → Ready c₂
+      × SameFrame c₁ c₂
+      × (Fine c₂ → Fine c₁ × (code : List LowInst) × Emitted c₁ c₂ code × BitOf c₁ c₂ code s l n)
+    → ((x : Operand)
+        → MadeBy c x (Option.some d)
+        → (area : ℕ) (ρ : Words) (m : Mem) → Past area (past_of c) ρ m
+        → test ρ (Test.Int Cond.Ne w x (Operand.Imm 0))
+          ≡ bit_at (truncate (size s) (operand ρ l)) (operand ρ n % bits (size s)))
+    → TestsBits c c₂ w d (Option.some XCond.B)
+bits_after c c₁ c₂ s w d l n dd t same = (t.0, Frame-then dd.1 t.1,
+    λ fine.
+      let r = t.2 fine in
+      let b = dd.2 r.0 in
+      (b.0, r.1, Emitted-then b.1 r.2,
+        λ x made.
+          Flagged-back c c₁ c₂ [] r.1 (Test.Int Cond.Ne w x (Operand.Imm 0)) (Holds.When XCond.B)
+            dd.1 b.1
+            (r.3 (λ ρ. test ρ (Test.Int Cond.Ne w x (Operand.Imm 0)))
+              λ area ρ m p. same x made area ρ m (rw (← past_same c c₁ dd.1) p))))
 
--- not, on Mid's register
-pub not_selected : (c c' : Cx) (s : Size) (to r : Reg)
-    → Ready c
-    → RegOk c to
-    → Did c c' (
-        set_code (choice_now c) (vreg to) (Operand.Reg r)
-        ++ [ Inst.Op (Op.Unary UnaryOp.Not (width_of s) (Rm.Reg (vreg to))) ])
-    → (Fine c'
-        → ((frame_of c).class to.id ≡ Class.Int)
-          × Noted c' (operand_regs (Operand.Reg r))
-          × IsWord c (Operand.Reg r))
-    → LineSelected c c' (MidInst.Un UnOp.Not s to r)
-not_selected c c' s to r ready low' d facts =
-    let i = MidInst.Un UnOp.Not s to r in
-    Line-of chip c c' i ready d.0 d.1 λ fine.
-      let q = d.2 fine in
-      let f = facts fine in
-      (q.0, _, q.1,
-        λ π live enter g grew whole same tidy.
-          let κ = choice_of (frame_of c) live enter in
-          let G = graph_of c in
-          let past = past_of c in
-          let reading = reading_of c' in
-          let after = after_of c i in
-          let more = more_of c c' _ i to.id q.1 refl in
-          let rx = readable c reading (Operand.Reg r) f.2 λ n t. noted_reading c' n (f.1 n t) in
-          let free = free_own κ tidy after to.id low' in
-          with_code π G (graph g) κ past reading after i _ _
-            (rw (set_code_any c live enter (vreg to) (Operand.Reg r), wide_is s) refl)
-            (not-Line π G (graph g) κ past reading after tidy i s to (Operand.Reg r)
-              (un_of UnOp.Not s r) (set_code κ (vreg to) (Operand.Reg r)) low' f.0
-              (Un-Gives UnOp.Not s to r) (λ area ρ m. refl) more
-              (set_acc π G (graph g) κ past reading after to (Operand.Reg r) rx free)))
-
--- bswap, on Mid's register
-pub Swap-selected : (c c' : Cx) (s : Size) (to r : Reg)
-    → Ready c
-    → RegOk c to
-    → Did c c' (
-        set_code (choice_now c) (vreg to) (Operand.Reg r)
-        ++ [ Inst.Op (Op.Unary UnaryOp.Swap (width_of s) (Rm.Reg (vreg to))) ])
-    → (Fine c'
-        → ((frame_of c).class to.id ≡ Class.Int)
-          × Noted c' (operand_regs (Operand.Reg r))
-          × IsWord c (Operand.Reg r))
-    → LineSelected c c' (MidInst.Un UnOp.SwapBytes s to r)
-Swap-selected c c' s to r ready low' d facts =
-    let i = MidInst.Un UnOp.SwapBytes s to r in
-    Line-of chip c c' i ready d.0 d.1 λ fine.
-      let q = d.2 fine in
-      let f = facts fine in
-      (q.0, _, q.1,
-        λ π live enter g grew whole same tidy.
-          let κ = choice_of (frame_of c) live enter in
-          let G = graph_of c in
-          let past = past_of c in
-          let reading = reading_of c' in
-          let after = after_of c i in
-          let more = more_of c c' _ i to.id q.1 refl in
-          let rx = readable c reading (Operand.Reg r) f.2 λ n t. noted_reading c' n (f.1 n t) in
-          let free = free_own κ tidy after to.id low' in
-          with_code π G (graph g) κ past reading after i _ _
-            (rw (set_code_any c live enter (vreg to) (Operand.Reg r), wide_is s) refl)
-            (Swap-Line π G (graph g) κ past reading after tidy i s to (Operand.Reg r)
-              (un_of UnOp.SwapBytes s r) (set_code κ (vreg to) (Operand.Reg r)) low' f.0
-              (Un-Gives UnOp.SwapBytes s to r) (λ area ρ m. refl) more
-              (set_acc π G (graph g) κ past reading after to (Operand.Reg r) rx free)))
-
--- neg, for a subtraction from 0
-pub neg_selected : (c c' : Cx) (s : Size) (to : Reg) (x : Operand)
-    → Ready c
-    → RegOk c to
-    → Did c c' (
-        set_code (choice_now c) (vreg to) x
-        ++ [ Inst.Op (Op.Unary UnaryOp.Neg (width_of s) (Rm.Reg (vreg to))) ])
-    → (Fine c' → ((frame_of c).class to.id ≡ Class.Int) × Noted c' (operand_regs x) × IsWord c x)
-    → ForLines c c' to (bin_of BinOp.Sub s (Operand.Imm 0) x)
-neg_selected c c' s to x ready low' d facts i v gives val writes =
-    Line-of chip c c' i ready d.0 d.1 λ fine.
-      let q = d.2 fine in
-      let f = facts fine in
-      (q.0, _, q.1,
-        λ π live enter g grew whole same tidy.
-          let κ = choice_of (frame_of c) live enter in
-          let G = graph_of c in
-          let past = past_of c in
-          let reading = reading_of c' in
-          let after = after_of c i in
-          let more = more_of c c' _ i to.id q.1 writes in
-          let rx = readable c reading x f.2 λ n t. noted_reading c' n (f.1 n t) in
-          let free = free_own κ tidy after to.id low' in
-          with_code π G (graph g) κ past reading after i _ _
-            (rw (set_code_any c live enter (vreg to) x, wide_is s) refl)
-            (neg_line π G (graph g) κ past reading after tidy i s to x v (set_code κ (vreg to) x)
-              low' f.0 gives val more (set_acc π G (graph g) κ past reading after to x rx free)))
+-- the test of the bits, after the look that found the And
+pub tested_ending : (c c₁ c₂ : Cx) (w : Width) (d : Made) (k : XCond) (x : Operand)
+    → Did c c₁ []
+    → MadeBy c x (Option.some d)
+    → TestsBits c₁ c₂ w d (Option.some k)
+    → Ending c c₂ (Test.Int Cond.Ne w x (Operand.Imm 0)) (Holds.When k)
+tested_ending c c₁ c₂ w d k x dd made t =
+    after_look c c₁ c₂ (Test.Int Cond.Ne w x (Operand.Imm 0)) (Holds.When k) dd
+      (t.0, t.1, λ fine. let u = t.2 fine in (u.0, u.1, u.2, u.3 x (made_on c c₁ x d dd.1 made)))

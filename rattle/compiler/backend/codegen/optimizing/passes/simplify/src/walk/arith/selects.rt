@@ -1,457 +1,499 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rewrite rules for a select.
+//! A sum or an or whose bytes all come from one word, or from adjacent bytes of memory, is that
+//! word or one load, with its bytes swapped where they stand in the opposite order.
 
-ghost { from Rattle.mid.types use Inst, Operand };
-ghost { from Rattle.simplify.specs.Rules.Pairs use ArmIs };
+pub mod fields;
+pub mod masks;
+pub mod shuffled;
+
+ghost { from Rattle.machine.specs.Sizes use size, width };
+ghost { from Rattle.machine.types use Width };
+ghost { from Rattle.mid.types use UnOp };
+ghost { from Rattle.simplify.specs.Kept use Good };
 ghost {
-  from Rattle.simplify.specs.Walk.Conditions use
-    InTest, LiveTest, PastEqual, PicksEqual, PicksOrdered, Selecting
+  from Rattle.simplify.specs.Rules.Gathering use
+    ApartIn, Arranged, Asked, Before, Copies, Fitted, FromMemory, FromWord, IsZero, JoinedAs,
+    LoadedAt, MergedAs, MovedFrom, SameLowByte, ShiftedFrom, SideOf, SourceOf, Standing, StandsFor,
+    Whole
 };
-ghost { from Rattle.simplify.specs.Walk.Conditions.FlagArms use FlagsJoin, IsBit, OwnFlag };
-ghost { from Rattle.simplify.specs.Walk.Reading use Follows };
+ghost { from Rattle.simplify.specs.Walk.Storing use GivenFor };
 ghost {
   from Rattle.simplify.specs.Walk.Told use
-    HeldIn, Live, Readable as Readable_, Valued, WalkOk, inst_word, out_of, values_of
+    Aimed, Holding, Live, Readable as Readable_, Valued, WalkOk, out_of, values_of, word_of
 };
+ghost { from Rattle.simplify.specs.Walk.Trying use InstIn };
 ghost { from Rattle.simplify.specs.Walk.Values use InTable };
-ghost { from Rattle.simplify.types use walk-state-Dest as Dest };
+ghost { from Rattle.walk_rules.specs.Lemmas.Arms.Kit use Un as Un_ };
 ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from RattleLemmas.Widths use bytes };
 
-use crate::branches::spans::or_equal;
-use crate::values::eval;
-use crate::values::known::Truth;
-use crate::walk::arith::clamps::where_held;
-use crate::walk::arith::{parts_of, plain, set, sum};
-use crate::walk::deciding::cheaper::says;
-use crate::walk::deciding::conditions::simplest;
-use crate::walk::deciding::gaps::decide;
-use crate::walk::deciding::picked::{nested, sums};
-use crate::walk::lanes::held_like;
-use crate::walk::state::{Dest, Stage, Walk, test_held};
-use crate::walk::tables::value_table::Key;
-use crate::walk::tables::values::{Values, class, def, is_loaded_at, resolved};
-use crate::walk::words::{above, counts, pairs};
+use crate::edit::{renamed_addr, renamed_operand};
+use crate::walk::state::{Dest, Stage, Walk, in_reg};
+use crate::walk::tables::values::{Values, def, resolved};
+use crate::walk::{arith, memory};
 use ids::Class;
 use machine::{Size, Width};
-use mid::{BinOp, Cond, Func, Inst, Operand, Reg, Test};
-use mid_func::operand::{imm, reg, same, same_pair};
+use mid::{Addr, BinOp, Func, Inst, Operand, UnOp};
+use mid_func::operand::{imm, reg, same, same_start};
 use support::word;
 
-/// Whether a side of the test is loaded from an address that names `x`.
-pub fn waits_for(out: &Func, v: &Values, test: Test, x: Operand) -> bool {
-    match test {
-        Test::Int { lhs, rhs, .. } => is_loaded_at(out, v, lhs, x) || is_loaded_at(out, v, rhs, x),
-        Test::Float { .. } => false,
-    }
+/// Byte `nth` of `word`, counted from the lowest.
+#[derive(Clone, Copy)]
+struct Byte {
+    word: Operand,
+    nth: u32,
 }
 
-/// Whether `a` is `b + 1`.
-fn is_next(out: &Func, v: &Values, a: Operand, b: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now a }
-    ensures { T result → Follows out.now v.now a b }
+fn len_of(s: Size) -> u32
+    ensures { result ≡ bytes (size s) }
 {
-    let sum = parts_of(out, v, Size::S64, a);
-    sum.by == 1 && same(sum.from, b)
+    word::bytes(word::width_of(s))
 }
 
-/// Whether the select adds the test's outcome to `b`, so that a sum can replace it. Where the test
-/// reads a load at `b`, the select stays, since it leaves the shorter chain from turn to turn.
-pub fn counts(out: &Func, v: &Values, test: Test, a: Operand, b: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now a }
-    ensures { T result → Follows out.now v.now a b }
+fn is_zero(v: &Values, word: Operand, nth: u32) -> bool
+    requires { InTable word × (nth < 8) }
+    ensures { T result → IsZero v.now word nth }
 {
-    if waits_for(out, v, test, b) {
-        return false;
-    }
-    is_next(out, v, a, b)
+    (v.known_of(word).zeros >> (8 * nth)) & 0xff == 0xff
 }
 
-/// Whether the operand is known to be 0 or 1.
-pub fn is_bit(v: &Values, a: Operand) -> bool
-    requires { InTable a }
-    ensures { T result → IsBit v.now a }
+/// Whether both fit the size, and no bit may be set in both.
+fn are_apart(out: &Func, v: &Values, s: Size, a: Operand, b: Operand) -> bool
+    requires { InTable a × InTable b }
+    ensures { T result → ApartIn out.now v.now s a b }
 {
-    v.known_of(a).hi <= 1
+    let x = v.known_of(a);
+    let y = v.known_of(b);
+    let mask = word::mask(word::width_of(s));
+    x.hi <= mask && y.hi <= mask && !x.zeros & !y.zeros == 0
 }
 
-/// The operand of which the test asks whether it is not 0, if it is 0 or 1.
-pub fn own_flag(v: &Values, test: Test) -> Option<Operand>
-    requires { InTest test }
-    ensures { OwnFlag v.now test result }
+/// The side of an or that gives it byte `nth`, where the other has 0.
+fn side(out: &Func, v: &Values, a: Operand, b: Operand, nth: u32) -> Option<Byte>
+    requires { Readable_ out.now v.now × Live out.now a × Live out.now b × (nth < 8) }
+    ensures { SideOf out.now v.now a b nth result }
 {
-    let Test::Int { cond, lhs, rhs, .. } = test else {
-        return None;
-    };
-    let Cond::Ne = cond else {
-        return None;
-    };
-    if same(rhs, imm(0)) && is_bit(v, lhs) {
-        Some(lhs)
+    if is_zero(v, b, nth) {
+        Some(Byte { word: a, nth })
+    } else if is_zero(v, a, nth) {
+        Some(Byte { word: b, nth })
     } else {
         None
     }
 }
 
-/// The operation on two bits that gives the select, if an arm is the flag of the test: `a || b` and
-/// `a && b` come here as selects of their flags.
-pub fn joins(out: &Func, v: &Values, dst: Reg, test: Test, a: Operand, b: Operand) -> Option<BinOp>
-    requires {
-        Readable_ out.now v.now
-        × (dst.id < out.now.nregs)
-        × LiveTest out.now test
-        × Live out.now a
-        × Live out.now b
-    }
-    ensures { FlagsJoin out.now v.now test a b result }
+/// The byte of its operand that an operation with a number leaves as byte `nth`.
+fn moved(op: BinOp, s: Size, bits: u64, nth: u32) -> Option<u32>
+    requires { nth < bytes (size s) }
+    ensures { MovedFrom op s bits nth result }
 {
-    if class(out, dst) != Class::Int {
+    let len = len_of(s);
+    if op == BinOp::And && (bits >> (8 * nth)) & 0xff == 0xff {
+        return Some(nth);
+    }
+    if bits % 8 != 0 || bits >= 8 * len as u64 {
         return None;
     }
-    if is_bit(v, b) && says(out, v, a, test, 0) {
-        return Some(BinOp::Or);
-    }
-    if is_bit(v, a) && says(out, v, b, test, 0) {
-        return Some(BinOp::And);
-    }
-    None
-}
-
-fn orders_words(test: Test) -> bool {
-    matches!(
-        test,
-        Test::Int {
-            cond: Cond::Ult | Cond::Ugt,
-            w: Width::W64,
-            rhs: Operand::Reg { .. },
-            ..
-        }
-    )
-}
-
-/// Whether the select is `||` of two tests that may be the carries of one step of a long sum.
-fn joins_carries(out: &Func, v: &Values, test: Test, a: Operand, b: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now b }
-    ensures { T result → (a ≡ Operand.Imm 1) × IsBit v.now b }
-{
-    if !same(a, imm(1)) || !is_bit(v, b) || !orders_words(test) {
-        return false;
-    }
-    match def(out, v, b) {
-        Inst::Set { test: second, .. } => orders_words(second),
-        _ => false,
+    let by = (bits / 8) as u32;
+    match op {
+        BinOp::Shl if by <= nth => Some(nth - by),
+        BinOp::Shr if nth + by < len => Some(nth + by),
+        BinOp::Rol => Some((nth + len - by) % len),
+        _ => None,
     }
 }
 
-/// Whether the test finds the two operands equal where it holds.
-fn picks_equal(v: &Values, test: Test, a: Operand, b: Operand) -> bool
-    requires { InTable a × InTable b }
-    ensures { T result → PicksEqual v.now test a b }
+fn shifted(op: BinOp, s: Size, lhs: Operand, rhs: Operand, nth: u32) -> Option<Byte>
+    requires { nth < bytes (size s) }
+    ensures { ShiftedFrom op s lhs rhs nth result }
 {
-    let Test::Int {
-        cond: Cond::Eq,
-        w,
-        lhs,
-        rhs,
-    } = test
-    else {
-        return false;
-    };
-    if !same_pair(a, b, lhs, rhs) || !v.known_of(a).fits(w) {
-        return false;
-    }
-    v.known_of(b).fits(w)
-}
-
-/// Whether the test asks if the operands differ, or if one is below the other and it is never above
-/// it. Where the test fails the two are equal, so the select gives `a` either way.
-fn is_ordered(v: &Values, test: Test, a: Operand, b: Operand) -> bool
-    requires { InTable a × InTable b }
-    ensures { T result → PicksOrdered v.now test a b }
-{
-    let Test::Int { cond, w, lhs, rhs } = test else {
-        return false;
-    };
-    if !same_pair(a, b, lhs, rhs) {
-        return false;
-    }
-    let below = v.known_of(lhs);
-    let above = v.known_of(rhs);
-    if !below.fits(w) || !above.fits(w) {
-        return false;
-    }
-    match cond {
-        Cond::Ne => true,
-        Cond::Ult => below.hi <= above.lo,
-        _ => false,
-    }
-}
-
-/// The one test that a select gives, if it picks 0 or 1 where two words are equal, and else the
-/// flag of a strict order.
-fn past_equal(w: &Walk, dst: Reg, test: Test, a: Operand, b: Operand) -> Option<Test>
-    requires { WalkOk w.now × (dst.id < (out_of w.now).nregs) × Live (out_of w.now) b }
-    ensures { PastEqual (out_of w.now) (values_of w.now) test a b result }
-{
-    let Test::Int {
-        cond: asked,
-        w: width,
-        lhs: x,
-        rhs: y,
-    } = test
-    else {
+    let Operand::Imm { bits } = rhs else {
         return None;
     };
-    let Cond::Eq = asked else {
+    let Some(from) = moved(op, s, bits, nth) else {
         return None;
     };
-    let Operand::Imm { bits } = a else {
-        return None;
-    };
-    let Inst::Set { test: order, .. } = def(w.out, &w.t.values, b) else {
-        return None;
-    };
-    let Test::Int {
-        cond,
-        w: own,
-        lhs,
-        rhs,
-    } = order
-    else {
-        return None;
-    };
-    if bits > 1 || own != width || !same_pair(lhs, rhs, x, y) || class(w.out, dst) != Class::Int {
-        return None;
-    }
-    let wider = or_equal(cond)?;
-    Some(Test::Int {
-        cond: if bits == 1 { wider } else { cond },
-        w: width,
-        lhs,
-        rhs,
+    Some(Byte {
+        word: lhs,
+        nth: from,
     })
 }
 
-/// Whether the arm is a limit to which the select holds a number.
-pub fn is_limit(test: Test, arm: Operand) -> bool {
-    let (Test::Int { w, rhs, .. }, Operand::Imm { bits }) = (test, arm) else {
+/// The byte that the writer of this one copied.
+fn before(out: &Func, v: &Values, byte: Byte) -> Option<Byte>
+    requires { Readable_ out.now v.now × Standing out.now byte }
+    ensures { Before out.now v.now byte result }
+{
+    let nth = byte.nth;
+    match def(out, v, byte.word) {
+        Inst::Zext { from, src, .. } if nth < word::bytes(from) => Some(Byte {
+            word: reg(src),
+            nth,
+        }),
+        Inst::Un {
+            op: UnOp::SwapBytes,
+            s,
+            src,
+            ..
+        } if nth < len_of(s) => Some(Byte {
+            word: reg(src),
+            nth: len_of(s) - 1 - nth,
+        }),
+        Inst::Bin {
+            op,
+            s,
+            lhs,
+            rhs,
+            ..
+        } if nth < len_of(s) => {
+            if op == BinOp::Or || (op == BinOp::Add && are_apart(out, v, s, lhs, rhs)) {
+                side(out, v, lhs, rhs, nth)
+            } else {
+                shifted(op, s, lhs, resolved(out, v, rhs), nth)
+            }
+        }
+        _ => None,
+    }
+}
+
+const MAX_DEPTH: u32 = 16;
+
+fn is_swapped(out: &Func, v: &Values, word: Operand) -> bool
+    requires { Readable_ out.now v.now × Live out.now word }
+{
+    match def(out, v, word) {
+        Inst::Un { op, .. } => op == UnOp::SwapBytes,
+        _ => false,
+    }
+}
+
+fn origin(out: &Func, v: &Values, byte: Byte) -> Byte
+    requires { Readable_ out.now v.now × Standing out.now byte }
+    ensures { Copies out.now v.now byte result }
+{
+    origin_after(out, v, byte, false)
+}
+
+/// With `stops`, the way back ends at a word whose bytes were swapped.
+fn origin_after(out: &Func, v: &Values, byte: Byte, stops: bool) -> Byte
+    requires { Readable_ out.now v.now × Standing out.now byte }
+    ensures { Copies out.now v.now byte result }
+{
+    let mut at = byte;
+    for counter in 0..MAX_DEPTH {
+        if stops && is_swapped(out, v, at.word) {
+            return at;
+        }
+        let Some(earlier) = before(out, v, at) else {
+            return at;
+        };
+        at = earlier;
+    }
+    at
+}
+
+/// Whether the byte is the one `k` bytes above `first`, or both are 0.
+fn stands_for(v: &Values, byte: Byte, first: Byte, k: u32) -> bool
+    requires { InTable byte.word × InTable first.word × (byte.nth < 8) × (first.nth < 8) × (k < 8) }
+    ensures { T result → StandsFor v.now byte first k }
+{
+    let nth = first.nth + k;
+    if same(byte.word, first.word) & (byte.nth == nth) {
+        return true;
+    }
+    if nth >= 8 {
+        return false;
+    }
+    is_zero(v, byte.word, byte.nth) & is_zero(v, first.word, nth)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Order {
+    Same,
+    Opposite,
+}
+
+/// The two words that are joined, the width that the result fits, and the order that is tried. The
+/// source is the word, or the run of memory, whose bytes would make the result.
+#[derive(Clone, Copy)]
+struct Join {
+    a: Operand,
+    b: Operand,
+    width: Width,
+    order: Order,
+    /// Whether the source may be a swapped word, whose own bytes come from several.
+    stops: bool,
+}
+
+impl Join {
+    /// The origin of the byte that would stand `k` bytes into the source.
+    fn source(self, out: &Func, v: &Values, k: u32) -> Option<Byte>
+        requires { Asked out.now v.now self k }
+        ensures { SourceOf out.now v.now self k result }
+    {
+        let nth = match self.order {
+            Order::Same => k,
+            Order::Opposite => word::bytes(self.width) - 1 - k,
+        };
+        let Some(byte) = side(out, v, self.a, self.b, nth) else {
+            return None;
+        };
+        Some(origin_after(out, v, byte, self.stops))
+    }
+
+    /// The lowest of the bytes of one word that make the result.
+    fn in_word(self, out: &Func, v: &Values) -> Option<Byte>
+        requires { Asked out.now v.now self 0 }
+        ensures { FromWord out.now v.now self result }
+    {
+        let Some(first) = self.source(out, v, 0) else {
+            return None;
+        };
+        for k in 1..word::bytes(self.width) {
+            let Some(byte) = self.source(out, v, k) else {
+                return None;
+            };
+            if !stands_for(v, byte, first, k) {
+                return None;
+            }
+        }
+        Some(first)
+    }
+
+    /// Whether the byte that would stand `k` bytes into the source was loaded `k` bytes past
+    /// `start`, and is still there.
+    fn is_loaded(self, w: &Walk, start: Addr, k: u32) -> bool
+        requires { WalkOk w.now × Asked (out_of w.now) (values_of w.now) self k }
+        ensures { T result → LoadedAt w.now self start k }
+    {
+        let Some(byte) = self.source(w.out, &w.t.values, k) else {
+            return false;
+        };
+        let Inst::Load { w: width, addr, .. } = def(w.out, &w.t.values, byte.word) else {
+            return false;
+        };
+        byte.nth < word::bytes(width)
+            && same_start(addr, start)
+            && addr.disp as i64 + byte.nth as i64 == start.disp as i64 + k as i64
+            && memory::is_current(
+                &w.t.table,
+                &w.analyses.dom,
+                w.block,
+                w.version.nth,
+                byte.word,
+                width,
+                addr,
+            )
+    }
+
+    /// The address of the bytes of memory that make the result.
+    fn in_memory(self, w: &Walk) -> Option<Addr>
+        requires { WalkOk w.now × Asked (out_of w.now) (values_of w.now) self 0 }
+        ensures { FromMemory w.now self result }
+    {
+        let Some(first) = self.source(w.out, &w.t.values, 0) else {
+            return None;
+        };
+        let Inst::Load { addr: start, .. } = def(w.out, &w.t.values, first.word) else {
+            return None;
+        };
+        for k in 0..word::bytes(self.width) {
+            if !self.is_loaded(w, start, k) {
+                return None;
+            }
+        }
+        if memory::is_blocked(w, self.width, start) {
+            return None;
+        }
+        Some(start)
+    }
+
+    /// The low bytes of the word, in the order that is tried.
+    fn arranged(self, w: &mut Walk, dest: Dest, word: Operand) -> Operand
+        requires {
+            WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) word × Whole self
+        }
+        ensures { Valued w.old w.new dest (Holding word) (word_of (Arranged self word)) result }
+    {
+        match self.order {
+            Order::Same => arith::zext(w, dest, self.width, word),
+            Order::Opposite => swap(w, dest, word::size_for(self.width), word),
+        }
+    }
+
+    fn value(self, w: &mut Walk, dest: Dest) -> Option<Operand>
+        requires {
+            WalkOk w.old
+            × Aimed (out_of w.old) dest
+            × Asked (out_of w.old) (values_of w.old) self 0
+            × Whole self
+            × Fitted (out_of w.old) (values_of w.old) self
+        }
+        ensures { MergedAs w.old w.new dest self.a self.b result }
+    {
+        if let Some(first) = self.in_word(w.out, &w.t.values) {
+            let by = imm(8 * first.nth as u64);
+            let word = if first.nth == 0 {
+                first.word
+            } else {
+                arith::plain(w, Dest::Fresh, BinOp::Shr, Size::S64, first.word, by)
+            };
+            return Some(self.arranged(w, dest, word));
+        }
+        let Some(start) = self.in_memory(w) else {
+            return None;
+        };
+        let word = memory::load_at(w, Dest::Fresh, Class::Int, self.width, start);
+        Some(self.arranged(w, dest, word))
+    }
+}
+
+fn swap(w: &mut Walk, dest: Dest, s: Size, word: Operand) -> Operand
+    requires { WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) word }
+    ensures { Valued w.old w.new dest (Holding word) (word_of (Un_ s UnOp.SwapBytes word)) result }
+{
+    let src = in_reg(w, Dest::Fresh, word);
+    arith::un(w, dest, UnOp::SwapBytes, s, src)
+}
+
+/// The narrowest width of two bytes or more that holds these bits.
+fn width_for(bits: u64) -> Width
+    ensures { (bits < 256 ^ bytes (width result)) × (2 ≤ bytes (width result)) }
+{
+    if bits <= 0xffff {
+        Width::W16
+    } else if bits <= 0xffff_ffff {
+        Width::W32
+    } else {
+        Width::W64
+    }
+}
+
+/// The value of `a | b`. Two bytes are not swapped, since that takes no fewer lines.
+fn or_of(w: &mut Walk, dest: Dest, a: Operand, b: Operand) -> Option<Operand>
+    requires {
+        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × Live (out_of w.old) b
+    }
+    ensures { MergedAs w.old w.new dest a b result }
+{
+    let width = width_for(!w.t.values.known_of(a).zeros | !w.t.values.known_of(b).zeros);
+    let mut join = Join {
+        a,
+        b,
+        width,
+        order: Order::Same,
+        stops: false,
+    };
+    if let Some(value) = join.value(w, dest) {
+        return Some(value);
+    }
+    if width == Width::W16 {
+        return None;
+    }
+    join.order = Order::Opposite;
+    if let Some(value) = join.value(w, dest) {
+        return Some(value);
+    }
+    join.order = Order::Same;
+    join.stops = true;
+    join.value(w, dest)
+}
+
+/// Longer blocks are not searched for a neighboring store.
+const MAX_ROWS: u32 = 512;
+
+/// Whether the line of the source stores, one byte above or below `addr`, the byte of the word that
+/// stands one below or above `own`.
+fn stores_in_reverse(w: &Walk, inst: Inst, addr: Addr, own: Byte) -> bool
+    requires { WalkOk w.now × InstIn w.now.f.now inst }
+{
+    let Inst::Store {
+        w: Width::W8,
+        addr: at,
+        src,
+    } = inst
+    else {
         return false;
     };
-    match rhs {
-        Operand::Imm { bits: bound } => {
-            w != Width::W64 && word::low(w, bound) == word::low(w, bits)
-        }
-        Operand::Reg { .. } => w != Width::W64 && (bits == 0 || bits == word::mask(w)),
+    let place = renamed_addr(&w.t.values.names, at);
+    let past = place.disp as i64 - addr.disp as i64;
+    if !same_start(place, addr) || (past != 1 && past != -1) {
+        return false;
     }
+    let word = renamed_operand(&w.t.values.names, src);
+    let other = origin(w.out, &w.t.values, Byte { word, nth: 0 });
+    same(other.word, own.word) && other.nth as i64 + past == own.nth as i64
 }
 
-/// A limit stays in the line until the last walk, where `vector` reads it.
-fn held_arm(w: &mut Walk, dst: Reg, test: Test, arm: Operand) -> Operand
-    requires { WalkOk w.old × Live (out_of w.old) arm }
-    ensures { HeldIn w.old w.new Dest.Fresh arm result }
+fn has_reversed_neighbor(w: &Walk, addr: Addr, own: Byte) -> bool
+    requires { WalkOk w.now × Good w.now.f.now }
 {
-    if w.stage == Stage::Early && is_limit(test, arm) {
-        arm
+    let insts = w.f.blocks[w.block.id as usize].insts;
+    if insts.len > MAX_ROWS {
+        return false;
+    }
+    for k in 0..insts.len {
+        let inst = w.f.insts[(insts.first + k) as usize];
+        if stores_in_reverse(w, inst, addr, own) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether the lowest bytes of the two words are one byte of one word.
+fn share_low_byte(out: &Func, v: &Values, a: Operand, b: Operand) -> bool
+    requires { Readable_ out.now v.now × Live out.now a × Live out.now b }
+    ensures { T result → SameLowByte out.now v.now a b }
+{
+    let x = origin(out, v, Byte { word: a, nth: 0 });
+    let y = origin(out, v, Byte { word: b, nth: 0 });
+    same(x.word, y.word) && x.nth == y.nth
+}
+
+/// What a store of one byte takes in place of `src`. Where the block stores a word's bytes in the
+/// opposite order, the last walk takes each from the swapped word, so that `stores` merges them.
+pub fn to_store(w: &mut Walk, addr: Addr, src: Operand) -> Operand
+    requires { WalkOk w.old × Live (out_of w.old) src × Good w.old.f.now }
+    ensures { GivenFor w.old w.new Width.W8 src result }
+{
+    if w.stage != Stage::Last {
+        return src;
+    }
+    let own = origin(w.out, &w.t.values, Byte { word: src, nth: 0 });
+    let k = w.t.values.known_of(own.word);
+    if k.fits(Width::W16) || k.is_exact() || !has_reversed_neighbor(w, addr, own) {
+        return src;
+    }
+    let s = if k.fits(Width::W32) {
+        Size::S32
     } else {
-        held_like(w, dst, arm)
+        Size::S64
+    };
+    if own.nth >= len_of(s) {
+        return src;
+    }
+    let swapped = swap(w, Dest::Fresh, s, own.word);
+    let by = imm(8 * (len_of(s) - 1 - own.nth) as u64);
+    let moved = arith::bin(w, Dest::Fresh, BinOp::Shr, Size::S64, swapped, by);
+    if share_low_byte(w.out, &w.t.values, src, moved) {
+        moved
+    } else {
+        src
     }
 }
 
-/// The arm as a number, where it is a flag that the outcome of the test decides. `asked` holds
-/// where the arm is taken.
-fn settled(out: &Func, v: &Values, asked: Test, arm: Operand) -> Operand
-    requires { Readable_ out.now v.now × LiveTest out.now asked × Live out.now arm }
-    ensures { ArmIs out.now v.now asked arm result }
-{
-    let Test::Int { cond, w, lhs, rhs } = asked else {
-        return arm;
-    };
-    let Inst::Set { .. } = def(out, v, arm) else {
-        return arm;
-    };
-    if says(out, v, arm, asked, 0) {
-        return imm(1);
-    }
-    let opposite = Test::Int {
-        cond: eval::negated(cond),
-        w,
-        lhs,
-        rhs,
-    };
-    if says(out, v, arm, opposite, 0) {
-        return imm(0);
-    }
-    match (cond, w) {
-        (Cond::Eq, Width::W64) if pairs::clears(out, v, lhs, rhs, arm) => imm(0),
-        _ => arm,
-    }
-}
-
-pub fn select(w: &mut Walk, dst: Reg, test: Test, yes: Operand, no: Operand) -> Operand
+pub fn joined(w: &mut Walk, dest: Dest, s: Size, a: Operand, b: Operand) -> Option<Operand>
     requires {
-        WalkOk w.old
-        × (dst.id < (out_of w.old).nregs)
-        × LiveTest (out_of w.old) test
-        × Live (out_of w.old) yes
-        × Live (out_of w.old) no
+        WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) a × Live (out_of w.old) b
     }
-    ensures {
-        Valued w.old w.new
-          (Dest.Reg dst)
-          (Selecting test yes no)
-          (inst_word (Inst.Select test dst yes no))
-          result
-    }
+    ensures { JoinedAs w.old w.new dest s a b result }
 {
-    let Test::Int {
-        cond,
-        w: width,
-        lhs,
-        rhs,
-    } = test
-    else {
-        return choose(w, dst, test, yes, no);
-    };
-    let opposite = Test::Int {
-        cond: eval::negated(cond),
-        w: width,
-        lhs,
-        rhs,
-    };
-    let holds = settled(w.out, &w.t.values, test, yes);
-    let fails = settled(w.out, &w.t.values, opposite, no);
-    let first = where_held(w.out, &w.t.values, cond, width, lhs, rhs, yes);
-    let second = where_held(w.out, &w.t.values, eval::negated(cond), width, lhs, rhs, no);
-    let value = carry_or_choose(w, dst, test, holds, fails);
-    w.narrow(value, first.join(second));
-    value
-}
-
-fn carry_or_choose(w: &mut Walk, dst: Reg, test: Test, yes: Operand, no: Operand) -> Operand
-    requires {
-        WalkOk w.old
-        × (dst.id < (out_of w.old).nregs)
-        × LiveTest (out_of w.old) test
-        × Live (out_of w.old) yes
-        × Live (out_of w.old) no
+    if are_apart(w.out, &w.t.values, s, a, b) {
+        or_of(w, dest, a, b)
+    } else {
+        None
     }
-    ensures {
-        Valued w.old w.new
-          (Dest.Reg dst)
-          (Selecting test yes no)
-          (inst_word (Inst.Select test dst yes no))
-          result
-    }
-{
-    let Test::Int {
-        cond: Cond::Eq,
-        w: Width::W64,
-        lhs,
-        rhs,
-    } = test
-    else {
-        return choose(w, dst, test, yes, no);
-    };
-    let Some(bit) = pairs::steps::chosen(w, dst, lhs, rhs, yes, no) else {
-        return choose(w, dst, test, yes, no);
-    };
-    bit
-}
-
-fn choose(w: &mut Walk, dst: Reg, test: Test, yes: Operand, no: Operand) -> Operand
-    requires {
-        WalkOk w.old
-        × (dst.id < (out_of w.old).nregs)
-        × LiveTest (out_of w.old) test
-        × Live (out_of w.old) yes
-        × Live (out_of w.old) no
-    }
-    ensures {
-        Valued w.old w.new
-          (Dest.Reg dst)
-          (Selecting test yes no)
-          (inst_word (Inst.Select test dst yes no))
-          result
-    }
-{
-    let s = simplest(w.out, &w.t.values, test);
-    let holds = if s.flipped { no } else { yes };
-    let fails = if s.flipped { yes } else { no };
-    let a = resolved(w.out, &w.t.values, holds);
-    let b = resolved(w.out, &w.t.values, fails);
-    if class(w.out, dst) == Class::Int {
-        match decide(w.out, w.t, &w.analyses.dom, w.block, s.test) {
-            Truth::Holds => return a,
-            Truth::Fails => return b,
-            Truth::Unknown => {}
-        }
-        if same(a, b) || picks_equal(&w.t.values, s.test, a, b) {
-            return b;
-        }
-        if is_ordered(&w.t.values, s.test, a, b) {
-            return a;
-        }
-    }
-    if class(w.out, dst) == Class::Int && counts(w.out, &w.t.values, s.test, a, b) {
-        let bit = set(w, Dest::Fresh, s.test);
-        return plain(w, Dest::Reg { reg: dst }, BinOp::Add, Size::S64, b, bit);
-    }
-    if class(w.out, dst) == Class::Int && joins_carries(w.out, &w.t.values, s.test, a, b) {
-        let flag = set(w, Dest::Fresh, s.test);
-        return plain(w, Dest::Reg { reg: dst }, BinOp::Or, Size::S64, flag, b);
-    }
-    if let Some(op) = joins(w.out, &w.t.values, dst, s.test, a, b) {
-        return plain(w, Dest::Reg { reg: dst }, op, Size::S64, a, b);
-    }
-    if let Some(order) = past_equal(w, dst, s.test, a, b) {
-        return set(w, Dest::Reg { reg: dst }, order);
-    }
-    if let Some(shared) = sums::common(w, dst, s.test, a, b) {
-        return sums::sum(w, dst, s.test, a, b, shared);
-    }
-    match nested::of_sides(w, s.test, a, b) {
-        Some(one) => write(w, dst, one.test, one.yes, one.no),
-        None => write(w, dst, s.test, a, b),
-    }
-}
-
-/// The select as it stands, unless a block above holds it.
-fn write(w: &mut Walk, dst: Reg, test: Test, yes: Operand, no: Operand) -> Operand
-    requires {
-        WalkOk w.old
-        × (dst.id < (out_of w.old).nregs)
-        × LiveTest (out_of w.old) test
-        × Live (out_of w.old) yes
-        × Live (out_of w.old) no
-    }
-    ensures {
-        Valued w.old w.new
-          (Dest.Reg dst)
-          (Selecting test yes no)
-          (inst_word (Inst.Select test dst yes no))
-          result
-    }
-{
-    let key = Key::Chosen { test, yes, no };
-    if class(w.out, dst) == Class::Int {
-        if let Some(value) = w.t.table.find(&w.analyses.dom, &key, w.block) {
-            return value;
-        }
-    }
-    let k = w.t.values.known_of(yes).join(w.t.values.known_of(no));
-    let asked = test_held(w, test);
-    let a = held_arm(w, dst, test, yes);
-    let b = held_arm(w, dst, test, no);
-    let line = Inst::Select {
-        test: asked,
-        dst,
-        yes: a,
-        no: b,
-    };
-    let value = w.define(line, dst, k);
-    if class(w.out, dst) == Class::Int {
-        w.remember(key, value);
-    }
-    value
 }

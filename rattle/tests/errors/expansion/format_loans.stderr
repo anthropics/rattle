@@ -1,21 +1,14 @@
-error: this is borrowed while it is mutably borrowed
- --> format_loans.rs:6:5
-  |
-6 |     format!("{} {}", lent, text)
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: the borrow is at format_loans.rs:5:16
-  |
-5 |     let lent = &mut text;
-  |                ^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this is borrowed while it is mutably borrowed
-  --> format_loans.rs:11:5
-   |
-11 |     println!("{} {}", lent, text);
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: the borrow is at format_loans.rs:10:16
-   |
-10 |     let lent = &mut text;
-   |                ^^^^^^^^^
+use both::Name as Renamed;
 
-found 2 errors
+mod early { pub fn Name() -> u8 { 1 } }
+mod both { pub use crate::early::*; pub use crate::near::Name; }
+mod near { pub struct Name {} pub use crate::between::*; }
+mod between { pub use crate::far::*; }
+mod far { pub fn Name() -> u8 { 2 } }
+
+fn main() {
+    Renamed();
+}

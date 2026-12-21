@@ -1,156 +1,264 @@
--- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bundled morphisms with continuous evaluation at a point
+-- # Continuous open maps
 --
--- In this file we define a class
--- saying that `F` is a type of bundled morphisms (in the sense of `DFunLike`)
--- with a topology on `F` such that evaluation at a point is continuous in `f : F`.
+-- This file defines bundled continuous open maps.
 --
--- ## Implementation Notes
+-- We use the `DFunLike` design, so each type of morphisms has a companion class which is meant to
+-- be satisfied by itself and all stricter types.
 --
--- We define the class for non-dependent bundled functions only.
+-- ## Types of morphisms
+--
+-- * `ContinuousOpenMap`: Continuous open maps.
+--
+-- ## Classes
+--
+-- * `ContinuousOpenMapClass`
 
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Function.Basic.Surjective
 from mathlib.Prelude.Base use
-    Coded, Enc, by_prf, dec, enc, fun_ext, fun_ext⁻, in_all, subst, Π_coded, Π_encodes, Ω, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Basic use FunLike, Set, ⟦◌⟧⟨◌⟩
+    Coded, CoeFun, El, El-coded, El-mere, Enc, Mere, ap, back, by_prf, codes, in_eq, law, out_eq,
+    refl, Π_coded, Σ_coded, Ω, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use FunLike, Inhabited, Injective, Surjective, id, ◌∘◌, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Topology use
-    Continuous, Continuous-encodes, ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousWithinAt,
-    ContinuousWithinAtᵖ, Filter, Pi-topological_space, Tendsto, Tendstoᵖ, TopologicalSpace, 𝓝◌
-pub mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use pi
-  pub from mathlib.Topology.Continuous.Continuous use comp, id, tendsto
-pub mod ContinuousOn where
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+    ContinuousMap-coded, ContinuousMap-fun_like-coe, ContinuousMapClass, IsOpenMap,
+    TopologicalSpace, ◌→ᶜ◌
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
+  unfoldable pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use copy
+mod IsOpenMap where
+  pub from mathlib.Topology.Maps.Basic.IsOpenMap use comp, id
+mod Path where
+  pub from mathlib.Base.Plain.Path use shut
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Basic use id
 
--- A class saying that `F` is a type of bundled morphisms (in the sense of `DFunLike`)
--- with a topology on `F` such that evaluation at a point is continuous in `f : F`.
-pub record ContinuousEvalConst {ℓ κ μ} (F : Type ℓ) (α : Type κ) (X : Type μ) ⦃flF : FunLike F α X⦄
-    ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄ : Type (κ ⊔ μ) where
-  pub continuous_eval_const' : (x : α) → Continuous λ (f : F). ⟦ f ⟧⟨ flF ⟩ x
+-- The type of continuous open maps from `α` to `β`, aka Priestley homomorphisms.
+pub record ContinuousOpenMap {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃tα : TopologicalSpace α⦄
+    ⦃tβ : TopologicalSpace β⦄ : Type (ℓ ⊔ κ) where
+  pub to_continuous_map : α →ᶜ β
+  pub open to_continuous_map use *
+  pub map_open'' : IsOpenMap to_continuous_map.to_fun
 
-abbrev pub ContinuousEvalConstᵖ {ℓ κ μ} :
-    (F : Type ℓ) (α : Type κ) (X : Type μ) ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
-    ⦃tX : TopologicalSpace X⦄
+pub mod ContinuousOpenMap where
+  instance pub coded {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄
+      → Coded (ContinuousOpenMap α β)
+  coded = hlevel (codes, ContinuousMap.coded)
+
+  pub map_open' {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      (s : ContinuousOpenMap α β)
+      → IsOpenMap s.to_continuous_map.to_fun
+  map_open' s = s.map_open''
+
+pub from ContinuousOpenMap use coded as ContinuousOpenMap-coded
+
+infixr 0 ◌→CO◌
+abbrev pub ◌→CO◌ {ℓ κ} :
+    (α : Type ℓ) ⦃tα : TopologicalSpace α⦄ (β : Type κ) ⦃tβ : TopologicalSpace β⦄ → Type (ℓ ⊔ κ)
+◌→CO◌ α β = ContinuousOpenMap α β
+
+-- `ContinuousOpenMapClass F α β` states that `F` is a type of continuous open maps.
+pub record ContinuousOpenMapClass {ℓ κ μ} (F : Type ℓ) (α : Type κ) (β : Type μ)
+    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃flF : FunLike F α β⦄ : Type (ℓ ⊔ μ) where
+  pub to_continuous_map_class : ContinuousMapClass F α β
+  pub open to_continuous_map_class use *
+  pub map_open' : (f : F) → IsOpenMap ⟦ f ⟧⟨ flF ⟩
+
+abbrev pub ContinuousOpenMapClassᵖ {ℓ κ μ} :
+    (F : Type ℓ) (α : Type κ) (β : Type μ) ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+    ⦃flF : FunLike F α β⦄
     → Ω
-ContinuousEvalConstᵖ F α X = ⟪ ContinuousEvalConst F α X ⟫
+ContinuousOpenMapClassᵖ F α β = ⟪ ContinuousOpenMapClass F α β ⟫
 
-pub mod ContinuousEvalConst where
-  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {X : Type μ} ⦃flF : FunLike F α X⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub encodes : Enc (ContinuousEvalConst F α X)
-    encodes = by_prf λ x _ _. x
+pub mod ContinuousOpenMapClass where
+  instance abbrev pub encodes {ℓ κ μ} :
+      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃flF : FunLike F α β⦄
+      → Enc (ContinuousOpenMapClass F α β)
+  encodes = by_prf λ x _ _. x
 
-    pub mk : (continuous_eval_const : (x : α) → Continuous λ (f : F). ⟦ f ⟧⟨ flF ⟩ x)
-        → ContinuousEvalConst F α X
-    mk continuous_eval_const = record { continuous_eval_const' = continuous_eval_const }
+  instance pub mere {ℓ κ μ} :
+      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃flF : FunLike F α β⦄
+      → Mere (ContinuousOpenMapClass F α β)
+  mere = Root.mere λ x _ _. x
 
-pub from ContinuousEvalConst use encodes as ContinuousEvalConst-encodes
+  pub mk {ℓ κ μ} :
+      {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃flF : FunLike F α β⦄ ⦃to_continuous_map_class : ContinuousMapClass F α β⦄
+      (map_open : (f : F) → IsOpenMap ⟦ f ⟧⟨ flF ⟩)
+      → ContinuousOpenMapClass F α β
+  mk ⦃to_continuous_map_class⦄ map_open = record {
+    to_continuous_map_class = to_continuous_map_class;
+    map_open' = map_open;
+  }
 
-pub continuous-eval-const {ℓ κ μ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
-    ⦃a : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃i : ContinuousEvalConst F α X⦄ (x : α)
-    → Continuous λ (f : F). ⟦ f ⟧⟨ a ⟩ x
-continuous-eval-const ⦃i⦄ = i.continuous_eval_const'
+pub from ContinuousOpenMapClass use
+    encodes as ContinuousOpenMapClass-encodes, mere as ContinuousOpenMapClass-mere
 
-pub mod ContinuousEvalConst where
-  -- If a type `F'` of bundled morphisms admits a continuous projection
-  -- to a type satisfying `ContinuousEvalConst`,
-  -- then `F'` satisfies this predicate too.
-  --
-  -- The word "forget" in the name is motivated by the term "forgetful functor".
-  pub of_Continuous-forget {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
-      ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃cecF : ContinuousEvalConst F α X⦄ {F' : Type ν} ⦃cF' : Coded F'⦄ ⦃flF' : FunLike F' α X⦄
-      ⦃tF' : TopologicalSpace F'⦄ {f : F' → F} (hc : Continuous f)
-      (hf : (g : F') → ⟦ f g ⟧⟨ flF ⟩ ≡ ⟦ g ⟧⟨ flF' ⟩)
-      → ContinuousEvalConst F' α X
-  of_Continuous-forget ⦃flF⦄ ⦃flF'⦄ {f} hc hf = mk (dec (
-        in_all λ x.
-          let c = Continuous.comp (continuous-eval-const x) hc in
-          let e : (λ g. ⟦ f g ⟧⟨ flF ⟩ x) ≡ (λ g. ⟦ g ⟧⟨ flF' ⟩ x) =
-            fun_ext λ g. fun_ext⁻ (hf g) x in
-          let d = subst Continuous e c in enc d))
+instance pub ContinuousOpenMapClass-to_continuous_map_class {ℓ κ μ} :
+    {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+    ⦃a : FunLike F α β⦄ ⦃i : ContinuousOpenMapClass F α β⦄
+    → ContinuousMapClass F α β
+ContinuousOpenMapClass-to_continuous_map_class ⦃i⦄ = i.to_continuous_map_class
 
-pub mod Continuous where
-  pub eval-const {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
-      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
-      {f : Z → F} (hf : Continuous f) (x : α)
-      → Continuous λ (x' : Z). ⟦ f x' ⟧⟨ flF ⟩ x
-  eval-const hf x = comp (continuous-eval-const x) hf
+pub map_open {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃a : FunLike F α β⦄
+    ⦃i : ContinuousOpenMapClass F α β⦄ (f : F)
+    → IsOpenMap ⟦ f ⟧⟨ a ⟩
+map_open ⦃i⦄ = i.map_open'
 
-pub continuous-coe_fun {ℓ κ μ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
-    ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃cecF : ContinuousEvalConst F α X⦄
-    → Continuous (DFunLike.coe ⦃i = flF⦄)
-continuous-coe_fun = Continuous.pi continuous-eval-const
+pub mod ContinuousOpenMap where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ where
+    -- ### Continuous open maps
 
-pub mod Continuous where
-  pub coe_fun {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
-      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
-      {f : Z → F} (hf : Continuous f)
-      → Continuous λ (z : Z). ⟦ f z ⟧⟨ flF ⟩
-  coe_fun hf = pi (eval-const hf)
+    instance abbrev pub fun_like : FunLike (α →CO β) α β
+    fun_like = record {
+      coe' = λ f. f.to_fun;
+      coe_injective' =
+          unfold law in
+          Injective.fold λ f g h.
+            let e : f.to_continuous_map ≡ g.to_continuous_map = Path.shut λ i. record {
+              to_fun = h i;
+              continuous_to_fun' = rw (back h i) f.continuous_to_fun';
+            } in
+            λ i. record { to_continuous_map = e i; map_open'' = rw (back e i) f.map_open'' };
+    }
 
-pub mod Tendsto where
-  mod _ {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ}
-      ⦃cX : Coded X⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃cecF : ContinuousEvalConst F α X⦄ {ι : Type ν} ⦃cι : Coded ι⦄ {l : Filter ι} {f : ι → F}
-      {g : F} (hf : Tendsto f l (𝓝 g)) where
-    pub eval-const : (a : α) → Tendsto (λ x. ⟦ f x ⟧⟨ flF ⟩ a) l (𝓝 (⟦ g ⟧⟨ flF ⟩ a))
-    eval-const a = comp (Continuous.tendsto (Continuous.eval-const Continuous.id a) g) hf
+    instance pub continuous_open_map_class : ContinuousOpenMapClass (α →CO β) α β
+    unfolding DFunLike.coe
+    continuous_open_map_class = record {
+      to_continuous_map_class = ContinuousMapClass.mk λ f. f.continuous_to_fun';
+      map_open' = λ f. f.map_open'';
+    }
 
-    pub coe_fun : Tendsto (λ i. ⟦ f i ⟧⟨ flF ⟩) l (𝓝 ⟦ g ⟧⟨ flF ⟩)
-    coe_fun = comp (Continuous.tendsto (Continuous.coe_fun Continuous.id) g) hf
+    instance abbrev pub fun_like-coe : CoeFun (α →CO β)
+    fun_like-coe = record { Arrow = α → β; fn = DFunLike.coe {β = λ _. β} }
 
-pub mod ContinuousAt {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ}
-    ⦃cX : Coded X⦄ {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
-    ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
-    {f : Z → F} {z : Z} (hf : ContinuousAt f z) where
-  pub eval-const : (x : α) → ContinuousAt (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) z
-  unfolding ContinuousAtᵖ Tendstoᵖ
-  eval-const x = Tendsto.eval-const hf x
+    pub to_fun-eq-coe : {f : α →CO β} → f.to_fun ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    to_fun-eq-coe = refl
 
-  pub coe_fun : ContinuousAt (λ z. ⟦ f z ⟧⟨ flF ⟩) z
-  unfolding ContinuousAtᵖ Tendstoᵖ
-  coe_fun = Tendsto.coe_fun hf
+    -- A variant of `to_fun-eq-coe`.
+    pub coe-to_continuous_map : (f : α →CO β) → ⟦ f.to_continuous_map ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    coe-to_continuous_map f = refl
 
-pub mod ContinuousWithinAt {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄
-    {X : Type μ} ⦃cX : Coded X⦄ {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄
-    ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄
-    ⦃tZ : TopologicalSpace Z⦄ {f : Z → F} {s : Set Z} {z : Z} (hf : ContinuousWithinAt f s z) where
-  pub eval-const : (x : α) → ContinuousWithinAt (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) s z
-  unfolding ContinuousWithinAtᵖ
-  eval-const x = grind Tendsto.eval-const
+    pub ext : {f g : α →CO β} (h : (a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
+    ext {f} {g} h = DFunLike.ext f g h
 
-  pub coe_fun : ContinuousWithinAt (λ z. ⟦ f z ⟧⟨ flF ⟩) s z
-  unfolding ContinuousWithinAtᵖ Tendstoᵖ
-  coe_fun = Tendsto.coe_fun hf
+    pub ext_iff : {f g : α →CO β} → f ≡ g ↔ ((a : α) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
+    ext_iff = (λ h. rw (← h) λ _. refl, ext)
 
-pub mod ContinuousOn where
-  mod _ {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ}
-      ⦃cX : Coded X⦄ {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
-      {f : Z → F} {s : Set Z} (hf : ContinuousOn f s) (x : α) where
-    pub eval-const : ContinuousOn (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) s
-    eval-const = fold λ z hz. ContinuousWithinAt.eval-const (ContinuousOn.unfold hf z hz) x
+    -- Copy of a `ContinuousOpenMap` with a new `ContinuousMap` equal to the old one.
+    unfoldable pub copy : (f : α →CO β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → α →CO β
+    unfolding DFunLike.coe
+    copy f f' h = record {
+      to_continuous_map = ContinuousMap.copy f.to_continuous_map f' h;
+      map_open'' = unfold ContinuousMap.copy DFunLike.coe in rw (out_eq h) f.map_open'';
+    }
 
-    pub coe_fun : ContinuousOn (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) s
-    coe_fun = fold λ z hz. ContinuousWithinAt.eval-const (ContinuousOn.unfold hf z hz) x
+    pub coe-copy : (f : α →CO β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
+    unfolding ContinuousMap.copy copy DFunLike.coe
+    coe-copy f f' h = refl
+
+    pub copy-eq : (f : α →CO β) (f' : α → β) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
+    unfolding ContinuousMap.copy copy DFunLike.coe
+    copy-eq f f' h = DFunLike.ext' (out_eq h)
+
+  -- `id` as a `ContinuousOpenMap`.
+  unfoldable pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → α →CO α
+  id α = record {
+    to_continuous_map = ContinuousMap.id α;
+    map_open'' = unfold ContinuousMap.id in IsOpenMap.id;
+  }
+
+  instance abbrev pub inhabited {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → Inhabited (α →CO α)
+  inhabited α = record { default = id α }
+
+  pub coe-id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → ⟦ id α ⟧ ≡ Root.id
+  unfolding ContinuousMap.id id DFunLike.coe
+  coe-id α = refl
+
+  pub id_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (a : α) → ⟦ id α ⟧ a ≡ a
+  unfolding ContinuousMap.id id DFunLike.coe
+  id_apply a = refl
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄ (f : β →CO γ)
+      (g : α →CO β) where
+    -- Composition of `ContinuousOpenMap`s as a `ContinuousOpenMap`.
+    unfoldable pub comp : α →CO γ
+    comp = record {
+      to_continuous_map = ContinuousMap.comp f.to_continuous_map g.to_continuous_map;
+      map_open'' = unfold DFunLike.coe in IsOpenMap.comp f.map_open'' g.map_open'';
+    }
+
+    pub coe-comp : ⟦ comp ⟧ ≡ ⟦ f ⟧ ∘ ⟦ g ⟧
+    unfolding comp DFunLike.coe
+    coe-comp = refl
+
+    pub comp_apply : (a : α) → ⟦ comp ⟧ a ≡ ⟦ f ⟧ (⟦ g ⟧ a)
+    unfolding comp DFunLike.coe
+    comp_apply a = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub comp_assoc {μ ν} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃tα : TopologicalSpace α⦄
+        ⦃tβ : TopologicalSpace β⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃tδ : TopologicalSpace δ⦄ (f : γ →CO δ)
+        (g : β →CO γ) (h : α →CO β)
+        → comp (comp f g) h ≡ comp f (comp g h)
+    unfolding comp DFunLike.coe
+    comp_assoc f g h = refl
+
+    mod _ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ (f : α →CO β) where
+      pub comp-id : comp f (id α) ≡ f
+      unfolding ContinuousMap.id comp id DFunLike.coe
+      comp-id = refl
+
+      pub id-comp : comp (id β) f ≡ f
+      unfolding ContinuousMap.id comp id DFunLike.coe
+      id-comp = refl
+
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄
+        ⦃tγ : TopologicalSpace γ⦄ where
+      pub cancel_right :
+          {g₁ g₂ : β →CO γ} {f : α →CO β} (hf : Surjective ⟦ f ⟧) → comp g₁ f ≡ comp g₂ f ↔ g₁ ≡ g₂
+      cancel_right {g₁} {g₂} {f} hf =
+          (λ h. ext λ b. out_eq (
+              (Surjective.forall hf {p = λ b. El (⟦ g₁ ⟧ b ≡ᵖ ⟦ g₂ ⟧ b)}).1
+                (λ a. in_eq (rw (← comp_apply, h, comp_apply))) b),
+            ap λ g. comp g f)
+
+      pub cancel_left :
+          {g : β →CO γ} {f₁ f₂ : α →CO β} (hg : Injective ⟦ g ⟧) → comp g f₁ ≡ comp g f₂ ↔ f₁ ≡ f₂
+      unfolding comp DFunLike.coe
+      cancel_left {g} hg =
+          (λ h. ext λ a. Injective.unfold hg _ _ (ap (λ k. ⟦ k ⟧ a) h), ap (comp g))
+
+pub from ContinuousOpenMap use
+    fun_like as ContinuousOpenMap-fun_like,
+    continuous_open_map_class as ContinuousOpenMap-continuous_open_map_class,
+    fun_like-coe as ContinuousOpenMap-fun_like-coe, inhabited as ContinuousOpenMap-inhabited
 
 -- ── rulesets
-pub ruleset fun_prop = (Continuous.eval-const)
-
-pub ruleset continuity = (Continuous.eval-const)
+pub ruleset simps = (ContinuousOpenMap.comp_apply, ContinuousOpenMap.id-comp,
+    ContinuousOpenMap.comp-id, ContinuousOpenMap.id_apply, ContinuousOpenMap.cancel_right,
+    ContinuousOpenMap.coe-to_continuous_map, ContinuousOpenMap.cancel_left,
+    ContinuousOpenMap.comp_assoc, ContinuousOpenMap.coe-comp, ContinuousOpenMap.coe-id,
+    ContinuousOpenMap.coe-copy)

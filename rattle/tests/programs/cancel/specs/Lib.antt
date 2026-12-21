@@ -1,34 +1,92 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod specs ⦃this_target : ThisTarget⦄ where
+//! Dropping a future cancels it, and its `canceled` clause says what holds then.
 
-from Rattle.core.contracts use future-Future-Members, ops-Drop-Members
-from RattleDescriptions.Calls use ThisCall, panic
-from RattleGenerated.Prelude use None, Option, Poll, Some, ◌⊎◌
-from RattleOwnership.References use MutValue
+#![total]
 
--- The last result of a future that gave this output, or none.
-abbrev pub as_poll : {T : Type 0} → Option T → Poll T
-as_poll None = Poll.Pending
-as_poll (Some output) = Poll.Ready output
+use core::future::Future;
+use core::task::{Context, Poll, Waker};
 
--- The calls that running a future can make are a poll while it is pending, and then a drop.
-mod _ {𝓁} {F T : Type 0} (future : future-Future-Members {𝓁, 𝓁} F T)
-    (its_drop : ops-Drop-Members {𝓁, 𝓁} F) (this : ThisCall) (start : F) where
-  abbrev pub EveryCallEnds : Type 𝓁
-  EveryCallEnds =
-      ((self : MutValue F) (context : _)
-        → future.reaches start self.old Poll.Pending
-        → future.poll-total_if this self context)
-      × ((last : F) (result : Poll T)
-        → future.reaches start last result
-        → its_drop.drop-total_if this last)
+/// Is pending once, and then ready.
+#[derive(Drop)]
+struct Pause {
+    is_over: bool,
+}
 
-  abbrev pub SomeCallPanics : Type 𝓁
-  SomeCallPanics =
-      ((self : MutValue F) × (context : _) × future.reaches start self.old Poll.Pending
-        × future.poll-allows this self context panic)
-      ⊎ ((last : F) × (result : Poll T) × future.reaches start last result
-        × its_drop.drop-allows this last panic)
+impl Future for Pause {
+    type Output = ();
+
+    fn poll(&pin mut self, _context: &mut Context<'_>) -> Poll<()> {
+        if self.is_over {
+            return Poll::Ready(());
+        }
+        self.is_over = true;
+        Poll::Pending
+    }
+
+    fn finish(pin self) {}
+}
+
+/// Takes the next ticket. Canceling it takes none.
+async fn take_ticket(next: &mut u8) -> u8
+    requires { next.old < 255 }
+    ensures { (result ≡ next.old) × (next.new ≡ next.old + 1) }
+    canceled { next.new ≡ next.old }
+{
+    Pause { is_over: false }.await;
+
+    *next += 1;
+    *next - 1
+}
+
+/// Takes two tickets or none. The future points into itself, since `take_ticket` borrows `copy`.
+async fn take_two(next: &mut u8) -> u8
+    requires { next.old < 100 }
+    ensures { (result ≡ 2 * next.old + 1) × (next.new ≡ next.old + 2) }
+    canceled { next.new ≡ next.old }
+{
+    let mut copy = *next;
+    let first = take_ticket(&mut copy).await;
+    let second = take_ticket(&mut copy).await;
+
+    *next = copy;
+    first + second
+}
+
+/// Polls the future at most `polls` times, and then cancels it.
+fn run_for<F: Future + Drop>(mut polls: u32, mut future: F) -> Option<F::Output>
+    requires { F-Future.reaches future future Poll.Pending }
+    ensures { (last : F) × F-Future.reaches future last (specs.as_poll result) × F-Drop.dropped last }
+    total_if { specs.EveryCallEnds F-Future F-Drop this-call future }
+    panics_only_if { specs.SomeCallPanics F-Future F-Drop this-call future }
+{
+    let mut context = Context::from_waker(Waker::noop());
+
+    while polls > 0 {
+        if let Poll::Ready(output) = F::poll(&pin mut future, &mut context) {
+            return Some(output);
+        }
+        polls -= 1;
+    }
+    None
+}
+
+/// Whether the future finishes isn't in its contract, so this holds either way.
+fn is_all_or_nothing(polls: u32) -> bool
+    ensures { result ≡ true }
+{
+    let mut next = 10;
+    match run_for(polls, take_two(&mut next)) {
+        Some(sum) => sum == 21 && next == 12,
+        None => next == 10,
+    }
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    // The first is canceled between its two tickets, and the second finishes.
+    if is_all_or_nothing(2) && is_all_or_nothing(3) { 0 } else { 1 }
+}

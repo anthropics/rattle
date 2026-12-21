@@ -1,195 +1,113 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Why the latest function fell back, in words.
+//! The O3 backend: MIR to x86-64 machine code, through the optimizer.
 
-use crate::{Declined, Tables};
-use fallback::{Cause, Loss};
-use o3_pipeline::Pass;
-use refusal::{Outcome, Refusal};
-use simplify::skipped::{Check, Room, Skip};
+#![targets("x86_64-linux")]
+#![total(derives)]
+#![never_panics]
 
-pub fn of_decline(declined: Declined, tables: &Tables) -> Cause {
-    match declined {
-        Declined::CannotStart => Cause {
-            pass: "lowering",
-            reason: "a type is too large, or nests too deeply",
-        },
-        Declined::Lowering(it) => Cause {
-            pass: "lowering",
-            reason: lowering(it),
-        },
-        Declined::Optimizing(o3_pipeline::Declined::Pass(pass)) => Cause {
-            pass: name_of(pass),
-            reason: ending_of(pass, tables.passes.refused_by(pass)),
-        },
-        Declined::Optimizing(o3_pipeline::Declined::Emit(it)) => emitting(it, tables),
-        Declined::LargeCode => Cause {
-            pass: "assembly",
-            reason: "its code is too large",
-        },
-    }
+ghost { from Rattle.limits.specs.TheConstants use MAX_OFFSET };
+ghost { from Rattle.o3_graph.specs.Halves use MayLower };
+ghost { from Rattle.o3_interface.specs.Compiled use IsCompiled, IsJoinOf };
+ghost { from Rattle.o3_pipeline.specs.Ready use Ready as Ready_ };
+ghost { from RattleLemmas.Results use IfOk };
+
+pub mod causes;
+
+use base::ItemId;
+use layout::Layouts;
+use limits::MAX_OFFSET;
+use mir::Function;
+pub use o3_pipeline::{Options, Tables};
+use object::{Code, Relocation};
+use to_mid::Lowered;
+use x64_backend::{Compiled, Signatures};
+
+/// Why a function is left to the one-pass backend.
+#[derive(Clone, Copy, Debug)]
+pub enum Declined {
+    /// A type is too large, or nests too deeply.
+    CannotStart,
+    Lowering(to_mid::Declined),
+    Optimizing(o3_pipeline::Declined),
+    /// The code is over `MAX_OFFSET`.
+    LargeCode,
 }
 
-/// For a function that was compiled. `None` if no pass left anything out.
-pub fn of_plain_code(tables: &Tables) -> Option<(Loss, Cause)> {
-    if let Some(pass) = tables.passes.refused_simplified() {
-        let (loss, reason) = if tables.passes.is_scalar() {
-            (Loss::PartlySimplified, "it refused the code with vectors")
-        } else {
-            (Loss::Unsimplified, "it refused what simplify had made")
-        };
-        let pass = name_of(pass);
-        return Some((loss, Cause { pass, reason }));
+/// How often the blocks of the next function ran in training, when it had this shape and these marks.
+pub fn take_counts(tables: &mut Tables, shape: u32, counts: &[u8], marks: &[u16])
+    requires { Ready_ tables.old }
+    ensures { Ready_ tables.new }
+{
+    o3_pipeline::take_counts(tables, shape, counts, marks);
+}
+
+/// Stands in for `x64_backend::compile`.
+pub fn compile<'a, level l>(
+    id: ItemId,
+    function: &'a Function<'a>,
+    layouts: &'a Layouts<'a>,
+    signatures: &'a Signatures<'a>,
+    options: Options,
+    tables: &mut Tables,
+) -> Result<Compiled, Declined>
+where
+    l >= 1,
+    logic l
+    requires { Ready_ tables.old }
+    ensures ready { Ready_ tables.new }
+    ensures has_shapes { IfOk result λ _. MayLower function.now layouts.now }
+    ensures has_bytes { IfOk result λ it. 0 < length it.code.bytes }
+    ensures is_compiled {
+        IfOk result λ it. IsCompiled id function.now layouts.now signatures.now it.code it.slots
     }
-    if let Some(reason) = skipping(tables.passes.skipped().first) {
-        let pass = name_of(Pass::Simplify);
-        return Some((Loss::PartlySimplified, Cause { pass, reason }));
+{
+    if function.generics.parameter_count == 0 && !x64_backend::can_start(function, layouts) {
+        return Err(Declined::CannotStart);
     }
-    if let Some(cause) = joining(tables) {
-        return Some((Loss::PartlySimplified, cause));
-    }
-    if tables.refused_plan {
-        let cause = Cause {
-            pass: "lowering",
-            reason: "it refused the plan for large values",
-        };
-        return Some((Loss::PlainFrame, cause));
-    }
-    let cause = Cause {
-        pass: "emission",
-        reason: framing(tables.emitter.refused)?,
+
+    let lowered = to_mid::lower(id, function, layouts, signatures);
+    let Lowered {
+        graph,
+        wrapper,
+        slots,
+        refused_plan,
+    } = match lowered {
+        Ok(lowered) => lowered,
+        Err(reason) => return Err(Declined::Lowering(reason)),
     };
-    Some((Loss::PlainFrame, cause))
-}
 
-fn joining(tables: &Tables) -> Option<Cause> {
-    if tables.passes.refused_pairs() {
-        Some(Cause {
-            pass: name_of(Pass::Select),
-            reason: "the check refused vectors of 32 bytes, or had no room",
-        })
-    } else if tables.passes.refused_tails() {
-        Some(Cause {
-            pass: name_of(Pass::CheckAllocation),
-            reason: "it refused shared ends of blocks, or had no room",
-        })
-    } else {
-        None
+    o3_pipeline::note_plan(tables, refused_plan);
+    let body = match o3_pipeline::optimize(&graph, options, tables) {
+        Ok(body) => body,
+        Err(reason) => return Err(Declined::Optimizing(reason)),
+    };
+    if wrapper.bytes().len() + body.bytes().len() > MAX_OFFSET as usize {
+        return Err(Declined::LargeCode);
     }
+
+    let code = join(&wrapper, body);
+    Ok(Compiled { code, slots })
 }
 
-fn framing(refused: o3_emit::Refused) -> Option<&'static str> {
-    if refused.late_frame {
-        Some("the check refused a frame that is made late")
-    } else if refused.pushes {
-        Some("the check refused saves by pushes")
-    } else if refused.base {
-        Some("the check refused a base register for the frame")
-    } else {
-        None
+fn join(first: &Code, second: Code) -> Code
+    requires { length first.now.bytes + length second.bytes ≤ MAX_OFFSET }
+    ensures joins { IsJoinOf first.now second result }
+    ensures has_second { length second.bytes ≤ length result.bytes }
+{
+    let mut relocations = first.relocations().to_vec();
+    if first.bytes().is_empty() {
+        return second;
     }
-}
 
-fn skipping(skip: Skip) -> Option<&'static str> {
-    Some(match skip {
-        Skip::Nothing => return None,
-        Skip::TooLargeToGrow => "it is too large for its loops to be copied",
-        Skip::NoRoom { table } => match table {
-            Room::Liveness => "the table of live registers has no room",
-            Room::Ssa => "a table of the SSA build has no room",
-            Room::Equations => "the table of a check's equations has no room",
-            Room::Function => "the function that a step builds has no room",
-        },
-        Skip::Refused { check } => match check {
-            Check::WellFormed => "compiler bug: a step wrote ill-formed code",
-            Check::Ssa => "the check of SSA form refused a step",
-            Check::Rename => "the check of renamed registers refused a step",
-            Check::Reshape => "the check of copied blocks refused a step",
-            Check::Hoist => "the check of hoisted lines refused a step",
-            Check::Carried => "the check of moved loads refused a step",
-            Check::Sunk => "the check of sunk lines refused a step",
-            Check::Packed => "the check of packed lines refused a step",
-            Check::Merged => "the check of shared words refused a step",
-            Check::Idle => "the check of idle loops refused a step",
-            Check::Versions => "the check of versioned loops refused a step",
-        },
-    })
-}
+    let start = first.bytes().len();
+    let mut bytes = first.bytes().to_vec();
+    bytes.extend_from_slice(second.bytes());
 
-fn lowering(declined: to_mid::Declined) -> &'static str {
-    use to_mid::Declined;
-
-    match declined {
-        Declined::Generic => "shared code doesn't cover this use of a generic type or of a witness",
-        Declined::Vector => "it has a less common operation on vectors",
-        Declined::Long => "it has a less common operation on 128-bit integers",
-        Declined::Operator => "it has a less common operator or atomic",
-        Declined::TooLarge => "it or one of its types is too large",
-        Declined::LargeFrame => "its frame is too large",
-        Declined::ManyOpen => "it has too many values or variables of generic types",
-        Declined::ManyWords => "it takes or passes too many words in a call",
-        Declined::Storage => "it assigns a pointer to its storage, or resumes inside storage",
-        Declined::Borrow => "a borrowed value of a generic type may have moved",
-        Declined::IllTyped => "its MIR is ill typed",
+    for relocation in second.relocations() {
+        let offset = start as u32 + relocation.offset();
+        relocations.push(Relocation::new(offset, relocation.field(), relocation.target()));
     }
-}
-
-fn name_of(pass: Pass) -> &'static str {
-    match pass {
-        Pass::Lower => "loading",
-        Pass::Simplify => "simplify",
-        Pass::Expand => "expand",
-        Pass::Select => "instruction selection",
-        Pass::Allocate => "register allocation",
-        Pass::CheckAllocation => "the check of register allocation",
-    }
-}
-
-/// This check tells a full table apart.
-fn ending_of(pass: Pass, outcome: Outcome) -> &'static str {
-    if let Pass::CheckAllocation = pass
-        && let Outcome::Refused {
-            why: Refusal::SearchRefused,
-            ..
-        } = outcome
-    {
-        return "compiler bug: it refused the allocation";
-    }
-    ending(outcome)
-}
-
-fn ending(outcome: Outcome) -> &'static str {
-    match outcome {
-        Outcome::Ok => "it gave no reason",
-        Outcome::Refused { why, .. } => match why {
-            Refusal::TooLarge | Refusal::Full { .. } => "a table has no room",
-            Refusal::FrameTooLarge => "its frame is too large",
-            Refusal::Internal => "compiler bug: the pass before gave ill-formed code",
-            Refusal::SearchRefused => "a check refused what the search found, or had no room",
-        },
-    }
-}
-
-fn emitting(declined: o3_emit::Declined, tables: &Tables) -> Cause {
-    use o3_emit::Declined;
-
-    match declined {
-        Declined::LayOut => Cause {
-            pass: "layout",
-            reason: ending(tables.emitter.laying),
-        },
-        Declined::Convention => Cause {
-            pass: "emission",
-            reason: "a signature doesn't suit the calling convention",
-        },
-        Declined::Scan => Cause {
-            pass: "emission",
-            reason: "the code writes a reserved register, or calls what has to be in line",
-        },
-        Declined::Assemble => Cause {
-            pass: "assembly",
-            reason: "a table has no room, or an instruction has no encoding",
-        },
-    }
+    Code::new(bytes, relocations)
 }

@@ -1,162 +1,199 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What antt's grammar of faces refuses beyond what the rules need (theory-data.md, S6 and 17.3).
+//! What an answer rests on, and the ranks of definitions.
 use super::*;
-use crate::decl;
-use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, OnceLock};
 
-fn shaped(it: bool) {
-    if !it {
-        refuse(INVALID_SIGNATURE)
+pub const INTERFACE: u8 = 0;
+pub const BODY: u8 = 1;
+pub const NATIVE: u8 = 2;
+pub const RANK: u8 = 3;
+
+/// A table by the wire's ids, which have gaps.
+pub struct ById<X>(Vec<Vec<X>>);
+
+impl<X> Default for ById<X> {
+    fn default() -> Self {
+        ById(Vec::new())
     }
 }
 
-fn kids(t: T) -> impl Iterator<Item = T> {
-    (0..len(t)).map(move |i| kid(t, i))
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Class {
-    Term,
-    Recursive,
-    Dimension,
-}
-
-struct Walk<'a> {
-    a: &'a mut Advice,
-    id: u64,
-    scope: Vec<Class>,
-    seen: HashSet<(u64, usize)>,
-}
-
-impl Walk<'_> {
-    fn class(&self, i: usize) -> Class {
-        self.scope
-            .len()
-            .checked_sub(i + 1)
-            .map_or(Class::Term, |k| self.scope[k])
+impl<X: Default> ById<X> {
+    #[inline(always)]
+    pub fn get(&self, id: u64) -> Option<&X> {
+        self.0.get(id as usize >> 12)?.get(id as usize & 4095)
     }
 
-    /// Nothing of the declaration occurs, nor a recursive field.
-    fn keeps_off(&mut self, t: T, under: usize) {
-        stack(self.a);
-        tick(self.a, 1);
-        match tag(t) {
-            BVAR => shaped(
-                (aux(t) as usize)
-                    .checked_sub(under)
-                    .is_none_or(|i| self.class(i) != Class::Recursive),
-            ),
-            CON | DATA | PATHCON | ELIM | DATA1 | FCOE | TCOE => shaped(aux(t) / PAIR != self.id),
-            _ => {}
+    #[inline(always)]
+    pub fn at(&mut self, id: u64) -> &mut X {
+        if self.get(id).is_none() {
+            self.grow(id as usize >> 12, id as usize & 4095);
         }
-        if self.seen.insert((
-            store::word(t),
-            if closed(t) {
-                0
-            } else {
-                under + self.scope.len()
-            },
-        )) {
-            let first = match tag(t) {
-                PI | LAMP => 1,
-                LET => 2,
-                BINDERS.. => 0,
-                _ => usize::MAX,
-            };
-            kids(t)
-                .enumerate()
-                .for_each(|(i, k)| self.keeps_off(k, under + usize::from(i >= first)));
-        }
+        &mut self.0[id as usize >> 12][id as usize & 4095]
     }
 
-    fn is_dimension(&self, t: T) -> bool {
-        matches!(tag(t), I0 | I1)
-            || tag(t) == BVAR && self.class(aux(t) as usize) == Class::Dimension
-    }
-
-    fn externals(&mut self, ts: T) {
-        for t in kids(ts) {
-            shaped(
-                !self.is_dimension(t)
-                    && !matches!(tag(t), STAR | TOP | BOT | SYM | CEQ | CAND | COR),
-            );
-            self.keeps_off(t, 0);
-        }
-    }
-
-    fn no_symbol(&mut self, phi: T) {
-        stack(self.a);
-        shaped(tag(phi) != SYM);
-        if self.seen.insert((store::word(phi), usize::MAX)) {
-            kids(phi).for_each(|k| self.no_symbol(k));
-        }
-    }
-
-    fn term(&mut self, b: T) {
-        stack(self.a);
-        let k = |i| kid(b, i);
-        match aux(b) as u8 {
-            NONE => self.externals(b),
-            BVAR => self.externals(k(1)),
-            CON => {
-                kids(k(1)).for_each(|x| self.term(x));
-                shaped(kids(k(2)).all(|r| self.is_dimension(r)));
-            }
-            LAM => {
-                self.scope.push(if aux(k(0)) == 0 {
-                    Class::Term
-                } else {
-                    Class::Dimension
-                });
-                self.term(k(1));
-                self.scope.pop();
-            }
-            HCOM => {
-                self.externals(k(1));
-                self.no_symbol(k(4));
-                self.term(k(5));
-                self.term(k(6));
-            }
-            FCOE => {
-                self.scope.push(Class::Dimension);
-                self.externals(k(1));
-                self.scope.pop();
-                self.term(k(4));
-            }
-            SPLIT => {
-                self.term(k(1));
-                self.term(k(3));
-            }
-            _ => {}
-        }
+    #[cold]
+    fn grow(&mut self, page: usize, at: usize) {
+        self.0.resize_with(self.0.len().max(page + 1), Vec::new);
+        self.0[page].resize_with((at | 63) + 1, X::default);
     }
 }
 
-/// Of the loader's constructor `c`, whose boundary was read as `system`.
-pub fn grammar(a: &mut Advice, d: T, c: T, system: T) {
-    let mut faces = HashSet::new();
-    for phi in kids(kid(c, 3)) {
-        let [r, s] = [0, 1].map(|i| (tag(kid(phi, i)), aux(kid(phi, i))));
-        shaped(r != s && faces.insert((r.min(s), r.max(s))));
+/// The same for ids below 2³¹, of which all hands share one. It takes no lock.
+pub struct Board<X>(Box<[Page<Page<X, 512>, 2048>; 2048]>);
+type Page<X, const N: usize> = OnceLock<Box<[X; N]>>;
+
+fn page<X: Default, const N: usize>() -> Box<[X; N]> {
+    Vec::from_iter((0..N).map(|_| X::default()))
+        .try_into()
+        .ok()
+        .expect("a page")
+}
+
+impl<X> Default for Board<X> {
+    fn default() -> Self {
+        Board(page())
     }
-    if !faces.is_empty() {
-        tick(a, decl::dims(c) as u64);
-        let mut scope = Vec::from_iter(kids(kid(c, 0)).map(|f| {
-            if aux(f) == 0 {
-                Class::Term
-            } else {
-                Class::Recursive
-            }
-        }));
-        scope.resize(scope.len() + decl::dims(c), Class::Dimension);
-        Walk {
-            a,
-            id: aux(d),
-            scope,
-            seen: HashSet::new(),
+}
+
+impl<X: Default> Board<X> {
+    #[inline(always)]
+    pub fn get(&self, id: u64) -> Option<&X> {
+        Some(
+            &self.0.get(id as usize >> 20)?.get()?[id as usize >> 9 & 2047].get()?
+                [id as usize & 511],
+        )
+    }
+
+    pub fn at(&self, id: u64) -> &X {
+        &self.0[id as usize >> 20].get_or_init(page)[id as usize >> 9 & 2047].get_or_init(page)
+            [id as usize & 511]
+    }
+}
+
+#[derive(Default)]
+pub struct State {
+    /// under `4 * id + table`, a bit for each kind of read in this frame; and where there are any
+    pub seen: ById<u8>,
+    pub reads: Vec<u64>,
+    /// the high half first
+    pub ranks: Arc<Board<[AtomicU64; 2]>>,
+    /// the definitions that a judgment asks to have unfolded first, in order
+    pub first: Vec<u64>,
+    /// the declarations to which nat, char and string are bound
+    pub sorts: [Option<u64>; 3],
+    /// the definition on the shelf at which the task stopped
+    pub wanted: Option<u64>,
+    /// the machine only loads, so its reads are not noted
+    pub loads: bool,
+}
+
+impl State {
+    pub fn begin_task(&mut self) {}
+
+    #[inline(always)]
+    pub fn note(&mut self, table: u64, id: u64, kind: u8) {
+        let seen = self.seen.at(id << 2 | table);
+        if *seen == 0 {
+            self.reads.push(id << 2 | table);
         }
-        .term(system);
+        *seen |= 1 << kind;
     }
+}
+
+#[inline(always)]
+pub fn read(a: &mut Advice, kind: u8, id: u64) {
+    match kind {
+        _ if a.door.loads => {}
+        DEF => a.door.note(0, id, INTERFACE),
+        DATA => a.door.note(1, id, INTERFACE),
+        RECORD => a.door.note(2, id, INTERFACE),
+        APP => [BODY, NATIVE]
+            .into_iter()
+            .for_each(|kind| a.door.note(0, id, kind)),
+        NAT => a.door.sorts[id as usize]
+            .into_iter()
+            .for_each(|d| a.door.note(1, d, NATIVE)),
+        _ => {}
+    }
+}
+
+/// Of the definition of this id: the greater unfolds first.
+pub fn rank(a: &mut Advice, id: u64) -> (bool, u128, u64) {
+    a.door.note(0, id, RANK);
+    let rank = a.door.ranks.get(id).map_or(0, |it| {
+        it.iter()
+            .fold(0, |n, half| n << 64 | u128::from(half.load(Relaxed)))
+    });
+    (a.door.first.binary_search(&id).is_ok(), rank, id)
+}
+
+/// The entry of a definition whose body is still to come has STAR for its seal.
+#[inline(always)]
+pub fn is_late(entry: T) -> bool {
+    tag(kid(entry, 2)) == STAR
+}
+
+/// Of a stub, the place of the entry on the shelf.
+#[inline(always)]
+pub fn shelf_place(row: T) -> Option<usize> {
+    (tag(row) == LIST && is_late(row)).then(|| (aux(kid(row, 2)) as usize).checked_sub(1))?
+}
+
+/// The entry has a seal that does not hold.
+#[inline(always)]
+pub fn is_shut(a: &mut Advice, cx: T, entry: T) -> bool {
+    !is_none(kid(entry, 2)) && !is_late(entry) && !super::cof::opens(a, cx, kid(entry, 2))
+}
+
+/// Whether `globals::body_text` may give a body, with no read of it: false of a shut seal, and of an axiom once it was found one.
+#[inline(always)]
+pub fn may_unfold(a: &mut Advice, g: &G, cx: T, c: T) -> bool {
+    let entry = crate::globals::find(g, DEF, aux(c));
+    a.door.note(0, aux(c), INTERFACE);
+    let wanting =
+        is_none(kid(entry, 1)) && !is_late(entry) && *a.door.seen.at(aux(c) << 2) >> BODY & 1 == 1;
+    !wanting && !is_shut(a, cx, entry)
+}
+
+#[inline(always)]
+pub fn opens(a: &mut Advice, cx: T, c: T, entry: T) -> bool {
+    if is_shut(a, cx, entry) {
+        return false;
+    }
+    if shelf_place(entry).is_some() {
+        a.door.wanted = Some(aux(c));
+        stop(Stop::Limit(4))
+    }
+    if is_late(entry) && a.code.bets > 0 {
+        a.until = 0;
+        return false;
+    }
+    a.door.note(0, aux(c), BODY);
+    if is_late(entry) {
+        stop(Stop::Limit(4))
+    }
+    true
+}
+
+/// The names that a session has met. A name keeps its number, so the two functions below are functions of their arguments.
+#[derive(Default)]
+pub struct Names(std::sync::RwLock<Numbered>);
+
+type Numbered = (HashMap<Vec<u8>, u64>, Vec<Vec<u8>>);
+
+pub fn number(names: &Names, name: &[u8]) -> u64 {
+    let known = names.0.read().expect("names").0.get(name).copied();
+    known.unwrap_or_else(|| {
+        let (numbers, all) = &mut *names.0.write().expect("names");
+        *numbers
+            .entry(name.to_vec())
+            .or_insert_with(|| (all.len() as u64, all.push(name.to_vec())).0)
+    })
+}
+
+pub fn spelling(names: &Names, number: u64) -> Vec<u8> {
+    names.0.read().expect("names").1[number as usize].clone()
 }

@@ -1,6 +1,13 @@
-["{a} { b } [c] {d} (e)f", "call(x) $other", "{a} -a (x) -a ! .-a", " x"]
-x.0.1, , + ; . + {a} { a }
-1 2
-dropped at 2
-dropped at 2
-1  32
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Don't regenerate an output with the compiler that it tests.
+program_test(
+    name = "statement_fragments",
+    srcs = ["main.rt"],
+    output = "main.stdout",
+    root = "main.rt",
+    deps = ["//library/std"],
+)

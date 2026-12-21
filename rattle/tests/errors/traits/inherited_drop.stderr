@@ -1,11 +1,26 @@
-error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
-  --> inherited_drop.rt:13:34
-   |
-13 | fn unlisted(_it: Box<dyn Bytes>) {}
-   |                                  ^^
-note: the value is at inherited_drop.rt:13:13
-   |
-13 | fn unlisted(_it: Box<dyn Bytes>) {}
-   |             ^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// An impl has to meet the bounds inside its trait's bounds.
+
+trait Unit {
+    type Raw;
+}
+
+trait Cloning: Unit<Raw: Clone> {}
+
+trait Holder {
+    type Held: Unit<Raw: Clone>;
+}
+
+struct Unique;
+
+impl Unit for u8 {
+    type Raw = Unique;
+}
+
+impl Cloning for u8 {}
+
+impl Holder for u8 {
+    type Held = u8;
+}

@@ -1,988 +1,592 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2021 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Set family operations
+-- # Symmetric powers of a finset
 --
--- This file defines a few binary operations on `Finset α` for use in set family combinatorics.
+-- This file defines the symmetric powers of a finset as `Finset (Sym α n)` and `Finset (Sym2 α)`.
 --
 -- ## Main declarations
 --
--- * `s ⊻ t`: Finset of elements of the form `a ⊔ b` where `a ∈ s`, `b ∈ t`.
--- * `s ⊼ t`: Finset of elements of the form `a ⊓ b` where `a ∈ s`, `b ∈ t`.
--- * `Finset.disj_sups s t`: Finset of elements of the form `a ⊔ b` where `a ∈ s`, `b ∈ t` and `a`
---   and `b` are disjoint.
--- * `Finset.diffs`: Finset of elements of the form `a ∖ b` where `a ∈ s`, `b ∈ t`.
--- * `Finset.compls`: Finset of elements of the form `a ᶜ` where `a ∈ s`.
---
--- ## References
---
--- [B. Bollobás, *Combinatorics*][bollobas1986]
+-- * `Finset.sym`: The symmetric power of a finset. `Finset.sym s n` is all the multisets of
+--   cardinality `n` whose elements are in `s`.
+-- * `Finset.sym2`: The symmetric square of a finset. `Finset.sym2 s` is all the pairs whose
+--   elements are in `s`.
+-- * A `Fintype (Sym2 α)` structure that does not require `DecidableEq α`.
 
-use mathlib.Algebra.Arithmetic.NatLemmas as Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_sub as Nat-has_sub
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_nsmul, CommMonoid,
+    CommMonoid-to_monoid, NSMul-to_smul
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Std
+from mathlib.Core.Classical use not_forallᵖ, not_impᵖ
+use mathlib.Core.Classical.Exists
+from mathlib.Core.Core use Prod-decidable_eq, Sigma, imp_congr
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ
 use mathlib.Core.Data.Function.Function
-from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
+from mathlib.Core.Prelude use DecidableEq, Not-decidable, ◌⊆◌, （◌，◌）
+from mathlib.Core.PropLemmas use
+    exists_eq-or_impᵖ, exists_eq_leftᵖ, forall_andᵖ, forall_apply_eq_imp_iff₂ᵖ, forall_eq-or_impᵖ,
+    forall_exists_indexᵖ, imp_andᵖ
+from mathlib.Core.SimpLemmas use and_impᵖ, true-and
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use
+    Finset, Finset-coded, Finset-has_subset_sign, Finset-partial_order, Finset-set_like,
+    Finset-set_like-coe, Finset-set_like-sort
+from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
+from mathlib.Data.Finset.Insert use Finset-has_insert, ｛◌｝ᶠ
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter, Finset-has_union, Finset-lattice
 from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Set.Sups use HasInfs, HasSups, Set-has_infs, Set-has_sups, ◌⊻◌, ◌⊼◌
-from mathlib.Instances.Parts.Data use basics, complete_lattices, finsets, naturals, sets
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Order.BooleanAlgebra.Defs use
-    BooleanAlgebra, BooleanAlgebra-to_distrib_lattice, GeneralizedBooleanAlgebra
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.Hom.Lattice use InfHomClass, SupHomClass, map-inf, map-sup
+from mathlib.Data.Fintype.Defs use Fintype
+from mathlib.Data.Fintype.Vector use Sym-fintype
+from mathlib.Data.Multiset.Defs use Multiset, Multiset-coded, Multiset-has_membership
+from mathlib.Data.Set.Defs use Set-has_membership
+from mathlib.Data.Sym.Basic use
+    Sym, Sym-coded, Sym-decidable_eq, Sym-has_empty_collection, Sym-has_membership, Sym-unwrap-cast,
+    Sym-wrap-cast
+use mathlib.Data.Sym.Basic.Sym
+from mathlib.Data.Sym.Sym2 use Sym2, Sym2-decidable_eq, Sym2-set_like, s⟨◌，◌⟩
+from mathlib.Instances.Parts.Algebra use basics, lattices, monoids
+from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Disjoint use Disjoint
+from mathlib.Order.Monotone.Defs use Monotone, StrictMono
 use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.SupClosed use InfClosed, SupClosed
-use mathlib.Order.SupClosed.InfClosed
-use mathlib.Order.SupClosed.SupClosed
-use mathlib.Order.UpperLower.Basic.IsLowerSet
 from mathlib.Prelude.Base use
-    Coded, El, Mere, ap, by_em, enc, eqv, in_all, in_eq, obtain, out_eq, refl, subst, sym, Ω, ℕ, ∀ᵖ,
-    ∃, ∃₂, ∅, ∥∥₁_congr, ∥∥₁_map, -◌, ◌*◌, ◌-◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∨₁◌, ◌∩◌, ◌∪◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Associative-of_Commutative_of_le, ConditionallyCompletePartialOrderSup-to_partial_order,
-    DecidableEq, DecidableLe, DecidableRel, Disjoint, Disjointᵖ, DistribLattice, Finset,
-    Finset-decidable_eq, Fintype, FunLike,
-    GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra, InjOn, Injective, IsLowerSet,
-    OrderBot, Prod-decidable_eq, SemilatticeInf, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, SemilatticeSup, Set, compl-Injective, compl-compl, compl-inf,
-    compl-sup, disjoint-sup_left, inf-inf-inf_comm, inf-sup_left, inf-sup_right, inf_assoc,
-    inf_comm, inf_idem, inf_left_comm, inf_right_comm, ite-eq_left, ite-eq_right, le_trans,
-    sdiff-eq, sdiff_right_comm, sup-inf_left, sup-inf_right, sup-sup-sup_comm, sup_assoc, sup_comm,
-    sup_idem, sup_left_comm, sup_right_comm, if◌then◌else◌, ◌''◌, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ♯◌,
-    ⟦◌⟧⟨◌⟩, ｛◌｝ᶠ, 𝒫◌
+    Coded, El, Fin, Subtype, by_em, dec, dec_iff, enc, eq-false, eqv, fun_ext, iff_by, in_all,
+    in_all₄, in_eq, in_iff, insert, logicᵖ, obtain, of_eq-true, of_true, or_elim, or_inl, or_inr,
+    out_eq, refl, subst, suc, suppose_not, sym, via, zero, Π_congr, ℕ, ⇑, ⇓, ∀ᵖ, ∅, ∥∥₁_congr, -◌,
+    ↥◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≢ᵖ◌,
+    ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.Solve.Omega use nat_arith
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+mod Embedding where
+  pub from mathlib.Logic.Embedding.Basic.Embedding use mk
+  pub from mathlib.Logic.Embedding.Basic.Embedding use injective
+  unfoldable pub from mathlib.Data.Sym.Sym2.Embedding use sym2_map
 
 pub mod Finset where
-  pub from mathlib.Data.Finset.Basic.Finset use filter-inter_distrib, filter-singleton, filter-union
-  pub from mathlib.Data.Finset.Card.Finset use card-le-card, card-map
-  pub from mathlib.Data.Finset.Defs.Finset use coe-subset, coe_inj, ext, mem-coe, subset_iff
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  pub from mathlib.Data.Finset.Filter.Finset use
-      coe-filter, filter-empty, filter-subset-filter, mem-filter
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-Multiset-count_of_subset, sum-Multiset-count_of_subset
+  pub from mathlib.Data.Finset.Basic.Finset use disj_union-eq-union, erase-insert
+  pub from mathlib.Data.Finset.Card.Finset use card_def
+  pub from mathlib.Data.Finset.Defs.Finset use ext, mem-mk, subset_iff, val-Injective
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-leftᵖ
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, not-Nonempty_iff_eq-empty, val-eq-zero
+  pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase
   pub from mathlib.Data.Finset.Image.Finset use
-      coe-map, forall_mem-map, image-inter-subset, image-singleton, image-subset-image, image-union,
-      map, map-Nonempty, map-empty, map-eq-empty, map-eq-image, map-inter, map-singleton,
-      map-subset-map, map-union, mem-image, mem-map', mem-map_of_mem
+      image-subset_iff, image-union, map-cons, map-eq-image, mem-image, mem-image_of_mem, mem-map,
+      mem-mapᵖ
+  pub from mathlib.Data.Finset.Insert.Finset use
+      cons-eq-insert, eq-singleton_iff_unique_mem, eq_of_mem-singleton, insert-eq_of_mem, mem-consᵖ,
+      mem-insert, mem-singleton, singleton-ne-empty
   pub from mathlib.Data.Finset.Lattice.Basic.Finset use
-      coe-inter, inter-eq_right, inter-subset_left, mem-inter, subset-inter_iff,
-      union-inter_distrib_right, union-subset-union, union_idempotent
-  pub from mathlib.Data.Finset.NAry.Finset use
-      bi_union-image_left, bi_union-image_right, card-image₂-le, card-image₂_iff, coe-image₂,
-      forall_mem-image₂, image-image₂_distrib, image-subset-image₂_left, image-subset-image₂_right,
-      image-uncurry-product, image₂-Nonempty_iff, image₂-empty_left, image₂-empty_right,
-      image₂-eq-empty_iff, image₂-image₂-image₂_comm, image₂-inter-subset_left,
-      image₂-inter-subset_right, image₂-singleton, image₂-singleton_left, image₂-singleton_right,
-      image₂-subset, image₂-subset_iff, image₂-subset_left, image₂-subset_right, image₂-union_left,
-      image₂-union_right, image₂_assoc, image₂_comm, image₂_distrib_subset_left,
-      image₂_distrib_subset_right, image₂_left_comm, image₂_right_comm, mem-image₂,
-      mem-image₂_of_mem, subset-Set-image₂
-  pub from mathlib.Data.Finset.Powerset.Finset use coe-powerset, mem-powerset, powerset
+      mem-interᵖ, right_eq-union, subset-union_left, subset-union_right, union-subset
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use mem-sup
   pub from mathlib.Data.Finset.Prod.Finset use
-      inter-product, mem-product, product-empty, product-inter, product-singleton,
-      product-subset-product, product-union, union-product
-  pub from mathlib.Data.Finset.Union.Finset use bi_union
-  pub from mathlib.Data.Fintype.Card.Finset use card-compl
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, mem-univ, univ
+      diag, diag-union-off_diag, mem-diag, mem-off_diag, mem-product, off_diag
+  pub from mathlib.Data.Fintype.Defs.Finset use eq-univ_iff_forallᵖ, mem-univ, mem-univᵖ, univ
+  unfoldable pub from mathlib.Data.Finset.Disjoint.Finset use disj_union
   unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
-  unfoldable pub from mathlib.Data.Finset.Image.Finset use image
-  unfoldable pub from mathlib.Data.Finset.NAry.Finset use image₂
-  unfoldable pub from mathlib.Data.Finset.Prod.Finset use product
+  unfoldable pub from mathlib.Data.Finset.Fold.Finset use fold
+  unfoldable pub from mathlib.Data.Finset.Image.Finset use image, map
+  unfoldable pub from mathlib.Data.Finset.Insert.Finset use cons
+  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
 
   pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
-    pub from mathlib.Data.Finset.NAry.Finset.Nonempty use image₂, of_image₂_left, of_image₂_right
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, iff_ne-empty, «unfold»
 
-  pub mod Subset where
-    pub from mathlib.Data.Finset.Defs.Finset.Subset use rfl
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, id, «unfold»
+  pub from mathlib.Data.Sigma.Basic.Injective use sigma-map
 
 mod List where
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use filter, foldr
-  unfoldable pub from mathlib.Data.List.Defs.List use dedup
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use Permᵖ, foldr
+  unfoldable pub from mathlib.Data.List.Sym.List use sym2
 
 mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset
+  pub from mathlib.Data.Multiset.Count.Multiset use count
+  pub from mathlib.Data.Multiset.Defs.Multiset use card
+  pub from mathlib.Data.Multiset.Filter.Multiset use mem-filter
+  pub from mathlib.Data.Multiset.Sym.Multiset use
+      card-sym2, dedup-sym2, mem-sym2_iff, mk-mem-sym2_iff, sym2-cons, sym2-eq-zero_iff, sym2-map
   unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
-  unfoldable pub from mathlib.Data.Multiset.Bind.Multiset use bind, join, product
-  unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
   unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
   unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
+  unfoldable pub from mathlib.Data.Multiset.Fold.Multiset use fold
   unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+  unfoldable pub from mathlib.Data.Multiset.Sym.Multiset use sym2
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 
-pub mod Set where
-  pub from mathlib.Data.Finset.Slice.Set use Sized
-  pub from mathlib.Data.Set.Operations.Set use image2
-  pub from mathlib.Data.Set.Sups.Set use
-      IsLowerSet-powerset, infs-eq-inter, infs_self, sep-infs-le, sep-sups-le, sups-eq_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  pub mod Nodup where
+    pub from mathlib.Data.Multiset.Sym.Multiset.Nodup use sym2
 
-  pub mod Sized where
-    pub from mathlib.Data.Finset.Slice.Set.Sized use fold, «unfold»
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use ind
+
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Sym.Sym2.Set use mk-mem-sym2_iff, sym2
+
+mod Sigma where
+  pub from mathlib.Core.Core.Sigma use mk
+  unfoldable pub from mathlib.Data.Sigma.Basic.Sigma use map
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Data.Subtype.Basic.Subtype use existsᵖ
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+
+pub mod Sym2 where
+  pub from mathlib.Data.Sym.Sym2.Sym2 use
+      IsDiag, coded, ind, map, mem_iff, mem_iffᵖ, mk, mk-IsDiag_iff, mk_embedding_apply
+  unfoldable pub from mathlib.Data.Sym.Sym2.Sym2 use diag, mk_embedding
+
+mod Root where
+  pub from mathlib.Prelude.Base use sym
 
 pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeSup α⦄ where
-    -- `s ⊻ t` is the finset of elements of the form `a ⊔ b` where `a ∈ s`, `b ∈ t`.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub has_sups : HasSups (Finset α)
-    has_sups = record { sups = image₂ ◌⊔◌ }
-
-    pub mem-sups :
-        {s t : Finset α} {c : α} → c ∈ s ⊻ t ↔ ∃ λ (a : α). a ∈ s × ∃ λ (b : α). b ∈ t × a ⊔ b ≡ c
-    mem-sups = mem-image₂
-
-    pub coe-sups : (s t : Finset α) → ⟦ s ⊻ t ⟧ ≡ ⟦ s ⟧ ⊻ ⟦ t ⟧
-    coe-sups s t = coe-image₂ _ _ _
-
-    pub card-sups-le : (s t : Finset α) → ♯ (s ⊻ t) ≤ ♯ s * ♯ t
-    card-sups-le s t = card-image₂-le _ _ _
-
-    pub card-sups_iff :
-        (s t : Finset α) → ♯ (s ⊻ t) ≡ ♯ s * ♯ t ↔ InjOn (λ x. x.0 ⊔ x.1) (⟦ s ⟧ ×ˢ ⟦ t ⟧)
-    card-sups_iff s t = card-image₂_iff
-
-    pub sup-mem-sups : {s t : Finset α} {a b : α} → a ∈ s → b ∈ t → a ⊔ b ∈ s ⊻ t
-    sup-mem-sups h₁ h₂ = mem-image₂_of_mem h₁ h₂
-
-    pub sups-subset : {s₁ s₂ t₁ t₂ : Finset α} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ ⊻ t₁ ⊆ s₂ ⊻ t₂
-    sups-subset h₁ h₂ = image₂-subset h₁ h₂
-
-    pub sups-subset_left : {s t₁ t₂ : Finset α} → t₁ ⊆ t₂ → s ⊻ t₁ ⊆ s ⊻ t₂
-    sups-subset_left h = image₂-subset_left h
-
-    pub sups-subset_right : {s₁ s₂ t : Finset α} → s₁ ⊆ s₂ → s₁ ⊻ t ⊆ s₂ ⊻ t
-    sups-subset_right h = image₂-subset_right h
-
-    pub image-subset-sups_left : {s t : Finset α} {b : α} → b ∈ t → image (◌⊔ b) s ⊆ s ⊻ t
-    image-subset-sups_left h = image-subset-image₂_left h
-
-    pub image-subset-sups_right : {s t : Finset α} {a : α} → a ∈ s → image (a ⊔◌) t ⊆ s ⊻ t
-    image-subset-sups_right h = image-subset-image₂_right h
-
-    pub forall_sups_iff {κ} : {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄ {s t : Finset α}
-        → ((c : α) → c ∈ s ⊻ t → p c) ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → p (a ⊔ b))
-    forall_sups_iff = forall_mem-image₂
-
-    pub sups-subset_iff :
-        {s t u : Finset α} → s ⊻ t ⊆ u ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → a ⊔ b ∈ u)
-    sups-subset_iff = image₂-subset_iff
-
-    pub sups-Nonempty : {s t : Finset α} → Nonempty (s ⊻ t) ↔ Nonempty s × Nonempty t
-    sups-Nonempty = image₂-Nonempty_iff
-
-  pub mod Nonempty where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeSup α⦄
-        {s t : Finset α} where
-      pub sups : Nonempty s → Nonempty t → Nonempty (s ⊻ t)
-      sups h₁ h₂ = image₂ h₁ h₂
-
-      pub of_sups_left : Nonempty (s ⊻ t) → Nonempty s
-      of_sups_left h = of_image₂_left h
-
-      pub of_sups_right : Nonempty (s ⊻ t) → Nonempty t
-      of_sups_right h = of_image₂_right h
-
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄
-      ⦃flF : FunLike F α β⦄ ⦃shF : SupHomClass F α β⦄ (f : F) where
-    pub image-sups :
-        (s t : Finset α) → image ⟦ f ⟧⟨ flF ⟩ (s ⊻ t) ≡ image ⟦ f ⟧⟨ flF ⟩ s ⊻ image ⟦ f ⟧⟨ flF ⟩ t
-    image-sups s t = image-image₂_distrib (map-sup f)
-
-    pub map-sups : (hf : Injective ⟦ f ⟧⟨ flF ⟩) (s t : Finset α)
-        → map (Embedding.mk ⟦ f ⟧⟨ flF ⟩ hf) (s ⊻ t)
-          ≡ map (Embedding.mk (⟦ f ⟧⟨ flF ⟩) hf) s ⊻ map (Embedding.mk (⟦ f ⟧⟨ flF ⟩) hf) t
-    unfolding DFunLike.coe
-    map-sups hf s t = rw (map-eq-image, map-eq-image, map-eq-image) (image-sups s t)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeSup α⦄ where
-    pub empty-sups : {t : Finset α} → ∅ ⊻ t ≡ ∅
-    empty-sups = image₂-empty_left
-
-    pub sups-empty : {s : Finset α} → s ⊻ ∅ ≡ ∅
-    sups-empty = image₂-empty_right
-
-    pub sups-eq-empty : {s t : Finset α} → s ⊻ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
-    sups-eq-empty = image₂-eq-empty_iff
-
-    pub singleton-sups : {t : Finset α} {a : α} → ｛ a ｝ᶠ ⊻ t ≡ image (a ⊔◌) t
-    singleton-sups = image₂-singleton_left
-
-    pub sups-singleton : {s : Finset α} {b : α} → s ⊻ ｛ b ｝ᶠ ≡ image (◌⊔ b) s
-    sups-singleton = image₂-singleton_right
-
-    pub singleton-sups-singleton : {a b : α} → ｛ a ｝ᶠ ⊻ ｛ b ｝ᶠ ≡ ｛ a ⊔ b ｝ᶠ
-    singleton-sups-singleton = image₂-singleton
-
-    pub sups-union_left : {s₁ s₂ t : Finset α} → (s₁ ∪ s₂) ⊻ t ≡ s₁ ⊻ t ∪ s₂ ⊻ t
-    sups-union_left = image₂-union_left
-
-    pub sups-union_right : {s t₁ t₂ : Finset α} → s ⊻ (t₁ ∪ t₂) ≡ s ⊻ t₁ ∪ s ⊻ t₂
-    sups-union_right = image₂-union_right
-
-    pub sups-inter-subset_left : {s₁ s₂ t : Finset α} → (s₁ ∩ s₂) ⊻ t ⊆ s₁ ⊻ t ∩ s₂ ⊻ t
-    sups-inter-subset_left = image₂-inter-subset_left
-
-    pub sups-inter-subset_right : {s t₁ t₂ : Finset α} → s ⊻ (t₁ ∩ t₂) ⊆ s ⊻ t₁ ∩ s ⊻ t₂
-    sups-inter-subset_right = image₂-inter-subset_right
-
-    pub subset-sups : {u : Finset α} {s t : Set α}
-        → ⟦ u ⟧ ⊆ s ⊻ t
-        → ∃₂ λ (s' t' : Finset α). ⟦ s' ⟧ ⊆ s × (⟦ t' ⟧ ⊆ t × u ⊆ s' ⊻ t')
-    subset-sups h = subset-Set-image₂ h
-
-    pub subset-sups_self : {s : Finset α} → s ⊆ s ⊻ s
-    unfolding ◌≤ᵖ◌
-    subset-sups_self =
-        in_all λ a. in_all λ ha. mem-sups.1 (∣ (a, (ha, ∣ (a, (ha, sup_idem a)) ∣₁)) ∣₁)
-
-    pub sups-subset_self : {s : Finset α} → s ⊻ s ⊆ s ↔ SupClosed ⟦ s ⟧
-    unfolding ◌∈ᵖ◌
-    sups-subset_self = Iff.trans sups-subset_iff (λ h. SupClosed.fold h, SupClosed.unfold)
-
-    pub sups-eq_self : {s : Finset α} → s ⊻ s ≡ s ↔ SupClosed ⟦ s ⟧
-    sups-eq_self {s} = Iff.trans (Iff.symm coe_inj) (rw (coe-sups s s) Set.sups-eq_self)
-
-    pub univ-sups-univ : ⦃ftα : Fintype α⦄ → univ {α = α} ⊻ univ ≡ univ
-    univ-sups-univ = sups-eq_self.1 (rw coe-univ SupClosed.univ)
-
-    pub filter-sups-le : ⦃dα' : DecidableLe α⦄ (s t : Finset α) (a : α)
-        → filter (◌≤ᵖ a) (s ⊻ t) ≡ filter (◌≤ᵖ a) s ⊻ filter (◌≤ᵖ a) t
-    unfolding image₂ Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    filter-sups-le s t a = coe_inj.0 (
-        rw (coe-filter, coe-sups, coe-filter, coe-filter)
-          (rw (← coe-sups) at (Set.sep-sups-le ⟦ s ⟧ ⟦ t ⟧ a)))
-
-    pub bi_union-image-sup_left : (s t : Finset α) → bi_union s (λ a. image (a ⊔◌) t) ≡ s ⊻ t
-    bi_union-image-sup_left s t = bi_union-image_left
-
-    pub bi_union-image-sup_right : (s t : Finset α) → bi_union t (λ b. image (◌⊔ b) s) ≡ s ⊻ t
-    bi_union-image-sup_right s t = bi_union-image_right
-
-    pub image-sup-product : (s t : Finset α) → image (Function.uncurry ◌⊔◌) (s ×ˢᶠ t) ≡ s ⊻ t
-    image-sup-product s t = image-uncurry-product _ _ _
-
-    pub sups_assoc : (s t u : Finset α) → s ⊻ t ⊻ u ≡ s ⊻ (t ⊻ u)
-    sups_assoc s t u = image₂_assoc sup_assoc
-
-    pub sups_comm : (s t : Finset α) → s ⊻ t ≡ t ⊻ s
-    sups_comm s t = image₂_comm sup_comm
-
-    pub sups_left_comm : (s t u : Finset α) → s ⊻ (t ⊻ u) ≡ t ⊻ (s ⊻ u)
-    sups_left_comm s t u = image₂_left_comm sup_left_comm
-
-    pub sups_right_comm : (s t u : Finset α) → s ⊻ t ⊻ u ≡ s ⊻ u ⊻ t
-    sups_right_comm s t u = image₂_right_comm sup_right_comm
-
-    pub sups-sups-sups_comm : (s t u v : Finset α) → s ⊻ t ⊻ (u ⊻ v) ≡ s ⊻ u ⊻ (t ⊻ v)
-    sups-sups-sups_comm s t u v = image₂-image₂-image₂_comm sup-sup-sup_comm
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeInf α⦄ where
-    -- `s ⊼ t` is the finset of elements of the form `a ⊓ b` where `a ∈ s`, `b ∈ t`.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub has_infs : HasInfs (Finset α)
-    has_infs = record { infs = image₂ ◌⊓◌ }
-
-    pub mem-infs :
-        {s t : Finset α} {c : α} → c ∈ s ⊼ t ↔ ∃ λ (a : α). a ∈ s × ∃ λ (b : α). b ∈ t × a ⊓ b ≡ c
-    mem-infs = mem-image₂
-
-    pub coe-infs : (s t : Finset α) → ⟦ s ⊼ t ⟧ ≡ ⟦ s ⟧ ⊼ ⟦ t ⟧
-    coe-infs s t = coe-image₂ _ _ _
-
-    pub card-infs-le : (s t : Finset α) → ♯ (s ⊼ t) ≤ ♯ s * ♯ t
-    card-infs-le s t = card-image₂-le _ _ _
-
-    pub card-infs_iff :
-        (s t : Finset α) → ♯ (s ⊼ t) ≡ ♯ s * ♯ t ↔ InjOn (λ x. x.0 ⊓ x.1) (⟦ s ⟧ ×ˢ ⟦ t ⟧)
-    card-infs_iff s t = card-image₂_iff
-
-    pub inf-mem-infs : {s t : Finset α} {a b : α} → a ∈ s → b ∈ t → a ⊓ b ∈ s ⊼ t
-    inf-mem-infs h₁ h₂ = mem-image₂_of_mem h₁ h₂
-
-    pub infs-subset : {s₁ s₂ t₁ t₂ : Finset α} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ ⊼ t₁ ⊆ s₂ ⊼ t₂
-    infs-subset h₁ h₂ = image₂-subset h₁ h₂
-
-    pub infs-subset_left : {s t₁ t₂ : Finset α} → t₁ ⊆ t₂ → s ⊼ t₁ ⊆ s ⊼ t₂
-    infs-subset_left h = image₂-subset_left h
-
-    pub infs-subset_right : {s₁ s₂ t : Finset α} → s₁ ⊆ s₂ → s₁ ⊼ t ⊆ s₂ ⊼ t
-    infs-subset_right h = image₂-subset_right h
-
-    pub image-subset-infs_left : {s t : Finset α} {b : α} → b ∈ t → image (◌⊓ b) s ⊆ s ⊼ t
-    image-subset-infs_left h = image-subset-image₂_left h
-
-    pub image-subset-infs_right : {s t : Finset α} {a : α} → a ∈ s → image (a ⊓◌) t ⊆ s ⊼ t
-    image-subset-infs_right h = image-subset-image₂_right h
-
-    pub forall_infs_iff {κ} : {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄ {s t : Finset α}
-        → ((c : α) → c ∈ s ⊼ t → p c) ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → p (a ⊓ b))
-    forall_infs_iff = forall_mem-image₂
-
-    pub infs-subset_iff :
-        {s t u : Finset α} → s ⊼ t ⊆ u ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → a ⊓ b ∈ u)
-    infs-subset_iff = image₂-subset_iff
-
-    pub infs-Nonempty : {s t : Finset α} → Nonempty (s ⊼ t) ↔ Nonempty s × Nonempty t
-    infs-Nonempty = image₂-Nonempty_iff
-
-  pub mod Nonempty where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeInf α⦄
-        {s t : Finset α} where
-      pub infs : Nonempty s → Nonempty t → Nonempty (s ⊼ t)
-      infs h₁ h₂ = image₂ h₁ h₂
-
-      pub of_infs_left : Nonempty (s ⊼ t) → Nonempty s
-      of_infs_left h = of_image₂_left h
-
-      pub of_infs_right : Nonempty (s ⊼ t) → Nonempty t
-      of_infs_right h = of_image₂_right h
-
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄
-      ⦃flF : FunLike F α β⦄ ⦃ihF : InfHomClass F α β⦄ (f : F) where
-    pub image-infs :
-        (s t : Finset α) → image ⟦ f ⟧⟨ flF ⟩ (s ⊼ t) ≡ image ⟦ f ⟧⟨ flF ⟩ s ⊼ image ⟦ f ⟧⟨ flF ⟩ t
-    image-infs s t = image-image₂_distrib (map-inf f)
-
-    pub map-infs : (hf : Injective ⟦ f ⟧⟨ flF ⟩) (s t : Finset α)
-        → map (Embedding.mk ⟦ f ⟧⟨ flF ⟩ hf) (s ⊼ t)
-          ≡ map (Embedding.mk (⟦ f ⟧⟨ flF ⟩) hf) s ⊼ map (Embedding.mk (⟦ f ⟧⟨ flF ⟩) hf) t
-    unfolding DFunLike.coe
-    map-infs hf s t = rw (map-eq-image, map-eq-image, map-eq-image) (image-infs s t)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeInf α⦄ where
-    pub empty-infs : {t : Finset α} → ∅ ⊼ t ≡ ∅
-    empty-infs = image₂-empty_left
-
-    pub infs-empty : {s : Finset α} → s ⊼ ∅ ≡ ∅
-    infs-empty = image₂-empty_right
-
-    pub infs-eq-empty : {s t : Finset α} → s ⊼ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
-    infs-eq-empty = image₂-eq-empty_iff
-
-    pub singleton-infs : {t : Finset α} {a : α} → ｛ a ｝ᶠ ⊼ t ≡ image (a ⊓◌) t
-    singleton-infs = image₂-singleton_left
-
-    pub infs-singleton : {s : Finset α} {b : α} → s ⊼ ｛ b ｝ᶠ ≡ image (◌⊓ b) s
-    infs-singleton = image₂-singleton_right
-
-    pub singleton-infs-singleton : {a b : α} → ｛ a ｝ᶠ ⊼ ｛ b ｝ᶠ ≡ ｛ a ⊓ b ｝ᶠ
-    singleton-infs-singleton = image₂-singleton
-
-    pub infs-union_left : {s₁ s₂ t : Finset α} → (s₁ ∪ s₂) ⊼ t ≡ s₁ ⊼ t ∪ s₂ ⊼ t
-    infs-union_left = image₂-union_left
-
-    pub infs-union_right : {s t₁ t₂ : Finset α} → s ⊼ (t₁ ∪ t₂) ≡ s ⊼ t₁ ∪ s ⊼ t₂
-    infs-union_right = image₂-union_right
-
-    pub infs-inter-subset_left : {s₁ s₂ t : Finset α} → (s₁ ∩ s₂) ⊼ t ⊆ s₁ ⊼ t ∩ s₂ ⊼ t
-    infs-inter-subset_left = image₂-inter-subset_left
-
-    pub infs-inter-subset_right : {s t₁ t₂ : Finset α} → s ⊼ (t₁ ∩ t₂) ⊆ s ⊼ t₁ ∩ s ⊼ t₂
-    infs-inter-subset_right = image₂-inter-subset_right
-
-    pub subset-infs : {u : Finset α} {s t : Set α}
-        → ⟦ u ⟧ ⊆ s ⊼ t
-        → ∃₂ λ (s' t' : Finset α). ⟦ s' ⟧ ⊆ s × (⟦ t' ⟧ ⊆ t × u ⊆ s' ⊼ t')
-    subset-infs h = subset-Set-image₂ h
-
-    pub subset-infs_self : {s : Finset α} → s ⊆ s ⊼ s
-    unfolding ◌≤ᵖ◌
-    subset-infs_self =
-        in_all λ a. in_all λ ha. enc (mem-infs.1 (∣ (a, (ha, ∣ (a, (ha, inf_idem a)) ∣₁)) ∣₁))
-
-    pub infs_self_subset : {s : Finset α} → s ⊼ s ⊆ s ↔ InfClosed ⟦ s ⟧
-    infs_self_subset =
-        Iff.trans infs-subset_iff
-          (λ h. InfClosed.fold λ a ha b hb. mem-coe.1 (h a (mem-coe.0 ha) b (mem-coe.0 hb)),
-            λ h a ha b hb. mem-coe.0 (InfClosed.unfold h a (mem-coe.1 ha) b (mem-coe.1 hb)))
-
-    pub infs_self : {s : Finset α} → s ⊼ s ≡ s ↔ InfClosed ⟦ s ⟧
-    infs_self {s} = Iff.trans (Iff.symm coe_inj) (rw (coe-infs s s) Set.infs_self)
-
-    pub univ-infs-univ : ⦃ftα : Fintype α⦄ → univ {α = α} ⊼ univ ≡ univ
-    univ-infs-univ = infs_self.1 (rw coe-univ InfClosed.univ)
-
-    pub filter-infs-le : ⦃dα' : DecidableLe α⦄ (s t : Finset α) (a : α)
-        → filter (a ≤ᵖ◌) (s ⊼ t) ≡ filter (a ≤ᵖ◌) s ⊼ filter (a ≤ᵖ◌) t
-    unfolding image₂ Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    filter-infs-le s t a = coe_inj.0 (
-        rw (coe-filter, coe-infs, coe-filter, coe-filter)
-          (rw (← coe-infs s t) at (Set.sep-infs-le ⟦ s ⟧ ⟦ t ⟧ a)))
-
-    pub bi_union-image-inf_left : (s t : Finset α) → bi_union s (λ a. image (a ⊓◌) t) ≡ s ⊼ t
-    bi_union-image-inf_left s t = bi_union-image_left
-
-    pub bi_union-image-inf_right : (s t : Finset α) → bi_union t (λ b. image (◌⊓ b) s) ≡ s ⊼ t
-    bi_union-image-inf_right s t = bi_union-image_right
-
-    pub image-inf-product : (s t : Finset α) → image (Function.uncurry ◌⊓◌) (s ×ˢᶠ t) ≡ s ⊼ t
-    image-inf-product s t = image-uncurry-product _ _ _
-
-    pub infs_assoc : (s t u : Finset α) → s ⊼ t ⊼ u ≡ s ⊼ (t ⊼ u)
-    infs_assoc s t u = image₂_assoc inf_assoc
-
-    pub infs_comm : (s t : Finset α) → s ⊼ t ≡ t ⊼ s
-    infs_comm s t = image₂_comm inf_comm
-
-    pub infs_left_comm : (s t u : Finset α) → s ⊼ (t ⊼ u) ≡ t ⊼ (s ⊼ u)
-    infs_left_comm s t u = image₂_left_comm inf_left_comm
-
-    pub infs_right_comm : (s t u : Finset α) → s ⊼ t ⊼ u ≡ s ⊼ u ⊼ t
-    infs_right_comm s t u = image₂_right_comm inf_right_comm
-
-    pub infs-infs-infs_comm : (s t u v : Finset α) → s ⊼ t ⊼ (u ⊼ v) ≡ s ⊼ u ⊼ (t ⊼ v)
-    infs-infs-infs_comm s t u v = image₂-image₂-image₂_comm inf-inf-inf_comm
-
-    pub infs-eq-inter :
-        {s t : Finset α} (hs : IsLowerSet ⟦ s ⟧) (ht : IsLowerSet ⟦ t ⟧) → s ⊼ t ≡ s ∩ t
-    infs-eq-inter {s} {t} hs ht =
-        coe_inj.0 (rw (coe-infs s t, coe-inter s t) (Set.infs-eq-inter hs ht))
+  -- `sym2 s` is the finset of all unordered pairs of elements from `s`.
+  -- It is the image of `s ×ˢ s` under the quotient `α × α → Sym2 α`.
+  unfoldable pub sym2 {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : Finset α) → Finset (Sym2 α)
+  sym2 s = record { val = Multiset.sym2 s.val; nodup' = Multiset.Nodup.sym2 s.nodup' }
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃dα : DecidableEq α⦄ ⦃lα : DistribLattice α⦄ (s t u : Finset α) where
-      pub sups-infs-subset_left : s ⊻ t ⊼ u ⊆ (s ⊻ t) ⊼ (s ⊻ u)
-      sups-infs-subset_left = image₂_distrib_subset_left sup-inf_left
+    pub sym2-val : (s : Finset α) → (sym2 s).val ≡ Multiset.sym2 s.val
+    unfolding sym2 Multiset.sym2
+    sym2-val s = refl
 
-      pub sups-infs-subset_right : t ⊼ u ⊻ s ⊆ (t ⊻ s) ⊼ (u ⊻ s)
-      sups-infs-subset_right = image₂_distrib_subset_right sup-inf_right
+    pub mk-mem-sym2_iff : {s : Finset α} {a b : α} → s⟨ a ， b ⟩ ∈ sym2 s ↔ a ∈ s × b ∈ s
+    unfolding sym2
+    mk-mem-sym2_iff =
+        Iff.trans mem-mk
+          (Iff.trans Multiset.mk-mem-sym2_iff (Iff.and (Iff.symm mem-mk) (Iff.symm mem-mk)))
 
-      pub infs-sups-subset_left : s ⊼ (t ⊻ u) ⊆ s ⊼ t ⊻ s ⊼ u
-      infs-sups-subset_left = image₂_distrib_subset_left inf-sup_left
+    pub mem-sym2_iff : {s : Finset α} {m : Sym2 α} → m ∈ sym2 s ↔ ((a : α) → a ∈ m → a ∈ s)
+    unfolding sym2
+    mem-sym2_iff =
+        Iff.trans mem-mk
+          (Iff.trans Multiset.mem-sym2_iff (Π_congr λ y. imp_congr Iff.rfl (Iff.symm mem-mk)))
 
-      pub infs-sups-subset_right : (t ⊻ u) ⊼ s ⊆ t ⊼ s ⊻ u ⊼ s
-      infs-sups-subset_right = image₂_distrib_subset_right inf-sup_right
+    pub mem-sym2_iffᵖ : {s : Finset α} {m : Sym2 α} → m ∈ᵖ sym2 s ≡ ∀ᵖ λ (a : α). a ∈ᵖ m →ᵖ a ∈ᵖ s
+    mem-sym2_iffᵖ {s} {m} = eqv (mem-sym2_iff {s = s} {m = m})
 
-    pub powerset-union :
-        ⦃dα : DecidableEq α⦄ (s t : Finset α) → powerset (s ∪ t) ≡ powerset s ⊻ powerset t
-    powerset-union s t = ext λ u.
-        simp (mem-powerset, mem-sups, ∥∥₁_congr)
-          (λ h. ∣ (s ∩ u, (inter-subset_left {s₂ = u},
-              ∣ (t ∩ u, (inter-subset_left {s₂ = u},
-                rw (← union-inter_distrib_right) (inter-eq_right.1 h))) ∣₁)) ∣₁,
-            λ a. obtain a λ _ (hv, right).
-              obtain right
-                λ _ (hw, right'). Eq.mpr⁰ (λ i. sym right' i ⊆ᵖ s ∪ t) (union-subset-union hv hw))
+    pub coe-sym2 : {m : Finset α} → ⟦ sym2 m ⟧ ≡ Set.sym2 ⟦ m ⟧
+    coe-sym2 {m} = Set.ext λ z. dec_iff (
+        Sym2.ind {f = λ z. El (z ∈ᵖ ⟦ sym2 m ⟧ ↔ᵖ z ∈ᵖ Set.sym2 ⟦ m ⟧)}
+          (λ a b.
+            let P : s⟨ a ， b ⟩ ∈ ⟦ sym2 m ⟧ ↔ s⟨ a ， b ⟩ ∈ Set.sym2 ⟦ m ⟧ =
+              Iff.trans SetLike.mem-coe (
+                Iff.trans mk-mem-sym2_iff (
+                  Iff.symm
+                    (Iff.trans Set.mk-mem-sym2_iff (Iff.and SetLike.mem-coe SetLike.mem-coe)))) in
+            in_iff (λ h. enc (P.0 (dec h))) λ h. enc (P.1 (dec h)))
+          z)
 
-    pub IsLowerSet-preimage-coe-powerset : (s : Set α) → IsLowerSet (⟦◌⟧ {F = Finset α} ⁻¹' 𝒫 s)
-    IsLowerSet-preimage-coe-powerset s =
-        IsLowerSet.preimage (Set.IsLowerSet-powerset s) (Monotone.fold λ a b. coe-subset.1)
+    pub sym2-cons-disjoint : (a : α) (s : Finset α) (ha : a ∉ s)
+        → Disjoint (map (Sym2.mk_embedding a) (cons a s ha)) (sym2 s)
+    sym2-cons-disjoint a s ha = of_eq-true (
+        simp (map-cons, Disjoint-leftᵖ, mem-consᵖ, mem-mapᵖ, Sym2.mk_embedding_apply, mem-sym2_iffᵖ,
+          not_forallᵖ, not_impᵖ, forall_eq-or_impᵖ, Sym2.mem_iffᵖ, exists_eq_leftᵖ {a' = a},
+          eq-false ha, forall_exists_indexᵖ, and_impᵖ, forall_apply_eq_imp_iff₂ᵖ, exists_eq-or_impᵖ,
+          logicᵖ))
 
-    pub IsLowerSet-coe-powerset : (s : Finset α) → IsLowerSet ⟦ powerset s ⟧
-    IsLowerSet-coe-powerset s = rw (coe-powerset s) (IsLowerSet-preimage-coe-powerset ⟦ s ⟧)
+    pub sym2-cons : (a : α) (s : Finset α) (ha : a ∉ s)
+        → sym2 (cons a s ha)
+          ≡ disj_union
+              (map (Sym2.mk_embedding a) (cons a s ha))
+              (sym2 s)
+              (sym2-cons-disjoint a s ha)
+    unfolding DFunLike.coe sym2 cons disj_union map Injectiveᵖ Sym2.mk_embedding
+    sym2-cons a s ha = out_eq (val-Injective ⬝ _ ⬝ _ ⬝ in_eq (Multiset.sym2-cons a s.val))
 
-    mod _ ⦃dα : DecidableEq α⦄ where
-      pub powerset-inter-eq-inter : (s t : Finset α) → powerset (s ∩ t) ≡ powerset s ∩ powerset t
-      powerset-inter-eq-inter s t = ext λ u'. Iff.trans mem-powerset (
-          Iff.trans subset-inter_iff
-            (Iff.symm (Iff.trans mem-inter (Iff.and mem-powerset mem-powerset))))
-
-      pub powerset-sups-powerset_self : (s : Finset α) → powerset s ⊻ powerset s ≡ powerset s
-      powerset-sups-powerset_self s = rw (← powerset-union s s, union_idempotent s)
-
-      pub union-mem-sups :
-          {𝒜 ℬ : Finset (Finset α)} {s t : Finset α} → s ∈ 𝒜 → t ∈ ℬ → s ∪ t ∈ 𝒜 ⊻ ℬ
-      union-mem-sups h₁ h₂ = sup-mem-sups h₁ h₂
-
-      pub inter-mem-infs :
-          {𝒜 ℬ : Finset (Finset α)} {s t : Finset α} → s ∈ 𝒜 → t ∈ ℬ → s ∩ t ∈ 𝒜 ⊼ ℬ
-      inter-mem-infs h₁ h₂ = inf-mem-infs h₁ h₂
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃oα : OrderBot α⦄ ⦃inst : DecidableRel (Disjointᵖ {α = α})⦄ where
-    -- The finset of elements of the form `a ⊔ b` where `a ∈ s`, `b ∈ t` and `a` and `b` are
-    -- disjoint.
-    unfoldable pub disj_sups : (s t : Finset α) → Finset α
-    disj_sups s t = image (λ ab. ab.0 ⊔ ab.1) (filter (λ ab. Disjointᵖ ab.0 ab.1) (s ×ˢᶠ t))
-
-    pub mem-disj_sups : {s t : Finset α} {c : α}
-        → c ∈ disj_sups s t ↔ ∃ λ (a : α). a ∈ s × ∃ λ (b : α). b ∈ t × (Disjoint a b × a ⊔ b ≡ c)
-    unfolding disj_sups
-    mem-disj_sups =
-        (λ h. obtain (mem-image.0 h) λ ab hab.
-            let hf = mem-filter.0 hab.0 in
-            let hp = mem-product.0 hf.0 in ∣ (ab.0, (hp.0, ∣ (ab.1, (hp.1, (hf.1, hab.1))) ∣₁)) ∣₁,
-          λ h. obtain h λ a ha. obtain ha.1 λ b hb.
-            mem-image.1
-              (∣ ((a, b), (mem-filter.1 (mem-product.1 (ha.0, hb.0), hb.1.0), hb.1.1)) ∣₁))
-
-    pub disj_sups-subset-sups : {s t : Finset α} → disj_sups s t ⊆ s ⊻ t
-    disj_sups-subset-sups = subset_iff.1 λ c h. mem-sups.1 (
-        obtain (mem-disj_sups.0 h)
-          λ a ha. obtain ha.1 λ b hb. ∣ (a, (ha.0, ∣ (b, (hb.0, hb.1.1)) ∣₁)) ∣₁)
-
-    pub card-disj_sups-le : (s t : Finset α) → ♯ (disj_sups s t) ≤ ♯ s * ♯ t
-    card-disj_sups-le s t = le_trans (card-le-card disj_sups-subset-sups) (card-sups-le s t)
-
-    pub disj_sups-subset :
-        {s₁ s₂ t₁ t₂ : Finset α} (hs : s₁ ⊆ s₂) (ht : t₁ ⊆ t₂) → disj_sups s₁ t₁ ⊆ disj_sups s₂ t₂
-    unfolding disj_sups
-    disj_sups-subset hs ht =
-        image-subset-image (filter-subset-filter _ (product-subset-product hs ht))
-
-    pub disj_sups-subset_left :
-        {s t₁ t₂ : Finset α} (ht : t₁ ⊆ t₂) → disj_sups s t₁ ⊆ disj_sups s t₂
-    disj_sups-subset_left ht = disj_sups-subset Subset.rfl ht
-
-    pub disj_sups-subset_right :
-        {s₁ s₂ t : Finset α} (hs : s₁ ⊆ s₂) → disj_sups s₁ t ⊆ disj_sups s₂ t
-    disj_sups-subset_right hs = disj_sups-subset hs Subset.rfl
-
-    pub forall_disj_sups_iff {κ} : {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄ {s t : Finset α}
-        → ((c : α) → c ∈ disj_sups s t → p c)
-          ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → Disjoint a b → p (a ⊔ b))
-    forall_disj_sups_iff {p} =
-        (λ h a ha b hb hab. h _ (mem-disj_sups.1 (∣ (a, (ha, ∣ (b, (hb, (hab, refl))) ∣₁)) ∣₁)),
-          λ h c hc.
-            obtain (mem-disj_sups.0 hc)
-              λ a ha. obtain ha.1 λ b hb. subst p hb.1.1 (h a ha.0 b hb.0 hb.1.0))
-
-    pub disj_sups-subset_iff : {s t u : Finset α}
-        → disj_sups s t ⊆ u ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → Disjoint a b → a ⊔ b ∈ u)
-    disj_sups-subset_iff {u} =
-        (λ h a ha b hb hab.
-            subset_iff.0 h _ (mem-disj_sups.1 (∣ (a, (ha, ∣ (b, (hb, (hab, refl))) ∣₁)) ∣₁)),
-          λ h. subset_iff.1 λ c hc.
-            obtain (mem-disj_sups.0 hc)
-              λ a ha. obtain ha.1 λ b hb. subst (λ z. z ∈ u) hb.1.1 (h a ha.0 b hb.0 hb.1.0))
-
-  pub mod Nonempty where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeSup α⦄
-        ⦃oα : OrderBot α⦄ ⦃inst : DecidableRel (Disjointᵖ {α = α})⦄ {s t : Finset α} where
-      pub of_disj_sups_left : Nonempty (disj_sups s t) → Nonempty s
-      of_disj_sups_left h = fold (
-          obtain (Finset.Nonempty.unfold h)
-            λ c hc. obtain (mem-disj_sups.0 hc) λ a ha. ∣ (a, ha.0) ∣₁)
-
-      pub of_disj_sups_right : Nonempty (disj_sups s t) → Nonempty t
-      of_disj_sups_right h = fold (
-          obtain (Finset.Nonempty.unfold h)
-            λ c hc. obtain (mem-disj_sups.0 hc) λ a p. obtain p.1 λ b q. ∣ (b, q.0) ∣₁)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃dα : DecidableEq α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄
-        ⦃inst : DecidableRel (Disjointᵖ {α = α})⦄ where
-      pub disj_sups-empty_left : {t : Finset α} → disj_sups ∅ t ≡ ∅
-      unfolding disj_sups empty filter image product List.dedup List.filter List.foldr
-          List.pw_filter Multiset.bind Multiset.dedup Multiset.filter Multiset.foldr Multiset.join
-          Multiset.map Multiset.of_list Multiset.product Multiset.sum Multiset.to_finset
-          Multiset.zero
-      disj_sups-empty_left = refl
-
-      pub disj_sups-empty_right : {s : Finset α} → disj_sups s ∅ ≡ ∅
-      unfolding disj_sups empty image List.dedup List.foldr List.pw_filter Multiset.dedup
-          Multiset.map Multiset.to_finset Multiset.zero
-      disj_sups-empty_right {s} = rw (product-empty s, filter-empty) refl
-
-      pub disj_sups-singleton :
-          {a b : α} → disj_sups ｛ a ｝ᶠ ｛ b ｝ᶠ ≡ (if Disjointᵖ a b then ｛ a ⊔ b ｝ᶠ else ∅)
-      unfolding disj_sups empty image List.dedup List.foldr List.pw_filter Multiset.dedup
-          Multiset.map Multiset.to_finset Multiset.zero
-      disj_sups-singleton {a} {b} =
-          rw (product-singleton, map-singleton, Embedding.sect_l_apply, filter-singleton)
-            (by_em (El (Disjointᵖ a b)) (λ h. rw (ite-eq_left h, ite-eq_left h, image-singleton))
-              λ n. rw (ite-eq_right n, ite-eq_right n) refl)
-
-      pub disj_sups-union_left :
-          {s₁ s₂ t : Finset α} → disj_sups (s₁ ∪ s₂) t ≡ disj_sups s₁ t ∪ disj_sups s₂ t
-      unfolding disj_sups
-      disj_sups-union_left = rw (union-product, filter-union, image-union)
-
-      pub disj_sups-union_right :
-          {s t₁ t₂ : Finset α} → disj_sups s (t₁ ∪ t₂) ≡ disj_sups s t₁ ∪ disj_sups s t₂
-      unfolding disj_sups
-      disj_sups-union_right = rw (product-union, filter-union, image-union)
-
-      pub disj_sups-inter-subset_left :
-          {s₁ s₂ t : Finset α} → disj_sups (s₁ ∩ s₂) t ⊆ disj_sups s₁ t ∩ disj_sups s₂ t
-      unfolding disj_sups
-      disj_sups-inter-subset_left =
-          rw (inter-product, filter-inter_distrib) (image-inter-subset _ _ _)
-
-      pub disj_sups-inter-subset_right :
-          {s t₁ t₂ : Finset α} → disj_sups s (t₁ ∩ t₂) ⊆ disj_sups s t₁ ∩ disj_sups s t₂
-      unfolding disj_sups
-      disj_sups-inter-subset_right =
-          rw (product-inter, filter-inter_distrib) (image-inter-subset _ _ _)
-
-      pub disj_sups_comm : (s t : Finset α) → disj_sups s t ≡ disj_sups t s
-      disj_sups_comm s t = ext λ c. (h s t c, h t s c)
-        where
-          h : (x y : Finset α) (c : α) → c ∈ disj_sups x y → c ∈ disj_sups y x
-          h x y c m = mem-disj_sups.1 (
-              obtain (mem-disj_sups.0 m) λ a p. obtain p.1 λ b q.
-                ∣ (b, (q.0, ∣ (a, (p.0, (Disjoint.comm.0 q.1.0, sup_comm b a ∙ q.1.1))) ∣₁)) ∣₁)
-
-    instance pub commutative_disj_sups :
-        {dα : DecidableEq α} ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄
-        {inst : DecidableRel Disjointᵖ}
-        → Std.Commutative λ (x₁ x₂ : Finset α). disj_sups ⦃dα = dα⦄ ⦃inst = inst⦄ x₁ x₂
-    commutative_disj_sups {dα} {inst} =
-        Std.Commutative.intro (disj_sups_comm ⦃dα = dα⦄ ⦃inst = inst⦄)
-
-    pub disj_sups_assoc :
-        ⦃dα : DecidableEq α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄
-        ⦃inst : DecidableRel (Disjointᵖ {α = α})⦄ (s t u : Finset α)
-        → disj_sups (disj_sups s t) u ≡ disj_sups s (disj_sups t u)
-    disj_sups_assoc s t u =
-        Std.Associative.assoc ⦃i = Associative-of_Commutative_of_le commutative_disj_sups le⦄ s t u
+    pub sym2-insert : ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α)
+        → sym2 (insert a s) ≡ image (λ b. s⟨ a ， b ⟩) (insert a s) ∪ sym2 s
+    sym2-insert a s =
+        by_em (a ∈ s)
+          (λ ha. rw (insert-eq_of_mem ha) (
+            right_eq-union.1 (
+              image-subset_iff.1 λ x hx.
+                mem-sym2_iff.1 λ c hc. or_elim (Sym2.mem_iff.0 hc) (λ e. rw e ha) λ e. rw e hx)))
+          λ ha. rw (← cons-eq-insert a s ha, sym2-cons a s ha, disj_union-eq-union, map-eq-image, p)
       where
-        le : (a b c : Finset α) → disj_sups (disj_sups a b) c ⊆ disj_sups a (disj_sups b c)
-        le a b c = disj_sups-subset_iff.1 λ x hx c' hc habc. obtain (mem-disj_sups.0 hx) λ a' r.
-            obtain r.1 λ b' r2.
-              let e = r2.1.1 in
-              let d = disjoint-sup_left.0 (rw (← e) at habc) in
-              rw (← e) (
-                mem-disj_sups.1 (
-                  ∣ (a', (r.0,
-                    ∣ (b' ⊔ c', (mem-disj_sups.1 (∣ (b', (r2.0, ∣ (c', (hc, (d.1, refl))) ∣₁)) ∣₁),
-                      (Disjoint.sup_right r2.1.0 d.0, sym (sup_assoc a' b' c')))) ∣₁)) ∣₁))
+        p : ⟦ Sym2.mk_embedding a ⟧ ≡ λ b. s⟨ a ， b ⟩
+        p = fun_ext (Sym2.mk_embedding_apply a)
 
-    instance pub associative_disj_sups :
-        {dα : DecidableEq α} ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄
-        {inst : DecidableRel Disjointᵖ}
-        → Std.Associative λ (x₁ x₂ : Finset α). disj_sups ⦃dα = dα⦄ ⦃inst = inst⦄ x₁ x₂
-    associative_disj_sups {dα} {inst} =
-        Std.Associative.intro (disj_sups_assoc ⦃dα = dα⦄ ⦃inst = inst⦄)
+    pub sym2-map {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α ↪ β) (s : Finset α)
+        → sym2 (map f s) ≡ map (Embedding.sym2_map f) (sym2 s)
+    unfolding DFunLike.coe Embedding.sym2_map sym2 map Injectiveᵖ
+    sym2-map f s = out_eq (val-Injective ⬝ _ ⬝ _ ⬝ in_eq (Multiset.sym2-map ⟦ f ⟧ s.val))
 
-    mod _ ⦃dα : DecidableEq α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄
-        ⦃inst : DecidableRel (Disjointᵖ {α = α})⦄ where
-      pub disj_sups_left_comm :
-          (s t u : Finset α) → disj_sups s (disj_sups t u) ≡ disj_sups t (disj_sups s u)
-      disj_sups_left_comm s t u =
-          sym (disj_sups_assoc s t u)
-          ∙ ap (λ x. disj_sups x u) (disj_sups_comm s t)
-          ∙ disj_sups_assoc t s u
+    pub sym2-image {κ} : {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : α → β) (s : Finset α)
+        → sym2 (image f s) ≡ image (Sym2.map f) (sym2 s)
+    unfolding sym2 image Multiset.to_finset
+    sym2-image f s =
+        Injective.unfold val-Injective _ _ (rw (← Multiset.dedup-sym2, Multiset.sym2-map))
 
-      pub disj_sups_right_comm :
-          (s t u : Finset α) → disj_sups (disj_sups s t) u ≡ disj_sups (disj_sups s u) t
-      disj_sups_right_comm s t u =
-          disj_sups_assoc s t u
-          ∙ ap (disj_sups s) (disj_sups_comm t u)
-          ∙ sym (disj_sups_assoc s u t)
+pub mod Sym2 where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ where
+    pub fintype-complete : (x : Sym2 α) → x ∈ Finset.sym2 (Finset.univ {α = α})
+    fintype-complete _ = Finset.mem-sym2_iff.1 λ a _. Finset.mem-univ a
 
-      pub disj_sups-disj_sups-disj_sups_comm : (s t u v : Finset α)
-          → disj_sups (disj_sups s t) (disj_sups u v) ≡ disj_sups (disj_sups s u) (disj_sups t v)
-      disj_sups-disj_sups-disj_sups_comm s t u v =
-          disj_sups_assoc s t (disj_sups u v)
-          ∙ ap (disj_sups s) (disj_sups_left_comm t u v)
-          ∙ sym (disj_sups_assoc s u (disj_sups t v))
+    instance abbrev pub fintype : Fintype (Sym2 α)
+    fintype = record { elems = Finset.sym2 Finset.univ; complete' = fintype-complete }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄
-      ⦃algα : GeneralizedBooleanAlgebra α⦄ where
-    -- `diffs s t` is the finset of elements of the form `a ∖ b` where `a ∈ s`, `b ∈ t`.
-    unfoldable pub diffs : Finset α → Finset α → Finset α
-    diffs s t = image₂ ◌∖◌ s t
-
-    pub mem-diffs : {s t : Finset α} {c : α}
-        → c ∈ diffs s t ↔ ∃ λ (a : α). a ∈ s × ∃ λ (b : α). b ∈ t × a ∖ b ≡ c
-    unfolding diffs
-    mem-diffs = mem-image₂
-
-    pub coe-diffs : (s t : Finset α) → ⟦ diffs s t ⟧ ≡ Set.image2 ◌∖◌ ⟦ s ⟧ ⟦ t ⟧
-    unfolding diffs
-    coe-diffs s t = coe-image₂ ◌∖◌ s t
-
-    pub card-diffs-le : (s t : Finset α) → ♯ (diffs s t) ≤ ♯ s * ♯ t
-    unfolding diffs
-    card-diffs-le s t = card-image₂-le ◌∖◌ s t
-
-    pub card-diffs_iff :
-        (s t : Finset α) → ♯ (diffs s t) ≡ ♯ s * ♯ t ↔ InjOn (λ x. x.0 ∖ x.1) (⟦ s ⟧ ×ˢ ⟦ t ⟧)
-    unfolding diffs
-    card-diffs_iff s t = card-image₂_iff
-
-    pub sdiff-mem-diffs : {s t : Finset α} {a b : α} → a ∈ s → b ∈ t → a ∖ b ∈ diffs s t
-    unfolding diffs
-    sdiff-mem-diffs h₁ h₂ = mem-image₂_of_mem h₁ h₂
-
-    pub diffs-subset : {s₁ s₂ t₁ t₂ : Finset α} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → diffs s₁ t₁ ⊆ diffs s₂ t₂
-    unfolding diffs
-    diffs-subset h₁ h₂ = image₂-subset h₁ h₂
-
-    pub diffs-subset_left : {s t₁ t₂ : Finset α} → t₁ ⊆ t₂ → diffs s t₁ ⊆ diffs s t₂
-    unfolding diffs
-    diffs-subset_left h = image₂-subset_left h
-
-    pub diffs-subset_right : {s₁ s₂ t : Finset α} → s₁ ⊆ s₂ → diffs s₁ t ⊆ diffs s₂ t
-    unfolding diffs
-    diffs-subset_right h = image₂-subset_right h
-
-    pub image-subset-diffs_left : {s t : Finset α} {b : α} → b ∈ t → image (◌∖ b) s ⊆ diffs s t
-    unfolding diffs
-    image-subset-diffs_left h = image-subset-image₂_left h
-
-    pub image-subset-diffs_right : {s t : Finset α} {a : α} → a ∈ s → image (a ∖◌) t ⊆ diffs s t
-    unfolding diffs
-    image-subset-diffs_right h = image-subset-image₂_right h
-
-    pub forall_mem-diffs {κ} : {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄ {s t : Finset α}
-        → ((c : α) → c ∈ diffs s t → p c) ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → p (a ∖ b))
-    unfolding diffs
-    forall_mem-diffs = forall_mem-image₂
-
-    pub forall_mem-diffsᵖ : {p : α → Ω} {s t : Finset α}
-        → ∀ᵖ (λ (c : α). c ∈ᵖ diffs s t →ᵖ p c)
-          ≡ ∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ ∀ᵖ λ (b : α). b ∈ᵖ t →ᵖ p (a ∖ b)
-    forall_mem-diffsᵖ {p} {s} {t} = eqv (forall_mem-diffs {p = λ a. El (p a)} {s = s} {t = t})
-
-    pub diffs-subset_iff :
-        {s t u : Finset α} → diffs s t ⊆ u ↔ ((a : α) → a ∈ s → (b : α) → b ∈ t → a ∖ b ∈ u)
-    unfolding diffs
-    diffs-subset_iff = image₂-subset_iff
-
-    pub diffs-Nonempty : {s t : Finset α} → Nonempty (diffs s t) ↔ Nonempty s × Nonempty t
-    unfolding diffs
-    diffs-Nonempty = image₂-Nonempty_iff
-
-  pub mod Nonempty where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
-        {s t : Finset α} where
-      pub diffs : Nonempty s → Nonempty t → Nonempty (Finset.diffs s t)
-      unfolding Finset.diffs
-      diffs h₁ h₂ = image₂ h₁ h₂
-
-      pub of_diffs_left : Nonempty (Finset.diffs s t) → Nonempty s
-      unfolding Finset.diffs
-      of_diffs_left h = of_image₂_left h
-
-      pub of_diffs_right : Nonempty (Finset.diffs s t) → Nonempty t
-      unfolding Finset.diffs
-      of_diffs_right h = of_image₂_right h
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄
-      ⦃algα : GeneralizedBooleanAlgebra α⦄ where
-    pub empty-sdiffs : {t : Finset α} → diffs ∅ t ≡ ∅
-    unfolding diffs
-    empty-sdiffs = image₂-empty_left
-
-    pub diffs-empty : {s : Finset α} → diffs s ∅ ≡ ∅
-    unfolding diffs
-    diffs-empty = image₂-empty_right
-
-    pub diffs-eq-empty : {s t : Finset α} → diffs s t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
-    unfolding diffs
-    diffs-eq-empty = image₂-eq-empty_iff
-
-    pub singleton-diffs : {t : Finset α} {a : α} → diffs ｛ a ｝ᶠ t ≡ image (a ∖◌) t
-    unfolding diffs
-    singleton-diffs = image₂-singleton_left
-
-    pub diffs-singleton : {s : Finset α} {b : α} → diffs s ｛ b ｝ᶠ ≡ image (◌∖ b) s
-    unfolding diffs
-    diffs-singleton = image₂-singleton_right
-
-    pub singleton-diffs-singleton : {a b : α} → diffs ｛ a ｝ᶠ ｛ b ｝ᶠ ≡ ｛ a ∖ b ｝ᶠ
-    unfolding diffs
-    singleton-diffs-singleton = image₂-singleton
-
-    pub diffs-union_left : {s₁ s₂ t : Finset α} → diffs (s₁ ∪ s₂) t ≡ diffs s₁ t ∪ diffs s₂ t
-    unfolding diffs
-    diffs-union_left = image₂-union_left
-
-    pub diffs-union_right : {s t₁ t₂ : Finset α} → diffs s (t₁ ∪ t₂) ≡ diffs s t₁ ∪ diffs s t₂
-    unfolding diffs
-    diffs-union_right = image₂-union_right
-
-    pub diffs-inter-subset_left : {s₁ s₂ t : Finset α} → diffs (s₁ ∩ s₂) t ⊆ diffs s₁ t ∩ diffs s₂ t
-    unfolding diffs
-    diffs-inter-subset_left = image₂-inter-subset_left
-
-    pub diffs-inter-subset_right :
-        {s t₁ t₂ : Finset α} → diffs s (t₁ ∩ t₂) ⊆ diffs s t₁ ∩ diffs s t₂
-    unfolding diffs
-    diffs-inter-subset_right = image₂-inter-subset_right
-
-    pub subset-diffs : {u : Finset α} {s t : Set α}
-        → ⟦ u ⟧ ⊆ Set.image2 ◌∖◌ s t
-        → ∃₂ λ (s' t' : Finset α). ⟦ s' ⟧ ⊆ s × (⟦ t' ⟧ ⊆ t × u ⊆ diffs s' t')
-    unfolding diffs
-    subset-diffs h = subset-Set-image₂ h
-
-    pub bi_union-image-sdiff_left : (s t : Finset α) → bi_union s (λ a. image (a ∖◌) t) ≡ diffs s t
-    unfolding diffs
-    bi_union-image-sdiff_left s t = bi_union-image_left
-
-    pub bi_union-image-sdiff_right : (s t : Finset α) → bi_union t (λ b. image (◌∖ b) s) ≡ diffs s t
-    unfolding diffs
-    bi_union-image-sdiff_right s t = bi_union-image_right
-
-    pub image-sdiff-product : (s t : Finset α) → image (Function.uncurry ◌∖◌) (s ×ˢᶠ t) ≡ diffs s t
-    unfolding diffs
-    image-sdiff-product s t = image-uncurry-product ◌∖◌ s t
-
-    pub diffs_right_comm : (s t u : Finset α) → diffs (diffs s t) u ≡ diffs (diffs s u) t
-    unfolding diffs
-    diffs_right_comm s t u = image₂_right_comm sdiff_right_comm
-
-  -- `s ᶜˢ` is the finset of elements of the form `a ᶜ` where `a ∈ s`.
-  unfoldable pub compls {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ → Finset α → Finset α
-  compls s = map (record { to_fun = ◌ᶜ; inj'' = compl-Injective }) s
-
-pub from Finset use
-    has_sups as Finset-has_sups, has_infs as Finset-has_infs,
-    commutative_disj_sups as Finset-commutative_disj_sups,
-    associative_disj_sups as Finset-associative_disj_sups
-
-infixl 1024 ◌ᶜˢ
-abbrev pub ◌ᶜˢ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (s : Finset α) → Finset α
-◌ᶜˢ s = Finset.compls s
+pub from Sym2 use fintype as Sym2-fintype
 
 pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ where
-    pub mem-compls : {s : Finset α} {a : α} → a ∈ s ᶜˢ ↔ a ᶜ ∈ s
-    unfolding DFunLike.coe compls
-    mem-compls {s} {a} =
-        let h : (a ᶜ ᶜ ∈ s ᶜˢ) ↔ (a ᶜ ∈ s) =
-          mem-map' (record { to_fun = ◌ᶜ; inj'' = compl-Injective }) in
-        rw (compl-compl a) at h
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub sym2-univ : ⦃ftα : Fintype α⦄ (a : Fintype (Sym2 α)) → sym2 univ ≡ univ ⦃ftα = a⦄
+    sym2-univ a = ext λ x. (λ _. mem-univ ⦃ftα = _⦄ x, λ _. mem-sym2_iff.1 λ b _. mem-univ b)
 
-    pub image-compl : (s : Finset α) ⦃dα : DecidableEq α⦄ → image ◌ᶜ s ≡ s ᶜˢ
-    unfolding DFunLike.coe compls
-    image-compl s = sym (map-eq-image (record { to_fun = ◌ᶜ; inj'' = compl-Injective }) s)
+    pub sym2_mono : {s t : Finset α} (h : s ⊆ t) → sym2 s ⊆ sym2 t
+    sym2_mono h =
+        subset_iff.1 λ m hm. mem-sym2_iff.1 λ a ha. subset_iff.0 h a (mem-sym2_iff.0 hm a ha)
 
-    pub coe-compls : (s : Finset α) → ⟦ s ᶜˢ ⟧ ≡ ◌ᶜ '' ⟦ s ⟧
-    unfolding DFunLike.coe compls
-    coe-compls s = coe-map (record { to_fun = ◌ᶜ; inj'' = compl-Injective }) s
+    pub Monotone-sym2 : Monotone (sym2 {α = α})
+    Monotone-sym2 = Monotone.fold λ a b. sym2_mono
 
-    pub card-compls : (s : Finset α) → ♯ (s ᶜˢ) ≡ ♯ s
-    unfolding compls
-    card-compls s = card-map (record { to_fun = ◌ᶜ; inj'' = compl-Injective })
+    pub Injective-sym2 : Injective (sym2 {α = α})
+    Injective-sym2 = Injective.fold λ s t h. ext λ x.
+        (λ hx. (mk-mem-sym2_iff.0 (subst (λ u'. s⟨ x ， x ⟩ ∈ u') h (mk-mem-sym2_iff.1 (hx, hx)))).0,
+          λ hx.
+            (mk-mem-sym2_iff.0
+              (subst (λ u'. s⟨ x ， x ⟩ ∈ u') (Root.sym h) (mk-mem-sym2_iff.1 (hx, hx)))).0)
 
-    pub compl-mem-compls : {s : Finset α} {a : α} → a ∈ s → a ᶜ ∈ s ᶜˢ
-    unfolding DFunLike.coe compls
-    compl-mem-compls h = mem-map_of_mem _ h
+    pub StrictMono-sym2 : StrictMono (sym2 {α = α})
+    StrictMono-sym2 = search (Monotone-sym2, Injective-sym2, Monotone.StrictMono-of_Injective)
 
-    pub compls-subset-compls : {s₁ s₂ : Finset α} → s₁ ᶜˢ ⊆ s₂ ᶜˢ ↔ s₁ ⊆ s₂
-    unfolding compls
-    compls-subset-compls = map-subset-map
+    pub sym2-to_finset : ⦃dα : DecidableEq α⦄ (m : Multiset α)
+        → sym2 (Multiset.to_finset m) ≡ Multiset.to_finset (Multiset.sym2 m)
+    sym2-to_finset m = ext (
+        Sym2.ind
+          λ _ _. simp (mk-mem-sym2_iff, Multiset.mem-to_finset, Multiset.mk-mem-sym2_iff) Iff.rfl)
 
-    pub forall_mem-compls {κ} : {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄ {s : Finset α}
-        → ((a : α) → a ∈ s ᶜˢ → p a) ↔ ((a : α) → a ∈ s → p (a ᶜ))
-    unfolding DFunLike.coe compls
-    forall_mem-compls = forall_mem-map
+    pub sym2-empty : sym2 {α = α} ∅ ≡ ∅
+    unfolding sym2 empty List.sym2 Multiset.of_list Multiset.sym2 Multiset.zero
+    sym2-empty = refl
 
-    pub exists_compls_iff {κ} : {p : α → Type κ} {s : Finset α}
-        → ∃ (λ (a : α). a ∈ s ᶜˢ × p a) ↔ ∃ λ (a : α). a ∈ s × p (a ᶜ)
-    exists_compls_iff =
-        (λ h. ∥∥₁_map h λ (a, (ha, hp)). (a ᶜ, (mem-compls.0 ha, rw (compl-compl a) hp)),
-          λ h. ∥∥₁_map h λ (a, (ha, hp)). (a ᶜ, (mem-compls.1 (rw (compl-compl a) ha), hp)))
+    pub sym2-eq-empty : {s : Finset α} → sym2 s ≡ ∅ ↔ s ≡ ∅
+    sym2-eq-empty {s} =
+        Iff.trans (Iff.symm val-eq-zero)
+          (rw (sym2-val s) (Iff.trans Multiset.sym2-eq-zero_iff val-eq-zero))
 
-    pub compls-compls : (s : Finset α) → s ᶜˢ ᶜˢ ≡ s
-    compls-compls s = ext λ a. (λ h. rw (compl-compl a) at (mem-compls.0 (mem-compls.0 h)),
-        λ h. mem-compls.1 (mem-compls.1 (rw (compl-compl a) h)))
+    pub sym2-Nonempty : {s : Finset α} → Nonempty (sym2 s) ↔ Nonempty s
+    sym2-Nonempty {s} =
+        let e : ¬ Nonempty (sym2 s) ↔ ¬ Nonempty s =
+          Iff.trans not-Nonempty_iff_eq-empty
+            (Iff.trans sym2-eq-empty (Iff.symm not-Nonempty_iff_eq-empty)) in
+        (λ h. suppose_not λ n. e.1 n h, λ h. suppose_not λ n. e.0 n h)
 
-    pub compls-subset_iff : {s t : Finset α} → s ᶜˢ ⊆ t ↔ s ⊆ t ᶜˢ
-    compls-subset_iff {s} {t} = rw (compls-compls t) at (compls-subset-compls {s₁ = s} {s₂ = t ᶜˢ})
+    pub sym2-singleton : (a : α) → sym2 ｛ a ｝ᶠ ≡ ｛ Sym2.diag a ｝ᶠ
+    unfolding sym2 List.Permᵖ List.sym2 Multiset.cons Multiset.sym2 Multiset.zero Sym2.diag
+    sym2-singleton a = refl
 
-    pub compls-Nonempty : {s : Finset α} → Nonempty (s ᶜˢ) ↔ Nonempty s
-    unfolding compls
-    compls-Nonempty = map-Nonempty
+    -- Finset **stars and bars** for the case `n ≡ 2`.
+    pub card-sym2 : (s : Finset α) → ♯ (sym2 s) ≡ Nat.choose (♯ s + 1) 2
+    card-sym2 s = rw (card_def (sym2 s), sym2-val, Multiset.card-sym2, ← card_def s)
 
-    pub compls-empty : (∅ {α = Finset α}) ᶜˢ ≡ ∅
-    unfolding compls
-    compls-empty = map-empty _
+    pub sym2-eq-image :
+        ⦃dα : DecidableEq α⦄ {s : Finset α} → sym2 s ≡ image (Function.uncurry Sym2.mk) (s ×ˢᶠ s)
+    unfolding Function.uncurry
+    sym2-eq-image {s} =
+        let instance ccα = Sym2.coded {α = α} in
+        ext λ m.
+          (λ h.
+              Quot.ind {β = λ q. (q ∈ᵖ sym2 s) →ᵖ (q ∈ᵖ image (Function.uncurry Sym2.mk) (s ×ˢᶠ s))}
+                (λ p. in_all (fw p)) m
+              ⬝ h,
+            bw m)
+      where
+        fw : (p : α × α)
+            → let instance ccα = Sym2.coded {α = α} in
+              Sym2.mk p.0 p.1 ∈ sym2 s
+              → Sym2.mk p.0 p.1 ∈ image (Function.uncurry Sym2.mk) (s ×ˢᶠ s)
+        fw p h =
+            let instance ccα = Sym2.coded {α = α} in
+            let k = mem-sym2_iff.0 h in
+            mem-image.1 (
+              ∣ (p,
+                (mem-product.1
+                  (k p.0 (Sym2.mem_iff.1 (or_inl refl)), k p.1 (Sym2.mem_iff.1 (or_inr refl))),
+                refl)) ∣₁)
 
-    pub compls-eq-empty : {s : Finset α} → s ᶜˢ ≡ ∅ ↔ s ≡ ∅
-    unfolding compls
-    compls-eq-empty = map-eq-empty
+        bw : (m : Sym2 α)
+            → let instance ccα = Sym2.coded {α = α} in
+              m ∈ image (Function.uncurry Sym2.mk) (s ×ˢᶠ s) → m ∈ sym2 s
+        bw m h =
+            let instance ccα = Sym2.coded {α = α} in
+            obtain (mem-image.0 h) λ p hp. rw (← hp.1) (
+              mem-sym2_iff.1 λ x hx.
+                or_elim (Sym2.mem_iff.0 hx) (λ e. rw e (mem-product.0 hp.0).0)
+                  λ e. rw e (mem-product.0 hp.0).1)
 
-    pub compls-singleton : (a : α) → ｛ a ｝ᶠ ᶜˢ ≡ ｛ a ᶜ ｝ᶠ
-    unfolding DFunLike.coe compls
-    compls-singleton a = map-singleton _ a
+    pub IsDiag-mk_of_mem-diag :
+        {s : Finset α} {a b : α} (h : （ a ， b ） ∈ diag s) → Sym2.IsDiag s⟨ a ， b ⟩
+    IsDiag-mk_of_mem-diag h = Sym2.mk-IsDiag_iff.1 (mem-diag.0 h).1
 
-    pub compls-univ : ⦃ftα : Fintype α⦄ → (univ {α = α}) ᶜˢ ≡ univ
-    compls-univ = ext λ a. (λ _. mem-univ a, λ _. mem-compls.1 (mem-univ (a ᶜ)))
+    pub not-IsDiag-mk_of_mem-off_diag :
+        {s : Finset α} {a b : α} (h : （ a ， b ） ∈ off_diag s) → ¬ Sym2.IsDiag s⟨ a ， b ⟩
+    not-IsDiag-mk_of_mem-off_diag h d = (mem-off_diag.0 h).1.1 (Sym2.mk-IsDiag_iff.0 d)
+
+    pub diag-mem-Sym2-mem_iff : {s : Finset α} {a : α} → ((b : α) → b ∈ Sym2.diag a → b ∈ s) ↔ a ∈ s
+    unfolding Sym2.diag
+    diag-mem-Sym2-mem_iff =
+        Iff.trans (Iff.symm mem-sym2_iff) (Iff.trans mk-mem-sym2_iff (λ h. h.0, λ h. (h, h)))
+
+    pub diag-mem-sym2_iff : {s : Finset α} {a : α} → Sym2.diag a ∈ sym2 s ↔ a ∈ s
+    diag-mem-sym2_iff = simp (diag-mem-Sym2-mem_iff, mem-sym2_iff) Iff.rfl
+
+    pub image-diag-union-image-off_diag : ⦃dα : DecidableEq α⦄ {s : Finset α}
+        → image (Function.uncurry Sym2.mk) (diag s) ∪ image (Function.uncurry Sym2.mk) (off_diag s)
+          ≡ sym2 s
+    image-diag-union-image-off_diag {s} =
+        rw (← image-union {f = Function.uncurry Sym2.mk} (diag s) (off_diag s),
+          diag-union-off_diag s, sym2-eq-image)
+
+    -- Lifts a finset to `Sym α n`. `sym s n` is the finset of all unordered tuples of
+    -- cardinality `n` with elements in `s`.
+    unfoldable pub sym : ⦃dα : DecidableEq α⦄ (s : Finset α) (n : ℕ) → Finset (Sym α n)
+    sym s zero = ｛ ∅ ｝ᶠ
+    sym s (suc n') = sup s λ a. image (Sym.cons a) (sym s n')
+
+    pub sym-zero : ⦃dα : DecidableEq α⦄ {s : Finset α} → sym s 0 ≡ ｛ ∅ ｝ᶠ
+    unfolding sym
+    sym-zero = refl
+
+    pub sym-succ : ⦃dα : DecidableEq α⦄ {s : Finset α} {n : ℕ}
+        → sym s (n + 1) ≡ sup s λ a. image (Sym.cons a) (sym s n)
+    unfolding sym sup
+    sym-succ = refl
 
   pub mod Nonempty where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ {s : Finset α} where
-      pub of_compls : Nonempty (s ᶜˢ) → Nonempty s
-      of_compls h = compls-Nonempty.0 h
+    pub sym2 {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {s : Finset α} → Nonempty s → Nonempty (Finset.sym2 s)
+    sym2 h = grind sym2-Nonempty
 
-      pub compls : Nonempty s → Nonempty (s ᶜˢ)
-      compls h = compls-Nonempty.1 h
+  pub mem-sym_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Finset α} {n : ℕ} {m : Sym α n}
+      → m ∈ sym s n ↔ ((a : α) → a ∈ m → a ∈ s)
+  unfolding sym
+  mem-sym_iff {n = zero} {m} =
+      (λ h a ha.
+          absurd (Sym.not_mem-nil a (rw (mem-singleton.0 h ∙ Sym.eq-nil_of_card-zero ∅) at ha)),
+        λ _. mem-singleton.1 (Sym.eq-nil_of_card-zero m ∙ Root.sym (Sym.eq-nil_of_card-zero ∅)))
+  mem-sym_iff {n = suc n} {m} =
+      (λ h b hb. obtain (mem-sup.0 h) λ a p.
+          let (ha, he) = p in
+          obtain (mem-image.0 he) λ m' q.
+            let (hm', e) = q in
+            or_elim (Sym.mem-cons.0 (rw (← e) at hb)) (λ eq. rw eq ha)
+              ((mem-sym_iff {n = n}).0 hm' b),
+        λ h. obtain (Sym.exists_eq-cons_of_succ m) λ a p. obtain p λ m' e.
+          let h' = rw e at h in
+          rw e (
+            mem-sup.1 (
+              ∣ (a, (h' a (Sym.mem-cons_self a m'),
+                mem-image_of_mem (Sym.cons a)
+                  ((mem-sym_iff {n = n}).1 λ b hb. h' b (Sym.mem-cons_of_mem hb)))) ∣₁)))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ ⦃dα : DecidableEq α⦄ where
-    pub compls-union : (s t : Finset α) → (s ∪ t) ᶜˢ ≡ s ᶜˢ ∪ t ᶜˢ
-    unfolding compls
-    compls-union s t = map-union s t
+  mem-sym_iffᵖ {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Finset α} {n : ℕ} {m : Sym α n}
+      → m ∈ᵖ sym s n ≡ ∀ᵖ λ (a : α). a ∈ᵖ m →ᵖ a ∈ᵖ s
+  mem-sym_iffᵖ {s} {m} = eqv (mem-sym_iff {s = s} {m = m})
 
-    pub compls-inter : (s t : Finset α) → (s ∩ t) ᶜˢ ≡ s ᶜˢ ∩ t ᶜˢ
-    unfolding compls
-    compls-inter s t = map-inter s t
+  abbrev pub sym-map-cases_subtype {ℓ κ} :
+      {β : Type ℓ} {n : ℕ} (d : Sym β n) (motive : Subtype (λ (x : β). x ∈ᵖ d) → Type κ)
+      (x : Subtype λ (x : β). x ∈ᵖ d) (h₁ : (x : β) (hx : x ∈ d) → motive (x, hx))
+      → motive x
+  sym-map-cases_subtype d motive x h₁ = h₁ x.0 x.1
 
-    pub compls-infs : (s t : Finset α) → (s ⊼ t) ᶜˢ ≡ s ᶜˢ ⊻ t ᶜˢ
-    compls-infs s t =
-        rw (← image-compl (s ⊼ t), ← image-compl s, ← image-compl t)
-          (image-image₂_distrib λ _ _. compl-inf)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub sym-map {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ {n : ℕ} (g : α ↪ β)
+        (s : Finset α)
+        → sym (map g s) n
+          ≡ map
+              (Embedding.mk (Sym.map ⟦ g ⟧) (Sym.map-Injective (Embedding.injective g) n))
+              (sym s n)
+    unfolding DFunLike.coe
+    sym-map {β} g s = ext λ d.
+        simp (mem-sym_iff, mem-map, ∥∥₁_congr)
+          (λ hd.
+              ∣ (Sym.map
+                  (λ x. sym-map-cases_subtype d (λ _. α) x λ x hx. Exists.choose (enc (hd x hx)))
+                  (Sym.attach d),
+                (dec (
+                  simp
+                    (Sym.mem-mapᵖ, Sym.mem-attachᵖ, true-and, Subtype.existsᵖ, forall_exists_indexᵖ)
+                    (in_all₄
+                      λ _ e he hi. rw (← out_eq hi) (Exists.choose_spec (enc (hd e he)) ⬝₀))),
+                simp Sym.map-map (
+                  via (Sym.attach-map-coe d) (
+                    grind only (
+                      Sym.map_congr {f = λ x. ⟦ g ⟧ (Exists.choose (enc (hd x.0 x.1)))}
+                        {g = λ a. a.0}
+                        λ (x : Subtype λ (x : β). x ∈ᵖ d).
+                          let (x, hx) = x in
+                          λ _. dec (Exists.choose_spec (enc (hd x hx)) ⬝₁)))))) ∣₁,
+            λ x _ hd. obtain x λ _ (hb, hd').
+              obtain (simp Sym.mem-map at (rw (← hd') at hd))
+                λ a (ha, right). rw (← right) (∣ (a, (hb a ha, refl)) ∣₁))
 
-    pub compls-sups : (s t : Finset α) → (s ⊻ t) ᶜˢ ≡ s ᶜˢ ⊼ t ᶜˢ
-    compls-sups s t =
-        rw (← image-compl (s ⊻ t), ← image-compl s, ← image-compl t)
-          (image-image₂_distrib λ _ _. compl-sup)
+    pub sym-empty : ⦃dα : DecidableEq α⦄ (n : ℕ) → sym {α = α} ∅ (n + 1) ≡ ∅
+    unfolding sym empty fold sup List.foldr Multiset.fold Multiset.foldr Multiset.map Multiset.zero
+    sym-empty n = refl
 
-    pub infs-compls-eq-diffs : (s t : Finset α) → s ⊼ t ᶜˢ ≡ diffs s t
-    infs-compls-eq-diffs s t = ext λ c.
-        (λ h. mem-diffs.1 (
-            ∥∥₁_map (mem-infs.0 h) λ (a, (ha, hb)). (a, (ha,
-              ∥∥₁_map hb λ (b, (hb', e)).
-                (b ᶜ, (mem-compls.0 hb', sdiff-eq ∙ ap (λ y. a ⊓ y) (compl-compl b) ∙ e))))),
-          λ h. mem-infs.1 (
-            ∥∥₁_map (mem-diffs.0 h) λ (a, (ha, hb)). (a, (ha,
-              ∥∥₁_map hb λ (b, (hb', e)).
-                (b ᶜ, (mem-compls.1 (rw (compl-compl b) hb'), sym sdiff-eq ∙ e))))))
+    pub replicate-mem-sym : ⦃dα : DecidableEq α⦄ {s : Finset α} {a : α} (ha : a ∈ s) (n : ℕ)
+        → Sym.replicate n a ∈ sym s n
+    replicate-mem-sym ha n = grind (nat_arith, mem-sym_iff, Sym.mem-replicate)
 
-    pub compls-infs-eq-diffs : (s t : Finset α) → s ᶜˢ ⊼ t ≡ diffs t s
-    compls-infs-eq-diffs s t = rw (infs_comm, infs-compls-eq-diffs)
+  pub mod Nonempty where
+    pub sym {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Finset α} (h : Nonempty s) (n : ℕ)
+        → Nonempty (Finset.sym s n)
+    sym h n =
+        fold (
+          obtain (Finset.Nonempty.unfold h)
+            λ a ha. ∣ (Sym.replicate n a, replicate-mem-sym ha n) ∣₁)
 
-    pub diffs-compls-eq-infs : (s t : Finset α) → diffs s (t ᶜˢ) ≡ s ⊼ t
-    diffs-compls-eq-infs s t = rw (← infs-compls-eq-diffs, compls-compls)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub sym-singleton : (a : α) (n : ℕ) → sym ｛ a ｝ᶠ n ≡ ｛ Sym.replicate n a ｝ᶠ
+    sym-singleton a n = eq-singleton_iff_unique_mem.1 (replicate-mem-sym (mem-singleton.1 refl) n,
+        λ x hs. Sym.eq-replicate_iff.1 λ b hb. eq_of_mem-singleton (mem-sym_iff.0 hs b hb))
 
-pub mod Set where
-  pub mod Sized where
-    pub compls {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {𝒜 : Finset (Finset α)}
-        {n : ℕ} (h𝒜 : Sized n ⟦ 𝒜 ⟧)
-        → Sized (Fintype.card α - n) ⟦ 𝒜 ᶜˢ ⟧
-    compls {α} {n} h𝒜 = fold λ x hx. out_eq (
-        (Finset.forall_mem-compls {p = λ s. El (♯ s ≡ᵖ (Fintype.card α - n))}).1
-          (λ s hs. in_eq (rw (Finset.card-compl, Set.Sized.unfold h𝒜 s (Finset.mem-coe.1 hs)) refl))
-          x (Finset.mem-coe.0 hx))
+    pub eq-empty_of_sym-eq-empty : {s : Finset α} {n : ℕ} (h : sym s n ≡ ∅) → s ≡ ∅
+    eq-empty_of_sym-eq-empty {n} h =
+        suppose_not λ ne. Nonempty.iff_ne-empty.0 (Nonempty.sym (Nonempty.iff_ne-empty.1 ne) n) h
 
-pub mod Finset where
-  pub Sized-compls {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {𝒜 : Finset (Finset α)}
-      {n : ℕ} (hn : n ≤ Fintype.card α)
-      → Set.Sized n ⟦ 𝒜 ᶜˢ ⟧ ↔ Set.Sized (Fintype.card α - n) ⟦ 𝒜 ⟧
-  Sized-compls {α} {𝒜} {n} hn =
-      (λ h.
-          subst (λ x. Set.Sized (Fintype.card α - n) ⟦ x ⟧) (compls-compls 𝒜) (Set.Sized.compls h),
-        λ h. subst (λ m. Set.Sized m ⟦ 𝒜 ᶜˢ ⟧) (Nat.sub-sub_self hn) (Set.Sized.compls h))
+    pub sym-eq-empty : {s : Finset α} {n : ℕ} → sym s n ≡ ∅ ↔ n ≢ 0 × s ≡ ∅
+    unfolding sym
+    sym-eq-empty {n = zero} = (λ h. absurd (singleton-ne-empty _ h), λ h. absurd (h.0 refl))
+    sym-eq-empty {n = suc n} =
+        (λ h. (Nat.succ-ne-zero _, eq-empty_of_sym-eq-empty h), λ (_, e). rw e (sym-empty _))
+
+    pub sym-Nonempty : {s : Finset α} {n : ℕ} → Nonempty (sym s n) ↔ n ≡ 0 ∨₁ Nonempty s
+    sym-Nonempty {n} =
+        (λ h. by_em (n ≡ 0) or_inl λ ne.
+            or_inr
+              (Nonempty.iff_ne-empty.1 λ z. Nonempty.iff_ne-empty.0 h (sym-eq-empty.1 (ne, z))),
+          λ h.
+            Nonempty.iff_ne-empty.1
+              λ e. let (a, b) = sym-eq-empty.0 e in or_elim h a λ hs. Nonempty.iff_ne-empty.0 hs b)
+
+    pub sym-univ : ⦃ftα : Fintype α⦄ (n : ℕ) → sym (univ {α = α}) n ≡ univ
+    sym-univ n = of_true (simp (mem-sym_iffᵖ, mem-univᵖ, eq-univ_iff_forallᵖ, logicᵖ))
+
+    pub sym_mono : {s t : Finset α} (h : s ⊆ t) (n : ℕ) → sym s n ⊆ sym t n
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    sym_mono h n = in_all λ m. in_all λ hm. mem-sym_iff.1 λ a ha. h ⬝ a ⬝ ((mem-sym_iff.0 hm) a ha)
+
+    pub sym-inter : (s t : Finset α) (n : ℕ) → sym (s ∩ t) n ≡ sym s n ∩ sym t n
+    sym-inter s t n =
+        ext λ _. iff_by (simp (mem-sym_iffᵖ, mem-interᵖ, imp_andᵖ, forall_andᵖ, mem-interᵖ))
+
+    pub sym-union : (s t : Finset α) (n : ℕ) → sym s n ∪ sym t n ⊆ sym (s ∪ t) n
+    sym-union s t n = search (sym_mono, subset-union_left, subset-union_right, union-subset)
+
+    pub sym-fill-mem :
+        {s : Finset α} {n : ℕ} (a : α) {i : Fin (n + 1)} {m : Sym α (n - i.val)}
+        (h : m ∈ sym s (n - i.val))
+        → Sym.fill a i m ∈ sym (insert a s) n
+    sym-fill-mem a h = mem-sym_iff.1 λ b hb.
+        mem-insert.1
+          (or_elim (Sym.mem-fill_iff.0 hb) (λ p. or_inl p.1) λ q. or_inr (mem-sym_iff.0 h b q))
+
+    pub sym-filter_ne-mem : {s : Finset α} {n : ℕ} {m : Sym α n} (a : α) (h : m ∈ sym s n)
+        → (Sym.filter_ne a m).snd ∈ sym (erase s a) (n - (Sym.filter_ne a m).fst.val)
+    unfolding Sym.filter_ne ◌∈ᵖ◌
+    sym-filter_ne-mem {m} a h = mem-sym_iff.1 λ b H.
+        let H' : b ∈ Multiset.filter (λ x. a ≢ᵖ x) m.0 = H in
+        let k = Multiset.mem-filter.0 H' in mem-erase.1 (Ne.symm (dec k.1), mem-sym_iff.0 h b k.0)
+
+    -- If `a` does not belong to the finset `s`, then the `n`th symmetric power of `｛ a ｝ ∪ s` is
+    -- in 1-1 correspondence with the disjoint union of the `n - i`th symmetric powers of `s`,
+    -- for 0 ≤ i ≤ n.
+    unfoldable pub sym_insert_equiv : {s : Finset α} {a : α} {n : ℕ} (h : a ∉ s)
+        → ↥ (sym (insert a s) n) ≃ Sigma λ (i : Fin (n + 1)). ↥ (sym s (n - i.val))
+    unfolding Sigma.map
+    sym_insert_equiv {a} {n} h =
+        Equiv.mk
+          (λ m.
+            Sigma.mk (Sym.filter_ne a m.0).fst
+              ((Sym.filter_ne a m.0).snd, rw (erase-insert h) at (sym-filter_ne-mem a m.1)))
+          (λ m. (Sym.fill a m.fst m.snd.0, sym-fill-mem a m.snd.1))
+          (in_all λ m. in_eq (Subtype.ext (Sym.fill-filter_ne a m.0)))
+          (in_all λ x. in_eq (
+            Injective.unfold
+              (Injective.sigma-map {β₂ = λ i. Sym α (n - i.val)} {f₂ = λ i y. y.0} Injective.id
+                λ i. Subtype.coe-Injective)
+              _ _
+              (Sym.filter-ne-fill a (Sigma.mk x.fst x.snd.0) λ ha. h (mem-sym_iff.0 x.snd.1 a ha))))
+
+    pub sym_insert_equiv_symm_apply_coe :
+        {s : Finset α} {a : α} {n : ℕ} (h : a ∉ s)
+        (m : Sigma λ (i : Fin (n + 1)). ↥ (sym s (n - i.val)))
+        → (⟦ Equiv.symm (sym_insert_equiv {n = n} h) ⟧ m).0 ≡ Sym.fill a m.fst m.snd.0
+    unfolding DFunLike.coe sym_insert_equiv Sym.cast Sym.fill
+    sym_insert_equiv_symm_apply_coe h m = refl
+
+    pub sym_insert_equiv_apply_fst :
+        {s : Finset α} {a : α} {n : ℕ} (h : a ∉ s) (m : ↥ (sym (insert a s) n))
+        → (⟦ sym_insert_equiv {n = n} h ⟧ m).fst ≡ (Sym.filter_ne a m.0).fst
+    unfolding DFunLike.coe sym_insert_equiv Sym.filter_ne
+    sym_insert_equiv_apply_fst h m = refl
+
+    pub sym_insert_equiv_apply_snd-coe-card-eq-sub :
+        {s : Finset α} {a : α} {n : ℕ} (h : a ∉ s) (m : ↥ (sym (insert a s) n))
+        → Multiset.card (⇓ (⟦ sym_insert_equiv {n = n} h ⟧ m).snd.0).0
+          ≐ n - (Sym.filter_ne a m.0).fst.val
+    unfolding DFunLike.coe sym_insert_equiv
+    sym_insert_equiv_apply_snd-coe-card-eq-sub {n} h m =
+        (⇓ (⟦ sym_insert_equiv {n = n} h ⟧ m).snd.0).1
+
+    pub sym_insert_equiv_apply_snd-coe :
+        {s : Finset α} {a : α} {n : ℕ} (h : a ∉ s) (m : ↥ (sym (insert a s) n))
+        → ⇑ ((⇓ (⟦ sym_insert_equiv {n = n} h ⟧ m).snd.0).0,
+            sym_insert_equiv_apply_snd-coe-card-eq-sub h m)
+          ≡ (Sym.filter_ne a m.0).snd
+    unfolding DFunLike.coe sym_insert_equiv Multiset.filter Sym.filter_ne
+    sym_insert_equiv_apply_snd-coe h m = refl
+
+    pub val-sum-eq-sum-count-nsmul :
+        ⦃mα : AddCommMonoid α⦄ {n : ℕ} {k : Sym α n} {s : Finset α} (hk : k ∈ sym s n)
+        → Multiset.sum (⇓ k).0 ≡ ∑∈ s λ d. Multiset.count d (Sym.to_multiset k) • d
+    unfolding Sym.to_multiset ◌≤ᵖ◌
+    val-sum-eq-sum-count-nsmul {k} {s} hk = rw (
+        sum-Multiset-count_of_subset k.0 s
+          (in_all₂ λ x hx. mem-sym_iff.0 hk x (Sym.mem-coe.0 (Multiset.mem-to_finset.0 hx))))
+
+    pub val-prod-eq-prod-count-pow :
+        ⦃mα : CommMonoid α⦄ {n : ℕ} {k : Sym α n} {s : Finset α} (hk : k ∈ sym s n)
+        → Multiset.prod (⇓ k).0 ≡ ∏∈ s λ d. d ^ Multiset.count d (Sym.to_multiset k)
+    unfolding Sym.to_multiset ◌≤ᵖ◌
+    val-prod-eq-prod-count-pow {k} {s} hk = rw (
+        prod-Multiset-count_of_subset k.0 s (
+          in_all₂
+            λ x hx. (simp mem-sym_iff at hk) x (simp (Multiset.mem-to_finset, Sym.mem-coe) at hx)))
 
 -- ── rulesets
-pub ruleset simps = (Finset.empty-sups, Finset.empty-sdiffs, Finset.mem-infs, Finset.mem-compls,
-    Finset.mem-diffs, Finset.infs-compls-eq-diffs, Finset.compls-infs-eq-diffs,
-    Finset.compls-subset-compls, Finset.diffs-Nonempty, Finset.infs-subset_iff,
-    Finset.compls-singleton, Finset.sups-singleton, Finset.singleton-diffs, Finset.compls-inter,
-    Finset.coe-diffs, Finset.diffs-subset_iff, Finset.powerset-inter-eq-inter, Finset.mem-disj_sups,
-    Finset.disj_sups-subset_iff, Finset.coe-sups, Finset.compls-compls, Finset.diffs-compls-eq-infs,
-    Finset.coe-infs, Finset.infs-eq-inter, Finset.diffs-eq-empty, Finset.mem-sups, Finset.infs_self,
-    Finset.univ-infs-univ, Finset.singleton-infs, Finset.compls-Nonempty, Finset.sups-eq_self,
-    Finset.image-compl, Finset.diffs-singleton, Finset.sups-subset_iff, Finset.infs-empty,
-    Finset.sups-eq-empty, Finset.powerset-union, Finset.compls-sups, Finset.infs-Nonempty,
-    Finset.IsLowerSet-preimage-coe-powerset, Finset.diffs-empty, Finset.infs-eq-empty,
-    Finset.compls-empty, Finset.compls-univ, Finset.powerset-sups-powerset_self, Finset.sups-empty,
-    Finset.coe-compls, Finset.disj_sups-empty_left, Finset.univ-sups-univ, Finset.compls-infs,
-    Finset.infs-singleton, Finset.compls-eq-empty, Finset.empty-infs, Finset.sups-Nonempty,
-    Finset.card-compls, Finset.compls-union, Finset.disj_sups-empty_right, Finset.singleton-sups)
+pub ruleset simps = (Finset.mem-sym_iff, Finset.sym2-val, Finset.mem-sym2_iff, Finset.mem-sym2_iffᵖ,
+    Finset.sym2_mono, Finset.diag-mem-Sym2-mem_iff, Finset.sym2-eq-empty, Finset.sym2-singleton,
+    Finset.sym_mono, Finset.sym-eq-empty, Finset.sym-Nonempty, Finset.sym-univ, Finset.sym2-empty,
+    Finset.sym2-Nonempty, Finset.sym-union, Finset.coe-sym2, Finset.sym2-univ,
+    Finset.sym_insert_equiv_symm_apply_coe, Finset.sym-singleton, Finset.sym-inter, Finset.sym-succ,
+    Finset.sym_insert_equiv_apply_fst, Finset.sym_insert_equiv_apply_snd-coe, Finset.sym-zero)

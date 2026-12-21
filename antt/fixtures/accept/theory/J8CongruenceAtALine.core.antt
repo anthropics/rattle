@@ -1,8 +1,8 @@
 -- expect: accept
--- theory: J8.c3, J3.f
+-- theory: J8.c2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J8 (c) at J3: the codomains are compared under the binder.
+-- docs/kernel/theory.md, J8 (c) at J2: equal domains and equal codomains give equal products.
 
-row : (φ : 𝔽) (A : 𝕀 → Type 0) → ((i : 𝕀) → [i = 0 ∨ φ] → A i) → (j : 𝕀) → [φ ∨ j = 0] → A j
-row = λ (φ : 𝔽) A l. l
+row : (φ ψ : 𝔽) (A B : Type 0) → (([φ ∧ ψ] → A) → [φ ∨ ψ] → B) → ([ψ ∧ φ] → A) → [ψ ∨ φ] → B
+row = λ (φ ψ : 𝔽) A B f. f

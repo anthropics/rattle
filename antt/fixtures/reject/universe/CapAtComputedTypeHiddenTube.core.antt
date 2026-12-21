@@ -1,12 +1,8 @@
--- expect: reject [BoundaryMismatch] cp
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `cap` carries its composite type's data, and that composite must be a TYPE: in particular
--- every written tube, under its own face, is a line through the cap type A at r (docs/kernel/
--- universe.md "Unstable formers as input"). Checking only the tube selected NOW would be unsound:
--- here, under j = 0 the cap is the coercion along z. X (the identity on x), but at i = 1 the
--- evaluator coerces along the FIRST true tube, z. E — a line that does not pass through X at all;
--- unchecked, `cp E X x 1 0 *` would be `coe 1 0 (z. E) x` claimed at type X. The tube on i = 1 is E at 0, not X.
+-- The tubes that a cap carries agree pairwise (docs/kernel/theory.md, P7, H1). The first and third differ where i = 0 and j = 0.
+-- twin: accept/universe/CapCarriesFirstAndThirdTubesThatDisagreeTwin.core.antt; broken: the third tube
 
-cp : (E X : Type 0) (x : X) (i j : 𝕀) → [j = 0] → X
-cp = λ E X x (i j : 𝕀). λ [j = 0]. cap 0 1 X [i = 1 ↦ z. E | j = 0 ↦ z. X] x
+bad : (A : Type 0) (p q : Path (Type 0) A A) (i j : 𝕀) (t : hcom 0 1 (Type 0) [i = 0 ↦ k. p @ k | i = 1 ↦ k. A] A) → A
+bad = λ A p q (i j : 𝕀) t. cap 0 1 A [i = 0 ↦ k. p @ k | i = 1 ↦ k. A | i = 0 ∧ j = 0 ↦ k. q @ k] t

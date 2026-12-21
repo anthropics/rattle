@@ -1,41 +1,61 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: a match at a family with many indices whose types name one earlier index. Each is carried along that index's equation alone (matches §9.2).
-//! Carried along all the earlier equations, the cost triples with each index.
+//! Cost guard: a match at a family whose constructors are indexed by literals. The layers that two literals share go in one step, so the elaborator's
+//! cost does not grow with the literals, and the kernel's grows as a line. One step for each layer costs over a thousand steps a layer, and its square where the goal names the value.
+//! `beneath` goes by injectivity at `W`, through the literal by one recursion (matches §7.3).
 
-use antt_elab::session::{Status, check_file};
+use antt_elab::session::{CheckOptions, Status, check_file_with};
 
-fn steps(indices: usize, stack: antt_terms::StackBudget) -> u64 {
-    let each = |one: &dyn Fn(usize) -> String| (0..indices).map(one).collect::<String>();
-    let (types, binders) = (
-        each(&|_| " Fin n →".into()),
-        each(&|k| format!(" (i{k} : Fin n)")),
-    );
-    let (names, next) = (
-        each(&|k| format!(" i{k}")),
-        each(&|k| format!(" (fs i{k})")),
-    );
-    let (firsts, blanks) = (each(&|_| " fz".into()), each(&|_| " _".into()));
-    let text = format!(
-        "data N : Type 0 where\n  z : N\n  s : N → N\n\
-         data Fin : N → Type 0 where\n  fz : {{n : N}} → Fin (s n)\n  fs : {{n : N}} → Fin n → Fin (s n)\n\
-         data D : (n : N) →{types} Type 0 where\n  mz : (n : N) → D (s n){firsts}\n  mk : (n : N){binders} → D n{names} → D (s n){next}\n\
-         f : (n : N){binders} → D n{names} → N\nf _{blanks} (mz m) = z\nf _{blanks} (mk m{blanks} d) = s (f _{blanks} d)\n"
-    );
-    let checked = check_file(&text, stack);
-    let f = checked.decls.last().expect("f");
+const TEXT: &str = "from Prim.Native.Nat use ℕ, suc
+
+data W : ℕ → Type 0 where
+  half : W HALF
+  whole : W WHOLE
+
+data P : W WHOLE → Type 0 where
+  p : (x : W WHOLE) → P x
+
+f : (x : W WHOLE) → P x
+f whole = p whole
+
+local : W WHOLE → ℕ
+local x = suc (elim x [ whole ↦ 1 ])
+
+data V : (n : ℕ) → W n → Type 0 where
+  v : ℕ → V WHOLE whole
+
+beneath : V WHOLE whole → ℕ
+beneath (v k) = k
+";
+
+/// The steps of the elaborator and of the kernel on `name`.
+fn steps(name: &str, whole: u32, stack: antt_terms::StackBudget) -> (u64, u64) {
+    let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
+        .select("nat")
+        .expect("nat is offered");
+    let text =
+        (TEXT.replace("HALF", &(whole / 2).to_string())).replace("WHOLE", &whole.to_string());
+    let options = CheckOptions {
+        natives,
+        ..CheckOptions::on(stack)
+    };
+    let checked = check_file_with(&text, options);
+    let f = (checked.decls.iter().find(|d| d.name == name)).expect("declared");
     assert_eq!(f.status, Status::Admitted, "{f:?}");
-    f.steps.elaboration + f.steps.kernel
+    (f.steps.elaboration, f.steps.kernel)
 }
 
 #[test]
-fn twice_the_indices_cost_under_five_times_the_steps() {
+fn a_layer_costs_under_200_steps() {
     antt_terms::with_large_stack(|stack| {
-        let (small, large) = (steps(4, stack), steps(8, stack));
-        assert!(
-            large < 5 * small,
-            "{large} steps at 8 indices, {small} at 4"
-        );
+        for name in ["f", "local", "beneath"] {
+            let (small, large) = (steps(name, 64, stack), steps(name, 1064, stack));
+            let more = (large.0 - small.0) + (large.1 - small.1);
+            assert!(
+                more < 200 * 1000,
+                "{name}: {large:?} steps at 1064, {small:?} at 64: the layers are probably taken one by one"
+            );
+        }
     });
 }

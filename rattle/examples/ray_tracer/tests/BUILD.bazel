@@ -1,19 +1,14 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_binary")
-load("//tests:defs.bzl", "verdict_test")
+load("//tests:defs.bzl", "program_test")
 
-rattle_binary(
-    name = "tests",
+program_test(
+    name = "flaws",
+    interpret = False,
     deps = [
-        "//examples/ray_tracer/equation",
-        "//examples/ray_tracer/theorems",
+        "//examples/ray_tracer/optics",
+        "//examples/ray_tracer/ordinary",
         "//library/std",
     ],
-)
-
-verdict_test(
-    name = "verdict_test",
-    program = ":tests",
 )

@@ -1,16 +1,41 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    Low,
-    High,
+//! A constant's arm helps to make a `match` complete, if the constant is written as a variant.
+
+use levels::Level;
+
+#[derive(PartialEq)]
+enum Shape {
+    Point,
+    Circle(u8),
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub struct Level(Kind);
+const DOT: Shape = Shape::Point;
 
-impl Level {
-    pub const LOW: Level = Level(Kind::Low);
-    pub const HIGH: Level = Self(Kind::High);
+const SPECK: Shape = DOT;
+
+fn radius(shape: &Shape) -> u8 {
+    match shape {
+        &SPECK => 0,
+        Shape::Circle(radius) => *radius,
+    }
+}
+
+/// The enum is hidden in another crate.
+fn height(level: Option<Level>, is_doubled: bool) -> u8 {
+    match (level, is_doubled) {
+        (None | Some(Level::LOW), _) => 0,
+        (Some(Level::HIGH), false) => 1,
+        (Some(Level::HIGH), true) => 2,
+    }
+}
+
+fn main() {
+    assert!(radius(&Shape::Point) == 0);
+    assert!(radius(&Shape::Circle(3)) == 3);
+
+    assert!(height(Some(Level::LOW), true) == 0);
+    assert!(height(Some(Level::HIGH), false) == 1);
+    assert!(height(Some(Level::HIGH), true) == 2);
 }

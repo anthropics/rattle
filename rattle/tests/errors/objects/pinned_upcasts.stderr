@@ -1,19 +1,15 @@
-error: expected `&mut dyn Future<Output = u8> + Drop`, found `&pin mut dyn Named + Future<Output = u8> + Drop`
-  --> pinned_upcasts.rs:10:5
-   |
-10 |     it
-   |     ^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: expected `PinBox<dyn Future<Output = u8> + Drop + Send>`, found `PinBox<dyn Named + Future<Output = u8> + Drop>`
-  --> pinned_upcasts.rs:14:5
-   |
-14 |     it
-   |     ^^
+// If a `dyn` lists one call trait twice, a pointer to it isn't a closure with the second signature.
+// With `'static` in both places, the borrow checker couldn't tell the two apart.
 
-error: a lifetime may not live long enough
-  --> pinned_upcasts.rs:18:5
-   |
-18 |     it
-   |     ^^
+trait Twice: Fn(&'static u64) -> u8 + Fn(&u8) -> [u64; 8] {}
 
-found 3 errors
+fn run<F: Fn(&'static u8) -> [u64; 8]>(_fill: F) {}
+
+fn pass(it: &dyn Twice) {
+    run(it)
+}
+
+fn main() {}

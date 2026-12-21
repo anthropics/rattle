@@ -1,64 +1,69 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The items that some MIR names, where its code or its layout may depend on them.
+//! Finds an item in the crate's own MIR, outside any query.
 
+use crate::back::MadeUp;
 use crate::checked::Checked;
-use crate::query::Passes;
+use crate::passes::{IllFormed, checked_header};
+use crate::{Key, Session};
 use base::ItemId;
-use mir::{AllStatements, Body, Constant, Declaration, FunctionRef, List, Rvalue, Statement, Term};
-use parallel::Reached;
+use codegen::Named;
+use mir::{PackedDeclaration, PackedFunction};
+use std::sync::Arc;
+use types::Tested;
 
-/// The types, impls and generic functions that a batch names, less the crate's own items and the batch's.
-pub fn outside_mentions(context: &Passes, checked: &Checked) -> Vec<ItemId> {
-    let (unit, mut ids) = (&*checked.unit, checked.callees.clone());
-    for function in unit.functions() {
-        add_terms(function.item().get().generics.terms.clone(), &mut ids);
-    }
-    for declaration in unit.declarations() {
-        add_of_declaration(&declaration.item().get(), &mut ids);
-    }
-
-    Reached::of(&unit.ids()).keep_new(&mut ids);
-    ids.retain(|id| context.batch_with(*id).is_none());
-    ids.sort_unstable();
-    ids
+#[derive(Drop)]
+pub struct OwnMir<'a> {
+    pub(crate) session: &'a Session,
+    made_up: Arc<MadeUp>,
 }
 
-pub fn add_of_declaration(declaration: &Declaration<'_>, out: &mut Vec<ItemId>) {
-    match declaration {
-        Declaration::Type(it) => add_terms(it.generics.terms.clone(), out),
-        Declaration::Impl(it) => add_terms(it.generics.terms.clone(), out),
-        Declaration::Static(it) => add_terms(it.terms.clone(), out),
-        Declaration::ThreadLocal(it) => add_terms(it.terms.clone(), out),
+impl<'a> OwnMir<'a> {
+    pub fn new(session: &'a Session, made_up: Arc<MadeUp>) -> Self {
+        OwnMir { session, made_up }
     }
-}
 
-/// The statics and functions that a static's value points to.
-pub fn add_of_constant(constant: &Constant<'_>, out: &mut Vec<ItemId>) {
-    for part in constant.parts() {
-        if let Constant::Static(id, _) | Constant::Function(id, _) = part {
-            out.push(id);
-        }
+    /// The batch of one of the crate's items, if it has been checked. A codegen interface checks no
+    /// ordinary body.
+    pub fn batch_with(&self, id: ItemId) -> Option<&Checked> {
+        let session = self.session;
+        let batch = session.passes.batch_with(id)?;
+        Some(session.find(Key::Mir(batch))?.mir())
     }
-}
 
-/// The statics and functions that a body names.
-pub fn add_of_body(body: Body<'_>, out: &mut Vec<ItemId>) {
-    for statement in AllStatements::new(body) {
-        if let Statement::Call(_, FunctionRef::Function(id, _), _)
-        | Statement::Assign(_, Rvalue::FunctionPointer(FunctionRef::Function(id, _)))
-        | Statement::Assign(_, Rvalue::StaticPointer(id)) = statement
+    /// The batch that has a made-up part.
+    pub fn generator_of(&self, id: ItemId) -> Option<&Checked> {
+        Some(self.made_up.get(&id)?)
+    }
+
+    /// The same as `checked_header`, but it doesn't repeat what the item's batch has done.
+    pub(crate) fn declared_header(
+        &self,
+        tested: &mut Tested<'_>,
+        id: ItemId,
+        scratch: &mut lower::Scratch,
+    ) -> Result<Option<PackedFunction>, IllFormed> {
+        if let Some(batch) = self.batch_with(id)
+            && let Some(header) = batch.declared_header(id)
         {
-            out.push(id);
+            return Ok(Some(header.clone()));
+        }
+        checked_header(tested, id, scratch)
+    }
+
+    pub fn declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
+        match self.generator_of(id) {
+            Some(batch) => batch.declaration(id),
+            None => self.batch_with(id)?.declaration(id),
         }
     }
-}
 
-pub fn add_terms<'a>(terms: List<'a, Term<'a>>, out: &mut Vec<ItemId>) {
-    for term in terms {
-        if let Term::Named(id, _) | Term::Impl(id, _) = term {
-            out.push(id);
+    /// The crate's own, or else a dependency's.
+    pub fn any_declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
+        match self.declaration(id) {
+            Some(own) => Some(own),
+            None => self.session.imported.declaration(id),
         }
     }
 }

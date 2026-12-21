@@ -1,201 +1,101 @@
--- Copyright (c) 2024 Etienne Marion. All rights reserved.
+-- Copyright (c) 2025 Antoine Chambert-Loir. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Etienne Marion
+-- Authors: Antoine Chambert-Loir, Anatole Dedecker
 -- Modified by Anthropic, 2026-12-13
 --
--- # Restriction of a function indexed by a preorder
+-- # Saddle points of a map
 --
--- Given a preorder `α` and dependent function `f : (i : α) → π i` and `a : α`, one might want to
--- consider the restriction of `f` to elements `≤ a`. This is defined in this file as
--- `Preorder.restrict_le a f`. Similarly, if we have `a b : α`, `hab : a ≤ b` and a dependent
--- function f on the elements i ≤ b, with values in π i, one might want to restrict it to elements
--- `≤ a`. This is defined in this file as `Preorder.restrict_le₂ hab f`.
+-- * `IsSaddlePointOn`.
+--   Let `f : E × F → β` be a map, where `β` is preordered.
+--   A pair `(a, b)` in `E × F` is a *saddle point* of `f` on `X × Y`
+--   if `f a y ≤ f x b` for all `x ∈ X` and all `y` in `Y`.
 --
--- We also provide versions where the intervals are seen as finite sets, see `Preorder.frestrict_le`
--- and `Preorder.frestrict_le₂`.
---
--- ## Main definitions
--- * `Preorder.restrict_le a f`: Restricts the function `f` to the variables indexed by elements
---   `≤ a`.
+-- * `IsSaddlePointOn.iff`: if `β` is a complete linear order, then (a, b) ∈ X × Y is a saddle point
+--   on X × Y iff ⨆_{y ∈ Y} f a y = ⨅_{x ∈ X} f x b = f a b.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Prelude.Subtype
-use mathlib.Data.Finset.Update.Function
-from mathlib.Logic.Function.DependsOn use DependsOn
-from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrderBot
 from mathlib.Prelude.Base use
-    Coded, El-coded, fun_ext, refl, Π_coded, Σ_coded, ↥◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-reads, code_of, dec, enc, sym, Π_encodes, Π_reads, Ω, ◌↔◌,
+    ◌∈◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    DecidableEq, Equiv-equiv_like-coe, Finset-set_like, Finset-set_like-sort, Preorder,
-    Preorder-to_le, Set-Elem-sort, Set-has_membership, SetLike-has_membership, Subtype-coded,
-    le_trans, ◌∘◌
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_left, pi_congr_left'
-  unfoldable pub from mathlib.Order.Interval.Finset.Basic.Equiv use iic_finset_set
-mod Finset where
-  pub from mathlib.Data.Finset.Pi.Finset use DependsOn-restrict
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use Iic-subset-Iic
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, coe-Iic
-  unfoldable pub from mathlib.Data.Finset.Pi.Finset use restrict, restrict₂
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
+    CompleteLinearOrder, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeInf-to_partial_order,
+    CompleteSemilatticeSup-to_sup_set, CompletelyDistribLattice-to_complete_lattice,
+    PartialOrder-to_preorder, Preorder, Preorder-to_le, Set, Set-has_membership, i_inf₂-le,
+    i_inf₂-le_of_le, i_inf₂_mono, i_sup₂-le_iff, i_sup₂_mono, le-i_inf₂_iff, le-i_sup₂,
+    le-i_sup₂_of_le, le_antisymm, le_of_eq, le_refl, le_trans, ⨅∈, ⨆∈
+use std.Logic.Iff
 
-mod Set where
-  pub from mathlib.Logic.Function.DependsOn.Set use DependsOn-dom_restrict
-  pub from mathlib.Order.Interval.Set.Defs.Set use Iic
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict, dom_restrict₂
+-- The trivial minimax inequality
+pub i_sup₂-i_inf₂-le-i_inf₂-i_sup₂ {ℓ κ μ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {β : Type μ} ⦃cβ : Coded β⦄ (X : Set E)
+    (Y : Set F) (f : E → F → β) ⦃oβ : CompleteLinearOrder β⦄
+    → ⨆∈ Y (λ (y : F). ⨅∈ X λ (x : E). f x y) ≤ ⨅∈ X λ (x : E). ⨆∈ Y (f x)
+i_sup₂-i_inf₂-le-i_inf₂-i_sup₂ X Y f =
+    i_sup₂-le_iff.1
+      λ y hy. le-i_inf₂_iff.1 λ x hx. i_inf₂-le_of_le x hx (le-i_sup₂_of_le y hy (le_refl _))
 
-  pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use subset-Iic
+mod _ {ℓ κ μ} {E : Type ℓ} {F : Type κ} {β : Type μ} (X : Set E) (Y : Set F) (f : E → F → β)
+    ⦃oβ : Preorder β⦄ where
+  unfoldable pub IsSaddlePointOnᵖ : E → (b : F) → Ω
+  IsSaddlePointOnᵖ a b = code_of ((x : E) → x ∈ X → (y : F) → y ∈ Y → f a y ≤ f x b)
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  -- The pair `(a, b)` is a saddle point of `f` on `X × Y`
+  -- if `f a y ≤ f x b` for all `x ∈ X` and all `y` in `Y`.
+  --
+  -- Note: we do not require that `a ∈ X` and `b ∈ Y`.
+  abbrev pub IsSaddlePointOn : E → (b : F) → Type 0
+  IsSaddlePointOn a b = El (IsSaddlePointOnᵖ a b)
 
-pub mod Preorder where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃oα : Preorder α⦄ {π : α → Type κ} where
-    -- Restrict domain of a function `f` indexed by `α` to elements `≤ a`.
-    unfoldable pub restrict_le : (a : α) (f : (a : α) → π a) (b : ↥ (Set.Iic a)) → π b.0
-    restrict_le a f b = Set.dom_restrict (Set.Iic a) f b
+pub mod IsSaddlePointOn {ℓ κ μ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {β : Type μ}
+    ⦃cβ : Coded β⦄ where
+  pub fold :
+      {X : Set E} {Y : Set F} {f : E → F → β} ⦃oβ : Preorder β⦄ {a : E} {b : F}
+      (h : (x : E) → x ∈ X → (y : F) → y ∈ Y → f a y ≤ f x b)
+      → IsSaddlePointOn X Y f a b
+  unfolding IsSaddlePointOnᵖ
+  fold h = enc h
 
-    -- Restrict domain of a function `f` indexed by `α` to elements `≤ a`, seen as a finite set.
-    unfoldable pub frestrict_le :
-        ⦃oα' : LocallyFiniteOrderBot α⦄ (a : α) (f : (i : α) → π i) (i : ↥ (Finset.Iic a)) → π i.0
-    frestrict_le a f i = Finset.restrict (Finset.Iic a) f i
+  pub «unfold» :
+      {X : Set E} {Y : Set F} {f : E → F → β} ⦃oβ : Preorder β⦄ {a : E} {b : F}
+      (h : IsSaddlePointOn X Y f a b) (x : E)
+      → x ∈ X
+      → (y : F) → y ∈ Y
+      → f a y ≤ f x b
+  unfolding IsSaddlePointOnᵖ
+  «unfold» h = dec h
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub restrict_le_apply {κ} :
-        {π : α → Type κ} ⦃cπ : (a : α) → Coded (π a)⦄ (a : α) (f : (a : α) → π a)
-        (i : ↥ (Set.Iic a))
-        → restrict_le a f i ≡ f i.0
-    unfolding restrict_le Set.dom_restrict
-    restrict_le_apply a f i = refl
+  pub swap_left :
+      ⦃oβ : Preorder β⦄ {X : Set E} {Y : Set F} {f : E → F → β} {a a' : E} {b b' : F} (ha' : a' ∈ X)
+      (hb : b ∈ Y) (h : IsSaddlePointOn X Y f a b) (h' : IsSaddlePointOn X Y f a' b')
+      → IsSaddlePointOn X Y f a b'
+  swap_left {a'} {b} ha' hb h h' =
+      fold λ x hx y hy. le_trans («unfold» h a' ha' y hy) («unfold» h' x hx b hb)
 
-    -- If a function `f` indexed by `α` is restricted to elements `≤ b`, and `a ≤ b`, this is the
-    -- restriction to elements `≤ a`.
-    unfoldable pub restrict_le₂ {κ} :
-        {π : α → Type κ} {a₁ b : α} (hab : a₁ ≤ b) (f : (a : ↥ (Set.Iic b)) → π a.0)
-        (a₂ : ↥ (Set.Iic a₁))
-        → π a₂.0
-    restrict_le₂ {π} hab f a₂ = Set.dom_restrict₂ {π = π} (Set.Iic.subset-Iic.1 hab) f a₂
+  pub swap_right :
+      ⦃oβ : Preorder β⦄ {X : Set E} {Y : Set F} {f : E → F → β} {a a' : E} {b b' : F} (ha : a ∈ X)
+      (hb' : b' ∈ Y) (h : IsSaddlePointOn X Y f a b) (h' : IsSaddlePointOn X Y f a' b')
+      → IsSaddlePointOn X Y f a' b
+  swap_right ha hb' h h' = swap_left ha hb' h' h
 
-    mod _ {κ} {π : α → Type κ} ⦃cπ : (a : α) → Coded (π a)⦄ where
-      pub restrict_le₂_apply :
-          {a b : α} (hab : a ≤ b) (f : (i : ↥ (Set.Iic b)) → π i.0) (i : ↥ (Set.Iic a))
-          → restrict_le₂ hab f i
-            ≡ f (i.0, unfold ◌≤ᵖ◌ in Set.Subset.unfold (Set.Iic.subset-Iic.1 hab) i.0 i.1)
-      unfolding restrict_le₂ Set.dom_restrict₂
-      restrict_le₂_apply hab f i = refl
+  mod _ ⦃oβ : CompleteLinearOrder β⦄ {X : Set E} {Y : Set F} {f : E → F → β} {a : E} (ha : a ∈ X)
+      {b : F} (hb : b ∈ Y) where
+    pub iff : IsSaddlePointOn X Y f a b ↔ ⨆∈ Y (f a) ≡ f a b × ⨅∈ X (λ (x : E). f x b) ≡ f a b
+    iff =
+        (λ h. (le_antisymm (i_sup₂-le_iff.1 («unfold» h a ha)) (le-i_sup₂ b hb),
+            le_antisymm (i_inf₂-le a ha) (le-i_inf₂_iff.1 λ x hx. «unfold» h x hx b hb)),
+          λ (e, e'). fold λ x hx y hy.
+            le_trans {b = f a b} (rw (← e) (le-i_sup₂ y hy)) (rw (← e') (i_inf₂-le x hx)))
 
-      pub restrict_le₂-comp-restrict_le :
-          {a b : α} (hab : a ≤ b) → restrict_le₂ {π = π} hab ∘ restrict_le b ≡ restrict_le a
-      unfolding restrict_le restrict_le₂ Set.dom_restrict Set.dom_restrict₂
-      restrict_le₂-comp-restrict_le hab = refl
+    pub iff' : IsSaddlePointOn X Y f a b ↔ ⨆∈ Y (f a) ≤ ⨅∈ X λ (x : E). f x b
+    iff' = Iff.trans iff (λ (h, h'). le_trans (le_of_eq h) (le_of_eq (sym h')),
+        λ h. (le_antisymm (le_trans h (i_inf₂-le a ha)) (le-i_sup₂ b hb),
+          le_antisymm (i_inf₂-le a ha) (le_trans (le-i_sup₂ b hb) h)))
 
-      pub restrict_le₂-comp-restrict_le₂ : {a b c : α} (hab : a ≤ b) (hbc : b ≤ c)
-          → restrict_le₂ {π = π} hab ∘ restrict_le₂ hbc ≡ restrict_le₂ (le_trans hab hbc)
-      unfolding restrict_le₂ Set.dom_restrict₂
-      restrict_le₂-comp-restrict_le₂ hab hbc = refl
-
-      pub DependsOn-restrict_le : (a : α) → DependsOn (restrict_le {π = π} a) (Set.Iic a)
-      unfolding restrict_le
-      DependsOn-restrict_le a = Set.DependsOn-dom_restrict (Set.Iic a)
-
-      pub frestrict_le_apply :
-          ⦃oα' : LocallyFiniteOrderBot α⦄ (a : α) (f : (a : α) → π a) (i : ↥ (Finset.Iic a))
-          → frestrict_le a f i ≡ f i.0
-      unfolding Finset.restrict frestrict_le
-      frestrict_le_apply a f i = refl
-
-    -- If a function `f` indexed by `α` is restricted to elements `≤ b`, and `a ≤ b`, this is the
-    -- restriction to elements `≤ a`. Intervals are seen as finite sets.
-    unfoldable pub frestrict_le₂ {κ} :
-        {π : α → Type κ} ⦃oα' : LocallyFiniteOrderBot α⦄ {a b : α} (hab : a ≤ b)
-        (f : (i : ↥ (Finset.Iic b)) → π i.0) (i : ↥ (Finset.Iic a))
-        → π i.0
-    frestrict_le₂ {π} hab f i = Finset.restrict₂ {π = π} (Finset.Iic-subset-Iic.1 hab) f i
-
-    mod _ {κ} {π : α → Type κ} ⦃cπ : (a : α) → Coded (π a)⦄ ⦃oα' : LocallyFiniteOrderBot α⦄
-        {a b : α} where
-      pub frestrict_le₂_apply :
-          (hab : a ≤ b) (f : (i : ↥ (Finset.Iic b)) → π i.0) (i : ↥ (Finset.Iic a))
-          → frestrict_le₂ hab f i ≡ f (i.0, unfold ◌≤ᵖ◌ in Finset.Iic-subset-Iic.1 hab ⬝ i.0 ⬝ i.1)
-      unfolding Finset.restrict₂ frestrict_le₂
-      frestrict_le₂_apply hab f i = refl
-
-      pub frestrict_le₂-comp-frestrict_le :
-          (hab : a ≤ b) → frestrict_le₂ {π = π} hab ∘ frestrict_le b ≡ frestrict_le a
-      unfolding Finset.restrict Finset.restrict₂ frestrict_le frestrict_le₂
-      frestrict_le₂-comp-frestrict_le hab = refl
-
-      pub frestrict_le₂-comp-frestrict_le₂ : {c : α} (hab : a ≤ b) (hbc : b ≤ c)
-          → frestrict_le₂ {π = π} hab ∘ frestrict_le₂ hbc ≡ frestrict_le₂ (le_trans hab hbc)
-      unfolding Finset.restrict₂ frestrict_le₂
-      frestrict_le₂-comp-frestrict_le₂ hab hbc = refl
-
-  unfoldable abbrev pub pi_congr_left-comp-restrict_le-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃oα₁ : Preorder α₁⦄ {α₂ : α₁ → Type κ}
-      ⦃oα₁' : LocallyFiniteOrderBot α₁⦄ {a : α₁} {b : ↥ (Set.Iic a)} (x : α₂ b.0)
-      → α₂ (⟦ Equiv.symm (Equiv.iic_finset_set a) ⟧ b).0
-  unfolding DFunLike.coe Equiv.iic_finset_set
-  pi_congr_left-comp-restrict_le-cast x = x
-
-  pub pi_congr_left-comp-restrict_le {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {π : α → Type κ} ⦃cπ : (a : α) → Coded (π a)⦄
-      ⦃oα' : LocallyFiniteOrderBot α⦄ {a : α}
-      → ⟦ Equiv.pi_congr_left (λ i. π i.0) (Equiv.symm (Equiv.iic_finset_set a)) ⟧
-          ∘ (λ (a' : (i : α) → π i) a''.
-              pi_congr_left-comp-restrict_le-cast {α₂ = π} (restrict_le a a' a''))
-        ≡ frestrict_le a
-  unfolding Equiv.iic_finset_set Equiv.pi_congr_left Equiv.pi_congr_left' Finset.restrict
-      frestrict_le restrict_le Set.dom_restrict
-  pi_congr_left-comp-restrict_le {π} {a} = fun_ext λ f.
-      fun_ext
-        λ i. Eq.rec_refl (↥ (Finset.Iic a)) Subtype.coded _ (λ (x : ↥ (Finset.Iic a)) _. π x.0) _ _
-
-  unfoldable abbrev pub pi_congr_left-comp-frestrict_le-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃oα₁ : Preorder α₁⦄ {α₂ : α₁ → Type κ}
-      ⦃oα₁' : LocallyFiniteOrderBot α₁⦄ {a : α₁} {b : ↥ (Finset.Iic a)} (x : α₂ b.0)
-      → α₂ (⟦ Equiv.iic_finset_set a ⟧ b).0
-  unfolding DFunLike.coe Equiv.iic_finset_set
-  pi_congr_left-comp-frestrict_le-cast x = x
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {π : α → Type κ}
-      ⦃cπ : (a : α) → Coded (π a)⦄ ⦃oα' : LocallyFiniteOrderBot α⦄ where
-    pub pi_congr_left-comp-frestrict_le : {a : α}
-        → ⟦ Equiv.pi_congr_left (λ i. π i.0) (Equiv.iic_finset_set a) ⟧
-            ∘ (λ (a' : (i : α) → π i) a''.
-                pi_congr_left-comp-frestrict_le-cast {α₂ = π} (frestrict_le a a' a''))
-          ≡ restrict_le a
-    unfolding Equiv.iic_finset_set Equiv.pi_congr_left Equiv.pi_congr_left' Finset.restrict
-        frestrict_le restrict_le Set.dom_restrict
-    pi_congr_left-comp-frestrict_le {a} = fun_ext λ f.
-        fun_ext
-          λ i. Eq.rec_refl (↥ (Set.Iic a)) Subtype.coded _ (λ (x : ↥ (Set.Iic a)) _. π x.0) _ _
-
-    pub frestrict_le-update_finset_of_le :
-        ⦃dα : DecidableEq α⦄ {a b : α} (hab : a ≤ b) (x : (c : α) → π c)
-        (y : (c : ↥ (Finset.Iic b)) → π c.0)
-        → frestrict_le a (Function.update_finset x (Finset.Iic b) y) ≡ frestrict_le₂ hab y
-    unfolding frestrict_le frestrict_le₂
-    frestrict_le-update_finset_of_le hab x y =
-        Function.restrict-update_finset_of_subset (Finset.Iic-subset-Iic.1 hab) x y
-
-    pub frestrict_le-update_finset :
-        ⦃dα : DecidableEq α⦄ {a : α} (x : (a : α) → π a) (y : (b : ↥ (Finset.Iic a)) → π b.0)
-        → frestrict_le a (Function.update_finset x (Finset.Iic a) y) ≡ y
-    unfolding frestrict_le
-    frestrict_le-update_finset x y = Function.restrict-update_finset x y
-
-    pub update_finset-frestrict_le : ⦃dα : DecidableEq α⦄ (a : α) (x : (a : α) → π a)
-        → Function.update_finset x (Finset.Iic a) (frestrict_le a x) ≡ x
-    unfolding frestrict_le
-    update_finset-frestrict_le a x = Function.update_finset-restrict x
-
-    pub DependsOn-frestrict_le : (a : α) → DependsOn (frestrict_le {π = π} a) (Set.Iic a)
-    unfolding frestrict_le
-    DependsOn-frestrict_le a = rw (← Finset.coe-Iic a) (Finset.DependsOn-restrict (Finset.Iic a))
-
--- ── rulesets
-pub ruleset simps = (Preorder.frestrict_le₂_apply, Preorder.frestrict_le_apply,
-    Preorder.update_finset-frestrict_le, Preorder.restrict_le_apply, Preorder.restrict_le₂_apply)
+    -- Minimax formulation of saddle points
+    pub value : (h : IsSaddlePointOn X Y f a b)
+        → ⨅∈ X (λ (x : E). ⨆∈ Y (f x)) ≡ f a b × ⨆∈ Y (λ (y : F). ⨅∈ X λ (x : E). f x y) ≡ f a b
+    value h =
+        let (e, e') = (iff).0 h in
+        (le_antisymm (rw (← e) (i_inf₂-le a ha)) (rw (← e') (i_inf₂_mono λ x _. le-i_sup₂ b hb)),
+          le_antisymm (rw (← e) (i_sup₂_mono λ y _. i_inf₂-le a ha)) (rw (← e') (le-i_sup₂ b hb)))

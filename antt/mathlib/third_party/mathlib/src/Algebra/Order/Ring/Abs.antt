@@ -1,534 +1,755 @@
--- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
+-- Copyright (c) 2025 Weiyi Wang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro
+-- Authors: Weiyi Wang, Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # Absolute values in linear ordered rings.
+-- # Archimedean classes of a linearly ordered ring
+--
+-- The archimedean classes of a linearly ordered ring can be given the structure of an
+-- `AddCommMonoid`, by defining
+--
+-- * `𝟘 ≡ mk 𝟙`
+-- * `mk x + mk y ≡ mk (x * y)`
+--
+-- For a linearly ordered field, we can define a negative as
+--
+-- * `- mk x ≡ mk (x ⁻¹)`
+--
+-- which turns them into a `LinearOrderedAddCommGroupWithTop`.
+--
+-- ## Implementation notes
+--
+-- We give Archimedean class an additive structure, rather than a multiplicative one, for the
+-- following reasons:
+--
+-- * In the ring version of Hahn embedding theorem, the subtype `FiniteArchimedeanClass R` of
+--   non-top elements in `ArchimedeanClass R` naturally becomes the additive abelian group for the
+--   ring ℝ⟦FiniteArchimedeanClass R⟧.
+-- * The order we defined on `ArchimedeanClass R` matches the order on `AddValuation`, rather than
+--   the one on `Valuation`.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_dvd as Int-has_dvd, has_le as Int-has_le, has_nat_cast as Int-has_nat_cast, ℤ↑
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, #⟨◌⟩
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_mul as Nat-has_mul, has_sub as Nat-has_sub
-from mathlib.Algebra.Divisibility.Basic use dvd_refl, dvd_reflᵖ
-from mathlib.Algebra.Group.Basic use neg-zsmul, sub-add-sub_cancel, zpow-neg
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_group, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
-    InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, ZSMul-to_smul, nat_cast-zsmul, neg-neg, zpow-nat_cast
-from mathlib.Algebra.Group.Even use Even, Evenᵖ
-from mathlib.Algebra.Group.Int.Defs use Int-add_group, Int-monoid
-from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, mul-one, one-mul,
-    one-pow, pow-one, pow-succ, pow-succ', pow-zero, sq, zero-add
-use mathlib.Algebra.Group.Monoid.Monoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-add_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, CommMagma-to_mul,
-    Semigroup-to_mul, mul_assoc, mul_comm
-from mathlib.Algebra.Group.Units.Defs use ◌ˣ
-from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroOneClass-to_mul_zero_class, SemigroupWithZero-to_semigroup, mul-zero
-from mathlib.Algebra.GroupWithZero.Hom use ◌→*₀◌
-use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.NeZero use one-ne-zero
-from mathlib.Algebra.Order.Group.Abs use abs-eq, abs-eq_self, abs-le, abs-nsmul, mabs-pow
-from mathlib.Algebra.Order.Group.Nat use Nat-canonically_ordered_add, Nat-ordered_sub
-from mathlib.Algebra.Order.Group.Unbundled.Abs use
-    abs, abs-add-le, abs-choice, abs-eq-abs, abs-lt, abs-neg, abs-pos, abs-zero, abs_by_cases,
-    abs_nonneg, abs_of_nonneg, abs_of_nonpos, le-abs_self, mabs, mabs-inv, ∣◌∣
-from mathlib.Algebra.Order.Group.Unbundled.Basic use neg_nonneg
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-from mathlib.Algebra.Order.GroupWithZero.Basic use
-    mul_nonneg, pow-le-pow_left₀, pow_left_inj₀, sq-le-sq₀, sq-lt-sq₀
-from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul, mul-le-mul_of_nonneg_left
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedMonoid
-from mathlib.Algebra.Order.Monoid.NatCast use lt-add-one, zero-le-two
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    Int-add_left_mono, add-le-add, is_left_cancel_add_of_add_left_reflect_le, le-add_iff_nonneg_left
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-to_add_right_reflect_le,
-    AddRightMono-to_add_right_reflect_lt, IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use
-    mul_self_inj, mul_self_le-mul_self_iff, mul_self_lt-mul_self_iff
-from mathlib.Algebra.Order.ZeroLeOne use zero-le-one, zero-lt-one
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, add-one-mul, mul-add, mul-neg,
-    neg-mul, neg-mul-neg, sub-mul, two-mul
-from mathlib.Algebra.Ring.Divisibility.Basic use dvd-neg, neg-dvd
-from mathlib.Algebra.Ring.Int.Defs use Int-ring
-from mathlib.Algebra.Ring.Nat use Nat-non_assoc_semiring, Nat-semiring
-from mathlib.Algebra.Ring.Parity use Nat-decidable_pred_odd, Odd, odd-neg
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
+use mathlib.Algebra.Group.DivInvMonoid.ZSMul
+use mathlib.Algebra.Group.Monoid.NSMul
+use mathlib.Algebra.Group.Semigroup.IsAddLeftRegular
+from mathlib.Algebra.Order.AddGroupWithTop use
+    LinearOrderedAddCommGroupWithTop, LinearOrderedAddCommGroupWithTop-to_sub_neg_monoid,
+    LinearOrderedAddCommMonoidWithTop, add-top, add_right_inj_of_ne-top, top-add
+from mathlib.Algebra.Order.Archimedean.Basic use Int-archimedean, Rat-archimedean
+from mathlib.Algebra.Order.Archimedean.Class use
+    ArchimedeanClass, ArchimedeanClass-coded, ArchimedeanClass-linear_order,
+    ArchimedeanClass-nontrivial, ArchimedeanClass-order_top, ArchimedeanClass-subsingleton,
+    ArchimedeanOrder-coded
+use mathlib.Algebra.Order.Archimedean.Class.ArchimedeanOrder
+from mathlib.Algebra.Order.Archimedean.Defs use Archimedean
+use mathlib.Algebra.Order.Archimedean.Defs.Archimedean
+from mathlib.Algebra.Order.Group.Abs use le_of_abs-le
+from mathlib.Algebra.Order.Group.DenselyOrdered use exists_nsmul-lt_of_pos
+from mathlib.Algebra.Order.Group.OrderIso use neg-le
+from mathlib.Algebra.Order.Hom.Monoid use OrderAddMonoidHom-fun_like-coe, ◌→+o◌
+use mathlib.Algebra.Order.Hom.Monoid.OrderAddMonoidHom
+from mathlib.Algebra.Order.Hom.Ring use
+    OrderRingHom-coded, OrderRingHom-fun_like, OrderRingHom-fun_like-coe,
+    OrderRingHom-ring_hom_class, ◌→+*o◌
+use mathlib.Algebra.Order.Hom.Ring.OrderRingHom
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+from mathlib.Algebra.Order.Monoid.Unbundled.Pow use nsmul_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-one
+use mathlib.Algebra.Order.Ring.Defs as OrderRing
+use mathlib.Algebra.Order.Ring.Defs.IsOrderedRing
+from mathlib.Algebra.Regular.Defs use
+    IsAddLeftRegular, IsAddLeftRegularᵖ, IsAddRegular, IsAddRegular-encodes
+use mathlib.Algebra.Ring.Defs.Ring
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Encode use the
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Logic.Basic use eq-or-ne
-use mathlib.Basic.Logic.Basic.Xor
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Prelude use Nat-has_mod, Not-decidable
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+use mathlib.Core.Core.Quotient
 from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Data.Nat.Basic use Nat-partial_order
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.Nat.Cast.Order.Basic use nontrivial_of_char_zero
-from mathlib.Instances.Parts.Algebra use basics, class_codes, fields, lattices
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order, le-sup_left, le-sup_right
-from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order, le_total
-from mathlib.Order.Defs.PartialOrder use le_antisymm_iff, le_trans, lt_of_lt_of_le, ne_of_gt
-from mathlib.Order.Lattice use Int-lattice
-use mathlib.Order.Monotone.Basic.StrictMono
+from mathlib.Instances.Parts.Data use
+    basics, cancel_orders, class_codes, equivs, fields, integers, lattices, linear_ordered_monoids,
+    ordered_rings, rationals, ring_homs
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Antisymmetrization use Antisymmetrization, to_antisymmetrization
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddMonoid-to_add, AddMonoid-to_zero,
+    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, CommMagma-to_mul, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_ring, DivisionRing-to_div_inv_monoid, DivisionRing-to_nontrivial,
+    DivisionRing-to_rat_cast, DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_nontrivial,
+    Int-comm_ring, InvOneClass-to_inv, IsOrderedAddMonoid, IsOrderedRing,
+    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
+    IsStrictOrderedRing-to_zero_le_one_class, MulZeroClass-to_mul, NSMul-to_smul, Nat-has_add,
+    Nat-has_mul, Nat-mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, Ring,
+    Ring-to_add_comm_group, Semifield-to_comm_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid, abs-pos, abs-zero, abs_nonneg,
+    abs_nonpos_iff, add-zero, add_comm, div-eq-mul-inv, inv-zero, is_domain_of_semifield,
+    is_right_cancel_add_of_add_right_reflect_le, le_of_mul-le-mul_left, lt-add_iff_pos_right,
+    map-mul, map-nat_cast, map-one, map-zero, mul-inv_cancel₀, mul-le-mul, mul-le-mul_iff_right₀,
+    mul-one, mul-zero, mul_assoc, mul_comm, mul_left_comm, mul_nonneg, nsmul-eq-mul, one-mul,
+    one-ne-zero, one-pos, pow-succ, pow-zero, sub-eq-add-neg, zero-add, zero-le-one, zero-lt-one,
+    zero-mul, zero-nsmul, zero-zpow, zpow-add-one₀, zpow-nat_cast, zpow-neg, zpow-neg_succ,
+    zpow-zero, ℕ↑, ℤ↑, #◌, -⟨◌+1⟩, ↑ℤ◌, ∣◌∣, ◌•ℤ◌, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, enc, eqv, in_eq, in_ex, in_refl, logic, obtain, of_true, or_elim, or_inl, or_inr,
-    out_eq, propext, recode, refl, subst, suc, sym, zero, ℕ, ℤ, ↔-false, ↔-true, ∃, ∨-false, 𝟘, 𝟙,
-    -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊔◌
-from mathlib.Solve.Omega use nat_arith
+    Add, Coded, El, El-prop, Neg, SMul, Zero, ap, ap_left, dec, enc, in_all, in_eq, in_ex, in_left,
+    in_not, in_refl, in_right, law, logic, obtain, or_elim, out_eq, out_ex, out_not, recode, refl,
+    subst, subst⁻¹, suc, sym, zero, ℕ, ℕ#, ℤ, ∃, ∥∥₁_congr, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌∣◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    AtLeastTwo, AtLeastTwo-to_ne_zero, DenselyOrdered, Injectiveᵖ, LinearOrder, OrderTop-to_top,
+    Quotient, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, StrictMono, eq-or-ne,
+    ge_of_eq, ge_trans, le-inf_iff, le-top, le_antisymm, le_of_eq, le_of_lt, le_refl, le_rfl,
+    le_trans, lt_of_le_of_lt, ne_of_gt, ne_of_lt, ⊤
+from mathlib.RingTheory.Valuation.Basic use AddValuation, AddValuation-fun_like-coe
+use mathlib.RingTheory.Valuation.Basic.AddValuation
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_ring
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Dvd where
-  pub from mathlib.Algebra.Divisibility.Basic.Dvd use dvd-trans
-  pub from mathlib.Algebra.Ring.Parity.Dvd use dvd-even
-pub mod Even where
-  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow-pos, pow_nonneg
-  pub from mathlib.Algebra.Ring.Parity.Even use iff_two-dvd
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use le_of_dvd
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-of_nat_of_zero-le
-  pub from mathlib.Algebra.Ring.Int.Units.Int use Units-eq-one-or
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-pow
-
+pub mod ArchimedeanClass where
+  pub from mathlib.Algebra.Order.Archimedean.Class.ArchimedeanClass use
+      coded, ind, linear_order, lt_of_mk-lt-mk_of_nonneg, lt_of_mk-lt-mk_of_nonpos, min-le-mk-add,
+      min-le-mk_of_le_of_le, mk-eq-mk, mk-eq-mk_of_Archimedean, mk-eq-top_iff, mk-le-mk, mk-neg,
+      mk-zero, nontrivial, order_hom, order_hom-mk, order_top, subsingleton, top-eq-mk_iff
+  unfoldable pub from mathlib.Algebra.Order.Archimedean.Class.ArchimedeanClass use lift, lift₂, mk
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-Nat-or-neg
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg, cast-zero
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mod-le
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use dvd-sub-mod
-  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even_iff_Odd, not-Odd_iff_Even
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-cast
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use sub
-    pub from mathlib.Algebra.Ring.Parity.Nat.Even use or-Odd, sub', xor-Odd
-
-pub mod Odd where
-  pub from mathlib.Algebra.Order.Ring.Basic.Odd use StrictMono-pow
-  pub from mathlib.Algebra.Ring.Parity.Odd use neg-pow
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub mabs-zpow : ⦃gα : CommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ (n : ℤ) (a : α)
-      → mabs (a ^ n) ≡ mabs a ^ ∣ n ∣
-  mabs-zpow n a =
-      or_elim (le_total (# 0) n)
-        (λ h0.
-          obtain (Int.eq-of_nat_of_zero-le h0)
-            λ k e. rw (e, Nat.abs-cast {R = ℤ} k, zpow-nat_cast, zpow-nat_cast) (mabs-pow k a))
-        λ h0. obtain (Int.eq-of_nat_of_zero-le (neg_nonneg.1 h0)) λ k e.
-          rw (← mabs-inv (a ^ n), ← zpow-neg a n, ← abs-neg n, e, Nat.abs-cast k, zpow-nat_cast,
-              zpow-nat_cast)
-            (mabs-pow k a)
-
-  pub abs-zsmul :
-      ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄ (n : ℤ) (a : α)
-      → ∣ n • a ∣ ≡ ∣ n ∣ • ∣ a ∣
-  unfolding abs
-  abs-zsmul n a =
-      or_elim (le_total (# 0) n)
-        (λ hn. obtain (Int.eq-of_nat_of_zero-le hn) λ m e.
-          rw (e, nat_cast-zsmul {G = α}, abs-nsmul {G = α}, Nat.abs-cast {R = ℤ},
-              nat_cast-zsmul {G = α})
-            refl)
-        λ hn. obtain (Int.eq-of_nat_of_zero-le (neg_nonneg.1 hn)) λ m e.
-          let e2 : n ≡ - ℕ↑ m = sym (neg-neg n) ∙ ap (λ z. - z) e in
-          rw (e2, neg-zsmul {α = α}, abs-neg, abs-neg, nat_cast-zsmul {G = α}, abs-nsmul {G = α},
-              Nat.abs-cast {R = ℤ}, nat_cast-zsmul {G = α})
-            refl
-
-pub mod Odd where
-  pub abs {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃rα : Ring α⦄ {a : α} → Odd (∣ a ∣) ↔ Odd a
-  abs {a} = or_elim (abs-choice a) (λ h. rw h Iff.rfl) λ h. rw h odd-neg
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄
-    ⦃orα : IsOrderedRing α⦄ where
-  pub abs-one : ∣ 𝟙 {α = α} ∣ ≡ 𝟙
-  abs-one = abs_of_nonneg zero-le-one
-
-  pub abs-two : ∣ # 2 ∣ ≡ #⟨ α ⟩ 2
-  abs-two = abs_of_nonneg zero-le-two
-
-  pub abs-mul : (a b : α) → ∣ a * b ∣ ≡ ∣ a ∣ * ∣ b ∣
-  abs-mul a b = (abs-eq (mul_nonneg (abs_nonneg a) (abs_nonneg b))).1 (
-      or_elim (le_total a 𝟘)
-        (λ ha.
-          or_elim (le_total b 𝟘)
-            (λ hb.
-              simp (abs_of_nonpos ha, abs_of_nonpos hb, mul-neg {α = α} _, neg-mul {α = α} _,
-                  neg-neg {G = α} _, logic)
-                tt)
-            λ hb.
-              simp (abs_of_nonpos ha, abs_of_nonneg hb, neg-mul {α = α} _, neg-neg {G = α} _, logic)
-                tt)
-        λ ha.
-          or_elim (le_total b 𝟘)
-            (λ hb.
-              simp (abs_of_nonneg ha, abs_of_nonpos hb, mul-neg {α = α} _, neg-neg {G = α} _, logic)
-                tt)
-            λ hb. simp (abs_of_nonneg ha, abs_of_nonneg hb, logic) tt)
-
-  -- `abs` as a `MonoidWithZeroHom`.
-  unfoldable pub abs_hom : α →*₀ α
-  abs_hom = record {
-    to_zero_hom = record { to_fun = abs; map_zero'' = in_eq abs-zero };
-    map_one'' = in_eq abs-one;
-    map_mul'' = recode abs-mul;
-  }
-
-  pub abs-pow : (a : α) (n : ℕ) → ∣ a ^ n ∣ ≡ ∣ a ∣ ^ n
-  unfolding DFunLike.coe abs_hom
-  abs-pow a n = MonoidHom.map-pow (MonoidWithZeroHom.to_monoid_hom abs_hom) a n
-
-  pub pow-abs : (a : α) (n : ℕ) → ∣ a ∣ ^ n ≡ ∣ a ^ n ∣
-  pow-abs a n = simp abs-pow
-
-pub mod Even where
-  pub pow-abs {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ ⦃orα : IsOrderedRing α⦄ {n : ℕ}
-      (hn : Even n) (a : α)
-      → ∣ a ∣ ^ n ≡ a ^ n
-  pow-abs {n} hn a = sym (abs-pow a n) ∙ abs-eq_self.1 (pow_nonneg hn a)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ where
-  pub pow-abs-two-mul : ⦃orα : IsOrderedRing α⦄ {n : ℕ} (a : α) → ∣ a ∣ ^ (2 * n) ≡ a ^ (2 * n)
-  unfolding Evenᵖ
-  pow-abs-two-mul {n} a =
-      Even.pow-abs (enc {P = ∥ ((r : ℕ) × (2 * n ≡ r + r)) ∥₁} (∣ (n, two-mul n) ∣₁)) a
-
-  pub abs-neg-one-pow : ⦃orα : IsOrderedRing α⦄ (n : ℕ) → ∣ (- 𝟙 {α = α}) ^ n ∣ ≡ 𝟙
-  abs-neg-one-pow n = rw (← pow-abs, abs-neg, abs-one, one-pow)
-
-  pub abs-mul-abs_self : (a : α) → ∣ a ∣ * ∣ a ∣ ≡ a * a
-  abs-mul-abs_self a =
-      out_eq (abs_by_cases (λ x. El (x * x ≡ᵖ a * a)) in_refl (in_eq (neg-mul-neg a a)))
-
-  pub abs-mul_self : ⦃orα : IsOrderedRing α⦄ (a : α) → ∣ a * a ∣ ≡ a * a
-  abs-mul_self a = simp (abs-mul, abs-mul-abs_self)
-
-  pub sq-abs : (a : α) → ∣ a ∣ ^ₙ 2 ≡ a ^ₙ 2
-  sq-abs a = simp (abs-mul-abs_self, sq {M = α})
-
-  pub abs-sq : ⦃orα : IsOrderedRing α⦄ (x : α) → ∣ x ^ₙ 2 ∣ ≡ x ^ₙ 2
-  abs-sq x = simp (abs-mul_self, sq {M = α})
-
-  pub exists_abs-lt :
-      ⦃orα : IsOrderedRing α⦄ ⦃ntα : Nontrivial α⦄ (a : α) → ∃ λ (b : α). b > 𝟘 × ∣ a ∣ < b
-  exists_abs-lt a =
-      let instance lc = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-      ∣ (∣ a ∣ + 𝟙,
-        (lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.one⦄) (
-          (le-add_iff_nonneg_left
-              ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt α⦄ 𝟙).1
-            (abs_nonneg a)),
-        lt-add-one ⦃h = NeZero.one⦄ (∣ a ∣))) ∣₁
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄
-    ⦃sorα : IsStrictOrderedRing α⦄ where
-  pub abs-pow-eq-one : {n : ℕ} (a : α) (h : n ≢ 0) → ∣ a ^ n ∣ ≡ 𝟙 ↔ ∣ a ∣ ≡ 𝟙
-  abs-pow-eq-one {n} a h =
-      let P = pow_left_inj₀ (abs_nonneg a) zero-le-one h in
-      (λ h1. P.0 (sym (abs-pow a n) ∙ h1 ∙ sym (one-pow n)), λ h2. abs-pow a n ∙ P.1 h2 ∙ one-pow n)
-
-  pub abs-pow-eq-oneᵖ : {n : ℕ} (a : α) (h : n ≢ 0) → ∣ a ^ n ∣ ≡ᵖ 𝟙 ≡ ∣ a ∣ ≡ᵖ 𝟙
-  abs-pow-eq-oneᵖ a h = eqv (abs-pow-eq-one a h)
-
-  pub abs-eq_iff_mul_self_eq : {a b : α} → ∣ a ∣ ≡ ∣ b ∣ ↔ a * a ≡ b * b
-  abs-eq_iff_mul_self_eq {a} {b} =
-      rw (← abs-mul-abs_self a, ← abs-mul-abs_self b)
-        (Iff.symm (mul_self_inj (abs_nonneg a) (abs_nonneg b)))
-
-  pub abs-lt_iff_mul_self_lt : {a b : α} → ∣ a ∣ < ∣ b ∣ ↔ a * a < b * b
-  abs-lt_iff_mul_self_lt {a} {b} =
-      rw (← abs-mul-abs_self a, ← abs-mul-abs_self b)
-        (mul_self_lt-mul_self_iff (abs_nonneg a) (abs_nonneg b))
-
-  pub abs-le_iff_mul_self_le : {a b : α} → ∣ a ∣ ≤ ∣ b ∣ ↔ a * a ≤ b * b
-  abs-le_iff_mul_self_le {a} {b} =
-      rw (sym (abs-mul-abs_self a), sym (abs-mul-abs_self b))
-        (mul_self_le-mul_self_iff (abs_nonneg a) (abs_nonneg b))
-
-  pub abs-le-one_iff_mul_self_le-one : {a : α} → ∣ a ∣ ≤ 𝟙 ↔ a * a ≤ 𝟙
-  abs-le-one_iff_mul_self_le-one {a} =
-      rw (abs-one, one-mul {M = α} 𝟙) at (abs-le_iff_mul_self_le {a = a} {b = 𝟙})
-
-  pub sq-lt-sq : {a b : α} → a ^ₙ 2 < b ^ₙ 2 ↔ ∣ a ∣ < ∣ b ∣
-  sq-lt-sq {a} {b} = rw (sym (sq-abs a), sym (sq-abs b)) (sq-lt-sq₀ (abs_nonneg a) (abs_nonneg b))
-
-  pub sq-lt-sq' : {a b : α} (h1 : - b < a) (h2 : a < b) → a ^ₙ 2 < b ^ₙ 2
-  sq-lt-sq' {b} h1 h2 = sq-lt-sq.1 (lt_of_lt_of_le (abs-lt.1 (h1, h2)) (le-abs_self b))
-
-  pub sq-le-sq : {a b : α} → a ^ₙ 2 ≤ b ^ₙ 2 ↔ ∣ a ∣ ≤ ∣ b ∣
-  sq-le-sq {a} {b} = rw (sq-abs a, sq-abs b) at (sq-le-sq₀ (abs_nonneg a) (abs_nonneg b))
-
-  pub sq-le-sq' : {a b : α} (h1 : - b ≤ a) (h2 : a ≤ b) → a ^ₙ 2 ≤ b ^ₙ 2
-  sq-le-sq' {b} h1 h2 = sq-le-sq.1 (le_trans (abs-le.1 (h1, h2)) (le-abs_self b))
-
-  pub abs-lt_of_sq-lt-sq : {a b : α} (h : a ^ₙ 2 < b ^ₙ 2) (hb : 𝟘 ≤ b) → ∣ a ∣ < b
-  abs-lt_of_sq-lt-sq h hb = rw (abs_of_nonneg hb) at (sq-lt-sq.0 h)
-
-  pub abs-lt_of_sq-lt-sq' : {a b : α} (h : a ^ₙ 2 < b ^ₙ 2) (hb : 𝟘 ≤ b) → - b < a × a < b
-  abs-lt_of_sq-lt-sq' h hb = abs-lt.0 (abs-lt_of_sq-lt-sq h hb)
-
-  pub abs-le_of_sq-le-sq : {a b : α} (h : a ^ₙ 2 ≤ b ^ₙ 2) (hb : 𝟘 ≤ b) → ∣ a ∣ ≤ b
-  abs-le_of_sq-le-sq h hb = rw (abs_of_nonneg hb) at (sq-le-sq.0 h)
-
-  pub le_of_sq-le-sq : {a b : α} (h : a ^ₙ 2 ≤ b ^ₙ 2) (hb : 𝟘 ≤ b) → a ≤ b
-  le_of_sq-le-sq {a} h hb = le_trans (le-abs_self a) (abs-le_of_sq-le-sq h hb)
-
-  pub abs-le_of_sq-le-sq' : {a b : α} (h : a ^ₙ 2 ≤ b ^ₙ 2) (hb : 𝟘 ≤ b) → - b ≤ a × a ≤ b
-  abs-le_of_sq-le-sq' h hb = abs-le.0 (abs-le_of_sq-le-sq h hb)
-
-  pub sq-eq-sq_iff_abs-eq-abs : (a b : α) → a ^ₙ 2 ≡ b ^ₙ 2 ↔ ∣ a ∣ ≡ ∣ b ∣
-  sq-eq-sq_iff_abs-eq-abs a b = simp (le_antisymm_iff, sq-le-sq) Iff.rfl
-
-pub sq-le-one_iff_abs-le-one {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
-    (a : α)
-    → a ^ₙ 2 ≤ 𝟙 ↔ ∣ a ∣ ≤ 𝟙
-sq-le-one_iff_abs-le-one a = grind (sq-le-sq, abs-one, one-pow)
-
-pub sq-lt-one_iff_abs-lt-one {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
-    (a : α)
-    → a ^ₙ 2 < 𝟙 ↔ ∣ a ∣ < 𝟙
-sq-lt-one_iff_abs-lt-one a = grind (sq-lt-sq, abs-one, one-pow)
-
-pub one-le-sq_iff_one-le-abs {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
-    (a : α)
-    → 𝟙 ≤ a ^ₙ 2 ↔ 𝟙 ≤ ∣ a ∣
-one-le-sq_iff_one-le-abs a = grind (sq-le-sq, abs-one, one-pow)
-
-pub one-lt-sq_iff_one-lt-abs {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
-    (a : α)
-    → 𝟙 < a ^ₙ 2 ↔ 𝟙 < ∣ a ∣
-one-lt-sq_iff_one-lt-abs a = grind (sq-lt-sq, abs-one, one-pow)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ ⦃oα : LinearOrder α⦄ where
-  pub abs-sub-sq : (a b : α) → ∣ a - b ∣ * ∣ a - b ∣ ≡ a * a + b * b - (𝟙 + 𝟙) * a * b
-  abs-sub-sq a b = rw (abs-mul-abs_self (a - b)) (by_ring (reify terms) tt)
-
-  pub abs-unit-int_cast : ⦃orα : IsOrderedRing α⦄ (a : ℤ ˣ) → ∣ ℤ↑ {R = α} a.val ∣ ≡ 𝟙
-  abs-unit-int_cast a =
-      or_elim (Int.Units-eq-one-or a) (λ e. rw (e, Int.cast-one {R = α}, abs-one))
-        λ e. rw (e, Int.cast-neg {R = α}, Int.cast-one {R = α}, abs-neg, abs-one {α = α})
-
-unfoldable pub geom_sum {ℓ} : {α : Type ℓ} ⦃rα : CommRing α⦄ → α → (b : α) → ℕ → α
-geom_sum a b zero = 𝟙
-geom_sum a b (suc n') = a * geom_sum a b n' + b ^ (n' + 1)
-
-abs-geom_sum-le {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ ⦃oα : LinearOrder α⦄ (a b : α) (n : ℕ)
-    ⦃orα : IsOrderedRing α⦄
-    → ∣ geom_sum a b n ∣ ≤ (ℕ↑ n + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ n
-unfolding geom_sum
-abs-geom_sum-le {α} a b n = go n
-  where
-    step : (m : ℕ) (g : α)
-        → ∣ g ∣ ≤ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ m
-        → ∣ a * g ∣ ≤ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ suc m
-    step m g ih =
-        let h : ∣ g ∣ * ∣ a ∣ ≤ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ m * (∣ a ∣ ⊔ ∣ b ∣) =
-          mul-le-mul ⦃mulα = CommMagma-to_mul⦄ ih le-sup_left (abs_nonneg a)
-            (le_trans (abs_nonneg g) ih) in
-        let h1 : ∣ g ∣ * ∣ a ∣ ≤ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m) =
-          subst (λ t. ∣ g ∣ * ∣ a ∣ ≤ t)
-            (mul_assoc ⦃sgG = Monoid.to_semigroup⦄ (ℕ↑ m + 𝟙) ((∣ a ∣ ⊔ ∣ b ∣) ^ m) (∣ a ∣ ⊔ ∣ b ∣)
-              ∙ ap (λ t. (ℕ↑ m + 𝟙) * t) (sym (pow-succ (∣ a ∣ ⊔ ∣ b ∣) m)))
-            h in
-        subst (λ t. t ≤ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m))
-          (sym (abs-mul a g ∙ mul_comm (∣ a ∣) (∣ g ∣))) h1
-
-    e3 : (m : ℕ) → ∣ b ^ (suc m) ∣ ≤ (∣ a ∣ ⊔ ∣ b ∣) ^ suc m
-    e3 m =
-        subst (λ t. t ≤ (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m)) (sym (abs-pow b (suc m)))
-          (pow-le-pow_left₀ (abs_nonneg b) le-sup_right (suc m))
-
-    fin : (m : ℕ) (g : α)
-        → ∣ g ∣ ≤ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m) + (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m)
-        → ∣ g ∣ ≤ (ℕ↑ (suc m) + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ suc m
-    fin m g h =
-        let e : (ℕ↑ (suc m) + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m)
-            ≡ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m) + (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m) =
-          ap (λ t. (t + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ (suc m)) (Nat.cast-succ {R = α} m)
-          ∙ add-one-mul _ _ in
-        subst (λ t. ∣ g ∣ ≤ t) (sym e) h
-
-    go : (m : ℕ) → ∣ geom_sum a b m ∣ ≤ (ℕ↑ m + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ m
-    go zero =
-        let e : (ℕ↑ zero + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ zero ≡ 𝟙 =
-          ap (λ t. (t + 𝟙) * (∣ a ∣ ⊔ ∣ b ∣) ^ zero) (Nat.cast-zero {R = α})
-          ∙ ap (λ t. t * (∣ a ∣ ⊔ ∣ b ∣) ^ zero) (zero-add {M = α} 𝟙)
-          ∙ ap (λ t. 𝟙 * t) (pow-zero (∣ a ∣ ⊔ ∣ b ∣))
-          ∙ mul-one {M = α} 𝟙 in
-        let h : ∣ 𝟙 {α = α} ∣ ≤ 𝟙 = subst (λ t. t ≤ 𝟙) (sym (abs-one {α = α})) (Std.le_refl 𝟙) in
-        subst (λ t. ∣ geom_sum a b zero ∣ ≤ t) (sym e) h
-    go (suc m) = fin m (geom_sum a b (suc m)) (
-        le_trans (abs-add-le (a * geom_sum a b m) (b ^ (suc m)))
-          (add-le-add (step m (geom_sum a b m) (go m)) (e3 m)))
-
-pow-sub-pow-eq-sub-mul-geom_sum {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ (a b : α) (n : ℕ)
-    → a ^ (n + 1) - b ^ (n + 1) ≡ (a - b) * geom_sum a b n
-unfolding geom_sum
-pow-sub-pow-eq-sub-mul-geom_sum a b zero = rw (pow-one a, pow-one b, mul-one) refl
-pow-sub-pow-eq-sub-mul-geom_sum {α} a b (suc n) = rw (mul-add (a - b), mul_comm a,
-    ← mul_assoc {G = α}, ← pow-sub-pow-eq-sub-mul-geom_sum a b n, sub-mul {α = α}, sub-mul {α = α},
-    ← pow-succ {M = α} a (suc n), ← pow-succ' {M = α} b (suc n), mul_comm {G = α} (b ^ (suc n)) a,
-    sub-add-sub_cancel {G = α})
-
-pub abs-pow-sub-pow-le {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄ ⦃oα : LinearOrder α⦄ (a b : α) (n : ℕ)
-    ⦃orα : IsOrderedRing α⦄
-    → ∣ a ^ n - b ^ n ∣ ≤ ∣ a - b ∣ * ℕ↑ n * (∣ a ∣ ⊔ ∣ b ∣) ^ (n - 1)
-unfolding Nat.sub
-abs-pow-sub-pow-le {α} a b n = go n
-  where
-    go : (m : ℕ) → ∣ a ^ m - b ^ m ∣ ≤ ∣ a - b ∣ * ℕ↑ m * (∣ a ∣ ⊔ ∣ b ∣) ^ (m - 1)
-    go zero =
-        rw (pow-zero a, pow-zero b, sub_self (𝟙 {α = α}), abs-zero {α = α}, Nat.cast-zero {R = α},
-            mul-zero (∣ a - b ∣), pow-zero (∣ a ∣ ⊔ ∣ b ∣), mul-one (𝟘 {α = α}))
-          (Std.le_refl 𝟘)
-    go (suc m) =
-        let e : ∣ a ^ (suc m) - b ^ (suc m) ∣ ≡ ∣ a - b ∣ * ∣ geom_sum a b m ∣ =
-          ap abs (pow-sub-pow-eq-sub-mul-geom_sum a b m) ∙ abs-mul (a - b) (geom_sum a b m) in
-        rw (e,
-            mul_assoc ⦃sgG = Monoid.to_semigroup⦄ (∣ a - b ∣) (ℕ↑ {R = α} (suc m))
-              ((∣ a ∣ ⊔ ∣ b ∣) ^ m),
-            Nat.cast-succ {R = α} m)
-          (mul-le-mul_of_nonneg_left ⦃mulα = CommMagma-to_mul⦄ (abs-geom_sum-le a b m)
-            (abs_nonneg (a - b)))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ where
-  pub abs-dvd : (a b : α) → ∣ a ∣ ∣ b ↔ a ∣ b
-  abs-dvd a b = or_elim (abs-choice a) (λ h. rw h Iff.rfl) λ h. rw h neg-dvd
-
-  abs-dvdᵖ : (a b : α) → ∣ a ∣ ∣ᵖ b ≡ a ∣ᵖ b
-  abs-dvdᵖ a b = propext (abs-dvd a b)
-
-  pub abs-dvd_self : (a : α) → ∣ a ∣ ∣ a
-  abs-dvd_self a = of_true (simp (abs-dvdᵖ, dvd_reflᵖ))
-
-  pub dvd-abs : (a b : α) → a ∣ ∣ b ∣ ↔ a ∣ b
-  dvd-abs a b = or_elim (abs-choice b) (λ h. rw h Iff.rfl) λ h. rw h dvd-neg
-
-  pub self_dvd-abs : (a : α) → a ∣ ∣ a ∣
-  self_dvd-abs a = grind (dvd-abs, dvd_refl)
-
-  pub abs-dvd-abs : (a b : α) → ∣ a ∣ ∣ ∣ b ∣ ↔ a ∣ b
-  abs-dvd-abs a b = simp (dvd-abs, abs-dvd) Iff.rfl
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : LinearOrder R⦄
-    ⦃sorR : IsStrictOrderedRing R⦄ {a : R} where
-  pub pow-eq-pow_iff_of_ne-zero :
-      {b : R} {n : ℕ} (hn : n ≢ 0) → a ^ n ≡ b ^ n ↔ a ≡ b ∨₁ a ≡ - b × Even n
-  pow-eq-pow_iff_of_ne-zero {b} {n} hn =
-      or_elim (Xor.unfold (Nat.Even.xor-Odd n))
-        (λ hne.
-          simp (↔-true hne.0, ← abs-eq-abs, ← pow_left_inj₀ (abs_nonneg a) (abs_nonneg b) hn,
-              Even.pow-abs hne.0, logic)
-            tt)
-        λ hn.
-          simp (Injective.eq_iff (StrictMono.injective (Odd.StrictMono-pow {R = R} hn.0)),
-              ↔-false hn.1, ∨-false, logic)
-            tt
-
-  pub pow-eq-pow_iff_cases : {b : R} {n : ℕ} → a ^ n ≡ b ^ n ↔ n ≡ 0 ∨₁ a ≡ b ∨₁ a ≡ - b × Even n
-  pow-eq-pow_iff_cases {b} {n} =
-      or_elim (eq-or-ne n 0) (λ e. rw (e, pow-zero a, pow-zero b) (λ _. or_inl refl, λ _. refl))
-        λ hn.
-          Iff.trans (pow-eq-pow_iff_of_ne-zero hn)
-            (or_inr, λ h. or_elim h (λ z. absurd (hn z)) λ w. w)
-
-  pub pow-eq-one_iff_of_ne-zero : {n : ℕ} (hn : n ≢ 0) → a ^ n ≡ 𝟙 ↔ a ≡ 𝟙 ∨₁ a ≡ - 𝟙 × Even n
-  pow-eq-one_iff_of_ne-zero {n} hn = rw (one-pow n) at (pow-eq-pow_iff_of_ne-zero {b = 𝟙} hn)
-
-  pub pow-eq-one_iff_cases : {n : ℕ} → a ^ n ≡ 𝟙 ↔ n ≡ 0 ∨₁ a ≡ 𝟙 ∨₁ a ≡ - 𝟙 × Even n
-  pow-eq-one_iff_cases {n} = rw (one-pow n) at (pow-eq-pow_iff_cases {b = 𝟙} {n = n})
-
-  pub pow-eq-neg-pow_iff : {b : R} {n : ℕ} (hb : b ≢ 𝟘) → a ^ n ≡ - b ^ n ↔ a ≡ - b × Odd n
-  pow-eq-neg-pow_iff {b} {n} hb =
-      let instance lc = is_left_cancel_add_of_add_left_reflect_le {α = R} in
-      or_elim (Nat.Even.or-Odd n)
-        (λ he.
-          let ne : a ^ n ≢ - b ^ n =
-            ne_of_gt
-              (lt_of_lt_of_le (Left.neg-neg_iff.1 (Even.pow-pos he hb)) (Even.pow_nonneg he a)) in
-          (λ h. absurd (ne h), λ p. absurd (Nat.not-Odd_iff_Even.1 he p.1)))
-        λ ho.
-          let I = Injective.eq_iff (StrictMono.injective (Odd.StrictMono-pow ho)) in
-          (λ h. (I.0 (h ∙ sym (Odd.neg-pow ho b)), ho), λ p. I.1 p.0 ∙ Odd.neg-pow ho b)
-
-  pub pow-eq-neg-one_iff : {n : ℕ} → a ^ n ≡ - 𝟙 ↔ a ≡ - 𝟙 × Odd n
-  pow-eq-neg-one_iff {n} =
-      rw (one-pow n) at (pow-eq-neg-pow_iff {n = n} (one-ne-zero ⦃h = NeZero.one⦄))
-
-pub mod Odd where
-  -- If `a` is even, then `n` is odd iff `n % a` is odd.
-  pub mod-Even_iff : {n a : ℕ} (ha : Even a) → Odd (n % a) ↔ Odd n
-  mod-Even_iff ha =
-      grind (Even.iff_two-dvd, Nat.Even.sub', Dvd.dvd-trans, Nat.dvd-sub-mod, Nat.mod-le)
-
-pub mod Even where
-  -- If `a` is even, then `n` is even iff `n % a` is even.
-  pub mod-Even_iff : {n a : ℕ} (ha : Even a) → Even (n % a) ↔ Even n
-  mod-Even_iff {n} {a} ha = Iff.symm (
-      (Nat.Even.sub (Nat.mod-le n a)).0
-        (iff_two-dvd.1 (Dvd.dvd-trans (iff_two-dvd.0 ha) (Nat.dvd-sub-mod n))))
-
-pub mod Odd where
-  -- If `n` is odd and `a` is even, then `n % a` is odd.
-  pub mod-Even : {n a : ℕ} (hn : Odd n) (ha : Even a) → Odd (n % a)
-  mod-Even hn ha = grind (nat_arith, mod-Even_iff)
-
-pub mod Even where
-  -- If `n` is even and `a` is even, then `n % a` is even.
-  pub mod-Even : {n a : ℕ} (hn : Even n) (ha : Even a) → Even (n % a)
-  mod-Even hn ha = (mod-Even_iff ha).1 hn
-
-pub mod Odd where
-  pub of_dvd_nat : {m n : ℕ} (hn : Odd n) (hm : m ∣ n) → Odd m
-  of_dvd_nat hn hm = Nat.not-Even_iff_Odd.0 λ he. Nat.not-Even_iff_Odd.1 hn (Dvd.dvd-even hm he)
-
-  -- `2` is not a factor of an odd natural number.
-  pub ne-two_of_dvd_nat : {m n : ℕ} (hn : Odd n) (hm : m ∣ n) → m ≢ 2
-  unfolding Evenᵖ
-  ne-two_of_dvd_nat hn hm e = Nat.not-Even_iff_Odd.1 (of_dvd_nat hn (rw e at hm)) (in_ex 1 in_refl)
-
-pub mod Int where
-  pub le-abs_of_dvd : {a b : ℤ} (h₁ : b ≢ 𝟘) (h₂ : a ∣ b) → a ≤ ∣ b ∣
-  le-abs_of_dvd {a} {b} h₁ h₂ = le_of_dvd (abs-pos.1 h₁) ((dvd-abs a b).1 h₂)
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero, cast_inj
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast_comm
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-succ
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-add-one-pos
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.Core.Data.NeZero.NeZero use ne
+mod Rat where
+  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast_hom
+  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-one, cast-zero
+  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-StrictMono, cast-le, cast-pos
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use lt_iff_lt
+  pub from mathlib.Order.Monotone.Defs.StrictMono use monotone, «unfold»
+mod Subsingleton where
+  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
+  pub from mathlib.Core.Core.Subsingleton use all_eq
+
+pub mod ArchimedeanClass where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃rR : CommRing R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ where
+    instance abbrev pub has_zero : Zero (ArchimedeanClass R)
+    has_zero = record { zero = mk 𝟙 }
+
+    pub mk-one : mk {M = R} 𝟙 ≡ 𝟘
+    mk-one = refl
+
+    pub top-ne-zero : ⊤ {α = ArchimedeanClass R} ≢ 𝟘
+    top-ne-zero e =
+        one-ne-zero ⦃h = NeZero.one ⦃ntM₀ = OrderRing.IsStrictOrderedRing-to_nontrivial⦄⦄
+          (top-eq-mk_iff.0 (e ∙ sym mk-one))
+
+    pub zero-ne-top : 𝟘 {α = ArchimedeanClass R} ≢ ⊤
+    zero-ne-top e = top-ne-zero (sym e)
+
+    pub mk-mul-le_of_le :
+        {x₁ y₁ x₂ y₂ : R} (hx : mk x₁ ≤ mk x₂) (hy : mk y₁ ≤ mk y₂) → mk (x₁ * y₁) ≤ mk (x₂ * y₂)
+    unfolding mk ArchimedeanOrder.of ArchimedeanOrder.val DFunLike.coe Equiv.refl Quotient.mk
+        to_antisymmetrization ◌≤ᵖ◌
+    mk-mul-le_of_le {x₁} {y₁} {x₂} {y₂} hx hy = obtain (out_ex hx) λ m hm.
+        obtain (out_ex hy) λ n hn.
+          let h₁ : ∣ x₂ ∣ ≤ m • ∣ x₁ ∣ = dec hm in
+          let h₂ : ∣ y₂ ∣ ≤ n • ∣ y₁ ∣ = dec hn in
+          let e : (m * n) • ∣ x₁ * y₁ ∣ ≡ m • ∣ x₁ ∣ * n • ∣ y₁ ∣ =
+            rw (abs-mul x₁ y₁, nsmul-eq-mul {α = R} (m * n), nsmul-eq-mul {α = R} m,
+                nsmul-eq-mul {α = R} n, Nat.cast-mul {α = R} m n)
+              (by_ring (reify terms) tt) in
+          dec (
+            in_ex (m * n) (
+              rw (abs-mul x₂ y₂, e)
+                (mul-le-mul {α = R} h₁ h₂ (abs_nonneg y₂)
+                  (nsmul_nonneg {M = R} (abs_nonneg x₁) m))))
+
+    -- Multiplication in `R` transfers to addition in `ArchimedeanClass R`.
+    instance abbrev pub has_add : Add (ArchimedeanClass R)
+    has_add = record {
+      add =
+          lift₂ (λ x y. mk (x * y))
+            λ _ _ _ _ hx hy. in_eq (
+              le_antisymm (mk-mul-le_of_le (le_of_eq hx) (le_of_eq hy))
+                (mk-mul-le_of_le (ge_of_eq hx) (ge_of_eq hy)));
+    }
+
+    pub mk-mul : (x y : R) → mk (x * y) ≡ mk x + mk y
+    unfolding lift₂ mk ArchimedeanOrder.of Quotient.mk to_antisymmetrization
+    mk-mul x y = refl
+
+    pub has_smul_nat-wd : (n : ℕ) (x y : R) → mk x ≡ mk y → mk (x ^ n) ≐ mk (y ^ n)
+    unfolding Antisymmetrization ArchimedeanClass mk Quotient Quotient.mk to_antisymmetrization
+    has_smul_nat-wd n x y h = in_eq (go n)
+      where
+        go : (n : ℕ) → mk (x ^ n) ≡ mk (y ^ n)
+        go zero = rw (pow-zero x, pow-zero y)
+        go (suc n) = rw (pow-succ x n, pow-succ y n, mk-mul, mk-mul, go n, h)
+
+    instance abbrev pub has_smul_nat : SMul ℕ (ArchimedeanClass R)
+    has_smul_nat = record { smul = λ n. lift (λ x. mk (x ^ n)) (has_smul_nat-wd n) }
+
+    pub mk-pow : (n : ℕ) (x : R) → mk (x ^ n) ≡ n • mk x
+    unfolding lift mk ArchimedeanOrder.of Quotient.mk to_antisymmetrization
+    mk-pow n x = refl
+
+    pub add_comm_magma-add_comm : (x y : ArchimedeanClass R) → x + y ≐ y + x
+    add_comm_magma-add_comm x y = in_eq (
+        ind {motive = λ x. x + y ≡ y + x}
+          (λ x.
+            ind {motive = λ y. mk x + y ≡ y + mk x} (λ y. rw (← mk-mul x y, mul_comm x y, mk-mul))
+              y)
+          x)
+
+    instance abbrev pub add_comm_magma : AddCommMagma (ArchimedeanClass R)
+    add_comm_magma = record { to_add = has_add; add_comm' = add_comm_magma-add_comm }
+
+    pub zero-add' : (x : ArchimedeanClass R) → 𝟘 + x ≡ x
+    zero-add' x = out_eq (
+        ind {motive = λ x. El (𝟘 + x ≡ᵖ x)}
+          (λ a. in_eq (ap (◌+ mk a) (sym mk-one) ∙ sym (mk-mul 𝟙 a) ∙ ap mk (one-mul a))) x)
+
+    pub add_assoc' : (x y z : ArchimedeanClass R) → x + y + z ≡ x + (y + z)
+    add_assoc' x y z =
+        ind {motive = λ x. x + y + z ≡ x + (y + z)}
+          (λ x.
+            ind {motive = λ y. mk x + y + z ≡ mk x + (y + z)}
+              (λ y.
+                ind {motive = λ z. mk x + mk y + z ≡ mk x + (mk y + z)}
+                  (λ _. simp (← mk-mul, mul_assoc {G = R} _)) z)
+              y)
+          x
+
+    pub add_comm_monoid-add_zero : (x : ArchimedeanClass R) → x + 𝟘 ≡ x
+    add_comm_monoid-add_zero x = rw (add_comm x 𝟘) (zero-add' x)
+
+    pub add_comm_monoid-nsmul-zero : (x : ArchimedeanClass R) → ℕ# 0 • x ≐ 𝟘
+    add_comm_monoid-nsmul-zero =
+        λ x. in_eq (ind {motive = λ x. ℕ# 0 • x ≡ 𝟘} (λ _. rw (← mk-pow, pow-zero {M = R})) x)
+
+    pub add_comm_monoid-nsmul-succ : (n : ℕ) (x : ArchimedeanClass R) → (n + 1) • x ≐ n • x + x
+    add_comm_monoid-nsmul-succ n x = in_eq (
+        ind {motive = λ x. (n + 1) • x ≡ n • x + x}
+          (λ x. rw (← mk-pow (n + 1) x, pow-succ x n, mk-mul (x ^ n) x, mk-pow n x)) x)
+
+    instance abbrev pub add_comm_monoid : AddCommMonoid (ArchimedeanClass R)
+    add_comm_monoid = record {
+      to_add_monoid = record {
+        to_zero = has_zero;
+        to_add = has_add;
+        add_assoc' = unfold law in recode add_assoc';
+        zero_add' = unfold law in recode zero-add';
+        add_zero' = unfold law in λ x. in_eq (add_comm_monoid-add_zero x);
+        to_nsmul = NSMul.of_smul;
+        nsmul_zero' = add_comm_monoid-nsmul-zero;
+        nsmul_succ' = add_comm_monoid-nsmul-succ;
+      };
+      add_comm' = add_comm_magma.add_comm';
+    }
+
+    instance pub is_ordered_add_monoid : IsOrderedAddMonoid (ArchimedeanClass R)
+    is_ordered_add_monoid =
+        IsOrderedAddMonoid.mk l λ a b h c. rw (add_comm c a, add_comm c b) (l a b h c)
+      where
+        l : (a b : ArchimedeanClass R) → a ≤ b → (c : ArchimedeanClass R) → a + c ≤ b + c
+        l a b h c = dec (
+            ind {motive = λ x. El (x ≤ᵖ b →ᵖ x + c ≤ᵖ b + c)}
+              (λ x. in_all (
+                ind {motive = λ y. El (mk x ≤ᵖ y →ᵖ mk x + c ≤ᵖ y + c)}
+                  (λ y. in_all λ h.
+                    ind {motive = λ z. El (mk x + z ≤ᵖ mk y + z)}
+                      (λ z. rw (← mk-mul x z, ← mk-mul y z) (mk-mul-le_of_le (dec h) le_rfl)) c)
+                  b ⬝◌))
+              a
+            ⬝ h)
+
+    pub IsAddRegular-mk : {x : R} (hx : x ≢ 𝟘) → IsAddRegular (mk x)
+    unfolding lift₂ mk ArchimedeanOrder.of Injectiveᵖ Quotient.mk to_antisymmetrization
+    IsAddRegular-mk {x} hx =
+        let coded_class = coded {oM = oR} {oamM = IsOrderedRing-to_is_ordered_add_monoid} in
+        (IsAddLeftRegular.iff_IsAddRegular ⦃cG = coded_class⦄).0 (
+          dec (
+            in_all₂ λ y z.
+              ind {motive = λ y. El (mk x + y ≡ᵖ mk x + z →ᵖ y ≡ᵖ z)}
+                (λ (y : R).
+                  ind {motive = λ z. El (mk x + mk y ≡ᵖ mk x + z →ᵖ mk y ≡ᵖ z)}
+                    (λ (z : R). in_all λ h.
+                      in_eq
+                        let e = mk-eq-mk.0 (out_eq ⦃c = coded_class⦄ h) in
+                          mk-eq-mk.1 (k y z e.0, k z y e.1))
+                    z)
+                y))
+      where
+        k : (u' v : R) → ∃ (λ (m : ℕ). ∣ x * v ∣ ≤ m • ∣ x * u' ∣) → ∃ λ (m : ℕ). ∣ v ∣ ≤ m • ∣ u' ∣
+        k u' v e = ∥∥₁_map e λ (m, h). (m,
+            rw nsmul-eq-mul (
+              (mul-le-mul_iff_right₀ (abs-pos.1 hx)).0 (
+                rw (abs-mul x v, abs-mul x u', nsmul-eq-mul m (∣ x ∣ * ∣ u' ∣),
+                    mul_left_comm (ℕ↑ m) (∣ x ∣) (∣ u' ∣))
+                  at h)))
+
+    pub linear_ordered_add_comm_monoid_with_top-top-add' : (x : ArchimedeanClass R) → ⊤ + x ≐ ⊤
+    linear_ordered_add_comm_monoid_with_top-top-add' x =
+        in_eq (ind {motive = λ x. ⊤ + x ≡ ⊤} (λ x. rw (← mk-mul, zero-mul x)) x)
+
+    pub linear_ordered_add_comm_monoid_with_top-IsAddLeftRegular-of_ne-top :
+        (x : ArchimedeanClass R) → x ≢ ⊤ → IsAddLeftRegular x
+    linear_ordered_add_comm_monoid_with_top-IsAddLeftRegular-of_ne-top x =
+        dec (ind {motive = λ x. El (x ≢ᵖ ⊤ →ᵖ IsAddLeftRegularᵖ x)} (λ a. enc (f a)) x)
+      where
+        f : (a : R) → mk a ≢ ⊤ → IsAddLeftRegular (mk a)
+        f a h = (IsAddRegular-mk λ e. h (mk-eq-top_iff.1 e)).left'
+
+    instance abbrev pub linear_ordered_add_comm_monoid_with_top :
+        LinearOrderedAddCommMonoidWithTop (ArchimedeanClass R)
+    linear_ordered_add_comm_monoid_with_top = record {
+      to_add_comm_monoid = add_comm_monoid;
+      to_linear_order = linear_order;
+      to_is_ordered_add_monoid = is_ordered_add_monoid;
+      to_order_top = order_top;
+      top_add'' = linear_ordered_add_comm_monoid_with_top-top-add';
+      is_add_left_regular_of_ne_top' =
+          linear_ordered_add_comm_monoid_with_top-IsAddLeftRegular-of_ne-top;
+    }
+
+  -- `ArchimedeanClass.mk` defines an `AddValuation` on the ring `R`.
+  unfoldable pub add_valuation {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃rR : CommRing R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄
+      → AddValuation R (ArchimedeanClass R)
+  add_valuation R = AddValuation.of mk in_refl in_refl min-le-mk-add (recode (mk-mul {R = R}))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃rR : CommRing R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ where
+    pub add_valuation_apply : (a : R) → ⟦ add_valuation R ⟧ a ≡ mk a
+    unfolding AddValuation.of add_valuation mk DFunLike.coe Quotient.mk to_antisymmetrization
+    add_valuation_apply a = refl
+
+    pub order_hom-zero {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃oS : LinearOrder S⦄ ⦃rS : CommRing S⦄
+        ⦃sorS : IsStrictOrderedRing S⦄ (f : S →+o R)
+        → ⟦ order_hom f ⟧ 𝟘 ≡ mk (⟦ f ⟧ 𝟙)
+    order_hom-zero {S} f = rw (← mk-one {R = S}, order_hom-mk f 𝟙) refl
+
+  mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃oS : LinearOrder S⦄ ⦃rS : CommRing S⦄
+      ⦃sorS : IsStrictOrderedRing S⦄ ⦃arcS : Archimedean S⦄ where
+    pub mk-eq-zero_of_Archimedean : {x : S} (h : x ≢ 𝟘) → mk x ≡ 𝟘
+    mk-eq-zero_of_Archimedean h =
+        mk-eq-mk_of_Archimedean h (
+          one-ne-zero
+            ⦃h = NeZero.one ⦃ntM₀ = mathlib.Data.Nat.Cast.Order.Basic.nontrivial_of_char_zero⦄⦄)
+        ∙ mk-one
+
+    pub eq-zero-or-top_of_Archimedean : (x : ArchimedeanClass S) → x ≡ 𝟘 ∨₁ x ≡ ⊤
+    eq-zero-or-top_of_Archimedean x = dec (
+        ind {motive = λ x. El (x ≡ᵖ 𝟘 ∨ᵖ x ≡ᵖ ⊤)}
+          (λ a.
+            or_elim (eq-or-ne a 𝟘) (λ e. in_right (in_eq (sym (top-eq-mk_iff.1 e))))
+              λ n. in_left (in_eq (mk-eq-zero_of_Archimedean n)))
+          x)
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃rR : CommRing R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃oS : LinearOrder S⦄
+      ⦃rS : CommRing S⦄ ⦃sorS : IsStrictOrderedRing S⦄ ⦃arcS : Archimedean S⦄ where
+    -- See `ArchimedeanClass.mk-map_of_Archimedean'` for a version taking `M →+*o R`.
+    pub mk-map_of_Archimedean : (f : S →+o R) {x : S} (h : x ≢ 𝟘) → mk (⟦ f ⟧ x) ≡ mk (⟦ f ⟧ 𝟙)
+    mk-map_of_Archimedean f {x} h =
+        rw (← order_hom-mk f x, mk-eq-zero_of_Archimedean h, order_hom-zero f)
+
+    -- See `mk-map_of_Archimedean` for a version taking `M →+o R`.
+    pub mk-map_of_Archimedean' : (f : S →+*o R) {x : S} (h : x ≢ 𝟘) → mk (⟦ f ⟧ x) ≡ 𝟘
+    unfolding DFunLike.coe OrderRingHom.to_order_add_monoid_hom
+    mk-map_of_Archimedean' f h =
+        mk-map_of_Archimedean (OrderRingHom.to_order_add_monoid_hom f) h ∙ ap mk (map-one {M = S} f)
+
+    pub mk-le-mk-add_of_Archimedean : (f : S →+*o R) (x : R) (y : S) → mk x ≤ mk (⟦ f ⟧ y) + mk x
+    mk-le-mk-add_of_Archimedean f x y =
+        or_elim (eq-or-ne y 𝟘)
+          (λ e.
+            subst (λ t. mk x ≤ t)
+              (sym (
+                ap (λ z. mk (⟦ f ⟧ z) + mk x) e
+                ∙ ap (λ z. mk z + mk x) (map-zero f)
+                ∙ ap (◌+ mk x) mk-zero
+                ∙ top-add (mk x)))
+              le-top)
+          λ n.
+            subst (λ t. mk x ≤ t)
+              (sym (ap (◌+ mk x) (mk-map_of_Archimedean' f n) ∙ zero-add (mk x))) (le_refl (mk x))
+
+    pub mk-le-add-mk_of_Archimedean : (f : S →+*o R) (x : R) (y : S) → mk x ≤ mk x + mk (⟦ f ⟧ y)
+    mk-le-add-mk_of_Archimedean f x y = rw (add_comm (mk x)) (mk-le-mk-add_of_Archimedean f x y)
+
+    pub mk-map_nonneg_of_Archimedean : (f : S →+*o R) (y : S) → 𝟘 ≤ mk (⟦ f ⟧ y)
+    mk-map_nonneg_of_Archimedean f y =
+        rw (← add-zero (mk (⟦ f ⟧ y))) (mk-le-mk-add_of_Archimedean f 𝟙 y)
+
+    pub lt_of_pos_of_Archimedean :
+        (f : S →+*o R) {x : R} (hx : 𝟘 < mk x) {y : S} (hy : 𝟘 < y) → x < ⟦ f ⟧ y
+    unfolding DFunLike.coe
+    lt_of_pos_of_Archimedean f hx {y} hy =
+        lt_of_mk-lt-mk_of_nonneg (rw (mk-map_of_Archimedean' f (ne_of_gt hy)) hx) (
+          rw (← map-zero {M = S} {N = R} {F = S →+*o R} f)
+            (Monotone.unfold (OrderRingHom.monotone' f) 𝟘 y (le_of_lt hy)))
+
+    pub lt_of_neg_of_Archimedean :
+        (f : S →+*o R) {x : R} (hx : 𝟘 < mk x) {y : S} (hy : y < 𝟘) → ⟦ f ⟧ y < x
+    unfolding DFunLike.coe
+    lt_of_neg_of_Archimedean f hx {y} hy =
+        lt_of_mk-lt-mk_of_nonpos (rw (mk-map_of_Archimedean' f (ne_of_lt hy)) hx) (
+          rw (← map-zero {M = S} {N = R} {F = S →+*o R} f)
+            (Monotone.unfold (OrderRingHom.monotone' f) y 𝟘 (le_of_lt hy)))
+
+  mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃oS : LinearOrder S⦄ ⦃rS : CommRing S⦄
+      ⦃sorS : IsStrictOrderedRing S⦄ where
+    pub mk-int_cast : {n : ℤ} (h : n ≢ 𝟘) → mk (ℤ↑ {R = S} n) ≡ 𝟘
+    unfolding DFunLike.coe
+    mk-int_cast h =
+        or_elim (Subsingleton.or-Nontrivial S)
+          (λ h. Subsingleton.all_eq ⦃i = subsingleton ⦃ssM = h⦄⦄ _ _)
+          λ h'.
+            mk-map_of_Archimedean'
+              (record {
+                to_ring_hom = Int.cast_ring_hom S;
+                monotone'' =
+                    Monotone.fold λ _ _. simp (Int.cast-le ⦃h = NeZero.one ⦃ntM₀ = h'⦄⦄, logic) tt;
+              })
+              h
+
+    pub mk-int_cast_nonneg : (n : ℤ) → 𝟘 {α = ArchimedeanClass S} ≤ mk (ℤ↑ n)
+    mk-int_cast_nonneg n =
+        or_elim (eq-or-ne n (# 0)) (λ e. rw (e, Int.cast-zero {R = S}, mk-zero) le-top)
+          λ hn. subst (λ t. 𝟘 ≤ t) (sym (mk-int_cast hn)) (le_refl 𝟘)
+
+    pub mk-nat_cast : {n : ℕ} → n ≢ 0 → mk (ℕ↑ {R = S} n) ≡ 𝟘
+    mk-nat_cast {n} h = rw (← Int.cast-nat_cast n) (mk-int_cast λ e. h (Nat.cast_inj.0 e))
+
+    pub mk-of_nat : {n : ℕ} ⦃altn : AtLeastTwo n⦄ → mk (ℕ↑ {R = S} n) ≡ 𝟘
+    mk-of_nat {n} = mk-nat_cast (NeZero.ne n)
+
+    pub mk-nat_cast_nonneg : (n : ℕ) → 𝟘 {α = ArchimedeanClass S} ≤ mk (ℕ↑ n)
+    mk-nat_cast_nonneg n = rw (← Int.cast-nat_cast {R = S} n) (mk-int_cast_nonneg (ℕ↑ n))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃rR : CommRing R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ where
+    pub exists_Nat-ge_of_mk_nonneg : {x : R} (hx : 𝟘 ≤ mk x) → ∃ λ (n : ℕ). x ≤ ℕ↑ n
+    unfolding mk ArchimedeanOrder.of ArchimedeanOrder.val DFunLike.coe Equiv.refl Quotient.mk
+        to_antisymmetrization ◌≤ᵖ◌
+    exists_Nat-ge_of_mk_nonneg hx = obtain (out_ex hx) λ n hn. ∣ (n,
+        le_of_abs-le {G = R}
+          (rw (← mul-one {M = R} (ℕ↑ n), ← nsmul-eq-mul {α = R}, ← abs-one {α = R}) hn)) ∣₁
+
+    pub exists_Nat-gt_of_mk_nonneg : {x : R} (hx : 𝟘 ≤ mk x) → ∃ λ (n : ℕ). x < ℕ↑ n
+    exists_Nat-gt_of_mk_nonneg hx = obtain (exists_Nat-ge_of_mk_nonneg hx) λ n hn. ∣ (n + 1,
+        lt_of_le_of_lt hn (
+          rw (Nat.cast-add n 1, Nat.cast-one)
+            ((lt-add_iff_pos_right (ℕ↑ n)).1 (
+              zero-lt-one
+                ⦃h = NeZero.one ⦃ntM₀ = OrderRing.IsStrictOrderedRing-to_nontrivial⦄⦄)))) ∣₁
+
+    pub exists_Int-ge_of_mk_nonneg : {x : R} (hx : 𝟘 ≤ mk x) → ∃ λ (n : ℤ). x ≤ ℤ↑ n
+    exists_Int-ge_of_mk_nonneg hx =
+        obtain (exists_Nat-ge_of_mk_nonneg hx) λ n hn. ∣ (ℕ↑ n, rw (Int.cast-nat_cast n) hn) ∣₁
+
+    pub exists_Int-gt_of_mk_nonneg : {x : R} (hx : 𝟘 ≤ mk x) → ∃ λ (n : ℤ). x < ℤ↑ n
+    exists_Int-gt_of_mk_nonneg hx =
+        obtain (exists_Nat-gt_of_mk_nonneg hx) λ n hn. ∣ (ℕ↑ n, rw (Int.cast-nat_cast n) hn) ∣₁
+
+    pub exists_Int-le_of_mk_nonneg : {x : R} (hx : 𝟘 ≤ mk x) → ∃ λ (n : ℤ). ℤ↑ n ≤ x
+    exists_Int-le_of_mk_nonneg {x} hx =
+        obtain (exists_Nat-ge_of_mk_nonneg (rw (← mk-neg x) at hx)) λ n hn.
+          ∣ (- ℕ↑ n, rw (Int.cast-neg {R = R}, Int.cast-nat_cast {R = R} n) (neg-le.0 hn)) ∣₁
+
+    pub exists_Int-lt_of_mk_nonneg : {x : R} (hx : 𝟘 ≤ mk x) → ∃ λ (n : ℤ). ℤ↑ n < x
+    exists_Int-lt_of_mk_nonneg {x} hx =
+        obtain (exists_Nat-gt_of_mk_nonneg (rw (← mk-neg x) at hx)) λ n hn. ∣ (- ℕ↑ n,
+          rw (Int.cast-neg {R = R} (ℕ↑ n), Int.cast-nat_cast {R = R} n)
+            (linarith (over_ring R ⨾ hn) (reify terms) found tt)) ∣₁
+
+    pub mk_nonneg_of_le_of_le_of_Archimedean {κ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃oS : LinearOrder S⦄ ⦃rS : CommRing S⦄
+        ⦃sorS : IsStrictOrderedRing S⦄ ⦃arcS : Archimedean S⦄ (f : S →+*o R) {x : R} {r s : S}
+        (hr : ⟦ f ⟧ r ≤ x) (hs : x ≤ ⟦ f ⟧ s)
+        → 𝟘 ≤ mk x
+    mk_nonneg_of_le_of_le_of_Archimedean f {r} {s} hr hs =
+        ge_trans (min-le-mk_of_le_of_le hr hs)
+          (le-inf_iff.1 (mk-map_nonneg_of_Archimedean f r, mk-map_nonneg_of_Archimedean f s))
+
+    pub add_left_cancel_of_ne-top :
+        {x y z : ArchimedeanClass R} (hx : x ≢ ⊤) (h : x + y ≡ x + z) → y ≡ z
+    add_left_cancel_of_ne-top hx h = (add_right_inj_of_ne-top hx).0 h
+
+    pub add_right_cancel_of_ne-top :
+        {x y z : ArchimedeanClass R} (hx : x ≢ ⊤) (h : y + x ≡ z + x) → y ≡ z
+    add_right_cancel_of_ne-top {x} {y} {z} hx h =
+        add_left_cancel_of_ne-top hx (add_comm x y ∙ h ∙ add_comm z x)
+
+  pub mk-le-mk_iff_DenselyOrdered {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃oR : LinearOrder R⦄
+      ⦃oS : LinearOrder S⦄ ⦃rR : CommRing R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃rS : Ring S⦄
+      ⦃sorS : IsStrictOrderedRing S⦄ ⦃doR : DenselyOrdered R⦄ ⦃arcR : Archimedean R⦄ {x y : S}
+      (f : R →+* S) (hf : StrictMono ⟦ f ⟧)
+      → mk x ≤ mk y ↔ ∃ λ (q : R). 𝟘 < ⟦ f ⟧ q × ⟦ f ⟧ q * ∣ y ∣ ≤ ∣ x ∣
+  mk-le-mk_iff_DenselyOrdered {R} {S} {x} {y} f hf = Iff.trans mk-le-mk (λ h. obtain h D,
+      λ h. obtain h λ q (c, d).
+        obtain (Archimedean.arch 𝟙 ((StrictMono.lt_iff_lt hf {b = q}).0 (rw z c))) λ n e.
+          let a = rw (o, m n q) at (Monotone.unfold (StrictMono.monotone hf) 𝟙 _ e) in
+          ∣ (n,
+            rw (nsmul-eq-mul n (∣ x ∣)) (
+              le_of_mul-le-mul_left
+                (rw (one-mul (⟦ f ⟧ q * ∣ y ∣), Nat.cast_comm n (⟦ f ⟧ q), mul_assoc (⟦ f ⟧ q)) at
+                  (mul-le-mul a d (mul_nonneg (le_of_lt c) (abs_nonneg y))
+                    (le_trans zero-le-one a)))
+                c)) ∣₁)
+    where
+      g : (a b : R) → a < b → ⟦ f ⟧ a < ⟦ f ⟧ b
+      g = StrictMono.unfold hf
+
+      z : ⟦ f ⟧ 𝟘 ≡ 𝟘
+      z = RingHom.map-zero f
+
+      o : ⟦ f ⟧ 𝟙 ≡ 𝟙
+      o = map-one f
+
+      u : 𝟘 {α = R} < 𝟙
+      u = one-pos ⦃h = NeZero.char_zero_one⦄
+
+      m : (k : ℕ) (r : R) → ⟦ f ⟧ (k • r) ≡ ℕ↑ k * ⟦ f ⟧ r
+      m k r = rw (nsmul-eq-mul k r, map-mul {F = R →+* S} f, map-nat_cast f)
+
+      D : (k : ℕ) → ∣ y ∣ ≤ k • ∣ x ∣ → ∃ λ q. 𝟘 < ⟦ f ⟧ q × ⟦ f ⟧ q * ∣ y ∣ ≤ ∣ x ∣
+      D zero e = ∣ (𝟙, (rw z at (g 𝟘 _ u),
+          rw (abs_nonpos_iff.0 (rw (zero-nsmul (∣ x ∣)) at e), abs-zero, mul-zero)
+            (abs_nonneg x))) ∣₁
+      D (suc k) e = obtain (exists_nsmul-lt_of_pos u (suc k)) λ q (c, d). ∣ (q, (rw z at (g 𝟘 _ c),
+          le_of_mul-le-mul_left
+            (rw (one-mul (ℕ↑ (suc k) * ∣ x ∣), mul_assoc (ℕ↑ (suc k))) at
+              (mul-le-mul (le_of_lt (rw (m (suc k) q, o) at (g _ 𝟙 d)))
+                (rw (nsmul-eq-mul (suc k) (∣ x ∣)) at e) (abs_nonneg y) zero-le-one))
+            (rw (← Nat.cast-one {R = S}, ← Nat.cast-add k 1) at
+              (Nat.cast-add-one-pos {α = S} ⦃h = NeZero.char_zero_one⦄ k)))) ∣₁
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃fR : Field R⦄
+      ⦃orR : IsOrderedRing R⦄ where
+    pub has_neg-wd : (x y : R) → mk x ≡ mk y → mk (x ⁻¹) ≐ mk (y ⁻¹)
+    unfolding lift₂ mk ArchimedeanOrder.of Quotient.mk to_antisymmetrization
+    has_neg-wd =
+        let instance ihR = IsOrderedRing.to_is_strict_ordered_ring R in
+        λ x y h.
+          let t : (a : R) → a ≡ 𝟘 → mk a ≡ ⊤ ⦃topα = _⦄ = λ a. mk-eq-top_iff.1 in
+          let z : x ≡ 𝟘 → y ≡ 𝟘 → mk (x ⁻¹) ≐ mk (y ⁻¹) =
+            λ a b. in_eq (ap (λ w. mk (w ⁻¹)) (a ∙ sym b)) in
+          or_elim (eq-or-ne x 𝟘) (λ a. z a (mk-eq-top_iff.0 (sym h ∙ t x a)))
+            λ hx.
+              or_elim (eq-or-ne y 𝟘) (λ b. z (mk-eq-top_iff.0 (h ∙ t y b)) b)
+                λ hy.
+                  let e =
+                    ap mk (mul-inv_cancel₀ hx ∙ sym (mul-inv_cancel₀ hy))
+                    ∙ ap (λ w. w + mk (y ⁻¹)) (sym h) in
+                  in_eq (add_left_cancel_of_ne-top (λ q. hx (mk-eq-top_iff.0 q)) e)
+
+    instance abbrev pub has_neg : Neg (ArchimedeanClass R)
+    has_neg = record { neg = lift (λ x. mk (x ⁻¹)) has_neg-wd }
+
+    pub mk-inv : (x : R) → mk (x ⁻¹) ≡ - mk x
+    unfolding lift mk ArchimedeanOrder.of Quotient.mk to_antisymmetrization
+    mk-inv x = refl
+
+    pub has_smul_int-wd : (n : ℤ) (x y : R) → mk x ≡ mk y → mk (x ^ n) ≐ mk (y ^ n)
+    unfolding lift mk ArchimedeanOrder.of Quotient.mk to_antisymmetrization
+    has_smul_int-wd n =
+        let instance ihR = IsOrderedRing.to_is_strict_ordered_ring R in
+        λ x y h. obtain (Int.eq-Nat-or-neg n) λ m hm.
+          or_elim hm (λ e. in_eq (rw (e, zpow-nat_cast x, zpow-nat_cast y) (ap (λ w. m • w) h)))
+            λ e. in_eq (
+              rw (e, zpow-neg x, zpow-neg y, zpow-nat_cast x, zpow-nat_cast y)
+                (ap (λ w. - (m • w)) h))
+
+    instance abbrev pub has_smul_int : SMul ℤ (ArchimedeanClass R)
+    has_smul_int = record { smul = λ n. lift (λ x. mk (x ^ n)) (has_smul_int-wd n) }
+
+    pub mk-zpow : (n : ℤ) (x : R) → mk (x ^ n) ≡ n • mk x
+    unfolding lift mk ArchimedeanOrder.of Quotient.mk to_antisymmetrization
+    mk-zpow n x = refl
+
+  pub mk-rat_cast-is_strict_ordered_ring {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃fR : Field R⦄ ⦃orR : IsOrderedRing R⦄
+      → IsStrictOrderedRing R
+  mk-rat_cast-is_strict_ordered_ring R = IsOrderedRing.to_is_strict_ordered_ring R
+
+  pub zsmul-succ' {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃fR : Field R⦄ ⦃orR : IsOrderedRing R⦄
+      (n : ℕ) (x : ArchimedeanClass R)
+      → let instance i = mk-rat_cast-is_strict_ordered_ring R in ↑ℤ (suc n) • x ≡ ↑ℤ n • x + x
+  zsmul-succ' {R} n x =
+      let instance iorR = IsOrderedRing.to_is_strict_ordered_ring R in
+      ind {motive = λ x. ↑ℤ (suc n) • x ≡ ↑ℤ n • x + x}
+        (λ x.
+          sym (mk-zpow _ x)
+          ∙ ap mk (ap (x ^◌) (Nat.cast-succ {R = ℤ} n))
+          ∙ or_elim (eq-or-ne x 𝟘)
+              (λ h.
+                subst⁻¹ (λ x. mk (x ^ (ℕ↑ {R = ℤ} n + 𝟙)) ≡ ↑ℤ n • mk x + mk x) h
+                  (ap mk (zero-zpow (ℕ↑ n + 𝟙) (Nat.cast-add-one-ne-zero n)) ∙ sym (add-top _)))
+              λ hx. ap mk (zpow-add-one₀ hx _) ∙ mk-mul _ x ∙ ap_left ◌+◌ (mk-zpow _ x))
+        x
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃fR : Field R⦄
+      ⦃orR : IsOrderedRing R⦄ where
+    pub linear_ordered_add_comm_group_with_top-sub-eq-add-neg :
+        let instance i = mk-rat_cast-is_strict_ordered_ring R in
+        (a b : ArchimedeanClass R) → SubNegMonoid.sub' a b ≐ a + - b
+    unfolding SubNegMonoid.sub'
+    linear_ordered_add_comm_group_with_top-sub-eq-add-neg _ _ = in_refl
+
+    pub linear_ordered_add_comm_group_with_top-zsmul-zero' :
+        let instance i = mk-rat_cast-is_strict_ordered_ring R in
+        (x : ArchimedeanClass R) → # 0 •ℤ x ≐ 𝟘
+    linear_ordered_add_comm_group_with_top-zsmul-zero' =
+        let instance iorR = IsOrderedRing.to_is_strict_ordered_ring R in
+        λ x. in_eq (
+          ind {motive = λ x. # 0 •ℤ x ≡ 𝟘} (λ x. sym (mk-zpow (# 0) x) ∙ λ i. mk (zpow-zero x i)) x)
+
+    pub linear_ordered_add_comm_group_with_top-zsmul-neg' :
+        (n : ℕ) (x : ArchimedeanClass R) → -⟨ n +1⟩ • x ≐ - (↑ℤ (suc n) • x)
+    linear_ordered_add_comm_group_with_top-zsmul-neg' =
+        let instance ihR = IsOrderedRing.to_is_strict_ordered_ring R in
+        λ n x.
+          ind {motive = λ x. El (-⟨ n +1⟩ • x ≡ᵖ - (↑ℤ suc n • x))}
+            (λ x.
+              let h : -⟨ n +1⟩ • mk x ≡ - (↑ℤ suc n • mk x) =
+                sym (mk-zpow -⟨ n +1⟩ x)
+                ∙ ap mk (zpow-neg_succ x n ∙ ap (λ z. z ⁻¹) (pow-succ x n))
+                ∙ mk-inv (x ^ n * x)
+                ∙ ap (λ z. - z)
+                    (mk-mul (x ^ n) x
+                      ∙ ap (λ z. z + mk x) (ap mk (sym (zpow-nat_cast x n)) ∙ mk-zpow (↑ℤ n) x)
+                      ∙ sym (zsmul-succ' n (mk x))) in
+              in_eq h)
+            x
+
+    pub linear_ordered_add_comm_group_with_top-top-add' :
+        let instance i = mk-rat_cast-is_strict_ordered_ring R in
+        (x : ArchimedeanClass R) → ⊤ + x ≐ ⊤
+    linear_ordered_add_comm_group_with_top-top-add' =
+        let instance iorR = IsOrderedRing.to_is_strict_ordered_ring R in
+        λ _. in_eq (grind only (top-add {α = ArchimedeanClass R} _, El-prop))
+
+    pub linear_ordered_add_comm_group_with_top-neg-top : - ⊤ {α = ArchimedeanClass R} ≐ ⊤
+    linear_ordered_add_comm_group_with_top-neg-top =
+        in_eq (simp (← mk-inv, the (inv-zero {G₀ = R})))
+
+    pub linear_ordered_add_comm_group_with_top-add-neg_cancel_of_ne-top :
+        let instance i = mk-rat_cast-is_strict_ordered_ring R in
+        (x : ArchimedeanClass R) → x ≢ ⊤ → x + - x ≐ 𝟘
+    unfolding lift lift₂ mk ArchimedeanOrder.of Quotient.mk to_antisymmetrization
+    linear_ordered_add_comm_group_with_top-add-neg_cancel_of_ne-top =
+        let instance ihR = IsOrderedRing.to_is_strict_ordered_ring R in
+        λ x h.
+          ind
+            {motive = λ y.
+              El
+                (y ≢ᵖ ⊤ ⦃topα = OrderTop-to_top ⦃leα = _⦄ ⦃i = order_top {M = R}⦄⦄ →ᵖ y + - y ≡ᵖ 𝟘)}
+            (λ a.
+              in_all
+                λ k. in_eq (ap mk (mul-inv_cancel₀ λ e. out_not k (in_eq (mk-eq-top_iff.1 e)))))
+            x
+          ⬝ in_not λ e. h (
+              out_eq
+                ⦃c = coded {gM = Ring.to_add_comm_group} {oM = oR}
+                  {oamM = IsOrderedRing-to_is_ordered_add_monoid}⦄
+                e)
+
+    instance abbrev pub linear_ordered_add_comm_group_with_top :
+        LinearOrderedAddCommGroupWithTop (ArchimedeanClass R)
+    linear_ordered_add_comm_group_with_top =
+        let instance iorR = IsOrderedRing.to_is_strict_ordered_ring R in
+        record {
+          to_add_comm_monoid = add_comm_monoid;
+          to_linear_order = linear_order;
+          to_is_ordered_add_monoid = is_ordered_add_monoid;
+          to_order_top = order_top;
+          to_neg = has_neg;
+          to_sub = record { sub = SubNegMonoid.sub' };
+          to_zsmul = ZSMul.of_smul;
+          sub_eq_add_neg' = linear_ordered_add_comm_group_with_top-sub-eq-add-neg;
+          zsmul_zero'' = linear_ordered_add_comm_group_with_top-zsmul-zero';
+          zsmul_succ'' = unfold law in recode (zsmul-succ' {R = R});
+          zsmul_neg'' = linear_ordered_add_comm_group_with_top-zsmul-neg';
+          to_nontrivial = unfold law in nontrivial;
+          top_add'' = linear_ordered_add_comm_group_with_top-top-add';
+          neg_top' = linear_ordered_add_comm_group_with_top-neg-top;
+          add_neg_cancel_of_ne_top' =
+              linear_ordered_add_comm_group_with_top-add-neg_cancel_of_ne-top;
+        }
+
+    pub mk-div : (x y : R) → mk (x / y) ≡ mk x - mk y
+    mk-div x y =
+        let instance iorR = IsOrderedRing.to_is_strict_ordered_ring R in
+        ap mk (div-eq-mul-inv x y) ∙ mk-mul x _ ∙ ap (◌+◌ _) (mk-inv y) ∙ sym (sub-eq-add-neg _ _)
+
+    pub mk-rat_cast : {q : ℚ} (h : q ≢ 𝟘) → mk (ℚ↑ {R = R} q) ≡ 𝟘
+    unfolding DFunLike.coe
+    mk-rat_cast h =
+        let instance ihR = IsOrderedRing.to_is_strict_ordered_ring R in
+        simp (the (Rat.cast-one {α = R})) at (
+          mk-map_of_Archimedean
+            (OrderAddMonoidHom.mk (RingHom.to_add_monoid_hom (Rat.cast_hom R))
+              (Monotone.fold λ _ _. simp (Rat.cast-le, logic) tt))
+            h)
+
+  pub mk-rat_cast_nonneg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃fR : Field R⦄ ⦃orR : IsOrderedRing R⦄
+      (q : ℚ)
+      → 𝟘 ⦃i = has_zero ⦃sorR = mk-rat_cast-is_strict_ordered_ring R⦄⦄ ≤ mk (ℚ↑ q)
+  mk-rat_cast_nonneg {R} q =
+      or_elim (eq-or-ne q (# 0)) (λ e. rw (e, Rat.cast-zero {α = R}) le-top)
+        λ hn. rw (mk-rat_cast hn) (le_refl _)
+
+  pub mk-le-mk_iff_rat_cast {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : LinearOrder R⦄ ⦃fR : Field R⦄ ⦃orR : IsOrderedRing R⦄
+      {x y : R}
+      → mk x ≤ mk y ↔ ∃ λ (q : ℚ). 𝟘 < q × ℚ↑ q * ∣ y ∣ ≤ ∣ x ∣
+  unfolding DFunLike.coe
+  mk-le-mk_iff_rat_cast {R} {x} {y} =
+      let instance ihR = IsOrderedRing.to_is_strict_ordered_ring R in
+      simp (Rat.cast-pos, ∥∥₁_congr) at
+        (mk-le-mk_iff_DenselyOrdered {x = x} {y = y} (Rat.cast_hom R) Rat.cast-StrictMono)
+
+pub from ArchimedeanClass use
+    has_zero as ArchimedeanClass-has_zero, has_add as ArchimedeanClass-has_add,
+    has_smul_nat as ArchimedeanClass-has_smul_nat,
+    add_comm_magma as ArchimedeanClass-add_comm_magma,
+    add_comm_monoid as ArchimedeanClass-add_comm_monoid,
+    is_ordered_add_monoid as ArchimedeanClass-is_ordered_add_monoid,
+    linear_ordered_add_comm_monoid_with_top as ArchimedeanClass-linear_ordered_add_comm_monoid_with_top,
+    has_neg as ArchimedeanClass-has_neg, has_smul_int as ArchimedeanClass-has_smul_int,
+    linear_ordered_add_comm_group_with_top as ArchimedeanClass-linear_ordered_add_comm_group_with_top
 
 -- ── rulesets
-pub ruleset simps = (abs-one, abs-mul-abs_self, sq-abs, one-le-sq_iff_one-le-abs, abs-mul, abs-pow,
-    dvd-abs, sq-lt-one_iff_abs-lt-one, abs-dvd, sq-le-one_iff_abs-le-one, one-lt-sq_iff_one-lt-abs)
+pub ruleset simps = (ArchimedeanClass.mk-mul, ArchimedeanClass.mk-eq-zero_of_Archimedean,
+    ArchimedeanClass.order_hom-zero, ArchimedeanClass.mk-int_cast, ArchimedeanClass.mk-pow,
+    ArchimedeanClass.mk-zpow, ArchimedeanClass.mk-rat_cast, ArchimedeanClass.mk-inv,
+    ArchimedeanClass.mk-div, ArchimedeanClass.top-ne-zero, ArchimedeanClass.zero-ne-top,
+    ArchimedeanClass.mk-nat_cast, ArchimedeanClass.mk-of_nat, ArchimedeanClass.add_valuation_apply)

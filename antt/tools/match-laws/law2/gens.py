@@ -2,927 +2,2083 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# gens.py OUT SEED LIMIT PERFILE: families for the claim "what is admitted stays admitted under a substitution for the variables bound OUTSIDE a declaration".
-# Run by itself it writes the first grid; gensw.py imports it for the other sets.
-# A family: one base text (a declaration in a 'mod _ (..) where' block, or a 'where' helper) and its instances.
+# gensw.py OUT PERFILE WHAT : families for LAW 2 (substitution for the variables bound outside a declaration), as texts for antt.
+#   WHAT = old   the first grid of 28,030 families (gens.py's, the same numbering at seed 1), module blocks only
+#          wide  THE WIDENING, with hard shapes as seeds
+#          dim   outer dimensions and cofibrations
+#          own   wide's and dim's single functions, with a cofibration among their own arguments: the first, or the last
+# It writes TWO sister sets: OUT/v/<folder>/Lib.antt   THE VERDICTS: each family's base and its instances, as gens.py writes them;
+#                            OUT/e/<folder>/Lib.antt   THE TERMS: the same declarations marked 'abbrev', each with a renamed copy, and for each instance L three lines by 'rfl0':
+#                                 eFID-L : the instance's function ≡ the base's at σ (the law's second half) ; cFID-L : the base at σ ≡ its copy at σ ; qFID-L : the instance ≡ its copy  (two controls)
+# and OUT/meta.json: for each family its gap, shape, text and tags; for each instance the variable, the term, the way (t by text, d or D by a definition) and ITS TAGS, by which sort.py sorts a failure:
+#   x14: 'face' | 'call' | 'later' | 'plain'   σ gives an equation's type one element or makes it a record: THE EXCEPTION of section 1.4, and which of its three places the family was built for ('plain': none of them)
+#   nolaw: 'false-face'                         section 1.5: σ makes a face of Γ false
+#   k3: true                                    (no family today) beneath a formal hcom, box, cap, V, vin, vproj that spells a variable which a step removes: not claimed until the witness has arms for them (1.3, K3)
+#   blank: true                                 a body holds '_': it goes through the metavariable unifier, which is outside both laws (1.5)
+import collections
 import json
 import os
 import random
 import re
 import sys
 
-TOK = re.compile(r"(\s+|[(){}.;,])")
+try:
+    from . import gens as G
+except ImportError:  # run by its path
+    import gens as G
 
+words, par = G.words, G.par
 
-def toks(s):
-    return [t for t in TOK.split(s) if t != ""]
+EXTRA = """
+data IdR (A : Type 0) (a : A) : A → Type 0 where
+  rfl0 : IdR A a a
 
+data KL : Type 0 where
+  kl0 : KL
+  kl1 : ℕ → KL → KL
+data KV : ℕ → Type 0 where
+  kv0 : KV zero
+  kv1 : (m : ℕ) → ℕ → KV m → KV (suc m)
+data WI (A : Type 0) : ℕ → Type 0 where
+  wi0 : WI A zero
+  wi1 : (m : ℕ) → A → WI A m → WI A (suc m)
+  wi2 : (m : ℕ) → A → WI A (suc m)
+  wi3 : (m : ℕ) → WI A (suc m)
 
-def words(s):
-    return [t for t in toks(s) if not t.isspace()]
+data WJ (A : Type 0) : (n : ℕ) → WI A n → Type 0 where
+  wj1 : (m : ℕ) (x : A) (t : WI A m) → WJ A (suc m) (wi1 m x t)
+  wj2 : (m : ℕ) (x : A) → WJ A (suc m) (wi2 m x)
 
+data LA (A : Type 0) : Type 0 where
+  lnl : LA A
+  lcn : A → LA A → LA A
+data AL (A : Type 0) : LA A → Type 0 where
+  al : (l : LA A) → AL A l
+data TA (A : Type 0) : Type 0 where
+  tlf : A → TA A
+  ttp : TA A
+  tnd : TA A → TA A → TA A
+data AT (A : Type 0) : TA A → Type 0 where
+  atr : (t : TA A) → AT A t
 
-def rep_of(term):
-    return term if len(words(term)) == 1 else "(" + term + ")"
+data SG : Type 0 where
+  spt : SG
+  snx : SG → SG
+  slp : (i : 𝕀) → SG [ i = 0 ↦ spt | i = 1 ↦ spt ]
 
+abbrev idA : (A : Type 0) → A → A
+idA A a = a
 
-def subst(text, name, term):
-    r = rep_of(term)
-    return "".join(r if t == name else t for t in toks(text))
+abbrev tlA : (A : Type 0) → LA A → LA A
+tlA A lnl = lnl
+tlA A (lcn a l) = l
 
+abbrev kA : (A : Type 0) → A → A → A
+kA A a b = a
 
-def is_instance(base, inst, name, term):
-    # an independent walk over the two finished texts: equal token for token, but that each NAME stands as the term
-    b, i, r, j = toks(base), toks(inst), toks(rep_of(term)), 0
-    for t in b:
-        if t == name:
-            if i[j : j + len(r)] != r:
-                return False
-            j += len(r)
-        else:
-            if j >= len(i) or i[j] != t:
-                return False
-            j += 1
-    return j == len(i)
+abbrev hh : ℕ → ℕ → ℕ
+hh x y = (elim x as (λ _. ℕ → ℕ) [ zero ↦ λ n. n | suc _ ↦ λ n. suc n ]) y
 
+abbrev idf : ℕ → ℕ
+idf a = a
 
-TAU = {"N": "ℕ", "P": "ℕ × ℕ", "U": "⊤", "V": "oA", "S": "S1"}
+abbrev sucf : ℕ → ℕ
+sucf a = suc a
 
+abbrev kzf : ℕ → ℕ
+kzf a = zero
 
-def pre_sort(s):
-    PV = " (A : Type 0)" if s == "V" else ""
-    ta = " A" if s == "V" else ""
-    t = "A" if s == "V" else TAU[s]
-    tp = t if len(words(t)) == 1 else "(" + t + ")"
-    return f"""
-data H{s}{PV} : {tp} → Type 0 where
-  h{s} : (m : {t}) → H{s}{ta} m
+abbrev pdf : ℕ → ℕ
+pdf x = elim x as (λ _. ℕ) [ zero ↦ zero | suc n ↦ n ]
 
-data A{s}{PV} : {tp} → Type 0 where
-  a{s}0 : (m : {t}) → ℕ → A{s}{ta} m
-  a{s}1 : (m : {t}) → A{s}{ta} m → A{s}{ta} m
+abbrev hs : ℕ → S1 → S1
+hs n x = (elim x as (λ _. ℕ → S1) [ base ↦ λ _. base | loop i ↦ λ n′. (elim n′ as (λ _. (k : 𝕀) → S1 [ k = 0 ↦ base | k = 1 ↦ base ]) [ zero ↦ λ _. base | suc _ ↦ λ k. loop k ]) i ]) n
 
-data B{s}{PV} : {tp} → {tp} → Type 0 where
-  b{s}0 : (m k : {t}) → ℕ → B{s}{ta} m k
-  b{s}1 : (m k : {t}) → B{s}{ta} m k → B{s}{ta} m k
+abbrev sndf : ℕ → S1 → S1
+sndf n x = x
 
-data Bd{s}{PV} : {tp} → {tp} → Type 0 where
-  bd{s}0 : (m k : {t}) → ℕ → Bd{s}{ta} m k
-  bd{s}1 : (m : {t}) → Bd{s}{ta} m m
+abbrev kbf : ℕ → S1 → S1
+kbf n x = base
 
-data C{s}{PV} (p : {t}) : {tp} → Type 0 where
-  c{s}0 : (m : {t}) → ℕ → C{s}{ta} p m
-  c{s}1 : (m : {t}) → C{s}{ta} p m → C{s}{ta} p m
+data EE (T : Type 0) (t : T) : T → Type 0 where
+  ce : EE T t t
 
-data Cd{s}{PV} (p : {t}) : {tp} → Type 0 where
-  cd{s}0 : (m : {t}) → ℕ → Cd{s}{ta} p m
-  cd{s}1 : H{s}{ta} p → Cd{s}{ta} p p
+data E2 (T : Type 0) : T → T → ℕ → Type 0 where
+  c2 : (t : T) (k : ℕ) → E2 T t t (suc k)
 
-data D{s}{PV} (p : {t}) : Type 0 where
-  d{s}0 : H{s}{ta} p → D{s}{ta} p
-  d{s}1 : A{s}{ta} p → D{s}{ta} p → D{s}{ta} p
+data XX (F : Type 0) (G : ℕ → ℕ → F) : F → ℕ → ℕ → ℕ → Type 0 where
+  cx : (f f3 m : ℕ) → XX F G (G f f3) (suc f3) m m
 
-data E{s}{PV} (p : {t}) : Type 0 where
-  e{s}0 : {tp} → E{s}{ta} p
-  e{s}1 : (t : {t}) (i : 𝕀) → E{s}{ta} p [ i = 0 ↦ e{s}0 t | i = 1 ↦ e{s}0 p ]
+data WW (F : Type 0) : F → Type 0 where
+  w0 : (t : F) → WW F t
+  w1 : (t : F) → WW F t → WW F t
+
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
+
+data EF (F : ℕ → Type 0) : (y : ℕ) → F y → F y → Type 0 where
+  ef : (f : ℕ) (m : F (suc f)) → EF F (suc f) m m
+
+data EG (F : ℕ → Type 0) : (y : ℕ) → F y → Type 0 where
+  eg0 : (f : ℕ) (m : F f) → EG F f m
+  eg1 : (f : ℕ) (m : F f) → EG F f m → EG F f m
+
+abbrev Fc : ℕ → Type 0
+Fc _ = ℕ
+
+abbrev Ft : ℕ → Type 0
+Ft _ = ⊤
+
+abbrev Fr : ℕ → Type 0
+Fr n = R n
+
+abbrev Fp : ℕ → Type 0
+Fp _ = ℕ × ℕ
+
+abbrev Fu : ℕ → Type 0
+Fu _ = ℕ → ⊤
+
+abbrev Fz : ℕ → Type 0
+Fz n = elim n as (λ _. Type 0) [ zero ↦ ⊤ | suc _ ↦ ℕ ]
+
+abbrev Kc : S1 → Type 0
+Kc _ = ℕ
+
+abbrev Kt : S1 → Type 0
+Kt _ = ⊤
+
+abbrev Kn : S1 → Type 0
+Kn x = elim x as (λ _. Type 0) [ base ↦ ℕ | loop i ↦ ℕ ]
+
+abbrev Ku : S1 → Type 0
+Ku x = elim x as (λ _. Type 0) [ base ↦ ⊤ | loop i ↦ ⊤ ]
+
+abbrev KP : ((i : 𝕀) → Type 0 [ i = 0 ↦ ⊤ | i = 1 ↦ ⊤ ]) → S1 → Type 0
+KP p x = elim x as (λ _. Type 0) [ base ↦ ⊤ | loop i ↦ p i ]
+
+data D2 (s : S1) : Type 0 where
+  d0 : D2 s
+  d1 : D2 s
+
+data IS : S1 → Type 0 where
+  is0 : (s : S1) → ℕ → IS s
+
+data T2 : Type 0 where
+  pt : T2
+  lp : (i : 𝕀) → T2 [ i = 0 ↦ pt | i = 1 ↦ pt ]
+  lq : (i : 𝕀) → T2 [ i = 0 ↦ pt | i = 1 ↦ pt ]
+  surf : (i j : 𝕀) → T2 [ i = 0 ↦ lq j | i = 1 ↦ lq j | j = 0 ↦ lp i | j = 1 ↦ lp i ]
+
+abbrev hq : ℕ → T2 → S1
+hq n x = elim x as (λ _. S1) [ pt ↦ base | lp i ↦ hs n (loop i) | lq i ↦ base | surf i j ↦ hs n (loop i) ]
+
+abbrev kq : ℕ → T2 → S1
+kq n x = base
+
+data SU : Type 0 where
+  north : SU
+  south : SU
+  merid : (a : ℕ) (i : 𝕀) → SU [ i = 0 ↦ north | i = 1 ↦ south ]
+
+abbrev hm : ℕ → SU → S1
+hm n x = elim x as (λ _. S1) [ north ↦ base | south ↦ base | merid a i ↦ hs n (loop i) ]
+
+abbrev km : ℕ → SU → S1
+km n x = base
+
+data DK : ℕ → Type 0 where
+  dk : (k : ℕ) → DK k
+
+data E7 (g : ℕ → ℕ) : ℕ → ℕ → ℕ → Type 0 where
+  c7 : (k f : ℕ) → E7 g f (g f) k
+
+data E3 (g : ℕ → ℕ) : ℕ → ℕ → ℕ → Type 0 where
+  c3 : (f2 f : ℕ) → E3 g (suc f2) f (g f)
+
+abbrev hp : ℕ → ℕ × ℕ → ℕ × ℕ
+hp x z = (elim x as (λ _. ℕ × ℕ → ℕ × ℕ) [ zero ↦ λ w. w | suc _ ↦ λ w. (w.1 , w.0) ]) z
+
+data WP : ℕ × ℕ → Type 0 where
+  cw : (w : ℕ × ℕ) → WP w
+
+data Fz0 : ℕ → Type 0 where
+  fz : Fz0 zero
+
+abbrev hb : ℕ → ⊥ → ⊥
+hb x v = (elim x as (λ _. ⊥ → ⊥) [ zero ↦ λ w. w | suc _ ↦ λ w. w ]) v
+
+abbrev fst2 : ℕ → ℕ → ℕ
+fst2 a b = a
+
+abbrev snd2 : ℕ → ℕ → ℕ
+snd2 a b = b
+
+abbrev pd2 : ℕ → ℕ → ℕ
+pd2 a b = pdf a
+
+abbrev kz2 : ℕ → ℕ → ℕ
+kz2 a b = zero
 """
-
-
-PRE = (
-    """data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-record ⊤ : Type 0 where
-
-data ⊥ : Type 0 where
-
-record R (n : ℕ) : Type 0 where
-
-kI : 𝕀 → ℕ
-kI i = zero
-
-kF : 𝔽 → ℕ
-kF φ = zero
-
-data S1 : Type 0 where
-  base : S1
-  loop : (i : 𝕀) → S1 [ i = 0 ↦ base | i = 1 ↦ base ]
-"""
-    + "".join(pre_sort(s) for s in "NPUVS")
-    + """
-data FN : ℕ → Type 0 where
-  fN0 : FN zero
-  fN1 : (m : ℕ) → ℕ → FN m → FN (suc m)
-
-data GN : ℕ → ℕ → Type 0 where
-  gN0 : (m : ℕ) → GN m zero
-  gN1 : (m : ℕ) → GN m m → GN m (suc m)
-
-data ZN : ℕ → Type 0 where
-  zN0 : ZN zero
-
-data TN : ℕ → ℕ → ℕ → Type 0 where
-  tN0 : (m k j : ℕ) → TN (suc m) (suc k) (suc j)
-  tN1 : (m k : ℕ) → TN m k zero
-
-data LN (p : ℕ) : Type 0 where
-  lN0 : FN p → LN p
-
-data RN : (n : ℕ) → R n → Type 0 where
-  rN0 : (m : ℕ) (r : R m) → ℕ → RN m r
-  rN1 : (m : ℕ) (r : R m) → RN m r → RN m r
-
-data SN : (n : ℕ) → R n → Type 0 where
-  sN0 : (m : ℕ) → ℕ → SN m (record {})
-
-data FP : (ℕ × ℕ) → Type 0 where
-  fP0 : (a b : ℕ) → ℕ → FP (a , b)
-  fP1 : (a b : ℕ) → FP (a , b) → FP (a , b)
-
-data GP : (ℕ × ℕ) → Type 0 where
-  gP0 : (a : ℕ) → GP (a , a)
-
-data FU : ⊤ → Type 0 where
-  fU0 : ℕ → FU (record {})
-  fU1 : (m : ⊤) → FU m → FU (record {})
-"""
-)
-
-
-# a constructor: (name, fields, indices). A field: (variable, kind, indices of a recursive field). Kinds: x an index-sorted variable, n ℕ, r recursive,
-# a a field at A p, h a field at H p, f a field at FN p, w a field at R m, i a dimension. P0 is the first parameter as the match's type has it.
-def fams(s):
-    F = {
-        "A": (
-            0,
-            1,
-            [
-                (f"a{s}0", [("m", "x"), ("j", "n")], ["m"]),
-                (f"a{s}1", [("m", "x"), ("x", "r", ["m"])], ["m"]),
-            ],
-        ),
-        "B": (
-            0,
-            2,
-            [
-                (f"b{s}0", [("m", "x"), ("k", "x"), ("j", "n")], ["m", "k"]),
-                (
-                    f"b{s}1",
-                    [("m", "x"), ("k", "x"), ("x", "r", ["m", "k"])],
-                    ["m", "k"],
-                ),
-            ],
-        ),
-        "Bd": (
-            0,
-            2,
-            [
-                (f"bd{s}0", [("m", "x"), ("k", "x"), ("j", "n")], ["m", "k"]),
-                (f"bd{s}1", [("m", "x")], ["m", "m"]),
-            ],
-        ),
-        "C": (
-            1,
-            1,
-            [
-                (f"c{s}0", [("m", "x"), ("j", "n")], ["m"]),
-                (f"c{s}1", [("m", "x"), ("x", "r", ["m"])], ["m"]),
-            ],
-        ),
-        "Cd": (
-            1,
-            1,
-            [
-                (f"cd{s}0", [("m", "x"), ("j", "n")], ["m"]),
-                (f"cd{s}1", [("g", "h")], ["P0"]),
-            ],
-        ),
-        "D": (
-            1,
-            0,
-            [
-                (f"d{s}0", [("g", "h")], []),
-                (f"d{s}1", [("y", "a"), ("x", "r", [])], []),
-            ],
-        ),
-        "E": (
-            1,
-            0,
-            [(f"e{s}0", [("t", "x")], []), (f"e{s}1", [("t", "x"), ("i", "i")], [])],
-        ),
-    }
-    if s == "N":
-        F.update(
-            {
-                "F": (
-                    0,
-                    1,
-                    [
-                        ("fN0", [], ["zero"]),
-                        ("fN1", [("m", "x"), ("j", "n"), ("x", "r", ["m"])], ["suc m"]),
-                    ],
-                ),
-                "G": (
-                    0,
-                    2,
-                    [
-                        ("gN0", [("m", "x")], ["m", "zero"]),
-                        ("gN1", [("m", "x"), ("x", "r", ["m", "m"])], ["m", "suc m"]),
-                    ],
-                ),
-                "Z": (0, 1, [("zN0", [], ["zero"])]),
-                "T": (
-                    0,
-                    3,
-                    [
-                        (
-                            "tN0",
-                            [("m", "x"), ("k", "x"), ("j", "x")],
-                            ["suc m", "suc k", "suc j"],
-                        ),
-                        ("tN1", [("m", "x"), ("k", "x")], ["m", "k", "zero"]),
-                    ],
-                ),
-                "L": (1, 0, [("lN0", [("y", "f")], [])]),
-                "R": (
-                    0,
-                    2,
-                    [
-                        ("rN0", [("m", "x"), ("r", "w"), ("j", "n")], ["m", "r"]),
-                        (
-                            "rN1",
-                            [("m", "x"), ("r", "w"), ("x", "r", ["m", "r"])],
-                            ["m", "r"],
-                        ),
-                    ],
-                ),
-                "S": (0, 2, [("sN0", [("m", "x"), ("j", "n")], ["m", "record {}"])]),
-            }
-        )
-    if s == "P":
-        F.update(
-            {
-                "F": (
-                    0,
-                    1,
-                    [
-                        ("fP0", [("a", "n"), ("b", "n"), ("j", "n")], ["(a , b)"]),
-                        (
-                            "fP1",
-                            [("a", "n"), ("b", "n"), ("x", "r", ["(a , b)"])],
-                            ["(a , b)"],
-                        ),
-                    ],
-                ),
-                "G": (0, 1, [("gP0", [("a", "n")], ["(a , a)"])]),
-            }
-        )
-    if s == "U":
-        F.update(
-            {
-                "F": (
-                    0,
-                    1,
-                    [
-                        ("fU0", [("j", "n")], ["record {}"]),
-                        ("fU1", [("m", "x"), ("x", "r", ["m"])], ["record {}"]),
-                    ],
-                ),
-            }
-        )
-    return F
-
-
-FILLS = {
-    "A": ["X", "n", "K", "Q", "J", "M", "L"],
-    "B": ["Xn", "nX", "XY", "XX", "nk", "XK", "XJ"],
-    "Bd": ["Xn", "nX", "XY", "XX", "nk"],
-    "C": ["Xn", "nX", "XX", "XY", "XK", "Kn", "XJ", "XM", "XL", "Jn", "Mn", "Ln"],
-    "Cd": ["Xn", "nX", "XX", "XY"],
-    "D": ["X", "K", "Q", "J", "M", "L"],
-    "E": ["X", "K", "Q", "J", "M", "L"],
-    "F": ["X", "n", "K", "Q"],
-    "G": ["Xn", "nX", "XY", "X", "Q", "K"],
-    "Z": ["K", "X"],
-    "T": ["XYZ", "XnZ", "nXZ", "XXZ", "KYZ"],
-    "L": ["X", "K"],
-    "R": ["XW", "nw", "XE", "KE"],
-    "S": ["XW", "nw", "XE"],
+G.OUTER |= {"of", "oh", "og", "oF", "oG", "oK", "os", "og1", "og2", "om"}
+G.NEW |= {"ngm", "ngf", "ngh", "ngq", "nF", "nK", "nP", "nj"}
+G.LOCAL |= {
+    "nn",
+    "u",
+    "w",
+    "w2",
+    "f",
+    "f3",
+    "z",
+    "e",
+    "c",
+    "d",
+    "l",
+    "x0",
+    "x1",
+    "f0",
+    "f1",
+    "p",
+    "acc",
+    "n0",
+    "f2",
 }
+G.SYMS |= {"∨", "as"}
+PRE = G.PRE + EXTRA
+GL = G.globals_of(PRE)
+assert not (GL & (G.OUTER | G.NEW | G.LOCAL)), GL & (G.OUTER | G.NEW | G.LOCAL)
+assert not (G.LOCAL & (G.OUTER | G.NEW)) and not (G.OUTER & G.NEW)
 
-KFORM = {"N": "suc ox", "P": "(ox.1 , ox.0)", "S": "loop oi"}
-
-
-def fill_term(s, c, place0):
-    if c == "X":
-        return "ox"
-    if c == "Y":
-        return "oy"
-    if c == "n":
-        return "n"
-    if c == "k":
-        return "n2"
-    if c == "K":
-        return KFORM.get(s)
-    if c == "Q":
-        return "(oa , ob)" if s == "P" else None  # a pair of two outer variables at ℕ
-    if c == "Z":
-        return "zero"
-    if c == "W":
-        return "ow"
-    if c == "w":
-        return "r0"
-    if c == "E":
-        return "record {}"
-    if c == "J":
-        return "coe 0 oi (_. ℕ) ox" if s == "N" else None
-    if c == "M":
-        return "hcom 0 1 ox [ oφ ↦ _. ox ]" if s == "N" else None
-    if c == "L":
-        return "hcom 0 1 ox [ oi = 0 ↦ _. ox ]" if s == "N" else None
-    # three letters of the widening; no fill of the old grid has them
-    if c == "H":
-        return (
-            "hh oa n" if s == "N" else None
-        )  # a known function at an outer variable and an own binder
-    if c == "O":
-        return "of n" if s == "N" else None  # an outer function at an own binder
-    if c == "P":
-        return (
-            "hs nn ox" if s == "S" else None
-        )  # an outer point of the circle beneath a function that is stuck on an own binder at 'loop'
+# ---- the render is overheard, so that the sister set is made from the very pieces of the first ----
+CAP = []
+_render = G.render
 
 
-def par(t):
-    return (
-        t
-        if len(words(t)) == 1 or (t.startswith("(") and t.endswith(")"))
-        else "(" + t + ")"
-    )
+def cap(fid, lab, carrier, tele, blocks, above=""):
+    CAP.append((lab, carrier, tele, blocks, above))
+    return _render(fid, lab, carrier, tele, blocks, above)
 
 
-def head(t):
-    w = [x for x in words(t) if x != "("]
-    return w[0] if w and w[0] in ("zero", "suc") else None
+G.render = cap
+_tab_tele = G.tele_of
 
 
-FLAGS = {}
-GOALS = ["c", "o", "q", "i", "b", "e", "f", "g", "h"]
-FORMS = ["cl", "cr", "cn", "cm", "le", "lh", "ln", "lm", "te", "th", "tn", "tm"]
+def tele_w(s, text):
+    t = _tab_tele(s, text)
+    if "of" in words(text):
+        t = t + [("of", "ℕ → ℕ", "G")]
+    return t
 
 
-def mk_decl(s, fam, fill, goal, form):  # noqa: C901 (a branch for each goal and form)
-    F = fams(s)
-    if fam not in F:
-        return None
-    np_, ni, ctors = F[fam]
-    if len(fill) != np_ + ni:
-        return None
-    ta = " oA" if s == "V" else ""
-    terms = []
-    for c in fill:
-        t = fill_term(s, c, terms[0] if terms else None)
-        if t is None:
-            return None
-        terms.append(t)
-    P0 = terms[0] if np_ else None
-    idx = terms[np_:]
-    tau = TAU[s]
-    own = []
-    for c, t in zip(fill, terms, strict=False):
-        if c in "nk" and (t, tau) not in own:
-            own.append((t, tau))
-        if c == "w":
-            own.append((t, "R " + par(terms[0])))
-        if c in "HO" and ("n", tau) not in own:
-            own.append(("n", tau))
-        if c == "P" and ("nn", "ℕ") not in own:
-            own.append(("nn", "ℕ"))
-    outer_terms = [t for c, t in zip(fill, terms, strict=False) if c in "XYKQJMLHOP"]
-    ot = outer_terms[0] if outer_terms else "ox"
-    H = f"H{s}{ta}"
-    h = f"h{s}"
-    if goal == "c":
-        G = "ℕ"
-    elif goal in "oq":
-        G = f"{H} {par(ot)}"
-    elif goal == "e":
-        G = "(j3 : 𝕀) → S1 [ j3 = 0 ↦ loop oi ]"
-    elif goal == "f":
-        G = "[ oφ ] → ℕ"
-    elif goal == "g":
-        G = "HN (hcom 0 1 o0 [ oφ ↦ _. o0 ])"
-    elif goal == "h":
-        G = "HN (hcom 0 1 o0 [ oi = 0 ↦ _. o0 ])"
-    else:
-        if not ni:
-            return None
-        G = f"{H} {par(idx[0])}"
-    if goal == "q":
-        own.append(("q", G))
-    if not any(c in "XYKQWJMLHOP" for c in fill) and goal not in "oqefgh":
-        return None
-    ST = f"{fam}{s}{ta} " + " ".join(par(t) for t in terms)
-
-    def inst(t):
-        return t.replace("P0", P0) if P0 else t
-
-    def possible(c):
-        return not any(
-            head(inst(a)) and head(b) and head(inst(a)) != head(b)
-            for a, b in zip(c[2], idx, strict=False)
-        )
-
-    mode = form[1]
-    live = [c for c in ctors if possible(c)]
-    # does a case's index equation bear on a bare outer variable otherwise than by giving it to a variable of the constructor's? (by shape, not by antt)
-    flag = set()
-    fidx = fill[np_:]
-    for c in live:
-        fv = [x[0] for x in c[1]]
-        for pl, (a, fc) in enumerate(zip(c[2], fidx, strict=False)):
-            if fc not in "XYW":
-                continue
-            if a == "P0":
-                flag.add("same" if P0 == idx[pl] else "param")
-            elif a not in fv:
-                flag.add("con")
-            else:
-                for p2, a2 in enumerate(c[2]):
-                    if p2 != pl and a2 == a:
-                        if fidx[p2] in "nkw":
-                            pass
-                        elif idx[p2] == idx[pl]:
-                            flag.add("same")
-                        elif fidx[p2] in "XYW":
-                            flag.add("rep")
-                        else:
-                            flag.add("con")
-    if (
-        mode == "m"
-        and np_
-        and fill[0] in "XY"
-        and any(x[1] == "f" for c in live for x in c[1])
-    ):
-        flag.add("con")
-    FLAGS[(s, fam, fill, form)] = sorted(flag)
-
-    def pat(c, repl=None, hyp=False):
-        ps = []
-        for f in c[1]:
-            if repl and f[0] == repl[0]:
-                ps.append(repl[1])
-            elif hyp and f[1] == "r":
-                ps.append(f"({f[0]} → ih)")
-            else:
-                ps.append(f[0])
-        return " ".join([c[0]] + ps)
-
-    def body(c, hyp=None, call=None):
-        rec = hyp or call
-        if goal == "c":
-            return (f"suc {hyp}" if hyp else f"suc ({call})") if rec else "zero"
-        if goal == "o":
-            return rec or f"{h} {par(ot)}"
-        if goal == "q":
-            return rec or "q"
-        if goal == "e":
-            return rec or "λ j3. loop oi"
-        if goal == "f":
-            return rec or "[ oφ ↦ zero ]"
-        if goal == "g":
-            return rec or "hN (hcom 0 1 o0 [ oφ ↦ _. o0 ])"
-        if goal == "h":
-            return rec or "hN (hcom 0 1 o0 [ oi = 0 ↦ _. o0 ])"
-        rf = [f for f in c[1] if f[1] == "r"]
-        if rec and rf and rf[0][2][:1] == c[2][:1]:
-            return rec
-        if goal == "b":
-            return f"{h} _"
-        return f"{h} {par(inst(c[2][0]))}"
-
-    def fresh(c):
-        return (c[0], [(f[0] + "2",) + tuple(f[1:]) for f in c[1]], c[2])
-
-    cases = []
-    used = False
-    for c in live:
-        rf = [f for f in c[1] if f[1] == "r"]
-        if mode == "h" and rf:
-            used = True
-            cases.append((pat(c, hyp=True), body(c, hyp="ih")))
-        elif mode == "r" and rf:
-            used = True
-            args = []
-            for ((nm, _),) in zip(own, strict=False):
-                if nm == "q":
-                    args.append("q")
-                    continue
-                if nm not in terms:
-                    args.append(nm)
-                    continue  # an own binder that stands only inside a fill's term
-                pl = terms.index(nm)
-                args.append(nm if pl < np_ else par(rf[0][2][pl - np_]))
-            cases.append((pat(c), body(c, call=" ".join(["@"] + args + [rf[0][0]]))))
-        elif mode == "n" and not used and any(f[1] == "n" for f in c[1]):
-            used = True
-            f = [f for f in c[1] if f[1] == "n"][-1]
-            cases.append((pat(c, (f[0], "zero")), body(c)))
-            cases.append((pat(c, (f[0], "(suc j2)")), body(c)))
-        elif mode == "m" and not used and any(f[1] in "rahf" for f in c[1]):
-            used = True
-            f = [f for f in c[1] if f[1] in "rahf"][0]
-            if f[1] == "r":
-                alts = ctors
-            elif f[1] == "a":
-                alts = F["A"][2]
-            elif f[1] == "f":
-                alts = F["F"][2]
-            else:
-                alts = [(h, [("m", "x")], ["m"])]
-            for a in alts:
-                a2 = fresh(a)
-                cases.append((pat(c, (f[0], par(pat(a2)))), body(c)))
-        else:
-            cases.append((pat(c), body(c)))
-    if mode in "hrnm" and not used:
-        return None
-    names = " ".join(n for n, _ in own)
-    bs = "".join(f"({n} : {t}) " for n, t in own)
-    sig = f"@ : {bs}{'→ ' if own else ''}{ST} → {G}"
-    sp = (" " + names) if names else ""
-    if form[0] == "c":
-        if not cases:
-            return None
-        lines = [f"@{sp} {par(p)} = {b}" for p, b in cases]
-    else:
-        arms = " | ".join(f"{p} ↦ {b}" for p, b in cases)
-        br = f"[ {arms} ]" if cases else "[ ]"
-        lines = [f"@{sp} v = elim v {br}" if form[0] == "l" else f"@{sp} = elim {br}"]
-    return "\n".join([sig] + lines)
-
-
-OUTER = {"o0", "oA", "ox", "oy", "oa", "ob", "ow", "oi", "oj", "oφ"}
-NEW = {"ny", "nz", "ng", "np", "ngp", "ngu", "ngv", "ngw", "ngs", "ni"}
-LOCAL0 = [
-    "m",
-    "k",
-    "j",
-    "x",
-    "y",
-    "g",
-    "t",
-    "i",
-    "a",
-    "b",
-    "r",
-    "n",
-    "n2",
-    "r0",
-    "q",
-    "v",
-    "ih",
-    "j3",
-    "s",
+G.INST["G"] = [
+    ("g1", "idf", []),
+    ("g2", "sucf", []),
+    ("g3", "kzf", []),
+    ("g4", "pdf", []),
+    ("g5", "hh ny", [("ny", "ℕ")]),
+    ("n1", "ngf ny", [("ngf", "ℕ → ℕ → ℕ"), ("ny", "ℕ")]),
 ]
-LOCAL = set(LOCAL0) | {l + "2" for l in LOCAL0}
-SYMS = set(
-    ": → ( ) = ↦ | [ ] elim λ . , _ Type 0 1 𝕀 𝔽 × record { } ; @ coe hcom".split()
-)
+ONE = {
+    "⊤",
+    "ℕ × ℕ",
+    "ℕ → ⊤",
+    "R o0",
+}  # what gives a type one element, or makes it a record (a pair type has η)
 
 
-def globals_of(pre):
-    g = set()
-    for l in pre.split("\n"):
-        m = re.match(r"^(?:data|record|abbrev)?\s*(\S+)(?: \(.*\))? :", l)
-        if m:
-            g.add(m.group(1))
-    return g
-
-
-def tele_of(s, text):
-    tab = [
-        ("oA", "Type 0", "T"),
-        ("ox", TAU[s], s),
-        ("oy", TAU[s], s),
-        ("oa", "ℕ", "N"),
-        ("ob", "ℕ", "N"),
-        ("ow", "R ox", "W"),
-        ("oi", "𝕀", "I"),
-        ("oj", "𝕀", "I"),
-        ("oφ", "𝔽", "C"),
-    ]
-    need = set(words(text)) & OUTER
-    for _ in range(3):
-        for n, t, _k in tab:
-            if n in need:
-                need |= set(words(t)) & OUTER
-    return [e for e in tab if e[0] in need]
-
-
-INST = {
-    "N": [
-        ("c1", "zero", []),
-        ("c2", "suc zero", []),
-        ("k1", "suc ny", [("ny", "ℕ")]),
-        ("n1", "ng ny", [("ng", "ℕ → ℕ"), ("ny", "ℕ")]),
-        ("n2", "np.0", [("np", "ℕ × ℕ")]),
-    ],
-    "P": [
-        ("c1", "zero , suc zero", []),
-        ("k1", "ny , nz", [("ny", "ℕ"), ("nz", "ℕ")]),
-        ("k2", "suc ny , zero", [("ny", "ℕ")]),
-        ("n1", "ngp ny", [("ngp", "ℕ → ℕ × ℕ"), ("ny", "ℕ")]),
-    ],
-    "U": [("c1", "record {}", []), ("n1", "ngu ny", [("ngu", "ℕ → ⊤"), ("ny", "ℕ")])],
-    "V": [("n1", "ngv ny", [("ngv", "ℕ → oA"), ("ny", "ℕ")])],
-    "S": [
-        ("c1", "base", []),
-        ("k1", "loop ni", [("ni", "𝕀")]),
-        ("n1", "ngs ny", [("ngs", "ℕ → S1"), ("ny", "ℕ")]),
-    ],
-    "W": [
-        ("c1", "record {}", []),
-        ("n1", "ngw ny", [("ngw", "ℕ → R ox"), ("ny", "ℕ")]),
-    ],
-    "T": [
-        ("t1", "⊤", []),
-        ("t2", "ℕ × ℕ", []),
-        ("t3", "ℕ → ⊤", []),
-        ("t4", "ℕ", []),
-        ("t5", "R o0", []),
-    ],
-    "I": [("d0", "0", []), ("d1", "1", [])],
-    "C": [
-        ("f1", "0 = 0", []),
-        ("f2", "ni = ni", [("ni", "𝕀")]),
-        ("e1", "0 = 1", []),
-        ("n1", "ni = 0", [("ni", "𝕀")]),
-    ],
-}
-SAME = {"oy": "ox", "ob": "oa", "oj": "oi"}
-
-
-def instances(tele, decl):
-    names = [e[0] for e in tele]
-    out = []
-    for n, t, k in tele:
-        L = list(INST[k])
-        if n in SAME and SAME[n] in names:
-            L.append(("v1", SAME[n], []))
-        for lab, term, new in L:
-            if k == "I" and re.search(r"(?<!\S)" + n + " = " + term + r"(?!\S)", decl):
-                lab = "f" + lab  # a face of the text is made true
-            out.append((n, lab, term, new))
-    return out
-
-
-def new_tele(tele, n, term, new):
-    out = []
-    seen = False
-    for e in tele:
-        if e[0] == n:
-            seen = True
-            out += [(a, b, "") for a, b in new]
-        else:
-            out.append((e[0], subst(e[1], n, term) if seen else e[1], e[2]))
-    return out
-
-
-def check_scope(tele, decl, extra=()):
-    sc = {"o0"}
-    for n, t, _ in tele:
-        assert (set(words(t)) & (OUTER | NEW)) <= sc, ("telescope", tele)
-        sc.add(n)
-    assert (set(words(decl)) & (OUTER | NEW)) <= sc | set(extra), ("scope", tele, decl)
-
-
-def render(fid, lab, carrier, tele, blocks, above=""):
-    return above + render0(fid, lab, carrier, tele, blocks)
-
-
-def render0(fid, lab, carrier, tele, blocks):
-    tl = "(o0 : ℕ)" + "".join(f" ({n} : {t})" for n, t, _ in tele)
-    body = "\n".join(blocks)
-    if carrier == "M":
-        return (
-            f"mod _ {tl} where\n" + "\n".join("  " + l for l in body.split("\n")) + "\n"
-        )
-    nm = " ".join(["o0"] + [n for n, _, _ in tele])
-    return (
-        f"W{fid}-{lab} : {tl} → ℕ\nW{fid}-{lab} {nm} = zero\n  where\n"
-        + "\n".join("    " + l for l in body.split("\n"))
-        + "\n"
-    )
-
-
-def witness(name, ty, kind, term):
-    if kind == "I":
-        return f"{name} : ℕ\n{name} = kI {rep_of(term)}"
-    if kind == "C":
-        return f"{name} : ℕ\n{name} = kF {rep_of(term)}"
-    return f"{name} : {ty}\n{name} = {rep_of(term)}"
-
-
-def family(fid, s, carrier, decl, G):
-    for w in words(decl):
-        assert w in LOCAL or w in OUTER or w in G or w in SYMS, (
-            "unclassified token",
-            w,
-            decl,
-        )
-    assert not (set(words(decl)) & NEW)
-    tele = tele_of(s, decl)
-    check_scope(tele, decl)
-    assert any(e[0] in words(decl) for e in tele)
+def eq_text(fid, parts):
+    # parts: G.family's; CAP: what it rendered, in the same order (module blocks only)
+    caps = [c for c in CAP if c[1] == "M"]
+    assert len(caps) == len(parts), (len(caps), len(parts))
+    ind = lambda t: "\n".join("  " + l for l in t.split("\n"))
+    ab = lambda d: "abbrev " + d
+    tl = lambda tele: "(o0 : ℕ)" + "".join(f" ({n} : {t})" for n, t, _ in tele)
+    _, _, tb, bb, _ = caps[0]
+    gb, hb = f"g{fid}-b", f"h{fid}-b"
     out = [
-        ("b", render(fid, "b", carrier, tele, [decl.replace("@", f"g{fid}-b")]), None)
+        f"mod _ {tl(tb)} where\n"
+        + ind(ab(bb[-1]))
+        + "\n"
+        + ind(ab(bb[-1].replace(gb, hb)))
+        + "\n"
     ]
-    for n, lab, term, new in instances(tele, decl):
-        if n not in words(decl) and not any(n in words(e[1]) for e in tele):
-            continue
-        ty, kind = [(e[1], e[2]) for e in tele if e[0] == n][0]
-        nt = new_tele(tele, n, term, new)
-        v = n[1:]
-        # by text
-        d = subst(decl, n, term)
-        assert is_instance(decl, d, n, term)
-        check_scope(nt, d)
-        L = f"{v}{lab}t"
-        if carrier == "M":
-            out.append(
-                (
-                    L,
-                    render(
-                        fid,
-                        L,
-                        carrier,
-                        nt,
-                        [
-                            witness(f"w{fid}-{L}", ty, kind, term),
-                            d.replace("@", f"g{fid}-{L}"),
-                        ],
-                    ),
-                    (n, lab, term, "t"),
+    for (L, _, sub), (lab, _, nt, bl, above) in zip(parts[1:], caps[1:], strict=False):
+        assert L == lab
+        n, _, term, way = sub
+        act = (
+            term
+            if way == "t"
+            else f"x{fid}-{L}"
+            if way == "d"
+            else above.split("\n")[1].split(" = ")[0]
+        )
+        args = " ".join(["o0"] + [G.rep_of(act) if e[0] == n else e[0] for e in tb])
+        d = bl[-1]
+        gi, ii = f"g{fid}-{L}", f"i{fid}-{L}"
+        ty = d.split("\n")[1 if d.startswith("mutual\n") else 0].split(" : ", 1)[
+            1
+        ]  # (a block of functions: the question is asked of its first member)
+        px = ""
+        m = re.match(
+            r"^(\[ [^\]]* \] → )(.*)$", ty
+        )  # a match under a face: '[ φ ] → T' is no type of Type 0, so the question is asked under the face: '[ φ ] → IdR (T) …' (a proof is never written)
+        if m:
+            px, ty = m.group(1), m.group(2)
+        ls = list(bl[:-1]) + [ab(d), ab(d.replace(gi, ii))]
+        for k, a, b in (
+            ("e", gi, f"({gb} {args})"),
+            ("c", f"({gb} {args})", f"({hb} {args})"),
+            ("q", gi, ii),
+        ):
+            if POINTWISE[0]:
+                pre_, res = ty.rsplit(" → ", 1)
+                nm_ = " ".join(
+                    n_
+                    for grp in re.findall(r"\(([^:()]+) : ", pre_)
+                    for n_ in grp.split()
                 )
-            )
-        else:
-            # antt reports a 'where' helper under its enclosing function's name, so the witness stands in a block of its own above
-            wt = (
-                render(fid, L, "M", nt, [witness(f"w{fid}-{L}", ty, kind, term)]) + "\n"
-            )
-            out.append(
-                (
-                    L,
-                    render(
-                        fid, L, carrier, nt, [d.replace("@", f"g{fid}-{L}")], above=wt
-                    ),
-                    (n, lab, term, "t"),
-                )
-            )
-        if kind in "IC":
-            continue  # 'a signature must be a type, not 𝕀, 𝔽 or [φ]' (run): no definition can stand for a dimension or a face
-        # by definition
-        L = f"{v}{lab}d"
-        dn = f"x{fid}-{L}"
-        d = subst(decl, n, dn)
-        assert is_instance(decl, d, n, dn)
-        check_scope(nt, d, [dn])
-        later = any(n in words(e[1]) for e in tele)
-        if carrier == "M" and not later:
-            df = f"abbrev {dn} : {ty}\n{dn} = {rep_of(term)}"
-            out.append(
-                (
-                    L,
-                    render(fid, L, carrier, nt, [df, d.replace("@", f"g{fid}-{L}")]),
-                    (n, lab, term, "d"),
-                )
-            )
-        else:
-            # a 'where' block takes no 'abbrev', and a later parameter's type may name the variable: the definition stands above the block,
-            # as a function of the parameters before it and of the new ones, and the text has its call
-            use = (set(words(ty)) | set(words(term))) & OUTER
-            for e in reversed(tele):
-                if e[0] in use:
-                    use |= set(words(e[1])) & OUTER
-            pre = (
-                ([("o0", "ℕ", "")] if "o0" in use else [])
-                + [e for e in tele[: [e[0] for e in tele].index(n)] if e[0] in use]
-                + [(a, b, "") for a, b in new]
-            )
-            if kind in "IC" and pre:
-                continue  # the grammar of a dimension or a face has no call: this instance cannot be made by definition
-            bs = "".join(f"({a} : {b}) " for a, b, _ in pre)
-            call = " ".join([dn] + [a for a, _, _ in pre])
-            df = f"abbrev {dn} : {bs}{'→ ' if pre else ''}{ty}\n{call} = {rep_of(term)}\n\n"
-            d = subst(decl, n, call)
-            assert is_instance(decl, d, n, call)
-            nt3 = new_tele(tele, n, call, new)
-            check_scope(
-                [(a, " ".join(w for w in words(b) if w != dn), c) for a, b, c in nt3],
-                d,
-                [dn],
-            )
-            out.append(
-                (
-                    L,
-                    render(
-                        fid, L, carrier, nt3, [d.replace("@", f"g{fid}-{L}")], above=df
-                    ),
-                    (n, lab, term, "D"),
-                )
-            )
-    return out
+                ls += [
+                    f"{k}{fid}-{L} : {px}{pre_} → IdR ({res}) ({a} {nm_}) ({b} {nm_})",
+                    f"{k}{fid}-{L} {nm_} = rfl0",
+                ]
+                continue
+            if OWN in ty:
+                over, names, res = named_binders(ty)
+                ls += [
+                    f"{k}{fid}-{L} : {over} → IdR ({res}) ({a} {names}) ({b} {names})",
+                    f"{k}{fid}-{L} {names} = rfl0",
+                ]
+                continue
+            ls += [f"{k}{fid}-{L} : {px}IdR ({ty}) {a} {b}", f"{k}{fid}-{L} = rfl0"]
+        out.append(above + f"mod _ {tl(nt)} where\n" + ind("\n".join(ls)) + "\n")
+    return "\n".join(out)
 
 
-def main():
-    out, seed, limit, per = (
-        sys.argv[1],
-        int(sys.argv[2]),
-        int(sys.argv[3]),
-        int(sys.argv[4]),
+POINTWISE = [
+    False
+]  # set by dim() for a family with a binder at a pretype: the term question is then asked at open arguments, one by one
+FAMS = []  # (meta, verdict text, term text)
+OWN = "(sφ : 𝔽) → "
+WITH_OWN = [False]  # set by own()
+
+
+def at_the_top(text, sep):
+    parts, depth, start = [], 0, 0
+    for i, c in enumerate(text):
+        depth += (c in "([{") - (c in ")]}")
+        if depth == 0 and i >= start and text.startswith(sep, i):
+            parts.append(text[start:i])
+            start = i + len(sep)
+    return parts + [text[start:]]
+
+
+def named_binders(ty):
+    # The binders of ty up to the cofibration, each with a name; those names; and the type after them.
+    parts = at_the_top(ty, " → ")
+    upto = parts.index(OWN.removesuffix(" → ")) + 1
+    over, names = [], []
+    for n, part in enumerate(parts[:upto]):
+        tops = [re.match(r"\(([^:()]+) : ", g) for g in at_the_top(part, " ")]
+        if all(tops):
+            names += [x for m in tops for x in m.group(1).split()]
+            over.append(part)
+        else:
+            names.append(f"a{n}")
+            over.append(f"(a{n} : {part})")
+    return " → ".join(over), " ".join(names), " → ".join(parts[upto:])
+
+
+def with_own(decl, last):
+    # None: a block, or a function under a face. The cofibration goes last only where no clause calls the function or leaves an argument to its body.
+    head, rest = decl.split("\n", 1)
+    if not head.startswith("@ : ") or head.startswith("@ : ["):
+        return None
+    before, result = head.rsplit(" → ", 1) if " → " in head else (None, None)
+    clauses = [c.split(" = ", 1) for c in rest.split("\n")]
+    if last and before and "→ [" not in head and all(len(c) == 2 for c in clauses):
+        moved = f"{before} → {OWN}{result}"
+        if OWN.removesuffix(" → ") in at_the_top(moved[4:], " → "):
+            many = len(named_binders(moved[4:])[1].split())
+            whole = lambda c: len(at_the_top(c[0], " ")) == many and "@" not in words(
+                c[1]
+            )
+            if all(map(whole, clauses)):
+                rest = "\n".join(f"{left} sφ = {right}" for left, right in clauses)
+                return f"{moved}\n{rest}"
+    return head.replace("@ : ", "@ : " + OWN) + "\n" + rest.replace("@", "@ sφ")
+
+
+def add(gap, s, decl, shape, tagf, tele=None, insts=None, above=""):
+    fid = len(FAMS)
+    if WITH_OWN[0]:
+        decl = with_own(decl, fid % 2)
+        if decl is None:
+            return
+    CAP.clear()
+    G.tele_of = (lambda s_, t_: tele) if tele is not None else tele_w
+    keep = G.instances
+    if insts is not None:
+        G.instances = lambda t_, d_: [i[:4] for i in insts]
+    try:
+        parts = G.family(fid, s, "M", decl, GL)
+    finally:
+        G.instances = keep
+    P = [dict(label="b")]
+    mpx = re.match(r"^@ : \[ ([^\]]*) \] → ", decl)
+    for L, _, sub in parts[1:]:
+        t = dict(tagf(sub))
+        t.pop("nolaw", None)
+        # 1.5: σ makes a face OF Γ false: the face that the declaration stands under, evaluated at σ (a cofibration variable that stands only in a system is no face of Γ)
+        if mpx and all(
+            a.strip(" ()") in ("0 = 1", "1 = 0")
+            for a in G.subst(mpx.group(1), sub[0], sub[2]).split("∨")
+        ):
+            t["nolaw"] = "false-face"
+        P.append(dict(label=L, sub=sub, tag=t))
+    # 'hcom': a FORMAL hcom in the MATCHED type (fills M and L). It spells only Γ, so no witness is wanted and the law is owed: a mark for the tables, NO excuse. A family whose hcom spells a variable that a step removes would tag its instances k3.
+    k3 = any(c in "ML" for c in shape.get("fill", ""))
+    blank = any(
+        " _" in l.split(" = ", 1)[-1].replace("_.", "") for l in decl.split("\n")[1:]
     )
-    want = {}
-    for a in sys.argv[5:]:
-        x, y = a.split(":")
-        want.setdefault(int(x), set()).add(y)
-    G = globals_of(PRE)
-    assert not (G & (OUTER | NEW | LOCAL)), G & (OUTER | NEW | LOCAL)
-    assert not (LOCAL & (OUTER | NEW)) and not (OUTER & NEW)
+    FAMS.append(
+        (
+            dict(
+                fid=fid,
+                gap=gap,
+                s=s,
+                decl=decl,
+                k3=k3,
+                blank=blank,
+                cub=bool(
+                    set(words(decl))
+                    & {"oi", "oj", "oφ", "loop", "S1", "T2", "oK", "os", "𝕀"}
+                ),
+                parts=P,
+                **shape,
+            ),
+            above + "\n".join(p[1] for p in parts),
+            above + eq_text(fid, parts),
+        )
+    )
+
+
+def tag_grid(s):
+    def f(sub):
+        n, lab, term, way = sub
+        t = {}
+        if n == "oA" and term in ONE:
+            t["x14"] = "plain"
+        if lab.startswith("e"):
+            t["nolaw"] = "false-face"
+        return t
+
+    return f
+
+
+def old():
     shapes = []
     seen = set()
     for s in "NPUVS":
-        for fam in fams(s):
-            for fill in FILLS[fam]:
-                for goal in GOALS:
-                    for form in FORMS:
-                        d = mk_decl(s, fam, fill, goal, form)
+        for fam in G.fams(s):
+            for fill in G.FILLS[fam]:
+                for goal in G.GOALS:
+                    for form in G.FORMS:
+                        d = G.mk_decl(s, fam, fill, goal, form)
                         if d is None or (s, d) in seen:
                             continue
                         seen.add((s, d))
                         for carrier in "MW":
                             shapes.append((s, fam, fill, goal, form, carrier, d))
-    total = len(shapes)
-    random.Random(seed).shuffle(shapes)
-    if limit:
-        shapes = shapes[:limit]
+    random.Random(1).shuffle(shapes)
     cub = lambda sh: sh[0] == "S" or bool(set(words(sh[6])) & {"oi", "oj", "oφ"})
-    shapes.sort(
-        key=lambda sh: (cub(sh),)
-    )  # a stable sort: the cubical families in files of their own
-    meta = []
-    files = {}
-    cnt = {False: 0, True: 0}
-    for fid, sh in enumerate(shapes):
-        s, fam, fill, goal, form, carrier, d = sh
-        c = cub(sh)
-        folder = ("q" if c else "p") + "%04d" % (cnt[c] // per)
-        cnt[c] += 1
-        if want and fid not in want:
-            continue
-        parts = family(fid, s, carrier, d, G)
-        files.setdefault(folder, []).append("\n".join(p[1] for p in parts))
-        meta.append(
-            dict(
-                fid=fid,
-                folder=folder,
-                s=s,
-                fam=fam,
-                fill=fill,
-                goal=goal,
-                form=form,
-                carrier=carrier,
-                decl=d,
-                flag=FLAGS[(s, fam, fill, form)],
-                parts=[dict(label=p[0], n=len(p[1]), sub=p[2]) for p in parts],
+    shapes.sort(key=lambda sh: (cub(sh),))
+    for ofid, (s, fam, fill, goal, form, carrier, d) in enumerate(shapes):
+        if carrier == "M":
+            add(
+                "old",
+                s,
+                d,
+                dict(
+                    fam=fam,
+                    fill=fill,
+                    goal=goal,
+                    form=form,
+                    oldfid=ofid,
+                    flag=G.FLAGS[(s, fam, fill, form)],
+                ),
+                tag_grid(s),
+            )
+
+
+WF = {
+    "A": ["H", "O"],
+    "B": ["Hn", "nH", "On", "nO", "HX", "XH", "HH", "OO"],
+    "Bd": ["Hn", "nH", "On", "nO", "HX", "XH", "OX"],
+    "C": ["XH", "Hn", "nH", "XO", "On"],
+    "Cd": ["Hn", "nH", "On", "nO", "HX", "XH", "HH"],
+    "D": ["H", "O"],
+    "E": ["H", "O"],
+    "F": ["H", "O"],
+    "G": ["Hn", "nH", "On", "nO", "HX", "XH"],
+    "Z": ["H", "O"],
+    "T": ["HnZ", "nHZ", "OnZ", "HXZ"],
+    "L": ["H", "O"],
+}
+WS = {
+    "A": ["P"],
+    "B": ["PX", "XP", "PP"],
+    "Bd": ["PX", "XP", "PP"],
+    "C": ["XP", "PX"],
+    "Cd": ["PX", "XP", "PP"],
+    "D": ["P"],
+    "E": ["P"],
+}
+PREFIX = [
+    ("φ", "[ oφ ] → "),
+    ("i", "[ oi = 0 ] → "),
+    ("v", "[ (oi = 0) ∨ (oj = 0) ] → "),
+    ("w", "[ (oi = 0) ∨ oφ ] → "),
+]
+
+
+def wide():  # noqa: C901 (a list of grids of texts)
+    seen = set()
+
+    def grid(gap, s, fills, goals, pre=None):
+        for fam, FL in fills.items():
+            for fill in FL:
+                for goal in goals:
+                    for form in G.FORMS:
+                        d = G.mk_decl(s, fam, fill, goal, form)
+                        if d is None:
+                            continue
+                        for pk, px in pre or [("", "")]:
+                            d2 = d.replace("@ : ", "@ : " + px, 1)
+                            if (s, d2) in seen:
+                                continue
+                            seen.add((s, d2))
+                            add(
+                                gap,
+                                s,
+                                d2,
+                                dict(
+                                    fam=fam, fill=fill, goal=goal, form=form, prefix=pk
+                                ),
+                                tag_grid(s),
+                            )
+
+    # GAP 1: an outer function, or a known function at an outer variable, applied to one of the declaration's own binders
+    grid("fun", "N", WF, ["c", "o", "i", "b"])
+    # GAP 3a: an outer point of the circle beneath a function that is stuck on an own binder
+    grid("point", "S", WS, ["c", "o", "i"])
+    # GAP 3c: a match under a cofibration variable, a face, a disjunction
+    grid(
+        "under",
+        "N",
+        {
+            "A": ["X", "n", "K", "M", "L"],
+            "B": ["Xn", "XY", "XX"],
+            "Bd": ["Xn", "nX", "XY", "XX"],
+            "C": ["Xn", "XX", "XM", "XL", "Mn", "Ln"],
+            "Cd": ["Xn", "nX", "XX", "XY"],
+            "F": ["n", "K"],
+            "G": ["nX", "Xn"],
+            "D": ["X", "M", "L"],
+        },
+        ["c", "i"],
+        PREFIX,
+    )
+    grid(
+        "under",
+        "S",
+        {
+            "A": ["X", "K", "P"],
+            "Bd": ["XX", "XY", "PX"],
+            "Cd": ["XX", "XY", "PX"],
+            "D": ["X", "K", "P"],
+        },
+        ["c"],
+        PREFIX,
+    )
+    # GAP 7.3: an equation between constructors of an indexed family, its index and its fields own or outer
+    for s in "NPUV":
+        A = f"({G.TAU[s]})"
+        for n in ("m", "oa", "(of m)", "(suc oa)"):
+            side = lambda c, x, t, n=n: {
+                "1": f"(wi1 {n} {x} {t})",
+                "2": f"(wi2 {n} {x})",
+                "3": f"(wi3 {n})",
+            }[c]
+            over = f"@ : (m : ℕ) (x y : {A}) (t r : WI {A} {n}) → "
+            own = "@ m x y t r"
+            for c, d in ("11", "22", "33", "12", "23", "31"):
+                for a, b in (
+                    ("x", "y"),
+                    ("x", "ox"),
+                    ("ox", "y"),
+                    ("ox", "oy"),
+                    ("x", "x"),
+                ):
+                    eq = f"IdR (WI {A} (suc {n})) {side(c, a, 't')} {side(d, b, 'r')}"
+                    for goal, body in (("ℕ", "oa"), (f"IdR {A} {a} {b}", "rfl0")):
+                        clause = (
+                            f"{own} rfl0 = {body}"
+                            if c == d
+                            else f"{own} q = elim q [ ]"
+                        )
+                        decl = f"{over}{eq} → {goal}\n{clause}"
+                        if set(words(decl)) & G.OUTER and decl not in seen:
+                            seen.add(decl)
+                            add(
+                                "heads",
+                                s,
+                                decl,
+                                dict(name="heads-" + s, form="c"),
+                                tag_grid(s),
+                            )
+            for x in ("x", "ox"):
+                for c, case in (("1", "wj1 k v s"), ("2", "wj2 k v")):
+                    ty = f"{over}WJ {A} (suc {n}) {side(c, x, 't')} → IdR {A} {x} {x} → {A}"
+                    for text in (
+                        f"{own} ({case}) q = v",
+                        f"{own} j q = elim j [ {case} ↦ v ]",
+                    ):
+                        if set(words(ty)) & G.OUTER:
+                            add(
+                                "heads",
+                                s,
+                                f"{ty}\n{text}",
+                                dict(name="heads-" + s, form="c"),
+                                tag_grid(s),
+                            )
+    # GAP 11.2a: a recursive call has a blank for an argument, which its other arguments force
+    blank = lambda s, d: add(
+        "blank", s, d, dict(name="blank-" + s, form="c"), tag_grid(s)
+    )
+    for s in "NPUV":
+        A = f"({G.TAU[s]})"
+        more = f"WI {A} k → ((a : ℕ) → WI {A} a) → {A}"
+        one, two = f"@ : (k : ℕ) → {more}\n", f"@ : (k n : ℕ) → {more}\n"
+        outer = ["zero", "oa", "(suc oa)", "(of oa)", "(pdf oa)"]
+        over = lambda v: [v, f"(suc {v})", f"(of {v})", f"(suc (of {v}))", f"(pdf {v})"]
+        for i in outer + over("k") + over("m"):
+            blank(s, f"{two}@ k zero t g = ox\n@ k (suc m) t g = @ _ m (g {i}) g")
+        for i in outer + over("j") + ["(suc (suc j))"]:
+            blank(s, f"{one}@ zero t g = ox\n@ (suc j) t g = @ _ (g {i}) g")
+            blank(
+                s,
+                f"{two}@ zero n t g = ox\n@ (suc j) zero t g = ox\n@ (suc j) (suc m) t g = @ _ m (g {i}) g",
+            )
+            blank(
+                s,
+                f"{one}@ zero t g = ox\n@ (suc zero) t g = ox\n@ (suc (suc j)) t g = @ _ (g {i}) g",
+            )
+        both = f"@ : (r k n : ℕ) → WI {A} r → {more}\n"
+        for i in outer + over("j"):
+            for q in ("r", "(suc r)", "(of r)"):
+                blank(
+                    s,
+                    f"{both}@ r zero n v t g = ox\n@ r (suc j) zero v t g = ox\n@ r (suc j) (suc m) v t g = @ _ _ m (g {q}) (g {i}) g",
+                )
+        for v in ("x", "y", "ox", "oy"):
+            blank(
+                s,
+                f"@ : (x : {A}) (n : ℕ) → IdR {A} x x → (y : {A}) → ((v : {A}) → IdR {A} v v) → {A}\n@ x zero q y g = ox\n@ x (suc m) q y g = @ _ m (g {v}) y g",
+            )
+    # GAP 11.2a, in a section over a type: the blank's type names the outer type. No instance is excused, not even one that gives that type one element
+    tele = [
+        ("oA", "Type 0", "T"),
+        ("ox", "oA", "X"),
+        ("om", "LA oA", "X"),
+        ("og1", "LA oA → LA oA", "X"),
+        ("og2", "oA → oA", "X"),
+    ]
+    insts = [("oA", lab, ty, [], {}) for lab, ty, _ in G.INST["T"]] + [
+        ("oA", "t6", "LA ℕ", [], {}),
+        ("om", "c1", "lnl", [], {}),
+        ("om", "k1", "lcn ox lnl", [], {}),
+        ("og1", "g1", "idA (LA oA)", [], {}),
+        ("og1", "g2", "tlA oA", [], {}),
+        ("og1", "g3", "kA (LA oA) om", [], {}),
+        ("og2", "g1", "idA oA", [], {}),
+        ("og2", "g2", "kA oA ox", [], {}),
+    ]
+    section = lambda d: add(
+        "section", "V", d, dict(name="section", form="c"), lambda sub: {}, tele, insts
+    )
+    heads = lambda names: names + ["ox"] + [f"(og2 {x})" for x in names]
+    tails = lambda names: names + ["lnl", "om"] + [f"(og1 {t})" for t in names]
+    lists = lambda xs, ts: (
+        tails(ts) + [f"(lcn {x} {t})" for x in heads(xs) for t in tails(ts)]
+    )
+    L1, L2 = "(l : LA oA)", "AL oA l → ℕ"
+    for v in lists(["a"], ["t"]):
+        section(f"@ : {L1} → {L2}\n@ lnl w = zero\n@ (lcn a t) w = suc (@ _ (al {v}))")
+        section(
+            f"@ : {L1} (n : ℕ) → {L2}\n@ lnl n w = zero\n@ (lcn a t) zero w = zero\n@ (lcn a t) (suc n) w = suc (@ _ n (al {v}))"
+        )
+        section(
+            f"@ : {L1} (n : ℕ) → {L2}\n@ lnl n w = zero\n@ (lcn a lnl) zero w = zero\n@ (lcn a t) n w = suc (@ _ n (al {v}))"
+        )
+    for v in lists(["a", "b"], ["t"]) + ["(lcn a (lcn b t))", "(lcn b (lcn a t))"]:
+        deep = "@ lnl {0}w = zero\n@ (lcn a lnl) {0}w = zero\n"
+        section(
+            f"@ : {L1} → {L2}\n{deep.format('')}@ (lcn a (lcn b t)) w = suc (@ _ (al {v}))"
+        )
+        section(
+            f"@ : {L1} (n : ℕ) → {L2}\n{deep.format('n ')}@ (lcn a (lcn b t)) zero w = zero\n@ (lcn a (lcn b t)) (suc n) w = suc (@ _ n (al {v}))"
+        )
+        # (SG has no course-of-values recursion, so its node stands beneath the split of l; another call varies the tail alone)
+        for other in ("zero", "@ (lcn a (lcn a lnl)) s (al _)"):
+            section(
+                f"@ : {L1} (s : SG) → {L2}\n@ lnl s w = zero\n@ (lcn a t) spt w = zero\n@ (lcn a t) (slp i) w = zero\n@ (lcn a lnl) (snx s) w = {other}\n@ (lcn a (lcn b t)) (snx s) w = suc (@ _ s (al {v}))"
+            )
+    for v in lists(["a"], ["l", "t"]):
+        section(
+            f"@ : (l u : LA oA) → {L2}\n@ l lnl w = zero\n@ l (lcn a t) w = suc (@ _ t (al {v}))"
+        )
+    parts = ["(tlf a)", "(tlf b)", "(tlf ox)", "(tlf (og2 a))", "ttp", "t", "(tnd t t)"]
+    for left, right in [
+        ("(tlf a)", "(tlf b)"),
+        ("(tnd (tlf a) t)", "(tlf b)"),
+        ("(tlf a)", "(tnd t (tlf b))"),
+        ("(tnd ttp t)", "(tnd (tlf a) (tlf b))"),
+    ]:
+        for v in parts + [left, right]:
+            if "t" in words(v) and "t" not in words(left + " " + right):
+                continue
+            section(
+                f"@ : (u : TA oA) → AT oA u → ℕ\n@ (tlf c) w = zero\n@ ttp w = zero\n@ (tnd {left} {right}) w = suc (@ _ (atr {v}))\n@ (tnd l r) w = zero"
+            )
+    # GAP 11.3: a call keeps the recursive fields of the matched constructor, and descends in another field
+    keeps = lambda s, d: add(
+        "keeps", s, d, dict(name="keeps-" + s, form="c"), tag_grid(s)
+    )
+    for s in "NPUV":
+        A = f"({G.TAU[s]})"
+        for k in ("k", "(suc k)", "(of k)", "oa"):
+            for x in ("x", "ox"):
+                for goal, end in ((A, "ox"), ("ℕ", "oa")):
+                    keeps(
+                        s,
+                        f"@ : (k : ℕ) (x : {A}) → KL → {goal}\n@ k x kl0 = {end}\n@ k x (kl1 zero t) = @ k x t\n@ k x (kl1 (suc a) t) = @ {k} {x} (kl1 a t)",
+                    )
+                    keeps(
+                        s,
+                        f"@ : KL → (k : ℕ) (x : {A}) → {goal}\n@ kl0 k x = {end}\n@ (kl1 zero kl0) k x = {end}\n@ (kl1 zero (kl1 b t)) k x = @ t k x\n@ (kl1 (suc a) t) k x = @ (kl1 a t) {k} {x}",
+                    )
+                    keeps(
+                        s,
+                        f"@ : (n : ℕ) (x : {A}) → KV n → (k : ℕ) → {goal}\n@ n x kv0 k = {end}\n@ n x (kv1 m zero t) k = @ m x t k\n@ n x (kv1 m (suc a) t) k = @ (suc m) {x} (kv1 m a t) {k}",
+                    )
+    # ---- written templates: (gap, name, telescope, text, instances (variable, label, term, new variables, tags)) ----
+    N5 = lambda v: [(v, l, t, n, {}) for l, t, n in G.INST["N"]]
+    TY = lambda v, place: [
+        (v, "t1", "⊤", [], {"x14": place}),
+        (v, "t2", "ℕ × ℕ", [], {"x14": place}),
+        (v, "t3", "ℕ → ⊤", [], {"x14": place}),
+        (v, "t4", "ℕ", [], {}),
+        (v, "t5", "R o0", [], {"x14": place}),
+    ]
+    FY = lambda v, place: [
+        (v, "t1", "Ft", [], {"x14": place}),
+        (v, "t2", "Fp", [], {"x14": place}),
+        (v, "t3", "Fu", [], {"x14": place}),
+        (v, "t4", "Fc", [], {}),
+        (v, "t5", "Fr", [], {"x14": place}),
+        (v, "t6", "Fz", [], {}),
+        (v, "n1", "nF ny", [("nF", "ℕ → ℕ → Type 0"), ("ny", "ℕ")], {}),
+    ]
+    # at a match on the circle: Kt and Ku give ⊤ at both visits (one step each: 'plain'); KP nP gives ⊤ at base and a stuck type on the loop: the exception's first place. At an OUTER point ('pt') Ku ox and KP nP ox are stuck: no excuse.
+    KY = lambda v, pt=False: [
+        (v, "t1", "Kt", [], {"x14": "plain"}),
+        (v, "t2", "Ku", [], {} if pt else {"x14": "plain"}),
+        (
+            v,
+            "t3",
+            "KP nP",
+            [("nP", "(i : 𝕀) → Type 0 [ i = 0 ↦ ⊤ | i = 1 ↦ ⊤ ]")],
+            {} if pt else {"x14": "face"},
+        ),
+        (v, "t4", "Kc", [], {}),
+        (v, "t5", "Kn", [], {}),
+        (v, "n1", "nK ny", [("nK", "ℕ → S1 → Type 0"), ("ny", "ℕ")], {}),
+    ]
+    HY = lambda v: [
+        (v, "g1", "hs", [], {}),
+        (v, "g2", "sndf", [], {}),
+        (v, "g3", "kbf", [], {}),
+        (v, "n1", "ngh ny", [("ngh", "ℕ → ℕ → S1 → S1"), ("ny", "ℕ")], {}),
+    ]
+    CF = lambda v: [
+        (v, l, t, n, {"nolaw": "false-face"} if l.startswith("e") else {})
+        for l, t, n in G.INST["C"]
+    ] + [
+        (v, "f3", "(ni = 0) ∨ (ni = 1)", [("ni", "𝕀")], {}),
+        (v, "f4", "(ni = 0) ∨ (nj = 0)", [("ni", "𝕀"), ("nj", "𝕀")], {}),
+    ]
+
+    def three(sig, names, v, cases):
+        # one match on the last argument v, as clauses, as a local 'elim', as a tail 'elim'
+        yield (
+            "c",
+            "\n".join(
+                [sig]
+                + [f"@ {names} {par(p)} = {b}".replace("  ", " ") for p, b in cases]
+            ),
+        )
+        arms = " | ".join(f"{p} ↦ {b}" for p, b in cases)
+        yield "l", f"{sig}\n@ {names} {v} = elim {v} [ {arms} ]".replace("  ", " ")
+        yield "t", f"{sig}\n@ {names} = elim [ {arms} ]".replace("@  =", "@ =")
+
+    T = []
+    oA, oF, oK = (
+        ("oA", "Type 0", "T"),
+        ("oF", "ℕ → Type 0", "T"),
+        ("oK", "S1 → Type 0", "T"),
+    )
+    # GAP 2: outer types that get one element, or become a record
+    for nm, bs, names, ty in [
+        ("uwb", "(u w : oA) (b : ℕ)", "u w b", "EE oA u w"),
+        ("buw", "(b : ℕ) (u w : oA)", "b u w", "EE oA u w"),
+        ("wub", "(w u : oA) (b : ℕ)", "w u b", "EE oA u w"),
+        ("xw", "(w : oA) (b : ℕ)", "w b", "EE oA ox w"),
+        ("wx", "(w : oA) (b : ℕ)", "w b", "EE oA w ox"),
+        ("xy", "(b : ℕ)", "b", "EE oA ox oy"),
+    ]:
+        tele = [oA] + [(x, "oA", "V") for x in ("ox", "oy") if x in words(ty)]
+        for fk, d in three(f"@ : {bs} → {ty} → ℕ", names, "e", [("ce", "b")]):
+            T.append(("type", f"EE-{nm}-{fk}", tele, d, TY("oA", "plain")))
+    for nm, bs, names, ty in [
+        ("uwn", "(u w : oA) (n : ℕ)", "u w n", "E2 oA u w n"),
+        ("nuw", "(n : ℕ) (u w : oA)", "n u w", "E2 oA u w n"),
+        ("unw", "(u : oA) (n : ℕ) (w : oA)", "u n w", "E2 oA u w n"),
+        ("xwn", "(w : oA) (n : ℕ)", "w n", "E2 oA ox w n"),
+        ("uws", "(u w : oA) (n : ℕ)", "u w n", "E2 oA u w (suc n)"),
+    ]:
+        tele = [oA] + [(x, "oA", "V") for x in ("ox",) if x in words(ty)]
+        for fk, d in three(f"@ : {bs} → {ty} → ℕ", names, "e", [("c2 t k", "k")]):
+            T.append(("type", f"E2-{nm}-{fk}", tele, d, TY("oA", "plain")))
+    for nm, bs, names, ty in [
+        ("nwu", "(n : ℕ) (w u : oF n)", "n w u", "EF oF n w u"),
+        ("A1", "(n : ℕ) (w : oF n)", "n w", "EF oF n w w"),
+        ("sn", "(n : ℕ) (w u : oF (suc n))", "n w u", "EF oF (suc n) w u"),
+    ]:
+        for fk, d in three(f"@ : {bs} → {ty} → ℕ", names, "e", [("ef f m", "f")]):
+            T.append(("type", f"EF-{nm}-{fk}", [oF], d, FY("oF", "plain")))
+    for fk, d in three(
+        "@ : (n : ℕ) (w : oF n) → EG oF n w → ℕ",
+        "n w",
+        "e",
+        [("eg0 f m", "f"), ("eg1 f m x", "suc f")],
+    ):
+        T.append(("type", f"EG-{fk}", [oF], d, FY("oF", "plain")))
+    T.append(
+        (
+            "type",
+            "EG-rec",
+            [oF],
+            "@ : (n : ℕ) (w : oF n) → EG oF n w → ℕ\n@ n w (eg0 f m) = f\n@ n w (eg1 f m x) = suc (@ n w x)",
+            FY("oF", "plain"),
+        )
+    )
+    T.append(
+        (
+            "type",
+            "EG-rec-blank",
+            [oF],
+            "@ : (n : ℕ) (w : oF n) → EG oF n w → ℕ\n@ n w (eg0 f m) = f\n@ n w (eg1 f m x) = suc (@ _ _ x)",
+            FY("oF", "call"),
+        )
+    )
+    # a KNOWN family that a POINT makes ⊤: Fz zero is ⊤, Fz (suc _) is ℕ
+    for nm, bs, names in [
+        ("uwb", "(u w : Fz ox) (b : ℕ)", "u w b"),
+        ("buw", "(b : ℕ) (u w : Fz ox)", "b u w"),
+    ]:
+        for fk, d in three(f"@ : {bs} → EE (Fz ox) u w → ℕ", names, "e", [("ce", "b")]):
+            T.append(
+                (
+                    "type",
+                    f"EE-Fz-{nm}-{fk}",
+                    [("ox", "ℕ", "N")],
+                    d,
+                    [
+                        ("ox", l, t, n, {"x14": "plain"} if t == "zero" else {})
+                        for l, t, n in G.INST["N"]
+                    ],
+                )
+            )
+    # the three places of 1.4, as the attacks wrote them
+    T.append(
+        (
+            "type",
+            "T3-later",
+            [("oF", "Type 0", "T"), ("oG", "ℕ → ℕ → oF", "V")],
+            "@ : (w : oF) (w2 n : ℕ) → XX oF oG w n (suc n) w2 → ℕ\n@ w w2 n (cx f f3 m) = f3",
+            TY("oF", "later"),
+        )
+    )
+    T.append(
+        (
+            "type",
+            "T3-later-order",
+            [("oF", "Type 0", "T"), ("oG", "ℕ → ℕ → oF", "V")],
+            "@ : (w2 n : ℕ) (w : oF) → XX oF oG w n (suc n) w2 → ℕ\n@ w2 n w (cx f f3 m) = f3",
+            TY("oF", "plain"),
+        )
+    )  # 1.4's remedy taken: no verdict may fall
+    for nm, call in [("blank", "@ x _ r u"), ("written", "@ x m r u")]:
+        T.append(
+            (
+                "type",
+                "C30-call-" + nm,
+                [("oF", "Type 0", "T")],
+                f"@ : (x : oF) (z : ℕ) (y : WW oF x) (v : Vec ℕ z) → ℕ\n@ x z (w0 t) v = zero\n@ x z (w1 t r) nil = zero\n@ x z (w1 t r) (cons m a u) = {call}",
+                TY("oF", "call" if nm == "blank" else "plain"),
             )
         )
-        if fid in want:
-            for p in parts:
-                if p[0] == "b" or p[0] in want[fid]:
-                    print(p[1])
-    if want:
-        return
-    for folder, L in files.items():
-        p = os.path.join(out, folder)
-        os.makedirs(p, exist_ok=True)
-        open(os.path.join(p, "Lib.antt"), "w").write(PRE + "\n" + "\n".join(L))
-        open(os.path.join(p, "antt-project.json"), "w").write(
-            '{"name":"scratch","src":"."}'
+    # GAP 3b: K : S¹ → Type 0, and a match on the circle before an equation at K x
+    for nm, bs, names in [
+        ("xuwb", "(x : S1) (u w : oK x) (b : ℕ)", "u w b"),
+        ("xbuw", "(x : S1) (b : ℕ) (u w : oK x)", "b u w"),
+        ("xuw", "(x : S1) (u w : oK x)", "u w"),
+    ]:
+        T.append(
+            (
+                "K",
+                f"L4-{nm}",
+                [oK],
+                f"@ : {bs} → EE (oK x) u w → ℕ\n@ base {names} ce = zero\n@ (loop i) {names} ce = zero",
+                KY("oK"),
+            )
         )
-    json.dump(meta, open(out.rstrip("/") + ".meta.json", "w"), ensure_ascii=False)
+    T.append(
+        (
+            "K",
+            "K-outer-point",
+            [oK, ("ox", "S1", "S")],
+            "@ : (u w : oK ox) (b : ℕ) → EE (oK ox) u w → ℕ\n@ u w b ce = b",
+            KY("oK", True) + [("ox", l, t, n, {}) for l, t, n in G.INST["S"]],
+        )
+    )
+    # GAP 3d: a match on a higher inductive type, then on a later argument whose type hangs on an outer function of both (the summary's example)
+    # three higher inductive types (one cube; two cubes; a field and a cube) x four later arguments x two orders x (in the open, under a cofibration variable, under a disjunction)
+    HITS = [
+        ("S1", ["base", "(loop i)"], ("oh", "ℕ → S1 → S1", "G"), HY("oh")),
+        (
+            "T2",
+            ["pt", "(lp i)", "(lq i)", "(surf i j)"],
+            ("og", "ℕ → T2 → S1", "G"),
+            [
+                ("og", "g1", "hq", [], {}),
+                ("og", "g2", "kq", [], {}),
+                ("og", "n1", "ngq ny", [("ngq", "ℕ → ℕ → T2 → S1"), ("ny", "ℕ")], {}),
+            ],
+        ),
+        (
+            "SU",
+            ["north", "south", "(merid a i)"],
+            ("om", "ℕ → SU → S1", "G"),
+            [
+                ("om", "g1", "hm", [], {}),
+                ("om", "g2", "km", [], {}),
+                ("om", "n1", "ngm ny", [("ngm", "ℕ → ℕ → SU → S1"), ("ny", "ℕ")], {}),
+            ],
+        ),
+    ]
+    LATER = [
+        ("D2", "D2 (@t)", [("d0", "zero"), ("d1", "suc zero")]),
+        ("IS", "IS (@t)", [("(is0 s k)", "k")]),
+        ("AS", "AS (@t)", [("(aS0 m k)", "k"), ("(aS1 m y)", "zero")]),
+        ("Cd", "CdS (@t) (@t)", [("(cdS0 m k)", "k"), ("(cdS1 g)", "zero")]),
+    ]
+    for hn, pats, ov, oi_ in HITS:
+        for ln, lt, cases in LATER:
+            for od in ("xn", "nx"):
+                for pk, px in [("", "")] + [PREFIX[0], PREFIX[2]]:
+                    bs = f"(x : {hn}) (n : ℕ)" if od == "xn" else f"(n : ℕ) (x : {hn})"
+                    d = (
+                        f"@ : {px}{bs} → "
+                        + lt.replace("@t", f"{ov[0]} n x")
+                        + " → ℕ\n"
+                        + "\n".join(
+                            f"@ {p} n {q} = {b}" if od == "xn" else f"@ n {p} {q} = {b}"
+                            for p in pats
+                            for q, b in cases
+                        )
+                    )
+                    tl_ = [ov] + (
+                        [("oφ", "𝔽", "C")]
+                        if pk == "φ"
+                        else [("oi", "𝕀", "I"), ("oj", "𝕀", "I")]
+                        if pk == "v"
+                        else []
+                    )
+                    ii_ = oi_ + (
+                        CF("oφ")
+                        if pk == "φ"
+                        else [
+                            (v_, l, t, n, {})
+                            for v_ in ("oi", "oj")
+                            for l, t, n in G.INST["I"]
+                        ]
+                        if pk == "v"
+                        else []
+                    )
+                    T.append(("cube", f"{hn}-{ln}-{od}{pk}", tl_, d, ii_))
+    for nm, bs, names in [
+        ("xuwn", "(x : S1) (u w : oK x) (n : ℕ)", "u w n"),
+        ("xnuw", "(x : S1) (n : ℕ) (u w : oK x)", "n u w"),
+    ]:
+        T.append(
+            (
+                "K",
+                f"K-E2-{nm}",
+                [oK],
+                f"@ : {bs} → E2 (oK x) u w n → ℕ\n@ base {names} (c2 t k) = k\n@ (loop i) {names} (c2 t k) = k",
+                KY("oK"),
+            )
+        )
+    T.append(
+        (
+            "K",
+            "K-EE-local",
+            [oK],
+            "@ : (x : S1) (u w : oK x) (b : ℕ) → EE (oK x) u w → ℕ\n@ base u w b e = elim e [ ce ↦ zero ]\n@ (loop i) u w b e = elim e [ ce ↦ zero ]",
+            KY("oK"),
+        )
+    )
+    # more seeds: TR22, TR27 (the specification's own run texts), F1, L2, L3
+    T.append(
+        (
+            "fun",
+            "TR22",
+            [("oa", "ℕ", "N")],
+            "@ : (acc n : ℕ) → DK (hh oa acc) → ℕ\n@ acc zero (dk k) = k\n@ acc (suc n) (dk k) = @ (suc acc) n (dk (hh oa (suc acc)))",
+            N5("oa"),
+        )
+    )
+    T.append(
+        (
+            "fun",
+            "TR27",
+            [("of", "ℕ → ℕ", "G")],
+            "@ : (c b : ℕ) → E7 of (suc c) b b → ℕ\n@ c b (c7 k f) = k",
+            [("of", l, t, n, {}) for l, t, n in G.INST["G"]],
+        )
+    )
+    T.append(
+        (
+            "fun",
+            "F1",
+            [("oa", "ℕ", "N")],
+            "@ : (n n0 : ℕ) → E3 kzf n0 (hh oa (pdf n0)) n → ℕ\n@ n n0 (c3 f2 f) = f2",
+            N5("oa"),
+        )
+    )
+    T.append(
+        (
+            "fun",
+            "L2",
+            [("oa", "ℕ", "N")],
+            "@ : (n : ℕ) (z : ℕ × ℕ) → WP (hp oa z) → Fz0 n → ℕ\n@ n z (cw (p , r)) fz = p",
+            N5("oa"),
+        )
+    )
+    T.append(
+        (
+            "fun",
+            "L3",
+            [("oa", "ℕ", "N")],
+            "@ : (v y : ⊥) → EE ⊥ (hb oa v) y → ℕ → ℕ\n@ v y ce b = elim y [ ]",
+            N5("oa"),
+        )
+    )
+    # a point that is 'base' on a cofibration variable (st-faces' E4), under that face and outside it
+    for nm, px in [("under", "[ oφ ] → "), ("outside", "")]:
+        for fk, d in three(
+            f"@ : {px}(n : ℕ) → D2 (hs n os) → ℕ",
+            "n",
+            "d",
+            [("d0", "zero"), ("d1", "suc zero")],
+        ):
+            T.append(
+                (
+                    "under",
+                    f"E4-{nm}-{fk}",
+                    [("oφ", "𝔽", "C"), ("os", "S1 [ oφ ↦ base ]", "X")],
+                    d,
+                    CF("oφ"),
+                )
+            )
+    # the seeds: A1, B1 (a solution that spells a variable without depending on it)
+    T.append(
+        (
+            "fun",
+            "A1",
+            [("oa", "ℕ", "N")],
+            "@ : (w n : ℕ) → EF Fc n w (hh oa (pdf n)) → ℕ\n@ w n (ef f m) = f",
+            N5("oa"),
+        )
+    )
+    T.append(
+        (
+            "fun",
+            "B1",
+            [("oa", "ℕ", "N")],
+            "@ : (y n : ℕ) → EF Fc n (hh oa (pdf n)) y → ℕ\n@ y n (ef f m) = f",
+            N5("oa"),
+        )
+    )
+    for gap, name, tele, d, insts in T:
+        tags = {(i[0], i[1]): i[4] for i in insts}
+        add(
+            gap,
+            "N",
+            d,
+            dict(
+                name=name,
+                form=name.rsplit("-", 1)[-1]
+                if name.rsplit("-", 1)[-1] in "clt"
+                else "c",
+            ),
+            lambda sub, tags=tags: tags[
+                (sub[0], sub[1].lstrip("f") if (sub[0], sub[1]) not in tags else sub[1])
+            ],
+            tele=tele,
+            insts=insts,
+        )
+
+
+# ---- 'sys': the equation systems of the attack's first-order model of section 7, as antt TEXTS ----
+# Two own binders x0 x1, one constructor with two fields f0 f1, three indices. Each index of the constructor is one of 9 terms over the fields (the outer og1, og2 among them, which the family takes as parameters),
+# each index of the matched type one of 9 terms over the binders (the outer oh and the known pdf among them); f1's type is ℕ, or 'Fc f0' (which is ℕ, and depends on f0): 1,062,882 systems.
+# sysb N SEED: a draw of N, BASES ONLY. sys N SEED DIR LABEL: the same draw, and of it the families whose base the way LABEL admitted in DIR (a 'sysb' set that was run), with their instances.
+def systems(n, seed):
+    PL = [
+        "f0",
+        "f1",
+        "suc f0",
+        "suc f1",
+        "G1 f0",
+        "G1 f1",
+        "G2 f0 f1",
+        "G2 f1 f0",
+        "zero",
+    ]
+    SP = [
+        t.replace("x", x)
+        for x in ("x0", "x1")
+        for t in ("x", "suc x", "oh x", "oh (pdf x)")
+    ] + ["zero"]
+    r = random.Random(seed)
+    seen = set()
+    while len(seen) < n:
+        k = (
+            tuple(r.randrange(9) for _ in range(3)),
+            tuple(r.randrange(9) for _ in range(3)),
+            r.randrange(2),
+        )
+        if k in seen:
+            continue
+        seen.add(k)
+        yield k, [PL[i] for i in k[0]], [SP[i] for i in k[1]], k[2]
+
+
+def sysgen_top(n, seed, only=None):
+    # the model's mode 'top': the first index stands at an outer TYPE oF (the constructor's side 'GF f f' over an outer GF, the matched side an own binder w, in three places among the binders); oF := ⊤ … is the exception's third place (T3)
+    PF = ["GF f0 f1", "GF f1 f0", "GF f0 f0", "GF f1 f1"]
+    PL = [
+        "f0",
+        "f1",
+        "suc f0",
+        "suc f1",
+        "G1 f0",
+        "G1 f1",
+        "G2 f0 f1",
+        "G2 f1 f0",
+        "zero",
+    ]
+    SP = [
+        t.replace("x", x)
+        for x in ("x0", "x1")
+        for t in ("x", "suc x", "oh x", "oh (pdf x)")
+    ] + ["zero"]
+    BS = [
+        ("(w : oF) (x0 x1 : ℕ)", "w x0 x1"),
+        ("(x0 : ℕ) (w : oF) (x1 : ℕ)", "x0 w x1"),
+        ("(x0 x1 : ℕ) (w : oF)", "x0 x1 w"),
+    ]
+    I = [
+        ("oF", "t1", "⊤", [], {"x14": "later"}),
+        ("oF", "t2", "ℕ × ℕ", [], {"x14": "later"}),
+        ("oF", "t3", "ℕ → ⊤", [], {"x14": "later"}),
+        ("oF", "t4", "ℕ", [], {}),
+        ("oF", "t5", "R o0", [], {"x14": "later"}),
+        ("oh", "g1", "idf", [], {}),
+        ("oh", "g2", "sucf", [], {}),
+        ("og1", "g1", "idf", [], {}),
+        ("og1", "g4", "pdf", [], {}),
+        ("og2", "h1", "fst2", [], {}),
+        ("og2", "h2", "snd2", [], {}),
+    ]
+    tags = {(i[0], i[1]): i[4] for i in I}
+    plain = {
+        k_: ({"x14": "plain"} if v_ else {}) for k_, v_ in tags.items()
+    }  # w stands last: the remedy of 1.4's third place is taken
+    tele = [
+        ("oF", "Type 0", "T"),
+        ("oG", "ℕ → ℕ → oF", "V"),
+        ("oh", "ℕ → ℕ", "G"),
+        ("og1", "ℕ → ℕ", "G"),
+        ("og2", "ℕ → ℕ → ℕ", "G"),
+    ]
+    r = random.Random(seed)
+    seen = set()
+    j = -1
+    while len(seen) < n:
+        k = (
+            r.randrange(4),
+            r.randrange(9),
+            r.randrange(9),
+            r.randrange(9),
+            r.randrange(9),
+            r.randrange(3),
+        )
+        if k in seen:
+            continue
+        seen.add(k)
+        j += 1
+        if only is not None and j not in only:
+            continue
+        Q, q = f"Q{j}", f"q{j}"
+        GL.add(Q)
+        GL.add(q)
+        data = f"data {Q} (F : Type 0) (GF : ℕ → ℕ → F) (G1 : ℕ → ℕ) (G2 : ℕ → ℕ → ℕ) : F → ℕ → ℕ → Type 0 where\n  {q} : (f0 f1 : ℕ) → {Q} F GF G1 G2 ({PF[k[0]]}) {par(PL[k[1]])} {par(PL[k[2]])}\n\n"
+        d = f"@ : {BS[k[5]][0]} → {Q} oF oG og1 og2 w {par(SP[k[3]])} {par(SP[k[4]])} → ℕ\n@ {BS[k[5]][1]} ({q} f0 f1) = f0"
+        add(
+            "systop",
+            "N",
+            d,
+            dict(name="systop:" + "".join(map(str, k)), form="c", draw=j),
+            (lambda sub, tg=(plain if k[5] == 2 else tags): tg[(sub[0], sub[1])]),
+            tele=tele,
+            insts=([] if only is None else I),
+            above=data,
+        )
+
+
+def sysgen(n, seed, only=None):
+    I = [
+        ("oh", "g1", "idf", [], {}),
+        ("oh", "g2", "sucf", [], {}),
+        ("oh", "g3", "kzf", [], {}),
+        ("og1", "g1", "idf", [], {}),
+        ("og1", "g4", "pdf", [], {}),
+        ("og1", "g3", "kzf", [], {}),
+        ("og2", "h1", "fst2", [], {}),
+        ("og2", "h2", "snd2", [], {}),
+        ("og2", "h3", "pd2", [], {}),
+        ("og2", "h4", "kz2", [], {}),
+    ]
+    tele = [("oh", "ℕ → ℕ", "G"), ("og1", "ℕ → ℕ", "G"), ("og2", "ℕ → ℕ → ℕ", "G")]
+    for j, (k, pl, sp, dep) in enumerate(systems(n, seed)):
+        if only is not None and j not in only:
+            continue
+        Q, q = f"Q{j}", f"q{j}"
+        GL.add(Q)
+        GL.add(q)
+        data = (
+            f"data {Q} (G1 : ℕ → ℕ) (G2 : ℕ → ℕ → ℕ) : ℕ → ℕ → ℕ → Type 0 where\n  {q} : (f0 : ℕ) (f1 : {'Fc f0' if dep else 'ℕ'}) → {Q} G1 G2 "
+            + " ".join(par(t) for t in pl)
+            + "\n\n"
+        )
+        d = (
+            f"@ : (x0 x1 : ℕ) → {Q} og1 og2 "
+            + " ".join(par(t) for t in sp)
+            + f" → ℕ\n@ x0 x1 ({q} f0 f1) = f0"
+        )
+        add(
+            "sys",
+            "N",
+            d,
+            dict(
+                name="sys:%s:%s:%d"
+                % ("".join(map(str, k[0])), "".join(map(str, k[1])), dep),
+                form="c",
+                draw=j,
+            ),
+            (lambda sub: {}),
+            tele=tele,
+            insts=([] if only is None else I),
+            above=data,
+        )
+
+
+# ---- 'dim': OUTER DIMENSIONS AND COFIBRATIONS. The shapes: a line or a loop OF Δ applied to a dimension OF Γ, inside a matched type, an index, a parameter, a recursion variable's type, a body;
+# a path constructor at an outer dimension in a call; an entry at a cubical subtype whose face is Γ's; V at an outer dimension; each in the open and under a face. σ := 0, 1, another dimension, two identified,
+# ⊤, ⊥, a face, a disjunction. NO instance is excused but by 1.5 (σ makes false a face that the declaration stands under) and, where a type gets one element or becomes a record, by 1.4.
+EXTRA_D = """
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+data LL : Type 0 where
+  lnil : LL
+  lcons : ℕ → LL → LL
+
+data Tr : Type 0 where
+  lf : Tr
+  nd : Tr → Tr → Tr
+
+abbrev Lp : Type 0
+Lp = (i : 𝕀) → S1 [ i = 0 ↦ base | i = 1 ↦ base ]
+
+abbrev Qn : Type 0
+Qn = (i : 𝕀) → ℕ [ i = 0 ↦ zero ]
+
+abbrev Qt : Type 0
+Qt = (i : 𝕀) → Tr [ i = 0 ↦ lf ]
+
+abbrev Qp : Type 0
+Qp = (i : 𝕀) → (ℕ × ℕ) [ i = 0 ↦ (zero , zero) ]
+
+abbrev TB : S1 → Type 0
+TB x = elim x as (λ _. Type 0) [ base ↦ Bool | loop i ↦ Bool ]
+
+abbrev TP : S1 → Type 0
+TP x = elim x as (λ _. Type 0) [ base ↦ ℕ × ℕ | loop i ↦ ℕ × ℕ ]
+
+abbrev TL : S1 → Type 0
+TL x = elim x as (λ _. Type 0) [ base ↦ LL | loop i ↦ LL ]
+
+abbrev TZ : S1 → ℕ → Type 0
+TZ x n = elim x as (λ _. Type 0) [ base ↦ ZN (kzf n) | loop i ↦ ZN (kzf n) ]
+
+abbrev NB : ℕ → Type 0
+NB n = elim n as (λ _. Type 0) [ zero ↦ Bool | suc _ ↦ ⊤ ]
+
+abbrev NL : ℕ → Type 0
+NL n = elim n as (λ _. Type 0) [ zero ↦ LL | suc _ ↦ ⊤ ]
+
+data DL : Lp → Type 0 where
+  mkL : DL (λ j. base)
+
+data DLn : Lp → ℕ → Type 0 where
+  mkLn : DLn (λ j. base) zero
+
+data DQ : Qn → Type 0 where
+  mkQ : DQ (λ j. zero)
+
+data EH : ℕ → Type 0 where
+  mkH : (m : ℕ) → EH (suc m)
+
+data WS (s : S1) : Type 0 where
+  ws0 : WS s
+  ws1 : WS s → WS s
+
+data WI : S1 → Type 0 where
+  wi0 : (s : S1) → WI s
+  wi1 : (s : S1) → WI s → WI s
+
+data RS : Type 0 where
+  rpt : RS
+  seg : (a b : ℕ) (j : 𝕀) → RS [ j = 0 ↦ rpt | j = 1 ↦ rpt ]
+
+data RD : Type 0 where
+  dpt : RD
+  dg : (a b : ℕ) (k l : 𝕀) → RD [ k = l ↦ dpt ]
+
+abbrev Up : Type 0
+Up = (a : ℕ) (i : 𝕀) → ℕ [ i = 0 ↦ a | i = 1 ↦ suc a ]
+"""
+
+
+BLANK_FACES = [
+    "0 = 0",
+    "i = 0",
+    "i = j",
+    "i = 0 ∨ i = 1",
+    "i = 1 ∨ i = 0",
+    "oi = 0",
+    "i = oi",
+    "i = 0 ∧ oi = 0",
+    "i = 0 ∨ oi = 0",
+    "oi = 0 ∨ i = 0",
+    "(i = 0 ∧ oi = 0) ∨ i = 1 ∨ i = 0",
+    "(i = 0 ∧ oi = 0) ∨ (i = 1 ∧ j = 0)",
+]
+
+
+def dim():
+    global PRE, GL
+    G.OUTER |= {"oe"}
+    G.NEW |= {"nj"}
+    G.LOCAL |= {"h"}
+    G.SYMS |= {"V", "Equiv", "mutual", "@m", "∧"}
+    PRE = PRE + EXTRA_D
+    GL = G.globals_of(PRE)
+    assert not (GL & (G.OUTER | G.NEW | G.LOCAL)), GL & (G.OUTER | G.NEW | G.LOCAL)
+    oi, oj, of_ = ("oi", "𝕀", "I"), ("oj", "𝕀", "I"), ("oφ", "𝔽", "C")
+    DI = lambda v, x14=None: [
+        (v, "d0", "0", [], ({"x14": x14} if x14 else {})),
+        (v, "d1", "1", [], {}),
+        (v, "n1", "ni", [("ni", "𝕀")], {}),
+    ]
+    D2_ = lambda: DI("oi") + DI("oj") + [("oj", "v1", "oi", [], {})]
+    CFd = lambda v: [
+        (v, "f1", "0 = 0", [], {}),
+        (v, "f2", "ni = ni", [("ni", "𝕀")], {}),
+        (v, "e1", "0 = 1", [], {}),
+        (v, "n1", "ni = 0", [("ni", "𝕀")], {}),
+        (v, "f3", "(ni = 0) ∨ (ni = 1)", [("ni", "𝕀")], {}),
+        (v, "f4", "(ni = 0) ∨ (nj = 0)", [("ni", "𝕀"), ("nj", "𝕀")], {}),
+    ]
+
+    def three(sig, names, v, cases):
+        yield (
+            "c",
+            "\n".join(
+                [sig]
+                + [f"@ {names} {par(p)} = {b}".replace("  ", " ") for p, b in cases]
+            ),
+        )
+        arms = " | ".join(f"{p} ↦ {b}" for p, b in cases)
+        yield "l", f"{sig}\n@ {names} {v} = elim {v} [ {arms} ]".replace("  ", " ")
+        yield "t", f"{sig}\n@ {names} = elim [ {arms} ]".replace("@  =", "@ =")
+
+    T = []
+
+    # (No family stands under a prefix '[ φ ] →': that is a proof's binder of the function's own, under which 15.6 and trunk alike refuse every split.)
+    def put(gap, name, tele, d, insts, under=None):
+        T.append((gap, name, tele, d, insts))
+
+    # (1) A MATCHED TYPE that computes at the line's end: a constructor, a tuple, a recursion; with a later or an earlier split that solves the line
+    for tn, ty, cl in [
+        ("B", "TB", [("true", "zero"), ("false", "suc zero")]),
+        ("P", "TP", [("(a , b)", "a")]),
+        ("L", "TL", [("lnil", "zero"), ("(lcons a l)", "suc a")]),
+    ]:
+        for od, bs, row in [
+            ("xd", f"(p : Lp) (x : {ty} (p oi)) (d : DL p)", lambda q: f"p {q} mkL"),
+            ("dx", f"(p : Lp) (d : DL p) (x : {ty} (p oi))", lambda q: f"p mkL {q}"),
+            ("x", f"(p : Lp) (x : {ty} (p oi))", lambda q: f"p {q}"),
+        ]:
+            put(
+                "type",
+                f"{tn}-{od}",
+                [oi],
+                f"@ : {bs} → ℕ\n" + "\n".join(f"@ {row(q)} = {b}" for q, b in cl),
+                DI("oi"),
+            )
+    for od, bs, row in [
+        ("xd", "(p : Lp) (y : TL (p oi)) (d : DL p)", lambda q: f"p {q} mkL"),
+        ("dx", "(p : Lp) (d : DL p) (y : TL (p oi))", lambda q: f"p mkL {q}"),
+    ]:
+        put(
+            "type",
+            f"Lrec-{od}",
+            [oi],
+            f"@ : {bs} → ℕ\n@ {row('lnil')} = zero\n@ {row('(lcons a l)')} = suc (@ {row('l')})",
+            DI("oi"),
+        )
+    put(
+        "type",
+        "Z-index",
+        [oi],
+        "@ : (n : ℕ) (p : Lp) (x : TZ (p oi) n) (d : DLn p n) → ℕ\n@ n p zN0 mkLn = zero",
+        DI("oi"),
+    )
+    for tn, ty, cl in [
+        ("B", "NB", [("true", "zero"), ("false", "suc zero")]),
+        ("L", "NL", [("lnil", "zero"), ("(lcons a l)", "suc a")]),
+    ]:
+        for od, bs, row in [
+            ("xd", f"(q : Qn) (x : {ty} (q oi)) (d : DQ q)", lambda c: f"q {c} mkQ"),
+            ("dx", f"(q : Qn) (d : DQ q) (x : {ty} (q oi))", lambda c: f"q mkQ {c}"),
+            ("x", f"(q : Qn) (x : {ty} (q oi))", lambda c: f"q {c}"),
+        ]:
+            put(
+                "type",
+                f"N{tn}-{od}",
+                [oi],
+                f"@ : {bs} → ℕ\n" + "\n".join(f"@ {row(c)} = {b}" for c, b in cl),
+                DI("oi"),
+            )
+    # (2) AN INDEX: one text at each step of section 7
+    IX = [
+        ("heads", "(q : Qn)", "q", "EH (suc (q oi))", [("mkH m", "m")]),
+        ("conflict", "(q : Qn)", "q", "EH (q oi)", [("mkH m", "m")]),
+        ("zero", "(q : Qn)", "q", "ZN (q oi)", [("zN0", "zero")]),
+        ("binder", "(q : Qn) (n : ℕ)", "q n", "EE ℕ (q oi) n", [("ce", "n")]),
+        ("binder-r", "(q : Qn) (n : ℕ)", "q n", "EE ℕ n (q oi)", [("ce", "n")]),
+        ("binder-first", "(n : ℕ) (q : Qn)", "n q", "EE ℕ (q oi) n", [("ce", "n")]),
+        ("same", "(q : Qn)", "q", "EE ℕ (q oi) (q oi)", [("ce", "zero")]),
+        ("ends", "(q : Qn)", "q", "EE ℕ zero (q oi)", [("ce", "zero")]),
+        (
+            "record",
+            "(q : Qp) (n : ℕ)",
+            "q n",
+            "EE (ℕ × ℕ) (q oi) (n , n)",
+            [("ce", "n")],
+        ),
+        ("point", "(p : Lp)", "p", "IS (p oi)", [("is0 s k", "k")]),
+        ("point-eq", "(p : Lp)", "p", "EE S1 base (p oi)", [("ce", "zero")]),
+        ("two", "(q : Qn)", "q", "EE ℕ (q oi) (q oj)", [("ce", "zero")]),
+    ]
+    for nm, bs, names, ty, cases in IX:
+        tele = [oi] + ([oj] if "oj" in words(ty) else [])
+        for fk, d in three(f"@ : {bs} → {ty} → ℕ", names, "e", cases):
+            put(
+                "index",
+                f"{nm}-{fk}",
+                tele,
+                d,
+                D2_() if len(tele) == 2 else DI("oi"),
+                under=(fk == "c"),
+            )
+    put(
+        "index",
+        "cycle",
+        [oi],
+        "@ : (q : Qt) (t : Tr) (x : EE Tr t (nd (q oi) t)) → ℕ\n@ q t x = elim x [ ]",
+        DI("oi"),
+    )
+    put(
+        "index",
+        "refute",
+        [oi],
+        "@ : (q : Qn) (x : EE ℕ zero (suc (q oi))) → ℕ\n@ q x = elim x [ ]",
+        DI("oi"),
+    )
+    # (3) A PARAMETER, and A RECURSION VARIABLE's TYPE
+    for fk, d in three(
+        "@ : (p : Lp) → D2 (p oi) → ℕ", "p", "d", [("d0", "zero"), ("d1", "suc zero")]
+    ):
+        put("param", f"D2-{fk}", [oi], d, DI("oi"), under=(fk == "c"))
+    put(
+        "param",
+        "WS-rec",
+        [oi],
+        "@ : (p : Lp) → WS (p oi) → ℕ\n@ p ws0 = zero\n@ p (ws1 r) = suc (@ p r)",
+        DI("oi"),
+    )
+    put(
+        "param",
+        "WS-rec-acc",
+        [oi],
+        "@ : (p : Lp) (n : ℕ) → WS (p oi) → ℕ\n@ p n ws0 = n\n@ p n (ws1 r) = @ p (suc n) r",
+        DI("oi"),
+    )
+    put(
+        "param",
+        "WI-rec",
+        [oi],
+        "@ : (p : Lp) → WI (p oi) → ℕ\n@ p (wi0 s) = zero\n@ p (wi1 s r) = suc (@ p r)",
+        DI("oi"),
+    )
+    put(
+        "param",
+        "LN",
+        [oi],
+        "@ : (q : Qn) → LN (q oi) → ℕ\n@ q (lN0 y) = zero",
+        DI("oi"),
+    )
+    # (4) A BODY, and a recursion that carries the line
+    put(
+        "body",
+        "leaf-S1",
+        [oi],
+        "@ : (x : S1) (q : Qn) → ℕ\n@ base q = q oi\n@ (loop j) q = q oi",
+        DI("oi"),
+    )
+    put(
+        "body",
+        "leaf-rec",
+        [oi],
+        "@ : (n : ℕ) (q : Qn) → ℕ\n@ zero q = q oi\n@ (suc n) q = @ n q",
+        DI("oi"),
+    )
+    put(
+        "body",
+        "leaf-loop",
+        [oi],
+        "@ : (b : Bool) → S1\n@ true = loop oi\n@ false = base",
+        DI("oi"),
+    )
+    # (5) A PATH CONSTRUCTOR AT AN OUTER DIMENSION IN A CALL
+    put(
+        "call",
+        "seg",
+        [oi],
+        "@ : (x : RS) → ⊤\n@ rpt = record {}\n@ (seg a zero j) = record {}\n@ (seg a (suc b) j) = @ (seg (suc a) b oi)",
+        DI("oi"),
+    )
+    put(
+        "call",
+        "dg",
+        [oi, oj],
+        "@ : (x : RD) → ⊤\n@ dpt = record {}\n@ (dg a zero k l) = record {}\n@ (dg a (suc b) k l) = @ (dg (suc a) b oi oj)",
+        D2_(),
+    )
+    # (6) AN ENTRY AT A CUBICAL SUBTYPE WHOSE FACE IS Γ's
+    for fn, face, tele, insts in [
+        ("i", "oi = 0", [oi], DI("oi")),
+        ("φ", "oφ", [of_], CFd("oφ")),
+        ("v", "(oi = 0) ∨ (oj = 0)", [oi, oj], D2_()),
+    ]:
+        put(
+            "subtype",
+            f"carried-{fn}",
+            tele,
+            f"@ : (b : Bool) (y : ℕ [ {face} ↦ zero ]) → ℕ\n@ true y = y\n@ false y = zero",
+            insts,
+            under=False,
+        )
+        put(
+            "subtype",
+            f"type-over-{fn}",
+            tele,
+            f"@ : (m : ℕ) (x : ℕ [ {face} ↦ m ]) (y : NB x) (d : ZN m) → ℕ\n@ m x true zN0 = zero\n@ m x false zN0 = suc zero",
+            insts,
+            under=False,
+        )
+        put(
+            "subtype",
+            f"type-over-first-{fn}",
+            tele,
+            f"@ : (m : ℕ) (d : ZN m) (x : ℕ [ {face} ↦ m ]) (y : NB x) → ℕ\n@ m zN0 x true = zero\n@ m zN0 x false = suc zero",
+            insts,
+            under=False,
+        )
+        put(
+            "subtype",
+            f"equation-{fn}",
+            tele,
+            f"@ : (n m : ℕ) (y : ℕ [ {face} ↦ n ]) (x : EE ℕ y m) → ℕ\n@ n m y ce = m",
+            insts,
+            under=False,
+        )
+        put(
+            "subtype",
+            f"equation-r-{fn}",
+            tele,
+            f"@ : (n m : ℕ) (y : ℕ [ {face} ↦ n ]) (x : EE ℕ m y) → ℕ\n@ n m y ce = m",
+            insts,
+            under=False,
+        )
+        put(
+            "subtype",
+            f"solved-{fn}",
+            tele,
+            f"@ : (n : ℕ) (y : ℕ [ {face} ↦ n ]) (d : ZN n) → ℕ\n@ n y zN0 = zero",
+            insts,
+            under=False,
+        )
+    # (7) V AT AN OUTER DIMENSION: at 0 it is its first type, which may have one element or be a record: 1.4 at d0
+    for vn, a, b, x14 in [
+        ("unit", "⊤", "ℕ", "plain"),
+        ("pair", "ℕ × ℕ", "ℕ × ℕ", "plain"),
+        ("nat", "ℕ", "ℕ", None),
+    ]:
+        tele = [oi, ("oe", f"Equiv {{0}} {par(a)} {par(b)}", "X")]
+        vv = f"V oi {par(a)} {par(b)} oe"
+        x1 = "plain" if (b in ("ℕ × ℕ",)) else None
+        ins = [
+            ("oi", "d0", "0", [], ({"x14": x14} if x14 else {})),
+            ("oi", "d1", "1", [], ({"x14": x1} if x1 else {})),
+            ("oi", "n1", "ni", [("ni", "𝕀")], {}),
+        ]
+        put(
+            "V",
+            f"eq-{vn}",
+            tele,
+            f"@ : (y w : {vv}) (x : EE ({vv}) y w) (b : Bool) → Bool\n@ y w ce b = b",
+            ins,
+            under=False,
+        )
+        put(
+            "V",
+            f"carried-{vn}",
+            tele,
+            f"@ : (b : Bool) (v : {vv}) → {vv}\n@ true v = v\n@ false v = v",
+            ins,
+            under=False,
+        )
+    # (8) A HYPOTHESIS IN THE TELESCOPE WHOSE FACE IS Γ's, and a body that calls under it
+    for fn, face, tele, insts in [
+        ("i", "oi = 0", [oi], DI("oi")),
+        ("φ", "oφ", [of_], CFd("oφ")),
+        ("v", "(oi = 0) ∨ (oj = 0)", [oi, oj], D2_()),
+    ]:
+        dead = lambda ins: [
+            (
+                v,
+                l,
+                t,
+                n,
+                dict(tg, nolaw="false-face")
+                if (fn, l) in (("i", "d1"), ("φ", "e1"))  # noqa: B023
+                else tg,
+            )
+            for v, l, t, n, tg in ins
+        ]
+        put(
+            "proof",
+            f"after-{fn}",
+            tele,
+            f"@ : (b : Bool) → [ {face} ] → (c : ℕ) → ℕ\n@ b c = c",
+            dead(insts),
+            under=False,
+        )
+        put(
+            "proof",
+            f"split-before-{fn}",
+            tele,
+            f"@ : (b : Bool) → [ {face} ] → (c : ℕ) → ℕ\n@ true c = c\n@ false c = zero",
+            dead(insts),
+            under=False,
+        )
+    # (8b) AN OPENING AND NO SPLIT beside such a hypothesis: a TUPLE pattern is no split, so 15.6 did not stop the base, and at a σ that makes the face false 3.8 refused: a flip of the
+    # verdict, which (8)'s six families did not see. The proof is the function's own, in Δ: 1.5 does not cover it, and no instance is NOLAW.
+    for fn, face, tele, insts in [
+        ("i", "oi = 0", [oi], DI("oi")),
+        ("φ", "oφ", [of_], CFd("oφ")),
+        ("v", "(oi = 0) ∨ (oj = 0)", [oi, oj], D2_()),
+        ("c", "oi = 0 ∧ oj = 1", [oi, oj], D2_()),
+    ]:
+        put(
+            "proof",
+            f"tuple-before-{fn}",
+            tele,
+            f"@ : (p : ℕ × ℕ) → [ {face} ] → ℕ\n@ (a , b) = a",
+            insts,
+        )
+        put(
+            "proof",
+            f"tuple-after-{fn}",
+            tele,
+            f"@ : (c : ℕ) → [ {face} ] → (p : ℕ × ℕ) → ℕ\n@ c (a , b) = a",
+            insts,
+        )
+        put(
+            "proof",
+            f"tuple-then-more-{fn}",
+            tele,
+            f"@ : (p : ℕ × ℕ) → [ {face} ] → (c : ℕ) → ℕ\n@ (a , b) c = c",
+            insts,
+        )
+        put(
+            "proof",
+            f"tuple-of-a-unit-{fn}",
+            tele,
+            f"@ : (p : ⊤ × ℕ) → [ {face} ] → ℕ\n@ (u , b) = b",
+            insts,
+        )
+        put(
+            "proof",
+            f"nested-tuple-{fn}",
+            tele,
+            f"@ : (p : (ℕ × ℕ) × ℕ) → [ {face} ] → ℕ\n@ ((a , b) , c) = b",
+            insts,
+        )
+    # (9) A PROOF IN Γ: see add_where, after the templates. ('mod _ (oi : 𝕀) (op : [ oi = 0 ]) where' was tried first, 119 families: of every function by clauses under it both compilers say NotYetSupported.)
+    # (10) BLOCKS OF FUNCTIONS: two members that recurse on a type that computes at the line's end, or on a parameter at it
+    for od, bs, row in [
+        (
+            "dy",
+            "(p : Lp) (d : DL p) (y : TL (p oi)) (n : ℕ)",
+            lambda q, k: f"p mkL {q} {k}",
+        ),
+        (
+            "yd",
+            "(p : Lp) (y : TL (p oi)) (d : DL p) (n : ℕ)",
+            lambda q, k: f"p {q} mkL {k}",
+        ),
+        ("y", "(p : Lp) (y : TL (p oi)) (n : ℕ)", lambda q, k: f"p {q} {k}"),
+    ]:
+        mem = lambda me, other, z: "\n".join(
+            [
+                f"  {me} : {bs} → ℕ",  # noqa: B023
+                f"  {me} {row('lnil', 'n')} = {z}",  # noqa: B023
+                f"  {me} {row('(lcons a l)', 'n')} = {other} {row('l', 'n')}",  # noqa: B023
+            ]
+        )
+        put(
+            "block",
+            f"TL-{od}",
+            [oi],
+            "mutual\n" + mem("@", "@m", "zero") + "\n" + mem("@m", "@", "suc zero"),
+            DI("oi"),
+        )
+    memw = lambda me, other, z: "\n".join(
+        [
+            f"  {me} : (p : Lp) → WS (p oi) → ℕ",
+            f"  {me} p ws0 = {z}",
+            f"  {me} p (ws1 r) = {other} p r",
+        ]
+    )
+    put(
+        "block",
+        "WS",
+        [oi],
+        "mutual\n" + memw("@", "@m", "zero") + "\n" + memw("@m", "@", "suc zero"),
+        DI("oi"),
+    )
+    memq = lambda me, other, z: "\n".join(
+        [
+            f"  {me} : (n : ℕ) (q : Qn) → ℕ",
+            f"  {me} zero q = {z}",
+            f"  {me} (suc n) q = {other} n q",
+        ]
+    )
+    put(
+        "block",
+        "leaf",
+        [oi],
+        "mutual\n" + memq("@", "@m", "q oi") + "\n" + memq("@m", "@", "zero"),
+        DI("oi"),
+    )
+    # 11.2a: a recursive call with a forced blank, applied to dimensions, under a face that names the function's own dimensions, outer ones, or both
+    for fn, (face, outer, insts) in enumerate(
+        [(f, [oi], DI("oi")) for f in BLANK_FACES]
+        + [("oi = oj", [oi, oj], D2_()), ("i = oi ∧ i = oj", [oi, oj], D2_())]
+        + [(f, [oi, of_], CFd("oφ")) for f in ("oφ", "oφ ∨ i = 0", "oφ ∧ i = 0")]
+    ):
+        tele = outer + [("oh", f"(i j : 𝕀) → ([ {face} ] → ℕ) → ℕ", "X")]
+        rest = "EH k → ((a : ℕ) → EH a) → Up → (i j : 𝕀) → ℕ [ ]"
+        for side, to in (("right", "t g p = λ i j."), ("left", "t g p i j =")):
+            for shape, ns, ends, last, indices in [
+                ("one", "k", ["zero"], "(suc m)", "m|p m i|p m j|p m oi"),
+                ("deep", "k", ["zero", "(suc zero)"], "(suc (suc m))", "m|p m i"),
+                ("two", "k n", ["k zero"], "k (suc n)", "k|suc k|p k i|p k oi"),
+                (
+                    "both",
+                    "k n",
+                    ["zero n", "(suc m) zero"],
+                    "(suc m) (suc n)",
+                    "m|suc m|p m i|p m oi",
+                ),
+            ]:
+                for q, index in enumerate(indices.split("|")):
+                    call = f"@ _{ns[1:]} (g {par(index)}) g p i j"
+                    put(
+                        "blank",
+                        f"{shape}{q}-{side}-{fn}",
+                        tele,
+                        f"@ : ({ns} : ℕ) → {rest}\n"
+                        + "".join(f"@ {end} {to} zero\n" for end in ends)
+                        + f"@ {last} {to} oh i j ({call})",
+                        insts,
+                    )
+    for gap, name, tele, d, insts in T:
+        tags = {(i[0], i[1]): i[4] for i in insts}
+        POINTWISE[0] = gap in ("subtype", "proof")
+        add(
+            gap,
+            "N",
+            d,
+            dict(
+                name=name,
+                form=name.rsplit("-", 1)[-1]
+                if name.rsplit("-", 1)[-1] in "clt"
+                else "c",
+            ),
+            lambda sub, tags=tags: tags[
+                (sub[0], sub[1].lstrip("f") if (sub[0], sub[1]) not in tags else sub[1])
+            ],
+            tele=tele,
+            insts=insts,
+        )
+    POINTWISE[0] = False
+
+    # (9) A PROOF IN Γ. A proof comes into Γ by a 'where' under a function that takes it (G3c, G4c), if the clause names an argument after it. antt reports such a helper under its enclosing function's name: so the ENCLOSING function has the family's name, g…, and the
+    # helper is k…: the verdict that every script reads is the helper's. THE VERDICT's HALF ALONE: a helper's term cannot be asked for from outside, so set e has the same text and no question ("TERM not asked: a control fails").
+    def add_where(name, tele, face, decl, insts):
+        if WITH_OWN[0]:
+            return
+        fid = len(FAMS)
+        for w in words(decl):
+            assert w in G.LOCAL or w in G.OUTER or w in GL or w in G.SYMS, (
+                "unclassified token",
+                w,
+                decl,
+            )
+
+        def text(lab, tl_, fc, d):
+            sig = "(o0 : ℕ)" + "".join(f" ({n} : {t})" for n, t, _ in tl_)
+            return (
+                f"g{fid}-{lab} : {sig} → [ {fc} ] → ℕ → ℕ\ng{fid}-{lab} "
+                + " ".join(["o0"] + [n for n, _, _ in tl_])
+                + " o1 = zero\n  where\n"
+                + "\n".join(
+                    "    " + l for l in d.replace("@", f"k{fid}-{lab}").split("\n")
+                )
+                + "\n"
+            )
+
+        out = [text("b", tele, face, decl)]
+        P = [dict(label="b")]
+        for v, lab, term, new, tg in insts:
+            fc = G.subst(face, v, term)
+            L = f"{v[1:]}{lab}t"
+            t = dict(tg)
+            if all(a_.strip(" ()") in ("0 = 1", "1 = 0") for a_ in fc.split("∨")):
+                t["nolaw"] = "false-face"  # 1.5: σ makes a face of Γ false
+            out.append(
+                text(L, G.new_tele(tele, v, term, new), fc, G.subst(decl, v, term))
+            )
+            P.append(dict(label=L, sub=(v, lab, term, "t"), tag=t))
+        both = "\n".join(out)
+        FAMS.append(
+            (
+                dict(
+                    fid=fid,
+                    gap="proof-in-Γ",
+                    s="N",
+                    decl=decl,
+                    k3=False,
+                    blank=False,
+                    cub=True,
+                    parts=P,
+                    name=name,
+                    form=name.rsplit("-", 2)[-2]
+                    if name.rsplit("-", 2)[-2] in "clt"
+                    else "c",
+                ),
+                both,
+                both,
+            )
+        )
+
+    UP = [
+        ("i", [oi], "oi = 0", DI("oi")),
+        ("φ", [oi, of_], "oφ", DI("oi") + CFd("oφ")),
+        ("v", [oi, oj], "(oi = 0) ∨ (oj = 0)", D2_()),
+    ]
+    for un, tele, face, insts in UP:
+        for tn, ty, cl in [
+            ("B", "TB", [("true", "zero"), ("false", "suc zero")]),
+            ("P", "TP", [("(a , b)", "a")]),
+            ("L", "TL", [("lnil", "zero"), ("(lcons a l)", "suc a")]),
+        ]:
+            for od, bs, row in [
+                (
+                    "xd",
+                    f"(p : Lp) (x : {ty} (p oi)) (d : DL p)",
+                    lambda q: f"p {q} mkL",
+                ),
+                (
+                    "dx",
+                    f"(p : Lp) (d : DL p) (x : {ty} (p oi))",
+                    lambda q: f"p mkL {q}",
+                ),
+                ("x", f"(p : Lp) (x : {ty} (p oi))", lambda q: f"p {q}"),
+            ]:
+                add_where(
+                    f"{tn}{od}-c-{un}",
+                    tele,
+                    face,
+                    f"@ : {bs} → ℕ\n" + "\n".join(f"@ {row(q)} = {b}" for q, b in cl),
+                    insts,
+                )
+        add_where(
+            f"Lrec-c-{un}",
+            tele,
+            face,
+            "@ : (p : Lp) (y : TL (p oi)) → ℕ\n@ p lnil = zero\n@ p (lcons a l) = suc (@ p l)",
+            insts,
+        )
+        for nm, bs, names, ty, cases in IX[:9]:
+            for fk, d in three(f"@ : {bs} → {ty} → ℕ", names, "e", cases):
+                add_where(f"{nm}-{fk}-{un}", tele, face, d, insts)
+        add_where(
+            f"WSrec-c-{un}",
+            tele,
+            face,
+            "@ : (p : Lp) → WS (p oi) → ℕ\n@ p ws0 = zero\n@ p (ws1 r) = suc (@ p r)",
+            insts,
+        )
+        add_where(
+            f"leaf-c-{un}",
+            tele,
+            face,
+            "@ : (b : Bool) (q : Qn) → ℕ\n@ true q = q oi\n@ false q = zero",
+            insts,
+        )
+        for fn, above in enumerate(("i = 0", "oi = 0", "i = oi")):
+            add_where(
+                f"blank{fn}-c-{un}",
+                tele + [("oh", f"(i : 𝕀) → ([ {above} ] → ℕ) → ℕ", "X")],
+                face,
+                "@ : (k : ℕ) → EH k → ((a : ℕ) → EH a) → (i : 𝕀) → ℕ [ ]\n@ zero t g = λ i. zero\n@ (suc m) t g = λ i. oh i (@ _ (g m) g i)",
+                insts,
+            )
+
+
+def own():
+    G.LOCAL |= {"sφ"}
+    WITH_OWN[0] = True
+    wide()
+    dim()
+
+
+def main():
+    out, per, what = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+    if what in ("sysb", "systopb"):
+        (sysgen if what == "sysb" else sysgen_top)(int(sys.argv[4]), int(sys.argv[5]))
+    elif what in ("sys", "systop"):
+        bm = {m["fid"]: m["draw"] for m in json.load(open(sys.argv[6] + "/meta.json"))}
+        only = set()
+        for d in sorted(os.listdir(sys.argv[6] + "/v")):
+            if not os.path.isdir(os.path.join(sys.argv[6], "v", d)):
+                continue
+            for x in json.load(
+                open(os.path.join(sys.argv[6], "v", d, sys.argv[7] + ".json"))
+            )["declarations"]:
+                m = re.match(r"^g(\d+)-b$", x["name"].split(".")[-1])
+                if m and x["status"] == "admitted":
+                    only.add(bm[int(m.group(1))])
+        (sysgen if what == "sys" else sysgen_top)(
+            int(sys.argv[4]), int(sys.argv[5]), only
+        )
+    else:
+        {"old": old, "wide": wide, "dim": dim, "own": own}[what]()
+    cnt = {}
+    files = {}
+    for m, v, e in FAMS:
+        c = "q" if m["cub"] else "p"
+        m["folder"] = c + "%04d" % (cnt.get(c, 0) // per)
+        cnt[c] = cnt.get(c, 0) + 1
+        files.setdefault(m["folder"], []).append((v, e))
+    for folder, L in files.items():
+        for k, i in (("v", 0), ("e", 1)):
+            p = os.path.join(out, k, folder)
+            os.makedirs(p, exist_ok=True)
+            open(os.path.join(p, "Lib.antt"), "w").write(
+                PRE + "\n" + "\n".join(x[i] for x in L)
+            )
+            open(os.path.join(p, "antt-project.json"), "w").write(
+                '{"name":"scratch","src":"."}'
+            )
+    json.dump(
+        [m for m, _, _ in FAMS],
+        open(os.path.join(out, "meta.json"), "w"),
+        ensure_ascii=False,
+    )
+
     print(
-        "shapes in the grid",
-        total,
-        "families written",
-        len(meta),
+        what,
+        "families",
+        len(FAMS),
         "files",
         len(files),
         "instances",
-        sum(len(m["parts"]) - 1 for m in meta),
+        sum(len(m["parts"]) - 1 for m, _, _ in FAMS),
+        "by gap",
+        dict(collections.Counter(m["gap"] for m, _, _ in FAMS)),
     )
 
 
-if __name__ == "__main__":
-    main()
+main()

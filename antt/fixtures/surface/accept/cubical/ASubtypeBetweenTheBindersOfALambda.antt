@@ -1,34 +1,15 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `λ x y. e` and `λ x. λ y. e` are read alike, also where a cubical subtype stands between the binders, or a later binder waits for its type (docs/elaborator/s4 §4.4).
+-- An implicit argument `{X : Type 0}` is never solved by a pretype (docs/elaborator/s5-metavariables.md §5.9, the sort step).
+-- Here `u` has the cubical subtype `ℕ [ i = 0 ↦ zero ]`. That candidate is refused and `X` stays open, so the mode
+-- switch goes on to its coercion, a subtype where its base is expected (docs/elaborator/s4-bidirectional-rules.md
+-- §4.1): `X` is `ℕ` and the argument is `out_s u`. The same with the level open:
+-- accept/cubical/ASubtypeGivenForAnImplicitTypeIsTakenAtItsBase.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-named : (g : ℕ → ℕ) (i : 𝕀) → ((ℕ → ℕ) [ i = 0 ↦ g ])
-named g = λ i y. g y
-
-nested : (g : ℕ → ℕ) (i : 𝕀) → ((ℕ → ℕ) [ i = 0 ↦ g ])
-nested g = λ i. λ y. g y
-
-with_a_pattern : (g : ℕ × ℕ → ℕ) (φ : 𝔽) → ((ℕ × ℕ → ℕ) [ φ ↦ g ])
-with_a_pattern g = λ φ (y, z). g (y, z)
-
-two_subtypes : (g : ℕ → ℕ) (i : 𝕀) → ℕ → (((ℕ → ℕ) [ i = 0 ↦ g ]) [ i = 1 ↦ g ])
-two_subtypes g = λ i x (y : ℕ). g y
-
-fold : {A B : Type 0} → (A → B → B) → B → A → B
-fold f b a = f a b
-
-a_pattern_waits : ℕ × ℕ → ℕ
-a_pattern_waits p = (fold (λ (x : ℕ) (a, b). (x, b)) p zero).0
-
-two_patterns_wait : ℕ × ℕ → ℕ
-two_patterns_wait p = (fold (λ (a, b) (c, d). (a, d)) p p).0
-
-a_function_waits : ℕ
-a_function_waits = fold (λ (x : ℕ) k y. k y) suc zero zero
-
-a_name_again : ℕ → ℕ → ℕ
-a_name_again = λ x. (λ x. x)
+abbrev k0 : {X : Type 0} → X → ℕ
+k0 x = zero
+abbrev t : (i : 𝕀) (u : ℕ [ i = 0 ↦ zero ]) → ℕ
+t i u = k0 u

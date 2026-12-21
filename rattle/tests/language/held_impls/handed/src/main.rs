@@ -1,48 +1,98 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A recursion through an impl that a `dyn`'s generic method is handed keeps its frames small.
+//! A type that holds an impl is the same in a header as in a body. The interpreter checks that.
 
-use std::hint::black_box;
-
-trait Next {
-    fn next(depth: u64) -> u64;
+trait Source {
+    type Item;
 }
 
-struct Down;
+#[derive(Drop)]
+struct Once<T>(T);
 
-impl Next for Down {
-    #[inline(never)]
-    fn next(depth: u64) -> u64 {
-        step(depth - 1)
-    }
+impl<T: Drop> Source for Once<T> {
+    type Item = T;
 }
 
-trait Job {
-    fn run<N: Next>(&self, depth: u64) -> u64;
+#[derive(Drop)]
+struct Repeat<T>(T);
+
+impl<T: Clone> Source for Repeat<T> {
+    type Item = T;
 }
 
-impl Job for u64 {
-    fn run<N: Next>(&self, depth: u64) -> u64 {
-        if depth == 0 { *self } else { N::next(depth) + *self }
-    }
+#[derive(Drop)]
+struct Started<S: Source>(S);
+
+#[derive(Drop)]
+struct Owned(u8);
+
+#[derive(Drop)]
+struct InField(Started<Once<u8>>);
+
+fn scalar() -> Started<Once<u8>> {
+    Started(Once(1))
 }
 
-fn bulky(at: u64) -> u64 {
-    let mut buffer = [0u8; 2000];
-    buffer[at as usize % 2000] = 1;
-    black_box(&mut buffer)[7] as u64
+fn unique(byte: &mut u8) -> Started<Once<&mut u8>> {
+    Started(Once(byte))
 }
 
-#[inline(never)]
-fn step(depth: u64) -> u64 {
-    if depth == u64::MAX {
-        return bulky(depth);
-    }
-    let job: &dyn Job = black_box(&1u64);
-    black_box(job.run::<Down>(depth))
+fn tuple() -> Started<Once<(u8, Owned)>> {
+    Started(Once((1, Owned(2))))
 }
 
-fn main() {
-    assert_eq!(step(black_box(10_000)), 10_001);
+type Each = (
+    (Owned,),
+    (Owned, u8, u8),
+    (Owned, u8, u8, u8),
+    (Owned, u8, u8, u8, u8),
+    [Owned; 1],
+    u8,
+);
+
+fn each_aggregate() -> Started<Once<Each>> {
+    Started(Once((
+        (Owned(1),),
+        (Owned(1), 2, 3),
+        (Owned(1), 2, 3, 4),
+        (Owned(1), 2, 3, 4, 5),
+        [Owned(1)],
+        6,
+    )))
+}
+
+/// Writes a function for each name but the last. It calls the next one, whose tuple is a field longer.
+macro_rules! longer {
+    ([$($ty:ident)*] [$($value:literal)*] $last:ident) => {};
+    ([$($ty:ident)*] [$($value:literal)*] $name:ident $next:ident $($later:ident)*) => {
+        fn $name() -> Started<Once<(Owned, $($ty,)*)>> {
+            $next();
+            Started(Once((Owned(1), $($value,)*)))
+        }
+
+        longer!([$($ty)* u8] [$($value)* 0] $next $($later)*);
+    };
+}
+
+longer!([u8 u8 u8 u8 u8 u8] [0 0 0 0 0 0] of_7 of_8 of_9 of_10 of_11 of_12 of_13 of_14 of_15 of_16 of_17 of_18 scalar);
+
+fn generic_tuple<T: Drop>(value: T) -> Started<Once<(T, u8)>> {
+    Started(Once((value, 1)))
+}
+
+fn cloned_array() -> Started<Repeat<[u8; 2]>> {
+    Started(Repeat([1, 2]))
+}
+
+fn main() -> u8 {
+    let mut byte = 0;
+    InField(scalar());
+    unique(&mut byte);
+    tuple();
+    each_aggregate();
+    of_7();
+    generic_tuple(1u8);
+    cloned_array();
+    0
 }

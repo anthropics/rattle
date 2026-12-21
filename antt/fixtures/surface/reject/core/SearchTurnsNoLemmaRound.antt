@@ -1,34 +1,17 @@
--- expect: reject [RewriteNeedsPath] claim
--- message: `←` turns an equation round, and the type of this entry ends in no path `a ≡ b`
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In `search`'s list `←` counts for the rewriting alone, so it stands only on an entry that ends in a path.
--- twin: accept/core/SearchRewrites.antt; its `turned`; broken: the marked entry ends in no path
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- Checked against an extension type, a section is its λ checked (docs/elaborator/s4 §4.4, §4.5
+-- "an operator section" (2)): the body — the operator applied at the bound dimension — must agree
+-- with the type's boundary on each face, compared by the elaborator as for a written `λ j. 0 ⊟ j`.
+-- Here `0 ⊟ j` is `seg 0`, that is `a`, on every face, and the type demands `b` at `j = 0`.
+data Seg : Type 0 where
+  a b : Seg
+  seg : (i : 𝕀) → Seg [ i = 0 ↦ a | i = 1 ↦ b ]
 
-record St : Type 0 where
-  x : ℕ
-  k : ℕ
+infix 5 ◌⊟◌
+abbrev ◌⊟◌ : (i j : 𝕀) → Seg [ i = 0 ↦ a | i = 1 ↦ b ]
+◌⊟◌ = λ i j. seg i
 
-data Le : ℕ → ℕ → Type 0 where
-  le-refl : (n : ℕ) → Le n n
-
--- an identity by a lemma and not by computation: it is no `abbrev`, so it does not unfold
-back : St → St
-back s = s
-
-back-is : (s : St) → Path St (back s) s
-unfolding back
-back-is s = λ _. s
-
-data Ok : St → Type 0 where
-  ok : (s : St) → Ok s
-
-back-if : (s : St) → Ok s → Path St (back s) s
-unfolding back
-back-if s o = λ _. s
-
-claim : (n : ℕ) → Le n n
-claim n = search (← le-refl)
+abbrev bad : (j : 𝕀) → Seg [ j = 0 ↦ b ]
+bad = (0 ⊟◌)

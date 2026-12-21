@@ -1,251 +1,164 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `Bodies` as a file holds them. A build reads little of a dependency's, so it loads only that.
+//! What the plan needs to know of a function, without its body.
 
 ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-ghost { from Rattle.mir.specs.Stored use function_in };
-ghost {
-  from Rattle.mir_library.specs.Formats.StoredStoredBodies use format as format_of_StoredBodies
-};
-ghost {
-  from Rattle.mir_library.specs.Formats.StoredStoredDeclared use format as format_of_StoredDeclared
-};
-ghost {
-  from Rattle.mir_library.specs.Formats.StoredStoredDefined use format as format_of_StoredDefined
-};
-ghost {
-  from Rattle.mir_library.specs.Formats.StoredStoredSource use format as format_of_StoredSource
-};
-ghost {
-  from Rattle.mir_library.specs.Stored use StoredCrate, declared_in, defined_in, part_in, source_in
-};
-ghost { from RattleLemmas.Results use result_ok };
+ghost { from Rattle.mir_library.specs.Formats.Summary use format as format_of_Summary };
+ghost { from Rattle.mir_library.specs.Formats.SummaryHint use format as format_of_Hint };
 
-use crate::bodies::{Declared, Defined, Source};
-use crate::summary::{Hint, Summary};
-use base::{ItemId, Name};
-use encoding::{DecodeError, Decoder, Encode, Encoder, SharedText};
-use mir::{Damaged, PackedFunction, StoredDeclaration, StoredFunction};
-use std::marker::Model;
+use crate::left_alone::LeftAlone;
+use crate::reader::as_reader;
+use encoding::{DecodeError, Decoder, Encode, Encoder};
+use limits::{
+    MAX_OPTIMIZED_LABELS, MAX_OPTIMIZED_NESTING, MAX_OPTIMIZED_STATEMENTS, MAX_ORDINARY_STATEMENTS,
+};
+use mir::{
+    Body, BodyBuf, Entry, Function, FunctionRef, Generics, List, PackedFunction, Preorder, Rvalue,
+    Statement, Ty,
+};
 
-#[derive(Drop)]
-pub struct StoredBodies {
-    functions: Vec<StoredDefined>,
-    declarations: Vec<StoredDeclared>,
-    roots: Vec<ItemId>,
-    foreign: Vec<Name>,
-    linked: Vec<Defined>,
+/// What the function's `inline` and `cold` attributes ask for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Hint {
+    pub is_inline: bool,
+    pub(crate) is_insistent: bool,
+    pub is_cold: bool,
 }
 
-impl Model for StoredBodies {
-    ghost Value = { StoredCrate };
-
-    ghost StoredBodies = {
-        λ functions declarations roots foreign linked. record {
-          functions = functions;
-          declarations = declarations;
-          roots = roots;
-          foreign = foreign;
-          linked = linked;
-        }
+impl Hint {
+    pub const UNMARKED: Hint = Hint {
+        is_inline: false,
+        is_insistent: false,
+        is_cold: false,
     };
-}
 
-#[derive(Drop)]
-pub(crate) struct StoredDefined {
-    pub(crate) id: ItemId,
-    pub(crate) name: SharedText,
-    pub(crate) header: Option<StoredFunction>,
-    pub(crate) source: Option<StoredSource>,
-}
+    pub const INLINE: Hint = Hint {
+        is_inline: true,
+        is_insistent: false,
+        is_cold: false,
+    };
 
-#[derive(Drop)]
-pub(crate) struct StoredSource {
-    pub(crate) function: StoredFunction,
-    pub(crate) hint: Hint,
-    pub(crate) size: Option<u32>,
-    pub(crate) loop_depth: u32,
-    pub(crate) references: StoredFunction,
-}
+    pub const ALWAYS: Hint = Hint {
+        is_inline: true,
+        is_insistent: true,
+        is_cold: false,
+    };
 
-#[derive(Drop)]
-pub(crate) struct StoredDeclared {
-    pub(crate) id: ItemId,
-    pub(crate) name: SharedText,
-    pub(crate) declaration: StoredDeclaration,
-}
+    pub const NEVER: Hint = Hint {
+        is_inline: false,
+        is_insistent: true,
+        is_cold: false,
+    };
 
-impl StoredBodies {
-    #[total]
-    pub(crate) fn new(
-        functions: Vec<StoredDefined>,
-        declarations: Vec<StoredDeclared>,
-        roots: Vec<ItemId>,
-        foreign: Vec<Name>,
-        linked: Vec<Defined>,
-    ) -> Self
-        ensures {
-            result ≡ record {
-              functions = functions;
-              declarations = declarations;
-              roots = roots;
-              foreign = foreign;
-              linked = linked;
-            }
-        }
-    {
-        StoredBodies {
-            functions,
-            declarations,
-            roots,
-            foreign,
-            linked,
-        }
+    pub fn with_cold(self, is_cold: bool) -> Hint {
+        Hint { is_cold, ..self }
     }
 
-    #[total]
-    pub(crate) fn functions(&self) -> &[StoredDefined]
-        ensures { result.now ≡ self.now.functions }
-    {
-        &self.functions
+    pub fn is_always(self) -> bool {
+        self.is_inline && self.is_insistent
     }
 
-    #[total]
-    pub(crate) fn declarations(&self) -> &[StoredDeclared]
-        ensures { result.now ≡ self.now.declarations }
-    {
-        &self.declarations
-    }
-
-    #[total]
-    pub(crate) fn roots(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.roots }
-    {
-        &self.roots
-    }
-
-    #[total]
-    pub(crate) fn foreign(&self) -> &[Name]
-        ensures { result.now ≡ self.now.foreign }
-    {
-        &self.foreign
-    }
-
-    #[total]
-    pub(crate) fn linked(&self) -> &[Defined]
-        ensures { result.now ≡ self.now.linked }
-    {
-        &self.linked
+    pub fn is_never(self) -> bool {
+        !self.is_inline && self.is_insistent
     }
 }
 
-impl Encode for StoredBodies {
-    ghost format = { format_of_StoredBodies };
+impl Encode for Hint {
+    ghost format = { format_of_Hint };
 
     #[total]
     fn encode(&self, out: &mut Encoder) {
-        out.write_list(self.functions());
-        out.write_list(self.declarations());
-        out.write_list(self.roots());
-        out.write_list(self.foreign());
-        out.write_list(self.linked());
+        self.is_inline.encode(out);
+        self.is_insistent.encode(out);
+        self.is_cold.encode(out);
     }
 
     #[total]
     fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let functions = input.read_list()?;
-        let declarations = input.read_list()?;
-        let roots = input.read_list()?;
-        let foreign = input.read_list()?;
-        let linked = input.read_list()?;
-        Ok(StoredBodies::new(functions, declarations, roots, foreign, linked))
-    }
-}
-
-impl StoredDefined {
-    pub(crate) fn load(&self) -> Result<Defined, Damaged>
-        ensures { result_ok result ≡ defined_in self.now }
-    {
-        let header = self.load_header()?;
-        let source = self.load_source()?;
-        Ok(Defined {
-            id: self.id,
-            name: Name::new(self.name.as_str()),
-            header,
-            source,
-        })
-    }
-
-    fn load_header(&self) -> Result<Option<PackedFunction>, Damaged>
-        ensures { result_ok result ≡ part_in function_in self.now.header }
-    {
-        match &self.header {
-            Some(header) => Ok(Some(header.load()?)),
-            None => Ok(None),
-        }
-    }
-
-    fn load_source(&self) -> Result<Option<Source>, Damaged>
-        ensures { result_ok result ≡ part_in source_in self.now.source }
-    {
-        match &self.source {
-            Some(source) => Ok(Some(source.load()?)),
-            None => Ok(None),
-        }
-    }
-}
-
-impl Encode for StoredDefined {
-    ghost format = { format_of_StoredDefined };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.id.encode(out);
-        self.name.encode(out);
-        self.header.encode(out);
-        self.source.encode(out);
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let id = ItemId::decode(input)?;
-        let name = SharedText::decode(input)?;
-        let header = <Option<StoredFunction>>::decode(input)?;
-        let source = <Option<StoredSource>>::decode(input)?;
-        Ok(StoredDefined {
-            id,
-            name,
-            header,
-            source,
+        let is_inline = bool::decode(input)?;
+        let is_insistent = bool::decode(input)?;
+        let is_cold = bool::decode(input)?;
+        Ok(Hint {
+            is_inline,
+            is_insistent,
+            is_cold,
         })
     }
 }
 
-impl StoredSource {
-    fn load(&self) -> Result<Source, Damaged>
-        ensures { result_ok result ≡ source_in self.now }
-    {
-        let function = self.function.load()?;
-        let references = self.references.load()?;
-        Ok(Source {
-            function,
-            summary: Summary {
-                hint: self.hint,
-                size: self.size,
-                loop_depth: self.loop_depth,
-                references,
+#[derive(Clone, Drop)]
+pub struct Summary {
+    pub hint: Hint,
+    /// Its statements, or `None` if the optimizer leaves it alone.
+    pub size: Option<u32>,
+    /// How deeply its loops nest.
+    pub loop_depth: u32,
+    /// Its terms, and the statements that name another item. Those have no operands, and in place of
+    /// a target each has the number of loops around it. A `WithWitness` is here for its terms.
+    pub references: PackedFunction,
+}
+
+/// What `Summary::size` has, or why it has nothing.
+pub(crate) fn optimized_size(function: &Function<'_>) -> Result<u32, LeftAlone> {
+    Counter::of(function).optimized_size()
+}
+
+impl Summary {
+    pub(crate) fn of(function: &Function<'_>, hint: Hint) -> Summary {
+        let counter = Counter::of(function);
+        let references = PackedFunction::new(&Function {
+            generics: Generics {
+                parameter_count: function.generics.parameter_count,
+                terms: function.generics.terms.clone(),
             },
-        })
+            parameters: List::empty(),
+            result: Ty::Unit,
+            variables: List::empty(),
+            entry: Entry::Start,
+            body: counter.references.as_body(),
+        });
+
+        Summary {
+            hint,
+            size: counter.optimized_size().ok(),
+            loop_depth: counter.loop_depth,
+            references,
+        }
+    }
+
+    /// It has only the hint and the size, of a function with this many statements.
+    pub(crate) fn of_count(function: &Function<'_>, hint: Hint, count: Option<u32>) -> Summary {
+        // Each statement of a plain function counts once.
+        let size = match (count, &function.entry) {
+            (Some(count), Entry::Start) if count <= MAX_ORDINARY_STATEMENTS => Some(count),
+            _ => optimized_size(function).ok(),
+        };
+        let references = PackedFunction::new(&Function {
+            generics: Generics {
+                parameter_count: function.generics.parameter_count,
+                terms: List::empty(),
+            },
+            parameters: List::empty(),
+            result: Ty::Unit,
+            variables: List::empty(),
+            entry: Entry::Start,
+            body: Body::empty(),
+        });
+        Summary {
+            hint,
+            size,
+            loop_depth: 0,
+            references,
+        }
     }
 }
 
-impl Encode for StoredSource {
-    ghost format = { format_of_StoredSource };
+impl Encode for Summary {
+    ghost format = { format_of_Summary };
 
     #[total]
     fn encode(&self, out: &mut Encoder) {
-        self.function.encode(out);
         self.hint.encode(out);
         self.size.encode(out);
         self.loop_depth.encode(out);
@@ -254,13 +167,11 @@ impl Encode for StoredSource {
 
     #[total]
     fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let function = StoredFunction::decode(input)?;
         let hint = Hint::decode(input)?;
         let size = <Option<u32>>::decode(input)?;
         let loop_depth = u32::decode(input)?;
-        let references = StoredFunction::decode(input)?;
-        Ok(StoredSource {
-            function,
+        let references = PackedFunction::decode(input)?;
+        Ok(Summary {
             hint,
             size,
             loop_depth,
@@ -269,38 +180,145 @@ impl Encode for StoredSource {
     }
 }
 
-impl StoredDeclared {
-    pub(crate) fn load(&self) -> Result<Declared, Damaged>
-        ensures { result_ok result ≡ declared_in self.now }
-    {
-        let declaration = self.declaration.load()?;
-        Ok(Declared {
-            id: self.id,
-            name: Name::new(self.name.as_str()),
-            declaration,
-        })
+#[derive(Drop)]
+struct Counter {
+    size: u32,
+    loop_depth: u32,
+    labels: u32,
+    /// The sum of the statements' depths.
+    nesting: u64,
+    unsupported: Option<LeftAlone>,
+    references: BodyBuf,
+}
+
+/// What is known of a body when the walk enters it.
+#[derive(Clone, Copy)]
+struct Around {
+    loops: u32,
+    /// The blocks, loops and branches.
+    depth: u32,
+    /// How many times the statement that holds it is written.
+    copies: u32,
+    /// The labels before it.
+    labels: u32,
+}
+
+impl Counter {
+    fn of(function: &Function<'_>) -> Counter {
+        let mut counter = Counter {
+            size: 0,
+            loop_depth: 0,
+            labels: 0,
+            nesting: 0,
+            unsupported: None,
+            references: BodyBuf::new(),
+        };
+        let is_plain = matches!(&function.entry, Entry::Start);
+        counter.body(function.body.clone(), is_plain);
+        if as_reader(function).is_some() {
+            counter.unsupported = None;
+        }
+        counter
+    }
+
+    fn optimized_size(&self) -> Result<u32, LeftAlone> {
+        if let Some(reason) = self.unsupported {
+            return Err(reason);
+        }
+        if self.fits() {
+            Ok(self.size)
+        } else {
+            Err(LeftAlone::TooLarge)
+        }
+    }
+
+    /// A coroutine's plain form repeats what follows a label at most once for each body around it.
+    fn body(&mut self, body: Body<'_>, is_plain: bool) {
+        let top = Around {
+            loops: 0,
+            depth: 0,
+            copies: is_plain as u32,
+            labels: 0,
+        };
+        let mut walk = Preorder::new(body, top);
+        while let Some(statement) = &walk.next_untagged() {
+            let around = walk.tag();
+            let is_loop = matches!(statement, Statement::Loop(_));
+            let is_storage = matches!(statement, Statement::WithStorage(..));
+            let is_label = !is_plain && matches!(statement, Statement::Label(_));
+            self.labels = self.labels.saturating_add(is_label as u32);
+            let inside = Around {
+                loops: around.loops.saturating_add(is_loop as u32),
+                depth: around.depth.saturating_add(!is_storage as u32),
+                copies: around
+                    .copies
+                    .saturating_add((self.labels > around.labels) as u32),
+                labels: self.labels,
+            };
+            self.loop_depth = self.loop_depth.max(inside.loops);
+            self.size = self.size.saturating_add(inside.copies);
+            let depths = inside.copies as u64 * around.depth as u64;
+            self.nesting = self.nesting.saturating_add(depths);
+            self.statement(statement, around.loops);
+            walk.enter(statement, inside);
+        }
+    }
+
+    fn fits(&self) -> bool {
+        // On average, a statement is inside the blocks of half the labels.
+        let resuming = self.size as u64 * self.labels as u64 / 2;
+        let nesting = self.nesting.saturating_add(resuming);
+        self.size <= MAX_OPTIMIZED_STATEMENTS
+            && self.labels <= MAX_OPTIMIZED_LABELS
+            && (self.size <= MAX_ORDINARY_STATEMENTS || nesting <= MAX_OPTIMIZED_NESTING)
+    }
+
+    fn statement(&mut self, statement: &Statement<'_>, loops: u32) {
+        match statement {
+            Statement::Call(_, callee, _) => {
+                self.references
+                    .push(&Statement::Call(loops, copy(callee), List::empty()));
+            }
+            Statement::Assign(_, rvalue) => {
+                if let Some(pointer) = pointer_to_item(rvalue) {
+                    self.references.push(&Statement::Assign(loops, pointer));
+                }
+            }
+            Statement::ReadConstant(..) => self.unsupported = Some(LeftAlone::ReadConstant),
+            Statement::WithWitness(table, trait_id, terms, _, _) => {
+                self.unsupported = Some(LeftAlone::WithWitness);
+                let own = terms.clone();
+                self.references.push(&Statement::WithWitness(
+                    *table,
+                    *trait_id,
+                    own,
+                    List::empty(),
+                    Body::empty(),
+                ));
+            }
+            _ => {}
+        }
     }
 }
 
-impl Encode for StoredDeclared {
-    ghost format = { format_of_StoredDeclared };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.id.encode(out);
-        self.name.encode(out);
-        self.declaration.encode(out);
+fn pointer_to_item<'b>(rvalue: &Rvalue<'b>) -> Option<Rvalue<'b>> {
+    match rvalue {
+        Rvalue::FunctionPointer(callee) => Some(Rvalue::FunctionPointer(copy(callee))),
+        Rvalue::CFunctionPointer(id) => Some(Rvalue::CFunctionPointer(*id)),
+        Rvalue::TablePointer(witness) => Some(Rvalue::TablePointer(*witness)),
+        Rvalue::StaticPointer(id) => Some(Rvalue::StaticPointer(*id)),
+        Rvalue::ThreadLocalPointer(id) => Some(Rvalue::ThreadLocalPointer(*id)),
+        _ => None,
     }
+}
 
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let id = ItemId::decode(input)?;
-        let name = SharedText::decode(input)?;
-        let declaration = StoredDeclaration::decode(input)?;
-        Ok(StoredDeclared {
-            id,
-            name,
-            declaration,
-        })
+fn copy<'b>(callee: &FunctionRef<'b>) -> FunctionRef<'b> {
+    match callee {
+        FunctionRef::Function(id, arguments) => FunctionRef::Function(*id, arguments.clone()),
+        FunctionRef::Method(witness, trait_id, index, arguments) => {
+            FunctionRef::Method(*witness, *trait_id, *index, arguments.clone())
+        }
+        FunctionRef::Indirect(pointer) => FunctionRef::Indirect(*pointer),
+        FunctionRef::IndirectC(pointer) => FunctionRef::IndirectC(*pointer),
     }
 }

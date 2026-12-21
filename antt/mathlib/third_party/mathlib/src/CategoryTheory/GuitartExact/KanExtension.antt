@@ -3,838 +3,794 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Guitart exact squares and Kan extensions
+-- # The opposite of a Guitart exact square
 --
--- Given a Guitart exact square `w : T ⋙ R ⟶ L ⋙ B`,
--- ```
---      T
---   C₁ ⥤ C₂
--- L |     | R
---   v     v
---   C₃ ⥤ C₄
---      B
--- ```
--- we show that an extension `F' : 𝒞₄ ⥤ 𝒟` of `F : 𝒞₂ ⥤ 𝒟` along `R`
--- is a pointwise left Kan extension at `B.obj X₃` iff
--- the composition `T ⋙ F'` is a pointwise left Kan extension at `X₃`
--- of `B ⋙ F'`.
---
--- When suitable (pointwise) left Kan extensions exist, we also show that the natural transformation
--- of functors `(𝒞₂ ⥤ 𝒟) ⥤ 𝒞₃ ⥤ 𝒟` from (whiskering on the left by T) followed by (left Kan
--- extension along L) to (left Kan extension along R) followed by (whiskering on the left by B)
--- induced by a Guitart exact square `w` is an isomorphism.
---
--- The dual results for right Kan extensions are also obtained.
---
--- ## References
---
--- * https://ncatlab.org/nlab/show/exact+square
+-- A `2`-square is Guitart exact iff the opposite (transposed) `2`-square
+-- is Guitart exact.
 
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
 use mathlib.CategoryTheory.Category.Basic.Category
 from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow-category, StructuredArrow-category
+    CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow-category, StructuredArrowᶜ
 use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
 use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
-from mathlib.CategoryTheory.Functor.KanExtension.Basic use
-    Functor-IsLeftKanExtension-encodes, Functor-IsRightKanExtension-encodes,
-    Functor-is_left_kan_extension_left_kan, Functor-is_right_kan_extension_right_kan
-from mathlib.CategoryTheory.Functor.KanExtension.Pointwise use
-    Functor-HasPointwiseLeftKanExtension-encodes, Functor-HasPointwiseLeftKanExtensionAt-encodes,
-    Functor-HasPointwiseRightKanExtension-encodes, Functor-HasPointwiseRightKanExtensionAt-encodes,
-    Functor-LeftExtension-IsPointwiseLeftKanExtensionAt-coded,
-    Functor-LeftExtension-IsPointwiseLeftKanExtensionAt-subsingleton,
-    Functor-RightExtension-IsPointwiseRightKanExtensionAt-coded,
-    Functor-RightExtension-IsPointwiseRightKanExtensionAt-subsingleton,
-    Functor-has_left_kan_extension, Functor-has_right_kan_extension
+use mathlib.CategoryTheory.Functor.Category.NatTrans
 from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
+from mathlib.CategoryTheory.GuitartExact.Basic use
+    TwoSquare-guitart_exact_id, TwoSquare-guitart_exact_of_is_equivalence_of_is_iso
+from mathlib.CategoryTheory.GuitartExact.VerticalComposition use TwoSquare-GuitartExact-v_comp
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Cones.Cone
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-use mathlib.Core.Core.Subsingleton
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.PUnit
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, Nonempty, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, ap, eqv, fun_ext, iff_by, in_all, in_all₃, in_eq, propext, refl, sym,
-    ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ⇑,
-    ⇓, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ◌↔◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, PUnit-coded, Pi-subsingleton
+    Coded, El-encodes, ap, fun_ext, in_eq, in_refl, refl, subst, sym, Π_encodes, ⇓, ≡_encodes, ◌↔◌,
+    ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.Prelude.Basic use Opposite-coded, PUnit-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Comma-coded, Discrete-coded,
-    Functor-category, Functor-coded, IsColimit, IsColimit-coded, IsIso, IsIso-encodes, IsLimit,
-    IsLimit-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
-    discrete_category, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟹◌, ◌⥤◌
-from std.Equiv use ◌≃◌
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, CategoryStruct-opposite, CategoryStruct-to_quiver, Comma-coded,
+    Discrete-coded, Functor-category, Functor-coded, IsIso, IsIso-id, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, discrete_category, is_equivalence_opposite_op_op,
+    is_equivalence_opposite_unop_unop, is_iso_functor_opposite_op, op-comp, op_op, unop_unop, 𝟙ᶜ,
+    𝟙ᶠ, 𝟭, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
 
-pub mod Functor where
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use
-      EssSurj, obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Adjunction.Functor use
-      is_left_kan_extension_obj_lan_app_lan_unit, is_right_kan_extension_ran_counit, lan,
-      lan_adjunction, lan_unit, ran, ran_adjunction
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor use
-      HasLeftKanExtension, HasRightKanExtension, IsLeftKanExtension, IsRightKanExtension,
-      LeftExtension, RightExtension, lift_of_is_right_kan_extension,
-      lift_of_is_right_kan_extension_fac_app, right_kan_extension, right_kan_extension_counit
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor use
-      HasPointwiseLeftKanExtension, HasPointwiseLeftKanExtensionAt, HasPointwiseLeftKanExtensionAtᵖ,
-      HasPointwiseRightKanExtension, HasPointwiseRightKanExtensionAt, has_left_kan_extension,
-      has_right_kan_extension, is_pointwise_left_kan_extension_of_is_left_kan_extension,
-      is_pointwise_right_kan_extension_of_is_right_kan_extension,
-      pointwise_left_kan_extension_is_pointwise_left_kan_extension,
-      pointwise_right_kan_extension_is_pointwise_right_kan_extension
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension use
-      IsPointwiseLeftKanExtension as LeftExtension-IsPointwiseLeftKanExtension
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.RightExtension use
-      IsPointwiseRightKanExtension as RightExtension-IsPointwiseRightKanExtension
-  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, Initial
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whisker_left, whisker_right, whiskering_left
-  unfoldable pub from mathlib.CategoryTheory.Functor.KanExtension.Adjunction.Functor use ran_counit
+mod CategoryTheory where
+  pub mod IsConnected where
+    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use
+        iff_of_Equivalence, op_iff_IsConnected
 
-  pub mod Final where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use
-        HasColimit-comp_iffᵖ, is_colimit_whisker_equiv
+mod Functor where
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-id
+  pub from mathlib.CategoryTheory.Opposites.Functor use is_equivalence_opposite_op, op
 
-  pub mod HasPointwiseLeftKanExtensionAt where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.HasPointwiseLeftKanExtensionAt use
-        iff_of_isoᵖ
-
-  pub mod HasPointwiseRightKanExtensionAt where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.HasPointwiseRightKanExtensionAt use
-        iff_of_iso
-
-  pub mod Initial where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use
-        HasLimit-comp_iffᵖ, is_limit_whisker_equiv
-
-  pub mod IsIso where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Adjunction.Functor.IsIso use
-        lan_adjunction-hom_equiv_symm_iff, ran_adjunction-hom_equiv_iff
-
-  pub mod LeftExtension where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor.LeftExtension use mk
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension use
-        cocone_at, is_pointwise_left_kan_extension_at_of_iso'
-    unfoldable pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension use
-        IsPointwiseLeftKanExtensionAt
-
-    pub mod IsPointwiseLeftKanExtension where
-      pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension.IsPointwiseLeftKanExtension use
-          has_pointwise_left_kan_extension, is_left_kan_extension
-
-  pub mod RightExtension where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor.RightExtension use mk
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.RightExtension use
-        cone_at, is_pointwise_right_kan_extension_at_of_iso'
-    unfoldable pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.RightExtension use
-        IsPointwiseRightKanExtensionAt
-
-    pub mod IsPointwiseRightKanExtension where
-      pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.RightExtension.IsPointwiseRightKanExtension use
-          has_pointwise_right_kan_extension, is_right_kan_extension
-
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use
-      comp-app, ext', naturality_app, naturality_app_assoc
-  pub from mathlib.CategoryTheory.NatIso.NatTrans use IsIso-iff_IsIso-app
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+mod Quiver where
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop_inj
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop_ext
 
 pub mod TwoSquare where
+  pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use mk, op, v_comp, v_comp-app
   pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use
-      GuitartExact, costructured_arrow_rightward, final_costructured_arrow,
-      initial_structured_arrow, structured_arrow_downward
+      CostructuredArrowDownward, GuitartExact, StructuredArrowRightward,
+      costructured_arrow_rightward, guitart_exact_id, guitart_exact_of_is_equivalence_of_is_iso,
+      is_connected_costructured_arrow, structured_arrow_downward
 
-pub mod Functor where
-  pub mod LeftExtension where
-    -- Given a square `w : TwoSquare T L R B` (consisting of a natural transformation
-    -- `T ⋙ R ⟶ L ⋙ B`), this is the obvious map
-    -- `Functor.LeftExtension R F → LeftExtension L (T ⋙ F)` obtained by the precomposition with `T`
-    -- and the postcomposition with `w`.
-    abbrev pub comp_two_square {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-        ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-        ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-        {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₂ ⥤ 𝒟} (E : LeftExtension R F) (w : TwoSquare T L R B)
-        → LeftExtension L (T ⋙ F)
-    comp_two_square {T} {L} {R} {B} E w = mk (B ⋙ E.right) (
-        whisker_left T E.hom
-        ≫ (associator T R E.right).inv
-        ≫ whisker_right w E.right
-        ≫ (associator L B E.right).hom)
+  pub mod CostructuredArrowDownward where
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.CostructuredArrowDownward use mk
 
-    unfoldable abbrev pub is_pointwise_left_kan_extension_at_comp_two_square_equiv-cast
-          {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
-        ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ {α₅ : Type ℓ₅} ⦃cα₅ : Coded α₅⦄
-        ⦃catα₁ : Category {ℓ₁, ℓ₆} α₁⦄ ⦃catα₂ : Category {ℓ₂, ℓ₇} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₈} α₃⦄
-        ⦃catα₄ : Category {ℓ₄, ℓ₉} α₄⦄ ⦃catα₅ : Category {ℓ₅, ℓ₁₀} α₅⦄ {a₁ : catα₁ ⥤ catα₂}
-        {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄} {a₅ : catα₂ ⥤ catα₅}
-        {a₆ : LeftExtension a₃ a₅} {a₇ : TwoSquare a₁ a₂ a₃ a₄} {a₈ : α₃}
-        (x : IsColimit (cocone_at (comp_two_square {L = a₂} {R = a₃} {B = a₄} {F = a₅} a₆ a₇) a₈)
-          ≃ IsColimit (
-              Cocone.whisker
-                (TwoSquare.costructured_arrow_rightward {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₇ a₈)
-                (cocone_at {L = a₃} {F = a₅} a₆ (a₄.obj a₈))))
-        → IsPointwiseLeftKanExtensionAt {L = a₂} {F = a₁ ⋙ a₅}
-            (comp_two_square {T = a₁} {L = a₂} {R = a₃} {B = a₄} {F = a₅} a₆ a₇)
-            a₈
-          ≃ IsColimit (
-              Cocone.whisker
-                (TwoSquare.costructured_arrow_rightward {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₇ a₈)
-                (cocone_at {L = a₃} {F = a₅} a₆ (a₄.obj a₈)))
-    unfolding IsPointwiseLeftKanExtensionAt
-    is_pointwise_left_kan_extension_at_comp_two_square_equiv-cast x = x
+  pub mod GuitartExact where
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use
+        iff_IsConnected-rightward
+    pub from mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.GuitartExact use
+        v_comp
 
-    unfoldable abbrev pub is_pointwise_left_kan_extension_at_comp_two_square_equiv-cast_is_colimit_equiv
-          {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
-        ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ {α₅ : Type ℓ₅} ⦃cα₅ : Coded α₅⦄
-        ⦃catα₁ : Category {ℓ₁, ℓ₆} α₁⦄ ⦃catα₂ : Category {ℓ₂, ℓ₇} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₈} α₃⦄
-        ⦃catα₄ : Category {ℓ₄, ℓ₉} α₄⦄ ⦃catα₅ : Category {ℓ₅, ℓ₁₀} α₅⦄ {a₁ : catα₁ ⥤ catα₂}
-        {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄} {a₅ : catα₂ ⥤ catα₅}
-        {a₆ : LeftExtension a₃ a₅} {a₇ : TwoSquare a₁ a₂ a₃ a₄} {a₈ : α₃}
-        (x : IsColimit (
-            Cocone.whisker
-              (TwoSquare.costructured_arrow_rightward {R = a₃} {B = a₄} a₇ a₈)
-              (cocone_at {L = a₃} {F = a₅} a₆ (a₄.obj a₈)))
-          ≃ IsColimit (cocone_at {L = a₃} {F = a₅} a₆ (a₄.obj a₈)))
-        → IsColimit (
-            Cocone.whisker
-              (TwoSquare.costructured_arrow_rightward {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₇ a₈)
-              (cocone_at {L = a₃} {F = a₅} a₆ (a₄.obj a₈)))
-          ≃ IsPointwiseLeftKanExtensionAt {L = a₃} {F = a₅} a₆ (a₄.obj a₈)
-    unfolding IsPointwiseLeftKanExtensionAt
-    is_pointwise_left_kan_extension_at_comp_two_square_equiv-cast_is_colimit_equiv x = x
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄
-        ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₂ ⥤ 𝒟} (E : LeftExtension R F)
-        (w : TwoSquare T L R B) (X₃ : C₃)
-        ⦃finalwX₃ : Final (TwoSquare.costructured_arrow_rightward {R = R} {B = B} w X₃)⦄ where
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, and `E` is a left extension
-      -- of `F` along `R`, then `E` is a pointwise left Kan extension of `F` along `R` at
-      -- `B.obj X₃` iff `comp_two_square E w` is a pointwise left Kan extension
-      -- of `T ⋙ F` along `L` at `X₃`.
-      unfoldable pub is_pointwise_left_kan_extension_at_comp_two_square_equiv :
-          IsPointwiseLeftKanExtensionAt (comp_two_square {R = R} {B = B} E w) X₃
-          ≃ IsPointwiseLeftKanExtensionAt E (B.obj X₃)
-      unfolding CategoryStruct-comp
-      is_pointwise_left_kan_extension_at_comp_two_square_equiv =
-          Equiv.trans
-            (is_pointwise_left_kan_extension_at_comp_two_square_equiv-cast {a₆ = E} {a₇ = w} (
-              IsColimit.Equiv-Iso-colimit (
-                Cocone.ext
-                  (Iso.refl 𝒟
-                    (cocone_at {L = L} (comp_two_square {T = T} {L = L} {R = R} {B = B} E w) X₃).pt)
-                  λ _. in_eq (
-                    simp (NatTrans.comp-app {C = C₁} {D = D}, Category.comp-id {obj = D},
-                      Category.id-comp {obj = D}, Category.assoc {obj = D}, map-comp)))))
-            (is_pointwise_left_kan_extension_at_comp_two_square_equiv-cast_is_colimit_equiv {a₄ = B}
-              {a₇ = w}
-              (Final.is_colimit_whisker_equiv (TwoSquare.costructured_arrow_rightward {B = B} w X₃)
-                (cocone_at E (B.obj X₃))))
-
-      pub Nonempty-IsPointwiseLeftKanExtensionAt-comp_two_square_iff :
-          Nonempty (IsPointwiseLeftKanExtensionAt (comp_two_square {R = R} {B = B} E w) X₃)
-          ↔ Nonempty (IsPointwiseLeftKanExtensionAt E (B.obj X₃))
-      Nonempty-IsPointwiseLeftKanExtensionAt-comp_two_square_iff =
-          Equiv.Nonempty-congr is_pointwise_left_kan_extension_at_comp_two_square_equiv
-
-    pub mod IsPointwiseLeftKanExtension where
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, and `E` is a pointwise left Kan
-      -- extension of `F` along `R`, then `Functor.LeftExtension.comp_two_square E w` is a pointwise
-      -- left Kan extension of `T ⋙ F` along `L`.
-      unfoldable pub comp_two_square {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-          {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-          ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-          ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-          ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-          {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₂ ⥤ 𝒟} {E : LeftExtension R F}
-          (h : LeftExtension-IsPointwiseLeftKanExtension E) (w : TwoSquare T L R B)
-          ⦃gew : TwoSquare.GuitartExact {R = R} {B = B} w⦄
-          → LeftExtension-IsPointwiseLeftKanExtension
-              (Functor.LeftExtension.comp_two_square {R = R} {B = B} E w)
-      comp_two_square {T} {L} {R} {B} {F} {E} h w ⦃gew⦄ X₃ =
-          let instance iX₃ = TwoSquare.final_costructured_arrow w ⦃hw = gew⦄ X₃ in
-          ⟦ Equiv.symm (is_pointwise_left_kan_extension_at_comp_two_square_equiv {B = B} E w X₃) ⟧
-            (h (B.obj X₃))
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄
-        ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₂ ⥤ 𝒟} (E : LeftExtension R F)
-        (w : TwoSquare T L R B) ⦃gew : TwoSquare.GuitartExact {R = R} {B = B} w⦄
-        ⦃esB : EssSurj B⦄ where
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, with `B` essentially surjective, and
-      -- `E` is a left extension of `F` along `R`, then `E` is a pointwise left Kan extension of `F`
-      -- along `R` provided `comp_two_square E w` is a pointwise left Kan extension of
-      -- `T ⋙ F` along `L`.
-      unfoldable pub is_pointwise_left_kan_extension_of_comp_two_square :
-          (h : LeftExtension-IsPointwiseLeftKanExtension (comp_two_square {R = R} {B = B} E w))
-          → LeftExtension-IsPointwiseLeftKanExtension E
-      is_pointwise_left_kan_extension_of_comp_two_square h X₄ =
-          let instance iX₄ = TwoSquare.final_costructured_arrow w ⦃hw = gew⦄ (obj_preimage B X₄) in
-          is_pointwise_left_kan_extension_at_of_iso' E
-            (⟦ is_pointwise_left_kan_extension_at_comp_two_square_equiv {B = B} E w
-                (obj_preimage B X₄) ⟧
-              (h (obj_preimage B X₄)))
-            (obj_obj_preimage_iso B X₄)
-
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, with `B` essentially surjective, and
-      -- `E` is a left extension of `F` along `R`, then `E` is a pointwise left Kan extension of `F`
-      -- along `R` iff `comp_two_square E w` is a pointwise left Kan extension of
-      -- `T ⋙ F` along `L`.
-      unfoldable pub is_pointwise_left_kan_extension_equiv_of_guitart_exact :
-          LeftExtension-IsPointwiseLeftKanExtension (comp_two_square {R = R} {B = B} E w)
-          ≃ LeftExtension-IsPointwiseLeftKanExtension E
-      is_pointwise_left_kan_extension_equiv_of_guitart_exact =
-          Equiv.mk (λ h. is_pointwise_left_kan_extension_of_comp_two_square h)
-            (λ h. IsPointwiseLeftKanExtension.comp_two_square h w)
-            (in_all λ x. in_eq (
-              Subsingleton.elim
-                (IsPointwiseLeftKanExtension.comp_two_square
-                  (is_pointwise_left_kan_extension_of_comp_two_square x) w)
-                x))
-            (in_all λ x. in_eq (
-              Subsingleton.elim
-                (is_pointwise_left_kan_extension_of_comp_two_square
-                  (IsPointwiseLeftKanExtension.comp_two_square x w))
-                x))
-
-  pub mod RightExtension where
-    -- Given a square `w : TwoSquare T L R B` (consisting of a natural transformation
-    -- `T ⋙ R ⟶ L ⋙ B`), this is the obvious map
-    -- `Functor.RightExtension B F → RightExtension T (L ⋙ F)` obtained by the precomposition with
-    -- `L` and the postcomposition with `w`.
-    abbrev pub comp_two_square {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-        ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-        ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-        {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₃ ⥤ 𝒟} (E : RightExtension B F) (w : TwoSquare T L R B)
-        → RightExtension T (L ⋙ F)
-    comp_two_square {T} {L} {R} {B} E w = mk (R ⋙ E.left) (
-        (associator T R E.left).inv
-        ≫ whisker_right w E.left
-        ≫ (associator L B E.left).hom
-        ≫ whisker_left L E.hom)
-
-    unfoldable abbrev pub is_pointwise_right_kan_extension_at_comp_two_square_equiv-cast_equiv
-          {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
-        ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ {α₅ : Type ℓ₅} ⦃cα₅ : Coded α₅⦄
-        ⦃catα₁ : Category {ℓ₁, ℓ₆} α₁⦄ ⦃catα₂ : Category {ℓ₂, ℓ₇} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₈} α₃⦄
-        ⦃catα₄ : Category {ℓ₄, ℓ₉} α₄⦄ ⦃catα₅ : Category {ℓ₅, ℓ₁₀} α₅⦄ {a₁ : catα₁ ⥤ catα₂}
-        {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄} {a₅ : catα₃ ⥤ catα₅}
-        {a₆ : RightExtension a₄ a₅} {a₇ : TwoSquare a₁ a₂ a₃ a₄} {a₈ : α₂}
-        (x : IsLimit (cone_at (comp_two_square {L = a₂} {R = a₃} {B = a₄} {F = a₅} a₆ a₇) a₈)
-          ≃ IsLimit (
-              Cone.whisker
-                (TwoSquare.structured_arrow_downward {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₇ a₈)
-                (cone_at {L = a₄} {F = a₅} a₆ (a₃.obj a₈))))
-        → IsPointwiseRightKanExtensionAt {L = a₁} {F = a₂ ⋙ a₅}
-            (comp_two_square {T = a₁} {L = a₂} {R = a₃} {B = a₄} {F = a₅} a₆ a₇)
-            a₈
-          ≃ IsLimit (
-              Cone.whisker
-                (TwoSquare.structured_arrow_downward {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₇ a₈)
-                (cone_at {L = a₄} {F = a₅} a₆ (a₃.obj a₈)))
-    unfolding IsPointwiseRightKanExtensionAt
-    is_pointwise_right_kan_extension_at_comp_two_square_equiv-cast_equiv x = x
-
-    unfoldable abbrev pub is_pointwise_right_kan_extension_at_comp_two_square_equiv-cast
-          {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-        {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
-        ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ {α₅ : Type ℓ₅} ⦃cα₅ : Coded α₅⦄
-        ⦃catα₁ : Category {ℓ₁, ℓ₆} α₁⦄ ⦃catα₂ : Category {ℓ₂, ℓ₇} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₈} α₃⦄
-        ⦃catα₄ : Category {ℓ₄, ℓ₉} α₄⦄ ⦃catα₅ : Category {ℓ₅, ℓ₁₀} α₅⦄ {a₁ : catα₁ ⥤ catα₂}
-        {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄} {a₅ : catα₃ ⥤ catα₅}
-        {a₆ : RightExtension a₄ a₅} {a₇ : TwoSquare a₁ a₂ a₃ a₄} {a₈ : α₂}
-        (x : IsLimit (
-            Cone.whisker
-              (TwoSquare.structured_arrow_downward {R = a₃} {B = a₄} a₇ a₈)
-              (cone_at {L = a₄} {F = a₅} a₆ (a₃.obj a₈)))
-          ≃ IsLimit (cone_at {L = a₄} {F = a₅} a₆ (a₃.obj a₈)))
-        → IsLimit (
-            Cone.whisker
-              (TwoSquare.structured_arrow_downward {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₇ a₈)
-              (cone_at {L = a₄} {F = a₅} a₆ (a₃.obj a₈)))
-          ≃ IsPointwiseRightKanExtensionAt {L = a₄} {F = a₅} a₆ (a₃.obj a₈)
-    unfolding IsPointwiseRightKanExtensionAt
-    is_pointwise_right_kan_extension_at_comp_two_square_equiv-cast x = x
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄
-        ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₃ ⥤ 𝒟}
-        (E : RightExtension B F) (w : TwoSquare T L R B) (X₂ : C₂)
-        ⦃iniwX₂ : Initial (TwoSquare.structured_arrow_downward {R = R} {B = B} w X₂)⦄ where
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, and `E` is a right extension of `F`
-      -- along `B`, then `E` is a pointwise right Kan extension of `F` along `B` at `R.obj X₂` iff
-      -- `comp_two_square E w` is a pointwise right Kan extension of `L ⋙ F`
-      -- along `T` at `X₂`.
-      unfoldable pub is_pointwise_right_kan_extension_at_comp_two_square_equiv :
-          IsPointwiseRightKanExtensionAt (comp_two_square {R = R} E w) X₂
-          ≃ IsPointwiseRightKanExtensionAt E (R.obj X₂)
-      unfolding CategoryStruct-comp
-      is_pointwise_right_kan_extension_at_comp_two_square_equiv =
-          Equiv.trans
-            (is_pointwise_right_kan_extension_at_comp_two_square_equiv-cast_equiv ⦃catα₁ = 𝒞₁⦄
-              ⦃catα₂ = 𝒞₂⦄ ⦃catα₃ = 𝒞₃⦄ ⦃catα₄ = 𝒞₄⦄ ⦃catα₅ = 𝒟⦄ {a₁ = T} {a₂ = L} {a₃ = R} {a₄ = B}
-              {a₅ = F} {a₆ = E} {a₇ = w} {a₈ = X₂}
-              (IsLimit.equiv_iso_limit (
-                Cone.ext
-                  (Iso.refl 𝒟
-                    (cone_at {L = T} {F = L ⋙ F}
-                      (comp_two_square {T = T} {L = L} {R = R} {B = B} {F = F} E w) X₂).pt)
-                  λ _.
-                    in_eq (simp (NatTrans.comp-app, Category.id-comp, map-comp, Category.assoc)))))
-            (is_pointwise_right_kan_extension_at_comp_two_square_equiv-cast {a₂ = L} {a₃ = R}
-              {a₇ = w} {a₈ = X₂}
-              (Initial.is_limit_whisker_equiv
-                (TwoSquare.structured_arrow_downward {L = L} {R = R} w X₂)
-                (cone_at {F = F} E (R.obj X₂))))
-
-      pub Nonempty-IsPointwiseRightKanExtensionAt-comp_two_square_iff :
-          Nonempty (IsPointwiseRightKanExtensionAt (comp_two_square {R = R} E w) X₂)
-          ↔ Nonempty (IsPointwiseRightKanExtensionAt E (R.obj X₂))
-      Nonempty-IsPointwiseRightKanExtensionAt-comp_two_square_iff =
-          Equiv.Nonempty-congr is_pointwise_right_kan_extension_at_comp_two_square_equiv
-
-    pub mod IsPointwiseRightKanExtension where
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, and `E` is a pointwise right Kan
-      -- extension of `F` along `B`, then `Functor.RightExtension.comp_two_square E w` is a
-      -- pointwise right Kan extension of `L ⋙ F` along `T`.
-      unfoldable pub comp_two_square {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-          {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-          ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-          ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-          ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-          {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₃ ⥤ 𝒟} {E : RightExtension B F}
-          (h : RightExtension-IsPointwiseRightKanExtension E) (w : TwoSquare T L R B)
-          ⦃gew : TwoSquare.GuitartExact {R = R} {B = B} w⦄
-          → RightExtension-IsPointwiseRightKanExtension
-              (Functor.RightExtension.comp_two_square {R = R} {B = B} E w)
-      comp_two_square {R} {E} h w X₂ =
-          ⟦ Equiv.symm (
-              is_pointwise_right_kan_extension_at_comp_two_square_equiv {R = R} E w X₂
-                ⦃iniwX₂ = TwoSquare.initial_structured_arrow {R = R} w X₂⦄) ⟧
-            (h (R.obj X₂))
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
-        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄
-        {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄
-        ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ where
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, with `R` essentially surjective, and
-      -- `E` is a right extension of `F` along `B`, then `E` is a pointwise right Kan extension of
-      -- `F` along `B` provided `comp_two_square E w` is a pointwise right Kan extension of
-      -- `L ⋙ F` along `T`.
-      unfoldable pub is_pointwise_right_kan_extension_of_comp_two_square :
-          {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₃ ⥤ 𝒟}
-          (E : RightExtension B F) (w : TwoSquare T L R B)
-          ⦃gew : TwoSquare.GuitartExact {R = R} {B = B} w⦄ ⦃esR : EssSurj R⦄
-          (h : RightExtension-IsPointwiseRightKanExtension (comp_two_square {R = R} {B = B} E w))
-          → RightExtension-IsPointwiseRightKanExtension E
-      is_pointwise_right_kan_extension_of_comp_two_square {R} E w h X₄ =
-          is_pointwise_right_kan_extension_at_of_iso' E
-            (⟦ is_pointwise_right_kan_extension_at_comp_two_square_equiv {R = R} E w
-                (obj_preimage R X₄)
-                ⦃iniwX₂ = TwoSquare.initial_structured_arrow {R = R} w (obj_preimage R X₄)⦄ ⟧
-              (h (obj_preimage R X₄)))
-            (obj_obj_preimage_iso R X₄)
-
-      -- If `w : TwoSquare T L R B` is a Guitart exact square, with `R` essentially surjective, and
-      -- `E` is a right extension of `F` along `B`, then `E` is a pointwise right Kan extension of
-      -- `F` along `B` iff `comp_two_square E w` is a pointwise right Kan extension of
-      -- `L ⋙ F` along `T`.
-      unfoldable pub is_pointwise_right_kan_extension_equiv_of_guitart_exact :
-          {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} {F : 𝒞₃ ⥤ 𝒟}
-          (E : RightExtension B F) (w : TwoSquare T L R B)
-          ⦃gew : TwoSquare.GuitartExact {R = R} {B = B} w⦄ ⦃esR : EssSurj R⦄
-          → RightExtension-IsPointwiseRightKanExtension (comp_two_square {R = R} {B = B} E w)
-            ≃ RightExtension-IsPointwiseRightKanExtension E
-      is_pointwise_right_kan_extension_equiv_of_guitart_exact E w =
-          Equiv.mk (λ h. is_pointwise_right_kan_extension_of_comp_two_square E w h)
-            (λ h. IsPointwiseRightKanExtension.comp_two_square h w)
-            (in_all λ x. in_eq (
-              Subsingleton.elim
-                (IsPointwiseRightKanExtension.comp_two_square
-                  (is_pointwise_right_kan_extension_of_comp_two_square E w x) w)
-                x))
-            (in_all λ x. in_eq (
-              Subsingleton.elim
-                (is_pointwise_right_kan_extension_of_comp_two_square E w
-                  (IsPointwiseRightKanExtension.comp_two_square x w))
-                x))
+  pub mod StructuredArrowRightward where
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.StructuredArrowRightward use mk
 
 pub mod TwoSquare where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-      ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ where
-    mod _ {ℓ₁₀} ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) where
-      pub HasPointwiseLeftKanExtensionAt-iff :
-          (F : 𝒞₂ ⥤ 𝒟) (X₃ : C₃)
-          ⦃finalwX₃ : Functor.Final (costructured_arrow_rightward {R = R} {B = B} w X₃)⦄
-          → Functor.HasPointwiseLeftKanExtensionAt L (T ⋙ F) X₃
-            ↔ Functor.HasPointwiseLeftKanExtensionAt R F (B.obj X₃)
-      HasPointwiseLeftKanExtensionAt-iff F X₃ ⦃finalwX₃⦄ = iff_by (
-          rw
-            (← Functor.Final.HasColimit-comp_iffᵖ ⦃cC = _⦄ ⦃𝒞 = _⦄ ⦃cD = _⦄ ⦃𝒟 = _⦄
-              (costructured_arrow_rightward {B = B} w X₃) ⦃cE = cD⦄ ⦃ℰ = 𝒟⦄ ⦃finalF = finalwX₃⦄)
-            refl)
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ where
+    mod _ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ}
+        (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+      pub structured_arrow_rightward_op_equivalence-functor-comm :
+          (f : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+            {B = Functor.op R}
+            (op {R = R} {B = B} w)
+            {X₂ = X₃}
+            {X₃ = X₂}
+            g) ᵒᵖ)
+          → R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁
+              ≫ (⇓ w).app f.unop.right.left.unop
+              ≫ B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
+            ≐ g ᵘⁿᵒᵖ₁
+      structured_arrow_rightward_op_equivalence-functor-comm f = in_eq (
+          Injective.unfold Quiver.Hom-op_inj _ _ (
+            rw (op-comp, op-comp {X = R.obj (T.obj f.unop.right.left.unop)}, Category.assoc)
+              (CostructuredArrow.w f.unop.hom)))
 
-      HasPointwiseLeftKanExtensionAt-iffᵖ :
-          (F : 𝒞₂ ⥤ 𝒟) (X₃ : C₃)
-          ⦃finalwX₃ : Functor.Final (costructured_arrow_rightward {R = R} {B = B} w X₃)⦄
-          → Functor.HasPointwiseLeftKanExtensionAtᵖ L (T ⋙ F) X₃
-            ≡ Functor.HasPointwiseLeftKanExtensionAtᵖ R F (B.obj X₃)
-      HasPointwiseLeftKanExtensionAt-iffᵖ F X₃ = eqv (HasPointwiseLeftKanExtensionAt-iff F X₃)
+      pub structured_arrow_rightward_op_equivalence-functor-map_left_w :
+          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+            {B = Functor.op R}
+            (op {T = T} {L = L} {R = R} {B = B} w)
+            {X₂ = X₃}
+            {X₃ = X₂}
+            g) ᵒᵖ}
+          (φ : f
+            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
+                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  X₂)) ᵒᵖᶜ ⟩
+              f')
+          → (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                (g ᵘⁿᵒᵖ₁)
+                f.unop.right.left.unop
+                (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                ((CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁)
+                (structured_arrow_rightward_op_equivalence-functor-comm f)).left.hom
+              ≫ T
+                $₁ (CostructuredArrow.Hom.left {T = X₂} (
+                    StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
+                      (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
+            ≐ StructuredArrow.hom
+                (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                  (g ᵘⁿᵒᵖ₁)
+                  f'.unop.right.left.unop
+                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
+                  ((CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-functor-comm f')).left
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-functor-map_left_w φ =
+          in_eq (ap (λ x. x ᵘⁿᵒᵖ₁) (CostructuredArrow.w (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))))
 
-      pub HasPointwiseLeftKanExtension-iff :
-          ⦃gew : GuitartExact {R = R} {B = B} w⦄ ⦃esB : Functor.EssSurj B⦄ (F : 𝒞₂ ⥤ 𝒟)
-          → Functor.HasPointwiseLeftKanExtension L (T ⋙ F)
-            ↔ Functor.HasPointwiseLeftKanExtension R F
-      HasPointwiseLeftKanExtension-iff ⦃gew⦄ F = iff_by (
-          simp
-            (λ (Y : C₃).
-              HasPointwiseLeftKanExtensionAt-iffᵖ F Y
-                ⦃finalwX₃ = final_costructured_arrow w ⦃hw = gew⦄ Y⦄)
-            (propext
-              (λ h. in_all λ X₄.
-                  rw
-                    (← Functor.HasPointwiseLeftKanExtensionAt.iff_of_isoᵖ _ _
-                      (Functor.obj_obj_preimage_iso B X₄))
-                    (h ⬝ Functor.obj_preimage B X₄),
-                λ h. in_all λ x. h ⬝ B.obj x)))
+      pub structured_arrow_rightward_op_equivalence-functor-map_w-comm :
+          {f : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+            {B = Functor.op R}
+            (op {R = R} {B = B} w)
+            {X₂ = X₃}
+            {X₃ = X₂}
+            g) ᵒᵖ}
+          → R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁
+              ≫ (⇓ w).app f.unop.right.left.unop
+              ≫ B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
+            ≐ g ᵘⁿᵒᵖ₁
+      structured_arrow_rightward_op_equivalence-functor-map_w-comm {f} = in_eq (
+          Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (
+            simp (op-comp {f = R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁},
+                op-comp {g = B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁}, Category.assoc)
+              (CostructuredArrow.w f.unop.hom)))
 
-      pub has_pointwise_left_kan_extension :
-          ⦃gew : GuitartExact {R = R} {B = B} w⦄ (F : 𝒞₂ ⥤ 𝒟)
-          ⦃plkeRF : Functor.HasPointwiseLeftKanExtension R F⦄
-          → Functor.HasPointwiseLeftKanExtension L (T ⋙ F)
-      has_pointwise_left_kan_extension ⦃gew⦄ F =
-          Functor.LeftExtension.IsPointwiseLeftKanExtension.has_pointwise_left_kan_extension (
-            Functor.LeftExtension.IsPointwiseLeftKanExtension.comp_two_square
-              (Functor.pointwise_left_kan_extension_is_pointwise_left_kan_extension R F) w
-              ⦃gew = gew⦄)
+      pub structured_arrow_rightward_op_equivalence-functor-map_target_comm :
+          {f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+            {B = Functor.op R}
+            (op {R = R} {B = B} w)
+            {X₂ = X₃}
+            {X₃ = X₂}
+            g) ᵒᵖ}
+          → R $₁ f'.unop.right.hom ᵘⁿᵒᵖ₁
+              ≫ (⇓ w).app f'.unop.right.left.unop
+              ≫ B $₁ (CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁
+            ≐ g ᵘⁿᵒᵖ₁
+      structured_arrow_rightward_op_equivalence-functor-map_target_comm {f'} = in_eq (
+          Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (
+            simp (op-comp {f = R $₁ f'.unop.right.hom ᵘⁿᵒᵖ₁},
+                op-comp {g = B $₁ (CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁}, Category.assoc)
+              (CostructuredArrow.w f'.unop.hom)))
 
-      pub has_left_kan_extension :
-          ⦃gew : GuitartExact {R = R} {B = B} w⦄ (F : 𝒞₂ ⥤ 𝒟)
-          ⦃plkeRF : Functor.HasPointwiseLeftKanExtension R F⦄
-          → Functor.HasLeftKanExtension L (T ⋙ F)
-      has_left_kan_extension ⦃gew⦄ F =
-          let this = has_pointwise_left_kan_extension ⦃gew = gew⦄ F in
-          Functor.has_left_kan_extension L (T ⋙ F) ⦃plkeLF = this⦄
+      pub structured_arrow_rightward_op_equivalence-functor-map_left_comm :
+          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+            {B = Functor.op R}
+            (op {T = T} {L = L} {R = R} {B = B} w)
+            {X₂ = X₃}
+            {X₃ = X₂}
+            g) ᵒᵖ}
+          (φ : f
+            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
+                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  X₂)) ᵒᵖᶜ ⟩
+              f')
+          → (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                (g ᵘⁿᵒᵖ₁)
+                f.unop.right.left.unop
+                (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                ((CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁)
+                (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f})).left.hom
+              ≫ T
+                $₁ (CostructuredArrow.Hom.left {T = X₂} (
+                    StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
+                      (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
+            ≐ StructuredArrow.hom
+                (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                  (g ᵘⁿᵒᵖ₁)
+                  f'.unop.right.left.unop
+                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
+                  ((CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-functor-map_target_comm
+                    {f' = f'})).left
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-functor-map_left_comm φ = in_eq (
+          Injective.unfold Quiver.Hom-op_inj _ _
+            (CostructuredArrow.w (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))))
 
-      pub HasPointwiseRightKanExtensionAt-iff :
-          (F : 𝒞₃ ⥤ 𝒟) (X₂ : C₂)
-          ⦃iniwX₂ : Functor.Initial (structured_arrow_downward {R = R} {B = B} w X₂)⦄
-          → Functor.HasPointwiseRightKanExtensionAt T (L ⋙ F) X₂
-            ↔ Functor.HasPointwiseRightKanExtensionAt B F (R.obj X₂)
-      HasPointwiseRightKanExtensionAt-iff F X₂ ⦃iniwX₂⦄ = iff_by (
-          rw
-            (← Functor.Initial.HasLimit-comp_iffᵖ ⦃cC = _⦄ ⦃𝒞 = _⦄ ⦃cD = _⦄ ⦃𝒟 = _⦄
-              (structured_arrow_downward {R = R} w X₂) ⦃cE = cD⦄ ⦃ℰ = 𝒟⦄ ⦃iniF = iniwX₂⦄)
-            refl)
+      pub structured_arrow_rightward_op_equivalence-functor-map_w :
+          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+            {B = Functor.op R}
+            (op {T = T} {L = L} {R = R} {B = B} w)
+            {X₂ = X₃}
+            {X₃ = X₂}
+            g) ᵒᵖ}
+          (φ : f
+            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
+                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  X₂)) ᵒᵖᶜ ⟩
+              f')
+          → structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop
+                $₁ StructuredArrow.hom_mk
+                    {f = (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                      (g ᵘⁿᵒᵖ₁)
+                      f.unop.right.left.unop
+                      (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                      ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f.unop.hom) ᵘⁿᵒᵖ₁)
+                      (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f})).left}
+                    ((CostructuredArrow.Hom.left {T = X₂} (
+                      StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
+                        (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁)
+                    (structured_arrow_rightward_op_equivalence-functor-map_left_comm φ)
+              ≫ (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                  (g ᵘⁿᵒᵖ₁)
+                  f'.unop.right.left.unop
+                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
+                  ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f'.unop.hom) ᵘⁿᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-functor-map_target_comm {f' = f'})).hom
+            ≐ CostructuredArrow.hom (
+                CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                  (g ᵘⁿᵒᵖ₁)
+                  f.unop.right.left.unop
+                  (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                  ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f.unop.hom) ᵘⁿᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f}))
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-functor-map_w φ = in_eq (
+          StructuredArrow.hom_ext _ _ (
+            ap (λ x. x ᵘⁿᵒᵖ₁)
+              (Functor.congr_map (CostructuredArrow.proj _ _) (StructuredArrow.w (φ ᵘⁿᵒᵖ₁)))))
 
-      pub HasPointwiseRightKanExtension-iff :
-          ⦃gew : GuitartExact {R = R} {B = B} w⦄ ⦃esR : Functor.EssSurj R⦄ (F : 𝒞₃ ⥤ 𝒟)
-          → Functor.HasPointwiseRightKanExtension T (L ⋙ F)
-            ↔ Functor.HasPointwiseRightKanExtension B F
-      HasPointwiseRightKanExtension-iff F =
-          (λ h. record {
-            out = in_all λ X₄.
-                ((Functor.HasPointwiseRightKanExtensionAt.iff_of_iso B F
-                    (Functor.obj_obj_preimage_iso R X₄)).0
-                  ((HasPointwiseRightKanExtensionAt-iff F _
-                      ⦃iniwX₂ = initial_structured_arrow {R = R} w _⦄).0
-                    (record { out = h.out ⬝ _ }))).out;
-          },
-            λ h. record {
-              out = in_all λ X₂.
-                  ((HasPointwiseRightKanExtensionAt-iff F X₂
-                      ⦃iniwX₂ = initial_structured_arrow {R = R} w X₂⦄).1
-                    (record { out = h.out ⬝ _ })).out;
-            })
+      -- Auxiliary definition for `TwoSquare.structured_arrow_rightward_op_equivalence`.
+      abbrev pub structured_arrow_rightward_op_equivalence-functor :
+          (StructuredArrowᶜ (CostructuredArrow.mk ⦃𝒞 = 𝒞₃ ᵒᵖᶜ⦄ {Y = X₃} {S = Functor.op B} g) (
+            costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+              {B = Functor.op R}
+              (op {R = R} {B = B} w)
+              X₂)) ᵒᵖᶜ
+          ⥤ CostructuredArrowᶜ
+              (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+              (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
+      structured_arrow_rightward_op_equivalence-functor = record {
+        obj = λ f.
+            CostructuredArrowDownward.mk {R = R} w (g ᵘⁿᵒᵖ₁) f.unop.right.left.unop
+              (f.unop.right.hom ᵘⁿᵒᵖ₁) (CostructuredArrow.Hom.left f.unop.hom ᵘⁿᵒᵖ₁)
+              (in_eq (
+                Injective.unfold Quiver.Hom-op_inj _ _ (
+                  rw (op-comp, op-comp {X = R.obj (T.obj f.unop.right.left.unop)}, Category.assoc)
+                    (CostructuredArrow.w f.unop.hom))));
+        map = λ _ _ φ.
+            CostructuredArrow.hom_mk
+              (StructuredArrow.hom_mk
+                (CostructuredArrow.Hom.left
+                  (StructuredArrow.Hom.right {S = CostructuredArrow.mk g} (φ ᵘⁿᵒᵖ₁)) ᵘⁿᵒᵖ₁)
+                (structured_arrow_rightward_op_equivalence-functor-map_left_w φ))
+              (structured_arrow_rightward_op_equivalence-functor-map_w φ);
+        map_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _. in_refl;
+        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
+      }
 
-      pub has_pointwise_right_kan_extension :
-          ⦃gew : GuitartExact {R = R} {B = B} w⦄ (F : 𝒞₃ ⥤ 𝒟)
-          ⦃prkeBF : Functor.HasPointwiseRightKanExtension B F⦄
-          → Functor.HasPointwiseRightKanExtension T (L ⋙ F)
-      has_pointwise_right_kan_extension ⦃gew⦄ F =
-          Functor.RightExtension.IsPointwiseRightKanExtension.has_pointwise_right_kan_extension (
-            Functor.RightExtension.IsPointwiseRightKanExtension.comp_two_square
-              (Functor.pointwise_right_kan_extension_is_pointwise_right_kan_extension B F) w
-              ⦃gew = gew⦄)
+      pub structured_arrow_rightward_op_equivalence-functor-obj-hom_right :
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          → (⇓ (structured_arrow_rightward_op_equivalence-functor.obj f).hom).right
+            ≡ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
+      structured_arrow_rightward_op_equivalence-functor-obj-hom_right f = refl
 
-      pub has_right_kan_extension :
-          ⦃gew : GuitartExact {R = R} {B = B} w⦄ (F : 𝒞₃ ⥤ 𝒟)
-          ⦃prkeBF : Functor.HasPointwiseRightKanExtension B F⦄
-          → Functor.HasRightKanExtension T (L ⋙ F)
-      has_right_kan_extension F =
-          Functor.has_right_kan_extension T (L ⋙ F) ⦃prkeLF = has_pointwise_right_kan_extension F⦄
+      pub structured_arrow_rightward_op_equivalence-functor-obj_left_left_as :
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.left.as' ≡ PUnit.unit
+      structured_arrow_rightward_op_equivalence-functor-obj_left_left_as f = refl
 
-    -- The base change natural transformation for left Kan extensions associated to
-    -- a 2-square.
-    unfoldable pub lan_base_change {ℓ₁₀} :
-        (𝒟 : Category {ℓ₅, ℓ₁₀} D) {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) ⦃lkeL : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasLeftKanExtension ⦃ℋ = 𝒟⦄ L F⦄
-        ⦃lkeR : (F : 𝒞₂ ⥤ 𝒟) → Functor.HasLeftKanExtension ⦃ℋ = 𝒟⦄ R F⦄
-        → (Functor.whiskering_left 𝒞₁ 𝒞₂ 𝒟).obj T ⋙ Functor.lan L 𝒟
-          ⟹ Functor.lan R 𝒟 ⋙ (Functor.whiskering_left 𝒞₃ 𝒞₄ 𝒟).obj B
-    unfolding CategoryStruct-comp
-    lan_base_change 𝒟 {T} {L} {R} {B} w =
-        let instance i𝒟 = 𝒟 in
-        ⇑ (record {
-          app = λ F.
-              ⟦ Equiv.symm (
-                  Adjunction.hom_equiv (Functor.lan_adjunction L 𝒟)
-                    (((Functor.whiskering_left 𝒞₁ 𝒞₂ 𝒟).obj T).obj F)
-                    ((Functor.lan R 𝒟 ⋙ (Functor.whiskering_left 𝒞₃ 𝒞₄ 𝒟).obj B).obj F)) ⟧
-                (StructuredArrow.hom (
-                  Functor.LeftExtension.comp_two_square {B = B}
-                    (Functor.LeftExtension.mk ((Functor.lan R 𝒟).obj F)
-                      ((⇓ (Functor.lan_unit R 𝒟)).app F))
-                    w));
-          naturality' =
-              let adj = Functor.lan_adjunction L 𝒟 in
-              let wT = (Functor.whiskering_left 𝒞₁ 𝒞₂ 𝒟).obj T in
-              let G = Functor.lan R 𝒟 ⋙ (Functor.whiskering_left 𝒞₃ 𝒞₄ 𝒟).obj B in
-              let h = λ (F : 𝒞₂ ⥤ 𝒟). StructuredArrow.hom (
-                Functor.LeftExtension.comp_two_square {B = B}
-                  (Functor.LeftExtension.mk ((Functor.lan R 𝒟).obj F)
-                    ((⇓ (Functor.lan_unit R 𝒟)).app F))
-                  w) in
-              in_all₃ λ F₁ F₂ τ.
-                let m : (wT $₁ τ ≫ h F₂)
-                    ≡ (h F₁ ≫ (Functor.whiskering_left 𝒞₁ 𝒞₃ 𝒟).obj L $₁ (G $₁ τ)) =
-                  NatTrans.ext' (
-                    fun_ext λ X.
-                      grind (NatTrans.naturality_app_assoc (Functor.lan_unit R 𝒟) (T.obj X) τ,
-                        NatTrans.naturality_app (Functor.lan_unit R 𝒟) (T.obj X) τ, Category.assoc,
-                        Category.id-comp, Category.comp-id, NatTrans.naturality)) in
-                in_eq (
-                  sym (Adjunction.hom_equiv_naturality_left_symm adj (wT $₁ τ) (h F₂))
-                  ∙ ap (λ g. ⟦ Equiv.symm (Adjunction.hom_equiv adj (wT.obj F₁) (G.obj F₂)) ⟧ g) m
-                  ∙ Adjunction.hom_equiv_naturality_right_symm adj (h F₁) (G $₁ τ));
-        })
+      pub structured_arrow_rightward_op_equivalence-functor-obj_left_right :
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.right
+            ≡ f.unop.right.left.unop
+      structured_arrow_rightward_op_equivalence-functor-obj_left_right f = refl
 
-    pub lan_base_change-app {ℓ₁₀} :
-        ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) ⦃lkeL : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasLeftKanExtension L F⦄
-        ⦃lkeR : (F : 𝒞₂ ⥤ 𝒟) → Functor.HasLeftKanExtension R F⦄ (F : 𝒞₂ ⥤ 𝒟)
-        → (⇓ (lan_base_change 𝒟 {R = R} {B = B} w)).app F
-          ≡ ⟦ Equiv.symm (
-                Adjunction.hom_equiv
-                  (Functor.lan_adjunction L 𝒟)
-                  (((Functor.whiskering_left 𝒞₁ 𝒞₂ 𝒟).obj T).obj F)
-                  ((Functor.lan R 𝒟 ⋙ (Functor.whiskering_left 𝒞₃ 𝒞₄ 𝒟).obj B).obj F)) ⟧
-              (StructuredArrow.hom (
-                Functor.LeftExtension.comp_two_square {B = B}
-                  (Functor.LeftExtension.mk
-                    ((Functor.lan R 𝒟).obj F)
-                    ((⇓ (Functor.lan_unit R 𝒟)).app F))
-                  w))
-    unfolding DFunLike.coe lan_base_change
-    lan_base_change-app w F = refl
+      pub structured_arrow_rightward_op_equivalence-functor-map_left_right :
+          {f f' : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ}
+          (φ : f
+            ⟶⟨ (StructuredArrowᶜ
+                (CostructuredArrow.mk g)
+                (costructured_arrow_rightward {B = Functor.op R} (op {R = R} {B = B} w) X₂)) ᵒᵖᶜ ⟩
+              f')
+          → (⇓ (⇓ (structured_arrow_rightward_op_equivalence-functor $₁ φ)).left).right
+            ≡ (CostructuredArrow.Hom.left (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
+      structured_arrow_rightward_op_equivalence-functor-map_left_right φ = refl
 
-  pub IsIso-lan_base_change-app_iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+      pub structured_arrow_rightward_op_equivalence-functor-obj_left_hom :
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.hom
+            ≡ f.unop.right.hom ᵘⁿᵒᵖ₁
+      structured_arrow_rightward_op_equivalence-functor-obj_left_hom f = refl
+
+      pub structured_arrow_rightward_op_equivalence-functor-obj_right_as :
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).right.as' ≡ PUnit.unit
+      structured_arrow_rightward_op_equivalence-functor-obj_right_as f = refl
+
+      pub structured_arrow_rightward_op_equivalence-inverse-comm :
+          (f : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁))
+          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁
+              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f.left.right ᵒᵖ₀)
+              ≫ Functor.op R $₁ f.left.hom ᵒᵖ₁
+            ≐ g
+      structured_arrow_rightward_op_equivalence-inverse-comm f = in_eq (
+          Injective.unfold Quiver.Hom-unop_inj _ g
+            unfold CategoryStruct-comp in StructuredArrow.w f.hom)
+
+      pub structured_arrow_rightward_op_equivalence-inverse-map_right_w :
+          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
+            {X₃ = X₃.unop}
+            (g ᵘⁿᵒᵖ₁)}
+          (φ : f
+            ⟶⟨ CostructuredArrowᶜ
+                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
+              f')
+          → Functor.op T
+                $₁ (StructuredArrow.Hom.right {S = X₂.unop} (CostructuredArrow.Hom.left φ)) ᵒᵖ₁
+              ≫ (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  g
+                  (f.left.right ᵒᵖ₀)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
+                  (f.left.hom ᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-inverse-comm f)).right.hom
+            ≐ CostructuredArrow.hom
+                (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  g
+                  (f'.left.right ᵒᵖ₀)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
+                  (f'.left.hom ᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-inverse-comm f')).right
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-inverse-map_right_w φ = in_eq (
+          Injective.unfold Quiver.Hom-unop_inj _ _
+            (StructuredArrow.w (CostructuredArrow.Hom.left φ)))
+
+      pub structured_arrow_rightward_op_equivalence-inverse-map_w-comm :
+          {f : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁)}
+          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁
+              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f.left.right ᵒᵖ₀)
+              ≫ Functor.op R $₁ f.left.hom ᵒᵖ₁
+            ≐ g
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f} =
+          in_eq (Injective.unfold Quiver.Hom-unop_inj _ g (StructuredArrow.w f.hom))
+
+      pub structured_arrow_rightward_op_equivalence-inverse-map_target_comm :
+          {f' : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁)}
+          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁
+              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f'.left.right ᵒᵖ₀)
+              ≫ Functor.op R $₁ f'.left.hom ᵒᵖ₁
+            ≐ g
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-inverse-map_target_comm {f'} =
+          in_eq (Injective.unfold Quiver.Hom-unop_inj _ g (StructuredArrow.w f'.hom))
+
+      pub structured_arrow_rightward_op_equivalence-inverse-map_right_comm :
+          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
+            {X₃ = X₃.unop}
+            (g ᵘⁿᵒᵖ₁)}
+          (φ : f
+            ⟶⟨ CostructuredArrowᶜ
+                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
+              f')
+          → Functor.op T
+                $₁ (StructuredArrow.Hom.right {S = X₂.unop} (CostructuredArrow.Hom.left φ)) ᵒᵖ₁
+              ≫ (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  g
+                  (f.left.right ᵒᵖ₀)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
+                  (f.left.hom ᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f})).right.hom
+            ≐ CostructuredArrow.hom
+                (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  g
+                  (f'.left.right ᵒᵖ₀)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
+                  (f'.left.hom ᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-inverse-map_target_comm
+                    {f' = f'})).right
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-inverse-map_right_comm φ =
+          in_eq (ap ◌ᵒᵖ₁ (StructuredArrow.w (CostructuredArrow.Hom.left φ)))
+
+      pub structured_arrow_rightward_op_equivalence-inverse-map_w :
+          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
+            {X₃ = X₃.unop}
+            (g ᵘⁿᵒᵖ₁)}
+          (φ : f
+            ⟶⟨ CostructuredArrowᶜ
+                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
+              f')
+          → (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+                {B = Functor.op R}
+                (op {T = T} {L = L} {R = R} {B = B} w)
+                g
+                (f'.left.right ᵒᵖ₀)
+                ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
+                (f'.left.hom ᵒᵖ₁)
+                (structured_arrow_rightward_op_equivalence-inverse-map_target_comm {f' = f'})).hom
+              ≫ costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+                  {R = Functor.op B} {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  X₂
+                $₁ CostructuredArrow.hom_mk
+                    {f' = (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                      {R = Functor.op B} {B = Functor.op R}
+                      (op {T = T} {L = L} {R = R} {B = B} w)
+                      g
+                      (f.left.right ᵒᵖ₀)
+                      ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
+                      (f.left.hom ᵒᵖ₁)
+                      (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f})).right}
+                    ((StructuredArrow.Hom.right {S = X₂.unop} (
+                      CostructuredArrow.Hom.left {T = StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)}
+                        φ)) ᵒᵖ₁)
+                    (structured_arrow_rightward_op_equivalence-inverse-map_right_comm φ)
+            ≐ StructuredArrow.hom (
+                StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+                  {B = Functor.op R}
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  g
+                  (f.left.right ᵒᵖ₀)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
+                  (f.left.hom ᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f}))
+      unfolding CategoryStruct-comp
+      structured_arrow_rightward_op_equivalence-inverse-map_w φ = in_eq (
+          CostructuredArrow.hom_ext _ _ (
+            Quiver.Hom-unop_ext
+              (Functor.congr_map (StructuredArrow.proj _ _) (CostructuredArrow.w φ))))
+
+    mod _ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ}
+        (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+      -- Auxiliary definition for `TwoSquare.structured_arrow_rightward_op_equivalence`.
+      abbrev pub structured_arrow_rightward_op_equivalence-inverse :
+          CostructuredArrowᶜ
+            (structured_arrow_downward {R = R} {B = B} w X₂.unop)
+            (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
+          ⥤ (StructuredArrowᶜ (CostructuredArrow.mk ⦃𝒞 = 𝒞₃ ᵒᵖᶜ⦄ {Y = X₃} {S = Functor.op B} g) (
+              costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+                {B = Functor.op R}
+                (op {T = T} {L = L} {R = R} {B = B} w)
+                X₂)) ᵒᵖᶜ
+      structured_arrow_rightward_op_equivalence-inverse = record {
+        obj = λ f. record {
+          unop =
+              StructuredArrowRightward.mk {T = Functor.op L} {B = Functor.op R}
+                (op {L = L} {R = R} {B = B} w) g (f.left.right ᵒᵖ₀)
+                (StructuredArrow.Hom.right f.hom ᵒᵖ₁) (f.left.hom ᵒᵖ₁)
+                (structured_arrow_rightward_op_equivalence-inverse-comm {L = L} {R = R} w {X₃ = X₃}
+                  {X₂ = X₂} g f);
+        };
+        map = λ _ _ φ.
+            StructuredArrow.hom_mk
+              (CostructuredArrow.hom_mk {T = X₂}
+                (StructuredArrow.Hom.right
+                  (CostructuredArrow.Hom.left {T = StructuredArrow.mk (g ᵘⁿᵒᵖ₁)} φ) ᵒᵖ₁)
+                (structured_arrow_rightward_op_equivalence-inverse-map_right_w {R = R} w g φ))
+              (structured_arrow_rightward_op_equivalence-inverse-map_w {R = R} w {X₃ = X₃} {X₂ = X₂}
+                g φ) ᵒᵖ₁;
+        map_id' = unfold CategoryStruct-id in λ _. in_refl;
+        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
+      }
+
+      pub structured_arrow_rightward_op_equivalence-inverse-map :
+          {f f' : CostructuredArrowDownward {R = R} w (g ᵘⁿᵒᵖ₁)}
+          (φ : f
+            ⟶⟨ CostructuredArrowᶜ
+                (structured_arrow_downward {R = R} w X₂.unop)
+                (StructuredArrow.mk (g ᵘⁿᵒᵖ₁)) ⟩
+              f')
+          → structured_arrow_rightward_op_equivalence-inverse $₁ φ
+            ≡ (StructuredArrow.hom_mk
+                (CostructuredArrow.hom_mk
+                  ((StructuredArrow.Hom.right (CostructuredArrow.Hom.left φ)) ᵒᵖ₁)
+                  (structured_arrow_rightward_op_equivalence-inverse-map_right_w {R = R} w g φ))
+                (structured_arrow_rightward_op_equivalence-inverse-map_w {R = R} w g φ)) ᵒᵖ₁
+      structured_arrow_rightward_op_equivalence-inverse-map φ = refl
+
+      pub structured_arrow_rightward_op_equivalence-inverse-obj :
+          (f : CostructuredArrowDownward {R = R} {B = B} w (g ᵘⁿᵒᵖ₁))
+          → structured_arrow_rightward_op_equivalence-inverse.obj f
+            ≡ (StructuredArrowRightward.mk {B = Functor.op R}
+                (op {R = R} {B = B} w)
+                g
+                (f.left.right ᵒᵖ₀)
+                ((StructuredArrow.Hom.right f.hom) ᵒᵖ₁)
+                (f.left.hom ᵒᵖ₁)
+                (structured_arrow_rightward_op_equivalence-inverse-comm {R = R} w g f)) ᵒᵖ₀
+      structured_arrow_rightward_op_equivalence-inverse-obj f = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄
+      {α₃ : Type ℓ₃} ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
+      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
+      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
+      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
+      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇} where
+    unfoldable abbrev pub structured_arrow_rightward_op_equivalence-cast :
+        (x : 𝟭 (
+            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
+              costructured_arrow_rightward {L = Functor.op a₁} {R = Functor.op a₄}
+                {B = Functor.op a₃}
+                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                a₇)) ᵒᵖᶜ)
+          ≅ᶠ 𝟭 (
+              (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
+                costructured_arrow_rightward {B = Functor.op a₃}
+                  (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                  a₇)) ᵒᵖᶜ))
+        → 𝟭 (
+            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
+              costructured_arrow_rightward {L = Functor.op a₁} {R = Functor.op a₄}
+                {B = Functor.op a₃}
+                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                a₇)) ᵒᵖᶜ)
+          ≅ᶠ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄}
+              a₅ {X₃ = a₆} {X₂ = a₇} a₈
+            ⋙ structured_arrow_rightward_op_equivalence-inverse {L = a₂} {R = a₃} a₅ {X₃ = a₆}
+                {X₂ = a₇} a₈
+    unfolding CategoryStruct-id
+    structured_arrow_rightward_op_equivalence-cast x = x
+
+    unfoldable abbrev pub structured_arrow_rightward_op_equivalence-cast_counit_iso :
+        (x : structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅
+              {X₃ = a₆} {X₂ = a₇} a₈
+            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
+                {X₃ = a₆} {X₂ = a₇} a₈
+          ≅ᶠ structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅
+              {X₃ = a₆} {X₂ = a₇} a₈
+            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
+                {X₃ = a₆} {X₂ = a₇} a₈)
+        → structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅ {X₃ = a₆}
+              {X₂ = a₇} a₈
+            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
+                {X₃ = a₆} {X₂ = a₇} a₈
+          ≅ᶠ 𝟭 (
+              CostructuredArrowᶜ
+                (structured_arrow_downward {R = a₃} a₅ a₇.unop)
+                (StructuredArrow.mk {Y = a₆.unop} (a₈ ᵘⁿᵒᵖ₁)))
+    unfolding CategoryStruct-id
+    structured_arrow_rightward_op_equivalence-cast_counit_iso x = x
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) {X₃ : C₃ ᵒᵖ}
+      {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+    -- If `w : TwoSquare T L R B`, and `g : (Functor.op B).obj X₃ ⟶ (Functor.op R).obj X₂`, this is
+    -- the obvious equivalence of categories between the opposite of the category of rightward
+    -- structured arrows of the opposite square of `w` over `g` and
+    -- `TwoSquare.CostructuredArrowDownward w (Quiver.Hom-unop g)`.
+    unfoldable pub structured_arrow_rightward_op_equivalence :
+        (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} g) (
+          costructured_arrow_rightward {T = Functor.op L} {R = Functor.op B} {B = Functor.op R}
+            (op {R = R} {B = B} w)
+            X₂)) ᵒᵖᶜ
+        ≌ CostructuredArrowᶜ
+            (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+            (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
+    structured_arrow_rightward_op_equivalence = record {
+      functor = structured_arrow_rightward_op_equivalence-functor {R = R} w g;
+      inverse = structured_arrow_rightward_op_equivalence-inverse {L = L} {R = R} w g;
+      unit_iso =
+          structured_arrow_rightward_op_equivalence-cast {a₁ = T} {a₂ = L} {a₃ = R} {a₄ = B}
+            {a₅ = w} {a₆ = X₃} {a₇ = X₂} {a₈ = g} (Iso.refl _ (𝟭 _));
+      counit_iso =
+          structured_arrow_rightward_op_equivalence-cast_counit_iso {a₂ = L} {a₃ = R} {a₅ = w}
+            {a₆ = X₃} {a₇ = X₂} {a₈ = g}
+            (Iso.refl _ (
+              structured_arrow_rightward_op_equivalence-inverse {L = L} {R = R} w g
+              ⋙ structured_arrow_rightward_op_equivalence-functor {R = R} w g));
+      functor_unit_iso_comp' = unfold CategoryStruct-id in λ _. in_eq (Category.comp-id _);
+    }
+
+    pub structured_arrow_rightward_op_equivalence_inverse :
+        structured_arrow_rightward_op_equivalence.inverse
+        ≡ structured_arrow_rightward_op_equivalence-inverse {R = R} w g
+    unfolding structured_arrow_rightward_op_equivalence
+    structured_arrow_rightward_op_equivalence_inverse = refl
+
+  unfoldable abbrev pub structured_arrow_rightward_op_equivalence-unit_iso-cast
+        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
+      ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
+      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
+      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
+      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
+      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇}
+      (x : 𝟭 (
+          (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
+            costructured_arrow_rightward {T = Functor.op a₂} {B = Functor.op a₃}
+              (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+              a₇)) ᵒᵖᶜ)
+        ≅ᶠ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+            {X₃ = a₆} {X₂ = a₇} a₈).functor
+          ⋙ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+              {X₃ = a₆} {X₂ = a₇} a₈).inverse)
+      → 𝟭 (
+          (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
+            costructured_arrow_rightward {T = Functor.op a₂} {L = Functor.op a₁} {R = Functor.op a₄}
+              {B = Functor.op a₃}
+              (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+              a₇)) ᵒᵖᶜ)
+        ≅ᶠ 𝟭 (
+            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
+              costructured_arrow_rightward {T = Functor.op a₂} {B = Functor.op a₃}
+                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                a₇)) ᵒᵖᶜ)
+  unfolding CategoryStruct-id structured_arrow_rightward_op_equivalence
+  structured_arrow_rightward_op_equivalence-unit_iso-cast x = x
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) {X₃ : C₃ ᵒᵖ}
+      {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+    pub structured_arrow_rightward_op_equivalence-unit_iso :
+        let S =
+          StructuredArrowᶜ
+            (CostructuredArrow.mk {Y = X₃} g)
+            (costructured_arrow_rightward {B = Functor.op R} (op {L = L} {R = R} {B = B} w) X₂) in
+        structured_arrow_rightward_op_equivalence-unit_iso-cast {a₁ = T} {a₂ = L} {a₃ = R} {a₄ = B}
+          {a₅ = w} {a₆ = X₃} {a₇ = X₂} {a₈ = g}
+          (structured_arrow_rightward_op_equivalence {L = L} {R = R} {B = B} w g).unit_iso
+        ≡ Iso.refl (S ᵒᵖᶜ ⥤ᶜ S ᵒᵖᶜ) (𝟭 (S ᵒᵖᶜ))
+    unfolding structured_arrow_rightward_op_equivalence-unit_iso-cast
+    structured_arrow_rightward_op_equivalence-unit_iso = refl
+
+    pub structured_arrow_rightward_op_equivalence_functor :
+        (structured_arrow_rightward_op_equivalence {R = R} w g).functor
+        ≡ structured_arrow_rightward_op_equivalence-functor {R = R} {B = B} w g
+    unfolding structured_arrow_rightward_op_equivalence
+    structured_arrow_rightward_op_equivalence_functor = refl
+
+  unfoldable abbrev pub structured_arrow_rightward_op_equivalence-counit_iso-cast
+        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
+      ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
+      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
+      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
+      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
+      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇}
+      (x : (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+            {X₃ = a₆} {X₂ = a₇} a₈).inverse
+          ⋙ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+              {X₃ = a₆} {X₂ = a₇} a₈).functor
+        ≅ᶠ 𝟭 (
+            CostructuredArrowᶜ
+              (structured_arrow_downward {L = a₂} {R = a₃} a₅ a₇.unop)
+              (StructuredArrow.mk {Y = a₆.unop} (a₈ ᵘⁿᵒᵖ₁))))
+      → structured_arrow_rightward_op_equivalence-inverse {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+            {X₃ = a₆} {X₂ = a₇} a₈
+          ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+              {X₃ = a₆} {X₂ = a₇} a₈
+        ≅ᶠ structured_arrow_rightward_op_equivalence-inverse {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+            {X₃ = a₆} {X₂ = a₇} a₈
+          ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+              {X₃ = a₆} {X₂ = a₇} a₈
+  unfolding CategoryStruct-id structured_arrow_rightward_op_equivalence
+  structured_arrow_rightward_op_equivalence-counit_iso-cast x = x
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) where
+    pub structured_arrow_rightward_op_equivalence-counit_iso :
+        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂)
+        → structured_arrow_rightward_op_equivalence-counit_iso-cast {a₃ = R} {a₅ = w}
+            (structured_arrow_rightward_op_equivalence {R = R} {B = B} w g).counit_iso
+          ≡ Iso.refl
+              (CostructuredArrowᶜ
+                  (structured_arrow_downward {R = R} {B = B} w X₂.unop)
+                  (StructuredArrow.mk (g ᵘⁿᵒᵖ₁))
+                ⥤ᶜ CostructuredArrowᶜ
+                    (structured_arrow_downward {R = R} {B = B} w X₂.unop)
+                    (StructuredArrow.mk (g ᵘⁿᵒᵖ₁)))
+              (structured_arrow_rightward_op_equivalence-inverse {R = R} {B = B} w g
+                ⋙ structured_arrow_rightward_op_equivalence-functor {R = R} {B = B} w g)
+    unfolding structured_arrow_rightward_op_equivalence-counit_iso-cast
+    structured_arrow_rightward_op_equivalence-counit_iso g = refl
+
+    pub guitart_exact_opposite_op : ⦃gew : GuitartExact {R = R} {B = B} w⦄
+        → GuitartExact {T = Functor.op L} {L = Functor.op T} {R = Functor.op B} {B = Functor.op R}
+            (op {R = R} {B = B} w)
+    guitart_exact_opposite_op ⦃gew⦄ = (GuitartExact.iff_IsConnected-rightward _).1 λ X₃ X₂ g.
+        (CategoryTheory.IsConnected.op_iff_IsConnected _).0 (
+          (CategoryTheory.IsConnected.iff_of_Equivalence
+              (structured_arrow_rightward_op_equivalence {R = R} w g)).1
+            (is_connected_costructured_arrow w ⦃hw = gew⦄ (StructuredArrow.mk (g ᵘⁿᵒᵖ₁))))
+
+  pub mod GuitartExact where
+    pub op_iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+        ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+        → GuitartExact {R = Functor.op B} {B = Functor.op R} (op {R = R} {B = B} w)
+          ↔ GuitartExact {R = R} {B = B} w
+    op_iff ⦃𝒞₁⦄ ⦃𝒞₂⦄ ⦃𝒞₃⦄ ⦃𝒞₄⦄ {T} {L} {R} {B} w =
+        (λ h.
+            let fT = Functor.op (Functor.op T) in
+            let fL = Functor.op (Functor.op L) in
+            let fR = Functor.op (Functor.op R) in
+            let fB = Functor.op (Functor.op B) in
+            let a = op_op 𝒞₁ in
+            let b = op_op 𝒞₂ in
+            let c = unop_unop 𝒞₃ in
+            let d = unop_unop 𝒞₄ in
+            let u = op {T = T} {L = L} {R = R} {B = B} w in
+            let w' =
+              op {T = Functor.op L} {L = Functor.op T} {R = Functor.op B} {B = Functor.op R} u in
+            let w₁ : TwoSquare T a b fT = 𝟙ᶜ _ in
+            let w₂ : TwoSquare fB c d B = 𝟙ᶜ _ in
+            let v₁ =
+              TwoSquare.v_comp {T = T} {L = a} {R = b} {B = fT} {L' = fL} {R'' = fR} {B'' = fB} w₁
+                w' in
+            let L₁ = a ⋙ fL in
+            let R₁ = b ⋙ fR in
+            subst (GuitartExact {T = T} {L = L} {R = R} {B = B})
+              (sym (NatTrans.ext' (
+                  fun_ext λ X. sym (
+                    v_comp-app {T = T} {L = L₁} {R = R₁} {B = fB} {L' = c} {R'' = d} {B'' = B} v₁ w₂
+                      X
+                    ∙ ap (λ y. d $₁ y ≫ (⇓ w₂).app (L₁.obj X))
+                        (v_comp-app {T = T} {L = a} {R = b} {B = fT} {L' = fL} {R'' = fR} {B'' = fB}
+                          w₁ w' X)
+                    ∙ unfold CategoryStruct-comp CategoryStruct-id in
+                      simp (Functor.map-id, Category.comp-id, Category.id-comp) refl))))
+              (v_comp {H₁ = T} {L₁ = L₁} {R₁ = R₁} {H₂ = fB} v₁ {L₂ = c} {R₂ = d} {H₃ = B} w₂
+                ⦃hw = v_comp {H₁ = T} {L₁ = a} {R₁ = b} {H₂ = fT} w₁ {L₂ = fL} {R₂ = fR} {H₃ = fB}
+                  w'
+                  ⦃hw = guitart_exact_of_is_equivalence_of_is_iso {T = T} {L = a} {R = b} {B = fT}
+                    w₁⦄
+                  ⦃hw' = guitart_exact_opposite_op {T = Functor.op L} {L = Functor.op T}
+                    {R = Functor.op B} {B = Functor.op R} u ⦃gew = h⦄⦄⦄
+                ⦃hw' = guitart_exact_of_is_equivalence_of_is_iso {T = fB} {L = c} {R = d} {B = B}
+                  w₂⦄),
+          λ h. guitart_exact_opposite_op w ⦃gew = h⦄)
+
+  instance pub guitart_exact_id' {ℓ κ μ ν} :
+      {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
+      ⦃𝒞₂ : Category {κ, ν} C₂⦄ (F : 𝒞₁ ⥤ 𝒞₂)
+      → GuitartExact {R = 𝟭 𝒞₂} {B = F} (mk F (𝟭 𝒞₁) (𝟭 𝒞₂) F (𝟙ᶠ F))
+  guitart_exact_id' F =
+      (GuitartExact.op_iff _).0 unfold CategoryStruct-id in guitart_exact_id (Functor.op F)
+
+  instance pub guitart_exact_of_is_equivalence_of_is_iso' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
       {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-      ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-      ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-      {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-      ⦃lkeL : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasLeftKanExtension L F⦄
-      ⦃lkeR : (F : 𝒞₂ ⥤ 𝒟) → Functor.HasLeftKanExtension R F⦄ (F : 𝒞₂ ⥤ 𝒟)
-      → IsIso ((⇓ (lan_base_change 𝒟 {R = R} {B = B} w)).app F)
-        ↔ Functor.IsLeftKanExtension
-            (Functor.LeftExtension.comp_two_square {R = R} {B = B}
-              (Functor.LeftExtension.mk
-                ((Functor.lan R 𝒟).obj F)
-                ((⇓ (Functor.lan_unit R 𝒟)).app F))
-              w).right
-            (Functor.LeftExtension.comp_two_square {R = R} {B = B}
-              (Functor.LeftExtension.mk
-                ((Functor.lan R 𝒟).obj F)
-                ((⇓ (Functor.lan_unit R 𝒟)).app F))
-              w).hom
-  IsIso-lan_base_change-app_iff {L} w F =
-      rw (lan_base_change-app w F) (Functor.IsIso.lan_adjunction-hom_equiv_symm_iff L _)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-      ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ where
-    instance pub is_iso_lan_base_change_app {ℓ₁₀} :
-        ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) ⦃lkeL : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasLeftKanExtension L F⦄
-        ⦃lkeR : (F : 𝒞₂ ⥤ 𝒟) → Functor.HasLeftKanExtension R F⦄ (F : 𝒞₂ ⥤ 𝒟)
-        ⦃plkeRF : Functor.HasPointwiseLeftKanExtension R F⦄ ⦃gew : GuitartExact {R = R} {B = B} w⦄
-        → IsIso ((⇓ (lan_base_change 𝒟 {R = R} {B = B} w)).app F)
-    is_iso_lan_base_change_app ⦃𝒟⦄ {R} w F = (IsIso-lan_base_change-app_iff w F).1 (
-        Functor.LeftExtension.IsPointwiseLeftKanExtension.is_left_kan_extension (
-          Functor.LeftExtension.IsPointwiseLeftKanExtension.comp_two_square
-            (Functor.is_pointwise_left_kan_extension_of_is_left_kan_extension _
-              ((⇓ (Functor.lan_unit R 𝒟)).app F)
-              ⦃lkeF'α = Functor.is_left_kan_extension_obj_lan_app_lan_unit R F⦄)
-            w))
-
-    instance pub is_iso_functor_lan_base_change {ℓ₁₀} :
-        ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) ⦃lkeL : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasLeftKanExtension L F⦄
-        ⦃plkeR : (F : 𝒞₂ ⥤ 𝒟) → Functor.HasPointwiseLeftKanExtension R F⦄
-        ⦃gew : GuitartExact {R = R} {B = B} w⦄
-        → IsIso (lan_base_change 𝒟 {R = R} {B = B} w)
-    is_iso_functor_lan_base_change w =
-        (NatTrans.IsIso-iff_IsIso-app _).1 λ F. is_iso_lan_base_change_app w F
-
-    -- The base change natural transformation for right Kan extensions associated to a 2-square.
-    unfoldable pub ran_base_change {ℓ₁₀} :
-        (𝒟 : Category {ℓ₅, ℓ₁₀} D) {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) ⦃rkeT : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasRightKanExtension ⦃ℋ = 𝒟⦄ T F⦄
-        ⦃rkeB : (F : 𝒞₃ ⥤ 𝒟) → Functor.HasRightKanExtension ⦃ℋ = 𝒟⦄ B F⦄
-        → Functor.ran B 𝒟 ⋙ (Functor.whiskering_left 𝒞₂ 𝒞₄ 𝒟).obj R
-          ⟹ (Functor.whiskering_left 𝒞₁ 𝒞₃ 𝒟).obj L ⋙ Functor.ran T 𝒟
-    unfolding Functor.ran_counit
-    ran_base_change 𝒟 {T} {L} {R} {B} w =
-        let instance i𝒟 = 𝒟 in
-        ⇑ (record {
-          app = λ F.
-              ⟦ Adjunction.hom_equiv (Functor.ran_adjunction T 𝒟)
-                  ((Functor.ran B 𝒟 ⋙ (Functor.whiskering_left 𝒞₂ 𝒞₄ 𝒟).obj R).obj F)
-                  (((Functor.whiskering_left 𝒞₁ 𝒞₃ 𝒟).obj L).obj F) ⟧
-                (CostructuredArrow.hom (
-                  Functor.RightExtension.comp_two_square {R = R}
-                    (Functor.RightExtension.mk ((Functor.ran B 𝒟).obj F)
-                      ((⇓ (Functor.ran_counit B 𝒟)).app F))
-                    w));
-          naturality' = in_all₃ λ F₁ F₂ τ.
-              let a = Functor.ran_adjunction T 𝒟 in
-              in_eq (
-                sym (Adjunction.hom_equiv_naturality_left a _ _)
-                ∙ ap
-                    ⟦ Adjunction.hom_equiv a
-                      ((Functor.ran B 𝒟 ⋙ (Functor.whiskering_left 𝒞₂ 𝒞₄ 𝒟).obj R).obj F₁)
-                      (((Functor.whiskering_left 𝒞₁ 𝒞₃ 𝒟).obj L).obj F₂) ⟧
-                    (NatTrans.ext' (
-                      fun_ext λ X.
-                        let l =
-                          Functor.lift_of_is_right_kan_extension (Functor.right_kan_extension B F₂)
-                            (Functor.right_kan_extension_counit B F₂)
-                            (Functor.right_kan_extension B F₁)
-                            (Functor.right_kan_extension_counit B F₁ ≫ τ) in
-                        let e : (⇓ l).app (R.obj (T.obj X))
-                              ≫ (Functor.ran B 𝒟).obj F₂ $₁ (⇓ w).app X
-                              ≫ (⇓ ((⇓ (Functor.ran_counit B 𝒟)).app F₂)).app (L.obj X)
-                            ≡ (Functor.ran B 𝒟).obj F₁ $₁ (⇓ w).app X
-                              ≫ (⇓ ((⇓ (Functor.ran_counit B 𝒟)).app F₁)).app (L.obj X)
-                              ≫ (⇓ τ).app (L.obj X) =
-                          rw (← Category.assoc, ← NatTrans.naturality (⇓ l) ((⇓ w).app X),
-                              Category.assoc)
-                            (ap (((Functor.ran B 𝒟).obj F₁ $₁ (⇓ w).app X) ≫◌) (
-                              rw NatTrans.comp-app at (
-                                Functor.lift_of_is_right_kan_extension_fac_app
-                                  (Functor.right_kan_extension B F₂)
-                                  (Functor.right_kan_extension_counit B F₂)
-                                  (Functor.right_kan_extension B F₁)
-                                  (Functor.right_kan_extension_counit B F₁ ≫ τ) (L.obj X)))) in
-                        rw (NatTrans.comp-app, NatTrans.comp-app, NatTrans.comp-app,
-                            NatTrans.comp-app, NatTrans.comp-app, NatTrans.comp-app,
-                            NatTrans.comp-app, NatTrans.comp-app)
-                          (grind only (Category.id-comp, Category.assoc, e))))
-                ∙ Adjunction.hom_equiv_naturality_right a _ _);
-        })
-
-    pub ran_base_change-app {ℓ₁₀} :
-        ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄}
-        (w : TwoSquare T L R B) ⦃rkeT : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasRightKanExtension T F⦄
-        ⦃rkeB : (F : 𝒞₃ ⥤ 𝒟) → Functor.HasRightKanExtension B F⦄ (F : 𝒞₃ ⥤ 𝒟)
-        → (⇓ (ran_base_change 𝒟 {R = R} {B = B} w)).app F
-          ≡ ⟦ Adjunction.hom_equiv
-                (Functor.ran_adjunction T 𝒟)
-                ((Functor.ran B 𝒟 ⋙ (Functor.whiskering_left 𝒞₂ 𝒞₄ 𝒟).obj R).obj F)
-                (((Functor.whiskering_left 𝒞₁ 𝒞₃ 𝒟).obj L).obj F) ⟧
-              (CostructuredArrow.hom (
-                Functor.RightExtension.comp_two_square {R = R}
-                  (Functor.RightExtension.mk
-                    ((Functor.ran B 𝒟).obj F)
-                    ((⇓ (Functor.ran_counit B 𝒟)).app F))
-                  w))
-    unfolding DFunLike.coe ran_base_change
-    ran_base_change-app w F = refl
-
-  pub IsIso-ran_base_change-app_iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-      ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄
-      ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃}
-      {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-      ⦃rkeT : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasRightKanExtension T F⦄
-      ⦃rkeB : (F : 𝒞₃ ⥤ 𝒟) → Functor.HasRightKanExtension B F⦄ (F : 𝒞₃ ⥤ 𝒟)
-      → IsIso ((⇓ (ran_base_change 𝒟 {R = R} {B = B} w)).app F)
-        ↔ Functor.IsRightKanExtension
-            (Functor.RightExtension.comp_two_square {R = R} {B = B}
-              (Functor.RightExtension.mk
-                ((Functor.ran B 𝒟).obj F)
-                ((⇓ (Functor.ran_counit B 𝒟)).app F))
-              w).left
-            (Functor.RightExtension.comp_two_square {R = R} {B = B}
-              (Functor.RightExtension.mk
-                ((Functor.ran B 𝒟).obj F)
-                ((⇓ (Functor.ran_counit B 𝒟)).app F))
-              w).hom
-  IsIso-ran_base_change-app_iff {T} w F =
-      rw (ran_base_change-app w F) (Functor.IsIso.ran_adjunction-hom_equiv_iff T _)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
-      ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ {D : Type ℓ₅}
-      ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₇} C₂⦄
-      ⦃𝒞₃ : Category {ℓ₃, ℓ₈} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₉} C₄⦄ ⦃𝒟 : Category {ℓ₅, ℓ₁₀} D⦄
-      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} where
-    instance pub is_iso_ran_base_change_app :
-        (w : TwoSquare T L R B) ⦃rkeT : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasRightKanExtension T F⦄
-        ⦃rkeB : (F : 𝒞₃ ⥤ 𝒟) → Functor.HasRightKanExtension B F⦄ (F : 𝒞₃ ⥤ 𝒟)
-        ⦃prkeBF : Functor.HasPointwiseRightKanExtension B F⦄ ⦃gew : GuitartExact {R = R} {B = B} w⦄
-        → IsIso ((⇓ (ran_base_change 𝒟 {R = R} {B = B} w)).app F)
-    is_iso_ran_base_change_app w F = (IsIso-ran_base_change-app_iff w F).1 (
-        Functor.RightExtension.IsPointwiseRightKanExtension.is_right_kan_extension (
-          Functor.RightExtension.IsPointwiseRightKanExtension.comp_two_square
-            (Functor.is_pointwise_right_kan_extension_of_is_right_kan_extension _
-              ((⇓ (Functor.ran_counit B 𝒟)).app F)
-              ⦃rkeF'α = Functor.is_right_kan_extension_ran_counit B F⦄)
-            w))
-
-    instance pub is_iso_functor_ran_base_change :
-        (w : TwoSquare T L R B) ⦃rkeT : (F : 𝒞₁ ⥤ 𝒟) → Functor.HasRightKanExtension T F⦄
-        ⦃prkeB : (F : 𝒞₃ ⥤ 𝒟) → Functor.HasPointwiseRightKanExtension B F⦄
-        ⦃gew : GuitartExact {R = R} {B = B} w⦄
-        → IsIso (ran_base_change 𝒟 {R = R} {B = B} w)
-    is_iso_functor_ran_base_change w =
-        (NatTrans.IsIso-iff_IsIso-app _).1 λ F. is_iso_ran_base_change_app w F
+      ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+      ⦃equT : Functor.IsEquivalence T⦄ ⦃equB : Functor.IsEquivalence B⦄ ⦃isow : IsIso w⦄
+      → GuitartExact {R = R} {B = B} w
+  guitart_exact_of_is_equivalence_of_is_iso' {C₁} {C₂} {C₃} {C₄} {T} {R} {B} w ⦃isow⦄ =
+      (GuitartExact.op_iff w).0 (
+        guitart_exact_of_is_equivalence_of_is_iso (op {R = R} {B = B} w)
+          ⦃equL = Functor.is_equivalence_opposite_op C₁ C₂ {F = T}⦄
+          ⦃equR = Functor.is_equivalence_opposite_op C₃ C₄ {F = B}⦄
+          ⦃isow = is_iso_functor_opposite_op w⦄)
 
 pub from TwoSquare use
-    is_iso_lan_base_change_app as TwoSquare-is_iso_lan_base_change_app,
-    is_iso_functor_lan_base_change as TwoSquare-is_iso_functor_lan_base_change,
-    is_iso_ran_base_change_app as TwoSquare-is_iso_ran_base_change_app,
-    is_iso_functor_ran_base_change as TwoSquare-is_iso_functor_ran_base_change
+    guitart_exact_id' as TwoSquare-guitart_exact_id',
+    guitart_exact_of_is_equivalence_of_is_iso' as TwoSquare-guitart_exact_of_is_equivalence_of_is_iso'
+
+-- ── rulesets
+pub ruleset unmarked = (TwoSquare.guitart_exact_opposite_op)
+
+pub ruleset simps = (TwoSquare.structured_arrow_rightward_op_equivalence_inverse,
+    TwoSquare.structured_arrow_rightward_op_equivalence-unit_iso,
+    TwoSquare.structured_arrow_rightward_op_equivalence_functor,
+    TwoSquare.structured_arrow_rightward_op_equivalence-counit_iso)

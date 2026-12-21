@@ -1,511 +1,351 @@
--- Copyright (c) 2023 Josha Dekker. All rights reserved.
+-- Copyright (c) 2020 Floris van Doorn. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Josha Dekker
+-- Authors: Floris van Doorn, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # The multiplicative and additive convolution of measures
+-- # Definitions about invariant measures
 --
--- In this file we define and prove properties about the convolutions of two measures.
+-- In this file we define classes for measures invariant under (scalar) multiplication.
 --
--- ## Main definitions
+-- - `SMulInvariantMeasure M α μ`
+--   says that the measure `μ` is invariant under scalar multiplication by `c : M`;
+-- - `VAddInvariantMeasure M α μ` is the additive version of this class;
+-- - `Measure.IsMulLeftInvariant μ`, `Measure.IsMulRightInvariant μ`
+--   say that the measure `μ` is invariant under multiplication on the left and on the right,
+--   respectively.
+-- - `Measure.IsAddLeftInvariant μ`, `Measure.IsAddRightInvariant μ`
+--   are the additive versions of these classes.
 --
--- * `Measure.mconv`: The multiplicative convolution of two measures: the map of `*`
---   under the product measure.
--- * `Measure.conv`: The additive convolution of two measures: the map of `+`
---   under the product measure.
+-- For basic facts about the first two classes, see `mathlib.MeasureTheory.Group.Action`.
+-- For facts about left/right-invariant measures, see `mathlib.MeasureTheory.Group.Measure`.
+--
+-- ## Implementation Notes
+--
+-- The scalar multiplication and additive action classes explicitly use measures of the preimages,
+-- while the left/right multiplication classes use `Measure.map`.
+--
+-- If the left/right multiplication is measurable
+-- (which is the case in most if not all interesting examples),
+-- these definitions are equivalent.
+--
+-- The definitions that use `Measure.map`
+-- imply that the left (resp., right) multiplication is `AeMeasurable`.
 
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Notation.Indicator.Set
-from mathlib.Basic.EnnReal.Basic use
-    EnnReal-coded, EnnReal-comm_semiring, EnnReal-has_one, EnnReal-has_zero, ℝ≥0∞
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-semiring, ℝ
-use mathlib.Core.Data.Function.Function
-from mathlib.Instances.Parts.Algebra use add_monoids, basics, monoid_homs
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous
+from mathlib.Algebra.Group.Submonoid.MulAction use AddSubmonoid-vadd
+use mathlib.Algebra.Opposites.AddOpposite
+use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Basic.EnnReal.Basic use EnnReal-coded
+from mathlib.Instances.Parts.Data use add_actions, add_monoids, basics, submonoids
 from mathlib.MeasureTheory.Group.Arithmetic use
-    MeasurableAdd₂, MeasurableAdd₂-to_measurable_add, MeasurableMul₂,
-    MeasurableMul₂-to_measurable_mul, measurable-add, measurable-mul
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
-    lintegral, lintegral-const, lintegral-indicator-one, lintegral_congr, ∫⁻∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-map
-use mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space
-from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪◌
-from mathlib.MeasureTheory.Measure.AeMeasurable use Measure-sfinite_map
-from mathlib.MeasureTheory.Measure.Dirac.Basic use Measure-dirac-sigma_finite
-from mathlib.MeasureTheory.Measure.Module use Measure-has_add, Measure-has_smul, Measure-has_zero
-from mathlib.MeasureTheory.Measure.Prod use
-    Measure-prod-is_finite_measure, Measure-prod-is_probability_measure, Measure-prod-sfinite,
-    lintegral-prod
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, Measure-is_finite_measure_map
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
-    IsProbabilityMeasure, is_probability_measure_map
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SFinite, sfinite_of_sigma_finite
+    MeasurableConstSMul, MeasurableConstVAdd, measurable-const-smul, measurable-const-vadd
+use mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable
+use mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid,
-    AddMonoidHomClass-to_add_hom_class, AddZero-to_add, AddZero-to_zero, Algebra-id, CommMonoid,
-    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, CommSemigroup-to_comm_magma,
-    CommSemiring-to_semiring, Distrib-to_mul, IsScalarTower-right, Module, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MulOne-to_mul,
-    MulOne-to_one, MulOneClass-to_mul_one, Pi-has_one, Semiring-to_non_assoc_semiring, add-zero,
-    add_assoc, add_comm, distrib_of_semiring, map-add, map-mul, mul-one, mul_assoc, mul_comm,
-    mul_zero_class_of_semiring, one-mul, zero-add, zero-mul, ◌→*◌, ◌→+◌
-from mathlib.Prelude.Base use Coded, ap, fun_ext, sym, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use smul_of_mul, ◌⁻¹'◌
+    AddMonoid, AddOpposite-coded, AddSubmonoid, AddZero-to_add, Monoid, Monoid-to_mul_one_class,
+    Mul-to_smul_mul_opposite, MulOne-to_mul, MulOneClass-to_mul_one, MulOpposite-coded, Submonoid,
+    ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+from mathlib.Prelude.Base use
+    Add, Coded, Enc, Mul, SMul, VAdd, by_prf, in_eq, out_eq, recode, Ω, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌•◌,
+    ◌↔◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Set, smul_of_mul, ◌⁻¹'◌
 from mathlib.Prelude.Measure use
-    AeMeasurable, BorelSpace, EnnReal-measurable_space, Measurable, MeasurableSpace, Measure,
-    Measure-fun_like-coe, OpensMeasurableSpace, Measure⟬◌⟭
-from mathlib.Prelude.Topology use
-    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, TopologicalSpace, ◌→L⟨◌⟩◌
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use fun-add
-  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use fst, snd
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use id
-mod Measurable where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use
-      add-const, const-add, const-mul, fun-add, fun-mul, mul-const
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use indicator, one
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      fst, prod_map, prod_mk, snd, swap
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, fun-comp, id'
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use comp-AeMeasurable'
-  pub from mathlib.MeasureTheory.Measure.Prod.Measurable use lintegral-prod_right
+    MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like-coe, Measure⟬◌⟭
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, measure-preimage_of_map-eq_self
+
+-- A measure `μ : Measure α` is invariant under an additive action of `M` on `α` if for any
+-- measurable set `s : Set α` and `c : M`, the measure of its preimage under `λ x. c +ᵥ x` is equal
+-- to the measure of `s`.
+pub record VAddInvariantMeasure {ℓ κ} (M : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄
+    {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭) : Type (ℓ ⊔ κ) where
+  pub measure_preimage_vadd' :
+      let instance imsα = msα in
+      (c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c +ᵥ◌) ⁻¹' s) ≐ ⟦ μ ⟧ s
+
+abbrev pub VAddInvariantMeasureᵖ {ℓ κ} :
+    (M : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ {msα : MeasurableSpace α}
+    (μ : Measure⟬ msα ⟭)
+    → Ω
+VAddInvariantMeasureᵖ M α μ = ⟪ VAddInvariantMeasure M α μ ⟫
+
+pub mod VAddInvariantMeasure where
+  mod _ {ℓ κ} {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ {msα : MeasurableSpace α}
+      {μ : Measure⟬ msα ⟭} where
+    instance abbrev pub encodes : Enc (VAddInvariantMeasure M α μ)
+    encodes = by_prf λ x _ _. x
+
+    pub mk :
+        (measure_preimage_vadd : let instance imsα = msα in
+          (c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c +ᵥ◌) ⁻¹' s) ≐ ⟦ μ ⟧ s)
+        → VAddInvariantMeasure M α μ
+    mk measure_preimage_vadd = record { measure_preimage_vadd' = measure_preimage_vadd }
+
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ where
+    pub intro :
+        {msα : MeasurableSpace α} {μ : Measure⟬ msα ⟭}
+        (measure_preimage_vadd : let instance imsα = msα in
+          (c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c +ᵥ◌) ⁻¹' s) ≡ ⟦ μ ⟧ s)
+        → VAddInvariantMeasure M α μ
+    intro measure_preimage_vadd = mk (recode measure_preimage_vadd)
+
+    pub measure-preimage-vadd :
+        ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃i : VAddInvariantMeasure M α μ⦄ (c : M)
+        {s : Set α}
+        → MeasurableSet s
+        → ⟦ μ ⟧ ((c +ᵥ◌) ⁻¹' s) ≡ ⟦ μ ⟧ s
+    measure-preimage-vadd ⦃i⦄ c {s} h = out_eq (i.measure_preimage_vadd' c s h)
+
+pub from VAddInvariantMeasure use encodes as VAddInvariantMeasure-encodes
+
+-- A measure `μ : Measure α` is invariant under a multiplicative action of `M` on `α` if for any
+-- measurable set `s : Set α` and `c : M`, the measure of its preimage under `λ x. c • x` is equal
+-- to the measure of `s`.
+pub record SMulInvariantMeasure {ℓ κ} (M : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
+    {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭) : Type (ℓ ⊔ κ) where
+  pub measure_preimage_smul' :
+      let instance imsα = msα in
+      (c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c •◌) ⁻¹' s) ≐ ⟦ μ ⟧ s
+
+abbrev pub SMulInvariantMeasureᵖ {ℓ κ} :
+    (M : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ {msα : MeasurableSpace α}
+    (μ : Measure⟬ msα ⟭)
+    → Ω
+SMulInvariantMeasureᵖ M α μ = ⟪ SMulInvariantMeasure M α μ ⟫
+
+pub mod SMulInvariantMeasure where
+  mod _ {ℓ κ} {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ {msα : MeasurableSpace α}
+      {μ : Measure⟬ msα ⟭} where
+    instance abbrev pub encodes : Enc (SMulInvariantMeasure M α μ)
+    encodes = by_prf λ x _ _. x
+
+    pub mk :
+        (measure_preimage_smul : let instance imsα = msα in
+          (c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c •◌) ⁻¹' s) ≐ ⟦ μ ⟧ s)
+        → SMulInvariantMeasure M α μ
+    mk measure_preimage_smul = record { measure_preimage_smul' = measure_preimage_smul }
+
+  pub measure-preimage-smul {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
+      ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃i : SMulInvariantMeasure M α μ⦄ (c : M) {s : Set α}
+      → MeasurableSet s
+      → ⟦ μ ⟧ ((c •◌) ⁻¹' s) ≡ ⟦ μ ⟧ s
+  measure-preimage-smul ⦃i⦄ c {s} h = out_eq (i.measure_preimage_smul' c s h)
+
+  pub iff {ℓ κ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
+      ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
+      → SMulInvariantMeasure M α μ
+        ↔ ((c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c •◌) ⁻¹' s) ≡ ⟦ μ ⟧ s)
+  iff M α μ =
+      (λ h c s hs. out_eq (h.measure_preimage_smul' c s hs), λ h. mk λ c s hs. in_eq (h c s hs))
+
+  pub intro {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
+      {msα : MeasurableSpace α} {μ : Measure⟬ msα ⟭}
+      (measure_preimage_smul : let instance imsα = msα in
+        (c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c •◌) ⁻¹' s) ≡ ⟦ μ ⟧ s)
+      → SMulInvariantMeasure M α μ
+  intro measure_preimage_smul = mk (recode measure_preimage_smul)
+
+pub from SMulInvariantMeasure use encodes as SMulInvariantMeasure-encodes
+
+pub mod VAddInvariantMeasure where
+  pub iff {ℓ κ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄
+      ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
+      → VAddInvariantMeasure M α μ
+        ↔ ((c : M) (s : Set α) → MeasurableSet s → ⟦ μ ⟧ ((c +ᵥ◌) ⁻¹' s) ≡ ⟦ μ ⟧ s)
+  iff M α μ = (λ h c s hs. out_eq (h.measure_preimage_vadd' c s hs),
+      λ measure_preimage_vadd. mk (recode measure_preimage_vadd))
 
 pub mod Measure where
-  pub from mathlib.MeasureTheory.Group.Defs.Measure use IsAddLeftInvariant, IsMulLeftInvariant
-  pub from mathlib.MeasureTheory.Integral.Lebesgue.Basic.Measure use ext_of_lintegral
-  pub from mathlib.MeasureTheory.Measure.AeMeasurable.Measure use sfinite_map
-  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use map-dirac'
-  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use dirac
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use
-      map, map-add, map-id', map-map, map-smul, map-zero, map_apply
-  pub from mathlib.MeasureTheory.Measure.Prod.Measure use
-      add-prod, dirac-prod, map-prod-map, prod, prod-add, prod-dirac, prod-smul_left, prod-swap,
-      prod-zero, zero-prod
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure use is_finite_measure_map
+  -- A measure `μ` on a measurable additive group is left invariant
+  -- if the measure of left translations of a set are equal to the measure of the set itself.
+  pub record IsAddLeftInvariant {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄
+      ⦃addG : Add G⦄ (μ : Measure G) : Type ℓ where
+    pub map_add_left_eq_self' : (g : G) → map (g +◌) μ ≐ μ
 
-  pub mod AbsolutelyContinuous where
-    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
-        mk, «unfold»
+  abbrev pub IsAddLeftInvariantᵖ {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄ (μ : Measure G) → Ω
+  IsAddLeftInvariantᵖ μ = ⟪ IsAddLeftInvariant μ ⟫
 
   pub mod IsAddLeftInvariant where
-    pub from mathlib.MeasureTheory.Group.Defs.Measure.IsAddLeftInvariant use map-add_left_eq_self
+    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄
+        {μ : Measure G} where
+      instance abbrev pub encodes : Enc (IsAddLeftInvariant μ)
+      encodes = by_prf λ x _ _. x
+
+      pub mk : (map_add_left_eq_self : (g : G) → map (g +◌) μ ≐ μ) → IsAddLeftInvariant μ
+      mk map_add_left_eq_self = record { map_add_left_eq_self' = map_add_left_eq_self }
+
+      pub map-add_left_eq_self : ⦃i : IsAddLeftInvariant μ⦄ (g : G) → map (g +◌) μ ≡ μ
+      map-add_left_eq_self ⦃i⦄ = recode i.map_add_left_eq_self'
+
+      pub intro : (map_add_left_eq_self : (g : G) → map (g +◌) μ ≡ μ) → IsAddLeftInvariant μ
+      intro map_add_left_eq_self = mk (recode map_add_left_eq_self)
+
+  from IsAddLeftInvariant use encodes as IsAddLeftInvariant-encodes
+
+  -- A measure `μ` on a measurable group is left invariant
+  -- if the measure of left translations of a set are equal to the measure of the set itself.
+  pub record IsMulLeftInvariant {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄
+      ⦃mulG : Mul G⦄ (μ : Measure G) : Type ℓ where
+    pub map_mul_left_eq_self' : (g : G) → map (g *◌) μ ≐ μ
+
+  abbrev pub IsMulLeftInvariantᵖ {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄ (μ : Measure G) → Ω
+  IsMulLeftInvariantᵖ μ = ⟪ IsMulLeftInvariant μ ⟫
 
   pub mod IsMulLeftInvariant where
-    pub from mathlib.MeasureTheory.Group.Defs.Measure.IsMulLeftInvariant use map-mul_left_eq_self
+    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄
+        {μ : Measure G} where
+      instance abbrev pub encodes : Enc (IsMulLeftInvariant μ)
+      encodes = by_prf λ x _ _. x
 
-pub mod Measure where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    -- Multiplicative convolution of measures.
-    unfoldable pub mconv : ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M) → Measure M
-    mconv μ ν = map (λ x. x.0 * x.1) (prod μ ν)
+      pub mk : (map_mul_left_eq_self : (g : G) → map (g *◌) μ ≐ μ) → IsMulLeftInvariant μ
+      mk map_mul_left_eq_self = record { map_mul_left_eq_self' = map_mul_left_eq_self }
 
-    -- Additive convolution of measures.
-    unfoldable pub conv : ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M) → Measure M
-    conv μ ν = map (λ x. x.0 + x.1) (prod μ ν)
+      pub map-mul_left_eq_self : ⦃i : IsMulLeftInvariant μ⦄ (g : G) → map (g *◌) μ ≡ μ
+      map-mul_left_eq_self ⦃i⦄ = recode i.map_mul_left_eq_self'
 
-infixr 80 ◌∗◌
-abbrev pub ◌∗◌ {ℓ} :
-    {M : Type ℓ} {cM : Coded M} ⦃mM : AddMonoid M⦄ {msM : MeasurableSpace M}
-    (μ ν : Measure⟬◌⟭ ⦃cα = cM⦄ msM)
-    → Measure⟬◌⟭ ⦃cα = cM⦄ msM
-◌∗◌ {cM} {msM} μ ν = Measure.conv ⦃cM = cM⦄ ⦃msM = msM⦄ μ ν
+      pub intro : (map_mul_left_eq_self : (g : G) → map (g *◌) μ ≡ μ) → IsMulLeftInvariant μ
+      intro map_mul_left_eq_self = mk (recode map_mul_left_eq_self)
 
-pub mod Measure where
-  pub lintegral-conv-eq-lintegral-sum {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄
-      ⦃maM : MeasurableAdd₂ M⦄ {μ ν : Measure M} {f : M → ℝ≥0∞} (hf : Measurable f)
-      → ∫⁻∂ (μ ∗ ν) f ≡ ∫⁻∂ (prod μ ν) λ z. f (z.0 + z.1)
-  unfolding conv
-  lintegral-conv-eq-lintegral-sum hf = lintegral-map hf measurable-add
+  from IsMulLeftInvariant use encodes as IsMulLeftInvariant-encodes
 
-infixr 80 ◌∗ₘ◌
-abbrev pub ◌∗ₘ◌ {ℓ} :
-    {M : Type ℓ} {cM : Coded M} ⦃mM : Monoid M⦄ {msM : MeasurableSpace M}
-    (μ ν : Measure⟬◌⟭ ⦃cα = cM⦄ msM)
-    → Measure⟬◌⟭ ⦃cα = cM⦄ msM
-◌∗ₘ◌ {cM} {msM} μ ν = Measure.mconv ⦃cM = cM⦄ ⦃msM = msM⦄ μ ν
+  -- A measure `μ` on a measurable additive group is right invariant
+  -- if the measure of right translations of a set are equal to the measure of the set itself.
+  pub record IsAddRightInvariant {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄
+      ⦃addG : Add G⦄ (μ : Measure G) : Type ℓ where
+    pub map_add_right_eq_self' : (g : G) → map (◌+ g) μ ≐ μ
 
-pub mod Measure where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub lintegral-mconv-eq-lintegral-prod :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ {μ ν : Measure M}
-        {f : M → ℝ≥0∞} (hf : Measurable f)
-        → ∫⁻∂ (μ ∗ₘ ν) f ≡ ∫⁻∂ (prod μ ν) λ z. f (z.0 * z.1)
-    unfolding mconv
-    lintegral-mconv-eq-lintegral-prod hf = lintegral-map hf measurable-mul
+  abbrev pub IsAddRightInvariantᵖ {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄ (μ : Measure G) → Ω
+  IsAddRightInvariantᵖ μ = ⟪ IsAddRightInvariant μ ⟫
 
-    pub lintegral-conv :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ {μ ν : Measure M}
-        ⦃sfν : SFinite ν⦄ {f : M → ℝ≥0∞} (hf : Measurable f)
-        → ∫⁻∂ (μ ∗ ν) f ≡ ∫⁻∂ μ λ x. ∫⁻∂ ν λ y. f (x + y)
-    lintegral-conv {f} hf =
-        let h = Measurable.comp-AeMeasurable' hf (
-          AeMeasurable.fun-add (AeMeasurable.fst AeMeasurable.id)
-            (AeMeasurable.snd AeMeasurable.id)) in
-        lintegral-conv-eq-lintegral-sum hf ∙ lintegral-prod (λ z. f (z.0 + z.1)) h
+  pub mod IsAddRightInvariant where
+    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄
+        {μ : Measure G} where
+      instance abbrev pub encodes : Enc (IsAddRightInvariant μ)
+      encodes = by_prf λ x _ _. x
 
-    pub lintegral-mconv :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ {μ ν : Measure M}
-        ⦃sfν : SFinite ν⦄ {f : M → ℝ≥0∞} (hf : Measurable f)
-        → ∫⁻∂ (μ ∗ₘ ν) f ≡ ∫⁻∂ μ λ x. ∫⁻∂ ν λ y. f (x * y)
-    lintegral-mconv {f} hf =
-        let h =
-          Measurable.comp-AeMeasurable' (Measurable.fun-comp hf measurable-mul) AeMeasurable.id in
-        lintegral-mconv-eq-lintegral-prod hf ∙ lintegral-prod (λ z. f (z.0 * z.1)) h
+      pub mk : (map_add_right_eq_self : (g : G) → map (◌+ g) μ ≐ μ) → IsAddRightInvariant μ
+      mk map_add_right_eq_self = record { map_add_right_eq_self' = map_add_right_eq_self }
 
-    pub dirac-conv :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (x : M)
-        (μ : Measure M) ⦃sfμ : SFinite μ⦄
-        → dirac x ∗ μ ≡ map (x +◌) μ
-    unfolding conv
-    dirac-conv x μ =
-        rw (dirac-prod x,
-          map-map measurable-add (Measurable.prod_mk Measurable.const Measurable.id'))
+      pub map-add_right_eq_self : ⦃i : IsAddRightInvariant μ⦄ (g : G) → map (◌+ g) μ ≡ μ
+      map-add_right_eq_self ⦃i⦄ = recode i.map_add_right_eq_self'
 
-    pub dirac-mconv :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (x : M) (μ : Measure M)
-        ⦃sfμ : SFinite μ⦄
-        → dirac x ∗ₘ μ ≡ map (x *◌) μ
-    unfolding mconv
-    dirac-mconv x μ =
-        rw (dirac-prod x,
-          map-map measurable-mul (Measurable.prod_mk Measurable.const Measurable.id'))
+      pub intro : (map_add_right_eq_self : (g : G) → map (◌+ g) μ ≡ μ) → IsAddRightInvariant μ
+      intro map_add_right_eq_self = mk (recode map_add_right_eq_self)
 
-    pub conv-dirac :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ : Measure M)
-        ⦃sfμ : SFinite μ⦄ (x : M)
-        → μ ∗ dirac x ≡ map (◌+ x) μ
-    unfolding conv
-    conv-dirac μ x =
-        rw (prod-dirac x,
-          map-map measurable-add (Measurable.prod_mk Measurable.id' Measurable.const))
+  from IsAddRightInvariant use encodes as IsAddRightInvariant-encodes
 
-    pub mconv-dirac :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ : Measure M)
-        ⦃sfμ : SFinite μ⦄ (x : M)
-        → μ ∗ₘ dirac x ≡ map (◌* x) μ
-    unfolding mconv
-    mconv-dirac μ x =
-        rw (prod-dirac x,
-          map-map measurable-mul (Measurable.prod_mk Measurable.id' Measurable.const))
+  -- A measure `μ` on a measurable group is right invariant
+  -- if the measure of right translations of a set are equal to the measure of the set itself.
+  pub record IsMulRightInvariant {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄
+      ⦃mulG : Mul G⦄ (μ : Measure G) : Type ℓ where
+    pub map_mul_right_eq_self' : (g : G) → map (◌* g) μ ≐ μ
 
-    pub dirac-conv-dirac :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (x y : M)
-        → dirac x ∗ dirac y ≡ dirac (x + y)
-    dirac-conv-dirac x y =
-        conv-dirac (dirac x) y ∙ map-dirac' (Measurable.add-const Measurable.id' y) x
+  abbrev pub IsMulRightInvariantᵖ {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄ (μ : Measure G) → Ω
+  IsMulRightInvariantᵖ μ = ⟪ IsMulRightInvariant μ ⟫
 
-    pub dirac-mconv-dirac :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (x y : M)
-        → dirac x ∗ₘ dirac y ≡ dirac (x * y)
-    dirac-mconv-dirac x y =
-        mconv-dirac (dirac x) y ∙ map-dirac' (Measurable.mul-const Measurable.id' y) x
+  pub mod IsMulRightInvariant where
+    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄
+        {μ : Measure G} where
+      instance abbrev pub encodes : Enc (IsMulRightInvariant μ)
+      encodes = by_prf λ x _ _. x
 
-    -- Convolution of the dirac measure at 1 with a measure μ returns μ.
-    pub dirac-one-mconv :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ : Measure M)
-        ⦃sfμ : SFinite μ⦄
-        → dirac 𝟙 ∗ₘ μ ≡ μ
-    dirac-one-mconv μ = dirac-mconv 𝟙 μ ∙ ap (λ g. map g μ) (fun_ext one-mul) ∙ map-id'
+      pub mk : (map_mul_right_eq_self : (g : G) → map (◌* g) μ ≐ μ) → IsMulRightInvariant μ
+      mk map_mul_right_eq_self = record { map_mul_right_eq_self' = map_mul_right_eq_self }
 
-    -- Convolution of the dirac measure at 0 with a measure μ returns μ.
-    pub dirac-zero-conv :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ : Measure M)
-        ⦃sfμ : SFinite μ⦄
-        → dirac 𝟘 ∗ μ ≡ μ
-    dirac-zero-conv μ = dirac-conv 𝟘 μ ∙ ap (λ g. map g μ) (fun_ext zero-add) ∙ map-id'
+      pub map-mul_right_eq_self : ⦃i : IsMulRightInvariant μ⦄ (g : G) → map (◌* g) μ ≡ μ
+      map-mul_right_eq_self ⦃i⦄ = recode i.map_mul_right_eq_self'
 
-    -- Convolution of a measure μ with the dirac measure at 1 returns μ.
-    pub mconv-dirac-one :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ : Measure M)
-        ⦃sfμ : SFinite μ⦄
-        → μ ∗ₘ dirac 𝟙 ≡ μ
-    mconv-dirac-one μ = mconv-dirac μ 𝟙 ∙ ap (λ g. map g μ) (fun_ext mul-one) ∙ map-id'
+      pub intro : (map_mul_right_eq_self : (g : G) → map (◌* g) μ ≡ μ) → IsMulRightInvariant μ
+      intro map_mul_right_eq_self = mk (recode map_mul_right_eq_self)
 
-    -- Convolution of a measure μ with the dirac measure at 0 returns μ.
-    pub conv-dirac-zero :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ : Measure M)
-        ⦃sfμ : SFinite μ⦄
-        → μ ∗ dirac 𝟘 ≡ μ
-    conv-dirac-zero μ = conv-dirac μ 𝟘 ∙ ap (λ g. map g μ) (fun_ext add-zero) ∙ map-id'
+  from IsMulRightInvariant use encodes as IsMulRightInvariant-encodes
 
-    -- Convolution of the zero measure with a measure μ returns the zero measure.
-    pub zero-mconv : ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ : Measure M) → 𝟘 ∗ₘ μ ≡ 𝟘
-    unfolding mconv
-    zero-mconv μ = ap (map λ (x : M × M). x.0 * x.1) (zero-prod μ) ∙ map-zero _
+  pub mod IsMulLeftInvariant where
+    instance pub smul_invariant_measure {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄
+        ⦃mcsmG : MeasurableConstSMul G G⦄ {μ : Measure G} ⦃mliμ : IsMulLeftInvariant μ⦄
+        → SMulInvariantMeasure G G μ
+    smul_invariant_measure = SMulInvariantMeasure.mk λ x s hs. in_eq (
+        measure-preimage_of_map-eq_self (map-mul_left_eq_self x)
+          (Measurable.aemeasurable (measurable-const-smul x))
+          (MeasurableSet.null_measurable_set hs))
 
-    -- Convolution of the zero measure with a measure μ returns
-    -- the zero measure.
-    pub zero-conv : ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ : Measure M) → 𝟘 ∗ μ ≡ 𝟘
-    unfolding conv
-    zero-conv μ = rw (zero-prod μ, map-zero λ (x : M × M). x.0 + x.1)
+  from IsMulLeftInvariant use smul_invariant_measure as IsMulLeftInvariant-smul_invariant_measure
 
-    -- Convolution of a measure μ with the zero measure returns the zero measure.
-    pub mconv-zero : ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ : Measure M) → μ ∗ₘ 𝟘 ≡ 𝟘
-    unfolding mconv
-    mconv-zero μ = ap (map λ (x : M × M). x.0 * x.1) (prod-zero μ) ∙ map-zero _
+  pub mod IsAddLeftInvariant where
+    instance pub vadd_invariant_measure {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄
+        ⦃mcvaG : MeasurableConstVAdd G G⦄ {μ : Measure G} ⦃aliμ : IsAddLeftInvariant μ⦄
+        → VAddInvariantMeasure G G μ
+    vadd_invariant_measure = VAddInvariantMeasure.mk λ x s hs. in_eq (
+        measure-preimage_of_map-eq_self (map-add_left_eq_self x)
+          (Measurable.aemeasurable (measurable-const-vadd x))
+          (MeasurableSet.null_measurable_set hs))
 
-    -- Convolution of a measure μ with the zero measure returns the zero
-    -- measure.
-    pub conv-zero : ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ : Measure M) → μ ∗ 𝟘 ≡ 𝟘
-    unfolding conv
-    conv-zero μ = rw (prod-zero μ, map-zero λ (x : M × M). x.0 + x.1)
+  from IsAddLeftInvariant use vadd_invariant_measure as IsAddLeftInvariant-vadd_invariant_measure
 
-    pub conv-smul_left :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ ν : Measure M)
-        ⦃sfν : SFinite ν⦄ (s : ℝ≥0∞)
-        → (s • μ) ∗ ν ≡ s • μ ∗ ν
-    unfolding conv
-    conv-smul_left μ ν s =
-        let h : AeMeasurable (λ (x : M × M). x.0 + x.1) (prod μ ν) =
-          AeMeasurable.fun-add (AeMeasurable.fst AeMeasurable.id)
-            (AeMeasurable.snd AeMeasurable.id) in
-        rw (prod-smul_left s) (map-smul s h)
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ where
+    instance pub smul_invariant_measure_subtype_mem_submonoid :
+        ⦃mG : Monoid G⦄ ⦃mcsmG : MeasurableConstSMul G G⦄ {μ : Measure G} (s : Submonoid G)
+        ⦃mliμ : IsMulLeftInvariant μ⦄
+        → SMulInvariantMeasure (↥ s) G μ
+    smul_invariant_measure_subtype_mem_submonoid s = SMulInvariantMeasure.intro λ c t h.
+        SMulInvariantMeasure.measure-preimage-smul ⦃i = IsMulLeftInvariant.smul_invariant_measure⦄
+          c.0 h
 
-    pub mconv-smul_left :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ ν : Measure M)
-        ⦃sfν : SFinite ν⦄ (s : ℝ≥0∞)
-        → (s • μ) ∗ₘ ν ≡ s • μ ∗ₘ ν
-    unfolding mconv
-    mconv-smul_left μ ν s =
-        let h = Measurable.comp-AeMeasurable' measurable-mul AeMeasurable.id in
-        ap (map λ x. x.0 * x.1) (prod-smul_left s) ∙ map-smul s h
+    instance pub vadd_invariant_measure_add_submonoid :
+        ⦃mG : AddMonoid G⦄ ⦃mcvaG : MeasurableConstVAdd G G⦄ {μ : Measure G} (s : AddSubmonoid G)
+        ⦃aliμ : IsAddLeftInvariant μ⦄
+        → VAddInvariantMeasure (↥ s) G μ
+    vadd_invariant_measure_add_submonoid s = VAddInvariantMeasure.intro λ c t h.
+        VAddInvariantMeasure.measure-preimage-vadd ⦃i = IsAddLeftInvariant.vadd_invariant_measure⦄
+          c.0 h
 
-    pub conv-add :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ ν ρ : Measure M)
-        ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄ ⦃sfρ : SFinite ρ⦄
-        → μ ∗ (ν + ρ) ≡ μ ∗ ν + μ ∗ ρ
-    unfolding conv
-    conv-add μ ν ρ =
-        let hm : Measurable (λ (x : M × M). x.0 + x.1) =
-          Measurable.fun-add (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-        rw (prod-add {μ = μ} {ν = ν} ρ, map-add _ _ hm)
+  pub mod IsMulRightInvariant where
+    instance pub to_smul_invariant_measure_op {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃mulG : Mul G⦄
+        ⦃mcsmG : MeasurableConstSMul (G ᵐᵒᵖ) G⦄ {μ : Measure G} ⦃mriμ : IsMulRightInvariant μ⦄
+        → SMulInvariantMeasure (G ᵐᵒᵖ) G μ
+    to_smul_invariant_measure_op = SMulInvariantMeasure.mk λ x s hs. in_eq (
+        measure-preimage_of_map-eq_self (map-mul_right_eq_self (MulOpposite.unop x))
+          (Measurable.aemeasurable (measurable-const-smul x))
+          (MeasurableSet.null_measurable_set hs))
 
-    pub mconv-add :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ ν ρ : Measure M)
-        ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄ ⦃sfρ : SFinite ρ⦄
-        → μ ∗ₘ (ν + ρ) ≡ μ ∗ₘ ν + μ ∗ₘ ρ
-    unfolding mconv
-    mconv-add μ ν ρ =
-        let hm : Measurable (λ (x : M × M). x.0 * x.1) =
-          Measurable.fun-mul (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-        rw (prod-add {μ = μ} {ν = ν} ρ, map-add _ _ hm)
+  from IsMulRightInvariant use
+      to_smul_invariant_measure_op as IsMulRightInvariant-to_smul_invariant_measure_op
 
-    pub add-conv :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ ν ρ : Measure M)
-        ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄ ⦃sfρ : SFinite ρ⦄
-        → (μ + ν) ∗ ρ ≡ μ ∗ ρ + ν ∗ ρ
-    unfolding conv
-    add-conv μ ν ρ =
-        let hm : Measurable (λ (x : M × M). x.0 + x.1) =
-          Measurable.fun-add (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-        rw (add-prod ν, map-add _ _ hm)
+  pub mod IsAddRightInvariant where
+    instance pub to_vadd_invariant_measure_op {ℓ} :
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ ⦃addG : Add G⦄
+        ⦃mcvaG : MeasurableConstVAdd (G ᵃᵒᵖ) G⦄ {μ : Measure G} ⦃ariμ : IsAddRightInvariant μ⦄
+        → VAddInvariantMeasure (G ᵃᵒᵖ) G μ
+    to_vadd_invariant_measure_op = VAddInvariantMeasure.mk λ x s hs. in_eq (
+        measure-preimage_of_map-eq_self (map-add_right_eq_self (AddOpposite.unop x))
+          (Measurable.aemeasurable (measurable-const-vadd x))
+          (MeasurableSet.null_measurable_set hs))
 
-    pub add-mconv :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ ν ρ : Measure M)
-        ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄ ⦃sfρ : SFinite ρ⦄
-        → (μ + ν) ∗ₘ ρ ≡ μ ∗ₘ ρ + ν ∗ₘ ρ
-    unfolding mconv
-    add-mconv μ ν ρ =
-        let hm : Measurable (λ (x : M × M). x.0 * x.1) =
-          Measurable.fun-mul (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-        rw (add-prod ν, map-add _ _ hm)
+  from IsAddRightInvariant use
+      to_vadd_invariant_measure_op as IsAddRightInvariant-to_vadd_invariant_measure_op
 
-    -- To get commutativity, we need the underlying multiplication to be commutative.
-    pub mconv_comm :
-        ⦃mM : CommMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ ν : Measure M)
-        ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄
-        → μ ∗ₘ ν ≡ ν ∗ₘ μ
-    unfolding mconv
-    mconv_comm μ ν =
-        let hm : Measurable (λ (x : M × M). x.0 * x.1) =
-          Measurable.fun-mul (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-        rw (← prod-swap {μ = μ} {ν = ν}, map-map hm Measurable.swap)
-          (ap (λ g. map g (prod μ ν)) (fun_ext λ x. mul_comm x.0 x.1))
-
-    -- To get commutativity, we need the underlying addition to be commutative.
-    pub conv_comm :
-        ⦃mM : AddCommMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ ν : Measure M)
-        ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄
-        → μ ∗ ν ≡ ν ∗ μ
-    unfolding conv
-    conv_comm μ ν =
-        let hm : Measurable (λ (x : M × M). x.0 + x.1) =
-          Measurable.fun-add (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-        rw (← prod-swap {μ = μ} {ν = ν}, map-map hm Measurable.swap)
-          (ap (λ g. map g (prod μ ν)) (fun_ext λ x. add_comm x.0 x.1))
-
-    -- The convolution of s-finite measures is s-finite.
-    instance pub sfinite_mconv_of_sfinite :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M) ⦃sfμ : SFinite μ⦄
-        ⦃sfν : SFinite ν⦄
-        → SFinite (μ ∗ₘ ν)
-    unfolding mconv
-    sfinite_mconv_of_sfinite μ ν = sfinite_map (prod μ ν) λ x. x.0 * x.1
-
-    -- The convolution of s-finite measures is s-finite.
-    instance pub sfinite_conv_of_sfinite :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M) ⦃sfμ : SFinite μ⦄
-        ⦃sfν : SFinite ν⦄
-        → SFinite (μ ∗ ν)
-    unfolding conv
-    sfinite_conv_of_sfinite μ ν = sfinite_map (prod μ ν) λ x. x.0 + x.1
-
-    instance pub finite_of_finite_conv :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M) ⦃fmμ : IsFiniteMeasure μ⦄
-        ⦃fmν : IsFiniteMeasure ν⦄
-        → IsFiniteMeasure (μ ∗ ν)
-    unfolding conv
-    finite_of_finite_conv μ ν = is_finite_measure_map (prod μ ν) λ x. x.0 + x.1
-
-    instance pub finite_of_finite_mconv :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M) ⦃fmμ : IsFiniteMeasure μ⦄
-        ⦃fmν : IsFiniteMeasure ν⦄
-        → IsFiniteMeasure (μ ∗ₘ ν)
-    unfolding mconv
-    finite_of_finite_mconv μ ν = is_finite_measure_map (prod μ ν) λ x. x.0 * x.1
-
-    -- Convolution is associative.
-    pub mconv_assoc :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ (μ ν ρ : Measure M)
-        ⦃sfν : SFinite ν⦄ ⦃sfρ : SFinite ρ⦄
-        → (μ ∗ₘ ν) ∗ₘ ρ ≡ μ ∗ₘ ν ∗ₘ ρ
-    unfolding Function.uncurry
-    mconv_assoc μ ν ρ = ext_of_lintegral _ λ f hf.
-        lintegral-mconv hf
-        ∙ lintegral-mconv (Measurable.lintegral-prod_right (Measurable.fun-comp hf measurable-mul))
-        ∙ lintegral_congr (λ x. lintegral_congr λ y. lintegral_congr λ z. ap f (mul_assoc x y z))
-        ∙ sym (
-            lintegral-mconv hf
-            ∙ lintegral_congr λ x.
-              lintegral-mconv (Measurable.fun-comp hf (Measurable.const-mul Measurable.id' x)))
-
-    -- Convolution is associative.
-    pub conv_assoc :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ (μ ν ρ : Measure M)
-        ⦃sfν : SFinite ν⦄ ⦃sfρ : SFinite ρ⦄
-        → (μ ∗ ν) ∗ ρ ≡ μ ∗ ν ∗ ρ
-    unfolding Function.uncurry
-    conv_assoc μ ν ρ = ext_of_lintegral _ λ f hf.
-        lintegral-conv hf
-        ∙ lintegral-conv (Measurable.lintegral-prod_right (
-            Measurable.fun-comp hf
-              (Measurable.fun-add (Measurable.fst Measurable.id') (Measurable.snd Measurable.id'))))
-        ∙ lintegral_congr (λ x. lintegral_congr λ y. lintegral_congr λ z. ap f (add_assoc x y z))
-        ∙ sym (
-            lintegral-conv hf
-            ∙ lintegral_congr λ x.
-              lintegral-conv (Measurable.fun-comp hf (Measurable.const-add Measurable.id' x)))
-
-    instance pub probabilitymeasure_of_probabilitymeasures_conv :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M)
-        ⦃pmμ : IsProbabilityMeasure μ⦄ ⦃pmν : IsProbabilityMeasure ν⦄
-        → IsProbabilityMeasure (μ ∗ ν)
-    unfolding conv
-    probabilitymeasure_of_probabilitymeasures_conv μ ν = is_probability_measure_map
-
-    instance pub probabilitymeasure_of_probabilitymeasures_mconv :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ (μ ν : Measure M) ⦃pmμ : IsProbabilityMeasure μ⦄
-        ⦃pmν : IsProbabilityMeasure ν⦄
-        → IsProbabilityMeasure (μ ∗ₘ ν)
-    unfolding mconv
-    probabilitymeasure_of_probabilitymeasures_mconv μ ν = is_probability_measure_map
-
-    pub mconv-AbsolutelyContinuous :
-        ⦃mM : Monoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ {μ ν ρ : Measure M}
-        ⦃mliρ : IsMulLeftInvariant ρ⦄ ⦃sfν : SFinite ν⦄ (hν : ν ≪ ρ)
-        → μ ∗ₘ ν ≪ ρ
-    mconv-AbsolutelyContinuous {ν} hν = AbsolutelyContinuous.mk λ s hs h.
-        let h0 : (x : M) → ⟦ ν ⟧ ((λ y. x * y) ⁻¹' s) ≡ 𝟘 = λ x. AbsolutelyContinuous.unfold hν _ (
-          rw (← map_apply (Measurable.const-mul Measurable.id' x) hs,
-              IsMulLeftInvariant.map-mul_left_eq_self x)
-            h) in
-        sym (lintegral-indicator-one hs)
-        ∙ lintegral-mconv (Measurable.indicator Measurable.one hs)
-        ∙ lintegral_congr (λ x.
-          lintegral_congr (λ y. sym (Set.indicator-comp_right λ y. x * y))
-          ∙ lintegral-indicator-one
-              (MeasurableSet.preimage hs (Measurable.const-mul Measurable.id' x))
-          ∙ h0 x)
-        ∙ lintegral-const 𝟘
-        ∙ zero-mul _
-
-    pub conv-AbsolutelyContinuous :
-        ⦃mM : AddMonoid M⦄ ⦃msM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ {μ ν ρ : Measure M}
-        ⦃aliρ : IsAddLeftInvariant ρ⦄ ⦃sfν : SFinite ν⦄ (hν : ν ≪ ρ)
-        → μ ∗ ν ≪ ρ
-    conv-AbsolutelyContinuous {μ} {ν} hν = AbsolutelyContinuous.mk λ s hs h.
-        let h0 : (x : M) → ⟦ ν ⟧ ((λ y. x + y) ⁻¹' s) ≡ 𝟘 = λ x. AbsolutelyContinuous.unfold hν _ (
-          rw (← map_apply (Measurable.const-add Measurable.id' x) hs,
-              IsAddLeftInvariant.map-add_left_eq_self x)
-            h) in
-        sym (lintegral-indicator-one hs)
-        ∙ lintegral-conv (Measurable.indicator Measurable.one hs)
-        ∙ ap (lintegral μ) (
-            fun_ext λ x.
-              ap (lintegral ν) (fun_ext λ y. sym (Set.indicator-comp_right λ y. x + y))
-              ∙ lintegral-indicator-one
-                  (MeasurableSet.preimage hs (Measurable.const-add Measurable.id' x))
-              ∙ h0 x)
-        ∙ lintegral-const 𝟘
-        ∙ zero-mul _
-
-    pub map-conv-AddMonoidHom {κ} :
-        {M' : Type κ} ⦃cM' : Coded M'⦄ ⦃mM : MeasurableSpace M⦄ ⦃mM'' : AddMonoid M⦄
-        ⦃maM : MeasurableAdd₂ M⦄ ⦃mM' : MeasurableSpace M'⦄ ⦃mM''' : AddMonoid M'⦄
-        ⦃maM' : MeasurableAdd₂ M'⦄ {μ ν : Measure M} ⦃sfν : SFinite ν⦄ (L : M →+ M')
-        (hL : Measurable ⟦ L ⟧)
-        → map ⟦ L ⟧ (μ ∗ ν) ≡ map ⟦ L ⟧ μ ∗ map ⟦ L ⟧ ν
-    unfolding conv
-    map-conv-AddMonoidHom {μ} {ν} L hL =
-        map-map hL
-          (Measurable.fun-add (Measurable.fst Measurable.id') (Measurable.snd Measurable.id'))
-        ∙ ap (λ g. map g (prod μ ν)) (fun_ext λ p. mathlib.Prelude.Algebra.map-add L p.0 p.1)
-        ∙ sym (
-            map-map
-              (Measurable.fun-add (Measurable.fst Measurable.id') (Measurable.snd Measurable.id'))
-              (Measurable.prod_map hL hL))
-        ∙ ap (map λ x. x.0 + x.1) (sym (map-prod-map μ ν hL hL))
-
-    pub map-mconv-MonoidHom {κ} :
-        {M' : Type κ} ⦃cM' : Coded M'⦄ ⦃mM : MeasurableSpace M⦄ ⦃mM'' : Monoid M⦄
-        ⦃mmM : MeasurableMul₂ M⦄ ⦃mM' : MeasurableSpace M'⦄ ⦃mM''' : Monoid M'⦄
-        ⦃mmM' : MeasurableMul₂ M'⦄ {μ ν : Measure M} ⦃sfν : SFinite ν⦄ (L : M →* M')
-        (hL : Measurable ⟦ L ⟧)
-        → map ⟦ L ⟧ (μ ∗ₘ ν) ≡ map ⟦ L ⟧ μ ∗ₘ map ⟦ L ⟧ ν
-    unfolding mconv
-    map-mconv-MonoidHom {μ} {ν} L hL =
-        map-map hL measurable-mul
-        ∙ ap (λ g. map g (prod μ ν)) (fun_ext λ p. map-mul L p.0 p.1)
-        ∙ sym (map-map measurable-mul (Measurable.prod_map hL hL))
-        ∙ ap (map λ x. x.0 * x.1) (sym (map-prod-map μ ν hL hL))
-
-  pub map-conv-ContinuousLinearMap {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃mE' : AddCommMonoid E⦄
-      ⦃mF' : AddCommMonoid F⦄ ⦃modE : Module ℝ E⦄ ⦃modF : Module ℝ F⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃mE : MeasurableSpace E⦄ ⦃maE : MeasurableAdd₂ E⦄
-      ⦃mF : MeasurableSpace F⦄ ⦃maF : MeasurableAdd₂ F⦄ ⦃omE : OpensMeasurableSpace E⦄
-      ⦃borelF : BorelSpace F⦄ {μ ν : Measure E} ⦃sfν : SFinite ν⦄ (L : E →L⟨ ℝ ⟩ F)
-      → map ⟦ L ⟧ (μ ∗ ν) ≡ map ⟦ L ⟧ μ ∗ map ⟦ L ⟧ ν
-  unfolding DFunLike.coe
-  map-conv-ContinuousLinearMap L =
-      map-conv-AddMonoidHom (AddMonoidHom.of_class L)
-        (Continuous.measurable (ContinuousLinearMap.continuous L))
-
+pub from Measure.IsAddLeftInvariant use
+    encodes as Measure-IsAddLeftInvariant-encodes,
+    vadd_invariant_measure as Measure-IsAddLeftInvariant-vadd_invariant_measure
+pub from Measure.IsMulLeftInvariant use
+    encodes as Measure-IsMulLeftInvariant-encodes,
+    smul_invariant_measure as Measure-IsMulLeftInvariant-smul_invariant_measure
+pub from Measure.IsAddRightInvariant use
+    encodes as Measure-IsAddRightInvariant-encodes,
+    to_vadd_invariant_measure_op as Measure-IsAddRightInvariant-to_vadd_invariant_measure_op
+pub from Measure.IsMulRightInvariant use
+    encodes as Measure-IsMulRightInvariant-encodes,
+    to_smul_invariant_measure_op as Measure-IsMulRightInvariant-to_smul_invariant_measure_op
 pub from Measure use
-    sfinite_mconv_of_sfinite as Measure-sfinite_mconv_of_sfinite,
-    sfinite_conv_of_sfinite as Measure-sfinite_conv_of_sfinite,
-    finite_of_finite_conv as Measure-finite_of_finite_conv,
-    finite_of_finite_mconv as Measure-finite_of_finite_mconv,
-    probabilitymeasure_of_probabilitymeasures_conv as Measure-probabilitymeasure_of_probabilitymeasures_conv,
-    probabilitymeasure_of_probabilitymeasures_mconv as Measure-probabilitymeasure_of_probabilitymeasures_mconv
-
--- ── rulesets
-pub ruleset simps = (Measure.dirac-zero-conv, Measure.dirac-conv-dirac, Measure.conv-dirac-zero,
-    Measure.conv-zero, Measure.dirac-one-mconv, Measure.zero-mconv, Measure.dirac-mconv-dirac,
-    Measure.mconv-zero, Measure.zero-conv, Measure.mconv-dirac-one)
+    smul_invariant_measure_subtype_mem_submonoid as Measure-smul_invariant_measure_subtype_mem_submonoid,
+    vadd_invariant_measure_add_submonoid as Measure-vadd_invariant_measure_add_submonoid

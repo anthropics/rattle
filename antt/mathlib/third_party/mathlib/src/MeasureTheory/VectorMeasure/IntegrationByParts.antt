@@ -1,988 +1,895 @@
--- Copyright (c) 2026 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2021 Kexing Ying. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Kexing Ying
 -- Modified by Anthropic, 2026-12-13
 --
--- # Integration by parts for vector measures associated to bounded variation functions
+-- # Operations on vector measures
 --
--- Consider two bounded variation functions `f` and `g`. We give several versions of the integration
--- by parts formula ∫_a^b f dg = f b * g b - f a * g a - ∫_a^b g df. Note that the formula as
--- written is wrong in case of discontinuities : one should use left limits and right limits, and
--- pay attention as to whether `a` and `b` are included in the integrals. Therefore, we give 4
--- versions, on `Set.Icc` and `Set.Ioc` and `Set.Ico` and `Set.Ioo`. They all follow from a formula
--- on a general set `s`, where the boundary contribution is the integral on `s` of the vector
--- measure associated to the bounded variation function `fg`.
+-- This file defines conversions between ordinary measures and vector measures, together with
+-- pushforwards, maps on the range, restrictions, and restriction to a sub-σ-algebra.
 --
--- ## Main results
+-- ## Main definitions
 --
--- In comments, f⁻ x denotes the left limit of `f` at `x`, and f⁺ x its right limit.
---
--- * `BoundedVariationOn.vector_measure_bilinear_comp-eq` states that d(fg) = g⁺ df + f⁻ dg, for a
---   general pairing function
--- * `BoundedVariationOn.set_integral-Icc-left_lim-vector_measure-eq-sub` gives the equality
---   ∫_[a, b] f⁻ dg = f⁺ b * g⁺ b - f⁻ a * g⁻ a - ∫_[a, b] g⁺ df, for a general pairing function.
--- * There are also versions for `Set.Ioc` and `Set.Ico` and `Set.Ioo`.
--- * There are also versions where the pairing is scalar multiplication. For instance, the `Set.Icc`
---   version is `BoundedVariationOn.set_integral-Icc-left_lim-smul-vector_measure-eq-sub`.
--- * There are versions of all the previous statements using f⁺ and g⁻ instead. The names are the
---   same, modulo the replacement of `left_lim` with `right_lim`.
+-- * `Measure.to_signed_measure`, `Measure.to_enn_real_vector_measure`, and
+--   `VectorMeasure.ennreal_to_measure` convert between measures and vector measures.
+-- * `VectorMeasure.map` is the pushforward of a vector measure along a function.
+-- * `VectorMeasure.map_range` composes a vector measure with a continuous additive homomorphism.
+-- * `VectorMeasure.restrict` is the restriction of a vector measure on some set.
+-- * `VectorMeasure.trim` restricts a vector measure to a smaller measurable space.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Algebra.Tower.Algebra
-from mathlib.Algebra.Group.IsApply use add_apply, sub_apply
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
-from mathlib.Algebra.Order.Ring.Abs use abs-one
-use mathlib.Analysis.Normed.Group.Defs.SeminormedAddCommGroup
-from mathlib.Analysis.Normed.Group.Indicator use norm-indicator-le-norm_self
-from mathlib.Base.Data use ℕ_coded
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+from mathlib.Algebra.Group.IsApply use add_apply, neg_apply, smul_apply, sub_apply, zero_apply
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Base.Codes use ℕ_coded
 from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use ◌&◌
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.EnnReal.Action use EnnReal-has_smul_nn_real
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
-from mathlib.MeasureTheory.Constructions.BorelSpace.Order use borel-eq-generate_from-Icc
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space
-from mathlib.MeasureTheory.Measure.Prod use Measure-prod-is_finite_measure
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
-use mathlib.MeasureTheory.PiSystem.IsPiSystem
-use mathlib.MeasureTheory.VectorMeasure as Up
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Prelude.And
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+from mathlib.MeasureTheory.Measure.Module use Measure-has_add, Measure-has_zero, Measure-mul_action
+from mathlib.MeasureTheory.Measure.NullMeasurable use measure-i_union
+from mathlib.MeasureTheory.Measure.Real use
+    measure_real-NnReal-smul_apply, measure_real-add_apply, measure_real-empty,
+    measure_real-eq-measure_real_iff, measure_real-restrict_apply
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+    IsFiniteMeasure, is_finite_measure_add, is_finite_measure_restrict,
+    is_finite_measure_smul_nn_real, is_finite_measure_zero, measure-ne-top
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
 from mathlib.MeasureTheory.VectorMeasure.Basic use
-    VectorMeasure-add_comm_monoid, VectorMeasure-is_add_apply
-from mathlib.MeasureTheory.VectorMeasure.BoundedVariation use
-    BoundedVariationOn-is_finite_measure_variation_vector_measure
+    VectorMeasure-add_comm_group, VectorMeasure-add_comm_monoid, VectorMeasure-has_module,
+    VectorMeasure-has_smul, VectorMeasure-has_zero, VectorMeasure-is_add_apply,
+    VectorMeasure-is_neg_apply, VectorMeasure-is_smul_apply, VectorMeasure-is_sub_apply,
+    VectorMeasure-is_zero_apply
 from mathlib.MeasureTheory.VectorMeasure.Defs use
-    VectorMeasure, VectorMeasure-coded, VectorMeasure-fun_like, VectorMeasure-fun_like-coe
-from mathlib.MeasureTheory.VectorMeasure.Variation.Basic use
-    VectorMeasure-is_finite_measure_variation_restrict
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order, SemilatticeSup-is_directed_order
-use mathlib.Order.Directed.SemilatticeInf
-use mathlib.Order.Directed.SemilatticeSup
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Monotone.Defs.Antitone
-use mathlib.Order.Monotone.Defs.Monotone
+    SignedMeasure, VectorMeasure, VectorMeasure-coded, VectorMeasure-fun_like,
+    VectorMeasure-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, Field-to_comm_ring,
-    Field-to_semifield, Int-has_nat_cast, IsScalarTower-left,
-    IsStrictOrderedRing-to_is_ordered_ring, Module-to_distrib_mul_action,
-    Nat-is_strict_ordered_ring, Nat-semiring, NegZeroClass-to_zero, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel_left, add_comm, map-sub, one-smul,
-    smul_comm_class_self, sub-eq_iff_eq-add
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded,
+    AddMonoidHom-fun_like, AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidHomClass-to_zero_hom_class, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
+    Algebra-to_smul_comm_class, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
+    DistribMulAction, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
+    IsScalarTower-right, LinearMap-fun_like-coe, Module, Module-to_distrib_mul_action,
+    Monoid-to_mul_action, NegZeroClass-to_neg, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, RingHom-fun_like-coe,
+    SMulZeroClass-to_smul, Semiring, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zero,
+    add_assoc, add_comm, add_right_comm, map-add, map-zero, neg-zero, smul-zero, sub-eq-add-neg,
+    ◌→+◌, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, InnerProductSpace-to_normed_space,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_enormed_add_comm_monoid, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring, NormedField-to_field,
-    NormedField-to_normed_comm_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
-    NormedSpace-to_module, PolynormableSpace-continuous_smul, RcLike-to_normed_algebra,
-    Real-densely_normed_field, Real-has_le, Real-has_one, Real-inner_product_space_real,
-    Real-is_strict_ordered_ring, Real-linear_order, Real-normed_add_comm_group, Real-preorder,
-    Real-rc_like, Real-ring, RingHomIsometric-ids, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_non_unital_seminormed_ring, is_normable_space, norm,
-    polynormable_space_of_is_normable_space, ℝ, ‖◌‖
+    EnnReal-add_comm_monoid, EnnReal-coded, EnnReal-comm_semiring, NnReal-algebra, NnReal-coded,
+    NnReal-comm_semiring, NnReal-distrib_mul_action, Real-add_comm_group, Real-add_comm_monoid,
+    Real-comm_ring, Real-comm_semiring, Real-has_mul, Real-has_zero, ℝ≥0, ℝ≥0∞
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, ap, ap₂, by_em, dec, fun_ext, fun_ext⁻, in_all, in_eq,
-    obtain, or_elim, out_eq, out_ex, refl, subst, sym, Π_encodes, Σ_coded, ℕ, ℚ_coded, →_encodes,
-    ∃₂ᵖ, ∅, ∥∥₁_map, ≡_mere, 𝟙, -◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, ap, by_em, dec_iff, enc, enc_iff, eq-true, fun_ext, in_eq,
+    is_false, is_true, logicᵖ, of_eq-false, refl, subst⁻¹, sym, ×_encodes, Π_encodes, ℕ, ℚ_coded,
+    ↔_mpr, ∅, ∨_encodes, ≡_encodes, ⊤ᵖ, ⊥_encodes, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌,
+    ◌∙◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Antitone, ChainCompletePartialOrder-of_complete_lattice,
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
     ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, DenselyOrdered, DistribLattice-to_lattice,
-    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder,
-    LinearOrder-to_partial_order, Monotone, Nat-inhabited, Nat-partial_order, Nat-preorder,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
-    SemilatticeSup-to_max, Set, Set-coded, Set-complete_atomic_boolean_algebra,
-    Set-has_empty_collection, Set-has_inter, Set-has_membership, distrib_lattice_of_linear_order,
-    le_of_eq, le_refl, le_trans, lt-or-ge, nonempty_of_inhabited, not-le, set_of, ⋃◌
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Decidable, Disjoint,
+    DistribLattice-to_lattice, Equiv-equiv_like-coe, HeytingAlgebra-to_compl,
+    HeytingAlgebra-to_order_bot, Lattice-to_semilattice_inf, Nat-countable,
+    Order-Frame-to_heyting_algebra, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeInf-to_partial_order, Set, Set-bounded_order, Set-coded,
+    Set-complete_atomic_boolean_algebra, Set-distrib_lattice, Set-has_compl,
+    Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff,
+    Set-has_union, True-decidable, and-false, classical, dite-eq_left, dite-eq_right, diteᶜ, id,
+    inf-le_left, ite-cond_congr, ite-eq_left, ite-eq_right, ite-true, ite_congr, le_rfl,
+    ifᶜ◌then◌else◌, if◌then◌else◌, ⋃◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, Measurable, MeasurableSet, MeasurableSpace,
-    Measure-coded, Measure-fun_like, Measure-outer_measure_class, Real-borel_space,
-    Real-measurable_space, ae_of_all, second_countable_topology_either_of_left
+    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, MeasurableSpace-coded,
+    MeasurableSpace-has_le, MeasurableSpace-partial_order, Measurableᵖ, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, MeasurableSetᵖ⟬◌⟭,
+    MeasurableSet⟬◌⟭, Measure⟬◌⟭
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousLinearMap-add_comm_group, ContinuousLinearMap-add_monoid_hom_class,
-    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
-    ContinuousLinearMap-has_module, ContinuousLinearMap-is_sub_apply, EMetricSpace-metrizable_space,
-    EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space, Filter-at_top_ne_bot,
-    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space, OrderTopology,
-    OrderTopology-to_order_closed_topology, Prod-topological_space,
-    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetricSpace-to_uniform_space, Real-second_countable_topology, SecondCountableTopology,
-    Tendsto, TopologicalSpace, TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
-    WeakEMetricSpace-to_weak_pseudo_emetric_space, at_bot, at_top, is_countably_generated_at_bot,
-    is_countably_generated_at_top, nhds-prod-eq, ◌→L⟨◌⟩◌, 𝓝<◌, 𝓝>◌
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
+    Continuous, ContinuousAdd, EnnReal-continuous_add,
+    IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup,
+    IsTopologicalAddGroup-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
+    PseudoMetricSpace-to_uniform_space, Real-is_topological_add_group, Real-is_topological_ring,
+    Real-pseudo_metric_space, SMulCommClass-continuous_const_smul, T2Space, TopologicalSpace,
+    UniformSpace-to_topological_space, ◌→L⟨◌⟩◌
+from mathlib.SolverAdapter.Logic use prop, tauto
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum_congr
+use mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
 use mathlib.Topology.Continuous.Continuous
-use mathlib.Topology.Continuous.ContinuousAt
-from mathlib.Topology.EMetricSpace.BoundedVariation use BoundedVariationOn
-from mathlib.Topology.Order.Compact use CompactIccSpace
-from mathlib.Topology.Order.LeftRightLim use
-    left_lim-eq_of_Tendsto, left_lim-eq_of_eq-bot, right_lim-eq_of_Tendsto, right_lim-eq_of_eq-bot
-from mathlib.Topology.UniformSpace.Real use Real-complete_space
-pub mod BoundedVariationOn where
-  pub from mathlib.Analysis.BoundedVariation.BoundedVariationOn use bilinear_comp, integrable
-  pub from mathlib.MeasureTheory.VectorMeasure.BoundedVariation.BoundedVariationOn use
-      vector_measure, vector_measure-Icc, vector_measure-Ico, vector_measure-Ioc, vector_measure-Ioo
-  pub from mathlib.Topology.EMetricSpace.BoundedVariation.BoundedVariationOn use
-      Tendsto-left_lim, Tendsto-right_lim, left_lim, right_lim
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use flip-flip, flip_apply
-  pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousLinearMap use continuous₂
-  pub from mathlib.Analysis.Normed.Operator.Mul.ContinuousLinearMap use lsmul_apply
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use flip
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Mul.ContinuousLinearMap use lsmul
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe_lmₛₗ
-  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      to_linear_map₁₂
-mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Filter use
-      exists_seq-Antitone-Tendsto-at_top-at_bot, exists_seq-Monotone-Tendsto-at_top-at_top
-  pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot
-mod Function where
-  pub from mathlib.Topology.Order.LeftRightLim.Function use left_lim, right_lim
-  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
-mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use const
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use of_bound
-mod LinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous_of_exists_bound₂, mk_continuous₂, mk_continuous₂_of_exists
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous_of_exists_bound
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
-mod Measurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Measurable use
-      aestrongly_measurable
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use indicator
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use fst, snd
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, id'
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use icc, le
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use inter
+from mathlib.Topology.Order.Real use EnnReal-t2_space, EnnReal-topological_space
+from std.Equiv use ◌≃◌
+mod Disjoint where
+  pub from mathlib.Data.Set.Disjoint.Disjoint use inter_left', inter_right'
+  pub from mathlib.Data.Set.Image.Disjoint use preimage
+  pub from mathlib.Order.Disjoint.Disjoint use mono
+  pub from mathlib.Order.Heyting.Basic.Disjoint use compl_right
+mod EnnReal where
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable, tsum-to_real-eq
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real, to_nn_real, to_real
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use
+      ext, of_measurable, of_measurable_apply
+  pub from mathlib.MeasureTheory.Measure.Module.Measure use add_apply
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
 
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator_of_mem, indicator_of_not_mem
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall, mem-inter_iff
+  pub from mathlib.Data.Set.Basic.Set use
+      empty-inter, inter-empty, inter-eq_left, inter-univ, inter_assoc, mem-inter_iff,
+      mem-inter_iffᵖ, mem-union, union-inter_cancel_right, univ-inter
   pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ico, Ioc, Ioo, mem-Icc
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Data.Set.Image.Set use preimage-empty, preimage-id
+  pub from mathlib.Data.Set.Insert.Set use inter-singleton_of_mem, inter-singleton_of_not_mem
+  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-inter
+  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use inter-union-compl, union-sdiff_right
   unfoldable pub from mathlib.Data.Set.Defs.Set use inter
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use eq-empty
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty, left
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_bot, at_top
-  pub from mathlib.Order.Filter.Prod.Tendsto use prod_mk
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+mod Summable where
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Summable use measure-to_real
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use HasSum-iff, has_sum
 
 pub mod VectorMeasure where
   pub from mathlib.MeasureTheory.VectorMeasure.Basic.VectorMeasure use
-      Tendsto-VectorMeasure-i_union-at_top_nat, empty, ext_of_generate_from
-  pub from mathlib.MeasureTheory.VectorMeasure.Integral.VectorMeasure use
-      Integrable, integral, integral-const, integral-fun-sub
-  pub from mathlib.MeasureTheory.VectorMeasure.Operations.VectorMeasure use
-      restrict, restrict_apply_univ
-  pub from mathlib.MeasureTheory.VectorMeasure.Prod.VectorMeasure use integral-integral-smul-swap
-  pub from mathlib.MeasureTheory.VectorMeasure.SetIntegral.VectorMeasure use
-      set_integral-indicator, set_integral_congr_ae
-  pub from mathlib.MeasureTheory.VectorMeasure.Variation.Defs.VectorMeasure use variation
-  pub from mathlib.MeasureTheory.VectorMeasure.WithDensityVec.VectorMeasure use
-      with_density, with_density_apply
+      dirac-zero, dirac_apply_of_mem, dirac_apply_of_not_mem, empty, ext, m-i_union, not_measurable,
+      of_Disjoint-i_union, of_union
+  unfoldable pub from mathlib.MeasureTheory.VectorMeasure.Basic.VectorMeasure use dirac
+
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
+
+mod Root where
+  pub from mathlib.Algebra.Group.IsApply use add_apply
+
+pub mod Measure where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- A finite measure, seen as a real-valued function, is a signed measure.
+    unfoldable pub to_signed_measure :
+        {m : MeasurableSpace α} (μ : Measure⟬ m ⟭) ⦃hμ : IsFiniteMeasure μ⦄
+        → SignedMeasure α ⦃msα = m⦄
+    to_signed_measure {m} μ =
+        let instance im = m in
+        record {
+          measure_of' = λ s. ifᶜ MeasurableSetᵖ s then real μ s else 𝟘;
+          empty'' = in_eq (simp (ite-eq_left MeasurableSet.empty, measure_real-empty));
+          not_measurable'' = λ x hi. in_eq (ite-eq_right {h = classical} hi {t = real μ x});
+          m_i_union'' =
+              unfold real in
+              let instance im' = m in
+              λ f hf₁ hf₂.
+                simp
+                  (λ (i : ℕ).
+                      ite-cond_congr {b = MeasurableSetᵖ (f i)} {c = ⊤ᵖ} {s = classical}
+                        {x = real μ (f i)} {y = 𝟘} (eq-true (hf₁ i)),
+                    ite-true,
+                    ite-cond_congr {b = MeasurableSetᵖ (⋃ λ (i : ℕ). f i)} {c = ⊤ᵖ}
+                      (MeasurableSet.i_unionᵖ hf₁),
+                    measure-i_union hf₂ hf₁)
+                  (subst⁻¹ (HasSumᵘ λ (i : ℕ). EnnReal.to_real (⟦ μ ⟧ (f i)))
+                    (EnnReal.tsum-to_real-eq λ (x : ℕ). measure-ne-top μ (f x))
+                    (Summable.has_sum (Summable.measure-to_real hf₁ hf₂)));
+        }
+
+    mod _ ⦃m : MeasurableSpace α⦄ where
+      pub to_signed_measure_apply : (μ : Measure α) ⦃hμ : IsFiniteMeasure μ⦄ (i : Set α)
+          → ⟦ to_signed_measure μ ⟧ i ≡ (ifᶜ MeasurableSetᵖ i then real μ i else 𝟘)
+      unfolding DFunLike.coe to_signed_measure
+      to_signed_measure_apply μ i = refl
+
+      pub to_signed_measure_apply_measurable :
+          {μ : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ {i : Set α} (hi : MeasurableSet i)
+          → ⟦ to_signed_measure μ ⟧ i ≡ real μ i
+      unfolding DFunLike.coe to_signed_measure
+      to_signed_measure_apply_measurable hi = ite-eq_left {h = classical} hi
+
+      pub to_signed_measure_congr :
+          {μ ν : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ (h : μ ≡ ν)
+          → to_signed_measure μ ≡ to_signed_measure ν
+      to_signed_measure_congr h = VectorMeasure.ext λ i hi.
+          rw (to_signed_measure_apply_measurable hi, to_signed_measure_apply_measurable hi, h)
+
+      pub to_signed_measure-eq-to_signed_measure_iff :
+          {μ ν : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+          → to_signed_measure μ ≡ to_signed_measure ν ↔ μ ≡ ν
+      to_signed_measure-eq-to_signed_measure_iff {μ} {ν} =
+          (λ h. ext λ s hs.
+              (measure_real-eq-measure_real_iff (measure-ne-top μ s) (measure-ne-top ν s)).0 (
+                rw (← to_signed_measure_apply_measurable hs,
+                  ← to_signed_measure_apply_measurable hs, h)),
+            to_signed_measure_congr)
+
+      pub to_signed_measure-zero : to_signed_measure (𝟘 {α = Measure α}) ≡ 𝟘
+      unfolding DFunLike.coe EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real real NnReal.mk
+          NnReal.to_real WithTop.rec_top_coe WithTop.some WithTop.untop_d
+      to_signed_measure-zero =
+          VectorMeasure.ext λ i hi. rw (to_signed_measure_apply_measurable hi, zero_apply i)
+
+      pub to_signed_measure-add :
+          (μ ν : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+          → to_signed_measure (μ + ν) ≡ to_signed_measure μ + to_signed_measure ν
+      to_signed_measure-add μ ν = VectorMeasure.ext λ i hi.
+          rw (to_signed_measure_apply_measurable hi,
+            measure_real-add_apply (measure-ne-top μ i) (measure-ne-top ν i), Root.add_apply,
+            to_signed_measure_apply_measurable hi, to_signed_measure_apply_measurable hi)
+
+      pub to_signed_measure-smul : (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ (r : ℝ≥0)
+          → to_signed_measure (r • μ) ⦃hμ = is_finite_measure_smul_nn_real⦄
+            ≡ r • to_signed_measure μ
+      to_signed_measure-smul μ ⦃fmμ⦄ r = VectorMeasure.ext λ i hi.
+          to_signed_measure_apply_measurable ⦃fmμ = _⦄ hi
+          ∙ measure_real-NnReal-smul_apply r
+          ∙ sym (ap (r •◌) (to_signed_measure_apply_measurable hi))
+          ∙ sym (smul_apply _ r i)
+
+    -- A measure is a vector measure over `ℝ≥0∞`.
+    unfoldable pub to_enn_real_vector_measure :
+        {m : MeasurableSpace α} (μ : Measure⟬ m ⟭) → VectorMeasure α ⦃msα = m⦄ ℝ≥0∞
+    to_enn_real_vector_measure {m} μ =
+        let instance im = m in
+        record {
+          measure_of' = λ i. ifᶜ MeasurableSetᵖ i then ⟦ μ ⟧ i else 𝟘;
+          empty'' = in_eq (simp (ite-eq_left MeasurableSet.empty, measure-empty));
+          not_measurable'' = λ x hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ μ ⟧ x});
+          m_i_union'' = λ x hf₁ hf₂. ↔_mpr (Summable.HasSum-iff EnnReal.summable) (
+              rw
+                (ite-eq_left {h = classical} (MeasurableSet.i_union hf₁)
+                    {t = ⟦ μ ⟧ (⋃ λ (i : ℕ). x i)} {e = 𝟘},
+                  measure-i_union hf₂ hf₁)
+                (tsum_congr λ n. ite-eq_left {h = classical} (hf₁ n) {e = 𝟘}));
+        }
+
+    mod _ ⦃m : MeasurableSpace α⦄ where
+      pub to_enn_real_vector_measure_apply : (μ : Measure α) (i : Set α)
+          → ⟦ to_enn_real_vector_measure μ ⟧ i ≡ (ifᶜ MeasurableSetᵖ i then ⟦ μ ⟧ i else 𝟘)
+      unfolding DFunLike.coe to_enn_real_vector_measure
+      to_enn_real_vector_measure_apply μ i = refl
+
+      pub to_enn_real_vector_measure_apply_measurable :
+          {μ : Measure α} {i : Set α} (hi : MeasurableSet i)
+          → ⟦ to_enn_real_vector_measure μ ⟧ i ≡ ⟦ μ ⟧ i
+      unfolding DFunLike.coe to_enn_real_vector_measure
+      to_enn_real_vector_measure_apply_measurable hi = ite-eq_left {h = classical} hi
+
+      pub to_enn_real_vector_measure-zero : to_enn_real_vector_measure (𝟘 {α = Measure α}) ≡ 𝟘
+      unfolding DFunLike.coe
+      to_enn_real_vector_measure-zero = VectorMeasure.ext λ i hi.
+          rw (to_enn_real_vector_measure_apply_measurable hi,
+              zero_apply {F = VectorMeasure α ℝ≥0∞} i)
+            refl
+
+      pub to_enn_real_vector_measure-add : (μ ν : Measure α)
+          → to_enn_real_vector_measure (μ + ν)
+            ≡ to_enn_real_vector_measure μ + to_enn_real_vector_measure ν
+      to_enn_real_vector_measure-add μ ν = VectorMeasure.ext λ i hi.
+          rw (to_enn_real_vector_measure_apply_measurable hi, add_apply,
+            Root.add_apply (to_enn_real_vector_measure μ) (to_enn_real_vector_measure ν),
+            to_enn_real_vector_measure_apply_measurable hi,
+            to_enn_real_vector_measure_apply_measurable hi)
+
+      pub to_signed_measure-sub_apply :
+          {μ ν : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {i : Set α}
+          (hi : MeasurableSet i)
+          → ⟦ to_signed_measure μ - to_signed_measure ν ⟧ i ≡ real μ i - real ν i
+      to_signed_measure-sub_apply hi =
+          rw (sub_apply, to_signed_measure_apply_measurable hi,
+            to_signed_measure_apply_measurable hi)
 
 pub mod VectorMeasure where
-  -- Two vector measures which agree on closed intervals are equal.
-  pub ext_of_Icc {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃oα : LinearOrder α⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ ⦃sctα : SecondCountableTopology α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ ⦃gE : NormedAddCommGroup E⦄
-      (μ ν : VectorMeasure α E) (hμ : (a b : α) → a ≤ b → ⟦ μ ⟧ (Set.Icc a b) ≡ ⟦ ν ⟧ (Set.Icc a b))
-      → μ ≡ ν
-  unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-  ext_of_Icc {α} {E} μ ν hμ =
-      ext_of_generate_from _ hs (BorelSpace.measurable_eq ∙ borel-eq-generate_from-Icc α)
-        (IsPiSystem.icc (λ i. i) λ i. i)
-        (or_elim (IsEmpty.or-Nonempty α)
-          (λ e.
-            rw (sym ((Set.eq-univ_iff_forall {s = ∅}).1 λ x. absurd (e.false' x)), empty, empty))
-          λ i.
-            obtain
-              (Filter.exists_seq-Monotone-Tendsto-at_top-at_top α ⦃neα = i⦄
-                ⦃doα = SemilatticeSup.is_directed_order⦄)
-              λ u hu.
-                obtain
-                  (Filter.exists_seq-Antitone-Tendsto-at_top-at_bot α ⦃neα = i⦄
-                    ⦃coα = SemilatticeInf.is_codirected_order⦄)
-                  λ l hl.
-                    let T = λ (v : VectorMeasure α E).
-                      Tendsto-VectorMeasure-i_union-at_top_nat {v = v} (M hu.0 hl.0)
-                        λ n. MeasurableSet.icc in
-                    rw (sym (K hu.1 hl.1))
-                      (Tendsto.nhds_unique (T μ) (rw (← fun_ext λ n. A (l n) (u n)) at (T ν))))
-    where
-      hs : (s : Set α)
-          → s ∈ set_of (λ S. ∃₂ᵖ λ (l r : α). l ≤ᵖ r ∧ᵖ Set.Icc l r ≡ᵖ S)
-          → ⟦ μ ⟧ s ≡ ⟦ ν ⟧ s
-      hs s h = obtain (out_ex unfold Set in h) λ l g.
-          obtain (out_ex g) λ r k. subst (λ t. ⟦ μ ⟧ t ≡ ⟦ ν ⟧ t) (out_eq (k ⬝₁)) (hμ l r (k ⬝₀))
+  -- A vector measure over `ℝ≥0∞` is a measure.
+  unfoldable pub ennreal_to_measure {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} (v : VectorMeasure α ⦃msα = msα⦄ ℝ≥0∞)
+      → Measure⟬ msα ⟭
+  ennreal_to_measure {msα} v =
+      let instance imsα = msα in
+      Measure.of_measurable (λ s _. ⟦ v ⟧ s) (in_eq (empty v))
+        λ _ hf₁ hf₂. in_eq (of_Disjoint-i_union hf₁ hf₂)
 
-      A : (a b : α) → ⟦ μ ⟧ (Set.Icc a b) ≡ ⟦ ν ⟧ (Set.Icc a b)
-      A a b =
-          or_elim (lt-or-ge b a) (λ h. rw (Set.Icc.eq-empty (not-le.1 h), empty, empty))
-            λ h. hμ a b h
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
+    pub ennreal_to_measure_apply : {v : VectorMeasure α ℝ≥0∞} {s : Set α} (hs : MeasurableSet s)
+        → ⟦ ennreal_to_measure v ⟧ s ≡ ⟦ v ⟧ s
+    unfolding ennreal_to_measure
+    ennreal_to_measure_apply {s} hs = Measure.of_measurable_apply s hs
 
-      K : {u l : ℕ → α}
-          → Tendsto u at_top at_top
-          → Tendsto l at_top at_bot
-          → ⋃ (λ n. Set.Icc (l n) (u n)) ≡ Set.univ
-      K tu tl = Set.eq-univ_iff_forall.1 λ x. Set.mem-i_union.1 (
-          ∥∥₁_map
-            (Eventually.exists (Eventually.and (Tendsto.at_bot.0 tl x) (Tendsto.at_top.0 tu x)))
-            λ (n, h). (n, Set.mem-Icc.1 (h ⬝₀, h ⬝₁)))
+    pub ennreal_to_measure-zero : ennreal_to_measure {msα = m} 𝟘 ≡ 𝟘
+    unfolding DFunLike.coe EnnReal.of_nn_real
+    ennreal_to_measure-zero = Measure.ext λ i hi. rw (ennreal_to_measure_apply hi, zero_apply) refl
 
-      M : {u l : ℕ → α} → Monotone u → Antitone l → Monotone λ n. Set.Icc (l n) (u n)
-      M mu ml = Monotone.fold λ m n h. dec (
-          Set.Subset.fold λ x hx.
-            let (p, q) = Set.mem-Icc.0 hx in
-            Set.mem-Icc.1 (le_trans {α = α} (Antitone.unfold ml m n h) p,
-              le_trans {α = α} q (Monotone.unfold mu m n h)))
+pub mod Measure where
+  pub to_enn_real_vector_measure-ennreal_to_measure {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : VectorMeasure α ℝ≥0∞)
+      → to_enn_real_vector_measure (VectorMeasure.ennreal_to_measure μ) ≡ μ
+  to_enn_real_vector_measure-ennreal_to_measure μ = VectorMeasure.ext λ s hs.
+      rw (to_enn_real_vector_measure_apply_measurable hs, VectorMeasure.ennreal_to_measure_apply hs)
 
-pub mod BoundedVariationOn where
-  mod _ {ℓ κ μ ν} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ}
-      ⦃cG : Coded G⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
-      ⦃nF : NormedSpace ℝ F⦄ ⦃cplF : CompleteSpace F⦄ ⦃nG : NormedSpace ℝ G⦄ {α : Type ν}
-      ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄
-      {f : α → E} {g : α → F} (hf : BoundedVariationOn f Set.univ)
-      (hg : BoundedVariationOn g Set.univ) (B : E →L⟨ ℝ ⟩ F →L⟨ ℝ ⟩ G) where
-    pub right_lim_bilinear_comp : Function.right_lim (λ (x : α). ⟦ ⟦ B ⟧ (f x) ⟧ (g x)) ≡ λ x.
-        ⟦ ⟦ B ⟧ (Function.right_lim f x) ⟧ (Function.right_lim g x)
-    unfolding Function.uncurry
-    right_lim_bilinear_comp = fun_ext λ x.
-        or_elim (Filter.eq-or-NeBot (𝓝> x))
-          (λ h.
-            right_lim-eq_of_eq-bot _ h
-            ∙ ap₂ (λ u v. ⟦ ⟦ B ⟧ u ⟧ v) (sym (right_lim-eq_of_eq-bot f h))
-                (sym (right_lim-eq_of_eq-bot g h)))
-          λ h. right_lim-eq_of_Tendsto ⦃h = h⦄ (
-            Tendsto.comp
-              (ContinuousAt.tendsto (Continuous.continuous_at (ContinuousLinearMap.continuous₂ B)))
-              (rw (← nhds-prod-eq {x = Function.right_lim f x} {y = Function.right_lim g x}) at
-                (Tendsto.prod_mk (Tendsto-right_lim hf x) (Tendsto-right_lim hg x))))
+pub mod VectorMeasure where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub ennreal_to_measure-to_enn_real_vector_measure : ⦃m : MeasurableSpace α⦄ (μ : Measure α)
+        → ennreal_to_measure (Measure.to_enn_real_vector_measure μ) ≡ μ
+    ennreal_to_measure-to_enn_real_vector_measure μ = Measure.ext λ s hs.
+        rw (ennreal_to_measure_apply hs, Measure.to_enn_real_vector_measure_apply_measurable hs)
 
-    pub left_lim_bilinear_comp : Function.left_lim (λ (x : α). ⟦ ⟦ B ⟧ (f x) ⟧ (g x)) ≡ λ x.
-        ⟦ ⟦ B ⟧ (Function.left_lim f x) ⟧ (Function.left_lim g x)
-    unfolding Function.uncurry
-    left_lim_bilinear_comp = fun_ext λ x.
-        or_elim (Filter.eq-or-NeBot (𝓝< x))
-          (λ h.
-            left_lim-eq_of_eq-bot _ h
-            ∙ ap₂ (λ u v. ⟦ ⟦ B ⟧ u ⟧ v) (sym (left_lim-eq_of_eq-bot f h))
-                (sym (left_lim-eq_of_eq-bot g h)))
-          λ h. left_lim-eq_of_Tendsto ⦃h = h⦄ (
-            Tendsto.comp
-              (ContinuousAt.tendsto (Continuous.continuous_at (ContinuousLinearMap.continuous₂ B)))
-              (rw (← nhds-prod-eq {x = Function.left_lim f x} {y = Function.left_lim g x}) at
-                (Tendsto.prod_mk (Tendsto-left_lim hf x) (Tendsto-left_lim hg x))))
+    mod _ ⦃msα : MeasurableSpace α⦄ where
+      -- The equiv between `VectorMeasure α ℝ≥0∞` and `Measure α` formed by
+      -- `ennreal_to_measure` and
+      -- `Measure.to_enn_real_vector_measure`.
+      unfoldable pub equiv_measure : VectorMeasure α ℝ≥0∞ ≃ Measure α
+      equiv_measure =
+          Equiv.mk ennreal_to_measure Measure.to_enn_real_vector_measure
+            (enc (Measure.to_enn_real_vector_measure-ennreal_to_measure {α = α}))
+            (enc ennreal_to_measure-to_enn_real_vector_measure)
 
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃otα : OrderTopology α⦄ ⦃sctα : SecondCountableTopology α⦄ ⦃msα : MeasurableSpace α⦄
-      ⦃borelα : BorelSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
-      ⦃nF : NormedSpace ℝ F⦄ ⦃cplF : CompleteSpace F⦄ ⦃nG : NormedSpace ℝ G⦄
-      ⦃doα : DenselyOrdered α⦄ ⦃ciα : CompactIccSpace α⦄ where
-    pub set_integral-Icc-right_lim-sub-left_lim-eq :
-        {f : α → E} {g : α → F} {B : E →L⟨ ℝ ⟩ F →L⟨ ℝ ⟩ G} {a b : α}
-        (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-            (λ x. Function.right_lim g x - Function.left_lim g a)
-            (ContinuousLinearMap.flip B)
-          ≡ VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-              (λ y. Function.right_lim f b - Function.left_lim f y)
-              B
-    unfolding norm
-    set_integral-Icc-right_lim-sub-left_lim-eq {f} {g} {B} {a} {b} hf hg =
-        VectorMeasure.set_integral_congr_ae (ae_of_all _ λ x. in_all λ hx. in_eq (p1 x hx))
-        ∙ s2
-        ∙ VectorMeasure.set_integral_congr_ae (ae_of_all _ λ y. in_all λ hy. in_eq (r4 y hy))
-      where
-        e : (c d : α) → a ≤ c → d ≤ b → Set.Icc a b ∩ Set.Icc c d ≡ Set.Icc c d
-        e c d hac hdb = Set.ext λ z.
-            (λ h. ((Set.mem-inter_iff z (Set.Icc a b) (Set.Icc c d)).0 h).1,
-              λ h.
-                let h' = Set.mem-Icc.0 h in
-                (Set.mem-inter_iff z (Set.Icc a b) (Set.Icc c d)).1
-                  (Set.mem-Icc.1 (le_trans hac h'.0, le_trans h'.1 hdb), h))
+      pub equiv_measure_symm_apply :
+          (μ : Measure α) → ⟦ Equiv.symm equiv_measure ⟧ μ ≡ Measure.to_enn_real_vector_measure μ
+      unfolding DFunLike.coe equiv_measure
+      equiv_measure_symm_apply μ = refl
 
-        p1 : (x : α)
-            → x ∈ Set.Icc a b
-            → Function.right_lim g x - Function.left_lim g a
-              ≡ VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-                  (Set.indicator (Set.Icc a x) λ _. 𝟙)
-                  (ContinuousLinearMap.lsmul ℝ ℝ)
-        p1 x hx =
-            let hx' = Set.mem-Icc.0 hx in
-            sym (
-              VectorMeasure.set_integral-indicator {f = λ _. 𝟙} {s = Set.Icc a b} {t = Set.Icc a x}
-                MeasurableSet.icc MeasurableSet.icc
-              ∙ ap
-                  (λ s.
-                    VectorMeasure.integral (VectorMeasure.restrict (vector_measure hg) s)
-                      (λ (_ : α). 𝟙 {α = ℝ}) (ContinuousLinearMap.lsmul ℝ ℝ))
-                  (e a x (le_refl a) hx'.1)
-              ∙ VectorMeasure.integral-const 𝟙
-              ∙ ap
-                  (λ (v : F).
-                    ⟦◌⟧ {F = F →L⟨ ℝ ⟩ F}
-                      (⟦◌⟧ {F = ℝ →L⟨ ℝ ⟩ F →L⟨ ℝ ⟩ F} (ContinuousLinearMap.lsmul ℝ ℝ) 𝟙) v)
-                  (VectorMeasure.restrict_apply_univ _ ∙ vector_measure-Icc hg hx'.0)
-              ∙ ContinuousLinearMap.lsmul_apply ℝ ℝ 𝟙 _
-              ∙ one-smul ℝ _)
+      pub equiv_measure_apply :
+          (v : VectorMeasure α ℝ≥0∞) → ⟦ equiv_measure ⟧ v ≡ ennreal_to_measure v
+      unfolding DFunLike.coe equiv_measure
+      equiv_measure_apply v = refl
 
-        p4 : (y : α)
-            → a ≤ y
-            → y ≤ b
-            → VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                (Set.indicator (Set.Icc y b) λ _. 𝟙)
-                (ContinuousLinearMap.lsmul ℝ ℝ)
-              ≡ Function.right_lim f b - Function.left_lim f y
-        p4 y hay hyb =
-            VectorMeasure.set_integral-indicator {f = λ _. 𝟙} {s = Set.Icc a b} {t = Set.Icc y b}
-              MeasurableSet.icc MeasurableSet.icc
-            ∙ ap
-                (λ s.
-                  VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) s)
-                    (λ (_ : α). 𝟙 {α = ℝ}) (ContinuousLinearMap.lsmul ℝ ℝ))
-                (e y b hay (le_refl b))
-            ∙ VectorMeasure.integral-const 𝟙
-            ∙ ap
-                (λ (v : E).
-                  ⟦◌⟧ {F = E →L⟨ ℝ ⟩ E}
-                    (⟦◌⟧ {F = ℝ →L⟨ ℝ ⟩ E →L⟨ ℝ ⟩ E} (ContinuousLinearMap.lsmul ℝ ℝ) 𝟙) v)
-                (VectorMeasure.restrict_apply_univ _ ∙ vector_measure-Icc hf hyb)
-            ∙ ContinuousLinearMap.lsmul_apply ℝ ℝ 𝟙 _
-            ∙ one-smul ℝ _
+    -- The pushforward of a vector measure along a function.
+    unfoldable pub map {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α} ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
+        (v : VectorMeasure α ⦃msα = mα⦄ M) (f : α → β)
+        → VectorMeasure β M
+    map {mα} v f =
+        let instance imα = mα in
+        diteᶜ (Measurableᵖ f)
+          (λ hf. record {
+            measure_of' = λ s. ifᶜ MeasurableSetᵖ s then ⟦ v ⟧ (f ⁻¹' s) else 𝟘;
+            empty'' = in_eq (rw (ite-eq_left MeasurableSet.empty, Set.preimage-empty, empty));
+            not_measurable'' =
+                λ x hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ v ⟧ (f ⁻¹' x)});
+            m_i_union'' = λ g hg₁ hg₂.
+                let e : (λ (i : ℕ). ifᶜ MeasurableSetᵖ (g i) then ⟦ v ⟧ (f ⁻¹' g i) else 𝟘)
+                    ≡ (λ (i : ℕ). ⟦ v ⟧ (f ⁻¹' g i)) =
+                  fun_ext λ i. ite-eq_left {h = classical} (hg₁ i) in
+                rw
+                  (e, ite-eq_left {h = classical} (MeasurableSet.i_union hg₁), Set.preimage-i_union)
+                  (m-i_union v (λ i. Measurable.unfold hf _ (hg₁ i))
+                    (Pairwise.fold λ i j h. Disjoint.preimage f (Pairwise.unfold hg₂ i j h)));
+          })
+          λ _. 𝟘
 
-        p3 : (y : α)
-            → a ≤ y
-            → (x : α) → x ∈ Set.Icc a b
-            → Set.indicator {M = ℝ} (Set.Icc a x) (λ _. 𝟙) y
-              ≡ Set.indicator {M = ℝ} (Set.Icc y b) (λ _. 𝟙) x
-        p3 y hay x hx =
-            by_em (y ∈ Set.Icc a x)
-              (λ m.
-                Set.indicator_of_mem m _
-                ∙ sym (
-                    Set.indicator_of_mem (Set.mem-Icc.1 ((Set.mem-Icc.0 m).1, (Set.mem-Icc.0 hx).1))
-                      _))
-              λ n.
-                Set.indicator_of_not_mem n _
-                ∙ sym
-                    (Set.indicator_of_not_mem (λ m. n (Set.mem-Icc.1 (hay, (Set.mem-Icc.0 m).0))) _)
+    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
+        (v : VectorMeasure α M) {f : α → β} where
+      pub map-not-Measurable : (hf : ¬ Measurable f) → map v f ≡ 𝟘
+      unfolding map
+      map-not-Measurable hf = dite-eq_right {h = Classical.prop_decidable _} hf
 
-        r4 : (y : α)
-            → y ∈ Set.Icc a b
-            → VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                (λ x. Set.indicator (Set.Icc a x) (λ _. 𝟙) y)
-                (ContinuousLinearMap.lsmul ℝ ℝ)
-              ≡ Function.right_lim f b - Function.left_lim f y
-        r4 y hy =
-            let hy' = Set.mem-Icc.0 hy in
-            VectorMeasure.set_integral_congr_ae
-              (ae_of_all _ λ x. in_all λ hx. in_eq (p3 y hy'.0 x hx))
-            ∙ p4 y hy'.0 hy'.1
+      pub map_apply :
+          (hf : Measurable f) {s : Set β} (hs : MeasurableSet s) → ⟦ map v f ⟧ s ≡ ⟦ v ⟧ (f ⁻¹' s)
+      unfolding DFunLike.coe map
+      map_apply hf hs = rw (dite-eq_left hf) (ite-eq_left hs {e = 𝟘})
 
-        S : Set (α × α)
-        S = set_of (λ p. a ≤ᵖ p.1) ∩ set_of λ p. p.1 ≤ᵖ p.0
+    pub map-id {κ} :
+        ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃tM : TopologicalSpace M⦄ (v : VectorMeasure α M)
+        → map v id ≡ v
+    map-id v = ext λ i hi. rw (map_apply v Measurable.id hi, Set.preimage-id)
 
-        hSm : MeasurableSet S
-        hSm =
-            MeasurableSet.inter (MeasurableSet.le Measurable.const (Measurable.snd Measurable.id'))
-              (MeasurableSet.le (Measurable.snd Measurable.id') (Measurable.fst Measurable.id'))
+    pub map-zero {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : α → β)
+        → map {mα = mα} {M = M} 𝟘 f ≡ 𝟘
+    map-zero f =
+        by_em (Measurable f) (λ hf. ext λ i hi. rw (map_apply _ hf hi, zero_apply, zero_apply))
+          (map-not-Measurable 𝟘)
 
-        eqm :
-            Function.uncurry (λ x. Set.indicator {M = ℝ} (Set.Icc a x) λ _. 𝟙)
-            ≡ Set.indicator S λ _. 𝟙
-        eqm = unfold Function.uncurry Set Set.Icc Set.indicator Set.inter ◌∈ᵖ◌ in refl
+    -- Given a vector measure `v` on `M` and a continuous additive monoid homomorphism `f : M →+ N`,
+    -- `f ∘ v` is a vector measure on `N`.
+    unfoldable pub map_range {κ μ} :
+        {mα : MeasurableSpace α} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃tM : TopologicalSpace M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄
+        ⦃tN : TopologicalSpace N⦄ (v : VectorMeasure α ⦃msα = mα⦄ M) (f : M →+ N)
+        (hf : Continuous ⟦ f ⟧)
+        → VectorMeasure α ⦃msα = mα⦄ N
+    map_range {mα} v f hf =
+        let instance imα = mα in
+        record {
+          measure_of' = λ s. ⟦ f ⟧ (⟦ v ⟧ s);
+          empty'' = rw empty (in_eq (AddMonoidHom.map-zero f));
+          not_measurable'' = λ _ hi. rw (not_measurable _ hi) (in_eq (AddMonoidHom.map-zero f));
+          m_i_union'' = λ _ hg₁ hg₂. HasSum.map (m-i_union v hg₁ hg₂) f hf;
+        }
 
-        bd : (p : α × α) → ‖ Set.indicator {M = ℝ} S (λ _. 𝟙) p ‖ ≤ 𝟙
-        bd p =
-            le_trans
-              (norm-indicator-le-norm_self ⦃gE = SeminormedAddCommGroup.to_seminormed_add_group⦄
-                (λ (_ : α × α). 𝟙 {α = ℝ}) p)
-              (le_of_eq abs-one)
+    mod _ {κ} ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃tM : TopologicalSpace M⦄ where
+      pub map_range_apply {μ} :
+          (v : VectorMeasure α M) {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄
+          ⦃tN : TopologicalSpace N⦄ {f : M →+ N} (hf : Continuous ⟦ f ⟧) {s : Set α}
+          → ⟦ map_range v f hf ⟧ s ≡ ⟦ f ⟧ (⟦ v ⟧ s)
+      unfolding DFunLike.coe map_range
+      map_range_apply v hf = refl
 
-        s2 :
-            VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-              (λ x.
-                VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-                  (Set.indicator (Set.Icc a x) λ _. 𝟙)
-                  (ContinuousLinearMap.lsmul ℝ ℝ))
-              (ContinuousLinearMap.flip B)
-            ≡ VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-                (λ y.
-                  VectorMeasure.integral
-                    (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                    (λ x. Set.indicator (Set.Icc a x) (λ _. 𝟙) y)
-                    (ContinuousLinearMap.lsmul ℝ ℝ))
-                B
-        s2 = VectorMeasure.integral-integral-smul-swap (
-            Integrable.of_bound
-              (Measurable.aestrongly_measurable (
-                subst (λ (h : α × α → ℝ). Measurable h) (sym eqm)
-                  (Measurable.indicator Measurable.const hSm)))
-              𝟙 (ae_of_all _ λ p. subst (λ (h : α × α → ℝ). ‖ h p ‖ ≤ 𝟙) (sym eqm) (bd p)))
+      pub map_range-id : (v : VectorMeasure α M)
+          → map_range v (AddMonoidHom.id M) (unfold DFunLike.coe in Continuous.id) ≡ v
+      unfolding DFunLike.coe map_range
+      map_range-id v = refl
 
-    -- Given bounded variation functions, the measure associated to their product is given by d (f *
-    -- g) = f⁻ dg + g⁺ df. Version for a general pairing instead of multiplication. This is the most
-    -- general version of the integration by parts formula for vector measures.
-    pub vector_measure_bilinear_comp-eq :
-        ⦃cplG : CompleteSpace G⦄ {f : α → E} {g : α → F} {B : E →L⟨ ℝ ⟩ F →L⟨ ℝ ⟩ G}
-        (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-        → vector_measure (bilinear_comp hf hg B)
-          ≡ VectorMeasure.with_density
-              (vector_measure hf)
-              (Function.right_lim g)
-              (ContinuousLinearMap.flip B)
-            + VectorMeasure.with_density (vector_measure hg) (Function.left_lim f) B
-    vector_measure_bilinear_comp-eq {f} {g} {B} hf hg = VectorMeasure.ext_of_Icc _ _ λ a b hab.
-        vector_measure-Icc _ hab
-        ∙ ap₂ (λ x y. x - y) (fun_ext⁻ (right_lim_bilinear_comp hf hg B) b)
-            (fun_ext⁻ (left_lim_bilinear_comp hf hg B) a)
-        ∙ alg _ _ _ _ _ _ _
-            (sym (VectorMeasure.integral-fun-sub A (Ac _))
-              ∙ set_integral-Icc-right_lim-sub-left_lim-eq {b = b} hf hg
-              ∙ VectorMeasure.integral-fun-sub (Bc _) Bl)
-            (VectorMeasure.integral-const _
-              ∙ ap {A = E} (λ z. ⟦ ⟦ ContinuousLinearMap.flip B ⟧ (Function.left_lim g a) ⟧ z)
-                  (VectorMeasure.restrict_apply_univ _ ∙ vector_measure-Icc hf hab)
-              ∙ ContinuousLinearMap.flip_apply _ _ _
-              ∙ ap {A = F →L⟨ ℝ ⟩ G} (λ L. ⟦ L ⟧ (Function.left_lim g a)) (map-sub B _ _)
-              ∙ sub_apply _ _ _)
-            (VectorMeasure.integral-const _
-              ∙ ap {A = F} (λ z. ⟦ ⟦ B ⟧ (Function.right_lim f b) ⟧ z)
-                  (VectorMeasure.restrict_apply_univ _ ∙ vector_measure-Icc hg hab)
-              ∙ map-sub _ _ _)
-        ∙ sym (
-            add_apply _ _ _
-            ∙ ap₂ (λ x y. x + y) (VectorMeasure.with_density_apply A)
-                (VectorMeasure.with_density_apply Bl))
-      where
-        alg :
-            (i1 i2 j1 j2 p q m : G) → i1 - j1 ≡ j2 - i2 → j1 ≡ m - q → j2 ≡ p - m → p - q ≡ i1 + i2
-        alg i1 i2 j1 j2 p q m e e1 e2 =
-            rw (sub-eq_iff_eq-add.0 e, e1, e2) (by_abel (reify vectors) tt)
+      pub map_range-zero {μ} :
+          {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ {f : M →+ N}
+          (hf : Continuous ⟦ f ⟧)
+          → map_range {mα = mα} 𝟘 f hf ≡ 𝟘
+      unfolding DFunLike.coe map_range
+      map_range-zero {f} hf =
+          ext λ i hi. rw (zero_apply, zero_apply) (mathlib.Prelude.Algebra.map-zero {M = M} f)
 
-        A : {m : VectorMeasure α E} ⦃i : IsFiniteMeasure (VectorMeasure.variation m)⦄
-            → VectorMeasure.Integrable m (Function.right_lim g)
-        A {m} = integrable {μ = VectorMeasure.variation m} (right_lim hg)
+      pub map_range-add {μ} :
+          {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄
+          ⦃caM : ContinuousAdd M⦄ ⦃caN : ContinuousAdd N⦄ {v w : VectorMeasure α M} {f : M →+ N}
+          (hf : Continuous ⟦ f ⟧)
+          → map_range (v + w) f hf ≡ map_range v f hf + map_range w f hf
+      unfolding DFunLike.coe map_range
+      map_range-add {v} {w} {f} hf = ext λ i hi.
+          ap (λ x. ⟦ f ⟧ x) (add_apply v w i)
+          ∙ mathlib.Prelude.Algebra.map-add {M = M} f _ _
+          ∙ sym (add_apply (map_range v f hf) (map_range w f hf) i)
 
-        Ac : {m : VectorMeasure α E} ⦃i : IsFiniteMeasure (VectorMeasure.variation m)⦄ (c : F)
-            → VectorMeasure.Integrable m λ _. c
-        Ac {m} c = Integrable.const {μ = VectorMeasure.variation m} c
+  -- Given a continuous additive monoid homomorphism `f : M →+ N`, `map_range_hom` is
+  -- the additive monoid homomorphism mapping the vector measure `v` on `M` to the vector measure
+  -- `f ∘ v` on `N`.
+  unfoldable pub map_range_hom {ℓ κ μ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {N : Type κ}
+      ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ ⦃caM : ContinuousAdd M⦄
+      ⦃caN : ContinuousAdd N⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (f : M →+ N)
+      (hf : Continuous ⟦ f ⟧)
+      → VectorMeasure α M →+ VectorMeasure α N
+  map_range_hom f hf = record {
+    to_zero_hom = record { to_fun = λ v. map_range v f hf; map_zero'' = in_eq (map_range-zero hf) };
+    map_add'' = λ x x'. in_eq (map_range-add hf);
+  }
 
-        Bl : {m : VectorMeasure α F} ⦃i : IsFiniteMeasure (VectorMeasure.variation m)⦄
-            → VectorMeasure.Integrable m (Function.left_lim f)
-        Bl {m} = integrable {μ = VectorMeasure.variation m} (left_lim hf)
+  pub map_range-smul {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {N : Type μ} ⦃cN : Coded N⦄
+      ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
+      ⦃ccsmRN : ContinuousConstSMul R N⦄ {v : VectorMeasure α M} {f : M →ₗ⟨ R ⟩ N}
+      (hf : Continuous ⟦ f ⟧) {c : R}
+      → map_range
+          (c • v)
+          (LinearMap.to_add_monoid_hom f)
+          (unfold DFunLike.coe LinearMap.to_add_monoid_hom in hf)
+        ≡ c
+          • map_range v
+              (LinearMap.to_add_monoid_hom f)
+              unfold DFunLike.coe LinearMap.to_add_monoid_hom in hf
+  unfolding DFunLike.coe LinearMap.to_add_monoid_hom map_range
+  map_range-smul {v} {f} hf {c} =
+      ext λ i hi. rw (smul_apply v c i, smul_apply _ c i, LinearMap.map-smul f c _)
 
-        Bc : {m : VectorMeasure α F} ⦃i : IsFiniteMeasure (VectorMeasure.variation m)⦄ (c : E)
-            → VectorMeasure.Integrable m λ _. c
-        Bc {m} c = Integrable.const {μ = VectorMeasure.variation m} c
+  -- Given a continuous linear map `f : M → N`, `map_range_l` is the linear map mapping
+  -- the vector measure `v` on `M` to the vector measure `f ∘ v` on `N`.
+  unfoldable pub map_range_l {ℓ κ μ ν} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {N : Type κ}
+      ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
+      ⦃ccsmRN : ContinuousConstSMul R N⦄ ⦃caM : ContinuousAdd M⦄ ⦃caN : ContinuousAdd N⦄
+      {α : Type ν} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (f : M →L⟨ R ⟩ N)
+      → VectorMeasure α M →ₗ⟨ R ⟩ VectorMeasure α N
+  unfolding DFunLike.coe LinearMap.to_add_monoid_hom
+  map_range_l f = record {
+    to_add_hom = record {
+      to_fun = λ v.
+          map_range v (LinearMap.to_add_monoid_hom f.to_linear_map)
+            (ContinuousLinearMap.continuous f);
+      map_add'' = λ x y. in_eq (map_range-add (ContinuousLinearMap.continuous f));
+    };
+    map_smul'' =
+        in_all₂
+          λ c x. in_eq (map_range-smul {f = f.to_linear_map} (ContinuousLinearMap.continuous f));
+  }
 
-    mod _ ⦃cplG : CompleteSpace G⦄ {f : α → E} {g : α → F} {B : E →L⟨ ℝ ⟩ F →L⟨ ℝ ⟩ G} where
-      -- Given bounded variation functions, the measure associated to their product is given by d
-      -- (f *
-      -- g) = f⁺ dg + g⁻ df. Version for a general pairing instead of multiplication. This is the
-      -- most general version of the integration by parts formula for vector measures.
-      pub vector_measure_bilinear_comp-eq' :
-          (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          → vector_measure (bilinear_comp hf hg B)
-            ≡ VectorMeasure.with_density
-                (vector_measure hf)
-                (Function.left_lim g)
-                (ContinuousLinearMap.flip B)
-              + VectorMeasure.with_density (vector_measure hg) (Function.right_lim f) B
-      unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.flip
-          ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe LinearMap.flip
-          LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ
-      vector_measure_bilinear_comp-eq' hf hg =
-          VectorMeasure.ext_of_Icc _ _
-            (λ a b h. vector_measure-Icc _ h ∙ sym (vector_measure-Icc _ h))
-          ∙ Up.IntegrationByParts.BoundedVariationOn.vector_measure_bilinear_comp-eq hg hf
-          ∙ add_comm _ _
-          ∙ ap
-              (λ C.
-                VectorMeasure.with_density (vector_measure hf) (Function.left_lim g)
-                  (ContinuousLinearMap.flip B)
-                + VectorMeasure.with_density (vector_measure hg) (Function.right_lim f) C)
-              (ContinuousLinearMap.flip-flip B)
+  -- The restriction of a vector measure on some set.
+  unfoldable pub restrict {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : MeasurableSpace α} {M : Type κ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (v : VectorMeasure α ⦃msα = mα⦄ M)
+      (i : Set α)
+      → VectorMeasure α ⦃msα = mα⦄ M
+  restrict {mα} v i =
+      let instance imα = mα in
+      diteᶜ (MeasurableSetᵖ i)
+        (λ hi. record {
+          measure_of' = λ s. ifᶜ MeasurableSetᵖ s then ⟦ v ⟧ (s ∩ i) else 𝟘;
+          empty'' = in_eq (rw (ite-eq_left MeasurableSet.empty, Set.empty-inter, empty));
+          not_measurable'' = λ x hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ v ⟧ (x ∩ i)});
+          m_i_union'' = λ f hf₁ hf₂.
+              let e : (λ (j : ℕ). ifᶜ MeasurableSetᵖ (f j) then ⟦ v ⟧ (f j ∩ i) else 𝟘)
+                  ≡ (λ (j : ℕ). ⟦ v ⟧ (f j ∩ i)) =
+                fun_ext λ j. ite-eq_left {h = classical} (hf₁ j) in
+              rw (e, ite-eq_left {h = classical} (MeasurableSet.i_union hf₁), Set.i_union-inter)
+                (m-i_union v (λ n. MeasurableSet.inter (hf₁ n) hi)
+                  (Pairwise.mono hf₂
+                    λ _ _. Disjoint.mono (inf-le_left {b = i}) (inf-le_left {b = i})));
+        })
+        λ _. 𝟘
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f dg` and
-      -- `Function.right_lim g df`. Version with a general pairing function `B`, and over a general
-      -- integration set `s`.
-      pub set_integral-left_lim-vector_measure-eq-sub :
-          {s : Set α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) s)
-              (λ x. Function.left_lim f x)
-              B
-            ≡ ⟦ vector_measure (bilinear_comp hf hg B) ⟧ s
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) s)
-                  (λ x. Function.right_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-left_lim-vector_measure-eq-sub {s} hf hg =
-          let I =
-            VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) s)
-              (Function.right_lim g) (ContinuousLinearMap.flip B) in
-          let e : vector_measure (bilinear_comp hf hg B) ≡ _ =
-            vector_measure_bilinear_comp-eq hf hg in
-          sym (
-            ap (λ v. ⟦ v ⟧ s - I) e
-            ∙ ap (◌- I) (
-                add_apply _ _ s
-                ∙ ap₂ ◌+◌ (VectorMeasure.with_density_apply (integrable (right_lim hg)))
-                    (VectorMeasure.with_density_apply (integrable (left_lim hf))))
-            ∙ add-sub_cancel_left _ _)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
+    pub restrict-not_measurable :
+        (v : VectorMeasure α M) {i : Set α} (hi : ¬ MeasurableSet i) → restrict v i ≡ 𝟘
+    unfolding restrict
+    restrict-not_measurable v hi = dite-eq_right {h = Classical.prop_decidable _} hi
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f dg` and
-      -- `Function.left_lim g df`. Version with a general pairing function `B`, and over a general
-      -- integration set `s`.
-      pub set_integral-right_lim-vector_measure-eq-sub :
-          {s : Set α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) s)
-              (λ x. Function.right_lim f x)
-              B
-            ≡ ⟦ vector_measure (bilinear_comp hf hg B) ⟧ s
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) s)
-                  (λ x. Function.left_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-right_lim-vector_measure-eq-sub {s} hf hg = sym (
-          ap
-            (λ (v : VectorMeasure α G).
-              ⟦ v ⟧ s
-              - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) s)
-                  (Function.left_lim g) (ContinuousLinearMap.flip B))
-            (vector_measure_bilinear_comp-eq' hf hg)
-          ∙ ap
-              (◌- VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) s)
-                (Function.left_lim g) (ContinuousLinearMap.flip B))
-              (add_apply _ _ s
-                ∙ ap₂ ◌+◌ (VectorMeasure.with_density_apply (integrable (left_lim hg)))
-                    (VectorMeasure.with_density_apply (integrable (right_lim hf))))
-          ∙ add-sub_cancel_left _ _)
+    pub restrict_apply :
+        (v : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i) {j : Set α}
+        (hj : MeasurableSet j)
+        → ⟦ restrict v i ⟧ j ≡ ⟦ v ⟧ (j ∩ i)
+    unfolding DFunLike.coe restrict
+    restrict_apply v hi hj = rw (dite-eq_left hi) (ite-eq_left {h = Classical.prop_decidable _} hj)
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f dg` and
-      -- `Function.right_lim g df`. Version with a general pairing function `B`, over an interval
-      -- [a, b].
-      pub set_integral-Icc-left_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a ≤ b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-              (λ x. Function.left_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.right_lim f b) ⟧ (Function.right_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.left_lim f a) ⟧ (Function.left_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                  (λ x. Function.right_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Icc-left_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-left_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ t.
-                t
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                    (Function.right_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Icc (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (right_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (left_lim_bilinear_comp hf hg B) a))
+    pub restrict_apply_univ :
+        (v : VectorMeasure α M) {i : Set α} → ⟦ restrict v i ⟧ Set.univ ≡ ⟦ v ⟧ i
+    restrict_apply_univ v {i} =
+        by_em (MeasurableSet i) (λ h. rw (restrict_apply v h MeasurableSet.univ, Set.univ-inter i))
+          λ n. rw (restrict-not_measurable v n, zero_apply, not_measurable v n)
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f dg` and
-      -- `Function.left_lim g df`. Version with a general pairing function `B`, over an interval [a,
-      -- b].
-      pub set_integral-Icc-right_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a ≤ b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-              (λ x. Function.right_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.right_lim f b) ⟧ (Function.right_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.left_lim f a) ⟧ (Function.left_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                  (λ x. Function.left_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Icc-right_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-right_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ t.
-                t
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                    (Function.left_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Icc (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (right_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (left_lim_bilinear_comp hf hg B) a))
+    pub restrict-eq_self :
+        (v : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i) {j : Set α}
+        (hj : MeasurableSet j) (hij : j ⊆ i)
+        → ⟦ restrict v i ⟧ j ≡ ⟦ v ⟧ j
+    restrict-eq_self v hi hj hij = rw (restrict_apply v hi hj, Set.inter-eq_left.1 hij)
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f` dg and
-      -- `Function.right_lim g` df. Version with a general pairing function `B`, over an interval
-      -- (a, b].
-      pub set_integral-Ioc-left_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a ≤ b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Ioc a b))
-              (λ x. Function.left_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.right_lim f b) ⟧ (Function.right_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.right_lim f a) ⟧ (Function.right_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Ioc a b))
-                  (λ x. Function.right_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Ioc-left_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-left_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ z.
-                z
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Ioc a b))
-                    (Function.right_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Ioc (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (right_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (right_lim_bilinear_comp hf hg B) a))
+    pub restrict-empty : (v : VectorMeasure α M) → restrict v ∅ ≡ 𝟘
+    restrict-empty v =
+        ext λ j hj.
+          rw (restrict_apply v MeasurableSet.empty hj, Set.inter-empty j, empty v, zero_apply)
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f` dg and
-      -- `Function.left_lim g` df. Version with a general pairing function `B`, over an interval (a,
-      -- b].
-      pub set_integral-Ioc-right_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a ≤ b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Ioc a b))
-              (λ x. Function.right_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.right_lim f b) ⟧ (Function.right_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.right_lim f a) ⟧ (Function.right_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Ioc a b))
-                  (λ x. Function.left_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Ioc-right_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-right_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ t.
-                t
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Ioc a b))
-                    (Function.left_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Ioc (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (right_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (right_lim_bilinear_comp hf hg B) a))
+    pub restrict-univ : (v : VectorMeasure α M) → restrict v Set.univ ≡ v
+    restrict-univ v = ext λ j hj. rw (restrict_apply v MeasurableSet.univ hj, Set.inter-univ j)
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f` dg and
-      -- `Function.right_lim g` df. Version with a general pairing function `B`, over an interval
-      -- [a, b).
-      pub set_integral-Ico-left_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a ≤ b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Ico a b))
-              (λ x. Function.left_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.left_lim f b) ⟧ (Function.left_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.left_lim f a) ⟧ (Function.left_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Ico a b))
-                  (λ x. Function.right_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Ico-left_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-left_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ z.
-                z
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Ico a b))
-                    (Function.right_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Ico (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (left_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (left_lim_bilinear_comp hf hg B) a))
+    pub restrict-zero : {i : Set α} → restrict {mα = mα} {M = M} 𝟘 i ≡ 𝟘
+    restrict-zero {i} =
+        by_em (MeasurableSet i)
+          (λ hi. ext λ j hj. rw (restrict_apply 𝟘 hi hj, zero_apply, zero_apply))
+          (restrict-not_measurable 𝟘)
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f` dg and
-      -- `Function.left_lim g` df. Version with a general pairing function `B`, over an interval [a,
-      -- b).
-      pub set_integral-Ico-right_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a ≤ b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Ico a b))
-              (λ x. Function.right_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.left_lim f b) ⟧ (Function.left_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.left_lim f a) ⟧ (Function.left_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Ico a b))
-                  (λ x. Function.left_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Ico-right_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-right_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ z.
-                z
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Ico a b))
-                    (Function.left_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Ico (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (left_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (left_lim_bilinear_comp hf hg B) a))
+    pub restrict-dirac :
+        {s : Set α} {x : α} {m : M} (hs : MeasurableSet s) ⦃dsx : Decidable (x ∈ᵖ s)⦄
+        → restrict (dirac x m) s ≡ (if x ∈ᵖ s then dirac x m else 𝟘)
+    unfolding DFunLike.coe dirac
+    restrict-dirac {s} {x} {m} hs =
+        by_em (x ∈ s)
+          (λ has. rw (ite-eq_left has {α = VectorMeasure α M}) (
+            ext λ t ht. rw (restrict_apply (dirac x m) hs ht) (
+              ite_congr ⦃dc = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
+                (simp
+                  (MeasurableSet.interᵖ ht hs, Set.mem-inter_iffᵖ, is_true has, eq-true ht, logicᵖ))
+                (λ _. refl) λ _. refl)))
+          λ has. rw (ite-eq_right has {α = VectorMeasure α M}) (
+            ext λ t ht. rw (restrict_apply (dirac x m) hs ht) (
+              ite-eq_right
+                (of_eq-false
+                  (simp (MeasurableSet.interᵖ ht hs, Set.mem-inter_iffᵖ, is_false has, and-false)))
+                {t = m}))
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f dg` and
-      -- `Function.right_lim g df`. Version with a general pairing function `B`, over an interval
-      -- (a, b).
-      pub set_integral-Ioo-left_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a < b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Ioo a b))
-              (λ x. Function.left_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.left_lim f b) ⟧ (Function.left_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.right_lim f a) ⟧ (Function.right_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Ioo a b))
-                  (λ x. Function.right_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Ioo-left_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-left_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ t.
-                t
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Ioo a b))
-                    (Function.right_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Ioo (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (left_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (right_lim_bilinear_comp hf hg B) a))
+    pub restrict-dirac_of_mem : {s : Set α} {x : α} {m : M} (hs : MeasurableSet s) (hx : x ∈ s)
+        → restrict (dirac x m) s ≡ dirac x m
+    restrict-dirac_of_mem hs hx =
+        rw (restrict-dirac hs ⦃dsx = Classical.prop_decidable _⦄, ite-eq_left hx)
 
-      -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f dg` and
-      -- `Function.left_lim g df`. Version with a general pairing function `B`, over an interval (a,
-      -- b).
-      pub set_integral-Ioo-right_lim-vector_measure-eq-sub :
-          {a b : α} (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ)
-          (hab : a < b)
-          → VectorMeasure.integral
-              (VectorMeasure.restrict (vector_measure hg) (Set.Ioo a b))
-              (λ x. Function.right_lim f x)
-              B
-            ≡ ⟦ ⟦ B ⟧ (Function.left_lim f b) ⟧ (Function.left_lim g b)
-              - ⟦ ⟦ B ⟧ (Function.right_lim f a) ⟧ (Function.right_lim g a)
-              - VectorMeasure.integral
-                  (VectorMeasure.restrict (vector_measure hf) (Set.Ioo a b))
-                  (λ x. Function.left_lim g x)
-                  (ContinuousLinearMap.flip B)
-      set_integral-Ioo-right_lim-vector_measure-eq-sub {a} {b} hf hg hab =
-          set_integral-right_lim-vector_measure-eq-sub hf hg
-          ∙ ap
-              (λ t.
-                t
-                - VectorMeasure.integral (VectorMeasure.restrict (vector_measure hf) (Set.Ioo a b))
-                    (Function.left_lim g) (ContinuousLinearMap.flip B))
-              (vector_measure-Ioo (bilinear_comp hf hg B) hab
-                ∙ ap₂ (λ u v. u - v) (fun_ext⁻ (left_lim_bilinear_comp hf hg B) b)
-                    (fun_ext⁻ (right_lim_bilinear_comp hf hg B) a))
+    pub restrict-dirac_of_not_mem :
+        {s : Set α} {x : α} {m : M} (hx : x ∉ s) → restrict (dirac x m) s ≡ 𝟘
+    restrict-dirac_of_not_mem {s} hx =
+        by_em (MeasurableSet s)
+          (λ hs.
+            restrict-dirac hs ⦃dsx = Classical.prop_decidable _⦄
+            ∙ ite-eq_right {h = Classical.prop_decidable _} hx)
+          (restrict-not_measurable _)
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃oα : LinearOrder α⦄
-      ⦃tα : TopologicalSpace α⦄ ⦃otα : OrderTopology α⦄ ⦃sctα : SecondCountableTopology α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ ⦃cplF : CompleteSpace F⦄ ⦃doα : DenselyOrdered α⦄
-      ⦃ciα : CompactIccSpace α⦄ {g : α → F} {a b : α} {f : α → ℝ}
-      (hf : BoundedVariationOn f Set.univ) (hg : BoundedVariationOn g Set.univ) where
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f dg` and
-    -- `Function.right_lim g df`. Version for scalar multiplication, over an interval [a, b].
-    pub set_integral-Icc-left_lim-smul-vector_measure-eq-sub : (hab : a ≤ b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-            (λ x. Function.left_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.right_lim f b • Function.right_lim g b
-            - Function.left_lim f a • Function.left_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                (λ x. Function.right_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Icc-left_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Icc-left_lim-vector_measure-eq-sub hf hg hab
+    pub restrict-singleton :
+        (v : VectorMeasure α M) {a : α} → restrict v ｛ a ｝ˢ ≡ dirac a (⟦ v ⟧ ｛ a ｝ˢ)
+    restrict-singleton v {a} =
+        by_em (MeasurableSet ｛ a ｝ˢ)
+          (λ h. ext λ s hs. rw (restrict_apply _ h hs) (
+            by_em (a ∈ s) (λ ha. rw (Set.inter-singleton_of_mem ha, dirac_apply_of_mem hs ha))
+              λ ha. rw (Set.inter-singleton_of_not_mem ha, empty, dirac_apply_of_not_mem ha)))
+          λ h. rw (restrict-not_measurable _ h, not_measurable _ h, dirac-zero)
 
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f dg` and
-    -- `Function.left_lim g df`. Version for scalar multiplication, over an interval [a, b].
-    pub set_integral-Icc-right_lim-smul-vector_measure-eq-sub : (hab : a ≤ b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Icc a b))
-            (λ x. Function.right_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.right_lim f b • Function.right_lim g b
-            - Function.left_lim f a • Function.left_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Icc a b))
-                (λ x. Function.left_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Icc-right_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Icc-right_lim-vector_measure-eq-sub hf hg hab
+    pub restrict-restrict :
+        (v : VectorMeasure α M) {s t : Set α} (hs : MeasurableSet s) (ht : MeasurableSet t)
+        → restrict (restrict v t) s ≡ restrict v (s ∩ t)
+    restrict-restrict v hs ht = ext λ u hu. rw (restrict_apply _ hs hu,
+        restrict_apply _ ht (MeasurableSet.inter hu hs),
+        restrict_apply _ (MeasurableSet.inter hs ht) hu, Set.inter_assoc)
 
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f` dg and
-    -- `Function.right_lim g` df. Version for scalar multiplication, over an interval (a, b].
-    pub set_integral-Ioc-left_lim-smul-vector_measure-eq-sub : (hab : a ≤ b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Ioc a b))
-            (λ x. Function.left_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.right_lim f b • Function.right_lim g b
-            - Function.right_lim f a • Function.right_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Ioc a b))
-                (λ x. Function.right_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Ioc-left_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Ioc-left_lim-vector_measure-eq-sub hf hg hab
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub restrict-map {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (v : VectorMeasure α M)
+        {f : α → β} (hf : Measurable f) {s : Set β} (hs : MeasurableSet s)
+        → restrict (map v f) s ≡ map (restrict v (f ⁻¹' s)) f
+    unfolding Set Set.inter ◌∈ᵖ◌
+    restrict-map v hf {s} hs = ext λ t ht.
+        rw (restrict_apply _ hs ht, map_apply _ hf (MeasurableSet.inter ht hs), map_apply _ hf ht,
+            restrict_apply _ (Measurable.unfold hf s hs) (Measurable.unfold hf t ht))
+          refl
 
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f` dg and
-    -- `Function.left_lim g` df. Version for scalar multiplication, over an interval (a, b].
-    pub set_integral-Ioc-right_lim-smul-vector_measure-eq-sub : (hab : a ≤ b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Ioc a b))
-            (λ x. Function.right_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.right_lim f b • Function.right_lim g b
-            - Function.right_lim f a • Function.right_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Ioc a b))
-                (λ x. Function.left_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Ioc-right_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Ioc-right_lim-vector_measure-eq-sub hf hg hab
+    pub restrict-to_signed_measure :
+        ⦃mα : MeasurableSpace α⦄ {μ : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ {s : Set α}
+        (hs : MeasurableSet s)
+        → restrict (Measure.to_signed_measure μ) s
+          ≡ Measure.to_signed_measure (Measure.restrict μ s)
+    restrict-to_signed_measure hs = ext λ t ht. rw (restrict_apply _ hs ht,
+        Measure.to_signed_measure_apply_measurable (MeasurableSet.inter ht hs),
+        Measure.to_signed_measure_apply_measurable ht, measure_real-restrict_apply ht)
 
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f` dg and
-    -- `Function.right_lim g` df. Version for scalar multiplication, over an interval [a, b).
-    pub set_integral-Ico-left_lim-smul-vector_measure-eq-sub : (hab : a ≤ b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Ico a b))
-            (λ x. Function.left_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.left_lim f b • Function.left_lim g b
-            - Function.left_lim f a • Function.left_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Ico a b))
-                (λ x. Function.right_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Ico-left_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Ico-left_lim-vector_measure-eq-sub hf hg hab
+    pub map-add {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄
+        (v w : VectorMeasure α M) (f : α → β)
+        → map (v + w) f ≡ map v f + map w f
+    unfolding map
+    map-add {β} {M} v w f =
+        by_em (Measurable f)
+          (λ hf. ext λ i hi. rw (map_apply _ hf hi, add_apply {β = M}, add_apply {β = M},
+            map_apply {α = α} {β = β} {M = M} _ hf hi, map_apply {α = α} {β = β} {M = M} _ hf hi))
+          λ hf.
+            rw (dite-eq_right {h = _} hf {α = VectorMeasure β M},
+                dite-eq_right {h = _} hf {α = VectorMeasure β M},
+                dite-eq_right {h = _} hf {α = VectorMeasure β M})
+              (ext λ i _. rw (add_apply, zero_apply) (sym (add-zero 𝟘)))
 
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f` dg and
-    -- `Function.left_lim g` df. Version for scalar multiplication, over an interval [a, b).
-    pub set_integral-Ico-right_lim-smul-vector_measure-eq-sub : (hab : a ≤ b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Ico a b))
-            (λ x. Function.right_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.left_lim f b • Function.left_lim g b
-            - Function.left_lim f a • Function.left_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Ico a b))
-                (λ x. Function.left_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Ico-right_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Ico-right_lim-vector_measure-eq-sub hf hg hab
+  mod _ {ℓ κ μ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄ {α : Type μ}
+      ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (f : α → β) where
+    -- `map` as an additive monoid homomorphism.
+    unfoldable pub map_gm : VectorMeasure α M →+ VectorMeasure β M
+    map_gm = record {
+      to_zero_hom = record { to_fun = λ v. map v f; map_zero'' = in_eq (map-zero f) };
+      map_add'' = λ x x'. in_eq (map-add x x' f);
+    }
 
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.left_lim f dg` and
-    -- `Function.right_lim g df`. Version for scalar multiplication, over an interval (a, b).
-    pub set_integral-Ioo-left_lim-smul-vector_measure-eq-sub : (hab : a < b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Ioo a b))
-            (λ x. Function.left_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.left_lim f b • Function.left_lim g b
-            - Function.right_lim f a • Function.right_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Ioo a b))
-                (λ x. Function.right_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Ioo-left_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Ioo-left_lim-vector_measure-eq-sub hf hg hab
+    pub map_gm_apply : (v : VectorMeasure α M) → ⟦ map_gm ⟧ v ≡ map v f
+    unfolding DFunLike.coe map_gm
+    map_gm_apply v = refl
 
-    -- *Integration by parts* for Stieltjes vector measure, between `Function.right_lim f dg` and
-    -- `Function.left_lim g df`. Version for scalar multiplication, over an interval (a, b).
-    pub set_integral-Ioo-right_lim-smul-vector_measure-eq-sub : (hab : a < b)
-        → VectorMeasure.integral
-            (VectorMeasure.restrict (vector_measure hg) (Set.Ioo a b))
-            (λ x. Function.right_lim f x)
-            (ContinuousLinearMap.lsmul ℝ ℝ)
-          ≡ Function.left_lim f b • Function.left_lim g b
-            - Function.right_lim f a • Function.right_lim g a
-            - VectorMeasure.integral
-                (VectorMeasure.restrict (vector_measure hf) (Set.Ioo a b))
-                (λ x. Function.left_lim g x)
-                (ContinuousLinearMap.flip (ContinuousLinearMap.lsmul ℝ ℝ))
-    unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-        DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-    set_integral-Ioo-right_lim-smul-vector_measure-eq-sub hab =
-        set_integral-Ioo-right_lim-vector_measure-eq-sub hf hg hab
+  pub restrict-add {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄
+      (v w : VectorMeasure α M) (i : Set α)
+      → restrict (v + w) i ≡ restrict v i + restrict w i
+  restrict-add v w i =
+      by_em (MeasurableSet i)
+        (λ hi. ext λ j hj. rw (add_apply, restrict_apply _ hi hj, restrict_apply _ hi hj,
+          restrict_apply _ hi hj, add_apply))
+        λ hi. rw (restrict-not_measurable _ hi, restrict-not_measurable _ hi,
+          restrict-not_measurable _ hi, add-zero)
+
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃caM : ContinuousAdd M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄
+      (i : Set α) where
+    -- `restrict` as an additive monoid homomorphism.
+    unfoldable pub restrict_gm : VectorMeasure α M →+ VectorMeasure α M
+    restrict_gm = record {
+      to_zero_hom = record { to_fun = λ v. restrict v i; map_zero'' = in_eq restrict-zero };
+      map_add'' = λ x x'. in_eq (restrict-add x x' i);
+    }
+
+    pub restrict_gm_apply : (v : VectorMeasure α M) → ⟦ restrict_gm ⟧ v ≡ restrict v i
+    unfolding DFunLike.coe restrict_gm
+    restrict_gm_apply v = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    mod _ ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃t2M : T2Space M⦄ ⦃caM : ContinuousAdd M⦄
+        {v : VectorMeasure α M} where
+      pub restrict-add-restrict-compl :
+          {i : Set α} (hi : MeasurableSet i) → restrict v i + restrict v (i ᶜ) ≡ v
+      restrict-add-restrict-compl hi = ext λ A hA. rw (add_apply, restrict_apply _ hi hA,
+          restrict_apply _ (MeasurableSet.compl hi) hA,
+          ← of_union (Disjoint.inter_left' A (Disjoint.inter_right' A Disjoint.compl_right))
+            (MeasurableSet.inter hA hi) (MeasurableSet.inter hA (MeasurableSet.compl hi)),
+          Set.inter-union-compl)
+
+      pub restrict-inter-add-sdiff : {s t : Set α} (hs : MeasurableSet s) (ht : MeasurableSet t)
+          → restrict v (s ∩ t) + restrict v (s ∖ t) ≡ restrict v s
+      restrict-inter-add-sdiff {s} {t} hs ht = ext λ u hu.
+          rw (add_apply _ _ _, restrict_apply _ (MeasurableSet.inter hs ht) hu,
+              restrict_apply _ (MeasurableSet.diff hs ht) hu, restrict_apply _ hs hu,
+              ← of_union
+                (Set.Disjoint.left.1 λ a h1 h2.
+                  ((Set.mem-sdiff a).0 ((Set.mem-inter_iff a u _).0 h2).1).1
+                    ((Set.mem-inter_iff a s t).0 ((Set.mem-inter_iff a u _).0 h1).1).1)
+                (MeasurableSet.inter hu (MeasurableSet.inter hs ht))
+                (MeasurableSet.inter hu (MeasurableSet.diff hs ht)))
+            (ap (λ z. ⟦ v ⟧ z)
+              (Set.ext λ y. dec_iff (
+                tauto
+                  (◌&◌ (enc_iff (Set.mem-union y (u ∩ (s ∩ t)) (u ∩ (s ∖ t)))) (
+                    ◌&◌ (enc_iff (Set.mem-inter_iff y u (s ∖ t))) (
+                      ◌&◌ (enc_iff (Set.mem-inter_iff y u s)) (
+                        ◌&◌ (enc_iff (Set.mem-sdiff {s = s} {t = t} y)) (
+                          ◌&◌ (enc_iff (Set.mem-inter_iff y u (s ∩ t)))
+                            (enc_iff (Set.mem-inter_iff y s t)))))))
+                  (reify prop) tt)))
+
+      pub restrict-union-add-inter : {s t : Set α} (hs : MeasurableSet s) (ht : MeasurableSet t)
+          → restrict v (s ∪ t) + restrict v (s ∩ t) ≡ restrict v s + restrict v t
+      restrict-union-add-inter {s} {t} hs ht =
+          rw (← restrict-inter-add-sdiff (MeasurableSet.union hs ht) ht,
+            Set.union-inter_cancel_right {α = α}, Set.union-sdiff_right {α = α},
+            ← restrict-inter-add-sdiff hs ht, add_comm (restrict v (s ∩ t) + restrict v (s ∖ t)),
+            ← add_assoc {G = VectorMeasure α M}, add_right_comm {G = VectorMeasure α M})
+
+      pub restrict-union :
+          {s t : Set α} (h : Disjoint s t) (hs : MeasurableSet s) (ht : MeasurableSet t)
+          → restrict v (s ∪ t) ≡ restrict v s + restrict v t
+      restrict-union h hs ht = rw (← restrict-union-add-inter hs ht,
+          Set.Disjoint.iff_inter-eq-empty.0 h, restrict-empty, add-zero)
+
+    mod _ ⦃gM : AddCommGroup M⦄ ⦃tM : TopologicalSpace M⦄ ⦃tagM : IsTopologicalAddGroup M⦄ where
+      pub restrict-neg : (v : VectorMeasure α M) (i : Set α) → restrict (- v) i ≡ - restrict v i
+      restrict-neg v i =
+          by_em (MeasurableSet i)
+            (λ hi.
+              ext λ j hj. rw (restrict_apply _ hi hj, neg_apply, neg_apply, restrict_apply _ hi hj))
+            λ hi. rw (restrict-not_measurable _ hi, restrict-not_measurable _ hi, neg-zero)
+
+      pub restrict-sub :
+          (v w : VectorMeasure α M) (i : Set α) → restrict (v - w) i ≡ restrict v i - restrict w i
+      restrict-sub v w i = rw (sub-eq-add-neg {G = VectorMeasure α M},
+          sub-eq-add-neg {G = VectorMeasure α M}, restrict-add, restrict-neg)
+
+  pub map-smul {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+      ⦃msβ : MeasurableSpace β⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃tM : TopologicalSpace M⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      ⦃actRM : DistribMulAction R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄ {v : VectorMeasure α M}
+      {f : α → β} (c : R)
+      → map (c • v) f ≡ c • map v f
+  unfolding map
+  map-smul {f} c =
+      by_em (Measurable f)
+        (λ hf. ext λ i hi. rw (map_apply _ hf hi, smul_apply, smul_apply, map_apply _ hf hi))
+        λ hf.
+          rw (dite-eq_right {h = _} hf, dite-eq_right {h = _} hf)
+            let z : 𝟘 ≡ c • 𝟘 = ext λ i _. rw (smul_apply, zero_apply) (sym (smul-zero c)) in z
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub restrict-smul {κ μ} :
+        ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃tM : TopologicalSpace M⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+        ⦃actRM : DistribMulAction R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄ {v : VectorMeasure α M}
+        {i : Set α} (c : R)
+        → restrict (c • v) i ≡ c • restrict v i
+    restrict-smul {M} {R} {v} {i} c =
+        by_em (MeasurableSet i)
+          (λ hi.
+            ext λ _ hj. simp (restrict_apply _ hi hj, smul_apply {M = R} {F = VectorMeasure α M} _))
+          λ hi.
+            rw (restrict-not_measurable (c • v) hi, restrict-not_measurable _ hi)
+              (ext λ _ _. simp (zero_apply {F = VectorMeasure α M} _,
+                smul_apply {M = R} {F = VectorMeasure α M} _, smul-zero {M = R} {A = M} _))
+
+    mod _ {κ μ ν} {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {R : Type ν}
+        ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
+        ⦃caM : ContinuousAdd M⦄ (f : α → β) where
+      -- `map` as a linear map.
+      unfoldable pub mapₗ : VectorMeasure α M →ₗ⟨ R ⟩ VectorMeasure β M
+      mapₗ = record {
+        to_add_hom = record { to_fun = λ v. map v f; map_add'' = λ x x'. in_eq (map-add x x' f) };
+        map_smul'' = unfold DFunLike.coe in in_all₂ λ x x'. in_eq (map-smul x);
+      }
+
+      pub mapₗ_apply : (v : VectorMeasure α M) → ⟦ mapₗ ⟧ v ≡ map v f
+      unfolding DFunLike.coe mapₗ
+      mapₗ_apply v = refl
+
+    mod _ {κ μ} ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃tM : TopologicalSpace M⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄
+        ⦃ccsmRM : ContinuousConstSMul R M⦄ ⦃caM : ContinuousAdd M⦄ (i : Set α) where
+      -- `restrict` as a linear map.
+      unfoldable pub restrictₗ : VectorMeasure α M →ₗ⟨ R ⟩ VectorMeasure α M
+      restrictₗ = record {
+        to_add_hom = record {
+          to_fun = λ v. restrict v i;
+          map_add'' = λ x x'. in_eq (restrict-add x x' i);
+        };
+        map_smul'' = unfold DFunLike.coe in in_all₂ λ x x'. in_eq (restrict-smul x);
+      }
+
+      pub restrictₗ_apply : (v : VectorMeasure α M) → ⟦ restrictₗ ⟧ v ≡ restrict v i
+      unfolding DFunLike.coe restrictₗ
+      restrictₗ_apply v = refl
+
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
+      -- Restriction of a vector measure onto a sub-σ-algebra.
+      unfoldable pub trim :
+          {m n : MeasurableSpace α} (v : VectorMeasure α ⦃msα = n⦄ M) (hle : m ≤ n)
+          → VectorMeasure α ⦃msα = m⦄ M
+      trim {m} v hle = record {
+        measure_of' = λ i. ifᶜ MeasurableSetᵖ ⦃msα = m⦄ i then ⟦ v ⟧ i else 𝟘;
+        empty'' = rw (ite-eq_left (MeasurableSet.empty ⦃msα = m⦄)) (in_eq (empty ⦃m = _⦄ v));
+        not_measurable'' = λ i hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ v ⟧ i});
+        m_i_union'' =
+            unfold ◌≤ᵖ◌ in
+            λ f hf₁ hf₂.
+              let instance im = m in
+              rw
+                (fun_ext {B = λ _. M} {f = λ i. ifᶜ MeasurableSetᵖ (f i) then ⟦ v ⟧ (f i) else 𝟘}
+                    {g = λ i. ⟦ v ⟧ (f i)} λ k. ite-eq_left {h = classical} (hf₁ k) {e = 𝟘},
+                  ite-eq_left {h = classical} (MeasurableSet.i_union hf₁) {t = ⟦ v ⟧ (⋃ f)} {e = 𝟘})
+                (m-i_union ⦃m = _⦄ v (λ k. hle ⬝ f k ⬝ hf₁ k) hf₂);
+      }
+
+      pub trim_apply :
+          {m n : MeasurableSpace α} (v : VectorMeasure α ⦃msα = n⦄ M) (hle : m ≤ n) (i : Set α)
+          → (trim v hle).measure_of' i ≡ (ifᶜ MeasurableSetᵖ⟬ m ⟭ i then ⟦ v ⟧ i else 𝟘)
+      unfolding trim
+      trim_apply v hle i = refl
+
+      pub trim-eq_self : ⦃n : MeasurableSpace α⦄ {v : VectorMeasure α M} → trim v le_rfl ≡ v
+      unfolding DFunLike.coe trim
+      trim-eq_self = ext λ i hi. ite-eq_left hi {e = 𝟘}
+
+    mod _ {κ} {m : MeasurableSpace α} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃tM : TopologicalSpace M⦄ {n : MeasurableSpace α} where
+      pub zero-trim : (hle : m ≤ n) → trim {M = M} 𝟘 hle ≡ 𝟘
+      unfolding DFunLike.coe trim
+      zero-trim hle = ext ⦃m = _⦄ λ i hi. ite-eq_left hi {e = 𝟘}
+
+      pub trim-MeasurableSet-eq :
+          {v : VectorMeasure α ⦃msα = n⦄ M} (hle : m ≤ n) {i : Set α} (hi : MeasurableSet⟬ m ⟭ i)
+          → ⟦ trim v hle ⟧ i ≡ ⟦ v ⟧ i
+      unfolding DFunLike.coe trim
+      trim-MeasurableSet-eq hle hi = ite-eq_left hi {e = 𝟘}
+
+      pub restrict-trim :
+          {v : VectorMeasure α ⦃msα = n⦄ M} (hle : m ≤ n) {i : Set α} (hi : MeasurableSet⟬ m ⟭ i)
+          → restrict (trim v hle) i ≡ trim (restrict v i) hle
+      unfolding ◌≤ᵖ◌
+      restrict-trim hle {i} hi = ext ⦃m = _⦄ λ j hj. rw (restrict_apply ⦃mα = m⦄ _ hi hj,
+          trim-MeasurableSet-eq hle hj, restrict_apply ⦃mα = _⦄ _ (hle ⬝ i ⬝ hi) (hle ⬝ j ⬝ hj),
+          trim-MeasurableSet-eq hle (MeasurableSet.inter ⦃m = _⦄ hj hi))
 
 -- ── rulesets
-pub ruleset simps =
-    (BoundedVariationOn.right_lim_bilinear_comp, BoundedVariationOn.left_lim_bilinear_comp)
+pub ruleset simps = (Measure.to_enn_real_vector_measure_apply, VectorMeasure.restrict-zero,
+    VectorMeasure.restrict-add, VectorMeasure.restrict_gm_apply, VectorMeasure.map-zero,
+    VectorMeasure.map_gm_apply, VectorMeasure.map_range-smul, VectorMeasure.map_range-add,
+    Measure.to_signed_measure-smul, Measure.to_enn_real_vector_measure-ennreal_to_measure,
+    VectorMeasure.ennreal_to_measure-to_enn_real_vector_measure,
+    VectorMeasure.equiv_measure_symm_apply, VectorMeasure.map_range-zero,
+    VectorMeasure.restrict_apply_univ, VectorMeasure.map_range_apply, VectorMeasure.trim_apply,
+    VectorMeasure.restrict-add-restrict-compl, Measure.to_enn_real_vector_measure-zero,
+    VectorMeasure.zero-trim, VectorMeasure.map-id,
+    Measure.to_signed_measure-eq-to_signed_measure_iff, VectorMeasure.ennreal_to_measure-zero,
+    VectorMeasure.restrict-neg, VectorMeasure.map-smul, VectorMeasure.restrict-empty,
+    Measure.to_signed_measure-add, VectorMeasure.restrict-smul, VectorMeasure.restrict-sub,
+    VectorMeasure.equiv_measure_apply, Measure.to_signed_measure-zero, VectorMeasure.map_range-id,
+    VectorMeasure.restrict-univ, Measure.to_signed_measure_apply,
+    VectorMeasure.restrict-dirac_of_not_mem, VectorMeasure.restrict-dirac_of_mem,
+    VectorMeasure.restrictₗ_apply, VectorMeasure.restrict-singleton, VectorMeasure.mapₗ_apply,
+    Measure.to_enn_real_vector_measure-add)

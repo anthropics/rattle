@@ -1,93 +1,89 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The executable file.
+//! Code that leaves an expression's value in `rax`.
 
-use crate::assembler::little_endian;
-use std::alloc::out_of_memory;
+use crate::assembler::Instr::{Alu, Imul, MovImm, Neg, Not, Pop, Push};
+use crate::assembler::Reg::{Rax, Rcx};
+use crate::assembler::{AluOp, Instr, encode};
+use crate::expr::{BinOp, Expr, UnOp};
 
-ghost { from Rattle.exprc.specs.Assembler use bytes_of };
-ghost { from Rattle.exprc.specs.Elf use Fits, Parses, flatMap };
-ghost { from Rattle.exprc.specs.Process use as_bytes };
+ghost { from Rattle.exprc.specs.Assembler use Encodes };
+ghost { from Rattle.exprc.specs.Evaluate use DoesAll, nodes, turns };
+ghost { from Rattle.exprc.specs.Machine use Computes, SetsRax, rax, rcx };
+ghost { use Rattle.exprc.specs.Twins as twin };
 
-/// The file has its own stack. It ends where Linux starts to place movable programs.
-pub const STACK_TOP: u64 = 0x5555_5555_4000;
-
-const BASE: u64 = 0x40_0000;
-const PAGE: u64 = 4096;
-const FILE_HEADER: u64 = 64;
-const SEGMENT_HEADER: u64 = 56;
-const HEADERS: u64 = FILE_HEADER + 2 * SEGMENT_HEADER;
-
-const ET_EXEC: u64 = 2;
-const EM_X86_64: u64 = 62;
-const PT_LOAD: u64 = 1;
-const READ_EXECUTE: u64 = 0b101;
-const READ_WRITE: u64 = 0b110;
-
-/// A file that doesn't end below its stack counts as running out of memory.
-pub fn elf(code: &[u8]) -> Vec<u8>
-    ensures {
-        (head : List ℕ) × (stack : ℕ) × (result ≡ head ++ code.now)
-        × (length head ≡ types.elf-HEADERS)
-        × Fits (length result) stack
-        × Parses result stack
-    }
+pub fn evaluate(expr: Expr) -> Vec<u8>
+    ensures { Computes result (twin.eval expr) }
 {
-    if code.len() as u64 > STACK_TOP {
-        out_of_memory();
+    let mut code = Vec::new();
+    let mut tasks = vec![Task::Visit(expr)];
+    while let Some(task) = tasks.pop() {
+        match task {
+            Task::Visit(part) => visit(&mut tasks, part),
+            Task::Emit(instr) => encode(&mut code, instr),
+        }
     }
-    let size = HEADERS + code.len() as u64;
-    // Whole pages, with room for one push for each byte of the file
-    let stack = (8 * size / PAGE + 1) * PAGE;
-    if BASE + size + stack > STACK_TOP {
-        out_of_memory();
-    }
-
-    let mut file = header(size, stack);
-    file.extend_from_slice(code);
-    file
+    tasks.destroy_empty();
+    code
 }
 
-fn header(size: u64, stack: u64) -> Vec<u8>
-    requires { Fits size stack }
-    ensures size { length result ≡ types.elf-HEADERS }
-    ensures parses {
-        (code : List ℕ) → length (result ++ code) ≡ size → Parses (result ++ code) stack
-    }
-{
-    // 64-bit, little-endian, version 1
-    let mut out = vec![0x7F, b'E', b'L', b'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    fields(&mut out, 2, &[ET_EXEC, EM_X86_64]);
-    // The version again
-    fields(&mut out, 4, &[1]);
-    // The entry point, where the segments are listed, no sections and no flags
-    fields(&mut out, 8, &[BASE + HEADERS, FILE_HEADER, 0]);
-    fields(&mut out, 4, &[0]);
-    // The headers' sizes, two segments and no sections
-    fields(&mut out, 2, &[FILE_HEADER, SEGMENT_HEADER, 2, 0, 0, 0]);
-
-    // Each segment's offset, two addresses, sizes in the file and in memory, and alignment
-    fields(&mut out, 4, &[PT_LOAD, READ_EXECUTE]);
-    fields(&mut out, 8, &[0, BASE, BASE, size, size, PAGE]);
-    fields(&mut out, 4, &[PT_LOAD, READ_WRITE]);
-    fields(
-        &mut out,
-        8,
-        &[0, STACK_TOP - stack, STACK_TOP - stack, 0, stack, PAGE],
-    );
-    out
+enum Task {
+    Visit(Expr),
+    Emit(Instr),
 }
 
-/// Numbers that take `width` bytes each.
-fn fields(out: &mut Vec<u8>, width: u8, mut values: &[u64])
+/// The last task runs first. A right operand waits on the stack while the left one is computed.
+fn visit(tasks: &mut Vec<Task>, expr: Expr)
+    ensures suffices {
+        (code : List ℕ)
+        → DoesAll code tasks.new
+        → DoesAll code (tasks.old ++ [ types.Visit expr ])
+    }
+    ensures shrinks { turns tasks.new < turns tasks.old + 4 * nodes expr }
+{
+    match expr {
+        Expr::Const(n) => tasks.push(Task::Emit(MovImm(Rax, n.cast_unsigned()))),
+        Expr::Un(op, operand) => {
+            tasks.push(Task::Emit(unary(op)));
+            tasks.push(Task::Visit(*operand));
+        }
+        Expr::Bin(op, left, right) => {
+            tasks.push(Task::Emit(binary(op)));
+            tasks.push(Task::Emit(Pop(Rcx)));
+            tasks.push(Task::Visit(*left));
+            tasks.push(Task::Emit(Push(Rax)));
+            tasks.push(Task::Visit(*right));
+        }
+    }
+}
+
+fn unary(op: UnOp) -> Instr
     ensures {
-        (bytes : List ℕ) × (out.new ≡ out.old ++ bytes)
-        × (as_bytes bytes ≡ flatMap (bytes_of width) values.now)
+        (code : List ℕ)
+        → Encodes code result
+        → SetsRax code 0 λ before. twin.UnOp-eval op (rax before)
     }
 {
-    while let [first, rest @ ..] = values {
-        little_endian(out, width, *first);
-        values = rest;
+    match op {
+        UnOp::Neg => Neg(Rax),
+        UnOp::Not => Not(Rax),
+    }
+}
+
+fn binary(op: BinOp) -> Instr
+    ensures {
+        (code : List ℕ)
+        → Encodes code result
+        → SetsRax code 0 λ before. twin.BinOp-eval op (rax before) (rcx before)
+    }
+{
+    match op {
+        BinOp::Add => Alu(AluOp::Add, Rax, Rcx),
+        BinOp::Sub => Alu(AluOp::Sub, Rax, Rcx),
+        BinOp::Mul => Imul(Rax, Rcx),
+        BinOp::And => Alu(AluOp::And, Rax, Rcx),
+        BinOp::Or => Alu(AluOp::Or, Rax, Rcx),
+        BinOp::Xor => Alu(AluOp::Xor, Rax, Rcx),
     }
 }

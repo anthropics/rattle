@@ -1,26 +1,12 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Where a macro's call is an expression, one `;` after what it writes counts for nothing.
+load("//tests:defs.bzl", "program_test")
 
-macro_rules! five {
-    () => {
-        5;
-    };
-}
-
-macro_rules! set {
-    ($place:ident, $value:expr) => {
-        $place = $value;
-    };
-}
-
-#[allow(semicolon_in_expressions_from_macros)]
-fn main() {
-    let found;
-    match five!() {
-        5 => set!(found, true),
-        _ => set!(found, false),
-    }
-    assert!(found);
-}
+program_test(
+    name = "lasting_cells",
+    const_eval = True,
+    output = "expected.txt",
+    proved = False,
+    deps = ["//library/std"],
+)

@@ -1,153 +1,245 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Groups, homomorphisms, linear maps, ideals, polynomials and matrices.
-
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_right
-from mathlib.Algebra.Field.Defs use Field
-from mathlib.Algebra.Group.Defs use AddCommGroup, CommGroup, Group, sub_self
-from mathlib.Algebra.Group.Hom.Defs use map-add, map-inv, map-mul, map-one, map-pow, ◌→*◌
-from mathlib.Algebra.Group.Monoid use pow-add, sq
-from mathlib.Algebra.Group.Subgroup.Defs use Subgroup
-from mathlib.Algebra.Group.Units.Defs use Units-computes, ◌ˣ
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
-from mathlib.Algebra.Polynomial.Basic use 𝐗, 𝐂◌
-use mathlib.Algebra.Polynomial.Eval.Defs as Eval
-from mathlib.Algebra.Ring.Defs use CommRing
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+-- Limits, derivatives and integrals on ℝ.
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈, ∑◌
+from mathlib.Algebra.Group.Monoid use zero-add
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-lt, abs-pos, ∣◌∣
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable
+from mathlib.Analysis.Fourier.Notation use 𝓕, 𝓕⁻
+from mathlib.Analysis.Normed.Group.Basic use norm-add-le
+from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
+from mathlib.Analysis.SpecialFunctions.Integrals.Basic use integral-id
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Finite.Defs use Finite
-from mathlib.Core.Prelude use DecidableEq
-from mathlib.Data.Fin.VecNotation use !⟨◌⟩, !⟨◌，◌⟩
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Matrix.Mul use ◌*ₘ◌
-from mathlib.Data.Set.Defs use ｛◌｝ˢ
-from mathlib.Data.ZMod.Defs use ZMod
-from mathlib.GroupTheory.OrderOfElement use exists_zpow-eq-one
-from mathlib.Instances.Ring use all_rings
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix, ◌ᵀ
+from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
+from mathlib.Basic.EnnReal.Basic use ℝ≥0∞, ∞
+from mathlib.Basic.Real.Basic use ℝ, ℝ#
+from mathlib.Core.Prelude use if◌then◌else◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.RealAnalysis use real_analysis
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
+    interval_integral-integral-const-mul, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use
+    interval_integral-integral-eq-sub_of_HasDerivAt
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use volume
+from mathlib.Order.Defs.PartialOrder use lt_irrefl
+from mathlib.Order.Filter.AtTopBot.Defs use at_top
+from mathlib.Order.Filter.Defs use Tendsto
+from mathlib.Order.Monotone.Defs use Monotone
 from mathlib.Prelude.Base use
-    Coded, Fin, dec, obtain₂, refl, ℕ, ℤ, ∃, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∣◌,
-    ◌≡◌, ◌≤◌, ◌⊓◌, ⟦◌⟧
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.Rules.FinrankSimps use finrank_simps
+    Fin, ap, refl, suppose_not, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤◌
+from mathlib.Rules.EnnRealSimps use enn_real_simps
 from mathlib.Rules.FinsetSimps use finset_simps
-from mathlib.Rules.HomSimps use hom_simps
-from mathlib.Rules.PolynomialSimps use polynomial_simps
+from mathlib.Rules.RealFunSimps use real_fun_simps
+from mathlib.Rules.RealSimps use real_simps
 from mathlib.SolverAdapter.Calls use
-    as_written, by_comm_group, by_default, by_order₀, by_ring, by_semiring, in_lattice, points,
-    terms, vectors
-from mathlib.SolverAdapter.Steps.Encoding use encode
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_left, mul-mem_right
-  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use mem-inf
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-singleton-le-span-singleton
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp_apply
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use BilinForm, map-add₂, map-smul₂
-mod Matrix where
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of·
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use
-      det, det-Fin-two_of, det-mul, det-transpose
-mod Module where
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker, mem-ker
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use X
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use eval
-mod Nat where
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Div.Polynomial use dvd_iff_IsRoot
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval, eval-C, eval-X, eval-pow, eval-sub
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use def as IsRoot-def
+    by_default, by_field, by_ring, found, linarith, over_field, terms, ◌⨾◌
+from mathlib.SolverAdapter.Search.Analysis use
+    continuity, derivatives, differentiability, real_gcongr, real_grw, real_positivity
+from mathlib.SolverAdapter.Search.DerivativesWithin use deriv_after, has_deriv
+from mathlib.SolverAdapter.Search.Limits use convergence, converges_to, limit_after
+from mathlib.SolverAdapter.Search.Primitives use primitives
+from mathlib.SolverAdapter.Search.RealOrder use real_finiteness
+from mathlib.SolverAdapter.Search.Series use summability
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ
+from mathlib.Topology.Defs.Basic use Continuous
+from mathlib.Topology.Defs.Filter use ContinuousAt, 𝓝◌
+from mathlib.Topology.MetricSpace.Pseudo.Defs use dist
+mod Complex where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use sin
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+mod Continuous where
+  pub from mathlib.Analysis.Fourier.Inversion.Continuous use fourier_inv-fourier-eq
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use ContinuousAt-iff
+mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use imp
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
+  unfoldable pub from mathlib.MeasureTheory.Measure.Haar.OfBasis.Real use lebesgue
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+mod Summable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
+mod Tendsto where
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-nhds-zero_of_lt-one
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add-const, const-mul
+  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-lt-const
 
-mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Type κ} ⦃cH : Coded H⦄ where
-  -- A proof that `∃` binds comes in its box.
-  pub some_power : ⦃fG : Finite G⦄ (x : G) → ∃ λ (i : ℤ). i ≢ 𝟘 × x ^ i ≡ 𝟙
-  some_power x = obtain₂ (exists_zpow-eq-one x) λ i h e. ∣ (i, (dec h, e)) ∣₁
+mod _ {r : ℝ} (h : 𝟘 ≤ r) (k : r < 𝟙) where
+  pub eventually_small : (ε : ℝ) → 𝟘 < ε → ∃ λ (N : ℕ). (n : ℕ) → N ≤ n → r ^ n < ε
+  eventually_small ε hε =
+      Eventually.at_top.0
+        (Tendsto.Eventually-lt-const hε (Tendsto.pow-at_top-nhds-zero_of_lt-one h k))
 
-  pub commutator_mem_ker :
-      ⦃gH : CommGroup H⦄ (f : G →* H) (a b : G) → a * b * a ⁻¹ * b ⁻¹ ∈ MonoidHom.ker f
-  commutator_mem_ker f a b =
-      MonoidHom.mem-ker.1 (simp (map-mul, map-inv) (by_comm_group (reify vectors) tt))
+  -- A lemma in `rw`'s list can be told its type.
+  pub limit_shift : (c : ℝ) → Tendsto (λ (n : ℕ). # 2 * r ^ n + c) at_top (𝓝 c)
+  limit_shift c =
+      rw (mul-zero {M₀ = ℝ}, zero-add {M = ℝ}) at
+        (Tendsto.add-const c (Tendsto.const-mul (# 2) (Tendsto.pow-at_top-nhds-zero_of_lt-one h k)))
 
-pub sign_power : (u : ℤ ˣ) (m n : ℕ) → u ^ (m + n) ≡ u ^ m * u ^ n
-sign_power u m n = rw pow-add
+pub abs_small : (x : ℝ) → ((ε : ℝ) → 𝟘 < ε → ∣ x ∣ < ε) → x ≡ 𝟘
+abs_small x h = suppose_not λ n. lt_irrefl _ (h (∣ x ∣) (abs-pos.1 n))
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-  pub map_quadratic {κ} : {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (f : R →+* S) (x : R)
-      → ⟦ f ⟧ (x ^ₙ 2 + x + 𝟙) ≡ ⟦ f ⟧ x ^ₙ 2 + ⟦ f ⟧ x + 𝟙
-  map_quadratic f x = simp (map-add, map-pow, map-one)
+pub eps_delta : (a : ℝ) → ContinuousAt (λ (x : ℝ). # 3 * x + 𝟙) a
+eps_delta a = Metric.ContinuousAt-iff.1 λ ε hε. ∣ (ε / # 3,
+    (linarith (over_field ℝ ⨾ hε) (reify terms) found tt,
+    λ x hx.
+      let h = abs-lt.0 (rw Real.dist-eq at hx) in
+      rw Real.dist-eq (
+        abs-lt.1 (linarith (over_field ℝ ⨾ h.0) (reify terms) found tt,
+          linarith (over_field ℝ ⨾ h.1) (reify terms) found tt)))) ∣₁
 
-  pub unit_product : (u v : R ˣ) → (u * v).val ≡ u.val * v.val
-  unfolding Units-computes
-  unit_product u v = refl
+pub differentiable_ratio : Differentiable ℝ λ (x : ℝ). x / (x ^ₙ 2 + 𝟙)
+differentiable_ratio = search differentiability depth 8
 
-  pub mul_mem_inf : (I J : Ideal R) {a b : R} → a ∈ I → b ∈ J → a * b ∈ I ⊓ J
-  mul_mem_inf I J {a} {b} ha hb =
-      Ideal.mem-inf.1 (Ideal.mul-mem_right b I ha, Ideal.mul-mem_left J a hb)
+pub entire : Differentiable ℂ λ (z : ℂ). Complex.exp (z ^ₙ 2) * Complex.sin z + # 3 * z
+entire = search differentiability depth 8
 
-  pub ideal_square : (I L : Ideal R) → (I + L) ^ₙ 2 ≡ I ^ₙ 2 + I * L + I * L + L ^ₙ 2
-  ideal_square I L = by_semiring (reify terms) tt
+pub smooth : (f : ℝ → ℝ) → ContDiff ℝ (# 2) f → ContDiff ℝ 𝟙 λ (p : ℝ × ℝ). f (p.0 * p.1) + p.0
+smooth f h = search differentiability depth 8
 
-  pub span_mul_le : (a b : R) → Ideal.span ｛ a * b ｝ˢ ≤ Ideal.span ｛ a ｝ˢ
-  span_mul_le a b = Ideal.span-singleton-le-span-singleton.1 (dvd-mul_right a b)
+pub analytic : (z : ℂ) → z ≢ 𝟘 → AnalyticAt ℂ (λ (w : ℂ). Complex.sin w / w) z
+analytic z h = search differentiability
 
-  -- A file's `simps` has its simp lemmas.
-  pub eval_quadratic : (x a : R) → Polynomial.eval x (𝐗 ^ₙ 2 + 𝐂 a * 𝐗 + 𝟙) ≡ x ^ₙ 2 + a * x + 𝟙
-  eval_quadratic x a = simp Eval.simps
+mod _ (u : ℕ → ℝ) (a : ℝ) (h : Tendsto u at_top (𝓝 a)) where
+  pub same_shape : Tendsto (λ n. u (n + 1) * Real.cos (u n)) at_top (𝓝 (a * Real.cos a))
+  same_shape = search convergence
 
-  pub linear_dvd : (a : R) (n : ℕ) → 𝐗 - 𝐂 a ∣ 𝐗 ^ n - 𝐂 (a ^ n)
-  linear_dvd a n = Polynomial.dvd_iff_IsRoot.1 (Polynomial.IsRoot-def.1 (
-        simp (Polynomial.eval-sub, Polynomial.eval-pow, Polynomial.eval-X, Polynomial.eval-C,
-          sub_self {G = R})))
+  pub other_shape : Tendsto (λ n. u n + 𝟙 / (ℕ↑ n + 𝟙)) at_top (𝓝 a)
+  other_shape = converges_to (a + 𝟘) (search convergence) (by_ring (reify terms) tt)
 
-  pub det_shear : (a : R) → Matrix.det (Matrix.of· !⟨ (!⟨ 𝟙 ， a ⟩) ， (!⟨ 𝟘 ， 𝟙 ⟩) ⟩) ≡ 𝟙
-  det_shear a = rw Matrix.det-Fin-two_of (by_ring (reify terms) tt)
+  pub under_function :
+      (f : ℝ → ℝ) → Continuous f → Tendsto (λ n. f (u n + 𝟙)) at_top (𝓝 (f (a + 𝟙)))
+  under_function f hf = search (limit_after hf, convergence)
 
-  pub det_gram {κ} :
-      {n : Type κ} ⦃cn : Coded n⦄ ⦃fn : Fintype n⦄ ⦃dn : DecidableEq n⦄ (A : Matrix n n R)
-      → Matrix.det (A *ₘ A ᵀ) ≡ Matrix.det A ^ₙ 2
-  det_gram A = rw (Matrix.det-mul, Matrix.det-transpose, sq)
+pub decay : (c : ℝ) → 𝟘 < c → Tendsto (λ (x : ℝ). Real.exp (- (c * x))) at_top (𝓝 𝟘)
+decay c h = search convergence
 
-mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {V : Type κ} ⦃cV : Coded V⦄
-    ⦃gV : AddCommGroup V⦄ ⦃mV : Module K V⦄ where
-  pub operator_at :
-      (S T : Module.End K V) (c : K) (v : V) → ⟦ S * T - c • 𝟙 ⟧ v ≡ ⟦ S ⟧ (⟦ T ⟧ v) - c • v
-  operator_at S T c v = simp hom_simps
+pub series :
+    (x : ℝ) → Summableᵘ λ (n : ℕ). Real.cos (ℕ↑ n * x) * (𝟙 / # 2 ^ n) + # 3 / (ℕ↑ n + 𝟙) ^ₙ 2
+series x = search summability
 
-  pub dimension : ⦃fd : FiniteDimensional K V⦄ (n : ℕ)
-      → finrank K (Module.End K V × (Fin n → K)) ≡ finrank K V * finrank K V + n
-  dimension n = simp finrank_simps
+pub comparison : Summableᵘ λ (n : ℕ). 𝟙 / (ℝ# 2 ^ n + ℕ↑ n)
+comparison =
+    Summable.of_nonneg_of_le {f = λ n. 𝟙 / # 2 ^ n} (λ n. search real_positivity)
+      (λ n. search real_gcongr) (search summability)
 
-  -- A bilinear map has cheaper laws of its own.
-  pub bilinear : (B : LinearMap.BilinForm K V) (c : K) (x y : V)
-      → ⟦ ⟦ B ⟧ (c • x + y) ⟧ y ≡ c * ⟦ ⟦ B ⟧ x ⟧ y + ⟦ ⟦ B ⟧ y ⟧ y
-  bilinear B c x y = simp (LinearMap.map-add₂, LinearMap.map-smul₂)
+pub textbook : Tendsto (λ (n : ℕ). (# 2 * ℕ↑ {R = ℝ} n + 𝟙) / (ℕ↑ n + 𝟙)) at_top (𝓝 (# 2))
+textbook = search convergence depth 8
 
--- A composite computes, so give the lemma all its arguments, or it also fits the left side.
-pub composite {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-    ⦃mM : Module R M⦄ (f g : M →ₗ⟨ R ⟩ M) (x : M)
-    → ⟦ f ⟧ (⟦ g ⟧ x) ≡ ⟦ f ∘ₗ g ⟧ x
-composite f g x = rw (LinearMap.comp_apply f g x)
+pub simple_bound : (x : ℝ) (n : ℕ) → 𝟘 ≤ x → x / (ℕ↑ n + # 2) ≤ x / (ℕ↑ n + 𝟙)
+simple_bound x n h = search real_gcongr
 
-pub two_variables {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (f : Fin 2 → R) (i j : Fin 2)
-    → ⟦ MvPolynomial.eval f ⟧ (MvPolynomial.X i ^ₙ 2 - MvPolynomial.X j + # 2)
-      ≡ f i ^ₙ 2 - f j + # 2
-two_variables f i j = simp polynomial_simps
+pub monotone : (f : ℝ → ℝ) (a b : ℝ) → Monotone f → a ≤ b → f (a + 𝟙) ≤ f (b + 𝟙)
+monotone f a b hf h = search (Monotone.imp hf, real_gcongr)
 
--- `⊓` on subgroups computes, so the order is read as it is written.
-pub meet_of_le {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H K L : Subgroup G) → H ≤ K → K ≤ L → H ⊓ L ≡ H
-meet_of_le H K L = simp encode (by_order₀ (in_lattice H) (simp as_written (reify points)) tt)
+pub triangle : (z w : ℂ) (r : ℝ) → ‖ z ‖ + ‖ w ‖ ≤ r → ‖ z + w ‖ ≤ r
+triangle z w r h = grw (norm-add-le {E = ℂ}, real_grw) h
 
-pub order_of_product : (n : ℕ) → Nat.card (ZMod n × (Fin 2 → Fin 3)) ≡ n * 3 ^ₙ 2
-order_of_product n = simp finset_simps
+pub exp_bound : (a b c : ℝ) → a ≤ b → Real.exp a + c ≤ Real.exp b + c
+exp_bound a b c h = search real_gcongr
+
+pub exp_positive : (a : ℝ) → 𝟘 < Real.exp a * (a ^ₙ 2 + 𝟙)
+exp_positive a = search real_positivity
+
+pub x_exp : (x : ℝ) → HasDerivAt (λ (y : ℝ). y * Real.exp y) ((x + 𝟙) * Real.exp x) x
+x_exp x = has_deriv (search derivatives) (by_ring (reify terms) tt)
+
+-- Functions with no λ
+pub sine : (x : ℝ) → HasDerivAt Real.sin (Real.cos x) x
+sine x = has_deriv (search derivatives) refl
+
+pub distance : (x : ℂ) → Continuous (dist x)
+distance x = search continuity
+
+pub growth : Tendsto Real.exp at_top at_top
+growth = search convergence
+
+pub logarithm : (x : ℝ) → 𝟘 < x → AnalyticAt ℝ Real.log x
+logarithm x h = search differentiability
+
+pub own_function :
+    (f : ℝ → ℝ) (d x : ℝ) → HasDerivAt f d x → HasDerivAt (λ (y : ℝ). f y * y) (d * x + f x) x
+own_function f d x h = has_deriv (search (deriv_after h, derivatives)) (by_ring (reify terms) tt)
+
+pub moving_end : (f : ℝ → ℝ) (x : ℝ)
+    → Continuous f
+    → HasDerivAt (λ (t : ℝ). ∫⟨ 𝟘 ⋯ t ^ₙ 2 ⟩ f) (# 2 * x * f (x ^ₙ 2)) x
+moving_end f x h = has_deriv (search (primitives, derivatives)) (by_ring (reify terms) tt)
+
+pub moving_end_continuous : (f : ℝ → ℝ) → Continuous f → Continuous λ (t : ℝ). ∫⟨ 𝟘 ⋯ t ⟩ f + t
+moving_end_continuous f h = search (primitives, continuity)
+
+-- Where `rw` finds no occurrence, chain the equations, with `ap` for a step inside a term.
+pub integral_two_x : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ (x : ℝ). # 2 * x) ≡ 𝟙
+integral_two_x =
+    interval_integral-integral-const-mul (# 2) (λ x. x)
+    ∙ ap (λ t. # 2 * t) integral-id
+    ∙ by_field (reify terms) tt
+
+pub integral_x_exp : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ (x : ℝ). (x + 𝟙) * Real.exp x) ≡ Real.exp 𝟙
+integral_x_exp =
+    interval_integral-integral-eq-sub_of_HasDerivAt (λ x _. x_exp x)
+      (Continuous.interval_integrable (search continuity) 𝟘 𝟙)
+    ∙ by_ring (reify terms) tt
+
+-- The sets for ℝ, for its functions and for ℝ≥0∞.
+pub real_law : (x y : ℝ) → y ≢ 𝟘 → (- x) ^ₙ 2 / y * y ≡ x ^ₙ 2
+real_law x y h = simp real_simps
+
+pub real_function : (x : ℝ) → 𝟘 < x → Real.exp (Real.log x) + Real.sin 𝟘 ≡ x
+real_function x h = simp real_fun_simps
+
+pub extended_law : (x y : ℝ≥0∞) → y ≢ ∞ → x * 𝟙 + y - y ≡ x
+extended_law x y h = simp enn_real_simps
+
+pub constant_sum : (n : ℕ) (c : ℝ) → (∑ λ (i : Fin n). c) ≡ ℕ↑ n * c
+constant_sum n c = simp finset_simps
+
+pub one_term : (s : Finset ℕ) (k : ℕ) (f : ℕ → ℝ)
+    → ∑∈ s (λ i. if i ≡ᵖ k then f i else 𝟘) ≡ (if k ∈ᵖ s then f k else 𝟘)
+one_term s k f = simp finset_simps
+
+pub series_term : (x : ℝ) (n : ℕ) → 𝟘 < x → 𝟘 < x ^ n / ℕ↑ (n !)
+series_term x n h = search real_positivity
+
+pub not_zero : (x : ℝ) → x ^ₙ 2 + 𝟙 ≢ 𝟘
+not_zero x = search real_positivity
+
+pub complex_not_zero : (n : ℕ) → # 2 * ↑ℂ π * Complex.I * (ℕ↑ n + 𝟙) ≢ 𝟘
+complex_not_zero n = search real_positivity
+
+pub finite : (a b : ℝ≥0∞) → a < ∞ → b ≢ 𝟘 → (a + 𝟙) / b ≢ ∞
+finite a b h k = search real_finiteness
+
+pub under_exp : (a b c : ℝ) → a ≤ b → # 2 * Real.exp b < c → # 2 * Real.exp a < c
+under_exp a b c h k = grw (h, real_grw) k
+
+-- Fourier inversion on the line. The lemma speaks of `inner_volume ℝ`, which `volume` unfolds to.
+pub inversion :
+    (f : ℝ → ℂ) → Continuous f → Integrable f volume → Integrable (𝓕 f) volume → 𝓕⁻ (𝓕 f) ≡ f
+unfolding Real.lebesgue
+inversion f h k l = Continuous.fourier_inv-fourier-eq h k l
+
+pub compared : (f : ℕ → ℝ) (r : ℝ)
+    → 𝟘 ≤ r
+    → r < 𝟙
+    → ((n : ℕ) → 𝟘 ≤ f n)
+    → ((n : ℕ) → f n ≤ # 3 * r ^ n)
+    → Summableᵘ f
+compared f r p q h k = Summable.of_nonneg_of_le h k (search summability)

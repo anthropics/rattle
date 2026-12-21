@@ -1,1331 +1,1231 @@
--- Copyright (c) 2022 Yaël Dillies, Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2021 Yaël Dillies, Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yaël Dillies, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Behrend's bound on Roth numbers
+-- # Sets without arithmetic progressions of length three and Roth numbers
 --
--- This file proves Behrend's lower bound on Roth numbers. This says that we can find a subset of
--- {1, ..., n} of size `n / exp (O (sqrt (log n)))` which does not contain arithmetic progressions
--- of length `3`.
+-- This file defines sets without arithmetic progressions of length three, aka 3AP-free sets, and
+-- the Roth number of a set.
 --
--- The idea is that the sphere (in the `n`-dimensional Euclidean space) doesn't contain arithmetic
--- progressions (literally) because the corresponding ball is strictly convex. Thus we can take
--- integer points on that sphere and map them onto `ℕ` in a way that preserves arithmetic
--- progressions (`Behrend.map`).
+-- The corresponding notion, sets without geometric progressions of length three, are called
+-- 3GP-free sets.
+--
+-- The Roth number of a finset is the size of its biggest 3AP-free subset. This is a more general
+-- definition than the one often found in mathematical literature, where the `n`-th Roth number is
+-- the size of the biggest 3AP-free subset of {0, ..., n - 1}.
 --
 -- ## Main declarations
 --
--- * `Behrend.sphere`: The intersection of the Euclidean sphere with the positive integer quadrant.
---   This is the set that we will map on `ℕ`.
--- * `Behrend.map`: Given a natural number `d`, `Behrend.map d : (Fin n → ℕ) →+ ℕ` reads off the
---   coordinates as digits in base `d`.
--- * `Behrend.card-sphere-le-roth_number_nat`: Implicit lower bound on Roth numbers in terms of
---   `Behrend.sphere`.
--- * `Behrend.roth_lower_bound`: Behrend's explicit lower bound on Roth numbers.
+-- * `ThreeGpFree`: Predicate for a set to be 3GP-free.
+-- * `ThreeApFree`: Predicate for a set to be 3AP-free.
+-- * `mul_roth_number`: The multiplicative Roth number of a finset.
+-- * `add_roth_number`: The additive Roth number of a finset.
+-- * `roth_number_nat`: The Roth number of a natural, namely `add_roth_number (Finset.range n)`.
 --
 -- ## References
 --
--- * [Bryan Gillespie, *Behrend’s Construction*]
---   (http://www.epsilonsmall.com/resources/behrends-construction/behrend.pdf)
--- * Behrend, F. A., "On sets of integers which contain no three terms in arithmetical progression"
 -- * [Wikipedia, *Salem-Spencer set*](https://en.wikipedia.org/wiki/Salem–Spencer_set)
 --
 -- ## Tags
 --
--- 3AP-free, Salem-Spencer, Behrend construction, arithmetic progression, sphere, strictly convex
+-- 3AP-free, Salem-Spencer, Roth, arithmetic progression, average, three-free
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Basic use add_halves, div-sub', same_sub-div
-use mathlib.Algebra.Field.Defs.Semifield
-use mathlib.Algebra.Field.Rat.NnRatCast
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_add_units
-from mathlib.Algebra.Group.Pointwise.Finset.Basic use Finset-zero
-use mathlib.Algebra.Group.Semigroup as GroupSemigroup
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-eq_iff₀
+from mathlib.Algebra.CharP.Basic use Fin-char_p
+use mathlib.Algebra.CharP.Basic.CharP
+from mathlib.Algebra.Group.Embedding use
+    add_left_embedding, add_left_embedding-eq-add_right_embedding, add_right_embedding,
+    mul_left_embedding, mul_left_embedding-eq-mul_right_embedding, mul_right_embedding
+from mathlib.Algebra.Group.Fin.Basic use
+    Fin-add_comm_group, Fin-add_comm_monoid, Fin-add_monoid_with_one, Fin-add_right_cancel_semigroup
+use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
 use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.NatCast use one-le-two, zero-le-four, zero-le-two, zero-lt-two
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs as Unbundled
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftStrictMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddRightMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Ring.Unbundled.Rat use NnRatCast-to_of_scientific
-from mathlib.Algebra.Order.Sub.Defs use lt-tsub_iff_right
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Algebra.Ring.GeomSum use geom_sum-mul-add
-from mathlib.Analysis.Convex.Strict use StrictConvex
-from mathlib.Analysis.Convex.StrictConvexSpace use StrictConvexSpace
-from mathlib.Analysis.Convex.Uniform use UniformConvexSpace-to_strict_convex_space
-from mathlib.Analysis.InnerProductSpace.Convex use InnerProductSpace-to_uniform_convex_space
-from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace, PiLp-inner_product_space
-use mathlib.Analysis.InnerProductSpace.PiL2.EuclideanSpace
-from mathlib.Analysis.Normed.Lp.PiLp use
-    PiLp-has_norm, PiLp-normed_add_comm_group, PiLp-normed_space, PiLp-pseudo_metric_space,
-    PiLp-seminormed_add_comm_group
-use mathlib.Analysis.Normed.Lp.PiLp.PiLp
-from mathlib.Analysis.Normed.Lp.WithLp use WithLp, WithLp-add_comm_group, WithLp-coded
-use mathlib.Analysis.Normed.Lp.WithLp.WithLp
-use mathlib.Analysis.Normed.Module.Basic.NormedField
-from mathlib.Analysis.Normed.Module.RcLike.Real use frontier-closed_ball
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
+use mathlib.Algebra.Ring.Defs.Semiring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Combinatorics.Additive.Ap.Three.Defs use ThreeApFree, add_roth_number, roth_number_nat
+from mathlib.Combinatorics.Additive.FreimanHom use
+    IsAddFreimanHom, IsAddFreimanIso, IsMulFreimanHom, IsMulFreimanIso
 use mathlib.Combinatorics.Additive.FreimanHom.AddHomClass
-use mathlib.Core.Core.Quotient
-from mathlib.Core.Data.OfScientific.Basic use OfScientific-of_scientific, ◌×10⁻◌
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Prelude.Bool
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Data.Rat.Init use ℚ≥0, ℚ≥0↑
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Instances.Parts.Analysis use
-    basics, cancel_orders, class_codes, domains, extended_reals, fields, fins, lattices,
-    linear_ordered_monoids, modules, monoid_homs, naturals, normed_spaces, ordered_rings, rationals,
-    real_numbers, sets
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Ext.Prod
+from mathlib.Data.Finset.Powerset use Finset-decidable_exists_of_decidable_subsets'
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+use mathlib.Data.Set.Function.Function
+use mathlib.Data.Set.Function.MapsTo
+use mathlib.Data.Set.Function.SurjOn
+from mathlib.Data.ZMod.Defs use Fin-comm_ring
+from mathlib.Instances.Parts.Data use
+    basics, cancel_orders, fins, finsets, naturals, ordered_monoids, orders, pairs, pointwise,
+    ring_homs, rings, sets
 use mathlib.Order.Hom.Basic.OrderHom
+from mathlib.Order.Interval.Finset.Fin use Fin-locally_finite_order_bot
 use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_comm_monoid,
-    AddGroup-to_add_left_reflect_le, AddGroupWithOne-to_add_group,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddUnits-coded, AddZero-to_add, AddZero-to_zero, CharZero, CommMagma-to_mul,
-    CommMonoid-to_monoid, CommRing-to_comm_semiring, CommSemiring-to_non_unital_comm_semiring,
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, Field, GroupWithZero-to_div_inv_monoid, Int-has_nat_cast,
-    Int-has_neg, IsCancelMulZero-to_is_right_cancel_mul_zero, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class, Module,
-    Monoid-to_mul_one_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul,
-    Nat-add_cancel_comm_monoid, Nat-comm_monoid, Nat-comm_semigroup, Nat-comm_semiring,
-    Nat-decidable_forall_fin, Nat-distrib, Nat-is_cancel_mul_zero, Nat-monoid_with_zero,
-    Nat-mul_one_class, Nat-non_assoc_semiring, Nat-non_unital_non_assoc_semiring, Nat-semigroup,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Pi-add_comm_group, Pi-add_comm_monoid, Pi-add_monoid,
-    Pi-add_zero_class, Pi-has_zero, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semigroup-to_mul, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubtractionMonoid-to_sub_neg_monoid, add-add-add_comm, add-le-add, add-le-add_iff_left, add-mul,
-    add-smul, add-sub_cancel_right, add_right_inj, div-div, div-eq-inv-mul, div-eq-mul-inv,
-    div-eq-mul-one-div, div-le-div_iff₀, div-le-div_of_nonneg_left, div-le-div_of_nonneg_right,
-    div-le-div₀, div-le_iff₀, div-le_iff₀', div-lt-div_of_pos_left, div-lt-div_of_pos_right,
-    div-lt-one, div-lt_iff₀', div-pos, div-zero, inv-mul-eq-div, inv-mul_cancel₀,
-    is_left_cancel_add_of_add_left_reflect_le, is_right_cancel_add_of_add_right_reflect_le,
-    le-add_of_nonneg_right, le-div_iff₀, le-div_iff₀', le-sub_comm, le-sub_iff_add-le',
-    mul-div_assoc', mul-div_cancel_left₀, mul-div_cancel₀, mul-eq-mul_right_iff, mul-le-mul,
-    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one, mul-pos, mul-sub, mul-zero,
-    mul_assoc, mul_comm, mul_nonneg, neg-mul, neg-sub, nsmul-eq-mul, of_nat_at_least_two,
-    one-add-one-eq-two, one-div, one-half-pos, one-le-div, one-mul, one-pow, one-smul, pos_of_gt,
-    pow-add, pow-lt-pow_left₀, pow-pos, pow-sub₀, pow-succ, smul-add, sub-one-mul, sub-pos,
-    sub_nonneg, sub_nonpos, two-mul, two-ne-zero, two-smul, zero-add, zero-le-one, zero-lt-one,
-    zero-mul, ℕ↑, ∑∈, #◌, #⟨◌⟩, -#◌, ↑ℤ◌, ∑◌, ⌈◌⌉₊, ⌊◌⌋₊, ◌→+◌
-from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NonUnitalSeminormedRing-to_seminormed_add_comm_group,
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedField-to_field, NormedSpace,
-    Real-add_comm_group, Real-comm_semiring, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-has_nn_rat_cast, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedAddCommGroup-to_pseudo_metric_space, mem-sphere-zero_iff_norm, norm, ℝ, ℝ#, ‖◌‖
+    AddCancelCommMonoid, AddCancelCommMonoid-to_add_cancel_monoid,
+    AddCancelCommMonoid-to_add_comm_monoid, AddCancelMonoid-to_is_cancel_add,
+    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
+    AddHomClass, AddMonoid, AddMonoidHomClass-to_add_hom_class,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddZero-to_add, AddZero-to_zero,
+    CancelCommMonoid, CancelCommMonoid-to_cancel_monoid, CancelCommMonoid-to_comm_monoid,
+    CancelMonoid-to_is_cancel_mul, CommMagma-to_mul, CommMonoid, CommMonoid-to_comm_semigroup,
+    CommMonoid-to_monoid, CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid,
+    CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_semiring, CommSemigroup-to_comm_magma,
+    Fin-NatCast-has_nat_cast, IsCancelAdd, IsCancelAdd-to_is_left_cancel_add,
+    IsCancelAdd-to_is_right_cancel_add, IsCancelMul, IsCancelMul-to_is_left_cancel_mul,
+    IsCancelMul-to_is_right_cancel_mul, IsCancelMulZero, IsOrderedCancelAddMonoid,
+    IsOrderedCancelAddMonoid-to_is_cancel_add, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid,
+    IsOrderedCancelMonoid, IsOrderedCancelMonoid-to_is_cancel_mul,
+    IsOrderedCancelMonoid-to_is_ordered_monoid, Monoid, Monoid-to_mul_one_class,
+    MonoidWithZero-to_mul_zero_one_class, MulHomClass, MulOne-to_mul, MulOne-to_one,
+    MulZeroOneClass-to_mul_zero_class, Nat-add_cancel_comm_monoid, Nat-non_assoc_semiring,
+    NoZeroDivisors, NonAssocSemiring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, One-nonempty, Pi-add_monoid, Pi-monoid, Semiring,
+    SubNegMonoid-to_add_monoid, Zero-nonempty, add-add-add_comm, add-le-add, add-lt-add_of_lt_of_lt,
+    add_comm, add_left_cancel, add_right_cancel, add_right_inj, map-add, map-mul, mul-eq-zero,
+    mul-lt-mul_of_lt_of_lt, mul-mul-mul_comm, mul_comm, mul_left_cancel, mul_left_cancel₀,
+    mul_right_cancel, mul_right_inj, smul-eq-mul, two-ne-zero, vadd-eq-add, vadd_of_add, ℕ↑
 from mathlib.Prelude.Base use
-    #', Coded, Fin, ap, ap₂, dec, enc, false, fun_ext, fun_ext⁻, in_all, in_eq, in_refl,
-    le_of_eq_of_le, le_of_le_of_eq, lt_of_eq_of_lt, obtain, of_true, or_elim, out_eq, refl, subst,
-    suc, sym, true, zero, ℕ, ℕ#, ↔_mp, ↔_mpr, ∀ᵖ, ∃, ∅, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
-    ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, Fin, ap, code_of, dec, enc, fun_ext, fun_ext⁻, in_and, in_eq, in_ex, in_refl,
+    in_true, insert, obtain, or_elim, or_inl, or_inr, out_false, refl, subst, suc, sym, Π_reads, Ω,
+    ℕ, ∀ᵖ, ∃, ∃ᵖ, ∅, ≡_reads, 𝟘, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌∨₁◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finset, Finset-has_empty_collection, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
-    InjOn, LinearOrder, LinearOrder-to_partial_order, Monotone, Monotoneᵖ, OrderHom-fun_like-coe,
-    Pi-preorder, Pi-unique_of_is_empty, Quotient, SemilatticeInf-to_partial_order, Set,
-    True-inhabited, Unique-fintype, Unique-subsingleton, cast_mk, eq-or-lt_of_le, eq-or-ne,
-    eq_iff_true_of_Subsingletonᵖ, ge_trans, has_hadd, has_hmod, has_hmul, has_hpow, ite-eq_left,
-    le-or-gt, le_of_lt, le_refl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le, lt_of_lt_of_le',
-    ne_of_gt, nonempty_of_inhabited, set_of, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ♯◌
-from mathlib.Prelude.Topology use IsClosed, TopologicalSpace, frontier, sphere
+    And-decidable, BijOn, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteSemilatticeInf-to_partial_order, Decidable, DecidableEq, Finset,
+    Finset-decidable_dforall_finset, FunLike, InjOn, MapsToᵖ, OrderHom-fun_like-coe, PartialOrder,
+    Set, SurjOnᵖ, decidable_of_iff, forall_prop_decidable, ge_of_eq, le_antisymm, le_of_eq,
+    le_total, le_trans, ne_of_lt, not-le, smul_of_mul, subset_rfl, ◌''◌, ◌×ˢ◌, ◌→o◌, ◌⊆ᵖ◌, ◌⊆◌, ♯◌,
+    ⟦◌⟧⟨◌⟩, ｛◌｝ˢ, ｛◌｝ᶠ
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Decimals use decimal-div
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith, ◌✕◌
-from mathlib.SolverAdapter.Order use over_field, over_ring, square
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-use mathlib.Topology.Closure.IsClosed
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, rat, zero
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use has_of_nat, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use cases
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-succ
-  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
+mod BijOn where
+  pub from mathlib.Data.Set.Function.BijOn use image-eq, inj_on, maps_to, surj_on
+  pub from mathlib.Data.Set.Operations.BijOn use fold
+pub mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use is_le, is_le', lt_def
+  pub from mathlib.Combinatorics.Additive.FreimanHom.Fin use IsAddFreimanIso-Iio
+  pub from mathlib.Data.Fin.Basic.Fin use cast-val-eq_self, nat_cast-StrictMono
 
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Fin.Finset use sum-range
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-const, sum-add_distrib, sum-eq-zero_iff, sum-range-succ, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero, sum-range-zero
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
-  pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use mem-zero
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-card-nsmul, sum-le-sum
-  pub from mathlib.Combinatorics.Pigeonhole.Finset use
-      exists_le-card_fiber_of_nsmul-le-card_of_MapsTo
-  pub from mathlib.Data.Finset.Card.Finset use card-image_of_InjOn, card-range
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Filter.Finset use filter-empty, filter-subset, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image, mem-image
-  pub from mathlib.Data.Finset.Range.Finset use mem-range
-  pub from mathlib.Data.Fintype.Card.Finset use card-Fin, card-le-univ
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub from mathlib.Algebra.Order.Interval.Finset.Basic.Finset use image-add_left_Ico
+  pub from mathlib.Data.Finset.Card.Finset use
+      card-empty, card-image_of_InjOn, card-le-card, card-map, card-range, card-union-le,
+      exists_subset-card-eq
+  pub from mathlib.Data.Finset.Defs.Finset use coe-subset, decidable_dforall_finset
+  pub from mathlib.Data.Finset.Empty.Finset use coe-empty, empty-subset
+  pub from mathlib.Data.Finset.Image.Finset use
+      coe-image, coe-map, image, map, map-eq-image, map-subset-map
+  pub from mathlib.Data.Finset.Insert.Finset use coe-singleton
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
+      inter-eq_left, inter-subset_left, inter-subset_right, inter-union_distrib_left
+  pub from mathlib.Data.Finset.Powerset.Finset use mem-powerset_card, powerset_card
+  pub from mathlib.Data.Finset.Preimage.Finset use subset-map_iff
+  pub from mathlib.Data.Finset.Prod.Finset use card-product, coe-product, product-subset-product
+  pub from mathlib.Data.Finset.Range.Finset use coe-range, mem-range, range_mono
+  pub from mathlib.Order.Interval.Finset.Basic.Finset use Ico-eq-empty_of_le
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico, Iio, coe-Iio
+  pub from mathlib.Order.Interval.Finset.Nat.Finset use range-add-eq-union, range-eq-Ico
   unfoldable pub from mathlib.Data.Finset.Card.Finset use card
   unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
-  unfoldable pub from mathlib.Data.Finset.Powerset.Finset use powerset
   unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Range.Finset.Nonempty use range-add-one
-
-mod Fintype where
-  pub from mathlib.Data.Fintype.BigOperators.Fintype use card-pi_finset
-  pub from mathlib.Data.Fintype.Pi.Fintype use mem-pi_finset, pi_finset, pi_finset-empty
-  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl, rfl
 
 mod InjOn where
-  pub from mathlib.Data.Set.Function.InjOn use mono
-  pub from mathlib.Data.Set.Operations.InjOn use fold
+  pub from mathlib.Data.Set.Function.InjOn use BijOn-image, mono
+  pub from mathlib.Data.Set.Operations.InjOn use «unfold»
 
-mod Injective where
-  pub from mathlib.Data.Set.Function.Injective use comp-InjOn, inj_on
-  pub from mathlib.Logic.Function.Basic.Injective use comp_left
+pub mod IsAddFreimanHom where
+  pub from mathlib.Combinatorics.Additive.FreimanHom.IsAddFreimanHom use add-eq-add, maps_to, subset
 
-mod Int where
-  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod IsAddFreimanIso where
+  pub from mathlib.Combinatorics.Additive.FreimanHom.IsAddFreimanIso use
+      add-eq-add, bij_on, is_add_freiman_hom, subset
 
-mod List where
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use sublists
-  unfoldable pub from mathlib.Core.Data.List.Attach.List use pmap
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, range, range-loop
-  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
+pub mod IsMulFreimanHom where
+  pub from mathlib.Combinatorics.Additive.FreimanHom.IsMulFreimanHom use maps_to, mul-eq-mul, subset
 
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Defs.Metric use sphere-zero
-  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
+pub mod IsMulFreimanIso where
+  pub from mathlib.Combinatorics.Additive.FreimanHom.IsMulFreimanIso use
+      bij_on, is_mul_freiman_hom, mul-eq-mul, subset
 
 mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use
-      attach, card, decidable_exists_multiset, decidable_forall_multiset, of_list, pmap
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Powerset.Multiset use powerset, powerset_aux
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
   unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
   unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      eq-zero-or-pos, le-sub-one_of_lt, lt-succ_iff, mul-le-mul_right, ne_zero_succ,
-      pow-le-pow_left, pred-lt
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.Arithmetic.NatDiv use
-      add-mul-mod_self_right, div-eq_of_eq-mul_left, div-le_self, mod-eq_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt_iff_add-one-le, pow-eq-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use sub-le, succ-pos, zero-le
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-Injective, cast-ne-zero
-  pub from mathlib.Algebra.Order.Floor.Defs.Nat use ceil-pos, lt-ceil
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use
-      ceil-lt-add-one, floor-le, floor-pos, le-ceil, sub-one-lt-floor
-  pub from mathlib.Base.Nat.Nat use ble
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-add-one, cast-one, cast-two, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use
-      cast-add-one-pos, cast-le, cast-pos', one-le-cast, one-lt-cast, one-lt-of_nat
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-cast, cast-pos, cast_nonneg, of_nat-pos
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-succ, factorial-zero
-  pub from mathlib.Data.Nat.Init.Nat use succ-pos'
-  unfoldable pub from mathlib.Algebra.Arithmetic.Nat use blt
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
+  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero_of_le-zero, sub-eq-zero_of_le
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast_ring_hom
+  pub from mathlib.Data.Nat.Find.Nat use
+      find_greatest-le, find_greatest_mono, find_greatest_spec, le-find_greatest
   unfoldable pub from mathlib.Data.Nat.Find.Nat use find_greatest
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod NnRat where
-  pub from mathlib.Algebra.Field.Rat.NnRat use semifield
-  pub from mathlib.Data.NnRat.Defs.NnRat use char_zero, div_nat
-  pub from mathlib.Data.Rat.Cast.CharZero.NnRat use cast-div_nat
-
-mod NormNum where
-  pub from mathlib.Tactic.NormNum.Result.NormNum use IsNat, at_least_two
-
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use nat_cast, of_nat
-    pub from mathlib.Tactic.NormNum.Ineq.NormNum.IsNat use lt-true
-    pub from mathlib.Tactic.NormNum.Pow.NormNum.IsNat use pow
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use raw_refl, to_IsNnRat
-
-  pub mod IsNnRat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNnRat use div, mul
-    pub from mathlib.Tactic.NormNum.Ineq.NormNum.IsNnRat use lt-true
-    pub from mathlib.Tactic.NormNum.Inv.NormNum.IsNnRat use div_nat, inv-pos, nnrat_cast
-    pub from mathlib.Tactic.NormNum.OfScientific.NormNum.IsNnRat use of_scientific_of_true
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNnRat use to_eq
-
-mod Positivity where
-  pub from mathlib.Algebra.Order.Floor.Ring.Positivity use Nat-ceil-pos
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Positivity use log-pos_of_IsNat
-  pub from mathlib.Tactic.Positivity.Core.Positivity use pos_of_IsNat
-
-mod Rat where
-  pub from mathlib.Algebra.Arithmetic.RatLemmas use
-      int_cast-nat_cast, mk_rat-eq-div, of_scientific-true_def
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-div
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-nat_cast
-  pub from mathlib.Data.Rat.Cast.Lemmas.Rat use cast-of_scientific
-
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use
-      add-one-le-exp, exp-Monotone, exp-add, exp-neg, exp-pos, exp-sub, exp-zero,
-      quadratic_le-exp_of_nonneg, sum-le-exp_of_nonneg
-  pub from mathlib.Analysis.Complex.ExponentialBounds.Real use
-      exp-one-gt-two, exp-one-lt-three, log-two-gt-d9, log-two-lt-d9
-  pub from mathlib.Analysis.Real.Sqrt.Real use
-      div-sqrt, le-sqrt_of_sq-le, lt-sqrt_of_sq-lt, sqrt-Monotone, sqrt-le-sqrt, sqrt-le_left,
-      sqrt-pos, sqrt-zero, sqrt_nonneg
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
-      le-log_iff_exp-le, log-div, log-exp, log-le-log, log-le-log_iff, log-le-sub-one_of_pos,
-      log-le_iff_le-exp, log-lt_iff_lt-exp, log-mul, log-nat_cast_nonneg, log-one, log-pos, log-pow,
-      log_nonneg, lt-log_iff_exp-lt
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      div-rpow, exp-one-rpow, log-rpow, rpow-le-rpow, rpow-mul, rpow-nat_cast, rpow-neg, rpow-one,
-      rpow-pos_of_pos, rpow-sub, rpow_nonneg
-  unfoldable pub from mathlib.Analysis.Complex.Exponential.Real use exp
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
-
-mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use add-subset_iff
-  pub from mathlib.Data.Set.Basic.Set use subset-univ
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Image.Set use image-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use diff
+pub mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use add-mem-add, mul-mem-mul
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, subset-insert
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  pub from mathlib.Order.Interval.Set.LinearOrder.Set use Iio-subset-Iio_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-mod StrictConvex where
-  pub from mathlib.Analysis.Convex.Strict.StrictConvex use eq
-  pub from mathlib.Analysis.Convex.StrictConvexSpace.StrictConvex use closed_ball
-
-pub mod ThreeApFree where
-  pub from mathlib.Combinatorics.Additive.Ap.Three.Defs.ThreeApFree use
-      fold, image', le-roth_number_nat, mono, of_image, singleton
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use singleton, «unfold»
 
 mod Root where
-  pub from mathlib.Prelude.Topology use frontier, sphere
+  pub from mathlib.Prelude.Base use insert
+
+mod _ {ℓ} {α : Type ℓ} ⦃mα : Monoid α⦄ (s : Set α) where
+  unfoldable pub ThreeGpFreeᵖ : Ω
+  ThreeGpFreeᵖ =
+      code_of ((a : α) → a ∈ s → (b : α) → b ∈ s → (c : α) → c ∈ s → a * c ≐ b * b → a ≡ b)
+
+  -- A set is **3GP-free** if it does not contain any non-trivial geometric progression of length
+  -- three.
+  abbrev pub ThreeGpFree : Type 0
+  ThreeGpFree = El ThreeGpFreeᵖ
+
+mod _ {ℓ} {α : Type ℓ} ⦃mα : AddMonoid α⦄ (s : Set α) where
+  unfoldable pub ThreeApFreeᵖ : Ω
+  ThreeApFreeᵖ =
+      code_of ((a : α) → a ∈ s → (b : α) → b ∈ s → (c : α) → c ∈ s → a + c ≐ b + b → a ≡ b)
+
+  -- A set is **3AP-free** if it does not contain any non-trivial arithmetic
+  -- progression of length three.
+  --
+  -- This is also sometimes called a **non-averaging set** or **Salem-Spencer set**.
+  abbrev pub ThreeApFree : Type 0
+  ThreeApFree = El ThreeApFreeᵖ
+
+pub mod ThreeGpFree where
+  pub decidable-forall_iff {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ {s : Finset α}
+      → El (
+          ∀ᵖ λ (a : α).
+            a ∈ᵖ s →ᵖ ∀ᵖ λ (b : α). b ∈ᵖ s →ᵖ ∀ᵖ λ (c : α). c ∈ᵖ s →ᵖ a * c ≡ᵖ b * b →ᵖ a ≡ᵖ b)
+        ↔ ThreeGpFree ⟦ s ⟧
+  unfolding ThreeGpFreeᵖ ◌∈ᵖ◌
+  decidable-forall_iff = Iff.rfl
+
+  -- Whether a given finset is 3GP-free is decidable.
+  instance abbrev pub decidable {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃dα : DecidableEq α⦄ {s : Finset α}
+      → Decidable (ThreeGpFreeᵖ ⟦ s ⟧)
+  decidable {α} {s} =
+      decidable_of_iff
+        (∀ᵖ λ (a : α).
+          a ∈ᵖ s →ᵖ ∀ᵖ λ (b : α). b ∈ᵖ s →ᵖ ∀ᵖ λ (c : α). c ∈ᵖ s →ᵖ a * c ≡ᵖ b * b →ᵖ a ≡ᵖ b)
+        decidable-forall_iff
+        ⦃da = Finset.decidable_dforall_finset
+          ⦃dp = λ a _.
+            Finset.decidable_dforall_finset
+              ⦃dp = λ a' _.
+                Finset.decidable_dforall_finset
+                  ⦃dp = λ a'' _. forall_prop_decidable λ _. a ≡ᵖ a'⦄⦄⦄⦄
+
+pub from ThreeGpFree use decidable as ThreeGpFree-decidable
 
 pub mod ThreeApFree where
-  -- The frontier of a closed strictly convex set only contains trivial arithmetic progressions.
-  -- The idea is that an arithmetic progression is contained on a line and the frontier of a
-  -- strictly convex set does not contain lines.
-  pub frontier {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
-      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} (hs₀ : IsClosed s) (hs₁ : StrictConvex 𝕜 s)
-      → ThreeApFree (Root.frontier s)
-  unfolding mathlib.Prelude.Topology.frontier Set Set.diff ◌∈ᵖ◌ ◌≤ᵖ◌
-  frontier {𝕜} {E} hs₀ hs₁ = fold λ a ha b hb c hc habc.
-      let e : (𝟙 {α = 𝕜} / # 2) • a + (𝟙 {α = 𝕜} / # 2) • c ≡ b =
-        rw (← smul-add {M = 𝕜} {A = E} _, one-div (#◌ {R = 𝕜} 2))
-          ((inv-smul-eq_iff₀ (OfNat.of_nat-ne-zero {R = 𝕜} 2 ⦃altn = NormNum.at_least_two 0⦄)).1
-            (rw (two-smul 𝕜 b) habc)) in
-      let f = Set.Subset.unfold (IsClosed.frontier-subset hs₀) in
-      let h2 : 𝟙 {α = 𝕜} / # 2 + 𝟙 / # 2 ≡ 𝟙 = add_halves ⦃h = CharZero.NeZero-two⦄ 𝟙 in
-      let this =
-        StrictConvex.eq hs₁ (f a ha) (f c hc) (one-half-pos {α = 𝕜}) (one-half-pos {α = 𝕜}) h2
-          (dec ((rw (← e) at hb) ⬝₁)) in
-      rw (← e, ← this, ← add-smul {R = 𝕜} {M = E}, h2, one-smul 𝕜 a)
+  pub decidable-forall_iff {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ {s : Finset α}
+      → El (
+          ∀ᵖ λ (a : α).
+            a ∈ᵖ s →ᵖ ∀ᵖ λ (b : α). b ∈ᵖ s →ᵖ ∀ᵖ λ (c : α). c ∈ᵖ s →ᵖ a + c ≡ᵖ b + b →ᵖ a ≡ᵖ b)
+        ↔ ThreeApFree ⟦ s ⟧
+  unfolding ThreeApFreeᵖ ◌∈ᵖ◌
+  decidable-forall_iff = Iff.rfl
 
-  pub sphere {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      ⦃scE : StrictConvexSpace ℝ E⦄ (x : E) (r : ℝ)
-      → ThreeApFree (Root.sphere x r)
-  sphere x r =
-      or_elim (eq-or-ne r 𝟘) (λ e. rw (e, Metric.sphere-zero) (singleton x))
-        λ hr.
-          rw (← frontier-closed_ball x hr)
-            (frontier Metric.IsClosed-closed_ball (StrictConvex.closed_ball ℝ x r))
+  -- Whether a given finset is 3AP-free is decidable.
+  instance abbrev pub decidable {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃dα : DecidableEq α⦄ {s : Finset α}
+      → Decidable (ThreeApFreeᵖ ⟦ s ⟧)
+  decidable {α} {s} =
+      decidable_of_iff
+        (∀ᵖ λ (a : α).
+          a ∈ᵖ s →ᵖ ∀ᵖ λ (b : α). b ∈ᵖ s →ᵖ ∀ᵖ λ (c : α). c ∈ᵖ s →ᵖ a + c ≡ᵖ b + b →ᵖ a ≡ᵖ b)
+        decidable-forall_iff
+        ⦃da = Finset.decidable_dforall_finset
+          ⦃dp = λ a _.
+            Finset.decidable_dforall_finset
+              ⦃dp = λ a' _.
+                Finset.decidable_dforall_finset
+                  ⦃dp = λ a'' _. forall_prop_decidable λ _. a ≡ᵖ a'⦄⦄⦄⦄
 
--- ### Turning the sphere into 3AP-free set
---
--- We define `Behrend.sphere`, the intersection of the L² sphere with the positive quadrant of
--- integer points. Because the L² closed ball is strictly convex, the L² sphere and
--- `Behrend.sphere` are 3AP-free (`ThreeApFree.sphere`). Then we can turn this set in
--- `Fin n → ℕ` into a set in `ℕ` using `Behrend.map`, which preserves `ThreeApFree` because it is
--- an additive monoid homomorphism.
+pub from ThreeApFree use decidable as ThreeApFree-decidable
 
-pub mod Behrend where
-  -- The box {0, ..., d - 1}^n as a `Finset`.
-  unfoldable pub box : (n d : ℕ) → Finset (Fin n → ℕ)
-  box n d = Fintype.pi_finset λ _. Finset.range d
+pub mod ThreeGpFree where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+    pub fold :
+        {s : Set α}
+        (h : (a : α) → a ∈ s → (b : α) → b ∈ s → (c : α) → c ∈ s → a * c ≡ b * b → a ≡ b)
+        → ThreeGpFree s
+    unfolding ThreeGpFreeᵖ
+    fold h = enc h
 
-  pub mem-box : {n d : ℕ} {x : Fin n → ℕ} → x ∈ box n d ↔ ((i : Fin n) → x i < d)
-  unfolding box
-  mem-box = simp (Fintype.mem-pi_finset, Finset.mem-range) Iff.rfl
+    pub «unfold» : {s : Set α} (h : ThreeGpFree s) (a : α)
+        → a ∈ s
+        → (b : α) → b ∈ s
+        → (c : α) → c ∈ s
+        → a * c ≡ b * b
+        → a ≡ b
+    unfolding ThreeGpFreeᵖ
+    «unfold» h = dec h
 
-  pub card-box : {n d : ℕ} → ♯ (box n d) ≡ d ^ n
-  unfolding box
-  card-box = rw (Fintype.card-pi_finset, Finset.card-range, Finset.prod-const, Finset.card-Fin)
+    pub mono : {s t : Set α} (h : t ⊆ s) (hs : ThreeGpFree s) → ThreeGpFree t
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    mono h hs = fold λ a ha b hb c hc.
+        «unfold» hs a (Set.Subset.unfold h a ha) b (Set.Subset.unfold h b hb) c
+          (Set.Subset.unfold h c hc)
 
-  pub box-zero : {n : ℕ} → box (n + 1) 0 ≡ ∅
-  unfolding box Finset.empty Finset.range List.range List.range-loop Multiset.range Multiset.zero
-  box-zero = Fintype.pi_finset-empty
+pub mod ThreeApFree where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+    pub fold :
+        {s : Set α}
+        (h : (a : α) → a ∈ s → (b : α) → b ∈ s → (c : α) → c ∈ s → a + c ≡ b + b → a ≡ b)
+        → ThreeApFree s
+    unfolding ThreeApFreeᵖ
+    fold h = enc h
 
-  -- The intersection of the sphere of radius `√ k` with the integer points in the positive
-  -- quadrant.
-  unfoldable pub sphere : (n d k : ℕ) → Finset (Fin n → ℕ)
-  sphere n d k = Finset.filter (λ x. ∑ (λ (i : Fin n). x i ^ₙ 2) ≡ᵖ k) (box n d)
+    pub «unfold» : {s : Set α} (h : ThreeApFree s) (a : α)
+        → a ∈ s
+        → (b : α) → b ∈ s
+        → (c : α) → c ∈ s
+        → a + c ≡ b + b
+        → a ≡ b
+    unfolding ThreeApFreeᵖ
+    «unfold» h = dec h
 
-  pub sphere-zero-subset : {n d : ℕ} → sphere n d 0 ⊆ 𝟘
-  unfolding sphere ◌≤ᵖ◌
-  sphere-zero-subset {n} {d} = dec (in_all λ x. enc (g x))
-    where
-      g : (x : Fin n → ℕ) → x ∈ sphere n d 0 → x ∈ 𝟘 {α = Finset (Fin n → ℕ)}
-      g x h = Finset.mem-zero.1 (
-          fun_ext λ i.
-            (Nat.pow-eq-zero.0 (
-              Finset.sum-eq-zero_iff.0 (out_eq (Finset.mem-filter.0 h).1) i (Finset.mem-univ i))).0)
+    pub mono : {s t : Set α} (h : t ⊆ s) (hs : ThreeApFree s) → ThreeApFree t
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    mono h hs = fold λ a ha b hb c hc.
+        «unfold» hs a (Set.Subset.unfold h a ha) b (Set.Subset.unfold h b hb) c
+          (Set.Subset.unfold h c hc)
 
-  pub sphere-zero_right : (n k : ℕ) → sphere (n + 1) 0 k ≡ ∅
-  unfolding sphere
-  sphere-zero_right n k = rw (box-zero, Finset.filter-empty _)
+pub mod ThreeGpFree where
+  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → ThreeGpFree {α = α} ∅
+  unfolding Set ◌∈ᵖ◌
+  empty = fold λ a ha b hb c hc e. absurd (out_false ha)
 
-  pub sphere-subset-box : {n d k : ℕ} → sphere n d k ⊆ box n d
-  unfolding sphere
-  sphere-subset-box = Finset.filter-subset _ _
+pub mod ThreeApFree where
+  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → ThreeApFree {α = α} ∅
+  unfolding Set ◌∈ᵖ◌
+  empty = fold λ a ha b hb c hc e. absurd (out_false ha)
 
-  pub norm_of_mem-sphere : {n d k : ℕ} {x : Fin n → ℕ} (hx : x ∈ sphere n d k)
-      → ‖ WithLp.to_lp (# 2) (ℕ↑ {R = ℝ} ∘ x) ‖ ≡ √ (ℕ↑ k)
-  unfolding sphere norm
-  norm_of_mem-sphere {n} hx = rw (EuclideanSpace.norm-eq _) (
-      simp (Nat.abs-cast {R = ℝ} _, ← Nat.cast-pow {α = ℝ} _, ← Nat.cast-sum {R = ℝ} {ι = Fin n} _,
-        out_eq (Finset.mem-filter.0 hx).1))
+pub mod Set where
+  pub mod Subsingleton where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub three_gp_free : ⦃mα : Monoid α⦄ {s : Set α} (hs : Subsingleton s) → ThreeGpFree s
+      three_gp_free hs = ThreeGpFree.fold λ a ha b hb c hc e. Set.Subsingleton.unfold hs a ha b hb
 
-  pub sphere-subset-preimage_metric_sphere : {n d k : ℕ}
-      → ⟦ sphere n d k ⟧
-        ⊆ (λ x. WithLp.to_lp (# 2) (ℕ↑ ∘ x))
-          ⁻¹' Root.sphere {α = WithLp (# 2) (Fin n → ℝ)} 𝟘 (√ (ℕ↑ k))
+      pub three_ap_free : ⦃mα : AddMonoid α⦄ {s : Set α} (hs : Subsingleton s) → ThreeApFree s
+      three_ap_free hs = ThreeApFree.fold λ a ha b hb c hc e. Set.Subsingleton.unfold hs a ha b hb
+
+pub mod ThreeGpFree where
+  pub singleton {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α) → ThreeGpFree ｛ a ｝ˢ
+  singleton a = Set.Subsingleton.three_gp_free Set.Subsingleton.singleton
+
+pub mod ThreeApFree where
+  pub singleton {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α) → ThreeApFree ｛ a ｝ˢ
+  singleton a = Set.Subsingleton.three_ap_free Set.Subsingleton.singleton
+
+pub mod ThreeGpFree where
+  pub prod {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
+      {s : Set α} {t : Set β} (hs : ThreeGpFree s) (ht : ThreeGpFree t)
+      → ThreeGpFree (s ×ˢ t)
+  unfolding Set Set.prod ◌∈ᵖ◌
+  prod hs ht = fold λ a ha b hb c hc e.
+      Prod.ext («unfold» hs a.0 (ha ⬝₀) b.0 (hb ⬝₀) c.0 (hc ⬝₀) (Prod.ext_iff.0 e).0)
+        («unfold» ht a.1 (ha ⬝₁) b.1 (hb ⬝₁) c.1 (hc ⬝₁) (Prod.ext_iff.0 e).1)
+
+pub mod ThreeApFree where
+  pub prod {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄
+      {s : Set α} {t : Set β} (hs : ThreeApFree s) (ht : ThreeApFree t)
+      → ThreeApFree (s ×ˢ t)
+  unfolding Set Set.prod ◌∈ᵖ◌
+  prod hs ht = fold λ a ha b hb c hc e.
+      Prod.ext («unfold» hs a.0 (ha ⬝₀) b.0 (hb ⬝₀) c.0 (hc ⬝₀) (Prod.ext_iff.0 e).0)
+        («unfold» ht a.1 (ha ⬝₁) b.1 (hb ⬝₁) c.1 (hc ⬝₁) (Prod.ext_iff.0 e).1)
+
+  pub pi {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mα : (i : ι) → AddMonoid (α i)⦄ {s : (i : ι) → Set (α i)} (hs : (i : ι) → ThreeApFree (s i))
+      → ThreeApFree (Set.pi Set.univ s)
+  unfolding Set Set.pi Set.univ ◌∈ᵖ◌
+  pi hs = fold λ a ha b hb c hc h. fun_ext λ i.
+      «unfold» (hs i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true) (c i) (hc ⬝ i ⬝ in_true)
+        (fun_ext⁻ h i)
+
+pub mod ThreeGpFree where
+  pub pi {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mα : (i : ι) → Monoid (α i)⦄ {s : (i : ι) → Set (α i)} (hs : (i : ι) → ThreeGpFree (s i))
+      → ThreeGpFree (Set.pi Set.univ s)
+  unfolding Set Set.pi Set.univ ◌∈ᵖ◌
+  pi hs = fold λ a ha b hb c hc h. fun_ext λ i.
+      «unfold» (hs i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true) (c i) (hc ⬝ i ⬝ in_true)
+        (fun_ext⁻ h i)
+
+  -- Geometric progressions of length three are reflected under `2`-Freiman homomorphisms.
+  pub of_image {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃mβ : CommMonoid β⦄ {s A : Set α} {t : Set β} {f : α → β} (hf : IsMulFreimanHom 2 s t f)
+      (hf' : InjOn f s) (hAs : A ⊆ s) (hA : ThreeGpFree (f '' A))
+      → ThreeGpFree A
   unfolding ◌≤ᵖ◌
-  sphere-subset-preimage_metric_sphere = dec (
-      Set.Subset.fold λ x hx.
-        Set.mem-preimage.1 (mem-sphere-zero_iff_norm.1 (norm_of_mem-sphere (Finset.mem-coe.0 hx))))
+  of_image {α} {s} {A} {f} hf hf' hAs hA = fold λ a ha b hb c hc h.
+      InjOn.unfold hf' a (m ha) b (m hb) (
+        «unfold» hA (f a) (Set.mem-image_of_mem f ha) (f b) (Set.mem-image_of_mem f hb) (f c)
+          (Set.mem-image_of_mem f hc) (IsMulFreimanHom.mul-eq-mul hf (m ha) (m hc) (m hb) (m hb) h))
+    where
+      m : {x : α} → x ∈ A → x ∈ s
+      m {x} hx = Set.Subset.unfold hAs x hx
 
-  -- The map that appears in Behrend's bound on Roth numbers.
-  unfoldable pub map : {n : ℕ} (d : ℕ) → (Fin n → ℕ) →+ ℕ
-  map {n} d = record {
-    to_zero_hom = record {
-      to_fun = λ a. ∑ λ (i : Fin n). a i * d ^ i.val;
-      map_zero'' = simp (zero-mul {M₀ = ℕ} _) (in_eq (simp Finset.sum-const-zero));
-    };
-    map_add'' = λ a b. simp (add-mul {R = ℕ} _) (
-        in_eq (simp (
-          Finset.sum-add_distrib {s = Finset.univ} {f = λ i. a i * d ^ i.val}
-            {g = λ i. b i * d ^ i.val})));
+pub mod ThreeApFree where
+  -- Arithmetic progressions of length three are reflected under `2`-Freiman homomorphisms.
+  pub of_image {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃mβ : AddCommMonoid β⦄ {s A : Set α} {t : Set β} {f : α → β} (hf : IsAddFreimanHom 2 s t f)
+      (hf' : InjOn f s) (hAs : A ⊆ s) (hA : ThreeApFree (f '' A))
+      → ThreeApFree A
+  unfolding ◌≤ᵖ◌
+  of_image {α} {s} {A} {f} hf hf' hAs hA = fold λ a ha b hb c hc h.
+      InjOn.unfold hf' a (m ha) b (m hb) (
+        «unfold» hA (f a) (Set.mem-image_of_mem f ha) (f b) (Set.mem-image_of_mem f hb) (f c)
+          (Set.mem-image_of_mem f hc) (IsAddFreimanHom.add-eq-add hf (m ha) (m hc) (m hb) (m hb) h))
+    where
+      m : {x : α} → x ∈ A → x ∈ s
+      m {x} hx = Set.Subset.unfold hAs x hx
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  -- Geometric progressions of length three are unchanged under `2`-Freiman isomorphisms.
+  pub three_gp_free-image :
+      ⦃mα : CommMonoid α⦄ ⦃mβ : CommMonoid β⦄ {s A : Set α} {t : Set β} {f : α → β}
+      (hf : IsMulFreimanIso 2 s t f) (hAs : A ⊆ s)
+      → ThreeGpFree (f '' A) ↔ ThreeGpFree A
+  unfolding Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  three_gp_free-image {s} {A} {f} hf hAs =
+      (λ hA. ThreeGpFree.fold λ a ha b hb c hc h.
+          InjOn.unfold (BijOn.inj_on (IsMulFreimanIso.bij_on hf)) a (m ha) b (m hb) (
+            ThreeGpFree.unfold hA (f a) (Set.mem-image_of_mem f ha) (f b)
+              (Set.mem-image_of_mem f hb) (f c) (Set.mem-image_of_mem f hc)
+              ((IsMulFreimanIso.mul-eq-mul hf (m ha) (m hc) (m hb) (m hb)).1 h)),
+        λ h. ThreeGpFree.fold λ x hx y hy z hz e. obtain (img hx) λ a pa. obtain (img hy) λ b pb.
+          obtain (img hz) λ c pc.
+            sym pa.1
+            ∙ ap f (
+                ThreeGpFree.unfold h a pa.0 b pb.0 c pc.0 (
+                  (IsMulFreimanIso.mul-eq-mul hf (m pa.0) (m pc.0) (m pb.0) (m pb.0)).0
+                    (rw (pa.1, pb.1, pc.1) e)))
+            ∙ pb.1)
+    where
+      m : {x : α} → x ∈ A → x ∈ s
+      m {x} hx = Set.Subset.unfold hAs x hx
+
+      img : {x : β} → x ∈ f '' A → ∃ λ (a : α). (a ∈ A) × (f a ≡ x)
+      img hx = dec hx
+
+  -- Arithmetic progressions of length three are unchanged under `2`-Freiman isomorphisms.
+  pub three_ap_free-image :
+      ⦃mα : AddCommMonoid α⦄ ⦃mβ : AddCommMonoid β⦄ {s A : Set α} {t : Set β} {f : α → β}
+      (hf : IsAddFreimanIso 2 s t f) (hAs : A ⊆ s)
+      → ThreeApFree (f '' A) ↔ ThreeApFree A
+  unfolding Set.Unwrapᵖ Set.image ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  three_ap_free-image {s} {A} {f} hf hAs =
+      (λ hA. ThreeApFree.fold λ a ha b hb c hc h.
+          InjOn.unfold (BijOn.inj_on (IsAddFreimanIso.bij_on hf)) a (m ha) b (m hb) (
+            ThreeApFree.unfold hA (f a) (im ha) (f b) (im hb) (f c) (im hc)
+              ((IsAddFreimanIso.add-eq-add hf (m ha) (m hc) (m hb) (m hb)).1 h)),
+        λ h. ThreeApFree.fold λ x hx y hy z hz e. obtain (img hx) λ a pa. obtain (img hy) λ b pb.
+          obtain (img hz) λ c pc.
+            sym pa.1
+            ∙ ap f (
+                ThreeApFree.unfold h a pa.0 b pb.0 c pc.0 (
+                  (IsAddFreimanIso.add-eq-add hf (m pa.0) (m pc.0) (m pb.0) (m pb.0)).0
+                    (rw (pa.1, pb.1, pc.1) e)))
+            ∙ pb.1)
+    where
+      m : {x : α} → x ∈ A → x ∈ s
+      m {x} hx = Set.Subset.unfold hAs x hx
+
+      img : {x : β} → x ∈ f '' A → ∃ λ (a : α). (a ∈ A) × (f a ≡ x)
+      img hx = dec hx
+
+      im : {x : α} → x ∈ A → f x ∈ f '' A
+      im {x} hx = let h : ∃ λ (a : α). (a ∈ A) × (f a ≡ f x) = ∣ (x, (hx, refl)) ∣₁ in enc h
+
+pub mod ThreeApFree where
+  pub image {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃mβ : AddCommMonoid β⦄ {s A : Set α} {t : Set β} {f : α → β} (hf : IsAddFreimanIso 2 s t f)
+      (hAs : A ⊆ s)
+      → ThreeApFree A
+      → ThreeApFree (f '' A)
+  image hf hAs h = (three_ap_free-image hf hAs).1 h
+
+pub mod ThreeGpFree where
+  pub image {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃mβ : CommMonoid β⦄ {s A : Set α} {t : Set β} {f : α → β} (hf : IsMulFreimanIso 2 s t f)
+      (hAs : A ⊆ s)
+      → ThreeGpFree A
+      → ThreeGpFree (f '' A)
+  image hf hAs h = (three_gp_free-image hf hAs).1 h
+
+pub mod IsMulFreimanHom where
+  -- Geometric progressions of length three are reflected under `2`-Freiman homomorphisms.
+  pub three_gp_free {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃mβ : CommMonoid β⦄ {s : Set α} {t : Set β} {f : α → β} (hf : IsMulFreimanHom 2 s t f)
+      (hf' : InjOn f s) (ht : ThreeGpFree t)
+      → ThreeGpFree s
+  three_gp_free hf hf' ht =
+      ThreeGpFree.of_image hf hf' subset_rfl
+        (ThreeGpFree.mono (MapsTo.image-subset (maps_to hf)) ht)
+
+pub mod IsAddFreimanHom where
+  -- Arithmetic progressions of length three are reflected under `2`-Freiman homomorphisms.
+  pub three_ap_free {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃mβ : AddCommMonoid β⦄ {s : Set α} {t : Set β} {f : α → β} (hf : IsAddFreimanHom 2 s t f)
+      (hf' : InjOn f s) (ht : ThreeApFree t)
+      → ThreeApFree s
+  three_ap_free hf hf' ht =
+      ThreeApFree.of_image hf hf' subset_rfl
+        (ThreeApFree.mono (MapsTo.image-subset (maps_to hf)) ht)
+
+pub mod IsMulFreimanIso where
+  -- Geometric progressions of length three are unchanged under `2`-Freiman isomorphisms.
+  pub ThreeGpFree-congr {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : CommMonoid α⦄
+      ⦃mβ : CommMonoid β⦄ {s : Set α} {t : Set β} {f : α → β} (hf : IsMulFreimanIso 2 s t f)
+      → ThreeGpFree s ↔ ThreeGpFree t
+  ThreeGpFree-congr hf =
+      rw (← BijOn.image-eq (bij_on hf)) (Iff.symm (three_gp_free-image hf subset_rfl))
+
+pub mod IsAddFreimanIso where
+  -- Arithmetic progressions of length three are unchanged under `2`-Freiman isomorphisms.
+  pub ThreeApFree-congr {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃mβ : AddCommMonoid β⦄ {s : Set α} {t : Set β} {f : α → β} (hf : IsAddFreimanIso 2 s t f)
+      → ThreeApFree s ↔ ThreeApFree t
+  ThreeApFree-congr hf =
+      rw (← BijOn.image-eq (bij_on hf)) (Iff.symm (three_ap_free-image hf subset_rfl))
+
+pub mod ThreeGpFree where
+  -- Geometric progressions of length three are preserved under semigroup homomorphisms.
+  pub image' {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃mα : CommMonoid α⦄ ⦃mβ : CommMonoid β⦄ ⦃flF : FunLike F α β⦄ ⦃mhF : MulHomClass F α β⦄
+      {s : Set α} (f : F) (hf : InjOn ⟦ f ⟧⟨ flF ⟩ (s * s)) (h : ThreeGpFree s)
+      → ThreeGpFree (⟦ f ⟧⟨ flF ⟩ '' s)
+  unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
+  image' {α} {β} ⦃flF⦄ {s} f hf h = fold λ x hx y hy z hz e. obtain (img hx) λ a pa.
+      obtain (img hy) λ b pb. obtain (img hz) λ c pc.
+        sym pa.1
+        ∙ ap (λ q. ⟦ f ⟧⟨ flF ⟩ q)
+            («unfold» h a pa.0 b pb.0 c pc.0 (
+              InjOn.unfold hf (a * c) (Set.mul-mem-mul pa.0 pc.0) (b * b)
+                (Set.mul-mem-mul pb.0 pb.0) (rw (map-mul f, map-mul f, pa.1, pb.1, pc.1) e)))
+        ∙ pb.1
+    where
+      img : {x : β} → x ∈ ⟦ f ⟧⟨ flF ⟩ '' s → ∃ λ (a : α). (a ∈ s) × (⟦ f ⟧⟨ flF ⟩ a ≡ x)
+      img hx = dec hx
+
+pub mod ThreeApFree where
+  -- Arithmetic progressions of length three are preserved under semigroup homomorphisms.
+  pub image' {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃flF : FunLike F α β⦄ ⦃ahF : AddHomClass F α β⦄
+      {s : Set α} (f : F) (hf : InjOn ⟦ f ⟧⟨ flF ⟩ (s + s)) (h : ThreeApFree s)
+      → ThreeApFree (⟦ f ⟧⟨ flF ⟩ '' s)
+  unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
+  image' {α} {β} ⦃flF⦄ {s} f hf h = fold λ x hx y hy z hz e. obtain (img hx) λ a pa.
+      obtain (img hy) λ b pb. obtain (img hz) λ c pc.
+        sym pa.1
+        ∙ ap (λ q. ⟦ f ⟧⟨ flF ⟩ q)
+            («unfold» h a pa.0 b pb.0 c pc.0 (
+              InjOn.unfold hf (a + c) (Set.add-mem-add pa.0 pc.0) (b + b)
+                (Set.add-mem-add pb.0 pb.0) (rw (map-add f, map-add f, pa.1, pb.1, pc.1) e)))
+        ∙ pb.1
+    where
+      img : {x : β} → x ∈ ⟦ f ⟧⟨ flF ⟩ '' s → ∃ λ (a : α). (a ∈ s) × (⟦ f ⟧⟨ flF ⟩ a ≡ x)
+      img hx = dec hx
+
+  pub eq_right {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃caα : IsCancelAdd α⦄ {s : Set α}
+      (hs : ThreeApFree s) {a : α}
+      → a ∈ s
+      → {b : α} → b ∈ s
+      → {c : α} → c ∈ s
+      → a + c ≡ b + b
+      → b ≡ c
+  eq_right hs {a} h₁ {b} h₂ {c} h₃ h₄ =
+      (add_right_inj b).0 (sym (rw («unfold» hs a h₁ b h₂ c h₃ h₄) at h₄))
+
+pub mod ThreeGpFree where
+  pub eq_right {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃cmα : IsCancelMul α⦄ {s : Set α}
+      (hs : ThreeGpFree s) {a : α}
+      → a ∈ s
+      → {b : α} → b ∈ s
+      → {c : α} → c ∈ s
+      → a * c ≡ b * b
+      → b ≡ c
+  eq_right hs {a} h₁ {b} h₂ {c} h₃ h₄ =
+      (mul_right_inj b).0 (sym (rw («unfold» hs a h₁ b h₂ c h₃ h₄) at h₄))
+
+pub mod ThreeApFree where
+  pub insert {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃caα : IsCancelAdd α⦄ {s : Set α} {a : α}
+      → ThreeApFree (Root.insert a s)
+        ↔ ThreeApFree s
+          × (((b : α) → b ∈ s → (c : α) → c ∈ s → a + c ≡ b + b → a ≡ b)
+              × ((b : α) → b ∈ s → (c : α) → c ∈ s → b + c ≡ a + a → b ≡ a))
+  insert {α} {s} {a} =
+      (λ hs. (mono (Set.subset-insert a s) hs,
+          (λ b hb c hc. «unfold» hs a in_a b (in_s hb) c (in_s hc),
+          λ b hb c hc. «unfold» hs b (in_s hb) a in_a c (in_s hc))),
+        λ (hs, (ha, ha')). fold λ b hb c hc d hd h.
+          or_elim (mi hb)
+            (λ eb.
+              or_elim (mi hc) (λ ec. eb ∙ sym ec)
+                λ c'.
+                  or_elim (mi hd) (λ ed. eb ∙ sym (ha' c c' c c' (sym (rw (eb, ed) at h))))
+                    λ d'. eb ∙ ha c c' d d' (rw eb at h))
+            λ b'.
+              or_elim (mi hc)
+                (λ ec.
+                  or_elim (mi hd) (λ ed. add_right_cancel (rw (ec, ed) at h) ∙ sym ec)
+                    λ d'. ha' b b' d d' (rw ec at h) ∙ sym ec)
+                λ c'.
+                  or_elim (mi hd)
+                    (λ ed.
+                      let e : a ≡ c = ha c c' b b' (add_comm a b ∙ rw ed at h) in
+                      add_right_cancel (rw (ed, ← e) at h) ∙ e)
+                    λ d'. «unfold» hs b b' c c' d d' h)
+    where
+      in_a : a ∈ Root.insert a s
+      in_a = Set.mem-insert_iff.1 (or_inl refl)
+
+      in_s : {x : α} → x ∈ s → x ∈ Root.insert a s
+      in_s h = Set.mem-insert_iff.1 (or_inr h)
+
+      mi : {x : α} → x ∈ Root.insert a s → x ≡ a ∨₁ x ∈ s
+      mi h = Set.mem-insert_iff.0 h
+
+pub mod ThreeGpFree where
+  pub insert {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃cmα : IsCancelMul α⦄ {s : Set α} {a : α}
+      → ThreeGpFree (Root.insert a s)
+        ↔ ThreeGpFree s
+          × (((b : α) → b ∈ s → (c : α) → c ∈ s → a * c ≡ b * b → a ≡ b)
+              × ((b : α) → b ∈ s → (c : α) → c ∈ s → b * c ≡ a * a → b ≡ a))
+  insert {α} {s} {a} =
+      (λ hs. (mono (Set.subset-insert a s) hs,
+          (λ b hb c hc. «unfold» hs a in_a b (in_s hb) c (in_s hc),
+          λ b hb c hc. «unfold» hs b (in_s hb) a in_a c (in_s hc))),
+        λ (hs, (ha, ha')). fold λ b hb c hc d hd h.
+          or_elim (mi hb)
+            (λ eb.
+              or_elim (mi hc) (λ ec. eb ∙ sym ec)
+                λ c'.
+                  or_elim (mi hd) (λ ed. eb ∙ sym (ha' c c' c c' (sym (rw (eb, ed) at h))))
+                    λ d'. eb ∙ ha c c' d d' (rw eb at h))
+            λ b'.
+              or_elim (mi hc)
+                (λ ec.
+                  or_elim (mi hd) (λ ed. mul_right_cancel (rw (ec, ed) at h) ∙ sym ec)
+                    λ d'. ha' b b' d d' (rw ec at h) ∙ sym ec)
+                λ c'.
+                  or_elim (mi hd)
+                    (λ ed.
+                      let e : a ≡ c = ha c c' b b' (mul_comm a b ∙ rw ed at h) in
+                      mul_right_cancel (rw (ed, ← e) at h) ∙ e)
+                    λ d'. «unfold» hs b b' c c' d d' h)
+    where
+      in_a : a ∈ Root.insert a s
+      in_a = Set.mem-insert_iff.1 (or_inl refl)
+
+      in_s : {x : α} → x ∈ s → x ∈ Root.insert a s
+      in_s hx = Set.mem-insert_iff.1 (or_inr hx)
+
+      mi : {x : α} → x ∈ Root.insert a s → x ≡ a ∨₁ x ∈ s
+      mi hx = Set.mem-insert_iff.0 hx
+
+pub mod ThreeApFree where
+  pub vadd-Set {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃caα : IsCancelAdd α⦄ {s : Set α} {a : α}
+      (hs : ThreeApFree s)
+      → ThreeApFree (a +ᵥ s)
+  unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
+  vadd-Set {α} {s} {a} hs = fold λ x hx y hy z hz e. obtain (img hx) λ b pb. obtain (img hy) λ c pc.
+      obtain (img hz) λ d pd.
+        sym pb.1
+        ∙ ap (a +◌) (
+            «unfold» hs b pb.0 c pc.0 d pd.0 (
+              (add_right_inj (a + a)).0 (
+                sym (add-add-add_comm a b a d)
+                ∙ rw (pb.1, pd.1, pc.1) e
+                ∙ add-add-add_comm a c a c)))
+        ∙ pc.1
+    where
+      img : {x : α} → x ∈ a +ᵥ s → ∃ λ (b : α). (b ∈ s) × (a + b ≡ x)
+      img hx = dec hx
+
+pub mod ThreeGpFree where
+  pub smul-Set {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃cmα : IsCancelMul α⦄ {s : Set α} {a : α}
+      (hs : ThreeGpFree s)
+      → ThreeGpFree (a • s)
+  unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
+  smul-Set {α} {s} {a} hs = fold λ x hx y hy z hz e. obtain (img hx) λ b pb. obtain (img hy) λ c pc.
+      obtain (img hz) λ d pd.
+        sym pb.1
+        ∙ ap (a *◌) (
+            «unfold» hs b pb.0 c pc.0 d pd.0 (
+              (mul_right_inj (a * a)).0 (
+                sym (mul-mul-mul_comm a b a d)
+                ∙ rw (← pb.1, ← pc.1, ← pd.1) at e
+                ∙ mul-mul-mul_comm a c a c)))
+        ∙ pc.1
+    where
+      img : {x : α} → x ∈ a • s → ∃ λ (b : α). (b ∈ s) × (a * b ≡ x)
+      img hx = dec hx
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub three_ap_free-vadd-Set : ⦃mα : AddCommMonoid α⦄ ⦃caα : IsCancelAdd α⦄ {s : Set α} {a : α}
+      → ThreeApFree (a +ᵥ s) ↔ ThreeApFree s
+  three_ap_free-vadd-Set {a} =
+      (λ hs. ThreeApFree.fold λ b hb c hc d hd h. add_left_cancel (
+          simp vadd-eq-add at (
+            ThreeApFree.unfold hs (a +ᵥ b) (Set.mem-image_of_mem (a +ᵥ◌) hb) (a +ᵥ c)
+              (Set.mem-image_of_mem (a +ᵥ◌) hc) (a +ᵥ d) (Set.mem-image_of_mem (a +ᵥ◌) hd)
+              (simp vadd-eq-add (rw (add-add-add_comm, h, add-add-add_comm) refl)))),
+        ThreeApFree.vadd-Set)
+
+  pub three_gp_free-smul-Set : ⦃mα : CommMonoid α⦄ ⦃cmα : IsCancelMul α⦄ {s : Set α} {a : α}
+      → ThreeGpFree (a • s) ↔ ThreeGpFree s
+  three_gp_free-smul-Set {a} =
+      (λ hs. ThreeGpFree.fold λ b hb c hc d hd h. mul_left_cancel (
+          ThreeGpFree.unfold hs (a • b) (Set.mem-image_of_mem (a •◌) hb) (a • c)
+            (Set.mem-image_of_mem (a •◌) hc) (a • d) (Set.mem-image_of_mem (a •◌) hd)
+            (rw (smul-eq-mul {α = α}, smul-eq-mul {α = α}, smul-eq-mul {α = α},
+                mul-mul-mul_comm {G = α}, h, mul-mul-mul_comm {G = α})
+              refl)),
+        ThreeGpFree.smul-Set)
+
+pub mod ThreeApFree where
+  pub insert_of_lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃ocamα : IsOrderedCancelAddMonoid α⦄ {s : Set α} {a : α} (hs : (i : α) → i ∈ s → i < a)
+      → ThreeApFree (Root.insert a s)
+        ↔ ThreeApFree s × ((b : α) → b ∈ s → (c : α) → c ∈ s → a + c ≡ b + b → a ≡ b)
+  insert_of_lt {α} hs =
+      let instance c = IsOrderedCancelAddMonoid.to_is_cancel_add {α = α} in
+      Iff.trans insert (λ h. (h.0, h.1.0),
+        λ h. (h.0, (h.1,
+          λ b hb c hc e. absurd (ne_of_lt (add-lt-add_of_lt_of_lt (hs b hb) (hs c hc)) e))))
+
+pub mod ThreeGpFree where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub insert_of_lt :
+        ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃ocmα : IsOrderedCancelMonoid α⦄ {s : Set α}
+        {a : α} (hs : (i : α) → i ∈ s → i < a)
+        → ThreeGpFree (Root.insert a s)
+          ↔ ThreeGpFree s × ((b : α) → b ∈ s → (c : α) → c ∈ s → a * c ≡ b * b → a ≡ b)
+    insert_of_lt hs = Iff.trans insert (λ h. (h.0, h.1.0),
+        λ h. (h.0, (h.1,
+          λ b hb c hc e. absurd (ne_of_lt (mul-lt-mul_of_lt_of_lt (hs b hb) (hs c hc)) e))))
+
+    pub smul-Set₀ :
+        ⦃mα : CommMonoidWithZero α⦄ ⦃cmzα : IsCancelMulZero α⦄ ⦃nzdα : NoZeroDivisors α⦄ {s : Set α}
+        {a : α} (hs : ThreeGpFree s) (ha : a ≢ 𝟘)
+        → ThreeGpFree (a • s)
+    unfolding Set Set.image ◌∈ᵖ◌
+    smul-Set₀ {s} {a} hs ha = fold λ x hx y hy z hz h.
+        let ex : ∃ λ (b : α). b ∈ s × a • b ≡ x = dec hx in
+        let ey : ∃ λ (b : α). b ∈ s × a • b ≡ y = dec hy in
+        let ez : ∃ λ (b : α). b ∈ s × a • b ≡ z = dec hz in
+        obtain ex λ b p. obtain ey λ c q. obtain ez λ d r.
+          rw (← p.1, ← q.1)
+            (ap (a •◌) (
+              «unfold» hs b p.0 c q.0 d r.0 (
+                mul_left_cancel₀ (λ e0. or_elim (mul-eq-zero.0 e0) ha ha)
+                  (rw (mul-mul-mul_comm a a b d, mul-mul-mul_comm a a c c, ← smul-eq-mul a b,
+                      ← smul-eq-mul a d, ← smul-eq-mul a c, p.1, r.1, q.1)
+                    h))))
+
+pub three_gp_free-smul-Set₀ {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄ ⦃cmzα : IsCancelMulZero α⦄
+    ⦃nzdα : NoZeroDivisors α⦄ {s : Set α} {a : α} (ha : a ≢ 𝟘)
+    → ThreeGpFree (a • s) ↔ ThreeGpFree s
+three_gp_free-smul-Set₀ {α} {a} ha =
+    (λ hs. ThreeGpFree.fold λ b hb c hc d hd h. mul_left_cancel₀ ha (
+        ThreeGpFree.unfold hs (a • b) (Set.mem-image_of_mem (a •◌) hb) (a • c)
+          (Set.mem-image_of_mem (a •◌) hc) (a • d) (Set.mem-image_of_mem (a •◌) hd)
+          (rw (smul-eq-mul {α = α}, smul-eq-mul {α = α}, smul-eq-mul {α = α},
+              mul-mul-mul_comm {G = α}, h, mul-mul-mul_comm {G = α})
+            refl)),
+      λ hs. ThreeGpFree.smul-Set₀ hs ha)
+
+pub mod ThreeApFree where
+  pub iff_eq_right : {s : Set ℕ}
+      → ThreeApFree s
+        ↔ ((a : ℕ) → a ∈ s → (b : ℕ) → b ∈ s → (c : ℕ) → c ∈ s → a + c ≡ b + b → a ≡ c)
+  iff_eq_right =
+      (λ h a ha b hb c hc e.
+          let hab : a ≡ b = «unfold» h a ha b hb c hc e in
+          sym
+            (add_left_cancel ⦃lcaG = AddLeftCancelMonoid.to_is_left_cancel_add⦄ (rw (← hab) at e)),
+        λ h. fold λ a ha b hb c hc e. let hac : a ≡ c = h a ha b hb c hc e in omega nat_arith)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  -- The multiplicative Roth number of a finset is the cardinality of its biggest 3GP-free subset.
+  unfoldable pub mul_roth_number : ⦃mα : Monoid α⦄ → Finset α →o ℕ
+  mul_roth_number = record {
+    to_fun = λ s.
+        Nat.find_greatest (λ m. ∃ᵖ λ (t : Finset α). t ⊆ᵖ s ∧ᵖ ♯ t ≡ᵖ m ∧ᵖ ThreeGpFreeᵖ ⟦ t ⟧)
+          (♯ s);
+    monotone'' = Monotone.fold λ t _ htu.
+        Nat.find_greatest_mono
+          (λ m a.
+            obtain {P = λ v. v ⊆ t × (♯ v ≡ m × ThreeGpFree ⟦ v ⟧)} (dec a)
+              λ (v : Finset α) (hvt, hv). in_ex v (in_and (le_trans hvt htu) (enc hv)))
+          (Finset.card-le-card htu);
   }
 
-  pub map_apply :
-      {n : ℕ} (d : ℕ) (a : Fin n → ℕ) → ⟦ map {n = n} d ⟧ a ≡ ∑ λ (i : Fin n). a i * d ^ i.val
-  unfolding map DFunLike.coe
-  map_apply d a = refl
-
-  pub map-zero : (d : ℕ) (a : Fin 0 → ℕ) → ⟦ map {n = 0} d ⟧ a ≡ 0
-  unfolding map DFunLike.coe Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn
-      Multiset.foldr Multiset.map Multiset.sum
-  map-zero d a = refl
-
-  pub map-succ : {n d : ℕ} (a : Fin (n + 1) → ℕ)
-      → ⟦ map {n = n + 1} d ⟧ a
-        ≡ a (Fin.has_of_nat {i = 0}).of_nat + (∑ λ x. a (Fin.succ x) * d ^ x.val) * d
-  unfolding map DFunLike.coe Nat.pow
-  map-succ {n} {d} a =
-      let h : ∑ (λ (i : Fin n). a (Fin.succ i) * d ^ (i.val + 1))
-          ≡ ∑ (λ (i : Fin n). a (Fin.succ i) * d ^ i.val) * d =
-        Finset.sum_congr refl (λ x _. rw (pow-succ, ← mul_assoc)) ∙ sym (Finset.sum-mul _ _ _) in
-      rw (Fin.sum-univ-succ, h)
-        (ap (◌+ (∑ (λ (i : Fin n). a (Fin.succ i) * d ^ i.val) * d)) (mul-one (a (#' 0))))
-
-  pub map-succ' : {n d : ℕ} (a : Fin (n + 1) → ℕ)
-      → ⟦ map {n = n + 1} d ⟧ a
-        ≡ a (Fin.has_of_nat {n = n + 1} {i = 0}).of_nat + ⟦ map {n = n} d ⟧ (a ∘ Fin.succ) * d
-  unfolding map DFunLike.coe
-  map-succ' a = map-succ a
-
-  pub map-Monotone : {n : ℕ} (d : ℕ) → Monotone ⟦ map {n = n} d ⟧
-  unfolding map DFunLike.coe ◌≤ᵖ◌
-  map-Monotone d =
-      Monotone.fold λ x y h. Finset.sum-le-sum {N = ℕ} λ i _. Nat.mul-le-mul_right _ (dec (h ⬝ i))
-
-  pub map-mod : {n d : ℕ} (a : Fin (suc n) → ℕ)
-      → ((⟦ map {n = suc n} d ⟧ a) % d) ≡ (a (Fin.has_of_nat {n = suc n} {i = 0}).of_nat % d)
-  map-mod {n} {d} a =
-      ap (λ m. m % d) (map-succ' a)
-      ∙ Nat.add-mul-mod_self_right (a (#' 0)) (⟦ map {n = n} d ⟧ (a ∘ Fin.succ)) d
-
-  pub map-eq_iff :
-      {n d : ℕ} {x₁ x₂ : Fin (suc n) → ℕ} (hx₁ : (i : Fin (suc n)) → x₁ i < d)
-      (hx₂ : (i : Fin (suc n)) → x₂ i < d)
-      → (⟦ map {n = suc n} d ⟧ x₁ ≡ ⟦ map {n = suc n} d ⟧ x₂)
-        ↔ (x₁ (Fin.has_of_nat {i = 0}).of_nat ≡ x₂ (Fin.has_of_nat {i = 0}).of_nat)
-          × (⟦ map {n = n} d ⟧ (x₁ ∘ Fin.succ) ≡ ⟦ map {n = n} d ⟧ (x₂ ∘ Fin.succ))
-  map-eq_iff {n} {d} {x₁} {x₂} hx₁ hx₂ =
-      (λ h.
-          let this : x₁ (#' 0) ≡ x₂ (#' 0) =
-            sym (Nat.mod-eq_of_lt (hx₁ (#' 0)))
-            ∙ sym (map-mod x₁)
-            ∙ ap (λ m. m % d) h
-            ∙ map-mod x₂
-            ∙ Nat.mod-eq_of_lt (hx₂ (#' 0)) in
-          let h2 : x₂ (#' 0) + ⟦ map {n = n} d ⟧ (x₁ ∘ Fin.succ) * d
-              ≡ x₂ (#' 0) + ⟦ map {n = n} d ⟧ (x₂ ∘ Fin.succ) * d =
-            ap (λ t. t + ⟦ map {n = n} d ⟧ (x₁ ∘ Fin.succ) * d) (sym this)
-            ∙ sym (map-succ' x₁)
-            ∙ h
-            ∙ map-succ' x₂ in
-          let h3 = (add_right_inj (x₂ (#' 0))).0 h2 in
-          (this,
-            or_elim (mul-eq-mul_right_iff.0 h3) (λ e. e)
-              λ z. absurd (ne_of_gt (pos_of_gt (hx₁ (#' 0))) z)),
-        λ (e1, e2). map-succ' x₁ ∙ ap₂ (λ a b. a + b * d) e1 e2 ∙ sym (map-succ' x₂))
-
-  pub map-InjOn : {n d : ℕ} → InjOn ⟦ map {n = n} d ⟧ (set_of λ x. ∀ᵖ λ (i : Fin n). x i <ᵖ d)
-  unfolding Set ◌∈ᵖ◌
-  map-InjOn {d} = InjOn.fold λ a ha b hb. g a b (dec ha) (dec hb)
-    where
-      g : {m : ℕ} (x₁ x₂ : Fin m → ℕ)
-          → ((i : Fin m) → x₁ i < d)
-          → ((i : Fin m) → x₂ i < d)
-          → ⟦ map {n = m} d ⟧ x₁ ≡ ⟦ map {n = m} d ⟧ x₂
-          → x₁ ≡ x₂
-      g {m = zero} _ _ _ _ _ = of_true (simp eq_iff_true_of_Subsingletonᵖ)
-      g {m = suc k} x₁ x₂ h₁ h₂ h =
-          let x = (map-eq_iff h₁ h₂).0 h in
-          fun_ext (
-            Fin.cases x.0 (
-              fun_ext⁻ (
-                g (x₁ ∘ Fin.succ) (x₂ ∘ Fin.succ) (λ j. h₁ (Fin.succ j)) (λ j. h₂ (Fin.succ j))
-                  x.1)))
-
-  pub map-le_of_mem-box : {n d : ℕ} {x : Fin n → ℕ} (hx : x ∈ box n d)
-      → ⟦ map {n = n} (2 * d - 1) ⟧ x ≤ ∑ λ (i : Fin n). (d - 1) * (2 * d - 1) ^ i.val
-  unfolding map DFunLike.coe ◌≤ᵖ◌
-  map-le_of_mem-box {d} {x} hx =
-      Monotone.unfold {β = ℕ} (map-Monotone (2 * d - 1)) x _
-        (dec (in_all λ i. Nat.le-sub-one_of_lt (mem-box.0 hx i)))
-
-  pub ThreeApFree-sphere : {n d k : ℕ} → ThreeApFree ⟦ Behrend.sphere n d k ⟧
-  unfolding DFunLike.coe WithLp.equiv ◌∈ᵖ◌ ◌≤ᵖ◌
-  ThreeApFree-sphere {n} {k} =
-      let f =
-        AddMonoidHom.mk {N = EuclideanSpace ℝ (Fin n)}
-          (record {
-            to_fun = λ g. WithLp.to_lp (# 2) (ℕ↑ ∘ g);
-            map_zero'' = in_eq (PiLp.ext λ _. Nat.cast-zero);
-          })
-          λ x y. in_eq (PiLp.ext λ i. Nat.cast-add (x i) (y i)) in
-      ThreeApFree.of_image (AddHomClass.is_add_freiman_hom f (MapsTo.image ⟦ f ⟧ Set.univ))
-        (Injective.comp-InjOn (WithLp.to_lp-Injective (# 2))
-          (Injective.inj_on (Injective.comp_left Nat.cast-Injective)))
-        (Set.subset-univ _)
-        (ThreeApFree.mono
-          (Set.image-subset_iff.1 (dec (
-              Set.Subset.fold
-                λ x. simp (Set.mem-preimage, mem-sphere-zero_iff_norm) Behrend.norm_of_mem-sphere)))
-          (ThreeApFree.sphere
-            ⦃nE = PiLp.normed_space (# 2) ℝ (λ _. ℝ) ⦃n𝕜β = λ _. NormedField.to_normed_space⦄⦄ 𝟘
-            (√ (ℕ↑ k))))
-
-  pub ThreeApFree-image-sphere :
-      {n d k : ℕ} → ThreeApFree ⟦ Finset.image ⟦ map {n = n} (2 * d - 1) ⟧ (sphere n d k) ⟧
-  unfolding Set ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  ThreeApFree-image-sphere {n} {d} {k} = rw Finset.coe-image (
-      ThreeApFree.image' (map (2 * d - 1))
-        (InjOn.mono
-          (Set.add-subset_iff.1 λ a ha b hb. dec (
-            in_all λ i. (lt-tsub_iff_right {b = 2 * d} {c = 1}).1 (
-              dec (
-                rw (two-mul d) (
-                  le_of_eq_of_le (add-add-add_comm (a i) (b i) 1 1)
-                    (add-le-add {b = d} {c = b i + 1} (dec (H a ha i)) (dec (H b hb i))))))))
-          map-InjOn)
-        ThreeApFree-sphere)
-    where
-      H : (x : Fin n → ℕ) → x ∈ sphere n d k → (i : Fin n) → x i < d
-      H x h = mem-box.0 (dec (sphere-subset-box ⬝ x ⬝ h))
-
-  pub sum-sq-le_of_mem-box :
-      {n d : ℕ} {x : Fin n → ℕ} (hx : x ∈ box n d) → ∑ (λ (i : Fin n). x i ^ₙ 2) ≤ n * (d - 1) ^ₙ 2
-  sum-sq-le_of_mem-box {d} {x} hx =
-      let hb = mem-box.0 hx in
-      le_trans
-        (Finset.sum-le-card-nsmul Finset.univ (λ i. x i ^ₙ 2) ((d - 1) ^ₙ 2)
-          λ i _. Nat.pow-le-pow_left (Nat.le-sub-one_of_lt (hb i)) 2)
-        (rw Finset.card-Fin (le_refl _))
-
-  pub sum-eq : {n d : ℕ} → ∑ (λ (i : Fin n). d * (2 * d + 1) ^ i.val) ≡ ((2 * d + 1) ^ n - 1) / 2
-  unfolding Finset.sum Nat.sub
-  sum-eq {n} {d} = sym (
-      Nat.div-eq_of_eq-mul_left (Nat.succ-pos 1)
-        let h : (2 * d + 1) ^ n - 1 ≡ 2 * ∑ (λ (i : Fin n). d * (2 * d + 1) ^ i.val) =
-            rw (← Finset.sum-range λ i. d * (2 * d + 1) ^ i,
-              ← Finset.mul-sum (Finset.range n) (λ i. (2 * d + 1) ^ i) d, ← mul_assoc,
-              mul_comm (2 * d), ← geom_sum-mul-add) in
-          h ∙ mul_comm 2 _)
-
-  pub sum-lt : {n d : ℕ} → ∑ (λ (i : Fin n). d * (2 * d + 1) ^ i.val) < (2 * d + 1) ^ n
-  unfolding Nat.pred Nat.sub
-  sum-lt {n} =
-      lt_of_eq_of_lt sum-eq
-        (lt_of_le_of_lt (Nat.div-le_self _ 2) (Nat.pred-lt (ne_of_gt (pow-pos (Nat.succ-pos _) n))))
-
-  pub card-sphere-le-roth_number_nat :
-      (n d k : ℕ) → ♯ (sphere n d k) ≤ ⟦ roth_number_nat ⟧ ((2 * d - 1) ^ n)
-  unfolding sphere Finset.filter Nat.pow
-  card-sphere-le-roth_number_nat zero d k = le_of_le_of_eq (Finset.card-le-univ (sphere zero d k)) z
-    where
-      z : Fintype.card (Fin zero → ℕ) ≡ ⟦ roth_number_nat ⟧ ((2 * d - 1) ^ zero)
-      z =
-          unfold DFunLike.coe Finset.card Finset.powerset Finset.range Finset.univ Fintype.card
-            List.foldr List.pmap List.range List.range-loop List.sublists Multiset.attach
-            Multiset.card Multiset.cons Multiset.decidable_exists_multiset
-            Multiset.decidable_forall_multiset Multiset.of_list Multiset.pmap Multiset.powerset
-            Multiset.powerset_aux Multiset.range Multiset.zero Nat.find_greatest Quotient
-            Quotient.rec_on-cast_motive Set add_roth_number cast_mk roth_number_nat in
-          refl
-  card-sphere-le-roth_number_nat (suc m) zero k =
-      rw (sphere-zero_right m k)
-        unfold Finset.card Finset.empty Multiset.card Multiset.of_list Multiset.zero in
-          Nat.zero-le _
-  card-sphere-le-roth_number_nat (suc m) (suc e) k =
-      ThreeApFree.le-roth_number_nat _ ThreeApFree-image-sphere hsn
-        (Finset.card-image_of_InjOn hinj)
-    where
-      eq2 : 2 * suc e - 1 ≡ 2 * (suc e - 1) + 1
-      eq2 = omega nat_arith
-
-      slt : ∑ (λ (i : Fin (suc m)). (suc e - 1) * (2 * suc e - 1) ^ i.val) < (2 * suc e - 1) ^ suc m
-      slt = rw eq2 sum-lt
-
-      hsn : (x : ℕ)
-          → x ∈ Finset.image ⟦ map {n = suc m} (2 * suc e - 1) ⟧ (sphere (suc m) (suc e) k)
-          → x < (2 * suc e - 1) ^ suc m
-      hsn x hx =
-          obtain (Finset.mem-image.0 hx) λ y (hy, q).
-            rw (← q) (lt_of_le_of_lt (map-le_of_mem-box (Finset.mem-filter.0 hy).0) slt)
-
-      lt2 : (a : ℕ) → a < suc e → a < 2 * suc e - 1
-      lt2 a h = omega nat_arith
-
-      hinj : InjOn ⟦ map {n = suc m} (2 * suc e - 1) ⟧ ⟦ sphere (suc m) (suc e) k ⟧
-      hinj =
-          InjOn.mono
-            (unfold ◌≤ᵖ◌ in
-              Set.Subset.fold λ x hx.
-                unfold Set ◌∈ᵖ◌ in
-                in_all λ i. lt2 (x i) (mem-box.0 (Finset.mem-filter.0 (Finset.mem-coe.0 hx)).0 i))
-            map-InjOn
-
-  -- ### Optimization
+  -- The additive Roth number of a finset is the cardinality of its biggest 3AP-free
+  -- subset.
   --
-  -- Now that we know how to turn the integer points of any sphere into a 3AP-free set, we find a
-  -- sphere containing many integer points by the pigeonhole principle. This gives us an implicit
-  -- bound that we then optimize by tweaking the parameters. The (almost) optimal parameters are
-  -- `Behrend.n_value` and `Behrend.d_value`.
+  -- The usual Roth number corresponds to `add_roth_number (Finset.range n)`, see `roth_number_nat`.
+  unfoldable pub add_roth_number : ⦃mα : AddMonoid α⦄ → Finset α →o ℕ
+  add_roth_number = record {
+    to_fun = λ s.
+        Nat.find_greatest (λ m. ∃ᵖ λ (t : Finset α). t ⊆ᵖ s ∧ᵖ ♯ t ≡ᵖ m ∧ᵖ ThreeApFreeᵖ ⟦ t ⟧)
+          (♯ s);
+    monotone'' = Monotone.fold λ t _ htu.
+        Nat.find_greatest_mono
+          (λ m a.
+            obtain {P = λ v. v ⊆ t × (♯ v ≡ m × ThreeApFree ⟦ v ⟧)} (dec a)
+              λ (v : Finset α) (hvt, hv). in_ex v (in_and (le_trans hvt htu) (enc hv)))
+          (Finset.card-le-card htu);
+  }
 
-  pub exists_large_sphere_aux : (n d : ℕ)
-      → ∃ λ (k : ℕ).
-        k ∈ Finset.range (n * (d - 1) ^ₙ 2 + 1)
-        × ℕ↑ {R = ℝ} (d ^ n) / (ℕ↑ (n * (d - 1) ^ₙ 2) + 𝟙) ≤ ℕ↑ (♯ (sphere n d k))
-  unfolding sphere
-  exists_large_sphere_aux n d =
-      Finset.exists_le-card_fiber_of_nsmul-le-card_of_MapsTo {s = box n d}
-        {f = λ x. ∑ λ (i : Fin n). x i ^ₙ 2}
-        (λ _ hx. Finset.mem-range.1 (Nat.lt-succ_iff.1 (sum-sq-le_of_mem-box hx)))
-        Finset.Nonempty.range-add-one
-        (rw (Finset.card-range (n * (d - 1) ^ₙ 2 + 1), nsmul-eq-mul {α = ℝ}, mul-div_assoc' {G = ℝ},
-            Nat.cast-add-one {R = ℝ} (n * (d - 1) ^ₙ 2),
-            mul-div_cancel_left₀ _ (
-              ne_of_gt
-                (Nat.cast-add-one-pos {α = ℝ} ⦃h = NeZero.char_zero_one⦄ (n * (d - 1) ^ₙ 2))),
-            card-box)
-          (le_refl _))
+  pub mul_roth_number-le : ⦃mα : Monoid α⦄ (s : Finset α) → ⟦ mul_roth_number ⟧ s ≤ ♯ s
+  unfolding DFunLike.coe mul_roth_number
+  mul_roth_number-le s = Nat.find_greatest-le (♯ s)
 
-  pub exists_large_sphere :
-      (n d : ℕ) → ∃ λ (k : ℕ). ℕ↑ {R = ℝ} (d ^ n) / ℕ↑ (n * d ^ₙ 2) ≤ ℕ↑ (♯ (sphere n d k))
-  unfolding Cut.one Cut.zero Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub
-  exists_large_sphere n d =
-      obtain (exists_large_sphere_aux n d) λ k hk. ∣ (k, go n d _ hk.1 (Nat.cast_nonneg _)) ∣₁
+  pub add_roth_number-le : ⦃mα : AddMonoid α⦄ (s : Finset α) → ⟦ add_roth_number ⟧ s ≤ ♯ s
+  unfolding DFunLike.coe add_roth_number
+  add_roth_number-le s = Nat.find_greatest-le (♯ s)
+
+  pub mul_roth_number_spec : ⦃mα : Monoid α⦄ (s : Finset α)
+      → ∃ λ (t : Finset α). t ⊆ s × (♯ t ≡ ⟦ mul_roth_number ⟧ s × ThreeGpFree ⟦ t ⟧)
+  unfolding DFunLike.coe mul_roth_number
+  mul_roth_number_spec s = dec (
+      Nat.find_greatest_spec
+        {P = λ m. ∃ᵖ λ (t : Finset α). t ⊆ᵖ s ∧ᵖ (♯ t ≡ᵖ m ∧ᵖ ThreeGpFreeᵖ ⟦ t ⟧)} (Nat.zero-le _)
+        (in_ex ∅ (
+          in_and (enc (Finset.empty-subset s)) (
+            in_and (in_eq Finset.card-empty) (
+              enc {P = ThreeGpFree ⟦ ∅ {α = Finset α} ⟧}
+                (rw Finset.coe-empty ThreeGpFree.empty))))))
+
+  pub add_roth_number_spec : ⦃mα : AddMonoid α⦄ (s : Finset α)
+      → ∃ λ (t : Finset α). t ⊆ s × (♯ t ≡ ⟦ add_roth_number ⟧ s × ThreeApFree ⟦ t ⟧)
+  unfolding DFunLike.coe add_roth_number
+  add_roth_number_spec s = dec (
+      Nat.find_greatest_spec
+        {P = λ m. ∃ᵖ λ (t : Finset α). t ⊆ᵖ s ∧ᵖ (♯ t ≡ᵖ m ∧ᵖ ThreeApFreeᵖ ⟦ t ⟧)} (Nat.zero-le _)
+        (in_ex ∅ (
+          in_and (enc (Finset.empty-subset s)) (
+            in_and (in_eq Finset.card-empty) (
+              enc {P = ThreeApFree ⟦ ∅ {α = Finset α} ⟧}
+                (rw Finset.coe-empty ThreeApFree.empty))))))
+
+pub mod ThreeApFree where
+  pub le-add_roth_number {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : AddMonoid α⦄ {s t : Finset α}
+      (hs : ThreeApFree ⟦ s ⟧) (h : s ⊆ t)
+      → ♯ s ≤ ⟦ add_roth_number {α = α} ⟧ t
+  unfolding DFunLike.coe add_roth_number
+  le-add_roth_number {s} hs h =
+      Nat.le-find_greatest (Finset.card-le-card h)
+        (in_ex s (in_and (enc h) (in_and in_refl (enc hs))))
+
+pub mod ThreeGpFree where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : Monoid α⦄ {s : Finset α} where
+    pub le-mul_roth_number :
+        {t : Finset α} (hs : ThreeGpFree ⟦ s ⟧) (h : s ⊆ t) → ♯ s ≤ ⟦ mul_roth_number {α = α} ⟧ t
+    unfolding DFunLike.coe mul_roth_number
+    le-mul_roth_number hs h =
+        Nat.le-find_greatest (Finset.card-le-card h)
+          (in_ex s (in_and (enc h) (in_and in_refl (enc hs))))
+
+    pub mul_roth_number-eq : (hs : ThreeGpFree ⟦ s ⟧) → ⟦ mul_roth_number {α = α} ⟧ s ≡ ♯ s
+    mul_roth_number-eq hs =
+        le_antisymm (mul_roth_number-le s) (le-mul_roth_number hs (Finset.Subset.refl s))
+
+pub mod ThreeApFree where
+  pub add_roth_number-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : AddMonoid α⦄ {s : Finset α}
+      (hs : ThreeApFree ⟦ s ⟧)
+      → ⟦ add_roth_number {α = α} ⟧ s ≡ ♯ s
+  add_roth_number-eq {s} hs =
+      le_antisymm (add_roth_number-le s) (le-add_roth_number hs (Finset.Subset.refl s))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ ⦃dα : DecidableEq α⦄ where
+    pub add_roth_number-empty : ⦃mα : AddMonoid α⦄ → ⟦ add_roth_number {α = α} ⟧ ∅ ≡ 0
+    unfolding DFunLike.coe Finset.card Finset.empty Multiset.card Multiset.of_list Multiset.zero
+        Nat.find_greatest add_roth_number
+    add_roth_number-empty = refl
+
+    pub mul_roth_number-empty : ⦃mα : Monoid α⦄ → ⟦ mul_roth_number {α = α} ⟧ ∅ ≡ 0
+    mul_roth_number-empty =
+        Nat.eq-zero_of_le-zero (le_trans (mul_roth_number-le ∅) (le_of_eq Finset.card-empty))
+
+    pub mul_roth_number-singleton : ⦃mα : Monoid α⦄ (a : α) → ⟦ mul_roth_number {α = α} ⟧ ｛ a ｝ᶠ ≡ 1
+    unfolding Finset.card Multiset.card Multiset.cons Multiset.zero
+    mul_roth_number-singleton a =
+        ThreeGpFree.mul_roth_number-eq (rw (Finset.coe-singleton a) (ThreeGpFree.singleton a))
+
+    pub add_roth_number-singleton :
+        ⦃mα : AddMonoid α⦄ (a : α) → ⟦ add_roth_number {α = α} ⟧ ｛ a ｝ᶠ ≡ 1
+    unfolding Finset.card Multiset.card Multiset.cons Multiset.zero
+    add_roth_number-singleton a =
+        ThreeApFree.add_roth_number-eq (rw (Finset.coe-singleton a) (ThreeApFree.singleton a))
+
+    pub add_roth_number-union-le : ⦃mα : AddMonoid α⦄ (s t : Finset α)
+        → ⟦ add_roth_number {α = α} ⟧ (s ∪ t)
+          ≤ ⟦ add_roth_number {α = α} ⟧ s + ⟦ add_roth_number {α = α} ⟧ t
+    add_roth_number-union-le s t = obtain (add_roth_number_spec (s ∪ t)) λ u' (hus, (hcard, hu)).
+        rw (← hcard, ← Finset.inter-eq_left.1 hus, Finset.inter-union_distrib_left)
+          (le_trans (Finset.card-union-le _ _) (
+            add-le-add
+              (ThreeApFree.le-add_roth_number
+                (ThreeApFree.mono (Finset.coe-subset.1 (Finset.inter-subset_left {s₂ = s})) hu)
+                Finset.inter-subset_right)
+              (ThreeApFree.le-add_roth_number
+                (ThreeApFree.mono (Finset.coe-subset.1 (Finset.inter-subset_left {s₂ = t})) hu)
+                Finset.inter-subset_right)))
+
+    pub mul_roth_number-union-le : ⦃mα : Monoid α⦄ (s t : Finset α)
+        → ⟦ mul_roth_number {α = α} ⟧ (s ∪ t)
+          ≤ ⟦ mul_roth_number {α = α} ⟧ s + ⟦ mul_roth_number {α = α} ⟧ t
+    mul_roth_number-union-le s t = obtain (mul_roth_number_spec (s ∪ t)) λ u' (hus, (hcard, hu)).
+        rw (← hcard, ← Finset.inter-eq_left.1 hus, Finset.inter-union_distrib_left)
+          (le_trans (Finset.card-union-le _ _) (
+            add-le-add
+              (ThreeGpFree.le-mul_roth_number
+                (ThreeGpFree.mono (Finset.coe-subset.1 (Finset.inter-subset_left {s₂ = s})) hu)
+                Finset.inter-subset_right)
+              (ThreeGpFree.le-mul_roth_number
+                (ThreeGpFree.mono (Finset.coe-subset.1 (Finset.inter-subset_left {s₂ = t})) hu)
+                Finset.inter-subset_right)))
+
+  mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄ where
+    pub le-mul_roth_number-product :
+        ⦃mα : Monoid α⦄ ⦃dβ : DecidableEq β⦄ ⦃mβ : Monoid β⦄ (s : Finset α) (t : Finset β)
+        → ⟦ mul_roth_number {α = α} ⟧ s * ⟦ mul_roth_number {α = β} ⟧ t
+          ≤ ⟦ mul_roth_number {α = α × β} ⟧ (s ×ˢᶠ t)
+    le-mul_roth_number-product s t = obtain (mul_roth_number_spec s) λ u' (hus, (hucard, hu)).
+        obtain (mul_roth_number_spec t) λ v' (hvt, (hvcard, hv)).
+          rw (← hucard, ← hvcard, ← Finset.card-product u' v')
+            (ThreeGpFree.le-mul_roth_number (rw (Finset.coe-product u' v') (ThreeGpFree.prod hu hv))
+              (Finset.product-subset-product hus hvt))
+
+    pub le-add_roth_number-product :
+        ⦃mα : AddMonoid α⦄ ⦃dβ : DecidableEq β⦄ ⦃mβ : AddMonoid β⦄ (s : Finset α) (t : Finset β)
+        → ⟦ add_roth_number {α = α} ⟧ s * ⟦ add_roth_number {α = β} ⟧ t
+          ≤ ⟦ add_roth_number {α = α × β} ⟧ (s ×ˢᶠ t)
+    le-add_roth_number-product s t = obtain (add_roth_number_spec s) λ u' (hus, (hucard, hu)).
+        obtain (add_roth_number_spec t) λ v' (hvt, (hvcard, hv)).
+          rw (← hucard, ← hvcard, ← Finset.card-product u' v')
+            (ThreeApFree.le-add_roth_number (rw (Finset.coe-product u' v') (ThreeApFree.prod hu hv))
+              (Finset.product-subset-product hus hvt))
+
+  mod _ ⦃dα : DecidableEq α⦄ where
+    pub mul_roth_number-lt_of_forall_not-ThreeGpFree :
+        ⦃mα : Monoid α⦄ {s : Finset α} {n : ℕ}
+        (h : (t : Finset α) → t ∈ Finset.powerset_card n s → ¬ ThreeGpFree ⟦ t ⟧)
+        → ⟦ mul_roth_number {α = α} ⟧ s < n
+    mul_roth_number-lt_of_forall_not-ThreeGpFree {s} h =
+        obtain (mul_roth_number_spec s) λ t (hts, (hcard, ht)). rw (← hcard) (
+          not-le.0 λ hn. obtain (Finset.exists_subset-card-eq hn) λ u' (hut, hu).
+            h u' (Finset.mem-powerset_card.1 (le_trans hut hts, hu))
+              (ThreeGpFree.mono (Finset.coe-subset.1 hut) ht))
+
+    pub add_roth_number-lt_of_forall_not-ThreeApFree :
+        ⦃mα : AddMonoid α⦄ {s : Finset α} {n : ℕ}
+        (h : (t : Finset α) → t ∈ Finset.powerset_card n s → ¬ ThreeApFree ⟦ t ⟧)
+        → ⟦ add_roth_number {α = α} ⟧ s < n
+    add_roth_number-lt_of_forall_not-ThreeApFree {s} h =
+        obtain (add_roth_number_spec s) λ t (hts, (hcard, ht)). rw (← hcard) (
+          not-le.0 λ hn. obtain (Finset.exists_subset-card-eq hn) λ u' (hut, hu).
+            h u' (Finset.mem-powerset_card.1 (le_trans hut hts, hu))
+              (ThreeApFree.mono (Finset.coe-subset.1 hut) ht))
+
+pub mod IsMulFreimanHom where
+  -- Arithmetic progressions can be pushed forward along bijective 2-Freiman homs.
+  pub mul_roth_number_mono {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄
+      ⦃mα : CommMonoid α⦄ ⦃mβ : CommMonoid β⦄ ⦃dβ : DecidableEq β⦄ {A : Finset α} {B : Finset β}
+      {f : α → β} (hf : IsMulFreimanHom 2 ⟦ A ⟧ ⟦ B ⟧ f) (hf' : BijOn f ⟦ A ⟧ ⟦ B ⟧)
+      → ⟦ mul_roth_number {α = β} ⟧ B ≤ ⟦ mul_roth_number {α = α} ⟧ A
+  unfolding SurjOnᵖ ◌≤ᵖ◌
+  mul_roth_number_mono {A} {B} {f} hf hf' = obtain (mul_roth_number_spec B) λ s (hB, (c, hs)).
+      let b = BijOn.surj_on hf' in
+      let k = Finset.coe-subset.1 hB in
+      let r = Finset.coe-subset.1 Finset.Subset.rfl in
+      let h = MapsTo.image-subset (MapsTo.mono (SurjOn.MapsTo-inv_fun_on b) k r) in
+      let g = SurjOn.mono r k b in
+      rw (← c,
+          ← Finset.card-image_of_InjOn
+            (InjOn.mono (dec g) (Function.inv_fun_on-InjOn-image f ⟦ A ⟧)))
+        (ThreeGpFree.le-mul_roth_number
+          (rw Finset.coe-image (
+            three_gp_free (subset h hf (BijOn.maps_to (SurjOn.BijOn-subset g)))
+              (InjOn.mono h (BijOn.inj_on hf')) hs))
+          (Finset.coe-subset.0 (rw (← Finset.coe-image) at h)))
+
+pub mod IsAddFreimanHom where
+  -- Arithmetic progressions can be pushed forward along bijective 2-Freiman homs.
+  pub add_roth_number_mono {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃dβ : DecidableEq β⦄ {A : Finset α}
+      {B : Finset β} {f : α → β} (hf : IsAddFreimanHom 2 ⟦ A ⟧ ⟦ B ⟧ f) (hf' : BijOn f ⟦ A ⟧ ⟦ B ⟧)
+      → ⟦ add_roth_number {α = β} ⟧ B ≤ ⟦ add_roth_number {α = α} ⟧ A
+  unfolding SurjOnᵖ ◌≤ᵖ◌
+  add_roth_number_mono {A} {B} {f} hf hf' = obtain (add_roth_number_spec B) λ s (hB, (c, hs)).
+      let b = BijOn.surj_on hf' in
+      let k = Finset.coe-subset.1 hB in
+      let r = Finset.coe-subset.1 Finset.Subset.rfl in
+      let h = MapsTo.image-subset (MapsTo.mono (SurjOn.MapsTo-inv_fun_on b) k r) in
+      let g = SurjOn.mono r k b in
+      rw (← c,
+          ← Finset.card-image_of_InjOn
+            (InjOn.mono (dec g) (Function.inv_fun_on-InjOn-image f ⟦ A ⟧)))
+        (ThreeApFree.le-add_roth_number
+          (rw Finset.coe-image (
+            three_ap_free (subset h hf (BijOn.maps_to (SurjOn.BijOn-subset g)))
+              (InjOn.mono h (BijOn.inj_on hf')) hs))
+          (Finset.coe-subset.0 (rw (← Finset.coe-image) at h)))
+
+pub mod IsMulFreimanIso where
+  -- Arithmetic progressions are preserved under 2-Freiman isos.
+  pub mul_roth_number_congr {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄
+      ⦃mα : CommMonoid α⦄ ⦃mβ : CommMonoid β⦄ ⦃dβ : DecidableEq β⦄ {A : Finset α} {B : Finset β}
+      {f : α → β} (hf : IsMulFreimanIso 2 ⟦ A ⟧ ⟦ B ⟧ f)
+      → ⟦ mul_roth_number {α = α} ⟧ A ≡ ⟦ mul_roth_number {α = β} ⟧ B
+  mul_roth_number_congr {A} {f} hf =
+      le_antisymm
+        (obtain (mul_roth_number_spec A) λ s (hsA, (hcard, hs)).
+          let hs_a' : ⟦ s ⟧ ⊆ ⟦ A ⟧ = Finset.coe-subset.1 hsA in
+          let hfs : InjOn f ⟦ s ⟧ = InjOn.mono hs_a' (BijOn.inj_on (bij_on hf)) in
+          let th : ThreeGpFree ⟦ Finset.image f s ⟧ =
+            rw Finset.coe-image
+              ((ThreeGpFree-congr (subset hs_a' hf (InjOn.BijOn-image hfs))).0 hs) in
+          rw (← hcard, ← Finset.card-image_of_InjOn hfs)
+            (ThreeGpFree.le-mul_roth_number th (
+              Finset.coe-subset.0 (
+                rw Finset.coe-image (
+                  MapsTo.image-subset (
+                    MapsTo.mono (BijOn.maps_to (bij_on hf)) hs_a'
+                      (Finset.coe-subset.1 Finset.Subset.rfl)))))))
+        (IsMulFreimanHom.mul_roth_number_mono (is_mul_freiman_hom hf) (bij_on hf))
+
+pub mod IsAddFreimanIso where
+  -- Arithmetic progressions are preserved under 2-Freiman isos.
+  pub add_roth_number_congr {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃dβ : DecidableEq β⦄ {A : Finset α}
+      {B : Finset β} {f : α → β} (hf : IsAddFreimanIso 2 ⟦ A ⟧ ⟦ B ⟧ f)
+      → ⟦ add_roth_number {α = α} ⟧ A ≡ ⟦ add_roth_number {α = β} ⟧ B
+  add_roth_number_congr {A} {f} hf =
+      le_antisymm
+        (obtain (add_roth_number_spec A) λ s (hsA, (hcard, hs)).
+          let hs_a' : ⟦ s ⟧ ⊆ ⟦ A ⟧ = Finset.coe-subset.1 hsA in
+          let hfs : InjOn f ⟦ s ⟧ = InjOn.mono hs_a' (BijOn.inj_on (bij_on hf)) in
+          let th : ThreeApFree ⟦ Finset.image f s ⟧ =
+            rw Finset.coe-image
+              ((ThreeApFree-congr (subset hs_a' hf (InjOn.BijOn-image hfs))).0 hs) in
+          rw (← hcard, ← Finset.card-image_of_InjOn hfs)
+            (ThreeApFree.le-add_roth_number th (
+              Finset.coe-subset.0 (
+                rw Finset.coe-image (
+                  MapsTo.image-subset (
+                    MapsTo.mono (BijOn.maps_to (bij_on hf)) hs_a'
+                      (Finset.coe-subset.1 Finset.Subset.rfl)))))))
+        (IsAddFreimanHom.add_roth_number_mono (is_add_freiman_hom hf) (bij_on hf))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  pub add_roth_number-map-add_left : ⦃mα : AddCancelCommMonoid α⦄ (s : Finset α) (a : α)
+      → ⟦ add_roth_number {α = α} ⟧ (Finset.map (add_left_embedding a) s)
+        ≡ ⟦ add_roth_number {α = α} ⟧ s
+  unfolding DFunLike.coe add_left_embedding
+  add_roth_number-map-add_left s a =
+      le_antisymm
+        (obtain (add_roth_number_spec (Finset.map (add_left_embedding a) s))
+          λ u' (hus, (hcard, hu)). obtain (Finset.subset-map_iff.0 hus) λ w (hws, e).
+            let h : ThreeApFree (a +ᵥ ⟦ w ⟧) = rw (e, Finset.coe-map) at hu in
+            rw (← hcard, e, Finset.card-map)
+              (ThreeApFree.le-add_roth_number (three_ap_free-vadd-Set.0 h) hws))
+        (obtain (add_roth_number_spec s) λ u' (hus, (hcard, hu)).
+          let h : ThreeApFree ⟦ Finset.map (add_left_embedding a) u' ⟧ =
+            rw (Finset.coe-map _ u') (ThreeApFree.vadd-Set hu) in
+          rw (← hcard, ← Finset.card-map (add_left_embedding a))
+            (ThreeApFree.le-add_roth_number h (Finset.map-subset-map.1 hus)))
+
+  pub mul_roth_number-map-mul_left : ⦃mα : CancelCommMonoid α⦄ (s : Finset α) (a : α)
+      → ⟦ mul_roth_number {α = α} ⟧ (Finset.map (mul_left_embedding a) s)
+        ≡ ⟦ mul_roth_number {α = α} ⟧ s
+  unfolding DFunLike.coe mul_left_embedding
+  mul_roth_number-map-mul_left s a =
+      le_antisymm
+        (obtain (mul_roth_number_spec (Finset.map (mul_left_embedding a) s))
+          λ u' (hus, (hcard, hu)). obtain (Finset.subset-map_iff.0 hus) λ w (hws, e).
+            let h : ThreeGpFree (a • ⟦ w ⟧) = rw (e, Finset.coe-map) at hu in
+            rw (← hcard, e, Finset.card-map)
+              (ThreeGpFree.le-mul_roth_number (three_gp_free-smul-Set.0 h) hws))
+        (obtain (mul_roth_number_spec s) λ u' (hus, (hcard, hu)).
+          let h : ThreeGpFree ⟦ Finset.map (mul_left_embedding a) u' ⟧ =
+            rw (Finset.coe-map _ u') (ThreeGpFree.smul-Set hu) in
+          rw (← hcard, ← Finset.card-map (mul_left_embedding a))
+            (ThreeGpFree.le-mul_roth_number h (Finset.map-subset-map.1 hus)))
+
+  pub add_roth_number-map-add_right : ⦃mα : AddCancelCommMonoid α⦄ (s : Finset α) (a : α)
+      → ⟦ add_roth_number {α = α} ⟧ (Finset.map (add_right_embedding a) s)
+        ≡ ⟦ add_roth_number {α = α} ⟧ s
+  add_roth_number-map-add_right s a =
+      ap (λ e. ⟦ add_roth_number {α = α} ⟧ (Finset.map e s))
+        (sym (add_left_embedding-eq-add_right_embedding a))
+      ∙ add_roth_number-map-add_left s a
+
+  pub mul_roth_number-map-mul_right : ⦃mα : CancelCommMonoid α⦄ (s : Finset α) (a : α)
+      → ⟦ mul_roth_number {α = α} ⟧ (Finset.map (mul_right_embedding a) s)
+        ≡ ⟦ mul_roth_number {α = α} ⟧ s
+  mul_roth_number-map-mul_right s a =
+      rw (← mul_left_embedding-eq-mul_right_embedding a) (mul_roth_number-map-mul_left s a)
+
+-- The Roth number of a natural `N` is the largest integer `m` for which there is a subset of
+-- `range N` of size `m` with no arithmetic progression of length 3.
+-- Trivially, `roth_number_nat N ≤ N`, but Roth's theorem (proved in 1953) shows that
+-- roth_number_nat N = o(N) and the construction by Behrend gives a lower bound of the form
+-- `N * exp (- C sqrt (log N)) ≤ roth_number_nat N`.
+-- A significant refinement of Roth's theorem by Bloom and Sisask announced in 2020 gives
+-- roth_number_nat N = O(N / (log N)^(1+c)) for an absolute constant `c`.
+unfoldable pub roth_number_nat : ℕ →o ℕ
+roth_number_nat = record {
+  to_fun = λ n. ⟦ add_roth_number {α = ℕ} ⟧ (Finset.range n);
+  monotone'' = Monotone.comp (OrderHom.mono (add_roth_number {α = ℕ})) Finset.range_mono;
+}
+
+pub roth_number_nat_def :
+    (n : ℕ) → ⟦ roth_number_nat ⟧ n ≡ ⟦ add_roth_number {α = ℕ} ⟧ (Finset.range n)
+unfolding DFunLike.coe roth_number_nat
+roth_number_nat_def n = refl
+
+pub roth_number_nat-le : (N : ℕ) → ⟦ roth_number_nat ⟧ N ≤ N
+unfolding DFunLike.coe roth_number_nat
+roth_number_nat-le N = le_trans (add_roth_number-le _) (le_of_eq (Finset.card-range N))
+
+pub roth_number_nat_spec : (n : ℕ)
+    → ∃ λ (t : Finset ℕ). t ⊆ Finset.range n × (♯ t ≡ ⟦ roth_number_nat ⟧ n × ThreeApFree ⟦ t ⟧)
+unfolding DFunLike.coe roth_number_nat
+roth_number_nat_spec n = add_roth_number_spec _
+
+pub mod ThreeApFree where
+  -- A verbose specialization of `le-add_roth_number`, sometimes convenient in
+  -- practice.
+  pub le-roth_number_nat :
+      {k n : ℕ} (s : Finset ℕ) (hs : ThreeApFree ⟦ s ⟧) (hsn : (x : ℕ) → x ∈ s → x < n)
+      (hsk : ♯ s ≡ k)
+      → k ≤ ⟦ roth_number_nat ⟧ n
+  unfolding DFunLike.coe roth_number_nat ◌≤ᵖ◌
+  le-roth_number_nat {n} s hs hsn hsk =
+      le_trans {α = ℕ} (ge_of_eq hsk) (le-add_roth_number hs (enc f))
     where
-      p1 : (X : ℝ) → 𝟘 ≤ X → 𝟘 < X + 𝟙
-      p1 X h = linarith (over_field ℝ ⨾ h) (reify terms) found tt
+      f : (x : ℕ) → x ∈ s → x ∈ Finset.range n
+      f x hx = Finset.mem-range.1 (hsn x hx)
 
-      p2 : (M D X Y : ℝ) → X ≡ M * (D - 𝟙) ^ₙ 2 → Y ≡ M * D ^ₙ 2 → 𝟙 ≤ M → 𝟙 ≤ D → X + 𝟙 ≤ Y
-      p2 M D X Y e1 e2 hM hD =
-          linarith (over_field ℝ ⨾ e1 ⨾ e2 ⨾ hM ⨾ hD ⨾ hM ✕ hD) (reify terms) found tt
+-- The Roth number is a subadditive function. Note that by Fekete's lemma this shows that
+-- the limit `roth_number_nat N / N` exists, but Roth's theorem gives the stronger result that this
+-- limit is actually `0`.
+pub roth_number_nat-add-le :
+    (M N : ℕ) → ⟦ roth_number_nat ⟧ (M + N) ≤ ⟦ roth_number_nat ⟧ M + ⟦ roth_number_nat ⟧ N
+unfolding DFunLike.coe roth_number_nat
+roth_number_nat-add-le M N =
+    rw (Finset.range-add-eq-union, ← add_roth_number-map-add_left (Finset.range N) M)
+      (add_roth_number-union-le _ _)
 
-      go : (a b : ℕ) (c : ℝ)
-          → ℕ↑ (b ^ a) / (ℕ↑ (a * (b - 1) ^ₙ 2) + 𝟙) ≤ c
-          → 𝟘 ≤ c
-          → ℕ↑ (b ^ a) / ℕ↑ (a * b ^ₙ 2) ≤ c
-      go zero b c h h0 =
-          rw (Nat.cast-mul {α = ℝ}, Nat.cast-zero {R = ℝ}, zero-mul {M₀ = ℝ}, div-zero {G₀ = ℝ}) h0
-      go (suc a) zero c h h0 =
-          let z : suc a * 0 ≡ 0 = omega nat_arith in
-          let e : ℕ↑ {R = ℝ} (suc a * zero ^ₙ 2) ≡ 𝟘 = ap (Nat.cast {R = ℝ}) z ∙ Nat.cast-zero in
-          rw (e, div-zero {G₀ = ℝ}) h0
-      go (suc a) (suc b) c h h0 =
-          let hn1 : 1 ≤ suc a = omega nat_arith in
-          let hd1 : 1 ≤ suc b = omega nat_arith in
-          let hM : 𝟙 ≤ ℕ↑ (suc a) = rw Nat.cast-one at ((Nat.cast-le {α = ℝ}).1 hn1) in
-          let hD : 𝟙 ≤ ℕ↑ (suc b) = rw Nat.cast-one at ((Nat.cast-le {α = ℝ}).1 hd1) in
-          let c1 : ℕ↑ (suc a * (suc b - 1) ^ₙ 2) ≡ ℕ↑ (suc a) * (ℕ↑ (suc b) - 𝟙) ^ₙ 2 =
-            rw (Nat.cast-mul {α = ℝ}, Nat.cast-pow {α = ℝ}, Nat.cast-sub {R = ℝ} hd1,
-                Nat.cast-one {R = ℝ})
-              refl in
-          let c2 : ℕ↑ (suc a * suc b ^ₙ 2) ≡ ℕ↑ (suc a) * ℕ↑ (suc b) ^ₙ 2 =
-            rw (Nat.cast-mul, Nat.cast-pow) refl in
-          let pos : 𝟘 < ℕ↑ (suc a * (suc b - 1) ^ₙ 2) + 𝟙 = p1 _ (Nat.cast_nonneg _) in
-          let le : ℕ↑ (suc a * (suc b - 1) ^ₙ 2) + 𝟙 ≤ ℕ↑ (suc a * suc b ^ₙ 2) =
-            p2 _ _ _ _ c1 c2 hM hD in
-          le_trans (div-le-div_of_nonneg_left (Nat.cast_nonneg _) pos le) h
+pub roth_number_nat-zero : ⟦ roth_number_nat ⟧ 0 ≡ 0
+unfolding DFunLike.coe Finset.card Finset.range List.range List.range-loop Multiset.card
+    Multiset.of_list Multiset.range Nat.find_greatest add_roth_number roth_number_nat
+roth_number_nat-zero = refl
 
-  pub bound_aux' :
-      (n d : ℕ) → ℕ↑ {R = ℝ} (d ^ n) / ℕ↑ (n * d ^ₙ 2) ≤ ℕ↑ (⟦ roth_number_nat ⟧ ((2 * d - 1) ^ n))
-  bound_aux' n d =
-      obtain (exists_large_sphere n d)
-        λ k h. le_trans h (Nat.cast-le.1 (card-sphere-le-roth_number_nat n d k))
+pub add_roth_number-Ico :
+    (a b : ℕ) → ⟦ add_roth_number {α = ℕ} ⟧ (Finset.Ico a b) ≡ ⟦ roth_number_nat ⟧ (b - a)
+unfolding DFunLike.coe add_left_embedding roth_number_nat
+add_roth_number-Ico a b =
+    or_elim (le_total b a)
+      (λ h.
+        rw (Nat.sub-eq-zero_of_le h, Finset.Ico-eq-empty_of_le h, add_roth_number-empty)
+          (sym roth_number_nat-zero))
+      λ h. rw (← add_roth_number-map-add_left (Finset.range (b - a)) a, Finset.range-eq-Ico,
+        Finset.map-eq-image, Finset.image-add_left_Ico 0 (b - a) a, add-tsub_cancel_of_le h)
 
-  pub bound_aux : {n d : ℕ} (hd : d ≢ 0) (hn : 2 ≤ n)
-      → ℕ↑ {R = ℝ} d ^ (n - 2) / ℕ↑ n ≤ ℕ↑ (⟦ roth_number_nat ⟧ ((2 * d - 1) ^ n))
-  bound_aux {n} {d} hd hn =
-      rw (pow-sub₀ {G₀ = ℝ} (ℕ↑ d) (Nat.cast-ne-zero.1 hd) hn, ← div-eq-mul-inv {G = ℝ},
-          div-div {α = ℝ}, mul_comm {G = ℝ} (ℕ↑ {R = ℝ} d ^ₙ 2) (ℕ↑ n), ← Nat.cast-pow d 2,
-          ← Nat.cast-mul {α = ℝ} n (d ^ₙ 2), ← Nat.cast-pow d n)
-        (bound_aux' n d)
+pub mod Fin where
+  pub add_roth_number-eq-roth_number_nat : {n : ℕ} {k : Fin (n + 1)} (hkn : 2 * k.val ≤ n)
+      → ⟦ add_roth_number {α = Fin (suc n)} ⟧ (Finset.Iio k) ≡ ⟦ roth_number_nat ⟧ k.val
+  unfolding DFunLike.coe roth_number_nat
+  add_roth_number-eq-roth_number_nat {n} {k} hkn =
+      IsAddFreimanIso.add_roth_number_congr {f = λ (a : Fin (n + 1)). a.val} (
+        rw (Finset.coe-Iio k, Finset.coe-range)
+          (subst (λ z. IsAddFreimanIso 2 (Set.Iio z) (Set.Iio k.val) λ (a : Fin (n + 1)). a.val)
+            (cast-val-eq_self k) (IsAddFreimanIso-Iio two-ne-zero hkn)))
 
-  pub log-two-mul-two-le-sqrt-log-eight : Real.log (# 2) * # 2 ≤ √ (Real.log (# 8))
-  unfolding Nat.blt
-  log-two-mul-two-le-sqrt-log-eight =
-      let a : #◌ 2 ≤ 𝟙 + # 3 / # 4 + (#◌ 3 / # 4) ^ₙ 2 / # 2 =
-        by_numbers (over_field ℝ) (reify terms) tt in
-      let q : # 2 ≤ Real.exp (# 3 / # 4) =
-        le_trans a (Real.quadratic_le-exp_of_nonneg (by_numbers (over_field ℝ) (reify terms) tt)) in
-      let h : Real.log (# 2) ≤ # 3 / # 4 =
-        (Real.log-le_iff_le-exp (by_numbers (over_field ℝ) (reify terms) tt)).1 q in
-      let p : 𝟘 < Real.log (# 2) = Positivity.log-pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl in
-      let g : (Real.log (# 2) * # 2) ^ₙ 2 ≤ #◌ 3 * Real.log (# 2) =
-        linarith (over_field ℝ ⨾ p ✕ h) (reify terms) found tt in
-      rw (let e : #◌ 8 ≡ ◌^◌ {β = ℕ} (#◌ 2) 3 = by_numbers (over_field ℝ) (reify terms) tt in e,
-          Real.log-pow)
-        (Real.le-sqrt_of_sq-le g)
-
-  pub two-div-one-sub-two-div-e-le-eight : # 2 / (𝟙 - # 2 / Real.exp 𝟙) ≤ # 8
-  two-div-one-sub-two-div-e-le-eight =
-      let e1 = Real.exp-pos 𝟙 in
-      let hlt : # 16 / # 6 ≤ Real.exp 𝟙 =
-        subst (λ z. z ≤ Real.exp 𝟙) sm
-          (Real.sum-le-exp_of_nonneg {x = 𝟙} (le_of_lt Linarith.zero-lt-one) 4) in
-      let h5 : # 16 / Real.exp 𝟙 ≤ # 6 = (div-le_iff₀ e1).1 (
-        rw (mul_comm (# 6) (Real.exp 𝟙)) (
-          (div-le_iff₀
-              (NormNum.IsNat.lt-true (NormNum.IsNat.of_nat ℝ Nat.cast-zero) (isn 6) refl)).0
-            hlt)) in
-      let e16 : Path ℝ (# 8 * # 2) (# 16) = by_ring (reify terms) tt in
-      fin (# 2 / Real.exp 𝟙) ((div-lt-one e1).1 (lt_of_lt_of_le two_lt hlt))
-        (rw (mul-div_assoc' (# 8) (# 2) (Real.exp 𝟙), e16) h5)
+  pub add_roth_number-le-roth_number_nat : {n : ℕ} (k : Fin (n + 1))
+      → ⟦ add_roth_number {α = Fin (suc n)} ⟧ (Finset.Iio k) ≤ ⟦ roth_number_nat ⟧ k.val
+  unfolding DFunLike.coe MapsToᵖ Set Set.Iio Set.Subsetᵖ Set.image SurjOnᵖ roth_number_nat ◌∈ᵖ◌ ◌≤ᵖ◌
+  add_roth_number-le-roth_number_nat {n} k =
+      let instance i = s in
+      IsAddFreimanHom.add_roth_number_mono
+        (AddHomClass.is_add_freiman_hom (Nat.cast_ring_hom (Fin (suc n))) (BijOn.maps_to h)) h
     where
-      f1 : 1 ! ≡ 1
-      f1 = Nat.factorial-succ 0 ∙ ap (1 *◌) Nat.factorial-zero
+      s : Semiring (Fin (suc n))
+      s = mathlib.Algebra.Ring.Defs.CommSemiring-to_semiring
 
-      f2 : 2 ! ≡ 2
-      f2 = Nat.factorial-succ 1 ∙ ap (2 *◌) f1
+      r : NonAssocSemiring (Fin (suc n))
+      r = Semiring.to_non_assoc_semiring ⦃i = s⦄
 
-      f3 : 3 ! ≡ 6
-      f3 = Nat.factorial-succ 2 ∙ ap (3 *◌) f2
+      e : ℕ↑ k.val ≡ k
+      e = cast-val-eq_self k
 
-      ident : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃zK : CharZero K⦄
-          → Path K
-              (𝟘
-                + ◌^◌ {β = ℕ} 𝟙 0 / ℕ↑ 1
-                + ◌^◌ {β = ℕ} 𝟙 1 / ℕ↑ 1
-                + ◌^◌ {β = ℕ} 𝟙 2 / ℕ↑ 2
-                + ◌^◌ {β = ℕ} 𝟙 3 / ℕ↑ 6)
-              (# 16 / # 6)
-      ident = by_field (reify terms) tt
+      a : (x : ℕ) → x < k.val → ℕ↑ x < k
+      a x hx = subst (λ y. ℕ↑ x < y) e (nat_cast-StrictMono (is_le k) hx)
 
-      sm : ∑∈ (Finset.range 4) (λ i. 𝟙 {α = ℝ} ^ i / ℕ↑ (i !)) ≡ # 16 / # 6
-      sm =
-          rw (Finset.sum-range-succ, Finset.sum-range-succ, Finset.sum-range-succ,
-              Finset.sum-range-succ, Finset.sum-range-zero, Nat.factorial-zero, f1, f2, f3)
-            (ident {K = ℝ})
-
-      isn : (n : ℕ) → NormNum.IsNat {α = ℝ} (ℕ↑ n) n
-      isn n = NormNum.IsNat.of_nat ℝ refl
-
-      two_lt : ◌<◌ {α = ℝ} (# 2) (# 16 / # 6)
-      two_lt =
-          NormNum.IsNnRat.lt-true {na = 2} {nb = 16} {da = 1} {db = 6}
-            (NormNum.IsNat.to_IsNnRat (isn 2))
-            (NormNum.IsNnRat.div (
-              NormNum.IsNnRat.mul {nc = 16} {dc = 6} {k = 1} refl
-                (NormNum.IsNat.to_IsNnRat (isn 16))
-                (NormNum.IsNnRat.inv-pos {n = 5} (NormNum.IsNat.to_IsNnRat (isn 6))) refl refl))
-            refl
-
-      fin : (y : ℝ) → y < 𝟙 → # 8 * y ≤ # 6 → # 2 / (𝟙 - y) ≤ # 8
-      fin y h h6 =
-          let e6 : Path ℝ (# 6) (# 8 - # 2) = by_ring (reify terms) tt in
-          (div-le_iff₀ (
-              (sub-pos
-                  ⦃arsmα = AddLeftStrictMono.to_add_right_strict_mono {α = ℝ}
-                    ⦃alsmα = Unbundled.add_left_strict_mono_of_add_left_reflect_le ℝ
-                      ⦃alrlN = IsOrderedCancelAddMonoid.to_add_left_reflect_le {α = ℝ}
-                        ⦃ocamα = mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing-to_is_ordered_cancel_add_monoid
-                          {R = ℝ}⦄⦄⦄⦄).1
-                h)).1
-            (rw (mul-sub, mul-one) (le-sub_comm.0 (rw e6 at h6)))
-
-  pub le-sqrt-log : (N : ℕ) (hN : 4096 ≤ N)
-      → Real.log (# 2 / (𝟙 - # 2 / Real.exp 𝟙)) * (# 69 / # 50) ≤ √ (Real.log (ℕ↑ N))
-  unfolding Nat.pow
-  le-sqrt-log N hN =
-      le_trans (mul-le-mul_of_nonneg_right l1 (le_of_lt (div-pos (pos 69 refl) (pos 50 refl))))
-        (le_trans (Real.le-sqrt_of_sq-le hsq) (Monotone.unfold Real.sqrt-Monotone _ _ hl_n))
-    where
-      pos : (n : ℕ) → Nat.ble 1 n ≡ true → 𝟘 {α = ℝ} < ℕ↑ n
-      pos n = Positivity.pos_of_IsNat (NormNum.IsNat.nat_cast n n (NormNum.IsNat.raw_refl n))
-
-      hpos : 𝟘 < 𝟙 - # 2 / Real.exp 𝟙
-      hpos =
-          linarith (over_ring ℝ ⨾ (div-lt-one (Real.exp-pos 𝟙)).1 Real.exp-one-gt-two) (reify terms)
-            found tt
-
-      l1 : Real.log (# 2 / (𝟙 - # 2 / Real.exp 𝟙)) ≤ ℕ↑ 3 * Real.log (# 2)
-      l1 =
-          subst (λ y. Real.log (# 2 / (𝟙 - # 2 / Real.exp 𝟙)) ≤ y) (Real.log-pow (# 2) 3)
-            (subst (λ y. Real.log (# 2 / (𝟙 - # 2 / Real.exp 𝟙)) ≤ Real.log y) (Nat.cast-pow 2 3)
-              (Real.log-le-log (div-pos (pos 2 refl) hpos) two-div-one-sub-two-div-e-le-eight))
-
-      sci : (m : ℕ) → OfScientific-of_scientific {α = ℝ} m true 10 ≡ ℕ↑ m / ℕ↑ 10 ^ₙ 10
-      sci m =
-          let t = ◌^◌ {β = ℕ} 10 10 in
-          let s = Semifield.to_division_semiring ⦃i = NnRat.semifield⦄ in
-          NormNum.IsNnRat.to_eq {n = m} {d = t}
-            (NormNum.IsNnRat.of_scientific_of_true (NormNum.IsNnRat.nnrat_cast (
-                NormNum.IsNnRat.div_nat (NormNum.IsNat.raw_refl m) (NormNum.IsNat.raw_refl t) (
-                  NormNum.IsNnRat.div ⦃sα = s⦄ (
-                    NormNum.IsNnRat.mul ⦃sα = _⦄ {nc = m} {dc = t} {k = 1} refl
-                      (NormNum.IsNat.to_IsNnRat ⦃sα = _⦄
-                        (NormNum.IsNat.nat_cast ⦃mR = _⦄ m m (NormNum.IsNat.raw_refl m)))
-                      (NormNum.IsNnRat.inv-pos ⦃sα = s⦄ ⦃czα = NnRat.char_zero⦄ (
-                        NormNum.IsNat.to_IsNnRat ⦃sα = _⦄
-                          (NormNum.IsNat.nat_cast ⦃mR = _⦄ t t (NormNum.IsNat.raw_refl t))))
-                      (mul-one {M = ℕ} m ∙ sym (one-mul {M = ℕ} m)) refl)))))
-            refl (Nat.cast-pow 10 10)
-
-      n10 : ℕ↑ 10 ^ₙ 10 ≢ 𝟘 {α = ℝ}
-      n10 = ne_of_gt (pow-pos (pos 10 refl) 10)
-
-      h7 : # 10 * Real.log (# 2) < # 7
-      h7 =
-          linarith
-            (over_ring ℝ
-              ⨾ subst (λ c. Real.log (# 2) < c) (sci 6931471808) Real.log-two-lt-d9
-              ⨾ mul-div_cancel₀ (ℕ↑ 6931471808) n10)
-            (reify terms) found tt
-
-      h0 : 𝟘 < Real.log (# 2)
-      h0 =
-          linarith
-            (over_ring ℝ
-              ⨾ subst (λ c. c < Real.log (# 2)) (sci 6931471803) Real.log-two-gt-d9
-              ⨾ mul-div_cancel₀ (ℕ↑ 6931471803) n10)
-            (reify terms) found tt
-
-      hA : ◌≤◌ {α = ℝ} ((ℕ↑ 3 * (# 69 / # 50)) ^ₙ 2 * # 7) (# 120)
-      hA =
-          linarith
-            (over_ring ℝ ⨾ ap (λ (x : ℝ). x ^ₙ 2) (mul-div_cancel₀ (# 69) (ne_of_gt (pos 50 refl))))
-            (reify terms) found tt
-
-      hsq : (ℕ↑ 3 * Real.log (# 2) * (# 69 / # 50)) ^ₙ 2 ≤ ℕ↑ 12 * Real.log (# 2)
-      hsq =
-          linarith (over_ring ℝ ⨾ hA ✕ square (Real.log (# 2)) ⨾ h0 ✕ h7 ⨾ h0) (reify terms) found
-            tt
-
-      hl_n : ℕ↑ 12 * Real.log (# 2) ≤ Real.log (ℕ↑ N)
-      hl_n =
-          subst (λ y. y ≤ Real.log (ℕ↑ N)) (Real.log-pow (# 2) 12)
-            (Real.log-le-log (pow-pos (pos 2 refl) 12)
-              (subst (λ y. y ≤ ℕ↑ N) (Nat.cast-pow 2 12) ((Nat.cast-le {α = ℝ}).1 hN)))
-
-  pub exp-neg-two-mul-le :
-      {x : ℝ} (hx : 𝟘 < x) → Real.exp (-# 2 * x) < Real.exp (# 2 - ℕ↑ ⌈ x ⌉₊) / ℕ↑ ⌈ x ⌉₊
-  exp-neg-two-mul-le {x} hx =
-      let instance k = NeZero.char_zero_one {M = ℝ} in
-      let h₁ = Nat.ceil-lt-add-one (le_of_lt hx) in
-      let p : 𝟘 < x + 𝟙 = P x hx in
-      let A : Real.exp (- # 2 * x) ≤ Real.exp (𝟙 - x) / (x + 𝟙) = (le-div_iff₀ p).1 (
-        (le-div_iff₀' (Real.exp-pos _)).0 (
-          rw (← Real.exp-sub, E x)
-            (le_trans (le-add_of_nonneg_right zero-le-one) (Real.add-one-le-exp (x + 𝟙))))) in
-      let B : Real.exp (𝟙 - x) / (x + 𝟙) ≤ Real.exp (# 2 - ℕ↑ ⌈ x ⌉₊) / (x + 𝟙) =
-        div-le-div_of_nonneg_right (Monotone.unfold Real.exp-Monotone _ _ (H _ x h₁))
-          (le_of_lt p) in
-      lt_of_le_of_lt (le_trans A B) (
-        div-lt-div_of_pos_left (Real.exp-pos _) ((Nat.cast-pos').1 (Positivity.Nat-ceil-pos hx)) h₁)
-    where
-      H :
-          {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄
-          ⦃sK : IsStrictOrderedRing K⦄ (c y : K)
-          → c < y + 𝟙
-          → 𝟙 - y ≤ # 2 - c
-      H {K} c y h = linarith (over_field K ⨾ h) (reify terms) found tt
-
-      P :
-          {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄
-          ⦃sK : IsStrictOrderedRing K⦄ (y : K)
-          → 𝟘 < y
-          → 𝟘 < y + 𝟙
-      P {K} y h = linarith (over_field K ⨾ h) (reify terms) found tt
-
-      E : (y : ℝ) → 𝟙 - y - - # 2 * y ≡ y + 𝟙
-      E y = by_ring (reify terms) tt
-
-  pub div-lt-floor :
-      {x : ℝ} (hx : # 2 / (𝟙 - # 2 / Real.exp 𝟙) ≤ x) → x / Real.exp 𝟙 < ℕ↑ ⌊ x / # 2 ⌋₊
-  div-lt-floor {x} hx =
-      let instance j = of_nat_at_least_two {R = ℝ} {n = 2} in
-      let instance k = CharZero.NeZero-two {R = ℝ} in
-      let instance l = NeZero.char_zero_one {M = ℝ} in
-      lt_of_le_of_lt
-        (le-sub_comm.1 (
-          rw (div-eq-mul-one-div x (# 2), div-eq-mul-one-div x (Real.exp 𝟙), ← mul-sub x,
-              div-sub' {K = ℝ} two-ne-zero, ← div-eq-mul-one-div (# 2) (Real.exp 𝟙),
-              mul-div_assoc' x)
-            ((one-le-div zero-lt-two).1 (
-              (div-le_iff₀ (
-                  (sub-pos
-                      ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
-                        ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
-                          ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄).1
-                    ((div-lt-one (Real.exp-pos 𝟙)).1 Real.exp-one-gt-two))).0
-                hx))))
-        (Nat.sub-one-lt-floor (x / # 2))
-
-  pub ceil-lt-mul : {x : ℝ} (hx : # 50 / # 19 ≤ x) → ℕ↑ ⌈ x ⌉₊ < 138 ×10⁻ 2 * x
-  unfolding Int.computes
-  ceil-lt-mul hx =
-      lt_of_lt_of_le
-        (Nat.ceil-lt-add-one
-          ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-            ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-              ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
-          (ge_trans {c = 𝟘} hx (by_numbers (over_field ℝ) (reify terms) tt)))
-        (↔_mp le-sub_iff_add-le' (
-          rw (← sub-one-mul {α = ℝ} _)
-            let this : OfScientific-of_scientific {α = ℝ} 138 true 2 ≡ # 69 / # 50 =
-                simp (decimal-div ℝ) (by_field (reify terms) tt) in
-              rw (this,
-                  by_field {K = ℝ} {s = # 69 / # 50 - 𝟙} {t = (# 50 / # 19) ⁻¹} (reify terms) tt,
-                  ← div-eq-inv-mul {α = ℝ} _)
-                (↔_mpr
-                  (one-le-div {α = ℝ} {b = # 50 / # 19}
-                    (by_numbers (over_field ℝ) (reify terms) tt))
-                  hx)))
-
-  -- The (almost) optimal value of `n` in `bound_aux`.
-  unfoldable pub n_value : (N : ℕ) → ℕ
-  n_value N = ⌈ √ (Real.log (ℕ↑ N)) ⌉₊
-
-  -- The (almost) optimal value of `d` in `bound_aux`.
-  unfoldable pub d_value : (N : ℕ) → ℕ
-  d_value N = ⌊ ℕ↑ N ^ (ℕ↑ {R = ℝ} (n_value N)) ⁻¹ / ℝ# 2 ⌋₊
-
-  pub n_value-pos : {N : ℕ} (hN : 2 ≤ N) → 0 < n_value N
-  unfolding n_value
-  n_value-pos hN = Nat.ceil-pos.1 (Real.sqrt-pos.1 (Real.log-pos
-        (lt_of_lt_of_le Nat.one-lt-of_nat (Nat.cast-le.1 hN))))
-
-  pub three-le-n_value : {N : ℕ} (hN : 64 ≤ N) → 3 ≤ n_value N
-  unfolding n_value Nat.pow
-  three-le-n_value hN = (Nat.lt_iff_add-one-le {m = 2}).0 (
-      Nat.lt-ceil.1 (Real.lt-sqrt_of_sq-lt (
-        lt_of_lt_of_le h3 (
-          Real.log-le-log (Real.rpow-pos_of_pos z2 _) (
-            rw (Real.rpow-nat_cast (# 2) 6, ← Nat.cast-two {R = ℝ}, ← Nat.cast-pow {α = ℝ} 2 6)
-              (Nat.cast-le.1 hN))))))
-    where
-      key : (y z : ℕ)
-          → y ≡ 100000
-          → z ≡ 6931471803
-          → ℕ↑ {R = ℝ} 4 * (ℕ↑ {R = ℝ} y * ℕ↑ {R = ℝ} y) ≤ ℕ↑ {R = ℝ} z * ℕ↑ {R = ℝ} 6
-      key y z hy hz =
-          rw (ap (λ (t : ℕ). ℕ↑ {R = ℝ} t * ℕ↑ {R = ℝ} y) hy ∙ sym (Nat.cast-mul {α = ℝ} 100000 y),
-              ← Nat.cast-mul {α = ℝ} 4 (100000 * y), ← Nat.cast-mul {α = ℝ} z 6)
-            (Nat.cast-le.1 (omega nat_arith))
-
-      z2 : 𝟘 < #⟨ ℝ ⟩ 2
-      z2 = zero-lt-two ⦃h = NeZero.char_zero_one⦄
-
-      hsc : (m d : ℕ) → OfScientific-of_scientific {α = ℝ} m true d ≡ ℕ↑ m / ℕ↑ 10 ^ₙ d
-      hsc m d =
-          NnRatCast.of_scientific-eq-ite m true d
-          ∙ ap (ℚ≥0↑ {R = ℝ}) {y = NnRat.div_nat m (◌^◌ {β = ℕ} 10 d)} (
-              ite-eq_left {h = Bool.decidable_eq true true} (in_refl {a = true})
-                {e = ℕ↑ {R = ℚ≥0} (m * ◌^◌ {β = ℕ} 10 d)})
-          ∙ rw (NnRat.cast-div_nat {α = ℝ} m (◌^◌ {β = ℕ} 10 d), Nat.cast-pow {α = ℝ} 10 d) refl
-
-      q : (n : ℕ) → Nat.ble n 0 ≡ false → 𝟘 < ℕ↑ {R = ℝ} n
-      q n =
-          NormNum.IsNat.lt-true (NormNum.IsNat.of_nat ℝ Nat.cast-zero)
-            (NormNum.IsNat.nat_cast n n (NormNum.IsNat.raw_refl n))
-
-      h3 : ℕ↑ {R = ℝ} 2 ^ₙ 2 < Real.log (# 2 ^ ℕ↑ {R = ℝ} 6)
-      h3 = rw (Real.log-rpow z2 _) (
-          (div-lt_iff₀' (q 6 refl)).0 (
-            lt_of_lt_of_le' Real.log-two-gt-d9 (
-              rw (hsc 6931471803 10, ← Nat.cast-pow {α = ℝ} 2 2)
-                ((div-le-div_iff₀ (q 6 refl) (pow-pos (q 10 refl) 10)).1
-                  let e : ℕ↑ {R = ℝ} 10 ^ₙ 10 ≡ ℕ↑ 10 ^ₙ 5 * ℕ↑ 10 ^ₙ 5 = pow-add _ 5 5 in
-                    rw (e, ← Nat.cast-pow {α = ℝ} 10 5) (key _ 6931471803 refl refl)))))
-
-  pub d_value-pos : {N : ℕ} (hN₃ : 8 ≤ N) → 0 < d_value N
-  unfolding d_value n_value
-  d_value-pos {N} hN₃ =
-      let t : 2 ≤ 8 = omega nat_arith in
-      let t3 : 3 ≤ 8 = omega nat_arith in
-      let L = Real.log (ℕ↑ {R = ℝ} N) in
-      let n = ℕ↑ {R = ℝ} (n_value N) in
-      let hN0 : 𝟘 < ℕ↑ {R = ℝ} N =
-        (Nat.cast-pos {α = ℝ}).1 (lt_of_lt_of_le (Nat.succ-pos' {n = 7}) hN₃) in
-      let h8 : # 8 ≤ ℕ↑ {R = ℝ} N = (Nat.cast-le {α = ℝ}).1 hN₃ in
-      let h3 : # 3 ≤ ℕ↑ {R = ℝ} N = (Nat.cast-le {α = ℝ}).1 (le_trans t3 hN₃) in
-      let hm : n ≤ # 2 * √ L =
-        subst (λ (y : ℝ). n ≤ y) (sym (two-mul (√ L)))
-          (le_trans
-            (le_of_lt (
-              Nat.ceil-lt-add-one {R = ℝ}
-                ⦃alsmR = Unbundled.add_left_strict_mono_of_add_left_reflect_le ℝ
-                  ⦃alrlN = Unbundled.AddGroup.to_add_left_reflect_le⦄⦄
-                (Real.sqrt_nonneg L)))
-            ((add-le-add_iff_left ⦃alrlα = Unbundled.AddGroup.to_add_left_reflect_le⦄ (√ L)).1 (
-              Real.le-sqrt_of_sq-le (
-                subst (λ (y : ℝ). y ≤ L) (sym (one-pow {M = ℝ} 2))
-                  ((Real.le-log_iff_exp-le hN0).1
-                    (le_of_lt (lt_of_lt_of_le Real.exp-one-lt-three h3))))))) in
-      let hC : Real.log (# 2) * (# 2 * √ L) ≤ L =
-        subst (λ (y : ℝ). y ≤ L) (mul_assoc (Real.log (# 2)) (# 2) (√ L))
-          ((le-div_iff₀ (Real.sqrt-pos.1 (Real.log-pos (lt_of_lt_of_le Nat.one-lt-of_nat h8)))).0 (
-            subst (λ (y : ℝ). Real.log (# 2) * # 2 ≤ y) (sym (Real.div-sqrt {x = L}))
-              (le_trans log-two-mul-two-le-sqrt-log-eight
-                (Real.sqrt-le-sqrt (Real.log-le-log (Nat.of_nat-pos {n = 8}) h8))))) in
-      let two : 𝟘 {α = ℝ} < # 2 = zero-lt-two ⦃h = NeZero.char_zero_one⦄ in
-      let rp : 𝟘 < ℕ↑ {R = ℝ} N ^ n ⁻¹ = Real.rpow-pos_of_pos hN0 _ in
-      (Nat.floor-pos {R = ℝ}).1 (
-        (Real.log-le-log_iff (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (div-pos rp two)).0 (
-          subst (λ (y : ℝ). y ≤ Real.log (ℕ↑ {R = ℝ} N ^ n ⁻¹ / # 2)) (sym Real.log-one)
-            (subst (λ (y : ℝ). 𝟘 ≤ y)
-              (sym (
-                Real.log-div (ne_of_gt rp) (ne_of_gt two)
-                ∙ ap (λ (y : ℝ). y - Real.log (# 2))
-                    (Real.log-rpow hN0 (n ⁻¹) ∙ inv-mul-eq-div n L)))
-              (sub_nonneg.1 (
-                (le-div_iff₀ ((Nat.cast-pos {α = ℝ}).1 (n_value-pos (le_trans t hN₃)))).1
-                  (le_trans (mul-le-mul_of_nonneg_left hm (Real.log_nonneg one-le-two)) hC))))))
-
-  pub le-N : {N : ℕ} (hN : 2 ≤ N) → (2 * d_value N - 1) ^ n_value N ≤ N
-  unfolding d_value
-  le-N {N} hN =
-      let instance i = NeZero.char_zero_one {M = ℝ} in
-      le_trans (Nat.pow-le-pow_left (Nat.sub-le (2 * d_value N) 1) (n_value N))
-        let j : ℝ# 2 * ℕ↑ (d_value N) ≤ ℕ↑ N ^ ℕ↑ {R = ℝ} (n_value N) ⁻¹ =
-            (le-div_iff₀' zero-lt-two).0 (
-              Nat.floor-le (le_of_lt (
-                div-pos
-                  (Real.rpow-pos_of_pos
-                    ((Nat.cast-pos' {α = ℝ}).1 (lt_of_lt_of_le (zero-lt-two {α = ℕ}) hN)) _)
-                  zero-lt-two))) in
-          let r : (ℝ# 2 * ℕ↑ (d_value N)) ^ n_value N ≤ ℕ↑ N = rw (← Real.rpow-nat_cast) (
-            le_trans
-              (Real.rpow-le-rpow (mul_nonneg (zero-le-two {α = ℝ}) (Nat.cast_nonneg _)) j
-                (Nat.cast_nonneg _))
-              (rw (← Real.rpow-mul (Nat.cast_nonneg N),
-                  inv-mul_cancel₀ {a = ℕ↑ {R = ℝ} (n_value N)}
-                    (Nat.cast-ne-zero.1 (ne_of_gt (n_value-pos hN))),
-                  Real.rpow-one)
-                (le_refl _))) in
-          let s : ℕ↑ {R = ℝ} ((2 * d_value N) ^ n_value N) ≤ ℕ↑ N =
-            rw (Nat.cast-pow {α = ℝ} _, Nat.cast-mul {α = ℝ} _) r in
-          (Nat.cast-le {α = ℝ}).0 s
-
-  pub bound :
-      (N : ℕ) (hN : 4096 ≤ N) → ℕ↑ N ^ (ℕ↑ {R = ℝ} (n_value N)) ⁻¹ / Real.exp 𝟙 < ℕ↑ (d_value N)
-  unfolding d_value n_value Int.computes Nat.pow
-  bound N hN =
-      let D = Semifield.to_division_semiring ⦃i = NnRat.semifield⦄ in
-      let d3 : OfScientific-of_scientific {α = ℝ} 138 true 2 ≡ ℕ↑ 69 / ℕ↑ 50 =
-        NormNum.IsNnRat.to_eq
-          (NormNum.IsNnRat.of_scientific_of_true (
-            NormNum.IsNnRat.nnrat_cast {R = ℝ} (
-              NormNum.IsNnRat.div_nat {nb = suc 99} (NormNum.IsNat.raw_refl 138)
-                (NormNum.IsNat.pow {f = ◌^◌} refl (NormNum.IsNat.raw_refl 10)
-                  (NormNum.IsNat.raw_refl 2) refl)
-                (NormNum.IsNnRat.div ⦃sα = D⦄ {a = ℕ↑ 138} {b = ℕ↑ (suc 99)} (
-                  NormNum.IsNnRat.mul {f = ◌*◌} {nc = 69} {dc = 50} {k = 2} refl
-                    (NormNum.IsNat.to_IsNnRat
-                      (NormNum.IsNat.nat_cast {R = ℚ≥0} 138 138 (NormNum.IsNat.raw_refl 138)))
-                    (NormNum.IsNnRat.inv-pos ⦃sα = D⦄ ⦃czα = NnRat.char_zero⦄ (
-                      NormNum.IsNat.to_IsNnRat (
-                        NormNum.IsNat.nat_cast {R = ℚ≥0} (suc 99) (suc 99)
-                          (NormNum.IsNat.raw_refl (suc 99)))))
-                    refl refl)))))
-          refl refl in
-      let hpos : 𝟘 < 𝟙 - # 2 / Real.exp 𝟙 =
-        (sub-pos
-            ⦃arsmα = AddRightMono.to_add_right_strict_mono
-              ⦃rcaα = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
-                ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄).1
-          ((div-lt-one (Real.exp-pos 𝟙)).1 Real.exp-one-gt-two) in
-      let p = cp 4096 (omega nat_arith) in
-      let c4 : ℕ↑ {R = ℝ} 4096 ≤ ℕ↑ N = Nat.cast-le.1 hN in
-      let hNpos = lt_of_lt_of_le p c4 in
-      let l3 : 𝟙 ≤ Real.log (ℕ↑ {R = ℝ} 3) =
-        rw (Real.log-exp 𝟙) at
-          (Real.log-le-log (Real.exp-pos 𝟙) (le_of_lt Real.exp-one-lt-three)) in
-      let e7 : Real.log (ℕ↑ {R = ℝ} 2187) ≡ ℕ↑ 7 * Real.log (ℕ↑ 3) =
-        ap Real.log (Nat.cast-pow {α = ℝ} 3 7 ∙ sym (Real.rpow-nat_cast (ℕ↑ 3) 7))
-        ∙ Real.log-rpow (cp 3 (omega nat_arith)) (ℕ↑ 7) in
-      let l4 : Real.log (ℕ↑ {R = ℝ} 2187) ≤ Real.log (ℕ↑ 4096) =
-        Real.log-le-log (cp 2187 (omega nat_arith)) (Nat.cast-le.1 (omega nat_arith)) in
-      let h5019 : ℕ↑ {R = ℝ} 50 / ℕ↑ 19 ≤ √ (Real.log (ℕ↑ N)) = Real.le-sqrt_of_sq-le (
-        le_trans
-          (le_trans ((div-le_iff₀' (cp 7 (omega nat_arith))).0 (le_trans num7 l3)) (rw e7 at l4))
-          (Real.log-le-log p c4)) in
-      let s0 : ℕ↑ {R = ℝ} 0 < √ (Real.log (ℕ↑ N)) =
-        rw (Nat.cast-zero {R = ℝ})
-          (lt_of_lt_of_le (div-pos (cp 50 (omega nat_arith)) (cp 19 (omega nat_arith))) h5019) in
-      let hx : 𝟘 < ℕ↑ N ^ ℕ↑ {R = ℝ} (n_value N) ⁻¹ = Real.rpow-pos_of_pos hNpos _ in
-      div-lt-floor (
-        (Real.log-le-log_iff (div-pos (cp 2 (omega nat_arith)) hpos) hx).0 (
-          rw (Real.log-rpow hNpos) (
-            key Real.div-sqrt ((Nat.cast-pos {α = ℝ}).1 (Nat.lt-ceil.1 s0))
-              (rw d3 at (ceil-lt-mul h5019))
-              (div-pos (cp 69 (omega nat_arith)) (cp 50 (omega nat_arith))) (le-sqrt-log N hN)
-              (Real.log-nat_cast_nonneg N))))
-    where
-      cp : (n : ℕ) (h : 0 < n) → 𝟘 < ℕ↑ {R = ℝ} n
-      cp n h = Nat.cast-pos.1 h
-
-      num7 : (ℕ↑ {R = ℝ} 50 / ℕ↑ 19) ^ₙ 2 / ℕ↑ 7 ≤ 𝟙
-      num7 = by_numbers (over_field ℝ) (reify terms) tt
-
-      key :
-          {L s n c a : ℝ} (hsL : L / s ≡ s) (hn : 𝟘 < n) (hnc : n < c * s) (hc : 𝟘 < c)
-          (ha : a * c ≤ s) (hL : 𝟘 ≤ L)
-          → a ≤ n ⁻¹ * L
-      key {L} {s} {n} {c} {a} hsL hn hnc hc ha hL =
-          let h1 : a ≤ L / (c * s) =
-            rw (mul_comm c s, ← div-div L s c, hsL) ((le-div_iff₀ hc).1 ha) in
-          rw (mul_comm (n ⁻¹) L, ← div-eq-mul-inv L n)
-            (le_trans h1 (div-le-div₀ hL (le_refl L) hn (le_of_lt hnc)))
-
-  roth_lower-bound_explicit_aux : (x : ℝ) (k : ℕ) (hx : 𝟘 < x) (hk : 𝟘 < ℕ↑ {R = ℝ} k) (h2 : 2 ≤ k)
-      → (x ^ ((ℕ↑ {R = ℝ} k) ⁻¹) / Real.exp 𝟙) ^ (k - 2) / ℕ↑ k
-        ≡ x * (x ^ (- (# 2 / ℕ↑ {R = ℝ} k)) * (Real.exp (# 2 - ℕ↑ k) / ℕ↑ k))
-  roth_lower-bound_explicit_aux x k hx hk h2 =
-      rw (← Real.rpow-nat_cast,
-          Real.div-rpow (Real.rpow_nonneg (le_of_lt hx) _) (le_of_lt (Real.exp-pos 𝟙)),
-          ← Real.rpow-mul (le_of_lt hx), Real.exp-one-rpow, Nat.cast-sub {R = ℝ} h2, inv-mul-eq-div,
-          same_sub-div (ne_of_gt hk), Real.rpow-sub hx, Real.rpow-one, Real.rpow-neg (le_of_lt hx),
-          ← neg-sub (ℕ↑ {R = ℝ} k), Real.exp-neg)
-        (simp (div-eq-mul-inv {G = ℝ}) (by_ring (reify terms) tt))
-
-  pub roth_lower_bound_explicit : (N : ℕ) (hN : 4096 ≤ N)
-      → ℕ↑ N * Real.exp (-# 4 * √ (Real.log (ℕ↑ N))) < ℕ↑ (⟦ roth_number_nat ⟧ N)
-  unfolding n_value
-  roth_lower_bound_explicit N hN =
-      lt_of_le_of_lt
-        (le_of_le_of_eq (mul-le-mul_of_nonneg_left hE (le_of_lt x0))
-          (sym (roth_lower-bound_explicit_aux _ _ x0 t0 (omega (nat_arith, h3)))))
-        (lt_of_lt_of_le
-          (div-lt-div_of_pos_right
-            (pow-lt-pow_left₀ (bound N hN)
-              (le_of_lt (div-pos (Real.rpow-pos_of_pos x0 _) (Real.exp-pos _)))
-              (omega (nat_arith, h3)))
-            t0)
-          (le_trans
-            (bound_aux (ne_of_gt (d_value-pos {N = N} (omega nat_arith))) (omega (nat_arith, h3)))
-            (Nat.cast-le.1 (
-              Monotone.unfold (OrderHom.mono roth_number_nat) _ _
-                (le-N {N = N} (omega nat_arith))))))
-    where
-      h3 : 3 ≤ n_value N
-      h3 = three-le-n_value {N = N} (omega nat_arith)
-
-      x0 : 𝟘 < ℕ↑ {R = ℝ} N
-      x0 = Nat.cast-pos.1 (omega nat_arith)
-
-      t0 : 𝟘 < ℕ↑ {R = ℝ} (n_value N)
-      t0 = Nat.cast-pos.1 (omega (nat_arith, h3))
-
-      s0 : 𝟘 < √ Real.log (ℕ↑ N)
-      s0 = Real.sqrt-pos.1 (Real.log-pos (Nat.one-lt-cast.1 (omega nat_arith)))
-
-      k1 : Real.log (ℕ↑ N) ≤ ℕ↑ (n_value N) * √ Real.log (ℕ↑ N)
-      k1 = (div-le_iff₀ s0).0 (rw Real.div-sqrt (Nat.le-ceil _))
-
-      e1 : Real.exp (-# 2 * √ Real.log (ℕ↑ N)) ≤ ℕ↑ {R = ℝ} N ^ (- (# 2 / ℕ↑ {R = ℝ} (n_value N)))
-      e1 = (Real.le-log_iff_exp-le (Real.rpow-pos_of_pos x0 _)).0 (
-          rw (Real.log-rpow x0) (
-            linarith (over_field ℝ ⨾ (div-le_iff₀ t0).1 (le_of_le_of_eq k1 (mul_comm _ _)))
-              (reify terms) found tt))
-
-      hE :
-          Real.exp (-# 4 * √ Real.log (ℕ↑ N))
-          ≤ ℕ↑ {R = ℝ} N ^ (- (# 2 / ℕ↑ {R = ℝ} (n_value N)))
-            * (Real.exp (# 2 - ℕ↑ (n_value N)) / ℕ↑ (n_value N))
-      hE =
-          let e : -# 4 * √ Real.log (ℕ↑ N) ≡ -# 2 * √ Real.log (ℕ↑ N) + -# 2 * √ Real.log (ℕ↑ N) =
-            by_ring (reify terms) tt in
-          rw (e, Real.exp-add)
-            (mul-le-mul e1 (le_of_lt (exp-neg-two-mul-le s0)) (le_of_lt (Real.exp-pos _))
-              (Real.rpow_nonneg (le_of_lt x0) _))
-
-  pub exp-four-lt : Real.exp (# 4) < # 64
-  exp-four-lt = (Real.lt-log_iff_exp-lt p).0 ha
-    where
-      p : 𝟘 {α = ℝ} < # 64
-      p = Nat.of_nat-pos
-
-      p64 : ◌^◌ {β = ℕ} (Nat.cast {R = ℝ} 2) 6 ≡ Nat.cast 64
-      p64 = by_ring (reify terms) tt
-
-      e6 : Real.log (# 64) ≡ # 6 * Real.log (# 2)
-      e6 =
-          ap Real.log (sym p64 ∙ sym (Real.rpow-nat_cast (# 2) 6))
-          ∙ Real.log-rpow (zero-lt-two ⦃h = NeZero.char_zero_one⦄) (# 6)
-
-      g : (m e : ℕ) → OfScientific-of_scientific {α = ℝ} m true e ≡ Nat.cast m / Nat.cast 10 ^ₙ e
-      g m e =
-          sym (Rat.cast-of_scientific m true e)
-          ∙ ap ℚ↑ (
-              Rat.of_scientific-true_def
-              ∙ Rat.mk_rat-eq-div (↑ℤ m) (10 ^ e)
-              ∙ ap (λ z. z / ℕ↑ (10 ^ e)) (Rat.int_cast-nat_cast m))
-          ∙ Rat.cast-div _ _
-          ∙ ap₂ ◌/◌ (Rat.cast-nat_cast m) (Rat.cast-nat_cast (10 ^ e) ∙ Nat.cast-pow 10 e)
-
-      R :
-          (K : Type 0) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄
-          ⦃sK : IsStrictOrderedRing K⦄
-          → ◌≤◌ (# 4) (# 6 * (Nat.cast 6931471803 / Nat.cast {R = K} 10 ^ₙ 10))
-      R K = by_numbers (over_field K) (reify terms) tt
-
-      q : # 4 ≤ # 6 * OfScientific-of_scientific {α = ℝ} 6931471803 true 10
-      q = subst (λ z. # 4 ≤ # 6 * z) (sym (g 6931471803 10)) (R ℝ)
-
-      L :
-          {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄
-          ⦃sK : IsStrictOrderedRing K⦄ (a s l : K)
-          → a ≤ # 6 * s
-          → s < l
-          → a < # 6 * l
-      L {K} a s l h k = linarith (over_field K ⨾ h ⨾ k) (reify terms) found tt
-
-      ha : # 4 < Real.log (# 64)
-      ha = rw e6 (L _ _ _ q Real.log-two-gt-d9)
-
-  pub four-zero-nine-six-lt-exp-sixteen : # 4096 < Real.exp (# 16)
-  unfolding Nat.pow
-  four-zero-nine-six-lt-exp-sixteen =
-      let t : 𝟘 < # 2 = zero-lt-two ⦃h = NeZero.char_zero_one⦄ in
-      let l2 : Real.log (# 2) ≤ # 2 - 𝟙 = Real.log-le-sub-one_of_pos t in
-      let p : 𝟘 < # 4096 =
-        NormNum.IsNat.lt-true (NormNum.IsNat.of_nat ℝ Nat.cast-zero) (NormNum.IsNat.of_nat ℝ refl)
-          refl in
-      let z : 𝟘 ≤ # 12 = le_of_lt (
-        NormNum.IsNat.lt-true (NormNum.IsNat.of_nat ℝ Nat.cast-zero) (NormNum.IsNat.of_nat ℝ refl)
-          refl) in
-      let q : # 12 * (# 2 - 𝟙) < # 16 =
-        rw (← one-add-one-eq-two, add-sub_cancel_right, mul-one)
-          (NormNum.IsNat.lt-true (NormNum.IsNat.of_nat ℝ refl) (NormNum.IsNat.of_nat ℝ refl)
-            refl) in
-      let e12 : Real.log (# 4096) ≡ # 12 * Real.log (# 2) =
-        ap Real.log (Nat.cast-pow 2 12 ∙ sym (Real.rpow-nat_cast (# 2) 12))
-        ∙ Real.log-rpow t (# 12) in
-      let h : Real.log (# 4096) < # 16 =
-        rw e12 (lt_of_le_of_lt (mul-le-mul_of_nonneg_left l2 z) q) in
-      (Real.log-lt_iff_lt-exp p).0 h
-
-  pub lower_bound_le-one' :
-      (N : ℕ) (hN : 2 ≤ N) (hN' : N ≤ 4096) → ℕ↑ N * Real.exp (-# 4 * √ (Real.log (ℕ↑ N))) ≤ 𝟙
-  lower_bound_le-one' N hN hN' =
-      let instance j = NeZero.char_zero_one {M = ℝ} in
-      let t : 1 < N = lt_of_lt_of_le {α = ℕ} {b = 2} (omega nat_arith) hN in
-      let p : 𝟘 < ℕ↑ {R = ℝ} N = Nat.cast-pos.1 (lt_of_lt_of_le (zero-lt-two {α = ℕ}) hN) in
-      (Real.log-le-log_iff (mul-pos p (Real.exp-pos _)) zero-lt-one).0 (
-        rw (Real.log-one, Real.log-mul (ne_of_gt p) (ne_of_gt (Real.exp-pos _)), Real.log-exp,
-            neg-mul {α = ℝ} _)
-          ((sub_nonpos {α = ℝ}).1 (
-            (div-le_iff₀ {a = _} (Real.sqrt-pos.1 (Real.log-pos (Nat.one-lt-cast.1 t)))).0 (
-              rw (Real.div-sqrt {x = Real.log (ℕ↑ N)}) (
-                (Real.sqrt-le_left (zero-le-four {α = Real})).1 (
-                  (Real.log-le_iff_le-exp p).1 (
-                    rw (by_ring {R = ℝ} {s = # 4 ^ₙ 2} {t = # 16} (reify terms) tt) (
-                      le_trans {α = Real} ((Nat.cast-le {α = ℝ}).1 hN')
-                        (le_of_lt four-zero-nine-six-lt-exp-sixteen)))))))))
-
-  pub lower_bound_le-one :
-      (N : ℕ) (hN : 1 ≤ N) (hN' : N ≤ 4096) → ℕ↑ N * Real.exp (-# 4 * √ (Real.log (ℕ↑ N))) ≤ 𝟙
-  lower_bound_le-one N hN hN' =
-      or_elim (eq-or-lt_of_le hN)
-        (λ e.
-          subst (λ n. ℕ↑ n * Real.exp (- # 4 * √ (Real.log (ℕ↑ n))) ≤ 𝟙) e
-            (rw (Nat.cast-one {R = Real}, Real.log-one, Real.sqrt-zero, mul-zero {M₀ = ℝ},
-                Real.exp-zero, mul-one {M = ℝ})
-              (Std.le_refl 𝟙)))
-        λ h. let h2 : 2 ≤ N = omega nat_arith in lower_bound_le-one' N h2 hN'
-
-  pub roth_lower_bound :
-      {N : ℕ} → ℕ↑ N * Real.exp (-# 4 * √ (Real.log (ℕ↑ N))) ≤ ℕ↑ (⟦ roth_number_nat ⟧ N)
-  unfolding Cut.rat Cut.zero DFunLike.coe Finset.card Finset.powerset Finset.range List.foldr
-      List.pmap List.range List.range-loop List.sublists Monotoneᵖ Multiset.attach Multiset.card
-      Multiset.decidable_exists_multiset Multiset.decidable_forall_multiset Multiset.pmap
-      Multiset.powerset Multiset.powerset_aux Multiset.range Nat.find_greatest add_roth_number
-      roth_number_nat ◌<ᵖ◌ ◌≤ᵖ◌
-  roth_lower_bound {N} =
-      or_elim (Nat.eq-zero-or-pos N)
-        (λ h. rw (h, Nat.cast-zero, zero-mul) (Nat.cast_nonneg {α = ℝ} _))
-        λ hN.
-          or_elim (le-or-gt 4096 N) (λ h₁. le_of_lt {α = ℝ} (roth_lower_bound_explicit N h₁))
-            λ h₁. le_trans {α = ℝ} (lower_bound_le-one N (dec hN) (le_of_lt {α = ℕ} h₁)) (
-              (Nat.one-le-cast {α = ℝ}).1 (
-                coe 0 1 (i. ⟦ roth_number_nat ⟧ (zero-add (ℕ# 1) i) ≤ ⟦ roth_number_nat ⟧ N)
-                  (dec (OrderHom.monotone roth_number_nat ⬝ suc 0 ⬝ N ⬝ hN))))
+      h : BijOn ⟦ Nat.cast_ring_hom (Fin (suc n)) ⦃sα = r⦄ ⟧ ⟦ Finset.range k.val ⟧ ⟦ Finset.Iio k ⟧
+      h = BijOn.fold (simp (Finset.coe-range, Finset.coe-Iio) (enc a),
+          (InjOn.mono
+            (simp (Finset.coe-range, Set.Iio-subset-Iio_iff {α = ℕ} {a = _}) (is_le' {a = k}))
+            (CharP.nat_cast-InjOn-Iio (Fin (suc n)) (suc n)),
+          simp (Finset.coe-Iio, Finset.coe-range)
+            (in_all₂ λ x hx. in_ex x.val (in_and ((lt_def).0 hx) (in_eq (cast-val-eq_self x))))))
 
 -- ── rulesets
-pub ruleset simps =
-    (Behrend.card-box, Behrend.box-zero, Behrend.sphere-zero_right, Behrend.map_apply)
+pub ruleset simps = (ThreeGpFree.empty, ThreeApFree.empty, ThreeGpFree.singleton,
+    mul_roth_number-singleton, add_roth_number-map-add_left, add_roth_number-map-add_right,
+    mul_roth_number-map-mul_left, mul_roth_number-map-mul_right, roth_number_nat-zero,
+    add_roth_number-empty, ThreeApFree.singleton, add_roth_number-singleton, mul_roth_number-empty)

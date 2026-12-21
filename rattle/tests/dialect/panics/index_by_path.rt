@@ -3,12 +3,13 @@
 
 #![dialect(Rust)]
 
-use core::ops::Index;
+use core::ops::IndexMut;
 
-fn index(bytes: &[u8], position: usize) -> u8 {
-    *<[u8]>::index(bytes, position)
+fn clear(bytes: &mut [u8], position: usize) {
+    *<[u8]>::index_mut(bytes, position) = 0;
 }
 
 fn main() -> u8 {
-    index(&[1, 2], 2)
+    clear(&mut [1, 2], 2);
+    0
 }

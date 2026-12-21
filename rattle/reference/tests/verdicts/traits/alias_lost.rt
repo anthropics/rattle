@@ -3,10 +3,11 @@
 
 //= invalid: a bound doesn't hold
 
-trait B {}
+trait N {}
 trait A {
-    type X: B;
+    type X: N;
 }
-fn g<T: B>() {}
-fn h<U, T: A<X = U>>() { g::<U>(); }
+impl A for u8 {
+    type X = u8;
+}
 fn main() -> u8 { 0 }

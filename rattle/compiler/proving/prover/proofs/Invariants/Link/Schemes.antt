@@ -2,23 +2,30 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Schemes {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Slices {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.antt.specs.Project {𝓁} use libraries_of
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
+from Rattle.prover.specs.Internal.Quoted {𝓁} use StaysDirect
 
-abbrev pub link-schemes-define : goal.link-schemes-define-given {0}
-link-schemes-define = record {
+abbrev pub link-slices-add_code : goal.link-slices-add_code-given {0}
+link-slices-add_code = record {
   loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-  loop-index = λ now. Unit;
-  loop-it-2 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-2-index. Unit;
-  loop-it-3 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-3-index. Unit;
-  loop-other = λ now. Unit;
 }
 
-abbrev pub link-schemes-define_meaning : goal.link-schemes-define_meaning-given {0}
-link-schemes-define_meaning = record {
-  loop-marker =
-      λ now. loops.Counted now.marker-iterator-initial now.marker-iterator λ marker-index. Unit;
-  loop-marker-2 = λ now. Unit;
+abbrev pub link-slices-add_slices : goal.link-slices-add_slices-given {0}
+link-slices-add_slices = record {
+  loop-position =
+      λ now. StaysDirect (libraries_of now.args.project.old) (libraries_of now.project.old);
 }
+
+abbrev pub link-slices-reached_in : goal.link-slices-reached_in-given {0}
+link-slices-reached_in = record {
+  loop-theorem =
+      λ now. loops.Counted now.theorem-iterator-initial now.theorem-iterator λ theorem-index. Unit;
+  loop-pending = λ now. Unit;
+}
+
+abbrev pub link-slices-slice_theorem : goal.link-slices-slice_theorem-given {0}
+link-slices-slice_theorem = record { loop-index = λ now. Unit }

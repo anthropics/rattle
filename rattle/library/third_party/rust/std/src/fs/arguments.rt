@@ -1,213 +1,119 @@
 // Modified by Anthropic, 2026-12-14
 
-//! What can be passed as a path, or as a file's contents.
+//! A file's kind and its permissions, which are both in its mode.
 
-use crate::borrow::Cow;
-use crate::ffi::{OsString, RefOsStr};
-use crate::path::{Component, CowPath, PathBuf, RefPath};
-use crate::string::String;
-use crate::vec::Vec;
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::AsPath;
+use crate::fs::status::{DIRECTORY, REGULAR};
+use crate::fs::system::{to_string, to_unit};
+use crate::io;
+use crate::os::linux;
 
-/// What can be passed as a path.
-pub trait AsPath {
-    ghost text: { Self → List ℕ };
+const FIFO: u32 = 1;
+const CHARACTER_DEVICE: u32 = 2;
+const BLOCK_DEVICE: u32 = 6;
+const SYMBOLIC_LINK: u32 = 10;
+const SOCKET: u32 = 12;
 
-    fn to_path(&self) -> Vec<u8>
-        ensures { result ≡ text self.now }
-    {
-        copied(self.as_ref().bytes)
+/// The owner's, the group's and everyone else's.
+const MAY_WRITE: u32 = 0o222;
+
+/// Bits 12 to 15 of a mode.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileType(pub(super) u32);
+
+impl FileType {
+    pub fn is_dir(&self) -> bool {
+        self.0 == DIRECTORY
     }
 
-    fn as_ref(&self) -> RefPath<'_>
-        ensures { result.bytes.now ≡ text self.now };
-}
-
-impl AsPath for &str {
-    ghost text = { λ path. path.now };
-
-    fn to_path(&self) -> Vec<u8> {
-        copied((*self).as_bytes())
+    pub fn is_file(&self) -> bool {
+        self.0 == REGULAR
     }
 
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of((*self).as_bytes())
-    }
-}
-
-impl AsPath for String {
-    ghost text = { λ path. path };
-
-    fn to_path(&self) -> Vec<u8> {
-        self.as_str().to_path()
-    }
-
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of(self.as_str().as_bytes())
+    pub fn is_symlink(&self) -> bool {
+        self.0 == SYMBOLIC_LINK
     }
 }
 
-impl<P: AsPath> AsPath for &P {
-    ghost text = { λ path. P-AsPath.text path.now };
+pub trait FileTypeExt {
+    fn is_block_device(&self) -> bool;
+    fn is_char_device(&self) -> bool;
+    fn is_fifo(&self) -> bool;
+    fn is_socket(&self) -> bool;
+}
 
-    fn to_path(&self) -> Vec<u8> {
-        P::to_path(*self)
+impl FileTypeExt for FileType {
+    fn is_block_device(&self) -> bool {
+        self.0 == BLOCK_DEVICE
     }
 
-    fn as_ref(&self) -> RefPath<'_> {
-        P::as_ref(*self)
+    fn is_char_device(&self) -> bool {
+        self.0 == CHARACTER_DEVICE
+    }
+
+    fn is_fifo(&self) -> bool {
+        self.0 == FIFO
+    }
+
+    fn is_socket(&self) -> bool {
+        self.0 == SOCKET
     }
 }
 
-impl AsPath for RefPath<'_> {
-    ghost text = { λ path. path.bytes.now };
-
-    fn to_path(&self) -> Vec<u8> {
-        copied(self.bytes)
-    }
-
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of(self.bytes)
-    }
-}
-
-impl AsPath for PathBuf {
-    ghost text = { λ path. path.bytes };
-
-    fn to_path(&self) -> Vec<u8> {
-        copied(self.bytes.as_slice())
-    }
-
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of(self.bytes.as_slice())
+impl Debug for FileType {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileType")
+            .field("is_file", &self.is_file())
+            .field("is_dir", &self.is_dir())
+            .field("is_symlink", &self.is_symlink())
+            .finish_non_exhaustive()
     }
 }
 
-impl AsPath for RefOsStr<'_> {
-    ghost text = { λ path. path.bytes.now };
+/// Changing one changes no file until it is passed to `set_permissions`.
+#[derive(Clone, Debug, Drop, PartialEq, Eq)]
+pub struct Permissions {
+    pub(super) mode: u32,
+}
 
-    fn to_path(&self) -> Vec<u8> {
-        copied(self.bytes)
+impl Permissions {
+    /// Whether nobody at all has the permission to write.
+    pub fn readonly(&self) -> bool {
+        self.mode & MAY_WRITE == 0
     }
 
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of(self.bytes)
+    /// With `false`, everybody may write.
+    pub fn set_readonly(&mut self, readonly: bool) {
+        self.mode = if readonly { self.mode & !MAY_WRITE } else { self.mode | MAY_WRITE };
     }
 }
 
-impl AsPath for OsString {
-    ghost text = { λ path. path };
+pub trait PermissionsExt {
+    fn from_mode(mode: u32) -> Self;
+    fn mode(&self) -> u32;
+    fn set_mode(&mut self, mode: u32);
+}
 
-    fn to_path(&self) -> Vec<u8> {
-        copied(self.bytes.as_slice())
+impl PermissionsExt for Permissions {
+    fn from_mode(mode: u32) -> Permissions {
+        Permissions { mode }
     }
 
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of(self.bytes.as_slice())
+    fn mode(&self) -> u32 {
+        self.mode
+    }
+
+    fn set_mode(&mut self, mode: u32) {
+        self.mode = mode;
     }
 }
 
-impl AsPath for CowPath<'_> {
-    ghost text = { λ path. elim path [ types.Borrowed it ↦ it.bytes.now | types.Owned it ↦ it.bytes ] };
-
-    fn to_path(&self) -> Vec<u8> {
-        match self {
-            Cow::Borrowed(path) => path.to_path(),
-            Cow::Owned(path) => path.to_path(),
-        }
-    }
-
-    fn as_ref(&self) -> RefPath<'_> {
-        match self {
-            Cow::Borrowed(path) => *path,
-            Cow::Owned(path) => path.as_path(),
-        }
-    }
-}
-
-impl AsPath for Component<'_> {
-    ghost text = {
-        λ component. elim component [
-          | types.Prefix prefix ↦ prefix.field-0.bytes.now
-          | types.RootDir ↦ [ 47 ]
-          | types.CurDir ↦ [ 46 ]
-          | types.ParentDir ↦ [ 46, 46 ]
-          | types.Normal name ↦ name.bytes.now
-        ]
-    };
-
-    fn to_path(&self) -> Vec<u8> {
-        match *self {
-            Component::Prefix(prefix) => copied(prefix.0.bytes),
-            Component::RootDir => copied(&[b'/']),
-            Component::CurDir => copied(&[b'.']),
-            Component::ParentDir => copied(&[b'.', b'.']),
-            Component::Normal(name) => copied(name.bytes),
-        }
-    }
-
-    fn as_ref(&self) -> RefPath<'_> {
-        RefPath::of(self.as_os_str().as_bytes())
-    }
-}
-
-fn copied(bytes: &[u8]) -> Vec<u8>
-    ensures { result ≡ bytes.now }
-{
-    let mut copy = Vec::new();
-    Vec::extend_from_bytes(&mut copy, bytes);
-    copy
-}
-
-/// What can be passed as bytes.
-pub trait AsBytes {
-    fn as_bytes(&self) -> &[u8];
-}
-
-impl AsBytes for &[u8] {
-    fn as_bytes(&self) -> &[u8] {
-        *self
-    }
-}
-
-impl<const N: usize> AsBytes for [u8; N] {
-    fn as_bytes(&self) -> &[u8] {
-        self
-    }
-}
-
-impl AsBytes for Vec<u8> {
-    fn as_bytes(&self) -> &[u8] {
-        self.as_slice()
-    }
-}
-
-impl AsBytes for &str {
-    fn as_bytes(&self) -> &[u8] {
-        (*self).as_bytes()
-    }
-}
-
-impl AsBytes for String {
-    fn as_bytes(&self) -> &[u8] {
-        self.as_str().as_bytes()
-    }
-}
-
-// One impl for every `&C` would return a borrow from a bound, for which no proof is generated yet.
-impl<const N: usize> AsBytes for &[u8; N] {
-    fn as_bytes(&self) -> &[u8] {
-        *self
-    }
-}
-
-impl AsBytes for &Vec<u8> {
-    fn as_bytes(&self) -> &[u8] {
-        (*self).as_slice()
-    }
-}
-
-impl AsBytes for &String {
-    fn as_bytes(&self) -> &[u8] {
-        (*self).as_str().as_bytes()
-    }
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn set_permissions<P: AsPath + Drop>(path: P, permissions: Permissions) -> io::Result<()> {
+    let path = to_string(path)?;
+    to_unit(linux::chmod(path.as_slice(), permissions.mode))
 }

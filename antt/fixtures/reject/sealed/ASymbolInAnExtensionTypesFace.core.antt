@@ -1,19 +1,13 @@
--- expect: reject [ExtBoundaryScope] claim
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": a face of an extension type is built from its own dimensions alone, which keeps the type Kan
--- (docs/kernel/extension-types.md §1). A symbol is refused there as a cofibration variable is.
+-- docs/kernel/sealed.md, "The symbol": it has no proof constant and no equation, so with nothing assumed it is not ⊤.
+-- twin: accept/sealed/ASymbolIsACofibration.core.antt; its `unit`; broken: ⊤ alone on the right
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+symbol υa
 
-symbol υf
+δa : Type 1
+δa = Type 0
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
-
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-claim : Type 0
-claim = Ext (i. ℕ) [Υ υf ↦ zero]
+claim : (k : (α : 𝔽) → Type 0) → k (Υ υa) → k ⊤
+claim = λ k x. x

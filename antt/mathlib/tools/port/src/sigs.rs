@@ -1,139 +1,195 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Holds each row of base/NAMES.tsv (TR_SIGS) or each item of the library (TR_HELD) to the signature that Lean's type translates to,
-//! and a definition to Lean's body.
-use super::*;
+//! A large part of a proof becomes a lemma of its own.
+use crate::base;
+use crate::kernel::T;
+use crate::level;
+use crate::out::*;
+use crate::sig::*;
+use crate::term::{N::*, *};
+use crate::tr::*;
+use crate::util::*;
+use std::sync::LazyLock;
 
-/// These compute by other rules than Lean's bodies, so the bodies aren't compared. base/TrOv.lean proves the equations of those on Nat.
-const OTHER: [&str; 11] = ["Nat.add", "Nat.mul", "Nat.pow", "Nat.sub", "Nat.beq", "Nat.ble", "Nat.shiftLeft", "Nat.shiftRight", "Nat.div", "Nat.modCore", "Quot.rec"];
-
-static HELD: std::sync::Mutex<std::collections::BTreeMap<ItemId, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
-/// For each item that was held: Lean's name, the pattern, and what of it.
-pub fn table() -> String { HELD.lock().unwrap().values().cloned().collect() }
-pub fn on() -> bool { static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("TR_SIGS").is_some()); *ON }
-pub fn roots() -> Vec<ItemId> {
-    let mask = |p: &[bool]| p.iter().enumerate().fold(0, |z, (k, &x)| z | (x as level::Mask) << k);
-    let all = (0..env().decls.len() as Name).filter(|&c| env().decls[c as usize].is_some());
-    all.flat_map(|c| base::rows(c).into_iter().map(move |r| level::item(c, mask(&r.pattern)))).collect()
-}
-
-impl Tr {
-    pub(super) fn held(&mut self, item: ItemId, done: &mut Done) {
-        let (c, ls) = self.own(item);
-        let sig = self.sig(item);
-        let row = base::is_base(item);
-        let first = if sig.res == Res::Pred { "code" } else { "main" };
-        let stem = if row { item.to_string() } else { base::item_name(item, first) };
-        // what the library has left out of a type is written again over the rest, and must check
-        if !row && !crate::table::present(&stem) && crate::table::keeps(item) { HELD.lock().unwrap().insert(item, format!("{}\t{}\twritten again over the library's type\n", show(c), base::pattern_text(&level::item_const(item).1))); }
-        if !row && (!crate::table::present(&stem) || crate::note::row(c).is_some() || self.is_ruleset(item)) { return }
-        let ours = show(c).starts_with("TrBase.") || show(c).starts_with("Arith.");
-        let t = self.cx.const_type(c, ls);
-        let (xs, r) = self.open_sig(t, &sig);
-        let alias = sig.res == Res::Pred && { let p = self.cx.mk(Const(c, ls)); let p = self.cx.apps(p, &xs); self.unalias(p) != p };
-        let m = self.cx.mark();
-        let levels = level::level_params(item);
-        let at = |t: &mut Tr, part: &'static str, takes: &[bool]| {
-            let (mut f, mut bs) = (t.own_global(item, part), vec![]);
-            for (i, p) in sig.params.iter().enumerate() {
-                let (mut own, mut code) = ((if row { p.mode } else { sig.mode(p, part == "coded") }, &p.name), (p.code_mode, &p.code));
-                if let ("coded", Some(k)) = (part, &p.coded) { own = (k.0, &k.1); if let Some(k) = &k.2 { code = (k.0, &k.1) } }
-                for (is_code, (mode, name)) in [(false, own), (true, code)] {
-                    if is_code && !takes[i] { continue }
-                    let (var, ty) = (t.v(xs[i], is_code), t.local_ty(xs[i], is_code));
-                    let x = t.l.o.var(var);
-                    f = t.l.o.named(f, mode, name, x);
-                    bs.push(Binder { mode: Mode::Explicit, name: name.clone(), var, ty });
-                }
-            }
-            (f, bs)
-        };
-        let mut put = |what: &str, binders: Vec<Binder>, result: A, body: A| done.slots.push(Slot { name: format!("held-{what}-{stem}"), lean: show(c).into(), kind: "def",
-            levels: levels.clone(), binders, result, body: Body::Term(body), abbrev: false, instance: false, unfolding: vec![], mutual: 0 });
-        let mut line = vec![];
-        let (main, bs) = at(self, first, &sig.takes);
-        let result = self.result(r, sig.res);
-        put("type", bs.clone(), result, main);
-        if !ours && sig.res == Res::Former && (row || crate::table::present(&base::item_name(item, "coded"))) {
-            let Sort(l) = self.cx.n(r) else { unreachable!() };
-            let l = level::alevel(&mut self.cx, l);
-            let (code, bs) = at(self, "coded", &sig.coded_takes);
-            let result = self.l.o.call("Coded", &l, &[main]);
-            put("code", bs, result, code);
-        }
-        if !ours && sig.form && (row || matches!(decl(c).kind, Kind::Def(..)) && !decl(c).class && !alias && crate::table::present(&base::item_name(item, "form"))) {
-            let (form, mut bs) = at(self, "form", &sig.takes);
-            let var = self.l.o.new_var("it", xs.len() as u32 * 2 + 2);
-            bs.push(Binder { mode: Mode::Explicit, name: "it".into(), var, ty: form });
-            let (it, result) = (self.l.o.var(var), self.l.o.call("El", "", &[main]));
-            let out = self.l.o.proj(it, "out");
-            put("form", bs, result, out);
-        }
-        let def = matches!(decl(c).kind, Kind::Def(..)) && !matches!(sig.res, Res::Proof(_));
-        let alone = if ours { "the translator's own" } else if OTHER.contains(&show(c).trim_end_matches(".nat")) { "other rules" } else if decl(c).proj.is_some() { "projection" } else if base::twin(item).is_some() { "antt's type" } else if crate::kernel::boxed(c).is_some() { "box" } else { "" };
-        let tell = |what: &str| { HELD.lock().unwrap().insert(item, format!("{}\t{}\t{}{what}\n", show(c), base::pattern_text(&level::item_const(item).1), if row { "base " } else { "" })); };
-        tell(&if def { format!("type alone: {alone}") } else { match decl(c).kind { Kind::Ind(_) => "inductive type", Kind::Ctor { .. } | Kind::Rec(_) => "constructor or recursor", Kind::Def(..) | Kind::Thm(_) => "statement", _ => "type alone: opaque or axiom" }.into() });
-        // a derived decision is held by its type, which has one element
-        if def && !row { let v = self.value_at(c, ls, &xs); if crate::derive::body(self, c, &xs, v, r, &bs).is_some() { return tell("type alone: derived decision") } }
-        if def && alone.is_empty() && crate::clauses::done(item) {
-            let Some(s) = done.slots.iter().find(|s| s.name == stem).cloned() else { return };
-            let Ok((result, body)) = attempt(|| crate::clauses::held(self, item, &sig, &xs)) else { return tell("type alone: clauses with patterns of antt's types") };
-            let unfolding = [s.unfolding.clone(), self.line(&[item])].concat();
-            done.slots.push(Slot { name: format!("held-body-{stem}"), kind: "thm", result, body: Body::Term(body), abbrev: false, instance: false, unfolding, ..s });
-            return tell("type and clauses");
-        }
-        if def && alone.is_empty() {
-            // a body is compared where it unfolds, so a definition that is shut has the equation under its line
-            tell("type and body");
-            if !row { return self.held_body(item, &sig, &xs, r, main, result, bs, &stem, done) }
-            let (l, b) = (self.alev(r), self.body(c, ls, &xs, r, sig.res).0);
-            let same = self.l.o.call("Path", &l, &[result, main, b]);
-            let proof = if env().laws.contains_key(&c) || env().clean.contains_key(&c) {
-                // along its law
-                let (f, v, u, k) = (self.cx.mk(Const(c, ls)), self.value_at(c, ls, &xs), self.cx.sort_of(r), self.cx.mark());
-                let e = self.cx.apps(f, &xs);
-                let (h, p, path) = (self.cx.call("Eq.refl", &[u], &[r, e]), self.cx.call("Eq", &[u], &[r, e, v]), self.sh(Shape::Path));
-                self.l.in_proof = true;
-                let proof = self.check(h, p, path);
-                self.l.in_proof = false;
-                let t = self.cx.take(k);
-                let needs = self.items_of(t);
-                line = self.line(&needs);
-                proof
-            } else { line = self.line(&[item]); let i = self.l.o.blank(); self.l.o.lam(i, main) };
-            put("body", bs, same, proof);
-        }
-        if let Some(s) = done.slots.last_mut() { s.unfolding = line }
-        let t = self.cx.take(m);
-        done.sig_needs = self.items_of(t);
+/// In nodes.
+const LIMIT: usize = 12_000;
+/// The text of a slot should be shorter.
+const BYTES: usize = 900_000;
+/// What antt fills in (the types of λs and records, the ends of paths) costs so many steps as there are lets in scope.
+fn carried(t: &str) -> usize {
+    let (mut open, mut lets, mut sum) = (vec![], 0, 0);
+    for w in t.split([' ', '\n']) {
+        let core = w.trim_start_matches('(');
+        for _ in core.len()..w.len() { open.push(lets) }
+        match core { "let" => lets += 1, "λ" | "coe" | "record" => sum += lets, _ => if core.ends_with("-con") { sum += lets } }
+        for _ in core.bytes().filter(|&b| b == b')') { lets = open.pop().unwrap_or(lets) }
     }
-    fn is_ruleset(&mut self, item: ItemId) -> bool { crate::dec_arith::ruleset(self, item).is_some() }
-    fn held_body(&mut self, item: ItemId, sig: &Sig, xs: &[E], r: E, main: A, result: A, binders: Vec<Binder>, stem: &str, done: &mut Done) {
-        let (c, ls) = self.own(item);
-        let m = self.cx.mark();
-        self.l.in_proof = true;
-        let v = self.value_at(c, ls, xs);
-        let b = if sig.res == Res::Former { self.ty(v) } else { self.data_arg(v, r) };
-        self.l.in_proof = false;
-        let t = self.cx.take(m);
-        let mut needs = self.items_of(t);
-        needs.push(item);
-        let (l, i) = (self.alev(r), self.l.o.blank());
-        let l = if sig.res == Res::Former { let Sort(u) = self.cx.n(r) else { unreachable!() }; let u = self.cx.lsucc(u); level::alevel(&mut self.cx, u) } else { l };
-        let (same, refl) = (self.l.o.call("Path", &l, &[result, main, b]), self.l.o.lam(i, main));
-        let (body, unit) = (self.l.o.mk(AN::Ann(same, refl)), self.l.o.call("Unit", "0", &[]));
-        let (x, tt) = (self.l.o.new_var("same", 0), self.l.o.call("tt", "0", &[]));
-        let body = self.l.o.mk(AN::Let(x, same, body, tt));
-        // proofs in Lean's body may want codes that the definition doesn't take
-        let mut binders = binders;
-        for (k, wanted) in self.codes_in(xs, &[body]).into_iter().enumerate() {
-            let (var, code) = (self.v(xs[k], false), if wanted { self.v(xs[k], true) } else { continue });
-            if binders.iter().any(|b| b.var == code) { continue }
-            let at = binders.iter().position(|b| b.var == var).unwrap() + 1;
-            binders.insert(at, Binder { mode: Mode::Explicit, name: sig.params[k].code.clone(), var: code, ty: self.local_ty(xs[k], true) });
+    sum
+}
+/// A client's exact text has parts of twice the size: each lemma's statement costs the check.
+static SCALE: LazyLock<usize> = LazyLock::new(|| 1 + crate::cases::on() as usize);
+thread_local! { static NOW: std::cell::Cell<usize> = const { std::cell::Cell::new(0) } }
+static CHOSEN: LazyLock<std::sync::Mutex<Map<level::ItemId, usize>>> = LazyLock::new(Default::default);
+/// The slots of an item, with smaller lemmas where a text is too long.
+pub fn translate(t: &mut Tr, i: level::ItemId, deep: bool) -> crate::decl::Done {
+    let chosen = CHOSEN.lock().unwrap().get(&i).copied();
+    let mut limit = chosen.unwrap_or(LIMIT * *SCALE);
+    let once = |t: &mut Tr| {
+        let mut d = t.translate(i, deep);
+        if d.fail.is_some() && crate::lines::on() { crate::lines::OFF.set(true); d = t.translate(i, deep); crate::lines::OFF.set(false) }
+        d
+    };
+    // While the limit is sought, nothing is decompiled.
+    let (idle, may) = (crate::dec::IDLE.get(), deep && chosen.is_none());
+    let mut seeks = may && matches!(crate::env::decl(level::item_mask(i).0).kind, crate::env::Kind::Thm(v) if crate::env::env().size(v) > 20_000);
+    loop {
+        NOW.set(limit);
+        crate::dec::IDLE.set(idle || seeks);
+        let d = once(t);
+        crate::dec::IDLE.set(idle);
+        if !deep || chosen.is_some() || t.l.o.nodes.len() < 4000 { return if seeks && !idle { once(t) } else { d } }
+        t.begin_types();
+        let typed: Vec<Slot> = d.slots.iter().map(|s| if crate::stated::on() && matches!(s.kind, "thm" | "aux") { t.with_types(s) } else { s.clone() }).collect();
+        let (o, unfolds, over) = (&t.l.o, &t.l.split.unfolds, std::sync::Mutex::new(0f64));
+        let measure = |k: usize| {
+            let (s, names) = (&typed[k], |k: u32| unfolds[k as usize].clone());
+            if !matches!(s.kind, "thm" | "aux") || s.mutual != 0 { return }
+            let r = attempt(|| crate::print::emit(o, s, &crate::print::Opts::new(&names))).map_or(9.0, |e| {
+                ((e.sig.len() + e.term.len()) as f64 / (BYTES * *SCALE) as f64).max((carried(&e.term) as f64 / 1e7 / *SCALE as f64).sqrt())
+            });
+            let mut g = over.lock().unwrap();
+            *g = g.max(r)
+        };
+        if d.slots.len() > 8 { parallel(8, d.slots.len(), || (), |_, k| measure(k)) } else { (0..d.slots.len()).for_each(measure) }
+        let over = over.into_inner().unwrap();
+        if limit < 300 || over <= 1.0 { CHOSEN.lock().unwrap().insert(i, limit); return if seeks && !idle { once(t) } else { d } }
+        seeks = may;
+        limit /= 3;
+    }
+}
+#[derive(Default)]
+pub struct Split {
+    /// Nodes that were made for lemmas, or for nothing.
+    gone: usize,
+    /// The weight at which a part was last found too small beside its statement.
+    refused: usize,
+    /// The sum of the sizes of the steps that stand in place; the step that is being made; those that are lemmas.
+    load: usize,
+    inside: Option<(Sh, E, bool)>,
+    pub steps: Map<(Sh, E, bool), (A, T)>,
+    /// The same, by their closed statements.
+    pub closed: Map<(Sh, bool, E, Vec<u32>), (A, Vec<bool>, T)>,
+    /// The locals of terms that were walked.
+    locals: Map<E, Vec<E>>,
+    /// The body, which stays.
+    pub whole: Option<E>,
+    /// The names for Unfold.
+    pub unfolds: Vec<Vec<String>>,
+}
+impl Out {
+    pub fn dag(&self, ts: &[A]) -> usize {
+        let (mut seen, mut todo) = (Set::default(), ts.to_vec());
+        while let Some(a) = todo.pop() { if a != NONE && seen.insert(a) { self.parts(self.n(a), |x| todo.push(x)); } }
+        seen.len()
+    }
+}
+impl Tr {
+    pub fn weight(&self) -> usize { self.l.o.nodes.len() - self.l.split.gone }
+    /// r proves p in the shape s, its check needs t, and the weight was 'from' before it was made. Gives the term and its needs.
+    pub fn split(&mut self, r: A, e: E, p: E, s: Sh, t: T, from: usize) -> (A, T) {
+        let (w, limit) = (self.weight() - from, NOW.get());
+        if w < limit / 2 { if w < 100 { self.l.split.refused = 0 } return (r, t) }
+        if limit == 0 || self.open.is_none() || !self.l.in_proof || self.l.dec.on || self.l.sites.frozen || w < self.l.split.refused * 3 / 2 || self.l.split.whole == Some(e) { return (r, t) }
+        let size = self.l.o.dag(&[r]);
+        if size < limit { self.l.split.refused = w; return (r, t) }
+        self.make_lemma(r, e, p, s, t, from, size)
+    }
+    /// A long step between El and the shape s, where the item is being cut smaller: a lemma that all its uses share.
+    pub fn long_step(&mut self, t: A, s: Sh, p: E, enc: bool) -> Option<A> {
+        let limit = NOW.get();
+        if limit == 0 || limit >= LIMIT || self.open.is_none() || self.l.split.whole.is_none() || !self.l.in_proof || self.l.dec.on || self.l.sites.frozen || self.l.split.inside == Some((s, p, enc)) { return None }
+        if !matches!(self.shape(s), Shape::Ex(_) | Shape::Pi(..) | Shape::And(..) | Shape::Or(..) | Shape::Iff(..)) { return None }
+        if let Some(&(f, tr)) = self.l.split.steps.get(&(s, p, enc)) { self.cx.push(tr); return Some(self.l.o.app(f, t)) }
+        let form = self.form_ty(s, p);
+        if (self.l.o.tree(form) as usize) < limit / 8 { return None }
+        let xs = self.free_locals(&[p]);
+        let key = (s, enc, self.cx.bind(Pi, &xs, p), xs.iter().map(|&x| self.cx.tag(x)).collect::<Vec<u32>>());
+        if let Some((mut f, codes, tr)) = self.l.split.closed.get(&key).cloned() {
+            for (&x, c) in xs.iter().zip(codes) { for code in [false, true] { if !code || c { let v = self.var(x, code); f = self.l.o.app(f, v) } } }
+            self.l.split.steps.insert((s, p, enc), (f, tr));
+            self.cx.push(tr);
+            return Some(self.l.o.app(f, t));
         }
+        let (m, from, load) = (self.cx.mark(), self.weight(), self.l.split.load);
+        let h = self.fresh_over(u32::MAX, p, proof_tag(if enc { s } else { EL }), &[p], t);
+        let hv = self.var(h, false);
+        let outer = self.l.split.inside.replace((s, p, enc));
+        let r = self.across(hv, s, p, enc);
+        self.l.split.inside = outer;
+        self.l.split.load += self.l.o.dag(&[form]);
+        if self.l.split.load - load >= limit {
+            let tr = self.cx.take(m);
+            let (r, tr) = self.make_lemma(r, h, p, if enc { EL } else { s }, tr, from, usize::MAX);
+            let AN::App(f, _) = self.l.o.n(r) else { unreachable!() };
+            self.l.split.load = load;
+            let (mut g, mut args) = (f, Set::default());
+            while let AN::App(u, x) = self.l.o.n(g) { args.insert(x); g = u }
+            let codes = xs.iter().map(|&x| self.cx.tag(x) == UNBUNDLED && { let c = self.var(x, true); args.contains(&c) }).collect();
+            self.l.split.closed.insert(key, (g, codes, tr));
+            self.l.split.steps.insert((s, p, enc), (f, tr));
+            self.cx.push(tr);
+            return Some(self.l.o.app(f, t));
+        }
+        let (v, low) = (self.v(h, false), self.cx.level(h) * 2);
+        Some(self.named_term(t, if enc { s } else { EL }, p, |tr, t| tr.l.o.subst(r, &[(v, t)].into_iter().collect(), low, &mut Map::default())))
+    }
+    pub fn free_locals(&self, es: &[E]) -> Vec<E> {
+        let (mut xs, mut todo, mut seen) = (vec![], es.to_vec(), Set::default());
+        while let Some(e) = todo.pop() {
+            if self.cx.level(e) == 0 || !seen.insert(e) { continue }
+            if let Some(ys) = self.l.split.locals.get(&e) { todo.extend(ys); continue }
+            if let Local(_, t, _) = self.cx.n(e) { xs.push(e); todo.push(t) } else { self.cx.n(e).map(|x, _| { todo.push(x); x }); }
+        }
+        xs.sort_by_key(|&x| self.cx.level(x));
+        xs
+    }
+    fn make_lemma(&mut self, r: A, e: E, p: E, s: Sh, t: T, from: usize, size: usize) -> (A, T) {
+        let w = self.weight() - from;
+        let own = self.free_locals(&[e]);
+        let xs = self.free_locals(&[&own[..], &[p]].concat());
+        if !matches!(self.cx.n(e), Local(..)) { self.l.split.locals.insert(e, own); }
+        let (m, before) = (self.cx.mark(), self.l.o.nodes.len());
+        let result = self.form_ty(s, p);
+        let tys: Vec<A> = xs.iter().map(|&x| self.local_ty(x, false)).collect();
+        let all = [&tys[..], &[result]].concat();
+        if size != usize::MAX && self.l.o.dag(&all) * 2 > size { self.cx.drop_to(m); self.l.split.gone += self.l.o.nodes.len() - before; self.l.split.refused = w; return (r, t) }
+        let m2 = self.cx.mark();
+        self.cx.push(t);
+        let r = self.wrap(r);
+        let t = self.cx.take(m2);
+        let codes = self.codes_in(&xs, &[&all[..], &[r]].concat());
+        let mut bs = vec![];
+        for (i, &x) in xs.iter().enumerate() {
+            bs.push((self.v(x, false), tys[i]));
+            if codes[i] { bs.push((self.v(x, true), self.local_ty(x, true))) }
+        }
+        let extra = self.cx.take(m);
+        let mut ty = bs.iter().rev().fold(result, |b, &(v, a)| self.l.o.mk(AN::Pi(Mode::Explicit, v, a, b)));
+        let (stated, mut needs) = (self.items_of(extra), self.items_of(t));
+        let shut = self.line(&stated);
+        if !shut.is_empty() { self.l.split.unfolds.push(shut); ty = self.l.o.mk(AN::Unfold(self.l.split.unfolds.len() as u32 - 1, ty)) }
+        for i in stated { if !needs.contains(&i) { needs.push(i) } }
         let unfolding = self.line(&needs);
-        done.slots.push(Slot { name: format!("held-body-{stem}"), lean: show(c).into(), kind: "thm", levels: level::level_params(item), binders, result: unit, body: Body::Term(body), abbrev: false, instance: false, unfolding, mutual: 0 });
+        let vs: Vec<V> = bs.iter().map(|b| b.0).collect();
+        let body = self.l.o.lams(&vs, r);
+        let item = self.l.item;
+        let (name, levels) = (base::item_name(item, &format!("aux{}", self.l.aux.len() + 1)), self.levels_over(&xs));
+        let f = self.l.o.global(&name, &levels.join(", "));
+        self.l.aux.push(Slot { name, lean: String::new(), kind: "aux", levels, binders: vec![], result: ty, body: Body::Term(body), abbrev: false, instance: false, unfolding, mutual: 0 });
+        self.l.split.gone += self.weight() - from;
+        self.l.split.refused = 0;
+        let args: Vec<A> = vs.iter().map(|&v| self.l.o.var(v)).collect();
+        (self.l.o.apps(f, &args), extra)
     }
 }

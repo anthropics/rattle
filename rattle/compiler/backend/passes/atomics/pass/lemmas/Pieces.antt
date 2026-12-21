@@ -1,75 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Putting a plain body together, piece by piece.
+-- Laws for the survey, and for lists that grow at their end.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.types use unit-Named as Named
 from Rattle.mir.specs.Meaning use ty_of
-from Rattle.one_thread.specs.Pass use statement_is_alone
-from Rattle.plain_atomics.specs.Rewriting use Extends
-from Rattle.plain_atomics.types use rewrite-Variables as Variables
-from RattleDenotation.Coroutine use append
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Body, Statement, skip, ◌⨾◌
-from RattleOneThread.Plain use IsNew, MakesPlain, keeping, may_stay, replacing, staying
-from native.List use get_elem?, length
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.one_thread.specs.Pass use
+    ArePlainCrates, ArePlainItems, IsPlainItem, next_crate, next_item, no_crates, no_items
+from Rattle.plain_atomics.specs.Rewriting use AddsIntegers, are_small
+from RattleOneThread.Plain use is_integer
+from RattleTables.Table use IsIn
+from native.List use get_or, length
 from std.Bool use true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub append-skip : (body : Body) → append body skip ≡ body
-append-skip skip = refl
-append-skip (first ⨾ rest) = ap (λ it. first ⨾ it) (append-skip rest)
+pub adds_none : {old : List Ty} → AddsIntegers old old
+adds_none {old} = record { more = []; appends = sym (append-nil old); small = refl }
 
-pub append-append : (a b c : Body) → append (append a b) c ≡ append a (append b c)
-append-append skip _ _ = refl
-append-append (first ⨾ rest) b c = ap (λ it. first ⨾ it) (append-append rest b c)
+small_both : (a b : List Ty) → are_small a ≡ true → are_small b ≡ true → are_small (a ++ b) ≡ true
+small_both [] _ _ second = second
+small_both (_ ∷ rest) b first second =
+    let later = small_both rest b (grind_qf only first) second in grind_qf only (first, later)
 
-past_base : (base more : List Mir.Ty) (index : ℕ)
-    → get_elem? (base ++ more) (length base + index) ≡ get_elem? more index
-past_base [] more index = ap (get_elem? more) omega
-past_base (first ∷ rest) more index =
-    let same : length (first ∷ rest) + index ≡ suc (length rest + index) = omega in
-    ap (get_elem? (first ∷ rest ++ more)) same ∙ past_base rest more index
+pub adds_then : {old middle new : List Ty}
+    → AddsIntegers old middle
+    → AddsIntegers middle new
+    → AddsIntegers old new
+adds_then {old} a b = record {
+  more = a.more ++ b.more;
+  appends = b.appends ∙ ap (λ it. it ++ b.more) a.appends ∙ append_assoc old a.more b.more;
+  small = small_both a.more b.more a.small b.small;
+}
 
-pub stays_alone : (target : ℕ) (value : Mir.Rvalue)
-    → statement_is_alone (Mir.assign target value) ≡ true
-    → may_stay (Mir.assign target value) ≡ true
-stays_alone _ (Mir.intrinsic Mir.spawn _) alone = alone
-stays_alone _ (Mir.intrinsic _ _) _ = refl
-stays_alone _ _ _ = refl
+pub adds_pair : (old : List Ty) (ty : Ty)
+    → is_integer (ty_of ty) ≡ true
+    → AddsIntegers old (old ++ [ ty ] ++ [ ty ])
+adds_pair old ty integer = record {
+  more = [ ty, ty ];
+  appends = append_assoc old [ ty ] [ ty ];
+  small = rw integer;
+}
 
-mod _ (new : Variables) where
-  abbrev pub types : List Mir.Ty → List Mir.Ty
-  types base = base ++ map ty_of new.types.now
+pub items_snoc : {old new : List (Named Function)} {a b : Named Function}
+    → ArePlainItems old new
+    → IsPlainItem a b
+    → ArePlainItems (old ++ [ a ]) (new ++ [ b ])
+items_snoc no_items it = next_item it no_items
+items_snoc (next_item first rest) it = next_item first (items_snoc rest it)
 
-  pub is_new : (base : List Mir.Ty) (index local : ℕ) (ty : Mir.Ty)
-      → length base ≡ new.first
-      → local ≡ new.first + index
-      → get_elem? (map ty_of new.types.now) index ≡ some ty
-      → IsNew new.first (types base) local ty
-  is_new base index local _ count at found = (omega only at,
-      ap (get_elem? (types base)) (omega only (count, at))
-        ∙ past_base base (map ty_of new.types.now) index
-        ∙ found)
+pub crates_snoc : {old new : List Crate} (a b : Crate)
+    → ArePlainCrates old new
+    → ArePlainItems a.functions b.functions
+    → b.declarations ≡ a.declarations
+    → ArePlainCrates (old ++ [ a ]) (new ++ [ b ])
+crates_snoc _ _ no_crates items same = next_crate items same no_crates
+crates_snoc a b (next_crate first own rest) items same =
+    next_crate first own (crates_snoc a b rest items same)
 
-  pub by_staying : (a : Statement) (before after : Body)
-      → may_stay a ≡ true
-      → after ≡ append before (a ⨾ skip)
-      → Extends new a before after
-  by_staying a _ _ may appends = record {
-    piece = a ⨾ skip;
-    appends = appends;
-    under = λ _ _ _ _ rest. keeping (staying may) rest;
-  }
-
-  pub by_replacing : (a : Statement) (piece before after : Body)
-      → after ≡ append before piece
-      → ((base : List Mir.Ty) → length base ≡ new.first → MakesPlain new.first (types base) a piece)
-      → Extends new a before after
-  by_replacing _ piece _ _ appends plain = record {
-    piece = piece;
-    appends = appends;
-    under = λ base _ _ count rest. replacing (plain base count) rest;
-  }
+pub at_index : {A : Type 0} (list : List A) (index : ℕ) (a : A)
+    → index < length list
+    → a ≡ get_or list index a
+    → IsIn a list
+at_index [] _ _ never _ = absurd (omega only never)
+at_index (_ ∷ _) zero _ _ same = inl same
+at_index (_ ∷ rest) (suc index) a inside same = inr (at_index rest index a (omega only inside) same)

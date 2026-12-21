@@ -1,9 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Le2 : ℕ → ℕ → Type 0 where
-  lr : (n : ℕ) → Le2 n n
-  ls : (n m : ℕ) → Le2 n m → Le2 n (suc m)
+from fx.Prelude use ℕ, zero, suc, Le2, lr, ls
+from fx.src use sd
+from fx.hand use sd·hand
+agree : (a c : ℕ) (x : Le2 (suc a) c) → Id (Le2 a c) (sd a c x) (sd·hand a c x)
+agree a c x = refl

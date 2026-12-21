@@ -1,40 +1,86 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Code within a statement that changes what is known.
+-- What MIR can give for an operation on vectors, with no access to memory.
 
-from Prim.Native.Nat use ◌≤◌
-from Rattle.o3_interface.specs.Lowered use MirState, Points
-from Rattle.o3_tracking.specs.Known use Known, Scope, lending
-from Rattle.o3_tracking.specs.Reading.Reader use Facts, IsLater, Reader, Shows, Taken
-from Rattle.o3_tracking.specs.Reading.Statements use At
-from Rattle.o3_tracking.specs.Reading.Within use Lasts, ShowsAlso
-from RattleMachine.Thread use Computation
+from Prim.Native.Nat use ℕ
+from Rattle.o3_tracking.specs.Numbers use CanGive
+from RattleDenotation.Context use Action, Context
+from RattleDenotation.Expressions use Locals, holds_of, read
+from RattleDenotation.Vectors use Plan, becomes_bytes, plan_for
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use Local, Mask, Operand, Rvalue, Ty, VectorOp
+from RattleLanguage.Value use Value, has_nan
+from std.Bool use Bool, cond
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
 
-mod _ (it : Reader) (scope : Scope) (taken : Taken) (from to : it.Code) (known : Known)
-    (now : MirState) (tree : Computation) (Given : Facts it) (IsNext : Known → Type 0) where
-  -- Like `Finds`, but what is known of the locals changes, and MIR stands still.
-  pub record Updates : Type 1 where
-    pub runs : (points : Points it.call.mid) (Extra : MirState → Facts it)
-        → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.limit)
-        → Lasts it scope taken Extra
-        → it.IsSettled scope known now
-        → ((next : Known) (later : MirState)
-            → IsLater it known now next later
-            → it.IsSettled (lending scope next.loans) next later
-            → IsNext next
-            → At it points tree later to (ShowsAlso it next Extra later))
-        → At it points tree now from
-            λ regs bytes. ShowsAlso it known Extra now regs bytes × Given regs bytes
+-- Unless one faults, the actions can give such values in turn.
+abbrev pub CanGiveEach : List (Option Action) → (Hold : List Value → Type 0) → Type 0
+CanGiveEach [] Hold = Hold []
+CanGiveEach (first ∷ rest) Hold =
+    CanGive (λ value. CanGiveEach rest λ values. Hold (value ∷ values)) first
 
-  -- The same, as a statement ends: its temporaries no longer matter.
-  pub record Settles (Then : it.Regs → Type 0) : Type 1 where
-    pub runs : (points : Points it.call.mid)
-        → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.limit)
-        → it.IsSettled scope known now
-        → ((next : Known) (later : MirState)
-            → IsLater it known now next later
-            → it.IsSettled (lending scope next.loans) next later
-            → IsNext next
-            → At it points tree later to λ regs bytes. Shows it next later regs bytes × Then regs)
-        → At it points tree now from λ regs bytes. Shows it known now regs bytes × Given regs bytes
+abbrev pub CanFollow : (Holds : Value → Type 0) → Option Plan → Type 0
+CanFollow _ none = Unit
+CanFollow Holds (some plan) = CanGiveEach plan.lanes λ values. Holds (plan.result values)
+
+mod _ (context : Context) (locals : Locals) where
+  abbrev pub needs_nans : VectorOp → Bool
+  needs_nans operation = holds_of (bind (becomes_bytes operation) (read context locals)) has_nan
+
+  -- Unless it faults, the operation can give such a value to a local of this type.
+  abbrev pub CanOperate : (Holds : Value → Type 0) (destination : Ty) → VectorOp → Type 0
+  CanOperate Holds destination operation =
+      (nans : ℕ) × CanFollow Holds
+        (plan_for context locals destination (cond (needs_nans operation) nans 0) operation)
+
+-- ## The operands that it reads
+
+abbrev pub mask_input : Mask → Operand
+mask_input (Mir.true_lanes source) = source
+mask_input (Mir.top_bits source) = source
+mask_input (Mir.set_bits source) = source
+mask_input (Mir.first_lanes source) = source
+
+mod _ (target : Local) where
+  abbrev own : Operand
+  own = Mir.copy target
+
+  abbrev pub lane_inputs : Rvalue → List Operand
+  lane_inputs (Mir.Rvalue.operand a) = [ a, a, a ]
+  lane_inputs (Mir.unary _ _ a) = [ a, a, a ]
+  lane_inputs (Mir.binary _ _ a b) = [ a, b, a ]
+  lane_inputs (Mir.mul_add _ _ a b c) = [ a, b, c ]
+  lane_inputs (Mir.cast _ _ a) = [ a, a, a ]
+  lane_inputs (Mir.truncating_cast _ _ a) = [ a, a, a ]
+  lane_inputs (Mir.saturating_cast _ _ a) = [ a, a, a ]
+  lane_inputs (Mir.rounding_cast _ _ _ a) = [ a, a, a ]
+  lane_inputs (Mir.bit_cast _ _ a) = [ a, a, a ]
+  lane_inputs (Mir.choose_bits _ a) = [ a, a, a ]
+  lane_inputs _ = [ own, own, own ]
+
+  -- Always three: the first is repeated, or else the target stands in. An intrinsic's are left out.
+  abbrev pub inputs_of : VectorOp → List Operand
+  inputs_of (Mir.each_lane rvalue) = lane_inputs rvalue
+  inputs_of (Mir.all_ones_if rvalue) = lane_inputs rvalue
+  inputs_of Mir.lane_indices = [ own, own, own ]
+  inputs_of (Mir.VectorOp.select mask a b) = [ mask_input mask, a, b ]
+  inputs_of (Mir.fold _ a b) = [ a, b, a ]
+  inputs_of (Mir.get_lane a b) = [ a, b, a ]
+  inputs_of (Mir.set_lane a b c) = [ a, b, c ]
+  inputs_of (Mir.shuffle a b _) = [ a, b, a ]
+  inputs_of (Mir.shuffle_by a b c) = [ a, b, c ]
+  inputs_of (Mir.swizzle _ a b) = [ a, b, a ]
+  inputs_of (Mir.to_bools mask) = [ mask_input mask, mask_input mask, mask_input mask ]
+  inputs_of (Mir.to_bitmask a) = [ a, a, a ]
+  inputs_of (Mir.from_array a) = [ a, a, a ]
+  inputs_of (Mir.to_array a) = [ a, a, a ]
+  inputs_of (Mir.reinterpret a) = [ a, a, a ]
+  inputs_of (Mir.masked_load mask a b) = [ mask_input mask, a, b ]
+  inputs_of (Mir.gather mask a b) = [ mask_input mask, a, b ]
+  inputs_of (Mir.masked_store mask a b) = [ mask_input mask, a, b ]
+  inputs_of (Mir.scatter mask a b) = [ mask_input mask, a, b ]
+  inputs_of (Mir.sha256_rounds a b) = [ a, b, a ]
+  inputs_of (Mir.sha256_schedule a) = [ a, a, a ]

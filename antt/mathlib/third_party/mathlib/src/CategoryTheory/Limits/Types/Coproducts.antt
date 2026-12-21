@@ -1,901 +1,691 @@
--- Copyright (c) 2020 Kim Morrison. All rights reserved.
+-- Copyright (c) 2026 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Coproducts in `Type`
+-- # Ends and coends in `Type`
 --
--- If `F : J → Type (κ ⊔ ℓ)` (with `J : Type κ`), we show that the coproduct of `F` exists in
--- `Type (κ ⊔ ℓ)` and identifies to the sigma type `Sigma λ j. F j`. Similarly, the binary coproduct
--- of two types `X` and `Y` identifies to `X ⊎ Y`, and the initial object of `Type ℓ` is `PEmpty`.
+-- This file constructs explicit ends and coends in `Type` and provides `ChosenEnds` and
+-- `ChosenCoends` structures using these constructions.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.Function
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+use mathlib.Basic.Opposite.Opposite
 use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use BinaryCofan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, HasBinaryCoproduct-encodes, coprod-inl, coprod-inr, ◌⨿⟨◌⟩◌
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial
-use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    Cofan, HasCoproduct, HasCoproduct-encodes, ∐⟨◌⟩
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use initial_is_initial, ⊥_
-from mathlib.CategoryTheory.Limits.Types.ColimitType use Functor-CoconeTypes-coded
-from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit, Types-has_colimits_of_shape
-use mathlib.CategoryTheory.Types.Basic.Mono
+from mathlib.CategoryTheory.Limits.Chosen.End use
+    ChosenCoends, ChosenEnds, chosen_coend, chosen_coend-desc, chosen_coend-map, chosen_coend-ι,
+    chosen_end, chosen_end-lift, chosen_end-map, chosen_end-π
+from mathlib.CategoryTheory.Limits.Shapes.End use
+    Cowedge, Wedge, multicospan_index_end, multicospan_shape_end, multispan_index_coend
+use mathlib.CategoryTheory.Limits.Shapes.End.Cowedge
+use mathlib.CategoryTheory.Limits.Shapes.End.Wedge
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+    WalkingMulticospan, WalkingMulticospan-coded, WalkingMulticospan-small_category,
+    WalkingMultispan, WalkingMultispan-coded, WalkingMultispan-small_category
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multifork
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex
 use mathlib.CategoryTheory.Types.Basic.TypeCat
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.PEmpty
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Sigma
 from mathlib.Instances.Parts.Base use basics
-use mathlib.Order.Disjoint.IsCompl
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, PEmpty, Subtype, U, ap, by_em, enc, fun_ext, fun_ext⁻, in_all₃, in_and,
-    in_eq, in_refl, law, nonempty_elim, obtain, obtain₂, out_eq, out_not, recode, refl, subst, sym,
-    ↔_mp, ↔_mpr, ⇓, ∃, ∃₂, ¬ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, Bijective, Bijectiveᵖ,
-    BooleanAlgebra-to_biheyting_algebra, CoheytingAlgebra-to_generalized_coheyting_algebra,
-    Equiv-equiv_like-coe, GeneralizedCoheytingAlgebra-to_lattice, Injective, Injectiveᵖ, IsCompl,
-    IsCompl-mere, IsEmpty, IsEmpty-mere, Lattice-to_semilattice_inf, PEmpty-coded, PEmpty-is_empty,
-    SemilatticeInf-to_partial_order, Set, Set-boolean_algebra, Set-bounded_order, Set-has_compl,
-    Set-has_membership, Sigma, Surjectiveᵖ, cast, cast-eq, dite, dite-eq_left, dite-eq_right,
-    eq-compl_iff_IsCompl, heq-eq-eq, ◌ᶜ, ◌∘◌
+    Coded, El, Mere, Quot, Quot-coded, Subtype, U, U-coded, ap, dec, enc, fun_ext, in_all₃, in_eq,
+    obtain₂, out_eq, prf, quot_ind, refl, sym, unbox, witness₂, Π_coded, Π_coded', Ω, ⇓, ∀₃ᵖ, ∃₂,
+    ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Basic use Opposite, Opposite-coded, Sigma, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone, ColimitCocone,
-    Discrete, Discrete-coded, Functor-coded, HasColimit-encodes, IsColimit, IsColimit-coded, Mono,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category,
-    TypeCat-Fun-concrete_category-coe, WalkingPair, WalkingPair-coded, colimit-iso_colimit_cocone,
-    colimit-iso_colimit_cocone-ι-hom, colimit-iso_colimit_cocone-ι-inv, discrete_category, types,
-    types-comp, types-id_apply, types_congr_hom, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌≅◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶ₛ◌, ◌⟶◌
-use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-pub mod Cofan where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Products.Cofan use inj
-mod Equiv where
-  pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, equiv_of_is_empty, injective, symm
-  pub from mathlib.Logic.Equiv.Set.Equiv use
-      apply_of_injective_symm, of_injective, of_injective_symm_apply
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective
-
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp, Cocone, Cone,
+    Functor, Functor-category, Functor-coded, IsColimit, IsLimit, Quiver-Hom, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe,
+    TypeCat-Fun-fun_like, TypeCat-Fun-fun_like-coe, types, types_congr_hom, hom⟨◌⟩, ↾◌, ◌$₁◌, ◌ᵒᵖᶜ,
+    ◌ᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+mod Category where
+  pub from mathlib.CategoryTheory.Category.Basic.Category use assoc
+  pub from mathlib.CategoryTheory.Opposites.Category use opposite
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor use
-      CoconeTypes, ι_colimit_type-JointlySurjective
-  pub from mathlib.CategoryTheory.PEmpty.Functor use empty, unique_from_empty
-  unfoldable pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor use
-      desc_colimit_type, ι_colimit_type
-  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Colimits.Functor use cocone_types_equiv
-
-  pub mod CoconeTypes where
-    pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor.CoconeTypes use
-        IsColimit, coded
-
-    pub mod IsColimit where
-      pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor.CoconeTypes.IsColimit use
-          iff_Bijective, mk, ι-JointlySurjective
-      pub from mathlib.CategoryTheory.Limits.Types.Colimits.Functor.CoconeTypes.IsColimit use iff
-
-  pub mod ColimitType where
-    pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor.ColimitType use coded
-
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
-
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use ι
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-range, range
-
-mod Sigma where
-  pub from mathlib.Core.Core.Sigma use mk
-  pub from mathlib.Core.Ext.Sigma use ext_iff
-
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use category
+mod NatTrans where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use naturality_app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
+  pub from mathlib.Base.Mere.Prf use «open»
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use coded, lift, mk, sound
 mod Subtype where
-  pub from mathlib.Data.Set.Image.Subtype use range-val
-  pub from mathlib.Data.Subtype.Subtype use val-Injective
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use coded
 
 pub mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use has_colimit
+  pub mod CoendRel where
+    pub data CoendRelᴰ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded {ℓ} J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
+        (F : Functor {ℓ, κ, (ℓ + 1) ⊔ κ ⊔ (μ + 1), ℓ ⊔ μ} {C = Opposite {ℓ} J}
+          (Category.opposite {ℓ, κ} {C = J} ⦃cC = cJ⦄ ⦃𝒞 = 𝒥⦄)
+          {D = Functor {ℓ, κ, (ℓ + 1) ⊔ (μ + 1), ℓ ⊔ μ} {C = J} 𝒥 {D = U {ℓ ⊔ μ}} (types {ℓ ⊔ μ})}
+          (Functor.category {ℓ, κ, (ℓ + 1) ⊔ (μ + 1), ℓ ⊔ μ} {C = J} ⦃cC = cJ⦄ ⦃𝒞 = 𝒥⦄
+            {D = U {ℓ ⊔ μ}} ⦃cD = U-coded {ℓ ⊔ μ}⦄ ⦃𝒟 = types {ℓ ⊔ μ}⦄))
+        : Sigma {ℓ, ℓ ⊔ μ} {α = J} (λ j. ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).carrier)
+          → Sigma {ℓ, ℓ ⊔ μ} {α = J} (λ j. ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).carrier)
+          → Type (ℓ ⊔ κ ⊔ μ) where
+      mkᴰ :
+          (j j' : J) (f : Quiver-Hom {ℓ, κ} {V = J} 𝒥.to_category_struct.to_quiver j j')
+          (x : ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier)
+          → CoendRelᴰ {J = J} ⦃cJ = cJ⦄ ⦃𝒥 = 𝒥⦄ F
+              (Sigma.mk {ℓ, ℓ ⊔ μ} {α = J}
+                {β = λ j''. ((F.obj (Opposite.op {ℓ} {α = J} j'')).obj j'').carrier} j
+                (DFunLike.coe {ℓ ⊔ μ, ℓ ⊔ μ, ℓ ⊔ μ}
+                  {F = TypeCat.Fun {ℓ ⊔ μ, ℓ ⊔ μ}
+                    ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier
+                    ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).carrier}
+                  {α = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier}
+                  {β = λ _. ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).carrier}
+                  ⦃i = TypeCat.Fun.fun_like {ℓ ⊔ μ, ℓ ⊔ μ}
+                    {X = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier}
+                    ⦃cX = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).coded⦄
+                    {Y = ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).carrier}
+                    ⦃cY = ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).coded⦄⦄
+                  (TypeCat.Hom.hom {ℓ ⊔ μ}
+                    {X = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier}
+                    ⦃cX = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).coded⦄
+                    {Y = ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).carrier}
+                    ⦃cY = ((F.obj (Opposite.op {ℓ} {α = J} j)).obj j).coded⦄
+                    (Quiver.Hom-unwrap {(ℓ + 1) ⊔ (μ + 1), ℓ ⊔ μ} {V = U {ℓ ⊔ μ}}
+                      ⦃cV = U-coded {ℓ ⊔ μ}⦄ {i = (types {ℓ ⊔ μ}).to_category_struct.to_quiver}
+                      {a = (F.obj (Opposite.op {ℓ} {α = J} j')).obj j}
+                      {b = (F.obj (Opposite.op {ℓ} {α = J} j)).obj j}
+                      ((Quiver.Hom-unwrap {(ℓ + 1) ⊔ κ ⊔ (μ + 1), ℓ ⊔ μ}
+                          {V = Functor {ℓ, κ, (ℓ + 1) ⊔ (μ + 1), ℓ ⊔ μ} {C = J} 𝒥 {D = U {ℓ ⊔ μ}}
+                            (types {ℓ ⊔ μ})}
+                          ⦃cV = Functor.coded {ℓ, κ, (ℓ + 1) ⊔ (μ + 1), ℓ ⊔ μ} {C = J} ⦃cC = cJ⦄
+                            {𝒞 = 𝒥} {D = U {ℓ ⊔ μ}} ⦃cD = U-coded {ℓ ⊔ μ}⦄ {𝒟 = types {ℓ ⊔ μ}}⦄
+                          {i = (Functor.category {ℓ, κ, (ℓ + 1) ⊔ (μ + 1), ℓ ⊔ μ} {C = J} ⦃cC = cJ⦄
+                            ⦃𝒞 = 𝒥⦄ {D = U {ℓ ⊔ μ}} ⦃cD = U-coded {ℓ ⊔ μ}⦄
+                            ⦃𝒟 = types {ℓ ⊔ μ}⦄).to_category_struct.to_quiver}
+                          {a = F.obj (Opposite.op {ℓ} {α = J} j')}
+                          {b = F.obj (Opposite.op {ℓ} {α = J} j)}
+                          (F.map (Opposite.op {ℓ} {α = J} j') (Opposite.op {ℓ} {α = J} j) (
+                            Quiver.Hom-op {ℓ, κ} {V = J} ⦃cV = cJ⦄
+                              ⦃quiV = 𝒥.to_category_struct.to_quiver⦄ {X = j} {Y = j'} f))).app
+                        j)))
+                  x))
+              (Sigma.mk {ℓ, ℓ ⊔ μ} {α = J}
+                {β = λ j''. ((F.obj (Opposite.op {ℓ} {α = J} j'')).obj j'').carrier} j'
+                (DFunLike.coe {ℓ ⊔ μ, ℓ ⊔ μ, ℓ ⊔ μ}
+                  {F = TypeCat.Fun {ℓ ⊔ μ, ℓ ⊔ μ}
+                    ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier
+                    ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j').carrier}
+                  {α = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier}
+                  {β = λ _. ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j').carrier}
+                  ⦃i = TypeCat.Fun.fun_like {ℓ ⊔ μ, ℓ ⊔ μ}
+                    {X = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier}
+                    ⦃cX = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).coded⦄
+                    {Y = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j').carrier}
+                    ⦃cY = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j').coded⦄⦄
+                  (TypeCat.Hom.hom {ℓ ⊔ μ}
+                    {X = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).carrier}
+                    ⦃cX = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j).coded⦄
+                    {Y = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j').carrier}
+                    ⦃cY = ((F.obj (Opposite.op {ℓ} {α = J} j')).obj j').coded⦄
+                    (Quiver.Hom-unwrap {(ℓ + 1) ⊔ (μ + 1), ℓ ⊔ μ} {V = U {ℓ ⊔ μ}}
+                      ⦃cV = U-coded {ℓ ⊔ μ}⦄ {i = (types {ℓ ⊔ μ}).to_category_struct.to_quiver}
+                      {a = (F.obj (Opposite.op {ℓ} {α = J} j')).obj j}
+                      {b = (F.obj (Opposite.op {ℓ} {α = J} j')).obj j'}
+                      ((F.obj (Opposite.op {ℓ} {α = J} j')).map j j' f)))
+                  x))
 
-mod Root where
-  pub from mathlib.Prelude.Category use IsColimit
+  pub from CoendRel use CoendRelᴰ
 
--- Given a functor `F : Discrete C ⥤ Type κ`, this is a "cofan" for `F`,
--- but we allow the point to be in `Type μ` for an arbitrary universe `μ`.
-abbrev pub CofanTypes {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (F : C → Type κ) ⦃cF : (a : C) → Coded (F a)⦄
-    → Type (ℓ ⊔ κ ⊔ (μ + 1))
-CofanTypes {C} F = Functor.CoconeTypes (Discrete.functor ⌜ U ⌝ λ (a : C). ⟨ F a ⟩)
+  unfoldable pub CoendRelᵖ {ℓ κ μ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ})
+      → Sigma (λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+      → Sigma (λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+      → Ω
+  CoendRelᵖ F a b = ⟪ CoendRelᴰ {ℓ, κ, μ} F a b ⟫
 
-pub mod CofanTypes {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  abbrev pub coded {κ μ} :
-      {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ → Coded (CofanTypes {ℓ, κ, μ} F)
-  coded = Functor.CoconeTypes.coded
+  pub mod CoendRel where
+    mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
+        {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}}
+        {a b : Sigma λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier} where
+      pub close : CoendRelᴰ {ℓ, κ, μ} F a b → El (CoendRelᵖ {ℓ, κ, μ} F a b)
+      unfolding CoendRelᵖ
+      close = prf
 
-  -- The injection map for a cofan of a functor to types.
-  abbrev pub inj {κ μ} :
-      {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ (c : CofanTypes {ℓ, κ, μ} F) (i : C)
-      → F i
-      → c.pt.carrier
-  inj c i a = c.ι (record { as' = i }) a
+      pub «open» {κ'} : {Goal : Type κ'} ⦃mGoal : Mere Goal⦄
+          → El (CoendRelᵖ {ℓ, κ, μ} F a b)
+          → (CoendRelᴰ {ℓ, κ, μ} F a b → Goal)
+          → Goal
+      unfolding CoendRelᵖ
+      «open» = Prf.open
 
-  mod _ {κ} (F : C → Type κ) ⦃cF : (a : C) → Coded (F a)⦄ where
-    -- The cofan given by a sigma type.
-    abbrev pub sigma : CofanTypes {ℓ, κ, ℓ ⊔ κ} F
-    sigma = record {
-      pt = ⟨ Sigma F ⟩;
-      ι = λ x x'. record { fst = x.as'; snd = x' };
-      ι_naturality' =
-          unfold CategoryStruct-id DFunLike.coe law in
-          in_all₃ λ j j' f. in_eq (
-            subst
-              (λ b.
-                (g : Discrete.mk j.as' ⟶ₛ Discrete.mk b)
-                → Sigma.mk b ∘ ⟦ Discrete.functor ⌜ U ⌝ (λ (i : C). ⟨ F i ⟩) $₁ g ⟧
-                  ≡ Sigma.mk j.as')
-              (Discrete.eq_of_hom f)
-              (λ g.
-                ap (λ h. Sigma.mk j.as' ∘ ⟦ h ⟧)
-                  (Functor.map-id (Discrete.functor ⌜ U ⌝ λ (i : C). ⟨ F i ⟩) (Discrete.mk j.as')))
-              f);
-    }
+  -- The relation on the sigma type `Sigma (λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)` used to
+  -- construct explicit coends in `Type`. Two terms `(j, x)` and `(j', x')` are related if and only
+  -- if there is a morphism `f : j ⟶ j'` in `J` and an element `y : (F.obj (j' ᵒᵖ₀)).obj j` such
+  -- that `(F $₁ f ᵒᵖ₁).app j y ≡ x` and `((F.obj _) $₁ f) y ≡ x'`, see `Types.CoendRel.iff` below.
+  abbrev pub CoendRel {ℓ κ μ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ})
+      → Sigma (λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+      → Sigma (λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+      → Type 0
+  CoendRel F a b = El (CoendRelᵖ {ℓ, κ, μ} F a b)
 
-    pub sigma-pt : sigma.pt ≡ ⟨ Sigma F ⟩
-    sigma-pt = refl
+  pub mod CoendRel where
+    pub mk {ℓ κ μ} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}}
+        {j j' : J} (f : j ⟶⟨ 𝒥 ⟩ j') (x : ((F.obj (j' ᵒᵖ₀)).obj j).carrier)
+        → let instance cj' = ((F.obj (j' ᵒᵖ₀)).obj j).coded in
+          let instance cj = ((F.obj (j ᵒᵖ₀)).obj j).coded in
+          let instance cj'' = ((F.obj (j' ᵒᵖ₀)).obj j').coded in
+          CoendRel {ℓ, κ, μ} F
+            (Sigma.mk j (⟦ TypeCat.Hom.hom (⇓ ((⇓ (F $₁ f ᵒᵖ₁)).app j)) ⟧ x))
+            (Sigma.mk j' (⟦ TypeCat.Hom.hom (⇓ (F.obj (j' ᵒᵖ₀) $₁ f)) ⟧ x))
+    unfolding CoendRelᵖ
+    mk {j} {j'} f x = prf (mkᴰ j j' f x)
 
-    pub sigma-ι-snd :
-        (x : Discrete C) (y : ((Discrete.functor ⌜ U {κ} ⌝ λ (i : C). ⟨ F i ⟩).obj x).carrier)
-        → (sigma.ι x y).snd ≡ y
-    sigma-ι-snd x y = refl
+    pub rec {ℓ κ μ ν} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}}
+        {motive : (a a' : Sigma λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+          → CoendRel {ℓ, κ, μ} F a a'
+          → Type ν}
+        ⦃m_motive : (a a' : Sigma λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+            (t : CoendRel {ℓ, κ, μ} F a a')
+          → Mere (motive a a' t)⦄
+        (mk : (j : J)
+          → let instance cj = ((F.obj (j ᵒᵖ₀)).obj j).coded in
+            (j' : J)
+            → let instance cj' = ((F.obj (j' ᵒᵖ₀)).obj j).coded in
+              let instance cj'' = ((F.obj (j' ᵒᵖ₀)).obj j').coded in
+              (f : j ⟶⟨ 𝒥 ⟩ j') (x : ((F.obj (j' ᵒᵖ₀)).obj j).carrier)
+              → motive
+                  (Sigma.mk j (⟦ TypeCat.Hom.hom (⇓ ((⇓ (F $₁ f ᵒᵖ₁)).app j)) ⟧ x))
+                  (Sigma.mk j' (⟦ TypeCat.Hom.hom (⇓ (F.obj (j' ᵒᵖ₀) $₁ f)) ⟧ x))
+                  (CoendRel.mk {ℓ, κ, μ} f x))
+        {a b : Sigma λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier} (t : CoendRel {ℓ, κ, μ} F a b)
+        → motive a b t
+    unfolding CoendRelᵖ
+    rec {F} {motive} mk {a} {b} t = unbox (
+        Prf.ind
+          (λ (t : CoendRelᴰ F a b). elim t as (λ a a'' t. El ⟪ motive a a'' (prf t) ⟫) [
+            | mkᴰ j j' f x ↦ prf (mk j j' f x)
+          ])
+          t)
 
-    pub sigma-ι-fst :
-        (x : Discrete C) (y : ((Discrete.functor ⌜ U {κ} ⌝ λ (i : C). ⟨ F i ⟩).obj x).carrier)
-        → (sigma.ι x y).fst ≡ x.as'
-    sigma-ι-fst x y = refl
+    pub iff {ℓ κ μ} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ})
+        (j j' : J) (x : ((F.obj (j ᵒᵖ₀)).obj j).carrier) (x' : ((F.obj (j' ᵒᵖ₀)).obj j').carrier)
+        → CoendRel {ℓ, κ, μ} F (Sigma.mk j x) (Sigma.mk j' x')
+          ↔ ∃₂ λ (f : j ⟶⟨ 𝒥 ⟩ j') (y : ((F.obj (j' ᵒᵖ₀)).obj j).carrier).
+            ⟦ (⇓ (F $₁ f ᵒᵖ₁)).app j ⟧ y ≡ x × ⟦ F.obj (j' ᵒᵖ₀) $₁ f ⟧ y ≡ x'
+    iff ⦃𝒥⦄ F j j' x x' =
+        (rec
+            {motive = λ a a' _.
+              ∃₂ λ (f : a.fst ⟶⟨ 𝒥 ⟩ a'.fst) (y : ((F.obj (a'.fst ᵒᵖ₀)).obj a.fst).carrier).
+                ⟦ (⇓ (F $₁ f ᵒᵖ₁)).app a.fst ⟧ y ≡ a.snd × ⟦ F.obj (a'.fst ᵒᵖ₀) $₁ f ⟧ y ≡ a'.snd}
+            λ _ _ f y. witness₂ f y (refl, refl),
+          λ a. obtain₂ a λ f y (l, r). rw (← l, ← r) (mk f y))
 
-  pub sigma_inj {κ} : {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ (i : C) (x : F i)
-      → inj (sigma F) i x ≡ Sigma.mk i x
-  sigma_inj i x = refl
+  -- The coend of a bifunctor valued in `Type`, defined as a quotient.
+  abbrev pub Coend {ℓ κ μ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ})
+      → Type (ℓ ⊔ μ)
+  Coend F = Quot (CoendRelᵖ {ℓ, κ, μ} F)
 
-  pub IsColimit-mk {κ μ} :
-      {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ (c : CofanTypes {ℓ, κ, μ} F)
-      (h₁ : (x : c.pt.carrier) → ∃₂ λ (i : C) (y : F i). inj c i y ≡ x)
-      (h₂ : (i : C) → Injective (inj c i))
-      (h₃ : (i j : C) (x : F i) (y : F j) → inj c i x ≡ inj c j y → i ≡ j)
-      → Functor.CoconeTypes.IsColimit c
-  unfolding Bijectiveᵖ Functor.desc_colimit_type Functor.ι_colimit_type Injectiveᵖ Surjectiveᵖ
-  IsColimit-mk {F} c h₁ h₂ h₃ =
-      let G = Discrete.functor ⌜ U ⌝ λ a. ⟨ F a ⟩ in
-      let instance cc = c.pt.coded in
-      let instance ccF = Functor.ColimitType.coded {F = G} in
-      let k : (i j : C) (x : F i) (p : i ≡ j) (y : F j)
-          → c.ι (Discrete.mk i) x ≡ c.ι (Discrete.mk j) y
-          → Functor.ι_colimit_type G (Discrete.mk i) x
-            ≡ Functor.ι_colimit_type G (Discrete.mk j) y =
-        λ i j x p.
-          subst
-            (λ j.
-              (y : F j)
-              → c.ι (Discrete.mk i) x ≡ c.ι (Discrete.mk j) y
-              → Functor.ι_colimit_type G (Discrete.mk i) x
-                ≡ Functor.ι_colimit_type G (Discrete.mk j) y)
-            p
-            λ y e. ap (Functor.ι_colimit_type G (Discrete.mk i)) (Injective.unfold (h₂ i) x y e) in
-      Functor.CoconeTypes.IsColimit.mk (
-        in_and
-          (Injective.fold λ x y h. obtain₂ (Functor.ι_colimit_type-JointlySurjective G x) λ a x' e.
-            obtain₂ (Functor.ι_colimit_type-JointlySurjective G y) λ b y' e'.
-              rw (← e, ← e')
-                let h' = rw (← e, ← e') at h in k a.as' b.as' x' (h₃ a.as' b.as' x' y' h') y' h')
-          (Surjective.fold λ x.
-            obtain₂ (h₁ x)
-              λ i y e. rw (← e) (∣ (Functor.ι_colimit_type G (Discrete.mk i) y, refl) ∣₁)))
+  pub mod Coend where
+    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
+      abbrev pub coded {μ} : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} → Coded (Coend {ℓ, κ, μ} F)
+      coded {F} =
+          Quot.coded ⦃cα = Sigma.coded ⦃cβ = λ j. ((F.obj (record { unop = j })).obj j).coded⦄⦄
+            (CoendRelᵖ {ℓ, κ, μ} F)
 
-  pub IsColimit-sigma {κ} :
-      (F : C → Type κ) ⦃cF : (a : C) → Coded (F a)⦄ → Functor.CoconeTypes.IsColimit (sigma F)
-  IsColimit-sigma F =
-      IsColimit-mk _ (λ x. ∣ (x.fst, ∣ (x.snd, refl) ∣₁) ∣₁)
-        (λ i. Injective.fold λ a b h. out_eq (rw (heq-eq-eq a b) at (Sigma.ext_iff.0 h).1))
-        λ i j x y. ap λ s. s.fst
+      -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ Type ℓ`, this is the inclusion `(F.obj (j ᵒᵖ₀)).obj j ⟶ Coend F`
+      -- for any `j : J`, which sends `x` to the equivalence class of ⟨j, x⟩
+      unfoldable pub ι {μ} : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}) (j : J)
+          → (F.obj (j ᵒᵖ₀)).obj j
+            ⟶⟨ types ⟩
+              ⟨ Coend {ℓ, κ, μ} F ⟩
+                ⦃c = Quot.coded ⦃cα = Sigma.coded ⦃cβ = λ j. ((F.obj (j ᵒᵖ₀)).obj j).coded⦄⦄
+                  (CoendRelᵖ {ℓ, κ, μ} F)⦄
+      ι F j =
+          ↾◌ ⦃cX = ((F.obj (record { unop = j })).obj j).coded⦄
+            ⦃cY = Quot.coded
+              ⦃cα = Sigma.coded ⦃cβ = λ j. ((F.obj (record { unop = j })).obj j).coded⦄⦄
+              (CoendRelᵖ {ℓ, κ, μ} F)⦄
+            λ x. Quot.mk (CoendRelᵖ {ℓ, κ, μ} F) (Sigma.mk j x)
 
-  -- Given a cofan of a functor to types, this is a canonical map
-  -- from the Sigma type to the point of the cofan.
-  unfoldable pub from_sigma {κ μ} :
-      (F : C → Type κ) ⦃cF : (a : C) → Coded (F a)⦄ (c : CofanTypes {ℓ, κ, μ} F) (x : Sigma F)
-      → c.pt.carrier
-  from_sigma F c x = inj {F = F} c x.fst x.snd
-
-  pub IsColimit-iff_Bijective-from_sigma {κ μ} :
-      {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ (c : CofanTypes {ℓ, κ, μ} F)
-      → Functor.CoconeTypes.IsColimit c ↔ Bijective (from_sigma F c)
-  unfolding from_sigma
-  IsColimit-iff_Bijective-from_sigma {F} c =
-      Functor.CoconeTypes.IsColimit.iff_Bijective (IsColimit-sigma F) (from_sigma F c) λ j x. refl
-
-  mod _ {κ μ} {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ {c : CofanTypes {ℓ, κ, μ} F}
-      (hc : Functor.CoconeTypes.IsColimit c) where
-    pub Bijective-from_sigma_of_IsColimit : Bijective (from_sigma F c)
-    Bijective-from_sigma_of_IsColimit = (IsColimit-iff_Bijective-from_sigma c).0 hc
-
-    -- The bijection from the sigma type to the point of a colimit cofan
-    -- of a functor to types.
-    unfoldable pub equiv_of_is_colimit : Sigma F ≃ c.pt.carrier
-    equiv_of_is_colimit =
-        Equiv.of_bijective ⦃cβ = c.pt.coded⦄ (from_sigma F c) Bijective-from_sigma_of_IsColimit
-
-  mod _ {κ μ} {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ {c : CofanTypes {ℓ, κ, μ} F}
-      (hc : Functor.CoconeTypes.IsColimit c) where
-    pub equiv_of_is_colimit_apply : (i : C) (x : F i)
-        → let instance cc = c.pt.coded in ⟦ equiv_of_is_colimit hc ⟧ (Sigma.mk i x) ≡ inj c i x
-    unfolding equiv_of_is_colimit from_sigma DFunLike.coe Equiv.of_bijective
-    equiv_of_is_colimit_apply i x = refl
-
-    pub equiv_of_is_colimit_symm_apply : (i : C) (x : F i)
-        → let instance cc = c.pt.coded in
-          ⟦ Equiv.symm (equiv_of_is_colimit hc) ⟧ (inj c i x) ≡ Sigma.mk i x
-    unfolding equiv_of_is_colimit from_sigma DFunLike.coe Equiv.of_bijective Injectiveᵖ
-    equiv_of_is_colimit_symm_apply i x =
-        let instance code₁ = c.pt.coded in
-        out_eq (
-          Equiv.injective (equiv_of_is_colimit hc)
-          ⬝ _
-          ⬝ _
-          ⬝ in_eq (Equiv.apply_symm_apply (equiv_of_is_colimit hc) _))
-
-    pub inj_JointlySurjective_of_IsColimit :
-        (x : c.pt.carrier) → ∃₂ λ (i : C) (y : F i). inj c i y ≡ x
-    inj_JointlySurjective_of_IsColimit x =
-        obtain (Functor.CoconeTypes.IsColimit.ι-JointlySurjective hc x)
-          λ j hy. obtain hy λ y e. ∣ (j.as', ∣ (y, e) ∣₁) ∣₁
-
-    pub inj_Injective_of_IsColimit : (i : C) → Injective (inj c i)
-    unfolding equiv_of_is_colimit from_sigma DFunLike.coe Equiv.of_bijective
-    inj_Injective_of_IsColimit i =
-        let instance code₁ = c.pt.coded in
-        Injective.fold λ a b h. out_eq (
-          rw (heq-eq-eq a b) at
-            (Sigma.ext_iff.0 (
-              Injective.unfold (Equiv.injective (equiv_of_is_colimit hc))
-                (record { fst = i; snd = a }) (record { fst = i; snd = b }) h)).1)
-
-    pub eq_of_inj_apply_eq_of_IsColimit :
-        {i₁ i₂ : C} (y₁ : F i₁) (y₂ : F i₂) (h : inj c i₁ y₁ ≡ inj c i₂ y₂) → i₁ ≡ i₂
-    unfolding equiv_of_is_colimit from_sigma DFunLike.coe Equiv.of_bijective
-    eq_of_inj_apply_eq_of_IsColimit {i₁} {i₂} y₁ y₂ h =
-        let instance code₁ = c.pt.coded in
-        ap (λ s. s.fst)
-          (Injective.unfold (Equiv.injective (equiv_of_is_colimit hc))
-            (record { fst = i₁; snd = y₁ }) (record { fst = i₂; snd = y₂ }) h)
-
-  pub inj_apply_eq_iff_of_IsColimit {κ μ} :
-      {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ {c : CofanTypes {ℓ, κ, μ} F}
-      (hc : Functor.CoconeTypes.IsColimit c) {i₁ i₂ : C} (y₁ : F i₁) (y₂ : F i₂)
-      → inj c i₁ y₁ ≡ inj c i₂ y₂
-        ↔ ∃ λ (h : i₁ ≐ i₂). y₂ ≡ cast (unfold law in rw (out_eq h) in_refl) y₁
-  inj_apply_eq_iff_of_IsColimit {F} {c} hc {i₁} {i₂} y₁ y₂ =
-      let instance code₁ = c.pt.coded in
-      (λ h.
-          let e : i₁ ≡ i₂ = eq_of_inj_apply_eq_of_IsColimit hc y₁ y₂ h in
-          ∣ (in_eq e,
-            subst
-              (λ i.
-                (q : El (⟨ F i₁ ⟩ ≡ᵖ ⟨ F i ⟩)) (y : F i) → inj c i₁ y₁ ≡ inj c i y → y ≡ cast q y₁)
-              e
-              (λ q y p.
-                let r : y₁ ≡ cast q y₁ = sym (cast-eq q y₁) in
-                sym (Injective.unfold (inj_Injective_of_IsColimit hc i₁) y₁ y p) ∙ r)
-              (rw e in_refl) y₂ h) ∣₁,
-        λ q. obtain q λ h.
-          subst
-            (λ i.
-              (q : El (⟨ F i₁ ⟩ ≡ᵖ ⟨ F i ⟩)) (y : F i) → y ≡ cast q y₁ → inj c i₁ y₁ ≡ inj c i y)
-            (out_eq h)
-            (λ q' y p'. let r : cast q' y₁ ≡ y₁ = cast-eq q' y₁ in ap (inj c i₁) (sym (p' ∙ r)))
-            (rw (out_eq h) in_refl) y₂)
-
-pub mod Cofan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄
-      (c : Cofan ⌜ U {κ} ⌝ λ (a : C). ⟨ F a ⟩) where
-    -- If `F : C → Type κ`, then the data of a "type-theoretic" cofan of `F`
-    -- with a point in `Type κ` is the same as the data of a cocone (in a categorical sense).
-    abbrev pub cofan_types : CofanTypes {ℓ, κ, κ} F
-    cofan_types = record {
-      pt = c.pt;
-      ι = λ x. ⟦ inj {f = λ a. ⟨ F a ⟩} c x.as' ⟧;
-      ι_naturality' =
-          unfold law in
-          enc
-            {P = (j j' : Discrete C) (f : j ⟶ₛ j')
-              → ⟦ inj {f = λ a. ⟨ F a ⟩} c j'.as' ⟧
-                  ∘ ⟦ Discrete.functor ⌜ U ⌝ (λ (a : C). ⟨ F a ⟩) $₁ f ⟧
-                ≐ ⟦ inj {f = λ a. ⟨ F a ⟩} c j.as' ⟧}
-            λ j j' f.
-              in_eq (sym (types-comp ⦃cZ = c.pt.coded⦄ _ _) ∙ ap (λ h. ⟦ h ⟧) (Cocone.w c f));
-    }
-
-    pub cofan_types-ι :
-        (x : Discrete C) (a : ((Discrete.functor ⌜ U {κ} ⌝ λ (a : C). ⟨ F a ⟩).obj x).carrier)
-        → cofan_types.ι x a ≡ ⟦ inj c x.as' ⟧ a
-    cofan_types-ι x a = refl
-
-    pub cofan_types-pt : cofan_types.pt ≡ c.pt
-    cofan_types-pt = refl
-
-  pub mod IsColimit where
-    pub cofan_types_iff {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄
-        (c : Cofan ⌜ U {κ} ⌝ λ (a : C). ⟨ F a ⟩)
-        → Functor.CoconeTypes.IsColimit (cofan_types c) ↔ Nonempty (Root.IsColimit c)
-    unfolding DFunLike.coe Functor.cocone_types_equiv
-    cofan_types_iff c = Functor.CoconeTypes.IsColimit.iff _
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {F : C → Type κ} ⦃cF : (a : C) → Coded (F a)⦄ where
-    pub Nonempty-IsColimit_iff_Bijective-from_sigma : (c : Cofan ⌜ U {κ} ⌝ λ (i : C). ⟨ F i ⟩)
-        → Nonempty (Root.IsColimit c) ↔ Bijective (CofanTypes.from_sigma F (cofan_types c))
-    Nonempty-IsColimit_iff_Bijective-from_sigma c =
-        Iff.trans (Iff.symm (Cofan.IsColimit.cofan_types_iff c))
-          (CofanTypes.IsColimit-iff_Bijective-from_sigma (cofan_types c))
-
-    mod _ {c : Cofan ⌜ U {κ} ⌝ λ (a : C). ⟨ F a ⟩} (hc : Root.IsColimit c) where
-      pub inj_JointlySurjective_of_IsColimit :
-          (x : c.pt.carrier) → ∃₂ λ (i : C) (y : F i). ⟦ inj c i ⟧ y ≡ x
-      inj_JointlySurjective_of_IsColimit x =
-          CofanTypes.inj_JointlySurjective_of_IsColimit
-            ((Cofan.IsColimit.cofan_types_iff c).1 (Nonempty.intro hc)) x
-
-      pub inj_Injective_of_IsColimit : (i : C) → Injective ⟦ inj c i ⟧
-      inj_Injective_of_IsColimit i =
-          CofanTypes.inj_Injective_of_IsColimit
-            ((IsColimit.cofan_types_iff c).1 (Nonempty.intro hc)) i
-
-      pub eq_of_inj_apply_eq_of_IsColimit :
-          {i₁ i₂ : C} (y₁ : F i₁) (y₂ : F i₂) (h : ⟦ inj c i₁ ⟧ y₁ ≡ ⟦ inj c i₂ ⟧ y₂) → i₁ ≡ i₂
-      eq_of_inj_apply_eq_of_IsColimit y₁ y₂ h =
-          CofanTypes.eq_of_inj_apply_eq_of_IsColimit
-            ((IsColimit.cofan_types_iff c).1 (Nonempty.intro hc)) y₁ y₂ h
-
-      pub inj_apply_eq_iff_of_IsColimit : {i j : C} (x : F i) (y : F j)
-          → ⟦ inj c i ⟧ x ≡ ⟦ inj c j ⟧ y
-            ↔ ∃ λ (hij : i ≐ j). y ≡ cast (unfold law in rw (out_eq hij) in_refl) x
-      inj_apply_eq_iff_of_IsColimit x y =
-          CofanTypes.inj_apply_eq_iff_of_IsColimit
-            ((IsColimit.cofan_types_iff c).1 (Nonempty.intro hc)) x y
-
-pub mod Types where
-  -- The category of types has `PEmpty` as an initial object.
-  unfoldable pub initial_colimit_cocone {ℓ κ} :
-      ColimitCocone (Functor.empty {κ + 1, κ, ℓ} ⌜ U {κ} ⌝)
-  initial_colimit_cocone = record {
-    cocone = record {
-      pt = ⟨ PEmpty ⟩;
-      ι =
-          (Functor.unique_from_empty
-            ((Functor.const ⌜ Discrete PEmpty ⌝ₛ ⌜ U {κ} ⌝).obj ⟨ PEmpty ⟩)).inv;
-    };
-    is_colimit = record {
-      desc = λ x. let instance cx = x.pt.coded in ↾ λ x. PEmpty.elim x;
-      fac' = λ x.
-          let instance cx = x.pt.coded in
-          λ j. in_eq (
-            elim j.as'
-              as (λ x'.
-                (⇓
-                      (Functor.unique_from_empty (
-                        (Functor.const ⌜ Discrete (PEmpty {ℓ}) ⌝ₛ ⌜ U {κ} ⌝).obj
-                          ⟨ PEmpty ⟩)).inv).app
-                    (Discrete.mk x')
-                  ≫ ↾ (λ x. PEmpty.elim x)
-                ≡ (⇓ x.ι).app (Discrete.mk x')) [ ]);
-      uniq' = λ x.
-          let instance cx = x.pt.coded in
-          λ _ _. in_eq (
-            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category⦄ (TypeCat.Fun.ext (fun_ext λ x. elim x [ ])));
-    };
-  }
-
-  -- The initial object in `Type ℓ` is `PEmpty`.
-  unfoldable pub initial_iso {ℓ} :
-      let instance i = univ_le_of_max {0, ℓ} in ⊥_ ⌜ U {ℓ} ⌝ ≅ ⟨ PEmpty ⟩
-  unfolding initial_colimit_cocone
-  initial_iso =
-      let instance i = univ_le_of_max {0, ℓ} in
-      colimit-iso_colimit_cocone (initial_colimit_cocone {0, ℓ})
-
-  -- The initial object in `Type ℓ` is `PEmpty`.
-  unfoldable pub is_initial_pempty {ℓ} : IsInitial ⌜ U {ℓ} ⌝ ⟨ PEmpty ⟩
-  is_initial_pempty =
-      let instance i = univ_le_of_max {0, ℓ} in
-      IsInitial.of_iso (initial_is_initial ⌜ U ⌝) initial_iso
-
-  -- An object in `Type ℓ` is initial if and only if it is empty.
-  pub IsInitial-iff_empty {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ → Nonempty (IsInitial ⌜ U {ℓ} ⌝ ⟨ X ⟩) ↔ IsEmpty X
-  IsInitial-iff_empty X =
-      (λ h. nonempty_elim h λ h. Function.is_empty ⟦ IsInitial.to h ⟨ PEmpty ⟩ ⟧,
-        λ h. Nonempty.intro (
-          IsInitial.of_iso is_initial_pempty
-            (Equiv.to_iso (Equiv.equiv_of_is_empty PEmpty X ⦃empβ = h⦄))))
-
-  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type ℓ) ⦃cY : Coded Y⦄ where
-    -- The sum type `X ⊎ Y` forms a cocone for the binary coproduct of `X` and `Y`.
-    abbrev pub binary_coproduct_cocone : Cocone (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)
-    binary_coproduct_cocone = BinaryCofan.mk {Y = ⟨ Y ⟩} (↾ Sum.inl-at) (↾ Sum.inr)
-
-    pub binary_coproduct_cocone-ι-app : (x : Discrete WalkingPair)
-        → (⇓ binary_coproduct_cocone.ι).app x
-          ≡ (elim x.as'
-              as (λ j. (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩).obj (Discrete.mk j) ⟶ ⟨ X ⊎ Y ⟩) [
-                | WalkingPair.left ↦ ↾ Sum.inl
-                | WalkingPair.right ↦ ↾ Sum.inr
-              ])
-    binary_coproduct_cocone-ι-app x = refl
-
-    pub binary_coproduct_cocone-pt : binary_coproduct_cocone.pt ≡ ⟨ X ⊎ Y ⟩
-    binary_coproduct_cocone-pt = refl
-
-    pub binary_coproduct_colimit-uniq :
-        (x : Cocone (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)) (x' : (binary_coproduct_cocone).pt ⟶ x.pt)
-        → ((j : Discrete WalkingPair) → (⇓ (binary_coproduct_cocone).ι).app j ≫ x' ≡ (⇓ x.ι).app j)
-        → x' ≐ ↾◌ ⦃cX = (binary_coproduct_cocone).pt.coded⦄ ⦃cY = x.pt.coded⦄ (
-            Sum.elim
-              ⟦ BinaryCofan.inl {X = ⟨ X ⟩} {Y = ⟨ Y ⟩} x ⟧
-              ⟦ BinaryCofan.inr {X = ⟨ X ⟩} {Y = ⟨ Y ⟩} x ⟧)
-    unfolding CategoryStruct-comp DFunLike.coe Sum.elim
-    binary_coproduct_colimit-uniq x =
-        let instance cx = x.pt.coded in
-        let P = Limits.pair ⌜ U ⌝ ⟨ X ⟩ ⟨ Y ⟩ in
-        let K = TypeCat.Fun.concrete_category in
-        λ _ w. in_eq (
+      pub condition {μ} : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} {j j' : J} (f : j ⟶⟨ 𝒥 ⟩ j')
+          → (⇓ (F $₁ f ᵒᵖ₁)).app j ≫ ι {μ} F j ≡ F.obj (j' ᵒᵖ₀) $₁ f ≫ ι {μ} F j'
+      unfolding ι
+      condition {F} {j} {j'} f =
+          let instance cF = coded {μ} {F = F} in
           ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄ ⦃conCFC = K⦄
-            (TypeCat.Fun.ext (fun_ext (elim [
-              | Sum.inl v ↦ λ i.
-                  ⟦◌⟧ ⦃d = TypeCat.Fun.fun_like-coe⦄
-                    (K.hom (P.obj (Discrete.mk WalkingPair.left)) x.pt
-                      (w (Discrete.mk WalkingPair.left) i))
-                    v
-              | Sum.inr v ↦ λ i.
-                  ⟦◌⟧ ⦃d = TypeCat.Fun.fun_like-coe⦄
-                    (K.hom (P.obj (Discrete.mk WalkingPair.right)) x.pt
-                      (w (Discrete.mk WalkingPair.right) i))
-                    v
-            ]))))
-
-    -- The sum type `X ⊎ Y` is a binary coproduct for `X` and `Y`.
-    unfoldable pub binary_coproduct_colimit : IsColimit binary_coproduct_cocone
-    binary_coproduct_colimit = record {
-      desc = d;
-      fac' =
-          unfold CategoryStruct-comp DFunLike.coe Sum.elim in
-          λ s j.
-            in_eq
-              (elim j.as'
-                as (λ a.
-                  (⇓ (binary_coproduct_cocone).ι).app (Discrete.mk a) ≫ d s
-                  ≡ (⇓ s.ι).app (Discrete.mk a)) [
-                    | WalkingPair.left ↦ refl
-                    | WalkingPair.right ↦ refl
-                  ]);
-      uniq' = binary_coproduct_colimit-uniq;
-    }
-      where
-        d : (s : Cocone (Limits.pair ⌜ U ⌝ ⟨ X ⟩ ⟨ Y ⟩)) → (binary_coproduct_cocone).pt ⟶ s.pt
-        d s =
-            ↾◌ ⦃cX = (binary_coproduct_cocone).pt.coded⦄ ⦃cY = s.pt.coded⦄
-              (Sum.elim ⟦ BinaryCofan.inl s ⟧ ⟦ BinaryCofan.inr s ⟧)
-
-    pub binary_coproduct_colimit-desc : (s : BinaryCofan ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)
-        → binary_coproduct_colimit.desc s
-          ≡ ↾◌ ⦃cY = s.pt.coded⦄ (Sum.elim ⟦ BinaryCofan.inl s ⟧ ⟦ BinaryCofan.inr s ⟧)
-    unfolding binary_coproduct_colimit
-    binary_coproduct_colimit-desc s = refl
-
-    -- The category of types has `X ⊎ Y`, as the binary coproduct of `X` and `Y`.
-    unfoldable pub binary_coproduct_colimit_cocone :
-        ColimitCocone (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)
-    binary_coproduct_colimit_cocone = record {
-      cocone = binary_coproduct_cocone;
-      is_colimit = binary_coproduct_colimit;
-    }
-
-    pub binary_coproduct_iso-has_binary_coproduct : HasBinaryCoproduct ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩
-    binary_coproduct_iso-has_binary_coproduct =
-        let instance i = univ_le_of_max {0, ℓ} in
-        recode (has_colimit (Limits.pair ⌜ U ⌝ ⟨ X ⟩ ⟨ Y ⟩))
-
-    -- The categorical binary coproduct in `Type ℓ` is the sum `X ⊎ Y`.
-    unfoldable pub binary_coproduct_iso :
-        ◌⨿⟨◌⟩◌ ⟨ X ⟩ ⌜ U {ℓ} ⌝ ⟨ Y ⟩ ⦃bcXY = binary_coproduct_iso-has_binary_coproduct⦄ ≅ ⟨ X ⊎ Y ⟩
-    unfolding binary_coproduct_colimit_cocone
-    binary_coproduct_iso =
-        let instance i = univ_le_of_max {0, ℓ} in
-        colimit-iso_colimit_cocone binary_coproduct_colimit_cocone
-
-    pub binary_coproduct_iso-inl-comp-hom :
-        let instance i = binary_coproduct_iso-has_binary_coproduct in
-        coprod-inl ⌜ U {ℓ} ⌝ ≫ binary_coproduct_iso.hom ≡ ↾ Sum.inl
-    unfolding binary_coproduct_iso
-    binary_coproduct_iso-inl-comp-hom =
-        let instance i = univ_le_of_max {0, ℓ} in
-        colimit-iso_colimit_cocone-ι-hom binary_coproduct_colimit_cocone
-          (Discrete.mk WalkingPair.left)
-
-    pub binary_coproduct_iso-inl-comp-hom_apply : (x : X)
-        → let instance i = univ_le_of_max {0, ℓ} in
-          let instance j =
-            recode {Q = HasBinaryCoproduct ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩}
-              (has_colimit (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)) in
-          ⟦ binary_coproduct_iso.hom ⟧ (⟦ coprod-inl ⌜ U {ℓ} ⌝ {X = ⟨ X ⟩} {Y = ⟨ Y ⟩} ⟧ x)
-          ≡ Sum.inl x
-    unfolding DFunLike.coe
-    binary_coproduct_iso-inl-comp-hom_apply x =
-        sym (
-          CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
             ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _ x)
-        ∙ Elementwise.hom_elementwise ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃x = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄ binary_coproduct_iso-inl-comp-hom x
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext ⦃cX = ((F.obj (j' ᵒᵖ₀)).obj j).coded⦄ (
+              fun_ext λ x.
+                unfold CategoryStruct-comp in Quot.sound unfold DFunLike.coe in CoendRel.mk f x))
 
-    pub binary_coproduct_iso-inr-comp-hom :
-        let instance i = binary_coproduct_iso-has_binary_coproduct in
-        coprod-inr ⌜ U {ℓ} ⌝ ≫ binary_coproduct_iso.hom ≡ ↾ Sum.inr
-    unfolding binary_coproduct_colimit_cocone binary_coproduct_iso
-    binary_coproduct_iso-inr-comp-hom =
-        colimit-iso_colimit_cocone-ι-hom ⦃𝒞 = types⦄ ⦃colF = _⦄ binary_coproduct_colimit_cocone
-          (Discrete.mk WalkingPair.right)
+      pub condition_assoc {μ} :
+          {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} {j j' : J} (f : j ⟶⟨ 𝒥 ⟩ j') {Z : Type (ℓ ⊔ μ)}
+          ⦃cZ : Coded Z⦄ (h : ⟨ Coend F ⟩ ⦃c = Quot.coded ⦃cα = _⦄ (CoendRelᵖ F)⦄ ⟶⟨ types ⟩ ⟨ Z ⟩)
+          → (⇓ (F $₁ f ᵒᵖ₁)).app j ≫ ι {μ} F j ≫ h ≡ F.obj (j' ᵒᵖ₀) $₁ f ≫ ι {μ} F j' ≫ h
+      condition_assoc f h =
+          rw (← Category.assoc, ← Category.assoc) (Reassoc.eq-whisker' (condition f) h)
 
-    pub binary_coproduct_iso-inr-comp-hom_apply : (x : Y)
-        → let instance i = univ_le_of_max {0, ℓ} in
-          let instance j =
-            recode {Q = HasBinaryCoproduct ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩}
-              (has_colimit (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)) in
-          ⟦ binary_coproduct_iso.hom ⟧ (⟦ coprod-inr ⌜ U {ℓ} ⌝ {X = ⟨ X ⟩} {Y = ⟨ Y ⟩} ⟧ x)
-          ≡ Sum.inr x
-    binary_coproduct_iso-inr-comp-hom_apply x =
-        unfold DFunLike.coe in
-        rw
-          (CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄)
-          at
-          (Elementwise.hom_elementwise ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃x = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄ binary_coproduct_iso-inr-comp-hom x)
+  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
+      (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}) where
+    -- The cowedge corresponding to the explicit coend in `Type`
+    abbrev pub cowedge : Cowedge F
+    cowedge =
+        Cowedge.mk {F = F}
+          (⟨◌⟩ (Coend {ℓ, κ, μ} F)
+            ⦃c = Quot.coded
+              ⦃cα = Sigma.coded ⦃cβ = λ j. ((F.obj (record { unop = j })).obj j).coded⦄⦄
+              (CoendRelᵖ {ℓ, κ, μ} F)⦄)
+          (Coend.ι {ℓ, κ, μ} F) λ _ _ f. in_eq (Coend.condition {ℓ, κ, μ} {F = F} f)
 
-    pub binary_coproduct_iso-inl-comp-inv :
-        let instance i = binary_coproduct_iso-has_binary_coproduct in
-        ↾ Sum.inl-at ≫ binary_coproduct_iso.inv ≡ coprod-inl ⌜ U {ℓ} ⌝
-    unfolding binary_coproduct_iso
-    binary_coproduct_iso-inl-comp-inv =
-        let instance i = univ_le_of_max {0, ℓ} in
-        colimit-iso_colimit_cocone-ι-inv binary_coproduct_colimit_cocone
-          (Discrete.mk WalkingPair.left)
-
-    pub binary_coproduct_iso-inl-comp-inv_apply : (x : X)
-        → let instance i = univ_le_of_max {0, ℓ} in
-          let instance j =
-            recode {Q = HasBinaryCoproduct ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩}
-              (has_colimit (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)) in
-          ⟦ binary_coproduct_iso.inv ⟧ (Sum.inl x)
-          ≡ ⟦ coprod-inl ⌜ U {ℓ} ⌝ {X = ⟨ X ⟩} {Y = ⟨ Y ⟩} ⟧ x
-    unfolding DFunLike.coe IsColimit.cocone_point_unique_up_to_iso IsColimit.desc_cocone_morphism
-        IsColimit.unique_up_to_iso Sum.elim binary_coproduct_colimit binary_coproduct_iso
-        colimit-iso_colimit_cocone
-    binary_coproduct_iso-inl-comp-inv_apply x = refl
-
-    pub binary_coproduct_iso-inr-comp-inv :
-        let instance i = binary_coproduct_iso-has_binary_coproduct in
-        ↾ Sum.inr-at ≫ binary_coproduct_iso.inv ≡ coprod-inr ⌜ U {ℓ} ⌝
-    unfolding binary_coproduct_iso
-    binary_coproduct_iso-inr-comp-inv =
-        let instance i = univ_le_of_max {0, ℓ} in
-        colimit-iso_colimit_cocone-ι-inv binary_coproduct_colimit_cocone
-          (Discrete.mk WalkingPair.right)
-
-    pub binary_coproduct_iso-inr-comp-inv_apply : (x : Y)
-        → let instance i = univ_le_of_max {0, ℓ} in
-          let instance j =
-            recode {Q = HasBinaryCoproduct ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩}
-              (has_colimit (Limits.pair ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)) in
-          ⟦ binary_coproduct_iso.inv ⟧ (Sum.inr x)
-          ≡ ⟦ coprod-inr ⌜ U {ℓ} ⌝ {X = ⟨ X ⟩} {Y = ⟨ Y ⟩} ⟧ x
-    unfolding DFunLike.coe IsColimit.cocone_point_unique_up_to_iso IsColimit.desc_cocone_morphism
-        IsColimit.unique_up_to_iso Sum.elim binary_coproduct_colimit binary_coproduct_iso
-        colimit-iso_colimit_cocone
-    binary_coproduct_iso-inr-comp-inv_apply x = refl
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    pub BinaryCofan-IsColimit_iff :
-        {Y : Type ℓ} ⦃cY : Coded Y⦄ (c : BinaryCofan ⌜ U {ℓ} ⌝ ⟨ X ⟩ ⟨ Y ⟩)
-        → let instance cc = c.pt.coded in
-          Nonempty (IsColimit c)
-          ↔ Injective ⟦ BinaryCofan.inl c ⟧
-            × (Injective ⟦ BinaryCofan.inr c ⟧
-                × IsCompl (Set.range ⟦ BinaryCofan.inl c ⟧) (Set.range ⟦ BinaryCofan.inr c ⟧))
-    BinaryCofan-IsColimit_iff {Y} ⦃cY⦄ c =
-        let instance cc = c.pt.coded in
-        (λ h. nonempty_elim h λ h.
-            (Injective.fold λ a b p.
-                Injective.unfold Sum.inl-Injective a b (sym (hl h a) ∙ ap ⟦ (I h).hom ⟧ p ∙ hl h b),
-              (Injective.fold λ a b p.
-                Injective.unfold Sum.inr-Injective a b (sym (hr h a) ∙ ap ⟦ (I h).hom ⟧ p ∙ hr h b),
-              eq-compl_iff_IsCompl.0 (
-                Set.ext λ x.
-                  (λ m. (Set.mem-compl_iff _ x).1 λ n. obtain (Set.mem-range.0 m) λ a pa.
-                      obtain (Set.mem-range.0 n) λ b pb.
-                        subst dis (sym (hl h a) ∙ ap ⟦ (I h).hom ⟧ (pa ∙ sym pb) ∙ hr h b) tt,
-                    λ m. cs h x (⟦ (I h).hom ⟧ x) refl ((Set.mem-compl_iff _ x).0 m))))),
-          λ (h₁, (h₂, h₃)). Nonempty.intro (
-            BinaryCofan.IsColimit.mk c
-              (λ T f g.
-                TypeCat.of_hom ⦃cY = _⦄
-                  λ x. dite _ ⦃h = Classical.prop_decidable _⦄ (tf _ h₁ T f x) (ef _ _ h₂ h₃ T g x))
-              (λ T f g.
-                let instance ct = T.coded in
-                in_eq (
-                  ext' λ a.
-                    fun_ext⁻ (types-comp (BinaryCofan.inl c) _) a
-                    ∙ fun_ext⁻ (TypeCat.Fun.coe-mk _) _
-                    ∙ dite-eq_left (Set.mem-range.1 (∣ (a, refl) ∣₁)) {t = tf _ h₁ T f _}
-                        {e = ef _ _ h₂ h₃ T g _}
-                    ∙ ap ⟦ f ⟧ (Equiv.of_injective_symm_apply h₁ a)))
-              (λ T f g.
-                let instance ct = T.coded in
-                in_eq (
-                  ext' λ b.
-                    fun_ext⁻ (types-comp (BinaryCofan.inr c) _) b
-                    ∙ fun_ext⁻ (TypeCat.Fun.coe-mk _) _
-                    ∙ dite-eq_right (disj _ _ h₃ _ (Set.mem-range.1 (∣ (b, refl) ∣₁)))
-                        {t = tf _ h₁ T f _} {e = ef _ _ h₂ h₃ T g _}
-                    ∙ ap ⟦ g ⟧ (Equiv.of_injective_symm_apply h₂ b)))
-              λ T f g m p q.
-                let instance ct = T.coded in
-                in_eq (
-                  ext' λ y.
-                    by_em (y ∈ Set.range ⟦ BinaryCofan.inl c ⟧)
-                      (λ hy.
-                        sym (ap ⟦ m ⟧ (Equiv.apply_of_injective_symm h₁ (y, hy)))
-                        ∙ sym (fun_ext⁻ (types-comp (BinaryCofan.inl c) m) _)
-                        ∙ fun_ext⁻ (ap (λ (k : ⟨ X ⟩ ⟶ T). ⟦ k ⟧) p) _
-                        ∙ sym (dite-eq_left hy {t = tf _ h₁ T f y} {e = ef _ _ h₂ h₃ T g y})
-                        ∙ sym (fun_ext⁻ (TypeCat.Fun.coe-mk _) y))
-                      λ hy.
-                        sym (ap ⟦ m ⟧ (Equiv.apply_of_injective_symm h₂ (y, nr _ _ h₃ y hy)))
-                        ∙ sym (fun_ext⁻ (types-comp (BinaryCofan.inr c) m) _)
-                        ∙ fun_ext⁻ (ap (λ (k : ⟨ Y ⟩ ⟶ T). ⟦ k ⟧) q) _
-                        ∙ sym (dite-eq_right hy {t = tf _ h₁ T f y} {e = ef _ _ h₂ h₃ T g y})
-                        ∙ sym (fun_ext⁻ (TypeCat.Fun.coe-mk _) y))))
-      where
-        ext' : {A B : Type ℓ} ⦃ca : Coded A⦄ ⦃cb : Coded B⦄ {m n : ⟨ A ⟩ ⟶ ⟨ B ⟩}
-            → ((x : A) → ⟦ m ⟧ x ≡ ⟦ n ⟧ x)
-            → m ≡ n
-        ext' ⦃cb⦄ {m} {n} p =
-            let e : ⇓ m ≡ ⇓ n =
-              TypeCat.Hom.ext ⦃cY = cb⦄ (TypeCat.Fun.ext unfold DFunLike.coe in fun_ext p) in
-            subst (λ k. m ≡ record { out = k }) e refl
-
-        dis : X ⊎ Y → Type 0
-        dis (Sum.inl a) = Unit
-        dis (Sum.inr b) = ⊥
-
-        I : (h : IsColimit c) → c.pt ≅⟨ ⌜ U ⌝ ⟩ (binary_coproduct_cocone X Y).pt
-        I h = IsColimit.cocone_point_unique_up_to_iso h (binary_coproduct_colimit X Y)
-
-        nr :
-            let instance cc = c.pt.coded in
-            (A B : Set c.pt.carrier) → IsCompl A B → (z : c.pt.carrier) → ¬ (z ∈ A) → z ∈ B
-        nr A B h₃ z n =
-            let instance cc = c.pt.coded in
-            subst (λ s. z ∈ s) (sym (eq-compl_iff_IsCompl.1 (IsCompl.symm h₃)))
-              ((Set.mem-compl_iff _ z).1 n)
-
-        disj :
-            let instance cc = c.pt.coded in
-            (A B : Set c.pt.carrier) → IsCompl A B → (z : c.pt.carrier) → z ∈ B → ¬ (z ∈ A)
-        disj A B h₃ z hb ha =
-            let instance cc = c.pt.coded in
-            (Set.mem-compl_iff B z).0 (subst (λ s. z ∈ s) (eq-compl_iff_IsCompl.1 h₃) ha) hb
-
-        tf :
-            let instance cc = c.pt.coded in
-            (l : X → c.pt.carrier)
-            → Injective l
-            → (T : U) → (⟨ X ⟩ ⟶ T)
-            → (x : c.pt.carrier) → El (x ∈ᵖ Set.range l)
-            → T.carrier
-        tf l h₁ T f x hx =
-            let instance cc = c.pt.coded in
-            let instance ct = T.coded in ⟦ f ⟧ (⟦ Equiv.symm (Equiv.of_injective _ h₁) ⟧ (x, hx))
-
-        ef :
-            let instance cc = c.pt.coded in
-            (l : X → c.pt.carrier) (r : Y → c.pt.carrier)
-            → Injective r
-            → IsCompl (Set.range l) (Set.range r)
-            → (T : U) → (⟨ Y ⟩ ⟶ T)
-            → (x : c.pt.carrier) → El (¬ᵖ (x ∈ᵖ Set.range l))
-            → T.carrier
-        ef l r h₂ h₃ T g x hx =
-            let instance cc = c.pt.coded in
-            let instance ct = T.coded in
-            ⟦ g ⟧ (⟦ Equiv.symm (Equiv.of_injective _ h₂) ⟧ (x, nr _ _ h₃ x (out_not hx)))
-
-        hl :
-            let instance cc = c.pt.coded in
-            (h : IsColimit c) (a : X) → ⟦ (I h).hom ⟧ (⟦ BinaryCofan.inl c ⟧ a) ≡ Sum.inl a
-        hl h a =
-            sym (fun_ext⁻ (types-comp ⦃cY = c.pt.coded⦄ (BinaryCofan.inl c) (I h).hom) a)
-            ∙ rw
-                (IsColimit.comp-cocone_point_unique_up_to_iso-hom h (binary_coproduct_colimit X Y)
-                  (Discrete.mk WalkingPair.left))
-                (fun_ext⁻ (TypeCat.Fun.coe-mk Sum.inl-at) a)
-
-        hr :
-            let instance cc = c.pt.coded in
-            (h : IsColimit c) (b : Y) → ⟦ (I h).hom ⟧ (⟦ BinaryCofan.inr c ⟧ b) ≡ Sum.inr b
-        hr h b =
-            sym (fun_ext⁻ (types-comp ⦃cY = c.pt.coded⦄ (BinaryCofan.inr c) (I h).hom) b)
-            ∙ rw
-                (IsColimit.comp-cocone_point_unique_up_to_iso-hom h (binary_coproduct_colimit X Y)
-                  (Discrete.mk WalkingPair.right))
-                (fun_ext⁻ (TypeCat.Fun.coe-mk Sum.inr-at) b)
-
-        back :
-            let instance cc = c.pt.coded in
-            (h : IsColimit c) (x : c.pt.carrier) → ⟦ (I h).inv ⟧ (⟦ (I h).hom ⟧ x) ≡ x
-        back h x =
-            sym (fun_ext⁻ (types-comp ⦃cX = c.pt.coded⦄ ⦃cZ = c.pt.coded⦄ (I h).hom (I h).inv) x)
-            ∙ rw (Iso.hom-inv-id (I h)) (types-id_apply c.pt.carrier ⦃cX = c.pt.coded⦄ x)
-
-        cs :
-            let instance cc = c.pt.coded in
-            (h : IsColimit c) (x : c.pt.carrier) (s : X ⊎ Y)
-            → ⟦ (I h).hom ⟧ x ≡ s
-            → ¬ (x ∈ Set.range ⟦ BinaryCofan.inr c ⟧)
-            → x ∈ Set.range ⟦ BinaryCofan.inl c ⟧
-        cs h x (Sum.inl a) e n =
-            let instance cc = c.pt.coded in
-            Set.mem-range.1
-              (∣ (a, sym (back h _) ∙ ap ⟦ (I h).inv ⟧ (hl h a ∙ sym e) ∙ back h x) ∣₁)
-        cs h x (Sum.inr b) e n =
-            let instance cc = c.pt.coded in
-            absurd (n (Set.mem-range.1
-              (∣ (b, sym (back h _) ∙ ap ⟦ (I h).inv ⟧ (hr h b ∙ sym e) ∙ back h x) ∣₁)))
-
-    -- Any monomorphism in `Type` is a coproduct injection.
-    unfoldable pub is_coprod_of_mono :
-        {Y : Type ℓ} ⦃cY : Coded Y⦄ (f : ⟨ X ⟩ ⟶ ⟨ Y ⟩) ⦃monof : Mono f⦄
-        → IsColimit (BinaryCofan.mk f (↾ λ (s : Subtype λ (x : Y). x ∈ᵖ (Set.range ⟦ f ⟧) ᶜ). s.0))
-    unfolding DFunLike.coe
-    is_coprod_of_mono {Y} f ⦃monof⦄ =
-        Nonempty.some
-          let instance cf =
-              (BinaryCofan.mk f
-                (↾ λ (s : Subtype λ (x : Y). x ∈ᵖ (Set.range ⟦ f ⟧) ᶜ). s.0)).pt.coded in
-            ↔_mpr (BinaryCofan-IsColimit_iff _) (↔_mp (Mono.iff_Injective _) monof,
-              (Subtype.val-Injective,
-              IsCompl.symm
-                (↔_mp eq-compl_iff_IsCompl (Subtype.range-val {s = (Set.range ⟦ f ⟧) ᶜ}))))
-
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ (F : J → Type (κ ⊔ ℓ)) ⦃cF : (a : J) → Coded (F a)⦄ where
-    -- The category of types has `Sigma λ j. f j` as the coproduct of a type family
-    -- `f : J → Type (κ ⊔ ℓ)`.
-    unfoldable pub coproduct_colimit_cocone : ColimitCocone (Discrete.functor types λ a. ⟨ F a ⟩)
+    pub cowedge_is_colimit-respects :
+        (s : Cocone (MultispanIndex.multispan (multispan_index_coend F)))
+        (x x' : Sigma λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+        → CoendRel {ℓ, κ, μ} F x x'
+        → ⟦ Multicofork.π {I = multispan_index_coend F} s x.fst ⟧ x.snd
+          ≐ ⟦ Multicofork.π {I = multispan_index_coend F} s x'.fst ⟧ x'.snd
     unfolding CategoryStruct-comp DFunLike.coe
-    coproduct_colimit_cocone = record {
-      cocone = record {
-        pt = ⟨ Sigma F ⟩;
-        ι = Discrete.nat_trans λ x.
-            ↾◌
-              ⦃cX = ((Discrete.functor types λ (p : J). ⟨ F p ⟩).obj
-                (record { as' = x.as' })).coded⦄
-              ⦃cY = (((Functor.const ⌜ Discrete J ⌝ₛ types).obj ⟨ Sigma F ⟩).obj
-                (record { as' = x.as' })).coded⦄
-              (Sigma.mk x.as');
-      };
-      is_colimit = record {
-        desc = λ s. ↾◌ ⦃cY = s.pt.coded⦄ λ x. ⟦ (⇓ s.ι).app (record { as' = x.fst }) ⟧ x.snd;
-        fac' = λ _ _. in_refl;
-        uniq' = λ s m w. in_eq (
+    cowedge_is_colimit-respects s =
+        let instance cs = s.pt.coded in
+        let π = Multicofork.π s in
+        λ _ _ h. in_eq (
+          CoendRel.open h λ d. elim d as (λ x x' _. ⟦ π x.fst ⟧ x.snd ≡ ⟦ π x'.fst ⟧ x'.snd) [
+            | CoendRel.mkᴰ j j' f x ↦
+                let instance cj = ((F.obj (j' ᵒᵖ₀)).obj j).coded in
+                λ i.
+                  ⟦ (TypeCat.Fun.concrete_category).hom ((F.obj (j' ᵒᵖ₀)).obj j) s.pt (
+                      Cowedge.condition
+                        {F = record {
+                          obj = λ x3. record {
+                            obj = (F.obj x3).obj;
+                            map = (F.obj x3).map;
+                            map_id' = (F.obj x3).map_id';
+                            map_comp' = (F.obj x3).map_comp';
+                          };
+                          map = F.map;
+                          map_id' = F.map_id';
+                          map_comp' = F.map_comp';
+                        }}
+                        s f i) ⟧
+                    x
+          ])
+
+    -- The cowedge corresponding to the explicit coend in `Type` is colimiting.
+    unfoldable pub cowedge_is_colimit : IsColimit cowedge
+    unfolding DFunLike.coe Multicofork.π Coend.ι
+    cowedge_is_colimit =
+        let instance cF =
+          Sigma.coded {α = J} {β = λ j. ((F.obj (record { unop = j })).obj j).carrier}
+            ⦃cβ = λ j. ((F.obj (record { unop = j })).obj j).coded⦄ in
+        record {
+          desc = λ s. ↾◌ ⦃cX = (cowedge).pt.coded⦄ ⦃cY = s.pt.coded⦄ (
+              Quot.lift ⦃cβ = s.pt.coded⦄
+                (λ x. ⟦ Multicofork.π {I = multispan_index_coend F} s x.fst ⟧ x.snd)
+                (enc (cowedge_is_colimit-respects s)));
+          fac' =
+              unfold CategoryStruct-comp in
+              let instance cF = (cowedge).pt.coded in
+              λ s.
+                let instance cs = s.pt.coded in
+                λ j.
+                  in_eq
+                    (elim j
+                      as (λ x.
+                        (⇓ (cowedge).ι).app x
+                          ≫ ↾ Quot.lift
+                              (λ x. ⟦ Multicofork.π {I = multispan_index_coend F} s x.fst ⟧ x.snd) _
+                        ≡ (⇓ s.ι).app x) [
+                          | WalkingMultispan.left _ ↦
+                              simp (Multicofork.fst-app_right ⦃cC = U-coded⦄)
+                          | WalkingMultispan.right _ ↦ refl
+                        ]);
+          uniq' =
+              unfold CategoryStruct-comp in
+              let instance cF = (cowedge).pt.coded in
+              λ s.
+                let instance cs = s.pt.coded in
+                λ m h. in_eq (
+                  ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                    ⦃conCFC = TypeCat.Fun.concrete_category {ℓ ⊔ μ}⦄
+                    (TypeCat.Fun.ext (fun_ext (
+                        quot_ind {β = λ x. (hom⟨ TypeCat.Fun.concrete_category ⟩ m).to_fun x ≡ _}
+                          λ j.
+                            let instance cj =
+                              ((MultispanIndex.multispan (multispan_index_coend F)).obj
+                                (WalkingMultispan.right j.fst)).coded in
+                            λ i.
+                              ⟦ (TypeCat.Fun.concrete_category {ℓ ⊔ μ}).hom _ s.pt
+                                  (h (WalkingMultispan.right j.fst) i) ⟧
+                                j.snd))));
+        }
+
+-- A `ChosenCoends` structure on `Type` given by the explicit quotient construction above.
+abbrev pub chosen_coends_type {ℓ κ μ} : ChosenCoends {(ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ, ℓ, μ} types
+chosen_coends_type J =
+    let instance cJ = J.coded in
+    λ i. record {
+      cowedge = Types.cowedge {ℓ, μ, κ} ⦃𝒥 = i⦄;
+      is_coend = Types.cowedge_is_colimit {ℓ, μ, κ} ⦃𝒥 = i⦄;
+    }
+
+pub mod Types where
+  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
+    pub chosen_coend_def {μ} : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}}
+        → chosen_coend F ⦃ccosJC = chosen_coends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥⦄
+          ≡ ⟨ Quot (CoendRelᵖ F) ⟩
+              ⦃c = Quot.coded ⦃cα = Sigma.coded ⦃cβ = λ j. ((F.obj (j ᵒᵖ₀)).obj j).coded⦄⦄
+                (CoendRelᵖ {ℓ, κ, μ} F)⦄
+    chosen_coend_def = refl
+
+    -- The end of a bifunctor valued in `Type`, defined as the subtype of compatible families.
+    abbrev pub End' {μ} : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}) → Type (ℓ ⊔ μ)
+    End' F = Subtype λ (x : (j : J) → ((F.obj (record { unop = j })).obj j).carrier). ∀₃ᵖ λ (i : J).
+        let instance ci = ((F.obj (record { unop = i })).obj i).coded in
+        λ (j : J).
+          let instance cj = ((F.obj (record { unop = i })).obj j).coded in
+          let instance cj' = ((F.obj (record { unop = j })).obj j).coded in
+          λ (f : i ⟶⟨ 𝒥 ⟩ j).
+            ⟦ TypeCat.Hom.hom (⇓ (F.obj (record { unop = i }) $₁ f)) ⟧ (x i)
+            ≡ᵖ ⟦ TypeCat.Hom.hom (⇓ ((⇓ (F $₁ f ᵒᵖ₁)).app j)) ⟧ (x j)
+
+mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
+  pub chosen_coend-ι_apply {μ} :
+      {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} (j : J) (x : ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+      → let instance i𝒥 = chosen_coends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥 in
+        ⟦ chosen_coend-ι F j ⟧ x ≡ Quot.mk (Types.CoendRelᵖ F) (Sigma.mk j x)
+  unfolding DFunLike.coe Multicofork.π Types.Coend.ι chosen_coend-ι
+  chosen_coend-ι_apply j x = refl
+
+  mod _ {μ} {X : Type (ℓ ⊔ μ)} ⦃cX : Coded X⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}}
+      (f : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ types ⟩ ⟨ X ⟩)
+      (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
+        → (⇓ (F $₁ g ᵒᵖ₁)).app i ≫ f i ≐ F.obj (j ᵒᵖ₀) $₁ g ≫ f j) where
+    pub chosen_coend-desc_apply-respects : (x x' : Sigma λ (j : J). ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+        → Types.CoendRel {ℓ, κ, μ} F x x'
+        → ⟦ f x.fst ⟧ x.snd ≐ ⟦ f x'.fst ⟧ x'.snd
+    unfolding CategoryStruct-comp DFunLike.coe
+    chosen_coend-desc_apply-respects _ _ h = in_eq (
+        Types.CoendRel.open h λ d. elim d as (λ x x' _. ⟦ f x.fst ⟧ x.snd ≡ ⟦ f x'.fst ⟧ x'.snd) [
+          | Types.CoendRel.mkᴰ j j' f x ↦
+              let instance cj = ((F.obj (j' ᵒᵖ₀)).obj j).coded in
+              λ i.
+                ⟦ (TypeCat.Fun.concrete_category).hom ((F.obj (j' ᵒᵖ₀)).obj j) ⟨ X ⟩
+                    (out_eq (hf j j' f) i) ⟧
+                  x
+        ])
+
+    pub chosen_coend-desc_apply :
+        (x : (chosen_coend F ⦃ccosJC = chosen_coends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥⦄).carrier)
+        → let instance i𝒥 = chosen_coends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥 in
+          let instance cF = Sigma.coded ⦃cβ = λ j. ((F.obj (j ᵒᵖ₀)).obj j).coded⦄ in
+          ⟦ chosen_coend-desc {F = F} f hf ⟧ x
+          ≡ Quot.lift (λ j. ⟦ f j.fst ⟧ j.snd) (enc chosen_coend-desc_apply-respects) x
+    unfolding Cowedge.IsColimit.desc DFunLike.coe Multicofork.IsColimit.desc Multicofork.π
+        Types.cowedge_is_colimit chosen_coend-desc
+    chosen_coend-desc_apply x = refl
+
+  pub chosen_coend-map_apply-respects {μ} :
+      {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {μ ⊔ ℓ}} (f : F ⟹ G)
+      (x x' : Sigma λ (j : J). ((F.obj (record { unop = j })).obj j).carrier)
+      → Types.CoendRel {ℓ, κ, μ} F x x'
+      → Quot.mk
+          (Types.CoendRelᵖ {ℓ, κ, μ} G)
+          (Sigma.mk x.fst (⟦ (⇓ ((⇓ f).app (record { unop = x.fst }))).app x.fst ⟧ x.snd))
+        ≐ Quot.mk
+            (Types.CoendRelᵖ {ℓ, κ, μ} G)
+            (Sigma.mk x'.fst (⟦ (⇓ ((⇓ f).app (x'.fst ᵒᵖ₀))).app x'.fst ⟧ x'.snd))
+  unfolding CategoryStruct-comp DFunLike.coe
+  chosen_coend-map_apply-respects {F} {G} f x x' h =
+      Types.CoendRel.rec
+        {motive = λ a a' _.
+          Quot.mk (Types.CoendRelᵖ G)
+            (Sigma.mk a.fst (⟦ (⇓ ((⇓ f).app (record { unop = a.fst }))).app a.fst ⟧ a.snd))
+          ≐ Quot.mk (Types.CoendRelᵖ G)
+              (Sigma.mk a'.fst (⟦ (⇓ ((⇓ f).app (record { unop = a'.fst }))).app a'.fst ⟧ a'.snd))}
+        (λ j j' g y.
+          let instance c1 = ((F.obj (j' ᵒᵖ₀)).obj j).coded in
+          let instance c2 = ((G.obj (j ᵒᵖ₀)).obj j).coded in
+          let instance c3 = ((G.obj (j' ᵒᵖ₀)).obj j).coded in
+          let instance c4 = ((G.obj (j' ᵒᵖ₀)).obj j').coded in
+          in_eq (
+            ap (λ a. Quot.mk (Types.CoendRelᵖ G) (Sigma.mk j a))
+              (ap (λ m. ⟦ TypeCat.Hom.hom (⇓ m) ⟧ y) (NatTrans.naturality_app f j (g ᵒᵖ₁)))
+            ∙ Quot.sound
+                (Types.CoendRel.mk g (⟦ TypeCat.Hom.hom (⇓ ((⇓ ((⇓ f).app (j' ᵒᵖ₀))).app j)) ⟧ y))
+            ∙ ap (λ a. Quot.mk (Types.CoendRelᵖ G) (Sigma.mk j' a))
+                (ap (λ m. ⟦ TypeCat.Hom.hom (⇓ m) ⟧ y)
+                  (sym (NatTrans.naturality (⇓ ((⇓ f).app (j' ᵒᵖ₀))) g)))))
+        h
+
+  pub chosen_coend-map_apply {μ} :
+      {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} (f : F ⟹ G)
+      (x : (chosen_coend F ⦃ccosJC = chosen_coends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥⦄).carrier)
+      → let instance i𝒥 = chosen_coends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥 in
+        let instance cF = Sigma.coded ⦃cβ = λ j. ((F.obj (j ᵒᵖ₀)).obj j).coded⦄ in
+        let instance cG = Sigma.coded ⦃cβ = λ j. ((G.obj (j ᵒᵖ₀)).obj j).coded⦄ in
+        ⟦ chosen_coend-map f ⟧ x
+        ≡ Quot.lift
+            (λ x.
+              Quot.mk
+                (Types.CoendRelᵖ G)
+                (Sigma.mk x.fst (⟦ (⇓ ((⇓ f).app (x.fst ᵒᵖ₀))).app x.fst ⟧ x.snd)))
+            (enc (chosen_coend-map_apply-respects {μ} f))
+            x
+  unfolding CategoryStruct-comp Cowedge.IsColimit.desc DFunLike.coe Multicofork.IsColimit.desc
+      Multicofork.π Types.Coend.ι Types.cowedge_is_colimit chosen_coend-desc chosen_coend-map
+      chosen_coend-ι
+  chosen_coend-map_apply f x = refl
+
+pub mod Types where
+  pub mod End' where
+    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
+      abbrev pub coded {μ} : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} → Coded (End' {ℓ, κ, μ} F)
+      coded {F} =
+          Subtype.coded ⦃cα = Π_coded ⦃b = λ j. ((F.obj (record { unop = j })).obj j).coded⦄⦄
+
+      -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}`, this is the projection
+      -- `End_ F ⟶ (F.obj (j ᵒᵖ₀)).obj j` for any `j : J`, which sends `x` to `x.0 j`.
+      unfoldable pub π {μ} : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}) (j : J)
+          → let instance cF =
+              Π_coded' J
+                (λ j. ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+                cJ
+                λ j. ((F.obj (j ᵒᵖ₀)).obj j).coded in
+            ⟨ End' {ℓ, κ, μ} F ⟩ ⟶⟨ types ⟩ (F.obj (j ᵒᵖ₀)).obj j
+      π F j = ↾◌ ⦃cX = _⦄ ⦃cY = ((F.obj (record { unop = j })).obj j).coded⦄ λ x. x.0 j
+
+      pub condition {μ} : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
+          → π {μ} F i ≫ F.obj (i ᵒᵖ₀) $₁ f ≡ π {μ} F j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j
+      unfolding π
+      condition {F} {i} {j} f =
+          let instance code₂ = ((F.obj (i ᵒᵖ₀)).obj j).coded in
+          let instance code₁ : (x : J) → Coded ((F.obj record { unop = x }).obj x).carrier =
+            λ x. ((F.obj record { unop = x }).obj x).coded in
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext
+              (fun_ext λ x. dec unfold CategoryStruct-comp DFunLike.coe in x.1 ⬝ i ⬝ j ⬝ f))
+
+      pub condition_assoc {μ} :
+          {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : Type (ℓ ⊔ μ)}
+          ⦃cZ : Coded Z⦄ (h : (F.obj (i ᵒᵖ₀)).obj j ⟶⟨ types ⟩ ⟨ Z ⟩)
+          → π {μ} F i ≫ F.obj (i ᵒᵖ₀) $₁ f ≫ h ≡ π {μ} F j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j ≫ h
+      condition_assoc {F} {i} f h =
+          rw (Category.assoc (π {μ} F i) (F.obj (i ᵒᵖ₀) $₁ f) h, Category.assoc) at
+            (Reassoc.eq-whisker' (condition {μ} {F = F} f) h)
+
+  mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄
+      (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}) where
+    -- The wedge corresponding to the explicit end in `Type`.
+    abbrev pub wedge : Wedge F
+    wedge =
+        Wedge.mk {F = F}
+          (⟨◌⟩ (End' {ℓ, κ, μ} F)
+            ⦃c = Subtype.coded
+              ⦃cα = Π_coded ⦃b = λ j. ((F.obj (record { unop = j })).obj j).coded⦄⦄⦄)
+          (End'.π {ℓ, κ, μ} F) λ _ _ f. in_eq (End'.condition {ℓ, κ, μ} {F = F} f)
+
+    pub wedge_is_limit-map-ι-wedge :
+        (s : Cone (MulticospanIndex.multicospan (multicospan_index_end F))) (x : s.pt.carrier)
+        (x' : J)
+        → let instance cx = ((F.obj (x' ᵒᵖ₀)).obj x').coded in
+          (x'' : J)
+          → let instance cx' = ((F.obj (x' ᵒᵖ₀)).obj x'').coded in
+            let instance cx'' = ((F.obj (x'' ᵒᵖ₀)).obj x'').coded in
+            (f : x' ⟶⟨ 𝒥 ⟩ x'')
+            → ⟦ TypeCat.Hom.hom (⇓ (F.obj (x' ᵒᵖ₀) $₁ f)) ⟧ (⟦ Multifork.ι s x' ⟧ x)
+              ≐ ⟦ TypeCat.Hom.hom (⇓ ((⇓ (F $₁ f ᵒᵖ₁)).app x'')) ⟧ (⟦ Multifork.ι s x'' ⟧ x)
+    wedge_is_limit-map-ι-wedge s x =
+        let instance code₁ = s.pt.coded in
+        λ x' x'' f.
+          let instance c₂ = ((F.obj (x' ᵒᵖ₀)).obj x'').coded in
+          unfold CategoryStruct-comp DFunLike.coe in
+          in_eq
+            (ap (λ g. ⟦ hom⟨ TypeCat.Fun.concrete_category ⟩ g ⟧ x) (Wedge.condition {F = F} s f))
+
+    pub wedge_is_limit-uniq :
+        (s : Cone (MulticospanIndex.multicospan (multicospan_index_end F)))
+        (m : s.pt ⟶⟨ types ⟩ (wedge).pt)
+        → ((j : WalkingMulticospan (multicospan_shape_end 𝒥))
+            → m ≫ (⇓ (wedge).π).app j ≡ (⇓ s.π).app j)
+        → m ≐ ↾◌ ⦃cX = s.pt.coded⦄ ⦃cY = (wedge).pt.coded⦄ λ x.
+          (λ j. ⟦ Multifork.ι {I = multicospan_index_end F} s j ⟧ x,
+            enc (wedge_is_limit-map-ι-wedge s x))
+    unfolding CategoryStruct-comp DFunLike.coe Multifork.ι End'.π
+    wedge_is_limit-uniq =
+        let instance cF' =
+          Π_coded' J (λ j. ((F.obj (j ᵒᵖ₀)).obj j).carrier) cJ λ j. ((F.obj (j ᵒᵖ₀)).obj j).coded in
+        λ s.
+          let instance cs = s.pt.coded in
+          λ _ h. in_eq (
             ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
               ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category⦄ {X = ⟨ Sigma F ⟩}
-              (TypeCat.Fun.ext ⦃cY = s.pt.coded⦄ (
-                fun_ext λ (x : Sigma F).
-                  types_congr_hom ⦃cY = s.pt.coded⦄ (w (record { as' = x.fst })) x.snd)));
-      };
+              ⦃conCFC = TypeCat.Fun.concrete_category⦄
+              (TypeCat.Fun.ext (
+                fun_ext λ x. Subtype.ext (
+                  fun_ext λ j.
+                    let instance cj =
+                      ((MulticospanIndex.multicospan (multicospan_index_end F)).obj
+                        (WalkingMulticospan.left j)).coded in
+                    λ i.
+                      ⟦ (TypeCat.Fun.concrete_category).hom s.pt _
+                          (h (WalkingMulticospan.left j) i) ⟧
+                        x))))
+
+    -- The wedge corresponding to the explicit end in `Type` is limiting.
+    unfoldable pub wedge_is_limit : IsLimit wedge
+    unfolding CategoryStruct-comp DFunLike.coe Multifork.ι End'.π
+    wedge_is_limit = record {
+      lift = lift;
+      fac' = λ s j. in_eq (elim j as (λ j. lift s ≫ (⇓ (wedge).π).app j ≡ (⇓ s.π).app j) [
+        | WalkingMulticospan.left _ ↦ refl
+        | WalkingMulticospan.right _ ↦ simp Multifork.app_right_eq-ι-comp-fst
+      ]);
+      uniq' = wedge_is_limit-uniq;
+    }
+      where
+        lift : (s : Cone (MulticospanIndex.multicospan (multicospan_index_end F)))
+            → s.pt ⟶⟨ types ⟩ (wedge).pt
+        lift s = ↾◌ ⦃cX = s.pt.coded⦄ ⦃cY = (wedge).pt.coded⦄ λ x.
+            (λ j. ⟦ Multifork.ι {I = multicospan_index_end F} s j ⟧ x,
+              in_all₃ λ _ _ f. in_eq (ap (λ y. ⟦ y ⟧ x) (Wedge.condition {F = F} s f)))
+
+-- A `ChosenEnds` structure on `Type` given by the explicit subtype construction above.
+abbrev pub chosen_ends_type {ℓ κ μ} : ChosenEnds {(ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ, ℓ, μ} types
+chosen_ends_type J =
+    let instance cJ = J.coded in
+    λ i. record {
+      wedge = Types.wedge {ℓ, μ, κ} ⦃𝒥 = i⦄;
+      is_end = Types.wedge_is_limit {ℓ, μ, κ} ⦃𝒥 = i⦄;
     }
 
-    pub coproduct_iso-has_coproduct :
-        HasCoproduct {ℓ, (κ + 1) ⊔ (ℓ + 1), κ ⊔ ℓ} types λ (j : J). ⟨ F j ⟩
-    coproduct_iso-has_coproduct =
-        let instance i = univ_le_of_max {ℓ, κ ⊔ ℓ} in
-        recode (has_colimit {ℓ, ℓ, κ ⊔ ℓ} (Discrete.functor types λ j. ⟨ F j ⟩))
+pub mod Types where
+  pub chosen_end_def {ℓ κ μ} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}}
+      → chosen_end F ⦃ceosJC = chosen_ends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥⦄
+        ≡ ⟨ End' {ℓ, κ, μ} F ⟩
+            ⦃c = Subtype.coded
+              ⦃cα = Π_coded' J
+                (λ j. ((F.obj (j ᵒᵖ₀)).obj j).carrier)
+                cJ
+                λ j. ((F.obj (j ᵒᵖ₀)).obj j).coded⦄⦄
+  chosen_end_def = refl
 
-    -- The categorical coproduct in `Type κ` is the type-theoretic coproduct `Sigma λ j. F j`.
-    unfoldable pub coproduct_iso :
-        ∐⟨◌⟩ types (λ j. ⟨ F j ⟩) ⦃copf = coproduct_iso-has_coproduct⦄ ≅⟨ types ⟩ ⟨ Sigma F ⟩
-    unfolding coproduct_colimit_cocone
-    coproduct_iso =
-        let instance i = univ_le_of_max {ℓ, κ ⊔ ℓ} in
-        colimit-iso_colimit_cocone coproduct_colimit_cocone
+mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
+  pub chosen_end-π_apply {μ} : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} (j : J) (x : Types.End' {ℓ, κ, μ} F)
+      → let instance i𝒥 = chosen_ends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥 in ⟦ chosen_end-π F j ⟧ x ≡ x.0 j
+  unfolding DFunLike.coe Multifork.ι Types.End'.π chosen_end-π
+  chosen_end-π_apply j x = refl
 
-    pub coproduct_iso-ι-comp-hom : (j : J)
-        → let instance i = coproduct_iso-has_coproduct in
-          Limits.Sigma.ι types (λ j. ⟨ F j ⟩) j ≫ coproduct_iso.hom ≡ ↾ (Sigma.mk j)
-    unfolding coproduct_iso
-    coproduct_iso-ι-comp-hom j =
-        let instance i = univ_le_of_max {ℓ, κ ⊔ ℓ} in
-        colimit-iso_colimit_cocone-ι-hom coproduct_colimit_cocone (Discrete.mk j)
+  mod _ {μ} {X : Type (ℓ ⊔ μ)} ⦃cX : Coded X⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}}
+      (f : (j : J) → ⟨ X ⟩ ⟶⟨ types ⟩ (F.obj (j ᵒᵖ₀)).obj j)
+      (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j) → f i ≫ F.obj (i ᵒᵖ₀) $₁ g ≐ f j ≫ (⇓ (F $₁ g ᵒᵖ₁)).app j)
+      (x : X) where
+    pub chosen_end-lift_apply-compatible : El (
+        ∀₃ᵖ λ (i : J).
+          let instance ci = ((F.obj (i ᵒᵖ₀)).obj i).coded in
+          λ (j : J).
+            let instance ci' = ((F.obj (i ᵒᵖ₀)).obj j).coded in
+            let instance cj = ((F.obj (j ᵒᵖ₀)).obj j).coded in
+            λ (f' : i ⟶⟨ 𝒥 ⟩ j).
+              ⟦ TypeCat.Hom.hom (⇓ (F.obj (i ᵒᵖ₀) $₁ f')) ⟧ (⟦ f i ⟧ x)
+              ≡ᵖ ⟦ TypeCat.Hom.hom (⇓ ((⇓ (F $₁ f' ᵒᵖ₁)).app j)) ⟧ (⟦ f j ⟧ x))
+    unfolding CategoryStruct-comp DFunLike.coe
+    chosen_end-lift_apply-compatible =
+        in_all₃ λ x' x'' g. in_eq (ap (λ x₃. ⟦ x₃ ⟧ x) (out_eq (hf x' x'' g)))
 
-    pub coproduct_iso-ι-comp-hom_apply : (j : J) (x : F j)
-        → let instance i = univ_le_of_max {ℓ, κ ⊔ ℓ} in
-          let instance k =
-            recode {Q = HasCoproduct types λ (j : J). ⟨ F j ⟩}
-              (has_colimit (Discrete.functor types λ j. ⟨ F j ⟩)) in
-          ⟦ coproduct_iso.hom ⟧ (⟦ Limits.Sigma.ι types (λ j. ⟨ F j ⟩) j ⟧ x) ≡ Sigma.mk j x
-    unfolding DFunLike.coe
-    coproduct_iso-ι-comp-hom_apply j x =
-        sym (
-          CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _ x)
-        ∙ Elementwise.hom_elementwise ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃x = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄ {Y = ⟨ Sigma F ⟩} (coproduct_iso-ι-comp-hom j)
-            x
+    pub chosen_end-lift_apply :
+        let instance i𝒥 = chosen_ends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥 in
+        ⟦ chosen_end-lift {F = F} f hf ⟧ x ≡ (λ j. ⟦ f j ⟧ x, chosen_end-lift_apply-compatible)
+    unfolding DFunLike.coe Multifork.IsLimit.lift Multifork.ι Types.wedge_is_limit
+        Wedge.IsLimit.lift chosen_end-lift
+    chosen_end-lift_apply = refl
 
-    pub coproduct_iso-mk-comp-inv : (j : J)
-        → let instance i = coproduct_iso-has_coproduct in
-          ↾ (Sigma.mk j) ≫ coproduct_iso.inv ≡ Limits.Sigma.ι types (λ j. ⟨ F j ⟩) j
-    unfolding CategoryStruct-comp DFunLike.coe IsColimit.cocone_point_unique_up_to_iso
-        IsColimit.desc_cocone_morphism IsColimit.unique_up_to_iso coproduct_iso
-        colimit-iso_colimit_cocone
-    coproduct_iso-mk-comp-inv j = refl
+  mod _ {μ} {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ types {ℓ ⊔ μ}} (f : F ⟹ G) (x : Types.End' {ℓ, κ, μ} F) where
+    pub chosen_end-map_apply-map_comm : (i : J)
+        → let instance ci = ((G.obj (i ᵒᵖ₀)).obj i).coded in
+          (j : J)
+          → let instance cj = ((G.obj (i ᵒᵖ₀)).obj j).coded in
+            let instance cj' = ((G.obj (j ᵒᵖ₀)).obj j).coded in
+            (f' : i ⟶⟨ 𝒥 ⟩ j)
+            → ⟦ TypeCat.Hom.hom (⇓ (G.obj (i ᵒᵖ₀) $₁ f')) ⟧
+                (⟦ (⇓ ((⇓ f).app (i ᵒᵖ₀))).app i ⟧ (x.0 i))
+              ≐ ⟦ TypeCat.Hom.hom (⇓ ((⇓ (G $₁ f' ᵒᵖ₁)).app j)) ⟧
+                  (⟦ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ⟧ (x.0 j))
+    chosen_end-map_apply-map_comm i j =
+        let instance cj = ((G.obj (i ᵒᵖ₀)).obj j).coded in
+        let instance cj' = ((F.obj (i ᵒᵖ₀)).obj j).coded in
+        let instance cj'' = ((F.obj (j ᵒᵖ₀)).obj j).coded in
+        λ g.
+          rw
+            (← NatTrans.naturality_apply ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
+              ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
+              ⦃conDFD = TypeCat.Fun.concrete_category {ℓ ⊔ μ}⦄ ((⇓ f).app (i ᵒᵖ₀)) g (x.0 i))
+            (in_eq (
+              simp (out_eq (x.1 ⬝ i ⬝ j ⬝ g),
+                ← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                  ⦃conCFC = TypeCat.Fun.concrete_category {ℓ ⊔ μ}⦄ {X = _},
+                types_congr_hom (NatTrans.naturality_app f j (g ᵒᵖ₁)) (x.0 j))))
 
-    pub coproduct_iso-mk-comp-inv_apply : (j : J) (x : F j)
-        → let instance i = univ_le_of_max {ℓ, κ ⊔ ℓ} in
-          let instance k =
-            recode {Q = HasCoproduct types λ (j : J). ⟨ F j ⟩}
-              (has_colimit (Discrete.functor types λ j. ⟨ F j ⟩)) in
-          ⟦ coproduct_iso.inv ⟧ (Sigma.mk j x) ≡ ⟦ Limits.Sigma.ι types (λ j. ⟨ F j ⟩) j ⟧ x
-    unfolding DFunLike.coe IsColimit.cocone_point_unique_up_to_iso IsColimit.desc_cocone_morphism
-        IsColimit.unique_up_to_iso coproduct_iso colimit-iso_colimit_cocone
-    coproduct_iso-mk-comp-inv_apply j x = refl
+    pub chosen_end-map_apply :
+        let instance i𝒥 = chosen_ends_type {ℓ, μ, κ} ⟨ J ⟩ 𝒥 in
+        ⟦ chosen_end-map f ⟧ x
+        ≡ (λ j. ⟦ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ⟧ (x.0 j), enc chosen_end-map_apply-map_comm)
+    unfolding CategoryStruct-comp DFunLike.coe Multifork.IsLimit.lift Multifork.ι Types.End'.π
+        Types.wedge_is_limit Wedge.IsLimit.lift chosen_end-lift chosen_end-map chosen_end-π
+    chosen_end-map_apply = refl
 
 -- ── rulesets
-pub ruleset simps = (Types.binary_coproduct_colimit-desc, Types.coproduct_iso-mk-comp-inv,
-    Types.coproduct_iso-mk-comp-inv_apply, Types.binary_coproduct_iso-inl-comp-inv,
-    Types.binary_coproduct_iso-inr-comp-hom, Types.binary_coproduct_iso-inr-comp-hom_apply,
-    Types.binary_coproduct_iso-inl-comp-inv_apply, CofanTypes.equiv_of_is_colimit_apply,
-    Types.coproduct_iso-ι-comp-hom, Types.binary_coproduct_iso-inl-comp-hom,
-    Types.binary_coproduct_iso-inl-comp-hom_apply, Types.binary_coproduct_iso-inr-comp-inv,
-    Types.binary_coproduct_iso-inr-comp-inv_apply, CofanTypes.equiv_of_is_colimit_symm_apply,
-    Types.coproduct_iso-ι-comp-hom_apply)
+pub ruleset unmarked = (chosen_coends_type, chosen_ends_type)

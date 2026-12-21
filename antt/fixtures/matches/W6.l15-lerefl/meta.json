@@ -1,14 +1,8 @@
-{
- "functions": [
-  "le-refl"
- ],
- "verdict": "admitted",
- "rules": [
-  "11.4 ind",
-  "11.5 empty reach",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/l15-lerefl/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub le-refl : (n : ℕ) → Le n n
+le-refl zero = z≤
+le-refl (suc n) = s≤ (le-refl n)

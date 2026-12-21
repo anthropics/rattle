@@ -1,9 +1,13 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: a global allocator is a static
+//= invalid: nothing visible has this name
+
+macro_rules! global_allocator {
+    (#[global_allocator] static $name:ident: $type:ty = $value:expr;) => { fn written() -> u8 { 0 } };
+}
 
 #[global_allocator]
-const HEAP: std::alloc::Heap = std::alloc::Heap;
+static HEAP: std::alloc::Heap = std::alloc::Heap;
 
-fn main() -> u8 { 0 }
+fn main() -> u8 { written() }

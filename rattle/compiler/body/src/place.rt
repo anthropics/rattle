@@ -1,260 +1,645 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Places. Equal places in one function have the same handle.
+//! Reading a function whose handles are known to be its own.
 
+mod coroutine;
+mod scopes;
+mod structure;
+mod test;
+mod typing;
+
+ghost { from Rattle.body.specs.Internal.Placing use FindsNone };
+ghost { from Rattle.body.specs.Internal.Readers use CanRead, FollowInside, HasName, HasNames };
 ghost {
-  from Rattle.body.specs.Internal.Placing use FindsNone, HasEntry, KeepsPlaces, fresh, place_at
+  from Rattle.body.specs.Ranges use
+    CalleeIn, CanEnter, CanStart, CanWalk, EntryIn, HasArguments, HasCallee, HasKeys, HasPlace,
+    HasPoint, HasType, HasVariable, IsInRange, IsInside, Leads, OperandIn, StatementIn, StepIn,
+    places_of, points_of, variables_of
 };
-ghost { from Rattle.body.specs.Internal.Ranking use rank_of };
-ghost { from RattleLemmas.Options use IfSome, IsSomeAnd, OnNone };
-ghost { from native.List use get_elem? as slice_get, get_or, set as slice_set };
+ghost { from Rattle.body.specs.Storage use stored, type_of_operand, within };
+ghost { from Rattle.body.specs.Typing use IsScoped };
+ghost { from Rattle.types.specs.Checks.Kinds use World };
+ghost { from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd, OnNone };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from native.List use get_elem? as slice_get };
 
-use crate::handle::Variable;
-use base::checked::to_u32;
-use types::Ty;
+use crate::function::Node;
+use crate::handle::Extent;
+use crate::place::Entry;
+use crate::{
+    Arguments, Arm, Arms, Body, Callee, CalleeId, Declaration, Function, Home, Operand, Operands,
+    Place, Point, Site, Statement, Step, Types, Variable, Variables, Walk,
+};
+pub use coroutine::RangedCoroutine;
+pub use structure::{is_planned, is_structured};
+use types::{Access, Generics, Head, Lifetime, Table, Ty};
+pub use typing::{are_bodies, ids_of};
 
-/// A variable, or something reached from one. A place's number is greater than its parent's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Place(pub(crate) u32);
-
-impl Place {
-    pub fn from_index(index: u32) -> Self
-        ensures { result.field-0 ≡ index }
-    {
-        Place(index)
-    }
-
-    pub fn index(self) -> u32
-        ensures { result ≡ self.field-0 }
-    {
-        self.0
-    }
+/// Its readers take a proof where those of `Function` abort.
+#[derive(Clone, Copy)]
+pub struct Ranged<'a> {
+    function: &'a Function,
+    ghost is_in_range: { IsInRange function.now },
 }
 
-/// How a place is reached from its parent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Step {
-    Deref,
-    Field(u32),
-    /// A field of an enum, or of a struct with a written `Drop`.
-    Payload {
-        variant: u32,
-        index: u32,
-    },
-    /// At the index in this variable, of an array, or of a `RefSlice` or a `MutSlice`.
-    Element(Variable),
-}
-
-impl Step {
-    /// It grows as a body is written: an index is a fresh variable, and variants come in order.
-    fn rank(self) -> u64
-        ensures { result ≡ rank_of self }
-    {
-        match self {
-            Step::Deref => 0,
-            Step::Field(index) => index as u64,
-            Step::Payload { variant, index } => variant as u64 * (1 << 32) + index as u64,
-            Step::Element(index) => index.0 as u64,
+impl<'a> Ranged<'a> {
+    /// `None` if a handle isn't the function's own, an exit has no target, or a variable is out of scope.
+    pub fn new(function: &'a Function) -> Option<Self>
+        ensures starts {
+            IfSome result λ it. (it.function.now ≡ function.now) × CanStart function.now
         }
+        ensures in_range { IfSome result λ _. IsInRange function.now }
+        ensures scoped { IfSome result λ _. (world : World) → IsScoped world function.now }
+        ensures exactly { (world : World) → IsSome result ↔ CanRead function.now world }
+    {
+        if !test::is_in_range(function) {
+            return None;
+        }
+        let ranged = Ranged { function };
+        if scopes::is_nested(ranged, None) {
+            Some(ranged)
+        } else {
+            None
+        }
+    }
+
+    /// The first of those tests alone. [`are_bodies`] has the others.
+    pub fn in_range(function: &'a Function) -> Option<Self>
+        ensures same { IfSome result λ it. it.function.now ≡ function.now }
+        ensures exactly { IsSome result ↔ IsInRange function.now }
+    {
+        if test::is_in_range(function) {
+            Some(Ranged { function })
+        } else {
+            None
+        }
+    }
+
+    /// It takes a proof in place of the test.
+    pub fn proved(function: &'a Function) -> Self
+        requires { IsInRange function.now }
+        ensures { result.function.now ≡ function.now }
+    {
+        Ranged { function }
+    }
+
+    #[inline]
+    pub fn function(self) -> &'a Function
+        ensures { result.now ≡ self.function.now }
+    {
+        self.function
+    }
+
+    #[inline]
+    pub fn table(self) -> &'a Table
+        ensures { result.now ≡ self.function.now.table }
+    {
+        self.function.table()
+    }
+
+    #[inline]
+    pub fn generics(self) -> &'a Generics
+        ensures { result.now ≡ self.function.now.generics }
+    {
+        self.function.generics()
+    }
+
+    pub fn parameter_count(self) -> u32
+        ensures value { result ≡ self.function.now.parameter_count }
+        ensures has { result ≤ variables_of self.function.now }
+    {
+        self.function.parameter_count()
+    }
+
+    pub fn result(self) -> Ty
+        ensures value { result ≡ self.function.now.result }
+        ensures has { HasType self.function.now result }
+    {
+        self.function.result()
+    }
+
+    pub fn body(self) -> Body
+        ensures value { result ≡ self.function.now.body }
+        ensures has { result.field-0.end ≤ points_of self.function.now }
+    {
+        self.function.body()
+    }
+
+    pub fn on_cancel(self) -> Body
+        ensures start { result.field-0.start ≡ self.function.now.body.field-0.end }
+        ensures end { result.field-0.end ≡ points_of self.function.now }
+        ensures some { 0 < result.field-0.end }
+    {
+        Body(Extent {
+            start: self.function.body().0.end,
+            end: self.function.tables().nodes.len() as u32,
+        })
+    }
+
+    // Statements
+
+    #[inline]
+    pub fn statement(self, point: Point) -> &'a Statement
+        requires { HasPoint self.function.now point }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.function.now.tables.nodes point.field-0)
+              λ it. result.now ≡ it.statement
+        }
+        ensures has { StatementIn self.function.now result.now }
+        ensures inner { FollowInside self.function.now point result.now }
+    {
+        &self.node(point).statement
+    }
+
+    #[inline]
+    fn node(self, point: Point) -> &'a Node
+        requires { HasPoint self.function.now point }
+        ensures value {
+            slice_get self.function.now.tables.nodes point.field-0 ≡ Some result.now
+        }
+        ensures has { StatementIn self.function.now result.now.statement }
+    {
+        &self.function.tables().nodes[point.0 as usize]
+    }
+
+    /// The first statement of what is left of a body, and the point after it.
+    #[inline]
+    pub fn step(self, point: Point, end: Point) -> (&'a Statement, Point)
+        requires left { ¬ (point.field-0 ≡ end.field-0) }
+        requires leads { (targets : ℕ) × Leads self.function.now targets point.field-0 end.field-0 }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.function.now.tables.nodes point.field-0)
+              λ it. (result.0.now ≡ it.statement) × (result.1 ≡ it.end)
+        }
+        ensures point { HasPoint self.function.now point }
+        ensures has { StatementIn self.function.now result.0.now }
+        ensures leads {
+            (targets : ℕ)
+            → Leads self.function.now targets point.field-0 end.field-0
+            → CanEnter self.function.now targets result.0.now
+              × Leads self.function.now targets result.1.field-0 end.field-0
+        }
+    {
+        let node = self.node(point);
+        (&node.statement, node.end)
+    }
+
+    /// The point after a statement and all that it contains.
+    #[inline]
+    pub fn end_of(self, point: Point) -> Point
+        requires { HasPoint self.function.now point }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.function.now.tables.nodes point.field-0)
+              λ it. result ≡ it.end
+        }
+        ensures later { point.field-0 < result.field-0 }
+        ensures has { result.field-0 ≤ points_of self.function.now }
+    {
+        self.node(point).end
+    }
+
+    /// Passes the innermost body's next statement, with all that it contains.
+    #[inline]
+    pub fn advance<F>(self, walk: &mut Walk<F>) -> Option<(Point, &'a Statement)>
+        requires { (targets : ℕ) × CanWalk self.function.now targets walk.old.rest }
+        ensures value {
+            IfSome result λ next.
+              IsSomeAnd
+                (slice_get self.function.now.tables.nodes next.0.field-0)
+                λ it. next.1.now ≡ it.statement
+        }
+        ensures has {
+            IfSome result λ next.
+              HasPoint self.function.now next.0
+              × StatementIn self.function.now next.1.now
+        }
+        ensures leads {
+            (targets : ℕ)
+            → CanWalk self.function.now targets walk.old.rest
+            → IfSome result (λ next. CanEnter self.function.now targets next.1.now)
+              × CanWalk self.function.now targets walk.new.rest
+        }
+        ensures open { walk.new.open ≡ walk.old.open }
+    {
+        let point = walk.next_point()?;
+        let node = self.node(point);
+        walk.go_to(node.end);
+        Some((point, &node.statement))
+    }
+
+    pub fn site(self, point: Point) -> Site
+        requires { HasPoint self.function.now point }
+        ensures value { slice_get self.function.now.tables.sites point.field-0 ≡ Some result }
+        ensures named { HasNames self.function.now → HasName self.function.now result }
+    {
+        self.function.tables().sites[point.0 as usize]
+    }
+
+    // Variables and places
+
+    pub fn variable_count(self) -> u32
+        ensures { result ≡ variables_of self.function.now }
+    {
+        self.function.tables().declarations.len() as u32
+    }
+
+    #[inline]
+    pub fn declaration(self, variable: Variable) -> &'a Declaration
+        requires { HasVariable self.function.now variable }
+        ensures value {
+            slice_get self.function.now.tables.declarations variable.field-0 ≡ Some result.now
+        }
+        ensures has { HasType self.function.now result.now.ty }
+    {
+        &self.function.tables().declarations[variable.0 as usize]
+    }
+
+    #[inline]
+    pub fn places(self) -> RangedPlaces<'a>
+        ensures { result.of ≡ self }
+    {
+        RangedPlaces { of: self }
+    }
+
+    pub fn flagged(self) -> &'a [Place]
+        ensures value { result.now ≡ self.function.now.tables.flagged }
+        ensures each { All (HasPlace self.function.now) result.now }
+    {
+        self.function.flagged()
+    }
+
+    pub fn must_move(self) -> &'a [Place]
+        ensures { All (HasPlace self.function.now) result.now }
+    {
+        &self.function.tables().must_move
+    }
+
+    #[inline]
+    pub fn has_freezes(self) -> bool
+        ensures { result ≡ self.function.now.tables.has_freezes }
+    {
+        self.function.tables().has_freezes
+    }
+
+    pub fn owns(self, place: Place) -> bool
+        requires { HasPlace self.function.now place }
+    {
+        let (places, mut part) = (self.places(), place);
+        while let Some((parent, step)) = places.split(part) {
+            let is_owned = match step {
+                Step::Element(_) => false,
+                Step::Deref => matches!(
+                    self.table().head_at(places.ty(parent)),
+                    Head::Reference(Access::Owning | Access::OwningPinned)
+                ),
+                _ => true,
+            };
+            if !is_owned {
+                return false;
+            }
+            part = parent;
+        }
+        true
+    }
+
+    /// Whether what is there is in memory.
+    pub fn has_address(self, place: Place) -> bool
+        requires { HasPlace self.function.now place }
+    {
+        let (places, mut part) = (self.places(), place);
+        while let Some((parent, step)) = places.split(part) {
+            let is_pointed_to = match step {
+                Step::Deref => true,
+                Step::Element(_) => !matches!(self.table().head_at(places.ty(parent)), Head::Array),
+                _ => false,
+            };
+            if is_pointed_to {
+                return true;
+            }
+            part = parent;
+        }
+        self.declaration(places.root(part)).home != Home::InLocal
+    }
+
+    #[inline]
+    pub fn operand_type(self, operand: Operand) -> Ty
+        requires { OperandIn self.function.now operand }
+        ensures value {
+            type_of_operand (stored self.function.now.tables) operand ≡ Some result
+        }
+        ensures has { HasType self.function.now result }
+    {
+        match operand {
+            Operand::Copy(variable) | Operand::Move(variable) => self.declaration(variable).ty,
+            Operand::Constant(ty, _) => ty,
+        }
+    }
+
+    // What the other handles stand for
+
+    #[inline]
+    pub fn arms(self, arms: Arms) -> &'a [Arm]
+        requires { IsInside self.function.now.tables.arms arms.field-0 }
+        ensures value { result.now ≡ within self.function.now.tables.arms arms.field-0 }
+        ensures each { All (HasKeys self.function.now) result.now }
+        ensures few { length result.now ≤ 4294967295 }
+    {
+        inside(&self.function.tables().arms, arms.0)
+    }
+
+    #[inline]
+    pub fn keys(self, arm: Arm) -> &'a [u64]
+        requires { HasKeys self.function.now arm }
+        ensures value { result.now ≡ within self.function.now.tables.keys arm.keys }
+        ensures few { length result.now ≤ 4294967295 }
+    {
+        inside(&self.function.tables().keys, arm.keys)
+    }
+
+    #[inline]
+    pub fn operands(self, operands: Operands) -> &'a [Operand]
+        requires { IsInside self.function.now.tables.operands operands.field-0 }
+        ensures value {
+            result.now ≡ within self.function.now.tables.operands operands.field-0
+        }
+        ensures each { All (OperandIn self.function.now) result.now }
+        ensures few { length result.now ≤ 4294967295 }
+    {
+        inside(&self.function.tables().operands, operands.0)
+    }
+
+    #[inline]
+    pub fn variables(self, variables: Variables) -> &'a [Variable]
+        requires { IsInside self.function.now.tables.variables variables.field-0 }
+        ensures value {
+            result.now ≡ within self.function.now.tables.variables variables.field-0
+        }
+        ensures each { All (HasVariable self.function.now) result.now }
+        ensures few { length result.now ≤ 4294967295 }
+    {
+        inside(&self.function.tables().variables, variables.0)
+    }
+
+    #[inline]
+    pub fn types(self, types: Types) -> &'a [Ty]
+        requires { IsInside self.function.now.tables.types types.field-0 }
+        ensures value { result.now ≡ within self.function.now.tables.types types.field-0 }
+        ensures each { All (HasType self.function.now) result.now }
+        ensures few { length result.now ≤ 4294967295 }
+    {
+        inside(&self.function.tables().types, types.0)
+    }
+
+    #[inline]
+    pub fn terms(self, arguments: Arguments) -> &'a [Ty]
+        requires { HasArguments self.function.now arguments }
+        ensures value {
+            result.now ≡ within self.function.now.tables.types arguments.terms
+        }
+        ensures each { All (HasType self.function.now) result.now }
+        ensures few { length result.now ≤ 4294967295 }
+    {
+        inside(&self.function.tables().types, arguments.terms)
+    }
+
+    #[inline]
+    pub fn lifetimes(self, arguments: Arguments) -> &'a [Lifetime]
+        requires { HasArguments self.function.now arguments }
+        ensures value {
+            result.now ≡ within self.function.now.tables.lifetimes arguments.lifetimes
+        }
+        ensures few { length result.now ≤ 4294967295 }
+    {
+        inside(&self.function.tables().lifetimes, arguments.lifetimes)
+    }
+
+    pub fn callees(self) -> &'a [Callee]
+        ensures { result.now ≡ self.function.now.tables.callees }
+    {
+        &self.function.tables().callees
+    }
+
+    #[inline]
+    pub fn callee(self, callee: CalleeId) -> Callee
+        requires { HasCallee self.function.now callee }
+        ensures value {
+            slice_get self.function.now.tables.callees callee.field-0 ≡ Some result
+        }
+        ensures has { CalleeIn self.function.now result }
+    {
+        self.function.tables().callees[callee.0 as usize]
+    }
+
+    // Names
+
+    /// Whether `name` can read each site. `new` leaves this out, since few read names.
+    pub fn has_names(self) -> bool
+        ensures { IsTrue result ↔ HasNames self.function.now }
+    {
+        test::has_names(self.function)
+    }
+
+    /// Where a variable is declared.
+    pub fn declared_at(self, variable: Variable) -> Site
+        requires { HasVariable self.function.now variable }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.function.now.tables.declarations variable.field-0)
+              λ it. result ≡ it.site
+        }
+        ensures named { HasNames self.function.now → HasName self.function.now result }
+    {
+        self.function.tables().declarations[variable.0 as usize].site
+    }
+
+    /// Empty if it has none.
+    pub fn name(self, site: Site) -> &'a str
+        requires { HasName self.function.now site }
+        ensures {
+            result.now ≡ within (self.function.now.tables.names) site.name
+        }
+    {
+        &self.function.tables().names.as_str()[site.name.start as usize..site.name.end as usize]
     }
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Entry {
-    pub(crate) root: Variable,
-    pub(crate) ty: Ty,
-    pub(crate) from: Option<(Place, Step)>,
-    pub(crate) last_child: Option<Place>,
-    pub(crate) earlier_sibling: Option<Place>,
-    pub(crate) flag: Option<u32>,
+pub struct RangedPlaces<'a> {
+    of: Ranged<'a>,
 }
 
-/// A function's places, as one tree for each variable.
-#[derive(Drop)]
-pub struct Places {
-    pub(crate) entries: Vec<Entry>,
-    pub(crate) roots: Vec<Place>,
-}
-
-impl Places {
-    ghost { from Rattle.body.specs.Writer.Fitting use PartIn };
-    ghost { from Rattle.body.specs.Internal.Linking use IsAmong, IsLinked };
-    ghost { from Rattle.body.specs.Internal.Ranking use IsRanked };
-    ghost { from Rattle.body.specs.Ranges use HasType, StepIn };
-    ghost { from Rattle.body.specs.Writer.Seeing use KeepsPaths };
-    ghost { from Rattle.body.specs.Types.Function use Function };
-    ghost { from RattleLemmas.Quantifiers use All };
-
-    pub fn len(&self) -> u32
-        ensures { result ≡ length self.now.entries }
+impl<'a> RangedPlaces<'a> {
+    pub fn len(self) -> u32
+        ensures { result ≡ places_of self.of.function.now }
     {
-        to_u32(self.entries.len())
+        self.of.function.places().entries.len() as u32
     }
 
     #[inline]
-    pub(crate) fn entry(&self, place: Place) -> &Entry
-        requires { IsAmong self.now place }
-        ensures { slice_get self.now.entries place.field-0 ≡ Some result.now }
+    pub fn of(self, variable: Variable) -> Place
+        requires { HasVariable self.of.function.now variable }
+        ensures value {
+            slice_get self.of.function.now.tables.places.roots variable.field-0 ≡ Some result
+        }
+        ensures has { HasPlace self.of.function.now result }
     {
-        &self.entries[place.0 as usize]
+        self.of.function.places().roots[variable.0 as usize]
     }
 
-    fn child(&self, parent: Place, step: Step) -> Option<Place>
-        requires linked { IsLinked self.now }
-        requires parent { IsAmong self.now parent }
-        ensures none { OnNone result (FindsNone self.now.entries parent step) }
-        ensures some { IfSome result (IsAmong self.now) }
-        ensures found {
-            IfSome result
-              λ it. HasEntry self.now.entries it.field-0 λ its. its.from ≡ Some (parent, step)
+    #[inline]
+    pub fn root(self, place: Place) -> Variable
+        requires { HasPlace self.of.function.now place }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.of.function.now.tables.places.entries place.field-0)
+              λ it. result ≡ it.root
         }
+        ensures has { HasVariable self.of.function.now result }
     {
-        let mut candidate = self.entry(parent).last_child;
-        while let Some(child) = candidate {
-            let entry = self.entry(child);
-            if entry.from == Some((parent, step)) {
-                return candidate;
+        self.entry(place).root
+    }
+
+    #[inline]
+    pub fn ty(self, place: Place) -> Ty
+        requires { HasPlace self.of.function.now place }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.of.function.now.tables.places.entries place.field-0)
+              λ it. result ≡ it.ty
+        }
+        ensures has { HasType self.of.function.now result }
+    {
+        self.entry(place).ty
+    }
+
+    #[inline]
+    pub fn split(self, place: Place) -> Option<(Place, Step)>
+        requires { HasPlace self.of.function.now place }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.of.function.now.tables.places.entries place.field-0)
+              λ it. result ≡ it.from
+        }
+        ensures has {
+            IfSome result λ it.
+              HasPlace self.of.function.now it.0 × StepIn self.of.function.now it.1
+        }
+        ensures earlier { IfSome result λ it. it.0.field-0 < place.field-0 }
+    {
+        self.entry(place).from
+    }
+
+    #[inline]
+    pub fn last_child(self, place: Place) -> Option<Place>
+        requires { HasPlace self.of.function.now place }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.of.function.now.tables.places.entries place.field-0)
+              λ it. result ≡ it.last_child
+        }
+        ensures has { IfSome result (HasPlace self.of.function.now) }
+    {
+        self.entry(place).last_child
+    }
+
+    #[inline]
+    pub fn earlier_sibling(self, place: Place) -> Option<Place>
+        requires { HasPlace self.of.function.now place }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.of.function.now.tables.places.entries place.field-0)
+              λ it. result ≡ it.earlier_sibling
+        }
+        ensures has { IfSome result (HasPlace self.of.function.now) }
+    {
+        self.entry(place).earlier_sibling
+    }
+
+    /// What follows `place` in a walk over the parts of `root`, each before its own parts.
+    #[inline]
+    pub fn next_in(self, root: Place, place: Place) -> Option<Place>
+        requires { HasPlace self.of.function.now place }
+        ensures { IfSome result (HasPlace self.of.function.now) }
+    {
+        match self.last_child(place) {
+            Some(child) => Some(child),
+            None => self.next_past(root, place),
+        }
+    }
+
+    /// The same, if the walk leaves out the parts of `place`.
+    fn next_past(self, root: Place, place: Place) -> Option<Place>
+        requires { HasPlace self.of.function.now place }
+        ensures { IfSome result (HasPlace self.of.function.now) }
+    {
+        let mut done = place;
+        while done != root {
+            let entry = self.entry(done);
+            if entry.earlier_sibling.is_some() {
+                return entry.earlier_sibling;
             }
-            candidate = entry.earlier_sibling;
+            done = entry.from?.0;
         }
         None
     }
 
-    /// It searches only if an earlier step ranks as high.
-    fn ranked_child(&self, highest: &[u64], parent: Place, step: Step) -> Option<Place>
-        requires linked { IsLinked self.now }
-        requires ranked { IsRanked self.now.entries highest.now }
-        requires parent { IsAmong self.now parent }
-        ensures none { OnNone result (FindsNone self.now.entries parent step) }
-        ensures some { IfSome result (IsAmong self.now) }
-        ensures found {
-            IfSome result
-              λ it. HasEntry self.now.entries it.field-0 λ its. its.from ≡ Some (parent, step)
+    #[inline]
+    pub fn flag(self, place: Place) -> Option<u32>
+        requires { HasPlace self.of.function.now place }
+        ensures value {
+            IsSomeAnd
+              (slice_get self.of.function.now.tables.places.entries place.field-0)
+              λ it. result ≡ it.flag
+        }
+        ensures has {
+            IfSome result λ flag. flag < length self.of.function.now.tables.flagged
         }
     {
-        if highest[parent.0 as usize] < step.rank() {
-            return None;
-        }
-        self.child(parent, step)
+        self.entry(place).flag
     }
 
-    pub(crate) fn new() -> Self
-        ensures entries { result.entries ≡ [] }
-        ensures roots { result.roots ≡ [] }
-    {
-        Places {
-            entries: Vec::new(),
-            roots: Vec::new(),
+    /// The place one step from `parent`, if the function has it.
+    pub fn find(self, parent: Place, step: Step) -> Option<Place>
+        requires { HasPlace self.of.function.now parent }
+        ensures none {
+            OnNone result
+              (FindsNone self.of.function.now.tables.places.entries parent step)
         }
+        ensures has { IfSome result (HasPlace self.of.function.now) }
+    {
+        let mut candidate = self.last_child(parent);
+        while let Some(child) = candidate {
+            if self.split(child) == Some((parent, step)) {
+                return candidate;
+            }
+            candidate = self.earlier_sibling(child);
+        }
+        None
     }
 
-    pub(crate) fn clear(&mut self)
-        ensures entries { self.new.entries ≡ [] }
-        ensures roots { self.new.roots ≡ [] }
+    #[inline]
+    fn entry(self, place: Place) -> &'a Entry
+        requires { HasPlace self.of.function.now place }
+        ensures value {
+            slice_get self.of.function.now.tables.places.entries place.field-0
+            ≡ Some result.now
+        }
+        ensures has { EntryIn self.of.function.now result.now }
     {
-        self.entries.clear();
-        self.roots.clear();
-    }
-
-    #[inline(always)]
-    pub(crate) fn add_variable(&mut self, ty: Ty) -> Variable
-        ensures number { result.field-0 ≡ length self.old.roots }
-        ensures entries {
-            self.new.entries ≡ self.old.entries ++ [ fresh result ty None None ]
-        }
-        ensures roots {
-            self.new.roots ≡ self.old.roots
-              ++ [ place_at (length self.old.entries) ]
-        }
-    {
-        let root = Variable(to_u32(self.roots.len()));
-        let place = Place(self.len());
-        self.roots.push(place);
-        self.entries.push(Entry {
-            root,
-            ty,
-            from: None,
-            last_child: None,
-            earlier_sibling: None,
-            flag: None,
-        });
-        root
-    }
-
-    pub(crate) fn set_flag(&mut self, place: Place, flag: u32)
-        requires { IsAmong self.old place }
-        ensures entries {
-            IsSomeAnd (slice_get self.old.entries place.field-0) λ it.
-              self.new.entries ≡ slice_set self.old.entries place.field-0
-                (record it { flag = Some flag })
-        }
-        ensures roots { self.new.roots ≡ self.old.roots }
-    {
-        self.entries[place.0 as usize].flag = Some(flag);
-    }
-
-    pub(crate) fn intern(
-        &mut self,
-        highest: &mut Vec<u64>,
-        parent: Place,
-        step: Step,
-        ty: Ty,
-    ) -> Place
-        requires linked { IsLinked self.old }
-        requires ranked { IsRanked self.old.entries highest.old }
-        requires parent { IsAmong self.old parent }
-        ensures linked { IsLinked self.new }
-        ensures ranked { IsRanked self.new.entries highest.new }
-        ensures among { IsAmong self.new result }
-        ensures grows { length self.old.entries ≤ length self.new.entries }
-        ensures entries {
-            KeepsPlaces self.old.roots self.old.entries self.new.entries
-        }
-        ensures roots { self.new.roots ≡ self.old.roots }
-        ensures found {
-            HasEntry self.new.entries result.field-0 λ its. its.from ≡ Some (parent, step)
-        }
-        ensures paths { KeepsPaths self.old.entries self.new.entries }
-        ensures parts {
-            (it : Function)
-            → All (PartIn it) self.old.entries
-            → HasType it ty × StepIn it step
-            → All (PartIn it) self.new.entries
-        }
-    {
-        if let Some(place) = self.ranked_child(highest, parent, step) {
-            return place;
-        }
-        raise(highest, parent, step);
-
-        let place = Place(self.len());
-        let above = *self.entry(parent);
-        self.entries.push(Entry {
-            root: above.root,
-            ty,
-            from: Some((parent, step)),
-            last_child: None,
-            earlier_sibling: above.last_child,
-            flag: None,
-        });
-        self.entries[parent.0 as usize].last_child = Some(place);
-        place
+        &self.of.function.places().entries[place.0 as usize]
     }
 }
 
-/// For a new place, which is this step from its parent.
-fn raise(highest: &mut Vec<u64>, parent: Place, step: Step)
-    requires { parent.field-0 < length highest.old }
-    ensures count { length highest.new ≡ length highest.old + 1 }
-    ensures step { rank_of step ≤ get_or highest.new parent.field-0 0 }
-    ensures others {
-        (place : ℕ)
-        → place < length highest.old
-        → get_or highest.old place 0 ≤ get_or highest.new place 0
-    }
+#[inline]
+fn inside<T>(table: &[T], extent: Extent) -> &[T]
+    requires { IsInside table.now extent }
+    ensures value { result.now ≡ within table.now extent }
+    ensures few { length result.now ≤ 4294967295 }
 {
-    let index = parent.0 as usize;
-    highest[index] = highest[index].max(step.rank());
-    highest.push(0);
+    &table[extent.start as usize..extent.end as usize]
 }

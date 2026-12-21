@@ -1,254 +1,496 @@
--- Copyright (c) 2024 Jack McKoen. All rights reserved.
+-- Copyright (c) 2020 Adam Topaz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jack McKoen
+-- Authors: Adam Topaz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Special equalizers associated to a comonad
+-- # The equivalence between `Monad C` and `Mon (𝒞 ⥤ 𝒞)`.
 --
--- Associated to a comonad `T : 𝒞 ⥤ 𝒞` we have important equalizer constructions:
--- Any coalgebra is an equalizer (in the category of coalgebras) of cofree coalgebras. Furthermore,
--- this equalizer is coreflexive.
--- In `C`, this fork diagram is a split equalizer (in particular, it is still an equalizer).
--- This split equalizer is known as the Beck equalizer (as it features heavily in Beck's
--- comonadicity theorem).
+-- A monad "is just" a monoid in the category of endofunctors.
 --
--- This file is adapted from `mathlib.CategoryTheory.Monad.Coequalizer`.
+-- ## Definitions/Theorems
+--
+-- 1. `CategoryTheory.Monad.to_mon` associates a monoid object in `𝒞 ⥤ 𝒞` to any monad on `C`.
+-- 2. `CategoryTheory.Monad.monad_to_mon` is the functorial version of
+--    `CategoryTheory.Monad.to_mon`.
+-- 3. `CategoryTheory.Monad.of_mon` associates a monad on `C` to any monoid object in `𝒞 ⥤ 𝒞`.
+-- 4. `CategoryTheory.Monad.monad_mon_equiv` is the equivalence between `Monad C` and `Mon (𝒞 ⥤ 𝒞)`.
 
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Functor.Basic.Functor
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    Fork, WalkingParallelPair, WalkingParallelPair-coded, parallel_pair,
-    walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.Reflexive use IsCoreflexivePair
-use mathlib.CategoryTheory.Limits.Shapes.Reflexive.IsCoreflexivePair
-from mathlib.CategoryTheory.Limits.Shapes.SplitEqualizer use IsSplitEqualizer
-use mathlib.CategoryTheory.Limits.Shapes.SplitEqualizer.IsSplitEqualizer
-from mathlib.CategoryTheory.Monad.Algebra use
-    CoEilenbergMooreˢ, CoEilenbergMooreᶜ, Comonad-Coalgebra-category_struct,
-    Comonad-Coalgebra-coded, Comonad-Coalgebra-eilenberg_moore
-from mathlib.CategoryTheory.Monad.Basic use Comonad
-use mathlib.CategoryTheory.NatTrans.NatTrans
-from mathlib.Instances.Parts.Base use encodings
-from mathlib.Prelude.Base use Coded, ap, enc, in_eq, in_refl, out_eq, refl, sym, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.CategoryTheory.Monad.Basic use
+    CategoryTheory-Monad-category, CategoryTheory-Monad-coded
+use mathlib.CategoryTheory.Monad.Basic.MonadHom
+from mathlib.CategoryTheory.Monoidal.Category use
+    MonoidalCategory-to_monoidal_category_struct, α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌, ◌▷◌, ◌◁◌
+from mathlib.CategoryTheory.Monoidal.End use
+    endofunctor_monoidal_category, endofunctor_monoidal_category-tensor_map-app
+from mathlib.CategoryTheory.Monoidal.Mon use
+    Mon, Mon-category, Mon-coded, MonObj, MonObj-is_mon_hom_id, Monᶜ, η⟨◌，◌⟩, η⟬◌⟭, μ⟨◌，◌⟩, μ⟬◌⟭
+use mathlib.CategoryTheory.Monoidal.Mon.IsMonHom
+use mathlib.CategoryTheory.Monoidal.Mon.Mon
+use mathlib.CategoryTheory.Monoidal.Mon.MonObj
+from mathlib.Prelude.Base use
+    Coded, El-encodes, ap, enc, fun_ext, in_all₃, in_eq, in_refl, law, refl, sym, via, Π_encodes, ⇑,
+    ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
-    IsLimit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌$₁◌, ◌≫◌, ◌⟶ˢ⟨◌⟩◌,
-    ◌⟶⟨◌⟩◌
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
+    Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟙ₛ, 𝟭, ⌜◌⌝ₛ,
+    ◌$₁◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 
-pub mod Comonad where
-  pub from mathlib.CategoryTheory.Monad.Algebra.Comonad use Coalgebra, cofree
-  pub from mathlib.CategoryTheory.Monad.Basic.Comonad use
-      coassoc, counit_naturality, left_counit, right_counit
+pub mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Monad.Basic.CategoryTheory use Monad
 
-  pub mod Coalgebra where
-    pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra use Hom, coassoc, counit
+  pub mod Monad where
+    pub from mathlib.CategoryTheory.Monad.Basic.CategoryTheory.Monad use
+        assoc, left_unit, right_unit
 
-    pub mod Hom where
-      pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra.Hom use ext, ext', h
-      unfoldable pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra.Hom use comp, id
+mod NatTrans where
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use mk
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext', id-app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec
+pub mod CategoryTheory where
+  pub mod Monad where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (M : Monad 𝒞) where
+      pub mon_obj_functor-one-mul : M.η ▷ M.to_functor ≫ M.μ ≐ (λ_ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ M.to_functor).hom
+      mon_obj_functor-one-mul =
+          in_eq (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, right_unit)))
 
-pub mod Comonad where
-  pub mod CofreeEqualizer where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {T : Comonad 𝒞}
-        (X : Coalgebra T) where
-      -- Show that any coalgebra is an equalizer of cofree coalgebras.
+      pub mon_obj_functor-mul-one : M.to_functor ◁ M.η ≫ M.μ ≐ (ρ_ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ M.to_functor).hom
+      mon_obj_functor-mul-one =
+          in_eq (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, left_unit)))
 
-      -- The top map in the equalizer diagram we will construct.
-      unfoldable pub top_map :
-          (cofree T).obj X.A ⟶ˢ⟨ CoEilenbergMooreˢ T ⟩ (cofree T).obj (T.obj X.A)
-      top_map = cofree T $₁ X.a
+      pub mon_obj_functor-mul_assoc :
+          M.μ ▷ M.to_functor ≫ M.μ
+          ≐ (α_ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ M.to_functor M.to_functor M.to_functor).hom ≫ M.to_functor ◁ M.μ ≫ M.μ
+      mon_obj_functor-mul_assoc =
+          in_eq (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, assoc, Category.id-comp)))
 
-      pub top_map-f : (⇓ top_map).f ≡ T.to_functor $₁ X.a
-      unfolding top_map
-      top_map-f = refl
-
-      -- The bottom map in the equalizer diagram we will construct.
-      unfoldable pub bottom_map :
-          (cofree T).obj X.A ⟶ˢ⟨ CoEilenbergMooreˢ T ⟩ (cofree T).obj (T.obj X.A)
-      bottom_map = ⇑ (record { f = (⇓ T.δ).app X.A; h' = in_eq (coassoc T X.A) })
-
-      pub bottom_map-f : (⇓ bottom_map).f ≡ (⇓ T.δ).app X.A
-      unfolding bottom_map
-      bottom_map-f = refl
-
-      -- The fork map in the equalizer diagram we will construct.
-      unfoldable pub ι : X ⟶ˢ⟨ CoEilenbergMooreˢ T ⟩ (cofree T).obj X.A
-      ι = ⇑ (record { f = X.a; h' = in_eq (sym (Coalgebra.coassoc X)) })
-
-      pub ι-f : (⇓ ι).f ≡ X.a
-      unfolding ι
-      ι-f = refl
-
-      pub condition : ι ≫ top_map ≡ ι ≫ bottom_map
-      unfolding CategoryStruct-comp bottom_map top_map ι Coalgebra.Hom.comp
-      condition = ap ⇑ (Coalgebra.Hom.ext (sym (Coalgebra.coassoc X)))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {T : Comonad 𝒞} where
-    instance pub is_coreflexive_pair_top_bottom_map : (X : Coalgebra T)
-        → IsCoreflexivePair (CofreeEqualizer.top_map X) (CofreeEqualizer.bottom_map X)
-    unfolding CategoryStruct-comp CategoryStruct-id CofreeEqualizer.bottom_map
-        CofreeEqualizer.top_map Coalgebra.Hom.comp Coalgebra.Hom.id
-    is_coreflexive_pair_top_bottom_map X =
-        IsCoreflexivePair.mk' (cofree T $₁ (⇓ T.ε).app X.A)
-          (Coalgebra.Hom.ext' _ _ _ _ (rw (← Functor.map-comp, Coalgebra.counit X, Functor.map-id)))
-          (Coalgebra.Hom.ext' _ _ _ _ (right_counit T X.A))
-
-    -- Construct the Beck fork in the category of coalgebras. This fork is coreflexive as well as an
-    -- equalizer.
-    abbrev pub beck_coalgebra_fork :
-        (X : Coalgebra T) → Fork (CofreeEqualizer.top_map X) (CofreeEqualizer.bottom_map X)
-    beck_coalgebra_fork X = Fork.of_ι (CofreeEqualizer.ι X) (in_eq (CofreeEqualizer.condition X))
-
-    pub beck_coalgebra_fork-π-app : (X₁ : Coalgebra T) (X₂ : WalkingParallelPair)
-        → (⇓ (beck_coalgebra_fork X₁).π).app X₂
-          ≡ (elim X₂
-                as (λ t.
-                  X₂ ≐ t
-                  → X₁
-                    ⟶⟨ CoEilenbergMooreᶜ T ⟩
-                      (parallel_pair
-                          (CofreeEqualizer.top_map X₁)
-                          (CofreeEqualizer.bottom_map X₁)).obj
-                        X₂) [
-                          | WalkingParallelPair.zero ↦ λ h.
-                              Eq.rec
-                                {motive = λ x _.
-                                  X₁
-                                  ⟶⟨ CoEilenbergMooreᶜ T ⟩
-                                    (parallel_pair
-                                        (CofreeEqualizer.top_map X₁)
-                                        (CofreeEqualizer.bottom_map X₁)).obj
-                                      x}
-                                (CofreeEqualizer.ι X₁)
-                                (in_eq (sym (out_eq h)))
-                          | WalkingParallelPair.one ↦ λ h.
-                              Eq.rec
-                                {motive = λ x _.
-                                  X₁
-                                  ⟶⟨ CoEilenbergMooreᶜ T ⟩
-                                    (parallel_pair
-                                        (CofreeEqualizer.top_map X₁)
-                                        (CofreeEqualizer.bottom_map X₁)).obj
-                                      x}
-                                (CofreeEqualizer.ι X₁ ≫ CofreeEqualizer.top_map X₁)
-                                (in_eq (sym (out_eq h)))
-                        ])
-              in_refl
-    beck_coalgebra_fork-π-app X₁ WalkingParallelPair.zero = refl
-    beck_coalgebra_fork-π-app X₁ WalkingParallelPair.one = refl
-
-    mod _ (X : Coalgebra T) where
-      pub beck_coalgebra_fork-pt : (beck_coalgebra_fork X).pt ≡ X
-      beck_coalgebra_fork-pt = refl
-
-      pub beck_coalgebra_equalizer-lift_h :
-          (s : Fork (CofreeEqualizer.top_map X) (CofreeEqualizer.bottom_map X))
-          (h₁ : (⇓ (Fork.ι s)).f ≫ T.to_functor $₁ X.a ≐ (⇓ (Fork.ι s)).f ≫ (⇓ T.δ).app X.A)
-          (h₂ : s.pt.a ≫ T.to_functor $₁ (⇓ (Fork.ι s)).f ≐ (⇓ (Fork.ι s)).f ≫ (⇓ T.δ).app X.A)
-          → s.pt.a ≫ T.to_functor $₁ ((⇓ (Fork.ι s)).f ≫ (⇓ T.ε).app X.A)
-            ≐ ((⇓ (Fork.ι s)).f ≫ (⇓ T.ε).app X.A) ≫ (beck_coalgebra_fork X).pt.a
-      beck_coalgebra_equalizer-lift_h s h₁ h₂ =
-          rw (Functor.map-comp,
-              simp Category.assoc at (ap (◌≫ (T.to_functor $₁ (⇓ T.ε).app X.A)) (out_eq h₂)),
-              right_counit T X.A, Category.comp-id, Category.assoc, ← counit_naturality C T X.a,
-              simp Category.assoc at (ap (◌≫ (⇓ T.ε).app (T.obj X.A)) (out_eq h₁)),
-              left_counit T X.A)
-            (in_eq (simp Category.comp-id))
-
-      pub beck_coalgebra_equalizer-lift_uniq :
-          (s : Fork (CofreeEqualizer.top_map X) (CofreeEqualizer.bottom_map X))
-          (h₁ : (⇓ (Fork.ι s)).f ≫ T.to_functor $₁ X.a ≐ (⇓ (Fork.ι s)).f ≫ (⇓ T.δ).app X.A)
-          (h₂ : s.pt.a ≫ T.to_functor $₁ (⇓ (Fork.ι s)).f ≐ (⇓ (Fork.ι s)).f ≫ (⇓ T.δ).app X.A)
-          → ⇑ (record {
-            f = (⇓ (Fork.ι s)).f ≫ (⇓ T.ε).app X.A;
-            h' = beck_coalgebra_equalizer-lift_h s h₁ h₂;
-          })
-                ≫ Fork.ι (beck_coalgebra_fork X)
-              ≐ Fork.ι s
-            × ((m : s.pt ⟶⟨ CoEilenbergMooreᶜ T ⟩ (beck_coalgebra_fork X).pt)
-                → m ≫ Fork.ι (beck_coalgebra_fork X) ≡ Fork.ι s
-                → m ≐ ⇑ (record {
-                  f = (⇓ (Fork.ι s)).f ≫ (⇓ T.ε).app X.A;
-                  h' = beck_coalgebra_equalizer-lift_h s h₁ h₂;
-                }))
-      unfolding CofreeEqualizer.ι Coalgebra.Hom.comp
-      beck_coalgebra_equalizer-lift_uniq s h₁ h₂ =
-          (in_eq (
-              Coalgebra.Hom.ext' _ _ _ _
-                unfold CategoryStruct-comp in
-                  Category.assoc _ _ _
-                  ∙ ap ((⇓ (Fork.ι s)).f ≫◌) (sym (counit_naturality C T X.a))
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ ap (◌≫ (⇓ T.ε).app (T.obj X.A)) (out_eq h₁)
-                  ∙ Category.assoc _ _ _
-                  ∙ ap ((⇓ (Fork.ι s)).f ≫◌) (left_counit T X.A)
-                  ∙ Category.comp-id _),
-            λ m hm. in_eq (
-              Coalgebra.Hom.ext' _ _ _ _
-                unfold CategoryStruct-comp in
-                  sym (Category.comp-id _)
-                  ∙ ap ((⇓ m).f ≫◌) (sym (Coalgebra.counit X))
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ ap (λ k. (⇓ k).f ≫ (⇓ T.ε).app X.A) hm))
-
-      -- The fork constructed is a limit. This shows that any coalgebra is a (coreflexive) equalizer
-      -- of cofree coalgebras.
-      unfoldable pub beck_coalgebra_equalizer : IsLimit (beck_coalgebra_fork X)
-      unfolding CategoryStruct-comp CofreeEqualizer.bottom_map CofreeEqualizer.top_map
-          Coalgebra.Hom.comp
-      beck_coalgebra_equalizer = Fork.IsLimit.mk' (beck_coalgebra_fork X) λ s.
-          (⇑ (record {
-            f = (⇓ (Fork.ι s)).f ≫ (⇓ T.ε).app X.A;
-            h' = beck_coalgebra_equalizer-lift_h s (h₁ s) (in_eq (Coalgebra.Hom.h (⇓ (Fork.ι s))));
-          }),
-            enc (
-              beck_coalgebra_equalizer-lift_uniq s (h₁ s) (in_eq (Coalgebra.Hom.h (⇓ (Fork.ι s))))))
-        where
-          h₁ : (s : Fork (CofreeEqualizer.top_map X) (CofreeEqualizer.bottom_map X))
-              → (⇓ (Fork.ι s)).f ≫ T.to_functor $₁ X.a ≐ (⇓ (Fork.ι s)).f ≫ (⇓ T.δ).app X.A
-          h₁ s = in_eq (
-              ap (λ (t : Coalgebra.Hom s.pt ((cofree T).obj (T.obj X.A))). t.f)
-                λ i. ⇓ (Fork.condition s i))
-
-      -- The Beck fork is a split equalizer.
-      unfoldable pub beck_split_equalizer :
-          IsSplitEqualizer (T.to_functor $₁ X.a) ((⇓ T.δ).app X.A) X.a
-      beck_split_equalizer = record {
-        left_retraction = (⇓ T.ε).app X.A;
-        right_retraction = (⇓ T.ε).app (T.obj X.A);
-        condition' = in_eq (sym (Coalgebra.coassoc X));
-        ι_left_retraction' = in_eq (Coalgebra.counit X);
-        bottom_right_retraction' = in_eq (left_counit T X.A);
-        top_right_retraction' = in_eq (NatTrans.naturality (⇓ T.ε) X.a);
+      abbrev pub mon_obj_functor : MonObj (𝒞 ⥤ᶜ 𝒞) M.to_functor
+      mon_obj_functor = record {
+        one = M.η;
+        mul = M.μ;
+        one_mul' = mon_obj_functor-one-mul;
+        mul_one' = mon_obj_functor-mul-one;
+        mul_assoc' = mon_obj_functor-mul_assoc;
       }
 
-      -- This is the Beck fork. It is a split equalizer, in particular an equalizer.
-      abbrev pub beck_fork : Fork (T.to_functor $₁ X.a) ((⇓ T.δ).app X.A)
-      beck_fork = IsSplitEqualizer.as_fork beck_split_equalizer
+      pub mul_def : μ⟬ mon_obj_functor ⟭ ≡ M.μ
+      mul_def = refl
 
-      pub beck_fork-pt : beck_fork.pt ≡ X.A
-      beck_fork-pt = refl
+      pub one_def : η⟬ mon_obj_functor ⟭ ≡ M.η
+      one_def = refl
 
-      pub beck_fork-ι : Fork.ι beck_fork ≡ X.a
-      beck_fork-ι = refl
+      -- To every `Monad C` we associated a monoid object in `𝒞 ⥤ 𝒞`.
+      abbrev pub to_mon : Mon (𝒞 ⥤ᶜ 𝒞)
+      to_mon = record { X = M.to_functor; mon = mon_obj_functor }
 
-      -- The Beck fork is an equalizer.
-      unfoldable pub beck_equalizer : IsLimit beck_fork
-      beck_equalizer = IsSplitEqualizer.is_equalizer beck_split_equalizer
+      pub to_mon-mon : to_mon.mon ≡ mon_obj_functor
+      to_mon-mon = refl
 
-      pub beck_equalizer-lift : (s : Fork (T.to_functor $₁ X.a) ((⇓ T.δ).app X.A))
-          → beck_equalizer.lift s ≡ Fork.ι s ≫ (⇓ T.ε).app X.A
-      unfolding beck_equalizer beck_split_equalizer Fork.IsLimit.mk Fork.IsLimit.mk'
-          IsSplitEqualizer.is_equalizer
-      beck_equalizer-lift s = refl
+      pub to_mon-X : to_mon.X ≡ M.to_functor
+      to_mon-X = refl
 
-pub from Comonad use
-    is_coreflexive_pair_top_bottom_map as Comonad-is_coreflexive_pair_top_bottom_map
+    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub monad_to_mon-one-f : {X Y : Monad 𝒞} (f : X ⟶ₛ Y)
+          → η⟬ (to_mon X).mon ⟭ ≫ ⇑ (⇓ f).to_nat_trans ≐ η⟬ (to_mon Y).mon ⟭
+      monad_to_mon-one-f f =
+          in_eq (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, MonadHom.app-η)))
+
+      pub monad_to_mon-mul-f : {X Y : Monad 𝒞} (f : X ⟶ₛ Y)
+          → μ⟬ (to_mon X).mon ⟭ ≫ ⇑ {F = (to_mon X).X ⟹ (to_mon Y).X} (⇓ f).to_nat_trans
+            ≐ (⇑ {F = (to_mon X).X ⟹ (to_mon Y).X} (⇓ f).to_nat_trans
+                ⊗ₘ ⇑ {F = (to_mon X).X ⟹ (to_mon Y).X} (⇓ f).to_nat_trans)
+              ≫ μ⟬ (to_mon Y).mon ⟭
+      monad_to_mon-mul-f f = in_eq (NatTrans.ext' (
+            fun_ext λ _. simp (NatTrans.comp-app, MonadHom.app-μ, NatTrans.naturality,
+              Category.assoc, endofunctor_monoidal_category-tensor_map-app)))
+
+      pub monad_to_mon-map-id : (X : Monad 𝒞)
+          → ⇑ (
+              Mon.Hom.mk'
+                (⇑ (⇓ (𝟙ₛ X)).to_nat_trans)
+                (monad_to_mon-one-f (𝟙ₛ X))
+                (monad_to_mon-mul-f (𝟙ₛ X)))
+            ≐ 𝟙ₛ (to_mon X)
+      unfolding CategoryStruct-id Mon.id
+      monad_to_mon-map-id _ = in_refl
+
+      pub monad_to_mon-map-comp : (X Y Z : Monad 𝒞) (f : X ⟶ₛ Y) (g : Y ⟶ₛ Z)
+          → ⇑ {F = to_mon X ⟶ₛ to_mon Z} (
+              Mon.Hom.mk'
+                (⇑ (⇓ (f ≫ g)).to_nat_trans)
+                (monad_to_mon-one-f (f ≫ g))
+                (monad_to_mon-mul-f (f ≫ g)))
+            ≐ ⇑ {F = to_mon X ⟶ₛ to_mon Y}
+                (Mon.Hom.mk' (⇑ (⇓ f).to_nat_trans) (monad_to_mon-one-f f) (monad_to_mon-mul-f f))
+              ≫ ⇑ (Mon.Hom.mk' (⇑ (⇓ g).to_nat_trans) (monad_to_mon-one-f g) (monad_to_mon-mul-f g))
+      unfolding CategoryStruct-comp Mon.comp
+      monad_to_mon-map-comp _ _ _ _ _ = in_refl
+
+    -- Passing from `Monad C` to `Mon (𝒞 ⥤ 𝒞)` is functorial.
+    abbrev pub monad_to_mon {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → ⌜ Monad 𝒞 ⌝ₛ ⥤ Monᶜ (𝒞 ⥤ᶜ 𝒞)
+    monad_to_mon {C} 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        record {
+          obj = to_mon;
+          map = λ _ _ f. ⇑ (
+              Mon.Hom.mk' (⇑ (⇓ f).to_nat_trans) (monad_to_mon-one-f C f) (monad_to_mon-mul-f C f));
+          map_id' = monad_to_mon-map-id C;
+          map_comp' = monad_to_mon-map-comp C;
+        }
+
+    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub monad_to_mon-map-hom :
+          {X Y : Monad 𝒞} (f : X ⟶ₛ Y) → ⇓ (⇓ (monad_to_mon 𝒞 $₁ f)).hom ≡ (⇓ f).to_nat_trans
+      monad_to_mon-map-hom f = refl
+
+      pub monad_to_mon-obj : (M : Monad 𝒞) → (monad_to_mon 𝒞).obj M ≡ to_mon M
+      monad_to_mon-obj M = refl
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (M : Mon (𝒞 ⥤ᶜ 𝒞)) where
+      -- To every monoid object in `𝒞 ⥤ 𝒞` we associate a `Monad C`.
+      abbrev pub of_mon : Monad 𝒞
+      of_mon =
+          let instance iM = M.mon in
+          let x : 𝒞 ⥤ 𝒞 = M.X in
+          record {
+            to_functor = x;
+            η = η⟨ 𝒞 ⥤ᶜ 𝒞 ， M.X ⟩;
+            μ = μ⟨ 𝒞 ⥤ᶜ 𝒞 ， M.X ⟩;
+            assoc' =
+                unfold CategoryStruct-comp in
+                let instance iM' = M.mon in
+                λ X.
+                  via
+                    (ap
+                      (λ (t : (M.X ⊗ᶜ⟨ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ ⟩ M.X) ⊗ᶜ⟨ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ ⟩ M.X ⟹ M.X). (⇓ t).app X)
+                      (MonObj.mul_assoc M.X))
+                    (simp (NatTrans.comp-app {C = C} {D = C} {H = M.X},
+                      Category.id-comp {obj = C} {Y = M.X.obj X}));
+            left_unit' =
+                unfold CategoryStruct-comp in
+                let instance iM' = M.mon in
+                λ X. in_eq (
+                  ap (λ (t : M.X ⊗ᶜ⟨ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ ⟩ 𝟙ᵗ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ ⟹ M.X). (⇓ t).app X)
+                    (MonObj.mul-one M.X));
+            right_unit' =
+                unfold CategoryStruct-comp in
+                let instance iM' = M.mon in
+                λ X. in_eq (
+                  ap (λ (t : 𝟙ᵗ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ ⊗ᶜ⟨ ⌜ 𝒞 ⥤ᶜ 𝒞 ⌝ᵐ ⟩ M.X ⟹ M.X). (⇓ t).app X)
+                    (MonObj.one-mul M.X));
+          }
+
+      pub of_mon-η : of_mon.η ≡ η⟬ M.mon ⟭
+      of_mon-η = refl
+
+      pub of_mon-μ : of_mon.μ ≡ μ⟬ M.mon ⟭
+      of_mon-μ = refl
+
+      pub of_mon-obj : (X : C) → of_mon.obj X ≡ M.X.obj X
+      of_mon-obj X = refl
+
+    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub mon_to_monad-app-η : {X Y : Mon (𝒞 ⥤ᶜ 𝒞)} (f : X ⟶ₛ Y) (X' : C)
+          → (⇓ (of_mon X).η).app X' ≫ (⇓ (⇓ f).hom).app X' ≐ (⇓ (of_mon Y).η).app X'
+      mon_to_monad-app-η {X} {Y} f X' =
+          unfold CategoryStruct-comp in
+          let instance iX = X.mon in
+          let instance iY = Y.mon in
+          in_eq (ap (λ t. (⇓ t).app X') (IsMonHom.one-hom (⇓ f).hom ⦃i = Mon.is_mon_hom_hom f⦄))
+
+      pub mon_to_monad-app-μ : {X Y : Mon (𝒞 ⥤ᶜ 𝒞)} (f : X ⟶ₛ Y) (Z : C)
+          → (⇓ (of_mon X).μ).app Z ≫ (⇓ (⇓ f).hom).app Z
+            ≐ ((of_mon X).to_functor $₁ (⇓ (⇓ f).hom).app Z ≫ (⇓ (⇓ f).hom).app ((of_mon Y).obj Z))
+              ≫ (⇓ (of_mon Y).μ).app Z
+      unfolding CategoryStruct-comp
+      mon_to_monad-app-μ {X} {Y} f =
+          let instance iX = Mon.mon X in
+          let instance iY = Mon.mon Y in
+          λ Z.
+            let a = (⇓ f).hom in
+            let g = ⇓ a in
+            in_eq (
+              ap (λ t. (⇓ t).app Z) (IsMonHom.mul-hom a ⦃i = Mon.is_mon_hom_hom f⦄)
+              ∙ ap (◌≫ (⇓ μ⟨ 𝒞 ⥤ᶜ 𝒞 ， Y.X ⟩).app Z) (
+                  endofunctor_monoidal_category-tensor_map-app C {α = a} {β = a} Z
+                  ∙ sym (NatTrans.naturality g (g.app Z))))
+
+      pub mon_to_monad-map-id : (X : Mon (𝒞 ⥤ᶜ 𝒞))
+          → ⇑ {F = of_mon X ⟶ₛ of_mon X} (record {
+            to_nat_trans = ⇓ (⇓ (𝟙ₛ X)).hom;
+            app_η' = mon_to_monad-app-η (𝟙ₛ X);
+            app_μ' = mon_to_monad-app-μ (𝟙ₛ X);
+          })
+            ≐ 𝟙ₛ (of_mon X)
+      unfolding CategoryStruct-id Mon.id
+      mon_to_monad-map-id _ = in_refl
+
+      pub mon_to_monad-map-comp : (X Y Z : Mon (𝒞 ⥤ᶜ 𝒞)) (f : X ⟶ₛ Y) (g : Y ⟶ₛ Z)
+          → ⇑ {F = of_mon X ⟶ₛ of_mon Z} (record {
+            to_nat_trans = ⇓ (⇓ (f ≫ g)).hom;
+            app_η' = mon_to_monad-app-η (f ≫ g);
+            app_μ' = mon_to_monad-app-μ (f ≫ g);
+          })
+            ≐ ⇑ {F = of_mon X ⟶ₛ of_mon Y} (record {
+              to_nat_trans = ⇓ (⇓ f).hom;
+              app_η' = mon_to_monad-app-η f;
+              app_μ' = mon_to_monad-app-μ f;
+            })
+              ≫ ⇑ (record {
+                to_nat_trans = ⇓ (⇓ g).hom;
+                app_η' = mon_to_monad-app-η g;
+                app_μ' = mon_to_monad-app-μ g;
+              })
+      unfolding CategoryStruct-comp Mon.comp
+      mon_to_monad-map-comp _ _ _ _ _ = in_refl
+
+    -- Passing from `Mon (𝒞 ⥤ 𝒞)` to `Monad C` is functorial.
+    abbrev pub mon_to_monad {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Monᶜ (𝒞 ⥤ᶜ 𝒞) ⥤ ⌜ Monad 𝒞 ⌝ₛ
+    mon_to_monad {C} 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        record {
+          obj = of_mon;
+          map = λ _ _ f. ⇑ (record {
+            to_nat_trans = ⇓ (⇓ f).hom;
+            app_η' = mon_to_monad-app-η C f;
+            app_μ' = mon_to_monad-app-μ C f;
+          });
+          map_id' = mon_to_monad-map-id C;
+          map_comp' = mon_to_monad-map-comp C;
+        }
+
+    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub mon_to_monad-obj : (M : Mon (𝒞 ⥤ᶜ 𝒞)) → (mon_to_monad 𝒞).obj M ≡ of_mon M
+      mon_to_monad-obj M = refl
+
+      pub mon_to_monad-map-to_nat_trans :
+          {X Y : Mon (𝒞 ⥤ᶜ 𝒞)} (f : X ⟶ₛ Y) → ⇑ (⇓ (mon_to_monad 𝒞 $₁ f)).to_nat_trans ≡ (⇓ f).hom
+      mon_to_monad-map-to_nat_trans f = refl
+
+      pub monad_mon_equiv-unit_inv-app-μ : (x : Monad 𝒞) (X : C)
+          → (⇓ ((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).μ).app X
+              ≫ 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj X)
+            ≐ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).to_functor
+                  $₁ 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj X)
+                ≫ 𝟙⟨ 𝒞 ⟩ (
+                    ((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj X)))
+              ≫ (⇓ ((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).μ).app X
+      monad_mon_equiv-unit_inv-app-μ x _ =
+          in_eq (simp (Category.comp-id, Functor.map-id, Category.id-comp))
+
+      pub monad_mon_equiv-unit_inv-app_naturality : (x : Monad 𝒞) (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → ((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).to_functor $₁ f
+              ≫ 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj Y)
+            ≐ 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj X)
+              ≫ ((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).to_functor $₁ f
+      monad_mon_equiv-unit_inv-app_naturality x _ _ _ =
+          simp (Category.comp-id, Category.id-comp) in_refl
+
+      pub monad_mon_equiv-unit_inv_naturality : (X Y : Monad 𝒞) (f : X ⟶ₛ Y)
+          → (monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞) $₁ f
+              ≫ ⇑ {F = (monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj Y ⟶ₛ (𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj Y} (record {
+                to_nat_trans =
+                    NatTrans.mk
+                      (λ x. 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj Y).obj x))
+                      (enc (monad_mon_equiv-unit_inv-app_naturality Y));
+                app_η' = unfold law in λ _. in_eq (simp Category.comp-id);
+                app_μ' = monad_mon_equiv-unit_inv-app-μ Y;
+              })
+            ≐ ⇑ (record {
+              to_nat_trans = record {
+                app = λ x. 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj X).obj x);
+                naturality' = enc (monad_mon_equiv-unit_inv-app_naturality X);
+              };
+              app_η' = unfold law in λ _. in_eq (simp Category.comp-id);
+              app_μ' = monad_mon_equiv-unit_inv-app-μ X;
+            })
+              ≫ 𝟭 ⌜ Monad 𝒞 ⌝ₛ $₁ f
+      monad_mon_equiv-unit_inv_naturality X Y f = in_eq (
+          MonadHom.ext' _ _ (
+            fun_ext λ _.
+              unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp)))
+
+      pub monad_mon_equiv-naturality : (x : Monad 𝒞) (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → ((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).to_functor $₁ f ≫ 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj Y)
+            ≐ 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj X)
+              ≫ ((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).to_functor $₁ f
+      monad_mon_equiv-naturality x _ _ _ = simp (Category.comp-id, Category.id-comp) in_refl
+
+      pub monad_mon_equiv-app-μ : (x : Monad 𝒞) (X : C)
+          → (⇓ ((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).μ).app X ≫ 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj X)
+            ≐ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).to_functor $₁ 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj X)
+                ≫ 𝟙⟨ 𝒞 ⟩ (
+                    ((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj X)))
+              ≫ (⇓ ((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).μ).app X
+      monad_mon_equiv-app-μ x _ = in_eq (simp (Category.comp-id, Functor.map-id, Category.id-comp))
+
+      pub monad_mon_equiv-unit-hom_naturality : (X Y : Monad 𝒞) (f : X ⟶ₛ Y)
+          → 𝟭 ⌜ Monad 𝒞 ⌝ₛ $₁ f
+              ≫ ⇑ {F = (𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj Y ⟶ₛ (monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj Y} (record {
+                to_nat_trans =
+                    NatTrans.mk
+                      (λ x. 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj Y).obj x))
+                      (enc (monad_mon_equiv-naturality Y));
+                app_η' = unfold law in λ _. in_eq (simp Category.comp-id);
+                app_μ' = monad_mon_equiv-app-μ Y;
+              })
+            ≐ ⇑ (record {
+              to_nat_trans = record {
+                app = λ x. 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj X).obj x);
+                naturality' = enc (monad_mon_equiv-naturality X);
+              };
+              app_η' = unfold law in λ _. in_eq (simp Category.comp-id);
+              app_μ' = monad_mon_equiv-app-μ X;
+            })
+              ≫ (monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞) $₁ f
+      monad_mon_equiv-unit-hom_naturality X Y f = in_eq (
+          MonadHom.ext' _ _ (
+            fun_ext λ _.
+              unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp)))
+
+    -- Oh, monads are just monoids in the category of endofunctors (equivalence of categories).
+    abbrev pub monad_mon_equiv {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → ⌜ Monad 𝒞 ⌝ₛ ≌ Monᶜ (𝒞 ⥤ᶜ 𝒞)
+    monad_mon_equiv {C} ⦃cC⦄ 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        record {
+          functor = monad_to_mon 𝒞;
+          inverse = mon_to_monad 𝒞;
+          unit_iso = record {
+            hom = record {
+              out = record {
+                app = λ x. record {
+                  out = record {
+                    to_nat_trans = record {
+                      app = λ x'. 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj x');
+                      naturality' =
+                          unfold law in
+                          enc
+                            {P = (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+                              → ((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).to_functor $₁ f
+                                  ≫ 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj Y)
+                                ≐ 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj X)
+                                  ≫ ((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).to_functor $₁ f}
+                            λ _ _ _. simp (Category.comp-id, Category.id-comp) in_refl;
+                    };
+                    app_η' = λ _. in_eq (Category.comp-id _);
+                    app_μ' =
+                        unfold law in
+                        λ _. in_eq (simp (Category.comp-id, Functor.map-id, Category.id-comp));
+                  };
+                };
+                naturality' = enc (monad_mon_equiv-unit-hom_naturality C ⦃𝒞 = 𝒞⦄);
+              };
+            };
+            inv = record {
+              out = record {
+                app = λ x. record {
+                  out = record {
+                    to_nat_trans = record {
+                      app = λ x'. 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj x');
+                      naturality' =
+                          unfold law in
+                          enc
+                            {P = (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+                              → ((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).to_functor $₁ f
+                                  ≫ 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj Y)
+                                ≐ 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj X)
+                                  ≫ ((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).to_functor $₁ f}
+                            λ _ _ _. simp (Category.comp-id, Category.id-comp) in_refl;
+                    };
+                    app_η' = λ _. in_eq (Category.comp-id _);
+                    app_μ' =
+                        unfold law in
+                        λ _. in_eq (simp (Category.comp-id, Functor.map-id, Category.id-comp));
+                  };
+                };
+                naturality' = enc (monad_mon_equiv-unit_inv_naturality C ⦃𝒞 = 𝒞⦄);
+              };
+            };
+            hom_inv_id' =
+                unfold CategoryStruct-comp CategoryStruct-id in
+                in_eq (NatTrans.ext'
+                  (fun_ext λ x. MonadHom.ext' _ _ (fun_ext λ _. Category.comp-id ⦃c_obj = cC⦄ _)));
+            inv_hom_id' =
+                unfold CategoryStruct-comp CategoryStruct-id in
+                in_eq (NatTrans.ext'
+                  (fun_ext λ x. MonadHom.ext' _ _ (fun_ext λ _. Category.comp-id ⦃c_obj = cC⦄ _)));
+          };
+          counit_iso = record {
+            hom = ⇑ (record {
+              app = λ x.
+                  ⇑
+                    let obj₁ = (mon_to_monad 𝒞 ⋙ monad_to_mon 𝒞).obj x in
+                      record {
+                        hom = 𝟙ₛ obj₁.X;
+                        is_mon_hom_hom = MonObj.is_mon_hom_id ⦃moX = Mon.mon obj₁⦄;
+                      };
+              naturality' = in_all₃ λ X Y f. in_eq (Mon.Hom.ext' (
+                    Mon.comp-hom' _ _
+                    ∙ Category.comp-id _
+                    ∙ sym (Mon.comp-hom' _ _ ∙ Category.id-comp _)));
+            });
+            inv = ⇑ (record {
+              app = λ x. ⇑ (record {
+                hom = 𝟙ₛ ((𝟭 ⌜ Mon (𝒞 ⥤ᶜ 𝒞) ⌝ₛ).obj x).X;
+                is_mon_hom_hom = MonObj.is_mon_hom_id ⦃moX = Mon.mon ((𝟭 ⌜ Mon (𝒞 ⥤ᶜ 𝒞) ⌝ₛ).obj x)⦄;
+              });
+              naturality' = in_all₃ λ X Y f. in_eq (Mon.Hom.ext' (
+                    Mon.comp-hom' _ _
+                    ∙ Category.comp-id _
+                    ∙ sym (Mon.comp-hom' _ _ ∙ Category.id-comp _)));
+            });
+            hom_inv_id' =
+                unfold CategoryStruct-comp CategoryStruct-id Mon.comp Mon.id in
+                in_eq (NatTrans.ext' (fun_ext λ x. Mon.Hom.ext' (Category.comp-id _)));
+            inv_hom_id' =
+                unfold CategoryStruct-comp CategoryStruct-id Mon.comp Mon.id in
+                in_eq (NatTrans.ext' (fun_ext λ x. Mon.Hom.ext' (Category.comp-id _)));
+          };
+          functor_unit_iso_comp' =
+              unfold CategoryStruct-comp CategoryStruct-id Mon.comp Mon.id in
+              λ X. in_eq (Mon.Hom.ext' (NatTrans.ext' (
+                  fun_ext λ x. simp NatTrans.id-app λ i.
+                    (⇓ (
+                        Category.comp-id
+                          (⇑ {F = X.to_functor ⟹ (of_mon (to_mon X)).to_functor} (record {
+                            app = λ x. 𝟙⟨ 𝒞 ⟩ (X.obj x);
+                            naturality' = enc (monad_mon_equiv-naturality C X);
+                          }))
+                          i)).app
+                      x)));
+        }
+
+    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub monad_mon_equiv-functor : (monad_mon_equiv 𝒞).functor ≡ monad_to_mon 𝒞
+      monad_mon_equiv-functor = refl
+
+      pub monad_mon_equiv-unit_iso-inv-app-to_nat_trans-app : (x : Monad 𝒞) (y : C)
+          → (⇓ ((⇓ (monad_mon_equiv 𝒞).unit_iso.inv).app x)).to_nat_trans.app y
+            ≡ 𝟙⟨ 𝒞 ⟩ (((monad_to_mon 𝒞 ⋙ mon_to_monad 𝒞).obj x).obj y)
+      monad_mon_equiv-unit_iso-inv-app-to_nat_trans-app x y = refl
+
+      pub monad_mon_equiv-unit_iso-hom-app-to_nat_trans-app : (x : Monad 𝒞) (y : C)
+          → (⇓ ((⇓ (monad_mon_equiv 𝒞).unit_iso.hom).app x)).to_nat_trans.app y
+            ≡ 𝟙⟨ 𝒞 ⟩ (((𝟭 ⌜ Monad 𝒞 ⌝ₛ).obj x).obj y)
+      monad_mon_equiv-unit_iso-hom-app-to_nat_trans-app x y = refl
+
+      pub monad_mon_equiv-inverse : (monad_mon_equiv 𝒞).inverse ≡ mon_to_monad 𝒞
+      monad_mon_equiv-inverse = refl
+
+      pub monad_mon_equiv-counit_iso-inv-app-hom : (x : Mon (𝒞 ⥤ᶜ 𝒞))
+          → (⇓ ((⇓ (monad_mon_equiv 𝒞).counit_iso.inv).app x)).hom
+            ≡ 𝟙ₛ ((𝟭 (Monᶜ (𝒞 ⥤ᶜ 𝒞))).obj x).X
+      monad_mon_equiv-counit_iso-inv-app-hom x = refl
+
+      pub monad_mon_equiv-counit_iso-hom-app-hom : (x : Mon (𝒞 ⥤ᶜ 𝒞))
+          → (⇓ ((⇓ (monad_mon_equiv 𝒞).counit_iso.hom).app x)).hom
+            ≡ 𝟙ₛ ((mon_to_monad 𝒞 ⋙ monad_to_mon 𝒞).obj x).X
+      monad_mon_equiv-counit_iso-hom-app-hom x = refl
 
 -- ── rulesets
-pub ruleset simps = (Comonad.CofreeEqualizer.top_map-f, Comonad.beck_coalgebra_fork-π-app,
-    Comonad.CofreeEqualizer.ι-f, Comonad.CofreeEqualizer.bottom_map-f, Comonad.beck_equalizer-lift)
+pub ruleset unmarked = (CategoryTheory.Monad.mon_obj_functor)

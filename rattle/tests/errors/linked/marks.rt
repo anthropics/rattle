@@ -1,32 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this attribute can't go here
+ --> marks.rt:5:7
+  |
+5 |     #[derived]
+  |       ^^^^^^^
 
-unsafe extern "Rattle" {
-    #[derived]
-    safe fn misplaced();
+error: this attribute has the wrong form
+ --> marks.rt:8:7
+  |
+8 |     #[total(never)]
+  |       ^^^^^
 
-    #[total(never)]
-    safe fn argued();
+error: an item can't be both `total` and `partial`
+  --> marks.rt:12:7
+   |
+12 |     #[partial]
+   |       ^^^^^^^
 
-    #[total]
-    #[partial]
-    safe fn both();
+error: this attribute can't go here
+  --> marks.rt:16:8
+   |
+16 |     #![never_panics]
+   |        ^^^^^^^^^^^^
 
-    #[total]
-    #![never_panics]
-    safe fn inner();
+error: this attribute has the wrong form
+  --> marks.rt:26:7
+   |
+26 |     #[never_panics = "yes"]
+   |       ^^^^^^^^^^^^
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    safe fn fine();
-}
+error: an item can't be both `total` and `partial`
+  --> marks.rt:30:3
+   |
+30 | #[partial]
+   |   ^^^^^^^
 
-unsafe extern "C" {
-    #[never_panics = "yes"]
-    fn valued();
-}
-
-#[partial]
-#[total]
-fn written() {}
+found 6 errors

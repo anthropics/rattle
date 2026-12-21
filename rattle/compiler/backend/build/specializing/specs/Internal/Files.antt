@@ -1,23 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What passes from one step to the next.
+-- What the threads hand over.
 
-from Prim.Native.Nat use ℕ
-use Rattle.codegen.specs.Files as Compiled
-from Rattle.object.specs.Object use Definition
-from Rattle.specialized.specs.Internal.Shares use Share
-from std.List use List
+from Rattle.specializer.specs.Library use IsLibrary
+from Rattle.specializer.types use library-Library as Library
+from Rattle.specializing.specs.Internal.Working use AreWorkedOut
+from Rattle.specializing.types use threads-Work as Work
 
-pub record Part : Type 0 where
-  pub share : Share
-  pub pieces : List Compiled.Piece
-  pub code : List Definition
-  pub reached : List ℕ
-  pub one_pass : List ℕ
-
-pub record Linked : Type 0 where
-  pub shares : List Share
-  pub code : Compiled.Linked
-  pub reached : List ℕ
-  pub one_pass : List ℕ
+pub record IsWorkedOut (library : Library) (it : Work) : Type 1 where
+  pub if_library :
+      IsLibrary library → AreWorkedOut library.limits it.sources it.declarations it.made it.called

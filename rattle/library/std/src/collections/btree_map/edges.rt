@@ -1,202 +1,263 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finding where a range of keys starts and ends.
+//! What a tree does with no comparison.
 
-ghost { from Rattle.core.specs.Sequences.Slice.Bound use Unbounded };
-ghost { from Rattle.core.specs.Sequences.Slice use between };
-ghost { from Rattle.std.specs.Collections.KeyRanges use at_key, in_range };
 ghost {
-  from Rattle.std.specs.Collections.Nodes.Edges use
-    IsEndRun, IsLeafOf, Orders, Seeks, beside, count_below, cut_of, with_run
+  from Rattle.std.specs.Collections.Nodes.Balance use
+    CanCut, Gains, IsBalanced, IsEven, IsFirm, IsLoose, IsRagged, IsTree, Loses, Settles
 };
-ghost { from Rattle.std.specs.Collections.RawTree use IsBoundary, IsValid, place, within };
+ghost { from Rattle.std.specs.Collections.Nodes use shape_of };
 
-use super::leaves::end_index;
-use super::position::Path;
-use super::ranges::Entries;
-use super::row::Row;
-use super::runs::Run;
-use super::search::search_by;
-use super::{Position, RawMap};
-use crate::vec;
-use core::cmp::Ordering;
-use core::ops::Bound::{self, Excluded, Included, Unbounded};
+use super::node::{HALF, LEAST, MOST, Node, take_own};
+use super::position::Position;
+use crate::alloc::sum;
+use crate::collections::focus::Held;
+use crate::vec::{self, Vec};
+use core::slice::checked_index_mut;
 
-/// A range's entries in one leaf, and the gaps around its others. Unlike a walk, it is returned in registers.
-#[derive_where(Drop)]
-struct Span<'a, K, V> {
-    leaf: &'a Row<K, V>,
-    from: usize,
-    to: usize,
-    start: Position,
-    end: Position,
+impl<K, V> Node<K, V> {
+    pub(super) fn hold_at(&mut self, position: Position) -> Option<Held<'_, K, V>>
+        ensures keys { specs.btree.keys self.new.all ≡ specs.btree.keys self.old.all }
+        ensures shape { shape_of self.new ≡ shape_of self.old }
+        ensures lends {
+            (levels index : ℕ) → specs.places.IsAt levels (shape_of self.old) position.field-0 index
+            → (it : _) × (result ≡ Some it) × specs.raw_tree.IsHeldAt self.old.all self.new.all index it
+        }
+    {
+        let mut node = self;
+        let (mut digit, mut rest) = position.split();
+        while rest.0 != 0 && digit < node.children.len() {
+            node = vec::at_mut(&mut node.children, digit);
+            (digit, rest) = rest.split();
+        }
+        if digit == 0 || digit > node.entries.len() {
+            return None;
+        }
+        Some(node.entries.hold(digit - 1))
+    }
+
+    /// Panics if no entry has the position.
+    pub(super) fn remove_at(&mut self, position: Position) -> (K, V)
+    where
+        K: Drop,
+        V: Drop,
+        requires { IsFirm (shape_of self.old) }
+        ensures loses { specs.nodes.LosesOne self.old.all self.new.all result }
+        ensures shape { Loses (shape_of self.old) (shape_of self.new) }
+        ensures takes {
+            (levels index : ℕ) → specs.places.IsAt levels (shape_of self.old) position.field-0 index
+            → specs.entries.TakesAt self.old.all self.new.all index result
+        }
+        panics_only_if { specs.places.NamesNone (shape_of self.old) position.field-0 ⊎ bounds-panic }
+    {
+        let (digit, rest) = position.split();
+        core::assert!(digit <= self.entries.len());
+        if rest.0 != 0 {
+            let entry = checked_index_mut(self.children.as_mut_slice(), digit).remove_at(rest);
+            self.mend(digit);
+            return entry;
+        }
+
+        core::assert!(0 < digit);
+        let index = digit - 1;
+        let entry = take_own(&mut self.entries, &mut self.children, index);
+        self.mend(index);
+        entry
+    }
 }
 
-impl<K, V> RawMap<K, V> {
-    /// The gap that follows the lower keys, and the equal one too if `is_after`.
-    pub(crate) fn boundary_by<Q: Copy, F>(&self, key: Q, is_after: bool, compare: &F) -> Position
-    where
-        F: Fn(Q, &K) -> Ordering + Unconditional,
-        ensures {
-            (cmp : _) (query : _) → Seeks (F-Fn.post compare.now) key cmp query → IsValid cmp self.now
-            → IsBoundary (beside is_after query) self.now result.field-0
+impl<K, V> Node<K, V> {
+    /// Returns where the entry ends up. This node may end up too full.
+    pub(super) fn insert_at(&mut self, gap: Position, entry: (K, V)) -> Position
+        requires { IsEven (shape_of self.old) }
+        ensures shape { Gains (shape_of self.old) (shape_of self.new) }
+        ensures inserts { self.new.all ≡ specs.nodes.inserted_at self.old.all (self.old.rank gap.field-0) entry }
+        ensures place {
+            (height : ℕ) → height ≤ 9 → self.old.entry_count ≤ 63 → IsBalanced height (shape_of self.old)
+            → specs.places.IsPlaced height (shape_of self.new) result.field-0
+                (min (self.old.rank gap.field-0) (length self.old.all))
         }
     {
-        let (_, path, index) = self.edge(key, is_after, compare);
-        path.after(index)
+        let (digit, rest) = gap.split();
+        let index = digit.min(self.entries.len());
+        if index >= self.children.len() {
+            self.entries.insert_seldom(index, entry);
+            return Position::join(index.wrapping_add(1), Position::first());
+        }
+
+        let child = vec::at_mut(&mut self.children, index);
+        let position = child.insert_at(rest, entry);
+        if !child.is_too_full() {
+            return Position::join(index, position);
+        }
+        let kept = cut_for(position);
+        self.split_child(index, MOST, kept);
+        after_split(index, kept, position)
     }
 
-    #[inline(always)]
-    pub(super) fn entries_in<'k, E, F>(
-        &self,
-        start: Bound<&'k E>,
-        end: Bound<&'k E>,
-        compare: &F,
-    ) -> Entries<'_, K, V>
-    where
-        F: Fn(&'k E, &K) -> Ordering + Unconditional,
-        ensures {
-            (cmp : _) (key_of : _) → Orders (F-Fn.post compare.now) cmp key_of → IsValid cmp self.now
-            → result ≡ in_range cmp self.now.entries (at_key key_of start) (at_key key_of end)
-        }
+    #[partial]
+    #[never_panics]
+    pub(super) fn count(&self) -> usize
+        ensures { result ≡ length self.now.all }
     {
-        if let (Unbounded, Unbounded) = (start, end) {
-            return Entries::new(self);
+        let (own, children) = (self.entries.len(), self.children.as_slice());
+        let (mut index, mut below) = (0, 0);
+        while index < children.len() && index <= own {
+            below = sum(below, children[index].count());
+            index += 1;
         }
-        let span = self.span(start, end, compare);
-        let run = Run::new(span.leaf, span.from, span.to);
-        if let Unbounded = start {
-            return Entries::of_parts(Run::empty(), self, span.start, span.end, run);
+        sum(own, below)
+    }
+}
+
+/// A split's smaller part can lose this many entries, so going back and forth doesn't merge and split each time.
+pub(super) const SLACK: usize = 4;
+
+/// How many entries a node that is too full keeps, given the position of its newest. If that is at an end, more
+/// will probably follow it, so that side gets the room.
+#[inline]
+pub(super) fn cut_for(newest: Position) -> usize
+    ensures { CanCut 63 result }
+{
+    let (digit, _) = newest.split();
+    if digit <= 1 {
+        return LEAST + SLACK;
+    }
+    if digit > MOST {
+        MOST - LEAST - SLACK
+    } else {
+        HALF
+    }
+}
+
+/// Where a child's position is in its parent, once that child has split for being too full.
+pub(super) fn after_split(index: usize, kept: usize, position: Position) -> Position
+    requires { kept ≤ 63 }
+    ensures { specs.places.AfterSplit index kept position.field-0 result.field-0 }
+{
+    let middle = Position::join(kept + 1, Position::first());
+    if position.0 < middle.0 {
+        return Position::join(index, position);
+    }
+    Position::join(index.wrapping_add(1), Position(position.0 - middle.0))
+}
+
+/// These may leave this node with too few entries, or with none.
+impl<K: Drop, V: Drop> Node<K, V> {
+    pub(super) fn pop_first(&mut self) -> Option<(K, V)>
+        requires { IsFirm (shape_of self.old) }
+        ensures yields { specs.iter.YieldsFirst self.old.all result self.new.all }
+        ensures shape { Loses (shape_of self.old) (shape_of self.new) }
+        ensures absent { result ≡ None → shape_of self.new ≡ shape_of self.old }
+    {
+        if self.children.len() == 0 {
+            return self.entries.pop_first();
         }
-        Entries::of_parts(run, self, span.start, span.end, Run::empty())
+        let entry = vec::at_mut(&mut self.children, 0).pop_first();
+        self.mend(0);
+        entry
     }
 
-    /// Its leaf is that of the start, or else of the end. A short range ends in the same leaf, so it looks there first.
-    #[inline(always)]
-    fn span<'k, E, F>(&self, start: Bound<&'k E>, end: Bound<&'k E>, compare: &F) -> Span<'_, K, V>
-    where
-        F: Fn(&'k E, &K) -> Ordering + Unconditional,
-        requires bounded { start ≢ Unbounded ⊎ end ≢ Unbounded }
-        ensures fits { result.to ≤ length result.leaf.now }
-        ensures spans {
-            (cmp : _) (key_of : _) → Orders (F-Fn.post compare.now) cmp key_of → IsValid cmp self.now
-            → in_range cmp self.now.entries (at_key key_of start) (at_key key_of end)
-              ≡ with_run start (between result.leaf.now result.from result.to)
-                  (within self.now result.start.field-0 result.end.field-0)
-        }
+    /// Moves out the entries that follow the gap.
+    #[partial]
+    #[never_panics]
+    pub(super) fn split_off(&mut self, gap: Position) -> Node<K, V>
+        requires { IsEven (shape_of self.old) }
+        ensures parts { self.old.all ≡ self.new.all ++ result.all }
+        ensures front { self.new.all ≡ take (self.old.rank gap.field-0) self.old.all }
+        ensures kept { Settles IsBalanced (shape_of self.old) (shape_of self.new) }
+        ensures moved { Settles IsBalanced (shape_of self.old) (shape_of result) }
     {
-        let (first, last) = (Position::first(), Position::last());
-        let cut = cut_of(start, false).or(cut_of(end, true));
-        let (key, is_after) = unsafe { cut.unwrap_unchecked() };
-        let (leaf, path, index) = self.edge(key, is_after, compare);
-        if let Unbounded = start {
-            return Span {
-                leaf,
-                from: 0,
-                to: index,
-                start: first,
-                end: path.first(),
+        let (digit, rest) = gap.split();
+        let index = digit.min(self.entries.len());
+        let entries = self.entries.split_off(index, 0);
+        if index >= self.children.len() {
+            return Node {
+                entries,
+                children: Vec::new(),
             };
         }
 
-        let count = leaf.len();
-        let mut span = Span {
-            leaf,
-            from: index,
-            to: count,
-            start: path.last(),
-            end: last,
-        };
-        let Some((key, is_after)) = cut_of(end, true) else {
-            return span
-        };
-        span.to = count_before(leaf, self.len, key, is_after, compare);
-        if span.to < count || count == self.len {
-            span.end = first;
-            return span;
-        }
-        span.end = self.boundary_by(key, is_after, compare);
-        span
+        let first = vec::at_mut(&mut self.children, index).split_off(rest);
+        let mut children = self.children.split_off(index + 1);
+        children.insert(0, first);
+        let mut upper = Node { entries, children };
+        self.mend_all();
+        upper.mend_all();
+        upper
     }
 
-    /// The leaf that has the gap, and how many of its entries precede that.
-    #[inline(always)]
-    fn edge<Q: Copy, F>(&self, key: Q, is_after: bool, compare: &F) -> (&Row<K, V>, Path, usize)
-    where
-        F: Fn(Q, &K) -> Ordering + Unconditional,
-        ensures leaf { IsLeafOf self.now result.0.now result.1.digits result.1.shift }
-        ensures inside { result.2 ≤ length result.0.now }
-        ensures counts {
-            (cmp : _) (query : _) → Seeks (F-Fn.post compare.now) key cmp query → IsValid cmp self.now
-            → count_below (beside is_after query) self.now.entries ≡ place self.now result.1.digits + result.2
-        }
+    /// Returns how many entries it kept.
+    #[partial]
+    #[never_panics]
+    pub(super) fn retain<F: FnMut(&K, &mut V) -> bool + Unconditional>(
+        &mut self,
+        keep: &mut F,
+    ) -> usize
+        requires { IsEven (shape_of self.old) }
+        ensures shape { Settles IsBalanced (shape_of self.old) (shape_of self.new) }
+        ensures thins { specs.nodes.Thins self.old.all self.new.all }
+        ensures counts { result ≡ length self.new.all }
+        ensures sifts { specs.sifting.Sifts F-FnMut.post keep.old self.old.all self.new.all keep.new }
     {
-        let (mut node, mut path) = (&self.root, Path::root());
-        loop {
-            let index = count_before(&node.entries, self.len, key, is_after, compare);
-            if node.children.len() == 0 {
-                return (&node.entries, path, index);
+        if self.children.is_empty() {
+            self.entries.retain(keep);
+            return self.entries.len();
+        }
+
+        let entries = &mut self.entries;
+        let children = &mut self.children;
+        let (mut index, mut below) = (0, 0);
+        while index < children.len() {
+            let child = vec::at_mut(children, index);
+            let mut kept = child.retain(keep);
+            if index < entries.len() {
+                let (key, value) = entries.at_mut(index);
+                if !keep(key, value) {
+                    let Some(before) = child.pop_last() else {
+                        entries.remove_seldom(index);
+                        children.remove(index);
+                        continue;
+                    };
+                    entries.replace(index, before);
+                    kept = kept.wrapping_sub(1);
+                }
             }
-            node = vec::at(&node.children, index);
-            path = path.to_child(index);
+            below = sum(below, kept);
+            index += 1;
         }
+        let all = sum(entries.len(), below);
+        self.mend_all();
+        all
     }
 
-    /// The first leaf or the last, and the gap between it and the other entries.
-    #[inline(always)]
-    pub(super) fn end_run(&self, is_first: bool) -> (Run<'_, K, V>, Position)
-        ensures { IsEndRun is_first self.now result.0 result.1.field-0 }
+    /// Refills each child that needs it. One with no sibling is left to this node's parent.
+    #[partial]
+    #[never_panics]
+    fn mend_all(&mut self)
+        requires { (height : ℕ) × IsRagged height (shape_of self.old) }
+        ensures keeps { self.new.all ≡ self.old.all }
+        ensures shape { Settles IsRagged (shape_of self.old) (shape_of self.new) }
     {
-        let (mut node, mut path) = (&self.root, Path::root());
-        // On the way to the first leaf this is `path.last()`, which would cost a small map more.
-        let mut after = Position::last();
-        while node.children.len() > 0 {
-            let index = end_index(&node.entries, is_first);
-            node = vec::at(&node.children, index);
-            path = path.to_child(index);
-            after = Position::join(0, after);
+        let mut index = 0;
+        while index < self.children.len() && self.children.len() > 1 {
+            if self.is_sparse(index) {
+                index = self.refill(index);
+                vec::at_mut(&mut self.children, index).mend_all();
+            } else {
+                index += 1;
+            }
         }
-        let run = Run::new(&node.entries, 0, node.entries.len());
-        if is_first {
-            return (run, after);
-        }
-        (run, path.first())
     }
-}
 
-/// A bound's key, and whether its gap is after an equal one.
-#[inline(always)]
-fn cut_of<K>(bound: Bound<&K>, is_end: bool) -> Option<(&K, bool)>
-    ensures { result ≡ cut_of bound is_end }
-{
-    match bound {
-        Included(key) => Some((key, is_end)),
-        Excluded(key) => Some((key, !is_end)),
-        Unbounded => None,
-    }
-}
-
-#[inline(always)]
-fn count_before<K, V, Q: Copy, F>(
-    entries: &Row<K, V>,
-    total: usize,
-    key: Q,
-    is_after: bool,
-    compare: &F,
-) -> usize
-where
-    F: Fn(Q, &K) -> Ordering + Unconditional,
-    ensures {
-        (cmp : _) (query : _) → Seeks (F-Fn.post compare.now) key cmp query → specs.btree.Ascends cmp entries.now
-        → result ≡ count_below (beside is_after query) entries.now
-    }
-    ensures fits { result ≤ length entries.now }
-{
-    // This shows the logic that the length is a `usize`.
-    entries.len();
-    match search_by(entries, total, &move |stored: &K| compare(key, stored)) {
-        Ok(equal) => if is_after { equal + 1 } else { equal },
-        Err(index) => index,
+    #[partial]
+    #[never_panics]
+    pub(super) fn shrink_all(&mut self)
+        requires { (height : ℕ) × height ≤ 9 × IsLoose height (shape_of self.old) }
+        ensures keeps { self.new.all ≡ self.old.all }
+        ensures shape { IsTree (shape_of self.new) }
+    {
+        while self.shrink() {}
     }
 }

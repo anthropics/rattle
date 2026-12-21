@@ -7,4 +7,4 @@ public import X86.Proofs.Encode.Tactic
 @[expose] public section
 open X86.Encode.Prover
 
-lines_encode map0F38Lines
+lines_encode map0F3ALines

@@ -1,141 +1,152 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The instructions of code that is written out as bytes.
+-- The wrapper's bytes are these instructions.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Assembler use
-    Draft, Fragment, Is, IsPlaced, IsValid, Placement, RefersToSymbol, draft, field_for
-from Rattle.assembler.specs.Encoding use InRange, encode, relative, relative_opcode
-from Rattle.assembler.specs.Lemmas.Joins use appends_code, valid_with_code, with_code
-from Rattle.assembler.specs.Lemmas.Running use symbol_is_low
-from Rattle.assembler.specs.Lemmas.Symbols use field_is_last, lead, refers
-from Rattle.assembler.specs.Loaded use IsLoaded
-from Rattle.o3_interface.specs.Compiled use IsJoinOf
-from Rattle.object.specs.Code use AreInside, Code, is_near, little_endian, width
-from Rattle.object.specs.Lemmas.Relocate use length-little_endian
-from Rattle.object.types use relocation-Relocation as Relocation, symbol-Symbol as Symbol
-from Rattle.x64_refinement.specs.Instructions use Instruction, Jump, RelativeOp
-from native.List use length, length-append
-from native.Nat use add-zero, add_assoc
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Path use refl, sym, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Fragment, Is, Placement, RefersTo, ◌▹◌
+from Rattle.assembler.specs.Encoding use
+    based, direct, encode, head, immediate, indirect, memory, opcode_bytes, relative_opcode,
+    rex_prefix, sized
+from Rattle.assembler.specs.Loaded use IsLoaded, Linked, displace, sign_extend
+from Rattle.o3_refinement_tests.specs.Lemmas.Written.Listing use are_listed, does, names
+from Rattle.o3_refinement_tests.specs.Measure use wrapper
+from Rattle.object.specs.Code use little_endian
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Instructions use
+    Alu, And, Bits64, Call, Cmp, Imm, JumpIf, Lea, Less, LoadAddress, Mem, Mov, NotEqual, R10, R15,
+    Rax, Rbp, Rdi, Reg, Relative, Ret, Rsi, Rsp, Store, Sub
+from Rattle.x64_refinement.specs.Internal.Codegen use CheckStack, size_in, small
+from Rattle.x64_refinement.specs.Internal.Frame use above, below, minus
+from Rattle.x64_refinement.specs.Internal.Generic use UnlessFilled, WithRecipe, starting
+from RattleLanguage.Syntax use FunctionId
+from std.List use [], ◌∷◌
+from std.Path use refl, subst, ◌∙◌, ◌≡◌
 
--- ## Two pieces of code
+-- `StartWith`, for a generic function that has slots.
+abbrev pub StartsTable : FunctionId → Fragment
+StartsTable id =
+    Is (Mov Rax (Reg R10))
+    ▹ UnlessFilled Rsi (below Rax 16) (Is (Mov Rsi (Reg Rax)) ▹ WithRecipe id starting)
 
-abbrev IsWhole : Code → Type 0
-IsWhole code = AreInside code.relocations (length code.bytes)
+pub record HasWrapper (at : Placement) (id : FunctionId) : Type 0 where
+  pub saves : Is (Store Bits64 (below Rsp 8) Rbp) at at.base (at.base + 5)
+  pub bases : Is (Lea Rbp (below Rsp 8)) at (at.base + 5) (at.base + 10)
+  pub opens : Is (Lea Rsp (below Rbp 16)) at (at.base + 10) (at.base + 14)
+  pub checks : CheckStack at (at.base + 14) (at.base + 23)
+  pub instantiates : StartsTable id at (at.base + 23) (at.base + 55)
+  pub finds : Is (Mov Rdi (Mem (above Rax 24))) at (at.base + 55) (at.base + 59)
+  pub takes : Is (Alu Sub Rsp (Mem (size_in Rdi))) at (at.base + 59) (at.base + 63)
+  pub pads : Is (Alu Sub Rsp (small 1)) at (at.base + 63) (at.base + 67)
+  pub aligns : Is (Alu And Rsp (Imm (minus 16))) at (at.base + 67) (at.base + 71)
+  pub checks_again : CheckStack at (at.base + 71) (at.base + 80)
+  pub passes : Is (Mov Rsi (Reg Rsp)) at (at.base + 80) (at.base + 83)
+  pub calls : RefersTo Call (at.base + 97) at (at.base + 83) (at.base + 88)
+  pub closes : Is (Lea Rsp (above Rbp 8)) at (at.base + 88) (at.base + 92)
+  pub restores : Is (Mov Rbp (Mem (above Rbp 0))) at (at.base + 92) (at.base + 96)
+  pub returns : Is Ret at (at.base + 96) (at.base + 97)
 
-abbrev as_draft : Code → Draft
-as_draft code = draft code.bytes code.relocations [] []
+goes_ahead : (from by : ℕ) → from < 2 ^ 47 → by < 256 → displace from by ≡ from + by
+unfolding sign_extend
+goes_ahead _ _ is_low is_near = grind_qf only (is_low, is_near)
 
-is_valid : (code : Code) → IsWhole code → IsValid (as_draft code)
-is_valid _ whole = record {
-  relocations = whole;
-  jumps = λ _ _ is_index. absurd omega;
-  labels = λ _ _ found. absurd cc;
-}
+mod _ (linked : Linked) (base : ℕ) (id : FunctionId)
+    (loaded : IsLoaded linked base (wrapper id)) where
+  is_inside : (linked.start ≤ base) × (base + 97 ≤ linked.end)
+  is_inside = loaded.is_inside
 
-abbrev joined : (first second : Code) → Code
-joined first second = (with_code (as_draft first) second).code
+  abbrev pub placement : Placement
+  placement = record {
+    image = linked;
+    base = base;
+    offset = λ _. 55;
+    has_label = λ _. omega only loaded.is_inside;
+  }
 
-pub joins : (first second : Code)
-    → IsWhole first × IsWhole second
-    → length (joined first second).bytes < 2 ^ 31
-    → IsJoinOf first second (joined first second)
-joins first second are_whole is_short linked address loaded =
-    let at : Placement = record {
-      image = linked;
-      base = address;
-      offset = λ _. 0;
-      has_label = λ _. omega only loaded.is_inside;
-    } in
-    let placed : IsPlaced at (with_code (as_draft first) second) = record {
-      is_loaded = loaded;
-      labels_agree = λ _ _ found. absurd cc;
-      is_short = is_short;
-    } in
-    let appends = appends_code second (is_valid first are_whole.0) are_whole.1 in
-    ((appends.keeps at placed).is_loaded, appends.adds at placed)
-
--- ## Lines
-
-pub data Line : Type 0 where
-  does : Instruction → Line
-  names : RelativeOp → Symbol → Line
-
-abbrev reference : RelativeOp → Symbol → Relocation Symbol
-reference op it = record { offset = lead op; field = field_for op; target = it }
-
-abbrev code_for : Line → Code
-code_for (does i) = record { bytes = encode i; relocations = [] }
-code_for (names op it) = record { bytes = relative op 0; relocations = [ reference op it ] }
-
-abbrev code_of : List Line → Code
-code_of [] = record { bytes = []; relocations = [] }
-code_of (first ∷ rest) = joined (code_for first) (code_of rest)
-
-abbrev Means : Line → Fragment
-Means (does i) at from to = InRange i → Is i at from to
-Means (names op it) at from to = RefersToSymbol op it at from to
-
-ends_with_field : (op : RelativeOp) → length (relative op 0) ≡ lead op + width (field_for op)
-ends_with_field op = omega only (field_is_last op,
-    length-append (relative_opcode op) (little_endian 4 0), length-little_endian 4 0)
-
-field_is_near : (op : RelativeOp) → is_near (field_for op) ≡ true
-field_is_near Jump = refl
-field_is_near _ = refl
-
-line_is_whole : (line : Line) → IsWhole (code_for line)
-line_is_whole (does _) _ _ is_index = absurd omega
-line_is_whole (names op _) zero _ _ = omega only (ends_with_field op)
-line_is_whole (names _ _) (suc _) _ is_index = absurd omega
-
-is_whole : (lines : List Line) → IsWhole (code_of lines)
-is_whole [] = λ _ _ is_index. absurd omega
-is_whole (first ∷ rest) =
-    (valid_with_code (code_of rest) (is_valid (code_for first) (line_is_whole first))
-      (is_whole rest)).relocations
-
-mod _ (at : Placement) where
-  means : (line : Line) (from to : ℕ)
-      → to ≡ from + length (code_for line).bytes
-      → IsLoaded at.image from (code_for line)
-      → Means line at from to
-  means (does _) _ _ ends loaded =
-      λ in_range. record { has_text = loaded.has_text; ends = ends; in_range = in_range }
-  means (names op it) from to ends loaded =
-      refers at (at.image.address it) (symbol_is_low at.image it) op
-        (loaded.detours (from + lead op)) from to (from + lead op)
-        (omega only (ends, ends_with_field op, loaded.is_inside)) loaded.has_text
-        (loaded.reaches 0 (reference op it) (omega only) (field_is_near op))
-
-  mod _ (base : ℕ) where
-    abbrev AreFrom : (offset : ℕ) → List Line → Type 0
-    AreFrom _ [] = Unit
-    AreFrom offset (first ∷ rest) =
-        let next = offset + length (code_for first).bytes in
-        Means first at (base + offset) (base + next) × AreFrom next rest
-
-    are_from : (offset : ℕ) (lines : List Line)
-        → length (code_of lines).bytes < 2 ^ 31
-        → IsLoaded at.image (base + offset) (code_of lines)
-        → AreFrom offset lines
-    are_from _ [] _ _ = tt
-    are_from offset (first ∷ rest) is_short loaded =
-        let next = add_assoc base offset (length (code_for first).bytes) in
-        let (own, later) =
-          joins (code_for first) (code_of rest) (line_is_whole first, is_whole rest) is_short
-            at.image _ loaded in
-        (means first _ _ (sym next) own,
-          are_from (offset + length (code_for first).bytes) rest
-            (omega only (is_short, length-append (code_for first).bytes (code_of rest).bytes))
-            (rw next at later))
-
-    pub are_listed : (lines : List Line)
-        → length (code_of lines).bytes < 2 ^ 31
-        → IsLoaded at.image base (code_of lines)
-        → AreFrom 0 lines
-    are_listed lines is_short loaded = are_from 0 lines is_short (rw add-zero loaded)
+  pub has_wrapper : HasWrapper placement id
+  unfolding encode direct indirect memory based immediate head rex_prefix opcode_bytes
+      relative_opcode little_endian sized
+  has_wrapper =
+      let abort = Symbol.Runtime Runtime.Overflow in
+      let i0 =
+        are_listed placement base [ does (Store Bits64 (below Rsp 8) Rbp),
+            does (Lea Rbp (below Rsp 8)), does (Lea Rsp (below Rbp 16)),
+            does (Alu Cmp Rsp (Reg R15)), names (JumpIf Less) abort, does (Mov Rax (Reg R10)),
+            does (Mov Rsi (Mem (below Rax 16))), does (Alu Cmp Rsi (small 0)),
+            does (Relative (JumpIf NotEqual) 15), does (Mov Rsi (Reg Rax)),
+            names (LoadAddress Rdi) (Symbol.Recipe id),
+            names Call (Symbol.Runtime (Runtime.Table 0)), does (Mov Rdi (Mem (above Rax 24))),
+            does (Alu Sub Rsp (Mem (size_in Rdi))), does (Alu Sub Rsp (small 1)),
+            does (Alu And Rsp (Imm (minus 16))), does (Alu Cmp Rsp (Reg R15)),
+            names (JumpIf Less) abort, does (Mov Rsi (Reg Rsp)), does (Relative Call 9),
+            does (Lea Rsp (above Rbp 8)), does (Mov Rbp (Mem (above Rbp 0))), does Ret ]
+          (omega only) loaded in
+      let i1 = i0.1 in
+      let i2 = i1.1 in
+      let i3 = i2.1 in
+      let i4 = i3.1 in
+      let i5 = i4.1 in
+      let i6 = i5.1 in
+      let i7 = i6.1 in
+      let i8 = i7.1 in
+      let i9 = i8.1 in
+      let i10 = i9.1 in
+      let i11 = i10.1 in
+      let i12 = i11.1 in
+      let i13 = i12.1 in
+      let i14 = i13.1 in
+      let i15 = i14.1 in
+      let i16 = i15.1 in
+      let i17 = i16.1 in
+      let i18 = i17.1 in
+      let i19 = i18.1 in
+      let i20 = i19.1 in
+      let i21 = i20.1 in
+      let i22 = i21.1 in
+      let is_low : base + 97 < 2 ^ 47 = omega only (is_inside, linked.in_user_space) in
+      record {
+        saves =
+            subst (λ it. Is (Store Bits64 (below Rsp 8) Rbp) placement it (base + 5)) (omega only)
+              (i0.0 grind_qf);
+        bases = i1.0 grind_qf;
+        opens = i2.0 grind_qf;
+        checks = record { middle = _; first = i3.0 tt; rest = i4.0 };
+        instantiates = record {
+          middle = _;
+          first = i5.0 tt;
+          rest = record {
+            label = 0;
+            code = record {
+              middle = _;
+              first = i6.0 grind_qf;
+              rest = record {
+                middle = _;
+                first = record {
+                  middle = _;
+                  first = i7.0 grind_qf;
+                  rest = (15, i8.0 omega, goes_ahead _ 15 (omega only is_low) omega ∙ omega only);
+                };
+                rest = record {
+                  middle = _;
+                  first = record {
+                    middle = _;
+                    first = i9.0 tt;
+                    rest = record { middle = _; first = i10.0; rest = i11.0 };
+                  };
+                  rest = (refl, refl);
+                };
+              };
+            };
+          };
+        };
+        finds = i12.0 grind_qf;
+        takes = i13.0 grind_qf;
+        pads = i14.0 grind_qf;
+        aligns = i15.0 grind_qf;
+        checks_again = record { middle = _; first = i16.0 tt; rest = i17.0 };
+        passes = i18.0 tt;
+        calls = (9, i19.0 omega, goes_ahead _ 9 (omega only is_low) omega ∙ omega only);
+        closes = i20.0 grind_qf;
+        restores = i21.0 grind_qf;
+        returns = i22.0 tt;
+      }

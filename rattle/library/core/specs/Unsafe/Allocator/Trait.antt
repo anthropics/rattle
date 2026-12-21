@@ -1,74 +1,66 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the trait's methods give and take, and a value that lies in a block.
-from Prim.Native.Nat use ℕ, ◌+◌
+-- The words in the trait's clauses.
+from Prim.Native.Nat use zero, ℕ, ◌-◌, ◌≤◌
 from Rattle.core.specs.Unsafe.Allocator.Kept use fkept
-from Rattle.core.specs.Unsafe.Allocator.Receipt use
-    Heap, fresh, life_from, life_model, may_free, of_static
-from Rattle.core.specs.Unsafe.Memory use bytes_at, size_of
-from Rattle.core.specs.Unsafe.Span use IsSpan
+pub from Rattle.core.specs.Unsafe.Allocator.Prefix use Prefix
+use Rattle.core.specs.Unsafe.Allocator.Receipt as receipt
+from Rattle.core.specs.Unsafe.Allocator.Trait use heap_from, life_of
+from Rattle.core.specs.Unsafe.Memory use bytes_at
 from Rattle.core.specs.Unsafe.Zeroed use zeros_at
-pub from RattleGenerated.Logic.Members use life_of
+from RattleAssertions.Shares use whole
 from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Formula use Formula, fas_free, fbelow, fborrow, fincluded, fsome_name, ◌⋆◌
+from RattleLanguage.Value use Pointer, Value, aggregate
+from RattleOwnership.Atom use has_bytes
+from RattleOwnership.Formula use Formula, fatom, fborrow, fincluded, ftrue, ◌⋆◌
 from RattleOwnership.Formula.Binders use fgiven
-from RattleOwnership.Formula.Forms use fplace
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model, left_of, nil, number, number_of, pair, right_of
+from RattleOwnership.Model use Model, nil
 from RattleOwnership.Name use Name
-from native.Bool use eqb
-from std.Bool use cond
+from RattleOwnership.Values use AreBytes, first_value, pointer_of
+from RattleTriples.Locations use offset_by
+from std.List use List, [], ◌∷◌
 
-abbrev pub heap_model : Heap → Model
-heap_model h =
-    pair
-      (elim h.id [
-        | fresh n ↦ pair (number 0) (number n)
-        | of_static s ↦ pair (number 1) (number s)
-      ])
-      (life_model h.life)
+-- A `Heap`, as `heap_model` writes it, since these ghost members can give only a name or a model.
+abbrev pub HeapModel : Type 0
+HeapModel = Model
 
-abbrev pub heap_from : Model → Heap
-heap_from m = record {
-  id =
-      cond (eqb (number_of (left_of (left_of m))) 0) (fresh (number_of (right_of (left_of m))))
-        (of_static (number_of (right_of (left_of m))));
-  life = life_from (right_of m);
-}
+abbrev all_of {𝓁} : List (Formula {𝓁}) → Formula {𝓁}
+all_of [] = ftrue
+all_of [ only ] = only
+all_of (first ∷ next ∷ rest) = first ⋆ all_of (next ∷ rest)
 
--- The trait's ghost members.
-pub record Members {𝓁} : Type (𝓁 + 1) where
-  pub heap : Model → Model
-  pub Extra : Name {𝓁}
+-- If the result is `Ok(p)`, the caller has all of these.
+abbrev pub if_ok {𝓁} : (result : Value) → (Pointer → List (Formula {𝓁})) → Formula {𝓁}
+if_ok (aggregate _ zero fields) P = all_of (P (pointer_of (first_value fields)))
+if_ok _ _ = ftrue
 
-abbrev pub heap_of {𝓁} : Members {𝓁} → Model → Heap
-heap_of X a = heap_from (X.heap a)
+abbrev pub if_err {𝓁} : (result : Value) → List (Formula {𝓁}) → Formula {𝓁}
+if_err (aggregate _ zero _) _ = ftrue
+if_err _ all = all_of all
 
-mod _ {𝓁} ⦃D : Declarations⦄ where
-  -- What `deallocate` requires.
-  abbrev pub fblock : (Extra : Name {𝓁}) → Heap → Pointer → (size align : ℕ) → Formula {𝓁}
-  fblock Extra h p size align = fborrow h.life (bytes_at p size) ⋆ may_free Extra h p size align
+-- The heap's lifetime lasts for as long as a handle can be used.
+abbrev pub outlives {𝓁} : HeapModel → (Handle : Name {𝓁}) → Formula {𝓁}
+outlives h Handle = fincluded (life_of Handle) (heap_from h).life
 
-  -- What `allocate` ensures.
-  abbrev pub fallocated : (Self Extra : Name {𝓁}) → Heap → Pointer → (size align : ℕ) → Formula {𝓁}
-  fallocated Self Extra h p size align =
-      fgiven (IsSpan p size align) (fincluded (life_of Self) h.life ⋆ fblock Extra h p size align)
+-- The bytes, until the heap's lifetime ends.
+abbrev pub lent_bytes {𝓁} : ⦃D : Declarations⦄ → HeapModel → Pointer → (size : ℕ) → Formula {𝓁}
+lent_bytes h p size = fborrow (heap_from h).life (bytes_at p size)
 
-  -- What `allocate_zeroed` ensures.
-  abbrev pub fzeroed : (Self Extra : Name {𝓁}) → Heap → Pointer → (size align : ℕ) → Formula {𝓁}
-  fzeroed Self Extra h p size align = fgiven (IsSpan p size align) (
-      fincluded (life_of Self) h.life
-      ⋆ fkept h.life (λ _. zeros_at p size) (bytes_at p size) nil
-      ⋆ may_free Extra h p size align)
+-- The same, and they are 0 until their owner writes to them.
+abbrev pub lent_zeros {𝓁} : ⦃D : Declarations⦄ → HeapModel → Pointer → (size : ℕ) → Formula {𝓁}
+lent_zeros h p size = fkept (heap_from h).life (λ _. zeros_at p size) (bytes_at p size) nil
 
-  abbrev pub place_at : Name {𝓁} → Pointer → Model → Formula {𝓁}
-  place_at T p x = fplace T x p
+abbrev pub starts_with {𝓁} : ⦃D : Declarations⦄ → Pointer → (size : ℕ) → Prefix → Formula {𝓁}
+starts_with p size prefix = fgiven (AreBytes prefix.bytes × prefix.size ≤ size) (
+    fatom (has_bytes whole p prefix.size prefix.bytes)
+    ⋆ bytes_at (offset_by p prefix.size) (size - prefix.size))
 
-  -- A T at p, in bytes that go back when `life` ends.
-  unfoldable pub value_in : Lifetime → Name {𝓁} → Pointer → Model → Formula {𝓁}
-  value_in life T p m =
-      fsome_name (λ _. Unit {0})
-        λ z.
-          fas_free T z.0 (fbelow z.0 T ⋆ fkept life (place_at z.0 p) (bytes_at p (size_of z.0)) m)
+-- Lent bytes that start with this prefix.
+abbrev pub lent_with {𝓁} : ⦃D : Declarations⦄ → HeapModel → Pointer → (size : ℕ) → Prefix → Formula {𝓁}
+lent_with h p size prefix =
+    fkept (heap_from h).life (λ _. starts_with p size prefix) (bytes_at p size) nil
+
+-- The right to give this block back to this heap, once.
+abbrev pub may_free {𝓁} : (Extra : Name {𝓁}) → HeapModel → Pointer → (size align : ℕ) → Formula {𝓁}
+may_free Extra h = receipt.may_free Extra (heap_from h)

@@ -1,425 +1,455 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Hovers and fillings.
+//! A refusal of the match compiler's.
 
-use super::{Teller, span, termmap};
-use crate::ast::{self, Tm as A};
+use super::tactics::grind_cc::alike;
+use super::{Here, Teller, span};
+use crate::elab::shows::error::ElabError;
 use crate::elab::shows::kcx::*;
-use crate::elab::shows::{At, Blank, Filled, Gather, InfoKind};
-use crate::hash::{Map, Set};
-use crate::token::TokIx;
-use antt_terms::syntax::{Ix, RecordId, Tm};
-use antt_tree::finding::parts::Sortless;
-use antt_tree::finding::{BlankOrigin, Shown, Thing};
-use antt_tree::made::{Hover, Hovered, Shows};
-use antt_tree::syntax::{self as s, DeclId, DeclKind, Origin, TmId, Var};
-use antt_tree::{Place, Tree};
+use crate::elab::shows::matches_sem::given::Hypotheses;
+use crate::elab::shows::matches_sem::{
+    AsTold, ByClauses, Kernel, MVar, a_records_pattern_is_at, as_told, names_as_told,
+};
+use crate::elab::shows::{Cx, WrittenAs};
+use crate::scope::ScopedKind;
+use crate::span::Span;
+use antt_matches::judge::map::Map;
+use antt_matches::why::Failed;
+use antt_terms::syntax::{ConRef, DataId, Ix, LevelId, MetaId, Name, RecordId, SortRef, Tm};
+use antt_tree::Place;
+use antt_tree::finding::of_match::{Case, Handed, Refused};
+use antt_tree::finding::{Aside, Calls, Finding, Leaf, Meta, Shown, ShownLevel, Sym, Thing};
+use antt_tree::ids::{Con, Sort};
 
-/// The binders that an editor shows by their types: the others it shows by what is written at them.
-fn shown_by_their_types(tree: &Tree) -> Set<Var> {
-    let (mut all, mut pats) = (Set::default(), Vec::new());
-    let arg = |it: &s::ArgPat| match *it {
-        s::ArgPat::Explicit(p) | s::ArgPat::Named(_, p) => Some(p),
-        s::ArgPat::PassedOver { .. } => None,
-    };
-    for e in (0..tree.tms()).map(TmId::new) {
-        match tree[e] {
-            s::Tm::Lam(binders, _) => (tree[binders].iter()).for_each(|b| match *b {
-                s::LamBinder::Var(x) | s::LamBinder::Implicit(_, x) => _ = all.insert(x),
-                s::LamBinder::Typed(..) => {}
-                s::LamBinder::Pattern(p, _) => pats.push(p),
-            }),
-            s::Tm::Let { pat, ty, .. } if ty.is_none() || !matches!(tree[pat], s::Pat::Var(_)) => {
-                pats.push(pat)
-            }
-            s::Tm::Elim { cases, .. } => pats.extend(tree[cases].iter().map(|it| it.pat)),
-            _ => {}
-        }
-    }
-    for d in (0..tree.decls()).map(DeclId::new) {
-        if let DeclKind::Function { clauses, .. } = tree[d].kind {
-            let lists = tree[clauses].iter().filter_map(|it| it.pats);
-            pats.extend(lists.flat_map(|it| &tree[it]).filter_map(arg));
-        }
-    }
-    while let Some(p) = pats.pop() {
-        match tree[p] {
-            s::Pat::Var(x) => _ = all.insert(x),
-            s::Pat::Blank => {}
-            s::Pat::Hyp(x, h) => all.extend([x, h]),
-            s::Pat::Tuple(parts) => pats.extend(&tree[parts]),
-            s::Pat::Record { parts, .. } => pats.extend(tree[parts].iter().map(|it| it.1)),
-            s::Pat::Con(_, args) => pats.extend(tree[args].iter().filter_map(arg)),
-        }
-    }
-    all
+struct Taking<'x, 't, 'a, 'g, 'v> {
+    t: &'x mut Teller<'t, 'a, 'g, 'v>,
+    here: Here,
 }
 
-impl Teller<'_, '_, '_, '_> {
-    pub(super) fn node_of(&mut self, e: TmId) -> ast::TmRef {
-        let (arena, node) = self.back.nodes[e.ix()];
-        self.el.in_arena(self.arena(arena));
-        node
+fn ours(here: &Here, level: u32) -> Lvl {
+    let past = level.checked_sub(here.levels.len() as u32);
+    Lvl(past.map_or_else(|| here.levels[level as usize], |n| here.cx.lvl().0 + n))
+}
+
+impl<'v> Map<Handed, Kernel> for Taking<'_, '_, '_, '_, 'v> {
+    fn v(&mut self, it: &Shown) -> Val {
+        self.t.val(*it)
+    }
+    fn cof(&mut self, it: &Shown) -> Val {
+        self.t.val(*it)
+    }
+    fn sort(&mut self, &Sort { data, sort }: &Sort) -> SortRef {
+        let data = DataId(data);
+        SortRef { data, sort }
+    }
+    fn con(&mut self, &Con { data, con }: &Con) -> ConRef {
+        let data = DataId(data);
+        ConRef { data, con }
+    }
+    fn record(&mut self, it: &u32) -> RecordId {
+        RecordId(*it)
+    }
+    fn field(&mut self, it: &Sym) -> Name {
+        self.t.kernel_name(self.t.spelled(*it))
+    }
+    fn meta(&mut self, it: &Meta) -> Option<MetaId> {
+        match *it {
+            Meta::Blank(b) => Some(self.t.meta(b)),
+            Meta::Level(_) => None,
+        }
+    }
+    fn at(&mut self, it: &Place) -> Span {
+        span(*it)
+    }
+    fn lv(&mut self, it: &ShownLevel) -> LevelId {
+        self.t.el.terms().level(self.t.level(*it))
+    }
+    fn var(&mut self, it: &u32) -> MVar {
+        MVar(ours(&self.here, *it))
+    }
+    fn limit(&mut self, _: &()) -> std::convert::Infallible {
+        unreachable!("a limit unwinds")
+    }
+    fn kernel(&mut self, _: &()) -> Box<ElabError> {
+        Box::new(ElabError::internal(
+            Span::default(),
+            "the kernel refused a part of a match",
+        ))
+    }
+}
+
+type Remade = (Failed<Kernel, Cx>, Vec<MVar>);
+
+impl<'a, 'g, 'v> Teller<'_, 'a, 'g, 'v> {
+    fn case(&mut self, it: &Case) -> Remade {
+        let here = self.place_of(it.here).0;
+        let mut by = Taking { t: self, here };
+        let (taken, empty) = (it.taken.mapped(&mut by), it.empty.iter().map(|x| by.var(x)));
+        let empty = empty.collect();
+        (taken.failed(by.here.cx), empty)
     }
 
-    fn token(&mut self, at: Hovered, by_place: &Map<Place, TokIx>) -> Option<TokIx> {
-        match at {
-            Hovered::Binder(x) => Some(self.tok(x)),
-            Hovered::Token(at) => by_place.get(&at).copied(),
-            Hovered::LabelOf(e) => {
-                let node = self.node_of(e);
-                match self.el.ast.get(node) {
-                    A::Proj(_, label) => Some(*label),
-                    A::ProjN(_, _, label) => label.0,
-                    A::OpApp { op: head, .. } | A::Head(head) => match head {
-                        ast::Head::ProjOf { field, .. } => Some(*field),
-                        _ => None,
-                    },
-                    _ => None,
-                }
+    pub(super) fn calls(&mut self, here: &Here, it: &Calls<u32>) -> Option<Hypotheses> {
+        let mut pairs = Vec::new();
+        for &(both, more) in &it.pairs {
+            let lacked = std::mem::take(&mut self.lacks);
+            let open = |t| {
+                let t = self.term(t);
+                let (t, ts) = (self.moved(here, t), self.el.terms());
+                (0..more).fold(t, |t, _| match ts.get(t) {
+                    Tm::Lam(_, body) => body,
+                    _ => t,
+                })
+            };
+            let both = both.map(open);
+            pairs.extend((!std::mem::replace(&mut self.lacks, lacked)).then_some((both, more)));
+        }
+        let levels = it.hypotheses.iter().map(|l| ours(here, *l).0).collect();
+        let told = (ours(here, it.function), here.cx.lvl().0, pairs);
+        Some(Hypotheses::as_told(levels, told))
+    }
+
+    pub(super) fn at_a_leaf(&mut self, here: &Here, it: &Leaf<u32>) -> Cx {
+        let (cx, level) = (here.cx.at_a_leaf(), |l: &u32| ours(here, *l));
+        let (depth, ts) = (cx.lvl().0, self.el.terms());
+        let written = cx.writable_in(ts);
+        let is_written = |l: &Lvl| written[l.0 as usize].is_some();
+        let mut defined = Vec::new();
+        for l in (it.own[1]..here.levels.len() as u32).map(|l| level(&l)) {
+            let value = cx.k.value(self.st, depth - 1 - l.0);
+            let ty = cx.k.lookup(self.st, depth - 1 - l.0).expect("in scope").ty;
+            if it.named.iter().map(level).any(|it| it == l) {
+                cx.the_text_writes(value, WrittenAs::Name(l), None);
+            } else if is_written(&l) {
+                let below = |t| crate::elab::shows::matches_sem::given::outside(ts, t, depth - l.0);
+                let [ty, term] = [ty, value].map(|v| below(cx.k.quote(self.st, v)));
+                defined.extend(ty.zip(term).map(|(ty, term)| (l, value, [ty, term])));
+            }
+        }
+        let own = Vec::from_iter((it.own[0]..it.own[1]).map(|l| level(&l)));
+        let named = Vec::from_iter(own.iter().copied().filter(is_written));
+        let copy_of = it.copy_of.map(span);
+        names_as_told(
+            self.el,
+            self.st,
+            &cx,
+            (own.clone(), &named),
+            &defined,
+            copy_of,
+        );
+        let written =
+            |at: &Span| self.el.written_at(*at) == "_" || a_records_pattern_is_at(self.el, *at);
+        let blanks = it.blanks.iter().map(|(l, at)| (level(l), span(*at)));
+        let cx = cx.passing_over(blanks.filter(|it| written(&it.1)));
+        let (gone, unnamed) = (
+            it.gone.iter().map(level),
+            it.unnamed.iter().map(|it| level(&it.0)),
+        );
+        let name = |n: Sym| self.kernel_name(self.spelled(n));
+        let arguments = it.arguments.iter().flatten();
+        let arguments = Vec::from_iter(arguments.map(|(x, is)| (name(*x), is.as_ref().map(level))));
+        let so_named = |l: Lvl| {
+            let name = cx.k.lookup(self.st, depth - 1 - l.0)?.name;
+            arguments.iter().any(|it| it.0 == name).then_some((l, name))
+        };
+        let live = own
+            .iter()
+            .copied()
+            .filter(|l| !gone.clone().any(|it| it == *l));
+        let in_view = (0..level(&it.own[0]).0).map(Lvl).chain(live);
+        let so_named = in_view.filter_map(so_named).collect();
+        let whose = (it.unnamed.iter()).filter_map(|(l, of)| Some((level(l), (*of)?.map(name))));
+        let cx = (cx.leaving_behind(gone.clone()))
+            .displaying_a_clause(
+                gone.chain(unnamed.clone()),
+                [],
+                unnamed,
+                (arguments, so_named),
+            )
+            .with_the_hypotheses_of(whose.collect(), it.arguments.is_none());
+        for &both in &it.now {
+            let [was, now] = both.map(|t| self.term(t));
+            let (was, now) = (self.eval(here, was), self.moved(here, now));
+            // (in a copy, a value with a part that the text cannot write is shown by the name that stands for it)
+            let mut unwritten = false;
+            let ts = self.el.terms();
+            crate::elab::derived::free_levels(ts, now, depth, &mut |l| {
+                unwritten |= !is_written(&Lvl(l))
+            });
+            let is = |it: &&(_, _, _)| alike(ts, cx.k.quote(self.st, it.1), now);
+            let name = defined
+                .iter()
+                .filter(|_| unwritten && copy_of.is_some())
+                .find(is);
+            let name = name.map(|it| self.el.terms().add(Tm::Var(Ix(depth - 1 - it.0.0))));
+            cx.the_text_writes(was, WrittenAs::Term(name.unwrap_or(now), cx.lvl()), None);
+        }
+        cx
+    }
+
+    /// Served calls that wait to be noted, stand around `at`, and hold no blank being made.
+    pub(super) fn served_above(&mut self, at: Option<u32>) {
+        let (told, ts) = (&self.made.told, self.el.terms());
+        let above = Vec::from_iter(std::iter::successors(at, |k| told.steps[*k as usize].0));
+        let now = |(both, _): &mut ([Shown; 2], _)| {
+            let [(served, at, _), (call, ..)] = both.map(|it| told.shown[it.0 as usize]);
+            let terms = [served, call].map(|it| self.nodes.get(it as usize).copied().flatten());
+            let mut waits = false;
+            ts.for_each_reachable(&Vec::from_iter(terms.into_iter().flatten()), |_, it| {
+                waits |= matches!(it, Tm::Meta(m) if self.under_way.contains(&m.0.wrapping_sub(super::FIRST_BLANK)));
+            });
+            !waits && at.is_some_and(|k| above.contains(&k))
+        };
+        for (both, dead) in Vec::from_iter(self.to_serve.extract_if(.., now)) {
+            self.served(both, &dead);
+        }
+    }
+
+    /// `dead`: the levels not read.
+    pub(super) fn served(&mut self, both: [Shown; 2], dead: &[u32]) {
+        let [(served, at, _), (call, ..)] = both.map(|it| self.made.told.shown[it.0 as usize]);
+        let (lacked, here) = (std::mem::take(&mut self.lacks), self.here_but(at, dead));
+        let built = [served, call].map(|it| {
+            let t = self.term(it);
+            self.moved(&here, t)
+        });
+        let (cx, call) = (here.cx, built[1]);
+        let served = cx.k.lazy(self.st, built[0]);
+        let (ts, mut head) = (self.el.terms(), call);
+        while let Tm::App(f, _) = ts.get(head) {
+            head = f;
+        }
+        if let Tm::ExtApp(run) = ts.get(head) {
+            head = ts.ext_app_parts(run).0;
+            while let Tm::App(f, _) = ts.get(head) {
+                head = f;
+            }
+        }
+        if let (Tm::Var(i), false) = (ts.get(head), std::mem::replace(&mut self.lacks, lacked)) {
+            let function = Lvl(cx.lvl().0 - 1 - i.0);
+            let call = WrittenAs::Call(cx.k.lazy(self.st, call), function);
+            cx.the_text_writes(served, call, Some(built));
+        }
+    }
+
+    /// The variable as an `elim` around the place writes it, in a text that antt has read for a host: that may have lent it under another name.
+    pub(super) fn subject_as_written(&self, x: Thing, at: Place) -> Option<&str> {
+        use antt_tree::syntax::{Tm as Text, TmId as Node};
+        let tree = self.tree;
+        (0..tree.tms()).map(Node::new).find_map(|e| match tree[e] {
+            Text::Elim {
+                subject: Some(s), ..
+            } if span(tree.at(e)).covers(span(at)) => {
+                let (arena, node) = self.back.nodes[s.ix()];
+                let read = self.arena(arena).guest(node).is_some();
+                let its = read && matches!(tree[s], Text::Var(y) if Thing::Var(y) == x);
+                Some(self.el.written_at(span(tree.at(s)))).filter(|it| its && !it.is_empty())
             }
             _ => None,
-        }
+        })
     }
 
-    fn places(&mut self, at: Hovered, by_place: &Map<Place, TokIx>) -> Vec<At> {
-        match at {
-            Hovered::Node(e) => {
-                let node = self.node_of(e);
-                vec![self.el.whole(node)]
-            }
-            Hovered::Head(e) => {
-                let node = self.node_of(e);
-                match self.el.ast.get(node) {
-                    A::OpApp { parts, .. } if !parts.is_empty() => {
-                        parts.iter().map(|it| self.el.head_of(node, *it)).collect()
-                    }
-                    A::Tactic { name_at, .. } => vec![self.el.head_of(node, *name_at)],
-                    _ => vec![self.el.head_of(node, span(self.tree.at(e)))],
+    pub(super) fn asides(&mut self, it: &Finding, mut told: ElabError) -> ElabError {
+        for aside in it
+            .asides
+            .iter()
+            .filter(|_| told.blames_the_text())
+            .collect::<Vec<_>>()
+        {
+            match aside {
+                Aside::InACopy(case) => told = self.of_a_match(&case.0, Some(told)),
+                &Aside::WasKept(at) => {
+                    let called = self.dropped_text(at);
+                    told.message.prepend(format!("the kernel rejects {called} (checked once everything it depends on had been inferred): "));
                 }
-            }
-            Hovered::Formula(at) => vec![At::place(span(at))],
-            _ => Vec::from_iter(self.token(at, by_place).map(|it| self.el.name_at(it))),
-        }
-    }
-
-    /// It was too long to read.
-    fn is_left_out(&self, it: Shown) -> bool {
-        self.made.told.shown[it.0 as usize].0 == u32::MAX
-    }
-
-    /// The editor's second run tells where projections lead, and no more.
-    fn records_no_types(&self) -> bool {
-        self.el.record_projections && !self.el.record_info
-    }
-
-    pub(super) fn hovers(&mut self) {
-        if self.made.hovers.is_empty() {
-            return;
-        }
-        let (tree, typed) = (self.tree, shown_by_their_types(self.tree));
-        let state = self.el.signature_state;
-        let fields = (0..tree.decls()).flat_map(|d| match tree[DeclId::new(d)].kind {
-            DeclKind::Record { fields, .. } => &tree[fields],
-            _ => &[],
-        });
-        let its_label =
-            |it: &&s::Field| it.label.at == tree[it.var].at && it.label.name == tree[it.var].name;
-        let labels: Set<Var> = fields.filter(its_label).map(|it| it.var).collect();
-        let is_data = |d| matches!(self.tree[DeclId::new(d)].kind, DeclKind::Data { .. });
-        let data = (0..self.tree.decls()).any(is_data);
-        let placed = |&t: &TokIx| (crate::trees::lower::place(self.el.toks.span(t)), t);
-        let by_place = Map::from_iter(self.back.labels.iter().map(placed));
-        let key = |it: &Hover| {
-            let context = it
-                .shown()
-                .next()
-                .map(|it| self.made.told.shown[it.0 as usize].1);
-            let which = match it.is {
-                Shows::Account(number) => (number, 0),
-                Shows::Field { record, k, .. } => (record, k),
-                _ => (0, 0),
-            };
-            (
-                it.at,
-                std::mem::discriminant(&it.is),
-                it.copy,
-                context,
-                which,
-            )
-        };
-        // (`(← m)` becomes a `>>=` call and a λ at its own place: their types are left out, so that the place shows what `m` gave)
-        let an_action = |e| match tree[TmId::new(e)] {
-            s::Tm::Lam(binders, _) if let [s::LamBinder::Var(x)] = tree[binders] => {
-                (self.el.toks.generated(self.tok(x)))
-                    .is_some_and(|it| crate::scope::nested_action_of(&it.1.by).is_some())
-            }
-            _ => false,
-        };
-        let actions = (0..tree.tms()).filter(|e| !self.el.for_a_print() && an_action(*e));
-        let actions: Set<Place> = actions.map(|e| tree.at(TmId::new(e))).collect();
-        let binds = |it: &Hover| matches!(it.at, Hovered::Node(e) if matches!(tree[e], s::Tm::App(..) | s::Tm::Lam(..)) && actions.contains(&tree.at(e)));
-        let last: Map<_, usize> = Map::from_iter(self.made.hovers.iter().map(key).zip(0..));
-        let all = !self.records_no_types();
-        let counts = |&(k, it): &(usize, &Hover)| {
-            last[&key(it)] == k && (all || matches!(it.is, Shows::Field { .. })) && !binds(it)
-        };
-        for (_, it) in Vec::from_iter(self.made.hovers.iter().enumerate().filter(counts)) {
-            (self.lacks, self.el.amb.in_the_copy) = (false, it.copy);
-            self.arrive_at(match it.at {
-                Hovered::Node(e) | Hovered::Head(e) | Hovered::LabelOf(e) => self.tree.at(e),
-                Hovered::Binder(x) => self.tree[x].at,
-                Hovered::Token(at) | Hovered::Formula(at) => at,
-            });
-            if let (Shows::Goal(ty), Hovered::Node(e)) = (&it.is, it.at) {
-                let (node, cx, ty) = (self.node_of(e), self.cx(*ty), self.val(*ty));
-                let ty = self.st.through_solutions(ty).v;
-                self.el.note_the_goal(&cx, self.st, node, &ty);
-                continue;
-            }
-            // (an editor shows a binder by what is written at it, and a field by its declaration)
-            if let Hovered::Binder(x) = it.at {
-                let blank = self.tree[x].origin == Origin::Blank;
-                let shown = typed.contains(&x) || blank || self.el.for_a_print();
-                if !shown || labels.contains(&x) {
-                    continue;
+                &Aside::GoalNamesTheSubject(x) => {
+                    let written = self.subject_as_written(Thing::Var(x), it.at);
+                    let matched = written.map_or_else(
+                        || self.named(Thing::Var(x)),
+                        |it| self.el.named_as_shown(it),
+                    );
+                    let said = crate::matter::the_goal_names_what_is_matched_on(matched.spelled());
+                    let added = crate::matter::Added::TheGoalNamesWhatIsMatchedOn { matched };
+                    (told.message).adding(|| Some(added), |message| message.add_aside(&said));
                 }
-            }
-            let ats = self.places(it.at, &by_place);
-            let words = match it.is {
-                Shows::Account(number) => {
-                    if let Some((words, run)) = self.account(number) {
-                        self.el.note_words(ats[0], &words, Some(run));
-                    }
-                    continue;
-                }
-                Shows::Sortless(Sortless::Pretype) => "(a pretype)",
-                Shows::Sortless(Sortless::Interval) => "(the interval: a sort, in no universe)",
-                Shows::Sortless(Sortless::Cofibrations) => {
-                    "(the cofibrations: a sort, in no universe)"
-                }
-                Shows::Sortless(Sortless::Proofs) => {
-                    "(a cofibration's proofs: a sort, in no universe)"
-                }
-                Shows::Dimension => "𝕀",
-                Shows::Cofibration => "𝔽",
-                Shows::Field { record, k, given } => {
-                    let (record, k) = (RecordId(record), k as usize);
-                    match self.token(it.at, &by_place) {
-                        Some(label) if given => self.el.note_label(label, record, k),
-                        Some(label) => self.el.note_projection(label, record, k),
-                        None => {}
-                    }
-                    continue;
-                }
-                Shows::Bound(at) => {
-                    let (cx, Hovered::Binder(x)) = (self.cx(at), it.at) else {
-                        unreachable!("a binder")
+                &Aside::ItsLambdaFits(constructor, lacks) => {
+                    use antt_tree::finding::TypeMismatch::{
+                        ConstructorBuildsAnotherType as Builds, OfATerm,
                     };
-                    let tok = self.tok(x);
-                    match data && cx.slot(self.el.binder_id(tok)).is_none() {
-                        // (a recursive field has no type yet)
-                        true => (self.el).note_node_below(
-                            &cx,
-                            self.st,
-                            ats[0],
-                            Val::NONE,
-                            InfoKind::Name,
-                            0,
-                        ),
-                        false => self.el.note_binder(&cx, self.st, tok),
-                    }
-                    continue;
-                }
-                Shows::Term(t, ty) => {
-                    let (cx, t) = (self.cx(t), self.tm(t));
-                    let ty = ty.map_or(Val::NONE, |ty| self.val(ty));
-                    if !(self.lacks || it.shown().any(|it| self.is_left_out(it))) {
-                        self.el.note_term(&cx, self.st, ats[0], (t, ty));
-                    }
-                    continue;
-                }
-                _ => {
-                    let kind = match it.is {
-                        Shows::Name(_) => InfoKind::Name,
-                        Shows::Checked(_) => InfoKind::Checked,
-                        Shows::Synthesized(_) => InfoKind::Synthesized,
-                        _ => InfoKind::HeadAtItsUse,
-                    };
-                    let cx = self.cx(it.shown().next().expect("a type"));
-                    self.lacks = false;
-                    let pieces = Vec::from_iter(it.shown().map(|it| self.val(it)));
-                    match self.lacks || it.shown().any(|it| self.is_left_out(it)) {
-                        false => {
-                            (self.el).note_the_arrows(&cx, self.st, ats, &pieces, kind, cx.lvl().0)
-                        }
-                        true => {
-                            let run = self.el.run_in(&cx, self.st);
-                            (ats.into_iter())
-                                .for_each(|at| self.el.note_a_type_not_shown(at, kind, run))
-                        }
-                    }
-                    continue;
-                }
-            };
-            ats.into_iter()
-                .for_each(|at| self.el.note_words(at, words, None));
-        }
-        (self.el.amb.in_the_copy, self.el.signature_state) = (0, state);
-    }
-
-    pub(super) fn fillings(&mut self) {
-        let (tree, mut seen): (_, Set<_>) = (self.tree, Set::default());
-        let recursive = |e: &TmId| match tree[*e] {
-            s::Tm::App(h, _) => matches!(tree[h], s::Tm::Sibling(_)),
-            it => matches!(it, s::Tm::Sibling(_)),
-        };
-        let all = (0..tree.tms())
-            .map(TmId::new)
-            .filter(|_| !self.made.filled.is_empty());
-        let calls = Vec::from_iter(all.filter(recursive).map(|e| span(tree.at(e))));
-        let all = !self.records_no_types();
-        let declared = |t: &Self, it| match it {
-            Thing::Item(g) | Thing::Field(g, _) => t.el.seen.row(ast::GlobalId(g.0)).name.into(),
-            _ => t.declared_as(it),
-        };
-        for it in self.made.filled.iter().filter(|_| all) {
-            let (blank, head, binder) = match it.origin {
-                BlankOrigin::Implicit { head, binder, .. } => (Blank::Implicit, head, binder),
-                BlankOrigin::Field { con, field } => (Blank::Field, con, field),
-                _ => (Blank::Underscore, Thing::None, Thing::None),
-            };
-            let row = match head {
-                Thing::Item(g) | Thing::Field(g, _) => Some(ast::GlobalId(g.0)),
-                _ => None,
-            };
-            let (mut of, binder) = match blank {
-                Blank::Underscore => Default::default(),
-                _ => (declared(self, head), self.binder(binder)),
-            };
-            let site = span(it.at);
-            self.arrive_at(it.at);
-            if !seen.insert((blank, site, binder.clone())) {
-                continue;
-            }
-            let named = |t: &Self, e: TmId| match t.tree[e] {
-                s::Tm::App(h, _) | s::Tm::Section(h, _) => t.back.nodes[h.ix()],
-                _ => t.back.nodes[e.ix()],
-            };
-            let there = || {
-                let whole = self.placed.get(&(site.start, site.end));
-                (self.beginnings.get(&it.at).copied()).or(whole.map(|k| TmId::new(*k)))
-            };
-            let omits = blank != Blank::Underscore;
-            let node = (it.of.or_else(there).filter(|_| omits)).map(|e| named(self, e));
-            let head = node.and_then(|it| self.el.head_named_at(self.arena(it.0), it.1));
-            if let Some(node) =
-                node.filter(|_| antt_text::names::bare(&of) == crate::scope::PARAMETERS)
-            {
-                of = self.el.name_in_the_text(node).unwrap_or(of);
-            }
-            self.lacks = false;
-            let (here, t) = (self.place_of(it.term).0, self.tm(it.term));
-            let (ts, cx, depth) = (self.el.terms(), &here.cx, here.cx.lvl().0);
-            let open = |t| self.el.metas.undetermined_in(ts, t, true).is_some();
-            self.lacks |= self.is_left_out(it.term);
-            let read = it.read && !self.lacks && !open(t);
-            // (it stands over the variables, the `let`s that it names, and the `where` functions)
-            let wheres = (self.el).wheres_in_view(depth, &cx.reach().bound_with_no_entry());
-            let more = wheres.len() as u32;
-            let named_so = termmap::shift_a_graph(ts, self.st, t, more);
-            let named_so = termmap::map_nodes_of_a_graph(
-                ts,
-                self.st,
-                named_so,
-                false,
-                &mut |_, under, node| {
-                    let is = |f: &std::rc::Rc<crate::elab::shows::lift::WhereFn>| {
-                        let head = ts.add(Tm::Meta(f.lifted.meta));
-                        let (mut own, mut node) =
-                            (f.lifted.spine.apply(ts, head, depth + more + under), node);
-                        while let (Tm::App(f, x), Tm::App(g, y)) = (ts.get(own), ts.get(node))
-                            && ts.get(x) == ts.get(y)
+                    use antt_tree::finding::{Matter, parts::Solvers::OutOfScope};
+                    let why = match &it.matter {
+                        Matter::TypeMismatch(OfATerm { reason, .. } | Builds { reason, .. })
+                            if matches!(reason.as_deref(), Some(OutOfScope { .. })) =>
                         {
-                            (own, node) = (f, g);
+                            "and its type cannot depend on what is missing"
                         }
-                        own == head && ts.get(node) == ts.get(head)
+                        _ => "whose type is compared as a whole",
                     };
-                    let k = wheres.iter().position(is)? as u32;
-                    Some(ts.add(Tm::Var(Ix(more - 1 - k + under))))
-                },
-            );
-            let mut over = Vec::from_iter(here.variables.iter().copied().filter(|_| read));
-            crate::elab::derived::free_levels(ts, named_so, depth + more, &mut |l| over.push(l));
-            over.retain(|l| *l < depth);
-            over.sort();
-            over.dedup();
-            let mut names =
-                cx.writable_at_levels(ts, &Vec::from_iter(over.iter().map(|l| Some(*l))));
-            // (what a recursive call writes at an argument that the clauses match on goes into the term by its value)
-            if calls.iter().any(|call| call.covers(site)) {
-                for (name, l) in names.iter_mut().zip(&over).filter(|it| it.0.is_none()) {
-                    *name = cx.written_by_a_definition(self.st, *l);
+                    let (name, s) = (self.named(constructor), if lacks == 1 { "" } else { "s" });
+                    let name = crate::names::shown(name.spelled());
+                    told.message.prepend(format!(
+                        "`{name}` lacks {lacks} argument{s}, so it is a plain function, {why}: "
+                    ));
+                    told.message.advise("write it as a λ that gives it what it lacks (a tactic's call beneath that λ sees its variables)".to_string());
+                }
+                Aside::BlankIsNotFixed(..) => {}
+                &Aside::OfABlocksParameter(x) => {
+                    let x = self.named(Thing::Var(x));
+                    told.message.prepend(format!(
+                        "of the block's parameter `{}`, which this name takes: ",
+                        crate::names::shown(x.spelled())
+                    ));
                 }
             }
-            let named = |w: Option<(_, ast::BinderId)>| {
-                w.and_then(|(n, id)| Some((ts.name_str(n).to_string(), id.place()?)))
-            };
-            let own = |f: &std::rc::Rc<crate::elab::shows::lift::WhereFn>| {
-                Some((f.name.clone(), self.el.toks.span(f.at).start))
-            };
-            let written =
-                Vec::from_iter(names.into_iter().map(named).chain(wheres.iter().map(own)));
-            let bound_as = |level: &u32| {
-                let entry = cx.k.lookup(self.st, depth - 1 - level).expect("an entry");
-                match cx.k.value(self.st, depth - 1 - level) {
-                    Val::STAR => "*".to_string(),
-                    _ => ts.name_str(entry.name).to_string(),
-                }
-            };
-            let bound_as = Vec::from_iter(over.iter().map(bound_as));
-            over.extend(depth..depth + more);
-            let solution = read.then(|| {
-                termmap::map_vars_of_a_graph(ts, self.st, named_so, &mut |_, under, i| {
-                    let level = termmap::level_if_free(depth + more, under, i)?;
-                    let k = over.binary_search(&level).ok()?;
-                    Some(ts.add(Tm::Var(Ix((over.len() - 1 - k) as u32 + under))))
-                })
-            });
-            let place = self.el.place();
-            let by_lines = solution.map_or(Vec::new(), |t| self.el.seen.names_by_lines(&place, t));
-            let cap = crate::fillings::LONGEST;
-            let shown = read.then(|| {
-                // (through the `where` functions)
-                let shown = match self.el.metas.holds_any_metavariable(ts, t) {
-                    true => {
-                        let v = cx.k.eval(self.st, t);
-                        self.el.shown_val(cx, self.st, &v, false).0
-                    }
-                    false => cx.show_term_within(self.st, self.el, t, depth, Some(cap)),
+        }
+        let mut open = Vec::new();
+        // (a refusal of a call that changes an argument names that itself)
+        let advised = told
+            .message
+            .advice()
+            .map(crate::message::antt_syntax::parts)
+            .unwrap_or_default();
+        for aside in it
+            .asides
+            .iter()
+            .filter(|_| it.code() == "match-not-structural")
+        {
+            if let &Aside::BlankIsNotFixed(call, _, left_out, nth) = aside {
+                let what = match left_out {
+                    Thing::None => format!("argument {nth}, in place of the `_`,"),
+                    _ => format!("`{}`", self.binder(left_out).given("…")),
                 };
-                shown.print().into_text()
+                let said = format!(
+                    "{what} in the call `{}`",
+                    self.el.written_briefly(span(call))
+                );
+                let new = !open.contains(&said) && !advised.contains(what.trim_start_matches('`'));
+                open.extend(new.then_some(said));
+            }
+        }
+        if !open.is_empty() {
+            told.message = told.message.without_the_advice();
+            told.message.advise(format!(
+                "write {}: what antt finds there can change when a variable is given a value, so it reads no argument that the calls leave out",
+                open.join(", ")
+            ));
+        }
+        told
+    }
+
+    /// A call that differs at a blank is told as one that leaves the argument to a tactic.
+    pub(super) fn left_to_a_tactic(&self, differs: ElabError) -> ElabError {
+        use crate::matter::{Matter, not_structural::Finding as F};
+        if let Some(Matter::NotStructural(it)) = differs.message.matter()
+            && let F::MatchCallChangesAnArgumentThatTheRecursionKeeps {
+                of, call, argument, ..
+            } = &**it
+        {
+            let (of, call, argument) = (of.clone(), call.clone(), *argument);
+            let it =
+                F::MatchCallLeavesToATacticAnArgumentThatTheRecursionKeeps { of, call, argument };
+            return ElabError::of(differs.span, it);
+        }
+        differs
+    }
+
+    /// The `elim` at this place. Several nodes may share a place (in a `do` block, or in a host's tree): then the smallest that holds the text in hand is taken.
+    /// With `around`, that text itself does not count as holding it.
+    fn form_at(&mut self, at: Place, around: bool) -> Option<crate::ast::TmRef> {
+        use antt_tree::syntax::{Tm as Text, TmId as Node};
+        let (tree, in_hand) = (self.tree, self.in_hand);
+        let placed = |&e: &Node| matches!(tree[e], Text::Elim { .. }) && tree.at(e) == at;
+        let apart_and_size = |&e: &Node| {
+            let (mut holds, mut size) = (false, 0usize);
+            tree.walk(e, |part| {
+                (holds, size) = (
+                    holds || Some(part) == in_hand && !(around && part == e),
+                    size + 1,
+                );
+                true
             });
-            self.el.filled.push(Filled {
-                blank,
-                of,
-                head: row,
-                named: head,
-                blocks: self.el.modules.clone(),
-                binder,
-                site,
-                written,
-                bound_as,
-                solution,
-                at_a_limit: it.read && self.lacks,
-                level_names: self.el.metas.level_names(&self.el.level_names),
-                by_lines,
-                shown,
+            (!holds, size)
+        };
+        let form = (0..tree.tms())
+            .map(Node::new)
+            .filter(placed)
+            .min_by_key(apart_and_size)?;
+        Some(self.node_of(form))
+    }
+
+    pub(super) fn of_a_match(&mut self, it: &Refused, in_a_copy: Option<ElabError>) -> ElabError {
+        let (outer, here) = (self.cx(it.outer), self.place_of(it.case.here).0);
+        let (failed, at) = (self.case(&it.case).0, span(it.at));
+        let missing = Vec::from_iter(it.missing.iter().map(|case| self.case(case)));
+        let calls = (it.case.calls.clone()).and_then(|calls| {
+            let calls = calls.map(|t| self.made.told.shown[t.0 as usize].0);
+            self.calls(&here, &calls)
+        });
+        let mut members = Vec::new();
+        for &(d, ty) in &it.members {
+            let (scoped, ty) = (self.back.decls[d.ix()], self.val(ty));
+            let ScopedKind::Function {
+                name,
+                ty: text,
+                clauses,
+            } = &scoped.kind
+            else {
+                unreachable!("a function")
+            };
+            self.el.in_arena(&scoped.ast);
+            members.push((&scoped.ast, clauses, self.el.skeleton(*text), ty, *name));
+        }
+        let told_at = span(it.case.taken.at);
+        let in_a_clause = members
+            .iter()
+            .find(|m| m.1.iter().any(|c| c.span.covers(told_at)));
+        if let Some(its) = in_a_clause.or(members.first()) {
+            self.el.in_arena(its.0);
+        }
+        self.stands_in(&here);
+        let form = members
+            .is_empty()
+            .then(|| self.form_at(it.at, in_a_copy.is_some()));
+        if self.lacks || form == Some(None) {
+            self.lacks = in_a_copy.is_none();
+            return in_a_copy.unwrap_or_else(|| ElabError::internal(at, ""));
+        }
+        let declared = members
+            .iter()
+            .map(|(ast, clauses, skeleton, ty, name)| ByClauses {
+                ast,
+                clauses,
+                skeleton,
+                ty: *ty,
+                name: *name,
+                at: self.el.toks.span(*name),
+            });
+        let of = form
+            .flatten()
+            .map_or_else(|| Ok(Vec::from_iter(declared)), Err);
+        let con = |Con { data, con }| ConRef {
+            data: DataId(data),
+            con,
+        };
+        let told = AsTold {
+            outer,
+            of,
+            cases_of: it.cases_of.map(con),
+            serving: it.serving.map(|callee| (span(it.case.taken.at), callee)),
+            names: self.back.vars.clone(),
+            missing,
+            calls,
+            in_a_copy,
+        };
+        let mut told = as_told(self.el, self.st, told, failed);
+        if let Some(more) = it.unlisted {
+            told.message.append(match more {
+                0 => "; this case is long, so antt stopped there, and more cases may be missing".into(),
+                1 => "; at least 1 more is missing, which antt didn't list because the cases are long".into(),
+                _ => format!("; at least {more} more are missing, which antt didn't list because the cases are long"),
             });
         }
-        if let Gather::Fillings(_) = self.el.gathers {
-            self.el.gathers = Gather::Names;
-        }
+        told
     }
 }

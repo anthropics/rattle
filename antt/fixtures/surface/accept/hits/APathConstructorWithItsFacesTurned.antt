@@ -1,35 +1,17 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A path constructor whose type writes the face at 1 first, or `0 = i`.
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
-
-abbrev R : (A : Type 0) → A → A → Type 0
-R A a b = (i : 𝕀) → A [ i = 1 ↦ b | i = 0 ↦ a ]
-
-abbrev R' : (A : Type 0) → A → A → Type 0
-R' A a b = (i : 𝕀) → A [ 1 = i ↦ a | 0 = i ↦ b ]
+-- `mer x` is a path in `S` and no point of it, so it does not decide a type that is still open: it waits, as it does when the data type has a parameter.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
 data S : Type 0 where
-  l r : S
-  seg : R S l r
-  ges : R' S l r
+  n s : S
+  mer : ℕ → Path S n s
 
-pin0 : Eq (seg 0) l
-pin0 = rf
+abbrev ap : {A B : Type 0} (f : A → B) {x y : A} → Path A x y → Path B (f x) (f y)
+ap f p = λ i. f (p i)
 
-pin1 : Eq (seg 1) r
-pin1 = rf
-
-pin2 : Eq (ges 0) r
-pin2 = rf
-
-pin3 : Eq (ges 1) l
-pin3 = rf
-
-as_r : R S l r
-as_r = seg
-
-as_r' : R' S l r
-as_r' = ges
+t : (a b : ℕ) → Path ℕ a b → Path (Path S n s) (mer a) (mer b)
+t a b p = ap mer p

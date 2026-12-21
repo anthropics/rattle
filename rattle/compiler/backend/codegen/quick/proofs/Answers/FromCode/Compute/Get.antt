@@ -2,179 +2,145 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Get {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Passing {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Code.Reading use both
-from Rattle.flat.specs.Lemmas.Readers.Code.Computing.Memory use
-    computes_get, computes_pair_get, computes_vector_get
-from Rattle.flat.specs.Lemmas.Readers.Code.Computing.Preparing use checked
-from Rattle.flat.specs.Lemmas.Readers.Code.Others.Lanes use looked_first, looks_then, sees_less
-from Rattle.flat.specs.Lemmas.Readers.Code.Straight use with_lowerer
+from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Keeping use keeps_all, passes_neither
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from RattleLemmas.Proofs.Rules use bounds
+from std.Logic use inl, inr
 from std.Path use refl
 
-pub from_code-compute-get-is_vector-requires-clause-exist :
-    goal.from_code-compute-get-is_vector-requires-clause-exist-goal
-from_code-compute-get-is_vector-requires-clause-exist known = grind_qf
-
-pub from_code-compute-get-is_vector-requires-clause-inside :
-    goal.from_code-compute-get-is_vector-requires-clause-inside-goal
-from_code-compute-get-is_vector-requires-clause-inside known = grind_qf
-
-pub from_code-compute-get-get-value-requires : goal.from_code-compute-get-get-value-requires-goal
-from_code-compute-get-get-value-requires known =
-    let float = known.is_vector.ensures.size known.if-is_vector.is in
-    grind_qf only
-      (rw float at known.variable-variable.ensures.exists, known.is_vector.ensures.exists)
-
-pub from_code-compute-get-returns-then-is_vector-clause-meaning :
-    goal.from_code-compute-get-returns-then-is_vector-clause-meaning-goal
-from_code-compute-get-returns-then-is_vector-clause-meaning known =
-    let old = both known.args.r.old known.args.s.old in
-    let looked = both known.borrow-is_vector.new known.borrow-is_vector-2.new in
-    bridge.but known.args.s.new (
-      simp (known.end-s, known.end-r)
-        (checked old (with_lowerer looked known.borrow-get.new) known.args.it _ _ _ _
-            (looked_first
-              (rw known.if-is_vector.is at (
-                (simp (known.end-s, known.end-r) at
-                  (bridge.beside known.args.s.new known.is_vector.ensures.meaning)).0))
-              known.args.it _ _ (λ _ given. rw given.0.0)
-              (computes_vector_get looked known.args.it _ known.args.ty _
-                known.variable-variable.result _
-                (rw
-                  ((simp (known.end-s, known.end-r) at
-                    (bridge.beside known.args.s.new known.is_vector.ensures.variables)).0)
-                  ((simp (known.end-s, known.end-r) at
-                    (bridge.beside known.args.s.new known.variable-variable.ensures.is_listed)).0))
-                known.get-value.ensures.meaning))
-            known.typed.ensures.meaning,
+pub from_code-compute-compute-returns-clause-same :
+    goal.from_code-compute-compute-returns-clause-same-goal
+from_code-compute-compute-returns-clause-same known = elim known.after-match-op.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.get-value.ensures.same,
           refl))
-
-pub from_code-compute-get-returns-then-is_vector-clause-exists :
-    goal.from_code-compute-get-returns-then-is_vector-clause-exists-goal
-from_code-compute-get-returns-then-is_vector-clause-exists known = bridge.but known.args.s.new (
-    simp (known.end-s, known.end-r)
-      (grind_qf only
-          ((simp (known.end-s, known.end-r) at
-              (bridge.beside known.args.s.new known.is_vector.ensures.exists)).0,
-            known.get-value.ensures.exists, known.typed.ensures.exists),
-        refl))
-
-pub from_code-compute-get-returns-then-is_vector-clause-same :
-    goal.from_code-compute-get-returns-then-is_vector-clause-same-goal
-from_code-compute-get-returns-then-is_vector-clause-same known = bridge.but known.args.s.new (
-    simp (known.end-s, known.end-r)
-      (grind (usual,
-          (simp (known.end-s, known.end-r) at
-            (bridge.beside known.args.s.new known.is_vector.ensures.same)).0),
-        refl))
-
-pub from_code-compute-get-is_pair-requires-clause-exist :
-    goal.from_code-compute-get-is_pair-requires-clause-exist-goal
-from_code-compute-get-is_pair-requires-clause-exist known = grind_qf
-
-pub from_code-compute-get-is_pair-requires-clause-inside :
-    goal.from_code-compute-get-is_pair-requires-clause-inside-goal
-from_code-compute-get-is_pair-requires-clause-inside known =
-    let ((fit, (_, code)), _, _) = known.is_vector.ensures.same in
-    (fit, rw code known.requires.inside.1)
-
-pub from_code-compute-get-get-value-then-is_pair-requires :
-    goal.from_code-compute-get-get-value-then-is_pair-requires-goal
-from_code-compute-get-get-value-then-is_pair-requires known =
-    grind_qf only (known.variable-variable.ensures.exists, known.is_vector.ensures.exists,
-      known.is_pair.ensures.exists, known.is_pair.ensures.size known.if-is_pair.is)
-
-pub from_code-compute-get-returns-then-is_pair-clause-meaning :
-    goal.from_code-compute-get-returns-then-is_pair-clause-meaning-goal
-from_code-compute-get-returns-then-is_pair-clause-meaning known =
-    let old = both known.args.r.old known.args.s.old in
-    let looked = both known.borrow-is_pair.new known.args.s.new in
-    let looks =
-      looks_then
-        ((simp known.end-r at (bridge.beside known.args.r.new known.is_vector.ensures.meaning)).0)
-        (rw known.if-is_pair.is at known.is_pair.ensures.meaning) in
-    bridge.but known.args.r.new (
-      simp known.end-r
-        (checked old (with_lowerer looked known.borrow-get-then-is_pair.new) known.args.it _ _ _ _
-            (looked_first (sees_less looks λ _ _ found. found.1) known.args.it _ _
-              (λ _ given. rw given.0.0)
-              (computes_pair_get looked known.args.it _ known.args.ty _
-                known.variable-variable.result _
-                (rw (known.is_pair.ensures.variables,
-                    (simp known.end-r at
-                      (bridge.beside known.args.r.new known.is_vector.ensures.variables)).0)
-                  ((simp known.end-r at
-                    (bridge.beside known.args.r.new known.variable-variable.ensures.is_listed)).0))
-                known.get-value-then-is_pair.ensures.meaning))
-            known.typed-then-is_pair.ensures.meaning,
+  | inr (inl way) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.load-value.ensures.same,
           refl))
-
-pub from_code-compute-get-returns-then-is_pair-clause-exists :
-    goal.from_code-compute-get-returns-then-is_pair-clause-exists-goal
-from_code-compute-get-returns-then-is_pair-clause-exists known = bridge.but known.args.r.new (
-    simp known.end-r
-      (grind_qf only
-          ((simp known.end-r at (bridge.beside known.args.r.new known.is_vector.ensures.exists)).0,
-            known.is_pair.ensures.exists, known.get-value-then-is_pair.ensures.exists,
-            known.typed-then-is_pair.ensures.exists),
-        refl))
-
-pub from_code-compute-get-returns-then-is_pair-clause-same :
-    goal.from_code-compute-get-returns-then-is_pair-clause-same-goal
-from_code-compute-get-returns-then-is_pair-clause-same known = bridge.but known.args.r.new (
-    simp known.end-r
-      (grind_qf only
-          ((simp known.end-r at (bridge.beside known.args.r.new known.is_vector.ensures.same)).0,
-            known.is_pair.ensures.same),
-        refl))
-
-pub from_code-compute-get-get-value-2-requires :
-    goal.from_code-compute-get-get-value-2-requires-goal
-from_code-compute-get-get-value-2-requires known = search bounds
-
-pub from_code-compute-get-returns-clause-meaning :
-    goal.from_code-compute-get-returns-clause-meaning-goal
-from_code-compute-get-returns-clause-meaning known =
-    let old = both known.args.r.old known.args.s.old in
-    let looked = both known.borrow-is_pair.new known.args.s.new in
-    let looks =
-      looks_then
-        (rw known.if-is_vector.is at (
-          (simp known.end-r at (bridge.beside known.args.r.new known.is_vector.ensures.meaning)).0))
-        (rw known.if-is_pair.is at known.is_pair.ensures.meaning) in
-    bridge.but known.args.r.new (
-      simp known.end-r
-        (checked old (with_lowerer looked known.borrow-get-2.new) known.args.it _ _ _ _
-            (looked_first looks known.args.it _ _ (λ _ given. rw given.0.0)
-              (computes_get looked known.args.it _ known.args.ty _ known.variable-variable.result _
-                (rw (known.is_pair.ensures.variables,
-                    (simp known.end-r at
-                      (bridge.beside known.args.r.new known.is_vector.ensures.variables)).0)
-                  ((simp known.end-r at
-                    (bridge.beside known.args.r.new known.variable-variable.ensures.is_listed)).0))
-                known.get-value-2.ensures.meaning))
-            known.typed-2.ensures.meaning,
+  | inr (inr (inl way)) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.binary-value.ensures.same,
           refl))
+  | inr (inr (inr (inl way))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.unary-value.ensures.same,
+          refl))
+  | inr (inr (inr (inr (inl way)))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.cast-value.ensures.same,
+          refl))
+  | inr (inr (inr (inr (inr (inl way))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.truncate-value.ensures.same,
+          refl))
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.addr-value.ensures.same,
+          refl))
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.with_addr-value.ensures.same,
+          refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.extract-value.ensures.same,
+          refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new known.borrow-ty-2.new
+            known.ty-ty.ensures.same known.args.r.new known.args.s.new known.args.position
+            way.variant_of-value.ensures.same,
+          refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new
+              known.borrow-ty-2.new known.ty-ty.ensures.same known.args.r.new known.args.s.new
+              known.args.position way.variant_at-value.ensures.same,
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new
+              known.borrow-ty-2.new known.ty-ty.ensures.same known.args.r.new known.args.s.new
+              known.args.position way.literal-value.ensures.same,
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new
+              known.borrow-ty-2.new known.ty-ty.ensures.same known.args.r.new known.args.s.new
+              known.args.position way.size_of-value.ensures.same,
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))) ↦
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new
+              known.borrow-ty-2.new known.ty-ty.ensures.same known.args.r.new known.args.s.new
+              known.args.position way.align_of-value.ensures.same,
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))))) ↦
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (passes_neither known.args.r.old known.args.s.old known.borrow-ty.new
+              known.borrow-ty-2.new known.ty-ty.ensures.same known.args.r.new known.args.s.new
+              known.args.position
+              (rw (way.const_value-value.ensures.same, way.end-s)
+                (keeps_all known.borrow-ty.new known.borrow-ty-2.new known.ty-ty.ensures.same.0.0)),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))))))))) ↦
+      elim way.match-op-2.branch [
+        | inl way_2 ↦ grind usual
+        | inr (inl way_2) ↦ grind usual
+        | inr (inr way_2) ↦ grind usual
+      ]
+]
 
-pub from_code-compute-get-returns-clause-exists :
-    goal.from_code-compute-get-returns-clause-exists-goal
-from_code-compute-get-returns-clause-exists known = bridge.but known.args.r.new (
-    simp known.end-r
-      (grind_qf only
-          ((simp known.end-r at (bridge.beside known.args.r.new known.is_vector.ensures.exists)).0,
-            known.is_pair.ensures.exists, known.get-value-2.ensures.exists,
-            known.typed-2.ensures.exists),
-        refl))
-
-pub from_code-compute-get-returns-clause-same : goal.from_code-compute-get-returns-clause-same-goal
-from_code-compute-get-returns-clause-same known = bridge.but known.args.r.new (
-    simp known.end-r
-      (grind_qf only
-          ((simp known.end-r at (bridge.beside known.args.r.new known.is_vector.ensures.same)).0,
-            known.is_pair.ensures.same),
-        refl))
+pub from_code-compute-compute-returns-clause-flows :
+    goal.from_code-compute-compute-returns-clause-flows-goal
+from_code-compute-compute-returns-clause-flows known = elim known.after-match-op.branch [
+  | inl way ↦ grind_qf
+  | inr (inl way) ↦ grind_qf
+  | inr (inr (inl way)) ↦ grind_qf
+  | inr (inr (inr (inl way))) ↦ grind_qf
+  | inr (inr (inr (inr (inl way)))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inl way))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))) ↦ grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))))) ↦
+      grind_qf
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))))))))) ↦
+      elim way.match-op-2.branch [
+        | inl way_2 ↦ grind_qf
+        | inr (inl way_2) ↦ grind_qf
+        | inr (inr way_2) ↦ grind_qf
+      ]
+]

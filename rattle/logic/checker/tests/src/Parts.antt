@@ -1,237 +1,204 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the checker accepts and refuses of a lent slice, its elements, and an enum that is taken apart.
-mod Parts {𝓁} where
+-- What the checker refuses of pinned variables, and of a receiver in place.
+
 from Prim.Native.Nat use suc, ℕ
-from RattleChecker.Checking {𝓁} use check_body
-from RattleChecker.Steps {𝓁} use
-    Step, Steps, Where, a_case, assign, begin_lifetime, behind_mut, binding, borrow,
-    break_invariant, copy_of, end_lifetime, end_releasing, guard_slice, in_field, in_local, indexed,
-    lend_slice, loaded, move_of, next, numbered, of_struct, of_variant, on_stack, read, release_of,
-    retire, return, shorten, state, take, unguard_slice, whole_part
-from RattleChecker.Tables {𝓁} use
-    LocalUse, Sequence, Tables, a_mut_slice, a_scratch, a_shared_slice, a_value, an_address,
-    data_type, kind, no_frame, opaque_type, scalar_info, scheme, sequence_type
-from RattleChecker.Tests use Table, one_item, refusal, split_at
-from RattleCheckerTests.Bytes {𝓁} use a_bool, a_byte, a_mut, byte_types
+from RattleChecker.Function {0} use check_method
+from RattleChecker.Steps {0} use
+    Step, Steps, Where, begin_lifetime, borrow, borrow_pinned, convert_pin, discard, drop_call,
+    drop_pin_field, drop_pinned, end_lifetime, in_field, in_local, literal, next, numbered,
+    of_struct, of_variant, on_stack, pass_on_pinned, pin_variable, reborrow_pinned, return, take,
+    unpin_emptied, with_pin
+from RattleChecker.Tables {0} use
+    Kind, Scheme, Tables, a_value, an_address, an_unpin, data_type, drop_info, kind, mut_type,
+    no_frame, opaque_type, pin_mut_info, pinned_info, pinned_with, scalar_info, scheme, with_pinning
+from RattleChecker.Tests use one_item, refusal, split_at
+from RattleDescriptions.Calls use in_place
 from RattleDescriptions.Heads use covariant
 use RattleLanguage.Syntax as Mir
 from RattleTrees.Tree use step
-from RattleTyping.Loans {𝓁} use Key, clean
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
 
-abbrev in_a_row : (after_first : ℕ) → List LocalUse → Table LocalUse
-in_a_row _ [] = one_item an_address
-in_a_row n (it ∷ rest) = split_at n (one_item it) (in_a_row (suc n) rest)
+abbrev a_byte : Kind
+a_byte = kind 1 []
 
--- Types 4 and 5 are `&mut [u8]` and `&[u8]`, and 6 is `Option<(&mut u8, &mut u8)>`, flattened.
--- Type 7 is a struct of that enum and a byte. Local 1 is a slice, and 2, 3 and 11 are a slice, the enum and
--- the struct on the stack. Local 12 is an index.
-abbrev tables : Tables
-tables =
-    let slice = λ (sequence : Sequence) (is_copy : Bool).
-      sequence_type sequence (scheme 1 []) none (cond is_copy [] [ 1 ])
-        (opaque_type (Mir.named 1) [ covariant ] is_copy) in
-    let uses : List LocalUse = [ a_value 0, a_value 4, an_address, an_address, a_value 4, a_value 5,
-      a_value 2, a_scratch Mir.usize, an_address, a_value 6, a_value 1, an_address, a_value 8,
-      an_address ] in
+abbrev tables : (is_unpin : Bool) → Tables
+tables is_unpin =
+    let byte = opaque_type (Mir.Ty.int Mir.u8) [] true in
     record {
-      types = byte_types ++ [ slice a_mut_slice false, slice a_shared_slice true,
-          record (data_type (opaque_type (Mir.named 2) [ covariant ] false) [ 1 ]
-            [ [], [ scheme 2 [ 1 ], scheme 2 [ 1 ] ] ] false) { released = [ [ 1 ] ] },
-          data_type (opaque_type (Mir.named 3) [ covariant ] false) [ 1 ]
-            [ [ scheme 6 [ 1 ], scheme 1 [] ] ] false,
-          scalar_info Mir.usize ];
-      callees = [];
-      local_count = 14;
-      locals = in_a_row 1 uses;
+      types = [ scalar_info Mir.Ty.bool, cond is_unpin (with_pinning an_unpin byte) byte,
+          mut_type [ covariant ] [ 1 ] (scheme 1 []),
+          pin_mut_info [ covariant ] (scheme 1 []) is_unpin, pinned_info [] 1 ];
+      callees = [ drop_info (Mir.function 1 []) (scheme 1 []) (scheme 0 []) ];
+      local_count = 5;
+      locals =
+          split_at 3 (one_item an_address)
+            (split_at 4 (one_item (a_value 1)) (one_item (a_value 0)));
       has_wide_words = false;
-      lifetime_count = 1;
+      lifetime_count = 0;
       dangling = [];
       first_retired_key = 100;
       fixed_keys = [];
       longest_path = 4;
       most_guards = 1;
-      bounds = [];
-      result = a_bool;
+      frame = no_frame;
       hands = [];
       starring = none;
-      frame = no_frame;
+      bounds = [];
+      result = kind 0 [];
     }
 
-abbrev verdict : Steps → Option ℕ
-verdict steps =
-    let full = λ (type : ℕ) (is_stored : Bool).
-      binding (kind type [ [ 1 ] ]) is_stored [ a_case [] clean ] in
-    let s = state [] [
-      (0, binding a_bool false [ a_case [] clean ]),
-      (1, full 4 false),
-      (2, full 4 true),
-      (3, full 6 true),
-      (11, full 7 true),
-      (12, binding (kind 8 []) false [ a_case [] clean ]),
-    ] in
-    refusal 0 (check_body tables (λ _. []) steps s)
+abbrev counting : (from : ℕ) → List Step → Steps
+counting from [] = numbered from (return (literal Mir.Ty.bool 0))
+counting from (step ∷ others) = numbered from (next step (counting (suc from) others))
 
-abbrev counting : (from : ℕ) → List Step → Steps → Steps
-counting from [] rest = numbered from rest
-counting from (step ∷ others) rest = numbered from (next step (counting (suc from) others rest))
+abbrev verdict : (is_unpin may_be_pinned : Bool) → List Step → Option ℕ
+verdict is_unpin may_be_pinned steps = refusal 0 (
+    check_method (tables is_unpin) (λ _. []) (in_place may_be_pinned) [ a_byte ] (counting 1 steps))
 
 abbrev straight : List Step → Option ℕ
-straight steps = verdict (counting 1 steps (return (copy_of 0)))
+straight = verdict false false
 
-abbrev lend : Where → Step
-lend w = lend_slice 4 (kind 4 [ [ 2, 1 ] ]) true 2 w 7 8
+abbrev receiver : Where
+receiver = on_stack 0 1 []
 
-abbrev show : Where → Step
-show w = lend_slice 5 (kind 5 [ [ 2, 1 ] ]) false 2 w 7 8
+abbrev pin_it : Step
+pin_it = with_pin (pin_variable 0 4)
 
-abbrev move_it : Step
-move_it = assign 4 (kind 4 [ [ 1 ] ]) (move_of 1)
+abbrev lend_it : Step
+lend_it = with_pin (borrow_pinned 1 (kind 3 [ [ 1 ] ]) 1 0)
 
-used_again : straight [ begin_lifetime 2, lend (in_local 1 []), end_lifetime 2, move_it ] ≡ none
+abbrev unpin_it : Step
+unpin_it = with_pin (convert_pin 1 (kind 2 [ [ 1 ] ]))
+
+abbrev drop_it : Step
+drop_it = with_pin (drop_pinned 0 1 (drop_call 2 4 0 []))
+
+lent_and_dropped : straight [ pin_it, begin_lifetime 1, lend_it, end_lifetime 1, drop_it ] ≡ none
+lent_and_dropped = refl
+
+never_dropped : straight [ pin_it ] ≡ some 2
+never_dropped = refl
+
+moved_while_pinned : straight [ pin_it, take 3 a_byte receiver ] ≡ some 2
+moved_while_pinned = refl
+
+dropped_while_lent :
+    straight [ pin_it, begin_lifetime 1, lend_it, drop_it, end_lifetime 1 ] ≡ some 4
+dropped_while_lent = refl
+
+dropped_twice : straight [ pin_it, drop_it, drop_it ] ≡ some 3
+dropped_twice = refl
+
+lent_unpinned : straight [ begin_lifetime 1, lend_it, end_lifetime 1 ] ≡ some 2
+lent_unpinned = refl
+
+abbrev unpinning : List Step
+unpinning = [ pin_it, begin_lifetime 1, lend_it, unpin_it, end_lifetime 1, drop_it ]
+
+only_if_unpin : (verdict true false unpinning ≡ none) × (straight unpinning ≡ some 4)
+only_if_unpin = (refl, refl)
+
+-- ---- Reborrows
+
+abbrev reborrowed : (region : List ℕ) → List Step → Option ℕ
+reborrowed region meanwhile = straight (
+    [ pin_it, begin_lifetime 1, lend_it, begin_lifetime 2,
+      with_pin (reborrow_pinned 2 (kind 3 [ region ]) 2 (in_local 1 []) 1) ]
+    ++ meanwhile
+    ++ [ end_lifetime 1, discard 2, drop_it ])
+
+abbrev pass_it_on : Step
+pass_it_on = with_pin (pass_on_pinned 2 (kind 3 [ [ 1 ] ]) 1)
+
+used_again : reborrowed [ 1, 2 ] [ end_lifetime 2, pass_it_on ] ≡ none
 used_again = refl
 
-used_while_lent : straight [ begin_lifetime 2, lend (in_local 1 []), move_it ] ≡ some 3
-used_while_lent = refl
+used_while_reborrowed : reborrowed [ 1, 2 ] [ pass_it_on, end_lifetime 2 ] ≡ some 6
+used_while_reborrowed = refl
 
-shared_twice :
-    straight [ begin_lifetime 2, show (on_stack 2 4 []), show (on_stack 2 4 []), end_lifetime 2 ]
-    ≡ none
-shared_twice = refl
+reborrowed_for_longer : reborrowed [ 2 ] [ end_lifetime 2 ] ≡ some 5
+reborrowed_for_longer = refl
 
-lent_while_shared :
-    straight [ begin_lifetime 2, show (on_stack 2 4 []), lend (on_stack 2 4 []) ] ≡ some 3
-lent_while_shared = refl
+-- ---- The receiver
 
--- ---- All of its elements have the same loans.
+may_be_pinned : (verdict true true [] ≡ none) × (verdict false true [] ≡ some 0)
+may_be_pinned = (refl, refl)
 
-abbrev element_at : (index : ℕ) → Where
-element_at index = in_local 1 [ indexed (some (7, 8)) index 1 (some 13) ]
+lent_for_good : straight [ borrow 1 (kind 2 [ [] ]) 0 receiver ] ≡ some 2
+lent_for_good = refl
 
-abbrev read_one : Step
-read_one = read 10 a_byte (element_at 12)
+-- ---- Fields
 
-abbrev lend_one : List Step
-lend_one = [ begin_lifetime 2, borrow 6 (a_mut [ 2, 1 ]) 2 (element_at 12) ]
+-- The receiver has these variants, and the first field of the first is a `pin` field.
+abbrev with_variants : (variants : List (List Scheme)) → List Step → Option ℕ
+with_variants variants steps =
+    let it = data_type (opaque_type Mir.non_null [] false) [] variants false in
+    let P = record (tables false) {
+      types = (tables false).types ++ [ it, with_pinning (pinned_with 5 [ (0, 0) ]) it ];
+    } in
+    refusal 0 (check_method P (λ _. []) (in_place true) [ kind 6 [] ] (counting 1 steps))
 
-abbrev break_one : List Step
-break_one = [ guard_slice [] (in_local 1 []), break_invariant (element_at 12) ]
+-- It is a struct of two bytes.
+abbrev in_pieces : List Step → Option ℕ
+in_pieces = with_variants [ [ scheme 1 [], scheme 1 [] ] ]
 
-one_is_back : straight (lend_one ++ [ end_lifetime 2, read_one, move_it ]) ≡ none
-one_is_back = refl
+abbrev field : ℕ → Where
+field i = on_stack 0 6 [ in_field (of_struct i) ]
 
-one_is_lent : straight (lend_one ++ [ read_one ]) ≡ some 3
-one_is_lent = refl
+abbrev drop_first : Step
+drop_first = with_pin (drop_pin_field (field 0) (drop_call 2 4 0 []))
 
-not_an_index : straight [ read 10 a_byte (element_at 0) ] ≡ some 1
-not_an_index = refl
+abbrev give_back : Step
+give_back = with_pin (unpin_emptied 0 5 none)
 
-broken_with_no_guard : straight [ break_invariant (element_at 12) ] ≡ some 1
-broken_with_no_guard = refl
+taken_apart : in_pieces [ take 3 a_byte (field 1), drop_first, give_back ] ≡ none
+taken_apart = refl
 
-unguarded_while_broken : straight (break_one ++ [ unguard_slice [] (in_local 1 []) ]) ≡ some 3
-unguarded_while_broken = refl
+pin_field_moved : in_pieces [ take 3 a_byte (field 0) ] ≡ some 1
+pin_field_moved = refl
 
-returned_while_broken : straight break_one ≡ some 3
-returned_while_broken = refl
+lent_as_mut :
+    let lend = λ (i : ℕ). [ begin_lifetime 1, borrow 1 (kind 2 [ [ 1 ] ]) 1 (field i),
+      end_lifetime 1, drop_first, give_back ] in
+    (in_pieces (lend 0) ≡ some 2) × (in_pieces (lend 1) ≡ none)
+lent_as_mut = (refl, refl)
 
--- ---- Unpacking needs no step: each field has its own loans, and its variant is a goal.
+pin_field_forgotten : in_pieces [ give_back ] ≡ some 1
+pin_field_forgotten = refl
 
-abbrev take_field : (index : ℕ) → Step
-take_field index = take 6 (a_mut [ 1 ]) (on_stack 3 6 [ in_field (of_variant 1 index) ])
+pin_field_dropped_twice : in_pieces [ drop_first, drop_first ] ≡ some 2
+pin_field_dropped_twice = refl
 
-both_fields : straight [ take_field 0, take_field 1 ] ≡ none
-both_fields = refl
+-- ---- Variants
 
-one_field_twice : straight [ take_field 1, take_field 1 ] ≡ some 2
-one_field_twice = refl
+abbrev in_an_enum : List Step → Option ℕ
+in_an_enum = with_variants [ [ scheme 1 [] ], [ scheme 1 [] ] ]
 
--- ---- A variable outlasts a lifetime in its type. Taking it stands in for dropping it.
+abbrev payload : (variant : ℕ) → Where
+payload k = on_stack 0 6 [ in_field (of_variant k 0) ]
 
-abbrev lent_behind : List Step
-lent_behind = [ begin_lifetime 2, shorten 3 [ [ 2, 1 ] ],
-    borrow 6 (a_mut [ 2, 1 ]) 2
-      (on_stack 3 6 [ in_field (of_variant 1 0), loaded 8, behind_mut 1 ]) ]
+abbrev give_back_as : (variant : ℕ) → Step
+give_back_as k = with_pin (unpin_emptied 0 5 (some k))
 
-abbrev with_a_key : List Step
-with_a_key = [ begin_lifetime 2, shorten 3 [ [ 2, 1 ] ] ]
+abbrev drop_payload : Step
+drop_payload = with_pin (drop_pin_field (payload 0) (drop_call 2 4 0 []))
 
-abbrev take_at : Key → Step
-take_at key = take 9 (kind 6 [ [ key, 1 ] ]) (on_stack 3 6 [])
+each_variant_emptied :
+    (in_an_enum [ drop_payload, give_back_as 0 ] ≡ none)
+    × (in_an_enum [ take 3 a_byte (payload 1), give_back_as 1 ] ≡ none)
+each_variant_emptied = (refl, refl)
 
-abbrev retire_it : Step
-retire_it = retire 3 2 tables.first_retired_key
+pinned_payload_moved : in_an_enum [ take 3 a_byte (payload 0) ] ≡ some 1
+pinned_payload_moved = refl
 
-abbrev again : List Step
-again = [ end_lifetime 2, begin_lifetime 2, end_lifetime 2 ]
+pinned_payload_forgotten : in_an_enum [ give_back_as 0 ] ≡ some 1
+pinned_payload_forgotten = refl
 
-after_its_lifetime : straight (with_a_key ++ [ end_lifetime 2, take_at 2 ]) ≡ some 4
-after_its_lifetime = refl
-
-retired : straight (with_a_key ++ retire_it ∷ again ++ [ take_at tables.first_retired_key ]) ≡ none
-retired = refl
-
-released_and_retired :
-    straight (
-      with_a_key
-      ++ [ end_releasing 2 [ release_of 3 [ whole_part [] 6 0 ] tables.first_retired_key ],
-          begin_lifetime 2, end_lifetime 2, take_at tables.first_retired_key ])
-    ≡ none
-released_and_retired = refl
-
-retired_while_lent : straight (lent_behind ++ [ retire_it ]) ≡ some 4
-retired_while_lent = refl
-
-behind_a_retired_one :
-    straight (
-      with_a_key ++ [ retire_it,
-        read 10 a_byte (on_stack 3 6 [ in_field (of_variant 1 0), loaded 8, behind_mut 1 ]) ])
-    ≡ some 4
-behind_a_retired_one = refl
-
-behind_a_live_one :
-    straight (
-      with_a_key
-      ++ [ read 10 a_byte (on_stack 3 6 [ in_field (of_variant 1 0), loaded 8, behind_mut 1 ]),
-          end_lifetime 2 ])
-    ≡ none
-behind_a_live_one = refl
-
-key_begins_again : straight (with_a_key ++ again) ≡ none
-key_begins_again = refl
-
-emptied_by_that : straight (with_a_key ++ [ end_lifetime 2, begin_lifetime 2, take_at 2 ]) ≡ some 5
-emptied_by_that = refl
-
--- ---- The same, while another of its fields is lent.
-
-abbrev field_of_struct : (index : ℕ) → Where
-field_of_struct index = on_stack 11 7 [ in_field (of_struct index) ]
-
-abbrev byte_lent : List Step
-byte_lent = [ begin_lifetime 2, shorten 11 [ [ 2, 1 ] ], begin_lifetime 3,
-    borrow 6 (a_mut [ 3 ]) 3 (field_of_struct 1) ]
-
-abbrev release_enum : Step
-release_enum =
-    end_releasing 2
-      [ release_of 11 [ whole_part (field_of_struct 0).path 6 0 ] tables.first_retired_key ]
-
-released_beside_a_loan :
-    straight (byte_lent ++ [ release_enum, end_lifetime 3, read 10 a_byte (field_of_struct 1) ])
-    ≡ none
-released_beside_a_loan = refl
-
-that_loan_stays :
-    straight (byte_lent ++ [ release_enum, read 10 a_byte (field_of_struct 1) ]) ≡ some 6
-that_loan_stays = refl
-
-released_after_a_move :
-    straight (byte_lent ++ [ take 9 (kind 6 [ [ 2, 1 ] ]) (field_of_struct 0), release_enum ])
-    ≡ some 6
-released_after_a_move = refl
+-- With none named, no goal would ask which it is.
+variant_unnamed : in_an_enum [ drop_payload, give_back ] ≡ some 2
+variant_unnamed = refl

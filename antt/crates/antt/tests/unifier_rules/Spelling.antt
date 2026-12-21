@@ -1,567 +1,1822 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- How a solution is written. All are admitted; SPELLING.txt has their terms.
+-- A short constructor is the function of its signature, whichever comes first, it or what tells the type.
 from unify.Base use ℕ, zero, suc, Bool, true, false, List, nil, cons, Vec, vnil, vcons, Ring, here, round, Quo, cls, glue, One, one, Two, two, Pair, pair, Pt, Sig, U, Line, K, idn, idm, s, pred, nil_or, dbl, add, cond, and, len, app, take, get_or, vlen, wind, F, T, Drops, D, d, first, both, at, feed, through, glued, to_unit, pick, ph, shut, shut_id, shut_s, shut_l, ax, idf, id0, drop0, apply
 
-w : (A : Type 0) (a b : A) → Id A a b → ℕ
-w A a b e = zero
+data Xi : ℕ → Type 0 where
+  xc : {n : ℕ} → ℕ → Xi n
+  xk : ℕ → {n : ℕ} → ℕ → Xi n
 
-wx : (A : Type 0) (a : A) (b : ℕ → A) → ((x : ℕ) → Id A a (b x)) → ℕ
-wx A a b e = zero
-
-wf : (f g : ℕ → ℕ) → ((x : ℕ) → Id ℕ (f x) (g x)) → ℕ
-wf f g e = zero
-
-wp : (p : Pt) (a b : ℕ) → Id ℕ p.x a → Id ℕ p.y b → ℕ
-wp p a b e k = zero
-
-wl : (l : List ℕ) (n : ℕ) → Id ℕ (len l) n → ℕ
-wl l n e = zero
-
-wg : (f : ℕ → List ℕ) (g : ℕ → List ℕ) → ((x : ℕ) → Id ℕ (len (f x)) (len (g x))) → ℕ
-wg f g e = zero
-
-wi : (a : ℕ) (k : ℕ → ℕ) (b : ℕ) → Id ℕ (k a) b → ℕ
-wi a k b e = zero
-
-wq : (a b : ℕ) → Path ℕ a b → ℕ
-wq a b p = zero
-
-wd : (a : ℕ) (q : (i : 𝕀) → ℕ) → ((i : 𝕀) → Id ℕ a (q i)) → ℕ
-wd a q e = zero
-
-abbrev Box : ℕ → Type 0
-Box n = Vec ℕ (suc n)
-
-abbrev Nat : Type 0
-Nat = ℕ
-
-abbrev origin : ℕ → Pt
-origin n = record { x = n; y = dbl n }
-
-abbrev id_pt : Pt → Pt
-id_pt p = p
-
-abbrev twice : ℕ → ℕ
-twice n = add n n
-
-abbrev late_id : ℕ → ℕ
-late_id a = a
-
-on_box : {n : ℕ} → Box n → ℕ
-on_box v = zero
-
-on_vec : {n : ℕ} → Vec ℕ n → ℕ
-on_vec v = zero
-
-mk : {A : Type 0} → A → List A
-mk a = nil
-
-two_of : {A : Type 0} → A → A → ℕ
-two_of a b = zero
-
-map : {A B : Type 0} → (A → B) → List A → List B
-map f l = nil
-
-wrap : ℕ → (ℕ → ℕ) → ℕ
-wrap a g = a
-
-abbrev iter : ℕ → ℕ → ℕ
-iter zero m = m
-iter (suc n) m = wrap m (iter n)
-
-record Sg : Type 1 where
-  Op : Type 0
-  Ans : Op → Type 0
+infixl 6 ◌⊳◌
+data Xj : ℕ → Type 0 where
+  ◌⊳◌ : {n : ℕ} → ℕ → ℕ → Xj n
 
 data Or (A B : Type 0) : Type 0 where
   inl : A → Or A B
   inr : B → Or A B
 
-data Tr (E : Sg) (A : Type 0) : Type 0 where
-  tr0 : Tr E A
+data Ty0 (A : Type 0) : Type 0 where
+  ty0 : Ty0 A
 
-trig : {E : Sg} (o : E.Op) → Tr E (E.Ans o)
-trig o = tr0
+mk_ty : (A : Type 0) → Ty0 A
+mk_ty A = ty0
 
-then : {E : Sg} {A B : Type 0} → Tr E A → (A → Tr E B) → Tr E B
-then x f = tr0
+f_xc_dep_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_xc_dep_v_con_imp G x y = zero
 
-either : {A : Type 0} → Bool → A → A → A
-either b x y = x
+f_xc_dep_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_xc_dep_v_con_blank G A x y = zero
 
-abbrev S0 : Sg
-S0 = record { Op = Or Bool Bool; Ans = λ _. ℕ }
+f_xc_dep_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_xc_dep_v_told_imp G x y = zero
 
-other : Tr S0 ℕ
-other = tr0
+f_xc_dep_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_xc_dep_v_told_blank G A x y = zero
 
-record Bx (A : Type 0) : Type 0 where
-  un : A
+f_xc_dep_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G ((m : ℕ) → Xi m)) → ℕ
+f_xc_dep_l_con_imp G x y = zero
 
-abbrev all : {A : Type 0} {B : A → Type 0} → ((a : A) → Bx (B a)) → Bx ((a : A) → B a)
-all f = record { un = λ a. (f a).un }
+f_xc_dep_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G ((m : ℕ) → Xi m)) → ℕ
+f_xc_dep_l_con_blank G A x y = zero
 
-abbrev Tw : Type 0 → ℕ → Type 0
-Tw A zero = A
-Tw A (suc n) = ℕ → Tw A n
+f_xc_dep_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G ((m : ℕ) → Xi m)) → (A) → ℕ
+f_xc_dep_l_told_imp G x y = zero
 
-one_of : (n : ℕ) → Bx (Tw ℕ n)
-one_of zero = record { un = zero }
-one_of (suc n) = record { un = λ i. (one_of n).un }
+f_xc_dep_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G ((m : ℕ) → Xi m)) → (A) → ℕ
+f_xc_dep_l_told_blank G A x y = zero
 
-abbrev In : ℕ → List ℕ → Type 0
-In y nil = ⊥
-In y (cons z l) = Or (Id ℕ y z) (In y l)
+f_xc_dep_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_xc_dep_k_con_imp G x y = zero
 
-cases : {A B C : Type 0} → (A → C) → (B → C) → Or A B → C
-cases f g (inl a) = f a
-cases f g (inr b) = g b
+f_xc_dep_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_xc_dep_k_con_blank G A x y = zero
 
-uses : (y : ℕ) (l : List ℕ) → In y l → ℕ
-uses y l h = zero
+f_xc_dep_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_xc_dep_k_told_imp G x y = zero
 
-trans : {a b c : Bool} → Path Bool a b → Path Bool b c → Path Bool a c
-trans {a} p q = λ i. hcom 0 1 (p i) [ i = 0 ↦ _. a | i = 1 ↦ k. q k ]
+f_xc_dep_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_xc_dep_k_told_blank G A x y = zero
 
-stays : (c : Bool) → Path Bool c c
-stays c = λ i. c
+f_xc_dep_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A ((m : ℕ) → Xi m)) → ℕ
+f_xc_dep_i_con_imp G x y = zero
 
-abbrev Ns : Type 0
-Ns = List ℕ
+f_xc_dep_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A ((m : ℕ) → Xi m)) → ℕ
+f_xc_dep_i_con_blank G A x y = zero
 
-record Found (A : Type 0) : Type 0 where
-  it : A
+f_xc_dep_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A ((m : ℕ) → Xi m)) → (A) → ℕ
+f_xc_dep_i_told_imp G x y = zero
 
-put : {A : Type 0} → A → Found A
-put a = record { it = a }
+f_xc_dep_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A ((m : ℕ) → Xi m)) → (A) → ℕ
+f_xc_dep_i_told_blank G A x y = zero
 
-on : {A B : Type 0} → (A → B) → A → B
-on f a = f a
+f_xc_dep_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_xc_dep_u_con_imp G x y = zero
 
-settled : (n : ℕ) → Path ℕ (idn n) (idn n)
-settled n = λ i. n
+f_xc_dep_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_xc_dep_u_con_blank G A x y = zero
 
-same_ends : {a b : ℕ} → Path ℕ a b → Path ℕ a b
-same_ends p = p
+f_xc_dep_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_xc_dep_u_told_imp G x y = zero
 
-both_of : {A : Type 0} → A × A → A × A → ℕ
-both_of p q = zero
+f_xc_dep_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_xc_dep_u_told_blank G A x y = zero
 
-fam_of : (P : ℕ → Type 0) → ((i : ℕ) → P i) → (A : Type 0) → Id (Type 0) A (P zero) → ℕ
-fam_of P f A e = zero
+f_xc_plain_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_xc_plain_v_con_imp G x y = zero
 
-abbrev pred2 : ℕ → ℕ
-pred2 zero = zero
-pred2 (suc k) = k
+f_xc_plain_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_xc_plain_v_con_blank G A x y = zero
 
-data At1 (n : ℕ) : Type 0 where
-  at1 : At1 n
+f_xc_plain_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_xc_plain_v_told_imp G x y = zero
 
-three : (x : ℕ) → At1 (dbl x) → At1 x → ℕ
-three x a b = zero
+f_xc_plain_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_xc_plain_v_told_blank G A x y = zero
 
-three_p : (p : Pt) → At1 p.x → At1 p.y → Id Pt p p → ℕ
-three_p p a b e = zero
+f_xc_plain_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G (ℕ → Xi 1)) → ℕ
+f_xc_plain_l_con_imp G x y = zero
 
-three_n : (x : ℕ) → ((y : ℕ) → At1 x → At1 (K x y) → ℕ) → At1 x → ℕ
-three_n x a b = zero
+f_xc_plain_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G (ℕ → Xi 1)) → ℕ
+f_xc_plain_l_con_blank G A x y = zero
 
-abbrev Mn : Type 0
-Mn = List ℕ
+f_xc_plain_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G (ℕ → Xi 1)) → (A) → ℕ
+f_xc_plain_l_told_imp G x y = zero
 
-look : Mn → ℕ
-look l = zero
+f_xc_plain_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G (ℕ → Xi 1)) → (A) → ℕ
+f_xc_plain_l_told_blank G A x y = zero
 
-by_case : {A : Type 0} → Bool → (U → A) → (U → A) → A
-by_case b f g = f tt
+f_xc_plain_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_xc_plain_k_con_imp G x y = zero
 
-wrap1 : {A : Type 0} → Bool → A → Found A
-wrap1 b a = record { it = a }
+f_xc_plain_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_xc_plain_k_con_blank G A x y = zero
 
-ap0 : {A B : Type 0} (f : A → B) {x y : A} → Path A x y → Path B (f x) (f y)
-ap0 f p = λ i. f (p i)
+f_xc_plain_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_xc_plain_k_told_imp G x y = zero
 
-abbrev Eq2 : ℕ → ℕ → Type 0
-Eq2 a b = Path ℕ a b
+f_xc_plain_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_xc_plain_k_told_blank G A x y = zero
 
-abbrev rfl2 : {a : ℕ} → Eq2 a a
-rfl2 {a} = λ _. a
+f_xc_plain_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A (ℕ → Xi 1)) → ℕ
+f_xc_plain_i_con_imp G x y = zero
 
-takes : Eq2 (dbl 1) 2 → ℕ
-takes e = zero
+f_xc_plain_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A (ℕ → Xi 1)) → ℕ
+f_xc_plain_i_con_blank G A x y = zero
 
-owed : (n : ℕ) → At1 n → At1 (idn n)
-owed n w = at1
+f_xc_plain_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A (ℕ → Xi 1)) → (A) → ℕ
+f_xc_plain_i_told_imp G x y = zero
 
-nonzero : {n : ℕ} → (Eq2 n zero → ⊥) → At1 n
-nonzero h = at1
+f_xc_plain_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A (ℕ → Xi 1)) → (A) → ℕ
+f_xc_plain_i_told_blank G A x y = zero
 
-data Acc (R : ℕ → ℕ → Type 0) (x : ℕ) : Type 0 where
-  acc : Acc R x
+f_xc_plain_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_xc_plain_u_con_imp G x y = zero
 
-abbrev Wf : (ℕ → ℕ → Type 0) → Type 0
-Wf R = (x : ℕ) → Acc R x
+f_xc_plain_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_xc_plain_u_con_blank G A x y = zero
 
-truth : {R : ℕ → ℕ → Type 0} → Wf R → ℕ
-truth w = zero
+f_xc_plain_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_xc_plain_u_told_imp G x y = zero
 
+f_xc_plain_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_xc_plain_u_told_blank G A x y = zero
+
+f_inl_dep_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_inl_dep_v_con_imp G x y = zero
+
+f_inl_dep_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_inl_dep_v_con_blank G A x y = zero
+
+f_inl_dep_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_inl_dep_v_told_imp G x y = zero
+
+f_inl_dep_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_inl_dep_v_told_blank G A x y = zero
+
+f_inl_dep_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G ((m : ℕ) → Or ℕ (Vec ℕ m))) → ℕ
+f_inl_dep_l_con_imp G x y = zero
+
+f_inl_dep_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G ((m : ℕ) → Or ℕ (Vec ℕ m))) → ℕ
+f_inl_dep_l_con_blank G A x y = zero
+
+f_inl_dep_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G ((m : ℕ) → Or ℕ (Vec ℕ m))) → (A) → ℕ
+f_inl_dep_l_told_imp G x y = zero
+
+f_inl_dep_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G ((m : ℕ) → Or ℕ (Vec ℕ m))) → (A) → ℕ
+f_inl_dep_l_told_blank G A x y = zero
+
+f_inl_dep_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_inl_dep_k_con_imp G x y = zero
+
+f_inl_dep_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_inl_dep_k_con_blank G A x y = zero
+
+f_inl_dep_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_inl_dep_k_told_imp G x y = zero
+
+f_inl_dep_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_inl_dep_k_told_blank G A x y = zero
+
+f_inl_dep_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A ((m : ℕ) → Or ℕ (Vec ℕ m))) → ℕ
+f_inl_dep_i_con_imp G x y = zero
+
+f_inl_dep_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A ((m : ℕ) → Or ℕ (Vec ℕ m))) → ℕ
+f_inl_dep_i_con_blank G A x y = zero
+
+f_inl_dep_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A ((m : ℕ) → Or ℕ (Vec ℕ m))) → (A) → ℕ
+f_inl_dep_i_told_imp G x y = zero
+
+f_inl_dep_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A ((m : ℕ) → Or ℕ (Vec ℕ m))) → (A) → ℕ
+f_inl_dep_i_told_blank G A x y = zero
+
+f_inl_dep_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_inl_dep_u_con_imp G x y = zero
+
+f_inl_dep_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_inl_dep_u_con_blank G A x y = zero
+
+f_inl_dep_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_inl_dep_u_told_imp G x y = zero
+
+f_inl_dep_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_inl_dep_u_told_blank G A x y = zero
+
+f_inl_plain_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_inl_plain_v_con_imp G x y = zero
+
+f_inl_plain_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_inl_plain_v_con_blank G A x y = zero
+
+f_inl_plain_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_inl_plain_v_told_imp G x y = zero
+
+f_inl_plain_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_inl_plain_v_told_blank G A x y = zero
+
+f_inl_plain_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G (ℕ → Or ℕ Bool)) → ℕ
+f_inl_plain_l_con_imp G x y = zero
+
+f_inl_plain_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G (ℕ → Or ℕ Bool)) → ℕ
+f_inl_plain_l_con_blank G A x y = zero
+
+f_inl_plain_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G (ℕ → Or ℕ Bool)) → (A) → ℕ
+f_inl_plain_l_told_imp G x y = zero
+
+f_inl_plain_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G (ℕ → Or ℕ Bool)) → (A) → ℕ
+f_inl_plain_l_told_blank G A x y = zero
+
+f_inl_plain_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_inl_plain_k_con_imp G x y = zero
+
+f_inl_plain_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_inl_plain_k_con_blank G A x y = zero
+
+f_inl_plain_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_inl_plain_k_told_imp G x y = zero
+
+f_inl_plain_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_inl_plain_k_told_blank G A x y = zero
+
+f_inl_plain_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A (ℕ → Or ℕ Bool)) → ℕ
+f_inl_plain_i_con_imp G x y = zero
+
+f_inl_plain_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A (ℕ → Or ℕ Bool)) → ℕ
+f_inl_plain_i_con_blank G A x y = zero
+
+f_inl_plain_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A (ℕ → Or ℕ Bool)) → (A) → ℕ
+f_inl_plain_i_told_imp G x y = zero
+
+f_inl_plain_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A (ℕ → Or ℕ Bool)) → (A) → ℕ
+f_inl_plain_i_told_blank G A x y = zero
+
+f_inl_plain_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_inl_plain_u_con_imp G x y = zero
+
+f_inl_plain_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_inl_plain_u_con_blank G A x y = zero
+
+f_inl_plain_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_inl_plain_u_told_imp G x y = zero
+
+f_inl_plain_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_inl_plain_u_told_blank G A x y = zero
+
+f_sec_dep_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_sec_dep_v_con_imp G x y = zero
+
+f_sec_dep_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_sec_dep_v_con_blank G A x y = zero
+
+f_sec_dep_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_sec_dep_v_told_imp G x y = zero
+
+f_sec_dep_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_sec_dep_v_told_blank G A x y = zero
+
+f_sec_dep_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G ((m : ℕ) → Xj m)) → ℕ
+f_sec_dep_l_con_imp G x y = zero
+
+f_sec_dep_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G ((m : ℕ) → Xj m)) → ℕ
+f_sec_dep_l_con_blank G A x y = zero
+
+f_sec_dep_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G ((m : ℕ) → Xj m)) → (A) → ℕ
+f_sec_dep_l_told_imp G x y = zero
+
+f_sec_dep_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G ((m : ℕ) → Xj m)) → (A) → ℕ
+f_sec_dep_l_told_blank G A x y = zero
+
+f_sec_dep_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_sec_dep_k_con_imp G x y = zero
+
+f_sec_dep_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_sec_dep_k_con_blank G A x y = zero
+
+f_sec_dep_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_sec_dep_k_told_imp G x y = zero
+
+f_sec_dep_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_sec_dep_k_told_blank G A x y = zero
+
+f_sec_dep_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A ((m : ℕ) → Xj m)) → ℕ
+f_sec_dep_i_con_imp G x y = zero
+
+f_sec_dep_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A ((m : ℕ) → Xj m)) → ℕ
+f_sec_dep_i_con_blank G A x y = zero
+
+f_sec_dep_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A ((m : ℕ) → Xj m)) → (A) → ℕ
+f_sec_dep_i_told_imp G x y = zero
+
+f_sec_dep_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A ((m : ℕ) → Xj m)) → (A) → ℕ
+f_sec_dep_i_told_blank G A x y = zero
+
+f_sec_dep_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_sec_dep_u_con_imp G x y = zero
+
+f_sec_dep_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_sec_dep_u_con_blank G A x y = zero
+
+f_sec_dep_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_sec_dep_u_told_imp G x y = zero
+
+f_sec_dep_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_sec_dep_u_told_blank G A x y = zero
+
+f_sec_plain_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_sec_plain_v_con_imp G x y = zero
+
+f_sec_plain_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_sec_plain_v_con_blank G A x y = zero
+
+f_sec_plain_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_sec_plain_v_told_imp G x y = zero
+
+f_sec_plain_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_sec_plain_v_told_blank G A x y = zero
+
+f_sec_plain_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G (ℕ → Xj 1)) → ℕ
+f_sec_plain_l_con_imp G x y = zero
+
+f_sec_plain_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G (ℕ → Xj 1)) → ℕ
+f_sec_plain_l_con_blank G A x y = zero
+
+f_sec_plain_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G (ℕ → Xj 1)) → (A) → ℕ
+f_sec_plain_l_told_imp G x y = zero
+
+f_sec_plain_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G (ℕ → Xj 1)) → (A) → ℕ
+f_sec_plain_l_told_blank G A x y = zero
+
+f_sec_plain_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_sec_plain_k_con_imp G x y = zero
+
+f_sec_plain_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_sec_plain_k_con_blank G A x y = zero
+
+f_sec_plain_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_sec_plain_k_told_imp G x y = zero
+
+f_sec_plain_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_sec_plain_k_told_blank G A x y = zero
+
+f_sec_plain_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A (ℕ → Xj 1)) → ℕ
+f_sec_plain_i_con_imp G x y = zero
+
+f_sec_plain_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A (ℕ → Xj 1)) → ℕ
+f_sec_plain_i_con_blank G A x y = zero
+
+f_sec_plain_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A (ℕ → Xj 1)) → (A) → ℕ
+f_sec_plain_i_told_imp G x y = zero
+
+f_sec_plain_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A (ℕ → Xj 1)) → (A) → ℕ
+f_sec_plain_i_told_blank G A x y = zero
+
+f_sec_plain_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_sec_plain_u_con_imp G x y = zero
+
+f_sec_plain_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_sec_plain_u_con_blank G A x y = zero
+
+f_sec_plain_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_sec_plain_u_told_imp G x y = zero
+
+f_sec_plain_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_sec_plain_u_told_blank G A x y = zero
+
+f_part_dep_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_part_dep_v_con_imp G x y = zero
+
+f_part_dep_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_part_dep_v_con_blank G A x y = zero
+
+f_part_dep_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_part_dep_v_told_imp G x y = zero
+
+f_part_dep_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_part_dep_v_told_blank G A x y = zero
+
+f_part_dep_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G ((m : ℕ) → Xi m)) → ℕ
+f_part_dep_l_con_imp G x y = zero
+
+f_part_dep_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G ((m : ℕ) → Xi m)) → ℕ
+f_part_dep_l_con_blank G A x y = zero
+
+f_part_dep_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G ((m : ℕ) → Xi m)) → (A) → ℕ
+f_part_dep_l_told_imp G x y = zero
+
+f_part_dep_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G ((m : ℕ) → Xi m)) → (A) → ℕ
+f_part_dep_l_told_blank G A x y = zero
+
+f_part_dep_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_part_dep_k_con_imp G x y = zero
+
+f_part_dep_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_part_dep_k_con_blank G A x y = zero
+
+f_part_dep_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_part_dep_k_told_imp G x y = zero
+
+f_part_dep_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_part_dep_k_told_blank G A x y = zero
+
+f_part_dep_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A ((m : ℕ) → Xi m)) → ℕ
+f_part_dep_i_con_imp G x y = zero
+
+f_part_dep_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A ((m : ℕ) → Xi m)) → ℕ
+f_part_dep_i_con_blank G A x y = zero
+
+f_part_dep_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A ((m : ℕ) → Xi m)) → (A) → ℕ
+f_part_dep_i_told_imp G x y = zero
+
+f_part_dep_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A ((m : ℕ) → Xi m)) → (A) → ℕ
+f_part_dep_i_told_blank G A x y = zero
+
+f_part_dep_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_part_dep_u_con_imp G x y = zero
+
+f_part_dep_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_part_dep_u_con_blank G A x y = zero
+
+f_part_dep_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_part_dep_u_told_imp G x y = zero
+
+f_part_dep_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_part_dep_u_told_blank G A x y = zero
+
+f_part_plain_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_part_plain_v_con_imp G x y = zero
+
+f_part_plain_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_part_plain_v_con_blank G A x y = zero
+
+f_part_plain_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_part_plain_v_told_imp G x y = zero
+
+f_part_plain_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_part_plain_v_told_blank G A x y = zero
+
+f_part_plain_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G (ℕ → Xi 1)) → ℕ
+f_part_plain_l_con_imp G x y = zero
+
+f_part_plain_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G (ℕ → Xi 1)) → ℕ
+f_part_plain_l_con_blank G A x y = zero
+
+f_part_plain_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G (ℕ → Xi 1)) → (A) → ℕ
+f_part_plain_l_told_imp G x y = zero
+
+f_part_plain_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G (ℕ → Xi 1)) → (A) → ℕ
+f_part_plain_l_told_blank G A x y = zero
+
+f_part_plain_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_part_plain_k_con_imp G x y = zero
+
+f_part_plain_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_part_plain_k_con_blank G A x y = zero
+
+f_part_plain_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_part_plain_k_told_imp G x y = zero
+
+f_part_plain_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_part_plain_k_told_blank G A x y = zero
+
+f_part_plain_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A (ℕ → Xi 1)) → ℕ
+f_part_plain_i_con_imp G x y = zero
+
+f_part_plain_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A (ℕ → Xi 1)) → ℕ
+f_part_plain_i_con_blank G A x y = zero
+
+f_part_plain_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A (ℕ → Xi 1)) → (A) → ℕ
+f_part_plain_i_told_imp G x y = zero
+
+f_part_plain_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A (ℕ → Xi 1)) → (A) → ℕ
+f_part_plain_i_told_blank G A x y = zero
+
+f_part_plain_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_part_plain_u_con_imp G x y = zero
+
+f_part_plain_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_part_plain_u_con_blank G A x y = zero
+
+f_part_plain_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_part_plain_u_told_imp G x y = zero
+
+f_part_plain_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_part_plain_u_told_blank G A x y = zero
+
+f_loop_dep_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_loop_dep_v_con_imp G x y = zero
+
+f_loop_dep_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_loop_dep_v_con_blank G A x y = zero
+
+f_loop_dep_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_loop_dep_v_told_imp G x y = zero
+
+f_loop_dep_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_loop_dep_v_told_blank G A x y = zero
+
+f_loop_dep_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G ((i : 𝕀) → Ring [ ])) → ℕ
+f_loop_dep_l_con_imp G x y = zero
+
+f_loop_dep_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G ((i : 𝕀) → Ring [ ])) → ℕ
+f_loop_dep_l_con_blank G A x y = zero
+
+f_loop_dep_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G ((i : 𝕀) → Ring [ ])) → (A) → ℕ
+f_loop_dep_l_told_imp G x y = zero
+
+f_loop_dep_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G ((i : 𝕀) → Ring [ ])) → (A) → ℕ
+f_loop_dep_l_told_blank G A x y = zero
+
+f_loop_dep_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_loop_dep_k_con_imp G x y = zero
+
+f_loop_dep_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_loop_dep_k_con_blank G A x y = zero
+
+f_loop_dep_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_loop_dep_k_told_imp G x y = zero
+
+f_loop_dep_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_loop_dep_k_told_blank G A x y = zero
+
+f_loop_dep_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A ((i : 𝕀) → Ring [ ])) → ℕ
+f_loop_dep_i_con_imp G x y = zero
+
+f_loop_dep_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A ((i : 𝕀) → Ring [ ])) → ℕ
+f_loop_dep_i_con_blank G A x y = zero
+
+f_loop_dep_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A ((i : 𝕀) → Ring [ ])) → (A) → ℕ
+f_loop_dep_i_told_imp G x y = zero
+
+f_loop_dep_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A ((i : 𝕀) → Ring [ ])) → (A) → ℕ
+f_loop_dep_i_told_blank G A x y = zero
+
+f_loop_dep_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_loop_dep_u_con_imp G x y = zero
+
+f_loop_dep_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_loop_dep_u_con_blank G A x y = zero
+
+f_loop_dep_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_loop_dep_u_told_imp G x y = zero
+
+f_loop_dep_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_loop_dep_u_told_blank G A x y = zero
+
+f_loop_plain_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_loop_plain_v_con_imp G x y = zero
+
+f_loop_plain_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_loop_plain_v_con_blank G A x y = zero
+
+f_loop_plain_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_loop_plain_v_told_imp G x y = zero
+
+f_loop_plain_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_loop_plain_v_told_blank G A x y = zero
+
+f_loop_plain_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G (Path Ring here here)) → ℕ
+f_loop_plain_l_con_imp G x y = zero
+
+f_loop_plain_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G (Path Ring here here)) → ℕ
+f_loop_plain_l_con_blank G A x y = zero
+
+f_loop_plain_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G (Path Ring here here)) → (A) → ℕ
+f_loop_plain_l_told_imp G x y = zero
+
+f_loop_plain_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G (Path Ring here here)) → (A) → ℕ
+f_loop_plain_l_told_blank G A x y = zero
+
+f_loop_plain_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_loop_plain_k_con_imp G x y = zero
+
+f_loop_plain_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_loop_plain_k_con_blank G A x y = zero
+
+f_loop_plain_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_loop_plain_k_told_imp G x y = zero
+
+f_loop_plain_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_loop_plain_k_told_blank G A x y = zero
+
+f_loop_plain_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A (Path Ring here here)) → ℕ
+f_loop_plain_i_con_imp G x y = zero
+
+f_loop_plain_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A (Path Ring here here)) → ℕ
+f_loop_plain_i_con_blank G A x y = zero
+
+f_loop_plain_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A (Path Ring here here)) → (A) → ℕ
+f_loop_plain_i_told_imp G x y = zero
+
+f_loop_plain_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A (Path Ring here here)) → (A) → ℕ
+f_loop_plain_i_told_blank G A x y = zero
+
+f_loop_plain_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_loop_plain_u_con_imp G x y = zero
+
+f_loop_plain_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_loop_plain_u_con_blank G A x y = zero
+
+f_loop_plain_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_loop_plain_u_told_imp G x y = zero
+
+f_loop_plain_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_loop_plain_u_told_blank G A x y = zero
+
+f_full_dep_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_full_dep_v_con_imp G x y = zero
+
+f_full_dep_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_full_dep_v_con_blank G A x y = zero
+
+f_full_dep_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_full_dep_v_told_imp G x y = zero
+
+f_full_dep_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_full_dep_v_told_blank G A x y = zero
+
+f_full_dep_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G (Xi 2)) → ℕ
+f_full_dep_l_con_imp G x y = zero
+
+f_full_dep_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G (Xi 2)) → ℕ
+f_full_dep_l_con_blank G A x y = zero
+
+f_full_dep_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G (Xi 2)) → (A) → ℕ
+f_full_dep_l_told_imp G x y = zero
+
+f_full_dep_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G (Xi 2)) → (A) → ℕ
+f_full_dep_l_told_blank G A x y = zero
+
+f_full_dep_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_full_dep_k_con_imp G x y = zero
+
+f_full_dep_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_full_dep_k_con_blank G A x y = zero
+
+f_full_dep_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_full_dep_k_told_imp G x y = zero
+
+f_full_dep_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_full_dep_k_told_blank G A x y = zero
+
+f_full_dep_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A (Xi 2)) → ℕ
+f_full_dep_i_con_imp G x y = zero
+
+f_full_dep_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A (Xi 2)) → ℕ
+f_full_dep_i_con_blank G A x y = zero
+
+f_full_dep_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A (Xi 2)) → (A) → ℕ
+f_full_dep_i_told_imp G x y = zero
+
+f_full_dep_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A (Xi 2)) → (A) → ℕ
+f_full_dep_i_told_blank G A x y = zero
+
+f_full_dep_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_full_dep_u_con_imp G x y = zero
+
+f_full_dep_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_full_dep_u_con_blank G A x y = zero
+
+f_full_dep_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_full_dep_u_told_imp G x y = zero
+
+f_full_dep_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_full_dep_u_told_blank G A x y = zero
+
+f_full_plain_v_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_full_plain_v_con_imp G x y = zero
+
+f_full_plain_v_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_full_plain_v_con_blank G A x y = zero
+
+f_full_plain_v_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_full_plain_v_told_imp G x y = zero
+
+f_full_plain_v_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_full_plain_v_told_blank G A x y = zero
+
+f_full_plain_l_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (G A → G (Xi 1)) → ℕ
+f_full_plain_l_con_imp G x y = zero
+
+f_full_plain_l_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (G A → G (Xi 1)) → ℕ
+f_full_plain_l_con_blank G A x y = zero
+
+f_full_plain_l_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (G A → G (Xi 1)) → (A) → ℕ
+f_full_plain_l_told_imp G x y = zero
+
+f_full_plain_l_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (G A → G (Xi 1)) → (A) → ℕ
+f_full_plain_l_told_blank G A x y = zero
+
+f_full_plain_k_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Ty0 A) → ℕ
+f_full_plain_k_con_imp G x y = zero
+
+f_full_plain_k_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Ty0 A) → ℕ
+f_full_plain_k_con_blank G A x y = zero
+
+f_full_plain_k_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Ty0 A) → (A) → ℕ
+f_full_plain_k_told_imp G x y = zero
+
+f_full_plain_k_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Ty0 A) → (A) → ℕ
+f_full_plain_k_told_blank G A x y = zero
+
+f_full_plain_i_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (Id (Type 0) A (Xi 1)) → ℕ
+f_full_plain_i_con_imp G x y = zero
+
+f_full_plain_i_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (Id (Type 0) A (Xi 1)) → ℕ
+f_full_plain_i_con_blank G A x y = zero
+
+f_full_plain_i_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (Id (Type 0) A (Xi 1)) → (A) → ℕ
+f_full_plain_i_told_imp G x y = zero
+
+f_full_plain_i_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (Id (Type 0) A (Xi 1)) → (A) → ℕ
+f_full_plain_i_told_blank G A x y = zero
+
+f_full_plain_u_con_imp : (G : Type 0 → Type 0) {A : Type 0} → (A) → (A → ℕ) → ℕ
+f_full_plain_u_con_imp G x y = zero
+
+f_full_plain_u_con_blank : (G : Type 0 → Type 0) (A : Type 0) → (A) → (A → ℕ) → ℕ
+f_full_plain_u_con_blank G A x y = zero
+
+f_full_plain_u_told_imp : (G : Type 0 → Type 0) {A : Type 0} → (A → ℕ) → (A) → ℕ
+f_full_plain_u_told_imp G x y = zero
+
+f_full_plain_u_told_blank : (G : Type 0 → Type 0) (A : Type 0) → (A → ℕ) → (A) → ℕ
+f_full_plain_u_told_blank G A x y = zero
+
+abbrev Line2 : Type 0
+Line2 = (i : 𝕀) → Ring [ ]
+
+data Qa : ℕ → Type 0 where
+  qa : (a b : ℕ) → Qa a
+
+data Sg (A : Type 0) (B : A → Type 0) : Type 0 where
+  sg : (a : A) → B a → Sg A B
+
+abbrev map : {A B : Type 0} → (A → B) → List A → List B
+map f nil = nil
+map f (cons x l) = cons (f x) (map f l)
+
+mapped : {A B : Type 0} (f : A → B) (l : List A) → Ty0 (Id (List B) (map f l) (map f l))
+mapped f l = ty0
+
+-- refuse TypeMismatch
+xc_dep_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_v_con_imp G t u = f_xc_dep_v_con_imp G (xc) t
+
+-- refuse TypeMismatch
+xc_dep_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_v_con_blank G t u = f_xc_dep_v_con_blank G _ (xc) t
+
+-- refuse TypeMismatch
+xc_dep_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_v_told_imp G t u = f_xc_dep_v_told_imp G t (xc)
+
+-- refuse TypeMismatch
+xc_dep_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_v_told_blank G t u = f_xc_dep_v_told_blank G _ t (xc)
+
+-- refuse TypeMismatch
+xc_dep_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_l_con_imp G t u = f_xc_dep_l_con_imp G (xc) (λ x. x)
+
+-- refuse TypeMismatch
+xc_dep_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_l_con_blank G t u = f_xc_dep_l_con_blank G _ (xc) (λ x. x)
+
+-- refuse TypeMismatch
+xc_dep_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_l_told_imp G t u = f_xc_dep_l_told_imp G (λ x. x) (xc)
+
+-- refuse TypeMismatch
+xc_dep_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_l_told_blank G t u = f_xc_dep_l_told_blank G _ (λ x. x) (xc)
+
+-- refuse TypeMismatch
+xc_dep_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_k_con_imp G t u = f_xc_dep_k_con_imp G (xc) (mk_ty ((m : ℕ) → Xi m))
+
+-- refuse TypeMismatch
+xc_dep_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_k_con_blank G t u = f_xc_dep_k_con_blank G _ (xc) (mk_ty ((m : ℕ) → Xi m))
+
+-- refuse TypeMismatch
+xc_dep_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_k_told_imp G t u = f_xc_dep_k_told_imp G (mk_ty ((m : ℕ) → Xi m)) (xc)
+
+-- refuse TypeMismatch
+xc_dep_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_k_told_blank G t u = f_xc_dep_k_told_blank G _ (mk_ty ((m : ℕ) → Xi m)) (xc)
+
+-- refuse TypeMismatch
+xc_dep_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_i_con_imp G t u = f_xc_dep_i_con_imp G (xc) refl
+
+-- refuse TypeMismatch
+xc_dep_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_i_con_blank G t u = f_xc_dep_i_con_blank G _ (xc) refl
+
+-- refuse TypeMismatch
+xc_dep_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_i_told_imp G t u = f_xc_dep_i_told_imp G refl (xc)
+
+-- refuse TypeMismatch
+xc_dep_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_i_told_blank G t u = f_xc_dep_i_told_blank G _ refl (xc)
+
+-- refuse TypeMismatch
+xc_dep_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_u_con_imp G t u = f_xc_dep_u_con_imp G (xc) u
+
+-- refuse TypeMismatch
+xc_dep_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_u_con_blank G t u = f_xc_dep_u_con_blank G _ (xc) u
+
+-- refuse TypeMismatch
+xc_dep_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_u_told_imp G t u = f_xc_dep_u_told_imp G u (xc)
+
+-- refuse TypeMismatch
+xc_dep_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+xc_dep_u_told_blank G t u = f_xc_dep_u_told_blank G _ u (xc)
+
+-- admit
+xc_plain_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_v_con_imp G t u = f_xc_plain_v_con_imp G (xc) t
+
+-- admit
+xc_plain_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_v_con_blank G t u = f_xc_plain_v_con_blank G _ (xc) t
+
+-- admit
+xc_plain_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_v_told_imp G t u = f_xc_plain_v_told_imp G t (xc)
+
+-- admit
+xc_plain_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_v_told_blank G t u = f_xc_plain_v_told_blank G _ t (xc)
+
+-- admit
+xc_plain_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_l_con_imp G t u = f_xc_plain_l_con_imp G (xc) (λ x. x)
+
+-- admit
+xc_plain_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_l_con_blank G t u = f_xc_plain_l_con_blank G _ (xc) (λ x. x)
+
+-- admit
+xc_plain_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_l_told_imp G t u = f_xc_plain_l_told_imp G (λ x. x) (xc)
+
+-- admit
+xc_plain_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_l_told_blank G t u = f_xc_plain_l_told_blank G _ (λ x. x) (xc)
+
+-- admit
+xc_plain_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_k_con_imp G t u = f_xc_plain_k_con_imp G (xc) (mk_ty (ℕ → Xi 1))
+
+-- admit
+xc_plain_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_k_con_blank G t u = f_xc_plain_k_con_blank G _ (xc) (mk_ty (ℕ → Xi 1))
+
+-- admit
+xc_plain_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_k_told_imp G t u = f_xc_plain_k_told_imp G (mk_ty (ℕ → Xi 1)) (xc)
+
+-- admit
+xc_plain_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_k_told_blank G t u = f_xc_plain_k_told_blank G _ (mk_ty (ℕ → Xi 1)) (xc)
+
+-- admit
+xc_plain_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_i_con_imp G t u = f_xc_plain_i_con_imp G (xc) refl
+
+-- admit
+xc_plain_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_i_con_blank G t u = f_xc_plain_i_con_blank G _ (xc) refl
+
+-- admit
+xc_plain_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_i_told_imp G t u = f_xc_plain_i_told_imp G refl (xc)
+
+-- admit
+xc_plain_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_i_told_blank G t u = f_xc_plain_i_told_blank G _ refl (xc)
+
+-- admit
+xc_plain_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_u_con_imp G t u = f_xc_plain_u_con_imp G (xc) u
+
+-- admit
+xc_plain_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_u_con_blank G t u = f_xc_plain_u_con_blank G _ (xc) u
+
+-- admit
+xc_plain_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_u_told_imp G t u = f_xc_plain_u_told_imp G u (xc)
+
+-- admit
+xc_plain_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+xc_plain_u_told_blank G t u = f_xc_plain_u_told_blank G _ u (xc)
+
+-- refuse TypeMismatch
+inl_dep_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_v_con_imp G t u = f_inl_dep_v_con_imp G (inl) t
+
+-- refuse TypeMismatch
+inl_dep_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_v_con_blank G t u = f_inl_dep_v_con_blank G _ (inl) t
+
+-- refuse TypeMismatch
+inl_dep_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_v_told_imp G t u = f_inl_dep_v_told_imp G t (inl)
+
+-- refuse TypeMismatch
+inl_dep_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_v_told_blank G t u = f_inl_dep_v_told_blank G _ t (inl)
+
+-- refuse TypeMismatch
+inl_dep_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_l_con_imp G t u = f_inl_dep_l_con_imp G (inl) (λ x. x)
+
+-- refuse TypeMismatch
+inl_dep_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_l_con_blank G t u = f_inl_dep_l_con_blank G _ (inl) (λ x. x)
+
+-- refuse TypeMismatch
+inl_dep_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_l_told_imp G t u = f_inl_dep_l_told_imp G (λ x. x) (inl)
+
+-- refuse TypeMismatch
+inl_dep_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_l_told_blank G t u = f_inl_dep_l_told_blank G _ (λ x. x) (inl)
+
+-- refuse TypeMismatch
+inl_dep_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_k_con_imp G t u = f_inl_dep_k_con_imp G (inl) (mk_ty ((m : ℕ) → Or ℕ (Vec ℕ m)))
+
+-- refuse TypeMismatch
+inl_dep_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_k_con_blank G t u = f_inl_dep_k_con_blank G _ (inl) (mk_ty ((m : ℕ) → Or ℕ (Vec ℕ m)))
+
+-- refuse TypeMismatch
+inl_dep_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_k_told_imp G t u = f_inl_dep_k_told_imp G (mk_ty ((m : ℕ) → Or ℕ (Vec ℕ m))) (inl)
+
+-- refuse TypeMismatch
+inl_dep_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_k_told_blank G t u = f_inl_dep_k_told_blank G _ (mk_ty ((m : ℕ) → Or ℕ (Vec ℕ m))) (inl)
+
+-- refuse TypeMismatch
+inl_dep_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_i_con_imp G t u = f_inl_dep_i_con_imp G (inl) refl
+
+-- refuse TypeMismatch
+inl_dep_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_i_con_blank G t u = f_inl_dep_i_con_blank G _ (inl) refl
+
+-- refuse TypeMismatch
+inl_dep_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_i_told_imp G t u = f_inl_dep_i_told_imp G refl (inl)
+
+-- refuse TypeMismatch
+inl_dep_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_i_told_blank G t u = f_inl_dep_i_told_blank G _ refl (inl)
+
+-- refuse TypeMismatch
+inl_dep_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_u_con_imp G t u = f_inl_dep_u_con_imp G (inl) u
+
+-- refuse TypeMismatch
+inl_dep_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_u_con_blank G t u = f_inl_dep_u_con_blank G _ (inl) u
+
+-- refuse TypeMismatch
+inl_dep_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_u_told_imp G t u = f_inl_dep_u_told_imp G u (inl)
+
+-- refuse TypeMismatch
+inl_dep_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Or ℕ (Vec ℕ m))) (u : ((m : ℕ) → Or ℕ (Vec ℕ m)) → ℕ) → ℕ
+inl_dep_u_told_blank G t u = f_inl_dep_u_told_blank G _ u (inl)
+
+-- admit
+inl_plain_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_v_con_imp G t u = f_inl_plain_v_con_imp G (inl) t
+
+-- admit
+inl_plain_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_v_con_blank G t u = f_inl_plain_v_con_blank G _ (inl) t
+
+-- admit
+inl_plain_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_v_told_imp G t u = f_inl_plain_v_told_imp G t (inl)
+
+-- admit
+inl_plain_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_v_told_blank G t u = f_inl_plain_v_told_blank G _ t (inl)
+
+-- admit
+inl_plain_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_l_con_imp G t u = f_inl_plain_l_con_imp G (inl) (λ x. x)
+
+-- admit
+inl_plain_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_l_con_blank G t u = f_inl_plain_l_con_blank G _ (inl) (λ x. x)
+
+-- admit
+inl_plain_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_l_told_imp G t u = f_inl_plain_l_told_imp G (λ x. x) (inl)
+
+-- admit
+inl_plain_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_l_told_blank G t u = f_inl_plain_l_told_blank G _ (λ x. x) (inl)
+
+-- admit
+inl_plain_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_k_con_imp G t u = f_inl_plain_k_con_imp G (inl) (mk_ty (ℕ → Or ℕ Bool))
+
+-- admit
+inl_plain_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_k_con_blank G t u = f_inl_plain_k_con_blank G _ (inl) (mk_ty (ℕ → Or ℕ Bool))
+
+-- admit
+inl_plain_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_k_told_imp G t u = f_inl_plain_k_told_imp G (mk_ty (ℕ → Or ℕ Bool)) (inl)
+
+-- admit
+inl_plain_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_k_told_blank G t u = f_inl_plain_k_told_blank G _ (mk_ty (ℕ → Or ℕ Bool)) (inl)
+
+-- admit
+inl_plain_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_i_con_imp G t u = f_inl_plain_i_con_imp G (inl) refl
+
+-- admit
+inl_plain_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_i_con_blank G t u = f_inl_plain_i_con_blank G _ (inl) refl
+
+-- admit
+inl_plain_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_i_told_imp G t u = f_inl_plain_i_told_imp G refl (inl)
+
+-- admit
+inl_plain_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_i_told_blank G t u = f_inl_plain_i_told_blank G _ refl (inl)
+
+-- admit
+inl_plain_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_u_con_imp G t u = f_inl_plain_u_con_imp G (inl) u
+
+-- admit
+inl_plain_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_u_con_blank G t u = f_inl_plain_u_con_blank G _ (inl) u
+
+-- admit
+inl_plain_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_u_told_imp G t u = f_inl_plain_u_told_imp G u (inl)
+
+-- admit
+inl_plain_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Or ℕ Bool)) (u : (ℕ → Or ℕ Bool) → ℕ) → ℕ
+inl_plain_u_told_blank G t u = f_inl_plain_u_told_blank G _ u (inl)
+
+-- admit
+sec_dep_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_v_con_imp G t u = f_sec_dep_v_con_imp G (◌⊳ zero) t
+
+-- admit
+sec_dep_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_v_con_blank G t u = f_sec_dep_v_con_blank G _ (◌⊳ zero) t
+
+-- admit
+sec_dep_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_v_told_imp G t u = f_sec_dep_v_told_imp G t (◌⊳ zero)
+
+-- admit
+sec_dep_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_v_told_blank G t u = f_sec_dep_v_told_blank G _ t (◌⊳ zero)
+
+-- admit
+sec_dep_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_l_con_imp G t u = f_sec_dep_l_con_imp G (◌⊳ zero) (λ x. x)
+
+-- admit
+sec_dep_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_l_con_blank G t u = f_sec_dep_l_con_blank G _ (◌⊳ zero) (λ x. x)
+
+-- admit
+sec_dep_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_l_told_imp G t u = f_sec_dep_l_told_imp G (λ x. x) (◌⊳ zero)
+
+-- admit
+sec_dep_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_l_told_blank G t u = f_sec_dep_l_told_blank G _ (λ x. x) (◌⊳ zero)
+
+-- admit
+sec_dep_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_k_con_imp G t u = f_sec_dep_k_con_imp G (◌⊳ zero) (mk_ty ((m : ℕ) → Xj m))
+
+-- admit
+sec_dep_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_k_con_blank G t u = f_sec_dep_k_con_blank G _ (◌⊳ zero) (mk_ty ((m : ℕ) → Xj m))
+
+-- admit
+sec_dep_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_k_told_imp G t u = f_sec_dep_k_told_imp G (mk_ty ((m : ℕ) → Xj m)) (◌⊳ zero)
+
+-- admit
+sec_dep_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_k_told_blank G t u = f_sec_dep_k_told_blank G _ (mk_ty ((m : ℕ) → Xj m)) (◌⊳ zero)
+
+-- admit
+sec_dep_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_i_con_imp G t u = f_sec_dep_i_con_imp G (◌⊳ zero) refl
+
+-- admit
+sec_dep_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_i_con_blank G t u = f_sec_dep_i_con_blank G _ (◌⊳ zero) refl
+
+-- admit
+sec_dep_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_i_told_imp G t u = f_sec_dep_i_told_imp G refl (◌⊳ zero)
+
+-- admit
+sec_dep_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_i_told_blank G t u = f_sec_dep_i_told_blank G _ refl (◌⊳ zero)
+
+-- admit
+sec_dep_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_u_con_imp G t u = f_sec_dep_u_con_imp G (◌⊳ zero) u
+
+-- admit
+sec_dep_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_u_con_blank G t u = f_sec_dep_u_con_blank G _ (◌⊳ zero) u
+
+-- admit
+sec_dep_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_u_told_imp G t u = f_sec_dep_u_told_imp G u (◌⊳ zero)
+
+-- admit
+sec_dep_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xj m)) (u : ((m : ℕ) → Xj m) → ℕ) → ℕ
+sec_dep_u_told_blank G t u = f_sec_dep_u_told_blank G _ u (◌⊳ zero)
+
+-- admit
+sec_plain_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_v_con_imp G t u = f_sec_plain_v_con_imp G (◌⊳ zero) t
+
+-- admit
+sec_plain_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_v_con_blank G t u = f_sec_plain_v_con_blank G _ (◌⊳ zero) t
+
+-- admit
+sec_plain_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_v_told_imp G t u = f_sec_plain_v_told_imp G t (◌⊳ zero)
+
+-- admit
+sec_plain_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_v_told_blank G t u = f_sec_plain_v_told_blank G _ t (◌⊳ zero)
+
+-- admit
+sec_plain_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_l_con_imp G t u = f_sec_plain_l_con_imp G (◌⊳ zero) (λ x. x)
+
+-- admit
+sec_plain_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_l_con_blank G t u = f_sec_plain_l_con_blank G _ (◌⊳ zero) (λ x. x)
+
+-- admit
+sec_plain_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_l_told_imp G t u = f_sec_plain_l_told_imp G (λ x. x) (◌⊳ zero)
+
+-- admit
+sec_plain_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_l_told_blank G t u = f_sec_plain_l_told_blank G _ (λ x. x) (◌⊳ zero)
+
+-- admit
+sec_plain_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_k_con_imp G t u = f_sec_plain_k_con_imp G (◌⊳ zero) (mk_ty (ℕ → Xj 1))
+
+-- admit
+sec_plain_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_k_con_blank G t u = f_sec_plain_k_con_blank G _ (◌⊳ zero) (mk_ty (ℕ → Xj 1))
+
+-- admit
+sec_plain_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_k_told_imp G t u = f_sec_plain_k_told_imp G (mk_ty (ℕ → Xj 1)) (◌⊳ zero)
+
+-- admit
+sec_plain_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_k_told_blank G t u = f_sec_plain_k_told_blank G _ (mk_ty (ℕ → Xj 1)) (◌⊳ zero)
+
+-- admit
+sec_plain_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_i_con_imp G t u = f_sec_plain_i_con_imp G (◌⊳ zero) refl
+
+-- admit
+sec_plain_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_i_con_blank G t u = f_sec_plain_i_con_blank G _ (◌⊳ zero) refl
+
+-- admit
+sec_plain_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_i_told_imp G t u = f_sec_plain_i_told_imp G refl (◌⊳ zero)
+
+-- admit
+sec_plain_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_i_told_blank G t u = f_sec_plain_i_told_blank G _ refl (◌⊳ zero)
+
+-- admit
+sec_plain_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_u_con_imp G t u = f_sec_plain_u_con_imp G (◌⊳ zero) u
+
+-- admit
+sec_plain_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_u_con_blank G t u = f_sec_plain_u_con_blank G _ (◌⊳ zero) u
+
+-- admit
+sec_plain_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_u_told_imp G t u = f_sec_plain_u_told_imp G u (◌⊳ zero)
+
+-- admit
+sec_plain_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xj 1)) (u : (ℕ → Xj 1) → ℕ) → ℕ
+sec_plain_u_told_blank G t u = f_sec_plain_u_told_blank G _ u (◌⊳ zero)
+
+-- refuse TypeMismatch
+part_dep_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_v_con_imp G t u = f_part_dep_v_con_imp G (xk zero) t
+
+-- refuse TypeMismatch
+part_dep_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_v_con_blank G t u = f_part_dep_v_con_blank G _ (xk zero) t
+
+-- refuse TypeMismatch
+part_dep_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_v_told_imp G t u = f_part_dep_v_told_imp G t (xk zero)
+
+-- refuse TypeMismatch
+part_dep_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_v_told_blank G t u = f_part_dep_v_told_blank G _ t (xk zero)
+
+-- refuse TypeMismatch
+part_dep_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_l_con_imp G t u = f_part_dep_l_con_imp G (xk zero) (λ x. x)
+
+-- refuse TypeMismatch
+part_dep_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_l_con_blank G t u = f_part_dep_l_con_blank G _ (xk zero) (λ x. x)
+
+-- refuse TypeMismatch
+part_dep_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_l_told_imp G t u = f_part_dep_l_told_imp G (λ x. x) (xk zero)
+
+-- refuse TypeMismatch
+part_dep_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_l_told_blank G t u = f_part_dep_l_told_blank G _ (λ x. x) (xk zero)
+
+-- refuse TypeMismatch
+part_dep_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_k_con_imp G t u = f_part_dep_k_con_imp G (xk zero) (mk_ty ((m : ℕ) → Xi m))
+
+-- refuse TypeMismatch
+part_dep_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_k_con_blank G t u = f_part_dep_k_con_blank G _ (xk zero) (mk_ty ((m : ℕ) → Xi m))
+
+-- refuse TypeMismatch
+part_dep_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_k_told_imp G t u = f_part_dep_k_told_imp G (mk_ty ((m : ℕ) → Xi m)) (xk zero)
+
+-- refuse TypeMismatch
+part_dep_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_k_told_blank G t u = f_part_dep_k_told_blank G _ (mk_ty ((m : ℕ) → Xi m)) (xk zero)
+
+-- refuse TypeMismatch
+part_dep_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_i_con_imp G t u = f_part_dep_i_con_imp G (xk zero) refl
+
+-- refuse TypeMismatch
+part_dep_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_i_con_blank G t u = f_part_dep_i_con_blank G _ (xk zero) refl
+
+-- refuse TypeMismatch
+part_dep_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_i_told_imp G t u = f_part_dep_i_told_imp G refl (xk zero)
+
+-- refuse TypeMismatch
+part_dep_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_i_told_blank G t u = f_part_dep_i_told_blank G _ refl (xk zero)
+
+-- refuse TypeMismatch
+part_dep_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_u_con_imp G t u = f_part_dep_u_con_imp G (xk zero) u
+
+-- refuse TypeMismatch
+part_dep_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_u_con_blank G t u = f_part_dep_u_con_blank G _ (xk zero) u
+
+-- refuse TypeMismatch
+part_dep_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_u_told_imp G t u = f_part_dep_u_told_imp G u (xk zero)
+
+-- refuse TypeMismatch
+part_dep_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((m : ℕ) → Xi m)) (u : ((m : ℕ) → Xi m) → ℕ) → ℕ
+part_dep_u_told_blank G t u = f_part_dep_u_told_blank G _ u (xk zero)
+
+-- admit
+part_plain_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_v_con_imp G t u = f_part_plain_v_con_imp G (xk zero) t
+
+-- admit
+part_plain_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_v_con_blank G t u = f_part_plain_v_con_blank G _ (xk zero) t
+
+-- admit
+part_plain_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_v_told_imp G t u = f_part_plain_v_told_imp G t (xk zero)
+
+-- admit
+part_plain_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_v_told_blank G t u = f_part_plain_v_told_blank G _ t (xk zero)
+
+-- admit
+part_plain_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_l_con_imp G t u = f_part_plain_l_con_imp G (xk zero) (λ x. x)
+
+-- admit
+part_plain_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_l_con_blank G t u = f_part_plain_l_con_blank G _ (xk zero) (λ x. x)
+
+-- admit
+part_plain_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_l_told_imp G t u = f_part_plain_l_told_imp G (λ x. x) (xk zero)
+
+-- admit
+part_plain_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_l_told_blank G t u = f_part_plain_l_told_blank G _ (λ x. x) (xk zero)
+
+-- admit
+part_plain_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_k_con_imp G t u = f_part_plain_k_con_imp G (xk zero) (mk_ty (ℕ → Xi 1))
+
 -- admit
-f1_folded : (a : ℕ) → ℕ
-f1_folded a = w ℕ _ (twice (dbl a)) refl
+part_plain_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_k_con_blank G t u = f_part_plain_k_con_blank G _ (xk zero) (mk_ty (ℕ → Xi 1))
 
 -- admit
-f1_closed_folded : ℕ
-f1_closed_folded = w ℕ _ (dbl 2) refl
+part_plain_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_k_told_imp G t u = f_part_plain_k_told_imp G (mk_ty (ℕ → Xi 1)) (xk zero)
 
 -- admit
-f1_type_folded : (v : Box 1) → ℕ
-f1_type_folded v = drop0 v
+part_plain_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_k_told_blank G t u = f_part_plain_k_told_blank G _ (mk_ty (ℕ → Xi 1)) (xk zero)
 
 -- admit
-f1_alias : (a : Nat) → ℕ
-f1_alias a = drop0 a
+part_plain_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_i_con_imp G t u = f_part_plain_i_con_imp G (xk zero) refl
 
 -- admit
-f1_offense_in_an_argument : (a : ℕ) → ℕ
-f1_offense_in_an_argument a = wx ℕ _ (λ x. twice (K (dbl a) x)) (λ x. refl)
+part_plain_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_i_con_blank G t u = f_part_plain_i_con_blank G _ (xk zero) refl
 
 -- admit
-f1_offense_at_the_head : (a : ℕ) → ℕ
-f1_offense_at_the_head a = wx ℕ _ (λ x. K (twice a) x) (λ x. refl)
+part_plain_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_i_told_imp G t u = f_part_plain_i_told_imp G refl (xk zero)
 
 -- admit
-f1_offense_beside : (a : ℕ) → ℕ
-f1_offense_beside a = wx (ℕ × ℕ) _ (λ x. (twice a, K (dbl a) x)) (λ x. refl)
+part_plain_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_i_told_blank G t u = f_part_plain_i_told_blank G _ refl (xk zero)
 
 -- admit
-f1_offense_under_a_case : (a : ℕ) → ℕ
-f1_offense_under_a_case a = wx ℕ _ (λ x. cond true (twice a) x) (λ x. refl)
+part_plain_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_u_con_imp G t u = f_part_plain_u_con_imp G (xk zero) u
 
 -- admit
-f1_stuck_call : (a : ℕ) → ℕ
-f1_stuck_call a = w ℕ (suc (suc _)) (dbl (suc a)) refl
+part_plain_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_u_con_blank G t u = f_part_plain_u_con_blank G _ (xk zero) u
 
 -- admit
-f1_stuck_call_closed : ℕ
-f1_stuck_call_closed = w ℕ (suc (suc _)) (dbl 2) refl
+part_plain_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_u_told_imp G t u = f_part_plain_u_told_imp G u (xk zero)
 
 -- admit
-f1_solved_blank : (a : ℕ) → ℕ
-f1_solved_blank a = let n : ℕ = _ in let e : Id ℕ n (twice a) = refl in w ℕ _ (suc n) refl
+part_plain_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 (ℕ → Xi 1)) (u : (ℕ → Xi 1) → ℕ) → ℕ
+part_plain_u_told_blank G t u = f_part_plain_u_told_blank G _ u (xk zero)
 
+-- refuse TypeMismatch forced
+loop_dep_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_v_con_imp G t u = f_loop_dep_v_con_imp G (round) t
+
+-- refuse TypeMismatch forced
+loop_dep_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_v_con_blank G t u = f_loop_dep_v_con_blank G _ (round) t
+
+-- refuse TypeMismatch forced
+loop_dep_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_v_told_imp G t u = f_loop_dep_v_told_imp G t (round)
+
+-- refuse TypeMismatch forced
+loop_dep_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_v_told_blank G t u = f_loop_dep_v_told_blank G _ t (round)
+
+-- refuse TypeMismatch forced
+loop_dep_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_l_con_imp G t u = f_loop_dep_l_con_imp G (round) (λ x. x)
+
+-- refuse TypeMismatch forced
+loop_dep_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_l_con_blank G t u = f_loop_dep_l_con_blank G _ (round) (λ x. x)
+
+-- refuse TypeMismatch forced
+loop_dep_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_l_told_imp G t u = f_loop_dep_l_told_imp G (λ x. x) (round)
+
+-- refuse TypeMismatch forced
+loop_dep_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_l_told_blank G t u = f_loop_dep_l_told_blank G _ (λ x. x) (round)
+
+-- refuse TypeMismatch forced
+loop_dep_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_k_con_imp G t u = f_loop_dep_k_con_imp G (round) (mk_ty ((i : 𝕀) → Ring [ ]))
+
+-- refuse TypeMismatch forced
+loop_dep_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_k_con_blank G t u = f_loop_dep_k_con_blank G _ (round) (mk_ty ((i : 𝕀) → Ring [ ]))
+
+-- refuse TypeMismatch forced
+loop_dep_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_k_told_imp G t u = f_loop_dep_k_told_imp G (mk_ty ((i : 𝕀) → Ring [ ])) (round)
+
+-- refuse TypeMismatch forced
+loop_dep_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_k_told_blank G t u = f_loop_dep_k_told_blank G _ (mk_ty ((i : 𝕀) → Ring [ ])) (round)
+
+-- refuse TypeMismatch forced
+loop_dep_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_i_con_imp G t u = f_loop_dep_i_con_imp G (round) refl
+
+-- refuse TypeMismatch forced
+loop_dep_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_i_con_blank G t u = f_loop_dep_i_con_blank G _ (round) refl
+
+-- refuse TypeMismatch forced
+loop_dep_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_i_told_imp G t u = f_loop_dep_i_told_imp G refl (round)
+
+-- refuse TypeMismatch forced
+loop_dep_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_i_told_blank G t u = f_loop_dep_i_told_blank G _ refl (round)
+
+-- refuse TypeMismatch forced
+loop_dep_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_u_con_imp G t u = f_loop_dep_u_con_imp G (round) u
+
+-- refuse TypeMismatch forced
+loop_dep_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_u_con_blank G t u = f_loop_dep_u_con_blank G _ (round) u
+
+-- refuse TypeMismatch forced
+loop_dep_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_u_told_imp G t u = f_loop_dep_u_told_imp G u (round)
+
+-- refuse TypeMismatch forced
+loop_dep_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 ((i : 𝕀) → Ring [ ])) (u : ((i : 𝕀) → Ring [ ]) → ℕ) → ℕ
+loop_dep_u_told_blank G t u = f_loop_dep_u_told_blank G _ u (round)
+
 -- admit
-f1_where : ℕ → ℕ
-f1_where a = w ℕ _ (h a) refl
-  where
-    h : ℕ → ℕ
-    h b = suc b
+loop_plain_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_v_con_imp G t u = f_loop_plain_v_con_imp G (round) t
 
 -- admit
-f2_other_call : (a : ℕ) → ℕ
-f2_other_call a = wi _ idn (twice a) refl
+loop_plain_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_v_con_blank G t u = f_loop_plain_v_con_blank G _ (round) t
 
 -- admit
-f2_other_call_later_name : (a : ℕ) → ℕ
-f2_other_call_later_name a = wi _ late_id (dbl a) refl
+loop_plain_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_v_told_imp G t u = f_loop_plain_v_told_imp G t (round)
 
 -- admit
-f2_one_name : (a : ℕ) → ℕ
-f2_one_name a = wi _ idn (idn (twice a)) refl
+loop_plain_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_v_told_blank G t u = f_loop_plain_v_told_blank G _ t (round)
 
 -- admit
-f2_one_name_type : (a : ℕ) (v : Box (twice a)) → ℕ
-f2_one_name_type a v = on_box v
+loop_plain_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_l_con_imp G t u = f_loop_plain_l_con_imp G (round) (λ x. x)
 
 -- admit
-f2_unfolded_type : (a : ℕ) (v : Box (twice a)) → ℕ
-f2_unfolded_type a v = on_vec v
+loop_plain_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_l_con_blank G t u = f_loop_plain_l_con_blank G _ (round) (λ x. x)
 
 -- admit
-f2_both_blanks : (a : ℕ) → ℕ
-f2_both_blanks a = let n : ℕ = _ in let m : ℕ = _ in let e : Id ℕ (idn n) (idm m) = refl in let k : Id ℕ n (twice a) = refl in w ℕ n m refl
+loop_plain_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_l_told_imp G t u = f_loop_plain_l_told_imp G (λ x. x) (round)
 
 -- admit
-f2_record_call : (a : ℕ) → ℕ
-f2_record_call a = w Pt (record { x = _; y = _ }) (origin a) refl
+loop_plain_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_l_told_blank G t u = f_loop_plain_l_told_blank G _ (λ x. x) (round)
 
 -- admit
-f2_record_behind_a_call : (a : ℕ) → ℕ
-f2_record_behind_a_call a = w Pt (id_pt (record { x = _; y = _ })) (origin a) refl
+loop_plain_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_k_con_imp G t u = f_loop_plain_k_con_imp G (round) (mk_ty (Path Ring here here))
 
 -- admit
-f2_record_variable : (p : Pt) → ℕ
-f2_record_variable p = w Pt (record { x = _; y = _ }) p refl
+loop_plain_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_k_con_blank G t u = f_loop_plain_k_con_blank G _ (round) (mk_ty (Path Ring here here))
 
 -- admit
-f2_waited : (a : ℕ) → ℕ
-f2_waited a = let b : Bool = _ in let n : ℕ = _ in let e : Id ℕ (cond b n zero) (twice a) = refl in let k : Id Bool b true = refl in n
+loop_plain_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_k_told_imp G t u = f_loop_plain_k_told_imp G (mk_ty (Path Ring here here)) (round)
 
 -- admit
-f3_let : (a : ℕ) → ℕ
-f3_let a = let y : ℕ = twice a in w ℕ _ (suc y) refl
+loop_plain_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_k_told_blank G t u = f_loop_plain_k_told_blank G _ (mk_ty (Path Ring here here)) (round)
 
 -- admit
-f3_let_type : (a : ℕ) → ℕ
-f3_let_type a = let B : Type 0 = List ℕ in let l : B = nil in drop0 l
+loop_plain_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_i_con_imp G t u = f_loop_plain_i_con_imp G (round) refl
 
 -- admit
-f3_let_variable : (a : ℕ) → ℕ
-f3_let_variable a = let y : ℕ = a in w ℕ _ y refl
+loop_plain_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_i_con_blank G t u = f_loop_plain_i_con_blank G _ (round) refl
 
 -- admit
-f3_shared : (g : ℕ → ℕ → ℕ) (a : ℕ) → ℕ
-f3_shared g a = let b = g a a in let c = g b b in let k = g c c in let m = g k k in let o = g m m in w ℕ _ (g o o) refl
+loop_plain_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_i_told_imp G t u = f_loop_plain_i_told_imp G refl (round)
 
 -- admit
-f3_end : (q : Line) → ℕ
-f3_end q = wq _ _ (λ i. q i)
+loop_plain_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_i_told_blank G t u = f_loop_plain_i_told_blank G _ refl (round)
 
 -- admit
-f3_end_computes : (a b : ℕ) (q : Path ℕ (twice a) b) → ℕ
-f3_end_computes a b q = wq _ _ (λ i. q i)
+loop_plain_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_u_con_imp G t u = f_loop_plain_u_con_imp G (round) u
 
 -- admit
-f4_whole : (g : ℕ → ℕ) → ℕ
-f4_whole g = w (ℕ → ℕ) _ g refl
+loop_plain_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_u_con_blank G t u = f_loop_plain_u_con_blank G _ (round) u
 
 -- admit
-f4_whole_call : ℕ
-f4_whole_call = w (ℕ → ℕ) _ (add 1) refl
+loop_plain_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_u_told_imp G t u = f_loop_plain_u_told_imp G u (round)
 
 -- admit
-f4_applied : (g : ℕ → ℕ) → ℕ
-f4_applied g = wf _ g (λ x. refl)
+loop_plain_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Path Ring here here)) (u : (Path Ring here here) → ℕ) → ℕ
+loop_plain_u_told_blank G t u = f_loop_plain_u_told_blank G _ u (round)
 
 -- admit
-f4_lambda : ℕ
-f4_lambda = w (ℕ → ℕ) _ (λ z. suc z) refl
+full_dep_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_v_con_imp G t u = f_full_dep_v_con_imp G (xc zero) t
 
 -- admit
-f4_lambda_eta : (g : ℕ → ℕ) → ℕ
-f4_lambda_eta g = w (ℕ → ℕ) _ (λ z. g z) refl
+full_dep_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_v_con_blank G t u = f_full_dep_v_con_blank G _ (xc zero) t
 
 -- admit
-f4_inner_lambda : (g : (ℕ → ℕ) → ℕ) (h : ℕ → ℕ) → ℕ
-f4_inner_lambda g h = w ℕ _ (g (λ z. h z)) refl
+full_dep_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_v_told_imp G t u = f_full_dep_v_told_imp G t (xc zero)
 
 -- admit
-f4_record_whole : (p : Pt) → ℕ
-f4_record_whole p = w Pt _ p refl
+full_dep_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_v_told_blank G t u = f_full_dep_v_told_blank G _ t (xc zero)
 
 -- admit
-f4_record_literal : (p : Pt) → ℕ
-f4_record_literal p = w Pt _ (record { x = p.x; y = p.y }) refl
+full_dep_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_l_con_imp G t u = f_full_dep_l_con_imp G (xc zero) (λ x. x)
 
 -- admit
-f4_split_back : (p : Pt) → ℕ
-f4_split_back p = wp _ p.x p.y refl refl
+full_dep_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_l_con_blank G t u = f_full_dep_l_con_blank G _ (xc zero) (λ x. x)
 
 -- admit
-f4_split_call : (a : ℕ) → ℕ
-f4_split_call a = wp _ (origin a).x (origin a).y refl refl
+full_dep_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_l_told_imp G t u = f_full_dep_l_told_imp G (λ x. x) (xc zero)
 
 -- admit
-f4_split_function : (g : ℕ → Pt) (a : ℕ) → ℕ
-f4_split_function g a = wp _ (g a).x (g a).y refl refl
+full_dep_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_l_told_blank G t u = f_full_dep_l_told_blank G _ (λ x. x) (xc zero)
 
 -- admit
-f4_path_whole : (q : Path ℕ 1 2) → ℕ
-f4_path_whole q = w (Path ℕ 1 2) _ q refl
+full_dep_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_k_con_imp G t u = f_full_dep_k_con_imp G (xc zero) (mk_ty (Xi 2))
 
 -- admit
-f4_path_lambda : (q : Path ℕ 1 2) → ℕ
-f4_path_lambda q = w (Path ℕ 1 2) _ (λ j. q j) refl
+full_dep_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_k_con_blank G t u = f_full_dep_k_con_blank G _ (xc zero) (mk_ty (Xi 2))
 
 -- admit
-f4_face_fires : (a : ℕ) (g : (Path ℕ (twice a) 2 → ℕ) → ℕ) → ℕ
-f4_face_fires a g = w ℕ _ (g (λ p. p 0)) refl
+full_dep_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_k_told_imp G t u = f_full_dep_k_told_imp G (mk_ty (Xi 2)) (xc zero)
 
 -- admit
-f4_unit : ℕ
-f4_unit = w U _ tt refl
+full_dep_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_k_told_blank G t u = f_full_dep_k_told_blank G _ (mk_ty (Xi 2)) (xc zero)
 
 -- admit
-f4_unit_variable : (u : U) → ℕ
-f4_unit_variable u = w U _ u refl
+full_dep_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_i_con_imp G t u = f_full_dep_i_con_imp G (xc zero) refl
 
 -- admit
-f5_folded : (xs ys : List ℕ) → ℕ
-f5_folded xs ys = wl _ (len (app xs ys)) refl
+full_dep_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_i_con_blank G t u = f_full_dep_i_con_blank G _ (xc zero) refl
 
 -- admit
-f5_short : (g : ℕ → List ℕ) → ℕ
-f5_short g = wg _ g (λ x. refl)
+full_dep_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_i_told_imp G t u = f_full_dep_i_told_imp G refl (xc zero)
 
 -- admit
-f5_end : (g : U → ℕ) (k : (i : 𝕀) → U) → ℕ
-f5_end g k = wd _ (λ i. g (k i)) (λ i. refl)
+full_dep_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_i_told_blank G t u = f_full_dep_i_told_blank G _ refl (xc zero)
 
 -- admit
-f6_first_argument : (a : Nat) (b : ℕ) → ℕ
-f6_first_argument a b = two_of a b
+full_dep_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_u_con_imp G t u = f_full_dep_u_con_imp G (xc zero) u
 
 -- admit
-f6_first_argument_other : (a : ℕ) (b : Nat) → ℕ
-f6_first_argument_other a b = two_of a b
+full_dep_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_u_con_blank G t u = f_full_dep_u_con_blank G _ (xc zero) u
 
 -- admit
-f6_argument_before_goal : (a : Nat) → ℕ
-f6_argument_before_goal a = let l : List ℕ = mk a in zero
+full_dep_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_u_told_imp G t u = f_full_dep_u_told_imp G u (xc zero)
 
 -- admit
-f6_constructor_first : ℕ
-f6_constructor_first = let l : List Nat = mk zero in zero
+full_dep_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 2)) (u : (Xi 2) → ℕ) → ℕ
+full_dep_u_told_blank G t u = f_full_dep_u_told_blank G _ u (xc zero)
 
 -- admit
-f6_goal_first : ℕ
-f6_goal_first = let l : List Nat = mk 0 in zero
+full_plain_v_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_v_con_imp G t u = f_full_plain_v_con_imp G (xc zero) t
 
 -- admit
-f6_lambda_looks_ahead : (l : List ℕ) → ℕ
-f6_lambda_looks_ahead l = let k : List (Nat × Nat) = map (λ x. (x, x)) l in zero
+full_plain_v_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_v_con_blank G t u = f_full_plain_v_con_blank G _ (xc zero) t
 
 -- admit
-f6_lambda_does_not : (l : List ℕ) → ℕ
-f6_lambda_does_not l = let k : List Nat = map (λ x. x) l in zero
+full_plain_v_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_v_told_imp G t u = f_full_plain_v_told_imp G t (xc zero)
 
 -- admit
-f7_beta : (a : ℕ) → ℕ
-f7_beta a = let f : ℕ → ℕ = _ in let e : (x : ℕ) → Id ℕ (f x) (suc x) = λ x. refl in w ℕ _ (f a) refl
+full_plain_v_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_v_told_blank G t u = f_full_plain_v_told_blank G _ t (xc zero)
 
--- refuse Unsolved
-f7_applied_blank : (a : ℕ) → ℕ
-f7_applied_blank a = wi a _ (suc a) (let e : (x : ℕ) → Id ℕ (suc x) (suc x) = λ x. refl in e a)
+-- admit
+full_plain_l_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_l_con_imp G t u = f_full_plain_l_con_imp G (xc zero) (λ x. x)
 
 -- admit
-f_opened : (a : ℕ) → ℕ
-unfolding shut_s
-f_opened a = w ℕ _ (shut_s a) refl
+full_plain_l_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_l_con_blank G t u = f_full_plain_l_con_blank G _ (xc zero) (λ x. x)
 
 -- admit
-f_opened_inside : (a : ℕ) → ℕ
-unfolding shut_s
-f_opened_inside a = w ℕ (suc _) (shut_s (shut_s a)) refl
+full_plain_l_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_l_told_imp G t u = f_full_plain_l_told_imp G (λ x. x) (xc zero)
 
 -- admit
-f_sealed : (a : ℕ) → ℕ
-f_sealed a = w ℕ _ (shut_s a) refl
+full_plain_l_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_l_told_blank G t u = f_full_plain_l_told_blank G _ (λ x. x) (xc zero)
 
 -- admit
-f_inferred_type : (g : (n : ℕ) → Box (twice n)) (a : ℕ) → ℕ
-f_inferred_type g a = drop0 (g (dbl a))
+full_plain_k_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_k_con_imp G t u = f_full_plain_k_con_imp G (xc zero) (mk_ty (Xi 1))
 
 -- admit
-f_field_type : (p : Sig) → ℕ
-f_field_type p = drop0 p.v
+full_plain_k_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_k_con_blank G t u = f_full_plain_k_con_blank G _ (xc zero) (mk_ty (Xi 1))
 
 -- admit
-f_literal_field : (a : ℕ) → ℕ
-f_literal_field a = w ℕ _ (origin a).y refl
+full_plain_k_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_k_told_imp G t u = f_full_plain_k_told_imp G (mk_ty (Xi 1)) (xc zero)
 
 -- admit
-f1_where_inside : ℕ → ℕ
-f1_where_inside a = w ℕ _ (suc (h a)) refl
-  where
-    h : ℕ → ℕ
-    h b = suc b
+full_plain_k_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_k_told_blank G t u = f_full_plain_k_told_blank G _ (mk_ty (Xi 1)) (xc zero)
 
 -- admit
-f1_still_a_function : ℕ → ℕ → ℕ
-f1_still_a_function a m = w ℕ (suc _) (add 2 m) refl
+full_plain_i_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_i_con_imp G t u = f_full_plain_i_con_imp G (xc zero) refl
 
 -- admit
-f1_hypothesis : (ℕ → ℕ) → ℕ
-f1_hypothesis g = w (ℕ → ℕ) (λ m. suc (wrap m _)) (λ m. suc (wrap m (iter 1))) refl
+full_plain_i_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_i_con_blank G t u = f_full_plain_i_con_blank G _ (xc zero) refl
 
 -- admit
-f1_variable_case : ℕ → ℕ → ℕ
-f1_variable_case a m = w ℕ (suc _) (add (suc a) m) refl
+full_plain_i_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_i_told_imp G t u = f_full_plain_i_told_imp G refl (xc zero)
 
 -- admit
-abbrev f6_earlier_call : Bool → Tr S0 ℕ
-f6_earlier_call b = then (either b (trig (inl true)) other) λ x. other
+full_plain_i_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_i_told_blank G t u = f_full_plain_i_told_blank G _ refl (xc zero)
 
 -- admit
-abbrev f6_later_call : Bool → Tr S0 ℕ
-f6_later_call b = then (either b other (trig (inl true))) λ x. other
+full_plain_u_con_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_u_con_imp G t u = f_full_plain_u_con_imp G (xc zero) u
 
 -- admit
-abbrev f6_earlier_empty : List Nat → ℕ
-f6_earlier_empty l = two_of (mk zero) l
+full_plain_u_con_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_u_con_blank G t u = f_full_plain_u_con_blank G _ (xc zero) u
 
 -- admit
-abbrev o_goal_after_a_lambda : (n : ℕ) → Bx (Tw ℕ (suc n))
-o_goal_after_a_lambda n = all λ i. one_of n
+full_plain_u_told_imp : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_u_told_imp G t u = f_full_plain_u_told_imp G u (xc zero)
 
 -- admit
-abbrev o_lambda_before_a_later_argument : (y z : ℕ) (l : List ℕ) → In y (cons z l) → ℕ
-o_lambda_before_a_later_argument y z l h = cases (λ e. zero) (λ k. uses y l k) h
+full_plain_u_told_blank : (G : Type 0 → Type 0) (t : Ty0 (Xi 1)) (u : (Xi 1) → ℕ) → ℕ
+full_plain_u_told_blank G t u = f_full_plain_u_told_blank G _ u (xc zero)
+
+-- refuse TypeMismatch
+xc_dep_goal : (m : ℕ) → Xi m
+xc_dep_goal = id0 (xc)
 
+-- refuse TypeMismatch
+xc_dep_let : ℕ
+xc_dep_let = let A : Type 0 = _ in let x : A = xc in let e : Id (Type 0) A ((m : ℕ) → Xi m) = refl in zero
+
 -- admit
-abbrev o_annotation : List ℕ → ℕ
-o_annotation l = on (λ (x : Ns). zero) l
+xc_plain_goal : ℕ → Xi 1
+xc_plain_goal = id0 (xc)
 
 -- admit
-abbrev o_boundary : (a : Bool) → Path Bool a true → Path Bool (and a a) true
-o_boundary a h = trans (λ i. and (h i) (h i)) (stays true)
+xc_plain_let : ℕ
+xc_plain_let = let A : Type 0 = _ in let x : A = xc in let e : Id (Type 0) A (ℕ → Xi 1) = refl in zero
+
+-- refuse TypeMismatch
+inl_dep_goal : (m : ℕ) → Or ℕ (Vec ℕ m)
+inl_dep_goal = id0 (inl)
 
+-- refuse TypeMismatch
+inl_dep_let : ℕ
+inl_dep_let = let A : Type 0 = _ in let x : A = inl in let e : Id (Type 0) A ((m : ℕ) → Or ℕ (Vec ℕ m)) = refl in zero
+
 -- admit
-abbrev o_call_before_the_goal : (n : ℕ) → Path ℕ n n
-o_call_before_the_goal n = same_ends (settled n)
+inl_plain_goal : ℕ → Or ℕ Bool
+inl_plain_goal = id0 (inl)
 
 -- admit
-abbrev o_constructor_needs : Found Ns
-o_constructor_needs = put (cons zero nil)
+inl_plain_let : ℕ
+inl_plain_let = let A : Type 0 = _ in let x : A = inl in let e : Id (Type 0) A (ℕ → Or ℕ Bool) = refl in zero
 
 -- admit
-abbrev o_plain_constructor : Found Nat
-o_plain_constructor = put zero
+sec_dep_goal : (m : ℕ) → Xj m
+sec_dep_goal = id0 (◌⊳ zero)
 
 -- admit
-abbrev o_tuple_first : (a : Nat) → ℕ × ℕ → ℕ
-o_tuple_first a p = both_of (a, a) p
+sec_dep_let : ℕ
+sec_dep_let = let A : Type 0 = _ in let x : A = (◌⊳ zero) in let e : Id (Type 0) A ((m : ℕ) → Xj m) = refl in zero
 
 -- admit
-abbrev o_waits_gives_way : Nat × Nat → ℕ
-o_waits_gives_way p = two_of (1, 2) p
+sec_plain_goal : ℕ → Xj 1
+sec_plain_goal = id0 (◌⊳ zero)
 
 -- admit
-abbrev o_no_let_of_an_annotation : ℕ
-o_no_let_of_an_annotation = fam_of (λ (i : ℕ). Bool) (λ i. true) _ refl
+sec_plain_let : ℕ
+sec_plain_let = let A : Type 0 = _ in let x : A = (◌⊳ zero) in let e : Id (Type 0) A (ℕ → Xj 1) = refl in zero
+
+-- refuse TypeMismatch
+part_dep_goal : (m : ℕ) → Xi m
+part_dep_goal = id0 (xk zero)
 
+-- refuse TypeMismatch
+part_dep_let : ℕ
+part_dep_let = let A : Type 0 = _ in let x : A = xk zero in let e : Id (Type 0) A ((m : ℕ) → Xi m) = refl in zero
+
 -- admit
-abbrev o_no_let_under_a_binder : ((ℕ → ℕ) → ℕ) → ℕ
-o_no_let_under_a_binder g = w ℕ _ (g (λ (z : ℕ). let y : ℕ = suc z in twice y)) refl
+part_plain_goal : ℕ → Xi 1
+part_plain_goal = id0 (xk zero)
 
 -- admit
-abbrev o_inversion_on_the_spot : (n : ℕ) → At1 (dbl (pred n)) → At1 (pred2 n) → ℕ
-o_inversion_on_the_spot n a b = three _ a b
+part_plain_let : ℕ
+part_plain_let = let A : Type 0 = _ in let x : A = xk zero in let e : Id (Type 0) A (ℕ → Xi 1) = refl in zero
+
+-- refuse TypeMismatch forced
+loop_dep_goal : Line2
+loop_dep_goal = id0 (round)
 
+-- refuse TypeMismatch forced
+loop_dep_let : ℕ
+loop_dep_let = let A : Type 0 = _ in let x : A = round in let e : Id (Type 0) A ((i : 𝕀) → Ring [ ]) = refl in zero
+
 -- admit
-abbrev o_split_on_the_spot : (n : ℕ) → At1 n → At1 (dbl n) → Id Pt (origin n) (origin n) → ℕ
-o_split_on_the_spot n a b e = three_p _ a b e
+loop_plain_goal : Path Ring here here
+loop_plain_goal = id0 (round)
 
 -- admit
-abbrev o_needs_under_a_lambda : Bool → ℕ
-o_needs_under_a_lambda b = look (by_case b (λ u. cons zero nil) (λ u. nil))
+loop_plain_let : ℕ
+loop_plain_let = let A : Type 0 = _ in let x : A = round in let e : Id (Type 0) A (Path Ring here here) = refl in zero
 
 -- admit
-abbrev o_call_that_looks_ahead : (p : Path Bool true true) → Path (Found Mn) (wrap1 true (cons zero nil)) (wrap1 true (cons zero nil))
-o_call_that_looks_ahead p = ap0 (λ (t : Bool). wrap1 t (cons zero nil)) p
+full_dep_goal : Xi 2
+full_dep_goal = id0 (xc zero)
 
 -- admit
-abbrev o_first_end : ℕ
-o_first_end = takes rfl2
+full_dep_let : ℕ
+full_dep_let = let A : Type 0 = _ in let x : A = xc zero in let e : Id (Type 0) A (Xi 2) = refl in zero
 
 -- admit
-abbrev o_blank_by_the_argument : (a : ℕ) → At1 (twice a) → At1 (add a a)
-o_blank_by_the_argument a w = owed _ w
+full_plain_goal : Xi 1
+full_plain_goal = id0 (xc zero)
 
 -- admit
-abbrev o_lambda_tells : (a : ℕ) → (Eq2 (twice a) zero → ⊥) → At1 (add a a)
-o_lambda_tells a h = nonzero (λ e. h e)
+full_plain_let : ℕ
+full_plain_let = let A : Type 0 = _ in let x : A = xc zero in let e : Id (Type 0) A (Xi 1) = refl in zero
+
+-- refuse TypeMismatch
+field_sees_a_later_binder : (b : ℕ) → Qa b
+field_sees_a_later_binder = qa _
 
 -- admit
-abbrev o_bare_under_a_former : Wf Two → ℕ
-o_bare_under_a_former w = truth w
+family_told_by_the_goal : (a : ℕ) (P : ℕ → Type 0) (l : List (P a)) → Ty0 (Id (List (Sg ℕ P)) (map (sg a) l) (map (sg a) l))
+family_told_by_the_goal a P l = mapped (sg a) l

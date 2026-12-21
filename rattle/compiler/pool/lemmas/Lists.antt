@@ -1,41 +1,42 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Facts about lists that std lacks.
-from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-tail
+-- What a caller can conclude from `Maps`.
+from Rattle.pool.specs.Map use Maps, Shared
+from RattleLemmas.Proofs.Quantifiers use All-cons, All-nil, eq-map_of_AllZip
 from RattleLemmas.Quantifiers use All, AllZip
-from std.List use List, [], map, ◌++◌, ◌∷◌
+from RattleOwnership.References use RefValue as Bor
+from std.List use List, [], map, ◌∷◌
+from std.Path use ◌≡◌
 
-pub All-split : {T : Type 0} (P : T → Type 0) (front back : List T)
-    → All P (front ++ back)
-    → All P front × All P back
-All-split P [] back all = (All-nil P, all)
-All-split P (first ∷ front) back all =
-    let rest = All-split P front back (All-tail P first (front ++ back) all) in
-    (All-cons P first front (All-head P first (front ++ back) all) rest.0, rest.1)
+mod _ {F T U : Type 0} (contract : Shared {0} F (Bor T) U) (f : F) where
+  -- What `f` ensures of an input and its output holds of each pair.
+  pub Maps-each : (R : T → U → Type 0)
+      → ((input : Bor T) (output : U) → contract.post f input output → R input.now output)
+      → (inputs : List T) (outputs : List U) → Maps contract f inputs outputs
+      → AllZip R inputs outputs
+  Maps-each R ensures [] [] maps = tt
+  Maps-each R ensures [] (_ ∷ _) maps = maps
+  Maps-each R ensures (_ ∷ _) [] maps = maps
+  Maps-each R ensures (input ∷ inputs) (output ∷ outputs) maps =
+      (ensures _ output maps.0, Maps-each R ensures inputs outputs maps.1)
 
-pub AllZip-append : {T U : Type 0} (R : T → U → Type 0) (xs xs' : List T) (ys ys' : List U)
-    → AllZip R xs ys
-    → AllZip R xs' ys'
-    → AllZip R (xs ++ xs') (ys ++ ys')
-AllZip-append R [] xs' [] ys' front back = back
-AllZip-append R [] xs' (_ ∷ _) ys' front back = absurd front
-AllZip-append R (_ ∷ _) xs' [] ys' front back = absurd front
-AllZip-append R (_ ∷ xs) xs' (_ ∷ ys) ys' front back =
-    (front.0, AllZip-append R xs xs' ys ys' front.1 back)
+  -- What `f` ensures of every output holds of them all.
+  pub Maps-all : (P : U → Type 0)
+      → ((input : Bor T) (output : U) → contract.post f input output → P output)
+      → (inputs : List T) (outputs : List U) → Maps contract f inputs outputs
+      → All P outputs
+  Maps-all P ensures [] [] maps = All-nil P
+  Maps-all P ensures [] (_ ∷ _) maps = absurd maps
+  Maps-all P ensures (_ ∷ _) [] maps = absurd maps
+  Maps-all P ensures (_ ∷ inputs) (output ∷ outputs) maps =
+      All-cons P output outputs (ensures _ output maps.0) (Maps-all P ensures inputs outputs maps.1)
 
-pub All-unmap : {S T : Type 0} (P : T → Type 0) (f : S → T) (xs : List S)
-    → All P (map f xs)
-    → All (λ x. P (f x)) xs
-All-unmap P f [] all = All-nil λ x. P (f x)
-All-unmap P f (x ∷ xs) all =
-    All-cons (λ x. P (f x)) x xs (All-head P (f x) (map f xs) all)
-      (All-unmap P f xs (All-tail P (f x) (map f xs) all))
-
-pub AllZip-map_left : {S T U : Type 0} (R : T → U → Type 0) (f : S → T) (xs : List S) (ys : List U)
-    → AllZip (λ x. R (f x)) xs ys
-    → AllZip R (map f xs) ys
-AllZip-map_left R f [] [] all = tt
-AllZip-map_left R f [] (_ ∷ _) all = all
-AllZip-map_left R f (_ ∷ _) [] all = all
-AllZip-map_left R f (_ ∷ xs) (_ ∷ ys) all = (all.0, AllZip-map_left R f xs ys all.1)
+  -- If `f` computes a function, the outputs are the same at any thread count and on every run.
+  pub Maps-function : (function : T → U)
+      → ((input : Bor T) (output : U) → contract.post f input output → output ≡ function input.now)
+      → (inputs : List T) (outputs : List U) → Maps contract f inputs outputs
+      → outputs ≡ map function inputs
+  Maps-function function computes inputs outputs maps =
+      eq-map_of_AllZip function inputs outputs
+        (Maps-each (λ input output. output ≡ function input) computes inputs outputs maps)

@@ -1,170 +1,91 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each lane reads back the surface of its own thing, and lands on it.
+-- What a path learns by comparing floats.
 
-from RattleGenerated.Prelude use ThisTarget
-mod Surfaces ⦃this_target : ThisTarget⦄ where
 use Prim.Native.Nat as Nat
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Lemmas.Auto use auto
-use Rattle.fast.crate.needs
-from Rattle.fast.crate.proofs.Steps use check_lane, quotient, steps
-from Rattle.fast.specs.Refines use ◌≈◌
-from Rattle.fast.specs.Shapes use Box, Boxes, Fits, IsAround, box, is_ball
-from Rattle.fast.specs.Surfaces use AreRows, Depicts, IsFilled, parts
-from Rattle.lanes.specs.Lanes use Floats, Gathers, lanes_of, nought, row
-from Rattle.lemmas.specs.Integers use fraction
-from Rattle.lemmas.specs.Lengths use in_cube
-from Rattle.lemmas.specs.Linear use atom, follows, linear
-from Rattle.lemmas.specs.Reals use bit, up_to
-from Rattle.optics.specs.May use ◌∈◌
-from Rattle.optics.specs.Solids use grown
-from Rattle.optics.specs.Space use Vec, point, whole, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌⊖◌
-from Rattle.optics.types use Ball, Block, Color, Shape, Thing
+from Rattle.fast.specs.Refines use far, ε, ◌≈◌
+from Rattle.fast.specs.Surfaces use threshold
+from Rattle.lanes.specs.Lanes use nought
+from Rattle.lemmas.specs.Floats use IsFinite, lt_false, lt_true, real
+from Rattle.lemmas.specs.Integers use die, fraction
+from Rattle.lemmas.specs.Near use Near
+from Rattle.lemmas.specs.Prelude use
+    Bool, Float, atom, cond, false, follows, inl, inr, linear, lt, max, max-le, refl, true, whole,
+    whole-add, whole-mul, whole_mono, ℕ, ℝ, ℝ_field, 𝟘, 𝟙, ◌&◌, ◌+◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌, ◌≺◌, ◌⊎◌
+from Rattle.lemmas.specs.Reals use by_margin, max_above
 from RattleFloats.Value use val
-from native.List use
-    get_elem?-eq-get_or, get_elem?-eq-none, get_or-append, get_or-append_right, length
-from std.Bool use false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use subst, subst₂, sym, ◌∙◌, ◌≡◌
 
--- ---- One thing
+pub split {ℓ} : {Goal : Type ℓ} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
+split true way _ = way refl
+split false _ way = way refl
 
--- A shape that some box fits has a point, so it got a box of its own.
-has_point : {it : Box} (shape : Shape) → Fits it shape → (p : Vec) × (p ∈ grown shape 𝟘)
-unfolding Fits grown follows
-has_point (Ball center radius) fits =
-    (point center, in_cube (point center ⊖ point center) (linear fits.2.1 (reify atom)))
-has_point (Block low high) fits = (point low, linear fits.2 (reify atom))
+pub choose : {A B : Type 1} (test : Bool) → (test ≡ true → A) → (test ≡ false → B) → cond test A B
+choose true way _ = way refl
+choose false _ way = way refl
 
-own_box : {other : Box} {shape : Shape} (found : Option Boxes) (spare : Boxes)
-    → IsAround shape found
-    → Fits other shape
-    → Fits (box (elim found [ some it ↦ it | none ↦ spare ]) 0) shape
-own_box (some _) _ around _ = (around 0).0
-own_box none _ empty fits = absurd (empty _ (has_point _ fits).1)
+pub branch : {A B Goal : Type 1} (test : Bool)
+    → cond test A B
+    → (test ≡ true → A → Goal)
+    → (test ≡ false → B → Goal)
+    → Goal
+branch true a way _ = way refl a
+branch false b _ way = way refl b
 
-pub surfaces-threshold-returns {𝓁} : needs.surfaces-threshold-returns-goal {𝓁}
-unfolding follows
-surfaces-threshold-returns known =
-    let faces = known.faces.result in
-    rw (← known.faces.is) (
-      check_lane known.div.result 0
-        (search (steps, quotient (whole faces) (whole 65536) 𝟙 (whole 5 * bit 25)) depth 8)
-        (linear (up_to 65536 faces omega) (reify atom)))
+mod _ where
+  unfolding follows val
 
-pub surfaces-impl-Surfaces-of-returns {𝓁} : needs.surfaces-impl-Surfaces-of-returns-goal {𝓁}
-surfaces-impl-Surfaces-of-returns known = record {
-  bounds = λ _ fits.
-      rw known.unwrap_or.ensures.chooses
-        (own_box known.around.result known.empty.result known.around.ensures.value fits);
-  round = rw known.all.ensures.value (elim known.after-match-shape.branch [
-    | inl way ↦ rw (way.value-is, way.in-Ball.is)
-    | inr way ↦ rw (way.value-is, way.in-Block.is)
-  ]);
-  gloss = known.threshold.ensures.value;
-  tint = known.color.ensures.value 0;
-  glow = known.color-2.ensures.value 0;
-}
+  pub short : (t : Float) → IsFinite t → real t ≺ whole 16 → lt t far ≡ true
+  short t finite h =
+      split (lt t far) (λ is. is)
+        λ is. absurd (linear (h & lt_false t far finite tt is) (reify atom))
 
--- ---- Landing
+  pub sign : (a : Float)
+      → IsFinite a
+      → (lt nought a ≡ true → 𝟘 ≺ real a) × (lt nought a ≡ false → real a ≤ 𝟘)
+  sign a finite = (λ is. linear (lt_true nought a tt finite is) (reify atom),
+      λ is. linear (lt_false nought a tt finite is) (reify atom))
 
-pub surfaces-impl-Surfaces-land-returns-then-not-any {𝓁} :
-    needs.surfaces-impl-Surfaces-land-returns-then-not-any-goal {𝓁}
-surfaces-impl-Surfaces-land-returns-then-not-any known i r thing hit tracks depicts fits =
-    let flat = rw known.if-not-any.is at known.any.ensures.value in
-    known.land-flat.ensures.value i r thing.shape tracks (fits,
-      rw (known.bitand-round.ensures.value, known.is_positive.ensures.value, hit, depicts.round) at
-        (flat i))
+  -- The gloss is a whole number of faces, and a die is in the middle of one.
+  pub tossed : {a c : Float} (face gloss : ℕ)
+      → Near 𝟙 𝟘 a (die face)
+      → c ≈ threshold gloss
+      → cond (lt c a) (fraction gloss < die face) (die face < fraction gloss)
+  tossed {a} {c} face gloss h k =
+      let shiny = (65536 Nat.* gloss Nat.+ 127) Nat./ 255 in
+      let below : 255 Nat.* shiny Nat.≤ 65536 Nat.* gloss Nat.+ 127 = omega in
+      let above : 65536 Nat.* gloss Nat.≤ 255 Nat.* shiny Nat.+ 127 = omega in
+      let cases : (shiny Nat.≤ face) ⊎ (face Nat.+ 1 Nat.≤ shiny) = omega in
+      let facts =
+        h.1
+        & k.1
+        & (simp (whole-add, whole-mul) at (whole_mono ℝ _ _ below & whole_mono ℝ _ _ above)) in
+      split (lt c a)
+        (λ is. rw is (
+          by_margin 25 (elim cases [
+            | inl order ↦ linear (facts & whole_mono ℝ _ _ order) (reify atom)
+            | inr order ↦
+                linear (facts & (rw whole-add at (whole_mono ℝ _ _ order)) & lt_true c a k.0 h.0 is)
+                  (reify atom)
+          ])))
+        λ is. rw is (
+          by_margin 25 (elim cases [
+            | inl order ↦
+                linear (facts & whole_mono ℝ _ _ order & lt_false c a k.0 h.0 is) (reify atom)
+            | inr order ↦ linear (facts & (rw whole-add at (whole_mono ℝ _ _ order))) (reify atom)
+          ]))
 
-pub surfaces-impl-Surfaces-land-returns {𝓁} : needs.surfaces-impl-Surfaces-land-returns-goal {𝓁}
-surfaces-impl-Surfaces-land-returns known i r thing hit tracks depicts fits =
-    let kinds : (is_ball thing.shape ≡ true) ⊎ (is_ball thing.shape ≡ false) = grind_qf in
-    rw (known.select-point.ensures.value, known.select-normal.ensures.value,
-        known.bitand-round.ensures.value, known.is_positive.ensures.value, hit, depicts.round)
-      (elim kinds [
-        | inl round ↦ rw round (known.land_on_ball-curved.ensures.value i r _ tracks (fits, round))
-        | inr flat ↦ rw flat (known.land-flat.ensures.value i r _ tracks (fits, flat))
-      ])
-
--- ---- Rows
-
-pub surfaces-pack-returns {𝓁} : needs.surfaces-pack-returns-goal {𝓁}
-unfolding lanes_of
-surfaces-pack-returns known = rw known.from_array.ensures.value grind_qf
-
-pub surfaces-unpack-returns {𝓁} : needs.surfaces-unpack-returns-goal {𝓁}
-surfaces-unpack-returns known i =
-    grind λ (n : ℕ). get_elem?-eq-get_or known.args.columns (λ _. nought) {n = n}
-
-gathered :
-    (table : List Floats) (numbers : ℕ → ℕ) (i : ℕ) (columns : List Floats) {lent : List Floats}
-    → lent ≡ table
-    → Gathers lent numbers columns
-    → parts (row table (numbers i)) ≡ parts λ j. row columns j i
-gathered table numbers i columns same is = rw (is 0 omega, is 1 omega, is 2 omega, is 3 omega,
-    is 4 omega, is 5 omega, is 6 omega, is 7 omega, same)
-
-pub surfaces-impl-Table-get-returns {𝓁} : needs.surfaces-impl-Table-get-returns-goal {𝓁}
-surfaces-impl-Table-get-returns known all (count, _, entries) i lane =
-    let table = known.args.self.now in
-    let numbers = known.args.numbers.now in
-    let shape =
-      gathered table.shapes numbers i known.gather.result known.deref.ensures.value
-        known.gather.ensures.value in
-    let paint =
-      gathered table.paints numbers i known.gather-2.result known.deref-2.ensures.value
-        known.gather-2.ensures.value in
-    subst₂ (AreRows all (numbers i)) (shape ∙ known.unpack-low.ensures.value i)
-      (paint ∙ known.unpack-color.ensures.value i)
-      (entries (numbers i) (omega (known.requires i lane).0))
-
--- ---- Filling the table
-
-mod _ (rows : List Floats) (it : Floats) (n : ℕ) where
-  kept : n Nat.< length rows → row (rows ++ [ it ]) n ≡ row rows n
-  kept = get_or-append rows [ it ] _ n
-
-  pushed : length rows ≡ n → row (rows ++ [ it ]) n ≡ it
-  pushed is = grind get_or-append_right
-
-one_more : {all : List Thing} {count more : ℕ} {shapes paints : List Floats} {a b : Floats}
-    → IsFilled all count shapes paints
-    → more ≡ count Nat.+ 1
-    → AreRows all count (parts a) (parts b)
-    → IsFilled all more (shapes ++ [ a ]) (paints ++ [ b ])
-one_more {count} {shapes} {paints} {a} {b} (first, second, entries) is last = (grind auto,
-    grind auto,
-    λ n small.
-      let cases : (n Nat.< count) ⊎ (n ≡ count) = omega in
-      elim cases [
-        | inl old ↦ rw (kept shapes a n omega, kept paints b n omega) (entries n old)
-        | inr new ↦ rw (new, pushed shapes a _ first, pushed paints b _ second) last
-      ])
-
-pub surfaces-impl-Table-new-loop-number-preserved {𝓁} :
-    needs.surfaces-impl-Table-new-loop-number-preserved-goal {𝓁}
-surfaces-impl-Table-new-loop-number-preserved known =
-    let depicts = known.of-it.ensures.value in
-    (omega,
-      rw (known.push.ensures.value, known.push-2.ensures.value)
-        (one_more known.loop-number.invariant.1 grind (
-          subst₂ (AreRows known.args.things.now known.loop-number.number)
-            (sym known.pack.ensures.value) (sym known.pack-2.ensures.value)
-            ((known.element-things.value.color, depicts.tint),
-              λ thing found. subst (Depicts _) cc depicts))))
-
-unlit : nought ≈ fraction 0
-unfolding follows val
-unlit = (tt, linear tt (reify atom))
-
-pub surfaces-impl-Table-new-returns {𝓁} : needs.surfaces-impl-Table-new-returns-goal {𝓁}
-surfaces-impl-Table-new-returns known =
-    let past = get_elem?-eq-none known.args.things.now {n = known.loop-number.number} omega in
-    let black : Color = record { red = 0; green = 0; blue = 0 } in
-    rw (known.push-3.ensures.value, known.push-4.ensures.value, known.all.ensures.value)
-      (one_more known.loop-number.invariant.1 omega
-        ((black, (unlit, unlit, unlit)), λ _ found. absurd cc))
+  -- A cosine's float is as near when both are cut off at 0.
+  pub clamped : {a : Float} {x : ℝ}
+      → Near 𝟙 (ε / 16) a x
+      → Near 𝟙 (ε / 16) (cond (lt nought a) a nought) (max x 𝟘)
+  clamped {a} {x} h =
+      let most = λ (y : ℝ). (max-le x 𝟘 y).1 in
+      let facts = h.1 & max_above x 𝟘 & most 𝟙 (linear h.1 (reify atom)) in
+      split (lt nought a)
+        (λ is. rw is (h.0,
+          linear (facts & most (real a + ε / 16) (linear (h.1 & (sign a h.0).0 is) (reify atom)))
+            (reify atom)))
+        λ is. rw is (tt,
+          linear (facts & most (ε / 16) (linear (h.1 & (sign a h.0).1 is) (reify atom)))
+            (reify atom))

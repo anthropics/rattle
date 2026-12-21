@@ -1,23 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
-from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+-- What the thread local owns, and what its zeros are.
+from Rattle.core.types use cell-UnsafeCell-name, sync-atomic-plain-Atomic-name
+from Rattle.local.types use Visits-name
+from RattleDescriptions.ThreadLocal use ThreadLocalItem
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use Ty, u32, u8
+from RattleLanguage.Value use Value, aggregate, to_values
+from RattleOwnership.Builtin use Scalar
+from RattleOwnership.Model use nil, number
+from RattleOwnership.Name use Name, concrete_of
+from RattleOwnership.References use variant
+from std.List use List, [], ◌∷◌
 
-from Prim.Native.Nat use ◌≤◌
-from Rattle.local.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+abbrev pub with_fields {𝓁} : Name {𝓁} → List Value → Value
+with_fields T fields = aggregate (concrete_of T) 0 (to_values fields)
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≤ 47;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
+abbrev pub first_answer : Value
+first_answer = Value.int u8 (pos 0)
+
+abbrev pub not_seen {𝓁} : Value
+not_seen =
+    with_fields {𝓁} (sync-atomic-plain-Atomic-name (Scalar (Ty.int u32)))
+      [ with_fields {𝓁} (cell-UnsafeCell-name (Scalar (Ty.int u32))) [ Value.int u32 (pos 0) ] ]
+
+abbrev pub VISITS {𝓁} : ThreadLocalItem {𝓁}
+VISITS = record {
+  type = λ _. Visits-name;
+  model = variant 0 [ number 0, nil ];
+  value = λ _. with_fields {𝓁} (Visits-name) [ first_answer, not_seen {𝓁} ];
 }
-its_claim = refl

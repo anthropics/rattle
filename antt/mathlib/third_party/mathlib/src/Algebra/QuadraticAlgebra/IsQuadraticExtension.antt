@@ -1,159 +1,134 @@
--- Copyright (c) 2026 Xavier Roblot. All rights reserved.
+-- Copyright (c) 2025 Snir Broshi. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Xavier Roblot
+-- Authors: Snir Broshi
 -- Modified by Anthropic, 2026-12-13
 --
--- # Quadratic algebras and quadratic extensions
+-- # Quadratic Algebra
 --
--- This file relates the concrete construction `QuadraticAlgebra R a b` to the predicate
--- `Algebra.IsQuadraticExtension`: a `QuadraticAlgebra` is a quadratic extension of `R`, and
--- conversely every commutative quadratic extension is isomorphic to a `QuadraticAlgebra`.
---
--- ## Main results
---
--- * a `QuadraticAlgebra` is a quadratic extension;
--- * `Algebra.IsQuadraticExtension.exists_AlgEquiv-QuadraticAlgebra`: every commutative quadratic
---   extension is isomorphic to some `QuadraticAlgebra R a b`.
+-- We prove that the expression for the norm of an element in a quadratic algebra comes from looking
+-- at the endomorphism defined by left multiplication by that element and taking its determinant.
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra, Subalgebra-coded, Subalgebra-set_like, Subalgebra-subsemiring_class
-use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+from mathlib.Algebra.Arithmetic.Fin use succ as Fin-succ
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.LinearMap.End.DistribSMul
 from mathlib.Algebra.QuadraticAlgebra.Defs use
-    QuadraticAlgebra, QuadraticAlgebra-algebra_base, QuadraticAlgebra-coded,
-    QuadraticAlgebra-comm_semiring, QuadraticAlgebra-free
-from mathlib.Algebra.Ring.Subsemiring.Defs use
-    AddSubmonoidWithOneClass-to_one_mem_class, SubsemiringClass-add_submonoid_with_one_class
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Fin.VecNotation use []ᵥ, ◌::ᵥ◌
-use mathlib.Data.Fin.VecNotation.Matrix
-use mathlib.Data.Set.Image.Set
-use mathlib.LinearAlgebra.Basis.Basic.Basis
-from mathlib.LinearAlgebra.Basis.Defs use ⟦◌⟧ᵇ
-from mathlib.LinearAlgebra.Dimension.StrongRankCondition use Algebra-IsQuadraticExtension-to_free
-from mathlib.LinearAlgebra.InvariantBasisNumber use
-    StrongRankCondition, invariant_basis_number_of_rank_condition,
-    nontrivial_of_invariant_basis_number, rank_condition_of_strong_rank_condition
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-use mathlib.LinearAlgebra.Span.Defs.Submodule
+    QuadraticAlgebra, QuadraticAlgebra-add_comm_group, QuadraticAlgebra-add_comm_monoid,
+    QuadraticAlgebra-algebra_base, QuadraticAlgebra-coded, QuadraticAlgebra-comm_semiring,
+    QuadraticAlgebra-has_module, QuadraticAlgebra-non_unital_non_assoc_semiring
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Fin.VecNotation use
+    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+from mathlib.Data.Matrix.Mul use dot_product, ◌*ᵥ◌
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Instances.Parts.Ring use
+    basics, class_codes, fins, finsupps, linear_maps, matrices, rings
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one, AlgHom-coded, Algebra,
-    Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, CommSemiring, CommSemiring-to_semiring, Fin-has_of_nat,
-    LinearMap-fun_like-coe, Monoid-to_mul_one_class, Monoid-to_npow, MonoidHom-fun_like-coe,
-    MulOne-to_mul, MulOneClass-to_mul_one, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
-    Nat-ne_zero_succ, NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
-    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_add_monoid_hom_class, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegZeroMonoid-to_neg_zero_class,
-    Submodule-coded, Submodule-order_top, Submodule-partial_order, Submodule-set_like,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    algebra_map, map-neg, mul_zero_one_class_of_semiring, neg-add-eq-sub, one-mem, sq, ◌≃ₐ⟨◌⟩◌
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddMonoidWithOne-to_add_monoid, Algebra-id, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    DistribMulAction-to_mul_action, IsScalarTower-right, IsScalarTower-to_smul_comm_class',
+    Module-to_distrib_mul_action, MonoidHom-fun_like-coe, MulOne-to_one, Pi-add_zero_class,
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Semiring-to_module, SubNegMonoid-to_sub,
+    smul-eq-mul, smul_comm_class_self
 from mathlib.Prelude.Base use
-    #', Coded, El-coded, Nonempty, fun_ext, in_and, in_eq, obtain, refl, sym, witness₂, Σ_coded, ∃₂,
-    ∥∥₁_mere, 𝟙, -◌, ◌-◌, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bijectiveᵖ, Equiv-equiv_like-coe, Fin-coded, Set-has_membership, top-le_iff, ⊤, ｛◌｝ˢ
+    Coded, Fin, ap, fun_ext, refl, suc, sym, zero, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Finite-of_fintype
 from mathlib.Solve.Omega use nat_arith
-
-pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
-      adjoin, self_mem-adjoin-singleton, to_submodule-eq-top
-  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Algebra use IsQuadraticExtension
-  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
-  pub from mathlib.RingTheory.Trace.Defs.Algebra use trace
-
-  pub mod IsQuadraticExtension where
-    pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Algebra.IsQuadraticExtension use
-        finrank-eq-two, mk
-    pub from mathlib.RingTheory.Trace.Basic.Algebra.IsQuadraticExtension use
-        sq-eq-trace-smul-sub-norm
-
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
 mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-two
   unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
   unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use Nontrivial-of_finrank-pos
-
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.Unimodular.Module.Free use IsUnimodular-one
-
-  pub mod IsUnimodular where
-    pub from mathlib.LinearAlgebra.Unimodular.Module.IsUnimodular use exists_Basis-zero-eq
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Finset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.LinearAlgebra.Determinant.LinearMap use det-to_matrix, det·
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix, to_matrix_symm
+mod List where
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
+mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of·
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det-Fin-two_of
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use repr-to_lin
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use mul_vec
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+pub mod QuadraticAlgebra where
+  pub from mathlib.Algebra.QuadraticAlgebra.Defs.QuadraticAlgebra use
+      basis, basis-repr_apply, im-mul, re-mul
+  unfoldable pub from mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra use norm
 
 pub mod QuadraticAlgebra where
-  pub from mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra use
-      lift-Injective_iff, lift-Surjective_iff
-  pub from mathlib.Algebra.QuadraticAlgebra.Defs.QuadraticAlgebra use finrank-eq-two
+  -- The norm of an element in a quadratic algebra is the determinant of the endomorphism defined by
+  -- left multiplication by that element.
+  pub det-to_linear_map-eq-norm {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {a b : R} (z : QuadraticAlgebra R a b)
+      → LinearMap.det· (DistribSMul.to_linear_map R (QuadraticAlgebra R a b) z)
+        ≡ ⟦ norm {a = a} {b = b} ⟧ z
+  det-to_linear_map-eq-norm {R} {a} {b} z =
+      let B = basis a b in
+      sym (LinearMap.det-to_matrix B (DistribSMul.to_linear_map R (QuadraticAlgebra R a b) z))
+      ∙ ap Matrix.det (
+          (LinearEquiv.eq_symm_apply (LinearMap.to_matrix B B)
+              {x = Matrix.of·
+                ((z.re ::ᵥ (a * z.im) ::ᵥ []ᵥ) ::ᵥ (z.im ::ᵥ (z.re + b * z.im) ::ᵥ []ᵥ) ::ᵥ []ᵥ)}
+              {y = DistribSMul.to_linear_map R (QuadraticAlgebra R a b) z}).0
+            (rw (LinearMap.to_matrix_symm B B) (
+              LinearMap.ext λ w. Injective.unfold (LinearEquiv.injective B.repr) _ _ (
+                Injective.unfold (DFunLike.coe-Injective {α = Fin 2} {β = λ _. R}) _ _ (
+                  rw (DistribSMul.to_linear_map_apply R (QuadraticAlgebra R a b) z w,
+                      smul-eq-mul z w, Matrix.repr-to_lin B B, basis-repr_apply a b (z * w),
+                      basis-repr_apply a b w)
+                    (fun_ext (g w)))))))
+      ∙ Matrix.det-Fin-two_of z.re (a * z.im) z.im (z.re + b * z.im)
+      ∙ hn
+      ∙ unfold DFunLike.coe norm in refl
+    where
+      hn :
+          z.re * (z.re + b * z.im) - a * z.im * z.im
+          ≡ z.re * z.re + b * z.re * z.im - a * z.im * z.im
+      hn = by_ring (reify terms) tt
 
-pub mod QuadraticAlgebra where
-  -- A quadratic algebra is a quadratic extension.
-  instance pub is_quadratic_extension {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃srcR : StrongRankCondition R⦄ {a b : R}
-      → Algebra.IsQuadraticExtension R (QuadraticAlgebra R a b)
-  is_quadratic_extension {a} {b} = Algebra.IsQuadraticExtension.mk (in_eq (finrank-eq-two a b))
+      e0 : (w : QuadraticAlgebra R a b)
+          → z.re * w.re + a * z.im * w.im ≡ z.re * w.re + (a * z.im * w.im + 𝟘)
+      e0 w = by_ring (reify terms) tt
 
-pub from QuadraticAlgebra use is_quadratic_extension as QuadraticAlgebra-is_quadratic_extension
+      e1 : (w : QuadraticAlgebra R a b)
+          → z.re * w.im + z.im * w.re + b * z.im * w.im
+            ≡ z.im * w.re + ((z.re + b * z.im) * w.im + 𝟘)
+      e1 w = by_ring (reify terms) tt
 
-pub mod Algebra where
-  pub mod IsQuadraticExtension where
-    -- Every quadratic extension A / R is isomorphic to `QuadraticAlgebra R a b` for some `a, b`.
-    pub exists_AlgEquiv-QuadraticAlgebra {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-        ⦃srcR : StrongRankCondition R⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄
-        ⦃qeRA : IsQuadraticExtension R A⦄
-        → ∃₂ λ (a b : R). Nonempty (A ≃ₐ⟨ R ⟩ QuadraticAlgebra R a b)
-    unfolding Bijectiveᵖ Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
-        Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-    exists_AlgEquiv-QuadraticAlgebra {R} {A} =
-        let f2 = finrank-eq-two R A in
-        let instance nA =
-          Module.Nontrivial-of_finrank-pos {R = R} {M = A}
-            ⦃ntR = nontrivial_of_invariant_basis_number R⦄ (rw f2 (omega nat_arith)) in
-        obtain
-          (Module.IsUnimodular.exists_Basis-zero-eq f2
-            (Module.Free.IsUnimodular-one {R = R} {A = A}))
-          λ e he.
-            let u : A = ⟦ e ⟧ᵇ (#' 1) in
-            let N : R = ⟦ norm R {S = A} ⟧ u in
-            let T : R = ⟦ trace R A ⟧ u in
-            let e1 =
-              ◌∙◌ {A = A} (sym (map-neg (algebra_map R A) N)) (algebra_map-eq-smul-one (- N)) in
-            let h0 = ◌∙◌ {A = A} (sym (sq u)) (
-              ◌∙◌ {A = A} (sq-eq-trace-smul-sub-norm R u)
-                (sym (neg-add-eq-sub (⟦ algebra_map R A ⟧ N) (T • u)))) in
-            let hu = rw e1 at h0 in
-            let hi : LinearIndependent R (𝟙 ::ᵥ u ::ᵥ []ᵥ) =
-              rw
-                (fun_ext λ i.
-                  (Fin.forall_Fin-two {p = λ i. (𝟙 ::ᵥ u ::ᵥ []ᵥ) i ≡ ⟦ e ⟧ᵇ i}).1 (sym he, refl) i)
-                (Basis.linear_independent e) in
-            let S : Subalgebra R A = adjoin R ｛ u ｝ˢ in
-            let hs : S ≡ ⊤ ⦃topα = _⦄ = to_submodule-eq-top.0 (top-le_iff.0 (
-                rw (← Basis.span-eq e) (
-                  Submodule.span-le.1 (Set.range-subset_iff.1 (
-                    Fin.forall_Fin-two.1
-                      (rw he (SetLike.mem-coe.1 ((Subalgebra.mem-to_submodule S).1 (one-mem S))),
-                        SetLike.mem-coe.1 (
-                          (Subalgebra.mem-to_submodule S).1
-                            (self_mem-adjoin-singleton R u)))))))) in
-            witness₂ (- N) T (
-              Nonempty.intro (AlgEquiv.symm (
-                AlgEquiv.of_bijective _ (
-                  in_and ((QuadraticAlgebra.lift-Injective_iff {a = - N} {b = T} (in_eq hu)).1 hi)
-                    ((QuadraticAlgebra.lift-Surjective_iff {a = - N} {b = T} (in_eq hu)).1 hs)))))
+      g : (w : QuadraticAlgebra R a b) (i : Fin 2)
+          → !⟨ (z * w).re ， (z * w).im ⟩ i
+            ≡ (Matrix.of·
+                    ((z.re ::ᵥ (a * z.im) ::ᵥ []ᵥ) ::ᵥ (z.im ::ᵥ (z.re + b * z.im) ::ᵥ []ᵥ) ::ᵥ []ᵥ)
+                  *ᵥ !⟨ w.re ， w.im ⟩)
+                i
+      g w record { val = zero; bound = p } =
+          unfold DFunLike.coe Equiv.refl Fin-succ Fin.cases Fin.cons Fin.foldr Fin.foldr-loop
+            Fin.induction Fin.induction-go Finset.sum Finset.univ List.foldr List.of_fn
+            Matrix.mul_vec Matrix.of Matrix.vec_cons Multiset.foldr Multiset.map Multiset.of_list
+            Multiset.sum dot_product in
+          re-mul z w ∙ e0 w
+      g w record { val = suc zero; bound = p } =
+          unfold DFunLike.coe Equiv.refl Fin-succ Fin.cases Fin.cons Fin.foldr Fin.foldr-loop
+            Fin.induction Fin.induction-go Finset.sum Finset.univ List.foldr List.of_fn
+            Matrix.mul_vec Matrix.of Matrix.vec_cons Multiset.foldr Multiset.map Multiset.of_list
+            Multiset.sum dot_product in
+          im-mul z w ∙ e1 w
+      g w record { val = suc (suc k); bound = h } = absurd (h (omega nat_arith))
+
+-- ── rulesets
+pub ruleset simps = (QuadraticAlgebra.det-to_linear_map-eq-norm)

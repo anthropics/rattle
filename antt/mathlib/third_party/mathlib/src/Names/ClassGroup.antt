@@ -1,48 +1,36 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ClassGroup`.
+-- What the library has under `Classical`.
 
-pub from mathlib.NumberTheory.ClassNumber.Finite.ClassGroup use
-    exists_mem-Finset-approx', exists_mem-finset_approx, exists_min, exists_mk0-eq-mk0,
-    finset_approx-zero-not_mem, fintype_of_admissible_of_algebraic, fintype_of_admissible_of_finite,
-    mem-finset_approx, mk_m_mem-Surjective, ne-bot_of_prod-finset_approx-mem, norm-le, norm-lt,
-    norm_bound-pos, prod-finset_approx-ne-zero
-unfoldable pub from mathlib.NumberTheory.ClassNumber.Finite.ClassGroup use
-    card_m, distinct_elems, finset_approx, mk_m_mem, norm_bound
-unfoldable pub from mathlib.RingTheory.ClassGroup.Basic use ClassGroup
-pub from mathlib.RingTheory.ClassGroup.Basic.ClassGroup use
-    IsPrincipal-coe_submodule_of_IsUnit, IsPrincipal-of_IsUnit-coe_ideal, Quot-mk-eq-mk, equiv-mk,
-    equiv-mk0, fintype, induction, inhabited, integral_rep-mem-non_zero_divisors,
-    mk-canonical_equiv, mk-eq-mk, mk-eq-mk_of_coe-Ideal, mk-eq-one_iff, mk-eq-one_of_coe-Ideal,
-    mk-mk0, mk0-Surjective, mk0-eq-mk0-inv_iff, mk0-eq-mk0_iff, mk0-eq-mk0_iff_exists_FractionRing,
-    mk0-eq-one_iff, mk0-eq-one_iffᵖ, mk0-eq-quotient_mk, mk0-integral_rep, mk_def
-unfoldable pub from mathlib.RingTheory.ClassGroup.Basic.ClassGroup use
-    coded, comm_group, equiv, integral_rep, mk, mk0, mul_equiv_units_submodule_quot_range, unwrap,
-    wrap
-pub from mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup use
-    extended_hom-comp, extended_hom-comp_apply, extended_hom-eq-one_of_forall_IsPrincipal,
-    extended_hom-mk, extended_hom-mk0, extended_hom-mk0', extended_hom-quotient_mk, extended_ideal,
-    extended_ideal-extended_ideal, map-id, map-map, map-mk0, map-quotient_mk, mul_equiv-mk0,
-    mul_equiv_apply, mul_equiv_symm_apply
-unfoldable pub from mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup use
-    extended_hom, map, mul_equiv
-pub from mathlib.RingTheory.PicardGroup.ClassGroup use equiv_pic_apply, equiv_pic_symm_apply
-unfoldable pub from mathlib.RingTheory.PicardGroup.ClassGroup use equiv_pic
+pub from mathlib.Base.Lemmas.Classical use em
+pub from mathlib.Base.Primitives.Classical use choice
+pub from mathlib.Basic.Logic.Basic.Classical use
+    axiom_of_choice, by_cases', by_contradiction'', choose-eq, choose-eq', dec, dec_eq, dec_pred,
+    dec_rel, prop_complete', some_spec₂
+unfoldable pub from mathlib.Basic.Logic.Basic.Classical use
+    by_contradiction', choice_of_by_contradiction', exists_cases
+pub from mathlib.Basic.Nonempty.Classical use Nonempty-pi, arbitrary, inhabited_of_nonempty'
+pub from mathlib.Batteries.Logic.Classical use exists_not_of_not_forall
+pub from mathlib.Core.Classical.Classical use
+    axiom_of_choice', by_cases, by_contradiction, choose_spec, decidable_inhabited,
+    decidable_of_decidable_not, decide-not, dite-not, epsilon-singleton, epsilon_spec,
+    epsilon_spec_aux, exists_or_forall_not, exists_true_of_Nonempty, forall_or_exists_not,
+    imp_iff_left_iff, inhabited_of_exists, inhabited_of_nonempty, ite-not, nonempty_decidable,
+    not-and_iff_not-or-not, not-and_iff_not-or-notᵖ, not_forall_not, not_iff, not_imp_iff_and-not,
+    prop_complete, skolem, skolemᵖ
+unfoldable pub from mathlib.Core.Classical.Classical use
+    choose, epsilon, indefinite_description, prop_decidable, strong_indefinite_description,
+    type_decidable, type_decidable_eq
+unfoldable pub from mathlib.Core.Prelude.Classical use of_nonempty
+pub from mathlib.SetTheory.Zfc.Basic.Classical use all_zf_set_definable
+pub mod Order where
+  pub from mathlib.Core.Data.Order.Lemmas.Classical.Order use
+      has_beq, has_lt, has_max, has_min, lawful_order_beq, lawful_order_lt
+  pub from mathlib.Core.Data.Order.LemmasExtra.Classical.Order use has_ord, lawful_order_ord
 
 -- ── rulesets
-pub ruleset simps = (mathlib.NumberTheory.ClassNumber.Finite.ClassGroup.mem-finset_approx,
-    mathlib.RingTheory.ClassGroup.Basic.ClassGroup.equiv-mk,
-    mathlib.RingTheory.ClassGroup.Basic.ClassGroup.equiv-mk0,
-    mathlib.RingTheory.ClassGroup.Basic.ClassGroup.mk-canonical_equiv,
-    mathlib.RingTheory.ClassGroup.Basic.ClassGroup.mk-mk0,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.extended_hom-comp_apply,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.extended_hom-mk,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.extended_hom-quotient_mk,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.extended_ideal-extended_ideal,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.map-id,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.map-quotient_mk,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.mul_equiv_apply,
-    mathlib.RingTheory.ClassGroup.ExtendedHom.ClassGroup.mul_equiv_symm_apply,
-    mathlib.RingTheory.PicardGroup.ClassGroup.equiv_pic_apply,
-    mathlib.RingTheory.PicardGroup.ClassGroup.equiv_pic_symm_apply)
+pub ruleset simps = (mathlib.Basic.Logic.Basic.Classical.choose-eq,
+    mathlib.Basic.Logic.Basic.Classical.choose-eq', mathlib.Core.Classical.Classical.decide-not,
+    mathlib.Core.Classical.Classical.dite-not, mathlib.Core.Classical.Classical.imp_iff_left_iff,
+    mathlib.Core.Classical.Classical.ite-not)

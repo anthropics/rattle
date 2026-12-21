@@ -1,28 +1,19 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `F t t` is `mk t t`.
+-- docs/kernel/theory-data.md, G1: a composition at a plain data type computes where one constructor heads the cap and every tube wherever the
+-- tube's cofibration can hold. Under Υ υn, and nowhere else, the sealed numeral n is headed by suc.
 
-data B : Type 0 where
-  t : B
-  f : B
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  z : N
-  s : N → N
+symbol υn
 
-data Pr : Type 0 where
-  mk : B → B → Pr
+δn : ℕ
+δn = suc zero
 
-symbol p
+sealed n : Sub ℕ [Υ υn ↦ δn]
 
-d0 : B
-d0 = t
-
-sealed se : Sub B [Υ p ↦ d0]
-
-g : B
-g = se
-
-q : (P : Pr → Type 0) → let F : B → B → Pr = (the (B → B → Pr) (elim N {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x t) (mk x f) x) (mk x x) y) (λ _ h y x. h y x) (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s z)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ([Υ p] → P (mk t t) → P (F t g)) → B) → (Q : B → Type 0) → Q (K (λ [Υ p]. λ v. v)) → P (F t t) → P (mk t t)
-q = λ P K Q u w. w
+g1 : Path ℕ (hcom 0 1 ℕ [Υ υn ↦ z. n] (suc zero)) (suc (hcom 0 1 ℕ [Υ υn ↦ z. zero] zero))
+g1 = ⟨_⟩ suc (hcom 0 1 ℕ [Υ υn ↦ z. zero] zero)

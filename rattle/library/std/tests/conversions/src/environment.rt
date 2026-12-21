@@ -1,58 +1,42 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the arguments and the variables are.
+//! What a proof can learn from `Default` and `From`.
 
-use std::env::{Args, ArgsOs, VarError, Vars, split_paths, var, var_os};
-use std::ffi::OsString;
+#![total]
 
-#[partial]
-fn second(mut arguments: Args) -> Option<String>
-    ensures { arguments ≡ [ [ 97 ], [ 98 ] ] → result ≡ Some [ 98 ] }
+mod boxed;
+mod collections;
+mod defaults;
+mod environment;
+mod paths;
+
+fn empty() -> Vec<u8>
+    ensures { result ≡ [] }
 {
-    arguments.next()?;
-    arguments.next()
+    Vec::default()
 }
 
-fn last(arguments: &mut ArgsOs) -> Option<OsString>
-    ensures { result ≡ Some [ 98 ] → arguments.old ≡ arguments.new ++ [ [ 98 ] ] }
+fn copied(items: &[u8]) -> Vec<u8>
+    ensures { result ≡ items.now }
 {
-    arguments.next_back()
+    Vec::from(items)
 }
 
-fn all(arguments: ArgsOs) -> Vec<OsString>
-    requires { length arguments < 100 }
+fn listed() -> Vec<u8>
+    ensures { result ≡ [ 1, 2 ] }
 {
-    arguments.collect()
+    Vec::from([1u8, 2])
 }
 
-fn count(arguments: &Args) -> usize
-    ensures { result ≡ length arguments.now }
+fn empty_by_default() -> (Vec<u8>, Vec<u8>)
+    ensures { result ≡ ([], []) }
 {
-    arguments.len()
+    (None.unwrap_or_default(), Err(0u8).unwrap_or_default())
 }
 
-#[partial]
-fn first(variables: &mut Vars) -> Option<(String, String)>
-    ensures { variables.old ≡ [] → result ≡ None }
+fn through_bounds<T: Default, U: From<T>>() -> U
+    ensures { (first : T) × T-Default.is_default first × U-From.from_gives first result }
 {
-    variables.next()
-}
-
-fn has_a_path(list: &str) -> bool
-    ensures { result ≡ true }
-{
-    split_paths(list).next().is_some()
-}
-
-fn by_reference(name: &str) -> Result<String, VarError>
-    ensures { specs.env.found result ≡ specs.env.first_value name.now (specs.env.environment this-call.ends) }
-{
-    var(name)
-}
-
-fn by_value(name: String) -> Option<OsString>
-    ensures { result ≡ specs.env.first_value name (specs.env.environment this-call.ends) }
-{
-    var_os(name)
+    U::from(T::default())
 }

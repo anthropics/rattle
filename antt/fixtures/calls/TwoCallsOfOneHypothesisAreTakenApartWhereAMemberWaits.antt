@@ -1,44 +1,55 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A right text, which every pass admits. A stand-in goes to the hypothesis for `id' wc`, whose fit waits for the blank `m`. The hypothesis's result type, `T (suc a)`, shows its form, so each call
--- keeps that type and the hypothesis's term, a neutral. `rfl` compares the two calls and takes them apart, which decides the blank `b` at once; `(pp b).0` needs it. Guards against
--- a change by which a call had the type over its own arguments wherever a stand-in went to the hypothesis: each call's term was then a stand-in, which is not taken apart, and `b` was still open at the `.0`.
+-- WhatAConstructorStatesOfItsOwnTypeIsDecidedByTheCallAndLaterTextSaysOtherwise, where the later text is a `let` with a type.
+data ZZ0 : Type 0 where
+  zz0c : ZZ0
+  zz1c : ZZ0
+
+zzdd : ZZ0 → ZZ0
+zzdd x = x
+
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-dd : ℕ → ℕ
-dd n = n
+abbrev pz : ℕ → ℕ
+pz zero = zero
+pz (suc n) = zero
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data T5 : ℕ → Type 0 where
+  e0 : {b : ℕ} → T5 b
+  e1 : {b : ℕ} → T5 b → T5 b
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
+data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
+  zzjr : ZZJ a a
 
-data W (n : ℕ) : Type 0 where
-  wc : W n
+abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
+zzsame b x r p = r
 
-abbrev id' {ℓ} : {A : Type ℓ} → A → A
-id' k = k
+data Wp : Type 0 where
+  wp : (n c : ℕ) → Wp
 
-abbrev S : ℕ → Type 0
-S zero = ℕ
-S (suc n) = ℕ × ℕ
+abbrev fn : Wp → ℕ
+fn (wp n c) = n
 
-abbrev pp : (n : ℕ) → S n
-pp zero = zero
-pp (suc n) = (zero, zero)
+data Ph (n : ℕ) : Type 0 where
+  ph : Ph n
 
-data T (n : ℕ) : Type 0 where
-  tc : T n
+data D : Type 0 where
+  dz : {n : ℕ} → Ph n → D
+  ds : D
 
-abbrev eqq : {A : Type 0} → (x y : A) → Eq A x y → ℕ
-eqq x y p = zero
+abbrev pn : {n : ℕ} → Ph n → ℕ
+pn {n} q = n
 
-abbrev f : (n : ℕ) → (w : W n) → ℕ → T n → ℕ → T n
-f zero w x d k = d
-f (suc a) w x d zero = d
-f (suc a) w x d (suc k) = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in let b : ℕ = _ in let c1 = f (sel m a) (id' wc) b d k in let c2 = f (sel m a) (id' wc) (suc zero) d k in let p : ℕ = eqq c1 c2 rfl in let u : ℕ = (pp b).0 in let e : Eq ℕ m zero = rfl in d
+abbrev f : (w : Wp) → (d : D) → T5 (pz (fn w)) → ℕ
+f (wp n c) (dz {n = zero} ph) e0 = zero
+f (wp n c) (dz {n = suc m} ph) e0 = zero
+f (wp n c) ds e0 = zero
+f (wp zero c) (dz {n = zero} ph) (e1 p) = zero
+f (wp zero c) (dz {n = suc m} ph) (e1 p) = zero
+f (wp zero c) ds (e1 p) = zero
+f (wp (suc k) c) (dz {n = suc m} ph) (e1 p) = zero
+f (wp (suc k) c) ds (e1 p) = zero
+f (wp (suc k) c) (dz {n = zero} ph) (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let q = ph in let r : ℕ = f (wp (suc k) c) (dz q) p in let t : Ph (suc zero) = q in suc r

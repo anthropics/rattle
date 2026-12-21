@@ -1,136 +1,112 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Kim Morrison, Johan Commelin
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Finsets in `Fin n`
+-- # Finitely supported product of finsets
 --
--- A few constructions for Finsets in `Fin n`.
+-- This file defines the finitely supported product of finsets as a `Finset (ι →₀ α)`.
 --
 -- ## Main declarations
 --
--- * `Finset.attach_fin`: Turns a Finset of naturals strictly less than `n` into a `Finset (Fin n)`.
+-- * `Finset.finsupp`: Finitely supported product of finsets. `Finset.finsupp s t` is the product of
+--   the `t i` over all `i ∈ s`.
+-- * `Finsupp.pi`: `Finsupp.pi f` is the finset of finitely supported functions whose `i`-th value
+--   lies in `f i`. This is the special case of `Finset.finsupp` where we take the product of the
+--   `f i` over the support of `f`.
+--
+-- ## Implementation notes
+--
+-- We make heavy use of the fact that `𝟘 : Finset α` is `｛ 𝟘 ｝`. This scalar actions convention
+-- turns out to be precisely what we want here too.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Function use Injectiveᵖ
-from mathlib.Core.Prelude use Fin-coded, Nat-decidable_eq, ◌⊂◌, ◌⊆◌
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-has_ssubset_sign, Finset-has_subset_sign, Finset-partial_order,
-    Finset-set_like, Finset-set_like-coe
-from mathlib.Data.Multiset.Defs use Multiset, Multiset-has_membership
-from mathlib.Data.Set.Defs use Set
-from mathlib.Data.Set.Operations use ◌⁻¹'◌
-from mathlib.Instances.Parts.Order use orders
-use mathlib.Order.RelClasses.Lt
+from mathlib.Algebra.Group.Pointwise.Finset.Basic use Finset-zero
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Nat.Cast.Pi use Pi-has_nat_cast
+from mathlib.Instances.Parts.Data use basics, finsets, finsupps, orders
+from mathlib.Prelude.Algebra use Nat-comm_monoid, Nat-has_nat_cast, ℕ↑, ∏∈
 from mathlib.Prelude.Base use
-    El-mere, Fin, ap, in_eq, in_ex, in_refl, obtain, out_eq, ℕ, ∀ᵖ, ∃ᵖ, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    Coded, Zero, by_em, obtain, suppose_not, sym, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Finset, classical_eq, ite-eq_left_iff, ◌→₀◌, ◌⊆◌, ♯◌
 use std.Logic.Iff
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use eta
-  pub from mathlib.Core.Prelude.Fin use mk, val-eq_of_eq
-  pub from mathlib.Data.Fin.Embedding.Fin use val_embedding, val_embedding_apply
-pub mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use coe-Injective
-  pub from mathlib.Data.Finset.Image.Finset use
-      coe-image, image, map, map-eq-image, map-ssubset-map, map-subset-map
-  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
-
-mod Multiset where
-  pub from mathlib.Data.Multiset.Defs.Multiset use card-pmap, mem-pmap, pmap
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
-
-  pub mod Nodup where
-    pub from mathlib.Data.Multiset.MapFold.Multiset.Nodup use pmap
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext, image
-  pub from mathlib.Data.Set.Image.Set use image-preimage-eq_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 pub mod Finset where
-  -- Given a Finset `s` of `ℕ` contained in {0, …, n - 1}, the corresponding Finset in `Fin n` is
-  -- `attach_fin s h` where `h` is a proof that all elements of `s` are less than `n`.
-  unfoldable pub attach_fin : (s : Finset ℕ) {n : ℕ} (h : (m : ℕ) → m ∈ s → m < n) → Finset (Fin n)
-  unfolding Set SetLike.coe ◌∈ᵖ◌
-  attach_fin s h = record {
-    val = Multiset.pmap Fin.mk s.val h;
-    nodup' = unfold Set in Multiset.Nodup.pmap (λ _ _ _ _. Fin.val-eq_of_eq) s.nodup';
-  }
+  pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use mem-zero, zero-mem-zero
+  pub from mathlib.Data.Finset.Card.Finset use card-map
+  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
+  pub from mathlib.Data.Finset.Pi.Finset use mem-pi, pi
+  pub from mathlib.Data.Fintype.BigOperators.Finset use card-pi
 
-  pub mem-attach_fin : {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n) {a : Fin n}
-      → a ∈ attach_fin s h ↔ a.val ∈ s
-  unfolding attach_fin
-  mem-attach_fin h {a} =
-      (λ h1. obtain (Multiset.mem-pmap.0 h1) λ b hb. obtain hb λ hb1 hb2. rw (← hb2) hb1,
-        λ h1. Multiset.mem-pmap.1 (∣ (a.val, ∣ (h1, Fin.eta a _) ∣₁) ∣₁))
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl
 
-  pub coe-attach_fin : {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n)
-      → ⟦ attach_fin s h ⟧ ≡ (λ a. a.val) ⁻¹' ⟦ s ⟧
-  coe-attach_fin h = Set.ext λ x.
-      Iff.trans SetLike.mem-coe
-        (Iff.trans (mem-attach_fin h) (Iff.symm (Iff.trans Set.mem-preimage SetLike.mem-coe)))
+pub mod Finsupp where
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff, not_mem-support_iff
+  pub from mathlib.Data.Finsupp.Indicator.Finsupp use
+      indicator-Injective, indicator_of_mem, support-indicator-subset
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset
+  unfoldable pub from mathlib.Data.Finsupp.Indicator.Finsupp use indicator
 
-  pub card-attach_fin :
-      {n : ℕ} (s : Finset ℕ) (h : (m : ℕ) → m ∈ s → m < n) → ♯ (attach_fin s h) ≡ ♯ s
-  unfolding attach_fin card Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  card-attach_fin s h = Multiset.card-pmap Fin.mk s.val h
+pub mod Finset where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ where
+    -- Finitely supported product of finsets.
+    unfoldable pub finsupp : (s : Finset ι) (t : ι → Finset α) → Finset (ι →₀ α)
+    finsupp s t =
+        map (record { to_fun = Finsupp.indicator s; inj'' = Finsupp.indicator-Injective s })
+          (pi ⦃dα = classical_eq⦄ s t)
 
-  pub image-val-attach_fin :
-      {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n) → image (λ a. a.val) (attach_fin s h) ≡ s
-  unfolding Injectiveᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  image-val-attach_fin h = out_eq (
-      coe-Injective
-      ⬝ _
-      ⬝ _
-      ⬝ in_eq (
-          coe-image
-          ∙ ap (Set.image λ a. a.val) (coe-attach_fin h)
-          ∙ Set.image-preimage-eq_iff.1 (in_all₂ λ m hm. in_ex (Fin.mk m (h m hm)) in_refl)))
+    pub mem-finsupp_iff : {s : Finset ι} {f : ι →₀ α} {t : ι → Finset α}
+        → f ∈ finsupp s t ↔ f.support ⊆ s × ((i : ι) → i ∈ s → ⟦ f ⟧ i ∈ t i)
+    unfolding DFunLike.coe finsupp Finsupp.indicator Finsupp.on_finset ◌≤ᵖ◌
+    mem-finsupp_iff {s} {f} =
+        (λ h. obtain (mem-map.0 h) λ g (hg, e). rw (← e) (Finsupp.support-indicator-subset s g,
+            λ i hi. rw (Finsupp.indicator_of_mem hi g) ((mem-pi ⦃dα = classical_eq⦄).0 hg i hi)),
+          λ (hs, ht). mem-map.1 (
+            ∣ (λ i _. ⟦ f ⟧ i, ((mem-pi ⦃dα = classical_eq⦄).1 ht,
+              Finsupp.ext λ i.
+                (ite-eq_left_iff ⦃dp = _⦄).1
+                  λ hi. sym ((Finsupp.not_mem-support_iff {f = f}).0 λ H. hi (hs ⬝ i ⬝ H)))) ∣₁))
 
-  pub map-val_embedding-attach_fin : {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n)
-      → map Fin.val_embedding (attach_fin s h) ≡ s
-  map-val_embedding-attach_fin h =
-      rw (map-eq-image, Fin.val_embedding_apply) (image-val-attach_fin h)
+    -- When `t` is supported on `s`, `f ∈ finsupp s t` precisely means that `f` is pointwise in
+    -- `t`.
+    pub mem-finsupp_iff_of_support-subset :
+        {s : Finset ι} {f : ι →₀ α} {t : ι →₀ Finset α} (ht : t.support ⊆ s)
+        → f ∈ finsupp s ⟦ t ⟧ ↔ ((i : ι) → ⟦ f ⟧ i ∈ ⟦ t ⟧ i)
+    mem-finsupp_iff_of_support-subset {s} {f} {t} ht =
+        Iff.trans mem-finsupp_iff
+          (λ h i. by_em (i ∈ s) (h.1 i) λ hi.
+              rw ((Finsupp.not_mem-support_iff {f = f}).0 λ H. hi (subset_iff.0 h.0 i H),
+                  (Finsupp.not_mem-support_iff {f = t}).0 λ H. hi (subset_iff.0 ht i H))
+                zero-mem-zero,
+            λ h.
+              (subset_iff.1 λ i hi. suppose_not λ n. Finsupp.mem-support_iff.0 hi (
+                  mem-zero.0 (
+                    rw ((Finsupp.not_mem-support_iff {f = t}).0 λ H. n (subset_iff.0 ht i H)) at
+                      (h i))),
+                λ i _. h i))
 
-  pub attach_fin-subset-attach_fin_iff :
-      {n : ℕ} {s t : Finset ℕ} (hs : (m : ℕ) → m ∈ s → m < n) (ht : (m : ℕ) → m ∈ t → m < n)
-      → attach_fin s hs ⊆ attach_fin t ht ↔ s ⊆ t
-  attach_fin-subset-attach_fin_iff {s} {t} hs ht =
-      let e1 : map Fin.val_embedding (attach_fin s hs) ≡ s = map-val_embedding-attach_fin hs in
-      let e2 : map Fin.val_embedding (attach_fin t ht) ≡ t = map-val_embedding-attach_fin ht in
-      Iff.trans (Iff.symm (map-subset-map {f = Fin.val_embedding})) (rw (e1, e2) Iff.rfl)
+    pub card-finsupp : (s : Finset ι) (t : ι → Finset α) → ♯ (finsupp s t) ≡ ∏∈ s λ i. ♯ (t i)
+    unfolding finsupp
+    card-finsupp s t = card-map _ ∙ card-pi ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ s t
 
-  pub attach_fin-subset-attach_fin :
-      {n : ℕ} {s t : Finset ℕ} (hst : s ⊆ t) (ht : (m : ℕ) → m ∈ t → m < n)
-      → attach_fin s (unfold ◌≤ᵖ◌ in λ m hm. ht m (hst ⬝ m ⬝ hm)) ⊆ attach_fin t ht
-  attach_fin-subset-attach_fin {n} {s} hst ht =
-      let hs : (m : ℕ) → m ∈ s → m < n = unfold ◌≤ᵖ◌ in λ m hm. ht m (hst ⬝ m ⬝ hm) in
-      (attach_fin-subset-attach_fin_iff hs ht).1 hst
+pub mod Finsupp where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ where
+    -- Given a finitely supported function `f : ι →₀ Finset α`, one can define the finset
+    -- `pi f` of all finitely supported functions whose value at `i` is in `f i` for all `i`.
+    unfoldable pub pi : (f : ι →₀ Finset α) → Finset (ι →₀ α)
+    pi f = Finset.finsupp f.support ⟦ f ⟧
 
-  pub attach_fin-ssubset-attach_fin_iff :
-      {n : ℕ} {s t : Finset ℕ} (hs : (m : ℕ) → m ∈ s → m < n) (ht : (m : ℕ) → m ∈ t → m < n)
-      → attach_fin s hs ⊂ attach_fin t ht ↔ s ⊂ t
-  attach_fin-ssubset-attach_fin_iff {s} {t} hs ht =
-      let e1 : map Fin.val_embedding (attach_fin s hs) ≡ s = map-val_embedding-attach_fin hs in
-      let e2 : map Fin.val_embedding (attach_fin t ht) ≡ t = map-val_embedding-attach_fin ht in
-      Iff.trans (Iff.symm (map-ssubset-map {f = Fin.val_embedding})) (rw (e1, e2) Iff.rfl)
+    pub mem-pi : {f : ι →₀ Finset α} {g : ι →₀ α} → g ∈ pi f ↔ ((i : ι) → ⟦ g ⟧ i ∈ ⟦ f ⟧ i)
+    unfolding pi
+    mem-pi = search (Finset.mem-finsupp_iff_of_support-subset, Finset.Subset.refl)
 
-  pub attach_fin-ssubset-attach_fin :
-      {n : ℕ} {s t : Finset ℕ} (hst : s ⊂ t) (ht : (m : ℕ) → m ∈ t → m < n)
-      → attach_fin s (unfold ◌≤ᵖ◌ in λ m hm. ht m (Lt.lt-subset hst ⬝ m ⬝ hm)) ⊂ attach_fin t ht
-  attach_fin-ssubset-attach_fin hst ht = (attach_fin-ssubset-attach_fin_iff _ ht).1 hst
+    pub card-pi : (f : ι →₀ Finset α) → ♯ (pi f) ≡ prod f λ i. ℕ↑ (♯ (⟦ f ⟧ i))
+    unfolding pi prod
+    card-pi f = Finset.card-finsupp _ _
 
 -- ── rulesets
-pub ruleset simps = (Finset.mem-attach_fin, Finset.coe-attach_fin, Finset.image-val-attach_fin,
-    Finset.map-val_embedding-attach_fin, Finset.attach_fin-subset-attach_fin_iff,
-    Finset.attach_fin-ssubset-attach_fin_iff, Finset.card-attach_fin)
-
-pub ruleset gcongr = (Finset.attach_fin-ssubset-attach_fin, Finset.attach_fin-subset-attach_fin)
+pub ruleset simps =
+    (Finset.mem-finsupp_iff_of_support-subset, Finsupp.mem-pi, Finset.card-finsupp, Finsupp.card-pi)

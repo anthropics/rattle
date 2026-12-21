@@ -1,210 +1,250 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropping a mutex, which drops its two cells.
-from RattleGenerated.Prelude use ThisTarget
-mod MutexDrop {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌<◌
-use Rattle.core.contracts {𝓁} as core_contracts
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_its_bounds, by_listed
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    and_scalar, callee_floor, calls_down, passing_in, scalar_owned, the_callee, with_plain
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use covers_listed, implementing_listed
-from Rattle.core.specs.Lemmas.Threads.Cells {𝓁} use
-    cell_to_drop, in_cell, no_cause, only_cause, struct_fields
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Written use with_clause
-use Rattle.os.contracts {𝓁} as os_contracts
-use Rattle.os.mir as os_mir
-from Rattle.os.specs.Guarded use lock_of, value_of
-from Rattle.os.specs.Lemmas.Lock.Sharing {𝓁} use HasLockFields
-from Rattle.os.specs.Lock.Whole use lock_value, raw_lock_type
-use Rattle.os.types {𝓁} as os_types
-use Rattle.std.contracts {𝓁} as contracts
-use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.Concurrency.Sync.Mutex {𝓁} use the_mutex
-from Rattle.std.crate.proofs.Concurrency.Sync.Types {𝓁} use Mutex, its_shape, taken_apart
-use Rattle.std.crate.src
-use Rattle.std.mir
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
+-- The steps on a promised notification's permit and word.
+mod Notice {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
+from Rattle.std.crate.proofs.Concurrency.Thread.Latch {𝓁} use
+    Reader, four_bytes, has_ledger, latch_ended
+from Rattle.std.specs.Concurrency.Latch use
+    Latch, Shows, debt_named, flatch, flatch_body, fnamed, latch_futex
+from Rattle.std.specs.Concurrency.Notice use Site, debt_at, fkept, fnotice, fpending, latch_at
+from RattleAssertions.Assertion {𝓁} use Resources, emp, seen, upd, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use never
 from RattleAssertions.Quantifiers use exists
-from RattleAssertions.Shares use whole
-from RattleContracts.Forms.Facts use by_fact
-from RattleContracts.Proofs.Parts {𝓁} use known_part_is
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleContracts.Witness {𝓁} use unpinned
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.DataType {𝓁} use DataType, fields_use, owning_fields, structure_in
-from RattleDescriptions.Use {𝓁} use Basics
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use no_args, witness_of
-from RattleLanguage.Value use Value, ptr, unit, aggregate, to_values
-from RattleOwnership.Meaning {𝓁} use own
-from RattleOwnership.Model use left_of, listed, number, pair
-from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleAssertions.Shares use half, whole
+from RattleContracts.AtomicSteps {𝓁} use HasAtomics, u32_is_atomic
+from RattleDenotation.Operations use on_world, wake
+from RattleDescriptions.Locking use obligation_for, paying
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use Ty, u32
+from RattleLanguage.Value use Pointer, int
+from RattleMachine.History use View
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar, freferent
+from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, number, number_of
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Observations.Tracking {𝓁} use tracks
 from RattleOwnership.Place {𝓁} use points
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
 from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Values use HasType, first_value, pointer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use points_fields, rooms_room
-from RattleSep.Places.Laws {𝓁} use points_place, points_room, points_typed
-from RattleSep.Places.Typing use the_variant
-from RattleSep.Script {𝓁} use resuming
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Steps {𝓁} use returning
+from RattleOwnership.Stored.Setting {𝓁} use included
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use Represents, int_type
+from RattleSep.Derived {𝓁} use seen_twice
+from RattleSep.Ghost {𝓁} use agree, change, exclusive, halve, rejoin
+from RattleSep.Operations.Blocking {𝓁} use wake_all_rule
+from RattleSep.Operations.Blocking use wake_all_freely
+from RattleSep.Operations.Ledger {𝓁} use await_promise, make_promise, reorder
+from RattleSep.Operations.Requests {𝓁} use requesting
+from RattleSep.Script {𝓁} use both_twice, refute, resuming, without_world, ◌▸◌
+from RattleSep.Triple {𝓁} use frame
+from RattleSpecs.Accounts use Account, Thread, account_of
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, assoc, assoc', at_mono, at_split, emp_objective, first, itself, mono,
+    same, second, under, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use at_height
-from RattleStatements.Proofs.Calls {𝓁} use all_met_above, by_impl, called, declared_at, known_by
-from RattleStatements.Proofs.DataType {𝓁} use owns_its_fields
-from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
-from RattleStatements.Use {𝓁} use calls_function
-from RattleTypes.Builtin.Owned {𝓁} use data_in
-from RattleTypes.Lifetime use meet_right, ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono
-from RattleTyping.Givens {𝓁} use use_among
-from RattleTyping.Items {𝓁} use arguments_of
-from std.List use [], map, ◌∷◌
-from std.Option use none
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, there_is
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    basic, begin, by, cases, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
+from RattleStatements.Proofs.Locking {𝓁} use owes_or_not
+from RattleTriples.Fold use Allows
+from RattleTriples.Memory {𝓁} use obligations, word_at
+from RattleTriples.Milestones {𝓁} use credit
+from RattleTriples.Obligations use Obligation
+from RattleTriples.Rule {𝓁} use Claim
+from RattleTriples.State.Blocks {𝓁} use addresses_at
+from RattleTriples.State.Ledger {𝓁} use will_wake
+from RattleTriples.State.Messages use first_message
+from RattleTriples.Triple {𝓁} use Triple
+from RattleTypes.Builtin.Owned {𝓁} use place_in, scalar_in
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Rules.Borrows {𝓁} use end_lending_after, ghost, lend_part, opened, start_lending
+from RattleTypes.Rules.Inclusion {𝓁} use extend, included_twice
+from RattleTypes.Rules.Invariants {𝓁} use atomic_new, atomic_twice
+from RattleTypes.Rules.Loans {𝓁} use new_variable, on_ledger
+from RattleTypes.Rules.Words {𝓁} use cut_to, still_represents, word_from
+from RattleTypes.Setting {𝓁} use borrow, loan
+from RattleTypes.Tracking {𝓁} use tracks_set
+from RattleTypes.Word {𝓁} use is_unset
+from RattleTypes.World {𝓁} use on_borrows
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
-abbrev pub lock_type : DataType
-lock_type = os_contracts.lock-RawLock-type os_mir.lock-RawLock
+abbrev pub U32 : Name
+U32 = Scalar (Ty.int u32)
 
-abbrev pub RawLock : Name
-RawLock = os_types.lock-RawLock-name
+abbrev pub MayPay : Obligation → (debts rest : List Obligation) → Type 0
+MayPay o debts rest = (debts ≡ o ∷ rest) ⊎ (debts ≡ rest)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (brand : Name) where
+  -- ---- The permit
+
+  pub kept_twice : mean (fkept brand) ⊢ mean (fkept brand) ∗ mean (fkept brand)
+  kept_twice =
+      for_each λ q. halve _ _ _ _ ⨾ mono (choosing _ (half q) itself) (choosing _ (half q) itself)
+
+  pub not_yet_kept : mean (fkept brand) ∗ mean (fpending brand) ⊢ never
+  not_yet_kept = for_each_beside _ _ λ _.
+      agree _ _ _ _ _ _ ⨾ for_each λ e. let clash : 1 ≡ 0 = ap number_of e in absurd (omega only clash)
+
+  pub keeping : mean (fpending brand) ∗ mean (fpending brand) ⇛ mean (fkept brand)
+  keeping = basic (rejoin _ _ _ _ ⨾ change _ _ _ (number 1) ⨾ under (choosing _ whole itself))
+
+  abbrev pub any_reader : (level : ℕ) (site : Site) → Reader (latch_at level site) (fkept brand)
+  any_reader _ _ = record {
+    right = emp;
+    objective = emp_objective;
+    gets = λ _. by do
+      from [ "carried", "_" ]
+      have [ "carried" ] [ "setter", "cargo" ] itself
+      cases "cargo" itself do
+        have [ "cargo" ] [ "cargo", "copy" ] (at_mono _ kept_twice ⨾ at_split _ _ _)
+        exact [ "setter", "cargo", "copy" ] (assoc' _ _ _ ⨾ mono (mono itself (on_left _)) itself)
+      refute [ "cargo", "setter" ] (exclusive _ _ _ _ _);
+  }
+
+  -- ---- The word
+
+  pub latch_twice : (κ : Lifetime) (l : Latch)
+      → let it = mean (flatch κ l (fkept brand)) in it ⊢ it ∗ it
+  latch_twice _ _ = both_twice (seen_twice _) (atomic_twice _ _)
+
+  pub notice_twice : (κ : Lifetime) (level : ℕ) (site : Site)
+      → let it = mean (fnotice brand κ level site) in it ⊢ it ∗ it
+  notice_twice _ level site = for_each λ z.
+      both_twice (included_twice _ _) (latch_twice z.0 (latch_at level site))
+      ⨾ mono (choosing _ z itself) (choosing _ z itself)
+
+  as_loan : (κ : Lifetime) (P : Formula) → borrow κ P ⊢ exists λ β. included κ β ∗ loan β P
+  unfolding RattleOwnership.Stored.Setting.borrow
+  as_loan _ _ = itself
+
+  -- When the borrow ends, the word is a number again.
+  word_returns : ⦃B : HasBuiltins⦄ (l : Latch) (δ : ℕ) (x y : Model)
+      → Shows l 0 l.unset.bytes
+      → mean (flatch_body l (fkept brand))
+          ∗ addresses_at whole l.flag.address 4
+          ∗ tracks δ x
+          ∗ tracks δ y
+        ⊢ upd (mean (freferent U32 δ l.flag))
+  word_returns l δ x y is_unset = without_world (
+      by do
+        begin [ "body", "addresses", "tracks" ]
+        have [ "body", "addresses" ] [ "word" ] (latch_ended l (fkept brand) is_unset)
+        v ← obtain "word" itself
+        update [ "tracks" ] [ "tracks", "_" ] (tracks_set δ x y (scalar_model v))
+        have [ "word" ] [ "word" ]
+            (alone ⨾ mono itself (scalar_in (Ty.int u32) v) ⨾ place_in (scalar_model v) l.flag v U32)
+        finish [ "word", "tracks" ] (choosing _ (scalar_model v) itself))
+
+  -- One credit pays for the promise, and one for its store to show. The credit k can be spent later.
+  pub notice_begins :
+      ⦃A : HasAtomics⦄ ⦃B : HasBuiltins⦄ {κ : Lifetime} (i j k level id δ : ℕ) (x y : Model)
+      (p : Pointer) (debts : List Obligation) (τ : Token)
+      → τ.lifetime ⊑ κ
+      → credit i
+          ∗ credit j
+          ∗ opened κ (freferent U32 δ p) τ
+          ∗ points (int_type u32) whole p (int u32 (pos 0))
+          ∗ obligations id debts
+          ∗ tracks δ x
+          ∗ tracks δ y
+        ⇛ exists λ (z : (site : Site) × ℕ × (p ≡ site.word) × k < site.credits).
+          alive τ
+          ∗ obligations id (debt_named (latch_at level z.0) z.1 ∷ debts)
+          ∗ mean (fnotice brand κ level z.0)
+          ∗ mean (fnamed (latch_at level z.0) z.1)
+  notice_begins {κ} i j k level id δ x y p debts τ lasts = by do
+    begin [ "for the promise", "for the store", "lending", "word", "debts", "tracks" ]
+    let credits = suc (i + j + k)
+    w ← obtain "word" (word_from {c = int_type u32} p (int u32 (pos 0)) u32_is_atomic)
+    have [ "word" ] [ "word", "start", "addresses" ] (
+        along
+          (λ n. word_at p n w.0 [ first_message n w.1 ] ∗ seen w.0 ∗ addresses_at whole p.address n)
+          four_bytes)
+    update [ "debts" ] [ "debts" ]
+        (ghost _ (on_ledger (make_promise _ _ (latch_futex p (some (suc level)) credits))))
+    promised ← obtain "debts" itself
+    have [ "debts" ] [ "debts", "promise" ] itself
+    update [] [ "setter" ] (ghost _ (new_variable (number promised)))
+    setter ← obtain "setter" itself
+    have [ "setter" ] [ "setter", "named" ] (halve _ _ _ _)
+    let site : Site = record {
+      word = p;
+      start = w.0;
+      unset = first_message 4 w.1;
+      setter = setter;
+      credits = credits;
+    }
+    let l = latch_at level site
+    let is_unset : Shows l 0 site.unset.bytes =
+        subst (λ n. Represents (int_type u32) p (int u32 (pos 0)) (cut_to n w.1)) four_bytes
+          (still_represents w.2)
+    let fit : i < credits × j < credits × k < credits = (omega, omega, omega)
+    update [ "promise", "for the promise" ] [ "promise" ]
+        (ghost _ (on_ledger (await_promise _ _ i fit.0)))
+    have [ "promise", "for the store" ] [ "promise" ]
+        (mono itself (there_is (λ (z : (n : ℕ) × n < credits). credit z.0) (j, fit.1)))
+    let body = flatch_body l (fkept brand)
+    have [ "word", "named", "promise" ] [ "body" ] (
+        choosing _ none (mono itself (choosing _ promised (mono itself (on_left _))))
+        ⨾ same (mean body))
+    _ ← obtain "lending" (start_lending _ _ (⊑_refl {α = κ}))
+    update [ "lending", "body" ] [ "lending", "body" ] (lend_part _ _ _ _ _ _ _ body)
+    update [ "lending", "addresses", "tracks" ] [ "_", "alive" ] (
+        end_lending_after _ _ _ _ _ _ _ (freferent U32 δ p)
+          (second _ ⨾ mono (first _) itself ⨾ word_returns l δ x y is_unset))
+    β ← obtain "body" (as_loan κ body)
+    have [ "body" ] [ "included", "copy", "loan" ] (mono (included_twice _ _) itself ⨾ assoc _ _ _)
+    update [ "copy", "alive" ] [ "alive" ] (on_borrows _ (extend _ _ lasts))
+    longer ← obtain "alive" itself
+    have [ "alive" ] [ "alive", "back" ] itself
+    update [ "loan", "alive" ] [ "word", "alive" ] (atomic_new _ _ _ longer.1)
+    update [ "back", "alive" ] [ "alive" ] (on_borrows _ (resuming _))
+    have [ "included", "start", "word" ] [ "notice" ]
+        (choosing _ (β, is_unset) itself ⨾ same (mean (fnotice brand κ level site)))
+    finish [ "alive", "debts", "notice", "setter" ] (choosing _ (site, promised, refl, fit.2) itself)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- A raw lock owns nothing.
-  pub any_lock : (G : Basics)
-      → Defines lock_type.head.id (owning_fields lock_type S.declarations)
-      → HasLockFields
-      → (v : Value) → HasType (raw_lock_type {𝓁}) v
-      → emp ⊢ exists λ m. own RawLock m v
-  any_lock G it fields _ typed =
-      let ((word, (seat, (tail, _))), is, _) = struct_fields fields typed in
-      let value = lock_value {𝓁} word seat tail in
-      let model = pair (number 0) (listed (map scalar_model [ word, seat, tail ])) in
-      let a = arguments_of RawLock in
-      choosing _ model (
-        and_scalar G _ word (and_scalar G _ seat (and_scalar G _ tail itself))
-        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_in lock_type S.declarations a) model value refl
-        ⨾ with_plain (λ _. tt)
-        ⨾ (owns_its_fields lock_type it a).closes model value
-        ⨾ along (own RawLock model) is)
+  -- The debt comes first, if the thread owes it at all.
+  pub debt_first : (t : Thread) (level : ℕ) (site : Site) (name : ℕ)
+      → let it = debt_at level site name in
+        let rest = (paying it (account_of t)).owes in
+        obligations t.id t.owes
+        ⇛ exists λ (z : (O : List Obligation) × MayPay (obligation_for it) O rest).
+          obligations t.id z.0
+  debt_first t level site name =
+      let it = debt_at level site name in
+      let sorted = obligation_for it ∷ (paying it (account_of t)).owes in
+      elim (owes_or_not (account_of t) it) [
+        | inl owes ↦
+            ghost _ (on_ledger (reorder t.id t.owes sorted owes.forth owes.back))
+            ▸ entailed (choosing _ (sorted, inl refl) itself)
+        | inr e ↦ entailed (choosing _ (t.owes, inr (ap (λ (a : Account). a.owes) (sym e))) itself)
+      ]
 
-  pub sync-mutex-impl-Drop-for-Mutex-T-L-drop-by_hand : goals.sync-mutex-impl-Drop-for-Mutex-T-L-drop
-  sync-mutex-impl-Drop-for-Mutex-T-L-drop-by_hand G B g uses met _ =
-      let f = contracts.sync-mutex-impl-Drop-for-Mutex-T-L-drop-contract in
-      let all = goals.sync-mutex-impl-Drop-for-Mutex-T-L-drop-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let it = the_mutex K (has contracts.sync-mutex-Mutex-ownership refl) refl in
-      let drop_cell = core_contracts.cell-UnsafeCell-impl-Drop-drop-contract in
-      let drop_lock = os_contracts.lock-RawLock-impl-Drop-drop-contract in
-      let T = g.T.name in
-      let L = g.L.name in
-      implementing_listed src.sync-mutex-impl-Drop-for-Mutex-T-L-drop
-        [ concrete_of T, concrete_of L, g.T-Drop-witness ] f none B g K refl refl
-        λ permitted (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let cells = has core_contracts.cell-UnsafeCell-ownership refl
-          let c = concrete_of (Mutex T L)
-          let p = pointer_of (first_value a.values)
-          let shape = its_shape it T L
-          let only = the_variant shape.fields 0 refl
-          have [ "pre" ] [ "self", "clauses" ]
-              (mono (first _ ⨾ unpinned _ _ _ p it.defines λ _. refl) itself)
-          v ← obtain "self" itself
-          have [ "self" ] [ "bytes", "owned" ] itself
-          is_place ← learn [ "bytes" ] (points_place _ _ _ _)
-          typed ← learn [ "bytes" ] (points_typed _ _ _ _)
-          (lock, value, is) ← obtain "owned" (taken_apart it T L (left_of a.models) v typed)
-          m ← obtain "owned" itself
-          have [ "bytes" ] [ "lock", "value", "kind", "padding" ] (
-              along (points c whole p) (sym is)
-              ⨾ points_fields whole p only
-                  (in_cell shape.lock_cell lock, (in_cell shape.value_cell value, (aggregate shape.marker 0 (to_values []), tt))))
-          have [ "value", "owned" ] [ "value" ] itself
-          addressing refl is_place
-          in_type ← learn [ "lock" ] (points_typed _ _ _ _)
-          let inside = struct_fields shape.has_lock in_type
-          have [] [ "owned" ]
-              (any_lock G (has (fields_use lock_type) refl) shape.lock_fields inside.0.0 inside.2.0)
-          x ← obtain "owned" itself
-          let above =
-              all_met_above G B.wanted.is_total (f.at_generics S.declarations g).constraints
-                (to_height B B.witnesses.during 0 ⊑_refl) met
-          let w = witness_of _ no_args
-          let drops_lock =
-              called G drop_lock (record {}) (callee_floor B 0)
-                (has (calls_function drop_lock) refl) tt tt
-          let say_no = core_contracts.ops-Drop-drops_nothing-contract {𝓁, 𝓁}
-          let says_no =
-              called G say_no
-                (record {
-                  Self = os_contracts.lock-RawLock-source S.declarations;
-                  Self-Drop-witness = w;
-                  Self-Drop = os_contracts.lock-RawLock-impl-Drop-members;
-                })
-                (callee_floor B 0) (has (calls_function say_no) refl) tt
-                (record { satisfied = by_fact (known_part_is K w 0 (raw_lock_type {𝓁}) refl) }, tt)
-          _ ←
-              invoking τ t
-                (declared_at B.wanted (
-                  called G drop_cell
-                    (record {
-                      T = os_contracts.lock-RawLock-source S.declarations;
-                      T-Drop-witness = w;
-                      T-Drop = os_contracts.lock-RawLock-impl-Drop-members;
-                    })
-                    (callee_floor B 1) (has (calls_function drop_cell) refl) tt
-                    (record { satisfied = by_fact (known_part_is K w 0 (raw_lock_type {𝓁}) refl) },
-                      (by_impl G B.wanted.is_total K w _ 0 drops_lock refl,
-                        (by_impl G B.wanted.is_total K w _ 1 says_no refl, tt)))))
-                (passing_in [] [ x ] [ ptr (lock_of c p) ]) [ "lock", "owned" ] "lock" refl
-                (⊑_meet ⊑_static ⊑_static) (passed_on B t _ suits) (calls_down B 2)
-                (mono (along (points shape.lock_cell whole (lock_of c p)) (sym inside.1)) itself
-                  ⨾ cell_to_drop cells RawLock x _ inside.0.0
-                  ⨾ with_plain λ _. (tt, λ _. ((λ _. tt, tt), tt),
-                    covers_listed B.wanted permitted refl no_cause
-                      (λ _ other does. (by_its_bounds other (only_cause does).1).lower), tt))
-          addressing refl is_place
-          _ ←
-              invoking τ t
-                (declared_at B.wanted (
-                  called G drop_cell
-                    (record {
-                      T = g.T;
-                      T-Drop-witness = g.T-Drop-witness;
-                      T-Drop = g.T-Drop;
-                    })
-                    (at_height B B.witnesses.during B.witnesses.level 0)
-                    (has (calls_function drop_cell) refl) tt
-                    (above.0, (above.1.0, (above.1.1.0, tt)))))
-                (passing_in [] [ m ] [ ptr (value_of c p) ]) [ "value", "clauses" ] "value" refl
-                (⊑_meet ⊑_static (⊑_trans lasts (meet_right (a.ghost.0 0) B.witnesses.during)))
-                (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 1)
-                (mono (cell_to_drop cells T m _ value) (
-                  observed_mono λ _ h. (tt, λ e. (((h.1 e).lower, tt), tt),
-                    by_listed B.wanted.may h.2 refl (λ cause. record { lower = only_cause cause })
-                      (λ _ it. it),
-                    tt)))
-          have [ "lock", "value", "kind", "padding" ] [ "room" ] (
-              mono (for_each λ _. first _ ⨾ first _)
-                (mono (for_each λ _. first _ ⨾ first _) (mono (points_room _ _ _) itself))
-              ⨾ rooms_room p only)
-          returning refl
-          leaving [ "room" ] refl (
-              choosing _ (scalar_model unit) (
-                alone
-                ⨾ mono itself (scalar_owned G Ty.unit unit)
-                ⨾ with_clause λ _. tt))
+  pub waking_waiters :
+      {c : Claim} (o : Obligation) ⦃allowed : Allows c.fold (on_world (wake o.futex.address none))⦄
+      (O rest : List Obligation) (V : View)
+      → MayPay o O rest
+      → Triple c
+          (seen V ∗ obligations c.thread O ∗ will_wake o V)
+          (requesting (wake o.futex.address none))
+          λ _. obligations c.thread rest
+  waking_waiters {c} o _ rest V (inl e) =
+      strengthen (mono itself (mono (along (obligations c.thread) e) itself))
+        (wake_all_rule has_ledger o rest V)
+  waking_waiters {c} o O _ _ (inr e) = strengthen (second _ ⨾ first _ ⨾ add_emp) (
+      weaken (frame (obligations c.thread O) (wake_all_freely o.futex.address))
+        λ _. second _ ⨾ along (obligations c.thread) e)

@@ -1,112 +1,98 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""Libraries that are written in antt alone."""
+"""antt's crates as a repository, with the third-party crates at the versions in antt's Cargo.lock.
 
-AnttLibraryInfo = provider(
-    doc = "An antt library.",
-    fields = {
-        "checked": "A depset of the folders of checked modules, its own and those of all the libraries below it.",
-        "folder": "Where its project file is, from the top of this workspace.",
-        "layout": "A depset of words for lay_out.sh, which place it and all the libraries below it.",
-        "sources": "A depset of the Files that those words name.",
-        "srcs": "The Files of its own src/.",
-    },
-)
+Adapted from the earlier Rattle's rule of the same name.
+"""
 
-def _library_impl(ctx):
-    deps = [dep[AnttLibraryInfo] for dep in ctx.attr.deps]
-    folder = ctx.attr.folder
-    layout = depset(["%s=%s" % (folder, ctx.file.project.path)], transitive = [dep.layout for dep in deps])
-    sources = depset([ctx.file.project] + ctx.files.srcs, transitive = [dep.sources for dep in deps])
-    below = depset(transitive = [dep.checked for dep in deps])
+load(":rust.bzl", "RUSTC_FLAGS")
 
-    checked = ctx.actions.declare_directory(ctx.label.name + ".checked")
-    arguments = ctx.actions.args()
-    arguments.add_all([ctx.executable._antt, str(ctx.attr.jobs), folder, checked.path, ",".join(ctx.attr.axioms)])
-    arguments.add_all(layout)
-    arguments.add("--")
-    arguments.add_all(below, expand_directories = False)
-    ctx.actions.run(
-        executable = ctx.executable._check,
-        arguments = [arguments],
-        inputs = depset(transitive = [sources, below]),
-        tools = [ctx.executable._antt, ctx.file._lay_out],
-        outputs = [checked],
-        execution_requirements = {"cpu:%d" % ctx.attr.jobs: ""},
-        use_default_shell_env = True,
-        mnemonic = "AnttCheck",
-        progress_message = "Checking the antt library %{label}",
-    )
+def _crate(edition, features = [], deps = [], build_deps = None, **script):
+    return struct(edition = edition, features = features, deps = deps, build_deps = build_deps, script = script)
 
-    info = AnttLibraryInfo(checked = depset([checked], transitive = [below]), folder = folder, layout = layout, sources = sources, srcs = ctx.files.srcs)
-    return [DefaultInfo(files = depset([checked])), info]
+# What Cargo resolves for the crates in antt.BUILD.bazel. A crate with build_deps has a build script.
+_THIRD_PARTY = {
+    "autocfg": _crate("2015"),
+    "cc": _crate("2021", deps = ["find-msvc-tools", "shlex"]),
+    "find-msvc-tools": _crate("2021"),
+    "itoa": _crate("2021"),
+    "libc": _crate("2021", ["std"], build_deps = []),
+    # The script compiles C. These are the values that Cargo's release profile gives it.
+    "libmimalloc-sys": _crate("2018", ["no_thp"], build_deps = ["cc"], links = "mimalloc", build_script_env = {"DEBUG": "false", "OPT_LEVEL": "3"}),
+    "memchr": _crate("2021", ["alloc", "std"]),
+    "mimalloc": _crate("2018", ["no_thp"], ["libmimalloc-sys"]),
+    "num-bigint": _crate("2021", ["std"], ["num-integer", "num-traits"]),
+    "num-integer": _crate("2018", ["i128", "std"], ["num-traits"]),
+    "num-traits": _crate("2021", ["i128", "std"], build_deps = ["autocfg"]),
+    "serde_core": _crate("2021", ["result", "std"], build_deps = []),
+    "serde_json": _crate("2021", ["std"], ["itoa", "memchr", "serde_core", "zmij"], build_deps = []),
+    "shlex": _crate("2018", ["std"]),
+    "zmij": _crate("2021", build_deps = []),
+}
 
-_library = rule(
-    implementation = _library_impl,
-    attrs = {
-        "axioms": attr.string_list(),
-        "deps": attr.label_list(providers = [AnttLibraryInfo]),
-        "folder": attr.string(mandatory = True),
-        "jobs": attr.int(default = 1),
-        "project": attr.label(allow_single_file = [".json"], mandatory = True),
-        "srcs": attr.label_list(allow_files = [".antt"], mandatory = True),
-        # With cfg = "exec", Bazel would build antt's crates a second time.
-        "_antt": attr.label(default = "@antt_src//:antt", executable = True, cfg = "target"),
-        "_check": attr.label(default = "//bazel:check_antt.sh", allow_single_file = True, executable = True, cfg = "exec"),
-        "_lay_out": attr.label(default = "//bazel:lay_out.sh", allow_single_file = True),
-    },
-)
+_LOADS = """load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+"""
 
-def _checked_test_impl(ctx):
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(script, "#!/bin/sh\n", is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(ctx.files.library))]
+def _call(rule, data, **attributes):
+    common = 'srcs = glob(["**/*.rs"]), %s = glob(["**"]), rustc_flags = %r' % (data, RUSTC_FLAGS + ["--cap-lints=allow", "-Copt-level=3"])
+    return "%s(%s, %s)\n" % (rule, common, ", ".join(["%s = %r" % it for it in attributes.items()]))
 
-_checked_test = rule(
-    doc = "Passes if the library builds, which is to say that antt accepts it.",
-    implementation = _checked_test_impl,
-    test = True,
-    attrs = {"library": attr.label()},
-)
+def _build_file(name, version):
+    crate = _THIRD_PARTY[name]
+    shared = dict(crate_features = crate.features, edition = crate.edition, version = version)
+    deps = ["//third_party/" + it for it in crate.deps]
+    text = _LOADS
+    if crate.build_deps != None:
+        below = ["//third_party/" + it for it in crate.build_deps]
+        text += _call("cargo_build_script", "data", name = "build_script", crate_root = "build.rs", pkg_name = name, deps = below, **(shared | crate.script))
+        deps.append(":build_script")
+    return text + _call("rust_library", "compile_data", name = name, crate_root = "src/lib.rs", visibility = ["//:__subpackages__"], deps = deps, **shared)
 
-def antt_own_library(name, folder, deps = [], tags = []):
-    """One of the libraries that come with antt, in `folder` below this package."""
-    _library(
-        name = name,
-        srcs = native.glob([folder + "/src/**/*.antt"]),
-        folder = "%s/%s" % (native.package_name(), folder),
-        jobs = 8,
-        project = folder + "/antt-project.json",
-        tags = tags,
-        visibility = ["//visibility:public"],
-        deps = deps,
-    )
+def _locked(lock):
+    """Returns the fields of each package in a Cargo.lock that have one line, by the package's name."""
+    packages = [
+        {line.partition(" = ")[0]: line.partition(" = ")[2].strip('"') for line in package.splitlines()}
+        for package in lock.split("[[package]]")[1:]
+    ]
+    return {it["name"]: it for it in packages}
 
-_ALWAYS = [Label("//antt:" + it) for it in ["collections", "native", "seplogic", "std", "text"]]
+# The crates that lie outside `crates`.
+_KERNELS = [
+    "kernels/judge",
+    "kernels/proved",
+    "kernels/proved/kernel",
+    "kernels/proved/store",
+    "kernels/proved/wide",
+]
 
-def antt_library(name, deps = [], axioms = [], jobs = 1, folder = None, project = "antt-project.json", tags = [], visibility = ["//visibility:public"]):
-    """The package's project file and src/. Building it checks every module, and NAME_test passes if that does.
+def _antt_src_impl(rctx):
+    antt = rctx.path(Label("//antt:BUILD.bazel")).dirname.get_child("lib").realpath.dirname
+    for name in ["Cargo.lock", "Cargo.toml"]:
+        rctx.symlink(antt.get_child(name), name)
 
-    Args:
-      name: the target's name, which need not be the library's.
-      deps: the libraries that the project file mounts, but for antt's std, native, text, collections and seplogic.
-      axioms: those that its project file or one below it lists, but for excluded middle and choice.
-      jobs: how many modules antt checks at a time.
-      folder: where other projects mount it, if it's in another repository.
-      project: the project file.
-      tags: Bazel's tags.
-      visibility: Bazel's visibility.
-    """
-    _library(
-        name = name,
-        srcs = native.glob(["src/**/*.antt"]),
-        axioms = axioms,
-        folder = folder or native.package_name(),
-        jobs = jobs,
-        project = project,
-        tags = tags,
-        visibility = visibility,
-        deps = _ALWAYS + deps,
-    )
-    _checked_test(name = name + "_test", size = "small", library = name, tags = tags)
+    # A crate's own build file would end the package that holds them all.
+    folders = ["crates/" + it.basename for it in antt.get_child("crates").readdir() if it.is_dir] + _KERNELS
+    for folder in folders:
+        for part in antt.get_child(*folder.split("/")).readdir():
+            place = folder + "/" + part.basename
+            if part.basename != "BUILD.bazel" and place not in folders:
+                rctx.symlink(part, place)
+
+    # This workspace's name depends on which module is the root.
+    rctx.template("BUILD.bazel", Label("//bazel:antt.BUILD.bazel"), {"%{rust.bzl}": str(Label("//bazel:rust.bzl"))}, executable = False)
+
+    locked = _locked(rctx.read(antt.get_child("Cargo.lock")))
+    for name in _THIRD_PARTY:
+        version = locked[name]["version"]
+        rctx.download_and_extract(
+            url = "https://static.crates.io/crates/{0}/{0}-{1}.crate".format(name, version),
+            output = "third_party/" + name,
+            sha256 = locked[name]["checksum"],
+            strip_prefix = "%s-%s" % (name, version),
+            type = "tar.gz",
+        )
+        rctx.file("third_party/%s/BUILD.bazel" % name, _build_file(name, version), executable = False)
+
+antt_src = repository_rule(implementation = _antt_src_impl, local = True)

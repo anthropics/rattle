@@ -1,14 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Twin of reject/cubical/LetAtAUniverseBinds{ALine, AFunctionFromALine, AFunctionIntoALine}.core.antt:
--- the same three programs with the type of lines, the extension type with no faces `Ext (i. A) []`
--- (docs/kernel/extension-types.md §6), where those have a function from 𝕀.
-ok1 : (A : Type 0) → Type 0
-ok1 = λ A. let L : Type 0 = Ext (i. A) [] in L
+-- "A position is *dead* when the cofibration hypotheses that it stands under cannot hold together" (docs/kernel/cubical.md,
+-- "Dead positions"). Of the third hypothesis's clauses, j = k holds with no choice of clauses of the other two. But j = 1 ∧ k = 0
+-- holds with k = 0 of the first and j = 1 of the second: the position is live.
 
-ok2 : (A : Type 0) → Type 0
-ok2 = λ A. let L : Type 0 = Ext (i. A) [] → A in L
-
-ok3 : (A : Type 0) → Type 0
-ok3 = λ A. let L : Type 0 = A → Ext (i. A) [] in L
+ok : (A : Type 0) (x : A) (j k : 𝕀) → [j = 0 ∨ k = 0] → [j = 1 ∨ k = 1] → [j = k ∨ (j = 1 ∧ k = 0)] → A
+ok = λ A x (j k : 𝕀). λ [j = 0 ∨ k = 0]. λ [j = 1 ∨ k = 1]. λ [j = k ∨ (j = 1 ∧ k = 0)]. x

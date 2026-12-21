@@ -1,372 +1,290 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the goal's sides need is computed ahead of the rest, once the short try has run out; and the sides as wholes.
+//! The classes of equal terms, closed under congruence, and for each union the reason.
 
-use super::Cc;
-use super::graph::{Id, Shape};
-use super::means::Came;
-use super::shares::Bound;
+use super::graph::{Graph, Id, Shape};
 use antt_values::{Map, Set};
 use std::collections::VecDeque;
 
-/// The steps of head forms, and of reading from the outside in.
-const AT_THE_HEADS: u64 = 100_000;
-const OUTSIDE_IN: u64 = 500_000;
-/// What one evaluation may take at first, and then, before other equations are looked at.
-const PATIENCE: [u64; 2] = [2_000, 16_000];
-/// After so many openings in a row a call is computed to its head form.
-const OPENINGS: u32 = 16;
-
-#[derive(Default)]
-struct Needs {
-    /// Calls are opened one at a time, and arguments are held against those of a like head. Else head forms alone count.
-    stepwise: bool,
-    /// pairs that should be joined
-    pairs: Vec<[Id; 2]>,
-    /// pairs with one head, one of each class of such a pair
-    alike: Vec<[Id; 2]>,
-    /// each pair that has been among these, with whether it was for its head
-    paired: Set<([Id; 2], bool)>,
-    /// the pairs of classes whose members have been compared, each with its size
-    looked_at: Set<[(Id, u32); 2]>,
-    /// members of the classes whose terms are computed
-    classes: Vec<Id>,
-    /// their terms, each with the openings that led to it
-    known: Map<Id, u32>,
-    queue: VecDeque<Id>,
-    /// those that wait for a constructor or a record value
-    stuck: Vec<Id>,
-    /// those that took too long: for the goal, and beside it
-    put_off: [Vec<Id>; 2],
-    /// the sides of equations with their forms; those of the goal, also with constructors put in
-    written: Set<Id>,
-    own: Set<Id>,
-    /// of each class, how many members it had when they were last gone through
-    sizes: Map<Id, u32>,
-    /// what is computed now is the side of an equation that the goal has not asked for
-    beside: bool,
+/// Why two terms were joined.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Why {
+    /// the equation of this number, whose sides they are
+    By(u32),
+    /// they convert
+    Computes,
+    /// they are built alike of equal parts
+    Parts,
 }
 
-impl Needs {
-    fn wants(&mut self, pair: [Id; 2]) {
-        if self.paired.insert((pair, false)) {
-            self.pairs.push(pair);
-            self.classes.extend(pair);
+/// In a signature: the type is left out.
+const ANY: u32 = u32::MAX;
+
+#[derive(Clone, Default)]
+pub struct Classes {
+    /// of each term, the term that names its class
+    root: Vec<Id>,
+    /// the members of a class, in a ring
+    next: Vec<Id>,
+    size: Vec<u32>,
+    /// of a class, the terms that have a part or their type in it
+    uses: Vec<Vec<Id>>,
+    /// A term by its shape and the classes of its parts. An entry that names a class which is no more is never asked for.
+    signed: Map<Box<[u32]>, Id>,
+    /// A forest with an edge for each union, so that two members of a class have one way between them.
+    edge: Vec<Option<(Id, Why)>>,
+    queue: VecDeque<(Id, Id, Why)>,
+    /// the terms of which a part has changed its class, and for each term whether it is among them
+    stale: (Vec<Id>, Vec<bool>),
+    /// of a class, its constructors' applications, literals and record values
+    built: Vec<Vec<Id>>,
+    /// pairs that are built alike and do not tell their types, of which a type has not been read, or not to its end
+    pub untyped: Vec<[Id; 2]>,
+    /// those of them that the laws have related to no other, and how many of these they have held against each other
+    apart: Vec<(Vec<Id>, usize)>,
+    /// members of the classes in which such terms have met, for the laws
+    pub met: VecDeque<Id>,
+    /// how many unions were made
+    pub unions: u32,
+    /// work that has not been charged
+    pub work: u64,
+}
+
+/// The terms that are one by computing alone: a forest, in which the smaller tree hangs on the root of the larger.
+/// A root has the size of its tree, and the shortest term in it.
+#[derive(Clone, Default)]
+pub struct Forms(Map<Id, Result<Id, (u32, Id)>>);
+
+impl Forms {
+    pub fn root(&self, mut n: Id) -> Id {
+        while let Some(&Ok(up)) = self.0.get(&n) {
+            n = up;
         }
+        n
     }
 
-    fn meets(&mut self, n: Id, openings: u32) {
-        if !self.known.contains_key(&n) {
-            self.known.insert(n, openings);
-            self.queue.push_back(n);
+    fn tree(&self, root: Id) -> (u32, Id) {
+        let known = self.0.get(&root).and_then(|it| it.err());
+        known.unwrap_or((1, root))
+    }
+
+    pub fn shortest(&self, n: Id) -> Id {
+        self.tree(self.root(n)).1
+    }
+
+    pub fn join(&mut self, both: [Id; 2], length: impl Fn(Id) -> u8) {
+        let mut both = both.map(|n| self.root(n)).map(|n| (self.tree(n), n));
+        both.sort();
+        let [((few, a), low), ((more, b), high)] = both;
+        let shortest = std::cmp::min_by_key(a, b, |&n| (length(n), n));
+        if low != high {
+            (self.0).extend([(low, Ok(high)), (high, Err((few + more, shortest)))]);
         }
     }
 }
 
-impl Cc<'_, '_, '_> {
-    /// The fields, the laws, and head forms. Whether the sides are joined.
-    pub fn ahead(&mut self) -> bool {
-        self.shares.anew(false);
-        self.takes_the_fields();
-        self.s.laws.on = true;
-        self.folds_literals();
-        self.close() || self.by_need(false, AT_THE_HEADS, self.for_search)
+impl Classes {
+    /// Every term in a class of its own, but for those that are built alike.
+    pub fn of(graph: &Graph) -> Classes {
+        let mut it = Classes::default();
+        graph.ids().for_each(|n| it.add(graph, n));
+        graph.ids().for_each(|n| it.sign(graph, n));
+        it
     }
 
-    /// The same ahead of the whole shares, for the sides whose head forms took too long. A part of such a side may take longer yet.
-    pub fn ahead_at_length(&mut self) -> bool {
-        self.shares.ran_out && !self.an_entry_waits() && self.by_need(false, AT_THE_HEADS, true)
+    pub fn add(&mut self, graph: &Graph, n: Id) {
+        self.root.push(n);
+        self.next.push(n);
+        self.size.push(1);
+        self.uses.push(Vec::new());
+        self.edge.push(None);
+        self.stale.1.push(false);
+        self.built
+            .push(Vec::from_iter(graph.is_built(n).then_some(n)));
+        self.apart
+            .push((Vec::from_iter(graph.is_built(n).then_some(n)), 0));
     }
 
-    /// One opening at a time, from the goal's sides inward.
-    pub fn outside_in(&mut self) -> Result<(), Came> {
-        self.tries_aside(OUTSIDE_IN, |cc| cc.by_need(true, OUTSIDE_IN, false))
+    pub fn root(&self, n: Id) -> Id {
+        self.root[n.ix()]
     }
 
-    /// Computes what the goal needs, then the sides of other equations, the cheap first.
-    /// `at_length`: at the last, no bound breaks off a side that is written.
-    fn by_need(&mut self, stepwise: bool, steps: u64, at_length: bool) -> bool {
-        let mut needs = Needs {
-            stepwise,
-            ..Needs::default()
+    pub fn same(&self, a: Id, b: Id) -> bool {
+        self.root(a) == self.root(b)
+    }
+
+    /// How many members its class has.
+    pub fn size(&self, n: Id) -> u32 {
+        self.size[self.root(n).ix()]
+    }
+
+    pub fn members(&self, n: Id) -> impl Iterator<Item = Id> {
+        std::iter::successors(Some(n), move |it| {
+            Some(self.next[it.ix()]).filter(|&it| it != n)
+        })
+    }
+
+    /// The constructors' applications, literals and record values of its class, the first to come first.
+    pub fn built(&self, n: Id) -> &[Id] {
+        &self.built[self.root(n).ix()]
+    }
+
+    /// Those of them that the laws have related to no other, and how many of these they have held against each other.
+    pub fn apart(&mut self, n: Id) -> &mut (Vec<Id>, usize) {
+        &mut self.apart[self.root[n.ix()].ix()]
+    }
+
+    fn signature(&self, graph: &Graph, n: Id, ty: u32) -> Box<[u32]> {
+        let parts = graph.parts(n).iter().map(|&it| self.root(it).0);
+        let [form, which] = graph[n].shape.words(graph[n].term);
+        [form, which, ty].into_iter().chain(parts).collect()
+    }
+
+    /// What two terms share that are built alike of equal parts, at equal types; none if it has no parts, or its type is wanted and not read.
+    pub fn likeness(&self, graph: &Graph, n: Id) -> Option<Box<[u32]>> {
+        let ty = match graph[n].tells {
+            true if graph[n].shape == Shape::Whole => return None,
+            true => ANY,
+            false => self.root(graph[n].of?).0,
         };
-        needs.wants(self.goal.sides);
-        needs.own.extend(self.goal.sides);
-        (needs.written).extend(self.s.equations.iter().flat_map(|it| it.sides));
-        let (until, mut turn) = (self.tc.steps() + steps, 0);
-        let (mut projected, mut others, mut listed) = (None, Vec::new(), 0);
-        let mut last = 0..1 + usize::from(at_length);
-        let joined = loop {
-            let left = until.saturating_sub(self.tc.steps());
-            let shared = left / (1 + needs.queue.len().min(2) as u64 / 2);
-            self.shares.patience = Some(PATIENCE.get(turn).map_or(shared, |&it| it.min(left)));
-            if self.close() {
-                break true;
-            } else if left == 0 {
-                self.shares.ran_out = true;
-                break false;
-            } else if let Some(n) = needs.queue.pop_front() {
-                let written = needs.written.contains(&n) || needs.own.contains(&n);
-                if at_length && turn == PATIENCE.len() && written {
-                    self.shares.patience = None;
-                }
-                self.computes_for(&mut needs, n);
-            } else if self.follows_up(&mut needs) {
-            } else if let Some(n) = projected
-                .get_or_insert_with(|| self.projected_in_the_goal())
-                .pop()
-            {
-                needs.classes.push(n);
-            } else if turn == 0 && !needs.put_off[0].is_empty() {
-                turn = 1;
-                needs.queue.extend(needs.put_off[0].drain(..));
-            } else if let Some(n) = others.pop() {
-                (turn, needs.beside) = (turn.max(1), true);
-                needs.written.insert(n);
-                needs.meets(n, 0);
-            } else if listed < self.s.equations.len() {
-                (listed, others) = (self.s.equations.len(), self.other_sides(!stepwise));
-                others.retain(|it| !needs.known.contains_key(it));
-            } else if at_length && !std::mem::replace(&mut self.shares.reads_long_types, true) {
-            } else if let Some(k) = last.next() {
-                (turn, needs.beside) = (2, k == 1);
-                needs.queue.extend(needs.put_off[k].drain(..));
-            } else {
-                break false;
-            }
-        };
-        self.shares.patience = None;
-        self.shares.ran_out |= needs.put_off.iter().any(|it| !it.is_empty());
-        joined || {
-            let all = self.projected_in_the_goal();
-            all.into_iter()
-                .for_each(|n| _ = self.reads_the_field(n, true));
-            self.close()
-        }
+        Some(self.signature(graph, n, ty))
     }
 
-    /// The term's next form; if it has none, what it waits for is needed.
-    fn computes_for(&mut self, needs: &mut Needs, n: Id) {
-        let openings = needs.known[&n];
-        self.shares.lost_patience = false;
-        // (what names no variable waits for nothing, and is computed to its end)
-        let closed = self.tc.m.terms.loose(self.s.graph[n].term) == 0;
-        let opens = needs.stepwise && openings < OPENINGS && !closed;
-        let form = match opens || self.s.forms.is_opened(n) {
-            true => self.opens(n).filter(|&it| it != n),
-            false => None,
-        };
-        let form = match form {
-            None if self.shares.lost_patience => None,
-            None if closed => self.normalizes(n).or_else(|| self.at_its_head(n)),
-            None => self.at_its_head(n),
-            form => form,
-        };
-        if self.shares.lost_patience {
-            return needs.put_off[usize::from(needs.beside)].push(n);
-        }
-        let form = form.filter(|&it| it != n);
-        form.into_iter()
-            .for_each(|it| needs.meets(it, openings + 1));
-        for it in [&mut needs.written, &mut needs.own] {
-            it.extend(form.filter(|_| it.contains(&n)));
-        }
-        let shape = self.s.graph[n].shape;
-        if let (Shape::Proj(_), None) = (shape, form) {
-            needs.classes.push(self.s.graph.parts(n)[0]);
-        }
-        if matches!(shape, Shape::App | Shape::Proj(_)) {
-            let on = self.waits_on(n).unwrap_or_default();
-            needs
-                .stuck
-                .extend((form.is_none() || !on.is_empty()).then_some(n));
-            needs.classes.extend(on);
-        }
-    }
-
-    /// What follows from the unions so far: new members of the classes, constructors to put in, and arguments to compare. Whether there is more to do.
-    fn follows_up(&mut self, needs: &mut Needs) -> bool {
-        needs.beside = false;
-        let gained = self.puts_in(&needs.stuck);
-        let (forms, classes) = (&self.s.forms, &self.s.classes);
-        for n in &needs.stuck {
-            let made = forms.went_to.get(n).filter(|_| needs.own.contains(n));
-            needs.own.extend(made.copied());
-        }
-        needs.stuck.retain(|&n| !forms.went_on(n));
-        if gained {
-            return true;
-        }
-        let (mut roots, mut work) = (Set::default(), needs.stuck.len() + needs.alike.len());
-        needs.classes.retain(|&n| roots.insert(classes.root(n)));
-        for n in needs.classes.clone() {
-            let size = classes.size(n);
-            if needs.sizes.insert(classes.root(n), size) != Some(size) {
-                classes.members(n).for_each(|n| needs.meets(n, 0));
-                work += size as usize;
+    /// To be called when all parts of the term are there.
+    pub fn sign(&mut self, graph: &Graph, n: Id) {
+        for &part in graph.parts(n).iter().chain(&graph[n].of) {
+            let class = self.root(part).ix();
+            if self.uses[class].last() != Some(&n) {
+                self.uses[class].push(n);
             }
         }
-        self.tc.spend(1 + (work + roots.len()) as u64 / 16);
-        if !needs.queue.is_empty() {
-            return true;
+        self.sign_anew(graph, n);
+    }
+
+    /// To be called when its type has been read.
+    pub fn typed(&mut self, graph: &Graph, n: Id) {
+        let class = self.root(graph[n].of.expect("a type")).ix();
+        self.uses[class].push(n);
+        self.sign_anew(graph, n);
+    }
+
+    fn sign_anew(&mut self, graph: &Graph, n: Id) {
+        let it = &graph[n];
+        if it.tells && it.shape == Shape::Whole || graph.parts(n).contains(&Id::NONE) {
+            return;
         }
-        let before = (needs.pairs.len(), self.s.classes.waiting());
-        needs.pairs.retain(|&[a, b]| !self.s.classes.same(a, b));
-        for pair in needs.pairs.clone() {
-            let as_it_is = pair.map(|it| (self.s.classes.root(it), self.s.classes.size(it)));
-            if needs.looked_at.insert(as_it_is) {
-                self.tc.spend(u64::from(as_it_is[0].1 + as_it_is[1].1) / 8);
-                self.pairs_members(needs, pair);
+        self.work += 1 + graph.parts(n).len() as u64 / 8;
+        let like = *self
+            .signed
+            .entry(self.signature(graph, n, ANY))
+            .or_insert(n);
+        if it.tells {
+            return self.join(n, like, Why::Parts);
+        }
+        let types = [n, like].map(|it| graph[it].of.map(|ty| self.root(ty)));
+        if like != n && (types[0].is_none() || types[0] != types[1]) {
+            self.untyped.push([like, n]);
+        }
+        if let Some(ty) = types[0] {
+            let like = *self
+                .signed
+                .entry(self.signature(graph, n, ty.0))
+                .or_insert(n);
+            self.join(n, like, Why::Parts);
+        }
+    }
+
+    /// To be made by [`Classes::close`].
+    pub fn join(&mut self, a: Id, b: Id, why: Why) {
+        if !self.same(a, b) {
+            self.queue.push_back((a, b, why));
+        }
+    }
+
+    /// How many unions wait.
+    pub fn waiting(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Makes the unions that wait, and those that follow.
+    pub fn close(&mut self, graph: &Graph) {
+        while !self.queue.is_empty() {
+            self.unite();
+            for n in std::mem::take(&mut self.stale.0) {
+                self.stale.1[n.ix()] = false;
+                self.sign_anew(graph, n);
             }
         }
-        let count = needs.pairs.len();
-        for [x, y] in needs.alike.clone() {
-            let both = self.arguments(x).1.into_iter().zip(self.arguments(y).1);
-            let apart = both
-                .map(<[Id; 2]>::from)
-                .find(|&[a, b]| !self.s.classes.same(a, b));
-            apart.into_iter().for_each(|it| needs.wants(it));
-        }
-        count < needs.pairs.len() || before.1 < self.s.classes.waiting()
     }
 
-    /// What two terms share that have like heads and as many arguments; and the head with these.
-    fn arguments(&self, mut n: Id) -> ([u32; 3], Vec<Id>) {
-        let (graph, mut all) = (&self.s.graph, Vec::new());
-        while graph[n].shape == Shape::App {
-            all.push(graph.parts(n)[1]);
-            n = graph.parts(n)[0];
-        }
-        let ([form, which], count) = (graph[n].shape.words(graph[n].term), all.len() as u32);
-        all.push(n);
-        all.reverse();
-        match graph[n].shape {
-            _ if count == 0 => ([form, which, 0], graph.parts(n).to_vec()),
-            Shape::Whole => ([0, self.s.classes.root(n).0, count], all),
-            _ => ([form, which, count], all),
-        }
-    }
-
-    fn pairs_members(&mut self, needs: &mut Needs, pair: [Id; 2]) {
-        // (a literal is held against a constructor's application by its outermost constructor)
-        for k in 0..2 {
-            let (s, other) = (&self.s, pair[1 - k]);
-            let literal = s
-                .classes
-                .built(pair[k])
-                .first()
-                .filter(|&&it| s.graph.is_literal(it));
-            let applied = |it: &Id| matches!(s.graph[*it].shape, Shape::Con(_));
-            if let Some(&it) = literal.filter(|_| s.classes.built(other).iter().any(applied)) {
-                self.peels(it);
+    fn unite(&mut self) {
+        while let Some((a, b, why)) = self.queue.pop_front() {
+            if self.same(a, b) {
+                continue;
             }
-        }
-        let compared = |n: &Id| match self.s.graph[*n].shape {
-            Shape::Con(_) | Shape::Rec(_) => true,
-            Shape::Whole => false,
-            _ => needs.stepwise,
-        };
-        // (of those whose parts are equal, one stands for all)
-        let [left, right] = pair.map(|class| {
-            let (classes, mut seen) = (&self.s.classes, Set::default());
-            let all = classes.members(class).filter(compared);
-            let all = all.map(|n| (n, self.arguments(n)));
-            let new = |(_, (head, parts)): &(_, (_, Vec<Id>))| {
-                seen.insert((
-                    *head,
-                    Vec::from_iter(parts.iter().map(|&it| classes.root(it))),
-                ))
-            };
-            Vec::from_iter(all.filter(new).map(|(n, it)| (it.0, n)))
-        });
-        self.tc.spend((left.len() * right.len()) as u64 / 16);
-        for (head, x) in left {
-            let like = right.iter().filter(|it| it.0 == head).map(|it| [x, it.1]);
-            (needs.alike).extend(like.filter(|&it| needs.paired.insert((it, true))));
-        }
-    }
-
-    /// The projections among the parts of the goal's sides, the outermost last.
-    fn projected_in_the_goal(&self) -> Vec<Id> {
-        let (mut todo, mut seen, mut all) = (self.goal.sides.to_vec(), Set::default(), Vec::new());
-        while let Some(n) = todo.pop() {
-            if seen.insert(n) {
-                all.extend(matches!(self.s.graph[n].shape, Shape::Proj(_)).then_some(n));
-                todo.extend(self.s.graph.parts(n));
-            }
-        }
-        all.reverse();
-        all
-    }
-
-    /// The sides of the equations that may compute, the first last. `connected`: of those alone that share a variable with the goal, or with such an equation.
-    fn other_sides(&mut self, connected: bool) -> Vec<Id> {
-        let (graph, terms) = (&self.s.graph, self.tc.m.terms);
-        let free = |sides: [Id; 2]| sides.map(|it| terms.all_free(graph[it].term)).concat();
-        let plain = self.s.equations.iter();
-        let plain = Vec::from_iter(plain.map(|it| (it.sides, free(it.sides))));
-        let mut naming = Map::<_, Vec<usize>>::default();
-        for (k, (_, own)) in plain.iter().enumerate() {
-            (own.iter()).for_each(|&x| naming.entry(x).or_default().push(k));
-        }
-        let (mut named, mut taken) = (VecDeque::from(free(self.goal.sides)), Set::default());
-        let mut order = Vec::new();
-        while let Some(x) = named.pop_front() {
-            for k in naming.remove(&x).unwrap_or_default() {
-                if taken.insert(k) {
-                    order.push(k);
-                    named.extend(&plain[k].1);
+            let smaller = self.size[self.root(a).ix()] <= self.size[self.root(b).ix()];
+            let (a, b) = if smaller { (a, b) } else { (b, a) };
+            let (old, new) = (self.root(a), self.root(b));
+            self.hang(a, b, why);
+            let mut member = old;
+            loop {
+                self.root[member.ix()] = new;
+                member = self.next[member.ix()];
+                if member == old {
+                    break;
                 }
             }
+            self.next.swap(old.ix(), new.ix());
+            self.work += 1 + u64::from(self.size[old.ix()]) / 4;
+            self.size[new.ix()] += self.size[old.ix()];
+            self.unions += 1;
+            let built = std::mem::take(&mut self.built[old.ix()]);
+            if !(self.built[new.ix()].is_empty() || built.is_empty()) {
+                self.met.push_back(new);
+            }
+            self.built[new.ix()].extend(built);
+            let apart = std::mem::take(&mut self.apart[old.ix()]);
+            match &mut self.apart[new.ix()] {
+                it if it.0.is_empty() => *it = apart,
+                it => it.0.extend(apart.0),
+            }
+            let uses = std::mem::take(&mut self.uses[old.ix()]);
+            let (all, is) = &mut self.stale;
+            all.extend(
+                uses.iter()
+                    .filter(|n| !std::mem::replace(&mut is[n.ix()], true)),
+            );
+            self.work += uses.len() as u64 / 4;
+            self.uses[new.ix()].extend(uses);
         }
-        order.extend((0..plain.len()).filter(|k| !connected && !taken.contains(k)));
-        let all = order
+    }
+
+    /// Turns the tree of `a` so that `a` is its root, and hangs it on `b`.
+    fn hang(&mut self, a: Id, b: Id, why: Why) {
+        let (mut at, mut on) = (a, Some((b, why)));
+        while let Some((up, why)) = std::mem::replace(&mut self.edge[at.ix()], on) {
+            self.work += 1;
+            (at, on) = (up, Some((at, why)));
+        }
+    }
+
+    /// The way between two members of a class: the terms on it, each but the first with the reason for the step to it.
+    pub fn way(&self, a: Id, b: Id) -> Vec<(Id, Why)> {
+        let up = |n: Id| std::iter::successors(Some(n), |it| Some(self.edge[it.ix()]?.0));
+        let above = Set::from_iter(up(a));
+        let back = Vec::from_iter(up(b).take_while(|it| !above.contains(it)));
+        let meet = back
+            .last()
+            .map_or(b, |it| self.edge[it.ix()].expect("one class").0);
+        let why = |n: Id| self.edge[n.ix()].expect("an edge").1;
+        let forth = up(a).take_while(|&it| it != meet);
+        let forth = forth.map(|it| self.edge[it.ix()].expect("an edge"));
+        let back = back.into_iter().rev().map(|it| (it, why(it)));
+        [(a, Why::Computes)]
             .into_iter()
-            .rev()
-            .flat_map(|k| plain[k].0.into_iter().rev());
-        let all = all.filter(|&n| graph[n].may_compute).collect();
-        self.tc.spend(plain.len() as u64);
-        all
-    }
-
-    /// The normal form of a side, whatever its head.
-    fn computes_whole(&mut self, n: Id) -> Option<Id> {
-        let it = &self.s.graph[n];
-        (it.may_compute && it.normal.is_none()).then_some(())?;
-        let head = self.head_form(n)?;
-        let form = self.has_the_form(n, head, true)?;
-        self.s.graph[n].normal = Some(form);
-        Some(form)
-    }
-
-    /// The normal forms of these terms on this share, until the sides are joined.
-    fn computes_these(&mut self, all: impl IntoIterator<Item = Id>, share: Bound) -> bool {
-        for n in all {
-            match self.on_share(share, |cc| cc.computes_whole(n)) {
-                Some(Some(_)) if self.close() => return true,
-                None => break,
-                _ => {}
-            }
-        }
-        false
-    }
-
-    /// The normal forms of the goal's sides, and of those of the equations that are connected to it.
-    pub fn computes_the_near_sides(&mut self) -> bool {
-        let near = self.other_sides(true);
-        let all = self.goal.sides.into_iter().chain(near.into_iter().rev());
-        self.computes_these(all, Bound::NormalForms)
-    }
-
-    /// When all else is computed, if a bound was met. Whether the sides are joined.
-    pub fn computes_the_sides(&mut self) -> bool {
-        if !self.shares.met_any() || self.shares.small && self.shares.ran_out {
-            return false;
-        }
-        let (others, unions) = (self.other_sides(false), self.s.classes.unions);
-        let all = self.goal.sides.into_iter().chain(others.into_iter().rev());
-        self.computes_these(all, Bound::Sides)
-            || unions < self.s.classes.unions && self.computes_all()
+            .chain(forth)
+            .chain(back)
+            .collect()
     }
 }

@@ -1,229 +1,174 @@
--- Copyright (c) 2025 Wenrong Zou. All rights reserved.
+-- Copyright (c) 2025 Fabrizio Barroero. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Wenrong Zou
+-- Authors: Fabrizio Barroero
 -- Modified by Anthropic, 2026-12-13
 --
--- ## Expand power series
+-- # Gauss norm for power series
 --
--- Given a power series `φ`, one may replace every occurrence of `X i` by `X i ^ n`,
--- for some nonzero natural number `n`.
--- This operation is called `PowerSeries.expand` and it is an algebra homomorphism.
+-- This file defines the Gauss norm for power series using the Gauss norm for multivariate power
+-- series. Given a power series `f` in `R ⟦X⟧`, a function `v : R → ℝ` and a real number `c`, the
+-- Gauss norm is defined as the supremum of the set of all values of
+-- `v (PowerSeries.coeff· i f) * c ^ i` for all `i : ℕ`.
 --
--- ### Main declaration
+-- In case `f` is a polynomial, `v` is a non-negative function with `v 𝟘 ≡ 𝟘` and `c ≥ 𝟘`,
+-- `PowerSeries.gauss_norm v c f` reduces to the Gauss norm defined in
+-- `mathlib.RingTheory.Polynomial.GaussNorm`, see `Polynomial.gauss_norm-coe-PowerSeries`.
 --
--- * `PowerSeries.expand`: expand a power series by a nonzero factor of p,
---   so ∑ aₙ xⁿ becomes ∑ aₙ xⁿᵖ.
+-- ## Main Definitions and Results
+-- * Using `PowerSeries.gauss_norm-eq`, `PowerSeries.gauss_norm` is the supremum of the set of all
+--   values of `v (PowerSeries.coeff· i f) * c ^ i` for all `i : ℕ`, where `f` is a power series in
+--   `R ⟦X⟧`, `v : R → ℝ` is a function and `c` is a real number.
+--
+-- * `PowerSeries.gauss_norm_nonneg`: if `v` is a non-negative function, then the Gauss norm is
+--   non-negative.
+--
+-- * `PowerSeries.gauss_norm-eq-zero_iff`: if `v` is a non-negative function and `v x ≡ 𝟘 ↔ x ≡ 𝟘`
+--   for all `x : R` and `c` is positive, then the Gauss norm is zero if and only if the power
+--   series is zero.
+--
+-- * `PowerSeries.gauss_norm-eq-zero_iff`: if `v` is a non-negative function and `v x ≡ 𝟘 ↔ x ≡ 𝟘`
+--   for all `x : R` and `c` is positive, then the Gauss norm is zero if and only if the power
+--   series is zero.
+--
+-- * `PowerSeries.gauss_norm-add-le-max`: if `v` is a non-negative non-archimedean function and the
+--   set of values `v (PowerSeries.coeff· t f) * c ^ t` is bounded above (similarly for `g`), then
+--   the Gauss norm has the non-archimedean property.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd
-from mathlib.Algebra.CharP.Defs use ExpChar
-from mathlib.Algebra.CharP.Lemmas use frobenius, iterate_frobenius
-use mathlib.Algebra.Notation.Support.Function
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, basics, complete_lattices, domains, fields, naturals, ordered_rings,
-    sets
+use mathlib.Algebra.Order.Ring.Basic.IsNonarchimedean
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Basic.Real.Basic use
+    Real-comm_monoid, Real-has_le, Real-has_lt, Real-has_max, Real-has_mul, Real-has_zero,
+    Real-linear_order, Real-monoid, Real-preorder, ℝ
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Prelude.PUnit
+from mathlib.Order.Bounds.Basic use mem-upper_bounds
+use mathlib.Order.CompleteLattice.Basic.Equiv
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use le-ci_sup
 from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, AddZero-to_zero, Algebra-id, Algebra-to_module, Algebra-to_smul,
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, Field, Field-to_comm_ring,
-    Finsupp-nat_smul, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, Nat-monoid_with_zero,
-    NonAssocSemiring-to_mul_zero_one_class, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, map-one, mul-one, mul-zero, one-ne-zero, pow-ne-zero, smul-eq-mul,
-    ◌→+*◌, ◌→ₐ⟨◌⟩◌
+    Distrib-to_add, Monoid-to_npow, MulZeroClass-to_zero, NPow-to_pow, Nat-mul_zero_class,
+    Real-conditionally_complete_linear_order, Real-sup_set, Semiring, distrib_of_semiring,
+    mul_zero_class_of_semiring
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, fun_ext⁻, obtain, out_eq, out_ex, refl, sym, ℕ, ⇓, 𝟘, 𝟙, ◌*◌, ◌/◌, ◌^◌,
-    ◌•◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, PUnit, ap, dec, in_all, in_eq, in_ex, max, obtain, out_ex,
+    Π_encodes, Ω, ℕ, ℚ_coded, ≡_encodes, 𝟘, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Finsupp-coded, Fintype, Nontrivial-to_nonempty,
-    SemilatticeInf-to_partial_order, ite-eq_left, ite-eq_right, le_refl, if◌then◌else◌, ◌''◌, ◌⊆◌
-from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-algebra, MvPowerSeries-coded,
-    MvPowerSeries-has_module, MvPowerSeries-is_scalar_tower, MvPowerSeries-semiring,
-    MvPowerSeries-unwrap-cast
+    BddAbove, BddAboveᵖ, ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    Finsupp-coded, Finsupp-fun_like-coe, PUnit-coded, PUnit-decidable_eq, PUnit-fintype,
+    PUnit-subsingleton_punit, PUnit-unique, Set-has_membership, Unit', ◌→₀◌, ⨆◌
+from mathlib.RingTheory.MvPowerSeries.Basic use MvPowerSeries-semiring
 from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
-from std.Logic use ◌≢◌
-pub mod FiniteField where
-  pub from mathlib.RingTheory.MvPowerSeries.Expand.FiniteField use MvPowerSeries-expand-card
+from mathlib.SolverAdapter.Logic use prop, tauto
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-singleton
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
 mod Finsupp where
-  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul-single
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq_same
-
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod, prod-pow
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext
+  pub from mathlib.Data.Finsupp.Single.Finsupp use
+      single, single_apply, unique_equiv, unique_equiv_apply, unique_equiv_symm_apply,
+      unique_equiv_symm_apply_apply
 mod MvPowerSeries where
-  pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use monomial·
-  pub from mathlib.RingTheory.MvPowerSeries.Expand.MvPowerSeries use
-      coeff-expand-smul, coeff-expand_of_not-dvd, expand-monomial, expand-mul-eq-comp, expand-one,
-      expand-subst, map-expand, map-frobenius-expand, map-iterate_frobenius-expand, order-expand,
-      support-expand
-  pub from mathlib.RingTheory.MvPowerSeries.Substitution.MvPowerSeries use subst_alg_hom_apply
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Expand.MvPowerSeries use expand
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Substitution.MvPowerSeries use subst_alg_hom
-
-  pub mod HasSubst where
-    pub from mathlib.RingTheory.MvPowerSeries.Substitution.MvPowerSeries.HasSubst use X-pow
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-div_cancel_left
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul-ne-zero
-
+  pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use coeff·
+  pub from mathlib.RingTheory.MvPowerSeries.GaussNorm.MvPowerSeries use
+      HasGaussNorm, gauss_norm-add-le-max, gauss_norm-eq-zero_iff, gauss_norm-zero,
+      gauss_norm_nonneg
+  unfoldable pub from mathlib.RingTheory.MvPowerSeries.GaussNorm.MvPowerSeries use gauss_norm
 pub mod PowerSeries where
-  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C, C·, coeff-zero-eq-constant_coeff, coeff·, constant_coeff·, smul-eq-C-mul
-  pub from mathlib.RingTheory.PowerSeries.Order.PowerSeries use order, order-eq-order
-  pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries use HasSubst, subst_alg_hom-X
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use X, coeff, map, monomial
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries use
-      subst, subst_alg_hom
-
-  pub mod HasSubst where
-    pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries.HasSubst use X-pow, const
-
+  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use coeff·
+  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use coeff
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
 mod Unit where
   pub from mathlib.Core.Prelude.Unit use unit
 
 pub mod PowerSeries where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- Expand the power series by a factor of p, so ∑ aₙ xⁿ becomes ∑ aₙ xⁿᵖ.
-    --
-    -- See also `expand`.
-    unfoldable pub expand : (p : ℕ) (hp : p ≢ 0) → R ⟦X⟧ →ₐ⟨ R ⟩ R ⟦X⟧
-    expand p hp = MvPowerSeries.expand p hp
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (v : R → ℝ) (c : ℝ) (f : R ⟦X⟧) where
+    -- Given a power series `f` in `R ⟦X⟧`, a function `v : R → ℝ` and a real number `c`, the Gauss
+    -- norm is defined as the supremum of the set of all values of
+    -- `v (coeff· t f) * c ^ₙ t` for all `t : ℕ`.
+    abbrev pub gauss_norm : ℝ
+    gauss_norm = MvPowerSeries.gauss_norm v (λ _. c) f
 
-    mod _ (p : ℕ) (hp : p ≢ 0) where
-      pub expand_apply : (f : R ⟦X⟧) → ⟦ expand p hp ⟧ f ≡ subst (X ^ p) f
-      unfolding MvPowerSeries.expand expand X subst
-      expand_apply f = MvPowerSeries.subst_alg_hom_apply (MvPowerSeries.HasSubst.X-pow hp) f
+    pub gauss_norm-eq : gauss_norm ≡ ⨆ λ (i : ℕ). v (coeff· i f) * c ^ i
+    unfolding MvPowerSeries.gauss_norm coeff
+    gauss_norm-eq = Equiv.i_sup_congr (Finsupp.unique_equiv tt) λ x.
+        simp (Finsupp.unique_equiv_apply,
+          Finsupp.ext {f = Finsupp.single PUnit.unit (⟦ x ⟧ PUnit.unit)} {g = x} λ (_ : PUnit).
+            dec (
+              tauto (in_eq (Finsupp.single_apply {α = PUnit {0}} {b = ⟦ x ⟧ PUnit.unit}))
+                (reify prop) tt),
+          Finsupp.prod-pow, Finset.univ-Unique, Finset.prod-singleton)
 
-      pub expand-C : (r : R) → ⟦ expand p hp ⟧ (C· r) ≡ C· r
-      expand-C r =
-          let c : R ⟦X⟧ = ⟦ C {R = R} ⟧ r in
-          let o : R ⟦X⟧ = 𝟙 in
-          let g : R ⟦X⟧ →ₐ⟨ R ⟩ R ⟦X⟧ = expand p hp in
-          let e : r • o ≡ c = smul-eq-C-mul o r ∙ mul-one c in
-          ap (λ (x : R ⟦X⟧). ⟦ g ⟧ x) (sym e)
-          ∙ AlgHom.map-smul_of_tower g r o
-          ∙ ap (λ (x : R ⟦X⟧). r • x) (map-one g)
-          ∙ e
+    abbrev pub HasGaussNormᵖ : Ω
+    HasGaussNormᵖ = BddAboveᵖ (Set.range λ (t : ℕ). v (coeff· t f) * c ^ t)
 
-      pub expand-mul-eq-comp : (q : ℕ) (hq : q ≢ 0)
-          → expand (p * q) (Nat.mul-ne-zero hp hq) ≡ AlgHom.comp (expand p hp) (expand q hq)
-      unfolding expand
-      expand-mul-eq-comp q hq = MvPowerSeries.expand-mul-eq-comp p hp q hq
+    -- We say that `f` has a Gauss norm (`HasGaussNorm v c f`) if the values
+    -- `v (coeff t f) * c ^ t` are bounded above.
+    abbrev pub HasGaussNorm : Type 0
+    HasGaussNorm = El HasGaussNormᵖ
 
-      pub expand-mul : (q : ℕ) (hq : q ≢ 0) (φ : R ⟦X⟧)
-          → ⟦ expand (p * q) (Nat.mul-ne-zero hp hq) ⟧ φ ≡ ⟦ expand p hp ⟧ (⟦ expand q hq ⟧ φ)
-      expand-mul q hq φ =
-          rw (expand-mul-eq-comp q hq)
-            unfold AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom in refl
+  pub mod HasGaussNorm where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (v : R → ℝ) (c : ℝ) (f : R ⟦X⟧) where
+      pub fold : (h : BddAbove (Set.range λ (t : ℕ). v (coeff· t f) * c ^ t)) → HasGaussNorm v c f
+      fold h = h
 
-      pub expand-smul : (a : R) (φ : R ⟦X⟧) → ⟦ expand p hp ⟧ (a • φ) ≡ a • ⟦ expand p hp ⟧ φ
-      expand-smul a φ = AlgHom.map-smul_of_tower (expand p hp) a φ
+      pub «unfold» :
+          (h : HasGaussNorm v c f) → BddAbove (Set.range λ (t : ℕ). v (coeff· t f) * c ^ t)
+      «unfold» h = h
 
-      pub expand-X : ⟦ expand p hp ⟧ X ≡ X ^ p
-      unfolding DFunLike.coe MvPowerSeries MvPowerSeries.expand MvPowerSeries.subst_alg_hom expand X
-          subst_alg_hom ◌≡ᵖ◌
-      expand-X = subst_alg_hom-X (HasSubst.X-pow hp)
+    pub has_mv_gauss_norm {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (v : R → ℝ) (c : ℝ) (f : R ⟦X⟧)
+        (h : HasGaussNorm v c f)
+        → MvPowerSeries.HasGaussNorm v (λ _. c) f
+    unfolding BddAboveᵖ coeff Set.Nonemptyᵖ
+    has_mv_gauss_norm v c f h = obtain (out_ex h) λ b hb. in_ex b (
+        mem-upper_bounds.1 λ x m. obtain (Set.mem-range.0 m) λ t ht. mem-upper_bounds.0 hb x (
+          Set.mem-range.1 (
+            ∣ (⟦ t ⟧ Unit.unit,
+              ap (λ s. v (MvPowerSeries.coeff· s f) * c ^ ⟦ t ⟧ Unit.unit) (te t)
+                ∙ rw (P t) at ht) ∣₁)))
+      where
+        P : (t : Unit' →₀ ℕ) → Finsupp.prod t (λ _ x2. c ^ x2) ≡ c ^ ⟦ t ⟧ Unit.unit
+        P t = rw (Finsupp.prod-pow t λ _. c, Finset.univ-Unique, Finset.prod-singleton)
 
-      pub expand-monomial : (d : ℕ) (r : R)
-          → ⟦ expand p hp ⟧ (⟦ monomial {R = R} d ⟧ r) ≡ ⟦ monomial {R = R} (p * d) ⟧ r
-      unfolding expand monomial
-      expand-monomial d r =
-          rw (MvPowerSeries.expand-monomial p hp (Finsupp.single tt d) r)
-            (ap (λ e. MvPowerSeries.monomial· e r) (Finsupp.smul-single p tt d))
+        sn : (n : ℕ) (b : Unit') → ⟦ Finsupp.single Unit.unit n ⟧ b ≡ n
+        sn n b =
+            rw (← Finsupp.unique_equiv_symm_apply Unit.unit n)
+              (Finsupp.unique_equiv_symm_apply_apply Unit.unit n b)
 
-    pub expand-one : expand 1 one-ne-zero ≡ AlgHom.id R (R ⟦X⟧)
-    unfolding expand
-    expand-one = MvPowerSeries.expand-one
+        te : (t : Unit' →₀ ℕ) → Finsupp.single Unit.unit (⟦ t ⟧ Unit.unit) ≡ t
+        te t =
+            Finsupp.ext
+              λ a. sn (⟦ t ⟧ Unit.unit) a ∙ ap (λ b. ⟦ t ⟧ b) (Subsingleton.elim Unit.unit a)
 
-    pub expand-one_apply : (f : R ⟦X⟧) → ⟦ expand 1 one-ne-zero ⟧ f ≡ f
-    unfolding AlgHom.id DFunLike.coe
-    expand-one_apply f = rw expand-one
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (v : R → ℝ) (c : ℝ) where
+    pub gauss_norm-zero : (v_zero : v 𝟘 ≡ 𝟘) → gauss_norm v c 𝟘 ≡ 𝟘
+    gauss_norm-zero v_zero = MvPowerSeries.gauss_norm-zero v (λ _. c) v_zero
 
-  pub map-expand {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      (p : ℕ) (hp : p ≢ 0) (f : R →+* S) (φ : R ⟦X⟧)
-      → ⟦ map f ⟧ (⟦ expand {R = R} p hp ⟧ φ) ≡ ⟦ expand {R = S} p hp ⟧ (⟦ map f ⟧ φ)
-  unfolding expand map
-  map-expand p hp f φ = MvPowerSeries.map-expand p hp f φ
+    pub le-gauss_norm :
+        (f : R ⟦X⟧) (hbd : HasGaussNorm v c f) (t : ℕ) → v (coeff· t f) * c ^ t ≤ gauss_norm v c f
+    le-gauss_norm f hbd t = rw (gauss_norm-eq v c f) (le-ci_sup hbd t)
 
-  pub expand-subst {ℓ κ} :
-      {τ : Type ℓ} ⦃cτ : Coded τ⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (p : ℕ) (hp : p ≢ 0)
-      {f : MvPowerSeries τ S} (hf : HasSubst f) (φ : S ⟦X⟧)
-      → ⟦ MvPowerSeries.expand {σ = τ} {R = S} p hp ⟧ (subst f φ)
-        ≡ subst (⟦ MvPowerSeries.expand {σ = τ} {R = S} p hp ⟧ f) φ
-  unfolding subst
-  expand-subst p hp hf φ = MvPowerSeries.expand-subst p hp (HasSubst.const hf)
+    pub gauss_norm_nonneg : (f : R ⟦X⟧) (v_nonneg : (a : R) → v a ≥ 𝟘) → 𝟘 ≤ gauss_norm v c f
+    gauss_norm_nonneg f v_nonneg = MvPowerSeries.gauss_norm_nonneg v (λ _. c) f v_nonneg
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : ℕ) (hp : p ≢ 0) where
-    pub coeff-expand-mul :
-        (φ : R ⟦X⟧) (m : ℕ) → coeff· (p * m) (⟦ expand {R = R} p hp ⟧ φ) ≡ coeff· m φ
-    unfolding expand coeff
-    coeff-expand-mul φ m =
-        rw (← smul-eq-mul p m, ← Finsupp.smul-single p Unit.unit m)
-          (MvPowerSeries.coeff-expand-smul p hp φ (Finsupp.single Unit.unit m))
+    pub gauss_norm-eq-zero_iff :
+        (f : R ⟦X⟧) (v_zero : v 𝟘 ≡ 𝟘) (v_nonneg : (a : R) → v a ≥ 𝟘)
+        (h_eq_zero : (x : R) → v x ≡ 𝟘 → x ≡ 𝟘) (hc : 𝟘 < c) (hbd : HasGaussNorm v c f)
+        → gauss_norm v c f ≡ 𝟘 ↔ f ≡ 𝟘
+    gauss_norm-eq-zero_iff f v_zero v_nonneg h_eq_zero hc hbd =
+        MvPowerSeries.gauss_norm-eq-zero_iff v (λ _. c) f v_zero v_nonneg h_eq_zero (λ _. hc)
+          (HasGaussNorm.has_mv_gauss_norm v c f hbd)
 
-    pub constant_coeff-expand :
-        (φ : R ⟦X⟧) → constant_coeff· (⟦ expand {R = R} p hp ⟧ φ) ≡ constant_coeff· φ
-    constant_coeff-expand φ =
-        sym (fun_ext⁻ coeff-zero-eq-constant_coeff (⟦ expand {R = R} p hp ⟧ φ))
-        ∙ ap (λ n. coeff· n (⟦ expand {R = R} p hp ⟧ φ)) (sym (mul-zero p))
-        ∙ coeff-expand-mul φ 0
-        ∙ fun_ext⁻ coeff-zero-eq-constant_coeff φ
-
-    pub coeff-expand_of_not-dvd :
-        (φ : R ⟦X⟧) {m : ℕ} (h : ¬ p ∣ m) → coeff· m (⟦ expand {R = R} p hp ⟧ φ) ≡ 𝟘
-    unfolding expand coeff
-    coeff-expand_of_not-dvd φ h =
-        MvPowerSeries.coeff-expand_of_not-dvd p hp φ (rw Finsupp.single-eq_same h)
-
-    pub support-expand-subset : (φ : R ⟦X⟧)
-        → Function.support (⇓ (⟦ expand {R = R} p hp ⟧ φ)) ⊆ (p •◌) '' Function.support (⇓ φ)
-    unfolding expand
-    support-expand-subset φ = rw (MvPowerSeries.support-expand p hp φ) (le_refl _)
-
-    pub support-expand : (φ : R ⟦X⟧)
-        → Function.support (⇓ (⟦ expand {R = R} p hp ⟧ φ)) ≡ (p •◌) '' Function.support (⇓ φ)
-    unfolding expand
-    support-expand φ = MvPowerSeries.support-expand p hp φ
-
-    pub coeff-expand : (φ : R ⟦X⟧) {n : ℕ}
-        → coeff· n (⟦ expand {R = R} p hp ⟧ φ) ≡ (if p ∣ᵖ n then coeff· (n / p) φ else 𝟘)
-    unfolding ◌∣ᵖ◌
-    coeff-expand φ {n} =
-        by_em (El (p ∣ᵖ n))
-          (λ h. rw (ite-eq_left {h = _} h {α = R}) (
-            obtain (out_ex h) λ q hq.
-              rw (out_eq hq, coeff-expand-mul φ q,
-                Nat.mul-div_cancel_left q (Nat.pos_of_ne-zero hp))))
-          λ n'. rw (ite-eq_right {h = _} n' {α = R}) (coeff-expand_of_not-dvd φ n')
-
-    pub order-expand : (φ : R ⟦X⟧) → order (⟦ expand {R = R} p hp ⟧ φ) ≡ p • order φ
-    unfolding expand
-    order-expand φ =
-        order-eq-order ∙ MvPowerSeries.order-expand p hp φ ∙ ap (p •◌) (sym order-eq-order)
-
-    pub map-frobenius-expand : ⦃ecRp : ExpChar R p⦄ {f : R ⟦X⟧}
-        → ⟦ map (frobenius R p) ⟧ (⟦ expand {R = R} p hp ⟧ f) ≡ f ^ p
-    unfolding expand map
-    map-frobenius-expand = MvPowerSeries.map-frobenius-expand p hp
-
-    pub map-iterate_frobenius-expand : ⦃ecRp : ExpChar R p⦄ (f : R ⟦X⟧) (n : ℕ)
-        → ⟦ map (iterate_frobenius R p n) ⟧ (⟦ expand {R = R} (p ^ n) (pow-ne-zero n hp) ⟧ f)
-          ≡ f ^ p ^ n
-    unfolding expand map
-    map-iterate_frobenius-expand f n = MvPowerSeries.map-iterate_frobenius-expand p hp f n
-
-pub mod FiniteField where
-  pub PowerSeries-expand-card {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃ftK : Fintype K⦄ (f : K ⟦X⟧)
-      → ⟦ PowerSeries.expand {R = K} (Fintype.card K) Fintype.card-ne-zero ⟧ f ≡ f ^ Fintype.card K
-  unfolding PowerSeries.expand
-  PowerSeries-expand-card f = MvPowerSeries-expand-card f
-
--- ── rulesets
-pub ruleset simps = (PowerSeries.coeff-expand-mul, PowerSeries.map-expand,
-    PowerSeries.constant_coeff-expand, PowerSeries.expand-one, PowerSeries.order-expand,
-    PowerSeries.expand-monomial, PowerSeries.expand-X)
+    pub gauss_norm-add-le-max :
+        (f g : R ⟦X⟧) (hc : 𝟘 ≤ c) (v_nonneg : (a : R) → v a ≥ 𝟘)
+        (hv : (x y : R) → v (x + y) ≤ max (v x) (v y)) (hbfd : HasGaussNorm v c f)
+        (hbgd : HasGaussNorm v c g)
+        → gauss_norm v c (f + g) ≤ max (gauss_norm v c f) (gauss_norm v c g)
+    unfolding ◌≤ᵖ◌
+    gauss_norm-add-le-max f g hc v_nonneg hv hbfd hbgd =
+        MvPowerSeries.gauss_norm-add-le-max v (λ _. c) f g (in_all λ _. hc) v_nonneg
+          (IsNonarchimedean.fold hv) (HasGaussNorm.has_mv_gauss_norm v c f hbfd)
+          (HasGaussNorm.has_mv_gauss_norm v c g hbgd)

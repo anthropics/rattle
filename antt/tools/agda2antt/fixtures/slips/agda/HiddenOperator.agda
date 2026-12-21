@@ -1,93 +1,191 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A hidden argument named like an operator: the converter spells the binder '_≟_' as '-≟-',
--- and written directly after an opening brace that read '{-≟- : …}', which antt takes for
--- the start of a block comment ('unterminated block comment').
--- The brace is followed by a space: in the signature, in the clause's named pattern and
--- at the call sites. The type Dec mentions the operator, so that it stays a hidden argument
--- (one that no later type determines is made explicit). 'sub' and 'subᴺ' take operators whose
--- own first character is a hyphen: spelled with a hyphen for each underscore they would begin
--- '--', which is a line comment wherever it stands; such a spelling has always been written
--- otherwise ('x', 'xᴺ-'), and the two are here so that it stays so.
-module HiddenOperator where
+module HypArgs where
 
 open import Base
 
-data Dec (_≟_ : ℕ → ℕ → Bool) : Set where
-  mk : Dec _≟_
+plus : ℕ → ℕ → ℕ
+plus zero    n = n
+plus (suc m) n = suc (plus m n)
 
-pick : {_≟_ : ℕ → ℕ → Bool} → Dec _≟_ → ℕ → ℕ → Bool
-pick {_≟_} mk m n = m ≟ n
+dbl : ℕ → ℕ
+dbl n = plus n n
 
-same : ℕ → ℕ → Bool
-same zero zero = true
-same zero (suc n) = false
-same (suc m) zero = false
-same (suc m) (suc n) = same m n
+data Q : ℕ → Set where
+  q0 : (k : ℕ) → Q k
 
-use : Bool
-use = pick {_≟_ = same} mk (suc zero) (suc zero)
+-- a leaf carries a number; the family is indexed, so that the functions below are printed by
+-- clauses with a where block
+data P (A : Set) : ℕ → Set where
+  pl : ℕ → P A zero
+  pn : {m : ℕ} → (ℕ → P A m) → P A (suc m)
 
-use-it : use ≡ true
-use-it = refl
+-- Each function below has a where-helper that calls it back through the field of 'pn', and a
+-- parameter of the matched type that depends on one of the function's arguments in a way the
+-- converter can read off the dump for certain: antt's induction hypothesis fixes that argument,
+-- so the emitted calls leave it out. The argument k, which nothing fixes, is varied by the body's
+-- call, and a leaf's value weighs every argument differently.
 
--- its own hidden operator passed on under the same label
-pass : {_≟_ : ℕ → ℕ → Bool} → Dec _≟_ → ℕ → Bool
-pass {_≟_} d n = pick {_≟_ = _≟_} d n n
+-- a one-clause name that KEEPS its argument: 'D n' unfolds to 'Q n'
+D : ℕ → Set
+D n = Q n
 
-sub : (_-_ : ℕ → ℕ → ℕ) → ℕ → ℕ
-sub _-_ n = n - n
+de : (n : ℕ) → (k : ℕ) → {m : ℕ} → P (D n) m → ℕ → ℕ
+de n k (pl v) a = plus (dbl v) (plus (dbl (dbl n)) (plus (dbl (dbl (dbl k))) a))
+de n k (pn f) a = plus (de n (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = de n k (f i) (suc a)
 
-subᴺ : (_-ᴺ_ : ℕ → ℕ → ℕ) → ℕ → ℕ
-subᴺ _-ᴺ_ n = n -ᴺ n
+-- de 1 1 (pn pl) 0 = de 1 2 (pl 1) 0 + de 1 1 (pl 2) 1 = (2 + 4 + 16 + 0) + (4 + 4 + 8 + 1) = 39
+de-it : de (suc zero) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (dbl (suc zero)))))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero))))
+de-it = refl
 
--- a constructor's hidden field, matched by name in a clause
-data Pack : Set where
-  pack : {_≟_ : ℕ → ℕ → Bool} → Dec _≟_ → Pack
-
-unpack : Pack → ℕ → Bool
-unpack (pack {_≟_ = f} d) n = f n n
-
--- A parameter telescope: binders stand side by side with no arrow between them, so the text
--- from a '{-' to a later '-}' was ONE block comment and what was left still parsed:
--- 'record R {-≟- : …} (v : Dec -≟-) {d : Foo -≟-} (w : Tag d)' was read 'record R (w : Tag d)',
--- its d the top-level d below, and antt admitted a record of one parameter where this one
--- has four, without a word. 'r' fits the record of four only.
-Foo : (ℕ → ℕ → Bool) → Set
-Foo _ = ℕ
-
-data Tag : ℕ → Set where
-  tag : (n : ℕ) → Tag n
-
-d : ℕ
-d = suc (suc zero)
-
-record R {_≟_ : ℕ → ℕ → Bool} (v : Dec _≟_) {d : Foo _≟_} (w : Tag d) : Set where
+-- a field of a variable, at a record WITH a parameter (reflection does not show the record's
+-- parameters at the projection: the field's type is read at the variable's type)
+record Bx (A : Set) : Set where
+  constructor bx
   field
-    n : ℕ
+    unbox : A
 
-r : R {_≟_ = same} mk {d = zero} (tag zero)
-r = record { n = zero }
+fq : (r : Bx ℕ) → (k : ℕ) → {m : ℕ} → P (Q (Bx.unbox r)) m → ℕ → ℕ
+fq r k (pl v) a = plus (dbl v) (plus (dbl (dbl (Bx.unbox r))) (plus (dbl (dbl (dbl k))) a))
+fq r k (pn f) a = plus (fq r (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = fq r k (f i) (suc a)
 
--- Where the form arises in real code: an
--- EXPLICIT module parameter named like an operator. A function defined inside a record's
--- module takes the module's and the record's parameters as HIDDEN arguments, so its signature
--- has '{ -≟- : …}' and every call of it passes the parameter on by name, '{ -≟- = -≟-}': a
--- file with calls only held the balanced form alone, which antt read as comments.
-module WithOp (_≟_ : ℕ → ℕ → Bool) where
+fq-it : fq (bx (suc zero)) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (dbl (suc zero)))))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero))))
+fq-it = refl
 
-  record Box (n : ℕ) : Set where
-    field
-      val : ℕ
-    test : ℕ → Bool
-    test m = val ≟ m
+-- a variable whose type is a NAME for a function type, applied
+Op : Set
+Op = ℕ → ℕ
 
-  call : (n : ℕ) → Box n → ℕ → Bool
-  call n b m = Box.test b m
+fo : (g : Op) → (n : ℕ) → (k : ℕ) → {m : ℕ} → P (Q (g n)) m → ℕ → ℕ
+fo g n k (pl v) a = plus (dbl v) (plus (dbl (dbl (g n))) (plus (dbl (dbl (dbl k))) a))
+fo g n k (pn f) a = plus (fo g n (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = fo g n k (f i) (suc a)
 
-box : WithOp.Box same zero
-box = record { val = suc zero }
+fo-it : fo suc zero (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (dbl (suc zero)))))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero))))
+fo-it = refl
 
-call-it : WithOp.call same zero box (suc zero) ≡ true
-call-it = refl
+-- a variable whose type is a universe's decoding, stuck on a variable code: a stuck type has no
+-- η-law, so two variables of it differ
+data Code : Set where
+  cn : Code
+  cb : Code
+
+El : Code → Set
+El cn = ℕ
+El cb = Bool
+
+data WE : (c : Code) → El c → Set where
+  we : (c : Code) → (x : El c) → WE c x
+
+fe : (c : Code) → (x : El c) → (k : ℕ) → {m : ℕ} → P (WE c x) m → ℕ → ℕ
+fe c x k (pl v) a = plus (dbl v) (plus (dbl (dbl (dbl k))) a)
+fe c x k (pn f) a = plus (fe c x (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = fe c x k (f i) (suc a)
+
+-- fe cn 1 1 (pn pl) 0 = (2 + 16 + 0) + (4 + 8 + 1) = 31
+fe-it : fe cn (suc zero) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (suc zero))))) (plus (dbl (dbl (dbl (suc zero)))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero)))))
+fe-it = refl
+
+-- a variable whose type is a FIELD of a variable structure ('x : Car M'), bare and under a
+-- one-clause name for it ('x : typ M'): a stuck type too
+record Mg : Set₁ where
+  constructor mg
+  field
+    Car : Set
+    pt  : Car
+
+data WC (M : Mg) : Mg.Car M → Set where
+  wc : (x : Mg.Car M) → WC M x
+
+fc : (M : Mg) → (x : Mg.Car M) → (k : ℕ) → {m : ℕ} → P (WC M x) m → ℕ → ℕ
+fc M x k (pl v) a = plus (dbl v) (plus (dbl (dbl (dbl k))) a)
+fc M x k (pn f) a = plus (fc M x (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = fc M x k (f i) (suc a)
+
+fc-it : fc (mg ℕ zero) (suc zero) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (suc zero))))) (plus (dbl (dbl (dbl (suc zero)))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero)))))
+fc-it = refl
+
+typ : Mg → Set
+typ M = Mg.Car M
+
+data WT (M : Mg) : typ M → Set where
+  wt : (x : typ M) → WT M x
+
+ft : (M : Mg) → (x : typ M) → (k : ℕ) → {m : ℕ} → P (WT M x) m → ℕ → ℕ
+ft M x k (pl v) a = plus (dbl v) (plus (dbl (dbl (dbl k))) a)
+ft M x k (pn f) a = plus (ft M x (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = ft M x k (f i) (suc a)
+
+ft-it : ft (mg ℕ zero) (suc zero) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (suc zero))))) (plus (dbl (dbl (dbl (suc zero)))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero)))))
+ft-it = refl
+
+-- a field of a variable whose type is written through a NAME for the record applied
+BN : Set
+BN = Bx ℕ
+
+fb : (r : BN) → (k : ℕ) → {m : ℕ} → P (Q (Bx.unbox r)) m → ℕ → ℕ
+fb r k (pl v) a = plus (dbl v) (plus (dbl (dbl (Bx.unbox r))) (plus (dbl (dbl (dbl k))) a))
+fb r k (pn f) a = plus (fb r (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = fb r k (f i) (suc a)
+
+fb-it : fb (bx (suc zero)) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (dbl (suc zero)))))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero))))
+fb-it = refl
+
+-- an indexed value together with its index: 'len n v' is stuck on v, and n is fixed through v's
+-- type whatever 'len' does with n
+data Vec : ℕ → Set where
+  nil  : Vec zero
+  cons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
+
+len : (n : ℕ) → Vec n → ℕ
+len .zero    nil         = zero
+len .(suc _) (cons x xs) = suc (len _ xs)
+
+rl : (n : ℕ) → (v : Vec n) → (k : ℕ) → {m : ℕ} → P (Q (len n v)) m → ℕ → ℕ
+rl n v k (pl w) a = plus (dbl w) (plus (dbl (dbl (len n v))) (plus (dbl (dbl (dbl k))) a))
+rl n v k (pn f) a = plus (rl n v (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = rl n v k (f i) (suc a)
+
+rl-it : rl (suc zero) (cons zero nil) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (dbl (suc zero)))))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero))))
+rl-it = refl
+
+-- a variable whose type is a one-clause name for a function type into a data type ('DecEq'): a
+-- type with content, read through the name
+data Dec (A : Set) : Set where
+  yes : A → Dec A
+  no  : Dec A
+
+DecEq : Set → Set
+DecEq A = (x y : A) → Dec (x ≡ y)
+
+data WD (A : Set) : DecEq A → Set where
+  wd : (eq : DecEq A) → WD A eq
+
+dq : (A : Set) → (eq : DecEq A) → (k : ℕ) → {m : ℕ} → P (WD A eq) m → ℕ → ℕ
+dq A eq k (pl v) a = plus (dbl v) (plus (dbl (dbl (dbl k))) a)
+dq A eq k (pn f) a = plus (dq A eq (suc k) (f (suc zero)) a) (go (suc (suc zero)))
+  where
+  go : ℕ → ℕ
+  go i = dq A eq k (f i) (suc a)
+
+dq-it : dq ℕ (λ x y → no) (suc zero) (pn pl) zero ≡ plus (dbl (dbl (dbl (dbl (suc zero))))) (plus (dbl (dbl (dbl (suc zero)))) (plus (dbl (dbl (suc zero))) (suc (suc (suc zero)))))
+dq-it = refl

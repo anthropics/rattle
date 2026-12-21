@@ -1,33 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The characters of a text, as a function of its bytes.
+-- How a literal spells a character or a byte.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Text.Char use digit_char, is_within
+from Rattle.core.specs.Traits.Iterator use Steps, YieldsFirst
+from Rattle.core.specs.Text.Spelling use Spelling, Spells
+from Rattle.core.specs.Text.Utf8 use IsFirst, Takes
+from native.Bool use eqb, ltb
+from std.Bool use cond, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
-from Rattle.core.specs.Text.Utf8 use byte_at, encode
-from native.Bool use ltb
-from native.List use drop, length
-from std.Bool use cond
-from std.List use List, [], ◌∷◌
+-- The lowest `count` digits in hexadecimal, the highest of them first.
+abbrev pub hex_digits : (n count : ℕ) → List ℕ
+hex_digits _ zero = []
+hex_digits n (suc count) = digit_char (n / 16 ^ count % 16) ∷ hex_digits n count
 
-abbrev pub tail_bits : List ℕ → ℕ → ℕ
-tail_bits bytes index = byte_at bytes index - 0x80
+-- How many a character needs.
+abbrev pub hex_length : ℕ → ℕ
+hex_length c = cond (ltb c 0x10) 1 (cond (ltb c 0x100) 2 (
+    cond (ltb c 0x1000) 3 (cond (ltb c 0x1_0000) 4 (cond (ltb c 0x10_0000) 5 6))))
 
-abbrev pub first_character : List ℕ → ℕ
-first_character bytes =
-    let first = byte_at bytes 0 in
-    cond (ltb first 0x80) first (
-      cond (ltb first 0xe0) ((first - 0xc0) * 0x40 + tail_bits bytes 1) (
-        cond (ltb first 0xf0) ((first - 0xe0) * 0x1000 + tail_bits bytes 1 * 0x40 + tail_bits bytes 2)
-          ((first - 0xf0) * 0x4_0000 + tail_bits bytes 1 * 0x1000 + tail_bits bytes 2 * 0x40 + tail_bits bytes 3)))
+-- `\u{...}`
+abbrev pub unicode : ℕ → List ℕ
+unicode c = [ 0x5c, 0x75, 0x7b ] ++ (hex_digits c (hex_length c) ++ [ 0x7d ])
 
-abbrev pub characters_within : (fuel : ℕ) → List ℕ → List ℕ
-characters_within zero _ = []
-characters_within (suc _) [] = []
-characters_within (suc fuel) (byte ∷ rest) =
-    let c = first_character (byte ∷ rest) in
-    c ∷ characters_within fuel (drop (length (encode c)) (byte ∷ rest))
+-- A tab, a line feed, a carriage return, a backslash and the quotes have short forms, and other printable ASCII stays.
+abbrev pub short_or : (otherwise : List ℕ) → ℕ → List ℕ
+short_or otherwise c = cond (eqb c 0x09) [ 0x5c, 0x74 ] (cond (eqb c 0x0a) [ 0x5c, 0x6e ] (
+    cond (eqb c 0x0d) [ 0x5c, 0x72 ] (cond (eqb c 0x5c || eqb c 0x27 || eqb c 0x22) [ 0x5c, c ] (
+      cond (is_within 0x20 0x7e c) [ c ] otherwise))))
 
--- This means something only for UTF-8.
-abbrev pub characters_of : List ℕ → List ℕ
-characters_of bytes = characters_within (length bytes) bytes
+abbrev pub default : ℕ → List ℕ
+default c = short_or (unicode c) c
+
+-- `\x..`
+abbrev pub of_byte : ℕ → List ℕ
+of_byte byte = short_or ([ 0x5c, 0x78 ] ++ hex_digits byte 2) byte
+
+-- This doesn't say which characters past ASCII are printable.
+abbrev pub IsDebug : (c : ℕ) (spelled : List ℕ) → Type 0
+IsDebug c spelled =
+    (c < 0x80 × (spelled ≡ cond (eqb c 0) [ 0x5c, 0x30 ] (default c)))
+    ⊎ (0x80 ≤ c × ((spelled ≡ [ c ]) ⊎ (spelled ≡ unicode c)))
+
+-- ---- A text's or a slice's escapes
+
+pub data Style : Type 0 where
+  debug_style default_style unicode_style : Style
+
+abbrev pub IsInStyle : Style → (c : ℕ) (spelled : List ℕ) → Type 0
+IsInStyle debug_style c spelled = IsDebug c spelled
+IsInStyle default_style c spelled = spelled ≡ default c
+IsInStyle unicode_style c spelled = spelled ≡ unicode c
+
+pub record Escaping : Type 0 where
+  pub style : Style
+  -- The source is the text's bytes.
+  pub text : Spelling (List ℕ) ℕ
+
+abbrev pub EscapesText : Steps {0} Escaping ℕ
+EscapesText before it after =
+    (after.style ≡ before.style) × Spells (Takes IsFirst) (IsInStyle before.style) before.text it after.text
+
+abbrev pub EscapesBytes : Steps {0} (Spelling (List ℕ) ℕ) ℕ
+EscapesBytes = Spells YieldsFirst λ byte spelled. spelled ≡ of_byte byte
+
+abbrev pub AreAscii : List ℕ → Type 0
+AreAscii [] = Unit {0}
+AreAscii (c ∷ rest) = c < 0x80 × AreAscii rest

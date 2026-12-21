@@ -1,4 +1,4 @@
--- ===-- Utilities for double-double data type. ------------------*- C++ -*-===//
+-- ===-- Range reduction for double precision sin/cos/tan -*- C++ --------*-===//
 --
 -- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 -- See https://llvm.org/LICENSE.txt for license information.
@@ -7,685 +7,490 @@
 -- ===----------------------------------------------------------------------===//
 -- Modified by Anthropic, 2026-12-14
 
--- The estimates of the sine, the cosine and the tangent.
-
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use
-    real, real-term, real-within
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Series use term, weighted
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.TrigSeries use sin-turns
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Clear use Allows, tight
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Pairs use about, size_moves
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Series use partial-is
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use
-    About, at_least, at_most, moved, tracked, within_size
-use Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Kernels as K
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Reduce use Is
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Main use reduced
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs, to_abs, ◌≤±◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Code use
-    quotient_atoms, quotient_setting
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Kernels use
-    AreParts, at_quotient, by_first
-use Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Marks
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Marks use
-    Past, Rest, at_start, for_cosine, from_mark, further, less_near, quarter_past
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Pairs use head
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Table use Row, row_at, sum_of, widest
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Turns use
-    base, close_is, if_at_most, kept, literal, nearest, size_is
-use Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Values
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Values use
-    Approx, nearby, of_angle, product_size, quotient_close, same_real
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Clear use
-    IsRough, Suits, below, compared_as, computed_margin, fused, normalizes, product_of_floats,
-    renamed, size_of, suits, sum_of_floats
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Parts use abs_square
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use size_fits, size_val
-use Rattle.core.specs.Numbers.Elementary.Angles
-use Rattle.core.specs.Numbers.Elementary.Models.Double as D
-from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
-use Rattle.core.specs.Numbers.Elementary.Models.Estimate
-use Rattle.core.specs.Numbers.Elementary.Models.Ops
-from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use reduce
-use Rattle.core.specs.Numbers.Elementary.Models.Trig
-use Rattle.core.specs.Numbers.Elementary.Refined.Estimates as Model
-from Rattle.core.specs.Numbers.Elementary.Refined.Estimates use IsSplit
-use RattleFloats.Code as C
-use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary64, fits
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.FloatOps use abs_val
-from RattleFloats.Proofs.Held use abs_cases
-from RattleFloats.Proofs.Real use abs_le, of_abs_le, rat-mul, rat_mono, rat_nonneg
-from RattleFloats.Proofs.Results use Close
-from RattleFloats.Proofs.Using use good_at
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, square, ◌&◌, ◌✕◌
-use RattleFloats.Solve.Real as S
-from RattleFloats.Solve.Real use of_≡, to_≡
-from RattleFloats.Tracking use Claim, Step, accepts, look, run, tests
-from RattleFloats.Value use IsFinite, val
-from RattleIeee.Float use fin, inf, nan
-from reals.Analysis.Pi use π/2
-from reals.Analysis.Series use next
-from reals.Analysis.Trig use
-    cos, cos_remainder, cos_size, sin, sin-add, sin-zero, sin_remainder, sin_size, wave
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-use reals.Field.CompleteField as R
-from reals.Field.CompleteField use ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌≤±◌ as ◌≤±ℝ◌, ◌≤◌ as ◌≤ℝ◌
-from reals.Rational.Dec use T
-from reals.Rational.Rat use abs, computes, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use nat-mul, nat_reflects, ℚ_algebra, ≤_dec
-use reals.Solver.Order
-use reals.Solver.Poly as P
-from reals.Solver.Poly use Expr, var, ⊖, ◌⊕◌, ◌⊗◌
-from reals.Solver.Ring use eval
-from std.Bool use cond, false, false≢true, true
+-- One lane of each function in `faithful/`.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
+use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
+use Rattle.core.specs.Numbers.Elementary.Models.Power as Power
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
+from Rattle.core.specs.Numbers.F64 use narrowed
+from RattleFloats.Ieee use
+    Float, Format, add, binary32, binary64, canonical_nan, canonicalize, div, hid, le, lt, mul,
+    mul_add, of_bits, ones, sub, to_bits, top, with_sign
+from RattleFloats.Support.Numbers use leb, ltb
+from std.Bool use Bool, cond, false, ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- The angle
+abbrev pub Constant : Type 0
+Constant = Float × Float
 
-pub record IsFine (θ : ℝ) (steps : ℕ) (it : Double) : Type 0 where
-  scale : ℚ
-  good : Good it.0 × Good it.1
-  rest : Rest θ steps (sum_of it) (val it.0) scale (33 // (2 ^ 73))
-  sizes :
-      (val it.1 ≤± 1 // (2 ^ 19) * scale) × (scale * scale ≤ val it.0 * val it.0 + 1 // (2 ^ 30))
+abbrev pub constant : Format → Constant → Float
+constant binary32 it = canonicalize it.0
+constant binary64 it = canonicalize it.1
 
-away_from_roots : {θ : ℝ} (steps : ℕ) (it : Double)
-    → Good it.0 × Good it.1
-    → Past θ steps (sum_of it) (1 // (2 ^ 84))
-    → val it.0 ≤± widest × val it.1 ≤± 5 // (10 ^ 11)
-    → (steps % 32 ≡ 0 → 1 // (2 ^ 15) ≤ abs (val it.0))
-    → IsFine θ steps it
-away_from_roots {θ} steps it good past sizes away = elim (≤_dec (1 // (2 ^ 15)) (abs (val it.0))) [
-  | inl long ↦
-      at_scale (abs (val it.0))
-        (lin (long & to_abs _ _ sizes.0 & Order.abs-square ℚ_algebra (val it.0)) (reify atom)
-          unfold follows in tt)
-        λ _. lin tt (reify atom) unfold follows in tt
-  | inr short ↦
-      at_scale (1 // (2 ^ 15)) (lin (short & square (val it.0)) (reify atom) unfold follows in tt)
-        away
-]
-  where
-    at_scale : (μ : ℚ)
-        → 1 // (2 ^ 15) ≤ μ
-          × μ ≤ widest
-          × abs (val it.0) ≤ μ
-          × (μ * μ ≤ val it.0 * val it.0 + 1 // (2 ^ 30))
-        → (steps % 32 ≡ 0 → μ ≤ abs (val it.0))
-        → IsFine θ steps it
-    at_scale μ range tight = record {
-      scale = μ;
-      good = good;
-      rest = record {
-        past = less_near past (lin range (reify atom) unfold follows in tt);
-        range = lin range (reify atom) unfold follows in tt;
-        size = range.2;
-        main = lin (range & sizes) (reify atom) unfold follows in tt;
-        tight = tight;
-      };
-      sizes = lin (range & sizes) (reify atom) unfold follows in tt;
-    }
+abbrev pub both : (narrow wide : ℕ) → Constant
+both narrow wide = (of_bits binary32 narrow, of_bits binary64 wide)
 
-by_marks : (x : Float)
-    → Good x
-    → val x ≤± nat (2 ^ 20)
-    → let it = Trig.nearest_mark x in
-      (it.0 % 32 ≡ 0 → F.le Trig.close (Ops.abs it.1.0) ≡ true) → IsFine (real (val x)) it.0 it.1
-by_marks x good size away =
-    let it = nearest x good (lin size (reify atom) unfold follows in tt) in
-    let bits = it.bits in
-    away_from_roots _ _ (it.high.0, it.low)
-      (further it.count base (at_start (val x)) (omega only bits)
-        (lin (it.high.1 & it.sizes & size) (reify atom) unfold follows in tt)
-        (lin (it.nearer size) (reify atom) unfold follows in tt))
-      (lin (it.sizes & it.nearer size) (reify atom) unfold follows in tt)
-      λ root. (compared_as close_is (kept (size_is _ it.high.0))).1 (away root)
+abbrev pub lit : Format → (narrow wide : ℕ) → Float
+lit f narrow wide = constant f (both narrow wide)
 
-splits_further : (θ : ℝ) (steps : ℕ) (r : Double)
-    → Good r.0 × Good r.1
-    → steps % 32 ≡ 0
-    → let h = abs (val r.0) in
-      Past θ steps (sum_of r) (1 // (2 ^ 90) * h + 1 // (2 ^ 125))
-      → 1 // (2 ^ 57) ≤ h × h ≤ 786 // 1000 × abs (val r.1) ≤ 1 // (2 ^ 52) * h + 1 // (2 ^ 77)
-      → let it = Trig.split_further steps r in IsFine θ it.0 it.1
-unfolding Trig.split_further
-splits_further θ steps r good quarters past sizes =
-    let more = Trig.nearest_mark r.0 in
-    let later : Trig.Split = ((steps +ℕ more.0) % 2 ^ 64, (more.1.0, Ops.◌+◌ more.1.1 r.1)) in
-    let known = sizes & within_size (val r.0) & within_size (val r.1) in
-    if_at_most (λ b. let it : Trig.Split = cond b later (steps, r) in IsFine θ it.0 it.1) close_is
-      (kept (size_is r.0 good.0))
-      (λ long.
-        let it = nearest r.0 good.0 (lin known (reify atom) unfold follows in tt) in
-        let nearer = it.nearer (lin known (reify atom) unfold follows in tt) in
-        let bits = it.bits in
-        let few : nat it.count - nat base ≤± nat 17 =
-          lin (known & it.high.1 & it.sizes) (reify atom) unfold follows in tt in
-        let low =
-          sum_of_floats it.low good.1 (43 // (10 ^ 12))
-            (lin (known & nearer) (reify atom) unfold follows in tt) in
-        away_from_roots later.0 later.1 (it.high.0, low.0)
-          (further it.count base past (omega only bits) (lin few (reify atom) unfold follows in tt)
-            (lin (nearer & low.1 & sizes) (reify atom) unfold follows in tt))
-          (lin (it.sizes & low.1 & low.2) (reify atom) unfold follows in tt)
-          λ at_root.
-            let above =
-              nat_reflects 6755399441055727 it.count (lin few (reify atom) unfold follows in tt) in
-            let under =
-              nat_reflects it.count 6755399441055761 (lin few (reify atom) unfold follows in tt) in
-            let stays : nat it.count ≡ nat base =
-              ap nat (omega only (above, under, bits, at_root, quarters)) in
-            subst (λ z. 1 // (2 ^ 15) ≤ abs z) {x = val r.0}
-              (lin (it.high.1 & stays) (reify atom) unfold follows in tt) long)
-      λ short. record {
-        scale = abs (val r.0);
-        good = good;
-        rest = record {
-          past = less_near past (lin sizes (reify atom) unfold follows in tt);
-          range = lin (sizes & short) (reify atom) unfold follows in tt;
-          size = lin tt (reify atom) unfold follows in tt;
-          main = lin known (reify atom) unfold follows in tt;
-          tight = λ _. lin tt (reify atom) unfold follows in tt;
-        };
-        sizes =
-            lin (known & Order.abs-square ℚ_algebra (val r.0)) (reify atom) unfold follows in tt;
-      }
+abbrev pub shift : Format → Float
+shift f = lit f 0x4b400000 0x4338000000000000
 
-by_quarters : (x : Float)
-    → Good x
-    → 𝟘 ≤ val x
-    → F.le (Ops.lit 0x3c60000000000000) (Ops.abs (reduce x).1.0) ≡ true
-    → IsFine (real (val x)) (Trig.by_quarters x).0 (Trig.by_quarters x).1
-by_quarters x good sign test =
-    let (k, it) = reduced x good sign in
-    let turns = it.turns_are in
-    let steps : real (nat (32 *ℕ k) - nat 0) ≡ real (nat 32) *ℝ R.whole k =
-      ap real (lin (nat-mul 32 k) (reify atom) unfold follows in tt) ∙ rat-mul (nat 32) (nat k) in
-    splits_further _ _ (reduce x).1 (it.high, it.low) (omega only turns)
-      (record {
-        on = 32 *ℕ k;
-        back = 0;
-        counts = omega only turns;
-        near =
-            same_real (record { is = it.near })
-              (to_≡ (S.lin (S.multiple π/2 (of_≡ steps)) (reify atom) unfold follows in tt));
-      })
-      ((compared_as (literal (Ops.lit 0x3c60000000000000) (1 // (2 ^ 57)) unfold tests in tt)
-            (kept (size_is _ it.high))).1
-          test,
-        it.most, it.low_most)
+abbrev pub one : Format → Float
+one f = lit f 0x3f800000 0x3ff0000000000000
 
-pub is_fine : (x : Float) (it : Trig.Split)
-    → T (fits binary64 x)
-    → IsSplit (size_of x) it
-    → IsFinite x × IsFine (real (val (size_of x))) it.0 it.1
-is_fine (nan _ _ _) _ _ (inl h) = absurd (false≢true h.0)
-is_fine (nan _ _ _) _ _ (inr h) = absurd (false≢true h.0)
-is_fine (inf _) _ _ (inl h) = absurd (false≢true h.0)
-is_fine (inf _) _ _ (inr h) = absurd (false≢true h.0)
-is_fine (fin s m e) it own (inl (test, is, away)) =
-    let size =
-      below (fin s m e) own (literal (Ops.lit 0x4130000000000000) (nat (2 ^ 20)) unfold tests in tt)
-        test in
-    (tt,
-      subst
-        (λ (it : Trig.Split).
-          (it.0 % 32 ≡ 0 → F.le Trig.close (Ops.abs it.1.0) ≡ true)
-          → IsFine (real (val (fin false m e))) it.0 it.1)
-        (sym (is refl)) (by_marks _ size.good.1 (lin size.range (reify atom) unfold follows in tt))
-        away)
-is_fine (fin s m e) it own (inr (_, test, is)) = (tt,
-    subst (λ (it : Trig.Split). IsFine (real (val (fin false m e))) it.0 it.1) (sym is)
-      (by_quarters _ (size_fits s m e own)
-        (lin (size_val s m e & within_size (val (fin s m e))) (reify atom) unfold follows in tt)
-        test))
+abbrev pub half : Format → Float
+half f = lit f 0x3f000000 0x3fe0000000000000
 
--- ---- The series
+unfoldable pub if_below : (x y first second : Float) → Float
+if_below x y first second = cond (lt x y) first second
 
-abbrev even_terms : Expr → Expr
-even_terms z = z ⊗ (⊖ (P.lit 1 2) ⊕ z ⊗ (P.lit 1 24 ⊕ z ⊗ (⊖ (P.lit 1 720) ⊕ z ⊗ P.lit 1 40320)))
+-- A result, and whether its argument was in range.
+abbrev pub Attempt : Type 0
+Attempt = Float × Bool
 
-abbrev odd_terms : Expr → Expr
-odd_terms z = z ⊗ (⊖ (P.lit 1 6) ⊕ z ⊗ (P.lit 1 120 ⊕ z ⊗ (⊖ (P.lit 1 5040) ⊕ z ⊗ P.lit 1 362880)))
+-- ---- Bits
 
-abbrev series_code : List Step
-series_code =
-    (C.add 0 1 λ r. C.mul r r λ z.
-        C.fused_polynomial z
-          [ 0xbfe0000000000000, 0x3fa5555555555555, 0xbf56c16c16c16c17, 0x3efa01a01a01a01a ]
-          λ even.
-            C.fused_polynomial z
-              [ 0xbfc5555555555555, 0x3f81111111111111, 0xbf2a01a01a01a01a, 0x3ec71de3a556c734 ]
-              λ _. C.mul z even λ _. C.mul z r λ _. C.done)
-      2
+abbrev pub plus_low_bits : Format → (weight : ℕ) (x shifted : Float) → Float
+plus_low_bits f weight x shifted =
+    canonicalize
+      (of_bits f ((to_bits f x + to_bits f shifted * weight % (2 * top f)) % (2 * top f)))
 
--- The atoms are the parts of the rest.
-series_passes :
-    let d = var 0 ⊕ var 1 in
-    T (
-      accepts
-        (K.setting [ K.range widest (nat (2 ^ 63)) ] 2)
-        [ K.sized 𝟙 K.once, K.sized (1 // (2 ^ 19)) K.once ]
-        [ var 0, var 1 ]
-        series_code
-        [ K.claim (var 18) (even_terms (d ⊗ d)) (251 // 100 * 1 // (2 ^ 53)) [ (2, 0) ],
-          K.claim (var 19 ⊗ var 17) (d ⊗ odd_terms (d ⊗ d)) (109 // 100 * 1 // (2 ^ 53)) [ (3, 0) ],
-          K.claim (var 18) (P.lit 0 1) (501 // 1000) [ (2, 0) ],
-          K.claim (var 19 ⊗ var 17) (P.lit 0 1) (167 // 1000) [ (3, 0) ] ])
-series_passes = unfold tests in tt
+unfoldable pub scaled : Format → (x shifted : Float) → Float
+scaled f = plus_low_bits f (hid f)
 
--- The series to the ninth degree. Their errors are in proportion to the size of the angle.
-by_taylor : (d μ : ℚ)
-    → (d ≤± 101 // 100 * μ) × (μ ≤ widest)
-    → Approx (weighted (next wave) d 10) (cos (real d)) (1 // (2 ^ 68) * μ)
-      × Approx (weighted wave d 11) (sin (real d)) (1 // (2 ^ 77) * μ)
-by_taylor d μ (size, small) =
-    let m = 101 // 100 * μ in
-    let range : m ≤± 1 // 40 = lin (size & small) (reify atom) unfold follows in tt in
-    let third = product_size range (product_size range range) in
-    let tenth =
-      product_size {q = μ} {b = μ} (product_size third (product_size third third))
-        (lin size (reify atom) unfold follows in tt) in
-    let most = rat_mono _ _ range.1 in
-    (record {
-      is =
-          S.lin
-            (cos_remainder 10 _ _ (real-within _ _ size)
-                (S.lin most (reify atom) unfold follows in tt)
-              & of_≡ (partial-is (next wave) d 10)
-              & of_≡ (real-term m 10)
-              & rat_mono (nat 2 * term m 10) (1 // (2 ^ 68) * μ)
-                  (lin tenth (reify atom) unfold follows in tt)
-              & of_≡ (rat-mul (nat 2) (term m 10)))
-            (reify atom) unfold follows in tt;
-    },
-      record {
-        is =
-            S.lin
-              (sin_remainder 11 _ _ (real-within _ _ size)
-                  (S.lin most (reify atom) unfold follows in tt)
-                & of_≡ (partial-is wave d 11)
-                & of_≡ (real-term m 11)
-                & rat_mono (nat 2 * term m 11) (1 // (2 ^ 77) * μ)
-                    (lin (product_size range tenth) (reify atom) unfold follows in tt)
-                & of_≡ (rat-mul (nat 2) (term m 11)))
-              (reify atom) unfold follows in tt;
-      })
+unfoldable pub flipped : Format → (x shifted : Float) → Float
+flipped f = plus_low_bits f (top f)
 
--- The error that the margin allows for, where r is the rest's high part.
-abbrev error_at : (r : ℚ) → ℚ
-error_at r = 106 // 10 * 1 // (2 ^ 53) * (r * r) + 3 // (2 ^ 68)
+-- The bits of the last float below the root of 1 / 2, and those of the shift.
+abbrev pub root_bits : Format → ℕ
+root_bits binary32 = 0x3f3504f3
+root_bits binary64 = 0x3fe6a09e667f3bcc
 
-from_row : {θ : ℝ} {steps : ℕ} (s c rest : Double)
-    → IsFine θ steps rest
-    → Row (steps % 128) s c
-    → IsRough (error_at (val rest.0)) (sin θ) (Model.turned s c rest)
-      × (1 // (2 ^ 65) ≤ abs (val (Model.turned s c rest).0))
-from_row {θ} s c rest it row =
-    let (t, here) = Marks.marked s c it.rest row in
-    let (H, gap, large, small) = head rest.0 it.good.0 here in
-    let μ = it.scale in
-    let d = sum_of rest in
-    let even = (Model.terms rest).0 in
-    let cube = (Model.terms rest).1 in
-    let tail = (Model.terms rest).2 in
-    let E = weighted (next wave) d 10 in
-    let O = weighted wave d 11 in
-    let sizes = it.sizes.0 & of_abs _ _ it.rest.size & it.rest.range & here.range in
-    let sign : (𝟘 ≤ μ) × (𝟘 ≤ t) = lin sizes (reify atom) unfold follows in tt in
-    let series : (Good even × Good cube × Good tail)
-        × (val even - (E - 𝟙) ≤± 251 // 100 * 1 // (2 ^ 53) * (μ * μ))
-        × (val cube * val tail - (O - d) ≤± 109 // 100 * 1 // (2 ^ 53) * (μ * μ * μ))
-        × ((val even ≤± 501 // 1000 * (μ * μ))
-            × (val cube * val tail ≤± 167 // 1000 * (μ * μ * μ))) =
-      unfold eval look run wave in
-      let (all, holds) =
-        tracked [ K.by μ ] [ val rest.0, val rest.1 ] [ rest.0, rest.1 ] series_passes
-          (K.in_range _ μ 63 (unfold computes in tt) it.rest.range.0 it.rest.range.1, tt) ((refl,
-              lin tt (reify atom) unfold follows in tt,
-              lin sizes (reify atom) unfold follows in tt),
-            ((refl, lin tt (reify atom) unfold follows in tt,
-              lin sizes (reify atom) unfold follows in tt),
-            tt))
-          ((it.good.0, refl), ((it.good.1, refl), tt)) tt in
-      ((all 18, all 19, all 17), lin holds.0 (reify atom) unfold follows in tt,
-        lin holds.1.0 (reify atom) unfold follows in tt,
-        lin holds.1.1 (reify atom) unfold follows in tt) in
-    -- Each product below comes to a multiple of t, or of t times the square of μ.
-    let slight : μ * μ ≤ 61 // 100000 =
-      lin (sign.0 ✕ it.rest.range.1 & sizes) (reify atom) unfold follows in tt in
-    let slope = here.sizes.1 & here.sizes.1 ✕ square μ in
-    let scales = sizes & slope & (slight & square μ) ✕ sign in
-    let first = of_abs _ _ here.sizes.0 in
-    let second = within_size (val c.0) in
-    let lesser : (val s.1 ≤± 1 // (2 ^ 53) * t) × (val c.1 ≤± 1 // (2 ^ 53) * abs (val c.0)) =
-      lin (of_abs _ _ row.sine.low_part & of_abs _ _ row.cosine.low_part & here.sizes.0)
-        (reify atom) unfold follows in tt in
-    let reach = 167 // 1000 * (μ * μ * μ) + 1 // (2 ^ 19) * μ in
-    let odd =
-      fused series.0.1 series.0.2 it.good.1 reach
-        (lin (series.3 & scales) (reify atom) unfold follows in tt) in
-    let odd_size : val (Ops.mul_add cube tail rest.1) ≤± 1001 // 1000 * reach =
-      lin (odd.1 & odd.2 & scales) (reify atom) unfold follows in tt in
-    let odd_error : val (Ops.mul_add cube tail rest.1) - (O - val rest.0)
-        ≤± 1 // (2 ^ 53) * (126 // 100 * (μ * μ * μ) + 1 // (2 ^ 18) * μ) =
-      lin (odd.1 & series.2 & scales) (reify atom) unfold follows in tt in
-    let high = fused row.cosine.high it.good.0 row.sine.high (nat 2 * t) (
-      lin (product_size second (of_abs _ _ it.rest.size) & first & scales) (reify atom)
-        unfold follows in tt) in
-    let lost =
-      fused row.cosine.high it.good.0 gap.0 (1 // (2 ^ 51) * t)
-        (lin (high.1 & gap.1 & sizes) (reify atom) unfold follows in tt) in
-    let lows = fused row.cosine.low it.good.0 row.sine.low (1 // (2 ^ 52) * t) (
-      lin (product_size lesser.1 (of_abs _ _ it.rest.size) & lesser.0 & scales) (reify atom)
-        unfold follows in tt) in
-    let both =
-      sum_of_floats lost.0 lows.0 (1 // (2 ^ 50) * t)
-        (lin (lost.1 & lost.2 & lows.1 & lows.2 & sizes) (reify atom) unfold follows in tt) in
-    let inner = fused row.cosine.high odd.0 both.0 ((168 // 1000 * (μ * μ) + 9 // (2 ^ 22)) * t) (
-      lin (product_size second odd_size & both.1 & both.2 & scales) (reify atom)
-        unfold follows in tt) in
-    let low = fused row.sine.high series.0.0 inner.0 ((67 // 100 * (μ * μ) + 5 // (2 ^ 21)) * t) (
-      lin (product_size first series.3.0 & inner.1 & inner.2 & scales) (reify atom)
-        unfold follows in tt) in
-    let y = Model.turned s c rest in
-    let added_up : sum_of y
-          - (sum_of s
-              + sum_of c * val rest.0
-              + val s.0 * val even
-              + val c.0 * val (Ops.mul_add cube tail rest.1))
-        ≤± 1 // (2 ^ 53) * (84 // 100 * (μ * μ) + 5 // (2 ^ 20)) * t =
-      lin (gap.1 & lost.1 & lows.1 & both.1 & inner.1 & low.1 & scales) (reify atom)
-        unfold follows in tt in
-    let computed : sum_of y - (sum_of s * E + sum_of c * O)
-        ≤± 1 // (2 ^ 53) * (529 // 100 * (μ * μ) + 3 // (2 ^ 18)) * t =
-      lin
-        (added_up
-          & product_size first series.1
-          & product_size second odd_error
-          & product_size lesser.0 series.1
-          & product_size lesser.0 series.3.0
-          & product_size lesser.1 odd_error
-          & product_size lesser.1 odd_size
-          & scales)
-        (reify atom) unfold follows in tt in
-    let (angle, near, is) = from_mark it.rest.past in
-    let taylor = by_taylor d μ (lin sizes (reify atom) unfold follows in tt) in
-    let exact =
-      Values.plus
-        (Values.times {a = 1001 // 1000 * t} row.sine.near
-          (lin (first & lesser.0) (reify atom) unfold follows in tt) (of_angle 1 near taylor.0)
-          (cos_size angle))
-        (Values.times {a = 1001 // 1000 * abs (val c.0)} row.cosine.near
-          (lin (second & lesser.1) (reify atom) unfold follows in tt) (of_angle 0 near taylor.1)
-          (sin_size angle)) in
-    let whole =
-      nearby {p = sum_of y} {f = 4999 // 10000 * t * error_at (val rest.0)}
-        (same_real exact (sym (sin-add _ angle) ∙ is))
-        (lin
-          (computed
-            & scales
-            & here.sizes.0
-            & it.rest.range.1 ✕ sign.1
-            & (it.sizes.1 & square (val rest.0)) ✕ sign.1)
-          (reify atom) unfold follows in tt) in
-    (record {
-      good = (H, low.0);
-      sizes = lin (large & small & low.1 & low.2 & scales) (reify atom) unfold follows in tt;
-      near =
-          moved (record { is = whole.is }) _ _
-            (lin (large & large ✕ square (val rest.0)) (reify atom) unfold follows in tt);
-    },
-      lin (large & sizes) (reify atom) unfold follows in tt)
+abbrev pub shift_bits : Format → ℕ
+shift_bits binary32 = 0x4b400000
+shift_bits binary64 = 0x4338000000000000
 
-abbrev pub quarter_on : ℕ → ℕ
-quarter_on steps = (steps +ℕ 32) % 2 ^ 64
+unfoldable pub doublings : Format → Float → Float
+doublings f x =
+    let biased = (top f + root_bits f + 2 * top f - to_bits f x) % (2 * top f) / hid f in
+    canonicalize (of_bits f ((biased + (shift_bits f - top f / hid f)) % (2 * top f)))
 
-abbrev pub sine_margin : Double → Float
-sine_margin rest = Model.margin rest.0 (Ops.lit 0x4037000000000000) (Ops.lit 0x3ff0010000000000)
+unfoldable pub is_within : Format → (limit : Constant) → Float → Bool
+is_within f limit x = le (with_sign false x) (constant f limit)
 
-abbrev pub tangent_margin : Double → Float
-tangent_margin rest = Model.margin rest.0 (Ops.lit 0x4047000000000000) (Ops.lit 0x3ff0020000000000)
+unfoldable pub is_normal : Format → Float → Bool
+is_normal f x = leb (hid f) (to_bits f x) && ltb (to_bits f x) (ones f * hid f)
 
-mod _ {θ : ℝ} {steps : ℕ} (rest : Double) (it : IsFine θ steps rest) where
-  sine_near :
-      IsRough (error_at (val rest.0)) (sin θ) (Model.sine steps rest)
-      × (1 // (2 ^ 65) ≤ abs (val (Model.sine steps rest).0))
-  unfolding Model.sine
-  sine_near = from_row _ _ rest it (row_at steps)
+-- ---- Polynomials, whose coefficients are given as bits
 
-  cosine_near :
-      IsRough (error_at (val rest.0)) (cos θ) (Model.sine (quarter_on steps) rest)
-      × (1 // (2 ^ 65) ≤ abs (val (Model.sine (quarter_on steps) rest).0))
-  unfolding Model.sine
-  cosine_near =
-      let later : IsFine (quarter_past θ) (quarter_on steps) rest = record {
-        scale = it.scale;
-        good = it.good;
-        rest = for_cosine (quarter_on steps) it.rest (omega only);
-        sizes = it.sizes;
-      } in
-      let (near, least) = from_row _ _ rest later (row_at (quarter_on steps)) in
-      (renamed near _ (S.lin (of_≡ {y = cos θ} (sin-turns 1 θ)) (reify atom) unfold follows in tt),
-        least)
+abbrev pub horner : Format → List ℕ → Float → Float
+horner f [] _ = canonical_nan
+horner f [ last ] _ = canonicalize (of_bits f last)
+horner f (first ∷ later) x = mul_add f x (horner f later x) (canonicalize (of_bits f first))
 
-  slight : val rest.0 * val rest.0 ≤± 61 // 100000
-  slight =
-      let size : val rest.0 ≤± widest =
-        lin (of_abs _ _ it.rest.size & it.rest.range) (reify atom) unfold follows in tt in
-      lin (product_size size size) (reify atom) unfold follows in tt
+abbrev pub by_pairs : Format → List ℕ → Float → Float
+by_pairs f (even ∷ odd ∷ next ∷ later) x =
+    mul_add f (mul f x x) (by_pairs f (next ∷ later) x) (horner f [ even, odd ] x)
+by_pairs f last x = horner f last x
 
-  -- The margin of that many sines.
-  allows : (growth least : Float) (count : ℚ)
-      → Is growth (nat 23 * count)
-      → Is least (𝟙 + 1 // (2 ^ 12) * count)
-      → (𝟙 ≤ count) × (count ≤ nat 2)
-      → Allows (Model.margin rest.0 growth least) (104 // 100 * count * error_at (val rest.0))
-  allows growth least count (G, first) (L, second) range =
-      let z =
-        product_of_floats it.good.0 it.good.0 𝟙 (lin slight (reify atom) unfold follows in tt) in
-      let sign : 𝟘 ≤ count = lin range (reify atom) unfold follows in tt in
-      let facts =
-        (z.1 & slight & square (val rest.0)) ✕ sign
-        & range
-        & multiple (val (Ops.◌*◌ rest.0 rest.0)) first
-        & second in
-      computed_margin (103 // 100) _
-        (fused z.0 G L (nat 2) (lin facts (reify atom) unfold follows in tt))
-        (lin facts (reify atom) unfold follows in tt)
+abbrev pub exp_terms : Format → List ℕ
+exp_terms binary32 = [ 0x3f000000, 0x3e2aaa47, 0x3d2aaa6d, 0x3c091def, 0x3ab6ae78 ]
+exp_terms binary64 = [ 0x3fe000000000000c, 0x3fc555555555555c, 0x3fa555555554fe1b,
+    0x3f8111111110e8dc, 0x3f56c16c18601cf1, 0x3f2a01a01b4f1dda, 0x3efa01995c8fcf1e,
+    0x3ec71ddec6f8a0e9, 0x3e928b0e99f1218c, 0x3e5af724a8d97066 ]
 
-  pub sines_suit :
-      Suits (sin θ) (Model.sine steps rest) (sine_margin rest)
-      × Suits (cos θ) (Model.sine (quarter_on steps) rest) (sine_margin rest)
-  sines_suit =
-      let margin =
-        allows (Ops.lit 0x4037000000000000) (Ops.lit 0x3ff0010000000000) 𝟙
-          (literal _ _ unfold tests in tt) (literal _ _ unfold tests in tt)
-          (lin tt (reify atom) unfold follows in tt) in
-      (suits margin sine_near.0 (lin (square (val rest.0)) (reify atom) unfold follows in tt),
-        suits margin cosine_near.0 (lin (square (val rest.0)) (reify atom) unfold follows in tt))
+abbrev pub exp2_terms : Format → List ℕ
+exp2_terms binary32 = [ 0x3e75fdf2, 0x3d6357b9, 0x3c1d93b2, 0x3aaf86e6, 0x39230af1 ]
+exp2_terms binary64 = [ 0x3fcebfbdff82c5a5, 0x3fac6b08d704a18a, 0x3f83b2ab6fb9ff5c,
+    0x3f55d87fe78870f3, 0x3f24309130f2dec3, 0x3eeffcbfce4359df, 0x3eb62bfc6d0a2bca,
+    0x3e7b5241023f6c78, 0x3e3e61ca1af39a08, 0x3dfeb1a0645db886 ]
 
-  is_not_zero : ¬ (θ ≤±ℝ real 𝟘)
-  is_not_zero h =
-      let (near, least) = sine_near in
-      let it =
-        of_≡ (ap sin {x = θ} (to_≡ (S.lin h (reify atom) unfold follows in tt)) ∙ sin-zero) in
-      let facts =
-        at_least near.near 𝟘 (S.lin it (reify atom) unfold follows in tt)
-        & at_most near.near 𝟘 (S.lin it (reify atom) unfold follows in tt)
-        & near.sizes
-        & slight ✕ Order.abs_nonneg ℚ_algebra (val (Model.sine steps rest).0) in
-      elim (abs_cases (val (Model.sine steps rest).0)) [
-        | inl k ↦ lin (k & facts) (reify atom) unfold follows in tt
-        | inr k ↦ lin (k & facts) (reify atom) unfold follows in tt
-      ]
+abbrev pub atanh_terms : Format → List ℕ
+atanh_terms binary32 = [ 0x3eaaaabd, 0x3e4caf6b, 0x3e18f044 ]
+atanh_terms binary64 = [ 0x3fd5555555555592, 0x3fc999999997ff32, 0x3fc24924941dfb39,
+    0x3fbc71c52158c1fe, 0x3fb74663cb7ba395, 0x3fb39a1ecddfcd85, 0x3fb2f039f3045e9a ]
 
-pub is_positive_angle : {steps : ℕ} {rest : Double} (x : Float)
-    → IsFinite x
-    → IsFine (real (val (size_of x))) steps rest
-    → 𝟘 < val (size_of x)
-is_positive_angle {rest = rest} x finite it h = is_not_zero rest it (
-    real-within _ _
-      (lin (h & (abs_val x finite).1 & within_size (val x)) (reify atom) unfold follows in tt))
+abbrev pub tail_terms : Format → List ℕ
+tail_terms binary32 = [ 0x3f1999c0, 0x3edb3de0, 0x3eb3dc65 ]
+tail_terms binary64 = [ 0x3fe3333333333464, 0x3fdb6db6db683c26, 0x3fd555555a20b5c2,
+    0x3fd1745af6afd833, 0x3fcd8ae61eb42dff, 0x3fc973fe10721f29, 0x3fc9563f1ab693cd ]
 
--- ---- The tangent
+abbrev pub sine_terms : Format → List ℕ
+sine_terms binary32 = [ 0xbd2aaa90, 0x3c088723, 0xb94fac0b, 0x362e4153 ]
+sine_terms binary64 = [ 0xbfa5555555555553, 0x3f811111111110a2, 0xbf2a01a01a012e06,
+    0x3ec71de3a51d8d88, 0xbe5ae64547eb1af5, 0x3de6123b8ae95d88, 0xbd6ae3e7e0b107f9,
+    0x3ce87b18e6f044cd ]
 
-abbrev quotient_code : List Step
-quotient_code =
-    (C.div 0 2 (var 4) λ high. C.neg high λ back.
-        C.fused back 2 0
-          λ a. C.fused back 3 1 λ b. C.add a b λ rest. C.div rest 2 (var 4) λ _. C.done)
-      4
+abbrev pub tanh_terms : Format → List ℕ
+tanh_terms binary32 = [ 0xbeaaaaa7, 0x3e0882d2, 0xbd57f166 ]
+tanh_terms binary64 = [ 0xbfd55555555554bd, 0x3fc11111110e0d32, 0xbfaba1ba1174aafb,
+    0x3f9664eca1b3e827, 0xbf8223c83a5e8a87, 0x3f6c3868829ed98b ]
 
--- The atoms of the low parts are 2 ^ 42 times as large as they are.
-abbrev low_part : ℕ → Expr
-low_part i = P.lit 1 (2 ^ 42) ⊗ var i
+abbrev pub curve : Format → List ℕ → Float → Float
+curve binary32 = horner binary32
+curve binary64 = by_pairs binary64
 
-abbrev quotient_claims : List Claim
-quotient_claims =
-    [ K.claim ((var 4 ⊕ var 9) ⊗ (var 2 ⊕ var 3)) (var 0 ⊕ low_part 1) (1 // (2 ^ 75)) K.once,
-      K.claim (var 4 ⊗ var 2) (var 0) (1 // (2 ^ 48)) K.once,
-      K.claim (var 9 ⊗ var 2) (P.lit 0 1) (1 // (2 ^ 48)) K.once ]
+abbrev pub exp_curve : Format → Float → Float
+exp_curve f = curve f (exp_terms f)
 
-quotient_passes : T (
-    accepts quotient_setting quotient_atoms
-      [ var 0, low_part 1, var 2, low_part 3 ]
-      quotient_code quotient_claims)
-quotient_passes = unfold tests in tt
+abbrev pub exp2_curve : Format → Float → Float
+exp2_curve f = curve f (exp2_terms f)
 
-record IsSide (e : ℚ) (v : ℝ) (it : Double) : Type 0 where
-  good : Good it.0 × Good it.1
-  parts : AreParts (val it.0) (nat (2 ^ 42) * val it.1)
-  stands : Values.Stands (sum_of it) v (1004 // 1000 * e) (999 // 1000 * abs (val it.0))
+abbrev pub atanh_curve : Format → Float → Float
+atanh_curve f = horner f (atanh_terms f)
 
-is_side : {e : ℚ} {v : ℝ} (it : Double)
-    → IsRough e v it × (1 // (2 ^ 65) ≤ abs (val it.0))
-    → v ≤±ℝ R.𝟙
-    → (𝟘 ≤ e) × (e ≤ 1 // (2 ^ 50))
-    → IsSide e v (D.fast_sum it.0 it.1)
-is_side it (h, least) size range =
-    let (good, facts) = normalizes h in
-    let new = D.fast_sum it.0 it.1 in
-    let sign = Order.abs_nonneg ℚ_algebra (val it.0) in
-    let ends =
-      at_least h.near (neg 𝟙) (S.lin size (reify atom) unfold follows in tt)
-      & at_most h.near 𝟙 size.1
-      & h.sizes
-      & range.1 ✕ sign in
-    let most : abs (val it.0) ≤ nat 2 = elim (abs_cases (val it.0)) [
-      | inl k ↦ lin (k & ends) (reify atom) unfold follows in tt
-      | inr k ↦ lin (k & ends) (reify atom) unfold follows in tt
-    ] in
-    record {
-      good = good;
-      parts = (lin (facts & least) (reify atom) unfold follows in tt,
-          lin (facts & most) (reify atom) unfold follows in tt,
-          to_abs _ _ (lin facts (reify atom) unfold follows in tt));
-      stands = record {
-        near = record {
-          is =
-              (moved h.near _ _
-                (lin (facts & range.0 ✕ (facts.2 & sign)) (reify atom) unfold follows in tt)).is;
-        };
-        least =
-            lin
-              (size_moves (sum_of new) (val new.0) (1 // 1000 * abs (val new.0))
-                (lin facts (reify atom) unfold follows in tt))
-              (reify atom) unfold follows in tt;
-        positive = lin (facts & least) (reify atom) unfold follows in tt;
-      };
-    }
+abbrev pub atanh_tail : Format → Float → Float
+atanh_tail f = horner f (tail_terms f)
 
-by_quotient : {e x : ℚ} (a b : Double)
-    → IsSide e (sin (real x)) a
-    → IsSide e (cos (real x)) b
-    → (1 // (2 ^ 67) ≤ e) × (e ≤ 1 // (2 ^ 50))
-    → IsRough (205 // 100 * e) (Angles.tan x) (Estimate.quotient a b)
-unfolding Estimate.quotient eval look run
-by_quotient {e} {x} a b top bottom range =
-    let xs = [ a.0, a.1, b.0, b.1 ] in
-    let (all, holds) =
-      at_quotient _ quotient_code quotient_claims xs quotient_passes top.parts bottom.parts
-        ((top.good.0, refl), ((top.good.1, lin tt (reify atom) unfold follows in tt),
-          ((bottom.good.0, refl), ((bottom.good.1, lin tt (reify atom) unfold follows in tt), tt))))
-        tt in
-    let y = Estimate.quotient a b in
-    let t = abs (val a.0) in
-    let d = abs (val b.0) in
-    let high = abs (val y.0) in
-    let ρ = 2035 // 1000 * e in
-    let (close, _) =
-      quotient_close (sum_of y) (1 // (2 ^ 74) * 6 // 10) ρ top.stands bottom.stands
-        (lin (by_first _ _ t d holds.0 & top.stands.least & top.parts) (reify atom)
-          unfold follows in tt)
-        (lin range (reify atom) unfold follows in tt) in
-    let first =
-      size_moves _ _ _ (by_first _ _ t d holds.1.0) & Order.abs-mul ℚ_algebra (val y.0) (val b.0) in
-    let second =
-      to_abs (val y.1 * val b.0) (1 // (2 ^ 48) * t)
-        (lin (by_first _ _ t d holds.1.1.0) (reify atom) unfold follows in tt)
-      & Order.abs-mul ℚ_algebra (val y.1) (val b.0) in
-    let low = of_abs _ _ (
-      Order.mul_cancel ℚ_algebra (abs (val y.1)) (1 // (2 ^ 40) * high) d
-        (lin bottom.parts (reify atom) unfold follows in tt)
-        (lin (first & second & top.parts) (reify atom) unfold follows in tt)) in
-    let sign = Order.abs_nonneg ℚ_algebra (val y.0) in
-    record {
-      good = (good_at (run quotient_code xs) 4 all, good_at (run quotient_code xs) 9 all);
-      sizes =
-          lin (first & top.parts & (bottom.parts.0 & bottom.parts.1) ✕ sign & low) (reify atom)
-            unfold follows in tt;
-      near =
-          moved
-            (of_close ρ (1001 // 1000 * high) close
-              (lin (range & low & within_size (val y.0)) (reify atom) unfold follows in tt))
-            _ _ (lin (range.0 ✕ sign & sign) (reify atom) unfold follows in tt);
-    }
-  where
-    of_close : {v : ℝ} {q : ℚ} (ρ most : ℚ)
-        → Close ρ v q
-        → (𝟘 ≤ ρ × ρ ≤ 1 // 1000) × (q ≤± most)
-        → About v q (1002 // 1000 * (ρ * most))
-    of_close {v} {q} ρ most it (range, size) =
-        let near = of_abs_le _ _ it in
-        let facts = near & real-within _ _ size & rat_mono _ _ range.1 ✕ (abs_square v).0 in
-        let large : R.abs v ≤ℝ real (1002 // 1000) *ℝ real most =
-          S.lin
-            (facts
-              & abs_le v (real most +ℝ real (1 // 1000) *ℝ R.abs v)
-                  (S.lin facts (reify atom) unfold follows in tt)
-                  (S.lin facts (reify atom) unfold follows in tt))
-            (reify atom) unfold follows in tt in
-        about _ _ _ (
-          S.lin
-            (near
-              & large ✕ rat_nonneg _ range.0
-              & of_≡ (rat-mul (1002 // 1000) (ρ * most))
-              & of_≡ (rat-mul ρ most))
-            (reify atom) unfold follows in tt)
+abbrev pub sine_curve : Format → Float → Float
+sine_curve f = horner f (sine_terms f)
 
-abbrev pub slope_of : (top bottom : Double) → Double
-slope_of top bottom = Estimate.quotient (D.fast_sum top.0 top.1) (D.fast_sum bottom.0 bottom.1)
+abbrev pub tanh_curve : Format → Float → Float
+tanh_curve f = horner f (tanh_terms f)
 
-pub tangent_suits : {x : ℚ} {steps : ℕ} (rest : Double)
-    → IsFine (real x) steps rest
-    → Suits
-        (Angles.tan x)
-        (slope_of (Model.sine steps rest) (Model.sine (quarter_on steps) rest))
-        (tangent_margin rest)
-tangent_suits {x} rest it =
-    let range = slight rest it & square (val rest.0) in
-    suits
-      (allows rest it _ _ (nat 2) (literal _ _ unfold tests in tt) (literal _ _ unfold tests in tt)
-        (lin tt (reify atom) unfold follows in tt))
-      (by_quotient _ _
-        (is_side _ (sine_near rest it) (sin_size _) (lin range (reify atom) unfold follows in tt))
-        (is_side _ (cosine_near rest it) (cos_size _) (lin range (reify atom) unfold follows in tt))
-        (lin range (reify atom) unfold follows in tt))
-      (lin range (reify atom) unfold follows in tt)
+-- ---- Exponentials
+
+abbrev pub ln_2_high : Constant
+ln_2_high = both 0x3f317218 0x3fe62e42fefa39ef
+
+abbrev pub power : Format → (slope curve r : Float) → Float
+power f slope curve r = mul_add f r (mul_add f r curve slope) (one f)
+
+abbrev pub exp_limit : Constant
+exp_limit = both 0x42ad0000 0x4086180000000000
+
+abbrev pub per_two : Format → Float
+per_two f = lit f 0x3fb8aa3b 0x3ff71547652b82fe
+
+abbrev pub back_high : Format → Float
+back_high f = lit f 0xbf317218 0xbfe62e42fefa39ef
+
+abbrev pub back_low : Format → Float
+back_low f = lit f 0x3102e308 0xbc7abc9e3b39803f
+
+abbrev pub exp_parts : Format → Float → Float × Float
+exp_parts f x =
+    let shifted = mul_add f x (per_two f) (shift f) in
+    let twos = sub f shifted (shift f) in
+    let r = mul_add f twos (back_low f) (mul_add f twos (back_high f) x) in
+    (power f (one f) (exp_curve f r) r, shifted)
+
+abbrev pub exp_attempt : Format → Float → Attempt
+exp_attempt f x = (scaled f (exp_parts f x).0 (exp_parts f x).1, is_within f exp_limit x)
+
+abbrev pub exp2_limit : Constant
+exp2_limit = both 0x42fa0000 0x408fe80000000000
+
+abbrev pub exp2_parts : Format → Float → Float × Float
+exp2_parts f x =
+    let shifted = add f x (shift f) in
+    let r = sub f x (sub f shifted (shift f)) in
+    (power f (constant f ln_2_high) (exp2_curve f r) r, shifted)
+
+abbrev pub exp2_attempt : Format → Float → Attempt
+exp2_attempt f x = (scaled f (exp2_parts f x).0 (exp2_parts f x).1, is_within f exp2_limit x)
+
+-- ---- Logarithms
+
+abbrev pub Pair : Type 0
+Pair = Constant × Constant
+
+abbrev pub below_shift : Format → Float
+below_shift f = lit f 0x4b3fffff 0x4337ffffffffffff
+
+abbrev pub ratio : Format → (m : Float) → Float
+ratio f m = div f (sub f (half f) m) (add f (half f) m)
+
+-- The logarithm but for its twos' high part.
+abbrev pub log_rest : Format → (of_two factor : Pair) (twos m : Float) → Float
+log_rest f of_two factor twos m =
+    let gap = sub f (half f) m in
+    let s = ratio f m in
+    let square = mul f s s in
+    let low = mul_add f (mul f s square) (atanh_curve f square) (mul_add f s gap (sub f gap s)) in
+    let lows = mul_add f s (constant f factor.1) (mul f twos (constant f of_two.1)) in
+    mul_add f s (constant f factor.0) (mul_add f low (constant f factor.0) lows)
+
+abbrev pub logarithm : Format → (of_two factor : Pair) → Float → Attempt
+logarithm f of_two factor x =
+    let shifted = doublings f x in
+    let twos = sub f (below_shift f) shifted in
+    (mul_add f twos (constant f of_two.0) (log_rest f of_two factor twos (scaled f x shifted)),
+      is_normal f x)
+
+abbrev pub ln_of_two : Pair
+ln_of_two = (ln_2_high, both 0xb102e308 0x3c7abc9e3b39803f)
+
+abbrev pub ln_factor : Pair
+ln_factor = (both 0xc0000000 0xc000000000000000, both 0 0)
+
+abbrev pub ln_attempt : Format → Float → Attempt
+ln_attempt f = logarithm f ln_of_two ln_factor
+
+abbrev pub log2_of_two : Pair
+log2_of_two = (both 0x3f800000 0x3ff0000000000000, both 0 0)
+
+abbrev pub log2_factor : Pair
+log2_factor = (both 0xc038aa3b 0xc0071547652b82fe, both 0xb3257060 0xbc8777d0ffda0d24)
+
+abbrev pub log2_attempt : Format → Float → Attempt
+log2_attempt f = logarithm f log2_of_two log2_factor
+
+abbrev pub log10_of_two : Pair
+log10_of_two = (both 0x3e9a209b 0x3fd34413509f79ff, both 0xb2760860 0xbc49dc1da994fd21)
+
+abbrev pub log10_factor : Pair
+log10_factor = (both 0xbf5e5bd9 0xbfebcb7b1526e50e, both 0x32ad91af 0xbc795355baaafad3)
+
+abbrev pub log10_attempt : Format → Float → Attempt
+log10_attempt f = logarithm f log10_of_two log10_factor
+
+-- ---- Powers
+
+abbrev pub two_high : Format → Float
+two_high f = lit f 0xbf851580 0xbff0a2b000000000
+
+abbrev pub two_low : Format → Float
+two_low f = lit f 0xb60fceeb 0xbec1f9dd5b9b40d7
+
+abbrev pub minus_two_low : Format → Float
+minus_two_low f = lit f 0x360fceeb 0x3ec1f9dd5b9b40d7
+
+abbrev pub twos_per_product : Format → Float
+twos_per_product f = lit f 0x3f76384f 0x3feec709dc3a03fd
+
+abbrev pub three : Format → Float
+three f = lit f 0x40400000 0x4008000000000000
+
+abbrev pub two_thirds : Format → Float
+two_thirds f = lit f 0x3f2aaaab 0x3fe5555555555555
+
+abbrev pub minus_three_halves : Format → Float
+minus_three_halves f = lit f 0xbfc00000 0xbff8000000000000
+
+abbrev pub ln_high : Format → (twos m : Float) → Float
+ln_high f twos m =
+    let s = ratio f m in mul_add f s (mul_add f s s (three f)) (mul f twos (two_high f))
+
+abbrev pub ln_low : Format → (twos m : Float) → Float
+ln_low f twos m =
+    let gap = sub f (half f) m in
+    let s = ratio f m in
+    let inner = mul_add f s s (three f) in
+    let lost = div f (mul_add f s gap (sub f gap s)) (sub f (one f) s) in
+    let left = mul_add f s inner (sub f (mul f twos (two_high f)) (ln_high f twos m)) in
+    let square = mul f s s in
+    let later =
+      mul_add f (mul f square square) (atanh_tail f square)
+        (mul_add f s s (sub f (three f) inner)) in
+    mul_add f s later (mul_add f lost (three f) (mul_add f twos (two_low f) left))
+
+abbrev pub long_exp : Format → (rough excess : Float) → Float
+long_exp f rough excess =
+    let high = mul_add f (sub f rough excess) (two_thirds f) (one f) in
+    let r = sub f high (one f) in
+    let lost = mul f (sub f (mul_add f r (minus_three_halves f) rough) excess) (two_thirds f) in
+    let bend = mul f (mul f r r) (exp_curve f r) in
+    add f high (mul_add f lost (add f high bend) bend)
+
+abbrev pub negated_product : Format → (y high : Float) → Float
+negated_product f y high = mul f (sub f (lit f 0 0) y) high
+
+abbrev pub raised : Format → (y high low : Float) → Float × Float
+raised f y high low =
+    let product = negated_product f y high in
+    let excess = mul_add f y low (mul_add f y high product) in
+    let shifted = mul_add f (sub f product excess) (twos_per_product f) (shift f) in
+    let twos = sub f shifted (shift f) in
+    (long_exp f (mul_add f twos (two_high f) product) (mul_add f twos (minus_two_low f) excess),
+      shifted)
+
+abbrev pub long_ln : Format → Float → Float × Float
+long_ln f x =
+    let twos = sub f (below_shift f) (doublings f x) in
+    let m = scaled f x (doublings f x) in (ln_high f twos m, ln_low f twos m)
+
+abbrev pub powf_parts : Format → (x y : Float) → Float × Float
+powf_parts f x y = raised f y (long_ln f x).0 (long_ln f x).1
+
+abbrev pub exponent_limit : Constant
+exponent_limit = both 0x60ad78ec 0x4415af1d78b58c40
+
+abbrev pub product_limit : Constant
+product_limit = both 0x43010000 0x4060200000000000
+
+abbrev pub powf_attempt : Format → (x y : Float) → Attempt
+powf_attempt f x y = (scaled f (powf_parts f x y).0 (powf_parts f x y).1,
+    is_normal f x
+      && (is_within f exponent_limit y
+          && is_within f product_limit (negated_product f y (long_ln f x).0)))
+
+-- ---- Angles
+
+abbrev pub angle_limit : Constant
+angle_limit = both 0x47000000 0x41cdcd6500000000
+
+abbrev pub per_half_turn : Format → Float
+per_half_turn f = lit f 0x3ea2f983 0x3fd45f306dc9c883
+
+abbrev pub quarter_turn : Format → Float
+quarter_turn f = lit f 0x3fc90fdb 0x3ff921fb54442d18
+
+abbrev pub pi_high : Format → Float
+pi_high f = lit f 0x40490fda 0x400921fb54442d18
+
+abbrev pub minus_pi_high : Format → Float
+minus_pi_high f = lit f 0xc0490fda 0xc00921fb54442d18
+
+abbrev pub pi_middle : Format → Float
+pi_middle f = lit f 0x34222169 0x3ca1a62633145c07
+
+abbrev pub pi_low : Format → Float
+pi_low f = lit f 0xa7772ced 0xb92f1976b7ed8fbc
+
+abbrev pub rest : Format → (count rough : Float) → Float
+rest f count rough = sub f rough (mul f count (pi_middle f))
+
+abbrev pub excess : Format → (count rough : Float) → Float
+excess f count rough =
+    mul_add f count (pi_low f) (mul_add f count (pi_middle f) (sub f (rest f count rough) rough))
+
+abbrev pub minus_eighth : Format → Float
+minus_eighth f = lit f 0xbe000000 0xbfc0000000000000
+
+abbrev pub minus_one : Format → Float
+minus_one f = lit f 0xbf800000 0xbff0000000000000
+
+abbrev pub cosine_slope : Format → Float
+cosine_slope f = lit f 0x3ed1eb85 0x3fda3d70a3d70a3d
+
+abbrev pub small_sin : Format → (r excess : Float) → Float
+small_sin f r excess =
+    let eighth = mul f r (minus_eighth f) in
+    let high = mul_add f eighth r (one f) in
+    let square = mul f r r in
+    let low = mul_add f square (sine_curve f square) (mul_add f eighth r (sub f (one f) high)) in
+    let minus_cosine = mul_add f square (cosine_slope f) (minus_one f) in
+    mul_add f r high (mul_add f r low (mul f excess minus_cosine))
+
+abbrev pub sin_parts : Format → Float → Float × Float
+sin_parts f x =
+    let shifted = mul_add f x (per_half_turn f) (shift f) in
+    let count = sub f shifted (shift f) in
+    let rough = mul_add f count (minus_pi_high f) x in
+    (small_sin f (rest f count rough) (excess f count rough), shifted)
+
+abbrev pub sin_attempt : Format → Float → Attempt
+sin_attempt f x = (flipped f (sin_parts f x).0 (sin_parts f x).1, is_within f angle_limit x)
+
+abbrev pub cos_parts : Format → Float → Float × Float
+cos_parts f x =
+    let shifted = mul_add f (add f x (quarter_turn f)) (per_half_turn f) (shift f) in
+    let count = sub f (sub f shifted (shift f)) (half f) in
+    let rough = mul_add f count (minus_pi_high f) x in
+    let gained = sub f (mul_add f count (pi_high f) rough) x in
+    (small_sin f (rest f count rough) (add f (excess f count rough) gained), shifted)
+
+abbrev pub cos_attempt : Format → Float → Attempt
+cos_attempt f x = (flipped f (cos_parts f x).0 (cos_parts f x).1, is_within f angle_limit x)
+
+-- ---- The hyperbolic tangent
+
+abbrev pub least_size : Format → Float
+least_size f = lit f 0x3089705f 0x3e112e0be826d695
+
+abbrev pub saturation : Format → Float
+saturation f = lit f 0x41a00000 0x4034000000000000
+
+abbrev pub twos_per_size : Format → Float
+twos_per_size f = lit f 0xc038aa3b 0xc0071547652b82fe
+
+abbrev pub step_high : Format → Float
+step_high f = lit f 0x3eb17218 0x3fd62e42fefa39ef
+
+abbrev pub step_low : Format → Float
+step_low f = lit f 0xb082e308 0x3c6abc9e3b39803f
+
+abbrev pub coarse : Format → Float
+coarse f = lit f 0x46400000 0x4298000000000000
+
+abbrev pub tanh_bend : Format → (r : Float) → Float
+tanh_bend f r = mul f (mul f r r) (tanh_curve f (mul f r r))
+
+abbrev pub inverse : Format → (power t : Float) → Float
+inverse f power t = div f (one f) (mul_add f (sub f (one f) power) t (add f (one f) power))
+
+abbrev pub guess : Format → (power t : Float) → Float
+guess f power t =
+    sub f
+      (mul_add f (mul_add f (add f (one f) power) t (sub f (one f) power)) (inverse f power t)
+        (coarse f))
+      (coarse f)
+
+abbrev pub corrected : Format → (power r low t : Float) → Float
+corrected f power r low t =
+    let q = guess f power t in
+    let below = sub f (one f) q in
+    let above = mul_add f q power power in
+    let slope = add f below above in
+    mul_add f (mul_add f low slope (mul_add f r slope (sub f below above))) (inverse f power t) q
+
+abbrev pub tanh_of_size : Format → (size twos power : Float) → Float
+tanh_of_size f size twos power =
+    let r = mul_add f twos (step_high f) size in
+    let t = mul_add f r (tanh_bend f r) r in
+    let low = mul_add f r (tanh_bend f r) (mul f twos (step_low f)) in
+    if_below twos (lit f 0 0) (corrected f power r low t) t
+
+abbrev pub tanh_parts : Format → Float → Float × Float
+tanh_parts f x =
+    let size = if_below (saturation f) x (saturation f) x in
+    let shifted = mul_add f size (twos_per_size f) (shift f) in
+    (tanh_of_size f size (sub f shifted (shift f)) (scaled f (one f) shifted), shifted)
+
+abbrev pub not_tiny : Format → (size : Float) → Float
+not_tiny f size = if_below (least_size f) size size (least_size f)
+
+abbrev pub at_least : (low y : Float) → Float
+at_least low y = if_below y low low y
+
+abbrev pub clamped : Format → (high x : Float) → Float
+clamped f high x = at_least (sub f (lit f 0 0) high) (if_below high x high x)
+
+abbrev pub tanh : Format → Float → Float
+tanh f x = clamped f (tanh_parts f (not_tiny f (with_sign false x))).0 x
+
+-- ---- The methods
+
+abbrev pub scalar : Format → (wide : Float) → Float
+scalar binary32 wide = narrowed wide
+scalar binary64 wide = wide
+
+abbrev pub settled : (Format → Float → Attempt) → (wide : Float → Float) → Format → Float → Float
+settled attempt wide f x = cond (attempt f x).1 (attempt f x).0 (scalar f (wide x))
+
+abbrev pub exp : Format → Float → Float
+exp = settled exp_attempt Exp.exp64
+
+abbrev pub exp2 : Format → Float → Float
+exp2 = settled exp2_attempt Exp.exp2
+
+abbrev pub ln : Format → Float → Float
+ln = settled ln_attempt Log.ln64
+
+abbrev pub log2 : Format → Float → Float
+log2 = settled log2_attempt Log.log2
+
+abbrev pub log10 : Format → Float → Float
+log10 = settled log10_attempt Log.log10
+
+abbrev pub sin : Format → Float → Float
+sin = settled sin_attempt Trig.sin
+
+abbrev pub cos : Format → Float → Float
+cos = settled cos_attempt Trig.cos
+
+abbrev pub powf : Format → (x y : Float) → Float
+powf f x = settled (λ f. powf_attempt f x) (Power.powf x) f

@@ -2,34 +2,35 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Routines {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌-◌
-from Rattle.assembler.specs.Labels use SettlesWithin
+mod Symbols {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.hosted.crate.given {𝓁} as goal
+from native.List use length
 
-abbrev pub routines-close_frame : goal.routines-close_frame-given {0}
-routines-close_frame = record {
-  loop-register = λ now.
-      loops.Counted now.register-iterator-initial now.register-iterator
-        λ register-index. SettlesWithin now.asm-initial.old now.asm.old (15 * register-index);
+abbrev pub symbols-addresses : goal.symbols-addresses-given {0}
+symbols-addresses = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
 
-abbrev pub routines-convert : goal.routines-convert-given {0}
-routines-convert = record {
-  loop-object =
-      λ now. loops.Counted now.object-iterator-initial now.object-iterator λ object-index. Unit;
-  loop-batch =
-      λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index. Unit;
-  loop-definition = λ now.
-      loops.Counted now.definition-iterator-initial now.definition-iterator
-        λ definition-index. Unit;
-  loop-name = λ now. Unit;
+abbrev pub symbols-impl-SymbolTable-add : goal.symbols-impl-SymbolTable-add-given {0}
+symbols-impl-SymbolTable-add = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
 
-abbrev pub routines-open_frame : goal.routines-open_frame-given {0}
-routines-open_frame = record {
-  loop-register = λ now.
-      loops.Counted now.register-iterator-initial now.register-iterator
-        λ register-index. SettlesWithin now.asm-initial.old now.asm.old (15 * register-index);
+abbrev pub symbols-merge : goal.symbols-merge-given {0}
+symbols-merge = record {
+  loop-section =
+      λ now. loops.Counted now.section-iterator-initial now.section-iterator λ section-index. Unit;
+  loop-section-2 = λ now. Unit;
+  loop-section-3 = λ now.
+      loops.Counted now.section-iterator-initial now.section-iterator
+        λ section-3-index. length now.file-initial.old ≤ length now.file.old;
+  loop-section-measure = λ now. length now.section-iterator;
+  loop-section-2-measure = λ now. length now.section-iterator.rest.old;
+  loop-section-3-measure = λ now. length now.section-iterator;
 }

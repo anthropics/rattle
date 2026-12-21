@@ -1,45 +1,49 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌
-from cubical.Cubical.Foundations.Prelude use Square, ◌∙◌, comp_path_filler
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
+from cubical.Cubical.Foundations.GroupoidLaws use sym_invo
+from cubical.Cubical.Foundations.Pointed.Base use Pointed, ◌→∙◌
+from cubical.Cubical.Foundations.Prelude use ◌∙∙◌∙∙◌, double_comp_path_filler, fun_ext⁻, sym
 
--- Agda: outS of comp_unique at ~ l. The same uniqueness-of-lids argument written as one composition
--- along the line of path types k. (comp_path_filler a₋₀ b₋₀ k i ≡ comp_path_filler a₋₁ b₋₁ k i) of ∙v'
--- from p i, with the pointwise filler of ∙v as the l = 0 tube and the filler of ∙v' itself as the
--- l = 1 tube, so the two ends are p ∙v q and p ∙v' q on the nose.
-abbrev pub ∙v≡∙v' {ℓ} :
-    {A : Type ℓ}
-    → (a₀₀ : A) → (a₀₁ : A) → {a₀₋ : ◌≡◌ {ℓ} {A = A} a₀₀ a₀₁} → (a₁₀ : A) → (a₁₁ : A)
-    → (a₁₋ : ◌≡◌ {ℓ} {A = A} a₁₀ a₁₁) → (a₂₀ : A) → (a₂₁ : A) → {a₂₋ : ◌≡◌ {ℓ} {A = A} a₂₀ a₂₁}
-    → (a₋₀ : ◌≡◌ {ℓ} {A = A} a₀₀ a₁₀) → (a₋₁ : ◌≡◌ {ℓ} {A = A} a₀₁ a₁₁)
-    → (b₋₀ : ◌≡◌ {ℓ} {A = A} a₁₀ a₂₀) → (b₋₁ : ◌≡◌ {ℓ} {A = A} a₁₁ a₂₁)
-    → (p : Square {ℓ} {A = A} {a₀₀ = a₀₀} {a₀₁ = a₀₁} a₀₋ {a₁₀ = a₁₀} {a₁₁ = a₁₁} a₁₋ a₋₀ a₋₁)
-    → (q : Square {ℓ} {A = A} {a₀₀ = a₁₀} {a₀₁ = a₁₁} a₁₋ {a₁₀ = a₂₀} {a₁₁ = a₂₁} a₂₋ b₋₀ b₋₁)
-    → ◌≡◌ {ℓ}
-        {A = PathP {ℓ}
-          (λ i.
-            ◌≡◌ {ℓ} {A = A}
-              (◌∙◌ {ℓ} {A = A} {x = a₀₀} {y = a₁₀} {z = a₂₀} a₋₀ b₋₀ i)
-              (◌∙◌ {ℓ} {A = A} {x = a₀₁} {y = a₁₁} {z = a₂₁} a₋₁ b₋₁ i))
-          a₀₋
-          a₂₋}
-        (◌∙v◌ {ℓ} A a₀₀ a₀₁ a₀₋ a₁₀ a₁₁ a₁₋ a₂₀ a₂₁ a₂₋ a₋₀ a₋₁ b₋₀ b₋₁ p q)
-        (◌∙v'◌ {ℓ} A a₀₀ a₀₁ a₀₋ a₁₀ a₁₁ a₁₋ a₂₀ a₂₁ a₂₋ a₋₀ a₋₁ b₋₀ b₋₁ p q)
-∙v≡∙v' {A = A} a₀₀ a₀₁ {a₀₋ = a₀₋} a₁₀ a₁₁ a₁₋ a₂₀ a₂₁ {a₂₋ = a₂₋} a₋₀ a₋₁ b₋₀ b₋₁ p q l i =
-    com 0 1
-      (k.
-        ◌≡◌ {ℓ} {A = A} (comp_path_filler {ℓ} {A = A} {x = a₀₀} {y = a₁₀} {z = a₂₀} a₋₀ b₋₀ k i)
-          (comp_path_filler {ℓ} {A = A} {x = a₀₁} {y = a₁₁} {z = a₂₁} a₋₁ b₋₁ k i))
-      (p i)
-      [
-        | i = 0 ↦ k. a₀₋
-        | i = 1 ↦ k. q k
-        | l = 0 ↦ k. (λ j. hcom 0 k (p i j) [ i = 0 ↦ _. a₀₋ j | i = 1 ↦ k'. q k' j ])
-        | l = 1 ↦ k.
-            com 0 k
-              (k'.
-                ◌≡◌ {ℓ} {A = A}
-                  (comp_path_filler {ℓ} {A = A} {x = a₀₀} {y = a₁₀} {z = a₂₀} a₋₀ b₋₀ k' i)
-                  (comp_path_filler {ℓ} {A = A} {x = a₀₁} {y = a₁₁} {z = a₂₁} a₋₁ b₋₁ k' i))
-              (p i) [ i = 0 ↦ k'. a₀₋ | i = 1 ↦ k'. q k' ]
-      ]
+-- The second component is double_comp_path_filler (sym f₀) …, whose i = 0 side is sym (sym f₀) — f₀ in
+-- Agda, a double rev here. Corrected on that side by sym_invo read backward — rev taken in the
+-- PATH type, so the corrected side keeps its endpoints on the nose — the other three sides constant.
+abbrev pub bad_path {ℓ ℓ'} :
+    (fst : Type ℓ)
+    → (a₀ : fst) → (B : Type ℓ') → (snd : B) → (fst' : fst → B)
+    → (f₀ : ◌≡◌ {ℓ'} {A = B} (fst' a₀) snd) → (fst'' : fst → B)
+    → (g₀ : ◌≡◌ {ℓ'} {A = B} (fst'' a₀) snd) → (h : IsHomogeneous {ℓ'} (B, snd))
+    → (p : ◌≡◌ {ℓ ⊔ ℓ'} {A = fst → B} fst' fst'')
+    → PathP {ℓ ⊔ ℓ'}
+        (λ i.
+          ◌→∙◌ {ℓ, ℓ'}
+            (fst, a₀)
+            (
+              B,
+              ◌∙∙◌∙∙◌ {ℓ'} {A = B} {x = snd} {y = fst' a₀} {z = fst'' a₀} {w = snd}
+                  (sym {ℓ'} {A = B} {x = fst' a₀} {y = snd} f₀)
+                  (fun_ext⁻ {ℓ, ℓ'} {A = fst} {B = λ x x'. B} {f = fst'} {g = fst''} p a₀)
+                  g₀
+                  i,
+            ))
+        (fst', f₀)
+        (fst'', g₀)
+bad_path fst a₀ B snd fst' f₀ fst'' g₀ h p = λ i. (
+  p i,
+  λ j.
+      hcom 0 1
+        (double_comp_path_filler {ℓ'} {A = B} {x = snd} {y = fst' a₀} {z = fst'' a₀} {w = snd}
+          (λ i'. rev {A = B} (λ k. f₀ k) i')
+          (fun_ext⁻ {ℓ, ℓ'} {A = fst} {B = λ x x'. B} {f = fst'} {g = fst''} p a₀) g₀ j i)
+        [
+          | i = 0 ↦ m.
+              rev {A = ◌≡◌ {ℓ'} {A = B} (fst' a₀) snd}
+                (λ n. sym_invo {ℓ'} {A = B} {x = fst' a₀} {y = snd} f₀ n) m j
+          | i = 1 ↦ _. g₀ j
+          | j = 0 ↦ _. p i a₀
+          | j = 1 ↦ _.
+              ◌∙∙◌∙∙◌ {ℓ'} {A = B} {x = snd} {y = fst' a₀} {z = fst'' a₀} {w = snd}
+                (sym {ℓ'} {A = B} {x = fst' a₀} {y = snd} f₀)
+                (fun_ext⁻ {ℓ, ℓ'} {A = fst} {B = λ x x'. B} {f = fst'} {g = fst''} p a₀) g₀ i
+        ],
+)

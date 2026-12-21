@@ -2,14 +2,30 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
-from Rattle.clauses.crate.given use keep-given, small-given, wait-given
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.clauses.crate.needs {𝓁} as needs
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use entailed
+from RattleTypes.Observing use observed_mono
+from RattleTyping.Entry {𝓁} use Entry
+from std.Path use refl
 
-abbrev pub small {𝓁} : small-given {𝓁}
-small = record { below-ghosts = record { limit = 5 } }
+pub small-below-requires : needs.small-below-requires-goal
+small-below-requires known = omega (known.halves-low.ensures.sum, known.halves-low.ensures.ordered)
 
-abbrev pub wait {𝓁} : wait-given {𝓁, _}
-wait = record { loop-forever = λ _. Unit {0}; loop-forever-measure = λ _. 0 }
-
-abbrev pub keep {𝓁} : keep-given {𝓁, _}
-keep = record { returns*-requires = λ _. Unit {0} }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  pub keep-returns* : (e : Entry needs.keep-subject) → needs.keep-returns*-goal e
+  keep-returns* e _ h = record {
+    same_locals = refl;
+    steps = entailed (
+        mono itself (
+          choosing _ (needs.keep-returns*-after e h (record {})).0
+            (mono (observed_mono λ _ _. (refl, tt)) itself)));
+  }

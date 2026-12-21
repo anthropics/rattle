@@ -1,92 +1,197 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Bornology`.
+-- What the library has under `BoundedContinuousFunction`.
 
-pub from mathlib.Analysis.LocallyConvex.Bounded.Bornology use
-    IsVonNBounded, is_von_n_bounded-add, is_von_n_bounded-insert, is_von_n_bounded-neg,
-    is_von_n_bounded-sub, is_von_n_bounded-union, is_von_n_bounded-vadd,
-    s_union-IsVonNBounded-eq-univ, von_n_bornology
-unfoldable pub from mathlib.Analysis.LocallyConvex.Bounded.Bornology use IsVonNBoundedᵖ
-pub from mathlib.Topology.Bornology.Basic use Bornology
-pub from mathlib.Topology.Bornology.Basic.Bornology use
-    Eventually-ne-cobounded, IsBounded, IsCobounded, Nonempty-of_not-IsBounded, cobounded-eq-bot,
-    cobounded-eq-bot_iff, coded, cofinite, comap-cobounded-le_iff, ext, ext_iff, ext_iff',
-    ext_iff_IsBounded, is_bounded-insert, is_bounded-union, is_cobounded-inter, le-cofinite, mk,
-    of_bounded, of_bounded', of_bounded'-cobounded, of_bounded-cobounded, s_union-IsBounded-univ
-unfoldable pub from mathlib.Topology.Bornology.Basic.Bornology use IsBoundedᵖ, IsCoboundedᵖ
-pub from mathlib.Topology.Bornology.Constructions.Bornology use
-    cobounded-pi, cobounded-prod, forall_IsBounded-image-eval_iff, induced, is_bounded-pi,
-    is_bounded-prod
-pub from mathlib.Topology.Compactness.Compact.Bornology use in_compact, in_compact-IsBounded-iff
-pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Bornology use of_dist
-pub from mathlib.Topology.Separation.Basic.Bornology use
-    relatively_compact, relatively_compact-IsBounded-iff, relatively_compact-eq-in_compact
-pub mod IsBounded where
-  pub from mathlib.Analysis.Complex.ReImTopology.Bornology.IsBounded use re_prod_im
-  pub from mathlib.Analysis.LocallyConvex.Bounded.Bornology.IsBounded use iff_IsVonNBounded
-  pub from mathlib.Analysis.Normed.Group.Bounded.Bornology.IsBounded use
-      exists_norm-le, exists_norm-le', exists_pos-norm-le, exists_pos-norm-le', exists_pos-norm-lt,
-      exists_pos-norm-lt'
-  pub from mathlib.Analysis.Normed.Group.Pointwise.Bornology.IsBounded use
-      add, div, inv, mul, neg, of_add, of_mul, sub
-  pub from mathlib.Analysis.Normed.Module.Ball.Pointwise.Bornology.IsBounded use smul₀
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Bornology.IsBounded use measure-lt-top
-  pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use
-      Disjoint-cobounded, all, bi_union, bi_union-Finset, compl, compl_iff, def, defᵖ, empty, fold,
-      i_union, iff_forall_mem, insert, of_bounded_iff, of_compl, s_union, singleton, subset,
-      «unfold», union, univ
-  pub from mathlib.Topology.Bornology.Constructions.Bornology.IsBounded use
-      BoundedSpace-Subtype, BoundedSpace-val, fst_of_prod, image-Subtype-val, image-eval, image-fst,
-      image-fst-and-snd, image-snd, induced, pi, pi_of_Nonempty, prod, prod_of_Nonempty, prod_self,
-      snd_of_prod
-  pub from mathlib.Topology.Bornology.Hom.Bornology.IsBounded use image
-  pub from mathlib.Topology.Compactness.Compact.Bornology.IsBounded use
-      image_of_is_locally_bounded_of_IsCompact
-  pub from mathlib.Topology.MetricSpace.Algebra.Bornology.IsBounded use UniformContinuousOn-smul
-  pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use
-      IsCompact-closure, closure, ediam-ne-top, subset-ball, subset-ball-lt, subset-closed_ball,
-      subset-closed_ball-lt
-  pub from mathlib.Topology.MetricSpace.IsometricSMul.Bornology.IsBounded use smul, vadd
-  pub from mathlib.Topology.Order.Bornology.Bornology.IsBounded use
-      bdd_above, bdd_below, subset-Icc-s_inf-s_sup
-  pub from mathlib.Topology.MetricSpace.Thickening.Bornology.IsBounded use cthickening, thickening
-pub mod IsCobounded where
-  pub from mathlib.Topology.Bornology.Basic.Bornology.IsCobounded use
-      all, bi_inter, bi_inter-Finset, compl, compl_iff, def, fold, i_inter, inter, of_bounded_iff,
-      of_compl, s_inter, superset, «unfold», univ
-  pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsCobounded use closed_ball-compl-subset
-pub mod IsVonNBounded where
-  pub from mathlib.Analysis.LocallyConvex.Bounded.Bornology.IsVonNBounded use
-      Tendsto-small_sets-nhds, add, add_of_Nonempty, add_self, bi_union, closure, empty,
-      extend_scalars, fold, i_union, iff, iff_Tendsto-small_sets-nhds, iff_absorbing-le,
-      iff_smul-Tendsto-zero, image, insert, neg, of_BoundedSpace, of_Subsingleton,
-      of_TopologicalSpace-le, of_add_left, of_add_right, of_neg, of_smul-Tendsto-zero, of_sub_left,
-      of_sub_right, pi_iff, restrict_scalars, restrict_scalars_of_Nontrivial, s_union, singleton,
-      smul-Tendsto-zero, sub, sub_of_Nonempty, subset, «unfold», union, vadd
-  pub from mathlib.Topology.Algebra.Module.Multilinear.Bounded.Bornology.IsVonNBounded use
-      image_multilinear, image_multilinear'
+pub from mathlib.Analysis.CStarAlgebra.ContinuousMap.BoundedContinuousFunction use
+    comm_cstar_algebra, cstar_algebra, non_unital_comm_cstar_algebra, non_unital_cstar_algebra
+pub from mathlib.Analysis.Complex.Tietze.BoundedContinuousFunction use
+    exists_norm-eq-dom_restrict-eq
+pub from mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction use
+    SeparatesPoints-char_poly, char-add-eq-mul, char-mem-char_poly, char-neg, char-zero-eq-one,
+    char_alg_hom_apply, char_apply, char_monoid_hom_apply, ext_of_char-eq, mem-char_poly,
+    star-mem-range-char_alg_hom
+unfoldable pub from mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction use
+    char, char_alg_hom, char_monoid_hom, char_poly
+pub from mathlib.MeasureTheory.Function.ContinuousMapDense.BoundedContinuousFunction use
+    to_lp-DenseRange
+pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousFunctions.BoundedContinuousFunction use
+    Lp-nnnorm-le, Lp-norm-le, MemLp-top, coe_fn-to_lp, mem-Lp, range-to_lp, range-to_lp_hom,
+    to_lp-Injective, to_lp-norm-le, to_lp_inj
+unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousFunctions.BoundedContinuousFunction use
+    to_lp, to_lp_hom
+pub from mathlib.MeasureTheory.Integral.BoundedContinuousFunction.BoundedContinuousFunction use
+    Integrable-of_nn_real, IsBounded-range-integral, Measurable-coe-EnnReal-comp,
+    Tendsto-integral_of_forall_integral-le-liminf-integral,
+    Tendsto-integral_of_forall_limsup-integral-le-integral, apply_le-edist-zero,
+    apply_le-nndist-zero, integrable, integral-add-const, integral-const-sub,
+    integral-eq-integral-nnreal_part-sub, lintegral-le-edist-mul, lintegral-lt-top_of_nn_real,
+    lintegral-nnnorm-le, lintegral_of_Real-lt-top, norm-integral-le-mul-norm, norm-integral-le-norm,
+    to_real-lintegral-coe-eq-integral
+pub from mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic.BoundedContinuousFunction use
+    inner_prob_char-zero, inner_prob_char_apply, prob_char_dual-zero, prob_char_dual_apply
+unfoldable pub from mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic.BoundedContinuousFunction use
+    inner_prob_char, prob_char_dual
+pub from mathlib.Topology.ContinuousMap.Bounded.ArzelaAscoli.BoundedContinuousFunction use
+    arzela_ascoli, arzela_ascoli₁, arzela_ascoli₂
+pub from mathlib.Topology.ContinuousMap.Bounded.Basic use BoundedContinuousFunction
+pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+    Continuous-coe, Continuous-comp, Continuous-comp_continuous, IsBounded-image, IsBounded-range,
+    IsEmbedding-coe_fn, IsInducing-coe_fn, Isometry-extend, NnReal-upper_bound,
+    Tendsto-iff_TendstoUniformly, UniformContinuous-coe, UniformContinuous-comp,
+    add-comp_continuous, add_apply, add_comm_monoid, add_monoid, add_zero_class, bounded,
+    bounded_continuous_map_class, coded, coe-add, coe-comp_continuous, coe-dom_restrict, coe-mk,
+    coe-mul, coe-nsmul, coe-one, coe-pow, coe-prod, coe-smul, coe-sub, coe-sum,
+    coe-to_continuous_map, coe-zero, coe_fn_add_monoid_hom_apply, coe_fn_monoid_hom_apply,
+    comm_monoid, comp_apply, comp_continuous_apply, complete_space, const_apply, const_apply',
+    continuous, continuous_eval, continuous_eval_const, dist-coe-le-dist, dist-eq, dist-eq-i_sup,
+    dist-extend-extend, dist-le, dist-le_iff_of_Nonempty, dist-lt_iff_of_Nonempty_compact,
+    dist-lt_iff_of_compact, dist-lt_of_Nonempty_compact, dist-zero_of_empty, dist_set_exists,
+    distrib_mul_action, dom_restrict_apply, edist-eq-i_sup, eq_of_empty, eval_clm_apply, ext,
+    ext_iff, extend-comp, extend_apply, extend_apply', extend_of_empty, forall_coe-one_iff_one,
+    forall_coe-zero_iff_zero, fun_like, has_add, has_dist, has_int_cast, has_module, has_mul,
+    has_nat_cast, has_nsmul, has_one, has_pow, has_smul, has_smul-bounded, has_sub, has_zero,
+    indicator_apply, inhabited, int_cast_apply, is_bounded_smul, is_central_scalar, is_scalar_tower,
+    lipschitz_add, lipschitz_comp, lipschitz_comp_continuous, lipschitz_eval-const, map_bounded',
+    metric_by_defaults, metric_space, mk, mk_of_bound-coe, mk_of_compact-add, mk_of_compact-one,
+    mk_of_compact-zero, mk_of_compact_apply, mk_of_discrete_apply, monoid, mul_action, mul_apply,
+    mul_one_class, nat_cast_apply, nndist-coe-le-nndist, nndist-eq, nndist-eq-i_sup,
+    nndist_set_exists, nsmul_apply, one-comp_continuous, pow_apply, prod_apply, pseudo_metric_space,
+    semiring, smul_apply, smul_comm_class_scalars, sub_apply, sum_apply,
+    to_continuous_map_add_monoid_hom_apply, to_continuous_map_linear_map_apply,
+    to_continuous_map_monoid_hom_apply, zero-comp_continuous
+unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
+    Openᵖ, add_map, at_infinity, cod_restrict, coe_fn_add_monoid_hom, coe_fn_monoid_hom, comp,
+    comp_continuous, const, dom_restrict, entourages, eval_clm, extend, indicator, mk_of_bound,
+    mk_of_compact, mk_of_discrete, mul_map, pow_map, scale, sub_map,
+    to_continuous_map_add_monoid_hom, to_continuous_map_linear_map, to_continuous_map_monoid_hom
+pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
+    AlgHom-comp_left_continuous_bounded_apply_apply, BddAbove-range-norm-comp, abs-sub-coe-le-dist,
+    abs_self_eq-nnreal_part-add-nnreal_part-neg, add-norm_nonneg, add_comm_group, algebra,
+    algebra_map_apply, apply_le-norm, coe-abs, coe-inf, coe-int_cast, coe-le-coe-add-dist,
+    coe-nat_cast, coe-neg, coe-neg_part, coe-norm_comp, coe-npow_rec, coe-of_nat,
+    coe-of_normed_add_comm_group, coe-of_normed_add_comm_group_discrete, coe-pos_part, coe-sup,
+    coe-to_continuous_mapₐ, coe-zsmul, coe-zsmul_rec, comm_ring, comp_continuous_clm_apply,
+    dist-le-two-norm, dist-le-two-norm', enorm-eq-i_sup-enorm, has_inf, has_int_cast_ring,
+    has_module_functions, has_nat_cast_ring, has_nat_pow, has_neg, has_norm, has_smul',
+    has_smul_int, has_smul_int-bounded, has_solid_norm, has_sup, is_bounded_smul_pointwise,
+    is_ordered_add_monoid, is_scalar_tower_self, lattice, mk_of_compact-neg, mk_of_compact-sub,
+    neg-norm-le_apply, neg_apply, nndist-le-two-nnnorm, nnnorm-add-eq-max, nnnorm-coe-le-nnnorm,
+    nnnorm-coe_fn-eq, nnnorm-const-eq, nnnorm-const-le, nnnorm-eq-i_sup-nnnorm, nnnorm-le,
+    nnnorm-sub-eq-max, nnnorm-sum-eq-sup, nnnorm_def, nnreal_part-coe_fn-eq,
+    non_unital_normed_comm_ring, non_unital_normed_ring, non_unital_ring,
+    non_unital_seminormed_comm_ring, non_unital_seminormed_ring, norm-add-eq-max, norm-coe-le-norm,
+    norm-comp_continuous-le, norm-comp_continuous_clm-le-one, norm-const-eq, norm-const-le, norm-eq,
+    norm-eq-i_sup-norm, norm-eq-zero_of_empty, norm-eq_of_Nonempty, norm-le, norm-le_of_Nonempty,
+    norm-lt_iff_of_Nonempty_compact, norm-lt_iff_of_compact, norm-norm_comp,
+    norm-of_normed_add_comm_group-le, norm-sub-eq-max, norm-sub_nonneg, norm_def, norm_one_class,
+    normed_add_comm_group, normed_algebra, normed_comm_ring, normed_ring, normed_space,
+    partial_order, ring, self_eq-nnreal_part-sub-nnreal_part-neg, semilattice_inf, semilattice_sup,
+    seminormed_add_comm_group, seminormed_comm_ring, seminormed_ring, smul_comm_class,
+    smul_comm_class_left, to_continuous_mapₐ_apply_apply, zsmul_apply
+unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
+    AlgHom-comp_left_continuous_bounded, C, comp_continuous_clm, inf_map, neg_map, nnnorm,
+    nnreal_part, norm_comp, of_normed_add_comm_group, of_normed_add_comm_group_discrete, sup_map,
+    to_continuous_mapₐ
+pub from mathlib.Topology.ContinuousMap.Bounded.Star.BoundedContinuousFunction use
+    coe-star, coe-to_continuous_map_starₐ, cstar_ring, normed_star_group, star_add_monoid,
+    star_apply, star_module, star_ring, to_continuous_map_starₐ_apply_apply
+unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Star.BoundedContinuousFunction use
+    to_continuous_map_starₐ
+pub from mathlib.Topology.ContinuousMap.Compact.BoundedContinuousFunction use
+    dist-mk_of_compact, dist-to_continuous_map, mk_of_compact-star, norm-mk_of_compact,
+    norm-to_continuous_map-eq
+pub from mathlib.Topology.TietzeExtension.BoundedContinuousFunction use
+    TietzeExtension-step, exists_extension_forall_exists_le-ge_of_IsClosedEmbedding,
+    exists_extension_forall_mem-Icc_of_IsClosedEmbedding,
+    exists_extension_forall_mem_of_IsClosedEmbedding, exists_extension_norm-eq_of_IsClosedEmbedding,
+    exists_extension_norm-eq_of_IsClosedEmbedding', exists_forall_mem-dom_restrict-eq_of_IsClosed,
+    exists_norm-eq-dom_restrict-eq_of_IsClosed
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Analysis.LocallyConvex.Bounded.Bornology.IsBounded.iff_IsVonNBounded,
-    mathlib.Analysis.LocallyConvex.Bounded.Bornology.IsVonNBounded.add_self,
-    mathlib.Analysis.LocallyConvex.Bounded.Bornology.IsVonNBounded.empty,
-    mathlib.Analysis.LocallyConvex.Bounded.Bornology.IsVonNBounded.i_union,
-    mathlib.Analysis.LocallyConvex.Bounded.Bornology.is_von_n_bounded-insert,
-    mathlib.Analysis.LocallyConvex.Bounded.Bornology.is_von_n_bounded-neg,
-    mathlib.Analysis.LocallyConvex.Bounded.Bornology.is_von_n_bounded-union,
-    mathlib.Analysis.LocallyConvex.Bounded.Bornology.is_von_n_bounded-vadd,
-    mathlib.Topology.Bornology.Basic.Bornology.IsBounded.compl_iff,
-    mathlib.Topology.Bornology.Basic.Bornology.IsBounded.empty,
-    mathlib.Topology.Bornology.Basic.Bornology.IsBounded.i_union,
-    mathlib.Topology.Bornology.Basic.Bornology.IsBounded.singleton,
-    mathlib.Topology.Bornology.Basic.Bornology.IsCobounded.bi_inter-Finset,
-    mathlib.Topology.Bornology.Basic.Bornology.IsCobounded.compl_iff,
-    mathlib.Topology.Bornology.Basic.Bornology.IsCobounded.i_inter,
-    mathlib.Topology.Bornology.Basic.Bornology.IsCobounded.univ,
-    mathlib.Topology.Bornology.Basic.Bornology.cobounded-eq-bot,
-    mathlib.Topology.Bornology.Basic.Bornology.is_bounded-insert,
-    mathlib.Topology.Bornology.Basic.Bornology.is_bounded-union,
-    mathlib.Topology.Bornology.Basic.Bornology.is_cobounded-inter,
-    mathlib.Topology.Bornology.Basic.Bornology.s_union-IsBounded-univ,
-    mathlib.Topology.Separation.Basic.Bornology.relatively_compact-eq-in_compact)
+pub ruleset simps =
+    (mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction.char-zero-eq-one,
+      mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction.char_alg_hom_apply,
+      mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction.char_apply,
+      mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction.char_monoid_hom_apply,
+      mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic.BoundedContinuousFunction.inner_prob_char-zero,
+      mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic.BoundedContinuousFunction.prob_char_dual-zero,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-add,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-comp_continuous,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-dom_restrict,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-mk,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-mul,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-one,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-prod,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-smul,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-sub,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-sum,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-to_continuous_map,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe-zero,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe_fn_add_monoid_hom_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.coe_fn_monoid_hom_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.comp_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.comp_continuous_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.const_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.dist-extend-extend,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.dom_restrict_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.eval_clm_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.extend-comp,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.extend_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.indicator_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.int_cast_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.mk_of_bound-coe,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.mk_of_compact-add,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.mk_of_compact-one,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.mk_of_compact-zero,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.mk_of_compact_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.mk_of_discrete_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.nat_cast_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.nsmul_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.one-comp_continuous,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.pow_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.to_continuous_map_add_monoid_hom_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.to_continuous_map_linear_map_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.to_continuous_map_monoid_hom_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.zero-comp_continuous,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.AlgHom-comp_left_continuous_bounded_apply_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.algebra_map_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-abs,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-inf,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-int_cast,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-nat_cast,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-neg,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-neg_part,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-norm_comp,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-npow_rec,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-of_nat,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-of_normed_add_comm_group,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-of_normed_add_comm_group_discrete,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-pos_part,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-sup,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-to_continuous_mapₐ,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-zsmul,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.coe-zsmul_rec,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.comp_continuous_clm_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.mk_of_compact-neg,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.mk_of_compact-sub,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.nnnorm-coe_fn-eq,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.nnnorm-const-eq,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.nnreal_part-coe_fn-eq,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.norm-const-eq,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.norm-eq-zero_of_empty,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.norm-norm_comp,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.to_continuous_mapₐ_apply_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction.zsmul_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Star.BoundedContinuousFunction.coe-star,
+      mathlib.Topology.ContinuousMap.Bounded.Star.BoundedContinuousFunction.coe-to_continuous_map_starₐ,
+      mathlib.Topology.ContinuousMap.Bounded.Star.BoundedContinuousFunction.star_apply,
+      mathlib.Topology.ContinuousMap.Bounded.Star.BoundedContinuousFunction.to_continuous_map_starₐ_apply_apply,
+      mathlib.Topology.ContinuousMap.Compact.BoundedContinuousFunction.dist-mk_of_compact,
+      mathlib.Topology.ContinuousMap.Compact.BoundedContinuousFunction.dist-to_continuous_map,
+      mathlib.Topology.ContinuousMap.Compact.BoundedContinuousFunction.norm-mk_of_compact,
+      mathlib.Topology.ContinuousMap.Compact.BoundedContinuousFunction.norm-to_continuous_map-eq)
+
+pub ruleset fun_prop =
+    (mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.UniformContinuous-coe,
+      mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction.UniformContinuous-comp)

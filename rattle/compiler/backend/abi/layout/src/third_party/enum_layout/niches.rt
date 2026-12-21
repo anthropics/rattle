@@ -1,114 +1,129 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Adapted from rustc's reservation of a niche.
+//! The three ways to tell an enum's variants apart. Adapted from rustc's layout of enums.
 
-ghost { from Rattle.layout.specs.Internal.Tags use IsNarrow };
-ghost { from Rattle.layout.specs.Internal.Variants use first_tag_in, niche_after };
-ghost { from Rattle.layout.specs.Shape use niche_of };
-ghost { from RattleLanguage.Bytes use end_of, range };
-ghost { from RattleLanguage.Layout.Rules use takes_the_end };
-ghost { from RattleLanguage.Layout.Scalars use niche };
+ghost { from Rattle.layout.specs.Errors use to_maybe };
+ghost { from Rattle.layout.specs.Internal.Bounds use CanNumber, CanStart, CanStartAfter };
+ghost {
+  from Rattle.layout.specs.Internal.Variants use
+    IsPrepared, as_case, bytes_by, start_beside, start_by, tag_by, untagged_by
+};
+ghost { from Rattle.layout.specs.Shape use bytes_of };
+ghost { from Rattle.layout.types use third_party-enum_layout-plan-Tagging as Tagging_variants_ };
 
+use crate::fields::round_up;
 use crate::layout::Niche;
-use crate::tags::{modulus, narrow, wrap};
+use crate::shape::Tag;
+use crate::tags::{modulus, narrow, tag_number, wrap};
+use crate::variant::Variant;
 
-/// Takes numbers from a niche. It gives the first of them, and the niche that is left.
-#[inline]
-pub(crate) fn take_tags(gap: Niche, count: u64) -> (u128, Niche)
-    requires enough { count ≤ gap.count }
-    requires narrow { IsNarrow gap.size }
-    requires wraps_once { end_of (niche_of gap).numbers < 2 ^ 65 }
-    ensures first { result.0 ≡ first_tag_in (niche_of gap) count }
-    ensures small { result.0 < 2 ^ 65 }
-    ensures left { niche_of result.1 ≡ niche_after (niche_of gap) count }
-{
-    let start = start_of(gap);
-    let left = gap.count - count;
-    if takes_the_end(gap, count) {
-        return (start + left as u128, Niche { count: left, ..gap });
+#[derive(Clone, Copy)]
+pub(crate) struct Plan {
+    pub(crate) size: u64,
+    pub(crate) align: u64,
+    pub(crate) niche: Niche,
+    pub(crate) tagging: Tagging,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Tagging {
+    /// At most this one variant is present.
+    Absent(Option<u32>),
+    /// The tag comes before the fields.
+    InFront(Tag),
+    InNiche(NicheTags),
+}
+
+/// The tag is in the niche of one variant, the host. Every other goes before or after that niche.
+#[derive(Clone, Copy)]
+pub(crate) struct NicheTags {
+    pub(crate) host: u32,
+    /// The range of variants that get tags.
+    pub(crate) lowest: u32,
+    pub(crate) count: u64,
+    pub(crate) tag: Tag,
+    /// The lowest one's tag, before it wraps around.
+    pub(crate) first: u128,
+}
+
+impl Tagging {
+    #[inline]
+    pub(crate) fn tag(&self) -> Tag
+        ensures { bytes_of result ≡ bytes_by self.now }
+    {
+        match *self {
+            Tagging::Absent(_) => Tag::new(0, 0),
+            Tagging::InFront(tag) => tag,
+            Tagging::InNiche(tags) => tags.tag,
+        }
     }
-    (
-        start,
-        with_start(Niche { count: left, ..gap }, start + count as u128),
-    )
+
+    #[inline]
+    pub(crate) fn untagged(&self) -> Option<u32>
+        ensures { to_maybe result ≡ untagged_by self.now }
+    {
+        match *self {
+            Tagging::Absent(sole) => sole,
+            Tagging::InFront(_) => None,
+            Tagging::InNiche(tags) => Some(tags.host),
+        }
+    }
+
+    /// Where a variant's fields begin.
+    #[inline]
+    pub(crate) fn start(&self, variant: &Variant) -> u64
+        requires { CanStart self.now (as_case variant.now) }
+        ensures { result ≡ start_by self.now (as_case variant.now) }
+    {
+        match *self {
+            Tagging::Absent(_) => 0,
+            Tagging::InFront(tag) => tag.size(),
+            Tagging::InNiche(tags) => start_beside(tags.host, tags.tag, variant),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn tag_of(&self, variant: &Variant) -> Option<u64>
+        requires prepared { IsPrepared variant.now }
+        requires numbers { CanNumber self.now }
+        ensures { to_maybe result ≡ tag_by self.now (as_case variant.now) }
+    {
+        match *self {
+            Tagging::Absent(_) => None,
+            Tagging::InFront(tag) => {
+                if variant.layout.inhabited {
+                    Some(tag_number(variant.discriminant, tag.size()))
+                } else {
+                    None
+                }
+            }
+            Tagging::InNiche(tags) => tags.tag_of(variant),
+        }
+    }
+}
+
+impl NicheTags {
+    #[inline]
+    fn tag_of(self, variant: &Variant) -> Option<u64>
+        requires { CanNumber (Tagging_variants_.InNiche self) }
+        ensures { to_maybe result ≡ tag_by (Tagging_variants_.InNiche self) (as_case variant.now) }
+    {
+        let index = variant.index;
+        if index == self.host || index < self.lowest || (index - self.lowest) as u64 >= self.count {
+            return None;
+        }
+        let number = self.first + (index - self.lowest) as u128;
+        Some(narrow(wrap(number, modulus(self.tag.size()))))
+    }
 }
 
 #[inline]
-fn start_of(gap: Niche) -> u128
-    ensures value { result ≡ (niche_of gap).numbers.start }
-    ensures small { result < 2 ^ 65 }
+pub(crate) fn start_beside(host: u32, tag: Tag, variant: &Variant) -> u64
+    requires { CanStartAfter (bytes_of tag) (as_case variant.now) }
+    ensures { result ≡ start_beside host (bytes_of tag) (as_case variant.now) }
 {
-    if gap.has_wrapped {
-        gap.first as u128 + 0x1_0000_0000_0000_0000
-    } else {
-        gap.first as u128
+    if variant.index == host || variant.layout.size <= tag.offset() {
+        return 0;
     }
-}
-
-#[inline]
-fn with_start(gap: Niche, start: u128) -> Niche
-    requires { start < 2 ^ 65 }
-    ensures { niche_of result ≡ niche (range gap.offset gap.size) (range start gap.count) }
-{
-    if start < 0x1_0000_0000_0000_0000 {
-        return Niche {
-            first: start as u64,
-            has_wrapped: false,
-            ..gap
-        };
-    }
-    Niche {
-        first: narrow(start - 0x1_0000_0000_0000_0000),
-        has_wrapped: true,
-        ..gap
-    }
-}
-
-/// A niche at the start of a type.
-#[inline]
-pub(crate) fn niche_in_front(size: u64, first: u128, count: u128) -> Niche
-    requires first { first < 2 ^ 64 }
-    requires count { count < 2 ^ 64 }
-    ensures { niche_of result ≡ niche (range 0 size) (range first count) }
-{
-    Niche {
-        offset: 0,
-        size,
-        first: narrow(first),
-        count: narrow(count),
-        has_wrapped: false,
-    }
-}
-
-/// Whether to take tags from a niche's end and not from its start. This keeps them near zero.
-fn takes_the_end(gap: Niche, wanted: u64) -> bool
-    requires narrow { IsNarrow gap.size }
-    requires enough { wanted ≤ gap.count }
-    ensures { result ≡ takes_the_end (niche_of gap) wanted }
-{
-    let count = modulus(gap.size);
-    let start = start_of(gap);
-    let end = start + gap.count as u128;
-    let first_valid = wrap(end, count);
-    let last_valid = wrap(start + count - 1, count);
-
-    if wanted == 1 && (first_valid != 0 || last_valid != 1) {
-        return from_zero(end - 1, count) <= from_zero(start, count);
-    }
-    if first_valid > last_valid {
-        return false;
-    }
-    if first_valid + last_valid < count {
-        return wanted as u128 <= first_valid;
-    }
-    count < last_valid + wanted as u128
-}
-
-#[inline]
-fn from_zero(number: u128, count: u128) -> u128
-    requires { 0 < count }
-    ensures { result ≡ min (number % count) (count - number % count) }
-{
-    let wrapped = wrap(number, count);
-    wrapped.min(count - wrapped)
+    round_up(tag.offset() + tag.size(), variant.layout.align).unwrap()
 }

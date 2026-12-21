@@ -1,79 +1,117 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Finding a trait's constant from a witness's term.
+-- What each step of evaluating a term ensures.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.specializer.specs.Internal.Terms.Meaning use scalars
-from Rattle.specializer.specs.Internal.Terms.Table use IsTable, function_of, value_of, within
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.limits.specs.TheConstants use MAX_EVALUATION_DEPTH
+from Rattle.specializer.specs.Internal.Terms.Meaning use
+    Evaluates, Head, bound_by, called, closed, is_reduced, meant, method_in, scope_at, value_in,
+    valued
+from Rattle.specializer.specs.Internal.Terms.Steps use Covers, Grows, IfFound, IsNode
+from Rattle.specializer.specs.Internal.Terms.Table use
+    GivesAt, HasBound, HasKind, IsGiven, IsSpan, IsTable, KeepsSort, ReducesAt, Suits, graph_of,
+    no_index, value_of, within
 from Rattle.specializer.specs.Types.Terms use Terms
-from Rattle.specializer.types use
-    terms-Node as Node, terms-constants-Held as Held, terms-constants-Place as Place,
-    terms-constants-Wanted as Wanted
-use RattleDenotation.Constants as Meant
-from RattleDenotation.Constants use by_static, by_table, constant_of
-from RattleLanguage.Options use bind, is_some
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Declarations, Environment, concrete_type
-from RattleLanguage.Value use Callee
-from RattleMirOptimizer.Proofs.Locals.Framing use Grows
-from native.List use get_elem?
+from Rattle.specializer.types use table-Span as Span, terms-Kind as Kind
+from RattleLanguage.Options use traverse
+from RattleLanguage.Types use Concrete, Declarations, part_of
+from RattleTables.Table use IsIn
+from native.List use drop, get_elem?, length
 from std.Bool use true
-from std.List use [], map
-from std.Option use Option, some
+from std.List use List, [], ◌++◌
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub held_of : Held → Meant.Held
-held_of (Held.Static id) = by_static id
-held_of (Held.Number n) = by_table n
+mod _ (declarations : Declarations) where
+  abbrev pub IsFound : Terms → (stamp depth term value : ℕ) → Type 0
+  IsFound terms stamp depth = GivesAt declarations (graph_of terms) (Covers terms.meter depth) stamp
 
-abbrev pub IsWord : Held → Type 0
-IsWord (Held.Static _) = Unit
-IsWord (Held.Number n) = n < 2 ^ 64
+  -- The values of the span's terms have been pushed.
+  pub record AreFound (before : List ℕ) (terms : Terms) (stamp depth : ℕ) (span : Span)
+      : Type 0 where
+    pub pushed : List ℕ
+    pub pending : terms.pending ≡ before ++ pushed
+    pub long : length pushed ≡ span.len
+    pub are_found : (term : ℕ) → IsIn term pushed → ¬ (term ≡ no_index)
+    pub values : List Concrete
+    pub have_values : traverse (value_of terms) pushed ≡ some values
+    pub same : (nesting : ℕ) (arguments : List Concrete)
+        → IsSpan span terms.arguments
+        → Covers terms.meter depth nesting
+        → Suits declarations (graph_of terms) stamp nesting
+        → bound_by (graph_of terms) stamp ≡ some arguments
+        → traverse
+            (value_in (scope_at declarations nesting arguments) (graph_of terms))
+            (within terms.arguments span)
+          ≡ some values
 
-abbrev pub IsBelow : (limit : ℕ) → Place → Type 0
-IsBelow _ (Place.Here _) = Unit
-IsBelow limit (Place.Further next) = next.witness < limit
+  abbrev pub IsReduced : Terms → (depth call value : ℕ) → Type 0
+  IsReduced terms depth call value =
+      (head : Head) × (get_elem? (graph_of terms) call ≡ some head)
+      × ReducesAt declarations (graph_of terms) (λ nesting. terms.meter.deepest < depth + nesting)
+          head value
 
-mod _ (terms : Terms) where
-  pub record IsArgument (term index it : ℕ) : Type 0 where
-    pub node : Node
-    pub has_node : get_elem? terms.nodes term ≡ some node
-    pub is_there : get_elem? (within terms.arguments node.arguments) index ≡ some it
+  abbrev pub IsEntry : Terms → (depth witness : ℕ) → Kind → (index value : ℕ) → Type 0
+  IsEntry terms depth witness kind index value =
+      let graph = graph_of terms in
+      (own : Concrete) (nesting : ℕ)
+      → HasKind graph witness (λ it. it ≡ Kind.Impl)
+      → value_of terms witness ≡ some own
+      → Covers terms.meter depth nesting
+      → (value < length graph)
+        × (kind ≡ Kind.Part
+            → valued (part_of declarations (nesting + 1) own index) ≡ meant closed graph value)
+        × (kind ≡ Kind.Method
+            → nesting ≡ declarations.limits.max_type_depth
+            → called (method_in declarations own index []) ≡ meant closed graph value)
 
-  abbrev pub HasValue : Wanted → Type 0
-  HasValue it = is_some (value_of terms it.witness) ≡ true
+  abbrev pub IsWorkedOut : Terms → (stamp depth term value : ℕ) → Type 0
+  IsWorkedOut terms stamp depth =
+      GivesAt declarations (graph_of terms) (λ nesting. terms.meter.deepest < depth + nesting) stamp
 
-  abbrev pub found_for : Declarations → Wanted → Option Meant.Held
-  found_for declarations it =
-      bind (value_of terms it.witness)
-        λ witness. constant_of declarations witness it.trait_id it.index
+mod _ (old new : Terms) where
+  abbrev pub StepsIf : (Declarations → Type 0) → Type 0
+  StepsIf P =
+      (declarations : Declarations)
+      → IsTable declarations old
+      → P declarations
+      → IsTable declarations new × Grows old new × (graph_of new ≡ graph_of old)
 
-  pub record IsHeld (wanted : Wanted) (it : Held) : Type 0 where
-    pub is_found : (declarations : Declarations)
-        → IsTable declarations terms
-        → HasValue wanted
-        → found_for declarations wanted ≡ some (held_of it)
-    pub is_word : IsWord it
+  abbrev pub IsRemembered : (stamp term value height : ℕ) → Type 0
+  IsRemembered stamp term value height = StepsIf λ declarations.
+      (stamp < length (graph_of old))
+      × (height < MAX_EVALUATION_DEPTH)
+      × GivesAt declarations (graph_of old) (λ depth. height < depth) stamp term value
+      × (KeepsSort (graph_of old) term value × IsGiven (graph_of old) value)
 
-  pub record IsForwarded (wanted next : Wanted) : Type 0 where
-    pub within : (declarations : Declarations)
-        → IsTable declarations terms
-        → HasValue wanted
-        → HasValue next × (found_for declarations wanted ≡ found_for declarations next)
+  abbrev pub NotesReduced : (call value height : ℕ) → Type 0
+  NotesReduced call value height = StepsIf λ declarations.
+      (head : Head) × (get_elem? (graph_of old) call ≡ some head)
+      × (is_reduced head.kind ≡ true)
+      × IfFound value (
+          (height < MAX_EVALUATION_DEPTH)
+          × ReducesAt declarations (graph_of old) (λ depth. height < depth) head value
+          × (KeepsSort (graph_of old) call value
+              × (HasBound (graph_of old) call → IsGiven (graph_of old) value)))
 
-  abbrev pub LeadsTo : Wanted → Place → Type 0
-  LeadsTo wanted (Place.Here it) = IsHeld wanted it
-  LeadsTo wanted (Place.Further next) = IsForwarded wanted next
+-- It is `head`, with all but the first of the call's arguments after its own.
+abbrev pub Extends : Terms → (head call value : ℕ) → Type 0
+Extends terms head call value =
+    (own : Head) × (more : Head) × (get_elem? (graph_of terms) head ≡ some own)
+    × (get_elem? (graph_of terms) call ≡ some more)
+    × IsNode terms value own.kind own.payload (own.arguments ++ drop 1 more.arguments)
 
-  pub record IsScalarAt (instance : ℕ) (ty : Ty) (scalar : ℕ) : Type 0 where
-    pub within :
-        (declarations : Declarations) (callee : Callee) (environment : Environment) (own : Mir.Ty)
-        → IsTable declarations terms
-        → function_of terms instance ≡ some callee
-        → Grows (map some callee.generic_args) environment
-        → get_elem? scalars scalar ≡ some own
-        → concrete_type declarations.target environment (ty_of ty)
-          ≡ concrete_type declarations.target [] own
+abbrev pub Sorts : (Premise : Type 0) (old new : Terms) (term value : ℕ) → Type 0
+Sorts Premise old new term value =
+    (declarations : Declarations)
+    → IsTable declarations old
+    → Premise
+    → IfFound value (KeepsSort (graph_of new) term value)
+
+abbrev pub Binds : (Premise : Type 0) (old new : Terms) (value : ℕ) → Type 0
+Binds Premise old new value =
+    (declarations : Declarations)
+    → IsTable declarations old
+    → Premise
+    → IfFound value (IsGiven (graph_of new) value)

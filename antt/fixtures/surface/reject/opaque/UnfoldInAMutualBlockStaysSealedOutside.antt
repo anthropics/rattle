@@ -1,27 +1,26 @@
--- expect: reject [TypeMismatch] shut
+-- expect: reject [TypeMismatch] no-line
+-- message: no-line.@unfold-1 n e
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The constant that a form of a block stands for computes only where what the form names is unfolded (docs/elaborator/s4 §4.15).
--- twin: accept/opaque/UnfoldInAMutualBlock.antt; its `computes`, over a smaller block; broken: no `unfolding` line
+-- docs/elaborator/s4 §4.15: the form opens `◌+◌` for the expression after `in`, and for nothing else of the declaration.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  refl : Id A a a
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
 infixl 6 ◌+◌
 ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
 
-abbrev mutual
-  f : ℕ → ℕ
-  f zero = unfold ◌+◌ in zero + zero
-  f (suc n) = g n
-  g : ℕ → ℕ
-  g zero = zero
-  g (suc n) = f n
+data D : ℕ → Type 0 where
+  mk : (n : ℕ) → D n
 
-shut : Id ℕ (g (suc zero)) zero
-shut = refl
+no-line : (n : ℕ) (e : D n) → unfold ◌+◌ in (◌≡◌ {A = D (zero + n)} e e)
+no-line n e = refl

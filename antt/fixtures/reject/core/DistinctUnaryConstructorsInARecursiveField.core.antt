@@ -1,13 +1,11 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As DistinctConstructorsInARecursiveField with constructors that take a field: left t and right
--- t agree in arity and in their field and differ in the constructor.
+-- An annotated λ binder names at least one variable (the format: crates/antt-text/src/lib.rs,
+-- `λ x (i j : 𝕀) (φ : 𝔽). t`). An empty group beside another binder, `λ A ( : 𝕀). A`, binds nothing, so
+-- `antt-text` took it, and a name dropped from a group went unseen; the reference checker refused it.
+-- Alone, `λ ( : 𝕀). t` was refused
+-- already: a λ needs a binder.
 
-data Walk : Type 0 where
-  stop : Walk
-  left : Walk → Walk
-  right : Walk → Walk
-
-bad : Path Walk (left (left stop)) (left (right stop))
-bad = ⟨_⟩ left (left stop)
+t : Type 0 → Type 0
+t = λ A ( : 𝕀). A

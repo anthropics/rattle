@@ -1,19 +1,20 @@
--- expect: reject [TypeMismatch] made
--- message: `mk` lacks an explicit argument, so it also takes `{u}` as an argument
+-- expect: reject [RewriteUndetermined] never_told
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `mk` makes `B` the type `U → T`, and the refusal stands at the call.
+-- Nothing decides the type of `x`, so the call that waits for it is refused in the end.
 data ℕ : Type 0 where
   zero : ℕ
+  suc : ℕ → ℕ
 
-abbrev U : Type 0
-U = Unit
+inf : {B : Type 0} → (B → ℕ) → ℕ
+inf f = zero
 
-data T : Type 0 where
-  mk : ℕ → {u : U} → T
+inf-eq-zero : {B : Type 0} (f : B → ℕ) (x : B) → Path ℕ (inf f) zero
+unfolding inf
+inf-eq-zero f x = λ i. zero
 
-abbrev apply : {A B : Type 0} → (A → B) → A → B
-apply f a = f a
+second : {B G : Type 0} → (B → G) → G → G
+second g d = d
 
-made : T
-made = apply mk zero
+never_told : (c : ℕ) → Path ℕ (inf (λ (y : ℕ). c)) zero
+never_told c = second (λ x. simp (inf-eq-zero _ x)) (inf-eq-zero _ c)

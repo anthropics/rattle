@@ -1,284 +1,559 @@
--- Copyright (c) 2023 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2024 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Measurability of the integral against a kernel
+-- # Posterior kernel
 --
--- The Lebesgue integral of a measurable function against a kernel is measurable.
+-- For `μ : Measure Ω` (called prior measure), seen as a measure on a parameter, and a kernel
+-- `κ : Kernel Ω 𝓧` that gives the conditional distribution of "data" in `𝓧` given the prior
+-- parameter, we can get the distribution of the data with `κ ∘ₘ μ`, and the joint distribution of
+-- parameter and data with `μ ⊗ᵐ κ : Measure (Ω × 𝓧)`.
+--
+-- The posterior distribution of the parameter given the data is a Markov kernel κ†μ from 𝓧 to Ω
+-- such that (κ ∘ₘ μ) ⊗ₘ κ†μ is the image of μ ⊗ₘ κ under the swap map (x, y) ↦ (y, x). That is, the
+-- joint distribution of parameter and data can be recovered from the distribution of the data and
+-- the posterior.
+--
+-- ## Main definitions
+--
+-- * `posterior κ μ`: posterior of a kernel `κ` for a prior measure `μ`.
 --
 -- ## Main statements
 --
--- * `Measurable.lintegral-Kernel-prod_right`: the function `λ a. ∫⁻∂ (κ a) λ b. f a b` is
---   measurable, for an s-finite kernel `κ : Kernel α β` and a function `f : α → β → ℝ≥0∞` such that
---   `uncurry f` is measurable.
+-- * `comp_prod-posterior-eq-map-swap`: the main property of the posterior, (κ ∘ₘ μ) ⊗ₘ κ†μ is the
+--   image of μ ⊗ₘ κ under the swap map (x, y) ↦ (y, x).
+-- * `ae-eq-posterior_of_comp_prod-eq`
+-- * `posterior-comp_self`: κ†μ ∘ₘ κ ∘ₘ μ = μ
+-- * `posterior-posterior`: (κ†μ)†(κ ∘ₘ μ) = κ, μ-almost everywhere
+-- * `posterior-comp`: (η ∘ₖ κ)†μ = κ†μ ∘ₖ η†(κ ∘ₘ μ), (η ∘ₘ κ ∘ₘ μ)-almost everywhere
+--
+-- * `posterior-eq-with_density`: If `κ ω ≪ κ ∘ₘ μ` for `μ`-almost every `ω`, then for
+--   `κ ∘ₘ μ`-almost every `x`, `⟦ posterior κ μ ⟧ x ≡ Measure.with_density μ λ ω. Kernel.rn_deriv κ
+--   (Kernel.const Ω (⟦ κ ⟧ ∘ₘ μ)) ω x`. The condition is true for countable `Ω`: see
+--   `Measure.AbsolutelyContinuous.comp_of_Countable`.
+--
+-- ## Notation
+--
+-- In comments, κ†μ denotes the posterior of `κ` with respect to `μ`, `posterior κ μ`.
+--
+-- This notation emphasizes that the posterior is a kind of inverse of `κ`, which we would want to
+-- denote κ†, but we have to also specify the measure `μ`.
 
-from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid, EnnReal-comm_semiring, ℝ≥0∞
+from mathlib.Base.Data use Bool-coded
+from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-comm_semiring, EnnReal-partial_order
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Set.Image.Disjoint
-from mathlib.Instances.Parts.Topology use
-    basics, class_codes, complete_lattices, extended_real_line, semirings, sets
-use mathlib.Logic.Pairwise.Pairwise
-from mathlib.MeasureTheory.Constructions.BorelSpace.Real use
-    EnnReal-measurable_mul₂, EnnReal-measurable_sub₂
-from mathlib.MeasureTheory.Function.SimpleFunc use
-    SimpleFunc, SimpleFunc-coded, SimpleFunc-fun_like-coe, SimpleFunc-preorder
-use mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc
-from mathlib.MeasureTheory.Group.Arithmetic use MeasurableMul₂-to_measurable_mul
-from mathlib.MeasureTheory.Integral.Lebesgue.Add use lintegral-add_left, lintegral-i_sup
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral, ∫⁻∂, ∫⁻∈∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-indicator-const-comp
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    Prod-measurable_space, measurable-fst, measurable-snd
-from mathlib.MeasureTheory.MeasurableSpace.Prod use generate_from-prod, is_pi_system-prod
-from mathlib.MeasureTheory.Measure.Basic use measure-sdiff
-from mathlib.MeasureTheory.Measure.GiryMonad use Measure-measurable_space
-use mathlib.MeasureTheory.Measure.GiryMonad.Measure
-from mathlib.MeasureTheory.Measure.NullMeasurable use measure-i_union
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, measure-ne-top
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
-use mathlib.MeasureTheory.PiSystem.MeasurableSpace
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    Pi-has_add
+use mathlib.Core.Data.Prod.Prod
+use mathlib.Data.Set.Prod.Set
+from mathlib.Instances.Parts.Measure use measures, orders, semirings
+from mathlib.MeasureTheory.Constructions.Polish.Basic use
+    StandardBorelSpace, countably_generated_of_standard_borel,
+    standard_borel_space_of_discrete_measurable_space
+from mathlib.MeasureTheory.Function.AeEqOfLIntegral use ae-eq_of_set_lintegral-prod-eq
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    lintegral-smul-measure, lintegral_congr_ae, set_lintegral-univ, set_lintegral_congr_fun-ae, ∫⁻∈∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Countable use lintegral-dirac
+from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated use
+    MeasurableSpace-countable_or_countably_generated,
+    MeasurableSpace-countable_or_countably_generated_of_countable
+from mathlib.MeasureTheory.MeasurableSpace.Instances use Bool-measurable_space
+from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪ᵖ◌, ◌≪◌
+from mathlib.MeasureTheory.Measure.AeMeasurable use Measure-sfinite_map
+from mathlib.MeasureTheory.Measure.Decomposition.Lebesgue use
+    Measure-have_lebesgue_decomposition_of_sigma_finite
+from mathlib.MeasureTheory.Measure.GiryMonad use ◌∘ₘ◌
+from mathlib.MeasureTheory.Measure.Prod use set_lintegral-prod, set_lintegral-prod_symm
+from mathlib.MeasureTheory.Measure.Restrict use ae-restrict_of_ae
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, measure-lt-top
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SFinite, sfinite_of_sigma_finite
+from mathlib.MeasureTheory.Measure.WithDensity use with_density_apply
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.EventuallyEq
+from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Prelude.Algebra use Algebra-id, IsScalarTower-right
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, fun_ext, iff_by, in_all, obtain, of_eq-true, subst, subst⁻¹, sym, ℕ, ∅, 𝟘,
-    ◌+◌, ◌∈ᵖ◌, ◌∖◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    Bool, Coded, Nonempty, dec, false, in_all, in_eq, in_refl, out_eq, sym, true, Σ_coded,
+    ≡_encodes, ◌*◌, ◌↔◌, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Nat-countable, Nat-preorder, Pi-preorder, Set, classical_pred, ite-eq_left, ite-eq_right,
-    true-and, if◌then◌else◌, ⋃◌, ◌ᶜ, ◌⁻¹'◌, ⨆◌, （◌，◌）
+    Bool-countable, Bool-inhabited, Countable, Set, Set-has_membership, ne_of_lt,
+    nonempty_of_inhabited, smul_of_mul, ◌×ˢ◌, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    ContinuousAdd-measurable_mul₂, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
-    MeasurableSet, MeasurableSpace, Measurableᵖ, Measure-coded, Measure-fun_like,
-    Measure-fun_like-coe, Measure-outer_measure_class
-from mathlib.Probability.Kernel.Basic use Kernel-IsSFiniteKernel-restrict
+    AeMeasurable, Measurable, MeasurableSet, MeasurableSpace, Measure, ae, ae-all_iff,
+    discrete_measurable_space, ∀ᵐ, ∀ᵐᵖ, Measure⟬◌⟭, ◌=ᵐ⟨◌⟩◌
+from mathlib.Probability.Kernel.Basic use
+    Kernel-const-is_finite_kernel, Kernel-const-is_sfinite_kernel,
+    Kernel-is_finite_kernel_bool_bool_kernel, Kernel-is_markov_kernel_deterministic,
+    Kernel-is_markov_kernel_id
+from mathlib.Probability.Kernel.Composition.Comp use
+    Kernel-IsFiniteKernel-comp, Kernel-IsSFiniteKernel-comp, ◌∘ₖ◌
+from mathlib.Probability.Kernel.Composition.MeasureComp use
+    Measure-is_finite_measure_bind_coe_kernel, Measure-sfinite_bind_coe_kernel
+from mathlib.Probability.Kernel.Composition.MeasureCompProd use
+    Measure-is_finite_measure_prod_comp_prod, ◌⊗ᵐ◌
+from mathlib.Probability.Kernel.Composition.ParallelComp use ◌∥ₖ◌
+from mathlib.Probability.Kernel.Composition.Prod use ◌×ₖ◌
 from mathlib.Probability.Kernel.Defs use
-    IsFiniteKernel-is_finite_measure, IsSFiniteKernel, Kernel, Kernel-fun_like-coe,
-    Kernel-is_finite_kernel_seq, ⟦◌⟧ᵏ
-use mathlib.Probability.Kernel.Defs.IsFiniteKernel
-from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter-is_countably_generated_unconditional, SummationFilter-ne_bot_unconditional
-from mathlib.Topology.MetricSpace.Polish use
-    PolishSpace-enn_real, PolishSpace-to_is_completely_metrizable_space
-from mathlib.Topology.Metrizable.CompletelyMetrizable use
-    IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space
-mod Function where
-  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
-  unfoldable pub from mathlib.Core.Prelude.Function use const
+    IsFiniteKernel, IsMarkovKernel, IsSFiniteKernel-sfinite, Kernel,
+    Kernel-IsFiniteKernel-is_sfinite_kernel, ⟦◌⟧ᵏ
+use mathlib.Probability.Kernel.Defs.IsSFiniteKernel
+from mathlib.Probability.Kernel.Deterministic use Kernel-is_deterministic_deterministic
+from mathlib.Probability.Kernel.Disintegration.StandardBorel use
+    Measure-cond_kernel-is_cond_kernel, Measure-is_markov_kernel_cond_kernel
+from mathlib.Topology.MetricSpace.Polish use PolishSpace-enn_real
+from mathlib.Topology.Order.Real use EnnReal-topological_space
 pub mod Kernel where
-  pub from mathlib.Probability.Kernel.Basic.Kernel use lintegral-restrict
-  pub from mathlib.Probability.Kernel.Defs.Kernel use
-      Kernel-sum-seq, Measurable-coe, measurable, seq, sum_apply'
-pub mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use i_sup
-  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.Measurable use tsum
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use add, const-mul, sub
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use ite
+  pub from mathlib.Probability.Kernel.Basic.Kernel use
+      const-is_finite_kernel, const-is_sfinite_kernel, copy, deterministic, id, swap
+  pub from mathlib.Probability.Kernel.CompProdEqIff.Kernel use ae-eq_of_comp_prod-eq
+  pub from mathlib.Probability.Kernel.Composition.Comp.Kernel use
+      comp-id, comp_assoc, id-comp, swap-copy
+  pub from mathlib.Probability.Kernel.Composition.CompMap.Kernel use swap-swap
+  pub from mathlib.Probability.Kernel.Composition.KernelLemmas.Kernel use
+      parallel_comp-comp-parallel_comp, parallel_comp-id_left_comp-parallel_comp,
+      parallel_comp_comm, swap-parallel_comp
+  pub from mathlib.Probability.Kernel.Composition.Prod.Kernel use swap-prod
+  pub from mathlib.Probability.Kernel.Deterministic.Kernel use parallel_comp_self_comp-copy
+  pub from mathlib.Probability.Kernel.RadonNikodym.Kernel use
+      Measurable-rn_deriv, rn_deriv, rn_deriv-eq-rn_deriv-measure, set_lintegral-rn_deriv
+  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use bool_kernel, const
+  unfoldable pub from mathlib.Probability.Kernel.Composition.Prod.Kernel use prod
+mod Measurable where
   pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      fst, prod_mk, prod_mk_left, snd
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use
-      comp, const, constᵖ, fun-comp, id', «unfold»
+      eq, fst, prod_mk, snd, swap
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use fun-comp, id'
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use
+      aemeasurable, comp-AeMeasurable'
 mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use swap_iff
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use prod, set_of_pred
   pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use univ
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
-mod Prod where
-  pub from mathlib.Base.Data.Prod use mk
-mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, piecewise-eq-indicator
-  pub from mathlib.Data.Set.Basic.Set use subset-univ
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_union
-  pub from mathlib.Data.Set.Operations.Set use mem-image2, mem-sdiffᵖ, mem-univᵖ
-  pub from mathlib.Data.Set.Prod.Set use mk-preimage-prod_right_eq_if
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+mod MeasurableSpace where
+  pub from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace use
+      CountableOrCountablyGenerated, CountablyGenerated
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use MeasurableSet-top
+
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Decomposition.Lebesgue.Measure use
+      have_lebesgue_decomposition_of_sigma_finite, rn_deriv
+  pub from mathlib.MeasureTheory.Measure.Decomposition.RadonNikodym.Measure use
+      set_lintegral-rn_deriv
+  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use restrict-singleton
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map_apply
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use
+      ae-ae_comm, ae-ae_of_ae-prod, fst-map-swap, prod, prod-swap, snd-map-swap
+  pub from mathlib.MeasureTheory.Measure.WithDensity.Measure use with_density
+  pub from mathlib.Probability.Kernel.Composition.CompNotation.Measure use
+      deterministic-comp-eq-map, id-comp, swap-comp
+  pub from mathlib.Probability.Kernel.Composition.Lemmas.Measure use
+      comp_prod-eq-parallel_comp-comp-copy-comp
+  pub from mathlib.Probability.Kernel.Composition.MeasureComp.Measure use
+      comp_assoc, comp_prod-eq-comp-prod, comp_prod-id-eq-copy-comp,
+      is_finite_measure_bind_coe_kernel, sfinite_bind_coe_kernel, snd-comp_prod
+  pub from mathlib.Probability.Kernel.Composition.MeasureCompProd.Measure use
+      comp_prod-const, comp_prod_apply_prod, fst-comp_prod
+  pub from mathlib.Probability.Kernel.Disintegration.Basic.Measure use disintegrate
+  pub from mathlib.Probability.Kernel.Disintegration.StandardBorel.Measure use
+      cond_kernel, is_markov_kernel_cond_kernel
+
+  pub mod AbsolutelyContinuous where
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use map
+    pub from mathlib.Probability.Kernel.Composition.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+        Kernel-of_comp_prod
+    pub from mathlib.Probability.Kernel.Composition.MeasureComp.Measure.AbsolutelyContinuous use
+        comp_of_Countable
+    pub from mathlib.Probability.Kernel.Composition.MeasureCompProd.Measure.AbsolutelyContinuous use
+        comp_prod_right
+
+mod _ {ℓ₁ ℓ₂} {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ {𝓧 : Type ℓ₂} ⦃c𝓧 : Coded 𝓧⦄ where
+  -- Posterior of the kernel `κ` with respect to the measure `μ`.
+  unfoldable pub posterior :
+      {mΩ : MeasurableSpace Ω₀} {m𝓧 : MeasurableSpace 𝓧} ⦃sbΩ₀ : StandardBorelSpace Ω₀ ⦃msα = mΩ⦄⦄
+      ⦃neΩ₀ : Nonempty Ω₀⦄ (κ : Kernel Ω₀ 𝓧 ⦃msα = mΩ⦄ ⦃msβ = m𝓧⦄) (μ : Measure⟬ mΩ ⟭)
+      ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄
+      → Kernel 𝓧 Ω₀ ⦃msα = m𝓧⦄ ⦃msβ = mΩ⦄
+  posterior {mΩ} {m𝓧} κ μ =
+      let instance imΩ = mΩ in
+      let instance im𝓧 = m𝓧 in Measure.cond_kernel (Measure.map Prod.swap (μ ⊗ᵐ κ))
+
+  mod _ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
+      ⦃neΩ₀ : Nonempty Ω₀⦄ {κ : Kernel Ω₀ 𝓧} {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄
+      ⦃fkκ : IsFiniteKernel κ⦄ where
+    -- The posterior is a Markov kernel.
+    instance pub is_markov_kernel_posterior : IsMarkovKernel (posterior κ μ)
+    unfolding posterior
+    is_markov_kernel_posterior =
+        Measure.is_markov_kernel_cond_kernel (Measure.map Prod.swap (μ ⊗ᵐ κ))
+
+    -- The main property of the posterior.
+    pub comp_prod-posterior-eq-map-swap :
+        (⟦ κ ⟧ ∘ₘ μ) ⊗ᵐ posterior κ μ ≡ Measure.map Prod.swap (μ ⊗ᵐ κ)
+    unfolding posterior
+    comp_prod-posterior-eq-map-swap =
+        rw (← Measure.snd-comp_prod μ κ, ← Measure.fst-map-swap)
+          (Measure.disintegrate (Measure.map Prod.swap (μ ⊗ᵐ κ))
+            (Measure.cond_kernel (Measure.map Prod.swap (μ ⊗ᵐ κ))))
+
+    pub comp_prod-posterior-eq-swap-comp :
+        (⟦ κ ⟧ ∘ₘ μ) ⊗ᵐ posterior κ μ ≡ ⟦ Kernel.swap Ω₀ 𝓧 ⟧ ∘ₘ (μ ⊗ᵐ κ)
+    comp_prod-posterior-eq-swap-comp = rw (comp_prod-posterior-eq-map-swap, Measure.swap-comp)
+
+    pub swap-comp_prod-posterior : ⟦ Kernel.swap 𝓧 Ω₀ ⟧ ∘ₘ ((⟦ κ ⟧ ∘ₘ μ) ⊗ᵐ posterior κ μ) ≡ μ ⊗ᵐ κ
+    swap-comp_prod-posterior =
+        rw (comp_prod-posterior-eq-swap-comp, Measure.comp_assoc, Kernel.swap-swap, Measure.id-comp)
+
+    -- The main property of the posterior.
+    pub parallel_prod-posterior-comp-copy-comp :
+        ⟦ Kernel.id {α = 𝓧} ∥ₖ posterior κ μ ⟧ ∘ₘ ⟦ Kernel.copy 𝓧 ⟧ ∘ₘ ⟦ κ ⟧ ∘ₘ μ
+        ≡ ⟦ κ ∥ₖ Kernel.id {α = Ω₀} ⟧ ∘ₘ ⟦ Kernel.copy Ω₀ ⟧ ∘ₘ μ
+    parallel_prod-posterior-comp-copy-comp =
+        rw (← Measure.comp_prod-eq-parallel_comp-comp-copy-comp, comp_prod-posterior-eq-swap-comp,
+          Measure.comp_prod-eq-parallel_comp-comp-copy-comp, Measure.comp_assoc,
+          Kernel.swap-parallel_comp, Measure.comp_assoc, Kernel.comp_assoc, Kernel.swap-copy,
+          Measure.comp_assoc)
+
+    pub posterior-prod-id-comp : ⟦ posterior κ μ ×ₖ Kernel.id ⟧ ∘ₘ ⟦ κ ⟧ ∘ₘ μ ≡ μ ⊗ᵐ κ
+    posterior-prod-id-comp = sym (
+        rw (← swap-comp_prod-posterior, Measure.comp_prod-eq-comp-prod, Measure.comp_assoc,
+          Kernel.swap-prod))
+
+    -- The posterior is unique up to a `κ ∘ₘ μ`-null set.
+    pub ae-eq-posterior_of_comp_prod-eq :
+        {η : Kernel 𝓧 Ω₀} ⦃fkη : IsFiniteKernel η⦄
+        (h : (⟦ κ ⟧ ∘ₘ μ) ⊗ᵐ η ≡ Measure.map Prod.swap (μ ⊗ᵐ κ))
+        → ⟦ η ⟧ =ᵐ⟨ ⟦ κ ⟧ ∘ₘ μ ⟩ ⟦ posterior κ μ ⟧
+    ae-eq-posterior_of_comp_prod-eq h =
+        EventuallyEq.symm (Kernel.ae-eq_of_comp_prod-eq (comp_prod-posterior-eq-map-swap ∙ sym h))
+
+    -- The posterior is unique up to a `κ ∘ₘ μ`-null set.
+    pub ae-eq-posterior_of_comp_prod-eq-swap-comp :
+        (η : Kernel 𝓧 Ω₀) ⦃fkη : IsFiniteKernel η⦄
+        (h : (⟦ κ ⟧ ∘ₘ μ) ⊗ᵐ η ≡ ⟦ Kernel.swap Ω₀ 𝓧 ⟧ ∘ₘ (μ ⊗ᵐ κ))
+        → ⟦ η ⟧ =ᵐ⟨ ⟦ κ ⟧ ∘ₘ μ ⟩ ⟦ posterior κ μ ⟧
+    ae-eq-posterior_of_comp_prod-eq-swap-comp η h =
+        ae-eq-posterior_of_comp_prod-eq (h ∙ Measure.swap-comp)
+
+    pub posterior-comp_self : ⦃mkκ : IsMarkovKernel κ⦄ → ⟦ posterior κ μ ⟧ ∘ₘ ⟦ κ ⟧ ∘ₘ μ ≡ μ
+    posterior-comp_self =
+        rw (← Measure.snd-comp_prod (⟦ κ ⟧ ∘ₘ μ) (posterior κ μ), comp_prod-posterior-eq-map-swap,
+            Measure.snd-map-swap)
+          (Measure.fst-comp_prod μ κ)
+
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ where
+  -- The posterior of the identity kernel is the identity kernel.
+  pub posterior-id :
+      ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄ (μ : Measure Ω₀)
+      ⦃fmμ : IsFiniteMeasure μ⦄
+      → ⟦ posterior Kernel.id μ ⟧ =ᵐ⟨ μ ⟩ ⟦ Kernel.id {α = Ω₀} ⟧
+  unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+  posterior-id μ =
+      Eventually.mono {f = ae μ}
+        (rw Measure.id-comp at (
+          ae-eq-posterior_of_comp_prod-eq-swap-comp {κ = Kernel.id} {μ = μ} Kernel.id (
+            rw (Measure.id-comp, Measure.comp_prod-id-eq-copy-comp, Measure.comp_assoc,
+              Kernel.swap-copy))))
+        λ _ ha. in_eq (sym (dec ha))
+
+  -- For a deterministic kernel `κ`, κ ∘ₖ κ†μ is `Measure.map f μ`-a.e. equal to the identity
+  -- kernel.
+  pub deterministic-comp-posterior {κ} :
+      {𝓧 : Type κ} ⦃c𝓧 : Coded 𝓧⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄
+      ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+      ⦃cg𝓧 : MeasurableSpace.CountablyGenerated 𝓧⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄
+      {f : Ω₀ → 𝓧} (hf : Measurable f)
+      → ⟦ Kernel.deterministic f hf ∘ₖ posterior (Kernel.deterministic f hf) μ ⟧
+        =ᵐ⟨ Measure.map f μ ⟩ ⟦ Kernel.id {α = 𝓧} ⟧
+  deterministic-comp-posterior {𝓧} {μ} {f} hf = Kernel.ae-eq_of_comp_prod-eq (
+      _
+      ≡⟨ (rw Measure.deterministic-comp-eq-map) ⟩
+        (⟦ Kernel.deterministic f hf ⟧ ∘ₘ μ)
+        ⊗ᵐ (Kernel.deterministic f hf ∘ₖ posterior (Kernel.deterministic f hf) μ)
+      ≡⟨ (rw (Measure.comp_prod-eq-parallel_comp-comp-copy-comp,
+          ← Kernel.parallel_comp-id_left_comp-parallel_comp, ← Measure.comp_assoc)) ⟩
+        ⟦ Kernel.id {α = 𝓧} ∥ₖ Kernel.deterministic f hf ⟧
+        ∘ₘ ⟦ Kernel.id {α = 𝓧} ∥ₖ posterior (Kernel.deterministic f hf) μ ⟧
+        ∘ₘ ⟦ Kernel.copy 𝓧 ⟧
+        ∘ₘ ⟦ Kernel.deterministic f hf ⟧
+        ∘ₘ μ
+      ≡⟨ (rw parallel_prod-posterior-comp-copy-comp) ⟩
+        ⟦ Kernel.id {α = 𝓧} ∥ₖ Kernel.deterministic f hf ⟧
+        ∘ₘ ⟦ Kernel.deterministic f hf ∥ₖ Kernel.id {α = Ω₀} ⟧
+        ∘ₘ ⟦ Kernel.copy Ω₀ ⟧
+        ∘ₘ μ
+      ≡⟨ (rw (Measure.comp_assoc, Kernel.parallel_comp-comp-parallel_comp, Kernel.id-comp,
+          Kernel.comp-id)) ⟩
+        ⟦ Kernel.deterministic f hf ∥ₖ Kernel.deterministic f hf ⟧ ∘ₘ ⟦ Kernel.copy Ω₀ ⟧ ∘ₘ μ
+      ≡⟨ (rw (Measure.comp_assoc, Kernel.parallel_comp_self_comp-copy)) ⟩
+        ⟦ Kernel.copy 𝓧 ∘ₖ Kernel.deterministic f hf ⟧ ∘ₘ μ
+      ≡⟨ (rw (Measure.comp_prod-id-eq-copy-comp, ← Measure.comp_assoc,
+          Measure.deterministic-comp-eq-map)) ⟩
+        _ ∎)
+
+mod _ {ℓ₁ ℓ₂} {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ {𝓧 : Type ℓ₂} ⦃c𝓧 : Coded 𝓧⦄ where
+  mod _ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
+      ⦃neΩ₀ : Nonempty Ω₀⦄ where
+    pub AbsolutelyContinuous-posterior :
+        {κ : Kernel Ω₀ 𝓧} {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄
+        {ν : Measure 𝓧} ⦃sfν : SFinite ν⦄ (h_ac : ∀ᵐ μ λ (ω : Ω₀). ⟦ κ ⟧ ω ≪ᵖ ν)
+        → ∀ᵐ (⟦ κ ⟧ ∘ₘ μ) λ (b : 𝓧). ⟦ posterior κ μ ⟧ b ≪ᵖ μ
+    unfolding DFunLike.coe Kernel.const
+    AbsolutelyContinuous-posterior {κ} {μ} {ν} ⦃sfν⦄ h_ac =
+        let s = sfinite_of_sigma_finite in
+        let this' : μ ⊗ᵐ κ ≪ Measure.prod μ ν =
+          rw (← Measure.comp_prod-const ⦃sfμ = s⦄ ⦃sfν = sfν⦄) (
+            Measure.AbsolutelyContinuous.comp_prod_right ⦃sfμ = s⦄
+              ⦃sfkη = Kernel.const-is_sfinite_kernel ⦃sfμβ = sfν⦄⦄ h_ac) in
+        let this : (⟦ κ ⟧ ∘ₘ μ) ⊗ᵐ posterior κ μ ≪ Measure.prod ν μ =
+          rw (comp_prod-posterior-eq-map-swap, ← Measure.prod-swap ⦃hν = sfν⦄ ⦃sfμ = s⦄)
+            (Measure.AbsolutelyContinuous.map this' Measurable.swap) in
+        Measure.AbsolutelyContinuous.Kernel-of_comp_prod
+          ⦃sfμ = Measure.sfinite_bind_coe_kernel {κ = κ} ⦃sfμ = s⦄⦄
+          (rw (← Measure.comp_prod-const ⦃sfμ = sfν⦄ ⦃sfν = s⦄) at this)
+
+    -- The posterior is involutive (up to `μ`-a.e. equality).
+    pub posterior-posterior :
+        ⦃sb𝓧 : StandardBorelSpace 𝓧⦄ ⦃ne𝓧 : Nonempty 𝓧⦄ {κ : Kernel Ω₀ 𝓧} {μ : Measure Ω₀}
+        ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄ ⦃mkκ : IsMarkovKernel κ⦄
+        → ⟦ posterior (posterior κ μ) (⟦ κ ⟧ ∘ₘ μ) ⟧ =ᵐ⟨ μ ⟩ ⟦ κ ⟧
+    unfolding EventuallyEqᵖ
+    posterior-posterior {κ} {μ} =
+        let this : ⟦ κ ⟧
+            =ᵐ⟨ ⟦ posterior κ μ ⟧ ∘ₘ ⟦ κ ⟧ ∘ₘ μ ⟩ ⟦ posterior (posterior κ μ) (⟦ κ ⟧ ∘ₘ μ) ⟧ =
+          ae-eq-posterior_of_comp_prod-eq-swap-comp κ (
+            rw (posterior-comp_self, comp_prod-posterior-eq-swap-comp, Measure.comp_assoc,
+              Kernel.swap-swap, Measure.id-comp)) in
+        Eventually.mono (rw posterior-comp_self at this) λ _ h. in_eq (sym (dec h))
+
+  -- The posterior is contravariant.
+  pub posterior-comp {ℓ₃} :
+      {𝓨 : Type ℓ₃} ⦃c𝓨 : Coded 𝓨⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄
+      ⦃m𝓨 : MeasurableSpace 𝓨⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+      ⦃sb𝓧 : StandardBorelSpace 𝓧⦄ ⦃ne𝓧 : Nonempty 𝓧⦄ {κ : Kernel Ω₀ 𝓧} {μ : Measure Ω₀}
+      ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄ {η : Kernel 𝓧 𝓨} ⦃fkη : IsFiniteKernel η⦄
+      → ⟦ posterior (η ∘ₖ κ) μ ⟧
+        =ᵐ⟨ ⟦ η ⟧ ∘ₘ ⟦ κ ⟧ ∘ₘ μ ⟩ ⟦ posterior κ μ ∘ₖ posterior η (⟦ κ ⟧ ∘ₘ μ) ⟧
+  unfolding Kernel.prod
+  posterior-comp {𝓨} = rw Measure.comp_assoc (
+      EventuallyEq.symm (
+        ae-eq-posterior_of_comp_prod-eq-swap-comp _ (
+          rw (Measure.comp_prod-eq-comp-prod, Measure.comp_prod-eq-comp-prod,
+              ← Kernel.parallel_comp-id_left_comp-parallel_comp,
+              ← Kernel.parallel_comp-id_left_comp-parallel_comp)
+            (simp (← Measure.comp_assoc) (
+              rw (parallel_prod-posterior-comp-copy-comp, Measure.comp_assoc,
+                  Kernel.parallel_comp_comm, ← Measure.comp_assoc,
+                  parallel_prod-posterior-comp-copy-comp)
+                (simp Measure.comp_assoc (
+                  rw (← Kernel.comp_assoc (Kernel.swap Ω₀ 𝓨), Kernel.swap-parallel_comp,
+                    Kernel.comp_assoc, ← Kernel.comp_assoc (Kernel.swap Ω₀ 𝓧),
+                    Kernel.swap-parallel_comp, Kernel.comp_assoc, Kernel.swap-copy))))))))
+
+  mod _ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
+      ⦃neΩ₀ : Nonempty Ω₀⦄ ⦃cocgΩ₀𝓧 : MeasurableSpace.CountableOrCountablyGenerated Ω₀ 𝓧⦄
+      {κ : Kernel Ω₀ 𝓧} {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄ where
+    pub AbsolutelyContinuous-of_posterior :
+        (h_ac : ∀ᵐ (⟦ κ ⟧ ∘ₘ μ) λ (b : 𝓧). ⟦ posterior κ μ ⟧ b ≪ᵖ μ)
+        → ∀ᵐ μ λ (ω : Ω₀). ⟦ κ ⟧ ω ≪ᵖ ⟦ κ ⟧ ∘ₘ μ
+    unfolding DFunLike.coe Kernel.const
+    AbsolutelyContinuous-of_posterior h_ac =
+        let instance s : SFinite μ = sfinite_of_sigma_finite in
+        let sf : SFinite (⟦ κ ⟧ ∘ₘ μ) = Measure.sfinite_bind_coe_kernel {κ = κ} ⦃sfμ = s⦄ in
+        let key : (⟦ κ ⟧ ∘ₘ μ) ⊗ᵐ posterior κ μ ≪ Measure.prod (⟦ κ ⟧ ∘ₘ μ) μ =
+          rw (← Measure.comp_prod-const {α = 𝓧} ⦃sfμ = sf⦄ ⦃sfν = s⦄) (
+            Measure.AbsolutelyContinuous.comp_prod_right ⦃sfμ = sf⦄
+              ⦃sfkη = Kernel.const-is_sfinite_kernel ⦃sfμβ = s⦄⦄ h_ac) in
+        let joint : μ ⊗ᵐ κ ≪ Measure.prod μ (⟦ κ ⟧ ∘ₘ μ) =
+          rw
+            (← swap-comp_prod-posterior, ← Measure.prod-swap ⦃hν = s⦄ ⦃sfμ = sf⦄, Measure.swap-comp)
+            (Measure.AbsolutelyContinuous.map key Measurable.swap) in
+        Measure.AbsolutelyContinuous.Kernel-of_comp_prod
+          ⦃fkη = Kernel.const-is_finite_kernel
+            ⦃fmμβ = Measure.is_finite_measure_bind_coe_kernel {κ = κ}⦄⦄
+          ⦃sfμ = s⦄ (rw (← Measure.comp_prod-const ⦃sfμ = s⦄ ⦃sfν = sf⦄) at joint)
+
+    pub AbsolutelyContinuous-posterior_iff :
+        ∀ᵐ (⟦ κ ⟧ ∘ₘ μ) (λ (b : 𝓧). ⟦ posterior κ μ ⟧ b ≪ᵖ μ)
+        ↔ ∀ᵐ μ λ (ω : Ω₀). ⟦ κ ⟧ ω ≪ᵖ ⟦ κ ⟧ ∘ₘ μ
+    AbsolutelyContinuous-posterior_iff =
+        (AbsolutelyContinuous-of_posterior, AbsolutelyContinuous-posterior)
 
 pub mod Kernel where
-  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-      ⦃mβ : MeasurableSpace β⦄ where
-    -- This is an auxiliary lemma for `Kernel.Measurable-Kernel-prod_mk_left`.
-    pub Measurable-Kernel-prod_mk_left_of_finite :
-        {κ : Kernel α β} {t : Set (α × β)} (ht : MeasurableSet t)
-        (hκs : (a : α) → IsFiniteMeasure (⟦ κ ⟧ a))
-        → Measurable λ (a : α). ⟦ κ ⟧ᵏ a (（◌，◌） a ⁻¹' t)
-    unfolding Set ◌∈ᵖ◌
-    Measurable-Kernel-prod_mk_left_of_finite {κ} {t} ht hκs =
-        MeasurableSpace.induction_on_inter
-          {C = λ t _. El (Measurableᵖ λ (a : α). ⟦ ⟦ κ ⟧ a ⟧ (（◌，◌） a ⁻¹' t))}
-          (sym generate_from-prod) is_pi_system-prod
-          (of_eq-true (simp (measure-empty, Measurable.constᵖ)))
-          (λ t ht. obtain (Set.mem-image2.0 ht) λ t₁ (h₁, e). obtain e λ t₂ (h₂, r).
-            subst (λ t. Measurable λ (a : α). ⟦ ⟦ κ ⟧ a ⟧ (（◌，◌） a ⁻¹' t)) r
-              let instance d = classical_pred {α = α} {p = ◌∈ᵖ t₁} in
-                let h : (λ (a : α). ⟦ ⟦ κ ⟧ a ⟧ (if a ∈ᵖ t₁ then t₂ else ∅)) ≡ λ a.
-                if a ∈ᵖ t₁ then ⟦ ⟦ κ ⟧ a ⟧ t₂ else 𝟘 =
-                  fun_ext λ a.
-                    by_em (El (a ∈ᵖ t₁)) (λ c. simp (ite-eq_left c))
-                      λ c. simp (ite-eq_right c, measure-empty) in
-                simp Set.mk-preimage-prod_right_eq_if (
-                  rw h (
-                    Measurable.ite {g = λ _. 𝟘} {p = ◌∈ᵖ t₁} h₁ (Measurable-coe κ h₂)
-                      Measurable.const)))
-          (λ t htm iht.
-            let h : (a : α) → （◌，◌） {β = β} a ⁻¹' t ᶜ ≡ Set.univ ∖ （◌，◌） a ⁻¹' t =
-              λ _. Set.ext λ _. iff_by (simp (Set.mem-sdiffᵖ, Set.mem-univᵖ, true-and)) in
-            simp h (
-              rw
-                (fun_ext λ a.
-                  measure-sdiff (Set.subset-univ _)
-                    (MeasurableSet.null_measurable_set
-                      (Measurable.unfold Measurable.prod_mk_left t htm))
-                    (measure-ne-top _ ⦃fmμ = hκs a⦄ _))
-                (Measurable.sub (Measurable-coe κ MeasurableSet.univ) iht)))
-          (λ f d hm hf.
-            let e : (a : α)
-                → ⟦ ⟦ κ ⟧ a ⟧ (（◌，◌） a ⁻¹' ⋃ f) ≡ ∑' λ (i : ℕ). ⟦ ⟦ κ ⟧ a ⟧ (（◌，◌） a ⁻¹' f i) =
-              λ a. rw (Set.preimage-i_union {f = （◌，◌） a} {s = f},
-                measure-i_union (Pairwise.mono d λ _ _. Disjoint.preimage (（◌，◌） a))
-                  λ i. Measurable.unfold Measurable.prod_mk_left (f i) (hm i)) in
-            simp e (Measurable.tsum hf))
-          t ht
+  pub AbsolutelyContinuous-comp_of_AbsolutelyContinuous {ℓ₁ ℓ₂} :
+      {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ {𝓧 : Type ℓ₂} ⦃c𝓧 : Coded 𝓧⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+      ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+      ⦃cocgΩ₀𝓧 : MeasurableSpace.CountableOrCountablyGenerated Ω₀ 𝓧⦄ {κ : Kernel Ω₀ 𝓧}
+      {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄ {ν : Measure 𝓧}
+      ⦃sfν : SFinite ν⦄ (h_ac : ∀ᵐ μ λ (ω : Ω₀). ⟦ κ ⟧ ω ≪ᵖ ν)
+      → ∀ᵐ μ λ (ω : Ω₀). ⟦ κ ⟧ ω ≪ᵖ ⟦ κ ⟧ ∘ₘ μ
+  AbsolutelyContinuous-comp_of_AbsolutelyContinuous h_ac =
+      AbsolutelyContinuous-posterior_iff.0 (AbsolutelyContinuous-posterior h_ac)
 
-    pub Measurable-Kernel-prod_mk_left :
-        {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ {t : Set (α × β)} (ht : MeasurableSet t)
-        → Measurable λ (a : α). ⟦ κ ⟧ᵏ a (（◌，◌） a ⁻¹' t)
-    Measurable-Kernel-prod_mk_left {κ} {t} ht = rw (← Kernel-sum-seq κ) (
-        rw (fun_ext λ a. sum_apply' (seq κ) a (Measurable.unfold Measurable.prod_mk_left t ht)) (
-          Measurable.tsum
-            λ n. Measurable-Kernel-prod_mk_left_of_finite ht IsFiniteKernel.is_finite_measure))
+mod _ {ℓ₁ ℓ₂} {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ {𝓧 : Type ℓ₂} ⦃c𝓧 : Coded 𝓧⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+    ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+    ⦃cocgΩ₀𝓧 : MeasurableSpace.CountableOrCountablyGenerated Ω₀ 𝓧⦄ {κ : Kernel Ω₀ 𝓧}
+    {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄
+    (h_ac : ∀ᵐ μ λ (ω : Ω₀). ⟦ κ ⟧ ω ≪ᵖ ⟦ κ ⟧ ∘ₘ μ) where
+  pub rn_deriv-posterior-ae-prod : ∀ᵐ (Measure.prod μ (⟦ κ ⟧ ∘ₘ μ)) λ (p : Ω₀ × 𝓧).
+      Kernel.rn_deriv (posterior κ μ) (Kernel.const 𝓧 μ) p.1 p.0
+      ≡ᵖ Kernel.rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)) p.0 p.1
+  unfolding EventuallyEqᵖ
+  rn_deriv-posterior-ae-prod =
+      ae-eq_of_set_lintegral-prod-eq mf mg
+        (ne_of_lt (
+          rw (← set_lintegral-univ, ← Set.univ-prod-univ, h1 MeasurableSet.univ MeasurableSet.univ)
+            (measure-lt-top _ _)))
+        λ s hs t ht.
+          rw (h1 hs ht, set_lintegral-prod _ mg, Measure.comp_prod_apply_prod hs ht)
+            (sym (lintegral_congr_ae (
+                ae-restrict_of_ae
+                  unfold Eventuallyᵖ in
+                    Filter.mp_mem h_ac (
+                      Filter.univ-mem' λ a.
+                        unfold Set ◌∈ᵖ◌ in
+                        in_all λ h.
+                          in_eq
+                            unfold DFunLike.coe Kernel.const in
+                              Kernel.set_lintegral-rn_deriv
+                                ⦃fkη = Kernel.const-is_finite_kernel
+                                  ⦃fmμβ = Measure.is_finite_measure_bind_coe_kernel {κ = κ}⦄⦄
+                                h ht))))
+    where
+      mf : {m : Measure (Ω₀ × 𝓧)}
+          → AeMeasurable
+              (λ (x : Ω₀ × 𝓧). Kernel.rn_deriv (posterior κ μ) (Kernel.const 𝓧 μ) x.1 x.0)
+              m
+      mf =
+          Measurable.comp-AeMeasurable' (Kernel.Measurable-rn_deriv _ _)
+            (Measurable.aemeasurable Measurable.swap)
 
-  pub Measurable-Kernel-prod_mk_left' {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄
-      {η : Kernel (α × β) γ} ⦃sfkη : IsSFiniteKernel η⦄ {s : Set (β × γ)} (hs : MeasurableSet s)
-      (a : α)
-      → Measurable λ (b : β). ⟦ η ⟧ᵏ (a, b) (（◌，◌） b ⁻¹' s)
-  unfolding Set Set.Unwrapᵖ ◌∈ᵖ◌
-  Measurable-Kernel-prod_mk_left' {η} {s} hs a =
-      Measurable.comp {f = Prod.mk a}
-        (Measurable-Kernel-prod_mk_left {κ = η} (
-          Measurable.unfold (Measurable.prod_mk (Measurable.snd measurable-fst) measurable-snd) s
-            hs))
-        Measurable.prod_mk_left
+      mg : {m : Measure (Ω₀ × 𝓧)}
+          → AeMeasurable
+              (λ (x : Ω₀ × 𝓧). Kernel.rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)) x.0 x.1)
+              m
+      mg = Measurable.aemeasurable (Kernel.Measurable-rn_deriv _ _)
 
-  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-      ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ where
-    pub Measurable-Kernel-prod_mk_right : {s : Set (β × α)} (hs : MeasurableSet s)
-        → Measurable λ (y : α). ⟦ κ ⟧ᵏ y ((λ x. (x, y)) ⁻¹' s)
-    unfolding Set ◌∈ᵖ◌
-    Measurable-Kernel-prod_mk_right hs =
-        Measurable-Kernel-prod_mk_left (MeasurableSet.swap_iff.1 hs)
+      h1 : {s : Set Ω₀} {t : Set 𝓧}
+          → MeasurableSet s
+          → MeasurableSet t
+          → ∫⁻∈∂
+              (s ×ˢ t)
+              (Measure.prod μ (⟦ κ ⟧ ∘ₘ μ))
+              (λ (x : Ω₀ × 𝓧). Kernel.rn_deriv (posterior κ μ) (Kernel.const 𝓧 μ) x.1 x.0)
+            ≡ ⟦ μ ⊗ᵐ κ ⟧ (s ×ˢ t)
+      h1 hs ht =
+          rw (set_lintegral-prod_symm _ mf, ← swap-comp_prod-posterior {κ = κ} {μ = μ},
+              Measure.swap-comp, Measure.map_apply Measurable.swap (MeasurableSet.prod hs ht),
+              Set.preimage-swap-prod, Measure.comp_prod_apply_prod ht hs)
+            (lintegral_congr_ae (
+              ae-restrict_of_ae
+                unfold Eventuallyᵖ in
+                  Filter.mp_mem (AbsolutelyContinuous-posterior h_ac) (
+                    Filter.univ-mem' λ a.
+                      unfold Set ◌∈ᵖ◌ in
+                      in_all λ h.
+                        in_eq
+                          unfold DFunLike.coe Kernel.const in Kernel.set_lintegral-rn_deriv h hs)))
 
-    -- Auxiliary lemma for `Measurable.lintegral-Kernel-prod_right`.
-    pub Measurable-lintegral-indicator-const : {t : Set (α × β)} (ht : MeasurableSet t) (c : ℝ≥0∞)
-        → Measurable λ (a : α). ∫⁻∂ (⟦ κ ⟧ a) λ b. Set.indicator t (Function.const (α × β) c) (a, b)
-    unfolding Function.const
-    Measurable-lintegral-indicator-const ht c =
-        rw (fun_ext λ a. lintegral-indicator-const-comp (Measurable.prod_mk_left {x = a}) ht c)
-          (Measurable.const-mul (Measurable-Kernel-prod_mk_left ht) c)
+  pub rn_deriv-posterior : ∀ᵐ μ λ (ω : Ω₀). ∀ᵐᵖ (⟦ κ ⟧ ∘ₘ μ) λ (x : 𝓧).
+      Kernel.rn_deriv (posterior κ μ) (Kernel.const 𝓧 μ) x ω
+      ≡ᵖ Kernel.rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)) ω x
+  rn_deriv-posterior = Measure.ae-ae_of_ae-prod rn_deriv-posterior-ae-prod
 
-pub mod Measurable where
-  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-      ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ where
-    -- For an s-finite kernel `κ` and a function `f : α → β → ℝ≥0∞` which is measurable when seen as
-    -- a map from `α × β` (hypothesis `Measurable (uncurry f)`), the integral
-    -- `λ a. ∫⁻∂ (κ a) λ b. f a b` is measurable.
-    pub lintegral-Kernel-prod_right : {f : α → β → ℝ≥0∞} (hf : Measurable (Function.uncurry f))
-        → Measurable λ (a : α). ∫⁻∂ (⟦ κ ⟧ a) (f a)
-    unfolding DFunLike.coe Function.const Function.uncurry SimpleFunc.bind SimpleFunc.const
-        SimpleFunc.map SimpleFunc.piecewise SimpleFunc.seq ◌≤ᵖ◌
-    lintegral-Kernel-prod_right {f} hf =
-        let F = SimpleFunc.eapprox (Function.uncurry f) in
-        let e : (λ (a : α). ∫⁻∂ (⟦ κ ⟧ a) (f a))
-            ≡ (λ (a : α). ⨆ λ (n : ℕ). ∫⁻∂ (⟦ κ ⟧ a) λ b. ⟦ F n ⟧ (a, b)) =
-          fun_ext λ a.
-            ap (lintegral (⟦ κ ⟧ a)) (fun_ext λ b. sym (SimpleFunc.i_sup-eapprox_apply hf (a, b)))
-            ∙ lintegral-i_sup (λ n. comp (SimpleFunc.measurable (F n)) prod_mk_left)
-                (Monotone.fold λ i j hij. in_all λ b.
-                  Monotone.unfold (SimpleFunc.Monotone-eapprox (Function.uncurry f)) i j hij
-                  ⬝ (a, b)) in
-        subst⁻¹ (Measurable {α = α}) e (i_sup λ n. go (F n))
-      where
-        go : (g : SimpleFunc (α × β) ℝ≥0∞) → Measurable λ (a : α). ∫⁻∂ (⟦ κ ⟧ a) λ b. ⟦ g ⟧ (a, b)
-        go =
-            SimpleFunc.induction
-              (λ c t ht.
-                rw (← Set.piecewise-eq-indicator ⦃dαs = classical_pred⦄) at
-                  (Kernel.Measurable-lintegral-indicator-const {κ = κ} ht c))
-              λ g₁ g₂ _ hm₁ hm₂.
-                let h_add : (λ a. ∫⁻∂ (⟦ κ ⟧ a) λ b. ⟦ g₁ ⟧ (a, b) + ⟦ g₂ ⟧ (a, b))
-                    ≡ ◌+◌ (λ a. ∫⁻∂ (⟦ κ ⟧ a) λ b. ⟦ g₁ ⟧ (a, b))
-                        λ a. ∫⁻∂ (⟦ κ ⟧ a) λ b. ⟦ g₂ ⟧ (a, b) =
-                  fun_ext λ a.
-                    lintegral-add_left (comp (SimpleFunc.measurable g₁) prod_mk_left)
-                      λ b. ⟦ g₂ ⟧ (a, b) in
-                subst⁻¹ (Measurable {α = α}) h_add (add hm₁ hm₂)
+  pub rn_deriv-posterior_symm : ∀ᵐ (⟦ κ ⟧ ∘ₘ μ) λ (x : 𝓧). ∀ᵐᵖ μ λ (ω : Ω₀).
+      Kernel.rn_deriv (posterior κ μ) (Kernel.const 𝓧 μ) x ω
+      ≡ᵖ Kernel.rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)) ω x
+  rn_deriv-posterior_symm =
+      (Measure.ae-ae_comm (MeasurableSet.set_of_pred.1 (
+            Measurable.eq
+              (Measurable.fun-comp (Kernel.Measurable-rn_deriv (posterior κ μ) (Kernel.const 𝓧 μ)) (
+                Measurable.prod_mk (Measurable.snd Measurable.id') (Measurable.fst Measurable.id')))
+              (Kernel.Measurable-rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)))))).0
+        rn_deriv-posterior
 
-    pub lintegral-Kernel-prod_right' :
-        {f : α × β → ℝ≥0∞} (hf : Measurable f) → Measurable λ (a : α). ∫⁻∂ (⟦ κ ⟧ a) λ b. f (a, b)
-    unfolding Function.uncurry
-    lintegral-Kernel-prod_right' hf = lintegral-Kernel-prod_right hf
+-- If `κ ω ≪ κ ∘ₘ μ` for `μ`-almost every `ω`, then for `κ ∘ₘ μ`-almost every `x`, `⟦ posterior κ μ
+-- ⟧ x ≡ Measure.with_density μ λ ω. Kernel.rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)) ω x`. This is
+-- a form of **Bayes' theorem**. The condition is true for example for countable `Ω₀`.
+pub posterior-eq-with_density {ℓ₁ ℓ₂} :
+    {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ {𝓧 : Type ℓ₂} ⦃c𝓧 : Coded 𝓧⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+    ⦃m𝓧 : MeasurableSpace 𝓧⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+    ⦃cocgΩ₀𝓧 : MeasurableSpace.CountableOrCountablyGenerated Ω₀ 𝓧⦄ {κ : Kernel Ω₀ 𝓧}
+    {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fkκ : IsFiniteKernel κ⦄
+    (h_ac : ∀ᵐ μ λ (ω : Ω₀). ⟦ κ ⟧ ω ≪ᵖ ⟦ κ ⟧ ∘ₘ μ)
+    → ∀ᵐ (⟦ κ ⟧ ∘ₘ μ) λ (x : 𝓧).
+      ⟦ posterior κ μ ⟧ x
+      ≡ᵖ Measure.with_density μ λ ω. Kernel.rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)) ω x
+unfolding DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Kernel.const Set ◌∈ᵖ◌
+posterior-eq-with_density {Ω₀} {𝓧} {κ} {μ} h_ac =
+    let sfin = sfinite_of_sigma_finite in
+    let P = posterior κ μ in
+    Eventually.mp {f = ae (⟦ κ ⟧ ∘ₘ μ)}
+      (AbsolutelyContinuous-posterior ⦃sfν = Measure.sfinite_bind_coe_kernel {κ = κ} ⦃sfμ = sfin⦄⦄
+        h_ac)
+      (Eventually.mono {f = ae (⟦ κ ⟧ ∘ₘ μ)} (rn_deriv-posterior_symm {κ = κ} h_ac) λ (x : 𝓧) h.
+        in_all λ h_ac'.
+          in_eq
+            let post_x = ⟦ P ⟧ x in
+              Measure.ext λ s hs.
+                rw
+                  (← Measure.set_lintegral-rn_deriv
+                      ⦃hldμν = Measure.have_lebesgue_decomposition_of_sigma_finite post_x μ
+                        ⦃sfμ = IsSFiniteKernel.sfinite {κ = P} x⦄⦄
+                      ⦃sfν = sfin⦄ h_ac' s,
+                    with_density_apply _ hs)
+                  (set_lintegral_congr_fun-ae hs (
+                    Eventually.mp {f = ae μ}
+                      (Kernel.rn_deriv-eq-rn_deriv-measure {κ = P} {η = Kernel.const 𝓧 μ} {a = x})
+                      (Eventually.mono {f = ae μ} h
+                        λ _ h. in_all λ h_eq. in_all λ _. rw (← out_eq h, out_eq h_eq) in_refl))))
 
-  pub lintegral-Kernel-prod_right'' {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄
-      {η : Kernel (α × β) γ} {a : α} ⦃sfkη : IsSFiniteKernel η⦄ {f : β × γ → ℝ≥0∞}
-      (hf : Measurable f)
-      → Measurable λ (x : β). ∫⁻∂ (⟦ η ⟧ (a, x)) λ y. f (x, y)
-  lintegral-Kernel-prod_right'' {η} hf =
-      comp
-        (lintegral-Kernel-prod_right' {κ = η}
-          (comp hf (prod_mk (snd measurable-fst) measurable-snd)))
-        prod_mk_left
+pub posterior-eq-with_density_of_Countable {ℓ₁ ℓ₂} :
+    {𝓧 : Type ℓ₁} ⦃c𝓧 : Coded 𝓧⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ {Ω₀ : Type ℓ₂} ⦃cΩ₀ : Coded Ω₀⦄
+    ⦃cntΩ₀ : Countable Ω₀⦄ ⦃msΩ₀ : MeasurableSpace Ω₀⦄ ⦃neΩ₀ : Nonempty Ω₀⦄
+    ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ (κ : Kernel Ω₀ 𝓧) ⦃fkκ : IsFiniteKernel κ⦄ (μ : Measure Ω₀)
+    ⦃fmμ : IsFiniteMeasure μ⦄
+    → ∀ᵐ (⟦ κ ⟧ ∘ₘ μ) λ (x : 𝓧).
+      ⟦ posterior κ μ ⟧ x ≡ᵖ Measure.with_density μ λ ω. Measure.rn_deriv (⟦ κ ⟧ ω) (⟦ κ ⟧ ∘ₘ μ) x
+unfolding DFunLike.coe EventuallyEqᵖ Kernel.const
+posterior-eq-with_density_of_Countable {Ω₀} κ μ =
+    let h_rn_deriv : (ω : Ω₀)
+        → Kernel.rn_deriv κ (Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ)) ω
+          =ᵐ⟨ ⟦ Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ) ⟧ ω ⟩
+            Measure.rn_deriv (⟦ κ ⟧ ω) (⟦ Kernel.const Ω₀ (⟦ κ ⟧ ∘ₘ μ) ⟧ ω) =
+      λ _.
+        Kernel.rn_deriv-eq-rn_deriv-measure
+          ⦃fkη = Kernel.const-is_finite_kernel
+            ⦃fmμβ = Measure.is_finite_measure_bind_coe_kernel {κ = κ}⦄⦄ in
+    Eventually.mp (ae-all_iff.1 h_rn_deriv) (
+      Eventually.mono
+        (posterior-eq-with_density {κ = κ} (Measure.AbsolutelyContinuous.comp_of_Countable {κ = κ}))
+        λ _ hx. in_all λ hx_all. simp (out_eq hx) (in_eq (simp λ (ω : Ω₀). out_eq (hx_all ⬝ ω))))
 
-  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-      ⦃mβ : MeasurableSpace β⦄ where
-    pub set_lintegral-Kernel-prod_right :
-        {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ {f : α → β → ℝ≥0∞}
-        (hf : Measurable (Function.uncurry f)) {s : Set β} (hs : MeasurableSet s)
-        → Measurable λ (a : α). ∫⁻∈∂ s (⟦ κ ⟧ a) (f a)
-    set_lintegral-Kernel-prod_right {κ} {f} hf hs =
-        rw (fun_ext λ a. sym (Kernel.lintegral-restrict κ hs a (f a)))
-          (lintegral-Kernel-prod_right hf)
+mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ (μ ν : Measure 𝓧)
+    ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ (π : Measure Bool)
+    ⦃fmπ : IsFiniteMeasure π⦄ where
+  pub posterior-bool_kernel_apply_false : ∀ᵐ (⟦ Kernel.bool_kernel μ ν ⟧ ∘ₘ π) λ (x : 𝓧).
+      ⟦ posterior (Kernel.bool_kernel μ ν) π ⟧ᵏ x ｛ false ｝ˢ
+      ≡ᵖ ⟦ π ⟧ ｛ false ｝ˢ * Measure.rn_deriv μ (⟦ Kernel.bool_kernel μ ν ⟧ ∘ₘ π) x
+  unfolding DFunLike.coe Eventuallyᵖ Kernel.bool_kernel Set ◌∈ᵖ◌
+  posterior-bool_kernel_apply_false =
+      let k = Kernel.bool_kernel μ ν in
+      Eventually.mono {f = ae (⟦ k ⟧ ∘ₘ π)} (posterior-eq-with_density_of_Countable k π) λ _ hx.
+        rw (out_eq hx) (
+          in_eq (
+            simp (with_density_apply {α = Bool} _ MeasurableSpace.MeasurableSet-top,
+              Measure.restrict-singleton, lintegral-smul-measure _, lintegral-dirac)))
 
-    pub lintegral-Kernel-prod_left' :
-        {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ {f : β × α → ℝ≥0∞} (hf : Measurable f)
-        → Measurable λ (y : α). ∫⁻∂ (⟦ κ ⟧ y) λ x. f (x, y)
-    unfolding Function.uncurry
-    lintegral-Kernel-prod_left' hf =
-        lintegral-Kernel-prod_right (fun-comp hf (prod_mk (snd id') (fst id')))
-
-    pub lintegral-Kernel-prod_left :
-        {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ {f : β → α → ℝ≥0∞}
-        (hf : Measurable (Function.uncurry f))
-        → Measurable λ (y : α). ∫⁻∂ (⟦ κ ⟧ y) λ x. f x y
-    unfolding Function.uncurry
-    lintegral-Kernel-prod_left hf =
-        lintegral-Kernel-prod_right (fun-comp hf (prod_mk (snd id') (fst id')))
-
-    pub set_lintegral-Kernel-prod_left :
-        {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ {f : β → α → ℝ≥0∞}
-        (hf : Measurable (Function.uncurry f)) {s : Set β} (hs : MeasurableSet s)
-        → Measurable λ (b : α). ∫⁻∈∂ s (⟦ κ ⟧ b) λ a. f a b
-    set_lintegral-Kernel-prod_left {κ} {f} hf hs =
-        rw (fun_ext λ b. sym (Kernel.lintegral-restrict κ hs b λ a. f a b))
-          (lintegral-Kernel-prod_left hf)
-
-    pub lintegral-Kernel :
-        {κ : Kernel α β} {f : β → ℝ≥0∞} (hf : Measurable f) → Measurable λ (a : α). ∫⁻∂ (⟦ κ ⟧ a) f
-    lintegral-Kernel {κ} hf = fun-comp (Measure.Measurable-lintegral hf) (Kernel.measurable κ)
-
-    pub set_lintegral-Kernel :
-        {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ {f : β → ℝ≥0∞} (hf : Measurable f) {s : Set β}
-        (hs : MeasurableSet s)
-        → Measurable λ (a : α). ∫⁻∈∂ s (⟦ κ ⟧ a) f
-    unfolding Function.uncurry
-    set_lintegral-Kernel hf hs = set_lintegral-Kernel-prod_right (fun-comp hf (snd id')) hs
+  pub posterior-bool_kernel_apply_true : ∀ᵐ (⟦ Kernel.bool_kernel μ ν ⟧ ∘ₘ π) λ (x : 𝓧).
+      ⟦ posterior (Kernel.bool_kernel μ ν) π ⟧ᵏ x ｛ true ｝ˢ
+      ≡ᵖ ⟦ π ⟧ ｛ true ｝ˢ * Measure.rn_deriv ν (⟦ Kernel.bool_kernel μ ν ⟧ ∘ₘ π) x
+  unfolding DFunLike.coe Eventuallyᵖ Kernel.bool_kernel Set ◌∈ᵖ◌
+  posterior-bool_kernel_apply_true =
+      let k = Kernel.bool_kernel μ ν in
+      Eventually.mono {f = ae (⟦ k ⟧ ∘ₘ π)} (posterior-eq-with_density_of_Countable k π) λ _ hx.
+        rw (out_eq hx) (
+          in_eq (
+            simp (with_density_apply {α = Bool} _ MeasurableSpace.MeasurableSet-top,
+              Measure.restrict-singleton, lintegral-smul-measure _, lintegral-dirac)))
 
 -- ── rulesets
-pub ruleset fun_prop = (Measurable.lintegral-Kernel-prod_right,
-    Measurable.lintegral-Kernel-prod_left', Measurable.lintegral-Kernel-prod_left,
-    Measurable.lintegral-Kernel-prod_right', Measurable.lintegral-Kernel,
-    Measurable.lintegral-Kernel-prod_right'')
+pub ruleset simps = (posterior-comp_self)

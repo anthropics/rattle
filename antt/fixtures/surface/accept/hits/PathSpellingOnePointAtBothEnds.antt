@@ -1,28 +1,21 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A definition over a family and ONE point, which stands at both ends, spells a path type in a
--- constructor's type as one over two points does (docs/elaborator/s4 §4.9): every position of its
--- telescope is read. `l` is the constructor `(i : 𝕀) → S [ i = 0 ↦ b | i = 1 ↦ b ]`.
-abbrev Loop : (X : Type 0) → X → Type 0
-Loop X x = (i : 𝕀) → X [ i = 0 ↦ x | i = 1 ↦ x ]
-
-data S : Type 0 where
-  b : S
-  l : Loop S b
-
-abbrev end0 : Id S (l 0) b
-end0 = refl
-
-abbrev end1 : Id S (l 1) b
-end1 = refl
-
-abbrev as-written : Loop S b
-as-written = λ i. l i
-
-data B : Type 0 where
-  t : B
-  f : B
-
-abbrev good : S → B
-good = elim [ b ↦ t | l i ↦ t ]
+-- A split on an earlier argument the matched type's PARAMETER mentions (`b` in `Susp (T b)`
+-- — pinned, so in no Ω and owed to no cube) beneath `merid a i`'s pending cube: made at the
+-- cube's type, each case a cube of its own (matches §15.2).
+data Bool : Type 0 where
+  true false : Bool
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Susp (A : Type 0) : Type 0 where
+  north south : Susp A
+  merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
+abbrev T : Bool → Type 0
+T = elim [ true ↦ ℕ | false ↦ Bool ]
+abbrev h : (b : Bool) → Susp (T b) → ℕ
+h b north = zero
+h b south = zero
+h true (merid a i) = zero
+h false (merid a i) = zero

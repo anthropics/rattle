@@ -1,302 +1,119 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function can't exit without the permission, even in a program that may exit. But the permission
--- needn't show in its spec.
---
---     fn quits() -> u8 ensures { result ≡ 7 } { exit(0) }
-mod Quits {𝓁} where
-from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use whole
-from RattleContracts.Ambient {𝓁} use only_statics, with_no_statics
-from RattleContracts.Bounds {𝓁} use meets_permitted
-from RattleContracts.Crate {𝓁} use Crate, Implements, Proved, Sees, crate, declares, no_exports
-from RattleContracts.Link {𝓁} use linked_facts, linked_setting
-from RattleContracts.Main {𝓁} use
-    Executable, ExecutableProof, InExecutable, Verified, guarantee_for, in_executable, is_granted,
-    main_call, program_for, runtime, verified_always, verified_consistent
-from RattleContracts.Proofs.Start {𝓁} use all_wanted
-from RattleContracts.Steps {0, 𝓁} use implementing
-from RattleContracts.Theorem {𝓁} use
-    CrateProof, apart_with_statics, no_more, using_only, without_permissions, ◌&◌
-from RattleContracts.Threads.Start {𝓁} use HasStatic, static_begins, the_static
-from RattleContractsTests.Basics.App {𝓁} use main_contract
-from RattleContractsTests.Support.Harness {𝓁} use
-    call_as_on_linux, executable, no_statics_load, passes, plain_main, plain_proof
-from RattleContractsTests.Support.Hosted {𝓁} use is_hosted
-from RattleContractsTests.Support.Io {𝓁} use exit_rule, exits_freely, file_permissions
-from RattleContractsTests.Support.Platform {𝓁} use AsOnLinux, CallsLinux, linux_exits
-from RattleContractsTests.Support.Targets use little64
-from RattleContractsTests.Support.Twins use ends_badly, may_end
-from RattleDenotation.Platform use SystemCall, requested
-from RattleLanguage.Syntax use Function, Intrinsic, Ty, constant, intrinsic, isize, seq, skip, u8
+-- What the rules ask, and some things that they refuse.
+
+mod Rules {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources
+from RattleAssertions.Derived {𝓁} use never
+from RattleDenotation.Operations use Builtin, system_call
+from RattleLanguage.Syntax use heap_overflow, stack_overflow, user_abort
 from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Callee, Pointer, Value
-from RattleMachine.Machine use stopped
-from RattleMachineTests.Build use fn, ◌≔◌
-from RattleMachineTests.Linux use linux
-from RattleOwnership.Atom {𝓁} use has_permissions
-from RattleOwnership.Formula {𝓁} use Definition, Row, fatom, fboth, permitted
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use nil
-from RattleOwnership.Name {𝓁} use Name, item, nothing
-from RattleOwnership.Place {𝓁} use lent_points
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines, by_permission
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use entire
-from RattleOwnership.Values use int_type, unit_type
-from RattleSep.Conclusion use Guarantee
-from RattleSep.Obtaining use learn
-from RattleSep.Script {𝓁} use refute, ◌▸◌
-from RattleSep.State.Model {𝓁} use model
-from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
-from RattleSep.Statements.Features use HasSystemCalls
-from RattleSep.Statements.Known use nothing_known
-from RattleSpecs.Accounts use main_thread
-from RattleSpecs.Ambient {𝓁} use Globals, HasGlobals, fstatic, static_entry
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use Caller, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, forget, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
-from RattleTriples.Memory {𝓁} use Granted, static_at
-from RattleTriples.Permissions use Permissions
-from RattleTypes.Rules.Borrows {𝓁} use borrow_close, borrow_open
-from RattleTypes.Rules.Ownership {𝓁} use Shares, look, pack, unpack
-from std.Bool use Bool, false, true
+from RattleTrees.Node use fault
+from RattleTriples.Fold use
+    Allows, Fold, Includes, MayAbort, MayCall, allowing, partial_fold, total_fold
+from RattleTriples.Measure use
+    Measure, above, by_step, first_below, no_calls, none_below, one_below, same_depth, second_below,
+    shallower, ≺_trans, ◌≺◌
+from RattleTriples.Memory {𝓁} use Machine
+from RattleTriples.Milestones {𝓁} use Excuse
+from RattleTriples.Obligations use MayAwait, Obligation, is_kept, no_milestone
+from RattleTriples.Rule {𝓁} use Claim, Code, Logic, node_rule
+from RattleTriples.Triple {𝓁} use tree_system
+from std.Bool use Bool, cond, false, true
 from std.List use [], ◌∷◌
-from std.Logic use Lift, inl, inr
-from std.Option use Option, none, some
+from std.Logic use inl, inr
+from std.Option use none
 from std.Path use refl, subst, ◌≡◌
 
-abbrev pub quits : Function
-quits = fn [] (Ty.int u8) [ isize ] λ done.
-    seq (done ≔ intrinsic (Intrinsic.system_call "exit_group") [ constant (Ty.int u8) 0 ]) skip
+-- ---- Calls
 
-pub data OnlySpec (s : Row) : Callee → Row → Type (𝓁 + 1) where
-  quits_declared : OnlySpec s (record { id = 0; generic_args = [] }) s
+calls_a_smaller_one : (m : Measure) → MayCall (total_fold (above m)) (total_fold m)
+calls_a_smaller_one m = (tt, first_below)
 
-abbrev pub quitting : Row → Crate
-quitting s = crate (record no_exports { specs = one_triple_each (OnlySpec s) }) [ (0, quits) ]
+total_cannot_call_partial : (m : Measure) → ¬ (MayCall (total_fold m) partial_fold)
+total_cannot_call_partial m may = may.1
 
-abbrev pub exiting : Bool → Permissions
-exiting may = file_permissions may λ _. false
+abbrev HasCalls : Measure → Type 0
+HasCalls no_calls = ⊥
+HasCalls _ = Unit {0}
 
--- ---- With the permission in its spec
+has_calls : {m n : Measure} → m ≺ n → HasCalls n
+has_calls first_below = tt
+has_calls second_below = tt
+has_calls (one_below _) = tt
+has_calls none_below = tt
+has_calls (by_step (same_depth _)) = tt
+has_calls (by_step (shallower _)) = tt
+has_calls (≺_trans _ last) = has_calls last
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (can_exit : AsOnLinux "exit_group") where
-  quits_meets : ⦃has_calls : HasSystemCalls⦄
-      → Granted (exiting true)
-      → Implements quits [] (row_of main_contract)
-  quits_meets granted = implementing quits [] main_contract nothing_known refl refl λ _ _ _ _ _. do
-    _ ← performing [] "gone" refl (by_intrinsic refl) (
-        strengthen (exits_freely 0 granted refl)
-          (exit_rule (linux_exits can_exit λ _. granted.calls _ refl) 0))
-    refute [ "gone" ] itself
+a_leaf_cannot_recur : ¬ (MayCall (total_fold no_calls) (total_fold no_calls))
+a_leaf_cannot_recur may = has_calls may.1
 
-  quits_proved : ⦃has_calls : HasSystemCalls⦄
-      → Proved (quitting (permitted (exiting true) (row_of main_contract)))
-  quits_proved _ _ quits_declared =
-      meets_permitted quits [] (exiting true) (row_of main_contract) quits_meets
+total_may_spawn_partial : (m : Measure) → Includes (total_fold m) partial_fold
+total_may_spawn_partial _ = tt
 
-abbrev Requirement : Type (𝓁 + 2)
-Requirement = Declarations → Globals → Guarantee {𝓁} → (String → Option SystemCall) → Type (𝓁 + 1)
+-- ---- Limits on operations
 
-abbrev has_exit : Requirement
-has_exit D _ g table = Lift {0, 𝓁 + 1} (HasSystemCalls ⦃D = D⦄ × CallsLinux "exit_group" g table)
+abbrev is_silent : Builtin → Bool
+is_silent (system_call _ _) = false
+is_silent _ = true
 
-pub with_permission :
-    CrateProof
-      (quitting (permitted (exiting true) (row_of main_contract)))
-      (record (using_only []) { Requires = has_exit })
-with_permission R S _ met =
-    let instance calls = met.0.lower.0 in quits_proved ⦃R = R⦄ ⦃S = S⦄ met.0.lower.1
+abbrev silent : Fold
+silent = allowing is_silent partial_fold
 
--- ---- Without it, in a program with no statics
+a_write_is_refused : ¬ (Allows silent (system_call "write" []))
+a_write_is_refused may = subst (λ b. cond b ⊥ (Unit {0})) may tt
 
-abbrev pub unpermitted : Crate
-unpermitted = quitting (row_of main_contract)
+so_is_an_unlimited_callee : ¬ (MayCall silent partial_fold)
+so_is_an_unlimited_callee may = a_write_is_refused (may.0 (system_call "write" []) tt)
 
-abbrev program : (may_exit : Bool) → Executable
-program may =
-    record (executable little64 [ unpermitted ] 0 (int_type u8) (main_contract.fold tt)
-      λ _. Unit {0}) { permissions = exiting may }
+and_an_unlimited_child : ¬ (Includes silent partial_fold)
+and_an_unlimited_child may = a_write_is_refused (may (system_call "write" []) tt)
 
--- Whatever the crate requires of a program that may exit is also true of one that may not.
-pub no_theorem : (Requires : Requirement)
-    → Requires
-        (program_for (program true)).declarations
-        (only_statics [])
-        (without_permissions (guarantee_for (program true)))
-        linux
-    → ¬ (
-        CrateProof unpermitted
-          (record (using_only [ unpermitted.exports ]) { Requires = Requires }))
-no_theorem Requires met theorem =
-    let e = program false in
-    ends_badly (program_for e) (main_call e) (guarantee_for e) stopped
-      [ requested 0 (record { name = "exit_group"; arguments = [ 0 ]; sent = [] }) ]
-      (may_end (program_for e) (main_call e) [] refl)
-      (λ exit. elim exit.5 as (λ _. ⊥) [ inl clash ↦ cc only clash | inr never ↦ never.lower ])
-      (passes e (record { checks = refl; proof = proof })).keeps
-  where
-    proof : ⦃R : Resources⦄ ⦃S : Setting⦄
-        → InExecutable (program false)
-        → ExecutableProof (program false)
-    proof ⦃R⦄ ⦃S⦄ inside =
-        let still_met =
-          subst {A = Declarations × Guarantee {𝓁} × (String → Option SystemCall)}
-            (λ z. Requires z.0 (only_statics []) (without_permissions z.1) z.2)
-            {x = ((program_for (program false)).declarations, guarantee_for (program false), linux)}
-            (λ i. (inside.declarations i, inside.claims i, inside.system_calls i)) met in
-        plain_proof inside refl
-          (apart_with_statics Requires (with_no_statics inside.ambient) still_met
-              (inside.sees.0 & no_more) theorem,
-            tt)
-          (plain_main (declares inside.sees.0 quits_declared) (λ _. tt) (λ _. refl)
-            (λ _. (tt, itself)) λ _ _. forget ⨾ give tt)
+-- ---- Aborts
 
--- ---- Nor can the link show a client that row less its permission, even where the program may exit.
+abbrev never_panics : Fold
+never_panics = record partial_fold { may_abort = false }
 
-abbrev honest : Executable
-honest = record (program true) {
-  crates = [ quitting (permitted (exiting true) (row_of main_contract)) ];
+a_panic_is_refused : ¬ (MayAbort never_panics user_abort)
+a_panic_is_refused may = subst (λ b. cond b ⊥ (Unit {0})) may tt
+
+a_full_stack_is_not : MayAbort never_panics stack_overflow
+a_full_stack_is_not = tt
+
+nor_is_a_full_heap : MayAbort never_panics heap_overflow
+nor_is_a_full_heap = tt
+
+-- ---- Nodes, loops and locks
+
+abbrev lock : (level : ℕ) → Obligation
+lock level = record {
+  name = 0;
+  futex = record { address = 8; level = level; place = 0; sole = none; credits = 0 };
 }
 
-honest_verified : Verified honest
-honest_verified = record {
-  no_clash = refl;
-  loads = no_statics_load (program_for honest) refl;
-  may_be_silent = tt;
-  proof = λ ⦃R⦄ ⦃S⦄ inside.
-      plain_proof inside refl
-        (apart_with_statics has_exit (with_no_statics inside.ambient)
-            (record {
-              lower = ((is_hosted inside refl).calls, call_as_on_linux inside "exit_group" refl);
-            })
-            no_more with_permission,
-          tt)
-        (plain_main
-          (by_permission (exiting true) (row_of main_contract)
-            (declares inside.sees.0 quits_declared) (is_granted honest inside λ _ _. refl))
-          (λ _. tt) (λ _. refl) (λ _. (tt, itself)) λ _ _. forget ⨾ give tt);
-}
+mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
+  a_fault_needs_false : (c : Claim) (post : ℕ → Assertion) (child : Code ℕ → Assertion)
+      → node_rule c post child fault ≡ never
+  a_fault_needs_false _ _ _ = refl
 
-abbrev AsksForMore : Row → Type 𝓁
-AsksForMore row =
-    (z : row.Ghost) → elim (row.pre z []) as (λ _. Type 0) [ fboth _ _ ↦ Unit {0} | _ ↦ ⊥ ]
+  total_code_cannot_repeat :
+      (m : Measure) → ¬ (tree_system ℕ (record { thread = 0; fold = total_fold m })).MayRepeat
+  total_code_cannot_repeat m may = may tt
 
-only_that_row : (f : Callee) (row : Row)
-    → OnlySpec (permitted (exiting true) (row_of main_contract)) f row
-    → AsksForMore row
-only_that_row _ _ quits_declared _ = tt
+  waits_for_a_lower_lock : MayAwait [ lock 2 ] (is_kept (lock 1))
+  waits_for_a_lower_lock = (inl omega, tt)
 
-pub cannot_forge : ¬ (
-    (R : Resources) (S : Setting ⦃R = R⦄)
-    → InExecutable honest ⦃R = R⦄ ⦃S = S⦄
-    → Sees ⦃R = R⦄ ⦃S = S⦄ unpermitted.exports)
-cannot_forge forged =
-    let it = model all_wanted in
-    let crates = runtime honest.globals ∷ honest.crates in
-    let consistent = verified_consistent honest honest_verified in
-    let proofs = verified_always honest honest_verified in
-    let placement = honest_verified.loads.somewhere.0 in
-    let S =
-      linked_setting honest.platform crates (main_call honest) (guarantee_for honest) refl
-        consistent proofs ⦃R = it.0⦄ it.1 placement in
-    let facts =
-      linked_facts honest.platform crates (main_call honest) (guarantee_for honest) refl consistent
-        proofs ⦃R = it.0⦄ it.1 placement in
-    let caller : Caller main_contract = record {
-      picked = tt;
-      token = record { lifetime = []; portions = λ _. entire };
-      thread = main_thread 0;
-      lasts = ⊑_static;
-      suits = tt;
-    } in
-    elim ((forged it.0 S (in_executable honest ⦃R = it.0⦄ ⦃S = S⦄ facts.0)).lists quits_declared)
-      as (λ _. ⊥) [
-        | inl foreign ↦ foreign.lower
-        | inr (inl built_in) ↦ built_in.lower
-        | inr (inr (inl own)) ↦ only_that_row _ (row_of main_contract) own caller
-        | inr (inr (inr rest)) ↦ rest.lower
-      ]
+  cannot_wait_for_its_own : ¬ (MayAwait [ lock 1 ] (is_kept (lock 1)))
+  cannot_wait_for_its_own (inl lower, _) = omega only lower
+  cannot_wait_for_its_own (inr (_, earlier), _) = omega only earlier
 
--- ---- With it in a static's type. This is a limit: the spec is the one that had no theorem above.
+  cannot_wait_for_nothing : ¬ (MayAwait [] no_milestone)
+  cannot_wait_for_nothing may = may
 
-abbrev pub key_type : Name → Definition
-key_type _ =
-    let may_exit = fatom (has_permissions (exiting true)) in
-    record { owned = λ _ _. may_exit; lent = λ _ _ _. may_exit; pinned = none }
-
-abbrev pub Key : Name
-Key = item unit_type 900 nothing
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ (defines : Defines 900 key_type) where
-  key_shares : (b : Name) (ϝ β : Lifetime) (p : Pointer)
-      → Shares (item unit_type 900 b) (key_type b) ϝ [] β nil p (truth (Granted (exiting true)))
-  key_shares b ϝ β p = record {
-    begins = λ r inner σ lasts _. by do
-      let contents = flent_place (item unit_type 900 b) r nil p
-      begin [ "both" ]
-      update [ "both" ] [ "opened", "place" ] (borrow_open inner σ contents lasts)
-      granted ← learn [ "place" ] (
-          for_each λ v.
-            second _ ⨾ unpack {Q = truth (Granted (exiting true))} _ _ _ defines b λ _ _. itself)
-      update [ "opened", "place" ] [ "_", "alive" ] (borrow_close inner β σ contents)
-      finish [ "alive" ] (add_emp ⨾ mono (give granted) itself);
-    begins_pinned = tt;
-    twice = for_each λ granted. add_emp ⨾ mono (give granted) (give granted);
-    shortens = second _;
-  }
-
-  quits_by_key : ⦃has_calls : HasSystemCalls⦄
-      → AsOnLinux "exit_group"
-      → HasStatic 0 Key nil
-      → Proved unpermitted
-  quits_by_key can_exit listed _ _ quits_declared =
-      implementing quits [] main_contract nothing_known refl refl λ _ τ t _ _. do
-        have [ "thread" ] [ "thread", "key" ] (the_static listed t)
-        z ← obtain "key" itself
-        have [ "key" ] [ "key" ] (second _)
-        update [ "key", "alive" ] [ "key", "alive" ] (
-            look unit_type τ nil z.0 _ defines nothing ⊑_static
-              λ b β _. key_shares b τ.lifetime β z.0)
-        granted ← obtain "key" itself
-        _ ← performing [] "gone" refl (by_intrinsic refl) (
-            strengthen (exits_freely 0 granted refl)
-              (exit_rule (linux_exits can_exit λ _. granted.calls _ refl) 0))
-        refute [ "gone" ] itself
-
-  -- The link of a program that may exit can make the static.
-  pub key_begins :
-      Granted (exiting true)
-      → (p : Pointer) (v : Value)
-      → static_at 0 p ∗ lent_points unit_type whole p v ⇛ mean (fstatic 0 Key nil)
-  key_begins granted p v =
-      entailed
-        (mono itself (alone ⨾ mono itself (give granted ⨾ pack nil v defines unit_type nothing)))
-      ▸ static_begins 0 Key nil p v
-
-pub through_a_static :
-    CrateProof unpermitted
-      (record (using_only [ record no_exports { definitions = [ (900, key_type) ] } ]) {
-        Requires = λ D globals g table.
-            (static_entry globals.statics 0 ≡ some (Key, nil))
-            × HasSystemCalls ⦃D = D⦄
-            × CallsLinux "exit_group" g table;
-      })
-through_a_static R S runtime met sees =
-    let instance calls = met.0.1 in
-    quits_by_key ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ (sees.defines refl) met.0.2
-      (record { listed = met.0.0 })
+  -- A loop that has heard of the release can't wait for it again.
+  old_news_is_no_excuse :
+      (it : Excuse (no_milestone, 0) [ is_kept (lock 1) ]) → ¬ (is_kept (lock 1) ≡ it.milestone)
+  old_news_is_no_excuse it same = it.unheard (inl same)

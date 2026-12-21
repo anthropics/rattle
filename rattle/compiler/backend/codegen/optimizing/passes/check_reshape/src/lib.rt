@@ -1,186 +1,224 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks that a function of Mid does what it did before its graph got another shape: blocks were
-//! joined, copied, passed over or numbered anew.
+//! Whether a line is a given common line, read straight from its fields.
 
-#![targets("x86_64-linux")]
-#![total]
-
-mod edges;
-pub mod equal;
-mod plain;
-
-ghost { from Rattle.check_reshape.specs.Moved use Noted };
-ghost { from Rattle.check_reshape.specs.Paths use Path as ThePath, Rows, SameFrame, Takes, Whole };
-ghost { from Rattle.mid.specs.Graph use graph };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
 ghost { from Rattle.mid.types use Inst };
-ghost { from Rattle.simplify_theory.specs.Reshaped use Reshaped };
 
-use edges::Goes;
-use ids::{Label, Run};
-use mid::{BLOCKS, Func, INSTS, Inst};
-use support::run;
+use machine::{Size, Width};
+use mid::{Addr, BinOp, DivOp, Inst, LaneOp, Operand, Reg, Test, UnOp};
+use mid_func::{lanes, operand};
 
-/// The block of the source whose code a block of the target begins with.
-#[derive(Clone, Copy)]
-pub enum Origin {
-    /// A block that the pass put in. It has no rows, and control enters it only to jump on, or
-    /// where the source is stuck.
-    Inserted,
-    From { block: Label },
-}
-
-pub fn is_nop(inst: &Inst) -> bool
-    ensures { result ≡ true → inst.now ≡ Inst.Nop }
+pub fn bin(op: BinOp, s: Size, dst: Reg, lhs: Operand, rhs: Operand, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Bin op s dst lhs rhs }
 {
-    match *inst {
-        Inst::Nop => true,
-        _ => false,
-    }
-}
-
-#[derive(Drop)]
-enum Matched {
-    UpTo { row: usize },
-    Differs,
-}
-
-/// Takes the instructions of a block of the source off the rows `from .. end` of the target.
-fn match_block_insts(source: &Func, target: &Func, block: Label, from: usize, end: usize) -> Matched
-    requires { (block.id < BLOCKS) × Rows target.now × (from ≤ end) × (end ≤ INSTS) }
-    ensures { Rows source.now × Takes source.now target.now block.id from end result }
-{
-    let insts = source.blocks[block.id as usize].insts;
-    if !run::within(insts, INSTS) {
-        return Matched::Differs;
-    }
-    let mut row = from;
-    for k in 0..insts.len {
-        let x = (insts.first + k) as usize;
-        if row < end && equal::inst(source, target, x, row) {
-            row += 1;
-        } else if !is_nop(&source.insts[x]) {
-            return Matched::Differs;
-        }
-    }
-    Matched::UpTo { row }
-}
-
-/// As `match_block_insts`, with no comparison of rows that `moved` tells to be the block's.
-fn take_block_insts(
-    source: &Func,
-    target: &Func,
-    moved: &[Run],
-    block: Label,
-    from: usize,
-    end: usize,
-) -> Matched
-    requires {
-        (block.id < source.now.nblocks)
-        × (block.id < BLOCKS)
-        × Rows source.now
-        × Rows target.now
-        × (from ≤ end)
-        × (end ≤ INSTS)
-        × Noted source.now target.now moved.now
-    }
-    ensures { Rows source.now × Takes source.now target.now block.id from end result }
-{
-    if (block.id as usize) < moved.len() {
-        let run = moved[block.id as usize];
-        if run.len > 0 && run.first as usize == from && run.len as usize <= end - from {
-            return Matched::UpTo {
-                row: from + run.len as usize,
-            };
-        }
-    }
-    match_block_insts(source, target, block, from, end)
-}
-
-/// Whether this block of the target is what the source runs from `origin` on.
-fn matches_path_from(
-    source: &Func,
-    target: &Func,
-    origins: &[Origin],
-    moved: &[Run],
-    block: usize,
-    origin: Label,
-) -> bool
-    requires {
-        Whole source.now
-        × Whole target.now
-        × (target.now.nblocks ≤ length origins.now)
-        × (block < target.now.nblocks)
-        × Noted source.now target.now moved.now
-    }
-    ensures { result ≡ true → ThePath source.now target.now origins.now block origin.id }
-{
-    let insts = target.blocks[block].insts;
-    if !run::within(insts, INSTS) {
+    let Inst::Bin {
+        op: o,
+        s: t,
+        dst: d,
+        lhs: l,
+        rhs: r,
+    } = b
+    else {
         return false;
-    }
-    let end = (insts.first + insts.len) as usize;
-    let mut row = insts.first as usize;
-    let mut at = origin;
-    let mut steps = 0;
-    while steps < source.nblocks && (at.id as usize) < source.nblocks {
-        let term = &source.blocks[at.id as usize].term;
-        match take_block_insts(source, target, moved, at, row, end) {
-            Matched::UpTo { row: next } => row = next,
-            Matched::Differs => return false,
-        }
-        if row == end && edges::follows(source, target, origins, term, &target.blocks[block].term) {
-            return true;
-        }
-        match edges::common_successor(source, term) {
-            Goes::To { block: next } => at = next,
-            Goes::Nowhere => return false,
-        }
-        steps += 1;
-    }
-    false
+    };
+    op == o && s == t && dst.id == d.id && operand::same(lhs, l) && operand::same(rhs, r)
 }
 
-fn same_frame(source: &Func, target: &Func, origins: &[Origin]) -> bool
-    ensures { result ≡ true → SameFrame source.now target.now origins.now }
+pub fn lanes(op: LaneOp, w: Width, dst: Reg, lhs: Operand, rhs: Operand, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Lanes op w dst lhs rhs }
 {
-    source.nblocks <= BLOCKS
-        && 0 < target.nblocks
-        && target.nblocks <= BLOCKS
-        && target.nblocks <= origins.len()
-        && source.area == target.area
-        && !source.full
-        && !target.full
-        && equal::results(source, target, source.params, target.params)
-}
-
-/// `origins` gives the origin of each block of the target.
-pub fn holds(source: &Func, target: &Func, origins: &[Origin]) -> bool
-    ensures { result ≡ true → Reshaped (graph source.now) (graph target.now) }
-{
-    let none = [Run { first: 0, len: 0 }];
-    holds_where_moved(source, target, origins, &none)
-}
-
-/// The same, where `moved` tells for blocks of the source which rows of the target are theirs. An
-/// empty run tells nothing.
-pub fn holds_where_moved(source: &Func, target: &Func, origins: &[Origin], moved: &[Run]) -> bool
-    requires { Noted source.now target.now moved.now }
-    ensures { result ≡ true → Reshaped (graph source.now) (graph target.now) }
-{
-    if !same_frame(source, target, origins) || !edges::is_from(origins[0], Label { id: 0 }) {
+    let Inst::Lanes {
+        op: o,
+        w: x,
+        dst: d,
+        lhs: l,
+        rhs: r,
+    } = b
+    else {
         return false;
-    }
-    for b in 0..target.nblocks {
-        if let Origin::From { block } = origins[b] {
-            if !matches_path_from(source, target, origins, moved, b, block) {
-                return false;
-            }
-        } else if !edges::settles(target, origins, Label { id: b as u32 }) {
-            return false;
-        }
-    }
-    true
+    };
+    lanes::same(op, o) && w == x && dst.id == d.id && operand::same(lhs, l) && operand::same(rhs, r)
+}
+
+pub fn load(w: Width, dst: Reg, addr: Addr, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Load w dst addr }
+{
+    let Inst::Load {
+        w: x,
+        dst: d,
+        addr: at,
+    } = b
+    else {
+        return false;
+    };
+    w == x && dst.id == d.id && operand::same_addr(addr, at)
+}
+
+pub fn store(w: Width, addr: Addr, src: Operand, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Store w addr src }
+{
+    let Inst::Store {
+        w: x,
+        addr: at,
+        src: from,
+    } = b
+    else {
+        return false;
+    };
+    w == x && operand::same(src, from) && operand::same_addr(addr, at)
+}
+
+pub fn zext(from: Width, dst: Reg, src: Reg, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Zext from dst src }
+{
+    let Inst::Zext {
+        from: x,
+        dst: d,
+        src: s,
+    } = b
+    else {
+        return false;
+    };
+    from == x && dst.id == d.id && src.id == s.id
+}
+
+pub fn fits(w: Width, dst: Reg, src: Reg, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.AssumeFits w dst src }
+{
+    let Inst::AssumeFits {
+        w: x,
+        dst: d,
+        src: s,
+    } = b
+    else {
+        return false;
+    };
+    w == x && dst.id == d.id && src.id == s.id
+}
+
+pub fn set(test: Test, dst: Reg, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Set test dst }
+{
+    let Inst::Set { test: t, dst: d } = b else {
+        return false;
+    };
+    dst.id == d.id && operand::same_test(test, t)
+}
+
+pub fn select(test: Test, dst: Reg, yes: Operand, no: Operand, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Select test dst yes no }
+{
+    let Inst::Select {
+        test: t,
+        dst: d,
+        yes: y,
+        no: n,
+    } = b
+    else {
+        return false;
+    };
+    dst.id == d.id && operand::same_test(test, t) && operand::same(yes, y) && operand::same(no, n)
+}
+
+pub fn lea(dst: Reg, addr: Addr, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Lea dst addr }
+{
+    let Inst::Lea { dst: d, addr: at } = b else {
+        return false;
+    };
+    dst.id == d.id && operand::same_addr(addr, at)
+}
+
+pub fn div(op: DivOp, s: Size, dst: Reg, lhs: Operand, rhs: Operand, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Div op s dst lhs rhs }
+{
+    let Inst::Div {
+        op: o,
+        s: t,
+        dst: d,
+        lhs: l,
+        rhs: r,
+    } = b
+    else {
+        return false;
+    };
+    op == o && s == t && dst.id == d.id && operand::same(lhs, l) && operand::same(rhs, r)
+}
+
+pub fn un(op: UnOp, s: Size, dst: Reg, src: Reg, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Un op s dst src }
+{
+    let Inst::Un {
+        op: o,
+        s: t,
+        dst: d,
+        src: a,
+    } = b
+    else {
+        return false;
+    };
+    op == o && s == t && dst.id == d.id && src.id == a.id
+}
+
+pub fn sext(from: Width, to: Size, dst: Reg, src: Reg, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Sext from to dst src }
+{
+    let Inst::Sext {
+        from: x,
+        to: t,
+        dst: d,
+        src: s,
+    } = b
+    else {
+        return false;
+    };
+    from == x && to == t && dst.id == d.id && src.id == s.id
+}
+
+pub fn assume_is(dst: Reg, src: Reg, bits: u64, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.AssumeIs dst src bits }
+{
+    let Inst::AssumeIs {
+        dst: d,
+        src: s,
+        bits: n,
+    } = b
+    else {
+        return false;
+    };
+    dst.id == d.id && src.id == s.id && bits == n
+}
+
+pub fn copy(dst: Addr, src: Addr, len: u32, apart: bool, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Copy dst src len apart }
+{
+    let Inst::Copy {
+        dst: to,
+        src: from,
+        len: n,
+        apart: a,
+    } = b
+    else {
+        return false;
+    };
+    len == n && apart == a && operand::same_addr(dst, to) && operand::same_addr(src, from)
+}
+
+pub fn address(dst: Reg, at: u32, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Address dst at }
+{
+    let Inst::Address { dst: d, at: n } = b else {
+        return false;
+    };
+    dst.id == d.id && at == n
+}
+
+pub fn havoc(dst: Reg, b: Inst) -> bool
+    ensures { result ≡ true → b ≡ Inst.Havoc dst }
+{
+    let Inst::Havoc { dst: d } = b else {
+        return false;
+    };
+    dst.id == d.id
 }

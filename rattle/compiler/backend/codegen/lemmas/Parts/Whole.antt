@@ -1,511 +1,394 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Crates that were compared with what their pieces assumed hold a whole program's code.
+-- The definitions of a program's items, linked with the runtime, are an executable of that program.
 
-from Prim use grind_qf
 from Prim.Native.Nat use ℕ
+from Rattle.assembler.specs.Assembler use Fragment
 use Rattle.codegen.specs.Closed
 from Rattle.codegen.specs.Crate use Crate
 from Rattle.codegen.specs.Files use Origin
-from Rattle.codegen.specs.Internal.Code use IsOtherThan
-from Rattle.codegen.specs.Internal.Copies use CallsLast, HasPlainMain, HasStartup, IsPresent
-from Rattle.codegen.specs.Internal.Definitions use HasByteRoutines, HasEach
-from Rattle.codegen.specs.Internal.Fills use FillsObjects
-from Rattle.codegen.specs.Internal.Index use
-    Every, Indexes, IsAssumed, declarations_of, functions_of, has_id
+from Rattle.codegen.specs.Internal.Copies use
+    IsBuiltBeside, IsPresent, IsUsable, StartsCopies, UsesOnly, with_foreign
+from Rattle.codegen.specs.Internal.Definitions use
+    Adds, HasByteRoutines, HasEach, IsPartOf, WithRuntime
+from Rattle.codegen.specs.Internal.Index use Every, Indexes, declarations_of, functions_of
 from Rattle.codegen.specs.Internal.Parts use
-    CanUse, CopyPart, HasDeclarations, HasRecipeOf, IsDefined, IsStoredIn, LeadsWithin, ScopesFit,
-    Startup, choices_of, is_stored
-from Rattle.codegen.specs.Internal.Pieces use HasOrigin, assumed_by
-from Rattle.codegen.specs.Internal.Pointed use functions_in, head_of, ids_of, static_heads
-from Rattle.codegen.specs.Internal.Scopes use Mention
-from Rattle.codegen.specs.Internal.Sides use
-    AreKept, CoversCrate, CoversDeclaration, CoversFunction, CoversScopes, Fits, HasAllCode,
-    HasKind, HasSame, IsMet, IsNotedIn, IsPointee, IsThere, has_tables, is_omitted, known_in
-from Rattle.codegen.specs.Lemmas.Closed.Lookups use found_is_in, from_selected
-from Rattle.codegen.specs.Lemmas.Lists use
-    each_true, from_joined, from_mapped, in_back, in_front, lookup_of, not_true, same_value
-from Rattle.codegen.specs.Lemmas.Parts.Holding use Fills, declares_each, has_declared, holds_all
-from Rattle.codegen.specs.Lemmas.Parts.Items.Functions use
-    IsMain, PartOf, declared_in, function_part, is_main, no_function
-from Rattle.codegen.specs.Lemmas.Parts.Optimizing use same_generics
-from Rattle.codegen.specs.Lemmas.Parts.Pointed use
-    impl_leads_to, is_pointed, static_leads_to, stored_leads_to_itself, type_leads_to
-from Rattle.codegen.specs.Lemmas.Parts.Starting use IsCheckedCopy, with_thunk
-from Rattle.codegen.specs.Lemmas.Parts.Statics use needs_of_static
-from Rattle.codegen.specs.Program use
-    as_impl, as_static, as_type, function_entry, selected, without_id
+    CopyPart, HasDeclarations, OwnsData, Startup, no_startup
+from Rattle.codegen.specs.Internal.Pieces use HasOrigin, IsLinked, UsesNone
+from Rattle.codegen.specs.Internal.Sides use Covers, CoversCrate, HasAllCode, IsNotedIn
+from Rattle.codegen.specs.Internal.SystemCalls use SuitsBody, SuitsOrigin, by_name
+from Rattle.codegen.specs.Lemmas.Closed use correct_is_closed
+from Rattle.codegen.specs.Lemmas.Closed.Lookups use all_code_of, code_for, found_is_in
+from Rattle.codegen.specs.Lemmas.Lists use from_joined, from_mapped, in_joined, not_some
+from Rattle.codegen.specs.Lemmas.Parts.Dropping use before_dropping
+from Rattle.codegen.specs.Lemmas.Parts.Items.Adding use in_part, part_of_prefix
+from Rattle.codegen.specs.Lemmas.Parts.Items.Functions use IsMain, is_main
+from Rattle.codegen.specs.Lemmas.Parts.Items.ThreadLocals use declares_locals
+from Rattle.codegen.specs.Lemmas.Parts.Starting use
+    IsCheckedCopy, is_offered, offered, offered_are_listed, startup_of
+from Rattle.codegen.specs.Lemmas.Parts.SystemCalls use suits_function
+from Rattle.codegen.specs.Lemmas.Parts.Whole use
+    Enters, IsOffered, as_same, covers_function, holds_program, was_compiled
+from Rattle.codegen.specs.Program use IsBuiltFrom, code_of, function_entry, program_of
 from Rattle.codegen.specs.Types.CompareSides use Sides
 from Rattle.codegen.types use unit-Named as Named
-from Rattle.layout.specs.Sources use Declares
-from Rattle.mir.specs.Items use function_of
-from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
+from Rattle.link.specs.Link use CanLink, definitions_of, local_ids
+from Rattle.link.specs.Loading use IsStaticPie, WhenLoaded, file_of
+from Rattle.link.specs.Memory use HasProgram
+from Rattle.link.specs.Stubs use as_linked
+from Rattle.linux.specs.Executable use IsCompiledFrom, IsExecutableOf
+use Rattle.linux.specs.Internal.Executable as Backend
+from Rattle.linux.specs.Lemmas.Claim use executable_meets_claim
+from Rattle.linux.specs.Lemmas.Instances use with_no_instances
+from Rattle.mir.specs.Bodies use body_of
 from Rattle.mir.specs.Types.Items.ItemFunction use Function
 from Rattle.object.specs.Object use Definition, Object
-from Rattle.recipes.specs.Writing use target_of
-from Rattle.recipes.types use data-Reference as Reference
-from Rattle.runtime.specs.Routines use Hole
-from Rattle.table_linking.specs.Objects use IsKnown
-from Rattle.table_linking.specs.Written use Use, copy_needs
-from Rattle.tables.specs.Object use DefinesRuntime
-from Rattle.x64_linking.specs.Fills use HoldsFills
-from Rattle.x64_linking.specs.Objects use Choices, HoldsCode
-from Rattle.x64_linking.specs.Statics use HoldsStatics
+from Rattle.object.types use
+    symbol-Runtime as Runtime, symbol-Symbol as Symbol, symbol-Symbol as Symbols
+from Rattle.runtime_theory.specs.Built use entry_of
+from Rattle.x64_linking.specs.Foreign use HoldsForeign
+from Rattle.x64_linking.specs.Lemmas.Foreign use holds_among_more, holds_no_foreign
+from Rattle.x64_linking.specs.Lemmas.Theorem use objects_run_with_copies
+from Rattle.x64_linking.specs.Objects use DefinesRoutine
 use Rattle.x64_refinement.specs.Internal.Frame
-from Rattle.x64_refinement.specs.Internal.Startup use AlwaysFills, IsLikeMain
-from RattleDenotation.Program use Program
-from RattleGuarantees.Crates use with_id
-from RattleInstances.Program use Instances
-from RattleLanguage.Options use is_some
+from RattleBehavior.Behavior use Source
+from RattleBehavior.Budget use RuntimeConfig
+from RattleDenotation.Program use Program, no_foreign_code
+from RattleGuarantees.Crates use CrateCode, all_code, with_id
+from RattleGuarantees.Guarantee use main_call
+from RattleInstances.Calls use CallOnly
+from RattleInstances.Declaring use declaring
+from RattleInstances.Proofs.Calls.Trees use Foreign
+from RattleLanguage.Limits use CompilationConfig
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use Callee
-from RattleLemmas.Proofs.Tests use and_of_both
-from RattleLists.Elements use at_below, is_below
-from RattleLists.Members use at_in, gathers, in_map
-from RattleTables.Proofs.Lists use value_in
-from RattleTables.Requests use Needs
-from RattleTables.Table use IsIn, Item, function_item, gather, impl_item, startup_item, type_item
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from RattleLemmas.Lists use flat_map
+from RattleLinux.SystemCalls use linux_calls
+from RattleTables.Table use IsIn
+from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌++◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some, some as Some
+from std.Logic use inl, inr
+from std.Option use some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub as_same :
-    {A : Type 0} {items : List (Named A)} {it : Named A} (Property : ℕ → A → Type 0)
-    (found : HasSame items it)
-    → Property found.own.id found.own.item
-    → Property it.id it.item
-as_same {it = it} Property found holds =
-    subst (Property it.id) found.is_same.1
-      (subst (λ id. Property id found.own.item) found.is_same.0 holds)
+pub in_objects : (objects : List Object) (object : Object)
+    → IsIn object objects
+    → (it : Definition) → IsIn it object.definitions
+    → IsIn it (definitions_of objects)
+in_objects objects object has_object it =
+    in_joined (λ (it : Object). it.definitions) object it objects has_object
 
--- Descriptors may lead to the copy that this describes.
-abbrev pub IsOffered : Sides → Instances → Named Function → Type 0
-IsOffered sides copies it =
-    IsPointee sides it.id
-    × ((callee : Callee) → CallsLast (function_of it.item) callee → IsIn it.id (copies callee))
+mod _ {part whole : List Definition}
+    (keeps : (it : Definition) → IsIn it part → IsIn it whole) where
+  still_has_routine : (name : Runtime) (fragment : Fragment)
+      → DefinesRoutine part name fragment
+      → DefinesRoutine whole name fragment
+  still_has_routine _ _ (code, own, meets) = (code,
+      record {
+        it = own.it;
+        is_listed = keeps own.it own.is_listed;
+        has_symbol = own.has_symbol;
+        has_contents = own.has_contents;
+      },
+      meets)
 
-abbrev pub Enters :
-    Sides → (ids : List ℕ) (compiled linked : List Definition) (by_thunk : Bool) → Type 0
-Enters _ _ compiled linked false = compiled ≡ linked
-Enters sides ids compiled linked true = HasStartup sides ids compiled linked
+  pub still_has_routines : HasByteRoutines part → HasByteRoutines whole
+  still_has_routines has = record {
+    copy = still_has_routine _ _ has.copy;
+    fill = still_has_routine _ _ has.fill;
+    compare = still_has_routine _ _ has.compare;
+    remainder = still_has_routine _ _ has.remainder;
+  }
 
-pub was_compiled :
-    (sides : Sides) (ids : List ℕ) (compiled linked : List Definition) (by_thunk : Bool)
-    → Enters sides ids compiled linked by_thunk
-    → (it : Definition) → IsIn it linked
-    → IsIn it compiled
-was_compiled _ _ _ _ false same it = subst (IsIn it) (sym same)
-was_compiled _ _ _ _ true has it = has.drops.had it
-
-pub covers_function : (sides : Sides)
-    → Every (CoversCrate sides) sides.crates.now
-    → (it : Named Function) → IsIn it (functions_of sides.crates.now)
-    → CoversFunction sides it
-covers_function sides covered it is_in =
-    let from = from_joined (λ (unit : Crate). unit.functions) it sides.crates.now is_in in
-    (covered.each from.0 from.1).functions.each it from.2
-
-mod _ (program : Program) (sides : Sides) (has_all_code : HasAllCode sides)
-    (lists : HasDeclarations program (declarations_of sides.crates.now))
-    (has_functions : (id : ℕ)
-      → program.functions id ≡ with_id (map function_entry (functions_of sides.crates.now)) id)
-    (closed : Closed.IsClosed program)
+mod _ (limits : CompilationConfig) (config : RuntimeConfig) (sides : Sides)
+    (has_all_code : HasAllCode sides) (own : List Definition) (objects : List Object)
+    (bytes : List ℕ)
     (are_noted : Every (IsNotedIn sides.omitted sides.with_tables) sides.origins.now)
     (indexes : Indexes sides.index (declarations_of sides.crates.now))
-    (covered : Every (CoversCrate sides) sides.crates.now) (whole : List Definition)
-    (has_origins : HasEach (HasOrigin program.declarations.limits) sides.origins.now whole)
-    (startup : Startup program whole) (listed_copies : List (Named Function))
-    (are_checked : (id : ℕ) (it : CopyPart program whole startup.copies id)
-      → startup.part_at id ≡ some it
-      → IsCheckedCopy (IsPresent sides) listed_copies it)
-    (are_offered : Every
-      (λ (origin : Origin). Every (IsOffered sides startup.copies) origin.used)
-      sides.origins.now) where
-  abbrev functions : List (Named Function)
-  functions = functions_of sides.crates.now
+    (covered : Every (CoversCrate sides) sides.crates.now) (compiled : List Definition)
+    (has_origins : HasEach (HasOrigin limits) sides.origins.now compiled) (by_thunk : Bool)
+    (wanted : ℕ → Bool) (suits : Every (SuitsOrigin wanted) sides.origins.now)
+    (first holders : List ℕ)
+    (linked : WithRuntime first holders wanted limits own
+      (entry_of by_thunk sides.main)
+      config objects)
+    (locals : OwnsData
+      (declarations_of sides.crates.now)
+      (local_ids (definitions_of objects))
+      holders)
+    (can_link : CanLink (as_linked objects)) (is_static : IsStaticPie bytes)
+    (loads : WhenLoaded bytes (HasProgram (as_linked objects))) (foreign : Foreign)
+    (has_foreign : HoldsForeign config.uses_avx512 foreign (definitions_of objects)) where
+  abbrev the_program : Program
+  the_program = with_foreign (program_of limits (map code_of sides.crates.now)) foreign
 
-  abbrev declarations : List (Named Declaration)
-  declarations = declarations_of sides.crates.now
+  abbrev own_code : CrateCode
+  own_code = code_for (functions_of sides.crates.now) (declarations_of sides.crates.now)
 
-  abbrev is_kept : ℕ → Bool
-  is_kept id = not (is_omitted sides id)
+  has_code : all_code (map code_of sides.crates.now) ≡ own_code
+  has_code = all_code_of sides.crates.now
 
-  kept : {ids : List ℕ} (id : ℕ) → AreKept sides ids → IsIn id ids → is_kept id ≡ true
-  kept id all listed = ap not (all.each id listed)
+  has_functions : (id : ℕ) → the_program.functions id ≡ with_id own_code.functions id
+  has_functions id = ap (λ (it : CrateCode). with_id it.functions id) has_code
 
-  covers_declaration : (it : Named Declaration) → IsIn it declarations → CoversDeclaration sides it
-  covers_declaration it is_in =
-      let from = from_joined (λ (unit : Crate). unit.declarations) it sides.crates.now is_in in
-      (covered.each from.0 from.1).declarations.each it from.2
-
-  -- The program has each declaration that a fitting piece was compiled against.
-  has_assumed : (origin : Origin)
-      → Fits sides origin
-      → IsAssumed program.declarations (assumed_by program.declarations.limits origin)
-  has_assumed _ fits = record {
-    limits = refl;
-    declarations = record {
-      each = λ it is_in.
-          let found = fits.declarations.each it is_in in
-          as_same (Declares program.declarations) found (
-            declares_each program declarations lists indexes.are_distinct found.own
-              found.is_listed);
-    };
+  has_declarations : HasDeclarations the_program (declarations_of sides.crates.now)
+  has_declarations = record {
+    is_x86 = refl;
+    types = λ id. ap (λ (it : CrateCode). with_id it.types id) has_code;
+    impls = λ id. ap (λ (it : CrateCode). with_id it.impls id) has_code;
+    statics = ap (λ (it : CrateCode). it.statics) has_code;
+    thread_locals = λ id. ap (λ (it : CrateCode). with_id it.thread_locals id) has_code;
   }
 
-  not_omitted : (origin : Origin) (id : ℕ)
-      → Fits sides origin
-      → is_kept id ≡ true
-      → ¬ (IsIn id origin.omitted)
-  not_omitted origin id fits is listed =
-      grind_qf only (is, (are_noted.each origin fits.is_listed).omitted.each id listed)
+  abbrev source : Source
+  source = record { program = the_program; main = main_call sides.main; config = config }
 
-  is_defined : (it : Named Declaration)
-      → IsIn it declarations
-      → (is_kept it.id ≡ true) ⊎ (is_stored it.item ≡ true)
-      → IsDefined program whole it.id it.item
-  is_defined it is_in is_wanted =
-      let cover = covers_declaration it is_in in
-      let piece = has_origins.each cover.origin cover.fits.is_listed in
-      let has = piece.items.declarations.each cover.compiled.own cover.compiled.is_listed in
-      let is : is_kept it.id ≡ true = elim is_wanted [
-        | inl is ↦ is
-        | inr stored ↦ kept it.id cover.leads (stored_leads_to_itself it.id _ it.item stored)
-      ] in
-      as_same (IsDefined program whole) cover.compiled (record {
-        assumed = assumed_by program.declarations.limits cover.origin;
-        has_items = has_assumed cover.origin cover.fits;
-        layouts = has.layouts;
-        are_layouts = has.are_layouts;
-        defines = elim has.defines [
-          | inl omitted ↦ absurd (
-              not_omitted cover.origin it.id cover.fits is (rw cover.compiled.is_same.0 at omitted))
-          | inr defines ↦ defines
-        ];
-      })
-
-  abbrev AreChecked : (id : ℕ) → List Mention → Type 0
-  AreChecked id all = CoversScopes sides id all (length all)
-
-  abbrev Part : (id : ℕ) → Type 1
-  Part =
-      PartOf program (known_in sides) declarations whole is_kept (has_tables sides) AreChecked
-        (IsOffered sides startup.copies)
-
-  listed_function : (it : Named Function)
-      → IsIn it functions
-      → program.functions it.id ≡ some (function_of it.item)
-      → Part it.id
-  listed_function it is_in is_found =
-      let cover = covers_function sides covered it is_in in
-      let piece = has_origins.each cover.origin cover.fits.is_listed in
-      let own = cover.compiled.own in
-      let same = cover.compiled.is_same in
-      let has = piece.items.functions.each own cover.compiled.is_listed in
-      let unlisted : Every (IsOtherThan own.id) cover.origin.uncompiled =
-        rw same.0 cover.has_code in
-      subst Part same.0 (
-        function_part program (known_in sides) declarations whole is_kept (has_tables sides)
-          AreChecked (IsOffered sides startup.copies) lists.is_x86 cover.origin
-          (has_assumed cover.origin cover.fits) cover.fits.conventions own
-          (ap program.functions same.0 ∙ is_found ∙ ap (λ f. some (function_of f)) (sym same.1))
-          (λ other listed is_same. not_true (
-            sym cover.suits_id.is_new
-            ∙ sym (ap (has_id sides.index) (is_same ∙ same.0))
-            ∙ (indexes.each other listed).0))
-          (not_omitted cover.origin own.id cover.fits)
-          ((are_noted.each cover.origin cover.fits.is_listed).with_tables.each own.id)
-          (are_offered.each cover.origin cover.fits.is_listed) has.layouts has.are_layouts
-          (elim has.has_code [
-            | inl code ↦ code
-            | inr skipped ↦ absurd (skipped.is_listed unlisted)
-          ])
-          (rw (same.0, same.1) cover.scopes))
-
-  function_with : (id : ℕ) (f : Mir.Function)
-      → program.functions id ≡ some f
-      → (it : Named Function) × IsIn it functions × (it.id ≡ id) × (function_of it.item ≡ f)
-  function_with id _ found =
+  names_calls : CallOnly (by_name wanted) the_program.functions
+  names_calls id f found =
+      let all = functions_of sides.crates.now in
       let (it, listed, same) =
-        from_mapped function_entry functions
-          (found_is_in _ _ (map function_entry functions) (sym (has_functions id) ∙ found)) in
-      (it, listed, ap (λ (entry : ℕ × Mir.Function). entry.0) (sym same),
-        ap (λ (entry : ℕ × Mir.Function). entry.1) (sym same))
+        from_mapped function_entry all
+          (found_is_in id f (map function_entry all) (sym (has_functions id) ∙ found)) in
+      let cover = covers_function sides covered it listed in
+      let own =
+        (suits.each cover.origin cover.fits.is_listed).each cover.compiled.own
+          cover.compiled.is_listed in
+      subst (λ (entry : ℕ × Mir.Function). SuitsBody (entry.1).body wanted) (sym same)
+        (suits_function wanted it.item
+          (as_same (λ _ item. SuitsBody (body_of item.body) wanted) cover.compiled own))
 
-  part_at : (id : ℕ) → Part id
-  part_at id = elim (lookup_of (program.functions id)) [
-    | inr missing ↦
-        no_function program (known_in sides) declarations whole is_kept (has_tables sides)
-          AreChecked (IsOffered sides startup.copies) id missing
-          (record { each = λ _ _ low _. absurd (omega only low) })
-    | inl (f, found) ↦
-        let (it, listed, has_id, is_f) = function_with id f found in
-        subst Part has_id (listed_function it listed (rw (has_id, is_f) found))
-  ]
+  runs_with :
+      Closed.IsClosed the_program
+      → (startup : Startup the_program compiled) (copies : List (Named Function))
+      → ((id : ℕ) (it : CopyPart the_program compiled startup.copies id)
+          → startup.part_at id ≡ some it
+          → IsCheckedCopy (IsPresent sides) copies it)
+      → Every
+          (λ (origin : Origin). Every (IsOffered sides startup.copies) origin.used)
+          sides.origins.now
+      → Enters sides startup.ids compiled (definitions_of objects) by_thunk
+      → startup.ids ≡ first
+      → Backend.IsExecutableOf (declaring source startup.copies) (file_of bytes)
+  runs_with closed startup copies are_checked are_offered starts same_ids =
+      let copy = linked.runtime.byte_routines in
+      let tables = linked.runtime.tables in
+      let start = linked.runtime.start in
+      let (is_runtime, has_ids, has_holes) = start.2 in
+      let had = was_compiled sides startup.ids compiled (definitions_of objects) by_thunk starts in
+      let (statics, chosen, code, has_entry, same, holds_fills) =
+        holds_program the_program sides has_all_code has_declarations has_functions closed are_noted
+          indexes covered compiled has_origins startup copies are_checked are_offered
+          (still_has_routines (λ it listed. had it (in_objects objects copy.0 copy.1 it listed))
+            copy.2)
+          ((tables.0).definitions, tables.2,
+            λ it listed. had it (in_objects objects tables.0 tables.1 it listed))
+          (definitions_of objects) by_thunk starts
+          ((tables.0).definitions, tables.2, in_objects objects tables.0 tables.1) in
+      subst (λ all. Backend.IsExecutableOf (declaring source all) (file_of bytes)) same
+        (objects_run_with_copies source objects bytes
+          (record {
+            fits = record {
+              is_for_x86 = refl;
+              depth_fits = linked.runtime.depth_fits;
+              has_calls = refl;
+            };
+            foreign = has_foreign;
+            choices = chosen;
+            code = code;
+            statics = statics;
+            locals = declares_locals the_program _ objects has_declarations locals.has_locals;
+            main = sides.main;
+            has_main = refl;
+            by_thunk = by_thunk;
+            has_entry = has_entry;
+            wanted = wanted;
+            names_calls = names_calls;
+            has_runtime = (start.0, start.1, is_runtime);
+            has_holes = has_holes ∙ linked.fills.has_holes;
+            fills =
+                rw (has_ids, has_holes)
+                  (holds_fills holders objects _ _ locals.has_holders (rw same_ids linked.fills));
+          })
+          can_link is_static loads)
 
-  abbrev choices : Choices
-  choices =
-      choices_of program (declared_in (known_in sides)) declarations whole (λ id. (part_at id).part)
-        is_kept startup (needs_of_static program declarations whole lists is_kept is_defined)
+  is_executable :
+      [] ≡ first
+      → Every UsesNone sides.origins.now
+      → Enters sides [] compiled (definitions_of objects) by_thunk
+      → Closed.IsClosed the_program
+      → IsExecutableOf source (file_of bytes)
+  is_executable no_copies use_none is_direct closed = with_no_instances source (file_of bytes) (
+      runs_with closed no_startup [] (λ _ _ never. absurd (not_some never))
+        (record {
+          each = λ origin listed. record {
+            each = λ _ never. absurd (rw (use_none.each origin listed) at never);
+          };
+        })
+        is_direct no_copies)
 
-  -- ### What the items lead to
-
-  named_is_pointee : (caller id : ℕ) (f : Mir.Function) (arguments : List Mir.GenericArg)
-      → program.functions caller ≡ some f
-      → IsIn (Mir.FunctionRef.function id arguments) (Closed.body_names f.body)
-      → (choices.tables.has_descriptor id ≡ true)
-        × (choices.tables.has_recipe (function_item id) ≡ true)
-  named_is_pointee caller id f arguments found is_named =
-      let (it, listed, _, is_f) = function_with caller f found in
-      (part_at id).pointee (closed.bodies caller id f arguments found is_named) (
-        kept id (covers_function sides covered it listed).points
-          (is_pointed it.item id arguments (rw is_f is_named)))
-
-  has_recipe_of : (term : Mir.Term)
-      → Closed.HasHeadOf program term
-      → ((id : ℕ) → IsIn id (head_of term) → is_kept id ≡ true)
-      → HasRecipeOf choices.tables term
-  has_recipe_of (Mir.named_term id _) exists are_kept =
-      and_of_both _ _ exists (are_kept id (inl refl))
-  has_recipe_of (Mir.impl_term id _) exists are_kept =
-      and_of_both _ _ exists (are_kept id (inl refl))
-  has_recipe_of _ _ _ = tt
-
-  type_leads : (id : ℕ) (it : Mir.TypeDefinition)
-      → program.declarations.types id ≡ some it
-      → is_kept id ≡ true
-      → AreKept sides (gather head_of it.generics.terms)
-  type_leads id _ found is =
-      let entry =
-        from_selected as_type declarations
-          (found_is_in _ _ (selected as_type declarations) (sym (lists.types id) ∙ found)) in
-      rw (entry.has_id, is, type_leads_to id entry.it.item entry.is_picked) at
-        (covers_declaration entry.it entry.is_listed).leads
-
-  impl_leads : (id : ℕ) (it : Mir.Impl)
-      → program.declarations.impls id ≡ some it
-      → is_kept id ≡ true
-      → AreKept sides (gather head_of it.generics.terms ++ ids_of it.methods)
-  impl_leads id _ found is =
-      let entry =
-        from_selected as_impl declarations
-          (found_is_in _ _ (selected as_impl declarations) (sym (lists.impls id) ∙ found)) in
-      rw (entry.has_id, is, impl_leads_to id entry.it.item entry.is_picked) at
-        (covers_declaration entry.it entry.is_listed).leads
-
-  static_leads : (item : Mir.Static) (id : ℕ)
-      → IsIn item program.statics
-      → IsIn id (functions_in item.initial ++ static_heads item)
-      → is_kept id ≡ true
-  static_leads item id is_in is_named =
-      let listed =
-        from_mapped without_id (selected as_static declarations)
-          (subst (IsIn item) lists.statics is_in) in
-      let entry = from_selected as_static declarations listed.1 in
-      let leads_to =
-        static_leads_to entry.it.id (is_kept entry.it.id) entry.it.item
-          (entry.is_picked ∙ ap some (sym listed.2)) in
-      kept id (rw leads_to at (covers_declaration entry.it entry.is_listed).leads) (inr is_named)
-
-  heads_are_there : (item : Item) (generics : Mir.Generics) (term : Mir.Term)
-      → Closed.generics_of program item ≡ some generics
-      → AreKept sides (gather head_of generics.terms)
-      → IsIn term generics.terms
-      → HasRecipeOf choices.tables term
-  heads_are_there item generics term found are_kept is_in =
-      has_recipe_of term (closed.terms item generics term found is_in)
-        λ id is_head. kept id are_kept (gathers head_of id _ term is_in is_head)
-
-  leads_within : LeadsWithin program choices.tables λ id. (part_at id).part.has_steps
-  leads_within = record {
-    types = λ id it term has found.
-        heads_are_there (type_item id) it.generics term (rw found)
-          (type_leads id it found (each_true _ (is_kept id) has).1);
-    impls = λ id it term has found.
-        let all = impl_leads id it found (each_true _ (is_kept id) has).1 in
-        heads_are_there (impl_item id) it.generics term (rw found)
-          (record { each = λ one listed. all.each one (in_front one _ _ listed) });
-    methods = λ id it method has found is_in.
-        let is = (each_true _ (is_kept id) has).1 in
-        ((part_at method.0).pointee (closed.methods id it method found is_in) (
-          kept method.0 (impl_leads id it found is)
-            (in_back method.0 _ _ (in_map _ it.methods method is_in)))).1;
-    functions = λ id f steps found.
-        let (it, listed, has_id, same) = function_with id f found in
-        let are_kept =
-          (covers_function sides covered it listed).lists
-            (rw has_id ((part_at id).is_listed steps)) in
-        record {
-          terms = λ term.
-              heads_are_there (function_item id) f.generics term (rw found)
-                (rw (← same, same_generics it.item) are_kept);
-          callees = λ callee arguments is_named.
-              (named_is_pointee id callee f arguments found is_named).1;
-        };
-    pointers = λ caller id f found is_named. (named_is_pointee caller id f [] found is_named).0;
-    static_functions = λ item it is_in is_named.
-        (part_at it.0).pointee (closed.static_functions item it is_in is_named) (
-          static_leads item it.0 is_in (in_front _ _ (static_heads item) (in_map _ _ it is_named)));
-    static_terms = λ item term is_in holds listed.
-        has_recipe_of term (closed.static_terms item term is_in listed) λ id is_head.
-          static_leads item id is_in (
-            in_back id (functions_in item.initial) _
-              (rw holds (gathers head_of id _ term listed is_head)));
-    static_values = closed.static_values;
+  is_compiled :
+      [] ≡ first
+      → Every UsesNone sides.origins.now
+      → Enters sides [] compiled (definitions_of objects) by_thunk
+      → Closed.IsClosed the_program
+      → IsCompiledFrom config the_program sides.main (file_of bytes)
+  is_compiled no_copies use_none is_direct closed = record {
+    is_for_linux = (refl, refl);
+    has_signature = λ f found.
+        let all = functions_of sides.crates.now in
+        let entry = from_mapped function_entry all (
+          found_is_in sides.main f (map function_entry all)
+            (sym (has_functions sides.main) ∙ found)) in
+        let has_id = ap (λ (it : ℕ × Mir.Function). it.0) (sym entry.2) in
+        subst (λ (it : ℕ × Mir.Function). IsMain it.1) (sym entry.2)
+          (is_main (entry.0).item
+            ((covers_function sides covered entry.0 entry.1).suits_id.if_main has_id));
+    is_executable = is_executable no_copies use_none is_direct closed;
   }
 
-  -- ### The copies
+is_built :
+    {config : RuntimeConfig} (limits : CompilationConfig) (crates : List CrateCode) (main : ℕ)
+    (bytes : List ℕ)
+    → (Closed.IsClosed (program_of limits crates)
+        → IsCompiledFrom config (program_of limits crates) main (file_of bytes))
+    → IsBuiltFrom limits config crates main bytes
+is_built limits crates _ bytes compiled = record {
+  meets = λ _ verified.
+      executable_meets_claim verified (file_of bytes)
+        (compiled (correct_is_closed limits linux_calls crates verified.typed verified.loads));
+  is_compiled = compiled;
+}
 
-  has_kind : {id : ℕ} (is_impl : Bool)
-      → HasKind sides is_impl id
-      → cond is_impl
-            (is_some (program.declarations.impls id))
-            (is_some (program.declarations.types id))
-          && is_kept id
-        ≡ true
-  has_kind {id} is_impl has =
-      let found =
-        declares_each program declarations lists indexes.are_distinct has.it has.is_listed in
-      and_of_both _ _
-        (has_declared program id is_impl has.it.item has.is_this.1
-          (subst (λ own. Declares program.declarations own has.it.item) has.is_this.0 found))
-        (ap not has.is_kept)
+pub is_linked :
+    (limits : CompilationConfig) (config : RuntimeConfig) (main : ℕ) (origins : List Origin)
+    (own : List Definition) (objects : List Object) (bytes : List ℕ)
+    → Adds [] own (HasEach (HasOrigin limits) origins)
+    → Every UsesNone origins
+    → (wanted : ℕ → Bool) → Every (SuitsOrigin wanted) origins
+    → {holders : List ℕ}
+    → WithRuntime [] holders wanted limits own (Symbols.Function main) config objects
+    → CanLink (as_linked objects)
+    → IsStaticPie bytes
+    → WhenLoaded bytes (HasProgram (as_linked objects))
+    → IsLinked config (record {
+      limits = limits;
+      main = main;
+      origins = origins;
+      locals = local_ids (definitions_of objects);
+      holders = holders;
+      bytes = bytes;
+    })
+is_linked limits config _ _ own objects bytes adds use_none wanted suits {holders} linked can_link
+      is_static loads =
+    record {
+      for_any = λ crates main same_main covers has_all_code locals.
+          let sides = covers.sides in
+          let these = covers.are_these in
+          let built = is_built limits (map code_of sides.crates.now) sides.main bytes (
+            is_compiled limits config sides has_all_code own objects bytes covers.are_noted
+              covers.indexes covers.each (definitions_of objects)
+              (subst (λ all. HasEach (HasOrigin limits) all (definitions_of objects)) (sym these.0)
+                (adds.within _ linked.has_own).1)
+              false wanted (subst (Every (SuitsOrigin wanted)) (sym these.0) suits) [] holders
+              (subst
+                (λ id.
+                  WithRuntime [] holders wanted limits own (Symbols.Function id) config objects)
+                (same_main ∙ sym these.2) linked)
+              (subst
+                (λ all. OwnsData (declarations_of all) (local_ids (definitions_of objects)) holders)
+                (sym these.1) locals)
+              can_link is_static loads no_foreign_code (holds_no_foreign _) refl
+              (subst (Every UsesNone) (sym these.0) use_none) refl) in
+          subst (λ all. IsBuiltFrom limits config (map code_of all) main bytes) these.1
+            (subst (λ id. IsBuiltFrom limits config (map code_of sides.crates.now) id bytes) these.2
+              built);
+    }
 
-  is_known : (it : Reference) → IsThere sides it → IsKnown choices.tables (target_of it)
-  is_known (Reference.Named _) has = has_kind false has
-  is_known (Reference.Impl _) has = has_kind true has
-  is_known (Reference.Function id) (exists, is) =
-      ((part_at id).pointee (ap is_some (has_functions id) ∙ exists) (ap not is)).1
-  is_known (Reference.Thunk id) (exists, is) =
-      ((part_at id).pointee (ap is_some (has_functions id) ∙ exists) (ap not is)).0
-  is_known _ never = absurd never
+entered :
+    {sides : Sides} {copies : List (Named Function)} {old own whole : List Definition}
+    {entry : Symbol} (it : StartsCopies sides copies old entry own)
+    → IsPartOf own whole
+    → (by_thunk : Bool) × (compiled : List Definition) × IsPartOf it.declared compiled
+      × (entry ≡ entry_of by_thunk sides.main)
+      × Enters sides it.ids compiled whole by_thunk
+entered {sides} {whole = whole} it has_own = elim it.enters [
+  | inl (is_entry, same) ↦
+      (false, whole, subst (λ part. IsPartOf part whole) same has_own, is_entry, refl)
+  | inr (is_entry, main, replaces) ↦
+      let (has_kept, thunk) = replaces.adds.within whole has_own in
+      let (compiled, has_declared, drops) =
+        before_dropping sides.main {part = it.declared} has_kept in
+      (true, compiled, has_declared, is_entry, record { main = main; drops = drops; thunk = thunk })
+]
 
-  is_present : (it : Reference) → IsMet sides (Some it) → IsThere sides it
-  is_present (Reference.Function _) (exists, is) = (exists has_all_code, is)
-  is_present (Reference.Named _) has = has
-  is_present (Reference.Impl _) has = has
-  is_present (Reference.Thunk _) has = has
-  is_present _ never = absurd never
-
-  scopes_fit : (id : ℕ) → ScopesFit program choices.tables id (part_at id).part.mentions
-  scopes_fit id =
-      let all = (part_at id).part.mentions in
-      let checked = (part_at id).is_checked in
-      let is_there : (it : Reference) → IsIn (Some it) all → IsThere sides it = λ it listed.
-        let (index, found) = at_in all listed in
-        is_present it (checked.each index (Some it) (is_below all index found) found).1 in
+pub is_built_with :
+    {limits : CompilationConfig} {config : RuntimeConfig} {main : ℕ} {origins : List Origin}
+    {crates : List Crate} {copies : List (Named Function)} {entry : Symbol}
+    {joined own more : List Definition} {objects : List Object} {bytes first holders : List ℕ}
+    (covers : Covers origins crates main)
+    → HasAllCode covers.sides
+    → Adds [] joined (HasEach (HasOrigin limits) origins)
+    → Every (UsesOnly covers.sides copies) covers.sides.origins.now
+    → (starts : StartsCopies covers.sides copies joined entry own) → starts.ids ≡ first
+    → (wanted : ℕ → Bool) → Every (SuitsOrigin wanted) origins
+    → WithRuntime first holders wanted limits (own ++ more) entry config objects
+    → OwnsData (declarations_of crates) (local_ids (definitions_of objects)) holders
+    → CanLink (as_linked objects)
+    → IsStaticPie bytes
+    → WhenLoaded bytes (HasProgram (as_linked objects))
+    → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more
+    → IsBuiltBeside foreign limits config crates copies main bytes
+is_built_with {limits} {config} {main} {copies = copies} {own = own} {more = more}
+      {objects = objects} {bytes = bytes} {first = first} {holders = holders} covers has_all_code
+      adds usable starts is_first wanted suits linked locals can_link is_static loads foreign
+      has_foreign =
+    let sides = covers.sides in
+    let (has_own, has_more) = part_of_prefix own more _ linked.has_own in
+    let (by_thunk, compiled, has_declared, is_entry, enters) = entered starts has_own in
+    let (has_joined, each) = starts.adds.within compiled has_declared in
+    let program = with_foreign (program_of limits (map code_of sides.crates.now)) foreign in
+    let used = flat_map (λ (origin : Origin). origin.used) sides.origins.now in
+    let all : Every (IsUsable sides copies) used = record {
+      each = λ it listed.
+          let (origin, is_origin, is_used) =
+            from_joined (λ (own : Origin). own.used) it sides.origins.now listed in
+          (usable.each origin is_origin).each it is_used;
+    } in
+    let (startup, same_ids, are_listed, are_checked, has_offered) =
+      startup_of program refl each (offered program.declarations refl used all)
+        (offered_are_listed program.declarations refl used all) in
+    let built : IsBuiltBeside foreign limits config sides.crates.now copies sides.main bytes =
       record {
-        have_room = λ index low.
-            let (it, found) = at_below all index low in
-            has_functions _ ∙ ((checked.each index it low found).0).0;
-        are_known = λ it listed. is_known it (is_there it listed);
-        pointers = λ other listed.
-            is_known (Reference.Thunk other) (is_there (Reference.Function other) listed);
-      }
-
-  uses_fit :
-      (id : ℕ) (it : Use) → IsIn it (part_at id).part.uses → CanUse program choices.tables id it
-  uses_fit id it listed =
-      let (f, found, description, (has_thunk, is_offered), stands) = (part_at id).uses it listed in
-      (rw (← stands.is_copy) (is_known (Reference.Thunk description.id) has_thunk),
-        λ other is_other environment values is_own are_values.
-          let same : f ≡ other = same_value (sym found ∙ is_other) in
-          rw
-            (stands.same program.declarations environment values lists.is_x86 (rw same is_own)
-                are_values,
-              ← stands.is_copy)
-            (is_offered _ stands.describes.calls))
-
-  is_like_main : (it : HasPlainMain sides) → IsLikeMain program.declarations it.f
-  is_like_main it =
-      let (own, listed, has_id, is_f) =
-        function_with sides.main it.f (has_functions sides.main ∙ it.is_main) in
-      let signature =
-        subst IsMain is_f
-          (is_main own.item ((covers_function sides covered own listed).suits_id.if_main has_id)) in
-      record {
-        is_plain = signature.0;
-        takes_nothing = signature.1;
-        gives_byte = signature.2;
-        has_values = (it.values.environment, it.values.are_these program.declarations lists.is_x86,
-            it.values.lack_none);
-      }
-
-  fills : (id : ℕ)
-      → IsIn id startup.ids
-      → (needs : Needs) × (choices.tables.needs (startup_item id) ≡ some needs)
-        × AlwaysFills program.declarations needs
-  fills id listed =
-      let (it, found) = value_in (startup.part_at id) (startup.has_each id listed) in
-      let values = (are_checked id it found).values in
-      (copy_needs it.generics, rw found, (values.environment,
-        values.are_these program.declarations lists.is_x86, and_of_both _ _ values.lack_none refl))
-
-  mod _ (routines : HasByteRoutines whole)
-      (table_runtime : (own : List Definition) × DefinesRuntime program.declarations.limits own
-        × ((it : Definition) → IsIn it own → IsIn it whole)) where
-    holds_code :
-        HoldsCode program choices whole
-        × (statics : HoldsStatics program whole) × Fills program declarations choices
-            statics.compiled
-    holds_code =
-        holds_all program (declared_in (known_in sides)) declarations whole lists
-          indexes.are_distinct (record { each = λ it is_in. (indexes.each it is_in).1 })
-          (λ id. (part_at id).part) is_kept is_defined startup leads_within scopes_fit
-          (λ id it found.
-            let checked = (are_checked id it found).fits in
-            (λ _ listed.
-                let (reference, is_named, same) =
-                  from_mapped target_of it.written.references listed in
-                subst (IsKnown choices.tables) (sym same)
-                  (is_known reference (checked.are_there.each reference is_named)),
-              λ has.
-                not_true (
-                  sym (ap is_some (has_functions id ∙ checked.is_new.0)) ∙ (part_at id).exists has),
-              λ own listed same. not_true (
-                sym checked.is_new.1
-                ∙ ap (has_id sides.index) (sym same)
-                ∙ (indexes.each own listed).0)))
-          uses_fit routines table_runtime
-
-    pub holds_program : (linked : List Definition) (by_thunk : Bool)
-        → Enters sides startup.ids whole linked by_thunk
-        → ((own : List Definition) × DefinesRuntime program.declarations.limits own
-            × ((it : Definition) → IsIn it own → IsIn it linked))
-        → (statics : HoldsStatics program linked) × (chosen : Choices) × HoldsCode program chosen
-            linked
-          × (by_thunk ≡ true → chosen.tables.has_thunk sides.main ≡ true)
-          × (chosen.tables.copies ≡ startup.copies)
-          × ((holders : List ℕ) (objects : List Object) (ids : List ℕ) (holes : List Hole)
-              → Every (IsStoredIn false declarations) holders
-              → FillsObjects startup.ids holders objects ids holes
-              → HoldsFills program chosen.tables.needs chosen.tables.has_globals statics.compiled
-                  ids holes)
-    holds_program _ false same _ =
-        let (statics, holds_fills) =
-          subst
-            (λ all.
-              (it : HoldsStatics program all) × Fills program declarations choices it.compiled)
-            same (holds_code.1, holds_code.2) in
-        (statics, choices, subst (HoldsCode program choices) same holds_code.0,
-          λ never. absurd (not_true never), refl,
-          λ holders objects ids holes. holds_fills startup.ids holders objects ids holes fills)
-    holds_program _ true it has_runtime =
-        let thunk = it.thunk in
-        let (statics, chosen, code, has_thunk, same, still) =
-          with_thunk holds_code.0 sides.main it.drops it.main.f
-            (has_functions sides.main ∙ it.main.is_main) (is_like_main it.main)
-            (record {
-              code = thunk.code;
-              is_defined = thunk.is_defined.is_defined;
-              has_bytes = thunk.is_defined.has_bytes;
-            })
-            thunk.meets fills holds_code.1 has_runtime in
-        (statics, chosen, code, λ _. has_thunk, same,
-          λ holders objects ids holes stored filled.
-            still ids holes
-              (holds_code.2 startup.ids holders objects ids holes fills stored filled))
+        instances = startup.copies;
+        are_listed = are_listed;
+        if_closed = λ closed.
+            runs_with limits config sides has_all_code (own ++ more) objects bytes covers.are_noted
+              covers.indexes covers.each compiled
+              (subst (λ all. HasEach (HasOrigin limits) all compiled) (sym covers.are_these.0)
+                (adds.within compiled has_joined).1)
+              by_thunk wanted (subst (Every (SuitsOrigin wanted)) (sym covers.are_these.0) suits)
+              first holders
+              (subst (λ it. WithRuntime first holders wanted limits (own ++ more) it config objects)
+                is_entry linked)
+              (subst
+                (λ all. OwnsData (declarations_of all) (local_ids (definitions_of objects)) holders)
+                (sym covers.are_these.1) locals)
+              can_link is_static loads foreign
+              (holds_among_more (λ it. in_part it has_more) has_foreign) closed startup copies
+              are_checked
+              (record {
+                each = λ origin is_origin. record {
+                  each = λ it is_used. (((usable.each origin is_origin).each it is_used).has_thunk,
+                      λ callee calls. has_offered callee it.id (
+                        is_offered program.declarations refl used all it callee
+                          (in_joined (λ (own : Origin). own.used) origin it _ is_origin is_used)
+                          calls));
+                };
+              })
+              (subst (λ ids. Enters sides ids compiled (definitions_of objects) by_thunk)
+                (sym same_ids) enters)
+              (same_ids ∙ is_first);
+      } in
+    subst (λ all. IsBuiltBeside foreign limits config all copies main bytes) covers.are_these.1
+      (subst (λ id. IsBuiltBeside foreign limits config sides.crates.now copies id bytes)
+        covers.are_these.2 built)

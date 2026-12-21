@@ -1,17 +1,15 @@
--- expect: reject [InvalidSeal] c
+-- expect: reject [BoundaryMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, departure 3: a telescope that ends in a subtype (the paper's form for `unfold … in`, §4.3) is not built.
+-- docs/kernel/sealed.md, "A reference to a sealed constant": with no symbol assumed no instance unfolds.
+-- Twin of accept/sealed/ASealedConstantWhoseTermDependsOnTheLevel.core.antt.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+symbol υU
 
-symbol υf
+δU {α} : Type (α + 1)
+δU = Type α
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
+sealed U {α} : Sub (Type (α + 1)) [Υ υU ↦ δU {α}]
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-sealed c : (n : ℕ) → Sub ℕ [Υ υf ↦ n]
+claim : Path (Type 2) (U {1}) (Type 1)
+claim = ⟨_⟩ Type 1

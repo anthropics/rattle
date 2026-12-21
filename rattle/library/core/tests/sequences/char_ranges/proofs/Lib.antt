@@ -1,5 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-mod proofs {𝓁} where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+//! Callers that rely on what a range of characters promises.
+#![total]
+
+pub fn second_place() -> usize
+    ensures { result ≡ 0xe000 }
+{
+    let mut range = '\u{d7ff}'..'\u{e001}';
+    range.next();
+    range.start as usize
+}
+
+pub fn is_empty(first: char, last: char) -> bool
+    ensures { last ≤ first → result ≡ true }
+{
+    (first..last).next().is_none()
+}

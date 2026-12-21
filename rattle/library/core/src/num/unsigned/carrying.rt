@@ -1,74 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The steps of arithmetic on numbers that take several words.
+//! Logarithms to base 10, which round down. The number of bits leaves two possible answers.
 
-use super::each_unsigned;
-use crate::intrinsics::{self, wrapping_add, wrapping_sub};
-use crate::num::long::{carrying_mul_add_u128, unless_long};
+const POWERS_OF_TEN: &[u64; 20] = &[
+    1, 10, 100, 1_000,
+    10_000, 100_000, 1_000_000, 10_000_000,
+    100_000_000, 1_000_000_000, 10_000_000_000, 100_000_000_000,
+    1_000_000_000_000, 10_000_000_000_000, 100_000_000_000_000, 1_000_000_000_000_000,
+    10_000_000_000_000_000, 100_000_000_000_000_000, 1_000_000_000_000_000_000, 10_000_000_000_000_000_000,
+];
 
-/// Gives MIR's operation at 64 bits, or else the other expression, since fuel declines it at other widths.
-macro_rules! at_64_bits {
-    (u64, $direct:expr, $other:expr) => {
-        $direct
-    };
-    (usize, $direct:expr, $other:expr) => {
-        $direct
-    };
-    ($T:ident, $direct:expr, $other:expr) => {
-        $other
-    };
+#[inline]
+pub(crate) const fn ten_to(exponent: u32) -> u64
+    requires { exponent < 20 }
+    ensures { result ≡ 10 ^ exponent }
+{
+    POWERS_OF_TEN[exponent as usize]
 }
 
-macro_rules! carrying {
-    ($($T:ident, $Signed:ident, $at:path, $least:literal, $width:expr, $half:expr;)*) => {$(
+/// The greater of the two answers for a number whose highest bit is at `place`. 1233 / 4096 is just below log₁₀ 2.
+#[inline]
+const fn at_most(place: u32) -> u32
+    requires { place < 128 }
+    ensures close { (10 ^ result ≤ 2 ^ place * 10) × (2 ^ place * 2 ≤ 10 ^ result * 10) }
+    ensures small { (place < 64 → result < 20) × result < 39 }
+{
+    (place + 1) * 1233 / 4096
+}
+
+#[inline]
+const fn of_u64(n: u64) -> u32
+    requires { 0 < n }
+    ensures { (10 ^ result ≤ n) × (n < 10 ^ result * 10) }
+{
+    let exponent = at_most(n.highest_place());
+    exponent - (n < ten_to(exponent)) as u32
+}
+
+#[inline]
+const fn of_u128(n: u128) -> u32
+    requires { 0 < n }
+    ensures { (10 ^ result ≤ n) × (n < 10 ^ result * 10) }
+{
+    let exponent = at_most(n.highest_place());
+    let half = exponent / 2;
+    let power = ten_to(half) as u128 * ten_to(exponent - half) as u128;
+    exponent - (n < power) as u32
+}
+
+macro_rules! logarithms {
+    ($from:ident, $Wide:ident: $($T:ident)*) => {$(
         impl $T {
             #[inline]
-            pub const fn carrying_add(self, other: $T, carry: bool) -> ($T, bool)
-                ensures { $at usize_bits λ bits. result.0 + cond result.1 (2 ^ bits) 0 ≡ self + other + cond carry 1 0 }
+            pub(super) const fn decimal_place(self) -> u32
+                requires { 0 < self }
+                ensures { (10 ^ result ≤ self) × (self < 10 ^ result * 10) }
             {
-                at_64_bits!($T, intrinsics::carrying_add(self, other, carry), {
-                    let sum = wrapping_add(self, other);
-                    let total = wrapping_add(sum, carry as $T);
-                    (total, sum < self || total < sum)
-                })
-            }
-
-            #[inline]
-            pub const fn borrowing_sub(self, other: $T, borrow: bool) -> ($T, bool)
-                ensures { $at usize_bits λ bits. result.0 + other + cond borrow 1 0 ≡ self + cond result.1 (2 ^ bits) 0 }
-            {
-                at_64_bits!($T, intrinsics::borrowing_sub(self, other, borrow), {
-                    let difference = wrapping_sub(self, other);
-                    (wrapping_sub(difference, borrow as $T), self < other || difference < borrow as $T)
-                })
-            }
-
-            /// The low and high halves of `self * other + carry`.
-            #[inline]
-            pub const fn carrying_mul(self, other: $T, carry: $T) -> ($T, $T)
-                ensures { $at usize_bits λ bits. result.0 + result.1 * 2 ^ bits ≡ self * other + carry }
-            {
-                unless_long!(
-                    $T,
-                    intrinsics::carrying_mul_add(self, other, carry, 0),
-                    carrying_mul_add_u128(self, other, carry, 0)
-                )
-            }
-
-            /// The low and high halves of `self * other + carry + term`.
-            #[inline]
-            pub const fn carrying_mul_add(self, other: $T, carry: $T, term: $T) -> ($T, $T)
-                ensures { $at usize_bits λ bits. result.0 + result.1 * 2 ^ bits ≡ self * other + carry + term }
-            {
-                unless_long!(
-                    $T,
-                    intrinsics::carrying_mul_add(self, other, carry, term),
-                    carrying_mul_add_u128(self, other, carry, term)
-                )
+                $from(self as $Wide)
             }
         }
     )*};
 }
 
-each_unsigned!(carrying);
+logarithms!(of_u64, u64: u8 u16 u32 u64 usize);
+logarithms!(of_u128, u128: u128);

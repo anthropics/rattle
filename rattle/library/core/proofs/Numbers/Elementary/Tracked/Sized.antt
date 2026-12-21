@@ -1,109 +1,144 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The sizes that `accurate` asks for, and the bounds that it gives, with their weights worked out.
+-- The code of sine, cosine and tangent computes its models.
+from RattleGenerated.Prelude use ThisTarget
+mod TrigHelpers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.core.crate.proofs.Numbers.Elementary.Links use found
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Outcomes use
+    any_bits, kept-cos, kept-sin, kept-tan
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Meets use
+    cos_meets, sin_meets, tan_meets
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use abs, lit, mul_add
+use Rattle.core.specs.Numbers.Elementary.Models.SineTable as SineTable
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
+use Rattle.core.crate.needs {𝓁} as needs
+from RattleFloats.Ieee use Float, binary64, canonicalize, fin, inf, is_nan, le, lt, nan
+from RattleFloats.Proofs.FloatOps use mul_add_made
+from RattleSep.Proofs.Ieee.Nan use is_nan-round
+from std.Bool use false, true
+from std.List use []
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-from RattleFloats.Solve.Rat use alike, atom, follows, lin, ring
-from RattleFloats.Tracked use Scale, Sized, weight
-from reals.Rational.Rat use abs, computes, ℚ, 𝟘, 𝟙, ◌*◌, ◌-◌, ◌//◌, ◌≤◌
-from reals.Rational.RatLaws use ℚ_algebra
-use reals.Solver.Order as Order
-from std.List use List, [], ◌∷◌
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+-- ---- What isn't a NaN
 
-signs : (𝟘 ≤ 𝟘) × (𝟘 ≤ 𝟙)
-unfolding computes
-signs = (tt, tt)
+pub shifted_number :
+    (x : Float) → is_nan x ≡ false → is_nan (mul_add x Trig.per_radian Trig.magic) ≡ false
+shifted_number (nan _ _ _) never = never
+shifted_number (inf false) _ = refl
+shifted_number (inf true) _ = refl
+shifted_number (fin s m e) _ =
+    let (t, a, c, _, is, _) =
+      mul_add_made binary64 (fin s m e) Trig.per_radian Trig.magic tt tt tt in
+    ap is_nan is ∙ is_nan-round binary64 t a c
 
-pub no_weight : (ss : List Scale) → weight ss [] ≡ 𝟙
-no_weight [] = refl
-no_weight (s ∷ ss) = ap (λ w. 𝟙 * 𝟙 * w) (no_weight ss) ∙ ring (reify atom) unfold alike in tt
+if_below : (x limit : Float) → lt x limit ≡ true → is_nan (canonicalize x) ≡ false
+if_below (nan _ _ _) _ never = sym never
+if_below (inf _) _ _ = refl
+if_below (fin _ _ _) _ _ = refl
 
-pub first_weight : (t i : ℚ) (ss : List Scale) → weight ((t, i) ∷ ss) [ (1, 0) ] ≡ t
-first_weight t i ss = ap (λ w. t * 𝟙 * 𝟙 * w) (no_weight ss) ∙ ring (reify atom) unfold alike in tt
+if_not_close : (x : Float) → le Trig.close (abs x) ≡ true → is_nan x ≡ false
+if_not_close (nan _ _ _) never = sym never
+if_not_close (inf _) _ = refl
+if_not_close (fin _ _ _) _ = refl
 
-pub inverse_weight : (t i : ℚ) (ss : List Scale) → weight ((t, i) ∷ ss) [ (0, 1) ] ≡ i
-inverse_weight t i ss =
-    ap (λ w. 𝟙 * (i * 𝟙) * w) (no_weight ss) ∙ ring (reify atom) unfold alike in tt
+-- ---- The answers
 
-between : (a w v least most : ℚ)
-    → w ≡ v
-    → least * v ≤ a
-    → a ≤ most * v
-    → (least * w ≤ a) × (a ≤ most * w)
-between a w v least most e h k = rw e (h, k)
+pub num-elementary-tables-sine-mark-returns : needs.num-elementary-tables-sine-mark-returns-goal
+num-elementary-tables-sine-mark-returns it = unfold SineTable.mark in grind_qf
 
-above_zero : (a v : ℚ) → 𝟘 ≤ a → 𝟘 * v ≤ a
-above_zero a v h = lin h (reify atom) unfold follows in tt
+pub num-elementary-tables-sine-row-returns : needs.num-elementary-tables-sine-row-returns-goal
+num-elementary-tables-sine-row-returns it =
+    let row = found SineTable.sines it.args.index _ [] it.element-value.is in
+    let high = found _ 0 _ (lit 0) it.element-value-2.is in
+    let low = found _ 1 _ (lit 0) it.element-value-3.is in unfold SineTable.row in grind_qf
 
-once : (a c : ℚ) → (a ≤ c → a ≤ c * 𝟙) × (c ≤ a → c * 𝟙 ≤ a) × (a ≤ c * 𝟙 → a ≤ c)
-once a c = (λ h. lin h (reify atom) unfold follows in tt,
-    λ h. lin h (reify atom) unfold follows in tt, λ h. lin h (reify atom) unfold follows in tt)
+pub num-elementary-trig-small_sin-returns : needs.num-elementary-trig-small_sin-returns-goal
+num-elementary-trig-small_sin-returns it = unfold Trig.small_sin in grind_qf
 
--- Of no weight.
-pub plain : (ss : List Scale) (most x : ℚ)
-    → 𝟘 ≤ most
-    → abs x ≤ most
-    → Sized ss (record { least = 𝟘; most = most; powers = [] }) x
-plain ss most x M h =
-    let it =
-      between _ _ _ 𝟘 most (no_weight ss) (above_zero _ _ (Order.abs_nonneg ℚ_algebra x))
-        ((once _ _).0 h) in
-    (signs.0, M, it.0, it.1)
+pub num-elementary-trig-small_cos-returns : needs.num-elementary-trig-small_cos-returns-goal
+num-elementary-trig-small_cos-returns it = unfold Trig.small_cos in grind_qf
 
-pub ranged : (ss : List Scale) (least most x : ℚ)
-    → 𝟘 ≤ least × 𝟘 ≤ most
-    → least ≤ x × x ≤ most
-    → Sized ss (record { least = least; most = most; powers = [] }) x
-ranged ss least most x n h =
-    let is = Order.abs_of_nonneg ℚ_algebra x (ℚ_algebra.≤_trans _ _ _ n.0 h.0) in
-    let it =
-      between (abs x) _ _ least most (no_weight ss) (rw is ((once _ _).1 h.0))
-        (rw is ((once _ _).0 h.1)) in
-    (n.0, n.1, it.0, it.1)
+pub num-elementary-trig-small_tan-returns : needs.num-elementary-trig-small_tan-returns-goal
+num-elementary-trig-small_tan-returns it = unfold Trig.small_tan in grind_qf
 
--- In parts of the first scale.
-pub part : (t i : ℚ) (ss : List Scale) (most x : ℚ)
-    → 𝟘 ≤ most
-    → abs x ≤ most * t
-    → Sized ((t, i) ∷ ss) (record { least = 𝟘; most = most; powers = [ (1, 0) ] }) x
-part t i ss most x M h =
-    let it =
-      between _ _ _ 𝟘 most (first_weight t i ss) (above_zero _ _ (Order.abs_nonneg ℚ_algebra x)) h in
-    (signs.0, M, it.0, it.1)
+pub num-elementary-trig-split-returns : needs.num-elementary-trig-split-returns-goal
+num-elementary-trig-split-returns it =
+    let number = if_below it.args.size (lit 0x4197d78400000000) in unfold Trig.split in grind_qf
 
-same : (a t : ℚ) → a ≡ t → (𝟙 * t ≤ a) × (a ≤ 𝟙 * t)
-same a t e = lin e (reify atom) unfold follows in tt
+pub num-elementary-trig-split-returns-then-steps-ne0 :
+    needs.num-elementary-trig-split-returns-then-steps-ne0-goal
+num-elementary-trig-split-returns-then-steps-ne0 it =
+    let number = if_below it.args.size (lit 0x4197d78400000000) in unfold Trig.split in grind_qf
 
--- The first scale, or a number of its size.
-pub itself : (t i : ℚ) (ss : List Scale) (x : ℚ)
-    → abs x ≡ t
-    → Sized ((t, i) ∷ ss) (record { least = 𝟙; most = 𝟙; powers = [ (1, 0) ] }) x
-itself t i ss x e =
-    let it = between _ _ _ 𝟙 𝟙 (first_weight t i ss) (same _ _ e).0 (same _ _ e).1 in
-    (signs.1, signs.1, it.0, it.1)
+pub num-elementary-trig-nearest_mark-returns : needs.num-elementary-trig-nearest_mark-returns-goal
+num-elementary-trig-nearest_mark-returns it =
+    let number = shifted_number it.args.x in unfold Trig.nearest_mark in grind_qf
 
-pub inverse : (t i : ℚ) (ss : List Scale) (x : ℚ)
-    → abs x ≡ i
-    → Sized ((t, i) ∷ ss) (record { least = 𝟙; most = 𝟙; powers = [ (0, 1) ] }) x
-inverse t i ss x e =
-    let it = between _ _ _ 𝟙 𝟙 (inverse_weight t i ss) (same _ _ e).0 (same _ _ e).1 in
-    (signs.1, signs.1, it.0, it.1)
+pub num-elementary-trig-split_further-returns : needs.num-elementary-trig-split_further-returns-goal
+num-elementary-trig-split_further-returns it =
+    let number = if_not_close it.args.rest.high in unfold Trig.split_further in grind_qf
 
--- ---- What comes out
+pub num-elementary-trig-sine-returns : needs.num-elementary-trig-sine-returns-goal
+num-elementary-trig-sine-returns it = unfold Trig.sine in grind_qf
 
-pub unweighed : (ss : List Scale) (a c : ℚ) → a ≤ c * weight ss [] → a ≤ c
-unweighed ss a c h = (once a c).2 (subst (λ w. a ≤ c * w) (no_weight ss) h)
+pub num-elementary-trig-signed_sine-returns : needs.num-elementary-trig-signed_sine-returns-goal
+num-elementary-trig-signed_sine-returns it = unfold Trig.signed_sine in grind_qf
 
-pub in_parts :
-    (t i : ℚ) (ss : List Scale) (a c : ℚ) → a ≤ c * weight ((t, i) ∷ ss) [ (1, 0) ] → a ≤ c * t
-in_parts t i ss a c = subst (λ w. a ≤ c * w) (first_weight t i ss)
+pub num-elementary-trig-cosine-returns : needs.num-elementary-trig-cosine-returns-goal
+num-elementary-trig-cosine-returns it = unfold Trig.cosine in grind_qf
 
-pub no_part : (x : ℚ) → x - 0 // 1 ≡ x
-no_part x = ring (reify atom) unfold alike in tt
+pub num-elementary-trig-quotient-returns : needs.num-elementary-trig-quotient-returns-goal
+num-elementary-trig-quotient-returns it = unfold Trig.quotient in grind_qf
 
--- A step that is exact has the error that it was asked for.
-pub no_error : (a b w : ℚ) → a ≡ b → abs (a - b) ≤ 𝟘 * w
-no_error a b w e =
-    Order.abs-≤ ℚ_algebra _ _ (lin e (reify atom) unfold follows in tt)
-      (lin e (reify atom) unfold follows in tt)
+pub num-elementary-trig-impl-f64-sin-returns-clause-same :
+    needs.num-elementary-trig-impl-f64-sin-returns-clause-same-goal
+num-elementary-trig-impl-f64-sin-returns-clause-same it = unfold Trig.sin in grind_qf
+
+pub num-elementary-trig-impl-f64-sin-returns-clause-near :
+    needs.num-elementary-trig-impl-f64-sin-returns-clause-near-goal
+num-elementary-trig-impl-f64-sin-returns-clause-near it =
+    any_bits _ _ _ (kept-sin it.args.self) (num-elementary-trig-impl-f64-sin-returns-clause-same it)
+      (sin_meets _ it.ranges.self.0)
+
+pub num-elementary-trig-impl-f64-cos-returns-clause-same :
+    needs.num-elementary-trig-impl-f64-cos-returns-clause-same-goal
+num-elementary-trig-impl-f64-cos-returns-clause-same it = unfold Trig.cos in grind_qf
+
+pub num-elementary-trig-impl-f64-cos-returns-clause-near :
+    needs.num-elementary-trig-impl-f64-cos-returns-clause-near-goal
+num-elementary-trig-impl-f64-cos-returns-clause-near it =
+    any_bits _ _ _ (kept-cos it.args.self) (num-elementary-trig-impl-f64-cos-returns-clause-same it)
+      (cos_meets _ it.ranges.self.0)
+
+pub num-elementary-trig-impl-f64-sin_cos-returns-clause-same_sine :
+    needs.num-elementary-trig-impl-f64-sin_cos-returns-clause-same_sine-goal
+num-elementary-trig-impl-f64-sin_cos-returns-clause-same_sine it = unfold Trig.sin in grind_qf
+
+pub num-elementary-trig-impl-f64-sin_cos-returns-clause-sine :
+    needs.num-elementary-trig-impl-f64-sin_cos-returns-clause-sine-goal
+num-elementary-trig-impl-f64-sin_cos-returns-clause-sine it =
+    any_bits _ _ _ (kept-sin it.args.self)
+      (num-elementary-trig-impl-f64-sin_cos-returns-clause-same_sine it)
+      (sin_meets _ it.ranges.self.0)
+
+pub num-elementary-trig-impl-f64-sin_cos-returns-clause-same_cosine :
+    needs.num-elementary-trig-impl-f64-sin_cos-returns-clause-same_cosine-goal
+num-elementary-trig-impl-f64-sin_cos-returns-clause-same_cosine it = unfold Trig.cos in grind_qf
+
+pub num-elementary-trig-impl-f64-sin_cos-returns-clause-cosine :
+    needs.num-elementary-trig-impl-f64-sin_cos-returns-clause-cosine-goal
+num-elementary-trig-impl-f64-sin_cos-returns-clause-cosine it =
+    any_bits _ _ _ (kept-cos it.args.self)
+      (num-elementary-trig-impl-f64-sin_cos-returns-clause-same_cosine it)
+      (cos_meets _ it.ranges.self.0)
+
+pub num-elementary-trig-impl-f64-tan-returns-clause-same :
+    needs.num-elementary-trig-impl-f64-tan-returns-clause-same-goal
+num-elementary-trig-impl-f64-tan-returns-clause-same it = unfold Trig.tan in grind_qf
+
+pub num-elementary-trig-impl-f64-tan-returns-clause-near :
+    needs.num-elementary-trig-impl-f64-tan-returns-clause-near-goal
+num-elementary-trig-impl-f64-tan-returns-clause-near it =
+    any_bits _ _ _ (kept-tan it.args.self) (num-elementary-trig-impl-f64-tan-returns-clause-same it)
+      (tan_meets _ it.ranges.self.0)

@@ -1,79 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The terms that propagation holds on to. A table with `count` terms has each one that is below `count`.
+-- That a table has the terms which something names is a proposition.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.mir.specs.Meaning use operand_of
-from Rattle.mir.types use rvalue-Operand as Operand
-from Rattle.mir_optimizer.specs.Propagating.Facts use Has, History, place_at
-from Rattle.mir_optimizer.specs.Terms use IsTypeBelow, Known, count_of
+from Prim.Native.Nat use ℕ
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.types use ty-Ty as Written
 from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
-    AreTyped, OperandIn, PlaceIn, StaysTyped, Typing, keeps_terms
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateFactsEvent use Event
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateFactsFact use Fact
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagatePropagator use Propagator
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateRvaluesKnowledge use Knowledge
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateRvaluesScratch use Scratch
-from Rattle.mir_optimizer.types use
-    passes-propagate-facts-Fact as Fact-variants, writer-Writer as Writer
-from RattleGenerated.Prelude use ⊤
+    AreTyped, ArgumentIn, CalleeIn, HasArity, IntrinsicIn, OperandIn, PlaceIn, RvalueIn,
+    StatementIn, TypeIn, VectorIn
 from RattleLanguage.Proofs.Options use All
-from std.List use List, map
+from RattleLanguage.Syntax use
+    FunctionRef, GenericArg, Intrinsic, Operand, Place, Rvalue, Statement, Ty, VectorOp
+from RattleMirOptimizer.Promote.Reads use vector_operands
+from native.Bridge use le_prop
+from native.List use get_or, length
+from std.HLevel use Unit-prop, ×_prop
+from std.List use List, [], ◌∷◌
+
+HasArity-prop : (it : Intrinsic) (operands : ℕ) → IsProp (HasArity it operands)
+HasArity-prop Intrinsic.addr _ = Prim.hlevel
+HasArity-prop Intrinsic.with_addr _ = Prim.hlevel
+HasArity-prop _ _ = Prim.hlevel
 
 mod _ (count : ℕ) where
-  abbrev pub ValueIn : Operand → Type 0
-  ValueIn it = OperandIn count (operand_of it)
+  pub TypeIn-prop : (it : Ty) → IsProp (TypeIn count it)
+  TypeIn-prop (Ty.array element _) = TypeIn-prop element
+  TypeIn-prop (Ty.simd lane _) = TypeIn-prop lane
+  TypeIn-prop (Ty.maybe_uninit inner) = TypeIn-prop inner
+  TypeIn-prop (Ty.generic _) = le_prop
+  TypeIn-prop _ = Prim.hlevel
 
-  abbrev pub ValuesIn : List Operand → Type 0
-  ValuesIn all = All (OperandIn count) (map operand_of all)
+  pub AreTyped-prop : (all : List Written) → IsProp (AreTyped count all)
+  AreTyped-prop all p q i index other inside =
+      TypeIn-prop (ty_of (get_or all index other)) (p index other inside) (q index other inside) i
 
-  abbrev pub FactIn : Fact → Type 0
-  FactIn Fact-variants.Unknown = ⊤
-  FactIn (Fact-variants.Storage ty) = IsTypeBelow count ty
-  FactIn (Fact-variants.Value it) = ValueIn it
-  FactIn (Fact-variants.AddressOf place) = PlaceIn count (place_at place)
-  FactIn (Fact-variants.Construct _ fields) = ValuesIn fields
-  FactIn (Fact-variants.Addr _) = ⊤
-  FactIn (Fact-variants.Scaled number ty _) = ValueIn number × IsTypeBelow count ty
-  FactIn (Fact-variants.Further _ number ty _) = ValueIn number × IsTypeBelow count ty
-  FactIn (Fact-variants.Numbers _) = ⊤
-  FactIn (Fact-variants.Lanes _) = ⊤
+  pub OperandIn-prop : (it : Operand) → IsProp (OperandIn count it)
+  OperandIn-prop (Operand.constant ty _) = TypeIn-prop ty
+  OperandIn-prop _ = Prim.hlevel
 
-  abbrev pub EventsIn : List Event → Type 0
-  EventsIn = All λ (it : Event). FactIn it.fact
+  pub operands-prop : (all : List Operand) → IsProp (All (OperandIn count) all)
+  operands-prop [] = Unit-prop
+  operands-prop (first ∷ rest) = ×_prop (OperandIn-prop first) (operands-prop rest)
 
-  abbrev pub FactsIn : History → Type 0
-  FactsIn it = EventsIn it.events
+  pub PlaceIn-prop : (it : Place) → IsProp (PlaceIn count it)
+  PlaceIn-prop (Place.deref pointer ty) = ×_prop (OperandIn-prop pointer) (TypeIn-prop ty)
+  PlaceIn-prop (Place.field_of place _ _) = PlaceIn-prop place
+  PlaceIn-prop (Place.element_of place index) = ×_prop (PlaceIn-prop place) (OperandIn-prop index)
+  PlaceIn-prop (Place.further place by) = ×_prop (PlaceIn-prop place) (OperandIn-prop by)
+  PlaceIn-prop (Place.unaligned place) = PlaceIn-prop place
 
-  abbrev pub ScratchIn : Scratch → Type 0
-  ScratchIn it = PlaceIn count (place_at it.place) × IsTypeBelow count it.last_sized.0
+  pub ArgumentIn-prop : (it : GenericArg) → IsProp (ArgumentIn count it)
+  ArgumentIn-prop (GenericArg.known _) = le_prop
+  ArgumentIn-prop (GenericArg.from_table table) = OperandIn-prop table
+  ArgumentIn-prop (GenericArg.table_part table _) = OperandIn-prop table
 
-  abbrev pub StateIn : Knowledge → Scratch → Type 0
-  StateIn knowledge scratch = FactsIn knowledge.facts × ScratchIn scratch
+  pub arguments-prop : (all : List GenericArg) → IsProp (All (ArgumentIn count) all)
+  arguments-prop [] = Unit-prop
+  arguments-prop (first ∷ rest) = ×_prop (ArgumentIn-prop first) (arguments-prop rest)
 
-  abbrev pub PropagatorIn : Propagator → Type 0
-  PropagatorIn it =
-      FactsIn it.knowledge.facts × (ScratchIn it.scratch × AreTyped count it.knowledge.types)
+  pub CalleeIn-prop : (it : FunctionRef) → IsProp (CalleeIn count it)
+  CalleeIn-prop (FunctionRef.function _ arguments) = arguments-prop arguments
+  CalleeIn-prop (FunctionRef.method witness _ _ arguments) =
+      ×_prop (ArgumentIn-prop witness) (arguments-prop arguments)
+  CalleeIn-prop (FunctionRef.indirect pointer) = OperandIn-prop pointer
+  CalleeIn-prop (FunctionRef.indirect_c pointer) = OperandIn-prop pointer
 
-  -- An assignment has been written, and this is known of its target.
-  abbrev pub AssignedIn : Fact → (before after : Writer) → Type 0
-  AssignedIn fact before after = FactIn fact × StaysTyped before after count
+  pub IntrinsicIn-prop : (it : Intrinsic) → IsProp (IntrinsicIn count it)
+  IntrinsicIn-prop (Intrinsic.wide _ ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.select ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.repeat ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.black_box ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.transmute from to) = ×_prop (TypeIn-prop from) (TypeIn-prop to)
+  IntrinsicIn-prop (Intrinsic.atomic_load _ ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.atomic_store _ ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.swap _ ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.compare_exchange _ ty) = TypeIn-prop ty
+  IntrinsicIn-prop (Intrinsic.fetch _ _ ty) = TypeIn-prop ty
+  IntrinsicIn-prop _ = Prim.hlevel
 
--- It names no local and no term.
-abbrev pub IsClosed : Operand → Type 0
-IsClosed it = (count : ℕ) → Has count it × ValueIn count it
+  pub RvalueIn-prop : (it : Rvalue) → IsProp (RvalueIn count it)
+  RvalueIn-prop (Rvalue.operand a) = OperandIn-prop a
+  RvalueIn-prop (Rvalue.unary _ ty a) = ×_prop (TypeIn-prop ty) (OperandIn-prop a)
+  RvalueIn-prop (Rvalue.binary _ ty a b) =
+      λ p q i. (TypeIn-prop ty p.0 q.0 i, OperandIn-prop a p.1 q.1 i, OperandIn-prop b p.2 q.2 i)
+  RvalueIn-prop (Rvalue.mul_add _ ty a b c) = λ p q i. (TypeIn-prop ty p.0 q.0 i,
+      OperandIn-prop a p.1 q.1 i, OperandIn-prop b p.2 q.2 i, OperandIn-prop c p.3 q.3 i)
+  RvalueIn-prop (Rvalue.cast from to a) =
+      λ p q i. (TypeIn-prop from p.0 q.0 i, TypeIn-prop to p.1 q.1 i, OperandIn-prop a p.2 q.2 i)
+  RvalueIn-prop (Rvalue.truncating_cast from to a) =
+      λ p q i. (TypeIn-prop from p.0 q.0 i, TypeIn-prop to p.1 q.1 i, OperandIn-prop a p.2 q.2 i)
+  RvalueIn-prop (Rvalue.saturating_cast from to a) =
+      λ p q i. (TypeIn-prop from p.0 q.0 i, TypeIn-prop to p.1 q.1 i, OperandIn-prop a p.2 q.2 i)
+  RvalueIn-prop (Rvalue.bit_cast from to a) =
+      λ p q i. (TypeIn-prop from p.0 q.0 i, TypeIn-prop to p.1 q.1 i, OperandIn-prop a p.2 q.2 i)
+  RvalueIn-prop (Rvalue.rounding_cast _ from to a) =
+      λ p q i. (TypeIn-prop from p.0 q.0 i, TypeIn-prop to p.1 q.1 i, OperandIn-prop a p.2 q.2 i)
+  RvalueIn-prop (Rvalue.choose_bits _ a) = OperandIn-prop a
+  RvalueIn-prop (Rvalue.construct ty _ fields) = ×_prop (TypeIn-prop ty) (operands-prop fields)
+  RvalueIn-prop (Rvalue.extract a _ _) = OperandIn-prop a
+  RvalueIn-prop (Rvalue.variant_of a) = OperandIn-prop a
+  RvalueIn-prop (Rvalue.load place) = PlaceIn-prop place
+  RvalueIn-prop (Rvalue.address_of place) = PlaceIn-prop place
+  RvalueIn-prop (Rvalue.variant_at place) = PlaceIn-prop place
+  RvalueIn-prop (Rvalue.size_of ty) = TypeIn-prop ty
+  RvalueIn-prop (Rvalue.align_of ty) = TypeIn-prop ty
+  RvalueIn-prop (Rvalue.size_from it) = ArgumentIn-prop it
+  RvalueIn-prop (Rvalue.align_from it) = ArgumentIn-prop it
+  RvalueIn-prop (Rvalue.const_value _) = le_prop
+  RvalueIn-prop (Rvalue.is_same a b) = ×_prop (ArgumentIn-prop a) (ArgumentIn-prop b)
+  RvalueIn-prop (Rvalue.function_pointer it) = CalleeIn-prop it
+  RvalueIn-prop (Rvalue.table_pointer _) = le_prop
+  RvalueIn-prop (Rvalue.intrinsic it operands) = λ p q i. (IntrinsicIn-prop it p.0 q.0 i,
+      operands-prop operands p.1 q.1 i, HasArity-prop it (length operands) p.2 q.2 i)
+  RvalueIn-prop _ = Prim.hlevel
 
-abbrev pub IfFactsIn : History → (ℕ → Type 0) → Type 0
-IfFactsIn facts P = (count : ℕ) → FactsIn count facts → P count
+  VectorIn-prop : (it : VectorOp) → IsProp (VectorIn count it)
+  VectorIn-prop (VectorOp.each_lane lane) = RvalueIn-prop lane
+  VectorIn-prop (VectorOp.all_ones_if test) = RvalueIn-prop test
+  VectorIn-prop it = operands-prop (vector_operands it)
 
--- Of this table, and of each that it grows into.
-abbrev pub Onward : Known → (ℕ → Type 0) → Type 0
-Onward terms P = (count : ℕ) → count_of terms ≤ count → P count
-
--- Such a table has the terms that the propagator holds, and those of which `P` speaks.
-abbrev pub Holding : Known → Propagator → (ℕ → Type 0) → Type 0
-Holding terms it P = Onward terms λ count. PropagatorIn count it × P count
-
-abbrev pub typed_facts : Typing Knowledge
-typed_facts = keeps_terms λ count (it : Knowledge). FactsIn count it.facts
+  pub StatementIn-prop : (it : Statement) → IsProp (StatementIn count it)
+  StatementIn-prop (Statement.assign _ value) = RvalueIn-prop value
+  StatementIn-prop (Statement.store place value) =
+      ×_prop (PlaceIn-prop place) (OperandIn-prop value)
+  StatementIn-prop (Statement.vector _ operation) = VectorIn-prop operation
+  StatementIn-prop (Statement.bulk _ _ operands) = operands-prop operands
+  StatementIn-prop (Statement.call _ callee operands) =
+      ×_prop (CalleeIn-prop callee) (operands-prop operands)
+  StatementIn-prop (Statement.with_storage _ ty _) = TypeIn-prop ty
+  StatementIn-prop (Statement.cond test _ _) = OperandIn-prop test
+  StatementIn-prop (Statement.switch test _) = OperandIn-prop test
+  StatementIn-prop (Statement.return value) = OperandIn-prop value
+  StatementIn-prop _ = Prim.hlevel

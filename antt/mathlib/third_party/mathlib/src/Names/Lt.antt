@@ -1,24 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Lt`.
+-- What the library has under `LtSeries`.
 
-pub from mathlib.Base.Notation.Classes.Lt use mk, rec
-pub from mathlib.Base.Notation.Lt use coded
-pub from mathlib.Core.Data.Ord.Basic.Lt use lt-decidable_rel
-pub from mathlib.Core.Data.Order.FactoriesExtra.Lt use of_ord
-pub from mathlib.Core.Data.Order.Opposite.Lt use lt-opposite_iff, opposite_def
-unfoldable pub from mathlib.Core.Data.Order.Opposite.Lt use opposite
-pub from mathlib.Core.Prelude.Lt use lt-decidable
-pub from mathlib.Link.Field.Lt use prop
-pub from mathlib.Order.Basic.Lt use lt-false, lt-gt, lt-gt-or-lt, lt-lt-or-gt
-pub from mathlib.Order.Circular.Lt use to_sbtw
-pub from mathlib.Order.Comparable.Lt use lt-not-IncompRel
-pub from mathlib.Order.Compare.Lt use lt-cmp-eq-gt, lt-cmp-eq-lt
-pub from mathlib.Order.Cover.Lt use lt-exists_disjoint_Iio-Ioi
-pub from mathlib.Order.Defs.PartialOrder.Lt use lt-has_trans
-pub from mathlib.Order.OrderDual.Lt use lt-dual, lt-of_dual
-pub from mathlib.Order.RelClasses.Lt use
-    lt-antisymm_gt, lt-asymm_gt, lt-has_asymm, lt-has_trichotomous, lt-irrefl_gt,
-    lt-is_strict_order_gt, lt-is_strict_total_order, lt-is_strict_total_order_gt, lt-is_trans_gt,
-    lt-not-superset, lt-subset, lt-trans_subset, lt-trichotomous
+pub from mathlib.Order.KrullDimension.LtSeries use height-last-longest_of
+pub from mathlib.Order.RelSeries use LtSeries
+pub from mathlib.Order.RelSeries.LtSeries use
+    Nonempty-of_FiniteDimensionalOrder, Nonempty-of_InfiniteDimensionalOrder,
+    apply_add_index_le_apply_add_index_int, apply_add_index_le_apply_add_index_nat, coded, comap,
+    comap-length, comap-to_fun, exists_RelSeries-CovBy,
+    exists_RelSeries-CovBy-and-head-eq-bot-and-last-eq-bot, fintype, head-add-length-le_int,
+    head-add-length-le_nat, head-le, head-le-last, head-map, head-range, last-map, last-range,
+    length-lt-card, length-range, length-with_length, longest_of-len_unique, longest_of_is_longest,
+    map, map-length, map-to_fun, mk, mk-length, mk-to_fun, monotone, range, range_apply, strict_mono
+unfoldable pub from mathlib.Order.RelSeries.LtSeries use inj_strict_mono, longest_of, with_length
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Order.KrullDimension.LtSeries.height-last-longest_of,
+    mathlib.Order.RelSeries.LtSeries.head-map, mathlib.Order.RelSeries.LtSeries.head-range,
+    mathlib.Order.RelSeries.LtSeries.last-map, mathlib.Order.RelSeries.LtSeries.last-range,
+    mathlib.Order.RelSeries.LtSeries.length-with_length)

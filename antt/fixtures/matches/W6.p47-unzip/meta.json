@@ -1,16 +1,8 @@
-{
- "functions": [
-  "unzip"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "8.1",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p47-unzip/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub unzip : {A B : Type 0} {n : ℕ} → Vec (A × B) n → Vec A n × Vec B n
+unzip nil = (nil , nil)
+unzip (cons (a , b) xs) = (cons a (unzip xs).0 , cons b (unzip xs).1)

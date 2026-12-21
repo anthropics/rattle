@@ -1,87 +1,132 @@
--- Copyright (c) 2022 Oliver Nash. All rights reserved.
+-- Copyright (c) 2026 Thomas Browning. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Thomas Browning
 -- Modified by Anthropic, 2026-12-13
 --
--- # Results about pointwise operations on sets with iteration.
+-- # Support of a self-map
+--
+-- Given a self-map `f : X → X` of a topological space `X`, the closure of the non-fixed points of
+-- `f` is often called the support of `f`. Since the word "support" is used to label various
+-- concepts throughout mathematics, we will use the term "fixed support" for the concept described
+-- above. This file contains basic definitions and API for the fixed support.
 
-from mathlib.Algebra.Group.Hom.Basic use zpow_group_hom, zsmul_add_group_hom
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Dynamics.FixedPoints.Basic.IsFixedPt
-from mathlib.Instances.Parts.Data use
-    actions, add_actions, basics, complete_lattices, fields, monoid_homs, pointwise, sets
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_group, AddMonoidHomClass-to_add_hom_class,
-    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, CommGroup, CommGroup-to_group,
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, Int-nat_pow,
-    InvOneClass-to_one, Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidHomClass-to_mul_hom_class, MulOne-to_mul, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    SemigroupAction-to_smul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubtractionMonoid-to_sub_neg_monoid, ZSMul-to_smul, inv-one, inv-zpow, is_left_cancel_smul,
-    iterate-map-add, iterate-map-mul, neg-zero, one-mul, smul-inv-smul, vadd-neg-vadd, zero-add,
-    zpow-iterate, zsmul-iterate, zsmul-neg
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, fun_ext⁻, in_eq, obtain, out_eq, subst, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌+ᵥ◌, ◌-◌, ◌^◌, ◌•◌,
-    ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+    Coded, El, El-mere, obtain, refl, Ω, ∃, ∥∥₁_map, ◌↔◌, ◌∩◌, ◌∪◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteSemilatticeInf-to_partial_order, IsFixedPtᵖ, Set, has_pow_nat, le_antisymm, ◌⁻¹'◌, ◌⊆ᵖ◌,
-    ◌⊆◌
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe,
+    HeytingAlgebra-to_compl, Order-Frame-to_heyting_algebra, PartialOrder-to_preorder, Set,
+    Set-coded, Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_inter, Set-has_le,
+    Set-has_union, compl-le-compl, id, le_trans, ◌ᶜ, ◌∘◌, ◌⊆◌
+from mathlib.Prelude.Topology use
+    IsClosed, IsCompact, IsCompactᵖ, R1Space, TopologicalSpace, closure, subset-closure
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+pub mod Function where
+  pub from mathlib.Dynamics.FixedPoints.Basic.Function use fixed_points_symm
+  pub from mathlib.Dynamics.FixedPoints.Defs.Function use
+      fixed_points, fixed_points-id, inter-subset-fixed_points-comp
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use empty, union
+  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq, closure-subset_iff
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use of_IsClosed-subset, union
+  pub from mathlib.Topology.Separation.Basic.IsCompact use closure
 
 mod Set where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use
-      smul-Set-subset-smul-Set_iff, vadd-Set-subset-vadd-Set_iffᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
+  pub from mathlib.Data.Set.Basic.Set use union-subset-union
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-inter, compl-univ
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty
+    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
 
--- Let `n : ℤ` and `s` a subset of a commutative group `G` that is invariant under preimage for the
--- map `λ x. x ^ n`. Then `s` is invariant under the pointwise action of the subgroup of elements
--- `g : G` such that `g ^ (n ^ j) ≡ 𝟙` for some `j : ℕ`. (This subgroup is called the Prüfer
--- subgroup when `G` is the `Circle` and `n` is prime.)
-pub smul-eq_self_of_preimage-zpow-eq_self {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {n : ℤ} {s : Set G} (hs : (◌^ n) ⁻¹' s ≡ s)
-    {g : G} {j : ℕ} (hg : g ^ n ^ j ≡ 𝟙)
-    → g • s ≡ s
-unfolding DFunLike.coe IsFixedPtᵖ Set Set.image zpow_group_hom ◌∈ᵖ◌ ◌≤ᵖ◌
-smul-eq_self_of_preimage-zpow-eq_self {G} {n} {s} hs {g} {j} hg =
-    let this : (g' : G) → g' ^ n ^ j ≡ 𝟙 → g' • s ⊆ s =
-      rw (← out_eq (IsFixedPt.preimage-iterate {f = ◌^ n} (in_eq hs) j)) λ g' hg'.
-        Set.Subset.fold λ a a'.
-          obtain {P = λ y. y ∈ (λ (x : G). x ^ n) ^⟨ j ⟩ ⁻¹' s × g' • y ≡ a} (dec a')
-            λ (y : G) (hy, right).
-              rw (← right)
-                let hg'' : (⟦ zpow_group_hom {α = G} n ⟧ ^⟨ j ⟩) g' ≡ 𝟙 =
-                    ap (λ (x : G → G). x g') (zpow-iterate n j) ∙ hg' in
-                  rw (iterate-map-mul (zpow_group_hom {α = G} n) j g' y, hg'', one-mul {M = G} _)
-                    hy in
-    le_antisymm (this g hg) (
-      rw (let a : s ⊆ᵖ g • s ≡ g • g ⁻¹ • s ⊆ᵖ g • s = rw (smul-inv-smul g s) in a)
-        let hg' : g ⁻¹ ^ n ^ j ≡ 𝟙 = rw (inv-zpow {α = G} _, hg) inv-one in
-          simp (Set.smul-Set-subset-smul-Set_iff {α = G} {β = G} {s = _}) (this (g ⁻¹) hg'))
+mod Root where
+  pub from mathlib.Prelude.Basic use id
 
--- Let `n : ℤ` and `s` a subset of an additive commutative group `G` that is invariant
--- under preimage for the map `λ x. n • x`. Then `s` is invariant under the pointwise action of
--- the additive subgroup of elements `g : G` such that `(n ^ j) • g ≡ 𝟘` for some `j : ℕ`.
--- (This additive subgroup is called the Prüfer subgroup when `G` is the `AddCircle` and `n` is
--- prime.)
-pub vadd-eq_self_of_preimage-zsmul-eq_self {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {n : ℤ} {s : Set G} (hs : (n •◌) ⁻¹' s ≡ s)
-    {g : G} {j : ℕ} (hg : n ^ j • g ≡ 𝟘)
-    → g +ᵥ s ≡ s
-unfolding DFunLike.coe IsFixedPtᵖ Set Set.image zsmul_add_group_hom ◌∈ᵖ◌ ◌≤ᵖ◌
-vadd-eq_self_of_preimage-zsmul-eq_self {G} {n} {s} hs {g} {j} hg =
-    let t : (g' : G) → n ^ j • g' ≡ 𝟘 → g' +ᵥ s ⊆ s =
-      rw (← out_eq (IsFixedPt.preimage-iterate {f = n •◌} (in_eq hs) j)) λ g' h. dec (
-        Set.Subset.fold λ a a'.
-          obtain {P = λ y. y ∈ (n •◌) ^⟨ j ⟩ ⁻¹' s × g' +ᵥ y ≡ a} (dec a') λ y (hy, e). rw (← e) (
-            dec (
-              rw (iterate-map-add (zsmul_add_group_hom {α = G} n) j g' y,
-                  fun_ext⁻ (zsmul-iterate {G = G} n j) g' ∙ h, zero-add {M = G} _)
-                hy))) in
-    le_antisymm (t g hg) (
-      dec (
-        subst (λ z. El (z ⊆ᵖ g +ᵥ s)) (vadd-neg-vadd g s)
-          (simp (Set.vadd-Set-subset-vadd-Set_iffᵖ {α = G} {β = G} {s = _})
-            (t (- g) (rw (zsmul-neg {α = G} _, hg) neg-zero)))))
+pub mod Function where
+  -- The fixed support of a self-map `f : X → X` is the closure of the set of non-fixed points,
+  -- often called the support of `f`, but we use the term "fixed support" to disambiguate from other
+  -- notions.
+  unfoldable pub fixed_support {ℓ} : {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (f : X → X) → Set X
+  fixed_support f = closure ((fixed_points f) ᶜ)
+
+  pub fixed_support_def {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (f : X → X)
+      → fixed_support f ≡ closure ((fixed_points f) ᶜ)
+  unfolding fixed_support
+  fixed_support_def f = refl
+
+  unfoldable pub HasCompactFixedSupportᵖ {ℓ} :
+      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (f : X → X) → Ω
+  HasCompactFixedSupportᵖ f = IsCompactᵖ (fixed_support f)
+
+  -- A self-map `f : X → X` has compact fixed support if its fixed support is compact.
+  abbrev pub HasCompactFixedSupport {ℓ} :
+      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (f : X → X) → Type 0
+  HasCompactFixedSupport f = El (HasCompactFixedSupportᵖ f)
+
+  pub mod HasCompactFixedSupport where
+    mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {f : X → X} where
+      pub fold : (h : IsCompact (fixed_support f)) → HasCompactFixedSupport f
+      unfolding HasCompactFixedSupportᵖ
+      fold h = h
+
+      pub «unfold» : (h : HasCompactFixedSupport f) → IsCompact (fixed_support f)
+      unfolding HasCompactFixedSupportᵖ
+      «unfold» h = h
+
+  -- A self-map `f : X → X` has compact fixed support if and only if `f` fixes the complement of a
+  -- closed compact set.
+  pub HasCompactFixedSupport_iff' {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {f : X → X}
+      → HasCompactFixedSupport f
+        ↔ ∃ λ (K : Set X). IsClosed K × (IsCompact K × (fixed_points f) ᶜ ⊆ K)
+  unfolding HasCompactFixedSupportᵖ fixed_support
+  HasCompactFixedSupport_iff' {f} =
+      (λ hf. ∣ (closure (fixed_points f ᶜ), (IsClosed.closure, (hf, subset-closure))) ∣₁,
+        λ h. obtain h λ K hK.
+          IsCompact.of_IsClosed-subset hK.1.0 IsClosed.closure
+            ((IsClosed.closure-subset_iff hK.0).1 hK.1.1))
+
+  -- A self-map `f : X → X` of a preregular space `X` has compact fixed support if and only if `f`
+  -- fixes the complement of a compact set.
+  pub HasCompactFixedSupport_iff {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃r1X : R1Space X⦄ {f : X → X}
+      → HasCompactFixedSupport f ↔ ∃ λ (K : Set X). IsCompact K × (fixed_points f) ᶜ ⊆ K
+  HasCompactFixedSupport_iff =
+      Iff.trans HasCompactFixedSupport_iff' (λ h. ∥∥₁_map h λ (K, hK). (K, (hK.1.0, hK.1.1)),
+        λ h. ∥∥₁_map h λ (K, hK).
+          (closure K, (IsClosed.closure, (IsCompact.closure hK.0, le_trans hK.1 subset-closure))))
+
+  pub mod HasCompactFixedSupport where
+    pub id {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+        → HasCompactFixedSupport {X = X} Root.id
+    unfolding HasCompactFixedSupportᵖ fixed_support
+    id X =
+        rw (fixed_points-id, Set.compl-univ, IsClosed.closure-eq IsClosed.empty)
+          (Set.Finite.is_compact Set.Finite.empty)
+
+    -- If `f` and `g` have compact fixed support, then so does their composition `f ∘ g`.
+    pub comp {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {f g : X → X}
+        (hf : HasCompactFixedSupport f) (hg : HasCompactFixedSupport g)
+        → HasCompactFixedSupport (f ∘ g)
+    comp {f} {g} hf hg = obtain (HasCompactFixedSupport_iff'.0 hf) λ K hK.
+        obtain (HasCompactFixedSupport_iff'.0 hg) λ L hL. HasCompactFixedSupport_iff'.1 (
+          ∣ (K ∪ L, (IsClosed.union hK.0 hL.0, (IsCompact.union hK.1.0 hL.1.0,
+            le_trans
+              (compl-le-compl {a = fixed_points f ∩ fixed_points g} inter-subset-fixed_points-comp)
+              (rw Set.compl-inter (Set.union-subset-union hK.1.1 hL.1.1))))) ∣₁)
+
+    pub symm {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {f : X ≃ X}
+        (hf : HasCompactFixedSupport ⟦ f ⟧)
+        → HasCompactFixedSupport ⟦ Equiv.symm f ⟧
+    unfolding HasCompactFixedSupportᵖ fixed_support
+    symm hf = rw fixed_points_symm hf

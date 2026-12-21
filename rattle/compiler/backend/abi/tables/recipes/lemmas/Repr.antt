@@ -1,249 +1,237 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From what `describe` checks, to what the runtime assumes of a definition.
+-- What each node of a graph comes to, for one table.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mir.specs.Items use type_definition_of
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.specs.Types.Items.ItemTypeDefinition use TypeDefinition as item-TypeDefinition
-from Rattle.mir.types use ty-IntTy as IntTy, ty-Ty as mir-Ty
-from Rattle.recipes.specs.Lemmas.Numbers use
-    at_next, each_below, fields_before, low_of_signed, map_both, next_fields, or_mapped, same_below,
-    word_is
-from Rattle.recipes.specs.Numbers use AreWords, low_part
-from Rattle.recipes.specs.Repr use
-    AddsMember, AreListed, AreNoted, AreUnits, Differ, IsVariant, NotesTag, digits_if, given_size,
-    in_order, is_index, size_if_only, tag_in, tag_size_of, widest
-from Rattle.recipes.types use repr-Members as Members
-from RattleIntegers.Integer use modulo, pos
-from RattleLanguage.Options use is_some
-use RattleLanguage.Syntax as syntax
-from RattleLanguage.Syntax use Ty, TypeDefinition
-from RattleLanguage.Value use width
-from RattleLists.Elements use at_below, front_or_end, is_below, mapped_at, or_is
-from RattleLists.Ends use length_next
-from RattleTables.Encoding use
-    a_unit, has_discriminants, integer_size, number_entries, numbers_below, variant_entries
-from RattleTables.Executable use Executable
-from RattleTables.Format use no_variant
-from RattleTables.Metadata use IsWidth, discriminant_word, first_field
-from RattleUsable.Conditions use
-    has_own_tag, is_order, is_supported_repr, is_valid_repr, widest_tag, widest_tag_of
-from native.Bool use all_below, eqb
-from native.Decide use ℕ_discrete
-from native.List use get_elem?, get_or, length, length-map
-from native.Nat use le_trans
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
+from Prim.Native.Nat use ℕ
+from Rattle.recipes.specs.Graphs use Call
+from Rattle.recipes.specs.Lemmas.Lists use as_many_pairs, each_pair, last_pair, second_at
+from Rattle.recipes.specs.Loops use Pairs, no_pairs, one_more
+from Rattle.recipes.specs.Plans use IsNeeded, as_input, as_root
+from Rattle.recipes.types use
+    data-Operand as Operand, graph-Operation as Operation, graph-Value as Value
+from RattleLanguage.Options use all, bind, is_some
+from RattleLanguage.Syntax use FunctionId, Ty
+from RattleLanguage.Types use
+    Concrete, Declarations, a_const, apply_witness, array_of, as_const, instance_of,
+    maybe_uninit_of, part_of, scalar, simd_of, to_args, witness_of
+from RattleLanguage.Value use Callee
+from RattleLists.Cases use is_there, not_none, same_found
+from RattleLists.Elements use at_end, at_front, is_below
+from RattleLists.Tests use among
+from RattleTables.Requests use FieldPath
+from RattleTables.Steps use
+    Action, Found, Progress, Source, a_constant, a_dyn, a_field, a_method, a_plain_type, a_scalar,
+    a_table, a_value, an_offset, applying, applying_with_code, applying_witness, arguments_of,
+    finding_field, finding_offset, found_at, from_argument, from_register, from_slot, making_array,
+    making_const, making_maybe_uninit, making_simd, making_vtable, no_progress, taking_argument,
+    taking_constant, taking_method, taking_part, value_at
+from RattleTables.Table use IsIn, Table, descriptor, function_item, impl_item, type_item
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use
-    Option, Option as prelude-Option, none, none as prelude-None, some, some as prelude-Some
-from std.Path use ap, ap₂, refl, subst, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub size_is_given :
-    (it : item-TypeDefinition) → given_size it.repr.tag ≡ tag_size_of (type_definition_of it)
-size_is_given it = by_tag it.repr.tag
-  where
-    by_tag : (tag : prelude-Option IntTy)
-        → given_size tag
-          ≡ tag_size_of (type_definition_of (record it { repr = record it.repr { tag = tag } }))
-    by_tag (prelude-Some _) = refl
-    by_tag prelude-None = refl
+abbrev pub source_of : Operand → Source
+source_of (Operand.Argument index) = from_argument index
+source_of (Operand.Slot index) = from_slot index
+source_of (Operand.Register index) = from_register index
+source_of (Operand.Scalar index) = a_scalar index
+source_of (Operand.Plain id) = a_plain_type id
 
-has_bytes : (ty : syntax.IntTy) → 0 < width ty / 8
-has_bytes syntax.u8 = omega
-has_bytes _ = omega
+abbrev pub action_of : Operation → Source → List Source → FieldPath → Action
+action_of (Operation.Named id) _ inputs _ = applying (type_item id) inputs
+action_of (Operation.Impl id) _ inputs _ = applying (impl_item id) inputs
+action_of (Operation.Function id) _ inputs _ = applying (function_item id) inputs
+action_of (Operation.WithCode id copy) _ inputs _ = applying_with_code id copy inputs
+action_of Operation.MoreArguments subject inputs _ = applying_witness subject inputs
+action_of Operation.Array subject inputs _ = making_array subject (get_or inputs 0 (a_scalar 0))
+action_of Operation.Simd subject inputs _ = making_simd subject (get_or inputs 0 (a_scalar 0))
+action_of Operation.MaybeUninit subject _ _ = making_maybe_uninit subject
+action_of (Operation.Const n) _ _ _ = making_const n
+action_of (Operation.Part index) subject _ _ = taking_part subject index
+action_of (Operation.ArgumentOf index) subject _ _ = taking_argument subject index
+action_of (Operation.Constant index) subject _ _ = taking_constant subject index
+action_of (Operation.Method index) subject inputs _ = taking_method subject index inputs
+action_of Operation.Vtable subject _ _ = making_vtable subject
+action_of Operation.Offset subject _ path = finding_offset subject path
+action_of Operation.Field subject _ path = finding_field subject path
 
-pub given_or_widest : (it : TypeDefinition)
-    → (widest_tag it.repr ≡ widest (tag_size_of it))
-      × (is_some it.repr.tag ≡ not (eqb (tag_size_of it) 0))
-given_or_widest it = by_tag it.repr.tag
-  where
-    by_tag : (tag : Option syntax.IntTy)
-        → let own = record it { repr = record it.repr { tag = tag } } in
-          (widest_tag own.repr ≡ widest (tag_size_of own))
-          × (is_some tag ≡ not (eqb (tag_size_of own) 0))
-    by_tag none = (refl, refl)
-    by_tag (some ty) = (grind_qf only (has_bytes ty), grind_qf only (has_bytes ty))
+abbrev pub makes_term : Operation → Bool
+makes_term (Operation.Named _) = true
+makes_term (Operation.Impl _) = true
+makes_term Operation.MoreArguments = true
+makes_term Operation.Array = true
+makes_term Operation.Simd = true
+makes_term Operation.MaybeUninit = true
+makes_term (Operation.Const _) = true
+makes_term (Operation.Part _) = true
+makes_term _ = false
 
-pub only_size_is : (variants : List (List mir-Ty))
-    → size_if_only variants ≡ integer_size (map (map ty_of) variants)
-only_size_is [] = refl
-only_size_is [ [] ] = refl
-only_size_is ([] ∷ _ ∷ _) = refl
-only_size_is ((first ∷ fields) ∷ rest) = by_type first fields rest
-  where
-    by_type : (ty : mir-Ty) (more : List mir-Ty) (later : List (List mir-Ty))
-        → size_if_only ((ty ∷ more) ∷ later) ≡ integer_size (map (map ty_of) ((ty ∷ more) ∷ later))
-    by_type (mir-Ty.Int _) [] [] = refl
-    by_type (mir-Ty.Int _) [] (_ ∷ _) = refl
-    by_type (mir-Ty.Int _) (_ ∷ _) [] = refl
-    by_type (mir-Ty.Int _) (_ ∷ _) (_ ∷ _) = refl
-    by_type _ [] [] = refl
-    by_type _ [] (_ ∷ _) = refl
-    by_type _ (_ ∷ _) [] = refl
-    by_type _ (_ ∷ _) (_ ∷ _) = refl
+abbrev pub AreTerms : List Call → Type 0
+AreTerms nodes = all (λ (it : Call). makes_term it.operation) nodes ≡ true
 
-pub in_no_order : (order : List ℕ) → in_order order 0 ≡ []
-unfolding in_order
-in_no_order _ = refl
+abbrev pub lifted : Option Concrete → Option Found
+lifted it = bind it λ value. some (a_value value)
 
-pub next_in_order : (order : List ℕ) (count : ℕ)
-    → in_order order (suc count) ≡ in_order order count ++ [ get_or order count count ]
-unfolding in_order
-next_in_order order count =
-    map_both (λ position. get_or order position position) (numbers_below count) [ count ]
+pub record World : Type 0 where
+  pub declarations : Declarations
+  pub depth : ℕ
+  pub owner : Table
+  pub copies : Callee → List FunctionId
 
-pub lists_one_more :
-    (it : item-TypeDefinition) (words : List ℕ) (is_explicit : Bool) (count : ℕ) (old new : Members)
-    → AreListed (type_definition_of it) words is_explicit count old
-    → AddsMember old
-        (get_or it.variants count [])
-        (get_or it.repr.orders count [])
-        (get_or words count count)
-        is_explicit new
-    → AreListed (type_definition_of it) words is_explicit (count + 1) new
-lists_one_more it words is_explicit count old new before adds =
-    let variants = map (map ty_of) it.variants in
-    let types = get_or it.variants count [] in
-    let (last, appended, is_variant) = adds.variants in
-    let is_first : length old.fields ≡ first_field variants count =
-      sym (length-map old.fields ty_of) ∙ ap length before.fields ∙ fields_before variants count in
-    let is_count : length types ≡ length (get_or variants count []) =
-      sym (ap length (or_mapped ty_of it.variants count) ∙ length-map types ty_of) in
-    let Holds : ℕ → List ℕ → Type 0 = λ index.
-      IsVariant (first_field variants index) (length (get_or variants index []))
-        (get_or it.repr.orders index []) (get_or words index index) is_explicit in
-    let is_last : Holds count last =
-      subst₂
-        (λ first size.
-          IsVariant first size (get_or it.repr.orders count []) (get_or words count count)
-            is_explicit last)
-        is_first is_count is_variant in
-    at_next (λ next. AreListed (type_definition_of it) words is_explicit next new) count
-      (record {
-        as_many = ap length appended ∙ length_next old.variants last ∙ ap suc before.as_many;
-        fields =
-            ap (map ty_of) adds.fields
-            ∙ map_both ty_of old.fields types
-            ∙ ap₂ (◌++◌ {A = Ty}) before.fields (sym (or_mapped ty_of it.variants count))
-            ∙ next_fields variants count;
-        each = λ index units found.
-            elim (front_or_end old.variants last index
-              (ap (λ list. get_elem? list index) (sym appended) ∙ found)) [
-                | inl early ↦ before.each index units early
-                | inr (same, is_it) ↦
-                    subst₂ Holds (sym (same ∙ before.as_many)) (λ i. is_it i) is_last
-              ];
-      })
+abbrev pub Results : Type 0
+Results = List (Option Found)
 
-mod _ (it : TypeDefinition) (words : List ℕ) (are_words : AreWords it.repr.discriminants words)
-    (are_few : length it.variants < no_variant) where
-  pub explicit_is : not (all_below (length it.variants) (is_index words)) ≡ has_discriminants it
-  explicit_is = ap not (
-      same_below (length it.variants) (is_index words)
-        (λ variant. eqb (discriminant_word it.repr variant) variant)
-        λ variant inside.
-          ap (λ word. eqb word variant)
-            (word_is it.repr words variant are_words (omega only (inside, are_few))))
+mod _ (world : World) where
+  abbrev pub found_in : Progress → Source → Option Found
+  found_in = found_at world.declarations world.depth world.owner
 
-  pub repr_is_valid : (is_explicit : Bool) (own : Members)
-      → is_supported_repr it.repr ≡ true
-      → IsWidth (widest (tag_size_of it))
-      → Differ words (widest (tag_size_of it)) (length it.variants)
-      → AreListed it words is_explicit (length it.variants) own
-      → is_valid_repr it.repr (map length it.variants) ≡ true
-  repr_is_valid is_explicit own supported is_width differ listed =
-      let counts = map length it.variants in
-      let as_many = length-map it.variants length in
-      let size = widest (tag_size_of it) in
-      let tag_is : (variant : ℕ)
-          → variant < length counts
-          → tag_in words size variant ≡ widest_tag_of it.repr variant =
-        λ variant inside.
-          let n = get_or it.repr.discriminants variant (pos variant) in
-          ap (λ word. low_part word size)
-            (word_is it.repr words variant are_words (omega only (inside, as_many, are_few)))
-          ∙ low_of_signed size is_width n
-          ∙ ap (λ bytes. modulo n (256 ^ bytes)) (sym (given_or_widest it).0) in
-      let orders =
-        each_below (length counts)
-          (λ variant. is_order (get_or counts variant 0) (get_or it.repr.orders variant []))
-          λ variant inside.
-            let (units, found) =
-              at_below own.variants variant (omega only (inside, as_many, listed.as_many)) in
-            let (types, at) = at_below it.variants variant (omega only (inside, as_many)) in
-            ap (λ count. is_order count (get_or it.repr.orders variant []))
-              (or_is counts variant 0 (mapped_at length it.variants variant at)
-                ∙ ap length (sym (or_is it.variants variant [] at)))
-            ∙ (listed.each variant units found).has_order in
-      let tags = each_below (length counts) (has_own_tag it.repr) λ variant inside.
-        each_below variant
-          (λ earlier. not (eqb (widest_tag_of it.repr earlier) (widest_tag_of it.repr variant)))
-          λ earlier before. are_unequal _ _ λ same.
-            differ.each variant (omega only (inside, as_many)) earlier before
-              (tag_is earlier (omega only (inside, before)) ∙ same ∙ sym (tag_is variant inside)) in
-      λ i. supported i && orders i && tags i
+  abbrev pub value_in : Progress → Source → Option Concrete
+  value_in = value_at world.declarations world.depth world.owner
+
+  abbrev pub computed : Operation → Concrete → List Concrete → FieldPath → Option Found
+  computed (Operation.Named id) _ values _ = some (a_value (instance_of id (to_args values)))
+  computed (Operation.Impl id) _ values _ = some (a_value (witness_of id (to_args values)))
+  computed (Operation.Function id) _ values _ =
+      some (a_table (descriptor (record { id = id; generic_args = values })))
+  computed (Operation.WithCode id _) _ values _ =
+      some (a_table (descriptor (record { id = id; generic_args = values })))
+  computed Operation.MoreArguments subject values _ = lifted (apply_witness values subject)
+  computed Operation.Array subject values _ =
+      bind (as_const (get_or values 0 (scalar Ty.unit))) λ n. some (a_value (array_of subject n))
+  computed Operation.Simd subject values _ =
+      bind (as_const (get_or values 0 (scalar Ty.unit))) λ n. some (a_value (simd_of subject n))
+  computed Operation.MaybeUninit subject _ _ = some (a_value (maybe_uninit_of subject))
+  computed (Operation.Const n) _ _ _ = some (a_value (a_const n))
+  computed (Operation.Part index) subject _ _ =
+      lifted (part_of world.declarations world.depth subject index)
+  computed (Operation.ArgumentOf _) _ _ _ = none
+  computed (Operation.Constant index) subject _ _ = some (a_constant subject index)
+  computed (Operation.Method index) subject values _ = some (a_method subject index values)
+  computed Operation.Vtable subject _ _ = some (a_dyn subject)
+  computed Operation.Offset subject _ path = some (an_offset subject path)
+  computed Operation.Field subject _ path = some (a_field subject path)
+
+  abbrev pub IsAllowed : Operation → List Concrete → Type 0
+  IsAllowed (Operation.ArgumentOf _) _ = ⊥
+  IsAllowed (Operation.WithCode id copy) values =
+      IsIn copy (world.copies (record { id = id; generic_args = values }))
+  IsAllowed _ _ = Unit
+
+  abbrev pub IsGiven : Source → Option Found → Type 0
+  IsGiven source result = (found_in no_progress source ≡ result) × (is_some result ≡ true)
+
+  pub data Gives (results : Results) : Value → Option Found → Type 0 where
+    is_argument : {index : ℕ} {result : Option Found}
+        → IsGiven (from_argument index) result
+        → Gives results (Value.Argument index) result
+    is_scalar_table : {index : ℕ} {result : Option Found}
+        → IsGiven (a_scalar index) result
+        → Gives results (Value.Scalar index) result
+    is_plain_table : {id : ℕ} {result : Option Found}
+        → IsGiven (a_plain_type id) result
+        → Gives results (Value.Plain id) result
+    is_node : {index : ℕ} {result : Option Found}
+        → get_elem? results index ≡ some result
+        → Gives results (Value.Node index) result
+
+  abbrev pub GiveValues : Results → List Value → List Concrete → Type 0
+  GiveValues results = Pairs λ it value. Gives results it (some (a_value value))
+
+  pub data IsResult (results : Results) (call : Call) : Option Found → Type 0 where
+    lacks_input : (it : Value)
+        → IsIn it (call.subject ∷ call.inputs)
+        → Gives results it none
+        → IsResult results call none
+    computes : (subject : Concrete) (values : List Concrete)
+        → Gives results call.subject (some (a_value subject))
+        → GiveValues results call.inputs values
+        → IsAllowed call.operation values
+        → IsResult results call (computed call.operation subject values call.path)
+    takes_argument : (table it : Table) (index : ℕ)
+        → (call.operation ≡ Operation.ArgumentOf index) × (call.inputs ≡ [])
+        → Gives results call.subject (some (a_table table))
+        → get_elem? (arguments_of table) index ≡ some it
+        → IsResult results call (some (a_table it))
+
+  abbrev pub AreResults : List Call → Results → Type 0
+  AreResults nodes results = Pairs (IsResult results) nodes results
+
+  pub gives_only : {results : Results} {one two : Option Found} (it : Value)
+      → Gives results it one
+      → Gives results it two
+      → one ≡ two
+  gives_only _ (is_argument first) (is_argument second) = sym first.0 ∙ second.0
+  gives_only _ (is_scalar_table first) (is_scalar_table second) = sym first.0 ∙ second.0
+  gives_only _ (is_plain_table first) (is_plain_table second) = sym first.0 ∙ second.0
+  gives_only _ (is_node first) (is_node second) = same_found first second
+
+  abbrev pub Keeps : (old new : Results) → Type 0
+  Keeps old new = (it : Value) (result : Option Found) → Gives old it result → Gives new it result
+
+  pub keeps_all : (results more : Results) → Keeps results (results ++ more)
+  keeps_all _ _ _ _ (is_argument before) = is_argument before
+  keeps_all _ _ _ _ (is_scalar_table before) = is_scalar_table before
+  keeps_all _ _ _ _ (is_plain_table before) = is_plain_table before
+  keeps_all results more _ _ (is_node {index} before) =
+      is_node (at_front results more index (is_below results index before) ∙ before)
+
+  still_result : {old new : Results} {call : Call} {result : Option Found}
+      → Keeps old new
+      → IsResult old call result
+      → IsResult new call result
+  still_result keeps (lacks_input it among lacks) = lacks_input it among (keeps _ _ lacks)
+  still_result keeps (computes subject values one two allowed) =
+      computes subject values (keeps _ _ one) (each_pair (λ it _ before. keeps it _ before) two)
+        allowed
+  still_result keeps (takes_argument table it index same gives found) =
+      takes_argument table it index same (keeps _ _ gives) found
+
+  pub one_more_result :
+      {nodes : List Call} {results : Results} {call : Call} {result : Option Found}
+      → AreResults nodes results
+      → IsResult results call result
+      → AreResults (nodes ++ [ call ]) (results ++ [ result ])
+        × Gives (results ++ [ result ]) (Value.Node (length nodes)) result
+  one_more_result {nodes} {results} {call} {result} before last =
+      (each_pair (λ _ _ it. still_result (keeps_all results [ result ]) it) (last_pair before last),
+        is_node (
+          ap (get_elem? (results ++ [ result ])) (sym (as_many_pairs before))
+          ∙ at_end results result))
+
+  -- A node that a root needs fails only if a root does.
+  pub root_fails : {nodes : List Call} {results : Results} {roots : List Value} {it : Value}
+      → AreResults nodes results
+      → IsNeeded nodes roots it
+      → Gives results it none
+      → (root : Value) × IsIn root roots × Gives results root none
+  root_fails {it = it} _ (as_root among) lacks = (it, among, lacks)
+  root_fails {results = results} {it = it} solved (as_input index call needed found among) lacks =
+      let (result, is_there, is_result) = second_at solved index found in
+      root_fails solved needed (is_node (is_there ∙ ap some (fails is_result)))
     where
-      are_unequal : (a b : ℕ) → ¬ (a ≡ b) → not (eqb a b) ≡ true
-      are_unequal a b other = grind_qf only other
+      not_among : {inputs : List Value} {values : List Concrete}
+          → GiveValues results inputs values
+          → ¬ IsIn it inputs
+      not_among no_pairs wrong = wrong
+      not_among (one_more {a = own} first _) (inl same) =
+          not_none (gives_only own (subst (λ (v : Value). Gives results v none) same lacks) first)
+      not_among (one_more _ rest) (inr later) = not_among rest later
 
-  pub units_are_entries :
-      (executable : Executable) (own : Members) (index : ℕ) (types : List Ty) (numbers : _)
-      → AreListed it words (has_discriminants it) (length it.variants) own
-      → get_elem? it.variants index ≡ some types
-      → get_elem? own.variants index ≡ some numbers
-      → AreUnits numbers (variant_entries executable 0 it index (length types))
-  unfolding in_order
-  units_are_entries _ own index types numbers listed at found =
-      let front = λ (count : ℕ).
-        [ first_field it.variants index, count ]
-        ++ in_order (get_or it.repr.orders index []) count in
-      let word = discriminant_word it.repr index in
-      ap (map a_unit) (
-        (listed.each index numbers found).same
-        ∙ ap₂ (λ count n. front count ++ digits_if (has_discriminants it) n)
-            (ap length (or_is it.variants index [] at))
-            (word_is it.repr words index are_words
-              (omega only (is_below it.variants index at, are_few))))
-      ∙ map_both a_unit (front (length types)) (digits_if (has_discriminants it) word)
-      ∙ ap (map a_unit (front (length types)) ++◌) (either_way (has_discriminants it) word)
-    where
-      either_way :
-          (test : Bool) (n : ℕ) → map a_unit (digits_if test n) ≡ cond test (number_entries n) []
-      either_way true _ = refl
-      either_way false _ = refl
+      not_subject :
+          {found : Found} → Gives results call.subject (some found) → ¬ (it ≡ call.subject)
+      not_subject gives same =
+          not_none
+            (gives_only call.subject (subst (λ (v : Value). Gives results v none) same lacks) gives)
 
-pub nothing_noted :
-    (words : List ℕ) (size count greatest : ℕ) → count ≡ 0 → AreNoted words size count greatest
-nothing_noted _ _ _ _ empty = record {
-  differ = record { each = λ _ inside. absurd (omega only (inside, empty)) };
-  are_low = λ _ inside. absurd (omega only (inside, empty));
-}
-
-pub notes_one_more : {words : List ℕ} {size count greatest : ℕ}
-    → AreNoted words size count greatest
-    → {variant most : ℕ} → NotesTag words size variant greatest most
-    → (next : ℕ) → variant ≡ count
-    → next ≡ count + 1
-    → AreNoted words size next most
-notes_one_more {words} {size} {count} {greatest} before {variant} {most} notes next same one_more =
-    record {
-      differ = record {
-        each = λ own inside. elim (ℕ_discrete own variant) [
-          | no other ↦ before.differ.each own (omega only (inside, other, same, one_more))
-          | yes is_last ↦ λ earlier is_earlier equal.
-              let is_tag = equal ∙ ap (tag_in words size) is_last in
-              notes.is_new
-                (subst (◌≤ greatest) is_tag
-                  (before.are_low earlier (omega only (is_earlier, is_last, same))))
-                earlier (omega only (is_earlier, is_last)) is_tag
-        ];
-      };
-      are_low = λ own inside. elim (ℕ_discrete own variant) [
-        | no other ↦
-            le_trans (before.are_low own (omega only (inside, other, same, one_more))) notes.grows.0
-        | yes is_last ↦ subst⁻¹ (λ it. tag_in words size it ≤ most) is_last notes.grows.1
-      ];
-    }
+      fails : {result : Option Found} → IsResult results call result → result ≡ none
+      fails (lacks_input _ _ _) = refl
+      fails (computes _ _ one two _) =
+          absurd (elim among [ inl same ↦ not_subject one same | inr later ↦ not_among two later ])
+      fails (takes_argument _ _ _ same one _) = absurd (elim among [
+        | inl here ↦ not_subject one here
+        | inr later ↦ subst (IsIn it) same.1 later
+      ])

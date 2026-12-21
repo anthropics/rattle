@@ -1,80 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The operators agree with their twins, and freeing ends.
 from RattleGenerated.Prelude use ThisTarget
-mod Expr {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
-use Rattle.exprc.crate.needs {𝓁} as needs
-from Rattle.exprc.crate.invariants {𝓁} use all_nodes
-from Rattle.exprc.crate.proofs.Lists use popped, was_empty
-from Rattle.exprc.specs.Evaluate use nodes
-from Rattle.exprc.specs.Machine use slot, unsigned
-from Rattle.exprc.types use expr-Expr as Expr
-use X86.Std.BitVec
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+use Rattle.exprc.crate.given {𝓁} as given
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Rattle.exprc.specs.Assembler use EncodesAll, bytes_of
+from Rattle.exprc.specs.Elf use flatMap
+from Rattle.exprc.specs.Evaluate use Does, DoesAll, nodes, turns
+from Rattle.exprc.specs.Machine use is_negative, low_bytes, rax, rbx, slots, unsigned
+from Rattle.exprc.specs.Process use Wrote, as_bytes
+from Rattle.exprc.types use Visit, expr-Expr as Expr
+from RattleOwnership.References use RefValue
+from native.List use length
+from std.Bool use cond, false
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
 
-pub back : (n : ℕ) → n < 2 ^ 64 → unsigned (slot n) ≡ n
-back n small = rw BitVec.toNat_ofNat omega
+abbrev pub expr-impl-Expr-eval-size : RefValue Expr → ℕ
+expr-impl-Expr-eval-size e = nodes e.now
 
-wrapped : (a b : ℕ) → a % 2 ^ 64 ≡ b % 2 ^ 64 → slot a ≡ slot b
-unfolding BitVec.ofNat BitVec.toNat
-wrapped a b same = BitVec.ext _ _ same
+abbrev pub all_nodes : List Expr → ℕ
+all_nodes [] = 0
+all_nodes (first ∷ rest) = nodes first + all_nodes rest
 
-pub expr-impl-UnOp-eval-returns : needs.expr-impl-UnOp-eval-returns-goal
-unfolding BitVec.neg BitVec.~~~◌
-expr-impl-UnOp-eval-returns it =
-    let x = back it.args.x it.ranges.x in
-    elim it.match-self.branch [
-      | inl way ↦
-          rw (way.in-Neg.is, way.value-is, way.wrapping_neg.ensures.value, x) (wrapped _ _ omega)
-      | inr way ↦ rw (way.in-Not.is, way.value-is, x)
-    ]
+abbrev pub expr-free : given.expr-free-given
+expr-free = record { loop-exprs = λ _. Unit {0}; loop-exprs-measure = λ now. all_nodes now.exprs }
 
-pub expr-impl-BinOp-eval-returns : needs.expr-impl-BinOp-eval-returns-goal
-unfolding BitVec.add BitVec.sub BitVec.mul BitVec.◌&&&◌ BitVec.◌|||◌ BitVec.◌^^^◌
-expr-impl-BinOp-eval-returns it =
-    let x = back it.args.x it.ranges.x in
-    let y = back it.args.y it.ranges.y in
-    let small = it.ranges.y in
-    elim it.match-self.branch [
-      | inl way ↦
-          rw (way.in-Add.is, way.value-is, way.wrapping_add.ensures.value, x, y) (wrapped _ _ omega)
-      | inr (inl way) ↦
-          rw (way.in-Sub.is, way.value-is, way.wrapping_sub.ensures.value, x, y) (wrapped _ _ omega)
-      | inr (inr (inl way)) ↦
-          rw (way.in-Mul.is, way.value-is, way.wrapping_mul.ensures.value, x, y) (wrapped _ _ omega)
-      | inr (inr (inr (inl way))) ↦ rw (way.in-And.is, way.value-is, x, y)
-      | inr (inr (inr (inr (inl way)))) ↦ rw (way.in-Or.is, way.value-is, x, y)
-      | inr (inr (inr (inr (inr way)))) ↦ rw (way.in-Xor.is, way.value-is, x, y)
-    ]
+abbrev pub evaluate-evaluate : given.evaluate-evaluate-given
+evaluate-evaluate = record {
+  loop-tasks = λ now.
+      (later : List ℕ) → DoesAll later now.tasks → Does (now.code ++ later) (Visit now.args.expr);
+  loop-tasks-measure = λ now. turns now.tasks;
+}
 
-all_nodes-last :
-    (list : List Expr) (e : Expr) → all_nodes (list ++ [ e ]) ≡ all_nodes list + nodes e
-all_nodes-last [] e = omega
-all_nodes-last (first ∷ rest) e = omega (all_nodes-last rest e)
+abbrev pub link-push_number : given.link-push_number-given
+link-push_number = record {
+  if_negative-ghosts = record {
+    pre = λ s. rbx s ≡ rax s;
+    depth = 0;
+    post = λ before after.
+        let n = unsigned (rax before) in
+        (unsigned (rax after) ≡ cond (is_negative (rax before)) (2 ^ 64 - n) n)
+        × (rbx after ≡ rbx before)
+        × (after.stack ≡ before.stack)
+        × (after.trace ≡ before.trace);
+  };
+  repeat_until_zero-ghosts = record {
+    invariant = λ start now.
+        (length (of_natural (unsigned (rax start))) ≤ 19)
+        × (slots (of_natural (unsigned (rax now))) ++ now.stack
+            ≡ slots (of_natural (unsigned (rax start))) ++ start.stack)
+        × (rbx now ≡ rbx start)
+        × (now.trace ≡ start.trace);
+    measure = λ s. unsigned (rax s);
+    need = 1;
+    depth = 19;
+    post = λ start end.
+        (end.stack ≡ slots (of_natural (unsigned (rax start))) ++ start.stack)
+        × (rbx end ≡ rbx start)
+        × (end.trace ≡ start.trace);
+  };
+  if_negative-2-ghosts = record {
+    pre = λ _. Unit {0};
+    depth = 1;
+    post = λ before after.
+        (after.stack ≡ slots (cond (is_negative (rbx before)) [ 45 ] []) ++ before.stack)
+        × (after.trace ≡ before.trace);
+  };
+}
 
-pub expr-free-loop-exprs-smaller : needs.expr-free-loop-exprs-smaller-goal
-expr-free-loop-exprs-smaller it =
-    let kept = it.borrow-pop.new in
-    let was = popped _ kept _ (sym it.pop.ensures.last ∙ it.in-Some.is) it.pop.ensures.rest in
-    rw (was, all_nodes-last)
-      (elim it.match-expr.branch [
-        | inl way ↦ rw (way.exprs-is, way.in-Const.is) omega
-        | inr (inl way) ↦
-            rw (way.exprs-is, way.push.ensures.value, all_nodes-last,
-                way.deref_move-operand.ensures.value, way.in-Un.is)
-              omega
-        | inr (inr way) ↦
-            rw (way.exprs-is, way.push-in-Bin-2.ensures.value, all_nodes-last,
-                way.push-in-Bin.ensures.value, all_nodes-last, way.deref_move-left.ensures.value,
-                way.deref_move-right.ensures.value, way.in-Bin.is)
-              omega
-      ])
+abbrev pub link-print_and_pop : given.link-print_and_pop-given
+link-print_and_pop = record {
+  if_negative-ghosts = record {
+    pre = λ s. is_negative (rax s) ≡ false;
+    depth = 0;
+    post = λ before after. (after.stack ≡ before.stack) × (after.trace ≡ before.trace);
+  };
+}
 
-pub expr-free-destroy_empty-requires : needs.expr-free-destroy_empty-requires-goal
-expr-free-destroy_empty-requires it =
-    rw
-      (it.pop.ensures.rest, was_empty it.loop-exprs.exprs (sym it.pop.ensures.last ∙ it.in-None.is))
+abbrev pub link-print_stack : given.link-print_stack-given
+link-print_stack = record {
+  repeat_until_zero-ghosts = record {
+    invariant = λ start now.
+        (now.stack ≢ [])
+        × ((done : List ℕ) × (done ++ low_bytes now.stack ≡ low_bytes start.stack)
+            × Wrote done now.trace)
+        × (length now.stack ≤ length start.stack);
+    measure = λ s. length s.stack;
+    need = 0;
+    depth = 0;
+    post = λ start end. Wrote (low_bytes start.stack) end.trace;
+  };
+}
+
+abbrev pub assembler-little_endian : given.assembler-little_endian-given
+assembler-little_endian = record {
+  loop-width = λ now.
+      (bytes : List ℕ) × (now.out.old ≡ now.args.out.old ++ bytes)
+      × (as_bytes bytes ++ bytes_of now.width now.value ≡ bytes_of now.args.width now.args.value);
+  loop-width-measure = λ now. now.width;
+}
+
+abbrev pub assembler-assemble : given.assembler-assemble-given
+assembler-assemble = record {
+  loop-instrs = λ now.
+      (later : List ℕ)
+      → EncodesAll later now.instrs.now
+      → EncodesAll (now.code ++ later) now.args.instrs.now;
+  loop-instrs-measure = λ now. length now.instrs;
+}
+
+abbrev pub elf-fields : given.elf-fields-given
+elf-fields = record {
+  loop-values = λ now.
+      (bytes : List ℕ) × (now.out.old ≡ now.args.out.old ++ bytes)
+      × (as_bytes bytes ++ flatMap (bytes_of now.width) now.values.now
+          ≡ flatMap (bytes_of now.width) now.args.values.now);
+  loop-values-measure = λ now. length now.values;
+}

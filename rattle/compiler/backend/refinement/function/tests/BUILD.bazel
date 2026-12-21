@@ -1,20 +1,17 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-# Each example is a theorem, so building this runs the tests.
-antt_library(
-    name = "tests",
-    deps = [
-        "//compiler/backend/refinement/function",
-        "//compiler/backend/refinement/instances",
-        "//logic/semantics/denotation",
-        "//logic/semantics/ieee",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/machine",
-        "//logic/semantics/memory",
-        "//logic/semantics/trees",
-    ],
-)
+{
+  "name": "RattleFunctionTests",
+  "mounts": {
+    "RattleDenotation": "../../../../../logic/semantics/denotation",
+    "RattleFunction": "..",
+    "RattleIeee": "../../../../../logic/semantics/ieee",
+    "RattleInstances": "../../instances",
+    "RattleIntegers": "../../../../../logic/semantics/integers",
+    "RattleLanguage": "../../../../../logic/semantics/language",
+    "RattleMachine": "../../../../../logic/semantics/machine",
+    "RattleMemory": "../../../../../logic/semantics/memory",
+    "RattleTrees": "../../../../../logic/semantics/trees",
+    "native": "../../../../../antt/lib/native",
+    "std": "../../../../../antt/lib"
+  },
+  "native-extensions": ["nat", "char", "string"]
+}

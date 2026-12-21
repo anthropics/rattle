@@ -1,35 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One function's goal.
+-- Lemmas about `descriptions/src/Io.antt`.
 
-mod Goal {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from RattleDescriptions.Calls use Floor
-from RattleDescriptions.Function {𝓁} use cycle_measure
-pub from RattleDescriptions.Linking.Goals {𝓁} use
-    AreMet, Budget, Goal, InheritedGoal, IsMet, MayRoam, own_floor, within_size
-from RattleDescriptions.Mode {𝓁} use nested, nested_cost, rank_cost
+mod Io {𝓁} where
+pub mod Known
+pub mod Models
+pub mod Owning
+pub mod Started
+pub mod Inputs
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Platform use Exchange
+from RattleDescriptions.Callable {𝓁} use Callable, Over, Regions, callable, on_models, with_starred
+from RattleDescriptions.Calls use Receiver, ThisCall
+from RattleDescriptions.Io.Known use MayEndAs
+from RattleDescriptions.Io.Sessions use Log, Step
+from RattleDescriptions.Io.Tokens {𝓁} use fown_calls
+from RattleDescriptions.Mode {𝓁} use Effects
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation, fsome
 from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Setting {𝓁} use
-    the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSpecs.Contract {𝓁} use the_logic
-
-pub one_more : (a b : ℕ) → a < b → a < suc b
-one_more _ _ less = omega only less
-
--- A bound's methods, and a cycle's functions on smaller arguments, are at height 0. Any other callee
--- is one above the witnesses that it is given. A body may call at every height.
-abbrev pub at_height : Budget → (during : Lifetime) (level height : ℕ) → Floor
-at_height B during level height = record {
-  measure =
-      nested (rank_cost B.callees) B.witnesses.generic height
-        (cycle_measure (suc B.callees) B.size B.witnesses);
-  generic = nested_cost (rank_cost B.callees) B.witnesses.generic height;
-  during = during;
-  level = level;
-  alive = B.witnesses.alive;
-  depth = B.witnesses.depth;
-  rank = B.callees;
-  is_deep = λ lower less. B.is_deep lower (one_more lower B.callees less);
-}
+from RattleOwnership.Source {𝓁} use SourceType
+from std.List use List, [], ◌∷◌

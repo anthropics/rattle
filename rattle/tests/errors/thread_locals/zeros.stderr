@@ -1,43 +1,42 @@
-error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
-  --> zeros.rt:18:1
-   |
-18 | #[thread_local]
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
-  --> zeros.rt:21:1
-   |
-21 | #[thread_local]
-   | ^
+//! What isn't `Any`.
 
-error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
-  --> zeros.rt:24:1
-   |
-24 | #[thread_local]
-   | ^
+use std::any::{Any, TypeId};
 
-error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
-  --> zeros.rt:27:1
-   |
-27 | #[thread_local]
-   | ^
+fn of_a_function_pointer() -> TypeId {
+    TypeId::of::<fn(&u8)>()
+}
 
-error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
-  --> zeros.rt:31:1
-   |
-31 | #[thread_local]
-   | ^
+fn of_a_dyn() -> TypeId {
+    TypeId::of::<Box<dyn Fn(&u8)>>()
+}
 
-error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
-  --> zeros.rt:38:1
-   |
-38 | #[thread_local]
-   | ^
+fn with_no_bound<T: 'static>() -> TypeId {
+    TypeId::of::<T>()
+}
 
-error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
-  --> zeros.rt:42:1
-   |
-42 | #[thread_local]
-   | ^
+fn pointer() -> impl Copy + 'static {
+    of_a_dyn as fn() -> TypeId
+}
 
-found 7 errors
+fn id_of<T: Any>(_value: &T) -> TypeId {
+    TypeId::of::<T>()
+}
+
+fn of_a_returned_type() -> TypeId {
+    id_of(&pointer())
+}
+
+fn of_one_inside_another() -> TypeId {
+    id_of(&Some(pointer()))
+}
+
+trait Of<T> {}
+
+trait Both<T>: Of<T> + Of<u8> {}
+
+fn of_a_dyn_with_a_trait_twice<T: Any>() -> TypeId {
+    TypeId::of::<&'static dyn Both<T>>()
+}

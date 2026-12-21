@@ -1,34 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsEmpty`.
+-- What the library has under `IsEquivalent`.
 
-pub from mathlib.Algebra.CharP.MixedCharZero.IsEmpty use algebra_rat_iff_MixedCharZero
-pub from mathlib.AlgebraicGeometry.Limits.IsEmpty use
-    of_CommSq-sigma_ι_of_ne, pullback-sigma_ι_of_ne
-pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use
-    fun, or-Nonempty, pi, piᵖ, plift, pprod, prod, prop, psigma, psum, sigma, subtype, subtypeᵖ,
-    sum, ulift
-pub from mathlib.Basic.IsEmpty.Defs use IsEmpty
-pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use
-    congr_fun, dec, encodes, exists_iff, false, forall_iff, forall_iffᵖ, iff, iffᵖ, mere, mk,
-    prop_iff, subsingleton
-unfoldable pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use «elim», elim'
-pub from mathlib.Data.Fintype.EquivFin.IsEmpty use fintype
-pub from mathlib.Geometry.Manifold.ChartedSpace.IsEmpty use of_ChartedSpace
-pub from mathlib.LinearAlgebra.Orientation.IsEmpty use oriented
-pub from mathlib.Logic.Encodable.Basic.IsEmpty use to_encodable
-pub from mathlib.Order.Interval.Finset.Defs.IsEmpty use
-    to_locally_finite_order, to_locally_finite_order_bot, to_locally_finite_order_top
-pub from mathlib.Order.Max.IsEmpty use to_no_max_order, to_no_min_order
-pub from mathlib.RingTheory.AlgebraicIndependent.Basic.IsEmpty use algebraic_independent
+pub from mathlib.Analysis.Asymptotics.AsymptoticEquivalent use IsEquivalent
+pub from mathlib.Analysis.Asymptotics.AsymptoticEquivalent.IsEquivalent use
+    Eventually-neg, Eventually-nonneg, Eventually-nonpos, Eventually-pos, IsBigO-symm, IsTheta-symm,
+    Tendsto-at_bot, Tendsto-at_bot_iff, Tendsto-at_top, Tendsto-at_top_iff, Tendsto-const,
+    Tendsto-nhds, Tendsto-nhds_iff, add-IsLittleO, add-add_of_nonneg,
+    add-const_of_norm-Tendsto-at_top, comp-Tendsto, congr_left, congr_right,
+    const-add_of_norm-Tendsto-at_top, const_iff_Tendsto, div, exists_eq-mul, exists_pos-eq-mul,
+    finset_prod, fold, iff_Tendsto-one, iff_exists_eq-mul, inv, is_big_o, is_little_o, is_theta,
+    list_prod, map, mapᵖ, mono, mul, multiset_prod, neg, of_Tendsto-one, pow, refl, smul,
+    sub-IsLittleO, symm, trans, trans_EventuallyEq, trans_IsBigO, trans_IsLittleO, trans_IsTheta,
+    «unfold», zero_iff_IsBigO-zero, zero_iff_eventually_zero, zpow
+pub from mathlib.Analysis.Asymptotics.SpecificAsymptotics.IsEquivalent use
+    log, nat_ceil, nat_floor, rpow
+pub from mathlib.Analysis.Normed.Module.FiniteDimension.IsEquivalent use
+    Summable-iff, Summable-iff_nat
+pub from mathlib.Analysis.SpecialFunctions.Choose.IsEquivalent use choose, desc_factorial
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Basic.IsEmpty.Basic.IsEmpty.plift,
-    mathlib.Basic.IsEmpty.Basic.IsEmpty.pprod, mathlib.Basic.IsEmpty.Basic.IsEmpty.psigma,
-    mathlib.Basic.IsEmpty.Basic.IsEmpty.psum, mathlib.Basic.IsEmpty.Basic.IsEmpty.prop,
-    mathlib.Basic.IsEmpty.Basic.IsEmpty.ulift, mathlib.Basic.IsEmpty.Basic.IsEmpty.pi,
-    mathlib.Basic.IsEmpty.Basic.IsEmpty.piᵖ, mathlib.Basic.IsEmpty.Basic.IsEmpty.prod,
-    mathlib.Basic.IsEmpty.Basic.IsEmpty.sigma, mathlib.Basic.IsEmpty.Basic.IsEmpty.sum,
-    mathlib.Basic.IsEmpty.Defs.IsEmpty.exists_iff, mathlib.Basic.IsEmpty.Defs.IsEmpty.forall_iff,
-    mathlib.Basic.IsEmpty.Defs.IsEmpty.forall_iffᵖ, mathlib.Data.Fintype.EquivFin.IsEmpty.fintype)
+pub ruleset simps = (mathlib.Analysis.Asymptotics.AsymptoticEquivalent.IsEquivalent.map,
+    mathlib.Analysis.Asymptotics.AsymptoticEquivalent.IsEquivalent.mapᵖ)

@@ -2,214 +2,123 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.Simd.MmxOperand
-public import X86.Insn.Simd.SimdMove
-public import X86.Syntax.Instr
+public import X86.Insn.General.FlagChange
+public import X86.Insn.General.Decimal
 
-/-! The registers that each instruction uses beyond the general ones. The operating system must
-have enabled them. -/
+/-! Binary and decimal arithmetic, logic and comparison. -/
 
 @[expose] public section
-namespace X86
-namespace Insn
+namespace X86.Insn
 open Sem
 
-inductive ExecUnit
-  | general
-  | x87
-  | fwait
-  | mmx
-  | simd (encoding : Encoding)
-  /-- Naming a register twice gives #UD, before or after the other faults. -/
-  | simdDistinct (encoding : Encoding) (repeated : Bool)
-  | sseAndMmx
-  /-- MMX counts as used under `choice`. -/
-  | sseAndMmxIf (choice : Choice)
-  /-- MMX, and on some processors SSE. -/
-  | maskmovq
-  /-- VLDMXCSR and VSTMXCSR, which some processors run without AVX state. -/
-  | vexMxcsr
-  | amx
-  | xsave
-  /-- XGETBV and XSETBV ignore CR0.TS. -/
-  | xcr
+variable {n : Nat} {size : Size}
 
-def requireXsave : Sem Unit := do udIf (!(← regs).cr4.osxsave)
+def logicFlags (x : Bits n) : FlagChange :=
+  .leaving (fun f => { resultFlags x f with cf := false, of := false }) [.af] .logic [x]
 
-/-- Fault if the registers are disabled. MMX then takes over the x87 registers. SDM 3A 2.5. -/
-def ExecUnit.enter : ExecUnit → Sem Unit
-  | .general => pure ()
-  | .x87 => do
-    let r ← regs
-    nmIf (r.cr0.em || r.cr0.ts)
-  | .fwait => do
-    let r ← regs
-    nmIf (r.cr0.mp && r.cr0.ts)
-  | .mmx => beginMmx
-  | .simd encoding | .simdDistinct encoding false => requireSimd encoding
-  | .simdDistinct encoding true => do
-    whenShown .repeatCheckedLast (requireSimd encoding)
-    ud
-  | .sseAndMmx => do
-    requireSimd .legacy
-    beginMmx
-  | .sseAndMmxIf choice => do
-    requireSimd .legacy
-    whenShown choice beginMmx
-  | .maskmovq => do
-    whenShownIf .maskmovqNeedsSse (!(← regs).cr4.osfxsr) (requireSimd .legacy)
-    beginMmx
-  | .vexMxcsr => do
-    let r ← regs
-    -- Where VEX may need SSE, CR0.EM usually bars these forms.
-    udIf (← usuallyIf .vexMxcsrIgnoresEm true (r.cr0.em && (← quirk .avxMayNeedSse)))
-    if r.cr4.osxsave && !r.xcr0.avx && (← quirk .mxcsrIgnoresXcr0) then do
-      udIf (← shows .vexMxcsrNeedsAvx)
-      nmIf r.cr0.ts
-    else requireSimd .vex
-  | .amx => do
-    let r ← regs
-    udIf (!(r.cr4.osxsave && r.xcr0.tilecfg && r.xcr0.tiledata))
-  | .xsave => do
-    requireXsave
-    nmIf (← regs).cr0.ts
-  | .xcr => requireXsave
+def AluOp.flags (a b x : Bits n) : AluOp → FlagChange
+  | .add => .exact (addFlags a b x)
+  | .sub => .exact (subFlags a b x)
+  | .and | .or | .xor => logicFlags x
 
-/-! ## The unit of each instruction -/
+def comparePair (p : TwoOperands size) : Sem Unit := do
+  let a ← p.left.read
+  let b ← p.readRight
+  setFlags (compareFlags a b)
 
-def OrMmx.unit {α : Type} (encoding : α → Encoding) : OrMmx α → ExecUnit
-  | .mmx _ _ => .mmx
-  | .vec v => .simd (encoding v)
+def testPair (left : RegMem size) (right : RegImm size) : Sem Unit := do
+  (logicFlags ((← left.read) &&& (← right.read))).write
 
-def Operands.sharesDst (v : Operands) : Bool := v.left == v.dst || v.right.names v.dst
+/-- The operands are read even if the condition fails. APX 3.1.3.2.1. -/
+def Guard.over (g : Guard) (comparison : Sem Unit) : Sem Unit := do
+  let holds := g.cond.holds (← regs).flags
+  comparison
+  when (!holds) (setFlags fun f =>
+    { f with of := g.of, sf := g.sf, zf := g.zf, cf := g.cf, pf := g.cf, af := false })
 
-def MmxMove.unit : MmxMove → ExecUnit
-  | .movq2dq _ _ | .movdq2q _ _ => .sseAndMmx
-  | .maskmovq _ _ _ _ => .maskmovq
-  | _ => .mmx
+def productFlags (u : ChipResult) (a b : Bits n) (overflows : Bool) : FlagChange :=
+  .leaving (fun f => { f with cf := overflows, of := overflows })
+    [.pf, .af, .zf, .sf] u [a, b]
 
-def SimdMove.unit : SimdMove → ExecUnit
-  | .vgatherVex _ _ _ dst src mask =>
-    .simdDistinct .vex (dst == src.index || mask == dst || mask == src.index)
-  | .vgather _ _ _ dst src _ => .simdDistinct .evex (dst == src.index)
-  | i => .simd i.shape.encoding
+def lowProduct (effect : FlagEffect) (a b : Bits n) : Sem (Bits n) := do
+  let product := Sign.signed.product a b
+  effect.write (productFlags .imul a b (Sign.signed.overflows n product))
+  pure (Bits.slice product 0 n)
 
-def SimdInt.unit : SimdInt → ExecUnit
-  | .binary _ _ v => v.unit Packed.encoding
-  | .unary _ _ v => v.unit Unary.encoding
-  | .horizontal _ v => v.unit Packed.encoding
-  | .shift _ _ v | .pmadd _ v => v.unit Packed.encoding
-  | .shiftImm _ _ v _ => v.embed.unit Unary.encoding
-  | .psadbw v => v.unit Unmasked.encoding
-  | .floatLogic _ _ v => .simd v.encoding
-  | .doubleShift _ _ v | .doubleShiftImm _ _ v _ | .vpdp _ _ _ _ v | .vpmadd52 _ v
-  | .vpternlog _ v _ => .simd v.encoding
-  | .slidingSum _ v _ => .simd v.encoding
-  | .vbmac _ v => .simd v.encoding
-  | .phminposuw encoding _ _ => .simd encoding
+/-- The upper half of a product or dividend. -/
+def upperHalf : (size : Size) → Reg size
+  | .b8 => .high .ah
+  | _ => .low .rdx
 
-def SimdCompare.unit : SimdCompare → ExecUnit
-  | .pcmpeq _ v | .pcmpgt _ v => v.unit Packed.encoding
-  | .ptest form _ _ => .simd form.encoding
-  | .vpconflict _ v => .simd v.encoding
-  | .pcmpstr encoding _ _ _ => .simd encoding
-  | .vtest _ _ _ _ => .simd .vex
-  | .vpcmp _ _ _ | .vp2intersect _ _ _ _ _ => .simd .evex
+def Arithmetic.run : Arithmetic → Sem Unit
+  | .alu op _ operands effect => do
+    let b ← operands.readSource
+    operands.dest.modifyWithFlags (fun a => op.apply a b) fun a x => effect.write (op.flags a b x)
+  | .withCarry op _ operands => do
+    let carry := (← regs).flags.cf
+    let b ← operands.readSource
+    let a ← operands.dest.modify fun a => op.apply carry a b
+    setFlags fun f => op.flags a b (op.apply carry a b) f
+  | .adx op size dst src => do
+    let flags := (← regs).flags
+    let a ← readGpr size.size dst.left
+    let b ← src.read
+    let x := CarryOp.adc.apply (op.read flags) a b
+    dst.write size.size x
+    setFlag op.flag (addFlags a b x flags).cf
+  | .unary op _ dst effect =>
+    dst.modifyWithFlags (fun a => op.apply a) fun a x =>
+      effect.write (.exact fun f => op.flags a x f)
+  | .not _ dst => void (dst.modify fun a => ~~~a)
+  | .cmp _ p => comparePair p
+  | .test _ left right => testPair left right
+  | .ccmp guard _ p => guard.over (comparePair p)
+  | .ctest guard _ left right => guard.over (testPair left right)
+  | .mul sign size src effect => do  -- MUL IMUL
+    let a ← readGpr size .rax
+    let b ← src.read
+    let product := sign.product a b
+    writeGpr size .rax (Bits.slice product 0 size.bits)
+    writeReg (upperHalf size) (Bits.slice product size.bits size.bits)
+    effect.write (productFlags (sign.pick .mul .imul) a b (sign.overflows size.bits product))
+  | .imul size dst src effect => do
+    dst.write size.size (← lowProduct effect (← readGpr size.size dst.left) (← src.read))
+  | .imulImm size dst src factor effect => do
+    writeGpr size.size dst (← lowProduct effect (← src.read) factor)
+  | .imulzu dst src factor effect => do writeGprZx dst (← lowProduct effect (← src.read) factor)
+  | .mulx size high low src => do
+    let product := Sign.unsigned.product (← readGpr size.size .rdx) (← src.read)
+    writeGprPair size.size high low product
+  | .div sign size src effect => do  -- DIV IDIV
+    let a := (← readReg (upperHalf size)) ++ (← readGpr size .rax)
+    let b ← src.read
+    let dividend := sign.magnitude (2 * size.bits + 1) a
+    let divisor := sign.magnitude (2 * size.bits + 1) b
+    let quotient := negateIf (sign.negative a != sign.negative b) (dividend / divisor)
+    let remainder := negateIf (sign.negative a) (dividend % divisor)
+    raiseIf (b.toNat == 0 || sign.overflows size.bits quotient) .divideError
+    writeGpr size .rax (Bits.zext size.bits quotient)
+    writeReg (upperHalf size) (Bits.zext size.bits remainder)
+    effect.write (undefinedFlags (sign.pick .div .idiv) [a, Bits.zext (size.bits + size.bits) b])
+  | .asciiAdjust result => do  -- AAA AAS
+    let old ← readGpr .b16 .rax
+    let carry ← result.carries
+    writeGpr .b16 .rax ((← result.digits carry) &&& 0xFF0F#16)
+    setFlags fun f => { f with cf := carry, af := carry }
+    undefine (result.pick .aaa .aas) [old] [.pf, .zf, .sf, .of]
+  | .decimalAdjust result => do  -- DAA DAS
+    let a ← readGpr .b8 .rax
+    let low ← lowDigitCarries
+    let high := 0x99 <ᵇ a.toNat || (← regs).flags.cf
+    let correction := (if low then 0x06#9 else 0#9) + (if high then 0x60#9 else 0#9)
+    let x := result.apply (Bits.zext 9 a) correction
+    writeGpr .b8 .rax (Bits.zext 8 x)
+    setFlags fun f => { resultFlags (Bits.zext 8 x) f with cf := high || Bits.msb x, af := low }
+    undefine (result.pick .daa .das) [a] [.of]
+  | .aam base => do
+    let a ← readGpr .b8 .rax
+    raiseIf (base == 0#8) .divideError
+    setDigits .aam base (a / base) (a % base)
+  | .aad base => do setDigits .aad base 0#8 ((← readReg (.high .ah)) * base + (← readGpr .b8 .rax))
 
-def SimdShuffle.unit : SimdShuffle → ExecUnit
-  | .pack _ _ v | .unpck _ _ v => v.unit Packed.encoding
-  | .pshufb v | .palignr v _ => v.unit Packed.encoding
-  | .shuffle _ v _ => v.unit Unary.encoding
-  | .shiftBytes _ v _ => v.embed.unit Unary.encoding
-  | .shufp _ v _ | .vshuf _ v _ | .vpermil _ v | .vperm _ _ v | .vpmultishiftqb v | .valign _ v _
-  | .vblendm _ v => .simd v.encoding
-  | .blend _ v _ => .simd v.encoding
-  | .blendv _ v => .simd v.sources.encoding
-  | .vbroadcast _ v => .simd v.encoding
-  | .vbroadcastBlock _ _ form _ _ => .simd form.encoding
-  | .vcompress _ v => .simd v.encoding
-  | .vperm2 _ _ _ _ _ => .simd .vex
-  | .vpshufbitqmb _ | .vpbroadcastGpr _ _ _ _ _
-  | .vbroadcast32x2 _ _ _ _ _ | .vexpand _ _ _ _ _ => .simd .evex
-
-def SimdFloat.unit : SimdFloat → ExecUnit
-  | .scalar _ _ v | .sqrtScalar _ v | .fmaScalar _ _ _ v => .simd v.encoding
-  | .packed _ _ v | .fmaPacked _ _ _ v | .fmaAlternating _ _ _ v => .simd v.encoding
-  | .sqrtPacked _ v => .simd v.encoding
-  -- The destination may not be a source. SDM 2 VFMULCPH.
-  | .complexScalar _ v => .simdDistinct v.encoding (v.operands FloatScalar.source .b32).sharesDst
-  | .complexPacked _ v => .simdDistinct v.encoding (v.operands FloatSource.source .b32).sharesDst
-  | .addsub _ v | .horizontal _ _ v | .dpp _ v _ _ | .cmpPacked _ _ v => .simd v.encoding
-  | .dotPairs _ v => .simd v.encoding
-  | .cmpScalar _ _ v => .simd v.encoding
-  | .comis _ _ _ right => .simd right.encoding
-  | .cmpScalarToMask _ _ _ _ _ _ | .cmpPackedToMask _ _ _ | .vcomx _ _ _ _ => .simd .evex
-
-def SimdMath.unit : SimdMath → ExecUnit
-  | .unaryScalar _ _ v | .binaryScalar _ _ v => .simd v.encoding
-  | .unaryPacked _ _ v => .simd v.encoding
-  | .binaryPacked _ _ v => .simd v.encoding
-  | .estimateScalar _ v => .simd v.encoding
-  | .estimatePacked _ v => .simd v.encoding
-  | .fineEstimateScalar _ _ v => .simd v.encoding
-  | .fineEstimatePacked _ _ v => .simd v.encoding
-  | .fpclassScalar _ _ _ _ _ | .fpclassPacked _ _ _ _ _ _ => .simd .evex
-
-def SimdConvert.unit : SimdConvert → ExecUnit
-  | .packed _ v => .simd v.encoding
-  | .scalar _ _ v => .simd v.encoding
-  | .fromGpr _ _ _ v => .simd v.encoding
-  | .toGpr _ _ _ _ _ src => .simd src.encoding
-  | .fromMmx _ _ (.reg _) | .toMmx _ _ _ _ => .sseAndMmx
-  | .fromMmx .single _ (.mem _) => .sseAndMmxIf .cvtpi2psEntersMmx
-  | .fromMmx .double _ (.mem _) => .sseAndMmxIf .cvtpi2pdEntersMmx
-  | .vcvtph2ps v => .simd v.encoding
-  | .vcvtps2ph v _ => .simd v.encoding
-  | .vcvtneps2bf16 v | .halfToFp8 _ _ v => .simd v.encoding
-  | .vcvtne2ps2bf16 v | .halfPairToFp8 _ _ v | .biasedToFp8 _ _ v => .simd v.encoding
-  | .vcvt2ps2phx v => .simd v.encoding
-  | .vcvthf82ph v => .simd v.encoding
-  | .loadSingles _ _ _ _ _ => .simd .vex
-  | .fromGprStatic _ _ _ _ _ _ _ | .toGprSaturated _ _ _ _ _ | .vcvtps2phSae _ _ _ _ => .simd .evex
-
-def Crypto.unit : Crypto → ExecUnit
-  | .aes _ v | .sm4 _ v | .pclmulqdq v _ _ => .simd v.encoding
-  | .gf2p8mulb v => .simd v.encoding
-  | .gf2p8affine _ v _ => .simd v.encoding
-  | .aesimc encoding _ _ | .aeskeygenassist encoding _ _ _ => .simd encoding
-  | .sha _ _ _ => .simd .legacy
-  | .sha512msg _ _ _ | .sha512rnds2 _ _ _ | .sm3 _ _ _ _ => .simd .vex
-
-def StateInstr.unit : StateInstr → ExecUnit
-  | .ldmxcsr _ | .stmxcsr _ => .simd .legacy
-  | .vldmxcsr _ | .vstmxcsr _ => .vexMxcsr
-  | .vzeroupper | .vzeroall => .simd .vex
-  | .emms => .mmx
-  | .fxsave _ _ | .fxrstor _ _ => .x87
-  | .xsave _ _ _ | .xrstor _ _ _ => .xsave
-  | .xgetbv | .xsetbv => .xcr
-
-end Insn
-open Insn
-
-def Instr.unit : Instr → ExecUnit
-  | .x87 .fwait => .fwait
-  | .x87 _ => .x87
-  | .mmxMove i => i.unit
-  | .simdMove i => i.unit
-  | .simdInt i => i.unit
-  | .simdCompare i => i.unit
-  | .simdShuffle i => i.unit
-  -- Mask registers are part of the AVX-512 state, whatever the encoding.
-  | .opmask _ => .simd .evex
-  | .simdFloat i => i.unit
-  | .simdMath i => i.unit
-  | .simdConvert i => i.unit
-  | .crypto i => i.unit
-  | .amx _ => .amx
-  | .state i => i.unit
-  | .move _ | .exchange _ | .stack _ | .arithmetic _ | .shift _ | .bitOps _ | .branch _ | .far _
-  | .string _ | .port _ | .flag _ | .segment _ | .cache _ | .system _ | .privileged _ | .wait _
-  | .tsx _ | .cet _ | .uintr _ | .vmx _ | .svm _ | .confidential _ => .general
-
-end X86
+end X86.Insn

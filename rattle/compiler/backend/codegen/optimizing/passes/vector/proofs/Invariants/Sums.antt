@@ -2,78 +2,52 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Sums {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Totals
-pub mod Folding
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Folding {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.lanes_theory.specs.Lane use per
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Size
 use Rattle.vector.crate.given {𝓁} as goal
-from Rattle.vector.specs.Groups use Steady, out_of
-from Rattle.vector.specs.Lemmas.Gathering.Moving use Begun, Homed
-from Rattle.vector.specs.Lemmas.Gathering.Naming use Going
-from Rattle.vector.specs.Sums use Alone, Ends, Handed, nsums_of
-from Rattle.vector.specs.Turns.Moment use Set
-from Rattle.vector_theory.specs.Guards use GivesFrom
-from native.List use length
-from std.Bool use true
+from Rattle.vector.specs.Folding use Worth
+from Rattle.vector.specs.Groups use Shaped, Wrote
+from Rattle.vector.specs.Lemmas.Gathering.Folding use n_of
+from Rattle.vector.specs.Sums use FoldsIn, sum_at, whole_of
+from Rattle.vector.specs.Turns.Moment use Keeps, scene_of
+from Rattle.vector.types use groups-Group as Row
+from RattleLemmas.Widths use bytes
 from std.Path use ◌≡◌
 
-abbrev pub sums-close : goal.sums-close-given {0}
-sums-close = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at.
-          (nth-at ≤ now.nth-end)
-          × (now.nth-end ≡ nsums_of now.b-initial.old)
-          × Alone now.b-initial.old now.b.old
-          × Steady now.b-initial.old.e now.b.old.e
-          × (now.b.old.e.ok ≡ true → (i : ℕ) → i < nth-at → Ends now.b-initial.old now.held.now i)
-          × GivesFrom (now.b-initial.old.trip.all.id + 1) (out_of now.b-initial.old.e)
-              (out_of now.b.old.e) λ area ρ ρ'. Homed now.b-initial.old now.held.now nth-at ρ ρ';
+abbrev pub sums-folding-join_in_turn : goal.sums-folding-join_in_turn-given {0}
+sums-folding-join_in_turn = record {
+  loop-q = λ now.
+      loops.Ranged now.q-initial (λ at. now.q-initial ≤ now.q-end → at ≤ now.q-end) now.q
+        λ q-at.
+          Keeps now.b-initial.old now.b.old
+          × (1 ≤ q-at)
+          × (q-at ≤ now.q-end)
+          × Shaped now.b.old.e now.all now.lanes.w
+          × Wrote now.b-initial.old.e now.b.old.e λ φ ρ ρ'.
+            FoldsIn (sum_at (scene_of now.b-initial.old) now.nth).fold
+              (whole_of now.held.now now.nth) now.lanes.w
+            → Worth (sum_at (scene_of now.b-initial.old) now.nth).fold
+                (whole_of now.held.now now.nth) ρ now.lanes q-at (per now.lanes.w)
+                (ρ' now.all.first.id);
 }
 
-abbrev pub sums-hand_on : goal.sums-hand_on-given {0}
-sums-hand_on = record {
-  loop-back = λ now.
-      loops.Ranged now.back-initial (λ at. now.back-initial ≤ now.back-end → at ≤ now.back-end)
-        now.back λ back-at. Handed now.b-initial.old now.b.old now.held.now;
-}
-
-abbrev pub sums-names : goal.sums-names-given {0}
-sums-names = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at. Going now.b-initial.old now.b.old now.held nth-at now.nth-end;
-}
-
-abbrev pub sums-open : goal.sums-open-given {0}
-sums-open = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at.
-          (now.b.old ≡ now.b.old)
-          × (row-at ≤ now.row-end)
-          × Set now.b.old
-          × (now.nth < 8)
-          × (length now.b.old.tips ≡ 8);
-}
-
-abbrev pub sums-start : goal.sums-start-given {0}
-sums-start = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at.
-          (nth-at ≤ now.nth-end)
-          × (now.nth-end ≡ nsums_of now.b-initial.old)
-          × Alone now.b-initial.old now.b.old
-          × Steady now.b-initial.old.e now.b.old.e
-          × GivesFrom (now.b-initial.old.trip.all.id + 1) (out_of now.b-initial.old.e)
-              (out_of now.b.old.e) λ area ρ ρ'. Begun now.b-initial.old now.held.now nth-at ρ ρ';
-}
-
-abbrev pub sums-widest_part : goal.sums-widest_part-given {0}
-sums-widest_part = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+abbrev pub sums-folding-join_lanes : goal.sums-folding-join_lanes-given {0}
+sums-folding-join_lanes = record {
+  loop-span = λ now.
+      Keeps now.b-initial.old now.b.old
+      × Shaped now.b.old.e now.all now.word.w
+      × (bytes (width now.word.w) ≤ bytes (width now.span))
+      × Wrote now.b-initial.old.e now.b.old.e λ φ ρ ρ'.
+        (c : Size) (ρ₀ : ℕ → ℕ) (g : Row) (q : ℕ)
+        → g.w ≡ now.word.w
+        → FoldsIn (sum_at (scene_of now.b-initial.old) now.nth).fold c g.w
+        → Worth (sum_at (scene_of now.b-initial.old) now.nth).fold c ρ₀ g q (per g.w)
+            (ρ now.word.first.id)
+        → Worth (sum_at (scene_of now.b-initial.old) now.nth).fold c ρ₀ g q
+            (n_of now.span now.word.w) (ρ' now.all.first.id);
+  loop-span-measure = λ now. bytes (width now.span);
 }

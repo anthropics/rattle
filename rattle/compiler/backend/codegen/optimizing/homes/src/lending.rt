@@ -1,126 +1,172 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Chooses the locals whose values stay in the memory that they are loaded from.
+//! Proposes where each local of more than two words lives: in registers, or in memory that it may
+//! share with others. Nothing is stated of a plan but its size, since `lowering` checks it.
 
-ghost { from Rattle.o3_homes.specs.Bounds use AreLinks };
+#![targets("x86_64-linux")]
+#![total(derives)]
+#![never_panics]
 
-use crate::choice::crossed;
-use crate::rows::{Form, Link, Row, Way};
-use crate::survey::Call;
+mod choice;
+mod classes;
+mod flow;
+mod lending;
+mod lives;
+mod packing;
+mod rows;
+mod survey;
 
-/// How many copies and fields lie between a local and its load, at most.
-const ROUNDS: u32 = 4;
+use layout::Layouts;
+use mir::{Function, Local, Ty};
 
-/// The field that a value lends, if it is built where it is stored.
+/// In bytes. A local of at most this size has its own registers.
+pub const LARGEST_PAIR: u64 = 16;
+
+/// In bytes. A larger local lives in memory, unless it is only loaded and read in small parts.
+pub const LARGEST_IN_REGISTERS: u64 = 128;
+
+/// In bytes. A larger local lives in memory, however it is used.
+pub const LARGEST_OPENED: u64 = 2048;
+
+/// How registers would hold a local.
 #[derive(Clone, Copy)]
-struct Field {
-    size: u64,
-    offset: u64,
+pub struct Cut {
+    pub local: Local,
+    pub ty: Ty,
+    pub size: u64,
+    /// How many registers its scalars take.
+    pub pieces: u64,
+    pub has_float: bool,
+    pub is_vector: bool,
 }
 
-/// A value that is loaded, or cut from one that is lent, stays if nothing loud comes before its
-/// last use.
-pub(crate) fn lend(rows: &mut Vec<Row>, links: &mut Vec<Link>, louds: &[Call])
-    requires { AreLinks links.old (length rows.old) }
-    ensures rows { length rows.new ≡ length rows.old }
-    ensures links { AreLinks links.new (length rows.old) }
+/// What is known of the storage that each local points to. A list may end early.
+#[derive(Clone, Copy)]
+pub struct Storages<'a> {
+    /// Nothing names it.
+    pub unread: &'a [bool],
+    /// It may lie in the spot of this spare local.
+    pub roots: &'a [Option<Local>],
+    /// Its size, if its first statement fills it, and otherwise 0.
+    pub filled: &'a [u64],
+}
+
+#[derive(Clone, Copy)]
+pub enum Spot {
+    /// A register for each scalar.
+    Registers,
+    /// A register for each word.
+    Words,
+    /// A part of the frame for it alone.
+    Own,
+    /// So far into the part of the frame that locals share.
+    Shared(u64),
+    /// No place of its own: each value is made where the next statement stores it.
+    Relay,
+    /// So far into the place that the caller gave for the result.
+    Result(u64),
+    /// The place where this parameter arrived.
+    Parameter,
+    /// So far into the place where that parameter arrived.
+    Inside(Local, u64),
+    /// A register, and the storage that it points to has this offset and size in the shared bytes.
+    Storage(u64, u64),
+    /// Where it was loaded from, while nothing can change that memory.
+    Lent,
+}
+
+#[derive(Drop)]
+pub struct Plan {
+    pub spots: Vec<Spot>,
+    /// The size of the part of the frame that locals share.
+    pub room: u64,
+    /// The locals that share memory and are needed where paths meet, with the first meeting last.
+    pub lasting: Vec<Vec<Local>>,
+}
+
+/// Shares nothing.
+pub fn plain(cuts: &[Cut]) -> Plan
+    ensures { length result.spots ≡ length cuts.now }
 {
-    keep_largest(rows, links);
-    for _round in 0..ROUNDS {
-        let given = given_by_lent(rows, links);
-        for row in 0..rows.len() {
-            if may_stay(&rows[row], given[row], louds) {
-                rows[row].form = Form::Lent;
-            }
-        }
-    }
-    for index in 0..links.len() {
-        let link = links[index];
-        if rows[link.whole].form == Form::Lent || rows[link.part].form == Form::Lent {
-            links[index] = Link {
-                weight: 0,
-                gain: 0,
-                ..link
-            };
-        }
-    }
-}
-
-pub(crate) fn in_order(mut points: Vec<u64>) -> Vec<Call> {
-    points.sort_unstable();
-    let mut louds = Vec::new();
-    for &point in points.as_slice() {
-        let so_far = louds.len() as u64;
-        louds.push(Call {
-            point,
-            so_far: so_far.saturating_add(1),
+    let mut spots = Vec::new();
+    for cut in cuts {
+        spots.push(if cut.size > LARGEST_IN_REGISTERS {
+            Spot::Own
+        } else {
+            Spot::Registers
         });
     }
-    louds
-}
-
-fn may_stay(row: &Row, given: usize, louds: &[Call]) -> bool {
-    let is_needed = row.is_parameter
-        || row.is_storage
-        || row.is_spare
-        || row.is_narrow
-        || row.uses.is_pinned
-        || row.uses.is_wanted;
-    let is_given = row.uses.loads.saturating_add(given) == row.writes.len();
-    row.form == Form::Memory
-        && !is_needed
-        && !row.cut.is_vector
-        && !row.writes.is_empty()
-        && is_given
-        && crossed(row, louds) == 0
-}
-
-/// How many of each local's writes take from one that is lent.
-fn given_by_lent(rows: &[Row], links: &[Link]) -> Vec<usize>
-    requires { AreLinks links.now (length rows.now) }
-    ensures { length result ≡ length rows.now }
-{
-    let mut given: Vec<usize> = vec![0; rows.len()];
-    for link in links {
-        let (from, to) = link.ends();
-        if link.way != Way::In && rows[from].form == Form::Lent {
-            given[to] = given[to].saturating_add(1);
-        }
-    }
-    given
-}
-
-/// Only one field of a value may be lent, and only if the value is built where it is stored.
-fn keep_largest(rows: &mut Vec<Row>, links: &[Link])
-    requires { AreLinks links.now (length rows.old) }
-    ensures { length rows.new ≡ length rows.old }
-{
-    let largest = largest_fields(rows, links);
-    for link in links {
-        let whole = &rows[link.whole];
-        let is_stored = whole.form == Form::Relay && !whole.uses.is_wrapped;
-        let is_kept = is_stored && largest[link.whole].offset == link.offset;
-        if link.way == Way::In && !is_kept {
-            rows[link.part].uses.is_wanted = true;
-        }
+    Plan {
+        spots,
+        room: 0,
+        lasting: Vec::new(),
     }
 }
 
-fn largest_fields(rows: &[Row], links: &[Link]) -> Vec<Field>
-    requires { AreLinks links.now (length rows.now) }
-    ensures { length result ≡ length rows.now }
+/// The same, but the spare locals, which then have no use, take no room.
+pub fn plain_beside(cuts: &[Cut], roots: &[Option<Local>]) -> Plan
+    ensures { length result.spots ≡ length cuts.now }
 {
-    let mut largest = vec![Field { size: 0, offset: 0 }; rows.len()];
-    for link in links {
-        let size = rows[link.part].cut.size;
-        let is_field = link.way == Way::In && rows[link.part].form == Form::Memory;
-        if is_field && size > largest[link.whole].size {
-            largest[link.whole] = Field {
-                size,
-                offset: link.offset,
-            };
+    let mut plan = plain(cuts);
+    for &root in roots {
+        if let Some(spare) = root
+            && (spare as usize) < cuts.len()
+        {
+            plan.spots[spare as usize] = Spot::Relay;
         }
     }
-    largest
+    plan
+}
+
+/// There is a cut for each local.
+pub fn plan(function: &Function<'_>, layouts: &Layouts<'_>, cuts: &[Cut]) -> Plan
+    ensures { length result.spots ≡ length cuts.now }
+{
+    let storages = Storages {
+        unread: &[],
+        roots: &[],
+        filled: &[],
+    };
+    plan_knowing(function, layouts, cuts, &storages)
+}
+
+/// The same, for a function with such storage.
+pub fn plan_knowing(
+    function: &Function<'_>,
+    layouts: &Layouts<'_>,
+    cuts: &[Cut],
+    storages: &Storages<'_>,
+) -> Plan
+    ensures { length result.spots ≡ length cuts.now }
+{
+    if !has_large(cuts) {
+        return plain(cuts);
+    }
+    let survey::Found {
+        mut rows,
+        mut links,
+        flow,
+        calls,
+        louds,
+    } = survey::examine(function, layouts, cuts, storages);
+
+    lives::find(&mut rows, &flow);
+    choice::choose(&mut rows, &mut links, &calls);
+    lending::lend(&mut rows, &mut links, &lending::in_order(louds));
+    let mut classes = classes::unite(&rows, &mut links);
+    if classes::mark_missed(&rows, &classes, &mut links) {
+        choice::reconsider(&mut rows, &links, &calls);
+        classes = classes::unite(&rows, &mut links);
+    }
+    packing::pack(&rows, &classes, flow.meetings)
+}
+
+pub fn has_large(cuts: &[Cut]) -> bool {
+    for cut in cuts {
+        if cut.size > LARGEST_PAIR {
+            return true;
+        }
+    }
+    false
 }

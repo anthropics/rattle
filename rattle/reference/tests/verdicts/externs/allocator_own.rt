@@ -1,9 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= valid
+//= invalid: it is defined twice
 
 #[global_allocator]
-static HEAP: std::alloc::Heap = std::alloc::Heap;
+static ONE: std::alloc::Heap = std::alloc::Heap;
 
-fn main() -> u8 { *Box::new(1) }
+#[global_allocator]
+static TWO: std::alloc::Heap = std::alloc::Heap;
+
+fn main() -> u8 { 0 }

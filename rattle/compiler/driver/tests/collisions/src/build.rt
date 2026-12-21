@@ -1,283 +1,252 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Compiles and links a program in memory. An error is what the compiler would print.
+//! Builds one renaming of a program, and says how that compares with the original.
 
-use crate::program::{Program, file_of};
-use base::ItemId;
-use cli::{messages, render};
-use codegen::{Named, Unit};
-use driver::{Diagnostic, Session};
+use crate::build::{Built, add_paths, open};
+use crate::paths::{add_missing, colliding, id_of, pieces, rename, with_prefixes};
+use crate::program::Program;
+use driver::Session;
 use engine::Mode;
-use files::{Disk, Files};
-use limits::{CompilationConfig, EffortConfig};
-use mir_library::{Bodies, Visible};
-use object::{Object, Symbol};
+use mir_library::Bodies;
+use object::Rope;
 use pool::Pool;
-use resolve::Interface;
 use std::collections::HashSet;
-use std::sync::Arc;
 
-/// The outputs of some crates.
+/// The names that a program can't change, apart from those in the library's paths.
+const RESERVED: &str = "const crate extern main use";
+
 #[derive(Drop)]
-pub struct Built {
-    interfaces: Vec<Interface>,
-    layouts: Vec<Arc<Unit>>,
-    objects: Vec<Object>,
+pub struct Cases {
+    library: Built,
+    exports: Vec<Bodies>,
+    original: Program,
+    /// What the original compiles to, and why it doesn't compile or link.
+    compiled: Result<Vec<u8>, String>,
+    errors: Option<String>,
+    contents: Vec<u8>,
+    /// These are edited to each renaming and back.
+    sessions: Vec<Session>,
+    paths: Vec<String>,
+    /// The names that the program chose, and so can change.
+    free: HashSet<String>,
 }
 
-impl Built {
-    /// Also adds the library's paths to `paths`, and what it offers the specializer to `exports`.
-    pub fn library(
-        folder: &str,
-        paths: &mut Vec<String>,
-        exports: &mut Vec<Bodies>,
-        pool: &Pool,
-    ) -> Built {
-        let mut library = Built::empty();
-        for name in ["core", "os", "access", "heap", "global", "alloc", "std"] {
-            let mut session = Session::new(
-                Mode::OneShot,
-                name,
-                CompilationConfig::default(),
-                EffortConfig::default(),
-                Vec::new(),
-                &[],
+impl Cases {
+    pub fn new(library_folder: &str, original: Program, pool: &Pool) -> Cases {
+        let (mut fixed, mut exports) = (vec![String::from(RESERVED)], Vec::new());
+        let library = Built::library(library_folder, &mut fixed, &mut exports, pool);
+
+        let original = without_collision(&library, original, pool);
+        let mut sessions = open(&original, Mode::Incremental);
+        let built = library.program(&original, &mut sessions, pool);
+        let (compiled, errors) = (
+            bytes_of(&built),
+            link(&library, &original, &built, pool).err(),
+        );
+        let contents = match &built {
+            Ok(own) => own.contents(),
+            Err(_) => Vec::new(),
+        };
+
+        let mut paths = original.listed_paths();
+        for session in sessions.iter_mut() {
+            add_paths(session, &mut paths, pool);
+        }
+        if errors.is_none()
+            && let Ok(mut own) = built
+        {
+            let outcome = own.specialize(&original, &mut sessions, &mut exports, pool);
+            outcome.expect("the original has a dev build");
+            add_missing(own.data_ids(), &mut paths);
+        }
+        let free = free_names(&original, &paths, &fixed);
+        Cases {
+            library,
+            exports,
+            original,
+            compiled,
+            errors,
+            contents,
+            sessions,
+            paths: with_prefixes(&paths),
+            free,
+        }
+    }
+
+    /// All that the library and the original compile to.
+    pub fn outputs(&self) -> Vec<Vec<u8>> {
+        let errors = self.errors.clone().unwrap_or(String::new());
+        vec![
+            self.library.contents(),
+            self.contents.clone(),
+            errors.into_bytes(),
+        ]
+    }
+
+    /// A program with errors leaves out the pairs that are wholly in its dependencies.
+    pub fn pairs(&self) -> Vec<(String, String)> {
+        let mut pairs = Vec::new();
+        for (index, one) in self.paths.iter().enumerate() {
+            for other in self.paths.iter().take(index) {
+                if self.errors.is_none() || !is_below(one) || !is_below(other) {
+                    pairs.push((one.clone(), other.clone()));
+                }
+            }
+        }
+        pairs
+    }
+
+    /// Gives the two paths one id, if either has a name to change.
+    pub fn collide(&mut self, case: usize, one: &str, other: &str, pool: &Pool) {
+        let mut found = colliding(one, other, &self.free);
+        if found.is_none() {
+            found = colliding(other, one, &self.free);
+        }
+        let Some((old, new)) = found else {
+            return;
+        };
+
+        let (one, other) = (rename(one, &old, &new), rename(other, &old, &new));
+        println!("case {case} {one} {other}");
+        assert!(id_of(&one) == id_of(&other), "the hash has changed");
+        self.check(case, &self.original.renamed(&old, &new), pool);
+    }
+
+    /// Changes every name but the crates'.
+    pub fn scatter(&mut self, case: usize, pool: &Pool) {
+        let mut program = self.original.clone();
+        for name in self.free.iter() {
+            if !self.original.crates.contains(name) {
+                program = program.renamed(name, &format!("{name}_{case}"));
+            }
+        }
+        println!("case {case}");
+        self.check(case, &program, pool);
+    }
+
+    fn check(&mut self, case: usize, program: &Program, pool: &Pool) {
+        let mut sessions = open(program, Mode::OneShot);
+        let clean = self.library.program(program, &mut sessions, pool);
+        if program.crates == self.original.crates {
+            let edited = bytes_of(&self.library.program(program, &mut self.sessions, pool));
+            let undone = bytes_of(
+                &self
+                    .library
+                    .program(&self.original, &mut self.sessions, pool),
             );
-            let root = format!("{folder}/{name}/src/lib.rt");
-            let built = library.compile(&mut session, &Disk, &root, pool);
-            library.add(&built.expect("the library compiles"));
+            assert!(
+                undone == self.compiled,
+                "undoing the edit gave {:?}",
+                undone.err()
+            );
 
-            paths.push(String::from(name));
-            add_paths(&mut session, paths, pool);
-            exports.push(bodies(&mut session, pool).export(Visible::Generic));
-        }
-        library
-    }
-
-    /// Compiles a program over this library, with a session for each of its crates.
-    pub fn program(
-        &self,
-        program: &Program,
-        sessions: &mut [Session],
-        pool: &Pool,
-    ) -> Result<Built, String> {
-        let (files, mut own) = (program.files(), Built::empty());
-        for (name, session) in program.crates.iter().zip(sessions.iter_mut()) {
-            let mut below = Built::empty();
-            below.add(self);
-            if Some(name) == program.crates.last() {
-                below.add(&own);
-            }
-            own.add(&below.compile(session, &files, &file_of(name), pool)?);
-        }
-        Ok(own)
-    }
-
-    /// Links a program with this library.
-    pub fn link(&self, program: &Program, own: &Built, pool: &Pool) -> Result<Vec<u8>, String> {
-        let (top, mut all) = (
-            program.crates.last().expect("there is a crate"),
-            Built::empty(),
-        );
-        all.add(self);
-        all.add(own);
-
-        let needed = link_prune::prune(&all.objects, vec![ItemId::root(top).child("main")], pool);
-        let limits = CompilationConfig::default();
-        let config = codegen::runtime_config();
-        match codegen::link_program(needed, top, limits, config, pool) {
-            Ok(executable) => Ok(executable.to_vec()),
-            Err(error) => Err(messages::build_error(&error, &format!("{top}::main"))),
-        }
-    }
-
-    /// Replaces the top crate's code with what a dev build makes of it, over crates that are already built.
-    pub fn specialize(
-        &mut self,
-        program: &Program,
-        sessions: &mut [Session],
-        exports: &mut Vec<Bodies>,
-        pool: &Pool,
-    ) -> Result<(), String> {
-        let (library_count, top) = (
-            exports.len(),
-            program.crates.last().expect("there is a crate"),
-        );
-        let mut own = Vec::new();
-        for (name, session) in program.crates.iter().zip(sessions.iter_mut()) {
-            if name == top {
-                own.push(bodies(session, pool));
-            } else {
-                exports.push(bodies(session, pool).export(Visible::Generic));
+            if edited != bytes_of(&clean) && !(is_refusal(&edited) && is_refusal(&clean)) {
+                return println!(
+                    "differs after an edit: {:?}, not {:?}",
+                    edited.err(),
+                    clean.err()
+                );
             }
         }
 
-        let policy = objects::Policy::with_exposed(objects::DEFAULT_FUEL);
-        let limits = CompilationConfig::default();
-        let outcome = objects::specialize_program(
-            top,
-            &own,
-            exports.as_slice(),
-            policy,
-            limits,
-            pool,
-        );
-        exports.truncate(library_count);
+        let linked = link(&self.library, program, &clean, pool);
+        self.judge(&format!("{case}"), &linked);
 
-        match outcome {
-            Ok(objects::Compiled { object, .. }) => {
-                self.objects.pop();
-                self.objects.push(object);
-                Ok(())
+        // The specializer drops what it doesn't reach, so the link may no longer see a collision.
+        if self.errors.is_none()
+            && let Ok(mut own) = clean
+        {
+            let linked = match own.specialize(program, &mut sessions, &mut self.exports, pool) {
+                Ok(()) => self.library.link(program, &own, pool),
+                Err(error) => Err(error),
+            };
+            self.judge(&format!("{case}-fuel"), &linked);
+        }
+    }
+
+    fn judge(&self, file: &str, linked: &Result<Vec<u8>, String>) {
+        match (linked, &self.errors) {
+            _ if is_refusal(linked) => println!("refused"),
+            (Ok(executable), None) => {
+                let bytes = Rope::from_vec(executable.clone());
+                assert!(cli::disk::write_executable(file, &bytes).is_ok());
+                println!("built {file}");
             }
-            Err(error) => Err(messages::build_error(&error, "main")),
-        }
-    }
-
-    /// Those of the statics and recipes in its objects, some of which the backend makes up.
-    pub fn data_ids(&self) -> Vec<ItemId> {
-        let mut ids = Vec::new();
-        for batch in self.objects.iter().flat_map(|it| it.batches()) {
-            for definition in batch.definitions() {
-                if let Symbol::Static(id) | Symbol::Recipe(id) = definition.symbol() {
-                    ids.push(id);
-                }
-            }
-        }
-        ids
-    }
-
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut bytes = self.contents();
-        for interface in &self.interfaces {
-            bytes.append(&mut interface.to_bytes());
-        }
-        bytes
-    }
-
-    /// This leaves out the indexes in an interface's file, since `cut.sh` cuts their keys.
-    pub fn contents(&self) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        for (interface, layouts) in self.interfaces.iter().zip(self.layouts.iter()) {
-            let read = Interface::from_bytes(interface.to_bytes()).expect("an interface decodes");
-            bytes.append(&mut read.names_to_bytes());
-            for item in read.items() {
-                bytes.append(&mut encoding::to_bytes(item));
-            }
-            bytes.append(&mut encoding::to_bytes::<Unit>(layouts));
-        }
-
-        // The engine's two modes end their batches in different places.
-        for object in &self.objects {
-            for batch in object.batches() {
-                for definition in batch.definitions() {
-                    bytes.append(&mut encoding::to_bytes(definition));
-                }
-            }
-        }
-        bytes
-    }
-
-    fn empty() -> Built {
-        Built {
-            interfaces: Vec::new(),
-            layouts: Vec::new(),
-            objects: Vec::new(),
-        }
-    }
-
-    fn add(&mut self, other: &Built) {
-        self.interfaces.extend_from_slice(&other.interfaces);
-        self.layouts.extend_from_slice(&other.layouts);
-        for it in &other.objects {
-            self.objects.push(Object::from_batches(it.batches().to_vec(), it.imports().to_vec()));
-        }
-    }
-
-    /// Compiles a crate that depends on these.
-    fn compile<F: Files + Send + Sync>(
-        &self,
-        session: &mut Session,
-        files: &F,
-        root: &str,
-        pool: &Pool,
-    ) -> Result<Built, String> {
-        if let Err((path, error)) = session.load(files, root, pool) {
-            return Err(messages::load_error(&path, &error));
-        }
-        session.set_interfaces(self.interfaces.clone());
-        session.set_codegen_interfaces(&self.layouts);
-
-        match outputs(session, pool) {
-            Ok(built) => Ok(built),
-            Err(errors) => Err(render::errors(session, &errors)),
+            (Err(found), Some(wanted)) if summary(found) == summary(wanted) => println!("same"),
+            _ => println!("differs {file} {:?}", linked.as_ref().err()),
         }
     }
 }
 
-fn outputs(session: &mut Session, pool: &Pool) -> Result<Built, Vec<Diagnostic>> {
-    let (interface, layouts) = (session.interface(pool)?, session.codegen_interface(pool)?);
-    check_distinct(&session.check(pool)?);
-    Ok(Built {
-        interfaces: vec![interface],
-        layouts: vec![layouts],
-        objects: vec![session.object(pool)?],
-    })
-}
-
-/// A proof makes no object, so it isn't enough for the backend to refuse these.
-fn check_distinct(mir: &[Arc<Unit>]) {
-    let mut seen = HashSet::new();
-    for id in mir.iter().flat_map(|unit| unit.ids()) {
-        assert!(seen.insert(id), "the MIR repeats an id");
-    }
-}
-
-fn bodies(session: &mut Session, pool: &Pool) -> Bodies {
-    session.bodies(pool).expect("the crate has compiled")
-}
-
-pub fn open(program: &Program, mode: Mode) -> Vec<Session> {
-    let mut sessions = Vec::new();
-    for name in &program.crates {
-        let mut session = Session::new(
-            mode,
-            name,
-            CompilationConfig::default(),
-            EffortConfig::default(),
-            Vec::new(),
-            &[],
-        );
-        if matches!(mode, Mode::Incremental) {
-            // A larger batch would often rerun a stale item by luck.
-            session.batch_each_item();
+/// When ids are cut short, the program may have one as it is written.
+fn without_collision(library: &Built, mut program: Program, pool: &Pool) -> Program {
+    while is_refusal(&library.program(&program, &mut open(&program, Mode::OneShot), pool)) {
+        for name in &program.crates.clone() {
+            program = program.renamed(name, &format!("{name}_"));
         }
-        sessions.push(session);
     }
-    sessions
+    program
 }
 
-/// Those of the crate's items, and of all that is in its MIR.
-pub fn add_paths(session: &mut Session, paths: &mut Vec<String>, pool: &Pool) {
-    for unit in &session.check(pool).unwrap_or(Vec::new()) {
-        paths.extend(unit.functions().iter().map(path_of));
-        paths.extend(unit.declarations().iter().map(path_of));
+fn free_names(program: &Program, paths: &[String], fixed: &[String]) -> HashSet<String> {
+    let (words, mut free) = (program.words(), HashSet::new());
+    for path in paths {
+        for name in path.split("::").map(|it| it.replace("!", "")) {
+            if words.contains(&name) {
+                free.insert(name);
+            }
+        }
     }
-    paths.extend(
-        session
-            .items()
-            .added()
-            .iter()
-            .map(|it| String::from(it.path().as_str())),
-    );
+    for path in fixed {
+        for name in &pieces(path) {
+            free.remove(name);
+        }
+    }
+    free
 }
 
-/// Its id, if it has none.
-fn path_of<T>(it: &Named<T>) -> String {
-    if it.name().as_str().contains("::") {
-        String::from(it.name().as_str())
-    } else {
-        format!("{}", it.id().to_bits())
+fn is_below(path: &str) -> bool {
+    path.starts_with("low") || path.starts_with("side")
+}
+
+fn bytes_of(built: &Result<Built, String>) -> Result<Vec<u8>, String> {
+    match built {
+        Ok(own) => Ok(own.to_bytes()),
+        Err(errors) => Err(errors.clone()),
     }
+}
+
+fn link(
+    library: &Built,
+    program: &Program,
+    built: &Result<Built, String>,
+    pool: &Pool,
+) -> Result<Vec<u8>, String> {
+    match built {
+        Ok(own) => library.link(program, own, pool),
+        Err(errors) => Err(errors.clone()),
+    }
+}
+
+fn is_refusal<T>(outcome: &Result<T, String>) -> bool {
+    match outcome {
+        Ok(_) => false,
+        Err(errors) => errors.contains("the same hash") || errors.contains("two items have the id"),
+    }
+}
+
+/// The errors' messages and line numbers, without the names in them.
+fn summary(errors: &str) -> String {
+    let mut summary = String::new();
+    for line in errors.lines() {
+        if let Some((number, _)) = line.split_once('|') {
+            summary.push_str(number);
+        } else if !line.contains("-->") {
+            for outside in line.split("`").step_by(2) {
+                summary.push_str(outside);
+            }
+        }
+    }
+    summary
 }

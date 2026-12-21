@@ -1,39 +1,16 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two tubes of a composite of types agree where both faces hold.
+-- The honest twin of reject/universe/TwoVprojsOfOnePrincipalUnderTheirOwnFace.core.antt. Under
+-- i = 0 a vproj carrying ANY equivalence e1 : Equiv A B is well typed on t : V i A B e, because the
+-- carried V type has computed to A and so has t's type (docs/kernel/universe.md "Unstable formers
+-- as input"). It is e1.0 t. `throughASubtype` says the same of a position that is live only under
+-- the face.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+free : (A B : Type 0) (e e1 : Equiv {0} A B) (i : 𝕀) (t : V i A B e) (Q : B → Type 0)
+     → [i = 0] → Q (vproj i A B e1 t) → Q (e1.0 t)
+free = λ A B e e1 (i : 𝕀) t Q. λ [i = 0]. λ q. q
 
-symbol υa
-
-axiom A : Type 0
-
-axiom a : A
-
-axiom f : (i : 𝕀) → A
-
-axiom P : A → Type 0
-
-axiom Q : (x : A) → P x → Type 0
-
-axiom F : (i j : 𝕀) → Type 0
-
-axiom G : (i j k : 𝕀) → Sub (Type 0) [k = 0 ↦ B]
-
-axiom pa : P a
-
-sealed c : Sub A [Υ υa ↦ a]
-
-idP : (x : A) → P x → P x
-idP = λ x y. y
-
-an : (T : Type 0) → T → B
-an = λ T x. tt
-
-axiom h : (i : 𝕀) → B
-
-t : (i j : 𝕀) → Type 0
-t = λ (i j : 𝕀). hcom 0 1 (Type 0) [i = 0 ↦ z. out_s (G 0 j z) | j = 1 ↦ z. out_s (G i 1 z)] B
+throughASubtype : (A B : Type 0) (e e1 : Equiv {0} A B) (i : 𝕀) (t : V i A B e)
+                → Sub B [i = 0 ↦ vproj i A B e1 t] → Sub B [i = 0 ↦ e1.0 t]
+throughASubtype = λ A B e e1 (i : 𝕀) t x. x

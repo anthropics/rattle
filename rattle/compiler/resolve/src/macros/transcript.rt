@@ -1,70 +1,90 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Resolving the same sources again. No number in a header changes what a macro writes.
+//! The macros in the files that are a part of the crate only if an expansion declares them.
 
-use super::rounds::{Rounds, Written};
-use super::{Expanded, Expansion, Site, SiteKind, drop_optional};
-use crate::Error;
-use crate::resolver::Resolver;
+use crate::attributes::find;
+use crate::collect::Source;
+use base::ItemId;
+use std::collections::{HashMap, HashSet};
+use syntax::{ItemKind, Walk};
 
-/// What the macros wrote, the last time.
-#[derive(Clone, Drop)]
-pub struct Transcript {
-    expansions: Vec<Expansion>,
-    tries: Tries,
+#[derive(Drop)]
+pub(crate) struct UncertainMacros {
+    /// By the id of the module, which may be an inline one.
+    members: HashMap<ItemId, Vec<Member>>,
+    /// The modules with a `#![macro_use]`.
+    open: HashSet<ItemId>,
 }
 
-#[derive(Clone, Drop)]
-pub(super) struct Tries {
-    /// Whether each try to expand a site succeeded, in order.
-    pub(super) succeeded: Vec<bool>,
-    pub(super) with_lines: std::collections::HashSet<base::ItemId>,
-    /// It has the names and the macros that the expansions looked up.
-    pub(super) header_reads: base::KeyFilter,
+#[derive(Drop)]
+enum Member {
+    Macro(String),
+    /// With whether it has a `#[macro_use]`.
+    Module(ItemId, bool),
 }
 
-impl Transcript {
-    /// Both are from resolving with no error.
-    pub fn of(rounds: &[Rounds], expansions: &[Expansion]) -> Option<Self> {
-        Some(Transcript {
-            expansions: expansions.to_vec(),
-            tries: rounds.first()?.tries.get()?.clone(),
-        })
+impl UncertainMacros {
+    pub(crate) fn of(sources: &[Source<'_>]) -> Self {
+        let mut all = UncertainMacros {
+            members: HashMap::new(),
+            open: HashSet::new(),
+        };
+        for source in sources {
+            if source.is_uncertain {
+                all.add_file(source);
+            }
+        }
+        all
     }
-}
 
-impl<'s> Resolver<'s> {
-    /// The paths of these sites' macros were checked the last time, too.
-    pub(super) fn repeat_round(
-        &mut self,
-        earlier: &Transcript,
-        waiting: &mut Vec<Site<'s>>,
-        expanded: &mut Expanded<'s>,
-    ) -> Vec<Written> {
-        let mut files = Vec::new();
-        for site in std::mem::replace(waiting, Vec::new()) {
-            let succeeds = earlier.tries.succeeded.get(expanded.succeeded.len()) == Some(&true);
-            expanded.succeeded.push(succeeds);
-            match earlier.expansions.get(expanded.expansions.len()) {
-                Some(next) if succeeds => {
-                    expanded.has_called |= !matches!(site.kind, SiteKind::Hoisted { .. });
-                    files.push((next.id, site.module.clone(), next.file.clone()));
-                    expanded.expansions.push(next.clone());
-                    expanded.sites.push((site, Vec::new()));
+    fn add_file(&mut self, source: &Source<'_>) {
+        let mut walk = Walk::new(source.file().items(), source.module());
+        while let Some(item) = walk.next() {
+            let module = *walk.context();
+            match item.kind() {
+                ItemKind::MacroRules { name, .. } => {
+                    self.add(module, Member::Macro(String::from(name.as_str())));
                 }
-                _ => waiting.push(site),
+                ItemKind::Module { name, items, .. } => {
+                    let child = module.child(name.as_str());
+                    let is_marked = find(item.attributes(), "macro_use").is_some();
+                    self.add(module, Member::Module(child, is_marked));
+                    if let Some(inner) = items {
+                        walk.enter(inner, child);
+                    }
+                }
+                ItemKind::InnerAttribute(it) if it.name().as_str() == "macro_use" => {
+                    self.open.insert(module);
+                }
+                _ => {}
             }
         }
+    }
 
-        self.definitions.with_lines = earlier.tries.with_lines.clone();
-        self.definitions.header_reads = earlier.tries.header_reads.clone();
-        if files.is_empty() {
-            drop_optional(waiting);
-            if let Some(site) = waiting.first() {
-                self.report(site.file, Err((site.item.span(), Error::Internal)));
+    fn add(&mut self, module: ItemId, member: Member) {
+        let mut members = self.members.remove(&module).unwrap_or(Vec::new());
+        members.push(member);
+        self.members.insert(module, members);
+    }
+
+    /// The names of those that stay in scope after this module.
+    pub(super) fn leaving(&self, module: ItemId, is_marked: bool) -> Vec<String> {
+        let (mut names, mut seen) = (Vec::new(), HashSet::new());
+        let mut pending = vec![(module, is_marked)];
+        while let Some((next, has_mark)) = pending.pop() {
+            if (has_mark || self.open.contains(&next))
+                && seen.insert(next)
+                && let Some(members) = self.members.get(&next)
+            {
+                for member in members {
+                    match member {
+                        Member::Macro(name) => names.push(name.clone()),
+                        Member::Module(child, mark) => pending.push((*child, *mark)),
+                    }
+                }
             }
         }
-        files
+        names
     }
 }

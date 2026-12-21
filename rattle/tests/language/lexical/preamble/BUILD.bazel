@@ -1,10 +1,9 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+﻿#!/usr/bin/env -S run "/*
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! This file starts with a byte order mark and a `#!` line, and neither is read as code.
 
-program_test(
-    name = "preamble",
-    status = 0,
-    deps = ["//library/std"],
-)
+fn main() {
+    assert_eq!(line!(), 8);
+}

@@ -1,208 +1,287 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A fixed pool of threads that run parallel loops.
-//!
-//! `pool.map(inputs, f)` is a parallel `inputs.iter().map(f).collect()`. The closure may borrow
-//! from the caller's stack and may call `map` itself.
-//!
-//! A loop is cut into chunks (`chunk`, `task`), which threads claim through one counter
-//! (`indices`). Its caller starts on it at once, and idle workers may join it at any time
-//! (`workers`, `queue`). When every chunk is claimed, the caller sleeps until they finish, and a
-//! spare worker takes its place. If it helped other loops itself, its stack would have no bound.
-//!
-//! The same workers run jobs that wait for one another (`agenda`). `snapshot` serves only the proofs.
+//! The loops that idle workers may join.
 
-#![targets("x86_64-linux")]
-#![total]
+ghost { from Rattle.pool.specs.Waiting use MayWait, lock_level };
 
-ghost { from Rattle.pool.specs.Map use Accepts, Maps };
-ghost { from Rattle.pool.specs.Waiting use MayWait };
-ghost { from RattleLemmas.Quantifiers use All };
+use limits::MAX_SINGLE_WAKES;
+use std::mem;
+use std::sync::{Condvar, Leveled, Mutex};
+use std::thread::Deferred;
 
-mod agenda;
-mod chunk;
-mod indices;
-mod queue;
-mod snapshot;
-mod task;
-mod workers;
+/// Names an open loop.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct LoopId(u64);
 
-pub use agenda::Agenda;
-use agenda::Shared;
-use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering::Relaxed;
-use std::thread::JoinHandle;
-use workers::Workers;
-
-pub struct Pool {
-    workers: Workers,
-    is_brief: AtomicBool,
+/// A closure that a worker runs in order to join a loop.
+pub struct Helper {
+    work: Deferred,
+    // A clause sees a `Deferred` as whether it may panic.
+    ghost never_panics: { work ≡ false },
 }
 
-/// Dismisses the workers.
-impl Drop for Pool {
+impl Helper {
+    pub fn new(work: Deferred) -> Self
+        requires { work ≡ false }
+    {
+        Helper { work }
+    }
+
     #[partial]
-    fn drop(&mut self)
-        total_if { MayWait this-call.lock_limit }
-        panics_only_if { ⊥ };
+    #[never_panics]
+    pub fn run(self) {
+        let Helper { work } = self;
+        work.run()
+    }
 }
 
-/// The threads that a pool has started. Without this, they exit in their own time.
-pub struct Started {
-    threads: Mutex<Vec<JoinHandle<()>>>,
-}
-
-impl Drop for Started {
+/// Dropping a helper runs it, so this may not end.
+impl Drop for Helper {
     #[partial]
-    fn drop(&mut self)
-        panics_only_if { ⊥ };
+    #[never_panics]
+    fn drop(&mut self);
 }
 
-impl Started {
-    pub fn new() -> Self {
-        Started {
-            threads: Mutex::new(Vec::new()),
+/// A loop that is running.
+struct OpenLoop {
+    id: LoopId,
+    helpers: Vec<Helper>,
+    /// Those that aren't offered yet.
+    held: Vec<Helper>,
+}
+
+impl Drop for OpenLoop {
+    #[partial]
+    #[never_panics]
+    fn drop(&mut self);
+}
+
+struct State {
+    /// Oldest first.
+    loops: Vec<OpenLoop>,
+    next_id: u64,
+    /// How many more workers may run. It is negative if a caller woke while a spare had its place.
+    places: isize,
+    is_shut_down: bool,
+}
+
+/// A loop's caller closes it, so none is left here. That isn't proved, and this has to end, so it drops none.
+impl Drop for State {
+    fn drop(&mut self) {
+        while let Some(open) = self.loops.pop() {
+            mem::forget(open);
         }
     }
 }
 
-impl Pool {
-    /// The caller of `map` is one of the `threads`, so `Pool::new(1)` uses no other.
-    #[partial]
-    #[never_panics]
-    pub fn new(threads: usize) -> Self {
-        Pool::noting(threads, &Started::new())
-    }
+#[derive(Drop)]
+pub struct Queue {
+    state: Mutex<State, Leveled>,
+    changed: Condvar,
+    // A clause sees a lock as its level.
+    ghost has_level: { state ≡ lock_level },
+}
 
-    #[partial]
-    #[never_panics]
-    pub fn noting(threads: usize, started: &Started) -> Self {
-        Pool {
-            workers: Workers::start(threads.saturating_sub(1), &mut *started.threads.lock()),
-            is_brief: AtomicBool::new(false),
+impl Queue {
+    pub fn new(places: usize) -> Self {
+        let state = State {
+            loops: Vec::new(),
+            next_id: 0,
+            places: isize::try_from(places).unwrap_or(isize::MAX),
+            is_shut_down: false,
+        };
+        Queue {
+            state: Mutex::with_level(state),
+            changed: Condvar::new(),
         }
     }
 
-    /// Starts more workers, unless there are this many threads already. They join what is running.
+    /// Offers a loop's helpers to the workers.
     #[partial]
-    #[never_panics]
-    pub fn grow(&self, threads: usize, started: &Started) {
-        self.workers
-            .grow(threads.saturating_sub(1), &mut *started.threads.lock());
-    }
-
-    pub fn threads(&self) -> usize {
-        self.workers.len().saturating_add(1)
-    }
-
-    /// For a process that will exit with so little memory that the exit gives it back sooner.
-    pub fn set_brief(&self, is_brief: bool) {
-        self.is_brief.store(is_brief, Relaxed);
-    }
-
-    /// Whether it pays to give memory back before the process's exit, which does it on one thread.
-    pub fn frees_sooner(&self) -> bool {
-        self.threads() > 1 && !self.is_brief.load(Relaxed)
-    }
-
-    /// Lets the workers exit, and doesn't wait for them. A later `map` stays on its caller's thread.
-    #[partial]
-    pub fn dismiss_workers(&self)
+    pub fn open(&self, helpers: Vec<Helper>) -> LoopId
         total_if { MayWait this-call.lock_limit }
         panics_only_if { ⊥ }
     {
-        self.workers.dismiss();
+        let count = helpers.len();
+        let id = self.state.lock().open(helpers);
+        self.wake(count);
+        id
     }
 
-    /// For a process that is about to exit. If that pays, it waits for the workers to give their memory
-    /// back side by side.
     #[partial]
-    #[never_panics]
-    pub fn end(self, started: Started) {
-        if !self.frees_sooner() {
-            return std::mem::forget((self, started));
-        }
-        let Started { threads } = started;
-        drop(self);
-
-        // This thread may keep some of their blocks.
-        std::alloc::release_kept();
-        for thread in threads.into_inner() {
-            thread.join();
-        }
-    }
-
-    /// A pool whose loops stay on the caller's thread.
-    pub fn alone(&self) -> Pool {
-        Pool {
-            workers: Workers::none(),
-            is_brief: AtomicBool::new(false),
-        }
-    }
-
-    /// Calls `f` on each input, in any order and on any thread, and returns the outputs in order.
-    ///
-    /// The caller makes some of the calls, so its stack should be as large as a worker's.
-    /// `f` mustn't panic, since [`Pool::new`] promises that its workers don't.
-    #[partial]
-    #[never_panics]
-    pub fn map<T: Send + Sync, U: Send + Drop, F: Drop + Fn<0>(&T) -> U + Send + Sync>(
-        &self,
-        inputs: &[T],
-        f: F,
-    ) -> Vec<U>
-        requires accepts { All (Accepts (record { pre = F-Fn.pre; post = F-Fn.post }) f) inputs.now }
-        requires never_panics { (call : _) (it : _) (arguments : _) → F-Fn.call-allows call it arguments panic → ⊥ }
-        ensures { Maps (record { pre = F-Fn.pre; post = F-Fn.post }) f inputs.now result }
-    {
-        let threads = self.threads().min(inputs.len());
-        if threads <= 1 {
-            return chunk::map_in_order(inputs, &f);
-        }
-
-        let chunks = chunk::split(inputs, &f, threads);
-        let outputs = task::run_all(chunks, &self.workers);
-        chunk::concat(outputs, inputs.len())
-    }
-
-    /// The same, for a closure that may panic.
-    ///
-    /// Each call starts up to [`Pool::threads`] threads of its own, so it suits long loops that don't nest. Each input
-    /// is a chunk of its own, since some may take much longer.
-    #[partial]
-    #[never_panics]
-    pub fn map_aside<T: Send + Sync, U: Send + Drop, F: Drop + Fn<0>(&T) -> U + Send + Sync>(
-        &self,
-        inputs: &[T],
-        f: F,
-    ) -> Vec<U>
-        requires { All (Accepts (record { pre = F-Fn.pre; post = F-Fn.post }) f) inputs.now }
-        ensures { Maps (record { pre = F-Fn.pre; post = F-Fn.post }) f inputs.now result }
-    {
-        let threads = self.threads().min(inputs.len());
-        if threads <= 1 {
-            return chunk::map_in_order(inputs, &f);
-        }
-
-        let chunks = chunk::split(inputs, &f, inputs.len());
-        let outputs = task::run_aside(chunks, self.workers.len());
-        chunk::concat(outputs, inputs.len())
-    }
-
-    /// Runs each job of the agenda once it is ready, on any thread, until none is ready or running.
-    /// With more than `jobs` of them, it uses fewer threads than it could.
-    #[partial]
-    pub fn work_off<A: Agenda>(&self, agenda: A, jobs: usize) -> A
-        requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
-        requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
-        requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
-        requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
+    pub fn new_id(&self) -> LoopId
+        total_if { MayWait this-call.lock_limit }
         panics_only_if { ⊥ }
     {
-        let shared = Shared::new(agenda);
-        self.workers.run_agenda(&shared, jobs, self);
-        shared.into_agenda()
+        self.state.lock().name_loop()
+    }
+
+    /// Opens a loop, but offers none of its helpers yet.
+    #[partial]
+    pub fn hold(&self, id: LoopId, held: Vec<Helper>)
+        total_if { MayWait this-call.lock_limit }
+        panics_only_if { ⊥ }
+    {
+        let helpers = Vec::with_capacity(held.len());
+        self.state.lock().loops.push(OpenLoop { id, helpers, held });
+    }
+
+    /// Offers this many more, or all that are left.
+    #[partial]
+    pub fn release(&self, id: LoopId, count: usize)
+        total_if { MayWait this-call.lock_limit }
+        panics_only_if { ⊥ }
+    {
+        if count > 0 {
+            self.state.lock().offer(id, count);
+            self.wake(count);
+        }
+    }
+
+    /// A worker that wakes to find no helper left has only fought for the lock.
+    #[partial]
+    fn wake(&self, count: usize)
+        total_if { MayWait this-call.lock_limit }
+        panics_only_if { ⊥ }
+    {
+        if count > MAX_SINGLE_WAKES {
+            return self.changed.notify_all();
+        }
+        for _ in 0..count {
+            self.changed.notify_one();
+        }
+    }
+
+    /// Takes back the helpers that no worker has taken.
+    #[partial]
+    pub fn close(&self, id: LoopId) -> Vec<Helper>
+        total_if { MayWait this-call.lock_limit }
+        panics_only_if { ⊥ }
+    {
+        self.state.lock().close(id)
+    }
+
+    /// Lets one more worker run, until `take_place_back`.
+    #[partial]
+    pub fn lend_place(&self)
+        total_if { MayWait this-call.lock_limit }
+        panics_only_if { ⊥ }
+    {
+        let has_work = self.state.lock().lend_place();
+        if has_work {
+            self.changed.notify_one();
+        }
+    }
+
+    #[partial]
+    pub fn take_place_back(&self)
+        total_if { MayWait this-call.lock_limit }
+        panics_only_if { ⊥ }
+    {
+        self.state.lock().add_places(-1);
+    }
+
+    /// Waits for a helper and a place, or gives `None` once the pool has shut down.
+    #[partial]
+    #[never_panics]
+    pub fn next_helper(&self, has_place: bool) -> Option<Helper> {
+        let mut returned = has_place as isize;
+        loop {
+            let mut state = self.state.lock();
+            state.add_places(returned);
+            returned = 0;
+
+            let is_shut_down = state.is_shut_down;
+            let helper = if is_shut_down {
+                None
+            } else {
+                state.take_helper()
+            };
+            let listener = self.changed.listen();
+            state.unlock();
+
+            if is_shut_down || helper.is_some() {
+                return helper;
+            }
+            listener.wait();
+        }
+    }
+
+    #[partial]
+    pub fn shut_down(&self)
+        total_if { MayWait this-call.lock_limit }
+        panics_only_if { ⊥ }
+    {
+        self.state.lock().is_shut_down = true;
+        self.changed.notify_all();
+    }
+}
+
+impl OpenLoop {
+    fn offer_held(&mut self, count: usize) {
+        for _ in 0..count {
+            if let Some(helper) = self.held.pop() {
+                self.helpers.push(helper);
+            }
+        }
+    }
+}
+
+impl State {
+    fn open(&mut self, helpers: Vec<Helper>) -> LoopId {
+        let (id, held) = (self.name_loop(), Vec::new());
+        self.loops.push(OpenLoop { id, helpers, held });
+        id
+    }
+
+    fn name_loop(&mut self) -> LoopId {
+        let id = LoopId(self.next_id);
+        self.next_id = self.next_id.wrapping_add(1);
+        id
+    }
+
+    fn offer(&mut self, id: LoopId, count: usize) {
+        if let Some(it) = self.loops.iter_mut().find(|it| it.id == id) {
+            it.offer_held(count);
+        }
+    }
+
+    fn close(&mut self, id: LoopId) -> Vec<Helper> {
+        let mut position = 0;
+        while position < self.loops.len() {
+            if self.loops[position].id == id {
+                let OpenLoop {
+                    id: _,
+                    mut helpers,
+                    mut held,
+                } = self.loops.remove(position);
+                helpers.append(&mut held);
+                held.destroy_empty();
+                return helpers;
+            }
+            position = position.wrapping_add(1);
+        }
+        Vec::new()
+    }
+
+    fn add_places(&mut self, count: isize) {
+        self.places = self.places.saturating_add(count);
+    }
+
+    /// Says whether a helper is waiting for it.
+    fn lend_place(&mut self) -> bool {
+        self.add_places(1);
+        self.loops.iter().any(|it| !it.helpers.is_empty())
+    }
+
+    /// The oldest loop goes first, since an outer loop tends to have the most work left.
+    fn take_helper(&mut self) -> Option<Helper> {
+        if self.places <= 0 {
+            return None;
+        }
+        let helper = self.loops.iter_mut().find_map(|it| it.helpers.pop())?;
+        self.add_places(-1);
+        Some(helper)
     }
 }

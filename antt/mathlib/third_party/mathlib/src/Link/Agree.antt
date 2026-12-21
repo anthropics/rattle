@@ -1,400 +1,257 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where Lean's definition and the one of antt's libraries are not the same term: the maps between
--- them, and that they agree.
-use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    Leᵖ as Nat-Leᵖ, has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Base.Codes use El-coded
-from mathlib.Base.Logic use ◌≡ᵖ◌
-from mathlib.Base.Notation use ◌<ᵖ◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌≤ᵖ◌, ◌≤◌
-from mathlib.Base.Plain use in_all₃, in_eq, in_exists, in_not, out_eq, out_ex, out_not
-from mathlib.Base.Primitives use Accᵖ
-from mathlib.Base.Prop use El, El-prop, prf, Ω
-from mathlib.Base.Quot use Quot, Quot⁰
-from mathlib.Base.Sets.Iter use Coded
-from mathlib.Base.Std.Lifts use PLift
-from mathlib.Core.Core use Quotient, Quotient⁰ᵖ, Setoid, Sigma
-from mathlib.Core.Core.Lean use Equivalence as Lean-Equivalence
-from mathlib.Core.Data.List.Basic.List use
-    IsPrefix as List-IsPrefix, IsPrefixᵖ as List-IsPrefixᵖ, IsSuffix as List-IsSuffix,
-    IsSuffixᵖ as List-IsSuffixᵖ, Lex as List-Lex, Lexᵖ as List-Lexᵖ, Memᵖ as List-Memᵖ,
-    Nodup as List-Nodup, Nodupᵖ as List-Nodupᵖ, Pairwise as List-Pairwise,
-    Pairwiseᵖ as List-Pairwiseᵖ, Perm as List-Perm, Permᵖ as List-Permᵖ, Sublist as List-Sublist,
-    Sublistᵖ as List-Sublistᵖ, all as List-all, any as List-any, erase_idx as List-erase_idx,
-    erase_p as List-erase_p, filter as List-filter, filter_map as List-filter_map,
-    has_membership as List-has_membership, range as List-range, range-loop as List-range-loop,
-    replicate as List-replicate, reverse as List-reverse, reverse_aux as List-reverse_aux,
-    zip as List-zip, zip_with as List-zip_with
-from mathlib.Core.Data.Option.Basic.Option use bind as Option-bind
-from mathlib.Core.Data.Ord.Basic use Ordering-then
-from mathlib.Core.Prelude use Decidable, DecidableEq, PLift⁰, cond, decide, dite, ite
-from mathlib.Core.Prelude.Bool use
-    Reflects as Bool-Reflects, and as Bool-and, decidable_eq as Bool-decidable_eq, or as Bool-or
-from mathlib.Core.Prelude.List use
-    coded as List-coded, concat as List-concat, flat_map as List-flat_map, flatten as List-flatten
-from mathlib.Core.Prelude.UInt16 use size as UInt16-size
-from mathlib.Core.Prelude.UInt32 use size as UInt32-size
-from mathlib.Core.Prelude.UInt64 use size as UInt64-size
-from mathlib.Core.Prelude.UInt8 use size as UInt8-size
-from mathlib.Core.Wf use WellFounded
-from mathlib.Data.Quot use Trunc, Trunc⁰ᵖ
-from mathlib.Logic.Equiv.Defs.Equiv use refl as Equiv-refl, symm as Equiv-symm
-from native.Bridge use from_ℕ, le_prop
-use native.List as NL
-use std.Bool as B
-from std.Bool use Bool, So, false, false≢true, true
-from std.Equiv use equiv_eq, id_equiv, inv_equiv, iso_to_equiv, ◌≃◌
-from std.HLevel use Discrete
-use std.List as L
-from std.List use List, [], ◌++◌, ◌∷◌
-use std.Logic as Logic
-from std.Logic use Equivalence, ∥∥₁_map, ◌↔◌
-use std.Nat as M
-use std.Option as O
-from std.Option use Option, none, some
-use std.Ordering as Ord
-from std.Ordering use Ordering
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
-use std.Quot as Q
-use std.WellFounded as W
-pub mod Nat where
-  pub from mathlib.Base.Nat.Laws.Nat use pow_native
+-- Mathlib's continuity, derivative, integral and infinite sum on ℝ are those of `reals`. Link.Up
+-- carries the latter to its own ℝ.
+from Prim.Native.Nat use ℕ
+from mathlib.Algebra.Module.Defs.Semiring use to_module as Semiring-to_module
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasDerivWithinAt, deriv
+from mathlib.Analysis.InnerProductSpace.Basic.RcLike use
+    to_inner_product_space_real as RcLike-to_inner_product_space_real
+from mathlib.Analysis.Normed.Field.Basic use NontriviallyNormedField
+from mathlib.Analysis.Normed.Field.Basic.DenselyNormedField use
+    to_nontrivially_normed_field as DenselyNormedField-to_nontrivially_normed_field
+from mathlib.Analysis.Normed.Field.Basic.Real use densely_normed_field as Real-densely_normed_field
+from mathlib.Analysis.Normed.Group.Real.Real use normed_add_comm_group as Real-normed_add_comm_group
+from mathlib.Analysis.RcLike.Basic.Real use rc_like as Real-rc_like
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Notation use ◌∈◌
+from mathlib.Base.Prop use Prf, prf, ⟪◌⟫
+from mathlib.Base.Rat.Fraction use ℚ_coded
+from mathlib.Base.Real.Cut use
+    El-le, El-lt, Real, Real-coded, Real-is_archimedean, Real-ordered_field
+from mathlib.Base.Real.Cut.Real use complete as Real-complete
+from mathlib.Basic.Real.Basic.Real use
+    add_comm_group as Real-add_comm_group, add_comm_monoid as Real-add_comm_monoid,
+    has_mul as Real-has_mul, preorder as Real-preorder, semiring as Real-semiring
+from mathlib.Core.Prelude use smul_of_mul
+from mathlib.Data.Nat.Basic.Nat use preorder as Nat-preorder
+from mathlib.Data.Set.Defs use Set
+from mathlib.Data.Set.Defs.Set use has_membership as Set-has_membership
+from mathlib.Link.Facts use series_absolute, series_sum, ≤±_iff
+from mathlib.Link.Real use abs-eq, le_iff, ops, sum-eq, topology
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use interval_integral
+from mathlib.MeasureTheory.Measure.Haar.OfBasis.Real use measure_space as Real-measure_space
+from mathlib.Order.Interval.Finset.Nat.Nat use locally_finite_order as Nat-locally_finite_order
+from mathlib.Order.Interval.Set.Defs.Set use Icc as Set-Icc
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSum, Summable, tsum_along
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter use
+    conditional as SummationFilter-conditional, unconditional as SummationFilter-unconditional
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousOn, ContinuousWithinAt
+from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use
+    pseudo_metric_space as Real-pseudo_metric_space
+from mathlib.Topology.UniformSpace.Defs use UniformContinuousOn, UniformSpace
+from reals.Analysis.Continuous use HasDeriv, Pointwise, Uniform
+from reals.Analysis.DerivUnique use DerivAt-of_HasDeriv
+from reals.Analysis.Derivative use antiderivative, antiderivative_deriv, ∫_of_deriv
+from reals.Analysis.Integral use ∫
+from reals.Analysis.Partial use DerivAt, Near
+from reals.Analysis.Rules use Uniform-deriv
+from reals.Analysis.Series use Unitary, divided, series
+from reals.Field.CompleteField use Converges, In, abs, rat, ◌*◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use rat-pos, ≤_prop
+from reals.Field.Strict use positive_below
+from reals.Field.Sum use sum
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌<◌ as ◌<ℚ◌
+from reals.Rational.RatFacts use <_prop
+from std.HLevel use ×_prop
+from std.Logic use ∥∥₁_map, ◌↔◌
+from std.Path use refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use operations
 mod Prf where
-  pub from mathlib.Base.Prop.Prf use of_trunc, out, trunc
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use lift, mk
+  pub from mathlib.Base.Prop.Prf use out
+mod RealLink where
+  pub from mathlib.LinkLaws.Real.RealLink use
+      ContinuousAt-iff, ContinuousOn-Icc_iff, ContinuousOn-iff, ContinuousWithinAt-iff, Gauge,
+      HasDerivAt-iff, HasDerivWithinAt-iff, HasSum-conditional_iff, HasSum-iff, Summable-iff,
+      UniformContinuousOn-iff, continuous_smul, deriv-eq, gauge, integral-eq, mem-Icc, mem-univ,
+      tsum-eq, uniform_deriv
+mod Tendsto where
+  pub from mathlib.Link.Real.Tendsto use iff
 
-abbrev Rel {ℓ κ} : {α : Type ℓ} {β : Type κ} → (α → β → Ω) → α → β → Type 0
-Rel r a b = El (r a b)
+-- ── the instances that Lean finds
+instance abbrev pub uniformity : UniformSpace Real
+uniformity = Real-pseudo_metric_space.to_uniform_space
 
--- ── Decidable and Dec
-abbrev reflected : (p : Ω) (b : Bool) → Bool-Reflects b p → Dec (El p)
-reflected p true h = yes h
-reflected p false h = no (out_not h)
+instance abbrev pub normed_field : NontriviallyNormedField Real
+normed_field = DenselyNormedField-to_nontrivially_normed_field ⦃fα = Real-densely_normed_field⦄
 
-pub mod Decidable where
-  abbrev pub to_dec : {p : Ω} → Decidable p → Dec (El p)
-  to_dec {p} d = reflected p d.decide d.reflects_decide'
+instance abbrev pub continuous_smul : ContinuousSMul Real Real
+continuous_smul = RealLink.continuous_smul
 
-  abbrev pub of_dec : {p : Ω} → Dec (El p) → Decidable p
-  of_dec (yes h) = record { decide = true; reflects_decide' = h }
-  of_dec (no n) = record { decide = false; reflects_decide' = in_not n }
+-- Lean's ∫ x in a..b, f x
+abbrev pub ∫ᴹ : Real → Real → (Real → Real) → Real
+∫ᴹ a b f =
+    interval_integral ⦃nE = (RcLike-to_inner_product_space_real {𝕜 = Real}).to_normed_space⦄ f a b
+      Real-measure_space.volume
 
-  pub Equiv-Dec : (p : Ω) → Decidable p ≃ Dec (El p)
-  Equiv-Dec p = iso_to_equiv record {
-    fun = to_dec;
-    inv = of_dec;
-    rinv = λ d. Logic.Dec-prop (El-prop p) _ d;
-    linv = λ d. back d.decide d.reflects_decide';
-  }
-    where
-      back : (b : Bool) (h : Bool-Reflects b p)
-          → of_dec (reflected p b h) ≡ record { decide = b; reflects_decide' = h }
-      back true h = refl
-      back false h = refl
+-- ── the positive rationals, as LinkLaws.Real takes them
+pos_out : {q : ℚ} → Prf (Q.𝟘 <ℚ q) → Q.𝟘 <ℚ q
+pos_out = Prf.out (<_prop _ _)
 
-pub decide_agrees : (p : Ω) ⦃d : Decidable p⦄ → decide p ≡ B.decide (Decidable.to_dec d)
-unfolding B.decide
-decide_agrees p ⦃d⦄ = go d.decide d.reflects_decide'
-  where
-    go : (b : Bool) (h : Bool-Reflects b p) → b ≡ B.decide (reflected p b h)
-    go true h = refl
-    go false h = refl
+near_out : {u v : Real} → Prf (u ≤± v) → u ≤± v
+near_out = Prf.out (×_prop (≤_prop _ _) (≤_prop _ _))
 
-pub dite_agrees {ℓ} : {α : Type ℓ} (c : Ω) ⦃d : Decidable c⦄ (t : El c → α) (e : ¬ El c → α)
-    → dite c t (λ n. e (out_not n)) ≡ Logic.dite (Decidable.to_dec d) t e
-dite_agrees c ⦃d⦄ t e = go d.decide d.reflects_decide'
-  where
-    go : (b : Bool) (h : Bool-Reflects b c)
-        → dite c ⦃h = record { decide = b; reflects_decide' = h }⦄ t (λ n. e (out_not n))
-          ≡ Logic.dite (reflected c b h) t e
-    go true h = refl
-    go false h = refl
+gauge : RealLink.Gauge rat (λ q. ⟪ Q.𝟘 <ℚ q ⟫) (λ u v. ⟪ u ≤± v ⟫) abs
+gauge =
+    RealLink.gauge ops (λ q p. El-lt.1 (rat-pos Real q (pos_out p)))
+      (λ e h. ∥∥₁_map (positive_below e (El-lt.0 h)) λ (q, p, k). (q, (prf p, El-lt.1 k))) abs-eq
+      λ u v. (λ h. El-le.1 ((≤±_iff u v).0 (near_out h)), λ h. prf ((≤±_iff u v).1 (El-le.0 h)))
 
-pub mod DecidableEq where
-  abbrev pub to_discrete {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → DecidableEq α → Discrete α
-  to_discrete d a b =
-      Logic.dite (Decidable.to_dec (d a b)) (λ h. yes (out_eq h)) λ n. no λ e. n (in_eq e)
+pub Icc-iff : (a b x : Real) → (x ∈ Set-Icc a b) ↔ In a b x
+Icc-iff a b x =
+    let e = RealLink.mem-Icc ops a b x in
+    (λ h. (El-le.0 (e.0 h).0, El-le.0 (e.0 h).1), λ h. e.1 (El-le.1 h.0, El-le.1 h.1))
 
-  abbrev pub of_std_discrete {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Discrete α → DecidableEq α
-  of_std_discrete d a b =
-      Decidable.of_dec (Logic.dite (d a b) (λ e. yes (in_eq e)) λ n. no λ h. n (out_eq h))
+-- ── at a point. The set S is the domain D, and F is f on it.
+pub mod ContinuousWithinAt where
+  mod _ {κ} {D : Real → Type κ} (S : Set Real) (same : (y : Real) → (y ∈ S) ↔ D y) (F : Real → Real)
+      (f : (y : Real) → D y → Real) (agree : (y : Real) (k : D y) → F y ≡ f y k) (x : Real) where
+    pub iff : ContinuousWithinAt F S x ↔ ((ε : ℚ) → Q.𝟘 <ℚ ε → Near x λ y k. f y k - F x ≤± rat ε)
+    unfolding Cut.operations
+    iff =
+        let e = RealLink.ContinuousWithinAt-iff gauge F S x in
+        (λ c ε p. ∥∥₁_map (e.0 c ε (prf p)) λ (δ, (q, n)). (δ, pos_out q,
+            λ y k s.
+              subst (λ u. u - F x ≤± rat ε) (agree y k) (near_out (n y ((same y).1 k) (prf s)))),
+          λ c. e.1 λ ε p. ∥∥₁_map (c ε (pos_out p)) λ (δ, q, n). (δ, (prf q,
+            λ y m s.
+              prf (
+                subst (λ u. u - F x ≤± rat ε) (sym (agree y _))
+                  (n y ((same y).0 m) (near_out s))))))
 
-pub mod Nat where
-  -- ── the order of ℕ
-  pub le_agrees : {n m : ℕ} → n ≤ m ↔ N.◌≤◌ n m
-  unfolding ◌≤ᵖ◌ Nat-Leᵖ
-  le_agrees = (Prf.out le_prop, prf)
+pub mod HasDerivWithinAt where
+  mod _ {κ} {D : Real → Type κ} (S : Set Real) (same : (y : Real) → (y ∈ S) ↔ D y) (F : Real → Real)
+      (f : (y : Real) → D y → Real) (agree : (y : Real) (k : D y) → F y ≡ f y k) (x : Real) where
+    pub iff : (h : D x) (d : Real) → HasDerivWithinAt F d S x ↔ DerivAt f x h d
+    unfolding Cut.operations
+    iff h d =
+        let e = RealLink.HasDerivWithinAt-iff gauge F d S x in
+        (λ c ε p. ∥∥₁_map (e.0 c ε (prf p)) λ (δ, (q, n)). (δ, pos_out q,
+            λ y k s.
+              subst₂ (λ u v. u - v - (y - x) * d ≤± rat ε * abs (y - x)) (agree y k) (agree x h)
+                (near_out (n y ((same y).1 k) (prf s)))),
+          λ c. e.1 λ ε p. ∥∥₁_map (c ε (pos_out p)) λ (δ, q, n). (δ, (prf q,
+            λ y m s. prf (
+              subst₂ (λ u v. u - v - (y - x) * d ≤± rat ε * abs (y - x)) (sym (agree y _))
+                (sym (agree x h)) (n y ((same y).0 m) (near_out s))))))
 
-  pub lt_agrees : {n m : ℕ} → n < m ↔ N.◌<◌ n m
-  unfolding ◌<ᵖ◌ Nat-Leᵖ
-  lt_agrees = (Prf.out le_prop, prf)
+pub mod ContinuousAt where
+  pub iff : (f : Real → Real) (x : Real)
+      → ContinuousAt f x ↔ ((ε : ℚ) → Q.𝟘 <ℚ ε → Near x λ y (k : Unit {0}). f y - f x ≤± rat ε)
+  iff f x =
+      let e = RealLink.ContinuousAt-iff f x in
+      let w =
+        ContinuousWithinAt.iff _ (λ y. (λ _. tt, λ _. RealLink.mem-univ y)) f (λ y _. f y)
+          (λ y _. refl) x in
+      (λ c. w.0 (e.0 c), λ c. e.1 (w.1 c))
 
--- ── copies at a proposition (⁰), against the constant at its proofs
-pub PLift⁰-Equiv-PLift : (p : Ω) → PLift⁰ p ≃ PLift (El p)
-PLift⁰-Equiv-PLift p = iso_to_equiv record {
-  fun = λ x. record { lower = x.down };
-  inv = λ y. record { down = y.lower };
-  rinv = λ _. refl;
-  linv = λ _. refl;
-}
+pub mod HasDerivAt where
+  pub iff :
+      (f : Real → Real) (d x : Real) → HasDerivAt f d x ↔ DerivAt (λ y (k : Unit {0}). f y) x tt d
+  iff f d x =
+      let e = RealLink.HasDerivAt-iff f d x in
+      let w =
+        HasDerivWithinAt.iff _ (λ y. (λ _. tt, λ _. RealLink.mem-univ y)) f (λ y _. f y)
+          (λ y _. refl) x tt d in
+      (λ c. w.0 (e.0 c), λ c. e.1 (w.1 c))
 
-pub Quot⁰-agrees : {p : Ω} (r : El p → El p → Ω) → El (Quot⁰ r) ↔ Quot r
-Quot⁰-agrees r = (Quot.mk r, Quot.lift (λ a. a) (in_all₃ λ _ _ _. in_eq refl))
+pub deriv-eq :
+    (f : Real → Real) (d x : Real) → DerivAt (λ y (k : Unit {0}). f y) x tt d → deriv f x ≡ d
+deriv-eq f d x c = RealLink.deriv-eq f d x ((HasDerivAt.iff f d x).1 c)
 
-pub Trunc⁰-agrees : (p : Ω) → El (Trunc⁰ᵖ p) ↔ Trunc (El p)
-unfolding Quotient Quotient⁰ᵖ Trunc Trunc⁰ᵖ
-Trunc⁰-agrees p = Quot⁰-agrees _
+-- ── on a closed interval
+mod _ (a b : Real) where
+  pub mod ContinuousOn where
+    pub iff_Pointwise : (f : Real → Real) → ContinuousOn f (Set-Icc a b) ↔ Pointwise a b f
+    unfolding Cut.operations
+    iff_Pointwise f =
+        let e = RealLink.ContinuousOn-iff gauge f (Set-Icc a b) in
+        (λ c x i ε p.
+            ∥∥₁_map (e.0 c x ((Icc-iff a b x).1 i) ε (prf p))
+              λ (δ, (q, n)). (δ, pos_out q, λ y j s. near_out (n y ((Icc-iff a b y).1 j) (prf s))),
+          λ c. e.1 λ x i ε p.
+            ∥∥₁_map (c x ((Icc-iff a b x).0 i) ε (pos_out p))
+              λ (δ, q, n). (δ, (prf q, λ y j s. prf (n y ((Icc-iff a b y).0 j) (near_out s)))))
 
-pub mod Sigma where
-  -- ── Sigma and ×
-  pub Equiv-× {ℓ κ} : {α : Type ℓ} (β : α → Type κ) → Sigma β ≃ ((x : α) × β x)
-  Equiv-× β = iso_to_equiv record {
-    fun = λ s. (s.fst, s.snd);
-    inv = λ p. record { fst = p.0; snd = p.1 };
-    rinv = λ p. refl;
-    linv = λ s. refl;
-  }
+  pub mod UniformContinuousOn where
+    pub iff : (f : Real → Real) → UniformContinuousOn f (Set-Icc a b) ↔ Uniform a b f
+    unfolding Cut.operations
+    iff f =
+        let e = RealLink.UniformContinuousOn-iff gauge f (Set-Icc a b) in
+        (λ c ε p. ∥∥₁_map (e.0 c ε (prf p)) λ (δ, (q, n)). (δ, pos_out q,
+            λ x y i j s. near_out (n x y ((Icc-iff a b x).1 i) ((Icc-iff a b y).1 j) (prf s))),
+          λ c. e.1 λ ε p. ∥∥₁_map (c ε (pos_out p)) λ (δ, q, n). (δ, (prf q,
+            λ x y i j s. prf (n x y ((Icc-iff a b x).0 i) ((Icc-iff a b y).0 j) (near_out s)))))
 
-pub mod Equiv where
-  -- ── Equiv is ≃
-  pub refl_agrees {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Equiv-refl α ≡ id_equiv α
-  unfolding Equiv-refl
-  refl_agrees α = equiv_eq refl
+  pub mod ContinuousOn where
+    -- by compactness
+    pub iff_Uniform : (f : Real → Real) → ContinuousOn f (Set-Icc a b) ↔ Uniform a b f
+    iff_Uniform f =
+        let e = RealLink.ContinuousOn-Icc_iff f a b in
+        (λ c. (UniformContinuousOn.iff f).0 (e.0 c), λ u. e.1 ((UniformContinuousOn.iff f).1 u))
 
-  pub symm_agrees {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β)
-      → Equiv-symm e ≡ inv_equiv e
-  symm_agrees e = equiv_eq refl
+  -- `HasDeriv` is to have a continuous derivative
+  pub HasDeriv-iff : (f f' : Real → Real)
+      → (((x : Real) → x ∈ Set-Icc a b → HasDerivWithinAt f (f' x) (Set-Icc a b) x)
+          × ContinuousOn f' (Set-Icc a b))
+        ↔ HasDeriv a b f f'
+  unfolding Cut.operations
+  HasDeriv-iff f f' =
+      (λ (d, c) ε p. ∥∥₁_map (RealLink.uniform_deriv gauge f f' a b d c ε (prf p)) λ (δ, (q, n)).
+          (δ, pos_out q,
+            λ x y i j s. near_out (n x y ((Icc-iff a b x).1 i) ((Icc-iff a b y).1 j) (prf s))),
+        λ d.
+          (λ x m.
+              let i = (Icc-iff a b x).0 m in
+              (HasDerivWithinAt.iff _ (Icc-iff a b) f (λ y _. f y) (λ y _. refl) x i (f' x)).1
+                (DerivAt-of_HasDeriv a b f f' d x i),
+            (ContinuousOn.iff_Uniform f').1 (Uniform-deriv a b f f' d)))
 
--- ── Equivalence, Setoid, Quotient, WellFounded
-pub mod Equivalence where
-  mod _ {ℓ} {α : Type ℓ} where
-    pub agrees : {r : α → α → Ω} → Lean-Equivalence r ↔ Equivalence (Rel r)
-    agrees = (λ e. record { refl = e.refl'; symm = e.symm'; trans = e.trans' },
-        λ e. record { refl' = e.refl; symm' = e.symm; trans' = e.trans })
+  pub ∫-eq : (f : Real → Real) (h : a ≤ b) (u : Uniform a b f) → ∫ᴹ a b f ≡ ∫ a b f h u
+  unfolding Cut.operations
+  ∫-eq f h u =
+      let d = antiderivative_deriv a b f h u in
+      let m = (HasDeriv-iff _ f).1 d in
+      RealLink.integral-eq (antiderivative a b f h u) f a b ((le_iff a b).1 h) m.0 m.1
+      ∙ sym (∫_of_deriv a b _ f h u d)
 
-pub mod Setoid where
-  mod _ {ℓ} {α : Type ℓ} where
-    abbrev pub to_std : Setoid α → Q.Setoid {ℓ, 0} α
-    to_std s = record { r = Rel s.r; iseqv = Equivalence.agrees.0 s.iseqv' }
+-- ── series. Mathlib's sum is unconditional, so it asks absolute convergence; along the first n terms it is the sum of `reals`.
+mod _ (f : ℕ → Real) where
+  pub mod HasSum where
+    pub conditional_iff :
+        (y : Real) → HasSum f y (SummationFilter-conditional ℕ) ↔ Converges (sum f) y
+    conditional_iff y =
+        let e = RealLink.HasSum-conditional_iff f (sum f) (sum-eq f) y in
+        (λ s. (Tendsto.iff _ y).0 (e.0 s), λ c. e.1 ((Tendsto.iff _ y).1 c))
 
-pub mod Quotient where
-  mod _ {ℓ} {α : Type ℓ} where
-    pub agrees : (s : Setoid α) → Quotient s ≡ Q.Quotient (Setoid.to_std s)
-    unfolding Quotient
-    agrees s = refl
+  pub mod Summable where
+    pub iff :
+        Summable f (SummationFilter-unconditional ℕ)
+        ↔ ∥ ((z : Real) × Converges (sum λ k. abs (f k)) z) ∥₁
+    iff =
+        let e = RealLink.Summable-iff gauge f _ (sum-eq λ k. abs (f k)) in
+        (λ s. ∥∥₁_map (e.0 s) λ (z, t). (z, (Tendsto.iff _ z).0 t),
+          λ c. e.1 (∥∥₁_map c λ (z, t). (z, (Tendsto.iff _ z).1 t)))
 
-pub mod Acc where
-  mod _ {ℓ} {α : Type ℓ} where
-    pub agrees : {r : α → α → Ω} {a : α} → El (Accᵖ r a) ↔ W.Acc (Rel r) a
-    unfolding Accᵖ
-    agrees = (Prf.out W.Acc-prop, prf)
+  pub mod HasSum where
+    pub iff : (y : Real)
+        → HasSum f y (SummationFilter-unconditional ℕ)
+          ↔ (Converges (sum f) y × ∥ ((z : Real) × Converges (sum λ k. abs (f k)) z) ∥₁)
+    iff y =
+        let e = RealLink.HasSum-iff f (sum f) (sum-eq f) y in
+        (λ s. ((Tendsto.iff _ y).0 (e.0 s).0, Summable.iff.0 (e.0 s).1),
+          λ c. e.1 ((Tendsto.iff _ y).1 c.0, Summable.iff.1 c.1))
 
-pub mod WellFounded where
-  mod _ {ℓ} {α : Type ℓ} where
-    pub agrees : {r : α → α → Ω} → WellFounded r ↔ W.WellFounded (Rel r)
-    agrees = (λ w. record { apply = λ a. Acc.agrees.0 (w.h a) },
-        λ w. record { h = λ a. Acc.agrees.1 (w.apply a) })
+  pub tsum-eq : (y z : Real)
+      → Converges (sum f) y
+      → Converges (sum λ k. abs (f k)) z
+      → tsum_along f (SummationFilter-unconditional ℕ) ≡ y
+  tsum-eq y z c d = RealLink.tsum-eq f y ((HasSum.iff y).1 (c, ∣ (z, d) ∣₁))
 
--- ── predicates on lists
-pub mod List where
-  mod _ {ℓ} {α : Type ℓ} where
-    pub mem_agrees : {a : α} {l : List α} → a ∈ l ↔ L.Mem a l
-    unfolding ◌∈ᵖ◌ List-Memᵖ
-    mem_agrees = (Prf.trunc, Prf.of_trunc)
-
-  pub mod Perm where
-    mod _ {ℓ} {α : Type ℓ} where
-      pub agrees : {l l' : List α} → List-Perm l l' ↔ L.Perm l l'
-      unfolding List-Permᵖ
-      agrees = (λ h. Prf.trunc h.out, λ m. record { out = Prf.of_trunc m })
-
-  pub mod Sublist where
-    mod _ {ℓ} {α : Type ℓ} where
-      pub agrees : {l l' : List α} → List-Sublist l l' ↔ L.Sublist l l'
-      unfolding List-Sublistᵖ
-      agrees = (λ h. Prf.trunc h.out, λ m. record { out = Prf.of_trunc m })
-
-  pub mod Lex where
-    mod _ {ℓ} {α : Type ℓ} where
-      pub agrees : {r : α → α → Ω} {l l' : List α} → List-Lex r l l' ↔ L.Lex (Rel r) l l'
-      unfolding List-Lexᵖ
-      agrees = (λ h. Prf.trunc h.out, λ m. record { out = Prf.of_trunc m })
-
-  pub mod Pairwise where
-    mod _ {ℓ} {α : Type ℓ} where
-      pub agrees : {r : α → α → Ω} {l : List α} → List-Pairwise r l ↔ L.Pairwise (Rel r) l
-      unfolding List-Pairwiseᵖ
-      agrees {r} =
-          (λ h. Prf.out (L.Pairwise-prop λ a b. El-prop (r a b)) h.out, λ m. record { out = prf m })
-
-  pub mod Nodup where
-    mod _ {ℓ} {α : Type ℓ} where
-      pub agrees : ⦃cα : Coded α⦄ {l : List α} → List-Nodup l ↔ L.Nodup l
-      unfolding List-Nodupᵖ
-      agrees =
-          (λ h.
-              L.Pairwise.imp (λ a b n e. out_not n (in_eq e))
-                (Pairwise.agrees.0 record { out = h }),
-            λ m. (Pairwise.agrees.1 (L.Pairwise.imp (λ a b n. in_not λ e. n (out_eq e)) m)).out)
-
-  pub mod IsPrefix where
-    mod _ {ℓ} {α : Type ℓ} where
-      pub agrees : ⦃cα : Coded α⦄ {l l' : List α} → List-IsPrefix l l' ↔ ∥ L.IsPrefix l l' ∥₁
-      unfolding List-IsPrefixᵖ
-      agrees = (λ h. ∥∥₁_map (out_ex h) λ w. (w.0, out_eq w.1),
-          λ m. in_exists (∥∥₁_map m λ w. (w.0, in_eq w.1)))
-
-  pub mod IsSuffix where
-    mod _ {ℓ} {α : Type ℓ} where
-      pub agrees : ⦃cα : Coded α⦄ {l l' : List α} → List-IsSuffix l l' ↔ ∥ L.IsSuffix l l' ∥₁
-      unfolding List-IsSuffixᵖ
-      agrees = (λ h. ∥∥₁_map (out_ex h) λ w. (w.0, out_eq w.1),
-          λ m. in_exists (∥∥₁_map m λ w. (w.0, in_eq w.1)))
-
-pub mod Bool where
-  -- ── functions
-  pub and_agrees : (a b : Bool) → Bool-and a b ≡ B.◌&&◌ a b
-  and_agrees true b = refl
-  and_agrees false b = refl
-
-  pub or_agrees : (a b : Bool) → Bool-or a b ≡ B.◌||◌ a b
-  or_agrees true b = refl
-  or_agrees false b = refl
-
-pub cond_agrees {ℓ} : {α : Type ℓ} (c : Bool) (x y : α) → cond c x y ≡ B.cond c x y
-cond_agrees true x y = refl
-cond_agrees false x y = refl
-
-pub mod Ordering where
-  pub then_agrees : (a b : Ordering) → Ordering-then a b ≡ Ord.then a b
-  unfolding Ord.then
-  then_agrees Ordering.lt b = refl
-  then_agrees Ordering.eq b = refl
-  then_agrees Ordering.gt b = refl
-
-abbrev pub so? : (b : Bool) → Dec (So b)
-so? true = yes refl
-so? false = no false≢true
-
-pub mod List where
-  mod _ {ℓ} {α : Type ℓ} where
-    pub reverse_agrees : (l : List α) → List-reverse l ≡ L.reverse l
-    unfolding List-reverse List-reverse_aux
-    reverse_agrees l = refl
-
-    pub concat_agrees : (l : List α) (a : α) → List-concat l a ≡ L.concat l a
-    unfolding L.concat
-    concat_agrees [] a = refl
-    concat_agrees (b ∷ l) a = ap {B = List α} (λ t. b ∷ t) (concat_agrees l a)
-
-    pub flatten_agrees : (l : List (List α)) → List-flatten l ≡ L.flatten l
-    unfolding L.flatten
-    flatten_agrees [] = refl
-    flatten_agrees (s ∷ l) = ap (λ t. s ++ t) (flatten_agrees l)
-
-    pub replicate_agrees : (n : ℕ) (a : α) → List-replicate n a ≡ NL.replicate n a
-    unfolding NL.replicate
-    replicate_agrees zero a = refl
-    replicate_agrees (suc n) a = ap {B = List α} (λ t. a ∷ t) (replicate_agrees n a)
-
-    pub any_agrees : (l : List α) (p : α → Bool) → List-any l p ≡ L.any l p
-    unfolding List-any L.any
-    any_agrees [] p = refl
-    any_agrees (a ∷ l) p = Bool.or_agrees (p a) _ ∙ ap (B.◌||◌ (p a)) (any_agrees l p)
-
-    pub all_agrees : (l : List α) (p : α → Bool) → List-all l p ≡ L.all l p
-    unfolding List-all L.all
-    all_agrees [] p = refl
-    all_agrees (a ∷ l) p = Bool.and_agrees (p a) _ ∙ ap (B.◌&&◌ (p a)) (all_agrees l p)
-
-    pub filter_agrees : (p : α → Bool) (l : List α)
-        → List-filter p l ≡ L.filter {p = λ a. So (p a)} (λ a. so? (p a)) l
-    unfolding List-filter
-    filter_agrees p [] = refl
-    filter_agrees p (a ∷ l) = step (p a) (filter_agrees p l)
-      where
-        step : (b : Bool) {s t : List α}
-            → s ≡ t
-            → (elim b as (λ _. List α) [ false ↦ s | true ↦ a ∷ s ])
-              ≡ Logic.ite {C = List α} (so? b) (a ∷ t) t
-        step true e = ap {B = List α} (λ t. a ∷ t) e
-        step false e = e
-
-    pub erase_p_agrees : (p : α → Bool) (l : List α)
-        → List-erase_p p l ≡ L.erase_p {p = λ a. So (p a)} (λ a. so? (p a)) l
-    unfolding List-erase_p
-    erase_p_agrees p [] = refl
-    erase_p_agrees p (a ∷ l) = step (p a) (erase_p_agrees p l)
-      where
-        step : (b : Bool) {s t : List α}
-            → s ≡ t
-            → ite (b ≡ᵖ true) l (a ∷ s) ≡ Logic.ite {C = List α} (so? b) l (a ∷ t)
-        step true e = refl
-        step false e = ap {B = List α} (λ t. a ∷ t) e
-
-    pub erase_idx_agrees : (l : List α) (n : M.ℕ) → List-erase_idx l (from_ℕ n) ≡ L.erase_idx l n
-    unfolding List-erase_idx
-    erase_idx_agrees [] n = refl
-    erase_idx_agrees (a ∷ l) M.zero = refl
-    erase_idx_agrees (a ∷ l) (M.suc n) = ap {B = List α} (λ t. a ∷ t) (erase_idx_agrees l n)
-
-pub mod Option where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
-    pub bind_agrees : (o : Option α) (f : α → Option β) → Option-bind o f ≡ O.bind o f
-    unfolding O.bind
-    bind_agrees none f = refl
-    bind_agrees (some a) f = refl
-
-pub mod List where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
-    pub zip_agrees : (l : List α) (l' : List β) → List-zip l l' ≡ L.zip l l'
-    unfolding List-zip List-zip_with L.zip
-    zip_agrees l l' = refl
-
-    pub flat_map_agrees : (f : α → List β) (l : List α) → List-flat_map f l ≡ L.flat_map f l
-    unfolding L.flat_map
-    flat_map_agrees f [] = refl
-    flat_map_agrees f (a ∷ l) = ap (λ t. f a ++ t) (flat_map_agrees f l)
-
-    pub filter_map_agrees : (f : α → Option β) (l : List α) → List-filter_map f l ≡ L.filter_map f l
-    unfolding List-filter_map L.filter_map
-    filter_map_agrees f [] = refl
-    filter_map_agrees f (a ∷ l) = step (f a) (filter_map_agrees f l)
-      where
-        step : (o : Option β) {s t : List β}
-            → s ≡ t
-            → (elim o as (λ _. List β) [ none ↦ s | some b ↦ b ∷ s ]) ≡ O.Option-elim o t λ b. b ∷ t
-        step none e = e
-        step (some b) e = ap {B = List β} (λ t. b ∷ t) e
-
-range-loop : (n : M.ℕ) (acc : List M.ℕ)
-    → List-range-loop (from_ℕ n) (L.map from_ℕ acc) ≡ L.map from_ℕ (L.range-loop n acc)
-unfolding List-range-loop
-range-loop M.zero acc = refl
-range-loop (M.suc n) acc = range-loop n (n ∷ acc)
-
-pub mod List where
-  pub range_agrees : (n : M.ℕ) → List-range (from_ℕ n) ≡ L.map from_ℕ (L.range n)
-  unfolding List-range range-loop
-  range_agrees n = range-loop n []
-
-pub mod UInt8 where
-  -- The sizes are powers of two here, as `BitVec` writes them; Lean writes these numbers.
-  pub size_agrees : UInt8-size ≡ 256
-  size_agrees = Nat.pow_native 2 8
-
-pub mod UInt16 where
-  pub size_agrees : UInt16-size ≡ 65536
-  size_agrees = Nat.pow_native 2 16
-
-pub mod UInt32 where
-  pub size_agrees : UInt32-size ≡ 4294967296
-  size_agrees = Nat.pow_native 2 32
-
-pub mod UInt64 where
-  pub size_agrees : UInt64-size ≡ 18446744073709551616
-  size_agrees = Nat.pow_native 2 64
+pub series-eq : (c : ℕ → ℚ) (u : Unitary c) (x : Real)
+    → tsum_along (λ k. rat (c k) * divided k x) (SummationFilter-unconditional ℕ) ≡ series c u x
+series-eq c u x = tsum-eq _ _ (series_absolute c u x).0 (series_sum c u x) (series_absolute c u x).1

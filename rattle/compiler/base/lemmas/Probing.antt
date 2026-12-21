@@ -1,84 +1,83 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Linear probing reaches each slot of a table whose size is a power of two.
+-- A search finds a slot while one is empty.
 
-from Prim.Native.Nat use bit_and, max, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.base.specs.Lemmas.Probing use has_free, probes_reach
+from Rattle.base.specs.Slots use
+    count_if_filled, empty, filled, index_of, is_filled, probe, search_from, slot_at, stops
+from Rattle.base.specs.Types.ItemIndexSlot use Slot
 from RattleLanguage.Proofs.Usable.Conditions use IsPowerOfTwo
-from RattleLemmas.Lists use count_by
-from RattleLemmas.Proofs.Lists.Sums use count_by-cons
-from RattleLemmas.Proofs.Numbers use
-    max_cases, mod-two-pow-add, mul-add-mod_of_lt, mul-add-mod_of_lt as mod_low
-from native.Bits use bit_and-two-pow-sub-one, two-pow-lt-two-pow, two-pow-pos
-from native.List use get_or, length
-from native.Nat use div-add-mod', mod-lt, pow-suc, suc-mul
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from RattleLemmas.Proofs.Lists.Sums use
+    count_by-le-length, sum_by-replicate, sum_by-set, sum_by-take_next
+from native.Bits use bit_and-le_right
+from native.List use length, replicate, set, take
+from std.Bool use false, true
+from std.List use List
 from std.Path use ◌≡◌
 
-comes_round : (first count index : ℕ)
-    → index < count
-    → (attempt : ℕ) × (attempt < count) × ((first + attempt) % count ≡ index)
-comes_round first count index inside =
-    let whole = div-add-mod' first count in
-    let below = mod-lt first {m = count} omega in
-    let turns = first / count in
-    let order : (first % count ≤ index) ⊎ (index < first % count) = grind_qf in
-    elim order [
-      | inl ahead ↦
-          let is : first + (index - first % count) ≡ turns * count + index = omega in
-          (index - first % count, omega,
-            rw is (mul-add-mod_of_lt turns {base = count} {low = index} inside))
-      | inr behind ↦
-          let is : first + (count - first % count + index) ≡ suc turns * count + index =
-            omega (suc-mul turns count) in
-          (count - first % count + index, omega,
-            rw is (mul-add-mod_of_lt (suc turns) {base = count} {low = index} inside))
-    ]
+pub probe_inside : (count id attempt : ℕ) → 0 < count → probe count id attempt < count
+unfolding probe
+probe_inside count id attempt some = omega (
+    bit_and-le_right (((id * 0x9e37_79b9_7f4a_7c15) % 2 ^ 64 / 0x1_0000_0000 + attempt) % 2 ^ 64)
+      (count - 1))
 
-mod_word : (n k : ℕ) → 2 ^ k ≤ 2 ^ 64 → n % 2 ^ 64 % 2 ^ k ≡ n % 2 ^ k
-mod_word n k small =
-    let width : 64 - k + k ≡ 64 = grind_qf (two-pow-lt-two-pow 64 k) in
-    let parts = rw width at (mod-two-pow-add n (64 - k) k) in
-    rw parts (
-      mod_low (n / 2 ^ k % 2 ^ (64 - k)) {base = 2 ^ k} {low = n % 2 ^ k}
-        (mod-lt n {m = 2 ^ k} (two-pow-pos k)))
-
-pub probes_reach : (first count index : ℕ)
+probe_visits : (count id index : ℕ)
     → IsPowerOfTwo count
-    → count ≤ 2 ^ 64
+    → count ≤ 2 ^ 63
     → index < count
-    → (attempt : ℕ) × (attempt < count) × (bit_and ((first + attempt) % 2 ^ 64) (count - 1) ≡ index)
-probes_reach first count index (k, is_power) small inside =
-    let (attempt, early, visits) = comes_round first count index inside in
-    let wraps = mod_word (first + attempt) k omega in
-    (attempt, early,
-      cc (is_power, visits, wraps, bit_and-two-pow-sub-one k ((first + attempt) % 2 ^ 64)))
+    → (attempt : ℕ) × (attempt < count) × (probe count id attempt ≡ index)
+unfolding probe
+probe_visits count id index size small =
+    probes_reach ((id * 0x9e37_79b9_7f4a_7c15) % 2 ^ 64 / 0x1_0000_0000) count index size omega
 
-pub has_free : {A : Type 0} (is_taken : A → Bool) (default : A) (slots : List A)
-    → count_by is_taken slots < length slots
-    → (index : ℕ) × (index < length slots) × (is_taken (get_or slots index default) ≡ false)
-has_free _ _ [] room = absurd (omega room)
-has_free is_taken default (first ∷ rest) room =
-    let cases : (is_taken first ≡ false) ⊎ (is_taken first ≡ true) = grind_qf in
-    elim cases [
-      | inl is_free ↦ (0, omega, is_free)
-      | inr taken ↦
-          let fewer : count_by is_taken rest < length rest =
-            grind_qf (count_by-cons is_taken first rest) in
-          let (index, inside, is_free) = has_free is_taken default rest fewer in
-          (suc index, omega, is_free)
-    ]
+search_inside : (slots : List Slot) (id attempt left last : ℕ)
+    → attempt ≤ last
+    → last < attempt + left
+    → stops (slot_at slots (probe (length slots) id last)) id ≡ true
+    → 0 < length slots
+    → search_from slots id attempt left < length slots
+unfolding search_from
+search_inside _ _ _ zero _ early late _ _ = absurd (omega (early, late))
+search_inside slots id attempt (suc left) last early late stopped some =
+    grind_qf
+      (probe_inside (length slots) id attempt, search_inside slots id (attempt + 1) left last)
 
-pub IsPowerOfTwo-double :
-    (count : ℕ) → (count ≡ 0) ⊎ IsPowerOfTwo count → (count * 2 ≡ 0) ⊎ IsPowerOfTwo (count * 2)
-IsPowerOfTwo-double _ (inl none) = inl omega
-IsPowerOfTwo-double _ (inr (k, is_power)) = inr (suc k, omega (pow-suc 2 k))
+pub filled-le-length : (slots : List Slot) → filled slots ≤ length slots
+unfolding filled
+filled-le-length = count_by-le-length is_filled
 
-pub IsPowerOfTwo-max : (count : ℕ) → (count ≡ 0) ⊎ IsPowerOfTwo count → IsPowerOfTwo (max count 64)
-IsPowerOfTwo-max _ (inl none) = (6, omega)
-IsPowerOfTwo-max count (inr (k, is_power)) = elim (max_cases count 64) [
-  | inl same ↦ (k, omega)
-  | inr least ↦ (6, omega)
-]
+has_empty : (slots : List Slot)
+    → filled slots < length slots
+    → (index : ℕ) × (index < length slots) × (is_filled (slot_at slots index) ≡ false)
+unfolding filled slot_at
+has_empty = has_free is_filled empty
+
+pub finds_slot : (slots : List Slot) (id : ℕ)
+    → IsPowerOfTwo (length slots)
+    → length slots ≤ 2 ^ 63
+    → filled slots < length slots
+    → index_of slots id < length slots
+finds_slot slots id size small room =
+    let (index, inside, is_empty) = has_empty slots room in
+    let (attempt, early, visits) = probe_visits (length slots) id index size small inside in
+    search_inside slots id 0 (length slots) attempt omega omega grind_qf omega
+
+pub filled-set : (slots : List Slot) (index : ℕ) (slot : Slot)
+    → index < length slots
+    → filled (set slots index slot) + count_if_filled (slot_at slots index)
+      ≡ filled slots + count_if_filled slot
+unfolding filled slot_at
+filled-set slots index slot = sum_by-set count_if_filled slots index slot empty
+
+pub filled-replicate : (count : ℕ) → filled (replicate count empty) ≡ 0
+unfolding filled
+filled-replicate count = omega (sum_by-replicate count_if_filled count empty)
+
+pub filled_more : (slots : List Slot) (index : ℕ)
+    → index < length slots
+    → filled (take (index + 1) slots)
+      ≡ filled (take index slots) + count_if_filled (slot_at slots index)
+unfolding filled slot_at
+filled_more slots index = sum_by-take_next count_if_filled slots index empty

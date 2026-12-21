@@ -1,22 +1,71 @@
-# A known limit: cost depends on the order of declarations
+# 5. Two different definitions meet, and AnTT opens the costly one
 
-*For an author: entry [5](5-order.md).
-[Index](../slow-checks.md).*
+*[The index](../slow-checks.md) has the looks and the words.*
 
-**The limit.**
-Where conversion meets two different definitions that both unfold, neither built on the other, it has to open one first, and one choice can cost a thousand times the other (entry 5's toys).
-The choice goes by the import graph and, in one module, by the order of the text.
-It does not go by the run: a file alone and its directory, either order of two `use` lines, a check over the cache and one with `--no-cache` take the same steps. (At the edge of the stack, or at a chain of 4,095 imports, one road can stop where another passes.)
+**Symptom.**
+The two sides of a comparison begin with different definitions, and should meet at once, but the check runs long.
+Or a declaration that you did not touch costs more, after a declaration moved or an import was added.
 
-**What can still move a cost, or a verdict at a limit:**
+**Why.**
+Both definitions unfold where the proof stands, and AnTT has to open one first.
+Of two modules it takes the one that stands higher in the import graph, and at equal height it goes by a hash of their names.
+Of one module it takes the one declared later.
+That hurts if it opens a long computation, where one look into the other side would have made the two equal.
 
-- a declaration that moves past another of its module;
-- an import that is added far below;
-- the order of a host's own calls, for what it builds by them.
+```
+univ b = b.elems   -- module E5Box: it only projects from its parameter
+prod x = loop (pow2 14) x   -- module E5Prod: long to open; neither module uses the other
+inst x = record { elems = prod x }
 
-**Argued:** either choice only unfolds a definition, so nothing ill typed is admitted by it; but a tactic's call, a look-up or an implicit argument can then give another term, and a statement over it, an axiom's too, say something else.
+long_line : (x : N) → Id N (univ (inst x)) (prod x)
+unfolding univ inst prod loop pow2 ◌+◌
+long_line x = refl   -- K 50,814
+```
 
-**Tested, not proved,** while the order still went by the run:
-no refusal moved but a limit's, and what two orders both admitted had the same hashes, in 22,082 declarations of AnTT's ports with their import lines reversed, and in 4,788 of two users'.
-An implicit argument could get another term: in made-up texts, and in six files of one user's logic, where 31 of 62 declarations had other hashes alone than in their directory, and no status moved.
-That such terms convert is argued, not run.
+**Test.**
+Look 2's `body` lines name `prod`, `loop` and `pow2`, far beneath the statement.
+Keep the long one from unfolding, as in (a): a fall by orders of magnitude is the sign.
+No fall?
+Take entry [6](6-attempts.md)'s test.
+
+**Cure.**
+(a) Name on the `unfolding` line what has to be opened, and leave off what is long to open; if it is an `abbrev`, take the mark off.
+(b) Where both must unfold, state the unfolding that you want as a lemma over variables, whose body is the identity, and apply it through a motive.
+(c) In one module, declare the long one first.
+That protects nothing from the next move.
+
+```
+univ_opens : (b : Box) (P : N → Type 0) → P b.elems → P (univ b)   -- for a function that projects: over a variable
+unfolding univ
+univ_opens b P p = p
+
+by_lemma x = univ_opens (inst x) (λ n. Id N n (prod x)) refl
+
+unpack_opens : (n : N) (P : N → Type 0) → P n → P (unpack (case n))   -- for a function that matches: over the constructor's arguments
+```
+
+`E5UseBoxLast`: (a), under `unfolding univ inst`, K 36; (b) K 85, and 27 once for the lemma.
+
+| one module, `abbrev`s: K | [`prod` first](toys/src/E5OneBoxLast.antt) | [`prod` last](toys/src/E5OneProdLast.antt) |
+|---|---|---|
+| `univ (inst (prod x))` against `prod x`, by `refl` | 16 | 50,747 |
+| with `univ_opens` | 19 | 18,752 |
+| with `inst_opens` as well | 20 | 20 |
+| `unpack (packed x)` against `prod x`, by `refl` | 16 | 50,747 |
+| with `unpack_opens` | 19 | 19 |
+
+**Price.**
+(b) costs a little more than the plain proof in the cheap order.
+One lemma may not be enough, and nothing says so, since the proof is accepted either way: take look 1 again.
+
+**Related known faults:**
+
+| what happens | way round |
+|---|---|
+| a match on a folded call ranks as that call, so the other side is opened first | write the value, or a lemma at a variable |
+| an import far below lifts a module past another | import only the file that is needed |
+
+**Cured in AnTT.**
+The order of `use` lines, a file against its directory, and the cache move no step: `E5UseProdLast` exchanges two lines and gives the same figures, alone and in the directory.
+What is left of that limit: [one page](5-order-known-limit.md).
+A name alone can move a cost: `long_line` takes K 50,814 in a library named `toys`, and 82 in one named `alpha`.

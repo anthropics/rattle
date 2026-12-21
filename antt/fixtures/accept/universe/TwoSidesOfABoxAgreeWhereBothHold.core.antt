@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two sides of a box agree where both faces hold.
+-- Two tubes of a composite of types agree where both faces hold.
 
 data B : Type 0 where
   tt : B
@@ -35,5 +35,5 @@ an = λ T x. tt
 
 axiom h : (i : 𝕀) → B
 
-t : (i j k : 𝕀) → B
-t = λ (i j k : 𝕀). an (hcom 0 1 (Type 0) [i = 0 ∧ k = 0 ↦ z. B | j = 0 ∧ k = 0 ↦ z. B] B) (box 0 1 B [i = 0 ∧ k = 0 ↦ (z. B) (h 0) | j = 0 ∧ k = 0 ↦ (z. B) (h k)] (h 0))
+t : (i j : 𝕀) → Type 0
+t = λ (i j : 𝕀). hcom 0 1 (Type 0) [i = 0 ↦ z. out_s (G 0 j z) | j = 1 ↦ z. out_s (G i 1 z)] B

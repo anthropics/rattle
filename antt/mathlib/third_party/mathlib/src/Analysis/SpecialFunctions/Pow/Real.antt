@@ -1,1596 +1,885 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2026 Moritz Doll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Abhimanyu Pallavi Sudhir, Jean Lo, Calle Sönne, Sébastien Gouëzel,
---   Rémy Degenne, David Loeffler
+-- Authors: Moritz Doll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Power function on `ℝ`
+-- # Generalized hypergeometric function
 --
--- We construct the power functions `x ^ y`, where `x` and `y` are real numbers.
+-- In this file we define the generalized hypergeometric function as well as the Gaussian
+-- hypergeometric function.
+--
+-- The hypergeometric function is a function with parameters `a : Fin p → ℂ` and `b : Fin q → ℂ`.
+--
+-- Note that in this file, we use the *regularized* version of the hypergeometric function, that is
+-- the coefficients are divides by ∏_i Γ(b i), giving in the case of the Gaussian hypergeometric
+-- function the series representation ∑ₙ (((a)ⁿ (b)ⁿ) / (Γ(c + n) n!)) zⁿ, where (a)ⁿ denotes the
+-- rising Pochhammer symbol.
+--
+-- This definition is valid for all values of `c`, whereas the usual hypergeometric function has a
+-- pole for c = -k and `k : ℕ`. To our knowledge the regularized hypergeometric function only
+-- appears in the literature only for the Gaussian case, it is implicit in the definition of the
+-- Bessel function (p = 0 and q = 1). To recover the usual hypergeometric function, simply multiply
+-- by ∏_i Γ(b i).
+--
+-- ## Definitions
+-- For the general case we have
+-- * `Complex.regularized_hg_fun_coeff`: the coefficients
+-- * `Complex.regularized_hg_fun_series`: the formal multilinear series
+-- * `Complex.regularized_hg_fun`: the function
+--
+-- For the Gaussian case (`p ≡ 2` and `q ≡ 1`), we define
+-- * `Complex.regularized_gauss_hg_fun_series`: the formal multilinear series
+-- * `Complex.regularized_gauss_hg_fun`: the function
+--
+-- ## Results
+--
+-- Convergence:
+-- * `Complex.radius-regularized_hg_fun_series-eq-top_of_finite`: in the case that the series
+--   reduces to a polynomial, the radius of convergence is infinite.
+-- * `Complex.radius-regularized_hg_fun_series-eq-top`: if `p < q + 1`, then the series has infinite
+--   convergence radius.
+-- * `Complex.radius-regularized_hg_fun_series-eq-one`: if `p ≡ q + 1`, then the series has
+--   convergence radius `1`.
+-- * `Complex.radius-regularized_gauss_hg_fun_series-eq-one`: the Gaussian hypergeometric series has
+--   convergence radius `1`.
 
-from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
+from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
 use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-use mathlib.Algebra.Group.Semigroup as GroupSemigroup
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
-from mathlib.Algebra.Order.Group.Abs use abs-eq_self
-from mathlib.Algebra.Order.Group.Defs use neg-le-neg, neg-lt-neg, neg-neg_of_pos
-from mathlib.Algebra.Order.Monoid.NatCast use one-le-two, zero-lt-two
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use
-    mul-le-mul_of_nonpos_left, mul-le-mul_right_of_neg, mul-lt-mul_of_neg_left, mul-neg_iff,
-    mul-pos_iff, mul_nonpos_iff, sub-one-lt
-from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-rc_like
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
-from mathlib.Analysis.Complex.Order use Complex-partial_order
-use mathlib.Analysis.Complex.Order.Positivity
-from mathlib.Analysis.Normed.Field.Basic use
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, Real-normed_field
-from mathlib.Analysis.Normed.Group.Basic use norm-neg, norm-pos_iff, norm-zero, norm_nonneg
-from mathlib.Analysis.Normed.Group.Defs use
-    NormedAddCommGroup-to_normed_add_group, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_norm, norm, ‖◌‖
-from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
-    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, norm-one
-use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Analysis.Real.Sqrt use √◌
-use mathlib.Analysis.SpecialFunctions.Pow as Up
-from mathlib.Analysis.SpecialFunctions.Pow.Complex use Complex-has_pow
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real.Carry use field
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Basic.Complex.Basic use
-    Complex-add_comm_group, Complex-add_group_with_one, Complex-coded, Complex-comm_ring,
-    Complex-decidable_eq, Complex-div_inv_monoid, Complex-field, Complex-has_inv,
-    Complex-has_nat_cast, Complex-has_one, Complex-star_ring, ℂ, 𝟘ℂ, ↑ℂ◌, ◌^ℂ◌
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-add_comm_monoid, Real-add_group, Real-add_left_cancel_semigroup,
-    Real-add_right_cancel_semigroup, Real-comm_monoid, Real-comm_ring, Real-decidable_eq,
-    Real-div_inv_monoid, Real-field, Real-has_int_cast, Real-has_inv, Real-has_le, Real-has_lt,
-    Real-has_max, Real-has_nat_cast, Real-has_neg, Real-has_one, Real-has_sub, Real-has_zero,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-nontrivial, Real-partial_order, Real-preorder, Real-zero_le_one_class,
-    ℝ, ℝ#, 𝟘ℝ, 𝟙ℝ, ◌^ℝ◌
-from mathlib.Core.ByCases use apply_ite
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Order.Basic.Gt
+from mathlib.Algebra.Field.Basic use Field-to_grind_field
+from mathlib.Algebra.Group.IsApply use smul_apply
+use mathlib.Algebra.Group.Monoid.CommMonoid
+use mathlib.Algebra.Group.Monoid.Monoid
+use mathlib.Algebra.Group.Semigroup.CommSemigroup
+use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
+from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
+use mathlib.Algebra.Polynomial.Eval.Defs.Polynomial
+from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticOnNhd
+use mathlib.Analysis.Analytic.Basic.AnalyticOnNhd
+from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
+use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
+from mathlib.Analysis.Normed.Field.Lemmas use
+    NormedDivisionRing-to_is_topological_division_ring, Rat-normed_field
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Analysis.SpecialFunctions.OrdinaryHypergeometric use
+    ordinary_hypergeometric, ordinary_hypergeometric_series
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_comm_semiring, Grind-CommRing-to_ring, Grind-CommSemiring-to_semiring,
+    Grind-Semiring-nat_cast, Grind-Semiring-to_add, Grind-Semiring-to_mul
+from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.Parts.Analysis use
+    algebras, basics, complex_numbers, extended_real_line, fields, finsets, lattices,
+    linear_ordered_monoids, multisets, naturals, ordered_rings, rationals, real_line
+use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Order.Lattice.Nat use Nat-lattice
 from mathlib.Order.Max use no_top_order_of_no_max_order
-use mathlib.Order.Monotone.Defs.Antitone
-use mathlib.Order.Monotone.Defs.AntitoneOn
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.MonotoneOn
-use mathlib.Order.Monotone.Defs.StrictAntiOn
-use mathlib.Order.Monotone.Defs.StrictMonoOn
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-add_left_reflect_le_of_add_left_mono,
-    AddGroup-to_add_left_reflect_le, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftMono-to_add_left_reflect_lt,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    AddRightMono-to_add_right_reflect_lt, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommGroupWithZero-to_division_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-left_distrib_class,
-    Distrib-right_distrib_class, Distrib-to_mul, DivInvMonoid-to_div, DivInvMonoid-to_inv,
-    DivInvMonoid-to_monoid, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring,
-    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
-    FloorSemiring-char_zero, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
-    GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg, Int-has_nat_cast,
-    Int-has_neg, InvOneClass-to_inv, InvOneClass-to_one,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Monoid-to_mul_one_class, Monoid-to_npow, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulOneClass-to_mul_one, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow,
-    Nat-add_monoid, Nat-canonically_ordered_add, Nat-has_lt, Nat-has_of_nat, Nat-monoid,
-    Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Pi-has_one, Pi-has_pow,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring,
-    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded, RingHom-fun_like,
-    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
-    Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
-    SemigroupWithZero-to_semigroup, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    ZPow-to_pow, abs, abs-pos, abs-zero, abs_nonneg, abs_of_neg, abs_of_nonneg, abs_of_pos, add-mul,
-    add-pos_of_pos_of_nonneg, add-zero, conj, distrib_of_semiring, div-eq-mul-inv, div-one,
-    inv-le-inv₀, inv-lt-inv₀, inv-mul_cancel₀, inv-one, inv-zero, inv_nonneg, is_bot_zero_class,
-    is_left_cancel_add_of_add_left_reflect_le, le-abs_self, le-div_iff₀', lt-div_iff₀, mul-add,
-    mul-div_assoc, mul-eq-zero, mul-inv-le-one, mul-inv_cancel₀, mul-le-mul, mul-le-mul_iff_left₀,
-    mul-le-mul_of_nonneg_left, mul-le_of_le-one_right, mul-lt-mul_of_pos_left,
-    mul-lt-mul_of_pos_right, mul-ne-zero_iff, mul-neg, mul-one, mul-sub, mul-zero, mul_assoc,
-    mul_comm, mul_nonneg, mul_self_inj_of_nonneg, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, neg-div, neg-eq-zero, neg-ne-zero, neg-neg, neg-pos, neg-zero,
-    neg_nonneg, no_max_order_of_nontrivial, one-div, one-mul, one-ne-zero, one-pos, pow-one, sq,
-    sub-eq-add-neg, sub-ne-zero_of_ne, sub-zero, sub_self, zero-add, zero-div, zero-eq-mul, zero-le,
-    zero-le-one, zero-lt-one, zero-lt-one', zero-lt-oneᵖ, zero-mul, zpow-nat_cast, zpow-neg, ℕ↑, ℤ↑,
-    ∏∈, ∑∈, #◌, ↑ℤ◌, ∣◌∣, ◌→+*◌
+    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
+    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, Algebra-id, Algebra-to_module,
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
+    CommRing-to_comm_monoid, CommRing-to_ring, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_semiring,
+    Field-to_comm_ring, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_nontrivial, Int-comm_ring,
+    Int-has_add, Int-has_nat_cast, Int-has_neg, Int-has_sub, InvOneClass-to_inv, InvOneClass-to_one,
+    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
+    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-comm_semiring, NegZeroClass-to_neg,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_sub, add-zero, add_assoc, add_comm, add_left_comm,
+    div-eq-inv-mul, div-eq-mul-inv, div-eq-zero_iff, div-mul-div_comm, div_self,
+    eq-neg_of_add-eq-zero_left, inv-div, inv-mul_cancel₀, inv-pow, is_domain_of_semifield, mul-div,
+    mul-div-mul_left, mul-div_cancel_left₀, mul-eq-zero, mul-eq-zero_of_right, mul-inv,
+    mul-inv_cancel₀, mul-ne-zero, mul-one, mul_assoc, mul_comm, neg-add_cancel, one-div, one-mul,
+    one-ne-zero, one-pow, ordered_ring_of_is_strict_ordered_ring, pow-add, pow-ne-zero, pow-succ,
+    pow-zero, smul-eq-mul, sub-eq-add-neg, sub-zero, zero-add, zero-le, zero-pow, zpow-add',
+    zpow-nat_cast, zpow-neg, zpow-of_nat, ℕ↑, ℤ#, #◌, ↑ℤ◌, ⌈◌⌉₊
+from mathlib.Prelude.Analysis use
+    Complex, Complex-re, DenselyNormedField-to_nontrivially_normed_field,
+    InnerProductSpace-to_normed_space, NnReal-semifield,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NontriviallyNormedField-to_normed_field, NormMulClass-to_no_zero_divisors,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-id, NormedAlgebra-to_algebra,
+    NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
+    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedRing-to_non_unital_normed_ring, NormedRing-to_seminormed_ring, NormedSpace-to_module,
+    PolynormableSpace-continuous_smul, RcLike-inner_product_space, RcLike-to_normed_algebra,
+    Real-add_comm_group, Real-div_inv_monoid, Real-field,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_norm, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, edist-zero_right, is_normable_space, norm-one, norm-zero,
+    normed_algebra_rat, of_real-norm, polynormable_space_of_is_normable_space, ℂ, ℝ, ∞, 𝟙ℂ, ‖◌‖
 from mathlib.Prelude.Base use
-    #', Coded, El, El-encodes, El-mere, Pow, SameCode-refl, U-coded, ap, ap₂, by_em, dec, enc,
-    eq_comm, eqv, false-∨, fun_ext, iff_by, in_eq, is_false, is_true, le_of_eq_of_le,
-    le_of_le_of_eq, logic, logicᵖ, max, or_elim, or_inl, or_inr, out_eq, refl, subst, sym, via,
-    ×_encodes, ×_mere, Π_encodes, Π_mere, ℕ, ℚ_coded, ℤ, →_encodes, ↔-false, ∥∥₁_mere, ∨_congr,
-    ∨_encodes, ∨_self, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
-    ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌,
-    ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Fin, ap, ap₂, by_em, dec, enc, fun_ext, in_all, in_eq, insert, obtain, or_elim, or_inl, or_inr,
+    out_eq, refl, subst, suc, suppose_not, sym, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌,
+    ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ｛◌｝
 from mathlib.Prelude.Basic use
-    Antitone, AntitoneOn, AtLeastTwo, DistribLattice-to_lattice, Finset, Finset-set_like, InjOn,
-    InjOnᵖ, Injectiveᵖ, Lattice-to_semilattice_inf, Le-le-refl, LinearOrder-to_partial_order,
-    Monotone, MonotoneOn, Nat-at_least_two_hadd, Nat-partial_order, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set, SetLike-has_membership,
-    StrictAnti, StrictAntiOn, StrictMono, StrictMonoOn, distrib_lattice_of_linear_order,
-    eq-or-lt_of_le, eq-or-lt_of_le', eq-or-ne, id, ite-eq_left, ite-eq_right, ite_self, le-or-gt,
-    le_antisymm, le_iff_eq-or-lt, le_iff_le_iff_lt_iff_lt, le_of_eq, le_of_lt, le_refl, le_rfl,
-    le_total, le_trans, lt-or-eq_of_le, lt-or-gt_of_ne, lt_asymmᵖ, lt_iff_lt_of_le_iff_le,
-    lt_iff_not-ge, lt_imp_lt_of_le_imp_le, lt_of_le_of_lt, lt_of_le_of_ne, lt_of_le_of_ne',
-    lt_of_lt_of_le, lt_self_iff_false, lt_self_iff_falseᵖ, lt_trans, max-eq_left, max-eq_right,
-    ne_of_apply_ne, ne_of_gt, ne_of_lt, set_of, true-and, if◌then◌else◌, ◌∘◌
-from mathlib.Prelude.Topology use EventuallyEqᵖ, TopologicalSpace, at_top, ◌=ᶠ⟨◌⟩◌
+    Fin-fintype, Finite-of_fintype, LinearOrder-to_partial_order, Multiset, Multiset-has_insert,
+    Set, is_preorder, lawful_order_lt', le-top, le_refl, nonempty_of_inhabited
+from mathlib.Prelude.Topology use
+    EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space, EventuallyEqᵖ,
+    Eventuallyᵖ, IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
+    IsTopologicalRing-to_is_topological_semiring, MetricSpace-to_emetric_space,
+    PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace-to_uniform_space,
+    SMulCommClass-continuous_const_smul, Tendsto, UniformSpace-to_topological_space,
+    WeakEMetricSpace-to_weak_pseudo_emetric_space, WeakPseudoEMetricSpace-to_edist, at_top, eball,
+    separately_continuous_add_of_continuous_add, separately_continuous_mul_of_continuous_mul, ∀ᶠ, 𝓝◌
+from mathlib.RingTheory.Polynomial.Pochhammer use
+    asc_pochhammer, asc_pochhammer-eval-eq-zero_iff, asc_pochhammer-succ_right
 from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
 from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use by_numbers, over_field
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-use mathlib.Tactic.NormNum.Result.NnRat
-from mathlib.Topology.Algebra.Support use HasCompactSupport
-use std.Logic.Iff
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_continuous_inv₀
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable
+from mathlib.Topology.Algebra.InfiniteSum.Ring use tsum-mul_left
+from mathlib.Topology.Algebra.Module.Multilinear.Basic use
+    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like,
+    ContinuousMultilinearMap-fun_like-coe, ContinuousMultilinearMap-has_smul,
+    ContinuousMultilinearMap-has_zero, ContinuousMultilinearMap-is_smul_apply
+use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
+from mathlib.Topology.Instances.Rat use NnRat-continuous_smul
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+from std.Logic use ◌≢◌
 pub mod Complex where
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, exp-zero, of_real-exp
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm_of_nonneg, norm_real
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
-      exp-add-mul-I, exp-eq-exp-re-mul-sin-add-cos, norm-exp, of_real-cos, of_real-sin
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
-      arg, arg-le-pi, arg-neg_iff, arg-of_real_of_neg, arg-of_real_of_nonneg, arg-zero,
-      arg_nonneg_iff, neg-pi-lt-arg, norm-mul-cos-arg
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use
-      log-im, log-re, log-zero, nat_cast-log, of_real-log
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Complex.Complex use
-      cpow-add, cpow-int_cast, cpow-mul, cpow-neg, cpow-one, cpow-zero, cpow_def,
-      cpow_def_of_ne-zero, inv-cpow-eq-ite, one-cpow, zero-cpow
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I-re, add-re, conj-of_real, conj-re, decidable_eq, im-of_real-mul, inv-re, mul-im, mul-re,
-      neg-re, norm_sq-conj, of_real-add, of_real-eq-zero, of_real-eq-zeroᵖ, of_real-im,
-      of_real-int_cast, of_real-inv, of_real-mul, of_real-nat_cast, of_real-ne-zero, of_real-neg,
-      of_real-of_nat, of_real-re, of_real-zero, of_real-zpow, of_real_inj, re-of_real-mul
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use log
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, add, neg
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use le, one, rat, zero
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-div
+  pub from mathlib.Analysis.SpecialFunctions.Exponential.Complex use exp-eq-exp-ℂ
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Complex use
+      gamma, gamma-Nat-eq-factorial, gamma-add-one
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Beta.Complex use
+      gamma-add-Nat-div-gamma-eq, gamma-eq-zero_iff
+  pub from mathlib.Basic.Complex.Basic.Complex use add-re, nat_cast-re, neg-re
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-one
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use coe-inv, div_inv_one_monoid-inv-one
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-lt-one
 mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use gt-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ne-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use and, mono
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-cons, sum-cons
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-empty, sum-empty
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum_nonneg
-  pub from mathlib.Data.Finset.Insert.Finset use cons_induction, forall_mem-cons
-pub mod HasCompactSupport where
-  pub from mathlib.Topology.Algebra.Support.HasCompactSupport use comp_left
-mod InjOn where
-  pub from mathlib.Data.Set.Function.InjOn use eq_iff
-  pub from mathlib.Data.Set.Operations.InjOn use fold
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-const, sum-eq-zero
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-const-one
+  pub from mathlib.Data.Finset.Card.Finset use card
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod FormalMultilinearSeries where
+  pub from mathlib.Analysis.Analytic.ChangeOrigin.FormalMultilinearSeries use analytic_on_nhd
+  pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use
+      const-smul-sum_apply, radius, radius-eq-top_of_Eventually-eq-zero, summable
+  pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use
+      coeff-of_scalars, of_scalars, of_scalars-eq-zero, of_scalars-radius-eq-inv_of_Tendsto,
+      of_scalars-radius-eq-top_of_Tendsto, of_scalars_sum-zero
+  pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use
+      apply_eq-prod-smul-coeff, ext
+  unfoldable pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use sum
+  unfoldable pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use of_scalars_sum
+  unfoldable pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use
+      coeff
+
+mod Grind where
+  pub from mathlib.Core.Grind.Norm.Grind use Nat-lt-eq
+
+  pub mod OrderedRing where
+    pub from mathlib.Core.Grind.Ordered.Ring.Grind.OrderedRing use nat_cast_nonneg
+
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use of_nat-eq-nat_cast
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use neg_of_nat-eq
-  pub from mathlib.Base.Int.Int use neg_of_nat
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg
+  pub from mathlib.Algebra.Arithmetic.Int use cast
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-nat_cast, cast-one, cast-sub
+  pub from mathlib.Data.Int.Cast.Field.Int use cast-neg-nat_cast
+
+mod List where
+  pub from mathlib.Algebra.BigOperators.Group.List.Defs.List use prod-replicate
+  pub from mathlib.Data.List.OfFn.List use of_fn-const
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+
+mod Metric where
+  pub from mathlib.Topology.EMetricSpace.Defs.Metric use eball-subset-eball, mem-eball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use eball-top
+
+mod Multiset where
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use prod-map-mul
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use
+      prod-cons, prod-replicate, prod-singleton
+  pub from mathlib.Algebra.BigOperators.Ring.Multiset.Multiset use prod-eq-zero, prod-eq-zero_iff
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
+  pub from mathlib.Data.Multiset.MapFold.Multiset use map-const', map_congr, mem-map
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use mem-cons, mem-singleton, pair_comm
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos, zero-lt_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_of_lt
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero, cast_inj
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use
-      cast-le, cast-leᵖ, cast-pos', cast_nonneg', one-lt-cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primes
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use two-le
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-pub mod NormNum where
-  pub from mathlib.Tactic.NormNum.Result.NormNum use IsInt, IsNat, IsNnRat, IsRat
-
-  pub mod IsInt where
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsInt use out
-
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNat use intro, out
-
-  pub mod IsNnRat where
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsNnRat use den-nz, of_raw, to_eq
-
-  pub mod IsRat where
-    pub from mathlib.Tactic.NormNum.Result.NormNum.IsRat use neg_to_eq
-
-pub mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use
-      exp, exp-Injective, exp-Monotone, exp-StrictMono, exp-add, exp-le-exp, exp-le-one_iff,
-      exp-lt-exp, exp-lt-one_iff, exp-ne-zero, exp-neg, exp-pos, exp-sub, exp-zero, one-le-exp_iff,
-      one-lt-exp_iff
-  pub from mathlib.Analysis.Complex.Trigonometric.Real use
-      abs-cos-le-one, cos, cos-zero, sin, sin-zero
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
-  pub from mathlib.Analysis.Real.Sqrt.Real use
-      mul_self_sqrt, sqrt-eq-zero_of_nonpos, sqrt-mul, sqrt_nonneg
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
-      abs-log-mul_self_lt, exp-log, log, log-InjOn-pos, log-abs, log-exp, log-inv, log-le-log,
-      log-le-log_iff, log-le-sub-one_of_pos, log-lt-log, log-lt-log_iff, log-mul, log-ne-zero,
-      log-neg, log-neg-eq-log, log-neg_iff, log-pos, log-pos_iff, log-zero, log_nonneg,
-      log_nonneg_iff, log_nonpos, log_nonpos_iff
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use
-      abs-sin-half, cos-half, cos-pi-div-two, pi-pos, sin-half-eq-neg-sqrt, sin-half-eq-sqrt
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast-ne-zero
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero, factorial-succ
 
 mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioi
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
 
-mod StrictAnti where
-  pub from mathlib.Order.Monotone.Basic.StrictAnti use injective
-  pub from mathlib.Order.Monotone.Defs.StrictAnti use antitone
+mod Tendsto where
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use
+      const-div-at_top-nhds-zero_nat, inv-at_top-nhds-zero_nat, one-div-at_top-nhds-zero_nat
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr, congr'
+  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use div
+  pub from mathlib.Topology.Algebra.Monoid.Tendsto use Multiset-prod, pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add-const, const-add, mul
 
-mod StrictMono where
-  pub from mathlib.Algebra.Order.GroupWithZero.Basic.StrictMono use const-mul
-  pub from mathlib.Algebra.Order.Ring.Unbundled.Basic.StrictMono use const-mul_of_neg
-  pub from mathlib.Order.Monotone.Basic.StrictMono use injective
-  pub from mathlib.Order.Monotone.Defs.StrictMono use comp, comp-StrictAnti, id, monotone
+pub mod Complex where
+  -- The coefficients of the regularized hypergeometric series.
+  unfoldable pub regularized_hg_fun_coeff : Multiset ℂ → (b : Multiset ℂ) (n : ℕ) → ℂ
+  regularized_hg_fun_coeff s b n =
+      Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) s)
+      / (ℕ↑ (n !) * Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b))
 
-pub mod Real where
-  -- The real power function `x ^ y`, defined as the real part of the complex power function. For
-  -- `x > 𝟘`, it is equal to exp(y log x). For `x ≡ 𝟘`, one sets `𝟘 ^ 𝟘 ≡ 𝟙` and `𝟘 ^ y ≡ 𝟘` for
-  -- `y ≢ 𝟘`. For `x < 𝟘`, the definition is somewhat arbitrary as it depends on the choice of a
-  -- complex determination of the logarithm. With our conventions, it is equal to exp(y log x) cos(π
-  -- y).
-  unfoldable pub rpow : (x y : ℝ) → ℝ
-  rpow x y = (↑ℂ x ^ ↑ℂ y).re
-
-  instance abbrev pub has_pow : Pow ℝ ℝ
-  has_pow = record { pow = rpow }
-
-  pub rpow-eq-pow : (x y : ℝ) → rpow x y ≡ x ^ y
-  rpow-eq-pow x y = refl
-
-  pub rpow_def : (x y : ℝ) → x ^ y ≡ (↑ℂ x ^ ↑ℂ y).re
-  unfolding rpow
-  rpow_def x y = refl
-
-  pub rpow_def_of_nonneg : {x : ℝ} (hx : 𝟘 ≤ x) (y : ℝ)
-      → x ^ y ≡ (if x ≡ᵖ 𝟘 then if y ≡ᵖ 𝟘 then 𝟙 else 𝟘 else exp (log x * y))
-  rpow_def_of_nonneg {x} hx y =
-      by_em (x ≡ 𝟘)
-        (λ h.
-          by_em (y ≡ 𝟘)
-            (λ k. rw (rpow_def x y, Complex.cpow_def, ite-eq_left (enc h), ite-eq_left (enc k),
-              ite-eq_left (enc (Complex.of_real-eq-zero.1 h)),
-              ite-eq_left (enc (Complex.of_real-eq-zero.1 k))))
-            λ k. rw (rpow_def x y, Complex.cpow_def, ite-eq_left (enc h),
-              ite-eq_right λ q. k (dec q), ite-eq_left (enc (Complex.of_real-eq-zero.1 h)),
-              ite-eq_right λ q. k (Complex.of_real-eq-zero.0 (dec q))))
-        λ h. rw (rpow_def x y, Complex.cpow_def, ite-eq_right λ q. h (dec q),
-          ite-eq_right λ q. h (Complex.of_real-eq-zero.0 (dec q)), ← Complex.of_real-log hx,
-          ← Complex.of_real-mul, ← Complex.of_real-exp, Complex.of_real-re)
-
-  pub rpow_def_of_pos : {x : ℝ} (hx : 𝟘 < x) (y : ℝ) → x ^ y ≡ exp (log x * y)
-  rpow_def_of_pos hx y =
-      rw (rpow_def_of_nonneg (le_of_lt hx) y, ite-eq_right λ e. ne_of_gt hx (out_eq e))
-
-  pub exp-mul : (x y : ℝ) → exp (x * y) ≡ exp x ^ y
-  exp-mul x y = search (rpow_def_of_pos, log-exp, exp-pos)
-
-  pub rpow-int_cast : (x : ℝ) (n : ℤ) → x ^ ℤ↑ {R = ℝ} n ≡ x ^ n
-  rpow-int_cast x n = rw (rpow_def, Complex.of_real-int_cast n, Complex.cpow-int_cast,
-      ← Complex.of_real-zpow, Complex.of_real-re)
-
-  mod _ (x : ℝ) (n : ℕ) where
-    pub rpow-nat_cast : x ^ ℕ↑ {R = ℝ} n ≡ x ^ n
-    rpow-nat_cast = rw (← Int.cast-nat_cast n, rpow-int_cast x (ℕ↑ n), zpow-nat_cast x n)
-
-    pub rpow-neg-nat_cast : x ^ (- ℕ↑ {R = ℝ} n) ≡ x ^ (- ↑ℤ n)
-    rpow-neg-nat_cast = rw (← rpow-int_cast, Int.cast-neg (↑ℤ n), Int.cast-nat_cast n)
-
-    pub rpow-of_nat : ⦃altn : AtLeastTwo n⦄ → x ^ ℕ↑ {R = ℝ} n ≡ x ^ #' {α = ℕ} n
-    rpow-of_nat = Up.Real.Real.rpow-nat_cast _ _
-
-    pub rpow-neg-of_nat : ⦃altn : AtLeastTwo n⦄ → x ^ (- ℕ↑ {R = ℝ} n) ≡ x ^ (- ↑ℤ n)
-    rpow-neg-of_nat = Up.Real.Real.rpow-neg-nat_cast _ _
-
-  pub exp-one-rpow : (x : ℝ) → exp 𝟙 ^ x ≡ exp x
-  exp-one-rpow x = grind (exp-mul, one-mul)
-
-  pub exp-one-pow : (n : ℕ) → exp 𝟙 ^ n ≡ exp (ℕ↑ n)
-  exp-one-pow n = rw (← rpow-nat_cast, exp-one-rpow)
-
-  mod _ {x y : ℝ} (hx : 𝟘 ≤ x) where
-    pub rpow-eq-zero_iff_of_nonneg : x ^ y ≡ 𝟘 ↔ x ≡ 𝟘 × y ≢ 𝟘
-    rpow-eq-zero_iff_of_nonneg =
-        by_em (x ≡ 𝟘)
-          (λ h.
-            by_em (y ≡ 𝟘)
-              (λ k.
-                rw (rpow_def_of_nonneg hx y, ite-eq_left (enc h), ite-eq_left (enc k))
-                  (λ e. absurd (one-ne-zero ⦃h = NeZero.char_zero_one⦄ e), λ p. absurd (p.1 k)))
-              λ k.
-                rw (rpow_def_of_nonneg hx y, ite-eq_left (enc h), ite-eq_right λ q. k (dec q))
-                  (λ _. (h, k), λ _. refl))
-          λ h.
-            rw (rpow_def_of_nonneg hx y, ite-eq_right λ q. h (dec q))
-              (λ e. absurd (exp-ne-zero _ e), λ p. absurd (h p.0))
-
-    pub rpow-eq-zero : (hy : y ≢ 𝟘) → x ^ y ≡ 𝟘 ↔ x ≡ 𝟘
-    rpow-eq-zero hy =
-        (λ h. ((rpow-eq-zero_iff_of_nonneg).0 h).0, λ e. (rpow-eq-zero_iff_of_nonneg).1 (e, hy))
-
-    pub rpow-ne-zero : (hy : y ≢ 𝟘) → x ^ y ≢ 𝟘 ↔ x ≢ 𝟘
-    rpow-ne-zero hy = Iff.not (rpow-eq-zero hy)
-
-  pub rpow_def_of_neg : {x : ℝ} (hx : x < 𝟘) (y : ℝ) → x ^ y ≡ exp (log x * y) * cos (y * π)
-  unfolding Complex.log norm
-  rpow_def_of_neg {x} hx y =
-      rw (rpow_def, Complex.cpow_def,
-          ite-eq_right {h = Complex.decidable_eq (↑ℂ x) 𝟘}
-            (rw Complex.of_real-eq-zeroᵖ λ a. ne_of_lt hx (dec a)) {t = if ↑ℂ y ≡ᵖ 𝟘 then 𝟙 else 𝟘}
-            {e = Complex.exp (Complex.log (↑ℂ x) * ↑ℂ y)})
-        let this : Complex.log (↑ℂ x) * ↑ℂ y ≡ ↑ℂ (log (- x) * y) + ↑ℂ (y * π) * Complex.I =
-            simp (Complex.norm_real, abs_of_neg hx, log-neg-eq-log, Complex.arg-of_real_of_neg hx,
-                Complex.of_real-mul)
-              (by_ring (reify terms) tt) in
-          rw (this, Complex.exp-add-mul-I, ← Complex.of_real-exp, ← Complex.of_real-cos,
-              ← Complex.of_real-sin, mul-add {R = ℂ} _, ← Complex.of_real-mul,
-              ← mul_assoc {G = ℂ} _, ← Complex.of_real-mul, Complex.add-re, Complex.mul-re,
-              Complex.I-re, log-neg-eq-log)
-            (by_ring (reify terms) tt)
-
-  pub rpow_def_of_nonpos : {x : ℝ} (hx : x ≤ 𝟘) (y : ℝ)
-      → x ^ y ≡ (if x ≡ᵖ 𝟘 then if y ≡ᵖ 𝟘 then 𝟙 else 𝟘 else exp (log x * y) * cos (y * π))
-  rpow_def_of_nonpos {x} hx y =
-      by_em (x ≡ 𝟘)
-        (λ h. rw (rpow_def_of_nonneg (subst (λ z. 𝟘 ≤ z) (sym h) (le_refl 𝟘)) y,
-          ite-eq_left (in_eq h), ite-eq_left (in_eq h)))
-        λ h. rw (ite-eq_right λ a. h (out_eq a)) (rpow_def_of_neg (lt_of_le_of_ne hx h) y)
-
-  pub rpow-pos_of_pos : {x : ℝ} (hx : 𝟘 < x) (y : ℝ) → 𝟘 < x ^ y
-  rpow-pos_of_pos hx y = rw (rpow_def_of_pos hx y) (exp-pos _)
-
-  pub rpow-zero : (x : ℝ) → x ^ℝ 𝟘 ≡ 𝟙
-  rpow-zero x = rw (rpow_def, Complex.cpow-zero) refl
-
-  pub rpow-zero-pos : (x : ℝ) → 𝟘 < x ^ℝ 𝟘
-  rpow-zero-pos x = simp rpow-zero (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-
-  pub pi-rpow-zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → ℝ) → f ^ℝ 𝟘 ≡ 𝟙
-  pi-rpow-zero f = simp rpow-zero
-
-  pub zero-rpow : {x : ℝ} (h : x ≢ 𝟘) → 𝟘 ^ x ≡ 𝟘ℝ
-  unfolding rpow
-  zero-rpow {x} h =
-      simp (Complex.zero-cpow {x = ↑ℂ x} (simp (Complex.of_real-eq-zero, ↔-false h, logic) tt))
-
-  pub zero-rpow-eq_iff : {x a : ℝ} → 𝟘 ^ x ≡ a ↔ x ≢ 𝟘 × a ≡ 𝟘 ∨₁ x ≡ 𝟘 × a ≡ 𝟙
-  zero-rpow-eq_iff {x} =
-      (λ hyp.
-          by_em (x ≡ 𝟘) (λ h. or_inr (h, sym hyp ∙ rw h (rpow-zero 𝟘)))
-            λ n. or_inl (n, sym hyp ∙ zero-rpow n),
-        λ o. or_elim o (λ p. zero-rpow p.0 ∙ sym p.1) λ p. rw p.0 (rpow-zero 𝟘) ∙ sym p.1)
-
-  pub eq-zero-rpow_iff : {x a : ℝ} → a ≡ 𝟘 ^ x ↔ x ≢ 𝟘 × a ≡ 𝟘 ∨₁ x ≡ 𝟘 × a ≡ 𝟙
-  eq-zero-rpow_iff = Iff.trans eq_comm zero-rpow-eq_iff
-
-  pub rpow-one : (x : ℝ) → x ^ℝ 𝟙 ≡ x
-  rpow-one x = rw (rpow_def x 𝟙, Complex.cpow-one)
-
-  pub pi-rpow-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → ℝ) → f ^ℝ 𝟙 ≡ f
-  pi-rpow-one f = simp rpow-one
-
-  pub one-rpow : (x : ℝ) → 𝟙 ^ x ≡ 𝟙ℝ
-  one-rpow x = rw (rpow_def 𝟙 x, Complex.one-cpow)
-
-  pub zero-rpow-le-one : (x : ℝ) → 𝟘 ^ x ≤ 𝟙ℝ
-  zero-rpow-le-one x =
-      by_em (x ≡ 𝟘) (λ h. rw (h, rpow-zero) (Std.le_refl 𝟙)) λ h. rw (zero-rpow h) zero-le-one
-
-  pub zero-rpow_nonneg : (x : ℝ) → 𝟘ℝ ≤ 𝟘 ^ x
-  zero-rpow_nonneg x = by_em (x ≡ 𝟘) a b
+  pub regularized_hg_fun_coeff-eq-zero_iff : {a b : Multiset ℂ} {n : ℕ}
+      → regularized_hg_fun_coeff a b n ≡ 𝟘
+        ↔ ∃ (λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). k < n × j ≡ - ℕ↑ k)
+          ∨₁ ∃ λ (j : ℂ). j ∈ b × ∃ λ (m : ℕ). j + ℕ↑ n ≡ - ℕ↑ m
+  unfolding regularized_hg_fun_coeff
+  regularized_hg_fun_coeff-eq-zero_iff {a} {b} {n} =
+      (λ e.
+          or_elim (div-eq-zero_iff.0 e) (λ hP. or_inl (pa hP))
+            λ hd.
+              or_elim (mul-eq-zero.0 hd)
+                (λ hf. absurd (Nat.factorial-ne-zero n (Nat.cast-eq-zero.0 hf)))
+                λ hG. or_inr (gb hG),
+        λ o.
+          or_elim o (λ hA. div-eq-zero_iff.1 (or_inl (pa' hA)))
+            λ hB. div-eq-zero_iff.1 (or_inr (mul-eq-zero.1 (or_inr (gb' hB)))))
     where
-      a : x ≡ 𝟘 → 𝟘 {α = ℝ} ≤ 𝟘 ^ x
-      a h = rw (h, rpow-zero) zero-le-one
+      pa :
+          Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) a) ≡ 𝟘
+          → ∃ λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). k < n × j ≡ - ℕ↑ k
+      pa hP = obtain (Multiset.mem-map.0 (Multiset.prod-eq-zero_iff.0 hP)) λ x (hx, ex).
+          obtain ((asc_pochhammer-eval-eq-zero_iff n x).0 ex)
+            λ k (hk, ek). ∣ (x, (hx, ∣ (k, (hk, rw ek (by_ring (reify terms) tt))) ∣₁)) ∣₁
 
-      b : ¬ (x ≡ 𝟘) → 𝟘 {α = ℝ} ≤ 𝟘 ^ x
-      b n = rw (zero-rpow n) (Std.le_refl 𝟘)
+      gb :
+          Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b) ≡ 𝟘
+          → ∃ λ (j : ℂ). j ∈ b × ∃ λ (m : ℕ). j + ℕ↑ n ≡ - ℕ↑ m
+      gb hG =
+          obtain (Multiset.mem-map.0 (Multiset.prod-eq-zero_iff.0 hG))
+            λ x (hx, ex). ∣ (x, (hx, (gamma-eq-zero_iff _).0 ex)) ∣₁
 
-  pub rpow_nonneg : {x : ℝ} (hx : 𝟘 ≤ x) (y : ℝ) → 𝟘 ≤ x ^ y
-  rpow_nonneg {x} hx y = rw (rpow_def_of_nonneg hx) (
-      by_em (x ≡ 𝟘)
-        (λ h. rw (ite-eq_left (in_eq h)) (
-          by_em (y ≡ 𝟘) (λ h. rw (ite-eq_left (in_eq h)) zero-le-one)
-            λ h. rw (ite-eq_right λ a. h (dec a)) (le_refl 𝟘)))
-        λ h. rw (ite-eq_right λ a. h (dec a)) (le_of_lt (exp-pos (log x * y))))
+      pa' :
+          ∃ (λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). k < n × j ≡ - ℕ↑ k)
+          → Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) a) ≡ 𝟘
+      pa' hA = obtain hA λ j (hj, hk). obtain hk λ k (hkn, e). Multiset.prod-eq-zero (
+          Multiset.mem-map.1 (
+            ∣ (j, (hj,
+              (asc_pochhammer-eval-eq-zero_iff n j).1
+                (∣ (k, (hkn, rw e (by_ring (reify terms) tt))) ∣₁))) ∣₁))
 
-  pub abs-rpow_of_nonneg : {x y : ℝ} (hx_nonneg : 𝟘 ≤ x) → ∣ x ^ y ∣ ≡ ∣ x ∣ ^ y
-  abs-rpow_of_nonneg {y} hx_nonneg =
-      rw (abs-eq_self.1 (rpow_nonneg hx_nonneg y), abs-eq_self.1 hx_nonneg)
+      gb' :
+          ∃ (λ (j : ℂ). j ∈ b × ∃ λ (m : ℕ). j + ℕ↑ n ≡ - ℕ↑ m)
+          → Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b) ≡ 𝟘
+      gb' hB = obtain hB λ j (hj, hm).
+          Multiset.prod-eq-zero (Multiset.mem-map.1 (∣ (j, (hj, (gamma-eq-zero_iff _).1 hm)) ∣₁))
 
-  pub abs-rpow-le-abs-rpow : (x y : ℝ) → ∣ x ^ y ∣ ≤ ∣ x ∣ ^ y
-  unfolding abs
-  abs-rpow-le-abs-rpow x y =
-      or_elim (le-or-gt 𝟘 x) (λ hx. rw (abs-rpow_of_nonneg hx) (le_refl {α = ℝ} _))
-        λ hx.
-          rw (abs_of_neg hx, rpow_def_of_neg hx y,
-              rpow_def_of_pos
-                ((neg-pos
-                    ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-                      ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-                        ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄).1
-                  hx)
-                y,
-              log-neg-eq-log, abs-mul {α = ℝ} _, abs_of_pos (exp-pos _))
-            (mul-le_of_le-one_right {α = mathlib.Base.Real.Cut.Real} (le_of_lt (exp-pos _))
-              (abs-cos-le-one _))
+  mod _ (a b : Multiset ℂ) (n m : ℕ) where
+    pub regularized_hg_fun_coeff-eq-zero_right :
+        (hb : - ℕ↑ {R = ℂ} n - ℕ↑ m ∈ b) → regularized_hg_fun_coeff a b n ≡ 𝟘
+    regularized_hg_fun_coeff-eq-zero_right hb = regularized_hg_fun_coeff-eq-zero_iff.1 (or_inr
+          (∣ (- ℕ↑ n - ℕ↑ m, (hb, ∣ (m, e (ℕ↑ n) (ℕ↑ m)) ∣₁)) ∣₁))
+      where
+        e : (x y : ℂ) → - x - y + x ≡ - y
+        e x y =
+            grind (sub-eq-add-neg, add_comm, add_assoc, neg-add_cancel, add-zero, zero-add,
+              add_left_comm)
 
-  pub abs-rpow-le-exp-log-mul : (x y : ℝ) → ∣ x ^ y ∣ ≤ exp (log x * y)
-  abs-rpow-le-exp-log-mul x y = le_trans (abs-rpow-le-abs-rpow x y) (
-      by_em (x ≡ 𝟘)
-        (λ hx.
-          by_em (y ≡ 𝟘)
-            (λ hy. rw (hx, abs-zero, hy, rpow-zero, log-zero, mul-zero 𝟘, exp-zero) (le_refl _))
-            λ hy. rw (hx, abs-zero, zero-rpow hy, log-zero, zero-mul y, exp-zero) zero-le-one)
-        λ hx.
-          subst (λ z. z ≤ exp (log x * y))
-            (sym (rpow_def_of_pos (abs-pos.1 hx) y ∙ ap (λ t. exp (t * y)) (log-abs x)))
-            (le_refl _))
+    pub regularized_hg_fun_coeff-eq-zero_left :
+        (ha : - ℕ↑ {R = ℂ} m ∈ a) (hm : m < n) → regularized_hg_fun_coeff a b n ≡ 𝟘
+    regularized_hg_fun_coeff-eq-zero_left ha hm =
+        regularized_hg_fun_coeff-eq-zero_iff.1 (or_inl (∣ (- ℕ↑ m, (ha, ∣ (m, (hm, refl)) ∣₁)) ∣₁))
 
-  pub rpow-inv-log : {x : ℝ} (hx₀ : 𝟘 < x) (hx₁ : x ≢ 𝟙) → x ^ (log x) ⁻¹ ≡ exp 𝟙
-  rpow-inv-log hx₀ hx₁ = rw (rpow_def_of_pos hx₀ _,
-      mul-inv_cancel₀ (
-        log-ne-zero.1 (ne_of_gt hx₀, (hx₁,
-          λ e. Linarith.lt_irrefl (lt_trans (rw e at hx₀) (neg-neg_of_pos Linarith.zero-lt-one))))))
-
-  -- See `rpow-inv-log` for the equality when `x ≢ 𝟙` is strictly positive.
-  pub rpow-inv-log-le-exp-one : {x : ℝ} → x ^ (log x) ⁻¹ ≤ exp 𝟙
-  rpow-inv-log-le-exp-one {x} = le_trans (le-abs_self _) (
-      le_trans (abs-rpow-le-abs-rpow x _) (
-        rw (← log-abs x) (
-          or_elim (eq-or-lt_of_le' (abs_nonneg x))
-            (λ e. rw (e, log-zero, inv-zero, rpow-zero) (one-le-exp_iff.1 zero-le-one))
-            λ p. rw (rpow_def_of_pos p _) (Monotone.unfold exp-Monotone _ _ mul-inv-le-one))))
-
-  pub norm-rpow_of_nonneg : {x y : ℝ} (hx_nonneg : 𝟘 ≤ x) → ‖ x ^ y ‖ ≡ ‖ x ‖ ^ y
-  unfolding norm
-  norm-rpow_of_nonneg hx_nonneg = abs-rpow_of_nonneg hx_nonneg
-
-  pub rpow-add : {x : ℝ} (hx : 𝟘 < x) (y z : ℝ) → x ^ (y + z) ≡ x ^ y * x ^ z
-  rpow-add hx y z = simp (rpow_def_of_pos hx, mul-add {R = ℝ} _, exp-add)
-
-  pub rpow-add' : {x y z : ℝ} (hx : 𝟘 ≤ x) (h : y + z ≢ 𝟘) → x ^ (y + z) ≡ x ^ y * x ^ z
-  rpow-add' {y} {z} hx h =
-      or_elim (eq-or-lt_of_le hx)
-        (λ e.
-          rw (← e, zero-rpow h)
-            (zero-eq-mul.1 (
-              by_em (y ≡ 𝟘) (λ hy. or_inr (zero-rpow λ hz. h (rw (hy, hz, zero-add 𝟘) refl)))
-                λ ny. or_inl (zero-rpow ny))))
-        λ pos. rpow-add pos y z
-
-  -- Variant of `rpow-add'` that avoids having to prove `y + z ≡ w` twice.
-  pub rpow_of_add-eq :
-      {w x y z : ℝ} (hx : 𝟘 ≤ x) (hw : w ≢ 𝟘) (h : y + z ≡ w) → x ^ w ≡ x ^ y * x ^ z
-  rpow_of_add-eq hx hw h = rw (← h) (rpow-add' hx (rw h hw))
-
-  pub rpow-add_of_nonneg :
-      {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hz : 𝟘 ≤ z) → x ^ (y + z) ≡ x ^ y * x ^ z
-  rpow-add_of_nonneg {x} {z} hx hy hz =
-      or_elim (eq-or-lt_of_le hy) (λ e. rw (← e, zero-add z, rpow-zero x, one-mul (x ^ z)))
-        λ hy'. rpow-add' hx (ne_of_gt (add-pos_of_pos_of_nonneg hy' hz))
-
-  -- For `𝟘 ≤ x`, the only problematic case in the equality `x ^ y * x ^ z ≡ x ^ (y + z)` is for
-  -- `x ≡ 𝟘` and `y + z ≡ 𝟘`, where the right-hand side is `𝟙` while the left-hand side can vanish.
-  -- The inequality is always true, though, and given in this lemma.
-  pub le-rpow-add : {x : ℝ} (hx : 𝟘 ≤ x) (y z : ℝ) → x ^ y * x ^ z ≤ x ^ (y + z)
-  le-rpow-add hx y z =
-      or_elim (le_iff_eq-or-lt.0 hx)
-        (λ H.
-          by_em (y + z ≡ 𝟘)
-            (λ h.
-              rw (← H, h, rpow-zero)
-                (_
-                  ≤≡⟨ mul-le-mul (zero-rpow-le-one y) (zero-rpow-le-one z) (zero-rpow_nonneg z)
-                      (by_numbers (over_field ℝ) (reify terms) tt) ⟩
-                    𝟙 * 𝟙
-                  ≡⟨ by_ring (reify terms) tt ⟩ 𝟙ℝ ∎))
-            λ h. rw (← H, rpow-add' (Std.le_refl 𝟘) h) (Std.le_refl _))
-        λ pos. rw (rpow-add pos) (Std.le_refl _)
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {a : ℝ} where
-    pub rpow-sum_of_pos : (ha : 𝟘 < a) (f : ι → ℝ) (s : Finset ι) → a ^ ∑∈ s f ≡ ∏∈ s λ x. a ^ f x
-    rpow-sum_of_pos ha f s = out_eq (
-        Finset.cons_induction {motive = λ t. El (a ^ ∑∈ t f ≡ᵖ ∏∈ t λ x. a ^ f x)}
-          (in_eq (rw (Finset.sum-empty, Finset.prod-empty, rpow-zero a)))
-          (λ i t hi ih.
-            in_eq
-              (rw (Finset.sum-cons hi, Finset.prod-cons hi, rpow-add ha (f i) (∑∈ t f), out_eq ih)))
-          s)
-
-    pub rpow-sum_of_nonneg : (ha : 𝟘 ≤ a) {s : Finset ι} {f : ι → ℝ} (h : (x : ι) → x ∈ s → 𝟘 ≤ f x)
-        → a ^ ∑∈ s f ≡ ∏∈ s λ x. a ^ f x
-    rpow-sum_of_nonneg ha {s} {f} h =
-        Finset.cons_induction
-          {motive = λ s. ((x : ι) → x ∈ s → 𝟘 ≤ f x) → a ^ ∑∈ s f ≡ ∏∈ s λ x. a ^ f x}
-          (λ _. rw (Finset.sum-empty, Finset.prod-empty, rpow-zero a))
-          (λ _ _ hi ihs h.
-            let g = (Finset.forall_mem-cons hi _).0 h in
-            rw (Finset.sum-cons hi, Finset.prod-cons hi, ← ihs g.1,
-              rpow-add_of_nonneg ha g.0 (Finset.sum_nonneg g.1)))
-          s h
-
-  -- See also `Real.rpow-neg` for a version with `(x ^ y) ⁻¹` in the RHS.
-  pub rpow-neg-eq-inv-rpow : (x y : ℝ) → x ^ (- y) ≡ x ⁻¹ ^ y
-  unfolding rpow
-  rpow-neg-eq-inv-rpow x y = simp (Complex.of_real-neg, Complex.cpow-neg, Complex.inv-re,
-      Complex.of_real-inv, Complex.inv-cpow-eq-ite, Complex.conj-of_real,
-      map-inv₀ {G₀ = ℂ} {G₀' = ℂ} {F = ℂ →+* ℂ} _,
-      apply_ite (λ s. s.re) (Complex.arg (↑ℂ x) ≡ᵖ π) ((⟦ conj ℂ ⟧ (↑ℂ x ^ ↑ℂ y)) ⁻¹)
-        ((↑ℂ x ^ ↑ℂ y) ⁻¹),
-      Complex.conj-re, Complex.norm_sq-conj, ite_self {α = ℝ})
-
-  -- See also `rpow-neg-eq-inv-rpow` for a version with `x ⁻¹ ^ y` in the RHS.
-  pub rpow-neg : {x : ℝ} (hx : 𝟘 ≤ x) (y : ℝ) → x ^ (- y) ≡ (x ^ y) ⁻¹
-  rpow-neg {x} hx y =
-      rw (rpow_def_of_nonneg hx (- y), rpow_def_of_nonneg hx y)
-        (by_em (x ≡ 𝟘)
-          (λ h.
-            rw (ite-eq_left (in_eq h), ite-eq_left (in_eq h))
-              (by_em (y ≡ 𝟘)
-                (λ h2. rw (ite-eq_left (in_eq (neg-eq-zero.1 h2)), ite-eq_left (in_eq h2), inv-one))
-                λ h2. rw (ite-eq_right λ a. h2 (neg-eq-zero.0 (out_eq a)),
-                  ite-eq_right λ a. h2 (out_eq a), inv-zero)))
-          λ h.
-            rw (ite-eq_right λ a. h (out_eq a), ite-eq_right λ a. h (out_eq a), mul-neg _, exp-neg))
-
-  pub rpow-sub : {x : ℝ} (hx : 𝟘 < x) (y z : ℝ) → x ^ (y - z) ≡ x ^ y / x ^ z
-  rpow-sub {x} hx y z = rw (sub-eq-add-neg y z, rpow-add hx y (- z), rpow-neg (le_of_lt hx) z,
-      div-eq-mul-inv (x ^ y) (x ^ z))
-
-  pub rpow-sub' : {x : ℝ} (hx : 𝟘 ≤ x) {y z : ℝ} (h : y - z ≢ 𝟘) → x ^ (y - z) ≡ x ^ y / x ^ z
-  rpow-sub' {x} hx {y} {z} h =
-      let h' = rw (sub-eq-add-neg y z) at h in
-      rw (sub-eq-add-neg y z, rpow-add' hx h', rpow-neg hx z, div-eq-mul-inv (x ^ y) (x ^ z))
-
-pub from Real use has_pow as Real-has_pow
-
-pub mod HasCompactSupport where
-  pub rpow-const {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {f : α → ℝ} (hf : HasCompactSupport f)
-      {r : ℝ} (hr : r ≢ 𝟘)
-      → HasCompactSupport λ (x : α). f x ^ r
-  rpow-const hf {r} hr = comp_left {g = λ t. t ^ r} hf (Real.zero-rpow hr)
-
--- ## Comparing real and complex powers
-
-pub mod Complex where
-  pub of_real-cpow : {x : ℝ} (hx : 𝟘 ≤ x) (y : ℝ) → ↑ℂ (x ^ y) ≡ ↑ℂ x ^ ↑ℂ y
-  of_real-cpow {x} hx y =
-      by_em (x ≡ 𝟘)
-        (λ h.
-          by_em (y ≡ 𝟘)
-            (λ k. rw (Real.rpow_def_of_nonneg hx y, cpow_def, ite-eq_left (enc h),
-              ite-eq_left (enc k), ite-eq_left (enc (of_real-eq-zero.1 h)),
-              ite-eq_left (enc (of_real-eq-zero.1 k))))
-            λ k. rw (Real.rpow_def_of_nonneg hx y, cpow_def, ite-eq_left (enc h),
-              ite-eq_right λ q. k (dec q), ite-eq_left (enc (of_real-eq-zero.1 h)),
-              ite-eq_right λ q. k (of_real-eq-zero.0 (dec q))))
-        λ h. rw (Real.rpow_def_of_nonneg hx y, cpow_def, ite-eq_right λ q. h (dec q),
-          ite-eq_right λ q. h (of_real-eq-zero.0 (dec q)), of_real-exp (Real.log x * y),
-          of_real-mul (Real.log x) y, of_real-log hx)
-
-  pub of_real-cpow_of_nonpos :
-      {x : ℝ} (hx : x ≤ 𝟘) (y : ℂ) → ↑ℂ x ^ y ≡ (- ↑ℂ x) ^ y * exp (↑ℂ π * I * y)
-  unfolding log
-  of_real-cpow_of_nonpos {x} hx y =
-      or_elim (eq-or-lt_of_le hx)
-        (λ h. rw h (
-          or_elim (eq-or-ne y 𝟘)
-            (λ h. rw (h, cpow-zero 𝟘, neg-zero {G = ℂ}, cpow-zero, mul-zero {M₀ = ℂ} _, exp-zero,
-              mul-one {M = ℂ} 𝟙))
-            λ hy. simp (the (neg-zero {G = ℂ}), zero-cpow hy, zero-mul {M₀ = ℂ} _)))
-        λ hlt.
-          let hne = of_real-ne-zero.1 (ne_of_lt hlt) in
-          rw (cpow_def_of_ne-zero hne y, cpow_def_of_ne-zero (neg-ne-zero.1 hne), ← exp-add,
-            ← add-mul {R = ℂ} _, lg (↑ℂ x), lg, norm-neg (↑ℂ x), arg-of_real_of_neg hlt,
-            ← of_real-neg, arg-of_real_of_nonneg (neg_nonneg.1 hx), zero-mul I, add-zero {M = ℂ} _)
+  -- Recursion formula for the coefficients of the hypergeometric series.
+  --
+  -- This is mainly used to calculate the convergence radius.
+  pub regularized_hg_fun_coeff-add-one :
+      {a b : Multiset ℂ} {n : ℕ} (hb : (k : ℂ) → k ∈ b → k ≢ - ℕ↑ n)
+      → regularized_hg_fun_coeff a b (n + 1)
+        ≡ regularized_hg_fun_coeff a b n
+          * (Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
+              / (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙)))
+  unfolding regularized_hg_fun_coeff
+  regularized_hg_fun_coeff-add-one {a} {b} {n} hb =
+      ap₂ (λ p q. p / q)
+        (ap Multiset.prod (
+            Multiset.map_congr refl λ x _.
+              ap (Polynomial.eval x) (asc_pochhammer-succ_right ℂ n)
+              ∙ Polynomial.eval-mul
+              ∙ ap (Polynomial.eval x (asc_pochhammer ℂ n) *◌)
+                  (Polynomial.eval-add ∙ ap₂ ◌+◌ Polynomial.eval-X Polynomial.eval-nat_cast))
+          ∙ Multiset.prod-map-mul)
+        (ap₂ ◌*◌
+          (ap Nat.cast (Nat.factorial-succ n) ∙ Nat.cast-mul (n + 1) (n !) ∙ ap (◌* ℕ↑ (n !)) c)
+          (ap Multiset.prod (
+              Multiset.map_congr refl λ x hx.
+                ap (λ y. gamma (x + y)) c
+                ∙ ap gamma (sym (add_assoc x (ℕ↑ n) 𝟙))
+                ∙ gamma-add-one (x + ℕ↑ n) (λ e. hb x hx (eq-neg_of_add-eq-zero_left e))
+                ∙ mul_comm ⦃cmG = CommSemigroup.to_comm_magma ⦃i = CommMonoid.to_comm_semigroup⦄⦄
+                    (x + ℕ↑ n) (gamma (x + ℕ↑ n)))
+            ∙ Multiset.prod-map-mul))
+      ∙ ap
+          (λ y.
+            Multiset.prod (Multiset.map (λ x. Polynomial.eval x (asc_pochhammer ℂ n)) a)
+            * Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
+            / y)
+          r
+      ∙ sym (div-mul-div_comm _ _ _ _)
     where
-      lg : (z : ℂ) → log z ≡ ↑ℂ (Real.log ‖ z ‖) + ↑ℂ (arg z) * I
-      lg z = refl
+      c : ℕ↑ {R = ℂ} (n + 1) ≡ ℕ↑ n + 𝟙
+      c = Nat.cast-add n 1 ∙ ap (ℕ↑ n +◌) Nat.cast-one
 
-  mod _ (x : ℂ) (y : ℝ) where
-    pub cpow-of_real :
-        x ^ ↑ℂ y ≡ ↑ℂ (‖ x ‖ ^ y) * (↑ℂ (Real.cos (arg x * y)) + ↑ℂ (Real.sin (arg x * y)) * I)
-    cpow-of_real =
-        or_elim (eq-or-ne x 𝟘)
-          (λ h.
-            let n0 : ‖ x ‖ ≡ 𝟘 = ap (λ z. ‖ z ‖) h ∙ norm-zero {E = ℂ} in
-            let a0 : arg x ≡ 𝟘 = ap arg h ∙ arg-zero in
-            let o : ↑ℂ 𝟙 ≡ 𝟙 = refl in
-            rw (n0, a0, zero-mul y, Real.cos-zero, Real.sin-zero, of_real-zero, zero-mul I,
-                add-zero (↑ℂ 𝟙), o, mul-one (↑ℂ (𝟘 ^ y)), of_real-cpow le_rfl y, of_real-zero, h)
-              refl)
-          λ hx. rw (cpow_def_of_ne-zero hx, exp-eq-exp-re-mul-sin-add-cos, mul_comm (log x) (↑ℂ y),
-            re-of_real-mul y (log x), im-of_real-mul y (log x), log-re x, log-im x,
-            mul_comm y (Real.log ‖ x ‖), mul_comm y (arg x), ← of_real-exp (Real.log ‖ x ‖ * y),
-            Real.exp-mul (Real.log ‖ x ‖) y, Real.exp-log (norm-pos_iff.1 hx),
-            of_real-cos (arg x * y), of_real-sin (arg x * y))
+      r :
+          (ℕ↑ n + 𝟙)
+            * ℕ↑ (n !)
+            * (Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b)
+                * Multiset.prod (Multiset.map (◌+ ℕ↑ n) b))
+          ≡ ℕ↑ (n !)
+            * Multiset.prod (Multiset.map (λ x. gamma (x + ℕ↑ n)) b)
+            * (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙))
+      r = by_ring (reify terms) tt
 
-    pub cpow-of_real-re : (x ^ ↑ℂ y).re ≡ ‖ x ‖ ^ y * Real.cos (arg x * y)
-    unfolding I add
-    cpow-of_real-re = rw (cpow-of_real, mul-re, zero-mul {M₀ = ℝ}, sub-zero {G = ℝ}, mul-re,
-        mul-zero {M₀ = ℝ}, zero-mul {M₀ = ℝ}, sub_self {G = ℝ}, add-zero {M = ℝ})
+  -- Recursion formula for the coefficients of the hypergeometric series.
+  --
+  -- This is mainly used to calculate the convergence radius.
+  pub regularized_hg_fun_coeff-add-one-div_self :
+      {a b : Multiset ℂ} {n : ℕ} (h : regularized_hg_fun_coeff a b n ≢ 𝟘)
+      → regularized_hg_fun_coeff a b (n + 1) / regularized_hg_fun_coeff a b n
+        ≡ Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
+          / (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙))
+  regularized_hg_fun_coeff-add-one-div_self {a} {b} {n} h =
+      by_em ((k : ℂ) → k ∈ b → k ≢ - ℕ↑ n)
+        (λ hb.
+          rw (regularized_hg_fun_coeff-add-one hb)
+            (mul-div_cancel_left₀ ⦃mdcM₀ = GroupWithZero.to_mul_div_cancel_class⦄ _ h))
+        λ nb. absurd (
+          nb λ k hk e.
+            h (
+              regularized_hg_fun_coeff-eq-zero_right a b n 0
+                (rw (Nat.cast-zero, sub-zero, ← e) hk)))
 
-    pub cpow-of_real-im : (x ^ ↑ℂ y).im ≡ ‖ x ‖ ^ y * Real.sin (arg x * y)
-    unfolding I add
-    cpow-of_real-im = rw (cpow-of_real, mul-im, zero-mul {M₀ = ℝ}, add-zero {M = ℝ}, mul-im,
-        mul-one {M = ℝ}, zero-mul {M₀ = ℝ}, add-zero {M = ℝ}, zero-add {M = ℝ})
+  pub regularized_hg_fun_coeff-zero-neg-Nat-add-one : (n i : ℕ)
+      → regularized_hg_fun_coeff 𝟘 ｛ - ℕ↑ n + 𝟙ℂ ｝ (i + n)
+        ≡ regularized_hg_fun_coeff 𝟘 ｛ ℕ↑ n + 𝟙ℂ ｝ i
+  unfolding regularized_hg_fun_coeff List.foldr Multiset.cons Multiset.foldr Multiset.map
+      Multiset.prod Multiset.zero
+  regularized_hg_fun_coeff-zero-neg-Nat-add-one n i =
+      let e1 : - ℕ↑ {R = ℂ} n + 𝟙 + ℕ↑ (i + n) ≡ ℕ↑ i + 𝟙 =
+        rw (Nat.cast-add i n) (by_ring (reify terms) tt) in
+      let e2 : ℕ↑ {R = ℂ} n + 𝟙 + ℕ↑ i ≡ ℕ↑ (i + n) + 𝟙 =
+        rw (Nat.cast-add i n) (by_ring (reify terms) tt) in
+      rw (e1, e2, gamma-Nat-eq-factorial i, gamma-Nat-eq-factorial (i + n))
+        (by_field (reify terms) tt)
 
-  pub norm-cpow_of_ne-zero :
-      {z : ℂ} (hz : z ≢ 𝟘) (w : ℂ) → ‖ z ^ w ‖ ≡ ‖ z ‖ ^ w.re / Real.exp (arg z * w.im)
-  norm-cpow_of_ne-zero hz w = rw (cpow_def_of_ne-zero hz w, norm-exp, mul-re, log-re, log-im,
-      Real.exp-sub, Real.rpow_def_of_pos (norm-pos_iff.1 hz))
-
-  pub norm-cpow_of_imp :
-      {z w : ℂ} (h : z ≡ 𝟘 → w.re ≡ 𝟘 → w ≡ 𝟘) → ‖ z ^ w ‖ ≡ ‖ z ‖ ^ w.re / Real.exp (arg z * w.im)
-  norm-cpow_of_imp {z} {w} h =
-      by_em (z ≡ 𝟘)
-        (λ hz.
-          by_em (w.re ≡ 𝟘)
-            (λ hr. rw (hz, hr, h hz hr, cpow-zero, norm-one {α = ℂ}, Real.rpow-zero, arg-zero,
-              zero-mul {M₀ = ℝ}, Real.exp-zero, div-one {G = ℝ}))
-            λ hr. rw (hz, norm-zero {E = ℂ}, Real.zero-rpow hr, zero-div {G₀ = ℝ},
-              zero-cpow (ne_of_apply_ne (λ v. v.re) hr), norm-zero {E = ℂ}))
-        λ hz. norm-cpow_of_ne-zero hz w
-
-  pub norm-cpow-le : (z w : ℂ) → ‖ z ^ w ‖ ≤ ‖ z ‖ ^ w.re / Real.exp (arg z * w.im)
-  norm-cpow-le z w =
-      by_em (z ≡ 𝟘)
-        (λ hz.
-          by_em (w.re ≡ 𝟘)
-            (λ hr.
-              by_em (w ≡ 𝟘) (λ hw. le_of_eq (norm-cpow_of_imp λ _ _. hw))
-                λ hw.
-                  rw (hz, zero-cpow hw, norm-zero {E = ℂ}, hr, Real.rpow-zero, arg-zero,
-                      zero-mul {M₀ = ℝ}, Real.exp-zero, div-one {G = ℝ})
-                    zero-le-one)
-            λ hr. le_of_eq (norm-cpow_of_imp λ _ e. absurd (hr e)))
-        λ hz. le_of_eq (norm-cpow_of_imp λ e. absurd (hz e))
-
-  pub norm-cpow_real : (x : ℂ) (y : ℝ) → ‖ x ^ ↑ℂ y ‖ ≡ ‖ x ‖ ^ y
-  norm-cpow_real x y = rw (norm-cpow_of_imp λ _ h. of_real-eq-zero.1 h, mul-zero (arg x),
-      Real.exp-zero, div-one {G = ℝ})
-
-  pub norm-cpow-inv_nat : (x : ℂ) (n : ℕ) → ‖ x ^ (ℕ↑ {R = ℂ} n) ⁻¹ ‖ ≡ ‖ x ‖ ^ (ℕ↑ {R = ℝ} n) ⁻¹
-  norm-cpow-inv_nat x n = rw (← norm-cpow_real, of_real-inv (ℕ↑ n))
-
-  pub norm-cpow-eq-rpow-re_of_pos : {x : ℝ} (hx : 𝟘 < x) (y : ℂ) → ‖ ↑ℂ x ^ y ‖ ≡ x ^ y.re
-  norm-cpow-eq-rpow-re_of_pos hx y = rw (norm-cpow_of_ne-zero (of_real-ne-zero.1 (ne_of_gt hx)) y,
-      arg-of_real_of_nonneg (le_of_lt hx), zero-mul y.im, Real.exp-zero, div-one {G = ℝ},
-      norm_of_nonneg (le_of_lt hx))
-
-  pub norm-cpow-eq-rpow-re_of_nonneg :
-      {x : ℝ} (hx : 𝟘 ≤ x) {y : ℂ} (hy : y.re ≢ 𝟘) → ‖ ↑ℂ x ^ y ‖ ≡ x ^ y.re
-  norm-cpow-eq-rpow-re_of_nonneg hx {y} hy = rw (norm-cpow_of_imp λ _ e. absurd (hy e),
-      arg-of_real_of_nonneg hx, zero-mul y.im, Real.exp-zero, div-one {G = ℝ}, norm_of_nonneg hx)
-
-  pub norm-of_real-cpow_eventually_eq-at_top :
-      (c : ℂ) → (λ (t : ℝ). ‖ ↑ℂ t ^ c ‖) =ᶠ⟨ at_top ⟩ (◌^ c.re)
-  unfolding EventuallyEqᵖ
-  norm-of_real-cpow_eventually_eq-at_top c =
-      Eventually.mono (Eventually.gt-at_top 𝟘ℝ) λ _ ht. in_eq (norm-cpow-eq-rpow-re_of_pos ht c)
-
-  pub norm-nat_cast-cpow_of_re-ne-zero :
-      (n : ℕ) {s : ℂ} (hs : s.re ≢ 𝟘) → ‖ ℕ↑ {R = ℂ} n ^ s ‖ ≡ ℕ↑ n ^ s.re
-  norm-nat_cast-cpow_of_re-ne-zero n hs =
-      rw (← of_real-nat_cast n, norm-cpow-eq-rpow-re_of_nonneg (Nat.cast_nonneg n) hs)
-
-  mod _ {n : ℕ} (hn : 0 < n) (s : ℂ) where
-    pub norm-nat_cast-cpow_of_pos : ‖ ℕ↑ {R = ℂ} n ^ s ‖ ≡ ℕ↑ n ^ s.re
-    norm-nat_cast-cpow_of_pos =
-        rw (← of_real-nat_cast n, norm-cpow-eq-rpow-re_of_pos (Nat.cast-pos.1 hn) s)
-
-    pub norm-nat_cast-cpow-pos_of_pos : 𝟘 < ‖ ℕ↑ {R = ℂ} n ^ s ‖
-    norm-nat_cast-cpow-pos_of_pos =
-        rw norm-nat_cast-cpow_of_pos (Real.rpow-pos_of_pos (Nat.cast-pos.1 hn) _)
-
-  pub cpow-mul-of_real_nonneg :
-      {x : ℝ} (hx : 𝟘 ≤ x) (y : ℝ) (z : ℂ) → ↑ℂ x ^ (↑ℂ y * z) ≡ ↑ℂ (x ^ y) ^ z
-  cpow-mul-of_real_nonneg hx y z =
+  Multiset-prod-eq-pow-mul-Multiset-prod : {n : ℕ} (a : Multiset ℂ) (hn : n ≢ 0)
+      → Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
+        ≡ ℕ↑ n ^ Multiset.card a * Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
+  Multiset-prod-eq-pow-mul-Multiset-prod {n} a hn =
       rw
-        (cpow-mul _
-            (rw (← of_real-log hx, ← of_real-mul, of_real-im)
-              (linarith (over_field ℝ ⨾ Real.pi-pos) (reify terms) found tt))
-            (rw (← of_real-log hx, ← of_real-mul, of_real-im) (le_of_lt Real.pi-pos)),
-          of_real-cpow hx y)
-
--- ## Further algebraic properties of `rpow`
-
-pub mod Real where
-  pub rpow-mul : {x : ℝ} (hx : 𝟘 ≤ x) (y z : ℝ) → x ^ (y * z) ≡ (x ^ y) ^ z
-  rpow-mul hx y z = Complex.of_real_inj.0 (
-      rw (Complex.of_real-cpow (rpow_nonneg hx y) z, Complex.of_real-cpow hx (y * z),
-        Complex.of_real-mul y z,
-        Complex.cpow-mul _
-          (rw (← Complex.of_real-log hx, ← Complex.of_real-mul, Complex.of_real-im)
-            (linarith (over_field ℝ ⨾ pi-pos) (reify terms) found tt))
-          (rw (← Complex.of_real-log hx, ← Complex.of_real-mul, Complex.of_real-im)
-            (le_of_lt pi-pos)),
-        Complex.of_real-cpow hx y))
-
-  mod _ {x : ℝ} (hx : 𝟘 ≤ x) (y : ℝ) where
-    pub rpow-pow_comm : (n : ℕ) → (x ^ y) ^ n ≡ (x ^ n) ^ y
-    rpow-pow_comm n =
-        sym (rpow-nat_cast (x ^ y) n)
-        ∙ sym (rpow-mul hx y (ℕ↑ n))
-        ∙ ap (λ w. x ^ w) (mul_comm y (ℕ↑ n))
-        ∙ rpow-mul hx (ℕ↑ n) y
-        ∙ ap (λ w. w ^ y) (rpow-nat_cast x n)
-
-    pub rpow-zpow_comm : (n : ℤ) → (x ^ y) ^ n ≡ (x ^ n) ^ y
-    rpow-zpow_comm n =
-        sym (rpow-int_cast (x ^ y) n)
-        ∙ sym (rpow-mul hx y (ℤ↑ n))
-        ∙ ap (λ w. x ^ w) (mul_comm y (ℤ↑ n))
-        ∙ rpow-mul hx (ℤ↑ n) y
-        ∙ ap (λ w. w ^ y) (rpow-int_cast x n)
-
-  mod _ {x : ℝ} (hx : x ≢ 𝟘) (y : ℝ) where
-    pub rpow-add-int_cast : (n : ℤ) → x ^ (y + ℤ↑ n) ≡ x ^ y * x ^ n
-    rpow-add-int_cast n = rw (rpow_def x (y + ℤ↑ n), rpow_def x y, Complex.of_real-add y (ℤ↑ n),
-        Complex.of_real-int_cast n,
-        Complex.cpow-add (↑ℂ y) (ℤ↑ ⦃icR = _⦄ n) (Complex.of_real-ne-zero.1 hx),
-        Complex.cpow-int_cast (↑ℂ x) n, ← Complex.of_real-zpow x n,
-        mul_comm (↑ℂ x ^ ↑ℂ y) (↑ℂ (x ^ n)), Complex.re-of_real-mul,
-        mul_comm (x ^ n) (↑ℂ x ^ ↑ℂ y).re)
-
-    pub rpow-add-nat_cast : (n : ℕ) → x ^ (y + ℕ↑ n) ≡ x ^ y * x ^ n
-    rpow-add-nat_cast n = rw (Int.cast-nat_cast n, zpow-nat_cast x n) at (rpow-add-int_cast (ℕ↑ n))
-
-    pub rpow-sub-int_cast : (n : ℤ) → x ^ (y - ℤ↑ n) ≡ x ^ y / x ^ n
-    rpow-sub-int_cast n =
-        rw (sub-eq-add-neg {G = ℝ}, div-eq-mul-inv {G = ℝ}, ← Int.cast-neg n, ← zpow-neg x n)
-          (rpow-add-int_cast (- n))
-
-    pub rpow-sub-nat_cast : (n : ℕ) → x ^ (y - ℕ↑ n) ≡ x ^ y / x ^ n
-    rpow-sub-nat_cast n =
-        rw (Int.cast-nat_cast {R = ℝ} n, zpow-nat_cast x n) at (rpow-sub-int_cast (ℕ↑ n))
-
-  pub rpow-add-int_cast' :
-      {x y : ℝ} (hx : 𝟘 ≤ x) {n : ℤ} (h : y + ℤ↑ n ≢ 𝟘) → x ^ (y + ℤ↑ n) ≡ x ^ y * x ^ n
-  rpow-add-int_cast' {x} hx {n} h = rw (rpow-add' hx h, rpow-int_cast x n)
-
-  pub rpow-add-nat_cast' :
-      {x y : ℝ} {n : ℕ} (hx : 𝟘 ≤ x) (h : y + ℕ↑ n ≢ 𝟘) → x ^ (y + ℕ↑ n) ≡ x ^ y * x ^ n
-  rpow-add-nat_cast' {x} {n} hx h = rw (rpow-add' hx h, rpow-nat_cast x n)
-
-  pub rpow-sub-int_cast' :
-      {x y : ℝ} (hx : 𝟘 ≤ x) {n : ℤ} (h : y - ℤ↑ n ≢ 𝟘) → x ^ (y - ℤ↑ n) ≡ x ^ y / x ^ n
-  rpow-sub-int_cast' {x} hx {n} h = rw (rpow-sub' hx h, rpow-int_cast x n)
-
-  pub rpow-sub-nat_cast' :
-      {x y : ℝ} {n : ℕ} (hx : 𝟘 ≤ x) (h : y - ℕ↑ n ≢ 𝟘) → x ^ (y - ℕ↑ n) ≡ x ^ y / x ^ n
-  rpow-sub-nat_cast' {x} {n} hx h = rw (rpow-sub' hx h, rpow-nat_cast x n)
-
-  mod _ {x : ℝ} (hx : x ≢ 𝟘) (y : ℝ) where
-    pub rpow-add-one : x ^ (y + 𝟙) ≡ x ^ y * x
-    rpow-add-one = rw (Nat.cast-one, pow-one x) at (rpow-add-nat_cast hx y 1)
-
-    pub rpow-sub-one : x ^ (y - 𝟙) ≡ x ^ y / x
-    rpow-sub-one = rw (Nat.cast-one {R = ℝ}, pow-one x) at (rpow-sub-nat_cast hx y 1)
-
-  mod _ {x y : ℝ} (hx : 𝟘 ≤ x) where
-    pub rpow-add-one' : (h : y + 𝟙 ≢ 𝟘) → x ^ (y + 𝟙) ≡ x ^ y * x
-    rpow-add-one' h = rw (rpow-add' hx h, rpow-one)
-
-    pub rpow-one-add' : (h : 𝟙 + y ≢ 𝟘) → x ^ (𝟙 + y) ≡ x * x ^ y
-    rpow-one-add' h = rw (rpow-add' hx h, rpow-one)
-
-    pub rpow-sub-one' : (h : y - 𝟙 ≢ 𝟘) → x ^ (y - 𝟙) ≡ x ^ y / x
-    rpow-sub-one' h = rw (rpow-sub' hx h, rpow-one)
-
-    pub rpow-one-sub' : (h : 𝟙 - y ≢ 𝟘) → x ^ (𝟙 - y) ≡ x / x ^ y
-    rpow-one-sub' h = rw (rpow-sub' hx h, rpow-one x)
-
-  pub rpow-two : (x : ℝ) → x ^ℝ # 2 ≡ x ^ₙ 2
-  rpow-two x = rpow-of_nat _ _
-
-  pub rpow-neg-one : (x : ℝ) → x ^ℝ (- 𝟙) ≡ x ⁻¹
-  rpow-neg-one x = rw (rpow-neg-eq-inv-rpow, rpow-one)
-
-  pub mul-rpow : {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) → (x * y) ^ z ≡ x ^ z * y ^ z
-  mul-rpow {x} {y} {z} hx hy = rw (rpow_def_of_nonneg (mul_nonneg hx hy) z) (
-      by_em (x * y ≡ 𝟘)
-        (λ nz. rw (ite-eq_left (in_eq nz)) (
-          by_em (z ≡ 𝟘)
-            (λ h. rw (ite-eq_left (in_eq h), h, rpow-zero x, rpow-zero, mul-one {M = ℝ} 𝟙))
-            λ h. rw (ite-eq_right λ a. h (dec a)) (
-              simp (zero-eq-mul, rpow-eq-zero hx h, rpow-eq-zero hy h, ∨_congr)
-                (simp mul-eq-zero at nz))))
-        λ nz.
-          let n = simp (mul-ne-zero_iff {M₀ = ℝ} {a = _}) at nz in
-          rw (ite-eq_right {c = x * y ≡ᵖ 𝟘} (λ a. nz (dec a)) {t = if z ≡ᵖ 𝟘 then 𝟙 else 𝟘},
-            log-mul n.0 n.1, add-mul {R = ℝ} _, exp-add, rpow_def_of_pos (lt_of_le_of_ne' hx n.0) z,
-            rpow_def_of_pos (lt_of_le_of_ne' hy n.1)))
-
-  pub inv-rpow : {x : ℝ} (hx : 𝟘 ≤ x) (y : ℝ) → x ⁻¹ ^ y ≡ (x ^ y) ⁻¹
-  inv-rpow {x} hx y = rw (← rpow-neg-eq-inv-rpow x y, rpow-neg hx y)
-
-  pub div-rpow : {x y : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (z : ℝ) → (x / y) ^ z ≡ x ^ z / y ^ z
-  div-rpow hx hy z = simp (div-eq-mul-inv {G = ℝ} _, mul-rpow hx (inv_nonneg.1 hy), inv-rpow hy)
-
-  pub log-rpow : {x : ℝ} (hx : 𝟘 < x) (y : ℝ) → log (x ^ y) ≡ y * log x
-  unfolding Injectiveᵖ
-  log-rpow {x} hx y = out_eq (
-      exp-Injective
-      ⬝ log (x ^ y)
-      ⬝ (y * log x)
-      ⬝ in_eq (rw (exp-log (rpow-pos_of_pos hx y), mul_comm y (log x), rpow_def_of_pos hx y)))
-
-  pub mul-log-eq-log_iff : {x y z : ℝ} (hx : 𝟘 < x) (hz : 𝟘 < z) → y * log x ≡ log z ↔ x ^ y ≡ z
-  unfolding InjOnᵖ Set Set.Ioi ◌∈ᵖ◌
-  mul-log-eq-log_iff {y} hx hz =
-      (λ h. out_eq (log-InjOn-pos ⬝ _ ⬝ rpow-pos_of_pos hx y ⬝ _ ⬝ hz ⬝ in_eq (log-rpow hx y ∙ h)),
-        λ h. rw (← h, log-rpow hx))
-
-  mod _ {x y : ℝ} (hx : 𝟘 ≤ x) (hy : y ≢ 𝟘) where
-    pub rpow-rpow-inv : (x ^ y) ^ y ⁻¹ ≡ x
-    rpow-rpow-inv = rw (← rpow-mul hx y (y ⁻¹), mul-inv_cancel₀ hy, rpow-one x)
-
-    pub rpow-inv-rpow : (x ^ y ⁻¹) ^ y ≡ x
-    rpow-inv-rpow = rw (← rpow-mul hx (y ⁻¹) y, inv-mul_cancel₀ hy, rpow-one x)
-
-  mod _ {x : ℝ} {n : ℕ} (hx : 𝟘 ≤ x) (hn : n ≢ 0) where
-    pub pow-rpow-inv-nat_cast : (x ^ n) ^ (ℕ↑ {R = ℝ} n) ⁻¹ ≡ x
-    pow-rpow-inv-nat_cast =
-        let hn0 : ℕ↑ {R = ℝ} n ≢ 𝟘 = Nat.cast-ne-zero.1 hn in
-        rw (← rpow-nat_cast x n, ← rpow-mul hx (ℕ↑ n) (ℕ↑ n ⁻¹), mul-inv_cancel₀ hn0, rpow-one x)
-
-    pub rpow-inv-nat_cast-pow : (x ^ (ℕ↑ {R = ℝ} n) ⁻¹) ^ n ≡ x
-    rpow-inv-nat_cast-pow =
-        let hn0 : ℕ↑ {R = ℝ} n ≢ 𝟘 = Nat.cast-ne-zero.1 hn in
-        rw (← rpow-nat_cast (x ^ ℕ↑ n ⁻¹) n, ← rpow-mul hx (ℕ↑ n ⁻¹) (ℕ↑ n), inv-mul_cancel₀ hn0,
-          rpow-one x)
-
-  mod _ {x : ℝ} (hx : 𝟘 ≤ x) where
-    pub rpow-nat_cast-mul : (n : ℕ) (z : ℝ) → x ^ (ℕ↑ n * z) ≡ (x ^ n) ^ z
-    rpow-nat_cast-mul n z = rw (rpow-mul hx (ℕ↑ n) z, rpow-nat_cast x n)
-
-    pub rpow-mul-nat_cast : (y : ℝ) (n : ℕ) → x ^ (y * ℕ↑ n) ≡ (x ^ y) ^ n
-    rpow-mul-nat_cast y n = rw (rpow-mul hx y (ℕ↑ n), rpow-nat_cast (x ^ y) n)
-
-    pub rpow-int_cast-mul : (n : ℤ) (z : ℝ) → x ^ (ℤ↑ n * z) ≡ (x ^ n) ^ z
-    rpow-int_cast-mul n z = rw (rpow-mul hx, rpow-int_cast x n)
-
-    pub rpow-mul-int_cast : (y : ℝ) (n : ℤ) → x ^ (y * ℤ↑ n) ≡ (x ^ y) ^ n
-    rpow-mul-int_cast y n = rw (rpow-mul hx, rpow-int_cast)
-
-  -- Note: lemmas about `(∏∈ s λ i. f i ^ r)` such as `Real.finset_prod-rpow` are proved
-  -- in `mathlib.Analysis.SpecialFunctions.Pow.NnReal` instead.
-
-  -- ## Order and monotonicity
-
-  pub rpow-lt-rpow : {x y z : ℝ} (hx : 𝟘 ≤ x) (hxy : x < y) (hz : 𝟘 < z) → x ^ z < y ^ z
-  rpow-lt-rpow {z} hx hxy hz =
-      or_elim (le_iff_eq-or-lt.0 hx)
-        (λ e. rw (← e, zero-rpow (ne_of_gt hz)) (rpow-pos_of_pos (rw (← e) at hxy) z))
-        λ hx'.
-          rw (rpow_def_of_pos hx' z, rpow_def_of_pos (lt_trans hx' hxy) z)
-            (exp-lt-exp.1 (mul-lt-mul_of_pos_right (log-lt-log hx' hxy) hz))
-
-  pub StrictMonoOn-rpow-Ici_of_exponent-pos :
-      {r : ℝ} (hr : 𝟘 < r) → StrictMonoOn (λ (x : ℝ). x ^ r) (Set.Ici 𝟘)
-  unfolding Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌
-  StrictMonoOn-rpow-Ici_of_exponent-pos hr =
-      StrictMonoOn.fold λ a ha b _ hab. rpow-lt-rpow ha hab hr
-
-  pub rpow-le-rpow : {x y z : ℝ} (h : 𝟘 ≤ x) (h₁ : x ≤ y) (h₂ : 𝟘 ≤ z) → x ^ z ≤ y ^ z
-  rpow-le-rpow {x} {y} {z} h h₁ h₂ =
-      or_elim (eq-or-lt_of_le h₁) (λ e. rw (← e) (le_refl (x ^ z)))
-        λ h1.
-          or_elim (eq-or-lt_of_le h₂) (λ e. rw (← e, rpow-zero x, rpow-zero y) (le_refl 𝟙))
-            λ h2. le_of_lt (rpow-lt-rpow h h1 h2)
-
-  pub MonotoneOn-rpow-Ici_of_exponent_nonneg :
-      {r : ℝ} (hr : 𝟘 ≤ r) → MonotoneOn (λ (x : ℝ). x ^ r) (Set.Ici 𝟘)
-  unfolding Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌
-  MonotoneOn-rpow-Ici_of_exponent_nonneg hr = MonotoneOn.fold λ a ha b _ hab. rpow-le-rpow ha hab hr
-
-  pub rpow-lt-rpow_of_neg : {x y z : ℝ} (hx : 𝟘 < x) (hxy : x < y) (hz : z < 𝟘) → y ^ z < x ^ z
-  rpow-lt-rpow_of_neg {z} hx hxy hz =
-      let t = lt_trans hx hxy in
-      (inv-lt-inv₀ (rpow-pos_of_pos hx z) (rpow-pos_of_pos t z)).0 (
-        rw (← rpow-neg (le_of_lt hx) z, ← rpow-neg (le_of_lt t))
-          (rpow-lt-rpow (le_of_lt hx) hxy (
-            (neg-pos
-                ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-                  ⦃lcaN = AddLeftCancelSemigroup-to_is_left_cancel_add⦄⦄).1
-              hz)))
-
-  pub rpow-le-rpow_of_nonpos : {x y z : ℝ} (hx : 𝟘 < x) (hxy : x ≤ y) (hz : z ≤ 𝟘) → y ^ z ≤ x ^ z
-  rpow-le-rpow_of_nonpos {z} hx hxy hz =
-      let t = lt_of_lt_of_le hx hxy in
-      (inv-le-inv₀ (rpow-pos_of_pos hx z) (rpow-pos_of_pos t z)).0 (
-        rw (← rpow-neg (le_of_lt hx) z, ← rpow-neg (le_of_lt t))
-          (rpow-le-rpow (le_of_lt hx) hxy (neg_nonneg.1 hz)))
-
-  pub rpow-lt-rpow_iff : {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hz : 𝟘 < z) → x ^ z < y ^ z ↔ x < y
-  rpow-lt-rpow_iff hx hy hz =
-      (lt_imp_lt_of_le_imp_le λ h'. rpow-le-rpow hy h' (le_of_lt hz), λ h. rpow-lt-rpow hx h hz)
-
-  pub rpow-le-rpow_iff : {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hz : 𝟘 < z) → x ^ z ≤ y ^ z ↔ x ≤ y
-  rpow-le-rpow_iff hx hy hz = grind (rpow-lt-rpow_iff, le_iff_le_iff_lt_iff_lt)
-
-  pub rpow-lt-rpow_iff_of_neg :
-      {x y z : ℝ} (hx : 𝟘 < x) (hy : 𝟘 < y) (hz : z < 𝟘) → x ^ z < y ^ z ↔ y < x
-  rpow-lt-rpow_iff_of_neg hx hy hz =
-      (lt_imp_lt_of_le_imp_le λ h'. rpow-le-rpow_of_nonpos hx h' (le_of_lt hz),
-        λ h. rpow-lt-rpow_of_neg hy h hz)
-
-  pub rpow-le-rpow_iff_of_neg :
-      {x y z : ℝ} (hx : 𝟘 < x) (hy : 𝟘 < y) (hz : z < 𝟘) → x ^ z ≤ y ^ z ↔ y ≤ x
-  rpow-le-rpow_iff_of_neg hx hy hz = grind (rpow-lt-rpow_iff_of_neg, le_iff_le_iff_lt_iff_lt)
-
-  mod _ {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hz : 𝟘 < z) where
-    pub le-rpow-inv_iff_of_pos : x ≤ y ^ z ⁻¹ ↔ x ^ z ≤ y
-    le-rpow-inv_iff_of_pos =
-        Iff.symm
-          (rw (rpow-inv-rpow hy (ne_of_gt hz)) at (rpow-le-rpow_iff hx (rpow_nonneg hy (z ⁻¹)) hz))
-
-    pub rpow-inv-le_iff_of_pos : x ^ z ⁻¹ ≤ y ↔ x ≤ y ^ z
-    rpow-inv-le_iff_of_pos =
-        Iff.symm
-          (rw (rpow-inv-rpow hx (ne_of_gt hz)) at (rpow-le-rpow_iff (rpow_nonneg hx (z ⁻¹)) hy hz))
-
-  mod _ {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hz : 𝟘 < z) where
-    pub lt-rpow-inv_iff_of_pos : x < y ^ z ⁻¹ ↔ x ^ z < y
-    lt-rpow-inv_iff_of_pos = lt_iff_lt_of_le_iff_le (rpow-inv-le_iff_of_pos hy hx hz)
-
-    pub rpow-inv-lt_iff_of_pos : x ^ z ⁻¹ < y ↔ x < y ^ z
-    rpow-inv-lt_iff_of_pos = lt_iff_lt_of_le_iff_le (le-rpow-inv_iff_of_pos hy hx hz)
-
-  mod _ {x y z : ℝ} (hx : 𝟘 < x) (hy : 𝟘 < y) (hz : z < 𝟘) where
-    pub le-rpow-inv_iff_of_neg : x ≤ y ^ z ⁻¹ ↔ y ≤ x ^ z
-    le-rpow-inv_iff_of_neg = Iff.symm (
-        rw (rpow-inv-rpow (le_of_lt hy) (ne_of_lt hz)) at
-          (rpow-le-rpow_iff_of_neg (rpow-pos_of_pos hy (z ⁻¹)) hx hz))
-
-    pub lt-rpow-inv_iff_of_neg : x < y ^ z ⁻¹ ↔ y < x ^ z
-    lt-rpow-inv_iff_of_neg = Iff.symm (
-        rw (rpow-inv-rpow (le_of_lt hy) (ne_of_lt hz)) at
-          (rpow-lt-rpow_iff_of_neg (rpow-pos_of_pos hy (z ⁻¹)) hx hz))
-
-    pub rpow-inv-lt_iff_of_neg : x ^ z ⁻¹ < y ↔ y ^ z < x
-    rpow-inv-lt_iff_of_neg = Iff.symm (
-        rw (rpow-inv-rpow (le_of_lt hx) (ne_of_lt hz)) at
-          (rpow-lt-rpow_iff_of_neg hy (rpow-pos_of_pos hx (z ⁻¹)) hz))
-
-    pub rpow-inv-le_iff_of_neg : x ^ z ⁻¹ ≤ y ↔ y ^ z ≤ x
-    rpow-inv-le_iff_of_neg = Iff.symm (
-        rw (rpow-inv-rpow (le_of_lt hx) (ne_of_lt hz)) at
-          (rpow-le-rpow_iff_of_neg hy (rpow-pos_of_pos hx (z ⁻¹)) hz))
-
-  pub rpow-lt-rpow_of_exponent-lt : {x y z : ℝ} (hx : 𝟙 < x) (hyz : y < z) → x ^ y < x ^ z
-  rpow-lt-rpow_of_exponent-lt {y} hx hyz =
-      let instance i = NeZero.char_zero_one {M = ℝ} in
-      let p = lt_trans zero-lt-one hx in
-      rw (rpow_def_of_pos p y, rpow_def_of_pos p)
-        (exp-lt-exp.1 (mul-lt-mul_of_pos_left hyz (log-pos hx)))
-
-  pub rpow-le-rpow_of_exponent-le : {x y z : ℝ} (hx : 𝟙 ≤ x) (hyz : y ≤ z) → x ^ y ≤ x ^ z
-  rpow-le-rpow_of_exponent-le {x} {y} {z} hx hyz =
-      let xp : 𝟘 < x = lt_of_lt_of_le (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hx in
-      rw (rpow_def_of_pos xp y, rpow_def_of_pos xp z)
-        (exp-le-exp.1 (mul-le-mul_of_nonneg_left hyz (log_nonneg hx)))
-
-  pub StrictAntiOn-rpow-Ioi_of_exponent-neg :
-      {r : ℝ} (hr : r < 𝟘) → StrictAntiOn (λ (x : ℝ). x ^ r) (Set.Ioi 𝟘)
-  unfolding Set.Ioi Set.Unwrapᵖ ◌∈ᵖ◌
-  StrictAntiOn-rpow-Ioi_of_exponent-neg hr =
-      StrictAntiOn.fold λ a ha b hb hab. rpow-lt-rpow_of_neg ha hab hr
-
-  pub AntitoneOn-rpow-Ioi_of_exponent_nonpos :
-      {r : ℝ} (hr : r ≤ 𝟘) → AntitoneOn (λ (x : ℝ). x ^ r) (Set.Ioi 𝟘)
-  unfolding Set.Ioi Set.Unwrapᵖ ◌∈ᵖ◌
-  AntitoneOn-rpow-Ioi_of_exponent_nonpos hr =
-      AntitoneOn.fold λ a ha b hb hab. rpow-le-rpow_of_nonpos ha hab hr
-
-  pub rpow-le-rpow_left_iff : {x y z : ℝ} (hx : 𝟙 < x) → x ^ y ≤ x ^ z ↔ y ≤ z
-  rpow-le-rpow_left_iff {x} {y} {z} hx =
-      let x_pos : 𝟘 < x = lt_trans (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hx in
-      simp (← log-le-log_iff (rpow-pos_of_pos x_pos y) (rpow-pos_of_pos x_pos z), log-rpow x_pos,
-          mul-le-mul_iff_left₀ (log-pos hx))
-        Iff.rfl
-
-  pub rpow-lt-rpow_left_iff : {x y z : ℝ} (hx : 𝟙 < x) → x ^ y < x ^ z ↔ y < z
-  rpow-lt-rpow_left_iff hx =
-      Iff.trans lt_iff_not-ge
-        (Iff.trans (Iff.not (rpow-le-rpow_left_iff hx)) (Iff.symm lt_iff_not-ge))
-
-  mod _ {x y z : ℝ} (hx0 : 𝟘 < x) where
-    pub rpow-lt-rpow_of_exponent-gt : (hx1 : x < 𝟙) (hyz : z < y) → x ^ y < x ^ z
-    rpow-lt-rpow_of_exponent-gt hx1 hyz =
-        rw (rpow_def_of_pos hx0 y, rpow_def_of_pos hx0)
-          (exp-lt-exp.1 (
-            mul-lt-mul_of_neg_left
-              ⦃arsmR = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
-                ⦃rcaN = GroupSemigroup.AddRightCancelSemigroup-to_is_right_cancel_add⦄⦄
-              hyz (log-neg hx0 hx1)))
-
-    pub rpow-le-rpow_of_exponent-ge : (hx1 : x ≤ 𝟙) (hyz : z ≤ y) → x ^ y ≤ x ^ z
-    rpow-le-rpow_of_exponent-ge hx1 hyz =
-        rw (rpow_def_of_pos hx0 y, rpow_def_of_pos hx0)
-          (exp-le-exp.1 (
-            mul-le-mul_of_nonpos_left ⦃arrlR = AddGroup.add_right_reflect_le_of_add_right_mono⦄ hyz
-              (log_nonpos (le_of_lt hx0) hx1)))
-
-    pub rpow-le-rpow_left_iff_of_base-lt-one : (hx1 : x < 𝟙) → x ^ y ≤ x ^ z ↔ z ≤ y
-    rpow-le-rpow_left_iff_of_base-lt-one hx1 =
-        simp (← log-le-log_iff (rpow-pos_of_pos hx0 y) (rpow-pos_of_pos hx0 z), log-rpow hx0,
-            mul-le-mul_right_of_neg ⦃arrlR = AddGroup.to_add_right_reflect_le⦄ (log-neg hx0 hx1))
-          Iff.rfl
-
-  pub rpow-lt-rpow_left_iff_of_base-lt-one :
-      {x y z : ℝ} (hx0 : 𝟘 < x) (hx1 : x < 𝟙) → x ^ y < x ^ z ↔ z < y
-  rpow-lt-rpow_left_iff_of_base-lt-one hx0 hx1 =
-      Iff.trans lt_iff_not-ge (
-        Iff.trans (Iff.not (rpow-le-rpow_left_iff_of_base-lt-one hx0 hx1)) (Iff.symm lt_iff_not-ge))
-
-  mod _ {x z : ℝ} where
-    pub rpow-lt-one : (hx1 : 𝟘 ≤ x) (hx2 : x < 𝟙) (hz : 𝟘 < z) → x ^ z < 𝟙
-    rpow-lt-one hx1 hx2 hz = rw (← one-rpow z) (rpow-lt-rpow hx1 hx2 hz)
-
-    pub rpow-le-one : (hx1 : 𝟘 ≤ x) (hx2 : x ≤ 𝟙) (hz : 𝟘 ≤ z) → x ^ z ≤ 𝟙
-    rpow-le-one hx1 hx2 hz = rw (← one-rpow z) (rpow-le-rpow hx1 hx2 hz)
-
-    pub rpow-lt-one_of_one-lt_of_neg : (hx : 𝟙 < x) (hz : z < 𝟘) → x ^ z < 𝟙
-    rpow-lt-one_of_one-lt_of_neg hx hz = rw (← rpow-zero x) (rpow-lt-rpow_of_exponent-lt hx hz)
-
-    pub rpow-le-one_of_one-le_of_nonpos : (hx : 𝟙 ≤ x) (hz : z ≤ 𝟘) → x ^ z ≤ 𝟙
-    rpow-le-one_of_one-le_of_nonpos hx hz = rw (← rpow-zero x) (rpow-le-rpow_of_exponent-le hx hz)
-
-    pub one-lt-rpow : (hx : 𝟙 < x) (hz : 𝟘 < z) → 𝟙 < x ^ z
-    one-lt-rpow hx hz = rw (← one-rpow z) (rpow-lt-rpow zero-le-one hx hz)
-
-    pub one-le-rpow : (hx : 𝟙 ≤ x) (hz : 𝟘 ≤ z) → 𝟙 ≤ x ^ z
-    one-le-rpow hx hz = rw (one-rpow z) at (rpow-le-rpow zero-le-one hx hz)
-
-    pub one-lt-rpow_of_pos_of_lt-one_of_neg : (hx1 : 𝟘 < x) (hx2 : x < 𝟙) (hz : z < 𝟘) → 𝟙 < x ^ z
-    one-lt-rpow_of_pos_of_lt-one_of_neg hx1 hx2 hz =
-        rw (rpow-zero x) at (rpow-lt-rpow_of_exponent-gt hx1 hx2 hz)
-
-    pub one-le-rpow_of_pos_of_le-one_of_nonpos :
-        (hx1 : 𝟘 < x) (hx2 : x ≤ 𝟙) (hz : z ≤ 𝟘) → 𝟙 ≤ x ^ z
-    one-le-rpow_of_pos_of_le-one_of_nonpos hx1 hx2 hz =
-        rw (rpow-zero x) at (rpow-le-rpow_of_exponent-ge hx1 hx2 hz)
-
-  pub rpow-lt-one_iff_of_pos : {x y : ℝ} (hx : 𝟘 < x) → x ^ y < 𝟙 ↔ 𝟙 < x × y < 𝟘 ∨₁ x < 𝟙 × 𝟘 < y
-  rpow-lt-one_iff_of_pos hx =
-      simp (rpow_def_of_pos hx, exp-lt-one_iff,
-          mul-neg_iff
-            ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-              ⦃lcaN = AddLeftCancelSemigroup-to_is_left_cancel_add⦄⦄,
-          log-pos_iff (le_of_lt hx), log-neg_iff hx, ∨_congr)
-        Iff.rfl
-
-  mod _ {x y z : ℝ} (hx0 : 𝟘 ≤ x) (hx1 : x ≤ 𝟙) where
-    -- This is a more general but less convenient version of `rpow-le-rpow_of_exponent-ge`.
-    -- This version allows `x ≡ 𝟘`, so it explicitly forbids x = y = 0, `z ≢ 𝟘`.
-    pub rpow-le-rpow_of_exponent-ge_of_imp :
-        (hyz : z ≤ y) (h : x ≡ 𝟘 → y ≡ 𝟘 → z ≡ 𝟘) → x ^ y ≤ x ^ z
-    rpow-le-rpow_of_exponent-ge_of_imp hyz h =
-        or_elim (eq-or-lt_of_le hx0)
-          (λ e.
-            or_elim (eq-or-ne y 𝟘) (λ ey. rw (ey, h (sym e) ey) (le_refl _))
-              λ hy. rw (← e, zero-rpow hy) (zero-rpow_nonneg z))
-          λ hx0'. rpow-le-rpow_of_exponent-ge hx0' hx1 hyz
-
-    -- This version of `rpow-le-rpow_of_exponent-ge` allows `x ≡ 𝟘` but requires `𝟘 ≤ z`.
-    -- See also `rpow-le-rpow_of_exponent-ge_of_imp` for the most general version.
-    pub rpow-le-rpow_of_exponent-ge' : (hz : 𝟘 ≤ z) (hyz : z ≤ y) → x ^ y ≤ x ^ z
-    rpow-le-rpow_of_exponent-ge' hz hyz =
-        rpow-le-rpow_of_exponent-ge_of_imp hyz λ _ hy. le_antisymm (le_of_le_of_eq hyz hy) hz
-
-  mod _ {x y : ℝ} where
-    pub rpow-lt-one_iff : (hx : 𝟘 ≤ x) → x ^ y < 𝟙 ↔ x ≡ 𝟘 × y ≢ 𝟘 ∨₁ 𝟙 < x × y < 𝟘 ∨₁ x < 𝟙 × 𝟘 < y
-    rpow-lt-one_iff hx =
-        let instance i = NeZero.char_zero_one {M = ℝ} in
-        or_elim (eq-or-lt_of_le hx)
-          (λ h. rw (← h) (
-            by_em (y ≡ 𝟘)
-              (λ h. rw h (simp (rpow-zero, lt_self_iff_false {α = ℝ} _, ∨_self, logic) tt))
-              λ hy. iff_by (simp (zero-rpow hy, the (zero-lt-oneᵖ {α = ℝ}), is_false hy, logicᵖ))))
-          λ hx. simp (rpow-lt-one_iff_of_pos hx, ↔-false (Ne.symm (ne_of_lt hx)), false-∨, logic) tt
-
-    pub rpow-lt-one_iff' : (hx : 𝟘 ≤ x) (hy : 𝟘 < y) → x ^ y < 𝟙 ↔ x < 𝟙
-    rpow-lt-one_iff' hx hy = rw (one-rpow y) at (rpow-lt-rpow_iff hx zero-le-one hy)
-
-    pub one-lt-rpow_iff_of_pos : (hx : 𝟘 < x) → 𝟙 < x ^ y ↔ 𝟙 < x × 𝟘 < y ∨₁ x < 𝟙 × y < 𝟘
-    one-lt-rpow_iff_of_pos hx =
-        simp (rpow_def_of_pos hx, one-lt-exp_iff,
-            mul-pos_iff
-              ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-                ⦃lcaN = AddLeftCancelSemigroup-to_is_left_cancel_add⦄⦄,
-            log-pos_iff (le_of_lt hx), log-neg_iff hx, ∨_congr)
-          Iff.rfl
-
-    one-lt-rpow_iff_of_posᵖ : (hx : 𝟘 < x) → 𝟙 <ᵖ x ^ y ≡ 𝟙 <ᵖ x ∧ᵖ 𝟘 <ᵖ y ∨ᵖ x <ᵖ 𝟙 ∧ᵖ y <ᵖ 𝟘
-    one-lt-rpow_iff_of_posᵖ hx = eqv (one-lt-rpow_iff_of_pos hx)
-
-    pub one-lt-rpow_iff : (hx : 𝟘 ≤ x) → 𝟙 < x ^ y ↔ 𝟙 < x × 𝟘 < y ∨₁ 𝟘 < x × (x < 𝟙 × y < 𝟘)
-    one-lt-rpow_iff hx =
-        let instance i = NeZero.char_zero_one {M = ℝ} in
-        or_elim (eq-or-lt_of_le hx)
-          (λ h. rw (← h) (
-            by_em (y ≡ 𝟘)
-              (λ h. rw h (
-                iff_by (
-                  simp (rpow-zero, lt_self_iff_falseᵖ {α = ℝ} _, lt_asymmᵖ (zero-lt-one' ℝ),
-                    the (zero-lt-oneᵖ {α = ℝ}), logicᵖ))))
-              λ hy. iff_by (
-                simp (zero-rpow hy, lt_asymmᵖ (zero-lt-one' ℝ), lt_self_iff_falseᵖ {α = ℝ} _,
-                  the (zero-lt-oneᵖ {α = ℝ}), logicᵖ))))
-          λ hx. iff_by (rw (one-lt-rpow_iff_of_posᵖ hx, is_true hx, true-and))
-
-    pub rpow-max :
-        {p : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hp : 𝟘 ≤ p) → max x y ^ p ≡ max (x ^ p) (y ^ p)
-    rpow-max hx hy hp =
-        or_elim (le_total x y)
-          (λ hxy. rw (max-eq_right hxy, max-eq_right (rpow-le-rpow hx hxy hp)) refl)
-          λ hxy. rw (max-eq_left hxy, max-eq_left (rpow-le-rpow hy hxy hp)) refl
-
-    pub self_le-rpow_of_le-one : (h₁ : 𝟘 ≤ x) (h₂ : x ≤ 𝟙) (h₃ : y ≤ 𝟙) → x ≤ x ^ y
-    self_le-rpow_of_le-one h₁ h₂ h₃ = rw (rpow-one x) at (
-        rpow-le-rpow_of_exponent-ge_of_imp h₁ h₂ h₃
-          λ _ e. absurd (one-ne-zero ⦃h = NeZero.char_zero_one⦄ e))
-
-    pub self_le-rpow_of_one-le : (h₁ : 𝟙 ≤ x) (h₂ : 𝟙 ≤ y) → x ≤ x ^ y
-    self_le-rpow_of_one-le h₁ h₂ = rw (rpow-one x) at (rpow-le-rpow_of_exponent-le h₁ h₂)
-
-    pub rpow-le_self_of_le-one : (h₁ : 𝟘 ≤ x) (h₂ : x ≤ 𝟙) (h₃ : 𝟙 ≤ y) → x ^ y ≤ x
-    rpow-le_self_of_le-one h₁ h₂ h₃ = rw rpow-one at (
-        rpow-le-rpow_of_exponent-ge_of_imp h₁ h₂ h₃
-          λ _ x. absurd (ne_of_gt (lt_of_lt_of_le (one-pos ⦃h = NeZero.char_zero_one⦄) h₃) x))
-
-    pub rpow-le_self_of_one-le : (h₁ : 𝟙 ≤ x) (h₂ : y ≤ 𝟙) → x ^ y ≤ x
-    rpow-le_self_of_one-le h₁ h₂ = rw (rpow-one x) at (rpow-le-rpow_of_exponent-le h₁ h₂)
-
-    pub self_lt-rpow_of_lt-one : (h₁ : 𝟘 < x) (h₂ : x < 𝟙) (h₃ : y < 𝟙) → x < x ^ y
-    self_lt-rpow_of_lt-one h₁ h₂ h₃ = rw (rpow-one x) at (rpow-lt-rpow_of_exponent-gt h₁ h₂ h₃)
-
-    pub self_lt-rpow_of_one-lt : (h₁ : 𝟙 < x) (h₂ : 𝟙 < y) → x < x ^ y
-    self_lt-rpow_of_one-lt h₁ h₂ = rw (rpow-one x) at (rpow-lt-rpow_of_exponent-lt h₁ h₂)
-
-    pub rpow-lt_self_of_lt-one : (h₁ : 𝟘 < x) (h₂ : x < 𝟙) (h₃ : 𝟙 < y) → x ^ y < x
-    rpow-lt_self_of_lt-one h₁ h₂ h₃ = rw (rpow-one x) at (rpow-lt-rpow_of_exponent-gt h₁ h₂ h₃)
-
-    pub rpow-lt_self_of_one-lt : (h₁ : 𝟙 < x) (h₂ : y < 𝟙) → x ^ y < x
-    rpow-lt_self_of_one-lt h₁ h₂ = rw (rpow-one x) at (rpow-lt-rpow_of_exponent-lt h₁ h₂)
-
-  pub rpow_left_InjOn : {x : ℝ} (hx : x ≢ 𝟘) → InjOn (λ (y : ℝ). y ^ x) (set_of (𝟘 ≤ᵖ◌))
-  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-  rpow_left_InjOn {x} hx = InjOn.fold λ y hy z hz hyz. rw (← rpow-one y, ← rpow-one z,
-      ← mul-inv_cancel₀ hx, rpow-mul hy x (x ⁻¹), rpow-mul hz x (x ⁻¹), hyz)
-
-  pub rpow_left_inj : {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hz : z ≢ 𝟘) → x ^ z ≡ y ^ z ↔ x ≡ y
-  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-  rpow_left_inj hx hy hz = InjOn.eq_iff (rpow_left_InjOn hz) hx hy
-
-  mod _ {x y z : ℝ} (hx : 𝟘 ≤ x) (hy : 𝟘 ≤ y) (hz : z ≢ 𝟘) where
-    pub rpow-inv-eq : x ^ z ⁻¹ ≡ y ↔ x ≡ y ^ z
-    rpow-inv-eq =
-        rw (rpow-inv-rpow hx hz) at (Iff.symm (rpow_left_inj (rpow_nonneg hx (z ⁻¹)) hy hz))
-
-    pub eq-rpow-inv : x ≡ y ^ z ⁻¹ ↔ x ^ z ≡ y
-    eq-rpow-inv =
-        Iff.trans (Iff.symm (rpow_left_inj hx (rpow_nonneg hy (z ⁻¹)) hz))
-          (rw (rpow-inv-rpow hy hz) Iff.rfl)
-
-  mod _ {x y : ℝ} where
-    pub le-rpow_iff_log-le : {z : ℝ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ≤ y ^ z ↔ log x ≤ z * log y
-    le-rpow_iff_log-le {z} hx hy =
-        Iff.trans (Iff.symm (log-le-log_iff hx (rpow-pos_of_pos hy z))) (rw (log-rpow hy z) Iff.rfl)
-
-    pub le-pow_iff_log-le : {n : ℕ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ≤ y ^ n ↔ log x ≤ ℕ↑ n * log y
-    le-pow_iff_log-le hx hy = grind (nat_arith, rpow-nat_cast, le-rpow_iff_log-le)
-
-    pub le-zpow_iff_log-le : {n : ℤ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ≤ y ^ n ↔ log x ≤ ℤ↑ n * log y
-    le-zpow_iff_log-le hx hy = grind (nat_arith, int_arith, rpow-int_cast, le-rpow_iff_log-le)
-
-    pub le-rpow_of_log-le : {z : ℝ} (hy : 𝟘 < y) (h : log x ≤ z * log y) → x ≤ y ^ z
-    le-rpow_of_log-le {z} hy h =
-        or_elim (le-or-gt x 𝟘) (λ hx. le_trans hx (le_of_lt (rpow-pos_of_pos hy z)))
-          λ hx. (le-rpow_iff_log-le hx hy).1 h
-
-    pub le-pow_of_log-le : {n : ℕ} (hy : 𝟘 < y) (h : log x ≤ ℕ↑ n * log y) → x ≤ y ^ n
-    le-pow_of_log-le hy h = grind (nat_arith, rpow-nat_cast, le-rpow_of_log-le)
-
-    pub le-zpow_of_log-le : {n : ℤ} (hy : 𝟘 < y) (h : log x ≤ ℤ↑ n * log y) → x ≤ y ^ n
-    le-zpow_of_log-le hy h = grind (nat_arith, int_arith, rpow-int_cast, le-rpow_of_log-le)
-
-    pub lt-rpow_iff_log-lt : {z : ℝ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x < y ^ z ↔ log x < z * log y
-    lt-rpow_iff_log-lt {z} hx hy =
-        Iff.symm (rw (log-rpow hy z) at (log-lt-log_iff hx (rpow-pos_of_pos hy z)))
-
-    pub lt-pow_iff_log-lt : {n : ℕ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x < y ^ n ↔ log x < ℕ↑ n * log y
-    lt-pow_iff_log-lt hx hy = grind (nat_arith, lt-rpow_iff_log-lt, rpow-nat_cast)
-
-    pub lt-zpow_iff_log-lt : {n : ℤ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x < y ^ n ↔ log x < ℤ↑ n * log y
-    lt-zpow_iff_log-lt hx hy = grind (nat_arith, int_arith, lt-rpow_iff_log-lt, rpow-int_cast)
-
-    pub lt-rpow_of_log-lt : {z : ℝ} (hy : 𝟘 < y) (h : log x < z * log y) → x < y ^ z
-    lt-rpow_of_log-lt {z} hy h =
-        or_elim (le-or-gt x 𝟘) (λ hx. lt_of_le_of_lt hx (rpow-pos_of_pos hy z))
-          λ hx. (lt-rpow_iff_log-lt hx hy).1 h
-
-    pub lt-pow_of_log-lt : {n : ℕ} (hy : 𝟘 < y) (h : log x < ℕ↑ n * log y) → x < y ^ n
-    lt-pow_of_log-lt hy h = grind (nat_arith, rpow-nat_cast, lt-rpow_of_log-lt)
-
-    pub lt-zpow_of_log-lt : {n : ℤ} (hy : 𝟘 < y) (h : log x < ℤ↑ n * log y) → x < y ^ n
-    lt-zpow_of_log-lt hy h = grind (nat_arith, int_arith, lt-rpow_of_log-lt, rpow-int_cast)
-
-    pub rpow-le_iff_le-log : {z : ℝ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ^ z ≤ y ↔ z * log x ≤ log y
-    rpow-le_iff_le-log {z} hx hy =
-        Iff.symm (rw (log-rpow hx z) at (log-le-log_iff (rpow-pos_of_pos hx z) hy))
-
-    pub pow-le_iff_le-log : {n : ℕ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ^ n ≤ y ↔ ℕ↑ n * log x ≤ log y
-    pow-le_iff_le-log {n} hx hy = rw (rpow-nat_cast x n) at (rpow-le_iff_le-log {z = ℕ↑ n} hx hy)
-
-    pub zpow-le_iff_le-log : {n : ℤ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ^ n ≤ y ↔ ℤ↑ n * log x ≤ log y
-    zpow-le_iff_le-log {n} hx hy = rw (rpow-int_cast x n) at (rpow-le_iff_le-log {z = ℤ↑ n} hx hy)
-
-    pub le-log_of_rpow-le : {z : ℝ} (hx : 𝟘 < x) (h : x ^ z ≤ y) → z * log x ≤ log y
-    le-log_of_rpow-le {z} hx h = rw (← log-rpow hx z) (log-le-log (rpow-pos_of_pos hx z) h)
-
-    pub le-log_of_pow-le : {n : ℕ} (hx : 𝟘 < x) (h : x ^ n ≤ y) → ℕ↑ n * log x ≤ log y
-    le-log_of_pow-le hx h = search (le-log_of_rpow-le, rpow-nat_cast)
-
-    pub le-log_of_zpow-le : {n : ℤ} (hx : 𝟘 < x) (h : x ^ n ≤ y) → ℤ↑ n * log x ≤ log y
-    le-log_of_zpow-le hx h = search (le-log_of_rpow-le, rpow-int_cast)
-
-    pub rpow-le_of_le-log : {z : ℝ} (hy : 𝟘 < y) (h : log x ≤ z * log y) → x ≤ y ^ z
-    rpow-le_of_le-log {z} hy h =
-        or_elim (le-or-gt x 𝟘) (λ h0. le_trans h0 (le_of_lt (rpow-pos_of_pos hy z)))
-          λ h0. (le-rpow_iff_log-le h0 hy).1 h
-
-    pub pow-le_of_le-log : {n : ℕ} (hy : 𝟘 < y) (h : log x ≤ ℕ↑ n * log y) → x ≤ y ^ n
-    pow-le_of_le-log {n} hy h = rw (rpow-nat_cast y n) at (rpow-le_of_le-log hy h)
-
-    pub zpow-le_of_le-log : {n : ℤ} (hy : 𝟘 < y) (h : log x ≤ ℤ↑ n * log y) → x ≤ y ^ n
-    zpow-le_of_le-log hy h = grind (nat_arith, int_arith, rpow-le_of_le-log, rpow-int_cast)
-
-    pub rpow-lt_iff_lt-log : {z : ℝ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ^ z < y ↔ z * log x < log y
-    rpow-lt_iff_lt-log {z} hx hy =
-        Iff.symm (rw (log-rpow hx z) at (log-lt-log_iff (rpow-pos_of_pos hx z) hy))
-
-    pub pow-lt_iff_lt-log : {n : ℕ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ^ n < y ↔ ℕ↑ n * log x < log y
-    pow-lt_iff_lt-log {n} hx hy = rw (rpow-nat_cast x n) at (rpow-lt_iff_lt-log {z = ℕ↑ n} hx hy)
-
-    pub zpow-lt_iff_lt-log : {n : ℤ} (hx : 𝟘 < x) (hy : 𝟘 < y) → x ^ n < y ↔ ℤ↑ n * log x < log y
-    zpow-lt_iff_lt-log {n} hx hy = rw (rpow-int_cast x n) at (rpow-lt_iff_lt-log {z = ℤ↑ n} hx hy)
-
-    pub lt-log_of_rpow-lt : {z : ℝ} (hx : 𝟘 < x) (h : x ^ z < y) → z * log x < log y
-    lt-log_of_rpow-lt {z} hx h = rw (← log-rpow hx z) (log-lt-log (rpow-pos_of_pos hx z) h)
-
-    pub lt-log_of_pow-lt : {n : ℕ} (hx : 𝟘 < x) (h : x ^ n < y) → ℕ↑ n * log x < log y
-    lt-log_of_pow-lt hx h = search (rpow-nat_cast, lt-log_of_rpow-lt)
-
-    pub lt-log_of_zpow-lt : {n : ℤ} (hx : 𝟘 < x) (h : x ^ n < y) → ℤ↑ n * log x < log y
-    lt-log_of_zpow-lt hx h = search (rpow-int_cast, lt-log_of_rpow-lt)
-
-    pub rpow-lt_of_lt-log : {z : ℝ} (hy : 𝟘 < y) (h : log x < z * log y) → x < y ^ z
-    rpow-lt_of_lt-log {z} hy h =
-        or_elim (le-or-gt x 𝟘) (λ hx. lt_of_le_of_lt hx (rpow-pos_of_pos hy z))
-          λ hx. (lt-rpow_iff_log-lt hx hy).1 h
-
-    pub pow-lt_of_lt-log : {n : ℕ} (hy : 𝟘 < y) (h : log x < ℕ↑ n * log y) → x < y ^ n
-    pow-lt_of_lt-log hy h = grind (nat_arith, rpow-lt_of_lt-log, rpow-nat_cast)
-
-    pub zpow-lt_of_lt-log : {n : ℤ} (hy : 𝟘 < y) (h : log x < ℤ↑ n * log y) → x < y ^ n
-    zpow-lt_of_lt-log hy h = grind (nat_arith, int_arith, rpow-lt_of_lt-log, rpow-int_cast)
-
-    pub rpow-le-one_iff_of_pos : (hx : 𝟘 < x) → x ^ y ≤ 𝟙 ↔ 𝟙 ≤ x × y ≤ 𝟘 ∨₁ x ≤ 𝟙 × 𝟘 ≤ y
-    rpow-le-one_iff_of_pos hx =
-        simp (rpow_def_of_pos hx, exp-le-one_iff,
-            mul_nonpos_iff {R = ℝ}
-              ⦃alrlR = mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup.to_add_left_reflect_le⦄,
-            log_nonneg_iff hx, log_nonpos_iff (le_of_lt hx), ∨_congr)
-          Iff.rfl
-
-  -- Bound for `∣ log x * x ^ t ∣` in the interval (0, 1], for positive real `t`.
-  pub abs-log-mul_self_rpow-lt :
-      (x t : ℝ) (h1 : 𝟘 < x) (h2 : x ≤ 𝟙) (ht : 𝟘 < t) → ∣ log x * x ^ t ∣ < 𝟙 / t
-  abs-log-mul_self_rpow-lt x t h1 h2 ht =
-      (lt-div_iff₀ ht).1
-        let this =
-            abs-log-mul_self_lt (x ^ t) (rpow-pos_of_pos h1 t)
-              (rpow-le-one (le_of_lt h1) h2 (le_of_lt ht)) in
-          rw (mul_comm t (∣ log x * x ^ t ∣)) at (
-            subst (λ x'. x' * ∣ log x * x ^ t ∣ < 𝟙) (abs_of_pos ht)
-              (subst (◌< 𝟙) (abs-mul t (log x * x ^ t))
-                (rw (log-rpow h1, mul_assoc {G = ℝ} _) at this)))
-
-  -- `log x` is bounded above by a multiple of every power of `x` with positive exponent.
-  pub log-le-rpow-div : {x ε : ℝ} (hx : 𝟘 ≤ x) (hε : 𝟘 < ε) → log x ≤ x ^ ε / ε
-  log-le-rpow-div {x} {ε} hx hε =
-      or_elim (eq-or-lt_of_le hx)
-        (λ e. rw (← e, log-zero, zero-rpow (ne_of_gt hε), zero-div {G₀ = ℝ}) (le_refl 𝟘))
-        λ h. (le-div_iff₀' hε).1 (
-          le_of_eq_of_le (sym (log-rpow h ε)) (
-            le_trans (log-le-sub-one_of_pos (rpow-pos_of_pos h ε)) (
-              le_of_lt (
-                sub-one-lt ⦃h = NeZero.char_zero_one⦄
-                  ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-                    ⦃lcaN = AddLeftCancelSemigroup-to_is_left_cancel_add⦄⦄
-                  (x ^ ε)))))
-
-  -- The (real) logarithm of a natural number `n` is bounded by a multiple of every power of `n`
-  -- with positive exponent.
-  pub log-nat_cast-le-rpow-div : (n : ℕ) {ε : ℝ} (hε : 𝟘 < ε) → log (ℕ↑ n) ≤ ℕ↑ n ^ ε / ε
-  log-nat_cast-le-rpow-div n hε = log-le-rpow-div (Nat.cast_nonneg n) hε
-
-  -- `log x` is bounded below by minus a multiple of every power of `x` with negative exponent.
-  pub neg-rpow-div-le-log : {x ε : ℝ} (hx : 𝟘 ≤ x) (hε : 𝟘 < ε) → - x ^ (- ε) / ε ≤ log x
-  neg-rpow-div-le-log hx hε =
-      via (neg-le-neg (log-le-rpow-div (inv_nonneg.1 hx) hε))
-        (simp (rpow-neg-eq-inv-rpow, neg-div {R = ℝ} _, log-inv, neg-neg {G = ℝ} _))
-
-  pub StrictMono-rpow_of_base-gt-one : {b : ℝ} (hb : 𝟙 < b) → StrictMono λ (x : ℝ). b ^ x
-  StrictMono-rpow_of_base-gt-one {b} hb =
-      let pos : 𝟘 < b = lt_trans (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hb in
-      let e : (λ x. b ^ x) ≡ (exp ∘ λ x. log b * id x) = fun_ext (rpow_def_of_pos pos) in
-      subst StrictMono (sym e)
-        (StrictMono.comp exp-StrictMono (StrictMono.const-mul StrictMono.id (log-pos hb)))
-
-  pub Monotone-rpow_of_base-ge-one : {b : ℝ} (hb : 𝟙 ≤ b) → Monotone λ (x : ℝ). b ^ x
-  Monotone-rpow_of_base-ge-one hb =
-      or_elim (lt-or-eq_of_le hb) (λ h. StrictMono.monotone (StrictMono-rpow_of_base-gt-one h))
-        λ e. rw (← e) (Monotone.fold λ a c _. rw (one-rpow a, one-rpow c) (le_refl 𝟙))
-
-  pub StrictAnti-rpow_of_base-lt-one :
-      {b : ℝ} (hb₀ : 𝟘 < b) (hb₁ : b < 𝟙) → StrictAnti λ (x : ℝ). b ^ x
-  StrictAnti-rpow_of_base-lt-one hb₀ hb₁ = simp (rpow_def_of_pos hb₀) (
-      StrictMono.comp-StrictAnti exp-StrictMono (
-        StrictMono.const-mul_of_neg
-          ⦃arsmR = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
-            ⦃rcaN = GroupSemigroup.AddRightCancelSemigroup-to_is_right_cancel_add⦄⦄
-          StrictMono.id (log-neg hb₀ hb₁)))
-
-  pub Antitone-rpow_of_base-le-one : {b : ℝ} (hb₀ : 𝟘 < b) (hb₁ : b ≤ 𝟙) → Antitone λ (x : ℝ). b ^ x
-  Antitone-rpow_of_base-le-one hb₀ hb₁ =
-      or_elim (lt-or-eq_of_le hb₁) (λ h. StrictAnti.antitone (StrictAnti-rpow_of_base-lt-one hb₀ h))
-        λ e.
-          subst (λ c. Antitone λ x. c ^ x) (sym e)
-            (Antitone.fold λ a c _. rw (one-rpow a, one-rpow c) (le_refl 𝟙))
-
-  pub rpow_right_inj : {x y z : ℝ} (hx₀ : 𝟘 < x) (hx₁ : x ≢ 𝟙) → x ^ y ≡ x ^ z ↔ y ≡ z
-  rpow_right_inj {y} {z} hx₀ hx₁ =
-      (λ H.
-          or_elim (lt-or-gt_of_ne hx₁)
-            (λ h.
-              Injective.unfold (StrictAnti.injective (StrictAnti-rpow_of_base-lt-one hx₀ h)) y z H)
-            λ h. Injective.unfold (StrictMono.injective (StrictMono-rpow_of_base-gt-one h)) y z H,
-        λ H. rw H)
-
-  -- When trying to prove `x ^ y ≤ x ^ z`, we can either assume `𝟙 ≤ x` or 0 < x ≤ 1.
-  pub rpow-le-rpow_of_exponent-le-or-ge :
-      {x y z : ℝ} (h : 𝟙 ≤ x × y ≤ z ∨₁ 𝟘 < x × (x ≤ 𝟙 × z ≤ y)) → x ^ y ≤ x ^ z
-  rpow-le-rpow_of_exponent-le-or-ge h =
-      or_elim h (λ p. rpow-le-rpow_of_exponent-le p.0 p.1)
-        λ p. rpow-le-rpow_of_exponent-ge p.0 p.1.0 p.1.1
-
-pub mod Complex where
-  pub norm-Prime-cpow-le-one-half :
-      (p : Nat.Primes) {s : ℂ} (hs : 𝟙 < s.re) → ‖ ℕ↑ {R = ℂ} p.0 ^ (- s) ‖ ≤ 𝟙 / # 2
-  unfolding neg
-  norm-Prime-cpow-le-one-half p hs =
-      rw
-        (norm-nat_cast-cpow_of_re-ne-zero _
-          (rw neg-re λ a. linarith (over_field ℝ ⨾ a ⨾ hs) (reify terms) found tt))
-        (le_trans
-          (Real.rpow-le-rpow_of_nonpos (zero-lt-two ⦃h = NeZero.char_zero_one⦄)
-            (Nat.cast-le.1 (Nat.Prime.two-le p.1))
-            (rw neg-re (linarith (over_field ℝ ⨾ hs) (reify terms) found tt)))
-          (rw (one-div (ℝ# 2), ← Real.rpow-neg-one)
-            (Real.rpow-le-rpow_of_exponent-le one-le-two (le_of_lt (neg-lt-neg hs)))))
-
-  pub one-sub-Prime-cpow-ne-zero :
-      {p : ℕ} (hp : Nat.Prime p) {s : ℂ} (hs : 𝟙 < s.re) → 𝟙 - ℕ↑ p ^ (- s) ≢ 𝟘ℂ
-  one-sub-Prime-cpow-ne-zero {p} hp {s} hs = sub-ne-zero_of_ne λ H.
-      linarith
-        (over_field ℝ ⨾ rw (← H, norm-one) at (norm-Prime-cpow-le-one-half (p, hp) {s = s} hs))
-        (reify terms) found tt
-
-  pub norm-nat_cast-cpow-le-norm-nat_cast-cpow_of_pos :
-      {n : ℕ} (hn : 0 < n) {w z : ℂ} (h : w.re ≤ z.re) → ‖ ℕ↑ {R = ℂ} n ^ w ‖ ≤ ‖ ℕ↑ {R = ℂ} n ^ z ‖
-  unfolding Cut.le Cut.one Cut.rat field mathlib.Base.Real.Cut.Real.ordered_field
-      reals.Dedekind.RealField.ℝ_field ◌<ᵖ◌ ◌≤ᵖ◌
-  norm-nat_cast-cpow-le-norm-nat_cast-cpow_of_pos hn {w} h =
-      rw (norm-nat_cast-cpow_of_pos hn w, norm-nat_cast-cpow_of_pos hn)
-        (Real.rpow-le-rpow_of_exponent-le (via hn (simp (← Nat.cast-leᵖ {α = ℝ}))) h)
-
-  pub norm-nat_cast-cpow-le-norm-nat_cast-cpow_iff :
-      {n : ℕ} (hn : 1 < n) {w z : ℂ} → ‖ ℕ↑ {R = ℂ} n ^ w ‖ ≤ ‖ ℕ↑ {R = ℂ} n ^ z ‖ ↔ w.re ≤ z.re
-  norm-nat_cast-cpow-le-norm-nat_cast-cpow_iff hn {w} {z} =
-      rw (norm-nat_cast-cpow_of_pos (Nat.zero-lt_of_lt hn) w,
-          norm-nat_cast-cpow_of_pos (Nat.zero-lt_of_lt hn) z)
-        (Real.rpow-le-rpow_left_iff (Nat.one-lt-cast.1 hn))
-
-  pub norm-log-nat_cast-le-rpow-div : (n : ℕ) {ε : ℝ} (hε : 𝟘 < ε) → ‖ log (ℕ↑ n) ‖ ≤ ℕ↑ n ^ ε / ε
-  unfolding Cut.one Cut.zero
-  norm-log-nat_cast-le-rpow-div n {ε} hε =
-      or_elim (Nat.eq-zero-or-pos n)
-        (λ h.
-          rw (h, log-zero, norm-zero {E = ℂ}, Real.zero-rpow (ne_of_gt hε), zero-div ε) (le_refl 𝟘))
-        λ h.
-          rw (← nat_cast-log, norm_real,
-              Real.norm_of_nonneg (Real.log_nonneg
-                  (simp Nat.cast-le (Nat.one-le_of_lt (Gt.gt-lt h)))))
-            (Real.log-nat_cast-le-rpow-div n hε)
-
--- ## Square roots of reals
-
-pub mod Real where
-  pub sqrt-eq-rpow : (x : ℝ) → √ x ≡ x ^ℝ (𝟙 / # 2)
-  sqrt-eq-rpow x =
-      or_elim (le-or-gt 𝟘 x)
-        (λ h.
-          let e : 𝟙 / # 2 * ℕ↑ {R = ℝ} 2 ≡ 𝟙 =
-            rw (one-div {G = ℝ}, inv-mul_cancel₀ (OfNat.of_nat-ne-zero {R = ℝ} 2)) refl in
-          (mul_self_inj_of_nonneg (sqrt_nonneg x) (rpow_nonneg h (𝟙 / # 2))).0 (
-            rw (mul_self_sqrt h, ← sq (x ^ℝ (𝟙 / # 2)), ← rpow-nat_cast (x ^ℝ (𝟙 / # 2)) 2,
-              ← rpow-mul h, e, rpow-one x)))
-        λ h.
-          let e2 : 𝟙 / # 2 * π ≡ π / # 2 =
-            rw (one-div {G = ℝ}, div-eq-mul-inv π, mul_comm π) refl in
-          rw (sqrt-eq-zero_of_nonpos (le_of_lt h), rpow_def_of_neg h, e2, cos-pi-div-two,
-            mul-zero (exp (log x * (𝟙 / # 2))))
-
-  pub rpow-div-two-eq-sqrt : {x : ℝ} (r : ℝ) (hx : 𝟘 ≤ x) → x ^ (r / # 2) ≡ √ x ^ r
-  rpow-div-two-eq-sqrt {x} r hx =
-      rw (sqrt-eq-rpow x, ← rpow-mul hx, div-eq-mul-inv r, one-div {G = ℝ}, mul_comm r) refl
-
-pub mod Complex where
-  pub cpow-inv-two-re : (x : ℂ) → (x ^ℂ (# 2) ⁻¹).re ≡ √ ((‖ x ‖ + x.re) / # 2)
-  cpow-inv-two-re x = rw (← of_real-inv, cpow-of_real-re, ← div-eq-mul-inv (arg x) (# 2),
-      ← one-div (ℝ# 2), ← Real.sqrt-eq-rpow ‖ x ‖,
-      Real.cos-half (le_of_lt (neg-pi-lt-arg x)) (arg-le-pi x), ← Real.sqrt-mul (norm_nonneg x),
-      ← mul-div_assoc {G = ℝ} _, mul-add {R = ℝ} _, mul-one ‖ x ‖, norm-mul-cos-arg)
-
-  pub cpow-inv-two-im-eq-sqrt :
-      {x : ℂ} (hx : 𝟘 ≤ x.im) → (x ^ℂ (# 2) ⁻¹).im ≡ √ ((‖ x ‖ - x.re) / # 2)
-  cpow-inv-two-im-eq-sqrt {x} hx = rw (← of_real-inv, cpow-of_real-im,
-      ← div-eq-mul-inv (arg x) (# 2), ← one-div (ℝ# 2), ← Real.sqrt-eq-rpow ‖ x ‖,
-      Real.sin-half-eq-sqrt (arg_nonneg_iff.1 hx)
-        (linarith (over_field ℝ ⨾ Real.pi-pos ⨾ arg-le-pi x) (reify terms) found tt),
-      ← Real.sqrt-mul (norm_nonneg x), ← mul-div_assoc {G = ℝ} _, mul-sub {α = ℝ} _, mul-one ‖ x ‖,
-      norm-mul-cos-arg)
-
-  pub cpow-inv-two-im-eq-neg-sqrt :
-      {x : ℂ} (hx : x.im < 𝟘) → (x ^ℂ (# 2) ⁻¹).im ≡ - √ ((‖ x ‖ - x.re) / # 2)
-  cpow-inv-two-im-eq-neg-sqrt {x} hx = rw (← of_real-inv, cpow-of_real-im,
-      ← div-eq-mul-inv (arg x) (# 2), ← one-div (ℝ# 2), ← Real.sqrt-eq-rpow ‖ x ‖,
-      Real.sin-half-eq-neg-sqrt
-        (linarith (over_field ℝ ⨾ Real.pi-pos ⨾ (neg-pi-lt-arg x)) (reify terms) found tt)
-        (le_of_lt (arg-neg_iff.1 hx)),
-      mul-neg {α = ℝ} _, ← Real.sqrt-mul (norm_nonneg x), ← mul-div_assoc {G = ℝ} _,
-      mul-sub {α = ℝ} _, mul-one ‖ x ‖, norm-mul-cos-arg)
-
-  pub abs-cpow-inv-two-im : (x : ℂ) → ∣ (x ^ℂ (# 2) ⁻¹).im ∣ ≡ √ ((‖ x ‖ - x.re) / # 2)
-  abs-cpow-inv-two-im x =
-      ap (λ z. ∣ (x ^ℂ z).im ∣) (sym (of_real-inv (# 2) ∙ ap (λ z. z ⁻¹) (of_real-of_nat 2)))
-      ∙ ap (λ t. ∣ t ∣) (cpow-of_real-im x ((# 2) ⁻¹))
-      ∙ ap₂ (λ a b. ∣ a * Real.sin b ∣)
-          (ap (λ z. ‖ x ‖ ^ℝ z) (sym (one-div {G = ℝ} (# 2))) ∙ sym (Real.sqrt-eq-rpow ‖ x ‖))
-          (sym (div-eq-mul-inv (arg x) (# 2)))
-      ∙ abs-mul (√ ‖ x ‖) (Real.sin (arg x / # 2))
-      ∙ ap₂ (λ a b. a * b) (abs_of_nonneg (Real.sqrt_nonneg ‖ x ‖)) (Real.abs-sin-half (arg x))
-      ∙ sym (Real.sqrt-mul (norm_nonneg x) ((𝟙 - Real.cos (arg x)) / # 2))
-      ∙ ap (λ t. √ t)
-          (sym (mul-div_assoc ‖ x ‖ (𝟙 - Real.cos (arg x)) (# 2))
-            ∙ ap (λ t. t / # 2)
-                (mul-sub ‖ x ‖ 𝟙 (Real.cos (arg x))
-                  ∙ ap₂ (λ a b. a - b) (mul-one ‖ x ‖) (norm-mul-cos-arg x)))
-
-  pub inv-nat_cast-cpow-of_real-pos : {n : ℕ} (hn : n ≢ 0) (x : ℝ) → 𝟘ℂ < (ℕ↑ n ^ ↑ℂ x) ⁻¹
-  inv-nat_cast-cpow-of_real-pos {n} hn x = RcLike.inv-pos_of_pos (
-      rw (← of_real-cpow (Nat.cast_nonneg' n)) (
-        Positivity.of_real-pos (
-          Real.rpow-pos_of_pos
-            ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 (lt_of_le_of_ne' zero-le hn)) x)))
-
-pub mod NormNum where
-  pub mod IsNat where
-    pub rpow-eq-pow : {b : ℝ} {n : ℕ} (h : IsNat b n) (a : ℝ) → a ^ b ≡ a ^ n
-    rpow-eq-pow {n} h a = rw (out h, Real.rpow-nat_cast a n)
-
-  pub mod IsInt where
-    pub rpow-eq-inv-pow :
-        {b : ℝ} {n : ℕ} (h : IsInt b (Int.neg_of_nat n)) (a : ℝ) → a ^ b ≡ (a ^ n) ⁻¹
-    rpow-eq-inv-pow h a = rw (out h, Real.rpow-int_cast, Int.neg_of_nat-eq, zpow-neg,
-        Int.of_nat-eq-nat_cast, zpow-nat_cast)
-
-  pub mod IsNat where
-    -- Given proofs
-    -- - that `a` is a natural number `m`
-    -- - that `b` is a nonnegative rational number `n / d`
-    -- - that `r ^ d ≡ m ^ n` (written as `r ^ d ≡ k`, `m ^ n ≡ l`, `k ≡ l`)
-    --
-    -- prove that `a ^ b ≡ r`.
-    pub rpow-IsNnRat :
-        {a b : ℝ} {m n d r : ℕ} (ha : IsNat a m) (hb : IsNnRat b n d) (k : ℕ) (hr : r ^ d ≡ k)
-        (l : ℕ) (hm : m ^ n ≡ l) (hkl : k ≡ l)
-        → IsNat (a ^ b) r
-    unfolding Cut.rat Cut.zero
-    rpow-IsNnRat {m} {n} {d} {r} ha hb k hr l hm hkl = rw (out ha) (
-        intro
-          let this : d ≢ 0 = simp Nat.cast_inj at (IsNnRat.den-nz hb) in
-            rw (IsNnRat.to_eq hb (refl) (refl), div-eq-mul-inv {G = ℝ} _,
-              Real.rpow-nat_cast-mul (Nat.cast_nonneg' m), ← Nat.cast-pow {α = ℝ} m n, hm, ← hkl,
-              ← hr, Nat.cast-pow {α = ℝ} r d,
-              Real.pow-rpow-inv-nat_cast (Nat.cast_nonneg' r)
-                (ne_of_gt (lt_of_le_of_ne' zero-le this))))
-
-  pub mod IsNnRat where
-    pub rpow-IsNnRat :
-        (a b : ℝ) (na da : ℕ) (ha : IsNnRat a na da) (nr dr : ℕ)
-        (hnum : IsNat (ℕ↑ {R = ℝ} na ^ b) nr) (hden : IsNat (ℕ↑ {R = ℝ} da ^ b) dr)
-        → IsNnRat (a ^ b) nr dr
-    unfolding NnRat.raw_cast
-    rpow-IsNnRat a b na da ha nr dr hnum hden =
-        let this = of_raw ℝ nr dr (
-          rw (← IsNat.out hden) (
-            ne_of_gt
-              (Real.rpow-pos_of_pos (lt_of_le_of_ne' (Nat.cast_nonneg da) (den-nz ha)) b))) in
-        rw (to_eq ha refl refl, Real.div-rpow (Nat.cast_nonneg na) (Nat.cast_nonneg da),
-            IsNat.out hnum, IsNat.out hden)
-          this
-
-  pub rpow-IsRat-eq-inv-rpow :
-      (a b : ℝ) (n d : ℕ) (hb : IsRat b (Int.neg_of_nat n) d) → a ^ b ≡ a ⁻¹ ^ (ℕ↑ {R = ℝ} n / ℕ↑ d)
-  rpow-IsRat-eq-inv-rpow a b n d hb = rw (← Real.rpow-neg-eq-inv-rpow, IsRat.neg_to_eq hb refl refl)
+        (Multiset.map_congr {g = λ j. ℕ↑ n * (j / ℕ↑ n + 𝟙)} refl
+            λ x _. field_simp (in_field ℂ ⨾ ne) (reify terms) found tt,
+          Multiset.prod-map-mul, Multiset.map-const', Multiset.prod-replicate)
+    where
+      ne : ℕ↑ {R = ℂ} n ≢ 𝟘
+      ne = Nat.cast-ne-zero.1 hn
+
+  Multiset-prod-div-Multiset-prod-mul : {n : ℕ} (a b : Multiset ℂ) (hn : n ≢ 0)
+      → Multiset.prod (Multiset.map (◌+ ℕ↑ n) a)
+          / (Multiset.prod (Multiset.map (◌+ ℕ↑ n) b) * (ℕ↑ n + 𝟙))
+        ≡ ℕ↑ n ^ (↑ℤ (Multiset.card a) - ↑ℤ (Multiset.card b) - 𝟙)
+          * Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
+          / (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) b) * (𝟙 + (ℕ↑ n) ⁻¹))
+  Multiset-prod-div-Multiset-prod-mul {n} a b hn =
+      rw (Multiset-prod-eq-pow-mul-Multiset-prod a hn, Multiset-prod-eq-pow-mul-Multiset-prod b hn,
+          key)
+        (aux _ _ _ _ _ nz (pow-ne-zero _ nz))
+    where
+      nz : ℕ↑ {R = ℂ} n ≢ 𝟘
+      nz = Nat.cast-ne-zero.1 hn
+
+      e :
+          ℕ↑ (Multiset.card a)
+          ≡ ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1 + ℕ↑ (Multiset.card b + 1)
+      e = omega (nat_arith, int_arith)
+
+      key :
+          ℕ↑ {R = ℂ} n ^ Multiset.card a
+          ≡ ℕ↑ n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1)
+            * (ℕ↑ n ^ Multiset.card b * ℕ↑ n)
+      key =
+          sym (zpow-nat_cast _ _)
+          ∙ ap (λ m. ℕ↑ n ^ m) e
+          ∙ zpow-add' (or_inl nz)
+          ∙ ap (λ y. ℕ↑ n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1) * y)
+              (zpow-nat_cast _ _ ∙ pow-succ _ _)
+
+      aux : (z X N P Q : ℂ)
+          → N ≢ 𝟘
+          → X ≢ 𝟘
+          → z * (X * N) * P / (X * Q * (N + 𝟙)) ≡ z * P / (Q * (𝟙 + N ⁻¹))
+      aux z X N P Q nN nX =
+          let k : N * N ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ nN in
+          let r : N * (𝟙 + N ⁻¹) ≡ N + N * N ⁻¹ = by_ring (reify terms) tt in
+          let h1 : N * (𝟙 + N ⁻¹) ≡ N + 𝟙 = r ∙ ap (λ y. N + y) k in
+          let num : z * (X * N) * P ≡ X * N * (z * P) = by_ring (reify terms) tt in
+          let den : X * Q * (N * (𝟙 + N ⁻¹)) ≡ X * N * (Q * (𝟙 + N ⁻¹)) =
+            by_ring (reify terms) tt in
+          rw (← h1, num, den) (mul-div-mul_left (z * P) (Q * (𝟙 + N ⁻¹)) (mul-ne-zero nX nN))
+
+  -- The regularized hypergeometric series.
+  unfoldable pub regularized_hg_fun_series :
+      Multiset ℂ → (b : Multiset ℂ) → FormalMultilinearSeries ℂ ℂ ℂ
+  regularized_hg_fun_series s b =
+      FormalMultilinearSeries.of_scalars ℂ (regularized_hg_fun_coeff s b)
+
+  pub regularized_hg_fun_series-coeff : {a b : Multiset ℂ}
+      → FormalMultilinearSeries.coeff (regularized_hg_fun_series a b) ≡ regularized_hg_fun_coeff a b
+  unfolding regularized_hg_fun_series
+  regularized_hg_fun_series-coeff = fun_ext λ n. FormalMultilinearSeries.coeff-of_scalars
+
+  pub regularized_hg_fun_series-eq-zero : {a b : Multiset ℂ} {n : ℕ}
+      → regularized_hg_fun_series a b n ≡ 𝟘 ↔ regularized_hg_fun_coeff a b n ≡ 𝟘
+  unfolding regularized_hg_fun_series
+  regularized_hg_fun_series-eq-zero {n} = FormalMultilinearSeries.of_scalars-eq-zero ℂ n
+
+  -- The regularized hypergeometric function.
+  unfoldable pub regularized_hg_fun : Multiset ℂ → (b : Multiset ℂ) (z : ℂ) → ℂ
+  regularized_hg_fun s b z = FormalMultilinearSeries.sum (regularized_hg_fun_series s b) z
+
+  pub regularized_hg_fun-zero :
+      {a b : Multiset ℂ} → regularized_hg_fun a b 𝟘 ≡ regularized_hg_fun_coeff a b 0
+  unfolding regularized_hg_fun regularized_hg_fun_series FormalMultilinearSeries.of_scalars_sum
+  regularized_hg_fun-zero {a} {b} =
+      FormalMultilinearSeries.of_scalars_sum-zero (regularized_hg_fun_coeff a b) ∙ mul-one _
+
+  -- If there exists `j` and `k : ℕ`, such that `a j ≡ - k`, then the hypergeometric series is
+  -- finite and has convergence radius `∞`.
+  pub radius-regularized_hg_fun_series-eq-top_of_finite :
+      {a b : Multiset ℂ} {n : ℕ} {j : ℂ} (ha : j ∈ a) (hj : j ≡ - ℕ↑ n)
+      → FormalMultilinearSeries.radius (regularized_hg_fun_series a b) ≡ ∞
+  radius-regularized_hg_fun_series-eq-top_of_finite {b} {n} {j} ha hj =
+      FormalMultilinearSeries.radius-eq-top_of_Eventually-eq-zero _ (
+        Eventually.at_top.1 (
+          ∣ (n + 1,
+            λ m hm.
+              let lt : n < m = omega nat_arith in
+              enc (
+                (regularized_hg_fun_series-eq-zero {b = b}).1 (
+                  regularized_hg_fun_coeff-eq-zero_iff.1 (or_inl
+                    (∣ (j, (ha, ∣ (n, (lt, hj)) ∣₁)) ∣₁))))) ∣₁))
+
+  -- If for all `j` and `k : ℕ`, `a j ≢ - k`, then the coefficients of the hypergeometric series
+  -- are eventually non-vanishing.
+  pub Eventually-at_top-regularized_hg_fun_coeff-ne-zero :
+      {a : Multiset ℂ} (b : Multiset ℂ) (h : (j : ℂ) → j ∈ a → (k : ℕ) → j ≢ - ℕ↑ k)
+      → ∀ᶠ at_top λ (n : ℕ). regularized_hg_fun_coeff a b n ≢ᵖ 𝟘
+  Eventually-at_top-regularized_hg_fun_coeff-ne-zero {a} b h = (Eventually.at_top).1 (
+      ∣ (Finset.sup (Multiset.to_finset b) (λ x. ⌈ - Complex-re x ⌉₊) + 1,
+        λ n hn. enc (go n hn)) ∣₁)
+    where
+      go : (n : ℕ)
+          → Finset.sup (Multiset.to_finset b) (λ x. ⌈ - Complex-re x ⌉₊) + 1 ≤ n
+          → regularized_hg_fun_coeff a b n ≡ 𝟘
+          → ⊥
+      go n hn h' =
+          or_elim ((regularized_hg_fun_coeff-eq-zero_iff).0 h')
+            (λ e. obtain e λ j p. obtain p.1 λ k q. h j p.0 k q.1)
+            λ e. obtain e λ j p. obtain p.1 λ m q.
+              linarith
+                (over_field ℝ
+                  ⨾ (rw (add-re, neg-re, nat_cast-re, nat_cast-re) at (ap Complex-re q))
+                  ⨾ (Nat.le-ceil (- Complex-re j))
+                  ⨾ ((Nat.cast-le {α = ℝ}).1 (
+                      Finset.le-sup {f = λ x. ⌈ - Complex-re x ⌉₊}
+                        ((Multiset.mem-to_finset).1 p.0)))
+                  ⨾ ((Nat.cast-lt {α = ℝ}
+                        {m = Finset.sup (Multiset.to_finset b) λ x. ⌈ - Complex-re x ⌉₊} {n = n}).1
+                      (rw
+                        (Grind.Nat-lt-eq
+                          (Finset.sup (Multiset.to_finset b) λ x. ⌈ - Complex-re x ⌉₊) n)
+                        hn))
+                  ⨾ (Grind.OrderedRing.nat_cast_nonneg {R = ℝ} {a = m}))
+                (reify terms) found tt
+
+  Tendsto-Multiset-prod-div-add-one : (a : Multiset ℂ)
+      → Tendsto (λ (n : ℕ). Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)) at_top (𝓝 𝟙)
+  Tendsto-Multiset-prod-div-add-one a =
+      rw (Multiset.map-const' a 𝟙, Multiset.prod-replicate, one-pow {M = ℂ}) at
+        (Tendsto.Multiset-prod a λ i hi.
+          Tendsto.congr (λ n. refl)
+            (subst (λ y. Tendsto (λ (n : ℕ). i / ℕ↑ n + 𝟙) at_top (𝓝 y)) (zero-add 𝟙)
+              (Tendsto.add-const 𝟙 (Tendsto.const-div-at_top-nhds-zero_nat i))))
+
+  Tendsto-Multiset-prod-div-Multiset-prod-mul : (a b : Multiset ℂ)
+      → Tendsto
+          (λ (n : ℕ).
+            Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
+            / (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) b) * (𝟙 + (ℕ↑ n) ⁻¹)))
+          at_top
+          (𝓝 𝟙)
+  Tendsto-Multiset-prod-div-Multiset-prod-mul a b =
+      Tendsto.congr (λ n. refl)
+        (rw (add-zero {M = ℂ} 𝟙, mul-one {M = ℂ} 𝟙,
+            div_self {G₀ = ℂ} (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+          at
+          (Tendsto.div (Tendsto-Multiset-prod-div-add-one a)
+            (Tendsto.mul (Tendsto-Multiset-prod-div-add-one b)
+              (Tendsto.const-add 𝟙 (Tendsto.inv-at_top-nhds-zero_nat {𝕜 = ℂ})))
+            (rw (add-zero {M = ℂ} 𝟙, mul-one {M = ℂ} 𝟙) (one-ne-zero ⦃h = NeZero.char_zero_one⦄))))
+
+  -- If `Multiset.card a ≤ Multiset.card b`, then the hypergeometric series has infinite convergence
+  -- radius.
+  pub radius-regularized_hg_fun_series-eq-top :
+      {a b : Multiset ℂ} (h : Multiset.card a ≤ Multiset.card b)
+      → FormalMultilinearSeries.radius (regularized_hg_fun_series a b) ≡ ∞
+  unfolding regularized_hg_fun_series EventuallyEqᵖ Eventuallyᵖ
+  radius-regularized_hg_fun_series-eq-top {a} {b} h =
+      by_em (∃ λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). j ≡ - ℕ↑ k)
+        (λ x. obtain x λ j p. obtain p.1 λ k. radius-regularized_hg_fun_series-eq-top_of_finite p.0)
+        λ nx. FormalMultilinearSeries.of_scalars-radius-eq-top_of_Tendsto ℂ _ (hc nx) (
+          Tendsto.congr'
+            (Eventually.mono (Eventually.and (hc nx) (Eventually.ne-at_top 0)) λ n hn. in_eq (
+              ap (λ w. ‖ w ‖)
+                (mul-div _ _ _
+                  ∙ sym (Multiset-prod-div-Multiset-prod-mul a b (dec (hn ⬝₁)))
+                  ∙ sym (regularized_hg_fun_coeff-add-one-div_self (dec (hn ⬝₀))))
+              ∙ norm-div _ _))
+            (rw (mul-one {M = ℂ} 𝟘, norm-zero {E = ℂ}) at
+              (Tendsto.norm (Tendsto.mul h₁ (Tendsto-Multiset-prod-div-Multiset-prod-mul a b)))))
+    where
+      hc :
+          ¬ (∃ λ (j : ℂ). j ∈ a × ∃ λ (k : ℕ). j ≡ - ℕ↑ k)
+          → ∀ᶠ at_top λ (n : ℕ). regularized_hg_fun_coeff a b n ≢ᵖ 𝟘
+      hc nx =
+          Eventually-at_top-regularized_hg_fun_coeff-ne-zero b
+            λ j hj k e. nx (∣ (j, (hj, ∣ (k, e) ∣₁)) ∣₁)
+
+      ex :
+          - ℕ↑ (Multiset.card b + 1 - Multiset.card a)
+          ≡ ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1
+      ex = omega (nat_arith, int_arith, h)
+
+      pe : (n : ℕ)
+          → (𝟙 / ℕ↑ {R = ℂ} n) ^ (Multiset.card b + 1 - Multiset.card a)
+            ≡ ℕ↑ n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1)
+      pe n =
+          rw (one-div {G = ℂ}, inv-pow {α = ℂ}, ← zpow-nat_cast {G = ℂ}, ← zpow-neg {α = ℂ})
+            (ap (λ m. ℕ↑ n ^ m) ex)
+
+      hz : Multiset.card b + 1 - Multiset.card a ≢ 0
+      hz = omega (nat_arith, h)
+
+      h₁ :
+          Tendsto
+            (λ (n : ℕ). ℕ↑ {R = ℂ} n ^ (ℕ↑ (Multiset.card a) - ℕ↑ (Multiset.card b) - ℤ# 1))
+            at_top
+            (𝓝 𝟘)
+      h₁ = Tendsto.congr pe (
+          rw (zero-pow {M₀ = ℂ} hz) at (
+            Tendsto.pow (Tendsto.one-div-at_top-nhds-zero_nat {𝕜 = ℂ})
+              (Multiset.card b + 1 - Multiset.card a)))
+
+  pub radius-regularized_hg_fun_series-zero-eq-top :
+      {b : Multiset ℂ} → FormalMultilinearSeries.radius (regularized_hg_fun_series 𝟘 b) ≡ ∞
+  unfolding Multiset.card Multiset.of_list Multiset.zero
+  radius-regularized_hg_fun_series-zero-eq-top = radius-regularized_hg_fun_series-eq-top zero-le
+
+  mod _ {a b : Multiset ℂ} (h : Multiset.card a ≤ Multiset.card b) where
+    pub AnalyticOnNhd-regularized_hg_fun_of_card-le :
+        AnalyticOnNhd ℂ (regularized_hg_fun a b) Set.univ
+    unfolding regularized_hg_fun
+    AnalyticOnNhd-regularized_hg_fun_of_card-le =
+        subst (AnalyticOnNhd ℂ (regularized_hg_fun a b))
+          (ap (eball 𝟘) (radius-regularized_hg_fun_series-eq-top h) ∙ Metric.eball-top 𝟘)
+          FormalMultilinearSeries.analytic_on_nhd
+
+    pub AnalyticAt-regularized_hg_fun_of_card-le : (z : ℂ) → AnalyticAt ℂ (regularized_hg_fun a b) z
+    AnalyticAt-regularized_hg_fun_of_card-le z =
+        AnalyticOnNhd.unfold AnalyticOnNhd-regularized_hg_fun_of_card-le z (Set.mem-univ z)
+
+  pub AnalyticOnNhd-regularized_hg_fun-zero :
+      {b : Multiset ℂ} → AnalyticOnNhd ℂ (regularized_hg_fun 𝟘 b) Set.univ
+  unfolding Multiset.card Multiset.of_list Multiset.zero
+  AnalyticOnNhd-regularized_hg_fun-zero = AnalyticOnNhd-regularized_hg_fun_of_card-le zero-le
+
+  pub AnalyticAt-regularized_hg_fun-zero :
+      {b : Multiset ℂ} (z : ℂ) → AnalyticAt ℂ (regularized_hg_fun 𝟘 b) z
+  unfolding Multiset.card Multiset.of_list Multiset.zero
+  AnalyticAt-regularized_hg_fun-zero z = AnalyticAt-regularized_hg_fun_of_card-le zero-le z
+
+  mod _ {a b : Multiset ℂ} (h : Multiset.card a ≡ Multiset.card b + 1) where
+    -- If `Multiset.card a ≡ Multiset.card b + 1`, then the hypergeometric series has convergence
+    -- radius `1`, unless it is a polynomial.
+    pub radius-regularized_hg_fun_series-eq-one : (h' : (j : ℂ) → j ∈ a → (k : ℕ) → j ≢ - ℕ↑ k)
+        → FormalMultilinearSeries.radius (regularized_hg_fun_series a b) ≡ 𝟙
+    unfolding regularized_hg_fun_series EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+    radius-regularized_hg_fun_series-eq-one h' =
+        FormalMultilinearSeries.of_scalars-radius-eq-inv_of_Tendsto ℂ (regularized_hg_fun_coeff a b)
+          (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
+          (rw NnReal.coe-one (
+            Tendsto.congr'
+              (Filter.mp_mem {f = mathlib.Order.Filter.AtTopBot.Defs.at_top}
+                (Eventually-at_top-regularized_hg_fun_coeff-ne-zero b h')
+                (Filter.mp_mem {f = mathlib.Order.Filter.AtTopBot.Defs.at_top}
+                  (Eventually.ne-at_top 0)
+                  (Filter.univ-mem' {f = mathlib.Order.Filter.AtTopBot.Defs.at_top}
+                    λ n. in_all λ h1. in_all λ h2. enc (step n (dec h2) (dec h1)))))
+              (rw (norm-one {α = ℂ}) at
+                (Tendsto.norm (Tendsto-Multiset-prod-div-Multiset-prod-mul a b)))))
+        ∙ EnnReal.coe-inv (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
+        ∙ ap ◌⁻¹ EnnReal.coe-one
+        ∙ out_eq EnnReal.div_inv_one_monoid-inv-one
+      where
+        ex : ↑ℤ Multiset.card a - ↑ℤ Multiset.card b - # 1 ≡ ℤ# 0
+        ex = rw h (omega (nat_arith, int_arith))
+
+        step : (n : ℕ)
+            → regularized_hg_fun_coeff a b n ≢ 𝟘
+            → n ≢ 0
+            → ‖ Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)
+                / (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) b) * (𝟙 + ℕ↑ n ⁻¹)) ‖
+              ≡ ‖ regularized_hg_fun_coeff a b (suc n) ‖ / ‖ regularized_hg_fun_coeff a b n ‖
+        step n hc hn = rw (← norm-div, regularized_hg_fun_coeff-add-one-div_self hc,
+            Multiset-prod-div-Multiset-prod-mul a b hn, ex, zpow-of_nat (ℕ↑ {R = ℂ} n) 0,
+            pow-zero (ℕ↑ {R = ℂ} n), one-mul (Multiset.prod (Multiset.map (λ x. x / ℕ↑ n + 𝟙) a)))
+
+    -- If `Multiset.card a ≡ Multiset.card b + 1`, then the hypergeometric series has convergence
+    -- radius greater or equal to `1`.
+    pub radius-regularized_hg_fun_series-ge-one :
+        𝟙 ≤ FormalMultilinearSeries.radius (regularized_hg_fun_series a b)
+    radius-regularized_hg_fun_series-ge-one =
+        by_em ((j : ℂ) → j ∈ a → (k : ℕ) → j ≢ - ℕ↑ k)
+          (λ h'. rw (radius-regularized_hg_fun_series-eq-one h') (le_refl 𝟙))
+          λ n. suppose_not λ ng.
+            n λ j hj k e. ng (rw (radius-regularized_hg_fun_series-eq-top_of_finite hj e) le-top)
+
+    pub AnalyticOnNhd-regularized_hg_fun_of_card-eq-add-one :
+        AnalyticOnNhd ℂ (regularized_hg_fun a b) (eball 𝟘 𝟙)
+    unfolding regularized_hg_fun
+    AnalyticOnNhd-regularized_hg_fun_of_card-eq-add-one =
+        AnalyticOnNhd.mono FormalMultilinearSeries.analytic_on_nhd
+          (Metric.eball-subset-eball radius-regularized_hg_fun_series-ge-one)
+
+    pub AnalyticAt-regularized_hg_fun_of_card-eq-add-one :
+        {z : ℂ} (hz : ‖ z ‖ < 𝟙) → AnalyticAt ℂ (regularized_hg_fun a b) z
+    AnalyticAt-regularized_hg_fun_of_card-eq-add-one {z} hz =
+        AnalyticOnNhd.unfold AnalyticOnNhd-regularized_hg_fun_of_card-eq-add-one z (
+          Metric.mem-eball.1
+            (rw (edist-zero_right z, ← of_real-norm z) (EnnReal.of_real-lt-one.1 hz)))
+
+  pub regularized_hg_fun-zero-singleton-neg-Nat-add-one : (n : ℕ) (z : ℂ)
+      → regularized_hg_fun 𝟘 ｛ - ℕ↑ n + 𝟙ℂ ｝ z ≡ z ^ n * regularized_hg_fun 𝟘 ｛ ℕ↑ n + 𝟙ℂ ｝ z
+  unfolding regularized_hg_fun Fintype.card FormalMultilinearSeries.sum
+  regularized_hg_fun-zero-singleton-neg-Nat-add-one n z =
+      sym (Summable.sum-add-tsum-Nat-add n (sm ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝))
+      ∙ ap₂ ◌+◌ (Finset.sum-eq-zero zr) refl
+      ∙ zero-add _
+      ∙ ap (λ f. ∑' f) tl
+      ∙ tsum-mul_left
+    where
+      cd : (i : ℕ) → Finset.card (Finset.univ {α = Fin i}) ≡ i
+      cd i = Fintype.card-Fin i
+
+      ev : (c : Multiset ℂ) (i : ℕ)
+          → ⟦ regularized_hg_fun_series 𝟘 c i ⟧ (λ _. z) ≡ z ^ i * regularized_hg_fun_coeff 𝟘 c i
+      ev c i =
+          FormalMultilinearSeries.apply_eq-prod-smul-coeff {p = regularized_hg_fun_series 𝟘 c}
+          ∙ rw (regularized_hg_fun_series-coeff {a = 𝟘} {b = c}, Finset.prod-const, cd i) refl
+
+      sm : (c : Multiset ℂ) → Summableᵘ λ (i : ℕ). ⟦ regularized_hg_fun_series 𝟘 c i ⟧ λ _. z
+      sm c = FormalMultilinearSeries.summable (regularized_hg_fun_series 𝟘 c) (
+          rw (radius-regularized_hg_fun_series-zero-eq-top {b = c}, Metric.eball-top)
+            (Set.mem-univ z))
+
+      cast : (i : ℕ) → i < n → - ℕ↑ {R = ℂ} i - ℕ↑ (n - i - 1) ≡ - ℕ↑ n + 𝟙
+      cast i hi =
+          let q : - ℕ↑ i - ℕ↑ (n - i - 1) ≡ - ℕ↑ n + # 1 = omega (nat_arith, int_arith) in
+          rw (← Int.cast-neg-nat_cast {R = ℂ} i, ← Int.cast-neg-nat_cast {R = ℂ} n,
+              ← Int.cast-nat_cast {R = ℂ} (n - i - 1), ← Int.cast-one {R = ℂ},
+              ← Int.cast-sub {R = ℂ}, ← Int.cast-add {R = ℂ})
+            (ap Int.cast q)
+
+      zr : (i : ℕ)
+          → i ∈ Finset.range n
+          → ⟦ regularized_hg_fun_series 𝟘 ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ i ⟧ (λ _. z) ≡ 𝟘
+      zr i hi =
+          ev ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ i
+          ∙ mul-eq-zero_of_right _ (
+              regularized_hg_fun_coeff-eq-zero_right 𝟘 ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ i (n - i - 1)
+                (Multiset.mem-singleton.1 (cast i (Finset.mem-range.0 hi))))
+
+      tl :
+          ◌≡◌ {A = ℕ → ℂ}
+            (λ i. ⟦ regularized_hg_fun_series 𝟘 ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ (i + n) ⟧ λ _. z)
+            λ i. z ^ n * ⟦ regularized_hg_fun_series 𝟘 ｛ ℕ↑ {R = ℂ} n + 𝟙 ｝ i ⟧ λ _. z
+      tl = fun_ext λ i.
+          ev ｛ - ℕ↑ {R = ℂ} n + 𝟙 ｝ (i + n)
+          ∙ rw (regularized_hg_fun_coeff-zero-neg-Nat-add-one n i, ev ｛ ℕ↑ {R = ℂ} n + 𝟙 ｝ i)
+              (rw (pow-add z i n,
+                  mul_comm ⦃cmG = CommSemigroup.to_comm_magma ⦃i = CommMonoid.to_comm_semigroup⦄⦄
+                    (z ^ i) (z ^ n))
+                (mul_assoc ⦃sgG = Monoid.to_semigroup⦄ (z ^ n) (z ^ i) _))
+
+  -- The regularized hypergeometric series with a = b = 0 is exponential series.
+  pub regularized_hg_fun_series-zero-zero :
+      regularized_hg_fun_series 𝟘 𝟘 ≡ NormedSpace.exp_series ℂ ℂ
+  unfolding regularized_hg_fun_coeff ContinuousMultilinearMap.mk_pi_algebra_fin DFunLike.coe
+      List.foldr MultilinearMap.mk' MultilinearMap.mk_pi_algebra_fin Multiset.foldr Multiset.map
+      Multiset.of_list Multiset.prod Multiset.zero NormedSpace.exp_series
+  regularized_hg_fun_series-zero-zero = FormalMultilinearSeries.ext λ n.
+      let f = ℕ↑ {R = ℂ} (n !) in
+      let l : ⟦ regularized_hg_fun_series 𝟘 𝟘 n ⟧ (λ _. 𝟙) ≡ f ⁻¹ =
+        FormalMultilinearSeries.apply_eq-prod-smul-coeff {p = regularized_hg_fun_series 𝟘 𝟘} {n = n}
+          {y = λ _. 𝟙}
+        ∙ ap (λ t. t • FormalMultilinearSeries.coeff (regularized_hg_fun_series 𝟘 𝟘) n)
+            (Finset.prod-const-one {ι = Fin n} {M = ℂ} {s = Finset.univ})
+        ∙ simp (regularized_hg_fun_series-coeff {a = 𝟘} {b = 𝟘}, mul-one f, one-div f,
+            one-mul (f ⁻¹), mul-one (f ⁻¹)) in
+      let r : ⟦ NormedSpace.exp_series ℂ ℂ n ⟧ (λ _. 𝟙) ≡ f ⁻¹ =
+        simp (List.of_fn-const n (𝟙 {α = ℂ}), List.prod-replicate {M = ℂ} n 𝟙, one-pow {M = ℂ} n,
+          mul-one (f ⁻¹)) in
+      ContinuousMultilinearMap.ext_ring (l ∙ sym r)
+
+  -- The regularized hypergeometric function ₀F₀ is the complex exponential.
+  pub regularized_hg_fun-zero-zero : regularized_hg_fun 𝟘 𝟘 ≡ exp
+  unfolding regularized_hg_fun
+  regularized_hg_fun-zero-zero =
+      rw (exp-eq-exp-ℂ, NormedSpace.exp-eq-exp_series-sum ℂ)
+        (fun_ext λ z. ap (λ p. FormalMultilinearSeries.sum p z) regularized_hg_fun_series-zero-zero)
+
+  -- The regularized Gaussian hypergeometric series.
+  unfoldable pub regularized_gauss_hg_fun_series : ℂ → (b c : ℂ) → FormalMultilinearSeries ℂ ℂ ℂ
+  regularized_gauss_hg_fun_series x b c = regularized_hg_fun_series (insert x ｛ b ｝) ｛ c ｝
+
+  -- The regularized Gaussian hypergeometric function.
+  unfoldable pub regularized_gauss_hg_fun : ℂ → (b c z : ℂ) → ℂ
+  regularized_gauss_hg_fun x b c z =
+      FormalMultilinearSeries.sum (regularized_gauss_hg_fun_series x b c) z
+
+  pub regularized_gauss_hg_fun_series_symm :
+      (a b c : ℂ) → regularized_gauss_hg_fun_series a b c ≡ regularized_gauss_hg_fun_series b a c
+  unfolding regularized_gauss_hg_fun_series
+  regularized_gauss_hg_fun_series_symm a b c = rw (Multiset.pair_comm a b)
+
+  pub regularized_gauss_hg_fun_symm :
+      (a b c : ℂ) → regularized_gauss_hg_fun a b c ≡ regularized_gauss_hg_fun b a c
+  unfolding regularized_gauss_hg_fun
+  regularized_gauss_hg_fun_symm a b c = rw (regularized_gauss_hg_fun_series_symm a b c)
+
+  pub coeff-regularized_gauss_hg_fun_series : {n : ℕ} {a b c : ℂ}
+      → FormalMultilinearSeries.coeff (regularized_gauss_hg_fun_series a b c) n
+        ≡ Polynomial.eval a (asc_pochhammer ℂ n)
+          * Polynomial.eval b (asc_pochhammer ℂ n)
+          / (ℕ↑ (n !) * gamma (c + ℕ↑ n))
+  unfolding regularized_gauss_hg_fun_series regularized_hg_fun_coeff Multiset.cons Multiset.map
+      Multiset.zero
+  coeff-regularized_gauss_hg_fun_series {n} {a} {b} {c} =
+      let e : ℂ → ℂ = λ x. Polynomial.eval x (asc_pochhammer ℂ n) in
+      simp (regularized_hg_fun_series-coeff, Multiset.prod-cons (e a) ｛ e b ｝,
+        Multiset.prod-singleton (e b), Multiset.prod-singleton (gamma (c + ℕ↑ n)))
+
+  pub gamma-inv-mul-ordinary_hypergeometric_series-eq :
+      {a b c : ℂ} (hc : (k : ℕ) → c ≢ - ℕ↑ k) {n : ℕ}
+      → (gamma c) ⁻¹ * FormalMultilinearSeries.coeff (ordinary_hypergeometric_series ℂ a b c) n
+        ≡ FormalMultilinearSeries.coeff (regularized_gauss_hg_fun_series a b c) n
+  unfolding ordinary_hypergeometric_series
+  gamma-inv-mul-ordinary_hypergeometric_series-eq {a} {b} {c} hc {n} =
+      let P = asc_pochhammer ℂ n in
+      let G = gamma c in
+      let H = gamma (c + ℕ↑ n) in
+      let F = ℕ↑ (n !) in
+      ap (G ⁻¹ *◌) FormalMultilinearSeries.coeff-of_scalars
+      ∙ ring_using
+          (in_ring ℂ
+            ⨾ inv-mul_cancel₀ g
+            ⨾ (ap ◌⁻¹ (sym (gamma-add-Nat-div-gamma-eq c hc)) ∙ inv-div H G ∙ div-eq-mul-inv G H)
+            ⨾ div-eq-mul-inv (Polynomial.eval a P * Polynomial.eval b P) (F * H)
+            ⨾ mul-inv F H)
+          (reify terms) found tt
+      ∙ sym coeff-regularized_gauss_hg_fun_series
+    where
+      g : gamma c ≢ 𝟘
+      g e = obtain ((gamma-eq-zero_iff c).0 e) hc
+
+  pub ordinary_hypergeometric-div-gamma-eq : {a b c z : ℂ} (hc : (k : ℕ) → c ≢ - ℕ↑ k)
+      → ordinary_hypergeometric a b c z / gamma c ≡ regularized_gauss_hg_fun a b c z
+  unfolding regularized_gauss_hg_fun FormalMultilinearSeries.coeff ordinary_hypergeometric
+  ordinary_hypergeometric-div-gamma-eq {z} hc =
+      div-eq-inv-mul _ _
+      ∙ sym (smul-eq-mul _ _)
+      ∙ FormalMultilinearSeries.const-smul-sum_apply {𝕜' = ℂ} _ _ _
+      ∙ ap (λ p. FormalMultilinearSeries.sum p z)
+          (FormalMultilinearSeries.ext λ n. ContinuousMultilinearMap.ext_ring (
+            smul_apply {M = Complex} _ _ _
+            ∙ smul-eq-mul _ _
+            ∙ gamma-inv-mul-ordinary_hypergeometric_series-eq hc))
+
+  pub radius-regularized_gauss_hg_fun_series-eq-top_of_left : (b c : ℂ) (k : ℕ)
+      → FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series (- ℕ↑ k) b c) ≡ ∞
+  unfolding regularized_gauss_hg_fun_series
+  radius-regularized_gauss_hg_fun_series-eq-top_of_left b c k =
+      radius-regularized_hg_fun_series-eq-top_of_finite (Multiset.mem-cons.1 (or_inl refl)) refl
+
+  pub radius-regularized_gauss_hg_fun_series-eq-top_of_right : (a c : ℂ) (k : ℕ)
+      → FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series a (- ℕ↑ k) c) ≡ ∞
+  unfolding regularized_gauss_hg_fun_series
+  radius-regularized_gauss_hg_fun_series-eq-top_of_right a c k =
+      radius-regularized_hg_fun_series-eq-top_of_finite
+        (Multiset.mem-cons.1 (or_inr (Multiset.mem-singleton.1 refl))) refl
+
+  pub radius-regularized_gauss_hg_fun_series-eq-one :
+      {a b : ℂ} (c : ℂ) (h : (k : ℕ) → a ≢ - ℕ↑ k × b ≢ - ℕ↑ k)
+      → FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series a b c) ≡ 𝟙
+  unfolding regularized_gauss_hg_fun_series Multiset.card Multiset.cons Multiset.zero
+  radius-regularized_gauss_hg_fun_series-eq-one c h =
+      radius-regularized_hg_fun_series-eq-one refl λ j hj k.
+        or_elim (Multiset.mem-cons.0 hj) (λ e. rw e (h k).0)
+          λ m. rw (Multiset.mem-singleton.0 m) (h k).1
+
+  pub radius-regularized_gauss_hg_fun_series-ge-one :
+      (a b c : ℂ) → 𝟙 ≤ FormalMultilinearSeries.radius (regularized_gauss_hg_fun_series a b c)
+  unfolding regularized_gauss_hg_fun_series Multiset.card Multiset.cons Multiset.zero
+  radius-regularized_gauss_hg_fun_series-ge-one a b c = radius-regularized_hg_fun_series-ge-one refl
 
 -- ── rulesets
-pub ruleset simps = (Real.rpow-int_cast, Real.rpow-nat_cast, Real.rpow-zero, Real.zero-rpow,
-    Real.rpow-one, Real.rpow-inv-rpow, Real.exp-one-rpow, Real.exp-one-pow, Real.rpow-neg-nat_cast,
-    Real.rpow-neg-of_nat, Real.one-rpow, Real.rpow-eq-zero, Real.rpow-of_nat,
-    Real.rpow-le-rpow_left_iff_of_base-lt-one, Real.rpow-lt-rpow_left_iff_of_base-lt-one,
-    Real.rpow-le-rpow_left_iff, Real.rpow-lt-rpow_left_iff, Complex.norm-cpow_real,
-    Complex.norm-cpow-inv_nat, Real.pi-rpow-zero, Real.rpow-rpow-inv, Real.pi-rpow-one)
+pub ruleset simps = (Complex.regularized_hg_fun_coeff-zero-neg-Nat-add-one,
+    Complex.regularized_hg_fun-zero, Complex.regularized_hg_fun_series-eq-zero,
+    Complex.radius-regularized_gauss_hg_fun_series-eq-top_of_left,
+    Complex.regularized_hg_fun_series-coeff, Complex.radius-regularized_hg_fun_series-zero-eq-top,
+    Complex.regularized_hg_fun_series-zero-zero, Complex.regularized_hg_fun-zero-zero,
+    Complex.radius-regularized_gauss_hg_fun_series-eq-top_of_right)
 
-pub ruleset gcongr = (Real.rpow-lt-rpow, Real.rpow-le-rpow, Real.rpow-le-rpow_of_exponent-le)
-
-pub ruleset grw_rules = (Real.rpow-le-rpow, Real.rpow-le-rpow_of_exponent-le)
+pub ruleset fun_prop =
+    (Complex.AnalyticAt-regularized_hg_fun-zero, Complex.AnalyticOnNhd-regularized_hg_fun-zero)

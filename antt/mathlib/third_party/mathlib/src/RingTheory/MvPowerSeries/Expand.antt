@@ -1,497 +1,377 @@
--- Copyright (c) 2025 Wenrong Zou. All rights reserved.
+-- Copyright (c) 2025 William Coram. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Wenrong Zou
+-- Authors: William Coram
 -- Modified by Anthropic, 2026-12-13
 --
--- ## Expand multivariate power series
+-- # Gauss norm for multivariate power series
 --
--- Given a multivariate power series `φ`, one may replace every occurrence of `X i` by `X i ^ n`,
--- for some nonzero natural number `n`.
--- This operation is called `MvPowerSeries.expand` and it is an algebra homomorphism.
+-- This file defines the Gauss norm for power series. Given a multivariate power series `f`, a
+-- function `v : R → ℝ` and a tuple `c` of real numbers, the Gauss norm is defined as the supremum
+-- of the set of all values of v (coeff t f) * ∏_{i ∈ support of t} c i for all `t : σ →₀ ℕ`.
 --
--- ### Main declaration
+-- ## Main definitions and results
 --
--- * `MvPowerSeries.expand`: expand a multi variate power series by a nonzero factor of p,
---   so ∑ aₙ xⁿ becomes ∑ aₙ xⁿᵖ.
+-- * `MvPowerSeries.gauss_norm` is the supremum of the set of all values of v (coeff t f) * ∏_{i ∈
+--   support of t} c i for all `t : σ →₀ ℕ`, where `f` is a multivariate power series, `v : R → ℝ`
+--   is a function and `c` is a tuple of real numbers.
+--
+-- * `MvPowerSeries.gauss_norm_nonneg`: if `v` is a non-negative function, then the Gauss norm is
+--   non-negative.
+--
+-- * `MvPowerSeries.gauss_norm-eq-zero_iff`: if `v` is a non-negative function and `v x ≡ 𝟘 ↔ x ≡ 𝟘`
+--   for all `x : R` and `c` is positive, then the Gauss norm is zero if and only if the power
+--   series is zero.
+--
+-- * `MvPowerSeries.gauss_norm-add-le-max`: if `v` is a non-negative non-archimedean function and
+--   the set of values v (coeff t f) * ∏_{i ∈ support of t} c i is bounded above (similarly for
+--   `g`), then the Gauss norm has the non-archimedean property.
+--
+-- * `MvPowerSeries.AchievesGaussNorm`: a type `i` is said to achieve gauss norm if v (coeff i f) *
+--   ∏_j (c j) ^ (i j) equals `MvPowerSeries.gauss_norm v c f`.
+--
+-- * `MvPowerSeries.gauss_norm-neg`: if `v` has the property that `(i : _) → v i ≡ v (- i)` then
+--   `MvPowerSeries.gauss_norm v c (- f) ≡ MvPowerSeries.gauss_norm v c f`.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.BigOperators.Finprod use finsum-eq-single, finsum-eq-zero_of_forall_eq-zero
-from mathlib.Algebra.CharP.Defs use ExpChar, exp_char_prime
-use mathlib.Algebra.CharP.Defs.CharP
-from mathlib.Algebra.CharP.Frobenius use
-    iterate_frobenius-add, iterate_frobenius-eq-pow, iterate_frobenius-one, iterate_frobenius-zero
-from mathlib.Algebra.CharP.Lemmas use frobenius, iterate_frobenius
-from mathlib.Algebra.Group.Torsion use nsmul_right_inj
-use mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Algebra.Order.Monoid.Unbundled.Pow use le_self_nsmul, nsmul-le-nsmul_right
-from mathlib.Algebra.Order.Ring.Canonical use CanonicallyOrderedAdd-to_mul_left_mono
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Notation use ◌≢◌
+use mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp
+from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+use mathlib.Algebra.Order.Archimedean.Real.Basic.Real
+from mathlib.Algebra.Order.Ring.Basic use IsNonarchimedean
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-use mathlib.Data.ENat.Monoid.ENat
-from mathlib.Data.Finsupp.Order use Finsupp-is_bot_zero_class, Finsupp-is_ordered_add_monoid
-use mathlib.Data.Fintype.Card.Fintype
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, basics, domains, extended_naturals, fields, finiteness, finsupps,
-    monoid_algebras, monoid_homs, naturals, ordered_rings, orders, sets
+from mathlib.Basic.Real.Basic use
+    Real-comm_monoid, Real-comm_monoid_with_zero, Real-comm_ring, Real-has_le, Real-has_lt,
+    Real-has_max, Real-has_zero, Real-is_ordered_ring, Real-is_strict_ordered_ring,
+    Real-linear_order, Real-monoid_with_zero, Real-nontrivial, Real-partial_order, Real-preorder,
+    Real-semiring, Real-zero_le_one_class, ℝ
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.SimpLemmas.Or
+from mathlib.Data.Finsupp.Antidiagonal use Finsupp-has_antidiagonal
+use mathlib.Data.Set.Operations.Set
+from mathlib.Instances.Parts.Data use
+    add_groups, basics, complete_lattices, finsets, finsupps, monoids_with_zero, ordered_rings
 use mathlib.LinearAlgebra.Pi.LinearMap
-from mathlib.Order.Directed use SemilatticeSup-is_directed_order
-use mathlib.Order.Filter.AtTopBot.Basic.Frequently
-from mathlib.Order.Preorder.Finsupp use Finsupp-preorder, Finsupp-semilattice_sup
+use mathlib.Order.Basic.StrongLt
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use le-ci_sup
+from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_sup-const
+from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.Order.MinMax use max-choice
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_zero, Algebra-id,
-    Algebra-to_module, Algebra-to_smul, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid, Field,
-    Field-to_comm_ring, Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_unique_div,
-    Finsupp-nat_smul, LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    MulLeftMono-to_mul_left_reflect_lt, MulOne-to_mul, MulOne-to_one, NSMul-to_smul,
-    Nat-has_unique_div, Nat-monoid_with_zero, Nat-semigroup, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, add_comm,
-    dvd-mul_right, lt_of_mul-lt-mul_left', map-nsmul, map-one, map-pow, map-zero, mul-one, mul-zero,
-    nsmul-eq-mul, one-mul, one-ne-zero, pow-mul, pow-ne-zero, pow-one, pow-succ, pow-succ',
-    smul-zero, zero-le, ℕ↑, ∣◌∣, ◌→+*◌, ◌→ₐ⟨◌⟩◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddZero-to_add, CommMonoid-to_monoid, Distrib-to_mul, Finsupp-add_zero_class,
+    LinearMap-add_hom_class, LinearMap-coded, LinearMap-fun_like, Monoid-to_mul_one_class,
+    MulOne-to_mul, MulZeroClass-to_mul, Nat-add_monoid, Nat-mul_zero_class, NegZeroClass-to_neg,
+    Pi-has_zero, Real-conditionally_complete_linear_order, Real-sup_set, Ring,
+    Ring-to_add_comm_group, Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_non_assoc_semiring, add-neg_cancel_right, add-zero, add_comm,
+    distrib_of_semiring, map-add, mul-le-mul, mul-one, mul-pos, mul_nonneg,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, pow-add, pow-pos, pow-zero,
+    pow_nonneg, zero-mul, ∑∈
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap_proof, ap₂, by_em, dec, enc, fun_ext, in_and, in_eq, in_ex, in_refl, obtain,
-    out_eq, out_false, refl, subst, suc, suppose_not, sym, zero, ℕ, ⇓, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌^ₙ◌,
-    ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, by_em, dec, enc, fun_ext, in_eq, is_false, is_true, max, obtain, obtain₂,
+    or_elim, or_inl, or_inr, out_eq, out_false, refl, subst, sym, via, Ω, ℕ, ∃, ∃₂, ∥∥₁_congr, 𝟘,
+    -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLinearOrder-to_completely_distrib_lattice,
-    CompletelyDistribLattice-to_complete_lattice, DecidableEq, DistribLattice-to_lattice,
-    Finsupp-inhabited, Fintype, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    Mathlib-by_contra, SemilatticeInf-to_partial_order, Set, classical_eq,
-    distrib_lattice_of_linear_order, eq_of_le_of_ge, ite-eq_left, ite-eq_right, le_antisymm,
-    not-not, not_exists, not_forall, ⊤, ◌''◌, ◌→₀◌, ◌⊆◌
+    BddAbove, BddAboveᵖ, DecidableEq, Finset, Finsupp-inhabited, LinearOrder,
+    LinearOrder-to_lattice, LinearOrder-to_partial_order, Prod-nonempty,
+    SemilatticeInf-to_partial_order, ci_sup_of_not-BddAbove, classical_eq, exists_eq-or_imp,
+    exists_eq_left, ge_antisymm_iff, i_sup, le-max_iff, le-sup_iff, le_antisymm, le_of_eq, le_of_lt,
+    le_refl, le_rfl, le_total, le_trans, lt_of_le_of_ne, lt_of_lt_of_le, max-eq_left, max-eq_right,
+    max_comm, ne_of_gt, nonempty_of_inhabited, not-le, not-lt, ◌→₀◌, ⨆◌
 use mathlib.RingTheory.MvPowerSeries as Up
 from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries, MvPowerSeries-add_comm_monoid, MvPowerSeries-algebra, MvPowerSeries-coded,
-    MvPowerSeries-comm_ring, MvPowerSeries-comm_semiring, MvPowerSeries-has_module,
-    MvPowerSeries-has_mul, MvPowerSeries-is_scalar_tower, MvPowerSeries-semiring,
-    MvPowerSeries-unwrap-cast
+    MvPowerSeries, MvPowerSeries-add_comm_group, MvPowerSeries-add_comm_monoid, MvPowerSeries-coded,
+    MvPowerSeries-has_module, MvPowerSeries-semiring
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Written use as_written
 use mathlib.Tactic.Contrapose.Contrapose
-pub mod FiniteField where
-  pub from mathlib.FieldTheory.Finite.Basic.FiniteField use card, frobenius-pow
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext
-  pub from mathlib.Data.Finsupp.Order.Finsupp use decidable_le
-  pub from mathlib.Data.Finsupp.Weight.Finsupp use degree
-  pub from mathlib.Order.Preorder.Finsupp.Finsupp use le_def
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use ext
-  pub from mathlib.Algebra.MvPolynomial.Expand.MvPolynomial use
-      coeff-expand-smul, coeff-expand_of_not-dvd, expand
-  pub from mathlib.RingTheory.MvPolynomial.Expand.MvPolynomial use map-frobenius-expand
-  pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPolynomial use coe-pow
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use map
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPolynomial use to_mv_power_series
+from std.Logic use ◌≢◌
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-cons, sum-singleton
+  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use prod-pos, prod_nonneg
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.Finset.Insert.Finset use mem-cons, mem-singleton
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup'_iff, sup'
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
+    pub from mathlib.Data.Finset.Insert.Finset.Nonempty use cons_induction
+
+mod IsNonarchimedean where
+  pub from mathlib.Algebra.Order.Ring.Basic.IsNonarchimedean use «unfold»
+  pub from mathlib.Algebra.Order.Ring.IsNonarchimedean.IsNonarchimedean use
+      Finset-image-add, apply_sum-eq_of_lt
+
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
 pub mod MvPowerSeries where
   pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use
-      C, C·, X, algebra_map_apply, coeff-monomial, coeff-zero-eq-constant_coeff, coeff_apply,
-      coeff·, constant_coeff·, ext, map-X, map-id, map-map, monomial, monomial-smul-eq, monomial·,
-      smul-eq-C-mul
-  pub from mathlib.RingTheory.MvPowerSeries.Order.MvPowerSeries use
-      coeff_of_lt-order, exists_coeff-ne-zero-and-order, le-order, ne-zero_iff_order_finite, order,
-      order-le, order-zero
-  pub from mathlib.RingTheory.MvPowerSeries.Substitution.MvPowerSeries use
-      HasSubst, coe-subst_alg_hom, coeff-subst, map-subst, subst, subst-X, subst-comp-subst_apply,
-      subst-pow, subst_alg_hom, subst_alg_hom-X, subst_alg_hom-monomial, subst_alg_hom_apply,
-      subst_self
-  pub from mathlib.RingTheory.MvPowerSeries.Trunc.MvPowerSeries use
-      coeff-trunc', eq_iff_Frequently-trunc'-eq, trunc', trunc'-map, trunc'-trunc',
-      trunc'-trunc'-pow
-  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use coeff, map
-
-  pub mod HasSubst where
-    pub from mathlib.RingTheory.MvPowerSeries.Substitution.MvPowerSeries.HasSubst use X-pow, comp
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le_of_mul-le-mul_left, ne-zero_iff_zero-lt
-  pub from mathlib.Algebra.Arithmetic.NatDiv use zero-div
-  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_cancel'
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      eq-mul_of_div-eq_right, mul-ne-zero, one-le_iff_ne-zero
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
-  pub from mathlib.Core.Prelude.Nat use dec_le
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
-
-mod Root where
-  pub from mathlib.Prelude.Base use subst
+      coeff-mul, coeff·, ne-zero_iff_exists_coeff-ne-zero
+  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use coeff
 
 pub mod MvPowerSeries where
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- Expand the power series by a factor of p, so ∑ aₙ xⁿ becomes ∑ aₙ xⁿᵖ.
-    --
-    -- See also `PowerSeries.expand`.
-    unfoldable pub expand : (p : ℕ) (hp : p ≢ 0) → MvPowerSeries σ R →ₐ⟨ R ⟩ MvPowerSeries σ R
-    expand p hp = subst_alg_hom (HasSubst.X-pow hp)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} (v : R → ℝ) (c : σ → ℝ)
+      (f : MvPowerSeries σ R) ⦃sR : Semiring R⦄ where
+    -- Given a multivariate power series `f`, a function `v : R → ℝ` and a tuple `c` of real
+    -- numbers, the Gauss norm is defined as the supremum of the set of all values of v
+    -- (coeff t f) * ∏_{i ∈ support of t} c i for all `t : σ →₀ ℕ`.
+    unfoldable pub gauss_norm : ℝ
+    gauss_norm = ⨆ λ (t : σ →₀ ℕ). v (coeff· t f) * Finsupp.prod t λ x₁ x₂. c x₁ ^ x₂
 
-    pub expand-C : (p : ℕ) (hp : p ≢ 0) (r : R) → ⟦ expand p hp ⟧ (C· r) ≡ C· r
-    expand-C p hp r =
-        let c : MvPowerSeries σ R = ⟦ C {σ = σ} {R = R} ⟧ r in
-        ap (λ x. ⟦ expand p hp ⟧ x) (sym (mul-one c) ∙ sym (smul-eq-C-mul 𝟙 r))
-        ∙ AlgHom.map-smul_of_tower (expand p hp) r 𝟙
-        ∙ ap (r •◌) (map-one (expand p hp))
-        ∙ smul-eq-C-mul 𝟙 r
-        ∙ mul-one c
+    abbrev pub HasGaussNormᵖ : Ω
+    HasGaussNormᵖ =
+        BddAboveᵖ (Set.range λ (t : σ →₀ ℕ). v (coeff· t f) * Finsupp.prod t λ x₁ x₂. c x₁ ^ x₂)
 
-    pub expand-X : (p : ℕ) (hp : p ≢ 0) (i : σ) → ⟦ expand p hp ⟧ (X i) ≡ X i ^ p
-    unfolding expand
-    expand-X p hp i = subst_alg_hom-X (HasSubst.X-pow hp) i
+    -- We say `HasGaussNorm f` if the values v (coeff t f) * ∏_{i ∈ support of t} c i
+    -- are bounded above, that is `gauss_norm f` is finite.
+    abbrev pub HasGaussNorm : Type 0
+    HasGaussNorm = El HasGaussNormᵖ
 
-    pub expand-monomial : (p : ℕ) (hp : p ≢ 0) (d : σ →₀ ℕ) (r : R)
-        → ⟦ expand p hp ⟧ (monomial· d r) ≡ monomial· (p • d) r
-    unfolding DFunLike.coe expand
-    expand-monomial p hp d r =
-        rw (subst_alg_hom-monomial (HasSubst.X-pow {σ = σ} {S = R} hp) d r, monomial-smul-eq d p r,
-            algebra_map_apply {σ = σ} {R = R} {A = R} {r = r})
-          refl
+  pub mod HasGaussNorm where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} (v : R → ℝ) (c : σ → ℝ)
+        (f : MvPowerSeries σ R) ⦃sR : Semiring R⦄ where
+      pub fold :
+          (h : BddAbove
+            (Set.range λ (t : σ →₀ ℕ). v (coeff· t f) * Finsupp.prod t λ x₁ x₂. c x₁ ^ x₂))
+          → HasGaussNorm v c f
+      fold h = h
 
-    pub expand-one : expand 1 one-ne-zero ≡ AlgHom.id R (MvPowerSeries σ R)
-    unfolding AlgHom.id DFunLike.coe expand
-    expand-one = AlgHom.ext λ x.
-        let e : (λ (s : σ). X {R = R} s ^ₙ 1) ≡ X = fun_ext λ s. pow-one (X s) in
-        rw (subst_alg_hom_apply, e, subst_self) refl
+      pub «unfold» : (h : HasGaussNorm v c f)
+          → BddAbove (Set.range λ (t : σ →₀ ℕ). v (coeff· t f) * Finsupp.prod t λ x₁ x₂. c x₁ ^ x₂)
+      «unfold» h = h
 
-    pub expand-one_apply : (f : MvPowerSeries σ R) → ⟦ expand 1 one-ne-zero ⟧ f ≡ f
-    unfolding AlgHom.id DFunLike.coe
-    expand-one_apply f = rw expand-one
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (v : R → ℝ) (c : σ → ℝ) where
+    pub gauss_norm-zero : ⦃sR : Semiring R⦄ (v_zero : v 𝟘 ≡ 𝟘) → gauss_norm v c 𝟘 ≡ 𝟘
+    unfolding DFunLike.coe LinearMap.proj gauss_norm coeff
+    gauss_norm-zero v_zero =
+        simp (v_zero, zero-mul {M₀ = ℝ} _, ci_sup-const {α = ℝ} {ι = σ →₀ ℕ} {a = _})
 
-  pub map-expand {ℓ κ μ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
-      ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ (p : ℕ) (hp : p ≢ 0) (f : R →+* S) (φ : MvPowerSeries σ R)
-      → ⟦ map {σ = σ} f ⟧ (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)
-        ≡ ⟦ expand {σ = σ} {R = S} p hp ⟧ (⟦ map {σ = σ} f ⟧ φ)
-  unfolding expand
-  map-expand {σ} {R} {S} p hp f φ =
-      let h = HasSubst.X-pow {S = R} hp in
-      simp (subst_alg_hom_apply h φ,
-        subst_alg_hom_apply (HasSubst.X-pow {S = S} hp) (⟦ map {σ = σ} f ⟧ φ), map-subst h φ,
-        λ (i : σ). map-pow {H = MvPowerSeries σ S} (map {σ = σ} f) (X {R = R} i) p,
-        λ (i : σ). map-X f i)
+    pub le-gauss_norm :
+        (f : MvPowerSeries σ R) ⦃sR : Semiring R⦄ (hbd : HasGaussNorm v c f) (t : σ →₀ ℕ)
+        → v (coeff· t f) * Finsupp.prod t (λ x₁ x₂. c x₁ ^ x₂) ≤ gauss_norm v c f
+    unfolding gauss_norm
+    le-gauss_norm f hbd t = le-ci_sup hbd t
 
-  pub mod HasSubst where
-    pub expand {ℓ κ μ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ {S : Type μ} ⦃cS : Coded S⦄
-        ⦃rS : CommRing S⦄ (p : ℕ) (hp : p ≢ 0) {f : σ → MvPowerSeries τ S} (hf : HasSubst f)
-        → HasSubst λ (i : σ). ⟦ MvPowerSeries.expand {σ = τ} {R = S} p hp ⟧ (f i)
-    unfolding MvPowerSeries.expand
-    expand p hp hf = comp hf (X-pow hp)
+    pub gauss_norm_nonneg : (f : MvPowerSeries σ R) ⦃sR : Semiring R⦄ (v_nonneg : (a : R) → v a ≥ 𝟘)
+        → 𝟘 ≤ gauss_norm v c f
+    unfolding Finset.empty Finset.prod Finsupp.prod List.foldr Multiset.foldr Multiset.map
+        Multiset.prod Multiset.zero gauss_norm
+    gauss_norm_nonneg f v_nonneg =
+        by_em (HasGaussNorm v c f)
+          (λ h.
+            le_trans (v_nonneg _) (subst (◌≤ gauss_norm v c f) (mul-one _) (le-gauss_norm f h 𝟘)))
+          λ h.
+            subst (𝟘 ≤◌) (sym (ci_sup_of_not-BddAbove (λ x. h (dec x)) ∙ Real.s_sup-empty)) le_rfl
 
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ where
-    mod _ {μ} {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (p : ℕ) (hp : p ≢ 0)
-        {f : σ → MvPowerSeries τ S} (hf : HasSubst f) where
-      pub expand-comp-subst_alg_hom :
-          AlgHom.comp (expand p hp) (subst_alg_hom hf) ≡ subst_alg_hom (HasSubst.expand p hp hf)
-      unfolding expand
-      expand-comp-subst_alg_hom = AlgHom.ext λ x.
-          simp (AlgHom.comp_apply, subst_alg_hom_apply)
-            (subst-comp-subst_apply hf (HasSubst.X-pow hp) x)
+    pub gauss_norm-eq-zero_iff :
+        (f : MvPowerSeries σ R) ⦃sR : Semiring R⦄ (v_zero : v 𝟘 ≡ 𝟘) (v_nonneg : (a : R) → v a ≥ 𝟘)
+        (h_eq_zero : (x : R) → v x ≡ 𝟘 → x ≡ 𝟘) (hc : (i : σ) → 𝟘 < c i) (hbd : HasGaussNorm v c f)
+        → gauss_norm v c f ≡ 𝟘 ↔ f ≡ 𝟘
+    unfolding Finsupp.prod
+    gauss_norm-eq-zero_iff f v_zero v_nonneg h_eq_zero hc hbd =
+        (Contrapose.contrapose₁ λ hf. ne_of_gt (
+            obtain ((ne-zero_iff_exists_coeff-ne-zero f).0 hf) λ n hn.
+              lt_of_lt_of_le
+                (let s = coeff· n f in
+                  mul-pos (lt_of_le_of_ne (v_nonneg s) λ e. hn (h_eq_zero s (sym e)))
+                    (Finset.prod-pos λ (i : σ) _. pow-pos (hc i) (⟦ n ⟧ i)))
+                (le-gauss_norm f hbd n)),
+          λ hf. rw (hf, Up.GaussNorm.MvPowerSeries.gauss_norm-zero _ _ v_zero))
 
-      pub expand-subst_alg_hom : {φ : MvPowerSeries σ S}
-          → ⟦ expand {σ = τ} {R = S} p hp ⟧ (⟦ subst_alg_hom {R = S} hf ⟧ φ)
-            ≡ ⟦ subst_alg_hom {R = S} (HasSubst.expand p hp hf) ⟧ φ
-      expand-subst_alg_hom {φ} =
-          rw (← AlgHom.comp_apply (expand p hp) (subst_alg_hom hf) φ, expand-comp-subst_alg_hom)
-
-    pub expand-subst {μ} :
-        {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : ℕ) (hp : p ≢ 0)
-        {f : σ → MvPowerSeries τ R} (hf : HasSubst f) {φ : MvPowerSeries σ R}
-        → ⟦ expand {σ = τ} {R = R} p hp ⟧ (subst f φ)
-          ≡ subst (λ i. ⟦ expand {σ = τ} {R = R} p hp ⟧ (f i)) φ
-    expand-subst p hp hf {φ} =
-        rw (← subst_alg_hom_apply hf, expand-subst_alg_hom p hp hf, subst_alg_hom_apply _ φ)
-
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : ℕ)
-      (hp : p ≢ 0) where
-    pub expand-mul-eq-comp : (q : ℕ) (hq : q ≢ 0)
-        → expand {σ = σ} {R = R} (p * q) (Nat.mul-ne-zero hp hq)
-          ≡ AlgHom.comp (expand p hp) (expand q hq)
-    unfolding AlgHom.comp DFunLike.coe expand RingHomClass.to_ring_hom
-    expand-mul-eq-comp q hq =
-        let a = HasSubst.X-pow {S = R} hp in
-        AlgHom.ext λ i.
-          rw (subst_alg_hom_apply, coe-subst_alg_hom {R = R} a,
-              coe-subst_alg_hom {R = R} (HasSubst.X-pow {σ = σ} {S = R} hq),
-              subst-comp-subst_apply (HasSubst.X-pow hq) a i)
-            (simp (λ (s : σ). subst-pow a (X {R = R} s) q, λ (s : σ). subst-X {R = R} a s,
-                λ (s : σ). pow-mul (X {R = R} s) p q)
-              refl)
-
-    pub expand-mul : (q : ℕ) (hq : q ≢ 0) (φ : MvPowerSeries σ R)
-        → ⟦ expand {σ = σ} {R = R} (p * q) (Nat.mul-ne-zero hp hq) ⟧ φ
-          ≡ ⟦ expand {σ = σ} {R = R} p hp ⟧ (⟦ expand {σ = σ} {R = R} q hq ⟧ φ)
-    unfolding AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom
-    expand-mul q hq φ = rw (expand-mul-eq-comp q hq) refl
-
-    pub coeff-expand-smul : (φ : MvPowerSeries σ R) (m : σ →₀ ℕ)
-        → coeff· (p • m) (⟦ expand {σ = σ} {R = R} p hp ⟧ φ) ≡ coeff· m φ
-    unfolding expand
-    coeff-expand-smul φ m =
-        let instance iσ = classical_eq {α = σ} in
-        rw (subst_alg_hom_apply {σ = σ} {R = R} {τ = σ} {S = R} (HasSubst.X-pow hp) φ,
-            coeff-subst (HasSubst.X-pow hp) φ (p • m),
-            finsum-eq-single {M = R} _ m λ d hd.
-              rw (t d, coeff-monomial,
-                  ite-eq_right (λ e. hd (sym ((nsmul_right_inj hp).0 (out_eq e)))) {α = R},
-                  mul-zero {M₀ = R} _)
-                refl,
-            t m, coeff-monomial {σ = σ} {R = R}, ite-eq_left (in_refl {a = p • m}) {α = R},
-            mul-one _)
-          refl
+    pub gauss_norm-add-le-max :
+        ⦃sR : Semiring R⦄ (f g : MvPowerSeries σ R) (hc : 𝟘 ≤ c) (v_nonneg : (a : R) → v a ≥ 𝟘)
+        (hv : IsNonarchimedean v) (hbfd : HasGaussNorm v c f) (hbgd : HasGaussNorm v c g)
+        → gauss_norm v c (f + g) ≤ max (gauss_norm v c f) (gauss_norm v c g)
+    unfolding Finsupp.prod gauss_norm
+    gauss_norm-add-le-max f g hc v_nonneg hv hbfd hbgd =
+        Real.i_sup-le
+          (λ t.
+            let k = IsNonarchimedean.unfold hv (coeff· t f) (coeff· t g) in
+            or_elim (max-choice (v (coeff· t f)) (v (coeff· t g)))
+              (λ h. le-sup_iff.1 (or_inl (s t f hbfd (rw h at k))))
+              λ h. le-sup_iff.1 (or_inr (s t g hbgd (rw h at k))))
+          (le-sup_iff.1 (or_inl (gauss_norm_nonneg f v_nonneg)))
       where
-        t : (d : σ →₀ ℕ) → Finsupp.prod d (λ s e. (X s ^ p) ^ e) ≡ ⟦ monomial {R = R} (p • d) ⟧ 𝟙
-        t d =
-            rw (monomial-smul-eq {σ = σ} {R = R} d p 𝟙,
-                map-one {M = R} {N = MvPowerSeries σ R} {F = R →+* MvPowerSeries σ R} C)
-              (sym (one-mul _))
+        s : (t : σ →₀ ℕ) (p : MvPowerSeries σ R) (hb : HasGaussNorm v c p)
+            → v (coeff· t f + coeff· t g) ≤ v (coeff· t p)
+            → v (coeff· t (f + g)) * Finsupp.prod t (λ x₁ x₂. c x₁ ^ x₂) ≤ gauss_norm v c p
+        s t p hb e = simp (map-add _) (
+            le_trans
+              (mul-le-mul e (le_refl _)
+                (Finset.prod_nonneg λ i _. pow_nonneg (unfold ◌≤ᵖ◌ in hc ⬝ i) (⟦ t ⟧ i))
+                (v_nonneg _))
+              (le-gauss_norm p hb t))
 
-    pub constant_coeff-expand : (φ : MvPowerSeries σ R)
-        → constant_coeff· (⟦ expand {σ = σ} {R = R} p hp ⟧ φ) ≡ constant_coeff· φ
-    constant_coeff-expand φ = rw (← coeff-zero-eq-constant_coeff) (
-        Root.subst (λ m. coeff· m (⟦ expand {σ = σ} {R = R} p hp ⟧ φ) ≡ coeff· 𝟘 φ) (smul-zero p)
-          (coeff-expand-smul φ 𝟘))
+  c-prod_nonneg {ℓ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ (c : σ → ℝ) (hc : 𝟘 ≤ c) (t : σ →₀ ℕ)
+      → 𝟘 ≤ Finsupp.prod t λ x₁ x₂. c x₁ ^ x₂
+  unfolding Finsupp.prod ◌≤ᵖ◌
+  c-prod_nonneg c hc t = Finset.prod_nonneg {R = ℝ} λ i _. pow_nonneg {M₀ = ℝ} (hc ⬝ i) (⟦ t ⟧ i)
 
-    pub coeff-expand_of_not-dvd : (φ : MvPowerSeries σ R) {m : σ →₀ ℕ} {i : σ} (h : ¬ p ∣ ⟦ m ⟧ i)
-        → coeff· m (⟦ expand {σ = σ} {R = R} p hp ⟧ φ) ≡ 𝟘
-    unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset expand
-    coeff-expand_of_not-dvd φ {m} {i} h =
-        let instance a = classical_eq {α = σ} in
-        let g = λ (d : σ →₀ ℕ). Finsupp.prod d λ s e. (X {R = R} s ^ p) ^ e in
-        Contrapose.contrapose₂
-          (λ h.
-            obtain {P = λ d. ⟦ coeff {R = R} m ⟧ (g d) ≢ 𝟘}
-              (suppose_not λ c.
-                let x =
-                  rw (subst_alg_hom_apply _ φ, coeff-subst (HasSubst.X-pow hp),
-                      finsum-eq-zero_of_forall_eq-zero {M = R}
-                        {f = λ d. ⟦ coeff {R = R} d ⟧ φ • ⟦ coeff {R = R} m ⟧ (g d)}
-                        λ d. simp ((simp (not_exists, not-not) at c) d, mul-zero {M₀ = R} _))
-                    at (enc h) in
-                out_false (x ⬝ in_refl))
-              λ d hd.
-                let t : g d ≡ ⟦ monomial {R = R} (p • d) ⟧ 𝟙 = simp (monomial-smul-eq {R = R} d p 𝟙,
-                  map-one {M = R} {N = MvPowerSeries σ R} (C {σ = σ} {R = R}), one-mul (g d)) in
-                let meq : m ≡ p • d = suppose_not λ hc.
-                  (rw (t, coeff-monomial, ite-eq_right (λ x. hc (dec x)) {α = R}) at hd) refl in
-                simp meq (dvd-mul_right p (⟦ d ⟧ i)))
-          h
-
-    pub support-expand-subset : (φ : MvPowerSeries σ R)
-        → Function.support (⇓ (⟦ expand {σ = σ} {R = R} p hp ⟧ φ))
-          ⊆ (p •◌) '' Function.support (⇓ φ)
-    unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset Function.support LinearMap.proj coeff
-        Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-    support-expand-subset φ = Set.Subset.fold λ d hd.
-        let this : (i : σ) → p ∣ ⟦ d ⟧ i =
-          λ x. Mathlib-by_contra λ hc. out_false (hd ⬝ in_eq (coeff-expand_of_not-dvd φ hc)) in
-        let eq_aux : p • Finsupp.map_range (◌/ p) (in_eq (Nat.zero-div p)) d ≡ d =
-          sym (Finsupp.ext λ a. Nat.eq-mul_of_div-eq_right (this a) refl) in
-        in_ex (Finsupp.map_range (◌/ p) (in_eq (Nat.zero-div p)) d)
-          (in_and (rw (← eq_aux, Up.Expand.MvPowerSeries.coeff-expand-smul) at hd) (in_eq eq_aux))
-
-    pub support-expand : (φ : MvPowerSeries σ R)
-        → Function.support (⇓ (⟦ expand {σ = σ} {R = R} p hp ⟧ φ))
-          ≡ (p •◌) '' Function.support (⇓ φ)
-    unfolding MvPowerSeries Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-    support-expand φ = le_antisymm (support-expand-subset φ) (
-        Set.Subset.fold λ d hd.
-          obtain {P = λ n. n ∈ Function.support φ × p • n ≡ d} (dec hd) λ (n : σ →₀ ℕ) (hn₁, hn₂).
-            simp (← hn₂, Function.mem-support)
-              (rw (← coeff_apply φ n, ← Up.Expand.MvPowerSeries.coeff-expand-smul _ hp, coeff_apply)
-                at (simp Function.mem-support at hn₁)))
-
-    pub order-expand :
-        (φ : MvPowerSeries σ R) → order (⟦ expand {σ = σ} {R = R} p hp ⟧ φ) ≡ p • order φ
-    unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset
-    order-expand φ =
-        by_em (φ ≡ 𝟘)
-          (λ hφ.
-            rw (hφ,
-                map-zero
-                  ⦃flF = AlgHom.fun_like {R = R} {A = MvPowerSeries σ R} {B = MvPowerSeries σ R}⦄ _,
-                order-zero, nsmul-eq-mul p (⊤ {α = ℕ∞}))
-              (sym (
-                ENat.mul-top {m = ℕ↑ p}
-                  λ e. hp ((Nat.cast_inj {R = ℕ∞}).0 (e ∙ sym (Nat.cast-zero {R = ℕ∞}))))))
-          λ hφ.
-            eq_of_le_of_ge
-              (obtain (exists_coeff-ne-zero-and-order (ne-zero_iff_order_finite.0 hφ)) λ d (a, b).
-                let e : p • order φ ≡ ℕ↑ (⟦ Finsupp.degree {σ = σ} {R = ℕ} ⟧ (p • d)) = simp (← b,
-                  nsmul-eq-mul {α = ℕ∞} _, map-nsmul {H = ℕ} (Finsupp.degree {σ = σ} {R = ℕ}) p d,
-                  Nat.cast-mul {α = ℕ∞} _) in
-                rw e (order-le (rw (Up.Expand.MvPowerSeries.coeff-expand-smul _ hp) a)))
-              (le-order λ d hd.
-                by_em ((i : σ) → p ∣ ⟦ d ⟧ i)
-                  (λ h.
-                    let m = Finsupp.map_range (λ a. a / p) (in_eq (simp Nat.zero-div)) d in
-                    let hm : p • m ≡ d = Finsupp.ext λ i. simp (Nat.mul-div_cancel' (h i)) in
-                    rw (← hm, Up.Expand.MvPowerSeries.coeff-expand-smul _ hp)
-                      (coeff_of_lt-order (
-                        lt_of_mul-lt-mul_left' {a = ℕ↑ p} (
-                          rw (← hm, map-nsmul {H = ℕ} (Finsupp.degree {σ = σ} {R = ℕ}) p m,
-                              Nat.cast-mul {α = ℕ∞} _, nsmul-eq-mul {α = ℕ∞} _)
-                            at hd))))
-                  λ h. obtain (simp not_forall at h) λ i. coeff-expand_of_not-dvd φ {m = d} {i = i})
-
-    -- For any multivariate polynomial `φ`, `MvPolynomial.expand p φ` and `expand p hp`
-    -- applied to `φ` coincide as power series.
-    pub expand-eq-expand : {φ : MvPolynomial σ R}
-        → ⟦ expand {σ = σ} {R = R} p hp ⟧ (MvPolynomial.to_mv_power_series φ)
-          ≡ MvPolynomial.to_mv_power_series (⟦ MvPolynomial.expand {σ = σ} {R = R} p ⟧ φ)
-    unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset LinearMap.proj
-        MvPolynomial.to_mv_power_series coeff
-    expand-eq-expand = ext λ n.
-        by_em ((i : σ) → p ∣ ⟦ n ⟧ i)
-          (λ h.
-            rw
-              (← Finsupp.ext {f = p • Finsupp.map_range (◌/ p) (in_eq (simp Nat.zero-div)) n}
-                  {g = n} λ (i : σ). simp (Nat.mul-div_cancel' (h i)),
-                Up.Expand.MvPowerSeries.coeff-expand-smul, MvPolynomial.coeff-expand-smul _ hp))
-          λ h. obtain (simp not_forall at h) λ _ hi.
-            rw (Up.Expand.MvPowerSeries.coeff-expand_of_not-dvd _ _ _ hi,
-              MvPolynomial.coeff-expand_of_not-dvd _ hi)
-
-    pub trunc'-expand : ⦃dσ : DecidableEq σ⦄ {n : σ →₀ ℕ} (φ : MvPowerSeries σ R)
-        → ⟦ trunc' R (p • n) ⟧ (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)
-          ≡ ⟦ MvPolynomial.expand {σ = σ} {R = R} p ⟧ (⟦ trunc' R n ⟧ φ)
-    unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset
-    trunc'-expand {n} φ = MvPolynomial.ext _ _ λ d.
-        by_em ((i : σ) → p ∣ ⟦ d ⟧ i)
-          (λ h.
-            let m = Finsupp.map_range (λ a. a / p) (in_eq (simp Nat.zero-div)) d in
-            let hm : p • m ≡ d = Finsupp.ext λ i. simp (Nat.mul-div_cancel' (h i)) in
-            mathlib.Prelude.Base.subst
-              (λ (x : σ →₀ ℕ).
-                ⟦ (⟦ trunc' R (p • n) ⟧ (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)).coeff ⟧ x
-                ≡ ⟦ (⟦ MvPolynomial.expand {σ = σ} {R = R} p ⟧ (⟦ trunc' R n ⟧ φ)).coeff ⟧ x)
-              hm
-              (by_em (m ≤ n)
-                (λ l.
-                  coeff-trunc' (p • m) (p • n) (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)
-                  ∙ ite-eq_left (nsmul-le-nsmul_right l p) {e = 𝟘}
-                  ∙ coeff-expand-smul φ m
-                  ∙ sym (ite-eq_left l {e = 𝟘})
-                  ∙ sym (coeff-trunc' m n φ)
-                  ∙ sym (MvPolynomial.coeff-expand-smul p hp (⟦ trunc' R n ⟧ φ) m))
-                λ l.
-                  coeff-trunc' (p • m) (p • n) (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)
-                  ∙ ite-eq_right
-                      (λ (hh : El (◌≤ᵖ◌ (p • m) (p • n))). l (
-                        Finsupp.le_def.1 λ i.
-                          Nat.le_of_mul-le-mul_left (Finsupp.le_def.0 hh i)
-                            (Nat.ne-zero_iff_zero-lt.0 hp)))
-                      {t = coeff· (p • m) (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)}
-                  ∙ sym (
-                      ite-eq_right {h = Finsupp.decidable_le ⦃dα = Nat.dec_le⦄ m n}
-                        (λ (hh : El (◌≤ᵖ◌ m n)). l hh) {t = coeff· m φ})
-                  ∙ sym (coeff-trunc' m n φ)
-                  ∙ sym (MvPolynomial.coeff-expand-smul p hp (⟦ trunc' R n ⟧ φ) m)))
-          λ h. obtain (simp not_forall at h) λ i hi.
-            by_em (d ≤ p • n)
-              (λ l.
-                coeff-trunc' d (p • n) (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)
-                ∙ ite-eq_left l {e = 𝟘}
-                ∙ coeff-expand_of_not-dvd φ hi
-                ∙ sym (MvPolynomial.coeff-expand_of_not-dvd (⟦ trunc' R n ⟧ φ) hi))
-              λ l.
-                coeff-trunc' d (p • n) (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)
-                ∙ ite-eq_right (λ (hh : El (◌≤ᵖ◌ d (p • n))). l hh)
-                    {t = coeff· d (⟦ expand {σ = σ} {R = R} p hp ⟧ φ)}
-                ∙ sym (MvPolynomial.coeff-expand_of_not-dvd (⟦ trunc' R n ⟧ φ) hi)
-
-    pub trunc'-expand-trunc' :
-        {n m : σ →₀ ℕ} (h : n ≤ m) ⦃dσ : DecidableEq σ⦄ (f : MvPowerSeries σ R)
-        → ⟦ MvPolynomial.expand {σ = σ} {R = R} p ⟧ (⟦ trunc' R n ⟧ f)
-          ≡ ⟦ trunc' R (p • n) ⟧ (
-              MvPolynomial.to_mv_power_series
-                (⟦ MvPolynomial.expand {σ = σ} {R = R} p ⟧ (⟦ trunc' R m ⟧ f)))
-    trunc'-expand-trunc' h f = rw (← expand-eq-expand, trunc'-expand, trunc'-trunc' h f)
-
-    pub map-frobenius-expand : ⦃ecRp : ExpChar R p⦄ {f : MvPowerSeries σ R}
-        → ⟦ map {σ = σ} (frobenius R p) ⟧ (⟦ expand {σ = σ} {R = R} p hp ⟧ f) ≡ f ^ p
-    unfolding AddMonoidAlgebra.map AddMonoidAlgebra.map_ring_hom Finsupp.map_range Finsupp.on_finset
-        MvPolynomial.map MvPolynomial.to_mv_power_series map
-    map-frobenius-expand {f} =
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} where
+    pub gauss_norm-mul-le :
+        ⦃cσ : Coded σ⦄ (v : R → ℝ) (c : σ → ℝ) ⦃sR : Semiring R⦄ (f g : MvPowerSeries σ R)
+        (hc : 𝟘 ≤ c) (v_nonneg : (a : R) → v a ≥ 𝟘) (v_mul : (a b : R) → v (a * b) ≤ v a * v b)
+        (vna : IsNonarchimedean v) (v_zero : v 𝟘 ≡ 𝟘) (hbfd : HasGaussNorm v c f)
+        (hbgd : HasGaussNorm v c g)
+        → gauss_norm v c (f * g) ≤ gauss_norm v c f * gauss_norm v c g
+    unfolding DFunLike.coe LinearMap.proj gauss_norm coeff
+    gauss_norm-mul-le v c f g hc v_nonneg v_mul vna v_zero hbfd hbgd =
         let instance iσ = classical_eq {α = σ} in
-        eq_iff_Frequently-trunc'-eq.1 (
-          Frequently.at_top.1 λ n. ∣ (p • n, (le_self_nsmul zero-le hp,
-            rw (trunc'-map {σ = σ} {R = R} {S = R} _, Up.Expand.MvPowerSeries.trunc'-expand,
-                ← trunc'-trunc'-pow (Nat.one-le_iff_ne-zero.1 hp), ← MvPolynomial.coe-pow,
-                ← MvPolynomial.map-frobenius-expand p {f = ⟦ trunc' R (p • n) ⟧ f},
-                trunc'-map {σ = σ} {R = R} {S = R} _,
-                trunc'-expand-trunc' (le_self_nsmul (zero-le {a = n}) hp) f)
-              in_refl)) ∣₁)
+        Real.i_sup-le
+          (λ t.
+            obtain
+              (IsNonarchimedean.Finset-image-add (λ p. coeff· p.0 f * coeff· p.1 g) vna
+                (antidiagonal t) λ x. le_trans (le_of_eq v_zero) (v_nonneg x))
+              λ k (hk, hsum).
+                let hk' : k.0 + k.1 ≡ t = (HasAntidiagonal.mem-antidiagonal).0 (
+                  hk (Finset.Nonempty.fold
+                    (∣ ((t, 𝟘), (HasAntidiagonal.mem-antidiagonal).1 (add-zero t)) ∣₁))) in
+                let hp : Finsupp.prod t (λ x₁ x₂. c x₁ ^ x₂)
+                    ≡ Finsupp.prod k.0 (λ x₁ x₂. c x₁ ^ x₂)
+                      * Finsupp.prod k.1 (λ x₁ x₂. c x₁ ^ x₂) =
+                  rw (← hk') (Finsupp.prod-add_index' (λ a. pow-zero (c a)) λ a. pow-add (c a)) in
+                let n = mul_nonneg (c-prod_nonneg c hc k.0) (c-prod_nonneg c hc k.1) in
+                rw hp (
+                  le_trans (mul-le-mul hsum (le_refl _) n (v_nonneg _)) (
+                    le_trans
+                      (mul-le-mul (v_mul _ _) (le_refl _) n (mul_nonneg (v_nonneg _) (v_nonneg _)))
+                      (le_trans (le_of_eq (r _ _ _ _)) (
+                        mul-le-mul (le-gauss_norm v c f hbfd k.0) (le-gauss_norm v c g hbgd k.1)
+                          (mul_nonneg (v_nonneg _) (c-prod_nonneg c hc k.1))
+                          (gauss_norm_nonneg v c f v_nonneg))))))
+          (mul_nonneg (gauss_norm_nonneg v c f v_nonneg) (gauss_norm_nonneg v c g v_nonneg))
+      where
+        r : (p q s u : ℝ) → p * q * (s * u) ≡ p * s * (q * u)
+        r p q s u = by_ring (reify terms) tt
 
-  pub map-iterate_frobenius-expand {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (p : ℕ) (hp : p ≢ 0)
-      ⦃ecRp : ExpChar R p⦄ (f : MvPowerSeries σ R) (n : ℕ)
-      → ⟦ map {σ = σ} (iterate_frobenius R p n) ⟧
-          (⟦ expand {σ = σ} {R = R} (p ^ n) (pow-ne-zero n hp) ⟧ f)
-        ≡ f ^ p ^ n
-  unfolding AlgHom.id map Nat.pow
-  map-iterate_frobenius-expand {σ} {R} p hp f zero =
-      let m : ⟦ map {σ = σ} (RingHom.id R) ⟧ (⟦ AlgHom.id R (MvPowerSeries σ R) ⟧ f) ≡ f = refl in
-      ap (λ g. ⟦ map {σ = σ} (iterate_frobenius R p 0) ⟧ (⟦ g ⟧ f)) (expand-one {σ = σ} {R = R})
-      ∙ ap (λ h. ⟦ map {σ = σ} h ⟧ (⟦ AlgHom.id R (MvPowerSeries σ R) ⟧ f))
-          (iterate_frobenius-zero R p)
-      ∙ m
-      ∙ sym (pow-one f)
-  map-iterate_frobenius-expand {σ} {R} p hp f (suc k) =
-      ap₂ (λ g e. ⟦ map {σ = σ} g ⟧ (⟦ e ⟧ f))
-        (ap (λ n. iterate_frobenius R p n) (add_comm k 1)
-          ∙ iterate_frobenius-add R p 1 k
-          ∙ ap (λ g. RingHom.comp g (iterate_frobenius R p k)) (iterate_frobenius-one R p))
-        (ap_proof (expand {σ = σ} {R = R}) (pow-succ' p k) (pow-ne-zero (k + 1) hp))
-      ∙ ap (λ x. ⟦ map {σ = σ} (RingHom.comp (frobenius R p) (iterate_frobenius R p k)) ⟧ x)
-          (expand-mul p hp (p ^ k) (pow-ne-zero k hp) f)
-      ∙ sym (map-map (iterate_frobenius R p k) (frobenius R p) _)
-      ∙ ap (λ x. ⟦ map {σ = σ} (frobenius R p) ⟧ x) (map-expand p hp (iterate_frobenius R p k) _)
-      ∙ map-frobenius-expand p hp
-      ∙ ap (λ x. x ^ p) (map-iterate_frobenius-expand p hp f k)
-      ∙ sym (pow-mul f (p ^ k) p)
-      ∙ ap (λ n. f ^ n) (sym (pow-succ p k))
+    mod _ (v : R → ℝ) (c : σ → ℝ) (f : MvPowerSeries σ R) ⦃rR : Ring R⦄ (i : σ →₀ ℕ) where
+      abbrev pub AchievesGaussNormᵖ : Ω
+      AchievesGaussNormᵖ = v (coeff· i f) * Finsupp.prod i (λ x₁ x₂. c x₁ ^ x₂) ≡ᵖ gauss_norm v c f
 
-pub mod FiniteField where
-  pub MvPowerSeries-expand-card {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃ftK : Fintype K⦄
-      (f : MvPowerSeries σ K)
-      → ⟦ MvPowerSeries.expand {σ = σ} {R = K} (Fintype.card K) Fintype.card-ne-zero ⟧ f
-        ≡ f ^ Fintype.card K
-  MvPowerSeries-expand-card {σ} {K} f = obtain (CharP.exists K) λ p c.
-      let instance c' = c in
-      obtain (card K p) λ _ (h, hn).
-        let instance a = Fact.mk h in
-        subst (λ k. (hk : k ≢ 0) → ⟦ MvPowerSeries.expand {σ = σ} {R = K} k hk ⟧ f ≡ f ^ k) (sym hn)
-          (λ hk.
-            sym (
-              ap
-                (λ g.
-                  ⟦ MvPowerSeries.map {σ = σ} g ⟧ (⟦ MvPowerSeries.expand {σ = σ} {R = K} _ hk ⟧ f))
-                (iterate_frobenius-eq-pow K p _ ∙ frobenius-pow hn ∙ RingHom.one_def)
-              ∙ ap (λ g. ⟦ g ⟧ (⟦ MvPowerSeries.expand {σ = σ} {R = K} _ hk ⟧ f))
-                  (MvPowerSeries.map-id {σ = σ} {R = K})
-              ∙ RingHom.id_apply _)
-            ∙ MvPowerSeries.map-iterate_frobenius-expand _ (Nat.Prime.ne-zero h) f _)
-          Fintype.card-ne-zero
+      -- Predicate for when the `gauss_norm` is achieved by an index.
+      abbrev pub AchievesGaussNorm : Type 0
+      AchievesGaussNorm = El AchievesGaussNormᵖ
+
+    pub gauss_norm-neg :
+        ⦃cσ : Coded σ⦄ (v : R → ℝ) (c : σ → ℝ) ⦃rR : Ring R⦄ (v_neg : (x : R) → v (- x) ≡ v x)
+        (f : MvPowerSeries σ R)
+        → gauss_norm v c (- f) ≡ gauss_norm v c f
+    unfolding DFunLike.coe LinearMap.proj MvPowerSeries gauss_norm coeff
+    gauss_norm-neg v c v_neg f =
+        ap i_sup (fun_ext λ t. ap (◌* Finsupp.prod t λ x₁ x₂. c x₁ ^ x₂) (v_neg (f t)))
+
+  pub mod AchievesGaussNorm where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {v : R → ℝ} {c : σ → ℝ}
+        {f : MvPowerSeries σ R} ⦃rR : Ring R⦄ {i : σ →₀ ℕ} where
+      pub fold : (h : v (coeff· i f) * Finsupp.prod i (λ x₁ x₂. c x₁ ^ x₂) ≡ gauss_norm v c f)
+          → AchievesGaussNorm v c f i
+      fold h = in_eq h
+
+      pub «unfold» : (h : AchievesGaussNorm v c f i)
+          → v (coeff· i f) * Finsupp.prod i (λ x₁ x₂. c x₁ ^ x₂) ≡ gauss_norm v c f
+      «unfold» h = out_eq h
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃oS : LinearOrder S⦄ where
+    pub ultrametric_strict :
+        ⦃gα : AddCommGroup α⦄ (f : α → S) (na : IsNonarchimedean f) (Neg : (a : α) → f a ≡ f (- a))
+        {a b : α} (hne : f a ≢ f b)
+        → f (a + b) ≡ f a ⊔ f b
+    ultrametric_strict f na Neg {a} {b} hne =
+        by_em (f b < f a) H λ n. rw (add_comm a b, max_comm) (H (lt_of_le_of_ne (not-lt.0 n) hne))
+      where
+        H : {x y : α} → f y < f x → f (x + y) ≡ f x ⊔ f y
+        H {x} {y} h = le_antisymm (IsNonarchimedean.unfold na x y) (
+            or_elim (le-max_iff.0 (IsNonarchimedean.unfold na (x + y) (- y)))
+              (λ h'. via h' (simp (max-eq_left (le_of_lt h), add-neg_cancel_right)))
+              λ h'. absurd (not-le.1 (via h (simp (add-neg_cancel_right x y, Neg y))) h'))
+
+    pub Finset-Nonempty-map-sum-le-sup'-map {μ} :
+        ⦃mα : AddCommMonoid α⦄ (g : α → S) {ι : Type μ} ⦃cι : Coded ι⦄ {s : Finset ι}
+        (hs : Finset.Nonempty s) (f : ι → α) (na : (a b : α) → g (a + b) ≤ g a ⊔ g b)
+        → g (∑∈ s f) ≤ Finset.sup' s hs λ x. g (f x)
+    Finset-Nonempty-map-sum-le-sup'-map g {ι} hs f na = (Finset.le-sup'_iff hs).1 (
+        Finset.Nonempty.cons_induction {motive = λ s _. ∃ λ (b : ι). b ∈ s × g (∑∈ s f) ≤ g (f b)}
+          (λ j.
+            simp (Finset.mem-singleton, Finset.sum-singleton, exists_eq_left, ∥∥₁_congr)
+              (le_refl (g (f j))))
+          (λ j s _ _ IH.
+            simp (Finset.mem-cons, Finset.sum-cons, exists_eq-or_imp, ∥∥₁_congr)
+              (Or.imp (λ h. le_trans (na (f j) (∑∈ s f)) (le_of_eq (max-eq_left h)))
+                (λ h. ∣ (Exists.choose (enc IH), (Exists.choose_spec (enc IH) ⬝₀,
+                  le_trans (na (f j) (∑∈ s f))
+                    (le_trans (le_of_eq (max-eq_right h)) (Exists.choose_spec (enc IH) ⬝₁)))) ∣₁)
+                (le_total (g (∑∈ s f)) (g (f j)))))
+          hs)
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (v : R → ℝ) where
+    pub antidiagonal_dominant :
+        ⦃rR : Ring R⦄ ⦃dσ : DecidableEq σ⦄ (f g : MvPowerSeries σ R) (i j : σ →₀ ℕ)
+        (vna : IsNonarchimedean v) (v_mul_eq : (a b : R) → v (a * b) ≡ v a * v b)
+        (v_neg : (a : R) → v a ≡ v (- a))
+        (hdom : (p : (σ →₀ ℕ) × (σ →₀ ℕ))
+          → p ∈ antidiagonal (i + j)
+          → p ≢ (i, j)
+          → v (coeff· p.0 f * coeff· p.1 g) < v (coeff· i f) * v (coeff· j g))
+        → v (coeff· (i + j) (f * g)) ≡ v (coeff· i f * coeff· j g)
+    antidiagonal_dominant f g i j vna v_mul_eq v_neg hdom = rw (coeff-mul,
+        IsNonarchimedean.apply_sum-eq_of_lt (λ p. coeff· p.0 f * coeff· p.1 g) vna
+          (λ a.
+            Classical.by_contradiction
+              λ h. out_false (rw (← is_true (sym (v_neg a)), is_false h) at (enc (tt {0}))))
+          (HasAntidiagonal.mem-antidiagonal.1 refl)
+          (rw (← v_mul_eq (coeff· i f) (coeff· j g)) at hdom))
+
+    mod _ (c : σ → ℝ) ⦃rR : Ring R⦄ ⦃dσ : DecidableEq σ⦄ (f g : MvPowerSeries σ R) where
+      pub gauss_norm-le-mul :
+          (v_mul_eq : (a b : R) → v (a * b) ≡ v a * v b) (vna : IsNonarchimedean v)
+          (v_neg : (a : R) → v a ≡ v (- a)) (hbfg : HasGaussNorm v c (f * g))
+          (hdom : ∃₂ λ (i j : σ →₀ ℕ).
+            AchievesGaussNorm v c f i
+            × (AchievesGaussNorm v c g j
+                × ((p : (σ →₀ ℕ) × (σ →₀ ℕ))
+                    → p ∈ antidiagonal (i + j)
+                    → p ≢ (i, j)
+                    → v (coeff· p.0 f * coeff· p.1 g) < v (coeff· i f) * v (coeff· j g))))
+          → gauss_norm v c f * gauss_norm v c g ≤ gauss_norm v c (f * g)
+      gauss_norm-le-mul v_mul_eq vna v_neg hbfg hdom = obtain₂ hdom λ i₀ j₀ (hi₀, (hj₀, hdom')).
+          rw (← out_eq hi₀, ← out_eq hj₀)
+            let e : v (coeff· i₀ f)
+                    * Finsupp.prod i₀ (λ x₁ x₂. c x₁ ^ x₂)
+                    * (v (coeff· j₀ g) * Finsupp.prod j₀ λ x₁ x₂. c x₁ ^ x₂)
+                  ≡ v (coeff· (i₀ + j₀) (f * g)) * Finsupp.prod (i₀ + j₀) (λ x₁ x₂. c x₁ ^ x₂) =
+                rw (antidiagonal_dominant f g i₀ j₀ vna v_mul_eq v_neg hdom',
+                    v_mul_eq (coeff· i₀ f) (coeff· j₀ g),
+                    Finsupp.prod-add_index' (λ _. by_ring (reify terms) tt)
+                      λ _ _ _. by_ring (simp as_written (reify terms)) tt)
+                  (by_ring (reify terms) tt) in
+              rw e (le-gauss_norm v c (f * g) hbfg (i₀ + j₀))
+
+      pub gauss_norm-mul-eq-mul :
+          (hf : HasGaussNorm v c f) (hg : HasGaussNorm v c g) (hfg : HasGaussNorm v c (f * g))
+          (v_nonneg : (a : R) → v a ≥ 𝟘) (v_zero : v 𝟘 ≡ 𝟘) (vNA : IsNonarchimedean v)
+          (v_mul_eq : (a b : R) → v (a * b) ≡ v a * v b) (v_neg : (a : R) → v (- a) ≡ v a)
+          (h_eq_zero : (x : R) → v x ≡ 𝟘 → x ≡ 𝟘) (hc : (i : σ) → 𝟘 < c i)
+          (hdom : ∃₂ λ (i j : σ →₀ ℕ).
+            AchievesGaussNorm v c f i
+            × (AchievesGaussNorm v c g j
+                × ((p : (σ →₀ ℕ) × (σ →₀ ℕ))
+                    → p ∈ antidiagonal (i + j)
+                    → p ≢ (i, j)
+                    → v (coeff· p.0 f * coeff· p.1 g) < v (coeff· i f) * v (coeff· j g))))
+          → gauss_norm v c (f * g) ≡ gauss_norm v c f * gauss_norm v c g
+      gauss_norm-mul-eq-mul hf hg hfg v_nonneg v_zero vNA v_mul_eq v_neg h_eq_zero hc hdom =
+          ge_antisymm_iff.1 (gauss_norm-le-mul v_mul_eq vNA (λ a. sym (v_neg a)) hfg hdom,
+            gauss_norm-mul-le v c f g (StrongLt.le (StrongLt.fold hc)) v_nonneg
+              (λ a b. rw (v_mul_eq a b) (le_refl _)) vNA v_zero hf hg)
 
 -- ── rulesets
-pub ruleset simps = (MvPowerSeries.map-expand, MvPowerSeries.coeff-expand-smul,
-    MvPowerSeries.order-expand, MvPowerSeries.expand-eq-expand, MvPowerSeries.expand-one,
-    MvPowerSeries.expand-monomial, MvPowerSeries.constant_coeff-expand, MvPowerSeries.expand-X)
+pub ruleset simps = (MvPowerSeries.gauss_norm-zero)

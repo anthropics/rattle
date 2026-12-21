@@ -1,9 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Nothing is carried from the reading of the clause as written (the `unfold`). Beneath `elim x [ … ]` the call has a blank for its first argument, which the hypothesis takes, and
--- `seln c (suc x)` for its second, which it keeps. That is stuck on the blank `c`, so the comparison waits, and the first argument is still open when the call ends. The text after the call decides
--- `c`, the comparison wakes, and the blank would be `x`. The call is to be refused, however late that is found (docs/elaborator/s4 §4.10).
+-- TheScrutineeAtTheSecondPlaceWhereAKeptPatternNamesAMember with the first blank bound by a `let` inside the case. The call hands `c` over, and `c` is `x`: the reading of the clause as written
+-- decides the blank by this very call. A written alias, `let c : ℕ = x` outside the `elim`, is another matter (docs/elaborator/s4 §4.10).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -12,16 +11,9 @@ data L : Type 0 where
   lnil : L
   lcons : ℕ → L → L
 
-data Eq {A : Type 0} (x : A) : (x' : A) → Type 0 where
-  rfl : Eq {A = A} x x
+data P : Type 0 where
+  mk : ℕ → ℕ → P
 
-dd : ℕ → ℕ
-dd n = n
-
-abbrev seln : ℕ → ℕ → ℕ
-seln zero p = p
-seln (suc b) p = p
-
-abbrev e : (n m : ℕ) → Id ℕ (suc n) m → L → ℕ
-e n m refl lnil = n
-e n m refl (lcons x xs) = elim x [ zero ↦ (let z0 : ℕ = unfold dd in zero in let c : ℕ = _ in let r : ℕ = e _ (seln c (suc x)) refl xs in let p : Eq c zero = rfl in r) | suc k ↦ zero ]
+abbrev q : (n : ℕ) → (p : P) → Id P (mk n n) p → L → ℕ
+q n p refl lnil = n
+q n p refl (lcons x xs) = elim x [ zero ↦ (let c : ℕ = _ in q c (mk _ x) refl xs) | suc k ↦ zero ]

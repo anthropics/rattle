@@ -1,100 +1,83 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each turn of each loop takes some input.
-
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.format.crate.proofs.Parsing use
-    Takes, takes-bind as bind, takes-expect, takes-fail, takes-if, takes-less, takes-loop,
-    takes-next, takes-or, takes-pure, takes-require, takes-times
-from Rattle.format.specs.Bits use msb, number
-from Rattle.format.specs.Deflate use
-    block, header, match_distance, match_length, next_block, next_run, next_symbol, run, stored
-from Rattle.format.specs.Huffman use code_of, symbol, symbol_from, word
-from Rattle.format.specs.Parser use and_then, expect, peek, times
-from native.List use drop, drop-drop, get_or, get_or-drop
-from native.Nat use add-zero
-from native.Numerals use add-one
+from RattleGenerated.Prelude use ThisTarget
+mod Zlib {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌<◌
+use Rattle.core.specs.Numbers.Bits as bits
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
+use Rattle.format.crate.needs {𝓁} as needs
+from Rattle.format.crate.proofs.Parsing use failed, gave
+from Rattle.format.specs.Bytes use big_endian
+from Rattle.format.specs.Parser use
+    all_of, and_then, expect, next, pure, require, if◌then◌else◌, ◌>>◌
+from Rattle.format.specs.Zlib use decode, trailer
+from native.List use length
 from std.List use List, [], ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use none, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-takes-number : (k : ℕ) → Takes 0 (number k)
-unfolding number
-takes-number k = bind (takes-times k takes-next) λ _. takes-pure
+same_bytes : (n : ℕ) → bits.big_endian 4 n ≡ big_endian 4 n
+same_bytes n = grind_qf
 
-takes-bit : Takes 1 (number 1)
-unfolding number times
-takes-bit = bind (bind takes-next λ _. bind takes-pure λ _. takes-pure) λ _. takes-pure
+mod _ where
+  unfolding decode expect next and_then if◌then◌else◌
 
-takes-word : (ls : List ℕ) (v n : ℕ) → get_or ls v 0 ≡ suc n → Takes 1 (expect (word ls v))
-unfolding word expect
-takes-word ls v n is = by (get_or ls v 0) (code_of ls v) is
-  where
-    by : (len code : ℕ) → len ≡ suc n → Takes 1 (expect (msb len code))
-    by zero code is = absurd omega
-    by (suc len) code _ = bind takes-next λ _. bind (takes-require _) λ _. takes-expect _
+  short : (stream : List ℕ) → length stream < 2 → none ≡ decode stream
+  short [] _ = refl
+  short [ _ ] _ = refl
+  short (_ ∷ _ ∷ _) few = absurd omega
 
-takes-symbol : (ls : List ℕ) → Takes 1 (symbol ls)
-unfolding symbol symbol_from
-takes-symbol ls = by 0 ls refl
-  where
-    tail : (v len : ℕ) (later : List ℕ) → drop v ls ≡ len ∷ later → drop (suc v) ls ≡ later
-    tail v len later is = rw (← add-one v) (sym (drop-drop 1 v ls) ∙ ap (drop 1) is)
+  expect_all : (word input out : List ℕ)
+      → all_of (expect word >> pure out) input
+        ≡ and_then (require (list_eq (λ x y. is_eq (nat_cmp x y)) input word) []) λ _ _. some out
+  expect_all [] [] _ = refl
+  expect_all [] (_ ∷ _) _ = grind_qf
+  expect_all (_ ∷ _) [] _ = refl
+  expect_all (x ∷ word) (y ∷ input) out = grind_qf (expect_all word input out)
 
-    by : (v : ℕ) (later : List ℕ) → drop v ls ≡ later → Takes 1 (symbol_from ls v later)
-    by v [] _ = takes-fail
-    by v (zero ∷ later) is = by (suc v) later (tail v _ later is)
-    by v (suc n ∷ later) is =
-        let len : get_or ls v 0 ≡ suc n = sym (rw (add-zero v, is) at (get_or-drop v ls 0 0)) in
-        takes-or (bind (takes-word ls v n len) λ _. takes-pure)
-          (by (suc v) later (tail v _ later is))
+  pub zlib-decode-returns-else-len-ge2 : needs.zlib-decode-returns-else-len-ge2-goal
+  zlib-decode-returns-else-len-ge2 known = short _ known.if-len-ge2.is
 
-pub takes-next_symbol :
-    (literals distances out : List ℕ) → Takes 1 (next_symbol literals distances out)
-unfolding next_symbol match_length match_distance
-takes-next_symbol literals distances out = bind (takes-symbol literals) λ s. takes-if _ takes-pure (
-    takes-if _ takes-pure (
-      bind (bind (takes-require _) λ _. bind (takes-number _) λ _. takes-pure) λ _.
-        bind
-          (bind (takes-symbol distances)
-            λ _. bind (takes-require _) λ _. bind (takes-number _) λ _. takes-pure)
-          λ _. bind (takes-require _) λ _. takes-pure))
+  pub zlib-decode-returns-in_err-require : needs.zlib-decode-returns-in_err-require-goal
+  zlib-decode-returns-in_err-require known = rw (known.element-stream.starts,
+      known.element-stream-2.starts, ← known.is_header.ensures.value,
+      failed (known.require.ensures.value _) known.in_err-require.is)
 
-pub takes-next_run :
-    (code : List ℕ) (total : ℕ) (before : List ℕ) → Takes 1 (next_run code total before)
-unfolding next_run run
-takes-next_run code total before =
-    bind
-      (bind (takes-symbol code) λ s. takes-if _ takes-pure (
-        takes-if _ (bind (takes-require _) λ _. bind (takes-number 2) λ _. takes-pure) (
-          takes-if _ (bind (takes-number 3) λ _. takes-pure)
-            (bind (takes-number 7) λ _. takes-pure))))
-      λ _. bind (takes-require _) λ _. takes-pure
+  pub zlib-decode-returns-in_err-out : needs.zlib-decode-returns-in_err-out-goal
+  zlib-decode-returns-in_err-out known = rw (known.element-stream.starts,
+      known.element-stream-2.starts, ← known.is_header.ensures.value,
+      gave (known.require.ensures.value _) known.in_ok-require.is, ← known.index-rest.ensures.value,
+      failed known.inflate-out.ensures.value known.in_err-out.is)
 
-takes-header : Takes 0 header
-unfolding header
-takes-header = bind (takes-number 5) λ _. bind (takes-number 5) λ _. bind (takes-number 4) λ _.
-    bind (takes-require _) λ _. bind (takes-times _ (takes-number 3)) λ _.
-      bind (takes-require _) λ _.
-        bind (takes-loop _ (takes-next_run _ _) [])
-          λ _. bind (takes-require _) λ _. bind (takes-require _) λ _. takes-pure
+  pub zlib-decode-returns-in_err-require-2 : needs.zlib-decode-returns-in_err-require-2-goal
+  zlib-decode-returns-in_err-require-2 known =
+      let out = known.in_ok-out.field-0 in
+      let same =
+        rw (known.eq.ensures.value, known.as_slice.ensures.value,
+            known.to_be_bytes.ensures.value ∙ same_bytes _, known.adler32.ensures.value,
+            known.deref.ensures.value)
+          at (known.require-2.ensures.value []) in
+      rw (known.element-stream.starts, known.element-stream-2.starts,
+          ← known.is_header.ensures.value,
+          gave (known.require.ensures.value _) known.in_ok-require.is,
+          ← known.index-rest.ensures.value, gave known.inflate-out.ensures.value known.in_ok-out.is)
+        (sym (
+          expect_all (trailer out) known.borrow-inflate.new.now out
+          ∙ rw (failed same known.in_err-require-2.is)))
 
-takes-peek : Takes 0 peek
-takes-peek = record { after = λ input found is. (0, omega, omega, cc) }
-
-takes-stored : (out : List ℕ) → Takes 0 (stored out)
-unfolding stored
-takes-stored out = bind takes-peek λ _. bind (bind (takes-times _ takes-next) λ _. takes-pure) λ _.
-    bind (takes-number 16) λ _.
-      bind (takes-number 16)
-        λ _. bind (takes-require _) λ _. bind (takes-times _ (takes-number 8)) λ _. takes-pure
-
-pub takes-next_block : (before : List ℕ) → Takes 1 (next_block before)
-unfolding next_block block
-takes-next_block before = bind takes-bit λ _. bind (takes-number 2) λ _.
-    bind
-      (takes-if _ (takes-stored before) (
-        takes-if _ (takes-loop _ (takes-next_symbol _ _) before) (
-          takes-if _ (bind takes-header λ _. takes-loop _ (takes-next_symbol _ _) before)
-            takes-fail)))
-      λ _. takes-pure
+  pub zlib-decode-returns : needs.zlib-decode-returns-goal
+  zlib-decode-returns known =
+      let out = known.in_ok-out.field-0 in
+      let same =
+        rw (known.eq.ensures.value, known.as_slice.ensures.value,
+            known.to_be_bytes.ensures.value ∙ same_bytes _, known.adler32.ensures.value,
+            known.deref.ensures.value)
+          at (known.require-2.ensures.value []) in
+      rw (known.element-stream.starts, known.element-stream-2.starts,
+          ← known.is_header.ensures.value,
+          gave (known.require.ensures.value _) known.in_ok-require.is,
+          ← known.index-rest.ensures.value, gave known.inflate-out.ensures.value known.in_ok-out.is)
+        (sym (
+          expect_all (trailer out) known.borrow-inflate.new.now out
+          ∙ rw (gave same known.in_ok-require-2.is)))

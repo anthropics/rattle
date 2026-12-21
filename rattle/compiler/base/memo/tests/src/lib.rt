@@ -1,52 +1,61 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A table that is filled on first use, proved from `Memo`'s contracts, and a test of a race.
+use crate::Halved;
+use pool::Pool;
+use std::sync::Arc;
 
-#![targets("x86_64-linux")]
-#![total]
-#![dialect(Rust)]
-
-#[cfg(test)]
-mod tests;
-
-use memo::{Memo, Suits};
-
-#[derive(Drop)]
-pub struct Halved {
-    whole: u32,
-    half: Memo<u32, Half>,
-    ghost is_its_own: { half ≡ whole },
-}
-
-#[derive(Drop)]
-struct Half {
-    number: u32,
-}
-
-impl Suits<u32> for Half {
-    ghost suits = { λ whole it. it.number ≡ whole / 2 };
-}
-
-impl Halved {
-    pub fn new(whole: u32) -> Self
-        ensures { result.whole ≡ whole }
-    {
-        Halved {
-            whole,
-            half: Memo::new(&whole),
-        }
+fn new_table() -> Arc<Vec<Halved>> {
+    let mut table = Vec::new();
+    for whole in 0..2000 {
+        table.push(Halved::new(whole));
     }
+    Arc::new(table)
+}
 
-    pub fn half(&self) -> &u32
-        ensures { result.now ≡ self.now.whole / 2 }
-    {
-        let half = match self.half.get() {
-            Some(half) => half,
-            None => self.half.fill(Half {
-                number: self.whole / 2,
-            }),
-        };
-        &half.number
+fn halves(table: &[Halved]) -> Vec<&u32> {
+    let mut found = Vec::new();
+    for entry in table {
+        found.push(entry.half());
+    }
+    found
+}
+
+#[partial]
+fn check(found: &[&u32])
+    panics_only_if { ⊤ }
+{
+    for index in 0..found.len() {
+        assert!(*found[index] as usize == index / 2);
+    }
+}
+
+#[partial]
+fn race(pool: &Pool, table: &[Halved]) {
+    for found in &pool.map(
+        &[0u8; 8],
+        |_|
+            panics_only_if { ⊥ }
+        { halves(table) },
+    ) {
+        check(found);
+    }
+}
+
+#[test]
+#[partial]
+fn keeps_its_value() {
+    let halved = Halved::new(14);
+    assert!(halved.half.get().is_none());
+    assert!(*halved.half() == 7);
+    assert!(halved.half.get().is_some());
+}
+
+#[test]
+#[partial]
+fn racing_threads_get_the_value() {
+    let pool = Pool::new(8);
+    for _round in 0..200 {
+        race(&pool, new_table().as_slice());
     }
 }

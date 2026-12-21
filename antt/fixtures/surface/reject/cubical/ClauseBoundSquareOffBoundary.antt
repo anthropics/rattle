@@ -1,11 +1,9 @@
--- expect: reject [BoundaryMismatch] sq
--- message: on the face `i = 0` this clause's body is `1`, but the extension (path) type requires `0` there
+-- expect: reject [ExpectedType] bad
+-- message: the type of lines is the extension type with no faces, `(i : 𝕀) → A [ ]`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The 2-dimensional companion of ClauseBoundDimensionOffBoundary: both dimensions of the extension
--- type bound as clause patterns, the body compared with each of the three faces (s4 §4.4 as built).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-abbrev sq : (i j : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ zero | j = 0 ↦ zero ]
-sq i j = suc zero
+-- A function from `𝕀` is a pretype whatever its codomain (docs/kernel/cubical.md, "The judgmental layer").
+-- `coe` runs along a line of types. The refusal says what to write instead.
+-- Accepted with `(i : 𝕀) → A [ ]`: accept/cubical/CoeAtALineTwin.antt.
+abbrev bad : (A : Type 0) (f : (i : 𝕀) → A) → (i : 𝕀) → A
+bad A f = coe 0 1 (z. (i : 𝕀) → A) f

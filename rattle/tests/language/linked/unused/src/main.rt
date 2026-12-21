@@ -1,15 +1,20 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Doesn't reach `low::next`, so it needn't define it. Nor need it define `Token`, since it isn't proved.
+load("//tests:defs.bzl", "errors_test", "program_test")
 
-fn hold<T>(it: T) -> u8 {
-    hold(it)
-}
+program_test(name = "local_items")
 
-fn main() -> u8 {
-    match mid::tag(None) {
-        Some(tagged) => hold(tagged),
-        None => 7,
-    }
-}
+[
+    errors_test(
+        name = name + "_test",
+        size = "small",
+        src = "errors/%s.rt" % name,
+        expected = "errors/%s.stderr" % name,
+        deps = ["//library/core"],
+    )
+    for name in [
+        "bodies",
+        "headers",
+    ]
+]

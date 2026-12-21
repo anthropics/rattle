@@ -1,810 +1,816 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `axiom f : T` at the command line: the exit status, the lines after the summary, the report's fields; cold, warm and under
-//! `-j`, across two libraries; that the list follows what a check rests on; which axioms a check accepts; that `antt fmt` keeps an axiom; and a core file's
-//! lines and print.
+//! What a check takes from the cache it takes ON TRUST,
+//! and it says so. An unchanged declaration group installed from the cache's
+//! record pack has its kernel items admitted on trust, and the summary and `antt report` say so;
+//! under `--no-cache` nothing is taken; and a damaged pack installs nothing.
 
 mod common;
 
-use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-const PROJECT: &str = r#"{"name":"top","src":"top/src","mounts":{"low":"low"},"axioms":["low.Base.given","top.Use.own"]}"#;
-const TEXTS: &[(&str, &str)] = &[
-    (
-        "low/antt-project.json",
-        r#"{"name":"low","axioms":["low.Base.given"]}"#,
-    ),
-    ("low/src/Lib.antt", "pub mod Base\npub mod Over\n"),
-    (
-        "low/src/Base.antt",
-        "pub data Two : Type 0 where\n  a : Two\n  b : Two\n\naxiom pub given : Two\n\npub proved : Two\nproved = a\n",
-    ),
-    (
-        "low/src/Over.antt",
-        "from low.Base use Two, given\n\npub over : Two\nover = given\n",
-    ),
-    ("top/src/Lib.antt", "pub mod Use\npub mod Free\n"),
-    (
-        "top/src/Use.antt",
-        "from low.Base use Two\nfrom low.Over use over\n\npub uses : Two\nuses = over\n\naxiom own {ℓ} : (A : Type ℓ) → A → A\n",
-    ),
-    (
-        "top/src/Free.antt",
-        "from low.Base use Two, proved\n\npub free : Two\nfree = proved\n",
-    ),
-];
-
-struct Work(PathBuf);
-
-impl Work {
-    fn new(tag: &str) -> Work {
-        let dir = option_env!("CARGO_TARGET_TMPDIR")
-            .map_or_else(std::env::temp_dir, PathBuf::from)
-            .join(format!("antt-cli-axioms-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let work = Work(dir);
-        work.write(&[("antt-project.json", PROJECT)]);
-        work.write(TEXTS);
-        work
-    }
-
-    fn write(&self, texts: &[(&str, &str)]) {
-        for (path, text) in texts {
-            let path = self.0.join("project").join(path);
-            std::fs::create_dir_all(path.parent().expect("it is in a folder")).expect("a folder");
-            std::fs::write(path, text).expect("a file");
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("mkdir");
+    for e in std::fs::read_dir(from).expect("read_dir").flatten() {
+        let p = e.path();
+        let q = to.join(e.file_name());
+        if p.is_dir() {
+            copy_dir(&p, &q);
+        } else {
+            std::fs::copy(&p, &q).expect("copy");
         }
     }
+}
 
-    fn antt(&self, args: &[&str]) -> Output {
-        Command::new(common::antt_program())
-            .current_dir(self.0.join("project"))
-            .env("ANTT_CACHE_DIR", self.0.join("cache"))
-            .env_remove("ANTT_CACHE_DEBUG")
+struct Tree {
+    dir: PathBuf,
+    cache: PathBuf,
+}
+
+impl Tree {
+    fn new(tag: &str) -> Tree {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let base = std::env::temp_dir().join(format!("antt-on-trust-{tag}-{}", common::unique()));
+        let dir = base.join("incr");
+        copy_dir(&here.join("../../fixtures/surface/libraries/incr"), &dir);
+        let cache = base.join("cache");
+        std::fs::create_dir_all(&cache).expect("mkdir cache");
+        Tree { dir, cache }
+    }
+    fn antt(&self, args: &[&str]) -> (i32, String, String) {
+        self.antt_env(args, &[])
+    }
+    fn antt_env(&self, args: &[&str], env: &[(&str, &str)]) -> (i32, String, String) {
+        let out = Command::new(common::antt_program())
             .args(args)
+            .env_remove("ANTT_CACHE_DEBUG")
+            .envs(env.iter().copied())
+            .current_dir(&self.dir)
+            .env("ANTT_CACHE_DIR", &self.cache)
+            .env_remove("XDG_RUNTIME_DIR")
             .output()
-            .expect("antt runs")
+            .expect("antt runs");
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+    fn packs(&self) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for e in (std::fs::read_dir(self.cache.join("records")).expect("packs")).flatten() {
+            if e.file_name().to_string_lossy().ends_with(".decls.oantt") {
+                out.push(e.path());
+            }
+        }
+        out
     }
 }
 
-impl Drop for Work {
+impl Drop for Tree {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The exit status, and the lines that tell of axioms.
-fn told(out: &Output) -> (Option<i32>, Vec<String>) {
-    let printed = String::from_utf8_lossy(&out.stderr);
-    let lines = (printed.lines())
-        .filter(|l| {
-            l.contains(": axiom: ") || l.contains(" axiom, which") || l.contains(" axioms, which")
-        })
-        .map(|l| l.split_once(": ").map_or(l, |(_, rest)| rest).to_string());
-    (out.status.code(), lines.collect())
-}
-
-/// A check of the project says the same cold, warm, with no cache and under `-j`: exit 0, a count, and a line for each axiom by its whole name.
-#[test]
-fn a_check_lists_every_axiom_whatever_it_opens() {
-    let work = Work::new("dir");
-    let wanted = (
-        Some(0),
-        vec![
-            "what was checked declares or rests on 2 axioms, which nothing proves:".to_string(),
-            "axiom: low.Base.given".to_string(),
-            "axiom: top.Use.own".to_string(),
-        ],
-    );
-    for (run, args) in [
-        ("cold", &["check", "-j", "1", "."][..]),
-        ("warm", &["check", "-j", "1", "."]),
-        ("no cache", &["check", "--no-cache", "-j", "1", "."]),
-        ("warm, on threads", &["check", "-j", "4", "."]),
-        (
-            "no cache, on threads",
-            &["check", "--no-cache", "-j", "4", "."],
-        ),
-    ] {
-        let out = work.antt(args);
-        assert_eq!(
-            told(&out),
-            wanted,
-            "{run}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
-    // cold, on threads
-    std::fs::remove_dir_all(work.0.join("cache")).expect("the cache goes");
-    let out = work.antt(&["check", "-j", "4", "."]);
-    assert_eq!(
-        told(&out),
-        wanted,
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
-/// The summary line of `file`, after the file's name.
-fn summary_of(out: &Output, file: &str) -> String {
-    let printed = String::from_utf8_lossy(&out.stderr).into_owned();
-    let own = format!("{file}: ");
-    (printed.lines())
-        .filter(|l| l.contains(" declaration(s) admitted"))
-        .find_map(|l| l.split_once(&own).map(|(_, rest)| rest.to_string()))
-        .unwrap_or_else(|| panic!("no summary line of {file}: {printed}"))
-}
-
-/// A module's summary line counts the axioms that the module declares itself, beside what is admitted: where it is elaborated, where its cached file is
-/// left unopened, and where that file is loaded. So does the line of a file that is checked by itself. A module that declares none has the line that it had.
-#[test]
-fn a_summary_line_counts_the_axioms_that_the_module_declares() {
-    let work = Work::new("line");
-    const ELABORATED: &str = " declaration(s) admitted, 0 rejected, 0 with holes";
-    let (base, uses, over) = ("low/src/Base.antt", "top/src/Use.antt", "low/src/Over.antt");
-    work.write(&[(
-        uses,
-        "from low.Base use Two\n\naxiom one : Two\n\naxiom other : Two\n\npub uses : Two\nuses = one\n",
-    )]);
-    for args in [
-        &["check", "-j", "1", "."][..],
-        &["check", "--no-cache", "-j", "4", "."],
-    ] {
-        let cold = work.antt(args);
-        assert!(
-            summary_of(&cold, base).starts_with(&format!("2{ELABORATED}, 1 axiom")),
-            "{}",
-            summary_of(&cold, base)
-        );
-        assert!(
-            summary_of(&cold, uses).starts_with(&format!("1{ELABORATED}, 2 axioms")),
-            "{}",
-            summary_of(&cold, uses)
-        );
-        assert!(!summary_of(&cold, over).contains("axiom"));
-    }
-    let unopened = work.antt(&["check", "-j", "1", "."]);
-    let said = summary_of(&unopened, base);
-    assert!(
-        said.starts_with("2 declaration(s) admitted, 1 axiom (unchanged since")
-            && said.contains("was not opened"),
-        "{said}"
-    );
-    let said = summary_of(&unopened, uses);
-    assert!(
-        said.starts_with("1 declaration(s) admitted, 2 axioms (unchanged since"),
-        "{said}"
-    );
-    assert!(!summary_of(&unopened, over).contains("axiom"));
-    // an edit above `Base`, for which its file is opened
-    work.write(&[(
-        over,
-        "from low.Base use Two, given\n\npub over : Two\nover = given\n\npub again : Two\nagain = over\n",
-    )]);
-    let said = summary_of(&work.antt(&["check", "-j", "1", "."]), base);
-    assert!(
-        said.starts_with("2 declaration(s) admitted, 1 axiom (unchanged since")
-            && said.contains("loaded from the cache"),
-        "{said}"
-    );
-    // a file by itself, cold and warm
-    for _ in 0..2 {
-        let said = summary_of(&work.antt(&["check", uses]), uses);
-        assert!(
-            said.starts_with(&format!("1{ELABORATED}, 2 axioms")),
-            "{said}"
-        );
-    }
-}
-
-/// A file's check lists what the file declares and what it rests on. `Free` imports `low.Base` and does not use its axiom: it is accepted, and
-/// the report has the axiom among those that the imports reach.
-#[test]
-fn a_files_check_and_its_report() {
-    let work = Work::new("file");
-    let out = work.antt(&["check", "top/src/Use.antt"]);
-    let (status, lines) = told(&out);
-    assert_eq!(status, Some(0));
-    assert_eq!(lines[1..], ["axiom: low.Base.given", "axiom: top.Use.own"]);
-    for warm in [false, true] {
-        let out = work.antt(&["report", "top/src/Use.antt"]);
-        assert_eq!(out.status.code(), Some(0), "warm: {warm}");
-        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
-        assert_eq!(doc["verdict"], "accepted:with-axioms");
-        assert_eq!(
-            doc["axioms"],
-            serde_json::json!(["low.Base.given", "top.Use.own"])
-        );
-        assert_eq!(doc["trust"]["clean"], false);
-        assert_eq!(doc["holes"]["declarations"], 0);
-        let decl = |name: &str| {
-            let all = doc["declarations"].as_array().expect("a list");
-            (all.iter().find(|d| d["name"] == name))
-                .unwrap_or_else(|| panic!("no {name}"))
-                .clone()
-        };
-        assert_eq!(decl("own")["status"], "axiom");
-        assert_eq!(decl("own")["assumed"], true);
-        assert_eq!(decl("uses")["status"], "admitted");
-        assert_eq!(
-            decl("uses")["depends_on_axioms"],
-            serde_json::json!(["low.Base.given"])
-        );
-        assert_eq!(decl("uses")["depends_on_holes"], serde_json::json!([]));
-        let base = (doc["modules"].as_array().expect("a list").iter())
-            .find(|m| m["name"] == "low.Base")
-            .expect("low.Base");
-        assert_eq!(base["verdict"], "accepted:with-axioms");
-    }
-    for cache in [&["--no-cache"][..], &[], &[]] {
-        let free = |command| work.antt(&[&[command], cache, &["top/src/Free.antt"]].concat());
-        assert_eq!(told(&free("check")), (Some(0), Vec::new()));
-        let doc: serde_json::Value = serde_json::from_slice(&free("report").stdout).expect("JSON");
-        assert_eq!(doc["verdict"], "accepted");
-        assert!(doc.get("axioms").is_none());
-        assert_eq!(doc["axioms_reached"], serde_json::json!(["low.Base.given"]));
-        assert_eq!(doc["trust"]["assumed"], serde_json::json!([]));
-        assert_eq!(doc["trust"]["clean"], !cache.is_empty());
-        assert!(doc["declarations"][0].get("depends_on_axioms").is_none());
-    }
-}
-
-/// What a library rests on follows the bodies below it. `top` cites an abstract lemma of `mid`, and reads nothing of it but its type. The lemma's proof
-/// takes up an axiom, moves to another, and drops it; so does the proof of a private lemma behind it, and the type of a field. After each edit a check of
-/// `top` alone says over the cache what it says with none: in the run after the edit, and in the next two, in which modules are left unopened and
-/// stand as judged.
-#[test]
-fn what_a_library_rests_on_follows_the_bodies_below_it() {
-    let work = Work::new("follows");
-    work.write(&[
-        ("antt-project.json", r#"{"name": "top", "src": "top/src", "mounts": {"low": "low", "mid": "mid"}, "axioms": ["low.Base.one", "low.Base.other"]}"#),
-        ("low/antt-project.json", r#"{"name": "low", "axioms": ["low.Base.one", "low.Base.other"]}"#),
-        ("mid/antt-project.json", r#"{"name": "mid", "mounts": {"low": "../low"}, "axioms": ["low.Base.one", "low.Base.other"]}"#),
-        ("low/src/Lib.antt", "pub mod Base\n"),
-        (
-            "low/src/Base.antt",
-            "pub data Two : Type 0 where\n  a : Two\n  b : Two\n\naxiom pub one : Two\n\naxiom pub other : Two\n",
-        ),
-        ("mid/src/Lib.antt", "pub mod Lemma\npub mod Passes\n"),
-        (
-            "mid/src/Passes.antt",
-            "from low.Base use Two\nfrom mid.Lemma use lemma\n\npub passed : Two\npassed = lemma\n",
-        ),
-        ("top/src/Lib.antt", "pub mod Use\npub mod Free\n"),
-        (
-            "top/src/Use.antt",
-            "from low.Base use Two\nfrom mid.Passes use passed\nfrom mid.Lemma use Box\n\npub uses : Two\nuses = passed\n\npub boxed : Box → Box\nboxed x = x\n",
-        ),
-        (
-            "top/src/Free.antt",
-            "from low.Base use Two\nfrom mid.Lemma use beside\n\npub free : Two\nfree = beside\n",
-        ),
-    ]);
-    let lemma = |lemma: &str, behind: &str, index: &str| {
-        format!(
-            "from low.Base use Two\n\nbehind : Two\nbehind = {behind}\n\npub lemma : Two\nlemma = {lemma}\n\n\
-             pub beside : Two\nbeside = low.Base.Two.a\n\npub unused : Two\nunused = low.Base.other\n\n\
-             pub index : Two\nindex = {index}\n\npub record Box : Type 0 where\n  at : Path Two index index\n"
-        )
-    };
-    let (a, one, other) = ("low.Base.Two.a", "low.Base.one", "low.Base.other");
-    let edits: [(String, &[&str]); 7] = [
-        (lemma(a, a, a), &[]),
-        (lemma(one, a, a), &[one]),
-        (lemma(other, a, a), &[other]),
-        (lemma("behind", a, a), &[]),
-        (lemma("behind", one, a), &[one]),
-        (lemma("behind", one, other), &[one, other]),
-        (lemma(a, one, a), &[]),
-    ];
-    for (k, (text, rests_on)) in edits.iter().enumerate() {
-        work.write(&[("mid/src/Lemma.antt", text)]);
-        let threads = if k % 2 == 0 { "1" } else { "4" };
-        for cache in [&[][..], &[], &[], &["--no-cache"]] {
-            let run =
-                |command| work.antt(&[&[command, "-j", threads], cache, &["top/src"]].concat());
-            let (status, lines) = told(&run("check"));
-            let listed: Vec<&str> = (lines.iter())
-                .filter_map(|l| l.strip_prefix("axiom: "))
-                .collect();
-            assert_eq!((status, &listed[..]), (Some(0), *rests_on), "edit {k}");
-            let doc: serde_json::Value =
-                serde_json::from_slice(&run("report").stdout).expect("JSON");
-            let of = |name: &str| {
-                let all = doc["modules"].as_array().expect("a list");
-                let module = all.iter().find(|m| m["name"] == name).expect("a module");
-                (module["verdict"].clone(), module["rests_on"].clone())
-            };
-            let (verdict, list) = match rests_on {
-                [] => ("accepted", serde_json::Value::Null),
-                _ => ("accepted:with-axioms", serde_json::json!(rests_on)),
-            };
-            assert_eq!(
-                (&doc["verdict"], &doc["axioms"]),
-                (&verdict.into(), &list),
-                "edit {k}"
-            );
-            assert_eq!(doc["trust"]["assumed"], serde_json::json!(rests_on));
-            assert_eq!(of("top.Use"), (verdict.into(), list), "edit {k}");
-            assert_eq!(
-                of("top.Free"),
-                ("accepted".into(), serde_json::Value::Null),
-                "edit {k}"
-            );
-            assert_eq!(doc["axioms_reached"], serde_json::json!([one, other]));
+        if let Some(base) = self.dir.parent() {
+            let _ = std::fs::remove_dir_all(base);
         }
     }
 }
 
-/// A hole beside an axiom is refused as ever, exit 1, and the axioms are listed all the same. `antt nf` says that its answer rests on axioms.
-#[test]
-fn a_hole_is_still_refused_and_nf_says_what_it_rests_on() {
-    let work = Work::new("hole");
-    let out = work.antt(&["nf", "top/src/Use.antt", "uses"]);
-    let said = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(said.contains("this answer rests on 1 axiom(s)"), "{said}");
-    assert!(!said.contains("--allow-holes"), "{said}");
-    work.write(&[(
-        "top/src/Free.antt",
-        "from low.Base use Two, proved\n\npub free : Two\nfree = ?\n",
-    )]);
-    let (status, lines) = told(&work.antt(&["check", "-j", "1", "."]));
-    assert_eq!(status, Some(1));
-    assert_eq!(lines[1..], ["axiom: low.Base.given", "axiom: top.Use.own"]);
-}
+const TRUSTED: &str = "; from the cache ON TRUST, neither elaborated nor checked again (--no-cache checks everything): ";
+const OWN: &str = " declaration group(s) of this file";
 
-/// An answer about a name counts that name's axioms and no other; a name of the file comes before a mount's key; and no listed axiom is called idle while a body has a hole.
+/// `antt type` and `antt nf` print for a place outside all blocks. Of a definition that stands in a `mod _` block with a parameter they say so, on stderr, since
+/// inside the block the print can be refused or mean another term. The answer stays alone on stdout. Over the cache the note is the
+/// last line on stderr, on a cold run and on a warm one.
 #[test]
-fn answers_are_of_the_declaration_that_was_named() {
-    let work = Work::new("named");
-    let project = r#"{"name":"app","mounts":{"base":"../low"},"axioms":["low.Base.given"]}"#;
-    let free = "from package.base.Base use Two, a, given\nuse package.base.Over\n\nabbrev base : Two\nbase = a\n\nlow : Type 1\nlow = Type 0\n";
-    work.write(&[
-        ("app/antt-project.json", project),
-        ("app/src/Lib.antt", "pub mod Free\n"),
-        ("app/src/Free.antt", free),
-    ]);
-    let said = |args: &[&str]| {
-        let out = work.antt(args);
-        [out.stdout, out.stderr].map(|it| String::from_utf8_lossy(&it).into_owned())
-    };
-    let asked = |cmd, name| said(&[cmd, "--no-cache", "app/src/Free.antt", name]);
-    assert_eq!(asked("type", "base"), ["Two\n", ""]);
-    let [_, note] = asked("nf", "low.Over.over");
-    assert!(note.contains("this answer rests on 1 axiom(s)"), "{note}");
-    let holed = format!("{free}\nboth : Two × Two\nboth = (given, ?)\n");
-    let idle = || said(&["check", "--allow-holes", "app"])[1].contains("take it off the list");
-    assert!(idle());
-    work.write(&[("app/src/Free.antt", &holed)]);
-    assert!(!idle());
-    // (an axiom of the file counts for itself and its users alone)
-    let uses = format!("{free}\nuses : Two\nuses = given\n");
-    work.write(&[("app/src/Free.antt", &uses)]);
-    for cmd in ["type", "nf", "print"] {
-        assert_eq!(asked(cmd, "base")[1], "", "{cmd}");
-        for name in ["uses", "low.Base.given", "given"] {
-            let [_, note] = asked(cmd, name);
-            assert!(note.contains("rests on 1 axiom(s)"), "{cmd} {name}: {note}");
-        }
-    }
-    let [_, no] = asked("type", "low.Base.Two");
-    assert!(no.contains("it is a type or a constructor"), "{no}");
-    // (a definition of a mount that is spelled like a constructor of a child)
-    work.write(&[
-        ("app/src/Lib.antt", "pub mod Free\nmod base\n"),
-        ("app/src/base.antt", "pub mod Over\n"),
-        (
-            "app/src/base/Over.antt",
-            "pub data D : Type 0 where\n  over : D\n",
-        ),
-    ]);
-    let lib = "pub mod Free\nmod base\nuse base.Over\nuse package.base.Over as O\n";
-    work.write(&[("app/src/Lib.antt", lib)]);
-    let [_, note] = said(&["nf", "--no-cache", "app/src/Lib.antt", "base.Over.over"]);
-    assert!(note.contains("rests on 1 axiom(s)"), "{note}");
-    // (an imported name whose kernel name also reads as a path to a definition of a child)
-    work.write(&[
-        (
-            "app/src/Lib.antt",
-            "mod low\nuse low.Base\nfrom package.base.Base use given as g\n",
-        ),
-        ("app/src/low.antt", "pub mod Base\n"),
-        (
-            "app/src/low/Base.antt",
-            "pub given : Type 1\ngiven = Type 0\n",
-        ),
-    ]);
-    let [its_type, _] = said(&["type", "--no-cache", "app/src/Lib.antt", "g"]);
-    assert!(its_type.ends_with("Two\n"), "{its_type}");
-}
-
-/// A definition becomes an axiom, and an axiom a definition or a hole, under users that hang on which it is: `simp (e, f)` in another module opens
-/// the calls of an `abbrev f` and refuses an axiom `f`, `rw (e, f)` notes it, and an `unfolding f` line in its own module draws a note at an axiom alone. After each
-/// edit a check from the cache says what a check with no cache says. (To the kernel's hashes some of these edits are nothing: an `abbrev`
-/// that becomes an axiom keeps its interface, and a hole that becomes one keeps its body's hash too. The row says which it is.)
-#[test]
-fn what_hangs_on_an_axiom_follows_when_it_becomes_one_or_ceases_to_be() {
-    let work = Work::new("becomes");
-    let low = |f: &str| {
+fn nf_and_type_say_that_a_blocks_definition_is_printed_for_the_top_level() {
+    let t = Tree::new("top-level");
+    let note = |name: &str| {
         format!(
-            "pub data Two : Type 0 where\n  a : Two\n  b : Two\n\naxiom pub c : Two\n\naxiom pub d : Two\n\n\
-             axiom pub e : Path Two c d\n\n{f}\n\npub k : Two\nunfolding f\nk = f a\n"
+            "src/Blocks.antt: note: this print is for another file, or a place outside every `mod` block. Under the `mod … where` line or blocks around `{name}`, leave out their parameters, at the front and as arguments of the items declared there, and write a constructor at other parameters by its whole path, or it may be refused or mean another term.\n"
         )
     };
-    work.write(&[
-        (
-            "antt-project.json",
-            r#"{"name":"t","src":"t","axioms":["t.Low.c","t.Low.d","t.Low.e","t.Low.f"]}"#,
-        ),
-        ("t/Lib.antt", "mod Low\nmod Top\n"),
-        (
-            "t/Top.antt",
-            "from t.Low use Two, c, d, e, f\n\npub g : Path Two (f c) d\ng = simp (e, f) (λ _. d)\n\npub h : Path Two c d\nh = rw (e, f) (λ _. d)\n",
-        ),
-    ]);
-    // what a run says at a place of a text, its errors and notes, with the indented lines that go on from them
-    let said = |out: &Output| -> Vec<String> {
-        let printed = [&out.stdout[..], &out.stderr[..]].concat();
-        (String::from_utf8_lossy(&printed).lines())
-            .filter(|l| {
-                let place = l.split_once(".antt:").map_or("", |(_, rest)| rest);
-                place.starts_with(|c: char| c.is_ascii_digit()) || l.starts_with(' ')
-            })
-            .map(str::to_string)
-            .collect()
-    };
-    let (abbrev, axiom) = (
-        "abbrev pub f : Two → Two\nf x = x",
-        "axiom pub f : Two → Two",
-    );
-    let (shut, hole) = (
-        "unfoldable pub f : Two → Two\nf x = x",
-        "pub f : Two → Two\nf = ?",
-    );
-    let (mut statuses, mut notes) = (Vec::new(), Vec::new());
-    for (k, f) in [
-        abbrev, axiom, abbrev, shut, axiom, hole, axiom, hole, abbrev,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        work.write(&[("t/Low.antt", &low(f))]);
-        let threads = if k % 2 == 0 { "1" } else { "4" };
-        // (with the flag, and where no hole stands also without it: the two share the cache's folder)
-        for flags in [&["--allow-holes"][..], &[][..]] {
-            if f == hole && flags.is_empty() {
-                continue;
-            }
-            let run = |more: &[&str]| {
-                work.antt(&[&["check", "-j", threads], flags, more, &["."]].concat())
-            };
-            let (warm, fresh) = (run(&[]), run(&["--no-cache"]));
-            assert_eq!(warm.status.code(), fresh.status.code(), "{f} {flags:?}");
-            assert_eq!(told(&warm), told(&fresh), "{f} {flags:?}");
-            assert_eq!(said(&warm), said(&fresh), "{f} {flags:?}");
-            if !flags.is_empty() {
-                statuses.push(fresh.status.code());
-                notes.push(
-                    said(&fresh)
-                        .iter()
-                        .any(|l| l.contains("is an axiom, which has no body: on this")),
-                );
-            }
-        }
-    }
-    // (so that the test cannot come to hold nothing: the list refuses the axiom, the hole, and the definition that does not unfold where the user stands;
-    // the note comes at the axiom alone)
-    let refused: Vec<bool> = statuses.iter().map(|s| *s == Some(1)).collect();
-    assert_eq!(
-        refused,
-        [false, true, false, true, true, true, true, true, false],
-        "{statuses:?}"
-    );
-    assert_eq!(
-        notes,
-        [false, true, false, false, true, false, true, false, false]
-    );
-}
-
-/// The lines of `out` that refuse an axiom, or warn of one that the project file lists.
-fn refusals(out: &Output) -> Vec<String> {
-    (String::from_utf8_lossy(&out.stderr).lines())
-        .filter(|l| l.contains(": AxiomNotAccepted: ") || l.contains("warning: \"axioms\""))
-        .map(str::to_string)
-        .collect()
-}
-
-/// Every file of the cache, with its bytes.
-fn cached(work: &Work) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
-    (std::fs::read_dir(work.0.join("cache")).expect("a cache"))
-        .map(|entry| entry.expect("an entry").path())
-        .filter(|path| path.is_file())
-        .map(|path| (path.clone(), std::fs::read(path).expect("a file")))
-        .collect()
-}
-
-/// An axiom is taken off the project file's list, and nothing else is edited. The next check elaborates nothing and writes nothing, and is refused in the words
-/// of a check with no cache. The flag accepts the axiom for one run. With the name back on the list the check passes again.
-#[test]
-fn an_axiom_that_is_taken_off_the_list_refuses_the_next_check_from_the_cache() {
-    let work = Work::new("taken-off");
-    let check = |more: &[&str]| work.antt(&[&["check", "-j", "1"], more, &["."]].concat());
-    for _ in 0..2 {
-        assert_eq!(check(&[]).status.code(), Some(0));
-    }
-    let before = cached(&work);
-    let without = PROJECT.replace(r#""low.Base.given","#, "");
-    work.write(&[("antt-project.json", &without)]);
-    let (warm, cold) = (check(&[]), check(&["--no-cache"]));
-    assert_eq!((warm.status.code(), cold.status.code()), (Some(1), Some(1)));
-    assert_eq!(
-        refusals(&warm),
-        [
-            "./antt-project.json: AxiomNotAccepted: this check does not accept the axiom `low.Base.given`, which the modules `low.Base`, `low.Over` and `top.Use` \
-             declare or rest on. To accept it, add \"low.Base.given\" to the list \"axioms\" at the top of antt-project.json, or pass `--allow-axioms low.Base.given` to `antt check`"
-        ]
-    );
-    assert_eq!(refusals(&warm), refusals(&cold));
-    let said = String::from_utf8_lossy(&warm.stderr).into_owned();
-    assert!(
-        said.contains("6 module(s), 3 over an axiom that is not accepted,")
-            && !said.contains(" rejected, ")
-            && !said.contains("not admitted in full"),
-        "{said}"
-    );
-    let doc = work.antt(&["report", "."]).stdout;
-    let doc: serde_json::Value = serde_json::from_slice(&doc).expect("JSON");
-    assert_eq!(doc["verdict"], "rejected:user");
-    assert_eq!(
-        doc["axioms_not_accepted"],
-        serde_json::json!(["low.Base.given"])
-    );
-    let flagged = check(&["--allow-axioms", "low.Base.given"]);
-    assert_eq!(
-        (flagged.status.code(), refusals(&flagged)),
-        (Some(0), Vec::new())
-    );
-    work.write(&[("antt-project.json", PROJECT)]);
-    assert_eq!(check(&[]).status.code(), Some(0));
-    assert!(before == cached(&work), "a file of the cache was written");
-}
-
-/// A file is refused at the axiom that it declares, and at the first declaration that rests on another module's. A file that imports the axiom's module and
-/// rests on nothing passes with no list. A library's own project file accepts nothing for a project that lists the library. A listed name on which nothing
-/// rests draws a warning, and a list of another form stops the run.
-#[test]
-fn a_file_and_the_list() {
-    let work = Work::new("list");
-    let listing = |list: &str| PROJECT.replace(r#"["low.Base.given","top.Use.own"]"#, list);
-    work.write(&[
-        ("antt-project.json", &listing("[]")),
-        (
-            "low/antt-project.json",
-            r#"{"name":"low","axioms":["low.Base.given"]}"#,
-        ),
-    ]);
-    let out = work.antt(&["check", "top/src/Use.antt"]);
-    let begins: Vec<String> = (refusals(&out).iter())
-        .map(|l| l.split(". To accept").next().unwrap_or(l).to_string())
-        .collect();
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(
-        begins,
-        [
-            "top/src/Use.antt:4:5: AxiomNotAccepted: this check does not accept the axiom `low.Base.given`, on which `uses` rests",
-            "top/src/Use.antt:7:7: AxiomNotAccepted: this check does not accept the axiom `top.Use.own`",
-        ]
-    );
-    let status = |args: &[&str]| work.antt(args).status.code();
-    assert_eq!(status(&["check", "top/src/Free.antt"]), Some(0));
-    assert_eq!(status(&["check", "low"]), Some(0));
-    assert_eq!(status(&["nf", "top/src/Use.antt", "uses"]), Some(0));
-    let more = listing(r#"["low.Base.given","top.Use.own","low.Base.gone"]"#);
-    work.write(&[("antt-project.json", &more)]);
-    let out = work.antt(&["check", "."]);
-    assert_eq!(out.status.code(), Some(0));
-    assert!(
-        matches!(&refusals(&out)[..], [one] if one.contains("lists \"low.Base.gone\"")),
-        "{:?}",
-        refusals(&out)
-    );
-    work.write(&[("antt-project.json", &listing(r#""low.Base.given""#))]);
-    assert_eq!(status(&["check", "."]), Some(2));
-}
-
-/// A goal shows a built-in axiom by its path in a file that has no `use` line for it. That text reads back. What it states then rests on the axiom, cold and
-/// warm, and is refused where the axiom is not accepted.
-#[test]
-fn a_built_in_axiom_is_read_by_the_path_that_a_goal_shows() {
-    let work = Work::new("path");
-    let top = |ty: &str, body: &str| {
-        format!(
-            "from t.Low use decided\n\npub same : (P : Type 0) (h : IsProp P) → {ty}\nsame P h = {body}\n"
-        )
-    };
-    work.write(&[
-        (
-            "antt-project.json",
-            r#"{"name":"t","src":"t"}"#,
-        ),
-        ("t/Lib.antt", "mod Low\nmod Top\n"),
-        (
-            "t/Low.antt",
-            "from Prim.Axiom use lem\n\nabbrev pub decided : (P : Type 0) → IsProp P → Dec P\ndecided P h = lem P h\n",
-        ),
-        (
-            "t/Top.antt",
-            &top("Path (Dec P) (decided P h) (decided P h)", "?"),
-        ),
-    ]);
-    let shown = "Path (Dec P) (Prim.Axiom.lem {0} P h) (Prim.Axiom.lem {0} P h)";
-    let out = work.antt(&["check", "t/Top.antt"]);
-    let said = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(said.contains("from Prim.Axiom use lem"), "{said}");
-    work.write(&[("t/Top.antt", &top(shown, "λ _. decided P h"))]);
-    for cache in [&[][..], &[], &["--no-cache"]] {
-        let check = |more: &[&str]| work.antt(&[&["check"], cache, more, &["t/Top.antt"]].concat());
-        let (status, lines) = told(&check(&["--allow-axioms", "Prim.Axiom.lem"]));
-        assert_eq!(status, Some(0), "{cache:?}");
-        assert_eq!(lines[1..], ["axiom: Prim.Axiom.lem"]);
-        let refused = check(&[]);
-        assert_eq!(
-            (refused.status.code(), refusals(&refused).len()),
-            (Some(1), 1)
-        );
-    }
-}
-
-/// A core file: `antt check` lists its axioms, and passes if the flag names them all. `antt print` writes a text that checks and prints the same.
-#[test]
-fn a_core_file_lists_its_axioms_and_its_print_reads_back() {
-    let work = Work::new("core");
-    let text = "axiom A : Type 1\n\naxiom pick {α} : (X : Type α) → X → X\n\nuses : A → A\nuses = λ a. (pick {1}) A a\n";
-    work.write(&[("a.core.antt", text)]);
-    let out = work.antt(&["check", "--allow-axioms", "A", "a.core.antt"]);
-    assert_eq!((out.status.code(), refusals(&out).len()), (Some(1), 1));
-    let out = work.antt(&["check", "--allow-axioms", "A,pick", "a.core.antt"]);
-    let said = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert_eq!(out.status.code(), Some(0), "{said}");
-    assert_eq!(
-        said.lines().collect::<Vec<_>>(),
-        [
-            "a.core.antt: it declares 2 axioms, which nothing proves:",
-            "a.core.antt: axiom: A",
-            "a.core.antt: axiom: pick",
-        ]
-    );
-    let printed = work.antt(&["print", "a.core.antt"]).stdout;
-    let printed = String::from_utf8(printed).expect("a text");
-    assert!(
-        printed.contains("axiom A : Type 1\n") && printed.contains("axiom pick {α} : "),
-        "{printed}"
-    );
-    work.write(&[("b.core.antt", &printed)]);
-    let again = work.antt(&["check", "--allow-axioms", "A,pick", "b.core.antt"]);
-    assert_eq!(again.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8_lossy(&work.antt(&["print", "b.core.antt"]).stdout),
-        printed
-    );
-}
-
-/// `antt fmt` leaves a formatted axiom as it is, and puts an unformatted one in that form.
-#[test]
-fn fmt_keeps_an_axiom() {
-    let work = Work::new("fmt");
-    let out = work.antt(&["fmt", "--check", "low/src/Base.antt", "top/src/Use.antt"]);
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    work.write(&[("low/src/Base.antt", "pub data Two : Type 0 where\n  a : Two\n  b : Two\naxiom   pub given :   Two\npub proved : Two\nproved = a\n")]);
-    let out = work.antt(&["fmt", "--stdout", "low/src/Base.antt"]);
-    assert_eq!(String::from_utf8_lossy(&out.stdout), TEXTS[2].1);
-}
-
-/// The project `app` mounts `low`, which lies outside its folder. A check of the whole project passes with no list while `app`'s own code rests on
-/// no axiom, and a note names `low`'s. It is refused once that code rests on one. Each step says the same cold, warm and with no cache.
-#[test]
-fn an_outside_dependencys_axioms_count_by_use() {
-    let work = Work::new("outside");
-    let project = r#"{"name":"app","mounts":{"low":"../low"}}"#;
-    let main = |body: &str| format!("from low.Base use Two\n\npub it : Two\nit = {body}\n");
-    work.write(&[
-        ("app/antt-project.json", project),
-        ("app/src/Lib.antt", "pub mod Main\n"),
-    ]);
-    let note = |out: &Output| -> Vec<String> {
-        (String::from_utf8_lossy(&out.stderr).lines())
-            .filter_map(|l| Some(l.split_once(": note: ")?.1.to_string()))
-            .collect()
-    };
-    for (body, rests) in [
-        ("low.Base.proved", false),
-        ("low.Over.over", true),
-        ("low.Base.proved", false),
-    ] {
-        work.write(&[("app/src/Main.antt", &main(body))]);
-        for more in [&[][..], &[], &["-j", "4"], &["--no-cache"]] {
-            let out = work.antt(&[&["check"], more, &["app"]].concat());
-            let doc = work.antt(&[&["report"], more, &["app"]].concat()).stdout;
-            let doc: serde_json::Value = serde_json::from_slice(&doc).expect("JSON");
-            let given = serde_json::json!(["low.Base.given"]);
-            if rests {
-                assert_eq!(out.status.code(), Some(1), "{more:?}");
-                assert!(
-                    matches!(&refusals(&out)[..], [one] if one.contains("which the module `app.Main` declares or rests on")),
-                    "{:?}",
-                    refusals(&out)
-                );
-                assert_eq!(note(&out), [""; 0]);
-                assert_eq!(doc["axioms_not_accepted"], given);
-                assert!(doc.get("axioms_only_in_dependencies").is_none());
+    for cmd in ["type", "nf"] {
+        for (name, in_a_block) in [
+            ("above", false),
+            ("inBlock", true),
+            ("alsoInBlock", true),
+            ("below", false),
+        ] {
+            let (c, out, err) = t.antt(&[cmd, "--no-cache", "src/Blocks.antt", name]);
+            assert_eq!(c, 0, "{cmd} {name}: {err}");
+            let expected = if in_a_block {
+                note(name)
             } else {
-                assert_eq!(told(&out), (Some(0), Vec::new()), "{more:?}");
-                assert_eq!(
-                    note(&out),
-                    [
-                        "only dependencies outside this folder declare or rest on low.Base.given; this project's own libraries do not"
-                    ]
-                );
-                assert_eq!(doc["verdict"], "accepted");
-                assert_eq!(doc["axioms_only_in_dependencies"], given);
-            }
+                String::new()
+            };
+            assert_eq!(err, expected, "{cmd} {name}");
+            assert!(!out.contains("note:"), "{cmd} {name}: {out}");
         }
     }
-    // what is refused in the dependency still fails the run
-    let over = TEXTS[3];
-    work.write(&[(over.0, &over.1.replace("= given", "= Two"))]);
-    assert_eq!(work.antt(&["check", "app"]).status.code(), Some(1));
+    let fresh = t.antt(&["type", "--no-cache", "src/Blocks.antt", "alsoInBlock"]);
+    assert_eq!(fresh.1, "ℕ → ℕ → ℕ\n");
+    for run in ["cold", "warm"] {
+        let (c, out, err) = t.antt(&["type", "src/Blocks.antt", "alsoInBlock"]);
+        assert_eq!((c, out.as_str()), (0, fresh.1.as_str()), "{run}: {err}");
+        assert!(err.ends_with(&note("alsoInBlock")), "{run}: {err}");
+        let (_, _, err) = t.antt(&["type", "src/Blocks.antt", "below"]);
+        assert!(!err.contains("top level"), "{run}: {err}");
+    }
 }
 
-/// A library counts in full if it lies in the project's folder as its path is written or on disk, however the project is named.
+/// No text can write the constant that an `unfold … in` stands for. `antt type` says so on stderr where its print shows one, as a goal does.
 #[test]
-fn what_is_no_outside_dependency() {
-    let work = Work::new("inside");
-    let project = |low: &str| format!(r#"{{"name":"app","mounts":{{"low":"{low}"}}}}"#);
-    work.write(&[("app/src/Lib.antt", "")]);
-    for (path, text) in &TEXTS[..4] {
-        work.write(&[(&path.replace("low/", "app/in/"), text)]);
-    }
-    for (to, link) in [("../low", "app/out"), ("app/in", "back"), ("app", "alias")] {
-        std::os::unix::fs::symlink(to, work.0.join("project").join(link)).expect("a link");
-    }
-    for (low, status) in [
-        ("../low", 0),
-        ("in", 1),
-        ("../app/in", 1),
-        ("out", 1),
-        ("../back", 1),
-    ] {
-        work.write(&[("app/antt-project.json", &project(low))]);
-        for named in ["app", "alias", "app/antt-project.json"] {
-            let out = work.antt(&["check", named]);
-            let found = (out.status.code(), refusals(&out).len());
-            let wanted = (Some(status), status as usize);
-            assert_eq!(found, wanted, "{named}: {low}");
+fn type_says_that_the_constant_of_an_unfold_cannot_be_written() {
+    let t = Tree::new("made-name");
+    let text = "data N : Type 0 where\n  z : N\n\ndata P : N → Type 0 where\n  p : P z\n\none : N\none = z\n\nf : P (unfold one in one) → N\nf x = z\n";
+    // (in the place of a module that nothing here uses)
+    std::fs::write(t.dir.join("src/Blocks.antt"), text).expect("written");
+    let (c, out, err) = t.antt(&["type", "--no-cache", "src/Blocks.antt", "f"]);
+    assert_eq!((c, out.as_str()), (0, "P f.@unfold-1 → N\n"), "{err}");
+    let says = "src/Blocks.antt: note: A name such as `x.@unfold-1` is the constant that an `unfold … in` stands for. No text can write that name";
+    assert!(err.contains(says), "{err}");
+    let (_, _, err) = t.antt(&["type", "--no-cache", "src/Blocks.antt", "one"]);
+    assert!(!err.contains(says), "{err}");
+}
+
+/// Over the cache `antt type` loads what the file and the type need, and prints what it prints with no cache.
+#[test]
+fn type_loads_by_need_and_prints_the_same() {
+    let t = Tree::new("type-by-need");
+    assert_eq!(t.antt(&["check", "."]).0, 0);
+    let trusted = |err: &str| {
+        let before = err.split(" kernel item(s) admitted on trust").next();
+        let number = before.and_then(|it| it.rsplit(' ').next()?.parse::<usize>().ok());
+        number.expect("a count")
+    };
+    // its own, brought, reached and not named, not reached, a type, a field, derived, and none
+    let names = "p g Path incr.Defs.idAt incr.Recs.taxi ℕ incr.Base.Point.px ℕ.below none Mid.g";
+    for name in names.split(' ') {
+        let fresh = t.antt(&["type", "--no-cache", "src/Top.antt", name]);
+        let warm = t.antt(&["type", "src/Top.antt", name]);
+        assert_eq!((warm.0, &warm.1), (fresh.0, &fresh.1), "{name}: {}", warm.2);
+        if ["p", "g", "Path"].contains(&name) {
+            let whole = t.antt(&["print", "--standalone", "src/Top.antt", name]);
+            assert!(trusted(&warm.2) < trusted(&whole.2), "{name}: {}", warm.2);
+        } else if warm.0 != 0 {
+            assert_eq!(warm.2, fresh.2, "{name}");
         }
     }
-    // (a link to the project file, from a folder beside the project's)
-    work.write(&[("app/antt-project.json", &project("../app/in"))]);
-    std::fs::create_dir(work.0.join("project/other")).expect("a folder");
-    for name in ["antt-project.json", "src"] {
-        let link = work.0.join("project/other").join(name);
-        std::os::unix::fs::symlink(format!("../app/{name}"), link).expect("a link");
+}
+
+/// Over the cache `antt nf` loads what the file needs and the bodies to which the name leads, and prints what it prints with no cache.
+#[test]
+fn nf_loads_by_need_and_prints_the_same() {
+    let t = Tree::new("nf-by-need");
+    let n = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub idle : N\nidle = z\n\npub B : Type 0\nB = N\n\npub data K : Type 0 where\n  k : B → K\n\n";
+    let low = format!("{n}one : N\none = s z\n\npub two : N\nunfolding one\ntwo = s one\n");
+    let mid =
+        "from incr.Low use N, s, two\n\nthree : N\nthree = s two\n\npub four : N\nfour = s three\n";
+    let up = "use incr.Base\nfrom incr.Low use N, K, s\nfrom incr.High use four\n\nfive : N\nfive = s four\n\nabbrev six : N\nsix = s five\n";
+    let root = std::fs::read_to_string(t.dir.join("src/Lib.antt")).expect("the root");
+    let root = format!("mod Low\nmod High\nmod Up\n{root}");
+    for (file, text) in [("Low", &*low), ("High", mid), ("Up", up), ("Lib", &root)] {
+        common::write(t.dir.join(format!("src/{file}.antt")), text).expect("written");
     }
-    assert_eq!(refusals(&work.antt(&["check", "other"])).len(), 1);
-    // (a project file that is named with no folder before it)
-    let bare = |low: &str| {
-        let text = project(low).replace(r#""mounts""#, r#""src":"app/src","mounts""#);
-        work.write(&[("antt-project.json", &text)]);
-        work.antt(&["check", "antt-project.json"]).status.code()
+    assert_eq!(t.antt(&["check", "."]).0, 0);
+    // its own, brought, not brought, private, a type, derived, and none
+    let names = "five six four incr.Low.two incr.Low.idle incr.High.three N K.below none";
+    for (name, flag) in names
+        .split(' ')
+        .flat_map(|it| [(it, "--whole"), (it, "--proofs")])
+    {
+        let fresh = t.antt(&["nf", flag, "--no-cache", "src/Up.antt", name]);
+        let told = [("ANTT_CACHE_DEBUG", "1")];
+        let warm = t.antt_env(&["nf", flag, "src/Up.antt", name], &told);
+        assert_eq!((warm.0, &warm.1), (fresh.0, &fresh.1), "{name}: {}", warm.2);
+        let loads = warm.2.lines().filter(|it| it.contains(" all told: "));
+        let by_need = loads.map(|it| it.contains(" loaded whole: 0 modules, "));
+        if ["five", "six", "four", "incr.Low.two", "K.below", "none"].contains(&name) {
+            assert_eq!(Vec::from_iter(by_need), [true], "{name}: {}", warm.2);
+        }
+    }
+    let six = t.antt(&["nf", "src/Up.antt", "six"]).1;
+    assert_eq!(six.matches('s').count(), 6, "{six}");
+    // imports that are elaborated on threads
+    std::fs::remove_dir_all(&t.cache).expect("removed");
+    let cold = ["nf", "-j", "4", "src/Up.antt", "six"];
+    let (_, out, err) = t.antt_env(&cold, &[("ANTT_CACHE_DEBUG", "1")]);
+    assert_eq!(out, six);
+    let mut loads = err.lines().filter(|it| it.contains(" all told: "));
+    assert!(
+        loads.all(|it| it.contains(" loaded whole: 0 modules, ")),
+        "{err}"
+    );
+}
+
+/// A child or a qualifier is named like a mounted library, and only the path that is asked leads below either: the name is what the file's end reads, over the cache and without it.
+#[test]
+fn a_name_with_two_readings_has_one_answer() {
+    let t = Tree::new("two-readings");
+    let n = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub data D : Type 0 where\n  d : D\n\npub v : N\nv = z\n\npub w : N\nw = z\n\npub x : N\nx = z\n";
+    let its = "use package.q.M as L\npub from top.Low use y as x\n\npub data D : Type 0 where\n  e : D → D\n\npub v : L.N → L.N\nv n = L.w\n\npub w : L.N → L.N\nw n = L.w\n";
+    let low = "use package.q.M as L\n\npub y : L.N → L.N\ny n = L.x\n";
+    for (file, text) in [
+        ("q/antt-project.json", r#"{"name":"q"}"#),
+        ("q/src/Lib.antt", "pub mod M\n"),
+        ("q/src/M.antt", n),
+        (
+            "top/antt-project.json",
+            r#"{"name":"top","mounts":{"q":"../q"}}"#,
+        ),
+        (
+            "top/src/Lib.antt",
+            "pub mod q\nmod Fake\nmod Low\nmod T\nmod U\n",
+        ),
+        ("top/src/q.antt", "pub mod M\n"),
+        ("top/src/q/M.antt", its),
+        ("top/src/Fake.antt", "pub mod M\n"),
+        ("top/src/Fake/M.antt", its),
+        ("top/src/Low.antt", low),
+        ("top/src/T.antt", "use top.q\n\nt : Type 1\nt = Type 0\n"),
+        (
+            "top/src/U.antt",
+            "use top.Fake as q\n\nt : Type 1\nt = Type 0\n",
+        ),
+    ] {
+        let file = t.dir.join(file);
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+        common::write(file, text).expect("written");
+    }
+    assert_eq!(t.antt(&["check", "top"]).0, 0);
+    for file in ["top/src/T.antt", "top/src/U.antt"] {
+        for flags in [&[][..], &["--no-cache"]] {
+            let says = |cmd, name| t.antt(&[&[cmd, file, name], flags].concat()).1;
+            for name in ["q.M.v", "q.M.w", "q.M.x"] {
+                assert_eq!(says("nf", name), "λ n. package.q.M.z\n", "{file} {name}");
+                assert!(says("type", name).contains(" → "), "{file} {name}");
+            }
+            assert!(says("nf", "q.M.D.below").contains(".e "), "{file}");
+            assert!(says("print", "q.M.D").starts_with("data \"top."), "{file}");
+        }
+    }
+}
+
+/// The bodies of a long chain of abstract definitions come one after another, and what was walked for one is not walked again.
+#[test]
+fn nf_walks_a_chain_of_bodies_once() {
+    let t = Tree::new("nf-chain");
+    let link = |i| format!("pub f{} : N\nf{0} = f{i}\n\n", i + 1);
+    let named = |i| format!("abbrev g{i} : N\ng{i} = f{i}\n\n");
+    let low = String::from_iter((0..6000).map(link));
+    let low = format!("pub data N : Type 0 where\n  z y : N\n\npub f0 : N\nf0 = z\n\n{low}");
+    let names = String::from_iter((0..=6000).map(|i| format!(", f{i}")));
+    let up = String::from_iter((0..=6000).map(named));
+    let up = format!("from incr.Low use N{names}\n\n{up}");
+    for (file, text) in [("Low", &*low), ("Up", &up), ("Lib", "mod Low\nmod Up\n")] {
+        common::write(t.dir.join(format!("src/{file}.antt")), text).expect("written");
+    }
+    let timed = |cmd| {
+        let began = std::time::Instant::now();
+        let (code, out, err) = t.antt(&[cmd, "src/Up.antt", "g6000"]);
+        assert_eq!(code, 0, "{err}");
+        (began.elapsed(), out)
     };
-    std::fs::remove_file(work.0.join("project/app/antt-project.json")).expect("removed");
-    std::fs::rename(work.0.join("project/low"), work.0.join("low")).expect("moved");
-    assert_eq!((bare("../low"), bare("app/in")), (Some(0), Some(1)));
+    assert_eq!(timed("nf").1, "incr.Low.z\n");
+    let [checks, computes] = ["type", "nf"].map(|cmd| timed(cmd).0.min(timed(cmd).0));
+    assert!(
+        computes < 2 * checks,
+        "[needs a calm machine] {computes:?}, {checks:?}"
+    );
+}
+
+/// Over the cache `antt print` of a data type or a record loads by need, by its own name or its whole path.
+#[test]
+fn the_print_of_a_type_loads_by_need() {
+    let t = Tree::new("print-by-need");
+    assert_eq!(t.antt(&["check", "."]).0, 0);
+    for (file, name) in [
+        ("src/Top.antt", "incr.Base.ℕ"),
+        ("src/Top.antt", "incr.Base.Point"),
+        ("src/Shapes.antt", "Vec"),
+        ("src/Shapes.antt", "Outer"),
+    ] {
+        let fresh = t.antt(&["print", "--no-cache", file, name]);
+        let warm = t.antt_env(&["print", file, name], &[("ANTT_CACHE_DEBUG", "1")]);
+        assert_eq!((warm.0, &warm.1), (0, &fresh.1), "{name}: {}", warm.2);
+        let loads = warm.2.lines().filter(|it| it.contains(" all told: "));
+        let by_need = loads.map(|it| it.contains(" loaded whole: 0 modules, "));
+        assert_eq!(Vec::from_iter(by_need), [true], "{name}: {}", warm.2);
+    }
+}
+
+#[test]
+fn nf_and_type_say_what_their_answer_rests_on() {
+    let t = Tree::new("rests-on");
+    let note = |things: &[&str]| {
+        format!(
+            "src/Top.antt: note: this answer rests on {} (`antt report` has more, under `trust`)\n",
+            things.join("; ")
+        )
+    };
+    // over an empty cache the run does all the work itself
+    assert_eq!(t.antt(&["nf", "src/Top.antt", "p", "--proofs"]).2, "");
+    let asked = [("nf", &["p", "--proofs"][..]), ("type", &["p"])];
+    let answers = asked.map(|(cmd, of)| {
+        t.antt(&[&[cmd, "--no-cache", "src/Top.antt"], of].concat())
+            .1
+    });
+    // a run's flags, and which of the three things its note names
+    let runs: [(&[&str], [bool; 3]); 4] = [
+        (&["--no-cache"], [false, false, false]),
+        (&[], [true, false, true]),
+        (
+            &["--no-cache", "--allow-native-ext", "nat"],
+            [false, true, false],
+        ),
+        (&["--allow-native-ext", "nat"], [true, true, true]),
+    ];
+    for (flags, names) in runs {
+        let run = |cmd: &str, name: &[&str]| {
+            let (c, out, err) = t.antt(&[&[cmd], flags, &["src/Top.antt"], name].concat());
+            assert_eq!(c, 0, "{cmd} {flags:?}: {err}");
+            (out, err)
+        };
+        // (fills the cache, for the runs that read it)
+        run("check", &[]);
+        // the numbers are `antt report`'s for the same flags and cache
+        let report: serde_json::Value = serde_json::from_str(&run("report", &[]).0).expect("JSON");
+        let trust = &report["trust"];
+        let len = |list: &str| trust[list].as_array().map_or(0, Vec::len);
+        let items = len("on_trust") as u64 + trust["on_trust_elsewhere"].as_u64().expect("a count");
+        for ((cmd, of), answer) in asked.iter().zip(&answers) {
+            let things = [
+                format!("{items} kernel item(s) admitted on trust, from the cache"),
+                "1 native extension(s) enabled (--allow-native-ext, or the project file)"
+                    .to_string(),
+                format!(
+                    "{} module(s) whose elaboration came from the cache (--no-cache elaborates and checks them afresh)",
+                    len("elaboration_from_cache")
+                ),
+            ];
+            let named: Vec<&str> = (things.iter().zip(names))
+                .filter_map(|(thing, named)| named.then_some(thing.as_str()))
+                .collect();
+            assert_eq!(trust["clean"], named.is_empty(), "{flags:?}: {trust}");
+            let said = match named.is_empty() {
+                true => String::new(),
+                false => note(&named),
+            };
+            assert_eq!(run(cmd, of), (answer.clone(), said), "{cmd} {flags:?}");
+        }
+    }
+    // Mid edited: it and Top above it are elaborated, Base and Defs below it come from the cache
+    let mid = t.dir.join("src/Mid.antt");
+    let text = std::fs::read_to_string(&mid).expect("Mid");
+    assert!(text.contains("g = double one"));
+    common::write(&mid, text.replace("g = double one", "g = suc one")).expect("written");
+    let said = t.antt(&["nf", "src/Top.antt", "p", "--proofs"]).2;
+    let (items, _) = (said.strip_prefix("src/Top.antt: note: this answer rests on "))
+        .and_then(|rest| rest.split_once(' '))
+        .unwrap_or_else(|| panic!("{said}"));
+    assert!(items.parse::<u64>().is_ok_and(|n| n > 0), "{said}");
+    assert_eq!(
+        said,
+        note(&[
+            &format!("{items} kernel item(s) admitted on trust, from the cache"),
+            "3 module(s) whose elaboration came from the cache (--no-cache elaborates and checks them afresh)"
+        ])
+    );
+    // a reader that takes none of the answer still gets the note
+    let full = std::fs::File::options().write(true).open("/dev/full");
+    let out = Command::new(common::antt_program())
+        .args(["nf", "src/Top.antt", "p"])
+        .current_dir(&t.dir)
+        .env("ANTT_CACHE_DIR", &t.cache)
+        .stdout(full.expect("/dev/full"))
+        .output()
+        .expect("antt runs");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("src/Top.antt: note: this answer rests on "),
+        "{said}"
+    );
+}
+
+/// `antt report FILE` opens the imports by need, as `antt check FILE` does. It says what a run from source says, but for how things came in, and it leaves the files that the check leaves.
+#[test]
+fn a_report_opens_the_imports_by_need() {
+    fn strip(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(o) => {
+                for k in [
+                    "origin",
+                    "elaborated_this_run",
+                    "kernel_checked",
+                    "reused_declarations",
+                    "clean",
+                    "on_trust_elsewhere",
+                    "elaboration_from_cache",
+                    "elab_micros",
+                    "kernel_micros",
+                ] {
+                    o.remove(k);
+                }
+                o.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let t = Tree::new("report-by-need");
+    let checked_files = || {
+        let all = std::fs::read_dir(&t.cache).expect("the cache").flatten();
+        let mut all = Vec::from_iter(all.map(|e| e.path()).chain(t.packs()));
+        all.retain(|p| p.extension().is_some_and(|it| it == "oantt"));
+        all.sort();
+        Vec::from_iter(
+            all.into_iter()
+                .map(|p| (std::fs::read(&p).expect("read"), p)),
+        )
+    };
+    let report = |args: &[&str]| {
+        let (code, out, err) = t.antt_env(args, &[("ANTT_CACHE_DEBUG", "1")]);
+        let mut doc: serde_json::Value = serde_json::from_str(&out).expect("JSON");
+        strip(&mut doc);
+        // (modules that do not import one another can come in another order)
+        (doc["modules"].as_array_mut().expect("a list")).sort_by_key(|m| m["name"].to_string());
+        (code, doc, err)
+    };
+    // the report of `module`, and whether it was checked once, with its imports opened by need
+    let held = |module: &str, flags: &[&str]| {
+        let file = format!("src/{module}.antt");
+        let under = |cmd, more: &[&'static str]| [&[cmd], flags, more, &[&*file]].concat();
+        // (the file's records go, so that it is elaborated)
+        let pack = t.cache.join(format!("records/incr.{module}.decls.oantt"));
+        let forget = || drop(std::fs::remove_file(&pack));
+        forget();
+        let (code, over_the_cache, said) = report(&under("report", &[]));
+        let left_by_the_report = checked_files();
+        let (its_code, from_source, _) = report(&under("report", &["--no-cache"]));
+        assert_eq!((code, &over_the_cache), (its_code, &from_source), "{file}");
+        forget();
+        t.antt(&under("check", &[]));
+        assert!(left_by_the_report == checked_files(), "{file}");
+        let told = Vec::from_iter(said.lines().filter(|line| line.contains(" all told: ")));
+        let by_need = matches!(told[..], [once] if once.contains(" loaded whole: 0 modules, "));
+        (over_the_cache, by_need)
+    };
+    assert_eq!(t.antt(&["check", "."]).0, 0);
+    let (mut blocks, mut auxiliary) = (0, 0);
+    for e in (std::fs::read_dir(t.dir.join("src")).expect("src")).flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(module) = name.strip_suffix(".antt") else {
+            continue;
+        };
+        let (doc, by_need) = held(module, &[]);
+        assert!(by_need, "{module}");
+        for d in doc["declarations"].as_array().expect("a list") {
+            blocks += usize::from(d.get("block_parameters").is_some());
+            auxiliary += d["auxiliary"].as_array().expect("a list").len();
+        }
+    }
+    assert!(blocks > 0 && auxiliary > 0, "PREMISE: {blocks} {auxiliary}");
+    // A refused signature hides the path in its body: in the file, and in an import. `Back` leads back to the file.
+    let read = |module: &str| {
+        std::fs::read_to_string(t.dir.join(format!("src/{module}.antt"))).expect("read")
+    };
+    let write = |module: &str, text: String| {
+        common::write(t.dir.join(format!("src/{module}.antt")), text).expect("written")
+    };
+    let hides = |path: &str| format!("\nhides : no-such-name\nhides = {path}\n");
+    let (base, blocks, nothing) = (read("Base"), read("Blocks"), String::new());
+    let (far, back, uses) = (
+        hides("incr.Defs.double"),
+        hides("incr.Back.b"),
+        "use incr.Blocks\n".to_string(),
+    );
+    write("Lib", read("Lib") + "pub mod Back\n");
+    for (in_the_file, in_the_import, in_back, by_need) in [
+        (&far, &nothing, &uses, true),
+        (&back, &nothing, &uses, false),
+        (&nothing, &back, &uses, false),
+        (&nothing, &back, &hides("incr.Blocks.above"), false),
+    ] {
+        write("Blocks", format!("{blocks}{in_the_file}"));
+        write("Base", format!("{base}{in_the_import}"));
+        write("Back", format!("{in_back}\npub b : Type 1\nb = ?\n"));
+        t.antt(&["check", "--allow-holes", "."]);
+        let held = held("Blocks", &["--allow-holes"]);
+        assert_eq!(held.1, by_need, "{in_the_file}{in_the_import}{in_back}");
+        assert!(t.cache.join("records/incr.Blocks.decls.oantt").exists());
+    }
+}
+
+#[test]
+fn a_files_own_records_install_on_trust() {
+    let t = Tree::new("trust");
+    // first run writes the records (nothing to install yet)
+    let (c1, _, e1) = t.antt(&["check", "src/Top.antt"]);
+    assert_eq!(c1, 0, "{e1}");
+    assert!(!e1.contains(OWN), "{e1}");
+    // second run: installed AND trusted
+    let (c2, _, e2) = t.antt(&["check", "src/Top.antt"]);
+    assert_eq!(c2, 0, "{e2}");
+    assert!(e2.contains(TRUSTED) && e2.contains(OWN), "{e2}");
+    // the report marks the declaration: reused, not kernel-checked
+    let (cr, out, er) = t.antt(&["report", "src/Top.antt"]);
+    assert_eq!(cr, 0, "{er}");
+    let report: serde_json::Value = serde_json::from_str(&out).expect("report is JSON");
+    let decls = report["declarations"].as_array().expect("declarations");
+    let p = decls
+        .iter()
+        .find(|d| d["name"] == "p")
+        .expect("Top declares p");
+    assert_eq!(p["reused"], true, "{p}");
+    assert_eq!(p["kernel_checked"], false, "{p}");
+    // and the session's `trust` names it among what was installed without a check
+    let named = |list: &serde_json::Value| {
+        list.as_array()
+            .expect("a list of names")
+            .iter()
+            .any(|n| n.as_str().is_some_and(|s| s == "p" || s.ends_with(".p")))
+    };
+    assert!(named(&report["trust"]["on_trust"]), "{}", report["trust"]);
+    assert!(
+        report["trust"]["on_trust_elsewhere"].is_u64(),
+        "{}",
+        report["trust"]
+    );
+    assert_eq!(report["trust"]["clean"], false, "{}", report["trust"]);
+    // what was installed is also the cache's word for what the text elaborates to, and so is what
+    // was loaded for the imports: the report names those modules, this file's last
+    let from_cache = report["trust"]["elaboration_from_cache"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a list of modules: {}", report["trust"]));
+    assert_eq!(
+        from_cache.last(),
+        Some(&"incr.Top".into()),
+        "{from_cache:?}"
+    );
+    let built_in = "Prim.Derive".into();
+    let imports = (report["modules"].as_array().expect("modules").iter())
+        .filter(|m| m["origin"] == "loaded from the cache")
+        .map(|m| &m["name"]);
+    let loaded: Vec<&serde_json::Value> = [&built_in].into_iter().chain(imports).collect();
+    assert!(loaded.len() > 1, "Top's imports come from the cache");
+    assert_eq!(
+        from_cache[..from_cache.len() - 1]
+            .iter()
+            .collect::<Vec<_>>(),
+        loaded
+    );
+    // an import elaborated this run with its groups installed from its records is named too
+    let mid = t.dir.join("src/Mid.antt");
+    let text = std::fs::read_to_string(&mid).expect("Mid");
+    common::write(&mid, format!("{text}\n-- a comment\n")).expect("Mid written");
+    let (_, out7, _) = t.antt(&["report", "src/Top.antt"]);
+    let report7: serde_json::Value = serde_json::from_str(&out7).expect("report is JSON");
+    let mid7 = (report7["modules"].as_array().expect("modules").iter())
+        .find(|m| m["name"] == "incr.Mid")
+        .expect("Mid");
+    assert_eq!(
+        mid7["origin"], "every declaration installed from the cache, not re-elaborated",
+        "{mid7}"
+    );
+    let from_cache7 = report7["trust"]["elaboration_from_cache"]
+        .as_array()
+        .expect("a list");
+    assert!(from_cache7.contains(&"incr.Mid".into()), "{from_cache7:?}");
+    // a file elaborated afresh over imports that were loaded is not clean either
+    let top = t.dir.join("src/Top.antt");
+    let text = std::fs::read_to_string(&top).expect("Top");
+    common::write(&top, format!("{text}\n-- a comment\n")).expect("Top written");
+    for pack in t.packs() {
+        common::remove_file(pack).expect("a pack removed");
+    }
+    let (_, out5, _) = t.antt(&["report", "src/Top.antt"]);
+    let report5: serde_json::Value = serde_json::from_str(&out5).expect("report is JSON");
+    assert_eq!(report5["elaborated_this_run"], true, "{out5}");
+    assert_eq!(
+        report5["trust"]["elaboration_from_cache"]
+            .as_array()
+            .map(|l| l.iter().collect()),
+        Some(loaded),
+        "{}",
+        report5["trust"]
+    );
+    assert_eq!(report5["trust"]["clean"], false, "{}", report5["trust"]);
+    // with the cache off nothing is taken from it, and the report says nothing of it
+    let (_, out6, _) = t.antt(&["report", "--no-cache", "src/Top.antt"]);
+    let report6: serde_json::Value = serde_json::from_str(&out6).expect("report is JSON");
+    assert!(
+        report6["trust"].get("elaboration_from_cache").is_none(),
+        "{}",
+        report6["trust"]
+    );
+    assert_eq!(report6["trust"]["on_trust"], serde_json::json!([]));
+    assert_eq!(report6["trust"]["on_trust_elsewhere"], 0);
+    assert_eq!(report6["trust"]["clean"], true, "{}", report6["trust"]);
+    let checked = |m: &serde_json::Value| m["kernel_checked"] == true;
+    assert!(
+        report6["modules"]
+            .as_array()
+            .expect("modules")
+            .iter()
+            .all(checked)
+    );
+    assert!(
+        report6["declarations"]
+            .as_array()
+            .expect("declarations")
+            .iter()
+            .all(checked)
+    );
+}
+
+/// An `open` has no declaration report, so no `"reused"` mark shows that it was installed: the
+/// session's own word does.
+#[test]
+fn an_installed_open_is_elaboration_from_the_cache() {
+    let t = Tree::new("open");
+    let text = |l: &str, r: &str| {
+        format!(
+            "data ℕ : Type 0 where\n  zero : ℕ\n  suc : {l}ℕ{r} → ℕ\n\n\
+             record Point : Type 0 where\n  px : {l}ℕ{r}\n  py : ℕ\n\n\
+             abbrev origin : Point\norigin = record {{ px = {l}zero{r}; py = zero }}\n\n\
+             open origin use px as ox\n\nabbrev z : ℕ\nz = {l}ox{r}\n"
+        )
+    };
+    let file = t.dir.join("src/Opens.antt");
+    common::write(&file, text("", "")).expect("written");
+    // (over an empty cache directory everything is elaborated, and the report is clean)
+    let (c1, cold, e1) = t.antt(&["report", "src/Opens.antt"]);
+    assert_eq!(c1, 0, "{e1}");
+    let cold: serde_json::Value = serde_json::from_str(&cold).expect("report is JSON");
+    assert!(
+        cold["trust"].get("elaboration_from_cache").is_none(),
+        "{}",
+        cold["trust"]
+    );
+    assert_eq!(cold["trust"]["clean"], true, "{}", cold["trust"]);
+    // every group's text changes but the `open`'s
+    common::write(&file, text("(", ")")).expect("written");
+    let (c2, out, e2) = t.antt(&["report", "src/Opens.antt"]);
+    assert_eq!(c2, 0, "{e2}");
+    let report: serde_json::Value = serde_json::from_str(&out).expect("report is JSON");
+    let decls = report["declarations"].as_array().expect("declarations");
+    assert!(decls.iter().all(|d| d["reused"] == false), "{decls:?}");
+    assert_eq!(
+        report["trust"]["elaboration_from_cache"],
+        serde_json::json!(["Prim.Derive", "incr.Opens"]),
+        "{}",
+        report["trust"]
+    );
+    assert_eq!(report["trust"]["clean"], false, "{}", report["trust"]);
+}
+
+#[test]
+fn a_damaged_record_pack_installs_nothing() {
+    let t = Tree::new("tamper");
+    let (c1, _, e1) = t.antt(&["check", "src/Top.antt"]);
+    assert_eq!(c1, 0, "{e1}");
+    let packs = t.packs();
+    let top = packs
+        .iter()
+        .find(|p| p.file_name().is_some_and(|n| n == "incr.Top.decls.oantt"))
+        .unwrap_or_else(|| panic!("Top's pack among {packs:?}"));
+    // one byte of the body flipped: the pack's digest no longer holds
+    let mut bytes = std::fs::read(top).expect("read pack");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    common::write(top, &bytes).expect("write pack");
+    let (c2, _, e2) = t.antt_env(&["check", "src/Top.antt"], &[("ANTT_CACHE_DEBUG", "1")]);
+    assert_eq!(c2, 0, "{e2}");
+    assert!(
+        e2.contains("no usable records") && e2.contains("no longer matches its digest"),
+        "the pack is refused BY ITS DIGEST, not for some other reason\n{e2}"
+    );
+    assert!(
+        !e2.contains(OWN),
+        "a damaged pack is an empty pack: nothing installed, nothing trusted\n{e2}"
+    );
+    assert!(e2.contains("1 declaration(s) admitted"), "{e2}");
+}
+
+/// The line's head goes by EVERYTHING that was taken: with no import loaded whole and nothing of the
+/// file's own to take, an import's groups installed on trust alone make it "ON TRUST".
+#[test]
+fn an_imports_groups_installed_on_trust_alone_are_said_to_be_on_trust() {
+    let t = Tree::new("alone");
+    let (c, _, e) = t.antt(&["check", "src/Defs.antt"]);
+    assert_eq!(c, 0, "{e}");
+    // Base is read again (a comment more), its groups installed from its records; New is new
+    let base = t.dir.join("src/Base.antt");
+    let mut b = std::fs::read_to_string(&base).expect("Base.antt");
+    b.push_str("\n-- an edit that changes no declaration\n");
+    common::write(&base, b).expect("write");
+    common::write(
+        t.dir.join("src/New.antt"),
+        "from incr.Base use ℕ, one\n\nabbrev pub n : ℕ\nn = one\n",
+    )
+    .expect("write");
+    let (c, _, e) = t.antt(&["check", "src/New.antt"]);
+    assert_eq!(c, 0, "{e}");
+    assert!(
+        e.contains(TRUSTED)
+            && e.contains(": 0 of 1 imported module(s) whole, ")
+            && e.contains(", 1 module(s) in part (")
+            && !e.contains(OWN),
+        "{e}"
+    );
+}
+
+/// What was taken is counted by the groups the session installed, not by the declarations' reports:
+/// an `open` has no report, and is counted all the same; it is ON TRUST although it has
+/// no kernel item.
+#[test]
+fn an_open_installed_alone_is_not_nothing() {
+    let t = Tree::new("open");
+    let base = t.dir.join("src/Base.antt");
+    let mut b = std::fs::read_to_string(&base).expect("Base.antt");
+    b.push_str("\nabbrev pub origin : Point\norigin = record { px = one; py = two }\n");
+    common::write(&base, b).expect("write");
+    // (the second round edits `taxi`, so that of Use's two groups only the `open` is unchanged)
+    for body in ["px + py", "px + py + one"] {
+        common::write(
+            t.dir.join("src/Use.antt"),
+            format!(
+                "from incr.Base use ℕ, ◌+◌, one, Point, origin\n\nopen origin use px, py\n\nabbrev pub taxi : ℕ\ntaxi = {body}\n"
+            ),
+        )
+        .expect("write");
+        // Base is elaborated afresh each time: its files are taken out of the cache
+        for folder in [t.cache.clone(), t.cache.join("records")] {
+            // (in the first round there is no such folder yet)
+            for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+                if e.file_name().to_string_lossy().contains("Base.") {
+                    common::remove_file(e.path()).expect("remove");
+                }
+            }
+        }
+        let (c, _, e) = t.antt(&["check", "src/Use.antt"]);
+        assert_eq!(c, 0, "{e}");
+        assert_eq!(
+            e.contains("; nothing from the cache (1 imported module(s) elaborated)"),
+            body == "px + py",
+            "{body}: {e}"
+        );
+        assert_eq!(
+            e.contains(&format!(
+                "{TRUSTED}0 of 1 imported module(s) whole, 1 of 2{OWN}"
+            )),
+            body != "px + py",
+            "{body}: {e}"
+        );
+    }
+}
+
+/// An IMPORT re-elaborated this run (its source changed): its unchanged groups
+/// install from its records on trust too, and that is said: the importer's summary counts those
+/// declarations, and `antt report` marks the module not kernel-checked.
+#[test]
+fn an_import_re_elaborated_has_its_installed_groups_counted_and_marked() {
+    let t = Tree::new("import");
+    // warm twice: artifacts for the imports, records for every module and the file
+    for _ in 0..2 {
+        let (c, _, e) = t.antt(&["check", "src/Top.antt"]);
+        assert_eq!(c, 0, "{e}");
+    }
+    // edit Base (Top's bottom import): its artifact is now stale, so it is re-elaborated — with
+    // its unchanged groups installed from its records, on trust
+    let base = t.dir.join("src/Base.antt");
+    let mut b = std::fs::read_to_string(&base).expect("Base.antt");
+    b.push_str("\n-- an edit that changes no declaration\n");
+    common::write(&base, b).expect("write");
+    let (c, _, e) = t.antt(&["check", "src/Top.antt"]);
+    assert_eq!(c, 0, "{e}");
+    assert!(
+        e.contains(TRUSTED) && e.contains(", 1 module(s) in part ("),
+        "the imports' trusted installs are counted in the summary\n{e}"
+    );
+    // and the report marks the re-elaborated modules
+    b = std::fs::read_to_string(&base).expect("Base.antt");
+    b.push_str("-- again\n");
+    common::write(&base, b).expect("write");
+    let (cr, out, er) = t.antt(&["report", "src/Top.antt"]);
+    assert_eq!(cr, 0, "{er}");
+    let report: serde_json::Value = serde_json::from_str(&out).expect("report is JSON");
+    let modules = report["modules"].as_array().expect("modules");
+    let base_m = modules
+        .iter()
+        .find(|m| m["name"] == "incr.Base")
+        .expect("Base among the modules");
+    assert_eq!(
+        base_m["kernel_checked"], false,
+        "Base's source was read again and its groups installed on trust: {base_m}"
+    );
+    // and says so: its declarations were installed from its pack (a comment was all that changed)
+    assert!(base_m["reused_declarations"].as_u64() > Some(0), "{base_m}");
+    assert_eq!(
+        base_m["origin"], "every declaration installed from the cache, not re-elaborated",
+        "{base_m}"
+    );
+    assert_eq!(base_m["elaborated_this_run"], false, "{base_m}");
 }

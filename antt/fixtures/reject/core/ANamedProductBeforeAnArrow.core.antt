@@ -1,14 +1,10 @@
 -- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `(a : A) × (b : B) → C` can be taken two ways: as a function out of the product, where the name b
--- binds nothing, or as a product whose second component is a function type over b. Core text takes
--- neither: brackets say which is meant.
--- Twin: accept/core/ANamedProductBeforeAnArrowTwin.core.antt.
+-- A numeral too large to be read as a number is refused where it stands. It is not cut down to what
+-- fits: 2³² would then be 0, and `Type 0 : Type 1` is true. (The bound on a level that IS read,
+-- 2²⁴, is another refusal: reject/core/LevelTooLarge.core.antt.)
+-- Twin: accept/core/ANumberTooLargeToReadTwin.core.antt.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-t : (a : Bool) × (b : Bool) → Bool
-t = λ _. true
+t : Type 1
+t = Type 4294967296

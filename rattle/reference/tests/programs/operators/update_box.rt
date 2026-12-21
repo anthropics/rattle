@@ -1,9 +1,13 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= returns 58
+//= returns 16
 
-#[derive(Drop)] struct S { a: Box<u8>, b: Box<u8>, c: u8 }
-fn make() -> S { S { a: Box::new(1), b: Box::new(2), c: 3 } }
-fn test() -> u8 { let s = make(); let t = S { a: Box::new(10), ..s }; let u = S { c: 40, ..make() }; *s.a + *t.a + *t.b + t.c + u.c + *u.b }
-fn main() -> u8 { test() }
+use core::simd::prelude::*;
+
+fn main() -> u8 {
+    let a = i16x4::from_array([1, -2, 3, -2]);
+    let negative = a.simd_lt(i16x4::splat(0));
+    let doubled = negative.select(a, a + a).to_array();
+    negative.to_bitmask() as u8 + doubled[2] as u8
+}

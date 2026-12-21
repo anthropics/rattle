@@ -1,487 +1,280 @@
--- Copyright (c) 2024 Andrew Yang. All rights reserved.
+-- Copyright (c) 2024 Jujian Zhang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Jujian Zhang, Fangming Li, Alessandro D'Angelo
 -- Modified by Anthropic, 2026-12-13
 --
--- # Jacobson spaces
+-- # The Krull dimension of a topological space
+--
+-- The Krull dimension of a topological space is the order-theoretic Krull dimension applied to the
+-- collection of all its subsets that are closed and irreducible. Unfolding this definition, it is
+-- the length of longest series of closed irreducible subsets ordered by inclusion.
 --
 -- ## Main results
--- - `JacobsonSpace`: The class of Jacobson spaces, i.e.
---   spaces such that the set of closed points are dense in every closed subspace.
--- - `JacobsonSpace.iff_IsLocallyClosed`:
---   `X` is a Jacobson space iff every locally closed subset contains a closed point of `X`.
--- - `JacobsonSpace.discrete_topology`:
---   If `X` only has finitely many closed points, then the topology on `X` is discrete.
 --
--- ## References
--- - https://stacks.math.columbia.edu/tag/005T
+-- - `topological_krull_dim_subspace_le`: For any subspace Y ⊆ X, we have dim(Y) ≤ dim(X)
+--
+-- ## Implementation notes
+--
+-- The proofs use order-preserving maps between posets of irreducible closed sets to establish
+-- dimension inequalities.
 
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-zero
 from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Order.Disjoint.Disjoint
+use mathlib.Core.Core.Eq
+from mathlib.Data.ENat.Basic use ENat-has_one, ENat-has_zero
+from mathlib.Data.ENat.Defs use ENat-coded, ℕ∞
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+from mathlib.Instances.Parts.Data use basics, orders, subtypes
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top, Prop-boolean_algebra
+use mathlib.Order.KrullDimension.Order
+use mathlib.Order.Max.IsMax
+use mathlib.Order.Minimal.Maximal
+use mathlib.Order.Monotone.Defs.Subtype
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, ap, by_em, by_prf, dec, enc, iff_by, in_and, in_eq, in_ex, in_not, in_true,
-    mere, obtain, or_elim, out_and, out_eq, out_ex, out_not, subst, sym, Ω, ∀ᵖ, ∃ᵖ, ∅, ↥◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Coded, Subtype, ap, dec, in_and, in_eq, in_ex, in_refl, in_true, logic, obtain, out_and, out_ex,
+    refl, sym, ↔_refl, 𝟘, 𝟙, ↥◌, ◌<ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_heyting_algebra, BooleanAlgebra-to_biheyting_algebra,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Finite, Finite-encodes,
-    HeytingAlgebra-to_order_bot, Injective, Set, Set-boolean_algebra,
-    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_empty_collection, Set-has_inter,
-    Set-has_le, Set-has_membership, Set-has_sdiff, SetLike-has_membership, Subtype-finite,
-    le_antisymm, le_trans, set_of, subset_antisymm, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
-from mathlib.Topology.Closure use
-    closure-eq_iff_IsClosed, closure-subset_iff_IsClosed, closure_mono, subset-closure
-from mathlib.Topology.Constructions use IsDiscrete, continuous-Subtype-val
-from mathlib.Topology.Continuous use image-closure-subset-closure-image
-from mathlib.Topology.Defs.Basic use
-    Continuous, IsClosed, IsClosed-encodes, IsClosed-mere, IsClosedMap, IsClosedᵖ, IsLocallyClosed,
-    TopologicalSpace, closure, coborder
-use mathlib.Topology.Defs.Basic.IsClosedMap
-from mathlib.Topology.Defs.Induced use IsClosedEmbedding, IsOpenEmbedding, Subtype-topological_space
-from mathlib.Topology.Irreducible use IsIrreducible, IsIrreducibleᵖ, IsPreirreducible
+    ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe, Maximalᵖ,
+    OrderIso-fun_like-coe, Pi-has_top, RelIso-coded, RelIso-to_equiv, Set, Set-Elem-sort,
+    Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership, WithBot, WithBot-coded,
+    WithBot-partial_order, ge_antisymm, le_antisymm, le_of_eq, le_of_lt, set_of, true-and, ⊤, ◌''◌,
+    ◌⁻¹'◌, ◌≃o◌, ◌⊆◌
+from mathlib.Topology.Constructions use discrete_topology_subtype
+use mathlib.Topology.Constructions.DiscreteTopology
+from mathlib.Topology.Continuous use closure-image-closure
+from mathlib.Topology.Defs.Basic use IsClosedᵖ, TopologicalSpace, closure
+from mathlib.Topology.Defs.Filter use specialization_preorder
+from mathlib.Topology.Defs.Induced use IsInducing, IsOpenEmbedding, Subtype-topological_space
+from mathlib.Topology.Homeomorph.Defs use IsHomeomorph
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from mathlib.Topology.Inseparable use specialization_preorder-Subtype
+from mathlib.Topology.Irreducible use
+    IrreducibleSpace, IsIrreducibleᵖ, irreducible_components,
+    irreducible_components-eq_maximals_IsClosed
+use mathlib.Topology.Irreducible.IsDiscrete
 use mathlib.Topology.Irreducible.IsIrreducible
-use mathlib.Topology.LocallyClosed.IsLocallyClosed
+from mathlib.Topology.NoetherianSpace use NoetherianSpace
 from mathlib.Topology.Order.Defs use DiscreteTopology
-use mathlib.Topology.Order.Defs.DiscreteTopology
-from mathlib.Topology.Separation.Basic use T1Space
-use mathlib.Topology.Separation.Basic.Finite
-use mathlib.Topology.Separation.Basic.T1Space
-from mathlib.Topology.Sets.OpenCover use IsOpenCover
-from mathlib.Topology.Sets.Opens use Opens, Opens-set_like, Opens-set_like-sort
-use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use iff_IsClosed
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-pub mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use compl_iff, empty, is_locally_closed, univ
-  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq, closure-subset_iff
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
-  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
-pub mod IsClosedEmbedding where
-  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use IsClosed-range
-  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use
-      IsClosed-iff_image-IsClosed, is_inducing
-mod IsDiscrete where
-  pub from mathlib.Topology.Constructions.IsDiscrete use mk
-  pub from mathlib.Topology.Irreducible.IsDiscrete use Subsingleton-of_IsPreirreducible
-mod IsEmbedding where
-  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
-  pub from mathlib.Topology.Defs.Induced.IsEmbedding use injective
-  pub from mathlib.Topology.Maps.Basic.IsEmbedding use is_inducing
-mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use compl_iff, is_locally_closed
-  pub from mathlib.Topology.Constructions.IsOpen use IsOpenEmbedding-subtype_val
-pub mod IsOpenCover where
-  pub from mathlib.Topology.LocalAtTarget.IsOpenCover use IsClosed-iff_coe-preimage
-  pub from mathlib.Topology.Sets.OpenCover.IsOpenCover use i_union-inter
+from mathlib.Topology.Separation.Basic use T0Space, specialization_order
+from mathlib.Topology.Sets.Closeds use
+    IrreducibleCloseds, IrreducibleCloseds-coded, IrreducibleCloseds-partial_order,
+    IrreducibleCloseds-set_like-coe
+use mathlib.Topology.Sets.Closeds.IrreducibleCloseds
+from mathlib.Topology.Sober use QuasiSober, generic_point, irreducible_set_equiv_points
+from std.Logic use ◌≢◌
+mod Equiv where
+  pub from mathlib.Basic.Finite.Defs.Equiv use Finite-iff
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_univ_equiv
+pub mod IsHomeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.IsHomeomorph use homeomorph
+  pub from mathlib.Topology.Homeomorph.Lemmas.IsHomeomorph use is_inducing
+pub mod IsInducing where
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
 pub mod IsOpenEmbedding where
-  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use IsOpen-range, to_is_embedding
-  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use continuous, is_inducing
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use continuous
+pub mod NoetherianSpace where
+  pub from mathlib.Topology.NoetherianSpace.NoetherianSpace use Finite-irreducible_components
+mod OrderIso where
+  pub from mathlib.Order.Hom.Basic.OrderIso use trans
+  pub from mathlib.Order.Minimal.OrderIso use map_set_of_pred_maximal
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
+pub mod QuasiSober where
+  pub from mathlib.Topology.Sober.QuasiSober use val-lt-generic_point_of_closure-ne-univ
 
-pub mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, to_finite
-  pub from mathlib.Data.Set.Basic.Set use
-      bot-eq-empty, eq-empty-or-Nonempty, eq-empty_iff_forall_not_mem, eq-univ_iff_forall,
-      inter-subset_left, inter-subset_right, inter-univ, inter_assoc, inter_comm,
-      not-Nonempty_iff_eq-empty, univ-inter, univ-subset_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use
-      image-empty, image-singleton, image_mono, preimage-image-eq
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-Nonempty
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_of_singleton
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use subset-sdiff
-  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, diff, image, inter, singleton, univ
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.CoeSort.Set use Elem
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Image.Set use image-singleton, preimage_mono
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, image
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff, iff_inter-eq-empty
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Disjoint use compl_left_iff_subset
+  pub mod Elem where
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use coded
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset, univ_iff
-    pub from mathlib.Topology.Basic.Set.Finite use IsClosed-bi_union
+    pub from mathlib.Basic.Finite.Defs.Set.Finite use coe_iff
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, subset
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image
-    pub from mathlib.Data.Set.Lattice.Indexed.Set.Nonempty use i_union
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
   pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use anti, empty, eq-singleton_of_mem
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use «unfold»
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe_injᵖ
+mod WithTop where
+  pub from mathlib.Order.WithBot.WithTop use StrictMono-iff
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+-- The Krull dimension of a topological space is the supremum of lengths of chains of
+-- closed irreducible sets.
+unfoldable pub topological_krull_dim {ℓ} :
+    (T : Type ℓ) ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ → WithBot ℕ∞
+topological_krull_dim T = Order.krull_dim (IrreducibleCloseds T)
 
-  pub mod Finite where
-    pub from mathlib.Topology.Separation.Basic.Finite use discrete_topology
+-- ### Main dimension theorems
 
--- The set of closed points.
-unfoldable pub closed_points {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Set X
-closed_points X = set_of λ x. IsClosedᵖ ｛ x ｝ˢ
-
-pub mem-closed_points_iff {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {x : X}
-    → x ∈ closed_points X ↔ IsClosed ｛ x ｝ˢ
-unfolding Set.Unwrapᵖ closed_points ◌∈ᵖ◌
-mem-closed_points_iff = (dec, enc)
-
-pub preimage-closed_points-subset {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : Injective f) (hf' : Continuous f)
-    → f ⁻¹' closed_points Y ⊆ closed_points X
-unfolding ◌≤ᵖ◌
-preimage-closed_points-subset {f} hf hf' = dec (
-    Set.Subset.fold λ x hx. mem-closed_points_iff.1 (
-      rw (← Set.image-singleton {f = f}, Set.preimage-image-eq _ hf) at
-        (Continuous.iff_IsClosed.0 hf' _ (mem-closed_points_iff.0 (Set.mem-preimage.0 hx)))))
-
-pub mod IsClosedEmbedding where
-  pub preimage-closed_points {ℓ κ} :
+pub mod IsInducing where
+  -- If `f : Y → X` is inducing, then `topological_krull_dim Y ≤ topological_krull_dim X`.
+  pub topological_krull_dim-le {ℓ κ} :
       {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : IsClosedEmbedding f)
-      → f ⁻¹' closed_points Y ≡ closed_points X
-  preimage-closed_points hf = Set.ext λ x.
-      (λ h. mem-closed_points_iff.1 (
-          (IsClosed-iff_image-IsClosed hf).1
-            (rw Set.image-singleton (mem-closed_points_iff.0 (Set.mem-preimage.0 h)))),
-        λ h. Set.mem-preimage.1 (mem-closed_points_iff.1 (
-            rw Set.image-singleton at
-              ((IsClosed-iff_image-IsClosed hf).0 (mem-closed_points_iff.0 h)))))
+      ⦃tY : TopologicalSpace Y⦄ {f : Y → X} (hf : IsInducing f)
+      → topological_krull_dim Y ≤ topological_krull_dim X
+  unfolding topological_krull_dim
+  topological_krull_dim-le hf =
+      Order.krull_dim-le_of_StrictMono _ (IrreducibleCloseds.map-StrictMono_of_IsInducing hf)
 
-pub closed_points-eq-univ {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄
-    → closed_points X ≡ Set.univ
-unfolding Set.Unwrapᵖ closed_points ◌∈ᵖ◌
-closed_points-eq-univ = Set.eq-univ_iff_forall.1 λ x. enc (IsClosed.singleton {x = x})
+pub mod IsHomeomorph where
+  -- The topological Krull dimension is invariant under homeomorphisms
+  pub topological_krull_dim-eq {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ (f : X → Y) (h : IsHomeomorph f)
+      → topological_krull_dim X ≡ topological_krull_dim Y
+  topological_krull_dim-eq f h = le_antisymm (IsInducing.topological_krull_dim-le (is_inducing h)) (
+      IsInducing.topological_krull_dim-le (Homeomorph.is_inducing (Homeomorph.symm
+        (homeomorph f h))))
 
-pub mod Set where
-  pub mod Finite where
-    pub IsDiscrete-of_subset-closed_points {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} (hs : Finite s)
-        (hs' : s ⊆ closed_points X)
-        → IsDiscrete s
-    unfolding Set Finiteᵖ closed_points ◌∈ᵖ◌ ◌≤ᵖ◌
-    IsDiscrete-of_subset-closed_points {s} hs hs' = IsDiscrete.mk (
-        Root.Finite.discrete_topology
-          ⦃t1X = T1Space.mk λ x.
-            let hc = dec (Subset.unfold hs' x.0 x.1) in
-            let e : (λ a. a.0) ⁻¹' ｛ x.0 ｝ˢ ≡ ｛ x ｝ˢ = ext λ y.
-              (λ h. mem-singleton_iff.1 (Subtype.ext (mem-singleton_iff.0
-                    ((mem-preimage {f = λ x'. x'.0} {s = ｛ x.0 ｝ˢ} {a = y}).0 h))),
-                λ h.
-                  (mem-preimage {f = λ x'. x'.0}
-                      {s = mathlib.Data.Set.Defs.Set.has_singleton.singleton x.0} {a = y}).1
-                    (mem-singleton_iff.1 (ap (λ z. z.0) (mem-singleton_iff.0 h)))) in
-            subst IsClosed e (IsClosed.preimage continuous-Subtype-val hc)⦄
-          ⦃finX = dec hs⦄)
+mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+  -- The topological Krull dimension of any subspace is at most the dimension of the
+  -- ambient space.
+  pub topological_krull_dim_subspace_le :
+      (Y : Set X) → topological_krull_dim (↥ Y) ≤ topological_krull_dim X
+  topological_krull_dim_subspace_le Y =
+      IsInducing.topological_krull_dim-le (IsInducing.subtype_val {t = Y})
 
--- The class of Jacobson spaces, i.e.
--- spaces such that the set of closed points are dense in every closed subspace.
-pub record JacobsonSpace {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type ℓ where
-  pub closure_inter_closed_points' : (Z : Set X) → IsClosed Z → closure (Z ∩ closed_points X) ≐ Z
-
-abbrev pub JacobsonSpaceᵖ {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Ω
-JacobsonSpaceᵖ X = ⟪ JacobsonSpace X ⟫
-
-pub mod JacobsonSpace where
-  mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub encodes : Enc (JacobsonSpace X)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (JacobsonSpace X)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (closure_inter_closed_points : (Z : Set X) → IsClosed Z → closure (Z ∩ closed_points X) ≐ Z)
-        → JacobsonSpace X
-    mk closure_inter_closed_points = record {
-      closure_inter_closed_points' = closure_inter_closed_points;
-    }
-
-  pub intro {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      (closure_inter_closed_points : (Z : Set X) → IsClosed Z → closure (Z ∩ closed_points X) ≡ Z)
-      → JacobsonSpace X
-  intro closure_inter_closed_points = record {
-    closure_inter_closed_points' = λ Z h. in_eq (closure_inter_closed_points Z h);
-  }
-
-pub from JacobsonSpace use encodes as JacobsonSpace-encodes, mere as JacobsonSpace-mere
-
-pub closure-inter-closed_points {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : JacobsonSpace X⦄ {Z : Set X}
-    → IsClosed Z
-    → closure (Z ∩ closed_points X) ≡ Z
-closure-inter-closed_points ⦃i⦄ {Z} h = out_eq (enc i.closure_inter_closed_points' ⬝ Z ⬝ enc h)
-
-pub mod JacobsonSpace where
-  pub iff {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      → JacobsonSpace X ↔ ((Z : Set X) → IsClosed Z → closure (Z ∩ closed_points X) ≡ Z)
-  iff X = (λ i Z. closure-inter-closed_points ⦃i = i⦄,
-      λ f. mk (dec (in_all₂ λ Z h. in_eq (f Z (dec h)))))
-
-pub closure-closed_points {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃jacX : JacobsonSpace X⦄
-    → closure (closed_points X) ≡ Set.univ
-closure-closed_points {X} =
-    let h : closure (Set.univ ∩ closed_points X) ≡ Set.univ =
-      closure-inter-closed_points IsClosed.univ in
-    rw (Set.univ-inter (closed_points X)) at h
-
-pub mod JacobsonSpace where
-  pub iff_IsLocallyClosed {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      → JacobsonSpace X
-        ↔ ((Z : Set X) → Set.Nonempty Z → IsLocallyClosed Z → Set.Nonempty (Z ∩ closed_points X))
-  unfolding coborder
-  iff_IsLocallyClosed {X} =
-      Iff.trans (iff X)
-        (λ H Z hZ hZ'. Set.Nonempty.iff_ne-empty.1 λ e. Set.Nonempty.iff_ne-empty.0 hZ (
-            Disjoint.self.0
-              (Set.subset-sdiff.0 (
-                le_trans subset-closure (
-                  rw (H (closure Z) IsClosed.closure) at (
-                    (IsClosed.closure-subset_iff (IsOpen.compl_iff.0
-                          (IsLocallyClosed.iff_IsOpen-coborder.0 hZ'))).1
-                      (Set.subset-sdiff.1 (Set.inter-subset_left {t = closed_points X},
-                        Set.Disjoint.iff.1 (
-                          rw (Set.inter_assoc, Set.inter_comm (closed_points X), e)
-                            Set.inter-subset_right))))))).1
-            ∙ Set.bot-eq-empty),
-          λ H Z hZ. subset_antisymm ((IsClosed.closure-subset_iff hZ).1 Set.inter-subset_left) (
-            Set.Disjoint.compl_left_iff_subset.0 (Set.Disjoint.iff_inter-eq-empty.1 (
-              Set.not-Nonempty_iff_eq-empty.0 λ H'.
-                Set.Nonempty.iff_ne-empty.0
-                  (rw Set.inter_assoc at (
-                    H _ H' (
-                      IsLocallyClosed.inter
-                        (IsOpen.is_locally_closed (IsOpen.compl_iff.1 IsClosed.closure))
-                        (IsClosed.is_locally_closed hZ))))
-                  (Set.Disjoint.iff_inter-eq-empty.0
-                    (Set.Disjoint.compl_left_iff_subset.1 subset-closure))))))
-
-pub mod Nonempty where
-  pub inter-closed_points {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃jacX : JacobsonSpace X⦄ {Z : Set X}
-      (hZ : Set.Nonempty Z) (hZ' : IsLocallyClosed Z)
-      → Set.Nonempty (Z ∩ closed_points X)
-  inter-closed_points hZ hZ' = grind JacobsonSpace.iff_IsLocallyClosed
-
-pub mod JacobsonSpace where
-  pub closure-inter-closed_points-eq-closure {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃jacX : JacobsonSpace X⦄ {S : Set X}
-      (hS : IsLocallyClosed S)
-      → closure (S ∩ closed_points X) ≡ closure S
-  unfolding Set Set.Subsetᵖ Set.diff Set.inter closed_points closure ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure-inter-closed_points-eq-closure hS = le_antisymm (closure_mono Set.inter-subset_left) (
-      (IsClosed.closure-subset_iff IsClosed.closure).1 (
-        in_all₂ λ x hx. Classical.by_contradiction λ H.
-          obtain
-            (Set.Nonempty.unfold (
-              Nonempty.inter-closed_points (Set.Nonempty.fold (∣ (x, in_and hx (in_not H)) ∣₁)) (
-                IsLocallyClosed.inter hS
-                  (IsOpen.is_locally_closed (IsClosed.IsOpen-compl ⦃i = IsClosed.closure⦄)))))
-            λ y hy.
-              out_not (out_and (out_and hy).0).1
-                (subset-closure ⬝ y ⬝ in_and (out_and (out_and hy).0).0 (out_and hy).1)))
-
-pub mod IsClosed where
-  pub singleton_of_IsLocallyClosed-singleton {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃jacX : JacobsonSpace X⦄ {x : X}
-      (hx : IsLocallyClosed ｛ x ｝ˢ)
-      → IsClosed ｛ x ｝ˢ
-  unfolding Set.Nonemptyᵖ Set.Unwrapᵖ Set.inter ∃ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  singleton_of_IsLocallyClosed-singleton {X} {x} hx =
-      let q : ∥ ((y : X) × (y ∈ ｛ x ｝ˢ ∩ closed_points X)) ∥₁ =
-        dec (Nonempty.inter-closed_points (Set.singleton-Nonempty x) hx) in
-      obtain q λ y hy.
-        let p : (y ∈ ｛ x ｝ˢ) × (y ∈ closed_points X) = dec hy in
-        let e : y ≡ x = Set.mem-singleton_iff.0 p.0 in
-        subst (λ z. IsClosed ｛ z ｝ˢ) e (mem-closed_points_iff.0 p.1)
+  pub topological_krull_dim-zero_of_DiscreteTopology :
+      ⦃dtX : DiscreteTopology X⦄ → topological_krull_dim X ≤ 𝟘
+  unfolding Set.Nonemptyᵖ SetLike.coe topological_krull_dim ◌∈ᵖ◌ ◌≤ᵖ◌
+  topological_krull_dim-zero_of_DiscreteTopology = Order.krull_dim_nonpos_iff_forall_IsMax.1 λ Z.
+      IsMax.fold λ Y h. le_of_eq (
+        ge_antisymm {a = Y} {b = Z} h (
+          in_all₂ λ x hx. obtain (out_ex (IsIrreducible.nonempty Z.is_irreducible'')) λ z hz.
+            rw
+              (Set.Subsingleton.unfold
+                (IsDiscrete.Subsingleton-of_IsPreirreducible DiscreteTopology.is_discrete
+                  (IsIrreducible.is_preirreducible Y.is_irreducible''))
+                x hx z (h ⬝ z ⬝ hz))
+              hz))
 
 pub mod IsOpenEmbedding where
-  pub preimage-closed_points {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : IsOpenEmbedding f) ⦃jacY : JacobsonSpace Y⦄
-      → f ⁻¹' closed_points Y ≡ closed_points X
-  unfolding Set.Subsetᵖ closed_points ◌≤ᵖ◌
-  preimage-closed_points {X} {Y} {f} hf =
-      let g : (x : X) → x ∈ closed_points X → x ∈ f ⁻¹' closed_points Y = λ x hx.
-        Set.mem-preimage.1 (mem-closed_points_iff.1 (
-        IsClosed.singleton_of_IsLocallyClosed-singleton (
-          rw Set.image-singleton at (
-            IsLocallyClosed.image (IsClosed.is_locally_closed (mem-closed_points_iff.0 hx))
-              (is_inducing hf) (IsOpen.is_locally_closed (IsOpen-range hf)))))) in
-      subset_antisymm
-        (preimage-closed_points-subset (IsEmbedding.injective (to_is_embedding hf)) (continuous hf))
-        (enc g)
-
-pub mod JacobsonSpace where
   mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃jacY : JacobsonSpace Y⦄ {f : X → Y} where
-    pub of_IsOpenEmbedding : (hf : IsOpenEmbedding f) → JacobsonSpace X
-    unfolding Set Set.Nonemptyᵖ Set.image Set.inter ◌∈ᵖ◌
-    of_IsOpenEmbedding hf = iff_IsLocallyClosed.1 (
-        rw (← IsOpenEmbedding.preimage-closed_points hf) λ Z hZ hZ'.
-          obtain
-            (out_ex (
-              Nonempty.inter-closed_points (Set.Nonempty.image f hZ) (
-                IsLocallyClosed.image hZ' (IsOpenEmbedding.is_inducing hf)
-                  (IsOpen.is_locally_closed hf.is_open_range'))))
-            λ w h.
-              let (left, hx') = out_and h in
-              obtain {P = λ x. x ∈ Z × f x ≡ w} (dec left)
-                λ (x : X) (hx, right). let hx'' = rw (← right) at hx' in in_ex x (in_and hx hx''))
+      ⦃tY : TopologicalSpace Y⦄ where
+    pub coheight-map : {f : X → Y} (hf : IsOpenEmbedding f) (Z : IrreducibleCloseds X)
+        → Order.coheight (IrreducibleCloseds.map f (continuous hf) Z) ≡ Order.coheight Z
+    unfolding DFunLike.coe IrreducibleCloseds.order_iso_of_is_open_embedding Set.Subsetᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+    coheight-map {f} hf Z =
+        rw (← Order.coheight-OrderIso (IrreducibleCloseds.order_iso_of_is_open_embedding f hf) Z) (
+          sym (
+            Order.coheight-eq_of_StrictMono (λ a. a.0)
+              (Subtype.StrictMono-coe
+                (◌∈ᵖ set_of λ (V : IrreducibleCloseds Y). Set.Nonemptyᵖ (f ⁻¹' ⟦ V ⟧)))
+              (λ a b hlt. ∣ ((b,
+                  Set.Nonempty.mono (Set.preimage_mono (le_of_lt {a = a.0} {b = b} hlt)) a.1),
+                (hlt, refl)) ∣₁)
+              (⟦ IrreducibleCloseds.order_iso_of_is_open_embedding f hf ⟧ Z)))
 
-    pub of_IsClosedEmbedding : (hf : IsClosedEmbedding f) → JacobsonSpace X
-    unfolding Set.Nonemptyᵖ Set.Unwrapᵖ Set.image Set.inter ∃ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-    of_IsClosedEmbedding hf = iff_IsLocallyClosed.1 λ Z hZ hZ'.
-        rw (← IsClosedEmbedding.preimage-closed_points hf)
-          let r : ∥ ((y : Y) × (y ∈ f '' Z ∩ closed_points Y)) ∥₁ = dec (
-              Nonempty.inter-closed_points (Set.Nonempty.image f hZ) (
-                IsLocallyClosed.image hZ' (IsClosedEmbedding.is_inducing hf)
-                  (IsClosed.is_locally_closed (IsClosedEmbedding.IsClosed-range hf)))) in
-            obtain r λ y hy.
-              let p : (y ∈ f '' Z) × (y ∈ closed_points Y) = dec hy in
-              let q : ∥ ((a : X) × ((a ∈ Z) × (f a ≡ y))) ∥₁ = dec p.0 in
-              obtain q
-                λ a ha. in_ex a (in_and ha.0 (subst (λ z. z ∈ closed_points Y) (sym ha.1) p.1))
+    pub coheight-eq :
+        ⦃qsY : QuasiSober Y⦄ ⦃t0Y : T0Space Y⦄ ⦃qsX : QuasiSober X⦄ ⦃t0X : T0Space X⦄ {x : X}
+        (f : X → Y) (hf : IsOpenEmbedding f)
+        → Order.coheight ⦃oα = (specialization_order Y).to_preorder⦄ (f x)
+          ≡ Order.coheight ⦃oα = (specialization_order X).to_preorder⦄ x
+    unfolding DFunLike.coe IrreducibleCloseds.map OrderIso.symm RelIso.symm SetLike.coe
+        irreducible_set_equiv_points
+    coheight-eq {x} f hf =
+        sym (
+          Order.coheight-OrderIso ⦃oα = _⦄ (OrderIso.symm ⦃leβ = _⦄ irreducible_set_equiv_points)
+            (f x))
+        ∙ ap Order.coheight (
+            IrreducibleCloseds.ext (sym
+              (rw (closure-image-closure (continuous hf), Set.image-singleton))))
+        ∙ coheight-map hf _
+        ∙ Order.coheight-OrderIso ⦃oα = _⦄ (OrderIso.symm ⦃leβ = _⦄ irreducible_set_equiv_points) x
 
-  pub discrete_topology {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃jacX : JacobsonSpace X⦄
-      (h : Set.Finite (closed_points X))
-      → DiscreteTopology X
-  unfolding Set Set.univ ◌∈ᵖ◌
-  discrete_topology {X} h =
-      let hc : IsClosed (closed_points X) =
-        rw (Set.bi_union_of_singleton (closed_points X)) at
-          (Set.Finite.IsClosed-bi_union h λ i. mem-closed_points_iff.0) in
-      let e : closed_points X ≡ Set.univ =
-        Set.univ-subset_iff.0 (rw (← closure-closed_points) (closure-subset_iff_IsClosed.1 hc)) in
-      let instance fX = Set.Finite.univ_iff.0 (rw e at h) in
-      DiscreteTopology.iff_forall_IsOpen.1 λ s. IsClosed.compl_iff.0 (
-        rw (Set.bi_union_of_singleton (s ᶜ)) at (
-          Set.Finite.IsClosed-bi_union (Set.to_finite (s ᶜ))
-            λ x _. mem-closed_points_iff.0 (subst (λ t. x ∈ t) (sym e) in_true)))
+-- In a sober space `X`, the set of points of coheight `0` in the specialization order is order
+-- isomorphic to the set of irreducible components of `X`.
+unfoldable pub coheight_zero_set_order_iso_irreducible_components {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃qsX : QuasiSober X⦄ ⦃t0X : T0Space X⦄
+    → let instance i = specialization_order X in
+      ↥ (set_of λ (x : X). Order.coheight x ≡ᵖ 𝟘) ≃o ↥ (irreducible_components X)
+unfolding DFunLike.coe Equiv.subtype_univ_equiv Set ◌∈ᵖ◌ ◌≤ᵖ◌
+coheight_zero_set_order_iso_irreducible_components {X} =
+    let instance it0X = specialization_order X in
+    let instance ccX = Set.Elem.coded {α = X} {s = λ _. ⊤} in
+    let p : set_of (λ (x : X). Order.coheight x ≡ᵖ 𝟘) ≡ set_of (λ (x : X). Maximalᵖ ⊤ x) =
+      simp (Order.coheight-eq-zeroᵖ, Maximal.iff_IsMaxᵖ {P = ⊤} λ (_ : X) _. simp logic tt,
+        true-and) in
+    Eq.mpr
+      (in_eq (
+        ap (λ x. ⟨ Set.Elem (set_of λ (x : X). Order.coheight x ≡ᵖ 𝟘) ≃o Set.Elem x ⟩)
+          (irreducible_components-eq_maximals_IsClosed X)))
+      (Eq.mpr
+        (in_eq (
+          ap
+            (λ (x : Set X).
+              ⟨ ↥ x
+                ≃o ↥ set_of (λ (s : Set X). Maximalᵖ (λ x. IsClosedᵖ x ∧ᵖ IsIrreducibleᵖ x) s) ⟩)
+            p))
+        (OrderIso.map_set_of_pred_maximal {s = λ _. ⊤} (
+          OrderIso.trans
+            (OrderIso.trans
+              (record {
+                to_equiv = Equiv.subtype_univ_equiv λ _. in_true;
+                map_rel_iff'' = λ _ _. ↔_refl;
+              })
+              (OrderIso.symm (irreducible_set_equiv_points {α = X})))
+            (IrreducibleCloseds.order_iso_subtype' X))))
 
-mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-  instance pub discrete_topology_of_finite_of_jacobson_space :
-      ⦃finX : Finite X⦄ ⦃jacX : JacobsonSpace X⦄ → DiscreteTopology X
-  discrete_topology_of_finite_of_jacobson_space =
-      JacobsonSpace.discrete_topology (Set.to_finite (closed_points X))
+pub mod QuasiSober where
+  -- In a quasi-sober irreducible space `X`, a point of a non-dense subset `p` which has coheight
+  -- `𝟙` in `X` has coheight `𝟘` in `p`.
+  pub coheight-eq-zero-subset_of_coheight-eq-one {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃qsX : QuasiSober X⦄
+      ⦃irrX : IrreducibleSpace X⦄ {p : Set X} (hp : closure p ≢ Set.univ)
+      → let instance i = specialization_preorder X in
+        set_of (λ (x : X). x ∈ᵖ p ∧ᵖ Order.coheight x ≡ᵖ 𝟙)
+        ⊆ (λ (a : Subtype λ (x : X). x ∈ᵖ p). a.0) '' set_of λ x. Order.coheight x ≡ᵖ 𝟘
+  unfolding Set Set.image WithTop.rec_top_coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  coheight-eq-zero-subset_of_coheight-eq-one {X} {p} hp =
+      let instance itX = specialization_preorder X in
+      let hsm =
+        (WithTop.StrictMono-iff).1
+          (Subtype.StrictMono-coe p, val-lt-generic_point_of_closure-ne-univ hp) in
+      Set.Subset.fold λ x a.
+        let (hx, kx) = out_and a in
+        in_ex (x, hx)
+          (in_and
+            (in_eq (
+              Order.coheight-zero_of_coheight-one_of_StrictMono
+                (WithTop.rec_top_coe (generic_point X) λ a. a.0) hsm (x, hx) (dec kx)))
+            in_refl)
 
-  pub jacobson_space_of_t1_space : ⦃t1X : T1Space X⦄ → JacobsonSpace X
-  jacobson_space_of_t1_space = JacobsonSpace.mk (dec (
-        in_all₂ λ Z hZ.
-          in_eq (rw (closed_points-eq-univ, Set.inter-univ) (closure-eq_iff_IsClosed.1 (dec hZ)))))
-
-pub mod IsOpenCover where
-  pub JacobsonSpace-iff {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {U : ι → Opens X} (hU : IsOpenCover U)
-      → JacobsonSpace X ↔ ((i : ι) → JacobsonSpace (↥ (U i)))
-  unfolding Set Set.inter Set.singleton SetLike.coe closed_points ◌∈ᵖ◌
-  JacobsonSpace-iff {U} hU =
-      (λ H i.
-          JacobsonSpace.of_IsOpenEmbedding ⦃jacY = H⦄
-            (IsOpen.IsOpenEmbedding-subtype_val (U i).is_open''),
-        λ H. JacobsonSpace.iff_IsLocallyClosed.1 λ Z hZ hZ'.
-          obtain (simp Set.Nonempty.i_union at (rw (← i_union-inter hU Z) at hZ)) λ i h.
-            obtain (Set.Nonempty.unfold h) λ x h.
-              let (hx, hx') = out_and h in
-              obtain
-                (Set.Nonempty.unfold (
-                  JacobsonSpace.iff_IsLocallyClosed.0 (H i) ((λ a. a.0) ⁻¹' Z)
-                    (Set.Nonempty.fold (∣ ((x, hx'), dec hx) ∣₁))
-                    (IsLocallyClosed.preimage hZ' continuous-Subtype-val)))
-                λ y h.
-                  let (hy, hy') = out_and h in
-                  Set.Nonempty.fold (
-                    ∣ (y.0,
-                      dec (
-                        in_and hy (
-                          enc (
-                            (IsClosed-iff_coe-preimage hU {s = ｛ y.0 ｝ˢ}).1 λ j.
-                              by_em (y.0 ∈ U j)
-                                (λ h.
-                                  let e₁ : (λ a. a.0) ⁻¹' ｛ y.0 ｝ˢ ≡ ｛ (y.0, h) ｝ˢ =
-                                    Set.ext λ (x : ↥ (U j)). iff_by (simp (← Subtype.coe_injᵖ)) in
-                                  let e₂ : ｛ (y.0, h) ｝ˢ
-                                      ≡ (λ (a : ↥ (U j)). a.0)
-                                        ⁻¹' ((λ (a : ↥ (U i)). a.0) '' ｛ y ｝ˢ) =
-                                    Set.ext λ (x : ↥ (U j)). iff_by (
-                                      simp (← Subtype.coe_injᵖ {a = x},
-                                        Set.image-singleton {a = y})) in
-                                  rw e₁ (
-                                    IsClosed.singleton_of_IsLocallyClosed-singleton ⦃jacX = H j⦄ (
-                                      rw e₂ (
-                                        IsLocallyClosed.preimage
-                                          (IsLocallyClosed.image
-                                            (IsClosed.is_locally_closed (dec hy'))
-                                            (IsEmbedding.is_inducing IsEmbedding.subtype_val)
-                                            (IsOpen.is_locally_closed
-                                              (IsOpen.IsOpenEmbedding-subtype_val
-                                                (U i).is_open'').is_open_range'))
-                                          continuous-Subtype-val))))
-                                λ h.
-                                  let a : (λ (a : ↥ (U j)). a.0) ⁻¹' ｛ y.0 ｝ˢ ≡ ∅ =
-                                    Set.eq-empty_iff_forall_not_mem.1
-                                      λ z hz. h (rw (← out_eq hz) (dec z.1)) in
-                                  rw a IsClosed.empty)))) ∣₁))
-
-pub mod Subsingleton where
-  pub image-closure_of_Finite_of_IsPreirreducible {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃jacX : JacobsonSpace X⦄ {f : X → Y} {S : Set X}
-      (hS : IsLocallyClosed S) (hS' : IsPreirreducible S) (hf₁ : Continuous f) (hf₂ : IsClosedMap f)
-      (hfS : Set.Finite (f '' S))
-      → Set.Subsingleton (f '' closure S)
-  unfolding IsIrreducibleᵖ Set Set.Nonemptyᵖ Set.image Set.inter closed_points ◌∈ᵖ◌ ◌≤ᵖ◌
-  image-closure_of_Finite_of_IsPreirreducible {X} {Y} {f} {S} hS hS' hf₁ hf₂ hfS =
-      or_elim (Set.eq-empty-or-Nonempty S)
-        (λ h. rw (h, IsClosed.closure-eq IsClosed.empty, Set.image-empty) Set.Subsingleton.empty)
-        λ n.
-          let i : IsIrreducible S = in_and n hS' in
-          let c = JacobsonSpace.closure-inter-closed_points-eq-closure hS in
-          let a : f '' (S ∩ closed_points X) ⊆ closed_points Y = Set.Subset.fold λ a a'.
-            obtain {P = λ x. x ∈ S ∩ closed_points X × f x ≡ a} (dec a') λ x (hx, r). rw (← r) (
-              mem-closed_points_iff.1
-                (rw Set.image-singleton at (IsClosedMap.unfold hf₂ ｛ x ｝ˢ (dec (hx ⬝₁))))) in
-          let s =
-            IsDiscrete.Subsingleton-of_IsPreirreducible
-              (Set.Finite.IsDiscrete-of_subset-closed_points
-                (Set.Finite.subset hfS (Set.image_mono Set.inter-subset_left)) a)
-              (IsIrreducible.is_preirreducible (
-                IsIrreducible.image
-                  (IsIrreducible.iff_closure.0 (rw (← c) at (IsIrreducible.iff_closure.1 i))) f
-                  (Continuous.continuous_on hf₁))) in
-          let d : IsClosed (f '' (S ∩ closed_points X)) =
-            or_elim (Set.eq-empty-or-Nonempty (f '' (S ∩ closed_points X)))
-              (λ h. rw h IsClosed.empty)
-              λ h. obtain (out_ex h) λ x hx.
-                rw (Set.Subsingleton.eq-singleton_of_mem s hx) (dec (Set.Subset.unfold a x hx)) in
-          Set.Subsingleton.anti s (
-            rw (c, IsClosed.closure-eq d) at
-              (image-closure-subset-closure-image {s = S ∩ closed_points X} hf₁))
-
--- ── rulesets
-pub ruleset simps = (mem-closed_points_iff)
-
-pub ruleset unmarked = (jacobson_space_of_t1_space)
+pub mod NoetherianSpace where
+  -- In a quasi-sober, irreducible, T0 space `X`, a Noetherian quasi-sober subspace `p` whose
+  -- closure is not all of `X` contains only finitely many points of coheight `1` (in the
+  -- specialization order of `X`).
+  pub Finite-coheight-one_of_closure-ne-univ {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃qsX : QuasiSober X⦄
+      ⦃irrX : IrreducibleSpace X⦄ {p : Set X} ⦃t0p : T0Space (↥ p)⦄ ⦃noep : NoetherianSpace (↥ p)⦄
+      ⦃qsp : QuasiSober (↥ p)⦄ (hp : closure p ≢ Set.univ)
+      → Set.Finite
+          (set_of λ (x : X). x ∈ᵖ p ∧ᵖ Order.coheight ⦃oα = specialization_preorder X⦄ x ≡ᵖ 𝟙)
+  Finite-coheight-one_of_closure-ne-univ {X} {p} hp =
+      let h = (Set.Finite.coe_iff {α = ↥ p}).0 (
+        (Equiv.Finite-iff (RelIso-to_equiv coheight_zero_set_order_iso_irreducible_components)).1
+          (Set.Finite.coe_iff.1 Finite-irreducible_components)) in
+      Set.Finite.subset
+        (Set.Finite.image (λ a. a.0)
+          (rw (specialization_preorder-Subtype {X = X} λ x. x ∈ᵖ p) at h))
+        (QuasiSober.coheight-eq-zero-subset_of_coheight-eq-one hp)

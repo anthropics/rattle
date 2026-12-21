@@ -1,90 +1,100 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a running `async fn` owns of its frame.
-mod Frames {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from RattleAssertions.Shares use whole
-from RattleChecker.Async.Rules {𝓁} use taken_slots
-from RattleChecker.Steps {𝓁} use Housing, Kept, Resident, copied, in_slot, passed_in, pointing
-from RattleChecker.Tables {𝓁} use LocalUse, a_flag, a_scratch, a_value, an_address
-from RattleChecker.Tests use nth
-from RattleCoroutines.Frames {𝓁} use Slots, fframe, in_use, slot_address, tag_address, vacant
+-- What a call of `poll` or `drop` knows of the frame.
+mod Framing {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleChecker.Async.Frames {𝓁} use FrameMemory, task_frame
+from RattleChecker.Async.Rules {𝓁} use future_kind, may_take_up, poll_kind
+from RattleChecker.Meaning {𝓁} use
+    Scene, TypeMeaning, lifetimes_of, meaning_of, name_of, scheme_name
+from RattleChecker.Steps {𝓁} use Await
+from RattleChecker.Tables {𝓁} use Tables, callee, holds_address, if_debts, is_pinned
+from RattleChecker.Tests use Passes, Test, is, isn't, ◌&◌
+from RattleDescriptions.Callable {𝓁} use Regions
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Atom {𝓁} use has_room
-from RattleOwnership.Formula {𝓁} use Formula, fatom, fpoints, ftrue, fwand, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven
-from RattleOwnership.Values use bool_type, int_type, non_null_type, unit_type
-from RattleTyping.Loans {𝓁} use has_key
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, field_names
+from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Place.Pin {𝓁} use PinMut
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use int_type
+from RattleSep.Statements.Symbolic use field_types, type_in
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleTyping.Loans {𝓁} use Key
+from native.Bool use eqb
 from native.List use length
-from std.Bool use Bool, cond
-from std.List use List, [], ◌∷◌
-from std.Option use Option, some
+from std.Bool use false, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use some
 from std.Path use ◌≡◌
 
--- One frame, at the function's generic arguments.
-pub record FrameMemory : Type 0 where
-  pub type : Concrete
-  pub address : Pointer
-  pub slots : List LocalUse
-  pub concrete : (type : ℕ) → Concrete
+-- Memory doesn't depend on lifetimes, so they are all `'static` here.
+abbrev pub static_name : List TypeMeaning → (type : ℕ) → Name
+static_name types type = (meaning_of types type).name λ _. []
 
-abbrev pub concrete_of_use : (concrete : ℕ → Concrete) → LocalUse → Concrete
-concrete_of_use concrete (a_value type) = concrete type
-concrete_of_use _ an_address = non_null_type
-concrete_of_use _ (a_flag _) = bool_type
-concrete_of_use _ (a_scratch _) = unit_type
+abbrev pub frame_memory : Tables → (name : ℕ → Name) (type : Concrete) → Pointer → FrameMemory
+frame_memory P name type p = record {
+  type = type;
+  address = p;
+  slots = P.frame.slots;
+  concrete = λ n. concrete_of (name n);
+}
 
-abbrev pub vacancies : (concrete : ℕ → Concrete) → List LocalUse → (is_taken : ℕ → Bool) → Slots
-vacancies _ [] _ = []
-vacancies concrete (it ∷ rest) is_taken =
-    (concrete_of_use concrete it, cond (is_taken 0) in_use vacant)
-    ∷ vacancies concrete rest λ i. is_taken (suc i)
+-- The lifetimes of a call of `poll`, whose two references are lent for α.
+abbrev pub poll_lifetimes : (α waker : Lifetime) → Regions → Regions
+poll_lifetimes α _ _ zero = α
+poll_lifetimes α _ _ (suc zero) = α
+poll_lifetimes _ waker _ (suc (suc zero)) = waker
+poll_lifetimes _ _ κ (suc (suc (suc i))) = κ (suc (suc (suc i)))
 
-abbrev pub fgives_back : (inner outer : Concrete) → Pointer → Formula
-fgives_back inner outer p = fwand (fatom (has_room inner p)) (fatom (has_room outer p))
+abbrev pub has_frame_locals : Tables → Test
+has_frame_locals P =
+    is (is_pinned P P.frame.argument_type)
+    & holds_address P P.frame.cursor
+    & isn't (eqb 0 P.frame.cursor)
+    & isn't (eqb 1 P.frame.cursor)
+    & may_take_up P (if_debts P.starring)
 
-mod _ ⦃D : Declarations⦄ (M : FrameMemory) where
-  abbrev pub slot_type : (slot : ℕ) → Concrete
-  slot_type slot = concrete_of_use M.concrete (nth an_address M.slots slot)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  -- The scene is that of an `async fn`.
+  pub record Framing (Z : Scene) : Type (𝓁 + 2) where
+    pub type : Concrete
+    pub address : Pointer
+    pub context : Pointer
+    pub lent : Formula
+    pub at_end : Formula
+    pub is_its :
+        Z.frame ≡ task_frame
+          (frame_memory Z.tables (static_name Z.types) type address)
+          context lent at_end
+    pub is_named : type_in Z.typing.frame Z.tables.frame.mir ≡ some type
+    pub fields : List Concrete
+    pub has_fields : field_types Z.typing.frame.known type 0 ≡ some (int_type Mir.u32 ∷ fields)
+    pub field_count : length Z.tables.frame.slots ≡ length fields
+    pub argument_is_pinned : is_pinned Z.tables Z.tables.frame.argument_type ≡ true
+    pub has_cursor : Passes (holds_address Z.tables Z.tables.frame.cursor)
+    pub frame_isn't_cursor : eqb 0 Z.tables.frame.cursor ≡ false
+    pub context_isn't_cursor : eqb 1 Z.tables.frame.cursor ≡ false
+    pub account_is_ghost : Passes (may_take_up Z.tables (if_debts Z.tables.starring))
 
-  abbrev pub slot_at : (slot : ℕ) → Pointer
-  slot_at = slot_address M.type M.address
+  -- The parameters and result of an `await`'s callee, and then those of `poll`. They have to be equal.
+  abbrev pub poll_signatures :
+      Scene
+      → (context : Name) (waker : Lifetime) (atoms : Key → ℕ) → Lifetime
+      → Await
+      → (Name × Name) × (Name × Name)
+  poll_signatures Z context waker atoms α a =
+      let f = callee Z.tables a.callee in
+      let κ = poll_lifetimes α waker (lifetimes_of Z atoms a.regions) in
+      ((field_names (map (scheme_name Z.types κ) f.parameters), scheme_name Z.types κ f.result),
+        (field_names [ PinMut α (name_of Z atoms (future_kind Z.tables a)), Mut α context ],
+        name_of Z atoms (poll_kind Z.tables a)))
 
-  abbrev pub state_at : Pointer
-  state_at = tag_address M.type M.address
-
-  -- The memory of every slot but these.
-  abbrev pub fvacant : (taken : List ℕ) → Formula
-  fvacant taken = fframe M.type M.address (vacancies M.concrete M.slots (has_key taken))
-
-  -- A resident's deed is what it takes to give its memory back.
-  abbrev pub fdeed : (type : ℕ) → Housing → Pointer → Formula
-  fdeed type (in_slot slot) p =
-      fgiven ((p ≡ slot_at slot) × slot < length M.slots)
-        (fgives_back (M.concrete type) (slot_type slot) p)
-  fdeed _ passed_in _ = ftrue
-
-  abbrev pub fdeeds : List Resident → List Pointer → Formula
-  fdeeds (it ∷ rest) (p ∷ addresses) = fdeed it.type it.housing p ⋆ fdeeds rest addresses
-  fdeeds _ _ = ftrue
-
-  -- The copies of locals, and the slots that are still vacant.
-  abbrev pub fcopies : (value : ℕ → Value) → List Kept → (taken : List ℕ) → Formula
-  fcopies _ [] taken = fvacant taken
-  fcopies value (pointing _ _ ∷ rest) taken = fcopies value rest taken
-  fcopies value (copied x slot ∷ rest) taken =
-      fpoints (slot_type slot) whole (slot_at slot) (value x) ⋆ fcopies value rest (slot ∷ taken)
-
-  abbrev pub fany_state : Formula
-  fany_state = fatom (has_room (int_type Mir.u32) state_at)
-
-  -- A scene's `frame`. It has `lent` throughout, and the state is `at_end` once it has left the frame.
-  abbrev pub task_frame :
-      (context : Pointer) (lent at_end : Formula) → List Resident → List Pointer → Option Formula
-  task_frame context lent _ (_ ∷ _ ∷ own) (p ∷ q ∷ addresses) = some (
-      fgiven ((p ≡ M.address) × (q ≡ context))
-        (lent ⋆ fany_state ⋆ fdeeds own addresses ⋆ fvacant (taken_slots own)))
-  task_frame _ lent at_end _ _ = some (lent ⋆ at_end ⋆ fvacant [])
+  abbrev pub memory_of : {Z : Scene} → Framing Z → FrameMemory
+  memory_of {Z} F = frame_memory Z.tables (static_name Z.types) F.type F.address

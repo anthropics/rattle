@@ -1,532 +1,744 @@
--- Copyright (c) 2021 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Christian Merten
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Disjoint coproducts
+-- # Ends and coends
 --
--- Defines disjoint coproducts: coproducts where the intersection is initial and the coprojections
--- are monic.
--- Shows that a category with disjoint coproducts is `InitialMonoClass`.
+-- In this file, given a functor `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, we define its end `end F`,
+-- which is a suitable multiequalizer of the objects `(F.obj (op j)).obj j` for all `j : J`.
+-- For this shape of limits, cones are named wedges: the corresponding type is `Wedge F`.
+--
+-- We also introduce `coend F` as multicoequalizers of
+-- `(F.obj (op j)).obj j` for all `j : J`. In these cases, cocones are named cowedges.
+--
+-- ## References
+-- * https://ncatlab.org/nlab/show/end
 
-from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ₀
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.CommSq.CommSq
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Limits.Cones.CoconeMorphism
+from mathlib.CategoryTheory.Comma.Arrow use Arrow
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.Cones.Cone
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use BinaryCofan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, coprod-inl, coprod-inr
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.WalkingPair
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use InitialMonoClass, IsInitial
-from mathlib.CategoryTheory.Limits.Shapes.Products use Cofan, HasCoproduct, coproduct_is_coproduct
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, pullback, pullback-is_limit, pullback-lift
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-from mathlib.CategoryTheory.Limits.Shapes.StrictInitial use HasStrictInitialObjects
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono, strong_mono_of_is_iso
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.Core.Prelude use Option-coded, PEmpty-coded
-from mathlib.Instances.Parts.Base use encodings
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+    HasMulticoequalizer, HasMulticoequalizer-encodes, HasMulticoequalizerᵖ, HasMultiequalizer,
+    HasMultiequalizer-encodes, HasMultiequalizerᵖ, Multicofork, MulticospanIndex, MulticospanShape,
+    Multifork, MultispanIndex, MultispanShape, WalkingMulticospan, WalkingMulticospan-coded,
+    WalkingMulticospan-small_category, WalkingMultispan, WalkingMultispan-coded,
+    WalkingMultispan-small_category, multicoequalizer, multiequalizer
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicoequalizer
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multiequalizer
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multifork
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, by_prf, dec, enc, fun_ext, in_eq, prf, refl, subst, sym, Ω, ⇓,
-    ◌∙◌, ◌≐◌, ◌≡◌, ◌≢ᵖ◌, ◌≭◌, ◌⬝◌, ⟪◌⟫
+    Coded, El, El-encodes, Enc, Mere, ap, dec, enc, in_eq, law, mere, out_eq, refl, sym, Π_encodes,
+    Ω, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Cocone-coded, Cone-coded, Discrete-coded, Functor-coded,
-    HasColimit, HasColimit-encodes, HasLimit, HasLimit-encodes, IsColimit, IsColimit-coded, IsLimit,
-    IsLimit-coded, Mono, Mono-encodes, Quiver-Hom-unwrap-cast, WalkingPair, WalkingPair-coded,
-    colimit-is_colimit, discrete_category, is_iso_hom_hom_cocone, limit-is_limit, mono_comp, ◌≫◌,
-    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-pub mod InitialMonoClass where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.InitialMonoClass use mk
-pub mod IsInitial where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial use
-      hom_ext, of_iso, to, to_comp, unique_up_to_iso, unique_up_to_iso-hom
-  pub from mathlib.CategoryTheory.Limits.Shapes.StrictInitial.IsInitial use of_strict
-
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
-
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use ι
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-
+    Category, Category-opposite, Category-to_category_struct, Cocone-coded, Coconeᶜ, Comma-coded,
+    Cone-coded, Coneᶜ, Functor-category, Functor-coded, HasColimit, HasColimit-encodes, HasLimit,
+    HasLimit-encodes, IsColimit, IsLimit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, colimit-cocone,
+    colimit-is_colimit, limit-cone, limit-is_limit, whisker-eq, 𝟙ᶠ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅⟨◌⟩◌, ◌≫◌,
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use
+      comp-app, id-app, naturality_app, naturality_app_assoc
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
 mod Root where
-  pub from mathlib.Prelude.Base use enc, mere
+  pub from mathlib.Prelude.Category use IsLimit, IsColimit
+  pub from mathlib.Prelude.Base use mere
 
--- We say the coproduct of the family `Xᵢ` is disjoint, if whenever we have a pullback diagram of
--- the form
--- ```
--- Z  ⟶ X₁
--- ↓    ↓
--- X₂ ⟶ ∐ X
--- ```
--- `Z` is initial.
-pub record CoproductDisjoint {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    {ι : Type μ} ⦃cι : Coded ι⦄ (X : ι → C) : Type (ℓ ⊔ μ ⊔ κ) where
-  pub nonempty_is_initial_of_ne' :
-      let instance i𝒞 = 𝒞 in
-      (c : Cofan 𝒞 X)
-      → IsColimit c
-      → (i j : ι) → i ≢ j
-      → (s : PullbackCone (Cofan.inj {f = X} c i) (Cofan.inj {f = X} c j)) → IsLimit s
-      → Nonempty (IsInitial 𝒞 s.pt)
-  pub mono_inj' :
-      let instance i𝒞 = 𝒞 in (c : Cofan 𝒞 X) → IsColimit c → (i : ι) → Mono (Cofan.inj {f = X} c i)
+mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) where
+  -- The shape of multiequalizer diagrams involved in the definition of ends.
+  abbrev pub multicospan_shape_end : MulticospanShape {ℓ, ℓ ⊔ κ}
+  multicospan_shape_end =
+      let instance i𝒥 = 𝒥 in
+      record { L = ⟨ J ⟩; R = ⟨ Arrow 𝒥 ⟩; fst = λ f. Arrow.left f; snd = λ f. Arrow.right f }
 
-abbrev pub CoproductDisjointᵖ {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ (X : ι → C) → Ω
-CoproductDisjointᵖ 𝒞 X = ⟪ CoproductDisjoint 𝒞 X ⟫
+  -- The shape of multicoequalizer diagrams involved in the definition of coends.
+  abbrev pub multispan_shape_coend : MultispanShape {ℓ ⊔ κ, ℓ}
+  multispan_shape_coend =
+      let instance i𝒥 = 𝒥 in
+      record { L = ⟨ Arrow 𝒥 ⟩; R = ⟨ J ⟩; fst = λ f. Arrow.left f; snd = λ f. Arrow.right f }
 
-pub mod CoproductDisjoint where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub enc {κ μ} : (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ (X : ι → C)
-        → CoproductDisjoint 𝒞 X
-        → El (CoproductDisjointᵖ 𝒞 X)
-    enc 𝒞 X = prf
+mod _ {ℓ κ} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
+  pub multicospan_shape_end-fst : (f : Arrow 𝒥) → (multicospan_shape_end 𝒥).fst f ≡ Arrow.left f
+  multicospan_shape_end-fst f = refl
 
-    instance abbrev pub encodes {κ μ} :
-        {𝒞 : Category {ℓ, κ} C} {ι : Type μ} ⦃cι : Coded ι⦄ {X : ι → C}
-        → Enc (CoproductDisjoint 𝒞 X)
-    encodes = by_prf λ x _ _. x
+  pub multicospan_shape_end-snd : (f : Arrow 𝒥) → (multicospan_shape_end 𝒥).snd f ≡ Arrow.right f
+  multicospan_shape_end-snd f = refl
 
-    instance pub mere {κ μ} : {𝒞 : Category {ℓ, κ} C} {ι : Type μ} ⦃cι : Coded ι⦄ {X : ι → C}
-        → Mere (CoproductDisjoint 𝒞 X)
-    mere = Root.mere λ x _ _. x
+  pub multicospan_shape_end-L : (multicospan_shape_end 𝒥).L ≡ ⟨ J ⟩
+  multicospan_shape_end-L = refl
 
-    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {X : ι → C} where
-      pub mk :
-          (nonempty_is_initial_of_ne : (c : Cofan 𝒞 X)
-            → IsColimit c
-            → (i j : ι) → i ≢ j
-            → (s : PullbackCone (Cofan.inj c i) (Cofan.inj c j)) → IsLimit s
-            → Nonempty (IsInitial 𝒞 s.pt))
-          (mono_inj : (c : Cofan 𝒞 X) → IsColimit c → (i : ι) → Mono (Cofan.inj c i))
-          → CoproductDisjoint 𝒞 X
-      mk nonempty_is_initial_of_ne mono_inj = record {
-        nonempty_is_initial_of_ne' = nonempty_is_initial_of_ne;
-        mono_inj' = mono_inj;
-      }
+  pub multicospan_shape_end-R : (multicospan_shape_end 𝒥).R ≡ ⟨ Arrow 𝒥 ⟩
+  multicospan_shape_end-R = refl
 
-      pub Nonempty-IsInitial_of_ne :
-          ⦃cdX : CoproductDisjoint 𝒞 X⦄ {c : Cofan 𝒞 X} (hc : IsColimit c) {i j : ι}
-          → i ≢ j
-          → (s : PullbackCone (Cofan.inj c i) (Cofan.inj c j)) → IsLimit s
-          → Nonempty (IsInitial 𝒞 s.pt)
-      Nonempty-IsInitial_of_ne ⦃cdX⦄ {c} hc {i} {j} h s a =
-          Root.enc cdX.nonempty_is_initial_of_ne' ⬝ c ⬝ hc ⬝ i ⬝ j ⬝ Root.enc h ⬝ s ⬝ a
+  pub multispan_shape_coend-fst : (f : Arrow 𝒥) → (multispan_shape_coend 𝒥).fst f ≡ Arrow.left f
+  multispan_shape_coend-fst f = refl
 
-      pub Mono-inj : ⦃cdX : CoproductDisjoint 𝒞 X⦄ {c : Cofan 𝒞 X} (hc : IsColimit c) (i : ι)
-          → Mono (Cofan.inj c i)
-      Mono-inj ⦃cdX⦄ {c} hc i = dec (Root.enc cdX.mono_inj' ⬝ c ⬝ hc ⬝ i)
+  pub multispan_shape_coend-R : (multispan_shape_coend 𝒥).R ≡ ⟨ J ⟩
+  multispan_shape_coend-R = refl
 
-      pub of_Cofan :
-          {c : Cofan 𝒞 X} (hc : IsColimit c) ⦃monoc : (i : ι) → Mono (Cofan.inj c i)⦄
-          (s : (i j : ι) → i ≭ j → PullbackCone (Cofan.inj c i) (Cofan.inj c j))
-          (hs : (i j : ι) (hij : i ≭ j) → IsLimit (s i j hij))
-          (H : (i j : ι) (hij : i ≭ j) → IsInitial 𝒞 (s i j hij).pt)
-          → CoproductDisjoint 𝒞 X
-      of_Cofan {c} hc s hs H =
-          mk
-            (λ d hd i j hij t ht.
-              let e = IsColimit.unique_up_to_iso hd hc in
-              let ci = Cofan.inj c in
-              let di = Cofan.inj d in
-              let heq : (k : ι) → di k ≫ (⇓ e.hom).hom ≡ ci k =
-                λ k. CoconeMorphism.w (⇓ e.hom) (Discrete.mk k) in
-              let hI = H i j (Root.enc hij) in
-              let a = PullbackCone.fst t in
-              let b = PullbackCone.snd t in
-              let w : a ≫ ci i ≡ b ≫ ci j = rw (← heq i, PullbackCone.condition_assoc, ← heq j) in
-              let u = PullbackCone.IsLimit.lift (hs i j (Root.enc hij)) a b (in_eq w) in
-              Nonempty.intro (
-                IsInitial.of_iso hI (record {
-                  hom = IsInitial.to hI t.pt;
-                  inv = u;
-                  hom_inv_id' = in_eq (IsInitial.hom_ext hI _ _);
-                  inv_hom_id' = in_eq (
-                      PullbackCone.IsLimit.hom_ext ht
-                        (rw (Category.assoc, IsInitial.to_comp,
-                          IsInitial.hom_ext hI (IsInitial.to hI (X i))
-                            (PullbackCone.fst (s i j (Root.enc hij))),
-                          PullbackCone.IsLimit.lift-fst _ a b (in_eq w), Category.id-comp))
-                        (rw (Category.assoc, IsInitial.to_comp,
-                          IsInitial.hom_ext hI (IsInitial.to hI (X j))
-                            (PullbackCone.snd (s i j (Root.enc hij))),
-                          PullbackCone.IsLimit.lift-snd _ a b (in_eq w), Category.id-comp)));
-                })))
-            λ d hd i.
-              let instance ihd = is_iso_hom_hom_cocone (IsColimit.unique_up_to_iso hd hc) in
-              rw
-                (let a : Cofan.inj d i
-                      ≡ Cofan.inj c i ≫ (⇓ (IsColimit.unique_up_to_iso hd hc).inv).hom =
-                    simp (IsColimit.unique_up_to_iso-inv, IsColimit.desc_cocone_morphism-hom,
-                      Cofan.IsColimit.inj_desc) in
-                  a)
-                (mono_comp (Cofan.inj c i) (⇓ (IsColimit.unique_up_to_iso hd hc).inv).hom)
+  pub multispan_shape_coend-snd : (f : Arrow 𝒥) → (multispan_shape_coend 𝒥).snd f ≡ Arrow.right f
+  multispan_shape_coend-snd f = refl
 
-      pub of_HasCoproduct :
-          ⦃copX : HasCoproduct 𝒞 X⦄ ⦃monoX : (i : ι) → Mono (Limits.Sigma.ι 𝒞 X i)⦄
-          (s : (i j : ι) → i ≭ j → PullbackCone (Limits.Sigma.ι 𝒞 X i) (Limits.Sigma.ι 𝒞 X j))
-          (hs : (i j : ι) (hij : i ≭ j) → IsLimit (s i j hij))
-          (H : (i j : ι) (hij : i ≭ j) → IsInitial 𝒞 (s i j hij).pt)
-          → CoproductDisjoint 𝒞 X
-      of_HasCoproduct ⦃monoX⦄ s hs H = of_Cofan (coproduct_is_coproduct 𝒞 X) s hs H
+  pub multispan_shape_coend-L : (multispan_shape_coend 𝒥).L ≡ ⟨ Arrow 𝒥 ⟩
+  multispan_shape_coend-L = refl
 
-pub from CoproductDisjoint use encodes as CoproductDisjoint-encodes, mere as CoproductDisjoint-mere
+mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) where
+  -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, this is the multicospan index which shall be used
+  -- to define the end of `F`.
+  abbrev pub multicospan_index_end : MulticospanIndex (multicospan_shape_end 𝒥) 𝒞
+  multicospan_index_end = record {
+    left = λ j. (F.obj (record { unop = j })).obj j;
+    right = λ f. (F.obj (record { unop = Arrow.left f })).obj (Arrow.right f);
+    fst = λ f. F.obj (record { unop = Arrow.left f }) $₁ Arrow.hom f;
+    snd = λ f. (⇓ (F $₁ (Arrow.hom f) ᵒᵖ₁)).app (Arrow.right f);
+  }
 
-pub mod Mono where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {X : ι → C} ⦃cdX : CoproductDisjoint 𝒞 X⦄ where
-    pub of_CoproductDisjoint : {c : Cofan 𝒞 X} (hc : IsColimit c) (i : ι) → Mono (Cofan.inj c i)
-    of_CoproductDisjoint hc i = search CoproductDisjoint.Mono-inj
+  pub multicospan_index_end-fst : (f : (multicospan_shape_end 𝒥).R.carrier)
+      → multicospan_index_end.fst f ≡ F.obj (Arrow.left f ᵒᵖ₀) $₁ Arrow.hom f
+  multicospan_index_end-fst f = refl
 
-    instance pub ι_of_coproduct_disjoint :
-        ⦃copX : HasCoproduct 𝒞 X⦄ (i : ι) → Mono (Limits.Sigma.ι 𝒞 X i)
-    ι_of_coproduct_disjoint i = grind CoproductDisjoint.Mono-inj
+  pub multicospan_index_end_right : (f : (multicospan_shape_end 𝒥).R.carrier)
+      → multicospan_index_end.right f ≡ (F.obj (Arrow.left f ᵒᵖ₀)).obj (Arrow.right f)
+  multicospan_index_end_right f = refl
 
-pub from Mono use ι_of_coproduct_disjoint as Mono-ι_of_coproduct_disjoint
+  pub multicospan_index_end-snd : (f : (multicospan_shape_end 𝒥).R.carrier)
+      → multicospan_index_end.snd f ≡ (⇓ (F $₁ (Arrow.hom f) ᵒᵖ₁)).app (Arrow.right f)
+  multicospan_index_end-snd f = refl
 
-pub mod IsInitial where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- If `i ≢ j` and Xᵢ ← Y → Xⱼ is a pullback diagram over `Z`, where `Z` is the
-    -- coproduct of the `Xᵢ`, then `Y` is initial.
-    unfoldable pub of_coproduct_disjoint_of_is_colimit_of_is_limit {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {X : ι → C}
-        ⦃cdX : CoproductDisjoint 𝒞 X⦄ {i j : ι} (hij : i ≢ j) {c : Cofan 𝒞 X} (hc : IsColimit c)
-        {s : PullbackCone (Cofan.inj c i) (Cofan.inj c j)} (hs : IsLimit s)
-        → IsInitial 𝒞 s.pt
-    of_coproduct_disjoint_of_is_colimit_of_is_limit {X} hij hc {s} hs =
-        Nonempty.some (CoproductDisjoint.Nonempty-IsInitial_of_ne {X = X} hc hij s hs)
+  pub multicospan_index_end_left : (j : (multicospan_shape_end 𝒥).L.carrier)
+      → multicospan_index_end.left j ≡ (F.obj (j ᵒᵖ₀)).obj j
+  multicospan_index_end_left j = refl
 
-    -- If `i ≢ j`, the pullback Xᵢ ×[∐ X] Xⱼ is initial.
-    unfoldable pub of_coproduct_disjoint {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ {X : ι → C}
-        ⦃cdX : CoproductDisjoint 𝒞 X⦄ {i j : ι} (hij : i ≢ j) ⦃copX : HasCoproduct 𝒞 X⦄
-        ⦃pulXi : HasPullback ⦃𝒞 = 𝒞⦄ (Limits.Sigma.ι 𝒞 X i) (Limits.Sigma.ι 𝒞 X j)⦄
-        → IsInitial 𝒞 (pullback ⦃𝒞 = 𝒞⦄ (Limits.Sigma.ι 𝒞 X i) (Limits.Sigma.ι 𝒞 X j))
-    of_coproduct_disjoint 𝒞 {X} {i} {j} hij ⦃copX⦄ =
-        let instance i𝒞 = 𝒞 in
-        let instance icopX = dec {P = HasColimit (Discrete.functor 𝒞 X)} copX.out in
-        of_coproduct_disjoint_of_is_colimit_of_is_limit {X = X} hij
-          (colimit-is_colimit (Discrete.functor 𝒞 X))
-          (pullback-is_limit (Limits.Sigma.ι 𝒞 X i) (Limits.Sigma.ι 𝒞 X j))
+  -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, this is the multispan used to define the coend
+  -- of `F`.
+  abbrev pub multispan_index_coend : MultispanIndex (multispan_shape_coend 𝒥) 𝒞
+  multispan_index_coend = record {
+    left = λ f. (F.obj (record { unop = Arrow.right f })).obj (Arrow.left f);
+    right = λ j. (F.obj (record { unop = j })).obj j;
+    fst = λ f. (⇓ (F $₁ (Arrow.hom f) ᵒᵖ₁)).app (Arrow.left f);
+    snd = λ f. F.obj (record { unop = Arrow.right f }) $₁ Arrow.hom f;
+  }
 
-    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {X : ι → C}
-        ⦃cdX : CoproductDisjoint 𝒞 X⦄ {i j : ι} (hij : i ≢ j) where
-      -- If `i ≢ j`, the pullback Xᵢ ×[Z] Xⱼ is initial, if `Z` is the coproduct of the `Xᵢ`.
-      unfoldable pub of_coproduct_disjoint_of_is_colimit :
-          {Z : C} {f : (i : ι) → X i ⟶⟨ 𝒞 ⟩ Z} ⦃pulfi : HasPullback (f i) (f j)⦄
-          (hc : IsColimit (Cofan.mk Z f))
-          → IsInitial 𝒞 (pullback (f i) (f j))
-      of_coproduct_disjoint_of_is_colimit {f} hc =
-          of_coproduct_disjoint_of_is_colimit_of_is_limit {X = X} hij hc
-            (pullback-is_limit (f i) (f j))
+  pub multispan_index_coend-fst : (f : (multispan_shape_coend 𝒥).L.carrier)
+      → multispan_index_coend.fst f ≡ (⇓ (F $₁ (Arrow.hom f) ᵒᵖ₁)).app (Arrow.left f)
+  multispan_index_coend-fst f = refl
 
-      -- If `i ≢ j` and Xᵢ ← Y → Xⱼ is a pullback diagram over `∐⟨ 𝒞 ⟩ X`, `Y` is initial.
-      unfoldable pub of_coproduct_disjoint_of_is_limit :
-          ⦃copX : HasCoproduct 𝒞 X⦄ {s : PullbackCone (Limits.Sigma.ι 𝒞 X i) (Limits.Sigma.ι 𝒞 X j)}
-          (hs : IsLimit s)
-          → IsInitial 𝒞 s.pt
-      of_coproduct_disjoint_of_is_limit ⦃copX⦄ hs =
-          let instance icopX = dec {P = HasColimit (Discrete.functor 𝒞 X)} copX.out in
-          of_coproduct_disjoint_of_is_colimit_of_is_limit {X = X} hij
-            (colimit-is_colimit (Discrete.functor 𝒞 X)) hs
+  pub multispan_index_coend-snd : (f : (multispan_shape_coend 𝒥).L.carrier)
+      → multispan_index_coend.snd f ≡ F.obj (Arrow.right f ᵒᵖ₀) $₁ Arrow.hom f
+  multispan_index_coend-snd f = refl
 
-      -- If `C` has strict initial objects and there is a commutative square Xᵢ ← Z → Xⱼ
-      -- over `∐⟨ 𝒞 ⟩ X`, then `Z` is initial.
-      unfoldable pub of_coproduct_disjoint_of_comm_sq :
-          ⦃sioC : HasStrictInitialObjects 𝒞⦄ {c : Cofan 𝒞 X} (hc : IsColimit c) {Z : C}
-          (fst : Z ⟶⟨ 𝒞 ⟩ X i) (snd : Z ⟶⟨ 𝒞 ⟩ X j) (h : fst ≫ Cofan.inj c i ≐ snd ≫ Cofan.inj c j)
-          ⦃pulci : HasPullback (Cofan.inj c i) (Cofan.inj c j)⦄
-          → IsInitial 𝒞 Z
-      of_coproduct_disjoint_of_comm_sq {c} hc fst snd h ⦃pulci⦄ =
-          let instance ipulci =
-            dec {P = HasLimit (cospan (Cofan.inj {f = X} c i) (Cofan.inj {f = X} c j))} pulci.out in
-          of_strict (pullback-lift fst snd h) (
-            of_coproduct_disjoint_of_is_colimit_of_is_limit {X = X} hij hc
-              (limit-is_limit (cospan (Cofan.inj {f = X} c i) (Cofan.inj {f = X} c j))))
+  pub multispan_index_coend_left : (f : (multispan_shape_coend 𝒥).L.carrier)
+      → multispan_index_coend.left f ≡ (F.obj (Arrow.right f ᵒᵖ₀)).obj (Arrow.left f)
+  multispan_index_coend_left f = refl
 
-pub mod CoproductDisjoint where
-  pub IsPullback-of_IsInitial {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {X : ι → C}
-      ⦃cdX : CoproductDisjoint 𝒞 X⦄ {c : Cofan 𝒞 X} (hc : IsColimit c) {Y : C} (hY : IsInitial 𝒞 Y)
-      {i j : ι} ⦃pulci : HasPullback (Cofan.inj c i) (Cofan.inj c j)⦄ (hij : i ≢ j)
-      → IsPullback (IsInitial.to hY (X i)) (IsInitial.to hY (X j)) (Cofan.inj c i) (Cofan.inj c j)
-  IsPullback-of_IsInitial {c} hc hY {i} hij =
-      IsPullback.of_iso-pullback
-        (CommSq.mk (in_eq (rw (IsInitial.to_comp hY (Cofan.inj c i), IsInitial.to_comp hY))))
-        (IsInitial.unique_up_to_iso hY
-          (IsInitial.of_coproduct_disjoint_of_is_colimit hij {f = Cofan.inj c} hc))
-        (rw (IsInitial.unique_up_to_iso-hom, IsInitial.to_comp))
-        (rw (IsInitial.unique_up_to_iso-hom, IsInitial.to_comp))
+  pub multispan_index_coend_right : (j : (multispan_shape_coend 𝒥).R.carrier)
+      → multispan_index_coend.right j ≡ (F.obj (j ᵒᵖ₀)).obj j
+  multispan_index_coend_right j = refl
 
-abbrev pub BinaryCoproductDisjointᵖ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C) → Ω
-BinaryCoproductDisjointᵖ {C} 𝒞 X Y =
-    CoproductDisjointᵖ 𝒞
-      λ (j : WalkingPair). elim j as (λ _. C) [ WalkingPair.left ↦ X | WalkingPair.right ↦ Y ]
+  -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, a wedge for `F` is a type of cones (specifically
+  -- the type of multiforks for `multicospan_index_end F`):
+  -- the point of universal of these wedges shall be the end of `F`.
+  abbrev pub Wedge : Type (ℓ ⊔ μ ⊔ κ ⊔ ν)
+  Wedge = Multifork multicospan_index_end
 
--- The binary coproduct of `X` and `Y` is disjoint if the coproduct of the family {X, Y} is
--- disjoint.
-pub record BinaryCoproductDisjoint {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    (X Y : C) : Type 0 where
-  pub out : El (BinaryCoproductDisjointᵖ 𝒞 X Y)
+pub mod Wedge where
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ where
+    mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} where
+      abbrev pub coded : Coded (Wedge F)
+      coded = Multifork.coded {I = multicospan_index_end F}
 
-pub mod BinaryCoproductDisjoint where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C} where
-    pub fold :
-        (h : CoproductDisjoint 𝒞
-          λ (j : WalkingPair). elim j as (λ _. C) [ WalkingPair.left ↦ X | WalkingPair.right ↦ Y ])
-        → BinaryCoproductDisjoint 𝒞 X Y
+      -- A variant of `Cone.ext` specialized to produce
+      -- isomorphisms of wedges.
+      unfoldable pub ext :
+          {W₁ W₂ : Wedge F} (e : W₁.pt ≅⟨ 𝒞 ⟩ W₂.pt)
+          (he : (j : J) → Multifork.ι W₁ j ≐ e.hom ≫ Multifork.ι W₂ j)
+          → W₁ ≅⟨ Coneᶜ (MulticospanIndex.multicospan (multicospan_index_end F)) ⟩ W₂
+      unfolding Multifork.ι
+      ext {W₁} {W₂} e he = Cone.ext e λ j.
+          elim j as (λ z. (⇓ W₁.π).app z ≐ e.hom ≫ (⇓ W₂.π).app z) [
+            | WalkingMulticospan.left a ↦ he a
+            | WalkingMulticospan.right f ↦ in_eq (
+                rw (Multifork.app_right_eq-ι-comp-fst W₁ f, Multifork.app_right_eq-ι-comp-fst W₂ f,
+                    ← Category.assoc)
+                  (eq-whisker (out_eq (he (Arrow.left f))) _))
+          ]
+
+      pub ext_hom-hom :
+          {W₁ W₂ : Wedge F} (e : W₁.pt ≅⟨ 𝒞 ⟩ W₂.pt)
+          (he : (j : J) → Multifork.ι W₁ j ≐ e.hom ≫ Multifork.ι W₂ j)
+          → (⇓ (ext e he).hom).hom ≡ e.hom
+      unfolding Cone.ext ext
+      ext_hom-hom e he = refl
+
+      pub ext_inv-hom :
+          {W₁ W₂ : Wedge F} (e : W₁.pt ≅⟨ 𝒞 ⟩ W₂.pt)
+          (he : (j : J) → Multifork.ι W₁ j ≐ e.hom ≫ Multifork.ι W₂ j)
+          → (⇓ (ext e he).inv).hom ≡ e.inv
+      unfolding Cone.ext ext
+      ext_inv-hom e he = refl
+
+      -- Constructor for wedges.
+      abbrev pub mk :
+          (pt : C) (π : (j : J) → pt ⟶⟨ 𝒞 ⟩ (F.obj (j ᵒᵖ₀)).obj j)
+          (hπ : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
+            → π i ≫ F.obj (i ᵒᵖ₀) $₁ g ≐ π j ≫ (⇓ (F $₁ g ᵒᵖ₁)).app j)
+          → Wedge F
+      mk pt π hπ =
+          Multifork.of_ι (multicospan_index_end F) pt π
+            λ f. hπ (Arrow.left f) (Arrow.right f) (Arrow.hom f)
+
+      pub mk-ι :
+          (pt : C) (π : (j : J) → pt ⟶⟨ 𝒞 ⟩ (F.obj (j ᵒᵖ₀)).obj j)
+          (hπ : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
+            → π i ≫ F.obj (i ᵒᵖ₀) $₁ g ≐ π j ≫ (⇓ (F $₁ g ᵒᵖ₁)).app j)
+          (j : J)
+          → Multifork.ι (mk pt π hπ) j ≡ π j
+      unfolding Multifork.ι
+      mk-ι pt π hπ j = refl
+
+      pub condition : (c : Wedge F) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
+          → Multifork.ι c i ≫ F.obj (i ᵒᵖ₀) $₁ f ≡ Multifork.ι c j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j
+      condition c f = Multifork.condition c (Arrow.mk f)
+
+    pub condition_assoc :
+        {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (c : Wedge F) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C}
+        (h : (F.obj (i ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ Z)
+        → Multifork.ι c i ≫ F.obj (i ᵒᵖ₀) $₁ f ≫ h ≡ Multifork.ι c j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j ≫ h
+    condition_assoc {F} c f h =
+        sym (Category.assoc _ _ _)
+        ∙ Reassoc.eq-whisker'
+            (condition
+              {F = record {
+                obj = λ x. record {
+                  obj = (F.obj x).obj;
+                  map = (F.obj x).map;
+                  map_id' = (F.obj x).map_id';
+                  map_comp' = (F.obj x).map_comp';
+                };
+                map = F.map;
+                map_id' = F.map_id';
+                map_comp' = F.map_comp';
+              }}
+              c f)
+            h
+        ∙ Category.assoc _ _ _
+
+  pub mod IsLimit where
+    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+        ⦃𝒞 : Category {μ, ν} C⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} {c : Wedge F} (hc : Root.IsLimit c)
+        {X : C} where
+      pub hom_ext :
+          {f g : X ⟶⟨ 𝒞 ⟩ c.pt}
+          (h : (j : (multicospan_shape_end 𝒥).L.carrier)
+            → f ≫ Multifork.ι c j ≡ g ≫ Multifork.ι c j)
+          → f ≡ g
+      hom_ext h = Multifork.IsLimit.hom_ext hc h
+
+      mod _ (f : (j : J) → X ⟶⟨ 𝒞 ⟩ (F.obj (j ᵒᵖ₀)).obj j)
+          (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
+            → f i ≫ F.obj (i ᵒᵖ₀) $₁ g ≐ f j ≫ (⇓ (F $₁ g ᵒᵖ₁)).app j) where
+        -- Construct a morphism to the end from its universal property.
+        unfoldable pub lift : X ⟶⟨ 𝒞 ⟩ c.pt
+        lift =
+            Multifork.IsLimit.lift {I = multicospan_index_end F} hc f
+              λ x. hf ((multicospan_shape_end 𝒥).fst x) (Arrow.right x) (Arrow.hom x)
+
+        pub lift-ι : (j : J) → lift ≫ Multifork.ι c j ≡ f j
+        unfolding Multifork.IsLimit.lift Multifork.ι lift
+        lift-ι j =
+            mathlib.CategoryTheory.Limits.IsLimit.IsLimit.fac hc _ (WalkingMulticospan.left j)
+
+        pub lift-ι_assoc : (j : J) {Z : C} (h : (multicospan_index_end F).left j ⟶⟨ 𝒞 ⟩ Z)
+            → lift ≫ Multifork.ι c j ≫ h ≡ f j ≫ h
+        lift-ι_assoc j h = rw Category.assoc at (Reassoc.eq-whisker' (lift-ι j) h)
+
+-- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, a cowedge for `F` is a type of cocones
+-- (specifically the type of multicoforks for `multispan_index_coend F`):
+-- the point of a universal cowedge is the coend of `F`.
+abbrev pub Cowedge {ℓ κ μ ν} :
+    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞)
+    → Type (ℓ ⊔ μ ⊔ κ ⊔ ν)
+Cowedge F = Multicofork (multispan_index_coend F)
+
+pub mod Cowedge where
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ where
+    mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} where
+      abbrev pub coded : Coded (Cowedge F)
+      coded = Multicofork.coded {I = multispan_index_coend F}
+
+      -- A variant of `Cocone.ext` specialized to produce
+      -- isomorphisms of cowedges.
+      unfoldable pub ext :
+          {W₁ W₂ : Cowedge F} (e : W₁.pt ≅⟨ 𝒞 ⟩ W₂.pt)
+          (he : (j : J) → Multicofork.π W₁ j ≫ e.hom ≐ Multicofork.π W₂ j)
+          → W₁ ≅⟨ Coconeᶜ (MultispanIndex.multispan (multispan_index_coend F)) ⟩ W₂
+      unfolding Multicofork.π
+      ext {W₁} {W₂} e he = Cocone.ext e λ j.
+          in_eq (elim j as (λ j. (⇓ W₁.ι).app j ≫ e.hom ≡ (⇓ W₂.ι).app j) [
+            | WalkingMultispan.left f ↦
+                simp
+                  (Multicofork.fst-app_right {C = C} {J = multispan_shape_coend 𝒥}
+                      {I = multispan_index_coend F},
+                    multispan_index_coend-fst,
+                    Category.assoc {obj = C}
+                      {X = (multispan_index_coend F).right ((multispan_shape_coend 𝒥).fst f)}
+                      {Z = W₂.pt})
+                  (whisker-eq ((⇓ (F $₁ Arrow.hom f ᵒᵖ₁)).app (Arrow.left f)) (out_eq (he f.left)))
+            | WalkingMultispan.right a ↦ out_eq (he a)
+          ])
+
+      pub ext_inv-hom :
+          {W₁ W₂ : Cowedge F} (e : W₁.pt ≅⟨ 𝒞 ⟩ W₂.pt)
+          (he : (j : J) → Multicofork.π W₁ j ≫ e.hom ≐ Multicofork.π W₂ j)
+          → (⇓ (ext e he).inv).hom ≡ e.inv
+      unfolding Cocone.ext ext
+      ext_inv-hom e he = refl
+
+      pub ext_hom-hom :
+          {W₁ W₂ : Cowedge F} (e : W₁.pt ≅⟨ 𝒞 ⟩ W₂.pt)
+          (he : (j : J) → Multicofork.π W₁ j ≫ e.hom ≐ Multicofork.π W₂ j)
+          → (⇓ (ext e he).hom).hom ≡ e.hom
+      unfolding Cocone.ext ext
+      ext_hom-hom e he = refl
+
+      -- Constructor for cowedges.
+      abbrev pub mk :
+          (pt : C) (ι : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ pt)
+          (hι : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j)
+            → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ ι i ≐ F.obj (j ᵒᵖ₀) $₁ f ≫ ι j)
+          → Cowedge F
+      mk pt ι hι =
+          Multicofork.of_π (multispan_index_coend F) pt ι
+            λ f. hι (Arrow.left f) (Arrow.right f) (Arrow.hom f)
+
+      pub mk-π :
+          (pt : C) (ι : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ pt)
+          (hι : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j)
+            → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ ι i ≐ F.obj (j ᵒᵖ₀) $₁ f ≫ ι j)
+          (j : J)
+          → Multicofork.π (mk pt ι hι) j ≡ ι j
+      unfolding Multicofork.π
+      mk-π pt ι hι j = refl
+
+      pub condition : (c : Cowedge F) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
+          → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ Multicofork.π c i ≡ F.obj (j ᵒᵖ₀) $₁ f ≫ Multicofork.π c j
+      condition c f = Multicofork.condition c (Arrow.mk f)
+
+    pub condition_assoc :
+        {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (c : Cowedge F) {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C} (h : c.pt ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ Multicofork.π c i ≫ h
+          ≡ F.obj (j ᵒᵖ₀) $₁ f ≫ Multicofork.π c j ≫ h
+    condition_assoc {F} c f h =
+        sym (Category.assoc _ _ _)
+        ∙ Reassoc.eq-whisker'
+            (condition
+              {F = record {
+                obj = λ x. record {
+                  obj = (F.obj x).obj;
+                  map = (F.obj x).map;
+                  map_id' = (F.obj x).map_id';
+                  map_comp' = (F.obj x).map_comp';
+                };
+                map = F.map;
+                map_id' = F.map_id';
+                map_comp' = F.map_comp';
+              }}
+              c f)
+            h
+        ∙ Category.assoc _ _ _
+
+  pub mod IsColimit where
+    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+        ⦃𝒞 : Category {μ, ν} C⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} {c : Cowedge F} (hc : Root.IsColimit c)
+        {X : C} where
+      pub hom_ext :
+          {f g : c.pt ⟶⟨ 𝒞 ⟩ X}
+          (h : (j : (multispan_shape_coend 𝒥).R.carrier)
+            → Multicofork.π c j ≫ f ≡ Multicofork.π c j ≫ g)
+          → f ≡ g
+      hom_ext h = Multicofork.IsColimit.hom_ext hc h
+
+      mod _ (f : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ X)
+          (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
+            → (⇓ (F $₁ g ᵒᵖ₁)).app i ≫ f i ≐ F.obj (j ᵒᵖ₀) $₁ g ≫ f j) where
+        -- Construct a morphism from the coend using its universal property.
+        unfoldable pub desc : c.pt ⟶⟨ 𝒞 ⟩ X
+        desc =
+            Multicofork.IsColimit.desc {I = multispan_index_coend F} hc f
+              λ f. hf (Arrow.left f) (Arrow.right f) (Arrow.hom f)
+
+        pub π-desc : (j : J) → Multicofork.π c j ≫ desc ≡ f j
+        unfolding desc Multicofork.IsColimit.desc Multicofork.π
+        π-desc j =
+            mathlib.CategoryTheory.Limits.IsLimit.IsColimit.fac hc _ (WalkingMultispan.right j)
+
+        pub π-desc_assoc : (j : J) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → Multicofork.π c j ≫ desc ≫ h ≡ f j ≫ h
+        π-desc_assoc j h = rw Category.assoc at (Reassoc.eq-whisker' (π-desc j) h)
+
+abbrev pub HasEndᵖ {ℓ κ μ ν} :
+    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞)
+    → Ω
+HasEndᵖ F = HasMultiequalizerᵖ (multicospan_index_end F)
+
+-- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, this property asserts the existence of the end of `F`.
+pub record HasEnd {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ}
+    ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) : Type 0 where
+  pub out : El (HasEndᵖ F)
+
+pub mod HasEnd where
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} where
+    pub fold : (h : HasMultiequalizer (multicospan_index_end F)) → HasEnd F
     fold h = record { out = enc h }
 
-    pub «unfold» : (h : BinaryCoproductDisjoint 𝒞 X Y)
-        → CoproductDisjoint 𝒞
-            λ (j : WalkingPair). elim j as (λ _. C) [ WalkingPair.left ↦ X | WalkingPair.right ↦ Y ]
+    pub «unfold» : (h : HasEnd F) → HasMultiequalizer (multicospan_index_end F)
     «unfold» h = dec h.out
 
-  instance abbrev pub encodes {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C}
-      → Enc (BinaryCoproductDisjoint 𝒞 X Y)
-  encodes {𝒞} {X} {Y} = record {
-    code = BinaryCoproductDisjointᵖ 𝒞 X Y;
-    enc = λ h. h.out;
-    dec = λ h. record { out = h };
-  }
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ where
+    instance abbrev pub encodes : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} → Enc (HasEnd F)
+    encodes {F} = record { code = HasEndᵖ F; enc = λ h. h.out; dec = λ h. record { out = h } }
 
-  instance pub mere {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C}
-      → Mere (BinaryCoproductDisjoint 𝒞 X Y)
-  mere = Root.mere λ x _ _. x
+    instance pub mere : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} → Mere (HasEnd F)
+    mere = Root.mere λ x _ _. x
 
-pub from BinaryCoproductDisjoint use
-    encodes as BinaryCoproductDisjoint-encodes, mere as BinaryCoproductDisjoint-mere
+pub from HasEnd use encodes as HasEnd-encodes
+pub from HasEnd use mere as HasEnd-mere
 
-pub mod BinaryCoproductDisjoint where
-  instance pub of {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {X Y : C}
-      ⦃of : CoproductDisjoint 𝒞 λ (j : WalkingPair). WalkingPair.cases_on j X Y⦄
-      → BinaryCoproductDisjoint 𝒞 X Y
-  of {C} {𝒞} {X} {Y} ⦃of = of'⦄ = record {
-    out = CoproductDisjoint.enc 𝒞 (λ j. WalkingPair.cases_on {motive = λ _. C} j X Y) of';
-  }
+mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ where
+  -- The end of a functor `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`.
+  unfoldable pub end : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) ⦃endF : HasEnd F⦄ → C
+  end F ⦃endF⦄ = multiequalizer (multicospan_index_end F) ⦃mulI = dec endF.out⦄
 
-pub from BinaryCoproductDisjoint use of as BinaryCoproductDisjoint-of
+  -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, this is the projection `end F ⟶ (F.obj (j ᵒᵖ₀)).obj j` for any
+  -- `j : J`.
+  unfoldable pub end-π :
+      (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) ⦃endF : HasEnd F⦄ (j : J) → end F ⟶⟨ 𝒞 ⟩ (F.obj (j ᵒᵖ₀)).obj j
+  unfolding end
+  end-π F ⦃endF⦄ j = Multiequalizer.ι (multicospan_index_end F) ⦃mulI = dec endF.out⦄ j
 
-pub mod BinaryCoproductDisjoint where
-  pub of_BinaryCofan {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {c : BinaryCofan 𝒞 X Y}
-      (hc : IsColimit c) ⦃monoc : Mono (BinaryCofan.inl c)⦄ ⦃monoc' : Mono (BinaryCofan.inr c)⦄
-      {s : PullbackCone (BinaryCofan.inl c) (BinaryCofan.inr c)} (hs : IsLimit s)
-      (H : IsInitial 𝒞 s.pt)
-      → BinaryCoproductDisjoint 𝒞 X Y
-  of_BinaryCofan ⦃𝒞⦄ {c} hc ⦃monoc⦄ ⦃monoc'⦄ {s} hs H = record {
-    out = enc (CoproductDisjoint.of_Cofan hc ⦃monoc = m⦄ sf hf Hf);
-  }
-    where
-      m : (i : WalkingPair) → Mono (Cofan.inj c i)
-      m WalkingPair.left = monoc
-      m WalkingPair.right = monoc'
+  pub end-condition : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) ⦃endF : HasEnd F⦄ {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
+      → end-π F i ≫ F.obj (i ᵒᵖ₀) $₁ f ≡ end-π F j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j
+  unfolding Multifork.ι end-π
+  end-condition F ⦃endF⦄ f =
+      Wedge.condition {F = F}
+        (limit-cone (MulticospanIndex.multicospan (multicospan_index_end F))
+          ⦃limitF = dec endF.out⦄)
+        f
 
-      sf : (i j : WalkingPair) → El (i ≢ᵖ j) → PullbackCone (Cofan.inj c i) (Cofan.inj c j)
-      sf WalkingPair.left WalkingPair.right h = s
-      sf WalkingPair.right WalkingPair.left h = PullbackCone.flip s
-      sf WalkingPair.left WalkingPair.left h =
-          let n : WalkingPair.left ≢ WalkingPair.left = dec h in absurd (n refl)
-      sf WalkingPair.right WalkingPair.right h =
-          let n : WalkingPair.right ≢ WalkingPair.right = dec h in absurd (n refl)
+  pub end-condition_assoc :
+      (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) ⦃endF : HasEnd F⦄ {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C}
+      (h : (F.obj (i ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ Z)
+      → end-π F i ≫ F.obj (i ᵒᵖ₀) $₁ f ≫ h ≡ end-π F j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j ≫ h
+  end-condition_assoc F f h =
+      sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (end-condition F f) h ∙ Category.assoc _ _ _
 
-      hf : (i j : WalkingPair) (hij : El (i ≢ᵖ j)) → IsLimit (sf i j hij)
-      hf WalkingPair.left WalkingPair.right h = hs
-      hf WalkingPair.right WalkingPair.left h = PullbackCone.flip_is_limit hs
-      hf WalkingPair.left WalkingPair.left h =
-          let n : WalkingPair.left ≢ WalkingPair.left = dec h in absurd (n refl)
-      hf WalkingPair.right WalkingPair.right h =
-          let n : WalkingPair.right ≢ WalkingPair.right = dec h in absurd (n refl)
+  pub end-hom_ext :
+      {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF : HasEnd F⦄ {X : C} {f g : X ⟶⟨ 𝒞 ⟩ end F}
+      (h : (j : J) → f ≫ end-π F j ≡ g ≫ end-π F j)
+      → f ≡ g
+  unfolding end-π
+  end-hom_ext {F} ⦃endF⦄ {f} {g} h =
+      Multiequalizer.hom_ext (multicospan_index_end F) ⦃mulI = dec endF.out⦄ f g h
 
-      Hf : (i j : WalkingPair) (hij : El (i ≢ᵖ j)) → IsInitial 𝒞 (sf i j hij).pt
-      Hf WalkingPair.left WalkingPair.right h = H
-      Hf WalkingPair.right WalkingPair.left h = H
-      Hf WalkingPair.left WalkingPair.left h =
-          let n : WalkingPair.left ≢ WalkingPair.left = dec h in absurd (n refl)
-      Hf WalkingPair.right WalkingPair.right h =
-          let n : WalkingPair.right ≢ WalkingPair.right = dec h in absurd (n refl)
+  pub end-hom_ext_iff : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF : HasEnd F⦄ {X : C} {f g : X ⟶⟨ 𝒞 ⟩ end F}
+      → f ≡ g ↔ ((j : J) → f ≫ end-π F j ≡ g ≫ end-π F j)
+  end-hom_ext_iff = (λ h. rw (← h) λ _. refl, end-hom_ext)
 
-pub mod Mono where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-      ⦃bcdXY : BinaryCoproductDisjoint 𝒞 X Y⦄ where
-    pub cofan_inl_of_BinaryCoproductDisjoint :
-        {c : BinaryCofan 𝒞 X Y} (hc : IsColimit c) → Mono (BinaryCofan.inl c)
-    cofan_inl_of_BinaryCoproductDisjoint hc =
-        of_CoproductDisjoint ⦃cdX = dec bcdXY.out⦄ hc WalkingPair.left
+  mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF : HasEnd F⦄ {X : C}
+      (f : (j : J) → X ⟶⟨ 𝒞 ⟩ (F.obj (j ᵒᵖ₀)).obj j)
+      (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
+        → f i ≫ F.obj (i ᵒᵖ₀) $₁ g ≐ f j ≫ (⇓ (F $₁ g ᵒᵖ₁)).app j) where
+    -- Constructor for morphisms to the end of a functor.
+    unfoldable pub end-lift : X ⟶⟨ 𝒞 ⟩ end F
+    unfolding end
+    end-lift =
+        let instance iendF =
+          dec {P = HasLimit (MulticospanIndex.multicospan (multicospan_index_end F))} endF.out in
+        Wedge.IsLimit.lift {F = F}
+          (limit-is_limit (MulticospanIndex.multicospan (multicospan_index_end F))) f hf
 
-    pub cofan_inr_of_BinaryCoproductDisjoint :
-        {c : BinaryCofan 𝒞 X Y} (hc : IsColimit c) → Mono (BinaryCofan.inr c)
-    cofan_inr_of_BinaryCoproductDisjoint hc =
-        of_CoproductDisjoint ⦃cdX = dec bcdXY.out⦄ hc WalkingPair.right
+    pub end-lift-π : (j : J) → end-lift ≫ end-π F j ≡ f j
+    unfolding Multifork.IsLimit.lift Wedge.IsLimit.lift end-lift end-π
+    end-lift-π j =
+        IsLimit.fac
+          (limit-is_limit (MulticospanIndex.multicospan (multicospan_index_end F))
+            ⦃limitF = dec endF.out⦄)
+          (Multifork.of_ι (multicospan_index_end F) X f λ x. hf _ _ x.hom)
+          (WalkingMulticospan.left j)
 
-    pub of_BinaryCoproductDisjoint_left :
-        {Z : C} {f : X ⟶⟨ 𝒞 ⟩ Z} (g : Y ⟶⟨ 𝒞 ⟩ Z) (hc : IsColimit (BinaryCofan.mk f g)) → Mono f
-    of_BinaryCoproductDisjoint_left g hc =
-        of_CoproductDisjoint ⦃cdX = dec bcdXY.out⦄ hc WalkingPair.left
+    pub end-lift-π_assoc :
+        (j : J) {Z : C} (h : (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ Z) → end-lift ≫ end-π F j ≫ h ≡ f j ≫ h
+    end-lift-π_assoc j h = rw Category.assoc at (Reassoc.eq-whisker' (end-lift-π j) h)
 
-    pub of_BinaryCoproductDisjoint_right :
-        {Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) {g : Y ⟶⟨ 𝒞 ⟩ Z} (hc : IsColimit (BinaryCofan.mk f g)) → Mono g
-    of_BinaryCoproductDisjoint_right f hc =
-        of_CoproductDisjoint ⦃cdX = dec bcdXY.out⦄ hc WalkingPair.right
+  mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF : HasEnd F⦄ {F' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF' : HasEnd F'⦄
+      (f : F ⟹ F') where
+    -- A natural transformation of functors F ⟶ F' induces a map end F ⟶ end F'.
+    unfoldable pub end-map : end F ⟶⟨ 𝒞 ⟩ end F'
+    end-map =
+        end-lift (λ x. end-π F x ≫ (⇓ ((⇓ f).app (record { unop = x }))).app x)
+          λ j j' φ.
+            let t = ⇓ ((⇓ f).app (j ᵒᵖ₀)) in
+            in_eq (
+              Category.assoc (end-π F j) (t.app j) (F'.obj (j ᵒᵖ₀) $₁ φ)
+              ∙ ap (end-π F j ≫◌) (sym (NatTrans.naturality t φ))
+              ∙ sym (Category.assoc _ _ (t.app j'))
+              ∙ eq-whisker (end-condition F φ) (t.app j')
+              ∙ Category.assoc _ _ (t.app j')
+              ∙ ap (end-π F j' ≫◌) (NatTrans.naturality_app f j' (φ ᵒᵖ₁))
+              ∙ sym (Category.assoc _ _ _))
 
-    instance pub inl_of_binary_coproduct_disjoint :
-        ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ → Mono (coprod-inl 𝒞 {X = X} {Y = Y})
-    inl_of_binary_coproduct_disjoint ⦃bcXY⦄ = record {
-      right_cancellation' =
-          (ι_of_coproduct_disjoint ⦃cdX = dec bcdXY.out⦄ ⦃copX = record { out = bcXY.out }⦄
-            WalkingPair.left).right_cancellation';
+    pub end-map-π : (j : J) → end-map ≫ end-π F' j ≡ end-π F j ≫ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j
+    unfolding end-map
+    end-map-π j =
+        end-lift-π {F = F'} _
+          (λ a b g.
+            let t = ⇓ ((⇓ f).app (a ᵒᵖ₀)) in
+            in_eq (
+              Category.assoc (end-π F a) (t.app a) (F'.obj (a ᵒᵖ₀) $₁ g)
+              ∙ ap (end-π F a ≫◌) (sym (NatTrans.naturality t g))
+              ∙ sym (Category.assoc _ _ (t.app b))
+              ∙ eq-whisker (end-condition F g) (t.app b)
+              ∙ Category.assoc _ _ (t.app b)
+              ∙ ap (end-π F b ≫◌) (NatTrans.naturality_app f b (g ᵒᵖ₁))
+              ∙ sym (Category.assoc _ _ _)))
+          j
+
+    pub end-map-π_assoc : (j : J) {Z : C} (h : (F'.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ Z)
+        → end-map ≫ end-π F' j ≫ h ≡ end-π F j ≫ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ≫ h
+    end-map-π_assoc j h =
+        rw (Category.assoc end-map (end-π F' j) h, Category.assoc) at
+          (Reassoc.eq-whisker' (end-map-π j) h)
+
+  mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF : HasEnd F⦄ where
+    pub end-map-comp :
+        {F' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF' : HasEnd F'⦄ (f : F ⟹ F') {F'' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞}
+        ⦃endF'' : HasEnd F''⦄ (g : F' ⟹ F'')
+        → end-map f ≫ end-map g ≡ end-map (f ≫ g)
+    end-map-comp f {F''} g = end-hom_ext λ j.
+        simp (Category.assoc (end-map f) (end-map g) (end-π F'' j), end-map-π g j,
+          end-map-π_assoc f j ((⇓ ((⇓ g).app (j ᵒᵖ₀))).app j), end-map-π (f ≫ g) j,
+          NatTrans.comp-app f g (j ᵒᵖ₀),
+          NatTrans.comp-app ((⇓ f).app (j ᵒᵖ₀)) ((⇓ g).app (j ᵒᵖ₀)) j)
+
+    pub end-map-comp_assoc :
+        {F' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃endF' : HasEnd F'⦄ (f : F ⟹ F') {F'' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞}
+        ⦃endF'' : HasEnd F''⦄ (g : F' ⟹ F'') {Z : C} (h : end F'' ⟶⟨ 𝒞 ⟩ Z)
+        → end-map f ≫ end-map g ≫ h ≡ end-map (f ≫ g) ≫ h
+    end-map-comp_assoc f g h = rw Category.assoc at (Reassoc.eq-whisker' (end-map-comp f g) h)
+
+    pub end-map-id : end-map (𝟙ᶠ F) ≡ 𝟙⟨ 𝒞 ⟩ (end F)
+    end-map-id = end-hom_ext λ j. simp (end-map-π (𝟙ᶠ F) j, NatTrans.id-app F (j ᵒᵖ₀),
+        NatTrans.id-app (F.obj (j ᵒᵖ₀)) j, Category.comp-id (end-π F j),
+        Category.id-comp (end-π F j))
+
+-- If all bifunctors `𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞` have an end, then the construction
+-- `λ F. end F` defines a functor `(𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞) ⥤ 𝒞`.
+abbrev pub end_functor {ℓ κ μ ν} :
+    {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄
+    (𝒞 : Category {μ, ν} C) ⦃h : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → HasEnd ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ F⦄
+    → (𝒥 ᵒᵖᶜ ⥤ᶜ 𝒥 ⥤ᶜ 𝒞) ⥤ 𝒞
+end_functor 𝒥 𝒞 =
+    let instance i𝒥 = 𝒥 in
+    let instance i𝒞 = 𝒞 in
+    record {
+      obj = λ F. end F;
+      map = λ _ _ f. end-map f;
+      map_id' = unfold law in λ _. in_eq end-map-id;
+      map_comp' = unfold law in λ _ _ _ _ _. in_eq (simp end-map-comp);
     }
 
-    instance pub inr_of_binary_coproduct_disjoint :
-        ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄ → Mono (coprod-inr 𝒞 {X = X} {Y = Y})
-    inr_of_binary_coproduct_disjoint ⦃bcXY⦄ = record {
-      right_cancellation' =
-          (ι_of_coproduct_disjoint ⦃cdX = dec bcdXY.out⦄ ⦃copX = record { out = bcXY.out }⦄
-            WalkingPair.right).right_cancellation';
-    }
+mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (C : Type μ) ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ ⦃h : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → HasEnd F⦄ where
+  pub end_functor-map : {X Y : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : X ⟹ Y) → end_functor 𝒥 𝒞 $₁ f ≡ end-map f
+  end_functor-map f = refl
 
-pub from Mono use
-    inl_of_binary_coproduct_disjoint as Mono-inl_of_binary_coproduct_disjoint,
-    inr_of_binary_coproduct_disjoint as Mono-inr_of_binary_coproduct_disjoint
+  pub end_functor-obj : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → (end_functor 𝒥 𝒞).obj F ≡ end F
+  end_functor-obj F = refl
 
-pub mod IsInitial where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- If X ← Z → Y is a pullback diagram over `W`, where `W` is the
-    -- coproduct of `X` and `Y`, then `Z` is initial.
-    unfoldable pub of_binary_coproduct_disjoint_of_is_colimit_of_is_limit {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bcdXY : BinaryCoproductDisjoint 𝒞 X Y⦄
-        {c : BinaryCofan 𝒞 X Y} (hc : IsColimit c)
-        {s : PullbackCone (BinaryCofan.inl c) (BinaryCofan.inr c)} (hs : IsLimit s)
-        → IsInitial 𝒞 s.pt
-    of_binary_coproduct_disjoint_of_is_colimit_of_is_limit {X} {Y} ⦃bcdXY⦄ hc {s} hs =
-        Nonempty.some (
-          CoproductDisjoint.Nonempty-IsInitial_of_ne
-            {X = λ j. WalkingPair.cases_on {motive = λ _. C} j X Y} ⦃cdX = dec bcdXY.out⦄ hc
-            {i = WalkingPair.left} {j = WalkingPair.right} (λ h. cc only h) s hs)
+abbrev pub HasCoendᵖ {ℓ κ μ ν} :
+    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞)
+    → Ω
+HasCoendᵖ F = HasMulticoequalizerᵖ (multispan_index_coend F)
 
-    -- X ×_{X ⨿ Y} Y is initial.
-    unfoldable pub of_binary_coproduct_disjoint {κ} :
-        (𝒞 : Category {ℓ, κ} C) {X Y : C} ⦃bcdXY : BinaryCoproductDisjoint 𝒞 X Y⦄
-        ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
-        ⦃h : HasPullback ⦃𝒞 = 𝒞⦄ (coprod-inl 𝒞 {X = X} {Y = Y}) (coprod-inr 𝒞)⦄
-        → IsInitial 𝒞 (pullback ⦃𝒞 = 𝒞⦄ (coprod-inl 𝒞 {X = X} {Y = Y}) (coprod-inr 𝒞))
-    of_binary_coproduct_disjoint 𝒞 {X} {Y} ⦃bcXY⦄ =
-        let instance i𝒞 = 𝒞 in
-        let instance ibcXY = dec {P = HasColimit (Limits.pair 𝒞 X Y)} bcXY.out in
-        of_binary_coproduct_disjoint_of_is_colimit_of_is_limit
-          (colimit-is_colimit (Limits.pair 𝒞 X Y)) (pullback-is_limit (coprod-inl 𝒞) (coprod-inr 𝒞))
+-- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, this property asserts the existence of the coend of `F`.
+pub record HasCoend {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ}
+    ⦃cC : Coded C⦄ ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) : Type 0 where
+  pub out : El (HasCoendᵖ F)
 
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} ⦃bcdXY : BinaryCoproductDisjoint 𝒞 X Y⦄ where
-      -- The pullback X ×_W Y is initial, if `W` is the coproduct of `X` and `Y`.
-      unfoldable pub of_binary_coproduct_disjoint_of_is_colimit :
-          {Z : C} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} ⦃pulfg : HasPullback f g⦄
-          (hc : IsColimit (BinaryCofan.mk f g))
-          → IsInitial 𝒞 (pullback f g)
-      of_binary_coproduct_disjoint_of_is_colimit {f} {g} hc =
-          of_binary_coproduct_disjoint_of_is_colimit_of_is_limit hc (pullback-is_limit f g)
+pub mod HasCoend where
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} where
+    pub fold : (h : HasMulticoequalizer (multispan_index_coend F)) → HasCoend F
+    fold h = record { out = enc h }
 
-      -- If X ← Z → Y is a pullback diagram over `X ⨿⟨ 𝒞 ⟩ Y`, `Z` is initial.
-      unfoldable pub of_binary_coproduct_disjoint_of_is_limit :
-          ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
-          (s : PullbackCone (coprod-inl 𝒞 {X = X} {Y = Y}) (coprod-inr 𝒞)) (hs : IsLimit s)
-          → IsInitial 𝒞 s.pt
-      of_binary_coproduct_disjoint_of_is_limit ⦃bcXY⦄ s hs =
-          let instance ibcXY = dec {P = HasColimit (Limits.pair 𝒞 X Y)} bcXY.out in
-          of_binary_coproduct_disjoint_of_is_colimit_of_is_limit
-            (colimit-is_colimit (Limits.pair 𝒞 X Y)) hs
+    pub «unfold» : (h : HasCoend F) → HasMulticoequalizer (multispan_index_coend F)
+    «unfold» h = dec h.out
 
--- `C` has disjoint coproducts if every coproduct is disjoint.
-pub record CoproductsOfShapeDisjoint {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    (ι : Type μ) ⦃cι : Coded ι⦄ : Type (ℓ ⊔ μ ⊔ κ) where
-  pub coproduct_disjoint : (X : ι → C) → CoproductDisjoint 𝒞 X
+  instance abbrev pub encodes {ℓ κ μ ν} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞}
+      → Enc (HasCoend F)
+  encodes {F} = record { code = HasCoendᵖ F; enc = λ h. h.out; dec = λ h. record { out = h } }
 
-abbrev pub CoproductsOfShapeDisjointᵖ {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (ι : Type μ) ⦃cι : Coded ι⦄ → Ω
-CoproductsOfShapeDisjointᵖ 𝒞 ι = ⟪ CoproductsOfShapeDisjoint 𝒞 ι ⟫
-
-pub mod CoproductsOfShapeDisjoint {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  instance abbrev pub encodes {κ μ} :
-      {𝒞 : Category {ℓ, κ} C} {ι : Type μ} ⦃cι : Coded ι⦄ → Enc (CoproductsOfShapeDisjoint 𝒞 ι)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {κ μ} :
-      {𝒞 : Category {ℓ, κ} C} {ι : Type μ} ⦃cι : Coded ι⦄ → Mere (CoproductsOfShapeDisjoint 𝒞 ι)
+  instance pub mere {ℓ κ μ ν} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞}
+      → Mere (HasCoend F)
   mere = Root.mere λ x _ _. x
 
-  pub mk {κ μ} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      (coproduct_disjoint : (X : ι → C) → CoproductDisjoint 𝒞 X)
-      → CoproductsOfShapeDisjoint 𝒞 ι
-  mk coproduct_disjoint = record { coproduct_disjoint = coproduct_disjoint }
+pub from HasCoend use encodes as HasCoend-encodes
+pub from HasCoend use mere as HasCoend-mere
 
-pub from CoproductsOfShapeDisjoint use
-    encodes as CoproductsOfShapeDisjoint-encodes, mere as CoproductsOfShapeDisjoint-mere
+mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ where
+  mod _ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) ⦃coendF : HasCoend F⦄ where
+    -- The coend of a functor `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`.
+    unfoldable pub coend : C
+    coend = multicoequalizer (multispan_index_coend F) ⦃mulI = dec coendF.out⦄
 
-instance pub CoproductsOfShapeDisjoint-coproduct_disjoint {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-    ⦃i : CoproductsOfShapeDisjoint 𝒞 ι⦄ (X : ι → C)
-    → CoproductDisjoint 𝒞 X
-CoproductsOfShapeDisjoint-coproduct_disjoint ⦃i⦄ = i.coproduct_disjoint
+    -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, this is the inclusion `(F.obj (j ᵒᵖ₀)).obj j ⟶ coend F` for
+    -- any `j : J`.
+    unfoldable pub coend-ι : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ coend
+    unfolding coend
+    coend-ι j = Multicoequalizer.π (multispan_index_coend F) ⦃mulI = dec coendF.out⦄ j
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) where
-  abbrev pub BinaryCoproductsDisjointᵖ : Ω
-  BinaryCoproductsDisjointᵖ = CoproductsOfShapeDisjointᵖ 𝒞 WalkingPair
+    pub coend-condition : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
+        → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ coend-ι i ≡ F.obj (j ᵒᵖ₀) $₁ f ≫ coend-ι j
+    unfolding coend-ι Multicofork.π
+    coend-condition f =
+        Cowedge.condition {F = F}
+          (colimit-cocone (MultispanIndex.multispan (multispan_index_coend F))
+            ⦃colF = dec coendF.out⦄)
+          f
 
-  -- `C` has disjoint binary coproducts if every binary coproduct is disjoint.
-  abbrev pub BinaryCoproductsDisjoint : Type (ℓ ⊔ κ)
-  BinaryCoproductsDisjoint = CoproductsOfShapeDisjoint 𝒞 WalkingPair
+    pub coend-condition_assoc : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C} (h : coend ⟶⟨ 𝒞 ⟩ Z)
+        → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ coend-ι i ≫ h ≡ F.obj (j ᵒᵖ₀) $₁ f ≫ coend-ι j ≫ h
+    coend-condition_assoc f h =
+        sym (Category.assoc _ _ _)
+        ∙ Reassoc.eq-whisker' (coend-condition f) h
+        ∙ Category.assoc _ _ _
 
-pub mod BinaryCoproductsDisjoint where
-  pub mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (H : (X Y : C) → BinaryCoproductDisjoint 𝒞 X Y)
-      → BinaryCoproductsDisjoint 𝒞
-  mk {C} ⦃𝒞⦄ H = CoproductsOfShapeDisjoint.mk λ X.
-      subst (CoproductDisjoint 𝒞)
-        (fun_ext λ j.
-          elim j
-            as (λ j.
-              (elim j as (λ _. C) [
-                | WalkingPair.left ↦ X WalkingPair.left
-                | WalkingPair.right ↦ X WalkingPair.right
-              ])
-              ≡ X j) [ WalkingPair.left ↦ refl | WalkingPair.right ↦ refl ])
-        (dec (H (X WalkingPair.left) (X WalkingPair.right)).out)
+  mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃coendF : HasCoend F⦄ {X : C} {f g : coend F ⟶⟨ 𝒞 ⟩ X} where
+    pub coend-hom_ext : (h : (j : J) → coend-ι F j ≫ f ≡ coend-ι F j ≫ g) → f ≡ g
+    unfolding coend-ι
+    coend-hom_ext h =
+        Multicoequalizer.hom_ext (multispan_index_coend F) ⦃mulI = dec coendF.out⦄ f g h
 
-pub mod InitialMonoClass where
-  -- If `C` has disjoint coproducts, any morphism out of initial is mono. Note it isn't true in
-  -- general that `C` has strict initial objects, for instance consider the category of types and
-  -- partial functions.
-  pub of_coproducts_disjoint {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bcdC : BinaryCoproductsDisjoint 𝒞⦄
-      → InitialMonoClass 𝒞
-  of_coproducts_disjoint ⦃𝒞⦄ = mk λ I X hI.
-      Mono.of_BinaryCoproductDisjoint_left (𝟙⟨ 𝒞 ⟩ X) (record {
-        desc = BinaryCofan.inr;
-        fac' = λ x j.
-            in_eq
-              (elim j.as'
-                as (λ x'.
-                  (⇓ (BinaryCofan.mk (IsInitial.to hI X) (𝟙⟨ 𝒞 ⟩ X)).ι).app (Discrete.mk x')
-                    ≫ BinaryCofan.inr x
-                  ≡ (⇓ x.ι).app (Discrete.mk x')) [
-                    | WalkingPair.left ↦ IsInitial.hom_ext hI _ _
-                    | WalkingPair.right ↦ Category.id-comp _
-                  ]);
-        uniq' = λ _ x w. in_eq (sym (Category.id-comp x) ∙ w (Discrete.mk WalkingPair.right));
-      })
+    pub coend-hom_ext_iff : f ≡ g ↔ ((j : J) → coend-ι F j ≫ f ≡ coend-ι F j ≫ g)
+    coend-hom_ext_iff = (λ h. rw (← h) λ _. refl, coend-hom_ext)
+
+  mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃coendF : HasCoend F⦄ {X : C}
+      (f : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ X)
+      (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
+        → (⇓ (F $₁ g ᵒᵖ₁)).app i ≫ f i ≐ F.obj (j ᵒᵖ₀) $₁ g ≫ f j) where
+    -- Constructor for morphisms to the coend of a functor.
+    unfoldable pub coend-desc : coend F ⟶⟨ 𝒞 ⟩ X
+    unfolding coend
+    coend-desc =
+        let instance icoendF =
+          dec {P = HasColimit (MultispanIndex.multispan (multispan_index_coend F))} coendF.out in
+        Cowedge.IsColimit.desc {F = F}
+          (colimit-is_colimit (MultispanIndex.multispan (multispan_index_coend F))) f hf
+
+    pub coend-ι-desc : (j : J) → coend-ι F j ≫ coend-desc ≡ f j
+    unfolding coend-desc coend-ι Multicofork.π
+    coend-ι-desc j = Cowedge.IsColimit.π-desc {F = F} _ f hf j
+
+    pub coend-ι-desc_assoc :
+        (j : J) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → coend-ι F j ≫ coend-desc ≫ h ≡ f j ≫ h
+    coend-ι-desc_assoc j h = rw Category.assoc at (Reassoc.eq-whisker' (coend-ι-desc j) h)
+
+  mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃coendF : HasCoend F⦄ {F' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃coendF' : HasCoend F'⦄
+      (f : F ⟹ F') where
+    -- A natural transformation of functors F ⟶ F' induces a map coend F ⟶ coend F'.
+    unfoldable pub coend-map : coend F ⟶⟨ 𝒞 ⟩ coend F'
+    coend-map =
+        coend-desc (λ x. (⇓ ((⇓ f).app (record { unop = x }))).app x ≫ coend-ι F' x)
+          λ _ _ _.
+            in_eq (rw (NatTrans.naturality_app_assoc, coend-condition, NatTrans.naturality_assoc))
+
+    pub coend-ι-map :
+        (j : J) → coend-ι F j ≫ coend-map ≡ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ≫ coend-ι F' j
+    unfolding coend-map
+    coend-ι-map j =
+        coend-ι-desc {F = F} _
+          (λ a b g.
+            in_eq (rw (NatTrans.naturality_app_assoc, coend-condition, NatTrans.naturality_assoc)))
+          j
+
+    pub coend-ι-map_assoc : (j : J) {Z : C} (h : coend F' ⟶⟨ 𝒞 ⟩ Z)
+        → coend-ι F j ≫ coend-map ≫ h ≡ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ≫ coend-ι F' j ≫ h
+    coend-ι-map_assoc j h =
+        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (coend-ι-map j) h ∙ Category.assoc _ _ _
+
+  mod _ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃coendF : HasCoend F⦄ where
+    pub coend-map-comp :
+        {F' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃coendF' : HasCoend F'⦄ (f : F ⟹ F') {F'' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞}
+        ⦃coendF'' : HasCoend F''⦄ (g : F' ⟹ F'')
+        → coend-map f ≫ coend-map g ≡ coend-map (f ≫ g)
+    coend-map-comp f {F''} g = coend-hom_ext λ j. simp (coend-ι-map_assoc f j (coend-map g),
+        coend-ι-map g j, coend-ι-map (f ≫ g) j, NatTrans.comp-app f g (j ᵒᵖ₀),
+        NatTrans.comp-app ((⇓ f).app (j ᵒᵖ₀)) ((⇓ g).app (j ᵒᵖ₀)) j,
+        Category.assoc ((⇓ ((⇓ f).app (j ᵒᵖ₀))).app j) ((⇓ ((⇓ g).app (j ᵒᵖ₀))).app j)
+          (coend-ι F'' j))
+
+    pub coend-map-comp_assoc :
+        {F' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} ⦃coendF' : HasCoend F'⦄ (f : F ⟹ F') {F'' : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞}
+        ⦃coendF'' : HasCoend F''⦄ (g : F' ⟹ F'') {Z : C} (h : coend F'' ⟶⟨ 𝒞 ⟩ Z)
+        → coend-map f ≫ coend-map g ≫ h ≡ coend-map (f ≫ g) ≫ h
+    coend-map-comp_assoc f g h = rw Category.assoc at (Reassoc.eq-whisker' (coend-map-comp f g) h)
+
+    pub coend-map-id : coend-map (𝟙ᶠ F) ≡ 𝟙⟨ 𝒞 ⟩ (coend F)
+    coend-map-id = coend-hom_ext λ j. simp (coend-ι-map (𝟙ᶠ F) j, NatTrans.id-app F (j ᵒᵖ₀),
+        NatTrans.id-app (F.obj (j ᵒᵖ₀)) j, Category.id-comp (coend-ι F j),
+        Category.comp-id (coend-ι F j))
+
+-- If all bifunctors `𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞` have a coend, then the construction
+-- `λ F. coend F` defines a functor `(𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞) ⥤ 𝒞`.
+abbrev pub coend_functor {ℓ κ μ ν} :
+    {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J) {C : Type μ} ⦃cC : Coded C⦄
+    (𝒞 : Category {μ, ν} C) ⦃h : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → HasCoend ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ F⦄
+    → (𝒥 ᵒᵖᶜ ⥤ᶜ 𝒥 ⥤ᶜ 𝒞) ⥤ 𝒞
+coend_functor 𝒥 𝒞 =
+    let instance i𝒥 = 𝒥 in
+    let instance i𝒞 = 𝒞 in
+    record {
+      obj = λ F. coend F;
+      map = λ _ _ f. coend-map f;
+      map_id' = unfold law in λ _. in_eq coend-map-id;
+      map_comp' = unfold law in λ _ _ _ _ _. in_eq (simp coend-map-comp);
+    }
+
+mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (C : Type μ) ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {μ, ν} C⦄ ⦃h : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → HasCoend F⦄ where
+  pub coend_functor-map : {X Y : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : X ⟹ Y) → coend_functor 𝒥 𝒞 $₁ f ≡ coend-map f
+  coend_functor-map f = refl
+
+  pub coend_functor-obj : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → (coend_functor 𝒥 𝒞).obj F ≡ coend F
+  coend_functor-obj F = refl
+
+-- ── rulesets
+pub ruleset simps = (end-lift-π, end-map-π, end-map-id, end-map-π_assoc, end-map-comp, coend-ι-desc,
+    coend-ι-map, coend-map-id, coend-ι-map_assoc, coend-map-comp, Wedge.ext_hom-hom,
+    end-lift-π_assoc, Cowedge.IsColimit.π-desc, Cowedge.ext_inv-hom, Wedge.mk-ι,
+    coend-map-comp_assoc, Wedge.ext_inv-hom, Cowedge.mk-π, Wedge.IsLimit.lift-ι,
+    Wedge.IsLimit.lift-ι_assoc, end-map-comp_assoc, Cowedge.IsColimit.π-desc_assoc,
+    coend-ι-desc_assoc, Cowedge.ext_hom-hom)

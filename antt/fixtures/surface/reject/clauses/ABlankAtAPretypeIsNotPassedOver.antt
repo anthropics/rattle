@@ -1,38 +1,39 @@
 -- expect: reject [NotStructural] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An argument at a pretype is not bound again by a node, so the call's text there counts (matches §11.2a, §15.2).
+-- The empty `elim` on `z` is a recursion node, since a face of `sq` is a recursive field, and it reads the call at `b`. With `next` unfolded `f` is refused, so here too (matches §11.2a).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data V : Type 0 where
+  w : ℕ → V
 
-data D : ℕ → Type 0 where
-  c0 : (m : ℕ) → D m
-  c : (m : ℕ) → D m → D m
+data W : V → Type 0 where
+  mk : (v : V) → W v
 
-data V (n : ℕ) : Type 0 where
-  w : D n → V n
+data H : Type 0 where
+  pt : H
+  other : H
+  loop : (i : 𝕀) → H [ i = 0 ↦ other | i = 1 ↦ other ]
 
-data WV {n : ℕ} : V n → Type 0 where
-  wv : (v : V n) → WV v
+abbrev k : H → ℕ
+k pt = zero
+k other = suc zero
+k (loop i) = suc zero
 
-abbrev sel : B → ℕ → ℕ → ℕ
-sel tt x z = x
-sel ff x z = x
+data T (b : ℕ) : ℕ → Type 0 where
+  t : T b zero
+  sq : (x y : T b zero) (i : 𝕀) → T b zero [ i = 0 ↦ x | i = 1 ↦ y ]
 
-data PL : ((i : 𝕀) → ℕ [ ]) → Type 0 where
-  pl : (l : (i : 𝕀) → ℕ [ ]) → PL l
+abbrev mkT : (b : ℕ) → T b zero
+mkT b = t
 
 next : ℕ → ℕ
 next n = suc n
 
-abbrev f : B → (n : ℕ) → B → {v : V n} → WV v → {l : (i : 𝕀) → ℕ} → PL (λ i. l i) → ℕ
-f ff n y u q = zero
-f tt n y {v = w (c0 m)} u q = zero
-f tt zero tt {v = w (c m r)} u q = zero
-f tt (suc n) y {v = w (c m r)} u {l} q = suc (f tt (suc n) y (wv (w r)) (pl (λ i. sel y (l i) (next zero))))
-f tt n ff {v = w (c m r)} u q = zero
+abbrev f : {v : V} → W v → (x : H) → {b : ℕ} → T b (k x) → ℕ
+f {v = w zero} u pt z = zero
+f {v = w (suc n)} u pt {b} z = suc (f (mk (w n)) pt (mkT (next b)))
+f u other z = elim z [ ]
+f u (loop i) z = elim z [ ]

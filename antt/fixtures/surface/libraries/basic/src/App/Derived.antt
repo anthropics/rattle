@@ -1,15 +1,10 @@
--- expect: accept
+-- expect: reject [Scope] leak
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module App.Derived: what antt derives for another module's data type (s6 §6.7), named here and found by `hlevel`, from source and from
--- that module's checked artifact alike.
-from basic.Data.Nat use ℕ, ℕ-isSet
+-- Module App.Hidden: a `private` declaration of an imported module is not exported, qualified
+-- or not (docs/packaging.md §1.2).
+use basic.Data.Nat
+from basic.Data.Nat use ℕ
 
-abbrev nset : Prim.IsSet ℕ
-nset = ℕ-isSet
-
-named : Prim.IsSet ℕ
-named = ℕ.set_by_fields
-
-found : Prim.IsSet (ℕ × ℕ)
-found = hlevel
+abbrev leak : ℕ
+leak = Nat.step Nat.two

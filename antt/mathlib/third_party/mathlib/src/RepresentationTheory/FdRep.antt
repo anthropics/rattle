@@ -1,706 +1,274 @@
--- Copyright (c) 2022 Kim Morrison. All rights reserved.
+-- Copyright (c) 2025 Sophie Morel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Sophie Morel
 -- Modified by Anthropic, 2026-12-13
 --
--- # `FdRep k G` is the category of finite-dimensional `k`-linear representations of `G`.
+-- # Applications of Maschke's theorem
 --
--- If `V : FdRep k G`, its underlying type comes equipped with a `k`-module structure and is
--- finite-dimensional over `k`. Also `FdRep.ρ V` gives the homomorphism `G →* (V →ₗ⟨ k ⟩ V)`.
+-- This proves some properties of representations that follow from Maschke's
+-- theorem.
 --
--- Conversely, given a homomorphism `ρ : G →* (V →ₗ⟨ k ⟩ V)`,
--- you can construct the bundled representation as `Rep.of ρ`.
+-- We prove that, if `G` is a finite group whose order is invertible in a field `k`,
+-- then every object of `Rep k G` (resp. `FdRep k G`) is injective and projective.
 --
--- We prove Schur's Lemma: the dimension of the `Hom`-space between two irreducible representation
--- is `0` if they are not isomorphic, and `1` if they are.
--- This is the content of `FdRep.finrank-hom-Simple-Simple`
---
--- We verify that `FdRep k G` is a `k`-linear monoidal category, and rigid when `G` is a group.
---
--- `FdRep k G` has all finite limits.
---
--- ## Implementation notes
---
--- We define `FdRep R G` for any ring `R` and monoid `G`,
--- as the category of finitely generated `R`-linear representations of `G`.
---
--- The main case of interest is when `R ≡ k` is a field and `G` is a group,
--- and this is reflected in the documentation.
+-- We also give two simpleness criteria for an object `V` of `FdRep k G`, when `k` is
+-- an algebraically closed field in which the order of `G` is invertible:
+-- * `FdRep.Simple-iff_end_is_rank-one`: `V` is simple if and only if `V ⟶ V` is a `k`-vector space
+--   of dimension `1`.
+-- * `FdRep.Simple-iff_char_is_norm-one`: when `k` is characteristic zero, `V` is simple if and only
+--   if `∑ (λ (g : G). FdRep.character V g * FdRep.character V (g ⁻¹)) ≡ Fintype.card G`.
 
-from mathlib.Algebra.Category.FgModuleCat.Basic use
-    FgModuleCat, FgModuleCat-finite_hom, FgModuleCat-is_monoidal_module_cat_is_fg, FgModuleCatᶜ
-use mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat
-from mathlib.Algebra.Category.FgModuleCat.Colimits use
-    FgModuleCat-has_finite_colimits, FgModuleCat-preserves_finite_colimits_module_cat
-from mathlib.Algebra.Category.FgModuleCat.Limits use
-    FgModuleCat-has_finite_limits, FgModuleCat-has_limits_of_shape,
-    FgModuleCat-preserves_finite_limits_module_cat
+from mathlib.Algebra.Category.FgModuleCat.Abelian use FgModuleCat-abelian
+from mathlib.Algebra.Category.FgModuleCat.Limits use FgModuleCat-has_limits_of_shape
 from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group,
-    ModuleCat-is_module, ModuleCat-linear, ↟◌, ↥ᴹ◌
-from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-    concrete_category as ModuleCat-concrete_category,
-    concrete_category-coe as ModuleCat-concrete_category-coe
-from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic use ModuleCat-monoidal_category
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use fun_like-coe as LinearMap-fun_like-coe
-from mathlib.Algebra.Module.Projective use Module-Projective-of_free
-use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Action.Basic use
-    Action, Action-category, Action-coded, Action-has_forget_to_v, Actionᶜ
+    ModuleCat-carrier-coded, ModuleCat-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
+    ModuleCat-linear, ModuleCat-module_category, ModuleCat-preadditive
+use mathlib.Algebra.Category.ModuleCat.Projective.IsProjective
+from mathlib.Algebra.GroupWithZero.Invertible use
+    inv-mul_cancel_of_Invertible, invertible_of_nonzero
+from mathlib.Algebra.Homology.ShortComplex.Exact use
+    Functor-preserves_epimorphisms, Functor-preserves_monomorphisms
+from mathlib.Algebra.Homology.ShortComplex.PreservesHomology use Functor-preserves_homology_of_exact
+from mathlib.Algebra.MonoidAlgebra.Defs use MonoidAlgebra-coded, MonoidAlgebra-ring
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Base.Codes use Bool-coded, V⁰-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+from mathlib.CategoryTheory.Abelian.Basic use
+    Abelian-has_cokernels, Abelian-has_zero_object, Abelian-to_is_normal_mono_category
+from mathlib.CategoryTheory.Action.Basic use Action-category, Action-coded
 from mathlib.CategoryTheory.Action.Limits use
-    Action-has_limits_of_shape, Action-has_zero_morphisms, Action-linear, Action-preadditive
-from mathlib.CategoryTheory.Action.Monoidal use Action-monoidal_category
-from mathlib.CategoryTheory.Adjunction.Basic use
-    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Adjunction.Limits use
-    Functor-preserves_colimits_of_size, Functor-preserves_limits_of_size
-from mathlib.CategoryTheory.ConcreteCategory.Forget use
-    HasForget₂, ObjectProperty-FullSubcategory-has_forget₂, forget₂_faithful, forget₂⟨◌⟩, forget⟨◌⟩
-use mathlib.CategoryTheory.Conj.Iso
-from mathlib.CategoryTheory.Endomorphism use End-coded, End-has_mul, End-monoid
+    Action-abelian, Action-has_limits_of_shape, Action-has_zero_hom, Action-has_zero_morphisms,
+    Action-linear, Action-preadditive
+use mathlib.CategoryTheory.Balanced.IsIso
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
+from mathlib.CategoryTheory.FinCategory.Basic use fin_category_discrete_of_fintype
+use mathlib.CategoryTheory.Iso.Iso
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesColimits-preserves_finite_colimits, PreservesFiniteColimits, PreservesFiniteLimits,
-    PreservesLimits-preserves_finite_limits, comp_preserves_finite_colimits,
-    comp_preserves_finite_limits
+    PreservesFiniteLimits-preserves_finite_limits
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero use
+    Functor-preserves_zero_morphisms_of_preserves_terminal_object
 from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+    HasEqualizer-of, WalkingParallelPair-coded, equalizer-ι_mono, walking_parallel_pair_hom_category
 from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use WalkingParallelPair-fin_category
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernels, has_kernels_of_has_equalizers
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasCokernels-has_colimit, HasKernels-has_limit
+from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
+    regular_mono_category_of_normal_mono_category
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    strong_mono_category_of_regular_mono_category
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use balanced_of_strong_mono_category
+use mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero
 from mathlib.CategoryTheory.Linear.Basic use Linear-full_subcategory, Linear-hom_module
-from mathlib.CategoryTheory.Monoidal.Category use ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌
-from mathlib.CategoryTheory.Monoidal.Subcategory use
-    ObjectProperty-IsMonoidal-to_tensor_le, ObjectProperty-full_monoidal_subcategory
-from mathlib.CategoryTheory.Preadditive.Schur use finrank-hom-Simple-Simple
-from mathlib.CategoryTheory.Simple use Simple
-use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.CategoryTheory.Linear.Basic.Linear
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+use mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory
+from mathlib.CategoryTheory.Preadditive.Projective.Basic use Projective
+from mathlib.CategoryTheory.Preadditive.Schur use finrank_endomorphism_Simple-eq-one
+from mathlib.CategoryTheory.Simple use Simple, Simple-encodes
+use mathlib.CategoryTheory.Simple.Simple
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
 from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
-from mathlib.Instances.Parts.Limits use basics, class_codes, direct_sums, module_categories
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.Contraction use dual_tensor_hom, dual_tensor_hom_equiv
 from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use
-    FiniteDimensional, FiniteDimensional-finite_dimensional_self
-use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
-from mathlib.LinearAlgebra.FreeModule.Finite.Matrix use Module-Finite-linear_map
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.LinearAlgebra.FiniteDimensional.Basic use finrank-eq-one_iff_of_nonzero'
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+from mathlib.Logic.Small.Defs use small_self
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul_comm_class, CommMonoid-to_monoid,
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_semiring, Distrib-to_add, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid,
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Group, Group-to_div_inv_monoid, LinearMap-add_comm_group, LinearMap-add_comm_monoid,
-    LinearMap-coded, LinearMap-fun_like, LinearMap-has_add, LinearMap-has_module, Module,
-    Module-End-has_mul, Module-End-semiring, Module-Finite-encodes, Module-to_distrib_mul_action,
-    Monoid, Monoid-to_mul_one_class, MonoidHom-fun_like-coe,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MulOne-to_mul, MulOneClass-to_mul_one,
-    MulZeroOneClass-to_mul_one_class, NonAssocSemiring-to_mul_zero_one_class, Ring,
-    Ring-to_add_comm_group, Ring-to_semiring, RingEquiv-coded, RingEquiv-equiv_like,
-    RingEquiv-ring_equiv_class, RingEquivClass-to_ring_hom_class, RingHom-fun_like-coe,
-    RingHomClass-to_monoid_with_zero_hom_class, RingHomInvPair-ids, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, TensorProduct-add_comm_monoid, TensorProduct-coded,
-    TensorProduct-has_module, distrib_of_semiring, mul_zero_one_class_of_semiring,
-    smul_comm_class_self, ◌→*◌, ◌→ₗ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌, ◌⊗⟨◌⟩◌
-from mathlib.Prelude.Base use Coded, Nonemptyᵖ, in_all, in_eq, in_refl, refl, ⇓, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use EquivLike-to_fun_like, ifᶜ◌then◌else◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_nat_cast, AddZero-to_zero, AddZeroClass-to_add_zero, CharZero,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
+    GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
+    InvOneClass-to_one, Module-to_distrib_mul_action, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, Nat-has_lt,
+    One-nonempty, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid, SubNegMonoid-to_add_monoid,
+    distrib_of_semiring, inv-mul-eq-one₀ᵖ, is_domain_of_semifield, mul_zero_class_of_semiring,
+    smul-zero, ℕ↑, ∑◌
+from mathlib.Prelude.Base use
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
+    Zero-coded, ap, logic, obtain, sym, via, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded,
+    Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ↔-false, ↔_mp, ↔_mpr, ∃_encodes, ∥∥₁_mere, ∨_encodes,
+    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, ◌*◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≡◌
+from mathlib.Prelude.Basic use Finite, Finite-of_fintype, Fintype, PEmpty-coded, ite-eq_left
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, ConcreteCategory-of_hom,
-    FullSubcategoryᶜ, Functor-IsEquivalence-faithful, Functor-IsEquivalence-full,
+    Category-to_category_struct, Discrete-coded, Epi-mere, HasZeroMorphisms-zero, IsIso-mere,
     ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
-    ObjectProperty-FullSubcategory-has_zero_morphisms, ObjectProperty-faithful_ι,
-    ObjectProperty-full_ι, Preadditive-full_subcategory, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, Preadditive-semiring_end, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, types, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≅⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌
-from mathlib.RepresentationTheory.Basic use Representation
+    ObjectProperty-FullSubcategory-has_zero_morphisms, Preadditive-full_subcategory,
+    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms,
+    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, comp-zero, discrete_category,
+    epi_comp, has_limit_of_has_limits_of_shape, is_iso_zero_iff_source-target-IsZero, 𝟙ᶜ, ⌜◌⌝, ◌≫◌,
+    ◌⟶◌
+from mathlib.RepresentationTheory.FdRep use
+    FdRep, FdRep-faithful_rep_forget₂, FdRep-finite_dimensional_hom, FdRep-full_rep_forget₂,
+    FdRep-has_forget₂, FdRep-has_kernels, FdRep-preserves_finite_colimits_rep_forget₂,
+    FdRep-preserves_finite_limits_rep_forget₂, FdRepᶜ
+from mathlib.RepresentationTheory.Maschke use MonoidAlgebra-Submodule-is_semisimple_module
 from mathlib.RepresentationTheory.Rep.Basic use
-    Rep, Rep-V, Rep-V-coded, Rep-add_comm_group_hom, Rep-category, Rep-coded, Rep-concrete_category,
-    Rep-h_v1, Rep-h_v2, Rep-is_equivalence_action_to_rep, Rep-module_hom, Rep-ρ, Repᶜ, ↥ᴿ◌
-use mathlib.RepresentationTheory.Rep.Basic.Rep
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
+    Rep, Rep-V-coded, Rep-category, Rep-coded, Rep-has_zero_object, Rep-preadditive, Repᶜ
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
 from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
-
-mod Action where
-  pub from mathlib.CategoryTheory.Action.Basic.Action use
-      HomSubtype, category, coded, concrete_category, forget, has_forget_to_v, hom_fun_like,
-      inv-hom-hom_assoc
-  pub from mathlib.CategoryTheory.Action.Limits.Action use forget₂_additive, forget₂_linear
-  unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action use mk_iso
-
-  pub mod Functor where
-    pub from mathlib.CategoryTheory.Action.Limits.Action.Functor use
-        preserves_finite_colimits_map_action, preserves_finite_limits_map_action
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use comm
-
+from mathlib.SetTheory.Cardinal.Finite use Nat-ne_zero_card
+from mathlib.Solve.Omega use nat_arith
+mod Equivalence where
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.Equivalence use map-Injective_iff
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.Equivalence use map-Projective_iff
+pub mod FdRep where
+  pub from mathlib.RepresentationTheory.Character.FdRep use
+      char_orthonormal, character, scalar-product-char-eq-finrank_equivariant
+  pub from mathlib.RepresentationTheory.FdRep.FdRep use has_forget₂
 mod Functor where
-  pub from mathlib.CategoryTheory.Action.Basic.Functor use
-      faithful_action_map_action, full_action_map_action, map_action
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, map-Injective
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  unfoldable pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use map_linear_map
-  unfoldable pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use map_add_hom
-
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use comp
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use comp
-
-mod InducedCategory where
-  pub from mathlib.CategoryTheory.Endomorphism.InducedCategory use end_equiv'
-  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use hom_mk, hom_mk'
-  unfoldable pub from mathlib.CategoryTheory.Endomorphism.InducedCategory use end_equiv
-  unfoldable pub from mathlib.CategoryTheory.Preadditive.Basic.InducedCategory use hom_add_equiv
-
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use conj
-  unfoldable pub from mathlib.Algebra.Category.FgModuleCat.Basic.LinearEquiv use
-      to_fg_module_cat_iso
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_injective, of_left_inverse, of_top
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, fun_like
-  unfoldable pub from mathlib.Algebra.Category.FgModuleCat.Basic.LinearMap use cast_to_fg_module_cat
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.Functor use Injective-of_map-Injective
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.Functor use
+      Projective-of_map-Projective
 
 mod Module where
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
-  pub from mathlib.LinearAlgebra.Dual.Defs.Module use Dual
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos_iff_exists_ne-zero
 
-  pub mod Finite where
-    pub from mathlib.LinearAlgebra.FreeModule.Finite.Matrix.Module.Finite use linear_map
-    pub from mathlib.RingTheory.TensorProduct.Finite.Module.Finite use tensor_product
+  pub mod Injective where
+    pub from mathlib.Algebra.Category.ModuleCat.Injective.Module.Injective use iff_Injective_object
+    pub from mathlib.RingTheory.SimpleModule.InjectiveProjective.Module.Injective use
+        of_IsSemisimpleRing
 
-mod ModuleCat where
-  pub from mathlib.Algebra.Category.FgModuleCat.Basic.ModuleCat use is_fg
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      carrier_coded, concrete_category, hom_coded, hom_ext_iff, module_category, of
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      carrier-unwrap, carrier-wrap, end_ring_equiv, end_ring_equiv-cast
+  pub mod Projective where
+    pub from mathlib.RingTheory.SimpleModule.InjectiveProjective.Module.Projective use
+        of_IsSemisimpleRing
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast_inj
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card, card-eq-Fintype-card
 
-pub mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, of_class
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero
+  pub from mathlib.Core.Data.NeZero.NeZero use ne
 
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
-        concrete_category
-    pub from mathlib.CategoryTheory.ConcreteCategory.Forget.ObjectProperty.FullSubcategory use
-        has_forget₂
+pub mod Rep where
+  pub from mathlib.RepresentationTheory.Rep.Iso.Rep use equivalence_module_monoid_algebra
 
-mod Representation where
-  pub from mathlib.RepresentationTheory.Basic.Representation use dual, dual_tensor_hom_comm, lin_hom
-  pub from mathlib.RepresentationTheory.Intertwining.Representation use IntertwiningMap
+pub mod Rep where
+  -- If `G` is finite and its order is nonzero in the field `k`, then every object of
+  -- `Rep k G` is injective.
+  instance pub injective {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃finG : Finite G⦄
+      ⦃gG : Group G⦄ ⦃nzG : NeZero (ℕ↑ {R = k} (Nat.card G))⦄ (V : Rep {ℓ, ℓ, κ} k G)
+      → CategoryTheory.Injective (Repᶜ k G) V
+  injective V =
+      let instance code₁ = (equivalence_module_monoid_algebra.functor.obj V).carrier.coded in
+      (Equivalence.map-Injective_iff equivalence_module_monoid_algebra V).0 (
+        (Module.Injective.iff_Injective_object _ _ ⦃gM = _⦄ ⦃modRM = _⦄).0
+          (Module.Injective.of_IsSemisimpleRing _ _ ⦃gM = _⦄ ⦃modRM = _⦄))
 
-  pub mod IntertwiningMap where
-    pub from mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap use
-        is_intertwining'
+  -- If `G` is finite and its order is nonzero in the field `k`, then every object of
+  -- `Rep k G` is projective.
+  instance pub projective {ℓ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃finG : Finite G⦄
+      ⦃gG : Group G⦄ ⦃nzG : NeZero (ℕ↑ {R = k} (Nat.card G))⦄ (V : Rep {ℓ, ℓ, ℓ} k G)
+      → Projective (Repᶜ k G) V
+  projective V = (Equivalence.map-Projective_iff equivalence_module_monoid_algebra V).0 (
+      (IsProjective.iff_Projective _
+          ⦃cP = (equivalence_module_monoid_algebra.functor.obj V).carrier.coded⦄
+          ⦃gP = (equivalence_module_monoid_algebra.functor.obj V).is_add_comm_group⦄
+          ⦃modRP = (equivalence_module_monoid_algebra.functor.obj V).is_module⦄).0
+        (Module.Projective.of_IsSemisimpleRing _ _
+          ⦃cM = (equivalence_module_monoid_algebra.functor.obj V).carrier.coded⦄
+          ⦃gM = (equivalence_module_monoid_algebra.functor.obj V).is_add_comm_group⦄
+          ⦃modRM = (equivalence_module_monoid_algebra.functor.obj V).is_module⦄))
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use concrete_category, fun_like-coe
-
-mod Root where
-  pub from mathlib.CategoryTheory.Preadditive.Schur use finrank-hom-Simple-Simple
-
--- The category of finitely generated `R`-linear representations of a monoid `G`.
---
--- Note that `R` can be any ring,
--- but the main case of interest is when `R ≡ k` is a field and `G` is a group.
-abbrev pub FdRep {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) ⦃rR : Ring R⦄ ⦃mG : Monoid G⦄ → Type ((ℓ + 1) ⊔ κ)
-FdRep R G = Action (FullSubcategoryᶜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ (ModuleCat.is_fg {ℓ, ℓ} R)) G
-
-abbrev pub FdRepᶜ {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rR : Ring R⦄ ⦃mG : Monoid G⦄
-    → Category {(ℓ + 1) ⊔ κ, ℓ} (FdRep R G)
-FdRepᶜ R G = Actionᶜ (FgModuleCatᶜ {ℓ, ℓ} R) G
-
-pub mod FdRep where
-  abbrev pub coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : Ring R⦄ ⦃mG : Monoid G⦄
-      → Coded (FdRep R G)
-  coded = Action.coded
-
-  -- All hom spaces are finite dimensional.
-  instance pub finite_dimensional_hom {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃fk : Field k⦄ ⦃mG : Monoid G⦄
-      (V W : FdRep k G)
-      → FiniteDimensional k (V ⟶⟨ FdRepᶜ k G ⟩ W)
-  unfolding AddMonoidHom.mk' DFunLike.coe Functor.map_add_hom Functor.map_linear_map
-  finite_dimensional_hom {k} {G} V W =
-      let c = ObjectProperty.FullSubcategory.concrete_category (ModuleCat.is_fg {ℓ, ℓ} k) in
-      let s =
-        Action.has_forget_to_v {ℓ + 1, ℓ, κ, ℓ, ℓ} (FgModuleCat {ℓ, ℓ} k) G {CV = λ X. ↥ᴹ X.obj}
-          ⦃conVFV = c⦄ in
-      let F = forget₂⟨ s ⟩ in
-      FiniteDimensional.of_Injective
-        (Functor.map_linear_map k F
-          ⦃linRF = Action.forget₂_linear {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ k ⟩ ↥ᴹ Y.obj}
-            {CV = λ X. ↥ᴹ X.obj} ⦃conVFV = c⦄⦄
-          ⦃addF = Action.forget₂_additive {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ k ⟩ ↥ᴹ Y.obj}
-            {CV = λ X. ↥ᴹ X.obj} ⦃conVFV = c⦄⦄
-          {X = V} {Y = W})
-        (Functor.map-Injective F
-          ⦃faiF = forget₂_faithful ⦃flFC = _⦄ ⦃conCFC = _⦄ ⦃conDFD = _⦄ ⦃forCD = s⦄⦄)
-
-  -- The monoid homomorphism corresponding to the action of `G` onto `V : FdRep R G`.
-  unfoldable pub ρ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄ (V : FdRep R G)
-      → G →* FgModuleCat.Carrier V.V' →ₗ⟨ R ⟩ FgModuleCat.Carrier V.V'
-  ρ {R} V = MonoidHom.comp (RingEquiv.to_monoid_hom (ModuleCat.end_ring_equiv V.V'.obj)) (
-      MonoidHom.comp
-        (MulEquiv.to_monoid_hom
-          (InducedCategory.end_equiv' ⌜ ModuleCat {ℓ, ℓ} R ⌝ {F = λ a. a.obj}))
-        V.ρ)
-
-  pub end_ring_equiv_symm_comp-ρ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
-      (V : FdRep R G)
-      → MonoidHom.comp
-          (MonoidHom.of_class (RingEquiv.symm (ModuleCat.end_ring_equiv V.V'.obj)))
-          (ρ V)
-        ≡ MonoidHom.comp (MulEquiv.to_monoid_hom (InducedCategory.end_equiv' ⌜ ModuleCat R ⌝)) V.ρ
-  unfolding DFunLike.coe ρ ModuleCat.end_ring_equiv ModuleCat.end_ring_equiv-cast MulEquiv.symm
-      MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom
-  end_ring_equiv_symm_comp-ρ V = refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
-      ⦃mG : Monoid G⦄ where
-    pub end_ring_equiv-comp-ρ : (V : FdRep R G)
-        → MonoidHom.comp (MonoidHom.of_class (ModuleCat.end_ring_equiv V.V'.obj)) (
-            MonoidHom.comp
-              (MulEquiv.to_monoid_hom (InducedCategory.end_equiv' ⌜ ModuleCat R ⌝))
-              V.ρ)
-          ≡ ρ V
-    unfolding DFunLike.coe ρ MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-    end_ring_equiv-comp-ρ V = refl
-
-    pub hom-hom_action_ρ :
-        (V : FdRep R G) (g : G) → ModuleCat.Hom.hom (⇓ (⇓ (⟦ V.ρ ⟧ g).as_hom).hom) ≡ ⟦ ρ V ⟧ g
-    unfolding DFunLike.coe Equiv.trans ρ InducedCategory.end_equiv ModuleCat.end_ring_equiv
-        MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-    hom-hom_action_ρ V g = refl
-
-    -- The underlying `LinearEquiv` of an isomorphism of representations.
-    unfoldable pub iso_to_linear_equiv : {V W : FdRep R G} (i : V ≅⟨ FdRepᶜ R G ⟩ W)
-        → FgModuleCat.Carrier V.V' ≃ₗ⟨ R ⟩ FgModuleCat.Carrier W.V'
-    iso_to_linear_equiv i = FgModuleCat.iso_to_linear_equiv (
-        Functor.map_iso
-          (Action.forget (FullSubcategoryᶜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ (ModuleCat.is_fg {ℓ, ℓ} R)) G) i)
-
-  pub Iso-conj-ρ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
-      {V W : FdRep R G} (i : V ≅⟨ FdRepᶜ R G ⟩ W) (g : G)
-      → ⟦ ρ W ⟧ g ≡ ⟦ LinearEquiv.conj (iso_to_linear_equiv i) ⟧ (⟦ ρ V ⟧ g)
-  unfolding DFunLike.coe Equiv.trans iso_to_linear_equiv ρ InducedCategory.end_equiv
-      ModuleCat.end_ring_equiv MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-  Iso-conj-ρ {R} {G} {V} i g =
-      rw (← FgModuleCat.Iso.conj-hom-eq-conj R (Functor.map_iso (Action.forget _ G) i) (⟦ V.ρ ⟧ g))
-        (simp (Iso.conj_apply_as_hom, ← ModuleCat.hom_ext_iff)
-          (grind only (Action.Hom.comm (⇓ i.hom) g, Action.inv-hom-hom_assoc i)))
-
-pub from FdRep use finite_dimensional_hom as FdRep-finite_dimensional_hom
-
-pub mod MonoidHom where
-  unfoldable abbrev pub cast_rep_to_module_cat_end {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
-      (x : Representation α₁ α₂ α₃)
-      → α₂ →* ↥ᴹ (ModuleCat.of α₁ α₃) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ α₃)
-  unfolding ModuleCat-carrier
-  cast_rep_to_module_cat_end x = x
+pub from Rep use injective as Rep-injective, projective as Rep-projective
 
 pub mod FdRep where
-  -- Lift an unbundled representation to `FdRep`.
-  abbrev pub of {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄ {V : Type ℓ}
-      ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃finRV : Module.Finite R V⦄
-      (ρ : Representation R G V)
-      → FdRep R G
-  of {R} {V} ρ = record {
-    V' = FgModuleCat.of R V;
-    ρ =
-        MonoidHom.comp
-          (MulEquiv.to_monoid_hom (MulEquiv.symm
-              (InducedCategory.end_equiv' ⌜ ModuleCat {ℓ, ℓ} R ⌝ {F = λ a. a.obj})))
-          (MonoidHom.comp
-            (RingEquiv.to_monoid_hom (RingEquiv.symm (ModuleCat.end_ring_equiv (ModuleCat.of R V))))
-            (MonoidHom.cast_rep_to_module_cat_end ρ));
-  }
+  -- If `G` is finite and its order is nonzero in the field `k`, then every object of
+  -- `FdRep k G` is injective.
+  instance pub injective {ℓ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃finG : Finite G⦄
+      ⦃gG : Group G⦄ ⦃nzG : NeZero (ℕ↑ {R = k} (Nat.card G))⦄ (V : FdRep k G)
+      → CategoryTheory.Injective (FdRepᶜ k G) V
+  injective V = Functor.Injective-of_map-Injective forget₂⟨ has_forget₂ ⟩ (Rep.injective _)
 
-  pub of_ρ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-      ⦃finRV : Module.Finite R V⦄ (ρ : Representation R G V)
-      → (of ρ).ρ
-        ≡ MonoidHom.comp
-            (MulEquiv.to_monoid_hom (MulEquiv.symm (InducedCategory.end_equiv' ⌜ ModuleCat R ⌝)))
-            (MonoidHom.comp
-              (RingEquiv.to_monoid_hom (RingEquiv.symm (ModuleCat.end_ring_equiv
-                  (ModuleCat.of R V))))
-              (MonoidHom.cast_rep_to_module_cat_end ρ))
-  of_ρ ρ = refl
+  -- If `G` is finite and its order is nonzero in the field `k`, then every object of
+  -- `FdRep k G` is projective.
+  instance pub projective {ℓ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃finG : Finite G⦄
+      ⦃gG : Group G⦄ ⦃nzG : NeZero (ℕ↑ {R = k} (Nat.card G))⦄ (V : FdRep k G)
+      → Projective (FdRepᶜ k G) V
+  projective V = Functor.Projective-of_map-Projective forget₂⟨ has_forget₂ ⟩ (Rep.projective _)
 
-  unfoldable abbrev pub of_ρ'-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄
-      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
-      ⦃finα₁α₃ : Module.Finite α₁ α₃⦄ {a : α₂ →* α₃ →ₗ⟨ α₁ ⟩ α₃} (x : α₂ →* α₃ →ₗ⟨ α₁ ⟩ α₃)
-      → α₂ →* FgModuleCat.Carrier (of a).V' →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier (of a).V'
-  unfolding ModuleCat-carrier
-  of_ρ'-cast x = x
+  -- If `G` is finite and its order is nonzero in an algebraically closed field `k`,
+  -- then an object of `FdRep k G` is simple if and only if its space of endomorphisms is
+  -- a `k`-vector space of dimension `1`.
+  pub Simple-iff_end_is_rank-one {ℓ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃finG : Finite G⦄
+      ⦃gG : Group G⦄ ⦃ack : IsAlgClosed k⦄ ⦃nzG : NeZero (ℕ↑ {R = k} (Nat.card G))⦄ (V : FdRep k G)
+      → Simple (FdRepᶜ k G) V ↔ finrank k (V ⟶ V) ≡ 1
+  Simple-iff_end_is_rank-one {k} V = (λ h. finrank_endomorphism_Simple-eq-one k V ⦃simX = h⦄,
+      λ h. Simple.mk λ W f hf.
+        (λ hi habs.
+            let z = (is_iso_zero_iff_source-target-IsZero W V).0 (rw habs at hi) in
+            obtain
+              ((Module.finrank-pos_iff_exists_ne-zero {R = k} {M = V ⟶ V}).0
+                (rw h (omega nat_arith)))
+              λ g hg. hg (IsZero.eq-zero_of_src z.1 g),
+          λ hne.
+            let φ = CategoryTheory.Injective.factor_thru (𝟙ᶜ W) f ⦃monof = hf⦄ in
+            let e1 : f ≫ φ ≡ 𝟙ᶜ W =
+              CategoryTheory.Injective.comp-factor_thru (𝟙ᶜ W) f ⦃monof = hf⦄ in
+            let nz : φ ≫ f ≢ 𝟘 = λ habs. hne (
+              sym (Category.id-comp f)
+              ∙ ap (λ x. x ≫ f) (sym e1)
+              ∙ Category.assoc f φ f
+              ∙ ap (λ x. f ≫ x) habs
+              ∙ comp-zero) in
+            obtain ((finrank-eq-one_iff_of_nonzero' (φ ≫ f) nz).0 h (𝟙ᶜ V)) λ c hc.
+              IsIso.of_Mono_of_Epi f ⦃monof = hf⦄
+                ⦃epif = Preadditive.Epi-of_cancel_zero f λ R g hg.
+                  sym (Category.id-comp g)
+                  ∙ ap (λ x. x ≫ g) (sym hc)
+                  ∙ Linear.smul-comp _ _ _ c (φ ≫ f) g
+                  ∙ ap (λ x. c • x) (Category.assoc φ f g ∙ ap (λ x. φ ≫ x) hg ∙ comp-zero)
+                  ∙ smul-zero c⦄))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
-      ⦃mG : Monoid G⦄ where
-    -- This lemma is about `FdRep.ρ`, instead of the action's `ρ`.
-    pub of_ρ' :
-        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃finRV : Module.Finite R V⦄ (ρ : G →* V →ₗ⟨ R ⟩ V)
-        → FdRep.ρ (of ρ) ≡ of_ρ'-cast {a = ρ} ρ
-    unfolding DFunLike.coe Equiv.trans of_ρ'-cast FdRep.ρ InducedCategory.end_equiv
-        LinearMap.cast_to_module_cat_of ModuleCat.end_ring_equiv ModuleCat.end_ring_equiv-cast
-        MonoidHom.cast_rep_to_module_cat_end MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-        RingEquiv.to_ring_hom
-    of_ρ' ρ = refl
+  -- If `G` is finite and `k` an algebraically closed field of characteristic `0`,
+  -- then an object of `FdRep k G` is simple if and only if its character has norm `𝟙`.
+  pub Simple-iff_char_is_norm-one {ℓ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃ack : IsAlgClosed k⦄ ⦃czk : CharZero k⦄ ⦃ftG : Fintype G⦄ (V : FdRep k G)
+      → Simple (FdRepᶜ k G) V ↔ ∑ (λ (g : G). character V g * character V (g ⁻¹)) ≡ ℕ↑ (Nat.card G)
+  Simple-iff_char_is_norm-one {k} {G} V =
+      let instance iftG = NeZero.char_zero {M = k} {n = Nat.card G} in
+      let instance iftG' = invertible_of_nonzero (NeZero.ne (ℕ↑ {R = k} (Nat.card G))) in
+      (λ h. sym (
+          via (char_orthonormal V V ⦃simV = h⦄ ⦃simW = h⦄) (
+            simp (Nat.card-eq-Fintype-card, ite-eq_left (Nonempty.intro (Iso.refl ⌜ FdRep k G ⌝ V)),
+              inv-mul-eq-one₀ᵖ {G₀ = k} {a = ℕ↑ (Fintype.card G)} (
+                simp
+                  (Nat.cast-eq-zero {R = k} {n = _}, ↔-false (Fintype.card-ne-zero {α = G}), logic)
+                  tt)))),
+        λ h.
+          let eq = scalar-product-char-eq-finrank_equivariant V V in
+          ↔_mpr (Simple-iff_end_is_rank-one _) (
+            ↔_mp (Nat.cast_inj {R = k}) (
+              rw (← rw (h, inv-mul_cancel_of_Invertible {α = k} (ℕ↑ (Nat.card G))) at eq,
+                Nat.cast-one {R = k}))))
 
-    pub has_forget₂-forget-comp :
-        let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
-        let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
-        let instance i =
-          ObjectProperty.FullSubcategory.concrete_category
-            ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄
-            (ModuleCat.is_fg {ℓ, ℓ} R) in
-        (Functor.map_action
-              forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
-                ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄
-                (ModuleCat.is_fg {ℓ, ℓ} R) ⟩
-              G
-            ⋙ Rep.action_to_rep {ℓ, κ, ℓ} R G)
-          ⋙ Rep.forget {ℓ, κ, ℓ} R G
-        ≐ forget⟨ Action.concrete_category {ℓ + 1, ℓ, κ, ℓ, ℓ}
-            (FgModuleCat {ℓ, ℓ} R)
-            G
-            {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ R ⟩ ↥ᴹ Y.obj}
-            {CV = λ X. ↥ᴹ X.obj}
-            {flFV = λ _ _. LinearMap.fun_like} ⟩
-    unfolding DFunLike.coe Rep-V
-    has_forget₂-forget-comp = in_refl
-
-    instance abbrev pub has_forget₂ :
-        let instance i =
-          ObjectProperty.FullSubcategory.concrete_category ⦃conCFC = ModuleCat.concrete_category R⦄
-            (ModuleCat.is_fg {ℓ, ℓ} R) in
-        HasForget₂
-          (FdRepᶜ R G)
-          (Action.HomSubtype (FgModuleCat R) G (λ X Y. ↥ᴹ X.obj →ₗ⟨ R ⟩ ↥ᴹ Y.obj) λ X. ↥ᴹ X.obj)
-          (λ X. ↥ᴹ X.V'.obj)
-          ⦃flFC = _⦄
-          ⦃conCFC = Action.concrete_category
-            (FgModuleCat R)
-            G
-            {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ R ⟩ ↥ᴹ Y.obj}
-            {CV = λ X. ↥ᴹ X.obj}
-            {flFV = λ _ _. LinearMap.fun_like}⦄
-          (Repᶜ R G)
-          (λ (A B : Rep {ℓ, κ, ℓ} R G). Representation.IntertwiningMap (Rep-ρ A) (Rep-ρ B))
-          ⦃cFD = Rep.hom_coded⦄
-          ↥ᴿ◌
-          ⦃flFD = Rep.hom_fun_like⦄
-    has_forget₂ =
-        let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
-        let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
-        record {
-          forget₂ =
-              Functor.map_action
-                forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
-                  ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄ (ModuleCat.is_fg {ℓ, ℓ} R) ⟩
-                G
-              ⋙ Rep.action_to_rep R G;
-          forget_comp' = has_forget₂-forget-comp;
-        }
-
-  unfoldable abbrev pub forget₂-ρ-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃mα₂ : Monoid α₂⦄ {a : FdRep α₁ α₂}
-      (x : α₂ →* FgModuleCat.Carrier a.V' →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier a.V')
-      → Representation α₁ α₂ (↥ᴿ ((forget₂⟨ has_forget₂ ⟩).obj a))
-  unfolding Rep-V
-  forget₂-ρ-cast x = x
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
-      ⦃mG : Monoid G⦄ where
-    pub forget₂-ρ : (V : FdRep R G) → Rep-ρ ((forget₂⟨ has_forget₂ ⟩).obj V) ≡ forget₂-ρ-cast (ρ V)
-    unfolding DFunLike.coe Equiv.trans ρ InducedCategory.end_equiv MulEquiv.to_monoid_hom Rep.ρ-cast
-    forget₂-ρ V = refl
-
-    instance pub preserves_finite_limits_rep_forget₂ :
-        ⦃nrR : IsNoetherianRing R⦄ → PreservesFiniteLimits forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
-    preserves_finite_limits_rep_forget₂ =
-        let F =
-          forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
-            ⦃conCFC = ModuleCat.concrete_category R⦄ (ModuleCat.is_fg R) ⟩ in
-        comp_preserves_finite_limits (Functor.map_action F G) (Rep.action_to_rep R G)
-          ⦃pflF = Action.Functor.preserves_finite_limits_map_action F G⦄
-
-  instance pub preserves_finite_colimits_rep_forget₂ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
-      → PreservesFiniteColimits forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
-  preserves_finite_colimits_rep_forget₂ {R} {G} =
-      let F =
-        forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂ ⦃conCFC = ModuleCat.concrete_category R⦄
-          (ModuleCat.is_fg R) ⟩ in
-      comp_preserves_finite_colimits (Functor.map_action F G) (Rep.action_to_rep R G)
-        ⦃pfcF = Action.Functor.preserves_finite_colimits_map_action F G⦄
-
-  instance pub has_kernels {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃fk : Field k⦄ ⦃mG : Monoid G⦄
-      → HasKernels (FdRepᶜ k G)
-  has_kernels = has_kernels_of_has_equalizers _
-
-  -- Schur's Lemma: the dimension of the `Hom`-space between two irreducible representation is `0`
-  -- if they are not isomorphic, and `1` if they are.
-  pub finrank-hom-Simple-Simple {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃fk : Field k⦄ ⦃mG : Monoid G⦄
-      ⦃ack : IsAlgClosed k⦄ (V W : FdRep k G) ⦃simV : Simple (FdRepᶜ k G) V⦄
-      ⦃simW : Simple (FdRepᶜ k G) W⦄
-      → finrank k (V ⟶⟨ FdRepᶜ k G ⟩ W) ≡ (ifᶜ Nonemptyᵖ (V ≅⟨ FdRepᶜ k G ⟩ W) then 1 else 0)
-  finrank-hom-Simple-Simple V W = Root.finrank-hom-Simple-Simple _ _ _
-
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} where
-    unfoldable abbrev pub forget₂_hom_linear_equiv-cast :
-        ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a b : FdRep α₁ α₂}
-        (x : ↥ᴿ ((forget₂⟨ has_forget₂ ⟩).obj a) →ₗ⟨ α₁ ⟩ ↥ᴿ ((forget₂⟨ has_forget₂ ⟩).obj b))
-        → ↥ᴹ a.V'.obj →ₗ⟨ α₁ ⟩ ↥ᴹ b.V'.obj
-    unfolding Rep-V
-    forget₂_hom_linear_equiv-cast x = x
-
-    unfoldable abbrev pub forget₂_hom_linear_equiv-cast_of_hom :
-        ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a b : FdRep α₁ α₂}
-        (x : ModuleCat.of α₁ (↥ᴹ a.V'.obj) ⟶ ModuleCat.of α₁ (↥ᴹ b.V'.obj))
-        → a.V'.obj ⟶ b.V'.obj
-    unfolding ModuleCat-carrier
-    forget₂_hom_linear_equiv-cast_of_hom x = x
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
-      ⦃mG : Monoid G⦄ where
-    -- The forgetful functor to `Rep k G` preserves hom-sets and their vector space structure.
-    unfoldable pub forget₂_hom_linear_equiv : (X Y : FdRep R G)
-        → ((forget₂⟨ has_forget₂ ⟩).obj X ⟶⟨ Rep.category ⟩ (forget₂⟨ has_forget₂ ⟩).obj Y)
-          ≃ₗ⟨ R ⟩ (X ⟶⟨ Action.category ⟩ Y)
-    unfolding CategoryStruct-comp DFunLike.coe ModuleCat.end_ring_equiv MulEquiv.to_monoid_hom
-        RingEquiv.to_ring_hom
-    forget₂_hom_linear_equiv X Y =
-        let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
-        let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
-        record {
-          to_linear_map = record {
-            to_add_hom = record {
-              to_fun = λ f. record {
-                out = record {
-                  hom = InducedCategory.hom_mk' {F = λ a. a.obj} (
-                      forget₂_hom_linear_equiv-cast_of_hom {a = X} {b = Y} (
-                        ↟ (
-                          forget₂_hom_linear_equiv-cast {a = X} {b = Y}
-                            (Rep.Hom.hom (⇓ f)).to_linear_map)));
-                  comm' =
-                      unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier
-                        ModuleCat.end_ring_equiv MulEquiv.to_monoid_hom Rep-V
-                        RingEquiv.to_ring_hom in
-                      in_all λ g. in_eq (
-                        FgModuleCat.hom_ext ⦃cR = cR⦄ ⦃rR = rR.to_ring⦄ (
-                          Representation.IntertwiningMap.is_intertwining' ⦃cA = cR⦄ ⦃cG = cG⦄
-                            ⦃cV = _⦄ ⦃cW = _⦄ ⦃sA = _⦄ ⦃mV = _⦄ ⦃mW = _⦄ ⦃modAV = _⦄ ⦃modAW = _⦄
-                            (Rep.Hom.hom ⦃ck = cR⦄ ⦃cG = cG⦄ ⦃sk = _⦄ (
-                              ⇓
-                                ⦃d = Quiver.Hom-unwrap-cast
-                                  ⦃cV = Rep.coded {ℓ, κ, ℓ} ⦃ck = cR⦄ ⦃cG = cG⦄
-                                    ⦃sk = (CommRing.to_comm_semiring ⦃s = rR⦄).to_semiring⦄⦄⦄
-                                f))
-                            g));
-                };
-              };
-              map_add'' = unfold ModuleCat-carrier Rep-V in λ _ _. in_refl;
-            };
-            map_smul'' =
-                unfold InducedCategory.hom_add_equiv ModuleCat-carrier Rep-V in
-                in_all₂ λ _ _. in_refl;
-          };
-          inv_fun = λ f. Rep.of_hom (record {
-            to_linear_map = ModuleCat.Hom.hom (⇓ (
-                  forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
-                    ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄ (ModuleCat.is_fg {ℓ, ℓ} R) ⟩
-                  $₁ (⇓ f).hom));
-            is_intertwining'' =
-                in_all
-                  let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
-                    let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
-                    let F =
-                      forget⟨ ObjectProperty.FullSubcategory.concrete_category
-                        ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄
-                        (ModuleCat.is_fg {ℓ, ℓ} R) ⟩ in
-                    λ g. in_eq (
-                      LinearMap.ext λ x i.
-                        ⟦◌⟧
-                          ⦃d = TypeCat.Fun.fun_like-coe ⦃cX = (F.obj X.V').coded⦄
-                            ⦃cY = (F.obj Y.V').coded⦄⦄
-                          ((TypeCat.Fun.concrete_category {ℓ}).hom (F.obj X.V') (F.obj Y.V')
-                            (Functor.congr_map F (Action.Hom.comm (⇓ f) g) i))
-                          x);
-          });
-          left_inv' = unfold ModuleCat-carrier Rep-V in in_all λ _. in_refl;
-          right_inv' = unfold ModuleCat-carrier Rep-V in in_all λ _. in_refl;
-        }
-
-    instance pub full_rep_forget₂ : Functor.Full forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
-    full_rep_forget₂ =
-        let P = ObjectProperty.ι _ (ModuleCat.is_fg {ℓ, ℓ} R) in
-        Functor.Full.comp (Functor.map_action P G) (Rep.action_to_rep R G)
-          ⦃fullF = Functor.full_action_map_action P G⦄
-
-  instance pub faithful_rep_forget₂ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
-      → Functor.Faithful forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
-  faithful_rep_forget₂ {R} {G} =
-      let P = ObjectProperty.ι _ (ModuleCat.is_fg {ℓ, ℓ} R) in
-      Functor.Faithful.comp (Functor.map_action P G) (Rep.action_to_rep R G)
-        ⦃faiF = Functor.faithful_action_map_action P G⦄
-
-  unfoldable abbrev pub dual_tensor_iso_lin_hom_aux-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
-      ⦃fα₁ : Field α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
-      ⦃h : FiniteDimensional α₁ α₃⦄ {a : Representation α₁ α₂ α₃} {b : FdRep α₁ α₂}
-      (x : Module.Dual α₁ α₃ ⊗⟨ α₁ ⟩ FgModuleCat.Carrier b.V'
-        ≃ₗ⟨ α₁ ⟩ (α₃ →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V'))
-      → ↥ᴹ (of (Representation.dual a)).V'.obj ⊗⟨ α₁ ⟩ ↥ᴹ b.V'.obj
-        ≃ₗ⟨ α₁ ⟩ (α₃ →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V')
-  unfolding ModuleCat-carrier
-  dual_tensor_iso_lin_hom_aux-cast x = x
-
-  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} where
-    pub dual_tensor_iso_lin_hom_aux-finite :
-        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃fk : Field k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modkV : Module k V⦄ ⦃fdkV : FiniteDimensional k V⦄ (W : FdRep k G)
-        → Module.Finite k (V →ₗ⟨ k ⟩ FgModuleCat.Carrier W.V')
-    dual_tensor_iso_lin_hom_aux-finite V W =
-        Module.Finite.linear_map k k V (FgModuleCat.Carrier W.V')
-          ⦃finSN = FgModuleCat.Carrier.finite k W.V'⦄
-
-    -- Auxiliary definition for `FdRep.dual_tensor_iso_lin_hom`.
-    unfoldable pub dual_tensor_iso_lin_hom_aux :
-        ⦃cG : Coded G⦄ {V : Type ℓ} ⦃cV : Coded V⦄ ⦃fk : Field k⦄ ⦃gG : Group G⦄
-        ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃fdkV : FiniteDimensional k V⦄
-        (ρV : Representation k G V) (W : FdRep k G)
-        → (of (Representation.dual ρV) ⊗ᶜ⟨ ⌜ FdRepᶜ k G ⌝ᵐ ⟩ W).V'
-          ≅ (of ⦃finRV = dual_tensor_iso_lin_hom_aux-finite V W⦄
-              (Representation.lin_hom ρV (ρ W))).V'
-    dual_tensor_iso_lin_hom_aux {V} ⦃fk⦄ ⦃gG⦄ ⦃gV⦄ ⦃fdkV⦄ ρV W =
-        let instance iW = FgModuleCat.Carrier.finite k W.V' in
-        LinearEquiv.to_fg_module_cat_iso
-          ⦃finRV = Module.Finite.tensor_product k _ _
-            ⦃hM = FgModuleCat.Carrier.finite k (of (Representation.dual ρV)).V'⦄ ⦃hN = iW⦄⦄
-          (dual_tensor_iso_lin_hom_aux-cast ⦃fα₁ = fk⦄ ⦃gα₂ = gG⦄ ⦃gα₃ = gV⦄ ⦃h = fdkV⦄ {a = ρV}
-            {b = W} (dual_tensor_hom_equiv k V (FgModuleCat.Carrier W.V')))
-
-  -- When `V` and `W` are finite-dimensional representations of a group `G`, the isomorphism
-  -- `dual_tensor_hom_equiv k V W` of vector spaces induces an isomorphism of representations.
-  unfoldable pub dual_tensor_iso_lin_hom {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type ℓ} ⦃cV : Coded V⦄
-      ⦃fk : Field k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-      ⦃fdkV : FiniteDimensional k V⦄ (ρV : Representation k G V) (W : FdRep k G)
-      → of (Representation.dual ρV) ⊗ᶜ⟨ ⌜ FdRepᶜ k G ⌝ᵐ ⟩ W
-        ≅⟨ FdRepᶜ k G ⟩
-          of ⦃finRV = dual_tensor_iso_lin_hom_aux-finite V W⦄ (Representation.lin_hom ρV (ρ W))
-  unfolding CategoryStruct-comp DFunLike.coe Equiv.trans dual_tensor_iso_lin_hom_aux
-      dual_tensor_iso_lin_hom_aux-cast ρ InducedCategory.end_equiv LinearEquiv.of_bijective
-      LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top
-      LinearEquiv.to_fg_module_cat_iso LinearEquiv.trans LinearMap.cast_to_fg_module_cat
-      LinearMap.cast_to_module_cat_of LinearMap.cod_restrict ModuleCat-carrier
-      ModuleCat.carrier-unwrap ModuleCat.carrier-wrap ModuleCat.end_ring_equiv
-      ModuleCat.end_ring_equiv-cast MonoidHom.cast_rep_to_module_cat_end MulEquiv.symm
-      MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom Submodule.subtype
-      dual_tensor_hom_equiv
-  dual_tensor_iso_lin_hom {k} ⦃ck⦄ {G} ⦃cG⦄ ⦃cV⦄ ⦃fk⦄ ⦃gG⦄ ⦃gV⦄ ⦃modkV⦄ ⦃fdkV⦄ ρV W =
-      Action.mk_iso ⦃cV = _⦄ ⦃𝒱 = _⦄ {G = G} ⦃cG = cG⦄ ⦃mG = _⦄
-        (dual_tensor_iso_lin_hom_aux ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃cV = cV⦄ ⦃fk = fk⦄ ⦃gG = gG⦄ ⦃gV = gV⦄
-          ⦃modkV = modkV⦄ ⦃fdkV = fdkV⦄ ρV W)
-        λ g. in_eq (
-          FgModuleCat.hom_ext ⦃cR = ck⦄ (
-            Representation.dual_tensor_hom_comm ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃cV = cV⦄
-              ⦃cW = FgModuleCat.Carrier.coded {R = k} ⦃cR = ck⦄ {M = W.V'}⦄ ⦃mV = _⦄ ⦃modkV = _⦄
-              ⦃mW = _⦄ ⦃modkW = _⦄ ρV (ρ ⦃cR = ck⦄ W) g))
-
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} where
-    pub dual_tensor_iso_lin_hom-hom-hom-cast-finite :
-        (α₃ : Type ℓ) ⦃cα₃ : Coded α₃⦄ ⦃fα₁ : Field α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : AddCommGroup α₃⦄
-        ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃h : FiniteDimensional α₁ α₃⦄ (b : FdRep α₁ α₂)
-        → Module.Finite α₁ (α₃ →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V')
-    dual_tensor_iso_lin_hom-hom-hom-cast-finite α₃ b =
-        Module.Finite.linear_map α₁ α₁ α₃ (FgModuleCat.Carrier b.V')
-          ⦃finSN = FgModuleCat.Carrier.finite α₁ b.V'⦄
-
-    unfoldable abbrev pub dual_tensor_iso_lin_hom-hom-hom-cast :
-        ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃fα₁ : Field α₁⦄ ⦃gα₂ : Group α₂⦄
-        ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃h : FiniteDimensional α₁ α₃⦄
-        {a : Representation α₁ α₂ α₃} {b : FdRep α₁ α₂}
-        (x : Module.Dual α₁ α₃ ⊗⟨ α₁ ⟩ FgModuleCat.Carrier b.V'
-          →ₗ⟨ α₁ ⟩ α₃
-          →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V')
-        → let instance ib = dual_tensor_iso_lin_hom-hom-hom-cast-finite α₃ b in
-          ↥ᴹ (of (Representation.dual a) ⊗ᶜ⟨ ⌜ FdRepᶜ α₁ α₂ ⌝ᵐ ⟩ b).V'.obj
-          →ₗ⟨ α₁ ⟩ ↥ᴹ (of (Representation.lin_hom a (ρ b))).V'.obj
-    unfolding ModuleCat-carrier
-    dual_tensor_iso_lin_hom-hom-hom-cast x = x
-
-  pub dual_tensor_iso_lin_hom-hom-hom {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type ℓ} ⦃cV : Coded V⦄
-      ⦃fk : Field k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-      ⦃fdkV : FiniteDimensional k V⦄ (ρV : Representation k G V) (W : FdRep k G)
-      → (⇓ (dual_tensor_iso_lin_hom ρV W).hom).hom
-        ≡ ConcreteCategory-of_hom
-            (FgModuleCatᶜ k)
-            {FC = λ X Y. ↥ᴹ X.obj →ₗ⟨ k ⟩ ↥ᴹ Y.obj}
-            (λ X. ↥ᴹ X.obj)
-            {f = λ _ _. LinearMap.fun_like}
-            ⦃i = ObjectProperty.FullSubcategory.concrete_category (ModuleCat.is_fg k)⦄
-            (dual_tensor_iso_lin_hom-hom-hom-cast {a = ρV} {b = W}
-              (dual_tensor_hom k V (FgModuleCat.Carrier W.V')))
-  unfolding Action.mk_iso DFunLike.coe dual_tensor_iso_lin_hom dual_tensor_iso_lin_hom-hom-hom-cast
-      dual_tensor_iso_lin_hom_aux dual_tensor_iso_lin_hom_aux-cast LinearEquiv.of_bijective
-      LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top
-      LinearEquiv.to_fg_module_cat_iso LinearEquiv.trans LinearMap.cast_to_fg_module_cat
-      LinearMap.cod_restrict Submodule.subtype dual_tensor_hom_equiv
-  dual_tensor_iso_lin_hom-hom-hom ρV W = refl
-
-pub from FdRep use
-    has_forget₂ as FdRep-has_forget₂,
-    preserves_finite_limits_rep_forget₂ as FdRep-preserves_finite_limits_rep_forget₂,
-    preserves_finite_colimits_rep_forget₂ as FdRep-preserves_finite_colimits_rep_forget₂,
-    has_kernels as FdRep-has_kernels, full_rep_forget₂ as FdRep-full_rep_forget₂,
-    faithful_rep_forget₂ as FdRep-faithful_rep_forget₂
-
--- ── rulesets
-pub ruleset simps = (FdRep.hom-hom_action_ρ, FdRep.of_ρ', FdRep.end_ring_equiv_symm_comp-ρ,
-    FdRep.dual_tensor_iso_lin_hom-hom-hom)
+pub from FdRep use injective as FdRep-injective, projective as FdRep-projective

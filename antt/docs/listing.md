@@ -1,211 +1,436 @@
-# The listing: what `antt print X.oantt` writes
+# Native extensions: the contract, and how to write one
 
-*The grammar of a checked module's listing: its items and the s-expression notation of their terms.
-How names, binders and the mark `x@k` work, and what is promised about the format, is `packaging.md` §4.3a; this file adds the heads and the order of their parts.
-The printer is `print` in `crates/antt-text/src/binary.rs`, which is the list of record.*
+*For whoever reads or writes a native extension for AnTT. After a claim, "(run)" says that a run showed it, "(read)" that it was read in the code, "(argued)" that it rests on an argument alone. A run that a test repeats names the test.*
 
-Where this grammar comes from, so that nobody overrates it: it was written down from the reader of the reference checker, which was itself made from samples and from a description of the printer.
-Measured once, the reader read all 34,948 items of lib, the ports, the built-in modules and the accepted surface fixtures by it, and the reference checker then accepted all but nine, on which it had no answer, so a head those items use is read as the kernel means it.
-Without the heads `def` and `eapp`, and the mark on every variable that is applied, three kinds of text could be read two ways (`packaging.md` §4.3a).
-Five heads occurred in none of them then (surface texts draw all five now): `box`, `cap`, `tcoe`, `fcoe`, `clam`.
-For those the items of all 303 core fixtures under `fixtures/accept` were printed once as listings, with a separate tool: each of the five occurs in 6 to 15 of them, and the reference accepted all 2,083 items.
-`lit` (new in format 16) occurs in lib/native's modules, in the built-in modules `Prim.Native.Char` and `Prim.Native.String`, and in what uses them.
+**Where this stands.** An extension which breaks its duty costs transitivity and subject reduction. Enabled extensions are trusted. With an honest extension both laws follow from its duty, by argument; the duty is sampled and not proved. So the kernel gets no rule against an extension that breaks the contract; the contract stands here, in one place; AnTT warns of the breaches that it can see.
 
-## The file
+**Which kernel.** The main kernel (`kernels/judge`) and the proved one have their own code for `nat`, `char` and `string`. The main one owes the duties below and is trusted to keep them; the proved one checks the laws of each operation where it is bound. They and the elaborator know no other literals, so a session with another extension that has literals is refused. "The kernel" on this page is the old one, which is not published: the checks at each payload and call that duties 3 and 9 name are its alone, and the toy of section 6 runs under it alone.
 
-Lines that start with `--@` come first: the artifact's header, one `key value` a line (`module`, one `import` per imported module, `natives`, and others: `tooling.md`, "A checked file as JSON", has a table of every line).
-Then the items, each after what it mentions and starting in column 0. A module that was not admitted whole has a listing too: the header's `refused` and `skipped` lines name the declarations that were not admitted. A part of a module (`packaging.md` §4.3a, "Parts") has a comment line before each cluster of items, and a definition whose body the part leaves out has no `=` line: only the comment line after it tells it from an assumed one. A source-only mark has its header alone.
-Then comment lines (`--`) on what the module read of other modules.
-A term is written out as a tree, though the file's nodes are shared. An item that has more than 5,000,000 nodes as a tree, or nests too deep for the stack, has no listing: `antt print` puts comment lines in its place, with its name and, if that can be listed, its type, lists the other items and exits 3 (nothing is wrong with the file).
-The tokens, comments, quoting and layout are the core text format's (`crates/antt-text/src/lib.rs`; for what stands between a name's quotes, "Names" below).
-The printer writes no comment but whole lines that begin with `--`.
-Where it cannot print a part of an item there is no listing.
-A reader whose yes is to cover the whole listing (the reference checker) takes any other comment, and any name that begins with `‹`, for an error all the same.
-That reader also takes bare digits that begin with a zero, `0` apart, for a name and no number; it stops where an external field's type is `I` or names a sort of its own declaration, and at a system as an index term of a sort in a header.
-A name stands bare only if it reads back as that one name whatever stands before and after it; otherwise it is quoted. So a name that begins or ends with `-` is quoted: `{-a}` would open a block comment and `{b-}` close one. Most names that AnTT made hold an `@`, and those are quoted too: `"M.f.@unfolding"`, and with a mark `"f.@elim"@0`.
-A number stands bare as a label of a `Sg` or `rec`, as a projection's label, and where a variable means such a label (a label binds in the fields after it, and a variable is written as its binder is), if it is spelled as one writes a number, in at most nine digits: `01` is quoted. Everywhere else a name spelled like a number is quoted: `(lam "7" "7")`, `(def "7")`, `{"0"}`. So a declared record's field `7` is `"7" : t` in the header and `"7"` as a variable, and `(. r 7)` in a projection. (An honest module can have one: an auxiliary definition made under an unnamed component of a `×` type has binders spelled `0`, `1`.) For the mark `x@k` a label `7` and a binder `"7"` are one spelling.
-A character that cannot stand for itself between quotes is escaped ("Names", below).
+## 1. What an extension is
 
-```
-definition   f {α β} : t                    -- the level parameters are left out when there are none
-             f = t
-assumed      f {α β} : t                    -- no = line: admitted by its type alone (an axiom; under --allow-holes also a body that has holes or was refused)
-sealed       sealed f {α β} : t             -- no = line: a sealed constant (kernel/sealed.md)
-symbol       symbol p ≤ t                   -- a proposition symbol with its bound, always written, ⊤ too (kernel/sealed.md)
-record       record R {α β} (p : t) … : Type ℓ where
-               l : t                        -- one field a line
-data         data {α β} (p : t) … X : (x : t) → … → Type ℓ | Y : … where
-               c : (x : G) → … → X p … e … [φ ↦ t | …]      -- one constructor a line; the boundary only if it has one
-field type   G ::= t                        -- an external field
-                 | 𝕀                        -- a dimension
-                 | X p … e …                -- a recursive field; X is a sort of this declaration ("A sort in a header", below);
-                                            -- the parameters p are variables, marked by the same rule as any
-                 | ((z : t) → … → X p … e …)    -- the same with infinitary domains
-```
+A native extension gives ONE data type, with no parameters or indices, a fast representation. It has two halves, which ship together.
 
-In a `data` header the level parameters and parameters come before the first sort's name, unlike in the text format.
-After `Type` in a header a level needs no brackets.
+- **The module**, a text in AnTT's surface language named `Prim.Native.<Name>`. It declares the data type by its constructors and defines each operation by clauses. It may have child modules, for lemmas (section 7, step 2). The kernel checks it like a user's file. It says what everything MEANS.
+- **The Rust**, a value that implements the two traits of `crates/antt-terms/src/native.rs`. It says how a closed value of the type is held as bytes. And it computes some of the module's definitions, the *operations*, on such values.
 
-**A sort in a header.** In a constructor's line the sorts of the declaration are names like any other, bound outside everything else in the line.
-A sort is written as a variable so bound would be. It stands bare where no nearer name has its spelling and it is none of the seven constant words (`I i0 i1 F top bot *`). Otherwise it has the mark: `D@1` under one nearer `D`, `F@0` for a sort named `F`.
-So one bare word as a field's type is read as it would be in a term: one of the seven words is the constant, and any other word is the nearest name of its spelling. If that name is a sort, the field is recursive.
-- **Which names a sort's mark counts**: those a variable's mark counts at the same place. At a field's type and at the target's head these are the parameters and the external fields before it, and in a recursive field's type also the binders of its domains. A recursive field and a dimension bind in the boundary only, so they are not counted: `c : (D : D) → D`, a recursive field named like its sort, is all bare.
-- **The sorts are bound outside the parameters**, those of a `mutual` declaration alike. With a parameter `D` the sort `D` is `D@1` in every constructor's line, and `D@2` under one more `D`.
-- **Only a lone word can be either.** `D p e`, several words with no brackets around them, can only be a sort applied. A head there that does not mean a sort by this rule, such as a bare `D` under a variable `D`, is a fault of the listing, and a reader refuses it.
-- **A listing does not say which printer wrote it.** In `data D : Type 1 | E : Type 1 where`, `c : (D : (Type 0)) → (r : D) → E`, an older listing's `(r : D)` meant the sort. By this rule it is an external field: another declaration, and well formed. So a listing is read by the reader of its printer's own commit.
+Where an operation is applied to such values, the kernel calls the Rust and takes its answer. **It never compares that answer with the module's definition.** That is the trust.
 
-Core text has a declaration's own sorts in the same place, outside the local bindings ("What a name means in core text", below). What a mark counts differs: in core text a recursive field and a dimension count too.
-A sort named `_` goes by the same rule. Every name that a mark counts there is counted even if it is spelled `_`, an unnamed external field's included: in `data _ : Type 1 where`, `c : (_ : (Type 0)) → _@1`, the target is the sort.
-(Were a sort to stand bare whatever is nearer, a variable of its spelling, as a lone field's type, would be written `D@0`. A header in which a sort is spelled like a nearer name or like a constant word could then be read two ways, and the reference checker's reader would stop there. An honest file could meet that: one that belongs to no project and declares `data F`. No command lists such a file yet; a Rust caller can.)
+**The contract in one sentence: for each operation, the module's definition, with that definition unfolded and nothing else, computes at every literal to the answer that the Rust gives.**
 
-## Names
+The words that the duties use:
+- *Literal, payload.* A closed constructor term of the type is held as a *literal*: a byte string, its *payload*, in an encoding that the extension chooses. The kernel opens a literal again wherever a rule needs a constructor.
+- *Abstract* is what a definition is unless it is marked. Its clauses are shut to everything else, the rest of its own file too. A declaration that needs them says `unfolding f` under its signature, and only `f`'s own module and the modules below it may say so. *`abbrev`:* a definition so marked unfolds everywhere. *`unfoldable`:* any module that can name a definition so marked may say `unfolding` (`primer-language.md`, §4.11).
+- *Session:* one run of AnTT, from its built-in modules to the last check. *Bound:* when a session with the extension on starts, it checks the module and its children, and THEN ties the data type and each operation's name to the Rust. Only from then on does the kernel take the Rust's answers.
+- `f` is an operation, and `u` its definition as the kernel holds it.
 
-*How a name that a text could not otherwise hold is written between quotes, in core text and in listings alike. The kernel does not refuse such a name, so the printers escape. Both readers and the printers take it (`antt_text::names`; the reference checker's lexer). "Today" below is the state before any of that, and "then" the state since.*
+## 2. The contract
 
-*Where AnTT falls short of it: a message of AnTT's about a core file states a name as it is, and the whole message is then made fit for one line, with an escape for the line end and for every character no text may hold. So a double quote or a backslash in a name stays as it is there, and the empty name is written as nothing. As a variable `_` has a spelling only where it is a label or a declared record's field. (`"_"` and `_` are one token.) In core text a name that cannot be renamed (a label, a declared record's field, the `*` under which `λ [φ].` binds its proof) hides whatever else is spelled like it. What is meant past it the printers write with a mark, `c@1`, `"*"@1` ("What a name means in core text", below); printed without the mark it would be read as something else. `antt nf` and `antt type` take the name on the command line as it is, not by its pieces. The `--@` header lines of an artifact are printed as the file has them.*
+Each duty is a sentence that can be kept or broken. After it: what AnTT does about it, and what a breach costs.
 
-**The characters that cannot stand for themselves in a quoted name**, called E below, are exactly:
-- `"` (U+0022) and `\` (U+005C);
-- the line end, U+000A;
-- every character that no AnTT text may hold anywhere: a control character (General_Category Cc), white space (the property White_Space) other than the space and the line end, and every character of the generated table `crates/antt-text/src/invisible_table.rs` (invisible, blank, format, private-use, right-to-left and unassigned characters, by Unicode 15.1.0).
+1. **Every method is a pure function of its arguments: the same answer on every thread and in every run.** Trusted. A verdict, a step count or a cached file could otherwise differ between runs (argued).
+2. **Each value has exactly one canonical payload, and to peel any payload all the way ends in a finite constructor term.** Trusted: the kernel compares literals by their bytes. Two payloads for one value cost transitivity. An endless one is a new element of the type, and costs consistency (argued).
+3. **`peel` and `construct` undo each other, stay within `shape` and give canonical payloads, at every constructor and all canonical fields.** Checked on each payload that the kernel meets, in every build, by a panic (read). So a machine word will not do for a type with no largest value.
+4. **`parse` gives canonical payloads only, and `parse(print(b))` is `Some(b)`.** The first half is checked: a written literal that `is_canonical` refuses is refused (`InvalidLiteral`, read). The second is trusted: if it is broken, printed text does not read back.
+5. **At every canonical payload each proof field's type computes, in every file, to a record type with no fields.** So `is_canonical` and the module's predicate are one set. The old kernel checks it where a literal is opened, by a panic; until then the literal is believed, and a verdict can rest on it. The main kernel asserts it of each character that a checked term writes or folds, once a task, and of U+0000 when `char` is bound; literals of items on trust are believed (read).
+6. **The value: where `f` alone is unfolded, `u` at any literals computes to what `reduce` answers.** Trusted. It cannot be checked in general: to check that the native sum is the clauses' sum is to run the clauses. Another value costs consistency (run: section 3).
+7. **Never stuck: `u` computes through no axiom or hole, and through no abstract definition that `f` does not unfold. Another bound operation is allowed: at literals it answers.** It is a part of duty 6, since a stuck term is no value. Warned of (section 4). The cost: section 3.
+8. **Shut outside its module and the module's children: `f` is abstract, not `abbrev`, and neither `f` nor a definition that unfolds `f` is `unfoldable`.** Warned of. A breach of this alone costs nothing (run for `nat`'s sum; argued beyond). With a breach of duty 7 it brings that breach's cost into users' files (run: section 3).
+9. **`reduce` answers at all canonical payloads with a value of the result type, and counts an enumeration's constructors in the module's order.** That the answer is of the type is checked at each call, by a panic (read). The order is trusted: it is a case of duty 6.
+10. **`cost` depends on the arguments alone, and is in proportion to the work that `reduce` will do.** Trusted. It is charged before `reduce` runs, and nothing else bounds the time that a call takes (read).
+11. *Of whoever binds:* **the Rust is bound to the module that it was written for.** AnTT's own sessions bind by name, and a registry refuses an extension that names something outside the module that ships with it. A Rust host that calls the kernel's two binding functions itself answers for it: the kernel tests names, types and shapes, and bound to another body an honest extension gives a closed element of an empty type (read: the head of `ScalarLiterals`).
 
-The space is not in E, also at a name's ends. In a lexer with a test `is_forbidden` for the characters that no text may hold: `c == '"' || c == '\\' || c == '\n' || is_forbidden(c)`.
+## 3. What a breach of duties 6 to 8 costs
 
-**A quoted name** is `"`, then zero or more pieces, then `"`. A piece is
-- a character that is not in E, which stands for itself; or
-- `\u{H}`, which stands for the character with the code H, and that character must be in E. H is one to six hexadecimal digits, in lower case, with no leading zero, except that U+0000 is `\u{0}`.
+There are two equations for `f`. `f ≡ u` holds where `f` is unfolded. `f 2 3 ≡ 5`, the Rust's answer, holds everywhere once `f` is bound. Inside the module and its children only the first holds, because they are checked before `f` is bound. Outside only the second does, because no surface text there may unfold `f`. Where both hold, `f 2 3` has two ways to compute, and only duty 6 says that they agree.
 
-**Everything else is a lexical error**:
-- inside quotes, a backslash that does not begin such a piece (`\n`, `\\`, `\u{}`, `\u{12`, seven digits, upper case, a leading zero, a code that is no Unicode scalar value);
-- an escape of a character that is not in E (`\u{61}`);
-- a backslash outside quotes and comments, wherever it stands, also in a word or after a projection's dot (but AnTT's own reader takes a native literal, `\nat 5`, in core text);
-- an opening quote with no closing quote on its line (a raw line end is in E, so it is no piece).
+| | what is lost | where it shows |
+|---|---|---|
+| a WRONG value (duty 6) | consistency: a closed proof of `⊥` is admitted (run) | in any file, with nothing unfolded |
+| a STUCK definition (duty 7) | congruence, transitivity, subject reduction, and the rule that a term of type `A` has every type equal to `A` (run); not consistency, if `u` is right with everything unfolded (argued) | only where both equations hold |
+| open outside the module (duty 8) | nothing (run for `nat`'s sum; argued beyond) | |
+| stuck AND open outside | the same as for stuck (run) | in users' files |
 
-So a name has exactly one quoted spelling, for one version of the table.
+So a stuck definition costs all three of the laws that AnTT holds equality to (`kernel/sealed.md`, "The three laws"): an equivalence relation, subject reduction, stability under conversion. In surface text either breach alone costs nothing (run for `nat`'s sum; argued beyond), and the two together cost these. Through the kernel's Rust API, or in an input of `antt-core`, a stuck definition alone costs them: after the binding either can bring an item that assumes what `unfolding f` assumes. The kernel has no rule against that. Appendix A has each run.
 
-**`""` is the empty name**, a name like any other, also as a label. **No reader may use the empty string, or any other string that a text can spell, inside itself for a binder that cannot be named.** With the escape a text can spell every string. So the placeholder is no string at all: an option, or a flag beside the name. (`_` alone will not do in core text's readers: they find a label `_`.) With the empty string, `Path A "" ""` would resolve to the hidden dimension of the path, which is a false reading.
+## 4. What AnTT checks, what it warns of, what it trusts
 
-**In a comment line and in a line of a report a name is never written raw.** It is written as its pieces, without the quotes, that is the inside of its quoted spelling; or, where the line has it in quotes today (a listing's `-- "NAME": assumed — …`), in its quoted spelling. The empty name alone always keeps its quotes: `""`. Neither form holds a line end or a control character, so a name cannot end a line or forge the next. A name with no character of E in it is written as it is today. This holds of the comment lines a printer writes (`--   interface    Prim.Id 45bf…`) and of every line or message in which a READER states a name it has read: `PATH: accept NAME`, `reject […] NAME: why`, "`x` is not in scope". Also of a name inside a term, a type or a token that a message shows, and of `x@k`. Where a line is searched for a name, it is searched for the pieces.
+**Checked when the session starts:** the shapes of the data type and of each operation's type, and more: Appendix B. **Checked on each payload and answer that the kernel meets:** duties 3 and 9, the first half of 4, and 5 where a literal is opened. **Trusted:** duties 1, 2, 6, 10 and 11, the second half of 4, and in 9 the order of an enumeration's constructors. The kernel sees no breach of a trusted duty, and no report shows one.
 
-**Reading the pieces back.** Two names never have one pieces form: the backslash is in E, so a backslash there always begins an escape, and a raw `"` never stands there, so `""` can only be the empty name. After `accept ` and `ASSUMED ` the pieces run to the end of the line, and nothing may trim them: a name may begin or end with spaces, or be nothing but spaces. In the other three kinds a name that holds `: ` cannot be cut from the reason, as today. Where a comment line holds more than one name, or a name and something else (`NAME HASH`, `DATA CONSTRUCTOR`, `a, b`), a name with a space or a comma in it cannot be cut out, as today. So no verdict may rest on a comment line.
+**The warning** (`crates/antt-elab/src/session/native_walk.rs`). When a session has bound an extension, ours or anyone's, it walks the kernel's table from each operation's entry, through all that each item MENTIONS: definitions with their types, data and record declarations. It warns, with the chain of names by which it came there, of
+- a definition with no body (its kind, in a report: `Assumed`);
+- an abstract definition that the operation does not unfold (`Abstract`);
+- a bare *symbol* that does not hold where the operation is unfolded (`Symbol`; a symbol is what an `unfolding` line assumes; only a host that builds kernel terms can write one bare);
+- an operation that is not abstract (`NotAbstract`), or that text outside the module and its children can unfold (`OpenedOutside`).
 
-| the name | today | then, in a term | then, in a comment or report |
-|---|---|---|---|
-| `a"b` | core text: `"a"b"`, which reads as something else; listing: refused | `"a\u{22}b"` | `a\u{22}b` |
-| `a`, line end, `b` | the same | `"a\u{a}b"` | `a\u{a}b` |
-| `a\b` | `a\b`, bare | `"a\u{5c}b"` | `a\u{5c}b` |
-| a zero-width space | written bare, and both readers then refuse the whole text | `"\u{200b}"` | `\u{200b}` |
-| the empty name | `""`, a lexical error | `""` | `""` |
-| `std.Path.refl`, `-a`, `a b` | `"std.Path.refl"`, `"-a"`, `"a b"` | the same | `std.Path.refl`, `-a`, `a b`, as today |
+The last is our addition to what they asked for. An operation that is not abstract is walked too, with nothing unfolded.
 
-**A later Unicode table.** Both readers and the printers of one build share one table. A newer table takes code points out of E (Unicode 16.0 and 17.0 have already assigned 9,988 that this table refuses). A listing from an older build that escapes one of them is then refused by the newer reader as a needless escape, and a newer listing is refused by an older reader, as it is today. Neither is ever read as something else. A program that gives no verdict, such as a translator, may decode any well-formed escape and needs no table.
+It refuses nothing: the session starts, no verdict, exit status or hash moves, and `trust.clean` is what it was.
 
-**Why one form, and not `\"`, `\\`, `\n` beside it.** Each short form is one more rule in two lexers and a printer. **What it costs**: the backslash is an ordinary name character in the surface language, and `◌\◌` is a natural name for set difference. None exists today, but one would print as `"◌\u{5c}◌"` in core text and listings. If that weighs more, `\\` as the backslash's only spelling keeps every property above.
+**Where it is said.**
+- `antt check`, of a file or of a folder, prints each warning once, in every run that opens a session: as `antt: warning: …`, on standard output, after all that it says of the files there. (The summary follows on standard error.)
+- `antt report` has them as data in `trust.native_warnings`. The list is there wherever `trust.native_extensions` names an extension, and is empty where nothing is warned of. An entry has `kind`, `extension`, `operation`, `through` (the chain) and `message` (the words). The kinds `Assumed`, `Abstract` and `Symbol` also have `met`: what the definition reaches. `OpenedOutside` has `by`: the definitions that an `unfolding` line outside the module can name. `NotAbstract` has neither. Each name is the kernel's whole name.
+- A Rust host reads `Table::native_warnings` from the table of a `Checked` or a `LibraryChecked`. `report::native_warning_text` makes the words, and `report::native_warnings_json` the report's list.
+- `antt nf`, `type`, `info`, `print` and `tokens`, and the editor, do not say it (run, but for the editor).
+- A run that opens no session binds nothing and walks nothing, so it says nothing, whatever the flag names (run): a file that does not parse, or that is no module of a library; a project whose libraries are all missing or empty, or whose first cannot be listed; a core text (`.core.antt`). Silence from such a run says nothing about the extension.
 
-**Why not Lean's way** (anything up to the closing mark, line breaks included): a text holds only what a reader sees, no token runs over a line's end in either lexer, and the closing mark itself would still have no spelling.
+No test shows a warning as the `antt` command prints it: the command holds only the extensions that ship, and they draw none. It was run once, on a build whose `Nat.antt` sent the sum through an abstract `hidden` and marked the sum `unfoldable`. Twelve checks, of a file and of a folder, at `-j 1` and `-j 4`, with the cache cold, warm and off, each printed the two warnings once, as the last lines on standard output. The reports of the file and of the folder listed the two. With the extension off nothing was printed, and the report had no such key. Another 40 roads that print were run, with three extensions broken at once: refusals, holes, a step limit met, a check that starts over. None printed a warning twice, out of place or on standard error.
 
-**Bare or quoted is still two spellings to a reader**: `x` and `"x"` read alike, as today. People write core text too, so needless quotes are not to be refused.
+One, as its words are made (run: a test pins them), for a sum that goes through an abstract `hidden`:
 
-**A name that begins with `‹`** is refused in a listing by the reference checker's reader, because the printer's marks began so. No listing with a mark comes out of the printer; an older listing can hold one. The lock can be lifted some day, with the line in `docs/listing.md` that states it, or such names stay unjudgeable: it is kept for now.
+> native extension `nat`, operation `Prim.Native.Nat.◌+◌`: at literals antt takes the extension's answer and does not compare it with the operation's definition, which may get stuck there: through `Prim.Native.Nat.◌+◌.@unfolding` it reaches `Prim.Native.Nat.hidden`, which is abstract and which the operation does not unfold. Where the operation is unfolded, equality may then fail to be transitive, and a term may lose its type as it computes (antt's docs/native-extensions.md, duty 7). Mark `Prim.Native.Nat.hidden` `abbrev`, or name it on the operation's `unfolding` line, or write the operation without it.
 
-## What a name means in core text
+The first name of the chain is AnTT's own name for the body of `◌+◌`.
 
-*The rule of what binds what, and of the mark for a name that a nearer binding hides, for both readers of core text to be built from. It was written by whoever keeps the printer (`crates/antt-text`). Both readers read so, and the printers write so.*
+*On seeing one:* mark the helper that it names `abbrev`, or name it on the operation's `unfolding` line; take `unfoldable`, or the operation's own `abbrev`, off. A helper that stands in another extension's module can be named on the line only if it is `unfoldable` there (section 1, *Abstract*): else write the operation without it. That extension's bound operations are allowed. The walk goes by what is abstract and not by where it stands, so the same mends silence a warning about something that stands only in a type.
 
-**What binds a spelling `x` in a term**, and where:
-- `λ x (i : 𝕀) (φ : 𝔽). t` and `⟨i j⟩ t`: each name in `t`;
-- `(x : A) → B`: in `B`. In a group, `(x y : A) → B`, both names bind in `B` alone: `A` is read outside the group and sees neither;
-- `let x : A = t in u`: in `u` alone;
-- `Ext (i j. A) [φ ↦ u | …]`: in `A` and in every `φ` and `u`;
-- a line `(i. A)`, of `PathP`, `coe`, `fcoe`, `tcoe` or a side of `box`: in `A` alone, so not in `PathP`'s ends, `tcoe`'s `⟨ē⟩` or the `u` of `φ ↦ (i. B) u`;
-- a tube `φ ↦ i. u`, of `hcom` or `cap`: in `u` alone, not in `φ`;
-- a named component `(x : A) ×`: in the later components. The place numbers of a `×` type bind nothing, not even beside a named component;
-- a label `x` of a record type `{x : A; …}`: in the later fields' types. A label binds whatever its spelling, `_` too: in `{_ : A; z : _}` the type of `z` is the first field. A label that is a number binds under that number: after `{7 : A; …` a later field means it by `"7"`;
-- `λ [φ]. t`: it binds the proof in `t`, under the spelling `*`. Bare `*` is the constant; `"*"` is the variable;
-- a declared record's parameters: each in the later parameters' types, the universe and every field's type. Each field: in the later fields' types, a field `_` too;
-- a data declaration's parameters: each in the later parameters' types, every sort's declared type and every constructor's type. (A parameter `_` binds nothing, and a constructor's target names the parameters: so a declaration with such a parameter can have no constructor in core text. Core text's printers give it another name.) A declared type and a constructor's type are terms, and their `(x : A) →` bind as any other does. So an index's name reaches the later indices and no constructor; a field's or a dimension's name reaches the rest of its constructor's type, the target and the faces included;
-- in every other of these places `_` binds nothing: `λ _.`, `(_ : A) →` (a constructor's field too), `(_ : A) ×`, `let _`, a line, a tube, a parameter. Neither does an unnamed `A →`, `[φ] →` or `A ×`, a label of a literal `record {x = t; …}`, a face `φ ↦ t`, or `Path A a b`.
+*What it does not cover.* A wrong VALUE. And it is stricter than duty 7: it goes by what is mentioned, so it may name a thing that is never computed through: one that stands only in a type; a lemma applied at an end of its path, where its type gives the value; a symbol on one side of an `∨` whose other side holds (run). That a definition of which it says nothing never gets stuck is argued, not proved (section 9).
 
-Where one binder binds several names, `λ x x.`, `(x x : A) →`, `(i i : 𝕀)`, `(φ φ : 𝔽)`, `⟨i i⟩`, `Ext (i i. A)`, the later of two alike is the nearer.
+## 5. How it is switched on, and what a user sees
 
-These are the **local bindings**. Outside them stand, in this order: in the types of a data declaration's constructors, and nowhere else in it, the sorts of that declaration; the **top-level item** named `x`, which is a definition, sort or record declared before this declaration, or else the constructors of that name (never both); the **built-in** `Prim.x`. The constructors of a name are those of earlier declarations and, in a constructor's type, those of its own declaration that were read before it. Together they are ONE binding. Where a name, unmarked or marked, reaches a binding of two or more constructors, that is `AmbiguousName`.
-The spelling `_` has for local bindings the labels of record types and the fields of declared records so named. Outside them it is a name like any other: a declaration's own sort in its constructors' types, or a top-level item, which may be a definition, a sealed definition or a symbol too (`_ : A`, `_ = t`, `symbol _`). That is what `_` means where no such label or field is in view, also under `λ _.`; past one label `_` it is `_@1`, as with any other name. (Behind a declaration's own sort stands no item of its name, `_` or any other: a sort may bear no name that is taken, nor may a constructor of the declaration repeat a sort's name.)
+By the flag, `antt check --allow-native-ext nat FILE`, several names with commas (`nat,char`), or by the project file's key, `"native-extensions": ["nat"]` at the top of `antt-project.json`. The two join: a run has what either names. What an extension requires has to be named in the same list: nothing is enabled implicitly.
 
-**Nothing else is a top-level item, but a built-in under its full name** (`"Prim.Equiv"`, below). The kernel's four own definitions for the Kan rules (`hcom:V`, `coe:V/along`, `coe:V/across`, `hcom:composite`; `docs/kernel/universe.md`) are no items that a text can mean: `t = "hcom:V"` is `UnboundName`. But their names are taken: a text that declares one is `DuplicateDefinition`. (Which of two faults in one declaration is reported, the rule does not say, and the readers differ: of a definition or record whose name is taken and whose type or body means a name that is not in scope, AnTT says `UnboundName`, the reference checker `DuplicateDefinition`.)
+**No run with an extension on is clean.** `antt check`'s summary says `native code enabled (nat: --allow-native-ext)`, and in how many checks it answered (run). In `antt report`, `trust.clean` is false; `trust.native_extensions` and `trust.native_operations` say what was enabled and bound; `trust.native_answers` names each item in whose own check the extension answered.
 
-**The bindings of `x` at a place** are its local bindings there, and then what stands outside them, nearest first.
-**An unmarked name `x` means the first of them. A marked name, `x@k`, means the one after `k` of them have been passed over.** If there is none, `x` is not in scope (`UnboundName`).
+## 6. A toy: one bit
 
-**Where no marked name may stand** (a parse error): where a level is read (levels are a namespace of their own, and no binding of a term's spelling; there `_` is a name like any other: `g {_} : Type (_ + 1)` has the level parameter `_`, and `g {_ _}` declares it twice, a parse error); after `elim`, where the name is looked up among the sorts of earlier declarations alone, so that nothing hides it; where a label is declared or given; and wherever a name is bound (a binder, a parameter, a level parameter, the name of a declaration, constructor or field, and the name that begins `f = t`).
-After a projected label, and after the `c` of `D.c`, an `@` is never a mark (see below).
-**A marked name stands wherever else an unmarked name may**: with level arguments, `c@1 {ℓ}`, and before a dot. `x.f` is the constructor `f` if what `x` means is a sort, and otherwise a projection; `x@k.f` is read likewise, with what `x@k` means in the place of `x`. So `D@1.c` is the constructor `c` of the sort `D` that one nearer `D` hides. **Parentheses count there**: only a name that itself stands right before the dot is read so. `(x).f` is the projection `f` from the term `x`, whatever `x` means: `(D).c` is a projection from the sort's type former and not the constructor, and so are `(D@1).c` and `((D)).c`; `(Prim).x` is a projection from what `Prim` means, and `UnboundName` where it means nothing. (Level arguments themselves stand right after a name, or after the one label that follows a name, and never after a `)`: `(g) {ℓ}`, `(X.c) {ℓ}`, `(X).c {ℓ}` and `x.a.b {ℓ}` are parse errors. A `{` there begins an argument, a record type: `(g) {}` and `(r).f {x : A}` are applications. Right after a name, or after that one label, a `{` that is followed by `}`, or by a label and `:`, begins a record type too: `g {}`, `g {x : A}` and `x.a {}` are applications. Not so after `elim X`, where a `{` always begins the level arguments: `elim D {}` and `elim D {x : A}` are parse errors. Level arguments after the label want a sort before the dot, or the module `Prim` where nothing is bound under that name: `Prim.Equiv {ℓ} A B` is the built-in at its level arguments, and `Prim.nope {0}` is `UnboundName`. Else `x.f {ℓ}` is a parse error, also where `x` means nothing at all or two constructors, and that is said before `UnboundName` or `AmbiguousName` would be.)
+These files are a whole extension. Two tests, which are not published, hold copies of them to this page letter for letter, and run what is said of them here. The toy is not in the `antt` command's list, and the main kernel does not know its literals: the test elaborates its modules with nothing bound, and binds it in a session of the old kernel.
 
-**A point constructor takes its fields from the application that its own name heads, and parentheses end an application** — `c t …`, or `D.c t …`, is the constructor at exactly its fields: it has as many arguments as the constructor has fields, or it is a parse error. In `(c t …) u` the arguments are those inside the parentheses, and the whole is that term applied to `u`. So `(suc zero) zero` is `suc zero` applied to `zero`, and `(zero) zero` is `zero` applied to `zero`; `(cons a) b` gives `cons` one field and `(suc) zero` gives `suc` none, and both are parse errors; so is `(suc).f`. For every other name at a head they make no difference: `(f a) b` and `f a b` are one term.
-The printers write these parentheses for the two kinds of term that need them: a point constructor at its fields that is applied further, and a sort's type former without level arguments that is projected from. No typing rule accepts either, so they stand only under a face that cannot hold (`kernel/raw-terms.md`, section 8).
-
-**The module `Prim` is no binding.** `Prim.x` is the built-in only where the spelling `Prim` has no binding at all: a local, a label or a top-level item of that name hides the module. `Prim@k.x` is never the module: it is read like any `y@k.x`. The built-in can be written `"Prim.x"`, which only a local of that whole spelling hides.
-A built-in under its full name, `"Prim.Equiv"`, is one quoted name, and a top-level item of that name that stands before every declaration: a text that declares that name is `DuplicateDefinition`, and a local of that spelling hides it.
-
-**When `@` is a mark**: exactly when the last character of a name, or its closing quote, stands right before it and one of the ten characters `0` to `9` right after it. A name, here, is a word that is neither reserved nor made of the ten digits alone, or a quoted name, and no dot touches it on its left. `_` is a name, and so is `𝟏`. Then the digits up to the next character that is none are `k`. If that next character could continue a word, as in `c@12x` or `c@1-- note`, it is a lexical error. (AnTT reports it at the digits, the reference checker at the name.) Otherwise the next token begins there: `c@1"x"` and `c@1(x)` are applications. A mark ends its name: in `c@1@2` the second `@` is extension application. Everywhere else `@` is extension application. A lexical error and a parse error are both of the kind `Parse`.
-So `c@1`, `_@1`, `"a.b"@2`, `"7"@1` and `"*"@1` are marked names. These are not, and are cut as extension applications: `c @ 1`, `c @1`, `c@ 1`, `p@i`, `(f x)@1`, `c{- -}@1`, `7@1`, `*@1`, `r.f@1`, `r."f"@1`, `𝕀@1`, `?@1`, `p@𝟏`, `p@₁`.
-`k` is written as one writes a number, and fits 32 bits: `c@01` and `c@4294967296` are lexical errors.
-**`x@0` is a lexical error too**: a name has one spelling, as with the escape. (In a listing `x@0` has uses of its own.)
-**A number has one spelling too, wherever it stands**. A word that is made of ASCII digits alone is a number, and is written as one writes a number: `0`, or digits that do not begin with `0`; and it fits 32 bits. Any other such word is a lexical error, reported at its first digit (`07x` is no such word: it is a name, and `r.07x` the label `07x`): at a label (`{07 : A}`, `record {07 = t}`), right after a dot (`r.07`, `D.07`, `r.4294967296`), as a level (`Type 01`, `ℓ + 01`), as an endpoint (`coe 00 1 (i. A) t`). After a dot this is the one exception to the rule that a word there is kept as it is written (`r.in` is the label `in`). A label or a constructor whose name is those very characters is written in quotes: `{"07" : A}`, `r."07"`, `D."07"`. The printers write a number in no other way. (The digits that may follow `?` belong to the hole's token, and are not read as a number. A listing has a rule of its own: there bare digits that begin with a zero are a name.) Without this rule `07` would be the number 7 at a label and wherever else a number stands, and after a dot the label `07`: one spelling, two labels. And `r.4294967296` was read.
-The printers write a mark only where something is hidden. (What `Equiv@1` means under one local depends on whether an item `Equiv` was declared above. The printers write a built-in by its full name, `"Prim.Equiv"`, which does not.)
-
-**How it differs from the listing's mark**: there `k` counts local bindings only, and no global is reached by it but a declaration's own sorts in its header ("A sort in a header", above); the proof is `*@k`, unquoted; white space around `@` does not matter; and every binder spelled `_` counts there, not the labels and fields alone.
-**Why tight white space is no new idea here**: a projection's dot is told from a binder's dot by the white space around it, in both lexers. Printed text has spaces around the `@` of an extension application, always.
-
-## Terms
-
-A term is a word or `(head part …)`.
-Where a term stands, an unmarked word after `(` is one of the heads below, whatever is in scope and whatever the file's items are called.
+The module, `Bit.antt`:
 
 ```
-x   x@k                          a variable (packaging.md §4.3a); one that is applied is always marked
-I  F  i0  i1  top  bot  *        𝕀, 𝔽, 0, 1, ⊤, ⊥ and the proof
+-- The `bit` extension's module. The kernel checks every declaration here as it checks a user's.
+-- Keep the constructors' order: the extension counts them by position (off = #0, on = #1).
+pub data Bit : Type 0 where
+  off : Bit
+  on : Bit
 
-(def f ℓ …)                      the definition f at its level arguments
-(data X ℓ …)  (record R ℓ …)     a sort's, a declared record's type former
-(elim X ℓ … κ)                   the eliminator of the sort X; the motives' universe comes last
-(pcon X.c ℓ …)                   the constructor c of X, one with dimensions: a constant
-(con X.c t …)                    the point constructor c of X at exactly its fields
-(lit x [b b …])                  a native literal: the extension's name, then the payload's bytes in
-                                 stored order, two hex digits each (for nat, little-endian with no
-                                 trailing zero byte; for char and string, the text's UTF-8)
-(t u)                            application, one argument at a time; t is x@k or begins with (
+-- a helper of `xor`. It is an `abbrev`, so it computes wherever `xor` does.
+abbrev pub flip : Bit → Bit
+flip off = on
+flip on = off
 
-(Type ℓ)
-(Pi x A B)                       also [φ] → B, as (Pi x (Prf φ) B)
-(lam x t)  (ilam i t)  (clam α t)    λ over a term, a dimension, a cofibration
-(lam* φ t)                       λ [φ]. t
-(let x A t u)  (the A t)
-(Sg (l A) …)  (rec (l t) …)  (. t l)     record type, record literal, projection t.l
+-- (native) These two clauses are what `xor` MEANS. It is abstract: outside this module it computes at literals alone.
+pub xor : Bit → Bit → Bit
+xor off b = b
+xor on b = flip b
 
-(Prf φ)                          [φ]
-(= r s)  (and φ ψ)  (or φ ψ)
-(sym f)                          Υ f, the proposition symbol that `symbol f ≤ …` declares (kernel/sealed.md)
-(sys (φ t) …)                    [φ ↦ t | …]
-(Ext i (A (sys (φ u) …)))        Ext (i. A) [φ ↦ u | …]; more dimensions nest: (Ext i (Ext j (A (sys …))))
-(elam i t)                       ⟨i⟩ t
-(eapp e r)                       e @ r; more dimensions: (eapp e r s). Nothing is written after them
-(Sub A φ u)  (in_s t)  (out_s t)
+-- a second data type of the module. It is an enumeration, so an operation may answer in it.
+pub data Same : Type 0 where
+  differ : Same
+  agree : Same
 
-(coe r s (i A) t)  (fcoe r s (z A) t)
-(tcoe r s (z X) t e …)           the index terms come last
-(hcom r s A b φ (i u) ψ (j v) …) the cap b comes before the tubes
-(cap r s A t φ (i B) …)          so does what cap is applied to
-(box r s A a φ (i B) u …)        the cap a, then per side its face, its tube, the side
-(V r A B e)  (vin r A B e u v)  (vproj r A B e t)
+-- (native) Clauses may match on several arguments.
+pub same : Bit → Bit → Same
+same off off = agree
+same off on = differ
+same on off = differ
+same on on = agree
+
+-- a lemma for a clause with no variable. (The other three are alike.)
+abbrev pub same-off-off : (i : 𝕀) → Same [ i = 0 ↦ same off off | i = 1 ↦ agree ]
+unfolding same
+same-off-off = λ _. agree
 ```
 
-Levels are the text format's, `ℓ ::= n | α | α + n | (ℓ) | (ℓ) + n | ℓ ⊔ ℓ`. Beside a `⊔` the printer puts a sum in brackets: `(α + 1) ⊔ β`.
-Nothing separates the levels of a row: `(def f α ⊔ β γ + 1)` has two.
+Its child, `Bit/xor.antt`:
 
-## What has no listing
+```
+-- A child of the module: each clause of `xor` as a lemma, for the users who cannot unfold it.
+from Prim.Native.Bit use Bit, flip, xor
 
-A listing holds one module's items.
-Two kinds of item a module may mention are in no artifact, and so in no listing: what every surface session installs under `Prim` before the first module (`Prim.Id`, `Prim.J`, `Prim.Unit` and the rest; `docs/elaborator/s1-pipeline.md` §1.4), and a native extension's own module (`Prim.Native.Nat`, `Prim.Native.Char`, `Prim.Native.String`) with its child modules.
-Whoever re-checks a module from listings alone has to get those elsewhere.
-Their texts (`crates/antt-elab/prelude/*.antt`, `crates/antt-native/modules/**/*.antt`) checked as ordinary modules give items under other names.
-They should be the items the binary has compiled in, but no listing holds those. (`antt print --standalone FILE` writes those that FILE rests on, as core text.)
+abbrev pub off : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.off b | i = 1 ↦ b ]
+unfolding xor
+off b = λ _. b
+
+abbrev pub on : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.on b | i = 1 ↦ flip b ]
+unfolding xor
+on b = λ _. flip b
+```
+
+The Rust, `bit.rs`:
+
+```rust
+use antt_terms::native::{Field, NativeExtension, NativeModule, Peeled, Produced, ScalarLiterals};
+
+/// The `bit` extension: a value with no state.
+#[derive(Debug)]
+pub struct Bit;
+
+impl NativeExtension for Bit {
+    fn name(&self) -> &'static str {
+        "bit"
+    }
+    fn summary(&self) -> &'static str {
+        "one bit: use Prim.Native.Bit for its Bit, with xor and same computed by Rust at literals (trusted: Rust's ^ and == agree with the checked module)"
+    }
+    fn scalar(&self) -> Option<&dyn ScalarLiterals> {
+        Some(self)
+    }
+    fn module(&self) -> Option<NativeModule> {
+        Some(NativeModule {
+            name: "Prim.Native.Bit",
+            source: include_str!("Bit.antt"),
+        })
+    }
+    fn children(&self) -> &'static [NativeModule] {
+        &[NativeModule {
+            name: "Prim.Native.Bit.xor",
+            source: include_str!("Bit/xor.antt"),
+        }]
+    }
+}
+
+/// The payload of a literal is one byte, 0 or 1: the constructor's position.
+impl ScalarLiterals for Bit {
+    fn sort(&self) -> &'static str {
+        "Prim.Native.Bit.Bit"
+    }
+    fn shape(&self) -> &'static [&'static [Field]] {
+        &[&[], &[]]
+    }
+    fn witness(&self) -> Vec<u8> {
+        vec![0]
+    }
+    fn peel(&self, bytes: &[u8]) -> Peeled {
+        Peeled {
+            con: u32::from(bytes[0]),
+            fields: Vec::new(),
+        }
+    }
+    fn construct(&self, con: u32, _fields: &[&[u8]]) -> Vec<u8> {
+        vec![u8::try_from(con).expect("the kernel asks within the shape")]
+    }
+    fn is_canonical(&self, bytes: &[u8]) -> bool {
+        matches!(bytes, [0 | 1])
+    }
+    fn print(&self, bytes: &[u8]) -> String {
+        bytes[0].to_string()
+    }
+    fn parse(&self, text: &str) -> Option<Vec<u8>> {
+        match text {
+            "0" => Some(vec![0]),
+            "1" => Some(vec![1]),
+            _ => None,
+        }
+    }
+    fn ops(&self) -> &'static [&'static str] {
+        &["Prim.Native.Bit.xor", "Prim.Native.Bit.same"]
+    }
+    fn reduce(&self, op: usize, args: &[&[u8]]) -> Produced {
+        let (a, b) = (args[0][0], args[1][0]);
+        match op {
+            0 => Produced::Lit(vec![a ^ b]),
+            // (`differ` is #0, `agree` is #1)
+            _ => Produced::Con(u32::from(a == b)),
+        }
+    }
+}
+```
+
+A user's file, in core text, checked by the old kernel with `bit` on:
+
+```
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  idr : Id A a a
+
+-- admitted: a closed constructor term is a literal, and at literals Rust answers
+answered : Id "Prim.Native.Bit.Bit" ("Prim.Native.Bit.xor" "Prim.Native.Bit.on" "Prim.Native.Bit.on") "Prim.Native.Bit.off"
+answered = idr
+
+-- admitted: an answer in an enumeration is its constructor
+alike : Id "Prim.Native.Bit.Same" ("Prim.Native.Bit.same" "Prim.Native.Bit.on" "Prim.Native.Bit.on") "Prim.Native.Bit.agree"
+alike = idr
+
+-- refused: `b` is no literal, and `xor` is sealed here
+stuck : (b : "Prim.Native.Bit.Bit") → Id "Prim.Native.Bit.Bit" ("Prim.Native.Bit.xor" "Prim.Native.Bit.off" b) b
+stuck = λ b. idr
+```
+
+*Which duty is kept where.* 2 to 4: the payloads are `[0]` and `[1]`, and the test goes through both. 6: `^` is `xor`'s two clauses and `==` is `same`'s four, and the test asks the kernel about each at all four inputs. 7: `flip` is an `abbrev`. Were it not, then with `xor` alone unfolded `xor on on` would stop at `flip on`: the kernel finds the term stuck (run: `the_toy_with_an_abstract_helper_is_stuck`). 8: `xor` and `same` have no mark but `pub`. 9: `reduce` answers at all four, and counts `differ`, `agree` as the module declares them. 10: the default, one step.
+
+## 7. Writing one, step by step
+
+**Step 1: the identity** (`NativeExtension`). `name`: what the flag and the reports call it, in lowercase ASCII letters, digits and `-`. `summary`: one line for `antt --help`; say what is trusted. `requires`: the names of the extensions that yours builds on (`char` requires `nat`). The name need not match the module's. `scalar` and `module`: the two halves. `children`: step 2.
+
+**Step 2: the module.** The language: `primer-language.md`, and `surface-syntax.md` for its grammar. What an author of a module needs of it:
+- *Marks* stand before the name, in this order: `unfoldable`, `abbrev`, `pub`. `pub` lets other modules name the thing. Mark a helper `pub` if a lemma's type names it: a user has to be able to write it.
+- *Clauses* may match on any of the arguments; a later clause may have a name or `_` where one above it has a constructor (`primer.md`, §4.5). A variable that a clause does not use draws no complaint, unless it is spelled like a constructor, or nearly so.
+- *An `unfolding` line* stands between a signature and its clauses, and may name several definitions: `unfolding f g`. It holds for the checking of that one body. On an operation it says which abstract helpers the operation computes through.
+- *A lemma* `abbrev pub l : … ` with `unfolding f` gives nobody the right to unfold `f`. Outside the module it is as shut as `f` is, and only its type is used.
+- *`(i : 𝕀) → T [ i = 0 ↦ x | i = 1 ↦ y ]`* is the type of the paths in `T` from `x` to `y`: AnTT's equality. `λ _. x` proves it where `x` and `y` compute to the same.
+- The module may declare further data types and definitions. A comment such as `-- (native)` means nothing to AnTT. There is no header line.
+
+What holds of an extension's module in particular:
+- Its name is `Prim.Native.` and ONE more segment.
+- It sees the prelude, and by `use` the modules of the extensions that stand BEFORE yours in the list of step 5 and are enabled.
+- Every declaration must be admitted: an `axiom`, a hole or a refusal keeps every session with the extension on from starting (run: `a_module_with_an_axiom_or_a_hole_does_not_start`).
+- While it is checked nothing of YOURS is bound, so write your type's values with constructors there, not literals. The extensions before yours are bound already: `Char.antt` writes `nat`'s numerals, and its `compare` answers there.
+- The kernel checks it at the start of every session with the extension on, also where it comes from the cache. Keep it small, and put further lemmas into an ordinary library, as `lib/native` is for `nat`.
+- Export each clause of an operation as a lemma, proved under `unfolding`: at anything but literals that is all that a user has.
+- A family of lemmas can stand in a *child module*. `children` lists them, each under its whole name, the module's and one more segment, with its text; no `mod` line declares them. They are checked in that order, after the module and before anything of yours is bound (run: `a_child_module_is_checked_before_the_binding_and_walked_after_it`). A child names the module by `use` lines, sees its private names and the children before it, and may unfold the operations. It may be spelled like a definition of the module, and not like a record or a data type. All that is said here of the module holds of it too. A user writes `use Prim.Native.Bit.xor`, and then `xor.off`.
+- A child `M` may bring *core text*, listed in `children` as `M.core` (so no child is named `core`). The kernel checks it just before `M`'s own text, with no elaboration, so a large body of proofs is quick to load. The data types, constructors and definitions that it names directly under `M` are public there, with explicit arguments and no fixity. It may have no axiom, record or level parameter. `Prim.Native.Nat.Arith` is made so (`tools/arith/make.sh`).
+
+**Step 3: the literals** (`ScalarLiterals`).
+- `sort`: the data type's whole name, which begins with the module's: `Prim.Native.Bit.Bit`.
+- `shape`: for each constructor, in the order declared, what each field is. `Field::Own` is the type itself (`suc : ℕ → ℕ` is `[Own]`). `Field::Of("nat")` is the type of an extension bound earlier. (`nat`'s payload, if you build on it: the number's bytes, the least significant first, with no zero byte at the end; zero is the empty string.) `Field::Proof` is a *proof field*: it has no payload, and duty 5 is about it (`char : (n : ℕ) → IsScalar n → Char` is `[Of("nat"), Proof]`).
+- `peel`: one constructor layer of a payload: which constructor, and its fields' payloads, proof fields left out. `construct`: the inverse. `is_canonical`: whether bytes are a payload.
+- `witness`: one payload. At the binding the kernel opens it all the way down, to see that the type has an element without literals.
+- `print` and `parse`: a literal as text. In the surface language a literal is written as a numeral or as a quoted text, and means what the expected type says. `parse` is handed the number in decimal digits (`0x1f` as `31`, `1_000` as `1000`, `b'a'` as `97`; a decimal numeral keeps its leading zeros), or the quoted text with its quotes. Several texts may give one payload. `None` says that the text is no literal of yours, and the declaration that wrote it is refused. `print`'s text is what messages and goals show for a literal. Core text (`.core.antt`) cannot write a literal, but in a module that an extension ships.
+
+**Step 4: the operations.**
+- `ops`: the whole names of the definitions that you compute; an operator with its holes, `Prim.Native.Nat.◌+◌`. `reduce` and `cost` know an operation by its place in this list.
+- The definition's type must be WRITTEN `S₁ → … → Sₖ → R`, with at least one argument and no level parameter. Each `Sᵢ` is a type that carries literals, yours or one bound earlier. `R` is such a type, or an *enumeration*: a data type that is in no `mutual` block, has no parameters, and whose constructors have no fields (`nat`'s `Ordering`, the toy's `Same`). It may stand in your module.
+- `reduce`: `Produced::Lit(payload)` where `R` carries literals, `Produced::Con(k)` for constructor number `k` of an enumeration, counted from 0.
+- `cost`: the default is 1. A call too dear for the step limit never runs: `nat` charges `u64::MAX` for a power that may pass 2³⁰ bits.
+
+**Step 5: register it.** In `crates/antt-native`: the Rust as `src/<name>.rs`, the module's text as `modules/<Name>.antt`, and an entry in the list `ALL` of `src/lib.rs`, after what it requires, with `comes_with_antt` returning true. The `antt` command builds its registry from that list. (A host of its own builds one over its own list: `NativeRegistry::new`. Runs under registries whose added extensions state different names, requirements, operations or modules, or stand in another order, share no checked file or record pack. Two that differ only in Rust code do share them, so give each its own cache folder. Give all steps of a build one registry, because what a step hands on doesn't say under which it was made.) One with literals also wants its code in both kernels and in the elaborator's values (`native.rs` of `kernels/judge` and of `crates/antt-values`; in the proved kernel with its proof), and its sort in `session/kernel.rs`. A cached file is good for one build of AnTT alone, so no cache keeps the answers of an older `reduce` (read: `crates/antt-elab/src/artifact.rs`, "VALIDITY").
+
+Three extensions ship there: `nat` (num-bigint's naturals), `char` and `string` (Rust's). Read them beside this page. (`list` is a name so far, and binds nothing.)
+
+## 8. How our three are held to it, and how to hold yours
+
+| what | looks at | cannot see |
+|---|---|---|
+| the warning, at every session's start | duties 7 and 8, for all inputs at once | values |
+| our test of the duties (not published) | duty 6 itself, for each of our 20 operations at sampled and edge literals, asked of the kernel and of the reference checker, which trusts no extension; that the warning is silent on the three and speaks on modules that break duty 7 or 8 | inputs between the samples; a number past some hundreds of thousands on which the clauses recurse |
+| `crates/antt/tests/native_ops_law.rs`, `native_text_law.rs` | the values, against a copy of each module in which everything is an `abbrev` | a stuck definition |
+| `crates/antt-native/tests/nat_second_oracle`, `crates/antt/tests/native_ops_large.rs`; seven known answers that `nat` is asked at each binding | `nat`'s values at large numbers, against other arithmetic | a stuck definition |
+| the unit tests in `crates/antt-native/src` | duties 2 to 4; `char`'s go over every character | |
+
+All of these ran before every change.
+
+**Yours, in AnTT's tree.** A change under `crates/antt-native` owes `./devloop.sh --landing --kernel`.
+1. Write unit tests for duties 2 to 4 beside your Rust: over every payload, if there are few.
+2. Add the extension to `ALL`. Two tests then fail until you have done what they ask: `antt-native`'s own test pins the list of names, and so does `crates/antt/tests/cli_native_flag.rs`, in the words that `--allow-native-ext` prints when its list is missing.
+3. `antt check --allow-native-ext <name>` on any module of a library that parses prints the warnings on duties.
+
+
+## 9. What is not shown
+
+- **That the laws follow from the duties is argued, not proved.** `kernel/sealed.md`, "The three laws", joins the two ways in which `f` at literals computes by duty 6. It is no proof of confluence.
+- **That a definition of which the warning says nothing never gets stuck is argued,** by an induction that is written down nowhere yet. Published canonicity for closed terms does not cover it: a symbol is a free variable of the logic of faces, so the induction has to run over contexts that hold such variables. At `hcom` at a type that carries literals it has not been argued through. No counterexample is known.
+- **Duty 6 is sampled for our three, and for nobody else.**
+- **That no breach of duty 7 shows in surface text while duty 8 is kept is run for the roads of Appendix A, and argued beyond them.** Not tried: a Rust host's own resolver or plug-in that names a module below `Prim.Native.<Name>`.
+- **Stability under substitution, and under restriction to a face, with a stuck definition:** not shown either way.
+- **Where an honest operation is unfolded, its definition still runs by its clauses.** At a huge literal a comparison through `u` can stop at the step limit where the same through `f` answers (argued). That is a limit met, and no wrong verdict.
+
+## Appendix A: the runs
+
+In the kernel an abstract `f` is a *sealed constant* `f : A [ψ ↦ u]`. `ψ`, its *face*, is a conjunction of symbols, and `f ≡ u` holds only where `ψ` is assumed (`kernel/sealed.md`).
+
+**A wrong value** (run once). With `zero + n = suc n` put into `Nat.antt`, the kernel admitted a closed `bottom : ⊥`. A test holds that its sampling finds that module.
+
+**Stuck, through the kernel's Rust API** (run, three scratch tests in the kernel's own harness). `f` is sealed over `u = λ m n. g (a m n)` and bound to the native sum. `a` is an honest sum. `g` is the identity, sealed under a symbol of its own. `h = λ k. k 2 3`, and `P` is ℕ at every numeral. With `ψ` assumed:
+- `f ≡ u` holds and `f 2 3 ≡ u 2 3` does not: no congruence.
+- `h u ≡ h f` and `h f ≡ 5` hold and `h u ≡ 5` does not: no transitivity. Among six terms eight triples break it there, and none does with nothing assumed.
+- `zero : P (h f)` and `λ x. x : P (h f) → P (h u)` are admitted and `zero : P (h u)` is refused: typing is not stable under conversion of the type. That function applied to `zero` is admitted, and what it computes to is that same `zero`: no subject reduction.
+- With `g` open, or with `f` not bound, nothing breaks.
+
+**In surface text** (run). One file outside the module, with `nat` on: `◌⊕◌`, an `abbrev` with the very clauses of the module's sum; `h k = k 2 3`; `P zero = ℕ`, `P (suc n) = P n`; and nine claims, each under `unfolding ◌+◌`.
+- *The module as it ships:* all nine are refused: `◌+◌` cannot be unfolded there.
+- *The sum marked `unfoldable`:* the session starts, and all nine are admitted.
+- *The sum through an abstract identity* (`zero + n = hidden n`)*, not marked:* all nine are refused, as for the shipped one. With the nine `unfolding` lines taken off, only `h ◌+◌ ≡ 5` is admitted, which the Rust answers: of each law's claims the first is refused already.
+- *Both:* the session starts. `◌+◌ ≡ ◌⊕◌` is admitted and `2 + 3 ≡ 2 ⊕ 3` refused. `h ◌⊕◌ ≡ h ◌+◌` and `h ◌+◌ ≡ 5` are admitted and `h ◌⊕◌ ≡ 5` refused. `cast x = x : P (h ◌+◌) → P (h ◌⊕◌)` and `cast zero` are admitted, and `zero` is refused at the same type.
+- *The same three refusals by two other roads:* the sum not marked, and a definition `twice` that unfolds it marked `unfoldable`, with `unfolding twice` outside; and the sum marked `abbrev`, with nothing unfolded outside.
+
+**Other roads to a place where both equations hold** (run once, on a build of AnTT with debug assertions).
+- *A module below the extension's,* which would have the right to unfold: no user's project can make one, and the extension's own children are checked before the binding. A library named `Prim`, a library named `Prim.Native.Nat`, and folders `Prim/Native/Nat/` under another library are each refused before anything is checked.
+- *Core text,* which can write a symbol: with the flag on, a core text does not see the extension's module or its symbols (`UnboundName`). One that declares the same names itself gets `f ≡ u` under its symbol, and not `2 + 3 ≡ 5`, with the flag or without: `antt check` binds nothing in a core file. (`antt-core` does bind, and its inputs see the symbols, so both equations can hold there: section 3.)
+- *An axiom or a hole:* none can stand in an extension's module (section 7, step 2), and the built-in modules that it can `use` declare none (read). So that part of duty 7 can be broken only by a Rust host that binds by the kernel's calls.
+
+## Appendix B: what refuses to start
+
+Each is a fault of the extension, not of the files checked (read).
+- *When the registry is built, by a panic:* two extensions of one name; a name spelled otherwise than in step 1; a requirement that names no registered extension, or the extension itself; a `sort` or a name in `ops` that lies outside the extension's own module; more than 32 extensions.
+- *When the flag or the key is read:* an unknown name, a name given twice, a requirement not named.
+- *When the session starts:* a module's name of another form than in step 2; a module that does not parse, scope or elaborate, or in which some declaration is not admitted; a child's name of another form than in step 2, or one that its parent already bears as a module, a record or a data type; children listed by an extension that ships no module; a core text with no child, or with what it may not have; no data type of the name `sort`, or no definition of a name in `ops`; and what the two binding calls refuse, next.
+- *At the binding of the literals* (`Globals::bind_native_literals`): the type has several sorts, parameters, level parameters, indices or a path constructor; its constructors' fields are not `shape`; a proof field's type reaches a definition that has no body to compute by and is no bound operation; the witness is not canonical or does not open.
+- *At the binding of an operation* (`Globals::bind_native_op`): the definition is assumed; it has level parameters; its type is not as in step 4.
+
+## Appendix C: the interface, as `crates/antt-terms/src/native.rs` has it
+
+Without its comments. A test holds this listing to the source.
+
+```rust
+pub trait NativeExtension: Send + Sync + fmt::Debug + 'static {
+    fn name(&self) -> &'static str;
+    fn requires(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn summary(&self) -> &'static str;
+    fn scalar(&self) -> Option<&dyn ScalarLiterals> {
+        None
+    }
+    fn module(&self) -> Option<NativeModule> {
+        None
+    }
+    fn children(&self) -> &'static [NativeModule] {
+        &[]
+    }
+    fn comes_with_antt(&self) -> bool {
+        false
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct NativeModule {
+    pub name: &'static str,
+    pub source: &'static str,
+}
+
+pub trait ScalarLiterals: Send + Sync {
+    fn sort(&self) -> &'static str;
+    fn shape(&self) -> &'static [&'static [Field]];
+    fn witness(&self) -> Vec<u8>;
+    fn peel(&self, bytes: &[u8]) -> Peeled;
+    fn construct(&self, con: u32, fields: &[&[u8]]) -> Vec<u8>;
+    fn is_canonical(&self, bytes: &[u8]) -> bool;
+    fn print(&self, bytes: &[u8]) -> String;
+    fn parse(&self, text: &str) -> Option<Vec<u8>>;
+    fn ops(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn reduce(&self, op: usize, _args: &[&[u8]]) -> Produced {
+        unimplemented!("the extension lists operation #{op} in `ops` but does not define `reduce`")
+    }
+    fn cost(&self, _op: usize, _args: &[&[u8]]) -> u64 {
+        1
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Own,
+    Of(&'static str),
+    Proof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Produced {
+    Lit(Vec<u8>),
+    Con(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Peeled {
+    pub con: u32,
+    pub fields: Vec<Vec<u8>>,
+}
+```
+
+**What the kernel promises of the arguments that it passes** (read: `crates/antt-terms/src/eval.rs`, `peel_lit`, `fold_con`, `intern_lit`, `native_answer`; `check.rs`, the scope pass).
+- `peel`, `print`, `reduce` and `cost` see canonical payloads only. A written literal has passed `is_canonical`, and so has every payload that your own methods gave back, but for the test of duty 3: what `construct` gives goes to `peel`, and what `peel` gives goes to `construct`, before `is_canonical` is asked of it. Only `is_canonical` and `parse` see arbitrary input.
+- `reduce` and `cost` get an `op` that is a place in `ops`, and one payload for each argument of the bound definition's type, each of that argument's type.
+- `construct` gets a `con` within `shape`, and one canonical payload for each field that is no proof field. It is asked only where each proof field's type has computed to the record type with no fields. Where it has not, the constructor stays a constructor: `λ p. char 55296 p` is honest text and no literal.
+- `con`, in `Peeled`, `construct` and `Produced::Con`, counts the constructors from 0 in the order in which the module declares them. **No check at the binding can see two constructors with the same fields change places.** That is a breach of duty 6.
+- A panic in your code unwinds through the kernel as a failed check of the kernel's own does: where a load is checked in parallel it is caught for the item in hand, and at a call that admits one item it goes on to the caller (read: `peel_lit`'s comment). What the `antt` command then prints has not been tried.
+
+## Appendix D: what registering `bit` would change
+
+| file | change |
+|---|---|
+| `crates/antt-native/src/bit.rs` | the Rust above, with `include_str!("../modules/Bit.antt")`, and so for the child |
+| `crates/antt-native/modules/Bit.antt`, `Bit/xor.antt` | the module and its child, above |
+| `crates/antt-native/src/lib.rs` | `pub mod bit;`, and `&bit::Bit` as a further entry of `pub const ALL: &[ExtensionRef] = &[&nat::Nat, &list::List, &char::Char, &string::Text];`; the test below it pins `r.names()` |
+| our test of the duties, `samples` | an arm `Some(("Prim.Native.Bit", _)) => …` that gives all four pairs, each as `Sample::new(vec!["0".to_string(), "1".to_string()], 0)`: the literals as `parse` reads them, and roughly how many layers of recursion the sample asks of the second checker |
+| `docs/listing.md` | your payload's encoding, at `lit` |

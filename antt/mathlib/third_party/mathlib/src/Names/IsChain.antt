@@ -1,22 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsChain`.
+-- What the library has under `IsClopen`.
 
-pub from mathlib.Order.Antichain.IsChain use and-IsAntichain_iff_Subsingleton
-pub from mathlib.Order.OrderIsoNat.IsChain use Finite-of_WellFoundedLt_of_WellFoundedGt
-pub from mathlib.Order.Preorder.Chain use IsChain
-pub from mathlib.Order.Preorder.Chain.IsChain use
-    SuperChain-SuccChain, coe-univ_iff, diff, directed, directed_on, empty, exists3, fold, image,
-    image-RelEmbedding_iff, image-RelIso_iff, image-embedding_iff, image-iso_iff, image_of_map-rel,
-    insert, le_of_not-gt, linear_order, lt_of_le, lt_of_not-ge, mono, mono_rel, not-le, not-lt,
-    of_Trichotomous, pair, preimage, preimage-RelEmbedding, preimage-RelIso, preimage-embedding,
-    preimage-iso, preimage-iso_iff, preimage-subtype_val, singleton, succ, symm, total, «unfold»,
-    union, univ_iff
-pub from mathlib.Order.Preorder.PairwiseChain.IsChain use
-    Pairwise-i_union₂, Pairwise-s_union, PairwiseDisjoint-i_union₂, PairwiseDisjoint-s_union
-pub from mathlib.Order.Zorn.IsChain use exists_IsMaxChain, exists_subset-Flag
+pub from mathlib.Analysis.Normed.Order.UpperLower.IsClopen use lower_closure-pi, upper_closure-pi
+pub from mathlib.Topology.AlexandrovDiscrete.IsClopen use
+    i_inter, i_inter₂, i_union, i_union₂, s_inter, s_union
+pub from mathlib.Topology.Algebra.Indicator.IsClopen use
+    Continuous-indicator, Continuous-mul_indicator
+pub from mathlib.Topology.Clopen.IsClopen use
+    bi_inter-Finset, bi_union-Finset, compl, compl_iff, diff, discrete, empty, frontier-eq, himp,
+    i_inter_of_Finite, i_union_of_Finite, iff_frontier-eq-empty, inter,
+    inter_of_Disjoint-cover-IsClopen, inter_of_disjoint_cover-IsClopen', is_closed, is_open,
+    of_Disjoint-cover-IsOpen, preimage, prod, range-inl, range-inr, range-sigma_mk, union, univ
+pub from mathlib.Topology.Connected.Clopen.IsClopen use
+    IsPreconnected-iff, bi_union-connected_component-eq, bi_union-connected_component_in,
+    connected_component-subset, connected_component_in-eq, eq-univ, iff, not-IsPreconnected_iff,
+    preimage-val
+pub from mathlib.Topology.Connected.LocallyConnected.IsClopen use connected_component
+pub from mathlib.Topology.Connected.LocallyPathConnected.IsClopen use path_component
+pub from mathlib.Topology.Defs.Basic use IsClopen
+pub from mathlib.Topology.Defs.Basic.IsClopen use fold, «unfold»
+pub from mathlib.Topology.MetricSpace.Thickening.IsClopen use
+    of_cthickening-subset_self, of_thickening-subset_self
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Preorder.Chain.IsChain.diff,
-    mathlib.Order.Preorder.Chain.IsChain.empty, mathlib.Order.Preorder.Chain.IsChain.singleton)
+pub ruleset simps = (mathlib.Topology.Clopen.IsClopen.compl_iff,
+    mathlib.Topology.Clopen.IsClopen.discrete, mathlib.Topology.Clopen.IsClopen.frontier-eq)

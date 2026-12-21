@@ -1,94 +1,126 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Division by a known number of two words. A product by its reciprocal gives the quotient or one
-//! less, and what is left tells which.
+//! Casts of floats to 128-bit integers, on the float's bits. They drop the fraction and stop at
+//! the ends of the range, which also serves the casts that are only defined within it.
 
-ghost { from Rattle.mid.specs.Meaning use Regs, operand };
-ghost { from Rattle.to_mid.specs.Internal.Existing use Has, HasLong, Makes, MakesLong };
-ghost { from Rattle.to_mid.specs.Internal.Temporaries use Gives };
+ghost { use Rattle.mid.specs.Meaning as Mid };
+ghost { from Rattle.mid.specs.Meaning use operand };
+ghost { from Rattle.to_mid.specs.Internal.Existing use Has, HasLong, HasTest, MakesLong };
 ghost { use Rattle.to_mid.specs.Internal.Words.Long as Halves };
 ghost { from Rattle.to_mid.specs.Internal.Words.Long use GivesHalves, halves_in };
-ghost { from RattleLemmas.Options use IfSome };
 
-use super::{Long, long, long_add, long_compare, long_mul, long_sub, other_if_less};
+use super::checked::extreme;
+use super::division::negated_by;
+use super::{Long, long, long_shift_right};
 use crate::builder::{Builder, Word, number};
-use crate::operator::overflow;
-use mid::{BinOp, Cond};
+use crate::operator::integer::is_less;
+use crate::scalar::{I64, U64};
+use ids::Class;
+use machine::Float;
+use mid::{BinOp, Test};
 
-const WORD: u128 = 1 << 64;
-
-fn of_words(low: u64, high: u64) -> Option<u64>
-    ensures { IfSome result λ it. Halves.IsReciprocal (Halves.halves low high) it }
-{
-    if high == 0 {
-        return None;
-    }
-    let divisor = low as u128 + WORD * high as u128;
-    Some((u128::MAX / divisor) as u64)
-}
-
-/// `(2 ^ 128 - 1) / divisor`, for a number of two words.
-pub(super) fn of(divisor: Long) -> Option<u64>
-    ensures { IfSome result λ it. (regs : Regs) → Halves.IsReciprocal (halves_in regs divisor) it }
-{
-    match (divisor.low, divisor.high) {
-        (Word::Imm { bits: low }, Word::Imm { bits: high }) => of_words(low, high),
-        _ => None,
-    }
-}
-
-pub(super) fn quotient(out: &mut Builder, left: Long, right: Long, reciprocal: u64) -> Long
-    requires { HasLong out.old left × HasLong out.old right }
-    ensures value {
-        GivesHalves out.old out.new result λ regs.
-          Halves.reciprocal_quotient (halves_in regs left) (halves_in regs right) reciprocal
-    }
-    ensures exists { MakesLong out.old out.new result }
-{
-    let guess = estimate(out, left, reciprocal);
-    let rest = left_by(out, left, right, guess);
-    let more = long_compare(out, Cond::Ule, Cond::Ule, right, rest);
-    long(out.whole(BinOp::Add, guess, more), number(0))
-}
-
-pub(super) fn remainder(out: &mut Builder, left: Long, right: Long, reciprocal: u64) -> Long
-    requires { HasLong out.old left × HasLong out.old right }
-    ensures value {
-        GivesHalves out.old out.new result λ regs.
-          Halves.reciprocal_remainder (halves_in regs left) (halves_in regs right) reciprocal
-    }
-    ensures exists { MakesLong out.old out.new result }
-{
-    let guess = estimate(out, left, reciprocal);
-    let rest = left_by(out, left, right, guess);
-    let less = long_sub(out, rest, right);
-    other_if_less(out, false, rest, right, less, rest)
-}
-
-/// The top word of the three that the product has.
-fn estimate(out: &mut Builder, value: Long, reciprocal: u64) -> Word
-    requires { HasLong out.old value }
-    ensures value {
-        Gives out.old out.new result λ regs. Halves.estimate (halves_in regs value) reciprocal
-    }
-    ensures exists { Makes out.old out.new result }
-{
-    let by = number(reciprocal);
-    let carried = overflow::high_product(out, false, value.low, by);
-    let low = out.whole(BinOp::Mul, value.high, by);
-    let high = overflow::high_product(out, false, value.high, by);
-    long_add(out, long(low, high), long(carried, number(0))).high
-}
-
-fn left_by(out: &mut Builder, left: Long, right: Long, guess: Word) -> Long
-    requires { HasLong out.old left × HasLong out.old right × Has out.old guess }
+pub(crate) fn from_float(out: &mut Builder, signed: bool, format: Float, bits: Word) -> Long
+    requires { Has out.old bits }
     ensures value {
         GivesHalves out.old out.new result
-          λ regs. Halves.left_by (halves_in regs left) (halves_in regs right) (operand regs guess)
+          λ regs. Halves.from_float signed format (operand regs bits)
     }
     ensures exists { MakesLong out.old out.new result }
 {
-    let taken = long_mul(out, long(guess, number(0)), right);
-    long_sub(out, left, taken)
+    let sign = out.whole(BinOp::Shl, bits, number(spare_bits(format)));
+    let rest = out.whole(BinOp::Shl, sign, number(1));
+    let size = whole_part(out, format, rest);
+    let in_range = with_sign(out, signed, sign, size);
+    let is_nan = is_less(U64, number(infinity(format)), rest);
+    either(out, is_nan, long(number(0), number(0)), in_range)
+}
+
+/// The magnitude, up to the greatest number of 128 bits. The exponent is at the top of `rest`.
+fn whole_part(out: &mut Builder, format: Float, rest: Word) -> Long
+    requires { Has out.old rest }
+    ensures value {
+        GivesHalves out.old out.new result λ regs. Halves.whole_part format (operand regs rest)
+    }
+    ensures exists { MakesLong out.old out.new result }
+{
+    let exponent = out.whole(BinOp::Shr, rest, number(64 - exponent_bits(format)));
+    let fraction = out.whole(BinOp::Shl, rest, number(exponent_bits(format)));
+    let below_one = out.whole(BinOp::Shr, fraction, number(1));
+    let digits = out.whole(BinOp::Add, below_one, number(1 << 63));
+
+    let top = bias(format) + 127;
+    let places = out.whole(BinOp::Sub, number(top), exponent);
+    let moved = long_shift_right(out, false, long(number(0), digits), places);
+
+    let greatest = long(number(u64::MAX), number(u64::MAX));
+    let capped = either(out, is_less(U64, number(top), exponent), greatest, moved);
+    let is_small = is_less(U64, exponent, number(bias(format)));
+    either(out, is_small, long(number(0), number(0)), capped)
+}
+
+fn with_sign(out: &mut Builder, signed: bool, sign: Word, size: Long) -> Long
+    requires { Has out.old sign × HasLong out.old size }
+    ensures value {
+        GivesHalves out.old out.new result
+          λ regs. Halves.with_sign signed (operand regs sign) (halves_in regs size)
+    }
+    ensures exists { MakesLong out.old out.new result }
+{
+    if !signed {
+        let is_negative = is_less(I64, sign, number(0));
+        return either(out, is_negative, long(number(0), number(0)), size);
+    }
+    let end = extreme(out, sign);
+    let exact = negated_by(out, sign, size);
+    either(out, is_less(I64, size.high, number(0)), end, exact)
+}
+
+fn either(out: &mut Builder, test: Test, yes: Long, no: Long) -> Long
+    requires { HasTest out.old test × HasLong out.old yes × HasLong out.old no }
+    ensures value {
+        GivesHalves out.old out.new result
+          λ regs. Halves.either (Mid.test regs test) (halves_in regs yes) (halves_in regs no)
+    }
+    ensures exists { MakesLong out.old out.new result }
+{
+    let low = out.select(Class::Int, test, yes.low, no.low);
+    long(low, out.select(Class::Int, test, yes.high, no.high))
+}
+
+fn spare_bits(format: Float) -> u64
+    ensures { result ≡ Halves.spare_bits format }
+{
+    match format {
+        Float::F32 => 32,
+        Float::F64 => 0,
+    }
+}
+
+fn exponent_bits(format: Float) -> u64
+    ensures { result ≡ Halves.exponent_bits format }
+{
+    match format {
+        Float::F32 => 8,
+        Float::F64 => 11,
+    }
+}
+
+fn bias(format: Float) -> u64
+    ensures { result ≡ Halves.bias format }
+{
+    match format {
+        Float::F32 => 127,
+        Float::F64 => 1023,
+    }
+}
+
+/// With its exponent at the top of the word.
+fn infinity(format: Float) -> u64
+    ensures { result ≡ Halves.infinity format }
+{
+    match format {
+        Float::F32 => 0xFF00_0000_0000_0000,
+        Float::F64 => 0xFFE0_0000_0000_0000,
+    }
 }

@@ -2,83 +2,133 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Arith.Series
-public import X86.Insn.X87.Stack
+public import X86.Insn.Simd.FloatEnv
+public import X86.Arith.Extended
+public import X86.Syntax.X87Instr
 
-/-! Moving numbers between memory and the x87 stack. -/
+/-! The register stack and the status word. An instruction runs as if every exception were masked.
+If one that stops it turns out to be unmasked, `stoppable` undoes the work. The fault itself waits
+for a later instruction. SDM 1 8.5 and 8.6, APM 1 6.8. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
-open Extended (indefinite)
 
-/-- A ten-byte number is accessed as eight bytes and two, neither promised to be atomic. -/
-def readTenBytes (a : Address) : Sem (Bits 80) := do
-  let (low, high) ← loadInTurn .laterFaultFirst (do loadAs .bytewise 64 (← locateMem a 8 .read))
-    (do loadAs .bytewise 16 (← locateMem (a.plus 8) 2 .read))
-  pure (high ++ low)
+def x87 : Sem X87 := do return (← regs).x87
 
-/-- A stopped store may still fault on its address. -/
-def writeNumber {n : Nat} (a : Address) (x : Bits n) : Sem Unit := do
-  if (← x87).stopped storeStops then do
-    whenShown .stoppedStoreChecked (void (locateMem a (min 8 (n / 8)) .write))
-    whenShownIf .stoppedStoreChecked (n == 80) (void (locateMem (a.plus 8) 2 .write))
-  else if n == 80 then do
-    storeInTwo (← quirk .tenBytesCheckedFirst) a (x.zext 64) (x.slice 64 16)
-  else store (← locateMem a (n / 8) .write) x
+def setX87 (f : X87 → X87) : Sem Unit := modifyRegs fun r => { r with x87 := f r.x87 }
 
-def ShortFormat.read (a : Address) : ShortFormat → Sem X87Value
-  | .single => do return Extended.ofFloat Ieee.single (← readMem .b32 a)
-  | .double => do return Extended.ofFloat Ieee.double (← readMem .b64 a)
-  | .int16 => do return Extended.ofSigned (← readMem .b16 a)
-  | .int32 => do return Extended.ofSigned (← readMem .b32 a)
+def setX87Status (f : X87Status → X87Status) : Sem Unit :=
+  setX87 fun s => { s with status := f s.status }
 
-def StMem.value : StMem ShortFormat → Sem X87Value
-  | .reg i => valueSt i
-  | .mem format a => format.read a
+def setC1 (b : Bool) : Sem Unit := setX87Status fun s => { s with c1 := b }
 
-def readDecimal (a : Address) : Sem (Bits 80) := do
-  let x ← readTenBytes a
-  if (Extended.digits x).all (· <ᵇ 10) then computeOne Ieee.exactly (Extended.ofDecimal x)
-  else do pure ((← undefinedResult .badDecimal 80) [x.toNat])
+def setC2 (b : Bool) : Sem Unit := setX87Status fun s => { s with c2 := b }
 
-/-- The value a load pushes. -/
-def StMem.loaded : StMem X87Format → Sem (Bits 80)
-  | .reg i => beforePush indefinite (copySt i)
-  | .mem (.short format) a => do computeOne Ieee.exactly (← beforePush .unsupported (format.read a))
-  | .mem .extended a => beforePush indefinite (readTenBytes a)
-  | .mem .int64 a =>
-    beforePush indefinite do computeOne Ieee.exactly (Extended.ofSigned (← readMem .b64 a))
-  | .mem .bcd a => beforePush indefinite (readDecimal a)
+def undefineC3C0 : Sem Unit := do
+  let x ← anyBits 2
+  setX87Status fun s => { s with c3 := x.bit 1, c0 := x.bit 0 }
 
-def X87Constant.exact : X87Constant → ExactResult
-  | .fldz => .ratio false 0 1
-  | .fld1 => .ratio false 1 1
-  | .fldpi => .ratio false Series.pi Series.unit
-  | .fldl2t => .ratio false Series.ln10 Series.ln2
-  | .fldl2e => .ratio false Series.unit Series.ln2
-  | .fldlg2 => .ratio false Series.ln2 Series.ln10
-  | .fldln2 => .ratio false Series.ln2 Series.unit
+def undefineC3C2C0 : Sem Unit := do
+  undefineC3C0
+  setC2 (← anyBool)
 
-/-- Rounding a constant reports nothing. SDM 1 8.3.4. -/
-def X87Constant.value (c : X87Constant) : Sem (Bits 80) := do
-  pure (Extended.round (← fullPrecision) [] (Ieee.scale Extended.one 1 c.exact)).value
+def undefineAllCodes : Sem Unit := do
+  undefineC3C2C0
+  setC1 (← anyBool)
 
-def writeConverted {n : Nat} (a : Address) (convert : X87Control → X87Value → Rounded n) :
-    Sem Unit := do
-  writeNumber a (← (convert (← x87).control (← valueSt st0)).report)
+def recordX87Exceptions (es : List FloatException) : Sem Unit :=
+  setX87Status fun s => { s with raised := s.raised.adding es }
 
-def X87Format.write (a : Address) : X87Format → Sem Unit
-  | .short .single => writeConverted a (Extended.toFloat Ieee.single)
-  | .short .double => writeConverted a (Extended.toFloat Ieee.double)
-  | .short .int16 => writeConverted a fun c => Extended.toSigned 16 c.mode
-  | .short .int32 => writeConverted a fun c => Extended.toSigned 32 c.mode
-  | .int64 => writeConverted a fun c => Extended.toSigned 64 c.mode
-  | .bcd => writeConverted a fun c => Extended.toDecimal c.mode
-  | .extended => do writeNumber a (← copySt st0)
+def Rounded.report {n : Nat} (r : Rounded n) : Sem (Bits n) := do
+  recordX87Exceptions r.raised
+  when r.up (setC1 true)
+  pure r.value
 
-def StMem.writeTop {Format : Type} (embed : Format → X87Format) : StMem Format → Sem Unit
-  | .reg i => do writeSt i (← copySt st0)
-  | .mem f a => (embed f).write a
+def recordStackFault (overflow : Bool) : Sem Unit := do
+  recordX87Exceptions [.invalid]
+  setX87Status fun s => { s with stackFault := true, c1 := overflow }
+
+/-- `none` after a stack underflow. -/
+def readSt (i : StackPos) : Sem (Option (Bits 80)) := do
+  let f ← x87
+  when (!f.holds i) (recordStackFault false)
+  pure (if f.holds i then some (f.st i) else none)
+
+def copySt (i : StackPos) : Sem (Bits 80) := do return (← readSt i).getD Extended.indefinite
+
+def valueSt (i : StackPos) : Sem X87Value := do
+  pure (((← readSt i).map Extended.unpack).getD .unsupported)
+
+def writeSt (i : StackPos) (x : Bits 80) : Sem Unit :=
+  setX87 fun f =>
+    { f with reg := f.reg.set (f.physical i) x, inUse := f.inUse.set (f.physical i) true }
+
+def freeSt (i : StackPos) : Sem Unit :=
+  setX87 fun f => { f with inUse := f.inUse.set (f.physical i) false }
+
+def moveTop (delta : Bits 3) : Sem Unit := setX87Status fun s => { s with top := s.top + delta }
+
+def popSt : Sem Unit := do
+  freeSt st0
+  moveTop 1#3
+
+def Pop.run : Pop → Sem Unit
+  | .keep => pure ()
+  | .pop => popSt
+
+def pushSt (x : Bits 80) : Sem Unit := do
+  moveTop (-1#3)
+  writeSt st0 x
+
+/-- The operand of an instruction that pushes, or `missing` after a stack overflow. -/
+def beforePush {α : Type} (missing : α) (operand : Sem α) : Sem α := do
+  let full := (← x87).holds st7
+  when full (recordStackFault true)
+  let x ← operand
+  pure (if full then missing else x)
+
+/-- The control word as seen by instructions that ignore precision control. -/
+def fullPrecision : Sem X87Control := do return { (← x87).control with precision := 3#2 }
+
+/-- The control word as seen by instructions that obey precision control. -/
+def chosenPrecision : Sem X87Control := do
+  let c := (← x87).control
+  if ← showsIf .reservedPrecision (c.precision == 1#2) then do
+    pure { c with precision := ← anyBits 2 }
+  else pure c
+
+/-- Apply `op` to numbers and round the result. -/
+def compute (c : X87Control) (op : FloatValue → FloatValue → Sem ExactResult) :
+    X87Value → X87Value → Sem (Rounded 80)
+  | .number a d, .number b e => do
+    pure (Extended.round c (Ieee.raisedIf (d || e) .denormal) (← op a b))
+  | x, y => pure (Extended.propagate x y)
+
+def computeOne (op : FloatValue → ExactResult) (x : X87Value) : Sem (Bits 80) := do
+  (← compute (← fullPrecision) (fun a _ => pure (op a)) x x).report
+
+/-- If one of `stops` is unmasked and raised, only those exceptions and a stack fault remain. -/
+def stoppable {α : Type} (stops : List FloatException) (m : Sem α) : Sem α := do
+  let old ← x87
+  let result ← m
+  let f ← x87
+  when (f.stopped stops) do
+    setX87 fun _ => old
+    recordX87Exceptions (stops.filter f.status.raised.get)
+    when (f.stopped [.invalid])
+      (setX87Status fun s => { s with stackFault := f.status.stackFault, c1 := f.status.c1 })
+  pure result
+
+/-- `m` sees only the exceptions it raises, so one that is being ignored does not stop it. -/
+def withOwnExceptions (m : Sem Unit) : Sem Unit := do
+  let earlier := (← x87).status.raised
+  setX87Status fun s => { s with raised := Table.const false }
+  m
+  recordX87Exceptions (FloatException.all.filter earlier.get)
+
+def operandStops : List FloatException := [.invalid, .denormal, .zeroDivide]
+
+def storeStops : List FloatException := [.invalid, .overflow, .underflow]
 
 end X86.Insn

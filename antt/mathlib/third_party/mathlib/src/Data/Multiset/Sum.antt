@@ -1,178 +1,165 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Kyle Miller. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Kyle Miller
 -- Modified by Anthropic, 2026-12-13
 --
--- # Disjoint sum of multisets
+-- # Unordered tuples of elements of a multiset
 --
--- This file defines the disjoint sum of two multisets as `Multiset (α ⊎ β)`. Beware not to confuse
--- with the `Multiset.sum` operation which computes the additive sum.
+-- Defines the multisets of all unordered n-tuples from a given multiset, and the specialized
+-- `Multiset.sym2`. These are multiset versions of `Nat.multichoose`.
 --
 -- ## Main declarations
 --
--- * `Multiset.disj_sum`: `Multiset.disj_sum s t` is the disjoint sum of `s` and `t`.
+-- * `Multiset.sym2`: `Multiset.sym2 xs` is the multiset of all unordered pairs of elements from
+--   `xs`, with multiplicity. The multiset's values are in `Sym2 α`.
 
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Monoid use AddCancelCommMonoid-to_add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use IsLeftCancelAdd
-from mathlib.Algebra.Order.Group.Multiset use
-    Multiset-add_cancel_comm_monoid, Multiset-add_left_mono, Multiset-add_left_reflect_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add_right, add-lt-add_of_lt_of_le, add-lt-add_right,
-    is_left_cancel_add_of_add_left_reflect_le, is_right_cancel_add_of_add_right_reflect_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono-to_add_right_mono, IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
-    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
-    add_right_reflect_le_of_add_left_reflect_le
-from mathlib.Core.Core use Sum-coded
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.Core use Quotient, has_equiv_of_setoid
+use mathlib.Core.Core.Quotient
+from mathlib.Core.Data.List.Basic use ◌~◌
+from mathlib.Core.Data.List.Perm use List-is_setoid
+from mathlib.Core.Prelude use DecidableEq
 from mathlib.Data.Multiset.AddSub use Multiset-has_add
 from mathlib.Data.Multiset.Defs use
     Multiset, Multiset-coded, Multiset-has_membership, Multiset-partial_order
-from mathlib.Data.Multiset.ZeroCons use Multiset-has_zero
-from mathlib.Instances.Parts.Algebra use add_monoids, encodings, orders
-from mathlib.Order.Defs.PartialOrder use le_rfl, le_trans, lt_of_lt_of_le
-from mathlib.Order.Monotone.Defs use Monotone, StrictMono
+from mathlib.Data.Multiset.ZeroCons use Multiset-has_zero, ◌::ₘ◌
+use mathlib.Data.Nat.Choose.Basic.Nat
+from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
+from mathlib.Data.Sym.Sym2 use Sym2, Sym2-decidable_eq, Sym2-set_like, s⟨◌，◌⟩
+use mathlib.Data.Sym.Sym2.Sym2
+from mathlib.Instances.Parts.Order use basics, lists, orders
+from mathlib.Order.Monotone.Defs use Monotone
 use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMono
 from mathlib.Prelude.Base use
-    Coded, El-mere, ap, iff_by, obtain, or_elim, or_inl, or_inr, refl, subst, ∃, 𝟘, ◌+◌, ◌<◌, ◌↔◌,
-    ◌∈◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Coded, El, List, ap, dec, dec_iff, enc_iff, in_eq, out_eq, refl, 𝟘, ◌+◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+use std.Logic.Iff
+
+mod List where
+  pub from mathlib.Core.Data.List.Perm.List use is_setoid
+  pub from mathlib.Data.List.Sym.List use
+      dedup-sym2, length-sym2, mem-sym2_iff, mk-mem-sym2_iff, sym2-eq-nil_iff, sym2-map
+  unfoldable pub from mathlib.Data.List.Sym.List use sym2
+
+  pub mod Nodup where
+    pub from mathlib.Data.List.Sym.List.Nodup use sym2
+
+  pub mod Perm where
+    pub from mathlib.Data.List.Sym.List.Perm use sym2
+
+  pub mod Subperm where
+    pub from mathlib.Data.List.Sym.List.Subperm use sym2
 
 pub mod Multiset where
-  pub from mathlib.Algebra.Order.Group.Multiset.Multiset use add_left_reflect_le
-  pub from mathlib.Data.Multiset.AddSub.Multiset use
-      add-le-add_left, add-le-add_right, add-zero, add_comm, card-add, mem-addᵖ, zero-add
-  pub from mathlib.Data.Multiset.Defs.Multiset use Nodup
-  pub from mathlib.Data.Multiset.MapFold.Multiset use
-      card-map, map-add, map-le-map, map-lt-map, map-map, mem-mapᵖ
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card
+  pub from mathlib.Data.Multiset.Defs.Multiset use Nodup, coe-eq-coeᵖ, coe-le, mem-coe
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use coe-eq-zero
+  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use add
+  unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Nodupᵖ, card, of_list
   unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Multiset.UnionInter.Multiset.Disjoint use map-map
-
-  pub mod Nodup where
-    pub from mathlib.Data.Multiset.MapFold.Multiset.Nodup use map
-    pub from mathlib.Data.Multiset.UnionInter.Multiset.Nodup use add_iff
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inl-con, inr, inr-con
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use inl-ne-inr, inr-ne-inl
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Sym.Sym2.Set use mk-mem-sym2_iff, sym2
 
 pub mod Multiset where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- Disjoint sum of multisets.
-    unfoldable pub disj_sum : (s : Multiset α) (t : Multiset β) → Multiset (α ⊎ β)
-    disj_sum s t = map Sum.inl s + map Sum.inr t
-
-    pub zero-disj_sum : (t : Multiset β) → disj_sum 𝟘 t ≡ map Sum.inr t
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero disj_sum map
-    zero-disj_sum t = zero-add (map Sum.inr-at t)
-
-    pub disj_sum-zero : (s : Multiset α) → disj_sum s 𝟘 ≡ map Sum.inl s
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero disj_sum map
-    disj_sum-zero s = add-zero _
-
-    pub card-disj_sum : (s : Multiset α) (t : Multiset β) → card (disj_sum s t) ≡ card s + card t
-    unfolding disj_sum card
-    card-disj_sum s t = simp (card-map, card-add)
-
-    pub mem-disj_sum : {s : Multiset α} {t : Multiset β} {x : α ⊎ β}
-        → x ∈ disj_sum s t
-          ↔ ∃ (λ (a : α). a ∈ s × Sum.inl a ≡ x) ∨₁ ∃ λ (b : β). b ∈ t × Sum.inr b ≡ x
-    unfolding disj_sum
-    mem-disj_sum = iff_by (simp (mem-addᵖ, mem-mapᵖ))
-
-    pub inl-mem-disj_sum :
-        {s : Multiset α} {t : Multiset β} {a : α} → Sum.inl-at {β = β} a ∈ disj_sum s t ↔ a ∈ s
-    inl-mem-disj_sum {s} {a} =
-        (λ h.
-            or_elim (mem-disj_sum.0 h)
-              (λ e. obtain e λ x hx.
-                subst (λ y. y ∈ s) (ap (λ z. elim z [ Sum.inl-con y ↦ y | Sum.inr-con _ ↦ x ]) hx.1)
-                  hx.0)
-              λ e. obtain e λ y hy. absurd (Sum.inr-ne-inl hy.1),
-          λ h. mem-disj_sum.1 (or_inl (∣ (a, (h, refl)) ∣₁)))
-
-    pub inr-mem-disj_sum :
-        {s : Multiset α} {t : Multiset β} {b : β} → Sum.inr-at {α = α} b ∈ disj_sum s t ↔ b ∈ t
-    inr-mem-disj_sum {t} {b} =
-        (λ h.
-            or_elim (mem-disj_sum.0 h) (λ e. obtain e λ x hx. absurd (Sum.inl-ne-inr hx.1))
-              λ e. obtain e λ y hy.
-                subst (λ z. z ∈ t) (ap (λ z. elim z [ Sum.inl-con _ ↦ y | Sum.inr-con w ↦ w ]) hy.1)
-                  hy.0,
-          λ h. mem-disj_sum.1 (or_inr (∣ (b, (h, refl)) ∣₁)))
-
-    pub disj_sum_mono : {s₁ s₂ : Multiset α} {t₁ t₂ : Multiset β} (hs : s₁ ≤ s₂) (ht : t₁ ≤ t₂)
-        → disj_sum s₁ t₁ ≤ disj_sum s₂ t₂
-    unfolding disj_sum
-    disj_sum_mono hs ht =
-        le_trans (add-le-add_right (map-le-map hs)) (add-le-add_left (map-le-map ht))
-
-    pub disj_sum_mono_left : (t : Multiset β) → Monotone λ (s : Multiset α). disj_sum s t
-    unfolding disj_sum
-    disj_sum_mono_left t = Monotone.fold λ a b hs. add-le-add_right (map-le-map hs)
-
-    pub disj_sum_mono_right : (s : Multiset α) → Monotone (disj_sum s)
-    unfolding disj_sum
-    disj_sum_mono_right s = Monotone.fold λ a b ht. add-le-add_left (map-le-map ht)
-
-    pub disj_sum-lt-disj_sum_of_lt_of_le :
-        {s₁ s₂ : Multiset α} {t₁ t₂ : Multiset β} (hs : s₁ < s₂) (ht : t₁ ≤ t₂)
-        → disj_sum s₁ t₁ < disj_sum s₂ t₂
-    unfolding disj_sum
-    disj_sum-lt-disj_sum_of_lt_of_le hs ht = add-lt-add_of_lt_of_le (map-lt-map hs) (map-le-map ht)
-
-    pub disj_sum-lt-disj_sum_of_le_of_lt :
-        {s₁ s₂ : Multiset α} {t₁ t₂ : Multiset β} (hs : s₁ ≤ s₂) (ht : t₁ < t₂)
-        → disj_sum s₁ t₁ < disj_sum s₂ t₂
-    unfolding disj_sum
-    disj_sum-lt-disj_sum_of_le_of_lt {s₁} {s₂} {t₁} {t₂} hs ht =
-        go ⦃c = is_left_cancel_add_of_add_left_reflect_le ⦃alrlα = add_left_reflect_le⦄⦄
-      where
-        go : ⦃c : IsLeftCancelAdd (Multiset (α ⊎ β))⦄
-            → map Sum.inl s₁ + map Sum.inr t₁ < map Sum.inl s₂ + map Sum.inr t₂
-        go =
-            let h1 : map Sum.inl s₁ + map Sum.inr t₁ < map Sum.inl s₁ + map Sum.inr t₂ =
-              add-lt-add_right (map-lt-map ht) (map Sum.inl s₁) in
-            let h2 : map Sum.inr t₂ + map Sum.inl s₁ ≤ map Sum.inr t₂ + map Sum.inl s₂ =
-              mathlib.Algebra.Order.Monoid.Unbundled.Basic.add-le-add_right (map-le-map hs)
-                (map Sum.inr t₂) in
-            let h3 : map Sum.inl s₁ + map Sum.inr t₂ ≤ map Sum.inl s₂ + map Sum.inr t₂ =
-              rw (add_comm (map Sum.inl s₁) (map Sum.inr t₂),
-                  add_comm (map Sum.inl s₂) (map Sum.inr t₂))
-                h2 in
-            lt_of_lt_of_le h1 h3
-
-    pub disj_sum-StrictMono_left : (t : Multiset β) → StrictMono λ (s : Multiset α). disj_sum s t
-    disj_sum-StrictMono_left t =
-        StrictMono.fold λ a b hs. disj_sum-lt-disj_sum_of_lt_of_le hs le_rfl
-
-    pub disj_sum-StrictMono_right : (s : Multiset α) → StrictMono (disj_sum s)
-    disj_sum-StrictMono_right s = StrictMono.fold λ a b. disj_sum-lt-disj_sum_of_le_of_lt le_rfl
+  -- `sym2 m` is the multiset of all unordered pairs of elements from `m`, with multiplicity.
+  -- If `m` has no duplicates then neither does `sym2 m`.
+  unfoldable pub sym2 {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (m : Multiset α) → Multiset (Sym2 α)
+  unfolding Multiset
+  sym2 m =
+      Quotient.lift_on m (λ xs. of_list (List.sym2 xs))
+        λ x x' h. rw coe-eq-coeᵖ (List.Perm.sym2 (dec {P = x ~ x'} h.out)).out
 
   pub mod Nodup where
-    pub disj_sum {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {s : Multiset α} {t : Multiset β}
-        (hs : Nodup s) (ht : Nodup t)
-        → Nodup (Multiset.disj_sum s t)
-    unfolding Multiset.disj_sum
-    disj_sum hs ht = grind (Disjoint.map-map, add_iff, map, Sum.inr-Injective, Sum.inl-Injective,
-        Sum.inr-ne-inl, Ne.symm)
+    pub sym2 {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {m : Multiset α} (h : Nodup m) → Nodup (Multiset.sym2 m)
+    unfolding Multiset.sym2 Nodupᵖ of_list Quotient.mk
+    sym2 {α} {m} h =
+        Quotient.induction_on {s = List.is_setoid α}
+          {motive = λ q. Nodup q → Nodup (Multiset.sym2 q)} m (λ xs. List.Nodup.sym2) h
 
-  pub map-disj_sum {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {s : Multiset α} {t : Multiset β} (f : α ⊎ β → γ)
-      → map f (disj_sum s t) ≡ map (λ x. f (Sum.inl x)) s + map (λ x. f (Sum.inr x)) t
-  unfolding disj_sum
-  map-disj_sum f = rw (map-add f, map-map f, map-map f)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub sym2-coe : (xs : List α) → sym2 (of_list xs) ≡ of_list (List.sym2 xs)
+    unfolding sym2 of_list
+    sym2-coe xs = refl
+
+    pub sym2-eq-zero_iff : {m : Multiset α} → sym2 m ≡ 𝟘 ↔ m ≡ 𝟘
+    unfolding sym2 of_list Quotient.mk
+    sym2-eq-zero_iff {m} = dec_iff (
+        Quotient.induction_on {s = List.is_setoid α} {motive = λ q. El ((sym2 q ≡ᵖ 𝟘) ↔ᵖ (q ≡ᵖ 𝟘))}
+          m
+          λ xs. enc_iff (
+            Iff.trans (coe-eq-zero (List.sym2 xs))
+              (Iff.trans List.sym2-eq-nil_iff (Iff.symm (coe-eq-zero xs)))))
+
+    pub sym2-zero : sym2 {α = α} 𝟘 ≡ 𝟘
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.sym2 sym2 of_list
+    sym2-zero = refl
+
+    pub sym2-cons :
+        (a : α) (m : Multiset α) → sym2 (a ::ₘ m) ≡ map (λ b. s⟨ a ， b ⟩) (a ::ₘ m) + sym2 m
+    unfolding List.sym2 Multiset sym2 add cons map Quotient.mk
+    sym2-cons a m =
+        Quotient.induction_on {s = List.is_setoid α}
+          {motive = λ m. sym2 (a ::ₘ m) ≡ map (λ b. s⟨ a ， b ⟩) (a ::ₘ m) + sym2 m} m λ l. refl
+
+    pub sym2-map {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (m : Multiset α)
+        → sym2 (map f m) ≡ map (Sym2.map f) (sym2 m)
+    unfolding sym2 map of_list Quotient.mk
+    sym2-map f m =
+        Quotient.induction_on {s = List.is_setoid α}
+          {motive = λ q. sym2 (map f q) ≡ map (Sym2.map f) (sym2 q)} m
+          λ xs. ap of_list (List.sym2-map f xs)
+
+    pub mk-mem-sym2_iff : {m : Multiset α} {a b : α} → s⟨ a ， b ⟩ ∈ sym2 m ↔ a ∈ m × b ∈ m
+    unfolding sym2 of_list Quotient.mk
+    mk-mem-sym2_iff {m} {a} {b} =
+        Quotient.induction_on {s = List.is_setoid α}
+          {motive = λ x. s⟨ a ， b ⟩ ∈ sym2 x ↔ a ∈ x × b ∈ x} m
+          λ (_ : List α). simp (mem-coe, List.mk-mem-sym2_iff) Iff.rfl
+
+    pub mem-sym2_iff : {m : Multiset α} {z : Sym2 α} → z ∈ sym2 m ↔ ((y : α) → y ∈ z → y ∈ m)
+    unfolding sym2 of_list Quotient.mk
+    mem-sym2_iff {m} {z} =
+        Quotient.induction_on {s = List.is_setoid α}
+          {motive = λ x. z ∈ sym2 x ↔ ((y : α) → y ∈ z → y ∈ x)} m
+          λ (_ : List α). simp (mem-coe, List.mem-sym2_iff) Iff.rfl
+
+    pub set_of_pred-mem-sym2 :
+        {m : Multiset α} → set_of (λ (z : Sym2 α). z ∈ᵖ sym2 m) ≡ Set.sym2 (set_of (◌∈ᵖ m))
+    unfolding Set ◌∈ᵖ◌
+    set_of_pred-mem-sym2 {m} = Set.ext λ z.
+        Sym2.ind
+          {f = λ x.
+            x ∈ set_of (λ (z : Sym2 α). z ∈ᵖ sym2 m) ↔ x ∈ Set.sym2 (set_of λ (x : α). x ∈ᵖ m)}
+          (λ _ _. simp (mk-mem-sym2_iff, Set.mk-mem-sym2_iff) Iff.rfl) z
+
+    pub sym2_mono : {m m' : Multiset α} (h : m ≤ m') → sym2 m ≤ sym2 m'
+    unfolding sym2 of_list Quotient.mk
+    sym2_mono {m} {m'} h =
+        Quotient.induction_on₂ {s₁ = List.is_setoid α} {s₂ = List.is_setoid α}
+          {motive = λ q q'. q ≤ q' → sym2 q ≤ sym2 q'} m m'
+          (λ xs ys k. coe-le.1 (List.Subperm.sym2 (coe-le.0 k))) h
+
+    pub Monotone-sym2 : Monotone (sym2 {α = α})
+    Monotone-sym2 = Monotone.fold λ a b. sym2_mono
+
+    pub card-sym2 : {m : Multiset α} → card (sym2 m) ≡ Nat.choose (card m + 1) 2
+    unfolding Multiset sym2 card of_list Quotient Quotient.mk
+    card-sym2 {m} =
+        Quotient.induction_on {s = List.is_setoid α}
+          {motive = λ q. card (sym2 q) ≡ Nat.choose (card q + 1) 2} m λ xs. List.length-sym2
+
+    pub dedup-sym2 : ⦃dα : DecidableEq α⦄ (m : Multiset α) → dedup (sym2 m) ≡ sym2 (dedup m)
+    unfolding List.sym2 Multiset sym2 dedup of_list Quotient Quotient.mk
+    dedup-sym2 m = out_eq (
+        Quotient.induction_on {s = List.is_setoid α}
+          {motive = λ m. El (dedup (sym2 m) ≡ᵖ sym2 (dedup m))} m
+          λ xs. in_eq (ap of_list (List.dedup-sym2 xs)))
 
 -- ── rulesets
-pub ruleset simps = (Multiset.inl-mem-disj_sum, Multiset.disj_sum-zero, Multiset.card-disj_sum,
-    Multiset.inr-mem-disj_sum, Multiset.zero-disj_sum)
+pub ruleset simps =
+    (Multiset.sym2_mono, Multiset.sym2-zero, Multiset.sym2-coe, Multiset.sym2-eq-zero_iff)

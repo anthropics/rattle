@@ -1,10 +1,12 @@
-{
- "functions": [
-  "g"
- ],
- "verdict": "admitted",
- "row": "21.2.12",
- "derivation": "Column 1 qualifies: split y; in each case split s, the leaves constant; each face holds by computation.",
- "term_by": "none",
- "remedy_of": "R.21.2.12-later-argument-in-a-path-clause"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use Bool, true, false, Susp, north, south, merid
+
+abbrev pub g : Bool → Susp Bool → Bool
+g true north = true
+g true south = true
+g true (merid a j) = true
+g false north = false
+g false south = false
+g false (merid a j) = false

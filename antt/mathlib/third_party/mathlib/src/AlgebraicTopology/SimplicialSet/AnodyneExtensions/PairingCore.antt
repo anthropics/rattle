@@ -1,763 +1,437 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Joël Riou, Jack McKoen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Helper structure in order to construct pairings
+-- # Anodyne extensions and pushout-products, fibrations and pullbacks
 --
--- In this file, we introduce a helper structure `SSet.Subcomplex.PairingCore` in order to construct
--- a pairing for a subcomplex of a simplicial set. The main difference with
--- `SSet.Subcomplex.Pairing` are that we provide an index type `ι` and a function `dim : ι → ℕ`
--- which allow to parametrize type (II) and (I) simplices in such a way that their dimensions are
--- respectively `dim s` or `dim s + 1` for `s : ι`.
+-- The main result in this file is that if `i : X₁ ⟶ Y₁` is a monomorphism in `SSet`
+-- and `j : X₂ ⟶ Y₂` is an anodyne extension, then the map from the pushout-product
+-- of `i` and `j` into `Y₁ ⊗ Y₂` is an anodyne extension
+-- (`SSet.anodyne_extensions-pushout_obj_obj_ι`). This is closely related to the lemma
+-- `SSet.Fibration-pullback_obj_obj_π` which says that if `i : X₁ ⟶ Y₁` is a monomorphism
+-- and `p : E ⟶ B` is a fibration, then the canonical morphism
+-- from `Y₁ ⟶⟨ SSet ⟩ E` to the pullback of `X₁ ⟶⟨ SSet ⟩ E` and `Y₁ ⟶⟨ SSet ⟩ B`
+-- over `X₁ ⟶⟨ SSet ⟩ B` is also a fibration. In particular, if `A : SSet`
+-- and `X` is a Kan complex, then the internal hom `A ⟶⟨ SSet ⟩ X` is also a Kan complex.
+--
+-- Besides abstract arguments involving parametrized adjunctions and lifting properties,
+-- the proof relies on two facts:
+-- * the case i : ∂Δ[n] ⟶ Δ[n] and j : Λ[m, k] ⟶ Δ[m] which was obtained
+-- in the file `mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.UnionProd`
+-- * the fact that a morphism has the right lifting property with respect to
+-- all monomorphisms iff it has the right lifting property with respect
+-- to morphisms of the form ∂Δ[n] ⟶ Δ[n] (see `SSet.rlp-monomorphisms`
+-- in the file `mathlib.AlgebraicTopology.SimplicialSet.CategoryWithFibrations`),
+-- which follows from the fact that any monomorphism is a relative cell complex with
+-- basic cells of the form ∂Δ[n] ⟶ Δ[n], see
+-- the file `mathlib.AlgebraicTopology.SimplicialSet.Skeleton`).
 
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use ⦋◌⦌
-use mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory
-use mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject
-from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet
-from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplicesSubcomplex use
-    SSet-Subcomplex-N-coded, SSet-Subcomplex-N-partial_order
-from mathlib.AlgebraicTopology.SimplicialSet.Simplices use SSet-S-coded
-from mathlib.Base.Exact.Short use eq_out
-use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use Fibration
+use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Fibration
+use mathlib.AlgebraicTopology.ModelCategory.IsCofibrant.IsFibrant
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject-has_colimits
+from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Basic use
+    SSet-respects_iso_anodyne_extensions
+from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.UnionProd use
+    SSet-prod_std_simplex-is_regular_pairing
+from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet, SSetᶜ
+from mathlib.AlgebraicTopology.SimplicialSet.CategoryWithFibrations use
+    SSet-model_category_quillen-category_with_fibrations, SSet-model_category_quillen-fibration,
+    SSet-model_category_quillen-is_multiplicative_fibrations
+from mathlib.AlgebraicTopology.SimplicialSet.StdSimplex use Δ⟨◌⟩
+from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex use SSet-Subcomplex-mono_ι
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.Opposite.Opposite
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Ext.Subtype
-from mathlib.Core.Wf use WellFounded
-from mathlib.Instances.Parts.Category use
-    basics, equivs, hom_classes, orders, readings, sets, type_categories
-use mathlib.Order.WellFounded.WellFounded
-from mathlib.Prelude.Algebra use Fin-has_of_nat, Nat-has_add, Nat-ne_zero_succ
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+from mathlib.CategoryTheory.Adjunction.Limits use
+    Functor-preserves_colimits_of_size, Functor-preserves_limits_of_size
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.FinCategory.Basic use fin_category_discrete_of_fintype
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.LiftingProperties.Basic use
+    HasLiftingProperty, HasLiftingProperty-encodes, HasLiftingProperty-mere
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+use mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction
+use mathlib.CategoryTheory.Limits.FunctorCategory.Basic as FunctorCategory
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use functor_category_has_limit
+use mathlib.CategoryTheory.Limits.HasLimits as LimitsHasLimits
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesColimits-preserves_finite_colimits, PreservesFiniteColimits-preserves_finite_colimits,
+    PreservesFiniteLimits-preserves_finite_limits, PreservesLimits-preserves_finite_limits
+use mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.IsTerminal
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use has_finite_colimits_of_has_colimits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits,
+    has_limits_of_shape_discrete
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsIso
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback-encodes, HasPushout-encodes
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use
+    initial-to, initial_is_initial, terminal-from, terminal_is_terminal, ⊤_
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+    WidePullbackShape-category, WidePushoutShape-category, WidePushoutShape-coded
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_size
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
+from mathlib.CategoryTheory.Monoidal.Braided.Basic use BraidedCategory-braiding, β_
+use mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
+    CartesianMonoidalCategory-has_finite_products,
+    CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
+    SemiCartesianMonoidalCategory-to_monoidal_category
+use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.FunctorCategory use
+    Functor-cartesian_monoidal_category
+from mathlib.CategoryTheory.Monoidal.Category use ◌▷◌, ◌◁◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Closed.Basic use
+    MonoidalClosed-closed, MonoidalClosed-is_right_adjoint_obj_opposite, ihom,
+    ihom-is_right_adjoint, preserves_colimits_tensor_left
+use mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed
+from mathlib.CategoryTheory.Monoidal.Closed.Braided use
+    ihom-is_left_adjoint_tensor_right, ihom-preserves_limits_of_shape_opposite_obj
+from mathlib.CategoryTheory.Monoidal.Closed.Cartesian use Initial-mono_to
+use mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes
+from mathlib.CategoryTheory.Monoidal.FunctorCategory use
+    Monoidal-functor_category_braided, Monoidal-functor_category_monoidal,
+    Monoidal-functor_category_monoidal_struct
+use mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal
+from mathlib.CategoryTheory.Monoidal.Types.Basic use
+    braided_category_type, types_cartesian_monoidal_category
+from mathlib.CategoryTheory.MorphismProperty.Composition use
+    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
+from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
 from mathlib.Prelude.Base use
-    #', Coded, El, El-prop, Enc, Fin, Mere, U, ap, by_prf, code_of, codes, dec, enc, in_all, in_eq,
-    in_ex, in_left, in_refl, in_right, law, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst,
-    sym, Ω, ℕ, ∃, ∃ᵖ, ∅, ↥◌, ◌+◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≢ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use Injective, Set, cast-eq, ◌ᵒᵖ₀
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-use std.Logic.Or
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec⁰
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, injective, surjective, symm, symm_apply_apply
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective, of_left_inverse
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use has_of_nat, last
-  pub from mathlib.Core.Prelude.Fin use coded
+    El, El-coded, El-encodes, Fin, PEmpty, SameCode-refl, U, U-coded, ap, enc, in_all₄, in_eq,
+    in_refl, obtain, recode, subst, sym, unbox, Π_encodes, ℕ, ⇓, ≡_encodes, ◌+◌, ◌∙◌, ◌⬝◌
+from mathlib.Prelude.Basic use
+    Fin-coded, Finite-of_fintype, Opposite-coded, Option-coded, PEmpty-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
+from mathlib.Prelude.Category use
+    Category-opposite, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    Discrete, Discrete-coded, Functor-category, Functor-coded, HasColimit-encodes, HasLimit-encodes,
+    Mono, Mono-encodes, PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, WalkingPair-coded, discrete_category, types, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ,
+    ◌ᵒᵖ₁, ◌≫◌, ◌⟹◌, ◌⥤ᶜ◌
+
+mod BinaryFan where
+  pub mod IsLimit where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan.IsLimit use
+        lift', mk
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor use
+      PullbackObjObj, PushoutObjObj
+
+  pub mod PullbackObjObj where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor.PullbackObjObj use
+        of_has_pullback, of_is_initial, of_is_terminal
+
+  pub mod PushoutObjObj where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor.PushoutObjObj use
+        of_has_pushout, of_is_initial_left, of_is_initial_right
+    pub from mathlib.CategoryTheory.Monoidal.Braided.PushoutObjObj.Functor.PushoutObjObj use
+        flip_tensor, flip_tensor-ι
+
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use i_sup_iff, of_homs_iff
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use of_homs
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
+      llp, rlp
+
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
 pub mod SSet where
-  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex use
-      Pairing as Subcomplex-Pairing
-  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing use
-      AncestralRel as Subcomplex-Pairing-AncestralRel, IsInner as Subcomplex-Pairing-IsInner,
-      IsProper as Subcomplex-Pairing-IsProper, IsRegular as Subcomplex-Pairing-IsRegular,
-      is_uniquely_codim_one_face as Subcomplex-Pairing-is_uniquely_codim_one_face,
-      wf as Subcomplex-Pairing-wf
-  pub from mathlib.AlgebraicTopology.SimplicialSet.Degenerate.SSet use non_degenerate
-  pub from mathlib.AlgebraicTopology.SimplicialSet.Nonsingular.SSet use Nonsingular
+  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Basic.SSet use
+      strong_anodyne_extensions
+  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.UnionProd.SSet use
+      prod_std_simplex-pairing
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Boundary.SSet use boundary
+  pub from mathlib.AlgebraicTopology.SimplicialSet.CategoryWithFibrations.SSet use
+      model_category_quillen-Fibration-iff, model_category_quillen-fibration, rlp-monomorphisms
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Horn.SSet use horn
+  pub from mathlib.AlgebraicTopology.SimplicialSet.KanComplex.SSet use KanComplex
   pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet use Subcomplex
-
-  pub mod N where
-    pub from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplices.SSet.N use
-        ext_iff, ext_iffᵖ, non_degenerate
-
-  pub mod Nonsingular where
-    pub from mathlib.AlgebraicTopology.SimplicialSet.Nonsingular.SSet.Nonsingular use δ_injective
-
-  pub mod S where
-    pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.IsUniquelyCodimOneFace.SSet.S use
-        IsUniquelyCodimOneFace
-    pub from mathlib.AlgebraicTopology.SimplicialSet.Simplices.SSet.S use
-        cast-eq_self, cast-obj-eq, mk
-
-    pub mod IsUniquelyCodimOneFace where
-      pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.IsUniquelyCodimOneFace.SSet.S.IsUniquelyCodimOneFace use
-          dim-eq, iff, index, δ-eq_iff, δ-index
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Basic.SSet use
+      anodyne_extensions
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.CategoryWithFibrations.SSet use
+      model_category_quillen-I, model_category_quillen-J
 
   pub mod Subcomplex where
-    pub from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplicesSubcomplex.SSet.Subcomplex use
-        N
-
-    pub mod N where
-      pub from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplicesSubcomplex.SSet.Subcomplex.N use
-          cast, cast-eq_self, ext_iff, ext_iffᵖ, mk, not_mem
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Monoidal.SSet.Subcomplex use union_prod
+    pub from mathlib.AlgebraicTopology.SimplicialSet.PushoutProduct.SSet.Subcomplex use
+        union_prod-pushout_obj_obj, union_prod-pushout_obj_obj-ι
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet.Subcomplex use to_sset, ι
 
     pub mod Pairing where
-      pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing use
-          exists_or, ne
-      unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing use
-          AncestralRelᵖ
+      pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Basic.SSet.Subcomplex.Pairing use
+          anodyne_extensions, strong_anodyne_extensions
 
-      pub mod IsProper where
-        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing.IsProper use
-            mk
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, mem-inter_iff, mem-union
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-univ, range
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+mod Types where
+  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use has_limits_of_size
+  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Products.Types use binary_product_limit
 
 pub mod SSet where
-  pub mod Subcomplex where
-    -- A helper structure in order to construct a pairing for a subcomplex of a simplicial set `X`.
-    -- The main difference with `SSet.Subcomplex.Pairing` is that we provide an index type `ι` and a
-    -- function `dim : ι → ℕ` which allow to parametrize type (I) simplices as `simplex s`, a (dim
-    -- s + 1)-simplex of `X`, for `s : ι`, and type (II) simplices as a face of `simplex s` among
-    -- the (dim s)-simplices of `X`.
-    pub record PairingCore {ℓ κ} {X : SSet {ℓ}} (A : Subcomplex X) : Type (ℓ ⊔ (κ + 1)) where
-      -- the index type
-      pub ι : U {κ}
-      -- the dimension of each type (II) simplex
-      pub dim : ι.carrier → ℕ
-      -- the family of type (I) simplices
-      pub simplex : (s : ι.carrier) → (X.obj (⦋ dim s + 1 ⦌ ᵒᵖ₀)).carrier
-      -- the corresponding type (II) simplex is the `1`-codimensional
-      -- face given by this index
-      pub index : (s : ι.carrier) → Fin (dim s + 2)
-      pub non_degenerate₁' : (s : ι.carrier) → simplex s ∈ non_degenerate X (dim s + 1)
-      pub non_degenerate₂' : (s : ι.carrier)
-          → ⟦ SimplicialObject.δ X {n = dim s} (index s) ⟧ (simplex s) ∈ non_degenerate X (dim s)
-      pub not_mem₁' : (s : ι.carrier) → simplex s ∉ A.obj (⦋ dim s + 1 ⦌ ᵒᵖ₀)
-      pub not_mem₂' : (s : ι.carrier)
-          → ⟦ SimplicialObject.δ X {n = dim s} (index s) ⟧ (simplex s) ∉ A.obj (⦋ dim s ⦌ ᵒᵖ₀)
-      pub injective_type₁'' : (s t : ι.carrier)
-          → S.mk {X = X} {dim = dim s + 1} (simplex s)
-            ≡ record { dim = dim t + 1; simplex = simplex t }
-          → s ≐ t
-      pub injective_type₂'' : (s t : ι.carrier)
-          → S.mk {X = X} {dim = dim s} (⟦ SimplicialObject.δ X {n = dim s} (index s) ⟧ (simplex s))
-            ≡ record {
-              dim = dim t;
-              simplex = ⟦ SimplicialObject.δ X {n = dim t} (index t) ⟧ (simplex t);
-            }
-          → s ≐ t
-      pub type₁_ne_type₂'' : (s t : ι.carrier)
-          → S.mk {X = X} {dim = dim s + 1} (simplex s) ≢ record {
-            dim = dim t;
-            simplex = ⟦ SimplicialObject.δ X {n = dim t} (index t) ⟧ (simplex t);
-          }
-      pub surjective'' : (x : N A)
-          → El (
-              ∃ᵖ λ (s : ι.carrier).
-                x.to_s ≡ᵖ record { dim = dim s + 1; simplex = simplex s }
-                ∨ᵖ x.to_s ≡ᵖ record {
-                  dim = dim s;
-                  simplex = ⟦ SimplicialObject.δ X {n = dim s} (index s) ⟧ (simplex s);
-                })
-
-    pub mod PairingCore where
-      mod _ {ℓ} {X : SSet {ℓ}} {A : Subcomplex X} where
-        instance pub coded {κ} : Coded (PairingCore {ℓ, κ} A)
-        coded = hlevel (codes, Fin.coded)
-
-        pub injective_type₁' {κ} :
-            (x : PairingCore {ℓ, κ} A) {s t : x.ι.carrier}
-            (h : S.mk {X = X} (x.simplex s) ≡ record { dim = x.dim t + 1; simplex = x.simplex t })
-            → s ≡ t
-        injective_type₁' x {s} {t} h = eq_out (x.injective_type₁'' s t h) x.ι.coded
-
-        pub injective_type₂' {κ} :
-            (x : PairingCore {ℓ, κ} A) {s t : x.ι.carrier}
-            (h : S.mk {X = X} (⟦ SimplicialObject.δ X (x.index s) ⟧ (x.simplex s)) ≡ record {
-              dim = x.dim t;
-              simplex = ⟦ SimplicialObject.δ X (x.index t) ⟧ (x.simplex t);
-            })
-            → s ≡ t
-        injective_type₂' x {s} {t} h = eq_out (x.injective_type₂'' s t h) x.ι.coded
-
-        pub not_mem₁ {κ} :
-            (t : PairingCore {ℓ, κ} A) (s : t.ι.carrier) → t.simplex s ∉ A.obj (⦋ t.dim s + 1 ⦌ ᵒᵖ₀)
-        not_mem₁ t = t.not_mem₁'
-
-        pub not_mem₂ {κ} : (t : PairingCore {ℓ, κ} A) (s : t.ι.carrier)
-            → ⟦ SimplicialObject.δ X (t.index s) ⟧ (t.simplex s) ∉ A.obj (⦋ t.dim s ⦌ ᵒᵖ₀)
-        not_mem₂ t = t.not_mem₂'
-
-      mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (e : PairingCore {ℓ, κ} A) where
-        pub non_degenerate₁ : (s : e.ι.carrier) → e.simplex s ∈ non_degenerate X (e.dim s + 1)
-        non_degenerate₁ = e.non_degenerate₁'
-
-        pub non_degenerate₂ : (s : e.ι.carrier)
-            → ⟦ SimplicialObject.δ X {n = e.dim s} (e.index s) ⟧ (e.simplex s)
-              ∈ non_degenerate X (e.dim s)
-        non_degenerate₂ = e.non_degenerate₂'
-
-        pub type₁-ne-type₂' : (s t : e.ι.carrier)
-            → S.mk {X = X} {dim = e.dim s + 1} (e.simplex s) ≢ record {
-              dim = e.dim t;
-              simplex = ⟦ SimplicialObject.δ X {n = e.dim t} (e.index t) ⟧ (e.simplex t);
-            }
-        type₁-ne-type₂' = e.type₁_ne_type₂''
-
-        pub surjective' : (x : N A)
-            → ∃ λ (s : e.ι.carrier).
-              x.to_s ≡ record { dim = e.dim s + 1; simplex = e.simplex s }
-              ∨₁ x.to_s ≡ record {
-                dim = e.dim s;
-                simplex = ⟦ SimplicialObject.δ X {n = e.dim s} (e.index s) ⟧ (e.simplex s);
-              }
-        surjective' x = dec (e.surjective'' x)
-
-    from PairingCore use coded as PairingCore-coded
-
-    pub mod Pairing where
-      mod _ {ℓ} {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A)
-          ⦃proP : Subcomplex-Pairing-IsProper P⦄ where
-        pub pairing_core-surjective' : (x : N A)
-            → El (
-                ∃ᵖ λ (s : ↥ P.Ii).
-                  x.to_s ≡ᵖ record {
-                    dim = s.0.dim + 1;
-                    simplex =
-                        (N.cast (⟦ P.p ⟧ s).0 (
-                          in_eq (S.IsUniquelyCodimOneFace.dim-eq
-                            (Subcomplex-Pairing-is_uniquely_codim_one_face P s)))).simplex;
-                  }
-                  ∨ᵖ x.to_s ≡ᵖ SSet.S.mk (
-                      ⟦ SimplicialObject.δ X (
-                          S.IsUniquelyCodimOneFace.index
-                            (Subcomplex-Pairing-is_uniquely_codim_one_face P s)
-                            (in_eq λ _. s.0.dim)) ⟧
-                        (N.cast (⟦ P.p ⟧ s).0 (
-                          in_eq (S.IsUniquelyCodimOneFace.dim-eq
-                            (Subcomplex-Pairing-is_uniquely_codim_one_face P s)))).simplex))
-        pairing_core-surjective' x =
-            let E = λ (u : ↥ P.Ii).
-              ap S.mk (
-                S.IsUniquelyCodimOneFace.δ-index (Subcomplex-Pairing-is_uniquely_codim_one_face P u)
-                  (in_eq λ _. u.0.dim))
-              ∙ S.cast-eq_self u.0.to_s in_refl in
-            obtain (exists_or P x) λ s h.
-              or_elim h (λ h. rw h (in_ex s (in_right (in_eq (sym (E s))))))
-                λ h. rw h (
-                  in_ex s (
-                    in_left (in_eq (sym (
-                      ap (λ y. y.to_s)
-                        (N.cast-eq_self (⟦ P.p ⟧ s).0 (
-                          enc (S.IsUniquelyCodimOneFace.dim-eq
-                            (Subcomplex-Pairing-is_uniquely_codim_one_face P s)))))))))
-
-        -- The `PairingCore` structure induced by a pairing. The opposite construction
-        -- is `SSet.Subcomplex.PairingCore.pairing`.
-        abbrev pub pairing_core : PairingCore {ℓ, ℓ} A
-        pairing_core = record {
-          ι = ⟨ ↥ P.Ii ⟩;
-          dim = λ s. s.0.dim;
-          simplex = λ s.
-              (N.cast (⟦ P.p ⟧ s).0 (
-                in_eq (S.IsUniquelyCodimOneFace.dim-eq
-                  (Subcomplex-Pairing-is_uniquely_codim_one_face P s)))).simplex;
-          index = λ s.
-              S.IsUniquelyCodimOneFace.index (Subcomplex-Pairing-is_uniquely_codim_one_face P s)
-                in_refl;
-          non_degenerate₁' =
-              unfold law in
-              λ s.
-                (N.cast (⟦ P.p ⟧ s).0 (
-                  in_eq (S.IsUniquelyCodimOneFace.dim-eq
-                    (Subcomplex-Pairing-is_uniquely_codim_one_face P s)))).non_degenerate';
-          non_degenerate₂' =
-              unfold law in
-              λ s.
-                let instance cs = (X.obj (⦋ s.0.dim ⦌ ᵒᵖ₀)).coded in
-                subst (λ z. z ∈ non_degenerate X s.0.dim)
-                  (sym (
-                    S.IsUniquelyCodimOneFace.δ-index
-                      (Subcomplex-Pairing-is_uniquely_codim_one_face P s) in_refl))
-                  (SSet.N.non_degenerate (N.cast s.0 in_refl).to_n);
-          not_mem₁' =
-              unfold law in
-              λ s.
-                (N.cast (⟦ P.p ⟧ s).0 (
-                  in_eq (S.IsUniquelyCodimOneFace.dim-eq
-                    (Subcomplex-Pairing-is_uniquely_codim_one_face P s)))).not_mem';
-          not_mem₂' =
-              unfold law in
-              λ s.
-                let instance cs = (X.obj (⦋ s.0.dim ⦌ ᵒᵖ₀)).coded in
-                grind only
-                  (S.IsUniquelyCodimOneFace.δ-index
-                      (Subcomplex-Pairing-is_uniquely_codim_one_face P s) in_refl,
-                    N.not_mem (N.cast s.0 in_refl), El-prop);
-          injective_type₁'' =
-              unfold law in
-              λ s t x. in_eq (
-                Injective.unfold (Equiv.injective P.p) s t (
-                  Subtype.ext_iff.1 (
-                    (N.ext_iff _ _).1 (
-                      (SSet.N.ext_iff _ _).1 (
-                        rw
-                          (← N.cast-eq_self (⟦ P.p ⟧ s).0 (
-                              enc (S.IsUniquelyCodimOneFace.dim-eq
-                                (Subcomplex-Pairing-is_uniquely_codim_one_face P s))),
-                            ← N.cast-eq_self (⟦ P.p ⟧ t).0 (
-                              enc (S.IsUniquelyCodimOneFace.dim-eq
-                                (Subcomplex-Pairing-is_uniquely_codim_one_face P t))))
-                          x)))));
-          injective_type₂'' =
-              unfold law in
-              λ s t h.
-                let E = λ (u : ↥ P.Ii).
-                  ap (λ z. S.mk z)
-                    (S.IsUniquelyCodimOneFace.δ-index
-                      (Subcomplex-Pairing-is_uniquely_codim_one_face P u) in_refl)
-                  ∙ S.cast-eq_self u.0.to_s in_refl in
-                rw (Subtype.ext_iffᵖ, N.ext_iffᵖ, SSet.N.ext_iffᵖ) (in_eq (sym (E s) ∙ h ∙ E t));
-          type₁_ne_type₂'' =
-              unfold law in
-              λ s t h.
-                let D =
-                  S.IsUniquelyCodimOneFace.dim-eq
-                    (Subcomplex-Pairing-is_uniquely_codim_one_face P s) in
-                let Et =
-                  ap (λ z. S.mk z)
-                    (S.IsUniquelyCodimOneFace.δ-index
-                      (Subcomplex-Pairing-is_uniquely_codim_one_face P t) in_refl)
-                  ∙ S.cast-eq_self t.0.to_s in_refl in
-                ne P (⟦ P.p ⟧ s) t (
-                  sym (N.cast-eq_self (⟦ P.p ⟧ s).0 (in_eq D))
-                  ∙ (N.ext_iff (N.cast (⟦ P.p ⟧ s).0 (in_eq D)) t.0).1
-                      ((SSet.N.ext_iff _ _).1 (h ∙ Et)));
-          surjective'' = pairing_core-surjective';
-        }
-
-    pub mod PairingCore where
-      mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) where
-        -- The type (I) simplices of `h : PairingCore A`, as a family indexed by `h.ι`.
-        abbrev pub type₁ : (s : h.ι.carrier) → N A
-        type₁ s = N.mk (h.simplex s) (h.non_degenerate₁' s) (not_mem₁ h s)
-
-        pub type₁-dim : (s : h.ι.carrier) → (type₁ s).dim ≡ h.dim s + 1
-        type₁-dim s = refl
-
-        pub type₁-simplex : (s : h.ι.carrier) → (type₁ s).simplex ≡ h.simplex s
-        type₁-simplex s = refl
-
-        -- The type (II) simplices of `h : PairingCore A`, as a family indexed by `h.ι`.
-        abbrev pub type₂ : (s : h.ι.carrier) → N A
-        type₂ s =
-            N.mk (⟦ SimplicialObject.δ X (h.index s) ⟧ (h.simplex s)) (h.non_degenerate₂' s)
-              (not_mem₂ h s)
-
-        pub type₂-dim : (s : h.ι.carrier) → (type₂ s).dim ≡ h.dim s
-        type₂-dim s = refl
-
-        pub type₂-simplex : (s : h.ι.carrier)
-            → (type₂ s).simplex ≡ ⟦ SimplicialObject.δ X (h.index s) ⟧ (h.simplex s)
-        type₂-simplex s = refl
-
-        pub Injective-type₁ : Injective type₁
-        Injective-type₁ =
-            let instance code₁ = h.ι.coded in
-            Injective.fold
-              λ s t e. injective_type₁' h ((SSet.N.ext_iff _ _).0 ((N.ext_iff _ _).0 e))
-
-        pub Injective-type₂ : Injective type₂
-        Injective-type₂ =
-            let instance code₁ = h.ι.coded in
-            Injective.fold
-              λ s t e. injective_type₂' h ((SSet.N.ext_iff _ _).0 ((N.ext_iff _ _).0 e))
-
-        pub type₁-ne-type₂ : (s t : h.ι.carrier) → type₁ s ≢ type₂ t
-        type₁-ne-type₂ s t = simp (N.ext_iff, SSet.N.ext_iff) (h.type₁_ne_type₂'' s t)
-
-        pub surjective : (x : N A) → ∃ λ (s : h.ι.carrier). x ≡ type₁ s ∨₁ x ≡ type₂ s
-        surjective x = obtain (dec (h.surjective'' x)) λ s o. ∣ (s,
-            Or.imp (λ e. (N.ext_iff _ _).1 ((SSet.N.ext_iff _ _).1 e))
-              (λ e. (N.ext_iff _ _).1 ((SSet.N.ext_iff _ _).1 e)) o) ∣₁
-
-        -- The type (I) simplices of `h : PairingCore A`, as a subset of
-        -- `SSet.Subcomplex.N A`.
-        abbrev pub I : Set (N A)
-        I = Set.range type₁
-
-        -- The type (II) simplices of `h : PairingCore A`, as a subset of
-        -- `SSet.Subcomplex.N A`.
-        abbrev pub Ii : Set (N A)
-        Ii = Set.range type₂
-
-        -- The bijection `h.ι ≃ I h` when `h : PairingCore A`.
-        abbrev pub equiv_i : h.ι.carrier ≃ ↥ I
-        equiv_i = Equiv.of_injective ⦃cα = h.ι.coded⦄ type₁ Injective-type₁
-
-        pub equiv_i_apply_coe :
-            (a : h.ι.carrier) → let instance ch = h.ι.coded in (⟦ equiv_i ⟧ a).0 ≡ type₁ a
-        unfolding DFunLike.coe Equiv.of_injective
-        equiv_i_apply_coe a = refl
-
-        -- The bijection `h.ι ≃ Ii h` when
-        -- `h : PairingCore A`.
-        abbrev pub equiv_ii : h.ι.carrier ≃ ↥ Ii
-        equiv_ii = Equiv.of_injective ⦃cα = h.ι.coded⦄ type₂ Injective-type₂
-
-        pub equiv_ii_apply_coe :
-            (a : h.ι.carrier) → let instance ch = h.ι.coded in (⟦ equiv_ii ⟧ a).0 ≡ type₂ a
-        unfolding DFunLike.coe Equiv.of_injective
-        equiv_ii_apply_coe a = refl
-
-        pub pairing-inter : I ∩ Ii ≐ ∅
-        pairing-inter =
-            let instance ch = h.ι.coded in
-            in_eq (
-              Set.ext λ s.
-                (λ m. obtain (Set.mem-range.0 ((Set.mem-inter_iff s _ _).0 m).0) λ t e.
-                    obtain (Set.mem-range.0 ((Set.mem-inter_iff s _ _).0 m).1)
-                      λ u f. absurd (type₁-ne-type₂ t u (e ∙ sym f)),
-                  λ m. absurd ((Set.mem-empty_iff_false s).0 m)))
-
-        pub pairing-union : I ∪ Ii ≐ Set.univ
-        pairing-union =
-            let instance ch = h.ι.coded in
-            in_eq (
-              Set.ext λ s. (λ _. Set.mem-univ s,
-                λ _. (Set.mem-union s _ _).1 (
-                  obtain (surjective s) λ w e.
-                    or_elim e (λ e. or_inl (Set.mem-range.1 (∣ (w, sym e) ∣₁)))
-                      λ e. or_inr (Set.mem-range.1 (∣ (w, sym e) ∣₁)))))
-
-        -- The pairing induced by `h : PairingCore A`.
-        abbrev pub pairing : Subcomplex-Pairing A
-        pairing =
-            let instance ch = h.ι.coded in
-            record {
-              I = I;
-              Ii = Ii;
-              inter' = pairing-inter;
-              union' = pairing-union;
-              p = Equiv.trans (Equiv.symm equiv_ii) equiv_i;
-            }
-
-        pub pairing-I : pairing.I ≡ I
-        pairing-I = refl
-
-        pub pairing-Ii : pairing.Ii ≡ Ii
-        pairing-Ii = refl
-
-      pub pairing-p-equiv_ii {ℓ κ} :
-          {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) (x : h.ι.carrier)
-          → let instance ch = h.ι.coded in ⟦ (pairing h).p ⟧ (⟦ equiv_ii h ⟧ x) ≡ ⟦ equiv_i h ⟧ x
-      unfolding DFunLike.coe Equiv.trans
-      pairing-p-equiv_ii h x = simp Equiv.symm_apply_apply
-
-      pub pairing-p_symm_equiv_i {ℓ κ} :
-          {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) (x : h.ι.carrier)
-          → let instance ch = h.ι.coded in
-            ⟦ Equiv.symm (pairing h).p ⟧ (⟦ equiv_i h ⟧ x) ≡ ⟦ equiv_ii h ⟧ x
-      unfolding DFunLike.coe Equiv.trans
-      pairing-p_symm_equiv_i h x = simp Equiv.symm_apply_apply
-
-      pub type₁-pairing {ℓ κ} :
-          {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) (x : h.ι.carrier)
-          → let instance ch = h.ι.coded in type₁ h x ≡ (⟦ (pairing h).p ⟧ (⟦ equiv_ii h ⟧ x)).0
-      type₁-pairing h x = sym (ap (λ z. z.0) (pairing-p-equiv_ii h x) ∙ equiv_i_apply_coe h x)
-
-      -- The condition that `h : PairingCore A` is proper, i.e. for each `s : h.ι`,
-      -- the type (II) simplex `type₂ h s` is uniquely a `1`-codimensional
-      -- face of the type (I) simplex `type₁ h s`.
-      pub record IsProper {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A)
-          : Type κ where
-        pub is_uniquely_codim_one_face' :
-            (s : h.ι.carrier) → S.IsUniquelyCodimOneFace (type₂ h s).to_s (type₁ h s).to_s
-
-      abbrev pub IsProperᵖ {ℓ κ} : {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) → Ω
-      IsProperᵖ h = ⟪ IsProper h ⟫
-
-      pub mod IsProper where
-        mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} {h : PairingCore {ℓ, κ} A} where
-          instance abbrev pub encodes : Enc (IsProper h)
-          encodes = by_prf λ x _ _. x
-
-          instance pub mere : Mere (IsProper h)
-          mere = Root.mere λ x _ _. x
-
-          pub mk :
-              (is_uniquely_codim_one_face : (s : h.ι.carrier)
-                → S.IsUniquelyCodimOneFace (type₂ h s).to_s (type₁ h s).to_s)
-              → IsProper h
-          mk is_uniquely_codim_one_face = record {
-            is_uniquely_codim_one_face' = is_uniquely_codim_one_face;
-          }
-
-          pub is_uniquely_codim_one_face : ⦃i : IsProper h⦄ (s : h.ι.carrier)
-              → S.IsUniquelyCodimOneFace (type₂ h s).to_s (type₁ h s).to_s
-          is_uniquely_codim_one_face ⦃i⦄ s = i.is_uniquely_codim_one_face' s
-
-      from IsProper use encodes as IsProper-encodes, mere as IsProper-mere
-
-      mod _ {ℓ} {X : SSet {ℓ}} {A : Subcomplex X} where
-        pub is_uniquely_codim_one_face {κ} :
-            (h : PairingCore {ℓ, κ} A) ⦃proh : IsProper h⦄ (s : h.ι.carrier)
-            → S.IsUniquelyCodimOneFace (type₂ h s).to_s (type₁ h s).to_s
-        is_uniquely_codim_one_face h ⦃proh⦄ s = proh.is_uniquely_codim_one_face' s
-
-        instance pub is_proper {κ} : (h : PairingCore {ℓ, κ} A) ⦃nonX : Nonsingular X⦄ → IsProper h
-        is_proper h = IsProper.mk λ s. (S.IsUniquelyCodimOneFace.iff _ _).1 (
-            ExistsUnique.of_exists_of_unique (∣ (h.index s, in_refl) ∣₁) λ i j hi hj.
-              Nonsingular.δ_injective _ (h.non_degenerate₁' s) i j (
-                out_eq ⦃c = (X.obj (Opposite.op (SimplexCategory.mk (h.dim s)))).coded⦄ hi
-                ∙ sym (out_eq ⦃c = (X.obj (Opposite.op (SimplexCategory.mk (h.dim s)))).coded⦄ hj)))
-
-        instance pub is_proper_pairing {κ} :
-            (h : PairingCore {ℓ, κ} A) ⦃proh : IsProper h⦄ → Subcomplex-Pairing-IsProper (pairing h)
-        is_proper_pairing h =
-            let instance code₁ = h.ι.coded in
-            Pairing.IsProper.mk λ x.
-              obtain (Surjective.unfold (Equiv.surjective (equiv_ii h)) x) λ s e.
-                rw (← e, pairing-p-equiv_ii, equiv_ii_apply_coe, equiv_i_apply_coe)
-                  (is_uniquely_codim_one_face h s)
-
-      pub mod IsProper where
-        pub pairing_iff {ℓ κ} : {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A)
-            → Subcomplex-Pairing-IsProper (pairing h) ↔ IsProper h
-        pairing_iff h =
-            let instance code₁ = h.ι.coded in
-            (λ p. mk λ s.
-                rw (pairing-p-equiv_ii, equiv_ii_apply_coe, equiv_i_apply_coe) at
-                  (Subcomplex-Pairing-is_uniquely_codim_one_face _ ⦃proP = p⦄ (⟦ equiv_ii h ⟧ s)),
-              λ p. is_proper_pairing h ⦃proh = p⦄)
-
-      mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) ⦃proh : IsProper h⦄
-          (s : h.ι.carrier) where
-        pub is_uniquely_codim_one_face-index :
-            S.IsUniquelyCodimOneFace.index (is_uniquely_codim_one_face h s) in_refl ≡ h.index s
-        is_uniquely_codim_one_face-index =
-            let instance code₁ = (X.obj (⦋ h.dim s + 1 ⦌ ᵒᵖ₀)).coded in
-            sym (
-              (S.IsUniquelyCodimOneFace.δ-eq_iff (is_uniquely_codim_one_face h s) in_refl
-                  (h.index s)).0
-                (ap (λ z. ⟦ SimplicialObject.δ X (h.index s) ⟧ z)
-                    (cast-eq (S.cast-obj-eq (type₁ h s).to_s in_refl) _)
-                  ∙ sym (
-                      cast-eq ⦃cα = (X.obj (⦋ h.dim s ⦌ ᵒᵖ₀)).coded⦄
-                        (S.cast-obj-eq (type₂ h s).to_s in_refl) _)))
-
-        pub is_uniquely_codim_one_face-index-coe : {d : ℕ} (hd : h.dim s ≐ d)
-            → (S.IsUniquelyCodimOneFace.index (is_uniquely_codim_one_face h s) hd).val
-              ≡ (h.index s).val
-        is_uniquely_codim_one_face-index-coe hd = dec (
-            Eq.rec⁰
-              {motive = λ _ hd.
-                (S.IsUniquelyCodimOneFace.index (is_uniquely_codim_one_face h s) hd).val
-                ≡ᵖ (h.index s).val}
-              (in_eq (rw is_uniquely_codim_one_face-index)) (out_eq hd))
-
-      -- The condition that `h : PairingCore A` involves only inner horns.
-      pub record IsInner {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A)
-          : Type κ where
-        pub ne_zero' : (s : h.ι.carrier) → h.index s ≢ #' 0
-        pub ne_last' : (s : h.ι.carrier) → h.index s ≢ Fin.last (h.dim s + 1)
-
-      abbrev pub IsInnerᵖ {ℓ κ} : {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) → Ω
-      IsInnerᵖ h = ⟪ IsInner h ⟫
-
-      pub mod IsInner where
-        mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} {h : PairingCore {ℓ, κ} A} where
-          instance abbrev pub encodes : Enc (IsInner h)
-          encodes = by_prf λ x _ _. x
-
-          instance pub mere : Mere (IsInner h)
-          mere = Root.mere λ x _ _. x
-
-          pub ne-zero : ⦃i : IsInner h⦄ (s : h.ι.carrier) → h.index s ≢ #' 0
-          ne-zero ⦃i⦄ = i.ne_zero'
-
-          pub ne-last : ⦃i : IsInner h⦄ (s : h.ι.carrier) → h.index s ≢ Fin.last (h.dim s + 1)
-          ne-last ⦃i⦄ = i.ne_last'
-
-        pub mk {ℓ κ} :
-            {X : SSet {ℓ}} {A : Subcomplex X} {h : PairingCore {ℓ, κ} A}
-            (ne_zero : (s : h.ι.carrier) → h.index s ≢ #' 0)
-            (ne_last : (s : h.ι.carrier) → h.index s ≢ Fin.last (h.dim s + 1))
-            → IsInner h
-        mk ne_zero ne_last = record { ne_zero' = ne_zero; ne_last' = ne_last }
-
-      from IsInner use encodes as IsInner-encodes, mere as IsInner-mere
-
-      mod _ {ℓ} {X : SSet {ℓ}} {A : Subcomplex X} where
-        instance pub is_inner_pairing {κ} :
-            (h : PairingCore {ℓ, κ} A) ⦃innerh : IsInner h⦄ ⦃proh : IsProper h⦄
-            → Subcomplex-Pairing-IsInner (pairing h)
-        unfolding DFunLike.coe Equiv.of_injective Equiv.of_left_inverse
-        is_inner_pairing h ⦃innerh⦄ =
-            let instance iproh = is_proper_pairing h in
-            let instance ch = h.ι.coded in
-            let equiv = equiv_ii h in
-            let P = pairing h in
-            let u =
-              λ (s : h.ι.carrier). Subcomplex-Pairing-is_uniquely_codim_one_face P (⟦ equiv ⟧ s) in
-            let e = λ (s : h.ι.carrier).
-              subst
-                (λ y.
-                  (k : S.IsUniquelyCodimOneFace (⟦ equiv ⟧ s).0.to_s y)
-                  → S.IsUniquelyCodimOneFace.index k (in_refl) ≡ h.index s)
-                (sym (ap (λ z. z.0.to_s) (pairing-p-equiv_ii h s)))
-                (λ k. is_uniquely_codim_one_face-index h s) (u s) in
-            let l = λ (d : ℕ). Fin.has_of_nat in
-            record {
-              ne_zero' = λ x. obtain (Surjective.unfold (Equiv.surjective equiv) x) λ s h'.
-                  rw (← h') λ d hd. dec (
-                    Eq.rec⁰
-                      {motive = λ d hd. S.IsUniquelyCodimOneFace.index (u s) hd ≢ᵖ #' 0 ⦃i = l d⦄}
-                      (subst (λ i. El (i ≢ᵖ #' 0)) (sym (e s))
-                        (enc (IsInner.ne-zero ⦃i = innerh⦄ s)))
-                      hd);
-              ne_last' = λ x. obtain (Surjective.unfold (Equiv.surjective equiv) x) λ s h'.
-                  rw (← h') λ d hd. dec (
-                    Eq.rec⁰
-                      {motive = λ d hd. S.IsUniquelyCodimOneFace.index (u s) hd ≢ᵖ Fin.last (d + 1)}
-                      (subst (λ i. El (i ≢ᵖ Fin.last (h.dim s + 1))) (sym (e s))
-                        (enc (IsInner.ne-last ⦃i = innerh⦄ s)))
-                      hd);
-            }
-
-        mod _ {κ} (h : PairingCore {ℓ, κ} A) (s t : h.ι.carrier) where
-          unfoldable pub AncestralRelᵖ : Ω
-          AncestralRelᵖ = code_of (¬ s ≐ t × type₂ h s < type₁ h t)
-
-          -- The ancestrality relation on the index type of `h : PairingCore A`.
-          abbrev pub AncestralRel : Type 0
-          AncestralRel = El AncestralRelᵖ
-
-      pub mod AncestralRel where
-        mod _ {ℓ} {X : SSet {ℓ}} {A : Subcomplex X} where
-          mod _ {κ} {h : PairingCore {ℓ, κ} A} {s t : h.ι.carrier} where
-            pub fold : (h' : s ≢ t × type₂ h s < type₁ h t) → AncestralRel h s t
-            unfolding AncestralRelᵖ
-            fold h' = let instance ch = h.ι.coded in enc h'
-
-            pub «unfold» : (h' : AncestralRel h s t) → s ≢ t × type₂ h s < type₁ h t
-            unfolding AncestralRelᵖ
-            «unfold» h' = let instance ch = h.ι.coded in dec h'
-
-          pub iff {κ} : (h : PairingCore {ℓ, κ} A) (s t : h.ι.carrier)
-              → let instance ch = h.ι.coded in
-                AncestralRel h s t
-                ↔ Subcomplex-Pairing-AncestralRel (pairing h) (⟦ equiv_ii h ⟧ s) (⟦ equiv_ii h ⟧ t)
-          unfolding AncestralRelᵖ Pairing.AncestralRelᵖ
-          iff h s t =
-              let instance ch = h.ι.coded in
-              simp (EmbeddingLike.apply_eq_iff_eqᵖ, equiv_ii_apply_coe, pairing-p-equiv_ii,
-                  equiv_i_apply_coe)
-                Iff.rfl
-
-      -- When the ancestrality relation is well founded, we say that `h : PairingCore A`
-      -- is regular.
-      pub record IsRegular {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A)
-          : Type κ where
-        pub to_is_proper : IsProper h
-        pub open to_is_proper use *
-        pub wf' : WellFounded (AncestralRelᵖ h)
-
-      abbrev pub IsRegularᵖ {ℓ κ} : {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) → Ω
-      IsRegularᵖ h = ⟪ IsRegular h ⟫
-
-      pub mod IsRegular where
-        mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} {h : PairingCore {ℓ, κ} A} where
-          instance abbrev pub encodes : Enc (IsRegular h)
-          encodes = by_prf λ x _ _. x
-
-          instance pub mere : Mere (IsRegular h)
-          mere = Root.mere λ x _ _. x
-
-          pub mk : ⦃to_is_proper : IsProper h⦄ (wf : WellFounded (AncestralRelᵖ h)) → IsRegular h
-          mk ⦃to_is_proper⦄ wf = record { to_is_proper = to_is_proper; wf' = wf }
-
-      from IsRegular use encodes as IsRegular-encodes, mere as IsRegular-mere
-
-      instance pub IsRegular-to_is_proper {ℓ κ} :
-          {X : SSet {ℓ}} {A : Subcomplex X} {h : PairingCore {ℓ, κ} A} ⦃i : IsRegular h⦄
-          → IsProper h
-      IsRegular-to_is_proper ⦃i⦄ = i.to_is_proper
-
-      pub mod IsRegular where
-        pub wf {ℓ κ} :
-            {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) ⦃i : IsRegular h⦄
-            → WellFounded (AncestralRelᵖ h)
-        wf h ⦃i⦄ = i.wf'
-
-      instance pub is_regular_pairing {ℓ κ} :
-          {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A) ⦃regh : IsRegular h⦄
-          → Subcomplex-Pairing-IsRegular (pairing h)
-      is_regular_pairing h ⦃regh⦄ =
-          let instance code₁ = h.ι.coded in
-          record {
-            to_is_proper = is_proper_pairing h;
-            wf' = WellFounded.iff_IsEmpty_descending_chain.1 (
-                IsEmpty.mk λ (f, hf).
-                  (WellFounded.iff_IsEmpty_descending_chain.0 regh.wf').false'
-                    (λ n. ⟦ Equiv.symm (equiv_ii h) ⟧ (f n),
-                      in_all λ n. simp (AncestralRel.iff, Equiv.apply_symm_apply) (hf ⬝ n)));
-          }
-
-      pub mod IsRegular where
-        pub pairing_iff {ℓ κ} : {X : SSet {ℓ}} {A : Subcomplex X} (h : PairingCore {ℓ, κ} A)
-            → Subcomplex-Pairing-IsRegular (pairing h) ↔ IsRegular h
-        pairing_iff h =
-            let instance ch = h.ι.coded in
-            (λ x. mk ⦃to_is_proper = simp (← IsProper.pairing_iff) x.to_is_proper⦄ (
-                WellFounded.iff_IsEmpty_descending_chain.1 (
-                  IsEmpty.mk λ (f, hf).
-                    (simp WellFounded.iff_IsEmpty_descending_chain at
-                        (Subcomplex-Pairing-wf _ ⦃regP = x⦄)).false'
-                      (λ n. ⟦ equiv_ii h ⟧ (f n), in_all λ n. simp AncestralRel.iff at (hf ⬝ n)))),
-              λ x. is_regular_pairing h ⦃regh = x⦄)
-
-    from PairingCore.IsProper use
-        encodes as PairingCore-IsProper-encodes, mere as PairingCore-IsProper-mere
-    from PairingCore use
-        is_proper as PairingCore-is_proper, is_proper_pairing as PairingCore-is_proper_pairing,
-        is_inner_pairing as PairingCore-is_inner_pairing,
-        IsRegular-to_is_proper as PairingCore-IsRegular-to_is_proper,
-        is_regular_pairing as PairingCore-is_regular_pairing
-    from PairingCore.IsInner use
-        encodes as PairingCore-IsInner-encodes, mere as PairingCore-IsInner-mere
-    from PairingCore.IsRegular use
-        encodes as PairingCore-IsRegular-encodes, mere as PairingCore-IsRegular-mere
-
-  from Subcomplex.PairingCore use
-      coded as Subcomplex-PairingCore-coded, is_proper as Subcomplex-PairingCore-is_proper,
-      is_proper_pairing as Subcomplex-PairingCore-is_proper_pairing,
-      is_inner_pairing as Subcomplex-PairingCore-is_inner_pairing,
-      IsRegular-to_is_proper as Subcomplex-PairingCore-IsRegular-to_is_proper,
-      is_regular_pairing as Subcomplex-PairingCore-is_regular_pairing
-  from Subcomplex.PairingCore.IsProper use
-      encodes as Subcomplex-PairingCore-IsProper-encodes,
-      mere as Subcomplex-PairingCore-IsProper-mere
-  from Subcomplex.PairingCore.IsInner use
-      encodes as Subcomplex-PairingCore-IsInner-encodes, mere as Subcomplex-PairingCore-IsInner-mere
-  from Subcomplex.PairingCore.IsRegular use
-      encodes as Subcomplex-PairingCore-IsRegular-encodes,
-      mere as Subcomplex-PairingCore-IsRegular-mere
-
-pub from SSet.Subcomplex.PairingCore use
-    coded as SSet-Subcomplex-PairingCore-coded, is_proper as SSet-Subcomplex-PairingCore-is_proper,
-    is_proper_pairing as SSet-Subcomplex-PairingCore-is_proper_pairing,
-    is_inner_pairing as SSet-Subcomplex-PairingCore-is_inner_pairing,
-    IsRegular-to_is_proper as SSet-Subcomplex-PairingCore-IsRegular-to_is_proper,
-    is_regular_pairing as SSet-Subcomplex-PairingCore-is_regular_pairing
-pub from SSet.Subcomplex.PairingCore.IsProper use
-    encodes as SSet-Subcomplex-PairingCore-IsProper-encodes,
-    mere as SSet-Subcomplex-PairingCore-IsProper-mere
-pub from SSet.Subcomplex.PairingCore.IsInner use
-    encodes as SSet-Subcomplex-PairingCore-IsInner-encodes,
-    mere as SSet-Subcomplex-PairingCore-IsInner-mere
-pub from SSet.Subcomplex.PairingCore.IsRegular use
-    encodes as SSet-Subcomplex-PairingCore-IsRegular-encodes,
-    mere as SSet-Subcomplex-PairingCore-IsRegular-mere
-
--- ── rulesets
-pub ruleset simps = (SSet.Subcomplex.PairingCore.pairing-p-equiv_ii,
-    SSet.Subcomplex.PairingCore.equiv_i_apply_coe, SSet.Subcomplex.PairingCore.equiv_ii_apply_coe,
-    SSet.Subcomplex.PairingCore.pairing-p_symm_equiv_i,
-    SSet.Subcomplex.PairingCore.is_uniquely_codim_one_face-index)
+  mod _ {m : ℕ} (k : Fin (m + 2)) (n : ℕ) where
+    pub prod_std_simplex-strong_anodyne_extensions-union_prod-ι {ℓ} : El (
+        strong_anodyne_extensions {ℓ}
+          (Subcomplex.to_sset (Subcomplex.union_prod (horn (m + 1) k) (boundary n)))
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ m + 1 ⟩ Δ⟨ n ⟩)
+          (Subcomplex.ι (Subcomplex.union_prod (horn (m + 1) k) (boundary n))))
+    prod_std_simplex-strong_anodyne_extensions-union_prod-ι =
+        Subcomplex.Pairing.strong_anodyne_extensions (prod_std_simplex-pairing k n)
+
+    pub prod_std_simplex-anodyne_extensions-union_prod-ι {ℓ} : El (
+        anodyne_extensions {ℓ}
+          (Subcomplex.to_sset (Subcomplex.union_prod (horn (m + 1) k) (boundary n)))
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ m + 1 ⟩ Δ⟨ n ⟩)
+          (Subcomplex.ι (Subcomplex.union_prod (horn (m + 1) k) (boundary n))))
+    prod_std_simplex-anodyne_extensions-union_prod-ι =
+        Subcomplex.Pairing.anodyne_extensions (prod_std_simplex-pairing k n)
+
+  pub Fibration-pullback_obj_obj_π {ℓ} :
+      {X₁ Y₁ E B : SSet {ℓ}} {i : X₁ ⟹ Y₁} {p : E ⟹ B} ⦃monoi : Mono i⦄ ⦃fibp : Fibration p⦄
+      (sq₁₃ : Functor.PullbackObjObj
+        (MonoidalClosed.internal_hom SSetᶜ ⦃mcC = FunctorToTypes.monoidal_closed⦄)
+        i p)
+      → Fibration sq₁₃.π
+  unfolding MorphismProperty.llp MorphismProperty.of_homs MorphismProperty.rlp anodyne_extensions
+      model_category_quillen-I model_category_quillen-J
+  Fibration-pullback_obj_obj_π {X₁} {Y₁} {B} {i} {p} ⦃monoi⦄ ⦃fibp⦄ sq₁₃ =
+      (model_category_quillen-Fibration-iff sq₁₃.π).1 (enc jcase)
+    where
+      gI :
+          (m : ℕ) (k : Fin (m + 2))
+          (q : Functor.PullbackObjObj
+            (MonoidalClosed.internal_hom
+              (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+              ⦃mcC = FunctorToTypes.monoidal_closed⦄)
+            (Subcomplex.ι (horn (m + 1) k))
+            p)
+          (a b : SSet) (g : a ⟹ b)
+          → El (model_category_quillen-I a b g)
+          → HasLiftingProperty g q.π
+      gI m k q a b g h = obtain ((MorphismProperty.of_homs_iff _ g).0 h) λ n e.
+          subst (λ a. HasLiftingProperty (Arrow.hom a) q.π) (sym e)
+            ((ParametrizedAdjunction.HasLiftingProperty-iff
+                (MonoidalClosed.internal_hom_adjunction₂ _ ⦃mcC = FunctorToTypes.monoidal_closed⦄)
+                (Subcomplex.union_prod-pushout_obj_obj (horn (m + 1) k) (boundary n)) q).0
+              (rw (← Subcomplex.union_prod-pushout_obj_obj-ι {ℓ} (horn (m + 1) k) (boundary n)) at (
+                unbox (
+                  prod_std_simplex-anodyne_extensions-union_prod-ι k n
+                  ⬝ _
+                  ⬝ _
+                  ⬝ p
+                  ⬝ (Fibration.iff p).0 fibp))))
+
+      jcase : (a b : SSet) (g : a ⟹ b)
+          → El (model_category_quillen-J a b g)
+          → HasLiftingProperty g sq₁₃.π
+      jcase a b g h = obtain ((MorphismProperty.i_sup_iff _ g).0 h) λ m hm.
+          obtain ((MorphismProperty.of_homs_iff _ g).0 hm) λ k e.
+            subst (λ a. HasLiftingProperty (Arrow.hom a) sq₁₃.π) (sym e)
+              let instance u = univ_le_of_max {ℓ, ℓ} in
+                let instance u₀ = univ_le_of_max {0, ℓ} in
+                let M = FunctorToTypes.monoidal_closed in
+                let G =
+                  MonoidalClosed.internal_hom (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) ⦃mcC = M⦄ in
+                let T = MonoidalCategory.curried_tensor (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) in
+                let S = horn {ℓ} (m + 1) k in
+                let H = Subcomplex.to_sset S in
+                let j = Subcomplex.ι S in
+                let s =
+                  Functor.PushoutObjObj.of_has_pushout T i j
+                    ⦃pusFf₁ = recode (
+                      LimitsHasLimits.has_colimit_of_has_colimits_of_shape ⦃𝒥 = _⦄
+                        ⦃cosJC = FunctorCategory.functor_category_has_colimits_of_shape
+                          ⦃𝒥 = mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePushoutShape.category⦄
+                          ⦃cosJC = LimitsHasLimits.has_colimits_of_shape_of_has_colimits ⦃𝒥 = _⦄⦄⦄
+                        (Limits.span ((⇓ (T $₁ i)).app H) (T.obj X₁ $₁ j)))⦄ in
+                let q =
+                  Functor.PullbackObjObj.of_has_pullback G j p
+                    ⦃pulGX₁ = recode (
+                      LimitsHasLimits.has_limit_of_has_limits_of_shape ⦃𝒥 = _⦄
+                        ⦃losJC = FunctorCategory.functor_category_has_limits_of_shape
+                          ⦃𝒥 = mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape.category⦄
+                          ⦃losJC = LimitsHasLimits.has_limits_of_shape_of_has_limits_of_size ⦃𝒥 = _⦄
+                            ⦃losC = Types.has_limits_of_size⦄⦄⦄
+                        (cospan (G.obj (H ᵒᵖ₀) $₁ p) ((⇓ (G $₁ (j ᵒᵖ₁))).app B)))⦄ in
+                let F = Functor.PushoutObjObj.flip_tensor s in
+                let β =
+                  BraidedCategory-braiding (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) Δ⟨ m + 1 ⟩ Y₁ in
+                let r : El (MorphismProperty.rlp model_category_quillen-I _ _ q.π) =
+                  enc (gI m k q) in
+                (ParametrizedAdjunction.HasLiftingProperty-iff
+                    (MonoidalClosed.internal_hom_adjunction₂ _ ⦃mcC = M⦄) s sq₁₃).0
+                  ((HasLiftingProperty.iff_of_Arrow-iso_left
+                      (Arrow.iso_mk (Iso.refl _ s.pt) (Iso.symm β) (
+                        in_eq (
+                          Category.id-comp _
+                          ∙ Functor.PushoutObjObj.flip_tensor-ι s
+                          ∙ sym (ap (λ h. s.ι ≫ h) (Iso.symm_hom β)))))
+                      p).1
+                    ((ParametrizedAdjunction.HasLiftingProperty-iff
+                        (MonoidalClosed.internal_hom_adjunction₂ _ ⦃mcC = M⦄) F q).1
+                      (unbox (
+                        subst (λ P. El (P _ _ q.π)) (sym rlp-monomorphisms) r
+                        ⬝ X₁
+                        ⬝ Y₁
+                        ⬝ i
+                        ⬝ enc monoi))))
+
+  pub anodyne_extensions-pushout_obj_obj_ι {ℓ} :
+      {X₁ X₂ Y₁ Y₂ : SSet {ℓ}} {i : X₁ ⟹ Y₁} {j : X₂ ⟹ Y₂}
+      (sq₁₂ : Functor.PushoutObjObj (MonoidalCategory.curried_tensor (SSetᶜ {ℓ})) i j)
+      ⦃monoi : Mono i⦄ (hj : El (anodyne_extensions X₂ Y₂ j))
+      → El (
+          anodyne_extensions sq₁₂.pt
+            (((MonoidalCategory.curried_tensor (SSetᶜ {ℓ})).obj Y₁).obj Y₂)
+            sq₁₂.ι)
+  unfolding MorphismProperty.llp anodyne_extensions
+  anodyne_extensions-pushout_obj_obj_ι {X₁} {Y₁} {i} sq₁₂ hj =
+      let instance k = univ_le_of_max {0, ℓ} in
+      let instance l = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+      let c = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝ in
+      let s = MonoidalClosed.internal_hom c in
+      in_all₄ λ E B p hp.
+        let t =
+          Functor.PullbackObjObj.of_has_pullback s i p
+            ⦃pulGX₁ = recode (
+              functor_category_has_limit ⦃𝒥 = _⦄
+                (cospan (s.obj (X₁ ᵒᵖ₀) $₁ p) ((⇓ (s $₁ i ᵒᵖ₁)).app B)))⦄ in
+        rw
+          (ParametrizedAdjunction.HasLiftingProperty-iffᵖ
+            (MonoidalClosed.internal_hom_adjunction₂ c) _ t)
+          (hj
+            ⬝ (s.obj (Y₁ ᵒᵖ₀)).obj E
+            ⬝ t.pt
+            ⬝ t.π
+            ⬝ (Fibration.iff _).0 (Fibration-pullback_obj_obj_π ⦃fibp = (Fibration.iff _).1 hp⦄ t))
+
+  pub anodyne_extensions-pushout_obj_obj_ι' {ℓ} :
+      {X₁ X₂ Y₁ Y₂ : SSet {ℓ}} {i : X₁ ⟹ Y₁} {j : X₂ ⟹ Y₂}
+      (sq₁₂ : Functor.PushoutObjObj (MonoidalCategory.curried_tensor (SSetᶜ {ℓ})) i j)
+      ⦃monoj : Mono j⦄ (hi : El (anodyne_extensions X₁ Y₁ i))
+      → El (
+          anodyne_extensions sq₁₂.pt
+            (((MonoidalCategory.curried_tensor (SSetᶜ {ℓ})).obj Y₁).obj Y₂)
+            sq₁₂.ι)
+  unfolding BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk BraidedCategory.curried_braiding_nat_iso
+      CartesianMonoidalCategory.lift Types.binary_product_limit
+  anodyne_extensions-pushout_obj_obj_ι' {Y₁} {Y₂} sq₁₂ hi =
+      let c = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ in
+      let q = Functor.PushoutObjObj.flip_tensor sq₁₂ in
+      (MorphismProperty.Arrow.mk-iso_iff (anodyne_extensions {ℓ}) (
+          Arrow.iso_mk {f = Arrow.mk q.ι} {g = Arrow.mk sq₁₂.ι}
+            (Iso.refl c (Arrow.left (Arrow.mk q.ι)))
+            (β_ (Monoidal.functor_category_braided ⦃𝒞 = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ⦄ ⦃𝒟 = types {ℓ}⦄)
+              Y₂ Y₁)
+            unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe in in_refl)).0
+        (anodyne_extensions-pushout_obj_obj_ι q hi)
+
+  mod _ {ℓ} {X Y : SSet {ℓ}} (A : Subcomplex X) (B : Subcomplex Y) where
+    pub anodyne_extensions-union_prod-ι :
+        (hB : El (anodyne_extensions (Subcomplex.to_sset B) Y (Subcomplex.ι B)))
+        → El (
+            anodyne_extensions
+              (Subcomplex.to_sset (Subcomplex.union_prod A B))
+              (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) X Y)
+              (Subcomplex.ι (Subcomplex.union_prod A B)))
+    anodyne_extensions-union_prod-ι hB =
+        anodyne_extensions-pushout_obj_obj_ι (Subcomplex.union_prod-pushout_obj_obj A B) hB
+
+    pub anodyne_extensions-union_prod-ι' :
+        (hA : El (anodyne_extensions (Subcomplex.to_sset A) X (Subcomplex.ι A)))
+        → El (
+            anodyne_extensions
+              (Subcomplex.to_sset (Subcomplex.union_prod A B))
+              (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) X Y)
+              (Subcomplex.ι (Subcomplex.union_prod A B)))
+    anodyne_extensions-union_prod-ι' hA =
+        anodyne_extensions-pushout_obj_obj_ι' (Subcomplex.union_prod-pushout_obj_obj A B) hA
+
+  mod _ {ℓ} {X Y : SSet {ℓ}} {f : X ⟹ Y} (hf : El (anodyne_extensions X Y f)) (Z : SSet {ℓ}) where
+    pub anodyne_extensions-whisker_right : El (
+        anodyne_extensions
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) X Z)
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Y Z)
+          (f ▷ Z))
+    anodyne_extensions-whisker_right =
+        let instance mc = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+        let instance pc = preserves_colimits_tensor_left {ℓ + 1, ℓ} X in
+        let instance pd = preserves_colimits_tensor_left {ℓ + 1, ℓ} Y in
+        anodyne_extensions-pushout_obj_obj_ι'
+          (Functor.PushoutObjObj.of_is_initial_right (MonoidalCategory.curried_tensor _) f
+            (initial-to _ Z) (initial_is_initial _))
+          hf
+
+    pub anodyne_extensions-whisker_left : El (
+        anodyne_extensions
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Z X)
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Z Y)
+          (Z ◁ f))
+    anodyne_extensions-whisker_left =
+        let c = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝ in
+        let instance a = FunctorToTypes.closed X in
+        let instance b = ihom-is_left_adjoint_tensor_right {ℓ + 1, ℓ} X in
+        let instance d = FunctorToTypes.closed Y in
+        let instance e = ihom-is_left_adjoint_tensor_right {ℓ + 1, ℓ} Y in
+        let instance i = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+        anodyne_extensions-pushout_obj_obj_ι
+          (Functor.PushoutObjObj.of_is_initial_left (MonoidalCategory.curried_tensor c)
+            (initial-to c Z) f (initial_is_initial c))
+          hf
+
+  instance pub fibration_map_ihom {ℓ} : {E B X : SSet {ℓ}} (p : E ⟹ B) ⦃fibp : Fibration p⦄
+      → let instance iX = FunctorToTypes.closed X in Fibration (ihom (SSetᶜ {ℓ}) X $₁ p)
+  fibration_map_ihom {E} {B} {X} p =
+      let c = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝ in
+      let instance i = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+      Fibration-pullback_obj_obj_π (
+        Functor.PullbackObjObj.of_is_initial (MonoidalClosed.internal_hom c) (initial-to c X) p
+          ⦃plosGX₃ = ihom-preserves_limits_of_shape_opposite_obj E (Discrete PEmpty)⦄
+          ⦃plosGY₃ = ihom-preserves_limits_of_shape_opposite_obj B (Discrete PEmpty)⦄
+          (initial_is_initial c))
+
+  instance pub fibration_app_pre {ℓ} :
+      {A B : SSet {ℓ}} (i : A ⟹ B) ⦃monoi : Mono i⦄ (X : SSet {ℓ}) ⦃kcX : KanComplex X⦄
+      → let instance iB = FunctorToTypes.closed B in
+        let instance iA = FunctorToTypes.closed A in Fibration ((⇓ (MonoidalClosed.pre i)).app X)
+  fibration_app_pre {A} {B} i X =
+      let instance j = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+      let instance iA = MonoidalClosed.is_right_adjoint_obj_opposite {ℓ + 1, ℓ} (A ᵒᵖ₀) in
+      let instance iB = MonoidalClosed.is_right_adjoint_obj_opposite {ℓ + 1, ℓ} (B ᵒᵖ₀) in
+      Fibration-pullback_obj_obj_π (
+        Functor.PullbackObjObj.of_is_terminal
+          (MonoidalClosed.internal_hom (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝)) i
+          (terminal-from (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) X)
+          (terminal_is_terminal (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝)))
+
+  instance pub kan_complex_obj_ihom_terminal {ℓ} :
+      (A : SSet {ℓ}) → KanComplex ((ihom SSetᶜ A ⦃cloA = FunctorToTypes.closed A⦄).obj (⊤_ SSetᶜ))
+  kan_complex_obj_ihom_terminal A =
+      let instance iA = FunctorToTypes.closed A in
+      let instance iA' = ihom-is_right_adjoint {ℓ + 1, ℓ} A in
+      model_category_quillen-fibration _
+        ⦃isof = IsIso.of_IsTerminal
+          (IsTerminal.is_terminal_obj (ihom _ A) _ (terminal_is_terminal _))
+          (terminal_is_terminal _) _⦄
+
+  instance pub kan_complex_obj_ihom {ℓ} : {A X : SSet {ℓ}} ⦃kcX : KanComplex X⦄
+      → KanComplex ((ihom SSetᶜ A ⦃cloA = FunctorToTypes.closed A⦄).obj X)
+  kan_complex_obj_ihom {A} {X} =
+      IsFibrant.of_Fibration
+        (◌$₁◌ (ihom (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) A ⦃cloA = FunctorToTypes.closed A⦄)
+          (terminal-from (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) X))
+        ⦃fibp = fibration_map_ihom (terminal-from (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) X)⦄
+
+pub from SSet use
+    fibration_map_ihom as SSet-fibration_map_ihom, fibration_app_pre as SSet-fibration_app_pre,
+    kan_complex_obj_ihom_terminal as SSet-kan_complex_obj_ihom_terminal,
+    kan_complex_obj_ihom as SSet-kan_complex_obj_ihom

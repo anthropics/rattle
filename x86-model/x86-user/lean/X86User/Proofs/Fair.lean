@@ -2,419 +2,309 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Proofs.Schedule
+public import X86.Proofs.Interp
+public import X86User.Exec.SystemRegs
 public import X86User.Proofs.Lent
-public import X86User.Proofs.Interp
 public import X86User.Theorems
 
-/-! The fair run goes to the given state. It then serves threads, queues and the world in turn. -/
+/-! The interpreter takes exactly the steps of a process. -/
 
 @[expose] public section
 namespace X86.User
-open Schedule
-variable {I : Interface} {κ ω : Type} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
-    (W : World I ω) (start : Closed I κ ω)
+open User.Interp
+variable {I : Interface} {κ : Type} {isa : Isa} {h : UserConfig} {K : Kernel I κ}
+    {s t : UserMachine I κ}
+variable {i : Nat}
 
-abbrev Duty (I : Interface) (κ ω : Type) :=
-  Closed I κ ω → Closed.Label → Closed I κ ω → Prop
+theorem UserConfig.userMode (h : UserConfig) (root : Nat) : UserMode h (h.systemRegs root) := by
+  constructor <;> dsimp only [systemRegs] <;>
+    first | trivial | exact id | exact fun _ => rfl | exact ⟨_, rfl⟩ | nofun
 
-def Runs (i : Nat) : Duty I κ ω := fun s l _ => l.1 = .commit i ∨ s.blocked K W i = true
+theorem UserConfig.threadMode (h : UserConfig) (root : Nat) (x : Option Bool) :
+    ThreadMode h x { h.systemRegs root with xfd := h.xfdValue (x.getD false) } :=
+  have set {r} (mode : UserMode h r) on : UserMode h { r with xfd := h.xfdValue on } :=
+    { mode with xfd := ⟨on, rfl⟩ }
+  ⟨set (h.userMode root) _, by cases x <;> simp⟩
 
-def Drains (a : Agent Nat) : Duty I κ ω :=
-  fun s _ t => t.mem.ordered a = (s.mem.ordered a).drop 1
+theorem serve_sound {e m} (b : serve h s i e = some m) : s.Serves h i e m :=
+  serveMemory_iff.1 ⟨_, b⟩
 
-def Alerts (i : Nat) : Duty I κ ω := fun s l _ =>
-  l.1 = .signal i ∨ K.signalPending (s.seenBy K i).kernel i = false ∨ s.blocked K W i = true
+theorem serve_complete {e m} (b : s.Serves h i e m) (data : ∀ loc v, e ≠ .fetch loc v) :
+    serve h s i e = some m := by
+  obtain ⟨_, a⟩ := serveMemory_iff.2 b
+  cases b <;> first | exact (data _ _ rfl).elim | exact a
 
-def Pays (task : Nat) : Duty I κ ω := fun s l _ =>
-  l.2 = some task ∨ W.willMove s.world task = false ∨ s.status.isSome = true
+theorem answer_sound {r x q a r' m} (e : answer h K s i r x q = some (a, r', m)) :
+    UserAnswer h K s i r q a r' m := by
+  cases q <;> simp only [answer, bind, pure, Option.bind_eq_some_iff, provided_some,
+    Option.some.injEq, leb_iff] at e
+  case any => obtain ⟨b, ⟨⟩⟩ := e; exact .any b
+  case choice => obtain ⟨b, ⟨⟩⟩ := e; exact .choice b
+  case load => obtain ⟨_, b, ⟨⟩⟩ := e; exact .exact (serve_sound b)
+  case fetch => obtain ⟨_, b, ⟨⟩⟩ := e; exact .fetch (serveFetch_sound b)
+  case rmw =>
+    obtain ⟨_, b, known, ⟨⟩⟩ := e
+    exact (Bool.or_eq_true_iff.1 known).elim (eq_of_beq · ▸ .update (serve_sound b))
+      (.rmw _ (serve_sound b))
+  case translate | persist | changeTlb => cases e; constructor
+  case readApic | writeApic | translatePhysical | virt => cases e
+  case platform q =>
+    obtain ⟨_, b, ⟨⟩⟩ := e
+    cases q
+    case readMsr => obtain ⟨known, ⟨⟩⟩ := provided_some.1 b; exact .readMsr known
+    all_goals cases b <;> constructor
+  all_goals obtain ⟨_, b, ⟨⟩⟩ := e; constructor; exact serve_sound b
 
-def Obligation (k : Nat) : Duty I κ ω := fun s l t =>
-  match k % 4 with
-  | 0 => Runs K W (k / 4) s l t
-  | 1 => Drains (.processor (k / 4)) s l t
-  | 2 => Alerts K W (k / 4) s l t
-  | _ => Pays W (k / 4) s l t
+theorem answer_complete {r d q k a r' m} (now : s.threads.get i = .running r d (.ask q k))
+    (e : UserAnswer h K (s.seenBy K i) i r q a r' m) : ∃ x, x.Valid h K s ∧
+      next isa h K s x =
+          some ((.progress i, none), { s.setThread i (.running r' d (k a)) with mem := m }) := by
+  have go (x) (b : answer h K (s.seenBy K i) i r x q = some (a, r', m)) : ∃ x, x.Valid h K s ∧
+      next isa h K s x =
+          some ((.progress i, none), { s.setThread i (.running r' d (k a)) with mem := m }) :=
+    ⟨.execute i x, trivial, by
+      rw [next, now]
+      cases e <;> simp [execute, b]⟩
+  cases e with
+  | @any _ a => exact go ⟨a, false, none, none⟩ (by simp [answer, guardThen, *])
+  | @choice _ a => exact go ⟨0, a, none, none⟩ (by simp [answer, guardThen, *])
+  | unpromised b =>
+    exact ⟨.unpromised i _, fun _ _ _ _ _ e => by cases now.symm.trans e; exact b,
+      by rw [next, now]; rfl⟩
+  | @fetch _ a _ b =>
+    obtain ⟨k, b⟩ := serveMemory_iff.2 b
+    exact go ⟨k, false, a, none⟩ (congrArg (Option.bind · _) b)
+  | @load _ a _ free any b =>
+    exact ⟨.loadUnknown i free a.toNat, any, by simp [next, now, serve_complete (s := s) b nofun]⟩
+  | @rmw _ _ _ a _ _ b known =>
+    cases (Contents.holds_place rfl).1 b.found
+    exact go ⟨a.toNat, false, none, none⟩
+      (by simp [answer, serve_complete b nofun, guardThen, known])
+  | store b | fence b =>
+    exact go ⟨0, false, none, none⟩ (by simp [answer, serve_complete b nofun])
+  | @readMsr _ a => exact go ⟨0, false, none, a⟩ (by simp [answer, answerPlatform, guardThen, *])
+  | _ => exact go ⟨0, false, none, none⟩ rfl
 
-/-- If `s` is reached, steps lead from it to a step that meets `O`. -/
-def Leads (O : Duty I κ ω) (s : Closed I κ ω) : Prop :=
-  ∀ reached, Reach (σ := Subtype (Reachable isa h K W start))
-    (fun s l t => s.1.Step isa h K W l t.1) (fun s l t => O s.1 l t.1) ⟨s, reached⟩
+theorem Thread.isAbsent_iff {x : Thread I κ} : x.isAbsent = true ↔ x = .absent := by
+  cases x <;> simp [isAbsent]
 
-def Visits (goal s : Closed I κ ω) : Prop := ∃ r : Run isa h K W s, r.Fair ∧ ∃ k, r.state k = goal
+theorem answerKernel_sound {x q a e t} (b : answerKernel h K s i x q = some (a, e, t)) :
+    KernelAnswer h K s i q a e t := by
+  cases q <;> simp only [answerKernel, bind, pure, Option.bind_eq_some_iff, provided_some,
+    Option.some.injEq, Prod.mk.injEq] at b
+  case choose => obtain ⟨_, _, ok, rfl, rfl, rfl⟩ := b; exact .choose ok
+  case load =>
+    obtain ⟨_, b, rfl, rfl, rfl⟩ := b
+    obtain ⟨_, ready, current⟩ := serve_sound b
+    exact .load (.load _ ready current)
+  case store => obtain ⟨_, b, _, rfl, rfl⟩ := b; exact .store (serve_sound b)
+  case rmw => obtain ⟨_, b, rfl, rfl, rfl⟩ := b; exact .rmw (serve_sound b)
+  case drain => obtain ⟨b, _, rfl, rfl⟩ := b; exact .drain b
+  case drainOther => obtain ⟨b, _, rfl, rfl⟩ := b; exact .drainOther b
+  case flushCode => obtain ⟨b, _, rfl, rfl⟩ := b; exact .flushCode b
+  case block => obtain ⟨b, _, rfl, rfl⟩ := b; exact .wake b
+  case spawn admit _ _ =>
+    cases admitted : admit s.threads.length s.kernel <;> rw [admitted] at b <;> cases b
+    · exact .noSpawn admitted
+    · exact .spawn ⟨rfl, admitted⟩
+  case exec => cases b
+  case fork child =>
+    split at b
+    next inModel =>
+      cases admitted : child.join s.threads.length s.kernel <;> rw [admitted] at b
+      · cases b; exact .noFork inModel admitted
+      · obtain ⟨pinned, ⟨⟩⟩ := provided_some.1 b
+        exact .fork _ inModel ⟨rfl, admitted⟩ pinned
+    next outside => cases b; exact .forkOutside (Bool.eq_false_iff.2 outside)
+  case receive q _ _ =>
+    cases reply : x.reply q <;> simp only [reply] at b
+    · obtain ⟨ready, ⟨⟩⟩ := provided_some.1 b; exact .noReply ready
+    · obtain ⟨_, admitted, ⟨⟩⟩ := Option.map_eq_some_iff.1 b; exact .receive admitted
+  case getModify | pinRead | pinLoose | peek =>
+    obtain ⟨rfl, rfl, rfl⟩ := b; constructor
+  all_goals obtain ⟨_, rfl, rfl⟩ := b; constructor
 
-variable {isa h K W start} {O : Duty I κ ω} {s t : Closed I κ ω} {l : Closed.Label}
-    {i : Nat}
-
-theorem Leads.now (step : Closed.Step isa h K W s l t) (o : O s l t) : Leads isa h K W start O s :=
-  fun reached => .now (t := ⟨t, .step reached step⟩) step o
-
-theorem Leads.idle (o : O s ⟨.background, none⟩ s) : Leads isa h K W start O s :=
-  .now (.ofMachine .stutter) o
-
-theorem Leads.later (step : Closed.Step isa h K W s l t) (go : Leads isa h K W start O t) :
-    Leads isa h K W start O s :=
-  fun reached => Reach.later step (go (.step reached step))
-
-theorem Leads.covered {x} (safe : Defined isa h K W start) (e : s.threads.get i = x)
-    (go : x.Modelled K (s.seenBy K i).kernel i → Leads isa h K W start O s) :
-    Leads isa h K W start O s :=
-  fun reached => go (e ▸ (safe s reached).machine.threads i) reached
-
-theorem Leads.drained (a : Nat)
-    (go : ∀ m : Memory Nat, m.buffer.get (.processor a) = [] →
-      Leads isa h K W start O { s with mem := m }) :
-    Leads isa h K W start O s := by
-  generalize e : s.mem.buffer.get (.processor a) = q
-  induction q generalizing s with
-  | nil => exact go _ e
-  | cons x q ih =>
-    exact .later (.ofMachine (.memory (.propagate [] x q e rfl)))
-      (ih go (by simp [Memory.setBuffer, Table.get_set']))
-
-theorem drains {a} : Leads isa h K W start (Drains (.processor a)) s :=
-  .drained a fun _ empty => .idle (by simp [Drains, Memory.ordered, empty])
-
-theorem serves_load {s : UserMachine I κ} {loc : Loc} {w}
-    (empty : s.mem.buffer.get (.processor i) = [])
-    (size : w = 8 * loc.length) :
-    s.Serves h i (.load (loc.place ((s.mem.view (.processor i)).read w loc))) s.mem :=
-  .load _ (by simp [Memory.canLoad, Memory.fenced, Memory.pending, forwardsWhole, empty])
-    ((Contents.holds_place size).2 rfl)
-
-theorem unfenced {m : Memory Nat} {a} (empty : m.buffer.get a = []) : m.fenced a = false := by
-  simp [Memory.fenced, empty]
-
-theorem faults {r d x} (e : s.threads.get i = .running r d (.exit (.raise x))) :
-    ∃ l, s.Step isa h K W l { s with
-      machine := s.setThread i (.inKernel .empty (K.enter i r.user (.fault x))) } := by
-  cases d <;> exact ⟨_, .ofMachine (.user e (by constructor))⟩
-
-variable (isa h K W start O i) in
-def LeadsFrom (x : Thread I κ) : Prop := ∀ s, s.threads.get i = x → Leads isa h K W start O s
-
-theorem alerts_ready {u} : LeadsFrom isa h K W start (Alerts K W i) i (.ready u) := by
-  intro s e
-  cases due : K.signalPending (s.seenBy K i).kernel i
-  · exact .idle (.inr (.inl due))
-  · exact .now (.ofMachine (.user e (.signal due))) (.inl rfl)
-
-theorem Linux.answerExists : Theorems.AnswerExists
-  | .chance _ => ⟨false, rfl⟩
-  | .errno usual _ => ⟨usual, by simp [KernelChoice.allows]⟩
-  | .anyErrno => ⟨1, rfl⟩
-  | .verdict .. => ⟨.allow 0, rfl⟩
-  | .upTo _ | .cpu _ | .index _ => ⟨0, by simp [KernelChoice.allows]⟩
-  | .uid => ⟨0#32, rfl⟩
-  | .retries => ⟨0, rfl⟩
-  | .growth _ => ⟨[], rfl⟩
-  | .faultCode _ => ⟨0#64, rfl⟩
-  | .bits w => ⟨Bits.ofNat w 0, rfl⟩
-  | .bytes size => ⟨List.replicate size 0#8, by simp [KernelChoice.allows]⟩
-
-variable (isa h K W start O i) in
-def Stays (pins : Pins) (rest : KernelProg I κ UserRegs) : Prop :=
-  ∀ {s t : Closed I κ ω} {e}, KernelStep h K (s.seenBy K i) i pins rest e t.machine →
-    s.Step isa h K W ⟨.progress i, none⟩ t → Leads isa h K W start O s
-
-theorem Stays.silent {pins rest p} (go : Stays isa h K W start O i pins rest)
-    (e : s.threads.get i = .inKernel pins rest) (empty : s.mem.buffer.get (.processor i) = [])
-    (x : KernelStep h K (s.seenBy K i) i pins rest none p) : Leads isa h K W start O s :=
-  go (t := { s with machine := p }) x (.ofMachine (.kernel e x (unfenced empty)))
-
-theorem awaits {pins} {k : Unit → KernelProg I κ UserRegs} (j : Nat)
-    (empty : s.mem.buffer.get (.processor i) = [])
-    (e : s.threads.get i = .inKernel pins (.ask (.drainOther j) k))
-    (still : (s.threads.get j).isRunning = false)
-    (go : Stays isa h K W start O i pins (.ask (.drainOther j) k)) :
-    Leads isa h K W start O s := by
-  generalize held : s.mem.buffer.get (.processor j) = q
-  induction q generalizing s with
-  | nil =>
-    refine go.silent e empty (.answer (.drainOther ?_))
-    simp [UserMachine.drained, Memory.drained, UserMachine.seenBy, *]
-  | cons x q ih =>
-    have other : i ≠ j := fun same => nomatch (same ▸ empty).symm.trans held
-    refine .later (.ofMachine (.memory (.propagate [] x q held rfl))) (ih ?_ e still ?_) <;>
-      simp [Memory.setBuffer, Memory.land, Memory.overwrite, Table.get_set', *]
-
-variable (safe : Defined isa h K W start)
-include safe
-
-theorem samples {r d} (x : SampleSource) {k}
-    (e : s.threads.get i = .running r d (.ask (.platform x.req) k))
-    (next : ∀ {a r' t}, s.Step isa h K W ⟨.progress i, none⟩ t →
-      t.threads = s.threads.set i (.running r' d (k a)) → Leads isa h K W start O s) :
-    Leads isa h K W start O s := fun reached =>
-  have ⟨_, _, replies⟩ := (safe s reached).promises.samples _ _ _ _ _ e
-  next (.sync (.user e (.sample _)) (.sample replies)) rfl reached
-
-theorem answers {r d q k} (empty : s.mem.buffer.get (.processor i) = [])
-    (e : s.threads.get i = .running r d (.ask q k))
-    (next : ∀ {a r' t}, s.Step isa h K W ⟨.progress i, none⟩ t →
-      t.threads = s.threads.set i (.running r' d (k a)) → Leads isa h K W start O s) :
-    Leads isa h K W start O s := by
-  have go {a r' m} (x : UserAnswer h K (s.seenBy K i) i r q a r' m) :=
-    next (.ofMachine (.user e (.answer x))) rfl
-  have drained := Memory.drained_iff.2 empty
+theorem fill_sound {pins pieces q k} (b : copyOut K s i pins pieces q k = some t) :
+    KernelStep h K s i pins (.ask q k) none t := by
   cases q with
-  | any => exact go (.any (Nat.zero_le _))
-  | choice => exact go (.choice (Policy.admits_pick _ false))
-  | translate => exact go .translate
-  | fetch a => exact go (.fetch (.fetch a))
-  | load => exact go (.exact (serves_load empty rfl))
-  | store => exact go (.store (.store ..))
-  | rmw who =>
-    exact go (.update (.rmw _ _ (by cases who <;> simp [Memory.canRmw, UserMachine.seenBy, drained])
-      (Loc.oldBytes_change .. ▸ (Contents.holds_place rfl).2 rfl)))
-  | fence f =>
-    cases f <;> exact go (.fence (by constructor <;> simp [Memory.fenced, UserMachine.seenBy, *]))
-  | persist => exact go .persist
-  | changeTlb => exact go .changeTlb
-  | readApic | writeApic | translatePhysical | virt => exact .covered safe e nofun
-  | platform q =>
-    cases q with
-    | readMsr x =>
-      refine go (.readMsr (v := (h.fixedMsr x).map (·.value)) ?_)
-      unfold UserConfig.admitsMsr
-      cases h.fixedMsr x <;> simp
-    | random => exact samples safe .random e next
-    | clock => exact samples safe .tsc e next
-    | _ => exact .covered safe e nofun
+  | store =>
+    obtain ⟨ok, rfl⟩ := provided_some.1 b
+    exact .copyOut _ rfl (Bool.and_eq_true_iff.1 ok).1 (Bool.and_eq_true_iff.1 ok).2
+  | _ => cases b
 
-/-- Thread `j` ends its instruction while thread `i` waits in the kernel. -/
-theorem settles {j pins call} (go : ∀ t, t.threads.get i = .inKernel pins call →
-      (t.threads.get j).isRunning = false → Leads isa h K W start O t)
-    (e : s.threads.get i = .inKernel pins call) : Leads isa h K W start O s := by
-  rcases held : s.threads.get j with _ | _ | ⟨r, _, rest⟩ | _ <;>
-    try exact go s e (congrArg _ held)
-  have other : i ≠ j := fun same => nomatch (same ▸ e).symm.trans held
-  have kept {s : Closed I κ ω} {x} (e : s.threads.get i = .inKernel pins call) :
-      (s.threads.set j x).get i = .inKernel pins call :=
-    ((Threads.get_set' ..).trans (if_neg other)).trans e
-  induction rest generalizing s r with
-  | ret u =>
-    cases user : u.inUserMode
-    · exact .later (.ofMachine (.user held (.syscall user)))
-        (go _ (kept e) (congrArg _ (s.get_set ..)))
-    · exact .later (.ofMachine (.user held (.commit user)))
-        (go _ (kept e) (congrArg _ (s.get_set ..)))
-  | exit x =>
-    cases x with
-    | raise =>
-      exact (faults held).elim fun _ x => .later x (go _ (kept e) (congrArg _ (s.get_set ..)))
-    | _ => exact .covered safe held nofun
-  | ask _ _ ih =>
-    exact .drained j fun m empty => answers safe empty held fun x y =>
-      .later x (ih _ (y ▸ kept e) _ (y ▸ Threads.get_set_self ..))
-
-theorem stays {pins rest} (empty : s.mem.buffer.get (.processor i) = [])
-    (e : s.threads.get i = .inKernel pins rest)
-    (waits : s.blocked K W i = true → O s ⟨.background, none⟩ s)
-    (next : Stays isa h K W start O i pins rest) : Leads isa h K W start O s := by
-  have go {p} := next.silent (p := p) e empty
-  have size {x : Buffer} {space b} (granted : (x.accessible space && true && b) = true) :=
-    Buffer.size_loc (Bool.and_eq_true_iff.1 (Bool.and_eq_true_iff.1 granted).1).1
-  have meet {y p w} (x : KernelStep h K (s.seenBy K i) i pins rest (some y) p) heard :=
-    next (t := ⟨p, w, _⟩) x (.sync (.kernel e x (unfenced empty)) heard)
+theorem work_sound {pins x rest e} (b : kernelStep h K s i pins x rest = some (e, t)) :
+    KernelStep h K s i pins rest e t := by
   cases rest with
-  | ret => exact go .resume
+  | ret => cases b; exact .resume
   | exit x =>
     cases x with
     | thread last =>
-      have ⟨_, x⟩ : ∃ p, KernelStep h K (s.seenBy K i) i pins (.exit (.thread last))
-          ((last (s.seenBy K i).kernel).notice.map (.notice i)) p := by
-        cases over : (last (s.seenBy K i).kernel).status
-        · exact ⟨_, .endThread over (Memory.drained_iff.2 empty)⟩
-        · exact ⟨_, .endAll over⟩
-      cases notice : (last (s.seenBy K i).kernel).notice <;> rw [notice] at x
-      · exact go x
-      · exact meet x .notice
-    | fail | unmodelled => exact .covered safe e nofun
-  | ask q k =>
-    cases q with
-    | choose => exact .covered safe e fun ⟨⟨_, allowed⟩, _⟩ => go (.answer (.choose allowed))
-    | scanNonzero => exact go (.answer .scanNonzero)
-    | getModify => exact go (.answer .getModify)
-    | pinRead => exact go (.answer .pinRead)
-    | peek => exact go (.answer .peek)
-    | pin => exact go (.answer .pin)
-    | pinLoose => exact go (.answer (.pinLoose []))
-    | unpin => exact go (.answer .unpin)
-    | load =>
-      exact .covered safe e fun granted => go (.answer (.load (serves_load empty
-        (size granted ▸ rfl))))
-    | store => exact go (.answer (.store (.store ..)))
-    | rmw =>
-      exact .covered safe e fun granted => go (.answer (.rmw (.rmw _ _
-        (Memory.drained_iff.2 empty) (Loc.oldBytes_change .. ▸ (Contents.holds_place
-          (congrArg (8 * ·) (size granted).symm)).2 rfl))))
-    | drain => exact go (.answer (.drain (Memory.drained_iff.2 empty)))
-    | flushCode => exact go (.answer (.flushCode (Memory.drained_iff.2 empty)))
-    | drainOther j =>
-      exact settles safe (j := j) (fun _ e still => .drained i
-        fun _ empty => awaits j empty e still next) e
-    | block ready =>
-      cases released : ready (s.seenBy K i).kernel
-      · exact .idle (waits (by simp [Closed.blocked, e, released]))
-      · exact go (.answer (.wake released))
-    | spawn _ admit =>
-      cases admitted : admit s.threads.length (s.seenBy K i).kernel
-      · exact go (.answer (.noSpawn admitted))
-      · exact meet (.answer (.spawn ⟨rfl, admitted⟩)) .notice
-    | fork child =>
-      cases inModel : child.inModel
-      · exact meet (.answer (.forkOutside inModel)) .notice
-      · cases admitted : child.join s.threads.length (s.seenBy K i).kernel
-        · exact go (.answer (.noFork inModel admitted))
-        · exact meet (.answer (.fork [] inModel ⟨rfl, admitted⟩ rfl)) .notice
-    | exec =>
-      exact .covered safe e fun ⟨⟨y, loads⟩, _⟩ =>
-        meet (.answer (.exec y loads (List.isEmpty_iff.2 empty))) .notice
-    | notify => exact meet (.answer .notify) .notice
-    | send => exact meet (.answer .send) .request
-    | receive q _ ready =>
-      cases released : ready (s.seenBy K i).kernel
-      case true => exact go (.answer (.noReply released))
-      cases due : W.willReply s.world i q
-      · exact .idle (waits (by simp [Closed.blocked, e, released, due]))
-      · intro reached
-        obtain ⟨_, _, _, admitted, allowed⟩ :=
-          (safe s reached).promises.replies _ _ _ _ _ _ e released due
-        exact meet (.answer (.receive admitted)) (.reply allowed) reached
+      obtain ⟨ok, ⟨⟩⟩ := provided_some.1 b
+      cases over : (last s.kernel).status
+      · exact .endThread over (by simpa [over] using ok)
+      · exact .endAll over
+    | fail | unmodelled => cases b
+  | ask =>
+    rw [kernelStep] at b
+    split at b <;> obtain ⟨_, ok, ⟨⟩⟩ := Option.bind_eq_some_iff.1 b
+    · exact fill_sound ok
+    · exact .answer (answerKernel_sound ok)
 
-theorem runs_running (rest : Prog Regs) :
-    ∀ r, LeadsFrom isa h K W start (Runs K W i) i (.running r false rest) := by
-  induction rest with
-  | ret r =>
-    intro _ s e
-    cases user : r.inUserMode
-    · exact .now (.ofMachine (.user e (.syscall user))) (.inl rfl)
-    · exact .now (.ofMachine (.user e (.commit user))) (.inl rfl)
-  | exit x =>
-    cases x with
-    | raise => exact fun _ s e => .now (.ofMachine (.user e .fault)) (.inl rfl)
-    | _ => exact fun _ _ e => .covered safe e nofun
-  | ask _ _ ih =>
-    exact fun _ s e => .drained i fun m empty => answers safe empty e fun x y =>
-      .later x (ih _ _ _ (y ▸ Threads.get_set_self ..))
+theorem answerKernel_complete {q a e t'} (b : KernelAnswer h K s i q a e t')
+    (stays : ∀ g x, q ≠ .exec g x) :
+    ∃ x, x.pieces = none ∧ answerKernel h K s i x q = some (a, e, t') := by
+  cases b with
+  | @choose y a ok =>
+    classical
+    exact ⟨⟨fun z => if e : y = z then some (e ▸ a) else none, 0, fun _ => none, none, []⟩,
+      rfl, by simp [answerKernel, guardThen, ok]⟩
+  | @load _ _ v b | @rmw _ _ v _ b =>
+    exact ⟨⟨fun _ => none, v.toNat, fun _ => none, none, []⟩, rfl,
+      by simp [answerKernel, serve_complete b nofun]⟩
+  | store b =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
+      by simp [answerKernel, serve_complete b nofun]⟩
+  | drain b | drainOther b | flushCode b | wake b | noReply b =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, provided_some.2 ⟨b, rfl⟩⟩
+  | noSpawn b =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, by simp only [answerKernel, b, spawn]⟩
+  | noFork inModel b =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
+      by simp only [answerKernel, b, fork, inModel, if_true]⟩
+  | fork junk inModel can pinned =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, junk⟩, rfl, by
+      simp only [answerKernel, fork, guardThen, ← can.1, can.2, inModel, pinned]
+      rfl⟩
+  | pinLoose junk => exact ⟨⟨fun _ => none, 0, fun _ => none, none, junk⟩, rfl, rfl⟩
+  | exec => exact (stays _ _ rfl).elim
+  | forkOutside b =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, by simp [answerKernel, b]⟩
+  | spawn can =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl,
+      by simp only [answerKernel, spawn, ← can.1, can.2]⟩
+  | @receive q _ _ a _ admitted =>
+    classical
+    exact ⟨⟨fun _ => none, 0, fun y => if e : q = y then some (e ▸ a) else none, none, []⟩,
+      rfl,
+      by simp [answerKernel, admitted]⟩
+  | _ => exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl, rfl⟩
 
-theorem runs_ready {u} : LeadsFrom isa h K W start (Runs K W i) i (.ready u) := fun s e =>
-  .later (.ofMachine (.user e (.start (r := ⟨u, _, .initial⟩) 0 (h.threadMode 0 _) rfl)))
-    (runs_running safe _ _ _ (s.get_set ..))
+theorem work_complete {pins rest e} (b : KernelStep h K s i pins rest e t)
+    (stays : ∀ g x k, rest ≠ .ask (.exec g x) k) :
+    ∃ x, kernelStep h K s i pins x rest = some (e, t) := by
+  cases b with
+  | resume => exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, rfl⟩
+  | endThread | endAll =>
+    exact ⟨⟨fun _ => none, 0, fun _ => none, none, []⟩, by simp [kernelStep, guardThen, *]⟩
+  | answer b =>
+    obtain ⟨x, whole, b⟩ := answerKernel_complete b fun g _ e => by subst e; exact stays _ _ _ rfl
+    exact ⟨x, by simp [kernelStep, whole, b]⟩
+  | copyOut pieces target copy same =>
+    subst target
+    exact ⟨⟨fun _ => none, 0, fun _ => none, pieces, []⟩, by simp
+      [kernelStep, copyOut, guardThen, copy, same]⟩
 
-/-- The thread gets blocked or ready. -/
-theorem rests (waits : ∀ s, s.blocked K W i = true → O s ⟨.background, none⟩ s)
-    (ready : ∀ u, LeadsFrom isa h K W start O i (.ready u)) : Leads isa h K W start O s := by
-  have absent : LeadsFrom isa h K W start O i .absent :=
-    fun _ e => .idle (waits _ (by simp [Closed.blocked, e]))
-  have kernel (rest : KernelProg I κ UserRegs) :
-      ∀ pins, LeadsFrom isa h K W start O i (.inKernel pins rest) := by
-    induction rest
-    all_goals
-      refine fun _ s e => .drained i fun m empty => ?_
-      refine stays safe empty e (waits _) fun {_ t _} x step =>
-        .later step ((?_ : LeadsFrom _ _ _ _ _ _ i _) t rfl)
-      generalize t.machine = p at x
-      cases x <;> simp only [UserMachine.get_set, Threads.get_nil, *]
-  rcases e : s.threads.get i with _ | _ | ⟨r, _, rest⟩ | _
-  · exact absent _ e
-  · exact ready _ _ e
-  · induction rest generalizing s r with
-    | ret u =>
-      cases user : u.inUserMode
-      · exact .later (.ofMachine (.user e (.syscall user))) (kernel _ _ _ (s.get_set ..))
-      · exact .later (.ofMachine (.user e (.commit user))) (ready _ _ (s.get_set ..))
-    | exit x =>
-      cases x with
-      | raise => exact (faults e).elim fun _ x => .later x (kernel _ _ _ (s.get_set ..))
-      | _ => exact .covered safe e nofun
-    | ask _ _ ih =>
-      exact .drained i fun m empty => answers safe empty e fun x y =>
-        .later x (ih _ _ (y ▸ Threads.get_set_self ..))
-  · exact kernel _ _ _ e
+theorem exec_step {pins g x k e} (b : KernelStep h K s i pins (.ask (.exec g x) k) e t) :
+    ∃ y, K.Loads s.kernel i g y ∧ s.mem.drained (.processor i) ∧ e = some (.notice i x) ∧
+      t = (s.afterExec i y).setThread i (.inKernel pins (k y.regs)) := by
+  generalize all : KernelProg.ask (.exec g x) k = rest at b
+  cases b with
+  | answer b =>
+    cases b <;> cases all
+    exact ⟨_, ‹_›, ‹_›, rfl, rfl⟩
+  | _ => cases all
 
-theorem pays {task} : Leads isa h K W start (Pays W task) s := by
-  cases owes : W.willMove s.world task
-  · exact .idle (.inr (.inl owes))
-  cases alive : s.status
-  · intro reached
-    obtain ⟨_ | _, _, moves, admits⟩ := (safe s reached).promises.acts _ alive owes
-    · exact Leads.now (.ofWorld alive (.internal moves)) (.inl rfl) reached
-    · have ⟨_, found⟩ := UserMachine.next_of_accepts admits
-      exact Leads.now (.sync (.act found alive admits []) (.act moves)) (.inl rfl) reached
-  · exact .idle (.inr (.inr (congrArg Option.isSome alive)))
+theorem execute_sound {r d x rest l} (running : s.threads.get i = .running r d rest)
+    (e : execute h K s i r d x rest = some (l, t)) : Step isa h K s l t := by
+  unfold execute at e
+  split at e
+  next r =>
+    cases e
+    cases mode : r.inUserMode
+    · exact .user running (.syscall mode)
+    · exact .user running (.commit mode)
+  next => cases e; cases d <;> exact .user running (by constructor)
+  next => cases e
+  next => cases e; exact .user running (.sample (x := .tsc) _)
+  next => cases e; exact .user running (.sample (x := .random) _)
+  next =>
+    obtain ⟨_, b, ⟨⟩⟩ := Option.bind_eq_some_iff.1 e
+    exact .user running (.answer (answer_sound b))
 
-theorem obliges {k} : Leads isa h K W start (Obligation K W k) s := by
-  unfold Obligation
-  rcases k % 4 with _ | _ | _ | _
-  · exact rests safe (fun _ => .inr) fun _ => runs_ready safe
-  · exact drains
-  · exact rests safe (fun _ => .inr ∘ .inr) fun _ => alerts_ready
-  · exact pays safe
+theorem next_sound {a l} (offered : a.Valid h K s) (e : next isa h K s a = some (l, t)) :
+    Step isa h K s l t := by
+  cases a <;> simp only [next, bind, pure, Option.bind_eq_some_iff, provided_some] at e
+  case propagate k => obtain ⟨_, b, ⟨⟩⟩ := e; exact .memory (internal_iff.2 ⟨k, .inl b⟩)
+  case repeatStore k => obtain ⟨_, b, ⟨⟩⟩ := e; exact .memory (internal_iff.2 ⟨k, .inr b⟩)
+  case prefetch => obtain ⟨_, code, allowed, ⟨⟩⟩ := e; exact .prefetch _ _ allowed code
+  case forget => cases e; exact .forget _
+  case act =>
+    obtain ⟨_, found, ok, ⟨⟩⟩ := e
+    exact .act (List.mem_of_getElem? found) (by simp_all) (Bool.and_eq_true_iff.1 ok).2 _
+  case contest =>
+    obtain ⟨ok, ⟨⟩⟩ := e
+    exact .contest _ (bne_iff_ne.1 (Bool.and_eq_true_iff.1 ok).1) (Bool.and_eq_true_iff.1 ok).2
+  case reread => obtain ⟨_, ok, ⟨⟩⟩ := e; exact .reread _ _ ok
+  case stutter => cases e; exact .stutter
+  all_goals split at e <;> try contradiction
+  next now => cases e; exact .user now (.start (r := ⟨_, _, _⟩) _ offered.1 offered.2)
+  next now => exact execute_sound now e
+  next now => cases e; exact .user now (.pageFault _)
+  next now => cases e; exact .user now (.answer (.unpromised (offered _ _ _ _ _ now)))
+  next now =>
+    obtain ⟨_, b, ⟨⟩⟩ := Option.bind_eq_some_iff.1 e
+    exact .user now (.answer (.load _ offered (serve_sound b)))
+  next now => cases e; exact .user now .interrupt
+  next now => obtain ⟨due, ⟨⟩⟩ := provided_some.1 e; exact .user now (.signal due)
+  next now =>
+    obtain ⟨_, b, e⟩ := Option.bind_eq_some_iff.1 e
+    obtain ⟨unfenced, ⟨⟩⟩ := provided_some.1 e
+    exact .kernel now (work_sound b) (Bool.not_eq_true' _ ▸ unfenced)
+  next now =>
+    obtain ⟨drained, ⟨⟩⟩ := provided_some.1 e
+    exact .kernel now (.answer (.exec _ (offered _ _ _ _ now) drained))
+      (by simp [Memory.fenced, List.isEmpty_iff.1 drained])
 
-theorem visits_self (reached : Reachable isa h K W start s) : Visits isa h K W s s := by
-  obtain ⟨state, move, first, step, meets⟩ :=
-    exists_run _ (fun k t => obliges safe (k := k) t.2) ⟨s, reached⟩
-  have index : ∀ j d, d < 4 → (4 * j + d) / 4 = j ∧ (4 * j + d) % 4 = d := by omega
-  refine ⟨⟨⟨(state · |>.1), move, step⟩, congrArg (·.1) first⟩,
-    ⟨fun i t => ?_, fun a t => ?_, fun k t => ?_, fun i t => ?_⟩, 0, congrArg (·.1) first⟩
-  · simpa [Obligation, Runs, index] using meets (4 * i + 0) t
-  · simpa [Obligation, Drains, index] using meets (4 * a + 1) t
-  · simpa [Obligation, Pays, index] using meets (4 * k + 3) t
-  · simpa [Obligation, Alerts, index] using meets (4 * i + 2) t
+theorem next_complete {l} (step : Step isa h K s l t) :
+    ∃ a, a.Valid h K s ∧ next isa h K s a = some (l, t) := by
+  cases step with
+  | @user i _ _ _ _ now step =>
+    cases step with
+    | start j mode settled => exact ⟨.start i j _ _, ⟨mode, settled⟩, by rw [next, now]; rfl⟩
+    | answer b => exact answer_complete now b
+    | @sample _ _ x _ a =>
+      cases x
+      · exact ⟨.execute i ⟨a, false, none, none⟩, trivial, by rw [next, now]; rfl⟩
+      · exact ⟨.execute i ⟨0, false, none, a⟩, trivial, by rw [next, now]; rfl⟩
+    | pageFault cause => exact ⟨.pageFault i cause, trivial, by rw [next, now]; rfl⟩
+    | commit | syscall | fault | delayedFault =>
+      exact ⟨.execute i ⟨0, false, none, none⟩, trivial,
+        by simp [next, execute, UserMachine.setThread, UserMachine.seenBy, *]⟩
+    | interrupt => exact ⟨.interrupt i, trivial, by rw [next, now]; rfl⟩
+    | signal due => exact ⟨.signal i, trivial, by rw [next, now, due]; rfl⟩
+  | @act a _ found _ _ hit =>
+    have ⟨k, _⟩ := List.getElem?_of_mem found
+    exact ⟨.act a k hit, trivial, by simp [next, guardThen, *]⟩
+  | @contest i j a other race =>
+    exact ⟨.contest i j a, trivial, by rw [next, race, bne_iff_ne.2 other]; rfl⟩
+  | reread i junk disturbed => exact ⟨.reread i junk, trivial, by rw [next, disturbed]; rfl⟩
+  | @kernel i _ rest _ _ now b unfenced =>
+    by_cases leaves : ∃ g x k, rest = .ask (.exec g x) k
+    · obtain ⟨g, x, k, rfl⟩ := leaves
+      obtain ⟨y, loads, drained, rfl, rfl⟩ := exec_step b
+      exact ⟨.exec i y, fun _ _ _ _ e => by cases now.symm.trans e; exact loads,
+        by rw [next, now, show s.mem.drained _ = true from drained]; rfl⟩
+    · obtain ⟨x, b⟩ := work_complete b fun g x k e => leaves ⟨g, x, k, e⟩
+      exact ⟨.kernel i x, trivial, by simp [next, guardThen, *]⟩
+  | @memory a _ b =>
+    obtain ⟨k, b | b⟩ := internal_iff.1 b
+    · exact ⟨.propagate a k, trivial, by simp [next, b]⟩
+    · exact ⟨.repeatStore a k, trivial, by simp [next, b]⟩
+  | @prefetch i la => exact ⟨.prefetch i la, trivial, by simp [next, guardThen, *]⟩
+  | forget i => exact ⟨.forget i, trivial, rfl⟩
+  | stutter => exact ⟨.stutter, trivial, rfl⟩
 
-omit safe
-
-def Run.cons (step : Closed.Step isa h K W s l t) (r : Run isa h K W t) : Run isa h K W s where
-  state
-    | 0 => s
-    | u + 1 => r.state u
-  label
-    | 0 => l
-    | u + 1 => r.label u
-  first := rfl
-  step
-    | 0 => by simpa [r.first] using step
-    | u + 1 => r.step u
-
-theorem Run.fair_cons (step : Closed.Step isa h K W s l t) {r : Run isa h K W t} (fair : r.Fair) :
-    (r.cons step).Fair where
-  runs i t :=
-    have ⟨u, later, turn⟩ := fair.runs i t
-    ⟨u + 1, .step later, turn⟩
-  drains a t :=
-    have ⟨u, later, turn⟩ := fair.drains a t
-    ⟨u + 1, .step later, turn⟩
-  moves k t :=
-    have ⟨u, later, turn⟩ := fair.moves k t
-    ⟨u + 1, .step later, turn⟩
-  delivers i t :=
-    have ⟨u, later, turn⟩ := fair.delivers i t
-    ⟨u + 1, .step later, turn⟩
-
-theorem Visits.from_start {goal} (reached : Reachable isa h K W start s)
-    (visits : Visits isa h K W goal s) :
-    Visits isa h K W goal start := by
-  induction reached with
-  | start => exact visits
-  | step _ step ih =>
-    have ⟨r, fair, k, there⟩ := visits
-    exact ih ⟨r.cons step, Run.fair_cons step fair, k + 1, there⟩
-
-theorem fair_extends {ls} (steps : Lts.Steps (Closed.Step isa h K W) s ls t)
-    (safe : Defined isa h K W start) (reached : Reachable isa h K W start s) :
-    ∃ r : Run isa h K W s,
-      r.state ls.length = t ∧ (List.range ls.length).map r.label = ls ∧ r.Fair := by
-  induction steps with
-  | nil => exact have ⟨r, fair, _⟩ := visits_self safe reached; ⟨r, r.first, rfl, fair⟩
-  | cons step _ ih =>
-    have ⟨r, last, labels, fair⟩ := ih (reached.step step)
-    refine ⟨r.cons step, last, ?_, Run.fair_cons step fair⟩
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-    exact congrArg _ labels
-
-theorem fairRunExists : Theorems.FairRunExists :=
-  fun _ _ _ _ _ _ _ _ _ safe reached => (visits_self safe reached).from_start reached
+theorem userInterpreterExact : Theorems.UserInterpreterExact :=
+  fun _ _ _ _ _ _ _ _ _ _ => ⟨next_complete, fun ⟨_, offered, e⟩ => next_sound offered e⟩
 
 end X86.User

@@ -2,163 +2,216 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `by_real`, and the proof that a search that succeeds gives the goal.
-from Prim.Native.Nat use ℕ
-from mathlib.Base.Mere use Mere
-from mathlib.Base.Plain use suppose_not
-use mathlib.SolverAdapter.ByReal.Branch
-from mathlib.SolverAdapter.ByReal.Branch use Course, Nnf, runs, start
-from mathlib.SolverAdapter.ByReal.Casts use Atom, apply, real_field, real_order
-use mathlib.SolverAdapter.ByReal.Closers
-from mathlib.SolverAdapter.ByReal.Cone use Fact
-from mathlib.SolverAdapter.ByReal.Fold use lawful, reading
-use mathlib.SolverAdapter.ByReal.Form
-from mathlib.SolverAdapter.ByReal.Form use Form, Says, Step, build, given, taken, two
-use mathlib.SolverAdapter.ByReal.Laws
-from mathlib.SolverAdapter.ByReal.Lower use about, form, like, of_stable, stable
-use mathlib.SolverAdapter.ByReal.Plan
-from mathlib.SolverAdapter.ByReal.Rules use Law, claim, sound as claims_hold
-from mathlib.SolverAdapter.ByReal.Search use course
-from mathlib.SolverAdapter.ByReal.Shape use Hints
-from mathlib.SolverAdapter.ByReal.Syntax use Read, Statement, States, Values
-use mathlib.SolverAdapter.ByReal.Table
-from mathlib.SolverAdapter.ByReal.Table use
-    Claim, Claims, Fn, Head, Lawful, Meaning, Reading, Sound, horn
-from solver.Algebra use Field, Holds
+-- ℝ as the field of `by_real`, what the functions that it names mean there, and how casts go
+-- through the operations of ℕ and ℤ.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero
+from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Group.Basic use eq-sub_of_add-eq
+from mathlib.Algebra.Group.DivInvMonoid use neg-neg
+from mathlib.Algebra.Order.Floor.Defs use ⌈◌⌉, ⌈◌⌉₊, ⌊◌⌋, ⌊◌⌋₊
+from mathlib.Algebra.Order.Floor.Ring use nat_cast-floor-eq-int_cast-floor
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.Group.Unbundled.Basic use neg_nonneg, sub_nonneg, sub_nonpos
+from mathlib.Algebra.Order.GroupWithZero.Basic use div_nonneg
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Prop use ⟪◌⟫
+from mathlib.Basic.NnReal.Defs use ↑ℝ◌
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Classical use ifᶜ◌then◌else◌
+from mathlib.Core.Core use ite-eq_left, ite-eq_right
+from mathlib.Core.Prelude use Decidable, if◌then◌else◌
+from mathlib.Order.Defs.LinearOrder use le-or-gt, le_total, max-eq_left, max-eq_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt, not-lt_of_ge
+from mathlib.Prelude.Base use
+    Coded, El, ap, max, min, or_elim, sym, Ω, ℕ, ℤ, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
+    ◌^◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.ByReal.Instances use by_real_instances
+from mathlib.SolverAdapter.ByReal.Syntax use Values
+from mathlib.SolverAdapter.ByReal.Table use Fn, Meaning
+from mathlib.SolverAdapter.Field use field, inverse
+from mathlib.SolverAdapter.Order use ordered
+from solver.Algebra use Field
 from solver.Exponent use at
-from solver.Facts use Passes, of_Passes
 from solver.Ordered use Ordered
-from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Path use refl, sym, transport, ◌≡◌
-mod Stated where
-  pub from mathlib.SolverAdapter.ByReal.Lower.Stated use about
+from std.Bool use true
+from std.List use List
+mod Complex where
+  pub from mathlib.Basic.Complex.Basic.Complex use mk
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use to_nat-eq-max
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil-to_nat, floor-to_nat, fract
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use
+      floor-div-cast_of_nonneg, floor-int_cast, floor-neg, self_sub-floor
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-max, cast-pos
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use emod_def
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg, cast-sub, cast-zero
+  pub from mathlib.Base.Int.Int use nat_abs, to_nat
+  pub from mathlib.Base.Int.Laws.Int use ediv-neg
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use sub-eq-zero_of_le
+  pub from mathlib.Algebra.Order.Floor.Semifield.Nat use floor-div-eq-div
+  pub from mathlib.Algebra.Order.Ring.Int.Nat use cast-nat_abs
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-max, cast-min, cast_nonneg
+  pub from mathlib.Base.Nat.Nat use sub
+  pub from mathlib.Base.Nat.Laws.Nat use pow_native, sub_native
+mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan
+  pub from mathlib.Basic.Real.Basic.Real use field, is_strict_ordered_ring
 
-pub data Use : Type 0 where
-  facts goal : Use
-  by : Law → Use
-  of : Head → Use
+abbrev pub real_field : Field ℝ
+real_field = field Real.field
 
--- how calls are read, what a law claims, and what holds of a variable
-mod _ (D : Reading) (claim_of : Table.Table → Law → Claim) (told : Head → Form) (f g : Form) where
-  abbrev pub steps : List Step
-  steps = Plan.steps (given f ++ taken g) (Plan.sides g (Plan.sides f []))
+abbrev pub real_order : Ordered {0, 0} real_field.ring
+real_order = ordered Real.field.to_comm_ring Real.is_strict_ordered_ring (inverse Real.field.to_inv)
 
-  mod _ (S : Table.Table) (c : Law → Claim) where
-    abbrev pub state : Use → Nnf
-    state facts = (two D S f).0
-    state goal = (two D S g).1
-    state (by l) = Table.state D S (c l)
-    state (of h) = (two D S (told h)).0
+abbrev pub InTurn : (ℕ → Type 0) → (ℕ → Type 0) → (ℕ → Type 0) → ℕ → Type 0
+InTurn f g h zero = f 0
+InTurn f g h (suc n) = InTurn g h (λ i. f (suc i)) n
 
-    abbrev pub laws : Law × ℕ → List Fact × Fact
-    laws x = horn D S (c x.0) x.1
+-- The statements that are atoms: codes, types and Booleans in turn.
+abbrev pub Atom : Values → List (Type 0) → ℕ → Type 0
+Atom V θ = InTurn (λ i. El (at ⊤ᵖ V.codes i)) (at (Unit {0}) θ) λ i. at true V.booleans i ≡ true
 
-    abbrev pub way : Course Use (Law × ℕ)
-    way =
-        let aims = Plan.written D S (Plan.sides g []) in
-        let written = Plan.written D S (Plan.sides f []) in
-        let branch = Laws.branch S in
-        let hints : List Fact → Hints Head (Law × ℕ) = λ fs. record {
-          sides = Plan.latest (Plan.placed aims fs) ++ Plan.placed written fs;
-          expand = Plan.expand S;
-          signs = Laws.signs;
-          between = Laws.between;
-        } in
-        course record {
-          facts = facts;
-          goal = goal;
-          eager = map of (Laws.described S) ++ map by (Laws.eager S ++ Laws.splits S);
-          rounds = [ λ fs. map by (Laws.lazy S fs), λ fs. map by (Laws.last S fs) ];
-          branch = λ M. map by (branch M);
-          begun = λ n fs. map by (Laws.begun S n fs);
-          derived = Laws.derived S;
-          aim = λ fs. Plan.aim (Plan.latest (Plan.placed aims fs)) fs;
-          cheap = λ fs. Closers.cheap laws (hints fs) fs;
-          fair = λ fs. Closers.fair laws (hints fs) fs;
-          equal = λ fs. Closers.equal laws (hints fs) fs;
-          dear = λ fs. Closers.dear laws (hints fs) fs;
-        }
+mod _ (V : Values) (ν : ℕ → Type 0) where
+  abbrev pub function : Fn → ℕ → ℝ → ℝ → ℝ → ℝ
+  function Fn.var i x y z = at 𝟘 V.reals i
+  function Fn.nvar i x y z = ℕ↑ (at 0 V.naturals i)
+  function Fn.zvar i x y z = ℤ↑ (at (↑ℤ 0) V.integers i)
+  function Fn.qvar i x y z = ℚ↑ (at 𝟘 V.rationals i)
+  function Fn.svar i x y z = ↑ℝ (at 𝟘 V.sizes i)
+  function Fn.truth i x y z = ifᶜ ⟪ ν i ⟫ then 𝟙 else 𝟘
+  function Fn.abs i x y z = ∣ x ∣
+  function Fn.max i x y z = max x y
+  function Fn.if_lt i x y z = if 𝟘 <ᵖ x then y else z
+  function Fn.if_eq i x y z = if 𝟘 ≡ᵖ x then y else z
+  function Fn.sqrt i x y z = √ x
+  function Fn.exp i x y z = Real.exp x
+  function Fn.log i x y z = Real.log x
+  function Fn.sin i x y z = Real.sin x
+  function Fn.cos i x y z = Real.cos x
+  function Fn.pi i x y z = π
+  function Fn.rpow i x y z = x ^ y
+  function Fn.zpow i x y z = x ^ ⌊ y ⌋
+  function Fn.floor i x y z = ℤ↑ ⌊ x ⌋
+  function Fn.arctan i x y z = Real.arctan x
+  function Fn.re_pow i x y z = (Complex.mk x y ^ ⌊ z ⌋₊).re
+  function Fn.im_pow i x y z = (Complex.mk x y ^ ⌊ z ⌋₊).im
 
-  -- The budget is 6000 units, each about 1,000 steps of the kernel. It doesn't stop a plan of
-  -- `Closers` that has begun.
-  abbrev pub solved : Bool
-  solved =
-      let S = build D (given f ++ taken g) 0 steps [] in
-      let c = claim_of S in (runs (state S c) (laws S c) (way S c) start 6000).0
+  abbrev pub apply : Meaning ℝ
+  apply = record {
+    apply = λ h. function h.0 h.1;
+    Same = ◌≡◌;
+    of_same = λ _ _ e. e;
+    to_same = λ _ _ e. e;
+  }
 
-mod _ {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring) (M : Meaning R) (σ : List ℕ)
-    (ν : ℕ → Type 0) (D : Reading) (claim_of : Table.Table → Law → Claim) (told : Head → Form)
-    (reads_well : (τ : List R) → Lawful F O M τ σ D)
-    (laws_hold : (τ : List R) (S : Table.Table)
-      → Sound F O M τ σ S
-      → (l : Law) → Claims F O M τ σ (claim_of S l))
-    (told_holds : (h : Head) → Says F O M σ ν (told h)) where
-  open F use ring.semiring.{𝟘, nat}
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (c : Ω) ⦃d : Decidable c⦄ (t e : α) where
+  pub if_yes : El c → (if c then t else e) ≡ t
+  if_yes h = ite-eq_left {h = d} h {t = t} {e = e}
 
-  pub refuted :
-      ((i : ℕ) → nat (at 0 σ i) ≡ M.apply (Fn.nvar, i) 𝟘 𝟘 𝟘)
-      → (f g : Form) → Holds (solved D claim_of told f g)
-      → Says F O M σ ν f
-      → ¬ ¬ Says F O M σ ν g
-  refuted casts f g t h n = Form.of_equations F O M σ ν f g h n λ eqs.
-      let r = steps D claim_of told f g in
-      let τ = map (Form.at_step F O M σ) r in
-      let law = reads_well τ in
-      let S = build D (given f ++ taken g) 0 r [] in
-      let sound = Form.Sound-build F O M σ τ D law casts _ eqs 0 r [] (Form.agree F O M σ r) tt in
-      let c = claim_of S in
-      let claims = laws_hold τ S sound in
-      let both = Form.True-two F O M σ τ D law S sound ν in
-      Branch.refuted F O τ σ ν (state D claim_of told f g S c) (laws D claim_of told f g S c)
-        (λ u. elim u as (λ w. ¬ ¬ Branch.Sat F O τ σ ν (state D claim_of told f g S c w)) [
-          | facts ↦ (both f).0 h
-          | goal ↦ (both g).1 n
-          | by l ↦ Table.Sat-state F O M τ σ D law S sound ν (c l) (claims l)
-          | of x ↦ (both (told x)).0 (told_holds x)
-        ])
-        (λ x. Table.True-horn F O M τ σ D law S sound (c x.0) x.1 (claims x.0))
-        (way D claim_of told f g S c) start 6000 t (λ u. u, tt, tt, tt, tt)
+  pub if_no : ¬ El c → (if c then t else e) ≡ e
+  if_no h = ite-eq_right {h = d} h {t = t} {e = e}
 
-abbrev pub decided : Statement → Statement → Bool
-decided f g = solved reading claim about (form f) (form g)
+pub int-to_nat : (a : ℤ) → ℕ↑ {R = ℝ} (Int.to_nat a) ≡ max (ℤ↑ a) 𝟘
+int-to_nat a =
+    sym (Int.cast-nat_cast _)
+    ∙ ap ℤ↑ (Int.to_nat-eq-max a)
+    ∙ Int.cast-max
+    ∙ ap (max (ℤ↑ a)) Int.cast-zero
 
--- Where the form of the goal doesn't show that it is a proposition, `Mere` is looked up.
-abbrev pub Proposition : Bool → Type 0 → Type 0
-Proposition true G = Unit {0}
-Proposition false G = Mere G
+pub int-nat_abs : (a : ℤ) → ℕ↑ {R = ℝ} (Int.nat_abs a) ≡ ∣ ℤ↑ a ∣
+int-nat_abs a = Nat.cast-nat_abs a ∙ Int.cast-abs
 
--- No term has this type: there is no proof, and the form of the goal doesn't show that it is a
--- proposition.
-pub data GoalNotReadAsProposition : Type 0 where
+mod _ (a b : ℤ) where
+  pub int-div_of_nonneg : 𝟘 ≤ b → ℤ↑ {R = ℝ} (a / b) ≡ ℤ↑ ⌊ ℤ↑ {R = ℝ} a / ℤ↑ b ⌋
+  int-div_of_nonneg h =
+      ap ℤ↑ (sym (Int.floor-div-cast_of_nonneg h (ℤ↑ a) ∙ ap (◌/ b) (Int.floor-int_cast a)))
 
-abbrev pub Verdict : Bool → Bool → Type 0
-Verdict false false = GoalNotReadAsProposition
-Verdict read b = Passes b
+  pub int-mod : ℤ↑ {R = ℝ} (a % b) ≡ ℤ↑ a - ℤ↑ b * ℤ↑ (a / b)
+  int-mod =
+      ap ℤ↑ (Int.emod_def a b) ∙ Int.cast-sub _ _ ∙ ap (λ (t : ℝ). ℤ↑ a - t) (Int.cast-mul _ _)
 
-of_Verdict : (read b : Bool) → Verdict read b → Holds b
-of_Verdict false false t = elim t [ ]
-of_Verdict read b t = of_Passes b t
+pub int-div : (a b : ℤ)
+    → ℤ↑ {R = ℝ} (a / b)
+      ≡ (if 𝟘 <ᵖ ℤ↑ {R = ℝ} b then ℤ↑ ⌊ ℤ↑ {R = ℝ} a / ℤ↑ b ⌋ else - ℤ↑ ⌊ ℤ↑ {R = ℝ} a / - ℤ↑ b ⌋)
+int-div a b =
+    or_elim (le-or-gt b 𝟘)
+      (λ h.
+        ap ℤ↑ (ap (a /◌) (sym (neg-neg b)) ∙ Int.ediv-neg a (- b))
+        ∙ Int.cast-neg _
+        ∙ ap -◌ (
+            int-div_of_nonneg a (- b) (neg_nonneg.1 h)
+            ∙ ap (λ t. ℤ↑ ⌊ ℤ↑ {R = ℝ} a / t ⌋) (Int.cast-neg b))
+        ∙ sym (if_no (𝟘 <ᵖ ℤ↑ {R = ℝ} b) _ _ λ k. not-lt_of_ge h (Int.cast-pos.0 k)))
+      λ h.
+        int-div_of_nonneg a b (le_of_lt h) ∙ sym (if_yes (𝟘 <ᵖ ℤ↑ {R = ℝ} b) _ _ (Int.cast-pos.1 h))
 
-mod _ (V : Values) (θ : List (Type 0)) where
-  settled : (g : Statement) (b : Bool) {G : Type 0}
-      → (Holds b → Holds (stable g))
-      → Proposition b G
-      → States V θ g ≡ G
-      → ¬ ¬ States V θ g
-      → G
-  settled g true k m e n = transport e (of_stable V θ g (k tt) n)
-  settled g false k m e n = suppose_not ⦃m = m⦄ λ x. n λ a. x (transport e a)
+mod _ (a b : ℕ) where
+  pub nat-div : ℕ↑ {R = ℝ} (a N./ b) ≡ ℤ↑ ⌊ ℕ↑ {R = ℝ} a / ℕ↑ b ⌋
+  nat-div =
+      ap ℕ↑ (sym (Nat.floor-div-eq-div {K = ℝ} a b))
+      ∙ nat_cast-floor-eq-int_cast-floor (div_nonneg (Nat.cast_nonneg a) (Nat.cast_nonneg b))
 
-pub by_real : {H G : Type 0}
-    → H
-    → (q : Read H G) ⦃m : Proposition (stable q.3) G⦄ → Verdict (stable q.3) (decided q.2 q.3)
-    → G
-by_real h (V, θ, f, g, e, e', _) ⦃m⦄ t =
-    let ν = Atom V θ in
-    let σ = V.naturals in
-    settled V θ g (stable g) (λ u. u) m e'
-      λ n. (like V θ f).0 (transport (sym e) h) λ a.
-        refuted real_field real_order (apply V ν) σ ν reading claim about (λ τ. lawful V ν τ σ)
-          (λ τ. claims_hold V ν τ σ) (Stated.about V θ) (λ _. refl) (form f) (form g)
-          (of_Verdict (stable g) _ t) a λ b. (like V θ g).1 b n
+  pub native-mod : ℕ↑ {R = ℝ} (a N.% b) ≡ ℕ↑ a - ℕ↑ b * ℤ↑ ⌊ ℕ↑ {R = ℝ} a / ℕ↑ b ⌋
+  native-mod =
+      let e : a N.% b + b * (a / b) ≡ a = omega nat_arith in
+      eq-sub_of_add-eq (
+        ap (ℕ↑ (a N.% b) +◌) (ap (ℕ↑ b *◌) (sym nat-div) ∙ sym (Nat.cast-mul b (a / b)))
+        ∙ sym (Nat.cast-add (a N.% b) (b * (a / b)))
+        ∙ ap ℕ↑ e)
+
+  pub nat-sub : ℕ↑ {R = ℝ} (Nat.sub a b) ≡ max (ℕ↑ a - ℕ↑ b) 𝟘
+  nat-sub =
+      or_elim (le_total a b)
+        (λ h.
+          ap ℕ↑ (Nat.sub-eq-zero_of_le h)
+          ∙ Nat.cast-zero
+          ∙ sym (max-eq_right (sub_nonpos.1 (Nat.cast-le.1 h))))
+        λ h. Nat.cast-sub h ∙ sym (max-eq_left (sub_nonneg.1 (Nat.cast-le.1 h)))
+
+  pub native-sub : ℕ↑ {R = ℝ} (a N.- b) ≡ max (ℕ↑ a - ℕ↑ b) 𝟘
+  native-sub = ap ℕ↑ (sym (Nat.sub_native a b)) ∙ nat-sub
+
+  pub native-add : ℕ↑ {R = ℝ} (a N.+ b) ≡ ℕ↑ a + ℕ↑ b
+  native-add = ap ℕ↑ (omega nat_arith) ∙ Nat.cast-add a b
+
+  pub native-pow : ℕ↑ {R = ℝ} (a N.^ b) ≡ ℕ↑ a ^ b
+  native-pow = ap ℕ↑ (sym (Nat.pow_native a b)) ∙ Nat.cast-pow a b
+
+  pub native-min : ℕ↑ {R = ℝ} (N.min a b) ≡ min (ℕ↑ a) (ℕ↑ b)
+  native-min = ap ℕ↑ (omega nat_arith) ∙ Nat.cast-min a b
+
+  pub native-max : ℕ↑ {R = ℝ} (N.max a b) ≡ max (ℕ↑ a) (ℕ↑ b)
+  native-max = ap ℕ↑ (omega nat_arith) ∙ Nat.cast-max a b
+
+  pub native-le : a N.≤ b ↔ ℕ↑ {R = ℝ} a ≤ ℕ↑ b
+  native-le =
+      (λ h. Nat.cast-le.1 (omega nat_arith), λ h. let k = Nat.cast-le.0 h in omega nat_arith)
+
+-- ---- functions that are written in terms of others
+mod _ (x : ℝ) where
+  pub cast-ceil : ℤ↑ {R = ℝ} ⌈ x ⌉ ≡ - ℤ↑ ⌊ - x ⌋
+  cast-ceil = sym (ap -◌ (ap ℤ↑ Int.floor-neg ∙ Int.cast-neg _) ∙ neg-neg _)
+
+  pub cast-nfloor : ℕ↑ {R = ℝ} ⌊ x ⌋₊ ≡ max (ℤ↑ ⌊ x ⌋) 𝟘
+  cast-nfloor = ap ℕ↑ (sym (Int.floor-to_nat x)) ∙ int-to_nat _
+
+  pub cast-nceil : ℕ↑ {R = ℝ} ⌈ x ⌉₊ ≡ max (- ℤ↑ ⌊ - x ⌋) 𝟘
+  cast-nceil = ap ℕ↑ (sym (Int.ceil-to_nat x)) ∙ int-to_nat _ ∙ ap (λ t. max t 𝟘) cast-ceil
+
+  pub fract-eq : Int.fract x ≡ x - ℤ↑ ⌊ x ⌋
+  fract-eq = sym (Int.self_sub-floor x)

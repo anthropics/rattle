@@ -1,12 +1,18 @@
--- expect: reject [BoundaryMismatch] bad
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- (twin of accept/core/ReplayNeSpill): two of the twelve frames swapped.
-ap : (A : Type 0) → A → A
-ap = λ A x. x
+-- The two names below are the Hebrew letters U+05D0 and U+05D1. A display draws right-to-left
+-- letters, and whatever stands between two of them on a line, from right to left. So the last
+-- line, which gives `x` the first name and has the second in a comment, is drawn with the two in
+-- each other's place, and reads as `Type 1 : Type 1`. No control character is needed. No text may
+-- hold a right-to-left character.
+-- Twin: accept/core/RightToLeftLettersSwapCodeAndCommentTwin.core.antt.
 
-F : Type 0 → Type 0
-F = λ N. N → N → N → N → N → N → N → N → N → N → N → N → N
+א : Type 1
+א = Type 0
 
-bad : (N : Type 0) (h : F N) (x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 : N) → Path N (ap (F N) h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12) (h x1 x2 x3 x4 x5 x6 x7 x8 x10 x9 x11 x12)
-bad = λ N h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12. ⟨_⟩ h x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12
+ב : Type 2
+ב = Type 1
+
+x : Type 1
+x = א -- ב

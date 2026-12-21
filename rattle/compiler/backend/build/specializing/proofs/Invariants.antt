@@ -1,41 +1,65 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Verdict
-pub mod Threads
-pub mod Reach
-pub mod Order
-pub mod Linked
-pub mod Lending
-pub mod Direct
-pub mod Root
-pub from Rattle.specializing.crate.invariants.Root {𝓁} use counted
-pub from Rattle.specializing.crate.invariants.Direct {𝓁} use
-    direct-all_ok, direct-are_laid_out, direct-define_run, direct-join, direct-runs_of,
-    direct-settle_all, direct-versions_in
-pub from Rattle.specializing.crate.invariants.Lending {𝓁} use
-    lending-copy_all, lending-copy_read, lending-declare_all, lending-define_all, lending-shelf_of
-pub from Rattle.specializing.crate.invariants.Linked {𝓁} use
-    linked-add_declared, linked-declared_in, linked-link_beside
-pub from Rattle.specializing.crate.invariants.Linked.Join {𝓁} use linked-join
-pub from Rattle.specializing.crate.invariants.Order {𝓁} use
-    order-add_callees, order-ranks, order-with_ranks, order-without_ranks, order-without_repeats
-pub from Rattle.specializing.crate.invariants.Reach {𝓁} use reach-instantiate_all
-pub from Rattle.specializing.crate.invariants.Threads {𝓁} use threads-join
-pub from Rattle.specializing.crate.invariants.Verdict {𝓁} use
-    verdict-add_shown, verdict-add_thunkless, verdict-all_needed_by, verdict-check_limits,
-    verdict-shown_in, verdict-thunkless_in
-pub from Rattle.specializing.crate.invariants.Verdict.Items {𝓁} use
-    verdict-items-impl-Items-a-c-add_declarations, verdict-items-impl-Items-a-c-add_functions,
-    verdict-items-impl-Items-a-c-add_packed, verdict-items-impl-Items-a-c-check_copies,
-    verdict-items-impl-Items-a-c-check_declared, verdict-items-impl-Items-a-c-check_functions,
-    verdict-items-impl-Items-a-c-check_heads, verdict-items-impl-Items-a-c-check_kept,
-    verdict-items-impl-Items-a-c-check_scopes, verdict-items-impl-Items-a-c-check_scopes_of,
-    verdict-items-impl-Items-a-c-check_shares, verdict-items-impl-Items-a-c-check_sources,
-    verdict-items-impl-Items-a-c-check_versions, verdict-items-impl-Items-a-c-kept_declarations,
-    verdict-items-impl-Items-a-c-packed_versions, verdict-items-impl-Items-a-c-unchanged_functions,
-    verdict-items-name_in
-pub from Rattle.specializing.crate.invariants.Verdict.Owners {𝓁} use
-    verdict-owners-add_all, verdict-owners-check_called, verdict-owners-check_owned,
-    verdict-owners-versions_in
+from RattleGenerated.Prelude use ThisTarget
+mod Direct {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.codegen.specs.Internal.Definitions use Adds, HasEach
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.specializer.specs.Lending use LendsMore
+use Rattle.specializing.crate.given {𝓁} as goal
+from Rattle.specializing.specs.Internal.Direct use AreLaidOut
+from Rattle.specializing.specs.Internal.Lending use SuitsLender
+from Rattle.specializing.specs.Internal.Placing use
+    AreRight, AreSettled, IsPlaced, code_in, declarations_in, version_in
+from RattleGenerated.Prelude use Ok
+from RattleLemmas.Lists use flat_map
+from native.List use take
+from std.List use map, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub direct-all_ok : goal.direct-all_ok-given {0}
+direct-all_ok = record {
+  loop-outcome = λ now.
+      loops.Yielded now.outcome-iterator-initial now.outcome-iterator
+        λ outcome-yielded. outcome-yielded ≡ map Ok now.placed;
+}
+
+abbrev pub direct-are_laid_out : goal.direct-are_laid_out-given {0}
+direct-are_laid_out = record {
+  loop-all = λ now. AreLaidOut now.layouts.now now.all → AreLaidOut now.layouts.now now.args.all;
+}
+
+abbrev pub direct-define_run : goal.direct-define_run-given {0}
+direct-define_run = record {
+  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
+      AreRight now.lender.old now.layouts
+      × LendsMore now.args.lender.old now.lender.old
+      × Adds now.args.out.old now.out.old
+          (HasEach (IsPlaced (SuitsLender now.lender.old)) (take it-index now.run.now));
+}
+
+abbrev pub direct-join : goal.direct-join-given {0}
+direct-join = record {
+  loop-it = λ now. loops.Yielded now.it-iterator-initial now.it-iterator λ it-yielded.
+      (now.code ≡ code_in it-yielded) × (now.declarations ≡ declarations_in it-yielded);
+}
+
+abbrev pub direct-runs_of : goal.direct-runs_of-given {0}
+direct-runs_of = record {
+  loop-rest = λ now. flat_map (λ run. run.now) now.runs ++ now.rest.now ≡ now.args.all.now;
+}
+
+abbrev pub direct-settle_all : goal.direct-settle_all-given {0}
+direct-settle_all = record {
+  loop-made = λ now.
+      loops.Yielded now.made-iterator-initial now.made-iterator
+        λ made-yielded. AreSettled made-yielded now.settled;
+}
+
+abbrev pub direct-versions_in : goal.direct-versions_in-given {0}
+direct-versions_in = record {
+  loop-it = λ now.
+      loops.Yielded now.it-iterator-initial now.it-iterator
+        λ it-yielded. now.versions ≡ map version_in it-yielded;
+}

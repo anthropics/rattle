@@ -1,143 +1,115 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a verdict gives the link, for a program that calls foreign functions.
+-- The program's theorem from those checks.
 
-mod Linking {𝓁} where
+mod Program {κ μ (𝓁 ≥ κ ⊔ μ)} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, emp
-from RattleDenotation.Denotation use aborting
-from RattleDenotation.Operations use Builtin, for_frame
-from RattleDescriptions.Crate {𝓁} use AllHold, Contents, Every, IsInListing, MeetIfAsked
+from RattleContracts.Main {𝓁} use program_for
+from RattleDenotation.Operations use for_frame
+from RattleDescriptions.Crate {𝓁} use Every
 from RattleDescriptions.Function {𝓁} use FunctionContract
-from RattleDescriptions.Use {𝓁} use Host, Use
-from RattleForeign.Verified {𝓁} use Assumption, ForeignCode, Keeps, Promises
-from RattleLanguage.Syntax use Function, type_overflow
+from RattleDescriptions.Program use MainContract, claim_of
+from RattleDescriptions.Use {𝓁} use Host
+from RattleForeign.Linking {𝓁} use assuming, contents_of, known_to_overflow, of_its_contract
+from RattleForeign.Verified {𝓁} use ForeignCode, Keeps
+from RattleGuarantees.Crates use CrateCode, all_code, link
+from RattleGuarantees.Verified use IsCorrectForAllInputs
 from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Callee
-from RattleOwnership.Formula {𝓁} use Row
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleSep.Triple {𝓁} use op_rule
+    the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleSep.Statements.Control {𝓁} use past_reserve
 from RattleSpecs.Contract {𝓁} use Meets, the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Markers {𝓁} use Markers
-from RattleSpecs.Proofs.SepAssertion {𝓁} use forget, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use give
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
-from RattleSpecs.Runtime {𝓁} use HasRuntime
-from RattleStatements.Linking.Programs {𝓁} use KnownForeign, KnownHost, KnownHostWith, all_contents
-from RattleStatements.Linking.Staged {𝓁} use StagedCrate, all_linked
-from RattleStatements.Use {𝓁} use calls_function, calls_partially
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use Lift, inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, ◌≡◌
-pub mod Program
+from RattleStatements.Linking.Closing {κ, μ, 𝓁} use linked_is_correct
+from RattleStatements.Linking.Executable {κ, μ, 𝓁} use executable_of, is_the_link
+from RattleStatements.Linking.Launching {𝓁} use LoadsWithInputs, unlaunched
+from RattleStatements.Linking.Programs {𝓁} use KnownHost, KnownHostWith, code_of
+from RattleStatements.Linking.Staged {𝓁} use AllImportsFound, IdsAreApart, StagedCrate, all_linked
+from RattleStatements.Linking.Staged.Program {κ, μ, 𝓁} use
+    HasMain, HaveTheCode, RulesAgree, staged_links
+from RattleTriples.Measure use no_calls
+from std.Bool use false, true
+from std.List use List, [], append-nil, ◌∷◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub IsAssumed : List FunctionContract → Declarations → Markers → Callee → Row → Type (𝓁 + 1)
-IsAssumed [] _ _ _ _ = Lift {0, 𝓁 + 1} ⊥
-IsAssumed (f ∷ rest) D markers callee row =
-    ((f.id ≡ callee.id) × Promises f D markers callee row) ⊎ IsAssumed rest D markers callee row
+mod _ (host : Host) (known : KnownHost host) (assumed : List FunctionContract)
+    (crates : List StagedCrate) (main : MainContract {κ, μ}) where
+  -- The same uses, with nothing known of the trees outside this program.
+  abbrev with_trees : (trees : ForeignCode) → KnownHostWith host trees
+  with_trees _ =
+      let it = known_to_overflow assumed in
+      record {
+        valid = known.valid;
+        loading = known.loading;
+        facts = known.facts;
+        foreign = record {
+          specs = it.specs;
+          uses = it.uses;
+          uses_are_listed = it.uses_are_listed;
+          gives_no_body = λ ⦃R⦄ ⦃S⦄. it.gives_no_body;
+          are_absent = λ _. false;
+          uses_hold = λ ⦃R⦄ ⦃S⦄. it.uses_hold;
+          meets = λ _ _ clash. absurd (cc only clash);
+        };
+      }
 
-abbrev pub uses_of : List FunctionContract → List Use
-uses_of [] = []
-uses_of (f ∷ rest) = calls_function f ∷ calls_partially f ∷ uses_of rest
+  abbrev declared_by : CrateCode → Declarations
+  declared_by code =
+      (program_for
+        (executable_of host known.valid code main (unlaunched known.loading) no_calls)).declarations
 
-abbrev pub if_absent : Option Function → Bool → Bool
-if_absent none rest = rest
-if_absent (some _) _ = false
+  same_declarations :
+      let code = code_of (contents_of crates) in
+      declared_by code ≡ (link host.target host.limits host.system_calls [ code ]).declarations
+  same_declarations =
+      let code = code_of (contents_of crates) in
+      let is_all : all_code [ code ] ≡ code = λ i. record {
+        types = append-nil code.types i;
+        impls = append-nil code.impls i;
+        functions = append-nil code.functions i;
+        statics = append-nil code.statics i;
+        thread_locals = append-nil code.thread_locals i;
+      } in
+      sym (λ i. declared_by (is_all i)) ∙ λ i.
+      (is_the_link host known.valid [ code ] (unlaunched known.loading) no_calls main
+        i).declarations
 
-abbrev pub have_no_mir : List FunctionContract → (bodies : ℕ → Option Function) → Bool
-have_no_mir [] _ = true
-have_no_mir (f ∷ rest) bodies = if_absent (bodies f.id) (have_no_mir rest bodies)
-
-pub of_each_use {ℓ} : (P : Use → Type ℓ)
-    → ((f : FunctionContract) → P (calls_function f) × P (calls_partially f))
-    → (assumed : List FunctionContract) → Every P (uses_of assumed)
-of_each_use _ _ [] = tt
-of_each_use P each (f ∷ rest) = ((each f).0, ((each f).1, of_each_use P each rest))
-
-was_absent : (body : Option Function) (rest : Bool)
-    → if_absent body rest ≡ true
-    → (body ≡ none) × (rest ≡ true)
-was_absent none _ holds = (refl, holds)
-was_absent (some _) _ clash = absurd (cc only clash)
-
-pub is_absent : (assumed : List FunctionContract) (bodies : ℕ → Option Function)
-    → have_no_mir assumed bodies ≡ true
-    → (D : Declarations) (markers : Markers) (callee : Callee) (row : Row)
-    → IsAssumed assumed D markers callee row
-    → bodies callee.id ≡ none
-is_absent [] _ _ _ _ _ _ never = absurd never.lower
-is_absent (f ∷ rest) bodies each _ _ _ _ (inl it) =
-    subst (λ id. bodies id ≡ none) it.0 (was_absent (bodies f.id) (have_no_mir rest bodies) each).0
-is_absent (f ∷ rest) bodies each D markers callee row (inr it) =
-    is_absent rest bodies (was_absent (bodies f.id) (have_no_mir rest bodies) each).1 D markers
-      callee row it
-
-abbrev pub overflows : ForeignCode
-overflows _ _ _ = aborting type_overflow
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub overflow_meets : (id : ℕ) (row : Row) → Meets (overflows id) row
-  overflow_meets _ row z arguments _ =
-      strengthen (forget ⨾ give tt)
-        (op_rule (inl (Builtin.abort type_overflow)) _ (λ _. emp) λ never. absurd never)
-
-  pub all_offered :
-      (assumed : List FunctionContract) (runtime : HasRuntime) (markers : Markers) (callees : ℕ)
-      → ((f : Callee) (row : Row) → IsAssumed assumed S.declarations markers f row → Declared f row)
-      → AllHold runtime markers callees (uses_of assumed)
-  all_offered [] _ _ _ _ = tt
-  all_offered (_ ∷ rest) runtime markers callees declared =
-      (record { rows = λ _ row it. declared _ row (inl (refl, (callees, inl it))) },
-        (record { rows = λ _ row it. declared _ row (inl (refl, (0, inr it))) },
-        all_offered rest runtime markers callees λ f row it. declared f row (inr it)))
-
-  pub of_its_contract :
-      (markers : Markers) (P : FunctionContract → Type (𝓁 + 2)) (assumed : List FunctionContract)
-      → Every P assumed
-      → (callee : Callee) (row : Row) → IsAssumed assumed S.declarations markers callee row
-      → (f : FunctionContract) × P f
-        × (f.id ≡ callee.id)
-        × Promises f S.declarations markers callee row
-  of_its_contract _ _ [] _ _ _ never = absurd never.lower
-  of_its_contract _ _ (f ∷ _) each _ _ (inl it) = (f, each.0, it.0, it.1)
-  of_its_contract markers P (_ ∷ rest) each callee row (inr it) =
-      of_its_contract markers P rest each.1 callee row it
-
-abbrev pub known_to_overflow : List FunctionContract → KnownForeign overflows
-known_to_overflow assumed = record {
-  specs = λ D markers. one_triple_each (IsAssumed assumed D markers);
-  uses = uses_of assumed;
-  uses_are_listed = λ it. of_each_use (IsInListing it) (λ _. (tt, tt)) assumed;
-  gives_no_body = λ ⦃R⦄ ⦃S⦄ bodies markers callees.
-      of_each_use (MeetIfAsked bodies markers callees) (λ _. (tt, tt)) assumed;
-  are_absent = have_no_mir assumed;
-  uses_hold = λ ⦃R⦄ ⦃S⦄. all_offered assumed;
-  meets = λ ⦃R⦄ ⦃S⦄ markers bodies each f row it.
-      (is_absent assumed bodies each S.declarations markers f row it,
-        λ z arguments typed.
-          past_reserve true for_frame _ (overflow_meets f.id row z arguments typed));
-}
-
--- The link's checks read no tree. So they run with one that overflows, which keeps any contract.
-abbrev pub assuming :
-    List FunctionContract → {host : Host} → KnownHost host → KnownHostWith host overflows
-assuming assumed known = record {
-  valid = known.valid;
-  loading = known.loading;
-  facts = known.facts;
-  foreign = known_to_overflow assumed;
-}
-
-abbrev pub contents_of : List StagedCrate → Contents
-contents_of crates = all_contents (all_linked crates)
-
-abbrev pub AreEnough : Assumption → Host → Contents → List FunctionContract → Type (𝓁 + 2)
-AreEnough Axioms host contents assumed =
-    (foreign : ForeignCode) → Axioms foreign → Every (Keeps host contents foreign) assumed
+  pub correct_assuming : (code : List CrateCode) (lock_limit : ℕ)
+      → HaveTheCode host (assuming assumed known) crates main code
+      → HasMain host (assuming assumed known) crates main lock_limit
+      → AllImportsFound host (assuming assumed known) crates
+      → IdsAreApart crates
+      → LoadsWithInputs known.loading.launcher.loader
+          (link host.target host.limits host.system_calls code)
+      → RulesAgree host (assuming assumed known) crates main
+      → (trees : ForeignCode) → Every (Keeps host (contents_of crates) trees) assumed
+      → IsCorrectForAllInputs known.loading.launcher.loader
+          (record (link host.target host.limits host.system_calls code) { foreign = trees })
+          main.id
+          λ input. claim_of main (known.loading.launcher.model input)
+  correct_assuming code limit have_code has_main found apart loads statics trees kept =
+      let links =
+        staged_links host (assuming assumed known) crates main code limit have_code has_main found
+          apart loads statics in
+      linked_is_correct host (with_trees trees) code (all_linked crates) main limit (record {
+        same_code = links.same_code;
+        exported = links.exported;
+        distinct = links.distinct;
+        no_clash = links.no_clash;
+        foreign = record {
+          meets = λ ⦃R⦄ ⦃S⦄ G same_host same inside callee row it.
+              let (f, keeps, same_id, promised) =
+                of_its_contract G.markers (Keeps host (contents_of crates) trees) assumed kept
+                  callee row it in
+              ((links.foreign.meets G same_host same inside callee row it).0,
+                λ z arguments typed. past_reserve true for_frame _ (
+                  subst (λ id. Meets (trees id) row) same_id
+                    (keeps.meets G same_host (sym same_declarations ∙ same) inside callee row
+                      promised)
+                    z arguments typed));
+        };
+        loads = links.loads;
+        values = links.values;
+        zeros = links.zeros;
+        statics = links.statics;
+      })

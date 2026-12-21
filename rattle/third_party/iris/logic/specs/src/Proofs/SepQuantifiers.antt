@@ -1,51 +1,57 @@
 -- Modified by Anthropic, 2026-12-14
 
--- Lemmas that a definition of this library is built from. They aren't trusted.
+-- What a thread owns of its thread locals and its cells, up to its end.
 
-mod SepQuantifiers {κ (𝓁 ≥ κ)} where
-from RattleAssertions.Assertion {𝓁} use
-    Assertion, Objective, Resources, all₀, exists₀, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers {κ, 𝓁} use exists, for_any, given
+mod Threads {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Shares use Piece, Share, whole
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, byte, no_provenance
 from RattleMachine.History use View
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    applied, assuming, at_exists₁, choosing₁, for_all₁, for_each₁, from_view, itself, mono,
-    objective_by, picking₁, ◌⨾◌
+from RattleOwnership.Atom {𝓁} use has_cells, is_dead, is_marked
+from RattleOwnership.Formula {𝓁} use Formula, fat, fatom, feither, finvariant, fvariable, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Needs use Home
+from RattleOwnership.Stage use AtMost, Extent, up_to
+from RattleOwnership.Values use HasLayout, IsPlace, Represents
+from RattleSpecs.Ambient {𝓁} use fkey
+from RattleSpecs.Thread {𝓁} use fambient, fatom_of, fexit_level, in_row
+from native.Bool use eqb
+from std.Bool use Bool, cond
+from std.List use [], ◌∷◌
+from std.Option use none, some
 
-mod _ ⦃R : Resources⦄ where
-  pub choosing : {P : Assertion} {X : Type κ} (Φ : X → Assertion) (x : X) → P ⊢ Φ x → P ⊢ exists Φ
-  unfolding exists₀
-  choosing Φ x = choosing₁ _ (record { lower = record { lower = x } })
+mod _ ⦃D : Declarations⦄ where
+  -- A new copy of a thread local of type c holds v.
+  pub record ZerosAre (c : Concrete) (v : Value) : Type 0 where
+    pub laid : HasLayout c
+    pub represents : (p : Pointer) → IsPlace c p → Represents c p v λ _. byte 0 no_provenance
 
-  pub there_is : {X : Type κ} (Φ : X → Assertion) (x : X) → Φ x ⊢ exists Φ
-  there_is Φ x = choosing _ x itself
+-- P is as it was made, or as the thread last left it, at a view that its clock has marked.
+abbrev pub fleft_at_home : Home → Formula → Formula
+fleft_at_home home P =
+    fsome (ℕ × View) λ z. fatom_of home 0 z.0 ⋆ fatom (is_marked [ z.0 ] z.1) ⋆ fat z.1 P
 
-  pub for_each :
-      {X : Type κ} {Φ : X → Assertion} {Q : Assertion} → ((x : X) → Φ x ⊢ Q) → exists Φ ⊢ Q
-  unfolding exists₀
-  for_each e = for_each₁ λ x. e x.lower.lower
+abbrev pub fcell_slot : Home → (key γ : ℕ) → Formula → Formula
+fcell_slot home key γ P =
+    feither (feither P (fleft_at_home home P) ⋆ fvariable γ whole nil) (fkey home 2 key)
 
-  pub for_all :
-      {X : Type κ} {P : Assertion} {Φ : X → Assertion} → ((x : X) → P ⊢ Φ x) → P ⊢ for_any Φ
-  unfolding all₀
-  for_all e = for_all₁ λ x. e x.lower.lower
+abbrev pub fthread_cell : Home → (key : ℕ) → Formula → Formula
+fthread_cell home key P = fsome ℕ λ γ. finvariant (fcell_slot home key γ P)
 
-  pub picking : {X : Type κ} (Φ : X → Assertion) (x : X) → for_any Φ ⊢ Φ x
-  unfolding all₀
-  picking Φ x = picking₁ _ (record { lower = record { lower = x } })
+-- What is left of a thread once its thread locals' lifetime is over. It can call no contract.
+abbrev pub fwound_up : (id : ℕ) → Home → Formula
+fwound_up id home = fambient id home ⋆ fsome ℕ λ ν. fatom_of home 1 ν ⋆ fatom (is_dead [ ν ])
 
-  pub give : {fact : Type κ} {P : Assertion} → fact → P ⊢ given fact P
-  give x = choosing _ x itself
+abbrev pub key_if : Share → Bool → Piece Model
+key_if q b = cond b (some (q, nil)) none
 
-  pub for_each_beside : {X : Type κ} {Q : Assertion} (Φ : X → Assertion) (F : Assertion)
-      → ((x : X) → Φ x ∗ F ⊢ Q)
-      → exists Φ ∗ F ⊢ Q
-  for_each_beside {Q} Φ F h = mono (for_each λ x. assuming (Φ x) F Q (h x)) itself ⨾ applied _
+-- The thread has begun a destructor of this stage. This can be copied.
+abbrev pub fpast : Home → (stage : ℕ) → Formula
+fpast home stage = fsome Share λ q. fatom (has_cells home (in_row 3 λ k. key_if q (eqb k stage)))
 
-  pub at_exists : (X : Type κ) (Φ : X → Assertion) (V : View) → exists Φ at V ⊢ exists λ x. Φ x at V
-  unfolding exists₀
-  at_exists X Φ V = at_exists₁ _ _ _
-
-  pub exists_objective :
-      {X : Type κ} {Φ : X → Assertion} → ((x : X) → Objective (Φ x)) → Objective (exists Φ)
-  exists_objective o =
-      objective_by _ λ V. at_exists _ _ _ ⨾ for_each λ x. choosing _ x (from_view _ (o x))
+-- The thread may take a lock of this level in a destructor.
+abbrev pub fallows_level : Home → (level : ℕ) → Formula
+fallows_level home level =
+    fsome ((own : Extent) × AtMost (up_to level) own) λ z. fexit_level home z.0

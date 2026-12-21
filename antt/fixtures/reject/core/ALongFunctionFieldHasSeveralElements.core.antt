@@ -1,14 +1,9 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A record whose field is a function of 256 arguments into a two-element type has more than one element.
-
+-- source: docs/listing.md ("What a name means in core text"): no marked name may stand after elim, where nothing hides the sort
 data B : Type 0 where
   tt : B
-  ff : B
 
-R : Type 0
-R = {u : B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B → B}
-
-t : (P : R → Type 0) (x y : R) → P x → P y
-t = λ P x y z. z
+t : (B : Type 0) → B@1 → B@1
+t = λ B. elim B@1 {0} (λ b. B@1) tt

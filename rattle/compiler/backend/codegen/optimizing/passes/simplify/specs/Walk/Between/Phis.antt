@@ -1,84 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The small clauses of phis: what is read, what is merged.
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.ids.types use Class, Label
-from Rattle.mid.types use Func, Inst, Operand, Reg-Type as Reg
-from Rattle.mid_flow.types use dom-Dom as Dom
-from Rattle.simplify.specs.Walk.Between.Block use input_at
-from Rattle.simplify.specs.Walk.Between.Clauses use NamedOnly
-from Rattle.simplify.specs.Walk.Known use Ordered, k_of
-from Rattle.simplify.specs.Walk.Table use DomAbove
-from Rattle.simplify.specs.Walk.Told use HeldIn, Pushed, dom_of, out_of, tables_of, values_of
-from Rattle.simplify.specs.Walk.Values use any_known, claim_of, class_at, home_at
-from Rattle.simplify.types use
-    analyses-Analyses as Analyses, values-known-Known as Known, walk-state-Dest as Dest,
-    walk-state-Walk as Walker, walk-tables-phis-Inputs as Inputs,
-    walk-tables-values-Values as Values
-from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Within
-from std.Bool use Bool, false, true
+-- What call leaves: its arguments read as they did, its row, and the registers of its results.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Run
+from Rattle.mid.specs.TheConstants use REGS
+from Rattle.mid.types use Func, Inst, Operand
+from Rattle.simplify.specs.Renaming use ReadsRenamed, name_of
+from Rattle.simplify.specs.Walk.Between use At, LineIs, Point, Ready, Setting, Whole, block_at
+from Rattle.simplify.specs.Walk.Told use Fixed, WalkOk, out_of, roles_of, table_of, values_of
+from Rattle.simplify.specs.Walk.Values use InTable, Resolved, home_at
+from Rattle.simplify.types use walk-state-Walk as Walk
+from native.List use get_or, length
+from std.List use List
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- the operand is a register that was written in a block above
-abbrev pub IsAbove : Dom → Values → ℕ → Label → Operand → Bool → Type 0
-IsAbove d v n at value r =
-    r ≡ true → (x : Reg) × (value ≡ Operand.Reg x) × (x.id < n) × DomAbove d (home_at v x.id) at
+abbrev pub operand_at : Func → ℕ → Operand
+operand_at f i = get_or f.operands i (Operand.Imm 0)
 
-abbrev pub ReadInput : Inputs → Known → Type 0
-ReadInput Inputs.None k = k ≡ any_known
-ReadInput (Inputs.Same v c) k = k ≡ c
-ReadInput (Inputs.Differs c) k = k ≡ c
+-- the function with another table of operands
+abbrev pub with_operands : Func → List Operand → Func
+with_operands f l = record {
+  blocks = f.blocks;
+  nblocks = f.nblocks;
+  insts = f.insts;
+  ninsts = f.ninsts;
+  operands = l;
+  noperands = f.noperands;
+  results = f.results;
+  nresults = f.nresults;
+  cases = f.cases;
+  ncases = f.ncases;
+  classes = f.classes;
+  nregs = f.nregs;
+  params = f.params;
+  area = f.area;
+  full = f.full;
+}
 
--- what phis::read answers: a value that stands above the block, or a move of the phi's register,
--- known as the inputs say or, at a loop head, as is claimed
-abbrev pub ReadKnown : Walker → ℕ → Known → Type 0
-ReadKnown w n k =
-    (((tables_of w).edges.open ≡ true)
-      × ((k ≡ any_known) ⊎ (¬ (w.block.id ≡ 0) × (k ≡ claim_of w.analyses.now n))))
-    ⊎ (((tables_of w).edges.open ≡ false) × ReadInput (input_at w n) k)
+-- the first n rows of the run stand resolved
+pub record ResolvedUpTo (w w' : Walk) (run : Run) (n : ℕ) : Type 0 where
+  pub fixed : Fixed w w'
+  pub values : values_of w' ≡ values_of w
+  pub table : table_of w' ≡ table_of w
+  pub roles : roles_of w' ≡ roles_of w
+  pub rest : out_of w' ≡ with_operands (out_of w) (out_of w').operands
+  pub count : length (out_of w').operands ≡ length (out_of w).operands
+  pub rows : (i : ℕ)
+      → i < n
+      → Resolved
+          (operand_at (out_of w') (run.first + i))
+          (values_of w)
+          (operand_at (out_of w) (run.first + i))
+  pub others : (i : ℕ)
+      → ((i < run.first) ⊎ (run.first + n ≤ i))
+      → operand_at (out_of w') i ≡ operand_at (out_of w) i
 
-abbrev pub PhiRead : Walker → Walker → Reg → Reg → ℕ → Operand → Type 0
-PhiRead w w' result phi n r =
-    ((v : Operand) × (k : Known) × (r ≡ v)
-      × (w' ≡ w)
-      × ((tables_of w).edges.open ≡ false)
-      × (input_at w n ≡ Inputs.Same v k)
-      × ((x : Reg) × (v ≡ Operand.Reg x)
-          × DomAbove (dom_of w) (home_at (values_of w) x.id) w.block))
-    ⊎ ((k : Known) × (r ≡ Operand.Reg result)
-        × Pushed w w' (Inst.Move result (Operand.Reg phi)) result k
-        × ReadKnown w n k)
+-- the rows of a run index the registers of the tables
+abbrev pub OperandsIn : Func → Run → Type 0
+OperandsIn f run = (i : ℕ) → i < run.len → InTable (operand_at f (run.first + i))
 
-abbrev pub Unseen : Analyses → Bool → Label → ℕ → Known → Type 0
-Unseen a looped b n k = (k ≡ any_known) ⊎ ((looped ≡ true) × ¬ (b.id ≡ 0) × (k ≡ claim_of a n))
+-- the walk before with_reads_renamed pushed the arguments: all but the output stand
+pub record OutOnly (w w' : Walk) : Type 0 where
+  pub fixed : Fixed w w'
+  pub values : values_of w' ≡ values_of w
+  pub table : table_of w' ≡ table_of w
+  pub roles : roles_of w' ≡ roles_of w
 
--- hold_to_claim: where the output is still whole, nothing changed and the input is as claimed
-abbrev pub AsClaimed : Walker → Walker → ℕ → Known → Type 0
-AsClaimed w w' n k =
-    (out_of w').full ≡ false → (w' ≡ w) × Within (k_of k) (k_of (claim_of w.analyses.now n))
+-- the call arm of rewrite: its point stands before the arguments were pushed, whose rows
+-- resolve_all then rewrites
+abbrev pub CallRewrites : Walk → Walk → Inst → Type 0
+CallRewrites w w' read =
+    (S : Setting) (i k : ℕ) (g : Point) (x : Inst) (wb : Walk)
+    → Ready S
+    → i < S.a.graph.norder
+    → WalkOk wb
+    → At S i k wb g
+    → LineIs S (block_at S i) k x
+    → ReadsRenamed (name_of (values_of wb).names) S.f (out_of wb) (out_of w) x read
+    → OutOnly wb w
+    → Whole w'
+    → (g' : Point) × At S i (k + 1) w' g'
 
-abbrev pub class_of : Func → Operand → Class
-class_of f (Operand.Reg r) = class_at f r.id
-class_of f (Operand.Imm n) = Class.Int
+-- the results' registers index the tables
+abbrev pub ResultsLow : Func → Run → Type 0
+ResultsLow f run =
+    (i : ℕ) → i < run.len → (get_or f.results (run.first + i) (record { id = 0 })).id < REGS
 
--- bind_moved: a bind, or a move between classes of register
-abbrev pub BoundMoved : Walker → Walker → Reg → Operand → Type 0
-BoundMoved w w' dst src =
-    (w₁ : Walker) × (holder : Reg) × HeldIn w w₁ (Dest.Reg dst) src (Operand.Reg holder)
-    × (class_of (out_of w) src ≡ class_at (out_of w) dst.id
-        → (x : Reg) → src ≡ Operand.Reg x
-        → (w₁ ≡ w) × (holder ≡ x))
-    × NamedOnly w₁ w' dst holder
+abbrev pub result_at : Func → Run → ℕ → ℕ
+result_at f run j = (get_or f.results (run.first + j) (record { id = 0 })).id
 
--- a Known takes in two others
-abbrev pub Joined : Known → Known → Known → Type 0
-Joined a b x = Within (k_of a) (k_of x) × Within (k_of b) (k_of x) × Ordered (k_of x)
-
--- a phi's inputs with one more
-abbrev pub Merged : Inputs → Operand → Known → Inputs → Type 0
-Merged Inputs.None v k r = r ≡ Inputs.Same v k
-Merged (Inputs.Same first was) v k r =
-    (x : Known) × Joined was k x × (((first ≡ v) × (r ≡ Inputs.Same v x)) ⊎ (r ≡ Inputs.Differs x))
-Merged (Inputs.Differs was) v k r = (x : Known) × Joined was k x × (r ≡ Inputs.Differs x)
+-- the loop of call: the first k results have their home in this block, and no other table changed
+pub record HomesTo (w w' : Walk) (run : Run) (k : ℕ) : Type 0 where
+  pub fixed : Fixed w w'
+  pub out : out_of w' ≡ out_of w
+  pub table : table_of w' ≡ table_of w
+  pub roles : roles_of w' ≡ roles_of w
+  pub known : (values_of w').known ≡ (values_of w).known
+  pub writer : (values_of w').writer ≡ (values_of w).writer
+  pub names : (values_of w').names ≡ (values_of w).names
+  pub nlog : (values_of w').nlog ≡ (values_of w).nlog
+  pub log : (values_of w').log ≡ (values_of w).log
+  pub depths : (values_of w').log_at_depth ≡ (values_of w).log_at_depth
+  pub homes : (x : ℕ)
+      → (home_at (values_of w') x ≡ home_at (values_of w) x)
+        ⊎ ((j : ℕ) × (j < k) × (result_at w.f.now run j ≡ x) × (home_at (values_of w') x ≡ w.block))
+  pub set : (j : ℕ) → j < k → home_at (values_of w') (result_at w.f.now run j) ≡ w.block
+  pub count : length (values_of w').home ≡ length (values_of w).home

@@ -2,228 +2,120 @@
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
+--
+-- ### Results about `List.sum` specialized to `ℕ`
 
 from mathlib.Algebra.Arithmetic.NatPrelude use
     has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Core.Core use dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right
-use mathlib.Core.Data.Option.Instances.Option
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌, ◌⟬◌⟭?
-from mathlib.Core.Prelude use
-    Nat-dec_le, Nat-dec_lt, Nat-decidable_eq, Nat-has_min, dite, none-at, if◌then◌else◌
-from mathlib.Core.PropLemmas use ite-eq_left_iff
-from mathlib.Core.SimpLemmas use dite_congr
-from mathlib.Instances.Parts.Base use basics, lists
+from mathlib.Base.Data use Bool-coded, ℕ_coded
+from mathlib.Core.Core use ite-eq_left, ite-eq_right
+from mathlib.Core.Data.List.Basic use List-has_append, List-has_membership
+from mathlib.Core.GetElem use List-has_get_elem, ◌⟬◌⟭'◌
+from mathlib.Core.Prelude use Bool-decidable_eq, Nat-has_min, Option-coded, some-at
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.Option
 from mathlib.Prelude.Base use
-    Coded, List, ap, by_em, dec, enc, false, in_eq, in_not, min, out_eq, out_not, refl, suc, sym,
-    zero, ℕ, -◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌
+    Bool, Coded, El, El-encodes, List, Option, ap, by_em, dec, in_eq, min, none, obtain₂, or_inl,
+    or_inr, out_eq, refl, some, subst, sym, true, witness₂, ℕ, ↔_trans, ∃, ∃₂, ∥∥₁_map, ∥∥₁_mere,
+    ≡_mere, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
 from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use append-nil, drop_last, length-set
-  pub from mathlib.Core.Data.List.Erase.List use
-      erase_idx-eq-take-drop-succ, length-erase_idx, length-erase_idx-le
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      ext_get_elem, get_elem-drop_last, get_elem-set-ne, get_elem?-append, length-drop_last
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
-      get_elem?-drop, get_elem?-take, length-take, take-eq-drop_last
-  pub from mathlib.Core.Data.List.TakeDrop.List use drop-length
-  pub from mathlib.Core.GetElem.List use get_elem?, get_elem?-eq-get_elem, get_elem?-eq-none
+  pub from mathlib.Core.Data.List.Basic.List use
+      drop, find?, find_idx?, length-append, take, zip_idx
+  pub from mathlib.Core.Data.List.BasicAux.List use get_elem-append_left, get_elem-append_right
+  pub from mathlib.Core.Data.List.Find.List use
+      find?-eq-some_iff_append, find_idx?-cons, find_idx?-eq-find_some?-zip_idx
+  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons
+  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use mem-take_iff_get_elem
+  pub from mathlib.Core.Data.List.TakeDrop.List use take-append-drop
+  pub from mathlib.Core.GetElem.List use get_elem-cons-drop, get_elem-cons-zero, get_elem-mem
   pub from mathlib.Core.Prelude.List use length
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use erase_idx
-  unfoldable pub from mathlib.Core.Prelude.List use set
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use find_some?, zip_idx_from
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use not-lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat
-  pub from mathlib.Base.Nat.Nat use ble
-  pub from mathlib.Core.Prelude.Nat use dec_lt
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-add_of_pos_right, sub_self
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat, le_refl, zero-lt-succ
 
 pub mod List where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {l : List α} {i j : ℕ} where
-      pub get_elem?-erase_idx : erase_idx l i ⟬ j ⟭? ≡ (if j <ᵖ i then l ⟬ j ⟭? else l ⟬ j + 1 ⟭?)
-      get_elem?-erase_idx =
-          rw (erase_idx-eq-take-drop-succ, get_elem?-append, length-take, get_elem?-take,
-              get_elem?-drop)
-            (by_em (j < i)
-              (λ hj. simp (ite-eq_left hj) (
-                by_em (j < length l)
-                  (λ hL.
-                    ite-eq_left (omega (nat_arith, hj, hL))
-                      {e = get_elem?.get_elem? l
-                        ((i + (Nat.has_of_nat 1).of_nat) + (j - (i ⊓ length l)))})
-                  λ hL.
-                    ite-eq_right
-                      (λ x. let x' : j < min i (length l) = x in omega (nat_arith, hj, enc hL, x'))
-                      {t = get_elem?.get_elem? l j}
-                    ∙ get_elem?-eq-none {i = i + 1 + (j - min i (length l))}
-                        (omega (nat_arith, enc hL))
-                    ∙ sym (get_elem?-eq-none {i = j} (omega (nat_arith, enc hL)))))
-              λ hj. simp (ite-eq_right hj) (
-                ite-eq_right
-                  (λ x. let x' : j < min i (length l) = x in omega (nat_arith, enc hj, x'))
-                  {t = none-at}
-                ∙ by_em (i ≤ length l)
-                    (λ hi.
-                      let e : i + 1 + (j - min i (length l)) ≡ j + 1 =
-                        omega (nat_arith, hi, enc hj) in
-                      ap (λ k. l ⟬ k ⟭?) e)
-                    λ hi.
-                      get_elem?-eq-none {i = i + 1 + (j - min i (length l))}
-                        (omega (nat_arith, enc hi, enc hj))
-                      ∙ sym (get_elem?-eq-none {i = j + 1} (omega (nat_arith, enc hi, enc hj)))))
+  pub find?-eq-some_iff_get_elem-lt-length {ℓ} :
+      {α : Type ℓ} {xs : List α} (i : ℕ) (h : i < length xs) (j : ℕ) (hj : j < i) → j < length xs
+  find?-eq-some_iff_get_elem-lt-length i h j hj = omega only (nat_arith, h, hj)
 
-      pub get_elem?-erase_idx_of_lt : (h : j < i) → erase_idx l i ⟬ j ⟭? ≡ l ⟬ j ⟭?
-      get_elem?-erase_idx_of_lt h = rw get_elem?-erase_idx (ite-eq_left h {e = l ⟬ j + 1 ⟭?})
+  pub find?-eq-some_iff_get_elem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} {p : α → Bool} {b : α}
+      → find? p xs ≡ some b
+        ↔ p b ≡ true
+          × ∃₂ λ (i : ℕ) (h : i < length xs).
+            xs ⟬ i ⟭' h ≡ b
+            × ((j : ℕ) (hj : j < i)
+                → Bool.not (p (xs ⟬ j ⟭' find?-eq-some_iff_get_elem-lt-length i h j hj)) ≡ true)
+  find?-eq-some_iff_get_elem {α} {xs} {p} {b} =
+      ↔_trans find?-eq-some_iff_append
+        (λ (pb, e). (pb,
+            obtain₂ e λ cs ds (q, hm).
+              let hl : length cs < length xs =
+                rw (q, length-append) (Nat.lt-add_of_pos_right (Nat.zero-lt-succ (length ds))) in
+              witness₂ (length cs) hl
+                (subst (λ ys. (h : length cs < length ys) → ys ⟬ length cs ⟭' h ≡ b) (sym q)
+                    (λ h. rw (get_elem-append_right (Nat.le_refl (length cs))) (
+                      gi (b ∷ ds) (length cs - length cs) 0 (Nat.sub_self (length cs))
+                        (rw (Nat.sub_self (length cs)) (Nat.zero-lt-succ (length ds)))
+                        (Nat.zero-lt-succ (length ds))
+                      ∙ get_elem-cons-zero b ds (Nat.zero-lt-succ (length ds))))
+                    hl,
+                  λ j hj.
+                    subst (λ ys. (pf : j < length ys) → Bool.not (p (ys ⟬ j ⟭' pf)) ≡ true) (sym q)
+                      (λ pf. rw (get_elem-append_left hj) (hm _ (get_elem-mem hj)))
+                      (omega only (nat_arith, hl, hj)))),
+          λ (pb, e). (pb,
+            obtain₂ e λ i h (eb, hj).
+              let heq : take i xs ++ b ∷ drop (i + 1) xs ≡ xs =
+                rw (← eb, get_elem-cons-drop h, take-append-drop) refl in
+              witness₂ (take i xs) (drop (i + 1) xs) (sym heq,
+                λ a m. obtain₂ (mem-take_iff_get_elem.0 m) λ j hjm ej.
+                  rw (← ej) (hj j (omega only (nat_arith, dec {P = j < min i (length xs)} hjm))))))
+    where
+      gi : (l : List α) (n m : ℕ) (e : n ≡ m) (h : n < length l) (h' : m < length l)
+          → l ⟬ n ⟭' h ≡ l ⟬ m ⟭' h'
+      gi l n m e h h' =
+          subst (λ k. (hk : k < length l) → l ⟬ n ⟭' h ≡ l ⟬ k ⟭' hk) e (λ hk. refl) h'
 
-      pub get_elem?-erase_idx_of_ge : (h : i ≤ j) → erase_idx l i ⟬ j ⟭? ≡ l ⟬ j + 1 ⟭?
-      get_elem?-erase_idx_of_ge h = rw (get_elem?-erase_idx, ite-eq_right (Nat.not-lt.1 h))
+  pub find_idx?-eq-some-le_of_find_idx?-eq-some {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} {p q : α → Bool}
+      (w : (x : α) → x ∈ xs → p x ≡ true → q x ≡ true) {i : ℕ} (h : find_idx? p xs ≡ some i)
+      → ∃ λ (j : ℕ). j ≤ i × find_idx? q xs ≡ some j
+  unfolding find_some? zip_idx_from
+  find_idx?-eq-some-le_of_find_idx?-eq-some {α} {xs} {p} {q} w {i} h = go xs w i h
+    where
+      IsSome : Option ℕ → Type 0
+      IsSome none = ⊥
+      IsSome (some _) = Unit
 
-    mod _ {l : List α} {i j : ℕ} (h : j < length (erase_idx l i)) where
-      pub get_elem-erase_idx-lt-length : j < length l
-      get_elem-erase_idx-lt-length =
-          let this = length-erase_idx-le l i in omega only (nat_arith, h, this)
+      inv :
+          (o : Option ℕ) (k : ℕ) → Option.map (◌+ 1) o ≡ some k → (m : ℕ) × (o ≡ some m × m + 1 ≡ k)
+      inv none k e = absurd (subst IsSome (sym e) tt)
+      inv (some m) k e = (m, (refl, ap (λ o. Option.get_d o 0) e))
 
-      pub get_elem-erase_idx-succ-lt-length : (h' : ¬ j < i) → j + 1 < length l
-      get_elem-erase_idx-succ-lt-length h' =
-          by_em (i < length l)
-            (λ h''. omega only (nat_arith, h'', rw (length-erase_idx, ite-eq_left h'') at h))
-            λ h''.
-              omega only
-                (nat_arith, in_not h', in_not h'', rw (length-erase_idx, ite-eq_right h'') at h)
-
-      pub get_elem-erase_idx :
-          erase_idx l i ⟬ j ⟭' h
-          ≡ dite
-              (j <ᵖ i)
-              (λ _. l ⟬ j ⟭' get_elem-erase_idx-lt-length)
-              λ h'. l ⟬ j + 1 ⟭' get_elem-erase_idx-succ-lt-length (out_not h')
-      get_elem-erase_idx =
-          by_em (j < i)
-            (λ hj. rw (dite-eq_left hj) (
-              Option.some_inj.0 (
-                sym (get_elem?-eq-get_elem h)
-                ∙ get_elem?-erase_idx
-                ∙ ite-eq_left {h = Nat.dec_lt j i} hj
-                ∙ get_elem?-eq-get_elem {i = j} (omega (nat_arith, h, length-erase_idx-le l i)))))
-            λ hj. rw (dite-eq_right hj) (
-              Option.some_inj.0 (
-                sym (get_elem?-eq-get_elem h)
-                ∙ get_elem?-erase_idx
-                ∙ ite-eq_right {h = Nat.dec_lt j i} hj
-                ∙ get_elem?-eq-get_elem {i = j + 1} (
-                    by_em (i < length l)
-                      (λ h''.
-                        omega (nat_arith, enc hj, h'', rw (length-erase_idx, ite-eq_left h'') at h))
-                      λ h''. omega (nat_arith, enc hj, enc h'',
-                        rw (length-erase_idx, ite-eq_right λ x. h'' x) at h))))
-
-      pub get_elem-erase_idx_of_lt :
-          (h' : j < i) → erase_idx l i ⟬ j ⟭' h ≡ l ⟬ j ⟭' get_elem-erase_idx-lt-length
-      get_elem-erase_idx_of_lt h' = rw (get_elem-erase_idx, dite-eq_left h')
-
-      pub get_elem-erase_idx_of_ge-succ-lt-length : (h' : i ≤ j) → j + 1 < length l
-      get_elem-erase_idx_of_ge-succ-lt-length h' =
-          by_em (i < length l)
-            (λ h''. omega only (nat_arith, h'', rw (length-erase_idx, ite-eq_left h'') at h))
-            λ h''.
-              omega only (nat_arith, h', in_not h'', rw (length-erase_idx, ite-eq_right h'') at h)
-
-      pub get_elem-erase_idx_of_ge : (h' : i ≤ j)
-          → erase_idx l i ⟬ j ⟭' h ≡ l ⟬ j + 1 ⟭' get_elem-erase_idx_of_ge-succ-lt-length h'
-      get_elem-erase_idx_of_ge h' = rw (get_elem-erase_idx, dite-eq_right (Nat.not-lt.1 h')) refl
-
-    mod _ {l : List α} {i : ℕ} where
-      pub erase_idx-eq-drop_last : (h : i + 1 ≡ length l) → erase_idx l i ≡ drop_last l
-      erase_idx-eq-drop_last h =
-          rw (erase_idx-eq-take-drop-succ, h, drop-length, append-nil) (take-eq-drop_last h)
-
-      pub erase_idx-set-eq : {a : α} → erase_idx (set l i a) i ≡ erase_idx l i
-      erase_idx-set-eq =
-          ext_get_elem (rw (length-erase_idx, length-erase_idx, length-set)) λ n h1 h2.
-            rw (get_elem-erase_idx h1, get_elem-erase_idx h2)
-              (dite_congr
-                {db = record {
-                  decide = elim i as (λ m. std.Bool.Bool) [ zero ↦ false | suc m ↦ Nat.ble n m ];
-                  reflects_decide' = (Nat.dec_lt n i).reflects_decide';
-                }}
-                refl (λ c. get_elem-set-ne (λ e. omega nat_arith) _)
-                λ c. get_elem-set-ne (λ e. omega nat_arith) _)
-
-      pub erase_idx-set-lt :
-          {j : ℕ} {a : α} (h : j < i) → erase_idx (set l i a) j ≡ set (erase_idx l j) (i - 1) a
-      unfolding erase_idx set Nat.sub
-      erase_idx-set-lt {j} {a} h = go l i j h
-        where
-          go : (l : List α) (i j : ℕ)
-              → j < i
-              → erase_idx (set l i a) j ≡ set (erase_idx l j) (i - 1) a
-          go [] i j h = refl
-          go (x ∷ t) zero j h = absurd (omega (nat_arith, h))
-          go (x ∷ t) (suc i) zero h = refl
-          go (x ∷ t) (suc zero) (suc j) h = absurd (omega (nat_arith, h))
-          go (x ∷ t) (suc (suc i)) (suc j) h =
-              ap (λ r. x ∷ r) (go t (suc i) j (omega (nat_arith, h)))
-
-      pub erase_idx-set-gt :
-          {j : ℕ} {a : α} (h : i < j) → erase_idx (set l i a) j ≡ set (erase_idx l j) i a
-      unfolding erase_idx set
-      erase_idx-set-gt {j} {a} h = go l i j h
-        where
-          go : (l : List α) (i j : ℕ) → i < j → erase_idx (set l i a) j ≡ set (erase_idx l j) i a
-          go [] i j h = refl
-          go (x ∷ t) i zero h = absurd (omega nat_arith)
-          go (x ∷ t) zero (suc j) h = refl
-          go (x ∷ t) (suc i) (suc j) h = ap (λ r. x ∷ r) (go t i j (omega nat_arith))
-
-    mod _ {xs : List α} {i : ℕ} where
-      pub erase_idx-set : {a : α} {j : ℕ}
-          → erase_idx (set xs i a) j ≡ (
-              if j <ᵖ i then set (erase_idx xs j) (i - 1) a
-              else if j ≡ᵖ i then erase_idx xs i
-              else set (erase_idx xs j) i a)
-      erase_idx-set {j} =
-          by_em (j < i) (λ h. rw (ite-eq_left h) (erase_idx-set-lt h))
-            λ n. rw (ite-eq_right λ c. n (dec c)) (
-              by_em (j ≡ i) (λ e. rw (ite-eq_left (in_eq e), e) erase_idx-set-eq)
-                λ m.
-                  rw (ite-eq_right λ c. m (out_eq c)) (erase_idx-set-gt (omega (nat_arith, n, m))))
-
-      pub set-erase_idx-le :
-          {j : ℕ} {a : α} (h : i ≤ j) → set (erase_idx xs i) j a ≡ erase_idx (set xs (j + 1) a) i
-      unfolding Nat.sub
-      set-erase_idx-le h = sym (erase_idx-set-lt (omega (nat_arith, h)))
-
-      pub set-erase_idx-gt :
-          {j : ℕ} {a : α} (h : j < i) → set (erase_idx xs i) j a ≡ erase_idx (set xs j a) i
-      set-erase_idx-gt h = rw (erase_idx-set-gt h)
-
-      pub set-erase_idx : {j : ℕ} {a : α}
-          → set (erase_idx xs i) j a
-            ≡ (if i ≤ᵖ j then erase_idx (set xs (j + 1) a) i else erase_idx (set xs j a) i)
-      set-erase_idx {j} =
-          by_em (i ≤ j) (λ h. rw (ite-eq_left h) (set-erase_idx-le h))
-            λ n. rw (ite-eq_right λ c. n (dec c)) (set-erase_idx-gt (omega (nat_arith, n)))
-
-    pub set-get_elem-succ-erase_idx-succ : {l : List α} {i : ℕ} (h : i + 1 < length l)
-        → set (erase_idx l (i + 1)) i (l ⟬ i + 1 ⟭' h) ≡ erase_idx l i
-    unfolding erase_idx set
-    set-get_elem-succ-erase_idx-succ {l} {i} h = go l i h
-      where
-        go : (l : List α) (i : ℕ) (h : i + 1 < length l)
-            → set (erase_idx l (i + 1)) i (l ⟬ i + 1 ⟭' h) ≡ erase_idx l i
-        go [] _ h = absurd (omega nat_arith)
-        go (_ ∷ []) zero h = absurd (omega nat_arith)
-        go (_ ∷ _ ∷ _) zero _ = refl
-        go (a ∷ r) (suc j) h = ap (a ∷◌) (go r j (omega (nat_arith, h)))
-
-    pub erase_idx-length-sub-one : {l : List α} → erase_idx l (length l - 1) ≡ drop_last l
-    erase_idx-length-sub-one {l} =
-        ext_get_elem
-          (rw (length-erase_idx, length-drop_last)
-            ((ite-eq_left_iff {p = length l - 1 <ᵖ length l}).1 λ n. omega nat_arith))
-          λ _ a b.
-            rw (get_elem-erase_idx_of_lt a (rw length-drop_last at b), get_elem-drop_last b) refl
-
--- ── rulesets
-pub ruleset simps = (List.erase_idx-length-sub-one, List.set-get_elem-succ-erase_idx-succ)
+      go : (ys : List α)
+          → ((x : α) → x ∈ ys → p x ≡ true → q x ≡ true)
+          → (k : ℕ) → find_idx? p ys ≡ some k
+          → ∃ λ j. j ≤ k × find_idx? q ys ≡ some j
+      go [] v k e = absurd (subst IsSome (sym e ∙ find_idx?-eq-find_some?-zip_idx) tt)
+      go (a ∷ l) v k e =
+          by_em (q a ≡ true)
+            (λ hq.
+              let z : 0 ≤ k = omega nat_arith in
+              ∣ (0, (z,
+                find_idx?-cons
+                  ∙ ite-eq_left (in_eq hq)
+                      {e = Option.map (λ i'. i' + (Nat.has_of_nat 1).of_nat) (find_idx? q l)})) ∣₁)
+            λ nq.
+              let np : ¬ El (p a ≡ᵖ true) = λ c. nq (v a (mem-cons.1 (or_inl refl)) (out_eq c)) in
+              let (m, (e1, e2)) =
+                inv (find_idx? p l) k (rw (find_idx?-cons, ite-eq_right np) at e) in
+              ∥∥₁_map (go l (λ x hx. v x (mem-cons.1 (or_inr hx))) m e1) λ (j, (hj, ej)).
+                let le : j + 1 ≤ k = omega nat_arith in
+                (j + 1, (le,
+                  find_idx?-cons
+                    ∙ ite-eq_right (λ c. nq (out_eq c)) {t = some-at (Nat.has_of_nat 0).of_nat}
+                    ∙ ap (Option.map (◌+ 1)) ej))

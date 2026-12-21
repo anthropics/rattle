@@ -1,37 +1,84 @@
-error: `fn(&u8) -> ()` doesn't implement `Any`, since `fn(&u8) -> ()` doesn't implement `Spelled`
- --> any.rt:9:5
-  |
-9 |     TypeId::of::<fn(&u8)>()
-  |     ^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `Box<dyn Fn<(&u8,), Output = ()>>` doesn't implement `Any`, since `dyn Fn<(&u8,), Output = ()>` doesn't implement `Spelled`
-  --> any.rt:13:5
-   |
-13 |     TypeId::of::<Box<dyn Fn(&u8)>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//! A type isn't `Any` if code may differ in how it writes an impl that the type holds.
 
-error: `T` doesn't implement `Any`, since `T` doesn't implement `Spelled`
-  --> any.rt:17:5
-   |
-17 |     TypeId::of::<T>()
-   |     ^^^^^^^^^^^^^^^^^
+use std::any::{Any, TypeId};
 
-error: this uses an `impl Trait` as `Any`, which its real type doesn't implement
-  --> any.rt:28:1
-   |
-28 | fn of_a_returned_type() -> TypeId {
-   | ^
+trait Source {
+    type Item;
+}
 
-error: this uses an `impl Trait` as `Any`, which its real type doesn't implement
-  --> any.rt:32:1
-   |
-32 | fn of_one_inside_another() -> TypeId {
-   | ^
+#[derive(Drop)]
+struct Once<T>(T);
 
-error: `&dyn Of<T> + Of<u8> + Both<T>` doesn't implement `Any`, since `dyn Of<T> + Of<u8> + Both<T>` doesn't implement `Spelled`
-  --> any.rt:41:5
-   |
-41 |     TypeId::of::<&'static dyn Both<T>>()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+impl<T: Drop> Source for Once<T> {
+    type Item = T;
+}
 
-found 6 errors
+struct Repeat<T>(T);
+
+impl<T: Clone> Source for Repeat<T> {
+    type Item = T;
+}
+
+#[derive(Drop)]
+struct Started<S: Source>(S);
+
+fn of_a_scalar() -> TypeId {
+    TypeId::of::<Started<Once<u8>>>()
+}
+
+fn of_a_tuple() -> TypeId {
+    TypeId::of::<Started<Once<(u8, u8)>>>()
+}
+
+fn of_an_array() -> TypeId {
+    TypeId::of::<Started<Repeat<[u8; 2]>>>()
+}
+
+fn deeper() -> TypeId {
+    TypeId::of::<Vec<Started<Once<Option<(u8, u8)>>>>>()
+}
+
+fn by_drop<T: Any + Drop>(value: T) -> Box<dyn Any + Drop> {
+    Box::new(Started(Once(value)))
+}
+
+fn by_copy<T: Any + Copy>() -> TypeId {
+    TypeId::of::<Started<Once<T>>>()
+}
+
+fn by_its_own_bound<S: Any + Source>() -> TypeId {
+    TypeId::of::<Started<S>>()
+}
+
+fn id_of<T: Any>(_value: &T) -> TypeId {
+    TypeId::of::<T>()
+}
+
+fn source() -> impl Source + Drop + 'static {
+    Once((1u8, 2u8))
+}
+
+fn around_a_returned_type() -> TypeId {
+    id_of(&Started(source()))
+}
+
+fn started() -> impl Drop + 'static {
+    Started(Once((1u8, 2u8)))
+}
+
+fn of_a_returned_type() -> TypeId {
+    id_of(&started())
+}
+
+fn repeat_a_copy<T: Copy>(value: T) -> Started<Once<T>> {
+    Started(Once(value))
+}
+
+fn made_by_copy(id: &mut TypeId) -> ! {
+    let made = repeat_a_copy(Some(1u8));
+    *id = id_of(&made);
+    loop {}
+}

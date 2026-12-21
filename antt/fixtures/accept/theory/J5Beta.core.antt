@@ -1,9 +1,10 @@
 -- expect: accept
--- theory: J5.i, J5.e, J5.β, J9.s4
+-- theory: J5.i
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row J5: abstraction over a proof, application to * where φ is true, and
--- β.
+-- docs/kernel/theory.md, J5 with C3: the cofibration that λ [ψ]. writes is the form's φ up to
+-- equality of cofibrations, not letter for letter. (χ is not used: it is there for the refused
+-- fixtures beside this one.)
 
-row : (φ : 𝔽) (A : Type 0) (a : A) → [φ] → Path A ((the ([φ] → A) (λ [φ]. a)) *) a
-row = λ (φ : 𝔽) A a. λ [φ]. ⟨_⟩ a
+row : (φ ψ χ : 𝔽) (A : Type 0) (a : A) → [φ ∧ ψ] → A
+row = λ (φ ψ χ : 𝔽) A a. λ [ψ ∧ φ]. a

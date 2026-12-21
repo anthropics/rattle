@@ -1,60 +1,46 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Declarations that neither core nor the programs have.
+//! An associated type that takes both a lifetime and a type, reached through an impl.
 
-/// Its name depends on a witness.
-pub struct Guarded<'a, T: Drop + Send>(pub &'a mut T);
-
-pub fn at_an_impl(guarded: Guarded<'_, Box<u8>>) {}
-
-pub fn at_a_bound<T: Drop + Send>(guarded: Guarded<'_, T>) {}
-
-/// Its constructors are declared after the specs, since a field's values are written there.
-pub enum Holder {
-    Nothing,
-    Counted(Count),
+pub trait Lend {
+    type Of<'a, T> where T: 'a;
 }
 
-pub struct Count(u8);
+pub struct Refs;
 
-impl core::marker::Model for Count {
-    ghost Value = { ℕ };
-    ghost Count = { λ count. count };
+impl Lend for Refs {
+    type Of<'a, T> = &'a T where T: 'a;
 }
 
-pub enum Chain<'a, T> {
-    End(&'a [T]),
-    Link(T, Box<Chain<'a, T>>),
+pub struct Plain;
+
+impl Lend for Plain {
+    type Of<'a, T> = T where T: 'a;
 }
 
-pub struct Span<T> {
-    pub start: usize,
-    pub end: usize,
-    pub label: T,
-    ghost is_ordered: { start ≤ end },
+pub trait Gives {
+    type Out;
 }
 
-pub trait Source {
-    type Item;
+pub struct Through<F>(F);
+
+impl<F: Lend> Gives for Through<F> {
+    type Out = F::Of<'static, u8>;
 }
 
-impl Source for u8 {
-    type Item = bool;
+pub trait Holds {
+    type Held: Gives;
 }
 
-pub struct Buffered<S: Source> {
-    pub source: S,
+pub struct HoldsRefs;
+
+impl Holds for HoldsRefs {
+    type Held = Through<Refs>;
 }
 
-/// Its fields' types take a witness, which their values don't depend on.
-pub struct Sources<S: Source> {
-    pub any: Buffered<S>,
-    pub bytes: Buffered<u8>,
-}
+pub struct HoldsPlain;
 
-pub fn byte<S: Source>(sources: &Sources<S>) -> u8
-    ensures { result ≡ sources.now.bytes.source }
-{
-    sources.bytes.source
+impl Holds for HoldsPlain {
+    type Held = Through<Plain>;
 }

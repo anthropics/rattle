@@ -3,90 +3,221 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lattice operations on finsets of functions
+-- # Lattice operations on finsets of products
 --
 -- This file is concerned with folding binary lattice operations over finsets.
 
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, U-coded, ap, by_em, fun_ext, insert, subst, sym, Π_coded,
-    Π_encodes, Σ_coded, ≡_mere, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡◌, ◌⊓◌
-from mathlib.Prelude.Basic use
-    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, DecidableEq, DistribLattice,
-    DistribLattice-to_lattice, Finset, Finset-coded, Finset-has_insert, Finset-is_empty,
-    Finset-set_like, Finset-set_like-sort, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    OrderDual, OrderDual-bounded_order, OrderDual-distrib_lattice, PartialOrder-to_preorder,
-    Preorder-to_le, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
-    SemilatticeSup-to_partial_order, SetLike-has_membership, Subtype-decidable_eq,
-    eq_of_forall_ge_iff, ne_of_mem_of_not-mem
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Data.Finset.Defs use Finset, Finset-set_like
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Instances.Parts.Order use lattices
+from mathlib.Order.Basic use Prod-partial_order
+from mathlib.Order.BoundedOrder.Basic use OrderBot, OrderTop, Prod-order_bot, Prod-order_top
+from mathlib.Order.Defs.Lattice use
+    DistribLattice, SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
+    SemilatticeSup
+from mathlib.Order.Defs.PartialOrder use eq_of_forall_ge_iff, eq_of_forall_le_iff
+from mathlib.Order.Lattice use Prod-semilattice_inf, Prod-semilattice_sup
+from mathlib.Prelude.Base use Coded, El-mere, obtain, refl, sym, Σ_coded, ◌≡◌, ◌⊓◌, ◌⊔◌
+use std.Logic.Iff
 
 pub mod Finset where
-  pub from mathlib.Data.Finset.Attach.Finset use attach
-  pub from mathlib.Data.Finset.Image.Finset use attach-insert
-  pub from mathlib.Data.Finset.Insert.Finset use
-      induction, mem-insert_of_mem, mem-insert_self, mem_of_mem-insert_of_ne
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
   pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      inf-empty, inf-eq-top_of_IsEmpty, inf-image, inf-insert, sup-le_iff, sup-singleton
-  pub from mathlib.Data.Finset.Lattice.Prod.Finset use sup-inf-sup
-  pub from mathlib.Data.Finset.Pi.Finset use mem-pi, pi, pi-empty
+      inf, inf', inf'-sup_distrib_left, inf'-sup_distrib_right, inf'_comm, inf-sup_distrib_left,
+      inf-sup_distrib_right, inf_comm, le-inf'_iff, le-inf_iff, sup, sup', sup'-inf_distrib_left,
+      sup'-inf_distrib_right, sup'-le_iff, sup'_comm, sup-inf_distrib_left, sup-inf_distrib_right,
+      sup-le_iff, sup_comm
   pub from mathlib.Data.Finset.Prod.Finset use mem-product
-  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, sup
 
-  pub mod Pi where
-    pub from mathlib.Data.Finset.Pi.Finset.Pi use cons, cons-ne, cons_same
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+    pub from mathlib.Data.Finset.Prod.Finset.Nonempty use fst, product, snd
 
-mod OrderDual where
-  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use bounded_order
-  pub from mathlib.Order.Lattice.OrderDual use distrib_lattice
+mod Prod where
+  pub from mathlib.Core.Core.Prod use map
+  pub from mathlib.Order.Basic.Prod use le_def
 
 pub mod Finset where
-  pub inf-sup {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃lα : DistribLattice α⦄
-      ⦃oα : BoundedOrder α⦄ ⦃dι : DecidableEq ι⦄ {κ : ι → Type ℓ₃} ⦃cκ : (a : ι) → Coded (κ a)⦄
-      (s : Finset ι) (t : (i : ι) → Finset (κ i)) (f : (i : ι) → κ i → α)
-      → inf s (λ i. sup (t i) (f i)) ≡ sup (pi s t) λ g. inf (attach s) λ i. f i.0 (g i.0 i.1)
-  inf-sup {α} {ι} {κ} s t f =
-      induction
-        {motive = λ s.
-          inf s (λ i. sup (t i) (f i)) ≡ sup (pi s t) λ g. inf (attach s) λ i. f i.0 (g i.0 i.1)}
-        (inf-empty ∙ sym (rw (pi-empty, sup-singleton) (inf-eq-top_of_IsEmpty _ _)))
-        (λ a u ha ih.
-          rw (inf-insert, ih, sup-inf-sup {α = α} {ι = κ a} {κ = (a' : ι) → (a' ∈ u) → κ a'})
-            (eq_of_forall_ge_iff λ c.
-              (λ h. sup-le_iff.1 λ g hg.
-                  rw (attach-insert u a, inf-insert, inf-image)
-                    (sup-le_iff.0 h (g a (mem-insert_self a u), λ j hj. g j (mem-insert_of_mem hj))
-                      (mem-product.1 (mem-pi.0 hg a (mem-insert_self a u),
-                        mem-pi.1 λ j hj. mem-pi.0 hg j (mem-insert_of_mem hj)))),
-                λ h. sup-le_iff.1 λ p hp. rw (eqn a u ha p) at (
-                  sup-le_iff.0 h (Pi.cons u a p.0 p.1) (
-                    mem-pi.1 λ j hj.
-                      by_em (a ≡ j)
-                        (λ e.
-                          subst (λ j. (hj : j ∈ insert a u) → Pi.cons u a p.0 p.1 j hj ∈ t j) e
-                            (λ hj. rw (Pi.cons_same u a p.0 p.1 hj) (mem-product.0 hp).0) hj)
-                        λ n. rw (Pi.cons-ne {δ = κ} n) (
-                          mem-pi.0 (mem-product.0 hp).1 j
-                            (mem_of_mem-insert_of_ne hj λ e. n (sym e))))))))
-        s
-    where
-      eqn : (a : ι) (u : Finset ι)
-          → a ∉ u
-          → (p : κ a × ((j : ι) → j ∈ u → κ j))
-          → inf (attach (insert a u)) (λ i. f i.0 (Pi.cons u a p.0 p.1 i.0 i.1))
-            ≡ ◌⊓◌ (f a p.0) (inf (attach u) λ i. f i.0 (p.1 i.0 i.1))
-      eqn a u ha p =
-          rw (attach-insert u a, inf-insert, inf-image, Pi.cons_same)
-            (ap (◌⊓◌ (f a p.0)) (
-              ap (inf (attach u)) (
-                fun_ext
-                  λ x. ap (f x.0) (Pi.cons-ne {δ = κ} λ e. ne_of_mem_of_not-mem x.1 ha (sym e)))))
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+      ⦃cγ : Coded γ⦄ where
+    -- See also `Finset.product-bi_union`.
+    pub sup-product_left :
+        ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ (s : Finset β) (t : Finset γ) (f : β × γ → α)
+        → sup (s ×ˢᶠ t) f ≡ sup s λ i. sup t λ i'. f (i, i')
+    sup-product_left s t f = eq_of_forall_ge_iff λ a. Iff.trans sup-le_iff (
+        Iff.trans (λ h b hb. sup-le_iff.1 λ c hc. h (b, c) (mem-product.1 (hb, hc)),
+            λ h p hp. sup-le_iff.0 (h p.0 (mem-product.0 hp).0) p.1 (mem-product.0 hp).1)
+          (Iff.symm sup-le_iff))
 
-  pub sup-inf {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃lα : DistribLattice α⦄
-      ⦃oα : BoundedOrder α⦄ ⦃dι : DecidableEq ι⦄ {κ : ι → Type ℓ₃} ⦃cκ : (a : ι) → Coded (κ a)⦄
-      (s : Finset ι) (t : (i : ι) → Finset (κ i)) (f : (i : ι) → κ i → α)
-      → sup s (λ i. inf (t i) (f i)) ≡ inf (pi s t) λ g. sup (attach s) λ i. f i.0 (g i.0 i.1)
-  unfolding inf sup OrderDual
-  sup-inf {α} ⦃lα⦄ ⦃oα⦄ s t f =
-      inf-sup ⦃lα = OrderDual.distrib_lattice α ⦃lα = lα⦄⦄
-        ⦃oα = OrderDual.bounded_order α ⦃leα = _⦄⦄ s t f
+    pub inf-product_left :
+        ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ (s : Finset β) (t : Finset γ) (f : β × γ → α)
+        → inf (s ×ˢᶠ t) f ≡ inf s λ i. inf t λ i'. f (i, i')
+    inf-product_left s t f = eq_of_forall_le_iff λ a. Iff.trans le-inf_iff (
+        Iff.trans (λ h b hb. le-inf_iff.1 λ c hc. h (b, c) (mem-product.1 (hb, hc)),
+            λ h p hp. le-inf_iff.0 (h p.0 (mem-product.0 hp).0) p.1 (mem-product.0 hp).1)
+          (Iff.symm le-inf_iff))
+
+    pub inf-product_right :
+        ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ (s : Finset β) (t : Finset γ) (f : β × γ → α)
+        → inf (s ×ˢᶠ t) f ≡ inf t λ i'. inf s λ i. f (i, i')
+    inf-product_right s t f = rw (inf-product_left s t f, inf_comm s t)
+
+    pub sup-product_right :
+        ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ (s : Finset β) (t : Finset γ) (f : β × γ → α)
+        → sup (s ×ˢᶠ t) f ≡ sup t λ i'. sup s λ i. f (i, i')
+    sup-product_right s t f = rw (sup-product_left s t f, sup_comm s t)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃}
+      ⦃cα : Coded α⦄ {β : Type ℓ₄} ⦃cβ : Coded β⦄ where
+    pub inf-prod_map :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ ⦃oα : OrderTop α⦄ ⦃oβ : OrderTop β⦄
+        {s : Finset ι} {t : Finset κ} (hs : Nonempty s) (ht : Nonempty t) (f : ι → α) (g : κ → β)
+        → inf (s ×ˢᶠ t) (Prod.map f g) ≡ (inf s f, inf t g)
+    inf-prod_map hs ht f g = eq_of_forall_le_iff λ i.
+        (λ h. obtain (Nonempty.unfold ht) λ b hb. obtain (Nonempty.unfold hs) λ a ha.
+            Prod.le_def.1
+              (le-inf_iff.1
+                  λ x hx. (Prod.le_def.0 (le-inf_iff.0 h (x, b) (mem-product.1 (hx, hb)))).0,
+                le-inf_iff.1
+                  λ y hy. (Prod.le_def.0 (le-inf_iff.0 h (a, y) (mem-product.1 (ha, hy)))).1),
+          λ h. le-inf_iff.1 λ p hp.
+            let h2 = Prod.le_def.0 h in
+            Prod.le_def.1 (le-inf_iff.0 h2.0 p.0 (mem-product.0 hp).0,
+              le-inf_iff.0 h2.1 p.1 (mem-product.0 hp).1))
+
+    pub sup-prod_map :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ ⦃oα : OrderBot α⦄ ⦃oβ : OrderBot β⦄
+        {s : Finset ι} {t : Finset κ} (hs : Nonempty s) (ht : Nonempty t) (f : ι → α) (g : κ → β)
+        → sup (s ×ˢᶠ t) (Prod.map f g) ≡ (sup s f, sup t g)
+    sup-prod_map hs ht f g = eq_of_forall_ge_iff λ i.
+        (λ h. obtain (Nonempty.unfold ht) λ b hb. obtain (Nonempty.unfold hs) λ a ha.
+            Prod.le_def.1
+              (sup-le_iff.1
+                  λ x hx. (Prod.le_def.0 (sup-le_iff.0 h (x, b) (mem-product.1 (hx, hb)))).0,
+                sup-le_iff.1
+                  λ y hy. (Prod.le_def.0 (sup-le_iff.0 h (a, y) (mem-product.1 (ha, hy)))).1),
+          λ h. sup-le_iff.1 λ p hp.
+            let h2 = Prod.le_def.0 h in
+            Prod.le_def.1 (sup-le_iff.0 h2.0 p.0 (mem-product.0 hp).0,
+              sup-le_iff.0 h2.1 p.1 (mem-product.0 hp).1))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃}
+      ⦃cκ : Coded κ⦄ ⦃lα : DistribLattice α⦄ where
+    pub inf-sup-inf : ⦃oα : OrderTop α⦄ (s : Finset ι) (t : Finset κ) (f : ι → α) (g : κ → α)
+        → inf s f ⊔ inf t g ≡ inf (s ×ˢᶠ t) λ i. f i.0 ⊔ g i.1
+    inf-sup-inf s t f g =
+        simp (inf-sup_distrib_right {α = α} {ι = ι}, inf-sup_distrib_left {α = α} {ι = κ},
+            inf-product_left)
+          refl
+
+    pub sup-inf-sup : ⦃oα : OrderBot α⦄ (s : Finset ι) (t : Finset κ) (f : ι → α) (g : κ → α)
+        → sup s f ⊓ sup t g ≡ sup (s ×ˢᶠ t) λ i. f i.0 ⊓ g i.1
+    sup-inf-sup s t f g =
+        simp (sup-inf_distrib_right {α = α} {ι = ι}, sup-inf_distrib_left {α = α} {ι = κ},
+            sup-product_left)
+          refl
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+      ⦃cγ : Coded γ⦄ where
+    pub sup'-product_left :
+        ⦃lα : SemilatticeSup α⦄ {s : Finset β} {t : Finset γ} (h : Nonempty (s ×ˢᶠ t))
+        (f : β × γ → α)
+        → sup' (s ×ˢᶠ t) h f ≡ sup' s (Nonempty.fst h) λ i. sup' t (Nonempty.snd h) λ i'. f (i, i')
+    sup'-product_left h f = eq_of_forall_ge_iff λ a. Iff.trans (sup'-le_iff _ _) (
+        Iff.trans (λ k b hb. (sup'-le_iff _ _).1 λ c hc. k (b, c) (mem-product.1 (hb, hc)),
+            λ k p hp. (sup'-le_iff _ _).0 (k p.0 (mem-product.0 hp).0) p.1 (mem-product.0 hp).1)
+          (Iff.symm (sup'-le_iff _ _)))
+
+    pub inf'-product_left :
+        ⦃lα : SemilatticeInf α⦄ {s : Finset β} {t : Finset γ} (h : Nonempty (s ×ˢᶠ t))
+        (f : β × γ → α)
+        → inf' (s ×ˢᶠ t) h f ≡ inf' s (Nonempty.fst h) λ i. inf' t (Nonempty.snd h) λ i'. f (i, i')
+    inf'-product_left h f = eq_of_forall_le_iff λ a. Iff.trans (le-inf'_iff _ _) (
+        Iff.trans (λ k b hb. (le-inf'_iff _ _).1 λ c hc. k (b, c) (mem-product.1 (hb, hc)),
+            λ k p hp. (le-inf'_iff _ _).0 (k p.0 (mem-product.0 hp).0) p.1 (mem-product.0 hp).1)
+          (Iff.symm (le-inf'_iff _ _)))
+
+    pub sup'-product_right :
+        ⦃lα : SemilatticeSup α⦄ {s : Finset β} {t : Finset γ} (h : Nonempty (s ×ˢᶠ t))
+        (f : β × γ → α)
+        → sup' (s ×ˢᶠ t) h f ≡ sup' t (Nonempty.snd h) λ i'. sup' s (Nonempty.fst h) λ i. f (i, i')
+    sup'-product_right h f = rw (sup'-product_left h f, sup'_comm)
+
+    pub inf'-product_right :
+        ⦃lα : SemilatticeInf α⦄ {s : Finset β} {t : Finset γ} (h : Nonempty (s ×ˢᶠ t))
+        (f : β × γ → α)
+        → inf' (s ×ˢᶠ t) h f ≡ inf' t (Nonempty.snd h) λ i'. inf' s (Nonempty.fst h) λ i. f (i, i')
+    inf'-product_right h f = rw (inf'-product_left h f, inf'_comm)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃}
+      ⦃cα : Coded α⦄ {β : Type ℓ₄} ⦃cβ : Coded β⦄ where
+    -- See also `Finset.sup'-prod_map`.
+    pub prod_mk-sup'-sup' :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {s : Finset ι} {t : Finset κ}
+        (hs : Nonempty s) (ht : Nonempty t) (f : ι → α) (g : κ → β)
+        → (sup' s hs f, sup' t ht g) ≡ sup' (s ×ˢᶠ t) (Nonempty.product hs ht) (Prod.map f g)
+    prod_mk-sup'-sup' hs ht f g = eq_of_forall_ge_iff λ i.
+        (λ h. (sup'-le_iff _ _).1 λ p hp.
+            let h2 = Prod.le_def.0 h in
+            Prod.le_def.1 ((sup'-le_iff _ _).0 h2.0 p.0 (mem-product.0 hp).0,
+              (sup'-le_iff _ _).0 h2.1 p.1 (mem-product.0 hp).1),
+          λ h. obtain (Nonempty.unfold ht) λ b hb. obtain (Nonempty.unfold hs) λ a ha.
+            Prod.le_def.1
+              ((sup'-le_iff _ _).1
+                  λ x hx. (Prod.le_def.0 ((sup'-le_iff _ _).0 h (x, b) (mem-product.1 (hx, hb)))).0,
+                (sup'-le_iff _ _).1 λ y hy.
+                  (Prod.le_def.0 ((sup'-le_iff _ _).0 h (a, y) (mem-product.1 (ha, hy)))).1))
+
+    -- See also `Finset.inf'-prod_map`.
+    pub prod_mk-inf'-inf' :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {s : Finset ι} {t : Finset κ}
+        (hs : Nonempty s) (ht : Nonempty t) (f : ι → α) (g : κ → β)
+        → (inf' s hs f, inf' t ht g) ≡ inf' (s ×ˢᶠ t) (Nonempty.product hs ht) (Prod.map f g)
+    prod_mk-inf'-inf' hs ht f g = eq_of_forall_le_iff λ i.
+        (λ h. (le-inf'_iff _ _).1 λ p hp.
+            let h2 = Prod.le_def.0 h in
+            Prod.le_def.1 ((le-inf'_iff _ _).0 h2.0 p.0 (mem-product.0 hp).0,
+              (le-inf'_iff _ _).0 h2.1 p.1 (mem-product.0 hp).1),
+          λ h. obtain (Nonempty.unfold ht) λ b hb. obtain (Nonempty.unfold hs) λ a ha.
+            Prod.le_def.1
+              ((le-inf'_iff _ _).1
+                  λ x hx. (Prod.le_def.0 ((le-inf'_iff _ _).0 h (x, b) (mem-product.1 (hx, hb)))).0,
+                (le-inf'_iff _ _).1 λ y hy.
+                  (Prod.le_def.0 ((le-inf'_iff _ _).0 h (a, y) (mem-product.1 (ha, hy)))).1))
+
+    -- See also `prod_mk-sup'-sup'`.
+    pub sup'-prod_map :
+        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {s : Finset ι} {t : Finset κ}
+        (hst : Nonempty (s ×ˢᶠ t)) (f : ι → α) (g : κ → β)
+        → sup' (s ×ˢᶠ t) hst (Prod.map f g)
+          ≡ (sup' s (Nonempty.fst hst) f, sup' t (Nonempty.snd hst) g)
+    sup'-prod_map hst f g = sym (prod_mk-sup'-sup' (Nonempty.fst hst) (Nonempty.snd hst) f g)
+
+    -- See also `prod_mk-inf'-inf'`.
+    pub inf'-prod_map :
+        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {s : Finset ι} {t : Finset κ}
+        (hst : Nonempty (s ×ˢᶠ t)) (f : ι → α) (g : κ → β)
+        → inf' (s ×ˢᶠ t) hst (Prod.map f g)
+          ≡ (inf' s (Nonempty.fst hst) f, inf' t (Nonempty.snd hst) g)
+    inf'-prod_map hst f g = sym (prod_mk-inf'-inf' (Nonempty.fst hst) (Nonempty.snd hst) f g)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃}
+      ⦃cκ : Coded κ⦄ ⦃lα : DistribLattice α⦄ {s : Finset ι} {t : Finset κ} (hs : Nonempty s)
+      (ht : Nonempty t) (f : ι → α) (g : κ → α) where
+    pub sup'-inf-sup' :
+        sup' s hs f ⊓ sup' t ht g ≡ sup' (s ×ˢᶠ t) (Nonempty.product hs ht) λ i. f i.0 ⊓ g i.1
+    sup'-inf-sup' =
+        simp (sup'-inf_distrib_right {α = α} {ι = ι}, sup'-inf_distrib_left {α = α} {ι = κ},
+            sup'-product_left)
+          refl
+
+    pub inf'-sup-inf' :
+        inf' s hs f ⊔ inf' t ht g ≡ inf' (s ×ˢᶠ t) (Nonempty.product hs ht) λ i. f i.0 ⊔ g i.1
+    inf'-sup-inf' =
+        simp (inf'-sup_distrib_right {α = α} {ι = ι}, inf'-sup_distrib_left {α = α} {ι = κ},
+            inf'-product_left)
+          refl
+
+-- ── rulesets
+pub ruleset simps = (Finset.inf-prod_map, Finset.sup-prod_map)

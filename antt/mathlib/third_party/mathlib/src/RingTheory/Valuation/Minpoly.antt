@@ -1,93 +1,43 @@
--- Copyright (c) 2024 María Inés de Frutos-Fernández, Filippo A. E. Nuccio. All rights reserved.
+-- Copyright (c) 2018 Robert Y. Lewis. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: María Inés de Frutos-Fernández, Filippo A. E. Nuccio
+-- Authors: Robert Y. Lewis, Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # Minimal polynomials.
---
--- We prove some results about valuations of zero coefficients of minimal polynomials.
---
--- Let `K` be a field with a valuation `v` and let `L` be a field extension of `K`.
---
--- ## Main statements
---
--- * `Valuation.coeff-zero-minpoly` : for `x ∈ K` the valuation of the zeroth coefficient of the
---   minimal polynomial of `algebra_map K L x` over `K` is equal to the valuation of `x`.
--- * `Valuation.pow-coeff-zero-ne-zero_of_IsUnit` : for any unit `x` in `L`, we prove that a certain
---   power of the valuation of zeroth coefficient of the minimal polynomial of `x` over `K` is
---   nonzero. This lemma is helpful for defining the valuation on `L` inducing `v`.
+-- # `multiplicity` of a prime in an integral domain as an additive valuation
 
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
-use mathlib.Algebra.Polynomial.Basic as AlgebraPolynomial
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Core.Data.Nat.Div.Lemmas.Nat
-from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-nat_degree-pos
-from mathlib.FieldTheory.Minpoly.Field use minpoly-coeff-zero-ne-zero, minpoly-eq-X-sub-C
-from mathlib.FieldTheory.Minpoly.Finite use minpoly-nat_degree-le
-from mathlib.Instances.Parts.Ring use domains, groups_with_zero, linear_ordered_monoids, rings
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, Algebra, Algebra-to_module, CommRing-to_comm_semiring,
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-no_zero_divisors, GroupWithZero-to_nontrivial, IsUnit,
-    LinearOrderedCommGroupWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroOneClass-to_mul_zero_class, Nat-has_div, Ring-to_add_comm_group, RingHom-fun_like-coe,
-    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    algebra_map, pow-eq-zero_iff, zero-sub
-from mathlib.Prelude.Base use Coded, 𝟘, ◌/◌, ◌^◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Finsupp-fun_like-coe, Nat-preorder, ne_of_lt
-from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-of_finite
-use mathlib.RingTheory.Algebraic.Integral.IsAlgebraic
-from mathlib.RingTheory.Valuation.Basic use Valuation, Valuation-fun_like-coe
-from std.Logic use ◌≢◌
+from mathlib.Algebra.Group.Monoid use CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_one
+from mathlib.Algebra.GroupWithZero.Defs use
+    CommMonoidWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroOneClass-to_mul_zero_class
+from mathlib.Algebra.Prime.Defs use Prime
+use mathlib.Algebra.Prime.Defs.Prime
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid_with_zero, IsDomain
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Instances.Parts.Data use extended_naturals, rings
+from mathlib.Prelude.Base use Coded, in_eq, refl, ◌≡◌, ⟦◌⟧
+from mathlib.RingTheory.Multiplicity use
+    emultiplicity, emultiplicity-mul, emultiplicity-zero_right, emultiplicity_of_one_right,
+    min-le-emultiplicity-add
+from mathlib.RingTheory.Valuation.Basic use AddValuation, AddValuation-fun_like-coe
+use mathlib.RingTheory.Valuation.Basic.AddValuation
 
-mod Algebra where
-  pub mod IsAlgebraic where
-    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use is_algebraic
-    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use of_finite
+-- `multiplicity` of a prime in an integral domain as an additive valuation to `ℕ∞`.
+unfoldable pub multiplicity_add_valuation {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {p : R} (hp : Prime p)
+    → AddValuation R ℕ∞
+multiplicity_add_valuation {p} hp =
+    AddValuation.of (emultiplicity p) (in_eq (emultiplicity-zero_right p))
+      (in_eq (emultiplicity_of_one_right (Prime.not-IsUnit hp))) (λ x x'. min-le-emultiplicity-add)
+      λ x x'. in_eq (emultiplicity-mul hp)
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      coeff, coeff-C-zero, coeff-X-zero, coeff-sub
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-
-pub mod Valuation where
-  pub from mathlib.RingTheory.Valuation.Basic.Valuation use map-neg, zero_iff
-
-pub mod Valuation where
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ (v : Valuation K Γ₀) where
-    -- For `x ∈ K` the valuation of the zeroth coefficient of the minimal polynomial
-    -- of `algebra_map K L x` over `K` is equal to the valuation of `x`.
-    pub coeff-zero-minpoly {μ} :
-        (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ (x : K)
-        → ⟦ v ⟧ (⟦ Polynomial.coeff (minpoly K (⟦ algebra_map K L ⟧ x)) ⟧ 0) ≡ ⟦ v ⟧ x
-    coeff-zero-minpoly L x = rw (minpoly-eq-X-sub-C L x,
-        Polynomial.coeff-sub AlgebraPolynomial.𝐗 (AlgebraPolynomial.𝐂◌ x) 0,
-        Polynomial.coeff-X-zero {R = K}, Polynomial.coeff-C-zero, zero-sub {G = K} x, map-neg v x)
-
-    -- For any unit `x` in `L`, we prove that a certain power of the valuation of zeroth coefficient
-    -- of the minimal polynomial of `x` over `K` is nonzero. This lemma is helpful for defining the
-    -- valuation on `L` inducing `v`.
-    pub pow-coeff-zero-ne-zero_of_IsUnit {μ} :
-        {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
-        ⦃fdKL : FiniteDimensional K L⦄ (x : L) (hx : IsUnit x)
-        → ⟦ v ⟧ (⟦ Polynomial.coeff (minpoly K x) ⟧ 0)
-            ^ (finrank K L / Polynomial.nat_degree (minpoly K x))
-          ≢ 𝟘
-    pow-coeff-zero-ne-zero_of_IsUnit {L} x hx =
-        let h_alg = Algebra.IsAlgebraic.of_finite K L in
-        let hx₀ = IsAlgebraic.is_integral (Algebra.IsAlgebraic.is_algebraic ⦃i = h_alg⦄ x) in
-        let hdeg = Nat.div-pos (minpoly-nat_degree-le {A = K} x) (minpoly-nat_degree-pos hx₀) in
-        simp (pow-eq-zero_iff {M₀ = Γ₀} {a = _} (Ne.symm (ne_of_lt hdeg)),
-            zero_iff {K = K} {Γ₀ = Γ₀} _)
-          (minpoly-coeff-zero-ne-zero hx₀ (IsUnit.ne-zero hx))
+pub multiplicity-AddValuation_apply {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {p : R} {hp : Prime p} {r : R}
+    → ⟦ multiplicity_add_valuation hp ⟧ r ≡ emultiplicity p r
+unfolding AddValuation AddValuation.of DFunLike.coe multiplicity_add_valuation
+multiplicity-AddValuation_apply = refl
 
 -- ── rulesets
-pub ruleset simps = (Valuation.coeff-zero-minpoly)
+pub ruleset simps = (multiplicity-AddValuation_apply)

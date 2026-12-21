@@ -2,280 +2,173 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- What the generated codes of records and data types are made of.
-from Prim.Native.Nat use ℕ
-from mathlib.Base.Codes use U, branches, branches_inj
-from mathlib.Base.Exact.Explicit use El-coded', U-mk, Π_coded', Σ_coded'
-from mathlib.Base.Prop use El, El-prop, Ω
-pub from mathlib.Base.Prop use Prf, prf
-from mathlib.Base.Sets.Iter use Coded, V⁰-out, lift⁰, lift⁰_inj
-pub from mathlib.Base.Sets.Iter use V⁰, by_paths
-from mathlib.Base.Sets.Pair use
-    Apart, pair, pair-fst, pair-snd, tagged, tagged_apart, tagged_inj, ∅⁰
-from std.Path use Path, PathP, subst, sym, ◌∙◌, ◌≡◌
-pub mod Coded where
-  pub from mathlib.Base.Sets.Iter.Coded use set, to_path
-pub mod Prf where
-  pub from mathlib.Base.Prop.Prf use map, prop, rec
+-- Every set merely has a code, by `ac` and `lem`. So a theorem over `⦃Coded α⦄` covers all sets.
+-- Let each tree name an element of α that none of its children names, if there is one.
+-- Choose an iterative set as the name of each element that has such a name. The set of these names
+-- names one of those elements again, as one of its children does. So every element has a name.
+from Prim.Axiom use ac, lem
+from mathlib.Base.Codes use Bool-coded, U, of_inj, of_prop, Σ_coded, ⟨◌⟩
+from mathlib.Base.Logic use ∀ᵖ, ⊥ᵖ, ◌→ᵖ◌, ◌∨ᵖ◌
+from mathlib.Base.Prop use El, El-prop, Prf, prf, Ω, Ω_set, ⟪◌⟫
+from mathlib.Base.Sets.Iter use Coded, V⁰, V⁰-set, V∞, by_paths, lift⁰, lift⁰_inj, sup, sup⁰
+from mathlib.Base.Std.Subtype use Subtype
+from mathlib.Base.Steps use out_all, out_false, out_or
+from std.Bool use Bool, false, true
+from std.Equiv use comp_equiv, equiv_to_iso, id_equiv, inv_equiv, ◌≃◌
+from std.HLevel use prop→set, Π_prop, Σ_prop_path, Σ_set, →_prop, →_set
+from std.Logic use dite, ∥∥₁_elim, ∥∥₁_map, ⊎_elim
+use std.Logic.Dec
+from std.Path use ap, fst_path, refl, sym, ◌∙◌, ◌≡◌
+mod Bool where
+  pub from mathlib.Base.Codes.Bool use coded
+mod Coded where
+  pub from mathlib.Base.Sets.Iter.Coded use to_path
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use map, prop, rec, trunc
 
-pub ind_nil {τ} : V⁰ {τ}
-ind_nil = ∅⁰
+-- An element outside `S`, unless all are in it.
+abbrev Fresh {ℓ} : {α : Type ℓ} → (α → Ω) → Type ℓ
+Fresh {α} S = (d : α) × (El (S d) → (a : α) → El (S a))
 
-pub ind_pair {τ} : V⁰ {τ} → V⁰ {τ} → V⁰ {τ}
-ind_pair x y = pair x y
+Fresh-set {ℓ} : {α : Type ℓ} → IsSet α → (S : α → Ω) → IsSet (Fresh S)
+Fresh-set s S = Σ_set s λ d. prop→set (→_prop (Π_prop λ a. El-prop (S a)))
 
-pub ind_fst {τ} : {x y x' y' : V⁰ {τ}} → ind_pair x y ≡ ind_pair x' y' → x ≡ x'
-unfolding ind_pair
-ind_fst p = pair-fst p
+fresh_exists {ℓ} : {α : Type ℓ} → α → (S : α → Ω) → ∥ Fresh S ∥₁
+fresh_exists {α} a₀ S =
+    dite (lem ∥ ((d : α) × ¬ El (S d)) ∥₁ squash₁) (λ h. ∥∥₁_map h λ u. (u.0, λ k. absurd (u.1 k)))
+      λ n. ∣ (a₀, λ _ a. (Dec.not-not (lem (El (S a)) (El-prop (S a)))).0 λ k. n ∣ (a, k) ∣₁) ∣₁
 
-pub ind_snd {τ} : {x y x' y' : V⁰ {τ}} → ind_pair x y ≡ ind_pair x' y' → y ≡ y'
-unfolding ind_pair
-ind_snd p = pair-snd p
+mod _ {ℓ} {α : Type ℓ} (fresh : (S : α → Ω) → Fresh S) where
+  name : V∞ {ℓ} → α
+  name (sup A f) = (fresh λ a. ⟪ ((i : A) × (name (f i) ≡ a)) ⟫).0
 
-pub ind_tag {τ} : ℕ → V⁰ {τ} → V⁰ {τ}
-ind_tag n x = tagged n x
+  abbrev NameOf : α → Type (ℓ + 1)
+  NameOf a = (x : V⁰ {ℓ}) × (name x.raw ≡ a)
 
-pub ind_untag {τ} : {n : ℕ} {x y : V⁰ {τ}} → ind_tag n x ≡ ind_tag n y → x ≡ y
-unfolding ind_tag
-ind_untag p = tagged_inj p
+  abbrev Named : Type ℓ
+  Named = (a : α) × Prf (NameOf a)
 
--- at two numerals that differ, the last argument is `tt`
-pub ind_apart {τ κ} :
-    {A : Type κ} {m n : ℕ} {x y : V⁰ {τ}} → ind_tag m x ≡ ind_tag n y → Apart m n → A
-unfolding ind_tag
-ind_apart p a = absurd (tagged_apart p a)
+  mod _ (pick : (u : Named) → NameOf u.0) where
+    abbrev Named-coded : Coded Named
+    Named-coded =
+        by_paths (λ u. (pick u).0)
+          λ u v p.
+            Σ_prop_path (λ _. Prf.prop) (sym (pick u).1 ∙ ap (λ x. name x.raw) p ∙ (pick v).1)
 
--- a field that is data
-pub ind_field {ℓ τ} : (A : Type ℓ) → Coded A → A → V⁰ {ℓ ⊔ τ}
-ind_field A c x = lift⁰ {ℓ, τ} (c.code x)
+    all_named : (a : α) → Prf (NameOf a)
+    unfolding name
+    all_named a =
+        let x = sup⁰ Named Named-coded in
+        let u : Named = (name x.raw, prf (x, refl)) in
+        Prf.map (λ w. ((pick w.0).0, w.1))
+          ((fresh λ b. ⟪ ((v : Named) × (name (pick v).0.raw ≡ b)) ⟫).1 (prf (u, (pick u).1)) a)
 
-pub ind_field_path {ℓ τ} : (A : 𝕀 → Type ℓ) (c : (i : 𝕀) → Coded (A i)) (x : A 0) (y : A 1)
-    → ind_field {ℓ, τ} (A 0) (c 0) x ≡ ind_field {ℓ, τ} (A 1) (c 1) y
-    → PathP A x y
-unfolding ind_field
-ind_field_path A c x y p =
-    let moved : (c 0).code x ≡ (c 1).code (coe 0 1 (k. A k) x) =
-      λ i. (c i).code (coe 0 i (k. A k) x) in
-    let e : coe 0 1 (k. A k) x ≡ y = Coded.to_path (c 1) _ _ (sym moved ∙ lift⁰_inj {ℓ, τ} _ _ p) in
-    λ i. hcom 0 1 (coe 0 i (k. A k) x) [ i = 0 ↦ _. x | i = 1 ↦ k. e k ]
+    coded_of_pick : Coded α
+    coded_of_pick = of_inj (λ a. (a, all_named a)) (λ a b p. fst_path p) ⦃c = Named-coded⦄
 
--- a field that is a proof: any proof at the far end is equal to this one
-pub ind_law {ℓ} : (L : 𝕀 → Type ℓ) → L 0 → (i : 𝕀) → L i [ ]
-ind_law L x = λ i. coe 0 i (k. L k) x
+  coded_of_fresh : IsSet α → ∥ Coded α ∥₁
+  coded_of_fresh s =
+      ∥∥₁_map
+        (ac Named (Σ_set s λ _. prop→set Prf.prop) (λ u. NameOf u.0)
+          (λ u. Σ_set V⁰-set λ x. prop→set (s _ u.0)) λ u. Prf.trunc u.1)
+        coded_of_pick
 
--- a path in the total space of a family, over a given line of indices
-pub ind_refit {ι ℓ} :
-    (I : Type ι) (c : Coded I) (F : I → Type ℓ) (l : 𝕀 → I) (x : F (l 0)) (y : F (l 1))
-    → Path ((w : I) × F w) (l 0, x) (l 1, y)
-    → PathP (λ i. F (l i)) x y
-ind_refit I c F l x y e =
-    subst {A = Path I (l 0) (l 1)} (λ q. PathP (λ k. F (q k)) x y)
-      (Coded.set c (l 0) (l 1) (λ k. (e k).0) λ k. l k) λ k. (e k).1
+pub coded_of_set {ℓ} : {α : Type ℓ} → IsSet α → ∥ Coded α ∥₁
+coded_of_set {α} s =
+    dite (lem ∥ α ∥₁ squash₁)
+      (λ h. ∥∥₁_elim h squash₁ λ a₀.
+        ∥∥₁_elim (ac (α → Ω) (→_set Ω_set) Fresh (Fresh-set s) (fresh_exists a₀)) squash₁
+          λ fresh. coded_of_fresh fresh s)
+      λ n. ∣ of_prop (λ a _. absurd (n ∣ a ∣₁)) ∣₁
 
--- a recursive field that is a function
-pub ind_branches {κ (τ ≥ κ)} : (B : Type κ) → Coded B → (B → V⁰ {τ}) → V⁰ {τ}
-ind_branches B c g = branches {κ, τ} c g
+-- A proposition that doesn't name the code holds of any set: `for_set s hP λ c. theorem ⦃c = c⦄`.
+pub for_set {ℓ κ} : {α : Type ℓ} {P : Type κ} → IsSet α → IsProp P → (Coded α → P) → P
+for_set s hP = ∥∥₁_elim (coded_of_set s) hP
 
-pub ind_branches_path {κ (τ ≥ κ)} :
-    (C : 𝕀 → Type κ) (c : (t : 𝕀) → Coded (C t)) {g : C 0 → V⁰ {τ}} {h : C 1 → V⁰ {τ}}
-    → ind_branches {κ, τ} (C 0) (c 0) g ≡ ind_branches {κ, τ} (C 1) (c 1) h
-    → (x : (t : 𝕀) → C t) → g (x 0) ≡ h (x 1)
-unfolding ind_branches
-ind_branches_path C c {g} {h} p x =
-    let back : branches {κ, τ} (c 0) (λ z. h (coe 0 1 (k. C k) z)) ≡ branches {κ, τ} (c 1) h =
-      λ t. branches {κ, τ} (c t) λ z. h (coe t 1 (k. C k) z) in
-    let last : h (coe 0 1 (k. C k) (x 0)) ≡ h (x 1) = λ t. h (coe t 1 (k. C k) (x t)) in
-    branches_inj {κ, τ} (c 0) g (λ z. h (coe 0 1 (k. C k) z)) (p ∙ sym back) (x 0) ∙ last
+-- The same for a family of sets over a set.
+pub coded_of_sets {ℓ κ} :
+    {α : Type ℓ} {β : α → Type κ} → IsSet α → ((x : α) → IsSet (β x)) → ∥ ((x : α) → Coded (β x)) ∥₁
+coded_of_sets {α} {β} s t =
+    ∥∥₁_map
+      (ac α s (λ x. (code : β x → V⁰ {κ}) × ((a b : β x) → code a ≡ code b → a ≡ b))
+        (λ x. Σ_set (→_set V⁰-set) λ _. prop→set (Π_prop λ a. Π_prop λ b. →_prop (t x a b)))
+        λ x. ∥∥₁_map (coded_of_set (t x)) λ c. (c.code, Coded.to_path c))
+      λ f x. by_paths (f x).0 (f x).1
 
-pub ind_fun_path {κ ℓ} :
-    (C : 𝕀 → Type κ) (D : (t : 𝕀) → C t → Type ℓ) (f : (x : C 0) → D 0 x) (g : (x : C 1) → D 1 x)
-    → ((x : (t : 𝕀) → C t) → PathP (λ t. D t (x t)) (f (x 0)) (g (x 1)))
-    → PathP (λ t. (x : C t) → D t x) f g
-ind_fun_path C D f g h = λ t z. h (λ s. coe t s (k. C k) z) t
+pub for_sets {ℓ κ μ} : {α : Type ℓ} {β : α → Type κ} {P : Type μ}
+    → IsSet α
+    → ((x : α) → IsSet (β x))
+    → IsProp P
+    → (((x : α) → Coded (β x)) → P)
+    → P
+for_sets s t hP = ∥∥₁_elim (coded_of_sets s t) hP
 
--- ── for an `inj` that computes: the same steps on equations that are proofs
-pub same_fst {τ} : (x y x' y' : V⁰ {τ}) → Prf (ind_pair x y ≡ ind_pair x' y') → Prf (x ≡ x')
-same_fst x y x' y' p = prf (ind_fst (V⁰-out p))
+-- Sets that merely have a code, for the laws of finite sets. These codes need no choice.
+abbrev pub IsSetᵖ {ℓ} : Type ℓ → Ω
+IsSetᵖ β = ⟪ Coded β ⟫
 
-pub same_snd {τ} : (x y x' y' : V⁰ {τ}) → Prf (ind_pair x y ≡ ind_pair x' y') → Prf (y ≡ y')
-same_snd x y x' y' p = prf (ind_snd (V⁰-out p))
+pub set_of_equiv {ℓ} : {β : Type ℓ} {γ : Type 0} ⦃cγ : Coded γ⦄ (e : β ≃ γ) → El (IsSetᵖ β)
+set_of_equiv {β} ⦃cγ⦄ e = prf (
+    by_paths (λ a. lift⁰ {0, ℓ} (cγ.code (e.0 a)))
+      λ a b p. back a b (Coded.to_path cγ _ _ (lift⁰_inj {0, ℓ} _ _ p)))
+  where
+    back : (a b : β) → e.0 a ≡ e.0 b → a ≡ b
+    back a b t = sym ((equiv_to_iso e).linv a) ∙ ap (equiv_to_iso e).inv t ∙ (equiv_to_iso e).linv b
 
-pub same_untag {τ} : (n : ℕ) (x y : V⁰ {τ}) → Prf (ind_tag n x ≡ ind_tag n y) → Prf (x ≡ y)
-same_untag n x y p = prf (ind_untag (V⁰-out p))
+pub set_of_sub {ℓ} :
+    {α : Type ℓ} {p q : α → Ω} (h : El (∀ᵖ λ (a : α). q a →ᵖ p a)) (s : El (IsSetᵖ (Subtype p)))
+    → El (IsSetᵖ (Subtype q))
+set_of_sub {α} {p} {q} h s =
+    Prf.map (λ c. of_inj up (λ x y t. Σ_prop_path (λ a. El-prop (q a)) (fst_path t)) ⦃c = c⦄) s
+  where
+    up : Subtype q → Subtype p
+    up x = (x.0, out_all (out_all h x.0) x.1)
 
-pub same_apart {τ κ} :
-    (A : Type κ) (m n : ℕ) (x y : V⁰ {τ}) → Prf (ind_tag m x ≡ ind_tag n y) → Apart m n → A
-same_apart A m n x y p a = ind_apart (V⁰-out p) a
+mod _ {ℓ} {α : Type ℓ} (p q : α → Ω) where
+  abbrev Side : Bool → Type ℓ
+  Side true = Subtype p
+  Side false = Subtype q
 
-pub same_unfield {ℓ τ} : (A : Type ℓ) (c : Coded A) (x y : A)
-    → Prf (ind_field {ℓ, τ} A c x ≡ ind_field {ℓ, τ} A c y)
-    → Prf (c.code x ≡ c.code y)
-unfolding ind_field
-same_unfield A c x y p = prf (lift⁰_inj {ℓ, τ} _ _ (V⁰-out p))
+  abbrev side : (x : Subtype λ a. p a ∨ᵖ q a) → Dec (El (p x.0)) → (b : Bool) × Side b
+  side x (yes m) = (true, (x.0, m))
+  side x (no n) =
+      (false, (x.0, ∥∥₁_elim (out_or x.1) (El-prop (q x.0)) (⊎_elim (λ m. absurd (n m)) λ k. k)))
 
-abbrev pub same_field {ℓ τ} : (A : Type ℓ) (c : Coded A) (x y : A)
-    → Prf (ind_field {ℓ, τ} A c x ≡ ind_field {ℓ, τ} A c y)
-    → Id A x y
-same_field A c x y p = c.inj x y (same_unfield {ℓ, τ} A c x y p)
+  abbrev point : (b : Bool) → Side b → α
+  point true y = y.0
+  point false y = y.0
 
--- A record R through the nested Σ-type S of its fields. The argument h is `λ _. Id.refl`.
-abbrev pub same_retract {ℓ τ} :
-    (R : Type (ℓ ⊔ τ)) (S : Type ℓ) (c : Coded S) (to : R → S) (from : S → R)
-    (h : (s : R) → Id R (from (to s)) s)
-    → Coded R
-same_retract R S c to from h = record {
-  code = λ s. ind_field {ℓ, τ} S c (to s);
-  inj = λ s t p.
-      J R (from (to s)) (λ s' _. Id R s' t)
-        (J R (from (to t)) (λ t' _. Id R (from (to s)) t')
-          (J S (to s) (λ w _. Id R (from (to s)) (from w)) Id.refl (to t)
-            (same_field {ℓ, τ} S c (to s) (to t) p))
-          t (h t))
-        s (h s);
-}
+  point-side :
+      (x : Subtype λ a. p a ∨ᵖ q a) (d : Dec (El (p x.0))) → point (side x d).0 (side x d).1 ≡ x.0
+  point-side x (yes m) = refl
+  point-side x (no n) = refl
 
-abbrev pub same_refl {ℓ} : (A : Type ℓ) (a : A) → Id A a a
-same_refl A a = Id.refl
+  Side-coded : Coded (Subtype p) → Coded (Subtype q) → (b : Bool) → Coded (Side b)
+  Side-coded c d true = c
+  Side-coded c d false = d
 
--- a type of proofs; h is `λ a _. same_refl L a`
-abbrev pub same_law {ℓ} : (L : Type ℓ) (h : (a b : L) → Id L a b) → Coded L
-same_law L h = record { code = λ _. ind_nil; inj = λ a b _. h a b }
+  union_coded : Coded (Subtype p) → Coded (Subtype q) → Coded (Subtype λ a. p a ∨ᵖ q a)
+  union_coded c d =
+      of_inj (λ x. side x (lem (El (p x.0)) (El-prop (p x.0))))
+        (λ x y t.
+          Σ_prop_path (λ a. El-prop (p a ∨ᵖ q a))
+            (sym (point-side x _) ∙ ap (λ z. point z.0 z.1) t ∙ point-side y _))
+        ⦃c = Σ_coded ⦃a = Bool.coded⦄ ⦃b = Side-coded c d⦄⦄
 
-abbrev pub same_along {ι ℓ} : (I : Type ι) (F : I → Type ℓ) (i j : I) → Id I i j → F i → F j
-same_along I F i j k x = J I i (λ j _. F j) x j k
+pub set_of_union {ℓ} :
+    {α : Type ℓ} {p q : α → Ω} (s : El (IsSetᵖ (Subtype p))) (t : El (IsSetᵖ (Subtype q)))
+    → El (IsSetᵖ (Subtype λ a. p a ∨ᵖ q a))
+set_of_union {p} {q} s t = Prf.rec (El-prop _) (λ c. Prf.map (union_coded p q c) t) s
 
-abbrev pub same_there {ι ℓ} : (I : Type ι) (F : I → Type ℓ) (i j : I) (k : Id I i j) (z : F j)
-    → Id (F j) (same_along I F i j k (tr I i F j k z)) z
-same_there I F i j k =
-    J I i (λ j k. (z : F j) → Id (F j) (same_along I F i j k (tr I i F j k z)) z) (λ z. Id.refl) j k
+pub set_of_empty {ℓ} : (α : Type ℓ) → El (IsSetᵖ (Subtype λ (_ : α). ⊥ᵖ))
+set_of_empty α = prf (of_prop λ x _. absurd (out_false x.1))
 
-pub same_index {ι ℓ} : (I : Type ι) (c : Coded I) (F : I → Type ℓ) (u w : (i : I) × F i)
-    → Id ((i : I) × F i) u w
-    → Prf (c.code u.0 ≡ c.code w.0)
-same_index I c F u w e =
-    J ((i : I) × F i) u (λ w _. Prf (c.code u.0 ≡ c.code w.0)) (prf λ _. c.code u.0) w e
+-- Such a set is a coded type, for a proposition.
+pub with_code {ℓ} :
+    {β : Type ℓ} {r : Ω} (s : El (IsSetᵖ β))
+    (k : El (∀ᵖ λ (γ : U {ℓ}). ∀ᵖ λ (_ : γ.carrier ≃ β). r))
+    → El r
+with_code {β} s k = Prf.rec (El-prop _) (λ c. out_all (out_all k (⟨◌⟩ β ⦃c = c⦄)) (id_equiv β)) s
 
--- from the total space to a fiber: it computes where the index's code does
-abbrev pub same_refit {ι ℓ} : (I : Type ι) (c : Coded I) (F : I → Type ℓ) (i : I) (x y : F i)
-    → Id ((i : I) × F i) (i, x) (i, y)
-    → Id (F i) x y
-same_refit I c F i x y e =
-    let k : Id I i i = c.inj i i (same_index I c F (i, x) (i, y) e) in
-    let x₀ : F i = tr I i F i k x in
-    J (F i) (same_along I F i i k x₀) (λ a _. Id (F i) a y)
-      (J ((i : I) × F i) (i, x)
-        (λ w e.
-          Id (F w.0) (same_along I F i w.0 (c.inj i w.0 (same_index I c F (i, x) w e)) x₀) w.1)
-        (same_there I F i i k x) (i, y) e)
-      x (same_there I F i i k x)
-
--- the fields of a record as one member of U
-abbrev pub Σᵁ {ℓ κ} : (A : U {ℓ}) → (A.carrier → U {κ}) → U {ℓ ⊔ κ}
-Σᵁ A B =
-    U-mk ((x : A.carrier) × (B x).carrier)
-      (Σ_coded' A.carrier (λ x. (B x).carrier) A.coded λ x. (B x).coded)
-
-abbrev pub Πᵁ {ℓ κ} : (A : U {ℓ}) → (A.carrier → U {κ}) → U {ℓ ⊔ κ}
-Πᵁ A B =
-    U-mk ((x : A.carrier) → (B x).carrier)
-      (Π_coded' A.carrier (λ x. (B x).carrier) A.coded λ x. (B x).coded)
-
-abbrev pub Elᵁ : Ω → U {0}
-Elᵁ p = U-mk (El p) (El-coded' p)
-
--- a record of proofs; h is `λ a _. same_refl L a`
-abbrev pub Lawᵁ {ℓ} : (L : Type ℓ) (h : (a b : L) → Id L a b) → U {ℓ}
-Lawᵁ L h = U-mk L (same_law L h)
-
-pub mod Prf where
-  -- the constructors and the induction of a predicate that is the truth of a family
-  pub bind {ℓ κ} : {P : Type ℓ} {Q : Type κ} → (P → Prf Q) → Prf P → Prf Q
-  bind f h = rec prop f h
-
-  pub ind {ℓ} : {P : Type ℓ} {q : Ω} → (P → El q) → Prf P → El q
-  ind {q} f h = rec (El-prop q) f h
-
--- ── the same steps with their arguments left to be found, for codes that are written by clauses
-abbrev pub leaf {ℓ (τ ≥ ℓ)} : {A : Type ℓ} ⦃c : Coded A⦄ → A → V⁰ {τ}
-leaf {A} ⦃c⦄ x = ind_field {ℓ, τ} A c x
-
-abbrev pub leaf_inj {ℓ (τ ≥ ℓ)} : {A : Type ℓ} {c : Coded A} {x y : A}
-    → Prf (leaf {ℓ, τ} ⦃c = c⦄ x ≡ leaf {ℓ, τ} ⦃c = c⦄ y)
-    → Id A x y
-leaf_inj {A} {c} {x} {y} p = same_field {ℓ, τ} A c x y p
-
-pub untag {τ} : {n : ℕ} {x y : V⁰ {τ}} → Prf (ind_tag n x ≡ ind_tag n y) → Prf (x ≡ y)
-untag p = same_untag _ _ _ p
-
-pub first_of {τ} : {x y x' y' : V⁰ {τ}} → Prf (ind_pair x y ≡ ind_pair x' y') → Prf (x ≡ x')
-first_of p = same_fst _ _ _ _ p
-
-pub rest_of {τ} : {x y x' y' : V⁰ {τ}} → Prf (ind_pair x y ≡ ind_pair x' y') → Prf (y ≡ y')
-rest_of p = same_snd _ _ _ _ p
-
--- at two numerals that differ, the last argument is `tt`
-pub tags_apart {τ κ} :
-    {A : Type κ} {m n : ℕ} {x y : V⁰ {τ}} → Prf (ind_tag m x ≡ ind_tag n y) → Apart m n → A
-tags_apart p a = same_apart _ _ _ _ _ p a
-
-pub mod Id where
-  abbrev pub cong {ℓ₁ κ} :
-      {A₁ : Type ℓ₁} {B : Type κ} (f : A₁ → B) {a₁ b₁ : A₁} → Id A₁ a₁ b₁ → Id B (f a₁) (f b₁)
-  cong {A₁} {B} f {a₁} {b₁} e₁ = J A₁ a₁ (λ x _. Id B (f a₁) (f x)) Id.refl b₁ e₁
-
-  abbrev pub cong₂ {ℓ₁ ℓ₂ κ} :
-      {A₁ : Type ℓ₁} {A₂ : Type ℓ₂} {B : Type κ} (f : A₁ → A₂ → B) {a₁ b₁ : A₁} {a₂ b₂ : A₂}
-      → Id A₁ a₁ b₁
-      → Id A₂ a₂ b₂
-      → Id B (f a₁ a₂) (f b₁ b₂)
-  cong₂ {A₁} {B} f {a₁} {b₁} {a₂} {b₂} e₁ e₂ =
-      J A₁ a₁ (λ x _. Id B (f a₁ a₂) (f x b₂)) (cong (f a₁) e₂) b₁ e₁
-
-  abbrev pub cong₃ {ℓ₁ ℓ₂ ℓ₃ κ} :
-      {A₁ : Type ℓ₁} {A₂ : Type ℓ₂} {A₃ : Type ℓ₃} {B : Type κ} (f : A₁ → A₂ → A₃ → B) {a₁ b₁ : A₁}
-      {a₂ b₂ : A₂} {a₃ b₃ : A₃}
-      → Id A₁ a₁ b₁
-      → Id A₂ a₂ b₂
-      → Id A₃ a₃ b₃
-      → Id B (f a₁ a₂ a₃) (f b₁ b₂ b₃)
-  cong₃ {A₁} {B} f {a₁} {b₁} {a₂} {b₂} {a₃} {b₃} e₁ e₂ e₃ =
-      J A₁ a₁ (λ x _. Id B (f a₁ a₂ a₃) (f x b₂ b₃)) (cong₂ (f a₁) e₂ e₃) b₁ e₁
-
-  abbrev pub cong₄ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ κ} :
-      {A₁ : Type ℓ₁} {A₂ : Type ℓ₂} {A₃ : Type ℓ₃} {A₄ : Type ℓ₄} {B : Type κ}
-      (f : A₁ → A₂ → A₃ → A₄ → B) {a₁ b₁ : A₁} {a₂ b₂ : A₂} {a₃ b₃ : A₃} {a₄ b₄ : A₄}
-      → Id A₁ a₁ b₁
-      → Id A₂ a₂ b₂
-      → Id A₃ a₃ b₃
-      → Id A₄ a₄ b₄
-      → Id B (f a₁ a₂ a₃ a₄) (f b₁ b₂ b₃ b₄)
-  cong₄ {A₁} {B} f {a₁} {b₁} {a₂} {b₂} {a₃} {b₃} {a₄} {b₄} e₁ e₂ e₃ e₄ =
-      J A₁ a₁ (λ x _. Id B (f a₁ a₂ a₃ a₄) (f x b₂ b₃ b₄)) (cong₃ (f a₁) e₂ e₃ e₄) b₁ e₁
-
-  abbrev pub cong₅ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ κ} :
-      {A₁ : Type ℓ₁} {A₂ : Type ℓ₂} {A₃ : Type ℓ₃} {A₄ : Type ℓ₄} {A₅ : Type ℓ₅} {B : Type κ}
-      (f : A₁ → A₂ → A₃ → A₄ → A₅ → B) {a₁ b₁ : A₁} {a₂ b₂ : A₂} {a₃ b₃ : A₃} {a₄ b₄ : A₄}
-      {a₅ b₅ : A₅}
-      → Id A₁ a₁ b₁
-      → Id A₂ a₂ b₂
-      → Id A₃ a₃ b₃
-      → Id A₄ a₄ b₄
-      → Id A₅ a₅ b₅
-      → Id B (f a₁ a₂ a₃ a₄ a₅) (f b₁ b₂ b₃ b₄ b₅)
-  cong₅ {A₁} {B} f {a₁} {b₁} {a₂} {b₂} {a₃} {b₃} {a₄} {b₄} {a₅} {b₅} e₁ e₂ e₃ e₄ e₅ =
-      J A₁ a₁ (λ x _. Id B (f a₁ a₂ a₃ a₄ a₅) (f x b₂ b₃ b₄ b₅)) (cong₄ (f a₁) e₂ e₃ e₄ e₅) b₁ e₁
-
-  abbrev pub cong₆ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ κ} :
-      {A₁ : Type ℓ₁} {A₂ : Type ℓ₂} {A₃ : Type ℓ₃} {A₄ : Type ℓ₄} {A₅ : Type ℓ₅} {A₆ : Type ℓ₆}
-      {B : Type κ} (f : A₁ → A₂ → A₃ → A₄ → A₅ → A₆ → B) {a₁ b₁ : A₁} {a₂ b₂ : A₂} {a₃ b₃ : A₃}
-      {a₄ b₄ : A₄} {a₅ b₅ : A₅} {a₆ b₆ : A₆}
-      → Id A₁ a₁ b₁
-      → Id A₂ a₂ b₂
-      → Id A₃ a₃ b₃
-      → Id A₄ a₄ b₄
-      → Id A₅ a₅ b₅
-      → Id A₆ a₆ b₆
-      → Id B (f a₁ a₂ a₃ a₄ a₅ a₆) (f b₁ b₂ b₃ b₄ b₅ b₆)
-  cong₆ {A₁} {B} f {a₁} {b₁} {a₂} {b₂} {a₃} {b₃} {a₄} {b₄} {a₅} {b₅} {a₆} {b₆} e₁ e₂ e₃ e₄ e₅ e₆ =
-      J A₁ a₁ (λ x _. Id B (f a₁ a₂ a₃ a₄ a₅ a₆) (f x b₂ b₃ b₄ b₅ b₆)) (cong₅ (f a₁) e₂ e₃ e₄ e₅ e₆)
-        b₁ e₁
+pub equiv_along {ℓ} : {γ β : Type ℓ} {δ : Type 0} (e : γ ≃ β) (f : γ ≃ δ) → β ≃ δ
+equiv_along e f = comp_equiv (inv_equiv e) f

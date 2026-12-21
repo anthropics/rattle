@@ -1,218 +1,168 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Gives a cycle with several ways in one head, as SSA form needs. A coroutine that resumes inside
-//! a loop makes such a cycle. Each other way in gets a copy of the blocks from there to the head.
+//! A join that starts by testing what the ways bring against a number, as `cmp(a, b) == Less` does
+//! after a tie was broken. Those lines are cut from the rest, and each way gets a copy of them, in
+//! which the walk tests the way's own values.
 
-ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
-ghost { from Rattle.mid_flow.specs.Flow use Linked, len_at };
-ghost { from Rattle.mid_flow.specs.Tree use InOrder };
-ghost { from Rattle.simplify.specs.Bounds.Copying use Grew };
-ghost { from Rattle.simplify.specs.Renaming use EndsIn };
-ghost { from Rattle.simplify.specs.Bounds.Unrolling use Turns };
-ghost { from Rattle.simplify.specs.View use Analyzed };
+ghost { from Rattle.simplify.specs.Kept use Good };
 
 use crate::analyses::Analyses;
-use crate::blocks::in_order;
-use crate::branches::copies::{has_room, redirect};
-use crate::edit;
-use crate::unroll::peel::{Loop, Twins};
-use check_reshape::Origin;
-use ids::Label;
-use mid::Func;
-use mid_flow::graph::Graph;
-use mid_func::build;
-use mid_func::regs::{edge, edges};
+use crate::blocks::row_in;
+use ids::{Label, Run};
+use mid::{BLOCKS, BinOp, Func, Inst, Operand, Reg, Term, Test};
+use mid_flow::graph::EDGES;
+use mid_func::operand::{is_imm, reg, same};
 
-/// The most passes over the blocks that marking takes.
-const MAX_PASSES: u32 = 32;
+/// The most lines that each way copies, and the most rows that are read.
+const MAX_LINES: u32 = 7;
 
-// Until a block's copy is named, its row of `copy` holds these marks.
+const MAX_ROWS: u32 = 64;
 
-/// The head leads to the block, and the block to the head.
-const AHEAD: u32 = 1;
+const MAX_WAYS: u32 = 6;
 
-const BEHIND: u32 = 2;
+/// How many blocks above a way are searched for what it brings.
+const MAX_ABOVE: u32 = 2;
 
-/// A way in leads to the block, not by the head.
-const ENTERED: u32 = 4;
+fn tests(test: Test, r: Reg) -> bool {
+    match test {
+        Test::Int { lhs, rhs, .. } => same(lhs, reg(r)) && is_imm(rhs),
+        Test::Float { .. } => false,
+    }
+}
 
-/// A block to which an edge goes back from a block that it does not dominate.
-pub fn shared_head(_f: &Func, a: &Analyses) -> Option<Label>
-    requires { Analyzed a.now _f.now }
-{
-    let g = &a.graph;
-    for i in 0..g.norder {
-        let head = g.order[i];
-        for k in 0..g.npreds(head) {
-            let from = g.pred(head, k);
-            if in_order(g, from)
-                && g.rank[from.id as usize] as usize >= i
-                && !a.dom.dominates(head, from)
-            {
-                return Some(head);
+/// What a line does with a value that the ways brought.
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    Tests,
+    /// It reads it otherwise, or may.
+    Reads,
+    /// It is cheap, and may be copied.
+    Passes,
+    Stays,
+}
+
+fn use_of(inst: Inst, r: Reg) -> Use {
+    let reads = |a: Operand| same(a, reg(r));
+    match inst {
+        Inst::Set { test, .. } if tests(test, r) => Use::Tests,
+        Inst::Select { yes, no, .. } if reads(yes) || reads(no) => Use::Reads,
+        Inst::Select { test, .. } if tests(test, r) => Use::Tests,
+        Inst::Move { src, .. } | Inst::Store { src, .. } if reads(src) => Use::Reads,
+        Inst::Bin { lhs, rhs, .. } if reads(lhs) || reads(rhs) => Use::Reads,
+        Inst::Zext { src, .. } | Inst::Sext { src, .. } if src.id == r.id => Use::Reads,
+        Inst::Call { .. } => Use::Reads,
+        Inst::Bin {
+            op: BinOp::Add | BinOp::Xor | BinOp::And,
+            ..
+        }
+        | Inst::Lea { .. } => Use::Passes,
+        _ => Use::Stays,
+    }
+}
+
+/// How many rows lead up to the last test of `r`, if all may be copied and none else reads it.
+fn rows_testing(f: &Func, insts: Run, r: Reg) -> u32 {
+    let (mut lines, mut found, mut is_open) = (0u32, 0u32, true);
+    for k in 0..insts.len {
+        let inst = row_in(f, insts, k);
+        let how = use_of(inst, r);
+        if how == Use::Reads || (how == Use::Tests && !is_open) {
+            return 0;
+        }
+        if let Inst::Nop | Inst::Move { .. } = inst {
+            continue;
+        }
+        lines = lines.saturating_add(1);
+        is_open &= how != Use::Stays && lines < MAX_LINES;
+        if how == Use::Tests {
+            found = k.saturating_add(1);
+        }
+    }
+    found
+}
+
+/// What the rows make the operand from: a number, if they pick among numbers.
+fn source(f: &Func, insts: Run, of: Operand) -> Operand {
+    let mut at = of;
+    let mut k = insts.len;
+    for counter in 0..insts.len.min(MAX_ROWS) {
+        k = k.saturating_sub(1);
+        match row_in(f, insts, k) {
+            Inst::Move { dst, src } if same(reg(dst), at) => at = src,
+            Inst::Select { dst, yes, no, .. } if same(reg(dst), at) => {
+                at = if is_imm(yes) { yes } else { no }
             }
+            _ => {}
         }
     }
-    None
+    at
 }
 
-/// Where the nth edge into the block comes from.
-fn way_in(g: &Graph, b: Label, nth: u32) -> Label
-    requires { Linked g.now × InOrder g.now b.id × (nth < len_at g.now b.id) }
-    ensures { result.id < BLOCKS }
-{
-    g.pred(b, nth)
+/// Whether the way gives the phi register a number, or what it picks among numbers.
+fn brings_number(f: &Func, a: &Analyses, from: Label, phi: Reg) -> bool {
+    let (mut b, mut at) = (from.id as usize, reg(phi));
+    for counter in 0..MAX_ABOVE {
+        at = source(f, f.blocks[b % BLOCKS].insts, at);
+        b = a.dom.idom[b % BLOCKS].id as usize;
+    }
+    is_imm(at)
 }
 
-fn is_marked(twins: &Twins, b: Label, marks: u32) -> bool
-    requires { b.id < BLOCKS }
-{
-    twins.copy[b.id as usize].id & marks == marks
-}
-
-/// Returns whether the mark is new.
-fn mark(twins: &mut Twins, b: Label, marks: u32) -> bool
-    requires { b.id < BLOCKS }
-{
-    let is_new = !is_marked(twins, b, marks);
-    twins.copy[b.id as usize].id |= marks;
-    is_new
-}
-
-/// Whether the block lies below the one that dominates the head.
-fn is_near(turns: &Loop, b: Label) -> bool
-    requires { Turns turns.now }
-{
-    let a = turns.analyses;
-    let top = a.dom.idom[turns.head.id as usize];
-    if !in_order(&a.graph, top) || !in_order(&a.graph, b) {
-        return false;
-    }
-    top.id != b.id && a.dom.dominates(top, b)
-}
-
-/// Hands the marks on along the edges into the block. Returns whether one was new.
-fn hand_on(turns: &Loop, twins: &mut Twins, b: Label, enters: bool) -> bool
-    requires { Turns turns.now × InOrder turns.now.analyses.now.graph b.id }
-{
-    let g = &turns.analyses.graph;
-    let mut any = false;
-    for k in 0..g.npreds(b) {
-        let from = way_in(g, b, k);
-        if enters {
-            let comes_in = !is_marked(twins, from, AHEAD | BEHIND)
-                || is_marked(twins, from, ENTERED);
-            if comes_in && b.id != turns.head.id && is_marked(twins, b, AHEAD | BEHIND) {
-                any |= mark(twins, b, ENTERED);
-            }
-        } else if is_near(turns, from) && is_near(turns, b) {
-            if is_marked(twins, from, AHEAD) {
-                any |= mark(twins, b, AHEAD);
-            }
-            if is_marked(twins, b, BEHIND) {
-                any |= mark(twins, from, BEHIND);
-            }
-        }
-    }
-    any
-}
-
-/// Passes go down the order and up in turn. Returns whether the marks came to rest.
-fn spread(turns: &Loop, twins: &mut Twins, enters: bool) -> bool
-    requires { Turns turns.now }
-{
-    let g = &turns.analyses.graph;
-    for pass in 0..MAX_PASSES {
-        let mut any = false;
-        for i in 0..g.norder {
-            let row = if pass % 2 == 0 { i } else { g.norder - 1 - i };
-            any |= hand_on(turns, twins, g.order[row], enters);
-        }
-        if !any {
-            return true;
-        }
-    }
-    false
-}
-
-fn name_copies(turns: &Loop, out: &mut Func, origins: &mut [Origin], twins: &mut Twins)
-    requires { Turns turns.now × Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    let (mut i, end) = (0, turns.analyses.graph.norder);
-    while i < end && has_room(out) {
-        let block = turns.analyses.graph.order[i];
-        if is_marked(twins, block, ENTERED) {
-            let new = build::label(out);
-            origins[new.id as usize] = Origin::From { block };
-            twins.has[block.id as usize] = true;
-            twins.copy[block.id as usize] = new;
-        }
-        i += 1;
-    }
-}
-
-/// Copies a block. Its edges lead to the other copies.
-fn copy_block(turns: &Loop, out: &mut Func, twins: &Twins, b: Label)
-    requires {
-        Turns turns.now × Sized out.old × EndsIn out.old × InOrder turns.now.analyses.now.graph b.id
-    }
-    ensures { Grew out.old out.new }
-{
-    let new = twins.copy[b.id as usize];
-    if new.id as usize >= out.nblocks {
-        return;
-    }
-    let block = &turns.f.blocks[b.id as usize];
-    build::start(out, new);
-    edit::copy_insts(turns.f, out, block.insts);
-    let term = edit::copy_term(turns.f, out, block.term);
-    build::end(out, new, term);
-    for k in 0..edges(&block.term) {
-        let to = edge(turns.f, &block.term, k);
-        if twins.has[to.id as usize] {
-            redirect(out, new, to, twins.copy[to.id as usize]);
-        }
-    }
-}
-
-/// Turns the ways into the block from outside the cycle to its copy.
-fn turn_ways_in(turns: &Loop, out: &mut Func, twins: &Twins, b: Label)
-    requires {
-        Turns turns.now × Sized out.old × EndsIn out.old × InOrder turns.now.analyses.now.graph b.id
-    }
-    ensures { Grew out.old out.new }
-{
-    let g = &turns.analyses.graph;
-    for k in 0..g.npreds(b) {
-        let from = way_in(g, b, k);
-        let is_inside = twins.has[from.id as usize] || is_marked(twins, from, AHEAD | BEHIND);
-        if !is_inside && (from.id as usize) < out.nblocks {
-            redirect(out, from, b, twins.copy[b.id as usize]);
-        }
-    }
-}
-
-/// Writes the copies to `out`, a copy of the function. Returns false if it gave up.
-pub fn part(turns: &Loop, out: &mut Func, origins: &mut [Origin], twins: &mut Twins) -> bool
-    requires { Turns turns.now × Sized out.old × EndsIn out.old × (length origins.old ≡ BLOCKS) }
-    ensures { Grew out.old out.new × (length origins.new ≡ BLOCKS) }
-{
-    twins.clear(turns.f);
-    mark(twins, turns.head, AHEAD | BEHIND);
-    if !spread(turns, twins, false) || !spread(turns, twins, true) {
-        return false;
-    }
-    name_copies(turns, out, origins, twins);
-    let g = &turns.analyses.graph;
-    for i in 0..g.norder {
-        let b = g.order[i];
-        if twins.has[b.id as usize] {
-            copy_block(turns, out, twins, b);
-            turn_ways_in(turns, out, twins, b);
+fn all_bring(f: &Func, a: &Analyses, b: Label, phi: Reg) -> bool {
+    let ways = a.graph.preds[b.id as usize % BLOCKS];
+    for k in 0..ways.len {
+        let from = a.graph.sources[(ways.first as usize % EDGES + k as usize % EDGES) % EDGES];
+        if !brings_number(f, a, from, phi) {
+            return false;
         }
     }
     true
+}
+
+/// How many rows of the join are to be copied.
+fn rows_to_copy(f: &Func, a: &Analyses, b: Label) -> u32 {
+    let at = b.id as usize % BLOCKS;
+    let (insts, ways) = (f.blocks[at].insts, a.graph.preds[at].len);
+    let is_join = 2 <= ways && ways <= MAX_WAYS && !a.loops.is_head[at];
+    if !is_join || a.loops.depth[at] == 0 || insts.len > MAX_ROWS {
+        return 0;
+    }
+    for k in 0..insts.len {
+        let Inst::Move {
+            dst,
+            src: Operand::Reg { reg: phi },
+        } = row_in(f, insts, k)
+        else {
+            return 0;
+        };
+        let rows = rows_testing(f, insts, dst);
+        if rows > 0 && all_bring(f, a, b, phi) {
+            return rows;
+        }
+    }
+    0
+}
+
+/// Whether the block is such lines alone.
+pub fn is_head(f: &Func, a: &Analyses, b: Label) -> bool {
+    let block = f.blocks[b.id as usize % BLOCKS];
+    let rows = rows_to_copy(f, a, b);
+    rows > 0 && rows == block.insts.len && matches!(block.term, Term::Jump { .. })
+}
+
+/// Says where each such join is to be cut. Returns whether there is one.
+pub fn search(f: &Func, a: &Analyses, cuts: &mut [Run; BLOCKS]) -> bool
+    requires { Good f.now }
+{
+    let mut any = false;
+    for b in 0..f.nblocks {
+        let insts = f.blocks[b].insts;
+        let rows = rows_to_copy(f, a, Label { id: b as u32 });
+        let len = if rows == 0 { 0 } else { insts.len };
+        let first = insts.first.saturating_add(rows);
+        cuts[b] = Run { first, len };
+        any |= rows > 0;
+    }
+    any
 }

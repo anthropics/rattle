@@ -1,166 +1,240 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One operator on the words of two integers.
+-- The programs for a saturating sum or difference of two signed numbers of 64 bits.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use bit_and, bit_xor, ℕ, ◌/◌, ◌^◌
+from Rattle.assembler.specs.Machine use bit
 from Rattle.flat.specs.Internal.Composed use
-    IsInteger, OnIntegers, applied, as_number, condition_for, is_extreme
-from Rattle.flat.specs.Internal.Scalars use IsWordOf, OnWords, Reaches, compared, word_is
-from Rattle.flat.specs.Internal.Types use is_signed as has_sign
-from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use so
-from Rattle.flat.specs.Lemmas.Readers.Operating.Integers use IsSized
-from Rattle.flat.specs.Lemmas.Readers.Operating.Words use words_agree
-from Rattle.flat.types use builder-Builder as Builder, data-Type as Data-Type
-from Rattle.mid.specs.Ops use compare
-from Rattle.mir.specs.Meaning use binary_op_of
-from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-Mode as Mode
-from Rattle.x64_refinement.specs.Internal.Frame use an_int
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use to_word
-from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, int_is_scalar
-from RattleFunction.Proofs.Blocks use by_test
-from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ
-from RattleLanguage.Operators use binary_value, int_binary, is_shift
-from RattleLanguage.Options use only_if
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Proofs.Value use eqb_IntTy_refl
-from RattleLanguage.Syntax use IntTy, i128, u128, u8
-from RattleLanguage.Value use Value, eqb_IntTy, fits, int, is_signed
-from RattleLemmas.Widths use of_bool
-from std.Bool use Bool, cond, false, true, ◌&&◌
+    applied, evaluate, or_limit, signed_difference, signed_sum
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Applying use is_applied
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Multiplying use
+    is_negative, keeps_both, sign, takes_sign, wraps_difference, wraps_sum
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Steps use
+    Evaluates, IsSum, is_difference, is_sum
+from Rattle.mir.types use operator-BinaryOp as BinaryOp
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use to_word, to_word-lt
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use fits-bit_and, fits-bit_xor, fits-wrap
+from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+from RattleLanguage.Operators use bitwise, clamp, wrap
+from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy, from_bits-to_bits, to_bits-from_bits
+from RattleLanguage.Syntax use IntTy, i64
+from RattleLanguage.Value use fits, from_bits, is_signed, max_value, min_value, width
+from native.Bits use
+    bit_and-div-two-pow, bit_and-le_left, bit_and-two-pow-sub-one, bit_and-zero,
+    bit_xor-div-two-pow, bit_xor-lt-two-pow, bit_xor-zero, bit_xor_cancel_left
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, cond, false, not, true
 from std.List use [], ◌∷◌
-from std.Option use some, some-injective
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-pub integer_is_sized : {ty : Data-Type} (own : IntTy) → IsInteger ty own → IsSized ty
-integer_is_sized u128 (_, never) = absurd never
-integer_is_sized i128 (_, never) = absurd never
-integer_is_sized _ (same, _) = rw same (refl, refl)
+abbrev both : (a b : ℤ) → ℤ
+both = bitwise bit_and i64
 
-pub same_sign : {ty : Data-Type} (own : IntTy) → IsInteger ty own → has_sign ty.form ≡ is_signed own
-same_sign own (same, _) = rw same (by_test (is_signed own) (λ signed. rw signed) λ other. rw other)
+abbrev apart : (a b : ℤ) → ℤ
+apart = bitwise bit_xor i64
 
-pub record WasApplied (operator : BinaryOp) (ty : IntTy) (m n z : ℤ) : Type 0 where
-  pub left : fits ty m ≡ true
-  pub right : fits (cond (is_shift (binary_op_of operator)) u8 ty) n ≡ true
-  pub gives : int_binary (binary_op_of operator) ty m n ≡ some (int ty z)
+word_of_both : (a b : ℤ) → to_word (both a b) ≡ bit_and (to_word a) (to_word b)
+word_of_both a b =
+    to_bits-from_bits i64 _ (omega only (bit_and-le_left (to_word a) (to_word b), to_word-lt a))
 
-record GaveNumber (operator : BinaryOp) (ty : IntTy) (m n z : ℤ) : Type 0 where
-  left : fits ty m ≡ true
-  right : fits (cond (is_shift (binary_op_of operator)) u8 ty) n ≡ true
-  value : Value
-  gives : int_binary (binary_op_of operator) ty m n ≡ some value
-  is_number : as_number ty value ≡ some z
+word_of_apart : (a b : ℤ) → to_word (apart a b) ≡ bit_xor (to_word a) (to_word b)
+word_of_apart a b =
+    to_bits-from_bits i64 _ (bit_xor-lt-two-pow 64 _ _ (to_word-lt a) (to_word-lt b))
 
-gave_number : (operator : BinaryOp) (ty : IntTy) (m n z : ℤ)
-    → applied operator ty m n ≡ some z
-    → GaveNumber operator ty m n z
-unfolding applied
-gave_number operator ty m n z found =
-    let meant = binary_op_of operator in
-    let test = fits ty m && fits (cond (is_shift meant) u8 ty) n in
-    let (_, passes, rest) = bind_found (only_if test tt) _ found in
-    let (value, gives, is_it) = bind_found (int_binary meant ty m n) _ rest in
-    let both = (only_if_found test tt passes).0 in
-    record {
-      left = grind_qf only both;
-      right = grind_qf only both;
-      value = value;
-      gives = gives;
-      is_number = is_it;
-    }
+tells_apart : (a b : ℤ)
+    → fits i64 a ≡ true
+    → fits i64 b ≡ true
+    → applied BinaryOp.BitXor i64 a b ≡ some (apart a b)
+tells_apart a b left right =
+    is_applied _ i64 a b _ (record { left = left; right = right; gives = refl })
 
-word_of_number : (ty : IntTy) (value : Value) (z : ℤ) (word : ℕ)
-    → as_number ty value ≡ some z
-    → IsWordOf word value
-    → word ≡ to_word z
-word_of_number _ (Value.bool true) _ _ found is_it = is_it ∙ ap to_word (some-injective _ _ found)
-word_of_number _ (Value.bool false) _ _ found is_it = is_it ∙ ap to_word (some-injective _ _ found)
-word_of_number ty (int own m) _ _ found is_it =
-    is_it.1 ∙ ap to_word (only_if_found (eqb_IntTy own ty) m found).1
-word_of_number _ _ _ _ never _ = absurd (cc only never)
+-- ## Signs
 
-pub is_applied : (operator : BinaryOp) (ty : IntTy) (m n z : ℤ)
-    → WasApplied operator ty m n z
-    → applied operator ty m n ≡ some z
-unfolding applied
-is_applied _ ty _ _ _ it = rw (it.left, it.right, it.gives, eqb_IntTy_refl ty)
+abbrev top : ℤ → ℕ
+top n = to_word n / 2 ^ 63
 
-pub is_tested : (operator : BinaryOp) (ty : IntTy) (m n : ℤ) (answer : Bool)
-    → (fits ty m ≡ true) × (fits (cond (is_shift (binary_op_of operator)) u8 ty) n ≡ true)
-    → int_binary (binary_op_of operator) ty m n ≡ some (Value.bool answer)
-    → applied operator ty m n ≡ some (pos (cond answer 1 0))
-unfolding applied
-is_tested _ _ _ _ _ (left, right) gives = rw (left, right, gives)
+abbrev filled : Bool → ℤ
+filled test = cond test (negsuc 0) (pos 0)
 
-pub by_words :
-    {old new : Builder} {result : ℕ} (ty : Data-Type) (operator : BinaryOp) (left right : ℕ)
-    → OnWords old new result ty operator left right
-    → OnIntegers old new result ty operator left right
-by_words ty operator _ _ it own m n z typed found =
-    let meant = binary_op_of operator in
-    let other = cond (is_shift meant) u8 own in
-    let was = gave_number operator own m n z found in
-    let (covered, computes) = it (integer_is_sized own typed) in
-    let kinds : IsWordSized other
-        × (binary_value meant (int own m) (int other n) ≡ some was.value) =
-      by_test (is_shift meant) (λ shifts. rw shifts (tt, was.gives))
-        λ plainly. rw (plainly, eqb_IntTy_refl own) (typed.1, was.gives) in
-    let agree =
-      words_agree operator (an_int own) (int own m) (int other n) was.value (to_word m) (to_word n)
-        covered (int_is_scalar own m typed.1, tt)
-        ((was.left, refl, typed.1), (was.right, refl, kinds.0)) kinds.1 in
-    so (word_of_number own was.value z agree.word was.is_number agree.is_word)
-      (computes (to_word m) (to_word n) agree.word (rw typed.0 agree.is_computed))
+has_sign : (n : ℤ) (test : Bool) → fits i64 n ≡ true → top n ≡ bit test → sign n ≡ filled test
+has_sign (pos _) true has never = absurd (grind_qf only (has, never))
+has_sign (pos _) false has _ = ap pos (grind_qf only has)
+has_sign (negsuc _) true has _ = ap negsuc (grind_qf only has)
+has_sign (negsuc _) false has never = absurd (grind_qf only (has, never))
 
--- ## The least and the greatest
+top_is : (n : ℤ) → fits i64 n ≡ true → top n ≡ bit (is_negative n)
+top_is (pos _) has = grind_qf only has
+top_is (negsuc _) has = grind_qf only has
 
-abbrev Orders : IntTy → (m n : ℤ) → Type 0
-Orders own m n =
-    (compared 8 (to_word m) (to_word n) (cond (is_signed own) 15 7) ≡ some (of_bool (ltb_ℤ n m)))
-    × (compared 8 (to_word m) (to_word n) (cond (is_signed own) 12 2) ≡ some (of_bool (ltb_ℤ m n)))
+top_of_two : (a b c d : ℤ)
+    → top (both (apart a b) (apart c d))
+      ≡ bit_and (bit_xor (top a) (top b)) (bit_xor (top c) (top d))
+top_of_two a b c d = rw (word_of_both (apart a b) (apart c d), word_of_apart a b, word_of_apart c d,
+    bit_and-div-two-pow 63, bit_xor-div-two-pow 63 (to_word a), bit_xor-div-two-pow 63 (to_word c))
 
-orders : (own : IntTy) (m n : ℤ)
-    → IsWordSized own
-    → (fits own m ≡ true) × (fits own n ≡ true)
-    → Orders own m n
-unfolding compare
-orders u128 _ _ never _ = absurd never
-orders i128 _ _ never _ = absurd never
-orders _ (pos _) (pos _) _ fit = (ap some (grind_qf only fit), ap some (grind_qf only fit))
-orders _ (pos _) (negsuc _) _ fit = (ap some (grind_qf only fit), ap some (grind_qf only fit))
-orders _ (negsuc _) (pos _) _ fit = (ap some (grind_qf only fit), ap some (grind_qf only fit))
-orders _ (negsuc _) (negsuc _) _ fit = (ap some (grind_qf only fit), ap some (grind_qf only fit))
+stands_alone : (p q r : Bool)
+    → bit_and (bit_xor (bit p) (bit q)) (bit_xor (bit p) (bit r))
+      ≡ bit (cond p (cond q false (not r)) (cond q r false))
+stands_alone true true true = refl
+stands_alone true true false = refl
+stands_alone true false true = refl
+stands_alone true false false = refl
+stands_alone false true true = refl
+stands_alone false true false = refl
+stands_alone false false true = refl
+stands_alone false false false = refl
 
-word_of_either :
-    (test : Bool) (m n : ℤ) → cond test (to_word m) (to_word n) ≡ to_word (cond test m n)
-word_of_either true _ _ = refl
-word_of_either false _ _ = refl
+-- The first number's sign differs from both others'.
+abbrev is_alone : (a b c : ℤ) → Bool
+is_alone a b c =
+    cond (is_negative a) (cond (is_negative b) false (not (is_negative c)))
+      (cond (is_negative b) (is_negative c) false)
 
-is_the_number : (ty : IntTy) (n z : ℤ) (value : Value)
-    → some (int ty n) ≡ some value
-    → as_number ty value ≡ some z
-    → n ≡ z
-is_the_number ty n _ _ gives found =
-    (only_if_found (eqb_IntTy ty ty) n (rw (← some-injective _ _ gives) at found)).1
+top_if_alone : (a b c : ℤ)
+    → (fits i64 a ≡ true) × (fits i64 b ≡ true) × (fits i64 c ≡ true)
+    → top (both (apart a b) (apart a c)) ≡ bit (is_alone a b c)
+top_if_alone a b c (first, second, third) =
+    top_of_two a b a c ∙ rw (top_is a first, top_is b second, top_is c third) (stands_alone _ _ _)
 
-pub by_choosing :
-    {old new : Builder} {result : ℕ} (ty : Data-Type) (operator : BinaryOp) (left right : ℕ)
-    → is_extreme operator ≡ true
-    → ((x y : ℕ) (test : Bool)
-        → compared 8 x y (condition_for operator (has_sign ty.form)) ≡ some (of_bool test)
-        → Reaches old new [ word_is left x, word_is right y ] (word_is result (cond test y x)))
-    → OnIntegers old new result ty operator left right
-by_choosing ty (BinaryOp.Min Mode.Strict) _ _ _ computes own m n z typed found =
-    let was = gave_number (BinaryOp.Min Mode.Strict) own m n z found in
-    let same = is_the_number own (cond (ltb_ℤ n m) n m) z was.value was.gives was.is_number in
-    so (word_of_either _ n m ∙ ap to_word same) (
-      computes (to_word m) (to_word n) _
-        (rw (same_sign own typed) (orders own m n typed.1 (was.left, was.right)).0))
-by_choosing ty (BinaryOp.Max Mode.Strict) _ _ _ computes own m n z typed found =
-    let was = gave_number (BinaryOp.Max Mode.Strict) own m n z found in
-    let same = is_the_number own (cond (ltb_ℤ m n) n m) z was.value was.gives was.is_number in
-    so (word_of_either _ n m ∙ ap to_word same) (
-      computes (to_word m) (to_word n) _
-        (rw (same_sign own typed) (orders own m n typed.1 (was.left, was.right)).1))
-by_choosing _ _ _ _ never _ _ _ _ _ _ _ = absurd (cc only never)
+-- ## The limit
+
+abbrev limit : ℤ → ℤ
+limit m = cond (is_negative m) (min_value i64) (max_value i64)
+
+is_limit :
+    (test : Bool) → apart (filled test) (max_value i64) ≡ cond test (min_value i64) (max_value i64)
+is_limit true = refl
+is_limit false = refl
+
+gives_way : (low other : ℤ) (test : Bool)
+    → (fits i64 low ≡ true) × (fits i64 other ≡ true)
+    → apart low (both (apart low other) (filled test)) ≡ cond test other low
+gives_way low other true fit =
+    let change = apart low other in
+    ap (λ it. from_bits i64 (bit_xor (to_word low) it))
+      (word_of_both change (negsuc 0)
+        ∙ bit_and-two-pow-sub-one 64 (to_word change)
+        ∙ mod-eq_of_lt (to_word-lt change)
+        ∙ word_of_apart low other)
+    ∙ ap (from_bits i64) (bit_xor_cancel_left (to_word low) (to_word other))
+    ∙ from_bits-to_bits i64 other fit.1
+gives_way low other false fit =
+    ap (λ it. from_bits i64 (bit_xor (to_word low) it))
+      (word_of_both (apart low other) (pos 0) ∙ bit_and-zero _)
+    ∙ ap (from_bits i64) (bit_xor-zero (to_word low))
+    ∙ from_bits-to_bits i64 low fit.0
+
+has_limit : (test : Bool) → fits i64 (cond test (min_value i64) (max_value i64)) ≡ true
+has_limit true = refl
+has_limit false = refl
+
+either_fits : (test : Bool) (a b : ℤ)
+    → (fits i64 a ≡ true) × (fits i64 b ≡ true)
+    → fits i64 (cond test a b) ≡ true
+either_fits true _ _ fit = fit.0
+either_fits false _ _ fit = fit.1
+
+takes_limit : (m n low one other : ℤ) (over : Bool)
+    → (fits i64 m ≡ true) × (fits i64 low ≡ true) × (fits i64 one ≡ true) × (fits i64 other ≡ true)
+    → top (both one other) ≡ bit over
+    → evaluate i64 [ m, n, low, one, other ] other or_limit ≡ some (cond over (limit m) low)
+takes_limit m _ low one other over (has_m, has_low, has_one, has_other) is_over =
+    let joined = fits-bit_and i64 one other in
+    let has_filled = λ (test : Bool). either_fits test (negsuc 0) (pos 0) (refl, refl) in
+    let change = apart low (limit m) in
+    rw (keeps_both i64 one other has_one has_other, takes_sign (both one other) joined,
+      has_sign (both one other) over joined is_over, takes_sign m has_m,
+      has_sign m (is_negative m) has_m (top_is m has_m),
+      tells_apart (filled (is_negative m)) (max_value i64) (has_filled (is_negative m)) refl,
+      is_limit (is_negative m), tells_apart low (limit m) has_low (has_limit (is_negative m)),
+      keeps_both i64 change (filled over) (fits-bit_xor i64 low (limit m)) (has_filled over),
+      tells_apart low (both change (filled over)) has_low (fits-bit_and i64 change (filled over)),
+      gives_way low (limit m) over (has_low, has_limit (is_negative m)))
+
+-- ## The programs
+
+abbrev Clamps : (over : Bool) (m exact : ℤ) → Type 0
+Clamps over m exact = cond over (limit m) (wrap i64 exact) ≡ clamp i64 exact
+
+clamps : (over : Bool) (m exact : ℤ)
+    → (over ≡ not (fits i64 exact)) × (over ≡ true → is_negative m ≡ is_negative exact)
+    → Clamps over m exact
+clamps true _ exact (over, same) =
+    let outside : fits i64 exact ≡ false = grind_qf only over in rw (outside, same refl)
+clamps false _ exact (over, _) =
+    let inside : fits i64 exact ≡ true = grind_qf only over in
+    rw inside (from_bits-to_bits i64 exact inside)
+
+sum_overflows : (m n exact : ℤ)
+    → (fits i64 m ≡ true) × (fits i64 n ≡ true)
+    → IsSum m n exact
+    → let over = is_alone (wrap i64 exact) m n in
+      (over ≡ not (fits i64 exact)) × (over ≡ true → is_negative m ≡ is_negative exact)
+sum_overflows (pos _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
+sum_overflows (pos _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+sum_overflows (pos _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
+sum_overflows (pos _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+sum_overflows (negsuc _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
+sum_overflows (negsuc _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+sum_overflows (negsuc _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
+sum_overflows (negsuc _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+
+difference_overflows : (m n exact : ℤ)
+    → (fits i64 m ≡ true) × (fits i64 n ≡ true)
+    → IsSum exact n m
+    → let over = is_alone m n (wrap i64 exact) in
+      (over ≡ not (fits i64 exact)) × (over ≡ true → is_negative m ≡ is_negative exact)
+difference_overflows (pos _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
+difference_overflows (pos _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+difference_overflows (pos _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
+difference_overflows (pos _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+difference_overflows (negsuc _) (pos _) (pos _) fit is_it = grind_qf only (fit, is_it)
+difference_overflows (negsuc _) (pos _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+difference_overflows (negsuc _) (negsuc _) (pos _) fit is_it = grind_qf only (fit, is_it)
+difference_overflows (negsuc _) (negsuc _) (negsuc _) fit is_it = grind_qf only (fit, is_it)
+
+mod _ (m n : ℤ) (left : fits i64 m ≡ true) (right : fits i64 n ≡ true) where
+  sums : Evaluates i64 signed_sum m n (clamp i64 (m +ℤ n))
+  sums =
+      let low = wrap i64 (m +ℤ n) in
+      let has_low = fits-wrap i64 (m +ℤ n) in
+      let over = is_alone low m n in
+      rw (← clamps over m (m +ℤ n) (sum_overflows m n (m +ℤ n) (left, right) (is_sum m n)))
+        (either_fits over (limit m) low (has_limit (is_negative m), has_low),
+          rw (wraps_sum i64 m n left right, tells_apart low m has_low left,
+              tells_apart low n has_low right)
+            (takes_limit m n low (apart low m) (apart low n) over
+              (left, has_low, fits-bit_xor i64 low m, fits-bit_xor i64 low n)
+              (top_if_alone low m n (has_low, left, right))))
+
+  subtracts : Evaluates i64 signed_difference m n (clamp i64 (m -ℤ n))
+  subtracts =
+      let low = wrap i64 (m -ℤ n) in
+      let has_low = fits-wrap i64 (m -ℤ n) in
+      let over = is_alone m n low in
+      rw
+        (← clamps over m (m -ℤ n)
+          (difference_overflows m n (m -ℤ n) (left, right) (is_difference m n)))
+        (either_fits over (limit m) low (has_limit (is_negative m), has_low),
+          rw (wraps_difference i64 m n left right, tells_apart m n left right,
+              tells_apart m low left has_low)
+            (takes_limit m n low (apart m n) (apart m low) over
+              (left, has_low, fits-bit_xor i64 m n, fits-bit_xor i64 m low)
+              (top_if_alone m n low (left, right, has_low))))
+
+mod _ (own : IntTy) (m n : ℤ) (left : fits own m ≡ true) (right : fits own n ≡ true)
+    (wide : width own ≡ 64) (signed : is_signed own ≡ true) where
+  same : own ≡ i64
+  same = eq_of_eqb_IntTy own i64 (rw (wide, signed))
+
+  pub sums_signed : Evaluates own signed_sum m n (clamp own (m +ℤ n))
+  sums_signed =
+      subst⁻¹ (λ ty. Evaluates ty signed_sum m n (clamp ty (m +ℤ n))) same
+        (sums m n (rw same at left) (rw same at right))
+
+  pub subtracts_signed : Evaluates own signed_difference m n (clamp own (m -ℤ n))
+  subtracts_signed =
+      subst⁻¹ (λ ty. Evaluates ty signed_difference m n (clamp ty (m -ℤ n))) same
+        (subtracts m n (rw same at left) (rw same at right))

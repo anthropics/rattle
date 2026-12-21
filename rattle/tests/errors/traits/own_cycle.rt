@@ -1,12 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this depends on itself, or on an item that has an error
+  --> own_cycle.rt:10:10
+   |
+10 |     type First = Option<Self::Second>;
+   |          ^^^^^
 
-trait Pair {
-    type First;
-    type Second;
-}
-
-impl Pair for u8 {
-    type First = Option<Self::Second>;
-    type Second = Option<<Self as Pair>::First>;
-}
+found 1 error

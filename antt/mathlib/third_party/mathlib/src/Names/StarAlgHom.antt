@@ -1,61 +1,38 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `StarAlgHom`.
+-- What the library has under `StarAlgebra`.
 
-pub from mathlib.Algebra.Star.StarAlgHom use StarAlgHom
-pub from mathlib.Algebra.Star.StarAlgHom.StarAlgHom use
-    alg_hom_class, coded, coe-comp, coe-copy, coe-id, coe-mk, coe-mk', coe-of_class, coe-prod,
-    coe-to_alg_hom, coe-to_non_unital_star_alg_hom, comp-id, comp_apply, comp_assoc, copy-eq, ext,
-    ext_iff, fst-prod, fst_apply, fun_like, id-comp, inhabited, map-star', mk, mk-coe, monoid,
-    of_id_apply, prod-fst-snd, prod_apply, prod_equiv_apply, prod_equiv_symm_apply, snd-prod,
-    snd_apply, star_hom_class
-unfoldable pub from mathlib.Algebra.Star.StarAlgHom.StarAlgHom use
-    comp, copy, fst, id, of_class, of_id, prod, prod_equiv, snd, to_non_unital_star_alg_hom
-pub from mathlib.Algebra.Star.Subalgebra.StarAlgHom use
-    Injective-cod_restrict, adjoin-le-equalizer, coe-cod_restrict, ext_adjoin, ext_adjoin-singleton,
-    ext_of_adjoin-eq-top, map-adjoin, mem-equalizer, range-eq-map-top, restrict_scalars-Injective,
-    restrict_scalars_apply, subtype-comp-cod_restrict
-unfoldable pub from mathlib.Algebra.Star.Subalgebra.StarAlgHom use
-    cod_restrict, equalizer, range, range_restrict, restrict_scalars
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.StarAlgHom use
-    Continuous-real_continuous_map_of_nn_real, map-cfc, real_continuous_map_of_nn_real-Injective,
-    real_continuous_map_of_nn_real_apply, real_continuous_map_of_nn_real_apply_comp-to_real
-unfoldable pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.StarAlgHom use
-    real_continuous_map_of_nn_real
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital.StarAlgHom use
-    ext_ContinuousMap
-pub from mathlib.Topology.Algebra.StarSubalgebra.StarAlgHom use ext_topological_closure
+pub from mathlib.Algebra.Star.Subalgebra.StarAlgebra use
+    IsMulCommutative-adjoin, adjoin-NonUnitalStarSubalgebra, adjoin-NonUnitalStarSubalgebra-eq-span,
+    adjoin-eq, adjoin-eq-span, adjoin-eq-star_closure-adjoin, adjoin-le,
+    adjoin-le-centralizer-centralizer, adjoin-le_iff, adjoin-to_subalgebra, adjoin_induction,
+    adjoin_induction_Subtype, adjoin_induction₂, adjoin_mono, gc, is_mul_commutative_adjoin,
+    is_mul_commutative_adjoin_singleton, mem-adjoin_of_mem, self_mem-adjoin-singleton,
+    star-subset-adjoin, star_self_mem-adjoin-singleton, subset-adjoin
+unfoldable pub from mathlib.Algebra.Star.Subalgebra.StarAlgebra use adjoin, gi
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Basic.StarAlgebra use
+    elemental-Bijective-character_space_to_spectrum,
+    elemental-Continuous-character_space_to_spectrum, elemental-character_space_to_spectrum-coe
+unfoldable pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Basic.StarAlgebra use
+    elemental-character_space_homeo, elemental-character_space_to_spectrum
+pub from mathlib.Topology.Algebra.StarSubalgebra.StarAlgebra use
+    elemental-IsClosedEmbedding-coe, elemental-complete_space, elemental-induction_on,
+    elemental-is_closed, elemental-is_mul_commutative, elemental-le-centralizer-centralizer,
+    elemental-le_iff_mem, elemental-le_of_mem, elemental-self_mem, elemental-star_alg_hom_class_ext,
+    elemental-star_self_mem
+unfoldable pub from mathlib.Topology.Algebra.StarSubalgebra.StarAlgebra use elemental
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-comp,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-copy,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-id,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-mk,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-mk',
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-of_class,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-to_alg_hom,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.coe-to_non_unital_star_alg_hom,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.comp-id,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.comp_apply,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.comp_assoc,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.fst-prod,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.fst_apply,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.id-comp,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.mk-coe,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.of_id_apply,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.prod-fst-snd,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.prod_apply,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.prod_equiv_apply,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.prod_equiv_symm_apply,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.snd-prod,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgHom.snd_apply,
-    mathlib.Algebra.Star.Subalgebra.StarAlgHom.coe-cod_restrict,
-    mathlib.Algebra.Star.Subalgebra.StarAlgHom.mem-equalizer,
-    mathlib.Algebra.Star.Subalgebra.StarAlgHom.restrict_scalars_apply,
-    mathlib.Algebra.Star.Subalgebra.StarAlgHom.subtype-comp-cod_restrict,
-    mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.StarAlgHom.real_continuous_map_of_nn_real_apply,
-    mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.StarAlgHom.real_continuous_map_of_nn_real_apply_comp-to_real)
+pub ruleset simps = (mathlib.Algebra.Star.Subalgebra.StarAlgebra.adjoin-eq,
+    mathlib.Algebra.Star.Subalgebra.StarAlgebra.adjoin-le_iff,
+    mathlib.Algebra.Star.Subalgebra.StarAlgebra.self_mem-adjoin-singleton,
+    mathlib.Algebra.Star.Subalgebra.StarAlgebra.star-subset-adjoin,
+    mathlib.Algebra.Star.Subalgebra.StarAlgebra.subset-adjoin,
+    mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Basic.StarAlgebra.elemental-character_space_to_spectrum-coe,
+    mathlib.Topology.Algebra.StarSubalgebra.StarAlgebra.elemental-self_mem,
+    mathlib.Topology.Algebra.StarSubalgebra.StarAlgebra.elemental-star_self_mem)
 
-pub ruleset fun_prop =
-    (mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.StarAlgHom.Continuous-real_continuous_map_of_nn_real)
+pub ruleset gcongr = (mathlib.Algebra.Star.Subalgebra.StarAlgebra.adjoin_mono)
+
+pub ruleset grw_rules = (mathlib.Algebra.Star.Subalgebra.StarAlgebra.adjoin_mono)

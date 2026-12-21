@@ -1,24 +1,15 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Matches inside a declared pair that the converter must see that antt will take (src/uncurry.rs,
--- matches_solvable and indices_solvable): a family with SEVERAL constructors at an index written as a
--- constructor, and '()' where every constructor clashes or the type computes to an empty one
-module PairGuard where
+-- A function that other files may call and that matches a constructor ('refl') inside a declared
+-- pair that stands directly UNDER another constructor ('inl', 'inr'): it keeps its argument list
+-- and is left one clause for each of them, which calls a new function (src/uncurry.rs)
+module PairUnder where
 open import Base
 
 plus : ℕ → ℕ → ℕ
 plus zero    n = n
 plus (suc m) n = suc (plus m n)
-
-infixr 5 _∷_
-data List (A : Set) : Set where
-  []  : List A
-  _∷_ : A → List A → List A
-
-data _∈_ {A : Set} (x : A) : List A → Set where
-  here  : ∀ {xs} → x ∈ (x ∷ xs)
-  there : ∀ {y xs} → x ∈ xs → x ∈ (y ∷ xs)
 
 infixr 4 _,_
 record Σ′ (A : Set) (B : A → Set) : Set where
@@ -32,13 +23,31 @@ data _⊎_ (A B : Set) : Set where
   inl : A → A ⊎ B
   inr : B → A ⊎ B
 
-data ⊥ : Set where
-data ⊤ : Set where
-  tt : ⊤
+-- (a) a pair under 'inl' only; the 'refl' equates two of the function's own arguments
+memb : (z x : ℕ) → Σ′ ℕ (λ n → x ≡ z) ⊎ ℕ → ℕ
+memb z x (inl (n , refl)) = plus n (plus z z)
+memb z x (inr m)          = plus m x
 
-T : Bool → Set
-T true  = ⊤
-T false = ⊥
+-- (b) a pair under both constructors
+both : (m : ℕ) → Σ′ ℕ (λ n → n ≡ m) ⊎ Σ′ ℕ (λ n → suc n ≡ m) → ℕ
+both m (inl (n , refl)) = n
+both m (inr (n , refl)) = suc (suc (suc n))
+
+-- (c) another argument is matched too, in the clauses of one constructor only
+pick2 : Bool → (m : ℕ) → Σ′ ℕ (λ n → n ≡ m) ⊎ ℕ → ℕ
+pick2 true  m (inl (n , refl)) = n
+pick2 false m (inl (n , refl)) = suc n
+pick2 b     m (inr k)          = plus k k
+
+-- (d) a sum in a sum: the new function for 'inl' is itself of the shape and is taken in its turn
+deep : (m : ℕ) → (Σ′ ℕ (λ n → n ≡ m) ⊎ ℕ) ⊎ Σ′ ℕ (λ n → suc n ≡ m) → ℕ
+deep m (inl (inl (n , refl))) = n
+deep m (inl (inr k))          = plus k m
+deep m (inr (n , refl))       = suc (suc n)
+
+-- (e) a caller in the same file, on a sum that is a variable: it goes on calling 'both'
+twice : (m : ℕ) → Σ′ ℕ (λ n → n ≡ m) ⊎ Σ′ ℕ (λ n → suc n ≡ m) → ℕ
+twice m s = plus (both m s) (both m s)
 
 one two three four five : ℕ
 one   = suc zero
@@ -47,62 +56,35 @@ three = suc two
 four  = suc three
 five  = suc four
 
--- (a) 'here' and 'there' at 'y ∷ ys', inside a pair that is the function's own argument
-posP : (y : ℕ) (ys : List ℕ) → Σ′ ℕ (λ y′ → y′ ∈ (y ∷ ys)) → ℕ → ℕ
-posP y ys (y′ , here)    k = plus y k
-posP y ys (y′ , there m) k = plus y′ (plus k k)
+-- 1 + (2 + 2) = 5
+memb-it : memb two two (inl (one , refl)) ≡ five
+memb-it = refl
 
--- 1 + 3 = 4
-posP-it : posP one (two ∷ []) (one , here) three ≡ four
-posP-it = refl
+memb-it′ : memb two three (inr one) ≡ four
+memb-it′ = refl
 
--- 2 + (1 + 1) = 4
-posP-it′ : posP one (two ∷ []) (two , there here) one ≡ four
-posP-it′ = refl
+both-it : both three (inl (three , refl)) ≡ three
+both-it = refl
 
--- (a′) the same with the component's type behind a one-clause name
-Mem : ℕ → ℕ → List ℕ → Set
-Mem y′ y ys = y′ ∈ (y ∷ ys)
+-- n is 2: 3 + 2 = 5
+both-it′ : both three (inr (two , refl)) ≡ five
+both-it′ = refl
 
-posN : (y : ℕ) (ys : List ℕ) → Σ′ ℕ (λ y′ → Mem y′ y ys) → ℕ
-posN y ys (y′ , here)    = y
-posN y ys (y′ , there m) = suc (suc y′)
+pick2-it : pick2 false three (inl (three , refl)) ≡ four
+pick2-it = refl
 
-posN-it : posN one (two ∷ []) (two , there here) ≡ four
-posN-it = refl
+pick2-it′ : pick2 true three (inr two) ≡ four
+pick2-it′ = refl
 
--- (b) the same under 'inl', with a plain clause for 'inr'
-step : (y : ℕ) (ys : List ℕ) → Σ′ ℕ (λ y′ → y′ ∈ (y ∷ ys)) ⊎ ℕ → ℕ
-step y ys (inl (y′ , here))    = y
-step y ys (inl (y′ , there m)) = suc (suc y′)
-step y ys (inr k)              = plus k k
+-- 5 + 5 = 10
+twice-it : twice three (inr (two , refl)) ≡ plus five five
+twice-it = refl
 
-step-it : step one (two ∷ []) (inl (two , there here)) ≡ four
-step-it = refl
+deep-it : deep three (inl (inl (three , refl))) ≡ three
+deep-it = refl
 
-step-it′ : step three [] (inl (three , here)) ≡ three
-step-it′ = refl
+deep-it′ : deep three (inl (inr two)) ≡ five
+deep-it′ = refl
 
--- (c) an absurd pattern where every constructor clashes with the index
-noneP : (y : ℕ) → Σ′ ℕ (λ _ → y ∈ []) → ℕ
-noneP y (n , ())
-
--- (d) an absurd pattern at a type that a function computes from another argument of the clause
-absBP : (b : Bool) → Σ′ (T b) (λ _ → ℕ) → ℕ
-absBP true  (t , n)  = suc n
-absBP false (() , n)
-
-absBP-it : absBP true (tt , two) ≡ three
-absBP-it = refl
-
--- (e) the same under 'inl', beside an equation matched by 'refl'
-mib : (b : Bool) (z x : ℕ) → Σ′ (T b) (λ _ → x ≡ z) ⊎ ℕ → ℕ
-mib true  z x (inl (t , refl)) = plus z z
-mib false z x (inl (() , e))
-mib b     z x (inr k)          = plus k x
-
-mib-it : mib true two two (inl (tt , refl)) ≡ four
-mib-it = refl
-
-mib-it′ : mib false two three (inr two) ≡ five
-mib-it′ = refl
+deep-it″ : deep three (inr (two , refl)) ≡ four
+deep-it″ = refl

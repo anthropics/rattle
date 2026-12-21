@@ -1,447 +1,584 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes a value as a term in one of the forms: its head is computed as far as the form asks, and then its parts are written, each at its type.
-//! Which bounded readings succeed turns on the steps charged here: beside what computing costs, one for each value that is new.
+//! Calls of tactics through the core's task, with the kernel behind the door. This is a crate of its own, and it compiles
+//! the very files of antt's tactics: so rustc holds that they get nothing that a plug-in's tactic does not.
+#![allow(clippy::type_complexity)]
 
-use super::{How, Written, bare};
-use crate::tc::Tc;
-use antt_values::cube::INDICES;
-use antt_values::{
-    Binder, Cx, DataId, FIELDS, Held, Kind, Machine, Name, Node, Ren, Run, Tag, Tm, Val, View,
-};
-use std::cell::Cell;
+use antt_tree::call::{self, Answer, Around, Tactic, Task};
+use antt_tree::finding::Kind;
+use antt_tree::looks::Looks;
+use antt_tree::rows::{self, Kernel};
+use antt_tree::syntax::CallId;
+use antt_tree::{Item, Place, Tree};
+use common::T::{self, Call, N, Type};
+use common::{HERE, World, app, here, lam, pi};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Form {
-    As(How),
-    /// [`Tc::evaluated`]
-    Evaluated,
-    /// the same, with every call unfolded
-    Whole,
-}
+#[path = "../src/ours.rs"]
+#[allow(dead_code, unused_imports, reason = "two of them are called here")]
+mod ours;
 
-/// What a reading depends on: the value, its type if it is an introduction, the form and the place. How a blank is written depends on the values
-/// of the context (`env`); for anything else the depth and the symbols that hold are enough.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct Key {
-    v: Val,
-    ty: Val,
-    env: Val,
-    depth: u32,
-    held: Held,
-    form: Form,
-}
+use antt_tactics::{Given, Made, No, Res, Tc};
+use antt_tactics::{lemma, list, matcher, motive, no, tc, walk, written};
+use ours::*;
 
-/// Its reading may turn on its type.
-fn wants_a_type(m: &Machine, v: Val) -> bool {
-    use Kind::{Box, ExtLam, InS, VIn};
-    matches!(v.tag(), Tag::Lam | Tag::Rec | Tag::Con)
-        || matches!(m.kind_of(v), Some(ExtLam | InS | VIn | Box))
-}
+const NAMES: [&str; 2] = ["assumption", "search"];
 
-pub(super) struct Reader<'r, 'a, 'h> {
-    tc: &'r mut Tc<'a, 'h>,
-    /// where readings are kept; if none, in `tc.normals`
-    own: Option<&'r mut Written>,
-    /// of a bounded reading: the count of steps past which it gives up
-    until: Option<u64>,
-    /// the renaming for what is left to the machine's read-back
-    by: Ren,
-}
+struct Known<'a>(antt_tactics::Tactics<'a>, [Tactic; 2]);
 
-impl<'r, 'a, 'h> Reader<'r, 'a, 'h> {
-    /// None if some part has no reading, or if `until` has passed.
-    pub fn read(
-        tc: &'r mut Tc<'a, 'h>,
-        (own, until): (Option<&'r mut Written>, Option<u64>),
-        cx: Cx,
-        (v, ty): (Val, Val),
-        form: Form,
-    ) -> Option<Tm> {
-        let by = Ren {
-            calls: !matches!(form, Form::As(How::Letter | How::Ordered | How::Computed)),
-            ..Ren::own(bare(cx))
-        };
-        let (moves, mut it) = (tc.m.moves(), Reader { tc, own, until, by });
-        if std::mem::replace(&mut it.kept().moves, moves) != moves {
-            it.kept().terms.clear();
-        }
-        it.term(cx.depth, v, ty, form)
+impl call::Tactics for Known<'_> {
+    fn tactic(&self, of: Item) -> Option<&Tactic> {
+        let name = &self.0.looks.row(of).name;
+        self.1.iter().find(|it| it.name == *name)
     }
-
-    fn kept(&mut self) -> &mut Written {
-        self.own.as_deref_mut().unwrap_or(&mut self.tc.normals)
-    }
-
-    /// For a type, or a value that tells its own.
-    fn untyped(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        self.term(d, v, Val::NONE, form)
-    }
-
-    /// `v` under `d` variables, those of the context and those that the reading has bound.
-    fn term(&mut self, d: u32, v: Val, ty: Val, form: Form) -> Option<Tm> {
-        self.tc.m.meter.probe();
-        if let Form::As(How::From(level)) = form
-            && let v = self.tc.fold(v)
-            && v.tag() != Tag::Lam
-            && !self.may_name(v, level)
-        {
-            return match level {
-                0 => self.term(d, v, ty, Form::As(How::Folded)),
-                _ => Some(self.tc.mk(Node::Star)),
-            };
-        }
-        let v = self.head(v, form);
-        if self.tc.m.kind_of(v).is_none_or(|it| it == Kind::Var) {
-            return self.as_it_stands(d, v, Val::NONE);
-        }
-        let ty = match wants_a_type(self.tc.m, v) {
-            true => self.tc.m.force(ty),
-            false => Val::NONE,
-        };
-        let key = Key {
-            v,
-            ty,
-            env: if v.meta() || ty.meta() {
-                self.by.env
+    fn run(&self, tree: &Tree, call: CallId, task: &Task, around: &mut dyn Around) -> Answer {
+        let row = self.tactic(tree[call].tactic).expect("a tactic");
+        let search = row.name == "search";
+        let code = antt_tactics::Code {
+            options: if search { OF_SEARCH.into() } else { Vec::new() },
+            steps: search.then_some(3),
+            always_ends: !search,
+            unread: false,
+            tries_again: false,
+            run: if search {
+                &ours::search
             } else {
-                Val::NONE
+                &ours::assumption
             },
-            depth: d,
-            held: self.by.home.held(),
-            form,
         };
-        if let Some(&known) = self.kept().terms.get(&key) {
-            return Some(known);
-        }
-        self.tc.m.deeper();
-        if self.until.is_some() {
-            self.tc.spend(1);
-        }
-        self.in_time()?;
-        self.tc.m.meter.enters();
-        let t = self.anew(d, v, ty, form);
-        self.tc.m.meter.leaves();
-        if let (Some(t), Some(())) = (t, self.in_time()) {
-            self.kept().terms.insert(key, t);
-            self.tc.m.holds_beside(2 * size_of::<(Key, Tm)>());
-        }
-        t
+        self.0
+            .answer((tree, call, HERE), (row, &code), task, around)
     }
+}
 
-    fn in_time(&self) -> Option<()> {
-        (self.until.is_none_or(|it| self.tc.steps() <= it)).then_some(())
+fn rows() -> [Tactic; 2] {
+    let shape = |(list, only): (&[call::Takes], _)| call::Shape {
+        takes: list.into(),
+        only,
+        states: false,
+    };
+    let list = &[call::Takes::List][..];
+    NAMES.map(|it| Tactic {
+        name: it.into(),
+        shapes: [(list, false), (&[], false), (list, true), (&[], true)]
+            .map(shape)
+            .into(),
+        form: call::Form::Task,
+        reads: call::Reads::OfTheRest,
+        by_hypotheses: true,
+        matches: false,
+        asks_for_its_goal: false,
+        takes_constructors: true,
+        leaves_unread: false,
+        chooses_nothing: false,
+        passes_over: false,
+        sees_all: false,
+    })
+}
+
+fn world() -> World {
+    let mut w = World::new();
+    for (name, k) in NAMES.into_iter().zip(0..) {
+        w.add_row(name, rows::Kind::Tactic, Kernel::Tactic(k));
     }
+    w
+}
 
-    fn may_name(&mut self, v: Val, level: u32) -> bool {
-        let own = self.own.as_deref_mut();
-        own.is_none_or(|it| it.may_name(self.tc, v, level))
+/// Whether the kernel has admitted the definition, or else the refusal's kind and place.
+fn define(w: &mut World, name: &'static str, ty: &T, body: T) -> Result<(), (Kind, Place)> {
+    let idle = Default::default();
+    let (looks, session): (&dyn Looks, _) = (w, &w.session);
+    let tactics = antt_tactics::Tactics {
+        looks,
+        session,
+        idle: &idle,
+        rows: &Default::default(),
+    };
+    let rows = rows();
+    let (made, items) = w.run(&w.function(name, ty, body), &Known(tactics, rows));
+    if let Some(no) = made.stop {
+        assert_eq!(items, [""; 0]);
+        return Err((no.kind(), no.at));
     }
+    assert!(made.unsolved.is_empty() && items.iter().any(|it| it == name));
+    w.keep(name, made);
+    Ok(())
+}
 
-    fn head(&mut self, v: Val, form: Form) -> Val {
-        match form {
-            Form::As(How::Folded | How::Letter | How::Ordered) => self.tc.fold(v),
-            Form::As(How::Computed) => self.functions_unfolded(v),
-            Form::Evaluated => self.tc.fold_calls(v),
-            Form::As(How::From(_)) | Form::Whole => {
-                let v = self.tc.fold(v);
-                self.tc.m.force(v)
-            }
-        }
+fn call(tactic: &'static str, only: bool, list: Option<T>) -> T {
+    here(Call(tactic, only, list.map(Box::new)))
+}
+
+/// (A B : Type) → (A → B) → A → goal
+fn toward(goal: T) -> T {
+    let f = pi([("", N("A"))], N("B"));
+    pi([("A", Type), ("B", Type), ("", f), ("", N("A"))], goal)
+}
+
+const NOT_FOUND: Result<(), (Kind, Place)> = Err((Kind::NoProofFound, HERE));
+
+#[test]
+fn assumption_takes_a_hypothesis_and_applies_none() {
+    let body = || lam("A B f a", call("assumption", false, None));
+    assert_eq!(define(&mut world(), "t", &toward(N("A")), body()), Ok(()));
+    assert_eq!(
+        define(&mut world(), "t", &toward(N("B")), body()),
+        NOT_FOUND
+    );
+}
+
+#[test]
+fn assumption_goes_under_the_binders_of_its_goal() {
+    let goal = pi([("", N("B")), ("", N("A"))], N("B"));
+    let body = lam("A B f a", call("assumption", true, None));
+    assert_eq!(define(&mut world(), "t", &toward(goal), body), Ok(()));
+}
+
+#[test]
+fn only_puts_the_hypotheses_out_of_reach_but_for_those_listed() {
+    let body = |list| lam("A B f a", call("assumption", true, list));
+    let goal = toward(N("A"));
+    assert_eq!(define(&mut world(), "t", &goal, body(None)), NOT_FOUND);
+    assert_eq!(define(&mut world(), "t", &goal, body(Some(N("a")))), Ok(()));
+}
+
+#[test]
+fn search_applies_hypotheses_and_opens_no_abstract_definition() {
+    let body = lam("A B f a", call("search", false, None));
+    assert_eq!(define(&mut world(), "t", &toward(N("B")), body), Ok(()));
+
+    let mut w = world();
+    w.opaque = true;
+    let on_types = pi([("", Type)], Type);
+    assert_eq!(define(&mut w, "Boxed", &on_types, lam("A", N("A"))), Ok(()));
+    let boxes = pi([("A", Type), ("", N("A"))], app("Boxed", [N("A")]));
+    let goal = toward(app("Boxed", [N("B")]));
+    let ty = pi([("box", boxes)], goal.clone());
+    let body = lam("box A B f a", call("search", false, None));
+    assert_eq!(define(&mut w, "by_box", &ty, body), Ok(()));
+    let body = lam("A B f a", call("search", false, None));
+    assert_eq!(define(&mut w, "no_box", &goal, body), NOT_FOUND);
+}
+
+/// In the place of `search`: the entry is replaced by the innermost variable under a `let`, which an evaluation would take away.
+struct Replaces<'a>(Known<'a>);
+
+impl call::Tactics for Replaces<'_> {
+    fn tactic(&self, of: Item) -> Option<&Tactic> {
+        self.0.tactic(of)
     }
-
-    /// The head of `How::Computed`.
-    fn functions_unfolded(&mut self, v: Val) -> Val {
-        let tc = &mut *self.tc;
-        let (mut v, mut unfolded) = (tc.fold(v), false);
-        while let Some(d) = tc.called(v) {
-            let ty = tc.m.type_text(d);
-            v = match tc.m.node(ty) {
-                Node::Pi(..) => tc.unfolding(v),
-                _ if unfolded && tc.m.is_eliminated(v) => {
-                    let whole = tc.m.force(v);
-                    return if whole.neutral() { v } else { whole };
-                }
-                _ => break,
+    fn run(&self, tree: &Tree, call: CallId, task: &Task, around: &mut dyn Around) -> Answer {
+        use antt_tactics::{Code, Given, Is, Loaded, Made, Res, Tc};
+        use antt_values::{Name, Node};
+        fn run(tc: &mut Tc, given: Given) -> Res<Made> {
+            let list = given.list.expect("a list");
+            let Is::Term(it) = &list[0].is else {
+                unreachable!("a term")
             };
-            tc.m.tick();
-            unfolded = true;
+            let (x, ty) = (tc.mk(Node::Var(0)), tc.m.eval_in(tc.cx.env, it.ty));
+            let by = tc.m.out().let_in(Name(0), it.ty, x, x);
+            tc.replaced(it.text, [it.term, by], ty);
+            Ok(Made::of(by))
         }
-        v
-    }
-
-    /// By the machine's read-back.
-    fn as_it_stands(&mut self, d: u32, v: Val, ty: Val) -> Option<Tm> {
-        self.tc.m.read_at(&self.by, v, ty, d).ok()
-    }
-
-    /// Each of `all`, at the type that `ty` gives for its number.
-    fn each(
-        &mut self,
-        d: u32,
-        all: Run<'h>,
-        ty: &dyn Fn(&mut Machine<'h>, usize) -> Val,
-        form: Form,
-    ) -> Option<Vec<Tm>> {
-        let one = |(k, x)| {
-            let mut x = self.tc.fold(x);
-            if form == Form::Whole {
-                x = self.tc.m.force(x);
-            }
-            let m = &mut *self.tc.m;
-            let ty = if wants_a_type(m, x) {
-                ty(m, k)
-            } else {
-                Val::NONE
+        let (options, always_ends, unread) = (Vec::new(), true, false);
+        let code = Code {
+            options,
+            steps: None,
+            always_ends,
+            unread,
+            tries_again: false,
+            run: &run,
+        };
+        let row = self.tactic(tree[call].tactic).expect("a tactic");
+        let answer = (self.0.0).answer((tree, call, HERE), (row, &code), task, around);
+        let call::Said::Term(it) = &answer.said else {
+            unreachable!("a term")
+        };
+        let as_written = self.0.0.inside(task, |m, _, _| {
+            let terms = Loaded::of(m, &it.nodes, |f| it.clone().each_root(f));
+            let Node::Ext(1, _, [_, [_, end]]) = m.node(terms.at(it.dropped[0].2)) else {
+                unreachable!("a path")
             };
-            self.term(d, x, ty, form)
+            *end == m.shift(terms.at(it.term), 1)
+        });
+        assert_eq!(as_written, Ok(true));
+        answer
+    }
+}
+
+#[test]
+fn the_kernel_holds_what_replaces_a_term_to_it_as_it_is_written() {
+    let ty = pi([("A", Type), ("", N("A")), ("", N("A"))], N("A"));
+    for (entry, holds) in [("b", true), ("a", false)] {
+        let (w, idle) = (world(), Default::default());
+        let tactics = antt_tactics::Tactics {
+            looks: &w,
+            session: &w.session,
+            idle: &idle,
+            rows: &Default::default(),
         };
-        all.iter().enumerate().map(one).collect()
+        let rows = rows();
+        let body = lam("A a b", call("search", true, Some(N(entry))));
+        let (made, _) = w.run(&w.function("t", &ty, body), &Replaces(Known(tactics, rows)));
+        assert_eq!(made.stop.is_none(), holds, "{entry}");
+    }
+}
+
+/// A host in small: it lowers terms to trees, keeps rows, and puts parts to the kernel.
+mod common {
+
+    use antt_judge::Kernel as Judge;
+    use antt_refiner::{Worker, group};
+    use antt_tree::call::Tactics;
+    use antt_tree::finding::{KernelKind, Limit, Said};
+    use antt_tree::ids::{Ref, Sort, Table};
+    use antt_tree::looks::{Around, Late, Looks, Mark, Prim};
+    use antt_tree::made::{Answer, Ask, Made, Mode, Part};
+    use antt_tree::rows::{self, Derived, Kernel, Row};
+    use antt_tree::syntax::{self as s, BinderKind, List, Tm, TmId};
+    use antt_tree::{Item, Name, Place, Tree};
+    use antt_values::Session;
+    use std::cell::{Cell, OnceCell, RefCell};
+
+    #[derive(Clone)]
+    pub enum T {
+        /// a variable, else an earlier declaration
+        N(&'static str),
+        Type,
+        /// a tactic, whether `only` is written, and its list if it has one
+        Call(&'static str, bool, Option<Box<T>>),
+        /// the empty name binds nothing
+        Pi(Vec<(&'static str, T)>, Box<T>),
+        /// the variables, apart by spaces
+        Lam(&'static str, Box<T>),
+        App(&'static str, Vec<T>),
+        /// the term at [`HERE`]
+        Here(Box<T>),
     }
 
-    /// `v` is an application, or a constant at arguments.
-    fn applied(&mut self, d: u32, v: Val, head: Tm, args: Run<'h>, form: Form) -> Option<Tm> {
-        let at = |m: &mut Machine<'h>, k| {
-            let ty = m.function(v).0;
-            m.along(ty, args.to(k), true)
-        };
-        let args = self.each(d, args, &at, form)?;
-        Some(self.tc.app(head, &args))
+    pub const HERE: Place = Place { start: 7, end: 9 };
+
+    pub fn pi<const N: usize>(binders: [(&'static str, T); N], end: T) -> T {
+        T::Pi(binders.into(), end.into())
     }
 
-    /// A constant at its arguments, which follow the first `front` parts of `v`.
-    fn constant(&mut self, d: u32, v: Val, front: usize, form: Form) -> Option<Tm> {
-        let (head, args) = (self.tc.m.constant_node(v), self.tc.m.parts(v).from(front));
-        self.applied(d, v, head, args, form)
+    pub fn lam(vars: &'static str, body: T) -> T {
+        T::Lam(vars, body.into())
     }
 
-    /// An eliminator at all its arguments: parameters, motives and cases, then indices and what it eliminates.
-    fn eliminated(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let m = &mut *self.tc.m;
-        let View::Elim(sort, on, cases, indices) = m.view(v) else {
-            unreachable!("an eliminator")
-        };
-        let part = m.elim_part(cases, Some(sort));
-        let (head, (ty, shared)) = (m.constant_node(part), m.function(part));
-        let data = m.data(DataId(m.aux(part)));
-        let (computed, methods) = match form {
-            Form::As(How::Folded | How::Letter) => {
-                let first = data.params.len() + data.sorts.len();
-                (shared.to(first), shared.from(first))
+    pub fn app<const N: usize>(head: &'static str, args: [T; N]) -> T {
+        T::App(head, args.into())
+    }
+
+    pub fn here(t: T) -> T {
+        T::Here(t.into())
+    }
+
+    struct Lower<'a> {
+        rows: &'a [Row],
+        tree: Tree,
+        names: Vec<&'static str>,
+        scope: Vec<(&'static str, s::Var)>,
+    }
+
+    impl Lower<'_> {
+        fn name(&mut self, text: &'static str) -> Name {
+            if let Some(k) = self.names.iter().position(|it| *it == text) {
+                return Name::new(k);
             }
-            _ => (shared, Run::EMPTY),
-        };
-        // (the arguments are many, so their types are found in one pass: how many are passed, and the type that is left)
-        let passed = Cell::new((0, ty));
-        let at = |m: &mut Machine<'h>, k| {
-            let (from, ty) = passed.get();
-            let ty = m.along(ty, shared.to(k).from(from), false);
-            passed.set((k, ty));
-            m.along(ty, Run::EMPTY, true)
-        };
-        let mut shared = self.each(d, computed, &at, form)?;
-        for method in methods.iter() {
-            shared.push(self.as_it_stands(d, method, Val::NONE)?);
+            self.names.push(text);
+            self.tree.add_name(text)
         }
-        let head = self.tc.app(head, &shared);
-        let at = |m: &mut Machine<'h>, k| {
-            let ty = m.type_of(on);
-            let ty = m.force(ty);
-            match m.view(ty) {
-                View::Data(..) => m.entry_type(ty, INDICES, k, |_, j| indices.get(j)),
-                _ => Val::NONE,
-            }
-        };
-        let mut args = self.each(d, indices, &at, form)?;
-        args.push(self.untyped(d, on, form)?);
-        Some(self.tc.app(head, &args))
+
+        fn bind(&mut self, text: &'static str) -> s::Var {
+            let name = self.name(text);
+            let x = self.tree.add_var(s::VarInfo {
+                name,
+                at: Place::default(),
+                slot: self.scope.len() as u32,
+                origin: s::Origin::Written,
+                instance: false,
+            });
+            self.scope.push((text, x));
+            x
+        }
+
+        fn item(&self, name: &str) -> Item {
+            let k = self.rows.iter().position(|it| it.name == name);
+            Item(k.expect("a name in scope") as u32)
+        }
+
+        fn term(&mut self, t: &T) -> TmId {
+            let depth = self.scope.len();
+            let tm = match t {
+                T::Here(t) => {
+                    let t = self.term(t);
+                    self.tree.set_tm(t, self.tree[t], HERE, self.tree.marks(t));
+                    return t;
+                }
+                T::N(x) => match self.scope.iter().rev().find(|it| it.0 == *x) {
+                    Some(it) => Tm::Var(it.1),
+                    None => Tm::Global(self.item(x), Default::default()),
+                },
+                T::Type => Tm::Type(self.tree.add_level(s::Level::Num(0))),
+                T::Call(tactic, only, list) => {
+                    let args = Vec::from_iter(list.iter().map(|it| self.term(it)));
+                    let call = s::Call {
+                        tactic: self.item(tactic),
+                        shape: 2 * u32::from(*only) + u32::from(list.is_none()),
+                        name_at: Place::default(),
+                        args: self.tree.add_list(args),
+                        options: List::EMPTY,
+                        own: None,
+                        slots: depth as u32,
+                    };
+                    Tm::Call(self.tree.add_call(call))
+                }
+                T::Pi(binders, end) => {
+                    let each = |(x, ty): &(&'static str, T)| {
+                        let ty = self.term(ty);
+                        let var = (!x.is_empty()).then(|| self.bind(x));
+                        s::Binder {
+                            kind: BinderKind::Explicit,
+                            vars: self.tree.add_list(var),
+                            ty,
+                        }
+                    };
+                    let binders = Vec::from_iter(binders.iter().map(each));
+                    Tm::Pi(self.tree.add_list(binders), self.term(end))
+                }
+                T::Lam(vars, body) => {
+                    let vars = Vec::from_iter(vars.split(' ').map(|x| self.bind(x)));
+                    let binders = self.tree.add_list(vars.into_iter().map(s::LamBinder::Var));
+                    Tm::Lam(binders, self.term(body))
+                }
+                T::App(head, args) => {
+                    let head = self.term(&T::N(head));
+                    let args = Vec::from_iter(args.iter().map(|it| s::Arg {
+                        kind: s::ArgKind::Explicit(self.term(it)),
+                        upto: Place::default(),
+                    }));
+                    Tm::App(head, self.tree.add_list(args))
+                }
+            };
+            self.scope.truncate(depth);
+            self.tree.add_tm(tm, Place::default(), Default::default())
+        }
     }
 
-    /// The parts of `v`, whose head has been computed, under its former.
-    fn anew(&mut self, d: u32, v: Val, ty: Val, form: Form) -> Option<Tm> {
-        let moves_terms = matches!(form, Form::Evaluated | Form::Whole);
-        let node = match self.tc.m.view(v) {
-            View::Pi(..) => return self.pi(d, v, form),
-            View::RecTy(labels, fields) => {
-                let (at, mut earlier, mut all) = (self.tc.m.scope_of(v), Vec::new(), Vec::new());
-                for (&field, d) in fields.iter().zip(d..) {
-                    let field = self.tc.m.eval_with(at, &earlier, field);
-                    all.push(self.untyped(d, field, form)?);
-                    earlier.push(self.tc.m.read_var(d, field));
-                }
-                return Some(self.tc.mk(Node::RecTy(labels, &all)));
+    /// Ids lie below this, so that each is one byte of the wire.
+    const IDS: usize = 128;
+
+    pub struct World {
+        pub session: Session,
+        mode: Mode,
+        /// the next function is abstract
+        pub opaque: bool,
+        judge: Judge,
+        around: Around,
+        rows: Vec<Row>,
+        next: Cell<u32>,
+        names: [OnceCell<String>; IDS],
+        parts: [OnceCell<Vec<u8>>; IDS],
+        /// the names of the parts that the kernel has admitted and that stand
+        admitted: RefCell<Vec<String>>,
+    }
+
+    impl World {
+        pub fn new() -> World {
+            let here = 0u8;
+            World {
+                session: Session::new(),
+                mode: Mode {
+                    ask: Ask::Whole,
+                    allow_holes: false,
+                    hovers: false,
+                    asked: Default::default(),
+                    advice: true,
+                    probe: None,
+                    steps: 1 << 24,
+                    bytes: 1 << 28,
+                    floor: (&raw const here).addr() - (1 << 20),
+                },
+                opaque: false,
+                judge: Judge::open(),
+                around: Around::default(),
+                rows: Vec::new(),
+                next: Cell::new(1),
+                names: [const { OnceCell::new() }; IDS],
+                parts: [const { OnceCell::new() }; IDS],
+                admitted: RefCell::default(),
             }
-            View::Ext(..) => return self.extension_type(d, v, form),
-            View::Lam(binder @ (Binder::Term | Binder::Dim), _)
-                if !self.tc.m.is_of_a_rule(self.tc.m.text_in(v)) =>
-            {
-                return self.function(d, v, binder, ty, form);
-            }
-            View::Lam(..) | View::InS(_) | View::Cube(Kind::VIn | Kind::Box) => {
-                return self.as_it_stands(d, v, ty);
-            }
-            View::Function => match self.tc.m.kind(v) {
-                Kind::Cases => {
-                    let part = self.tc.m.elim_part(v, None);
-                    return self.constant(d, part, 2, form);
-                }
-                Kind::ElimPart | Kind::DataPart => return self.constant(d, v, 2, form),
-                Kind::RecordPart => return self.constant(d, v, 1, form),
-                _ => return self.as_it_stands(d, v, ty),
-            },
-            View::Data(..) => return self.constant(d, v, 2, form),
-            View::Record(..) | View::PathCon(..) | View::Rigid(..) | View::Call(..) => {
-                return self.constant(d, v, 1, form);
-            }
-            View::Con(c, fields) => {
-                let con = self.tc.m.con_ref(c);
-                let at = |m: &mut Machine<'h>, k| match ty {
-                    ty if matches!(m.view(ty), View::Data(d, ..) if d == con.data) => {
-                        m.entry_type(ty, con.at, k, |_, j| fields.get(j))
+        }
+
+        /// `name : ty` and `name = body`.
+        pub fn function(&self, name: &'static str, ty: &T, body: T) -> Tree {
+            let mut l = Lower {
+                rows: &self.rows,
+                tree: Tree::default(),
+                names: Vec::new(),
+                scope: Vec::new(),
+            };
+            let (ty, body, name) = (l.term(ty), l.term(&body), l.name(name));
+            let (mut tree, at) = (l.tree, Place::default());
+            let clauses = tree.add_list([s::Clause {
+                at,
+                pats: None,
+                wheres: List::EMPTY,
+                body,
+            }]);
+            tree.add_decl(s::Decl {
+                name: s::Label { name, at },
+                origin: s::Origin::Written,
+                kind: s::DeclKind::Function { ty, clauses },
+                private: false,
+                sealing: s::Sealing {
+                    opaque: self.opaque,
+                    ..Default::default()
+                },
+                levels: List::EMPTY,
+                bounds: List::EMPTY,
+                slots: 0,
+            });
+            tree
+        }
+
+        /// What the core makes of the group, and the names of the items that stand for it in the kernel.
+        pub fn run(&self, tree: &Tree, tactics: &dyn Tactics) -> (Made, Vec<String>) {
+            let from = self.admitted.borrow().len();
+            let worker = &mut Worker::new(&self.session);
+            let made = group(worker, tree, self, tactics, &self.mode);
+            assert_eq!(made.broke, [""; 0]);
+            let items = self.admitted.borrow()[from..].to_vec();
+            (
+                made,
+                items.into_iter().filter(|it| !it.is_empty()).collect(),
+            )
+        }
+
+        /// The row of a function that was admitted.
+        pub fn keep(&mut self, name: &str, mut made: Made) {
+            let it = made.rows.remove(0);
+            let row = self.add_row(name, rows::Kind::Def, it.kernel);
+            (row.telescope, row.determined) = (it.telescope, it.determined);
+        }
+
+        pub fn add_row(&mut self, name: &str, kind: rows::Kind, kernel: Kernel) -> &mut Row {
+            self.rows.push(Row {
+                name: name.into(),
+                kind,
+                kernel,
+                level_names: Vec::new(),
+                level_bounds: Vec::new(),
+                telescope: Vec::new(),
+                determined: Vec::new(),
+                blocks: Vec::new(),
+                set: Vec::new(),
+                unfoldable: false,
+                private: false,
+                axiom: false,
+                pattern: false,
+                instance: false,
+                lends: Vec::new(),
+            });
+            self.rows.last_mut().expect("a row")
+        }
+    }
+
+    impl Looks for World {
+        fn for_a_test(&self, asked: antt_tree::looks::ForATest) -> Option<u64> {
+            use antt_tree::looks::ForATest::{KeepsOtherwise, NoClausesKept};
+            matches!(asked, NoClausesKept | KeepsOtherwise).then_some(1)
+        }
+
+        fn around(&self) -> &Around {
+            &self.around
+        }
+        fn row(&self, g: Item) -> &Row {
+            &self.rows[g.0 as usize]
+        }
+        fn row_of(&self, it: Kernel) -> Option<Item> {
+            let plain = |it| match it {
+                Kernel::Sealed(d) => Kernel::Def(d),
+                it => it,
+            };
+            let found = self.rows.iter().position(|g| plain(g.kernel) == plain(it));
+            found.map(|k| Item(k as u32))
+        }
+        fn constructors(&self, _: Item) -> &[Item] {
+            &[]
+        }
+        fn constructor_named(&self, _: Item, _: &str) -> Option<Item> {
+            None
+        }
+        fn field(&self, _: u32, _: u32) -> Option<Item> {
+            None
+        }
+        fn derived(&self, _: Sort) -> Option<&Derived> {
+            None
+        }
+        fn at_home(&self, _: Item) -> bool {
+            true
+        }
+        fn instances_are_read(&self, _: Option<u32>) {}
+        fn stands_by_its_signature(&self, _: u32) -> bool {
+            false
+        }
+        fn name_of(&self, it: Ref) -> &str {
+            self.names[it.1 as usize].get().expect("a name")
+        }
+        fn name_taken(&self, whole: &str) -> bool {
+            self.admitted.borrow().iter().any(|it| it == whole)
+        }
+        fn built_in(&self, _: &str) -> Option<u32> {
+            None
+        }
+        fn prim(&self) -> Option<Prim> {
+            None
+        }
+        fn literals(&self, _: &str) -> Option<Sort> {
+            None
+        }
+        fn item(&self, it: Ref) -> &[u8] {
+            self.parts[it.1 as usize].get().expect("an item")
+        }
+        fn late(&self, _: u32) -> Late<'_> {
+            Late::NotYet
+        }
+        fn bindings(&self, _: usize) -> Vec<(Ref, Vec<u8>)> {
+            Vec::new()
+        }
+        fn has_read(&self, _: &[(u8, u32)]) -> bool {
+            true
+        }
+        fn felt(&self, _: Limit) {}
+        fn new_item(&self, _: Table, whole: &str) -> (u32, u128) {
+            let id = self.next.replace(self.next.get() + 1);
+            self.names[id as usize].get_or_init(|| whole.into());
+            (id, id.into())
+        }
+        fn put(&self, part: &Part) -> Answer {
+            let (limits, mut answer) = ([0x80, 0x80, 0x40, 0x80, 0x80, 0x40], Vec::new());
+            let frame = [&limits, &part.bytes[..]].concat();
+            assert!(self.judge.connect().exchange(&frame, 0, &mut answer));
+            match answer[0] {
+                0 => {
+                    if let [1..=3, id, ..] = part.bytes[..] {
+                        self.parts[usize::from(id)].get_or_init(|| part.bytes.clone());
                     }
-                    _ => Val::NONE,
-                };
-                let all = self.each(d, fields, &at, form)?;
-                return Some(self.tc.mk(Node::Con(c, &all)));
+                    self.admitted.borrow_mut().push(part.name.clone());
+                    Answer::Yes
+                }
+                1 => Answer::Differ,
+                2 => Answer::No(KernelKind::TypeMismatch, Said(0), None),
+                _ => Answer::Limit(Limit::Steps, Said(0)),
             }
-            View::Rec(labels, fields) => {
-                let at = |m: &mut Machine<'h>, k| match ty {
-                    ty if matches!(m.view(ty), View::RecTy(..) | View::Record(..)) => {
-                        m.entry_type(ty, FIELDS, k, |_, j| fields.get(j))
-                    }
-                    _ => Val::NONE,
-                };
-                let all = self.each(d, fields, &at, form)?;
-                return Some(self.tc.mk(Node::Rec(labels, &all)));
-            }
-            View::ExtLam(line) => return self.path(d, v, line, ty, form),
-            View::App(f, args) => {
-                let head = self.untyped(d, f, form)?;
-                return self.applied(d, v, head, args, form);
-            }
-            View::Proj(of, label) => Node::Proj(self.untyped(d, of, form)?, label),
-            View::OutS(of) => Node::OutS(self.untyped(d, of, form)?),
-            View::ExtApp(of, dims) => {
-                let head = self.untyped(d, of, form)?;
-                let dims = self.each(d, dims, &|_, _| Val::NONE, form)?;
-                return Some(self.tc.mk(Node::ExtApp(head, &dims)));
-            }
-            View::Elim(..) => return self.eliminated(d, v, form),
-            View::Kan(Kind::Coe | Kind::StuckCoe) if moves_terms => {
-                return self.coercion(d, v, form);
-            }
-            View::Kan(Kind::HCom | Kind::StuckHCom | Kind::TCoe | Kind::StuckTCoe)
-            | View::Cube(Kind::FHCom | Kind::FCoe)
-                if moves_terms =>
-            {
-                return self.moved(d, v, form);
-            }
-            _ => return self.as_it_stands(d, v, Val::NONE),
-        };
-        Some(self.tc.mk(node))
-    }
-
-    fn pi(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let m = &mut *self.tc.m;
-        let dom = m.pi_dom(v);
-        let dom = m.open(dom);
-        if let View::ProofSort(_) = m.view(dom) {
-            return self.as_it_stands(d, v, Val::NONE);
         }
-        let x = m.read_variable(d, dom).1;
-        let (name, cod) = (m.terms.binder(m.text_in(v)), m.pi_cod(v, x));
-        let (a, b) = (self.untyped(d, dom, form)?, self.untyped(d + 1, cod, form)?);
-        Some(self.tc.m.out().pi(name, a, b))
-    }
-
-    /// A λ as it was written, over a term or a dimension.
-    fn function(&mut self, d: u32, v: Val, binder: Binder, ty: Val, form: Form) -> Option<Tm> {
-        let m = &mut *self.tc.m;
-        let pi = Some(ty).filter(|it| it.tag() == Tag::Pi);
-        let x = match binder {
-            Binder::Dim => Val::dim(d),
-            _ => {
-                let dom = pi.map_or(Val::NONE, |pi| m.pi_dom(pi));
-                m.read_var(d, dom)
-            }
-        };
-        let (name, body) = (m.terms.binder(m.text_in(v)), m.app(v, x));
-        let cod = pi.map_or(Val::NONE, |pi| m.pi_cod(pi, x));
-        let body = self.term(d + 1, body, cod, form)?;
-        Some(self.tc.m.out().lam(name, binder, body))
-    }
-
-    /// Each boundary term is read under its face, which has to be one clause; else the whole stays as it stands.
-    fn extension_type(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let View::Ext(n, family, faces) = self.tc.m.view(v) else {
-            unreachable!("an extension type")
-        };
-        let (m, inner) = (&mut *self.tc.m, d + n);
-        let at = m.push_all(m.scope_of(v), (d..inner).map(Val::dim));
-        let family = m.eval_in(at, family);
-        let (written, mut rows) = (self.untyped(inner, family, form)?, Vec::new());
-        for &[face, u] in faces {
-            let face = self.tc.m.atomic_in(at, face);
-            let mut clauses = self.tc.m.clauses(face);
-            let (Some(s), 0) = (clauses.next(), clauses.len()) else {
-                return self.as_it_stands(d, v, Val::NONE);
-            };
-            let face = self.as_it_stands(inner, face, Val::NONE)?;
-            let m = &mut *self.tc.m;
-            let there = m.subst_scope(at, s);
-            let u = m.eval_in(there, u);
-            rows.push([face, self.untyped(inner, u, form)?]);
+        fn mark(&self) -> Mark {
+            Mark(self.admitted.borrow().len() as u32)
         }
-        let names = self.tc.m.terms.dimensions(self.tc.m.text_in(v));
-        Some((self.tc.m.out()).named(Node::Ext(n, written, &rows), names))
-    }
-
-    /// A path abstraction, at its first dimension. The type of its body is known only if `ty` has one dimension.
-    fn path(&mut self, d: u32, v: Val, line: Val, ty: Val, form: Form) -> Option<Tm> {
-        let m = &mut *self.tc.m;
-        let (name, body) = (Name(m.aux(v)), m.app(line, Val::dim(d)));
-        let family = match m.view(ty) {
-            View::Ext(1, ..) => {
-                let dims = m.new_dims(d, ty);
-                m.family(ty, dims)
-            }
-            _ => Val::NONE,
-        };
-        let body = self.term(d + 1, body, family, form)?;
-        Some(self.tc.m.out().named(Node::ExtLam(body), &[name]))
-    }
-
-    fn coercion(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let p = self.tc.m.parts(v);
-        let ends = self.each(d, p.to(2), &|_, _| Val::NONE, form)?;
-        let line = self.tc.m.app(p.get(2), Val::dim(d));
-        let line = self.untyped(d + 1, line, form)?;
-        let start = self.tc.m.app(p.get(2), p.get(0));
-        let moved = self.term(d, p.get(3), start, form)?;
-        let (node, i) = (
-            Node::Coe([ends[0], ends[1], line, moved]),
-            self.tc.m.name("i"),
-        );
-        Some(self.tc.m.out().named(node, &[i]))
-    }
-
-    /// A Kan operation as it stands, but for the term that it moves.
-    fn moved(&mut self, d: u32, v: Val, form: Form) -> Option<Tm> {
-        let (p, kind) = (self.tc.m.parts(v), self.tc.m.kind(v));
-        let whole = self.as_it_stands(d, v, Val::NONE)?;
-        let m = &mut *self.tc.m;
-        let start = match kind {
-            Kind::FCoe => m.app(p.get(2), p.get(0)),
-            Kind::TCoe | Kind::StuckTCoe => m.tcoe_type(p.get(0), p.get(0), p.get(2), p.from(4)),
-            _ => p.get(2),
-        };
-        let moved = self.term(d, p.get(3), start, form)?;
-        let mut kids = self.tc.m.terms.children(whole).to_vec();
-        match self.tc.m.node(whole) {
-            Node::HCom(..) | Node::TCoe(..) | Node::FCoe(..) => kids[3] = moved,
-            _ => return Some(whole),
+        fn back_to(&self, mark: Mark) {
+            self.admitted.borrow_mut().truncate(mark.0 as usize);
         }
-        Some(self.tc.m.out().remake(whole, &kids))
     }
 }

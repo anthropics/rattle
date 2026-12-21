@@ -1,12 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected an item of another crate's `extern "Rattle"` block
+ --> targets.rt:8:18
+  |
+8 | #[unsafe(defines(own))]
+  |                  ^^^
 
-unsafe extern "Rattle" {
-    safe fn own();
-}
+error: expected an item of another crate's `extern "Rattle"` block
+  --> targets.rt:11:18
+   |
+11 | #[unsafe(defines(core::mem::forget))]
+   |                  ^^^^^^^^^^^^^^^^^
 
-#[unsafe(defines(own))]
-fn here() {}
-
-#[unsafe(defines(core::mem::forget))]
-fn written() {}
+found 2 errors

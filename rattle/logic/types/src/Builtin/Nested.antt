@@ -1,318 +1,277 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reborrowing through any number of references, as in `&mut **r`. Each one's name follows the
--- reborrow's.
-mod Nested {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
+-- Sharing a struct or an enum a field at a time. Its tag may lie in a field's niche, so each shared
+-- field leaves its niche readable.
+mod Niches {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, step_to
-from RattleAssertions.Quantifiers use exists, for_any
-from RattleLanguage.Value use Pointer, Value, ptr
-from RattleOwnership.Alive {𝓁} use alive, dead
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, freferent
-from RattleOwnership.Formula {𝓁} use Formula, ftracks, ◌⋆◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use exists, given, truth
+from RattleAssertions.Shares use Share, half, whole
+from RattleLanguage.Bytes use Bytes, Range
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Atom {𝓁} use has_bytes, has_remainder, has_variant
+from RattleOwnership.Formula {𝓁} use Formula, fatom, ffractured, fpoints
 from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Formula.Forms {𝓁} use fplace
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, place
+from RattleOwnership.Formula.Forms {𝓁} use flent_place, fplace
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, place, shared
 from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Observations {𝓁} use follows_names
-from RattleOwnership.Observations.Tracking {𝓁} use follows, tracks
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use mut
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Place {𝓁} use out_of
+from RattleOwnership.Place.OwnTags {𝓁} use TagIsApart
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    Setting, fractured, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use included
-from RattleOwnership.Stored.World {𝓁} use borrow_world, world
+from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
 from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use pointer_of
-from RattleSep.Script {𝓁} use putting_off, resuming
+from RattleOwnership.Values use IsPlace, IsVariant, field_pointer, fields_for, offset_in
+from RattleSep.Obtaining use learn
+from RattleSep.Place {𝓁} use each_type, tag_bytes
+from RattleSep.Places.Fields {𝓁} use last_type, niche_is_tag
+from RattleSep.Places.Laws {𝓁} use points_join, points_split, run_join, run_split
+from RattleSep.Places.Niches {𝓁} use
+    IsTag, NicheContents, TagInField, TagInRemainder, niche_bytes, niche_in, niche_out,
+    points_niche, range_at, remainder_place, remainder_tag, tag_read, tag_source
+from RattleSep.Places.OwnTags {𝓁} use read_own_tag
+from RattleSep.Places.Padding {𝓁} use remainder_halves
+from RattleSep.Places.Runs {𝓁} use offset_twice
+from RattleSep.Script {𝓁} use ◌▸◌
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, applied, assoc, assoc', assuming, comm, first, itself, mono, same, second, ◌⨾◌
+    along, applied, assoc', comm, first, forget, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use
-    choosing, for_all, for_each, for_each_beside, picking, there_is
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use dead_shorter
-from RattleTypes.Builtin {𝓁} use fended
-from RattleTypes.Builtin.Mutable {𝓁} use
-    included_longer, mut_in, mut_open, mut_out, only_part, opened_mut, suspended
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet
-from RattleTypes.Observing use observed_twice
-from RattleTypes.Rules.Borrows {𝓁} use ghost, opened
-from RattleTypes.Rules.Inclusion {𝓁} use
-    included_meet, included_shorter, included_trans, included_twice
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use offset_by
+from RattleTypes.Builtin.Shared {𝓁} use read_close, readable, some_twice, variant_readable
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Rules.Borrows {𝓁} use
+    as_borrow, fracture, fractured_included, fractured_open, fractured_twice, ghost, lend_one
+from RattleTypes.Rules.Inclusion {𝓁} use Fractional
 from RattleTypes.Rules.Loans {𝓁} use
-    eventually_longer, eventually_mono, eventually_then, eventually_younger, lender_waits,
-    loan_close_late, make_loan, new_tracker_after, split_promise
-from RattleTypes.Setting {𝓁} use borrow
-from RattleTypes.Stored.Loans {𝓁} use eventually_both
-from RattleTypes.Tracking {𝓁} use ended_with, tracks_ends, tracks_follow_ended, tracks_link
-from RattleTypes.World {𝓁} use eventually, on_borrows, on_loans
-from std.List use [], ◌∷◌
+    eventually_both, eventually_mono, lender_waits, make_loan, make_promise
+from RattleTypes.Rules.Ownership {𝓁} use share
+from RattleTypes.Setting {𝓁} use lender
+from native.List use get_elem?
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use ◌≡◌
+
+abbrev pub frange : Pointer → Range → Bytes → Share → Formula
+frange p bytes a r = fatom (has_bytes r (offset_by p bytes.start) bytes.size a)
+
+-- While α lasts, the niche of the place at p can be read, and holds what a valid value would.
+abbrev pub fniche_readable : ⦃D : Declarations⦄ → Concrete → Lifetime → Pointer → Formula
+fniche_readable c α p = fsome (NicheContents c p) λ z. ffractured α (frange p (niche_bytes c) z.0)
+
+mod _ ⦃R : Resources⦄ where
+  one_type :
+      (Φ : ℕ → Concrete → Assertion) (types : List Concrete) (A : Assertion) (index : ℕ)
+      (T : Concrete)
+      → get_elem? types index ≡ some T
+      → each_type Φ types A ⊢ Φ index T
+  one_type Φ [] _ _ _ e = absurd cc
+  one_type Φ (head ∷ _) A zero T e = first _ ⨾ along (Φ 0) (some-injective head T e)
+  one_type Φ (_ ∷ types) A (suc index) T e = second _ ⨾ one_type (λ i. Φ (suc i)) types A index T e
+
+  copy_last : {A : Assertion} (Φ : ℕ → Concrete → Assertion) (types : List Concrete)
+      → A ⊢ A ∗ A
+      → each_type Φ types A ⊢ each_type Φ types A ∗ A
+  copy_last Φ [] twice = twice
+  copy_last Φ (_ ∷ types) twice =
+      mono itself (copy_last (λ i. Φ (suc i)) types twice) ⨾ assoc' _ _ _
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub follows_one : (γ ε : ℕ) → (Model → Model) → Assertion
-  follows_one γ ε F = follows γ [ ε ] λ xs. F (only_part xs)
+  abbrev pub niche_readable : Concrete → Lifetime → Pointer → Assertion
+  niche_readable c α p = mean (fniche_readable c α p)
 
-  abbrev at_last : ℕ → (Model → Assertion) → Assertion
-  at_last ε Hole = exists λ w. Hole w ∗ ended_with ε w
+  pub niche_twice : (c : Concrete) (α : Lifetime) (p : Pointer)
+      → niche_readable c α p ⊢ niche_readable c α p ∗ niche_readable c α p
+  niche_twice c α p = some_twice λ z. fractured_twice _ _
 
-  -- Some open references, each behind the one before. They can be closed round a reborrow ε for α,
-  -- which gives Closed ε, if Hole will hold of the value that ε ends with.
-  pub nest : (α : Lifetime) (Hole : Model → Assertion) (Closed : ℕ → Assertion) → Assertion
-  nest α Hole Closed = exists λ (t : ℕ × Lifetime).
-      included α t.1
-      ∗ for_any λ ε. step_to borrow_world (eventually t.0 t.1 (at_last ε Hole)) (Closed ε)
+  pub niche_included : (c : Concrete) (α β : Lifetime) (p : Pointer)
+      → included α β ∗ niche_readable c β p ⊢ niche_readable c α p
+  niche_included c α β p =
+      comm _ _ ⨾ for_each_beside _ _ λ z. choosing _ z (comm _ _ ⨾ fractured_included _ _ _)
 
-  has_followed : (γ ε : ℕ) (F : Model → Model) (w : Model)
-      → follows_one γ ε F ∗ ended_with ε w ⊢ tracks γ (F w) ∗ ended_with ε w
-  has_followed γ ε F w =
-      mono itself (observed_twice _)
-      ⨾ assoc' _ _ _
-      ⨾ mono (mono itself alone ⨾ tracks_follow_ended γ [ ε ] (λ xs. F (only_part xs)) [ w ]) itself
+  pub niche_place :
+      (c : Concrete) (α : Lifetime) (p : Pointer) → niche_readable c α p ⊢ truth (IsPlace c p)
+  niche_place c α p = for_each λ z. forget ⨾ give z.1
 
-  abbrev pub ftracked : (Model → Formula) → ℕ → Formula
-  ftracked Q γ = fsome Model λ m. Q m ⋆ ftracks γ m
+  -- ---- Sharing a whole place
 
-  referent_again : (age : ℕ) (ω : Lifetime) (Q : Model → Formula) (γ ε : ℕ) (F : Model → Model)
-      → eventually age ω (at_last ε λ w. mean (Q (F w))) ∗ follows_one γ ε F
-        ⊢ eventually age ω (mean (ftracked Q γ) ∗ mean (fended ε))
-  referent_again age ω Q γ ε F = eventually_then _ _ _ _ (
-      by do
-        from [ "_", "place", "link" ]
-        w ← obtain "place" itself
-        have [ "place" ] [ "place", "ended" ] itself
-        have [ "link", "ended" ] [ "theirs", "ended" ] (has_followed γ ε F w)
-        exact [ "place", "theirs", "ended" ]
-            (assoc' _ _ _ ⨾ mono (choosing _ (F w) itself) (choosing _ w itself)))
+  with_niche : (T : Name) (m : Model) (p : Pointer) (a : Bytes)
+      → mean (flent_place T (half whole) m p)
+          ∗ range_at (half whole) p (niche_bytes (concrete_of T)) a
+        ⊢ place T m p
+  with_niche T m p a = by do
+    from [ "place", "niche" ]
+    v ← obtain "place" itself
+    have [ "place" ] [ "bytes", "value" ] itself
+    have [ "bytes", "niche" ] [ "bytes" ] (niche_in (concrete_of T) p v a)
+    exact [ "bytes", "value" ] (choosing _ v itself)
 
-  included_in_both : (α ω β : Lifetime) → included α ω ∗ included α β ⊢ included α (meet ω β)
-  included_in_both α ω β =
-      mono (included_meet _ _) (included_shorter _ (meet_left α ω) ⨾ included_meet _ _)
-      ⨾ included_trans _ _ _
-      ⨾ included_longer _
-          (⊑_meet (⊑_trans (meet_left (meet α ω) β) (meet_right α ω)) (meet_right (meet α ω) β))
+  -- The type gets one half of its niche, and the other stays readable.
+  pub lend_with_niche : (T : Name) (age : ℕ) (β : Lifetime) (m : Model) (p : Pointer)
+      → place T m p
+        ⇛ (shared T β m p ∗ niche_readable (concrete_of T) β p) ∗ lender age β (fplace T m p)
+  lend_with_niche T age β m p = by do
+    begin [ "place" ]
+    v ← obtain "place" itself
+    have [ "place" ] [ "bytes", "value" ] itself
+    z ← obtain "bytes" (niche_out (concrete_of T) p v)
+    have [ "bytes" ] [ "bytes", "niche" ] itself
+    let rest = flent_place T (half whole) m p
+    let niche = frange p (niche_bytes (concrete_of T)) z.0
+    update [ "bytes", "value" ] [ "rest", "rest back" ]
+        (entailed (choosing _ v itself) ▸ ghost _ (make_loan age β rest))
+    update [ "niche" ] [ "niche", "niche back" ] (ghost _ (make_loan age β (niche (half whole))))
+    update [ "rest" ] [ "shared" ] (entailed (as_borrow _ _) ▸ share _ β T (half whole) m p)
+    update [ "niche" ] [ "niche" ] (entailed (as_borrow _ _) ▸ fracture _ β niche (half whole))
+    have [ "rest back", "niche back" ] [ "back" ] (
+        mono (lender_waits _ _ _) (lender_waits _ _ _)
+        ⨾ eventually_both _ _ _ _
+        ⨾ eventually_mono _ _ (with_niche T m p z.0))
+    update [ "back" ] [ "lender" ] (ghost _ (make_promise age β (fplace T m p)))
+    finish [ "shared", "niche", "lender" ]
+        (assoc' _ _ _ ⨾ mono (mono itself (choosing _ z itself)) itself)
 
-  -- The outermost borrow. Its model will be F of what the reborrow ends with.
-  pub start_nest_for :
-      {α κ : Lifetime} (Q : Model → Formula) (γ : ℕ) (τ : Token) (F : Model → Model)
-      → α ⊑ κ
-      → opened κ (ftracked Q γ) τ ∗ exists (λ x. tracks γ x ∗ tracks γ x)
-        ⊢ nest α
-            (λ w. mean (Q (F w)))
-            λ ε. follows_one γ ε F ∗ (dead α -∗ borrow κ (ftracked Q γ)) ∗ alive τ
-  unfolding RattleTypes.Stored.Borrows.opened nest RattleOwnership.Stored.Setting.borrow
-  start_nest_for {α} {κ} Q γ τ F h = by do
-    from [ "opened", "name" ]
-    t ← obtain "opened" itself
-    x ← obtain "name" itself
-    let P = ftracked Q γ
-    have [ "opened" ] [ "included", "owed", "step" ] itself
-    have [ "included" ] [ "included", "shorter" ]
-        (included_twice _ _ ⨾ mono itself (included_shorter _ h ⨾ included_meet _ _))
-    exact [ "shorter", "included", "owed", "step", "name" ] (
-        choosing _ (suc t.2, meet α t.0)
-          (mono itself (
-            for_all λ ε. putting_off _ _ (
-              by do
-                begin [ "opened", "back" ]
-                have [ "opened" ] [ "included", "owed", "step", "name" ] itself
-                update [ "name" ] [ "link", "theirs" ]
-                    (tracks_link _ _ _ (follows_names [ ε ] λ xs. F (only_part xs)))
-                have [ "back", "theirs" ] [ "back" ]
-                    (referent_again (suc t.2) (meet α t.0) Q γ ε F ⨾ eventually_mono _ _ (first _))
-                update [ "owed", "back" ] [ "later", "alive" ]
-                    (on_loans (loan_close_late t.2 P t.1 (meet_right α t.0)))
-                update [ "step", "alive" ] [ "alive" ] (resuming _)
-                have [ "included", "later" ] [ "later" ] (
-                    assuming _ (dead α) (borrow κ P) (
-                      assoc _ _ _
-                      ⨾ choosing _ t.0
-                          (mono itself (mono itself (dead_shorter (meet_left α t.0)) ⨾ applied _))))
-                finish [ "link", "later", "alive" ] itself))))
+  -- ---- The niche of what is readable already
 
-  -- The same for a reference.
-  pub start_nest : {α κ : Lifetime} (T : Name) (γ : ℕ) (v : Value) (τ : Token) (F : Model → Model)
-      → α ⊑ κ
-      → opened_mut κ T γ v τ
-        ⊢ nest α
-            (λ w. place T (F w) (pointer_of v))
-            λ ε. follows_one γ ε F ∗ suspended α κ T γ v ∗ alive τ
-  unfolding opened_mut suspended
-  start_nest T γ v = start_nest_for (λ m. fplace T m (pointer_of v)) γ
+  -- A part of a fractured borrow is one too. Out of the share r it gets the share `less r`.
+  pub fractured_part :
+      {G : Assertion} {α : Lifetime} {X : Type 0} {Φ : Share → Formula} (Ψ : X → Share → Formula)
+      (less : Share → Share) (σ : Token)
+      → σ.lifetime ⊑ α
+      → Fractional Φ
+      → ((r : Share) → mean (Φ r) ⊢ exists λ x. out_of (mean (Ψ x (less r))) (mean (Φ r)))
+      → Update (world G) (fractured α Φ ∗ alive σ) ((exists λ x. fractured α (Ψ x)) ∗ alive σ)
+  fractured_part {α} {Φ} Ψ less σ live laws take = by do
+    begin [ "both" ]
+    update [ "both" ] [ "both" ] (fractured_open _ σ laws live)
+    r ← obtain "both" itself
+    have [ "both" ] [ "opened", "whole" ] itself
+    x ← obtain "whole" (take r)
+    let part = Ψ x (less r)
+    update [ "opened", "whole" ] [ "part", "_", "alive" ]
+        (lend_one _ (mean part -∗ mean (Φ r)) σ (Φ r) part (⊑_refl {α = α}) (comm _ _ ⨾ applied _))
+    update [ "part" ] [ "part" ] (fracture _ α (Ψ x) (less r))
+    finish [ "part", "alive" ] (mono (choosing _ x itself) itself)
 
-  -- A step into a field or a box. Rest is what isn't lent.
-  pub nest_part :
-      (α : Lifetime) (Hole Part : Model → Assertion) (Closed : ℕ → Assertion) (Rest : Assertion)
-      → ((w : Model) → Part w ∗ Rest ⊢ Hole w)
-      → nest α Hole Closed ∗ Rest ⊢ nest α Part Closed
-  unfolding nest
-  nest_part α Hole Part Closed Rest rebuild = for_each_beside _ _ λ t. choosing _ t (
-      assoc _ _ _
-      ⨾ mono itself (
-          for_all λ ε. putting_off _ _ (
-            by do
-              begin [ "outer", "back" ]
-              have [ "outer" ] [ "outer", "rest" ] (mono (picking _ ε) itself)
-              have [ "back", "rest" ] [ "back" ] (
-                  eventually_then {Q = at_last ε Hole} t.0 t.1 (at_last ε Part) Rest (
-                    second _
-                    ⨾ for_each_beside _ _ λ w. choosing _ w (
-                        assoc _ _ _
-                        ⨾ mono itself (comm _ _)
-                        ⨾ assoc' _ _ _
-                        ⨾ mono (rebuild w) itself)))
-              update [ "outer", "back" ] [ "closed" ] (resuming _)
-              finish [ "closed" ] itself)))
+  pub niche_of_readable : (c : Concrete) (α : Lifetime) (p : Pointer) (v : Value) (σ : Token)
+      → σ.lifetime ⊑ α
+      → readable c α p v ∗ alive σ ⇛ niche_readable c α p ∗ alive σ
+  niche_of_readable c α p v σ live =
+      fractured_part {Φ = λ r. fpoints c r p v}
+        (λ (z : NicheContents c p). frange p (niche_bytes c) z.0) (λ r. r) σ live
+        (record { split = λ r. points_split _ _ _ _; join = λ r. points_join _ _ _ _ _ })
+        λ r. points_niche c r p v
 
-  -- A part that is lent by itself, for as long as the reborrow.
-  pub nest_beside :
-      (G : Assertion) (α : Lifetime) (Hole : Model → Assertion) (Closed : ℕ → Assertion)
-      (A : Formula)
-      → Update
-          (world G)
-          (nest α (λ w. Hole w ∗ mean A) Closed ∗ mean A)
-          (nest α Hole Closed ∗ borrow α A)
-  unfolding nest RattleOwnership.Stored.Setting.borrow
-  nest_beside G α Hole Closed A = by do
-    begin [ "nest", "part" ]
-    t ← obtain "nest" itself
-    have [ "nest" ] [ "included", "copy", "outer" ] (mono (included_twice _ _) itself ⨾ assoc _ _ _)
-    update [ "part" ] [ "loan", "lender" ] (ghost _ (make_loan t.0 t.1 A))
-    have [ "included", "outer", "lender" ] [ "nest" ] (
-        choosing _ t (
-          mono itself (
-            for_all λ ε. putting_off _ _ (
-              by do
-                begin [ "outer", "back" ]
-                have [ "outer" ] [ "outer", "part" ] (mono (picking _ ε) (lender_waits t.0 t.1 A))
-                have [ "back", "part" ] [ "back" ] (
-                    eventually_both t.0 t.1 (at_last ε Hole) (mean A)
-                    ⨾ eventually_mono {Q = at_last ε λ w. Hole w ∗ mean A} _ _ (
-                        for_each_beside _ _
-                          λ w. choosing _ w (assoc _ _ _ ⨾ mono itself (comm _ _) ⨾ assoc' _ _ _)))
-                update [ "outer", "back" ] [ "closed" ] (resuming _)
-                finish [ "closed" ] itself)))
-        ⨾ same (nest α Hole Closed))
-    finish [ "nest", "copy", "loan" ] (mono itself (choosing _ t.1 itself))
+  -- ---- The tag, from the fields and the remainder
 
-  pub nest_shorter : {α β : Lifetime} (Hole : Model → Assertion) (Closed : ℕ → Assertion)
-      → α ⊑ β
-      → nest β Hole Closed ⊢ nest α Hole Closed
-  unfolding nest
-  nest_shorter _ _ h = for_each λ t. choosing _ t (mono (included_shorter _ h) itself)
+  mod _ (c : Concrete) (k : ℕ) (α : Lifetime) (p : Pointer) where
+    abbrev fremainder : Share → Formula
+    fremainder r = fatom (has_remainder c r p k)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  -- A step through one more reference.
-  pub nest_deeper :
-      {α κ : Lifetime} (Closed : ℕ → Assertion) (T : Name) (δ : ℕ) (v : Value) (τ : Token)
-      (F : Model → Model)
-      → α ⊑ κ
-      → nest α (λ w. own (Mut κ T) (mut δ (F w)) v) Closed ∗ opened_mut κ T δ v τ
-        ⊢ nest α (λ w. place T (F w) (pointer_of v)) λ ε. Closed ε ∗ alive τ
-  unfolding opened_mut RattleTypes.Stored.Borrows.opened nest RattleOwnership.Stored.Setting.borrow
-  nest_deeper {α} {κ} Closed T δ v τ F h = by do
-    from [ "outer", "opened", "name" ]
-    u ← obtain "outer" itself
-    t ← obtain "opened" itself
-    x ← obtain "name" itself
-    let P = freferent T δ (pointer_of v)
-    let age = u.0 + suc t.2
-    let ω = meet u.1 t.0
-    have [ "outer" ] [ "shorter", "outer" ] itself
-    have [ "opened" ] [ "included", "copy", "owed", "step" ]
-        (mono (included_twice _ _) itself ⨾ assoc _ _ _)
-    have [ "shorter", "copy" ] [ "shorter" ]
-        (mono itself (included_shorter _ h) ⨾ included_in_both _ _ _)
-    exact [ "shorter", "outer", "included", "owed", "step", "name" ] (
-        choosing _ (age, ω)
-          (mono itself (
-            for_all λ ε. putting_off _ _ (
-              by do
-                begin [ "opened", "back" ]
-                let Inner = at_last ε λ w. own (Mut κ T) (mut δ (F w)) v
-                have [ "opened" ] [ "outer", "included", "owed", "step", "name" ]
-                    (mono (picking _ ε) itself)
-                update [ "name" ] [ "link", "theirs" ]
-                    (tracks_link _ _ _ (follows_names [ ε ] λ xs. F (only_part xs)))
-                have [ "back", "theirs" ] [ "back" ]
-                    (referent_again age ω (λ m. fplace T m (pointer_of v)) δ ε F)
-                update [ "back" ] [ "back", "ended" ] (on_loans (split_promise age ω P (fended ε)))
-                have [ "back" ] [ "back" ] (eventually_younger ω (mean P) (suc t.2) age omega)
-                update [ "owed", "back" ] [ "later", "alive" ]
-                    (on_loans (loan_close_late t.2 P t.1 (meet_right u.1 t.0)))
-                update [ "step", "alive" ] [ "alive" ] (resuming _)
-                have [ "ended", "link", "included", "later" ] [ "inner" ] (
-                    eventually_then {Q = Inner} age ω (mean (fended ε)) _ (
-                      by do
-                        from [ "dead", "ended", "link", "included", "later" ]
-                        w ← obtain "ended" itself
-                        have [ "link", "ended" ] [ "mine", "ended" ] (has_followed δ ε F w)
-                        have [ "mine", "included", "later", "dead" ] [ "reference" ] (
-                            mono itself (choosing _ t.0 (mono itself (applied _)))
-                            ⨾ mut_in κ T (mut δ (F w)) v)
-                        exact [ "reference", "ended" ] (choosing _ w itself)))
-                have [ "inner" ] [ "inner" ] (
-                    eventually_younger ω Inner u.0 age omega
-                    ⨾ eventually_longer _ _ (meet_left u.1 t.0))
-                update [ "outer", "inner" ] [ "closed" ] (resuming _)
-                finish [ "closed", "alive" ] itself))))
+    abbrev field_niche : ℕ → Concrete → Assertion
+    field_niche i d = niche_readable d α (field_pointer c k i p)
 
-  -- The reborrow itself. Its name comes after `floor`, so that it can be observed to be followed.
-  pub end_nest :
-      (G : Assertion) (α : Lifetime) (Closed : ℕ → Assertion) (floor : ℕ) (U : Name) (y : Model)
-      (r : Pointer)
-      → Update
-          (world G)
-          (nest α (λ w. place U w r) Closed ∗ place U y r)
-          (exists λ (z : (ε : ℕ) × floor < ε). own (Mut α U) (mut z.0 y) (ptr r) ∗ Closed z.0)
-  unfolding nest RattleOwnership.Stored.Setting.borrow
-  end_nest G α Closed floor U y r = by do
-    begin [ "nest", "place" ]
-    t ← obtain "nest" itself
-    update [] [ "name" ] (ghost _ (new_tracker_after floor y))
-    z ← obtain "name" itself
-    have [ "nest" ] [ "included", "outer" ] (mono itself (picking _ z.0))
-    have [ "name" ] [ "mine", "theirs" ] itself
-    have [ "place", "theirs" ] [ "referent" ] (there_is (λ m. place U m r ∗ tracks z.0 m) y)
-    update [ "referent" ] [ "loan", "back" ] (ghost _ (make_loan t.0 t.1 (freferent U z.0 r)))
-    have [ "back" ] [ "back" ] (
-        lender_waits _ _ _
-        ⨾ eventually_mono {Q = at_last z.0 λ w. place U w r} _ _
-            (for_each λ w. choosing _ w (mono itself (tracks_ends _ _))))
-    update [ "outer", "back" ] [ "closed" ] (on_borrows _ (resuming _))
-    have [ "mine", "included", "loan" ] [ "reference" ]
-        (mono itself (choosing _ t.1 itself) ⨾ mut_in α U (mut z.0 y) (ptr r))
-    finish [ "reference", "closed" ] (choosing _ z itself)
+    abbrev tag_readable : Assertion
+    tag_readable =
+        exists λ (z : (a : Bytes) × IsTag c k a). fractured α (frange p (tag_bytes c) z.0)
 
-  -- `&mut **r`, where the inner reference is any part of the outer one's referent.
-  pub reborrow_nested :
-      {α κ ν : Lifetime} (G Rest : Assertion) (τ σ : Token) (T U : Name) (γ δ : ℕ) (y : Model)
-      (outer inner : Value) (F : Model → Model)
-      → α ⊑ κ
-      → α ⊑ ν
-      → σ.lifetime ⊑ ν
-      → ((w : Model)
-          → own (Mut ν U) (mut δ w) inner ∗ Rest ⊢ place T (F (mut δ w)) (pointer_of outer))
-      → Update
-          (world G)
-          (opened_mut κ T γ outer τ ∗ own (Mut ν U) (mut δ y) inner ∗ Rest ∗ alive σ)
-          (exists λ (z : (ε : ℕ) × γ < ε).
-            own (Mut α U) (mut z.0 y) inner
-            ∗ (follows γ [ z.0 ] (λ xs. F (mut δ (only_part xs)))
-                ∗ suspended α κ T γ outer
-                ∗ alive τ)
-            ∗ alive σ)
-  reborrow_nested {α} {κ} {ν} G Rest τ σ T U γ δ y outer inner F in_outer in_inner h rebuild = by do
-    begin [ "nest", "inner", "rest", "spare" ]
-    have [ "nest" ] [ "nest" ] (start_nest T γ outer τ (λ w. F (mut δ w)) in_outer)
-    have [ "nest", "rest" ] [ "nest" ]
-        (nest_part _ _ (λ w. own (Mut ν U) (mut δ w) inner) _ _ rebuild)
-    update [ "inner", "spare" ] [ "opened", "place" ] (mut_open _ _ _ _ _ _ h)
-    have [ "nest", "opened" ] [ "nest" ] (nest_deeper _ U δ inner σ (λ w. w) in_inner)
-    update [ "nest", "place" ] [ "all" ] (end_nest _ _ _ γ U y (pointer_of inner))
-    finish [ "all" ]
-        (for_each λ z. choosing _ z (mono (mut_out _ _ _ _ ⨾ mut_in _ U (mut z.0 y) inner) itself))
+    remainder_laws : Fractional fremainder
+    remainder_laws = let it = remainder_halves c p k in record { split = it.split; join = it.join }
+
+    pub place_of_remainder : (σ : Token)
+        → σ.lifetime ⊑ α
+        → fractured α fremainder ∗ alive σ ⇛ given (IsPlace c p) (alive σ)
+    place_of_remainder σ live = by do
+      begin [ "both" ]
+      update [ "both" ] [ "both" ] (fractured_open _ σ remainder_laws live)
+      r ← obtain "both" itself
+      is_place ← learn [ "both" ] (second _ ⨾ remainder_place c r p k)
+      update [ "both" ] [ "alive" ] (read_close _ α σ (fremainder r))
+      finish [ "alive" ] (give is_place)
+
+    pub variant_of_remainder : (G : Assertion) (σ : Token)
+        → σ.lifetime ⊑ α
+        → TagIsApart c k
+        → Update (world G) (fractured α fremainder ∗ alive σ) (variant_readable c α p k ∗ alive σ)
+    variant_of_remainder _ σ live is_apart =
+        fractured_part (λ (_ : Unit {0}) r. fatom (has_variant c r p k)) half σ live remainder_laws
+          (λ r. choosing _ tt (read_own_tag r p is_apart))
+        ▸ entailed (mono (for_each λ _. itself) itself)
+
+    tag_of_field : {types : List Concrete} (source : TagInField c k types)
+        → field_niche source.index source.type ⊢ tag_readable
+    unfolding field_pointer
+    tag_of_field source = for_each λ z.
+        let own = niche_bytes source.type in
+        choosing _ (z.0, source.is_tag z.0 z.2)
+          (along (λ x. fractured α λ r. fatom (has_bytes r x own.size z.0))
+              (offset_twice p (offset_in (fields_for c k) source.index) own.start)
+            ⨾ along (λ bytes. fractured α (frange p bytes z.0)) source.same_bytes)
+
+    tag_of_parts : (types : List Concrete) (σ : Token)
+        → σ.lifetime ⊑ α
+        → IsVariant c false k types
+        → TagInRemainder c k ⊎ TagInField c k types
+        → each_type field_niche types (fractured α fremainder) ∗ alive σ ⇛ tag_readable ∗ alive σ
+    tag_of_parts types σ live variant (inl source) =
+        entailed (mono (last_type field_niche types (fractured α fremainder)) itself)
+        ▸ fractured_part (λ (z : (a : Bytes) × IsTag c k a). frange p (tag_bytes c) z.0) (λ r. r) σ
+            live remainder_laws λ r. remainder_tag r p variant source
+    tag_of_parts types σ live _ (inr source) = entailed (
+        mono
+          (one_type field_niche types (fractured α fremainder) source.index source.type source.found
+            ⨾ tag_of_field source)
+          itself)
+
+    variant_of_tag : {a : Bytes} {types : List Concrete} (σ : Token)
+        → σ.lifetime ⊑ α
+        → IsVariant c false k types
+        → IsPlace c p
+        → IsTag c k a
+        → fractured α (frange p (tag_bytes c) a) ∗ alive σ ⇛ variant_readable c α p k ∗ alive σ
+    variant_of_tag {a} σ live variant is_place is_tag =
+        fractured_part {Φ = frange p (tag_bytes c) a}
+          (λ (_ : Unit {0}) r. fatom (has_variant c r p k)) half σ live
+          (record { split = λ r. run_split _ _ _ _; join = λ r. run_join _ _ _ _ _ })
+          (λ r. choosing _ tt (tag_read r variant.has_variants is_place is_tag))
+        ▸ entailed (mono (for_each λ _. itself) itself)
+
+  -- The variant is readable, and so is the niche, for an enum around this one.
+  pub niche_of_fields :
+      (c : Concrete) (k : ℕ) (types : List Concrete) (α : Lifetime) (p : Pointer) (σ : Token)
+      → IsVariant c false k types
+      → σ.lifetime ⊑ α
+      → each_type
+            (λ i d. niche_readable d α (field_pointer c k i p))
+            types
+            (fractured α λ r. fatom (has_remainder c r p k))
+          ∗ alive σ
+        ⇛ (variant_readable c α p k ∗ niche_readable c α p) ∗ alive σ
+  niche_of_fields c k types α p σ variant live = by do
+    begin [ "parts", "alive" ]
+    have [ "parts" ] [ "parts", "remainder" ]
+        (copy_last (field_niche c k α p) types (fractured_twice α (fremainder c k α p)))
+    update [ "remainder", "alive" ] [ "alive" ] (place_of_remainder c k α p σ live)
+    is_place ← obtain "alive" itself
+    update [ "parts", "alive" ] [ "tag", "alive" ]
+        (tag_of_parts c k α p types σ live variant (tag_source is_place.has_layout variant))
+    z ← obtain "tag" itself
+    have [ "tag" ] [ "tag", "niche" ] (fractured_twice _ _)
+    update [ "tag", "alive" ] [ "variant", "alive" ]
+        (variant_of_tag c k α p σ live variant is_place z.1)
+    have [ "niche" ] [ "niche" ] (
+        along (λ bytes. fractured α (frange p bytes z.0))
+          (niche_is_tag is_place.has_layout variant.has_variants))
+    finish [ "variant", "niche", "alive" ]
+        (assoc' _ _ _ ⨾ mono (mono itself (choosing _ (z.0, is_place, z.1.outside) itself)) itself)

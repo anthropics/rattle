@@ -1,8 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this attribute has the wrong form
+ --> malformed.rt:4:3
+  |
+4 | #[thread_local = "no"]
+  |   ^^^^^^^^^^^^
 
-#[thread_local = "no"]
-static COUNT: u8 = 0;
+error: this attribute has the wrong form
+ --> malformed.rt:7:3
+  |
+7 | #[thread_local(after(COUNT))]
+  |   ^^^^^^^^^^^^
 
-#[thread_local(after(COUNT))]
-static OTHER: u8 = 0;
+found 2 errors

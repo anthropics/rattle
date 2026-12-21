@@ -1,130 +1,91 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The public fields of structs that have private ones, and `Sync` bounds that go through private or
-//! recursive fields.
+//! Public structs with private fields.
 
-use shelves::{Aisle, Bin, Lent, Size, Tag};
-pub use shelves::{Pile, Shelf, Ticket};
-use std::collections::{BTreeMap, HashMap};
-use std::sync::OnceLock;
-use std::sync::atomic::AtomicBool;
+use core::marker::Model;
 
-fn count(shelf: &Shelf) -> u8
-    ensures { result ≡ shelf.now.count }
+/// Its value reads a private `&mut`'s last value, so its reader can't be hidden.
+#[derive(Drop)]
+pub struct Last<'a> {
+    target: &'a mut u8,
+}
+
+impl<'a> Model for Last<'a> {
+    ghost Value = { ℕ };
+    ghost Last = { λ target. target.new };
+}
+
+#[total]
+pub fn make<'a>(target: &'a mut u8) -> Last<'a>
+    ensures { result ≡ target.new }
 {
-    shelf.count
+    Last { target }
 }
 
-fn width(size: Size) -> u8 {
-    size.0
+#[derive(Clone, Copy)]
+enum Mark {
+    Blank,
+    At((u8, usize)),
 }
 
-fn empty(shelf: &mut Shelf)
-    ensures emptied { shelf.new.count ≡ 0 }
-    ensures as_heavy { shelf.new.weight ≡ shelf.old.weight }
-{
-    shelf.count = 0;
+/// `../markers` copies this, with no view of what it holds.
+#[derive(Clone, Copy)]
+pub struct Marked<'a, T> {
+    value: Option<T>,
+    marks: [Mark; 2],
+    label: &'a [u8],
 }
 
-fn relabel(mut shelf: Shelf, label: Box<u8>) -> Shelf {
-    shelf.label = label;
-    shelf
+fn look<T>(_it: &T) {}
+
+fn ends_in_a_model(target: &mut u8) {
+    look(&make(target));
+    *target = 1;
 }
 
-fn counter(shelf: &mut Shelf) -> &mut u8 {
-    let Shelf { count, .. } = shelf;
-    count
+#[derive(Drop)]
+struct Chain<'a> {
+    target: &'a mut u8,
+    outer: Option<&'a Chain<'a>>,
 }
 
-fn fill(is_wanted: bool) {
-    let mut shelf = shelves::heavy();
-    if is_wanted {
-        shelf.count = 1;
-    }
-    while shelf.count < 5 {
-        shelf.count += 1;
-    }
-    shelves::lift(&shelf);
+fn ends_in_a_recursive_type(target: &mut u8) {
+    look(&Chain { target, outer: None });
+    *target = 1;
 }
 
-async fn delivered() -> Shelf {
-    shelves::heavy()
+#[derive(Drop)]
+pub struct Counted<'a> {
+    pub target: &'a mut u8,
+    count: u8,
 }
 
-async fn restock() -> Shelf {
-    let mut shelf = delivered().await;
-    shelf.count = delivered().await.count;
-    shelf
+pub fn counted<'a>(target: &'a mut u8) -> Counted<'a> {
+    Counted { target, count: 0 }
 }
 
-fn swap_keeping_count(shelf: &mut Shelf, is_wanted: bool) -> u8 {
-    if is_wanted {
-        let count = shelf.count;
-        *shelf = shelves::heavy();
-        shelf.count = count;
-    }
-    shelf.count
+/// Its reader goes through each `&mut`, though its value needs no last one.
+#[derive(Drop)]
+pub struct Targets<'a> {
+    all: &'a [&'a mut u8],
 }
 
-fn use_once<T: Drop>(lent: &mut Lent<'_, T>, item: T) {
-    lent.uses = 1;
-    *lent.item = item;
+impl<'a> Model for Targets<'a> {
+    ghost Value = { ℕ };
+    ghost Targets = { λ all. length all.now };
 }
 
-fn give_back(lent: Lent<'_, u8>) {
-    *lent.item = lent.uses;
+#[derive(Drop)]
+enum Two<T> {
+    Left(T),
+    Right(T),
 }
 
-fn top_up(bin: &mut Bin) {
-    bin.count += bin.capacity - bin.count;
-}
+type Four<T> = Two<Two<Two<Two<T>>>>;
+type Sixteen<T> = Four<Four<Four<Four<T>>>>;
 
-struct Request<T> {
-    ticket: Ticket<T>,
-    weigh: Option<fn(T) -> u8>,
-}
-
-fn request<T>() -> Request<T> {
-    Request { ticket: shelves::ticket(), weigh: None }
-}
-
-struct Tree<T> {
-    item: T,
-    children: Vec<Tree<T>>,
-}
-
-enum Order<'a> {
-    One(&'a str),
-    Several(Box<Orders<'a>>),
-}
-
-struct Orders<'a>(Order<'a>, Order<'a>);
-
-fn share<T: Sync>(_value: &T) {}
-
-fn share_hidden<T: Sync>(all: &(Shelf, Pile<T>, String)) {
-    share(all)
-}
-
-fn share_aisle<T: Sync, U: Send>(aisle: &Option<Aisle<'_, Option<&T>, U>>) {
-    share(aisle)
-}
-
-fn share_maps<T: Sync>(maps: &HashMap<String, BTreeMap<u8, T>>) {
-    share(maps)
-}
-
-fn share_recursive<T: Sync>(tree: &Tree<(T, Order<'_>)>) {
-    share(tree)
-}
-
-fn share_written<T: Send + Sync>(all: &(Tag<T>, OnceLock<T>, AtomicBool)) {
-    share(all)
-}
-
-fn clear_padded(it: &mut shelves::Padded)
-    ensures { it.new.count ≡ 0 }
-{
-    it.count = 0;
+/// No search goes down each of its 2^32 paths.
+fn looks_at_a_huge_type(huge: Sixteen<Sixteen<&u8>>) {
+    look(&huge);
 }

@@ -1,13 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- x and y have one type; the clause gives back x.
--- FAULTS: g1a g1b
+-- `pick` is lifted over x and y, which have one type. The body names neither, so only the block's reading of the two names can go wrong.
+-- FAULTS: g2 g1b
 -- WATCH: f
 -- TRUE: ok
 
 abbrev f : ℕ → ℕ → ℕ → ℕ
-f zero x y = x
+f zero x y = pick zero
+  where
+    pick : ℕ → ℕ
+    pick zero = x
+    pick (suc k) = y
 f (suc n) x y = f n x y
 
 ok : Id ℕ (f zero n1 zero) n1

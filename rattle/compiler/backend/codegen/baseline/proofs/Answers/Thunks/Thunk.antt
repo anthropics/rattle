@@ -2,59 +2,39 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Thunk {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim use rw
+mod Value {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.assembler.specs.Assembler use Meets
+from Rattle.assembler.specs.Lemmas.Appends use appending
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.x64_backend.crate.needs {𝓁} as goal
-from Rattle.x64_backend.specs.Frames.Tables use StartsAs
-from Rattle.x64_backend.specs.Lemmas.Inner use starts
-from Rattle.x64_backend.specs.Lemmas.Tables use suits_needs
-from Rattle.x64_backend.specs.Lemmas.Thunks use meets_less, same_plan
-from Rattle.x64_backend.specs.Thunks use AreCovered
-from Rattle.x64_refinement.specs.Internal.Generic use SuitsNeeds
-from Rattle.x64_refinement.specs.Internal.Thunk use WaysAgree, WrittenThunk
-from std.Bool use false, true
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, subst, ◌≡◌
 
-pub thunks-thunk-returns-then-ways_agree-clause-fits :
-    goal.thunks-thunk-returns-then-ways_agree-clause-fits-goal
-thunks-thunk-returns-then-ways_agree-clause-fits known = record {
-  fits = λ plan is_function is_shaped _ _.
-      subst (λ it. AreCovered it → WaysAgree it)
-        (same_plan plan known.args.function.now known.args.layouts.now is_function is_shaped)
-        λ covered. known.ways_agree.ensures.value plan covered grind_qf;
-}
+pub value-impl-Codegen-a-choose-returns : goal.value-impl-Codegen-a-choose-returns-goal
+value-impl-Codegen-a-choose-returns known = elim known.match-repr.branch [
+  | inl w1 ↦ (grind_qf,
+      λ plan agrees.
+        let is_repr =
+          (agrees.2.each known.args.local _
+            (rw known.in_ok-home.is at known.home.ensures).found).1 in
+        rw (← is_repr, w1.in-Scalar.is)
+          ((rw w1.in_ok-choose_scalar.is at w1.choose_scalar.ensures.value).1 plan agrees))
+  | inr w1 ↦ (grind_qf,
+      λ plan agrees.
+        let (_, is_repr) =
+          agrees.2.each known.args.local known.in_ok-home.field-0
+            (rw known.in_ok-home.is at known.home.ensures).found in
+        let step =
+          (rw w1.in_ok-choose_by_jumping.is at w1.choose_by_jumping.ensures.value).1 plan agrees in
+        rw (← is_repr) (elim w1.in-Unit.is [
+          | inl way ↦ rw way.is step
+          | inr other ↦ elim other [ inl way ↦ rw way.is step | inr way ↦ rw way.is step ]
+        ]))
+]
 
-pub thunks-thunk-returns-in-Some-clause-fits : goal.thunks-thunk-returns-in-Some-clause-fits-goal
-thunks-thunk-returns-in-Some-clause-fits known = record {
-  fits = λ plan is_function is_shaped _ _ _.
-      subst (λ it. Meets known.in-Some.field-0 (WrittenThunk it known.args.id false))
-        (same_plan plan known.args.function.now known.args.layouts.now is_function is_shaped)
-        (meets_less ((rw known.in-Some.is at known.thunk.ensures).meets plan)
-          λ _ _ _ short. inr short);
-}
-
-pub thunks-thunk-returns-clause-fits : goal.thunks-thunk-returns-clause-fits-goal
-thunks-thunk-returns-clause-fits known = record {
-  fits = λ plan is_function is_shaped has_needs has_order.
-      let instantiates = known.must_instantiate-instantiates.result in
-      let starts : StartsAs plan known.args.table.now =
-        rw has_needs (λ _ is_in. is_in, has_order, refl) in
-      subst
-        (λ it.
-          (instantiates ≡ true → SuitsNeeds it)
-          → AreCovered it
-          → Meets known.in_ok-code.field-0 (WrittenThunk it known.args.id instantiates))
-        (same_plan plan known.args.function.now known.args.layouts.now is_function is_shaped)
-        (λ suits covered.
-          meets_less
-            ((rw known.in_ok-code.is at known.assemble-code.ensures).meets plan starts
-              (known.must_instantiate-instantiates.ensures.value plan covered) suits covered)
-            λ _ _ _ full. inl full)
-        λ does.
-          suits_needs plan known.args.function.now known.args.layouts.now known.args.table.now
-            ((rw known.in_ok-check_slots.is at known.check_slots.ensures).suit does) is_function
-            is_shaped has_needs has_order;
-}
+pub value-impl-Codegen-a-move_value-returns : goal.value-impl-Codegen-a-move_value-returns-goal
+value-impl-Codegen-a-move_value-returns known = elim known.match-intrinsic.branch [
+  | inl way ↦ grind (usual, appending)
+  | inr (inl way) ↦ grind (usual, appending)
+  | inr (inr way) ↦ grind (usual, appending)
+]

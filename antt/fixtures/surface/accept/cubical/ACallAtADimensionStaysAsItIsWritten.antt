@@ -1,35 +1,22 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s5 §5.9 F1: a call that is applied to a dimension is written as it stands, whether or not an earlier comparison has computed it.
+-- reject/cubical/ACastThroughAVinWhosePremiseFails.antt with `ℕ` for both components of the `vin`: the line of types is constant, and `k` is a number.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev index : (V : ℕ → Type 0) {n : ℕ} → V n → ℕ
-index V {n = n} _ = n
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-abbrev loop : (f : ℕ → Path ℕ zero zero) → ℕ → Path ℕ zero zero
-loop f zero = λ j. zero
-loop f (suc n) = λ j. f n j
+abbrev Path : (A : Type 1) → A → A → Type 1
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-mod _ (f : ℕ → Path ℕ zero zero) (k : ℕ → ℕ → ℕ) (r : ℕ → ℕ) (V : ℕ → Type 0) (v : (n : ℕ) → V n) (i : 𝕀)
-    (l : (n : ℕ) → Path ℕ (loop f n i) (r n)) (a c : ℕ) where
-  abbrev alone : ℕ
-  alone =
-    let x : ℕ = _ in
-    let q : Id ℕ x (loop f (suc a) i) = refl in
-    index V (rw l at (v (k x (loop f c i))))
+abbrev Fib : (A C : Type 1) (f : A → C) (c : C) → Type 1
+Fib A C f c = (a : A) × Path C (f a) c
 
-  abbrev after_a_comparison : ℕ
-  after_a_comparison =
-    let s : Id (Path ℕ zero zero) (loop f (suc a)) (λ j. f a j) = refl in
-    let x : ℕ = _ in
-    let q : Id ℕ x (loop f (suc a) i) = refl in
-    index V (rw l at (v (k x (loop f c i))))
+abbrev Contr : (C : Type 1) → Type 1
+Contr C = (c : C) × ((x : C) → Path C x c)
 
-  first_place : Id ℕ alone (k (r (suc a)) (loop f c i))
-  first_place = refl
-
-  the_same_place : Id ℕ after_a_comparison (k (r (suc a)) (loop f c i))
-  the_same_place = refl
+abbrev boom : ((C : Type 0) → Contr (Fib (Type 0) (Type 0) (λ X. X) C)) → ℕ
+boom c = let T : 𝕀 → Type 0 = λ i. (let v : V i (Type 0) (Type 0) (λ X. X , c) = vin i ℕ ℕ in vproj i v (λ X. X , c)) in let k : T 1 = coe 0 1 (i. T i) zero in let q : Eq ℕ k zero = rfl in zero

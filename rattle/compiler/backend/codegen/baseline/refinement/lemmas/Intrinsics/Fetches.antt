@@ -1,360 +1,405 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The word that a `fetch` stores.
+-- The code that copies an intrinsic's two results from temporaries into the fields of a local.
 
-use Prim.Native.Nat
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Loaded use Linked, sign_extend
-from Rattle.assembler.specs.Machine use bit, bit_count, byte_count, test_words, wrap
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use ForEach, Placement, ◌▹◌
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong, stored_writes
+from Rattle.assembler.specs.Machine use
+    Core, bit, byte_count, effective, exchanged, is_known, load, set_bytes, set_register, stored,
+    test, wrap
 from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Instructions use Below, Bits8, Less, Width
-from Rattle.x64_refinement.specs.Internal.Codegen use has_sign, is_narrow, scalar_width
-from Rattle.x64_refinement.specs.Internal.Frame use
-    Scalar, a_bool, a_float, an_int, repr_of, scalar_repr
-from Rattle.x64_refinement.specs.Internal.Number.Scalar use IsCompiled
+from Rattle.x64_refinement.specs.Instructions use
+    Address, Bits64, Bits8, NotEqual, Rax, Rbp, Rdi, Rdx, Rsi, Width
+from Rattle.x64_refinement.specs.Internal.Frame use deeper, plus
+from Rattle.x64_refinement.specs.Internal.Long use WrapLongAndTest, four_words, widened
+from Rattle.x64_refinement.specs.Internal.Place use WriteVariant
+from Rattle.x64_refinement.specs.Internal.Wide use CopyWord, FillField, FillFromPair, FillSecond
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, DescribedIn, PublicIn, Shared, the_context, the_declarations
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use
-    represents_u64, usize_found, usize_is_u64
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Spelling use
-    Spells, is_atomic_layout, is_float_value, is_plain, same_low_bytes, typed_by
-from Rattle.x64_refinement.specs.Lemmas.Places.Encodings use decoded_encodes
-from Rattle.x64_refinement.specs.Lemmas.Places.Walks use is_compiled
-from Rattle.x64_refinement.specs.Lemmas.Reprs use HasRepr, repr_of_type
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use
-    fits_word, less-to_word, low_bits-to_word
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Operators use
-    Agrees, CanApply, IsWordKind, binary_agrees, binary_word, unary_agrees, unary_word
+    Activation, Aim, At, CanWrite, Heap, HoldsIn, assuming, at_address, at_core, frame_base, go,
+    the_declarations
+from Rattle.x64_refinement.specs.Lemmas.Calls.Arguments use load-two_words
+from Rattle.x64_refinement.specs.Lemmas.Copies use HasBase, effective-plus, same_effective
+from Rattle.x64_refinement.specs.Lemmas.Invariant use
+    CanHold, Kept, Ready, Scope, kept, local_place, without
+from Rattle.x64_refinement.specs.Lemmas.Operands use found_is_housed
+use Rattle.x64_refinement.specs.Lemmas.Places.Constructs
+from Rattle.x64_refinement.specs.Lemmas.Places.Constructs use stored_or_same
+from Rattle.x64_refinement.specs.Lemmas.Places.Laws use int_field_fits
+from Rattle.x64_refinement.specs.Lemmas.Places.Projections use base_of
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Slots use
+    HasPair, HasSlots, Place, deeper_bound, load_stored, pair_at, pair_loads, pair_writes, part_of,
+    room_of, run_load, run_load_pair, run_on_slot, run_store, run_store_pair, spills_of, with_pair
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Temporaries use IsWidened, start_of
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use Spills, run_sign_of, still_ready
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use run_set_bit
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Digits use word-lt
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use word
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.TwoResults use is_in_two_words
+from Rattle.x64_refinement.specs.Lemmas.Tables.Routines use IsRunning
 from Rattle.x64_refinement.specs.Lemmas.Values use
-    IsWordSized, Represents, extend, int_is_scalar, represents_of_holds, scalar_of, scalar_of_int
-from RattleDenotation.Context use Context, as_usize, concrete, usize_value
-from RattleDenotation.Intrinsics use atomic_layout, fetched
-from RattleFunction.Agreement use Encodes, is_own
-from RattleFunction.Processor use Encoding
-from RattleIntegers.Integer use ltb_ℤ, pos, ℤ
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Layout.Shapes use is_number
-from RattleLanguage.Operators use binary_value, int_binary
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy, eqb_IntTy_refl, fits_iff, to_bits-from_bits
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use BinaryOp, IntTy, Ty, UnaryOp, can_fetch, strict, u64, u8, wrapping
-from RattleLanguage.Value use
-    Provenance, Value, bool, eqb_IntTy, float, from_bits, int, is_signed, maybe_nan, ptr, to_bits,
-    uninit, width
-from RattleMemory.Memory use has_address
-from native.Bits use bit_and-le_left
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+    holds_moves, value_size, word_bytes-load, word_bytes-stored
+from RattleDenotation.Expressions use Locals, update
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Syntax use IntTy, Local
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value, aggregate, fits, int, to_values
+from RattleMachine.Thread use Computation
+from native.List use get_elem?
+from std.Bool use Bool, false, not, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub fetch_word : Scalar → (x y : ℕ) → BinaryOp → ℕ
-fetch_word kind x y Mir.bit_nand = unary_word UnaryOp.not kind (Nat.bit_and x y)
-fetch_word kind x y (BinaryOp.min _) = cond (test_words (cond (has_sign kind) Less Below) y x) y x
-fetch_word kind x y (BinaryOp.max _) = cond (test_words (cond (has_sign kind) Less Below) x y) y x
-fetch_word kind x y operator = binary_word kind x y operator
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) (s : Core) where
+  run_copy_word : (w : Width) (into : Address) {out_of : Address} {p size : ℕ} (index q number : ℕ)
+      → CopyWord w into out_of index at from to
+      → Place this h Rbp (frame_base this) out_of p size
+      → s.register Rbp ≡ frame_base this
+      → (index * 8 + 8 ≤ size) × (q + index * 8 < 2 ^ 47)
+      → load 8 (p + index * 8) s.bytes ≡ number
+      → HasBase Rdi into
+      → effective into s ≡ q
+      → CanWrite this h (q + index * 8) (byte_count w)
+      → At aim tree h to
+          (set_bytes (byte_count w) (q + index * 8) number (set_register Rax number s))
+      → At aim tree h from s
+  run_copy_word w into {p} index q number code place has_rbp limits loads has_base is_at can_write
+        rest =
+      let t = set_register Rax number s in
+      let is_there : effective (plus into (index * 8)) t ≡ q + index * 8 =
+        effective-plus Rdi into (index * 8) t has_base
+        ∙ ap (λ n. wrap (n + index * 8)) (same_effective Rdi into s t has_base refl refl ∙ is_at)
+        ∙ omega only limits in
+      run_load (part_of place (index * 8) (p + index * 8) 8 (refl, limits.0)) has_rbp number
+        code.first (omega only) loads
+        (go code.rest tt (subst⁻¹ (λ a. CanWrite this h a (byte_count w)) is_there can_write) refl
+          (at_core (ap (λ a. set_bytes (byte_count w) a number t) (sym is_there)) rest))
 
-abbrev pub changed_bytes : Context → BinaryOp → Layout → Value → (old : Bytes) → Option Bytes
-changed_bytes context operator layout value old =
-    bind (bind (layout.decode old) λ it. fetched context operator it value) (layout.encode 0)
+mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (tree : Computation) (h : Heap)
+    (scope : Scope this) (locals : Locals) (is_running : IsRunning this aim.frames) (target : Local)
+    (ty : Concrete) (first second : Value)
+    (can_hold : CanHold this target (aggregate ty 0 (to_values [ first, second ]))) where
+  abbrev values : List Value
+  values = [ first, second ]
 
-abbrev pub or_uninit : Option Bytes → Bytes
-or_uninit new = elim new [ some bytes ↦ bytes | none ↦ λ _. uninit ]
+  abbrev IsBuilding : Core → Type 0
+  IsBuilding s = Ready scope scope.bottom (without locals target) h.shared (kept s)
 
--- ## Low bytes
+  abbrev HasFields : (count : ℕ) (bytes : ℕ → ℕ) → Type 0
+  HasFields = Constructs.HasFields at aim tree h scope locals is_running target ty 0 values can_hold
 
-by_width : (is_signed : Bool) (w : Width) (word : ℕ)
-    → cond
-          (is_narrow w)
-          (cond is_signed (sign_extend (bit_count w) word) (word % 2 ^ bit_count w))
-          word
-        % 256 ^ byte_count w
-      ≡ word % 256 ^ byte_count w
-unfolding sign_extend
-by_width true Bits8 _ = grind_qf only
-by_width false Bits8 _ = omega only
-by_width _ _ _ = grind_qf only
+  abbrev KeepsTemporaries : (old new : ℕ → ℕ) → Type 0
+  KeepsTemporaries =
+      Constructs.KeepsTemporaries at aim tree h scope locals is_running target ty 0 values can_hold
 
-pub low_bytes-extend : (kind : Scalar) (word : ℕ)
-    → extend kind word % 256 ^ byte_count (scalar_width kind)
-      ≡ word % 256 ^ byte_count (scalar_width kind)
-low_bytes-extend kind word = by_width (has_sign kind) (scalar_width kind) word
+  abbrev AreTemporaries : (start size : ℕ) → Type 0
+  AreTemporaries start size =
+      (frame_base this ≤ start + this.plan.greatest_depth)
+      × (start + size + scope.depth ≤ frame_base this)
 
--- Adding and subtracting need no extension.
-pub low_bytes-add : (w : Width) (x word y total : ℕ)
-    → let size = 256 ^ byte_count w in
-      x % size ≡ word % size
-      → total % size ≡ wrap (x + y + 0) % size
-      → total % size ≡ (word + y) % size
-low_bytes-add Bits8 _ _ _ _ same adds = omega only (same, adds)
-low_bytes-add _ _ _ _ _ same adds = omega only (same, adds)
+  kept_word : (old new : ℕ → ℕ) (address : ℕ)
+      → KeepsTemporaries old new
+      → AreTemporaries address 8
+      → load 8 address new ≡ load 8 address old
+  kept_word old new address keeps inside =
+      load_cong 8 address address old new
+        λ i is_byte. ap (λ n. n % 256) (keeps (address + i) (omega only (inside, is_byte)))
 
-pub low_bytes-twice : (w : Width) (word : ℕ)
-    → word % 256 ^ byte_count w % 256 ^ byte_count w ≡ word % 256 ^ byte_count w
-low_bytes-twice Bits8 _ = omega only
-low_bytes-twice _ _ = omega only
+  -- The low bytes of the number are the value.
+  abbrev pub Spells : (number size : ℕ) → Value → Type 0
+  Spells number size value =
+      HoldsIn this h.shared value (word_bytes number)
+      × (value_size (the_declarations this) value ≡ size)
 
-pub spells_same : (Stands : Encoding) (size : ℕ) (bytes : Bytes) (a b : ℕ)
-    → a % 256 ^ size ≡ b % 256 ^ size
-    → Spells Stands size bytes a
-    → Spells Stands size bytes b
-spells_same Stands size bytes a b same spells i inside =
-    subst (Stands (bytes i)) (same_low_bytes size a b same i inside) (spells i inside)
+  mod _ (from to : ℕ) (s : Core) (index : ℕ) (value : Value) {source : Address} {p room : ℕ}
+      (place : Place this h Rbp (frame_base this) source p room)
+      (is_value : get_elem? values index ≡ some value) (ready : IsBuilding s)
+      (so_far : HasFields index s.bytes)
+      (rest : (t : Core)
+        → IsBuilding t
+        → HasFields (suc index) t.bytes
+        → KeepsTemporaries s.bytes t.bytes
+        → At aim tree h to t) where
+    run_fill_word : (w : Width) (number : ℕ)
+        → FillField this.plan target index source w 1 at from to
+        → (8 ≤ room) × AreTemporaries p 8
+        → load 8 p s.bytes ≡ number
+        → Spells number (byte_count w) value
+        → At aim tree h from s
+    run_fill_word w number code limits loads spells =
+        Constructs.run_fill_field at aim tree h scope locals is_running target ty 0 values can_hold
+          from to s (λ into. ForEach 1 (CopyWord w into source)) index value code is_value ready
+          so_far
+          (λ into _ offset size t copies now keeps points (has_size, does_fit) written.
+            assuming λ well_formed _.
+              let q = (local_place scope target).start + offset in
+              let (can_write, is_low, _) =
+                Constructs.part_is_writable at aim tree h scope locals is_running target ty 0 values
+                  can_hold t offset size (found_is_housed code.first) now well_formed does_fit in
+              let is_size : size ≡ byte_count w = sym has_size ∙ spells.1 in
+              let is_start : q + 0 * 8 ≡ q = omega only in
+              at_address copies.first (
+                run_copy_word at to t w into 0 q number copies.rest place now.has_rbp
+                  (omega only (limits, is_low))
+                  (ap (λ a. load 8 a t.bytes) {y = p} (omega only)
+                    ∙ kept_word s.bytes t.bytes p keeps limits.1
+                    ∙ loads)
+                  (base_of points) (points.is_at ∙ omega only is_low)
+                  (λ a low high. can_write a (omega only low) (omega only (high, is_size)))
+                  (written _ (refl,
+                      λ a.
+                        omega only
+                          (stored_or_same (byte_count w) (q + 0 * 8) number t.bytes a, is_size))
+                    (holds_moves _ spells.0 λ i inside.
+                      ap (λ a. stored (byte_count w) a number t.bytes (q + i)) is_start
+                      ∙ word_bytes-stored (byte_count w) q number i t.bytes
+                          (omega only (inside, spells.1))))))
+          rest
 
--- ## Values
+    run_fill_pair : (low high : ℕ)
+        → FillField this.plan target index source Bits64 2 at from to
+        → (16 ≤ room) × AreTemporaries p 16
+        → HasPair p low high s.bytes
+        → (low < 2 ^ 64) × (high < 2 ^ 64)
+        → Spells (low + 2 ^ 64 * high) 16 value
+        → At aim tree h from s
+    run_fill_pair low high code limits has are_words spells =
+        Constructs.run_fill_field at aim tree h scope locals is_running target ty 0 values can_hold
+          from to s (λ into. ForEach 2 (CopyWord Bits64 into source)) index value code is_value
+          ready so_far
+          (λ into _ offset size t copies now keeps points (has_size, does_fit) written.
+            assuming λ well_formed _.
+              let q = (local_place scope target).start + offset in
+              let (can_write, is_low, is_inside) =
+                Constructs.part_is_writable at aim tree h scope locals is_running target ty 0 values
+                  can_hold t offset size (found_is_housed code.first) now well_formed does_fit in
+              let is_size : size ≡ 16 = sym has_size ∙ spells.1 in
+              let is_at : effective into t ≡ q = points.is_at ∙ omega only is_low in
+              let u = set_bytes 8 (q + 0 * 8) low (set_register Rax low t) in
+              let last = stored 8 (q + 1 * 8) high u.bytes in
+              let still_keeps : KeepsTemporaries s.bytes u.bytes = λ a is_temporary.
+                omega only (keeps a is_temporary, stored_or_same 8 (q + 0 * 8) low t.bytes a,
+                  Constructs.temporary_is_outside at aim tree h scope locals is_running target ty 0
+                    values can_hold t now a is_temporary,
+                  is_inside, is_size) in
+              let is_pair : last ≡ with_pair q low high t.bytes =
+                ap (λ a. stored 8 (q + 8) high (stored 8 a low t.bytes)) {x = q + 0 * 8}
+                  (omega only) in
+              let loaded = pair_loads q low high t.bytes are_words in
+              let both : load 16 q last ≡ low + 2 ^ 64 * high =
+                ap (load 16 q) is_pair
+                ∙ omega only (load-two_words q (with_pair q low high t.bytes), loaded.first,
+                    loaded.second) in
+              at_address copies.first.first (
+                run_copy_word at _ t Bits64 into 0 q low copies.first.rest place now.has_rbp
+                  (omega only (limits, is_low))
+                  (ap (λ a. load 8 a t.bytes) {y = p} (omega only)
+                    ∙ kept_word s.bytes t.bytes p keeps (omega only limits)
+                    ∙ has.first)
+                  (base_of points) is_at
+                  (λ a above below. can_write a (omega only above) (omega only (below, is_size)))
+                  (run_copy_word at to u Bits64 into 1 q high copies.rest place now.has_rbp
+                    (omega only (limits, is_low, is_size))
+                    (kept_word s.bytes u.bytes (p + 8) still_keeps (omega only limits) ∙ has.second)
+                    (base_of points)
+                    (same_effective Rdi into t u (base_of points) refl refl ∙ is_at)
+                    (λ a above below. can_write a (omega only above) (omega only (below, is_size)))
+                    (assuming λ now_formed _.
+                      written _ (refl,
+                          λ a. omega only (stored_or_same 8 (q + 0 * 8) low t.bytes a,
+                            stored_or_same 8 (q + 1 * 8) high u.bytes a, is_size))
+                        (holds_moves _ spells.0 λ i inside.
+                          omega only (word_bytes-load 16 q i last (omega only (inside, spells.1)),
+                            ap (λ it. word_bytes it i) both, now_formed.has_bytes (q + i)))))))
+          rest
 
-abbrev IsUncommon : BinaryOp → Type 0
-IsUncommon Mir.bit_nand = Unit
-IsUncommon (BinaryOp.min strict) = Unit
-IsUncommon (BinaryOp.max strict) = Unit
-IsUncommon _ = ⊥
+  -- The goal is reached once both fields are written.
+  abbrev pub Filled : (to : ℕ) → Type 0
+  Filled to = (t : Core) → IsBuilding t → HasFields 2 t.bytes → At aim tree h to t
 
-nand-bit : (a b : Bool) → Nat.bit_xor (Nat.bit_and (bit a) (bit b)) 1 ≡ bit (not (a && b))
-nand-bit true true = refl
-nand-bit false true = refl
-nand-bit _ _ = refl
+  pub run_finish : (from to : ℕ)
+      → WriteVariant this.plan target 0 at from to
+      → ((t : Core)
+          → Ready scope scope.bottom
+              (update locals target (aggregate ty 0 (to_values values)))
+              h.shared
+              (kept t)
+          → At aim tree h to t)
+      → Filled from
+  run_finish from to code rest t ready fields =
+      Constructs.run_write_variant at aim tree h scope locals is_running target ty 0 values can_hold
+        from to 2 t code ready fields
+        (λ more. ap (get_elem? values) {y = suc (suc more)} (omega only)) rest
 
-bits_fit : (ty : IntTy) (n : ℤ) → IsWordSized ty → to_bits ty n < 2 ^ width ty
-bits_fit u8 n is_sized = omega only (low_bits-to_word u8 n is_sized)
-bits_fit ty n is_sized = omega only (low_bits-to_word ty n is_sized)
+  pub result_fits : (index : ℕ) (own : IntTy) (n : ℤ)
+      → get_elem? values index ≡ some (int own n)
+      → fits own n ≡ true
+  result_fits =
+      int_field_fits (the_declarations this) this.host.is_linked.is_for_x86 ty 0 values
+        (Constructs.is_typed at aim tree h scope locals is_running target ty 0 values can_hold)
 
-word_kind : (value : Value) (kind : Scalar)
-    → is_float_value value ≡ false
-    → scalar_of value ≡ some kind
-    → IsWordKind kind
-word_kind (int ty n) kind _ has_kind = subst IsWordKind (scalar_of_int ty n kind has_kind).1 tt
-word_kind (float _ _) _ wrong _ = absurd (cc only wrong)
-word_kind (maybe_nan _ _) _ wrong _ = absurd (cc only wrong)
-word_kind _ (a_float _) _ has_kind = cc only has_kind
-word_kind _ _ _ _ = tt
+  pub run_fill_from_pair : (from to : ℕ) (s : Core) (low high : Width)
+      → FillFromPair this.plan scope.depth target low high at from to
+      → Ready scope scope.bottom locals h.shared (kept s)
+      → Spells (s.register Rax) (byte_count low) first
+      → Spells (s.register Rdx) (byte_count high) second
+      → Filled to
+      → At aim tree h from s
+  run_fill_from_pair _ to s low high code ready is_first is_second rest =
+      assuming λ well_formed words.
+        let room = room_of ready well_formed scope.depth (omega only) in
+        let down = deeper scope.depth 16 8 in
+        let p = frame_base this - down in
+        let depths : (scope.depth + 16 ≤ down) × (down ≤ this.plan.greatest_depth) =
+          (deeper_bound scope.depth 16, code.first.fact) in
+        let place = room.place down 16 depths in
+        let t = record s { bytes = with_pair p (s.register Rax) (s.register Rdx) s.bytes } in
+        let has = pair_loads p _ _ s.bytes (words.register Rax, words.register Rdx) in
+        let still =
+          still_ready {written = []} {s = s} {t = t} well_formed (omega only)
+            (spills_of this scope.depth
+              (record { keeps = refl; others = λ _ _. refl; writes = pair_writes p _ _ s.bytes })
+              (omega only (depths, room.is_inside)))
+            ready in
+        at_address code.first.code (
+          run_store_pair place ready.has_rbp (omega only) code.rest.first (
+            assuming λ now_formed _.
+              let (building, no_fields) =
+                Constructs.starts_building at aim tree h scope locals is_running target ty 0 values
+                  can_hold t still now_formed in
+              run_fill_word _ _ t 0 first place refl building no_fields
+                (λ u now fields keeps.
+                  run_fill_word _ to u 1 second (part_of place 8 (p + 8) 8 (omega only)) refl now
+                    fields (λ last built all _. rest last built all) high _ code.rest.rest.rest
+                    (omega only (depths, room.is_inside))
+                    (kept_word t.bytes u.bytes (p + 8) keeps (omega only (depths, room.is_inside))
+                      ∙ has.second)
+                    is_second)
+                low _ code.rest.rest.first (omega only (depths, room.is_inside)) has.first
+                is_first))
 
-mod _ (Public : Provenance → Type 0) (x y : ℕ) where
-  weakens : (Can : Type 0) (word : ℕ) (result : Option Value)
-      → Agrees Public Can word result
-      → Agrees Public Unit word result
-  weakens _ _ none _ = tt
-  weakens _ _ (some _) agrees = (tt, agrees.1)
+  abbrev pub SpellsSecond : ℤ → (tests signed : Bool) → Type 0
+  SpellsSecond n true signed = Spells (bit (not (is_in_two_words signed n))) 1 second
+  SpellsSecond n false _ = Spells (word n 2 + 2 ^ 64 * word n 3) 16 second
 
-  mod _ (ty : IntTy) (a b : ℤ) (is_a : Represents Public x (int ty a))
-      (is_b : Represents Public y (int ty b)) where
-    picks : (ours theirs : Bool)
-        → ours ≡ theirs
-        → Represents Public (cond ours y x) (int ty (cond theirs b a))
-    picks true true _ = is_b
-    picks false false _ = is_a
-    picks _ _ wrong = absurd (cc only wrong)
+  mod _ (n : ℤ) (depth : ℕ) (is_deep : scope.depth ≤ depth) where
+    run_test_long : (from to : ℕ) (s : Core) (signed : Bool)
+        → WrapLongAndTest (four_words depth) signed at from to
+        → IsBuilding s
+        → IsWidened this depth n s.bytes
+        → ((t : Core)
+            → kept t ≡ kept s
+            → t.flags ≡ exchanged (is_in_two_words signed n)
+            → At aim tree h to t)
+        → At aim tree h from s
+    run_test_long _ _ _ signed code ready is_widened rest = assuming λ well_formed _.
+        let room = room_of ready well_formed depth is_deep in
+        let start = start_of this depth in
+        let place = room.place (widened depth) 32 (deeper_bound depth 32, is_widened.has_room) in
+        let has : HasSlots start 4 (word n) _ = record { each = is_widened.each } in
+        let mixes = code.rest.rest.rest in
+        run_load_pair place ready.has_rbp (omega only) _ _ code.first refl
+          (pair_at has 0 _ (omega only))
+          (run_sign_of at _ Rsi Rdx signed code.rest.first λ _. go code.rest.rest.first tt tt refl (
+            run_on_slot (part_of place 16 (start + 16) 8 (omega only)) ready.has_rbp (word n 2)
+              mixes.first (omega only) (has.each 2 (omega only)) tt
+              (run_on_slot (part_of place 24 (start + 24) 8 (omega only)) ready.has_rbp (word n 3)
+                mixes.rest.first (omega only) (has.each 3 (omega only)) tt
+                (go mixes.rest.rest tt tt refl (rest _ refl refl)))))
 
-    ints_fetch : (operator : BinaryOp)
-        → IsUncommon operator
-        → Agrees Public Unit (fetch_word (an_int ty) x y operator) (int_binary operator ty a b)
-    ints_fetch Mir.bit_nand _ =
-        let both = Nat.bit_and (to_bits ty a) (to_bits ty b) in
-        let is_both : Represents Public (Nat.bit_and x y) (int ty (from_bits ty both)) =
-          (subst
-            (λ alike.
-              Agrees Public Unit (Nat.bit_and x y)
-                (cond alike (int_binary Mir.bit_and ty a b) none))
-            (eqb_IntTy_refl ty)
-            (binary_agrees Public (int ty a) (int ty b) Mir.bit_and (an_int ty) x y tt
-              (int_is_scalar ty a is_a.2) tt is_a is_b)).1 in
-        subst
-          (λ bits.
-            Agrees Public Unit (fetch_word (an_int ty) x y Mir.bit_nand)
-              (some (int ty (from_bits ty (2 ^ width ty - 1 - bits)))))
-          (to_bits-from_bits ty both
-            (omega only (bit_and-le_left (to_bits ty a) (to_bits ty b), bits_fit ty a is_a.2)))
-          (unary_agrees Public (int ty (from_bits ty both)) UnaryOp.not (an_int ty)
-            (Nat.bit_and x y) tt (int_is_scalar ty (from_bits ty both) is_a.2) tt is_both)
-    ints_fetch (BinaryOp.min strict) _ = (tt,
-        picks (test_words (cond (is_signed ty) Less Below) y x) (ltb_ℤ b a) (
-          rw (is_a.1, is_b.1)
-            (less-to_word (is_signed ty) b a (fits_word ty b is_a.2 is_b.0)
-              (fits_word ty a is_a.2 is_a.0))))
-    ints_fetch (BinaryOp.max strict) _ = (tt,
-        picks (test_words (cond (is_signed ty) Less Below) x y) (ltb_ℤ a b) (
-          rw (is_a.1, is_b.1)
-            (less-to_word (is_signed ty) a b (fits_word ty a is_a.2 is_a.0)
-              (fits_word ty b is_a.2 is_b.0))))
-    ints_fetch _ never = absurd never
+    run_fill_second : (from to later : ℕ) (s : Core) (tests signed : Bool)
+        → FillSecond this.plan tests later target (four_words depth) signed at from to
+        → scope.depth ≤ later
+        → IsBuilding s
+        → HasFields 1 s.bytes
+        → IsWidened this depth n s.bytes
+        → SpellsSecond n tests signed
+        → Filled to
+        → At aim tree h from s
+    run_fill_second from to _ s false _ code _ ready fields is_widened spells rest =
+        assuming λ well_formed _.
+          let room = room_of ready well_formed depth is_deep in
+          let start = start_of this depth in
+          let depths : (depth + 32 ≤ widened depth) × (widened depth ≤ this.plan.greatest_depth) =
+            (deeper_bound depth 32, is_widened.has_room) in
+          let has : HasSlots start 4 (word n) s.bytes = record { each = is_widened.each } in
+          run_fill_pair from to s 1 second
+            (part_of (room.place (widened depth) 32 depths) 16 (start + 16) 16 (omega only)) refl
+            ready fields (λ last built all _. rest last built all) _ _ code
+            (omega only (depths, room.is_inside, is_deep)) (pair_at has 2 _ (omega only))
+            (word-lt (2 ^ 64) (omega only) n 2, word-lt (2 ^ 64) (omega only) n 3) spells
+    run_fill_second from to later s true signed code is_later ready fields is_widened spells rest =
+        run_test_long from _ s signed code.first ready is_widened λ t keeps has_flags.
+          run_set_bit code.rest.first (ap (is_known NotEqual) has_flags) λ u still_keeps has_bit.
+            assuming λ well_formed words.
+              let same = still_keeps ∙ keeps in
+              let now =
+                subst⁻¹ (Ready scope scope.bottom (without locals target) h.shared) same ready in
+              let room = room_of now well_formed later is_later in
+              let down = deeper later 8 8 in
+              let p = frame_base this - down in
+              let depths : (later + 8 ≤ down) × (down ≤ this.plan.greatest_depth) =
+                (deeper_bound later 8, code.rest.rest.first.fact) in
+              let place = room.place down 8 depths in
+              let v = set_bytes 8 p (u.register Rax) u in
+              let spills : Spills this scope.depth [] u v =
+                spills_of this scope.depth
+                  (record {
+                    keeps = refl;
+                    others = λ _ _. refl;
+                    writes = stored_writes 8 p (u.register Rax) u.bytes;
+                  })
+                  (omega only (depths, room.is_inside, is_later)) in
+              run_store place now.has_rbp code.rest.rest.first.code (omega only) (
+                run_fill_word _ to v 1 second place refl
+                  (still_ready well_formed (omega only) spills now)
+                  (Constructs.fields_past_temporaries at aim tree h scope locals is_running target
+                    ty 0 values can_hold 1 u v.bytes (found_is_housed code.rest.rest.rest.first) now
+                    (subst⁻¹ (λ (k : Kept). HasFields 1 k.bytes) same fields) spills.bytes)
+                  (λ last built all _. rest last built all) Bits8 _ code.rest.rest.rest
+                  (omega only (depths, room.is_inside, is_later))
+                  (load_stored p _ u.bytes (words.register Rax)
+                    ∙ has_bit
+                    ∙ ap (λ flags. bit (test NotEqual flags)) has_flags)
+                  spells)
 
-  if_alike : (operator : BinaryOp) (ty other : IntTy) (a b : ℤ) (kind : Scalar)
-      → IsUncommon operator
-      → scalar_of (int ty a) ≡ some kind
-      → Represents Public x (int ty a)
-      → Represents Public y (int other b)
-      → (alike : Bool) → eqb_IntTy ty other ≡ alike
-      → Agrees Public Unit
-          (fetch_word kind x y operator)
-          (cond alike (int_binary operator ty a b) none)
-  if_alike operator ty other a b kind is_uncommon has_kind is_a is_b true same =
-      subst (λ it. Agrees Public Unit (fetch_word it x y operator) (int_binary operator ty a b))
-        (scalar_of_int ty a kind has_kind).1
-        (ints_fetch ty a b is_a
-          (subst⁻¹ (λ it. Represents Public y (int it b)) (eq_of_eqb_IntTy ty other same) is_b)
-          operator is_uncommon)
-  if_alike _ _ _ _ _ _ _ _ _ _ false _ = tt
-
-  uncommon_agrees : (a b : Value) (operator : BinaryOp) (kind : Scalar)
-      → IsUncommon operator
-      → scalar_of a ≡ some kind
-      → IsWordKind kind
-      → Represents Public x a
-      → Represents Public y b
-      → Agrees Public Unit (fetch_word kind x y operator) (binary_value operator a b)
-  uncommon_agrees (float format _) _ _ kind _ has_kind is_word _ _ =
-      let same : kind ≡ a_float format = cc only has_kind in absurd (subst IsWordKind same is_word)
-  uncommon_agrees (maybe_nan format _) _ _ kind _ has_kind is_word _ _ =
-      let same : kind ≡ a_float format = cc only has_kind in absurd (subst IsWordKind same is_word)
-  uncommon_agrees (int ty a) (int other b) Mir.bit_nand kind _ has_kind _ is_a is_b =
-      if_alike Mir.bit_nand ty other a b kind tt has_kind is_a is_b (eqb_IntTy ty other) refl
-  uncommon_agrees (int ty a) (int other b) (BinaryOp.min strict) kind _ has_kind _ is_a is_b =
-      if_alike (BinaryOp.min strict) ty other a b kind tt has_kind is_a is_b (eqb_IntTy ty other)
-        refl
-  uncommon_agrees (int ty a) (int other b) (BinaryOp.max strict) kind _ has_kind _ is_a is_b =
-      if_alike (BinaryOp.max strict) ty other a b kind tt has_kind is_a is_b (eqb_IntTy ty other)
-        refl
-  uncommon_agrees (bool a) (bool b) Mir.bit_nand kind _ has_kind _ is_a is_b =
-      let same : kind ≡ a_bool = cc only has_kind in (tt, rw (same, is_a, is_b) (nand-bit a b))
-  uncommon_agrees (ptr _) (ptr _) Mir.bit_nand _ _ _ _ _ _ = tt
-  uncommon_agrees (ptr _) (ptr _) (BinaryOp.min strict) _ _ _ _ _ _ = tt
-  uncommon_agrees (ptr _) (ptr _) (BinaryOp.max strict) _ _ _ _ _ _ = tt
-  uncommon_agrees _ _ Mir.bit_nand _ _ _ _ _ _ = tt
-  uncommon_agrees _ _ (BinaryOp.min strict) _ _ _ _ _ _ = tt
-  uncommon_agrees _ _ (BinaryOp.max strict) _ _ _ _ _ _ = tt
-  uncommon_agrees _ _ _ _ never _ _ _ _ = absurd never
-
-  mod _ (a b : Value) (kind : Scalar) (has_kind : scalar_of a ≡ some kind)
-      (is_word : IsWordKind kind) (is_a : Represents Public x a)
-      (is_b : Represents Public y b) where
-    common_agrees : (operator : BinaryOp)
-        → IsCompiled operator
-        → Agrees Public Unit (binary_word kind x y operator) (binary_value operator a b)
-    common_agrees operator is_compiled =
-        weakens (CanApply (has_sign kind) x y operator) (binary_word kind x y operator)
-          (binary_value operator a b)
-          (binary_agrees Public a b operator kind x y is_compiled has_kind is_word is_a is_b)
-
-    fetch_agrees : (operator : BinaryOp)
-        → can_fetch operator ≡ true
-        → Agrees Public Unit (fetch_word kind x y operator) (binary_value operator a b)
-    fetch_agrees (Mir.add wrapping) _ = common_agrees (Mir.add wrapping) tt
-    fetch_agrees (Mir.sub wrapping) _ = common_agrees (Mir.sub wrapping) tt
-    fetch_agrees Mir.bit_and _ = common_agrees Mir.bit_and tt
-    fetch_agrees Mir.bit_or _ = common_agrees Mir.bit_or tt
-    fetch_agrees Mir.bit_xor _ = common_agrees Mir.bit_xor tt
-    fetch_agrees Mir.bit_nand _ =
-        uncommon_agrees a b Mir.bit_nand kind tt has_kind is_word is_a is_b
-    fetch_agrees (BinaryOp.min strict) _ =
-        uncommon_agrees a b (BinaryOp.min strict) kind tt has_kind is_word is_a is_b
-    fetch_agrees (BinaryOp.max strict) _ =
-        uncommon_agrees a b (BinaryOp.max strict) kind tt has_kind is_word is_a is_b
-    fetch_agrees _ wrong = absurd (cc only wrong)
-
-mod _ {linked : Linked} (this : Activation linked) (kind : Scalar) (ty : Ty) (layout : Layout)
-    (found : atomic_layout (the_context this) ty ≡ some layout)
-    (is_scalar : repr_of this.plan.shapes ty ≡ scalar_repr kind) where
-  kind_of : (value : Value) → is_some (layout.encode 0 value) ≡ true → scalar_of value ≡ some kind
-  kind_of value can_encode =
-      let (own, is_own, has_atomic) = bind_found (concrete (the_context this) ty) _ found in
-      subst (λ repr. HasRepr this repr value) is_scalar
-        (repr_of_type this ty value (
-          typed_by (concrete (the_context this) ty) (layout_of (the_declarations this)) own layout
-            value is_own (is_plain this own layout has_atomic).has_layout can_encode))
-
-  pub is_word_kind : IsWordKind kind
-  is_word_kind =
-      let (own, _, has_atomic) = bind_found (concrete (the_context this) ty) _ found in
-      let facts = is_plain this own layout has_atomic in
-      word_kind facts.example kind facts.is_no_float (kind_of facts.example facts.has_example)
-
-mod _ {linked : Linked} (this : Activation linked) (operator : BinaryOp)
-    (may_fetch : can_fetch operator ≡ true) (kind : Scalar) (shared : Shared) (y : ℕ)
-    (value : Value) (is_value : Represents (PublicIn this shared) y value) where
-  fetched_represents : (old new : Value) (x : ℕ)
-      → scalar_of old ≡ some kind
-      → IsWordKind kind
-      → Represents (PublicIn this shared) x old
-      → fetched (the_context this) operator old value ≡ some new
-      → Represents (PublicIn this shared) (fetch_word kind x y operator) new
-  fetched_represents (ptr pointer) new x has_kind is_word is_old gives =
-      let word = fetch_word kind x y operator in
-      let moved = binary_value operator (usize_value (the_context this) pointer.address) value in
-      let (address, has_address, is_new) =
-        bind_found (bind moved (as_usize (the_context this))) _ gives in
-      let (number, has_number, is_number) =
-        bind_found moved (as_usize (the_context this)) has_address in
-      let is_result : binary_value operator (int u64 (pos pointer.address)) value
-          ≡ some (int u64 (pos address)) =
-        ap (λ ty. binary_value operator (int ty (pos pointer.address)) value)
-          (sym (usize_is_u64 this))
-        ∙ has_number
-        ∙ ap some (usize_found this number address is_number) in
-      let stands =
-        (subst (Agrees (PublicIn this shared) Unit word) is_result (
-          fetch_agrees (PublicIn this shared) x y (int u64 (pos pointer.address)) value kind
-            has_kind is_word
-            (subst (λ n. Represents (PublicIn this shared) x (int u64 (pos n))) is_old.1
-              (represents_u64 (PublicIn this shared) x is_old.0))
-            is_value operator may_fetch)).1 in
-      let same : ptr (record pointer { address = address }) ≡ new = cc only is_new in
-      subst (Represents (PublicIn this shared) word) same (omega only stands.1,
-        omega only (stands.1, (fits_iff u64 (pos address)).0 stands.0), is_old.2)
-  fetched_represents old new x has_kind is_word is_old gives =
-      (subst (Agrees (PublicIn this shared) Unit (fetch_word kind x y operator)) gives (
-        fetch_agrees (PublicIn this shared) x y old value kind has_kind is_word is_old is_value
-          operator may_fetch)).1
-
-  pub spells_change : (ty : Ty) (layout : Layout)
-      → atomic_layout (the_context this) ty ≡ some layout
-      → repr_of this.plan.shapes ty ≡ scalar_repr kind
-      → (old : Bytes) (word : ℕ) → word < 2 ^ 64
-      → let Has =
-          Spells
-            (Encodes (DescribedIn this shared.tables) shared.memory)
-            (byte_count (scalar_width kind)) in
-        Has old word
-        → Has
-            (or_uninit (changed_bytes (the_context this) operator layout value old))
-            (fetch_word kind (extend kind word) y operator)
-  spells_change ty layout found is_scalar old word is_small spells =
-      by_change (changed_bytes (the_context this) operator layout value old) refl
-    where
-      by_change : (new : Option Bytes)
-          → changed_bytes (the_context this) operator layout value old ≡ new
-          → Spells
-              (Encodes (DescribedIn this shared.tables) shared.memory)
-              (byte_count (scalar_width kind))
-              (or_uninit new)
-              (fetch_word kind (extend kind word) y operator)
-      by_change none _ = λ _ _. tt
-      by_change (some bytes) changes =
-          let declarations = the_declarations this in
-          let it = is_atomic_layout this ty layout kind found is_scalar in
-          let (new, has_new, is_encoded) =
-            bind_found
-              (bind (layout.decode old) λ own. fetched (the_context this) operator own value) _
-              changes in
-          let (first, is_decoded, is_fetched) = bind_found (layout.decode old) _ has_new in
-          let (own, is_own, has_atomic) = bind_found (concrete (the_context this) ty) _ found in
-          let facts = is_plain this own layout has_atomic in
-          let again =
-            decoded_encodes declarations this.host.is_linked.is_for_x86
-              (DescribedIn this shared.tables) shared.memory first own layout old (word_bytes word)
-              facts.has_layout is_decoded
-              (λ i inside. (spells i (omega only (inside, it.has_size)), omega only)) word
-              λ _ _. refl in
-          let has_kind = kind_of this kind ty layout found is_scalar first (
-            ap is_some (
-              ap (λ (f : Value → Option Bytes). f first) (sym (facts.ignores_nans word))
-              ∙ again.1)) in
-          it.encodes shared _ new bytes
-            (fetched_represents first new (extend kind word) has_kind
-              (is_word_kind this kind ty layout found is_scalar)
-              (represents_of_holds declarations this.host.is_linked.is_for_x86
-                (DescribedIn this shared.tables) shared.memory word first kind has_kind is_small
-                (it.decodes shared word first old spells is_decoded))
-              is_fetched)
-            is_encoded
+    pub run_fill_from_four : (from to later : ℕ) (s : Core) (tests signed : Bool)
+        → (FillField this.plan target 0 (four_words depth) Bits64 2
+              ▹ FillSecond this.plan tests later target (four_words depth) signed)
+            at from to
+        → scope.depth ≤ later
+        → Ready scope scope.bottom locals h.shared (kept s)
+        → IsWidened this depth n s.bytes
+        → Spells (word n 0 + 2 ^ 64 * word n 1) 16 first
+        → SpellsSecond n tests signed
+        → Filled to
+        → At aim tree h from s
+    run_fill_from_four from to later s tests signed code is_later ready is_widened is_first
+          is_second rest =
+        assuming λ well_formed _.
+          let room = room_of ready well_formed depth is_deep in
+          let start = start_of this depth in
+          let depths : (depth + 32 ≤ widened depth) × (widened depth ≤ this.plan.greatest_depth) =
+            (deeper_bound depth 32, is_widened.has_room) in
+          let has : HasSlots start 4 (word n) s.bytes = record { each = is_widened.each } in
+          let (building, no_fields) =
+            Constructs.starts_building at aim tree h scope locals is_running target ty 0 values
+              can_hold s ready well_formed in
+          run_fill_pair from _ s 0 first (room.place (widened depth) 32 depths) refl building
+            no_fields
+            (λ t now fields keeps.
+              run_fill_second _ to later t tests signed code.rest is_later now fields
+                (record {
+                  has_room = is_widened.has_room;
+                  each = λ i is_inside.
+                      kept_word s.bytes t.bytes _ keeps
+                        (omega only (depths, room.is_inside, is_deep, is_inside))
+                      ∙ is_widened.each i is_inside;
+                })
+                is_second rest)
+            _ _ code.first (omega only (depths, room.is_inside, is_deep))
+            (pair_at has 0 _ (omega only))
+            (word-lt (2 ^ 64) (omega only) n 0, word-lt (2 ^ 64) (omega only) n 1) is_first

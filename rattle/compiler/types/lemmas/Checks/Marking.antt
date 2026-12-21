@@ -1,324 +1,175 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas for marking the items that have been tested.
+-- What a search has marked is a good set, so whatever is accepted had to be.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.base.specs.Item use child_id
-from Rattle.std.specs.Collections.Hashed use referent
-from Rattle.types.specs.Checks.Kinds use World, part_at
-from Rattle.types.specs.Checks.Members use IsMemberSeen
-from Rattle.types.specs.Checks.Tested use
-    AreTested, Follows, HasHiddenSeen, Passes, StayMarked, is_marked, is_seen
-from Rattle.types.specs.Internal.Hidden use hidden_for, trait_parts
-from Rattle.types.specs.Internal.Marking use
-    Adds, HasRoom, IsListed, IsSet, IsTrail, IsUnset, PassesAt
-from Rattle.types.specs.Internal.Recent use IsRecent
-from Rattle.types.specs.Items use name_of
-from Rattle.types.specs.Layout.Lookup use Items, at_position, item_at, position_of
-from Rattle.types.specs.Lemmas.Checks.Growing.Views use NamesSeen-weaker, world_of-nil
+from Prim.Native.Nat use ℕ
+from Rattle.types.specs.Checks.Kinds use
+    HasArguments, HasItsParts, IsPart, IsScope, World, family_in
+from Rattle.types.specs.Checks.Locals use AreLocals
+from Rattle.types.specs.Checks.Reachable use
+    AreGoodLocals, HasLibrary, IsGood, IsGoodItem, has_passed, or_local
+from Rattle.types.specs.Checks.Tested use AreTested, NamesSeen, Passes, is_marked, is_seen
+from Rattle.types.specs.Closure.Closed use IsClosed, sort_at
+from Rattle.types.specs.Closure.Mentions use id_in, parts_of
+from Rattle.types.specs.Internal.Library use MarksLibrary
+from Rattle.types.specs.Items use lang_id
+from Rattle.types.specs.Layout.Lookup use Items, item_at
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.specs.Lemmas.Checks.Growing.Views use world_of-nil
 from Rattle.types.specs.Lemmas.Checks.Reals use real_or_added
-from Rattle.types.specs.Lemmas.Closure.Closed use All-found, has_its_id, with_id-found
+from Rattle.types.specs.Lemmas.Closure.Changes use option_cases
+from Rattle.types.specs.Table use node_at
 from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Types.WellFormed.WellFormedRecent use Recent
-from Rattle.types.specs.Types.WellFormed.WellFormedSearch use Search
-from Rattle.types.specs.Views use has_id, real_count, world_of
-from RattleLanguage.Options use find
-from RattleLemmas.Options use IfSome, IsSome, and_then, map_or
-from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
-from RattleLemmas.Proofs.Lists.Hints use get_elem?_cases
-from RattleLemmas.Proofs.Options use IfSome_weaken, by_bind
-from RattleLemmas.Proofs.Quantifiers use
-    All-Contains, All-append, All-cons, All-nil, All_of_Contains, Contains-append_left,
-    Contains-append_right, Contains-head, Contains-push, Contains-push_cases
-from RattleLemmas.Quantifiers use All, AllWithin
+from Rattle.types.specs.Views use world_of
+from Rattle.types.types use
+    head-Head as Head, head-Lifetime as Lifetime, item-Generics as Generics,
+    item-ItemKind as ItemKind, item-Part as Part, lang-LangItem as LangItem, table-Ty as Ty
+from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd
+from RattleLemmas.Proofs.Options use IfSome_weaken
+from RattleLemmas.Proofs.Quantifiers use All-nil
+from RattleLemmas.Quantifiers use All
 from RattleLemmas.Tests use IsTrue
-from RattleLists.Cases use same_or_not
-from RattleOwnership.References use RefValue as Bor
-from native.List use
-    get_or, get_or-append, get_or-eq_default, get_or-replicate, get_or-set_same, length,
-    length-replicate, replicate, set, take
-from std.Bool use Bool, false, true
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
 from std.Option use Option, none as None, some as Some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌≡◌
 
-value_of : {X : Type 0} (it : Option X) → IsSome it → (x : X) × (it ≡ Some x)
-value_of (Some x) _ = (x, refl)
-value_of None some = absurd cc
+is_there : (it : Option Header) (P : Header → Type 0) → IsSomeAnd it P → IsSome it
+is_there (Some _) _ _ = refl
+is_there None _ never = absurd never
 
--- ## Seeing more
+both : (it : Option ℕ) (P Q R : ℕ → Type 0)
+    → ((id : ℕ) → P id → Q id → R id)
+    → IfSome it P
+    → IfSome it Q
+    → IfSome it R
+both (Some id) _ _ _ join first second = join id first second
+both None _ _ _ _ _ _ = tt
 
-mod _ (old new : ℕ → Bool) (more : (id : ℕ) → IsTrue (old id) → IsTrue (new id)) where
-  pub Follows-more :
-      (world : World) (item : Header) → Follows old world item → Follows new world item
-  Follows-more world item follows = record {
-    table = NamesSeen-weaker old new more item.table follows.table;
-    families = λ k default within. IfSome_weaken _ (follows.families k default within) more;
-    hidden = λ trait index id family header listed found there.
-        more _ (follows.hidden trait index id family header listed found there);
-  }
+mod _ (world : World) where
+  named_is_found :
+      (table : Table) (generics : Generics) (head : Head) (lifetimes : List Lifetime)
+      (children : List Ty)
+      → HasArguments world table generics head lifetimes children
+      → IfSome (id_in head) λ id. IsSome (world id)
+  named_is_found _ _ (Head.Named id) _ _ has = is_there (world id) _ has
+  named_is_found _ _ (Head.Bound _ _ id) _ _ has = is_there (world id) _ has
+  named_is_found _ _ (Head.BuiltIn id) _ _ has = is_there (world id) _ has.0
+  named_is_found _ _ (Head.Impl id) _ _ has = is_there (world id) _ has
+  named_is_found _ _ _ _ _ _ = tt
 
-  pub IsMemberSeen-more : (world : World) (trait id : ℕ)
-      → IsMemberSeen old world trait id
-      → IsMemberSeen new world trait id
-  IsMemberSeen-more world trait id is = record {
-    own = more id is.own;
-    declared = let before = is.declared in grind more;
-  }
+  names_more : (seen more : ℕ → Bool) (table : Table) (generics : Generics)
+      → ((id : ℕ) → IsTrue (seen id) → IsSome (world id) → IsTrue (more id))
+      → IsScope world table generics
+      → NamesSeen seen table
+      → NamesSeen more table
+  unfolding NamesSeen
+  names_more seen more table generics join scope names ty has =
+      let node = node_at table ty in
+      both (id_in node.head) (λ id. IsTrue (seen id)) (λ id. IsSome (world id))
+        (λ id. IsTrue (more id)) join (names ty has)
+        (named_is_found table generics node.head node.lifetimes node.children
+          (scope.entries ty has).arguments)
 
-mod _ (items : Items) where
-  pub Passes-more : (old new : List Bool)
-      → StayMarked items old new
-      → (item : Header) → Passes items old item
-      → Passes items new item
-  Passes-more old new more item passes = record {
-    kinded = passes.kinded;
-    follows = Follows-more _ _ more _ item passes.follows;
-  }
+  family_is_found : (trait : Header) (part : Part)
+      → IsPart world trait part
+      → IfSome (family_in part) λ id. IsSome (world id)
+  family_is_found _ (Part.Family id) is = is_there (world id) _ is
+  family_is_found _ _ _ = tt
 
-  pub is_marked-at : (marks : List Bool) (id position : ℕ)
-      → position_of items id ≡ Some position
-      → is_marked items marks id ≡ get_or marks position false
-  unfolding is_marked
-  is_marked-at marks id position found = rw found
+  families_are_found : (item : Header) (kind : ItemKind)
+      → HasItsParts world item kind
+      → All (λ part. IfSome (family_in part) λ id. IsSome (world id)) (parts_of kind)
+  families_are_found item (ItemKind.Trait _) (_, _, _, _, parts, _, _) =
+      λ k default within. family_is_found item _ (parts k default within)
+  families_are_found _ _ _ = All-nil λ part. IfSome (family_in part) λ id. IsSome (world id)
 
-  pub StayMarked-from_positions : (old new : List Bool)
-      → ((position : ℕ) → IsSet old position → IsSet new position)
-      → StayMarked items old new
-  unfolding is_marked
-  StayMarked-from_positions old new kept id =
-      elim (position_of items id)
-        as (λ it.
-          let at =
-            λ (marks : List Bool). map_or (λ position. get_or marks position false) it false in
-          IsTrue (at old) → IsTrue (at new)) [
-            | Some position ↦ kept position
-            | None ↦ λ marked. marked
-          ]
+mod _ (items : Items) (marks : List Bool) where
+  found_has_passed : (id : ℕ)
+      → IsTrue (is_marked items marks id)
+      → IsSome (item_at items id)
+      → IsTrue (has_passed items marks id)
+  found_has_passed id marked found = grind_qf only (marked, found)
 
-  pub first_is_seen : (marks : List Bool) (local : List Header) (id : ℕ) (first : Header)
-      → find (has_id id) (take (real_count local) local) ≡ Some first
+  seen_in_crate : (id : ℕ)
+      → IsTrue (is_marked items marks id)
+      → IsSome (world_of items [] id)
+      → IsTrue (has_passed items marks id)
+  seen_in_crate id marked found = found_has_passed id marked (rw (world_of-nil items id) at found)
+
+  pub seen_has_passed : (local : List Header) (id : ℕ)
       → IsTrue (is_seen items marks local id)
-  first_is_seen _ local id _ found = grind_qf only (found, real_or_added local id)
-
-  pub local_is_found :
-      (marks : List Bool) (local : List Header) (id : ℕ) (own : Option (Bor Header))
-      → find (has_id id) (take (real_count local) local) ≡ None
-      → item_at items id ≡ None
-      → referent own ≡ find (has_id id) local
-      → IfSome own
-          λ it. (world_of items local id ≡ Some it.now) × IsTrue (is_seen items marks local id)
+      → IsSome (world_of items local id)
+      → IsTrue (or_local (has_passed items marks) local id)
   unfolding world_of
-  local_is_found _ _ _ (Some _) first shared found = grind_qf (first, shared, found)
-  local_is_found _ _ _ None _ _ _ = tt
+  seen_has_passed local id seen found = grind_qf only (seen, found, real_or_added local id)
 
-  pub has_position : (id : ℕ) (item : Header)
-      → item_at items id ≡ Some item
-      → (position : ℕ) × (position_of items id ≡ Some position)
-        × (at_position items position ≡ Some item)
-  unfolding item_at
-  has_position id item found =
-      elim (position_of items id)
-          as (λ it.
-            and_then (at_position items) it ≡ Some item
-            → (position : ℕ) × (it ≡ Some position) × (at_position items position ≡ Some item)) [
-              | Some position ↦ λ there. (position, refl, there)
-              | None ↦ λ there. absurd cc
-            ]
-        (with_id-found id (and_then (at_position items) (position_of items id)) item found).0
+  pub names_passed : (local : List Header) (table : Table) (generics : Generics)
+      → IsScope (world_of items local) table generics
+      → NamesSeen (is_seen items marks local) table
+      → NamesSeen (or_local (has_passed items marks) local) table
+  names_passed local table generics =
+      names_more (world_of items local) _ _ table generics (seen_has_passed local)
 
-  pub listed_is_below :
-      (position : ℕ) → IsListed items position → position < length items.shared + length items.added
-  listed_is_below position listed = grind (get_elem?_cases items.shared position,
-      get_elem?_cases items.added (position - length items.shared))
-
-  pub HasHiddenSeen-from_parts : (seen : ℕ → Bool) (outer : Header)
-      → All
-          (λ part. IfSome (hidden_for items outer part) λ id. IsTrue (seen id))
-          (trait_parts items outer)
-      → HasHiddenSeen seen (world_of items []) outer
-  HasHiddenSeen-from_parts seen outer all trait index id family header listed found there =
-      let inside = child_id outer.path.id (name_of family) in
-      by_bind (part_at (world_of items []) trait index) _ {b = id} listed λ part given is_family.
-        by_bind (world_of items [] trait) _ {b = part} given λ declared known at.
-          let (hidden, present) = value_of (world_of items [] inside) there in
-          let in_crate = sym (world_of-nil items inside) ∙ present in
-          rw (is_family, sym (world_of-nil items id) ∙ found, in_crate,
-              has_its_id items inside hidden in_crate)
-            at
-            (All-found (λ part. IfSome (hidden_for items outer part) λ id. IsTrue (seen id)) _ index
-              part all (rw (header, sym (world_of-nil items trait) ∙ known) at))
-
-  -- ## Trails
-
-  pub IsTrail-refl : (marks : List Bool) → IsTrail items marks marks []
-  IsTrail-refl marks = record {
-    kept = λ _ is_set. is_set;
-    added = λ _ is_set. inl is_set;
-    fresh = All-nil (IsUnset marks);
-    listed = All-nil (IsListed items);
+  passes_is_good :
+      (item : Header) → Passes items marks item → IsGoodItem items (has_passed items marks) item
+  passes_is_good item passes = record {
+    kinded = passes.kinded;
+    follows = record {
+      table =
+          names_more (world_of items []) _ _ item.table item.generics seen_in_crate
+            passes.kinded.scope passes.follows.table;
+      families = λ k default within.
+          both _ (λ id. IsTrue (is_marked items marks id)) (λ id. IsSome (world_of items [] id))
+            (λ id. IsTrue (has_passed items marks id)) seen_in_crate
+            (passes.follows.families k default within)
+            (families_are_found _ item item.kind passes.kinded.parts k default within);
+      hidden = λ trait index id family header listed found there.
+          seen_in_crate _ (passes.follows.hidden trait index id family header listed found there)
+            there;
+    };
   }
 
-  pub IsTrail-trans : (first second third : List Bool) (early late : List ℕ)
-      → IsTrail items first second early
-      → IsTrail items second third late
-      → IsTrail items first third (early ++ late)
-  IsTrail-trans first second third early late one other = record {
-    kept = λ position is_set. other.kept position (one.kept position is_set);
-    added = λ position is_set. elim (other.added position is_set) [
-      | inl was_set ↦ elim (one.added position was_set) [
-        | inl at_first ↦ inl at_first
-        | inr is_early ↦ inr (Contains-append_left early late position is_early)
-      ]
-      | inr is_late ↦ inr (Contains-append_right early late position is_late)
-    ];
-    fresh =
-        All-append (IsUnset first) early late one.fresh
-          λ k default within is_set. other.fresh k default within (one.kept _ is_set);
-    listed = All-append (IsListed items) early late one.listed other.listed;
+  pub passed_are_good : AreTested items marks → IsGood items (has_passed items marks)
+  unfolding AreTested IsGood
+  passed_are_good tested id passed = elim (option_cases (item_at items id)) [
+    | inl none ↦ absurd (grind_qf only (passed, none))
+    | inr (item, found) ↦
+        rw found (passes_is_good item (tested id item found (grind_qf only passed)))
+  ]
+
+  pub locals_are_good : (local : List Header)
+      → AreLocals items marks local
+      → AreGoodLocals items (has_passed items marks) local
+  locals_are_good local are = record {
+    first = are.first;
+    each = are.each;
+    tables = λ k default within.
+        names_passed local _ _ (are.each k default within).kinded.scope
+          (are.reached k default within).table;
+    shared = λ k default within found.
+        found_has_passed _ ((are.reached k default within).shared found) found;
   }
 
-  pub IsTrail-mark : (marks : List Bool) (position : ℕ)
-      → position < length marks
-      → IsUnset marks position
-      → IsListed items position
-      → IsTrail items marks (set marks position true) [ position ]
-  IsTrail-mark marks position within fresh listed = record {
-    kept = λ other is_set. elim (same_or_not other position) [
-      | inl same ↦ rw (same, get_or-set_same marks position true false within)
-      | inr differs ↦ rw (get_or-set_other marks position other true false differs) is_set
-    ];
-    added = λ other is_set. elim (same_or_not other position) [
-      | inl same ↦ inr (rw same (Contains-head position []))
-      | inr differs ↦ inl (rw (get_or-set_other marks position other true false differs) at is_set)
-    ];
-    fresh = All-cons (IsUnset marks) position [] fresh (All-nil (IsUnset marks));
-    listed = All-cons (IsListed items) position [] listed (All-nil (IsListed items));
+  lang_has_passed : (lang : LangItem)
+      → IsClosed items
+      → IfSome (lang_id items lang) (λ id. IsTrue (is_marked items marks id))
+      → IfSome (lang_id items lang) λ id. IsTrue (has_passed items marks id)
+  unfolding IsClosed sort_at
+  lang_has_passed lang closed marked = elim (option_cases (lang_id items lang)) [
+    | inl none ↦ rw none tt
+    | inr (id, named) ↦
+        let known = closed.1 lang id named in
+        rw named (found_has_passed id (rw named at marked) (grind_qf only known))
+  ]
+
+  pub library_has_passed :
+      IsClosed items → MarksLibrary items marks → HasLibrary items (has_passed items marks)
+  library_has_passed closed marked = record {
+    drop = lang_has_passed LangItem.Drop closed marked.drop;
+    future = lang_has_passed LangItem.Future closed marked.future;
+    impls =
+        λ k default within found. found_has_passed _ (marked.impls k default within found) found;
   }
-
-  pub IsTrail-unmark : (old new : List Bool) (trail : List ℕ) (last : ℕ)
-      → last < length new
-      → IsTrail items old new (trail ++ last ∷ [])
-      → IsTrail items old (set new last false) trail
-  IsTrail-unmark old new trail last within is = record {
-    kept = λ other was_set. elim (same_or_not other last) [
-      | inl same ↦ absurd (
-          All-Contains (IsUnset old) _ last is.fresh (Contains-push trail last)
-            (rw same at was_set))
-      | inr differs ↦
-          rw (get_or-set_other new last other false false differs) (is.kept other was_set)
-    ];
-    added = λ other is_set. elim (same_or_not other last) [
-      | inl same ↦
-          absurd (grind_qf only (same, is_set, get_or-set_same new last false false within))
-      | inr differs ↦
-          elim (is.added other
-            (rw (get_or-set_other new last other false false differs) at is_set)) [
-              | inl was_set ↦ inl was_set
-              | inr on_trail ↦ elim (Contains-push_cases trail last other on_trail) [
-                | inl earlier ↦ inr earlier
-                | inr same ↦ absurd (differs (sym same))
-              ]
-            ]
-    ];
-    fresh =
-        All_of_Contains (IsUnset old) trail
-          λ it has. All-Contains (IsUnset old) _ it is.fresh (Contains-append_left trail _ it has);
-    listed = All_of_Contains (IsListed items) trail λ it has.
-        All-Contains (IsListed items) _ it is.listed (Contains-append_left trail _ it has);
-  }
-
-  pub Adds-refl : (search : Search) → HasRoom items search → Adds items search search
-  Adds-refl search room = record {
-    room = room;
-    more = [];
-    after = sym (append-nil _);
-    trail = IsTrail-refl _;
-  }
-
-  -- Remembering a look-up marks nothing.
-  pub Adds-recent : (search : Search) (recent : Recent)
-      → HasRoom items search
-      → IsRecent items recent
-      → Adds items search (record {
-        marks = search.marks;
-        failed = search.failed;
-        trail = search.trail;
-        recent = recent;
-      })
-  Adds-recent search recent room is = record {
-    room = (room.0, room.1, is, room.3);
-    more = [];
-    after = sym (append-nil _);
-    trail = IsTrail-refl _;
-  }
-
-  pub Adds-trans : (first second third : Search)
-      → Adds items first second
-      → Adds items second third
-      → Adds items first third
-  Adds-trans first second third one other = record {
-    room = other.room;
-    more = one.more ++ other.more;
-    after = rw (other.after, one.after) (append_assoc first.trail one.more other.more);
-    trail = IsTrail-trans _ _ _ _ _ one.trail other.trail;
-  }
-
-  pub Adds-marks : (old new : Search) → Adds items old new → StayMarked items old.marks new.marks
-  Adds-marks old new adds = StayMarked-from_positions _ _ adds.trail.kept
-
-  pub Adds-marks_any : (old new : Search)
-      → Adds items old new
-      → (id : Option ℕ) → IfSome id (λ it. IsTrue (is_marked items old.marks it))
-      → IfSome id λ it. IsTrue (is_marked items new.marks it)
-  Adds-marks_any old new adds id marked = IfSome_weaken id marked (Adds-marks old new adds)
-
-  -- A search starts with no trail.
-  pub Adds-trail : (old new : Search)
-      → old.trail ≡ []
-      → Adds items old new
-      → IsTrail items old.marks new.marks new.trail
-  Adds-trail old new empty adds = rw (adds.after, empty) adds.trail
-
-  pub Adds-passes : (old new : Search) (count : ℕ)
-      → Adds items old new
-      → count ≤ length old.trail
-      → AllWithin (PassesAt items old.marks) old.trail 0 count
-      → AllWithin (PassesAt items new.marks) new.trail 0 count
-  Adds-passes old new count adds within passed k default low high =
-      rw (adds.after, get_or-append old.trail adds.more default k omega)
-        (IfSome_weaken _ (passed k default low high) (Passes-more _ _ (Adds-marks old new adds)))
-
-  -- ## The end of a search
-
-  pub AreTested-trail : (old new : List Bool) (trail : List ℕ)
-      → AreTested items old
-      → IsTrail items old new trail
-      → All (PassesAt items new) trail
-      → AreTested items new
-  unfolding AreTested
-  AreTested-trail old new trail tested is passes id item found marked =
-      let (position, known, there) = has_position id item found in
-      elim (is.added position (rw (is_marked-at new id position known) at marked)) [
-        | inl was_set ↦
-            Passes-more old new (StayMarked-from_positions old new is.kept) item
-              (tested id item found (rw (is_marked-at old id position known) was_set))
-        | inr on_trail ↦
-            rw there at (All-Contains (PassesAt items new) trail position passes on_trail)
-      ]
-
-  pub AreTested-taken_back :
-      (old new : List Bool) → AreTested items old → IsTrail items old new [] → AreTested items new
-  AreTested-taken_back old new tested is =
-      AreTested-trail old new [] tested is (All-nil (PassesAt items new))
-
-  pub AreTested-none : (count : ℕ) → AreTested items (replicate count false)
-  unfolding AreTested
-  AreTested-none count id item found marked =
-      let (position, known, there) = has_position id item found in
-      absurd (
-        grind (marked, is_marked-at (replicate count false) id position known,
-          get_or-replicate false false {i = position} count, length-replicate count false,
-          get_or-eq_default (replicate count false) false {n = position}))

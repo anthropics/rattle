@@ -1,566 +1,252 @@
--- Copyright (c) 2022 Jujian Zhang. All rights reserved.
+-- Copyright (c) 2021 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jujian Zhang
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Graded Module
+-- # Bundled Hom instances for module and multiplicative actions
 --
--- Given an `R`-algebra `A` graded by `𝓐`, a graded `A`-module `M` is expressed as
--- `DirectSum.Decomposition 𝓜` and `SetLike.GradedSMul 𝓐 𝓜`.
--- Then `⨁ λ i. 𝓜 i` is an `A`-module and is isomorphic to `M`.
+-- This file defines `Module` structures on bundled `Hom` types.
 --
--- ## Tags
+-- These are analogous to the instances in `mathlib.Algebra.Module.Pi`, but for bundled instead of
+-- unbundled functions.
 --
--- graded module
+-- We also define a bundled versions of `◌•◌` as `AddMonoidHom.smul`.
 
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum
-from mathlib.Algebra.DirectSum.Basic use ⨁◌
-from mathlib.Algebra.DirectSum.Ring use
-    DirectSum-GNonUnitalNonAssocSemiring-to_g_mul, DirectSum-GSemiring-to_g_monoid,
-    DirectSum-GSemiring-to_g_non_unital_non_assoc_semiring, DirectSum-has_mul, DirectSum-has_one,
-    DirectSum-semiring
-from mathlib.Algebra.GradedMonoid use
-    GradedMonoid, GradedMonoid-GMonoid-to_g_mul, GradedMonoid-GMonoid-to_g_one,
-    GradedMonoid-GMonoid-to_monoid, GradedMonoid-GMul-to_mul, GradedMonoid-GOne-to_one,
-    GradedMonoid-coded, SetLike-g_monoid
-from mathlib.Algebra.GradedMulAction use
-    GradedMonoid-GMonoid-to_g_mul_action, GradedMonoid-GMulAction-coded,
-    GradedMonoid-GMulAction-to_gsmul, GradedMonoid-GMulAction-to_mul_action,
-    GradedMonoid-GsMul-to_smul, SetLike-to_gsmul
 from mathlib.Algebra.Group.Action.Defs use
-    AddAction, AddAction-to_add_semigroup_action, AddSemigroupAction-to_vadd, add-vadd, mul-smul,
-    one-smul, vadd_of_add, zero-vadd
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Basic use AddMonoidHom-add
+    IsCentralScalar, IsScalarTower, SMulCommClass, SemigroupAction-to_smul, mul-smul, one-smul
 from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, map-add, map-zero, ◌→+◌
-use mathlib.Algebra.Group.Hom.Defs.AddHom
+    AddMonoid-End-fun_like-coe, AddMonoid-End-unwrap-cast, AddMonoid-End-wrap-cast,
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidHomClass-to_zero_hom_class, ZeroHom, ZeroHom-fun_like-coe, ZeroHom-has_zero, map-add,
+    map-zero, ◌→+◌
+from mathlib.Algebra.Group.Hom.End use AddMonoid-End-semiring
+from mathlib.Algebra.Group.Hom.Instances use
+    AddMonoid-End-add_comm_monoid, AddMonoidHom-add_comm_monoid, ZeroHom-add_comm_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_add, AddZero-to_zero,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_add, AddZero-to_zero, Monoid,
     Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one
+from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
 from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoidClass, AddSubmonoidClass-to_add_comm_monoid, AddSubmonoidClass-to_add_monoid
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction, SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
+    DistribMulAction, DistribSMul, DistribSMul-to_smul_zero_class, MulActionWithZero-to_mul_action,
+    SMulZeroClass-to_smul, smul-add, zero-smul
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul
+from mathlib.Algebra.GroupWithZero.Action.End use AddMonoid-End-apply_distrib_mul_action
+from mathlib.Algebra.GroupWithZero.Action.Hom use
+    AddMonoidHom-distrib_mul_action, AddMonoidHom-distrib_smul, AddMonoidHom-is_central_scalar,
+    AddMonoidHom-is_scalar_tower, AddMonoidHom-smul_comm_class, ZeroHom-mul_action_with_zero
+from mathlib.Algebra.GroupWithZero.Defs use MonoidWithZero-to_monoid
 from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-use mathlib.Algebra.Module.RingHom.Module
+use mathlib.Algebra.Module.End.Module
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_smul
+from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, ◌ᵐᵒᵖ
+use mathlib.Algebra.Opposites.MulOpposite
 from mathlib.Algebra.Ring.Defs use
-    Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-use mathlib.Algebra.Ring.Defs.Semiring
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring, Semiring-to_monoid_with_zero,
+    mul_zero_class_of_semiring
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subtype
-use mathlib.Data.DFinsupp.Defs.DFinsupp
-use mathlib.Data.Sigma.Basic.Sigma
-from mathlib.Instances.Parts.Ring use
-    basics, direct_sums, modules, monoid_homs, ring_homs, semirings, set_like
-from mathlib.Prelude.Base use
-    Coded, SMul, Subtype, VAdd, ap, codes, dec, fun_ext⁻, in_eq, law, out_eq, recode, refl, 𝟘, 𝟙,
-    ◌*◌, ◌+ᵥ◌, ◌+◌, ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Equiv-equiv_like-coe, Not-decidable, SetLike, Subtype-decidable_eq, classical_eq
-from mathlib.RingTheory.GradedAlgebra.Basic use
-    GradedRing, GradedRing-to_decomposition, GradedRing-to_graded_monoid
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Basic.AddMonoidHom use add_apply
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use
-      comp, ext, fun_like, id, map-add, map-zero, zero_apply
-  pub from mathlib.Algebra.Group.Hom.Instances.AddMonoidHom use comp_hom_apply_apply
-  unfoldable pub from mathlib.Algebra.Group.Hom.Instances.AddMonoidHom use comp_hom, flip, flip_hom
-pub mod DirectSum where
-  pub from mathlib.Algebra.DirectSum.Basic.DirectSum use
-      add_hom_ext, add_hom_ext', of, to_add_monoid, to_add_monoid_of
-  pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum use
-      Decomposition, decompose, decompose-coe, decompose_add_equiv_apply, sum-support-decompose
-  pub from mathlib.Algebra.DirectSum.Ring.DirectSum use
-      GSemiring, GSemiring-to_g_non_unital_non_assoc_semiring, mul_hom, mul_hom_of_of,
-      of_eq_of_GradedMonoid-eq
-  unfoldable pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum use decompose_add_equiv
-  unfoldable pub from mathlib.RingTheory.GradedAlgebra.Basic.DirectSum use decompose_ring_equiv
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
+from mathlib.GroupTheory.GroupAction.DomAct.Basic use
+    DomMulAct-distrib_mul_action_add_monoid_hom, ◌ᵈᵐᵃ
+use mathlib.GroupTheory.GroupAction.DomAct.Basic.DomMulAct
+from mathlib.Instances.Parts.Algebra use modules, semirings
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Base use Coded, SMul, in_eq, in_refl, refl, ⇑, ⇓, 𝟘, ◌•◌, ◌≡◌, ⟦◌⟧
 
-mod GradedMonoid where
-  pub from mathlib.Algebra.GradedMonoid.GradedMonoid use GMonoid
-  pub from mathlib.Algebra.GradedMulAction.GradedMonoid use GMulAction, GsMul-smul
-  unfoldable pub from mathlib.Algebra.GradedMonoid.GradedMonoid use mk
+pub mod AddMonoid where
+  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoid use End
 
-  pub mod GMonoid where
-    pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GMonoid use to_g_mul_action
+  pub mod End where
+    pub from mathlib.Algebra.GroupWithZero.Action.End.AddMonoid.End use apply_distrib_mul_action
 
-  pub mod GMulAction where
-    pub from mathlib.Algebra.GradedMulAction.GradedMonoid.GMulAction use coded
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use ext
+  pub from mathlib.Algebra.GroupWithZero.Action.Hom.AddMonoidHom use
+      distrib_mul_action, distrib_smul, is_central_scalar, is_scalar_tower, smul_comm_class
 
-pub mod SetLike where
-  pub from mathlib.Algebra.GradedMonoid.SetLike use GradedMonoid
-  pub from mathlib.Algebra.GradedMulAction.SetLike use GradedSMul, to_gsmul
+pub mod ZeroHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use ext
+  pub from mathlib.Algebra.GroupWithZero.Action.Hom.ZeroHom use mul_action_with_zero
 
-mod Root where
-  pub mod GradedMonoid where
-    pub from mathlib.Algebra.GradedMulAction.GradedMonoid use GMulAction
-
-pub mod DirectSum where
-  -- A graded version of `DistribMulAction`.
-  pub record GdistribMulAction {ℓ κ μ ν} {ιA : Type ℓ} {ιB : Type κ} (A : ιA → Type μ)
-      (M : ιB → Type ν) ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : GradedMonoid.GMonoid A⦄
-      ⦃mM : (i : ιB) → AddMonoid (M i)⦄ : Type (ℓ ⊔ κ ⊔ μ ⊔ ν) where
-    pub to_g_mul_action : GradedMonoid.GMulAction A M
-    pub open to_g_mul_action use *
-    pub smul_add' :
-        let instance i = to_g_mul_action in
-        (i : ιA) (j : ιB) (a : A i) (b c : M j)
-        → GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} a (b + c)
-          ≐ GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} a b
-            + GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} a c
-    pub smul_zero' :
-        let instance i = to_g_mul_action in
-        (i : ιA) (j : ιB) (a : A i)
-        → GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} a 𝟘 ≐ 𝟘
-
-  pub mod GdistribMulAction where
-    instance pub coded {ℓ κ μ ν} :
-        {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ {A : ιA → Type μ}
-        ⦃cA : (a : ιA) → Coded (A a)⦄ {M : ιB → Type ν} ⦃cM : (a : ιB) → Coded (M a)⦄
-        ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : GradedMonoid.GMonoid A⦄
-        ⦃mM : (i : ιB) → AddMonoid (M i)⦄
-        → Coded (GdistribMulAction A M)
-    coded = hlevel (codes, GradedMonoid.GMulAction.coded)
-
-  from GdistribMulAction use coded as GdistribMulAction-coded
-
-  instance abbrev pub GdistribMulAction-to_g_mul_action {ℓ κ μ ν} :
-      {ιA : Type ℓ} {ιB : Type κ} {A : ιA → Type μ} {M : ιB → Type ν} ⦃mιA : AddMonoid ιA⦄
-      ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : GradedMonoid.GMonoid A⦄ ⦃mM : (i : ιB) → AddMonoid (M i)⦄
-      ⦃i : GdistribMulAction A M⦄
-      → GradedMonoid.GMulAction A M
-  GdistribMulAction-to_g_mul_action ⦃i⦄ = i.to_g_mul_action
-
-  pub mod GdistribMulAction where
-    mod _ {ℓ κ μ ν} {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ {A : ιA → Type μ}
-        ⦃cA : (a : ιA) → Coded (A a)⦄ {M : ιB → Type ν} ⦃cM : (a : ιB) → Coded (M a)⦄
-        ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : GradedMonoid.GMonoid A⦄
-        ⦃mM : (i : ιB) → AddMonoid (M i)⦄ ⦃actAM : GdistribMulAction A M⦄ {i : ιA} {j : ιB}
-        (a : A i) where
-      pub smul-add : (b c : M j)
-          → GradedMonoid.GsMul-smul {A = A} {M = M} a (b + c)
-            ≡ GradedMonoid.GsMul-smul {A = A} {M = M} a b
-              + GradedMonoid.GsMul-smul {A = A} {M = M} a c
-      smul-add b c = out_eq (actAM.smul_add' i j a b c)
-
-      pub smul-zero : GradedMonoid.GsMul-smul {A = A} {M = M} {j = j} a 𝟘 ≡ 𝟘
-      smul-zero = out_eq (actAM.smul_zero' i j a)
-
-  -- A graded version of `Module`.
-  pub record Gmodule {ℓ κ μ ν} {ιA : Type ℓ} {ιB : Type κ} (A : ιA → Type μ) (M : ιB → Type ν)
-      ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : (i : ιA) → AddMonoid (A i)⦄
-      ⦃mM : (i : ιB) → AddMonoid (M i)⦄ ⦃mA' : GradedMonoid.GMonoid A⦄ : Type (ℓ ⊔ κ ⊔ μ ⊔ ν) where
-    pub to_gdistrib_mul_action : GdistribMulAction A M
-    pub open to_gdistrib_mul_action use *
-    pub add_smul' :
-        let instance i = to_gdistrib_mul_action in
-        (i : ιA) (j : ιB) (a a' : A i) (b : M j)
-        → GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} (a + a') b
-          ≐ GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} a b
-            + GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} a' b
-    pub zero_smul' :
-        let instance i = to_gdistrib_mul_action in
-        (i : ιA) (j : ιB) (b : M j)
-        → GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} 𝟘 b ≐ 𝟘
-
-  pub mod Gmodule where
-    instance pub coded {ℓ κ μ ν} :
-        {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ {A : ιA → Type μ}
-        ⦃cA : (a : ιA) → Coded (A a)⦄ {M : ιB → Type ν} ⦃cM : (a : ιB) → Coded (M a)⦄
-        ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : (i : ιA) → AddMonoid (A i)⦄
-        ⦃mM : (i : ιB) → AddMonoid (M i)⦄ ⦃mA' : GradedMonoid.GMonoid A⦄
-        → Coded (Gmodule A M)
-    coded = hlevel (codes, GdistribMulAction.coded)
-
-  from Gmodule use coded as Gmodule-coded
-
-  instance abbrev pub Gmodule-to_gdistrib_mul_action {ℓ κ μ ν} :
-      {ιA : Type ℓ} {ιB : Type κ} {A : ιA → Type μ} {M : ιB → Type ν} ⦃mιA : AddMonoid ιA⦄
-      ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : (i : ιA) → AddMonoid (A i)⦄ ⦃mM : (i : ιB) → AddMonoid (M i)⦄
-      ⦃mA' : GradedMonoid.GMonoid A⦄ ⦃i : Gmodule A M⦄
-      → GdistribMulAction A M
-  Gmodule-to_gdistrib_mul_action ⦃i⦄ = i.to_gdistrib_mul_action
-
-  pub mod Gmodule where
-    mod _ {ℓ κ μ ν} {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ {A : ιA → Type μ}
-        ⦃cA : (a : ιA) → Coded (A a)⦄ {M : ιB → Type ν} ⦃cM : (a : ιB) → Coded (M a)⦄
-        ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : (i : ιA) → AddMonoid (A i)⦄
-        ⦃mM : (i : ιB) → AddMonoid (M i)⦄ ⦃mA' : GradedMonoid.GMonoid A⦄ ⦃gmoAM : Gmodule A M⦄
-        {i : ιA} {j : ιB} where
-      pub add-smul : (a a' : A i) (b : M j)
-          → GradedMonoid.GsMul-smul {A = A} {M = M} (a + a') b
-            ≡ GradedMonoid.GsMul-smul {A = A} {M = M} a b
-              + GradedMonoid.GsMul-smul {A = A} {M = M} a' b
-      add-smul a a' b = out_eq (gmoAM.add_smul' i j a a' b)
-
-      pub zero-smul : (b : M j) → GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} 𝟘 b ≡ 𝟘
-      zero-smul b = out_eq (gmoAM.zero_smul' i j b)
-
-  pub mod GSemiring where
-    -- A graded version of `Semiring.to_module`.
-    instance abbrev pub to_gmodule {ℓ κ} :
-        {ιA : Type ℓ} (A : ιA → Type κ) ⦃mιA : AddMonoid ιA⦄ ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄
-        ⦃h : GSemiring A⦄
-        → Gmodule A A
-    to_gmodule A = record {
-      to_gdistrib_mul_action = record {
-        to_g_mul_action = GradedMonoid.GMonoid.to_g_mul_action A;
-        smul_add' = (GSemiring-to_g_non_unital_non_assoc_semiring {A = A}).mul_add';
-        smul_zero' = (GSemiring-to_g_non_unital_non_assoc_semiring {A = A}).mul_zero';
-      };
-      add_smul' = (GSemiring-to_g_non_unital_non_assoc_semiring {A = A}).add_mul';
-      zero_smul' = (GSemiring-to_g_non_unital_non_assoc_semiring {A = A}).zero_mul';
-    }
-
-  from GSemiring use to_gmodule as GSemiring-to_gmodule
-
-  -- The piecewise scalar multiplication `GradedMonoid.GsMul-smul`, as a bundled homomorphism.
-  unfoldable pub gsmul_hom {ℓ κ μ ν} :
-      {ιA : Type ℓ} {ιB : Type κ} (A : ιA → Type μ) (M : ιB → Type ν) ⦃cM : (a : ιB) → Coded (M a)⦄
-      ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄
-      ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄ ⦃mA' : GradedMonoid.GMonoid A⦄ ⦃gmoAM : Gmodule A M⦄
-      {i : ιA} {j : ιB}
-      → A i →+ M j →+ M (i +ᵥ j)
-  unfolding DFunLike.coe
-  gsmul_hom A M ⦃gmoAM⦄ {i} {j} = record {
-    to_zero_hom = record {
-      to_fun = λ a. record {
-        to_zero_hom = record {
-          to_fun = GradedMonoid.GsMul-smul {A = A} {M = M} a;
-          map_zero'' = (Gmodule-to_gdistrib_mul_action ⦃i = gmoAM⦄).smul_zero' i j a;
-        };
-        map_add'' = (Gmodule-to_gdistrib_mul_action ⦃i = gmoAM⦄).smul_add' i j a;
-      };
-      map_zero'' = in_eq (AddMonoidHom.ext λ a. dec (gmoAM.zero_smul' i j a));
+pub mod ZeroHom where
+  instance abbrev pub has_module {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃sR : Semiring R⦄ ⦃mA : AddMonoid A⦄ ⦃mB : AddCommMonoid B⦄ ⦃modRB : Module R B⦄
+      → Module R (ZeroHom A B)
+  has_module {R} = record {
+    to_distrib_mul_action = record {
+      to_mul_action = MulActionWithZero-to_mul_action;
+      smul_zero' = mul_action_with_zero.smul_zero';
+      smul_add' =
+          unfold DFunLike.coe in λ x x' x''. in_eq (ext λ x₃. smul-add x (⟦ x' ⟧ x₃) (⟦ x'' ⟧ x₃));
     };
-    map_add'' = λ x y. in_eq (AddMonoidHom.ext λ b. dec (gmoAM.add_smul' i j x y b));
+    add_smul' = unfold DFunLike.coe in λ x x' x''. in_eq (ext λ x₃. add-smul x x' (⟦ x'' ⟧ x₃));
+    zero_smul' = (mul_action_with_zero {M = R}).zero_smul';
   }
 
-  pub gsmul_hom_apply_apply {ℓ κ μ ν} :
-      {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ (A : ιA → Type μ)
-      ⦃cA : (a : ιA) → Coded (A a)⦄ (M : ιB → Type ν) ⦃cM : (a : ιB) → Coded (M a)⦄
-      ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄
-      ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄ ⦃mA' : GradedMonoid.GMonoid A⦄ ⦃gmoAM : Gmodule A M⦄
-      {i : ιA} {j : ιB} (a : A i) (b : M j)
-      → ⟦ ⟦ gsmul_hom A M {i = i} {j = j} ⟧ a ⟧ b
-        ≡ GradedMonoid.GsMul-smul {A = A} {M = M} {i = i} {j = j} a b
-  unfolding DFunLike.coe gsmul_hom
-  gsmul_hom_apply_apply A M a b = refl
+pub from ZeroHom use has_module as ZeroHom-has_module
 
-  pub mod Gmodule where
-    mod _ {ℓ κ} {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ where
-      -- For graded monoid `A` and a graded module `M` over `A`. `smul_add_monoid_hom`
-      -- is the `⨁ A`-scalar multiplication on `⨁ M` induced by `gsmul_hom`.
-      unfoldable pub smul_add_monoid_hom {μ ν} :
-          (A : ιA → Type μ) ⦃cA : (a : ιA) → Coded (A a)⦄ (M : ιB → Type ν)
-          ⦃cM : (a : ιB) → Coded (M a)⦄ ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄
-          ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄ ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄
-          ⦃dιA : DecidableEq ιA⦄ ⦃dιB : DecidableEq ιB⦄ ⦃mA' : GradedMonoid.GMonoid A⦄
-          ⦃gmoAM : Gmodule A M⦄
-          → ⨁ A →+ ⨁ M →+ ⨁ M
-      smul_add_monoid_hom A M = to_add_monoid λ x. AddMonoidHom.flip (
-          to_add_monoid λ x'. AddMonoidHom.flip (
-            AddMonoidHom.comp
-              (⟦ AddMonoidHom.comp_hom {M = M x'} {N = M (x +ᵥ x')} {P = ⨁ M} ⟧ (of M (x +ᵥ x')))
-              (gsmul_hom A M {i = x})))
+-- ### Instances for `AddMonoidHom`
 
-      instance abbrev pub has_smul {μ ν} :
-          (A : ιA → Type μ) ⦃cA : (a : ιA) → Coded (A a)⦄ (M : ιB → Type ν)
-          ⦃cM : (a : ιB) → Coded (M a)⦄ ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄
-          ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄ ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄
-          ⦃dιA : DecidableEq ιA⦄ ⦃dιB : DecidableEq ιB⦄ ⦃mA' : GradedMonoid.GMonoid A⦄
-          ⦃gmoAM : Gmodule A M⦄
-          → SMul (⨁ A) (⨁ M)
-      has_smul A M = record { smul = λ x. ⟦ ⟦ smul_add_monoid_hom A M ⟧ x ⟧ }
+pub mod AddMonoidHom where
+  instance abbrev pub has_module {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃sR : Semiring R⦄ ⦃mA : AddMonoid A⦄ ⦃mB : AddCommMonoid B⦄ ⦃modRB : Module R B⦄
+      → Module R (A →+ B)
+  has_module {R} = record {
+    to_distrib_mul_action = distrib_mul_action;
+    add_smul' = unfold DFunLike.coe in λ x x' x''. in_eq (ext λ x₃. add-smul x x' (⟦ x'' ⟧ x₃));
+    zero_smul' = unfold DFunLike.coe in λ x. in_eq (ext λ x'. zero-smul R (⟦ x ⟧ x'));
+  }
 
-      pub smul_def {μ ν} :
-          (A : ιA → Type μ) ⦃cA : (a : ιA) → Coded (A a)⦄ (M : ιB → Type ν)
-          ⦃cM : (a : ιB) → Coded (M a)⦄ ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄
-          ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄ ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄
-          ⦃dιA : DecidableEq ιA⦄ ⦃dιB : DecidableEq ιB⦄ ⦃mA' : GradedMonoid.GMonoid A⦄
-          ⦃gmoAM : Gmodule A M⦄ (x : ⨁ A) (y : ⨁ M)
-          → x • y ≡ ⟦ ⟦ smul_add_monoid_hom A M ⟧ x ⟧ y
-      smul_def A M x y = refl
+  instance abbrev pub dom_mul_act_module {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {M : Type κ} ⦃cM : Coded M⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄
+      ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mM₂ : AddCommMonoid M₂⦄ ⦃modSM : Module S M⦄
+      → Module (S ᵈᵐᵃ) (M →+ M₂) ⦃sR = DomMulAct.semiring⦄
+  dom_mul_act_module {S} {M} {M₂} = record {
+    to_distrib_mul_action = DomMulAct.distrib_mul_action_add_monoid_hom;
+    add_smul' =
+        unfold DFunLike.coe DistribSMul.to_add_monoid_hom DomMulAct.mk MulOpposite
+          MulOpposite.op_equiv in
+        let instance icS = Equiv.equiv_like-coe {α = S ᵈᵐᵃ} {β = S} in
+        λ s s' f. in_eq (
+          ext λ m.
+            simp
+              (← map-add {N = M₂} f (⟦ Equiv.symm (DomMulAct.mk {M = S}) ⟧ s • m)
+                (⟦ Equiv.symm (DomMulAct.mk {M = S}) ⟧ s' • m))
+              (rw (← add-smul {R = S} {M = M})));
+    zero_smul' =
+        unfold DFunLike.coe DomMulAct.mk MulOpposite MulOpposite.op_equiv in
+        let l = DomMulAct.semiring {M = S} in
+        λ x. in_eq (
+          ext λ x'.
+            rw
+              (DomMulAct.smul-AddMonoidHom_apply
+                (𝟘 ⦃i = (mul_zero_class_of_semiring {α = S ᵈᵐᵃ} ⦃sα = l⦄).to_zero⦄) x x')
+              (simp (zero-smul S x', map-zero {M = M} {N = M₂} x)));
+  }
 
-    pub smul_add_monoid_hom_apply_of_of {ℓ κ μ ν} :
-        {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ (A : ιA → Type μ)
-        ⦃cA : (a : ιA) → Coded (A a)⦄ (M : ιB → Type ν) ⦃cM : (a : ιB) → Coded (M a)⦄
-        ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄ ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄
-        ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄ ⦃dιA : DecidableEq ιA⦄ ⦃dιB : DecidableEq ιB⦄
-        ⦃mA' : GradedMonoid.GMonoid A⦄ ⦃gmoAM : Gmodule A M⦄ {i : ιA} {j : ιB} (x : A i) (y : M j)
-        → ⟦ ⟦ smul_add_monoid_hom A M ⟧ (⟦ of A i ⟧ x) ⟧ (⟦ of M j ⟧ y)
-          ≡ ⟦ of M (i +ᵥ j) ⟧ (GradedMonoid.GsMul-smul {A = A} {M = M} x y)
-    unfolding AddMonoidHom.flip DFunLike.coe smul_add_monoid_hom
-    smul_add_monoid_hom_apply_of_of A M {i} {j} x y = simp (to_add_monoid_of, to_add_monoid_of,
-        AddMonoidHom.comp_hom_apply_apply {M = M j} {N = M (i +ᵥ j)} {P = ⨁ M},
-        gsmul_hom_apply_apply A M)
+pub from AddMonoidHom use
+    has_module as AddMonoidHom-has_module, dom_mul_act_module as AddMonoidHom-dom_mul_act_module
 
-    mod _ {ℓ κ} {ιA : Type ℓ} ⦃cιA : Coded ιA⦄ {ιB : Type κ} ⦃cιB : Coded ιB⦄ where
-      mod _ {μ ν} (A : ιA → Type μ) ⦃cA : (a : ιA) → Coded (A a)⦄ (M : ιB → Type ν)
-          ⦃cM : (a : ιB) → Coded (M a)⦄ ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄
-          ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄ ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄
-          ⦃dιA : DecidableEq ιA⦄ ⦃dιB : DecidableEq ιB⦄ where
-        pub of_smul_of :
-            ⦃mA' : GradedMonoid.GMonoid A⦄ ⦃gmoAM : Gmodule A M⦄ {i : ιA} {j : ιB} (x : A i)
-            (y : M j)
-            → ⟦ of A i ⟧ x • ⟦ of M j ⟧ y
-              ≡ ⟦ of M (i +ᵥ j) ⟧ (GradedMonoid.GsMul-smul {A = A} {M = M} x y)
-        of_smul_of x y = smul_add_monoid_hom_apply_of_of A M x y
+-- ### Instances for `AddMonoid.End`
+--
+-- These are direct copies of the definitions above.
 
-        pub one-smul' :
-            ⦃mA' : GradedMonoid.GMonoid A⦄ ⦃gmoAM : Gmodule A M⦄ (x : ⨁ M) → 𝟙 {α = ⨁ A} • x ≡ x
-        unfolding DFunLike.coe GradedMonoid.mk
-        one-smul' x =
-            fun_ext⁻
-              (ap DFunLike.coe (
-                add_hom_ext {f = ⟦ smul_add_monoid_hom A M ⟧ 𝟙} {g = AddMonoidHom.id (⨁ M)} λ i xi.
-                  smul_add_monoid_hom_apply_of_of A M _ xi
-                  ∙ of_eq_of_GradedMonoid-eq (one-smul (GradedMonoid A) (GradedMonoid.mk i xi))))
-              x
+pub mod AddMonoid where
+  pub mod End where
+    instance abbrev pub distrib_smul {ℓ κ} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄
+        ⦃dsmMA : DistribSMul M A⦄
+        → DistribSMul M (End A)
+    distrib_smul = record {
+      to_smul_zero_class = record {
+        to_smul = record { smul = λ a a'. ⇑ (a • ⇓ a') };
+        smul_zero' = unfold End in DistribSMul-to_smul_zero_class.smul_zero';
+      };
+      smul_add' = unfold End in AddMonoidHom.distrib_smul.smul_add';
+    }
 
-        pub mul-smul' :
-            ⦃sA : GSemiring A⦄ ⦃gmoAM : Gmodule A M⦄ (a b : ⨁ A) (c : ⨁ M) → (a * b) • c ≡ a • b • c
-        unfolding AddMonoidHom.comp_hom AddMonoidHom.flip AddMonoidHom.flip_hom DFunLike.coe
-            GradedMonoid.mk
-        mul-smul' a b c =
-            let this : let s = smul_add_monoid_hom A M in
-                AddMonoidHom.comp (⟦ AddMonoidHom.comp_hom {M = ⨁ A} {N = ⨁ A} {P = ⨁ M →+ ⨁ M} ⟧ s)
-                  (mul_hom A)
-                ≡ AddMonoidHom.flip (
-                    ⟦ ⟦ AddMonoidHom.comp_hom {M = ⨁ A} {N = ⨁ M →+ ⨁ A →+ ⨁ M}
-                          {P = ⨁ A →+ ⨁ M →+ ⨁ M} ⟧
-                        AddMonoidHom.flip_hom ⟧
-                      (AddMonoidHom.comp
-                        (⟦ AddMonoidHom.comp_hom {M = ⨁ M} {N = ⨁ M} {P = ⨁ A →+ ⨁ M} ⟧
-                          (AddMonoidHom.flip s))
-                        s)) =
-              add_hom_ext' λ ai. AddMonoidHom.ext λ ax. add_hom_ext' λ bi. AddMonoidHom.ext λ bx.
-                add_hom_ext' λ ci. AddMonoidHom.ext λ cx.
-                  rw (smul_add_monoid_hom_apply_of_of, smul_add_monoid_hom_apply_of_of,
-                      mul_hom_of_of, smul_add_monoid_hom_apply_of_of)
-                    (of_eq_of_GradedMonoid-eq (
-                      mul-smul (GradedMonoid.mk {A = A} ai ax) (GradedMonoid.mk bi bx)
-                        (GradedMonoid.mk ci cx))) in
-            λ i. ⟦ ⟦ ⟦ this i ⟧ a ⟧ b ⟧ c
-
-      -- The `Module` derived from `Gmodule A M`.
-      instance abbrev pub has_module {μ ν} :
-          (A : ιA → Type μ) ⦃cA : (a : ιA) → Coded (A a)⦄ (M : ιB → Type ν)
-          ⦃cM : (a : ιB) → Coded (M a)⦄ ⦃mιA : AddMonoid ιA⦄ ⦃vaddιAιB : VAdd ιA ιB⦄
-          ⦃mA : (i : ιA) → AddCommMonoid (A i)⦄ ⦃mM : (i : ιB) → AddCommMonoid (M i)⦄
-          ⦃dιA : DecidableEq ιA⦄ ⦃dιB : DecidableEq ιB⦄ ⦃sA : GSemiring A⦄ ⦃gmoAM : Gmodule A M⦄
-          → Module (⨁ A) (⨁ M)
-      has_module A M = record {
-        to_distrib_mul_action = record {
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+      mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃mR : Monoid R⦄ ⦃mA : AddCommMonoid A⦄
+          ⦃actRA : DistribMulAction R A⦄ where
+        instance abbrev pub distrib_mul_action : DistribMulAction R (End A)
+        distrib_mul_action = record {
           to_mul_action = record {
             to_semigroup_action = record {
-              to_smul = has_smul A M;
-              mul_smul' = unfold law in recode (mul-smul' A M);
+              to_smul = SMulZeroClass-to_smul;
+              mul_smul' =
+                  unfold End DFunLike.coe in
+                  λ x x' x''. in_eq (AddMonoidHom.ext λ x₃. mul-smul x x' (⟦ x'' ⟧ x₃));
             };
-            one_smul' = unfold law in recode (one-smul' A M);
+            one_smul' = unfold End DFunLike.coe in λ _. in_eq (AddMonoidHom.ext λ _. one-smul R _);
           };
-          smul_zero' =
-              unfold law in λ r. in_eq (AddMonoidHom.map-zero (⟦ smul_add_monoid_hom A M ⟧ r));
-          smul_add' = λ r. recode (AddMonoidHom.map-add (⟦ smul_add_monoid_hom A M ⟧ r));
-        };
+          smul_zero' = DistribSMul-to_smul_zero_class.smul_zero';
+          smul_add' = distrib_smul.smul_add';
+        }
+
+        pub coe-smul : (r : R) (f : End A) → ⟦ r • f ⟧ ≡ r • ⟦ f ⟧
+        unfolding End DFunLike.coe
+        coe-smul r f = refl
+
+        pub smul_apply : (r : R) (f : End A) (x : A) → ⟦ r • f ⟧ x ≡ r • ⟦ f ⟧ x
+        unfolding End DFunLike.coe
+        smul_apply r f x = refl
+
+      mod _ {κ μ} {S : Type κ} ⦃cS : Coded S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃mR : Monoid R⦄
+          ⦃mS : Monoid S⦄ ⦃mA : AddCommMonoid A⦄ ⦃actRA : DistribMulAction R A⦄
+          ⦃actSA : DistribMulAction S A⦄ where
+        instance pub smul_comm_class : ⦃scR : SMulCommClass R S A⦄ → SMulCommClass R S (End A)
+        unfolding End
+        smul_comm_class = AddMonoidHom.smul_comm_class
+
+        instance pub is_scalar_tower :
+            ⦃smulRS : SMul R S⦄ ⦃stR : IsScalarTower R S A⦄ → IsScalarTower R S (End A)
+        unfolding End
+        is_scalar_tower = AddMonoidHom.is_scalar_tower
+
+      instance pub is_central_scalar {κ} :
+          {A : Type κ} ⦃cA : Coded A⦄ ⦃mR : Monoid R⦄ ⦃mA : AddCommMonoid A⦄
+          ⦃actRA : DistribMulAction R A⦄ ⦃actRA' : DistribMulAction (R ᵐᵒᵖ) A⦄
+          ⦃csRA : IsCentralScalar R A⦄
+          → IsCentralScalar R (End A)
+      unfolding End
+      is_central_scalar = AddMonoidHom.is_central_scalar
+
+      instance abbrev pub has_module {κ} :
+          {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄ ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄
+          → Module R (End A)
+      has_module = record {
+        to_distrib_mul_action = distrib_mul_action;
         add_smul' =
-            unfold law in
-            λ _ _ _. in_eq (
-              simp (map-add ⦃flF = AddMonoidHom.fun_like {M = ⨁ A} {N = ⨁ M →+ ⨁ M}⦄ _,
-                AddMonoidHom.add_apply {M = ⨁ M} {N = ⨁ M} _));
+            unfold End DFunLike.coe in
+            λ x x' x''. in_eq (AddMonoidHom.ext λ x₃. add-smul x x' (⟦ x'' ⟧ x₃));
         zero_smul' =
-            unfold law in
-            λ _. in_eq (
-              simp (map-zero ⦃flF = AddMonoidHom.fun_like {M = ⨁ A} {N = ⨁ M →+ ⨁ M}⦄ _,
-                AddMonoidHom.zero_apply {M = ⨁ M} {N = ⨁ M} _));
+            unfold End DFunLike.coe in λ x. in_eq (AddMonoidHom.ext λ x'. zero-smul R (⟦ x ⟧ x'));
       }
 
-  from Gmodule use has_smul as Gmodule-has_smul, has_module as Gmodule-has_module
-
-pub from DirectSum.GdistribMulAction use coded as DirectSum-GdistribMulAction-coded
-pub from DirectSum use
-    GdistribMulAction-to_g_mul_action as DirectSum-GdistribMulAction-to_g_mul_action,
-    Gmodule-to_gdistrib_mul_action as DirectSum-Gmodule-to_gdistrib_mul_action
-pub from DirectSum.Gmodule use
-    coded as DirectSum-Gmodule-coded, has_smul as DirectSum-Gmodule-has_smul,
-    has_module as DirectSum-Gmodule-has_module
-pub from DirectSum.GSemiring use to_gmodule as DirectSum-GSemiring-to_gmodule
-
-pub mod SetLike where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {ιA : Type ℓ₁} ⦃cιA : Coded ιA⦄ {ιM : Type ℓ₂} ⦃cιM : Coded ιM⦄
-      {A : Type ℓ₃} ⦃cA : Coded A⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ {σ : Type ℓ₅} ⦃cσ : Coded σ⦄
-      {σ' : Type ℓ₆} ⦃cσ' : Coded σ'⦄ ⦃mιA : AddMonoid ιA⦄ ⦃actιAιM : AddAction ιA ιM⦄
-      ⦃sA : Semiring A⦄ where
-    instance abbrev pub gmul_action :
-        (𝓐 : ιA → σ') ⦃slσ'A : SetLike σ' A⦄ (𝓜 : ιM → σ) ⦃mM : AddMonoid M⦄
-        ⦃actAM : DistribMulAction A M⦄ ⦃slσM : SetLike σ M⦄ ⦃gm𝓐 : GradedMonoid A 𝓐⦄
-        ⦃gsm𝓐𝓜 : GradedSMul A M 𝓐 𝓜⦄
-        → Root.GradedMonoid.GMulAction
-            (λ (i : ιA). Subtype λ (x : A). x ∈ᵖ 𝓐 i)
-            λ (i : ιM). Subtype λ (x : M). x ∈ᵖ 𝓜 i
-    gmul_action 𝓐 𝓜 = record {
-      to_gs_mul = to_gsmul 𝓐 𝓜;
-      one_smul' =
-          unfold mathlib.Algebra.GradedMonoid.GradedMonoid in
-          λ _. in_eq (Sigma.Subtype-ext (zero-vadd ιA _) (one-smul A _));
-      mul_smul' =
-          unfold mathlib.Algebra.GradedMonoid.GradedMonoid in
-          λ x x' x''. in_eq (
-            Sigma.Subtype-ext (add-vadd x.fst x'.fst x''.fst)
-              (mul-smul x.snd.0 x'.snd.0 x''.snd.0));
+    -- The tautological action by `AddMonoid.End α` on `α`.
+    --
+    -- This generalizes `AddMonoid.End.apply_distrib_mul_action`.
+    instance abbrev pub apply_module {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄ → Module (End A) A
+    apply_module = record {
+      to_distrib_mul_action = apply_distrib_mul_action;
+      add_smul' = unfold End DFunLike.coe in λ _ _ _. in_refl;
+      zero_smul' = unfold End DFunLike.coe in λ _. in_refl;
     }
 
-    instance abbrev pub gdistrib_mul_action :
-        (𝓐 : ιA → σ') ⦃slσ'A : SetLike σ' A⦄ (𝓜 : ιM → σ) ⦃mM : AddMonoid M⦄
-        ⦃actAM : DistribMulAction A M⦄ ⦃slσM : SetLike σ M⦄ ⦃asσM : AddSubmonoidClass σ M⦄
-        ⦃gm𝓐 : GradedMonoid A 𝓐⦄ ⦃gsm𝓐𝓜 : GradedSMul A M 𝓐 𝓜⦄
-        → DirectSum.GdistribMulAction
-            (λ (i : ιA). Subtype λ (x : A). x ∈ᵖ 𝓐 i)
-            λ (i : ιM). Subtype λ (x : M). x ∈ᵖ 𝓜 i
-    gdistrib_mul_action 𝓐 𝓜 = record {
-      to_g_mul_action = gmul_action 𝓐 𝓜;
-      smul_add' = unfold law in λ _ _ x x' x''. in_eq (Subtype.ext (smul-add x.0 x'.0 x''.0));
-      smul_zero' = unfold law in λ _ _ x. in_eq (Subtype.ext (smul-zero x.0));
-    }
+  from End use
+      distrib_smul as End-distrib_smul, distrib_mul_action as End-distrib_mul_action,
+      smul_comm_class as End-smul_comm_class, is_scalar_tower as End-is_scalar_tower,
+      is_central_scalar as End-is_central_scalar, has_module as End-has_module,
+      apply_module as End-apply_module
 
-    -- `⦃_ : GradedMonoid 𝓐⦄ ⦃_ : GradedSMul 𝓐 𝓜⦄` is the internal version of graded
-    -- module, the internal version can be translated into the external version `gmodule`.
-    instance abbrev pub gmodule :
-        (𝓐 : ιA → σ') ⦃slσ'A : SetLike σ' A⦄ (𝓜 : ιM → σ) ⦃mM : AddCommMonoid M⦄
-        ⦃modAM : Module A M⦄ ⦃slσM : SetLike σ M⦄ ⦃asσ'A : AddSubmonoidClass σ' A⦄
-        ⦃asσM : AddSubmonoidClass σ M⦄ ⦃gm𝓐 : GradedMonoid A 𝓐⦄ ⦃gsm𝓐𝓜 : GradedSMul A M 𝓐 𝓜⦄
-        → DirectSum.Gmodule
-            (λ (i : ιA). Subtype λ (x : A). x ∈ᵖ 𝓐 i)
-            λ (i : ιM). Subtype λ (x : M). x ∈ᵖ 𝓜 i
-    gmodule 𝓐 𝓜 = record {
-      to_gdistrib_mul_action = gdistrib_mul_action 𝓐 𝓜;
-      add_smul' = unfold law in λ _ _ x x' y. in_eq (Subtype.ext (add-smul x.0 x'.0 y.0));
-      zero_smul' = unfold law in λ _ _ x. in_eq (Subtype.ext (zero-smul A x.0));
-    }
+pub from AddMonoid.End use
+    distrib_smul as AddMonoid-End-distrib_smul,
+    distrib_mul_action as AddMonoid-End-distrib_mul_action,
+    smul_comm_class as AddMonoid-End-smul_comm_class,
+    is_scalar_tower as AddMonoid-End-is_scalar_tower,
+    is_central_scalar as AddMonoid-End-is_central_scalar, has_module as AddMonoid-End-has_module,
+    apply_module as AddMonoid-End-apply_module
 
-pub from SetLike use
-    gmul_action as SetLike-gmul_action, gdistrib_mul_action as SetLike-gdistrib_mul_action,
-    gmodule as SetLike-gmodule
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+    -- ### Miscellaneous morphisms
 
-pub mod GradedModule {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {ιA : Type ℓ₁} ⦃cιA : Coded ιA⦄ {ιM : Type ℓ₂}
-    ⦃cιM : Coded ιM⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ {σ : Type ℓ₅}
-    ⦃cσ : Coded σ⦄ {σ' : Type ℓ₆} ⦃cσ' : Coded σ'⦄ ⦃mιA : AddMonoid ιA⦄ ⦃actιAιM : AddAction ιA ιM⦄
-    ⦃sA : Semiring A⦄ (𝓐 : ιA → σ') ⦃slσ'A : SetLike σ' A⦄ (𝓜 : ιM → σ) ⦃mM : AddCommMonoid M⦄
-    ⦃modAM : Module A M⦄ ⦃slσM : SetLike σ M⦄ ⦃asσ'A : AddSubmonoidClass σ' A⦄
-    ⦃asσM : AddSubmonoidClass σ M⦄ ⦃dιA : DecidableEq ιA⦄ ⦃dιM : DecidableEq ιM⦄
-    ⦃gsm𝓐𝓜 : SetLike.GradedSMul A M 𝓐 𝓜⦄ ⦃r𝓐 : GradedRing A 𝓐⦄ where
-  -- The smul multiplication of `A` on `⨁ λ i. 𝓜 i` from
-  -- `(⨁ λ i. 𝓐 i) →+ (⨁ λ i. 𝓜 i) →+ ⨁ λ i. 𝓜 i` turns `⨁ λ i. 𝓜 i` into an `A`-module
-  abbrev pub is_module : Module A (⨁ λ (i : ιM). Subtype λ (x : M). x ∈ᵖ 𝓜 i)
-  is_module = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ a b.
-                ◌•◌
-                  ⦃i = DirectSum.Gmodule.has_smul (λ i. Subtype λ x. x ∈ᵖ 𝓐 i)
-                    λ i. Subtype λ x. x ∈ᵖ 𝓜 i⦄
-                  (⟦ DirectSum.decompose {M = A} 𝓐 ⟧ a) b;
-          };
-          mul_smul' =
-              unfold AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
-                DirectSum.decompose_ring_equiv MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-                RingEquiv.to_ring_hom in
-              C.mul_smul';
-        };
-        one_smul' =
-            unfold AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
-              DirectSum.decompose_ring_equiv MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-              RingEquiv.to_ring_hom in
-            C.one_smul';
-      };
-      smul_zero' =
-          unfold AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
-            DirectSum.decompose_ring_equiv MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-            RingEquiv.to_ring_hom in
-          C.smul_zero';
-      smul_add' =
-          unfold AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
-            DirectSum.decompose_ring_equiv MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-            RingEquiv.to_ring_hom in
-          C.smul_add';
-    };
-    add_smul' =
-        unfold AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
-          DirectSum.decompose_ring_equiv MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-          RingEquiv.to_ring_hom in
-        C.add_smul';
-    zero_smul' =
-        unfold AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
-          DirectSum.decompose_ring_equiv MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
-          RingEquiv.to_ring_hom in
-        C.zero_smul';
-  }
-    where
-      C : Module A (⨁ λ i. Subtype λ (x : M). x ∈ᵖ 𝓜 i)
-      C =
-          let instance ir𝓐 = mathlib.Algebra.DirectSum.Internal.SetLike.gsemiring {R = A} 𝓐 in
-          let l = Semiring.to_non_assoc_semiring {α = ⨁ λ (i : ιA). Subtype λ (x : A). x ∈ᵖ 𝓐 i} in
-          Module.comp_hom (⨁ λ (i : ιM). Subtype λ (x : M). x ∈ᵖ 𝓜 i)
-            (RingEquiv.to_ring_hom ⦃sS = l⦄ (DirectSum.decompose_ring_equiv 𝓐))
+    -- Scalar multiplication as a biadditive monoid homomorphism. We need `M` to be commutative
+    -- to have addition on `M →+ M`.
+    unfoldable pub smul : R →+ M →+ M
+    unfolding AddMonoid.End
+    smul = RingHom.to_add_monoid_hom (Module.to_add_monoid_end R M)
 
-  -- `⨁ λ i. 𝓜 i` and `M` are isomorphic as `A`-modules. "The internal version" and "the external
-  -- version" are isomorphic as `A`-modules.
-  unfoldable pub linear_equiv : ⦃dec𝓜 : DirectSum.Decomposition M 𝓜⦄
-      → (M ≃ₗ⟨ A ⟩ (⨁ λ (i : ιM). Subtype λ (x : M). x ∈ᵖ 𝓜 i)) ⦃modRN = is_module⦄
-  unfolding AddEquiv.symm
-  linear_equiv =
-      let instance I = is_module in
-      let e = DirectSum.decompose_add_equiv 𝓜 in
-      let instance a = classical_eq {α = A} in
-      let instance b = classical_eq {α = M} in
-      let P = λ (i : ιA). Subtype λ (x : A). x ∈ᵖ 𝓐 i in
-      let Q = λ (i : ιM). Subtype λ (x : M). x ∈ᵖ 𝓜 i in
-      record {
-        to_linear_map = record {
-          to_add_hom = AddEquiv.to_add_hom e;
-          map_smul'' = in_all₂ λ x y.
-              let u = ⟦ DirectSum.decompose {M = A} 𝓐 ⟧ x in
-              rw (AddHom.to_fun-eq-coe (AddEquiv.to_add_hom e),
-                  ← DirectSum.sum-support-decompose 𝓐 x, map-sum,
-                  Finset.sum-smul ⦃modRM = modAM⦄ {f = λ i. (⟦ u ⟧ i).0} {s = DFinsupp.support u},
-                  AddEquiv.coe-to_add_hom {N = ⨁ Q}, map-sum, Finset.sum-smul ⦃modRM = I⦄)
-                (in_eq
-                  let v = ⟦ DirectSum.decompose {M = M} 𝓜 ⟧ y in
-                    Finset.sum_congr refl λ i _.
-                      let s = ⟦ u ⟧ i in
-                      rw (RingHom.id_apply, ← DirectSum.sum-support-decompose 𝓜 y, map-sum,
-                          Finset.smul-sum {N = M} {r = s.0} {f = λ i. (⟦ v ⟧ i).0}
-                            {s = DFinsupp.support v},
-                          map-sum, Finset.smul-sum {M = A} {N = ⨁ Q} {γ = ιM} {r = _})
-                        (Finset.sum_congr refl λ j _.
-                          let t = ⟦ v ⟧ j in
-                          simp (DirectSum.decompose_add_equiv_apply 𝓜 (s.0 • t.0),
-                              DirectSum.decompose-coe 𝓐 s,
-                              DirectSum.decompose_add_equiv_apply 𝓜 t.0,
-                              DirectSum.decompose-coe 𝓜 t,
-                              DirectSum.Gmodule.smul_add_monoid_hom_apply_of_of P Q s t)
-                            (DirectSum.decompose-coe 𝓜
-                              (GradedMonoid.GsMul-smul {A = P} {M = Q} s t))));
-        };
-        inv_fun = (AddEquiv.symm e).to_equiv.0;
-        left_inv' = equiv_left e.to_equiv;
-        right_inv' = equiv_right e.to_equiv;
-      }
+    pub coe-smul' : ⟦ smul ⟧ ≡ DistribSMul.to_add_monoid_hom M
+    unfolding smul DFunLike.coe DistribMulAction.to_add_monoid_end Module.to_add_monoid_end
+    coe-smul' = refl
 
 -- ── rulesets
-pub ruleset simps =
-    (DirectSum.gsmul_hom_apply_apply, DirectSum.Gmodule.smul_add_monoid_hom_apply_of_of)
+pub ruleset simps = (AddMonoidHom.coe-smul', AddMonoid.End.coe-smul)

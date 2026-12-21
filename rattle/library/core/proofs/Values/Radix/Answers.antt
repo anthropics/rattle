@@ -1,292 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Parsing integers in any radix.
-from RattleGenerated.Prelude use ThisTarget
-mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.core.crate.contracts {𝓁} use str-parse-radix-DIGIT_VALUES-value
-use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.crate.proofs.Values.Radix.Lemmas use
-    and_then, at_end, at_least, at_no_digit, halves, one_more, parses_decimal_integer,
-    parses_decimal_natural, passes_64
-from Rattle.core.crate.proofs.Values.Text.Str {𝓁} use drop_at
+-- Lemmas for reading an integer in any radix.
+
+from Prim.Native.Nat use bit_and, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Text.Char use digit_value
-from Rattle.core.specs.Numbers.Decimal use minus
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+use Rattle.core.specs.Numbers.Decimal as decimal
 from Rattle.core.specs.Numbers.Digits use leading_value
 from Rattle.core.specs.Numbers.Radix use
-    AreDigits, EndAlike, IsNumeral, IsSigned, ReadsAs, value_after
-from native.Bool use eq_of_all_below
-from native.List use drop, drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, length
-from native.Nat use mul-le-mul_right
+    AreDigits, EndAlike, IsNumeral, IsSigned, ParsesInteger, ParsesNatural, ReadsAs, ReadsAsInteger,
+    value_after
+from RattleGenerated.Prelude use Result
+from RattleIntegers.Integer use ℤ
+from native.Bits use bit_and-two-pow-sub-one
+from native.Bool use leb, ltb
+from native.Nat use lt-div-mul-add, mul-le-mul_right
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌↔◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use ap, refl, ◌≡◌
 
--- ---- Signs
+-- ---- How a text ends
 
-has_minus : (radix : ℕ) (text : List ℕ) (n : ℕ)
-    → IsSigned radix minus text n
-    → ¬ (length text ≡ 0) × (get_elem? text 0 ≡ some minus)
-has_minus _ _ _ h = grind only h.1
+grows : (radix earlier : ℕ) (text : List ℕ)
+    → 1 ≤ radix
+    → earlier ≤ value_after radix earlier text × earlier ≤ leading_value radix earlier text
+grows _ _ [] _ = omega
+grows radix earlier (byte ∷ rest) positive =
+    grind only (positive, grows radix (earlier * radix + digit_value byte) rest positive)
 
-after_minus : (radix : ℕ) (text : List ℕ) (n : ℕ)
-    → radix ≤ 36
-    → get_elem? text 0 ≡ some minus
-    → ¬ (ReadsAs radix text n) × (IsSigned radix minus text n ↔ IsNumeral radix (drop 1 text) n)
-after_minus _ text _ small e =
-    let is = drop_at text 0 minus e in
-    (λ reads. grind only (small, is, reads), (λ signed. grind only (is, signed),
-      λ numeral. (drop 1 text, is, numeral)))
+pub one_more : (radix earlier byte : ℕ) (rest : List ℕ)
+    → digit_value byte < radix
+    → EndAlike radix (earlier * radix + digit_value byte) rest earlier (byte ∷ rest)
+one_more _ _ _ _ is_digit = (((λ are. (is_digit, are)), λ are. are.1), refl, grind only is_digit)
 
-pub str-parse-radix-parse_signed-returns-in_err-parse_unsigned-clause-parses :
-    needs.str-parse-radix-parse_signed-returns-in_err-parse_unsigned-clause-parses-goal
-str-parse-radix-parse_signed-returns-in_err-parse_unsigned-clause-parses it _ = (λ e. absurd (cc only e),
-    λ reads. absurd (
-      grind (has_minus it.args.radix it.args.text.now reads.0, it.parse_unsigned.ensures.parses reads.0)))
+pub and_then : (radix a b c : ℕ) (xs ys zs : List ℕ)
+    → EndAlike radix a xs b ys
+    → EndAlike radix b ys c zs
+    → EndAlike radix a xs c zs
+and_then _ _ _ _ _ _ _ first second =
+    (((λ are. second.0.0 (first.0.0 are)), λ are. first.0.1 (second.0.1 are)), cc only (first.1, second.1),
+      cc only (first.2, second.2))
 
-pub str-parse-radix-parse_signed-returns-then-bytes-ne45-clause-parses :
-    needs.str-parse-radix-parse_signed-returns-then-bytes-ne45-clause-parses-goal
-str-parse-radix-parse_signed-returns-then-bytes-ne45-clause-parses it _ =
-    let n = it.in_ok-parse_unsigned.field-0 in
-    let read = (it.parse_unsigned.ensures.parses n).0 it.in_ok-parse_unsigned.is in
-    (λ e. (n, inl (read.0, read.1, cc only e)),
-      λ reads.
-        grind (has_minus it.args.radix it.args.text.now reads.0, it.parse_unsigned.ensures.parses reads.0))
+pub at_no_digit : (radix value byte : ℕ) (rest all : List ℕ)
+    → radix ≤ digit_value byte
+    → EndAlike radix value (byte ∷ rest) 0 all
+    → ¬ (AreDigits radix all) × (leading_value radix 0 all ≡ value)
+at_no_digit _ _ _ _ _ no_digit alike =
+    (λ are. omega only (no_digit, (alike.0.1 are).0), grind only (no_digit, alike.2))
 
-pub str-parse-radix-parse_signed-returns-in_err-magnitude-clause-parses :
-    needs.str-parse-radix-parse_signed-returns-in_err-magnitude-clause-parses-goal
-str-parse-radix-parse_signed-returns-in_err-magnitude-clause-parses it _ = (λ e. absurd (cc only e),
-    λ reads. absurd (
-      grind (after_minus it.args.radix it.args.text.now reads.0 it.requires.radix.1 grind,
-        it.parse_digits-magnitude.ensures.parses reads.0)))
+pub at_least : (radix value : ℕ) (rest all : List ℕ)
+    → 1 ≤ radix
+    → EndAlike radix value rest 0 all
+    → value ≤ value_after radix 0 all × value ≤ leading_value radix 0 all
+at_least radix value rest _ positive alike = omega only (grows radix value rest positive, alike.1, alike.2)
 
-pub str-parse-radix-parse_signed-returns-clause-parses :
-    needs.str-parse-radix-parse_signed-returns-clause-parses-goal
-str-parse-radix-parse_signed-returns-clause-parses it _ =
-    let n = it.in_ok-magnitude.field-0 in
-    let after = λ (m : ℕ). after_minus it.args.radix it.args.text.now m it.requires.radix.1 grind in
-    let read = (it.parse_digits-magnitude.ensures.parses n).0 it.in_ok-magnitude.is in
-    let signed = (after n).1.1 (grind read.0) in
-    (λ e. (n, inr (signed, grind read.1, grind auto)),
-      λ reads. grind (auto, after reads.0, it.parse_digits-magnitude.ensures.parses reads.0))
+pub at_end : (radix value : ℕ) (all : List ℕ)
+    → EndAlike radix value [] 0 all
+    → AreDigits radix all × (value_after radix 0 all ≡ value) × (leading_value radix 0 all ≡ value)
+at_end _ _ _ alike = (alike.0.0 tt, cc only alike.1, cc only alike.2)
 
-pub str-parse-radix-wide-parse_signed-returns-in_err-parse_unsigned-clause-parses :
-    needs.str-parse-radix-wide-parse_signed-returns-in_err-parse_unsigned-clause-parses-goal
-str-parse-radix-wide-parse_signed-returns-in_err-parse_unsigned-clause-parses it _ = (λ e. absurd (cc only e),
-    λ reads. absurd (
-      grind (has_minus it.args.radix it.args.text.now reads.0, it.parse_unsigned.ensures.parses reads.0)))
+-- ---- Overflow
 
-pub str-parse-radix-wide-parse_signed-returns-then-bytes-ne45-clause-parses :
-    needs.str-parse-radix-wide-parse_signed-returns-then-bytes-ne45-clause-parses-goal
-str-parse-radix-wide-parse_signed-returns-then-bytes-ne45-clause-parses it _ =
-    let n = it.in_ok-parse_unsigned.field-0 in
-    let read = (it.parse_unsigned.ensures.parses n).0 it.in_ok-parse_unsigned.is in
-    (λ e. (n, inl (read.0, read.1, cc only e)),
-      λ reads.
-        grind (has_minus it.args.radix it.args.text.now reads.0, it.parse_unsigned.ensures.parses reads.0))
+pub passes_64 : (value radix digit quotient : ℕ)
+    → 0 < radix
+    → quotient ≡ (2 ^ 64 - 1) / radix
+    → quotient < value ⊎ (quotient ≤ value × 2 ^ 64 - 1 - quotient * radix < digit)
+    → 2 ^ 64 ≤ value * radix + digit
+passes_64 _ radix _ _ positive is (inl above) =
+    let rest = rw (← is) at (lt-div-mul-add {a = 2 ^ 64 - 1} positive) in
+    omega only (rest, mul-le-mul_right radix above)
+passes_64 _ radix _ _ _ _ (inr last) = omega only (last.1, mul-le-mul_right radix last.0)
 
-pub str-parse-radix-wide-parse_signed-returns-in_err-magnitude-clause-parses :
-    needs.str-parse-radix-wide-parse_signed-returns-in_err-magnitude-clause-parses-goal
-str-parse-radix-wide-parse_signed-returns-in_err-magnitude-clause-parses it _ = (λ e. absurd (cc only e),
-    λ reads. absurd (
-      grind (after_minus it.args.radix it.args.text.now reads.0 it.requires.radix.1 grind,
-        it.parse_digits-magnitude.ensures.parses reads.0)))
+pub halves : (value factor term : ℕ)
+    → let low = bit_and value 0xffff_ffff_ffff_ffff * factor + term in
+      ltb 0xffff_ffff_ffff_ffff (value / 2 ^ 64 * factor + low / 2 ^ 64) ≡ leb (2 ^ 128) (value * factor + term)
+halves value factor term =
+    let parts : value ≡ value / 2 ^ 64 * 2 ^ 64 + bit_and value 0xffff_ffff_ffff_ffff =
+      omega only (bit_and-two-pow-sub-one 64 value) in
+    let product : value * factor ≡ value / 2 ^ 64 * factor * 2 ^ 64 + bit_and value 0xffff_ffff_ffff_ffff * factor =
+      omega only (ap (λ n. n * factor) parts) in
+    grind only product
 
-pub str-parse-radix-wide-parse_signed-returns-clause-parses :
-    needs.str-parse-radix-wide-parse_signed-returns-clause-parses-goal
-str-parse-radix-wide-parse_signed-returns-clause-parses it _ =
-    let n = it.in_ok-magnitude.field-0 in
-    let after = λ (m : ℕ). after_minus it.args.radix it.args.text.now m it.requires.radix.1 grind in
-    let read = (it.parse_digits-magnitude.ensures.parses n).0 it.in_ok-magnitude.is in
-    let signed = (after n).1.1 (grind read.0) in
-    (λ e. (n, inr (signed, grind read.1, grind auto)),
-      λ reads. grind (auto, after reads.0, it.parse_digits-magnitude.ensures.parses reads.0))
+-- ---- Radix 10 is decimal
 
-pub str-parse-radix-wide-impl-FromStr-for-u128-from_str-returns :
-    needs.str-parse-radix-wide-impl-FromStr-for-u128-from_str-returns-goal
-str-parse-radix-wide-impl-FromStr-for-u128-from_str-returns it =
-    parses_decimal_natural _ _ _ it.parse_unsigned.ensures.parses
+are_decimal : (text : List ℕ) → AreDigits 10 text ↔ decimal.AreDigits text
+are_decimal [] = (λ _. tt, λ _. tt)
+are_decimal (_ ∷ rest) =
+    let later = are_decimal rest in
+    (λ are. (grind only are.0, later.0 are.1), λ are. (grind only are.0, later.1 are.1))
 
-pub str-parse-radix-wide-impl-FromStr-for-i128-from_str-returns :
-    needs.str-parse-radix-wide-impl-FromStr-for-i128-from_str-returns-goal
-str-parse-radix-wide-impl-FromStr-for-i128-from_str-returns it =
-    parses_decimal_integer _ _ _ it.parse_signed.ensures.parses
+decimal_value : (earlier : ℕ) (text : List ℕ)
+    → decimal.AreDigits text
+    → value_after 10 earlier text ≡ decimal.value_after earlier text
+decimal_value _ [] _ = refl
+decimal_value earlier (byte ∷ rest) are =
+    let same : digit_value byte ≡ byte - 48 = grind only are.0 in
+    cc only (same, decimal_value (earlier * 10 + (byte - 48)) rest are.1)
 
--- ---- Digits
+decimal_numeral : (text : List ℕ) (n : ℕ) → IsNumeral 10 text n ↔ decimal.IsNumeral text n
+decimal_numeral text _ =
+    let are = are_decimal text in
+    (λ it. (it.0, are.0 it.1, cc only (it.2, decimal_value 0 text (are.0 it.1))),
+      λ it. (it.0, are.1 it.1, cc only (it.2, decimal_value 0 text it.1)))
 
-digit_values : (byte : ℕ) → byte < 256 → get_or str-parse-radix-DIGIT_VALUES-value.now byte 0 ≡ digit_value byte
-digit_values = eq_of_all_below 256 _ _ refl
+decimal_signed : (sign : ℕ) (text : List ℕ) (n : ℕ) → IsSigned 10 sign text n ↔ decimal.IsSigned sign text n
+decimal_signed _ _ n = (λ it. (it.0, it.1, (decimal_numeral it.0 n).0 it.2),
+    λ it. (it.0, it.1, (decimal_numeral it.0 n).1 it.2))
 
-pub str-parse-radix-digit_value-returns : needs.str-parse-radix-digit_value-returns-goal
-str-parse-radix-digit_value-returns it =
-    let table = str-parse-radix-DIGIT_VALUES-value.now in
-    let found = it.element-value.is in
-    cc only (found, digit_values it.args.byte it.ranges.byte,
-      get_elem?-eq-get_or table 0 (at_bound table it.args.byte found))
+decimal_reads : (text : List ℕ) (n : ℕ) → ReadsAs 10 text n ↔ decimal.ReadsAs text n
+decimal_reads text n =
+    let plain = decimal_numeral text n in
+    let signed = decimal_signed decimal.plus text n in
+    (λ it. elim it [ inl way ↦ inl (plain.0 way) | inr way ↦ inr (signed.0 way) ],
+      λ it. elim it [ inl way ↦ inl (plain.1 way) | inr way ↦ inr (signed.1 way) ])
 
-pub str-parse-radix-wide-overflows-returns : needs.str-parse-radix-wide-overflows-returns-goal
-str-parse-radix-wide-overflows-returns it =
-    cc only (it.low.is, it.high.is, halves it.args.value it.args.scale it.args.term)
+decimal_reads_integer :
+    (max : ℕ) (text : List ℕ) (value : ℤ) → ReadsAsInteger 10 max text value ↔ decimal.ReadsAsInteger max text value
+decimal_reads_integer _ text _ = (
+    λ it. (it.0, elim it.1 [
+      | inl way ↦ inl ((decimal_reads text it.0).0 way.0, way.1, way.2)
+      | inr way ↦ inr ((decimal_signed decimal.minus text it.0).0 way.0, way.1, way.2)
+    ]),
+    λ it. (it.0, elim it.1 [
+      | inl way ↦ inl ((decimal_reads text it.0).1 way.0, way.1, way.2)
+      | inr way ↦ inr ((decimal_signed decimal.minus text it.0).1 way.0, way.1, way.2)
+    ]))
 
-mod _ (radix value index : ℕ) (digits : List ℕ) where
-  finished :
-      length digits ≤ index
-      → EndAlike radix value (drop index digits) 0 digits
-      → AreDigits radix digits × (value_after radix 0 digits ≡ value) × (leading_value radix 0 digits ≡ value)
-  finished past alike = at_end radix value digits (rw (drop_of_length-le digits {i = index} past) at alike)
+pub parses_decimal_natural : {Error : Type 0} (max : ℕ) (text : List ℕ) (result : Result ℕ Error)
+    → ParsesNatural 10 max text result
+    → decimal.ParsesNatural max text result
+parses_decimal_natural _ text _ parses n = (
+    λ e. let it = (parses n).0 e in ((decimal_reads text n).0 it.0, it.1),
+    λ it. (parses n).1 ((decimal_reads text n).1 it.0, it.1))
 
-  stuck : (byte : ℕ)
-      → get_elem? digits index ≡ some byte
-      → radix ≤ digit_value byte
-      → EndAlike radix value (drop index digits) 0 digits
-      → ¬ (AreDigits radix digits) × (leading_value radix 0 digits ≡ value)
-  stuck byte is no_digit alike =
-      at_no_digit radix value byte _ digits no_digit (rw (drop_at digits index byte is) at alike)
-
--- A digit more, on the way from `first` with `text` left.
-stepped : (radix value index byte digit first : ℕ) (digits text : List ℕ)
-    → get_elem? digits index ≡ some byte
-    → digit ≡ digit_value byte
-    → digit < radix
-    → EndAlike radix value (drop index digits) first text
-    → EndAlike radix (value * radix + digit) (drop (index + 1) digits) first text
-stepped radix value index byte _ first digits text is same small alike =
-    rw same (
-      and_then radix _ value first _ (byte ∷ drop (index + 1) digits) text
-        (one_more radix value byte _ (omega only (same, small))) (rw (drop_at digits index byte is) at alike))
-
-pub str-parse-radix-parse_digits-returns-then-digit-radix-clause-parses :
-    needs.str-parse-radix-parse_digits-returns-then-digit-radix-clause-parses-goal
-str-parse-radix-parse_digits-returns-then-digit-radix-clause-parses it =
-    grind (stuck it.args.radix _ _ it.args.digits.now _ it.element-digits.is
-      (omega only (it.digit_value-digit.ensures.value, it.if-digit-radix.is)) it.loop-index.invariant)
-
-pub str-parse-radix-parse_digits-returns-then-digit-radix-clause-kind :
-    needs.str-parse-radix-parse_digits-returns-then-digit-radix-clause-kind-goal
-str-parse-radix-parse_digits-returns-then-digit-radix-clause-kind it =
-    grind (stuck it.args.radix _ _ it.args.digits.now _ it.element-digits.is
-      (omega only (it.digit_value-digit.ensures.value, it.if-digit-radix.is)) it.loop-index.invariant)
-
-pub str-parse-radix-parse_digits-returns-then-digit-quotient-clause-parses :
-    needs.str-parse-radix-parse_digits-returns-then-digit-quotient-clause-parses-goal
-str-parse-radix-parse_digits-returns-then-digit-quotient-clause-parses it =
-    let next =
-      stepped it.args.radix _ _ _ it.digit_value-digit.result 0 it.args.digits.now _ it.element-digits.is
-        it.digit_value-digit.ensures.value it.if-digit-radix.is
-        it.loop-index.invariant in
-    let passes =
-      passes_64 it.loop-index.value _ it.digit_value-digit.result _ (omega only it.requires)
-        it.max_over-quotient.ensures.value grind_qf in
-    grind (passes, at_least it.args.radix _ _ _ (omega only it.requires) next)
-
-pub str-parse-radix-parse_digits-returns-then-digit-quotient-clause-kind :
-    needs.str-parse-radix-parse_digits-returns-then-digit-quotient-clause-kind-goal
-str-parse-radix-parse_digits-returns-then-digit-quotient-clause-kind it =
-    let next =
-      stepped it.args.radix _ _ _ it.digit_value-digit.result 0 it.args.digits.now _ it.element-digits.is
-        it.digit_value-digit.ensures.value it.if-digit-radix.is
-        it.loop-index.invariant in
-    let passes =
-      passes_64 it.loop-index.value _ it.digit_value-digit.result _ (omega only it.requires)
-        it.max_over-quotient.ensures.value grind_qf in
-    grind (passes, at_least it.args.radix _ _ _ (omega only it.requires) next)
-
-pub str-parse-radix-parse_digits-loop-index-preserved :
-    needs.str-parse-radix-parse_digits-loop-index-preserved-goal
-str-parse-radix-parse_digits-loop-index-preserved it =
-    rw (it.index.is, it.value.is) (
-      stepped it.args.radix _ _ _ it.digit_value-digit.result 0 it.args.digits.now _ it.element-digits.is
-        it.digit_value-digit.ensures.value it.if-digit-radix.is
-        it.loop-index.invariant)
-
-pub str-parse-radix-parse_digits-returns-then-value-most-clause-parses :
-    needs.str-parse-radix-parse_digits-returns-then-value-most-clause-parses-goal
-str-parse-radix-parse_digits-returns-then-value-most-clause-parses it =
-    grind (finished it.args.radix _ _ it.args.digits.now grind it.loop-index.invariant)
-
-pub str-parse-radix-parse_digits-returns-then-value-most-clause-kind :
-    needs.str-parse-radix-parse_digits-returns-then-value-most-clause-kind-goal
-str-parse-radix-parse_digits-returns-then-value-most-clause-kind it =
-    grind (finished it.args.radix _ _ it.args.digits.now grind it.loop-index.invariant)
-
-pub str-parse-radix-parse_digits-returns-clause-parses :
-    needs.str-parse-radix-parse_digits-returns-clause-parses-goal
-str-parse-radix-parse_digits-returns-clause-parses it =
-    grind (finished it.args.radix _ _ it.args.digits.now grind it.loop-index.invariant)
-
-pub str-parse-radix-wide-parse_digits-returns-then-value-most-clause-parses :
-    needs.str-parse-radix-wide-parse_digits-returns-then-value-most-clause-parses-goal
-str-parse-radix-wide-parse_digits-returns-then-value-most-clause-parses it =
-    grind (finished it.args.radix _ _ it.args.digits.now grind it.loop-index.invariant)
-
-pub str-parse-radix-wide-parse_digits-returns-then-value-most-clause-kind :
-    needs.str-parse-radix-wide-parse_digits-returns-then-value-most-clause-kind-goal
-str-parse-radix-wide-parse_digits-returns-then-value-most-clause-kind it =
-    grind (finished it.args.radix _ _ it.args.digits.now grind it.loop-index.invariant)
-
-pub str-parse-radix-wide-parse_digits-returns-clause-parses :
-    needs.str-parse-radix-wide-parse_digits-returns-clause-parses-goal
-str-parse-radix-wide-parse_digits-returns-clause-parses it =
-    grind (finished it.args.radix _ _ it.args.digits.now grind it.loop-index.invariant)
-
-pub str-parse-radix-wide-parse_digits-returns-then-end-index-clause-parses :
-    needs.str-parse-radix-wide-parse_digits-returns-then-end-index-clause-parses-goal
-str-parse-radix-wide-parse_digits-returns-then-end-index-clause-parses it =
-    let empty = it.at-run.ensures.empty it.if-end-index.is in
-    grind (empty.0, empty.1 it.loop-index.value)
-
-pub str-parse-radix-wide-parse_digits-returns-then-end-index-clause-kind :
-    needs.str-parse-radix-wide-parse_digits-returns-then-end-index-clause-kind-goal
-str-parse-radix-wide-parse_digits-returns-then-end-index-clause-kind it =
-    let empty = it.at-run.ensures.empty it.if-end-index.is in
-    grind (empty.0, empty.1 it.loop-index.value)
-
-pub str-parse-radix-wide-parse_digits-returns-then-overflows-clause-parses :
-    needs.str-parse-radix-wide-parse_digits-returns-then-overflows-clause-parses-goal
-str-parse-radix-wide-parse_digits-returns-then-overflows-clause-parses it =
-    let next =
-      and_then it.args.radix _ _ 0 _ _ it.args.digits.now (it.at-run.ensures.appends it.loop-index.value)
-        it.loop-index.invariant in
-    grind (at_least it.args.radix _ _ _ (omega only it.requires) next)
-
-pub str-parse-radix-wide-parse_digits-returns-then-overflows-clause-kind :
-    needs.str-parse-radix-wide-parse_digits-returns-then-overflows-clause-kind-goal
-str-parse-radix-wide-parse_digits-returns-then-overflows-clause-kind it =
-    let next =
-      and_then it.args.radix _ _ 0 _ _ it.args.digits.now (it.at-run.ensures.appends it.loop-index.value)
-        it.loop-index.invariant in
-    grind (at_least it.args.radix _ _ _ (omega only it.requires) next)
-
-pub str-parse-radix-wide-impl-Run-at-loop-index-preserved :
-    needs.str-parse-radix-wide-impl-Run-at-loop-index-preserved-goal
-str-parse-radix-wide-impl-Run-at-loop-index-preserved it =
-    let now = it.loop-index in
-    let radix = it.args.radix in
-    let digit = it.digit_value-digit.result in
-    (omega only (now.invariant.0, it.index.is), grind,
-      grind only (it.value.is, it.scale.is, it.if-digit-radix.is, mul-le-mul_right radix now.invariant.2),
-      λ e. absurd (omega only (e, now.invariant.0, it.index.is)),
-      λ earlier.
-        let regrouped : earlier * it.scale.result + it.value.result
-            ≡ (earlier * now.scale + now.value) * radix + digit =
-          rw (it.scale.is, it.value.is) (omega only) in
-        rw (regrouped, it.index.is) (
-          stepped radix _ _ _ digit earlier it.args.digits.now _ it.element-digits.is
-            it.digit_value-digit.ensures.value it.if-digit-radix.is
-            (now.invariant.4 earlier)))
-
-pub str-parse-radix-wide-impl-Run-at-returns-clause-empty :
-    needs.str-parse-radix-wide-impl-Run-at-returns-clause-empty-goal
-str-parse-radix-wide-impl-Run-at-returns-clause-empty it =
-    λ same. elim it.after-loop-index.branch [
-      | inl way ↦
-          let is = rw same at (drop_at it.args.digits.now _ _ way.element-digits.is) in
-          let no_digit : it.args.radix ≤ digit_value way.element-digits.value =
-            omega only (way.digit_value-digit.ensures.value, way.if-digit-radix.is) in
-          (λ are. grind only (is, no_digit, are), λ n. grind only (is, no_digit))
-      | inr way ↦ absurd (grind (it.loop-index.invariant.3 same))
-    ]
+pub parses_decimal_integer : {Error : Type 0} (max : ℕ) (text : List ℕ) (result : Result ℤ Error)
+    → ParsesInteger 10 max text result
+    → decimal.ParsesInteger max text result
+parses_decimal_integer max text _ parses value = (
+    λ e. (decimal_reads_integer max text value).0 ((parses value).0 e),
+    λ it. (parses value).1 ((decimal_reads_integer max text value).1 it))

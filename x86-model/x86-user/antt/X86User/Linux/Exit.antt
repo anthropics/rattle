@@ -1,164 +1,170 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The end of a thread or process.
+-- What world calls show and change of the attributes in `Linux/Attr`.
 use X86.Base.Bits
 use X86.Init.{
-  Bool, Nat, [], eqBits, eqNat, false, none, some, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌++◌,
+  Bool, List, Nat, Option, [], eqList, eqNat, eqOption, none, some, if◌then◌else◌, ◌!=◌, ◌&&◌, ◌++◌,
   ◌==◌, ◌||◌, ◌∷◌,
 }
-use X86.State.Translation.{AccessKind}
 use X86.Std.List
+use X86.Std.Nat
 use X86.Std.Option
-use X86User.Linux.Children.{State-familyWithout}
-use X86User.Linux.Futex.{FutexKey-shared, State-isInternalFutex, State-validKey}
-use X86User.Linux.Interface.{Chance, ExitStatus, Notice, Request, interface}
-use X86User.Linux.Mm.FileMap.{MmState-writesFiles, pruneCache}
-use X86User.Linux.Mm.Pages.{MmState-mustFault, MmState-sharedAt}
-use X86User.Linux.Mm.Stack.{growToRefused}
-use X86User.Linux.Monad.{M, askEvenIfDying, chance, drain, notify, store32, when}
-use X86User.Linux.Robust.{exitRobustList, releasePiLocks, wakeOne}
+use X86User.Abi.Flags.{CLONE_NEWUSER}
+use X86User.Abi.Sysno.{Sysno}
+use X86User.Abi.Sysno.Sysno.{
+  getegid, geteuid, getgid, getgroups, getresgid, getresuid, getuid, setfsgid, setfsuid, setgid,
+  setgroups, setns, setregid, setresgid, setresuid, setreuid, setuid, unshare,
+}
+use X86User.Linux.Attr
+use X86User.Linux.Attr.{Attr, AttrValue, Attrs-without, IdKind, eqAttr}
+use X86User.Linux.Attr.Attr.{effectiveId, fileId, groupCount, realId, savedId}
+use X86User.Linux.Attr.IdKind.{group, user}
+use X86User.Linux.Descriptors.{onReply}
+use X86User.Linux.Interface.{SyscallReply}
+use X86User.Linux.Monad.{M, isErrno}
 use X86User.Linux.State
-use X86User.Linux.State.{KernelTask, State, ThreadGroup-dying, setGroupExit, updateTask}
-use X86User.Machine.AddressSpace.{Buffer-word32}
-use X86User.Machine.Interface.{U64}
-use X86User.Machine.KernelOps.{get, getModifyState, request}
-use X86User.Machine.KernelProg.{ThreadEnd, pure, ◌>>=◌, ◌>>◌}
-use X86User.Machine.KernelProg.KernelExit.{thread}
-use X86User.Machine.KernelProg.KernelProg.{exit}
-use X86User.Machine.KernelProg.KernelReq.{unpin}
+use X86User.Linux.State.{State, updateTask}
+use X86User.Machine.KernelOps.{admitIf}
+use X86User.Machine.KernelProg
 
-unfoldable pub setTidAddress : (i : Nat) (a : U64) → M U64
-setTidAddress i a = do
-  pure (State.task (← getModifyState (updateTask i λ t. record t { clearChildTid = a })) i).tid
+-- What a call that succeeds does. A value of `none` is not known.
+pub data AttrUse : Type 0 where
+  gets : (a : Attr) (shown : Option AttrValue) → AttrUse
+  sets : (a : Attr) (new : Option AttrValue) → AttrUse
 
--- The last mask is kept, unless a call that waits under another mask was cut short or the thread
--- was told to end.
-unfoldable pub removeTask : (i : Nat) (x : State) → State
-removeTask i x =
-    let id = (State.task x i).tid in
-    let stack = (State.task x i).altStack.size in
-    let last =
-      List.map
-        (λ (t : KernelTask). (t.tid,
-          if Option.isNone t.savedMask && ! ThreadGroup-dying x.group
-            then some t.blocked
-            else none))
-        (List.filter (λ t. t.thread == i) x.tasks) in
-    record x {
-      tasks = List.filter (λ t. t.thread != i) x.tasks;
-      picked = none;
-      ending =
-          List.filter (λ t. t.thread == i) x.tasks ++ List.filter (λ t. t.thread != i) x.ending;
-      lastMasks = last ++ List.filter (λ y. y.0 != id) x.lastMasks;
-      lastStacks = stack ∷ List.filter (λ y. y != stack) x.lastStacks;
-      pending = List.filter (λ g. g.processDirected || g.target != id) x.pending;
-    }
+-- A call, its reply and the values before it.
+pub record CallView : Type 0 where
+  pub arg : Nat → Nat
+  pub result : Option AttrValue
+  pub output : (arg : Nat) → Option AttrValue
+  pub old : Attr → Option AttrValue
 
-unfoldable pub unpinAndDrain : M Unit
-unpinAndDrain = do request (unpin λ _. false); drain
+unfoldable pub CallView-forgets : (a : Attr) → AttrUse
+CallView-forgets a = sets a none
 
--- The last user of the space may leave alone the word to clear, which shows if it is shared. A
--- dying process counts as leaving a private word, unless it `endsLate` or `vfork` made it. With
--- no other thread and no shared mapping no one can see the store, so a bad word is passed over.
-unfoldable pub leavesWord : (x : State) (t : KernelTask) → M Bool
-leavesWord x t =
-    let key = FutexKey-shared t.clearChildTid in
-    let last =
-      List.all (x.current ∷ x.sharers) λ y. ThreadGroup-dying y.group || List.isEmpty y.tasks in
-    let prompt = ThreadGroup-dying x.group && ! x.endsLate && ! x.inVfork in
-    let unseen =
-      List.isEmpty x.sharers
-      && List.all x.tasks (λ y. y.thread == t.thread)
-      && ! List.any x.files λ v. v.shared in
-    if last && MmState-sharedAt x.mm (Bits.toNat key.address) 4
-    then chance Chance.lastUser
-    else pure ((prompt && State-isInternalFutex x key) || (unseen && ! State-validKey x key))
+unfoldable pub CallView-setsTo : (a : Attr) (n : Nat) → AttrUse
+CallView-setsTo a n = sets a (some [ n ])
 
--- What Linux does to memory at the end of a thread. It ignores a fault on the word to clear. In a
--- `dying` process no waiter returns with a lock.
-unfoldable pub releaseThreadMemory : (t : KernelTask) (dying : Bool) → M Unit
-releaseThreadMemory t dying = do
-  exitRobustList t
-  when (! dying) (releasePiLocks t.thread)
-  when (t.clearChildTid != 0 # 64) do
-    x ← get
-    when (! (← leavesWord x t)) do
-      growToRefused x.mm [ Buffer-word32 t.clearChildTid AccessKind.write ]
-      when
-          (! MmState-mustFault x.mm AccessKind.write t.clearChildTid
-            || Bits.field t.clearChildTid 0 2 != 0)
-          (store32 t.clearChildTid (0 # 32))
-      wakeOne (FutexKey-shared t.clearChildTid)
+unfoldable pub CallView-onlyIf : (b : Bool) (uses : List AttrUse) → List AttrUse
+CallView-onlyIf b uses = if b then uses else []
 
--- The state without the current process, unless it is the last.
-unfoldable pub dropProcess : (x : State) → State
-dropProcess x = Option.getD (Option.map pruneCache (State.focus x (State.spacesLeft x) λ _. true)) x
+-- The argument is not -1.
+unfoldable pub CallView-given : (c : CallView) (arg : Nat) → Bool
+CallView-given c arg = c.arg arg != 0xFFFFFFFF
 
--- A process ends with its last thread, and the run with the last process.
-unfoldable pub threadEnd : (i : Nat) (status : ExitStatus) (x : State) → ThreadEnd interface State
-threadEnd i status x =
-    let y = removeTask i x in
-    let left = record y {
-      threads = List.filter (◌!= i) x.threads;
-      family = State-familyWithout x i;
-    } in
-    let final = Option.getD x.groupExit status in
-    let root = if x.isRoot then some final else x.rootStatus in
-    if ! List.isEmpty left.threads
-    then record { state = left; notice = some Notice.threadExited; status = none }
-    else record {
-      state = record (dropProcess left) { rootStatus = root };
-      notice = some (Notice.finished final);
-      status = if State.alone x then root else none;
-    }
+unfoldable pub CallView-givenOr : (c : CallView) (arg : Nat) (a : Attr) → Option AttrValue
+CallView-givenOr c arg a = if CallView-given c arg then some [ c.arg arg ] else c.old a
 
--- If the first process is alone, the run ends without waiting for its other threads.
-unfoldable pub processEnd : (i : Nat) (status : ExitStatus) (x : State) → ThreadEnd interface State
-processEnd i status x =
-    let ending = setGroupExit status x in
-    if x.isRoot && State.alone x
-    then record { state = x; notice = none; status = ending.groupExit }
-    else threadEnd i status ending
+-- The call leaves the new value or the old, so they must agree to be known.
+unfoldable pub CallView-either :
+    (c : CallView) (a : Attr) (new : Option AttrValue) → Option AttrValue
+CallView-either c a new = Option.filter (λ _. new == c.old a) new
 
--- The world takes a last look at what was stored in files.
-unfoldable pub syncFiles : M Unit
-syncFiles = do when (MmState-writesFiles (← get).mm) (askEvenIfDying Request.syncAtExit)
+-- The argument is a number that the caller has in none of these.
+unfoldable pub CallView-foreign :
+    (c : CallView) (k : IdKind) (held : List (IdKind → Attr)) (arg : Nat) → Bool
+CallView-foreign c k held arg =
+    CallView-given c arg && List.all held λ a. Option.any (λ y. y != [ c.arg arg ]) (c.old (a k))
 
-unfoldable pub syncAndExit : {α : Type 0} (i : Nat) (status : ExitStatus) → M α
-syncAndExit i status = do syncFiles; exit (thread (processEnd i status))
+unfoldable pub CallView-setIds :
+    (k : IdKind) (real effective saved file : Option AttrValue) → List AttrUse
+CallView-setIds k real effective saved file = [ sets (realId k) real,
+    sets (effectiveId k) effective, sets (savedId k) saved, sets (fileId k) file ]
 
-unfoldable pub exitThread : {α : Type 0} (i : Nat) (status : ExitStatus) → M α
-exitThread i status = do
-  unpinAndDrain
-  x ← getModifyState (removeTask i)
-  releaseThreadMemory (State.task x i) (ThreadGroup-dying x.group)
-  if List.isEmpty (removeTask i x).tasks
-      then syncAndExit i status
-      else exit (thread (threadEnd i status))
+-- A privileged caller sets all four.
+unfoldable pub CallView-setId : (c : CallView) (k : IdKind) → List AttrUse
+CallView-setId c k =
+    let id = some [ c.arg 0 ] in
+    let other : Attr → Option AttrValue =
+      λ a. if CallView-foreign c k [ realId, savedId ] 0 then id else CallView-either c a id in
+    CallView-setIds k (other (realId k)) id (other (savedId k)) id
 
--- Files may be written, other processes are left, or the end of a thread in `tasks` touches memory
--- or may cut a call.
-unfoldable pub State-exitObservable : (x : State) → Bool
-State-exitObservable x =
-    MmState-writesFiles x.mm
-    || ! State.alone x
-    || List.any x.tasks λ t. t.clearChildTid != 0 # 64 || t.robustList != 0 # 64 || t.exposed
+unfoldable pub CallView-setReId : (c : CallView) (k : IdKind) → List AttrUse
+CallView-setReId c k =
+    let id = CallView-givenOr c 1 (effectiveId k) in
+    let saved =
+      if CallView-given c 0 || CallView-foreign c k [ realId ] 1 then id
+      else if CallView-given c 1 && Option.isNone (c.old (realId k))
+      then CallView-either c (savedId k) id
+      else c.old (savedId k) in
+    CallView-setIds k (CallView-givenOr c 0 (realId k)) id saved id
 
--- The world may hear of the end before any thread does.
-unfoldable pub endProcess : {α : Type 0} (i : Nat) (status : ExitStatus) → M α
-endProcess i status = do
-  unpinAndDrain
-  when (← chance Chance.endHeard) (notify (Notice.ending (some status)))
-  x ← getModifyState λ y. if ThreadGroup-dying y.group then y else setGroupExit status y
-  if ThreadGroup-dying x.group
-      then exitThread i status
-      else do releaseThreadMemory (State.task x i) true; syncAndExit i status
+unfoldable pub CallView-setResId : (c : CallView) (k : IdKind) → List AttrUse
+CallView-setResId c k =
+    let id = CallView-givenOr c 1 (effectiveId k) in
+    CallView-setIds k (CallView-givenOr c 0 (realId k)) id (CallView-givenOr c 2 (savedId k))
+      (if CallView-given c 1 then id else CallView-either c (fileId k) id)
 
--- If `exitObservable`, threads end one by one, each when it would next leave the kernel. The first
--- caller ends the process, unless it is already dying.
-unfoldable pub exitGroup : {α : Type 0} (i : Nat) (status : ExitStatus) → M α
-exitGroup i status = do
-  x ← get
-  if ThreadGroup-dying x.group then exitThread i status
-      else if State-exitObservable x then endProcess i status
-      else exit (thread λ y. processEnd i status (record y { groupExit = none }))
+unfoldable pub CallView-getResId : (c : CallView) (k : IdKind) → List AttrUse
+CallView-getResId c k = [ gets (realId k) (c.output 0), gets (effectiveId k) (c.output 1),
+    gets (savedId k) (c.output 2) ]
+
+-- It may change nothing.
+unfoldable pub CallView-setFsId : (c : CallView) (k : IdKind) → List AttrUse
+CallView-setFsId c k =
+    gets (fileId k) c.result
+    ∷ CallView-onlyIf (CallView-given c 0)
+        [ sets (fileId k) (CallView-either c (fileId k) (some [ c.arg 0 ])) ]
+
+unfoldable pub CallView-newUserNs : (kinds : Nat) → List AttrUse
+CallView-newUserNs kinds =
+    CallView-onlyIf (Nat.land kinds (Bits.toNat CLONE_NEWUSER) != 0)
+      (List.map CallView-forgets Attr.creds)
+
+-- Which attributes may change depends only on the arguments.
+unfoldable pub CallView-uses : (c : CallView) → Sysno → List AttrUse
+CallView-uses c getuid = [ gets (realId user) c.result ]
+CallView-uses c getgid = [ gets (realId group) c.result ]
+CallView-uses c geteuid = [ gets (effectiveId user) c.result ]
+CallView-uses c getegid = [ gets (effectiveId group) c.result ]
+CallView-uses c getresuid = CallView-getResId c user
+CallView-uses c getresgid = CallView-getResId c group
+CallView-uses c setuid = CallView-setId c user
+CallView-uses c setgid = CallView-setId c group
+CallView-uses c setreuid = CallView-setReId c user
+CallView-uses c setregid = CallView-setReId c group
+CallView-uses c setresuid = CallView-setResId c user
+CallView-uses c setresgid = CallView-setResId c group
+CallView-uses c setfsuid = CallView-setFsId c user
+CallView-uses c setfsgid = CallView-setFsId c group
+CallView-uses c getgroups = [ gets groupCount c.result ]
+CallView-uses c setgroups = [ CallView-setsTo groupCount (c.arg 0) ]
+CallView-uses c unshare = CallView-newUserNs (c.arg 0)
+CallView-uses c setns =
+    CallView-newUserNs (if c.arg 1 == 0 then Bits.toNat CLONE_NEWUSER else c.arg 1)
+CallView-uses c _ = []
+
+unfoldable pub State-attr : (x : State) (i : Nat) (a : Attr) → Option AttrValue
+State-attr x i a = List.lookup a (State.task x i).attrs
+
+unfoldable pub setAttr : (i : Nat) (a : Attr) (v : Option AttrValue) → State → State
+setAttr i a v = updateTask i λ t. record t {
+  attrs = List.map (λ w. (a, w)) (List.ofOption v) ++ Attrs-without [ a ] t.attrs;
+}
+
+unfoldable pub AttrUse-apply : (i : Nat) (x : State) → AttrUse → Option State
+AttrUse-apply i x (gets a shown) =
+    let old = State-attr x i a in
+    admitIf (λ u. Option.all (λ v. Option.all (λ w. w == v) old) u) shown
+      (setAttr i a (Option.or old (Option.filter (λ v. Attr.lasts x.boot.settings v a) shown)) x)
+AttrUse-apply i x (sets a new) = some (setAttr i a new x)
+
+unfoldable pub applyAll : (i : Nat) → List AttrUse → State → Option State
+applyAll i [] x = some x
+applyAll i (first ∷ rest) x = Option.bind (AttrUse-apply i x first) (applyAll i rest)
+
+-- `asked` knows only the arguments.
+unfoldable pub usingAttrs :
+    (i : Nat) (call : Sysno) (asked : CallView) (output : SyscallReply → Nat → Option AttrValue)
+    (c : M SyscallReply)
+    → M SyscallReply
+usingAttrs i call asked output c =
+    KernelProg.interpret
+      (onReply λ a y.
+        let seen = record asked {
+          result = some [ Bits.toNat a.result ];
+          output = output a;
+          old = State-attr y i;
+        } in
+        applyAll i (if isErrno a.result then [] else CallView-uses seen call) y)
+      c

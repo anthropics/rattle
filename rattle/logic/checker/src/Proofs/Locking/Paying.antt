@@ -1,131 +1,161 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas for the author of a function whose spec binds the account, or that calls one.
-mod Paying {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from RattleChecker.Proofs.Locking.Held {𝓁} use by_owed, is_itself, owed_if
-from RattleChecker.Proofs.Tests {𝓁} use same_number
-from RattleDescriptions.Locking use
-    Acquires, Debt, EndsWithin, MayWaitFor, all_but, is_same_promise, obligation_for, owing,
-    owing_only, paying
-from RattleSep.Proofs.Waking use true_or_false
+-- The laws of a whole function that takes locks.
+mod Returning {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleChecker.Contracts {𝓁} use scene_of, words_law
+from RattleChecker.Function.Locking {𝓁} use
+    LockingCertificate, OwnTriple, locking_scene, own_givens, own_typing
+from RattleChecker.Generics.Openings {𝓁} use CallLaws
+from RattleChecker.Goals.Accounts {𝓁} use account_in
+from RattleChecker.Meaning {𝓁} use
+    HasPostcondition, Laws, Moment, Scene, TypeMeaning, context_at, name_of, without_dangling
+from RattleChecker.Proofs.Contracts {𝓁} use all_lasting
+from RattleChecker.Proofs.Function {𝓁} use all_below
+from RattleChecker.Proofs.Locking.Changes {𝓁} use ledger_laws
+from RattleChecker.Tables {𝓁} use Tables
+from RattleContracts.Threads.Joining {𝓁} use restate
+from RattleLanguage.Value use Value
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Lifetime use ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleSep.Obtaining use learn
+from RattleSep.Statements.Control {𝓁} use about, in_function, to_return
+from RattleSep.Statements.Symbolic use Assigned
 from RattleSpecs.Accounts use Account
-from RattleSpecs.Forms.Needs use AllFrom
-from RattleTriples.Obligations use IsBelow, Obligation
-from std.Bool use Bool, cond, false, true
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, mono
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Observing use observed_both, observed_possible
+from RattleTypes.Tracking {𝓁} use tracks_agree
+from RattleTyping.Context {𝓁} use Context, Derivation, Shows, atoms_of, going_on
+from RattleTyping.Entry {𝓁} use
+    Entry, Subject, own_call, own_clauses, own_instance, region_at, region_lasts
+from RattleTyping.Rules.Calls.Changes {𝓁} use at_account
+from RattleTyping.Values {𝓁} use Later
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use none
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Taking a lock
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  abbrev pub at_return : {subject : Subject} (e : Entry subject)
+      → Tables
+      → List TypeMeaning
+      → Moment
+      → Name
+      → Value
+      → Later
+      → Context
+  at_return e tables types now T r v =
+      let Z = scene_of e tables types [] in
+      context_at Z (record now {
+        live = [];
+        variables = [];
+        operands = [ record { type = T; value = r; model = v } ];
+        storages = [];
+        guards = [];
+        frame = Z.frame [] [];
+      })
 
-all_higher : (level : ℕ) (all : List Obligation) → IsBelow level all → AllFrom (suc level) all
-all_higher _ [] _ = tt
-all_higher level (_ ∷ rest) (this, others) = (omega only this, all_higher level rest others)
+  abbrev pub Returns : {subject : Subject} {e : Entry subject} → OwnTriple e → Type (𝓁 + 2)
+  Returns {e} own =
+      (tables : Tables) (types : List TypeMeaning) (T : Name) (now : Moment) (A : Assigned)
+      (r : Value) (v : Later) (after : Account)
+      → let Γ = at_return e tables types now T r v in
+        T ≡ (own_clauses e).result
+        → none ≡ (own_instance e).callable.starred
+        → Shows Γ (λ π. (own_clauses e).Ensures (own_call e π) e.arguments.models (v π))
+        → Shows Γ (λ π. own.Leaves π (v π) after)
+        → Derivation (at_account after (own_typing own)) Γ (A, about (to_return r) in_function)
 
-pub below_limit : (level limit : ℕ) (all : List Obligation)
-    → AllFrom limit all
-    → level < limit
-    → IsBelow level all
-below_limit _ _ [] _ _ = tt
-below_limit level limit (_ ∷ rest) (this, others) less =
-    (omega only (this, less), below_limit level limit rest others less)
+  mod _ {subject : Subject} {e : Entry subject} (own : OwnTriple e) (returns : Returns own) (γ : ℕ)
+      (it : LockingCertificate own γ) where
+    abbrev pub Z : Scene
+    Z = locking_scene own γ it.tables it.types it.callees it.hands it.changing it.restated
 
-pub may_take {κ} : {Ends : ℕ → Type κ} (level : ℕ) (it : Account)
-    → MayWaitFor level it
-    → Ends (suc (suc level))
-    → EndsWithin it Ends
-may_take level it below ends = record {
-  lock_limit = suc (suc level);
-  is_allowed = all_higher (suc level) it.owes below;
-  ends = ends;
-}
+    its_laws : CallLaws Z → Laws Z
+    its_laws calls =
+        let fits = it.fits λ _. 0 in
+        record {
+          type_count = λ i. (fits i).2.0;
+          types = it.type_laws;
+          same_claims = λ _. refl;
+          same_facts = λ _. refl;
+          is_bool = λ κ i. (fits i).2.1 κ;
+          target = refl;
+          constants = refl;
+          words = words_law it.tables it.pointer_size;
+          callees = calls.callees;
+          panics = calls.panics;
+          hands = calls.hands;
+          ghost_calls = calls.ghost_calls;
+          ghost_drops = calls.ghost_drops;
+          same_hands = (refl, refl);
+          locals = λ i. (fits i).2.2;
+          result = λ i. (fits i).2.3;
+          lasts =
+              all_below it.tables.lifetime_count
+                (λ i. e.token.lifetime ⊑ without_dangling it.tables.dangling (region_at e) i)
+                (all_lasting it.tables.dangling (region_at e) (region_lasts e));
+          bounds = it.bounds;
+          AlwaysEnds = calls.AlwaysEnds;
+          may_loop = calls.may_loop;
+          is_total = calls.is_total;
+          returns = λ atoms now A r v ensures has_post. record {
+            it = λ ended. do
+              let T = name_of Z atoms it.tables.result
+              let Γ = context_at Z (record now {
+                live = [];
+                operands = [ record { type = T; value = r; model = v } ];
+                storages = [];
+                guards = [];
+                frame = Z.frame [] [];
+              })
+              let (w, ends_well, take_it) =
+                  subst (HasPostcondition Z Γ v) (λ i. (sym it.starred i).1) has_post
+              update [ "tools", "variables" ] [ "tools", "rest" ] (take_it (atoms_of Γ ended))
+              last ← obtain "rest" itself
+              have [ "rest" ] [ "rest", "its model" ]
+                  (mono (along mean λ i. (sym it.starred i).3 last) itself)
+              m ← obtain "thread" itself
+              have [ "thread" ] [ "thread", "ledger" ] itself
+              is_last ← learn [ "ledger", "rest" ] (tracks_agree γ m last)
+              let Known = λ (π : Ends). now.Facts π × (w π ≡ last)
+              have [ "facts", "its model" ] [ "facts" ] (observed_both now.Facts λ π. w π ≡ last)
+              some_ends ← learn [ "facts" ] (observed_possible Known)
+              let as_it_ends = λ (π : Ends) (known : Known π).
+                  subst (Z.claims.Leaves π (v π)) (known.1 ∙ sym is_last) (ends_well π known.0)
+              update [ "thread" ] [ "thread" ] (
+                  restate e.thread (account_in own.base m) (it.restated m)
+                    (as_it_ends some_ends.0 some_ends.1).same)
+              have [] [ "variables" ] itself
+              going_on
+                  (returns it.tables it.types T (record now { Facts = Known }) A r v (it.restated m)
+                    (λ i. (it.fits atoms i).0) (λ i. (it.starred i).0)
+                    (λ π known. ensures π known.0) λ π known. (as_it_ends π known).as_stated)
+                  ended itself;
+          };
+          ends_there = λ _. refl;
+        }
 
--- ---- Paying for it
-
-same_level : (a b : Obligation) → is_same_promise a b ≡ true → a.futex.level ≡ b.futex.level
-same_level a b same = same_number a.futex.level b.futex.level (grind only same)
-
-not_listed :
-    (o : Obligation) (all : List Obligation) → IsBelow o.futex.level all → all_but o all ≡ all
-not_listed _ [] _ = refl
-not_listed o (first ∷ rest) (less, others) = elim (true_or_false (is_same_promise o first)) [
-  | inl same ↦ let equal = same_level o first same in absurd (omega only (equal, less))
-  | inr differs ↦ λ i. cond (differs i) rest (first ∷ not_listed o rest others i)
-]
-
-but_first : (o : Obligation) (all : List Obligation) → all_but o (o ∷ all) ≡ all
-but_first o all = ap (λ b. cond b all (o ∷ all_but o all)) (is_itself o)
-
-but_both : (o other : Obligation) (all : List Obligation)
-    → IsBelow o.futex.level all
-    → all_but o (all_but other (o ∷ all)) ≡ all_but other all
-but_both o other all below =
-    let left = λ (b : Bool). all_but o (cond b all (o ∷ all_but other all)) in
-    elim (true_or_false (is_same_promise other o)) [
-      | inr differs ↦ ap left differs ∙ but_first o (all_but other all)
-      | inl same ↦
-          let too = subst (λ level. IsBelow level all) (sym (same_level other o same)) below in
-          ap left same ∙ not_listed o all below ∙ sym (not_listed other all too)
-    ]
-
-pays_owed : (debt : Debt) (it : Account) → paying debt (owing debt it) ≡ it
-pays_owed debt it =
-    by_owed (λ this. paying this (owing this it) ≡ it) debt
-      (ap (λ all. owing_only all it) (but_first (obligation_for debt) it.owes)) refl
-
-pub pays_back :
-    {debt : Debt} {before after : Account} → Acquires debt before after → paying debt after ≡ before
-pays_back {debt} {before} it = ap (paying debt) (sym it.owes_it) ∙ pays_owed debt before
-
-pays_both : (debt other : Debt) (it : Account)
-    → MayWaitFor debt.level it
-    → paying debt (paying other (owing debt it)) ≡ paying other it
-pays_both debt other it below =
-    let Pays = λ (a b : Debt). paying a (paying b (owing a it)) ≡ paying b it in
-    let both = but_both (obligation_for debt) (obligation_for other) it.owes below in
-    by_owed (λ this. Pays this other) debt
-      (by_owed (Pays (owed_if true debt)) other (ap (λ all. owing_only all it) both)
-        (pays_owed (owed_if true debt) it))
-      refl
-
--- Another debt was paid under the lock.
-pub pays_around : {debt : Debt} {before after : Account}
-    → Acquires debt before after
-    → (other : Debt) → paying debt (paying other after) ≡ paying other before
-pays_around {debt} {before} it other =
-    ap (λ now. paying debt (paying other now)) (sym it.owes_it)
-    ∙ pays_both debt other before it.is_lowest
-
--- ---- The heap's lock
-
--- The thread doesn't hold it, so it may allocate.
-abbrev pub AboveHeap : Account → Type 0
-AboveHeap it = AllFrom 1 it.owes
-
-pub the_rest_above :
-    (o : Obligation) (all : List Obligation) → AllFrom 1 all → AllFrom 1 (all_but o all)
-the_rest_above _ [] _ = tt
-the_rest_above o (first ∷ rest) (this, others) =
-    elim (is_same_promise o first) as (λ b. AllFrom 1 (cond b rest (first ∷ all_but o rest))) [
-      | true ↦ others
-      | false ↦ (this, the_rest_above o rest others)
-    ]
-
-still_above : (debt : Debt) (it : Account)
-    → AboveHeap it
-    → AboveHeap (paying debt it) × AboveHeap (owing debt it)
-still_above debt it above =
-    by_owed (λ this. AboveHeap (paying this it) × AboveHeap (owing this it)) debt
-      (the_rest_above (obligation_for debt) it.owes above, (omega, above)) (above, above)
-
-mod _ (debt : Debt) (before after : Account) (above : AboveHeap before) where
-  pub above_when_paid : paying debt before ≡ after → AboveHeap after
-  above_when_paid pays = subst AboveHeap pays (still_above debt before above).0
-
-  pub above_when_taken : Acquires debt before after → AboveHeap after
-  above_when_taken it = subst AboveHeap it.owes_it (still_above debt before above).1
-
--- For a `default_tactic`.
-pub ruleset accounts = (below_limit, pays_back, pays_around, the_rest_above)
+    pub locking_laws : Laws Z
+    locking_laws = its_laws (
+        ledger_laws (own_givens own) γ
+          (record {
+            scene = Z;
+            callees = it.callees;
+            changing = it.changing;
+            account_variable = it.account_variable;
+            account_type = it.account_type;
+            described = it.described;
+            changing_described = it.changing_described;
+            starred = λ i. ((it.starred i).1, (it.starred i).3);
+          })
+          it.hand_proofs)

@@ -1,166 +1,176 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The unfoldings of a value.
+//! The search that `rw` makes in a goal (s4 §4.13): where a term occurs, or what a pattern with unknowns fits.
 
-use super::Way;
-use crate::tc::{Tc, UNITS};
-use antt_values::{DefId, Kind, Map, Tag, Val};
-use std::rc::Rc;
+pub(crate) mod needs;
+mod pattern;
+mod term;
+mod tied;
+mod toll;
+mod turns;
 
-/// What this file keeps for a call.
+use crate::matcher::{Binds, Key, Var};
+use crate::no::Part;
+use crate::walk::{Seeker, Walk};
+use crate::{Res, Tc};
+use antt_values::{Cx, DefId, Tm, Val};
+
+/// The thing to look for, and how to read the goal for it.
+#[derive(Clone, Copy)]
+pub struct Target {
+    /// a term or a pattern's side, with its type; both are values of [`Search::root`]
+    pub a: Val,
+    pub ty: Val,
+    /// Patterns only: if the plain readings fit nowhere and a call or cases may hide more, try the computed reading as well.
+    pub late: bool,
+    /// Make the plain reading alone, under [`crate::walk::How::held`].
+    pub held: bool,
+    /// Terms only: make the computed reading alone, cases included, changed as the turn says.
+    pub only: Option<Turn>,
+    /// Write the unchanged parts of the body by [`crate::written::How::Folded`] instead of quoting them. A quoted part keeps its `let`s,
+    /// ascriptions and coercions, and the types that these state may fail once the term is a variable.
+    pub plain: bool,
+}
+
+/// A variant of the computed reading.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Turn {
+    /// For a stuck term. Before a call is opened, its arguments are read as written. If the term stands there in the same spelling, the call
+    /// stays, only those places count, and [`Found::by_arguments`] is set.
+    First,
+    /// For the goal that `First` left, in which the motive's variable may stand. A call that stayed can still compute to something that holds
+    /// the term, so the parts that name the variable are searched, with such calls opened.
+    Second,
+    /// The fields of a stuck record are no places.
+    Whole,
+}
+
+/// What a pattern leaves open, and what the caller wants of its instances.
+#[derive(Clone, Default)]
+pub struct Pattern {
+    /// the term variables, each after those that its type names, and the level parameters
+    pub terms: Vec<Var>,
+    pub levels: Vec<u32>,
+    /// the variables in `⦃ ⦄`, which a look-up may fill
+    pub in_brackets: Vec<Key>,
+    /// If the matcher let binders through unread and the side is still open, read the place once more, under the binders.
+    pub under_binders: bool,
+    /// With keys: one instance is wanted, so the plain reading stops at the first that gives them all, is neither late nor misread, and has
+    /// nothing waiting. With or without, a reading stops once eight instances have none of these three marks, or 64 are not late.
+    pub first_alone: Option<Vec<Key>>,
+}
+
+/// What the walk came across. `rw` chooses its next attempt by it, and words its refusals and notes.
 #[derive(Default)]
-pub(super) struct Kept {
-    /// the ways from values, as far as they have been followed, each with [`Tc::moves_in`] at its making
-    ways: Map<Val, (Rc<Way>, u32)>,
+pub struct Counted {
+    /// how many places the term occurs at; a shared value counts at each of its places
+    pub count: u64,
+    /// the first 16 of these, in the form that `walk/told.rs` makes; empty for a pattern
+    pub occurrences: Vec<Part>,
+    /// the definitions that were opened, first met first, none twice; `where` functions and generated names are left out
+    pub exposed: Vec<DefId>,
+    /// likewise those whose stuck calls a plain reading left folded
+    pub kept: Vec<DefId>,
+    /// the first occurrence that only η showed, as a field of a stuck record
+    pub in_a_whole_record: Option<Part>,
+    /// for each such occurrence, the nearest stuck call that has it among its arguments, none twice: opened, it may take the record apart
+    pub kept_around_a_record: Vec<DefId>,
 }
 
-/// The steps after which a value is computed outright.
-const LONG: u64 = 2_000;
+/// What [`Search::run`] gives.
+#[derive(Default)]
+pub struct Found {
+    /// For a term that occurs: the goal as a term of [`Search::start`], the occurrences replaced by the motive's variable. It is not checked here.
+    pub body: Option<Tm>,
+    pub out: Counted,
+    /// For a pattern, in the order met: outside in, left to right. Only these fields are set: `terms` (values of [`Search::root`]), `levels`,
+    /// - `waiting`: the keys whose values are unchecked, since their types are still open;
+    /// - `doubtful`: the type of such a value did not match its key's;
+    /// - `misread`: the reading under binders was a misfit, or what it added did not stand;
+    /// - `idle`: one instance is wanted, and a key stands for the whole place;
+    /// - `late`: the matcher ranks the fit so, or only a reading with cases showed it.
+    ///
+    /// If nothing waits and the side is closed once the values are put in, it was found to convert with the place.
+    pub instances: Vec<Binds>,
+    /// the first near miss: a key and the value, of [`Search::root`], that failed the key's type
+    pub passed_over: Option<(Key, Val)>,
+    /// [`Turn::First`] left a call folded for what its arguments hold
+    pub by_arguments: bool,
+    /// the places of `box` forms, which no search enters
+    pub skipped: Vec<Part>,
+    /// how many places were of unknown type, and so could not be confirmed
+    pub untyped: u32,
+    /// a later reading did not come to its end
+    cut: bool,
+}
 
-impl Way {
-    fn new() -> Way {
-        Way {
-            calls: Vec::new(),
-            over: vec![(Val::NONE, 0, 0)],
-            kept: 1,
-            end: None,
-            by_name: Default::default(),
+impl Found {
+    /// What a refusal has to add if the search found nothing and did not look everywhere.
+    pub fn says_if_cut(&self) -> Part {
+        match self.cut && self.body.is_none() && self.instances.is_empty() {
+            true => Part::Form("rw-a-walk-was-cut", Vec::new()),
+            false => Part::Absent,
         }
-    }
-
-    /// The definition of call `k`, and its number of frames, arguments included.
-    pub(super) fn name(&self, tc: &Tc, k: usize) -> (u32, usize) {
-        let (call, at) = self.calls[k];
-        (tc.m.aux(call), tc.m.parts(call).len() - 1 + self.over[at].2)
     }
 }
 
-impl Tc<'_, '_> {
-    /// Computes until the value is a head form or has a folded call at its head.
-    pub fn fold(&mut self, v: Val) -> Val {
-        let mut v = self.m.open(v);
-        while v.waits() && self.head_of(v).tag() != Tag::Call {
-            v = self.m.step(v);
-            v = self.m.open(v);
-        }
-        v
-    }
+/// One search of the type `goal`.
+#[derive(Clone, Copy)]
+pub struct Search<'x> {
+    /// the context of the call
+    pub root: Cx,
+    /// where the walk begins: `root`, and for a term the motive's variable on top
+    pub start: Cx,
+    pub goal: Val,
+    pub target: Target,
+    pub pattern: Option<&'x Pattern>,
+    /// the definitions that the call's list names, whose calls are opened
+    pub opened: &'x [DefId],
+}
 
-    /// One unfolding of a folded call, then [`Tc::fold`]. A sealed constant and the definition that holds its body count as one call.
-    pub fn unfolding(&mut self, v: Val) -> Val {
-        if !v.waits() {
-            return v;
-        }
-        let by_steps = self.within(LONG, |tc| {
-            let holder = tc.called(v).and_then(|d| tc.holder(d));
-            let mut next = v;
-            loop {
-                next = tc.m.step(next);
-                next = tc.fold(next);
-                if holder.is_none() || tc.called(next) != holder {
-                    return next;
-                }
-            }
-        });
-        by_steps.unwrap_or_else(|| self.m.force(v))
-    }
-
-    /// Extends the way from `v`, which stands under the frame `over` and those outside it. At a call: pushes it, sets `kept` to the length of `over`, and gives
-    /// `None`. Else gives the head form of the whole. `of` is a value equal to `v` from which the machine may compute afresh if stepping runs long.
-    pub fn down(&mut self, way: &mut Way, (v, of): (Val, Val), over: usize) -> Option<Val> {
-        let (mut v, mut at) = (v, over);
-        let (began, mut long) = (self.steps(), LONG);
-        loop {
-            if self.steps() - began > long {
-                // (each run has four times the work that went before, so all of them cost a small multiple of the one that serves)
-                long *= 4;
-                if let Some(form) = self.m.force_directly(of, self.more(long) * UNITS) {
-                    way.over.truncate(way.kept);
-                    (v, at) = (form, over);
-                }
-            }
-            self.m.tick();
-            v = self.m.open(v);
-            if v.tag() == Tag::Call {
-                way.calls.push((v, at));
-                way.kept = way.over.len();
-                return None;
-            }
-            // (once stepping has run long, the calls inside what is eliminated are passed over, if the elimination fires)
-            let fires = long > LONG && v.waits() && self.m.kind(v) == Kind::Elim;
-            let on = fires.then(|| self.m.force(self.m.part(v, 0)));
-            if let Some(on) = on.filter(|it| !it.stuck()) {
-                v = self.m.replay(v, on);
-            } else if v.waits() && self.is_a_frame(v) {
-                let own = match self.m.kind(v) {
-                    Kind::App => self.m.parts(v).len() - 1,
-                    _ => 1,
-                };
-                way.over.push((v, at, way.over[at].2 + own));
-                (v, at) = (self.m.part(v, 0), way.over.len() - 1);
-            } else if v.waits() {
-                v = self.m.step(v);
-            } else if at == 0 {
-                return Some(v);
-            } else {
-                let (frame, outside, _) = way.over[at];
-                way.over.truncate(at.max(way.kept));
-                (v, at) = (self.m.replay(frame, v), outside);
-            }
+impl Search<'_> {
+    /// Reads the goal in one way after another until something is found; if nothing is, the plain reading's account is given. A term: computed
+    /// with cases, plain, plain with cases. A pattern: plain, with cases, computed, and as a last try by the matcher's other roads.
+    /// It refuses cases that are too large to write, and an occurrence beneath a form of the cube that cannot be rebuilt.
+    pub fn run(self, tc: &mut Tc) -> Res<Found> {
+        match self.pattern {
+            Some(pattern) => self.for_a_pattern(tc, pattern),
+            None => self.for_a_term(tc),
         }
     }
 
-    /// Follows the way to its next call, which is not the holder of the last, or to its end.
-    fn past_the_last_call(&mut self, way: &mut Way) {
-        let (mut call, mut at) = *way.calls.last().expect("a call");
-        let holder = self.holder(DefId(self.m.aux(call)));
-        loop {
-            let next = self.m.step(call);
-            way.end = self.down(way, (next, call), at);
-            let came_to = way.calls.last().map(|it| DefId(self.m.aux(it.0)));
-            if way.end.is_some() || came_to != holder {
-                return;
-            }
-            (call, at) = way.calls.pop().expect("a call");
-        }
+    /// For a note: how many occurrences the plain reading shows, if it shows some and its body differs from `computed`, which `run` gave.
+    /// The look has [`crate::walk::IN_THE_CASES`] steps.
+    pub fn in_plain_sight(self, tc: &mut Tc, computed: Tm) -> Option<u64> {
+        let plain = self.plainly(tc)?;
+        (plain.body? != computed).then_some(plain.out.count)
     }
 
-    /// The way from `v`, followed until it has `calls` calls or its end; with 0, as far as it is known, and at least to the first call.
-    /// Steps are paid once for each value. A sealed constant's holder is left out.
-    pub fn way(&mut self, v: Val, calls: usize) -> Rc<Way> {
-        let now = self.moves_in(v);
-        let known = self.matcher.ways.ways.get(&v).filter(|it| it.1 == now);
-        if let Some((way, _)) = known.filter(|it| it.0.end.is_some() || it.0.calls.len() >= calls) {
-            return way.clone();
-        }
-        // (taken out while it grows: if the work is broken off, nothing is left that is half made)
-        let known = self.matcher.ways.ways.remove(&v).filter(|it| it.1 == now);
-        let mut way = known.map_or_else(Way::new, |it| Rc::unwrap_or_clone(it.0));
-        let had = (way.calls.len(), way.over.len());
-        if way.calls.is_empty() {
-            way.end = self.down(&mut way, (v, v), 0);
-        }
-        while way.end.is_none() && way.calls.len() < calls {
-            self.past_the_last_call(&mut way);
-        }
-        let more = size_of_val(&way.calls[had.0..])
-            + size_of_val(way.over.get(had.1..).unwrap_or_default());
-        self.m
-            .holds_beside(more + if had.0 == 0 { size_of::<Way>() } else { 0 });
-        let way = Rc::new(way);
-        self.matcher.ways.ways.insert(v, (way.clone(), now));
-        way
+    /// For a body with `n` occurrences that is ill typed: the body, of `start`, with the term put back just where typing demands it, and the
+    /// number of such places. Their order does not matter: if several smallest choices serve, all that any of them puts back is put back.
+    /// `None` if no occurrence stays free. The caller sets the bound on steps and checks the result.
+    /// `priced`: each check is charged by the body's size too, so that a large and tangled goal meets that bound early.
+    pub fn each_by_itself(self, tc: &mut Tc, n: u32, priced: bool) -> Option<(Tm, u64)> {
+        let tied = tied::Tied::new(tc, &self, n);
+        let apart = Search {
+            start: tied.cx(),
+            ..self
+        };
+        let found = apart.for_a_term(tc).ok()?;
+        tied.freed(tc, (found.body?, found.out.count), priced)
     }
+}
 
-    /// Call number `k` with the frames that wait for it put back.
-    pub fn whole_at(&mut self, way: &Way, k: usize) -> Val {
-        let (mut v, mut at) = way.calls[k];
-        while at != 0 {
-            let (frame, outside, _) = way.over[at];
-            self.m.tick();
-            (v, at) = (self.m.replay(frame, v), outside);
+/// The walk over the goal. If a limit unwinds through it, the form `rw` in `tc.doing` gets the field `inside`: the first eight definitions
+/// that were open at that place.
+fn telling_what_is_open<S: Seeker>(tc: &mut Tc, w: &mut Walk<S>, goal: Val) -> Res<Option<Tm>> {
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.over(tc, goal)));
+    done.unwrap_or_else(|stop| {
+        if let Part::Form("rw", fields) = &mut tc.doing {
+            fields.retain(|it| it.0 != "inside");
+            fields.push(("inside", w.open_here(8)));
         }
-        v
-    }
+        std::panic::resume_unwind(stop)
+    })
 }

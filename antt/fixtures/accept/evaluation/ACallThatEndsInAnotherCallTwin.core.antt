@@ -1,30 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The nearby text that is well typed.
+-- A case that applies a function argument keeps the argument to which it applies it.
 
 data B : Type 0 where
   tt : B
   ff : B
 
-data N : Type 0 where
-  zero : N
-  suc : N → N
+th : (B → B → B) → B → B → B → B
+th = λ f x. let c : B → B → B = elim B {0} (λ _. B → B) (f x) (f x) in λ b. c b
 
-xor : B → B → B
-xor = λ a b. elim B {0} (λ _. B) (elim B {0} (λ _. B) ff tt b) (elim B {0} (λ _. B) tt ff b) a
+k : B → B → B → B
+k = λ z a b. a
 
-odd : N → B
-odd = λ n. elim N {0} (λ _. B) ff (λ _ r. elim B {0} (λ _. B) ff tt r) n
+w : B → B
+w = λ b. th (k b) b b ff
 
-g : N → N
-g = λ n. elim N {0} (λ _. N) zero (λ m _. elim B {0} (λ _. N) m m (odd (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))))))))))))))))))))) n
-
-f : N → N
-f = λ n. elim N {0} (λ _. N) zero (λ m _. g (suc (suc m))) n
-
-w : N → N → B
-w = λ a b. xor (odd (f a)) (odd (f b))
-
-t : (P : (B) → Type 0) → P (w (suc (suc zero)) (suc (suc (suc zero)))) → P (tt)
+t : (P : (B) → Type 0) → P (w tt) → P (tt)
 t = λ P p. p

@@ -1,5921 +1,5198 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A stuck eliminator is DISPLAYED as the call of the function that it was compiled from (`elab/shown_calls.rs`): what a goal and a refusal then
-//! read, where no call is shown, and that nothing but the text moves.
+//! `simp L t` and `simp L at h` (spec §4.13), end to end.
 
-use crate::session::{
-    CheckOptions, Checked, DeclReport, Fault, FaultAt, MemoryModules, Status, check_with,
-    check_with_fault,
-};
+use crate::elab::error::ElabErrorKind as EK;
+use crate::session::{CheckOptions, Checked, Status, check_file, check_file_with};
 
-const PRE: &str = "\
-data ℕ : Type 0 where
+fn with<R: Send + 'static>(src: &str, f: impl FnOnce(&Checked) -> R + Send + 'static) -> R {
+    let src = src.to_string();
+    antt_terms::with_large_stack(move |_| f(&check_file(&src, antt_terms::StackBudget::UNLIMITED)))
+}
+
+/// (status, first error kind, first error message) of declaration `n`.
+fn verdict(c: &Checked, n: &str) -> (Status, Option<EK>, String) {
+    let d = (c.decls.iter().find(|d| d.name == n)).unwrap_or_else(|| panic!("no report for {n}"));
+    let first = d.errors.first();
+    (
+        d.status,
+        first.map(|e| e.kind.clone()),
+        first.map(|e| e.message.finding()).unwrap_or_default(),
+    )
+}
+
+const PROGRAMS: &str = r#"data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
+
 infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
+
+abbrev +-zero : (n : ℕ) → n + zero ≡ n
++-zero zero = refl
++-zero (suc n) = ap suc (+-zero n)
+
+abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
++-suc zero k = refl
++-suc (suc n) k = ap suc (+-suc n k)
+
+-- one lemma, one place
+abbrev s1 : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+s1 f k = simp +-zero refl
+
+-- two differing instances in one round
+abbrev s2 : (f : ℕ → ℕ → ℕ) (a b : ℕ) → f (a + zero) (b + zero) ≡ f a b
+s2 f a b = simp +-zero refl
+
+-- two lemmas, several rounds, whatever the order listed
+abbrev s3 : (f : ℕ → ℕ) (k n : ℕ) → f (k + suc (n + zero)) ≡ f (suc (k + n))
+s3 f k n = simp (+-suc, +-zero) refl
+
+abbrev s4 : (f : ℕ → ℕ) (k : ℕ) → f (k + suc (suc (suc zero))) ≡ f (suc (suc (suc k)))
+s4 f k = simp (+-zero, +-suc) refl
+
+-- under a binder: the instance names the bound variable
+abbrev s5 : (F : (ℕ → ℕ) → ℕ) → F (λ n. n + zero) ≡ F (λ n. n)
+s5 F = simp +-zero refl
+
+abbrev s6 : (P : (ℕ → ℕ) → Type 0) → P (λ n. n) → P (λ n. n + zero)
+s6 P h = simp +-zero h
+
+abbrev s7 : (Q : ℕ → Type 0) → ((n : ℕ) → Q n) → (n : ℕ) → Q (n + zero)
+s7 Q h = simp +-zero h
+
+-- a hypothesis
+abbrev s8 : (P : ℕ → Type 0) (k : ℕ) → P (k + suc zero) → P (suc k)
+s8 P k h = simp (+-zero, +-suc) at h
+
+-- the other way
+abbrev s9 : (f : ℕ → ℕ) (k n : ℕ) → f (suc (k + n)) ≡ f (k + suc n)
+s9 f k n = simp (← +-suc) refl
+
+-- a local equation
+abbrev s10 : (f : ℕ → ℕ) (a b : ℕ) → a ≡ b → f a ≡ f b
+s10 f a b e = simp e refl
+
+abbrev s11 : (g : ℕ → ℕ) (f : ℕ → ℕ) (e : (x : ℕ) → g x ≡ x) (a : ℕ) → f (g (g a)) ≡ f a
+s11 g f e a = simp e refl
+
+-- a polymorphic lemma
+abbrev id' {ℓ} : {A : Type ℓ} → A → A
+id' x = x
+
+abbrev wrap {ℓ} : {A : Type ℓ} → A → A
+wrap x = id' x
+
+data Box {ℓ} (A : Type ℓ) : Type ℓ where
+  box : A → Box A
+
+abbrev unbox {ℓ} : {A : Type ℓ} → Box A → A
+unbox (box a) = a
+
+abbrev rebox {ℓ} : {A : Type ℓ} (b : Box A) → box (unbox b) ≡ b
+rebox (box a) = refl
+
+abbrev s12 : (f : Box ℕ → ℕ) (b : Box ℕ) → f (box (unbox b)) ≡ f b
+s12 f b = simp rebox refl
+
+-- a law record
+record IsComm (A : Type 0) (op : A → A → A) : Type 0 where
+  unit : A
+  unit-l : (a : A) → op unit a ≡ a
+
+abbrev op-unit : (A : Type 0) (op : A → A → A) (L : IsComm A op) (a : A) → op L.unit a ≡ a
+op-unit A op L a = L.unit-l a
+
+abbrev s13 : (A : Type 0) (op : A → A → A) (L : IsComm A op) (f : A → A) (x : A) → f (op L.unit (op L.unit x)) ≡ f x
+s13 A op L f x = simp (op-unit, L) refl
+
+-- a side condition from the list
+abbrev cond : (n : ℕ) → n ≡ zero → n + n ≡ zero
+cond n h = rw h refl
+
+abbrev s14 : (f g : ℕ → ℕ) (Pos : ℕ → Type 0) (e : (n : ℕ) → Pos n → g n ≡ n) (k : ℕ) → Pos k → f (g k) ≡ f k
+s14 f g Pos e k p = simp (e, p) refl
+
+-- nothing applies; and a loop
+abbrev +-comm : (m n : ℕ) → m + n ≡ n + m
++-comm zero n = rw +-zero refl
++-comm (suc k) n = rw (+-suc, +-comm k n) refl
+
+abbrev bad1 : (f : ℕ → ℕ) (k : ℕ) → f k ≡ f k
+bad1 f k = simp +-zero refl
+
+-- commutativity is applied only where it makes the term smaller, so it ends, and both sides meet
+abbrev s15 : (f : ℕ → ℕ) (a b : ℕ) → f (a + b) ≡ f (b + a)
+s15 f a b = simp +-comm refl
+
+abbrev +-assoc : (a b c : ℕ) → (a + b) + c ≡ a + (b + c)
++-assoc zero b c = refl
++-assoc (suc a) b c = ap suc (+-assoc a b c)
+
+abbrev +-left-comm : (a b c : ℕ) → a + (b + c) ≡ b + (a + c)
++-left-comm a b c = rw (← +-assoc, +-comm a b, +-assoc) refl
+
+abbrev s16 : (f : ℕ → ℕ) (a b c : ℕ) → f ((c + a) + b) ≡ f (b + (a + c))
+s16 f a b c = simp (+-assoc, +-comm, +-left-comm) refl
+
+-- a side condition that holds by computation, and one that simp proves by the same rules
+abbrev s17 : (f g : ℕ → ℕ) (e : (n : ℕ) → zero + n ≡ n → g n ≡ n) (k : ℕ) → f (g k) ≡ f k
+s17 f g e k = simp e refl
+
+abbrev s18 : (f g : ℕ → ℕ) (e : (n : ℕ) → n + zero ≡ n → g n ≡ n) (k : ℕ) → f (g k) ≡ f k
+s18 f g e k = simp (e, +-zero) refl
+
+-- an equation that unfolds a definition is applied once, and not again to what it has left
+abbrev dbl : ℕ → ℕ
+dbl n = n + n
+
+abbrev dbl-def : (n : ℕ) → dbl n ≡ n + n
+dbl-def n = refl
+
+abbrev s19 : (P : ℕ → Type 0) (k : ℕ) → P (k + k) → P (dbl k)
+s19 P k h = simp dbl-def h
+
+abbrev bad2 : (f : ℕ → ℕ) (k : ℕ) → f k ≡ f (k + zero)
+bad2 f k = simp (← +-zero) refl
+
+-- `v`'s type depends on the first `n + zero`, so that place is left alone, and the other is rewritten
+abbrev s20 : (W : ℕ → Type 0) (P : (m : ℕ) → W m → ℕ → Type 0) (n : ℕ) (v : W (n + zero)) → P (n + zero) v n → P (n + zero) v (n + zero)
+s20 W P n v h = simp +-zero h
+
+-- two places that depend on one another are rewritten together
+abbrev s21 : (W : ℕ → Type 0) (g : (m : ℕ) → W m) (Q : (m : ℕ) → W m → Type 0) (n : ℕ) → Q n (g n) → Q (n + zero) (g (n + zero))
+s21 W g Q n h = simp +-zero h
+
+-- five summands are sorted, in many rounds
+abbrev s22 : (f : ℕ → ℕ) (a b c d e : ℕ) → f ((((e + d) + c) + b) + a) ≡ f (a + (b + (c + (d + e))))
+s22 f a b c d e = simp (+-assoc, +-comm, +-left-comm) refl
+
+-- a law lemma at its own level: the listed record shows the level
+record IsUnit {ℓ} (A : Type ℓ) (op : A → A → A) : Type ℓ where
+  unit : A
+  unit-l : (a : A) → op unit a ≡ a
+
+abbrev op-unit' {ℓ} : (A : Type ℓ) (op : A → A → A) (L : IsUnit A op) (a : A) → op L.unit a ≡ a
+op-unit' A op L a = L.unit-l a
+
+abbrev s23 : (A : Type 0) (op : A → A → A) (L : IsUnit A op) (f : A → A) (x : A) → f (op L.unit x) ≡ f x
+s23 A op L f x = simp (op-unit', L) refl
+
+-- a `where`-bound function is named in the list as in `rw`'s
+abbrev s24 : (f : ℕ → ℕ) (k : ℕ) → ℕ
+s24 f k = let h : f (go k) ≡ f k = simp (+-zero, go) refl in zero
+  where
+    go : ℕ → ℕ
+    go n = n + zero
+
+-- a place that is left alone does not keep the position around it from being rewritten, whatever the order listed
+abbrev s25 : (W : ℕ → Type 0) (h : (m : ℕ) → W m → ℕ) (hz : (m : ℕ) (w : W m) → h m w ≡ zero) (n : ℕ) (v : W (n + zero)) → h (n + zero) v ≡ zero
+s25 W h hz n v = simp (+-zero, hz) refl
+
+abbrev s26 : (W : ℕ → Type 0) (h : (m : ℕ) → W m → ℕ) (hz : (m : ℕ) (w : W m) → h m w ≡ zero) (n : ℕ) (v : W (n + zero)) → h (n + zero) v ≡ zero
+s26 W h hz n v = simp (hz, +-zero) refl
+
+-- two places that go together, beside one that must be left alone
+abbrev s27 : (W : ℕ → Type 0) (g : (m : ℕ) → W m) (Q : (m : ℕ) → W m → Type 0) (P : (m : ℕ) → W m → Type 0) (n : ℕ) (v : W (n + zero)) → (P (n + zero) v → Q n (g n)) → P (n + zero) v → Q (n + zero) (g (n + zero))
+s27 W g Q P n v h = simp +-zero h
+
+-- the order tells fields and constructors apart
+record Pair : Type 0 where
+  fst : ℕ
+  snd : ℕ
+
+abbrev s28 : (f : ℕ → ℕ) (p : Pair) → f (p.fst + p.snd) ≡ f (p.snd + p.fst)
+s28 f p = simp +-comm refl
+
+data D : Type 0 where
+  d1 : ℕ → D
+  d2 : ℕ → D
+
+abbrev s29 : (op : D → D → D) (comm : (x y : D) → op x y ≡ op y x) (f : D → ℕ) (a : ℕ) → f (op (d1 a) (d2 a)) ≡ f (op (d2 a) (d1 a))
+s29 op comm f a = simp comm refl
+
+abbrev s30 : (f : ℕ → ℕ) (p : Pair) (c : ℕ) → f ((p.fst + c) + p.snd) ≡ f (p.snd + (c + p.fst))
+s30 f p c = simp (+-assoc, +-comm, +-left-comm) refl
+
+-- `+-suc` is applied only on the way to no proof of `e`'s side condition, so it counts as never applied
+abbrev s31 : (f g : ℕ → ℕ) (e : (n : ℕ) → n + suc zero ≡ suc zero → g n ≡ n) (k : ℕ) → f (g k) ≡ f (g (k + zero))
+s31 f g e k = simp (e, +-suc, +-zero) refl
+
+-- one value that stands at two places, of which one must be left alone: first the first, then the second
+abbrev D1 : (W : ℕ → Type 0) (P : (m : ℕ) → W m → ℕ → Type 0) (x : ℕ) → W x → Type 0
+D1 W P x v = P x v x
+
+abbrev s32 : (W : ℕ → Type 0) (P : (m : ℕ) → W m → ℕ → Type 0) (n : ℕ) (v : W (n + zero)) → P (n + zero) v n → D1 W P (n + zero) v
+s32 W P n v h = simp +-zero h
+
+abbrev D2 : (W : ℕ → Type 0) (Q : ℕ → (m : ℕ) → W m → Type 0) (x : ℕ) → W x → Type 0
+D2 W Q x v = Q x x v
+
+abbrev s33 : (W : ℕ → Type 0) (Q : ℕ → (m : ℕ) → W m → Type 0) (n : ℕ) (v : W (n + zero)) → Q n (n + zero) v → D2 W Q (n + zero) v
+s33 W Q n v h = simp +-zero h
+
+-- two places whose ways read alike in words (two implicits named `n`) are two places
+abbrev pk : (W Q : ℕ → Type 0) (s : ℕ) {n : ℕ} → W n → {n : ℕ} → Q n → Type 0
+pk W Q zero v q = W zero
+pk W Q (suc s) v q = W zero
+
+abbrev s34 : (W Q : ℕ → Type 0) (g : (m : ℕ) → Q m) (F : Type 0 → Type 0) (s a b : ℕ) (v : W (a + zero)) (h : F (pk W Q s {n = a + zero} v {n = b} (g b))) → F (pk W Q s {n = a + zero} v {n = b + zero} (g (b + zero)))
+s34 W Q g F s a b v h = simp +-zero h
+
+-- a path between functions: the λs are the path's ends
+abbrev s36 : (k : ℕ) → ◌≡◌ {A = ℕ → ℕ} (λ n. n + zero) (λ n. n)
+s36 k = simp +-zero refl
+
+-- the order tells level arguments apart
+abbrev cst {ℓ} : ℕ → ℕ
+cst zero = zero
+cst (suc n) = zero
+
+abbrev s35 : (f : ℕ → ℕ) (a : ℕ) → f (cst {0} a + cst {1} a) ≡ f (cst {1} a + cst {0} a)
+s35 f a = simp +-comm refl
+
+-- a hypothesis of function type fills a side condition, though its own type ends in a path
+abbrev s37 : (f g : ℕ → ℕ) (e : ((a b : ℕ) → f a ≡ f b → a ≡ b) → (n : ℕ) → g n ≡ n) (hf : (a b : ℕ) → f a ≡ f b → a ≡ b) (k : ℕ) → f (g k) ≡ f k
+s37 f g e hf k = simp (e, hf) refl
+
+-- and so does a function whose type ends in no path
+abbrev s38 : (f g : ℕ → ℕ) (e : (d : ℕ → ℕ → ℕ) (n : ℕ) → g n ≡ n) (d : ℕ → ℕ → ℕ) (k : ℕ) → f (g k) ≡ f k
+s38 f g e d k = simp (e, d) refl
+
+-- an entry that is no equation and fills nothing is told
+abbrev s39 : (f : ℕ → ℕ) (d : ℕ → ℕ → ℕ) (x : (n : ℕ) → n ≡ f n) (k : ℕ) → f (k + zero) ≡ f k
+s39 f d x k = simp (+-zero, d, x) refl
+
+-- a λ and a variable are not taken for one another: the equation is no permutation, and is applied
+abbrev s40 : (F : (ℕ → ℕ) → ℕ → ℕ) (h : ℕ → ℕ) (e : (n : ℕ) → F h n ≡ F (λ x. zero) n) (k : ℕ) → F h k ≡ F (λ x. zero) k
+s40 F h e k = simp e refl
+
+-- a lemma's bare name fills a side condition too, if it has no level of its own to be found
+abbrev suc-inj : (a b : ℕ) → suc a ≡ suc b → a ≡ b
+suc-inj a b p = λ i. pred (p i)
+  where
+    pred : ℕ → ℕ
+    pred zero = zero
+    pred (suc n) = n
+
+abbrev s41 : (f g : ℕ → ℕ) (e : ((a b : ℕ) → suc a ≡ suc b → a ≡ b) → (n : ℕ) → g n ≡ n) (k : ℕ) → f (g k) ≡ f k
+s41 f g e k = simp (e, suc-inj) refl
+
+-- a given that was tried for an instance that is not put has filled nothing
+abbrev s42 : (f g : ℕ → ℕ) (d : ℕ → ℕ → ℕ) (e : (c : ℕ → ℕ → ℕ) (p : zero ≡ suc zero) (n : ℕ) → g n ≡ n) (k : ℕ) → f (g k + zero) ≡ f (g k)
+s42 f g d e k = simp (+-zero, e, d) refl
+
+-- nor has one that filled an argument only on the way to no proof of a side condition
+abbrev s43 : (f h g : ℕ → ℕ) (D : Type 0) (d : D) (eg : D → g zero ≡ suc zero) (e : g zero ≡ zero → (n : ℕ) → h n ≡ n) (k : ℕ) → f (h k + zero) ≡ f (h k)
+s43 f h g D d eg e k = simp (e, eg, +-zero, d) refl
+
+-- nor one that filled an argument in the proof of a side condition of an instance that is then not put
+abbrev s44 : (f h g : ℕ → ℕ) (D Q0 : Type 0) (d : D) (eg : D → g zero ≡ zero) (e : g zero ≡ zero → Q0 → (n : ℕ) → h n ≡ n) (k : ℕ) → f (h k + zero) ≡ f (h k)
+s44 f h g D Q0 d eg e k = simp (e, eg, +-zero, d) refl
+
+-- under the face `i = 0`, which the walk enters, the side `p i` is `a`: the place `a` there is an instance, and so is `p i`
+abbrev s45 : (a c : ℕ) (p : a ≡ c) (G : (i : 𝕀) → ([ i = 0 ] → ℕ) → ℕ) (i : 𝕀) (h : p i ≡ c) → G i ([ i = 0 ↦ a ]) ≡ G i ([ i = 0 ↦ c ])
+s45 a c p G i h = simp h refl
+
+abbrev s46 : (a c : ℕ) (p : a ≡ c) (G : (i : 𝕀) → ([ i = 0 ] → ℕ) → ℕ) (i : 𝕀) (h : p i ≡ c) → G i ([ i = 0 ↦ p i ]) ≡ G i ([ i = 0 ↦ c ])
+s46 a c p G i h = simp h refl
+
+-- the same with an equation applied to the dimension; in the tubes of an `hcom`; and under a cofibration variable, where a
+-- variable of a subtype is what the subtype says
+abbrev s47 : (A : Type 0) (x y c : A) (p : x ≡ y) (e : (i : 𝕀) → p i ≡ c) (i : 𝕀) (P' : ([ i = 0 ] → A) → Type 0) → P' ([ i = 0 ↦ c ]) → P' ([ i = 0 ↦ x ])
+s47 A x y c p e i P' t = simp (e i) t
+
+abbrev s48 : (y y' : ℕ) (p : y ≡ y') (g : ℕ → ℕ) (Q : ℕ → Type 0) (d : ℕ) → ((i : 𝕀) → p i ≡ d) → ((i : 𝕀) → Q (hcom 0 1 (g d) [ i = 0 ↦ j. g d | i = 1 ↦ j. g d ])) → (i : 𝕀) → Q (hcom 0 1 (g (p i)) [ i = 0 ↦ j. g y | i = 1 ↦ j. g y' ])
+s48 y y' p g Q d e t = λ i. simp (e i) (t i)
+
+abbrev s49 : (φ : 𝔽) (A : Type 0) (u : [ φ ] → A) (s : A [ φ ↦ u ]) (c : A) (P' : ([ φ ] → A) → Type 0) → ◌≡◌ {A = A} s c → P' ([ φ ↦ c ]) → P' u
+s49 φ A u s c P' e t = simp e t
+
+-- a side condition met under the face: the nested round proves `k d ≡ x` only if it finds `q i`'s side `p i` as `x` there
+abbrev s50 : (x y c d : ℕ) (p : x ≡ y) (q : (i : 𝕀) → p i ≡ c) (k g : ℕ → ℕ) (e : (n : ℕ) → k n ≡ x → g n ≡ n) (kd : k d ≡ c) (i : 𝕀) (P' : ([ i = 0 ] → ℕ) → Type 0) → P' ([ i = 0 ↦ d ]) → P' ([ i = 0 ↦ g d ])
+s50 x y c d p q k g e kd i P' t = simp (e, q i, kd) t
+
+-- a side condition whose path's TYPE mentions `x`: in the nested round the `x` of `F x` stands under no face of that round's
+-- walk, only under the outer `i = 0`, where `q i`'s side `p i` is `x`
+abbrev s51 : (x y c d : ℕ) (p : x ≡ y) (q : (i : 𝕀) → p i ≡ c) (F : ℕ → Type 0) (g h : (n : ℕ) → F n) (gh : ◌≡◌ {A = F c} (g c) (h c)) (k : ℕ → ℕ) (e : (n : ℕ) → ◌≡◌ {A = F x} (g x) (h x) → k n ≡ n) (i : 𝕀) (P' : ([ i = 0 ] → ℕ) → Type 0) → P' ([ i = 0 ↦ d ]) → P' ([ i = 0 ↦ k d ])
+s51 x y c d p q F g h gh k e i P' t = simp (e, q i, gh) t
+
+-- a pretype; a path over a line of types that varies
+abbrev bad4 : (P : ℕ → Type 0) (k : ℕ) (h : (φ : 𝔽) → P (k + zero)) → (φ : 𝔽) → P k
+bad4 P k h = simp +-zero at h
+
+abbrev bad5 : (B : 𝕀 → Type 0) (x : B 0) (y : B 1) (p : (i : 𝕀) → B i [ i = 0 ↦ x | i = 1 ↦ y ]) (g : B 0 → ℕ) (h : ℕ → ℕ) → h (g x) ≡ h (g x)
+bad5 B x y p g h = simp p refl
+
+-- the same of a top-level lemma, whose line of types is its own argument
+abbrev over : (B : 𝕀 → Type 0) (x : B 0) → (i : 𝕀) → B i [ i = 0 ↦ x | i = 1 ↦ coe 0 1 (j. B j) x ]
+over B x = λ i. coe 0 i (j. B j) x
+
+abbrev bad9 : (h : ℕ → ℕ) (k : ℕ) → h k ≡ h k
+bad9 h k = simp over refl
+
+-- a goal that is not yet determined
+abbrev bad8 : (f : ℕ → ℕ) (k : ℕ) → ℕ
+bad8 f k = let x : f (k + zero) ≡ _ = simp +-zero refl in zero
+
+-- an equation that looks fitting and cannot be applied: a side condition that nothing proves; a level that nothing shows
+abbrev bad6 : (f g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (a : ℕ) → f (g a) ≡ f a
+bad6 f g h e a = simp e refl
+
+abbrev phantom {ℓ} : (n : ℕ) → n + zero ≡ n
+phantom n = +-zero n
+
+abbrev bad7 : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+bad7 f k = simp phantom refl
+
+-- no place but one that must be left alone
+abbrev bad3 : (W : ℕ → Type 0) (P : (m : ℕ) → W m → Type 0) (n : ℕ) (v : W (n + zero)) → P (n + zero) v → P (n + zero) v
+bad3 W P n v h = simp +-zero h
+"#;
+
+/// One file of small programs, each headed by what it shows: one place, several instances in a round, several
+/// rounds, instances that name a bound variable, a hypothesis, `←`, local equations, a lemma at its own level, a
+/// law record, a side condition from the list, commutativity, which ends because it is applied only where the
+/// term grows smaller, side conditions that hold by computation or that `simp` proves by the same rules, an
+/// equation that unfolds a definition, which is applied once and not again to what it has left, places on which
+/// the type of something beside them depends, a law lemma at its own level, a `where`-bound function named in the
+/// list, and summands that differ in a field or a constructor.
+#[test]
+fn the_small_programs_are_admitted() {
+    with(PROGRAMS, |c| {
+        for n in 1..=51 {
+            let name = format!("s{n}");
+            let (s, k, m) = verdict(c, &name);
+            assert_eq!(s, Status::Admitted, "{name}: {k:?} {m}");
+        }
+    });
+}
+
+/// No instance anywhere is a refusal, and so is a side that is a bare variable.
+#[test]
+fn what_cannot_be_applied_is_refused() {
+    with(PROGRAMS, |c| {
+        let (s, k, m) = verdict(c, "bad1");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+            "{m}"
+        );
+        let (s, k, m) = verdict(c, "bad2");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteUndetermined)),
+            "{m}"
+        );
+        assert!(
+            m.contains("is a bare variable, which everything fits"),
+            "{m}"
+        );
+        let (s, k, m) = verdict(c, "bad4");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteIntoPretype)),
+            "{m}"
+        );
+        let (s, k, m) = verdict(c, "bad5");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNeedsPath)),
+            "{m}"
+        );
+        assert!(m.contains("a path over a line of types that varies"), "{m}");
+        let (s, k, m) = verdict(c, "bad9");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNeedsPath)),
+            "{m}"
+        );
+        assert!(m.contains("a path over a line of types that varies"), "{m}");
+        let (s, k, m) = verdict(c, "bad8");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteUndetermined)),
+            "{m}"
+        );
+    });
+}
+
+/// Where an equation looks fitting and cannot be applied, the refusal says why, and does not say "no instance".
+#[test]
+fn an_equation_that_fits_and_cannot_be_applied_is_told_with_its_reason() {
+    with(PROGRAMS, |c| {
+        for (name, said) in [
+            (
+                "bad6",
+                "a part looks like an instance of `e`, but the match does not settle one of its arguments",
+            ),
+            (
+                "bad7",
+                "shows one of its level parameters: write its level arguments",
+            ),
+        ] {
+            let (s, k, m) = verdict(c, name);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+                "{name}: {m}"
+            );
+            assert!(
+                m.contains(said) && !m.contains("found no instance"),
+                "{name}: {m}"
+            );
+        }
+    });
+}
+
+/// The note on equations that were never applied names one that was applied only in a side condition's rounds that
+/// came to no proof.
+#[test]
+fn what_was_applied_on_the_way_to_no_proof_counts_as_never_applied() {
+    with(PROGRAMS, |c| {
+        let d = (c.decls.iter().find(|d| d.name == "s31")).expect("declared");
+        assert!(
+            (d.notes.iter()).any(|(_, m)| m.contains("never applied")
+                && m.contains("`+-suc`")
+                && m.contains("`e`")),
+            "{:?}",
+            d.notes
+        );
+    });
+}
+
+/// A place that cannot be rewritten alone, because the type of something beside it depends on it, is left as it
+/// stands and told in a note; the other places are rewritten. Where there is no other place the form is refused.
+#[test]
+fn a_place_that_the_kernel_refuses_is_left_alone_and_told() {
+    with(PROGRAMS, |c| {
+        let d = (c.decls.iter().find(|d| d.name == "s20")).expect("declared");
+        assert!(
+            d.notes.iter().any(|(_, m)| m.contains(
+                "`simp` left alone at least one place where it could have applied `+-zero`: the kernel refuses the goal rewritten there"
+            )),
+            "{:?}",
+            d.notes
+        );
+        let d = (c.decls.iter().find(|d| d.name == "s21")).expect("declared");
+        assert!(
+            !d.notes.iter().any(|(_, m)| m.contains("left alone")),
+            "{:?}",
+            d.notes
+        );
+        let (s, k, m) = verdict(c, "bad3");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteMotiveIllTyped)),
+            "{m}"
+        );
+        assert!(
+            m.contains(
+                "`simp` could apply `+-zero` in the goal only where the kernel refuses what is rewritten"
+            ),
+            "{m}"
+        );
+        // the kernel's reason stands before the line of types, which can be long: a long message is cut at its end
+        let opening = ". The line of types that the kernel refused, beneath `(i : 𝕀)`: `";
+        let (before, line) = m.split_once(opening).unwrap_or_else(|| panic!("{m}"));
+        let reason = before.split_once("depends on the place): ").map(|(_, r)| r);
+        assert!(
+            reason.is_some_and(|r| !r.is_empty()) && line.ends_with('`'),
+            "{m}"
+        );
+    });
+}
+
+/// A step limit that stops a declaration inside `simp`'s rounds says so, with the list and the ways round.
+#[test]
+fn a_step_limit_inside_the_rounds_names_the_form_and_its_list() {
+    let checked = |max_steps: Option<u64>| {
+        antt_terms::with_large_stack(move |_| {
+            let limits = antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED);
+            check_file_with(
+                PROGRAMS,
+                CheckOptions::under(max_steps.map_or(limits, |n| limits.with_max_steps(n))),
+            )
+        })
+    };
+    let whole = (checked(None).decls.iter())
+        .find(|d| d.name == "s22")
+        .expect("declared")
+        .steps
+        .elaboration;
+    // (from half of its steps on: under less, what it depends on is not admitted either)
+    let refusals: Vec<String> = (4..8)
+        .flat_map(|j| {
+            let c = checked(Some(whole * j / 8));
+            (c.decls.iter())
+                .filter(|d| d.name == "s22")
+                .flat_map(|d| d.errors.iter().map(|e| e.message.finding()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        refusals.iter().any(|m| {
+            m.contains("it stopped while deciding where the equations of `simp`'s list `(+-assoc, +-comm, +-left-comm)` apply in the goal")
+                && m.contains("take out of the list what the proof does not need")
+        }),
+        "{whole}: {refusals:?}"
+    );
+}
+
+/// Rounds that are seen, or taken, not to come to rest are refused early, and the refusal names the equations; forms that only
+/// look so are left to run (spec §4.13, "What goes on for ever"). What each declaration is for stands beside it.
+#[test]
+fn rounds_that_are_seen_never_to_end_are_refused_at_once() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let peeled = format!("hd ({}S{})", "tl (".repeat(20), ")".repeat(20));
+    let src = format!(
+        "{prelude}
+-- REFUSED: `e` puts back the very term that it has rewritten, round after round
+abbrev ever1 : (g f : ℕ → ℕ) (e : (x : ℕ) → g x ≡ g (g x)) (a : ℕ) → f (g a) ≡ f (g a)
+ever1 g f e a = simp e refl
+
+-- REFUSED: two equations undo one another, so a round begins with the goal that an earlier one began with
+abbrev ever2 : (f : ℕ → ℕ) (a b : ℕ) (p : a ≡ b) (q : b ≡ a) → f a ≡ f a
+ever2 f a b p q = simp (p, q) refl
+
+data T : Type 0 where
+  s : ℕ → T
+  t0 : T
+
+-- REFUSED: three do, at different places
+abbrev ring : (Q : T → Type 0) (b c : ℕ) (p : t0 ≡ s b) (q : b ≡ c) (r : s c ≡ t0) → Q t0 → Q t0
+ring Q b c p q r t = simp (p, q, r) t
+
+data T9 : Type 0 where
+  c0 c1 c2 c3 c4 c5 c6 c7 c8 : T9
+
+-- REFUSED: the longest ring that is seen
+abbrev r8 : (Q : T9 → Type 0) (e0 : c0 ≡ c1) (e1 : c1 ≡ c2) (e2 : c2 ≡ c3) (e3 : c3 ≡ c4) (e4 : c4 ≡ c5) (e5 : c5 ≡ c6) (e6 : c6 ≡ c7) (e7 : c7 ≡ c0) → Q c0
+r8 Q e0 e1 e2 e3 e4 e5 e6 e7 = simp (e0, e1, e2, e3, e4, e5, e6, e7) ?
+
+-- THE LIMIT: a longer one
+abbrev r9 : (Q : T9 → Type 0) (e0 : c0 ≡ c1) (e1 : c1 ≡ c2) (e2 : c2 ≡ c3) (e3 : c3 ≡ c4) (e4 : c4 ≡ c5) (e5 : c5 ≡ c6) (e6 : c6 ≡ c7) (e7 : c7 ≡ c8) (e8 : c8 ≡ c0) → Q c0
+r9 Q e0 e1 e2 e3 e4 e5 e6 e7 e8 = simp (e0, e1, e2, e3, e4, e5, e6, e7, e8) ?
+
+-- ADMITTED, with a note: as `ever1`, in the rounds of `e`'s side condition, which is then not proved; `e` is not applied
+abbrev ever3 : (f : ℕ → ℕ → ℕ) (g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ n → g n ≡ n) (loop : (n : ℕ) → h n ≡ h (h n)) (k : ℕ) → f (g k) (k + zero) ≡ f (g k) k
+ever3 f g h e loop k = simp (e, loop, +-zero) refl
+
+-- REFUSED for `outer`, and the note about `e`'s side condition is made all the same
+abbrev ever6 : (f : ℕ → ℕ → ℕ) (g h w : ℕ → ℕ) (e : (n : ℕ) → h n ≡ n → g n ≡ n) (loop : (n : ℕ) → h n ≡ h (h n)) (outer : (n : ℕ) → w n ≡ w (w n)) (k : ℕ) → f (g k) (w k) ≡ f (g k) (w k)
+ever6 f g h w e loop outer k = simp (e, loop, outer) refl
+
+infixr 5 ◌∷◌
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
+
+abbrev hd : List ℕ → ℕ
+hd [] = zero
+hd (x ∷ xs) = x
+
+abbrev tl : List ℕ → List ℕ
+tl [] = []
+tl (x ∷ xs) = xs
+
+-- COMES TO REST: each `tl` around the place uses up a layer that `e` puts
+abbrev peel : (Q : ℕ → Type 0) (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → Q ({peeled})
+peel Q a S e = simp e ?
+
+-- COMES TO REST: the same in both ends of a path goal, which stand under faces
+abbrev peel-in-a-path : (f : ℕ → ℕ) (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → f (hd (tl (tl (tl S)))) ≡ f a
+peel-in-a-path f a S e = simp e refl
+
+abbrev appn : (ℕ → ℕ) → ℕ → ℕ
+appn f x = f x
+
+abbrev pz : ℕ → ℕ
+pz zero = zero
+pz (suc n) = n
+
+abbrev Kn : ℕ → ℕ
+Kn m = pz zero
+
+abbrev two-off : ℕ → ℕ
+two-off zero = zero
+two-off (suc zero) = zero
+two-off (suc (suc k)) = Kn k
+
+-- COMES TO REST: `appn` only stands for `f x`, but what that is turns on `f`, which here computes on what `e` puts
+abbrev handed : (Q : ℕ → Type 0) (n : ℕ) (e : n ≡ suc n) → Q (appn two-off n)
+handed Q n e = simp e ?
+
+data U : Type 0 where
+  g2 : ℕ → ℕ → U
+  h3 : (ℕ → ℕ → ℕ → U) → U
+
+data C : ℕ → Type 0 where
+  cz : C zero
+
+-- COMES TO REST: the second round's term is written as the first's, but under binders of what was put, so it names other
+-- variables; a given proves the side condition for these two and for no third
+abbrev deeper : (R : U → Type 0) (lem : (y w : ℕ) → C w → g2 y w ≡ h3 (λ z1 z2 z3. g2 z1 y)) (a : ℕ) (d : ℕ) (ha : C a) (b : ℕ) (hb : C b) → R (g2 b a)
+deeper R lem a d ha b hb = simp (lem, ha, hb) ?
+
+-- COMES TO REST: only the matcher's second reading applies `e`, so between two rounds that do, a round tries `f` around the place
+abbrev between : (Q : ℕ → Type 0) (g : (ℕ → ℕ) → ℕ) (h : ℕ → ℕ) (a : ℕ) (e : (c : ℕ) → g (λ x. x + c) ≡ h (g (λ x. x + c))) (f : (y : ℕ) → h (h y) ≡ zero) → Q (g (λ x. x + a))
+between Q g h a e f = simp (e, f) ?
+
+shut-f : ℕ → ℕ
+shut-f n = n
+
+shut-g : ℕ → ℕ
+shut-g zero = zero
+shut-g (suc n) = n
+
+-- REFUSED: as `ever1`, at and under calls of definitions that do not unfold here, which are stuck whatever their arguments are
+abbrev ever5 : (e : (x : ℕ) → shut-g x ≡ shut-g (shut-g x)) (a : ℕ) → shut-f (shut-g a) ≡ shut-f (shut-g a)
+ever5 e a = simp e refl
+
+-- REFUSED: as `ever1`, in a list that has an equation in the other direction too
+abbrev two-ways : (Q : List ℕ → Type 0) (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) (u : a ≡ zero) → Q S
+two-ways Q a S e u = simp (e, ← u) ?
+"
+    );
+    let c = antt_terms::with_large_stack(move |_| {
+        check_file_with(
+            &src,
+            CheckOptions::under(
+                antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED)
+                    .with_max_steps(100_000),
+            ),
+        )
+    });
+    for (name, says) in [
+        (
+            "ever1",
+            "`e` has rewritten a term to one that contains that same term",
+        ),
+        (
+            "ever5",
+            "`e` has rewritten a term to one that contains that same term",
+        ),
+        (
+            "ever6",
+            "`outer` has rewritten a term to one that contains that same term",
+        ),
+        (
+            "two-ways",
+            "`e` has rewritten a term to one that contains that same term",
+        ),
+        ("ever2", "`p`, `q` undo one another"),
+        ("ring", "`p`, `q`, `r` undo one another"),
+        ("r8", "`e7` undo one another"),
+    ] {
+        let (s, k, m) = verdict(&c, name);
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteUndetermined)),
+            "{name}: {m}"
+        );
+        assert!(m.contains(says) && m.contains("for ever"), "{name}: {m}");
+    }
+    let (s, _, m) = verdict(&c, "ever3");
+    assert_eq!(s, Status::Admitted, "{m}");
+    let d = (c.decls.iter().find(|d| d.name == "ever3")).expect("reported");
+    assert!(
+        (d.notes.iter()).any(|(_, m)| m.contains("never applied `e`, `loop`"))
+            && (d.notes.iter()).any(|(_, m)| m.contains("did not apply `e` at one place")
+                && m.contains("`loop` has rewritten a term to one that contains that same term")),
+        "{:?}",
+        d.notes
+    );
+    let d = (c.decls.iter().find(|d| d.name == "ever6")).expect("reported");
+    assert!(
+        (d.notes.iter()).any(|(_, m)| m.contains("did not apply `e` at one place")),
+        "{:?}",
+        d.notes
+    );
+    let (s, _, m) = verdict(&c, "peel-in-a-path");
+    assert_eq!(s, Status::Admitted, "{m}");
+    for (name, left) in [
+        ("peel", Some("Q (hd (a ∷ S))")),
+        ("handed", None),
+        ("deeper", None),
+        ("between", Some("Q 0")),
+    ] {
+        let d = (c.decls.iter().find(|d| d.name == name)).expect("reported");
+        assert!(d.errors.is_empty(), "{name}: {:?}", d.errors);
+        if let Some(left) = left {
+            assert_eq!(
+                d.goals[0].goal.as_ref().expect("a goal").glued,
+                left,
+                "{name}"
+            );
+        }
+    }
+    let (s, _, m) = verdict(&c, "r9");
+    assert_eq!(s, Status::Rejected, "{m}");
+    assert!(m.contains("stopped at the step limit"), "{m}");
+}
+
+/// The test for an equation that puts its own term back is a rule of thumb (spec §4.13, "What goes on for ever", (ii)),
+/// and this is the known kind of text that it loses. `hx` turns `x` into `f x`, round after round, in a branch of a
+/// stuck `pick`. `+-suc` meanwhile brings the guard to a value, a `suc` a round, and then the branch is thrown away. Where that takes
+/// three rounds the form is refused, though its rounds would come to rest. The refusal names `hx`, which the proof does not need.
+#[test]
+fn an_entry_that_runs_on_in_what_is_thrown_away_later_is_refused_all_the_same() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+data Bool : Type 0 where
+  tt : Bool
+  ff : Bool
+
+abbrev le : ℕ → ℕ → Bool
+le zero n = tt
+le (suc m) zero = ff
+le (suc m) (suc n) = le m n
+
+abbrev pick : Bool → ℕ → ℕ → ℕ
+pick tt x y = x
+pick ff x y = y
+
+abbrev two-rounds : (f : ℕ → ℕ) (k x : ℕ) (hx : x ≡ f x) → pick (le (suc (suc zero)) (k + suc (suc zero))) k x ≡ k
+two-rounds f k x hx = simp (+-suc, hx) refl
+
+abbrev three-rounds : (f : ℕ → ℕ) (k x : ℕ) (hx : x ≡ f x) → pick (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) k x ≡ k
+three-rounds f k x hx = simp (+-suc, hx) refl
+
+abbrev without-it : (f : ℕ → ℕ) (k x : ℕ) (hx : x ≡ f x) → pick (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) k x ≡ k
+without-it f k x hx = simp +-suc refl
+"
+    );
+    with(&src, |c| {
+        for n in ["two-rounds", "without-it"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        let (s, k, m) = verdict(c, "three-rounds");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteUndetermined)),
+            "{m}"
+        );
+        for says in [
+            "`hx` has rewritten a term to one that contains that same term, and then that copy too, 3 rounds in a row",
+            "by a rule of thumb, without proof",
+            "Take `hx` out of the list",
+        ] {
+            assert!(m.contains(says), "{m}");
+        }
+    });
+}
+
+/// Whether an equation is taken to go on for ever (spec §4.13, "What goes on for ever", (ii)) does not turn on how the goal is written.
+/// Each text but the last nests `e`'s term in a branch of a stuck `ite` or `keep` whose guard takes three rounds to settle. Such a text would
+/// come to rest, and the rule of thumb refuses it all the same: all of them are refused. The last,
+/// `two-rounds`, whose guard settles in two rounds, is admitted. In most of them the term also stands under `hd`, which uses up what is put
+/// there. The texts of a group differ in whether the two places hold one value, in which of them the walk meets first, or in how the
+/// goal writes the term.
+#[test]
+fn whether_an_equation_is_taken_to_go_on_for_ever_does_not_turn_on_how_the_goal_is_written() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+infixr 5 ◌∷◌
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
+
+data Bool : Type 0 where
+  tt : Bool
+  ff : Bool
+
+abbrev le : ℕ → ℕ → Bool
+le zero n = tt
+le (suc m) zero = ff
+le (suc m) (suc n) = le m n
+
+abbrev ite : Bool → List ℕ → List ℕ → List ℕ
+ite tt x y = x
+ite ff x y = y
+
+abbrev hd : List ℕ → ℕ
+hd [] = zero
+hd (x ∷ xs) = x
+
+data Two : Type 0 where
+  mk : ℕ → List ℕ → Two
+  km : List ℕ → ℕ → Two
+
+data Pr : Type 0 where
+  pr : List ℕ → List ℕ → Pr
+
+abbrev use1 : Pr → ℕ
+use1 (pr x y) = hd x
+
+abbrev snd2 : Pr → List ℕ
+snd2 (pr x y) = y
+
+abbrev keep : Bool → Pr → List ℕ
+keep tt p = []
+keep ff p = snd2 p
+
+abbrev both : ℕ → List ℕ → List ℕ
+both k x = hd x ∷ ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] x
+
+abbrev ts : (List ℕ → List ℕ) → List ℕ → List ℕ
+ts t S = t S
+
+-- a term that stands twice: two values, or one
+abbrev written-out : (t : List ℕ → List ℕ) (k a : ℕ) (S : List ℕ) (e : t S ≡ a ∷ t S) → hd (t S) ∷ ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] (t S) ≡ a ∷ []
+written-out t k a S e = simp (+-suc, e) refl
+
+abbrev by-a-let : (t : List ℕ → List ℕ) (k a : ℕ) (S : List ℕ) (e : t S ≡ a ∷ t S) → (let x : List ℕ = t S in hd x ∷ ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] x) ≡ a ∷ []
+by-a-let t k a S e = simp (+-suc, e) refl
+
+abbrev by-a-call : (t : List ℕ → List ℕ) (k a : ℕ) (S : List ℕ) (e : t S ≡ a ∷ t S) → both k (t S) ≡ a ∷ []
+by-a-call t k a S e = simp (+-suc, e) refl
+
+-- shared two deep
+abbrev written-out-2 : (t : List ℕ → List ℕ) (k a : ℕ) (S : List ℕ) (e : t S ≡ a ∷ t S) → mk (use1 (pr (t S) (t S))) (keep (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) (pr (t S) (t S))) ≡ mk a []
+written-out-2 t k a S e = simp (+-suc, e) refl
+
+abbrev by-two-lets : (t : List ℕ → List ℕ) (k a : ℕ) (S : List ℕ) (e : t S ≡ a ∷ t S) → (let x : List ℕ = t S in let y : Pr = pr x x in mk (use1 y) (keep (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) y)) ≡ mk a []
+by-two-lets t k a S e = simp (+-suc, e) refl
+
+-- the order of the walk: a constructor's arguments, and a variable's
+abbrev con-1 : (k a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → mk (hd S) (ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] S) ≡ mk a []
+con-1 k a S e = simp (+-suc, e) refl
+
+abbrev con-2 : (k a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → km (ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] S) (hd S) ≡ km [] a
+con-2 k a S e = simp (+-suc, e) refl
+
+abbrev var-1 : (f : ℕ → List ℕ → Two) (k a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → f (hd S) (ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] S) ≡ f a []
+var-1 f k a S e = simp (+-suc, e) refl
+
+abbrev var-2 : (f : List ℕ → ℕ → Two) (k a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → f (ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] S) (hd S) ≡ f [] a
+var-2 f k a S e = simp (+-suc, e) refl
+
+-- how the goal writes the term
+abbrev as-the-equation-has-it : (t : List ℕ → List ℕ) (k a : ℕ) (S : List ℕ) (e : t S ≡ a ∷ t S) → ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] (t S) ≡ []
+as-the-equation-has-it t k a S e = simp (+-suc, e) refl
+
+abbrev through-an-abbreviation : (t : List ℕ → List ℕ) (k a : ℕ) (S : List ℕ) (e : t S ≡ a ∷ t S) → ite (le (suc (suc (suc zero))) (k + suc (suc (suc zero)))) [] (ts t S) ≡ []
+through-an-abbreviation t k a S e = simp (+-suc, e) refl
+
+-- ADMITTED: the guard settles in two rounds
+abbrev two-rounds : (k a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → hd S ∷ ite (le (suc (suc zero)) (k + suc (suc zero))) [] S ≡ a ∷ []
+two-rounds k a S e = simp (+-suc, e) refl
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "written-out",
+            "by-a-let",
+            "by-a-call",
+            "written-out-2",
+            "by-two-lets",
+            "con-1",
+            "con-2",
+            "var-1",
+            "var-2",
+            "as-the-equation-has-it",
+            "through-an-abbreviation",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::RewriteUndetermined)),
+                "{n}: {m}"
+            );
+            assert!(
+                m.contains("`e` has rewritten a term to one that contains that same term"),
+                "{n}: {m}"
+            );
+        }
+        let (s, k, m) = verdict(c, "two-rounds");
+        assert_eq!(s, Status::Admitted, "{k:?} {m}");
+    });
+}
+
+/// What a stuck eliminator waits on is a place (spec §4.13, "Where it looks"). A definition by clauses that has fired
+/// leaves such an eliminator under no call, and so does a definition that the list names. What it waits on may be a variable, a
+/// call that does not unfold here, a stuck call (which is shown as a call), or another such eliminator.
+#[test]
+fn what_a_stuck_eliminator_waits_on_is_a_place() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+infixr 5 ◌∷◌
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
+
+infixr 5 ◌++◌
+abbrev ◌++◌ : List ℕ → List ℕ → List ℕ
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+abbrev ++-nil : (xs : List ℕ) → xs ++ [] ≡ xs
+++-nil [] = refl
+++-nil (x ∷ xs) = ap (λ t. x ∷ t) (++-nil xs)
+
+abbrev mapid : List ℕ → List ℕ
+mapid [] = []
+mapid (x ∷ xs) = x ∷ mapid xs
+
+length : List ℕ → ℕ
+length [] = zero
+length (x ∷ xs) = suc (length xs)
+
+abbrev sec : List ℕ → ℕ
+sec [] = zero
+sec (x ∷ []) = zero
+sec (x ∷ y ∷ xs) = y
+
+abbrev pad : ℕ → List ℕ → List ℕ
+pad zero x = x
+pad (suc n) x = zero ∷ pad n x
+
+shut : List ℕ → List ℕ
+shut xs = xs
+
+abbrev gE : ℕ → ℕ → ℕ
+gE n m = elim (n + m) [ zero ↦ zero | suc k ↦ k ]
+
+abbrev plus : (k j m : ℕ) (d : k ≡ j) → suc k + m ≡ suc (j + m)
+plus k j m d = simp d refl
+
+abbrev at-a-hypothesis : (k j m : ℕ) (d : k ≡ j) (h : suc k + m ≡ zero) → suc (j + m) ≡ zero
+at-a-hypothesis k j m d h = simp d at h
+
+abbrev append : (a : ℕ) (T U W : List ℕ) (d : T ≡ U) → (a ∷ T) ++ W ≡ a ∷ (U ++ W)
+append a T U W d = simp d refl
+
+length-2 : (a : ℕ) (T U : List ℕ) (d : T ≡ U) → length (a ∷ a ∷ T) ≡ suc (suc (length U))
+unfolding length
+length-2 a T U d = simp d refl
+
+abbrev two-rounds : (a b : ℕ) (S T U : List ℕ) (e : S ≡ a ∷ T) (d : T ≡ b ∷ U) → mapid S ≡ a ∷ b ∷ mapid U
+two-rounds a b S T U e d = simp (e, d) refl
+
+abbrev second : (a b : ℕ) (S T U : List ℕ) (e : S ≡ a ∷ T) (d : T ≡ b ∷ U) → sec S ≡ b
+second a b S T U e d = simp (e, d) refl
+
+abbrev shut-call : (a : ℕ) (T U : List ℕ) (d : shut T ≡ U) → mapid (a ∷ shut T) ≡ a ∷ mapid U
+shut-call a T U d = simp d refl
+
+abbrev counter : (k : ℕ) (x : List ℕ) → pad (k + suc (suc zero)) x ≡ zero ∷ zero ∷ pad (k + zero) x
+counter k x = simp +-suc refl
+
+abbrev stuck-call : (a : ℕ) (T : List ℕ) → mapid (a ∷ (T ++ [])) ≡ a ∷ mapid T
+stuck-call a T = simp ++-nil refl
+
+abbrev second-eliminator : (k j m n : ℕ) (d : k + m ≡ j) → (suc k + m) + n ≡ suc (j + n)
+second-eliminator k j m n d = simp d refl
+
+abbrev third-eliminator : (k j m n p : ℕ) (d : (k + m) + n ≡ j) → ((suc k + m) + n) + p ≡ suc (j + p)
+third-eliminator k j m n p d = simp d refl
+
+abbrev at-every-layer : (k m n : ℕ) → (suc (k + zero) + (m + zero)) + (n + zero) ≡ suc ((k + m) + n)
+at-every-layer k m n = simp +-zero refl
+
+abbrev named : (f : ℕ → ℕ) (a b c : ℕ) → a + b ≡ c → f (elim c [ zero ↦ zero | suc k ↦ k ]) ≡ zero → f (gE a b) ≡ zero
+named f a b c e t = simp (e, gE) t
+
+abbrev named-argument : (f : ℕ → ℕ) (a : ℕ) → f (elim a [ zero ↦ zero | suc k ↦ k ]) ≡ zero → f (gE (a + zero) zero) ≡ zero
+named-argument f a t = simp (gE, +-zero) t
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "plus",
+            "at-a-hypothesis",
+            "append",
+            "length-2",
+            "two-rounds",
+            "second",
+            "shut-call",
+            "counter",
+            "stuck-call",
+            "second-eliminator",
+            "third-eliminator",
+            "at-every-layer",
+            "named",
+            "named-argument",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+    });
+}
+
+/// The record under a projection is a place too (spec §4.13, "Where it looks"): a variable, a call whose arguments are found there, and what stands inside
+/// that call. An equation that puts its own side back there, at the same arguments, is refused by name and not at the step limit: whether the projection then computes or stays
+/// stuck, and where the field is a path that is applied. An unfolding lemma, which goes on at other arguments in each round, runs a machine to its end.
+#[test]
+fn the_record_under_a_projection_is_a_place() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+record R : Type 0 where
+  val : ℕ
+  k : ℕ
+
+data P : ℕ → Type 0 where
+  p : (n : ℕ) → P n
+
+wrap : R → R
+wrap r = r
+
+wrap-is : (r : R) → wrap r ≡ r
+unfolding wrap
+wrap-is r = refl
+
+data Ok : R → Type 0 where
+  ok : (r : R) → Ok r
+
+wrap-if : (r : R) → Ok r → wrap r ≡ r
+unfolding wrap
+wrap-if r o = refl
+
+a-variable : (r q : R) (e : r ≡ q) (h : P q.val) → P r.val
+a-variable r q e h = simp e h
+
+at-a-hypothesis : (r q : R) (e : r ≡ q) (h : P r.val) → P q.val
+at-a-hypothesis r q e h = simp e at h
+
+two-projections : (r q : ℕ × (ℕ × ℕ)) (e : r ≡ q) (h : P q.1.0) → P r.1.0
+two-projections r q e h = simp e h
+
+a-call : (n m : ℕ) → (wrap (record {{ val = n; k = m }})).val ≡ n
+a-call n m = simp wrap-is
+
+inside-the-call : (r : R) (h : P r.val) → P (wrap (wrap r)).val
+inside-the-call r h = simp wrap-is h
+
+with-a-premise : (n m : ℕ) → (wrap (record {{ val = n; k = m }})).val ≡ n
+with-a-premise n m = simp (wrap-if, ok)
+
+comes-to-rest : (X : R) (e : X ≡ record {{ val = zero; k = X.k }}) (h : P zero) → P X.val
+comes-to-rest X e h = simp e h
+
+computes-back : (X : R) (e : X ≡ record {{ val = X.val; k = zero }}) (h : P zero) → P X.val
+computes-back X e h = simp e h
+
+stays-stuck : (X : R) (e : X ≡ wrap X) (h : P zero) → P X.val
+stays-stuck X e h = simp e h
+
+one-entry-with-a-comma : (X : R) (e : (n : ℕ) (c : R × ℕ) → X ≡ record {{ val = X.val; k = zero }}) (h : P zero) → P X.val
+one-entry-with-a-comma X e h = simp (e zero (X, zero)) h
+
+record W : Type 0 where
+  pth : zero ≡ zero
+  m : ℕ
+
+a-field-that-is-a-path : (g : W → ℕ → ℕ) (X : W) (e : X ≡ record {{ pth = λ i. X.pth i + zero; m = zero }}) (i : 𝕀) → g X (X.pth i) ≡ g (record {{ pth = λ i. X.pth i + zero; m = zero }}) (X.pth i)
+a-field-that-is-a-path g X e i = simp e refl
+
+record M : Type 0 where
+  pc : ℕ
+  acc : ℕ
+
+abbrev stepc : ℕ → ℕ → M
+stepc zero a = record {{ pc = zero; acc = a }}
+stepc (suc n) a = record {{ pc = n; acc = suc a }}
+
+abbrev step : M → M
+step s = stepc s.pc s.acc
+
+run-to-the-end : (run : M → M) (halt : (a : ℕ) → run (record {{ pc = zero; acc = a }}) ≡ record {{ pc = zero; acc = a }}) (unf : (s : M) → run s ≡ record {{ pc = (run (step s)).pc; acc = (run (step s)).acc }}) → (run (record {{ pc = suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))); acc = zero }})).acc ≡ suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))
+run-to-the-end run halt unf = simp (halt, unf) refl
+
+another-field-ends-it : (h f : R → R) (e : (x : R) → f x ≡ record {{ val = (f (h x)).k; k = zero }}) (x : R) (w : P zero) → P (f x).val
+another-field-ends-it h f e x w = simp e w
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "a-variable",
+            "at-a-hypothesis",
+            "two-projections",
+            "a-call",
+            "inside-the-call",
+            "with-a-premise",
+            "comes-to-rest",
+            "another-field-ends-it",
+            // (nine rounds of an unfolding lemma, each on the last one's result, and then the halted state's equation)
+            "run-to-the-end",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        let (s, _, m) = verdict(c, "computes-back");
+        assert_eq!(s, Status::Rejected, "{m}");
+        assert!(
+            m.contains("what `e` rewrites a term to computes back to that term"),
+            "{m}"
+        );
+        // (one equation, though its entry is written with a comma)
+        let (s, _, m) = verdict(c, "one-entry-with-a-comma");
+        assert_eq!(s, Status::Rejected, "{m}");
+        assert!(m.contains("computes back to that term"), "{m}");
+        for n in ["stays-stuck", "a-field-that-is-a-path"] {
+            let (s, _, m) = verdict(c, n);
+            assert_eq!(s, Status::Rejected, "{n}: {m}");
+            assert!(m.contains("3 rounds in a row"), "{n}: {m}");
+        }
+    });
+}
+
+/// Eliminators that wait on one another are one spine, and the walk goes through it in one pass. `((suc k + m) + m) + …`, 128 deep, fires
+/// at every layer and leaves 128 of them. Were the spine typed again from its head at each, the steps would grow with the square of
+/// the depth, and the form would meet the limit that is set here.
+#[test]
+fn eliminators_that_wait_on_one_another_are_walked_in_one_pass() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let (mut l, mut r) = ("suc k + m".to_string(), "j + m".to_string());
+    for _ in 1..128 {
+        (l, r) = (format!("({l}) + m"), format!("({r}) + m"));
+    }
+    let src = format!(
+        "{prelude}
+abbrev tower : (k j m : ℕ) (d : k ≡ j) → {l} ≡ suc ({r})
+tower k j m d = simp d refl
+"
+    );
+    let c = antt_terms::with_large_stack(move |_| {
+        check_file_with(
+            &src,
+            CheckOptions::under(
+                antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED)
+                    .with_max_steps(300_000),
+            ),
+        )
+    });
+    let (s, k, m) = verdict(&c, "tower");
+    assert_eq!(s, Status::Admitted, "{k:?} {m}");
+}
+
+/// A goal that grows large when its definitions are opened: `gN f x` is a tree of 2ᴺ leaves, no two of whose calls are written alike (the walk opens a
+/// call once for each way that it is written). `simp` meets the limit. Each way round that the refusal names
+/// is run here, in its order: the `simp` in a function that takes the large term as a parameter; the definition kept from unfolding, by taking it off
+/// the `unfolding` line and by taking `abbrev` off it; a shorter list. `rw` is not among them: it walks the same unfolded goal, and meets the limit
+/// sooner.
+#[test]
+fn the_ways_round_a_limit_are_ways_round() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let family = |mark: &str, to: usize| {
+        let mut text = format!("{mark}g0 : (ℕ → ℕ → ℕ) → ℕ → ℕ\ng0 f x = x\n\n");
+        for n in 1..=to {
+            let m = n - 1;
+            text += &format!(
+                "{mark}g{n} : (ℕ → ℕ → ℕ) → ℕ → ℕ\ng{n} f x = f (g{m} f (f x zero)) (g{m} f (suc x))\n\n"
+            );
+        }
+        text
+    };
+    let goal =
+        |n: usize| format!("(f : ℕ → ℕ → ℕ) (x y : ℕ) → f (g{n} f x) (y + zero) ≡ f (g{n} f x) y");
+    let check = |src: String| {
+        antt_terms::with_large_stack(move |_| {
+            check_file_with(
+                &src,
+                CheckOptions::under(
+                    antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED)
+                        .with_max_steps(100_000),
+                ),
+            )
+        })
+    };
+    let whole = |c: &Checked, n: &str| {
+        let d = (c.decls.iter().find(|d| d.name == n)).expect("declared");
+        d.errors[0].message.to_string()
+    };
+    let at_a_limit = Some(EK::KernelRejected(antt_terms::ErrorKind::ResourceLimit));
+    let admitted = |c: &Checked, n: &str| {
+        let (s, k, m) = verdict(c, n);
+        assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+    };
+    let open = check(format!(
+        "{prelude}{}by-simp : {goal}
+by-simp f x y = simp +-zero refl
+
+by-rw : {goal}
+by-rw f x y = rw +-zero refl
+
+as-a-parameter : {goal}
+as-a-parameter f x y = over (g13 f x)
+  where
+    over : (t : ℕ) → f t (y + zero) ≡ f t y
+    over t = simp +-zero refl
+",
+        family("abbrev ", 13),
+        goal = goal(13)
+    ));
+    let (s, k, _) = verdict(&open, "by-simp");
+    assert_eq!((s, k), (Status::Rejected, at_a_limit.clone()));
+    let said = whole(&open, "by-simp");
+    assert!(
+        said.contains("It was in its first round. Ways round it: do the `simp` in a function that takes the term that grows large as a parameter (a `where`-function will do); or keep the definition that grows large from unfolding here (take it off the `unfolding` line, or take `abbrev` off it); or take out of the list what the proof does not need"),
+        "{said}"
+    );
+    assert!(!said.contains("with `rw`"), "{said}");
+    let (s, k, m) = verdict(&open, "by-rw");
+    assert_eq!((s, k), (Status::Rejected, at_a_limit.clone()), "{m}");
+    // (it stopped in its search of the goal, as `simp` did)
+    let said = whole(&open, "by-rw");
+    assert!(said.contains("left endpoint"), "{said}");
+    admitted(&open, "as-a-parameter");
+    // kept from unfolding
+    let names: Vec<String> = (0..=13).map(|n| format!("g{n}")).collect();
+    let shut = check(format!(
+        "{prelude}{}on-the-line : {goal}
+unfolding {}
+on-the-line f x y = simp +-zero refl
+
+off-the-line : {goal}
+off-the-line f x y = simp +-zero refl
+",
+        family("", 13),
+        names.join(" "),
+        goal = goal(13)
+    ));
+    let (s, k, m) = verdict(&shut, "on-the-line");
+    assert_eq!((s, k), (Status::Rejected, at_a_limit.clone()), "{m}");
+    admitted(&shut, "off-the-line");
+    // a shorter list (`e` fits at every left branch of the tree, and the proof does not need it), and `rw`, which passes by what lacks `y`
+    let smaller = check(format!(
+        "{prelude}{}a-long-list : (f : ℕ → ℕ → ℕ) (e : (a : ℕ) → f a zero ≡ a) (x y : ℕ) → f (g10 f x) (y + zero) ≡ f (g10 f x) y
+a-long-list f e x y = simp (e, +-zero) refl
+
+a-short-list : (f : ℕ → ℕ → ℕ) (e : (a : ℕ) → f a zero ≡ a) (x y : ℕ) → f (g10 f x) (y + zero) ≡ f (g10 f x) y
+a-short-list f e x y = simp +-zero refl
+
+by-rw : {goal}
+by-rw f x y = rw +-zero refl
+",
+        family("abbrev ", 10),
+        goal = goal(10)
+    ));
+    let (s, k, m) = verdict(&smaller, "a-long-list");
+    assert_eq!((s, k), (Status::Rejected, at_a_limit.clone()), "{m}");
+    admitted(&smaller, "a-short-list");
+    admitted(&smaller, "by-rw");
+}
+
+/// An equation that puts its own term back where a recursion waits goes on for ever. The rule of thumb sees it, since a place that an
+/// eliminator waits on counts as that eliminator (spec §4.13, "What goes on for ever", (ii)). Layers that are used
+/// up with nothing put around them come to rest. So does `take`, which takes its bound apart first. `ekat` takes the list apart first: `list-first` would come to rest too, and is refused;
+/// the round at the call as it is written does not count, so `list-first-2` ends in time.
+#[test]
+fn an_equation_that_feeds_a_recursion_for_ever_is_refused_by_name() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+infixr 5 ◌∷◌
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
+
+infixr 5 ◌++◌
+abbrev ◌++◌ : List ℕ → List ℕ → List ℕ
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+abbrev ++-nil : (xs : List ℕ) → xs ++ [] ≡ xs
+++-nil [] = refl
+++-nil (x ∷ xs) = ap (λ t. x ∷ t) (++-nil xs)
+
+abbrev mapid : List ℕ → List ℕ
+mapid [] = []
+mapid (x ∷ xs) = x ∷ mapid xs
+
+abbrev len : List ℕ → ℕ
+len [] = zero
+len (x ∷ xs) = suc (len xs)
+
+abbrev hd : List ℕ → ℕ
+hd [] = zero
+hd (x ∷ xs) = x
+
+abbrev tl : List ℕ → List ℕ
+tl [] = []
+tl (x ∷ xs) = xs
+
+abbrev nth4 : List ℕ → ℕ
+nth4 [] = zero
+nth4 (x ∷ []) = zero
+nth4 (x ∷ y ∷ []) = zero
+nth4 (x ∷ y ∷ z ∷ []) = zero
+nth4 (x ∷ y ∷ z ∷ w ∷ xs) = w
+
+abbrev take : ℕ → List ℕ → List ℕ
+take zero xs = []
+take (suc n) [] = []
+take (suc n) (x ∷ xs) = x ∷ take n xs
+
+abbrev ekat : List ℕ → ℕ → List ℕ
+ekat [] n = []
+ekat (x ∷ xs) zero = []
+ekat (x ∷ xs) (suc n) = x ∷ ekat xs n
+
+abbrev map : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → mapid S ≡ a ∷ mapid S
+map a S e = simp e refl
+
+abbrev with-an-argument : (a : ℕ) (S W : List ℕ) (e : S ≡ a ∷ S) → S ++ W ≡ a ∷ (S ++ W)
+with-an-argument a S W e = simp e refl
+
+abbrev two-deep : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → len (mapid S) ≡ suc (len (mapid S))
+two-deep a S e = simp e refl
+
+abbrev once : (P : List ℕ → Type 0) (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) (h : P (a ∷ mapid S)) → P (mapid S)
+once P a S e h = simp e h
+
+abbrev once-by-rw : (P : List ℕ → Type 0) (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) (h : P (a ∷ mapid S)) → P (mapid S)
+once-by-rw P a S e h = rw e h
+
+abbrev fourth : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → nth4 S ≡ a
+fourth a S e = simp e refl
+
+abbrev under-tails : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → hd (tl (tl (tl (tl (mapid S))))) ≡ a
+under-tails a S e = simp e refl
+
+abbrev take-3 : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → take (suc (suc (suc zero))) S ≡ a ∷ a ∷ a ∷ []
+take-3 a S e = simp e refl
+
+abbrev take-4 : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → take (suc (suc (suc (suc zero)))) S ≡ a ∷ a ∷ a ∷ a ∷ []
+take-4 a S e = simp e refl
+
+abbrev list-first : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → ekat S (suc (suc (suc zero))) ≡ a ∷ a ∷ a ∷ []
+list-first a S e = simp e refl
+
+abbrev list-first-2 : (a : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → ekat S (suc (suc zero)) ≡ a ∷ a ∷ []
+list-first-2 a S e = simp e refl
+
+abbrev last : ℕ → ℕ → List ℕ → ℕ
+last zero y l = y
+last (suc n) y [] = y
+last (suc n) y (x ∷ l) = last n x l
+
+abbrev last-9 : (a b : ℕ) (S : List ℕ) (e : S ≡ a ∷ S) → last (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) b S ≡ a
+last-9 a b S e = simp e refl
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "once-by-rw",
+            "fourth",
+            "under-tails",
+            "take-3",
+            "take-4",
+            "list-first-2",
+            "last-9",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        for n in ["map", "with-an-argument", "two-deep", "once", "list-first"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::RewriteUndetermined)),
+                "{n}: {m}"
+            );
+            assert!(m.contains("by a rule of thumb, without proof"), "{n}: {m}");
+        }
+    });
+}
+
+/// Nothing but the task's limits ends the rounds of equations that go on for ever in a way that is not seen. The refusal
+/// there says how many rounds were made, names the equations of the last, and says what to do with such an equation.
+#[test]
+fn equations_that_go_on_for_ever_unseen_end_at_the_step_limit_and_are_named() {
+    // (Two equations that feed one another, and each round rewrites another term than the last. Neither holds an instance of its own
+    // side.)
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+ever4 : (f g : ℕ → ℕ) (ping : (x : ℕ) → f x ≡ g (suc x)) (pong : (x : ℕ) → g x ≡ f (suc x)) (n : ℕ) → f n ≡ f n
+ever4 f g ping pong n = simp (ping, pong) refl
+"
+    );
+    let c = antt_terms::with_large_stack(move |_| {
+        check_file_with(
+            &src,
+            CheckOptions::under(
+                antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED)
+                    .with_max_steps(100_000),
+            ),
+        )
+    });
+    let (s, _, m) = verdict(&c, "ever4");
+    assert_eq!(s, Status::Rejected, "{m}");
+    assert!(
+        m.contains("stopped at the step limit")
+            && m.contains("it stopped while deciding where the equations of `simp`'s list")
+            && m.contains("round(s), the last by `p")
+            && m.contains("go on for ever, and only a limit ends them"),
+        "{m}"
+    );
+}
+
+/// A law that permutes its variables is applied only where that makes the term smaller, also where the entry applies it to
+/// a call that holds an implicit argument. That argument is a metavariable, solved, which stands for its solution. (Otherwise
+/// the law counts as no permutation and is applied until the step limit.) In `sorted` the law would not make the goal
+/// smaller, so the form is refused. In `unsorted` it is applied once, which leaves `sorted`'s goal. The
+/// refusal quotes the entry whole, with the bracket that ends it.
+///
+/// A `where`-bound function is a solved metavariable too, but a definition: it is held as it is written. So `wdbl m ≡ m + m`
+/// is no permutation, and is applied (`unfolds`), while `g a b ≡ g b a` is one (`swaps`). In `both` the implicit argument of
+/// `tk-swap p` stands for a call of a `where`-bound function, on either side.
+#[test]
+fn a_law_is_seen_to_permute_through_an_implicit_argument_and_a_where_bound_function() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+record Comm (G : Type 0) : Type 0 where
+  mul : G → G → G
+  swap : (a b c : G) → mul a (mul b c) ≡ mul b (mul a c)
+
+abbrev same : {{G : Type 0}} → Comm G → Comm G
+same S = S
+
+abbrev law : {{G : Type 0}} (S : Comm G) (a b c : G) → S.mul a (S.mul b c) ≡ S.mul b (S.mul a c)
+law S = S.swap
+
+abbrev sorted : (N : Comm ℕ) (Q : ℕ → Type 0) (a b c : ℕ) → Q ((same N).mul a ((same N).mul b c))
+sorted N Q a b c = simp (law (same N)) ?
+
+abbrev unsorted : (N : Comm ℕ) (Q : ℕ → Type 0) (a b c : ℕ) → Q ((same N).mul b ((same N).mul a c))
+unsorted N Q a b c = simp (law (same N)) ?
+
+abbrev unfolds : (Q : ℕ → Type 0) (k : ℕ) → Q (k + k) → Q (k + k)
+unfolds Q k q = go
+  where
+    wdbl : ℕ → ℕ
+    wdbl m = m + m
+    wdbl-def : (m : ℕ) → wdbl m ≡ m + m
+    wdbl-def m = refl
+    go : Q (wdbl k)
+    go = simp wdbl-def q
+
+abbrev swaps : (Q : ℕ → Type 0) (j k : ℕ) → Q (j + k) → Q (j + k)
+swaps Q j k q = q
+  where
+    g : ℕ → ℕ → ℕ
+    g a b = a + b
+    go : ((a b : ℕ) → g a b ≡ g b a) → Q (g j k)
+    go c = simp c ?
+
+data W (n : ℕ) : Type 0 where
+  w : W n
+
+abbrev Tk : {{n : ℕ}} → W n → ℕ → ℕ → ℕ
+Tk x a b = zero
+
+abbrev tk-swap : {{n : ℕ}} (x : W n) (a b : ℕ) → Tk x a b ≡ Tk x b a
+tk-swap x a b = refl
+
+abbrev both : (Q : ℕ → Type 0) (j k : ℕ) → Q zero → Q zero
+both Q j k q = q
+  where
+    h : ℕ → ℕ
+    h m = m + zero
+    go : (p : W (h k)) → Q (Tk p j k) → Q (Tk p k j)
+    go p r = simp (tk-swap p) r
+"
+    );
+    with(&src, |c| {
+        let (s, k, m) = verdict(c, "sorted");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+            "{m}"
+        );
+        assert!(
+            m.contains("`law (same N)` permutes or repeats its variables"),
+            "{m}"
+        );
+        let d = (c.decls.iter().find(|d| d.name == "unsorted")).expect("reported");
+        assert!(d.errors.is_empty(), "{:?}", d.errors);
+        let left = &d.goals[0].goal.as_ref().expect("a goal").glued;
+        assert!(
+            left.contains(".mul a (") && left.ends_with(".mul b c))"),
+            "{left}"
+        );
+        let (s, _, m) = verdict(c, "unfolds");
+        assert_eq!(s, Status::Admitted, "{m}");
+        let (s, k, m) = verdict(c, "swaps");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+            "{m}"
+        );
+        assert!(m.contains("`c` permutes or repeats its variables"), "{m}");
+        let (s, _, m) = verdict(c, "both");
+        assert_eq!(s, Status::Admitted, "{m}");
+    });
+}
+
+/// A round has no endpoint, so it skips nothing: a closed instance is found under a face as it is under none.
+#[test]
+fn a_closed_instance_under_a_face_is_found() {
+    let src = "\
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+data Seg : Type 0 where
+  l : Seg
+  r : Seg
+  seg : (i : 𝕀) → Seg [ i = 0 ↦ l | i = 1 ↦ r ]
+
+abbrev l≡r : l ≡ r
+l≡r = λ i. seg i
+
+abbrev under-a-face : (i : 𝕀) (P : ([ i = 0 ] → Seg) → Type 0) → P ([ i = 0 ↦ r ]) → P ([ i = 0 ↦ l ])
+under-a-face i P h = simp l≡r h
+
+abbrev under-none : (P : Seg → Type 0) → P r → P l
+under-none P h = simp l≡r h
+
+abbrev by-rw : (i : 𝕀) (P : ([ i = 0 ] → Seg) → Type 0) → P ([ i = 0 ↦ r ]) → P ([ i = 0 ↦ l ])
+by-rw i P h = rw l≡r h
+
+abbrev left-one : (i : 𝕀) (P : ([ i = 0 ] → Seg) → Seg → Type 0) → P ([ i = 0 ↦ l ]) r → P ([ i = 0 ↦ l ]) l
+left-one i P h = simp l≡r h
+";
+    with(src, |c| {
+        for n in ["under-a-face", "under-none", "by-rw"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        // (both are rewritten, so an `h` that keeps the one under the face does not fit)
+        let (s, k, m) = verdict(c, "left-one");
+        assert_eq!((s, k), (Status::Rejected, Some(EK::TypeMismatch)), "{m}");
+    });
+}
+
+/// The instance in scope is not the goal's: the refusal says how to give the other, also beside a name that does not unfold.
+#[test]
+fn where_the_goal_has_another_instance_the_refusal_says_to_write_it() {
+    let src = "infix 4 ◌≡◌
 abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev refl : {A : Type 0} {a : A} → a ≡ a
-refl {a = a} = λ i. a
+data N : Type 0 where
+  z : N
+  s : N → N
 
-abbrev ap : {A B : Type 0} (f : A → B) {a b : A} → a ≡ b → f a ≡ f b
-ap f p = λ i. f (p i)
+record Mon (A : Type 0) : Type 0 where
+  e : A
 
-plus : ℕ → ℕ → ℕ
-plus zero m = m
-plus (suc n) m = suc (plus n m)
+instance abbrev mp : Mon N
+mp = record { e = z }
 
-data L (A : Type 0) : Type 0 where
-  nil : L A
-  cons : A → L A → L A
+abbrev mx : Mon N
+mx = record { e = s z }
 
-app : {A : Type 0} → L A → L A → L A
-app nil ys = ys
-app (cons x xs) ys = cons x (app xs ys)
+size : {A : Type 0} → (A → A) → N
+size f = z
 
-rev : {A : Type 0} → L A → L A
-unfolding app
-rev nil = nil
-rev (cons x xs) = app (rev xs) (cons x nil)
+map-e : {A : Type 0} ⦃m : Mon A⦄ → size (λ (x : A). m.e) ≡ z
+unfolding size
+map-e = λ _. z
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+other : N → N
+other n = n
 
+ruleset both = (map-e, other)
+
+alone : (P : N → Type 0) → P z → P (size (λ x. mx.e))
+alone P h = simp map-e h
+
+beside : (P : N → N → Type 0) → P z (other z) → P (size (λ x. mx.e)) (other z)
+beside P h = simp both h
+
+written : (P : N → N → Type 0) → P z (other z) → P (size (λ x. mx.e)) (other z)
+written P h = simp (map-e ⦃m = mx⦄) h
+
+listed : (P : N → N → Type 0) → P z (other z) → P (size (λ x. mx.e)) (other z)
+listed P h = simp (map-e, mx) h
 ";
-
-/// `PRE` and then `text`, checked as the module `lib.App` with holes allowed. (A text with no module's name is shown no call: so are antt's
-/// built-in texts.)
-fn check(text: &str) -> Checked {
-    let src = format!("{PRE}{text}");
-    antt_terms::with_large_stack(move |stack| {
-        let options = CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::on(stack)
-        };
-        check_with(
-            &src,
-            "lib.App",
-            &mut MemoryModules(Default::default()),
-            options,
-        )
-    })
-}
-
-#[test]
-fn the_index_is_the_same_where_a_functions_definitions_are_read_apart() {
-    use crate::elab::shown_calls::Index;
-    use antt_terms::syntax::DefId;
-    let c = check(
-        "half : ℕ → ℕ
-half zero = zero
-half (suc zero) = zero
-half (suc (suc n)) = suc (half n)
-
-len : {A : Type 0} {n : ℕ} → Vec A n → ℕ
-len vnil = zero
-len (vcons x xs) = go (len xs)
-  where
-    go : ℕ → ℕ
-    go zero = suc zero
-    go (suc m) = suc (suc m)
-",
-    );
-    assert!(c.decls.iter().all(|d| d.status == Status::Admitted));
-    let g = &c.globals;
-    let (rows, none) = (g.defs().len(), std::iter::empty);
-    let mut in_order = Index::default();
-    in_order.extend(g, none());
-    let mut the_order_told = false;
-    for f in ["plus", "rev", "half", "len"] {
-        let named = |name: String| g.lookup(&name).unwrap_or_else(|| panic!("{name}"));
-        let promised = [format!("lib.App.{f}.@unfolding"), format!("lib.App.{f}")].map(named);
-        let under = format!("lib.App.{f}.");
-        let its = |d: &DefId| g.def(*d).is_some_and(|d| d.name.starts_with(&under));
-        let tail = Vec::from_iter((0..rows as u32).map(DefId).filter(its));
-        for a_hand_asked in [false, true] {
-            let mut apart = Index::default();
-            if a_hand_asked {
-                apart.extend(g, tail.iter().copied());
-            }
-            apart.installed(rows, &tail, &promised);
-            apart.extend(g, none());
-            assert_eq!(apart.census(), in_order.census(), "{f} {a_hand_asked}");
+    with(src, |c| {
+        for n in ["alone", "beside"] {
+            let d = c.decls.iter().find(|d| d.name == n).expect("a report");
+            let told = d.errors[0].message.to_string();
+            assert!(told.contains("or the goal has another, write it"), "{told}");
         }
-        let mut too_late = Index::default();
-        too_late.installed(rows, &[], &promised);
-        too_late.installed(rows, &tail, &[]);
-        too_late.extend(g, none());
-        the_order_told |= too_late.census() != in_order.census();
-    }
-    assert!(the_order_told);
+        for n in ["written", "listed"] {
+            assert_eq!(verdict(c, n).0, Status::Admitted, "{n}");
+        }
+    });
 }
 
-/// [`check`], with no eliminator shown as a call.
-fn check_with_no_call_shown(text: &str) -> Checked {
-    let src = format!("{PRE}{text}");
-    antt_terms::with_large_stack(move |stack| {
-        let options = CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::on(stack)
-        };
-        let none = Fault {
-            declaration: String::new(),
-            at: FaultAt::NoCallShown,
-        };
-        check_with_fault(
-            &src,
-            "lib.App",
-            &mut MemoryModules(Default::default()),
-            options,
-            none,
+/// An entry that is no equation that `simp` can apply (a function whose type ends in no path; one whose side is a bare
+/// variable) is a given. If it fills no argument either, a note says so.
+#[test]
+fn an_entry_that_does_nothing_is_told() {
+    with(PROGRAMS, |c| {
+        let d = (c.decls.iter().find(|d| d.name == "s39")).expect("declared");
+        assert!(
+            (d.notes.iter()).any(|(_, m)| m
+                .contains("`simp` made no use of `d`, `x`: what is named there is no equation")),
+            "{:?}",
+            d.notes
+        );
+        for n in ["s42", "s43", "s44"] {
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("declared");
+            assert!(
+                (d.notes.iter()).any(|(_, m)| m.contains("`simp` made no use of `d`")),
+                "{n}: {:?}",
+                d.notes
+            );
+        }
+        for n in ["s37", "s38", "s41"] {
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("declared");
+            assert!(
+                !d.notes.iter().any(|(_, m)| m.contains("made no use of")),
+                "{n}: {:?}",
+                d.notes
+            );
+        }
+    });
+}
+
+/// What a call of `simp` used is shown at the tactic's name, where it is asked for (hover, `antt info`): the entries that were
+/// used, in the list's order, with a set's members in the place of the set's name. An idle member and an idle entry are left
+/// out; a `←`, a given that filled an argument, a fact that proved a side condition and a definition to open are kept. And a call with the list that is shown is admitted too, and uses all of it.
+#[test]
+fn what_simp_used_is_shown_at_its_name() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let lemmas = "
+abbrev dbl : ℕ → ℕ
+dbl n = n + n
+
+data Pos : ℕ → Type 0 where
+  pos : (n : ℕ) → Pos (suc n)
+
+pos-suc : (n : ℕ) → Pos (suc n)
+pos-suc n = pos n
+
+ruleset Arith = (+-zero, +-suc, pos-suc)
+";
+    let call = |list: &str| {
+        format!(
+            "{prelude}{lemmas}
+abbrev t : (f g : ℕ → ℕ) (e : (n : ℕ) → Pos n → g n ≡ n) (idle : (n : ℕ) → f (f n) ≡ n) (k : ℕ) → f (g (suc k) + zero) ≡ f (suc k)
+t f g e idle k = simp {list} refl
+"
         )
-    })
+    };
+    let other = |list: &str| {
+        format!(
+            "{prelude}{lemmas}
+abbrev t : (f : ℕ → ℕ → ℕ) (g : ℕ → ℕ) (e : (n : ℕ) → Pos n → g n ≡ n) (m k n : ℕ) (h : Pos m) (spare : Pos k) → f (g m) (suc (k + n)) ≡ f m (k + suc n)
+t f g e m k n h spare = simp {list} refl
+"
+        )
+    };
+    let shown = |src: String| {
+        antt_terms::with_large_stack(move |_| {
+            let opts = CheckOptions {
+                record_info: true,
+                ..CheckOptions::on(antt_terms::StackBudget::UNLIMITED)
+            };
+            let c = check_file_with(&src, opts);
+            let (s, _, m) = verdict(&c, "t");
+            assert_eq!(s, Status::Admitted, "{m}");
+            let note =
+                (c.info.iter().find(|i| i.ty.starts_with("`simp`: "))).expect("what simp used");
+            assert_eq!(
+                &src[note.span.start as usize..note.span.end as usize],
+                "simp"
+            );
+            note.ty.clone()
+        })
+    };
+    let first = shown(call("(idle, Arith, e)"));
+    assert!(
+        first.ends_with("3 of the 5 entries of its list were used (each member of a set counts as an entry): `(+-zero, pos-suc, e)`"),
+        "{first}"
+    );
+    // (a member that a variable hides at the call is not written bare)
+    let hidden = shown(call("(idle, Arith, e)").replace("idle", "pos-suc"));
+    assert!(!hidden.contains("(+-zero, pos-suc, e)"), "{hidden}");
+    let again = shown(call("(+-zero, pos-suc, e)"));
+    assert!(again.contains("3 of the 3 entries"), "{again}");
+    let first = shown(other("(e, h, spare, ← +-suc, dbl)"));
+    assert!(
+        first.contains("4 of the 5 entries") && first.ends_with("`(e, h, ← +-suc, dbl)`"),
+        "{first}"
+    );
+    let again = shown(other("(e, h, ← +-suc, dbl)"));
+    assert!(again.contains("4 of the 4 entries"), "{again}");
+    // (`e` fits `h a`, on which the type of `v` depends, so the kernel refuses the goal rewritten there and the place is left
+    // alone: `e` holds it all the same, and so does the given that filled `e`'s argument)
+    let held = shown(format!(
+        "{prelude}{lemmas}
+abbrev t : (U : ℕ → Type 0) (T : (m : ℕ) → U m → ℕ → Type 0) (h : ℕ → ℕ) (e : (x : ℕ) → Pos x → h x ≡ x) (a n : ℕ) (hp : Pos a) (v : U (h a)) → T (h a) v n → T (h a) v (n + zero)
+t U T h e a n hp v x = simp (+-zero, e, hp) x
+"
+    ));
+    assert!(held.ends_with("`(+-zero, e, hp)`"), "{held}");
 }
 
-fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
-    (c.decls.iter().find(|d| d.name == name))
-        .unwrap_or_else(|| panic!("no {name}: {:?}", c.stopped))
+/// At a place `simp` tries only the equations that the index by head gives it. With the index set aside, every program above and the two accept
+/// fixtures give the same verdicts, words and terms, for more steps.
+#[test]
+fn the_index_passes_over_nothing_that_fits() {
+    let texts = [
+        PROGRAMS,
+        include_str!("../../../../fixtures/surface/accept/core/Simp.antt"),
+        include_str!("../../../../fixtures/surface/accept/core/SimpSet.antt"),
+    ];
+    for text in texts {
+        let [indexed, not] = [false, true].map(|every| {
+            antt_terms::with_large_stack(move |stack| {
+                crate::session::hooks::EVERY_EQUATION_IS_TRIED.set(every);
+                let c = check_file(text, stack);
+                crate::session::hooks::EVERY_EQUATION_IS_TRIED.set(false);
+                let printer = antt_text::print::Printer::of(&c.globals, stack);
+                let bodies = (c.globals.defs().iter().flatten()).filter_map(|d| {
+                    Some(format!(
+                        "{} = {}",
+                        d.name,
+                        printer.term(&[], d.body.term()?)
+                    ))
+                });
+                let said = c
+                    .decls
+                    .iter()
+                    .map(|d| format!("{:?} {:?}", verdict(&c, &d.name), d.notes));
+                let steps: u64 = c.decls.iter().map(|d| d.steps.elaboration).sum();
+                (Vec::from_iter(said.chain(bodies)), steps)
+            })
+        });
+        (indexed.0.iter().zip(&not.0)).for_each(|(a, b)| assert_eq!(a, b));
+        assert!(
+            indexed.0.len() == not.0.len() && indexed.1 < not.1,
+            "{} and {} steps",
+            indexed.1,
+            not.1
+        );
+    }
 }
 
-/// The goals of `name`: each one's type, and its normal form or the note in its place.
-fn goals(c: &Checked, name: &str) -> Vec<(String, String)> {
-    (decl(c, name).goals.iter())
-        .map(|g| {
-            let shown = g.goal.as_ref().expect("a type");
-            let normal = shown.normal.clone().or_else(|| g.normal_note.clone());
-            (shown.glued.clone(), normal.unwrap_or_default())
+/// `simp` asks whether a rewrite would leave its place as it is written, and reads the place back for that as a graph.
+/// How a λ is written turns on the type at its place: `λ p. p 0` is `λ p. a` where `p : a ≡ b`, and `λ p. id a` where
+/// `p : id a ≡ b`. Here ONE λ, bound by a `let`, stands at both types. A read-back that wrote a node of the store as it was read at its first
+/// place gave `λ p. a` twice. So the first text's rewrite counted as no step and a right proof was refused, and the second's, which is no
+/// step, was made. In the third the two types are one.
+#[test]
+fn whether_a_rewrite_is_a_step_does_not_turn_on_what_the_store_shares() {
+    let head = "infix 4 ◌≡◌\nabbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n\
+                ◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]\n\n\
+                abbrev id : {A : Type 0} → A → A\nid x = x\n\n";
+    let shared = "(let l : (a ≡ b) → A = λ p. p 0 in F l (G l))";
+    let text = |name: &str, g: &str, left: &str, right: &str, goal: &str| {
+        format!(
+            "{name} : (A : Type 0) (a b : A) (F : ((a ≡ b) → A) → A → A) (G : (({g} ≡ b) → A) → A) (P : A → Type 0)\n    \
+             (e : {left} ≡ {right}) (x : P ({right})) → P {goal}\n{name} A a b F G P e x = simp e x\n\n"
+        )
+    };
+    let twice = "F (λ p. p 0) (G (λ p. p 0))";
+    let no_step = format!(
+        "no-step : (A : Type 0) (a b : A) (F : ((a ≡ b) → A) → A → A) (G : ((id a ≡ b) → A) → A) (P : A → Type 0)\n    \
+         (e : F (λ _. a) (G (λ _. id a)) ≡ {shared}) (x : P (F (λ _. a) (G (λ _. id a))))\n    \
+         → P (F (λ _. a) (G (λ _. id a)))\nno-step A a b F G P e x = simp e x\n\n"
+    );
+    // The same further in: the λ's body is a stuck call on its variable; the λ is a record's field; and it stands under a stuck call whose head
+    // is bound by another shared λ, which is itself read at two types.
+    let further_in = "\
+a-call-on-its-variable : (A : Type 0) (a b : A) (H : A → A) (F : ((a ≡ b) → A) → A → A) (G : ((id a ≡ b) → A) → A) (P : A → Type 0)
+    (e : F (λ p. H (p 0)) (G (λ p. H (p 0))) ≡ F (λ _. H a) (G (λ _. H a))) (x : P (F (λ _. H a) (G (λ _. H a))))
+  → P (let l : (a ≡ b) → A = λ p. H (p 0) in F l (G l))
+a-call-on-its-variable A a b H F G P e x = simp e x
+
+no-step-at-a-call : (A : Type 0) (a b : A) (H : A → A) (F : ((a ≡ b) → A) → A → A) (G : ((id a ≡ b) → A) → A) (P : A → Type 0)
+    (e : F (λ _. H a) (G (λ _. H (id a))) ≡ (let l : (a ≡ b) → A = λ p. H (p 0) in F l (G l)))
+    (x : P (F (λ _. H a) (G (λ _. H (id a))))) → P (F (λ _. H a) (G (λ _. H (id a))))
+no-step-at-a-call A a b H F G P e x = simp e x
+
+in-a-record : (A : Type 0) (a b : A) (F : (((a ≡ b) → A) × A) → A → A) (G : (((id a ≡ b) → A) × A) → A) (P : A → Type 0)
+    (e : F ((λ p. p 0) , a) (G ((λ p. p 0) , a)) ≡ F ((λ _. a) , a) (G ((λ _. a) , a))) (x : P (F ((λ _. a) , a) (G ((λ _. a) , a))))
+  → P (let r : ((a ≡ b) → A) × A = ((λ p. p 0) , a) in F r (G r))
+in-a-record A a b F G P e x = simp e x
+
+under-a-bound-head : (A : Type 0) (a b : A) (F : ((((a ≡ b) → A) → A) → A) → A → A) (G : ((((id a ≡ b) → A) → A) → A) → A)
+    (P : A → Type 0) (e : F (λ g. g (λ p. p 0)) (G (λ g. g (λ p. p 0))) ≡ F (λ g. g (λ _. a)) (G (λ g. g (λ _. a))))
+    (x : P (F (λ g. g (λ _. a)) (G (λ g. g (λ _. a)))))
+  → P (let l : (a ≡ b) → A = λ p. p 0 in let m : (((a ≡ b) → A) → A) → A = λ g. g l in F m (G m))
+under-a-bound-head A a b F G P e x = simp e x
+";
+    let src = format!(
+        "{head}{}{no_step}{}{further_in}",
+        text("a-step", "id a", twice, "F (λ _. a) (G (λ _. a))", shared),
+        text("one-type", "a", twice, "F (λ _. a) (G (λ _. id a))", shared),
+    );
+    with(&src, |c| {
+        for n in [
+            "a-step",
+            "one-type",
+            "a-call-on-its-variable",
+            "in-a-record",
+            "under-a-bound-head",
+        ] {
+            let (s, _, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {m}");
+        }
+        for n in ["no-step", "no-step-at-a-call"] {
+            let (s, k, m) = verdict(c, n);
+            let refused = (Status::Rejected, Some(EK::RewriteNoOccurrence));
+            assert_eq!((s, k), refused, "{n}: {m}");
+        }
+    });
+}
+
+/// The matcher holds the type of what it has noted for a variable against the variable's own. Where the walk does not know a
+/// λ's type, as in a `V` type's equivalence, it binds the λ's variable at `Pretype`, which is no type: the question is skipped. Were `Pretype` held
+/// against `ℕ`, `g x` would be passed over in the equivalence's first field and rewritten in `pf`'s argument, and the kernel would refuse the line.
+#[test]
+fn of_a_variable_that_the_walk_bound_at_no_type_no_type_is_asked() {
+    let src = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfix 4 ◌≡◌\nabbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n\
+               ◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]\n\n\
+               t : (c g : ℕ → ℕ) (h : (y : ℕ) → g y ≡ y) (pf : (f : ℕ → ℕ) (b : ℕ) → Prim.IsContr (Prim.Fiber ℕ ℕ f b))\n    \
+               (P : Type 0 → Type 0) (i : 𝕀) (u : P (V i ℕ ℕ (λ x. c x, pf (λ x. c x))))\n  \
+               → P (V i ℕ ℕ (λ x. c (g x), pf (λ x. c (g x))))\nt c g h pf P i u = simp h u\n";
+    with(src, |c| {
+        let (s, _, m) = verdict(c, "t");
+        assert_eq!(s, Status::Admitted, "{m}");
+    });
+}
+
+/// What `simp` builds binds a value that stands twice by a `let`, at the value's type. That type is no part of the goal's
+/// tree. Here the call stands under a λ whose variables' types hold an unknown, `{A}` or the level `{ℓ}`, which only the last argument settles, and
+/// the goal mentions neither. A `let` at `A` would bring the unknown into the line, and the in-task kernel would refuse a right proof. The shared
+/// value stands in an equation's argument, and in a part that `simp`, or `rw`, leaves alone. (At an open level the kernel takes the line either way.)
+#[test]
+fn a_let_is_given_no_type_that_is_still_open() {
+    let z = (0..24).fold("x".to_string(), |t, _| format!("sc ({t})"));
+    let twice = |ty: &str| format!("(let z : {ty} = {z} in sep (q z) (q z))");
+    let over = |ty: &str| format!("(sc : {ty} → {ty}) (x : {ty}) (q : {ty} → Pr)");
+    let src = format!(
+        "data N : Type 0 where\n  n0 : N\n\ninfix 4 ◌≡◌\nabbrev ◌≡◌ {{ℓ}} : {{A : Type ℓ}} → A → A → Type ℓ\n\
+         ◌≡◌ {{A = A}} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]\n\n\
+         mod _ (Pr : Type 0) (a : Pr) (g : Pr → Pr) (sep : Pr → Pr → Pr) (R : Pr → Type 0) (R₂ : Pr → Pr → Type 0)\n    \
+         (h : (x : Pr) → g x ≡ x) (h₀ : g a ≡ a)\n    \
+         (k₁ : {n} → R {at_n})\n    (k₂ : {n} → R₂ a {at_n})\n    (k₃ : {u} → R {at_u}) where\n\n  \
+         i₁ : {{A : Type 0}} → ({a_} → R (g {at_a})) → Pr\n  i₁ f = a\n\n  \
+         i₂ : {{A : Type 0}} → ({a_} → R₂ (g a) {at_a}) → Pr\n  i₂ f = a\n\n  \
+         i₃ {{ℓ}} : ({l} → R (g {at_l})) → Pr\n  i₃ f = a\n\n  \
+         in-an-argument : Pr\n  in-an-argument = i₁ (λ sc x q. simp h (k₁ sc x q))\n\n  \
+         in-what-is-left-alone : Pr\n  in-what-is-left-alone = i₂ (λ sc x q. simp h₀ (k₂ sc x q))\n\n  \
+         by-rw : Pr\n  by-rw = i₂ (λ sc x q. rw h₀ (k₂ sc x q))\n\n  \
+         at-an-open-level : Pr\n  at-an-open-level = i₃ (λ sc x q. simp h (k₃ sc x q))\n",
+        n = over("N"),
+        at_n = twice("N"),
+        u = over("Type 0"),
+        at_u = twice("Type 0"),
+        a_ = over("A"),
+        at_a = twice("A"),
+        l = over("Type ℓ"),
+        at_l = twice("Type ℓ"),
+    );
+    with(&src, |c| {
+        for n in [
+            "in-an-argument",
+            "in-what-is-left-alone",
+            "by-rw",
+            "at-an-open-level",
+        ] {
+            let (s, _, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {m}");
+        }
+    });
+}
+
+/// Each time an equation has fitted at a place, `simp` reads back what stood there, what the equation makes of it and the equation's side, to ask
+/// whether that is a step and, of a law that permutes its variables, whether it makes the term smaller. What it has read and counted is kept:
+/// the places of a chain of one operator overlap almost wholly. The text has
+/// three laws of `bitXor` over terms in which `xtime` is opened three deep, with unary numbers, so that 256, 128 and 27
+/// are towers of `suc` and a place has over a thousand nodes. If each fit reads its place three times and counts it twice, the call takes 49 million
+/// steps, and it is refused at its 10,000,000.
+#[test]
+fn what_a_call_has_read_back_and_counted_is_kept() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]
+
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+abbrev cond : Bool → ℕ → ℕ → ℕ
+cond true x y = x
+cond false x y = y
+
+-- (what these compute does not matter here: each is stuck on a variable)
+abbrev double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
+
+abbrev rem : ℕ → ℕ → ℕ
+rem zero m = zero
+rem (suc n) m = rem n m
+
+abbrev leb : ℕ → ℕ → Bool
+leb zero n = true
+leb (suc m) zero = false
+leb (suc m) (suc n) = leb m n
+
+abbrev bitXor : ℕ → ℕ → ℕ
+bitXor zero b = b
+bitXor (suc a) b = bitXor a b
+
+unfoldable xtime : ℕ → ℕ
+xtime b = bitXor (rem (double b) 256) (cond (leb 128 b) 27 zero)
+
+unfoldable by9 : ℕ → ℕ
+unfolding xtime
+by9 b = bitXor (xtime (xtime (xtime b))) b
+
+unfoldable by13 : ℕ → ℕ
+unfolding xtime
+by13 b = bitXor (bitXor (xtime (xtime (xtime b))) (xtime (xtime b))) b
+
+t : (xor-assoc : (a b c : ℕ) → bitXor (bitXor a b) c ≡ bitXor a (bitXor b c)) (xor-comm : (a b : ℕ) → bitXor a b ≡ bitXor b a)
+    (xor-left-comm : (a b c : ℕ) → bitXor a (bitXor b c) ≡ bitXor b (bitXor a c)) (a b : ℕ)
+  → bitXor (bitXor a b) (bitXor (xtime (xtime a)) (bitXor (xtime (xtime (xtime a))) (xtime (xtime (xtime b))))) ≡ bitXor (by13 a) (by9 b)
+unfolding by13 by9
+t xor-assoc xor-comm xor-left-comm a b = simp (xor-assoc, xor-comm, xor-left-comm) refl
+"#;
+    with(src, |c| {
+        let (s, _, m) = verdict(c, "t");
+        assert_eq!(s, Status::Admitted, "{m}");
+        let d = c.decls.iter().find(|d| d.name == "t").expect("t");
+        // last measured: 4,375,018 elaboration steps, 964,119 of the kernel's
+        assert!(
+            d.steps.elaboration <= 6_200_000,
+            "`t` took {} elaboration steps (bound 6,200,000; 4,791,745 when set)",
+            d.steps.elaboration
+        );
+    });
+}
+
+const ONE_VALUE_UNDER_TWO_FACES: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfix 4 ◌≡◌\nabbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n\
+               ◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]\n\n\
+               abbrev Tg : (j : 𝕀) (G : ([ (j = 0) ∨ (j = 1) ] → ℕ) → ℕ) (n : ℕ) → ℕ\nTg j G n = G ([ j = 0 ↦ n | j = 1 ↦ n ])\n\n\
+               t : (a b c c' : ℕ) (g : ℕ → ℕ) (p : a ≡ b) (e1 : c ≡ c' → g a ≡ c) (e3 : g a ≡ g a) (e2 : g b ≡ g a) (j : 𝕀)\n    \
+               (G : ([ (j = 0) ∨ (j = 1) ] → ℕ) → ℕ) (P : ℕ → Type 0) (w : (i : 𝕀) → P (G ([ j = 0 ↦ g a | j = 1 ↦ g a ])) [ ])\n  \
+               → (i : 𝕀) → P (Tg j G (g (p j))) [ ]\nt a b c c' g p e1 e3 e2 j G P w = simp (e1, e3, e2) w\n";
+
+/// What is kept of a read-back is kept by where the place stands: the walk, its branch, its context's dimensions. One value,
+/// `g (p j)`, stands under the faces `j = 0` and `j = 1`, where it reads back to `g a` and to `g b`. At the first, `e1` fits, and its side condition
+/// `c ≡ c'` is put to rounds of its own, which fail; then `e3` fits. If those rounds left their own last place behind as the place at hand, `e3`'s
+/// reading would be kept for the second face, `g b` would be taken for `g a` there, and `e2` would be passed over as no step.
+#[test]
+fn what_is_kept_of_a_read_back_is_kept_by_where_the_place_stands() {
+    with(ONE_VALUE_UNDER_TWO_FACES, |c| {
+        let (s, _, m) = verdict(c, "t");
+        assert_eq!(s, Status::Admitted, "{m}");
+    });
+}
+
+/// For the tests of `Spent::tactic_calls`: a dear call, `DEAR`, of some 10,000 steps, and a cheap one, `CHEAP`.
+const CALLS_HEAD: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfix 4 ◌≡◌\nabbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n\
+     ◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]\n\nabbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a\nrefl {a = a} = λ _. a\n\n";
+const LAWS: &str = "(f : ℕ → ℕ → ℕ) (ac : (a b c : ℕ) → f (f a b) c ≡ f a (f b c)) (cm : (a b : ℕ) → f a b ≡ f b a)\n    \
+     (lc : (a b c : ℕ) → f a (f b c) ≡ f b (f a c)) (a b p q r : ℕ)";
+const DEAR_GOAL: &str = "(f (f (f a b) (f p q)) (f (f r a) (f b (f p (f q r)))) ≡ f (f (f r q) (f p (f b a))) (f (f r q) (f p (f b a))))";
+const DEAR: &str = "simp (ac, cm, lc) refl";
+const CHEAP: &str = "simp cm refl";
+
+/// The rows of `Spent::tactic_calls` of the declaration `n`: where each call begins, the text that stands there, and its steps.
+fn calls_told(src: &str, c: &Checked, n: &str) -> Vec<(u32, &'static str, u64)> {
+    let d = (c.decls.iter().find(|d| d.name == n)).unwrap_or_else(|| panic!("no report for {n}"));
+    let spent = d
+        .spent
+        .as_ref()
+        .unwrap_or_else(|| panic!("{n}: a task of 10,000 steps or more"));
+    (spent.tactic_calls.iter())
+        .map(|it| {
+            let at = it.at;
+            assert_eq!(it.tactic, "simp");
+            let text = &src[at.start as usize..at.end as usize];
+            let which = [DEAR, CHEAP].into_iter().find(|call| *call == text);
+            (
+                at.start,
+                which.unwrap_or_else(|| panic!("{n}: a row at {text:?}")),
+                it.steps,
+            )
         })
         .collect()
 }
 
-fn refusal(d: &DeclReport) -> String {
-    let words = d.errors.iter().map(|e| e.words().into_owned());
-    words.collect::<Vec<_>>().join("\n")
-}
-
-/// A λ among a shown call's arguments takes its variables' types from the function's declared type, so a field's implicit argument is known as one, and left out.
+/// A call of the text has one row, though it is run more than once in a task: a clause with a pattern is read twice (matches §13).
 #[test]
-fn a_lambda_in_a_shown_call_is_read_by_the_type_of_its_place() {
-    let c = check(
-        "record R : Type 0 where
-  at : {n : ℕ} → Vec ℕ n → ℕ
-
-abbrev fold : {A : Type 0} → (A → ℕ → ℕ) → L A → ℕ
-fold f nil = zero
-fold f (cons x xs) = f x (fold f xs)
-
-abbrev sum : L R → ℕ
-sum l = fold (λ r k. r.at {n = zero} vnil) l
-
-g : (l : L R) → sum l ≡ zero
-g l = ?
-",
+fn a_call_of_the_text_has_one_row() {
+    let src = format!(
+        "{CALLS_HEAD}t : {LAWS} (n : ℕ)\n  → (f a b ≡ f b a) × {DEAR_GOAL}\n\
+         t f ac cm lc a b p q r zero = ({CHEAP} , {DEAR})\nt f ac cm lc a b p q r (suc n) = ({CHEAP} , {DEAR})\n"
     );
-    let unfolded = &goals(&c, "g")[0].1;
-    assert!(unfolded.contains("(λ x hxs. x.at vnil)"), "{unfolded}");
+    with(&src.clone(), move |c| {
+        assert_eq!(verdict(c, "t").0, Status::Admitted, "{}", verdict(c, "t").2);
+        let rows = calls_told(&src, c, "t");
+        let texts: Vec<&str> = rows.iter().map(|r| r.1).collect();
+        assert_eq!(texts, [DEAR, DEAR, CHEAP, CHEAP]);
+        let mut places: Vec<u32> = rows.iter().map(|r| r.0).collect();
+        places.sort();
+        places.dedup();
+        assert_eq!(places.len(), 4, "{rows:?}");
+    });
 }
 
-/// A function by clauses into a type of paths, stuck on a variable and applied to a dimension. It is shown as its call, applied as one writes it:
-/// `turns a i`.
+/// At most five rows, the dearest first. A call in the header of a `mod _` round the declaration has none.
 #[test]
-fn a_shown_call_that_is_a_path_is_applied_to_a_dimension_as_one_writes_it() {
-    let c = check(
-        "data S1 : Type 0 where
-  base : S1
-  loop : (i : 𝕀) → S1 [ i = 0 ↦ base | i = 1 ↦ base ]
-
-turns : ℕ → base ≡ base
-turns zero = λ i. base
-turns (suc n) = λ i. loop i
-
-abbrev pad : base ≡ base → base ≡ base
-pad p = λ i. hcom 0 1 (p i) [ i = 0 ↦ k. base | i = 1 ↦ k. base ]
-
-t : (a : ℕ) → pad (turns a) ≡ turns a
-unfolding turns
-t a = ?
-
--- a path of paths, applied to two dimensions in turn
-still : ℕ → turns zero ≡ turns zero
-unfolding turns
-still zero = λ j. λ i. base
-still (suc n) = λ j. λ i. base
-
-diag : turns zero ≡ turns zero → base ≡ base
-unfolding turns
-diag s = λ i. hcom 0 1 (s i i) [ i = 0 ↦ k. base | i = 1 ↦ k. base ]
-
-u : (a : ℕ) → diag (still a) ≡ turns zero
-unfolding turns still diag
-u a = ?
-",
+fn five_calls_are_told_and_none_of_a_header() {
+    let src = format!(
+        "{CALLS_HEAD}data W (A : Type 0) (x : A) : Type 0 where\n  w : W A x\n\n\
+         mod _ {LAWS} (e : W {DEAR_GOAL} ({DEAR})) where\n  \
+         t : (f a b ≡ f b a) × (f a p ≡ f p a) × (f a q ≡ f q a) × (f a r ≡ f r a) × (f b p ≡ f p b) × {DEAR_GOAL}\n  \
+         t = ({CHEAP} , {CHEAP} , {CHEAP} , {CHEAP} , {CHEAP} , {DEAR})\n"
     );
-    for (name, short) in [
-        ("t", "hcom 0 1 (turns a i) ["),
-        ("u", "hcom 0 1 (still a i i) ["),
-    ] {
-        assert_eq!(refusal(decl(&c, name)), "");
-        let normal = &goals(&c, name)[0].1;
-        assert!(normal.contains(short), "{name}: {normal}");
-    }
+    with(&src.clone(), move |c| {
+        assert_eq!(verdict(c, "t").0, Status::Admitted, "{}", verdict(c, "t").2);
+        let rows = calls_told(&src, c, "t");
+        let texts: Vec<&str> = rows.iter().map(|r| r.1).collect();
+        assert_eq!(texts, [DEAR, CHEAP, CHEAP, CHEAP, CHEAP]);
+        let body = src.find("  t = ").expect("the body") as u32;
+        assert!(
+            rows.iter().all(|r| r.0 > body),
+            "a call of the header is told: {rows:?}"
+        );
+    });
 }
 
-/// The block's motive is a definition that takes the type's parameter. `f` has fired once and is stuck inside its case.
+/// A declaration that is refused, or stops at a limit, is run once more for its words. The row of a call stays, with its steps.
 #[test]
-fn a_call_that_is_stuck_inside_a_case_of_a_block_with_a_parameter_is_shown() {
-    let c = check(
-        "abbrev mutual
-  f : (A : Type 0) → L A → ℕ
-  f A nil = zero
-  f A (cons a nil) = zero
-  f A (cons a (cons b l)) = g A (cons b l)
-  g : (A : Type 0) → L A → ℕ
-  g A nil = zero
-  g A (cons a l) = f A l
-
-h : (x : ℕ) (xs : L ℕ) → f ℕ (cons x xs) ≡ zero
-h x xs = ?
-",
+fn a_run_that_only_prints_leaves_the_calls_that_were_told() {
+    let src = format!(
+        "{CALLS_HEAD}abbrev dbl : ℕ → ℕ\ndbl zero = zero\ndbl (suc n) = suc (suc (dbl n))\n\n\
+         abbrev big : ℕ\nbig = dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))\n\n\
+         data P : ℕ → Type 0 where\n  mk : (n : ℕ) → P n\n\nabbrev have : P big\nhave = mk big\n\n\
+         t : {LAWS}\n  → {DEAR_GOAL} × P (suc big)\nt f ac cm lc a b p q r = ({DEAR} , (let h : P (suc big) = have in h))\n"
     );
-    assert_eq!(goals(&c, "h")[0].0, "f ℕ (cons x xs) ≡ 0");
-    assert!(decl(&c, "h").goals[0].computed.is_none());
-}
-
-/// Functions of a `mutual` block. Where several match on one type, each is a component of one elimination (matches §11, "Several functions on one
-/// sort"), and the component, stuck, is shown as that function's call. One function's unfolding leaves another's call behind, so a function is
-/// shown once the task has unfolded any function of its block: `ev`'s goal mentions `even` alone, so the task reads no body of `odd`. (An abstract
-/// block has one seal, so a line that names one of its functions unfolds them all.) The last block has a nested pattern and no call that
-/// needs the course-of-values memo, so it binds none.
-#[test]
-fn a_stuck_call_of_a_function_of_a_mutual_block_is_shown() {
-    let c = check(
-        "data Bool : Type 0 where
-  true false : Bool
-
-mutual
-  even : ℕ → Bool
-  even zero = true
-  even (suc n) = odd n
-  odd : ℕ → Bool
-  odd zero = false
-  odd (suc n) = even n
-
-ev : (n : ℕ) → even (suc n) ≡ true
-unfolding even
-ev n = ?
-
-mutual
-  sum : ℕ → ℕ → ℕ
-  sum zero a = a
-  sum (suc n) a = suc (mus a n)
-  mus : ℕ → ℕ → ℕ
-  mus a zero = a
-  mus a (suc n) = sum n (suc a)
-
-sm : (n a : ℕ) → sum (suc n) a ≡ mus a (suc n)
-unfolding sum mus
-sm n a = ?
-
-mutual
-  data Tree : Type 0 where
-    node : Forest → Tree
-  data Forest : Type 0 where
-    fnil : Forest
-    fcons : Tree → Forest → Forest
-
-mutual
-  size : Tree → ℕ
-  size (node f) = suc (sizes f)
-  sizes : Forest → ℕ
-  sizes fnil = zero
-  sizes (fcons t f) = plus (size t) (sizes f)
-
-sz : (f : Forest) → size (node f) ≡ zero
-unfolding size sizes
-sz f = ?
-
-mutual
-  up : ℕ → ℕ
-  up zero = zero
-  up (suc zero) = suc zero
-  up (suc (suc n)) = suc (up (suc n))
-  down : ℕ → ℕ
-  down zero = zero
-  down (suc n) = up n
-
-dn : (n : ℕ) → down (suc n) ≡ zero
-unfolding down
-dn n = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name).into_iter().map(|g| g.1).collect::<Vec<_>>();
-    assert_eq!(normal("ev"), ["Path Bool (odd n) true"]);
-    assert_eq!(normal("sm"), ["Path ℕ (suc (mus a n)) (sum n (suc a))"]);
-    assert_eq!(normal("sz"), ["Path ℕ (suc (sizes f)) 0"]);
-    // (patterns two constructors deep, but no call that needs the course-of-values memo, under which a stuck call is shown raw)
-    assert_eq!(normal("dn"), ["Path ℕ (up n) 0"]);
-}
-
-/// A function with a call two constructors down goes through its type's course-of-values memo (matches §11.7): it is `Y.rec_below ps P F`, and its stuck call
-/// is the eliminator `F` applied to what is matched on AND to the memo. That is shown as the call: with arguments after the matched one and
-/// before it, at a type with a parameter, at an indexed family, at two recursive fields, and for the functions of a `mutual` block.
-#[test]
-fn a_stuck_call_through_the_course_of_values_memo_is_shown() {
-    let c = check(
-        "half : ℕ → ℕ
-half zero = zero
-half (suc zero) = zero
-half (suc (suc n)) = suc (half n)
-
-hf : (n : ℕ) → half (suc (suc n)) ≡ zero
-unfolding half
-hf n = ?
-
-add2 : ℕ → ℕ → ℕ → ℕ
-add2 k zero m = m
-add2 k (suc zero) m = suc m
-add2 k (suc (suc n)) m = suc (add2 (suc k) n m)
-
-ad : (k n m : ℕ) → add2 k (suc (suc n)) m ≡ zero
-unfolding add2
-ad k n m = ?
-
-every2 : {A : Type 0} → L A → L A
-every2 nil = nil
-every2 (cons x nil) = cons x nil
-every2 (cons x (cons y ys)) = cons x (every2 ys)
-
-ev2 : (x y : ℕ) (ys : L ℕ) → every2 (cons x (cons y ys)) ≡ nil
-unfolding every2
-ev2 x y ys = ?
-
-vlen2 : {A : Type 0} {n : ℕ} → Vec A n → ℕ
-vlen2 vnil = zero
-vlen2 (vcons x vnil) = suc zero
-vlen2 (vcons x (vcons y ys)) = suc (suc (vlen2 ys))
-
-vl2 : {n : ℕ} (x y : ℕ) (ys : Vec ℕ n) → vlen2 (vcons x (vcons y ys)) ≡ zero
-unfolding vlen2
-vl2 x y ys = ?
-
-data Tree : Type 0 where
-  leaf : Tree
-  node : Tree → Tree → Tree
-
-left2 : Tree → ℕ
-left2 leaf = zero
-left2 (node leaf r) = left2 r
-left2 (node (node a b) r) = plus (left2 a) (left2 r)
-
-lf : (a b r : Tree) → left2 (node (node a b) r) ≡ zero
-unfolding left2
-lf a b r = ?
-
-mutual
-  a0 : ℕ → ℕ
-  a0 zero = zero
-  a0 (suc zero) = zero
-  a0 (suc (suc n)) = suc (a1 n)
-  a1 : ℕ → ℕ
-  a1 zero = zero
-  a1 (suc n) = a0 n
-
-b0 : (n : ℕ) → a0 (suc (suc n)) ≡ zero
-unfolding a0
-b0 n = ?
-
-b1 : (n : ℕ) → a1 (suc n) ≡ zero
-unfolding a0
-b1 n = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name).into_iter().map(|g| g.1).collect::<Vec<_>>();
-    assert_eq!(normal("hf"), ["Path ℕ (suc (half n)) 0"]);
-    assert_eq!(normal("ad"), ["Path ℕ (suc (add2 (suc k) n m)) 0"]);
-    assert_eq!(normal("ev2"), ["Path (L ℕ) (cons x (every2 ys)) nil"]);
-    assert_eq!(normal("vl2"), ["Path ℕ (suc (suc (vlen2 ys))) 0"]);
-    assert_eq!(normal("lf"), ["Path ℕ (plus (left2 a) (left2 r)) 0"]);
-    assert_eq!(normal("b0"), ["Path ℕ (suc (a1 n)) 0"]);
-    assert_eq!(normal("b1"), ["Path ℕ (a0 n) 0"]);
-}
-
-/// The eliminator of such a function is its call only at the memo that the eliminator itself builds. Here `hh`'s eliminator is written out by hand, `f`,
-/// and applied to `n` and to a memo. (Each lemma's right side unfolds `hh`: a function that the task has not unfolded is never shown.)
-#[test]
-fn an_eliminator_at_another_memo_than_its_own_is_no_call() {
-    let by_hand = |memo: &str| {
-        "(let f : (n : ℕ) → ℕ.Below {0} (λ _. ℕ) n → ℕ = elim [ zero ↦ λ H. zero | suc k ↦ λ H. let r : ℕ.Below {0} (λ _. ℕ) (suc k) → ℕ = elim k as (λ y. ℕ.Below {0} (λ _. ℕ) (suc y) → ℕ) [ zero ↦ λ H'. zero | suc j ↦ λ H'. suc H'.1.0 ] in r H ] in f n MEMO)".replace("MEMO", memo)
+    let told = |max_steps: Option<u64>| {
+        let src = src.clone();
+        antt_terms::with_large_stack(move |_| {
+            let limits = antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED);
+            let under = CheckOptions::under(max_steps.map_or(limits, |n| limits.with_max_steps(n)));
+            let c = check_file_with(&src, under);
+            let (status, _, said) = verdict(&c, "t");
+            assert_eq!(status, Status::Rejected, "{said}");
+            (calls_told(&src, &c, "t"), said)
+        })
     };
-    let lemma = |name: &str, more: &str, memo: &str| {
-        format!(
-            "{name} : (n : ℕ) {more}→ {} ≡ hh (suc (suc n))\nunfolding hh\n{name} = ?\n\n",
-            by_hand(memo)
-        )
+    let (whole, _) = told(None);
+    let [(_, DEAR, steps)] = whole[..] else {
+        panic!("one call, one row: {whole:?}");
     };
-    let c = check(&format!(
-        "hh : ℕ → ℕ
-hh zero = zero
-hh (suc zero) = zero
-hh (suc (suc n)) = suc (hh n)
+    assert!(steps > 5_000, "{whole:?}");
+    let (stopped, said) = told(Some(30_000));
+    assert!(said.contains("stopped at the step limit"), "{said}");
+    assert!(
+        matches!(stopped[..], [(at, DEAR, took)] if at == whole[0].0 && took.abs_diff(steps) < steps / 20),
+        "{stopped:?}"
+    );
+}
 
-abbrev Q : ℕ → Type 0
-Q x = ℕ
-
-{}{}{}{}{}",
-        lemma("own", "", "(ℕ.below {0} (λ _. ℕ) f n)"),
-        lemma("other-step", "", "(ℕ.below {0} (λ _. ℕ) (λ m _. m) n)"),
-        lemma(
-            "step-and-more",
-            "",
-            "(ℕ.below {0} (λ _. ℕ) (λ m H. suc (f m H)) n)"
-        ),
-        lemma("a-variable", "(m : ℕ.Below {0} (λ _. ℕ) n) ", "m"),
-        lemma("motive-by-a-name", "", "(ℕ.below {0} Q f n)"),
-    ));
-    let normal = |name: &str| goals(&c, name).remove(0).1;
-    let shown = "(n : ℕ) → Path ℕ (hh n) (suc (hh n))";
-    assert_eq!(normal("own"), shown);
-    // (`Q x` is `ℕ`, so this is the same memo)
-    assert_eq!(normal("motive-by-a-name"), shown);
-    for name in ["other-step", "step-and-more", "a-variable"] {
-        let normal = normal(name);
-        // (however a raw eliminator is printed)
-        assert!(
-            normal.contains("elim ") && !normal.contains("Path ℕ (hh n)"),
-            "{name}: {normal}"
-        );
-        assert!(normal.ends_with("(suc (hh n))"), "{name}: {normal}");
+/// With the index a round costs no more for the equations that fit nowhere: 200 idle lemmas in the list add what it
+/// costs to open them, once, and nothing for each further round.
+#[test]
+fn idle_equations_cost_nothing_at_a_place() {
+    let mut src = PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")]
+        .to_string();
+    for i in 0..200 {
+        src.push_str(&format!(
+            "\nabbrev f{i} : ℕ → ℕ\nf{i} zero = zero\nf{i} (suc n) = suc (f{i} n)\n\nabbrev l{i} : (n : ℕ) → f{i} n ≡ n\nl{i} zero = refl\nl{i} (suc n) = ap suc (l{i} n)\n"
+        ));
     }
-}
-
-/// A function that recurses two constructors down is compiled to a step `F` and a memo of its earlier results, `ℕ.below P F n`, in which `F` stands as an eliminator with
-/// nothing to eliminate yet. There it is read as it was written. The call that a stuck eliminator's closure names
-/// is right only in a case that has fired. (Until this change the cases of `F` were read under their own binders, where the memo may be any value, and an inner
-/// eliminator there was named `gp (suc x)`, to which it does not compute. The audit of the calls that are shown failed on each of these texts, and the goal had no normal
-/// form.) A fired call brings `F` to be read when it leaves such a function's call under a projection or an eliminator.
-#[test]
-fn the_step_that_stands_in_a_memo_is_read_as_it_was_written() {
-    let c = check(
-        "abbrev gp : ℕ → ℕ × ℕ
-gp zero = (zero, zero)
-gp (suc zero) = (suc zero, zero)
-gp (suc (suc n)) = gp n
-
-abbrev ug : ℕ → ℕ
-ug zero = zero
-ug (suc n) = (gp n).1
-
-w : (n : ℕ) → ug (suc n) ≡ zero
-w n = ?
-
-abbrev gm : ℕ → ℕ → ℕ × ℕ
-gm zero m = (m, m)
-gm (suc n) zero = (n, n)
-gm (suc zero) (suc m) = (m, m)
-gm (suc (suc n)) (suc m) = gm n m
-
-abbrev um : ℕ → ℕ → ℕ
-um zero k = zero
-um (suc n) k = (gm n k).1
-
-wm : (n k : ℕ) → um (suc n) k ≡ zero
-wm n k = ?
-
-abbrev gh : ℕ → ℕ
-gh zero = zero
-gh (suc zero) = zero
-gh (suc (suc n)) = gh n
-
-abbrev uh : ℕ → ℕ
-uh zero = zero
-uh (suc n) = elim (gh n) [ zero ↦ zero | suc k ↦ k ]
-
-wh : (n : ℕ) → uh (suc n) ≡ zero
-wh n = ?
-",
+    let all: Vec<String> = (0..200).map(|i| format!("l{i}")).collect();
+    src.push_str(&format!("\nruleset Big = ({})\n", all.join(", ")));
+    src.push_str(
+        "\nabbrev one-round : (g : ℕ → ℕ) (k : ℕ) → g (f7 k) ≡ g k\none-round g k = simp Big refl\n",
     );
-    let normal = |name: &str| goals(&c, name).into_iter().map(|g| g.1).collect::<Vec<_>>();
-    assert_eq!(normal("w"), ["Path ℕ (gp n).1 0"]);
-    // (the case splits the second argument first, so that its inner eliminator holds the memo and is not applied to it)
-    assert_eq!(normal("wm"), ["Path ℕ (gm n k).1 0"]);
-    // (no tuple: the call of `gh` waits under an eliminator)
-    assert_eq!(normal("wh"), ["Path ℕ (uh (suc n)) 0"]);
-}
-
-/// A fired clause may leave a call of another function by cases under a projection, `ub b (suc n) = (gb b n).1`, and that call may wait on an argument of its own. Then the call
-/// stays, in the computed form and in the normal form. The match cannot always name what is left of it: `gb` has fired on `tt2`, and the
-/// eliminator that waits on `n` stands in a case of its outer one, handed to a memo; `gn`'s type is a name for a Π; `gv` matches on an indexed family. (They do not show
-/// the raw eliminator with its memo as the computed form, some 600 characters, in part in the kernel's form, which antt does not read; nor as the normal form the outer
-/// call, `ub tt2 (suc n)`, whose clause has fired.)
-#[test]
-fn a_call_that_a_fired_clause_left_under_a_projection_stays() {
-    let c = check(
-        "data B2 : Type 0 where
-  tt2 : B2
-  ff2 : B2
-
-abbrev gb : B2 → ℕ → ℕ × ℕ
-gb tt2 zero = (zero, zero)
-gb tt2 (suc zero) = (suc zero, zero)
-gb tt2 (suc (suc n)) = gb tt2 n
-gb ff2 zero = (zero, zero)
-gb ff2 (suc zero) = (zero, suc zero)
-gb ff2 (suc (suc n)) = gb ff2 n
-
-abbrev ub : B2 → ℕ → ℕ
-ub b zero = zero
-ub b (suc n) = (gb b n).1
-
-s2 : (n : ℕ) → ub tt2 (suc n) ≡ zero
-s2 n = ?
-
-abbrev T3 : Type 0
-T3 = ℕ → ℕ × ℕ
-
-abbrev gn : T3
-gn zero = (suc zero, zero)
-gn (suc zero) = (suc zero, suc zero)
-gn (suc (suc n)) = gn n
-
-abbrev un : ℕ → ℕ
-un zero = zero
-un (suc n) = (gn n).1
-
-n1 : (n : ℕ) → un (suc n) ≡ zero
-n1 n = ?
-
-abbrev gv : {n : ℕ} → Vec ℕ n → ℕ × ℕ
-gv vnil = (zero, zero)
-gv (vcons x vnil) = (x, zero)
-gv (vcons x (vcons y v)) = gv v
-
-abbrev uv : {n : ℕ} → Vec ℕ n → ℕ
-uv vnil = zero
-uv (vcons x v) = (gv v).1
-
-v1 : {n : ℕ} (x : ℕ) (v : Vec ℕ n) → uv (vcons x v) ≡ zero
-v1 x v = ?
-
-abbrev f3 : B2 → ℕ → ℕ × ℕ
-f3 tt2 n = ((gb tt2 (suc n)).0, zero)
-f3 ff2 n = (zero, zero)
-
-a3 : (n : ℕ) → (f3 tt2 n).0 ≡ zero
-a3 n = ?
-
-abbrev f6 : B2 → ℕ → ℕ × ℕ
-f6 tt2 n = ((gb tt2 (suc n)).1, zero)
-f6 ff2 n = (zero, zero)
-
-a6 : (n : ℕ) → (f6 tt2 n).0 ≡ zero
-a6 n = ?
-
-abbrev g2 : ℕ → ℕ × ℕ
-g2 zero = (zero, zero)
-g2 (suc n) = (n, n)
-
-abbrev g1 : B2 → ℕ → ℕ × ℕ
-g1 tt2 n = g2 n
-g1 ff2 n = (zero, zero)
-
-abbrev u1 : ℕ → ℕ
-u1 zero = zero
-u1 (suc n) = (g1 tt2 n).1
-
-b1 : (n : ℕ) → u1 (suc n) ≡ zero
-b1 n = ?
-
-abbrev gr : L (ℕ × ℕ) → ℕ × ℕ → ℕ × ℕ
-gr nil p = p
-gr (cons x l) p = gr l x
-
-abbrev ur : L (ℕ × ℕ) → ℕ
-ur nil = zero
-ur (cons p l) = (gr l p).1
-
-b2 : (p : ℕ × ℕ) → ur (cons p nil) ≡ zero
-b2 p = ?
-
-c1 : (n : ℕ) → (gb tt2 n).1 ≡ zero
-c1 n = ?
-
-c2 : (n : ℕ) → gb tt2 n ≡ (zero, zero)
-c2 n = ?
-
-c3 : (n : ℕ) → suc (gb tt2 n).1 ≡ zero
-c3 n = ?
-
-abbrev isz : ℕ → ℕ
-isz zero = suc zero
-isz (suc n) = zero
-
-c4 : (n : ℕ) → isz (gb tt2 n).1 ≡ zero
-c4 n = ?
-
-abbrev add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
-
-abbrev T5 : ℕ → Type 0 → Type 0
-T5 k A = L A
-
-abbrev Ev : ℕ → Type 0
-Ev zero = ℕ
-Ev (suc zero) = ℕ
-Ev (suc (suc zero)) = T5 (add zero zero) ℕ
-Ev (suc (suc (suc n))) = T5 (add zero n) (Ev n)
-
-d1 : (n : ℕ) → Ev (suc (suc (suc n)))
-d1 n = ?
-
-e1 : gb tt2 zero ≡ (zero, zero)
-e1 = ?
-
-e2 : Ev zero
-e2 = ?
-
-abbrev half : ℕ → ℕ
-half zero = zero
-half (suc zero) = zero
-half (suc (suc n)) = suc (half n)
-
-e3 : (n : ℕ) → half (suc (suc n)) ≡ zero
-e3 n = ?
-
-e4 : (k : ℕ) → k ≡ half zero
-e4 k = ?
-
-abbrev gy : ℕ → ℕ → ℕ
-gy zero m = m
-gy (suc zero) m = suc m
-gy (suc (suc n)) m = gy n m
-
-k1 : (m : ℕ) → gy zero m ≡ zero
-k1 m = ?
-
-abbrev Eqh : ℕ → Type 0
-Eqh k = half k ≡ zero
-
-k2 : Eqh zero
-k2 = ?
-
-k3 : (n : ℕ) → Eqh n
-k3 n = ?
-
-abbrev gp : ℕ → ℕ × ℕ → ℕ
-gp zero p = p.0
-gp (suc zero) p = p.1
-gp (suc (suc n)) p = gp n p
-
-k4 : (p : ℕ × ℕ) → gp zero p ≡ zero
-k4 p = ?
-
-k5 : (q : ℕ × ℕ) → gy zero q.0 ≡ zero
-k5 q = ?
-
-abbrev gd : ℕ → ℕ → ℕ
-gd zero m = add m m
-gd (suc zero) m = m
-gd (suc (suc n)) m = gd n m
-
-abbrev Eqd : ℕ → ℕ → Type 0
-Eqd k m = gd k m ≡ zero
-
-k6 : (m : ℕ) → Eqd zero m
-k6 m = ?
-",
-    );
-    let forms = |name: &str| {
-        let d = c.decls.iter().find(|d| d.name == name).expect("declared");
-        let shown = d.goals[0].goal.as_ref().expect("a goal");
-        (d.goals[0].computed.clone(), shown.normal.clone())
-    };
-    let both =
-        |computed: &str, normal: &str| (Some(computed.to_string()), Some(normal.to_string()));
-    assert_eq!(
-        forms("s2"),
-        both("(gb tt2 n).1 ≡ 0", "Path ℕ (gb tt2 n).1 0")
-    );
-    assert_eq!(forms("n1"), both("(gn n).1 ≡ 0", "Path ℕ (gn n).1 0"));
-    assert_eq!(forms("v1"), both("(gv v).1 ≡ 0", "Path ℕ (gv v).1 0"));
-    // The projection on `f3 tt2 n` has fired, on the tuple that `f3` makes. The `.0` or `.1` in which the stuck value ends is another, from inside the field: no call of
-    // `f3` or `f6` is kept for what stands beneath it. (The audit of the calls that are shown fails if one is.)
-    for name in ["a3", "a6"] {
-        let (computed, normal) = forms(name);
-        let normal = normal.expect("a normal form");
-        assert!(
-            !normal.contains("internal error") && !normal.contains("f3") && !normal.contains("f6"),
-            "{name}: {normal}"
-        );
-        assert!(
-            !computed.is_some_and(|c| c.contains("f3") || c.contains("f6")),
-            "{name}"
-        );
-    }
-    // the last call that waits, not the first: `g1` has fired
-    assert_eq!(forms("b1"), both("(g2 n).1 ≡ 0", "Path ℕ (g2 n).1 0"));
-    // nothing of `gr nil p` waits: it has come to `p`
-    assert_eq!(forms("b2"), both("p.1 ≡ 0", "Path ℕ p.1 0"));
-    // Where such a call is the position itself, it stays: `gb` has fired on `tt2` and has come to `ℕ.rec_below …`, its own elimination under way. Nothing has computed, so
-    // no computed form is said. (It is not `ℕ.rec_below (λ x. ℕ × ℕ) (elim ℕ {0} …) n`.)
-    let normal_alone = |normal: &str| (None, Some(normal.to_string()));
-    assert_eq!(forms("c1"), normal_alone("Path ℕ (gb tt2 n).1 0"));
-    assert_eq!(forms("c2"), normal_alone("Path (ℕ × ℕ) (gb tt2 n) (0, 0)"));
-    assert_eq!(forms("c3"), normal_alone("Path ℕ (suc (gb tt2 n).1) 0"));
-    assert_eq!(forms("c4"), normal_alone("Path ℕ (isz (gb tt2 n).1) 0"));
-    // Where the eliminator that was handed on HAS fired, what it came to is shown.
-    assert_eq!(forms("d1").0.as_deref(), Some("T5 n (Ev n)"));
-    // So it is where what it came to is no call: a constructor, a tuple, a type.
-    assert_eq!(
-        forms("e1"),
-        both(
-            "◌≡◌ {A = ℕ × ℕ} (0, 0) (0, 0)",
-            "Path (ℕ × ℕ) (0, 0) (0, 0)"
-        )
-    );
-    assert_eq!(forms("e2"), both("ℕ", "ℕ"));
-    assert_eq!(
-        forms("e3"),
-        both("suc (half n) ≡ 0", "Path ℕ (suc (half n)) 0")
-    );
-    assert_eq!(forms("e4"), both("k ≡ 0", "Path ℕ k 0"));
-    // So it is where the clause has come to a variable, and where a definition stands for a call of such a function in which a clause has fired.
-    assert_eq!(forms("k1"), both("m ≡ 0", "Path ℕ m 0"));
-    assert_eq!(forms("k2"), both("◌≡◌ {A = ℕ} 0 0", "Path ℕ 0 0"));
-    // where nothing fires the definition stays
-    assert_eq!(forms("k3"), normal_alone("Path ℕ (half n) 0"));
-    // a clause that comes to a projection of a variable has fired too: no eliminator waits
-    assert_eq!(forms("k4").0.as_deref(), Some("p.0 ≡ 0"));
-    assert_eq!(forms("k5").0.as_deref(), Some("q.0 ≡ 0"));
-    // and one that comes to a stuck call of another function, beneath a definition
-    assert_eq!(forms("k6").0.as_deref(), Some("add m m ≡ 0"));
-}
-
-/// Two systems with no face are one term. A function into `(i : 𝕀) → ℕ [ ]` has such a system in its motive. (They are not compared by their `Args`, which record where an
-/// empty run would start. The match would then find no call of such a function, and the audit would report the right call `dd n` as one that does not compute to its eliminator.)
-#[test]
-fn two_systems_with_no_face_are_one_term() {
-    let c = check(
-        "abbrev dd : ℕ → (i : 𝕀) → ℕ [ ]
-dd zero = λ i. zero
-dd (suc n) = λ i. dd n i
-
-w : (n : ℕ) (i : 𝕀) → dd n i ≡ zero
-w n i = ?
-
-ws : (n : ℕ) (i : 𝕀) → dd (suc n) i ≡ zero
-ws n i = ?
-
-de : ℕ → (i : 𝕀) → ℕ [ ]
-de zero = λ i. zero
-de (suc n) = λ i. de n i
-
-we : (n : ℕ) (i : 𝕀) → de (suc n) i ≡ zero
-unfolding de
-we n i = ?
-
-vf : {n : ℕ} → Vec ℕ n → (i : 𝕀) → ℕ [ ]
-vf vnil = λ i. zero
-vf (vcons x xs) = λ i. vf xs i
-
-wv : {n : ℕ} (v : Vec ℕ n) (i : 𝕀) → vf v i ≡ zero
-unfolding vf
-wv v i = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name).into_iter().map(|g| g.1).collect::<Vec<_>>();
-    assert_eq!(normal("w"), ["Path ℕ (dd n i) 0"]);
-    assert_eq!(normal("ws"), ["Path ℕ (dd n i) 0"]);
-    assert_eq!(normal("we"), ["Path ℕ (de n i) 0"]);
-    // (Over an indexed family the match alone finds a call. Here every build printed the eliminator, `(elim v as (λ n' x. (i' : 𝕀) → ℕ [ ]) [ … ]) i`.)
-    assert_eq!(normal("wv"), ["Path ℕ (vf v i) 0"]);
-}
-
-/// A definition of the first shape whose `let` holds any other definition, applied to more than that definition binds and last to an eliminator, is
-/// passed over. (The index reads every definition of the session, so a panic there would lose every goal that holds an eliminator.)
-#[test]
-fn a_let_that_holds_another_definition_applied_is_passed_over() {
-    let c = check(
-        "abbrev pl : ℕ → ℕ → ℕ → ℕ → ℕ
-pl a b c d = a
-
-abbrev k : ℕ → ℕ
-k a = a
-
-abbrev w : ℕ → ℕ → ℕ → ℕ
-w = λ a. pl a (k a)
-
-abbrev f : ℕ → ℕ → ℕ
-f = λ n. let g = w n (elim n [ zero ↦ zero | suc j ↦ j ]) in λ m. g m
-
-hp : (n : ℕ) → plus n zero ≡ n
-unfolding plus
-hp n = ?
-",
-    );
-    assert_eq!(goals(&c, "hp")[0].1, "Path ℕ (plus n 0) n");
-}
-
-/// The functions of a `mutual` block that take the data type's parameter as an argument share their cases' definitions too, closed over the
-/// parameter, so antt knows them for one block: with the parameter first, with another argument or the type's index before it, over two types,
-/// under a course-of-values memo, and with two parameters that the functions take in different orders. So is a single function's call (`vl`; a recursion on a value of an indexed type may not take the type's index before the
-/// parameter).
-#[test]
-fn a_stuck_call_of_a_function_that_takes_the_types_parameter_is_shown() {
-    let c = check(
-        "mutual
-  evens : {A : Type 0} → L A → L A
-  evens nil = nil
-  evens (cons x xs) = cons x (odds xs)
-  odds : {A : Type 0} → L A → L A
-  odds nil = nil
-  odds (cons x xs) = evens xs
-
-g1 : (x : ℕ) (xs : L ℕ) → evens (cons x xs) ≡ nil
-unfolding evens
-g1 x xs = ?
-
-mutual
-  cu : (A : Type 0) → L A → ℕ → ℕ
-  cu A nil k = k
-  cu A (cons x xs) k = co (suc k) A xs
-  co : ℕ → (A : Type 0) → L A → ℕ
-  co k A nil = k
-  co k A (cons x xs) = cu A xs (suc k)
-
-g2 : (x : ℕ) (xs : L ℕ) (k : ℕ) → cu ℕ (cons x xs) k ≡ zero
-unfolding cu
-g2 x xs k = ?
-
-mutual
-  pa : {A : Type 0} → L A → ℕ
-  pa nil = zero
-  pa (cons x nil) = zero
-  pa (cons x (cons y ys)) = suc (pb ys)
-  pb : {A : Type 0} → L A → ℕ
-  pb nil = zero
-  pb (cons x xs) = pa xs
-
-g3 : (x y : ℕ) (ys : L ℕ) → pa (cons x (cons y ys)) ≡ zero
-unfolding pa
-g3 x y ys = ?
-
-mutual
-  data Tree (A : Type 0) : Type 0 where
-    node : A → Forest A → Tree A
-  data Forest (A : Type 0) : Type 0 where
-    fnil : Forest A
-    fcons : Tree A → Forest A → Forest A
-
-mutual
-  sizeT : {A : Type 0} → Tree A → ℕ
-  sizeT (node a f) = suc (sizeF f)
-  sizeF : {A : Type 0} → Forest A → ℕ
-  sizeF fnil = zero
-  sizeF (fcons t f) = sizeT t
-
-g4 : (a : ℕ) (f : Forest ℕ) → sizeT (node a f) ≡ zero
-unfolding sizeT
-g4 a f = ?
-
-mutual
-  keep : {A : Type 0} {n : ℕ} → A → Vec A n → ℕ
-  keep d vnil = zero
-  keep d (vcons x xs) = suc (blank d xs)
-  blank : {n : ℕ} {A : Type 0} → A → Vec A n → ℕ
-  blank d vnil = zero
-  blank d (vcons x xs) = keep d xs
-
-g5 : {n : ℕ} (d x : ℕ) (xs : Vec ℕ n) → keep d (vcons x xs) ≡ zero
-unfolding keep
-g5 d x xs = ?
-
-data P2 (A B : Type 0) : Type 0 where
-  pz : P2 A B
-  ps : A → B → P2 A B → P2 A B
-
-mutual
-  tf : {A B : Type 0} → P2 A B → ℕ
-  tf pz = zero
-  tf (ps a b r) = suc (tg r)
-  tg : {B A : Type 0} → P2 A B → ℕ
-  tg pz = zero
-  tg (ps a b r) = tf r
-
-g7 : (a : ℕ) (b : L ℕ) (r : P2 ℕ (L ℕ)) → tf (ps a b r) ≡ zero
-unfolding tf
-g7 a b r = ?
-
-vl : (A : Type 0) {n : ℕ} → Vec A n → ℕ
-vl A vnil = zero
-vl A (vcons x xs) = suc (vl A xs)
-
-g6 : {n : ℕ} (x : ℕ) (xs : Vec ℕ n) → vl ℕ (vcons x xs) ≡ zero
-unfolding vl
-g6 x xs = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name).remove(0).1;
-    assert_eq!(normal("g1"), "Path (L ℕ) (cons x (odds xs)) nil");
-    assert_eq!(normal("g2"), "Path ℕ (co (suc k) ℕ xs) 0");
-    assert_eq!(normal("g3"), "Path ℕ (suc (pb ys)) 0");
-    assert_eq!(normal("g4"), "Path ℕ (suc (sizeF f)) 0");
-    assert_eq!(normal("g5"), "Path ℕ (suc (blank d xs)) 0");
-    assert_eq!(normal("g6"), "Path ℕ (suc (vl ℕ xs)) 0");
-    assert_eq!(normal("g7"), "Path ℕ (suc (tg r)) 0");
-}
-
-/// The functions of a `mutual` block on one type share a definition, `f.@0`, a name that no text can write: the tuple of them all, under their type's memo.
-/// Where no call stands for what is left of it, it is shown written out, by the surface's own `elim`. To see that, the text is checked with no call shown at all. What is shown is
-/// read back: `back` states it, and it converts with the call; with a case changed, `wrong`, it does not. No other goal here shows a numbered name either.
-///
-/// Checked as usual, each is a call. Seen from outside its module, `g` takes `b`, which it never uses: that argument is written `y`, the variable of the goal's
-/// context that has its type.
-#[test]
-fn an_eliminator_that_no_call_stands_for_has_its_shared_cases_written_out() {
-    let text = "data P2 (A B : Type 0) : Type 0 where
-  pz : P2 A B
-  ps : A → B → P2 A B → P2 A B
-
-mod _ (B : Type 0) (b : B) where
-  mutual
-    f : {A : Type 0} → P2 A B → ℕ → ℕ
-    f pz k = k
-    f (ps x y r) k = suc (g r k)
-    g : {A : Type 0} → P2 A B → ℕ → ℕ
-    g pz k = k
-    g (ps x y r) k = f r k
-
-out : (x : ℕ) (y : L ℕ) (r : P2 ℕ (L ℕ)) → f (L ℕ) nil (ps x y r) zero ≡ zero
-unfolding f
-out x y r = ?
-
-out' : (x : ℕ) (y : L ℕ) (r : P2 ℕ (L ℕ)) → f (L ℕ) nil (ps x y r) zero ≡ suc zero
-unfolding f
-out' x y r = ap suc ?
-
-double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-mod _ (B : Type 0) (b : B) where
-  mutual
-    unfolding double
-    pf : L B → ℕ → ℕ
-    pf nil k = double (suc k)
-    pf (cons x r) k = suc (pg r k)
-    pg : L B → ℕ → ℕ
-    pg nil k = k
-    pg (cons x r) k = pf r (double (suc zero))
-
-proof-first : (x : ℕ) (r : L ℕ) → pf ℕ zero (cons x r) zero ≡ zero
-unfolding pf
-proof-first x r = ?
-
-proof-first' : (x : ℕ) (r : L ℕ) → pf ℕ zero (cons x r) zero ≡ suc zero
-unfolding pf
-proof-first' x r = ap suc ?
-
-abbrev line : (i : 𝕀) → ℕ
-line i = suc zero
-
-mod _ (B : Type 0) (b : B) (i : 𝕀) where
-  mutual
-    di : L B → ℕ → ℕ
-    di nil n = line i
-    di (cons x r) n = suc (dj r (line i))
-    dj : L B → ℕ → ℕ
-    dj nil n = n
-    dj (cons x r) n = di r n
-
-a-dimension : (i : 𝕀) (x : ℕ) (r : L ℕ) → di ℕ zero i (cons x r) zero ≡ zero
-unfolding di
-a-dimension i x r = ?
-
-a-dimension' : (i : 𝕀) (x : ℕ) (r : L ℕ) → di ℕ zero i (cons x r) zero ≡ suc zero
-unfolding di
-a-dimension' i x r = ap suc ?
-
-data S1 : Type 0 where
-  base : S1
-  next : S1 → S1
-  loop : (i : 𝕀) → S1 [ i = 0 ↦ base | i = 1 ↦ base ]
-
-mod _ (B : Type 0) (b : B) where
-  hf : S1 → ℕ → ℕ
-  hf base zero = zero
-  hf base (suc n) = n
-  hf (next c) n = suc (hf c n)
-  hf (loop i) zero = zero
-  hf (loop i) (suc n) = n
-
-a-circle : (x : S1) (n : ℕ) → hf ℕ zero (next x) n ≡ zero
-unfolding hf
-a-circle x n = ?
-
-a-circle' : (x : S1) (n : ℕ) → hf ℕ zero (next x) n ≡ suc zero
-unfolding hf
-a-circle' x n = ap suc ?
-
-back : (x : ℕ) (y : L ℕ) (r : P2 ℕ (L ℕ)) → (‹shown›) ≡ g (L ℕ) nil r zero
-unfolding f
-back x y r = refl
-
-wrong : (x : ℕ) (y : L ℕ) (r : P2 ℕ (L ℕ)) → (‹altered›) ≡ g (L ℕ) nil r zero
-unfolding f
-wrong x y r = refl
-";
-    // what the fired clause of `f` left in the type of the hole under `ap suc`; and the same with a case changed
-    const SHOWN: &str = "(elim r as (λ x'. (ℕ → ℕ) × (ℕ → ℕ)) [ pz ↦ (λ k. k, λ k. k) | ps x' y' (r' → hr) ↦ (λ k. suc (hr.1 k), λ k. hr.0 k) ]).1 0";
-    let altered = SHOWN.replacen("suc (hr.1 k)", "hr.1 k", 1);
-    assert_ne!(altered, SHOWN);
-    let text = &text
-        .replace("‹shown›", SHOWN)
-        .replace("‹altered›", &altered);
-    let c = check(text);
-    assert_eq!(goals(&c, "out")[0].1, "Path ℕ (suc (g (L ℕ) y r 0)) 0");
-    assert_eq!(decl(&c, "back").status, crate::session::Status::Admitted);
-    assert_eq!(decl(&c, "wrong").status, crate::session::Status::Rejected);
-    // (the holes under `ap suc` have the eliminator that the fired clause left in their types as they are stated)
-    let c = check_with_no_call_shown(text);
-    assert!(
-        goals(&c, "out'")[0].0.contains(SHOWN),
-        "{}",
-        goals(&c, "out'")[0].0
-    );
-    // (cases that take a proof first, since the block has an `unfolding` line; cases closed over a dimension; and a function on a circle,
-    // whose cases' definitions stand in a motive and in faces, and are no arguments of an eliminator)
-    for name in ["proof-first'", "a-dimension'", "a-circle'"] {
-        let stated = &goals(&c, name)[0].0;
-        assert!(
-            stated.contains("(elim ") && !stated.contains(".@"),
-            "{name}: {stated}"
-        );
-    }
-    for name in ["proof-first'", "a-dimension'"] {
-        assert!(goals(&c, name)[0].0.contains("(elim r as "), "{name}");
-    }
-}
-
-/// After a split the normal form of a goal names the functions whose calls are stuck: one eliminator, one inside the case of another, and
-/// that of an indexed family, whose cases hold a `let` for the index.
-#[test]
-fn a_goals_normal_form_names_the_calls_that_are_stuck() {
-    let c = check(
-        "pc : (n m : ℕ) → plus n m ≡ plus m n
-unfolding plus
-pc zero m = ?
-pc (suc n) m = ?
-
-ra : {A : Type 0} (xs ys : L A) → rev (app xs ys) ≡ app (rev ys) (rev xs)
-unfolding rev app
-ra nil ys = ?
-ra (cons x xs) ys = ?
-
-vapp : {A : Type 0} {n m : ℕ} → Vec A n → Vec A m → Vec A (plus n m)
-unfolding plus
-vapp vnil ys = ys
-vapp (vcons x xs) ys = vcons x ?
-
-vlen : {A : Type 0} {n : ℕ} → Vec A n → ℕ
-vlen vnil = zero
-vlen (vcons x xs) = suc (vlen xs)
-
-vl : {A : Type 0} {n : ℕ} (x : A) (xs : Vec A n) → vlen (vcons x xs) ≡ suc zero
-unfolding vlen
-vl x xs = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name).into_iter().map(|g| g.1).collect::<Vec<_>>();
-    assert_eq!(
-        normal("pc"),
-        [
-            "Path ℕ m (plus m 0)",
-            "Path ℕ (suc (plus n m)) (plus m (suc n))"
-        ]
-    );
-    assert_eq!(
-        normal("ra")[1],
-        "Path (L A) (app (rev (app xs ys)) (cons x nil)) (app (rev ys) (app (rev xs) (cons x nil)))"
-    );
-    // (here the eliminator stood in the goal's type itself)
-    assert_eq!(goals(&c, "vapp")[0].0, "Vec A (plus n' m)");
-    assert_eq!(normal("vl"), ["Path ℕ (suc (vlen xs)) 1"]);
-    for name in ["pc", "ra", "vapp", "vl"] {
-        assert_eq!(decl(&c, name).status, Status::HasHoles, "{name}");
-    }
-}
-
-/// A function is shown only if the task has unfolded it. An eliminator that is written by hand, to the letter the one that `plus` is compiled
-/// to, stays as it was written: with no `unfolding` line, and under one that nothing in the declaration makes use of.
-#[test]
-fn a_function_that_the_task_has_not_unfolded_is_not_shown() {
-    let body = "let e : ℕ → ℕ = elim n [ zero ↦ λ m. m | suc (k → h) ↦ λ m. suc (h m) ] in let g : e m ≡ zero = ? in zero";
-    let c = check(&format!(
-        "shut : (n m : ℕ) → ℕ
-shut n m = {body}
-
-under : (n m : ℕ) → ℕ
-unfolding plus
-under n m = {body}
-"
-    ));
-    for name in ["shut", "under"] {
-        assert_eq!(refusal(decl(&c, name)), "");
-        let shown = &goals(&c, name)[0];
-        assert!(
-            shown.1.contains("(elim n as ") && !shown.1.contains("plus"),
-            "{name}: {shown:?}"
-        );
-    }
-}
-
-/// An abstract function is shown as a call only where it equals its body. `peek` unfolds `plus` in one place alone, by `unfold … in`; the goal
-/// beside that place holds `plus`'s eliminator, written by hand, and there `plus` does not unfold.
-#[test]
-fn an_abstract_function_is_shown_only_where_it_unfolds() {
-    let c = check(
-        "peek : (n m : ℕ) → ℕ
-peek n m =
-  let p : plus (suc n) m ≡ suc (plus n m) = unfold plus in refl in
-  let e : ℕ → ℕ = elim n [ zero ↦ λ m. m | suc (k → h) ↦ λ m. suc (h m) ] in
-  let g : e m ≡ zero = ? in
-  zero
-",
-    );
-    assert_eq!(refusal(decl(&c, "peek")), "");
-    let shown = &goals(&c, "peek")[0];
-    assert!(
-        shown.1.contains("(elim n as ") && !shown.1.contains("plus n m"),
-        "{shown:?}"
-    );
-}
-
-/// An abstract function whose first argument is a face's proof is not read off its eliminator. Its call is shown as it stands written.
-#[test]
-fn an_abstract_function_that_takes_a_proof_first_keeps_its_arguments_in_place() {
-    let c = check(
-        "pick : [ 0 = 0 ] → {A : Type 0} → A → A → ℕ → A
-pick a b n = elim n as (λ _. _) [ zero ↦ a | suc k ↦ b ]
-
-abbrev via : ℕ → ℕ → ℕ
-unfolding pick
-via m n = pick m zero n
-
-g : (m n : ℕ) → via m n ≡ zero
-unfolding pick
-g m n = ?
-",
-    );
-    assert_eq!(refusal(decl(&c, "g")), "");
-    let shown = &goals(&c, "g")[0];
-    assert!(shown.1.contains("pick m 0 n"), "{shown:?}");
-}
-
-/// Two functions with one eliminator: each call is convertible with it. The one is shown that the declaration's own line unfolds.
-#[test]
-fn of_two_functions_with_one_eliminator_the_one_that_the_line_unfolds_is_shown() {
-    let c = check(
-        "abbrev sulp : ℕ → ℕ → ℕ
-sulp m zero = m
-sulp m (suc n) = suc (sulp m n)
-
-a : (n m : ℕ) → plus (suc n) m ≡ zero
-unfolding plus
-a n m = ?
-
-b : (n m : ℕ) → sulp m (suc n) ≡ zero
-b n m = ?
-",
-    );
-    assert!(
-        goals(&c, "a")[0].1.contains("suc (plus n m)"),
-        "{:?}",
-        goals(&c, "a")
-    );
-    assert!(
-        goals(&c, "b")[0].1.contains("suc (sulp m n)"),
-        "{:?}",
-        goals(&c, "b")
-    );
-}
-
-/// The match finds a term for every leading argument, also for one that is no parameter of the data type and stands only beneath binders of the
-/// eliminator: the element type of `rep`, the function and both types of `map`.
-#[test]
-fn a_leading_argument_that_is_no_parameter_of_the_data_type_is_found() {
-    let c = check(
-        "rep : {A : Type 0} → ℕ → A → L A
-rep zero a = nil
-rep (suc n) a = cons a (rep n a)
-
-map : {A B : Type 0} → (A → B) → L A → L B
-map f nil = nil
-map f (cons x xs) = cons (f x) (map f xs)
-
-r : {A : Type 0} (n : ℕ) (a : A) → rep (suc n) a ≡ nil
-unfolding rep
-r n a = ?
-
-m : {A B : Type 0} (f : A → B) (x : A) (xs : L A) → map f (cons x xs) ≡ nil
-unfolding map
-m f x xs = ?
-",
-    );
-    assert!(
-        goals(&c, "r")[0].1.contains("cons a (rep n a)"),
-        "{:?}",
-        goals(&c, "r")
-    );
-    assert!(
-        goals(&c, "m")[0].1.contains("cons (f x) (map f xs)"),
-        "{:?}",
-        goals(&c, "m")
-    );
-}
-
-/// A function whose body is a written `elim` is known again too. And where a leading argument is a function that was given as a λ, the eliminator's
-/// cases hold the β-reducts: the λ is shown, made of what stands in the case.
-#[test]
-fn a_function_that_was_given_as_a_lambda_is_shown_as_one() {
-    let c = check(
-        "abbrev fold : {A B : Type 0} → (A → B → B) → B → L A → B
-fold f b xs = elim xs [ nil ↦ b | cons x (xs → hxs) ↦ f x hxs ]
-
-count : {A : Type 0} → (A → ℕ) → L A → ℕ
-count w nil = zero
-count w (cons x xs) = plus (w x) (count w xs)
-
-a : (xs : L ℕ) → fold (λ x n. suc n) zero xs ≡ zero
-a xs = ?
-
-b : (k : ℕ) (x : ℕ) (xs : L ℕ) → count (λ y. plus y k) (cons x xs) ≡ zero
-unfolding count
-b k x xs = ?
-",
-    );
-    assert!(
-        goals(&c, "a")[0].1.contains("(λ x hxs. suc hxs) 0 xs) 0"),
-        "{:?}",
-        goals(&c, "a")
-    );
-    assert!(
-        goals(&c, "b")[0].1.contains("(λ x'. plus x' k) xs)) 0"),
-        "{:?}",
-        goals(&c, "b")
-    );
-}
-
-/// A function whose body is a written `elim` under TYPED binders is known again as well. In a body a typed binder's annotation stays in the term, as
-/// `λ n. let _ : ℕ = n in …`, so the eliminator stands beneath those `let`s too, which are no binders of the function: all typed, the second
-/// alone, a group whose second is eliminated. `len` never uses its second argument, which only the eliminator's closure tells: its environment holds the `let`s.
-#[test]
-fn a_written_elim_under_typed_binders_is_shown_as_the_call() {
-    let c = check(
-        "abbrev all : ℕ → ℕ → ℕ
-all = λ (n : ℕ) (m : ℕ). elim n as (λ _. ℕ) [ zero ↦ m | suc (k → h) ↦ suc h ]
-
-abbrev second : ℕ → ℕ → ℕ
-second = λ n (m : ℕ). elim n as (λ _. ℕ) [ zero ↦ m | suc (k → h) ↦ suc h ]
-
-abbrev group : ℕ → ℕ → ℕ
-group = λ (m n : ℕ). elim n as (λ _. ℕ) [ zero ↦ m | suc (k → h) ↦ suc h ]
-
-a : (n m : ℕ) → all (suc n) m ≡ zero
-a n m = ?
-
-b : (n m : ℕ) → second (suc n) m ≡ zero
-b n m = ?
-
-c : (n m : ℕ) → group m (suc n) ≡ zero
-c n m = ?
-
-abbrev len : (A : Type 0) → ℕ → L A → ℕ
-len = λ (A : Type 0) (unused : ℕ) (xs : L A). elim xs as (λ _. ℕ) [ nil ↦ zero | cons x (ys → h) ↦ suc h ]
-
-d : (xs : L ℕ) → len ℕ (suc zero) (cons zero xs) ≡ zero
-d xs = ?
-",
-    );
-    for (name, normal) in [
-        ("a", "Path ℕ (suc (all n m)) 0"),
-        ("b", "Path ℕ (suc (second n m)) 0"),
-        ("c", "Path ℕ (suc (group m n)) 0"),
-        ("d", "Path ℕ (suc (len ℕ 1 xs)) 0"),
-    ] {
-        assert_eq!(goals(&c, name)[0].1, normal, "{name}");
-    }
-}
-
-/// Fourteen functions of one shape, each calling the one before. Their nest of eliminators, written out, is known again: each part is asked about once.
-#[test]
-fn a_nest_of_eliminators_over_one_type_is_read_as_its_call() {
-    let (mut text, mut nest) = (String::new(), "n0".to_string());
-    for k in 0..14 {
-        let rest = match k {
-            0 => "n".to_string(),
-            _ => format!("h{} n", k - 1),
+    src.push_str("\nabbrev four-rounds : (g : ℕ → ℕ) (k : ℕ) → g (f0 (f7 (f199 (k + zero)))) ≡ g k\nfour-rounds g k = simp (Big, +-zero) refl\n");
+    with(&src, |c| {
+        let steps = |n: &str| {
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("declared");
+            assert_eq!(d.status, Status::Admitted, "{n}: {:?}", d.errors);
+            d.steps.elaboration
         };
-        text += &format!("abbrev h{k} : ℕ → ℕ\nh{k} zero = zero\nh{k} (suc n) = {rest}\n\n");
-        nest = format!(
-            "elim n{} as (λ _. ℕ) [ zero ↦ zero | suc n{k} ↦ {nest} ]",
-            k + 1
-        );
-    }
-    text += &format!("t : (n14 : ℕ) → h13 n14 ≡ n14\nt n14 = let p : ({nest}) ≡ n14 = ? in p\n");
-    assert_eq!(goals(&check(&text), "t")[0].1, "Path ℕ (h13 n14) n14");
+        let (one, four) = (steps("one-round"), steps("four-rounds"));
+        assert!(four < one + 2_000, "one round {one}, four rounds {four}");
+    });
 }
 
-/// A binder that the function applies to something else than a bound variable is told where a variable stands for it: the step of a recursion on an accessibility proof, at an indexed family,
-/// with the argument alone (`r`), and before or after a bound variable (`s`, `u`).
+/// The search for a side condition (spec §4.13, "Side conditions"): hypotheses count though they are not listed; a lemma's premises
+/// are proved in turn, three lemmas deep; a function type is entered; a path among the premises is `simp`'s. A lemma that is
+/// abstract serves like any other: it is applied, not opened. Where a bound cuts a search short, the refusal says so, and so
+/// does a note if the declaration is admitted all the same.
 #[test]
-fn a_binder_that_is_applied_to_a_term_is_told_by_the_variable_that_stands_for_it() {
-    let c = check(
-        "data Acc : ℕ → Type 0 where
-  acc : {x : ℕ} → ((y : ℕ) → Acc y) → Acc x
+fn a_side_condition_is_searched_for() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+infix 4 ◌≤◌
+data ◌≤◌ : ℕ → ℕ → Type 0 where
+  z≤ : (n : ℕ) → zero ≤ n
+  s≤ : (m n : ℕ) → m ≤ n → suc m ≤ suc n
 
-abbrev r : (k : (ℕ → ℕ) → ℕ) (n : ℕ) → Acc n → ℕ
-r k n (acc h) = k (λ m. r k m (h m))
+z≤' : (n : ℕ) → zero ≤ n
+z≤' n = z≤ n
 
-abbrev s : (k : ℕ → (ℕ → ℕ) → ℕ) (n : ℕ) → Acc n → ℕ
-s k n (acc h) = k n (λ m. s k m (h m))
+≤-refl : (n : ℕ) → n ≤ n
+≤-refl zero = z≤ zero
+≤-refl (suc n) = s≤ n n (≤-refl n)
 
-abbrev u : (k : (ℕ → ℕ) → ℕ → ℕ) (n : ℕ) → Acc n → ℕ
-u k n (acc h) = k (λ m. u k m (h m)) n
+≤-step : (m n : ℕ) → m ≤ n → m ≤ suc n
+≤-step zero n h = z≤ (suc n)
+≤-step (suc m) zero h = elim h [ ]
+≤-step (suc m) (suc n) (s≤ _ _ h) = s≤ m (suc n) (≤-step m n h)
 
-a : (k : (ℕ → ℕ) → ℕ) (n : ℕ) (h : (y : ℕ) → Acc y) → r k n (acc h) ≡ zero
-a k n h = ?
+abbrev max : ℕ → ℕ → ℕ
+max zero n = n
+max (suc m) zero = suc m
+max (suc m) (suc n) = suc (max m n)
 
-b : (k : ℕ → (ℕ → ℕ) → ℕ) (n : ℕ) (h : (y : ℕ) → Acc y) → s k n (acc h) ≡ zero
-b k n h = ?
+max-right : (m n : ℕ) → m ≤ n → max m n ≡ n
+max-right zero n h = refl
+max-right (suc m) zero h = elim h [ ]
+max-right (suc m) (suc n) (s≤ _ _ h) = ap suc (max-right m n h)
 
-c : (k : (ℕ → ℕ) → ℕ → ℕ) (n : ℕ) (h : (y : ℕ) → Acc y) → u k n (acc h) ≡ zero
-c k n h = ?
-",
-    );
-    for (name, normal) in [
-        ("a", "Path ℕ (k (λ m. r k m (h m))) 0"),
-        ("b", "Path ℕ (k n (λ m. s k m (h m))) 0"),
-        ("c", "Path ℕ (k (λ m. u k m (h m)) n) 0"),
-    ] {
-        assert_eq!(goals(&c, name)[0].1, normal, "{name}");
-    }
-}
+two : (f : ℕ → ℕ) (k : ℕ) → f (max k (suc k)) ≡ f (suc k)
+two f k = simp (max-right, ≤-step, ≤-refl) refl
 
-/// A function that has neither shape is not known again: here the `let` holds the eliminator ALREADY APPLIED, and binders follow it. `fx a b`
-/// computes to the eliminator at `a`, so the eliminator at `b` is no call of it. (The call that stands written stays.)
-#[test]
-fn a_let_that_holds_the_eliminator_applied_is_no_shape() {
-    let c = check(
-        "abbrev K : ℕ → Type 0
-K n = ℕ
+three : (f : ℕ → ℕ) (k : ℕ) → f (max k (suc (suc k))) ≡ f (suc (suc k))
+three f k = simp (max-right, ≤-step, ≤-refl) refl
 
-abbrev fx : (a : ℕ) → ℕ → K a
-fx a = let g : K a = elim a as (λ x. K a) [ zero ↦ zero | suc (k → h) ↦ zero ] in λ r. g
+four : (f : ℕ → ℕ) (k : ℕ) → f (max k (suc (suc (suc k)))) ≡ f (suc (suc (suc k)))
+four f k = simp (max-right, ≤-step, ≤-refl) refl
 
-w : (a b : ℕ) → ℕ
-w a b =
-  let e : K a = elim b as (λ x. K a) [ zero ↦ zero | suc (k → h) ↦ zero ] in
-  let g : fx a b ≡ e = ? in
-  zero
-",
-    );
-    assert_eq!(refusal(decl(&c, "w")), "");
-    assert_eq!(
-        goals(&c, "w")[0].1,
-        "Path ℕ (fx a b) (elim b as (λ x. K a) [ zero ↦ 0 | suc k ↦ 0 ])"
-    );
-}
+assumed : (f : ℕ → ℕ) (k n : ℕ) → k ≤ n → f (max k n) ≡ f n
+assumed f k n h = simp max-right refl
 
-/// A function that was declared under a `mod _` block is written inside the block without the block's variables.
-#[test]
-fn a_function_of_a_block_is_written_inside_the_block_by_its_bare_name() {
-    let c = check(
-        "mod _ (A : Type 0) where
-  cat : L A → L A → L A
-  cat nil ys = ys
-  cat (cons x xs) ys = cons x (cat xs ys)
+assumed-function : (f g : ℕ → ℕ) (h : (x : ℕ) → x ≤ g x) (k : ℕ) → f (max k (g k)) ≡ f (g k)
+assumed-function f g h k = simp max-right refl
 
-  c : (x : A) (xs ys : L A) → cat (cons x xs) ys ≡ nil
-  unfolding cat
-  c x xs ys = ?
-",
-    );
-    let shown = &goals(&c, "c")[0].1;
-    assert!(
-        shown.contains("cons x (cat xs ys)") && !shown.contains("elim L"),
-        "{shown}"
-    );
-}
+a-step-on-what-is-assumed : (f : ℕ → ℕ) (k n : ℕ) → k ≤ n → f (max k (suc n)) ≡ f (suc n)
+a-step-on-what-is-assumed f k n h = simp (max-right, ≤-step) refl
 
-/// Of a call that stands in a goal's type or in a refusal's side as it is written, and is still there when all is computed, a goal and a refusal say
-/// what it waits for. Not of a call that a clause has left.
-#[test]
-fn a_call_that_computes_no_further_says_what_it_waits_for() {
-    let c = check(
-        "abbrev sulp : ℕ → ℕ → ℕ
-sulp m zero = m
-sulp m (suc n) = suc (sulp m n)
+entered : (c : (ℕ → ℕ) → ℕ) (e : (g : ℕ → ℕ) → ((x : ℕ) → zero ≤ g x) → c g ≡ zero) (f g : ℕ → ℕ) → f (c g) ≡ f zero
+entered c e f g = simp (e, z≤') refl
 
-g : {A : Type 0} {m : ℕ} → Vec A m → Vec A (sulp zero m)
-g ys = ?
+a-path-below : (from : (a b : ℕ) → a + zero ≡ b → a ≤ b) (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
+a-path-below from f k = simp (max-right, +-zero) refl
 
-r : {A : Type 0} {m : ℕ} → Vec A m → Vec A (sulp zero m)
-r ys = ys
+nothing-fits : (f : ℕ → ℕ) (k n : ℕ) → f (max k n) ≡ f n
+nothing-fits f k n = simp (max-right, ≤-refl) refl
 
-e : (m : ℕ) → sulp zero m ≡ m
-e m = ?
+round-and-round : (P Q : Type 0) (pq : P → Q) (qp : Q → P) (g : ℕ → ℕ) (e : (n : ℕ) → P → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k) ≡ f k
+round-and-round P Q pq qp g e f k = simp e refl
 
-s : (n m : ℕ) → sulp m (suc n) ≡ zero
-s n m = ?
+many : (T U : Type 0) (t₁ t₂ t₃ t₄ t₅ t₆ : U → T) (u₁ u₂ u₃ u₄ u₅ u₆ : T → U) (g : ℕ → ℕ) (e : (n : ℕ) → T → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k) ≡ f k
+many T U t₁ t₂ t₃ t₄ t₅ t₆ u₁ u₂ u₃ u₄ u₅ u₆ g e f k = simp e refl
 
-f : (k : ℕ → ℕ) (m : ℕ) → Vec ℕ (sulp zero (k m))
-f k m = ?
-",
-    );
-    let waits = "`sulp 0 m` computes no further: `sulp` matches on `m`";
-    assert_eq!(
-        goals(&c, "g")[0].1,
-        format!("the normal form reads as the type does: {waits}")
-    );
-    let said = refusal(decl(&c, "r"));
-    assert!(said.ends_with(&format!(" — {waits}")), "{said}");
-    assert_eq!(
-        crate::report::goal_type_text(&decl(&c, "e").goals[0]),
-        format!("sulp 0 m ≡ m  (unfolded: Path ℕ (sulp 0 m) m)  ({waits})")
-    );
-    assert_eq!(
-        crate::report::goal_type_text(&decl(&c, "s").goals[0]),
-        "sulp m (suc n) ≡ 0  (computed: suc (sulp m n) ≡ 0)"
-    );
-    assert_eq!(
-        crate::report::goal_type_text(&decl(&c, "f").goals[0]),
-        "Vec ℕ (sulp 0 (k m))  (`sulp 0 (k m)` computes no further: `sulp` matches on `k m`)"
-    );
-}
+many-below : (T U : Type 0) (t₁ t₂ t₃ t₄ t₅ t₆ : U → T) (u₁ u₂ u₃ u₄ u₅ u₆ : T → U) (g h : ℕ → ℕ) (E2 : (n : ℕ) → T → h n ≡ n) (E1 : (n : ℕ) → h n ≡ n → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k) ≡ f k
+many-below T U t₁ t₂ t₃ t₄ t₅ t₆ u₁ u₂ u₃ u₄ u₅ u₆ g h E2 E1 f k = simp (E1, E2) refl
 
-/// Tactics take such a call for one: they fit the lemma to it.
-#[test]
-fn tactics_see_such_a_call() {
-    let with = |tactic: &str| {
-        check(&format!(
-            "ps : (n m : ℕ) → plus n (suc m) ≡ suc (plus n m)
-ps n m = ?
+-- a premise filled by a given leaves the argument after it to the matcher's second reading
+given-then-read : (f g : ℕ → ℕ) (A : Type 0) (R : (ℕ → ℕ) → Type 0) (a : A) (rf : A → (m : ℕ) → R (λ x. x + m)) (e : (n : ℕ) → R (λ x. x + n) → g n ≡ n) (k : ℕ) → f (g k) ≡ f k
+given-then-read f g A R a rf e k = simp (e, rf, a) refl
 
-t : (n m : ℕ) → plus (suc n) (suc m) ≡ suc (suc (plus n m))
-unfolding plus
-t n m = ap suc ({tactic})
+-- whether anything depends on an argument is asked at the equation's own variables: at `true` nothing depends on `h`, at `b` something does
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+pick : Bool → ℕ → ℕ
+pick true h = zero
+pick false h = h
+
+at-its-own-variables : (f g : ℕ → ℕ) (e : (b : Bool) (h n : ℕ) → g n ≡ pick b h + n) (c k : ℕ) → f (g k) ≡ f k
+unfolding pick
+at-its-own-variables f g e c k = simp (e true) refl
+
+at-an-instance-only : (f : ℕ → ℕ) (g : Bool → ℕ → ℕ) (e : (b : Bool) (h n : ℕ) → g b n ≡ pick b h + n) (c k : ℕ) → f (g true k) ≡ f k
+unfolding pick
+at-an-instance-only f g e c k = simp e refl
+
+record Mag : Type 0 where
+  op : ℕ → ℕ → ℕ
+
+data Good : Mag → Type 0 where
+  good : (M : Mag) → Good M
+
+holds : (M : Mag) → ℕ → Good M
+holds M _ = good M
+
+-- `holds` is copied for each of the two givens that fit its law record
+one-copy-fits : (f g : ℕ → ℕ) (m n : Mag) (e : (k : ℕ) → Good n → g k ≡ k) (k : ℕ) → f (g k) ≡ f k
+one-copy-fits f g m n e k = simp (e, holds, m, n) refl
+
+listing-takes-nothing-away : (f g : ℕ → ℕ) (P : Mag → Type 0) (h : (M : Mag) → P M) (m n : Mag) (e : (k : ℕ) → P n → g k ≡ k) (k : ℕ) → f (g k) ≡ f k
+listing-takes-nothing-away f g P h m n e k = simp (e, h, m) refl
+
+noted : (P Q : Type 0) (pq : P → Q) (qp : Q → P) (g : ℕ → ℕ) (e : (n : ℕ) → P → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g (k + zero)) ≡ f (g k)
+noted P Q pq qp g e f k = simp (e, +-zero) refl
 "
-        ))
-    };
-    for tactic in ["search ps", "rw ps refl", "simp ps", "search (ps n m)"] {
-        let c = with(tactic);
-        assert_eq!(
-            decl(&c, "t").status,
-            Status::Admitted,
-            "{tactic}: {}",
-            refusal(decl(&c, "t"))
+    );
+    with(&src, |c| {
+        for n in [
+            "two",
+            "three",
+            "assumed",
+            "assumed-function",
+            "a-step-on-what-is-assumed",
+            "entered",
+            "a-path-below",
+            "given-then-read",
+            // (the copy for `m` fits nothing, and the abstract `holds` is not refused for that)
+            "one-copy-fits",
+            // (the entry `e true` is an equation of its own, on whose `h` nothing depends: a hypothesis fills it)
+            "at-its-own-variables",
+            // (listed, `h` is a fact whose law record the given `m` has settled; it is still a hypothesis, open to `n`)
+            "listing-takes-nothing-away",
+            "noted",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        let refused = |n: &str| {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+                "{n}: {m}"
+            );
+            m
+        };
+        // (of `e` itself something depends on `h`, though not at the instance `b := true`)
+        refused("at-an-instance-only");
+        let deep = "the search for a side condition of `max-right` stopped 3 lemmas deep";
+        assert!(refused("four").contains(deep), "{}", refused("four"));
+        // (`≤-refl`, which is abstract, fits nothing: the refusal tells of the condition, not of an entry that cannot be opened)
+        assert!(
+            refused("nothing-fits").contains("nothing supplies that argument"),
+            "{}",
+            refused("nothing-fits")
         );
+        assert!(
+            !refused("nothing-fits").contains("stopped"),
+            "{}",
+            refused("nothing-fits")
+        );
+        let deep = "the search for a side condition of `e` stopped 3 lemmas deep";
+        assert!(
+            refused("round-and-round").contains(deep),
+            "{}",
+            refused("round-and-round")
+        );
+        let spent = "the search for a side condition of `e` stopped after 200 lemmas had fitted";
+        assert!(refused("many").contains(spent), "{}", refused("many"));
+        // (the count is spent in the rounds of `simp` on `E1`'s condition, a path)
+        let spent = "the search for a side condition of `E1` stopped after 200 lemmas had fitted";
+        assert!(
+            refused("many-below").contains(spent),
+            "{}",
+            refused("many-below")
+        );
+        let d = (c.decls.iter().find(|d| d.name == "noted")).expect("declared");
+        assert!(
+            d.notes.iter().any(|(_, m)| m.contains(deep)),
+            "{:?}",
+            d.notes
+        );
+    });
+}
+
+/// The refusal for want of an argument shows the argument's type. Where a field of a hypothesis has that type it names the field, and
+/// advises to list it as the surface language writes it (spec §4.13, "What the refusal tells"). The type and
+/// the field are terms among the message's parts. Followed, the advice proves the goal (`advised`). What is not named: see the cases' notes.
+#[test]
+fn the_refusal_for_want_of_an_argument_shows_its_type_and_names_a_field_that_has_it() {
+    let prelude = (PROGRAMS.split("-- one lemma, one place").next()).expect("the prelude");
+    let src = format!(
+        "{prelude}
+record Both (n m : ℕ) : Type 0 where
+  fst0 : n ≡ zero
+  snd0 : m ≡ zero
+
+abbrev pair : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : (k ≡ zero) × (m ≡ zero)) (f : ℕ → ℕ) → f (k + m) ≡ f m
+pair L k m h f = simp L refl
+
+abbrev declared : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : Both m k) (f : ℕ → ℕ) → f (k + m) ≡ f m
+declared L k m h f = simp L refl
+
+abbrev nested : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : ℕ × ((m ≡ zero) × (k ≡ zero))) (f : ℕ → ℕ) → f (k + m) ≡ f m
+nested L k m h f = simp L refl
+
+abbrev advised : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : ℕ × ((m ≡ zero) × (k ≡ zero))) (f : ℕ → ℕ) → f (k + m) ≡ f m
+advised L k m h f = simp (L, h.1.1) refl
+
+abbrev innermost : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h1 : (k ≡ zero) × ℕ) (h2 : ℕ × (k ≡ zero)) (f : ℕ → ℕ) → f (k + m) ≡ f m
+innermost L k m h1 h2 f = simp L refl
+
+abbrev two : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (g : ℕ → ℕ) (M : (n : ℕ) → n ≡ suc zero → g n ≡ n) (k m : ℕ) (h : (k ≡ zero) × (m ≡ suc zero)) (f : ℕ → ℕ → ℕ) → f (k + m) (g m) ≡ f m m
+two L g M k m h f = simp (L, M) refl
+
+abbrev no-field : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : (m ≡ zero) × ℕ) (f : ℕ → ℕ) → f (k + m) ≡ f m
+no-field L k m h f = simp L refl
+
+abbrev bound : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (m : ℕ) (P : (ℕ → ℕ) → Type 0) (t : P (λ x. m)) → P (λ x. x + m)
+bound L m P t = simp L t
+
+abbrev depended-on : (L : (n m : ℕ) (p : n ≡ zero) → p ≡ p → n + m ≡ m) (k m : ℕ) (h0 : k ≡ zero) (h : (k ≡ zero) × ℕ) (f : ℕ → ℕ) → f (k + m) ≡ f m
+depended-on L k m h0 h f = simp L refl
+
+abbrev shadowed : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : (k ≡ zero) × ℕ) (f : ℕ → ℕ) → ℕ → f (k + m) ≡ f m
+shadowed L k m h f = λ h. simp L refl
+
+abbrev unnamed : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : (k ≡ zero) × ℕ) (f : ℕ → ℕ) → f (k + m) ≡ f m
+unnamed L k m _ f = simp L refl
+
+abbrev Deep : ℕ → Type 0 → Type 0
+Deep zero A = A
+Deep (suc n) A = ℕ × Deep n A
+
+abbrev shallow : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : Deep 3 (k ≡ zero)) (f : ℕ → ℕ) → f (k + m) ≡ f m
+shallow L k m h f = simp L refl
+
+abbrev deep : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : Deep 300 (k ≡ zero)) (f : ℕ → ℕ) → f (k + m) ≡ f m
+deep L k m h f = simp L refl
+
+abbrev by-clauses : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (h : ℕ × ℕ) (g : (k ≡ zero) × ℕ) (f : ℕ → ℕ) → ℕ → f (k + m) ≡ f m
+by-clauses L k m g h f zero = simp L refl
+by-clauses L k m g h f (suc _) = simp (L, h.0) refl
+
+data Wrap (A : Type 0) : Type 0 where
+  wrap : A → Wrap A
+
+abbrev renamed : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) → Wrap ((k ≡ zero) × ℕ) → ℕ → (f : ℕ → ℕ) → f (k + m) ≡ f m
+renamed L k m (wrap p) zero f = simp (L, p.0) refl
+renamed L k m (wrap q) (suc _) f = simp L refl
+
+abbrev a-modules-name : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (k m : ℕ) (Prim : (k ≡ zero) × ℕ) (f : ℕ → ℕ) → f (k + m) ≡ f m
+a-modules-name L k m Prim f = simp L refl
+
+abbrev cut-short : (Pos : ℕ → Type 0) (L : (n m : ℕ) → Pos n → n + m ≡ m) (step : (n : ℕ) → Pos (suc n) → Pos n) (k m : ℕ) (h : Pos k × ℕ) (f : ℕ → ℕ) → f (k + m) ≡ f m
+cut-short Pos L step k m h f = simp L refl
+"
+    );
+    const TO_WRITE: &str = "write the argument that an equation leaves open, or list a term of its type or a lemma that proves it";
+    with(&src, |c| {
+        let refusal = |n: &str| {
+            let d = c.decls.iter().find(|d| d.name == n).expect("a report");
+            assert_eq!(d.status, Status::Rejected, "{n}");
+            let e = &d.errors[0];
+            assert_eq!(e.kind, EK::RewriteNoOccurrence, "{n}");
+            let terms = (e.message.found().iter()).filter_map(|part| match part {
+                crate::message::Part::Term(term) => Some(crate::message::antt_syntax::term(term)),
+                _ => None,
+            });
+            // (what it advises before what every such refusal advises last)
+            let advice = e.message.advice().map(crate::message::antt_syntax::parts);
+            let before = (advice.as_deref())
+                .and_then(|advice| advice.strip_suffix(TO_WRITE))
+                .unwrap_or_else(|| panic!("{n}: {advice:?}"));
+            let advice = before.strip_suffix("; ").map(str::to_string);
+            (e.message.finding(), terms.collect::<Vec<String>>(), advice)
+        };
+        for (n, field, written) in [
+            ("pair", "h.0", "h.0"),
+            ("declared", "h.snd0", "h.snd0"),
+            ("nested", "h.1.1", "h.1.1"),
+            ("innermost", "h2.1", "h2.1"),
+        ] {
+            let (m, terms, advice) = refusal(n);
+            let told = format!(
+                "nothing supplies that argument, whose type is `k ≡ 0`. `{field}` has that type, but `simp` takes no hypothesis apart. Where an equation"
+            );
+            assert!(m.contains(&told), "{n}: {m}");
+            for shown in ["k ≡ 0", field] {
+                assert!(terms.iter().any(|t| t == shown), "{n}: {shown}: {terms:?}");
+            }
+            assert_eq!(advice, Some(format!("list `{written}`")), "{n}");
+        }
+        assert_eq!(verdict(c, "advised").0, Status::Admitted);
+        let (_, _, advice) = refusal("two");
+        assert_eq!(advice.as_deref(), Some("list `h.1`; list `h.0`"));
+        let (m, _, advice) = refusal("no-field");
+        assert!(
+            m.contains("that argument, whose type is `k ≡ 0`. Where an equation"),
+            "{m}"
+        );
+        assert_eq!(advice, None);
+        // (the type mentions the λ's variable, which the form's context does not hold)
+        let (m, _, advice) = refusal("bound");
+        assert!(
+            m.contains("nothing supplies that argument. Where an equation"),
+            "{m}"
+        );
+        assert_eq!(advice, None);
+        // (No hypothesis is tried for an argument that something later depends on. And the text cannot name these two.)
+        for n in ["depended-on", "shadowed", "unnamed"] {
+            let (m, _, advice) = refusal(n);
+            assert!(
+                m.contains("that argument, whose type is `k ≡ 0`. Where an equation"),
+                "{n}: {m}"
+            );
+            assert!(
+                m.contains(
+                    "those of the variables in scope that can be written where the call stands"
+                ),
+                "{n}: {m}"
+            );
+            assert_eq!(advice, None, "{n}");
+        }
+        // (the name is the clause's, not the signature's, which calls the other hypothesis so)
+        assert_eq!(refusal("by-clauses").2.as_deref(), Some("list `h.0`"));
+        // (a component that two clauses name differently)
+        assert_eq!(refusal("renamed").2.as_deref(), Some("list `q.0`"));
+        // (a hypothesis whose name is also a module's is printed primed, and written as it is)
+        assert_eq!(
+            refusal("a-modules-name").2.as_deref(),
+            Some("list `Prim.0`")
+        );
+        // (only so many fields are looked at)
+        assert_eq!(refusal("shallow").2.as_deref(), Some("list `h.1.1.1`"));
+        assert_eq!(refusal("deep").2, None);
+        // (a search that a bound cut short is told right after the type)
+        let (m, _, advice) = refusal("cut-short");
+        assert!(
+            m.contains("whose type is `Pos k` (`simp`: the search for a side condition of `L` stopped 3 lemmas deep, with lemmas still to try). `h.0` has that type"),
+            "{m}"
+        );
+        assert_eq!(advice.as_deref(), Some("list `h.0`"));
+    });
+}
+
+/// A side condition of the goal's own rounds has one count, for all that is sought below it, and fails whole once that is spent (spec
+/// §4.13, "Side conditions"). `c`'s argument `q` is a path that its right side names, so `simp` proves it by rounds of its own. In one
+/// end `g k` stands twice, with `w k` between. `Pos k`, for `e` at `g k`, takes one lemma, `mk`. `Bad k`, for `d` at `w k`, is hopeless, and
+/// spends the count. So `c` is not applied, however `q` is spelled: whether the two `g k` are one value (`Tw` uses its argument twice),
+/// which is met twice, or two. Without `d` in the list it is applied.
+#[test]
+fn a_side_condition_whose_count_is_spent_fails_whole() {
+    let given = "(g f w : ℕ → ℕ) (t : ℕ → ℕ → ℕ → ℕ) (Q Pos Good Bad : ℕ → Type 0) (mk : (n : ℕ) → Good n → Pos n) \
+        (b1 b2 b3 b4 b5 b6 b7 : (n : ℕ) → Bad (suc n) → Bad n) (e : (n : ℕ) → Pos n → g n ≡ n) (d : (n : ℕ) → Bad n → w n ≡ zero)";
+    let mut src = "data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev Tw : (t : ℕ → ℕ → ℕ → ℕ) (x y : ℕ) → ℕ
+Tw t x y = t x y x
+"
+    .to_string();
+    let spellings = [
+        ("one-value", "Tw t (g n) (w n) ≡ Tw t n (w n)"),
+        ("two-values", "t (g n) (w n) (g n) ≡ t n (w n) n"),
+        ("one-value-right", "Tw t n (w n) ≡ Tw t (g n) (w n)"),
+        ("two-values-right", "t n (w n) n ≡ t (g n) (w n) (g n)"),
+    ];
+    for (name, q) in spellings {
+        for (suffix, list) in [("", "(e , d , c)"), ("-without-d", "(e , c)")] {
+            src.push_str(&format!(
+                "
+abbrev {name}{suffix} : {given} (j : (n : ℕ) → {q} → ℕ) (c : (n : ℕ) (q : {q}) → f n ≡ j n q) (k : ℕ) (gk : Good k) → Q (f k)
+{name}{suffix} g f w t Q Pos Good Bad mk b1 b2 b3 b4 b5 b6 b7 e d j c k gk = simp {list} ?
+"
+            ));
+        }
+    }
+    with(&src, move |c| {
+        for (name, _) in spellings {
+            let (s, k, m) = verdict(c, name);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+                "{name}: {m}"
+            );
+            let spent =
+                "the search for a side condition of `c` stopped after 200 lemmas had fitted";
+            assert!(m.contains(spent), "{name}: {m}");
+            let name = format!("{name}-without-d");
+            let d = (c.decls.iter().find(|d| d.name == name)).expect("reported");
+            assert_eq!(d.status, Status::HasHoles, "{name}: {:?}", d.errors);
+            let left = &d.goals[0].goal.as_ref().expect("a goal").glued;
+            assert!(left.starts_with("Q (j k "), "{name}: {left}");
+        }
+    });
+}
+
+/// Whether the count is spent does not turn on sharing where a shared value makes for one walk more. In the rounds for `c`'s condition
+/// the kernel refuses the line at `F (g k) (v k)`, since `v k : W (g k)`, and `g k` stands at a good place too. Where the two `g k` are one
+/// value (`G` uses its argument twice) the goal is walked once more, to tell the two places apart, and that walk makes its searches
+/// again. Each search for `Pos k` takes as many lemmas as there are `p`s and one more. (While that walk drew on the count besides the
+/// one before it, the spelling with one value was refused at 25 to 33 of them, where the other went through.)
+#[test]
+fn the_walk_that_tells_places_apart_counts_in_the_stead_of_the_one_before() {
+    one_value_and_two_fare_alike(
+        "",
+        "(e , c)",
+        "G W F t (g n) (v n) ≡ t (F (g n) (v n)) n",
+        "t (F (g n) (v n)) (g n) ≡ t (F (g n) (v n)) n",
+    );
+}
+
+/// The same one level down. `c`'s condition has `h0 k` twice, and `hh`, which rewrites it, has the condition of the test above, which is
+/// proved by rounds whose first walk the kernel refuses. Where the two `h0 k` are one value the second is not walked again, and
+/// counts what the count fell by at the first: all the walks of those rounds.
+#[test]
+fn a_hit_of_the_memo_counts_every_walk_of_the_rounds_below_it() {
+    one_value_and_two_fare_alike(
+        "(h0 : ℕ → ℕ) (hh : (n : ℕ) (r : t (F (g n) (v n)) (g n) ≡ t (F (g n) (v n)) n) → h0 n ≡ n)",
+        "(e , hh , c)",
+        "D t (h0 n) ≡ D t n",
+        "t (h0 n) (h0 n) ≡ t n n",
+    );
+}
+
+/// `simp LIST ?` at `Q (f k)`, where `c : (q : …) → f n ≡ j n q` has for `q` the path `one`, in which a value is shared, or `two`, which
+/// writes it out. Each search for `Pos k` takes as many lemmas as there are `p`s and one more, and the two spellings are held together
+/// for a ladder of such sizes that reaches the count: they go through, or are refused, alike.
+fn one_value_and_two_fare_alike(more: &str, list: &str, one: &str, two: &str) {
+    let mut src = "data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev D : (t : ℕ → ℕ → ℕ) (x : ℕ) → ℕ
+D t x = t x x
+
+abbrev G : (W : ℕ → Type 0) (F : (m : ℕ) → W m → ℕ) (t : ℕ → ℕ → ℕ) (x : ℕ) (y : W x) → ℕ
+G W F t x y = t (F x y) x
+"
+    .to_string();
+    let sizes = [
+        5, 10, 15, 20, 22, 25, 28, 30, 33, 36, 40, 45, 50, 55, 60, 66, 70, 80, 100, 120, 150, 210,
+    ];
+    let names = if more.is_empty() { "" } else { "h0 hh " };
+    for n in sizes {
+        let ps: Vec<String> = (1..n).map(|i| format!("p{i}")).collect();
+        let ps = ps.join(" ");
+        for (name, q) in [("one-value", one), ("two-values", two)] {
+            src.push_str(&format!(
+                "
+abbrev {name}-{n} : (g f : ℕ → ℕ) (t : ℕ → ℕ → ℕ) (W : ℕ → Type 0) (F : (m : ℕ) → W m → ℕ) (v : (n : ℕ) → W (g n)) (Q Pos Good Dead : ℕ → Type 0) (mk : (n : ℕ) → Good n → Pos n) ({ps} : (n : ℕ) → Dead n → Pos n) (e : (n : ℕ) → Pos n → g n ≡ n) {more} (j : (n : ℕ) → {q} → ℕ) (c : (n : ℕ) (q : {q}) → f n ≡ j n q) (k : ℕ) (gk : Good k) → Q (f k)
+{name}-{n} g f t W F v Q Pos Good Dead mk {ps} e {names}j c k gk = simp {list} ?
+"
+            ));
+        }
+    }
+    with(&src, move |c| {
+        let status = |name: String| {
+            let d = (c.decls.iter().find(|d| d.name == name)).expect("reported");
+            d.status
+        };
+        let of = |name: &str| -> Vec<Status> {
+            (sizes.iter().map(|n| status(format!("{name}-{n}")))).collect()
+        };
+        let (of_one, of_two) = (of("one-value"), of("two-values"));
+        assert_eq!(of_one, of_two);
+        // (the sizes reach the count: the smallest goes through, and the largest does not)
+        assert_eq!(
+            (of_one[0], of_one[sizes.len() - 1]),
+            (Status::HasHoles, Status::Rejected)
+        );
+    });
+}
+
+/// What a search finds does not turn on what was sought before it. `em`'s condition, a path, is proved by rounds in which `en`'s
+/// condition `Q zero` takes a lemma, `mk`, so the search for it is cut for height in the first pass. At `g a` the search for `Q a` is cut
+/// for height for good. (While a cut was noted only if the same one was not noted yet, the second hid the first where `g a` came
+/// first in the walk: the search for `em`'s condition then took it that every way had been tried, and went no higher.)
+#[test]
+fn a_cut_that_is_noted_already_is_seen_all_the_same() {
+    let given = "(g f : ℕ → ℕ) (Q G : ℕ → Type 0) (P : ℕ → ℕ → Type 0) (mk : (n : ℕ) → G n → Q n) (gs : (n : ℕ) → G (suc n) → G n) \
+        (gz : G zero) (en : (x : ℕ) (q : Q x) → g x ≡ x) (em : (y : ℕ) (c : g (g y) ≡ y) → f y ≡ y) (a : ℕ)";
+    let src = format!(
+        "data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {{ℓ}} : {{A : Type ℓ}} → A → A → Type ℓ
+◌≡◌ {{A = A}} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev one-order : {given} → P (g a) (f zero)
+one-order g f Q G P mk gs gz en em a = simp (en , em) ?
+
+abbrev the-other : {given} → P (f zero) (g a)
+the-other g f Q G P mk gs gz en em a = simp (en , em) ?
+"
+    );
+    with(&src, |c| {
+        for (name, left) in [("one-order", "P (g a) 0"), ("the-other", "P 0 (g a)")] {
+            let d = (c.decls.iter().find(|d| d.name == name)).expect("reported");
+            assert_eq!(d.status, Status::HasHoles, "{name}: {:?}", d.errors);
+            assert_eq!(
+                d.goals[0].goal.as_ref().expect("a goal").glued,
+                left,
+                "{name}"
+            );
+        }
+    });
+}
+
+/// A premise's type is taken at the proofs of the premises before it. `r`'s `m` is a premise only up to conversion (`kst` drops it), so
+/// it still stands, folded, in the type of the premise after it. (With a stand-in left there the path's end could not be read
+/// back, and the next rule's own variable was taken for it.)
+#[test]
+fn a_premise_that_is_one_only_by_conversion_leaves_no_stand_in_behind() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+abbrev kst : ℕ → ℕ → ℕ
+kst x m = x
+
+in-a-path : (P : ℕ → Type 0) (r : (m : ℕ) → kst zero m ≡ zero → P zero) (g : ℕ → ℕ) (e : (n : ℕ) → P zero → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k) ≡ f k
+in-a-path P r g e f k = simp e refl
+
+in-a-match : (P Q : ℕ → Type 0) (q : (y : ℕ) → Q y) (r : (m : ℕ) → Q (kst zero m) → P zero) (g : ℕ → ℕ) (e : (n : ℕ) → P zero → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k) ≡ f k
+in-a-match P Q q r g e f k = simp e refl
+"
+    );
+    with(&src, |c| {
+        for n in ["in-a-path", "in-a-match"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+    });
+}
+
+/// The price of `simp` on a path among a lemma's premises: `ping` and `pong` go on for ever there, unseen, and the
+/// declaration ends at the step limit, though `e` could have been passed over and `+-zero` alone proves the goal. Where what goes on for
+/// ever is seen (`grow`), the condition is not proved, `e` is passed over, and the goal is proved.
+#[test]
+fn an_equation_that_goes_on_for_ever_is_met_below_a_lemma_too() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+below : (g A B : ℕ → ℕ) (P : ℕ → Type 0) (ping : (n : ℕ) → A n ≡ B (suc n)) (pong : (n : ℕ) → B n ≡ A (suc n)) (r : (m : ℕ) → A m ≡ zero → P m) (e : (n : ℕ) → P n → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k + zero) ≡ f (g k)
+below g A B P ping pong r e f k = simp (+-zero, e, ping, pong) refl
+
+seen : (g A : ℕ → ℕ) (P : ℕ → Type 0) (grow : (n : ℕ) → A n ≡ A (suc n)) (r : (m : ℕ) → A m ≡ zero → P m) (e : (n : ℕ) → P n → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k + zero) ≡ f (g k)
+seen g A P grow r e f k = simp (+-zero, e, grow) refl
+"
+    );
+    let c = antt_terms::with_large_stack(move |_| {
+        check_file_with(
+            &src,
+            CheckOptions::under(
+                antt_terms::store::Limits::on(antt_terms::StackBudget::UNLIMITED)
+                    .with_max_steps(100_000),
+            ),
+        )
+    });
+    let (s, _, m) = verdict(&c, "below");
+    assert_eq!(s, Status::Rejected, "{m}");
+    assert!(
+        m.contains("stopped at the step limit") && m.contains("the last by `p"),
+        "{m}"
+    );
+    let (s, _, m) = verdict(&c, "seen");
+    assert_eq!(s, Status::Admitted, "{m}");
+}
+
+/// A function that does not unfold here passes in a list as a lemma, if some side condition is an instance of what it proves
+/// (`a_side_condition_is_searched_for`). If none is, a note says that it cannot be opened, or the call's refusal does. Marked `←` it is
+/// no lemma, and is refused. A search that ends well tells of no bound that it met on the way.
+#[test]
+fn what_a_search_tells_of() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+dbl : ℕ → ℕ
+dbl n = n + n
+
+to-dbl : (n : ℕ) → n + n ≡ dbl n
+unfolding dbl
+to-dbl n = refl
+
+back : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+back f k = simp (+-zero, ← dbl) refl
+
+named : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+named f k = simp (+-zero, dbl) refl
+
+-- beside a condition that nothing proves, the refusal tells of the condition and of `dbl` too
+beside-a-condition : (f g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (k : ℕ) → f (g (dbl k)) ≡ f (dbl k)
+beside-a-condition f g h e k = simp (e, dbl) refl
+
+ruleset Holds-dbl = (+-zero, dbl)
+
+-- the rest is refused, and the refusal tells of `dbl` too
+beside-a-wrong-term : (f : ℕ → ℕ) (k : ℕ) → f (dbl k + zero) ≡ f (k + k)
+beside-a-wrong-term f k = simp Holds-dbl refl
+
+nothing-rewritten : (f : ℕ → ℕ) (k : ℕ) → f (dbl k) ≡ f (k + k)
+nothing-rewritten f k = simp Holds-dbl refl
+
+not-in-the-goal : (f : ℕ → ℕ) (k : ℕ) → f k ≡ k
+not-in-the-goal f k = simp Holds-dbl refl
+
+not-in-the-rest : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ k
+not-in-the-rest f k = simp Holds-dbl refl
+
+abbrev via-dbl : ℕ → ℕ
+via-dbl n = dbl n
+
+behind-an-abbrev : (f : ℕ → ℕ) (k : ℕ) → f (k + k) ≡ k → f (via-dbl k + zero) ≡ k
+behind-an-abbrev f k q = simp Holds-dbl (search q)
+
+ruleset Brings-dbl = (to-dbl, dbl)
+
+in-the-rest : (f : ℕ → ℕ) (k : ℕ) → f (k + k) ≡ k
+in-the-rest f k = simp Brings-dbl refl
+
+goes-on : (k : ℕ) → dbl k ≡ k → dbl k ≡ k
+goes-on k h = first_of (simp Holds-dbl, assumption)
+
+goes-on-as-written : (k : ℕ) → dbl k ≡ k → dbl k ≡ k
+goes-on-as-written k h = first_of (simp (+-zero, dbl), assumption)
+
+-- no note names a set's member
+by-the-set-alone : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+by-the-set-alone f k = simp Holds-dbl refl
+
+after-its-set : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+after-its-set f k = simp (Holds-dbl, dbl) refl
+
+unfolded : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+unfolding dbl
+unfolded f k = simp (+-zero, dbl) refl
+
+deeper-each-pass : (g h : ℕ → ℕ) (A B : ℕ → Type 0) (b1 : (n : ℕ) → B n) (a1 : (n : ℕ) → B n → A n) (E2 : (n : ℕ) → A n → h n ≡ n) (E1 : (n : ℕ) → h n ≡ n → g n ≡ n) (f : ℕ → ℕ) (k : ℕ) → f (g k) ≡ f k
+deeper-each-pass g h A B b1 a1 E2 E1 f k = simp (E1, E2) refl
+"
+    );
+    with(&src, |c| {
+        let m = verdict(c, "not-in-the-goal").2;
+        assert!(m.contains("found no instance") && !m.contains("dbl"), "{m}");
+        let m = verdict(c, "not-in-the-rest").2;
+        assert!(m.contains("expected type") && !m.contains("dbl"), "{m}");
+        for n in ["in-the-rest", "behind-an-abbrev"] {
+            let m = verdict(c, n).2;
+            assert!(m.contains("Besides, `dbl` does not unfold here"), "{m}");
+        }
+        assert_eq!(verdict(c, "goes-on").0, Status::Admitted);
+        assert_eq!(verdict(c, "goes-on-as-written").0, Status::Admitted);
+        let (s, _, m) = verdict(c, "beside-a-condition");
+        assert_eq!(s, Status::Rejected, "{m}");
+        let d = (c.decls.iter().find(|d| d.name == "beside-a-condition")).expect("declared");
+        let whole = d.errors[0].message.to_string();
+        assert!(
+            whole.contains("name it on an `unfolding` line of its own under this declaration's signature, by whatever name this file has for it"),
+            "{whole}"
+        );
+        assert!(
+            m.contains("nothing supplies that argument")
+                && m.contains("Besides, `dbl` does not unfold here, so its calls cannot be opened"),
+            "{m}"
+        );
+        // (and what is told "besides" is asked for as data too)
+        assert!(
+            (d.errors[0].related.iter()).any(|r| matches!(r, crate::elab::error::Related::Abstract { definition } if definition.ends_with("dbl"))),
+            "{:?}",
+            d.errors[0].related
+        );
+        let (s, _, m) = verdict(c, "beside-a-wrong-term");
+        assert_eq!(s, Status::Rejected, "{m}");
+        assert!(m.contains("Besides, `dbl` does not unfold here"), "{m}");
+        let (_, k, m) = verdict(c, "back");
+        assert_eq!(k, Some(EK::RewriteNeedsPath), "{m}");
+        assert!(
+            m.contains("finds none in this entry's type, `ℕ → ℕ`"),
+            "{m}"
+        );
+        let (_, k, m) = verdict(c, "nothing-rewritten");
+        assert_eq!(k, Some(EK::RewriteNoOccurrence), "{m}");
+        assert!(
+            m.contains("`dbl` does not unfold here, so its calls cannot be opened"),
+            "{m}"
+        );
+        let notes = |n: &str| {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("declared");
+            d.notes.iter().map(|(_, m)| m.clone()).collect::<Vec<_>>()
+        };
+        for (n, told) in [
+            ("named", true),
+            ("after-its-set", true),
+            ("by-the-set-alone", false),
+            ("unfolded", false),
+        ] {
+            let tells = notes(n).iter().any(|m| m.contains("does not unfold"));
+            assert_eq!(tells, told, "{n}: {:?}", notes(n));
+        }
+        assert!(
+            notes("deeper-each-pass").is_empty(),
+            "{:?}",
+            notes("deeper-each-pass")
+        );
+    });
+}
+
+/// A side condition that is no path is proved by an INSTANCE of a lemma written in the list: its bare name will do, and
+/// so will a hypothesis that is a function, and a set's member. An argument of the lemma that the match does not settle is a
+/// premise, proved in turn (`a_side_condition_is_searched_for`), or the lemma does not fit.
+#[test]
+fn a_listed_lemma_proves_an_instance_of_a_side_condition() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+infix 4 ◌≤◌
+data ◌≤◌ : ℕ → ℕ → Type 0 where
+  z≤ : (n : ℕ) → zero ≤ n
+  s≤ : (m n : ℕ) → m ≤ n → suc m ≤ suc n
+
+abbrev ≤-refl : (n : ℕ) → n ≤ n
+≤-refl zero = z≤ zero
+≤-refl (suc n) = s≤ n n (≤-refl n)
+
+abbrev ≤-step : (m n : ℕ) → m ≤ n → m ≤ suc n
+≤-step zero n h = z≤ (suc n)
+≤-step (suc m) zero h = elim h [ ]
+≤-step (suc m) (suc n) (s≤ _ _ h) = s≤ m (suc n) (≤-step m n h)
+
+abbrev max : ℕ → ℕ → ℕ
+max zero n = n
+max (suc m) zero = suc m
+max (suc m) (suc n) = suc (max m n)
+
+abbrev max-right : (m n : ℕ) → m ≤ n → max m n ≡ n
+max-right zero n h = refl
+max-right (suc m) zero h = elim h [ ]
+max-right (suc m) (suc n) (s≤ _ _ h) = ap suc (max-right m n h)
+
+abbrev bare : (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
+bare f k = simp (max-right, ≤-refl) refl
+
+abbrev applied : (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
+applied f k = simp (max-right, ≤-refl k) refl
+
+abbrev without : (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
+without f k = simp max-right refl
+
+abbrev hypothesis : (f g : ℕ → ℕ) (h : (x : ℕ) → x ≤ g x) (k : ℕ) → f (max k (g k)) ≡ f (g k)
+hypothesis f g h k = simp (max-right, h) refl
+
+abbrev premise : (f : ℕ → ℕ) (k : ℕ) → f (max k (suc k)) ≡ f (suc k)
+premise f k = simp (max-right, ≤-step, ≤-refl) refl
+
+abbrev negated : (f g : ℕ → ℕ) (P : ℕ → Type 0) (e : (n : ℕ) → ¬ P n → g n ≡ n) (np : (n : ℕ) → ¬ P n) (k : ℕ) → f (g k) ≡ f k
+negated f g P e np k = simp (e, np) refl
+
+abbrev raw : (f g : ℕ → ℕ) (P : ℕ → Type 0) (e : (n : ℕ) → (P n → ⊥) → g n ≡ n) (np : (n : ℕ) → P n → ⊥) (k : ℕ) → f (g k) ≡ f k
+raw f g P e np k = simp (e, np) refl
+
+abbrev raw-index : (f g : ℕ → ℕ) (P : ℕ → Type 0) (e : (n : ℕ) → (P n → ⊥) → g n ≡ n) (np : (n : ℕ) → P n → ⊥) (k : ℕ) → f (g k) ≡ f k
+raw-index f g P e np k = simp (e, np, k) refl
+
+abbrev with-a-given : (f : ℕ → ℕ) (k : ℕ) (hk : k ≤ k) → f (max k (suc k)) ≡ f (suc k)
+with-a-given f k hk = simp (max-right, ≤-step, hk) refl
+
+abbrev back : (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
+back f k = simp (max-right, ← ≤-refl) refl
+
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
+
+abbrev data-argument : (P : ℕ → Type 0) (g : ℕ → ℕ) (e : (h : ℕ → ℕ) (n : ℕ) → g n ≡ h n) (k : ℕ) → P (g k) → P (g (k + zero))
+data-argument P g e k x = simp (+-zero, e, dbl) x
+
+record Laws (n : ℕ) : Type 0 where
+  it : ℕ
+
+abbrev Arity : ℕ → Type 0
+Arity zero = ℕ
+Arity (suc n) = ℕ → Arity n
+
+abbrev grows-when-settled : (n : ℕ) (r : Laws n) → Arity n
+grows-when-settled zero r = zero
+grows-when-settled (suc n) r = λ _. grows-when-settled n (record {{ it = zero }})
+
+abbrev unblocked : (f : ℕ → ℕ) (g : Laws (suc (suc zero))) (k : ℕ) → f (k + zero) ≡ f k
+unblocked f g k = simp (+-zero, grows-when-settled, g) refl
+
+ruleset Both = (max-right, ≤-refl)
+
+abbrev after-the-set : (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
+after-the-set f k = simp (Both, ≤-refl) refl
+
+abbrev member : (f : ℕ → ℕ) (k : ℕ) → f (max k k) ≡ f k
+member f k = simp Both refl
+"
+    );
+    with(&src, |c| {
+        // (`negated`: the condition `¬ P k` is itself a function type, and `np` is opened only as far as `¬ P n`)
+        for n in [
+            "≤-refl",
+            "≤-step",
+            "max-right",
+            "Both",
+            "bare",
+            "applied",
+            "hypothesis",
+            "negated",
+            // (in a bare Π the variable of `np` is found by the matcher's second reading)
+            "raw",
+            "raw-index",
+            // (a premise is filled by a given of exactly its type, or proved in turn)
+            "with-a-given",
+            "premise",
+            // (a set's member that ends in no path is a fact like an entry of the list)
+            "member",
+            // (written in the list it is a fact, though a set has brought its name before)
+            "after-the-set",
+            // (a given that settles an index of a fact may unblock further arguments of it: no harm)
+            "unblocked",
+            // (`dbl`, listed to be opened, is not put for `h`, on which the equation's other side depends: `e` does not apply)
+            "data-argument",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        // (no note says that `h`, a given too, was of no use)
+        let d = (c.decls.iter().find(|d| d.name == "hypothesis")).expect("declared");
+        assert!(d.notes.is_empty(), "{:?}", d.notes);
+        assert_eq!(verdict(c, "back").1, Some(EK::RewriteNeedsPath));
+        // (nothing listed proves it)
+        let (_, k, m) = verdict(c, "without");
+        assert_eq!(k, Some(EK::RewriteNoOccurrence), "{m}");
+        assert!(m.contains("nothing supplies that argument"), "{m}");
+    });
+}
+
+/// The matcher's second reading (spec §4.13, "Under binders"). A variable of an equation that stands only under a binder
+/// of its side (a λ, a Π, a record type) is found there, if nothing else supplies it. What stands for it mentions no
+/// variable that the binder binds, and is one term wherever the variable stands. What the first reading has settled
+/// stands.
+#[test]
+fn a_variable_that_stands_only_under_a_binder_is_found() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+abbrev under-λ : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ c) (k : ℕ) → g (F (λ x. x + k)) ≡ g k
+under-λ g F e k = simp e refl
+
+abbrev under-Π : (g : ℕ → ℕ) (P : ℕ → Type 0) (Q : Type 0 → ℕ) (e : (c : ℕ) → Q ((x : ℕ) → P (x + c)) ≡ c) (k : ℕ) → g (Q ((x : ℕ) → P (x + k))) ≡ g k
+under-Π g P Q e k = simp e refl
+
+abbrev in-a-domain : (g : ℕ → ℕ) (P : ℕ → Type 0) (Q : Type 0 → ℕ) (e : (c : ℕ) → Q (P c → ℕ) ≡ c) (k : ℕ) → g (Q (P k → ℕ)) ≡ g k
+in-a-domain g P Q e k = simp e refl
+
+abbrev under-a-record : (g : ℕ → ℕ) (P : ℕ → Type 0) (Q : Type 0 → ℕ) (e : (c : ℕ) → Q ((x : ℕ) × P (x + c)) ≡ c) (k : ℕ) → g (Q ((x : ℕ) × P (x + k))) ≡ g k
+under-a-record g P Q e k = simp e refl
+
+abbrev two-deep : (g : ℕ → ℕ) (F : (ℕ → ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x y. (x + y) + c) ≡ c) (k : ℕ) → g (F (λ x y. (x + y) + k)) ≡ g k
+two-deep g F e k = simp e refl
+
+abbrev names-the-binder : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. suc c) ≡ c) → g (F (λ x. suc x)) ≡ g zero
+names-the-binder g F e = simp e refl
+
+abbrev disagrees : (g : ℕ → ℕ) (F : (ℕ → ℕ) → (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. x + c) (λ x. x + c) ≡ c) (k m : ℕ) → g (F (λ x. x + k) (λ x. x + m)) ≡ g k
+disagrees g F e k m = simp e refl
+
+abbrev agrees : (g : ℕ → ℕ) (F : (ℕ → ℕ) → (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. x + c) (λ x. x + c) ≡ c) (k : ℕ) → g (F (λ x. x + k) (λ x. x + k)) ≡ g k
+agrees g F e k = simp e refl
+
+abbrev half-fits : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. suc (x + c)) ≡ c) (k : ℕ) → g (F (λ x. x + k)) ≡ g k
+half-fits g F e k = simp e refl
+
+abbrev firm-first : (g : ℕ → ℕ) (G : ℕ → (ℕ → ℕ) → ℕ) (e : (c d : ℕ) → G c (λ x. (x + c) + d) ≡ c) (k m : ℕ) → g (G k (λ x. (x + m) + k)) ≡ g k
+firm-first g G e k m = simp e refl
+
+abbrev then-a-given : (g : ℕ → ℕ) (R : ℕ → Type 0) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → R c → F (λ x. x + c) ≡ c) (k : ℕ) (r : R k) → g (F (λ x. x + k)) ≡ g k
+then-a-given g R F e k r = simp (e, r) refl
+
+abbrev a-given-first : (g : ℕ → ℕ) (R : Type 0) (u : R → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : R) → F (λ x. x + u c) ≡ zero) (a b : R) → g (F (λ x. x + u a)) ≡ g zero
+a-given-first g R u F e a b = simp (e, b) refl
+
+abbrev under-a-projection : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (m : ℕ × ℕ) → F (λ x. x + m.0) ≡ zero) (p : ℕ × ℕ) → g (F (λ x. x + p.0)) ≡ g zero
+under-a-projection g F e p = simp e refl
+
+abbrev escapes-by-a-frame : (g : ℕ → ℕ) (f : ℕ → ℕ × ℕ) (F : (ℕ → ℕ) → ℕ) (e : (m : ℕ × ℕ) → F (λ x. m.0) ≡ zero) → g (F (λ x. (f x).0)) ≡ g zero
+escapes-by-a-frame g f F e = simp e refl
+
+abbrev escapes-in-a-fact : (g : ℕ → ℕ) (A B : ℕ → ℕ) (R : ℕ → Type 0) (f : ℕ → ℕ × ℕ) (ab : (n : ℕ) → ((x : ℕ) → R (f x).0) → A n ≡ B n) (rf : (m : ℕ × ℕ) → (x : ℕ) → R m.0) (k : ℕ) → g (A k) ≡ g (B k)
+escapes-in-a-fact g A B R f ab rf k = simp (ab, rf) refl
+
+record U : Type 0 where
+
+abbrev by-a-type : (h : ℕ → ℕ) (T : U → Type 0) (w : ℕ → U) (G : (B : ℕ → U) → (ℕ → T (B zero)) → ℕ) (e : (u : U) (a : T u) → G (λ x. u) (λ y. a) ≡ zero) (k : T (w zero)) → h (G (λ x. w x) (λ y. k)) ≡ h zero
+by-a-type h T w G e k = simp e refl
+
+abbrev by-a-type-that-does-not-do : (h : ℕ → ℕ) (P : ℕ → Type 0) (G : (B : ℕ → Type 0) → (ℕ → B zero) → ℕ) (e : (A : Type 0) (a : A) → G (λ x. A) (λ y. a) ≡ zero) (k : P zero) → h (G (λ x. P x) (λ y. k)) ≡ h zero
+by-a-type-that-does-not-do h P G e k = simp e refl
+
+abbrev applied : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (f : ℕ → ℕ) (e : (b : ℕ → ℕ) → F (λ x. x + b zero) ≡ zero) → g (F (λ x. x + f zero)) ≡ g zero
+applied g F f e = simp e refl
+
+abbrev a-domain-that-does-not-fit : (g : ℕ → ℕ) (P : ℕ → Type 0) (Q : Type 0 → ℕ) (e : (c : ℕ) → Q (((x : ℕ) → P (suc x)) → P c) ≡ c) (k : ℕ) → g (Q (((x : ℕ) → P x) → P k)) ≡ g k
+a-domain-that-does-not-fit g P Q e k = simp e refl
+
+abbrev no-permutation : (g : ℕ → ℕ) (G : ℕ → (ℕ → ℕ) → ℕ) (e : (a : ℕ) → G a (λ x. x) ≡ G a (λ x. suc x)) (k : ℕ) → g (G k (λ x. x)) ≡ g (G k (λ x. suc x))
+no-permutation g G e k = simp e refl
+
+abbrev permutes-under : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (a b : ℕ) → F (λ x. (x + a) + b) ≡ F (λ x. (x + b) + a)) (k m : ℕ) → g (F (λ x. (x + k) + m)) ≡ g (F (λ x. (x + m) + k))
+permutes-under g F e k m = simp e refl
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "under-λ",
+            "under-Π",
+            "in-a-domain",
+            "under-a-record",
+            "two-deep",
+            "agrees",
+            // (`c` is found under the λ, and then `r` is of the type that is wanted)
+            "then-a-given",
+            "under-a-projection",
+            // (Under the first λ `u` would stand for `w x`, which names `x`: that pair yields nothing. Under the second `a` is `k`,
+            // and `u` is found through the type of that, `T u` against `T (w zero)`. η at the empty record confirms it.)
+            "by-a-type",
+            // (an equation whose sides are instances of one another UNDER a binder is a permutation: it comes to rest)
+            "permutes-under",
+            // (Its sides differ under the λ, so it is none. While λs were unread it counted as one, and was applied only
+            // where that made the term smaller: here, never.)
+            "no-permutation",
+            // (No reading finds `m`, which would name the Π's own variable. But the condition is entered, and under `x` it is
+            // `f x`: the search for a side condition, not the matcher.)
+            "escapes-in-a-fact",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        // (What would stand for `c` names the λ's own variable; two places disagree; the λ's body fits in part only. What
+        // would stand for `m` has the λ's variable in a frame before the projection. A pair of binders that does not
+        // fit, in the DOMAIN of another, undoes the outer pair too.)
+        for n in [
+            "names-the-binder",
+            "disagrees",
+            "half-fits",
+            "escapes-by-a-frame",
+            "a-domain-that-does-not-fit",
+            // (`A` is found through the type of `k`, as `P zero`, and conversion then refuses `λ x. P zero` for `λ x. P x`)
+            "by-a-type-that-does-not-do",
+            // (a variable applied to anything is no pattern)
+            "applied",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+                "{n}: {m}"
+            );
+        }
+        // (The first reading settles `c` as `k`; the second, which finds `d`, does not hold `m` against that; the instance's
+        // side is then not what stands there. And a given of the variable's type is put before a provisional note.)
+        for n in ["firm-first", "a-given-first"] {
+            let (s, _, m) = verdict(c, n);
+            assert_eq!(s, Status::Rejected, "{n}: {m}");
+        }
+    });
+}
+
+/// What stands beneath a binder is read back with its sharing kept, and a `let`'s type is no part of it. The body below is a small graph and
+/// a tree of some thousand nodes, so it is the reader that writes it, with `let`s. Each binds a call of `x`, and its type comes of the type of `x`: `K ℕ y`.
+/// - `another-binder`: `w` stands applied to `x` alone, and what stands there mentions `x` alone. The `let`s' types mention `y`. The place fits all the same.
+/// - `at-no-type`: the side is itself a λ, so the matcher binds `y` at no type, and the kernel refuses a `let` whose type mentions it, where it takes the tree. `w`
+///   is met twice, and is not given up.
+/// - `names-y-itself`: the other binder is mentioned by the value itself. The place does not fit.
+#[test]
+fn a_lets_type_is_no_part_of_what_stands_beneath_a_binder() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let body = |last: &str| {
+        let lets: String = (1..=6)
+            .map(|i| format!("let s{i} = x (p s{} s{}) in ", i - 1, i - 1))
+            .collect();
+        format!("let s0 = x (f (f (f (f (f (f (f (f (f (f z)))))))))) in {lets}{last}")
+    };
+    let (whole, names_y) = (body("p s6 s6"), body("p s6 y"));
+    let src = format!(
+        "{prelude}
+abbrev K : Type 0 → ℕ → Type 0
+K A n = A
+
+abbrev another-binder : (G : Type 0 → ℕ) (Q : ℕ → Type 0) (p : ℕ → ℕ → ℕ) (f : ℕ → ℕ) (z : ℕ) (h : (w : (ℕ → ℕ) → ℕ) → G ((y : ℕ) → (x : ℕ → K ℕ y) → Q (w x)) ≡ w (λ _. zero)) → G ((y : ℕ) → (x : ℕ → K ℕ y) → Q ({whole})) ≡ p zero zero
+another-binder G Q p f z h = simp h refl
+
+abbrev at-no-type : (Q : ℕ → ℕ → Type 0) (p : ℕ → ℕ → ℕ) (f : ℕ → ℕ) (z : ℕ) (S : ℕ → Type 0) (h : (w : ℕ → (ℕ → ℕ) → ℕ) → (λ (y : ℕ). (x : ℕ → K ℕ y) → Q (w y x) (w y x)) ≡ S) → (λ (y : ℕ). (x : ℕ → K ℕ y) → Q ({whole}) ({whole})) ≡ S
+at-no-type Q p f z S h = simp h refl
+
+abbrev names-y-itself : (G : Type 0 → ℕ) (Q : ℕ → Type 0) (p : ℕ → ℕ → ℕ) (f : ℕ → ℕ) (z : ℕ) (h : (w : (ℕ → ℕ) → ℕ) → G ((y : ℕ) → (x : ℕ → K ℕ y) → Q (w x)) ≡ w (λ _. zero)) → G ((y : ℕ) → (x : ℕ → K ℕ y) → Q ({names_y})) ≡ p zero zero
+names-y-itself G Q p f z h = simp h refl
+"
+    );
+    with(&src, |c| {
+        for n in ["another-binder", "at-no-type"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        let (s, k, m) = verdict(c, "names-y-itself");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+            "{m}"
+        );
+    });
+}
+
+/// The second reading comes last: the rounds are made without it until one changes nothing. So what `simp` did without it,
+/// it does still, and then perhaps more. In each of these an equation that only the second reading lets apply is listed
+/// first, or fits further in, and would lead elsewhere.
+#[test]
+fn the_second_reading_comes_after_all_that_the_first_can_do() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+abbrev at-one-place : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e₁ : (c : ℕ) → F (λ x. x + c) ≡ zero) (e₂ : (h : ℕ → ℕ) → F h ≡ suc zero) (k : ℕ) → g (F (λ x. x + k)) ≡ g (suc zero)
+at-one-place g F e₁ e₂ k = simp (e₁, e₂) refl
+
+abbrev by-a-fact : (g : ℕ → ℕ) (A : ℕ → ℕ) (R : ℕ → Type 0) (E1 : (n : ℕ) → ((x : ℕ) → R (x + n)) → A n ≡ zero) (E2 : (n : ℕ) → A n ≡ suc zero) (rf : (m : ℕ) → (x : ℕ) → R (x + m)) (k : ℕ) → g (A k) ≡ g zero
+by-a-fact g A R E1 E2 rf k = simp (E1, E2, rf) refl
+
+abbrev in-a-condition : (g : ℕ → ℕ) (A : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (G : ℕ → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ G c) (E1 : (n : ℕ) → F (λ x. x + n) ≡ G n → A n ≡ zero) (E2 : (n : ℕ) → A n ≡ suc zero) (k : ℕ) → g (A k) ≡ g zero
+in-a-condition g A F G e E1 E2 k = simp (E1, E2, e) refl
+
+abbrev a-fact-under-a-binder : (g : ℕ → ℕ) (A : ℕ → ℕ) (R : (ℕ → ℕ) → Type 0) (E1 : (n : ℕ) → R (λ x. x + n) → A n ≡ zero) (E2 : (n : ℕ) → A n ≡ suc zero) (rf : (m : ℕ) → R (λ x. x + m)) (k : ℕ) → g (A k) ≡ g (suc zero)
+a-fact-under-a-binder g A R E1 E2 rf k = simp (E1, E2, rf) refl
+
+abbrev a-condition-under-a-binder : (g : ℕ → ℕ) (A : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ zero) (E1 : (n : ℕ) → F (λ x. x + n) ≡ zero → A n ≡ zero) (E2 : (n : ℕ) → A n ≡ suc zero) (k : ℕ) → g (A k) ≡ g (suc zero)
+a-condition-under-a-binder g A F e E1 E2 k = simp (E1, E2, e) refl
+
+abbrev further-in : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (G H : ℕ → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ G c) (eH : (h : ℕ → ℕ) → H (F h) ≡ zero) (k : ℕ) → g (H (F (λ x. x + k))) ≡ g zero
+further-in g F G H e eH k = simp (e, eH) refl
+
+abbrev and-then-more : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ c + zero) (k : ℕ) → g (F (λ x. x + (k + zero))) ≡ g k
+and-then-more g F e k = simp (e, +-zero) refl
+
+abbrev alone-in-a-condition : (g : ℕ → ℕ) (A : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (G : ℕ → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ G c) (E1 : (n : ℕ) → F (λ x. x + n) ≡ G n → A n ≡ zero) (k : ℕ) → g (A k) ≡ g zero
+alone-in-a-condition g A F G e E1 k = simp (E1, e) refl
+
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "at-one-place",
+            // (`E1`'s condition needs no second reading: it is entered, and `rf` proves what is then left. So `E1` is applied.)
+            "by-a-fact",
+            // (nor does this one: `e`, a hypothesis, proves it whole, its `c` shown by `G c`)
+            "in-a-condition",
+            // (Here only the second reading shows `m`, or `c`, which stands under a λ alone. So `E2`, which the first reading can
+            // apply, is applied, though `E1` is listed before it.)
+            "a-fact-under-a-binder",
+            "a-condition-under-a-binder",
+            "further-in",
+            // (rounds without it, one with it, and rounds without it again)
+            "and-then-more",
+            // (where nothing else applies, a condition's own rounds may use it too)
+            "alone-in-a-condition",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+    });
+}
+
+/// Rounds after the first: from right to left too, inside a stuck `coe`, and there with a side condition that rounds of its own prove.
+#[test]
+fn a_later_round_rewrites_what_an_earlier_one_has_left() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let idle = "abbrev it : (g f : ℕ → ℕ) (e : (n : ℕ) → n ≡ f (f n)) (k : ℕ) → g (k + zero) ≡ g k
+it g f e k = simp (+-zero, ← e) refl";
+    let two_rounds = "abbrev it : (g : ℕ → ℕ) (k : ℕ) → g ((k + zero) + zero) ≡ g k
+it g k = simp +-zero refl";
+    let back = "abbrev it : (g f : ℕ → ℕ) (e : (n : ℕ) → n ≡ f (f n)) (k : ℕ) → g (f (f (f (f (k + zero))))) ≡ g k
+it g f e k = simp (+-zero, ← e) refl";
+    let stuck = "abbrev it : (A : Type 0) (p : A ≡ ℕ) (a : ℕ → A) (g : ℕ → ℕ) (k : ℕ) → g (coe 0 1 (j. p j) (a ((k + zero) + zero))) ≡ g (coe 0 1 (j. p j) (a k))
+it A p a g k = simp +-zero refl";
+    let condition = "abbrev it : (A : Type 0) (p : A ≡ ℕ) (a : ℕ → A) (g h w : ℕ → ℕ) (e : (n : ℕ) → h n ≡ n → w n ≡ n) (hk : (n : ℕ) → h n ≡ n) (k : ℕ) → g (coe 0 1 (j. p j) (a (w (k + zero)))) ≡ g (coe 0 1 (j. p j) (a k))
+it A p a g h w e hk k = simp (+-zero, e, hk) refl";
+    for text in [idle, two_rounds, back, stuck, condition] {
+        with(&format!("{prelude}\n{text}\n"), |c| {
+            let (s, k, m) = verdict(c, "it");
+            assert_eq!(s, Status::Admitted, "{k:?} {m}");
+        });
     }
 }
 
-/// The plain print beside a shown term is the print with no call shown; it has none beside it in its turn.
+/// The extra round, with the second reading, finds what stands under a λ or a Π alone, and changes nothing where the first reading has read all.
 #[test]
-fn a_refusals_terms_keep_their_plain_print() {
-    let text = "ps : (n : ℕ) → plus n zero ≡ n
-ps n = ?
-
-t : (n m : ℕ) → plus (suc n) (suc m) ≡ suc (suc (plus n m))
-unfolding plus
-t n m = ap suc (rw ps refl)
-";
-    let (c, none) = (check(text), check_with_no_call_shown(text));
-    let e = decl(&c, "t").errors.first().expect("a refusal");
-    let (shown, plain) = (e.words().into_owned(), e.plain_words());
-    assert!(
-        shown.contains("the goal `plus n (suc m) ≡ suc (plus n m)`"),
-        "{shown}"
-    );
-    assert!(!shown.contains("elim "), "{shown}");
-    assert_eq!(plain, decl(&none, "t").errors[0].words());
-    assert_eq!(e.message.plain().plain(), e.message.plain());
+fn the_extra_round_reads_the_binders_that_were_passed_over() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let admitted = |text: &str| {
+        let src = format!("{prelude}\n{text}\n");
+        antt_terms::with_large_stack(move |_| {
+            let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+            let (s, k, m) = verdict(&c, "it");
+            assert_eq!(s, Status::Admitted, "{k:?} {m}");
+        })
+    };
+    // (`e` fits at `f k`, and nothing proves `C k`: no binder anywhere)
+    let none = "abbrev it : (g f : ℕ → ℕ) (C : ℕ → Type 0) (e : (n : ℕ) → C n → f n ≡ n) (k : ℕ) → g (f (k + zero)) ≡ g (f k)
+it g f C e k = simp (e, +-zero) refl";
+    admitted(none);
+    // (Nor does a λ that a variable of the equation stands for count: the first reading has read it. Here `c` is left open
+    // and `C c` mentions it, so nothing else keeps the round away.)
+    let read = "abbrev it : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (C : ℕ → Type 0) (e : (h : ℕ → ℕ) (c : ℕ) → C c → F h ≡ zero) (k : ℕ) → g (F (λ x. x + (k + zero))) ≡ g (F (λ x. x + k))
+it g F C e k = simp (e, +-zero) refl";
+    admitted(read);
+    // (nor a λ of the side, unread, if what is left open is a side condition, which the side cannot show)
+    let beside = "abbrev it : (g : ℕ → ℕ) (F : ℕ → (ℕ → ℕ) → ℕ) (C : ℕ → Type 0) (e : (c : ℕ) → C c → F c (λ x. x + c) ≡ zero) (k : ℕ) → g (F k (λ x. x + (k + zero))) ≡ g (F k (λ x. x + k))
+it g F C e k = simp (e, +-zero) refl";
+    admitted(beside);
+    // (`c` stands only under the λ)
+    let some = "abbrev it : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ c) (k : ℕ) → g (F (λ x. x + k)) ≡ g k
+it g F e k = simp e refl";
+    admitted(some);
+    // (the condition is a bare Π, in which the fact's `n` stands)
+    let fact = "abbrev it : (f g : ℕ → ℕ) (P : ℕ → Type 0) (e : (n : ℕ) → (P n → ⊥) → g n ≡ n) (np : (n : ℕ) → P n → ⊥) (k : ℕ) → f (g k) ≡ f k
+it f g P e np k = simp (e, np) refl";
+    admitted(fact);
 }
 
-/// The clause on where a mismatch's two types differ as printed speaks of the prints that the sentence shows. Made of the plain prints, it quoted the
-/// raw eliminators, which its reader sees nowhere. Read plainly the refusal is what it is where no call is shown.
+/// Where a list is opened, a lemma's record arguments are settled by the givens that fit them, and what a given's type shows
+/// for another argument is settled with it. A given does not extend a copy of the lemma that would then be ill typed. Here
+/// `x`'s type has `B.op` where the lemma has `M.op`, which would settle `M` as `B`, of another record type.
 #[test]
-fn where_two_types_differ_as_printed_is_told_of_the_prints_that_the_sentence_shows() {
-    // (`Fam (suc n)` has fired, and what it left in the expected type is the function's eliminator at `n`; the found type has the call `Fam n` as it is written)
-    let text = |name: &str| {
-        format!(
-            "data {name} (A : Type 0) (k : ℕ) : Type 0 where\n  box : {name} A k\n\n\
-             Fam : ℕ → Type 0\nFam zero = ℕ\nFam (suc n) = ℕ × {name} (Fam n) zero\n\n\
-             t : (n : ℕ) → {name} (Fam n) (suc zero) → Fam (suc n)\nunfolding Fam\nt n b = (zero , b)\n"
+fn a_copy_of_a_lemma_is_made_only_if_its_settled_arguments_are_of_their_types() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let src = format!(
+        "{prelude}
+record Mag (A : Type 0) : Type 0 where
+  op : A → A → A
+
+record Big (A : Type 0) : Type 0 where
+  op : A → A → A
+  e : A
+
+record Idem (A : Type 0) (f : A → A → A) : Type 0 where
+  idem : (a : A) → f a a ≡ a
+
+abbrev L : (A : Type 0) (M : Mag A) (x : Idem A M.op) (a : A) → M.op a a ≡ a
+L A M x a = x.idem a
+
+abbrev listed : (A : Type 0) (B : Big A) (x : Idem A B.op) (g : A → A) (a : A) → g (B.op a a) ≡ g a
+listed A B x g a = let M : Mag A = record {{ op = B.op }} in simp (L, M, x) refl
+
+abbrev in-another-order : (A : Type 0) (B : Big A) (x : Idem A B.op) (g : A → A) (a : A) → g (B.op a a) ≡ g a
+in-another-order A B x g a = let M : Mag A = record {{ op = B.op }} in simp (x, M, L) refl
+
+abbrev written : (A : Type 0) (B : Big A) (x : Idem A B.op) (g : A → A) (a : A) → g (B.op a a) ≡ g a
+written A B x g a = let M : Mag A = record {{ op = B.op }} in simp (L A M x) refl
+
+abbrev no-record : (A : Type 0) (B : Big A) (x : Idem A B.op) (g : A → A) (a : A) → g (B.op a a) ≡ g a
+no-record A B x g a = simp (L, x) refl
+
+abbrev a-later-entry : (A : Type 0) (B : Big A) (x : Idem A B.op) (g : A → A) (a : A) (h : B.op a a ≡ a) → g (B.op a a) ≡ g a
+a-later-entry A B x g a h = simp (L, x, h) refl
+
+abbrev two : (A : Type 0) (B C : Big A) (x : Idem A B.op) (g : A → A → A) (a : A) → g (B.op a a) (C.op a a) ≡ g a (C.op a a)
+two A B C x g a = let M : Mag A = record {{ op = B.op }} in let N : Mag A = record {{ op = C.op }} in simp (L, M, N, x) refl
+
+abbrev shown-by-a-type : (A : Type 0) (M₁ M₂ : Mag A) (x : Idem A M₂.op) (g : A → A) (a : A) → g (M₂.op a a) ≡ g a
+shown-by-a-type A M₁ M₂ x g a = simp (L, M₁, x) refl
+
+record Two (A : Type 0) (f g : A → A → A) : Type 0 where
+  sw : (a b : A) → f a b ≡ g a a
+
+abbrev L2 : (A : Type 0) (M : Mag A) (x : Two A M.op M.op) (a b : A) → M.op a b ≡ M.op a a
+L2 A M x a b = x.sw a b
+
+abbrev shown-twice : (A : Type 0) (B C : Mag A) (x : Two A B.op C.op) (g : A → A) (a b : A) (h : B.op a b ≡ B.op a a) → g (B.op a b) ≡ g (B.op a a)
+shown-twice A B C x g a b h = simp (L2, x, h) refl
+
+abbrev shown-twice-alike : (A : Type 0) (B : Mag A) (x : Two A B.op B.op) (g : A → A) (a b : A) → g (B.op a b) ≡ g (B.op a a)
+shown-twice-alike A B x g a b = simp (L2, x) refl
+
+record MagL {{ℓ}} (A : Type ℓ) : Type ℓ where
+  op : A → A → A
+
+record IdemL {{ℓ}} (A : Type ℓ) (f : A → A → A) : Type ℓ where
+  idem : (a : A) → f a a ≡ a
+
+abbrev LL {{ℓ}} : (A : Type ℓ) (M : MagL A) (x : IdemL A M.op) (a : A) → M.op a a ≡ a
+LL A M x a = x.idem a
+
+abbrev at-a-level : (M : MagL (Type 0)) (x : IdemL (Type 0) M.op) (g : Type 0 → ℕ) (T : Type 0) → g (M.op T T) ≡ g T
+at-a-level M x g T = simp (LL, M, x) refl
+
+record Law {{ℓ}} (X : Type ℓ) : Type ℓ where
+  law : (n : ℕ) → n + zero ≡ n
+
+abbrev K2 {{ℓ}} : (X : Type ℓ) (R : Law X) (n : ℕ) → n + zero ≡ n
+K2 X R n = R.law n
+
+abbrev only-the-copy : (R₀ : Law (Type 0)) (g : ℕ → ℕ) (n : ℕ) → g (n + zero) ≡ g n
+only-the-copy R₀ g n = simp (K2, R₀) refl
+
+abbrev mkLaw {{ℓ}} : {{X : Type ℓ}} → X → Law X
+mkLaw x = record {{ law = +-zero }}
+
+abbrev a-map-applied : (g : ℕ → ℕ) (n : ℕ) → g (n + zero) ≡ g n
+a-map-applied g n = simp (K2, mkLaw zero) refl
+
+abbrev a-let : (g : ℕ → ℕ) (n : ℕ) → g (n + zero) ≡ g n
+a-let g n = let R : Law ℕ = mkLaw zero in simp (K2, R) refl
+
+record BigL {{ℓ}} (A : Type ℓ) : Type ℓ where
+  op : A → A → A
+  e : A
+
+abbrev mkIdem {{ℓ}} : {{A : Type ℓ}} (f : A → A → A) → ((a : A) → f a a ≡ a) → IdemL A f
+mkIdem f h = record {{ idem = h }}
+
+abbrev a-map-applied-that-shows-amiss : (B : BigL ℕ) (h : (a : ℕ) → B.op a a ≡ a) (g : ℕ → ℕ) (a : ℕ) → g (B.op a a) ≡ g a
+a-map-applied-that-shows-amiss B h g a = simp (LL, mkIdem B.op h, h) refl
+
+data W : Type 0 where
+  w : (ℕ → ℕ) → ℕ → W
+
+record LawP (X : Type 0) (T : Type 0) : Type 0 where
+  it : T
+
+abbrev KB : (X : Type 0) (g : ℕ → ℕ) (R : LawP X ((n : ℕ) → g n ≡ n)) (n : ℕ) → w g n ≡ w (λ m. m) n
+KB X g R n = λ i. w (λ m. R.it m i) n
+
+abbrev open-under-a-Π : (h : ℕ → ℕ) (R₀ : LawP ℕ ((n : ℕ) → h n ≡ n)) (n : ℕ) → w h n ≡ w (λ m. m) n
+open-under-a-Π h R₀ n = simp (KB, R₀) refl
+
+record LawF (X : Type 0) (P : ℕ → ℕ) : Type 0 where
+  fix : (n : ℕ) → P n ≡ n
+
+abbrev KF : (X : Type 0) (g : ℕ → ℕ) (R : LawF X (λ m. g m)) (n : ℕ) → w g n ≡ w (λ m. m) n
+KF X g R n = λ i. w (λ m. R.fix m i) n
+
+abbrev open-under-a-λ : (h : ℕ → ℕ) (R₀ : LawF ℕ (λ m. h m)) (n : ℕ) → w h n ≡ w (λ m. m) n
+open-under-a-λ h R₀ n = simp (KF, R₀) refl
+
+record LawFL {{ℓ}} (X : Type ℓ) (P : ℕ → ℕ) : Type 0 where
+  fix : (n : ℕ) → P n ≡ n
+
+abbrev KFL {{ℓ}} : (X : Type ℓ) (g : ℕ → ℕ) (R : LawFL X (λ m. g m)) (n : ℕ) → w g n ≡ w (λ m. m) n
+KFL X g R n = λ i. w (λ m. R.fix m i) n
+
+abbrev open-under-a-λ-at-a-level : (h : ℕ → ℕ) (R₀ : LawFL (Type 0) (λ m. h m)) (n : ℕ) → w h n ≡ w (λ m. m) n
+open-under-a-λ-at-a-level h R₀ n = simp (KFL, R₀) refl
+
+record LawM (A : Type 0) (f : A → A → A) (T : Type 0) : Type 0 where
+  it : T
+
+abbrev KM : (A : Type 0) (g : ℕ → ℕ) (M : Mag A) (R : LawM A M.op ((n : ℕ) → g n ≡ n)) (n : ℕ) → w g n ≡ w (λ m. m) n
+KM A g M R n = λ i. w (λ m. R.it m i) n
+
+abbrev a-record-shown-after-an-open-one : (A : Type 0) (M₀ : Mag A) (h : ℕ → ℕ) (R₀ : LawM A M₀.op ((n : ℕ) → h n ≡ n)) (n : ℕ) → w h n ≡ w (λ m. m) n
+a-record-shown-after-an-open-one A M₀ h R₀ n = simp (KM, R₀) refl
+
+abbrev levels-clash : (M₀ : MagL ℕ) (M₁ : MagL (Type 0)) (x₀ : IdemL ℕ M₀.op) (hf : (M : MagL (Type 0)) → IdemL (Type 0) M.op) (g₀ : ℕ → Type 0 → ℕ) (n : ℕ) (T : Type 0) → g₀ (M₀.op n n) (M₁.op T T) ≡ g₀ n T
+levels-clash M₀ M₁ x₀ hf g₀ n T = simp (LL, M₀, M₁, x₀, hf) refl
+
+abbrev levels-clash-and-a-later-entry : (M₀ : MagL ℕ) (M₁ : MagL (Type 0)) (x₀ : IdemL ℕ M₀.op) (hf : (M : MagL (Type 0)) → IdemL (Type 0) M.op) (g₀ : ℕ → Type 0 → ℕ) (n : ℕ) (T T₂ : Type 0) (h : M₁.op T T ≡ T₂) → g₀ (M₀.op n n) (M₁.op T T) ≡ g₀ n T₂
+levels-clash-and-a-later-entry M₀ M₁ x₀ hf g₀ n T T₂ h = simp (LL, M₀, M₁, x₀, hf, h) refl
+"
+    );
+    with(&src, |c| {
+        for n in [
+            // (`x` does not extend the copy where the list is opened; at the place, with `M` settled, it is of the type that is wanted)
+            "listed",
+            "in-another-order",
+            // (the arguments written: no given is asked)
+            "written",
+            // (nothing supplies `M`, so `L` is not applied, and the place is free for `h`)
+            "a-later-entry",
+            // (a copy for each of `M` and `N`, neither extended by `x`; at the place `x` is of the type that the first wants)
+            "two",
+            // (`x`'s type shows `M₂`, which is a `Mag A`: the copy is well typed, and `M₂` stands, not the listed `M₁`)
+            "shown-by-a-type",
+            // (`x`'s type shows `M` as `B` and then as `C`: that copy is not well typed, and `L2` is taken as if `x` were not listed)
+            "shown-twice",
+            "shown-twice-alike",
+            // (`x` shows `M`, a record: the copy is looked over at the level that the givens' types show)
+            "at-a-level",
+            // (What is shown is `X`, no record, so nothing is asked. The side shows neither the record nor the level, so nothing but
+            // the settled copy will do.)
+            "only-the-copy",
+            // (Elaboration leaves such a given's type with a solved level metavariable, and the lemma's level is that. What is shown
+            // is `X`, no record, so nothing is asked, and nothing compares that level with the same one written otherwise.)
+            "a-map-applied",
+            "a-let",
+            // (and at such a level the copy IS looked over: this given's type shows `B : BigL ℕ` for `M : MagL ℕ`, so it does not
+            // extend the copy, and the place is free for `h`)
+            "a-map-applied-that-shows-amiss",
+            // (The given's type mentions `g` under a binder, where the matcher reads nothing, so `g` stays open, and `R₀` is of its
+            // type only at the `g` that the place will show. Such a copy is made. In the first three nothing is asked at all:
+            // what is shown, `X`, is no record. In the last `M` is shown, a record, so the kernel is asked, but only as far as `g`.)
+            "open-under-a-Π",
+            "open-under-a-λ",
+            "open-under-a-λ-at-a-level",
+            "a-record-shown-after-an-open-one",
+            // (the copy at `M₁`, whose level clashes with `x₀`'s, is not made, so the place is `h`'s)
+            "levels-clash-and-a-later-entry",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        // (no copy at `M₁`, whose level clashes with `x₀`'s)
+        let (s, _, m) = verdict(c, "levels-clash");
+        assert_eq!(s, Status::Rejected, "{m}");
+        // (what `x`'s type would show for `M` is no `Mag A`: it is not taken, and nothing else supplies `M`)
+        let (s, k, m) = verdict(c, "no-record");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+            "{m}"
+        );
+    });
+}
+
+/// A copy of a lemma that is ill typed at a place does not fit that place: each argument that was settled where the list was opened is
+/// checked against its type there. Here the listed `r₀` shows `zero` for `x : A`, and `A` stands in its type only under a binder, which
+/// the matcher does not read. So the copy of `LP` with `r₀` matches the place at `A := B`, where `zero` is no `B`. (Were it put, the
+/// kernel would refuse the line, the place be left alone, and no later equation tried there.) There are two copies with `r₀`. By the matcher's second
+/// reading, which reads that λ, `A` is `ℕ`, and `M` is not of its type at the place. By the first reading alone `zero` waits beside the copy, and is not of its type at the place.
+#[test]
+fn a_copy_of_a_lemma_that_is_ill_typed_at_a_place_does_not_fit_it() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    let lp = "(LP : (A : Type 0) (M : MagI A) (x : A) (r : Pt (λ _. A) x) (a : A) → M.op a a ≡ a) (B : Type 0) (M : MagI B) \
+        (r₀ : Pt (λ _. ℕ) zero)";
+    let src = format!(
+        "{prelude}
+record MagI (A : Type 0) : Type 0 where
+  op : A → A → A
+
+record Pt (F : ℕ → Type 0) (x : F zero) : Type 0 where
+  it : ℕ
+
+abbrev a-later-entry : {lp} (g : B → B) (b : B) (h : M.op b b ≡ b) → g (M.op b b) ≡ g b
+a-later-entry LP B M r₀ g b h = simp (LP, r₀, h) refl
+
+abbrev a-later-copy : {lp} (y : B) (r₁ : Pt (λ _. B) y) (g : B → B) (b : B) → g (M.op b b) ≡ g b
+a-later-copy LP B M r₀ y r₁ g b = simp (LP, r₀, r₁) refl
+
+abbrev nothing-later : {lp} (g : B → B) (b : B) → g (M.op b b) ≡ g b
+nothing-later LP B M r₀ g b = simp (LP, r₀) refl
+"
+    );
+    with(&src, |c| {
+        for n in ["a-later-entry", "a-later-copy"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("reported");
+            assert!(
+                !(d.notes.iter()).any(|(_, m)| m.contains("left alone")),
+                "{n}: {:?}",
+                d.notes
+            );
+        }
+        let (s, k, m) = verdict(c, "nothing-later");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+            "{m}"
+        );
+        let why = "a part looks like an instance of `LP`, but with the arguments that `r₀` settled for it the instance is ill typed there";
+        assert!(m.contains(why), "{m}");
+    });
+}
+
+/// In the round with the second reading only those equations are tried that it may treat differently from the round before,
+/// which changed nothing. The lines are the same as if all were tried.
+#[test]
+fn the_round_with_the_second_reading_tries_only_what_it_might_treat_otherwise() {
+    let prelude = &PROGRAMS[..PROGRAMS
+        .find("-- one lemma, one place")
+        .expect("the prelude's end")];
+    // (`+-zero` and `+-suc` fit nothing, raise nothing, and are skipped in the round that finds `c`)
+    let idle = format!(
+        "{prelude}
+abbrev idle : (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ c) (k : ℕ) → g (F (λ x. x + k)) ≡ g k
+idle g F e k = simp (+-zero, +-suc, e) refl
+"
+    );
+    with(&idle, |c| {
+        let (s, k, m) = verdict(c, "idle");
+        assert_eq!(s, Status::Admitted, "{k:?} {m}");
+    });
+    let src = format!(
+        "{prelude}
+abbrev in-a-condition : (g : ℕ → ℕ) (A : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (G : ℕ → ℕ) (e : (c : ℕ) → F (λ x. x + c) ≡ G c) (E1 : (n : ℕ) → F (λ x. x + n) ≡ G n → A n ≡ zero) (k : ℕ) → g (A k) ≡ g zero
+in-a-condition g A F G e E1 k = simp (+-zero, E1, e) refl
+
+abbrev cst : ℕ → ℕ → ℕ
+cst a b = a
+
+abbrev no-round : (f g : ℕ → ℕ) (R : (ℕ → ℕ) → Type 0) (e : (n : ℕ) → R (λ x. cst x n) → g n ≡ n) (rf : (m : ℕ) → R (λ x. cst x m)) (k : ℕ) → f (g k) ≡ f k
+no-round f g R e rf k = simp (e, rf) refl
+
+abbrev in-another's-round : (f : ℕ → ℕ → ℕ) (g : ℕ → ℕ) (F : (ℕ → ℕ) → ℕ) (R : (ℕ → ℕ) → Type 0) (e : (n : ℕ) → R (λ x. cst x n) → g n ≡ n) (rf : (m : ℕ) → R (λ x. cst x m)) (t : (c : ℕ) → F (λ x. suc c) ≡ c) (k : ℕ) → f (g k) (F (λ x. suc x)) ≡ f k (F (λ x. suc x))
+in-another's-round f g F R e rf t k = simp (e, rf, t) refl
+
+abbrev G' : ((ℕ → ℕ) → ℕ) → ℕ → ℕ
+G' F c = F (λ x. x + c)
+
+abbrev fl' : (F : (ℕ → ℕ) → ℕ) (c : ℕ) → F (λ x. x + c) ≡ G' F c
+fl' F c = refl
+
+abbrev frozen-first : (F : (ℕ → ℕ) → ℕ) (W : ℕ → Type 0) (H : (n : ℕ) → W n → ℕ → ℕ) (Good : (ℕ → ℕ) → Type 0) (e : (h : ℕ → ℕ) → Good h → F h ≡ zero) (k : ℕ) (gk : Good (λ x. x + k)) (v : W (F (λ x. x + k))) → H (F (λ x. x + k)) v (F (λ x. x + x)) ≡ H (F (λ x. x + k)) v (F (λ x. x + x))
+frozen-first F W H Good e k gk v = simp (e, fl' F, gk) refl
+
+abbrev frozen-after : (F : (ℕ → ℕ) → ℕ) (W : ℕ → Type 0) (H : (n : ℕ) → W n → ℕ → ℕ) (Good : (ℕ → ℕ) → Type 0) (e : (h : ℕ → ℕ) → Good h → F h ≡ zero) (k : ℕ) (gk : Good (λ x. x + k)) (v : W (F (λ x. x + k))) → H (F (λ x. x + k)) v (F (λ x. x + x)) ≡ H (F (λ x. x + k)) v (F (λ x. x + x))
+frozen-after F W H Good e k gk v = simp (fl' F, e, gk) refl
+"
+    );
+    antt_terms::with_large_stack(move |_| {
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        for d in &c.decls {
+            assert!(
+                !d.errors.iter().any(|e| e.kind == EK::Internal),
+                "{}: {:?}",
+                d.name,
+                d.errors
+            );
+        }
+        for n in [
+            // (`E1`'s side condition is proved by `e` in rounds of its own, the last of which leaves `e`'s `c` open under a
+            // λ. So `E1` is tried again, and so is `e` in its condition's rounds. `+-zero` is listed to be skipped, in
+            // both.)
+            "in-a-condition",
+            // (`e`'s side condition is proved by the fact `rf`, whose `m` stands only under a λ and is a premise by conversion,
+            // since `cst x m` is `x`. A premise is searched for, and `k` is of its type.)
+            "no-round",
+            "in-another's-round",
+            // (`fl' F` is listed before `e`, so in the round with the second reading it rewrites `F (λ x. x + k)` before
+            // `e` is tried there)
+            "frozen-after",
+        ] {
+            let (s, k, m) = verdict(&c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        // (`e` is put at the `F (λ x. x + k)` on which `v`'s type depends, where the kernel refuses it, in each round. It
+        // raises no flag, and is tried again all the same: if it were skipped, `fl' F`, which is listed after it, would be
+        // tried there.)
+        let (s, k, m) = verdict(&c, "frozen-first");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteMotiveIllTyped)),
+            "{m}"
+        );
+    });
+}
+
+/// The goal is read with its solved metavariables written out. Here `dq`'s first argument is a blank that `refl` has solved by
+/// `(x, zero)` when `simp` is met, and the goal was made before: as a value it still spells `(?a).0` where `x` stands. This guards against
+/// `simp` taking that spelling for another term than `x`, and rewriting it along the loop `e : x ≡ x`, which it passes over where the pair
+/// is written.
+#[test]
+fn a_solved_blank_is_read_as_what_it_stands_for() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+data D : ℕ → Type 0 where
+  mk : (n : ℕ) → D n
+
+abbrev dq : (a b : ℕ × ℕ) → a ≡ b → (P : ℕ × ℕ → Type 0) → P a → P a
+dq a b w P p = p
+
+abbrev blank : (x : ℕ) → x ≡ x → D x → D x
+blank x e d = dq _ (x, zero) refl (λ q. D q.0) (simp e d)
+
+abbrev written : (x : ℕ) → x ≡ x → D x → D x
+written x e d = dq (x, zero) (x, zero) refl (λ q. D q.0) (simp e d)
+"#;
+    with(src, |c| {
+        for n in ["blank", "written"] {
+            let (status, kind, said) = verdict(c, n);
+            assert_eq!(
+                (status, kind),
+                (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+                "{n}: {said}"
+            );
+            assert!(
+                said.contains("would leave the term as it is written"),
+                "{n}: {said}"
+            );
+        }
+    });
+}
+
+/// A `simp` whose call has waited for its goal (spec §4.5 "A check waits for its type") costs the kernel what the same call costs with
+/// the implicit written. The first run types the entries of its list before it looks at the goal, and owes each to the
+/// declaration's kernel task; that run is dropped, and its debts with it. (Left standing, each entry was checked twice.)
+#[test]
+fn a_simp_that_has_waited_owes_the_kernel_nothing_twice() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev use1 : {A : Type 0} → A → (A → ℕ) → ℕ
+use1 a f = f a
+
+bare : (n : ℕ) (e : n + zero ≡ n) (P : ℕ → Type 0) (q : P n) (f : P (n + zero) → ℕ) → ℕ
+bare n e P q f = use1 (simp (e, e, e, e) q) f
+
+written : (n : ℕ) (e : n + zero ≡ n) (P : ℕ → Type 0) (q : P n) (f : P (n + zero) → ℕ) → ℕ
+written n e P q f = use1 {A = P (n + zero)} (simp (e, e, e, e) q) f
+"#;
+    with(src, |c| {
+        let kernel = |n: &str| {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+            (c.decls.iter().find(|d| d.name == n).expect("reported"))
+                .steps
+                .kernel
+        };
+        assert_eq!(kernel("bare"), kernel("written"));
+    });
+}
+
+/// An entry that is no bare name is a function of the implicit arguments that come after all that it writes, as it is of the explicit ones
+/// that it leaves off: they are found for each instance. A record's field with an implicit argument is such an entry,
+/// and has no bare name. One that comes BEFORE a written one is a metavariable, over which the entry is bound if it stays open.
+#[test]
+fn an_entry_is_a_function_of_the_implicit_arguments_after_all_that_it_writes() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+f : ℕ → ℕ
+f n = n
+
+g : ℕ → ℕ → ℕ
+g a b = a
+
+data Pos : ℕ → Type 0 where
+  pos : (n : ℕ) → Pos (suc n)
+
+wrap {ℓ} : {A : Type ℓ} → A → A
+wrap a = a
+
+wrap-is {ℓ} : {A : Type ℓ} (a : A) → wrap a ≡ a
+unfolding wrap
+wrap-is a = λ i. a
+
+after : (k : ℕ) {a : ℕ} → f a ≡ a
+unfolding f
+after k {a} = λ i. a
+
+before : {a : ℕ} (k : ℕ) → f a ≡ a
+unfolding f
+before {a} k = λ i. a
+
+one-element : (k : ℕ) {u : Unit {0}} {v : ℕ → Unit {0} × Unit {0}} → f k ≡ k
+unfolding f
+one-element k = λ i. k
+
+partial : (n : ℕ) (i : 𝕀) → [ i = 0 ] → {u : Unit {0}} → f n ≡ n
+unfolding f
+partial n i = λ j. n
+
+partial' : (n : ℕ) (i : 𝕀) {v : Unit {0}} → [ i = 0 ] → {u : Unit {0}} → f n ≡ n
+unfolding f
+partial' n i = λ j. n
+
+partial'' : (i : 𝕀) → [ i = 0 ] → {a : ℕ} → f a ≡ a
+unfolding f
+partial'' i {a} = λ j. a
+
+record Law : Type 0 where
+  law : {a : ℕ} → f a ≡ a
+  back : {a : ℕ} → a ≡ f a
+  law-given : (p : Pos (suc zero)) {a : ℕ} → f a ≡ a
+  law-after : (k : ℕ) {a : ℕ} → f a ≡ a
+  law-before : {a : ℕ} (k : ℕ) → f a ≡ a
+  law-if : {a : ℕ} → Pos a → f a ≡ a
+  is-pos : {a : ℕ} → Pos (suc a)
+
+-- controls: bare names
+bare-after : (n : ℕ) → f n ≡ n
+bare-after n = simp (after)
+
+bare-before : (n : ℕ) → f n ≡ n
+bare-before n = simp (before)
+
+-- after a written argument
+after-a-written-one : (n : ℕ) → f n ≡ n
+after-a-written-one n = simp (after zero)
+
+a-fields-after-a-written-one : (L : Law) (n : ℕ) → f n ≡ n
+a-fields-after-a-written-one L n = simp (L.law-after zero)
+
+-- a field that writes nothing
+a-field : (L : Law) (n : ℕ) → f n ≡ n
+a-field L n = simp L.law
+
+-- the level alone is written
+the-level-alone : (n : ℕ) → wrap n ≡ n
+the-level-alone n = simp (wrap-is {0})
+
+-- one entry, two instances
+two-instances : (L : Law) (n m : ℕ) → g (f n) (f m) ≡ g n m
+two-instances L n m = simp L.law
+
+right-to-left : (L : Law) (n : ℕ) → f n ≡ n
+right-to-left L n = simp (← L.back)
+
+at-a-hypothesis : (L : Law) (Q : ℕ → Type 0) (n : ℕ) → Q (f n) → Q n
+at-a-hypothesis L Q n h = simp L.law at h
+
+-- an explicit argument behind the implicit one is a side condition, as for a bare name
+a-side-condition : (L : Law) (n : ℕ) → Pos n → f n ≡ n
+a-side-condition L n h = simp L.law-if
+
+no-proof-of-the-side-condition : (L : Law) (n : ℕ) → f n ≡ n
+no-proof-of-the-side-condition L n = simp L.law-if
+
+declared-if : {a : ℕ} → Pos a → f a ≡ a
+unfolding f
+declared-if {a} p = λ i. a
+
+no-proof-of-a-bare-names : (n : ℕ) → f n ≡ n
+no-proof-of-a-bare-names n = simp (declared-if)
+
+-- a fact, for a side condition and for `search`
+a-fact : (L : Law) (n : ℕ) → f (suc n) ≡ suc n
+a-fact L n = simp (L.law-if, L.is-pos)
+
+by-search : (L : Law) (n : ℕ) → Pos (suc n)
+by-search L n = search L.is-pos
+
+-- a trailing argument whose type has one element is no open argument: it has that element (spec §5.2)
+of-one-element-types : (n : ℕ) → f n ≡ n
+of-one-element-types n = simp (one-element n)
+
+-- so too behind a face's proof, which is supplied on the way
+behind-a-proof : (n : ℕ) → f n ≡ n
+behind-a-proof n = simp (partial n 0)
+
+around-a-proof : (n : ℕ) → f n ≡ n
+around-a-proof n = simp (partial' n 0)
+
+an-open-one-behind-a-proof : (n : ℕ) → f n ≡ n
+an-open-one-behind-a-proof n = simp (partial'' 0)
+
+-- an entry that holds a call of a tactic with a list of its own
+a-list-inside : (L : Law) (n : ℕ) → f n ≡ n
+a-list-inside L n = simp (L.law-given (search L.is-pos))
+
+-- the implicit argument comes before a written one
+before-a-written-one : (n : ℕ) → f n ≡ n
+before-a-written-one n = simp (before zero)
+
+a-fields-before-a-written-one : (L : Law) (n : ℕ) → f n ≡ n
+a-fields-before-a-written-one L n = simp (L.law-before zero)
+
+-- a blank under a face that the entry itself writes is refused
+under-its-own-face : (l : (i : 𝕀) → ([ i = 0 ] → ℕ) → (n : ℕ) → f n ≡ n) (i : 𝕀) (n : ℕ) → f n ≡ n
+unfolding g
+under-its-own-face l i n = simp (l i ([ i = 0 ↦ _ ]))
+"#;
+    with(src, |c| {
+        for n in [
+            "bare-after",
+            "bare-before",
+            "after-a-written-one",
+            "a-fields-after-a-written-one",
+            "a-field",
+            "the-level-alone",
+            "two-instances",
+            "right-to-left",
+            "at-a-hypothesis",
+            "a-side-condition",
+            "a-fact",
+            "by-search",
+            "of-one-element-types",
+            "behind-a-proof",
+            "around-a-proof",
+            "an-open-one-behind-a-proof",
+            "a-list-inside",
+            "before-a-written-one",
+            "a-fields-before-a-written-one",
+        ] {
+            let (s, _, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {m}");
+        }
+        // (refused as a bare name is)
+        for n in ["no-proof-of-the-side-condition", "no-proof-of-a-bare-names"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::RewriteNoOccurrence)),
+                "{n}: {m}"
+            );
+        }
+        let (s, k, m) = verdict(c, "under-its-own-face");
+        assert_eq!((s, k), (Status::Rejected, Some(EK::CannotInfer)), "{m}");
+    });
+}
+
+/// A fact for a side condition may have a level that shows only in the type of something under a binder: `ℓ'` of `→-prop`, whose `B : Type ℓ'` stands under the binder
+/// of `A → B`. The round without the second reading asks for one with it, and that round finds the level. The copy at `Type 0` has no level to find.
+#[test]
+fn a_facts_level_that_only_what_stands_under_a_binder_tells_is_found() {
+    let src = "\
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+data IsP {ℓ} (A : Type ℓ) : Type ℓ where
+  is-p : ((x y : A) → x ≡ y) → IsP A
+
+→-prop {ℓ ℓ'} : (A : Type ℓ) (B : Type ℓ') → IsP B → IsP (A → B)
+→-prop A B (is-p p) = is-p (λ f g i x. p (f x) (g x) i)
+
+→-prop₀ : (A : Type 0) (B : Type 0) → IsP B → IsP (A → B)
+→-prop₀ A B (is-p p) = is-p (λ f g i x. p (f x) (g x) i)
+
+same {ℓ} : (A : Type ℓ) → A → A
+same A x = x
+
+same-of-a-prop {ℓ} : (A : Type ℓ) → IsP A → (x : A) → same A x ≡ x
+same-of-a-prop A (is-p p) x = p (same A x) x
+
+by-the-fact : (A B : Type 0) → IsP B → (g : A → B) → same (A → B) g ≡ g
+by-the-fact A B p g = simp (same-of-a-prop, →-prop, p) (λ _. g)
+
+by-its-copy : (A B : Type 0) → IsP B → (g : A → B) → same (A → B) g ≡ g
+by-its-copy A B p g = simp (same-of-a-prop, →-prop₀, p) (λ _. g)
+";
+    with(src, |c| {
+        for n in ["by-the-fact", "by-its-copy"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+    });
+}
+
+/// A small prelude for texts that are checked one by one.
+const SMALL: &str = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+axiom +-zero : (n : ℕ) → n + zero ≡ n
+
+axiom zero-+ : (n : ℕ) → n ≡ zero + n
+
+data T : Type 0 where
+  pt : T
+  glue : (a : T) → a ≡ pt
+
+abbrev over : (B : 𝕀 → Type 0) (x : B 0) → (i : 𝕀) → B i [ i = 0 ↦ x | i = 1 ↦ coe 0 1 (j. B j) x ]
+over B x = λ i. coe 0 i (j. B j) x
+
+ruleset Turned = (zero-+)
+
+"#;
+
+/// What `simp` finds of its list, that what it is to rewrite is not determined, and that it leaves no path to close, as data: of each row's text the place of the refusal and its whole matter, as `antt report` writes it, so that every field is held, printed or
+/// not; and its words, whole. Every variant that is `simp`'s alone has a row, and every form of [`crate::elab::forms::simp::EntryIs`]. (What `simp` and `search` find alike of an entry: `tests/search.rs`.)
+#[test]
+fn refusals_as_data() {
+    use super::matter_decl::{admitted, bare, first_error, hold, hold_words};
+    use serde_json::{Value, json};
+    let by = |tactic: &str, code: &str, class: &str, found: Value| json!({ "code": code, "class": class, "tactic": bare(tactic), "found": found });
+    let of = |code: &str, class: &str, found: Value| by("simp", code, class, found);
+    let entry = |written: &str, item: Value, set: Value| json!({ "written": written, "item": item, "brought_by": set });
+    let bare_variable = |entry: Value, entry_is: &str| {
+        of(
+            "simp-side-to-find-is-a-bare-variable",
+            "entry-unusable",
+            json!({ "entry": entry, "entry_is": { "form": entry_is } }),
         )
     };
-    // the box's name; what the refusal begins with. (Of two prints that are short as shown nothing is said: the sentence shows them whole.)
-    let long = "ABoxWithAVeryLongNameThatFillsTheLineOfTheMessageAndGoesOnForSomeBytesMore";
-    for (name, begins) in [
+    let rows: Vec<(String, &str, Value, &str)> = vec![
+        // the side that is to be found is a bare variable: of a definition, turned round by its mark;
         (
-            long,
-            "as printed, the two types differ only where one has `0` (expected), right after `… (Fam n)`, and the other has `1` (found); computed as far as they go, ".to_string(),
+            "t : (f : ℕ → ℕ) (k : ℕ) → f k ≡ f (k + zero)\nt f k = simp (← +-zero) refl".into(),
+            "← +-zero",
+            bare_variable(entry("← +-zero", admitted("+-zero"), Value::Null), "a-definition-or-a-term"),
+            "`simp`: the side of `← +-zero` that is to be found is a bare variable, which everything fits, so `simp` would apply it to its own result for ever",
+        ),
+        // of a term, which `simp` may fill an argument with too, so that it is refused only since the list holds no equation;
+        (
+            "t : (f : ℕ → ℕ) (e : (n : ℕ) → n ≡ f n) (k : ℕ) → f k ≡ f k\nt f e k = simp e refl".into(),
+            "e",
+            bare_variable(entry("e", Value::Null, Value::Null), "a-definition-or-a-term"),
+            "`simp`: the side of `e` that is to be found is a bare variable, which everything fits, so `simp` would apply it to its own result for ever",
+        ),
+        // of a member of a set (the list is that set's name alone, so the refusal stands at the name, and the elaborator says beside it what the set stands for);
+        (
+            "t : (f : ℕ → ℕ) (k : ℕ) → f k ≡ f k\nt f k = simp Turned refl".into(),
+            "Turned",
+            {
+                let mut matter = bare_variable(entry("zero-+", admitted("zero-+"), json!("Turned")), "a-definition-or-a-term");
+                matter["added"] = json!([{ "form": "what-the-set-stands-for", "set": "Turned", "members": ["zero-+"], "and_more": false }]);
+                matter
+            },
+            "`simp`: the side of `zero-+` that is to be found is a bare variable, which everything fits, so `simp` would apply it to its own result for ever. (`Turned` is a set: it stands here for `zero-+`.)",
+        ),
+        // (which the list writes too, further on: `simp` goes by the first mention; and the place is the whole list, so nothing is said of the set)
+        (
+            "t : (f : ℕ → ℕ) (k : ℕ) → f k ≡ f k\nt f k = simp (Turned, zero-+) refl".into(),
+            "(Turned, zero-+)",
+            bare_variable(entry("zero-+", admitted("zero-+"), json!("Turned")), "a-definition-or-a-term"),
+            "`simp`: the side of `zero-+` that is to be found is a bare variable, which everything fits, so `simp` would apply it to its own result for ever",
+        ),
+        // (written first, it is the list's own)
+        (
+            "t : (f : ℕ → ℕ) (k : ℕ) → f k ≡ f k\nt f k = simp (zero-+, Turned) refl".into(),
+            "(zero-+, Turned)",
+            bare_variable(entry("zero-+", admitted("zero-+"), Value::Null), "a-definition-or-a-term"),
+            "`simp`: the side of `zero-+` that is to be found is a bare variable, which everything fits, so `simp` would apply it to its own result for ever",
+        ),
+        // of a term that is marked: it is refused at once, though the list holds an equation besides;
+        (
+            "t : (f : ℕ → ℕ) (e : (n : ℕ) → f n ≡ n) (k : ℕ) → f k ≡ f k\nt f e k = simp (← e, +-zero) refl".into(),
+            "(← e, +-zero)",
+            bare_variable(entry("← e", Value::Null, Value::Null), "a-definition-or-a-term"),
+            "`simp`: the side of `← e` that is to be found is a bare variable, which everything fits, so `simp` would apply it to its own result for ever",
+        ),
+        // of a constructor of a path;
+        (
+            "t : (x : T) → x ≡ x\nt x = simp glue refl".into(),
+            "glue",
+            bare_variable(entry("glue", admitted("glue"), Value::Null), "a-constructor"),
+            "`simp`: the side of `glue` that is to be found is a bare variable, which everything fits, so `simp` would apply it to its own result for ever",
+        ),
+        // of a pair of converse functions.
+        (
+            "t : (U : ℕ → Type 0) (a : ℕ) (same : (X : Type 0) → (X → X) × (X → X)) → U a → U a\nt U a same h = simp same h".into(),
+            "same",
+            bare_variable(entry("same", Value::Null, Value::Null), "converse-functions"),
+            "`simp`: the side of `same` that is to be found is a bare variable, which everything fits, so `simp` does not rewrite by it",
+        ),
+        // a path over a line of types that varies: of a term, of a definition
+        (
+            "t : (B : 𝕀 → Type 0) (x : B 0) (y : B 1) (p : (i : 𝕀) → B i [ i = 0 ↦ x | i = 1 ↦ y ]) (g : B 0 → ℕ) (h : ℕ → ℕ) → h (g x) ≡ h (g x)\nt B x y p g h = simp p refl".into(),
+            "p",
+            of("simp-entry-lies-over-a-line-that-varies", "entry-unusable", json!({ "entry": entry("p", Value::Null, Value::Null) })),
+            "`simp` needs homogeneous paths `a ≡ b` (both ends in one type), and the entry `p` ends in a path over a line of types that varies: transport with `coe`/`com` and a line of types that you write yourself",
         ),
         (
-            "ABoxWithAName",
-            "computed as far as they go, the two types are `ABoxWithAName (Fam n) 0` (expected) and `ABoxWithAName (Fam n) 1` (found): expected type `ABoxWithAName (Fam n) 0`, "
-                .to_string(),
+            "t : (h : ℕ → ℕ) (k : ℕ) → h k ≡ h k\nt h k = simp over refl".into(),
+            "over",
+            of("simp-entry-lies-over-a-line-that-varies", "entry-unusable", json!({ "entry": entry("over", admitted("over"), Value::Null) })),
+            "`simp` needs homogeneous paths `a ≡ b` (both ends in one type), and the entry `over` ends in a path over a line of types that varies: transport with `coe`/`com` and a line of types that you write yourself",
         ),
-    ] {
-        let c = check(&text(name));
-        let e = decl(&c, "t").errors.first().expect("a refusal");
-        let (shown, plain) = (e.words().into_owned(), e.plain_words());
-        assert!(shown.starts_with(&begins), "{shown}");
-        assert!(!shown.contains("elim "), "{shown}");
-        // (the plain prints first differ at the eliminator and the call, which are one type)
-        let plainly = format!(
-            "as printed, the two types first differ where one has `elim n as (λ x. Type 0) [ zero ↦ ℕ | suc (n' → hn) ↦ ℕ × {name} hn 0 ]` (expected), right after `{name} (`, and the other has `Fam n` (found)"
-        );
-        assert!(plain.starts_with(&plainly), "{plain}");
-        let none = check_with_no_call_shown(&text(name));
-        assert_eq!(
-            plain,
-            decl(&none, "t").errors.first().expect("a refusal").words()
-        );
+        // a path type that shows one end only
+        (
+            "t : (p : (i : 𝕀) → ℕ [ i = 0 ↦ zero ]) (k : ℕ) → k ≡ k\nt p k = simp p refl".into(),
+            "p",
+            of("simp-entry-shows-not-both-ends", "entry-unusable", json!({ "entry": entry("p", Value::Null, Value::Null) })),
+            "`simp`: the entry `p` does not end in a path `a ≡ b` with both its ends",
+        ),
+        // no entry is an equation
+        (
+            "t : (k : ℕ) → k ≡ k\nt k = simp (k, zero) refl".into(),
+            "(k, zero)",
+            of("simp-list-has-no-equation", "call-ill-formed", json!({})),
+            "`simp` needs an equation in its list: none of these entries has a type that ends in a path `a ≡ b`, or in a pair of converse functions `(A → B) × (B → A)`",
+        ),
+        // what is to be rewritten is open: the elaborator's refusal is held, whole: the goal; the type of a term in hand
+        (
+            "t : (f : ℕ → ℕ) (k : ℕ) → ℕ\nt f k = let x : f (k + zero) ≡ _ = simp +-zero refl in zero".into(),
+            "simp +-zero refl",
+            of("simp-what-it-rewrites-is-not-determined", "not-determined-yet", json!({ "rewrites": { "form": "the-goal" }, "refusal": { "kind": "CannotInfer", "matter": "…" } })),
+            "`simp`: the goal is not yet determined — it mentions ?2 (`_`). `simp` needs the goal fully determined before it searches the goal (`simp L at h` needs no goal: it rewrites the type of a term `h` that you already have)",
+        ),
+        (
+            "any : {A : Type 0} → A → ℕ\nany x = zero\nt : ℕ\nt = any (simp +-zero at refl)".into(),
+            "simp +-zero at refl",
+            of("simp-what-it-rewrites-is-not-determined", "not-determined-yet", json!({ "rewrites": { "form": "the-type-of-a-hypothesis" }, "refusal": { "kind": "CannotInfer", "matter": "…" } })),
+            "`simp`: the hypothesis's type is not yet determined — it mentions ?2 (the implicit argument {a} of `refl`). `simp` needs the hypothesis's type fully determined before it searches the hypothesis's type",
+        ),
+        // no last argument, and what is left is no path whose ends are equal: of `simp`; of `rw`, which shares the finding. (What is left is a value, and is printed as the path type that it is.)
+        (
+            "t : (k : ℕ) → k + zero ≡ suc k\nt k = simp +-zero".into(),
+            "simp +-zero",
+            of("tactic-leaves-no-path-to-close", "nothing-found", json!({ "tactic": bare("simp"), "left": "k ≡ suc k" })),
+            "`simp` has no last argument, so what it leaves must be a path whose two ends are equal, and `k ≡ suc k` is none",
+        ),
+        (
+            "t : (k : ℕ) → k + zero ≡ suc k\nt k = rw +-zero".into(),
+            "rw +-zero",
+            by("rw", "tactic-leaves-no-path-to-close", "nothing-found", json!({ "tactic": bare("rw"), "left": "k ≡ suc k" })),
+            "`rw` has no last argument, so what it leaves must be a path whose two ends are equal, and `k ≡ suc k` is none",
+        ),
+    ];
+    let texts: Vec<String> = (rows.iter())
+        .map(|(text, ..)| format!("{SMALL}{text}\n"))
+        .collect();
+    let held: Vec<(&str, &str, Value)> = (texts.iter().zip(&rows))
+        .map(|(text, (_, at, matter, _))| (text.as_str(), *at, matter.clone()))
+        .collect();
+    hold(&held);
+    let said: Vec<&str> = rows.iter().map(|(.., said)| *said).collect();
+    hold_words(&held, &said);
+    // What each advises, which `hold_words` leaves out: the first eight of their own; four nothing; the next two what the refusal that they hold advises; the last two of their own.
+    let advised = [
+        "replace the `_` at 31:32 with the term it stands for",
+        "give that argument as `refl {a = …}` ({A} beside it is not determined yet either, and may need the same)",
+        "give a proof of that as the last argument, `simp L t` (`simp L ?` shows it as a hole's goal), or add what is missing to the list",
+        "give a proof of that as the last argument, `rw L t` (`rw L ?` shows it as a hole's goal), or add what is missing to the list",
+    ];
+    let of_a_side = ["← +-zero", "e", "zero-+", "zero-+", "zero-+", "← e"].map(|entry| {
+        format!("write the argument that the bare side of `{entry}` stands for, or apply that equation by hand")
+    });
+    let of_a_bare_variable = (of_a_side.iter().map(String::as_str)).chain([
+        "write the path itself where you need it, `λ i. glue … i`, or prove it by `search glue`",
+        "apply the half that you need yourself, as `(same …).0 t` or `(same …).1 t`",
+    ]);
+    let advised = (of_a_bare_variable.map(Some))
+        .chain(std::iter::repeat_n(None, 4))
+        .chain(advised.map(Some));
+    for (text, wanted) in texts.iter().zip(advised) {
+        let e = first_error(text).expect("refused");
+        let advice = e.message.advice().map(crate::message::antt_syntax::parts);
+        assert_eq!(advice.as_deref(), wanted, "{text}");
     }
+    assert_eq!(texts.len(), 16);
 }
 
-/// So does the clause on two VALUES that a boundary holds against each other, where the refusal is made at once.
-/// `Fam (suc n)` has fired, and what it left in the boundary of the extension type is the function's eliminator at `n`; the λ's body has the call `Fam n` as it is written.
+/// What is tried for an argument that nothing supplies is said ONCE, behind the reasons, however many equations of the list were passed over for want of one; and each of them has its own reason.
 #[test]
-fn where_two_values_differ_as_printed_is_told_of_the_prints_that_the_sentence_shows() {
-    const LONG: &str = "aFunctionOfTwoNaturalNumbersWithAVeryLongNameThatFillsTheLineOfTheMessage";
-    let text = format!(
-        "axiom size : Type 0 → ℕ\n\naxiom {LONG} : ℕ → ℕ → ℕ\n\n\
-         Fam : ℕ → Type 0\nFam zero = ℕ\nFam (suc n) = (i : 𝕀) → ℕ [ i = 0 ↦ {LONG} (size (Fam n)) zero | i = 1 ↦ {LONG} (size (Fam n)) zero ]\n\n\
-         t : (n : ℕ) → Fam (suc n)\nunfolding Fam\nt n = λ i. {LONG} (size (Fam n)) (suc zero)\n"
-    );
-    let c = check(&text);
-    let e = decl(&c, "t").errors.first().expect("a refusal");
-    let (shown, plain) = (e.words().into_owned(), e.plain_words());
-    assert!(
-        shown.starts_with("as printed, the two values differ only where one has `1` (found), right after `… (size (Fam n))`, and the other has `0` (required); computed as far as they go, "),
-        "{shown}"
-    );
-    assert!(!shown.contains("elim "), "{shown}");
-    // (the plain prints first differ at the call and the eliminator, which are one type)
-    assert!(
-        plain.starts_with("as printed, the two values first differ where one has `Fam n` (found), right after `… (size (`, and the other has `elim n as (λ x. Type 0) [ zero ↦ ℕ | "),
-        "{plain}"
-    );
-    let none = check_with_no_call_shown(&text);
-    assert_eq!(
-        plain,
-        decl(&none, "t").errors.first().expect("a refusal").words()
-    );
-}
-
-/// And so it is at the other places that hold two values or two indices against each other: a constructor's index, the faces of a cubical subtype, and a boundary that was decided late. In
-/// the last row the two are short as shown, so nothing is shown of the clause, and the plain reading keeps it.
-#[test]
-fn the_clause_in_front_goes_by_what_the_sentence_shows_at_every_place() {
-    const LONG: &str = "aFunctionOfTwoNaturalNumbersWithAVeryLongNameThatFillsTheLineOfTheMessage";
-    for (text, begins) in [
-        (
-            format!(
-                "axiom size : Type 0 → ℕ\n\naxiom {LONG} : ℕ → ℕ → ℕ\n\ndata Ix : ℕ → Type 0 where\n  mk : (n : ℕ) → Ix n\n\nabbrev T : ℕ → Type 0\nT zero = ℕ\nT (suc n) = Ix ({LONG} (size (T n)) zero)\n\nt : (n : ℕ) → T (suc n)\nt n = mk ({LONG} (size (T n)) (suc zero))\n"
-            ),
-            "as printed, the two indices differ only where one has `1` (the constructor's), right after `… (size (T n))`, and the other has `0` (the expected type's); ",
-        ),
-        (
-            format!(
-                "axiom size : Type 0 → ℕ\n\naxiom {LONG} : ℕ → ℕ → ℕ\n\ndata Ix : ℕ → Type 0 where\n  mk : (n : ℕ) → Ix n\n\nabbrev T : ℕ → Type 0\nT zero = ℕ\nT (suc n) = Ix ({LONG} (size (T n)) zero)\n\nabbrev sub2 : {{m : ℕ}} → Ix m → (i : 𝕀) → (ℕ [ i = 0 ↦ m ]) → ℕ\nsub2 = λ x i k. k\n\nt : (n : ℕ) → T (suc n) → 𝕀 → ℕ\nt n x = λ i. sub2 x i ({LONG} (size (T n)) (suc zero))\n"
-            ),
-            "as printed, the two values differ only where one has `1` (found), right after `… (size (T n))`, and the other has `0` (required)",
-        ),
-        (
-            format!(
-                "axiom size : Type 0 → ℕ\n\naxiom {LONG} : ℕ → ℕ → ℕ\n\nabbrev sel : ℕ → ℕ → ℕ → ℕ\nsel zero a b = a\nsel (suc k) a b = b\n\nabbrev Fam : ℕ → ℕ → Type 0\nFam c zero = ℕ\nFam c (suc n) = (i : 𝕀) → ℕ [ i = 0 ↦ {LONG} (size (Fam zero n)) (sel c zero (suc zero)) | i = 1 ↦ {LONG} (size (Fam zero n)) (sel c zero (suc zero)) ]\n\nabbrev K3 : {{c : ℕ}} → (n : ℕ) → Fam c (suc n) → Prim.Id ℕ c (suc zero) → ℕ\nK3 n p e = zero\n\nt : (n : ℕ) → ℕ\nt n = K3 n (λ i. {LONG} (size (Fam zero n)) zero) Prim.refl\n"
-            ),
-            "as printed, the two values differ only where one has `0` (found), right after `… (size (Fam 0 n))`, and the other has `(sel 1 0 1)` (required): ",
-        ),
-        (
-            "axiom size : Type 0 → ℕ\n\naxiom g : ℕ → ℕ → ℕ\n\nabbrev Fam : ℕ → Type 0\nFam zero = ℕ\nFam (suc n) = (i : 𝕀) → ℕ [ i = 0 ↦ g (size (Fam n)) zero | i = 1 ↦ g (size (Fam n)) zero ]\n\nt : (n : ℕ) → Fam (suc n)\nt n = λ i. g (size (Fam n)) (suc zero)\n".to_string(),
-            "on the face `i = 0` this λ's body is `g (size (Fam n)) 1`, but the extension (path) type requires `g (size (Fam n)) 0` there",
-        ),
-    ] {
-        let c = check(&text);
-        let e = decl(&c, "t").errors.first().expect("a refusal");
-        let (shown, plain) = (e.words().into_owned(), e.plain_words());
-        assert!(!shown.contains("elim "), "{shown}");
-        let none = check_with_no_call_shown(&text);
-        assert_eq!(
-            plain,
-            decl(&none, "t").errors.first().expect("a refusal").words()
+fn what_is_tried_for_an_argument_is_said_once() {
+    use super::matter_decl::first_error;
+    const TRIED: &str = ". Where an equation, other than a congruence, fits a part and leaves an argument open, this is tried for the argument: an entry of the list that has exactly its type;";
+    const TO_WRITE: &str = "write the argument that an equation leaves open, or list a term of its type or a lemma that proves it";
+    for n in [1usize, 2, 5, 10] {
+        let each = |f: &dyn Fn(usize) -> String, between: &str| {
+            (1..=n).map(f).collect::<Vec<_>>().join(between)
+        };
+        let binders = each(
+            &|i| format!("(g{i} h{i} : ℕ → ℕ) (e{i} : (n : ℕ) → h{i} n ≡ zero → g{i} n ≡ n)"),
+            " ",
         );
-        assert!(shown.starts_with(begins), "{shown}");
-    }
-}
-
-/// The same where the two prints are short as shown and one is over 4,096 bytes plainly, so that the plain clause is made of the further prints: nothing is
-/// shown of it, and read plainly it stands before the clause on what the two compute to, as it does where no call is shown.
-#[test]
-fn a_clause_of_which_nothing_is_shown_keeps_its_place_in_the_plain_reading() {
-    let many = vec!["ℕ"; 1_500].join(" × ");
-    let text = format!(
-        "data Box (A : Type 0) (k : ℕ) : Type 0 where\n  box : Box A k\n\nBig : ℕ → Type 0\nBig zero = {many}\nBig (suc n) = ℕ × Box (Big n) zero\n\n\
-         t : (n : ℕ) → Box (Big n) (suc zero) → Big (suc n)\nunfolding Big\nt n b = (zero , b)\n"
-    );
-    let c = check(&text);
-    let e = decl(&c, "t").errors.first().expect("a refusal");
-    let (shown, plain) = (e.words().into_owned(), e.plain_words());
-    assert!(
-        !shown.contains("as printed") && !shown.contains("elim "),
-        "{shown}"
-    );
-    assert!(
-        shown.contains("expected type `Box (Big n) 0`, but this has type `Box (Big n) 1`"),
-        "{shown}"
-    );
-    assert!(
-        plain.starts_with("as printed, the two types first differ where one has `elim n as "),
-        "{}",
-        &plain[..200]
-    );
-    let none = check_with_no_call_shown(&text);
-    assert_eq!(
-        plain,
-        decl(&none, "t").errors.first().expect("a refusal").words()
-    );
-}
-
-/// A comparison that had to wait for a metavariable, and is refused at the declaration's end, shows a stuck eliminator as the call that left it, as a refusal that is made at once
-/// does (its two sides were the plain copies). `Fam (suc n)` has fired, and what it left in the type of `p.1` is the function's eliminator at `n`. The type
-/// that `take` wants there waits for `?k`, which `x` decides. Read plainly the refusal is what it is where no call is shown.
-#[test]
-fn a_comparison_that_waited_shows_the_call_that_a_fired_clause_left() {
-    let text = "data Box (A : Type 0) : Type 0 where\n  box : Box A\n\ndata Q : ℕ → Type 0 where\n  q : (n : ℕ) → Q n\n\n\
-                Fam : ℕ → Type 0\nFam zero = ℕ\nFam (suc n) = ℕ × Box (L (Fam n))\n\n\
-                W : ℕ → Type 0 → Type 0\nW zero A = A\nW (suc m) A = A\n\n\
-                take : {k : ℕ} (n : ℕ) → Box (W k (Fam n)) → Q k → ℕ\ntake n a b = zero\n\n\
-                t : (n : ℕ) → Fam (suc n) → Q zero → ℕ\nunfolding Fam W\nt n p x = take n p.1 x\n";
-    let c = check(text);
-    let e = decl(&c, "t").errors.first().expect("a refusal");
-    let (shown, plain) = (e.words().into_owned(), e.plain_words());
-    assert!(
-        shown.contains(" ≟ ") && shown.contains("had to wait for a metavariable"),
-        "{shown}"
-    );
-    assert!(
-        shown.contains("`L (Fam n)`") && !shown.contains("elim "),
-        "{shown}"
-    );
-    assert!(plain.contains("`L (elim n as "), "{plain}");
-    let none = check_with_no_call_shown(text);
-    assert_eq!(
-        plain,
-        decl(&none, "t").errors.first().expect("a refusal").words()
-    );
-}
-
-/// Whether the second run is made, which asks conversion where it refused ("compared part by part"), goes by the refusal's plain reading, and so does not hang on how a stuck
-/// eliminator is displayed. The two types are short as written, and as shown they compute to short ones, of which the computed clause names a difference. Plainly they compute to
-/// texts that agree for their first 4,096 bytes: there a session that shows no call makes the run, and so must this one.
-#[test]
-fn whether_conversion_is_asked_where_it_refused_goes_by_the_plain_reading() {
-    let many = vec!["ℕ"; 1_500].join(" × ");
-    let text = format!(
-        "data Tag (k : ℕ) : Type 0 where\n  tag : Tag k\n\nBig : ℕ → Type 0\nBig zero = {many}\nBig (suc n) = ℕ × Big n\n\n\
-         Pp : ℕ → ℕ → ℕ → Type 0\nPp n j k = Big (suc n) × Tag j × Tag k\n\n\
-         t : (n : ℕ) → Pp n (suc zero) (suc zero) → Pp n zero (suc (suc zero))\nunfolding Pp Big\nt n b = b\n"
-    );
-    let c = check(&text);
-    let e = decl(&c, "t").errors.first().expect("a refusal");
-    let (shown, plain) = (e.words().into_owned(), e.plain_words());
-    assert!(
-        shown.contains(" — compared part by part, the two types first differ where one has "),
-        "{shown}"
-    );
-    assert!(!shown.contains("elim "), "{shown}");
-    let none = check_with_no_call_shown(&text);
-    assert_eq!(
-        plain,
-        decl(&none, "t").errors.first().expect("a refusal").words()
-    );
-}
-
-/// One process, two sessions, the same number of definitions: the second function takes its arguments the other way round. What the first session
-/// learned of its functions is not asked in the second.
-#[test]
-fn what_one_session_knows_of_its_functions_is_not_asked_in_another() {
-    let text = |clauses: &str, call: &str| {
-        format!("f : ℕ → ℕ → ℕ\n{clauses}\nq : (n m : ℕ) → {call} ≡ zero\nunfolding f\nq n m = ?\n")
-    };
-    let one = check(&text(
-        "f zero m = m\nf (suc n) m = suc (f n m)\n",
-        "f (suc n) m",
-    ));
-    assert!(
-        goals(&one, "q")[0].1.contains("suc (f n m)"),
-        "{:?}",
-        goals(&one, "q")
-    );
-    let other = check(&text(
-        "f m zero = m\nf m (suc n) = suc (f m n)\n",
-        "f m (suc n)",
-    ));
-    assert!(
-        goals(&other, "q")[0].1.contains("suc (f m n)"),
-        "{:?}",
-        goals(&other, "q")
-    );
-}
-
-/// Over every text of the surface fixtures that is refused, reported on or has holes, each checked twice as a module: as it is, and with no eliminator shown as a call. Nothing but
-/// words may differ. And the PLAIN reading of each refusal ([`crate::elab::error::ElabError::plain_words`]), by which antt holds refusals against
-/// each other, is to the letter what the refusal reads where no call is shown at all: the plain copies beside the shown terms, the strings
-/// that were made of parts, and the clause on what the two sides compute to.
-#[test]
-#[ignore = "a minute or more: devloop.sh runs it without --landing"]
-fn the_plain_reading_of_a_refusal_is_the_refusal_with_no_call_shown() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface");
-    let mut files = Vec::new();
-    let mut dirs: Vec<_> = ["reject", "report", "accept/holes"]
-        .map(|d| root.join(d))
-        .into();
-    while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).unwrap_or_else(|e| panic!("{}: {e}", d.display())) {
-            let p = e.expect("entry").path();
-            if p.is_dir() {
-                dirs.push(p);
-            } else if p.extension().is_some_and(|x| x == "antt") {
-                files.push(p);
-            }
+        let nest = (1..=n)
+            .rev()
+            .fold("a".to_string(), |inner, i| match inner.as_str() {
+                "a" => format!("g{i} a"),
+                _ => format!("g{i} ({inner})"),
+            });
+        let text = format!(
+            "{SMALL}t : (f : ℕ → ℕ) {binders} (a : ℕ) → f ({nest}) ≡ f a\nt f {} a = simp ({}) refl\n",
+            each(&|i| format!("g{i} h{i} e{i}"), " "),
+            each(&|i| format!("e{i}"), ", "),
+        );
+        let message = first_error(&text).expect("refused").message;
+        let said = message.finding();
+        assert_eq!(said.matches(TRIED).count(), 1, "{n}: {said}");
+        let advice = message.advice().map(crate::message::antt_syntax::parts);
+        assert_eq!(advice.as_deref(), Some(TO_WRITE), "{n}: {said}");
+        for i in 1..=n {
+            let reason = format!(
+                "a part looks like an instance of `e{i}`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `h{i} "
+            );
+            assert_eq!(said.matches(&reason).count(), 1, "{n}, e{i}: {said}");
         }
+        // (all five reasons and the paragraph, well under a report's cut)
+        assert!(n > 5 || said.len() < 3_000, "{n}: {} bytes", said.len());
     }
-    files.sort();
-    let audited = crate::session::SHOWN_CALLS_AUDITED
-        .each_ref()
-        .map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
-    let (mut refusals, mut shown_otherwise, mut goals_otherwise) = (0, 0, 0);
-    let mut wrong: Vec<String> = Vec::new();
-    for f in &files {
-        let src = std::fs::read_to_string(f).expect("readable");
-        let both = antt_terms::with_large_stack(move |stack| {
-            let options = || CheckOptions {
-                allow_holes: true,
-                ..CheckOptions::on(stack)
-            };
-            let none = Fault {
-                declaration: String::new(),
-                at: FaultAt::NoCallShown,
-            };
-            let modules = || MemoryModules(Default::default());
-            (
-                check_with(&src, "lib.App", &mut modules(), options()),
-                check_with_fault(&src, "lib.App", &mut modules(), options(), none),
-            )
-        });
-        let (shown, plain) = both;
-        let name = f.file_name().unwrap().to_string_lossy().to_string();
-        if shown.decls.len() != plain.decls.len() {
-            wrong.push(format!("{name}: another number of declarations"));
-            continue;
-        }
-        for (s, p) in shown.decls.iter().zip(&plain.decls) {
-            let figures = |d: &DeclReport| {
-                let kinds: Vec<_> = d.errors.iter().map(|e| (e.kind.name(), e.span)).collect();
-                format!(
-                    "{} {:?} {:?} {kinds:?} {}",
-                    d.name,
-                    d.status,
-                    d.steps,
-                    d.goals.len()
-                )
-            };
-            if figures(s) != figures(p) {
-                wrong.push(format!("{name}: {} | {}", figures(s), figures(p)));
-                continue;
-            }
-            for (e, as_it_was) in s.errors.iter().zip(&p.errors) {
-                refusals += 1;
-                shown_otherwise += usize::from(e.words() != as_it_was.words());
-                // (the sentence on what stands by its signature is in no plain reading, nor is the clause on what a short term computes to, nor the line on a guess)
-                use crate::matter::Added::{
-                    AGuessWasHeldBack, LastTriesWereLeftOut, TheCallCouldNotComputeWith,
-                    WhatShortTermsComputeTo,
-                };
-                let in_no_plain_reading = |it| {
-                    matches!(
-                        it,
-                        &TheCallCouldNotComputeWith { .. }
-                            | &WhatShortTermsComputeTo { .. }
-                            | &AGuessWasHeldBack
-                            | &LastTriesWereLeftOut
-                    )
-                };
-                let as_it_was = match as_it_was.message.added().iter().any(in_no_plain_reading) {
-                    true => as_it_was.plain_words().into(),
-                    false => as_it_was.words(),
-                };
-                if e.plain_words() != as_it_was {
-                    wrong.push(format!(
-                        "{name}: {}:\n  plain: {}\n  with no call shown: {}",
-                        s.name,
-                        e.plain_words(),
-                        as_it_was
-                    ));
-                }
-            }
-            goals_otherwise += (s.goals.iter().zip(&p.goals))
-                .filter(|(a, b)| a.goal != b.goal)
-                .count();
+    // A list whose last reason is of another kind: the paragraph stands behind that, and says itself what it speaks of. And where no argument was wanting, it is not said.
+    let mixed = format!(
+        "{SMALL}t : (f g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (r : (n : ℕ) → f n ≡ f n) (a : ℕ) → f (g a) ≡ f a\nt f g h e r a = simp (e, r) refl\n"
+    );
+    let said = first_error(&mixed).expect("refused").message.finding();
+    assert!(said.contains("nothing supplies that argument, whose type is `h a ≡ 0`; `r` fits only where it would leave the term as it is written. Where an equation, other than a congruence, fits a part and leaves an argument open, this is tried for the argument: "), "{said}");
+    assert_eq!(said.matches(TRIED).count(), 1, "{said}");
+    let none = format!(
+        "{SMALL}t : (f : ℕ → ℕ) (r : (n : ℕ) → f n ≡ f n) (a : ℕ) → f a ≡ f a\nt f r a = simp r refl\n"
+    );
+    let said = first_error(&none).expect("refused").message.finding();
+    assert!(
+        said.contains("`r` fits only where it would leave the term as it is written"),
+        "{said}"
+    );
+    assert!(!said.contains("is tried for the argument"), "{said}");
+}
+
+/// What `simp` says of rounds that go on for ever, WHOLE (spec §4.13, "What goes on for ever"): its four refusals, none of which advises anything apart, and the note that the rounds for a side condition make of one. Other tests
+/// hold parts of these sentences. `search` quotes them too: `equations_that_go_on_for_ever_end_the_rule` in tests/search_rewriting.rs.
+#[test]
+fn what_goes_on_for_ever_is_said_whole() {
+    use super::matter_decl::first_error;
+    let rows = [
+        // (ii) an equation puts back the very term that it has rewritten
+        (
+            "t : (g f : ℕ → ℕ) (e : (x : ℕ) → g x ≡ g (g x)) (a : ℕ) → f (g a) ≡ f (g a)\nt g f e a = simp e refl",
+            "`simp`: `e` has rewritten a term to one that contains that same term, and then that copy too, 3 rounds in a row. `simp` stops here by a rule of thumb, without proof that `e` would be applied for ever. Take `e` out of the list; if the proof needs it, apply it by hand",
+        ),
+        // (iii) an equation fits its own result, at other arguments
+        (
+            "t : (h s : ℕ → ℕ) (a : ℕ) (e : (n k : ℕ) → h (n + k) ≡ h (s n + k)) → h (a + a) ≡ h (a + a)\nt h s a e = simp e refl",
+            "`simp`: `e` fits its own result again, whatever its arguments are: what it rewrites a term to holds an instance of the side that it rewrites. `simp` has applied it to its own result 8 rounds in a row, and stops here by a rule of thumb, without proof that `e` would be applied for ever. Take `e` out of the list; if the proof needs it, apply it by hand",
+        ),
+        // (i) a round begins with the goal that an earlier one began with: two equations undo one another
+        (
+            "t : (f : ℕ → ℕ) (a b : ℕ) (p : a ≡ b) (q : b ≡ a) → f a ≡ f a\nt f a b p q = simp (p, q) refl",
+            "`simp` came back to a goal that it had already rewritten: `p`, `q` undo one another, so it would apply them for ever. Take one of them out of the list",
+        ),
+        // (i) one equation does it alone
+        (
+            "record R : Type 0 where\n  val : ℕ\n  k : ℕ\n\nt : (P : ℕ → Type 0) (X : R) (e : X ≡ record { val = X.val; k = zero }) (h : P zero) → P X.val\nt P X e h = simp e h",
+            "`simp` came back to a goal that it had already rewritten: what `e` rewrites a term to computes back to that term, so `simp` would apply it for ever. Take it out of the list; if the proof needs it, apply it by hand",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (text, said) in rows {
+        let e = first_error(&format!("{SMALL}{text}\n")).expect("refused");
+        assert_eq!(e.kind, EK::RewriteUndetermined, "{text}");
+        let (found, advice) = (e.message.finding(), e.message.advice().is_some());
+        // (the place is the call, which is all that follows the last `= `; nothing is related)
+        let src = format!("{SMALL}{text}\n");
+        let at_the_call = text.ends_with(&format!("= {}", e.span.text(&src)));
+        if found != said || advice || !at_the_call || !e.related.is_empty() {
+            wrong.push(format!(
+                "SAID {found:?} (advises apart: {advice}; at {:?}; related: {})",
+                e.span.text(&src),
+                e.related.len()
+            ));
         }
     }
     assert!(
         wrong.is_empty(),
-        "{} differ, the first:\n{}",
-        wrong.len(),
-        wrong[0]
+        "these say something else:\n{}",
+        wrong.join("\n")
     );
-    // (other tests run beside this one and count too: a floor)
-    if crate::session::SHOWN_CALLS_ARE_AUDITED {
-        let now = crate::session::SHOWN_CALLS_AUDITED
-            .each_ref()
-            .map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
-        eprintln!(
-            "the audit of shown calls, meanwhile: {} held, {} that it could not hold",
-            now[0] - audited[0],
-            now[1] - audited[1]
-        );
-        assert!(now[0] - audited[0] >= 20, "{now:?} {audited:?}");
-    }
-    assert!(
-        files.len() > 500 && refusals > 500 && shown_otherwise >= 5 && goals_otherwise >= 1,
-        "{} texts, {refusals} refusals, {shown_otherwise} of them and {goals_otherwise} goals shown otherwise: too few to mean much",
-        files.len()
-    );
-}
-
-/// The audit of the calls that are shown (`crate::session::audit_shown_calls`), where the build has it, holds calls against their eliminators. (The
-/// count is the whole process's: tests that run beside this one add to it.)
-#[test]
-fn the_audit_holds_the_calls_that_are_shown() {
-    use std::sync::atomic::Ordering::Relaxed;
-    if !crate::session::SHOWN_CALLS_ARE_AUDITED {
-        return;
-    }
-    let before = crate::session::SHOWN_CALLS_AUDITED[0].load(Relaxed);
-    let c = check(
-        "s : (n m : ℕ) → plus (suc n) m ≡ plus m (suc n)
-unfolding plus
-s n m = ?
-",
-    );
-    assert!(
-        goals(&c, "s")[0].1.contains("suc (plus n m)"),
-        "{:?}",
-        goals(&c, "s")
-    );
-    assert!(crate::session::SHOWN_CALLS_AUDITED[0].load(Relaxed) >= before + 2);
-}
-
-/// A λ's variable has no type in the audit, so a path at an end may stand in the eliminator where the call has its value.
-#[test]
-fn the_audit_spares_a_path_at_an_end_on_either_side() {
-    let c = check(
-        "data B : Type 0 where
-  t f : B
-data Pr : Type 0 where
-  mk : B → B → Pr
-not : B → B
-not b = b
-abbrev at1 : (𝕀 → B) → B
-at1 l = l 1
-abbrev F : ℕ → B → B → Pr
-F zero y x = let w : B = not y in elim w as (λ _. Pr) [ t ↦ mk x x | f ↦ mk y w ]
-F (suc n) y x = F n y x
-k : Path (Path B t t → Pr) (λ x. F (suc zero) (at1 λ i. x i) (at1 λ i. x i)) (λ x. mk t f)
-k = ?h
-",
-    );
-    assert!(decl(&c, "k").notes.is_empty(), "{:?}", decl(&c, "k").notes);
-}
-
-/// Beneath `(i : 𝕀) →` a call may use `i` as a dimension: the audit binds it as one.
-#[test]
-fn the_audit_binds_a_dimension_as_a_dimension() {
-    let c = check(
-        "s : (n m : ℕ) (p : n ≡ m) (i : 𝕀) → plus (p i) m ≡ m
-unfolding plus
-s n m p = ?
-",
-    );
-    assert_eq!(refusal(decl(&c, "s")), "");
-    assert!(decl(&c, "s").notes.is_empty(), "{:?}", decl(&c, "s").notes);
-    // (the call is read: the normal form shows it, where `plus` has been unfolded and is stuck on `p i`)
-    assert!(
-        goals(&c, "s")[0].1.contains("plus (p i) m"),
-        "{:?}",
-        goals(&c, "s")
-    );
-}
-
-/// Beneath `λ e.` the audit does not know that `e` is a path from `l`: it does not hold a call whose argument applies `e` at an end.
-#[test]
-fn the_audit_passes_by_a_path_whose_type_it_lacks() {
-    let c = check(
-        "abbrev along : {A : Type 0} (F : A → Type 0) {a b : A} → a ≡ b → F a → F b
-along F p u = coe 0 1 (i. F (p i)) u
-
-abbrev len : L ℕ → ℕ
-len nil = zero
-len (cons x xs) = suc (len xs)
-
-abbrev size : {n : ℕ} → Vec ℕ n → ℕ
-size vnil = zero
-size (vcons x v) = suc (size v)
-
-s : (Q : (A : Type 0) → (A → ℕ) → Type 0) (l : L ℕ) (v : Vec ℕ (len l)) → Q (l ≡ nil) (λ e. size (along (λ m. Vec ℕ (len m)) e v))
-s Q l v = ?
-",
-    );
-    assert_eq!(refusal(decl(&c, "s")), "");
-    assert!(c.all_caught().is_empty(), "{:?}", c.all_caught());
-}
-
-/// And it has teeth: handed `plus m n` for the eliminator that is `plus n m`, it stops the declaration with an internal error.
-#[test]
-fn the_audit_refuses_a_wrong_call() {
-    if !crate::session::SHOWN_CALLS_ARE_AUDITED {
-        return;
-    }
-    let src = format!(
-        "{PRE}s : (n m : ℕ) → plus (suc n) m ≡ plus m (suc n)
-unfolding plus
-s n m = ?
-"
-    );
-    let c = antt_terms::with_large_stack(move |stack| {
-        let options = CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::on(stack)
-        };
-        let wrong = Fault {
-            declaration: "s".to_string(),
-            at: FaultAt::AWrongCallShown,
-        };
-        check_with_fault(
-            &src,
-            "lib.App",
-            &mut MemoryModules(Default::default()),
-            options,
-            wrong,
-        )
-    });
-    let said = format!("{:?} {:?}", decl(&c, "s").errors, decl(&c, "s").notes);
-    assert!(
-        said.contains("would be shown as a call of `lib.App.plus`"),
-        "{said}"
-    );
-}
-
-/// It goes into a composition, a coercion and a pair: in each of these goals the calls stand inside such a form alone.
-#[test]
-fn the_audit_goes_into_a_composition_a_coercion_and_a_pair() {
-    if !crate::session::SHOWN_CALLS_ARE_AUDITED {
-        return;
-    }
-    for goal in [
-        "(P : ℕ → Type 0) (n m : ℕ) (j : 𝕀) → P (hcom 0 1 (plus n m) [ j = 0 ↦ _. plus n m | j = 1 ↦ _. plus n m ])",
-        "(F : 𝕀 → Type 0) (g : ℕ → F 0) (P : F 1 → Type 0) (n m : ℕ) → P (coe 0 1 (i. F i) (g (plus n m)))",
-        "(P : ℕ × ℕ → Type 0) (n m : ℕ) → P (plus n m, zero)",
+    // Admitted, with the note: the rounds of `e`'s side condition go on for ever, so it is not proved, and `e` is not applied. The note quotes the sentence: without the "`simp`: " that it begins with; or, where it begins
+    // "`simp` came back …", as it is.
+    for (text, note) in [
+        (
+            "t : (f : ℕ → ℕ → ℕ) (g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ n → g n ≡ n) (loop : (n : ℕ) → h n ≡ h (h n)) (k : ℕ) → f (g k) (k + zero) ≡ f (g k) k\nt f g h e loop k = simp (e, loop, +-zero) refl",
+            "`simp` did not apply `e` at one place: proving its side condition with `simp` would never end. `loop` has rewritten a term to one that contains that same term, and then that copy too, 3 rounds in a row. `simp` stops here by a rule of thumb, without proof that `loop` would be applied for ever. Take `loop` out of the list; if the proof needs it, apply it by hand",
+        ),
+        (
+            "t : (f : ℕ → ℕ → ℕ) (g : ℕ → ℕ) (a b c : ℕ) (e : (n : ℕ) → a ≡ c → g n ≡ n) (p : a ≡ b) (q : b ≡ a) (k : ℕ) → f (g k) (k + zero) ≡ f (g k) k\nt f g a b c e p q k = simp (e, p, q, +-zero) refl",
+            "`simp` did not apply `e` at one place: proving its side condition with `simp` would never end. `simp` came back to a goal that it had already rewritten: `p`, `q` undo one another, so it would apply them for ever. Take one of them out of the list",
+        ),
     ] {
-        let src = format!("{PRE}s : {goal}\nunfolding plus\ns = ?\n");
-        let c = antt_terms::with_large_stack(move |stack| {
-            let options = CheckOptions {
-                allow_holes: true,
-                ..CheckOptions::on(stack)
-            };
-            let wrong = Fault {
-                declaration: "s".to_string(),
-                at: FaultAt::AWrongCallShown,
-            };
-            check_with_fault(
-                &src,
-                "lib.App",
-                &mut MemoryModules(Default::default()),
-                options,
-                wrong,
-            )
+        let src = format!("{SMALL}{text}\n");
+        let whole = src.clone();
+        with(&src, move |c| {
+            let d = (c.decls.iter().find(|d| d.name == "t")).expect("reported");
+            assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
+            let notes: Vec<(&str, &str)> = (d.notes.iter())
+                .filter(|(_, m)| m.contains("would never end"))
+                .map(|(at, m)| (at.text(&whole), &**m))
+                .collect();
+            let call = text.rsplit("= ").next().expect("a call");
+            assert_eq!(notes, [(call, note)]);
         });
-        let said = format!("{:?} {:?}", decl(&c, "s").errors, decl(&c, "s").notes);
-        assert!(
-            said.contains("would be shown as a call of `lib.App.plus`"),
-            "{goal}: {said}"
-        );
     }
 }
 
-/// What stands under a face that holds a cofibration variable is passed by. Evaluated without the face, the partial element `g α *` meets no clause that
-/// holds, and the audit would stop a declaration whose calls are all true.
+/// What `simp` finds of rounds that go on for ever, as data: each of the four forms; entries that a set brought; entries that are constructors. (The words: `what_goes_on_for_ever_is_said_whole`.)
 #[test]
-fn the_audit_passes_by_what_stands_under_a_cofibration_variable() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}abbrev g : (α : 𝔽) → [ α ] → ℕ
-g α = [ α ↦ zero ]
-
-s : (P : B → Type 0) (α : 𝔽) (n : ℕ) → P (hcom 0 1 (le (suc zero) n) [ α ↦ _. le (suc (g α)) n ])
-s P α n = ?
-"
-    ));
-    assert!(
-        decl(&c, "s").errors.is_empty(),
-        "{:?}",
-        decl(&c, "s").errors
-    );
-}
-
-/// The clause of a refusal on what its two sides compute to, without the clauses before it and the sentence after it.
-fn computed_clause(words: &str) -> &str {
-    let from = words
-        .find("computed as far as they go, ")
-        .expect("the clause");
-    let rest = &words[from..];
-    // (it ends at the first ": " outside backticks)
-    let mut quoted = false;
-    let end = rest.char_indices().find(|(i, c)| {
-        quoted ^= *c == '`';
-        !quoted && *c == ':' && rest[i + 1..].starts_with(' ')
-    });
-    &rest[..end.expect("the refusal's own sentence").0]
-}
-
-/// An operator by clauses, and a tree to ask a variable `e` about.
-const OPERATOR: &str = "\
-data 𝔹 : Type 0 where
-  ff : 𝔹
-  tt : 𝔹
-
-data T : Type 0 where
-  lf : ℕ → T
-  nd : T → T → T
-
-infixr 6 ◌&&◌
-abbrev ◌&&◌ : 𝔹 → 𝔹 → 𝔹
-ff && b = ff
-tt && b = b
-
-";
-
-/// The clause on what the two sides of `t`'s refusal compute to, where `t` follows `before`. On the way: the refusal's plain reading is what it
-/// reads where no call is shown at all.
-fn the_clause_of(before: &str, t: &str) -> String {
-    let src = format!("{PRE}{before}{t}");
-    let (shown, plain) = antt_terms::with_large_stack(move |stack| {
-        let options = || CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::on(stack)
-        };
-        let none = Fault {
-            declaration: String::new(),
-            at: FaultAt::NoCallShown,
-        };
-        let modules = || MemoryModules(Default::default());
+fn what_goes_on_for_ever_as_data() {
+    use super::matter_decl::{admitted, bare, hold};
+    use serde_json::{Value, json};
+    let of = |how: Value| json!({ "code": "simp-goes-on-for-ever", "class": "entry-unusable", "tactic": bare("simp"), "found": { "how": how } });
+    let entry = |written: &str, item: Value, set: Value| json!({ "written": written, "item": item, "brought_by": set });
+    let term = |written: &str| entry(written, Value::Null, Value::Null);
+    let rows = [
         (
-            check_with(&src, "lib.App", &mut modules(), options()),
-            check_with_fault(&src, "lib.App", &mut modules(), options(), none),
-        )
-    });
-    let (e, as_it_was) = (&decl(&shown, "t").errors[0], &decl(&plain, "t").errors[0]);
-    assert_eq!(e.plain_words(), as_it_was.words());
-    computed_clause(&e.words()).to_string()
-}
-
-/// Shown as a call, a stuck operator has its first operand before it. So the texts `e (lf a) && e (lf b)` and `e (nd (lf a) (lf b))` agree up to
-/// `e (`, past the place where the terms part. Read by their operators (`report::differ`) they differ only in the two whole sides of the `≡`, which
-/// is also the one pair that the terms give. The halves show the call, also where one is too long, with no call shown, to go out as data.
-#[test]
-fn where_two_sides_first_differ_is_not_read_off_an_operators_first_operand() {
-    for n in [30, 70] {
-        let (a, b) = ("a".repeat(n), "b".repeat(n));
-        assert_eq!(
-            the_clause_of(
-                OPERATOR,
-                &format!(
-                    "t : (e : T → 𝔹) ({a} {b} : ℕ) → e (nd (lf {a}) (lf {b})) ≡ e (lf {a}) && e (lf {b})\nt e {a} {b} = refl\n"
-                )
+            "t : (g f : ℕ → ℕ) (e : (x : ℕ) → g x ≡ g (g x)) (a : ℕ) → f (g a) ≡ f (g a)\nt g f e a = simp e refl",
+            "simp e refl",
+            of(json!({ "form": "puts-its-own-term-back", "entry": term("e"), "rounds": 3 })),
+        ),
+        (
+            "t : (h s : ℕ → ℕ) (a : ℕ) (e : (n k : ℕ) → h (n + k) ≡ h (s n + k)) → h (a + a) ≡ h (a + a)\nt h s a e = simp e refl",
+            "simp e refl",
+            of(json!({ "form": "fits-its-own-result", "entry": term("e"), "rounds": 8 })),
+        ),
+        (
+            "t : (f : ℕ → ℕ) (a b : ℕ) (p : a ≡ b) (q : b ≡ a) → f a ≡ f a\nt f a b p q = simp (p, q) refl",
+            "simp (p, q) refl",
+            of(json!({ "form": "undo-one-another", "entries": [term("p"), term("q")] })),
+        ),
+        (
+            "record R : Type 0 where\n  val : ℕ\n  k : ℕ\n\nt : (P : ℕ → Type 0) (X : R) (e : X ≡ record { val = X.val; k = zero }) (h : P zero) → P X.val\nt P X e h = simp e h",
+            "simp e h",
+            of(json!({ "form": "computes-back", "entry": term("e") })),
+        ),
+        // declared lemmas, which a set brought
+        (
+            "axiom pi : ℕ → ℕ\naxiom po : ℕ → ℕ\naxiom pi-po : (n : ℕ) → pi n ≡ po n\naxiom po-pi : (n : ℕ) → po n ≡ pi n\nruleset Ring = (pi-po, po-pi)\n\nt : (f : ℕ → ℕ) (a : ℕ) → f (pi a) ≡ f (pi a)\nt f a = simp Ring refl",
+            "simp Ring refl",
+            of(
+                json!({ "form": "undo-one-another", "entries": [entry("pi-po", admitted("pi-po"), json!("Ring")), entry("po-pi", admitted("po-pi"), json!("Ring"))] }),
             ),
-            format!(
-                "computed as far as they go, the two types differ only where one has `e (lf {a}) && e (lf {b})` (expected) and the other has `e (nd (lf {a}) (lf {b}))` (found)"
-            )
-        );
-    }
-}
-
-/// The arguments of a shown call can come from the stuck eliminator's own arguments, which are printed as they were written. So `f Nat' n x`
-/// and `f ℕ n y` first differ, as texts, at `Nat'` and `ℕ`, which are one type. The terms differ in `x` and `y` alone.
-#[test]
-fn where_two_sides_first_differ_is_not_read_off_an_argument_that_is_printed_as_written() {
-    let (x, y) = ("x".repeat(56), "y".repeat(56));
-    assert_eq!(
-        the_clause_of(
-            "data Id {A : Type 0} (x : A) : A → Type 0 where\n  rfl : Id x x\n\nabbrev Nat' : Type 0\nNat' = ℕ\n\nmod _ (A : Type 0) where\n  abbrev f : ℕ → A → A\n  f zero a = a\n  f (suc n) a = f n a\n\n",
-            &format!("t : (n {x} {y} : ℕ) → Id (f Nat' n {x}) (f ℕ n {y})\nt n {x} {y} = rfl\n")
         ),
-        format!(
-            "computed as far as they go, the two indices differ only where one has `{x}` (the constructor's) and the other has `{y}` (the expected type's)"
-        )
-    );
-}
-
-/// Where the terms give no pair, here because it mentions `k`, which is bound above it, the clause is made of the shown texts, which are read by their
-/// operators: the one body has `&&` and the other has none, so the two bodies are what differs (`report::differ`). By brackets
-/// alone they first differ at `lf k`, inside the operator's first operand, and the clause would be the plain one, with a raw eliminator.
-#[test]
-fn where_the_terms_give_no_pair_the_shown_texts_are_read_by_their_operators() {
-    let b = "b".repeat(60);
-    let clause = the_clause_of(
-        OPERATOR,
-        &format!(
-            "t : (P : (ℕ → 𝔹) → Type 0) (e : T → 𝔹) ({b} : ℕ) → P (λ k. e (nd (lf k) (lf {b}))) → P (λ k. e (lf k) && e (lf {b}))\nt P e {b} p = p\n"
-        ),
-    );
-    assert_eq!(
-        clause,
-        format!(
-            "computed as far as they go, the two types differ only where one has `e (lf k) && e (lf {b})` (expected) and the other has `e (nd (lf k) (lf {b}))` (found), both beneath the binder `k`"
-        )
-    );
-}
-
-/// Where the terms look unlike in several ways there is no one pair, and the first of them is not told: it might be a harmless one.
-/// Here the sides differ in two arguments after a nest of stuck calls, which is longer than a text may be with no call
-/// shown and short with calls shown. So the plain texts are alike as far as they are read. The shown ones first differ at `e (lf a) && e (lf b)` and
-/// `e (nd (lf a) (lf b))`, but "first differ" is taken from them only if the plain texts first differ too. So the clause is the plain one.
-#[test]
-fn the_first_of_several_pairs_is_not_told() {
-    let nest = (0..70).fold("n".to_string(), |nest, _| format!("(plus {nest} zero)"));
-    assert_eq!(
-        the_clause_of(
-            OPERATOR,
-            &format!(
-                "t : (P : ℕ → 𝔹 → ℕ → Type 0) (e : T → 𝔹) (n a b y z : ℕ) → P {nest} (e (nd (lf a) (lf b))) y → P {nest} (e (lf a) && e (lf b)) z\nunfolding plus\nt P e n a b y z p = p\n"
-            )
-        ),
-        "computed as far as they go, the first 4096 bytes of the two types are identical"
-    );
-}
-
-/// For the tests below: a function that matches on two arguments.
-const TWO_ARGUMENTS: &str = "data B : Type 0 where
-  yes : B
-  no : B
-
-data T : B → Type 0 where
-  tt : T yes
-
-abbrev le : ℕ → ℕ → B
-le zero m = yes
-le (suc n) zero = no
-le (suc n) (suc m) = le n m
-
-";
-
-/// `le (suc n) m` fires on its first argument and then waits on `m`. What is left is an eliminator from inside `le`, which is no function's own. The
-/// call is the same value, and it stands written in the type: it is shown, and what it is stuck on is said.
-#[test]
-fn a_call_that_has_fired_on_one_argument_and_waits_on_another_stays_the_call() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}g : (n m : ℕ) → T (le (suc n) m)
-g n m = ?
-
-r : (n m : ℕ) → T (le (suc n) m)
-r n m = tt
-
--- a definition that only stands for the call is opened, and the call stays
-abbrev under : ℕ → ℕ → B
-under m n = le (suc n) m
-
-w : (n m : ℕ) → T (under m n)
-w n m = ?
-
--- under a function by cases that waits on the call
-abbrev Is : B → Type 0
-Is yes = ℕ
-Is no = L ℕ
-
-i : (n m : ℕ) → Is (le (suc n) m)
-i n m = ?
-
--- the constructor that has been matched is shown, whatever was written for it
-abbrev same : ℕ → ℕ
-same n = n
-
-a : (n m : ℕ) → T (le (same (suc n)) m)
-a n m = ?
-"
-    ));
-    assert_eq!(
-        goals(&c, "g"),
-        [(
-            "T (le (suc n) m)".to_string(),
-            "the normal form reads as the type does: `le (suc n) m` is stuck on `m`".to_string()
-        )]
-    );
-    let said = refusal(decl(&c, "r"));
-    assert!(!said.contains("elim "), "{said}");
-    assert_eq!(
-        goals(&c, "w"),
-        [("T (under m n)".to_string(), "T (le (suc n) m)".to_string())]
-    );
-    assert_eq!(
-        goals(&c, "i")[0].1,
-        "the normal form reads as the type does: `le (suc n) m` is stuck on `m`"
-    );
-    assert_eq!(goals(&c, "a")[0].1, "T (le (suc n) m)");
-}
-
-/// What such a call is stuck on is read off the stuck value. It is not said that the function matches on it: what waits may have come in with an
-/// argument, or be what a fired clause has left.
-#[test]
-fn what_a_written_call_is_stuck_on_is_read_off_the_stuck_value() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}abbrev le3 : ℕ → ℕ → ℕ → B
-le3 zero a b = yes
-le3 (suc n) a zero = no
-le3 (suc n) a (suc b) = le3 n a b
-
-g : (n : ℕ) (p : ℕ × ℕ) → T (le3 (suc n) p.0 p.1)
-g n p = ?
-
-abbrev pred : ℕ → ℕ
-pred zero = zero
-pred (suc k) = k
-
--- `le3` waits on `pred m`, which waits on `m`
-h : (n m : ℕ) → T (le3 (suc n) m (pred m))
-h n m = ?
-
--- the match that waits is the argument's
-abbrev hand : ℕ → (ℕ → B) → ℕ → B
-hand zero f m = yes
-hand (suc n) f m = f m
-
-j : (n m : ℕ) → T (hand (suc n) (λ x. elim x [ zero ↦ yes | suc k ↦ no ]) m)
-j n m = ?
-
--- a clause has fired, and the call that it left is shown
-k : (n m : ℕ) → T (le (suc (suc n)) (suc m))
-k n m = ?
-"
-    ));
-    assert_eq!(
-        goals(&c, "g")[0].1,
-        "the normal form reads as the type does: `le3 (suc n) p.0 p.1` is stuck on `p.1`"
-    );
-    assert_eq!(
-        goals(&c, "h")[0].1,
-        "the normal form reads as the type does: `pred m` is stuck on `m`"
-    );
-    assert!(
-        !goals(&c, "j")[0].1.contains("matches on"),
-        "{:?}",
-        goals(&c, "j")
-    );
-    assert_eq!(goals(&c, "k")[0].1, "T (le (suc n) m)");
-}
-
-/// Such a call stays under a dimension and in a face too: the ends of a path.
-#[test]
-fn a_written_call_stays_in_the_ends_of_a_path() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}g : (n m : ℕ) → le (suc n) m ≡ le (suc n) m
-g n m = ?
-"
-    ));
-    assert_eq!(goals(&c, "g")[0].1, "Path B (le (suc n) m) (le (suc n) m)");
-}
-
-/// A nest of such calls, each in an argument that the one around it does not match on, is read once at each level: sixteen deep it is still
-/// within the display's steps.
-#[test]
-fn a_nest_of_written_calls_is_read_once_at_each_level() {
-    let nest = (0..16).fold("yes".to_string(), |d, _| format!("(pick (suc n) i {d})"));
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}abbrev pick : ℕ → ℕ → B → B
-pick zero i d = d
-pick (suc n) zero d = d
-pick (suc n) (suc i) d = pick n i d
-
-g : (n i : ℕ) → T {nest}
-g n i = ?
-"
-    ));
-    assert_eq!(
-        goals(&c, "g")[0].1,
-        "the normal form reads as the type does: `pick (suc n) i yes` is stuck on `i`"
-    );
-}
-
-/// A call that has fired on one argument and waits on another stays the call over a `mutual` block of data types too, whose eliminators the surface
-/// cannot write.
-#[test]
-fn so_does_one_that_waits_on_a_value_of_a_mutual_block_of_data_types() {
-    let c = check(
-        "data B : Type 0 where
-  yes : B
-  no : B
-
-data T : B → Type 0 where
-  tt : T yes
-
-mutual
-  data Val : Type 0 where
-    unit : Val
-    many : Vals → Val
-
-  data Vals : Type 0 where
-    none : Vals
-    more : Val → Vals → Vals
-
-abbrev fits : ℕ → Val → B
-fits zero unit = yes
-fits zero (many vs) = no
-fits (suc n) unit = no
-fits (suc n) (many vs) = yes
-
-g : (v : Val) → T (fits zero v)
-g v = ?
-
-r : (v : Val) → T (fits zero v)
-r v = tt
-",
-    );
-    assert_eq!(
-        goals(&c, "g"),
-        [(
-            "T (fits 0 v)".to_string(),
-            "the normal form reads as the type does: `fits 0 v` is stuck on `v`".to_string()
-        )]
-    );
-    let said = refusal(decl(&c, "r"));
-    assert!(said.contains("`fits 0 v`"), "{said}");
-    assert!(!said.contains("elim "), "{said}");
-}
-
-/// A function of a `mod _` block that never uses one of the block's parameters: nothing in its eliminator tells what the call had there. The call as it
-/// stands written has it.
-#[test]
-fn a_written_call_keeps_an_argument_that_the_function_never_uses() {
-    let c = check(
-        "mod _ (A : Type 0) (a : A) where
-  abbrev twice : ℕ → ℕ
-  twice zero = zero
-  twice (suc n) = suc (suc (twice n))
-
-g : (P : ℕ → Type 0) (n : ℕ) → P (twice ℕ zero n)
-g P n = ?
-",
-    );
-    assert_eq!(
-        goals(&c, "g"),
-        [(
-            "P (twice ℕ 0 n)".to_string(),
-            "the normal form reads as the type does: `twice ℕ 0 n` is stuck on `n`".to_string()
-        )]
-    );
-}
-
-/// The one pair in which a refusal's two sides differ is told with such a call too.
-#[test]
-fn a_half_of_the_one_unlike_pair_is_shown_as_the_written_call() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}data Cell : B → Type 0 where
-  cell : (b : B) → Cell b
-
-idc : (b : B) → Cell b → Cell b
-idc b c = c
-
-data Box : Type 0 where
-  box : (b : B) → Cell b → Box
-
-data Holds : Box → Type 0 where
-  holds : (x : Box) → Holds x
-
-lem : (n m : ℕ) → Holds (box _ (idc _ (idc _ (idc _ (cell (le (suc n) m))))))
-lem n m = holds _
-
-r : (n m : ℕ) (b : B) → Holds (box _ (idc _ (idc _ (idc _ (cell b)))))
-r n m b = lem n m
-"
-    ));
-    let said = refusal(decl(&c, "r"));
-    // (the two texts are long enough for the clause to say where they differ, and not to quote them whole)
-    assert!(
-        said.contains("differ only where one has `b` (expected) and the other has `le (suc n) m` (found), in 5 places"),
-        "{said}"
-    );
-    assert!(!said.contains("elim "), "{said}");
-}
-
-/// Two sides that differ in two places have no one pair, and where their shown texts first differ is not believed if the plain texts do not first differ
-/// there. The clause made of the plain texts would write every eliminator out. The two shown texts are quoted instead.
-#[test]
-fn two_sides_with_no_one_pair_are_quoted_as_they_are_shown() {
-    let c = check(
-        "abbrev get : {A : Type 0} → L A → ℕ → A → A
-get nil i d = d
-get (cons x xs) zero d = x
-get (cons x xs) (suc i) d = get xs i d
-
-abbrev map : {A C : Type 0} → (A → C) → L A → L C
-map f nil = nil
-map f (cons x xs) = cons (f x) (map f xs)
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-entry : ℕ × ℕ → ℕ × ℕ
-entry e = (dbl e.0, e.1)
-
-abbrev spot : L (ℕ × ℕ) → ℕ → ℕ × ℕ × ℕ
-spot E i = ((get E i (zero, zero)).0, (get E i (zero, zero)).1, zero)
-
-abbrev erase : ℕ × ℕ × ℕ → ℕ × ℕ × ℕ
-erase s = (dbl s.0, s.1, s.2)
-
-r : (P : ℕ × ℕ × ℕ → Type 0) (E : L (ℕ × ℕ)) (i : ℕ) → P (spot (map entry E) i) → P (erase (spot E i))
-r P E i p = p
-
--- the same with longer names
-long : (P : ℕ × ℕ × ℕ → Type 0) (the-frame-of-the-function-that-is-being-run : L (ℕ × ℕ)) (the-index-of-the-local-in-that-frame : ℕ)
-  → P (spot (map entry the-frame-of-the-function-that-is-being-run) the-index-of-the-local-in-that-frame)
-  → P (erase (spot the-frame-of-the-function-that-is-being-run the-index-of-the-local-in-that-frame))
-long P the-frame-of-the-function-that-is-being-run the-index-of-the-local-in-that-frame p = p
-",
-    );
-    let said = refusal(decl(&c, "r"));
-    assert!(
-        said.contains("computed as far as they go, the two types are `P (dbl (get E i (0, 0)).0, (get E i (0, 0)).1, 0)` (expected) and `P ((get (map entry E) i (0, 0)).0, (get (map entry E) i (0, 0)).1, 0)` (found)"),
-        "{said}"
-    );
-    assert!(!said.contains("elim "), "{said}");
-    // (longer sides are told from where both readings first differ, and lose their middles)
-    let said = refusal(decl(&c, "long"));
-    assert!(
-        said.contains("computed as far as they go, the two types differ only where one has `dbl (get the-frame-of-the-function-that-is-being-run ")
-            && said.contains(" bytes]…"),
-        "{said}"
-    );
-    assert!(!said.contains("elim "), "{said}");
-}
-
-/// An argument of a shown call that is not stuck itself is shown as it was written, so one value can read in two ways. Where the two shown texts first
-/// differ is therefore not told of sides that show such a call: here it would be `same` against `1`, which are equal.
-#[test]
-fn where_two_sides_first_differ_is_not_read_off_the_arguments_of_a_written_call() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}abbrev same : ℕ → ℕ
-same n = n
-
-abbrev lek : ℕ → ℕ → ℕ → B
-lek k zero m = yes
-lek k (suc n) zero = no
-lek k (suc n) (suc m) = lek k n m
-
-abbrev one-way : ℕ → ℕ → B
-one-way a b = lek (same (suc zero)) (suc a) b
-
-abbrev another-way : ℕ → ℕ → B
-another-way a b = lek (suc zero) (suc a) b
-
-r : (P : B → ℕ → Type 0) (a-long-name-for-the-first a-long-name-for-the-second a-long-name-for-the-third : ℕ)
-  → P (one-way a-long-name-for-the-first a-long-name-for-the-second) a-long-name-for-the-second
-  → P (another-way a-long-name-for-the-first a-long-name-for-the-third) a-long-name-for-the-third
-r P a-long-name-for-the-first a-long-name-for-the-second a-long-name-for-the-third p = p
-"
-    ));
-    let said = refusal(decl(&c, "r"));
-    let computed = said
-        .split("computed as far as they go")
-        .nth(1)
-        .expect("the clause");
-    let clause = computed.split(": expected type").next().expect("its end");
-    assert!(
-        clause.contains("`a-long-name-for-the-third` (expected) and the other has `a-long-name-for-the-second` (found)"),
-        "{said}"
-    );
-}
-
-/// A half of the one unlike pair stands in two places, one of them beneath a λ of the side. What the call has come to no longer mentions the λ's variable,
-/// but the call as written does: it is not shown for the half, which would name a variable that nothing binds.
-#[test]
-fn a_half_is_not_shown_as_a_written_call_that_names_a_binder_of_the_side() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}abbrev fz : ℕ → ℕ → B
-fz zero m = yes
-fz (suc n) zero = no
-fz (suc n) (suc m) = yes
-
-r : (Q : (ℕ → B) → B → Type 0) (a-long-name-for-the-first a-long-name-for-the-second : ℕ) (a-long-name-for-the-third : B)
-  → Q (λ z. fz (suc z) a-long-name-for-the-second) (fz (suc a-long-name-for-the-first) a-long-name-for-the-second)
-  → Q (λ z. a-long-name-for-the-third) a-long-name-for-the-third
-r Q a-long-name-for-the-first a-long-name-for-the-second a-long-name-for-the-third p = p
-"
-    ));
-    let said = refusal(decl(&c, "r"));
-    assert!(said.contains("in 2 places"), "{said}");
-    assert!(!said.contains("fz (suc x"), "{said}");
-}
-
-/// The functions of a `mutual` block have definitions for their cases that are closed over what each case needs. So a parameter of the `mod _` block that
-/// they never use stands in no closure, and nothing in the eliminator tells it. Where nothing can be chosen for it, a `_` would be decided by nothing. So the
-/// eliminator is shown, which is read back.
-#[test]
-fn where_nothing_stands_for_an_argument_the_eliminator_is_shown() {
-    let c = check(
-        "mod _ {A : Type 0} (a : A) where
-  mutual
-    one : L ℕ → ℕ
-    one nil = zero
-    one (cons x xs) = suc (two xs)
-    two : L ℕ → ℕ
-    two nil = zero
-    two (cons x xs) = one xs
-
-i : (P : ℕ → Type 0) (x : ℕ) (xs : L ℕ) → P (one zero (cons x xs))
-unfolding one
-i P x xs = ?
-
-back : (P : ℕ → Type 0) (x : ℕ) (xs : L ℕ) → P (one zero (cons x xs)) → P (one zero (cons x xs))
-unfolding one
-back P x xs p = let h : P (suc (elim xs as (λ x'. ℕ × ℕ) [ nil ↦ (0, 0) | cons x' (xs' → hxs) ↦ (suc hxs.1, hxs.0) ]).1) = p in h
-",
-    );
-    assert_eq!(goals(&c, "i")[0].1, format!("P (suc {}.1)", both("x'")));
-    assert_eq!(decl(&c, "back").status, Status::Admitted);
-}
-
-/// An instance argument is left to the look-up.
-#[test]
-fn an_instance_argument_that_nothing_tells_keeps_the_call() {
-    let c = check(&format!(
-        "record K : Type 0 where
-  n : ℕ
-
-instance kk : K
-kk = record {{ n = zero }}
-
-{}i : (P : ℕ → Type 0) (x : ℕ) (xs : L ℕ) → P (one (cons x xs))
-unfolding one
-i P x xs = ?
-",
-        one_and_two("⦃k : K⦄", "zero")
-    ));
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two xs))");
-}
-
-/// The eliminator of `one` and `two` at `xs`, as it is shown with `x` for its binders.
-fn both(x: &str) -> String {
-    format!(
-        "(elim xs as (λ {x}. ℕ × ℕ) [ nil ↦ (0, 0) | cons {x} (xs' → hxs) ↦ (suc hxs.1, hxs.0) ])"
-    )
-}
-
-/// Two functions of a `mutual` block, under the block's header `block`. Neither uses a parameter of the block, but for what `at_nil` names.
-fn one_and_two(block: &str, at_nil: &str) -> String {
-    format!(
-        "mod _ {block} where
-  mutual
-    one : L ℕ → ℕ
-    one nil = {at_nil}
-    one (cons x xs) = suc (two xs)
-    two : L ℕ → ℕ
-    two nil = {at_nil}
-    two (cons x xs) = one xs
-
-"
-    )
-}
-
-/// An argument that nothing tells is one that the function never uses, so anything of its type gives the same value. Where no type mentions it either, a `_`
-/// there is decided by nothing, and the goal cannot be pasted. So it is written as the outermost variable of the goal's context that has its declared type:
-/// in the normal form, and in what a type as stated computes to. What is shown so is admitted.
-#[test]
-fn an_argument_that_nothing_tells_is_a_variable_of_the_context_that_has_its_type() {
-    let c = check(&format!(
-        "{}i : (P : ℕ → Type 0) (x y : ℕ) (xs : L ℕ) → P (one zero (cons y xs))
-unfolding one
-i P x y xs = ?
-
-stated : (x : ℕ) (xs : L ℕ) → one zero (cons x xs) ≡ suc zero
-unfolding one
-stated x xs = ap suc ?
-
-back : (P : ℕ → Type 0) (x y : ℕ) (xs : L ℕ) → P (suc (two x xs)) → P (one zero (cons y xs))
-unfolding one
-back P x y xs p = p
-",
-        one_and_two("(k : ℕ)", "zero")
-    ));
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two x xs))");
-    assert_eq!(goals(&c, "stated")[0].0, "two x xs ≡ 0");
-    assert_eq!(decl(&c, "back").status, Status::Admitted);
-}
-
-/// So too in what the two sides of a refusal compute to, among the variables that the sides name as they are quoted: `y` has the type too and stands further out, but
-/// neither side names it. Where they name none of the type, the eliminator is shown.
-#[test]
-fn in_a_refusal_it_is_a_variable_that_the_quoted_sides_name() {
-    let c = check(&format!(
-        "data K : Type 0 where
-  k0 : ℕ → K
-
-data V : ℕ → Type 0 where
-  v : (n : ℕ) → V n
-
-{}named : (y u : K) (x : ℕ) (xs : L ℕ) → V (one u (cons x xs))
-unfolding one
-named y u x xs = v (one u xs)
-
-none : (y : K) (x : ℕ) (xs : L ℕ) → V (one (k0 x) (cons x xs))
-unfolding one
-none y x xs = v (one (k0 x) xs)
-",
-        one_and_two("(k : K)", "zero")
-    ));
-    // (`k0` has a field, so nothing closed stands in)
-    let raw = both("x'");
-    for (name, one, two) in [
-        ("named", "one u xs".to_string(), "(two u xs)".to_string()),
-        ("none", format!("{raw}.0"), format!("{raw}.1")),
-    ] {
-        let said = decl(&c, name).errors[0].message.to_string();
-        let computed = format!("`{one}` (the constructor's) and `suc {two}`");
-        assert!(said.contains(&computed), "{said}");
-    }
-}
-
-/// The argument that a function never uses can be a variable that the shown type itself binds, and uses nowhere else. Its binder then has a name.
-#[test]
-fn a_binder_that_only_a_shown_call_mentions_has_a_name() {
-    let c = check(
-        "abbrev All : ℕ → L ℕ → Type 0
-All k nil = ℕ
-All k (cons x xs) = ℕ × All k xs
-
-abbrev G : L ℕ → Type 0
-G xs = (k : ℕ) → All k (cons zero xs)
-
-abbrev G2 : L ℕ → Type 0
-G2 xs = (k : ℕ) × All k (cons zero xs)
-
-g : (xs : L ℕ) → G xs
-g xs = ?
-
-g2 : (xs : L ℕ) → G2 xs
-g2 xs = ?
-",
-    );
-    assert_eq!(goals(&c, "g")[0].1, "(k : ℕ) → ℕ × All k xs");
-    assert_eq!(goals(&c, "g2")[0].1, "(x : ℕ) × (ℕ × All x xs)");
-}
-
-/// Where no variable has the type `A → A` of such an argument, the identity stands for it.
-#[test]
-fn an_argument_that_nothing_tells_is_the_identity_where_no_variable_fits() {
-    let c = check(&format!(
-        "{}i : (P : ℕ → Type 0) (y : ℕ) (xs : L ℕ) → P (one suc (cons y xs))
-unfolding one
-i P y xs = ?
-
-back : (P : ℕ → Type 0) (y : ℕ) (xs : L ℕ) → P (suc (two (λ x. x) xs)) → P (one suc (cons y xs))
-unfolding one
-back P y xs p = p
-",
-        one_and_two("(k : ℕ → ℕ)", "zero")
-    ));
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two (λ x. x) xs))");
-    assert_eq!(decl(&c, "back").status, Status::Admitted);
-}
-
-/// Where no variable fits, a field of a variable stands there, its type read at the record's parameters and earlier fields; failing that, a constructor with no field.
-#[test]
-fn an_argument_that_nothing_tells_is_a_field_or_a_constructor_where_no_variable_fits() {
-    for (block, given, shown) in [
-        ("(m : ℕ) (w : W m)", "n (mk n)", "n s.at_n"),
-        ("(m : ℕ) (w : W (suc m))", "n (mk (suc n))", ""),
-        ("(f : (n : ℕ) → W n → W n)", "(λ n x. x)", ""),
-        ("(k : K)", "k1", "k0"),
-        ("(k : L K)", "(cons k1 nil)", "nil"),
-    ] {
-        let shown = match shown {
-            "" => format!("{}.1", both("x")),
-            chosen => format!("(two {chosen} xs)"),
-        };
-        let c = check(&format!(
-            "data W : ℕ → Type 0 where
-  mk : (n : ℕ) → W n
-
-data K : Type 0 where
-  k0 k1 : K
-
-record S (a : ℕ) : Type 0 where
-  b : ℕ
-  at_b : W b
-  at_n : W a
-  implicit : {{n : ℕ}} → W n → W n
-
-{}i : (P : ℕ → Type 0) (n : ℕ) (s : S n) (xs : L ℕ) → P (one {given} (cons n xs))
-unfolding one
-i P n s xs = ?
-
-back : (P : ℕ → Type 0) (n : ℕ) (s : S n) (xs : L ℕ) → P (one {given} (cons n xs))
-unfolding one
-back P n s xs = let h : P (suc {shown}) = ? in h
-",
-            one_and_two(block, "zero")
-        ));
-        assert_eq!(goals(&c, "i")[0].1, format!("P (suc {shown})"));
-        let back = decl(&c, "back");
-        assert!(back.errors.is_empty(), "{shown}");
-    }
-}
-
-/// A closed term needs no variable.
-#[test]
-fn a_closed_term_stands_for_an_argument_where_the_goal_has_no_variable() {
-    for (block, given, shown) in [
-        ("(k : ℕ)", "(suc zero)", "0"),
-        ("(k : ℕ → ℕ)", "suc", "(λ x. x)"),
-    ] {
-        let c = check(&format!(
-            "data Q : ℕ → Type 0 where
-  q : (n : ℕ) → Q n
-
-xs : L ℕ
-xs = nil
-
-{}i : Q (one {given} (cons zero xs))
-unfolding one
-i = ?h
-",
-            one_and_two(block, "zero")
-        ));
-        assert_eq!(goals(&c, "i")[0].1, format!("Q (suc (two {shown} xs))"));
-    }
-}
-
-/// A field that is private to another module is not taken.
-#[test]
-fn what_is_private_to_another_module_does_not_stand_for_an_argument() {
-    let low = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\npub data L (A : Type 0) : Type 0 where\n  nil : L A\n  cons : A → L A → L A\n\n\
-        pub data W : Type 0 where\n  mk : ℕ → W\n\npub record S : Type 0 where\n  hid : W\n  pub n : ℕ\n";
-    let text = format!(
-        "from Low use ℕ, zero, suc, L, nil, cons, W, mk, S
-
-{}i : (P : ℕ → Type 0) (s : S) (xs : L ℕ) → P (one (mk zero) (cons zero xs))
-unfolding one
-i P s xs = ?
-",
-        one_and_two("(w : W)", "zero")
-    );
-    let c = super::modules::run_as(&[("Low", low)], "Top", &text);
-    assert_eq!(goals(&c, "i")[0].1, format!("P (suc {}.1)", both("x")));
-}
-
-/// Where the type of one such argument mentions another, the two are chosen together: `v : W m` brings `m`, though `n` stands further out.
-#[test]
-fn two_arguments_that_nothing_tells_are_chosen_together() {
-    let c = check(&format!(
-        "data W : ℕ → Type 0 where
-  mk : (n : ℕ) → W n
-
-{}i : (P : ℕ → Type 0) (n m : ℕ) (v : W m) (x : ℕ) (xs : L ℕ) → P (one m v (cons x xs))
-unfolding one
-i P n m v x xs = ?
-
-none : (P : ℕ → Type 0) (n : ℕ) (x : ℕ) (xs : L ℕ) → P (one zero (mk zero) (cons x xs))
-unfolding one
-none P n x xs = ?
-",
-        one_and_two("(a : ℕ) (w : W a)", "zero")
-    ));
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two m v xs))");
-    // (no variable is a `W` of anything)
-    assert_eq!(goals(&c, "none")[0].1, format!("P (suc {}.1)", both("x'")));
-}
-
-/// An argument that nothing tells, but that the type of a told argument mentions, stays a blank: that type decides it when the text is read, and any other choice
-/// would be ill typed. Here `a : ℕ` stands further out than `b`, and `p` is at `b`. (In the type as stated, which is printed from a term: in a normal form the
-/// eliminator's closure tells `b`.)
-#[test]
-fn an_argument_that_the_type_of_a_told_argument_mentions_stays_a_blank() {
-    let c = check(
-        "mod _ (n : ℕ) (p : ℕ × Vec ℕ n) where
-  cnt : L ℕ → ℕ
-  cnt nil = p.0
-  cnt (cons x xs) = suc (cnt xs)
-
-stated : (a b : ℕ) (p : ℕ × Vec ℕ b) (x : ℕ) (xs : L ℕ) → cnt b p (cons x xs) ≡ suc zero
-unfolding cnt
-stated a b p x xs = ap suc ?
-
-back : (a b : ℕ) (p : ℕ × Vec ℕ b) (x : ℕ) (xs : L ℕ) → cnt _ p xs ≡ zero → cnt b p (cons x xs) ≡ suc zero
-unfolding cnt
-back a b p x xs q = ap suc q
-",
-    );
-    let stated = &goals(&c, "stated")[0].0;
-    assert!(stated.contains("cnt _ p xs"), "{stated}");
-    assert_eq!(decl(&c, "back").status, Status::Admitted);
-}
-
-/// A told argument can mention a variable that the goal itself binds, above the call: `f (λ x'. z) … xs` under `λ z`. No variable of the context has a type that
-/// mentions `z`, so none is chosen for `b : W (F zero)`, which is `W z` there: `v : W zero` would be ill typed.
-#[test]
-fn a_told_argument_that_mentions_a_binder_of_the_goal_fits_no_type_of_the_context() {
-    let c = check(
-        "data W : ℕ → Type 0 where
-  mk : (n : ℕ) → W n
-
-mod _ (F : ℕ → ℕ) (b : W (F zero)) where
-  f : L ℕ → ℕ
-  f nil = zero
-  f (cons x xs) = suc (plus (F x) (f xs))
-
-abbrev comp : (ℕ → ℕ) → ℕ → ℕ
-comp g = λ z. suc (g z)
-
-stated : (v : W zero) (xs : L ℕ) → ◌≡◌ {A = ℕ → ℕ} (λ z. f (λ _. z) (mk z) (cons zero xs)) (λ z. suc zero)
-unfolding f
-stated v xs = ap comp ?
-",
-    );
-    let stated = &goals(&c, "stated")[0].0;
-    assert!(stated.contains("elim xs as"), "{stated}");
-    assert!(!stated.contains(" v xs"), "{stated}");
-}
-
-/// A value that a goal's context keeps stands over the variables before its own line alone. Nothing is chosen in it, however many binders of its own it has: `w`, which comes
-/// later, is not in scope there.
-#[test]
-fn nothing_is_chosen_in_a_value_that_the_context_keeps() {
-    let c = check(
-        "data K : Type 0 where
-  kk : K
-
-abbrev len : (A : Type 0) → K → L A → ℕ
-len = λ (A : Type 0) (unused : K) (xs : L A). elim xs as (λ _. ℕ) [ nil ↦ zero | cons x (ys → h) ↦ suc h ]
-
-t : (xs : L ℕ) → K → len ℕ kk (cons zero xs) ≡ suc (len ℕ kk xs)
-t xs = let e : len ℕ kk (cons zero xs) ≡ suc (len ℕ kk xs) = refl in let h : ℕ → ℕ → ℕ = λ a b. elim xs as (λ _. ℕ) [ nil ↦ zero | cons x (ys → g) ↦ suc g ] in λ w. ?
-",
-    );
-    let context = &decl(&c, "t").goals[0].context;
-    let h = context
-        .iter()
-        .find(|e| e.name == "h")
-        .expect("a line for h");
-    let value = &h.value.as_ref().expect("a value").glued;
-    assert_eq!(value, "λ a b. len ℕ _ xs");
-}
-
-/// Inside a block the bare name of a function of the block means the call at the block's own variables. So those stand for its first arguments when a later one is
-/// chosen: `two` means `two a` here, and `u : W a` fits where `v : W m`, which stands further out, does not.
-#[test]
-fn what_the_bare_name_stands_for_is_held_against_the_type_of_a_later_argument() {
-    let c = check(
-        "data W : ℕ → Type 0 where
-  mk : (n : ℕ) → W n
-
-mod _ (a : ℕ) where
-  mod _ (w : W a) where
-    mutual
-      one : L ℕ → ℕ
-      one nil = zero
-      one (cons x xs) = suc (two xs)
-      two : L ℕ → ℕ
-      two nil = zero
-      two (cons x xs) = one xs
-
-  i : (P : ℕ → Type 0) (m : ℕ) (v : W m) (u : W a) (x : ℕ) (xs : L ℕ) → P (one u (cons x xs))
-  unfolding one
-  i P m v u x xs = ?
-",
-    );
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two u xs))");
-}
-
-/// A case of an `elim` cannot name the variable that the `elim` matches, so that one is not chosen: in the case for `suc m` it is `m`, and in the case for `zero` a
-/// constructor.
-#[test]
-fn what_an_enclosing_elim_matches_is_not_chosen() {
-    let c = check(&format!(
-        "{}j : (P : ℕ → Type 0) (n : ℕ) (xs : L ℕ) → P (one zero (cons zero xs))
-unfolding one
-j P n xs = elim n [ zero ↦ ? | suc m ↦ ? ]
-",
-        one_and_two("(k : ℕ)", "zero")
-    ));
-    let shown: Vec<String> = goals(&c, "j").into_iter().map(|g| g.1).collect();
-    assert_eq!(shown, ["P (suc (two 0 xs))", "P (suc (two m xs))"]);
-}
-
-/// A function's declared type can end in a name for a function type, so that a call has more arguments than the type has arrows. What stands before the name is chosen
-/// all the same. (Met in Rattle's logic: `name : List Val → ℕ → W 𝓤 Val`.)
-#[test]
-fn a_declared_type_that_ends_in_a_name_for_a_function_type_is_read_as_far_as_it_goes() {
-    let c = check(
-        "abbrev T2 : Type 0
-T2 = ℕ → ℕ
-
-mod _ (k : ℕ) where
-  mutual
-    one : L ℕ → T2
-    one nil = λ m. m
-    one (cons x xs) = λ m. suc (two xs m)
-    two : L ℕ → T2
-    two nil = λ m. m
-    two (cons x xs) = λ m. one xs m
-
-i : (P : ℕ → Type 0) (x : ℕ) (xs : L ℕ) → P (one zero (cons x xs) x)
-unfolding one
-i P x xs = ?
-",
-    );
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two x xs x))");
-}
-
-/// Nothing is chosen for an argument whose own type mentions an argument that a told type decides: `q : W n`, with `n` decided by the type of `p`. `v : W a` would be ill typed.
-#[test]
-fn nothing_is_chosen_where_the_type_mentions_a_blank_that_a_type_decides() {
-    let c = check(
-        "data W : ℕ → Type 0 where
-  mk : (n : ℕ) → W n
-
-mod _ (n : ℕ) (p : ℕ × Vec ℕ n) (q : W n) where
-  cnt : L ℕ → ℕ
-  cnt nil = p.0
-  cnt (cons x xs) = suc (cnt xs)
-
-stated : (a b : ℕ) (p : ℕ × Vec ℕ b) (v : W a) (u : W b) (x : ℕ) (xs : L ℕ) → cnt b p u (cons x xs) ≡ suc zero
-unfolding cnt
-stated a b p v u x xs = ap suc ?
-",
-    );
-    let stated = &goals(&c, "stated")[0].0;
-    assert!(stated.contains("elim xs as"), "{stated}");
-}
-
-/// Where an argument's type is itself an argument that nothing tells, `(A : Type 0) (a : A)`, the two are chosen only if a variable's own type is a variable that can be
-/// named: `t : T` brings `T`. A type that is no variable, such as `ℕ`, is not taken: its own type is not known here.
-#[test]
-fn a_type_that_nothing_tells_is_chosen_only_as_a_variable() {
-    let c = check(&format!(
-        "{}i : (P : ℕ → Type 0) (T : Type 0) (t : T) (x : ℕ) (xs : L ℕ) → P (one T t (cons x xs))
-unfolding one
-i P T t x xs = ?
-
-none : (P : ℕ → Type 0) (x : ℕ) (xs : L ℕ) → P (one ℕ x (cons x xs))
-unfolding one
-none P x xs = ?
-",
-        one_and_two("(A : Type 0) (a : A)", "zero")
-    ));
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two T t xs))");
-    assert_eq!(goals(&c, "none")[0].1, format!("P (suc {}.1)", both("x'")));
-}
-
-/// A fired clause can leave its recursive call beneath a λ, as an argument of another call: `part x (λ d. walk xs K)`. In the computed form such a λ is read back as it was
-/// written, and the stuck eliminator in it is told by its closure all the same, as in the normal form: `E`, which the call had, and not `x`, the outermost variable
-/// whose type is written as the argument's is (`E`'s is `Fr`, a name for `ℕ`).
-#[test]
-fn beneath_a_lambda_of_the_computed_form_the_closure_tells_the_call() {
-    let c = check(
-        "abbrev Fr : Type 0
-Fr = ℕ
-
-part : ℕ → (ℕ → ℕ) → ℕ
-part n f = f n
-
-mod _ (k : ℕ) where
-  walk : L ℕ → (ℕ → ℕ) → ℕ
-  walk nil K = K zero
-  walk (cons x xs) K = part x (λ d. walk xs K)
-
-g : (P : ℕ → Type 0) (E : Fr) (x : ℕ) (xs : L ℕ) (K : ℕ → ℕ) → P (walk E (cons x xs) K)
-unfolding walk
-g P E x xs K = ?
-",
-    );
-    let shown = "P (part x (λ d. walk E xs K))";
-    assert_eq!(decl(&c, "g").goals[0].computed.as_deref(), Some(shown));
-    assert_eq!(goals(&c, "g")[0].1, shown);
-}
-
-/// A variable is chosen by its type as a term. One that the text at the hole cannot name is not chosen, nor one of another type.
-#[test]
-fn no_variable_is_chosen_that_cannot_be_named_or_whose_type_is_not_the_arguments() {
-    let c = check(&format!(
-        "{}hidden : (P : ℕ → Type 0) → ℕ → (xs : L ℕ) → P (one zero (cons zero xs))
-unfolding one
-hidden P _ xs = ?
-
-other : (P : ℕ → Type 0) (b : L ℕ) (xs : L ℕ) → P (one zero (cons zero xs))
-unfolding one
-other P b xs = ?
-",
-        one_and_two("(k : ℕ)", "zero")
-    ));
-    assert_eq!(goals(&c, "hidden")[0].1, "P (suc (two 0 xs))");
-    assert_eq!(goals(&c, "other")[0].1, "P (suc (two 0 xs))");
-}
-
-/// Inside the block the bare name means the call at the block's own variables, whatever else of that type is in scope.
-#[test]
-fn inside_the_block_the_bare_name_stays() {
-    let c = check(&format!(
-        "{}  i : (P : ℕ → Type 0) (x : ℕ) (xs : L ℕ) → P (one (cons x xs))
-  unfolding one
-  i P x xs = ?
-",
-        one_and_two("(k : ℕ)", "zero")
-    ));
-    assert_eq!(goals(&c, "i")[0].1, "P (suc (two xs))");
-}
-
-/// Two long sides with no one pair are quoted without their middles. Where they differ in the middles alone, what is quoted of the two reads alike and
-/// would tell nothing: the plain clause is said.
-#[test]
-fn two_long_sides_that_differ_in_their_middles_alone_are_not_quoted() {
-    let pad = "a-variable-with-a-name-so-long-that-it-alone-fills-what-is-kept-of-the-head-and-of-the-tail-of-a-quoted-side";
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}r : (P : B → B → B → B → Type 0) ({pad} : B) (a b c : ℕ)
-  → P {pad} (le (suc a) b) (le (suc a) c) {pad}
-  → P {pad} (le (suc b) a) (le (suc c) a) {pad}
-r P {pad} a b c p = p
-"
-    ));
-    let said = refusal(decl(&c, "r"));
-    assert!(
-        said.contains("computed as far as they go, the two types "),
-        "{said}"
-    );
-    assert!(
-        !said.contains("computed as far as they go, the two types are `"),
-        "{said}"
-    );
-}
-
-/// What the closure holds is what the function was called with: a parameter that it never uses, an operation that was given as a λ, a family. A match
-/// on terms could only guess at those: `F e` against `L ℕ` gives `ln L ℕ xs`, which unfolds to the eliminator and is ill typed.
-#[test]
-fn the_arguments_of_the_call_that_a_fired_clause_leaves_are_those_that_the_function_was_called_with()
- {
-    let c = check(
-        "mod _ (A : Type 0) (a : A) where
-  abbrev len : L A → ℕ
-  len nil = zero
-  len (cons x xs) = suc (len xs)
-
-  inside : (P : ℕ → Type 0) (x : A) (xs : L A) → P (len (cons x xs))
-  inside P x xs = ?
-
-outside : (P : ℕ → Type 0) (x : ℕ) (xs : L ℕ) → P (len ℕ zero (cons x xs))
-outside P x xs = ?
-
-mod _ {M : Type 0} (op : M → M → M) (e : M) where
-  abbrev pw : ℕ → M → M
-  pw zero a = e
-  pw (suc n) a = op (pw n a) a
-
-g : (P : ℕ → Type 0) (n a : ℕ) → P (pw plus zero (suc n) a)
-g P n a = ?
-
--- an operation that is a field of a variable
-v : (M : Type 0) (s : (M → M → M) × M) (P : M → Type 0) (n : ℕ) (a : M) → P (pw s.0 s.1 (suc n) a)
-v M s P n a = ?
-
-mod _ (F : ℕ → Type 0) (e : ℕ) where
-  abbrev ln : L (F e) → ℕ
-  ln nil = zero
-  ln (cons x xs) = suc (ln xs)
-
-f : (P : ℕ → Type 0) (x : L ℕ) (xs : L (L ℕ)) → P (ln (λ k. L ℕ) zero (cons x xs))
-f P x xs = ?
-
-push : ℕ → L ℕ → L ℕ
-push n l = cons n l
-
-mod _ {M : Type 0} (op : M → M → M) (e : M) where
-  abbrev last : ℕ → M → M
-  last zero a = op e a
-  last (suc n) a = last n a
-
-o : (P : L ℕ → Type 0) (n : ℕ) (a : L ℕ) → P (last (λ x y. push zero y) nil (suc (suc n)) a)
-o P n a = ?
-
--- through the course-of-values memo
-mod _ (b : ℕ) where
-  abbrev half : ℕ → ℕ
-  half zero = zero
-  half (suc zero) = zero
-  half (suc (suc n)) = suc (half n)
-
-h : (P : ℕ → Type 0) (n : ℕ) → P (half zero (suc (suc n)))
-h P n = ?
-",
-    );
-    assert_eq!(goals(&c, "outside")[0].1, "P (suc (len ℕ 0 xs))");
-    assert_eq!(goals(&c, "inside")[0].1, "P (suc (len xs))");
-    assert_eq!(goals(&c, "g")[0].1, "P (plus (pw plus 0 n a) a)");
-    assert_eq!(goals(&c, "v")[0].1, "P (s.0 (pw s.0 s.1 n a) a)");
-    assert_eq!(goals(&c, "f")[0].1, "P (suc (ln (λ k. L ℕ) 0 xs))");
-    assert_eq!(goals(&c, "o")[0].1, "P (last (λ x y. push 0 y) nil n a)");
-    // (But the step of a recursion through the memo is a definition over the arguments that it mentions alone, so nothing holds `half`'s first one, and a variable of its type is shown.)
-    assert_eq!(goals(&c, "h")[0].1, "P (suc (half n n))");
-    // (the computed form is read in the same way)
-    assert_eq!(
-        decl(&c, "f").goals[0].computed.as_deref(),
-        Some("P (suc (ln (λ k. L ℕ) 0 xs))")
-    );
-}
-
-/// A nested pattern is compiled to an eliminator inside a case. The recursive call that a fired clause leaves is that inner eliminator, bare: no call
-/// stands written for it, and no function has it for its own. Its motive's closure tells which clause of which function it is, and holds what the
-/// function was called with: the constructor that was matched, and a parameter that the eliminator never mentions.
-#[test]
-fn the_call_that_a_fired_clause_leaves_in_a_nested_match_is_read_off_the_closure() {
-    let c = check(&format!(
-        "{TWO_ARGUMENTS}data Z : Type 0 where
-  pos : ℕ → Z
-  neg : ℕ → Z
-
-sz : Z → Z
-sz x = x
-
-abbrev add : Z → Z → Z
-add (pos zero) m = m
-add (pos (suc n)) m = sz (add (pos n) m)
-add (neg zero) m = sz m
-add (neg (suc n)) m = add (neg n) m
-
-a : (P : Z → Type 0) (n : ℕ) (m : Z) → P (add (pos (suc n)) m)
-a P n m = ?
-
--- two constructors with one inner eliminator
-abbrev twin : Z → Z → Z
-twin (pos zero) m = m
-twin (pos (suc n)) m = sz (twin (pos n) m)
-twin (neg zero) m = m
-twin (neg (suc n)) m = sz (twin (neg n) m)
-
-w : (P : Z → Type 0) (n : ℕ) (m : Z) → P (twin (neg (suc n)) m)
-w P n m = ?
-
--- the recursive call has another second argument than the call had
-abbrev mv : Z → Z → Z
-mv (pos zero) m = m
-mv (pos (suc n)) m = mv (pos n) (sz m)
-mv (neg n) m = m
-
-v : (P : Z → Type 0) (n : ℕ) (m : Z) → P (mv (pos (suc n)) m)
-v P n m = ?
-
--- a parameter of the block that the function never uses
-mod _ (c u : ℕ) where
-  abbrev blk : Z → ℕ → ℕ
-  blk (pos zero) m = c
-  blk (pos (suc n)) m = suc (blk (pos n) m)
-  blk (neg n) m = m
-
-b : (P : ℕ → Type 0) (c u n m : ℕ) → P (blk c u (pos (suc n)) m)
-b P c u n m = ?
-
--- the hypothesis has fired too
-l : (m : ℕ) → T (le (suc (suc (suc zero))) (suc m))
-l m = ?
-"
-    ));
-    assert_eq!(goals(&c, "a")[0].1, "P (sz (add (pos n) m))");
-    assert_eq!(goals(&c, "w")[0].1, "P (sz (twin (neg n) m))");
-    assert_eq!(goals(&c, "v")[0].1, "P (mv (pos n) (sz m))");
-    assert_eq!(goals(&c, "b")[0].1, "P (suc (blk c u (pos n) m))");
-    assert_eq!(goals(&c, "l")[0].1, "T (le 2 m)");
-}
-
-/// A written `elim`'s case can mention what the eliminator is applied to, or what hangs on that. A hypothesis keeps it as it was when the eliminator was
-/// first come to, so what a fired clause leaves is no call of the function: `ff k m` would have `zero ↦ λ m'. k`, and the value has `zero ↦ λ m'. suc k`.
-#[test]
-fn an_eliminator_whose_cases_mention_what_it_is_applied_to_is_no_call_once_a_clause_has_fired() {
-    let c = check(
-        "data Z : Type 0 where
-  pos : ℕ → Z
-  neg : ℕ → Z
-
-abbrev ff : ℕ → ℕ → ℕ
-ff n m = elim n as (λ x. ℕ → ℕ) [ zero ↦ λ m'. n | suc (k → h) ↦ λ m'. suc (h m') ] m
-
-a : (P : ℕ → Type 0) (k m : ℕ) → P (ff (suc k) m)
-a P k m = ?
-
--- a later argument in a case
-abbrev fg : ℕ → ℕ → ℕ
-fg n m = elim n as (λ x. ℕ → ℕ) [ zero ↦ λ m'. m | suc (k → h) ↦ λ m'. suc (h (suc m')) ] m
-
-b : (P : ℕ → Type 0) (k m : ℕ) → P (fg (suc k) m)
-b P k m = ?
-
--- a written `elim` that a case of a function by cases is
-abbrev fh : Z → ℕ → ℕ
-fh (pos n) m = elim n as (λ x. ℕ → ℕ) [ zero ↦ λ m'. n | suc (k → h) ↦ λ m'. suc (h m') ] m
-fh (neg n) m = m
-
-c : (P : ℕ → Type 0) (k m : ℕ) → P (fh (pos (suc k)) m)
-c P k m = ?
-
-abbrev fi : Z → ℕ → ℕ
-fi (pos n) m = elim m as (λ x. ℕ) [ zero ↦ m | suc (k → h) ↦ suc h ]
-fi (neg n) m = m
-
-d : (P : ℕ → Type 0) (n k : ℕ) → P (fi (pos n) (suc k))
-d P n k = ?
-
--- the inner eliminator goes on by its own hypothesis, and its cases mention the outer one, which was computed from what it is applied to
-abbrev fj : ℕ → ℕ
-fj n = elim n as (λ x. ℕ) [ zero ↦ zero | suc (j → h) ↦ elim j as (λ x. ℕ) [ zero ↦ h | suc (i → g) ↦ plus h g ] ]
-
-e : (P : ℕ → Type 0) (k : ℕ) → P (fj (suc (suc k)))
-e P k = ?
-
--- the same in a function by cases, whose recursive call is compiled to the hypothesis
-abbrev fk : ℕ → ℕ → ℕ
-fk zero m = m
-fk (suc j) m = elim j as (λ y. ℕ) [ zero ↦ fk j m | suc (i → g) ↦ suc (plus (fk j m) g) ]
-
-f : (P : ℕ → Type 0) (k m : ℕ) → P (fk (suc (suc k)) m)
-f P k m = ?
-
--- three deep: the innermost mentions what the middle one is applied to
-abbrev fl : ℕ → ℕ
-fl n = elim n as (λ x. ℕ) [ zero ↦ zero | suc j ↦ elim j as (λ x. ℕ) [ zero ↦ zero | suc i ↦ elim i as (λ x. ℕ) [ zero ↦ j | suc (l → g) ↦ suc g ] ] ]
-
-g : (P : ℕ → Type 0) (k : ℕ) → P (fl (suc (suc (suc k))))
-g P k = ?
-
--- the outer hypothesis is handed to the inner eliminator, whose own hypothesis hands it on as it is
-abbrev fn : ℕ → ℕ → ℕ
-fn n q = (elim n as (λ x. ℕ → ℕ) [ zero ↦ λ q'. q' | suc (j → h) ↦ λ q'. (elim j as (λ y. (ℕ → ℕ) → ℕ) [ zero ↦ λ u. u q' | suc (i → g) ↦ λ u. g u ]) h ]) q
-
-i : (P : ℕ → Type 0) (k q : ℕ) → P (fn (suc (suc k)) q)
-i P k q = ?
-
--- the outer eliminator's cases read `m`, so its hypothesis does; the inner one eliminates `m` and mentions that hypothesis
-abbrev fo : ℕ → ℕ → ℕ
-fo x m = elim x as (λ y. ℕ) [ zero ↦ m | suc (r → hr) ↦ elim m as (λ z. ℕ) [ zero ↦ hr | suc (j → g) ↦ suc g ] ]
-
-j : (P : ℕ → Type 0) (r k : ℕ) → P (fo (suc (suc r)) (suc k))
-j P r k = ?
-
--- no hypothesis: a composition is pushed through the eliminator, to the cap and the tubes, with the same closure
-data S1 : Type 0 where
-  base : S1
-  loop : (i : 𝕀) → S1 [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev fm : (S1 → ℕ) → S1 → ℕ
-fm w s = elim s as (λ x. ℕ) [ base ↦ w s | loop i ↦ w s ]
-
-h : (P : ℕ → Type 0) (w : S1 → ℕ) (k : S1) (j : 𝕀) → P (fm w (hcom 0 1 k [ j = 0 ↦ _. k | j = 1 ↦ _. k ]))
-h P w k j = ?
-",
-    );
-    for name in ["a", "b", "c", "d", "e", "f", "g", "h", "j"] {
-        let shown = &goals(&c, name)[0].1;
-        assert!(shown.contains("elim k as "), "{name}: {shown}");
-    }
-    // (here the whole value is stuck, and the call that stands written is shown)
-    assert_eq!(
-        goals(&c, "i")[0].1,
-        "the normal form reads as the type does: `fn (suc (suc k)) q` is stuck on `k`"
-    );
-    // (The audit does not look inside a composition. The cap is no call. On the tubes' faces the composition is `k`, so the cases there read `w k`, and that is the call.)
-    let computed = decl(&c, "h").goals[0].computed.as_deref();
-    let cap = "P (hcom 0 1 (elim k as (λ x. ℕ) [ base ↦ w (hcom 0 1 k ";
-    assert!(
-        computed.is_some_and(|shown| shown.starts_with(cap)),
-        "{computed:?}"
-    );
-}
-
-/// A written `elim`'s motive need not abstract an argument whose type mentions what is eliminated. Taken from the closure beside the new argument, it would
-/// make an ill-typed call of the right value: `wf k p` with `p : Tf (suc k)`.
-#[test]
-fn no_argument_is_taken_from_the_closure_whose_type_mentions_what_is_rebuilt() {
-    let c = check(
-        "abbrev Tf : ℕ → Type 0
-Tf zero = ℕ
-Tf (suc n) = ℕ → Tf n
-
-abbrev wf : (n : ℕ) → Tf n → ℕ
-wf n p = elim n as (λ x. ℕ) [ zero ↦ zero | suc (k → h) ↦ suc h ]
-
-a : (P : ℕ → Type 0) (k : ℕ) (p : Tf (suc k)) → P (wf (suc k) p)
-a P k p = ?
-
--- in a case of a function by cases
-data Z : Type 0 where
-  pos : ℕ → Z
-  neg : ℕ → Z
-
-abbrev Tg : Z → Type 0
-Tg (pos n) = Tf n
-Tg (neg n) = ℕ
-
-abbrev wi : (z : Z) → Tg z → ℕ
-wi (pos n) p = elim n as (λ x. ℕ) [ zero ↦ zero | suc (k → h) ↦ suc h ]
-wi (neg n) p = zero
-
-b : (P : ℕ → Type 0) (k : ℕ) (p : Tf (suc k)) → P (wi (pos (suc k)) p)
-b P k p = ?
-
--- a field whose type mentions the field that is eliminated
-data M : Type 0 where
-  mk : (n : ℕ) → Tf n → M
-
-abbrev wm : M → ℕ
-wm (mk n v) = elim n as (λ x. ℕ) [ zero ↦ zero | suc (k → h) ↦ suc h ]
-
-c : (P : ℕ → Type 0) (k : ℕ) (v : Tf (suc k)) → P (wm (mk (suc k) v))
-c P k v = ?
-
--- the function's type is a name for a Π
-abbrev W : Type 0
-W = (n : ℕ) → Tf n → ℕ
-
-abbrev ww : W
-ww n p = elim n as (λ x. ℕ) [ zero ↦ zero | suc (k → h) ↦ suc h ]
-
-e : (P : ℕ → Type 0) (k : ℕ) (p : Tf (suc k)) → P (ww (suc k) p)
-e P k p = ?
-
--- the argument one constructor further in
-data Box (A : Type 0) : Type 0 where
-  box : A → Box A
-
-abbrev wb : (n : ℕ) → Box (Tf n) → ℕ
-wb n (box p) = elim n as (λ x. ℕ) [ zero ↦ zero | suc (k → h) ↦ suc h ]
-
-d : (P : ℕ → Type 0) (k : ℕ) (p : Tf (suc k)) → P (wb (suc k) (box p))
-d P k p = ?
-",
-    );
-    for name in ["a", "b", "c", "d", "e"] {
-        let shown = &goals(&c, name)[0].1;
-        assert!(shown.contains("elim k as "), "{name}: {shown}");
-    }
-}
-
-/// A function whose values are paths, applied to a dimension: the stuck eliminator stands beneath the application, and is looked up all the same.
-#[test]
-fn a_stuck_call_that_is_applied_to_a_dimension_is_read_off_the_closure() {
-    let c = check(
-        "data Z : Type 0 where
-  pos : ℕ → Z
-  neg : ℕ → Z
-
-data S1 : Type 0 where
-  base : S1
-  loop : (i : 𝕀) → S1 [ i = 0 ↦ base | i = 1 ↦ base ]
-
-abbrev turn : Z → Path S1 base base
-turn (pos zero) = λ i. base
-turn (pos (suc n)) = λ i. turn (pos n) i
-turn (neg n) = λ i. loop i
-
-a : (P : S1 → Type 0) (n : ℕ) (i : 𝕀) → P (turn (pos (suc n)) i)
-a P n i = ?
-",
-    );
-    assert_eq!(goals(&c, "a")[0].1, "P (turn (pos n) i)");
-}
-
-/// The call that is read off a closure, where more stands around the eliminator or the function is of another kind: a projection after it, more arguments
-/// than the clauses take, the memo of a function through `Below` beside a later argument, a function that is no `abbrev`, level parameters.
-#[test]
-fn a_call_is_read_off_the_closure_whatever_stands_around_the_eliminator() {
-    let c = check(
-        "data Z : Type 0 where
-  pos : ℕ → Z
-  neg : ℕ → Z
-
-abbrev both : Z → ℕ → ℕ × ℕ
-both (pos zero) m = (m, m)
-both (pos (suc n)) m = both (pos n) m
-both (neg n) m = (m, zero)
-
-p : (P : ℕ → Type 0) (n m : ℕ) → P (both (pos (suc n)) m).0
-p P n m = ?
-
-abbrev fun : Z → ℕ → ℕ
-fun (pos zero) = λ k. k
-fun (pos (suc n)) = fun (pos n)
-fun (neg n) = λ k. zero
-
-o : (P : ℕ → Type 0) (n m : ℕ) → P (fun (pos (suc n)) m)
-o P n m = ?
-
-abbrev halfp : ℕ → ℕ → ℕ
-halfp zero m = m
-halfp (suc zero) m = m
-halfp (suc (suc n)) m = suc (halfp n m)
-
-h : (P : ℕ → Type 0) (n m : ℕ) → P (halfp (suc (suc (suc n))) m)
-h P n m = ?
-
-sealed : Z → ℕ → ℕ
-sealed (pos zero) m = m
-sealed (pos (suc n)) m = suc (sealed (pos n) m)
-sealed (neg n) m = m
-
-s : (P : ℕ → Type 0) (n m : ℕ) → P (sealed (pos (suc n)) m)
-unfolding sealed
-s P n m = ?
-
-data LL {ℓ} (A : Type ℓ) : Type ℓ where
-  lnil : LL A
-  lcons : A → LL A → LL A
-
-abbrev cnt {ℓ} : {A : Type ℓ} → Z → LL A → ℕ
-cnt (pos zero) xs = zero
-cnt (pos (suc n)) xs = suc (cnt (pos n) xs)
-cnt (neg n) xs = zero
-
-l {ℓ} : (A : Type ℓ) (P : ℕ → Type 0) (n : ℕ) (xs : LL A) → P (cnt (pos (suc n)) xs)
-l A P n xs = ?
-",
-    );
-    assert_eq!(goals(&c, "p")[0].1, "P (both (pos n) m).0");
-    assert_eq!(goals(&c, "o")[0].1, "P (fun (pos n) m)");
-    assert_eq!(goals(&c, "h")[0].1, "P (suc (halfp (suc n) m))");
-    assert_eq!(goals(&c, "s")[0].1, "P (suc (sealed (pos n) m))");
-    assert_eq!(goals(&c, "l")[0].1, "P (suc (cnt (pos n) xs))");
-}
-
-/// A recursive call that is handed on with an argument short, `iter (cost t) n k`, is compiled to a λ over what it is short of, `λ x. ht x`: no case of an emitted eliminator is η-short
-/// (docs/elaborator/matches/ §20.5). What a fired clause leaves is shown as the whole call beneath that λ, `iter (λ x. cost t x) n k`: true, and it reads back; a few characters longer than the
-/// text.
-#[test]
-fn a_call_that_is_short_of_its_last_arguments_is_shown() {
-    let c = check(
-        "abbrev iter : (ℕ → ℕ) → ℕ → ℕ → ℕ
-iter f zero k = k
-iter f (suc n) k = f (iter f n k)
-
-data T : Type 0 where
-  leaf : T
-  rep : T → ℕ → T
-
-abbrev cost : T → ℕ → ℕ
-cost leaf k = suc k
-cost (rep t n) k = iter (cost t) n k
-
-a : (P : ℕ → Type 0) (t : T) (n k : ℕ) → P (cost (rep t n) k)
-a P t n k = ?
-
--- a function of a `mutual` block, whose eliminator has no surface form
-mutual
-  data Ty : Type 0 where
-    unit : Ty
-    arr : Ty → ℕ → Ty
-    str : Tys → Ty
-  data Tys : Type 0 where
-    tnil : Tys
-    tcons : Ty → Tys → Tys
-
-mutual
-  size : Ty → ℕ → ℕ
-  size unit k = k
-  size (arr t n) k = iter (size t) n k
-  size (str ts) k = sizes ts k
-  sizes : Tys → ℕ → ℕ
-  sizes tnil k = k
-  sizes (tcons t ts) k = size t (sizes ts k)
-
-b : (P : ℕ → Type 0) (t : Ty) (n k : ℕ) → P (size (arr t n) k)
-unfolding size
-b P t n k = ?
-
--- what the recursive call varies is not the function's last argument: the text hands on a λ, and the call in it is whole
-abbrev flip : ℕ → T → ℕ
-flip k leaf = suc k
-flip k (rep t n) = iter (λ j. flip j t) n k
-
-c : (P : ℕ → Type 0) (t : T) (n k : ℕ) → P (flip k (rep t n))
-c P t n k = ?
-
--- a written `elim` can hand its hypothesis on, short of the function's FIRST argument: that is no call with arguments left off its end
-abbrev first : ℕ → T → ℕ
-first k t = (elim t as (λ _. ℕ → ℕ) [ leaf ↦ λ j. suc j | rep (t' → h) n ↦ λ j. iter h n j ]) k
-
-d : (P : ℕ → Type 0) (t : T) (n k : ℕ) → P (first k (rep t n))
-d P t n k = ?
-
--- or short of an implicit argument, which antt would fill in
-data Q : ℕ → Type 0 where
-  q : (a : ℕ) → Q a
-
-abbrev iter2 : ((a : ℕ) → Q a → ℕ) → ℕ → (a : ℕ) → Q a → ℕ
-iter2 f zero a b = a
-iter2 f (suc n) a b = f a b
-
-abbrev imp : T → {a : ℕ} → Q a → ℕ
-imp t {a} b = (elim t as (λ _. (a : ℕ) → Q a → ℕ) [ leaf ↦ λ x y. x | rep (t' → h) n ↦ λ x y. iter2 h n x y ]) a b
-
-e : (P : ℕ → Type 0) (t : T) (n k : ℕ) → P (imp (rep t n) (q k))
-e P t n k = ?
-
--- the same function with that argument explicit
-abbrev exp : T → (a : ℕ) → Q a → ℕ
-exp t a b = (elim t as (λ _. (a : ℕ) → Q a → ℕ) [ leaf ↦ λ x y. x | rep (t' → h) n ↦ λ x y. iter2 h n x y ]) a b
-
-f : (P : ℕ → Type 0) (t : T) (n k : ℕ) → P (exp (rep t n) k (q k))
-f P t n k = ?
-
--- the cases mention the argument that the call would lack: the eliminator is no call of the function
-abbrev own : T → ℕ → ℕ
-own t k = (elim t as (λ _. ℕ → ℕ) [ leaf ↦ λ j. suc k | rep (t' → h) n ↦ λ j. iter h n k ]) k
-
-g : (P : ℕ → Type 0) (t : T) (n k : ℕ) → P (own (rep t n) k)
-g P t n k = ?
-
--- a function through `Below`: what is handed on is a part of the memo
-abbrev below : ℕ → ℕ → ℕ
-below zero k = k
-below (suc zero) k = k
-below (suc (suc n)) k = iter (below n) n k
-
-h : (P : ℕ → Type 0) (n k : ℕ) → P (below (suc (suc n)) k)
-h P n k = ?
-",
-    );
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone();
-    assert_eq!(
-        computed("a").as_deref(),
-        Some("P (iter (λ x. cost t x) n k)")
-    );
-    assert_eq!(
-        computed("b").as_deref(),
-        Some("P (iter (λ x. size t x) n k)")
-    );
-    assert_eq!(
-        computed("c").as_deref(),
-        Some("P (iter (λ j. flip j t) n k)")
-    );
-    assert_eq!(
-        computed("f").as_deref(),
-        Some("P (iter2 (exp t) n k (q k))")
-    );
-    for name in ["d", "e", "g"] {
-        assert!(
-            computed(name).is_some_and(|shown| shown.contains("(elim t as ")),
-            "{name}: {:?}",
-            computed(name)
-        );
-    }
-    assert_eq!(goals(&c, "h")[0].1, "P (iter (λ x. below n x) n k)");
-}
-
-/// An eliminator with nothing to eliminate is shown as the λ that a text would state: `λ x. elim x as … [ … ]`. The surface language has no other text for it. A function that
-/// recurses two constructors down has as its step a λ over
-/// what is eliminated and the memo, `λ x H. (elim x as … [ … ]) H`. (The
-/// kernel's form, `elim ℕ {1} (λ x. …) …`, stops the parser.)
-#[test]
-fn an_eliminator_with_nothing_to_eliminate_is_shown_as_a_function() {
-    const TEXT: &str = "data B2 : Type 0 where
-  tt2 : B2
-  ff2 : B2
-
-abbrev Tv : ℕ → Type 0
-Tv zero = ℕ
-Tv (suc zero) = ℕ → ℕ
-Tv (suc (suc n)) = ℕ → Tv n
-
-lc : (n : ℕ) → ◌≡◌ {A = Tv (suc (suc n))} (λ _. ?) (λ _. ?)
-lc n = ?
-
-abbrev gv : {n : ℕ} → B2 → Vec ℕ n → ℕ × ℕ
-gv tt2 vnil = (zero, zero)
-gv tt2 (vcons x vnil) = (x, zero)
-gv tt2 (vcons x (vcons y v)) = gv tt2 v
-gv ff2 v = (zero, zero)
-
-v3 : {n : ℕ} (x y : ℕ) (v : Vec ℕ n) → gv tt2 (vcons x (vcons y v)) ≡ (zero, zero)
-v3 x y v = ?
-";
-    // the hole under the first λ of `lc`: its type is stated as the memo's component, which is shown as the call
-    let c = check(TEXT);
-    assert_eq!(goals(&c, "lc")[0].0, "Tv n");
-    let stated = &goals(&check_with_no_call_shown(TEXT), "lc")[0].0;
-    assert!(
-        stated.starts_with("(ℕ.below (λ x. Type 0) (λ x H. (elim x as "),
-        "{stated}"
-    );
-    // (it computes to `gv tt2 v`, which is stuck at the second split of `gv`)
-    let normal = &goals(&c, "v3")[0].1;
-    assert!(normal.contains("(gv tt2 v)"), "{normal}");
-    for form in [stated, normal] {
-        assert!(
-            !form.contains("(elim ℕ {") && !form.contains("(elim Vec {"),
-            "{form}"
-        );
-    }
-    // Both read back, each at its own hole: so it parses, and converts with what it stands for.
-    let pasted = TEXT
-        .replacen(
-            "(λ _. ?)",
-            &format!("(λ _. let hh : {stated} = ? in hh)"),
-            1,
-        )
-        .replace(
-            "v3 x y v = ?",
-            &format!("v3 {{n}} x y v = let hh : {normal} = ? in hh"),
-        );
-    let pasted = check(&pasted);
-    for name in ["lc", "v3"] {
-        let d = pasted.decls.iter().find(|d| d.name == name).expect(name);
-        assert_eq!(d.status, Status::HasHoles, "{name}: {:?}", d.errors);
-        assert!(d.errors.is_empty(), "{name}: {:?}", d.errors);
-    }
-}
-
-/// Functions of `mutual` blocks, and functions that recurse two constructors down, in forms that the tests above do not have: two functions at each sort of a `mutual` signature, so
-/// that each is a component of its sort's elimination; the data type's parameter taken as an argument, with an earlier argument that is handed on and one that the calls vary; level
-/// parameters. Whichever compiler of matches made the terms, the call that a fired clause leaves is shown, with the arguments of that call.
-#[test]
-fn the_call_that_a_fired_clause_leaves_is_shown_whatever_the_block_takes() {
-    let c = check(
-        "mutual
-  data Tree (A : Type 0) : Type 0 where
-    node : A → Forest A → Tree A
-  data Forest (A : Type 0) : Type 0 where
-    fnil : Forest A
-    fcons : Tree A → Forest A → Forest A
-
--- two members at each sort
-mutual
-  sumT : Tree ℕ → ℕ
-  sumT (node a f) = plus a (sumF f)
-  sumF : Forest ℕ → ℕ
-  sumF fnil = zero
-  sumF (fcons t f) = plus (sumT t) (sumF f)
-  cntT : Tree ℕ → ℕ → ℕ
-  cntT (node a f) k = suc (cntF f k)
-  cntF : Forest ℕ → ℕ → ℕ
-  cntF fnil k = k
-  cntF (fcons t f) k = cntT t (cntF f k)
-
-g1 : (a : ℕ) (f : Forest ℕ) → sumT (node a f) ≡ zero
-unfolding sumT
-g1 a f = ?
-
-g2 : (a : ℕ) (f : Forest ℕ) (k : ℕ) → cntT (node a f) k ≡ zero
-unfolding sumT
-g2 a f k = ?
-
-g3 : (t : Tree ℕ) (f : Forest ℕ) (k : ℕ) → cntF (fcons t f) k ≡ zero
-unfolding sumT
-g3 t f k = ?
-
--- the type's parameter is an argument, an earlier argument is handed on, one varies
-mutual
-  szT : {A : Type 0} → ℕ → Tree A → ℕ → ℕ
-  szT w (node a f) k = suc (szF w f (suc k))
-  szF : {A : Type 0} → ℕ → Forest A → ℕ → ℕ
-  szF w fnil k = plus w k
-  szF w (fcons t f) k = szT w t (szF (suc w) f k)
-
-g4 : {A : Type 0} (w : ℕ) (a : A) (f : Forest A) (k : ℕ) → szT w (node a f) k ≡ zero
-unfolding szT
-g4 w a f k = ?
-
-g5 : {A : Type 0} (w : ℕ) (t : Tree A) (f : Forest A) (k : ℕ) → szF w (fcons t f) k ≡ zero
-unfolding szT
-g5 w t f k = ?
-
-axiom P1 {ℓ} : {A : Type ℓ} → A → Type 0
-
--- level-polymorphic, through Below and in a block
-data LL {ℓ} (A : Type ℓ) : Type ℓ where
-  lnil : LL A
-  lcons : A → LL A → LL A
-
-every {ℓ} : {A : Type ℓ} → LL A → LL A
-every lnil = lnil
-every (lcons x lnil) = lcons x lnil
-every (lcons x (lcons y ys)) = lcons x (every ys)
-
-g6 {ℓ} : {A : Type ℓ} (x y : A) (ys : LL A) → P1 (every (lcons x (lcons y ys)))
-unfolding every
-g6 x y ys = ?
-
-mutual
-  ev {ℓ} : {A : Type ℓ} → LL A → LL A
-  ev lnil = lnil
-  ev (lcons x xs) = lcons x (od xs)
-  od {ℓ} : {A : Type ℓ} → LL A → LL A
-  od lnil = lnil
-  od (lcons x xs) = ev xs
-
-g7 {ℓ} : {A : Type ℓ} (x : A) (xs : LL A) → P1 (ev (lcons x xs))
-unfolding ev
-g7 x xs = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name).remove(0).1;
-    for (name, call) in [
-        ("g1", "(plus a (sumF f))"),
-        ("g2", "(suc (cntF f k))"),
-        ("g3", "(cntT t (cntF f k))"),
-        ("g4", "(suc (szF w f (suc k)))"),
-        ("g5", "(szT w t (szF (suc w) f k))"),
-        ("g6", "(lcons x (every ys))"),
-        ("g7", "(lcons x (od xs))"),
-    ] {
-        let normal = normal(name);
-        assert!(normal.contains(call), "{name}: {normal}");
-        assert!(!normal.contains("elim "), "{name}: {normal}");
-    }
-}
-
-/// Between a function's body and its eliminator there may stand definitions that the match looks through: a block's numbered definitions, a data type's `rec_below` and `below`,
-/// `Prim.J`. A shown call rests on their bodies, so the answer lists them as read. For the function that the task has unfolded that adds nothing to the group's record: the task
-/// has unfolded them itself on its way to the eliminator. What showing a call does add is the body of a function of the block that the task has NOT unfolded. Compiled after the
-/// literature, a function over a `mutual` signature has its body in two definitions, its own and the numbered one that holds its sort's elimination: so there it adds both.
-#[test]
-fn a_shown_call_adds_no_read_of_what_the_task_has_looked_through() {
-    use std::collections::{BTreeMap, BTreeSet};
-    const TEXT: &str = "data Bool : Type 0 where
-  true false : Bool
-
-half : ℕ → ℕ → ℕ
-half b zero = zero
-half b (suc zero) = zero
-half b (suc (suc n)) = suc (half b n)
-
-hf : (n : ℕ) → half zero (suc (suc n)) ≡ zero
-unfolding half
-hf n = ?
-
-vlen2 : {A : Type 0} {n : ℕ} → Vec A n → ℕ
-vlen2 vnil = zero
-vlen2 (vcons x vnil) = suc zero
-vlen2 (vcons x (vcons y ys)) = suc (suc (vlen2 ys))
-
-vl2 : {n : ℕ} (x y : ℕ) (ys : Vec ℕ n) → vlen2 (vcons x (vcons y ys)) ≡ zero
-unfolding vlen2
-vl2 x y ys = ?
-
-mutual
-  even : ℕ → Bool
-  even zero = true
-  even (suc n) = odd n
-  odd : ℕ → Bool
-  odd zero = false
-  odd (suc n) = even n
-
-ev : (n : ℕ) → even (suc n) ≡ true
-unfolding even
-ev n = ?
-
-mutual
-  data Tree : Type 0 where
-    node : Forest → Tree
-  data Forest : Type 0 where
-    fnil : Forest
-    fcons : Tree → Forest → Forest
-
-mutual
-  size : Tree → ℕ
-  size (node f) = suc (sizes f)
-  sizes : Forest → ℕ
-  sizes fnil = zero
-  sizes (fcons t f) = plus (size t) (sizes f)
-
-sz : (f : Forest) → size (node f) ≡ zero
-unfolding size
-sz f = ?
-";
-    // for each group: the definitions whose bodies its record lists as read
-    let bodies = |shown: bool| -> BTreeMap<String, BTreeSet<String>> {
-        let dir = std::env::temp_dir().join(format!(
-            "antt-shown-calls-reads-{}-{shown}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        let (src, cache) = (format!("{PRE}{TEXT}"), dir.clone());
-        let c = antt_terms::with_large_stack(move |stack| {
-            crate::elab::read_again::BY_THE_RULE.set(true);
-            let options = CheckOptions {
-                allow_holes: true,
-                cache: Some(crate::session::Cache {
-                    dir: cache,
-                    threads: 0,
-                }),
-                ..CheckOptions::on(stack)
-            };
-            let modules = &mut MemoryModules(Default::default());
-            match shown {
-                true => check_with(&src, "lib.App", modules, options),
-                false => {
-                    let none = Fault {
-                        declaration: String::new(),
-                        at: FaultAt::NoCallShown,
-                    };
-                    check_with_fault(&src, "lib.App", modules, options, none)
-                }
-            }
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-        (c.group_records.iter())
-            .map(|g| {
-                let read = g
-                    .reads
-                    .iter()
-                    .filter(|r| r.kind == crate::incr::ReadKind::Body);
-                (g.name.clone(), read.map(|r| r.name.to_string()).collect())
-            })
-            .collect()
-    };
-    let (shown, none) = (bodies(true), bodies(false));
-    for (goal, adds) in [
-        ("hf", &[][..]),
-        ("vl2", &[]),
-        // (`odd` is told from `even` by unfolding it, which the goal alone asks)
-        ("ev", &["lib.App.odd.@unfolding"]),
-        ("sz", &["lib.App.size.@6", "lib.App.sizes.@unfolding"]),
-    ] {
-        let added: Vec<&str> = (shown[goal].difference(&none[goal]))
-            .map(String::as_str)
-            .collect();
-        assert_eq!(added, adds, "{goal}: {:?}", shown[goal]);
-        assert!(none[goal].is_subset(&shown[goal]), "{goal}");
-    }
-}
-
-/// A `mutual` block with an `unfolding` line: the definitions that hold its functions' bodies take a proof first, and so does each definition that antt numbers for the block. The
-/// call that a fired clause leaves is shown all the same: over a `mutual` signature, at one data type, and with a block's parameters.
-#[test]
-fn the_functions_of_a_block_that_unfolds_something_are_shown() {
-    let c = check(
-        "double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-mutual
-  data Tree : Type 0 where
-    node : Forest → Tree
-  data Forest : Type 0 where
-    fnil : Forest
-    fcons : Tree → Forest → Forest
-
-mutual
-  unfolding double
-  size : Tree → ℕ
-  size (node f) = double (suc (sizes f))
-  sizes : Forest → ℕ
-  sizes fnil = zero
-  sizes (fcons t f) = plus (size t) (sizes f)
-
-sz : (f : Forest) → size (node f) ≡ zero
-unfolding size double
-sz f = ?
-
-szs : (t : Tree) (f : Forest) → sizes (fcons t f) ≡ zero
-unfolding size
-szs t f = ?
-
-mod _ (B : Type 0) (b : B) where
-  mutual
-    unfolding double
-    pf : L B → ℕ → ℕ
-    pf nil k = double (suc k)
-    pf (cons x r) k = suc (pg r k)
-    pg : L B → ℕ → ℕ
-    pg nil k = k
-    pg (cons x r) k = pf r (double (suc zero))
-
-p : (x : ℕ) (r : L ℕ) → pf ℕ zero (cons x r) zero ≡ zero
-unfolding pf
-p x r = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name).remove(0).1;
-    for (name, call) in [
-        ("sz", "(sizes f)"),
-        ("szs", "(plus (size t) (sizes f))"),
-        ("p", "(suc (pg ℕ "),
-    ] {
-        let normal = normal(name);
-        assert!(normal.contains(call), "{name}: {normal}");
-        assert!(!normal.contains("elim "), "{name}: {normal}");
-    }
-}
-
-/// A user's OWN definition that calls a data type's `rec_below` with a λ for its step is a function by cases through a memo in all but who wrote it, and nothing tells it from what matches
-/// are compiled to after the literature. So it is shown as its call, and a goal says "computed" when a step of it has fired, whichever compiler of matches is on.
-/// A `rec_below` call that a text writes at the position itself stays.
-#[test]
-fn a_users_own_definition_by_a_memo_is_shown_as_its_call() {
-    let c = check(
-        "h0 : ℕ → ℕ → ℕ
-h0 x w = ℕ.rec_below {0} (λ _. ℕ) (λ y K. elim y as (λ y'. ℕ.Below {0} (λ _. ℕ) y' → ℕ) [ zero ↦ λ _. w | suc a ↦ λ K'. suc K'.0 ] K) x
-
-e1 : (P : ℕ → Type 0) (u w : ℕ) → P (h0 (suc u) w)
-unfolding h0
-e1 P u w = ?
-
-e2 : (P : ℕ → Type 0) (u w : ℕ) → P (h0 u w)
-unfolding h0
-e2 P u w = ?
-
-e3 : (P : ℕ → Type 0) (u : ℕ) → P (ℕ.rec_below {0} (λ _. ℕ) (λ y K. y) u)
-e3 P u = ?
-",
-    );
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone();
-    assert_eq!(goals(&c, "e1")[0].1, "P (suc (h0 u w))");
-    assert_eq!(computed("e1").as_deref(), Some("P (suc (h0 u w))"));
-    let stuck = &goals(&c, "e2")[0].1;
-    assert!(
-        stuck.contains("`h0 u w` computes no further: `h0` matches on `u`"),
-        "{stuck}"
-    );
-    assert_eq!(computed("e2"), None);
-    assert_eq!(
-        goals(&c, "e3")[0].0,
-        "P (ℕ.rec_below (λ x. ℕ) (λ y K. y) u)"
-    );
-    assert_eq!(goals(&c, "e3")[0].1, "P u");
-}
-
-/// A function whose body is a WRITTEN `elim q [ … ]`. Compiled after the literature that is an annotated λ, applied: `λ … q. the (Y → B) (λ x. elim … x) q`. Its stuck call is shown
-/// whichever compiler of matches made the term: at a plain data type, and at one with a path constructor.
-#[test]
-fn a_function_that_is_a_written_elim_is_shown() {
-    let c = check(
-        "pre : ℕ → ℕ → ℕ
-pre d n = elim n [
-  | zero ↦ d
-  | suc (m → _) ↦ m
-]
-
-w1 : (P : ℕ → Type 0) (d n : ℕ) → P (suc (pre d n))
-unfolding pre
-w1 P d n = ?
-
-data S¹ : Type 0 where
-  base : S¹
-  loop : base ≡ base
-
-fl : (b : ℕ) → b ≡ b → S¹ → ℕ
-fl b l s = elim s [
-  | base ↦ b
-  | loop i ↦ l i
-]
-
-w2 : (P : ℕ → Type 0) (b : ℕ) (l : b ≡ b) (s : S¹) → P (fl b l s)
-unfolding fl
-w2 P b l s = ?
-",
-    );
-    for (name, call) in [("w1", "pre d n"), ("w2", "fl b l s")] {
-        let (stated, normal) = goals(&c, name).remove(0);
-        assert!(stated.contains(call), "{name}: {stated}");
-        assert!(normal.contains(call), "{name}: {normal}");
-        assert!(!normal.contains("elim "), "{name}: {normal}");
-    }
-}
-
-/// A function that recurses on one argument and matches another inside the step: `λ y H b. elim b [ … H … ]`. The eliminator is not applied to the memo, which stands in its cases
-/// alone. Its stuck call stays a call, and the compiler's own `ℕ.rec_below …` is never what is shown.
-#[test]
-fn a_step_that_first_matches_on_another_argument_is_known() {
-    let c = check(
-        "data B2 : Type 0 where
-  tt2 : B2
-  ff2 : B2
-
-abbrev z2 : B2 → ℕ → ℕ
-z2 tt2 zero = zero
-z2 tt2 (suc n) = suc (z2 ff2 n)
-z2 ff2 zero = zero
-z2 ff2 (suc n) = z2 tt2 n
-
-za : (n : ℕ) → z2 tt2 n ≡ zero
-za n = ?
-
-zb : (c : B2) (n : ℕ) → z2 c n ≡ zero
-zb c n = ?
-",
-    );
-    for name in ["za", "zb"] {
-        let goal = &decl(&c, name).goals[0];
-        let (stated, normal) = goals(&c, name).remove(0);
-        for text in [Some(&stated), Some(&normal), goal.computed.as_ref()] {
-            let text = text.map_or("", |text| text.as_str());
-            assert!(!text.contains("rec_below"), "{name}: {text}");
-        }
-        assert!(stated.starts_with("z2 "), "{name}: {stated}");
-    }
-}
-
-/// A call that only the stuck eliminator's closure tells, of a function for whose body nothing is argued: the call is PROPOSED, and is shown because the evaluator finds that it computes to
-/// what is stuck. Whichever compiler of matches made the terms, the prints are these.
-#[test]
-fn a_call_that_the_closure_proposes_is_shown_where_the_evaluator_confirms_it() {
-    let c = check(
-        "data Step : Type 0 where
-  deref : ℕ → Step
-  field : ℕ → Step
-  variant : ℕ → Step
-
--- a nested match on a field that is not recursive: compiled after the literature, the inner eliminator is handed the outer one's hypothesis
-mod _ (σ E : ℕ) where
-  abbrev walk : ℕ → L Step → ℕ
-  walk sp nil = sp
-  walk sp (cons (deref τ) st) = plus σ (walk τ st)
-  walk sp (cons (field k) st) = walk (plus sp k) st
-  walk sp (cons (variant k) st) = walk sp st
-
-w1 : (P : ℕ → Type 0) (σ E sp : ℕ) (x : Step) (st : L Step) → P (walk σ E sp (cons x st))
-w1 P σ E sp x st = ?
-
-w2 : (P : ℕ → Type 0) (σ E sp k : ℕ) (x : Step) (st : L Step) → P (walk σ E sp (cons (field k) (cons x st)))
-w2 P σ E sp k x st = ?
-
--- two functions with the same clauses: each is shown by its own name
-abbrev hf : ℕ → ℕ
-hf zero = zero
-hf (suc zero) = zero
-hf (suc (suc n)) = suc (hf n)
-
-abbrev hf' : ℕ → ℕ
-hf' zero = zero
-hf' (suc zero) = zero
-hf' (suc (suc n)) = suc (hf' n)
-
-tw : (n : ℕ) → hf (suc (suc n)) ≡ hf' (suc (suc n))
-tw n = ?
-
--- a clause has fired, and the call that it left came out of the memo: no link of the chain is that call
-abbrev lx : ℕ → ℕ → ℕ
-lx zero zero = zero
-lx zero (suc zero) = zero
-lx zero (suc (suc m)) = suc (lx zero m)
-lx (suc zero) m = m
-lx (suc (suc n)) m = lx n (suc m)
-
-la : (n m : ℕ) → lx (suc (suc n)) m ≡ zero
-la n m = ?
-
-lb : (n m : ℕ) → lx n m ≡ zero
-lb n m = ?
-",
-    );
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone();
-    assert_eq!(computed("w1"), None, "{:?}", goals(&c, "w1"));
-    assert!(
-        !goals(&c, "w1")[0].1.contains("elim "),
-        "{:?}",
-        goals(&c, "w1")
-    );
-    assert_eq!(
-        computed("w2").as_deref(),
-        Some("P (walk σ E (plus sp k) (cons x st))")
-    );
-    assert_eq!(computed("tw").as_deref(), Some("suc (hf n) ≡ suc (hf' n)"));
-    assert_eq!(computed("la").as_deref(), Some("lx n (suc m) ≡ 0"));
-    assert_eq!(goals(&c, "la")[0].1, "Path ℕ (lx n (suc m)) 0");
-    // (nothing has fired: the call stays)
-    assert_eq!(computed("lb"), None);
-    assert_eq!(goals(&c, "lb")[0].1, "Path ℕ (lx n m) 0");
-}
-
-/// A proposal may be false, and then the eliminator stays as it is. Each of these bodies, written by hand or in part, drew a false call when the closure's lookup argued from the syntax of
-/// bodies that compute: what stands in the goal is no call of the function, though it is an eliminator from the function's body in the environment of a call. Beside each a control, of which
-/// the call is true and is shown. (A build for tests audits each call that is shown, and panics at a false one.)
-#[test]
-fn a_call_that_the_closure_proposes_is_not_shown_where_it_computes_to_something_else() {
-    let c = check(
-        "-- the case's hypothesis is applied to another memo than the function's own
-abbrev f2 : ℕ → ℕ
-f2 x = ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ y'. ℕ.Below {0} (λ _. ℕ) y' → ℕ) [ zero ↦ λ H'. zero | suc (k → h) ↦ λ H'. suc (h (ℕ.below {0} (λ _. ℕ) (λ m _. m) k)) ] H) x
-
-t2 : (n : ℕ) → f2 (suc n) ≡ zero
-t2 n = ?
-
-abbrev g2 : ℕ → ℕ
-g2 x = ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ y'. ℕ.Below {0} (λ _. ℕ) y' → ℕ) [ zero ↦ λ H'. zero | suc (k → h) ↦ λ H'. suc (h H'.1) ] H) x
-
-u2 : (n : ℕ) → g2 (suc n) ≡ zero
-u2 n = ?
-
--- a case names the function's own argument, for which the step's binder stands
-abbrev ff : ℕ → ℕ
-ff n = ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ _. ℕ) [ zero ↦ n | suc (k → h) ↦ suc h ]) n
-
-t3 : (k : ℕ) → ff (suc k) ≡ zero
-t3 k = ?
-
-abbrev fg : ℕ → ℕ
-fg n = ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ _. ℕ) [ zero ↦ zero | suc (k → h) ↦ suc h ]) n
-
-u3 : (k : ℕ) → fg (suc k) ≡ zero
-u3 k = ?
-
--- a `let` over a written `elim` holds what the call rebuilds
-abbrev fb : ℕ → ℕ
-fb zero = zero
-fb (suc j) = let y : ℕ = j in elim j as (λ _. ℕ) [ zero ↦ y | suc (i → g) ↦ suc g ]
-
-t4 : (k : ℕ) → fb (suc (suc k)) ≡ zero
-t4 k = ?
-
--- a step's binder stands for a hypothesis
-abbrev f5 : ℕ → ℕ
-f5 x = elim x as (λ _. ℕ) [ zero ↦ zero | suc (j → h) ↦ ℕ.rec_below {0} (λ _. ℕ) (λ z H. elim j as (λ _. ℕ) [ zero ↦ z | suc (i → g) ↦ suc g ]) h ]
-
-t5 : (k : ℕ) → f5 (suc (suc k)) ≡ zero
-t5 k = ?
-
--- beneath the λ of a `rec_below` that stays folded, the step's binder is a new variable
-abbrev vc : ℕ → ℕ → ℕ
-vc p q = elim q as (λ _. ℕ) [ zero ↦ zero | suc (a → b) ↦ ℕ.rec_below {0} (λ _. ℕ) (λ z H. elim a as (λ _. ℕ) [ zero ↦ zero | suc (c → d) ↦ p ]) p ]
-
-t6 : (P : ℕ → Type 0) (u w : ℕ) → P (vc (suc u) (suc w))
-t6 P u w = ?
-",
-    );
-    let forms = |name: &str| {
-        let goal = &decl(&c, name).goals[0];
-        let normal = goal.goal.as_ref().and_then(|shown| shown.normal.clone());
-        format!("{:?} {:?}", goal.computed, normal)
-    };
-    for (name, false_call) in [
-        ("t2", "f2 n"),
-        ("t3", "ff k"),
-        ("t4", "fb (suc k)"),
-        ("t5", "f5 (suc k)"),
-        ("t6", "vc z"),
-    ] {
-        assert!(!forms(name).contains(false_call), "{name}: {}", forms(name));
-    }
-    for name in ["t2", "t3", "t4", "t5"] {
-        assert!(forms(name).contains("elim "), "{name}: {}", forms(name));
-    }
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone();
-    assert_eq!(computed("u2").as_deref(), Some("suc (g2 n) ≡ 0"));
-    assert_eq!(computed("u3").as_deref(), Some("suc (fg k) ≡ 0"));
-}
-
-/// The evaluator is run on a proposed call, and a shown call is to be read back. So a call is proposed only if it is well typed: no argument stays behind, as it was at the first call, whose
-/// type mentions one that a hypothesis or a memo gives anew. Each of these texts drew an ill-typed call, which was shown or which stopped the evaluator ("eliminator of one declaration on a
-/// constructor of another"), when that was asked at the stuck eliminator alone and not at each eliminator on the way to it.
-#[test]
-fn no_call_is_proposed_that_is_ill_typed() {
-    let c = check(
-        "abbrev T : ℕ → Type 0
-T zero = ℕ
-T (suc n) = L ℕ
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev uze : (n : ℕ) → T n → ℕ
-uze zero x = dbl x
-uze (suc n) x = zero
-
--- the hypothesis comes back to the case for `zero` with the first call's `x : T 1`
-abbrev f1 : (n : ℕ) → T n → ℕ → ℕ
-f1 n x m = elim n as (λ _. ℕ) [ zero ↦ elim m as (λ _. ℕ) [ zero ↦ zero | suc (j → g) ↦ suc g ] | suc (k → h) ↦ h ]
-
-a1 : (m : ℕ) → f1 (suc zero) (cons zero nil) m ≡ zero
-a1 m = ?
-
--- and the call would compute with it
-abbrev f2 : (n : ℕ) → T n → ℕ → ℕ
-f2 n x m = let u : ℕ = uze n x in ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ _. ℕ) [ zero ↦ elim m as (λ _. ℕ) [ zero ↦ u | suc (j → g) ↦ suc g ] | suc (k → h) ↦ h ]) n
-
-a2 : (m : ℕ) → f2 (suc zero) (cons zero nil) m ≡ zero
-a2 m = ?
-
--- an index stays behind
-abbrev vs : (n : ℕ) → Vec ℕ n → ℕ
-vs n v = elim v as (λ n' x. ℕ) [ vnil ↦ zero | vcons {n = k} a (w → h) ↦ elim w as (λ n' x. ℕ) [ vnil ↦ h | vcons {n = j} b (u → g) ↦ h ] ]
-
-a3 : (n x y z : ℕ) (w : Vec ℕ n) → vs (suc (suc (suc n))) (vcons x (vcons y (vcons z w))) ≡ zero
-a3 n x y z w = ?
-
--- two entries of the environment that are out of step: `n` is handed on and given anew, `x : T n` is not
-abbrev f4 : (n : ℕ) → T n → ℕ → ℕ → ℕ
-f4 n x m p = (elim m as (λ _. ℕ → ℕ) [ zero ↦ λ n'. elim p as (λ _. ℕ) [ zero ↦ zero | suc (j → g) ↦ suc g ] | suc (i → h) ↦ λ n'. h (suc n') ]) n
-
-a4 : (x : ℕ) (p : ℕ) → f4 zero x (suc zero) p ≡ zero
-a4 x p = ?
-
--- the memo gives the step's binder anew, and the eliminator at hand is on another argument
-abbrev f5 : (n : ℕ) → T n → ℕ → ℕ
-f5 n x m = let u : ℕ = uze n x in ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ y'. ℕ.Below {0} (λ _. ℕ) y' → ℕ) [ zero ↦ λ H'. elim m as (λ _. ℕ) [ zero ↦ u | suc (j → g) ↦ suc g ] | suc k ↦ λ H'. H'.0 ] H) n
-
-a5 : (m : ℕ) → f5 (suc zero) (cons zero nil) m ≡ zero
-a5 m = ?
-
--- `x` is handed on, but the motive types it by the function's own `n`, which stays as it was
-abbrev f6 : (n : ℕ) → T n → ℕ → ℕ
-f6 n x m = let u : ℕ = uze n x in (elim n as (λ y. T n → ℕ) [ zero ↦ λ x'. elim m as (λ _. ℕ) [ zero ↦ u | suc (j → g) ↦ suc g ] | suc (k → h) ↦ λ x'. h x' ]) x
-
-a6 : (m : ℕ) → f6 (suc zero) (cons zero nil) m ≡ zero
-a6 m = ?
-
--- `n` is given anew at two places, and the hypothesis keeps the copy as it was
-abbrev f7 : (n : ℕ) → T n → ℕ → ℕ
-f7 n x m = let u : ℕ = uze n x in (elim n as (λ y. (n' : ℕ) → T n' → ℕ) [ zero ↦ λ n' x'. elim m as (λ _. ℕ) [ zero ↦ u | suc (j → g) ↦ suc g ] | suc (k → h) ↦ λ n' x'. h n' x' ]) n x
-
-a7 : (m : ℕ) → f7 (suc zero) (cons zero nil) m ≡ zero
-a7 m = ?
-
--- a control: no type mentions an argument
-abbrev g : ℕ → L ℕ → ℕ → ℕ
-g zero x m = m
-g (suc zero) x zero = zero
-g (suc zero) x (suc m) = m
-g (suc (suc n)) x m = g n x m
-
-b1 : (P : ℕ → Type 0) (x : L ℕ) (m : ℕ) → P (g (suc zero) x m)
-b1 P x m = ?
-",
-    );
-    for (name, ill_typed) in [
-        ("a1", "f1 0 (cons"),
-        ("a2", "f2 0 (cons"),
-        ("a3", "vs (suc (suc (suc n))) (vcons {n = n}"),
-        ("a4", "f4 1 x"),
-        ("a5", "f5 0 (cons"),
-        ("a6", "f6 0 (cons"),
-        ("a7", "f7 0 (cons"),
-    ] {
-        let goal = &decl(&c, name).goals[0];
-        let normal = goal.goal.as_ref().and_then(|shown| shown.normal.clone());
-        let forms = format!("{:?} {:?} {:?}", goal.computed, normal, goal.normal_note);
-        assert!(!forms.contains(ill_typed), "{name}: {forms}");
-        assert!(!forms.contains("internal error"), "{name}: {forms}");
-        assert_eq!(decl(&c, name).status, Status::HasHoles, "{name}");
-    }
-    assert!(
-        !format!("{:?}", goals(&c, "b1")).contains("elim "),
-        "{:?}",
-        goals(&c, "b1")
-    );
-}
-
-/// At an indexed family a match that is compiled after the literature applies its eliminator to the index once more, and to a `Prim.refl` for each index equation:
-/// `vlen.@elim n xs n Prim.refl`. Such an application is the call only if it has the index in the place of the copy and `Prim.refl` in the place of the proof. Here the function's eliminator is written
-/// by hand, as the new compiler makes it, at other arguments. (Each goal also holds a call that fires, so that its task has unfolded the function.)
-#[test]
-fn an_eliminator_at_an_indexed_family_is_the_call_only_at_the_index_again_and_at_refl() {
-    let len = "(elim xs as (λ y x'. (n' : ℕ) → Prim.Id ℕ y n' → ℕ) [ vnil ↦ λ n' q. elim q as (λ n'' q'. ℕ) [ Prim.refl ↦ zero ] | vcons {n = n'} x' (xs' → hxs) ↦ λ n'' q. elim q as (λ n3 q'. ℕ) [ Prim.refl ↦ suc (hxs n' Prim.refl) ] ])";
-    let sum = "(elim xs as (λ y x'. (n' : ℕ) → Prim.Id ℕ y n' → ℕ → ℕ) [ vnil ↦ λ n' q a'. (elim q as (λ n'' q'. ℕ → ℕ) [ Prim.refl ↦ λ a''. a'' ]) a' | vcons {n = n'} x' (xs' → hxs) ↦ λ n'' q a'. (elim q as (λ n3 q'. ℕ → ℕ) [ Prim.refl ↦ λ a''. hxs n' Prim.refl (plus x' a'') ]) a' ])";
-    let c = check(&format!(
-        "abbrev vlen : {{n : ℕ}} → Vec ℕ n → ℕ
-vlen vnil = zero
-vlen (vcons x xs) = suc (vlen xs)
-
-abbrev vsum : {{n : ℕ}} → Vec ℕ n → ℕ → ℕ
-vsum vnil a = a
-vsum (vcons x xs) a = vsum xs (plus x a)
-
-p1 : (P : ℕ → Type 0) {{n : ℕ}} (x : ℕ) (xs : Vec ℕ n) → P (vlen (vcons x xs))
-p1 P x xs = ?
-
-p2 : (P : ℕ → Type 0) {{n : ℕ}} (x a : ℕ) (xs : Vec ℕ n) → P (vsum (vcons x xs) a)
-p2 P x a xs = ?
-
--- at the index and at Prim.refl: the call
-c0 : {{n : ℕ}} (xs : Vec ℕ n) → {len} n Prim.refl ≡ vlen (vcons zero xs)
-c0 {{n}} xs = ?
-
--- what only computes to Prim.refl: the call, once it has computed
-c1 : {{n : ℕ}} (xs : Vec ℕ n) → {len} n (let z : Prim.Id ℕ n n = Prim.refl in z) ≡ vlen (vcons zero xs)
-c1 {{n}} xs = ?
-
--- another variable in the place of the index's copy
-g1 : {{n : ℕ}} (xs : Vec ℕ n) (m : ℕ) (p : Prim.Id ℕ n m) → {len} m p ≡ vlen (vcons zero xs)
-g1 {{n}} xs m p = ?
-
--- the copy, and a variable in the place of Prim.refl
-g2 : {{n : ℕ}} (xs : Vec ℕ n) (q : Prim.Id ℕ n n) → {len} n q ≡ vlen (vcons zero xs)
-g2 {{n}} xs q = ?
-
--- the copy and a later argument change places
-g3 : {{n : ℕ}} (xs : Vec ℕ n) (a : ℕ) (p : Prim.Id ℕ n a) → {sum} a p n ≡ vsum (vcons zero xs) a
-g3 {{n}} xs a p = ?
-"
-    ));
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone().unwrap_or_default();
-    assert_eq!(computed("p1"), "P (suc (vlen xs))");
-    assert_eq!(computed("p2"), "P (vsum xs (plus x a))");
-    assert_eq!(computed("c0"), "vlen xs ≡ suc (vlen xs)");
-    assert_eq!(computed("c1"), "vlen xs ≡ suc (vlen xs)");
-    for name in ["g1", "g2", "g3"] {
-        let normal = &goals(&c, name)[0].1;
-        for form in [&computed(name), normal] {
-            let left = form.split(" [ ").next().unwrap_or_default();
-            assert!(left.contains("(elim xs as "), "{name}: {form}");
-        }
-    }
-}
-
-/// Checks that the stated, computed and normal forms of each declaration's first goal are admitted when pasted back at its hole, which must end its clause. A form that holds an unsolved `?N`
-/// is skipped.
-fn every_form_reads_back(text: &str, c: &Checked) {
-    for d in c.decls.iter().filter(|d| !d.goals.is_empty()) {
-        let shown = d.goals[0].goal.as_ref().expect("a type");
-        let forms = [
-            Some(&shown.glued),
-            d.goals[0].computed.as_ref(),
-            shown.normal.as_ref(),
-        ];
-        let clause = (text.lines())
-            .find(|l| l.starts_with(&format!("{} ", d.name)) && l.ends_with('?'))
-            .expect("the clause");
-        for form in forms.into_iter().flatten().filter(|f| !f.contains('?')) {
-            let probe = format!("(let hh : {form} = ? in hh)");
-            let pasted = check(&text.replace(clause, &clause.replace('?', &probe)));
-            let d = decl(&pasted, &d.name);
-            assert!(d.errors.is_empty(), "{form}: {}", refusal(d));
-        }
-    }
-}
-
-/// A call that is stuck at a split beneath the first, at an indexed family or with an argument whose type mentions what is matched, is read off the eliminator's closure: its arguments are
-/// found to have their declared types, and the evaluator confirms it.
-#[test]
-fn a_call_that_is_stuck_at_an_inner_split_is_typed_by_its_values_and_shown() {
-    const TEXT: &str = "data Ty : Type 0 where
-  nat bool : Ty
-
-data Ex : Ty → Type 0 where
-  tru : Ex bool
-  zer : Ex nat
-  cond : {t : Ty} → Ex bool → Ex t → Ex t → Ex t
-  isz : Ex nat → Ex bool
-
--- stuck at the inner pattern; nothing there mentions `x`
-abbrev second : {n : ℕ} → Vec ℕ (suc (suc n)) → ℕ
-second (vcons x (vcons y r)) = y
-
-ga : (P : ℕ → Type 0) (n x : ℕ) (v : Vec ℕ (suc n)) → P (second (vcons x v))
-ga P n x v = ?
-
--- the recursive call that a clause has left fires on its first argument and waits on its second
-abbrev dot : {n : ℕ} → Vec ℕ n → Vec ℕ n → ℕ
-dot vnil vnil = zero
-dot (vcons x v) (vcons y w) = suc (dot v w)
-
-gb : (P : ℕ → Type 0) (n x : ℕ) (v : Vec ℕ n) (w : Vec ℕ (suc n)) → P (dot (vcons x (vcons x v)) (vcons x w))
-gb P n x v w = ?
-
--- the index is no variable
-abbrev hd : {n : ℕ} → Vec ℕ (suc n) → ℕ
-hd (vcons x v) = x
-
-abbrev hd2 : {n : ℕ} → Vec ℕ (suc (suc n)) → ℕ
-hd2 (vcons x v) = suc (hd v)
-
-gc : (P : ℕ → Type 0) (n x : ℕ) (v : Vec ℕ (suc n)) → P (hd2 (vcons x v))
-gc P n x v = ?
-
--- by a hypothesis that is handed on
-abbrev opt : {t : Ty} → Ex t → Ex t
-opt tru = tru
-opt zer = zer
-opt (isz a) = isz (opt a)
-opt (cond tru a b) = opt a
-opt (cond (isz c) a b) = cond (opt (isz c)) (opt a) (opt b)
-opt (cond (cond c d e) a b) = cond (opt (cond c d e)) (opt a) (opt b)
-
-gd : (t : Ty) (P : Ex t → Type 0) (c d e : Ex bool) (a b : Ex t) → P (opt (cond (cond c d e) a b))
-gd t P c d e a b = ?
-
--- through the memo
-abbrev opm : {t : Ty} → Ex t → Ex t
-opm tru = tru
-opm zer = zer
-opm (isz a) = isz (opm a)
-opm (cond tru a b) = opm a
-opm (cond (isz c) a b) = cond (isz (opm c)) (opm a) (opm b)
-opm (cond (cond c d e) a b) = cond (opm (cond c d e)) (opm a) (opm b)
-
-ge : (t : Ty) (P : Ex t → Type 0) (c d e : Ex bool) (a b : Ex t) → P (opm (cond (cond c d e) a b))
-ge t P c d e a b = ?
-
--- an argument whose type hangs on the index is handed from split to split
-abbrev zip3 : {n : ℕ} → Vec ℕ n → Vec ℕ n → Vec ℕ n → ℕ
-zip3 vnil vnil vnil = zero
-zip3 (vcons x u) (vcons y v) (vcons z w) = suc (zip3 u v w)
-
-gf : (P : ℕ → Type 0) (n x : ℕ) (u : Vec ℕ n) (v w : Vec ℕ (suc n)) → P (zip3 (vcons x (vcons x u)) (vcons x v) (vcons x w))
-gf P n x u v w = ?
-
--- at a plain type, with an argument whose type mentions what is matched
-NE : L ℕ → Type 0
-NE nil = L ℕ
-NE (cons a l) = ℕ
-
-ne : (a : ℕ) (l : L ℕ) → NE (cons a l)
-unfolding NE
-ne a l = a
-
-abbrev lst : (l : L ℕ) → NE l → ℕ
-lst nil h = zero
-lst (cons a nil) h = a
-lst (cons a (cons b l)) h = lst (cons b l) (ne b l)
-
-gg : (P : ℕ → Type 0) (a b : ℕ) (l : L ℕ) (h : NE (cons a (cons b l))) → P (lst (cons a (cons b l)) h)
-gg P a b l h = ?
-
--- an `elim` that a clause's right-hand side writes stays: the clause has fired
-abbrev pick : {n : ℕ} → Vec ℕ n → ℕ
-pick vnil = zero
-pick (vcons x v) = elim x [ zero ↦ pick v | suc k ↦ k ]
-
-gh : (P : ℕ → Type 0) (n x : ℕ) (v : Vec ℕ n) → P (pick (vcons x v))
-gh P n x v = ?
-";
-    let c = check(TEXT);
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone();
-    assert_eq!(computed("ga"), None);
-    for (name, shown) in [
-        ("gb", "P (suc (dot (vcons x v) w))"),
-        ("gc", "P (suc (hd v))"),
-        ("gd", "P (cond (opt (cond c d e)) (opt a) (opt b))"),
-        ("ge", "P (cond (opm (cond c d e)) (opm a) (opm b))"),
-        ("gf", "P (suc (zip3 (vcons x u) v w))"),
-        ("gg", "P (lst (cons b l) (ne b l))"),
+        // constructors
         (
-            "gh",
-            "P (elim x as (λ x'. ℕ) [ zero ↦ pick v | suc k ↦ k ])",
-        ),
-    ] {
-        assert_eq!(computed(name).as_deref(), Some(shown), "{name}");
-    }
-    every_form_reads_back(TEXT, &c);
-}
-
-/// In a type as stated no closure is at hand. The match on terms knows an eliminator inside a case, and a component of a memo at a constructor, if the term tells the whole call.
-#[test]
-fn an_inner_split_and_a_memos_component_are_shown_as_calls_in_a_stated_type() {
-    const TEXT: &str = "abbrev two : ℕ → ℕ → ℕ
-two zero m = m
-two (suc n) zero = n
-two (suc n) (suc m) = suc (two n m)
-
-ga : (n m : ℕ) → two (suc (suc n)) (suc m) ≡ suc zero
-ga n m = ap suc ?
-
-abbrev init : L ℕ → L ℕ
-init nil = nil
-init (cons a nil) = nil
-init (cons a (cons b l)) = cons a (init (cons b l))
-
-gb : (a b : ℕ) (l : L ℕ) → init (cons a (cons b l)) ≡ cons a nil
-gb a b l = ap (cons a) ?
-
-NE : L ℕ → Type 0
-NE nil = L ℕ
-NE (cons a l) = ℕ
-
-ne : (a : ℕ) (l : L ℕ) → NE (cons a l)
-unfolding NE
-ne a l = a
-
-abbrev lst : (l : L ℕ) → NE l → ℕ
-lst nil h = zero
-lst (cons a nil) h = a
-lst (cons a (cons b l)) h = suc (lst (cons b l) (ne b l))
-
-gc : (a b : ℕ) (l : L ℕ) (h : NE (cons a (cons b l))) → lst (cons a (cons b l)) h ≡ suc zero
-gc a b l h = ap suc ?
-
-abbrev hd : {n : ℕ} → Vec ℕ (suc n) → ℕ
-hd (vcons x v) = x
-
-abbrev sm : (n : ℕ) → Vec ℕ n → ℕ
-sm zero v = zero
-sm (suc n) (vcons x v) = suc (sm n v)
-
-gd : (n x : ℕ) (v : Vec ℕ (suc n)) → sm (suc (suc n)) (vcons x v) ≡ suc zero
-gd n x v = ap suc ?
-
-abbrev half : ℕ → ℕ
-half zero = zero
-half (suc zero) = zero
-half (suc (suc n)) = suc (half n)
-
-ge : (n : ℕ) → half (suc (suc n)) ≡ suc zero
-ge n = ap suc ?
-
-gf : (n : ℕ) → half (suc (suc (suc n))) ≡ suc zero
-gf n = ap suc ?
-
-abbrev evens : {n : ℕ} → Vec ℕ n → ℕ
-evens vnil = zero
-evens (vcons x vnil) = x
-evens (vcons x (vcons y r)) = suc (evens r)
-
-gg : (n x y : ℕ) (r : Vec ℕ n) → evens (vcons x (vcons y r)) ≡ suc zero
-gg n x y r = ap suc ?
-
-abbrev mutual
-  pa : ℕ → ℕ
-  pa zero = zero
-  pa (suc zero) = zero
-  pa (suc (suc n)) = suc (pb n)
-  pb : ℕ → ℕ
-  pb zero = suc zero
-  pb (suc n) = pa n
-
-gh : (n : ℕ) → pa (suc (suc n)) ≡ suc zero
-gh n = ap suc ?
-
--- two constructors come to one eliminator: the term tells neither
-data S : Type 0 where
-  sl sr : ℕ → S
-  up : S → S
-
-abbrev both : S → ℕ → ℕ
-both (sl n) zero = n
-both (sl n) (suc m) = m
-both (sr n) zero = n
-both (sr n) (suc m) = m
-both (up s) m = suc (both s m)
-
-gi : (n m : ℕ) → both (up (sr n)) m ≡ suc zero
-gi n m = ap suc ?
-
--- nothing in the eliminator tells the field
-abbrev skip : S → ℕ → ℕ
-skip (sl n) zero = zero
-skip (sl n) (suc m) = m
-skip (sr n) m = n
-skip (up s) m = suc (skip s m)
-
-gj : (n m : ℕ) → skip (up (sl n)) m ≡ suc zero
-gj n m = ap suc ?
-";
-    let c = check(TEXT);
-    for (name, shown) in [
-        ("ga", "two (suc n) m ≡ 0"),
-        ("gb", "init (cons b l) ≡ nil"),
-        ("gc", "lst (cons b l) (ne b l) ≡ 0"),
-        ("gd", "sm (suc n) v ≡ 0"),
-        ("ge", "half n ≡ 0"),
-        ("gf", "half (suc n) ≡ 0"),
-        ("gg", "evens r ≡ 0"),
-        ("gh", "pb n ≡ 0"),
-        ("gi", "both (sr n) m ≡ 0"),
-        ("gj", "skip (sl n) m ≡ 0"),
-    ] {
-        assert_eq!(goals(&c, name)[0].0, shown, "{name}");
-        assert_eq!(decl(&c, name).goals[0].computed, None, "{name}");
-    }
-    every_form_reads_back(TEXT, &c);
-}
-
-/// A type that holds itself through a family of rows, as `Mu` does, is matched by `pattern abbrev`s. A memo's component at such a pattern's call, or at any name for a constructor, is the
-/// recursive call, and the function's own eliminator, whose cases open records, is its call.
-#[test]
-fn a_function_over_patterns_of_a_family_is_shown_as_its_call() {
-    let each = |line: &dyn Fn(usize) -> String| (0..8).map(line).collect::<String>();
-    let text = format!(
-        "data Part : Type 0 where\n  whole : Part\n  several : ℕ → Part
-
-data Tag : Type 0 where\n  tn : Tag\n{}
-abbrev Shape : Tag → Type 0\nShape tn = Unit {{0}}\n{}
-abbrev kids : Tag → ℕ\nkids tn = zero\n{}
-data Tree : Part → Type 0 where
-  sup : (a : (t : Tag) × Shape t) → Tree (several (kids a.0)) → Tree whole
-  none : Tree (several zero)
-  more : {{n : ℕ}} → Tree whole → Tree (several n) → Tree (several (suc n))
-
-pattern abbrev Nil : Tree whole\nNil = sup (tn, tt) none
-
-{}abbrev All : Tree whole → Type 0\nAll Nil = Unit {{0}}\n{}
-three : {{A B C : Type 0}} → A → B → C → A × B × C\nthree a b c = (a, b, c)
-
-one : (x : ℕ) (l r : Tree whole) → All l → All (C3 x l r)\none x l r h = three refl h ?
-
-wide : (x : ℕ) (l r : Tree whole) → All (C0 x l r) → All (C1 x l r) → All (C2 x l r) → All (C3 x l r)\nwide x = ?
-
-abbrev odds : L ℕ → ℕ\nodds nil = zero\nodds (cons a nil) = a\nodds (cons a (cons b l)) = suc (odds l)
-
-abbrev put : ℕ → L ℕ → L ℕ\nput a l = cons a l
-
-two : (a b : ℕ) (l : L ℕ) → odds (put a (put b l)) ≡ suc zero\ntwo a b l = ap suc ?
-
-data B : Type 0 where\n  tip : B\n  node : B → B → B
-
-abbrev dag : B → B\ndag a0 = {}node a40 a40
-
-abbrev left : B → ℕ\nleft tip = zero\nleft (node tip b) = zero\nleft (node (node a c) b) = suc (left a)
-
-shared : (x : B) → left (dag x) ≡ suc zero\nshared x = (ap suc ?)
-
-deep : (x y : ℕ) (l r s : Tree whole) → All l → All (C0 x l (C7 y r s))\ndeep x y l r s h = (refl, h, (refl, h, ?))
-
-wrong : (x : ℕ) (l r : Tree whole) → All l → All (C3 x l r)\nwrong x l r h = (refl, h, tt)
-",
-        each(&|k| format!("  t{k} : Tag\n")),
-        each(&|k| format!("Shape t{k} = ℕ × Unit {{0}}\n")),
-        each(&|k| format!("kids t{k} = suc (suc zero)\n")),
-        each(&|k| format!(
-            "pattern abbrev C{k} : ℕ → Tree whole → Tree whole → Tree whole\nC{k} x l r = sup (t{k}, (x, tt)) (more l (more r none))\n\n"
-        )),
-        each(&|k| format!("All (C{k} x l r) = (x ≡ x) × All l × All r\n")),
-        (0..40)
-            .map(|k| format!("let a{} : B = node a{k} a{k} in ", k + 1))
-            .collect::<String>(),
-    );
-    let c = check(&text);
-    let stated = |name: &str| -> Vec<String> { goals(&c, name).into_iter().map(|g| g.0).collect() };
-    assert_eq!(stated("one"), ["All r"]);
-    // (beneath two patterns the stated type is no call: it is told computed, and cut short under the goal)
-    let said = refusal(decl(&c, "deep"));
-    assert!(
-        said.contains("expected type `All r`, but this has type `All l`"),
-        "{said}"
-    );
-    let shown = crate::report::goal_text(&decl(&c, "deep").goals[0]);
-    assert!(shown.contains("⊢ All s") && shown.len() < 700, "{shown}");
-    // (eight such calls: their eliminators are not read)
-    let computed = decl(&c, "wide").goals[0]
-        .computed
-        .clone()
-        .expect("computed");
-    assert_eq!(computed.matches("All l × All r").count(), 4, "{computed}");
-    assert_eq!(stated("two"), ["odds l ≡ 0"]);
-    let said = refusal(decl(&c, "wrong"));
-    assert!(said.contains("`All r`") && !said.contains("elim"), "{said}");
-    // (what a name's `let`s share is not written out as a tree)
-    assert!(stated("shared")[0].contains("(dag x)"));
-    let but_that = text.split("shared :").next().expect("a text");
-    every_form_reads_back(but_that, &check(but_that));
-}
-
-/// Where a hypothesis has come back, what the closure holds can make a call of the right value that is ill typed. It is not shown. Nor is a call taken from a term that only has the shape of an
-/// eliminator or a memo.
-#[test]
-fn a_call_whose_values_do_not_have_the_declared_types_is_not_shown() {
-    const TEXT: &str = "abbrev T : ℕ → Type 0
-T zero = ℕ
-T (suc n) = L ℕ
-
--- the motive forgets the index, so the hypothesis comes back to a shorter vector with the first call's `n`
-abbrev k1 : (n : ℕ) → Vec ℕ n → ℕ → ℕ
-k1 n v m = elim v as (λ n' x. ℕ) [ vnil ↦ zero | vcons {n = k} a (w → h) ↦ elim w as (λ n' x. ℕ) [ vnil ↦ elim m as (λ _. ℕ) [ zero ↦ a | suc j ↦ j ] | vcons {n = j} b u ↦ suc h ] ]
-
-ga : (P : ℕ → Type 0) (x y m : ℕ) → P (k1 (suc (suc zero)) (vcons x (vcons y vnil)) m)
-ga P x y m = ?
-
--- the same call at the vector that the split is about: well typed, and it stays
-gb : (P : ℕ → Type 0) (y m : ℕ) → P (k1 (suc zero) (vcons y vnil) m)
-gb P y m = ?
-
--- what is eliminated has another index than the call would give it
-abbrev k2 : (n : ℕ) → Vec ℕ n → ℕ
-k2 n v = elim v as (λ n' x. ℕ) [ vnil ↦ n | vcons {n = k} a (w → h) ↦ suc h ]
-
-gc : (P : ℕ → Type 0) (n x : ℕ) (w : Vec ℕ n) → P (k2 (suc n) (vcons x w))
-gc P n x w = ?
-
--- a variable stays behind, of a type that mentions what the hypothesis gives anew
-abbrev k3 : (n : ℕ) → T n → ℕ → ℕ
-k3 n x m = elim n as (λ _. ℕ) [ zero ↦ elim m as (λ _. ℕ) [ zero ↦ zero | suc j ↦ j ] | suc (k → h) ↦ suc h ]
-
-gd : (P : ℕ → Type 0) (x : L ℕ) (m : ℕ) → P (k3 (suc zero) x m)
-gd P x m = ?
-
--- a field stays behind, whose type hangs on a parameter that mentions what is given anew
-abbrev k4 : (n : ℕ) → L (T n) → ℕ → ℕ
-k4 n l m = elim l as (λ _. ℕ) [ nil ↦ zero | cons a r ↦ elim n as (λ _. ℕ) [ zero ↦ elim m as (λ _. ℕ) [ zero ↦ zero | suc j ↦ j ] | suc (k → h) ↦ suc h ] ]
-
-ge : (P : ℕ → Type 0) (x : L ℕ) (m : ℕ) → P (k4 (suc zero) (cons x nil) m)
-ge P x m = ?
-
--- a function stays behind, whose type cannot be read off its value
-abbrev k5 : (n : ℕ) → (T n → ℕ) → ℕ → ℕ
-k5 n f m = elim n as (λ _. ℕ) [ zero ↦ elim m as (λ _. ℕ) [ zero ↦ zero | suc j ↦ j ] | suc (k → h) ↦ suc h ]
-
-gf : (P : ℕ → Type 0) (m : ℕ) → P (k5 (suc zero) (λ l. zero) m)
-gf P m = ?
-
--- what an inner eliminator eliminates, and its field, have types that speak of the first call's `n`, and the call would compute with it
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev uze : (n : ℕ) → T n → ℕ
-uze zero x = dbl x
-uze (suc n) x = zero
-
-abbrev k6 : (n : ℕ) → L (T n) → ℕ → ℕ
-k6 n l m = elim n as (λ _. ℕ) [ zero ↦ elim l as (λ _. ℕ) [ nil ↦ zero | cons a r ↦ elim m as (λ _. ℕ) [ zero ↦ uze n a | suc j ↦ j ] ] | suc (p → h) ↦ suc h ]
-
-gh : (P : ℕ → Type 0) (m : ℕ) → P (k6 (suc zero) (cons nil nil) m)
-gh P m = ?
-
--- so has what it hands on
-abbrev k7 : (n : ℕ) → T n → ℕ → ℕ → ℕ
-k7 n x m p = elim n as (λ _. ℕ) [ zero ↦ (elim m as (λ _. T n → ℕ) [ zero ↦ λ z. elim p as (λ _. ℕ) [ zero ↦ uze n x | suc j ↦ j ] | suc j ↦ λ z. zero ]) x | suc (k → h) ↦ suc h ]
-
-gi : (P : ℕ → Type 0) (p : ℕ) → P (k7 (suc zero) nil zero p)
-gi P p = ?
-
--- a term of the shape of an inner eliminator that no call has left: nothing in it ties the type of `k` and `x` to `n`
-abbrev k8 : (n : ℕ) (g : ℕ → ℕ) (k : T n → ℕ) (x : T n) (m : ℕ) → ℕ
-k8 n g k x zero = zero
-k8 n g k x (suc zero) = k x
-k8 n g k x (suc (suc i)) = g n
-
-gj : (P : ℕ → ℕ → Type 0) (K : L ℕ → ℕ) (c : L ℕ) (G : ℕ → ℕ) (t y : ℕ) (w : T t → ℕ) (v : T t) → P (elim y as (λ _. ℕ) [ zero ↦ K c | suc i ↦ G t ]) (k8 t G w v (suc zero))
-gj P K c G t y w v = ?
-
--- nor where `k x` is what the pattern computes to
-abbrev k9 : (n : ℕ) → (T n → ℕ) → T n → ℕ → ℕ
-k9 n k x m = elim m as (λ _. ℕ) [ zero ↦ zero | suc i ↦ elim i as (λ _. ℕ) [ zero ↦ (elim m as (λ _. T n → ℕ) [ zero ↦ k | suc j ↦ k ]) x | suc j ↦ dbl n ] ]
-
-gk : (P : ℕ → ℕ → Type 0) (K : L ℕ → ℕ) (c : L ℕ) (t y : ℕ) (w : T t → ℕ) (v : T t) → P (elim y as (λ _. ℕ) [ zero ↦ K c | suc j ↦ dbl t ]) (k9 t w v (suc zero))
-gk P K c t y w v = ?
-
-abbrev k10 : (n : ℕ) → (T n → ℕ) → T n → ℕ → ℕ
-k10 n k x zero = zero
-k10 n k x (suc zero) = (Prim.J ℕ zero (λ _ _. T n → ℕ) k zero Prim.refl) x
-k10 n k x (suc (suc i)) = dbl n
-
-gl : (P : ℕ → ℕ → Type 0) (K : L ℕ → ℕ) (c : L ℕ) (t y : ℕ) (w : T t → ℕ) (v : T t) → P (elim y as (λ _. ℕ) [ zero ↦ K c | suc j ↦ dbl t ]) (k10 t w v (suc zero))
-gl P K c t y w v = ?
-
--- a memo of another step, written by hand
-abbrev half : ℕ → ℕ
-half zero = zero
-half (suc zero) = zero
-half (suc (suc n)) = suc (half n)
-
-gg : (n : ℕ) → (ℕ.below {0} (λ _. ℕ) (λ y H. y) (suc (suc n))).1.0 ≡ half (suc (suc n))
-gg n = ?
-";
-    let c = check(TEXT);
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone();
-    for (name, ill_typed) in [
-        ("ga", "k1 2 (vcons {n = 0}"),
-        ("gc", "k2 (suc n) w"),
-        ("gd", "k3 0 x"),
-        ("ge", "k4 0 (cons"),
-        ("gf", "k5 0 "),
-        ("gh", "k6 0 (cons"),
-        ("gi", "k7 0 nil"),
-        ("gj", "k8 t G K c"),
-        ("gk", "k9 t K c"),
-        ("gl", "k10 t K c"),
-    ] {
-        let forms = format!("{:?} {}", computed(name), goals(&c, name)[0].1);
-        assert!(!forms.contains(ill_typed), "{name}: {forms}");
-        assert_eq!(decl(&c, name).status, Status::HasHoles, "{name}: {forms}");
-    }
-    assert_eq!(computed("gb"), None);
-    let stated = &goals(&c, "gg")[0].0;
-    assert!(stated.starts_with("(ℕ.below "), "{stated}");
-    every_form_reads_back(TEXT, &c);
-}
-
-/// A call's argument can be far longer than the eliminator, which need not hold it. Then the eliminator is shown, and the rest of the goal with it.
-#[test]
-fn a_call_whose_arguments_take_too_long_to_read_is_not_shown() {
-    let c = check(
-        "abbrev vr : (n : ℕ) → Vec ℕ n
-vr zero = vnil
-vr (suc n) = vcons zero (vr n)
-
-abbrev dot : {n : ℕ} → Vec ℕ n → Vec ℕ n → ℕ
-dot vnil vnil = zero
-dot (vcons x v) (vcons y w) = suc (dot v w)
-
-a : (x : ℕ) (w : Vec ℕ 150) → dot (vcons x (vr 150)) (vcons x w) ≡ x
-a x w = ?
-",
-    );
-    let computed = decl(&c, "a").goals[0].computed.clone().expect("a form");
-    assert!(!computed.contains("not reached"), "{computed}");
-    assert!(computed.contains("(elim "), "{computed}");
-}
-
-/// What the two tests below share: functions whose body is a written `elim`. With no motive it is compiled to `let x : ℕ = q in elim … x`, so the eliminator stands beneath a `let`.
-const BENEATH_A_LET: &str = "record R : Type 0 where
-  fst : ℕ
-  snd : ℕ
-
-abbrev pick : ℕ → ℕ → ℕ
-pick c q = elim q [ zero ↦ c | suc (k → h) ↦ suc h ]
-
-abbrev two : ℕ → ℕ → R
-two c q = elim q [ zero ↦ record { fst = c ; snd = c } | suc (k → h) ↦ h ]
-
--- a `let` of the author's before it
-abbrev ul : ℕ → ℕ → ℕ
-ul c q = let z : ℕ = q in elim z [ zero ↦ c | suc (k → h) ↦ suc h ]
-
--- a `let` that a case mentions, before an `elim` with a motive
-abbrev um : ℕ → ℕ → ℕ
-um c q = let y : ℕ = suc c in elim q as (λ _. ℕ) [ zero ↦ y | suc (k → h) ↦ suc h ]
-
--- a `let` of another argument than the one that is eliminated
-abbrev lc : ℕ → ℕ → ℕ
-lc c q = let z : ℕ = c in elim q [ zero ↦ z | suc (k → h) ↦ suc h ]
-
--- a case mentions what is eliminated
-abbrev mz : ℕ → ℕ
-mz q = let z : ℕ = q in elim z as (λ _. ℕ) [ zero ↦ z | suc (k → h) ↦ suc h ]
-
--- what is eliminated is no argument of the function
-abbrev nv : (ℕ → ℕ) → ℕ → ℕ
-nv g q = elim (g q) [ zero ↦ q | suc (k → h) ↦ suc h ]
-
--- they come to `pick`'s eliminator, through `pick`
-abbrev wr : ℕ → ℕ → ℕ
-wr c q = let z : ℕ = q in pick c z
-
-abbrev wd : ℕ → ℕ
-wd q = pick q q
-
-F : ℕ → ℕ
-F n = ?
-
-";
-
-/// A function whose body is a written `elim q [ … ]` is shown as its call where no written call is left to keep: after a clause has fired, where the call is short of its last argument, and
-/// where a component is taken of a call that is stuck on no variable. Each print, stated against what it was printed for, is admitted.
-#[test]
-fn a_written_elim_beneath_the_let_of_what_it_eliminates_is_shown_as_its_call() {
-    let c = check(&format!(
-        "{BENEATH_A_LET}p1 : (P : ℕ → Type 0) (c q : ℕ) → P (pick c (suc q))
-p1 P c q = ?
-
-p2 : (P : (ℕ → ℕ) → Type 0) (c : ℕ) → P (pick c)
-p2 P c = ?
-
-p3 : (P : ℕ → Type 0) (c n : ℕ) → P (two c (suc (F n))).fst
-p3 P c n = ?
-
-p4 : (P : ℕ → Type 0) (c q : ℕ) → P (ul c (suc q))
-p4 P c q = ?
-
-p5 : (P : ℕ → Type 0) (c q : ℕ) → P (um c (suc q))
-p5 P c q = ?
-
-p6 : (P : ℕ → Type 0) (c q : ℕ) → P (pick c q)
-p6 P c q = ?
-
-p7 : (P : ℕ → Type 0) (c q : ℕ) → P (lc c (suc q))
-p7 P c q = ?
-
-t1 : (c q : ℕ) → pick c (suc q) ≡ suc (pick c q)
-t1 c q = refl
-
-t2 : (c : ℕ) → pick c ≡ (λ q. pick c q)
-t2 c = refl
-
-t3 : (c n : ℕ) → (two c (suc (F n))).fst ≡ (two c (F n)).fst
-t3 c n = refl
-
-t4 : (c q : ℕ) → ul c (suc q) ≡ suc (ul c q)
-t4 c q = refl
-
-t5 : (c q : ℕ) → um c (suc q) ≡ suc (um c q)
-t5 c q = refl
-
-t7 : (c q : ℕ) → lc c (suc q) ≡ suc (lc c q)
-t7 c q = refl
-"
-    ));
-    let computed = |name: &str| decl(&c, name).goals[0].computed.clone().unwrap_or_default();
-    assert_eq!(computed("p1"), "P (suc (pick c q))");
-    assert_eq!(goals(&c, "p2")[0].1, "P (λ q. pick c q)");
-    assert_eq!(computed("p3"), "P (two c (F n)).fst");
-    assert_eq!(computed("p4"), "P (suc (ul c q))");
-    assert_eq!(computed("p5"), "P (suc (um c q))");
-    assert_eq!(computed("p7"), "P (suc (lc c q))");
-    assert_eq!(
-        goals(&c, "p6")[0].1,
-        "the normal form reads as the type does: `pick c q` computes no further: `pick` matches on `q`"
-    );
-    for name in ["t1", "t2", "t3", "t4", "t5", "t7"] {
-        let d = decl(&c, name);
-        assert_eq!(d.status, Status::Admitted, "{name}: {}", refusal(d));
-    }
-}
-
-/// Near misses of the test above are not shown as the call that they miss. After `mz (suc q)` has fired, the eliminator that is left holds `suc q` in a case, where `mz q` would hold `q`. `nv` eliminates `g q`, which
-/// is no argument of it. An eliminator that is written by hand with another case than `pick`'s is no call of `pick`. `wr` and `wd` come to an eliminator only through `pick`, a definition of
-/// the author's that is not looked through: what they leave is shown as a call of `pick`, which it is.
-#[test]
-fn a_near_miss_of_a_written_elim_beneath_a_let_is_not_shown_as_that_call() {
-    let c = check(&format!(
-        "{BENEATH_A_LET}n1 : (P : ℕ → Type 0) (q : ℕ) → P (mz (suc q))
-n1 P q = ?
-
-n2 : (P : (ℕ → ℕ) → Type 0) (g : ℕ → ℕ) → P (nv g)
-n2 P g = ?
-
-n3 : (c q : ℕ) → elim q as (λ _. ℕ) [ zero ↦ c | suc (k → h) ↦ h ] ≡ pick c (suc q)
-n3 c q = ?
-
-n4 : (P : ℕ → Type 0) (c q : ℕ) → P (wr c (suc q))
-n4 P c q = ?
-
-n5 : (P : ℕ → Type 0) (q : ℕ) → P (wd (suc q))
-n5 P q = ?
-
--- the call that `n1` must not show
-t6 : (q : ℕ) → mz (suc q) ≡ suc (mz q)
-t6 q = refl
-
-t8 : (c q : ℕ) → wr c (suc q) ≡ suc (pick c q)
-t8 c q = refl
-
-t9 : (q : ℕ) → wd (suc q) ≡ suc (pick (suc q) q)
-t9 q = refl
-"
-    ));
-    for (name, shown, call) in [
-        ("n1", "P (suc (elim q as (λ x. ℕ) [ zero ↦ suc q | ", "mz q"),
-        (
-            "n2",
-            "P (λ q. elim (g q) as (λ x. ℕ) [ zero ↦ q | ",
-            "nv g q",
-        ),
-        (
-            "n3",
-            "(elim q as (λ x. ℕ) [ zero ↦ c | suc (k → h) ↦ h ])",
-            "pick c q ≡",
-        ),
-        ("n4", "P (suc (pick c q))", "wr c q"),
-        ("n5", "P (suc (pick (suc q) q))", "wd q"),
-    ] {
-        let goal = &decl(&c, name).goals[0];
-        let normal = goal.goal.as_ref().and_then(|shown| shown.normal.clone());
-        let forms = format!("{:?} {:?}", goal.computed, normal);
-        assert!(forms.contains(shown), "{name}: {forms}");
-        assert!(!forms.contains(call), "{name}: {forms}");
-    }
-    assert_eq!(decl(&c, "t6").status, Status::Rejected);
-    for name in ["t8", "t9"] {
-        let d = decl(&c, name);
-        assert_eq!(d.status, Status::Admitted, "{name}: {}", refusal(d));
-    }
-}
-
-/// A function by clauses binds its eliminator at its root, `let f2.@elim = elim … in λ x v. f2.@elim x v`, so its cases stand in the value of a `let`. `f2` splits its first argument there, and in the
-/// case for `lf` it goes two constructors down on the second, through `ℕ.rec_below`. That call is the function's own elimination under way, and is never what is shown: the goal computes on.
-/// `gl` is its author's own: a `let` whose variable heads what follows, and whose value hands a λ to `ℕ.rec_below`. That λ is read where the variable stands, so it is seen that a clause has fired.
-/// `wh` is a near miss: there a λ stands beneath the `let`, which is no binder of the function for the recognizer. It has no shape, and is shown as before.
-#[test]
-fn a_step_in_a_case_of_the_eliminator_that_the_root_binds_is_known() {
-    let c = check(
-        "data Tr : Type 0 where
-  lf : Tr
-  nd : Tr → Tr → Tr
-
-f2 : Tr → ℕ → ℕ
-f2 lf zero = suc zero
-f2 lf (suc zero) = zero
-f2 lf (suc (suc v)) = f2 lf v
-f2 (nd a b) v = f2 a (suc v)
-
-abbrev gl : ℕ → ℕ
-gl x = let g : ℕ → ℕ = ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ _. ℕ) [ zero ↦ zero | suc k ↦ k ]) in g x
-
-abbrev wh : ℕ → ℕ → ℕ
-wh c = let g : ℕ → ℕ = ℕ.rec_below {0} (λ _. ℕ) (λ y H. elim y as (λ _. ℕ) [ zero ↦ c | suc k ↦ k ]) in λ q. g q
-
-g1 : (P : ℕ → Type 0) → P (f2 lf zero)
-unfolding f2
-g1 P = ?
-
-g2 : (P : ℕ → Type 0) → P (f2 lf (suc zero))
-unfolding f2
-g2 P = ?
-
-g3 : (P : ℕ → Type 0) (n : ℕ) → P (f2 lf (suc (suc n)))
-unfolding f2
-g3 P n = ?
-
-g4 : (P : ℕ → Type 0) (c q : ℕ) → P (wh c q)
-g4 P c q = ?
-
-g5 : (P : ℕ → Type 0) (n : ℕ) → P (gl (suc n))
-g5 P n = ?
-
-t1 : f2 lf zero ≡ suc zero
-unfolding f2
-t1 = refl
-
-t3 : (n : ℕ) → f2 lf (suc (suc n)) ≡ f2 lf n
-unfolding f2
-t3 n = refl
-",
-    );
-    for (name, stated, computed) in [
-        ("g1", "P (f2 lf 0)", "P 1"),
-        ("g2", "P (f2 lf 1)", "P 0"),
-        ("g3", "P (f2 lf (suc (suc n)))", "P (f2 lf n)"),
-        ("g5", "P (gl (suc n))", "P n"),
-    ] {
-        let goal = &decl(&c, name).goals[0];
-        assert_eq!(goals(&c, name)[0].0, stated, "{name}");
-        assert_eq!(goal.computed.as_deref(), Some(computed), "{name}");
-    }
-    assert_eq!(
-        goals(&c, "g4")[0].1,
-        "P (elim q as (λ x. ℕ) [ zero ↦ c | suc k ↦ k ])"
-    );
-    for name in ["t1", "t3"] {
-        let d = decl(&c, name);
-        assert_eq!(d.status, Status::Admitted, "{name}: {}", refusal(d));
-    }
-}
-
-/// The read-back keeps a call of its own for a stuck value only where it is told that the display will not show the value's eliminators as calls.
-/// Of a projection that is no component of the function's own, `(gv v).1`, it was told so at once. But the display, which is told no call for the whole either, goes on beneath the
-/// projection and names `gv v`. Now the answer goes on too. (On the no, the last call on the way was kept: at an indexed family that is the `Prim.J` of the function's own step,
-/// `(Prim.J ℕ n (λ n' q. ℕ × ℕ) (gv v) n Prim.refl).1`.)
-///
-/// And an argument that the match finds beneath binders of the eliminator, which it does not mention, is handed to the copier as a term of the place, so that it tells what an argument tells: `map f xs`,
-/// not `map {A = A} {B = B} f xs`. It is still the match's call, so it is said what the function matches on. The λs that the match makes for `f x` in the function's text go again where they only
-/// apply a definition: `map entry xs`.
-#[test]
-fn a_call_beneath_a_projection_and_an_argument_from_beneath_binders_are_shown() {
-    let c = check(
-        "abbrev gv : {n : ℕ} → Vec ℕ n → ℕ × ℕ
-gv vnil = (zero, zero)
-gv (vcons x vnil) = (x, zero)
-gv (vcons x (vcons y v)) = gv v
-
-abbrev uv : {n : ℕ} → Vec ℕ n → ℕ
-uv vnil = zero
-uv (vcons x v) = (gv v).1
-
-v1 : {n : ℕ} (x : ℕ) (v : Vec ℕ n) → uv (vcons x v) ≡ zero
-v1 x v = ?
-
-pv1 : {n : ℕ} (x : ℕ) (v : Vec ℕ n) → uv (vcons x v) ≡ (gv v).1
-pv1 x v = refl
-
-abbrev g2 : ℕ → (ℕ × ℕ) × ℕ
-g2 zero = ((zero, zero), zero)
-g2 (suc n) = ((n, n), n)
-
-v2 : (P : ℕ → Type 0) (n : ℕ) → P (g2 n).0.1
-v2 P n = ?
-
-abbrev g3 : ℕ → (ℕ → ℕ) × ℕ
-g3 zero = (λ k. k, zero)
-g3 (suc n) = (λ k. n, n)
-
-v3 : (P : ℕ → Type 0) (n k : ℕ) → P ((g3 n).0 k)
-v3 P n k = ?
-
--- a near miss: what stands beneath the projection is no function's eliminator
-abbrev w4 : ℕ → ℕ
-w4 n = (elim n as (λ _. ℕ × ℕ) [ zero ↦ (zero, suc zero) | suc (k → h) ↦ (k, k) ]).1
-
-v4 : (P : ℕ → Type 0) (n : ℕ) → P (suc (w4 n))
-v4 P n = ?
-
-map : {A B : Type 0} → (A → B) → L A → L B
-map f nil = nil
-map f (cons x xs) = cons (f x) (map f xs)
-
-m : {A B : Type 0} (f : A → B) (x : A) (xs : L A) → map f (cons x xs) ≡ nil
-unfolding map
-m f x xs = ?
-
-pm : {A B : Type 0} (f : A → B) (x : A) (xs : L A) → map f (cons x xs) ≡ cons (f x) (map f xs)
-unfolding map
-pm f x xs = refl
-
-e3 : {A B : Type 0} (f : A → B) (xs : L A) → map f xs ≡ nil
-unfolding map
-e3 f xs = ?
-
-entry : ℕ → ℕ × ℕ
-entry n = (n, n)
-
-e5 : (x : ℕ) (xs : L ℕ) → map entry (cons x xs) ≡ nil
-unfolding map
-e5 x xs = ?
-
-pe5 : (x : ℕ) (xs : L ℕ) → map entry (cons x xs) ≡ cons (entry x) (map entry xs)
-unfolding map
-pe5 x xs = refl
-
--- a λ that does more than apply a definition stays, made of what stands in the case
-e6 : (k x : ℕ) (xs : L ℕ) → map (λ y. plus y k) (cons x xs) ≡ nil
-unfolding map
-e6 k x xs = ?
-
-vl : {A B : Type 0} {n : ℕ} → (A → B) → Vec A n → ℕ
-vl f vnil = zero
-vl f (vcons x xs) = vl f xs
-
-e2 : {A B : Type 0} {n : ℕ} (f : A → B) (x : A) (xs : Vec A n) → vl f (vcons x xs) ≡ zero
-unfolding vl
-e2 f x xs = ?
-",
-    );
-    let normal = |name: &str| goals(&c, name)[0].1.clone();
-    assert_eq!(normal("v1"), "Path ℕ (gv v).1 0");
-    // (it is the match that tells these now, so it is said what the function matches on)
-    for (name, call, function) in [("v2", "g2 n", "g2"), ("v3", "g3 n", "g3")] {
-        let note = format!(
-            "the normal form reads as the type does: `{call}` computes no further: `{function}` matches on `n`"
-        );
-        assert_eq!(normal(name), note);
-    }
-    assert!(normal("v4").contains("(elim n as "), "{}", normal("v4"));
-    assert_eq!(normal("m"), "Path (L B) (cons (f x) (map f xs)) nil");
-    assert_eq!(normal("e3"), "Path (L B) (map f xs) nil");
-    assert_eq!(
-        decl(&c, "e3").goals[0].normal_note.as_deref(),
-        Some("`map f xs` computes no further: `map` matches on `xs`")
-    );
-    assert_eq!(normal("e2"), "Path ℕ (vl f xs) 0");
-    assert!(normal("e5").contains("(map entry xs)"), "{}", normal("e5"));
-    assert!(
-        normal("e6").contains("(λ x'. plus x' k) xs)"),
-        "{}",
-        normal("e6")
-    );
-    for name in ["pv1", "pm", "pe5"] {
-        let d = decl(&c, name);
-        assert_eq!(d.status, Status::Admitted, "{name}: {}", refusal(d));
-    }
-}
-
-/// A record that the match has opened is written by what the text may name: a component by its label, whatever another record hides under that label, and a record with a private field by its
-/// name, where the place has its type. Each goal is pasted at its hole.
-#[test]
-fn an_opened_record_is_shown_by_what_the_text_may_name() {
-    const LOW: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n
-pub record R : Type 0 where\n  pub a : ℕ\n  pub b : ℕ\n\npub record S : Type 0 where\n  pub a : ℕ\n  b : ℕ\n
-pub data E : ℕ → Type 0 where\n  ez : E zero\n\npub data D : ℕ → Type 0 where\n  d : (n : ℕ) → D n\n
-pub data Same : ℕ → ℕ → Type 0 where\n  same : (n : ℕ) → Same n n\n
-abbrev pub F : ℕ → Type 0\nF zero = R\nF (suc n) = S\n\nabbrev pub as_r : S → R\nas_r s = record { a = s.a; b = s.b }\n
-abbrev pub Fam : S → Type 0\nFam s = elim s.a as (λ _. Type 0) [ zero ↦ ℕ → ℕ | suc k ↦ ℕ ]\n";
-    let check = |text: String| {
-        antt_terms::with_large_stack(move |stack| {
-            let low = [("lib.Low".to_string(), LOW.to_string())];
-            let options = CheckOptions {
-                allow_holes: true,
-                ..CheckOptions::on(stack)
-            };
-            let src = format!(
-                "from lib.Low use ℕ, zero, suc, R, S, E, ez, D, Same, same, F, as_r, Fam\n\n{text}"
-            );
-            let modules = &mut MemoryModules(low.into_iter().collect());
-            check_with(&src, "lib.App", modules, options)
-        })
-    };
-    for (signature, left, shown, context) in [
-        (
-            "(p : F zero) (q : F (suc zero)) → E p.a → E q.a → D p.b",
-            "p q ez ez",
-            "D p.b",
-            "p ≔ record {a = 0; b = p.b} : F 0  (computed: R)\nq : F 1  (computed: S)",
-        ),
-        (
-            "(P : S → Type 0) (q : S) → E q.a → P q → P q",
-            "P q ez x",
-            "P q",
-            "P : S → Type 0\nq : S\nx : P q",
-        ),
-        (
-            "(P : S × ℕ → Type 0) (q : S × ℕ) → E q.0.a → P q",
-            "P q ez",
-            "P (q.0, q.1)",
-            "P : S × ℕ → Type 0\nq : S × ℕ",
-        ),
-        (
-            "(P : S → R → Type 0) (q : S) → E q.a → P q (as_r q)",
-            "P q ez",
-            "P q (as_r q)",
-            "P : S → R → Type 0\nq : S",
-        ),
-        // (a part of another record stands in it)
-        (
-            "(P : F (suc zero) → Type 0) (p : F zero) (q : F (suc zero)) → E p.b → Same p.a q.a → P q",
-            "P p q ez (same _)",
-            "P q",
-            "P : F 1 → Type 0  (computed: S → Type 0)\np ≔ record {a = q.a; b = 0} : F 0  (computed: R)\nq : F 1  (computed: S)",
-        ),
-        // (the private field is solved too)
-        (
-            "(P : S → Type 0) (n : ℕ) (q : S) → E q.a → Same n (as_r q).b → P q",
-            "P n q ez (same _)",
-            "P q",
-            "P : S → Type 0\nn : ℕ\nq : S",
-        ),
-    ] {
-        let text = |hole: &str| format!("f : {signature}\nf {left} = {hole}\n");
-        let c = check(text("?"));
-        assert_eq!(goals(&c, "f")[0].0, shown);
-        assert_eq!(decl(&c, "f").goals[0].context_text(), context);
-        let pasted = check(text(&format!("let h : {shown} = ? in h")));
-        assert!(decl(&pasted, "f").errors.is_empty(), "{shown}");
-    }
-    // a normal form goes by the value, and does not take a record of another type for the name
-    let normal = |ty: &str| {
-        let text = format!("f : (P : R → Type 0) (q : S) → E q.a → {ty}\nf P q ez = ?\n");
-        goals(&check(text), "f").remove(0).1
-    };
-    assert_eq!(normal("Fam q"), "ℕ → ℕ");
-    assert_eq!(
-        normal("P (as_r q)"),
-        "P record {a = 0; b = q.‹private lib.Low.S.b›}"
-    );
-}
-
-/// What a goal shows at a leaf can be written there: a component of a variable that the match opened is its projection, and a hypothesis at arguments that
-/// no call writes is the call at those. Each row: the function with `#` for a type at the hole's place, the type, what the goal shows, and its context. What is shown, pasted there, converts with the type.
-#[test]
-fn a_goal_at_a_leaf_is_read_when_pasted() {
-    const OVER: &str = "data D : ℕ → Type 0 where\n  d : (n : ℕ) → D n\n\ndata E : ℕ → Type 0 where\n  ez : E zero\n\nrecord R : Type 0 where\n  fst : ℕ\n  snd : ℕ\n\nrecord Pr (A B : Type 0) : Type 0 where\n  l : A\n  r : B\n\ndata W : Type 0 where\n  wz : W\n  lim : (ℕ → W) → W\n\ndata A : ℕ → Type 0 where\n  acc : (x : ℕ) → ((y : ℕ) → D y → A y) → A x\n\n";
-    let under = |call: &str| format!("let r : (ℕ → ℕ) → ℕ = λ k. {call} in let z : # = ? in zero");
-    for (text, ty, shown, context) in [
-        (
-            "f : (p : ℕ × ℕ) → E p.0 → D p.1 → ℕ\nf p ez x = let z : # = ? in zero\n"
-                .to_string(),
-            "D p.1",
-            "D p.1",
-            &["p ≔ (0, p.1) : ℕ × ℕ", "x : D p.1"][..],
-        ),
-        // (the record type is what a call computes to)
-        (
-            "abbrev T : ℕ → Type 0\nT zero = R\nT (suc n) = ℕ\n\nf : (p : T zero) → E p.fst → ℕ\nf p ez = let z : # = ? in zero\n"
-                .to_string(),
-            "D p.snd",
-            "D p.snd",
-            &["p ≔ record {fst = 0; snd = p.snd} : T 0  (computed: R)"],
-        ),
-        // (the named hypothesis of a field that is a function)
-        (
-            "data T : Type 0 where\n  hub : (ℕ → T) → T\n\nf : T → ℕ\nf = elim [ hub (g → h) ↦ let z : # = ? in zero ]\n"
-                .to_string(),
-            "D (h zero)",
-            "D (h 0)",
-            &["g : ℕ → T", "h : ℕ → ℕ"],
-        ),
-        // (a variable is listed above the line that names it)
-        (
-            "data B : ℕ → Type 0 where\n  b : (x : ℕ) → D x → B x\n\nf : (x : ℕ) → B x → ℕ\nf _ (b x h) = let z : # = ? in zero\n"
-                .to_string(),
-            "D x",
-            "D x",
-            &["x : ℕ", "h : D x"],
-        ),
-        (
-            "f : (p : ℕ × R) → E p.1.fst → ℕ\nf p ez = let z : # = ? in zero\n".to_string(),
-            "D (plus p.0 p.1.snd)",
-            "D (plus p.0 p.1.snd)",
-            &["p ≔ (p.0, record {fst = 0; snd = p.1.snd}) : ℕ × R"],
-        ),
-        (
-            format!(
-                "f : (n m : ℕ) → ℕ\nf zero m = zero\nf (suc n) m = {}\n",
-                under("f n (k m)")
+            "data U : Type 0 where\n  ua : U\n  ub : U\n  ab : ua ≡ ub\n  ba : ub ≡ ua\n\nt : (Q : U → Type 0) → Q ua → Q ua\nt Q x = simp (ab, ba) x",
+            "simp (ab, ba) x",
+            of(
+                json!({ "form": "undo-one-another", "entries": [entry("ab", admitted("ab"), Value::Null), entry("ba", admitted("ba"), Value::Null)] }),
             ),
-            "D (r suc)",
-            "D (f n (suc m))",
-            &["n : ℕ", "m : ℕ", "r ≔ λ k. f n (k m) : (ℕ → ℕ) → ℕ"],
         ),
-        (
-            format!(
-                "f : (m n : ℕ) → ℕ\nf m zero = zero\nf m (suc n) = {}\n",
-                under("f (k m) n")
-            ),
-            "D (r suc)",
-            "D (f (suc m) n)",
-            &["n : ℕ", "m : ℕ", "r ≔ λ k. f (k m) n : (ℕ → ℕ) → ℕ"],
-        ),
-        (
-            format!(
-                "f : (n a b : ℕ) → ℕ\nf zero a b = zero\nf (suc n) a b = {}\n",
-                under("f n (k a) (k a)")
-            ),
-            "D (r suc)",
-            "D (f n (suc a) (suc a))",
-            &[
-                "n : ℕ",
-                "a : ℕ",
-                "b : ℕ",
-                "r ≔ λ k. f n (k a) (k a) : (ℕ → ℕ) → ℕ",
-            ],
-        ),
-        (
-            format!(
-                "f : (n m : ℕ) → ℕ\nf zero m = zero\nf (suc zero) m = zero\nf (suc (suc n)) m = {}\n",
-                under("f n (k m)")
-            ),
-            "D (r suc)",
-            "D (f n (suc m))",
-            &["n : ℕ", "m : ℕ", "r ≔ λ k. f n (k m) : (ℕ → ℕ) → ℕ"],
-        ),
-        (
-            "f : (p : Pr R ℕ) → E p.l.fst → ℕ\nf p ez = let z : # = ? in zero\n".to_string(),
-            "D p.l.snd",
-            "D p.l.snd",
-            &["p ≔ record {l = record {fst = 0; snd = p.l.snd}; r = p.r} : Pr R ℕ"],
-        ),
-        // (an argument that is a defined name, with the value of another argument)
-        (
-            "f : (n m : ℕ) → ℕ\nf zero m = zero\nf (suc n) m = let r : (ℕ → ℕ) → ℕ = λ k. f n (k m) in let y : ℕ = n in let s : ℕ = f n y in let z : # = ? in zero\n".to_string(),
-            "D (r suc)",
-            "D (f n (suc m))",
-            &["n : ℕ", "m : ℕ", "r ≔ λ k. f n (k m) : (ℕ → ℕ) → ℕ", "y ≔ n : ℕ", "s ≔ f n y : ℕ"],
-        ),
-        (
-            format!(
-                "f : W → ℕ → ℕ\nf wz m = zero\nf (lim g) m = {}\n",
-                under("f (g (k m)) (k zero)")
-            ),
-            "D (r suc)",
-            "D (f (g (suc m)) 1)",
-            &["g : ℕ → W", "m : ℕ", "r ≔ λ k. f (g (k m)) (k 0) : (ℕ → ℕ) → ℕ"],
-        ),
-        (
-            format!(
-                "mutual\n  f : W → ℕ\n  f wz = zero\n  f (lim g) = {}\n  e : W → ℕ\n  e wz = zero\n  e (lim g) = f (g zero)\n",
-                under("e (g (k zero))")
-            ),
-            "D (r suc)",
-            "D (e (g 1))",
-            &["g : ℕ → W", "r ≔ λ k. e (g (k 0)) : (ℕ → ℕ) → ℕ"],
-        ),
-        // (an argument that is solved by a field with no name gives the field its name)
-        (
-            format!(
-                "f : (x : ℕ) → A x → ℕ\nf x (acc _ h) = {}\n",
-                under("f (k x) (h (k x) (d (k x)))")
-            ),
-            "D (plus x (r suc))",
-            "D (plus x (f (suc x) (h (suc x) (d (suc x)))))",
-            &[
-                "h : (y : ℕ) → D y → A y",
-                "x : ℕ",
-                "r ≔ λ k. f (k x) (h (k x) (d (k x))) : (ℕ → ℕ) → ℕ",
-            ],
-        ),
-    ] {
-        let goal = |ty: &str| {
-            let c = check(&format!("{OVER}{}", text.replace('#', ty)));
-            let g = &decl(&c, "f").goals[0];
-            let lines = crate::report::context_lines(g);
-            (
-                g.goal_text(),
-                lines
-                    .iter()
-                    .map(|l| l.trim().to_string())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        let (found, lines) = goal(ty);
-        assert_eq!(
-            (&*found, lines),
-            (shown, context.iter().map(|l| l.to_string()).collect()),
-            "{text}"
-        );
-        // (a value of the shown type is one of the type that the text states)
-        let stated = format!("{shown} → {ty} = λ w. w");
-        let c = check(&format!("{OVER}{}", text.replace("# = ?", &stated)));
-        assert_eq!(decl(&c, "f").status, Status::Admitted, "{text}");
-    }
-}
-
-/// In a goal, the name that covers a case, or its projection, is written for the case's constructor wherever the place has the name's type. What is computed goes by the constructor, and shows
-/// the name again if that leaves no field to show. Each goal in the table is pasted back. A refusal lists no context, and shows the constructor.
-#[test]
-fn a_name_that_covers_a_case_is_written_for_its_constructor() {
-    const OVER: &str = "data S (A B : Type 0) : Type 0 where\n  l : A → S A B\n  r : S A B\n\ndata O {ℓ} (A : Type ℓ) : Type ℓ where\n  no : O A\n  so : A → O A\n\ndata B : ℕ → Type 0 where\n  b : (x : ℕ) → B x\n  c : (x : ℕ) → ℕ → B x\n\nabbrev to : S ℕ ℕ → S ℕ (O ℕ)\nto (l x) = l x\nto r = r\n\nabbrev dbl : ℕ → ℕ\ndbl zero = zero\ndbl (suc n) = suc (suc (dbl n))\n\nabbrev is_l : {A B : Type 0} → S A B → ℕ\nis_l (l x) = suc zero\nis_l r = zero\n\nabbrev Res : Type 0 → Type 0\nRes A = S (A → A) (ℕ × ℕ)\n\ng : Res ℕ → ℕ\ng s = zero\n\ndata C : Type 0 where\n  base : C\n  loop : (i : 𝕀) → C [ i = 0 ↦ base | i = 1 ↦ base ]\n\nboth : {A : Type 0} {a : A} → Id A a a → Id A a a → ℕ\nboth x y = zero\n\n";
-    for (text, stated, computed, context) in [
-        (
-            "f : (n : ℕ) → Vec ℕ n → Id ℕ (dbl n) n\nf zero v = Prim.refl\nf n v = ?\n",
-            "Id ℕ (dbl n) n",
-            "Id ℕ (suc (suc (dbl x'))) (suc x')",
-            &["x' : ℕ  (not in scope)", "n ≔ suc x' : ℕ", "v : Vec ℕ n"][..],
-        ),
-        (
-            "f : (o : O (O ℕ)) → Id (O (O ℕ)) o o\nf = elim [ no ↦ Prim.refl | so no ↦ Prim.refl | p ↦ ? ]\n",
-            "Id (O (O ℕ)) p p",
-            "",
-            &["x' : ℕ  (not in scope)", "p ≔ so (so x') : O (O ℕ)"],
-        ),
-        (
-            "f : (s : S ℕ ℕ) → Id (S ℕ (O ℕ)) (to s) r\nf r = Prim.refl\nf s = ?\n",
-            "Id (S ℕ (O ℕ)) (to s) r",
-            "Id (S ℕ (O ℕ)) (l x) r",
-            &["x : ℕ  (not in scope)", "s ≔ l x : S ℕ ℕ"],
-        ),
-        (
-            "f : (s : S (ℕ → ℕ) (ℕ × ℕ)) → (n : ℕ) → Id ℕ (is_l s) (g s)\nf r = ?\nf s = ?\n",
-            "ℕ → Id ℕ (is_l s) (g s)",
-            "ℕ → Id ℕ 1 (g s)",
-            &["x : ℕ → ℕ  (not in scope)", "s ≔ l x : S (ℕ → ℕ) (ℕ × ℕ)"],
-        ),
-        (
-            "f : (p : ℕ × ℕ) → (w : B p.1) → Id (B p.1) w w\nf (zero , k) (b _) = Prim.refl\nf (suc n , k) w = Prim.refl\nf p w = ?\n",
-            "Id (B p.1) w w",
-            "",
-            &[
-                "x5 : ℕ  (not in scope)",
-                "p ≔ (0, p.1) : ℕ × ℕ",
-                "w ≔ c p.1 x5 : B p.1",
-            ],
-        ),
-        (
-            "f : (p : ℕ × S ℕ ℕ × ℕ) → Id ℕ (is_l p.1) p.2 → Id ℕ (dbl p.0) p.2\nf (zero , s , k) h = ?\nf (suc n , r , k) h = ?\nf p h = ?\n",
-            "Id ℕ (dbl p.0) p.2",
-            "Id ℕ (suc (suc (dbl n))) p.2",
-            &[
-                "n : ℕ  (not in scope)",
-                "x5 : ℕ  (not in scope)",
-                "p ≔ (suc n, l x5, p.2) : ℕ × S ℕ ℕ × ℕ",
-                "h : Id ℕ (is_l p.1) p.2  (computed: Id ℕ 1 p.2)",
-            ],
-        ),
-        (
-            "f : (x : C) → Id C x x\nf base = Prim.refl\nf y = ?\n",
-            "Id C y y",
-            "",
-            &[
-                "i : 𝕀  (not in scope)",
-                "y ≔ loop i : C",
-                "boundary i = 0 ↦ Prim.refl | i = 1 ↦ Prim.refl",
-            ],
-        ),
-        (
-            "f : (s : S ℕ ℕ) → Id (S ℕ ℕ) s s → ℕ\nf r h = zero\nf s h = both ? h\n",
-            "Id (S ℕ ℕ) s s",
-            "",
-            &[
-                "x' : ℕ  (not in scope)",
-                "s ≔ l x' : S ℕ ℕ",
-                "h : Id (S ℕ ℕ) s s",
-            ],
-        ),
-        (
-            "f : (s t : S ℕ ℕ) → Id (S ℕ ℕ) s t → Id ℕ (is_l s) (suc zero)\nf r t e = ?\nf s t Prim.refl = ?\n",
-            "Id ℕ (is_l s) 1",
-            "Id ℕ 1 1",
-            &[
-                "x' : ℕ  (not in scope)",
-                "s ≔ l x' : S ℕ ℕ",
-                "t ≔ s : S ℕ ℕ",
-            ],
-        ),
-    ] {
-        let c = check(&format!("{OVER}{text}"));
-        let last = goals(&c, "f").pop();
-        assert_eq!(last, Some((stated.into(), computed.into())), "{text}");
-        let lines = crate::report::context_lines(decl(&c, "f").goals.last().expect("a goal"));
-        assert_eq!(lines.iter().map(|l| l.trim()).collect::<Vec<_>>(), context);
-        let (before, after) = text.rsplit_once('?').expect("a hole");
-        let pasted = format!("{OVER}{before}(let it : {stated} = ? in it){after}");
-        assert_eq!(refusal(decl(&check(&pasted), "f")), "", "{pasted}");
-    }
-    let c = check(&format!(
-        "{OVER}f : S ℕ ℕ → ℕ\nf r = zero\nf s = let k : Id (S ℕ (O ℕ)) (elim s as (λ t. S ℕ (O ℕ)) [ l y ↦ l y | r ↦ r ]) (to s) = ? in zero\n"
-    ));
-    assert_eq!(goals(&c, "f")[0].0, "Id (S ℕ (O ℕ)) (l x') (to s)");
-    let c = check(&format!(
-        "{OVER}abbrev Tower : ℕ → Type 0\nTower zero = ℕ\nTower (suc n) = Tower n × Tower n\n\nf : S ℕ ℕ → ℕ\nf r = zero\nf s = let k : Id (S ℕ (Tower 22)) (elim s as (λ t. S ℕ (Tower 22)) [ l y ↦ l y | r ↦ r ]) r = ? in zero\n"
-    ));
-    let steps = decl(&c, "f").steps.elaboration;
-    assert!(steps < 10_000, "{steps} steps");
-    // (the steps for one goal's lines are bounded: the last to be read show the constructor)
-    let (wide, facts) = (["ℕ"; 100].join(" × "), "P s → ".repeat(300));
-    let names: String = (0..300).map(|k| format!(" h{k}")).collect();
-    let c = check(&format!(
-        "{OVER}data P {{A : Type 0}} : A → Type 0 where\n\nf : (s : S ℕ ({wide})) → {facts}ℕ\nf r{names} = zero\nf s{names} = ?\n"
-    ));
-    let lines = crate::report::context_lines(&decl(&c, "f").goals[0]);
-    let showing = |so: &str| lines.iter().filter(|l| l.contains(so)).count();
-    let (named, not) = (showing(": P s"), showing("} (l x"));
-    assert!(named > 0 && not > 0, "{named} {not}");
-    let c = check(&format!(
-        "{OVER}f : (s : S ℕ ℕ) → s ≡ s\nf r = refl\nf s = λ i. ?\n"
-    ));
-    let faces = decl(&c, "f").goals[0].boundary.iter();
-    let values = faces.map(|face| face.term.as_ref().map(|value| &*value.glued));
-    assert_eq!(values.collect::<Vec<_>>(), [Some("s"), Some("s")]);
-    let c = check(
-        "data T (A B : Type 0) : Type 0 where\n  pt : A → T A B\n  seg : (a : A) (i : 𝕀) → T A B [ i = 0 ↦ pt a | i = 1 ↦ pt a ]\n\nf : T ℕ ℕ → T ℕ (ℕ × ℕ)\nf (pt a) = pt a\nf y = ?\n",
-    );
-    let faces = decl(&c, "f").goals[0].boundary.iter();
-    let values = faces.map(|face| face.term.as_ref().map(|value| &*value.glued));
-    assert_eq!(values.collect::<Vec<_>>(), [Some("pt a"), Some("pt a")]);
-    let c = check(&format!(
-        "{OVER}data E (A : Type 0) : A → Type 0 where\n  e1 : (x : A) → E A x\n  e2 : (x : A) → E A x\n\ndata At {{A : Type 0}} : A → Type 0 where\n\non : (X : Type 0) → (i : 𝕀) → ([ i = 0 ] → X) → ℕ\non X i u = zero\n\nf : (i : 𝕀) (q : ◌≡◌ {{A = O ℕ}} no no) (d : E (O ℕ) (q i)) (u : O ℕ) → ℕ\nf i _ (e1 x) u = zero\nf i _ d no = zero\nf i _ d u = on (At {{A = E (O (O ℕ)) no}} (e2 no) → At u → At d) i ?\n"
-    ));
-    const UNDER: &str = "At {A = E (O (O ℕ)) no} (e2 no) → At u → At {A = E (O ℕ) no} (e2 no)";
-    assert_eq!(goals(&c, "f")[0], (UNDER.into(), String::new()));
-    let c = check(&format!(
-        "{OVER}f : (n : ℕ) → Id ℕ (dbl n) n\nf zero = Prim.refl\nf n = Prim.refl\n"
-    ));
-    let words = refusal(decl(&c, "f"));
-    assert!(words.contains("`dbl (suc x)`"), "{words}");
-}
-
-/// What was tried for a blank shows the call that waits on the blank, and not the eliminator that the call has come to.
-#[test]
-fn what_was_tried_for_a_blank_shows_the_call() {
-    let c = check(
-        "abbrev size : L ℕ → ℕ\nsize nil = zero\nsize (cons x xs) = suc (size xs)\n\nsame : (xs : L ℕ) (n : ℕ) → Id ℕ n (size xs) → ℕ\nsame xs n h = n\n\nf : (a n : ℕ) (rest : L ℕ) → Id ℕ n (size (cons a rest)) → ℕ\nf a n rest h = same _ _ h\n",
-    );
-    let tried = &decl(&c, "f").obligations[0].constraints[0];
-    assert_eq!(
-        [&*tried.lhs, &*tried.rhs],
-        ["size (?0 a n rest h)", "size (cons a rest)"]
-    );
-}
-
-/// A line that is too wide is laid out from its own type, also where a variable has moved above it.
-#[test]
-fn a_wide_line_behind_a_variable_that_moved_is_laid_out() {
-    let wide = ["D x"; 40].join(" → ");
-    let c = check(&format!(
-        "data D : ℕ → Type 0 where\n  d : (n : ℕ) → D n\n\ndata B : ℕ → Type 0 where\n  b : (x : ℕ) → ({wide}) → B x\n\nf : (x : ℕ) → B x → ℕ\nf _ (b x h) = ?\n"
-    ));
-    let context = &decl(&c, "f").goals[0].context;
-    let laid_out: Vec<_> = (context.iter())
-        .map(|line| (&*line.name, line.ty_lines.is_some()))
+    ];
+    let texts: Vec<String> = (rows.iter())
+        .map(|(text, ..)| format!("{SMALL}{text}\n"))
         .collect();
-    assert_eq!(laid_out, [("x", false), ("h", true)]);
+    let held: Vec<(&str, &str, Value)> = (texts.iter().zip(&rows))
+        .map(|(text, (_, at, matter))| (&**text, *at, matter.clone()))
+        .collect();
+    hold(&held);
 }
 
-/// At a path constructor's face the value that is wanted holds hypotheses, call or no call in the text. A goal's boundary and the refusal show each as the call.
-#[test]
-fn a_face_shows_a_hypothesis_as_the_call() {
-    const OVER: &str = "data T : Type 0 where\n  inc : ℕ → T\n  squash : (a b : T) (i : 𝕀) → T [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev flat : T → T → 𝕀 → T\nflat a b i = inc zero\n\n";
-    for (text, [at_0, at_1], filled) in [
-        (
-            "f : T → T\nf (inc n) = inc n\nf (squash a b i) = #\n",
-            ["f a", "f b"],
-            "squash (f a) (f b) i",
+/// One text for each way in which `simp` says that it has rewritten nothing: each opening, each reason why an equation was not applied, and what can follow. With each: what was found, whole, `{TRIED}` and `{PLACES}` standing for the
+/// two standing paragraphs; what is advised; how many places are related. (The clause on a numeral wants the native extension: `simp_names_an_equation_that_a_numeral_kept_out` in crates/antt/tests/cli_native_flag.rs.)
+const NOTHING_REWRITTEN: [(&str, &str, Option<&str>, usize); 19] = [
+    // no instance
+    (
+        "t : (f g : ℕ → ℕ) (e : (n : ℕ) → g n ≡ n) (a : ℕ) → f a ≡ f a\nt f g e a = simp e refl",
+        "`simp` found no instance of an equation of the list in the goal `f a ≡ f a`. `simp` looks at what that computes to: a term that the print shows may have computed away",
+        None,
+        0,
+    ),
+    // no instance, of a declared lemma, in a hypothesis's type
+    (
+        "t : (f : ℕ → ℕ) (a : ℕ) (p : f a ≡ a) → f a ≡ a\nt f a p = simp +-zero at p",
+        "`simp` found no instance of an equation of the list in the hypothesis's type `f a ≡ a`. `simp` looks at what that computes to: a term that the print shows may have computed away",
+        None,
+        0,
+    ),
+    // every equation ends in `↔`
+    (
+        "infix 1 ◌↔◌\nabbrev ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')\nA ↔ B = (A → B) × (B → A)\n\nt : (P Q : ℕ → Type 0) (R : Type 0) (i : (n : ℕ) → P n ↔ Q n) → R → R\nt P Q R i r = simp i r",
+        "`simp` found no instance of an equation of the list where it is tried in the goal `R`. {PLACES}",
+        None,
+        0,
+    ),
+    // one of two does
+    (
+        "infix 1 ◌↔◌\nabbrev ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')\nA ↔ B = (A → B) × (B → A)\n\nt : (P Q : ℕ → Type 0) (R : Type 0) (g : ℕ → ℕ) (i : (n : ℕ) → P n ↔ Q n) (e : (n : ℕ) → g n ≡ n) → R → R\nt P Q R g i e r = simp (e, i) r",
+        "`simp` found no instance of an equation of the list in the goal `R`. `simp` looks at what that computes to: a term that the print shows may have computed away. {PLACES}",
+        None,
+        0,
+    ),
+    // as it is written
+    (
+        "t : (f : ℕ → ℕ) (r : (n : ℕ) → f n ≡ f n) (a : ℕ) → f a ≡ f a\nt f r a = simp r refl",
+        "`simp`: no equation of the list can be applied in the goal `f a ≡ f a`. Why each equation of the list was not applied: `r` fits only where it would leave the term as it is written",
+        None,
+        0,
+    ),
+    // not smaller
+    (
+        "t : (f : ℕ → ℕ) (c : (x y : ℕ) → x + y ≡ y + x) (a b : ℕ) → f (a + b) ≡ f (a + b)\nt f c a b = simp c refl",
+        "`simp`: no equation of the list can be applied in the goal `f (a + b) ≡ f (a + b)`. Why each equation of the list was not applied: `c` permutes or repeats its variables, and is applied only where that makes the term smaller in `simp`'s order, which it does nowhere here (to apply it anyway, write its arguments or use `rw`)",
+        None,
+        0,
+    ),
+    // a level is not shown
+    (
+        "abbrev phantom {ℓ} : (n : ℕ) → n + zero ≡ n\nphantom n = +-zero n\n\nt : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k\nt f k = simp phantom refl",
+        "`simp`: no equation of the list can be applied in the goal `f (k + 0) ≡ f k`. Why each equation of the list was not applied: a part looks like an instance of `phantom`, but neither that part nor a listed record shows one of its level parameters: write its level arguments",
+        None,
+        0,
+    ),
+    // ill typed as the list settled it
+    (
+        "record MagI (A : Type 0) : Type 0 where\n  op : A → A → A\n\nrecord Pt (F : ℕ → Type 0) (x : F zero) : Type 0 where\n  it : ℕ\n\nt : (LP : (A : Type 0) (M : MagI A) (x : A) (r : Pt (λ _. A) x) (a : A) → M.op a a ≡ a) (B : Type 0) (M : MagI B) (r₀ : Pt (λ _. ℕ) zero) (b : B) → M.op b b ≡ b\nt LP B M r₀ b = simp (LP, r₀) refl",
+        "`simp`: no equation of the list can be applied in the goal `M.op b b ≡ b`. Why each equation of the list was not applied: a part looks like an instance of `LP`, but with the arguments that `r₀` settled for it the instance is ill typed there: write its arguments, or take that entry out of the list",
+        None,
+        0,
+    ),
+    // an argument is not confirmed to have its type
+    (
+        "record Idem (A : Type 0) (op : A → A) : Type 0 where\n  law : (a : A) → op a ≡ a\n\nt : (A : Type 0) (Q : A → Type 0) (lem : (M : record { op : A → A }) (i : Idem A M.op) (a : A) → M.op a ≡ a) (B : record { op : A → A ; extra : A }) (x : Idem A B.op) (a : A) → Q a → Q (B.op a)\nt A Q lem B x a h = simp (lem, x) h",
+        "`simp`: no equation of the list can be applied in the goal `Q (B.op a)`. Why each equation of the list was not applied: a part looks like an instance of `lem`, but `simp` could not confirm that what stands there for one of its arguments has that argument's type: write its arguments",
+        None,
+        0,
+    ),
+    // a congruence does not take the result
+    (
+        "infix 1 ◌↔◌\nabbrev ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')\nA ↔ B = (A → B) × (B → A)\n\naxiom Tr {ℓ} : Type ℓ → Type ℓ\naxiom one-level {ℓ} : {X Y : Type ℓ} → (X ↔ Y) → (Tr X ↔ Tr Y)\n\nt : (P : ℕ → Type 0) (Q : ℕ → Type 1) (e : (n : ℕ) → P n ↔ Q n) (a : ℕ) → Tr (Q a) → Tr (P a)\nt P Q e a h = simp (e, one-level) h",
+        "`simp`: no equation of the list can be applied in the goal `Tr (P a)`. Why each equation of the list was not applied: the congruence `one-level` leads to a part that the list rewrites, but `one-level` applied to what that part becomes is ill typed: it may fix a universe level, or ask that two parts become the same type. List a congruence that is general enough. {PLACES}",
+        None,
+        0,
+    ),
+    // an argument of a congruence is not shown
+    (
+        "infix 1 ◌↔◌\nabbrev ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')\nA ↔ B = (A → B) × (B → A)\n\naxiom Tr {ℓ} : Type ℓ → Type ℓ\naxiom D : Type 0 → Type 0\naxiom decided : {X Y : Type 0} → D X → (X ↔ Y) → (Tr X ↔ Tr Y)\n\nt : (P P' : ℕ → Type 0) (e : (n : ℕ) → P n ↔ P' n) (a : ℕ) (d : D (P a)) → Tr (P' a) → Tr (P a)\nt P P' e a d h = simp (e, decided, d) h",
+        "`simp`: no equation of the list can be applied in the goal `Tr (P a)`. Why each equation of the list was not applied: a part looks like an instance of the congruence `decided`, but does not show one of its arguments, and `simp` proves no side condition for a congruence: write that argument. {PLACES}",
+        None,
+        0,
+    ),
+    // a side condition is not proved
+    (
+        "t : (f g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (a : ℕ) → f (g a) ≡ f a\nt f g h e a = simp e refl",
+        "`simp`: no equation of the list can be applied in the goal `f (g a) ≡ f a`. Why each equation of the list was not applied: a part looks like an instance of `e`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `h a ≡ 0`. {TRIED}",
+        None,
+        0,
+    ),
+    // its type mentions a variable that is bound inside the goal
+    (
+        "t : (g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (P : (ℕ → ℕ) → Type 0) (p : P (λ x. x)) → P (λ x. g x)\nt g h e P p = simp e p",
+        "`simp`: no equation of the list can be applied in the goal `P (λ x. g x)`. Why each equation of the list was not applied: a part looks like an instance of `e`, but the match does not settle one of its arguments, and nothing supplies that argument. {TRIED}",
+        None,
+        0,
+    ),
+    // the search is cut short by depth, and a field has the type
+    (
+        "t : (Pos : ℕ → Type 0) (L : (n m : ℕ) → Pos n → n + m ≡ m) (step : (n : ℕ) → Pos (suc n) → Pos n) (k m : ℕ) (h : Pos k × ℕ) (f : ℕ → ℕ) → f (k + m) ≡ f m\nt Pos L step k m h f = simp L refl",
+        "`simp`: no equation of the list can be applied in the goal `f (k + m) ≡ f m`. Why each equation of the list was not applied: a part looks like an instance of `L`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `Pos k` (`simp`: the search for a side condition of `L` stopped 3 lemmas deep, with lemmas still to try). `h.0` has that type, but `simp` takes no hypothesis apart. {TRIED}",
+        Some("list `h.0`"),
+        0,
+    ),
+    // cut short by the count
+    (
+        "t : (Pos : ℕ → Type 0) (L : (n m : ℕ) → Pos n → n + m ≡ m) (s0 s1 s2 s3 s4 s5 : (n : ℕ) → Pos (suc n) → Pos n) (k m : ℕ) (f : ℕ → ℕ) → f (k + m) ≡ f m\nt Pos L s0 s1 s2 s3 s4 s5 k m f = simp L refl",
+        "`simp`: no equation of the list can be applied in the goal `f (k + m) ≡ f m`. Why each equation of the list was not applied: a part looks like an instance of `L`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `Pos k` (`simp`: the search for a side condition of `L` stopped after 200 lemmas had fitted). {TRIED}",
+        None,
+        0,
+    ),
+    // two fields to list
+    (
+        "t : (L : (n m : ℕ) → n ≡ zero → n + m ≡ m) (g : ℕ → ℕ) (M : (n : ℕ) → n ≡ suc zero → g n ≡ n) (k m : ℕ) (h : (k ≡ zero) × (m ≡ suc zero)) (f : ℕ → ℕ → ℕ) → f (k + m) (g m) ≡ f m m\nt L g M k m h f = simp (L, M) refl",
+        "`simp`: no equation of the list can be applied in the goal `f (k + m) (g m) ≡ f m m`. Why each equation of the list was not applied: a part looks like an instance of `M`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `m ≡ 1`. `h.1` has that type, but `simp` takes no hypothesis apart; a part looks like an instance of `L`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `k ≡ 0`. `h.0` has that type, but `simp` takes no hypothesis apart. {TRIED}",
+        Some("list `h.1`; list `h.0`"),
+        0,
+    ),
+    // a listed definition cannot be opened either
+    (
+        "dbl : ℕ → ℕ\ndbl n = n + n\n\nt : (f g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (k : ℕ) → f (g (dbl k)) ≡ f (dbl k)\nt f g h e k = simp (e, dbl) refl",
+        "`simp`: no equation of the list can be applied in the goal `f (g (dbl k)) ≡ f (dbl k)`. Why each equation of the list was not applied: a part looks like an instance of `e`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `h (dbl k) ≡ 0`. {TRIED}. Besides, `dbl` does not unfold here, so its calls cannot be opened",
+        Some(
+            "name it on an `unfolding` line of its own under this declaration's signature, by whatever name this file has for it (in a `mutual` block: first inside the block). That is allowed in the module that declares `dbl` and in those below it, and everywhere if `dbl` is marked `unfoldable`; elsewhere, rewrite by the lemmas that its module proves of it",
         ),
-        (
-            "f : ℕ → T → ℕ → T\nf zero t m = t\nf (suc k) (inc n) m = inc m\nf (suc k) (squash a b i) m = #\n",
-            ["f (suc k) a m", "f (suc k) b m"],
-            "squash (f (suc k) a m) (f (suc k) b m) i",
+        1,
+    ),
+    // the same with a field to list and an `↔` entry, in a hypothesis's type
+    (
+        "infix 1 ◌↔◌\nabbrev ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')\nA ↔ B = (A → B) × (B → A)\n\ndbl : ℕ → ℕ\ndbl n = n + n\n\nt : (f g h : ℕ → ℕ) (P Q : ℕ → Type 0) (i : (n : ℕ) → P n ↔ Q n) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (k : ℕ) (w : (h k ≡ zero) × ℕ) (p : f (g k) ≡ f (dbl k)) → f k ≡ f (dbl k)\nt f g h P Q i e k w p = simp (e, i, dbl) at p",
+        "`simp`: no equation of the list can be applied in the hypothesis's type `f (g k) ≡ f (dbl k)`. Why each equation of the list was not applied: a part looks like an instance of `e`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `h k ≡ 0`. `w.0` has that type, but `simp` takes no hypothesis apart. {TRIED}. {PLACES}. Besides, `dbl` does not unfold here, so its calls cannot be opened",
+        Some(
+            "list `w.0`; name it on an `unfolding` line of its own under this declaration's signature, by whatever name this file has for it (in a `mutual` block: first inside the block). That is allowed in the module that declares `dbl` and in those below it, and everywhere if `dbl` is marked `unfoldable`; elsewhere, rewrite by the lemmas that its module proves of it",
         ),
-        (
-            "f : T → ℕ → T\nf (inc n) = λ m. inc m\nf (squash a b i) = #\n",
-            ["f a", "f b"],
-            "λ m. squash (f a m) (f b m) i",
-        ),
-    ] {
-        let with = |body: &str| check(&format!("{OVER}{}", text.replace('#', body)));
-        let lines = crate::report::context_lines(&decl(&with("?"), "f").goals[0]).join("\n");
-        let boundary = format!("boundary i = 0 ↦ {at_0} | i = 1 ↦ {at_1}");
-        assert!(
-            lines.contains(&boundary) && !lines.contains("not in scope"),
-            "{lines}"
-        );
-        assert_eq!(decl(&with(filled), "f").status, Status::Admitted, "{text}");
-        let wrong = filled.replace("squash", "flat");
-        let said = decl(&with(&wrong), "f").errors[0].message.to_string();
-        assert!(said.contains(at_0), "{said}");
-        assert!(!said.contains("what the recursive call on"), "{said}");
-    }
-    // two patterns of one path constructor, each dimension by its own name; and what the two values compute to, of a function that never calls itself
-    for (text, wanted) in [
-        (
-            "f (squash (inc n) b i) = squash (f (inc n)) (f b) i\nf (squash (squash a c j) b i) = squash a b i\n",
-            "on the face `j = 0` the case `f (squash (squash a c j) b i)` gives",
-        ),
-        (
-            "f (squash a b i) = flat a b i\n",
-            "`inc 0` (found) and `f a` (required)",
-        ),
-    ] {
-        let c = check(&format!("{OVER}f : T → T\nf (inc n) = inc n\n{text}"));
-        let said = decl(&c, "f").errors[0].message.to_string();
-        assert!(said.contains(wanted), "{said}");
-    }
-}
+        1,
+    ),
+    // lemmas that a set brought
+    (
+        "axiom g : ℕ → ℕ\naxiom h : ℕ → ℕ\naxiom if-h : (n : ℕ) → h n ≡ zero → g n ≡ n\naxiom same : (n : ℕ) → h n ≡ h n\nruleset Two = (if-h, same)\n\nt : (a : ℕ) → g (h a) ≡ h a\nt a = simp Two refl",
+        "`simp`: no equation of the list can be applied in the goal `g (h a) ≡ h a`. Why each equation of the list was not applied: `same` fits only where it would leave the term as it is written; a part looks like an instance of `if-h`, but the match does not settle one of its arguments, and nothing supplies that argument, whose type is `h (h a) ≡ 0`. {TRIED}",
+        None,
+        0,
+    ),
+];
 
-/// A path that a case applies to its dimension is shown as it stands if it has the declared type. If the case needs every declared face, it stands where its type has those faces, and is
-/// written out where not. Otherwise no call is shown. Each normal form is pasted at its hole.
+/// What `simp` says where it has rewritten nothing, WHOLE.
 #[test]
-fn a_path_with_other_faces_than_the_declared_ones_is_written_out_or_no_call_is_shown() {
-    const OVER: &str = "data Q : Type 0 where\n  pt : ℕ → Q\n  eq : (a : ℕ) (i : 𝕀) → Q [ i = 0 ↦ pt a | i = 1 ↦ pt a ]\n
-data H : Type 0 where\n  hp : ℕ → H\n  hq : (a : ℕ) (i : 𝕀) → H [ i = 0 ↦ hp a ]\n
-abbrev both : (f : ℕ → ℕ) (h : (a : ℕ) → f a ≡ f a) (q : Q) → ℕ\nboth f h (pt a) = f a\nboth f h (eq a i) = h a i\n
-abbrev more : (f : ℕ → ℕ) (h : (a : ℕ) → f a ≡ zero) (q : H) → ℕ\nmore f h (hp a) = f a\nmore f h (hq a i) = h a i\n
-abbrev half : (a : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ a ]\nhalf a = λ i. a\n
-stays : (f : ℕ → ℕ) (a : ℕ) → f a ≡ f a\nstays f a = refl\n
-abbrev Stays : (ℕ → ℕ) → Type 0\nStays f = (a : ℕ) → f a ≡ f a\n\nfolded : (f : ℕ → ℕ) → Stays f\nfolded f a = refl\n\n";
-    let of_q = |f: &str, h: &str| {
-        format!(
-            "(q : Q) → P (both F e (pt zero)) (elim q as (λ _. ℕ) [ pt a ↦ {f} | eq a i ↦ {h} a i ])"
-        )
-    };
-    let of_h = |h: &str| {
-        format!(
-            "(q : H) → P (more F z (hp zero)) (elim q as (λ _. ℕ) [ hp a ↦ F a | hq a i ↦ {h} a i ])"
-        )
-    };
-    for (rest, shown) in [
-        (of_q("F a", "e"), "(both F e q)"),
-        (of_q("F a", "stays F"), "(both F (stays F) q)"),
-        (of_q("F a", "folded F"), "(both F (folded F) q)"),
-        (of_q("F a", "turned"), "(both F turned q)"),
-        (of_q("a", "half"), "(both (λ a. a) (λ a. λ i. half a i) q)"),
-        (of_h("z"), "(more F z q)"),
-        (of_h("e"), "hq a i ↦ e a i ])"),
-        (of_h("one"), "hq a i ↦ one a i ])"),
-    ] {
-        let text = |hole: &str| {
-            format!(
-                "{OVER}g : (P : ℕ → ℕ → Type 0) (F : ℕ → ℕ) (e : (a : ℕ) → F a ≡ F a) (z : (a : ℕ) → F a ≡ zero) (one : (a : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ F a ]) \
-                 (turned : (a : ℕ) → (i : 𝕀) → ℕ [ i = 1 ↦ F a | i = 0 ↦ F a ]) {rest}\ng P F e z one turned q = {hole}\n"
-            )
+fn that_nothing_was_rewritten_is_said_whole() {
+    use super::matter_decl::first_error;
+    const TRIED: &str = "Where an equation, other than a congruence, fits a part and leaves an argument open, this is tried for the argument: an entry of the list that has exactly its type; for a path, `refl`, then `simp` by the same list. If nothing later in the equation depends on the argument, these too: a hypothesis of its type; a hypothesis that is a function, or a lemma of the list or of its sets that ends in no path, if that proves an instance of it (the lemma's own premises are proved in the same way, at most 3 lemmas deep and 200 lemmas in all); and for a function type, the same again with its argument taken as a hypothesis. And last, the term that stands in its place inside a λ, a Π or a record type of that part, if the argument appears there by itself and that term does not mention the bound variable, or applied to bound variables, no two alike, and that term mentions no other bound variable. The hypotheses are the variables bound inside {whole} around that part, and those of the variables in scope that can be written where the call stands: not one bound as `_`, an implicit argument that the text does not bind, an `elim`'s scrutinee inside its cases, or an induction hypothesis that no pattern names, which in a clause is the result of a recursive call; and a `where`-bound definition is no variable";
+    const PLACES: &str = "An entry whose type ends in `A ↔ B` is tried at {whole} itself, and at the parts that `→` and `×` build it from: a codomain, a domain that its codomain does not mention, a field's type that no later field's type mentions, and the last fields of a record type of three fields or more, read as a pair (`A × B × C` as `A × (B × C)`, and `B × C`). In an argument of anything else, such as `F A`, it is tried only if the list holds a congruence for that: a lemma of the form `(X ↔ Y) → (F X ↔ F Y)`";
+    const TO_WRITE: &str = "write the argument that an equation leaves open, or list a term of its type or a lemma that proves it";
+    let mut wrong = Vec::new();
+    for (text, said, advised, related) in NOTHING_REWRITTEN {
+        let whole = match text.ends_with(" at p") {
+            true => "the hypothesis's type",
+            false => "the goal",
         };
-        let normal = goals(&check(&text("?")), "g").remove(0).1;
-        assert!(normal.ends_with(shown), "{normal}");
-        let pasted = check(&text(&format!("let h' : {normal} = ? in h'")));
-        assert!(decl(&pasted, "g").errors.is_empty(), "{normal}");
-    }
-}
-
-/// A stuck call of a `where` function is shown by the function's name where the text can write it, and pastes back.
-#[test]
-fn a_where_function_is_shown_by_its_name() {
-    const BLOCK: &str = "  where
-    len : {A : Type 0} → L A → ℕ\n    len nil = c\n    len (cons x l) = suc (len l)
-    go : L ℕ → ℕ → ℕ\n    go nil a = a\n    go (cons x l) a = let b = plus a x in go l b
-    map : (ℕ → ℕ) → L ℕ → L ℕ\n    map f nil = nil\n    map f (cons x l) = cons (f x) (map f l)
-    fib : ℕ → ℕ\n    fib zero = c\n    fib (suc zero) = c\n    fib (suc (suc k)) = plus (fib k) (len l)
-    app_at : (A : Type 0) → (A → ℕ) → A → L A → ℕ\n    app_at A k x nil = k x\n    app_at A k x (cons y l) = c\n";
-    let text = |ty: &str, body: &str| {
-        format!(
-            "g : (P : ℕ → Type 0) (c : ℕ) (l : L ℕ) (u : ℕ → ℕ) (K : L ℕ → ℕ) → ℕ\ng P c l u K = let r : {ty} = {body} in c\n{BLOCK}"
-        )
-    };
-    for (ty, binders, shown) in [
-        ("P (len (cons c l))", "", "P (suc (len l))"),
-        ("go (cons c l) 0 ≡ go l c", "", "go l (plus 0 c) ≡ go l c"),
-        (
-            "(k : L ℕ) → P (len (map u k))",
-            "",
-            "(k : L ℕ) → P (len (map u k))",
-        ),
-        ("P (fib c)", "", "P (fib c)"),
-        // (a variable hides it; and the call might be ill typed, since nothing fixes the types of `K` and `l`)
-        ("ℕ → P (len l)", "λ len. ", "P (elim l "),
-        (
-            "P (elim l as (λ _. ℕ) [ nil ↦ K l | cons y l ↦ c ])",
-            "",
-            "P (elim l ",
-        ),
-    ] {
-        let goal = goals(&check(&text(ty, &format!("{binders}?"))), "g")
-            .remove(0)
-            .0;
-        assert!(goal.starts_with(shown), "{goal}");
-        let pasted = check(&text(ty, &format!("{binders}let h : {goal} = ? in h")));
-        assert!(decl(&pasted, "g").errors.is_empty(), "{goal}");
-    }
-    for (body, words) in [
-        ("refl", "expected type `len l ≡ c`"),
-        ("search", "no proof of `len l ≡ c` was found"),
-    ] {
-        let refused = refusal(decl(&check(&text("len l ≡ c", body)), "g"));
-        assert!(refused.contains(words), "{refused}");
-        assert!(!refused.contains("A clause has fired"), "{refused}");
-    }
-    // (not where the name means a nearer function, which a call's own task is told too)
-    let text = "f : (P : ℕ → Type 0) → ((k : ℕ) → P k → ℕ) → ℕ → ℕ
-f P u j = j\n  where
-    w : ℕ → ℕ\n    w zero = 0\n    w (suc k) = w k
-    T : Type 0\n    T = P (w j)
-    g : T\n    g = search\n      where
-        w : ℕ → ℕ\n        w zero = 1\n        w (suc k) = let r : T = ? in k\n";
-    let checked = check(text);
-    assert!(goals(&checked, "f")[0].0.starts_with("P (elim j "));
-    assert!(refusal(decl(&checked, "f")).contains("`P (elim j "));
-    // (nor an escaped name under a binder, a name that antt made, a function of one variable twice; and no sentence says that a term reads as itself)
-    let text = "record Pt : Type 0 where\n  x : ℕ\n
-f : (P F : ℕ → Type 0) (u : (j : ℕ) → F j → ℕ) (K : (x y : ℕ) → F y) (p q : Pt) → ℕ → ℕ
-f P F u K p q k =
-  let r : («in» : ℕ) → P (v «in») = ? in let s : P x = ? in let t : P (w (λ x y. K y x) k) = ? in lem k
-  where
-    open (elim k as (λ _. Pt) [ zero ↦ p | suc j ↦ q ]) use x
-    «in» : ℕ → ℕ\n    «in» zero = 0\n    «in» (suc j) = j
-    v : ℕ → ℕ\n    v j = «in» j
-    w : ((x y : ℕ) → F x) → ℕ → ℕ\n    w g zero = 0\n    w g (suc j) = u j (g j j)
-    T : ℕ → Type 0\n    T zero = ℕ → ℕ\n    T (suc n) = ℕ
-    lem : ℕ → ℕ\n    lem a = let h : T a → ℕ = #λ t. t 0 in a\n";
-    let shown = goals(
-        &check(&text.replace('#', "λ _. a in let h : (ℕ → ℕ) → ℕ = ")),
-        "f",
-    );
-    let raw = |it: &(String, String)| it.0.contains("P (elim ");
-    assert!(shown.len() == 3 && shown.iter().all(raw), "{shown:?}");
-    let refused = refusal(decl(&check(&text.replace('#', "")), "f"));
-    assert!(
-        refused.contains("`T a`") && !refused.contains("reads"),
-        "{refused}"
-    );
-    // (not in another clause, nor before it is declared)
-    let text = "f : (P : ℕ → Type 0) → ℕ → ℕ → ℕ
-f P zero k = w k\n  where
-    early : P (elim k as (λ _. ℕ) [ zero ↦ 0 | suc j ↦ j ])\n    early = ?
-    w : ℕ → ℕ\n    w zero = 0\n    w (suc j) = j
-f P (suc n) k = let r : P (elim k as (λ _. ℕ) [ zero ↦ 0 | suc j ↦ j ]) = ? in k\n";
-    let both = goals(&check(text), "f");
-    assert!(both.len() == 2 && both.iter().all(|it| it.0.starts_with("P (elim k ")));
-}
-
-/// An eliminator that a function's shape fits is shown as its call only if the call is known to be well typed. Each function has an eliminator of its shape at arguments of
-/// other types, which is not shown as the call, and one at arguments of the declared types, which is. Each normal form is pasted at its hole.
-#[test]
-fn a_call_is_shown_only_if_it_is_known_to_be_well_typed() {
-    const OVER: &str = "data Bool : Type 0 where\n  false true : Bool\n\nabbrev T : ℕ → Type 0\nT zero = ℕ\nT (suc n) = L ℕ\n\n\
-        abbrev inner : (n : ℕ) (k : T n → ℕ) (r : ℕ) (m : ℕ) → ℕ\ninner n k r m = elim m as (λ _. ℕ) [ zero ↦ r | suc i ↦ n ]\n\n";
-    const OF_T: &str = "(P : ℕ → ℕ → Type 0) (K : L ℕ → ℕ) (c : L ℕ) (t y : ℕ) (b : Bool) (w : T t → ℕ) (v : T t) → P";
-    const BY_Y: &str = "elim y as (λ _. ℕ) [ zero ↦ # | suc i ↦ t ]";
-    let by_b = format!("elim b as (λ _. ℕ) [ false ↦ {BY_Y} | true ↦ t ]");
-    let pairs = "(P : ℕ → ℕ → Type 0) (q : ℕ × Bool) (t y : ℕ) (v : ℕ × T t) → P";
-    let types = "(A C : Type 1) (B : Type 0) (h : B → A → B) (H : C → A → C) (P : (B → A → B) → (# → A → #) → Type 0) (y : ℕ) → P";
-    // (the function; the goal's type up to the call, its binders, and the call that has the function read; the eliminator; what fills it at other types, and at the declared ones; the call then)
-    for (function, (before, binders, read), elim, [other, declared], call) in [
-        // a binder that is applied
-        (
-            "f : (n : ℕ) (k : T n → ℕ) (x : T n) (m : ℕ) → ℕ\nf n k x m = elim m as (λ _. ℕ) [ zero ↦ k x | suc i ↦ n ]",
-            (OF_T, "P K c t y b w v", "f t w v zero"),
-            BY_Y,
-            ["K c", "w v"],
-            "f t w v y",
-        ),
-        // one that is projected from
-        (
-            "f : (n : ℕ) (p : ℕ × T n) (m : ℕ) → ℕ\nf n p m = elim m as (λ _. ℕ) [ zero ↦ p.0 | suc i ↦ n ]",
-            (pairs, "P q t y v", "f t v zero"),
-            BY_Y,
-            ["q.0", "v.0"],
-            "f t v y",
-        ),
-        // a type in a function type, of another universe
-        (
-            "f : (A : Type 1) (B : Type 0) (h : B → A → B) (m : ℕ) → B → A → B\nf A B h m = elim m as (λ _. B → A → B) [ zero ↦ h | suc i ↦ h ]",
-            (types, "A C B h H P y", "f A B h zero"),
-            "elim y as (λ _. # → A → #) [ zero ↦ (#) | suc i ↦ (#) ]",
-            ["C", "B"],
-            "f A B h y",
-        ),
-        // an argument that an inner call never uses
-        (
-            "f : (n : ℕ) (k : T n → ℕ) (x : T n) (j : ℕ) (m : Bool) → ℕ\nf n k x j m = elim m as (λ _. ℕ) [ false ↦ inner n k (k x) j | true ↦ n ]",
-            (OF_T, "P K c t y b w v", "f t w v zero false"),
-            &*by_b,
-            ["K c", "w v"],
-            "f t w v y b",
-        ),
-        // a type that only the types of other arguments tell
-        (
-            "f : (A : Type 0) (k : A → ℕ) (x : A) (n m : ℕ) → ℕ\nf A k x n m = elim m as (λ _. ℕ) [ zero ↦ k x | suc i ↦ n ]",
-            (
-                "(P : ℕ → ℕ → Type 0) (C : Type 1) (J : C → ℕ) (d : C) (K : L ℕ → ℕ) (c : L ℕ) (t y : ℕ) → P",
-                "P C J d K c t y",
-                "f ℕ suc zero zero zero",
-            ),
-            BY_Y,
-            ["J d", "K c"],
-            "f _ K c t y",
-        ),
-    ] {
-        for (filling, is_shown) in [(other, false), (declared, true)] {
-            let ty = (format!("{before} ({read}) ({elim})").replace('#', filling))
-                .replace("(C)", "H")
-                .replace("(B)", "h");
-            let text =
-                |hole: &str| format!("{OVER}abbrev {function}\n\ng : {ty}\ng {binders} = {hole}\n");
-            let normal = goals(&check(&text("?")), "g").remove(0).1;
-            assert_eq!(
-                normal.ends_with(&format!(" ({call})")),
-                is_shown,
-                "{normal}"
-            );
-            assert_eq!(normal.contains("elim "), !is_shown, "{normal}");
-            let pasted = check(&text(&format!("let h' : {normal} = ? in h'")));
-            assert!(decl(&pasted, "g").errors.is_empty(), "{normal}");
+        let wants_an_argument = said.contains("{TRIED}");
+        let said =
+            (said.replace("{TRIED}", TRIED).replace("{PLACES}", PLACES)).replace("{whole}", whole);
+        // (where that paragraph is said, its advice stands last)
+        let advised = match (wants_an_argument, advised) {
+            (true, Some(first)) => Some(format!("{first}; {TO_WRITE}")),
+            (true, None) => Some(TO_WRITE.to_string()),
+            (false, advised) => advised.map(str::to_string),
+        };
+        let e = first_error(&format!("{SMALL}{text}\n")).expect("refused");
+        let advice = e.message.advice().map(crate::message::antt_syntax::parts);
+        let found = (e.message.finding(), advice, e.related.len());
+        if e.kind != EK::RewriteNoOccurrence || found != (said, advised, related) {
+            wrong.push(format!("SAID {found:?}"));
         }
     }
-    // (a path with other faces than the declared ones, at a call at constructors)
-    let text = format!(
-        "{OVER}data Q : Type 0 where\n  pt : ℕ → Q\n  eq : (a : ℕ) (i : 𝕀) → Q [ i = 0 ↦ pt a | i = 1 ↦ pt a ]\n\n\
-         abbrev half : (a : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ a ]\nhalf a = λ i. a\n\n\
-         abbrev f : (b : Bool) (k : ℕ → ℕ) (h : (a : ℕ) → k a ≡ k a) (q : Q) → ℕ\nf true k h q = zero\nf false k h (pt a) = k a\nf false k h (eq a i) = h a i\n\n\
-         g : (P : ℕ → ℕ → Type 0) (q : Q) → P (f false (λ a. a) (λ a i. a) (pt zero)) (elim q as (λ _. ℕ) [ pt a ↦ a | eq a i ↦ half a i ])\ng P q = ?\n"
-    );
-    assert!(goals(&check(&text), "g")[0].1.contains("elim q "));
-    // (an honest call whose argument was applied: the one that is read off the closure is shown)
-    let text = format!(
-        "{OVER}abbrev f : (n : ℕ) (k : T n → ℕ) (x : T n) (m : ℕ) → ℕ\nf n k x zero = k x\nf n k x (suc i) = suc (plus n (f n k x i))\n\n\
-         g : (P : ℕ → Type 0) (K : L ℕ → ℕ) (t y : ℕ) (cv : T t → L ℕ) (v : T t) → P (f t (λ z. K (cv z)) v (suc y))\ng P K t y cv v = ?\n"
-    );
-    assert_eq!(
-        goals(&check(&text), "g")[0].1,
-        "P (suc (plus t (f t (λ z. K (cv z)) v y)))"
+    assert!(
+        wrong.is_empty(),
+        "these say something else:\n{}",
+        wrong.join("\n")
     );
 }
 
-/// A probe under a catch-all is refused in one case. That is told under its first goal, and not again under a goal that the term fits.
+/// The same refusals as data, in the order of [`NOTHING_REWRITTEN`], each with its place.
 #[test]
-fn a_probes_refusal_is_told_under_its_first_goal() {
-    let c = check(
-        "data K : Type 0 where\n  a : K\n  b : K\n  c : K\n\nf : (k : K) → Id K k c\nf a = ?\nf k = {! Prim.refl !}\n",
-    );
-    let told = |g: &crate::report::Goal| g.probe.as_ref().and_then(|probe| probe.error.clone());
-    let told: Vec<String> = decl(&c, "f").goals.iter().filter_map(told).collect();
-    assert!(told[0].contains("This is the case `f b`"), "{told:?}");
-    assert_eq!(
-        told[1..],
-        ["the term is refused at one of this hole's goals, as told under the first"]
-    );
+fn that_nothing_was_rewritten_as_data() {
+    use super::matter_decl::{admitted, bare, hold};
+    use serde_json::{Value, json};
+    const GOAL: &str = "the-goal";
+    const HYPOTHESIS: &str = "the-type-of-a-hypothesis";
+    let of = |code: &str, found: Value| json!({ "code": code, "class": "nothing-found", "tactic": bare("simp"), "found": found });
+    let looked = |rewrites: &str, whole: &str, of_iff: &str| json!({ "rewrites": { "form": rewrites }, "whole": whole, "of_iff": { "form": of_iff } });
+    let no_instance = |rewrites: &str, whole: &str, of_iff: &str| {
+        let found = json!({ "looked": looked(rewrites, whole, of_iff) });
+        of("simp-no-instance", found)
+    };
+    let none_applied = |rewrites: &str,
+                        whole: &str,
+                        of_iff: &str,
+                        not_applied: Vec<(Value, Value)>,
+                        besides: Value| {
+        let not_applied: Vec<Value> = (not_applied.into_iter())
+            .map(|(entry, why)| json!({ "entry": entry, "why": why }))
+            .collect();
+        let none = json!({ "looked": looked(rewrites, whole, of_iff), "not_applied": not_applied, "besides": besides });
+        of("simp-no-equation-applies", json!({ "none": none }))
+    };
+    let entry = |written: &str, item: Value, set: Value| json!({ "written": written, "item": item, "brought_by": set });
+    let term = |written: &str| entry(written, Value::Null, Value::Null);
+    let not_supplied = |of_type: Value, cut_short_by: Value, field: Value| json!({ "form": "argument-not-supplied", "of_type": of_type, "cut_short_by": cut_short_by, "at_a_numeral": false, "a_field_has_it": field });
+    let shut = || json!({ "kind": "RewriteNoOccurrence", "matter": { "code": "definition-to-open-does-not-unfold-here", "definition": admitted("dbl"), "in_a_signature": false } });
+    let data = [
+        ("simp e refl", no_instance(GOAL, "f a ≡ f a", "no-equation")),
+        (
+            "simp +-zero at p",
+            no_instance(HYPOTHESIS, "f a ≡ a", "no-equation"),
+        ),
+        ("simp i r", no_instance(GOAL, "R", "every-equation")),
+        ("simp (e, i) r", no_instance(GOAL, "R", "some-equations")),
+        (
+            "simp r refl",
+            none_applied(
+                GOAL,
+                "f a ≡ f a",
+                "no-equation",
+                vec![(term("r"), json!({ "form": "would-leave-it-as-written" }))],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp c refl",
+            none_applied(
+                GOAL,
+                "f (a + b) ≡ f (a + b)",
+                "no-equation",
+                vec![(term("c"), json!({ "form": "would-not-make-it-smaller" }))],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp phantom refl",
+            none_applied(
+                GOAL,
+                "f (k + 0) ≡ f k",
+                "no-equation",
+                vec![(
+                    entry("phantom", admitted("phantom"), Value::Null),
+                    json!({ "form": "level-not-shown" }),
+                )],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp (LP, r₀) refl",
+            none_applied(
+                GOAL,
+                "M.op b b ≡ b",
+                "no-equation",
+                vec![(
+                    term("LP"),
+                    json!({ "form": "ill-typed-as-settled", "by": ["r₀"] }),
+                )],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp (lem, x) h",
+            none_applied(
+                GOAL,
+                "Q (B.op a)",
+                "no-equation",
+                vec![(term("lem"), json!({ "form": "argument-not-of-its-type" }))],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp (e, one-level) h",
+            none_applied(
+                GOAL,
+                "Tr (P a)",
+                "every-equation",
+                vec![(
+                    entry("one-level", admitted("one-level"), Value::Null),
+                    json!({ "form": "congruence-does-not-take-the-result" }),
+                )],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp (e, decided, d) h",
+            none_applied(
+                GOAL,
+                "Tr (P a)",
+                "every-equation",
+                vec![(
+                    entry("decided", admitted("decided"), Value::Null),
+                    json!({ "form": "argument-of-a-congruence-not-shown" }),
+                )],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp e refl",
+            none_applied(
+                GOAL,
+                "f (g a) ≡ f a",
+                "no-equation",
+                vec![(
+                    term("e"),
+                    not_supplied(json!("h a ≡ 0"), json!([]), json!(null)),
+                )],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp e p",
+            none_applied(
+                GOAL,
+                "P (λ x. g x)",
+                "no-equation",
+                vec![(term("e"), not_supplied(json!(null), json!([]), json!(null)))],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp L refl",
+            none_applied(
+                GOAL,
+                "f (k + m) ≡ f m",
+                "no-equation",
+                vec![(
+                    term("L"),
+                    not_supplied(
+                        json!("Pos k"),
+                        json!([{ "form": "depth", "most": 3 }]),
+                        json!({ "field": "h.0", "written": "h.0" }),
+                    ),
+                )],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp L refl",
+            none_applied(
+                GOAL,
+                "f (k + m) ≡ f m",
+                "no-equation",
+                vec![(
+                    term("L"),
+                    not_supplied(
+                        json!("Pos k"),
+                        json!([{ "form": "count", "most": 200 }]),
+                        json!(null),
+                    ),
+                )],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp (L, M) refl",
+            none_applied(
+                GOAL,
+                "f (k + m) (g m) ≡ f m m",
+                "no-equation",
+                vec![
+                    (
+                        term("M"),
+                        not_supplied(
+                            json!("m ≡ 1"),
+                            json!([]),
+                            json!({ "field": "h.1", "written": "h.1" }),
+                        ),
+                    ),
+                    (
+                        term("L"),
+                        not_supplied(
+                            json!("k ≡ 0"),
+                            json!([]),
+                            json!({ "field": "h.0", "written": "h.0" }),
+                        ),
+                    ),
+                ],
+                Value::Null,
+            ),
+        ),
+        (
+            "simp (e, dbl) refl",
+            none_applied(
+                GOAL,
+                "f (g (dbl k)) ≡ f (dbl k)",
+                "no-equation",
+                vec![(
+                    term("e"),
+                    not_supplied(json!("h (dbl k) ≡ 0"), json!([]), json!(null)),
+                )],
+                shut(),
+            ),
+        ),
+        (
+            "simp (e, i, dbl) at p",
+            none_applied(
+                HYPOTHESIS,
+                "f (g k) ≡ f (dbl k)",
+                "some-equations",
+                vec![(
+                    term("e"),
+                    not_supplied(
+                        json!("h k ≡ 0"),
+                        json!([]),
+                        json!({ "field": "w.0", "written": "w.0" }),
+                    ),
+                )],
+                shut(),
+            ),
+        ),
+        (
+            "simp Two refl",
+            none_applied(
+                GOAL,
+                "g (h a) ≡ h a",
+                "no-equation",
+                vec![
+                    (
+                        entry("same", admitted("same"), json!("Two")),
+                        json!({ "form": "would-leave-it-as-written" }),
+                    ),
+                    (
+                        entry("if-h", admitted("if-h"), json!("Two")),
+                        not_supplied(json!("h (h a) ≡ 0"), json!([]), json!(null)),
+                    ),
+                ],
+                Value::Null,
+            ),
+        ),
+    ];
+    let texts = NOTHING_REWRITTEN.map(|(text, ..)| format!("{SMALL}{text}\n"));
+    let held: Vec<(&str, &str, Value)> = (texts.iter().zip(data))
+        .map(|(text, (at, matter))| (&**text, at, matter))
+        .collect();
+    assert_eq!(held.len(), NOTHING_REWRITTEN.len());
+    hold(&held);
 }
 
-/// The cases of a catch-all that have one goal show it once.
+/// The help on `unfolding` lines knows its run's refusal for the declaration's own where the two differ by "Besides, …" and what that advises alone.
 #[test]
-fn the_cases_that_have_one_goal_show_it_once() {
-    const OVER: &str = "data K : Type 0 where\n  a : K\n  b : ℕ → K\n  c : K → K\n\n";
-    for (text, contexts) in [
-        (
-            "f : K → K → ℕ\nf a a = zero\nf x y = ?\n",
-            &[&[
-                "x4 : ℕ  (not in scope)",
-                "x ≔ a : K  (in the first of several cases with this goal)",
-                "y ≔ b x4 : K  (in the first of several cases with this goal)",
-            ][..]][..],
-        ),
-        ("f : K → ℕ\nf a = zero\nf _ = ?\n", &[&["_ : ℕ"]]),
-        (
-            "f : (k : K) → Id K k k\nf (b n) = Prim.refl\nf k = ?\n",
-            &[&["k ≔ a : K"], &["x : K  (not in scope)", "k ≔ c x : K"]],
-        ),
-        // (a type that holds a blank is not computed)
-        (
-            "abbrev G : K → ℕ → Type 0\nG a n = ℕ\nG (b m) n = ℕ\nG (c j) n = K\n\nf : K → ℕ\nf a = zero\nf k = let z : G k _ = ? in zero\n",
-            &[
-                &["x' : ℕ  (not in scope)", "k ≔ b x' : K"],
-                &["x' : K  (not in scope)", "k ≔ c x' : K"],
-            ],
-        ),
-        // (and in both branches of a disjunction)
-        (
-            "f : 𝕀 → (K → ℕ) → ℕ\nf i g = hcom 0 1 zero [ (i = 0) ∨ (i = 1) ↦ j. let h : K → ℕ = elim [ a ↦ zero | k ↦ ? ] in zero ]\n",
-            &[&[
-                "i : 𝕀",
-                "g : K → ℕ",
-                "j : 𝕀",
-                "x' : ℕ  (not in scope)",
-                "k ≔ b x' : K  (in the first of several cases with this goal)",
-                "given i = 0 ∨ i = 1",
-            ]],
-        ),
-    ] {
-        let c = check(&format!("{OVER}{text}"));
-        let lines = |g| -> Vec<String> {
-            let lines = crate::report::context_lines(g);
-            lines.iter().map(|l| l.trim().to_string()).collect()
+fn a_run_that_lacks_only_the_function_that_does_not_unfold_is_refused_alike() {
+    let src = format!(
+        "{SMALL}dbl : ℕ → ℕ\ndbl n = n + n\n\nt : (f g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (k : ℕ) → f (g (dbl k)) ≡ f (dbl k)\nt f g h e k = simp (e, dbl) refl\n"
+    );
+    with(&src, |c| {
+        let t = c.decls.iter().find(|d| d.name == "t").expect("a report");
+        let help = t.unfolding_help.as_ref().expect("the help has run");
+        assert!(help.refused_alike, "{help:?}");
+    });
+}
+
+/// `cost (a, b)` fits `cost (next a b)` by η, so such an equation fits its own result. It is applied where a pair is written, or once, and fits by η that come to rest are kept.
+#[test]
+fn an_equation_that_runs_on_by_eta_is_applied_where_its_pair_is_written() {
+    let twelve = |f: &str, x: &str| (0..12).fold(x.to_string(), |x, _| format!("({f} {x})"));
+    let (fuel, steps) = (twelve("suc", "zero"), twelve("s", "p"));
+    let src = format!(
+        "{SMALL}abbrev pick : ℕ → ℕ → ℕ → ℕ\npick zero x y = x\npick (suc n) x y = y
+
+mod _ (next : ℕ → ℕ → ℕ × ℕ) (cost spent g : ℕ × ℕ → ℕ) (done : ℕ → ℕ) (P : ℕ → Type 0) (Q : ℕ → ℕ → Type 0) (a b : ℕ) (p : ℕ × ℕ) where
+  mod _ (e : (x y : ℕ) → cost (x, y) ≡ done (cost (next x y))) (l : (x y : ℕ) → g (x, y) ≡ x) where
+    goal : P (done (cost (next a b))) → P (cost (a, b))\n    goal t = simp e t
+    closed : cost (a, b) ≡ done (cost (next a b))\n    closed = simp e
+    at_a_term : P (cost (a, b)) → P (done (cost (next a b)))\n    at_a_term t = simp e at t
+    searched : P (done (cost (next a b))) → P (cost (a, b))\n    searched t = search e
+    beside : Q (done (cost (next a b))) p.0 → Q (cost (a, b)) (g p)\n    beside t = simp (e, l) t
+    nested : P (next p.0 a).0 → P (g (next (g p) a))\n    nested t = simp l t
+    a_condition : ((x y : ℕ) → cost (x, y) ≡ done (cost (next x y)) → done (x + y) ≡ x) → P a → P (done (a + b))\n    a_condition c t = simp (c, e) t
+    once : P (done (cost (next p.0 p.1))) → P (cost p)\n    once t = simp e t
+  ends : ((x y : ℕ) → cost (x, y) ≡ pick (done x) y (cost (next x y))) → done a ≡ suc b → done (next a b).0 ≡ zero → P (next a b).1 → P (cost (a, b))
+  ends e e₁ e₂ t = simp (e, e₁, e₂) t
+  in_turn : ((x y : ℕ) → cost (x, y) ≡ suc (spent (next x y))) → ((x y : ℕ) → spent (x, y) ≡ suc (cost (next x y))) → P (suc (spent (next a b))) → P (cost (a, b))
+  in_turn e₁ e₂ t = simp (e₁, e₂) t
+  fuel : (it : ℕ → ℕ × ℕ → ℕ) (s : ℕ × ℕ → ℕ × ℕ) → ((n x y : ℕ) → it (suc n) (x, y) ≡ it n (s (x, y))) → P (it zero {steps}) → P (it {fuel} p)
+  fuel it s e t = simp e t
+"
+    );
+    with(&src, |c| {
+        for d in &c.decls {
+            assert!(!d.status.is_rejected(), "{}: {:?}", d.name, d.errors);
+        }
+        let told = |d: &&crate::session::DeclReport| {
+            (d.notes.iter()).any(|(_, m)| m.contains("kept rewriting"))
         };
-        let shown: Vec<_> = decl(&c, "f").goals.iter().map(lines).collect();
-        assert_eq!(shown, contexts, "{text}");
+        let told: Vec<&str> = c.decls.iter().filter(told).map(|d| &*d.name).collect();
+        assert_eq!(told, ["goal", "at_a_term", "beside", "once", "in_turn"]);
+        for d in c
+            .decls
+            .iter()
+            .filter(|d| !["ends", "in_turn", "fuel"].contains(&&*d.name))
+        {
+            assert!(d.steps.elaboration < 100_000, "{}", d.name);
+        }
+    });
+}
+
+/// A refused last argument is told of the second call only if that call would rewrite something.
+#[test]
+fn a_second_call_is_named_where_it_goes_on() {
+    let src = format!(
+        "{SMALL}abbrev add : ℕ → ℕ → ℕ\nadd n zero = n\nadd n (suc m) = suc (add n m)
+
+mod _ (P : ℕ → ℕ → Type 0) (a b m : ℕ) (e : a ≡ b) where
+  stops : P (add b (suc m)) b → P (add a (suc m)) a\n  stops t = simp e t
+  searched : P (add b (suc m)) b → P (add a (suc m)) a\n  searched t = simp e assumption
+  twice : P (add b (suc m)) b → P (add a (suc m)) a\n  twice t = simp e (simp e t)
+  in_vain : P (add m (suc m)) m → P (add m (suc m)) a\n  in_vain t = simp e t
+  taken : P (add b (suc m)) m → P (add a (suc m)) a\n  taken t = simp e (simp e t)
+"
+    );
+    with(&src, |c| {
+        let told = |d: &&crate::session::DeclReport| {
+            (d.notes.iter()).any(|(_, m)| m.contains("`simp L (simp L t)`"))
+        };
+        let names = |it: &mut dyn Iterator<Item = &crate::session::DeclReport>| {
+            it.map(|d| d.name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(&mut c.decls.iter().filter(told)),
+            ["stops", "searched"]
+        );
+        let mut refused = c.decls.iter().filter(|d| d.status.is_rejected());
+        assert_eq!(
+            names(&mut refused),
+            ["stops", "searched", "in_vain", "taken"]
+        );
+    });
+}
+
+/// The order for equations that permute their variables tells the types of a `mutual` block by their own names.
+#[test]
+fn a_type_of_a_block_is_ordered_by_its_own_name() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+mutual
+  data Tree : Type 0 where
+    leaf : Tree
+    node : Forest → Tree
+
+  data Forest : Type 0 where
+    none : Forest
+    more : Tree → Forest → Forest
+
+mod _ (op : ℕ → ℕ → ℕ) (comm : (a b : ℕ) → op a b ≡ op b a) where
+  abbrev mutual
+    size : Tree → ℕ
+    size leaf = zero
+    size (node u) = suc (sizes u)
+
+    sizes : Forest → ℕ
+    sizes none = zero
+    sizes (more t u) = op (size t) (sizes u)
+
+  left : (P : ℕ → Type 0) (t : Tree) (u : Forest) → P (op (sizes u) (size t)) → P (sizes (more t u))
+  left P t u h = simp comm h
+
+mod _ (op : Type 0 → Type 0 → Type 0) (comm : (A B : Type 0) → op A B ≡ op B A) where
+  types : (P : Type 0 → Type 0) → P (op Forest Tree) → P (op Tree Forest)
+  types P h = simp comm h
+
+mod _ (f : (A : Type 0) → A → ℕ) (op : ℕ → ℕ → ℕ) (comm : (a b : ℕ) → op a b ≡ op b a) where
+  points : (P : ℕ → Type 0) → P (op (f Forest none) (f Tree leaf)) → P (op (f Tree leaf) (f Forest none))
+  points P h = simp comm h
+"#;
+    with(src, |c| {
+        for n in ["left", "types", "points"] {
+            let (status, _, said) = verdict(c, n);
+            assert_eq!(status, Status::Admitted, "{n}: {said}");
+        }
+    });
+}
+
+/// In that order the line of a `coe` counts as its body alone.
+#[test]
+fn the_binder_of_a_line_is_no_node_of_the_order() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+mod _ (op : ℕ → ℕ → ℕ) (comm : (a b : ℕ) → op a b ≡ op b a) (P : ℕ → Type 0) where
+  t : (L : (k : 𝕀) → Type 0) (size : L 1 → ℕ) (x : L 0) (g : ℕ → ℕ → ℕ → ℕ → ℕ) (a b c d : ℕ)
+      → P (op (size (coe 0 1 (k. L k) x)) (g a b c d))
+      → P (op (g a b c d) (size (coe 0 1 (k. L k) x)))
+  t L size x g a b c d h = simp comm h
+"#;
+    with(src, |c| {
+        let (status, _, said) = verdict(c, "t");
+        assert_eq!(status, Status::Admitted, "{said}");
+    });
+}
+
+/// Under what a clause has left, a part is tried by what the call beneath it is, also if that call was met before.
+#[test]
+fn a_call_that_was_met_before_tells_whether_it_is_stuck() {
+    let src = r#"data Ls (A : Type 0) : Type 0 where
+  nil : Ls A
+  cons : A → Ls A → Ls A
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev map : {A B : Type 0} → (A → B) → Ls A → Ls B
+map f nil = nil
+map f (cons x l) = cons (f x) (map f l)
+
+abbrev app : {A : Type 0} → Ls A → Ls A → Ls A
+app nil m = m
+app (cons x l) m = cons x (app l m)
+
+map-app : {A B : Type 0} (f : A → B) (l m : Ls A) → map f (app l m) ≡ app (map f l) (map f m)
+map-app f nil m = λ _. map f m
+map-app f (cons x l) m = λ i. cons (f x) (map-app f l m i)
+
+abbrev idf : {A : Type 0} → A → A
+idf a = a
+
+refl : {A : Type 0} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+t : (A : Type 0) (m : A) (k : Ls A) (g : A → A)
+    → map g (app (app (cons m (idf k)) k) k) ≡ app (map g (cons m (app (idf k) k))) (map g k)
+t A m k g = simp map-app refl
+"#;
+    with(src, |c| {
+        let (status, _, said) = verdict(c, "t");
+        assert_eq!(status, Status::Admitted, "{said}");
+    });
+}
+
+/// In that order the cases of the eliminator that a clause leaves count as they compute: a `let` in the clause is no node.
+#[test]
+fn the_cases_of_an_eliminator_are_ordered_as_they_compute() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+infixl 6 ◌+◌
+◌+◌ : ℕ → ℕ → ℕ
+a + zero = a
+a + suc b = suc (a + b)
+
+data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
+
+abbrev len : List → ℕ
+len nil = zero
+len (cons x l) = let r = len l in zero + r
+
+abbrev sum : List → ℕ
+sum nil = zero
+sum (cons x l) = x + sum l
+
+axiom comm : (a b : ℕ) → a + b ≡ b + a
+axiom assoc : (a b c : ℕ) → (a + b) + c ≡ a + (b + c)
+axiom left_comm : (a b c : ℕ) → a + (b + c) ≡ b + (a + c)
+
+mod _ (P : ℕ → Type 0) where
+  a_let : (x : ℕ) (l : List) → P (zero + (x + (len l + sum l))) → P (len (cons x l) + sum (cons x l))
+  a_let x l h = simp (assoc, comm, left_comm) h
+
+  other_way : (x : ℕ) (l : List) → P (zero + (x + (sum l + len l))) → P (len (cons x l) + sum (cons x l))
+  other_way x l h = simp (assoc, comm, left_comm) h
+"#;
+    with(src, |c| {
+        let (status, _, said) = verdict(c, "a_let");
+        assert_eq!(status, Status::Admitted, "{said}");
+        assert_eq!(verdict(c, "other_way").1, Some(EK::TypeMismatch));
+    });
+}
+
+/// `simp L at h` does not rewrite `h` by the fact that it is itself, whatever its binders are named.
+#[test]
+fn a_hypothesis_is_not_rewritten_by_itself_under_other_names() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+unit_r : {X : Type 0} → (X × Unit {0} → X) × (X → X × Unit {0})
+unit_r = (λ p. p.0, λ x. (x, tt))
+
+mod _ (P : ℕ → Type 0) (k : (f : ℕ → ℕ) (m : ℕ) → P (f m) × Unit {0}) where
+  same : (m : ℕ) → P (suc m)
+  same = simp (k (λ x. suc x), unit_r) at (k (λ x. suc x))
+
+  other_name : (m : ℕ) → P (suc m)
+  other_name = simp (k (λ x. suc x), unit_r) at (k (λ y. suc y))
+
+  under_a_let : (m : ℕ) → P (suc m)
+  under_a_let = simp (let a = k (λ x. suc x) in a, unit_r) at (let b = k (λ x. suc x) in b)
+
+  typed : (m : ℕ) → P (suc m)
+  typed = simp (λ (x : ℕ). k suc x, unit_r) at (λ (y : ℕ). k suc y)
+
+  another_term : (m : ℕ) → P (suc m)
+  another_term = simp (k suc, unit_r) at (k (λ y. suc y))
+
+  a_variable : (f : ℕ → ℕ) (m : ℕ) → P (f m)
+  a_variable = simp (k, unit_r) at k
+"#;
+    with(src, |c| {
+        for n in ["same", "other_name", "under_a_let", "typed", "another_term"] {
+            let (status, _, said) = verdict(c, n);
+            assert_eq!(status, Status::Admitted, "{n}: {said}");
+        }
+    });
+}
+
+/// A round of `↔` steps takes a lemma at the recursive call that a clause has left, wherever the round by paths before it has ended.
+#[test]
+fn a_round_of_iff_steps_does_not_turn_on_where_the_walk_before_it_ended() {
+    let src = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
+
+abbrev All : (ℕ → Type 0) → List → Type 0
+All P nil = Unit
+All P (cons x l) = P x × All P l
+
+abbrev add : ℕ → ℕ → ℕ
+add n zero = n
+add n (suc m) = suc (add n m)
+
+mod _ (P : ℕ → Type 0) (Good : List → Type 0) (good : (l : List) → (All P l → Good l) × (Good l → All P l))
+    (comm : (n m : ℕ) → add n m ≡ add m n) (R : ℕ → ℕ → Type 0) (g : ℕ → ℕ) (t : ℕ → List) (x a b c : ℕ) (l : List) where
+  quiet : x ≡ add a b → P (add a b) × Good (t c) → All P (cons x (t c))
+  quiet d h = simp (good, comm, d) h
+
+  beside : x ≡ b → (P b × Good l) × R (g c) (add a b) → All P (cons x l) × R (g c) (add a b)
+  beside d h = simp (good, comm, d) h
+
+  met_before : x ≡ b → (P b × Good l) × P (g c) × R (g c) (add a b) → All P (cons x l) × P (g c) × R (g c) (add a b)
+  met_before d h = simp (good, comm, d) h
+
+  after_a_stuck_call : x ≡ b → (P b × Good l) × R (add a b) (g c) → All P (cons x l) × R (add a b) (g c)
+  after_a_stuck_call d h = simp (good, comm, d) h
+
+  stuck_before : x ≡ b → (P b × Good l) × P (add a b) × R (add a b) (g c) → All P (cons x l) × P (add a b) × R (add a b) (g c)
+  stuck_before d h = simp (good, comm, d) h
+
+  frozen : (D : ℕ → Type 0) (v : D (add a zero)) (S : (n : ℕ) → D n → Type 0) → x ≡ b → add a b ≡ b
+    → (P b × Good l) × S (add a zero) v → All P (cons x l) × S (add a zero) v
+  frozen D v S d e h = simp (good, d, e) h
+"#;
+    with(src, |c| {
+        for n in [
+            "quiet",
+            "beside",
+            "met_before",
+            "after_a_stuck_call",
+            "stuck_before",
+            "frozen",
+        ] {
+            let (status, _, said) = verdict(c, n);
+            assert_eq!(status, Status::Admitted, "{n}: {said}");
+        }
+    });
+}
+
+/// The look for a term that is put back does not use up the steps of a call that makes many rounds over a deep goal.
+#[test]
+fn seven_hundred_rounds_over_a_deep_goal_pass() {
+    let side = (0..700).fold("x".to_string(), |t, _| format!("(op {t} e)"));
+    let src = format!(
+        "long : (A : Type 0) (op : A → A → A) (e : A) (z : (n : A) → Path A (op n e) n) (x : A) → Path A {side} x\nlong A op e z x = simp z\n"
+    );
+    with(&src, |c| {
+        let (status, _, said) = verdict(c, "long");
+        assert_eq!(status, Status::Admitted, "{said}");
+    });
+}
+
+/// `s n` shows only in what the call computes to. In the cases of the argument that it drops, `d` goes on for ever: that stage is undone, and the next comes all the same.
+#[test]
+fn a_stage_that_is_undone_does_not_bar_the_next() {
+    let head = PROGRAMS.split("abbrev ap").next().expect("a head");
+    let text = format!(
+        "{head}data B : Type 0 where\n  yes : B\n  no : B\n
+abbrev pick : (ℕ → B) → (ℕ → ℕ) → ℕ → ℕ → ℕ\npick f s n y = elim (f (s n)) [ yes ↦ zero | no ↦ n ]\n
+mod _ (f : ℕ → B) (h s : ℕ → ℕ) (n m : ℕ) (c : B) (d : (x : ℕ) → h x ≡ h (suc x)) (e : s n ≡ n) where
+  so : pick f s n (elim c [ yes ↦ h n | no ↦ n ]) ≡ pick f (λ x. x) n n\n  so = simp (d, e)\n
+  not_so : pick f s n (elim c [ yes ↦ h n | no ↦ n ]) ≡ pick f (λ x. x) m n\n  not_so = simp (d, e)\n
+  with_a_rest : pick f s n (elim c [ yes ↦ h n | no ↦ n ]) ≡ pick f (λ x. x) n n\n  with_a_rest = simp (d, e) refl\n
+  of_types : (T : ℕ → Type 0) → T (pick f s n (elim c [ yes ↦ h n | no ↦ n ])) ≡ T (pick f (λ x. x) n n)\n  of_types T = simp (d, e)\n"
+    );
+    let names = ["so", "not_so", "with_a_rest", "of_types"];
+    let [so, not_so, with_a_rest, of_types] = with(&text, move |c| names.map(|n| verdict(c, n)));
+    assert_eq!(so.0, Status::Admitted, "{}", so.2);
+    assert_eq!(not_so.0, Status::Rejected);
+    // (what it left, or the value, would go by the count at which the cases were cut)
+    assert_eq!([with_a_rest.0, of_types.0], [Status::Rejected; 2]);
+}
+
+/// The condition's rounds never come as far as the computed calls that they want, so that stage begins anew: a few times, not up to the ceiling.
+#[test]
+fn a_stage_that_is_cut_each_time_does_not_run_to_the_ceiling() {
+    let head = PROGRAMS.split("abbrev ap").next().expect("a head");
+    let deep = (0..900).fold("a".to_string(), |t, _| format!("(suc {t})"));
+    let text = format!(
+        "{head}mod _ (f : ℕ → ℕ) (k m o : ℕ → ℕ → ℕ) (comm : (x y : ℕ) → o x y ≡ o y x) (down : (n w : ℕ) → k (suc n) w ≡ k n (suc w))
+    (cond : (x y : ℕ) → m (k x y) (o y (f y)) ≡ zero → f (m x y) ≡ x) (a b : ℕ) where
+  t : f (m {deep} b) ≡ b\n  t = simp (down, cond, comm)\n"
+    );
+    let (_, kind, said) = with(&text, |c| verdict(c, "t"));
+    assert_eq!(kind, Some(EK::RewriteNoOccurrence), "{said}");
+}
+
+/// It is made once a call, here in the cases, which are then undone.
+#[test]
+fn the_note_on_what_is_open_outlasts_a_stage_that_is_undone() {
+    let head = PROGRAMS.split("abbrev ap").next().expect("a head");
+    let text = format!(
+        "{head}mod _ (f g : ℕ → ℕ) (m : ℕ → ℕ → ℕ) (P : ℕ → Type 0) (cond : (x : ℕ) → P x → g x ≡ x) (on : (x : ℕ) → f x ≡ m (f x) x)
+    (a b : ℕ) (h : P a) where
+  t : elim b as (λ _. ℕ) [ zero ↦ m (g a) (f a) | suc n ↦ a ] ≡ a\n  t = let q : P _ = ? in simp (cond, on)\n"
+    );
+    with(&text, |c| {
+        let t = c.decls.iter().find(|d| d.name == "t").expect("a report");
+        let notes = format!("{:?}", t.notes);
+        assert!(notes.contains("went by what is known"), "{notes}");
+    });
+}
+
+/// One proof stands in both tubes, and what it leads to differs by the face.
+#[test]
+fn each_tube_gets_the_other_side_as_it_is_under_its_face() {
+    let head = PROGRAMS.split("abbrev ap").next().expect("a head");
+    let text = format!(
+        "{head}mod _ (P : ℕ → Type 0) (g : ℕ → ℕ) (o : ℕ → ℕ → ℕ) (u v w : ℕ) (p : u ≡ v) (i : 𝕀) (e : (x : ℕ) → g x ≡ o (p i) x) where
+  t : P (hcom 0 1 (o (p i) w) [ i = 0 ↦ j. o u w | i = 1 ↦ j. o v w ]) → P (hcom 0 1 (g w) [ i = 0 ↦ j. g w | i = 1 ↦ j. g w ])
+  t h = simp e h
+  s : P (hcom 0 1 (g w) [ i = 0 ↦ j. g w | i = 1 ↦ j. g w ]) → ℕ
+  s h = let left = simp e at h in zero\n"
+    );
+    for name in ["t", "s"] {
+        let (status, _, said) = with(&text, move |c| verdict(c, name));
+        assert_eq!(status, Status::Admitted, "{name}: {said}");
     }
 }

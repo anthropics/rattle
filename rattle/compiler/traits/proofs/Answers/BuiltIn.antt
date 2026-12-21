@@ -2,82 +2,141 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod BuiltIn {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod UnsizedImpls
+pub mod TypeBounds
+pub mod ThreadLocal
+pub mod Shadowing
+pub mod Orphans
+pub mod Methods
+pub mod Loose
+pub mod Fallbacks
+pub mod Constrained
+pub mod Circular
+pub mod Binders
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.core.specs.Lemmas.Traits.Iterator use runs_keep
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use common_steps, elements
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ◌≡◌
+from Rattle.types.specs.Closure.Closed use sort_at
+from Rattle.types.specs.Known use IsItem
+from RattleLemmas.Options use IsSome
+from RattleLemmas.Proofs.Quantifiers use All-head, All-tail
+from RattleLemmas.Proofs.Rules use elements
+from RattleLemmas.Quantifiers use All
+from std.List use ◌∷◌
+from std.Path use refl, ◌≡◌
 
-pub built_in-calls-tuple-arguments-requires : goal.built_in-calls-tuple-arguments-requires-goal
-built_in-calls-tuple-arguments-requires known = grind (usual, elements)
+pub check-check_fields-instantiate-field_ty-requires-clause-has :
+    goal.check-check_fields-instantiate-field_ty-requires-clause-has-goal
+check-check_fields-instantiate-field_ty-requires-clause-has known = grind (usual, elements)
 
-pub built_in-impl-Requiring-next_bound-returns-clause-is_trait :
-    goal.built_in-impl-Requiring-next_bound-returns-clause-is_trait-goal
-built_in-impl-Requiring-next_bound-returns-clause-is_trait known = grind (usual, elements)
-
-pub built_in-impl-Requiring-postpone-returns-clause-goals :
-    goal.built_in-impl-Requiring-postpone-returns-clause-goals-goal
-built_in-impl-Requiring-postpone-returns-clause-goals known = grind (usual, common_steps)
-
-pub built_in-impl-Requiring-postpone-returns-clause-has :
-    goal.built_in-impl-Requiring-postpone-returns-clause-has-goal
-built_in-impl-Requiring-postpone-returns-clause-has known = grind (usual, common_steps)
-
-pub built_in-impl-Solver-a-dyn_lists-head-requires :
-    goal.built_in-impl-Solver-a-dyn_lists-head-requires-goal
-built_in-impl-Solver-a-dyn_lists-head-requires known =
-    let bound-same : known.into_iter.result ≡ known.children.result.now = grind_qf in
-    let bound-loop = known.loop-bound.invariant in
-    let bound-steps : known.loop-bound.bound-iterator ≡ known.in-Some.field-0.now
+pub check-check_header-has_unknown-requires : goal.check-check_header-has_unknown-requires-goal
+check-check_header-has_unknown-requires known =
+    let assumed-same : known.into_iter.result ≡ known.assumed.result.now = grind_qf in
+    let assumed-loop = known.loop-assumed.invariant in
+    let assumed-steps : known.loop-assumed.assumed-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let bound-item =
-      loops.counted_item bound-loop bound-same bound-steps known.in-Some.field-0.now in
+    let assumed-item =
+      loops.counted_item assumed-loop assumed-same assumed-steps known.in-Some.field-0.now in
     grind usual
 
-pub built_in-impl-Solver-a-dyn_lists-loop-bound-preserved :
-    goal.built_in-impl-Solver-a-dyn_lists-loop-bound-preserved-goal
-built_in-impl-Solver-a-dyn_lists-loop-bound-preserved known =
-    let bound-loop = known.loop-bound.invariant in
-    let bound-steps : known.loop-bound.bound-iterator ≡ known.in-Some.field-0.now
+pub check-check_header-loop-assumed-preserved : goal.check-check_header-loop-assumed-preserved-goal
+check-check_header-loop-assumed-preserved known =
+    let assumed-loop = known.loop-assumed.invariant in
+    let assumed-steps : known.loop-assumed.assumed-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step bound-loop bound-steps grind_qf
+    loops.counted_step assumed-loop assumed-steps grind_qf
 
-pub built_in-impl-Solver-a-find_built_in-require-requires-clause-needs :
-    goal.built_in-impl-Solver-a-find_built_in-require-requires-clause-needs-goal
-built_in-impl-Solver-a-find_built_in-require-requires-clause-needs known =
-    elim known.match-condition.branch [
-      | inl way ↦ grind_qf
-      | inr (inl way) ↦ grind_qf
-      | inr (inr way) ↦
-          let same = way.items.ensures.value in
-          let markers = rw same at way.known_definition.ensures.value.markers in
-          rw way.needs-is (rw same at way.items.ensures.closed,
-            rw way.in_ok-marker_conditions.is at (way.marker_conditions.ensures.value _ markers))
-    ]
+pub check-check_item-check_method-requires-clause-member :
+    goal.check-check_item-check_method-requires-clause-member-goal
+check-check_item-check_method-requires-clause-member known =
+    let member-same : known.into_iter.result ≡ known.members.result.now = grind_qf in
+    let member-loop = known.loop-member.invariant in
+    let member-steps : known.loop-member.member-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    let member-item =
+      loops.counted_item member-loop member-same member-steps known.in-Some-next.field-0.now in
+    grind usual
 
-pub built_in-impl-Solver-a-keep_requiring-returns-in-Some-clause-has :
-    goal.built_in-impl-Solver-a-keep_requiring-returns-in-Some-clause-has-goal
-built_in-impl-Solver-a-keep_requiring-returns-in-Some-clause-has known =
-    let can = known.loop-requiring.invariant.2 in
-    let trial = rw known.in-Some-begin.is at known.begin.ensures.value in
-    let has = rw known.in-Some.is at known.next_bound.ensures.has in
-    let is_trait = rw known.in-Some.is at (known.next_bound.ensures.is_trait _ can.1) in
-    rw (known.end-next, known.end-requiring, known.end-inference, trial.0, trial.1)
-      (can, is_trait, has, trial.3, trial.2)
+pub check-check_item-loop-member-preserved : goal.check-check_item-loop-member-preserved-goal
+check-check_item-loop-member-preserved known =
+    let member-loop = known.loop-member.invariant in
+    let member-steps : known.loop-member.member-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    loops.counted_step member-loop member-steps grind_qf
 
-pub built_in-impl-Solver-a-require-returns-clause-has :
-    goal.built_in-impl-Solver-a-require-returns-clause-has-goal
-built_in-impl-Solver-a-require-returns-clause-has known =
-    known.into_finding.ensures.has known.args.self.now known.args.inference.new known.args.next.old
-      known.args.next.new known.keep_requiring-advanced.ensures.goals.1.0
-      known.keep_requiring-advanced.ensures.has
+pub check-check_namesakes-loop-id-preserved : goal.check-check_namesakes-loop-id-preserved-goal
+check-check_namesakes-loop-id-preserved known =
+    let id-loop = known.loop-id.invariant in
+    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step id-loop id-steps grind_qf
 
-pub built_in-impl-Solver-a-require_found-keep_requiring-requires :
-    goal.built_in-impl-Solver-a-require_found-keep_requiring-requires-goal
-built_in-impl-Solver-a-require_found-keep_requiring-requires known = grind (usual, common_steps)
+pub check-check_namesakes-loop-id-preserved-2 : goal.check-check_namesakes-loop-id-preserved-2-goal
+check-check_namesakes-loop-id-preserved-2 known =
+    let id-loop = known.loop-id.invariant in
+    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step id-loop id-steps (grind usual)
+
+pub check-drops_fields-any-requires-known-requires :
+    goal.check-drops_fields-any-requires-known-requires-goal
+check-drops_fields-any-requires-known-requires known = λ state item (_, runs, after, step).
+    let P = λ (id : ℕ). IsSome (sort_at known.args.items.now id) in
+    let kept =
+      runs_keep _ _ _ _ _ (λ left closure _. All P left × (closure.items ≡ known.args.items))
+        (rw (known.iter.ensures.value, known.members.ensures.value)
+            known.known_impl-it.ensures.value.members,
+          refl)
+        (λ _ _ _ x later _ _ holds steps turn.
+          (All-tail P x.now later (rw steps.lower at holds.0), grind))
+        runs in
+    let holds = All-head P item.now after (rw step.lower at kept.0) in
+    let is_item : IsItem known.args.items.now item.now = (known.requires.0, holds) in
+    grind_qf (is_item, kept.1)
+
+pub check-has_written_drop-loop-other-preserved :
+    goal.check-has_written_drop-loop-other-preserved-goal
+check-has_written_drop-loop-other-preserved known =
+    let other-loop = known.loop-other.invariant in
+    let other-steps : known.loop-other.other-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    loops.counted_step other-loop other-steps grind_qf
+
+pub check-may_rest_on_name-loop-index-preserved :
+    goal.check-may_rest_on_name-loop-index-preserved-goal
+check-may_rest_on_name-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-steps : known.loop-index.index-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step index-loop index-steps grind_qf
+
+pub check-skipped_supertrait-has_supertrait-requires :
+    goal.check-skipped_supertrait-has_supertrait-requires-goal
+check-skipped_supertrait-has_supertrait-requires known =
+    let parent-same : known.into_iter.result ≡ known.as_slice.result.now = grind_qf in
+    let parent-loop = known.loop-parent.invariant in
+    let parent-steps : known.loop-parent.parent-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let parent-test = loops.counted_inside parent-loop parent-same parent-steps in
+    let parent-item =
+      loops.counted_item parent-loop parent-same parent-steps known.in-Some.field-0.now in
+    grind usual
+
+pub check-skipped_supertrait-loop-parent-preserved :
+    goal.check-skipped_supertrait-loop-parent-preserved-goal
+check-skipped_supertrait-loop-parent-preserved known =
+    let parent-loop = known.loop-parent.invariant in
+    let parent-steps : known.loop-parent.parent-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step parent-loop parent-steps grind_qf

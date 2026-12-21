@@ -1,23 +1,18 @@
--- expect: reject [Scope] bad
--- message: `then` is a name part of an operator in scope and cannot be bound here; rename it
+-- expect: reject [RewriteNoOccurrence] stuck
+-- message: No listed congruence goes into
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A name part of an operator in scope cannot be bound (s2 §2.4, R1), escaped or not: `«then»` and `then`
--- are one atom. In parentheses the
--- word is the identifier: see `fine`.
-data B : Type 0 where
-  tt ff : B
+-- `grw` looks only where a listed congruence reaches: with none for `upd`, the instance under it is not found.
+data Pr : Type 0 where
+  atom : Pr
+  upd : Pr → Pr
 
-abbrev then : B
-then = tt
+data ent : Pr → Pr → Type 0 where
+  same : (P : Pr) → ent P P
+  then : (P Q R : Pr) → ent P Q → ent Q R → ent P R
 
-infix 0 if◌then◌else◌
-abbrev if◌then◌else◌ : B → B → B → B
-if tt then a else b = a
-if ff then a else b = b
+abbrev via : (P Q R : Pr) → ent P Q → ent Q R → ent P R
+via P Q R h k = then P Q R h k
 
-abbrev fine : B
-fine = if tt «then» (then) else (then)
-
-abbrev bad : B → B
-bad = λ «then». «then»
+abbrev stuck : (a b : Pr) → ent a b → ent (upd a) (upd b)
+stuck a b h = grw (via, h) (same (upd b))

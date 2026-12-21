@@ -1,45 +1,22 @@
--- No name takes every command of its call.
+-- What crates assume of each call is what Linux's table has.
 
-from Prim.Native.Nat use ℕ
-from RattleCallTable.Abi.Sysno use Sysno
-from RattleCallTable.Linux.External.Signature use Param
-from RattleLanguage.Options use any
-from RattleLinux.Rows use rows
-from RattleLinux.Row use Row
-from RattleLinux.SystemCalls use Entry, allowed, command_of, has_whole_command, may_take
-from native.Bool use eqb
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
+mod EverySignature {𝓁} where
+from Prim.Native.String use String
+from RattleDescriptions.Linking.HostFacts {𝓁} use makes_system_call
+from RattleDescriptions.Use {𝓁} use of_the_host
+from RattleLanguage.Limits use CompilationConfig
+from RattleLinux.Proofs use call_table
+from RattleLinuxHost.Host {𝓁} use linux_host
+from RattleLinuxHost.Proofs {𝓁} use known_linux
+from RattleLinuxSignatures.Signatures use all_shapes, named
+from RattleStatements.Linking.Programs {𝓁} use HostFact
+from std.List use drop, map
 from std.Path use refl, ◌≡◌
 
-abbrev those : {A : Type 0} → (A → Bool) → List A → List A
-those _ [] = []
-those test (it ∷ rest) = cond (test it) (it ∷ those test rest) (those test rest)
-
--- The first three have no command, and the last has half of one.
-abbrev mistakes : List Entry
-mistakes = [
-  ("read", Sysno.fcntl),
-  ("ioctl_tiocsti", Sysno.ioctl),
-  ("prctl_set_pdeathsig", Sysno.prctl),
-  ("fcntl_getfd", Sysno.setsockopt),
-]
-
-a_mistake_takes_nothing :
-    map (λ it. may_take it [ 3, 1, 26, 0 ]) mistakes ≡ [ false, false, false, false ]
-a_mistake_takes_nothing = refl
-
-none_is_refused : those (λ it. not (has_whole_command it)) allowed ≡ []
-none_is_refused = refl
-
-abbrev is_constant : Param → Bool
-is_constant (Param.const _) = true
-is_constant _ = false
-
-abbrev may_lack_a_command : Row → Bool
-may_lack_a_command row = any is_constant row.params && eqb (length (command_of row.name)) 0
-
--- If this fails, the model picks a new call's row by a number, so see `command_place`.
-no_call_is_missed : map (λ (row : Row). row.name) (those may_lack_a_command rows) ≡ [ "landlock_create_ruleset", "prlimit64" ]
-no_call_is_missed = refl
+every_signature : (limits : CompilationConfig)
+    → map (λ (it : String × _). makes_system_call it.0 (named it.0)) all_shapes
+      ≡ map
+          (λ (it : HostFact (linux_host limits)). of_the_host it.id it.Holds)
+          (drop 7 (known_linux limits).facts)
+unfolding call_table
+every_signature _ = refl

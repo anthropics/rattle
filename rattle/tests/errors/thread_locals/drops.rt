@@ -1,44 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a thread local is never consumed, so its type has to implement `Drop`
+  --> drops.rt:31:1
+   |
+31 | #[thread_local]
+   | ^
 
-// A thread local's type has to be `Drop`, with no destructor. Those named `BAD` are refused.
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> drops.rt:34:1
+   |
+34 | #[thread_local]
+   | ^
 
-use core::cell::UnsafeCell;
-use core::sync::atomic::AtomicU32;
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> drops.rt:37:1
+   |
+37 | #[thread_local]
+   | ^
 
-struct Written;
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> drops.rt:40:1
+   |
+40 | #[thread_local]
+   | ^
 
-impl Drop for Written {
-    fn drop(&mut self) {
-        let Written = *self;
-    }
-}
+error: unless it is a `ThreadLocal`, a thread local may hold only numbers, `bool`s and raw pointers, with no `drop` that has a body
+  --> drops.rt:43:1
+   |
+43 | #[thread_local]
+   | ^
 
-#[derive(Drop)]
-struct Derived<T>(T);
-
-#[derive(Drop)]
-struct Holder(Option<Written>);
-
-struct Linear(u8);
-
-#[thread_local]
-static PLAIN: Derived<(u8, *const Written, *mut Written)>;
-
-#[thread_local]
-static CELLS: ([AtomicU32; 2], UnsafeCell<u8>, u8, u8);
-
-#[thread_local]
-static BAD_LINEAR: Linear = Linear(0);
-
-#[thread_local]
-static BAD_WRITTEN: Written = Written;
-
-#[thread_local]
-static BAD_ARGUMENT: Derived<[Written; 2]>;
-
-#[thread_local]
-static BAD_FIELD: Holder;
-
-#[thread_local]
-static BAD_HIDDEN: UnsafeCell<Option<Box<u8>>>;
+found 5 errors

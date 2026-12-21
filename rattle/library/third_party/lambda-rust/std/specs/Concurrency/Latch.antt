@@ -1,136 +1,153 @@
 -- Modified by Anthropic, 2026-12-14
 
--- The private protocol of a flag that one thread sets once and another sleeps on. Setting it hands
--- over P. If it has a level, the setter owes a wake-up until then, as a lock's holder does.
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from RattleAssertions.Shares use half, whole
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Syntax use u32
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer, int
-from RattleMachine.History use Message, View
-from RattleOwnership.Atom use has_addresses, has_credit, has_promise, has_word, is_due, is_reached
-from RattleOwnership.Formula use
-    Formula, falive, fat, fatom, fatomic, feither, flender, fvariable, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use nil, number
-from RattleOwnership.Tokens use Token, entire, halved, with_atom
-from RattleOwnership.Values use Represents, int_type
-from RattleOwnership.Word use fseen
-from RattleTriples.Obligations use Futex, Obligation, is_noticed, is_visible
+-- What a `Mutex<T>` and its guard mean.
+from Prim.Native.Nat use suc, zero, ℕ
+use Rattle.core.specs.Objects.DynGuard as dyn_guard
+from Rattle.core.specs.Threads.Guarded use guarded
+from Rattle.core.specs.Threads.Levels use Level
+from Rattle.os.specs.Guarded use definition_by, lock_at
+pub from Rattle.os.specs.Lock.Promising use level_or_zero
+from Rattle.os.specs.Lock.Whole use Hold, LockNames, holding, is_lock, raw_lock_type
+use Rattle.std.types as types
+from RattleDescriptions.Locking use Debt, MayTake
+from RattleDescriptions.Mode use Effects, allocations, keeping_to, no_effects
+pub from RattleLanguage.Options use is_some
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
+from RattleOwnership.Builtin use fmut, freadable
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula use Definition, Formula, fincluded, fshared, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome, ftruth
+from RattleOwnership.Lifetime use Lifetime, meet
+from RattleOwnership.Model use Model, left_of, model_at, number_of, right_of, unlisted
+from RattleOwnership.Name use Name, item
+from RattleOwnership.References use mut
+from RattleOwnership.Values use field_pointer
 from native.Bool use eqb
-from std.Bool use true
-from std.List use List, [], ◌∷◌
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Logic use Lift
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-pub record Latch : Type 0 where
-  pub flag : Pointer
-  pub level : Option ℕ
-  -- The two credits that it spends are numbered below this.
-  pub credits : ℕ
-  pub start : View
-  pub unset : Message
-  -- The ghost names of the setter's first promise, and of the rights to set it and to take what it
-  -- carries.
-  pub promised : ℕ
-  pub setter : ℕ
-  pub taker : ℕ
+abbrev pub MaybeLevel : Type 0
+MaybeLevel = Option Level
 
-abbrev pub or_lowest : Option ℕ → ℕ
-or_lowest none = 0
-or_lowest (some level) = level
+-- For a `total_if`.
+abbrev pub MayLock : MaybeLevel → (lock_limit : ℕ) → Type 0
+MayLock none _ = ⊥
+MayLock (some level) lock_limit = MayTake level lock_limit
 
-abbrev pub latch_futex : (flag : Pointer) (level : Option ℕ) (credits : ℕ) → Futex
-latch_futex flag level credits = record {
-  address = flag.address;
-  level = or_lowest level;
-  place = 0;
-  sole = none;
-  credits = credits;
+-- The limit `allocations` with no panic, for a triple in a `spec`.
+abbrev pub only_allocations {𝓁} : Effects {𝓁}
+only_allocations = keeping_to {𝓁} allocations (no_effects {𝓁}) (Lift {0, 𝓁} ⊥)
+
+-- A mutex's model is the level of its `RawLock`, or 0 for none, since only the heap's is that low.
+abbrev pub raw_level : ℕ → Option ℕ
+raw_level zero = none
+raw_level (suc level) = some (suc level)
+
+abbrev pub level_by : ℕ → MaybeLevel
+level_by zero = none
+level_by (suc level) = some level
+
+abbrev pub decode : Ends → Model → MaybeLevel
+decode _ m = level_by (number_of m)
+
+-- The model counts only if the mutex's second argument is `Leveled`.
+abbrev pub number_in {𝓁} : (L : Name {𝓁}) → Model → ℕ
+number_in (item _ id _) m = cond (eqb id types.sync-mutex-Leveled-head.id) (number_of m) 0
+number_in _ _ = 0
+
+abbrev pub definition {𝓁} : ⦃D : Declarations⦄ → Concrete → (T L : Name {𝓁}) → Definition {𝓁}
+definition c T L = definition_by (λ m. raw_level (number_in L m)) c T
+
+abbrev pub no_values {𝓁} : Definition {𝓁}
+no_values = record { owned = λ _ _. ftruth ⊥; lent = λ _ _ _. ftruth ⊥; pinned = none }
+
+-- ---- The guard. Its model has the value's on its left, and these on its right.
+
+pub record Held : Type 0 where
+  pub mutex : ℕ
+  pub address : ℕ
+  pub hold : Hold
+
+abbrev pub held_in : Model → Held
+held_in m =
+    let part = λ (i : ℕ). number_of (model_at (unlisted m) i) in
+    record { mutex = part 0; address = part 1; hold = (part 2, part 3) }
+
+-- The wake-up that the guard's thread owes until it unlocks.
+abbrev pub debt_for : Held → Debt
+debt_for it = record {
+  is_owed = is_some (level_by it.mutex);
+  level = level_or_zero (level_by it.mutex);
+  promise = record {
+    name = it.hold.0;
+    futex = record {
+      address = it.address;
+      level = it.mutex;
+      credits = suc it.hold.1;
+      place = 0;
+      sole = none;
+    };
+  };
 }
 
-abbrev pub debt_named : Latch → (name : ℕ) → Obligation
-debt_named l name = record { name = name; futex = latch_futex l.flag l.level l.credits }
+pub record Guard (A : Type 0) : Type 0 where
+  pub value : A
+  pub debt : Debt
 
-abbrev pub latch_debt : Latch → Obligation
-latch_debt l = debt_named l l.promised
+abbrev pub decode_guard : {A : Type 0} → (Ends → Model → A) → Ends → Model → Guard A
+decode_guard decode_value π m = record {
+  value = decode_value π (left_of m);
+  debt = debt_for (held_in (right_of m));
+}
 
-abbrev pub owed_at : (level : Option ℕ) → Obligation → List Obligation
-owed_at none _ = []
-owed_at (some _) debt = [ debt ]
+abbrev pub guard_value : Concrete → (lock value : Pointer) → Value
+guard_value c lock value = aggregate c 0 (to_values [ ptr lock, ptr value ])
 
-abbrev pub latch_debts : Latch → List Obligation
-latch_debts l = owed_at l.level (latch_debt l)
+-- What a guard has of its lock, beside the `&mut` named δ.
+abbrev pub Holding {𝓁} : Type (𝓁 + 1)
+Holding = Held → Lifetime → (δ : ℕ) (lock value : Pointer) → Formula {𝓁}
 
-abbrev pub fif_leveled {𝓁} : Latch → Formula {𝓁} → Formula {𝓁}
-fif_leveled l P = feither P (ftruth (l.level ≡ none))
+mod _ {𝓁} ⦃D : Declarations⦄ where
+  abbrev pub held_by : Held → Lifetime → Pointer → Formula {𝓁} → Formula {𝓁}
+  held_by it β p P =
+      fsome (LockNames × ((field_pointer (raw_lock_type {𝓁}) 0 0 p).address ≡ it.address))
+        λ z. let l = lock_at (raw_level it.mutex) β p z.0 in is_lock l P ⋆ holding l P it.hold
 
-abbrev pub latch_messages : Latch → Option Message → List Message
-latch_messages l none = [ l.unset ]
-latch_messages l (some m) = [ m, l.unset ]
+  abbrev pub mutex_holds : Name {𝓁} → Holding {𝓁}
+  mutex_holds T it β δ lock value = held_by it β lock (guarded T β δ value)
 
-abbrev pub fright {𝓁} : ℕ → Formula {𝓁}
-fright γ = fvariable γ whole nil
+  abbrev pub guard_owned : Holding {𝓁} → Concrete → Name {𝓁} → Lifetime → Model → Value → Formula {𝓁}
+  guard_owned H c T κ m v =
+      fsome (Lifetime × ℕ × (lock value : Pointer) × (guard_value c lock value ≡ v))
+        λ (β, δ, lock, value, _).
+          fincluded κ β
+          ⋆ fmut β T (mut δ (left_of m)) value
+          ⋆ H (held_in (right_of m)) β δ lock value
 
--- Until it is set, the latch and its setter have half each. So together they can rename the promise.
-abbrev pub fnamed {𝓁} : Latch → (name : ℕ) → Formula {𝓁}
-fnamed l name = fvariable l.setter (half whole) (number name)
+  abbrev pub guard_lent : Concrete → Name {𝓁} → Lifetime → Lifetime → Model → Pointer → Formula {𝓁}
+  guard_lent c T κ γ m p = fsome (Pointer × Pointer) λ (lock, value).
+      freadable c γ p (guard_value c lock value) ⋆ fshared T (meet γ κ) (left_of m) value
 
--- A reader may wait until it no longer passes over this write.
-abbrev pub fwill_show {𝓁} : Latch → Message → Formula {𝓁}
-fwill_show l m =
-    fsome ((i : ℕ) × i < l.credits)
-      λ z. fatom (is_reached (is_noticed z.0 (is_visible (suc m.access))))
+  abbrev pub definition_with : Holding {𝓁} → Concrete → Name {𝓁} → Lifetime → Definition {𝓁}
+  definition_with H c T κ = record {
+    owned = guard_owned H c T κ;
+    lent = guard_lent c T κ;
+    pinned = none;
+  }
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub Shows : Latch → ℕ → Bytes → Type 0
-  Shows l n = Represents (int_type u32) l.flag (int u32 (pos n))
+  abbrev pub guard_definition : Concrete → Name {𝓁} → Lifetime → Definition {𝓁}
+  guard_definition c T = definition_with (mutex_holds T) c T
 
-  abbrev pub flatch_state {𝓁} : Latch → Formula {𝓁} → Option Message → Formula {𝓁}
-  flatch_state l P none = fsome ℕ λ name.
-      fnamed l name
-      ⋆ fif_leveled l (
-          fatom (has_promise (debt_named l name) true)
-          ⋆ fsome ((i : ℕ) × i < l.credits) λ z. fatom (has_credit z.0))
-  flatch_state l P (some m) = fgiven (Shows l 1 m.bytes) (
-      fif_leveled l
-          ((fsome ℕ λ name. fatom (is_due (debt_named l name) (eqb m.access))) ⋆ fwill_show l m)
-      ⋆ fright l.setter
-      ⋆ feither (fat m.view P) (fright l.taker))
+  -- ---- The guard of a `dyn`. Its mutex has no level, so there is no debt.
 
-  abbrev pub flatch_body {𝓁} : Latch → Formula {𝓁} → Formula {𝓁}
-  flatch_body l P =
-      fsome (Option Message)
-        λ state. fatom (has_word l.flag 4 l.start (latch_messages l state)) ⋆ flatch_state l P state
+  abbrev pub dyn_guard_holds : (δ : ℕ) → dyn_guard.Guarding {𝓁}
+  dyn_guard_holds δ β T lock value = fsome (LockNames × Hold) λ z.
+      let l = lock_at none β lock z.0 in
+      is_lock l (guarded T β δ value) ⋆ holding l (guarded T β δ value) z.1
 
-  abbrev pub flatch {𝓁} : Lifetime → Latch → Formula {𝓁} → Formula {𝓁}
-  flatch κ l P = fseen l.start ⋆ fatomic κ (flatch_body l P)
-
-  -- ---- Its two ends. Each has half of a lifetime's token, and the setter's half travels with P. So
-  -- the waiter can then end that lifetime and free the flag.
-
-  pub record Signal : Type 0 where
-    pub latch : Latch
-    pub is_unset : Shows latch 0 latch.unset.bytes
-    pub atom : ℕ
-
-  -- Each end's token, which is made from ρ.
-  abbrev pub end_token : Signal → (ρ : Token) → Token
-  end_token s ρ = halved (with_atom s.atom entire ρ)
-
-  abbrev pub fsetter {𝓁} : Signal → (ρ : Token) → Formula {𝓁} → Formula {𝓁}
-  fsetter s ρ P =
-      let σ = end_token s ρ in
-      flatch σ.lifetime s.latch (P ⋆ falive σ) ⋆ fnamed s.latch s.latch.promised
-
-  abbrev pub fwaiter {𝓁} : Signal → (ρ : Token) → Formula {𝓁} → Formula {𝓁}
-  fwaiter s ρ P =
-      let σ = end_token s ρ in
-      flatch σ.lifetime s.latch (P ⋆ falive σ)
-      ⋆ falive σ
-      ⋆ fright s.latch.taker
-      ⋆ fatom (has_addresses whole s.latch.flag.address 4)
-      ⋆ flender 0 σ.lifetime (flatch_body s.latch (P ⋆ falive σ))
+  abbrev pub dyn_guard_definition : Concrete → Name {𝓁} → Lifetime → Definition {𝓁}
+  dyn_guard_definition = dyn_guard.guard_definition (dyn_guard.a_writer dyn_guard_holds)

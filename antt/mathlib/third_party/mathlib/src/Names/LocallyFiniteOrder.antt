@@ -1,24 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LocallyFiniteOrder`.
+-- What the library has under `LocallyIntegrable`.
 
-pub from mathlib.Algebra.Order.Monoid.LocallyFiniteOrder.LocallyFiniteOrder use
-    order_add_monoid_equiv_apply, order_add_monoid_hom-Bijective, order_add_monoid_hom-StrictMono,
-    order_add_monoid_hom-to_add_monoid_hom, order_add_monoid_hom_apply, order_monoid_hom-StrictMono,
-    order_monoid_with_zero_hom-StrictMono
-unfoldable pub from mathlib.Algebra.Order.Monoid.LocallyFiniteOrder.LocallyFiniteOrder use
-    add_monoid_hom, order_add_monoid_equiv, order_add_monoid_hom, order_monoid_equiv,
-    order_monoid_hom, order_monoid_with_zero_equiv, order_monoid_with_zero_hom
-pub from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder
-pub from mathlib.Order.Interval.Finset.Defs.LocallyFiniteOrder use
-    Finset-mem-Icc, Finset-mem-Ico, Finset-mem-Ioc, Finset-mem-Ioo, coded, of_finite_icc, of_icc,
-    of_icc', of_order_iso_class, subsingleton, to_locally_finite_order_bot,
-    to_locally_finite_order_top
-pub from mathlib.Order.Interval.Finset.DenselyOrdered.LocallyFiniteOrder use
-    DenselyOrdered-iff_Subsingleton
+pub from mathlib.Analysis.Calculus.BumpFunction.SmoothApprox.LocallyIntegrable use
+    exists_ContDiff-dist-le_of_forall_mem-ball-dist-le
+pub from mathlib.Analysis.SpecialFunctions.Pow.Integral.LocallyIntegrable use of_norm-le-rpow
+pub from mathlib.MeasureTheory.Function.LocallyIntegrable use LocallyIntegrable
+pub from mathlib.MeasureTheory.Function.LocallyIntegrable.LocallyIntegrable use
+    Continuous-mul, Continuous-smul, Integrable-smul_left_of_HasCompactSupport,
+    Integrable-smul_right_of_HasCompactSupport, IntegrableOn-IsCompact, IntegrableOn-nhds-IsCompact,
+    add, aestrongly_measurable, comap, congr, congr-gcongr, const, const-enorm,
+    exists_Nat-IntegrableOn, finset_sum, finset_sum', fold, iff, indicator, locally_integrable_on,
+    map-Homeomorph, mono, mono_enorm, mono_measure, mono_measure-gcongr, mul-Continuous, neg,
+    neg_iff, smul, smul-Continuous, smul_iff, sub, «unfold», zero
+pub from mathlib.MeasureTheory.Integral.Asymptotics.LocallyIntegrable use
+    Integrable-of_IsBigO-at_bot, Integrable-of_IsBigO-at_bot-at_top, Integrable-of_IsBigO-at_top,
+    Integrable-of_IsBigO-at_top_of_norm-IsNegInvariant, Integrable-of_IsBigO-cocompact
+pub from mathlib.MeasureTheory.Integral.IntervalIntegral.LebesgueDifferentiationThm.LocallyIntegrable use
+    ae-HasDerivAt-integral
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Algebra.Order.Monoid.LocallyFiniteOrder.LocallyFiniteOrder.order_add_monoid_hom-to_add_monoid_hom,
-      mathlib.Algebra.Order.Monoid.LocallyFiniteOrder.LocallyFiniteOrder.order_add_monoid_hom_apply)
+pub ruleset gcongr =
+    (mathlib.MeasureTheory.Function.LocallyIntegrable.LocallyIntegrable.congr-gcongr,
+      mathlib.MeasureTheory.Function.LocallyIntegrable.LocallyIntegrable.mono_measure-gcongr)
+
+pub ruleset simps = (mathlib.MeasureTheory.Function.LocallyIntegrable.LocallyIntegrable.neg_iff,
+    mathlib.MeasureTheory.Function.LocallyIntegrable.LocallyIntegrable.smul_iff)

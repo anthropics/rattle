@@ -2,27 +2,29 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Admitted {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Handles {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.body.specs.Ranges use IsInRange
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.known.crate.given {𝓁} as goal
-from Rattle.known.specs.Bodies use bodies_of
+from Rattle.known.specs.Declaring use IsErasable
+from Rattle.types.specs.Checks.Declarable use NamesItsBounds
+from Rattle.types.specs.Views use world_of
+from RattleLemmas.Options use IsSomeAnd
 from RattleLemmas.Quantifiers use AllWithin
-from native.List use length, take
-from std.List use map
-from std.Path use ◌≡◌
 
-abbrev pub items-admitted-are_in_range : goal.items-admitted-are_in_range-given {0}
-items-admitted-are_in_range = record {
-  loop-function = λ now.
-      loops.Counted now.function-iterator-initial now.function-iterator
-        λ function-index. AllWithin (λ it. IsInRange it.1.now) now.args.bodies.now 0 function-index;
+abbrev pub items-handles-impl-InView-a-are_erasable :
+    goal.items-handles-impl-InView-a-are_erasable-given {0}
+items-handles-impl-InView-a-are_erasable = record {
+  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index.
+      let items = now.self.items.now in
+      let local = now.self.local.now in
+      let Erasable = IsErasable items now.self.marks.now.value local in
+      AllWithin (λ id. IsSomeAnd (world_of items local id) Erasable) now.ids.now 0 id-index;
 }
 
-abbrev pub items-admitted-in_range : goal.items-admitted-in_range-given {0}
-items-admitted-in_range = record {
+abbrev pub items-handles-name_their_bounds : goal.items-handles-name_their_bounds-given {0}
+items-handles-name_their_bounds = record {
   loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index.
-      (length now.ranged ≡ id-index)
-      × (bodies_of now.ranged ≡ map (λ b. (b.0, b.1.now)) (take id-index now.args.bodies.now));
+      let world = world_of now.view.items.now now.view.local.now in
+      AllWithin (λ id. IsSomeAnd (world id) (NamesItsBounds world)) now.ids.now 0 id-index;
 }

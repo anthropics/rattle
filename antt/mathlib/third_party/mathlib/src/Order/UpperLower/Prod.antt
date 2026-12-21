@@ -1,383 +1,408 @@
--- Copyright (c) 2022 Yaël Dillies, Sara Rousta. All rights reserved.
+-- Copyright (c) 2025 Jeremy Tan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Sara Rousta
+-- Authors: Jeremy Tan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Upper and lower set product
+-- # Properties of relative upper/lower sets
 --
--- The Cartesian product of sets carries over to upper and lower sets in a natural way. This file
--- defines said product over the types `UpperSet` and `LowerSet` and proves some of its properties.
+-- This file proves results on `IsRelUpperSet` and `IsRelLowerSet`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SProd use SProd, SProd-sprod
+use mathlib.Basic.SetLike.Basic.PartialOrder
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Basic.Prod
-use mathlib.Order.Disjoint.Codisjoint
-use mathlib.Order.Disjoint.Disjoint
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.UpperLower.Closure use
-    lower_closure, mem-lower_closure, mem-upper_closure, upper_closure
-from mathlib.Order.UpperLower.CompleteLattice use
-    LowerSet-complete_lattice, LowerSet-completely_distrib_lattice, LowerSet-set_like,
-    LowerSet-set_like-coe, UpperSet-complete_lattice, UpperSet-completely_distrib_lattice,
-    UpperSet-set_like, UpperSet-set_like-coe
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, dec, eqv, iff_by, in_and, obtain, refl, ∥∥₁_map, ∨_congr, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, CoeFun, El, Le, Nonempty, Subtype, back, dec, in_and, in_true, law, obtain, or_elim,
+    or_inl, or_inr, refl, subst, Ω, ∅, ⊤ᵖ, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Codisjoint, CoheytingAlgebra-to_order_top, CompleteDistribLattice-to_coframe,
-    CompleteDistribLattice-to_frame, CompleteLattice-to_lattice,
-    CompletelyDistribLattice-to_complete_distrib_lattice, Disjoint, HeytingAlgebra-to_order_bot,
-    IsLowerSet, IsUpperSet, LowerSet, LowerSet-coded, Order-Coframe-to_coheyting_algebra,
-    Order-Frame-to_heyting_algebra, OrderBot-to_bot, OrderTop-to_top, Preorder, Prod-has_le,
-    Prod-preorder, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-has_membership,
-    SetLike-has_membership, UpperSet, UpperSet-coded, ⊤, ⊥ₒ, ◌×ˢ◌
-use std.Logic.Iff
-use std.Logic.Or
+    IsLowerSet, IsRelLowerSet, IsRelUpperSet, IsUpperSet, PartialOrder, Preorder, Preorder-to_le,
+    RelLowerSet, RelLowerSet-coded, RelUpperSet, RelUpperSet-coded, Set, Set-has_empty_collection,
+    Set-has_inter, Set-has_le, Set-has_membership, Set-has_union, SetLike, SetLike-has_membership,
+    i_inf, i_sup, le_trans, set_of, ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌, ◌''◌, ◌⊆◌
 pub mod IsLowerSet where
   pub from mathlib.Order.Defs.Unbundled.IsLowerSet use fold, «unfold»
+pub mod IsRelLowerSet where
+  pub from mathlib.Order.Defs.Unbundled.IsRelLowerSet use fold, «unfold»
+pub mod IsRelUpperSet where
+  pub from mathlib.Order.Defs.Unbundled.IsRelUpperSet use fold, «unfold»
 pub mod IsUpperSet where
   pub from mathlib.Order.Defs.Unbundled.IsUpperSet use fold, «unfold»
-pub mod LowerSet where
-  pub from mathlib.Order.UpperLower.CompleteLattice.LowerSet use coe-eq-emptyᵖ, ext
-  pub from mathlib.Order.UpperLower.Principal.LowerSet use Iic
+pub mod RelLowerSet where
+  pub from mathlib.Order.Defs.Unbundled.RelLowerSet use is_rel_lower_set'
+pub mod RelUpperSet where
+  pub from mathlib.Order.Defs.Unbundled.RelUpperSet use is_rel_upper_set'
+
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-prod
-  pub from mathlib.Data.Set.Prod.Set use
-      empty-prod, inter-prod, prod-empty, prod-eq-empty_iff, prod-inter, prod-inter-prod,
-      prod-subset-prod_iff, prod-union, prod_mono, prod_mono_left, prod_mono_right,
-      prod_self_ssubset-prod_self, prod_self_subset-prod_self, union-prod, univ-prod-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
-pub mod UpperSet where
-  pub from mathlib.Order.UpperLower.CompleteLattice.UpperSet use coe-eq-empty, ext
-  pub from mathlib.Order.UpperLower.Principal.UpperSet use Ici
+  pub from mathlib.Data.Set.Basic.Set use
+      mem-inter, mem-union, mem_of_mem-inter_left, mem_of_mem-inter_right, not_mem-empty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Image.Set use forall_mem-range, range-Nonempty
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, mem-Icc
+  pub from mathlib.Order.SetNotation.Set use mem-s_inter, mem-s_union
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union, s_inter, s_union
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+mod Subtype where
+  pub from mathlib.Data.Subtype.Subtype use coe_inj
+  pub from mathlib.Order.Basic.Subtype use coe-le-coe, mk-le-mk
+
+pub mod IsRelUpperSet where
+  pub true_iff_IsUpperSet {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
+      → IsRelUpperSet s (λ _. ⊤ᵖ) ↔ IsUpperSet s
+  true_iff_IsUpperSet =
+      (λ h. IsUpperSet.fold λ a b hab ha. (IsRelUpperSet.unfold h a ha).1 b hab in_true,
+        λ h. fold λ a ha. (in_true, λ b hab _. IsUpperSet.unfold h a b hab ha))
+
+pub mod IsRelLowerSet where
+  pub true_iff_IsLowerSet {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
+      → IsRelLowerSet s (λ _. ⊤ᵖ) ↔ IsLowerSet s
+  true_iff_IsLowerSet =
+      (λ h. IsLowerSet.fold λ a b hab ha. (IsRelLowerSet.unfold h a ha).1 b hab in_true,
+        λ h. fold λ a ha. (in_true, λ b hab _. IsLowerSet.unfold h a b hab ha))
 
 pub mod IsUpperSet where
-  pub prod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {s : Set α} {t : Set β} (hs : IsUpperSet s) (ht : IsUpperSet t)
-      → IsUpperSet (s ×ˢ t)
-  unfolding Set Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-  prod hs ht = fold λ x x' h ha. dec (
-      in_and (IsUpperSet.unfold hs x.0 x'.0 (dec (h ⬝₀)) (dec (ha ⬝₀)))
-        (IsUpperSet.unfold ht x.1 x'.1 (dec (h ⬝₁)) (dec (ha ⬝₁))))
+  pub IsRelUpperSet-sep {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (P : α → Ω) ⦃leα : Le α⦄ (hs : IsUpperSet s)
+      → IsRelUpperSet (set_of λ x. x ∈ᵖ s ∧ᵖ P x) P
+  unfolding Set ◌∈ᵖ◌
+  IsRelUpperSet-sep P hs =
+      IsRelUpperSet.fold λ a ha. (ha ⬝₁, λ b hab. in_and (IsUpperSet.unfold hs a b hab (ha ⬝₀)))
 
 pub mod IsLowerSet where
-  pub prod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {s : Set α} {t : Set β} (hs : IsLowerSet s) (ht : IsLowerSet t)
-      → IsLowerSet (s ×ˢ t)
-  unfolding Set Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-  prod hs ht = fold λ x x' h ha. dec (
-      in_and (IsLowerSet.unfold hs x.0 x'.0 (dec (h ⬝₀)) (dec (ha ⬝₀)))
-        (IsLowerSet.unfold ht x.1 x'.1 (dec (h ⬝₁)) (dec (ha ⬝₁))))
+  pub IsRelLowerSet-sep {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} (P : α → Ω) ⦃leα : Le α⦄ (hs : IsLowerSet s)
+      → IsRelLowerSet (set_of λ x. x ∈ᵖ s ∧ᵖ P x) P
+  unfolding Set ◌∈ᵖ◌
+  IsRelLowerSet-sep P hs =
+      IsRelLowerSet.fold λ a ha. (ha ⬝₁, λ b hab. in_and (IsLowerSet.unfold hs a b hab (ha ⬝₀)))
 
-pub mod UpperSet where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ where
-    -- The product of two upper sets as an upper set.
-    unfoldable pub prod : (s : UpperSet α) (t : UpperSet β) → UpperSet (α × β)
-    prod s t = record {
-      carrier = ⟦ s ⟧ ×ˢ ⟦ t ⟧;
-      upper'' = unfold SetLike.coe in IsUpperSet.prod s.upper'' t.upper'';
-    }
+pub mod IsRelLowerSet where
+  -- A subset that is a lower set is additionally a _relative_ lower set.
+  pub mono_IsLowerSet {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} {P : α → Ω} (ht : IsRelLowerSet t P)
+      (hs : IsLowerSet s) (hst : s ⊆ t)
+      → IsRelLowerSet s P
+  unfolding ◌≤ᵖ◌
+  mono_IsLowerSet ht hs hst = fold λ a ha.
+      ((IsRelLowerSet.unfold ht a (Set.Subset.unfold hst a ha)).0,
+        λ b hba _. IsLowerSet.unfold hs a b hba ha)
 
-    instance abbrev pub has_sprod : SProd (UpperSet α) (UpperSet β) (UpperSet (α × β))
-    has_sprod = record { sprod = prod }
+pub mod IsRelUpperSet where
+  -- A subset that is an upper set is additionally a _relative_ upper set.
+  pub mono_IsUpperSet {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} {P : α → Ω} (ht : IsRelUpperSet t P)
+      (hs : IsUpperSet s) (hst : s ⊆ t)
+      → IsRelUpperSet s P
+  unfolding ◌≤ᵖ◌
+  mono_IsUpperSet ht hs hst = fold λ a ha.
+      ((IsRelUpperSet.unfold ht a (Set.Subset.unfold hst a ha)).0,
+        λ b hab _. IsUpperSet.unfold hs a b hab ha)
 
-    pub coe-prod : (s : UpperSet α) (t : UpperSet β)
-        → ⟦ SProd-sprod {γ = UpperSet (α × β)} s t ⟧ ≡ ⟦ s ⟧ ×ˢ ⟦ t ⟧
-    unfolding SetLike.coe prod
-    coe-prod s t = refl
+  pub prop_of_mem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} {P : α → Ω}
+      (hs : IsRelUpperSet s P) (h : a ∈ s)
+      → El (P a)
+  prop_of_mem {a} hs h = (IsRelUpperSet.unfold hs a h).0
 
-    pub mem-prod : {x : α × β} {s : UpperSet α} {t : UpperSet β}
-        → x ∈ SProd-sprod {γ = UpperSet (α × β)} s t ↔ x.0 ∈ s × x.1 ∈ t
-    unfolding Set Set.prod SetLike.coe prod ◌∈ᵖ◌
-    mem-prod = iff_by refl
+pub mod IsRelLowerSet where
+  pub prop_of_mem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a : α} {P : α → Ω}
+      (hs : IsRelLowerSet s P) (h : a ∈ s)
+      → El (P a)
+  prop_of_mem {a} hs h = (IsRelLowerSet.unfold hs a h).0
 
-    pub Ici-prod : (x : α × β) → Ici x ≡ SProd-sprod (Ici x.0) (Ici x.1)
-    unfolding Set.Ici Set.Unwrapᵖ Set.prod SetLike.coe prod ◌∈ᵖ◌ ◌≤ᵖ◌
-    Ici-prod x = refl
+pub mod IsRelUpperSet where
+  pub mem_of_le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a b : α} {P : α → Ω}
+      (hs : IsRelUpperSet s P) (h : a ∈ s) (h₁ : a ≤ b) (h₂ : El (P b))
+      → b ∈ s
+  mem_of_le {a} {b} hs h h₁ h₂ = (IsRelUpperSet.unfold hs a h).1 b h₁ h₂
 
-    pub Ici-prod-Ici :
-        (a : α) (b : β) → SProd-sprod {γ = UpperSet (α × β)} (Ici a) (Ici b) ≡ Ici (a, b)
-    unfolding Set.Ici Set.Unwrapᵖ Set.prod SetLike.coe prod ◌∈ᵖ◌ ◌≤ᵖ◌
-    Ici-prod-Ici a b = refl
+pub mod IsRelLowerSet where
+  pub mem_of_le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} {a b : α} {P : α → Ω}
+      (hs : IsRelLowerSet s P) (h : a ∈ s) (h₁ : b ≤ a) (h₂ : El (P b))
+      → b ∈ s
+  mem_of_le {a} {b} hs h h₁ h₂ = (IsRelLowerSet.unfold hs a h).1 b h₁ h₂
 
-    pub prod-top : (s : UpperSet α) → SProd-sprod {γ = UpperSet (α × β)} s (⊤ {α = UpperSet β}) ≡ ⊤
-    unfolding SetLike.coe prod
-    prod-top s = ext Set.prod-empty
+pub mod IsRelUpperSet where
+  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} → IsRelUpperSet ∅ P
+  empty = fold λ a h. absurd (Set.not_mem-empty a h)
 
-    pub top-prod : (t : UpperSet β) → SProd-sprod {γ = UpperSet (α × β)} (⊤ {α = UpperSet α}) t ≡ ⊤
-    unfolding SetLike.coe prod
-    top-prod t = ext Set.empty-prod
+pub mod IsRelLowerSet where
+  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} → IsRelLowerSet ∅ P
+  empty = fold λ a h. absurd (Set.not_mem-empty a h)
 
-    pub bot-prod-bot :
-        SProd-sprod {γ = UpperSet (α × β)} (⊥ₒ {α = UpperSet α}) (⊥ₒ {α = UpperSet β}) ≡ ⊥ₒ
-    unfolding SetLike.coe prod
-    bot-prod-bot = ext Set.univ-prod-univ
+pub mod IsRelUpperSet where
+  pub self {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} → IsRelUpperSet s (◌∈ᵖ s)
+  self = fold λ a h. (h, λ b _ hb. hb)
 
-    pub sup-prod : (s₁ s₂ : UpperSet α) (t : UpperSet β)
-        → SProd-sprod {γ = UpperSet (α × β)} (s₁ ⊔ s₂) t ≡ SProd-sprod s₁ t ⊔ SProd-sprod s₂ t
-    unfolding SetLike.coe prod
-    sup-prod s₁ s₂ t = ext Set.inter-prod
+pub mod IsRelLowerSet where
+  pub self {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} → IsRelLowerSet s (◌∈ᵖ s)
+  self = fold λ a h. (h, λ b _ hb. hb)
 
-    pub prod-sup : (s : UpperSet α) (t₁ t₂ : UpperSet β)
-        → SProd-sprod {γ = UpperSet (α × β)} s (t₁ ⊔ t₂) ≡ SProd-sprod s t₁ ⊔ SProd-sprod s t₂
-    unfolding SetLike.coe prod
-    prod-sup s t₁ t₂ = ext Set.prod-inter
+pub mod IsRelUpperSet where
+  pub union {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} {P : α → Ω} (hs : IsRelUpperSet s P)
+      (ht : IsRelUpperSet t P)
+      → IsRelUpperSet (s ∪ t) P
+  union {s} {t} hs ht = fold λ a h.
+      or_elim ((Set.mem-union a s t).0 h)
+        (λ h. ((IsRelUpperSet.unfold hs a h).0,
+          λ b x y. (Set.mem-union b s t).1 (or_inl ((IsRelUpperSet.unfold hs a h).1 b x y))))
+        λ h. ((IsRelUpperSet.unfold ht a h).0,
+          λ b x y. (Set.mem-union b s t).1 (or_inr ((IsRelUpperSet.unfold ht a h).1 b x y)))
 
-    pub inf-prod : (s₁ s₂ : UpperSet α) (t : UpperSet β)
-        → SProd-sprod {γ = UpperSet (α × β)} (s₁ ⊓ s₂) t ≡ SProd-sprod s₁ t ⊓ SProd-sprod s₂ t
-    unfolding SetLike.coe prod
-    inf-prod s₁ s₂ t = ext Set.union-prod
+pub mod IsRelLowerSet where
+  pub union {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} {P : α → Ω} (hs : IsRelLowerSet s P)
+      (ht : IsRelLowerSet t P)
+      → IsRelLowerSet (s ∪ t) P
+  union {s} {t} hs ht = fold λ a h.
+      or_elim ((Set.mem-union a s t).0 h)
+        (λ h. ((IsRelLowerSet.unfold hs a h).0,
+          λ b x y. (Set.mem-union b s t).1 (or_inl ((IsRelLowerSet.unfold hs a h).1 b x y))))
+        λ h. ((IsRelLowerSet.unfold ht a h).0,
+          λ b x y. (Set.mem-union b s t).1 (or_inr ((IsRelLowerSet.unfold ht a h).1 b x y)))
 
-    pub prod-inf : (s : UpperSet α) (t₁ t₂ : UpperSet β)
-        → SProd-sprod {γ = UpperSet (α × β)} s (t₁ ⊓ t₂) ≡ SProd-sprod s t₁ ⊓ SProd-sprod s t₂
-    unfolding SetLike.coe prod
-    prod-inf s t₁ t₂ = ext Set.prod-union
+pub mod IsRelUpperSet where
+  pub inter {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} {P : α → Ω} (hs : IsRelUpperSet s P)
+      (ht : IsRelUpperSet t P)
+      → IsRelUpperSet (s ∩ t) P
+  inter hs ht = fold λ a h. ((IsRelUpperSet.unfold hs a (Set.mem_of_mem-inter_left h)).0,
+      λ b x y.
+        Set.mem-inter ((IsRelUpperSet.unfold hs a (Set.mem_of_mem-inter_left h)).1 b x y)
+          ((IsRelUpperSet.unfold ht a (Set.mem_of_mem-inter_right h)).1 b x y))
 
-    pub prod-sup-prod : (s₁ s₂ : UpperSet α) (t₁ t₂ : UpperSet β)
-        → SProd-sprod {γ = UpperSet (α × β)} s₁ t₁ ⊔ SProd-sprod s₂ t₂
-          ≡ SProd-sprod (s₁ ⊔ s₂) (t₁ ⊔ t₂)
-    unfolding SetLike.coe prod
-    prod-sup-prod s₁ s₂ t₁ t₂ = ext Set.prod-inter-prod
+pub mod IsRelLowerSet where
+  pub inter {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} {P : α → Ω} (hs : IsRelLowerSet s P)
+      (ht : IsRelLowerSet t P)
+      → IsRelLowerSet (s ∩ t) P
+  inter hs ht = fold λ a h. ((IsRelLowerSet.unfold hs a (Set.mem_of_mem-inter_left h)).0,
+      λ b x y.
+        Set.mem-inter ((IsRelLowerSet.unfold hs a (Set.mem_of_mem-inter_left h)).1 b x y)
+          ((IsRelLowerSet.unfold ht a (Set.mem_of_mem-inter_right h)).1 b x y))
 
-    pub prod_mono : {s₁ s₂ : UpperSet α} {t₁ t₂ : UpperSet β}
-        → s₁ ≤ s₂
-        → t₁ ≤ t₂
-        → SProd-sprod {γ = UpperSet (α × β)} s₁ t₁ ≤ SProd-sprod s₂ t₂
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe prod ◌≤ᵖ◌
-    prod_mono h₁ h₂ = dec (Set.prod_mono (dec h₁) (dec h₂))
+pub mod IsRelUpperSet where
+  pub s_union {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} {S : Set (Set α)}
+      (hS : (s : Set α) → s ∈ S → IsRelUpperSet s P)
+      → IsRelUpperSet (⋃₀ S) P
+  s_union hS = fold λ a h. obtain (Set.mem-s_union.0 h) λ s (ms, mb).
+      ((IsRelUpperSet.unfold (hS s ms) a mb).0,
+        λ b x y. Set.mem-s_union.1 (∣ (s, (ms, (IsRelUpperSet.unfold (hS s ms) a mb).1 b x y)) ∣₁))
 
-    pub prod_mono_left : {s₁ s₂ : UpperSet α} {t : UpperSet β}
-        → s₁ ≤ s₂
-        → SProd-sprod {γ = UpperSet (α × β)} s₁ t ≤ SProd-sprod s₂ t
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe prod ◌≤ᵖ◌
-    prod_mono_left h = dec (Set.prod_mono_left (dec h))
+pub mod IsRelLowerSet where
+  pub s_union {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} {S : Set (Set α)}
+      (hS : (s : Set α) → s ∈ S → IsRelLowerSet s P)
+      → IsRelLowerSet (⋃₀ S) P
+  s_union hS = fold λ a ha. obtain (Set.mem-s_union.0 ha) λ s (ms, mb).
+      let h = IsRelLowerSet.unfold (hS s ms) a mb in
+      (h.0, λ b x y. Set.mem-s_union.1 (∣ (s, (ms, h.1 b x y)) ∣₁))
 
-    pub prod_mono_right : {s : UpperSet α} {t₁ t₂ : UpperSet β}
-        → t₁ ≤ t₂
-        → SProd-sprod {γ = UpperSet (α × β)} s t₁ ≤ SProd-sprod s t₂
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe prod ◌≤ᵖ◌
-    prod_mono_right h = dec (Set.prod_mono_right (dec h))
+pub mod IsRelUpperSet where
+  pub i_union {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ {P : α → Ω}
+      {f : ι → Set α} (hf : (i : ι) → IsRelUpperSet (f i) P)
+      → IsRelUpperSet (⋃ f) P
+  unfolding Set.i_union Set.s_union i_sup
+  i_union hf = s_union (Set.forall_mem-range.1 hf)
 
-    pub prod-le-prod_iff : {s₁ s₂ : UpperSet α} {t₁ t₂ : UpperSet β}
-        → SProd-sprod {γ = UpperSet (α × β)} s₁ t₁ ≤ SProd-sprod s₂ t₂
-          ↔ s₁ ≤ s₂ × t₁ ≤ t₂ ∨₁ s₂ ≡ ⊤ ∨₁ t₂ ≡ ⊤
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe prod ◌≤ᵖ◌
-    prod-le-prod_iff =
-        let e = Set.prod-subset-prod_iff in
-        (λ x. Or.imp (λ p. (p.0, p.1)) (Or.imp coe-eq-empty.0 coe-eq-empty.0) (e.0 x),
-          λ y. e.1 (Or.imp (λ p. (p.0, p.1)) (Or.imp coe-eq-empty.1 coe-eq-empty.1) y))
+pub mod IsRelLowerSet where
+  pub i_union {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ {P : α → Ω}
+      {f : ι → Set α} (hf : (i : ι) → IsRelLowerSet (f i) P)
+      → IsRelLowerSet (⋃ f) P
+  unfolding Set.i_union Set.s_union i_sup
+  i_union hf = s_union (Set.forall_mem-range.1 hf)
 
-    pub prod-eq-top : {s : UpperSet α} {t : UpperSet β}
-        → SProd-sprod {γ = UpperSet (α × β)} s t ≡ ⊤ ↔ s ≡ ⊤ ∨₁ t ≡ ⊤
-    unfolding SetLike.coe prod
-    prod-eq-top =
-        simp (SetLike.ext'_iff {B = α × β}, SetLike.ext'_iff {B = α}, SetLike.ext'_iff {B = β},
-            ∨_congr)
-          Set.prod-eq-empty_iff
+pub mod IsRelUpperSet where
+  pub i_union₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ {P : α → Ω} {f : (i : ι) → κ i → Set α}
+      (hf : (i : ι) (j : κ i) → IsRelUpperSet (f i j) P)
+      → IsRelUpperSet (⋃ λ (i : ι). ⋃ (f i)) P
+  i_union₂ hf = grind i_union
 
-    pub Codisjoint-prod : {s₁ s₂ : UpperSet α} {t₁ t₂ : UpperSet β}
-        → Codisjoint (SProd-sprod {γ = UpperSet (α × β)} s₁ t₁) (SProd-sprod s₂ t₂)
-          ↔ Codisjoint s₁ s₂ ∨₁ Codisjoint t₁ t₂
-    Codisjoint-prod {s₁} {s₂} {t₁} {t₂} = Iff.trans Codisjoint.iff (
-        Iff.trans (rw (prod-sup-prod s₁ s₂ t₁ t₂) Iff.rfl)
-          (Iff.trans prod-eq-top (Iff.or (Iff.symm Codisjoint.iff) (Iff.symm Codisjoint.iff))))
+pub mod IsRelLowerSet where
+  pub i_union₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ {P : α → Ω} {f : (i : ι) → κ i → Set α}
+      (hf : (i : ι) (j : κ i) → IsRelLowerSet (f i j) P)
+      → IsRelLowerSet (⋃ λ (i : ι). ⋃ (f i)) P
+  i_union₂ hf = grind i_union
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s₁ s₂ : UpperSet α} where
-    pub prod_self_le-prod_self :
-        SProd-sprod {γ = UpperSet (α × α)} s₁ s₁ ≤ SProd-sprod s₂ s₂ ↔ s₁ ≤ s₂
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe prod ◌≤ᵖ◌
-    prod_self_le-prod_self =
-        iff_by (eqv (Set.prod_self_subset-prod_self {s₁ = ⟦ s₂ ⟧} {s₂ = ⟦ s₁ ⟧}))
+pub mod IsRelUpperSet where
+  pub s_inter {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} {S : Set (Set α)} (hS : Set.Nonempty S)
+      (hf : (s : Set α) → s ∈ S → IsRelUpperSet s P)
+      → IsRelUpperSet (⋂₀ S) P
+  s_inter hS hf = fold λ a mb. obtain (Set.Nonempty.unfold hS) λ s₀ ms₀.
+      ((IsRelUpperSet.unfold (hf s₀ ms₀) a (Set.mem-s_inter.0 mb s₀ ms₀)).0,
+        λ b x y.
+          Set.mem-s_inter.1
+            λ s ms. (IsRelUpperSet.unfold (hf s ms) a (Set.mem-s_inter.0 mb s ms)).1 b x y)
 
-    pub prod_self_lt-prod_self :
-        SProd-sprod {γ = UpperSet (α × α)} s₁ s₁ < SProd-sprod s₂ s₂ ↔ s₁ < s₂
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe prod ◌<ᵖ◌
-    prod_self_lt-prod_self = Set.prod_self_ssubset-prod_self {s₁ = ⟦ s₂ ⟧} {s₂ = ⟦ s₁ ⟧}
+pub mod IsRelLowerSet where
+  pub s_inter {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} {S : Set (Set α)} (hS : Set.Nonempty S)
+      (hf : (s : Set α) → s ∈ S → IsRelLowerSet s P)
+      → IsRelLowerSet (⋂₀ S) P
+  s_inter hS hf = fold λ a mb. obtain (Set.Nonempty.unfold hS) λ s₀ ms₀.
+      ((IsRelLowerSet.unfold (hf s₀ ms₀) a (Set.mem-s_inter.0 mb s₀ ms₀)).0,
+        λ b x y.
+          Set.mem-s_inter.1
+            λ s ms. (IsRelLowerSet.unfold (hf s ms) a (Set.mem-s_inter.0 mb s ms)).1 b x y)
 
-pub from UpperSet use has_sprod as UpperSet-has_sprod
+pub mod IsRelUpperSet where
+  pub i_inter {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ ⦃neι : Nonempty ι⦄
+      {P : α → Ω} {f : ι → Set α} (hf : (i : ι) → IsRelUpperSet (f i) P)
+      → IsRelUpperSet (⋂ f) P
+  unfolding Set.i_inter Set.s_inter i_inf
+  i_inter {f} hf = s_inter (Set.range-Nonempty f) (Set.forall_mem-range.1 hf)
 
-pub mod LowerSet where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ where
-    -- The product of two lower sets as a lower set.
-    unfoldable pub prod : (s : LowerSet α) (t : LowerSet β) → LowerSet (α × β)
-    prod s t = record {
-      carrier = ⟦ s ⟧ ×ˢ ⟦ t ⟧;
-      lower'' = unfold SetLike.coe in IsLowerSet.prod s.lower'' t.lower'';
-    }
+pub mod IsRelLowerSet where
+  pub i_inter {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ ⦃neι : Nonempty ι⦄
+      {P : α → Ω} {f : ι → Set α} (hf : (i : ι) → IsRelLowerSet (f i) P)
+      → IsRelLowerSet (⋂ f) P
+  unfolding Set.i_inter Set.s_inter i_inf
+  i_inter {f} hf = s_inter (Set.range-Nonempty f) (Set.forall_mem-range.1 hf)
 
-    instance abbrev pub has_sprod : SProd (LowerSet α) (LowerSet β) (LowerSet (α × β))
-    has_sprod = record { sprod = prod }
+pub mod IsRelUpperSet where
+  pub i_inter₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ ⦃neι : Nonempty ι⦄ ⦃neκ : (i : ι) → Nonempty (κ i)⦄
+      {P : α → Ω} {f : (i : ι) → κ i → Set α} (hf : (i : ι) (j : κ i) → IsRelUpperSet (f i j) P)
+      → IsRelUpperSet (⋂ λ (i : ι). ⋂ (f i)) P
+  i_inter₂ hf = grind i_inter
 
-    pub coe-prod : (s : LowerSet α) (t : LowerSet β)
-        → ⟦ SProd-sprod {γ = LowerSet (α × β)} s t ⟧ ≡ ⟦ s ⟧ ×ˢ ⟦ t ⟧
-    unfolding prod SetLike.coe
-    coe-prod s t = refl
+pub mod IsRelLowerSet where
+  pub i_inter₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ ⦃neι : Nonempty ι⦄ ⦃neκ : (i : ι) → Nonempty (κ i)⦄
+      {P : α → Ω} {f : (i : ι) → κ i → Set α} (hf : (i : ι) (j : κ i) → IsRelLowerSet (f i j) P)
+      → IsRelLowerSet (⋂ λ (i : ι). ⋂ (f i)) P
+  i_inter₂ hf = grind i_inter
 
-    pub mem-prod : {x : α × β} {s : LowerSet α} {t : LowerSet β}
-        → x ∈ SProd-sprod {γ = LowerSet (α × β)} s t ↔ x.0 ∈ s × x.1 ∈ t
-    unfolding prod Set Set.prod SetLike.coe ◌∈ᵖ◌
-    mem-prod = iff_by refl
+pub mod IsUpperSet where
+  pub Subtype_iff_IsRelUpperSet {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} {s : Set (Subtype P)}
+      → IsUpperSet s ↔ IsRelUpperSet ((λ a. a.0) '' s) P
+  Subtype_iff_IsRelUpperSet {s} =
+      (λ h. IsRelUpperSet.fold λ a x. obtain ((Set.mem-image _ _ _).0 x) λ a' (ma, e).
+          rw (← e) (a'.1,
+            λ b ab pb.
+              (Set.mem-image _ _ _).1 (
+                ∣ ((b, pb), (IsUpperSet.unfold h a' (b, pb) (Subtype.mk-le-mk.1 ab) ma, refl)) ∣₁)),
+        λ h. fold λ a b x y.
+          obtain
+            ((Set.mem-image _ _ _).0 (
+              (IsRelUpperSet.unfold h a.0 ((Set.mem-image _ _ _).1 (∣ (a, (y, refl)) ∣₁))).1 b.0
+                (Subtype.coe-le-coe.1 x) b.1))
+            λ c (mc, e). subst (λ z. z ∈ s) (Subtype.coe_inj.0 e) mc)
 
-    pub Iic-prod : (x : α × β) → Iic x ≡ SProd-sprod (Iic x.0) (Iic x.1)
-    unfolding prod Set.Iic Set.Unwrapᵖ Set.prod SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    Iic-prod x = refl
+pub mod IsLowerSet where
+  pub Subtype_iff_IsRelLowerSet {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} {s : Set (Subtype P)}
+      → IsLowerSet s ↔ IsRelLowerSet ((λ a. a.0) '' s) P
+  Subtype_iff_IsRelLowerSet {s} =
+      (λ h. IsRelLowerSet.fold λ a x. obtain ((Set.mem-image _ _ _).0 x) λ a' (ma, e).
+          rw (← e) (a'.1,
+            λ b ab pb.
+              (Set.mem-image _ _ _).1 (
+                ∣ ((b, pb), (IsLowerSet.unfold h a' (b, pb) (Subtype.mk-le-mk.1 ab) ma, refl)) ∣₁)),
+        λ h. fold λ a b x y.
+          obtain
+            ((Set.mem-image _ _ _).0 (
+              (IsRelLowerSet.unfold h a.0 ((Set.mem-image _ _ _).1 (∣ (a, (y, refl)) ∣₁))).1 b.0
+                (Subtype.coe-le-coe.1 x) b.1))
+            λ c (mc, e). subst (λ z. z ∈ s) (Subtype.coe_inj.0 e) mc)
 
-    pub Ici-prod-Ici :
-        (a : α) (b : β) → SProd-sprod {γ = LowerSet (α × β)} (Iic a) (Iic b) ≡ Iic (a, b)
-    unfolding prod Set.Iic Set.Unwrapᵖ Set.prod SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    Ici-prod-Ici a b = refl
+pub mod RelUpperSet where
+  instance abbrev pub set_like {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} → SetLike (RelUpperSet P) α
+  set_like = record {
+    coe' = λ a. a.carrier;
+    coe_injective' =
+        unfold law in
+        Injective.fold λ s _ h i. record {
+          carrier = h i;
+          is_rel_upper_set'' = rw (back h i) s.is_rel_upper_set'';
+        };
+  }
 
-    pub prod-bot :
-        (s : LowerSet α) → SProd-sprod {γ = LowerSet (α × β)} s (⊥ₒ {α = LowerSet β}) ≡ ⊥ₒ
-    unfolding prod SetLike.coe
-    prod-bot s = ext Set.prod-empty
+  instance abbrev pub partial_order {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} → PartialOrder (RelUpperSet P)
+  partial_order {α} {P} = PartialOrder.of_set_like (RelUpperSet P) α
 
-    pub bot-prod :
-        (t : LowerSet β) → SProd-sprod {γ = LowerSet (α × β)} (⊥ₒ {α = LowerSet α}) t ≡ ⊥ₒ
-    unfolding prod SetLike.coe
-    bot-prod t = ext Set.empty-prod
+pub from RelUpperSet use
+    set_like as RelUpperSet-set_like, partial_order as RelUpperSet-partial_order
 
-    pub top-prod-top :
-        SProd-sprod {γ = LowerSet (α × β)} (⊤ {α = LowerSet α}) (⊤ {α = LowerSet β}) ≡ ⊤
-    unfolding prod SetLike.coe
-    top-prod-top = ext Set.univ-prod-univ
+pub mod RelLowerSet where
+  instance abbrev pub set_like {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} → SetLike (RelLowerSet P) α
+  set_like = record {
+    coe' = λ a. a.carrier;
+    coe_injective' =
+        unfold law in
+        Injective.fold λ s _ h i. record {
+          carrier = h i;
+          is_rel_lower_set'' = rw (back h i) s.is_rel_lower_set'';
+        };
+  }
 
-    pub inf-prod : (s₁ s₂ : LowerSet α) (t : LowerSet β)
-        → SProd-sprod {γ = LowerSet (α × β)} (s₁ ⊓ s₂) t ≡ SProd-sprod s₁ t ⊓ SProd-sprod s₂ t
-    unfolding prod SetLike.coe
-    inf-prod s₁ s₂ t = ext Set.inter-prod
+pub from RelLowerSet use set_like as RelLowerSet-set_like
 
-    pub prod-inf : (s : LowerSet α) (t₁ t₂ : LowerSet β)
-        → SProd-sprod {γ = LowerSet (α × β)} s (t₁ ⊓ t₂) ≡ SProd-sprod s t₁ ⊓ SProd-sprod s t₂
-    unfolding prod SetLike.coe
-    prod-inf s t₁ t₂ = ext Set.prod-inter
+pub mod RelUpperSet where
+  instance abbrev pub set_like-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} → CoeFun (RelUpperSet P)
+  set_like-coe {α} = record { Arrow = Set α; fn = SetLike.coe }
 
-    pub sup-prod : (s₁ s₂ : LowerSet α) (t : LowerSet β)
-        → SProd-sprod {γ = LowerSet (α × β)} (s₁ ⊔ s₂) t ≡ SProd-sprod s₁ t ⊔ SProd-sprod s₂ t
-    unfolding prod SetLike.coe
-    sup-prod s₁ s₂ t = ext Set.union-prod
+  pub is_rel_upper_set {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} (u : RelUpperSet P)
+      → IsRelUpperSet ⟦ u ⟧ P
+  unfolding SetLike.coe
+  is_rel_upper_set u = search is_rel_upper_set'
 
-    pub prod-sup : (s : LowerSet α) (t₁ t₂ : LowerSet β)
-        → SProd-sprod {γ = LowerSet (α × β)} s (t₁ ⊔ t₂) ≡ SProd-sprod s t₁ ⊔ SProd-sprod s t₂
-    unfolding prod SetLike.coe
-    prod-sup s t₁ t₂ = ext Set.prod-union
+pub from RelUpperSet use set_like-coe as RelUpperSet-set_like-coe
 
-    pub prod-inf-prod : (s₁ s₂ : LowerSet α) (t₁ t₂ : LowerSet β)
-        → SProd-sprod {γ = LowerSet (α × β)} s₁ t₁ ⊓ SProd-sprod s₂ t₂
-          ≡ SProd-sprod (s₁ ⊓ s₂) (t₁ ⊓ t₂)
-    unfolding prod SetLike.coe
-    prod-inf-prod s₁ s₂ t₁ t₂ = ext Set.prod-inter-prod
+pub mod RelLowerSet where
+  instance abbrev pub set_like-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} → CoeFun (RelLowerSet P)
+  set_like-coe {α} = record { Arrow = Set α; fn = SetLike.coe }
 
-    pub prod_mono : {s₁ s₂ : LowerSet α} {t₁ t₂ : LowerSet β}
-        → s₁ ≤ s₂
-        → t₁ ≤ t₂
-        → SProd-sprod {γ = LowerSet (α × β)} s₁ t₁ ≤ SProd-sprod s₂ t₂
-    unfolding prod SetLike.coe ◌≤ᵖ◌
-    prod_mono h₁ h₂ = Set.prod_mono h₁ h₂
+  pub is_rel_lower_set {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {P : α → Ω} (l : RelLowerSet P)
+      → IsRelLowerSet ⟦ l ⟧ P
+  unfolding SetLike.coe
+  is_rel_lower_set l = search is_rel_lower_set'
 
-    pub prod_mono_left : {s₁ s₂ : LowerSet α} {t : LowerSet β}
-        → s₁ ≤ s₂
-        → SProd-sprod {γ = LowerSet (α × β)} s₁ t ≤ SProd-sprod s₂ t
-    unfolding prod SetLike.coe ◌≤ᵖ◌
-    prod_mono_left h = Set.prod_mono_left h
+pub from RelLowerSet use set_like-coe as RelLowerSet-set_like-coe
 
-    pub prod_mono_right : {s : LowerSet α} {t₁ t₂ : LowerSet β}
-        → t₁ ≤ t₂
-        → SProd-sprod {γ = LowerSet (α × β)} s t₁ ≤ SProd-sprod s t₂
-    unfolding prod SetLike.coe ◌≤ᵖ◌
-    prod_mono_right h = Set.prod_mono_right h
+pub mod IsRelUpperSet where
+  pub Icc-le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a c : α} → IsRelUpperSet (Set.Icc a c) (◌≤ᵖ c)
+  Icc-le = fold λ x hx.
+      let m = Set.mem-Icc.0 hx in (m.1, λ b hab hbc. Set.mem-Icc.1 (le_trans m.0 hab, dec hbc))
 
-    pub prod-le-prod_iff : {s₁ s₂ : LowerSet α} {t₁ t₂ : LowerSet β}
-        → SProd-sprod {γ = LowerSet (α × β)} s₁ t₁ ≤ SProd-sprod s₂ t₂
-          ↔ s₁ ≤ s₂ × t₁ ≤ t₂ ∨₁ s₁ ≡ ⊥ₒ ∨₁ t₁ ≡ ⊥ₒ
-    unfolding prod SetLike.coe ◌≤ᵖ◌
-    prod-le-prod_iff {s₁} {s₂} {t₁} {t₂} = iff_by (
-        eqv (Set.prod-subset-prod_iff {s = ⟦ s₁ ⟧} {s₁ = ⟦ s₂ ⟧} {t = ⟦ t₁ ⟧} {t₁ = ⟦ t₂ ⟧})
-        ∙ simp coe-eq-emptyᵖ)
-
-    pub prod-eq-bot : {s : LowerSet α} {t : LowerSet β}
-        → SProd-sprod {γ = LowerSet (α × β)} s t ≡ ⊥ₒ ↔ s ≡ ⊥ₒ ∨₁ t ≡ ⊥ₒ
-    unfolding prod SetLike.coe
-    prod-eq-bot =
-        simp (SetLike.ext'_iff {B = α × β}, SetLike.ext'_iff {B = α}, SetLike.ext'_iff {B = β},
-            ∨_congr)
-          Set.prod-eq-empty_iff
-
-    pub Disjoint-prod : {s₁ s₂ : LowerSet α} {t₁ t₂ : LowerSet β}
-        → Disjoint (SProd-sprod {γ = LowerSet (α × β)} s₁ t₁) (SProd-sprod s₂ t₂)
-          ↔ Disjoint s₁ s₂ ∨₁ Disjoint t₁ t₂
-    Disjoint-prod {s₁} {s₂} {t₁} {t₂} = Iff.trans Disjoint.iff (
-        Iff.trans (rw (prod-inf-prod s₁ s₂ t₁ t₂) Iff.rfl)
-          (Iff.trans prod-eq-bot (Iff.or (Iff.symm Disjoint.iff) (Iff.symm Disjoint.iff))))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s₁ s₂ : LowerSet α} where
-    pub prod_self_le-prod_self :
-        SProd-sprod {γ = LowerSet (α × α)} s₁ s₁ ≤ SProd-sprod s₂ s₂ ↔ s₁ ≤ s₂
-    unfolding prod SetLike.coe ◌≤ᵖ◌
-    prod_self_le-prod_self =
-        iff_by (eqv (Set.prod_self_subset-prod_self {s₁ = ⟦ s₁ ⟧} {s₂ = ⟦ s₂ ⟧}))
-
-    pub prod_self_lt-prod_self :
-        SProd-sprod {γ = LowerSet (α × α)} s₁ s₁ < SProd-sprod s₂ s₂ ↔ s₁ < s₂
-    unfolding prod SetLike.coe ◌<ᵖ◌
-    prod_self_lt-prod_self =
-        iff_by (eqv (Set.prod_self_ssubset-prod_self {s₁ = ⟦ s₁ ⟧} {s₂ = ⟦ s₂ ⟧}))
-
-pub from LowerSet use has_sprod as LowerSet-has_sprod
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-    ⦃oβ : Preorder β⦄ (s : Set α) (t : Set β) where
-  pub upper_closure-prod : upper_closure (s ×ˢ t) ≡ SProd-sprod (upper_closure s) (upper_closure t)
-  unfolding SetLike.coe UpperSet.prod
-  upper_closure-prod = UpperSet.ext (
-      Set.ext λ x.
-        (λ h. obtain (mem-upper_closure.0 (SetLike.mem-coe.0 h)) λ a (ha, hle).
-            let p = Set.mem-prod.0 ha in
-            let q = Prod.le_def.0 hle in
-            Set.mem-prod.1 (SetLike.mem-coe.1 (mem-upper_closure.1 (∣ (a.0, (p.0, q.0)) ∣₁)),
-              SetLike.mem-coe.1 (mem-upper_closure.1 (∣ (a.1, (p.1, q.1)) ∣₁))),
-          λ h.
-            let p = Set.mem-prod.0 h in
-            obtain (mem-upper_closure.0 (SetLike.mem-coe.0 p.0)) λ b (hb, hb').
-              obtain (mem-upper_closure.0 (SetLike.mem-coe.0 p.1)) λ c (hc, hc').
-                SetLike.mem-coe.1 (mem-upper_closure.1
-                  (∣ ((b, c), (Set.mem-prod.1 (hb, hc), Prod.le_def.1 (hb', hc'))) ∣₁))))
-
-  pub lower_closure-prod : lower_closure (s ×ˢ t) ≡ SProd-sprod (lower_closure s) (lower_closure t)
-  unfolding LowerSet.prod SetLike.coe
-  lower_closure-prod = LowerSet.ext (
-      Set.ext λ x.
-        (λ h.
-            let H = mem-lower_closure.0 (SetLike.mem-coe.0 h) in
-            Set.mem-prod.1
-              (SetLike.mem-coe.1 (mem-lower_closure.1 (
-                    ∥∥₁_map H λ (a, ha). (a.0, ((Set.mem-prod.0 ha.0).0, (Prod.le_def.0 ha.1).0)))),
-                SetLike.mem-coe.1 (mem-lower_closure.1 (
-                    ∥∥₁_map H
-                      λ (a, ha). (a.1, ((Set.mem-prod.0 ha.0).1, (Prod.le_def.0 ha.1).1))))),
-          λ h. SetLike.mem-coe.1 (mem-lower_closure.1 (
-              obtain (mem-lower_closure.0 (SetLike.mem-coe.0 (Set.mem-prod.0 h).0)) λ a (ha, l).
-                ∥∥₁_map (mem-lower_closure.0 (SetLike.mem-coe.0 (Set.mem-prod.0 h).1))
-                  λ (b, (hb, r)). ((a, b), (Set.mem-prod.1 (ha, hb), Prod.le_def.1 (l, r)))))))
+pub mod IsRelLowerSet where
+  pub Icc-ge {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a c : α} → IsRelLowerSet (Set.Icc c a) (c ≤ᵖ◌)
+  Icc-ge = fold λ x hx.
+      let m = Set.mem-Icc.0 hx in (m.0, λ b hbx hcb. Set.mem-Icc.1 (dec hcb, le_trans hbx m.1))
 
 -- ── rulesets
-pub ruleset simps = (UpperSet.mem-prod, UpperSet.bot-prod-bot, LowerSet.mem-prod,
-    LowerSet.prod-eq-bot, LowerSet.Disjoint-prod, LowerSet.Ici-prod-Ici, UpperSet.prod-sup,
-    LowerSet.prod_self_lt-prod_self, UpperSet.prod-eq-top, LowerSet.prod-bot, UpperSet.inf-prod,
-    LowerSet.prod-inf, LowerSet.coe-prod, UpperSet.coe-prod, UpperSet.top-prod,
-    UpperSet.Codisjoint-prod, UpperSet.prod_self_le-prod_self, UpperSet.prod_self_lt-prod_self,
-    UpperSet.prod-inf, LowerSet.inf-prod, LowerSet.top-prod-top, LowerSet.prod_self_le-prod_self,
-    LowerSet.bot-prod, LowerSet.prod-sup, UpperSet.Ici-prod-Ici, upper_closure-prod,
-    LowerSet.sup-prod, lower_closure-prod, UpperSet.prod-top, UpperSet.sup-prod)
-
-pub ruleset gcongr = (UpperSet.prod_mono)
+pub ruleset simps = (IsRelUpperSet.empty, IsRelLowerSet.empty, IsRelLowerSet.self,
+    IsRelUpperSet.self, IsRelLowerSet.true_iff_IsLowerSet, IsRelUpperSet.true_iff_IsUpperSet)

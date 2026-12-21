@@ -1,393 +1,380 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The claims about fair runs aren't empty. A run that can't halt or get to a goal goes on as a fair
--- and quiet one. So `EndsFairly` and `CallReturns` each yield a finite run.
---
--- That is concluded under `¬ ¬`, since the search for the run has no bound.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from RattleDenotation.Operations use Invocation
-from RattleDenotation.Program use Program, enter
-from RattleLanguage.Options use any, without
-from RattleLanguage.Value use Value
-from RattleMachine.Fairness use HasTurn, access_count, is_runnable, missed_writes, mover
-from RattleMachine.Machine use
-    State, Step, StepBy, Steps, awaken, first_step, halted, has_ended, is_asleep, is_blocked, moves,
-    no_steps, pauses, running, schedules, wakes_up
-from RattleMachine.Proofs.Fairness use EndlessRun, as_run
-from RattleMachine.Proofs.Messages use NoneBelow
-from RattleMachine.Proofs.Progress use by_option
-from RattleMachine.Thread use Caller, Thread, at_node, calls
-from RattleMachine.World use Sleeper, World
-from RattleMemory.Memory use ThreadId
-from RattleSep.Conclusion use CallReturns, EndsFairly, FairQuietRun, GoesQuiet, may_hang, sets_back
-from RattleSep.Proofs.OrdinaryRuns use
-    CanReach, Ends, GetsBack, HasQuietAnswers, IsOrdinary, arrived, goes_on, has_halted,
-    invents_a_call, scheduled_misses, times_out
-from RattleSep.Proofs.OrdinarySteps use ordinary_step
-from RattleTrees.Node use op
-from RattleTrees.Tree use op, root
-from RattleTriples.Outside use Outside
-from native.Bool use eqb
-from native.List use get_elem?, set
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inr
+-- What MIR's operators give on floats, in terms of IEEE 754's values instead of bits.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use RattleIeee.Arithmetic
+from RattleIeee.Bits use hid, of_bits, to_bits, top
+from RattleIeee.Convert use rounded, to_signed
+from RattleIeee.Float use
+    Float, Format, binary32, binary64, canonical_nan, canonicalize, down, emax, fin, inf, is_nan,
+    is_sign_negative, low, nan, prec, up, with_sign
+from RattleIeee.Round use size
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Floats use
+    FloatTy, as_float, as_float_type, common_type, float_result, float_value, is_pattern
+from RattleLanguage.Operators use
+    binary_value, exact, float_binary, float_unary, mul_add_value, rounded_value, truncated_value,
+    unary_value
+from RattleLanguage.Options use bind, only_if
+from RattleLanguage.Syntax use
+    BinaryOp, IntTy, Mode, Ty, UnaryOp, add, any_nan, copy_sign, div, mul, rem, sqrt, strict, sub
+from RattleLanguage.Value use Value, eqb_Format, float, maybe_nan, width
+from RattleOwnership.Values use float_ty, or_nan, plain
+from RattleSep.Proofs.Ieee.Bits use of_bits-fits, of_bits-to_bits, to_bits-lt
+from RattleSep.Proofs.Ieee.Class use fits
+from RattleSep.Proofs.Ieee.Exact use HasValue, round_exact
+from RattleSep.Proofs.Ieee.Fits use
+    add-fits, div-fits, down_pos, mul-fits, nan-fits, rem-fits, rounded-fits, sqrt-fits, sub-fits
+from RattleSep.Proofs.Ieee.Nan use
+    Canonical, add_canonical, div_canonical, is_nan-round, mul_canonical, rem_canonical,
+    sqrt_canonical, sub_canonical
+from RattleSep.Proofs.Ieee.Numbers use and_l, and_r, leb→le, ltb→lt, pow-add, pow-lt, pow_pos
+from RattleTriples.Tests use T
+from native.Bool use eqb, leb, ltb
+from native.Nat use
+    lt_of_mul-lt-mul_right, mul-div-mul_right, mul-lt-mul_of_pos_right, mul_assoc, mul_comm,
+    mul_right_comm, not-le_of_lt, one-mul
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Turns go 0, then 1 0, then 2 1 0, and so on, however many threads there are.
+-- The number that a value stands for.
+pub data Denotes : FloatTy → Value → Float → Type 0 where
+  a_pattern : (format : Format) (bits : ℕ)
+      → Denotes (plain format) (float format bits) (of_bits format bits)
+  a_number : (format : Format) (bits : ℕ)
+      → Denotes (or_nan format) (maybe_nan format (some bits)) (of_bits format bits)
+  the_nan : (format : Format) → Denotes (or_nan format) (maybe_nan format none) canonical_nan
 
-abbrev tick : ThreadId × ℕ → ThreadId × ℕ
-tick (zero, round) = (suc round, suc round)
-tick (suc t, round) = (t, round)
+-- A result, whose bits a proof needn't see.
+unfoldable pub a_float : FloatTy → Float → Value
+a_float ty x = float_value ty x
 
-abbrev clock : (time : ℕ) → ThreadId × ℕ
-clock zero = (0, 0)
-clock (suc k) = tick (clock k)
+pub is_a_float : (ty : FloatTy) (x : Float) → float_value ty x ≡ a_float ty x
+unfolding a_float
+is_a_float _ _ = refl
 
-counts_down :
-    (n k t round : ℕ) → clock k ≡ (n + t, round) → (j : ℕ) × n + k ≤ j × (clock j ≡ (t, round))
-counts_down zero k t round e = let same : 0 + t ≡ t = omega in (k, omega, e ∙ λ i. (same i, round))
-counts_down (suc n) k t round e =
-    let same : suc n + t ≡ suc (n + t) = omega in
-    let (j, later, there) = counts_down n (suc k) t round (ap tick (e ∙ λ i. (same i, round))) in
-    (j, omega only later, there)
+pub denoted_fits : {ty : FloatTy} {v : Value} {x : Float} → Denotes ty v x → T (fits ty.format x)
+denoted_fits (a_pattern format bits) = of_bits-fits format bits
+denoted_fits (a_number format bits) = of_bits-fits format bits
+denoted_fits (the_nan format) = nan-fits format
 
-round_begins : (round : ℕ) → (k : ℕ) × (clock k ≡ (round, round))
-round_begins zero = (0, refl)
-round_begins (suc round) =
-    let (k, e) = round_begins round in
-    let same : round ≡ round + 0 = omega in
-    let (j, _, last) = counts_down round k 0 round (e ∙ λ i. (same i, round)) in
-    (suc j, ap tick last)
+pub read_as_float :
+    {ty : FloatTy} {v : Value} {x : Float} → Denotes ty v x → as_float v ≡ some (ty, x)
+read_as_float (a_pattern _ _) = refl
+read_as_float _ = refl
 
-comes_again : (t : ThreadId) (k : ℕ) → (j : ℕ) × k ≤ j × ((clock j).0 ≡ t)
-comes_again t k =
-    let (begun, e) = round_begins (k + t) in
-    let (j, later, there) = counts_down k begun t (k + t) e in
-    (j, omega only later, λ i. (there i).0)
+pub bits_are_pattern :
+    (format : Format) (x : Float) → T (fits format x) → is_pattern format (to_bits format x) ≡ true
+bits_are_pattern format x it = below format (to_bits format x) (to_bits-lt format x it)
+  where
+    below : (own : Format) (bits : ℕ) → bits < 2 * top own → is_pattern own bits ≡ true
+    below binary32 bits = (native.Bool.ltb-eq-true_iff bits 4294967296).1
+    below binary64 bits = (native.Bool.ltb-eq-true_iff bits 18446744073709551616).1
 
--- A thread gets two turns in a row, since it may need the first to time out.
-abbrev twice : (ℕ → ThreadId) → ℕ → ThreadId
-twice turns (suc (suc k)) = twice (λ j. turns (suc j)) k
-twice turns _ = turns 0
+pub result_denotes : (ty : FloatTy) (x : Float)
+    → T (fits ty.format x)
+    → (T ty.is_maybe_nan → Canonical x)
+    → Denotes ty (a_float ty x) x
+result_denotes ty x it canonical =
+    subst (λ v. Denotes ty v x) (is_a_float ty x) (by_kind ty.is_maybe_nan canonical)
+  where
+    by_class :
+        Canonical x
+        → (test : Bool) → is_nan x ≡ test
+        → Denotes
+            (or_nan ty.format)
+            (maybe_nan ty.format (only_if (not test) (to_bits ty.format x)))
+            x
+    by_class _ false _ =
+        subst (Denotes (or_nan ty.format) (maybe_nan ty.format (some (to_bits ty.format x))))
+          (of_bits-to_bits ty.format x it) (a_number ty.format (to_bits ty.format x))
+    by_class the_one true e =
+        subst (Denotes (or_nan ty.format) (maybe_nan ty.format none))
+          (sym (the_one (subst T (sym e) tt))) (the_nan ty.format)
 
-in_a_row : (turns : ℕ → ThreadId) (j : ℕ)
-    → (i : ℕ) × j ≤ i × (twice turns i ≡ turns j) × (twice turns (suc i) ≡ turns j)
-in_a_row turns zero = (0, omega, refl, refl)
-in_a_row turns (suc j) =
-    let (i, later, one, two) = in_a_row (λ k. turns (suc k)) j in
-    (suc (suc i), omega only later, one, two)
+    by_kind : (is_maybe_nan : Bool)
+        → (T is_maybe_nan → Canonical x)
+        → let own = record ty { is_maybe_nan = is_maybe_nan } in Denotes own (float_value own x) x
+    by_kind false _ =
+        subst (Denotes (plain ty.format) (float ty.format (to_bits ty.format x)))
+          (of_bits-to_bits ty.format x it) (a_pattern ty.format (to_bits ty.format x))
+    by_kind true the_one = by_class (the_one tt) (is_nan x) refl
 
-abbrev whose_turn : (time : ℕ) → ThreadId
-whose_turn = twice λ k. (clock k).0
+-- ---- Rounding a format's own value changes nothing
 
-by_bool : {Goal : Type 0} (b : Bool) → (b ≡ true → Goal) → (b ≡ false → Goal) → Goal
-by_bool true yes_case _ = yes_case refl
-by_bool false _ no_case = no_case refl
+pub same_quotient :
+    (a b scale c d : ℕ) → 0 < c → 0 < d → a * d ≡ b * c → a * scale / c ≡ b * scale / d
+same_quotient a b scale c d p q same =
+    let above = mul_right_comm a scale d ∙ ap (λ n. n * scale) same ∙ mul_right_comm b c scale in
+    sym (mul-div-mul_right (a * scale) c q)
+    ∙ (λ i. above i / mul_comm c d i)
+    ∙ mul-div-mul_right (b * scale) d p
 
-not_both : {Goal : Type 0} {b : Bool} → b ≡ true → b ≡ false → Goal
-not_both yes_case no_case = let clash = sym yes_case ∙ no_case in absurd (cc only clash)
+as_units : (format : Format) (e : ℤ)
+    → down e ≤ 2 ^ low format
+    → (j : ℕ) × (up e * 2 ^ low format ≡ 2 ^ j * down e)
+as_units format (pos k) _ = (k + low format, omega only (pow-add 2 k (low format)))
+as_units format (negsuc k) deep =
+    let j = low format - suc k in
+    let order : (j + suc k ≡ low format) ⊎ (low format < suc k) = omega in
+    elim order [
+      | inl sum ↦ (j, one-mul (2 ^ low format) ∙ ap (λ n. 2 ^ n) (sym sum) ∙ pow-add 2 j (suc k))
+      | inr less ↦ absurd (not-le_of_lt (pow-lt less) deep)
+    ]
 
-none_left : (test : Sleeper → Bool) (all : List Sleeper) → any test (without test all) ≡ false
-none_left test [] = refl
-none_left test (first ∷ rest) =
-    let kept = λ (b : Bool). any test (cond b (without test rest) (first ∷ without test rest)) in
-    by_bool (test first) (λ e. ap kept e ∙ none_left test rest)
-      λ e. ap kept e ∙ λ i. e i || none_left test rest i
+pub finite_bounds : (format : Format) (s : Bool) (m : ℕ) (e : ℤ)
+    → T (fits format (fin s (suc m) e))
+    → (suc m < 2 ^ prec format)
+      × (down e ≤ 2 ^ low format)
+      × (suc m * up e < 2 ^ suc (emax format) * down e)
+unfolding fits
+finite_bounds format s m e it =
+    let is_odd = eqb (suc m % 2) 1 in
+    let is_small = ltb (suc m) (2 ^ prec format) in
+    let is_deep = leb (down e) (2 ^ low format) in
+    let is_finite = ltb (suc m * up e) (2 ^ suc (emax format) * down e) in
+    let first = and_l (is_odd && is_small && is_deep) is_finite it in
+    (ltb→lt _ _ (and_r is_odd is_small (and_l (is_odd && is_small) is_deep first)),
+      leb→le _ _ (and_r (is_odd && is_small) is_deep first),
+      ltb→lt _ _ (and_r (is_odd && is_small && is_deep) is_finite it))
 
-abbrev in_front : {A : Type 0} → A → (ℕ → A) → ℕ → A
-in_front first _ zero = first
-in_front _ rest (suc k) = rest k
+keeps_value : (format : Format) (s : Bool) (m : ℕ) (e : ℤ)
+    → T (fits format (fin s m e))
+    → HasValue (rounded format (fin s m e)) s (m * up e) (down e)
+keeps_value format s zero e _ =
+    round_exact format s (0 * up e) (down e) 0 0 (down_pos e) (pow_pos (prec format))
+      (omega only (pow_pos (low format + suc (emax format)))) omega
+keeps_value format s (suc m) e it =
+    let least = 2 ^ low format in
+    let most = 2 ^ suc (emax format) in
+    let (small, deep, finite) = finite_bounds format s m e it in
+    let (j, scaled) = as_units format e deep in
+    let same : suc m * up e * least ≡ suc m * 2 ^ j * down e =
+      mul_assoc (suc m) (up e) least
+      ∙ ap (λ n. suc m * n) scaled
+      ∙ sym (mul_assoc (suc m) (2 ^ j) (down e)) in
+    let bound : most * down e * least ≡ 2 ^ (low format + suc (emax format)) * down e =
+      mul_right_comm most (down e) least
+      ∙ ap (λ n. n * down e)
+          (mul_comm most least ∙ sym (pow-add 2 (low format) (suc (emax format)))) in
+    let below = mul-lt-mul_of_pos_right finite (pow_pos (low format)) in
+    round_exact format s (suc m * up e) (down e) (suc m) j (down_pos e) small
+      (lt_of_mul-lt-mul_right (down e) (
+        subst (λ n. n < 2 ^ (low format + suc (emax format)) * down e) same
+          (subst (λ n. suc m * up e * least < n) bound below)))
+      same
 
--- ---- The run
+pub same_value : (format : Format) (near : Float) (s : Bool) (m : ℕ) (e : ℤ)
+    → T (fits format near)
+    → T (fits format (fin s m e))
+    → HasValue near s (m * up e) (down e)
+    → near ≡ fin s m e
+same_value format (fin t n d) s m e first second (sign, equal) =
+    let units =
+      same_quotient (n * up d) (m * up e) (2 ^ low format) (down d) (down e) (down_pos d)
+        (down_pos e) equal in
+    let bits : to_bits format (fin t n d) ≡ to_bits format (fin s m e) = λ i.
+      let k = size (units i) - prec format in
+      cond (sign i) (top format) 0 + k * hid format + units i / 2 ^ k in
+    sym (of_bits-to_bits format (fin t n d) first)
+    ∙ ap (of_bits format) bits
+    ∙ of_bits-to_bits format (fin s m e) second
+same_value _ _ _ _ _ _ _ clash = absurd clash
 
-mod _ (program : Program) (outside : Outside) where
-  abbrev has_to_wait : World → ThreadId → Thread → Bool
-  has_to_wait w t thread =
-      cond (is_asleep w t) (is_blocked w t) (may_hang outside thread || has_ended t thread)
+pub rounded_same :
+    (format : Format) (x : Float) → T (fits format x) → rounded format x ≡ canonicalize x
+rounded_same format (fin s m e) it =
+    same_value format (rounded format (fin s m e)) s m e (rounded-fits format (fin s m e)) it
+      (keeps_value format s m e it)
+rounded_same _ _ _ = refl
 
-  runnable_thread : (threads : List Thread) (w : World) (t : ThreadId)
-      → is_runnable (may_hang outside) (running threads w) t ≡ true
-      → (thread : Thread) × (get_elem? threads t ≡ some thread) × (has_to_wait w t thread ≡ false)
-  runnable_thread threads w t runnable =
-      let test = λ (found : Option Thread). elim found as (λ _. Bool) [
-        | some thread ↦ not (has_to_wait w t thread)
-        | none ↦ false
-      ] in
-      by_option (get_elem? threads t) (λ e. not_both runnable (ap test e))
-        λ thread e. (thread, e,
-          by_bool (has_to_wait w t thread) (λ waits. not_both runnable (ap test e ∙ ap not waits))
-            λ free. free)
+-- ---- Each operator, on operands that denote numbers
 
-  -- An endless quiet run in which each thread gets its turns.
-  record GoesOn (state : State) : Type 0 where
-    run : EndlessRun program
-    starts : state ≡ running (run.threads 0) (run.world 0)
-    turns : (u : ThreadId) (k : ℕ) → (j : ℕ) × k ≤ j × HasTurn (may_hang outside) (as_run run) u j
-    quiet : GoesQuiet outside (as_run run)
-    since : ℕ
-    reads_latest : (k : ℕ) → since ≤ k → missed_writes (run.step k) ≡ []
+pub same_type_is_common : (ty : FloatTy) → common_type ty ty ≡ some ty
+same_type_is_common ty = by_parts ty.format ty.is_maybe_nan
+  where
+    by_parts : (format : Format) (is_maybe_nan : Bool)
+        → let own : FloatTy = record { format = format; is_maybe_nan = is_maybe_nan } in
+          common_type own own ≡ some own
+    by_parts binary32 true = refl
+    by_parts binary32 false = refl
+    by_parts binary64 true = refl
+    by_parts binary64 false = refl
 
-  abbrev is_fair : {state : State} → GoesOn state → FairQuietRun program outside state
-  is_fair it = record {
-    run = as_run it.run;
-    starts = it.starts;
-    endless = λ k. (it.run.threads k, it.run.world k, refl);
-    fair = record {
-      to_threads = it.turns;
-      to_writes = λ now. (it.since,
-          λ k late.
-            subst (NoneBelow (access_count ((as_run it.run).state now)))
-              (sym (it.reads_latest k late)) refl);
-    };
-    quiet = it.quiet;
-  }
+pub unary_on : {ty : FloatTy} {a : Value} {x : Float} (o : UnaryOp)
+    → Denotes ty a x
+    → unary_value o a ≡ float_unary o ty x
+unary_on UnaryOp.neg (a_pattern _ _) = refl
+unary_on _ (a_pattern _ _) = refl
+unary_on _ _ = refl
 
-  -- Fairness and quiet ask nothing of how a run begins.
-  abbrev step_before : {later : State} (threads : List Thread) (w : World) (it : GoesOn later)
-      → Step program (running threads w) (running (it.run.threads 0) (it.run.world 0))
-      → GoesOn (running threads w)
-  step_before threads w it first = record {
-    run = record {
-      threads = in_front threads it.run.threads;
-      world = in_front w it.run.world;
-      step = elim [ zero ↦ first | suc k ↦ it.run.step k ];
-    };
-    starts = refl;
-    turns = λ u k. let (j, later, has) = it.turns u k in (suc j, omega only later, has);
-    reads_latest = elim [
-      | zero ↦ λ h. absurd (omega only h)
-      | suc k ↦ λ h. it.reads_latest k (omega only h)
-    ];
-    quiet =
-        (in_front (cond (sets_back outside first) (suc (it.quiet.0 0)) (it.quiet.0 0)) it.quiet.0,
-          elim [ zero ↦ refl | suc k ↦ it.quiet.1 k ]);
-    since = suc it.since;
-  }
+abbrev pub on_floats : BinaryOp → (left right : FloatTy) (x y : Float) → Option Value
+-- Only a `float` of the same format gives its sign.
+on_floats copy_sign left right x y =
+    cond right.is_maybe_nan (bind (common_type left right) λ _. none) (
+      only_if (eqb_Format left.format right.format)
+        (float_value left (with_sign (is_sign_negative y) x)))
+on_floats o left right x y = bind (common_type left right) λ ty. float_binary o ty x y
 
-  mod _ (answers : HasQuietAnswers program outside) (Goal : List Thread → World → Type 0) where
-    record Stuck : Type 0 where
-      threads : List Thread
-      world : World
-      for_good : ¬ (CanReach program outside Goal (running threads world))
+pub binary_on : {left right : FloatTy} {a b : Value} {x y : Float} (o : BinaryOp)
+    → Denotes left a x
+    → Denotes right b y
+    → binary_value o a b ≡ on_floats o left right x y
+binary_on copy_sign (a_pattern _ _) (a_pattern _ _) = refl
+binary_on _ (a_pattern _ _) (a_pattern _ _) = refl
+binary_on _ _ (a_pattern _ _) = refl
+binary_on _ _ _ = refl
 
-    abbrev CanRun : Stuck → ThreadId → Type 0
-    CanRun it who = is_runnable (may_hang outside) (running it.threads it.world) who ≡ true
+pub mul_add_on : {ty : FloatTy} {a b c : Value} {x y z : Float} (mode : Mode)
+    → Denotes ty a x
+    → Denotes ty b y
+    → Denotes ty c z
+    → mul_add_value mode a b c ≡ float_result mode ty (Arithmetic.mul_add ty.format x y z)
+mul_add_on {ty} {x} {y} {z} mode first second third =
+    let result = λ (own : FloatTy). float_result mode own (Arithmetic.mul_add own.format x y z) in
+    (λ i. bind (read_as_float first i) λ p. bind (read_as_float second i) λ q.
+      bind (read_as_float third i) λ r.
+        bind (bind (common_type p.0 q.0) (common_type r.0))
+          λ own. float_result mode own (Arithmetic.mul_add own.format p.1 q.1 r.1))
+    ∙ (λ i. bind (bind (same_type_is_common ty i) (common_type ty)) result)
+    ∙ λ i. bind (same_type_is_common ty i) result
 
-    record Move (from : Stuck) (who : ThreadId) : Type 0 where
-      to : Stuck
-      step : Step program (running from.threads from.world) (running to.threads to.world)
-      no_setback : sets_back outside step ≡ false
-      reads_latest : missed_writes step ≡ []
-      if_awake :
-          CanRun from who
-          → is_asleep from.world who ≡ false
-          → (thread : Thread) × (mover step ≡ some (who, thread))
-      if_timed : CanRun from who → is_asleep from.world who ≡ true → is_asleep to.world who ≡ false
+-- `any_nan` chooses bits, so it can't give a `maybe_nan`.
+abbrev pub cannot_round : Mode → Ty → Bool
+cannot_round any_nan (Ty.maybe_nan _) = true
+cannot_round _ _ = false
 
-    neither : (a b : Bool) → (a || b) ≡ false → (a ≡ false) × (b ≡ false)
-    neither a b e = grind_qf only e
+pub rounded_on : {from : FloatTy} {a : Value} {x : Float} (mode : Mode) (to : Ty)
+    → Denotes from a x
+    → rounded_value mode to a
+      ≡ cond
+          (cannot_round mode to)
+          none
+          (bind (as_float_type to) λ ty. float_result mode ty (rounded ty.format x))
+rounded_on any_nan (Ty.maybe_nan _) _ = refl
+rounded_on _ _ (a_pattern _ _) = refl
+rounded_on _ _ _ = refl
 
-    mod _ (it : Stuck) (who : ThreadId) (thread : Thread)
-        (found : get_elem? it.threads who ≡ some thread)
-        (free : has_to_wait it.world who thread ≡ false) where
-      abbrev waits_if : (asleep : Bool) → Bool
-      waits_if asleep =
-          cond asleep (is_blocked it.world who) (may_hang outside thread || has_ended who thread)
+pub truncated_on : {from : FloatTy} {a : Value} {x : Float} (to : IntTy)
+    → Denotes from a x
+    → truncated_value (Ty.int to) a ≡ cond (is_nan x) none (exact to (to_signed (width to + 1) x))
+truncated_on _ (a_pattern _ _) = refl
+truncated_on _ _ = refl
 
-      sleeper_move : is_asleep it.world who ≡ true → Move it who
-      sleeper_move asleep = record {
-        to = record {
-          threads = it.threads;
-          world = awaken who it.world;
-          for_good = λ rest.
-              it.for_good
-                (times_out it.threads it.world who asleep (ap waits_if (sym asleep) ∙ free) rest);
-        };
-        step = wakes_up it.threads it.world who asleep;
-        no_setback = refl;
-        reads_latest = refl;
-        if_awake = λ _. not_both asleep;
-        if_timed = λ _ _. none_left (λ s. eqb s.thread who) it.world.sleepers;
-      }
+pub is_float_ty : (ty : FloatTy) → as_float_type (float_ty ty) ≡ some ty
+is_float_ty ty =
+    elim ty.is_maybe_nan
+      as (λ b.
+        as_float_type (float_ty (record ty { is_maybe_nan = b }))
+        ≡ some (record ty { is_maybe_nan = b })) [ true ↦ refl | false ↦ refl ]
 
-      awake_move : is_asleep it.world who ≡ false → Move it who
-      awake_move awake =
-          let (prompt, more) =
-            neither (may_hang outside thread) (has_ended who thread)
-              (ap waits_if (sym awake) ∙ free) in
-          let (state, step, ordinary) =
-            ordinary_step program outside it.threads it.world who thread answers more
-              (prompt, λ forged. it.for_good (invents_a_call _ _ who thread found forged)) in
-          by_state state step ordinary more
-        where
-          by_state : (state : State) (step : StepBy program it.threads it.world who thread state)
-              → IsOrdinary outside step
-              → has_ended who thread ≡ false
-              → Move it who
-          by_state (halted how events) step ordinary more = absurd (it.for_good (
-                goes_on _ _ who thread found awake (_, step, ordinary) more
-                  (has_halted how events)))
-          by_state (running threads w) step ordinary more = record {
-            to = record {
-              threads = threads;
-              world = w;
-              for_good = λ rest.
-                  it.for_good (goes_on _ _ who thread found awake (_, step, ordinary) more rest);
-            };
-            step = schedules _ _ who thread found awake step;
-            no_setback = ordinary.no_setback;
-            reads_latest = scheduled_misses found awake step ∙ ordinary.reads_latest;
-            if_awake = λ _ _. (thread, refl);
-            if_timed = λ _ asleep. not_both asleep awake;
-          }
+-- ---- Strict arithmetic
 
-    -- A thread that can't run passes.
-    move : (it : Stuck) (who : ThreadId) → Move it who
-    move it who =
-        by_bool (is_runnable (may_hang outside) (running it.threads it.world) who)
-          (λ runnable.
-            let (thread, found, free) = runnable_thread it.threads it.world who runnable in
-            by_bool (is_asleep it.world who) (sleeper_move it who thread found free)
-              (awake_move it who thread found free))
-          λ waits. record {
-            to = it;
-            step = pauses _;
-            no_setback = refl;
-            reads_latest = refl;
-            if_awake = λ runnable. not_both runnable waits;
-            if_timed = λ runnable. not_both runnable waits;
-          }
+-- What it owes: nothing at a `maybe_nan`, and at a `float` that the result isn't a NaN.
+abbrev pub MayGive : FloatTy → Float → Type 0
+MayGive ty x = T (ty.is_maybe_nan || not (is_nan x))
 
-    mod _ (first : Stuck) where
-      abbrev state_at : (time : ℕ) → Stuck
-      state_at zero = first
-      state_at (suc k) = (move (state_at k) (whose_turn k)).to
+pub record Computes (result : Option Value) (ty : FloatTy) (x : Float) : Type 0 where
+  pub is : result ≡ some (a_float ty x)
+  pub denotes : Denotes ty (a_float ty x) x
 
-      abbrev run : EndlessRun program
-      run = record {
-        threads = λ k. (state_at k).threads;
-        world = λ k. (state_at k).world;
-        step = λ k. (move (state_at k) (whose_turn k)).step;
-      }
+pub strictly : {result : Option Value} (ty : FloatTy) (x : Float)
+    → result ≡ float_result strict ty x
+    → T (fits ty.format x)
+    → Canonical x
+    → MayGive ty x
+    → Computes result ty x
+strictly ty x e it canonical may = record {
+  is = e ∙ λ i.
+      only_if (RattleSep.Proofs.Ieee.Numbers.is_true (ty.is_maybe_nan || not (is_nan x)) may i)
+        (is_a_float ty x i);
+  denotes = result_denotes ty x it λ _. canonical;
+}
 
-      awake_turn : (k : ℕ) (u : ThreadId)
-          → whose_turn k ≡ u
-          → is_asleep (state_at k).world u ≡ false
-          → HasTurn (may_hang outside) (as_run run) u k
-      awake_turn k u e =
-          subst
-            (λ v.
-              is_asleep (state_at k).world v ≡ false → HasTurn (may_hang outside) (as_run run) v k)
-            e λ awake runnable. (move (state_at k) (whose_turn k)).if_awake runnable awake
+mod _ {ty : FloatTy} {a : Value} {x : Float} (first : Denotes ty a x) where
+  mod _ {b : Value} {y : Float} (second : Denotes ty b y) where
+    at_one_type : (o : BinaryOp)
+        → bind (common_type ty ty) (λ own. float_binary o own x y) ≡ float_binary o ty x y
+    at_one_type o = λ i. bind (same_type_is_common ty i) λ own. float_binary o own x y
 
-      gets_turn :
-          (u : ThreadId) (k : ℕ) → (j : ℕ) × k ≤ j × HasTurn (may_hang outside) (as_run run) u j
-      gets_turn u k =
-          let (j, late, e) = comes_again u k in
-          let (i, later, one, two) = in_a_row (λ n. (clock n).0) j in
-          let now = state_at i in
-          by_bool (is_runnable (may_hang outside) (running now.threads now.world) u)
-            (λ runnable.
-              by_bool (is_asleep now.world u)
-                (λ asleep. (suc i, omega only (late, later),
-                  awake_turn (suc i) u (two ∙ e) (
-                    subst
-                      (λ v.
-                        CanRun now v
-                        → is_asleep now.world v ≡ true
-                        → is_asleep (state_at (suc i)).world v ≡ false)
-                      (one ∙ e) (move now (whose_turn i)).if_timed runnable asleep)))
-                λ awake. (i, omega only (late, later), awake_turn i u (one ∙ e) awake))
-            λ waits. (i, omega only (late, later), λ runnable. not_both runnable waits)
+    pub adds :
+        let z = Arithmetic.add ty.format x y in
+        MayGive ty z → Computes (binary_value (add strict) a b) ty z
+    adds =
+        strictly ty (Arithmetic.add ty.format x y)
+          (binary_on (add strict) first second ∙ at_one_type (add strict)) (add-fits ty.format x y)
+          (add_canonical ty.format x y)
 
-      abbrev stuck_goes_on : GoesOn (running first.threads first.world)
-      stuck_goes_on = record {
-        run = run;
-        starts = refl;
-        turns = gets_turn;
-        reads_latest = λ k _. (move (state_at k) (whose_turn k)).reads_latest;
-        quiet = (λ _. 0,
-            λ k. ap (λ b. cond {A = ℕ} b 1 0) (sym (move (state_at k) (whose_turn k)).no_setback));
-        since = 0;
-      }
+    pub subtracts :
+        let z = Arithmetic.sub ty.format x y in
+        MayGive ty z → Computes (binary_value (sub strict) a b) ty z
+    subtracts =
+        strictly ty (Arithmetic.sub ty.format x y)
+          (binary_on (sub strict) first second ∙ at_one_type (sub strict)) (sub-fits ty.format x y)
+          (sub_canonical ty.format x y)
 
-      never_arrives : (k : ℕ) → ¬ (Goal (run.threads k) (run.world k))
-      never_arrives k there = (state_at k).for_good (arrived _ _ there)
+    pub multiplies :
+        let z = Arithmetic.mul ty.format x y in
+        MayGive ty z → Computes (binary_value (mul strict) a b) ty z
+    multiplies =
+        strictly ty (Arithmetic.mul ty.format x y)
+          (binary_on (mul strict) first second ∙ at_one_type (mul strict)) (mul-fits ty.format x y)
+          (mul_canonical ty.format x y)
 
-  -- P holds of the run from some time on, whatever comes before.
-  steps_before : {before later : State} (P : EndlessRun program → (time : ℕ) → Type 0)
-      → ((state : State) (threads : List Thread) (w : World) (it : GoesOn state)
-            (first : Step program (running threads w) (running (it.run.threads 0) (it.run.world 0)))
-            (k : ℕ)
-          → P it.run k
-          → P (step_before threads w it first).run (suc k))
-      → Steps program before later
-      → (it : GoesOn later) × (k : ℕ) × P it.run k
-      → (it : GoesOn before) × (k : ℕ) × P it.run k
-  steps_before _ _ (no_steps _) it = it
-  steps_before P shifts (first_step {a = halted _ _} (pauses _) rest) it =
-      steps_before P shifts rest it
-  steps_before P shifts (first_step {a = running threads w} step rest) it =
-      let (later, k, holds) = steps_before P shifts rest it in
-      let first = subst (Step program (running threads w)) later.starts step in
-      (step_before threads w later first, suc k, shifts _ threads w later first k holds)
+    pub divides :
+        let z = Arithmetic.div ty.format x y in
+        MayGive ty z → Computes (binary_value (div strict) a b) ty z
+    divides =
+        strictly ty (Arithmetic.div ty.format x y)
+          (binary_on (div strict) first second ∙ at_one_type (div strict)) (div-fits ty.format x y)
+          (div_canonical ty.format x y)
 
-  -- ---- The theorems
+    pub leaves :
+        let z = Arithmetic.rem ty.format x y in
+        MayGive ty z → Computes (binary_value (rem strict) a b) ty z
+    leaves =
+        strictly ty (Arithmetic.rem ty.format x y)
+          (binary_on (rem strict) first second ∙ at_one_type (rem strict))
+          (rem-fits ty.format x y (denoted_fits first)) (rem_canonical ty.format x y)
 
-  -- Any run so far goes on as a fair and quiet one, unless an ordinary run halts.
-  pub fair_run_exists : {initial state : State}
-      → HasQuietAnswers program outside
-      → Steps program initial state
-      → ¬ (Ends program outside state)
-      → FairQuietRun program outside initial
-  fair_run_exists {state = halted how events} _ _ endless = absurd (endless (has_halted how events))
-  fair_run_exists {state = running threads w} answers so_far endless =
-      is_fair
-        (steps_before (λ _ _. Unit {0}) (λ _ _ _ _ _ _ _. tt) so_far
-          (stuck_goes_on answers _ (record { threads = threads; world = w; for_good = endless }), 0,
-            tt)).0
+    -- The last argument is `refl`.
+    pub compares : {answer : Bool} (o : BinaryOp)
+        → float_binary o ty x y ≡ some (Value.bool answer)
+        → binary_value o a b ≡ some (Value.bool answer)
+    compares copy_sign clash = absurd (std.Option.none-ne-some _ clash)
+    compares o e = binary_on o first second ∙ at_one_type o ∙ e
 
-  pub fairly_ends : {initial state : State}
-      → HasQuietAnswers program outside
-      → EndsFairly program outside initial
-      → Steps program initial state
-      → ¬ (¬ (Ends program outside state))
-  fairly_ends answers ends so_far endless = ends (fair_run_exists answers so_far endless)
+  pub roots :
+      let z = Arithmetic.sqrt ty.format x in
+      MayGive ty z → Computes (unary_value (sqrt strict) a) ty z
+  roots =
+      strictly ty (Arithmetic.sqrt ty.format x) (unary_on (sqrt strict) first)
+        (sqrt-fits ty.format x) (sqrt_canonical ty.format x)
 
-  -- Wherever the call is made, an ordinary run can get back from it.
-  pub can_return : {initial : State} (i : Invocation)
-      → HasQuietAnswers program outside
-      → CallReturns program outside i initial
-      → (threads : List Thread) (w : World) (t : ThreadId) (next : Caller) (callers : List Caller)
-      → Steps program initial (running threads w)
-      → get_elem? threads t ≡ some (at_node (op (inr i) next) callers)
-      → is_asleep w t ≡ false
-      → let inside = set threads t (at_node (root (enter program i)) (next ∷ callers)) in
-        ¬ (¬ (GetsBack program outside t next callers (running inside w)))
-  can_return i answers returns threads w t next callers so_far found awake stays =
-      let caller = at_node (op (inr i) next) callers in
-      let Inside = λ (run : EndlessRun program) (since : ℕ).
-        (mover (run.step since) ≡ some (t, caller))
-        × ((k : ℕ) (v : Value)
-            → since < k
-            → ¬ (get_elem? (run.threads k) t ≡ some (at_node (root (next v)) callers))) in
-      let first : Stuck answers _ = record { threads = _; world = w; for_good = stays } in
-      let entered =
-        step_before threads w (stuck_goes_on answers _ first)
-          (schedules threads w t caller found awake (moves (calls i next callers))) in
-      let (it, since, facts) =
-        steps_before Inside
-          (λ _ _ _ _ _ _ h. (h.0,
-            elim [
-              | zero ↦ λ _ late. absurd (omega only late)
-              | suc j ↦ λ v late. h.1 j v (omega only late)
-            ]))
-          so_far (entered, 0, (refl,
-            elim [
-              | zero ↦ λ _ late. absurd (omega only late)
-              | suc j ↦ λ v _ back. never_arrives answers _ first j (v, back)
-            ])) in
-      returns (is_fair it) t since next callers facts.0 facts.1
+  pub converts : (to : FloatTy)
+      → let z = rounded to.format x in
+        MayGive to z → Computes (rounded_value strict (float_ty to) a) to z
+  converts to =
+      strictly to (rounded to.format x)
+        (rounded_on strict (float_ty to) first ∙ λ i.
+          bind (is_float_ty to i) λ own. float_result strict own (rounded own.format x))
+        (rounded-fits to.format x) (is_canonical x)
+    where
+      is_canonical : (y : Float) → Canonical (rounded to.format y)
+      is_canonical (nan _ _ _) _ = refl
+      is_canonical (inf _) clash = absurd clash
+      is_canonical (fin s m e) clash = absurd (
+          subst T (is_nan-round to.format s (m * RattleIeee.Float.up e) (RattleIeee.Float.down e))
+            clash)
+
+-- `MaybeNan::new` keeps a number, and forgets a NaN's bits.
+pub wraps : {format : Format} {a : Value} {x : Float}
+    → Denotes (plain format) a x
+    → Computes (rounded_value strict (Ty.maybe_nan format) a) (or_nan format) (canonicalize x)
+wraps {format} {a} {x} it =
+    subst (Computes (rounded_value strict (Ty.maybe_nan format) a) (or_nan format))
+      (rounded_same format x (denoted_fits it)) (converts it (or_nan format) tt)

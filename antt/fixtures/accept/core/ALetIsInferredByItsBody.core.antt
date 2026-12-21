@@ -1,13 +1,15 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A let has the type of its body where a type is inferred.
+-- In `x.c` the word before the dot is a sort only if no local binding has its spelling (docs/listing.md, "What a name means in
+-- core text"). Here λ binds `Nat`, so `Nat.zero` is a projection, in Bool. At Nat: reject/core/ALocalNameHidesASortBeforeADot.
 
-axiom A : Type 0
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-axiom a : A
+data Nat : Type 0 where
+  zero : Nat
 
-axiom s : A → A
-
-t : A
-t = (let f : A → A = s in f) a
+probe : {zero : Bool} → Bool
+probe = λ Nat. Nat.zero

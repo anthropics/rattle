@@ -1,104 +1,80 @@
--- Copyright (c) 2024 Hannah Fechtner. All rights reserved.
+-- Copyright (c) 2022 Damiano Testa. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Hannah Fechtner
+-- Authors: Damiano Testa
 -- Modified by Anthropic, 2026-12-13
 --
--- # The finite set of symbols in a FreeMonoid element
+-- # Free monoids have unique products
 
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.FreeMonoid.Basic use
-    FreeAddMonoid, FreeAddMonoid-add_cancel_monoid, FreeAddMonoid-has_membership, FreeMonoid,
-    FreeMonoid-cancel_monoid, FreeMonoid-has_membership
+    FreeAddMonoid, FreeAddMonoid-add_cancel_monoid, FreeAddMonoid-coded, FreeMonoid,
+    FreeMonoid-cancel_monoid, FreeMonoid-coded
 from mathlib.Algebra.Group.Monoid use
-    AddRightCancelMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    CancelMonoid-to_right_cancel_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, RightCancelMonoid-to_monoid
+    AddCancelMonoid-to_add_right_cancel_monoid, AddMonoid-to_add_semigroup,
+    AddRightCancelMonoid-to_add_monoid, CancelMonoid-to_right_cancel_monoid,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOneClass-to_mul_one, RightCancelMonoid-to_monoid
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid
+use mathlib.Algebra.Group.Semigroup as GroupSemigroup
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative, Multiplicative-mul
+from mathlib.Algebra.Group.UniqueProds.Basic use
+    Multiplicative-two_unique_prods, TwoUniqueProds, TwoUniqueSums, TwoUniqueSums-of_covariant_left
+use mathlib.Algebra.Group.UniqueProds.Basic.Multiplicative
+use mathlib.Algebra.Group.UniqueProds.Basic.TwoUniqueProds
+use mathlib.Algebra.Group.UniqueProds.Basic.TwoUniqueSums
+from mathlib.Algebra.Order.Group.Nat use Nat-is_ordered_add_monoid, Nat-is_ordered_cancel_add_monoid
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedCancelAddMonoid-to_add_left_reflect_le
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_left_cancel_add_of_add_left_reflect_le
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Finset.Empty.Finset
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
-from mathlib.Instances.Parts.Algebra use add_monoids
+from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-partial_order, Nat-preorder
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use Coded, refl, ∅, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∪◌, ◌≡◌
-from mathlib.Prelude.Basic use
-    DecidableEq, Finset, Finset-has_empty_collection, Finset-set_like, SetLike-has_membership, ｛◌｝ᶠ
+from mathlib.Prelude.Base use Coded, in_eq, ℕ
 pub mod FreeAddMonoid where
-  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use Memᵖ, of, of_list, to_list
+  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid use of_list, to_list
 pub mod FreeMonoid where
-  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeMonoid use Memᵖ, of, of_list, to_list
+  unfoldable pub from mathlib.Algebra.FreeMonoid.Basic.FreeMonoid use of_list, to_list
 mod List where
-  pub from mathlib.Data.Finset.Dedup.List use mem-to_finset
-  pub from mathlib.Data.Finset.Lattice.Lemmas.List use to_finset-append
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Memᵖ, foldr
-  unfoldable pub from mathlib.Data.Finset.Dedup.List use to_finset
-  unfoldable pub from mathlib.Data.List.Defs.List use dedup
-mod Multiset where
-  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
-  unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+  pub from mathlib.Core.Data.List.Basic.List use length-append
+  pub from mathlib.Core.Data.List.Lemmas.List use append_inj
+  pub from mathlib.Core.Prelude.List use length
 
 pub mod FreeMonoid where
-  -- the set of unique symbols in a free monoid element
-  unfoldable pub symbols {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → FreeMonoid α → Finset α
-  unfolding FreeMonoid
-  symbols a = List.to_finset a
+  -- Any `FreeMonoid` has the `TwoUniqueProds` property.
+  instance pub two_unique_prods {ℓ} : {κ : Type ℓ} ⦃cκ : Coded κ⦄ → TwoUniqueProds (FreeMonoid κ)
+  unfolding DFunLike.coe Equiv.refl of_list to_list Multiplicative
+  two_unique_prods =
+      TwoUniqueProds.of_MulHom
+        (record { to_fun = List.length; map_mul'' = λ x y. in_eq List.length-append })
+        (λ x _ y _ h h'. List.append_inj h h'.0)
+        ⦃tupG = Multiplicative.two_unique_prods
+          ⦃tusM = TwoUniqueSums.of_covariant_left
+            ⦃lcaG = is_left_cancel_add_of_add_left_reflect_le
+              ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄⦄
+            ⦃arsmG = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℕ
+              ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
+                ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄⦄⦄
+
+pub from FreeMonoid use two_unique_prods as FreeMonoid-two_unique_prods
 
 pub mod FreeAddMonoid where
-  -- The set of unique symbols in an additive free monoid element
-  unfoldable pub symbols {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → FreeAddMonoid α → Finset α
-  unfolding FreeAddMonoid
-  symbols a = List.to_finset a
+  -- Any `FreeAddMonoid` has the `TwoUniqueSums` property.
+  instance pub two_unique_sums {ℓ} : {κ : Type ℓ} ⦃cκ : Coded κ⦄ → TwoUniqueSums (FreeAddMonoid κ)
+  unfolding DFunLike.coe Equiv.refl FreeAddMonoid of_list to_list
+  two_unique_sums =
+      TwoUniqueSums.of_AddHom
+        (record { to_fun = List.length; map_add'' = λ a b. in_eq List.length-append })
+        (λ a b c d h h'. List.append_inj h h'.0)
+        ⦃tusG = TwoUniqueSums.of_covariant_left
+          ⦃lcaG = is_left_cancel_add_of_add_left_reflect_le
+            ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄⦄
+          ⦃arsmG = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℕ
+            ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
+              ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄⦄
 
-pub mod FreeMonoid where
-  pub symbols-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → symbols {α = α} 𝟙 ≡ ∅
-  unfolding DFunLike.coe Equiv.refl Finset.empty symbols of_list List.dedup List.foldr
-      List.pw_filter List.to_finset Multiset.dedup Multiset.to_finset Multiset.zero
-  symbols-one = refl
-
-pub mod FreeAddMonoid where
-  pub symbols-zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → symbols {α = α} 𝟘 ≡ ∅
-  unfolding DFunLike.coe Equiv.refl Finset.empty symbols of_list List.dedup List.foldr
-      List.pw_filter List.to_finset Multiset.dedup Multiset.to_finset Multiset.zero
-  symbols-zero = refl
-
-  pub symbols_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {m : α} → symbols (of m) ≡ ｛ m ｝ᶠ
-  unfolding DFunLike.coe Equiv.refl symbols of of_list List.dedup List.foldr List.pw_filter
-      List.to_finset Multiset.cons Multiset.dedup Multiset.to_finset Multiset.zero
-  symbols_of = refl
-
-pub mod FreeMonoid where
-  pub symbols_of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {m : α} → symbols (of m) ≡ ｛ m ｝ᶠ
-  unfolding DFunLike.coe Equiv.refl symbols of of_list List.dedup List.foldr List.pw_filter
-      List.to_finset Multiset.cons Multiset.dedup Multiset.to_finset Multiset.zero
-  symbols_of = refl
-
-  pub symbols-mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {a b : FreeMonoid α}
-      → symbols (a * b) ≡ symbols a ∪ symbols b
-  unfolding DFunLike.coe Equiv.refl symbols of_list to_list
-  symbols-mul = List.to_finset-append
-
-pub mod FreeAddMonoid where
-  pub symbols-add {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {a b : FreeAddMonoid α}
-      → symbols (a + b) ≡ symbols a ∪ symbols b
-  unfolding DFunLike.coe Equiv.refl symbols of_list to_list
-  symbols-add = List.to_finset-append
-
-  pub mem-symbols {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {m : α} {a : FreeAddMonoid α}
-      → m ∈ symbols a ↔ m ∈ a
-  unfolding DFunLike.coe Equiv.refl FreeAddMonoid symbols Memᵖ to_list List.Memᵖ ◌∈ᵖ◌
-  mem-symbols = List.mem-to_finset
-
-pub mod FreeMonoid where
-  pub mem-symbols {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {m : α} {a : FreeMonoid α}
-      → m ∈ symbols a ↔ m ∈ a
-  unfolding DFunLike.coe Equiv.refl FreeMonoid symbols Memᵖ to_list List.Memᵖ ◌∈ᵖ◌
-  mem-symbols = List.mem-to_finset
-
--- ── rulesets
-pub ruleset simps = (FreeAddMonoid.mem-symbols, FreeMonoid.symbols-one, FreeAddMonoid.symbols_of,
-    FreeMonoid.symbols-mul, FreeAddMonoid.symbols-add, FreeMonoid.mem-symbols,
-    FreeMonoid.symbols_of, FreeAddMonoid.symbols-zero)
+pub from FreeAddMonoid use two_unique_sums as FreeAddMonoid-two_unique_sums

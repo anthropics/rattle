@@ -1,306 +1,243 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What shifts, masks and products do to the number in one lane.
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use Doubles, lane, result
-from Rattle.lanes_theory.specs.Lemmas.Bits use blend
-from Rattle.lanes_theory.specs.Lemmas.Each use cut_ones
-from Rattle.lanes_theory.specs.Lemmas.Moving use lane_zip_low, pair
+-- Lanes of twice the width, from the two halves of a word: with their signs extended, or their
+-- whole products.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.lanes_theory.specs.Lane use Doubles, lane, per, result
+from Rattle.lanes_theory.specs.Lemmas.Converting use lane-ExtendHigh, lane-ExtendLow
+from Rattle.lanes_theory.specs.Lemmas.Each use lane-Each
+from Rattle.lanes_theory.specs.Lemmas.Multiplying.Long use extend_high, extend_low, long_product
 from Rattle.lanes_theory.specs.Lemmas.Ring use mul_low
-from Rattle.lanes_theory.specs.Lemmas.Words use cut-cut, lane_whole
+from Rattle.lanes_theory.specs.Lemmas.Words use lane-lt
+from Rattle.lower_ops.specs.Lemmas.Wrap use Rep-mul, of_z-Rep
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
 from Rattle.mid.specs.Meaning use Regs
 from Rattle.mid.specs.Ops use bin
 from Rattle.mid.types use BinOp, LaneOp, VectorOp
-from Rattle.vector.specs.Groups use Shifts, splat_of
-from Rattle.vector_theory.specs.Carries use Group, word_of
+from Rattle.vector.specs.Groups use Parted, twice_of
+from Rattle.vector.specs.Lemmas.Planning.Signing use Signs, word_fits
+from Rattle.vector_theory.specs.Carries use Carries, Group, word_of
+from Rattle.vector_theory.specs.Lemmas.Carrying.Widths use parted_lanes
 from Rattle.wide_run.specs.Run use Floats
-from RattleIntegers.Integer use floor_div, negsuc, pos, ℤ
-from RattleLemmas.Lanes use ones_if
-from RattleLemmas.Proofs.Numbers use div-two-pow-div, two-pow-sub-one-lt
-from RattleLemmas.Proofs.Widths use of_ℤ-to_ℤ, to_ℤ-pos, two-pow-bits
-from RattleLemmas.Widths use Width as W, bits, of_ℤ, sign_place, to_ℤ, w16, w32, w64
-from RattleLemmas.Words use shift_right, sign_extend, truncate
-from native.Bits use
-    bit_and-le_right, bit_and-two-pow-sub-one, two-pow-le-two-pow, two-pow-le-two-pow as pow_mono,
-    two-pow-pos
-from native.Decide use dec_lt
-from native.Nat use
-    add-mul, div-add-mod', div-eq_of_lt-le, div-one, lt-mul-div-succ, lt_of_le_of_lt,
-    lt_of_lt_of_le, lt_of_mul-lt-mul_left, mod-eq_of_lt, mod-lt, mod-mod, mul-add, mul-le-mul,
-    mul-le-mul_right, mul-one, mul_assoc, mul_comm, mul_left_comm, one-mul
-from std.Bool use Bool, cond, false, true
-from std.Logic use inl, inr, ◌⊎◌
+from RattleIntegers.Integer use ◌*ℤ◌
+from RattleLemmas.Proofs.Tests use Passes-leb, le_of_Passes-leb, lt_of_Passes-ltb
+from RattleLemmas.Proofs.Widths use
+    Fits-of_ℤ, FitsSigned-*ℤ, FitsSigned-to_ℤ, FitsSigned_wider, to_ℤ-of_ℤ
+from RattleLemmas.Tests use Passes
+from RattleLemmas.Widths use FitsSigned, bits, of_ℤ, sign_place, to_ℤ
+from RattleLemmas.Words use sign_extend, truncate
+from native.Bits use two-pow-pos
+from native.Bool use leb, ltb
+from native.Nat use mod-eq_of_lt, mod-lt, mod-mod
+from std.Bool use false, true
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- a byte's mask, shifted up, stays in the word
-pub small_mask : (c : ℕ) → c < 8 → 255 * 2 ^ c % 2 ^ 64 ≡ 255 * 2 ^ c
-small_mask c few = let up : 2 ^ c ≤ 2 ^ 7 = two-pow-le-two-pow c 7 omega in mod-eq_of_lt omega
+-- a lane is what it is at its own width
+lanes_cut : (u : Width) (v i y : ℕ) → lane u v i ≡ y → lane u v i ≡ truncate (width u) y
+lanes_cut u v i y e = e ∙ sym (mod-eq_of_lt (rw e at (lane-lt u v i)))
 
-shr_one : (z : ℤ) → floor_div z 1 ≡ z
-shr_one (pos a) = ap pos (div-one a)
-shr_one (negsuc a) = ap negsuc (div-one a)
+pub Parted-extended : (k : ℕ) (φ : Floats) (ρ ρ' : Regs) (d a : Group) (f : ℕ → ℕ)
+    → Doubles a.w d.w
+    → Parted k φ ρ ρ' VectorOp.ExtendLow VectorOp.ExtendHigh d a a
+    → Carries k ρ a f
+    → Carries k ρ' d λ j. sign_extend (width a.w) (width d.w) (truncate (width a.w) (f j))
+Parted-extended k φ ρ ρ' d a f dbl parted carried =
+    let w = a.w in
+    let u = d.w in
+    parted_lanes k φ ρ ρ' d a a f f (λ (x y : ℕ). sign_extend (width w) (width u) y) dbl refl
+      (λ q i inside small.
+        (rw (parted q inside).0 (
+            lanes_cut u _ i _
+              (lane-ExtendLow φ w u (ρ (word_of a q)) (ρ (word_of a q)) i dbl small)),
+          rw (parted q inside).1 (
+            lanes_cut u _ i _
+              (lane-ExtendHigh φ w u (ρ (word_of a q)) (ρ (word_of a q)) i dbl small))))
+      carried carried
 
--- a shift by 0 leaves a number that fits
-pub unshifted : (op : VectorOp) (by : W → ℕ → ℕ → ℕ) (w : W) (y : ℕ)
-    → Shifts op by
-    → y < 2 ^ bits w
-    → by w y 0 ≡ y
-unshifted op by w y Shifts.up small =
-    ap (λ (n : ℕ). n % 2 ^ bits w) (mul-one y) ∙ mod-eq_of_lt small
-unshifted op by w y Shifts.down small = div-one y
-unshifted op by w y Shifts.signed small =
-    ap (of_ℤ w) (shr_one (to_ℤ w y)) ∙ of_ℤ-to_ℤ w y (record { fits = small })
-
-blank : (w : Width) → splat_of w 0 ≡ 0
-blank Width.W8 = refl
-blank Width.W16 = refl
-blank Width.W32 = refl
-blank Width.W64 = refl
-
--- the one word of a group that holds 0
-pub word_blank : (ρ : Regs) (z : Group) (w : Width) (q : ℕ)
-    → z.step ≡ 0
-    → ρ z.first ≡ splat_of w 0
-    → ρ (word_of z q) ≡ 0
-word_blank ρ z w q still word =
-    let same : word_of z q ≡ z.first = rw still omega in rw same (word ∙ blank w)
-
-pub even_index : (q m n i : ℕ) → 2 * m ≡ n → (2 * q) * m + i ≡ q * n + i
-even_index q m n i e = rw (sym e) (omega (mul_assoc 2 q m, mul_left_comm q 2 m))
-
-pub odd_index : (q m n i : ℕ) → 2 * m ≡ n → (2 * q + 1) * m + i ≡ q * n + (m + i)
-odd_index q m n i e =
-    rw (sym e) (omega (mul_assoc 2 q m, mul_left_comm q 2 m, add-mul (2 * q) 1 m, one-mul m))
-
-pub two_ways : (n : ℕ) → (n ≡ 2 * (n / 2)) ⊎ (n ≡ 2 * (n / 2) + 1)
-two_ways n = elim (dec_lt (n % 2) 1) [ yes even ↦ inl omega | no odd ↦ inr omega ]
-
--- a number of w bits stands at twice the width
-pub wider : (w u : Width) (y : ℕ)
-    → Doubles w u
-    → truncate (width u) (truncate (width w) y) ≡ truncate (width w) y
-wider w u y d =
-    let whole = (pair w u d).whole in
-    mod-eq_of_lt (lt_of_lt_of_le (mod-lt y (two-pow-pos (bits (width w)))) (pow_mono _ _ omega))
-
--- a number below the top bit of the narrower width
-pub small_extended : (w u : Width) (x most : ℕ)
-    → Doubles w u
-    → x ≤ most
-    → most ≤ (2 ^ bits (width w) - 1) / 2
-    → truncate (width u) x ≡ sign_extend (width w) (width u) (truncate (width w) x)
-small_extended w u x most d few top =
-    let double = two-pow-bits (width w) in
-    let positive = two-pow-pos (sign_place (width w)) in
-    let whole = (pair w u d).whole in
-    let half : x < 2 ^ sign_place (width w) = omega in
-    let below : x < 2 ^ bits (width w) = omega in
-    let wide : x < 2 ^ bits (width u) = lt_of_lt_of_le below (pow_mono _ _ omega) in
-    let narrow : truncate (width w) x ≡ x = mod-eq_of_lt below in
-    let same : truncate (width u) x ≡ x = mod-eq_of_lt wide in
-    rw (narrow, same, to_ℤ-pos (width w) x half)
-
--- the low half's bits, by a mask
-pub low_mask : (w u : Width) (x : ℕ)
-    → Doubles w u
-    → bin BinOp.And (width u) (truncate (width u) x) (truncate (width u) (2 ^ bits (width w) - 1))
-      ≡ truncate (width w) x
+mul_cut : (u : Width) (x y : ℕ) → bin BinOp.Mul (width u) x y ≡ truncate (width u) (x * y)
 unfolding bin
-low_mask w u x d =
-    let whole = (pair w u d).whole in
-    let n = bits (width w) in
-    let mask : truncate (width u) (2 ^ n - 1) ≡ 2 ^ n - 1 =
-      mod-eq_of_lt (lt_of_lt_of_le (two-pow-sub-one-lt n) (pow_mono _ _ omega)) in
-    rw mask (bit_and-two-pow-sub-one n (truncate (width u) x) ∙ cut-cut x (bits (width u)) n omega)
+mul_cut u x y = refl
 
--- a mask at one width and at its double
-pub ones_doubled : (w u : Width) (t : Bool)
+-- the low and the high half of a word's products
+long_low : (φ : Floats) (w u : Width) (x y i : ℕ)
     → Doubles w u
-    → truncate (width w) (ones_if (width w) t)
-        + 2 ^ bits (width w) * truncate (width w) (ones_if (width w) t)
-      ≡ truncate (width u) (ones_if (width u) t)
-ones_doubled w u true Doubles.bytes_halves = refl
-ones_doubled w u true Doubles.halves_quarters = refl
-ones_doubled w u true Doubles.quarters_word = refl
-ones_doubled w u false Doubles.bytes_halves = refl
-ones_doubled w u false Doubles.halves_quarters = refl
-ones_doubled w u false Doubles.quarters_word = refl
+    → i < per u
+    → lane u (result φ (LaneOp.Vector VectorOp.MulLongLow) w x y) i
+      ≡ truncate (width u) (
+          sign_extend (width w) (width u) (lane w x i)
+          * sign_extend (width w) (width u) (lane w y i))
+long_low φ w u x y i dbl small =
+    let at_x =
+      ap (λ (v : ℕ). lane u v i) (sym (extend_low φ w x x))
+      ∙ lane-ExtendLow φ w u x x i dbl small in
+    let at_y =
+      ap (λ (v : ℕ). lane u v i) (sym (extend_low φ w y y))
+      ∙ lane-ExtendLow φ w u y y i dbl small in
+    rw (← long_product φ false w u dbl x y) (
+      lane-Each φ BinOp.Mul u _ _ i small
+      ∙ ap (truncate (width u)) (rw (at_x, at_y) (mul_cut u _ _))
+      ∙ mod-mod _ _)
 
-pub ones_signed : (w u : Width) (t : Bool)
+long_high : (φ : Floats) (w u : Width) (x y i : ℕ)
     → Doubles w u
-    → truncate (width u) (ones_if (width u) t)
-      ≡ sign_extend (width w) (width u) (truncate (width w) (ones_if (width w) t))
-ones_signed w u true Doubles.bytes_halves = refl
-ones_signed w u true Doubles.halves_quarters = refl
-ones_signed w u true Doubles.quarters_word = refl
-ones_signed w u false Doubles.bytes_halves = refl
-ones_signed w u false Doubles.halves_quarters = refl
-ones_signed w u false Doubles.quarters_word = refl
+    → i < per u
+    → lane u (result φ (LaneOp.Vector VectorOp.MulLongHigh) w x y) i
+      ≡ truncate (width u) (
+          sign_extend (width w) (width u) (lane w x (per u + i))
+          * sign_extend (width w) (width u) (lane w y (per u + i)))
+long_high φ w u x y i dbl small =
+    let at_x =
+      ap (λ (v : ℕ). lane u v i) (sym (extend_high φ w x x))
+      ∙ lane-ExtendHigh φ w u x x i dbl small in
+    let at_y =
+      ap (λ (v : ℕ). lane u v i) (sym (extend_high φ w y y))
+      ∙ lane-ExtendHigh φ w u y y i dbl small in
+    rw (← long_product φ true w u dbl x y) (
+      lane-Each φ BinOp.Mul u _ _ i small
+      ∙ ap (truncate (width u)) (rw (at_x, at_y) (mul_cut u _ _))
+      ∙ mod-mod _ _)
 
-pub ones_narrowed : (w u : Width) (t : Bool)
-    → Doubles w u
-    → truncate (width w) (ones_if (width u) t) ≡ truncate (width w) (ones_if (width w) t)
-ones_narrowed w u true Doubles.bytes_halves = refl
-ones_narrowed w u true Doubles.halves_quarters = refl
-ones_narrowed w u true Doubles.quarters_word = refl
-ones_narrowed w u false Doubles.bytes_halves = refl
-ones_narrowed w u false Doubles.halves_quarters = refl
-ones_narrowed w u false Doubles.quarters_word = refl
+pub Parted-long : (k : ℕ) (φ : Floats) (ρ ρ' : Regs) (d a b : Group) (f g : ℕ → ℕ)
+    → Doubles a.w d.w
+    → a.w ≡ b.w
+    → Parted k φ ρ ρ' VectorOp.MulLongLow VectorOp.MulLongHigh d a b
+    → Carries k ρ a f
+    → Carries k ρ b g
+    → Carries k ρ' d λ j.
+      sign_extend (width a.w) (width d.w) (truncate (width a.w) (f j))
+      * sign_extend (width a.w) (width d.w) (truncate (width a.w) (g j))
+Parted-long k φ ρ ρ' d a b f g dbl same parted carried_a carried_b =
+    let w = a.w in
+    let u = d.w in
+    parted_lanes k φ ρ ρ' d a b f g
+      (λ (x y : ℕ). sign_extend (width w) (width u) x * sign_extend (width w) (width u) y) dbl same
+      (λ q i inside small.
+        (rw (parted q inside).0 (long_low φ w u (ρ (word_of a q)) (ρ (word_of b q)) i dbl small),
+          rw (parted q inside).1 (long_high φ w u (ρ (word_of a q)) (ρ (word_of b q)) i dbl small)))
+      carried_a carried_b
 
-cut-cond :
-    (w : W) (t : Bool) (x y : ℕ) → cond t (truncate w x) (truncate w y) ≡ truncate w (cond t x y)
-cut-cond w true x y = refl
-cut-cond w false x y = refl
+-- ---- a product in wider lanes
+room : (h u : Width)
+    → Doubles h u
+    → Passes (ltb (sign_place (width h) + sign_place (width h)) (sign_place (width u)))
+room h u Doubles.bytes_halves = tt
+room h u Doubles.halves_quarters = tt
+room h u Doubles.quarters_word = tt
 
-pub picked : (w : W) (t : Bool) (x y : ℕ)
-    → truncate w (
-        bin BinOp.Or w
-          (truncate w (bin BinOp.And w (truncate w (ones_if w t)) (truncate w x)))
-          (truncate w (bit_and (2 ^ bits w - 1 - truncate w (ones_if w t)) (truncate w y))))
-      ≡ truncate w (cond t x y)
-unfolding bin
-picked w t x y =
-    let positive = two-pow-pos (bits w) in
-    let X = truncate w x in
-    let Y = truncate w y in
-    let small : X < 2 ^ bits w = mod-lt x positive in
-    let small' : Y < 2 ^ bits w = mod-lt y positive in
-    let on : truncate w (bit_and (ones_if w t) X) ≡ bit_and (ones_if w t) X =
-      mod-eq_of_lt (lt_of_le_of_lt (bit_and-le_right (ones_if w t) X) small) in
-    let off : truncate w (bit_and (2 ^ bits w - 1 - ones_if w t) Y)
-        ≡ bit_and (2 ^ bits w - 1 - ones_if w t) Y =
-      mod-eq_of_lt (lt_of_le_of_lt (bit_and-le_right (2 ^ bits w - 1 - ones_if w t) Y) small') in
-    rw (cut_ones w t, on, off)
-      (ap (truncate w) (blend w t X Y small small' ∙ cut-cond w t x y)
-        ∙ mod-mod (cond t x y) (2 ^ bits w))
+doubles_bits : (h u : Width) → Doubles h u → bits (width h) ≤ bits (width u)
+doubles_bits h u Doubles.bytes_halves = omega
+doubles_bits h u Doubles.halves_quarters = omega
+doubles_bits h u Doubles.quarters_word = omega
 
-pub times_cut : (w : W) (x y : ℕ) → truncate w (truncate w x * truncate w y) ≡ truncate w (x * y)
-times_cut w x y =
-    mul_low (truncate w x) (truncate w y) x y (2 ^ bits w) (mod-mod x (2 ^ bits w))
-      (mod-mod y (2 ^ bits w))
+sign_bits :
+    (x y : Width) → bits (width x) ≤ bits (width y) → sign_place (width x) ≤ sign_place (width y)
+sign_bits Width.W8 Width.W8 l = omega
+sign_bits Width.W8 Width.W16 l = omega
+sign_bits Width.W8 Width.W32 l = omega
+sign_bits Width.W8 Width.W64 l = omega
+sign_bits Width.W16 Width.W8 l = absurd omega
+sign_bits Width.W16 Width.W16 l = omega
+sign_bits Width.W16 Width.W32 l = omega
+sign_bits Width.W16 Width.W64 l = omega
+sign_bits Width.W32 Width.W8 l = absurd omega
+sign_bits Width.W32 Width.W16 l = absurd omega
+sign_bits Width.W32 Width.W32 l = omega
+sign_bits Width.W32 Width.W64 l = omega
+sign_bits Width.W64 Width.W8 l = absurd omega
+sign_bits Width.W64 Width.W16 l = absurd omega
+sign_bits Width.W64 Width.W32 l = absurd omega
+sign_bits Width.W64 Width.W64 l = omega
 
--- where a word has one lane
-pub lane-one : (a i : ℕ) → i < 1 → lane Width.W64 a i ≡ truncate w64 a
-lane-one a zero h = lane_whole a
-lane-one a (suc i) h = absurd omega
+mod _ (h u w : Width) (a b : ℕ) (dbl : Doubles h u) (wider : bits (width u) ≤ bits (width w))
+    (word_a : a < 2 ^ bits (width h)) (word_b : b < 2 ^ bits (width h)) where
+  -- the signed product fits u, which gives it in w too
+  pub wide_product :
+      sign_extend
+        (width u)
+        (width w)
+        (truncate (width u) (sign_extend (width h) (width u) a * sign_extend (width h) (width u) b))
+      ≡ (sign_extend (width h) (width w) a * sign_extend (width h) (width w) b) % 2 ^ bits (width w)
+  wide_product =
+      let H = width h in
+      let U = width u in
+      let V = width w in
+      let za = to_ℤ H a in
+      let zb = to_ℤ H b in
+      let fa : FitsSigned H za = FitsSigned-to_ℤ H a in
+      let fb : FitsSigned H zb = FitsSigned-to_ℤ H b in
+      let up : Passes (leb (sign_place H) (sign_place U)) =
+        Passes-leb _ _ (sign_bits h u (doubles_bits h u dbl)) in
+      let on : Passes (leb (sign_place U) (sign_place V)) = Passes-leb _ _ (sign_bits u w wider) in
+      let fa_u : FitsSigned U za = FitsSigned_wider (le_of_Passes-leb _ _ up) fa in
+      let fb_u : FitsSigned U zb = FitsSigned_wider (le_of_Passes-leb _ _ up) fb in
+      let fa_v : FitsSigned V za = FitsSigned_wider (le_of_Passes-leb _ _ on) fa_u in
+      let fb_v : FitsSigned V zb = FitsSigned_wider (le_of_Passes-leb _ _ on) fb_u in
+      let back_a : to_ℤ U (of_ℤ U za) ≡ za = to_ℤ-of_ℤ U za fa_u in
+      let back_b : to_ℤ U (of_ℤ U zb) ≡ zb = to_ℤ-of_ℤ U zb fb_u in
+      let fit_u : FitsSigned U (za *ℤ zb) =
+        FitsSigned-*ℤ U fa fb (lt_of_Passes-ltb _ _ (room h u dbl)) in
+      let fit_v : FitsSigned V (za *ℤ zb) = FitsSigned_wider (le_of_Passes-leb _ _ on) fit_u in
+      let rep_u =
+        rw (back_a, back_b) at
+          (Rep-mul U (of_ℤ U za) (of_ℤ U zb) (Fits-of_ℤ U za fa_u).fits
+            (Fits-of_ℤ U zb fb_u).fits) in
+      let rep_v =
+        rw (to_ℤ-of_ℤ V za fa_v, to_ℤ-of_ℤ V zb fb_v) at
+          (Rep-mul V (of_ℤ V za) (of_ℤ V zb) (Fits-of_ℤ V za fa_v).fits
+            (Fits-of_ℤ V zb fb_v).fits) in
+      let at_u : of_ℤ U (za *ℤ zb) ≡ truncate U (of_ℤ U za * of_ℤ U zb) =
+        of_z-Rep U (za *ℤ zb) _ fit_u rep_u in
+      rw (← at_u, to_ℤ-of_ℤ U (za *ℤ zb) fit_u) (of_z-Rep V (za *ℤ zb) _ fit_v rep_v)
 
--- a small number in the one lane of a word, as the word's low half
-pub wide_at : (a i x : ℕ)
-    → i < 1
-    → lane Width.W64 a i ≡ truncate w64 x
-    → truncate w64 x ≤ 4294967295
-    → lane Width.W32 a 0 ≡ truncate w64 x
-unfolding lane
-wide_at a zero x h e small = omega
-wide_at a (suc i) x h e small = absurd omega
+-- the product in lanes of twice the width, widened to w, is the product of the two numbers in w
+-- bits
+pub product_lanes : (h u w : Width) (x y : ℕ)
+    → Doubles h u
+    → bits (width u) ≤ bits (width w)
+    → Signs w h x
+    → Signs w h y
+    → truncate (width w) (
+        sign_extend (width u) (width w) (
+          truncate (width u) (
+            sign_extend (width h) (width u) (truncate (width h) x)
+            * sign_extend (width h) (width u) (truncate (width h) y))))
+      ≡ truncate (width w) (x * y)
+product_lanes h u w x y dbl wider sx sy =
+    let K = 2 ^ bits (width w) in
+    let A = sign_extend (width h) (width w) (truncate (width h) x) in
+    let B = sign_extend (width h) (width w) (truncate (width h) y) in
+    let word_x : truncate (width h) x < 2 ^ bits (width h) =
+      mod-lt x (two-pow-pos (bits (width h))) in
+    let word_y : truncate (width h) y < 2 ^ bits (width h) =
+      mod-lt y (two-pow-pos (bits (width h))) in
+    let at_x : A % K ≡ x % K = ap (λ (v : ℕ). v % K) (sym sx) ∙ mod-mod x K in
+    let at_y : B % K ≡ y % K = ap (λ (v : ℕ). v % K) (sym sy) ∙ mod-mod y K in
+    ap (truncate (width w))
+      (wide_product h u w (truncate (width h) x) (truncate (width h) y) dbl wider word_x word_y)
+    ∙ mod-mod (A * B) K
+    ∙ mul_low A B x y K at_x at_y
 
-first_lane : (n : ℕ) → lane Width.W32 n 0 ≡ truncate w32 n
-unfolding lane
-first_lane n = omega
+-- lanes that are narrower than w have room to double
+pub twice_fits :
+    (h w : Width) → bits (width h) < bits (width w) → bits (width (twice_of h)) ≤ bits (width w)
+twice_fits Width.W8 Width.W8 l = absurd omega
+twice_fits Width.W8 Width.W16 l = omega
+twice_fits Width.W8 Width.W32 l = omega
+twice_fits Width.W8 Width.W64 l = omega
+twice_fits Width.W16 Width.W8 l = absurd omega
+twice_fits Width.W16 Width.W16 l = absurd omega
+twice_fits Width.W16 Width.W32 l = omega
+twice_fits Width.W16 Width.W64 l = omega
+twice_fits Width.W32 Width.W8 l = absurd omega
+twice_fits Width.W32 Width.W16 l = absurd omega
+twice_fits Width.W32 Width.W32 l = absurd omega
+twice_fits Width.W32 Width.W64 l = omega
+twice_fits Width.W64 Width.W8 l = absurd omega
+twice_fits Width.W64 Width.W16 l = absurd omega
+twice_fits Width.W64 Width.W32 l = absurd omega
+twice_fits Width.W64 Width.W64 l = absurd omega
 
-inside : (w : Width) → bits (width w) ≤ 64
-inside Width.W8 = omega
-inside Width.W16 = omega
-inside Width.W32 = omega
-inside Width.W64 = omega
-
-pub word_low : (w : Width) (x : ℕ) → truncate (width w) (truncate w64 x) ≡ truncate (width w) x
-word_low w x = cut-cut x 64 (bits (width w)) (inside w)
-
-pub zip_lane : (φ : Floats) (x i : ℕ)
-    → i < 2
-    → lane Width.W32 (result φ (LaneOp.Vector VectorOp.ZipLow) Width.W32 x x) i ≡ truncate w32 x
-zip_lane φ x zero h =
-    (lane_zip_low φ Width.W32 Width.W64 x x 0 Doubles.quarters_word omega).0 ∙ first_lane x
-zip_lane φ x (suc zero) h =
-    (lane_zip_low φ Width.W32 Width.W64 x x 0 Doubles.quarters_word omega).1 ∙ first_lane x
-zip_lane φ x (suc (suc i)) h = absurd omega
-
-pub masked :
-    (x : ℕ) → bin BinOp.And w32 (truncate w32 x) (truncate w32 255) ≡ truncate w32 x % 2 ^ 8
-unfolding bin
-masked x = bit_and-two-pow-sub-one 8 (truncate w32 x)
-
--- Multiplying by b and dividing by s is dividing by n, when b * n is s and a little and x times
--- that little stays below s.
-by_reciprocal : (x n s b e : ℕ) → 0 < n → b * n ≡ s + e → x * e < s → x * b / s ≡ x / n
-by_reciprocal x n s b e positive whole small =
-    let q = x / n in
-    let r = x % n in
-    let t = q * e + r * b in
-    let parts : q * n + r ≡ x = div-add-mod' x n in
-    let swap : n * b ≡ s + e = mul_comm n b ∙ whole in
-    let product : x * b ≡ q * s + t =
-      ap (λ (v : ℕ). v * b) (sym parts)
-      ∙ add-mul (q * n) r b
-      ∙ ap (λ (v : ℕ). v + r * b) (mul_assoc q n b ∙ ap (λ (v : ℕ). q * v) swap ∙ mul-add q s e)
-      ∙ omega in
-    let first : n * (q * e) ≡ e * (q * n) =
-      mul_left_comm n q e ∙ ap (λ (v : ℕ). q * v) (mul_comm n e) ∙ sym (mul_left_comm e q n) in
-    let second : n * (r * b) ≡ r * s + r * e =
-      mul_left_comm n r b ∙ ap (λ (v : ℕ). r * v) swap ∙ mul-add r s e in
-    let spread : e * x ≡ e * (q * n) + e * r =
-      ap (λ (v : ℕ). e * v) (sym parts) ∙ mul-add e (q * n) r in
-    let turned_round : e * r ≡ r * e = mul_comm e r in
-    let scaled : n * t ≡ e * x + r * s = mul-add n (q * e) (r * b) ∙ omega in
-    let cap : e * x < s = rw (mul_comm e x) small in
-    let under_n : r < n = mod-lt x positive in
-    let left : r + 1 ≤ n = omega in
-    let enough : (r + 1) * s ≤ n * s = mul-le-mul_right s left in
-    let stacked : (r + 1) * s ≡ r * s + s = add-mul r 1 s ∙ rw (one-mul s) in
-    let below : n * t < n * s = omega in
-    let few : t < s = lt_of_mul-lt-mul_left n below in
-    let lower : q * s ≤ x * b = omega in
-    let upper : x * b < (q + 1) * s = rw (add-mul q 1 s, one-mul s) omega in
-    div-eq_of_lt-le s lower upper
-
--- what the emitter tests of a reciprocal, and that its arithmetic stays in a word
-pub reciprocal_bounds : (s n b most : ℕ)
-    → 0 < n
-    → n ≤ 65535
-    → b ≡ s / n + 1
-    → b ≤ 65535
-    → most ≤ 65535
-    → (b * n < 2 ^ 64) × (s ≤ b * n) × (most * (b * n - s) < 2 ^ 64)
-reciprocal_bounds s n b most positive wide by small few =
-    let q = s / n in
-    let r = s % n in
-    let parts : q * n + r ≡ s = div-add-mod' s n in
-    let under : r < n = mod-lt s positive in
-    let whole : b * n ≡ q * n + n = rw by (add-mul q 1 n ∙ rw (one-mul n) refl) in
-    let product : b * n ≤ 65535 * 65535 = mul-le-mul small wide in
-    let left : b * n - s ≤ 65535 = omega in
-    let rest : most * (b * n - s) ≤ 65535 * 65535 = mul-le-mul few left in (omega, omega, omega)
-
--- 1 shifted by less than 32
-pub scaled : (t : ℕ) → t < 16 → 1 * 2 ^ (16 + t) % 2 ^ 64 ≡ 2 ^ (16 + t)
-scaled t few = let up : 2 ^ (16 + t) ≤ 2 ^ 31 = two-pow-le-two-pow (16 + t) 31 omega in omega
-
--- a small number divided by n, the way the emitter writes it
-pub quotient-one : (v most n b shift : ℕ)
-    → truncate w64 v ≤ most
-    → most ≤ 65535
-    → 1 < n
-    → b ≡ 2 ^ (16 + shift) / n + 1
-    → b ≤ 65535
-    → most * (b * n - 2 ^ (16 + shift)) < 2 ^ (16 + shift)
-    → shift_right w16 (truncate w16 (bin BinOp.MulHigh w16 (truncate w16 v) (truncate w16 b))) shift
-      ≡ truncate w64 v / n
-unfolding bin
-quotient-one v most n b shift few top many by small close =
-    let x = truncate w64 v in
-    let s = 2 ^ (16 + shift) in
-    let e = b * n - s in
-    let low : truncate w16 v ≡ x = omega in
-    let factor : truncate w16 b ≡ b = omega in
-    let little : x ≤ 65535 = omega in
-    let product : x * b ≤ 65535 * 65535 = mul-le-mul little small in
-    let high : truncate w16 (x * b / 65536) ≡ x * b / 65536 = omega in
-    let past : s < n * b = rw by (lt-mul-div-succ s omega) in
-    let whole : b * n ≡ s + e = omega (mul_comm b n) in
-    let under : x * e < s = omega (mul-le-mul_right e few) in
-    rw (low, factor, high)
-      (div-two-pow-div (x * b) 16 shift ∙ by_reciprocal x n s b e omega whole under)
+pub not_widest : (h w : Width) → bits (width h) < bits (width w) → ¬ (h ≡ Width.W64)
+not_widest h w l e = let high = rw e at l in absurd (omega (word_fits w))

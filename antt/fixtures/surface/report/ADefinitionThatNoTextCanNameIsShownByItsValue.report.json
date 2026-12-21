@@ -1,202 +1,53 @@
-{
-  "antt": {
-    "version": "0.0.0"
-  },
-  "caught": [],
-  "counters": {
-    "elab_micros": 0,
-    "elab_peak_bytes": 0,
-    "elab_peak_charged_bytes": 0,
-    "elab_steps": 0,
-    "generated_steps": 0,
-    "kernel_micros": 0,
-    "kernel_peak_bytes": 0,
-    "kernel_peak_charged_bytes": 0,
-    "kernel_steps": 0,
-    "metas_created": 0,
-    "metas_solved": 0
-  },
-  "declarations": [
-    {
-      "assumed": false,
-      "auxiliary": [],
-      "clauses_unconfirmed": false,
-      "counters": {
-        "elab_micros": 0,
-        "kernel_micros": 0,
-        "metas_created": 0,
-        "metas_solved": 0
-      },
-      "depends_on_holes": [],
-      "depends_on_unadmitted": [],
-      "errors": [],
-      "goals": [],
-      "kernel_checked": true,
-      "kind": "data",
-      "memory": {
-        "elaboration_peak_bytes": 0,
-        "elaboration_peak_charged_bytes": 0,
-        "kernel_peak_bytes": 0,
-        "kernel_peak_charged_bytes": 0
-      },
-      "name": "ℕ",
-      "notes": [],
-      "obligations": [],
-      "reused": false,
-      "signature": "admitted",
-      "span": {
-        "bytes": [
-          444,
-          447
-        ],
-        "end": [
-          6,
-          7
-        ],
-        "file": "fixtures/surface/report/ADefinitionThatNoTextCanNameIsShownByItsValue.antt",
-        "start": [
-          6,
-          6
-        ]
-      },
-      "status": "admitted",
-      "steps": {
-        "elaboration": 0,
-        "generated": 0,
-        "kernel": 0
-      }
-    },
-    {
-      "assumed": false,
-      "auxiliary": [],
-      "clauses_unconfirmed": true,
-      "counters": {
-        "elab_micros": 0,
-        "kernel_micros": 0,
-        "metas_created": 0,
-        "metas_solved": 0
-      },
-      "depends_on_holes": [],
-      "depends_on_unadmitted": [],
-      "errors": [],
-      "goals": [
-        {
-          "boundary": [],
-          "cofibration": null,
-          "computed": null,
-          "context": [
-            {
-              "in_scope": true,
-              "kind": "term",
-              "name": "a",
-              "note": null,
-              "type": {
-                "glued": "ℕ"
-              },
-              "value": null
-            },
-            {
-              "in_scope": true,
-              "kind": "def",
-              "name": "y",
-              "note": null,
-              "type": {
-                "glued": "ℕ"
-              },
-              "value": {
-                "glued": "suc (suc a)"
-              }
-            },
-            {
-              "in_scope": true,
-              "kind": "term",
-              "name": "x",
-              "note": null,
-              "type": {
-                "glued": "ℕ"
-              },
-              "value": null
-            }
-          ],
-          "goal": {
-            "glued": "ℕ"
-          },
-          "id": "hiddenLet/?0",
-          "name": "noMatch",
-          "normal_note": null,
-          "probe": null,
-          "span": {
-            "bytes": [
-              614,
-              622
-            ],
-            "end": [
-              14,
-              18
-            ],
-            "file": "fixtures/surface/report/ADefinitionThatNoTextCanNameIsShownByItsValue.antt",
-            "start": [
-              14,
-              10
-            ]
-          },
-          "unreachable": null
-        }
-      ],
-      "kernel_checked": false,
-      "kind": "definition",
-      "memory": {
-        "elaboration_peak_bytes": 0,
-        "elaboration_peak_charged_bytes": 0,
-        "kernel_peak_bytes": 0,
-        "kernel_peak_charged_bytes": 0
-      },
-      "name": "hiddenLet",
-      "notes": [],
-      "obligations": [],
-      "reused": false,
-      "signature": "admitted",
-      "span": {
-        "bytes": [
-          504,
-          513
-        ],
-        "end": [
-          10,
-          17
-        ],
-        "file": "fixtures/surface/report/ADefinitionThatNoTextCanNameIsShownByItsValue.antt",
-        "start": [
-          10,
-          8
-        ]
-      },
-      "status": "has-holes",
-      "steps": {
-        "elaboration": 0,
-        "generated": 0,
-        "kernel": 0
-      }
-    }
-  ],
-  "elaborated_this_run": true,
-  "file": "fixtures/surface/report/ADefinitionThatNoTextCanNameIsShownByItsValue.antt",
-  "holes": {
-    "declarations": 1,
-    "goals": 1
-  },
-  "module": "report.ADefinitionThatNoTextCanNameIsShownByItsValue",
-  "modules": [],
-  "origin": "elaborated this run",
-  "reused_declarations": 0,
-  "stopped": null,
-  "trust": {
-    "assumed": [],
-    "clean": true,
-    "native_extensions": [],
-    "on_trust": [],
-    "on_trust_elsewhere": 0
-  },
-  "unused_use": [],
-  "verdict": "rejected:user"
-}
+-- report: a face whose value holds a hypothesis of the recursion shows the recursive call
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Matches §16.6 (b), "What is shown"; §20.7a; docs/elaborator/s7 §7.2, `boundary[]`. The value that a path case must take on a face is built of the neighboring cases, and can hold a hypothesis of the
+-- recursion. It is shown as the recursive call: `plain`, `i = 0 ↦ λ y. twice (plain t) y`; `beneath-a-λ`, applied to the variable that the case's own λ binds; `with-an-implicit`, whose call names `k`, which the
+-- clause passes over; `hidden`, where a nearer binder hides the function, which is shown by another name and has a line. `by-value` holds no hypothesis.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data T : Type 0 where
+  leaf : T
+  n1 : T → T
+  n2 : T → T
+  sq : (t : T) (i : 𝕀) → T [ i = 0 ↦ n2 (n1 t) | i = 1 ↦ n2 (n1 t) ]
+
+abbrev twice : (ℕ → ℕ) → ℕ → ℕ
+twice = λ f. λ x. f (f x)
+
+abbrev plain : T → ℕ → ℕ
+plain leaf = λ y. y
+plain (n1 t) = twice (plain t)
+plain (n2 t) = λ y. plain t y
+plain (sq t i) = ?
+
+abbrev beneath-a-λ : T → ℕ → ℕ
+beneath-a-λ leaf = λ y. y
+beneath-a-λ (n1 t) = twice (beneath-a-λ t)
+beneath-a-λ (n2 t) = λ y. beneath-a-λ t y
+beneath-a-λ (sq t i) = λ y. ?
+
+data Box : ℕ → Type 0 where
+  box : (k : ℕ) → Box k
+
+abbrev twice' : {A : Type 0} → (A → A) → A → A
+twice' = λ f. λ x. f (f x)
+
+abbrev with-an-implicit : {k : ℕ} → T → Box k → Box k
+with-an-implicit leaf = λ y. y
+with-an-implicit (n1 t) = twice' (with-an-implicit t)
+with-an-implicit (n2 t) = λ y. with-an-implicit t y
+with-an-implicit (sq t i) = ?
+
+abbrev by-value : T → ℕ → ℕ
+by-value leaf = λ y. y
+by-value (n1 t) = λ y. suc y
+by-value (n2 t) = λ y. y
+by-value (sq t i) = ?
+
+abbrev hidden : T → ℕ → ℕ
+hidden leaf = λ y. y
+hidden (n1 t) = twice (hidden t)
+hidden (n2 t) = λ y. hidden t y
+hidden (sq t i) = λ hidden. ?

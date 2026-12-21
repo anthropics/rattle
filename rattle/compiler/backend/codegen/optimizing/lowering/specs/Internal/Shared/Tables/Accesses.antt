@@ -1,41 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loads, stores and words that go by a type's table.
+-- Where the parts of a value lie.
 
-from Prim.Native.Nat use ℕ
-from Rattle.mid.types use Operand as Word
-from Rattle.o3_tracking.specs.Builtins.Numbers use FindsNumber
-from Rattle.o3_tracking.specs.Builtins.Tables use Measurement, Measures
-from Rattle.o3_tracking.specs.Within use AreUsed
-from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Builtins.Finding use Finds
-from Rattle.to_mid.specs.Internal.Shared.Steps use Steps
-from Rattle.to_mid.specs.Internal.Statements use loans_in, scope_of
-from Rattle.to_mid.types use function-Lowering as Lowering, shared-Shared as Shared
-use RattleLanguage.Syntax as Mir
-from std.Bool use Bool, false, true
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.types use Addr
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Known use Run
+from Rattle.o3_tracking.specs.Statements use Facts
+from Rattle.recipes.specs.Types.Slots use Slots
+from Rattle.to_mid.specs.Internal.Asking use AreMore
+from Rattle.to_mid.specs.Internal.Places use is_based
+from Rattle.to_mid.specs.Internal.Shared.Tables.Places use IsAt, IsMember, Replies, cache_in
+from Rattle.to_mid.specs.Internal.Temporaries use address_in, count, is_earlier_address
+from Rattle.to_mid.types use builder-Builder as Builder, shared-place-Located as Located
+from Rattle.wide_run.specs.Run use Bytes
+from RattleLanguage.Types use Concrete
+from std.Bool use true
 from std.List use [], ◌∷◌
 from std.Path use ◌≡◌
 
-abbrev pub is_by_table : Mir.Rvalue → Bool
-is_by_table (Mir.variant_of _) = true
-is_by_table (Mir.variant_at _) = true
-is_by_table (Mir.address_of _) = true
-is_by_table (Mir.size_of _) = true
-is_by_table (Mir.align_of _) = true
-is_by_table _ = false
+abbrev pub IsPlaced : Run → Located → (start : ℕ) → Concrete → MirState → Facts
+IsPlaced it value start ty now regs _ = IsAt (cache_in it now.tables) regs value start ty
 
-pub record GivesWord (old new : Lowering) (before after : Shared) (rvalue : Mir.Rvalue)
-    (result : Word) : Type 1 where
-  pub is_known : is_by_table rvalue ≡ true
-  pub steps : Steps old new before after λ it _ from to.
-      (loans_in new ≡ loans_in old)
-      × ((target : ℕ)
-          → AreUsed it [ Mir.assign target rvalue ]
-          → FindsNumber it (scope_of old) (taken_by old.out) from to rvalue result)
+abbrev pub KeepsPlace : Run → Located → (start : ℕ) → Concrete → (Kept : MirState → Facts) → Type 0
+KeepsPlace it value start ty Kept =
+    (now : MirState) (regs : Regs) (bytes : Bytes)
+    → Kept now regs bytes
+    → IsPlaced it value start ty now regs bytes
 
-abbrev pub MeasuresTerm : (old new : Lowering) (term : ℕ) → Measurement → (result : Word) → Type 1
-MeasuresTerm old new term which result =
-    Finds old new result
-      λ it _ from to. Measures it (taken_by old.out) from to (Mir.known term) which result
+pub record AddressesField (old new : Builder) (before after : Slots) (whole : Located)
+    (variant index : ℕ) (result : Addr) : Type 0 where
+  pub reckons :
+      Replies old new
+        (IsMember whole after [ (variant, index) ])
+        λ it regs. address_in regs result ≡ (it.address + it.offset) % 2 ^ 64
+  pub asks : AreMore before after
+  pub is_there : is_earlier_address (count new) result ≡ true
+  pub is_based : is_based result ≡ true

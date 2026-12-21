@@ -1,95 +1,115 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Why the backend gives no code.
+//! The blocks, loops and allocations around the current statement.
 
-ghost { from Rattle.x64_backend.specs.Formats.Refusal use format as format_of_Refusal };
+ghost { from RattleLemmas.Results use IfOk };
+ghost { from native.List use get_elem? as slice_get };
+ghost { from std.List use reverse };
 
-use encoding::{DecodeError, DecodeErrorKind, Decoder, Encode, Encoder};
+pub mod table;
+pub mod terms;
+pub mod witness;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Refusal {
-    IllTyped,
-    /// The caller didn't list the signature of a generic function that is called.
-    MissingSignature,
-    /// Only proved code is wanted, and the proof doesn't cover this part of MIR yet.
-    Unproved,
-    /// The backend has no code for this part of MIR yet.
-    Unsupported,
-    /// Over `MAX_OFFSET`.
-    LargeFrame,
-    /// A type is too large, or nests too deeply.
-    LargeType,
-    /// Over `MAX_OFFSET`.
-    LargeCode,
-    /// Over `MAX_IMAGE_BYTES`.
-    LargeStatic,
-    /// There are too many terms, generic arguments or methods.
-    LargeTable,
-    /// A type's `repr` has a tag, a range, an order or discriminants that no layout follows.
-    BadRepr,
-    /// A count or position in its recipe is over `MAX_RECIPE_UNIT`.
-    LargeRecipe,
-    /// A type has more than `MAX_VARIANTS` variants, or `MAX_FIELDS` fields.
-    TooManyMembers,
+use crate::refusal::Refusal;
+use assembler::{Address, Label};
+use std::marker::Model;
+
+/// Where an `exit` goes.
+#[derive(Clone, Copy)]
+pub struct Target {
+    pub label: Label,
+    /// How many allocations on `rsp` are live there.
+    pub allocations: usize,
 }
 
-impl From<recipes::Error> for Refusal {
-    #[total]
-    fn from(error: recipes::Error) -> Refusal {
-        match error {
-            recipes::Error::TooManyTerms | recipes::Error::TooManySites => Refusal::LargeTable,
-            recipes::Error::TooLarge => Refusal::LargeRecipe,
-            recipes::Error::TooManyMembers => Refusal::TooManyMembers,
-            recipes::Error::NoLayout => Refusal::LargeType,
-            recipes::Error::TermOutOfScope | recipes::Error::Inconsistent => Refusal::IllTyped,
-            recipes::Error::TableArgument => Refusal::Unsupported,
-            recipes::Error::UnsupportedRepr
-            | recipes::Error::MisplacedRange
-            | recipes::Error::BadOrder
-            | recipes::Error::RepeatedDiscriminant => Refusal::BadRepr,
-        }
-    }
+#[derive(Drop)]
+pub struct Scopes {
+    /// The blocks and loops, innermost last.
+    targets: Vec<Target>,
+    /// Where each live allocation on `rsp` has saved the `rsp` from before it.
+    allocations: Vec<Address>,
 }
 
-/// The tags start at 2, so that a `bool` doesn't read as a refusal.
-impl Encode for Refusal {
-    ghost format = { format_of_Refusal };
+impl Model for Scopes {
+    ghost { from Rattle.assembler.types use instruction-Address as Address };
+    ghost { from Rattle.x64_backend.types use scopes-Target as Target };
 
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        match self {
-            Refusal::IllTyped => 2u8.encode(out),
-            Refusal::MissingSignature => 3u8.encode(out),
-            Refusal::Unproved => 4u8.encode(out),
-            Refusal::Unsupported => 5u8.encode(out),
-            Refusal::LargeFrame => 6u8.encode(out),
-            Refusal::LargeType => 7u8.encode(out),
-            Refusal::LargeCode => 8u8.encode(out),
-            Refusal::LargeStatic => 9u8.encode(out),
-            Refusal::LargeRecipe => 10u8.encode(out),
-            Refusal::LargeTable => 11u8.encode(out),
-            Refusal::TooManyMembers => 12u8.encode(out),
-            Refusal::BadRepr => 13u8.encode(out),
+    ghost Value = { List Target × List Address };
+
+    ghost Scopes = {
+        λ targets allocations. (targets, allocations)
+    };
+}
+
+impl Scopes {
+    pub fn new() -> Scopes
+        ensures { result ≡ ([], []) }
+    {
+        Scopes {
+            targets: Vec::new(),
+            allocations: Vec::new(),
         }
     }
 
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        match u8::decode(input)? {
-            2 => Ok(Refusal::IllTyped),
-            3 => Ok(Refusal::MissingSignature),
-            4 => Ok(Refusal::Unproved),
-            5 => Ok(Refusal::Unsupported),
-            6 => Ok(Refusal::LargeFrame),
-            7 => Ok(Refusal::LargeType),
-            8 => Ok(Refusal::LargeCode),
-            9 => Ok(Refusal::LargeStatic),
-            10 => Ok(Refusal::LargeRecipe),
-            11 => Ok(Refusal::LargeTable),
-            12 => Ok(Refusal::TooManyMembers),
-            13 => Ok(Refusal::BadRepr),
-            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+    pub fn clear(&mut self)
+        ensures { self.new ≡ ([], []) }
+    {
+        self.targets.clear();
+        self.allocations.clear();
+    }
+
+    pub fn push_target(&mut self, label: Label)
+        ensures {
+            self.new ≡ (self.old.0 ++ [ record { label = label; allocations = length self.old.1 } ],
+              self.old.1)
         }
+    {
+        let allocations = self.allocations.len();
+        self.targets.push(Target { label, allocations });
+    }
+
+    pub fn pop_target(&mut self) -> Target
+        requires { 0 < length self.old.0 }
+        ensures { self.old ≡ (self.new.0 ++ [ result ], self.new.1) }
+    {
+        self.targets.pop().unwrap()
+    }
+
+    pub fn push_allocation(&mut self, saved: Address)
+        ensures { self.new ≡ (self.old.0, self.old.1 ++ [ saved ]) }
+    {
+        self.allocations.push(saved);
+    }
+
+    pub fn pop_allocation(&mut self) -> Address
+        requires { 0 < length self.old.1 }
+        ensures { self.old ≡ (self.new.0, self.new.1 ++ [ result ]) }
+    {
+        self.allocations.pop().unwrap()
+    }
+
+    pub fn target_count(&self) -> u32 {
+        self.targets.len().min(u32::MAX as usize) as u32
+    }
+
+    /// The block or loop that has this many others inside it.
+    pub fn exit_target(&self, count: usize) -> Result<Target, Refusal>
+        ensures value { IfOk result λ it. slice_get (reverse self.now.0) count ≡ Some it }
+        ensures is_listed {
+            IfOk result λ it. slice_get self.now.0 (length self.now.0 - 1 - count) ≡ Some it
+        }
+    {
+        if count >= self.targets.len() {
+            return Err(Refusal::IllTyped);
+        }
+        Ok(self.targets[self.targets.len() - 1 - count])
+    }
+
+    /// Where `rsp` was saved after the first `kept` allocations, if there are more.
+    pub fn saved_after(&self, kept: usize) -> Option<Address>
+        ensures { result ≡ slice_get self.now.1 kept }
+    {
+        self.allocations.get(kept).copied()
     }
 }

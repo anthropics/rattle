@@ -1,55 +1,26 @@
 -- Modified by Anthropic, 2026-12-13
 
 from cubical.Cubical.Core.Everything use ◌≡◌
-from cubical.Cubical.Data.Sigma.Base use ◌×'◌
-from cubical.Cubical.Data.Sum.Base use ◌⊎◌, inl, inr
-from cubical.Cubical.Foundations.Isomorphism use Iso, Retract, Section
+from cubical.Cubical.Data.Prod.Base use ◌-◌, ◌×'◌
+from cubical.Cubical.Foundations.Isomorphism use Iso, iso_to_path
 
--- not an interval matter: Agda's leftInv Π⊎-Iso f i (inl a) = f (inl a) splits on the sum AFTER
--- binding the path's dimension, which antt's clause form does not take (the dimension of a
--- function into a path type is bound on the right). The same function with its two arguments
--- bound the other way round: a where-helper proves inv (fun f) x ≡ f x by the same two clauses,
--- each now checking its own boundary (inv (fun f) (inl a) computes to f (inl a)), and left_inv f
--- is λ i x. that x i — equal to Agda's λ i → λ { (inl a) → … } by exchange of binders, its
--- sides inv (fun f) and f by the path's own endpoints under η.
-abbrev pub Π⊎-Iso {ℓ ℓ₁ ℓ₂} :
-    {A : Type ℓ}
-    → {B : Type ℓ₁} → {E : ◌⊎◌ {ℓ, ℓ₁} A B → Type ℓ₂}
-    → Iso {(ℓ ⊔ ℓ₁) ⊔ ℓ₂, (ℓ ⊔ ℓ₁) ⊔ ℓ₂}
-        ((x : ◌⊎◌ {ℓ, ℓ₁} A B) → E x)
-        (◌×'◌ {ℓ ⊔ ℓ₂, ℓ₁ ⊔ ℓ₂} ((a : A) → E (inl a)) ((b : B) → E (inr b)))
-Π⊎-Iso {A = A} {B = B} {E = E} = record {
-  fun = self_fun;
-  inv = self_inv;
-  right_inv = self_right_inv;
-  left_inv = self_left_inv;
+-- `◌×'◌` is Cubical.Data.Prod.Base's inductive product `_×_` (its constructor `_,_` is spelled `◌-◌` in the port), as in
+-- Agda's statement — the module opens Data.Prod.Base and hides Data.Sigma's `_×_`; fun and inv are Agda's verbatim.
+-- Agda's section and retraction are the pattern λs λ {(tt , tt) i → tt , tt} and λ {tt i → tt}, the dimension among
+-- the patterns: the translator renders such a λ with the split beneath the path abstraction, where antt asks the
+-- split's stuck form for the path's endpoints (BoundaryMismatch) — so the section is spelled as a clause on the pair
+-- with the path inside, and the retraction as the constant path it is (Prim's Unit is the record with no fields, so
+-- `tt ≡ u` holds by η, as Agda's ⊤ gives it). Same computation as Agda's: the section reduces once its pair is a
+-- constructor, the retraction always.
+abbrev diagonal-Unit-sec :
+    (p : ◌×'◌ {0, 0} (Unit {0}) (Unit {0}))
+    → ◌≡◌ {0} {A = ◌×'◌ {0, 0} (Unit {0}) (Unit {0})} (◌-◌ tt tt) p
+diagonal-Unit-sec (◌-◌ u v) = λ i. ◌-◌ tt tt
+
+abbrev pub diagonal-Unit : ◌≡◌ {1} {A = Type 0} (Unit {0}) (◌×'◌ {0, 0} (Unit {0}) (Unit {0}))
+diagonal-Unit = iso_to_path {0} {A = Unit {0}} {B = ◌×'◌ {0, 0} (Unit {0}) (Unit {0})} record {
+  fun = λ x. ◌-◌ tt tt;
+  inv = λ x. tt;
+  right_inv = λ p. diagonal-Unit-sec p;
+  left_inv = λ x i. tt;
 }
-  where
-    self_fun :
-        ((x : ◌⊎◌ {ℓ, ℓ₁} A B) → E x)
-        → ◌×'◌ {ℓ ⊔ ℓ₂, ℓ₁ ⊔ ℓ₂} ((a' : A) → E (inl a')) ((b : B) → E (inr b))
-    self_fun = λ f. (λ a. f (inl a), λ b. f (inr b))
-
-    self_inv :
-        ◌×'◌ {ℓ ⊔ ℓ₂, ℓ₁ ⊔ ℓ₂} ((a' : A) → E (inl a')) ((b : B) → E (inr b))
-        → (x' : ◌⊎◌ {ℓ, ℓ₁} A B) → E x'
-    self_inv (g1, g2) (inl a) = g1 a
-    self_inv (g1, g2) (inr b) = g2 b
-
-    self_right_inv :
-        Section {(ℓ ⊔ ℓ₁) ⊔ ℓ₂, (ℓ ⊔ ℓ₁) ⊔ ℓ₂} {A = (x : ◌⊎◌ {ℓ, ℓ₁} A B) → E x}
-          {B = ◌×'◌ {ℓ ⊔ ℓ₂, ℓ₁ ⊔ ℓ₂} ((a' : A) → E (inl a')) ((b : B) → E (inr b))} self_fun
-          self_inv
-    self_right_inv = λ (g1, g2) i. (λ a. g1 a, λ b. g2 b)
-
-    self_left_inv_at :
-        (f : (x : ◌⊎◌ {ℓ, ℓ₁} A B) → E x)
-        → (x : ◌⊎◌ {ℓ, ℓ₁} A B) → ◌≡◌ {ℓ₂} {A = E x} (self_inv (self_fun f) x) (f x)
-    self_left_inv_at f (inl a) = λ i. f (inl a)
-    self_left_inv_at f (inr b) = λ i. f (inr b)
-
-    self_left_inv :
-        Retract {(ℓ ⊔ ℓ₁) ⊔ ℓ₂, (ℓ ⊔ ℓ₁) ⊔ ℓ₂} {A = (x : ◌⊎◌ {ℓ, ℓ₁} A B) → E x}
-          {B = ◌×'◌ {ℓ ⊔ ℓ₂, ℓ₁ ⊔ ℓ₂} ((a' : A) → E (inl a')) ((b : B) → E (inr b))} self_fun
-          self_inv
-    self_left_inv = λ f i x. self_left_inv_at f x i

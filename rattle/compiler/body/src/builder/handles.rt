@@ -1,197 +1,386 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Stores what statements mention, and gives a handle to each.
+//! Reading a function.
 
-ghost { from Rattle.body.specs.Ranges use IsInside };
-ghost { from RattleLemmas.Quantifiers use All };
+mod rewrite;
 
-use crate::builder::Builder;
+ghost { from Rattle.body.specs.Writer.Keeping use holds_kept };
+ghost { from Rattle.body.specs.Storage use awaits_in, is_built, is_planned, stored };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from std.List use map };
+
 use crate::handle::Extent;
-use crate::{Arguments, Callee, CalleeId, Operand, Operands, Site, Types, Variable, Variables};
-use base::Span;
+use crate::{
+    Arm, Await, Body, Callee, CalleeId, Operand, Place, Places, Point, Site, Slots, Statement,
+    Variable,
+};
 use base::checked::to_u32;
-use types::{Lifetime, Ty};
+use types::{Generics, LevelArguments, Lifetime, Table, Ty};
 
-impl Builder {
-    ghost { from Rattle.body.specs.Internal.Progress use handle_of, listing, progress };
-    ghost { from Rattle.body.specs.Writer.Fitting use Fits, Keeps, Nothing };
-    ghost { from Rattle.body.specs.Writer.Leading use IsLed };
-    ghost { use Rattle.body.specs.Ranges as Ranges };
-    ghost {
-      from Rattle.body.specs.Ranges use
-        CalleeIn, HasArguments, HasCallee, HasType, IsInside, OperandIn
-    };
-    ghost { from Rattle.body.specs.Storage use within };
-    ghost { from Rattle.body.specs.Writer.Seeing use Extends, KeepsPoints, Stands };
-    ghost { from Rattle.body.specs.Writer.Writing use viewed };
-    ghost { from RattleLemmas.Quantifiers use All };
-    ghost { from native.List use get_elem? as slice_get };
+/// Where a variable is stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Home {
+    /// It has no address.
+    InLocal,
+    OnStack,
+    /// In a coroutine, across an `await`.
+    InFrame,
+}
 
-    pub fn named(&mut self, span: Span, name: &str) -> Site
-        ensures progress { progress self.new ≡ progress self.old }
-        ensures ranged { Keeps (viewed self.old) (viewed self.new) Nothing }
-        ensures led { IsLed (viewed self.old) → IsLed (viewed self.new) }
-        ensures extends { Extends (viewed self.old).raw.tables (viewed self.new).raw.tables }
-        ensures points { KeepsPoints (viewed self.old) (viewed self.new) }
+#[derive(Clone, Copy, Debug)]
+pub struct Declaration {
+    /// A temporary has no name.
+    pub site: Site,
+    pub ty: Ty,
+    pub is_mutable: bool,
+    /// Whether a pinned borrow keeps it in place from then on. That isn't so if its type is `Unpin`,
+    /// or if it is declared `pin`, since elaboration has then checked each use.
+    pub is_pinned: bool,
+    pub home: Home,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Node {
+    pub(crate) statement: Statement,
+    pub(crate) end: Point,
+}
+
+/// All that handles point into.
+#[derive(Drop)]
+pub(crate) struct Tables {
+    pub(crate) nodes: Vec<Node>,
+    pub(crate) sites: Vec<Site>,
+    pub(crate) declarations: Vec<Declaration>,
+    pub(crate) places: Places,
+    pub(crate) arms: Vec<Arm>,
+    pub(crate) keys: Vec<u64>,
+    pub(crate) operands: Vec<Operand>,
+    pub(crate) variables: Vec<Variable>,
+    pub(crate) types: Vec<Ty>,
+    pub(crate) lifetimes: Vec<Lifetime>,
+    pub(crate) callees: Vec<Callee>,
+    /// By callee.
+    pub(crate) written_levels: LevelArguments,
+    pub(crate) names: String,
+    pub(crate) flagged: Vec<Place>,
+    pub(crate) must_move: Vec<Place>,
+    pub(crate) has_freezes: bool,
+}
+
+impl Tables {
+    ghost { from Rattle.body.specs.Internal.Building use IsEmpty };
+
+    pub(crate) fn new() -> Self
+        ensures { IsEmpty result }
     {
-        let start = to_u32(self.tables.names.len());
-        self.tables.names.push_str(name);
-        Site {
-            span,
-            name: Extent {
-                start,
-                end: to_u32(self.tables.names.len()),
-            },
+        Tables {
+            nodes: Vec::new(),
+            sites: Vec::new(),
+            declarations: Vec::new(),
+            places: Places::new(),
+            arms: Vec::new(),
+            keys: Vec::new(),
+            operands: Vec::new(),
+            variables: Vec::new(),
+            types: Vec::new(),
+            lifetimes: Vec::new(),
+            callees: Vec::new(),
+            written_levels: LevelArguments::new(),
+            names: String::new(),
+            flagged: Vec::new(),
+            must_move: Vec::new(),
+            has_freezes: false,
         }
     }
 
-    pub fn operands(&mut self, operands: &[Operand]) -> Operands
-        ensures progress { progress self.new ≡ progress self.old }
-        ensures ranged {
-            Keeps (viewed self.old) (viewed self.new) λ it. All (OperandIn it) operands.now
-        }
-        ensures led { IsLed (viewed self.old) → IsLed (viewed self.new) }
-        ensures made {
-            (count : ℕ)
-            → Fits (viewed self.new) count λ it. IsInside it.tables.operands result.field-0
-        }
-        ensures extends { Extends (viewed self.old).raw.tables (viewed self.new).raw.tables }
-        ensures points { KeepsPoints (viewed self.old) (viewed self.new) }
-        ensures holds {
-            (parameters : ℕ)
-            → Stands
-                (viewed self.new)
-                parameters
-                λ world it. within it.tables.operands result.field-0 ≡ operands.now
-        }
-        ensures inside { IsInside self.new.tables.operands result.field-0 }
+    pub(crate) fn clear(&mut self)
+        ensures { IsEmpty self.new }
     {
-        Operands(Extent::append(&mut self.tables.operands, operands))
+        self.nodes.clear();
+        self.sites.clear();
+        self.declarations.clear();
+        self.places.clear();
+        self.arms.clear();
+        self.keys.clear();
+        self.operands.clear();
+        self.variables.clear();
+        self.types.clear();
+        self.lifetimes.clear();
+        self.callees.clear();
+        self.written_levels.truncate(0);
+        self.names.clear();
+        self.flagged.clear();
+        self.must_move.clear();
+        self.has_freezes = false;
     }
+}
 
-    pub fn variables(&mut self, variables: &[Variable]) -> Variables
-        ensures tables {
-            self.new.tables ≡ record self.old.tables { variables = self.new.tables.variables }
-        }
-        ensures open { self.new.open ≡ self.old.open }
-        ensures arm_starts { self.new.arm_starts ≡ self.old.arm_starts }
-        ensures body_end { self.new.body_end ≡ self.old.body_end }
-        ensures handle { result ≡ handle_of (progress self.old) variables.now }
-        ensures progress { progress self.new ≡ listing (progress self.old) variables.now }
-        ensures ranged {
-            Keeps
-              (viewed self.old)
-              (viewed self.new)
-              λ it. All (Ranges.HasVariable it) variables.now
-        }
-        ensures led { IsLed (viewed self.old) → IsLed (viewed self.new) }
-        ensures made {
-            (count : ℕ)
-            → Fits (viewed self.new) count λ it. IsInside it.tables.variables result.field-0
-        }
-        ensures extends { Extends (viewed self.old).raw.tables (viewed self.new).raw.tables }
-        ensures points { KeepsPoints (viewed self.old) (viewed self.new) }
-        ensures holds {
-            (parameters : ℕ)
-            → Stands
-                (viewed self.new)
-                parameters
-                λ world it. within it.tables.variables result.field-0 ≡ variables.now
-        }
-    {
-        Variables(Extent::append(&mut self.tables.variables, variables))
-    }
+#[derive(Drop)]
+pub struct Function {
+    table: Table,
+    generics: Generics,
+    parameter_count: u32,
+    result: Ty,
+    body: Body,
+    tables: Tables,
+    pub ghost is_built: { IsTrue (is_built (stored tables) body) },
+}
 
-    pub fn types(&mut self, types: &[Ty]) -> Types
-        ensures progress { progress self.new ≡ progress self.old }
-        ensures ranged {
-            Keeps (viewed self.old) (viewed self.new) λ it. All (HasType it) types.now
-        }
-        ensures led { IsLed (viewed self.old) → IsLed (viewed self.new) }
-        ensures made {
-            (count : ℕ) → Fits (viewed self.new) count λ it. IsInside it.tables.types result.field-0
-        }
-        ensures extends { Extends (viewed self.old).raw.tables (viewed self.new).raw.tables }
-        ensures points { KeepsPoints (viewed self.old) (viewed self.new) }
-        ensures inside { IsInside self.new.tables.types result.field-0 }
+impl Function {
+    pub(crate) fn new(
+        table: Table,
+        generics: Generics,
+        parameter_count: u32,
+        result_ty: Ty,
+        body: Body,
+        tables: Tables,
+    ) -> Self
+        requires { IsTrue (is_built (stored tables) body) }
+        ensures table { result.table ≡ table }
+        ensures generics { result.generics ≡ generics }
+        ensures parameter_count { result.parameter_count ≡ parameter_count }
+        ensures returns { result.result ≡ result_ty }
+        ensures body { result.body ≡ body }
+        ensures tables { result.tables ≡ tables }
     {
-        Types(Extent::append(&mut self.tables.types, types))
-    }
-
-    pub fn arguments(&mut self, lifetimes: &[Lifetime], terms: &[Ty]) -> Arguments
-        ensures progress { progress self.new ≡ progress self.old }
-        ensures ranged {
-            Keeps (viewed self.old) (viewed self.new) λ it. All (HasType it) terms.now
-        }
-        ensures led { IsLed (viewed self.old) → IsLed (viewed self.new) }
-        ensures made { (count : ℕ) → Fits (viewed self.new) count λ it. HasArguments it result }
-        ensures extends { Extends (viewed self.old).raw.tables (viewed self.new).raw.tables }
-        ensures points { KeepsPoints (viewed self.old) (viewed self.new) }
-        ensures inside {
-            IsInside self.new.tables.lifetimes result.lifetimes
-            × IsInside self.new.tables.types result.terms
-        }
-    {
-        Arguments {
-            lifetimes: Extent::append(&mut self.tables.lifetimes, lifetimes),
-            terms: Extent::append(&mut self.tables.types, terms),
+        Function {
+            table,
+            generics,
+            parameter_count,
+            result: result_ty,
+            body,
+            tables,
         }
     }
 
-    /// The same, with each lifetime left to the borrow checker.
-    pub fn inferred_arguments(&mut self, lifetime_count: usize, terms: &[Ty]) -> Arguments
-        ensures progress { progress self.new ≡ progress self.old }
-        ensures ranged {
-            Keeps (viewed self.old) (viewed self.new) λ it. All (HasType it) terms.now
-        }
-        ensures led { IsLed (viewed self.old) → IsLed (viewed self.new) }
-        ensures made { (count : ℕ) → Fits (viewed self.new) count λ it. HasArguments it result }
-        ensures extends { Extends (viewed self.old).raw.tables (viewed self.new).raw.tables }
-        ensures points { KeepsPoints (viewed self.old) (viewed self.new) }
-        ensures inside {
-            IsInside self.new.tables.lifetimes result.lifetimes
-            × IsInside self.new.tables.types result.terms
-        }
+    /// The levels that a call's path wrote: none, or one for each of the callee's further levels.
+    pub fn written_levels(&self, callee: CalleeId) -> &[Option<types::Level>] {
+        self.tables.written_levels.of(callee.index())
+    }
+
+    pub(crate) fn into_tables(self) -> (Table, Tables) {
+        let Function { table, tables, .. } = self;
+        (table, tables)
+    }
+
+    pub fn table(&self) -> &Table
+        ensures { result.now ≡ self.now.table }
     {
-        let start = to_u32(self.tables.lifetimes.len());
-        for _ in 0..lifetime_count {
-            self.tables.lifetimes.push(Lifetime::Inferred);
+        &self.table
+    }
+
+    pub(crate) fn tables(&self) -> &Tables
+        ensures { result.now ≡ self.now.tables }
+    {
+        &self.tables
+    }
+
+    pub fn generics(&self) -> &Generics
+        ensures { result.now ≡ self.now.generics }
+    {
+        &self.generics
+    }
+
+    pub fn parameter_count(&self) -> u32
+        ensures { result ≡ self.now.parameter_count }
+    {
+        self.parameter_count
+    }
+
+    pub fn result(&self) -> Ty
+        ensures { result ≡ self.now.result }
+    {
+        self.result
+    }
+
+    pub fn body(&self) -> Body
+        ensures { result ≡ self.now.body }
+    {
+        self.body
+    }
+
+    /// What drops a coroutine's parameters if it is never polled. Its points follow the body's.
+    pub fn on_cancel(&self) -> Body
+        ensures start { result.field-0.start ≡ self.now.body.field-0.end }
+        ensures end { result.field-0.end ≡ length self.now.tables.nodes }
+    {
+        Body(Extent {
+            start: self.body.0.end,
+            end: to_u32(self.tables.nodes.len()),
+        })
+    }
+
+    // Statements
+
+    // Variables and places
+
+    pub fn variable_count(&self) -> u32
+        ensures { result ≡ length self.now.tables.declarations }
+    {
+        to_u32(self.tables.declarations.len())
+    }
+
+    #[inline]
+    pub fn places(&self) -> &Places
+        ensures { result.now ≡ self.now.tables.places }
+    {
+        &self.tables.places
+    }
+
+    /// The places that may be full or empty where they are dropped. Any other drop always runs.
+    pub fn flagged(&self) -> &[Place]
+        ensures { result.now ≡ self.now.tables.flagged }
+    {
+        &self.tables.flagged
+    }
+
+    /// What can't be left full. It has at least all that isn't `Copy` and is never dropped.
+    pub fn must_move(&self) -> &[Place] {
+        &self.tables.must_move
+    }
+
+    /// Whether it has a `Freeze`, which is the only loan that a local can be under.
+    pub fn has_freezes(&self) -> bool {
+        self.tables.has_freezes
+    }
+}
+
+/// An `async` body. The function's parameters are the captures, and its result is the output.
+#[derive(Drop)]
+pub struct Coroutine {
+    function: Function,
+    frame: Ty,
+    poll: Ty,
+    shared: Vec<(Ty, Vec<Variable>)>,
+    is_linear: bool,
+    fields: Vec<Variable>,
+    awaits: Vec<(Await, Body)>,
+    pub ghost is_planned: {
+        IsTrue
+          (is_planned (stored function.tables) function.body function.parameter_count fields)
+    },
+    pub ghost lists_awaits: { awaits ≡ awaits_in function.tables.nodes },
+    pub ghost holds_kept: {
+        IsTrue
+          (holds_kept fields (map (λ it. it.1) shared) (stored function.tables))
+    },
+}
+
+impl Coroutine {
+    ghost { from Rattle.body.specs.Writer.Planning use HasItsAwaits };
+    ghost { from Rattle.body.specs.Ranges use variables_of };
+    ghost { from Rattle.body.specs.Storage use stored };
+
+    pub fn planned(
+        function: Function,
+        frame: Ty,
+        poll: Ty,
+        shared: Vec<(Ty, Vec<Variable>)>,
+        is_linear: bool,
+    ) -> Self
+        requires parameters { function.parameter_count ≤ variables_of function }
+        requires awaits { HasItsAwaits (stored function.tables) function.body }
+        ensures function { result.function ≡ function }
+        ensures frame { result.frame ≡ frame }
+        ensures poll { result.poll ≡ poll }
+        ensures shared { result.shared ≡ shared }
+        ensures is_linear { result.is_linear ≡ is_linear }
+    {
+        let mut fields = Vec::new();
+        for parameter in 0..function.parameter_count {
+            fields.push(Variable(parameter));
         }
-        let end = to_u32(self.tables.lifetimes.len());
-        Arguments {
-            lifetimes: Extent { start, end },
-            terms: Extent::append(&mut self.tables.types, terms),
+
+        // This only tells which variables have a slot. Its numbers go stale as `fields` grows.
+        let mut slots = Slots::new(&fields, &shared);
+        let mut awaits = Vec::new();
+        for node in &function.tables.nodes {
+            if let Statement::Await(it, on_cancel) = node.statement {
+                awaits.push((it, on_cancel));
+
+                let Extent { start, end } = it.kept.0;
+                for variable in &function.tables.variables[start as usize..end as usize] {
+                    if slots.of(*variable).is_none() {
+                        slots.add(*variable, fields.len());
+                        fields.push(*variable);
+                    }
+                }
+            }
+        }
+        Coroutine {
+            function,
+            frame,
+            poll,
+            shared,
+            is_linear,
+            fields,
+            awaits,
         }
     }
 
-    pub fn callee(&mut self, callee: Callee) -> CalleeId
-        ensures progress { progress self.new ≡ progress self.old }
-        ensures ranged { Keeps (viewed self.old) (viewed self.new) λ it. CalleeIn it callee }
-        ensures led { IsLed (viewed self.old) → IsLed (viewed self.new) }
-        ensures made { (count : ℕ) → Fits (viewed self.new) count λ it. HasCallee it result }
-        ensures extends { Extends (viewed self.old).raw.tables (viewed self.new).raw.tables }
-        ensures points { KeepsPoints (viewed self.old) (viewed self.new) }
-        ensures holds {
-            (parameters : ℕ)
-            → Stands
-                (viewed self.new)
-                parameters
-                λ world it. slice_get it.tables.callees result.field-0 ≡ Some callee
-        }
-        ensures inside { result.field-0 < length self.new.tables.callees }
+    pub fn function(&self) -> &Function
+        ensures { result.now ≡ self.now.function }
     {
-        let id = CalleeId(to_u32(self.tables.callees.len()));
-        self.tables.callees.push(callee);
-        id
+        &self.function
     }
 
-    /// Those that the path of the next callee wrote.
-    pub fn levels_of_next(&mut self, levels: &[Option<types::Level>])
-        ensures progress { progress self.new ≡ progress self.old }
-        ensures view { viewed self.new ≡ viewed self.old }
+    pub fn frame(&self) -> Ty
+        ensures { result ≡ self.now.frame }
     {
-        let index = to_u32(self.tables.callees.len());
-        self.tables.written_levels.add(index, levels);
+        self.frame
     }
+
+    /// `Poll<Output>`
+    pub fn poll(&self) -> Ty
+        ensures { result ≡ self.now.poll }
+    {
+        self.poll
+    }
+
+    /// Variables that take turns in one field, with a type that has room for each. If the first is a
+    /// parameter, the others have its type and use its field, so the slot needs no room.
+    pub fn shared(&self) -> &[(Ty, Vec<Variable>)]
+        ensures value { result.now ≡ self.now.shared }
+        ensures fits { 2 * length result.now < 2 ^ usize_bits }
+    {
+        &self.shared
+    }
+
+    /// If so it can't be dropped, and no `on_cancel` is used.
+    pub fn is_linear(&self) -> bool
+        ensures { result ≡ self.now.is_linear }
+    {
+        self.is_linear
+    }
+
+    /// The parameters, and then all else that is kept and not shared.
+    pub fn fields(&self) -> &[Variable]
+        ensures value { result.now ≡ self.now.fields }
+        ensures fits { 2 * length result.now < 2 ^ usize_bits }
+    {
+        &self.fields
+    }
+
+    /// Each with what canceling it runs.
+    pub fn awaits(&self) -> &[(Await, Body)]
+        ensures value { result.now ≡ self.now.awaits }
+        ensures fits { 2 * length result.now < 2 ^ usize_bits }
+    {
+        &self.awaits
+    }
+}
+
+impl std::marker::Model for Function {
+    ghost { use Rattle.body.specs.Types.Function as whole };
+
+    ghost Value = { whole.Function };
+    ghost Function = { λ table generics parameter_count result body tables. whole.view table generics parameter_count result body tables };
+}
+
+impl std::marker::Model for Coroutine {
+    ghost { use Rattle.body.specs.Types.FunctionCoroutine as whole };
+
+    ghost Value = { whole.Coroutine };
+    ghost Coroutine = { λ function frame poll shared is_linear fields awaits. whole.view function frame poll shared is_linear fields awaits };
 }

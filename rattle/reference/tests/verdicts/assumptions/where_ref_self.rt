@@ -1,13 +1,13 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: a bound doesn't hold
+//= invalid: mismatched types
 
-trait N {}
-struct W<T>(T);
-trait A: Copy where
-    W<Self>: N,
-{
+trait A {
+    type X;
 }
-fn h<T: A>() {}
+impl<T> A for T {
+    type X = u8;
+}
+fn h<T: A>(x: <T as A>::X) -> u8 { x }
 fn main() -> u8 { 0 }

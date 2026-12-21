@@ -1,68 +1,23 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Getting an error's own type back. Nothing tells a proof that the hidden type is the only one with its outline.
+//! Types for foreign code, and the strings that it and the operating system take.
 
-use core::any::NotGeneric;
-use core::object::unproved::address_of_hidden;
-use crate::boxed::Box;
-use crate::intrinsics;
-use super::{Error, Private};
+mod c_string;
+mod os_string;
+mod views;
 
-pub trait DowncastRef<'a> {
-    fn is<T: Error + NotGeneric + 'static>(self) -> bool;
+pub use c_string::{
+    CStr, CString, CowCStr, FromBytesUntilNulError, FromBytesWithNulError, FromVecWithNulError,
+    IntoStringError, NulError, RefCStr,
+};
+pub use core::ffi::{
+    RustBox, c_char, c_double, c_float, c_int, c_long, c_longlong, c_schar, c_short, c_uchar, c_uint, c_ulong,
+    c_ulonglong, c_ushort, c_void,
+};
+pub use os_string::{CowOsStr, IntoOsStr, OsStr, OsString, RefOsStr};
+pub use views::AsOsStr;
 
-    fn downcast_ref<T: Error + NotGeneric + 'static>(self) -> Option<&'a T>;
+pub mod os_str {
+    pub use crate::ffi::os_string::Display;
 }
-
-pub trait DowncastMut<'a> {
-    fn downcast_mut<T: Error + NotGeneric + 'static>(self) -> Option<&'a mut T>;
-}
-
-pub trait Downcast {
-    fn downcast<T: Error + NotGeneric + 'static>(self) -> Result<Box<T>, Self>;
-}
-
-macro_rules! downcasts {
-    ($($bound:ident)*) => {
-        impl<'a> DowncastRef<'a> for &'a (dyn Error $(+ $bound)* + 'static) {
-            #[inline]
-            #[partial]
-            fn is<T: Error + NotGeneric + 'static>(self) -> bool {
-                self.error_outline(Private).is::<T>()
-            }
-
-            #[inline]
-            #[partial]
-            fn downcast_ref<T: Error + NotGeneric + 'static>(self) -> Option<&'a T> {
-                if self.is::<T>() { Some(unsafe { &*address_of_hidden(&*self).cast() }) } else { None }
-            }
-        }
-
-        impl<'a> DowncastMut<'a> for &'a mut (dyn Error $(+ $bound)* + 'static) {
-            #[inline]
-            #[partial]
-            fn downcast_mut<T: Error + NotGeneric + 'static>(self) -> Option<&'a mut T> {
-                if self.is::<T>() { Some(unsafe { &mut *address_of_hidden(&*self).cast() }) } else { None }
-            }
-        }
-
-        impl Downcast for Box<dyn Error $(+ $bound)*> {
-            #[inline]
-            #[partial]
-            fn downcast<T: Error + NotGeneric + 'static>(self) -> Result<Box<T>, Self> {
-                if !self.is::<T>() {
-                    return Err(self);
-                }
-                let data = address_of_hidden(&*self);
-                intrinsics::forget(self);
-                Ok(unsafe { Box::from_raw(data.cast()) })
-            }
-        }
-    };
-}
-
-downcasts!();
-downcasts!(Drop);
-downcasts!(Drop Send);
-downcasts!(Drop Send Sync);

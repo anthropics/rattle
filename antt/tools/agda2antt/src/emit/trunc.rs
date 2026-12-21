@@ -1,728 +1,1356 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Truncation-style higher inductive types. antt's schema has no recursive arguments of PATH
-//! type, so a constructor of the set-truncation shape
-//!     squash : (x y : D p̄) (p q : x ≡ y) → p ≡ q                        (Agda's 'isSet (D p̄)')
-//! is generated as hub and spoke over the support module's circle Sp (port/cubical/src/Cubical/
-//! Core/HubSpoke.antt, hand-written):
-//!     hub   : (f : Sp → D p̄) → D p̄
-//!     spoke : (s : Sp) (f : Sp → D p̄) (i : 𝕀) → D p̄ [ i = 0 ↦ hub f | i = 1 ↦ f s ]
-//! and one of the groupoid-truncation shape, one pair of binders more,
-//!     squash : (x y : D p̄) (p q : x ≡ y) (r s : p ≡ q) → r ≡ s        (Agda's 'isGroupoid (D p̄)')
-//! as the same two constructors over its sphere Sp², named hub₃/spoke₃ (HoTT Book §7.3: the
-//! n-truncation's spokes range over Sⁿ⁺¹; the subscript is the h-level, as in the library's
-//! ∥_∥₃/squash₃). The original name becomes a definition (squash = hub_spoke→IsSet (D p̄) hub spoke,
-//! resp. hub_spoke→IsGroupoid (D p̄) hub₃ spoke₃), and a function whose Agda clauses matched
-//! 'squash x y p q i j' ('… r s i j k') is emitted as one 'elim' whose hub and spoke cases come from
-//! the support module's discharge lemmas for that level, applied to the "target is a family of
-//! sets (groupoids)" evidence read off the Agda clause's body (decl.rs, trunc_elim).
+//! Plans for the printers of a function's clauses (decl.rs, term.rs). plan_infinitary switches off
+//! the case-tree rewrite and the padding for a function that recurses through a function-valued
+//! field; may_match_by_equations and root_split answer questions about a function's match.
 
 use super::Emitter;
-use super::cx::Cx;
-use super::sig::Sig;
-use super::term::{CORE_PATH, PATH_EQ};
-use crate::antt::{self, Dim, EArg, Ex, LamB};
-use crate::syntax::{Defn, QName, Term, Visibility};
-use std::collections::HashSet;
+use super::sig::Slot;
+use crate::syntax::{Arg, Clause, Defn, Pattern, QName, Term};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-pub const HUBSPOKE_MODULE: &str = "Cubical.Core.HubSpoke";
+/// Can this definition, applied to these arguments, certainly not compute to a variable or a
+/// constructor form?
+type StuckTest<'a> = dyn Fn(&QName, &[Arg<Rc<Term>>]) -> bool + 'a;
 
-/// The constructors this rewriting gives a truncation (Trunc::hub, Trunc::spoke).
-pub const GENERATED_CONSTRUCTORS: [&str; 4] = ["hub", "spoke", "hub₃", "spoke₃"];
-
-/// The names of the support module that this rewriting writes as text (Trunc::sphere and the
-/// rest): binders and parameters keep off them and an import so spelled is written qualified
-/// (emit_module's taboo), and beside one of the module's own names of that spelling they are
-/// written qualified themselves (Emitter::hubspoke). A unit test below checks that every name
-/// Trunc's methods return is in the list.
-pub const SUPPORT_NAMES: [&str; 8] = [
-    "Sp",
-    "Sp²",
-    "hub_spoke→IsSet",
-    "hub_spoke→IsGroupoid",
-    "set_hub",
-    "gpd_hub",
-    "set_spoke",
-    "gpd_spoke",
-];
-
-/// Which truncation a squash-shaped constructor states, by the number of binder PAIRS before its
-/// final path: (x y : T) (p q : x ≡ y) → p ≡ q makes T a set, one more pair (r s : p ≡ q) → r ≡ s a
-/// groupoid. It decides the sphere the spokes range over and every name the generated declaration
-/// and the support module use, so that the two levels can meet in one module (SetTruncation.
-/// Properties imports ∥_∥₂'s hub/spoke and declares rec→Gpd's groupoid-truncated H): the names of
-/// one level never shadow the other's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Trunc {
-    Set,
-    Groupoid,
+/// antt's induction hypothesis for one of the recursive fields of a clause's pattern. No clause
+/// names it: what is read of it is whether antt makes the match by index equations ('eq_indices')
+/// and 'name'.
+#[derive(Clone, Debug)]
+pub struct Hyp {
+    /// f', the name that a clause once gave it. It is printed nowhere. function_clauses still keeps
+    /// other names off it, only so that the output stays as it was
+    pub name: String,
+    /// the positions of f's signature the hypothesis takes as arguments, in order: like
+    /// 'eq_indices', positions among the binders of Emitter::sig_unfolded(f, arity), which may have
+    /// more binders than f's declared signature
+    /// (no longer printed: a helper's call of its parent is printed as Agda has it; it goes, with 'arity'
+    /// and all that works them out, in a follow-up)
+    #[allow(dead_code)]
+    pub keep: Vec<usize>,
+    /// Some: antt makes this match by index equations (matches §7). The hypothesis then takes these
+    /// positions (the index variables), the field and the part of 'keep' below 'arity', all in
+    /// signature order; then one 'refl' per index and one for the field; then the rest of 'keep'.
+    pub eq_indices: Option<Vec<usize>>,
+    /// how many of f's arguments its clauses bind by patterns: the fewest over its clauses that
+    /// have a body, which is the count function_clauses prints them with when it can print them
+    /// alike. Only those are columns of antt's match; an argument past them stays in the goal,
+    /// so in the equation form it comes after the 'refl's
+    #[allow(dead_code)]
+    pub arity: usize,
 }
 
-impl Trunc {
-    fn of_pairs(pairs: usize) -> Option<Trunc> {
-        // one pair, (x y : T) → x ≡ y, is the propositional truncation: a recursive path
-        // constructor between two point arguments, inside the schema as it stands when spelled
-        // out (data_decl's ordinary path_target; written 'isProp T' by name it reaches antt as
-        // written, like any constructor typed through a definition path_target does not open);
-        // four or more (2-groupoids, ∥_∥₄) have no support module yet and are left as written,
-        // for antt to refuse
-        match pairs {
-            2 => Some(Trunc::Set),
-            3 => Some(Trunc::Groupoid),
-            _ => None,
-        }
-    }
-    /// the support module's sphere the spokes range over: the circle, the 2-sphere
-    pub fn sphere(self) -> &'static str {
-        match self {
-            Trunc::Set => "Sp",
-            Trunc::Groupoid => "Sp²",
-        }
-    }
-    /// the generated constructors' names
-    pub fn hub(self) -> &'static str {
-        match self {
-            Trunc::Set => "hub",
-            Trunc::Groupoid => "hub₃",
-        }
-    }
-    pub fn spoke(self) -> &'static str {
-        match self {
-            Trunc::Set => "spoke",
-            Trunc::Groupoid => "spoke₃",
-        }
-    }
-    /// the support lemma the original constructor is defined by: T is a set / a groupoid
-    fn truncated(self) -> &'static str {
-        match self {
-            Trunc::Set => "hub_spoke→IsSet",
-            Trunc::Groupoid => "hub_spoke→IsGroupoid",
-        }
-    }
-    /// the hub and spoke methods of an eliminator into a family of sets / of groupoids
-    fn dep_hub(self) -> &'static str {
-        match self {
-            Trunc::Set => "set_hub",
-            Trunc::Groupoid => "gpd_hub",
-        }
-    }
-    fn dep_spoke(self) -> &'static str {
-        match self {
-            Trunc::Set => "set_spoke",
-            Trunc::Groupoid => "gpd_spoke",
-        }
-    }
+#[derive(Clone, Debug, Default)]
+pub struct ClausePlan {
+    /// the hypothesis of the field that the clause recurses through
+    pub hyps: Vec<Hyp>,
 }
 
-impl Emitter<'_> {
-    /// Is constructor 'c' (of a data type with 'pars' parameters) of a truncation shape, and which?
-    /// The shape is read through definitions: the library states such constructors as 'isSet T' /
-    /// 'isGroupoid T' as often as it spells them out, and isGroupoid, isSet, isProp, Path are all
-    /// one-clause definitions over variable patterns, which unfold_once sees through (and nothing
-    /// else: a head it cannot unfold syntactically ends the reading, and the constructor is left as
-    /// written).
-    pub fn squash_shape(&self, c: &QName, pars: usize) -> Option<Trunc> {
-        let e = self.entry(c)?;
-        // (an erased constructor is left as written, where its mark is a hole: decl.rs data_decl)
-        if matches!(e.defn, Defn::DataCons { erased: true, .. }) {
-            return None;
-        }
-        let (data, _) = self.ctors.get(c)?;
-        // an unindexed type only: the hub of an indexed family would have to take its target's
-        // indices from somewhere, and no truncated indexed family is in view — left as written
-        if self.sig(data)?.binders.len() != pars {
-            return None;
-        }
-        let mut ty: Term = (*e.ty).clone();
-        for _ in 0..pars {
-            match ty {
-                Term::Pi(_, _, b) => ty = (*b).clone(),
-                _ => return None,
-            }
-        }
-        // 'D p̄' at exactly the declaration's parameters (Agda makes a constructor quantify them
-        // first, in order), seen from under 'shift' further binders
-        let is_d = |t: &Term, shift: usize| {
-            matches!(t, Term::Def(f, args) if f == data && args.len() == pars
-                && args.iter().enumerate().all(|(k, a)|
-                    matches!(&*a.value, Term::Var(v, sp) if *v == pars - 1 - k + shift && sp.is_empty())))
-        };
-        // '_≡_ {ℓ} {A} a b' or 'Path {ℓ} A a b' with a, b the variables at de Bruijn indices a, b
-        let is_path_of = |t: &Term, a: usize, b: usize| {
-            matches!(t, Term::Def(f, args) if (f.is(PATH_EQ) || f.is(CORE_PATH)) && args.len() == 4
-                && matches!(&*args[2].value, Term::Var(x, xs) if *x == a && xs.is_empty())
-                && matches!(&*args[3].value, Term::Var(y, ys) if *y == b && ys.is_empty()))
-        };
-        // pairs of binders — (x y : D p̄), then (p q : x ≡ y), then (r s : p ≡ q) … — each after
-        // the first typed by the path type between the previous pair's two variables, ending in
-        // that path type for the last pair
-        let mut pairs = 0;
-        loop {
-            ty = self.unfold_to_shape(ty, &is_path_of);
-            match ty {
-                Term::Pi(x, _, t1) => {
-                    let Term::Pi(y, _, t2) = self.unfold_to_shape((*t1).clone(), &is_path_of)
-                    else {
-                        return None;
-                    };
-                    let ok = if pairs == 0 {
-                        is_d(&x.value, 0) && is_d(&y.value, 1)
-                    } else {
-                        // under the previous pair (…, u, v) x's type sees u = 1, v = 0; y's, one
-                        // binder later, u = 2, v = 1
-                        is_path_of(&x.value, 1, 0) && is_path_of(&y.value, 2, 1)
-                    };
-                    if !ok {
-                        return None;
-                    }
-                    pairs += 1;
-                    ty = (*t2).clone();
-                }
-                ref t if pairs > 0 && is_path_of(t, 1, 0) => return Trunc::of_pairs(pairs),
-                _ => return None,
-            }
-        }
-    }
+/// What plan_infinitary found. The printers know a clause of the parent again by its telescope and
+/// patterns (for_clause), so they leave the clauses of a function with a plan as they are.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub parent: QName,
+    /// by clause index into the parent's Defn::Function clauses
+    pub clauses: HashMap<usize, ClausePlan>,
+}
 
-    /// δ-unfold the head of a type until it is a Π or a path type between two variables (the two
-    /// shapes squash_shape reads), or cannot be unfolded: 'isGroupoid T' ↦ '(a b : T) → isSet
-    /// (Path T a b)', 'isSet X' ↦ '(x y : X) → isProp (x ≡ y)', 'isProp X' ↦ '(x y : X) → x ≡ y'.
-    /// A path type is tested BEFORE unfolding, since '_≡_' and 'Path' are themselves definitions
-    /// (over PathP) that unfold_once would open.
-    fn unfold_to_shape(
-        &self,
-        mut t: Term,
-        is_path_of: &dyn Fn(&Term, usize, usize) -> bool,
-    ) -> Term {
-        // (bounded: the h-level definitions nest three deep; a cycle of definitions cannot come
-        // out of Agda, but a bound costs nothing)
-        for _ in 0..8 {
-            match &t {
-                Term::Def(f, args) if !is_path_of(&t, 1, 0) && !is_path_of(&t, 2, 1) => {
-                    match self.unfold_once(f, args) {
-                        Some(u) => t = u,
-                        None => return t,
-                    }
-                }
-                _ => return t,
-            }
-        }
-        t
-    }
-
-    /// For a data type: its truncation constructor and the truncation's level, if any.
-    pub fn squash_of(&self, data: &QName) -> Option<(QName, Trunc)> {
-        let Some(Defn::Data { pars, cons }) = self.entry(data).map(|e| &e.defn) else {
+impl Plan {
+    /// The clause plan for a clause of the parent. The printers receive the parent's clauses as
+    /// the entry's own slice (function_clauses) or as regrouped clones (the copattern field
+    /// path), so the clause is identified by address when it is one of the entry's, else by
+    /// structural equality of telescope and patterns — a clause's identity for this purpose
+    /// (two clauses of one function with the same telescope and the same patterns would have the
+    /// same helpers in scope; Agda does not produce such pairs).
+    pub fn for_clause(&self, em: &Emitter<'_>, cl: &Clause) -> Option<(usize, ClausePlan)> {
+        let e = em.entry(&self.parent)?;
+        let Defn::Function(cs) = &e.defn else {
             return None;
         };
-        cons.iter()
-            .find_map(|c| self.squash_shape(c, *pars).map(|lv| (c.clone(), lv)))
-    }
-
-    /// Does this constructor belong to a data type rewritten to hub/spoke?
-    pub fn in_squashed_type(&self, c: &QName) -> bool {
-        self.ctors
-            .get(c)
-            .is_some_and(|(d, _)| self.squash_of(d).is_some())
-    }
-
-    /// The recursive fields of constructor c (positions among its proper arguments, past the
-    /// type's parameters), and whether each is infinitary — a FUNCTION into the type,
-    /// 'hub : (f : S₊ n → ∥ A ∥ n) → ∥ A ∥ n'.
-    pub fn recursive_fields(&self, c: &QName) -> Vec<(usize, bool)> {
-        let Some((d, npars)) = self.ctors.get(c) else {
-            return Vec::new();
-        };
-        let Some(sig) = self.sig(c) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for (j, b) in sig.binders.iter().enumerate().skip(*npars) {
-            let mut t: &Term = &b.ty;
-            let mut pis = 0;
-            while let Term::Pi(_, _, body) = t {
-                t = body;
-                pis += 1;
-            }
-            if matches!(t, Term::Def(f, _) if f == d) {
-                out.push((j - npars, pis > 0));
-            }
-        }
-        out
-    }
-
-    /// Is c a constructor of a data type one of whose constructors has an infinitary field?
-    pub fn in_infinitary_type(&self, c: &QName) -> bool {
-        let Some((d, _)) = self.ctors.get(c) else {
-            return false;
-        };
-        let Some(Defn::Data { cons, .. }) = self.entry(d).map(|e| &e.defn) else {
-            return false;
-        };
-        cons.iter()
-            .any(|k| self.recursive_fields(k).iter().any(|(_, inf)| *inf))
-    }
-
-    pub fn hubspoke(&self, name: &'static str) -> Ex {
-        Ex::name(self.hubspoke_name(name))
-    }
-
-    /// A support name as it is written here: qualified where the module has a name of its own
-    /// of that spelling, which antt would read instead.
-    fn hubspoke_name(&self, name: &'static str) -> String {
-        self.support2.borrow_mut().insert(name);
-        if self.current_locals.borrow().contains(name) {
-            self.qualified(HUBSPOKE_MODULE, name)
-        } else {
-            name.to_string()
-        }
-    }
-
-    /// The two constructor lines that replace the squash constructor inside 'data D … where';
-    /// 'target' is the printed 'D p̄'. Their three binders keep off the data type's parameter
-    /// names ('avoid'), the words of 'target' and every spelling in 'taboo' (the set that no
-    /// variable of the module may take).
-    pub fn hub_spoke_ctor_lines(
-        &self,
-        target: &str,
-        avoid: &[String],
-        taboo: &HashSet<String>,
-        lv: Trunc,
-    ) -> String {
-        self.fired("truncation");
-        let sp = self.hubspoke_name(lv.sphere());
-        let (hub, spoke) = (lv.hub(), lv.spoke());
-        // binder names that no parameter of the data type uses (SetCoequalizer f g …), that are
-        // no word of the target and that the module's taboo set does not hold
-        let pick = |base: &str| {
-            let mut n = base.to_string();
-            while avoid.contains(&n)
-                || taboo.contains(&n)
-                || target
-                    .split(|c: char| c.is_whitespace() || "(){}".contains(c))
-                    .any(|t| t == n)
-            {
-                n.push('\'');
-            }
-            n
-        };
-        let (f, s, i) = (pick("f"), pick("s"), pick("i"));
-        format!(
-            "\n  {hub} : ({f} : {sp} → {target}) → {target}\n  {spoke} : ({s} : {sp}) → ({f} : {sp} → {target}) → ({i} : 𝕀) → {t} [ {i} = 0 ↦ {hub} {f} | {i} = 1 ↦ {f} {s} ]",
-            t = if target.contains(' ') {
-                format!("({target})")
-            } else {
-                target.to_string()
-            }
-        )
-    }
-
-    /// 'squash {ℓ…} : {params} → (x y : D p̄) → (p q : x ≡ y) → p ≡ q' (as the constructor's type
-    /// was written — spelled out or 'isSet (D p̄)' / 'isGroupoid (D p̄)') as a definition over
-    /// hub_spoke→IsSet / hub_spoke→IsGroupoid, emitted right after the data declaration of 'data'.
-    pub fn squash_definition(
-        &self,
-        data: &QName,
-        local: &str,
-        sig: &Sig,
-        pars: usize,
-        lv: Trunc,
-        cx: &mut Cx,
-        m: &str,
-    ) -> String {
-        // Agda hides a constructor's parameters, and the original name used as a TERM
-        // ('gtrunc x y', a Con, which carries no parameters) is printed without them (term.rs), so
-        // the definition takes every parameter implicitly, whatever sig::compute decided for the
-        // constructor's own type: stated through a definition ('isGroupoid (D p̄)') its syntactic
-        // determinedness reading demotes them all, yet they ARE determined — by the (x y : D p̄)
-        // pair squash_shape found through the definitions, which antt's check at the declaration
-        // reaches by unfolding
-        let mut sig = sig.clone();
-        for b in sig.binders.iter_mut().take(pars) {
-            if b.slot == super::sig::Slot::Explicit {
-                b.slot = super::sig::Slot::Implicit;
-            }
-        }
-        // Under --erasure Agda itself marks every parameter erased in a constructor's type, also
-        // those that are printed as indices. (One that the source marks is a hole in the data type's
-        // own head.)
-        let agda_pars = match self.entry(data).map(|e| &e.defn) {
-            Some(Defn::Data { pars, .. }) => *pars,
-            _ => pars,
-        };
-        for b in sig.binders.iter_mut().take(agda_pars) {
-            b.mark = None;
-        }
-        let sig = &sig;
-        let head = self.signature_text_pub(local, sig, cx, m);
-        // the left-hand side binds the parameters by name and nothing else
-        let (_, _, mut names) = self.open_sig_pub(sig, pars, cx, m);
-        let labels = super::decl::variables_beside_labels(sig, &mut names, cx);
-        let mut lhs = vec![local.to_string()];
-        for ((b, n), label) in sig.binders.iter().take(pars).zip(&names).zip(&labels) {
-            match b.slot {
-                super::sig::Slot::Implicit => {
-                    self.pattern_vars.borrow_mut().insert(n.clone());
-                    lhs.push(crate::antt::braced(&format!("{label} = {n}")))
-                }
-                super::sig::Slot::Explicit => {
-                    self.pattern_vars.borrow_mut().insert(n.clone());
-                    lhs.push(n.clone())
-                }
-                _ => {}
-            }
-        }
-        // D p̄ under the parameters just opened (parameter k is the variable pars - 1 - k), with
-        // its level arguments like any use of D in a term — built rather than read off the first
-        // proper binder, which a constructor typed 'isGroupoid (D p̄)' does not have
-        let d_ty = self.term(&self.applied_to_params(data, sig, pars), cx, m);
-        cx.pop(pars);
-        let body = Ex::app(
-            self.hubspoke(lv.truncated()),
-            vec![
-                EArg::Ex(d_ty),
-                EArg::Ex(hub_lambda(lv)),
-                EArg::Ex(spoke_lambda(lv)),
-            ],
-        );
-        format!("{head}\n{} = {}", lhs.join(" "), antt::show(&body))
-    }
-
-    /// 'D p̄' as an Agda term under D's 'pars' parameter binders (the first 'pars' of sig's).
-    pub fn applied_to_params(&self, data: &QName, sig: &Sig, pars: usize) -> Term {
-        let args: Vec<crate::syntax::Arg<Rc<Term>>> = sig.binders[..pars]
+        let i = cs
             .iter()
-            .enumerate()
-            .map(|(k, b)| crate::syntax::Arg {
-                info: crate::syntax::ArgInfo {
-                    visibility: if b.slot == super::sig::Slot::Explicit {
-                        Visibility::Visible
-                    } else {
-                        Visibility::Hidden
-                    },
-                    relevant: true,
-                    omega: true,
-                },
-                value: Rc::new(Term::Var(pars - 1 - k, vec![])),
-            })
-            .collect();
-        Term::Def(data.clone(), args)
+            .position(|c| std::ptr::eq(c, cl))
+            .or_else(|| cs.iter().position(|c| c.tel == cl.tel && c.pats == cl.pats))?;
+        self.clauses.get(&i).map(|p| (i, p.clone()))
+    }
+}
+
+type Args = [Arg<Rc<Term>>];
+type Visit<'a> = dyn FnMut(&QName, &Args, usize, bool) + 'a;
+
+/// Every application head inside t: (head, args, binders between the entry's root and it, is
+/// this Def the receiver of a record projection).
+fn walk(em: &Emitter<'_>, t: &Term, d: usize, f: &mut Visit<'_>) {
+    walk_r(em, t, d, false, f)
+}
+
+/// 'recv': t stands as the receiver of a projection ('t .π', possibly '.π .π' …').
+fn walk_r(em: &Emitter<'_>, t: &Term, d: usize, recv: bool, f: &mut Visit<'_>) {
+    match t {
+        Term::Var(_, args) | Term::Meta(_, args) => {
+            args.iter().for_each(|a| walk(em, &a.value, d, f))
+        }
+        Term::Con(c, args) => {
+            f(c, args, d, false);
+            args.iter().for_each(|a| walk(em, &a.value, d, f))
+        }
+        Term::Def(p, args) => {
+            if let Some(fi) = em.fields.get(p) {
+                // a projection applied: its receiver may be 'parent v̄' (the copattern self),
+                // or a projection of it in turn
+                let npars = em.records.get(&fi.record).map_or(0, |r| r.npars);
+                f(p, args, d, false);
+                for (i, a) in args.iter().enumerate() {
+                    walk_r(em, &a.value, d, i == npars, f);
+                }
+                return;
+            }
+            f(p, args, d, recv);
+            args.iter().for_each(|a| walk(em, &a.value, d, f))
+        }
+        Term::Lam(_, _, b) => walk(em, b, d + 1, f),
+        Term::PatLam(cs, args) => {
+            cs.iter().for_each(|c| walk_clause(em, c, d, f));
+            args.iter().for_each(|a| walk(em, &a.value, d, f))
+        }
+        Term::Pi(a, _, b) => {
+            walk(em, &a.value, d, f);
+            walk(em, b, d + 1, f);
+        }
+        Term::Sort(crate::syntax::Sort::Set(l) | crate::syntax::Sort::Prop(l)) => walk(em, l, d, f),
+        _ => {}
+    }
+}
+
+fn walk_pat(em: &Emitter<'_>, p: &Pattern, d: usize, f: &mut Visit<'_>) {
+    match p {
+        Pattern::Con(c, ps) => {
+            f(c, &[], d, false);
+            ps.iter().for_each(|a| walk_pat(em, &a.value, d, f));
+        }
+        Pattern::Dot(t) => walk(em, t, d, f),
+        Pattern::Proj(q) => f(q, &[], d, false),
+        _ => {}
+    }
+}
+
+/// A clause standing under d outer binders: telescope entry i under d+i, patterns and body
+/// under d+n. With d = 0 a telescope position t is Var(D-1-t) at any visit depth D.
+fn walk_clause(em: &Emitter<'_>, c: &Clause, d: usize, f: &mut Visit<'_>) {
+    let n = c.tel.len();
+    for (i, b) in c.tel.iter().enumerate() {
+        walk(em, &b.ty, d + i, f);
+    }
+    for p in &c.pats {
+        walk_pat(em, &p.value, d + n, f);
+    }
+    if let Some(b) = &c.body {
+        walk(em, b, d + n, f);
+    }
+}
+
+// (the signs of a lifted where-helper in a dump: crate::lifted)
+use crate::lifted::is_pos;
+
+pub(super) fn clauses_of<'e>(em: &'e Emitter<'_>, q: &QName) -> Option<&'e [Clause]> {
+    crate::lifted::clauses_of(em.lib, q)
+}
+
+/// f's root split: the leftmost position where every clause has a data-constructor or
+/// literal pattern (antt's exact-split choice, matches §4.5). None for a copattern or split-free f.
+pub fn root_split(em: &Emitter<'_>, cs: &[Clause]) -> Option<usize> {
+    let width = cs.iter().map(|c| c.pats.len()).min()?;
+    (0..width).find(|&k| {
+        cs.iter().all(|c| match &c.pats[k].value {
+            Pattern::Con(c, _) => em
+                .ctors
+                .get(c)
+                .is_some_and(|(owner, _)| !em.records.contains_key(owner)),
+            Pattern::Lit(crate::syntax::Literal::Nat(_)) => true,
+            _ => false,
+        })
+    })
+}
+
+/// The positions of f's signature the hypothesis at root split k takes: every binder except k
+/// itself, the matched type's index variables, levels, IsOne proofs, and what antt fixes: what the
+/// parameters depend on and what those arguments' types depend on in turn (matches §5.1/(b)), not
+/// what only an index variable's type mentions. Err with the reason where the dump does not settle
+/// a dependence, or where binder k's type is no data type applied and mentions an earlier argument.
+fn kept_positions(
+    em: &Emitter<'_>,
+    fname: &str,
+    sig: &super::sig::Sig,
+    k: usize,
+) -> Result<Vec<usize>, String> {
+    let nb = sig.binders.len();
+    if k >= nb {
+        return Err("the matched position is past the signature's binders".into());
+    }
+    // 'pinned': left out of the hypothesis's arguments
+    let pinned: HashSet<usize> = match &*sig.binders[k].ty {
+        Term::Def(dt, dargs)
+            if matches!(em.entry(dt).map(|e| &e.defn), Some(Defn::Data { .. })) =>
+        {
+            let Some(Defn::Data { pars, .. }) = em.entry(dt).map(|e| &e.defn) else {
+                unreachable!("tested by the guard")
+            };
+            let npars = (*pars).min(dargs.len());
+            let params: Vec<Rc<Term>> = dargs[..npars].iter().map(|a| a.value.clone()).collect();
+            let mut pinned = pinned_by_parameters(em, fname, sig, k, &params)?;
+            // an index variable (or what a compound index depends on) is not an argument of the
+            // plain hypothesis; nothing is pinned through it
+            let cx = DepCx { em, sig, base: k };
+            // (a doubt refuses only if nothing certain leaves that argument out after all)
+            let mut doubts: Vec<(usize, String)> = Vec::new();
+            for j in (0..k).filter(|j| counts(sig, *j)) {
+                for a in &dargs[npars..] {
+                    let dep = match &*a.value {
+                        // (a bare variable is an index variable whatever its type: no η-law of
+                        // its type is asked about)
+                        Term::Var(x, xs) if xs.is_empty() => {
+                            if *x == k - 1 - j {
+                                Depends::Yes
+                            } else {
+                                Depends::No
+                            }
+                        }
+                        t => cx.depends(t, k - 1 - j, &mut Vec::new()),
+                    };
+                    match dep {
+                        Depends::Yes => {
+                            pinned.insert(j);
+                        }
+                        Depends::Unsure(what) => doubts.push((
+                            j,
+                            doubt(
+                                fname,
+                                sig,
+                                j,
+                                "an index of the matched argument's type",
+                                &what,
+                            ),
+                        )),
+                        Depends::No => {}
+                    }
+                }
+            }
+            if let Some((_, why)) = doubts.into_iter().find(|(j, _)| !pinned.contains(j)) {
+                return Err(why);
+            }
+            pinned
+        }
+        other => {
+            if let Some(j) = (0..k).find(|j| counts(sig, *j) && other.mentions(k - 1 - j)) {
+                return Err(format!(
+                    "agda2antt cannot tell which of {fname}'s arguments antt's induction hypothesis takes, so it writes no hypothesis and the group stays holes. The hypothesis leaves out every argument that a parameter of the matched argument's data type depends on (matches §6.5), and {fname}'s signature writes that type through a definition, so it does not show which of the arguments the type mentions (argument {} is one) go into a parameter. Write the data type itself in {fname}'s signature in the Agda source and make the dump again, or fill the holes by hand or with an override (README, 'overrides')",
+                    arg_name(sig, j)
+                ));
+            }
+            HashSet::new()
+        }
+    };
+    Ok((0..nb)
+        .filter(|j| *j != k && !pinned.contains(j))
+        .filter(|j| matches!(sig.binders[*j].slot, Slot::Implicit | Slot::Explicit))
+        .collect())
+}
+
+/// Is position j an argument of antt's function at all (not a universe level, which is no
+/// argument of a hypothesis, nor an IsOne proof, which antt does not write)?
+fn counts(sig: &super::sig::Sig, j: usize) -> bool {
+    matches!(sig.binders[j].slot, Slot::Implicit | Slot::Explicit)
+}
+
+/// How a refusal names argument j of a signature.
+fn arg_name(sig: &super::sig::Sig, j: usize) -> String {
+    match sig.binders[j].name.as_str() {
+        "" | "_" => format!("number {} (hidden ones counted)", j + 1),
+        name => format!("'{name}'"),
+    }
+}
+
+/// The refusal for a dependence that cannot be read off the dump.
+fn doubt(fname: &str, sig: &super::sig::Sig, j: usize, place: &str, what: &str) -> String {
+    format!(
+        "agda2antt cannot tell which of {fname}'s arguments antt's induction hypothesis takes, so it writes no hypothesis and the group stays holes. The hypothesis leaves out every argument that the parameters or indices of the matched argument's type depend on after definitions are unfolded (matches §10.1). From the dump agda2antt cannot tell whether {place} depends on argument {}: it occurs there inside {what}. Fill the holes by hand or with an override (README, 'overrides')",
+        arg_name(sig, j)
+    )
+}
+
+/// What the terms 'params' (the parameter arguments of the matched argument's type, binder k of
+/// 'sig') depend on among the earlier binders, and what those binders' types depend on in turn:
+/// the positions antt pins (matches §5). Err where a dependence cannot be read off the dump.
+fn pinned_by_parameters(
+    em: &Emitter<'_>,
+    fname: &str,
+    sig: &super::sig::Sig,
+    k: usize,
+    params: &[Rc<Term>],
+) -> Result<HashSet<usize>, String> {
+    let mut pins: HashSet<usize> = HashSet::new();
+    let mut work: Vec<usize> = Vec::new();
+    // A doubt refuses only if nothing certain fixes that argument after all: in 'Q (len n v)' with
+    // 'v : Vec n' the function is stuck on v, and n is fixed through v's type whatever 'len' does
+    // with it.
+    let mut doubts: Vec<(usize, String)> = Vec::new();
+    let cx = DepCx { em, sig, base: k };
+    for p in (0..k).filter(|p| counts(sig, *p)) {
+        match cx.any_term(params.iter().map(|a| &**a), k - 1 - p) {
+            Depends::Yes => work.push(p),
+            Depends::Unsure(what) => doubts.push((
+                p,
+                doubt(
+                    fname,
+                    sig,
+                    p,
+                    "a parameter of the matched argument's type",
+                    &what,
+                ),
+            )),
+            Depends::No => {}
+        }
+    }
+    while let Some(p) = work.pop() {
+        if pins.insert(p) {
+            let cx = DepCx { em, sig, base: p };
+            for j in (0..p).filter(|j| counts(sig, *j)) {
+                match cx.depends(&sig.binders[p].ty, p - 1 - j, &mut Vec::new()) {
+                    Depends::Yes => work.push(j),
+                    Depends::Unsure(what) => doubts.push((
+                        j,
+                        doubt(
+                            fname,
+                            sig,
+                            j,
+                            &format!(
+                                "the type of argument {}, which the hypothesis leaves out,",
+                                arg_name(sig, p)
+                            ),
+                            &what,
+                        ),
+                    )),
+                    Depends::No => {}
+                }
+            }
+        }
+    }
+    match doubts.into_iter().find(|(j, _)| !pins.contains(j)) {
+        Some((_, why)) => Err(why),
+        None => Ok(pins),
+    }
+}
+
+/// Does a term depend on a variable in antt's sense, as far as the dump shows? antt (matches §5;
+/// lower.rs free_vars_exact) puts a fresh variable in the variable's place, evaluates again and
+/// compares the two terms AT THEIR TYPE, so a variable that a definition computes away, or that
+/// stands in a term of a type with one value only (η at a record), is not depended on.
+/// Every Yes and No holds whether antt's copy of an unfolded name is whole or a hole (opaque).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Depends {
+    /// the variable does not occur, or only in a record's parameters at a projection, which antt's
+    /// term lacks (one that a one-clause definition computes away is a doubt: 'depends_fuel')
+    No,
+    /// it occurs where neither computation nor an η-law can erase it
+    Yes,
+    /// it occurs, and whether antt finds a dependence cannot be read off the dump: what it
+    /// stands in, for the refusal
+    Unsure(String),
+}
+
+/// The signature whose binders a term asked about lives under.
+struct DepCx<'a, 'e> {
+    em: &'a Emitter<'e>,
+    sig: &'a super::sig::Sig,
+    /// how many of 'sig''s binders are in scope at the root of the term asked about
+    base: usize,
+}
+
+/// The types of the variables bound INSIDE the term asked about, innermost last: a Π's domain;
+/// None for a λ's, which the dump does not give.
+type Locals = Vec<Option<Rc<Term>>>;
+
+impl DepCx<'_, '_> {
+    /// Over several terms of one context: Yes if any is, else the first doubt, else No.
+    fn any_term<'t>(&self, ts: impl Iterator<Item = &'t Term>, x: usize) -> Depends {
+        let mut doubt: Option<String> = None;
+        for t in ts {
+            match self.depends(t, x, &mut Vec::new()) {
+                Depends::Yes => return Depends::Yes,
+                Depends::Unsure(w) => {
+                    doubt.get_or_insert(w);
+                }
+                Depends::No => {}
+            }
+        }
+        doubt.map_or(Depends::No, Depends::Unsure)
     }
 
-    /// From the body of a squash clause, the evidence that the target is a family of sets
-    /// (groupoids), as an Agda term in the clause's context: 'λ _. Bset' when the body is headed by
-    /// a variable Bset (whose type is then isSet _ / isGroupoid _: the recursor into a constant
-    /// family), or the 'h' argument of isOfHLevel→isOfHLevelDep n h … (n = 2, 3; h's type,
-    /// (t : T) → isOfHLevel n (P t), is convertible with the (t : T) → isSet (P t) / isGroupoid (P t)
-    /// the support lemma asks). None when the body has another shape or the evidence mentions a
-    /// variable in 'dropped' (de Bruijn) — the squash pattern's own x y p q i j (r s k).
-    pub fn set_evidence(&self, body: &Term, dropped: &HashSet<usize>) -> Option<Term> {
-        let clean = |t: &Term| !dropped.iter().any(|x| t.mentions(*x));
-        match body {
-            Term::Var(x, _) if !dropped.contains(x) => Some(Term::Lam(
-                Visibility::Visible,
-                "_".into(),
-                Rc::new(Term::Var(*x + 1, vec![])),
-            )),
-            Term::Def(f, args) if f.is("Cubical.Foundations.HLevels.isOfHLevel→isOfHLevelDep") => {
-                // {ℓ}{ℓ'} n {A}{B} h …: h is the second visible argument
-                let h = args
-                    .iter()
-                    .filter(|a| a.info.visibility == Visibility::Visible)
-                    .nth(1)?;
-                clean(&h.value).then(|| (*h.value).clone())
+    /// Over the arguments of a head that antt compares argument by argument.
+    fn any_arg<'t>(
+        &self,
+        args: impl Iterator<Item = &'t Arg<Rc<Term>>>,
+        x: usize,
+        locals: &mut Locals,
+    ) -> Depends {
+        let mut doubt: Option<String> = None;
+        for a in args.filter(|a| a.value.mentions(x)) {
+            // (what becomes of an irrelevant or an erased argument in the emitted text is not
+            // looked at here)
+            if !a.info.relevant || !a.info.omega {
+                doubt.get_or_insert("an irrelevant or erased argument".into());
+                continue;
+            }
+            match self.depends(&a.value, x, locals) {
+                Depends::Yes => return Depends::Yes,
+                Depends::Unsure(w) => {
+                    doubt.get_or_insert(w);
+                }
+                Depends::No => {}
+            }
+        }
+        doubt.map_or(Depends::No, Depends::Unsure)
+    }
+
+    /// The type of variable y as seen under 'locals'.
+    fn type_of(&self, y: usize, locals: &Locals) -> Option<Term> {
+        let ty = if y < locals.len() {
+            locals[locals.len() - 1 - y].clone()?
+        } else {
+            let p = self.base.checked_sub(1 + (y - locals.len()))?;
+            self.sig.binders.get(p)?.ty.clone()
+        };
+        // (the type lives where its binder stands, y + 1 binders out)
+        Some(crate::syntax::db::shift(&ty, y as isize + 1, 0))
+    }
+
+    /// The type of a head of type 'ty' applied to 'args', all in one context. A one-clause name
+    /// for a function type ('Op = ℕ → ℕ') is read through. None where 'ty' does not show that many
+    /// binders.
+    fn applied(&self, mut ty: Term, args: &Args) -> Option<Term> {
+        for a in args {
+            let mut fuel = 4;
+            while let Term::Def(f, fargs) = &ty {
+                if fuel == 0 {
+                    return None;
+                }
+                ty = self.unfold_alias(f, fargs)?;
+                fuel -= 1;
+            }
+            let Term::Pi(_, _, b) = &ty else { return None };
+            ty = crate::syntax::db::subst(b, 0, std::slice::from_ref(&a.value));
+        }
+        Some(ty)
+    }
+
+    /// Is it certain that no η-law of antt's makes two terms of this type equal whatever they are
+    /// (a type "with content")? A data type, a universe, a user's postulate or a variable, a type
+    /// that a function by clauses or a record's field is stuck on, a function type into one of
+    /// these, a record with a field of such a type. (Every record is taken to have η, which is
+    /// antt's; in doubt, false.)
+    fn has_content(&self, ty: &Term, fuel: usize) -> bool {
+        match ty {
+            Term::Pi(_, _, b) => self.has_content(b, fuel),
+            Term::Sort(_) | Term::Var(..) => true,
+            Term::Def(d, args) => match self.em.entry(d).map(|e| &e.defn) {
+                Some(Defn::Data { .. }) => true,
+                // (a user's postulate is opaque for antt; Agda's cubical built-ins, PathP and the
+                // rest, are antt's own type formers with their own η-laws)
+                Some(Defn::Axiom) => !has_override(self.em, d) && !cubical_builtin(d),
+                Some(Defn::Record { fields, .. }) if fuel > 0 => {
+                    let npars = self.em.records.get(d).map_or(args.len(), |r| r.npars);
+                    let Some(pars) = args.get(..npars) else {
+                        return false;
+                    };
+                    // the field's type at these parameters and an unknown record value
+                    let mut with_self = pars.to_vec();
+                    with_self.push(Arg {
+                        info: crate::syntax::ArgInfo {
+                            visibility: crate::syntax::Visibility::Visible,
+                            relevant: true,
+                            omega: true,
+                        },
+                        value: Rc::new(Term::Unknown),
+                    });
+                    fields.iter().any(|f| {
+                        self.em
+                            .entry(&f.value)
+                            .and_then(|fe| self.applied((*fe.ty).clone(), &with_self))
+                            .is_some_and(|fty| self.has_content(&fty, fuel - 1))
+                    })
+                }
+                // a name for a type ('DecEq A = (x y : A) → Dec (x ≡ y)'): what it stands for; a
+                // type that a function by clauses is stuck on ('El c') has no η-law at all
+                Some(Defn::Function(_)) if fuel > 0 => match self.unfold_alias(d, args) {
+                    Some(u) => self.has_content(&u, fuel - 1),
+                    None => self.stuck(ty),
+                },
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// One step of unfolding for a definition that antt unfolds just as the dump does, if its copy
+    /// came out whole: one clause over variable or record patterns (Emitter::unfold_once) and no
+    /// hand-written override, which may compute otherwise. Where the copy is a hole antt holds the
+    /// name opaque, so only answers that hold either way are drawn from this (see its callers).
+    fn unfold_alias(&self, f: &QName, args: &Args) -> Option<Term> {
+        // (a record's field is a one-clause function over the record's pattern in the dump, and
+        // unfolds to itself at a variable: it is no name for anything)
+        if has_override(self.em, f) || self.em.fields.contains_key(f) {
+            return None;
+        }
+        self.em.unfold_once(f, args)
+    }
+
+    /// The type of a variable or a definition applied, where the dump shows it. (At a record's
+    /// field reflection gives 'unknown' for the record's parameters: they are read off the
+    /// receiver's type.)
+    fn type_of_applied(&self, t: &Term, locals: &Locals) -> Option<Term> {
+        match t {
+            Term::Var(y, args) => self.applied(self.type_of(*y, locals)?, args),
+            Term::Def(f, args) => {
+                let mut args = args.clone();
+                if let Some(fi) = self.em.fields.get(f) {
+                    let npars = self.em.records.get(&fi.record).map_or(0, |r| r.npars);
+                    let mut at = self.type_of_applied(&args.get(npars)?.value, locals);
+                    // (the receiver's type may be written through a name, 'BN = B2 ℕ ℕ')
+                    for _ in 0..4 {
+                        match &at {
+                            Some(Term::Def(r, rargs)) if *r != fi.record => {
+                                at = self.unfold_alias(r, rargs);
+                            }
+                            _ => break,
+                        }
+                    }
+                    if let Some(Term::Def(r, rargs)) = at
+                        && r == fi.record
+                        && rargs.len() >= npars
+                    {
+                        for (a, p) in args.iter_mut().zip(&rargs[..npars]) {
+                            a.value = p.value.clone();
+                        }
+                    }
+                }
+                self.applied((*self.em.entry(f)?.ty).clone(), &args)
             }
             _ => None,
         }
     }
 
-    /// set_hub T hubλ spokeλ P f fᴰ  (gpd_hub … one level up)
-    pub fn dep_hub(&self, lv: Trunc, t: Ex, p: Ex, f: Ex, fd: Ex) -> Ex {
-        Ex::app(
-            self.hubspoke(lv.dep_hub()),
-            vec![
-                EArg::Ex(t),
-                EArg::Ex(hub_lambda(lv)),
-                EArg::Ex(spoke_lambda(lv)),
-                EArg::Ex(p),
-                EArg::Ex(f),
-                EArg::Ex(fd),
-            ],
-        )
-    }
-
-    /// set_spoke T hubλ spokeλ P evid s f fᴰ i  (gpd_spoke … one level up)
-    pub fn dep_spoke(&self, lv: Trunc, t: Ex, p: Ex, evid: Ex, s: Ex, f: Ex, fd: Ex, i: Ex) -> Ex {
-        Ex::app(
-            self.hubspoke(lv.dep_spoke()),
-            vec![
-                EArg::Ex(t),
-                EArg::Ex(hub_lambda(lv)),
-                EArg::Ex(spoke_lambda(lv)),
-                EArg::Ex(p),
-                EArg::Ex(evid),
-                EArg::Ex(s),
-                EArg::Ex(f),
-                EArg::Ex(fd),
-                EArg::Ex(i),
-            ],
-        )
-    }
-}
-
-/// 'λ f. hub f': the constructor is handed to the support lemmas η-expanded (a constructor
-/// constant of a parametrized type is not a closed function term on its own)
-fn hub_lambda(lv: Trunc) -> Ex {
-    Ex::lam(
-        vec![LamB::Plain("f".into())],
-        Ex::apply(Ex::name(lv.hub()), [Ex::name("f")]),
-    )
-}
-
-fn spoke_lambda(lv: Trunc) -> Ex {
-    Ex::lam(
-        vec![
-            LamB::Plain("s".into()),
-            LamB::Plain("f".into()),
-            LamB::Plain("i".into()),
-        ],
-        Ex::apply(
-            Ex::name(lv.spoke()),
-            [Ex::name("s"), Ex::name("f"), Ex::Dim(Dim::Var("i".into()))],
-        ),
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Emitter, Trunc};
-    use crate::emit::Library;
-    use crate::names::Names;
-    use crate::syntax::{QName, Term};
-    use std::collections::HashSet;
-    use std::rc::Rc;
-
-    // The h-level vocabulary as Agda dumps it from Cubical.Foundations.Prelude (cubical-0.9):
-    // one-clause definitions over variable patterns, isGroupoid A = (a b : A) → isSet (Path A a b),
-    // isSet A = (x y : A) → isProp (x ≡ y), isProp A = (x y : A) → x ≡ y, Path A a b = PathP _ a b.
-    const PRELUDE: &str = r#"
-(entry ["Cubical.Foundations.Prelude.isGroupoid" 1406 15283807859016429579] (type (pi hrw "ℓ" (def ["Agda.Primitive.Level" 18 10880583612240331187]) (pi vrw "_" (sort (set (var 0))) (sort (set (var 1)))))) (function (clause (tel (b "ℓ" hrw (def ["Agda.Primitive.Level" 18 10880583612240331187])) (b "A" vrw (sort (set (var 0))))) (pats (arg hrw (pvar 1)) (arg vrw (pvar 0))) (pi vrw "a" (var 0) (pi vrw "b" (var 1) (def ["Cubical.Foundations.Prelude.isSet" 1398 15283807859016429579] (arg hrw (var 3)) (arg vrw (def ["Cubical.Core.Primitives.Path" 16 13768523453856539829] (arg hrw (var 3)) (arg vrw (var 2)) (arg vrw (var 1)) (arg vrw (var 0))))))))) (fixity non unrelated))
-(entry ["Cubical.Foundations.Prelude.isSet" 1398 15283807859016429579] (type (pi hrw "ℓ" (def ["Agda.Primitive.Level" 18 10880583612240331187]) (pi vrw "_" (sort (set (var 0))) (sort (set (var 1)))))) (function (clause (tel (b "ℓ" hrw (def ["Agda.Primitive.Level" 18 10880583612240331187])) (b "A" vrw (sort (set (var 0))))) (pats (arg hrw (pvar 1)) (arg vrw (pvar 0))) (pi vrw "x" (var 0) (pi vrw "y" (var 1) (def ["Cubical.Foundations.Prelude.isProp" 1390 15283807859016429579] (arg hrw (var 3)) (arg vrw (def ["Agda.Builtin.Cubical.Path._≡_" 12 15786302266282204606] (arg hrw (var 3)) (arg hrw (var 2)) (arg vrw (var 1)) (arg vrw (var 0))))))))) (fixity non unrelated))
-(entry ["Cubical.Foundations.Prelude.isProp" 1390 15283807859016429579] (type (pi hrw "ℓ" (def ["Agda.Primitive.Level" 18 10880583612240331187]) (pi vrw "_" (sort (set (var 0))) (sort (set (var 1)))))) (function (clause (tel (b "ℓ" hrw (def ["Agda.Primitive.Level" 18 10880583612240331187])) (b "A" vrw (sort (set (var 0))))) (pats (arg hrw (pvar 1)) (arg vrw (pvar 0))) (pi vrw "x" (var 0) (pi vrw "y" (var 1) (def ["Agda.Builtin.Cubical.Path._≡_" 12 15786302266282204606] (arg hrw (var 3)) (arg hrw (var 2)) (arg vrw (var 1)) (arg vrw (var 0))))))) (fixity non unrelated))
-(entry ["Cubical.Core.Primitives.Path" 16 13768523453856539829] (type (pi hrw "ℓ" (def ["Agda.Primitive.Level" 18 10880583612240331187]) (pi vrw "A" (sort (set (var 0))) (pi vrw "_" (var 0) (pi vrw "_" (var 1) (sort (set (var 3)))))))) (function (clause (tel (b "ℓ" hrw (def ["Agda.Primitive.Level" 18 10880583612240331187])) (b "A" vrw (sort (set (var 0)))) (b "a" vrw (var 0)) (b "b" vrw (var 1))) (pats (arg hrw (pvar 3)) (arg vrw (pvar 2)) (arg vrw (pvar 1)) (arg vrw (pvar 0))) (def ["Agda.Primitive.Cubical.PathP" 110 17266683046914518736] (arg hrw (var 3)) (arg vrw (lam v "_" (var 3))) (arg vrw (var 1)) (arg vrw (var 0))))) (fixity non unrelated))
-"#;
-
-    // data D {ℓ} (A : Type ℓ) : Type ℓ with a point constructor and one more constructor 'sq'
-    // whose type past the two parameters is CODOMAIN (written under ℓ = var 1, A = var 0).
-    fn library(codomain: &str) -> Library {
-        let d = format!(
-            r#"
-(entry ["T.D" 1 9] (type (pi hrw "ℓ" (def ["Agda.Primitive.Level" 18 10880583612240331187]) (pi vrw "A" (sort (set (var 0))) (sort (set (var 1)))))) (data 2 ["T.D.inc" 2 9] ["T.D.sq" 3 9]) (fixity non unrelated))
-(entry ["T.D.inc" 2 9] (type (pi hrw "ℓ" (def ["Agda.Primitive.Level" 18 10880583612240331187]) (pi hrw "A" (sort (set (var 0))) (pi vrw "a" (var 0) (def ["T.D" 1 9] (arg hrw (var 2)) (arg vrw (var 1))))))) (data-cons ["T.D" 1 9] ω) (fixity non unrelated))
-(entry ["T.D.sq" 3 9] (type (pi hrw "ℓ" (def ["Agda.Primitive.Level" 18 10880583612240331187]) (pi hrw "A" (sort (set (var 0))) {codomain}))) (data-cons ["T.D" 1 9] ω) (fixity non unrelated))
-(entry ["T.E" 4 9] (type (sort (set (unknown)))) (axiom) (fixity non unrelated))
-"#
-        );
-        Library::parse(&format!("{PRELUDE}{d}")).unwrap()
-    }
-    fn sq() -> QName {
-        QName {
-            text: "T.D.sq".into(),
-            idx: 3,
-            module_hash: 9,
+    /// Is t certainly a term antt cannot compute further, whatever its variables stand for: a
+    /// variable or a postulate applied, a record's field of such a term, a function by clauses
+    /// applied to such a term at its first match (spine's terms, with no variable asked about)?
+    fn stuck(&self, t: &Term) -> bool {
+        match t {
+            Term::Var(..) => true,
+            Term::Def(f, args) if !has_override(self.em, f) => {
+                match self.em.entry(f).map(|e| &e.defn) {
+                    Some(Defn::Axiom) => !cubical_builtin(f),
+                    Some(Defn::Function(cs)) => {
+                        if let Some(fi) = self.em.fields.get(f) {
+                            let npars = self.em.records.get(&fi.record).map_or(0, |r| r.npars);
+                            return args.get(npars).is_some_and(|a| self.stuck(&a.value));
+                        }
+                        !cs.iter()
+                            .any(|c| c.pats.iter().any(|p| matches!(p.value, Pattern::Proj(_))))
+                            && root_split(self.em, cs)
+                                .and_then(|r| args.get(r))
+                                .is_some_and(|a| self.stuck(&a.value))
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
         }
     }
-    fn shape(codomain: &str) -> Option<Trunc> {
-        let lib = library(codomain);
-        let names = Names::new(vec![]);
-        let em = Emitter::new(&lib, &names, false);
-        em.squash_shape(&sq(), 2)
-    }
-    const D_A: &str = r#"(def ["T.D" 1 9] (arg hrw (var 1)) (arg vrw (var 0)))"#;
 
-    #[test]
-    fn a_constructor_typed_through_the_h_level_definitions_is_read_as_the_truncation_it_states() {
-        // sq : isGroupoid (D A) — three pairs of binders after unfolding: the groupoid truncation
-        assert_eq!(
-            shape(&format!(
-                r#"(def ["Cubical.Foundations.Prelude.isGroupoid" 1406 15283807859016429579] (arg hrw (var 1)) (arg vrw {D_A}))"#
-            )),
-            Some(Trunc::Groupoid)
-        );
-        // sq : isSet (D A) — two pairs: the set truncation, as before
-        assert_eq!(
-            shape(&format!(
-                r#"(def ["Cubical.Foundations.Prelude.isSet" 1398 15283807859016429579] (arg hrw (var 1)) (arg vrw {D_A}))"#
-            )),
-            Some(Trunc::Set)
-        );
-        // sq : isProp (D A) — one pair: the propositional truncation, a recursive path
-        // constructor the schema has as it stands; not rewritten
-        assert_eq!(
-            shape(&format!(
-                r#"(def ["Cubical.Foundations.Prelude.isProp" 1390 15283807859016429579] (arg hrw (var 1)) (arg vrw {D_A}))"#
-            )),
-            None
-        );
-        // isGroupoid of ANOTHER type is no truncation of D
-        assert_eq!(
-            shape(
-                r#"(def ["Cubical.Foundations.Prelude.isGroupoid" 1406 15283807859016429579] (arg hrw (var 1)) (arg vrw (def ["T.E" 4 9])))"#
-            ),
-            None
-        );
+    /// For a term antt cannot compute further (a variable or a postulate applied; a record's field
+    /// of such a term; a function by clauses applied to such a term at its first match, antt's root
+    /// split): does its head or any argument antt compares depend on x? None: not seen to be such a
+    /// term. The caller asks whether the term's TYPE lets two such terms differ.
+    fn spine(&self, t: &Term, x: usize, locals: &mut Locals) -> Option<Depends> {
+        match t {
+            Term::Var(y, _) if *y == x => Some(Depends::Yes),
+            Term::Var(_, args) => Some(self.any_arg(args.iter(), x, locals)),
+            Term::Def(f, args) if !has_override(self.em, f) => {
+                match &self.em.entry(f)?.defn {
+                    Defn::Axiom if cubical_builtin(f) => None,
+                    Defn::Axiom => Some(self.any_arg(args.iter(), x, locals)),
+                    Defn::Function(cs) => {
+                        // a field: antt's term is the receiver projected (the record's
+                        // parameters are no part of it), applied to what follows
+                        if let Some(fi) = self.em.fields.get(f) {
+                            let npars = self.em.records.get(&fi.record).map_or(0, |r| r.npars);
+                            let recv = self.spine(&args.get(npars)?.value, x, locals)?;
+                            if recv == Depends::Yes {
+                                return Some(recv);
+                            }
+                            return Some(
+                                match (recv, self.any_arg(args.iter().skip(npars + 1), x, locals)) {
+                                    (_, Depends::Yes) => Depends::Yes,
+                                    (u @ Depends::Unsure(_), _) | (_, u @ Depends::Unsure(_)) => u,
+                                    _ => Depends::No,
+                                },
+                            );
+                        }
+                        if cs
+                            .iter()
+                            .any(|c| c.pats.iter().any(|p| matches!(p.value, Pattern::Proj(_))))
+                        {
+                            return None;
+                        }
+                        // stuck at antt's first match: the matched term decides; whether the
+                        // function uses another argument at all is not looked into
+                        let r = root_split(self.em, cs)?;
+                        let at = self.spine(&args.get(r)?.value, x, locals)?;
+                        if at == Depends::Yes {
+                            return Some(at);
+                        }
+                        let elsewhere = args
+                            .iter()
+                            .enumerate()
+                            .any(|(i, a)| i != r && a.value.mentions(x));
+                        Some(if elsewhere {
+                            Depends::Unsure(format!(
+                                "an argument of the definition {}, which may or may not use it",
+                                f.text
+                            ))
+                        } else {
+                            at
+                        })
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
-    #[test]
-    fn the_spelled_out_groupoid_truncation_is_read_like_the_defined_one() {
-        // squash₃ : (x y : D A) (p q : x ≡ y) (r s : p ≡ q) → r ≡ s, as GroupoidTruncation.Base
-        // writes it (the hidden type arguments of _≡_ are not inspected; 'unknown' here)
-        let eq = |a: usize, b: usize| {
-            format!(
-                r#"(def ["Agda.Builtin.Cubical.Path._≡_" 12 15786302266282204606] (arg hrw (unknown)) (arg hrw (unknown)) (arg vrw (var {a})) (arg vrw (var {b})))"#
-            )
+    /// Does t, a term under 'locals' binders bound inside the term first asked about, depend on
+    /// variable x (counted from the innermost binder there)?
+    fn depends(&self, t: &Term, x: usize, locals: &mut Locals) -> Depends {
+        self.depends_fuel(t, x, locals, 8)
+    }
+
+    /// 'fuel': how many definitions may still be unfolded on the way down.
+    fn depends_fuel(&self, t: &Term, x: usize, locals: &mut Locals, fuel: usize) -> Depends {
+        if !t.mentions(x) {
+            return Depends::No;
+        }
+        if let Some(of_spine) = self.spine(t, x, locals) {
+            if of_spine == Depends::No {
+                return of_spine;
+            }
+            return match self.type_of_applied(t, locals) {
+                Some(ty) if self.has_content(&ty, 4) => of_spine,
+                Some(_) => Depends::Unsure(
+                    "a term of a type that agda2antt cannot see to have more than one value (a record with no fields has one, and antt then finds no dependence)"
+                        .into(),
+                ),
+                None => Depends::Unsure("a term whose type the dump does not show".into()),
+            };
+        }
+        match t {
+            // a constructor, and a data or record type applied: antt compares every argument
+            Term::Con(_, args) => self.any_arg(args.iter(), x, locals),
+            // (and Agda's path type, which is a type former of antt's)
+            Term::Def(f, args)
+                if matches!(
+                    self.em.entry(f).map(|e| &e.defn),
+                    Some(Defn::Data { .. } | Defn::Record { .. })
+                ) || (f.is(PATHP) && f.genuine()) =>
+            {
+                self.any_arg(args.iter(), x, locals)
+            }
+            // a one-clause name is unfolded; but "computed away" is antt's to say: where its copy
+            // of the name is a hole it holds the name opaque, and the argument stays
+            Term::Def(f, args) => match self.unfold_alias(f, args) {
+                Some(u) if fuel > 0 => match self.depends_fuel(&u, x, locals, fuel - 1) {
+                    Depends::No => Depends::Unsure(format!(
+                        "an application of the definition {}, which computes it away in Agda: whether antt finds a dependence turns on how its own copy of that definition came out",
+                        f.text
+                    )),
+                    known => known,
+                },
+                _ => Depends::Unsure(format!(
+                    "an application of the definition {}, which may compute it away",
+                    f.text
+                )),
+            },
+            Term::Lam(_, _, b) => {
+                locals.push(None);
+                let r = self.depends_fuel(b, x + 1, locals, fuel);
+                locals.pop();
+                r
+            }
+            Term::Pi(a, _, b) => {
+                let l = self.depends_fuel(&a.value, x, locals, fuel);
+                if l == Depends::Yes {
+                    return l;
+                }
+                locals.push(Some(a.value.clone()));
+                let r = self.depends_fuel(b, x + 1, locals, fuel);
+                locals.pop();
+                match (l, r) {
+                    (_, Depends::Yes) => Depends::Yes,
+                    (u @ Depends::Unsure(_), _) | (_, u @ Depends::Unsure(_)) => u,
+                    _ => Depends::No,
+                }
+            }
+            Term::Sort(_) => Depends::Unsure("a universe level".into()),
+            _ => Depends::Unsure("a term agda2antt does not look into".into()),
+        }
+    }
+}
+
+/// Agda's path type, which the converter writes as antt's own.
+const PATHP: &str = "Agda.Primitive.Cubical.PathP";
+
+/// Is q one of Agda's cubical built-ins (PathP, Sub, Partial, I, IsOne, …)? The dump shows them
+/// as postulates; for antt they are its own primitives, with computation and η-laws of their own.
+fn cubical_builtin(q: &QName) -> bool {
+    (q.text.starts_with("Agda.Primitive.Cubical.") || q.text.starts_with("Agda.Builtin.Cubical."))
+        && q.genuine()
+}
+
+/// Has q a hand-written override (overrides/<Module>/<local>.antt)? antt's copy of q is then
+/// whatever that file says: it may compute otherwise than the dump's clauses.
+fn has_override(em: &Emitter<'_>, q: &QName) -> bool {
+    em.overrides.as_ref().is_some_and(|dir| {
+        em.names.get(q).is_some_and(|n| {
+            dir.join(em.names.found_in(&n.module))
+                .join(format!("{}.antt", n.local))
+                .is_file()
+        })
+    })
+}
+
+/// Could 'f xs' compute to a term antt sees a pattern shape in (then antt may see one where
+/// the declared type shows a definition)? False only where the dump shows that it cannot; in
+/// doubt, true. 'own': the variables a match is stuck on for good; 'whole': 'f xs' is all of it.
+fn may_unfold_to_a_shape(
+    em: &Emitter<'_>,
+    f: &QName,
+    xs: &[Arg<Rc<Term>>],
+    own: &dyn Fn(usize) -> bool,
+    whole: bool,
+    fuel: usize,
+) -> bool {
+    // a record's field applied to its record computes only if the record does: stuck on one of
+    // the constructor's own variables, in doubt on anything else but a definition
+    if let Some(fi) = em.fields.get(f) {
+        let npars = em.records.get(&fi.record).map_or(0, |r| r.npars);
+        return match xs.get(npars).map(|a| &*a.value) {
+            Some(Term::Var(x, _)) => !own(*x),
+            Some(Term::Def(g, ys)) if fuel > 0 => {
+                may_unfold_to_a_shape(em, g, ys, own, false, fuel - 1)
+            }
+            _ => true,
         };
-        let d_at = |shift: usize| {
-            format!(
-                r#"(def ["T.D" 1 9] (arg hrw (var {})) (arg vrw (var {})))"#,
-                1 + shift,
-                shift
-            )
-        };
-        let spelled = format!(
-            r#"(pi vrw "x" {} (pi vrw "y" {} (pi vrw "p" {} (pi vrw "q" {} (pi vrw "r" {} (pi vrw "s" {} {}))))))"#,
-            d_at(0),
-            d_at(1),
-            eq(1, 0),
-            eq(2, 1),
-            eq(1, 0),
-            eq(2, 1),
-            eq(1, 0)
-        );
-        assert_eq!(shape(&spelled), Some(Trunc::Groupoid));
-        // … the endpoints matter: (r s : p ≡ q) → s ≡ r is not the truncation
-        let crossed = format!(
-            r#"(pi vrw "x" {} (pi vrw "y" {} (pi vrw "p" {} (pi vrw "q" {} (pi vrw "r" {} (pi vrw "s" {} {}))))))"#,
-            d_at(0),
-            d_at(1),
-            eq(1, 0),
-            eq(2, 1),
-            eq(1, 0),
-            eq(2, 1),
-            eq(0, 1)
-        );
-        assert_eq!(shape(&crossed), None);
-        // … nor is x y ranging over D at other arguments than the declaration's parameters
-        let other_args = format!(
-            r#"(pi vrw "x" (def ["T.D" 1 9] (arg hrw (var 1)) (arg vrw (def ["T.E" 4 9]))) (pi vrw "y" (def ["T.D" 1 9] (arg hrw (var 2)) (arg vrw (def ["T.E" 4 9]))) (pi vrw "p" {} (pi vrw "q" {} {}))))"#,
-            eq(1, 0),
-            eq(2, 1),
-            eq(1, 0)
-        );
-        assert_eq!(shape(&other_args), None);
     }
-
-    #[test]
-    fn the_groupoid_level_names_its_sphere_and_constructors_apart_from_the_set_level() {
-        let lib = library(r#"(sort (set (var 1)))"#);
-        let names = Names::new(vec![]);
-        let em = Emitter::new(&lib, &names, false);
-        assert_eq!(
-            em.hub_spoke_ctor_lines("D A", &["A".to_string()], &HashSet::new(), Trunc::Groupoid),
-            "\n  hub₃ : (f : Sp² → D A) → D A\n  spoke₃ : (s : Sp²) → (f : Sp² → D A) → (i : 𝕀) → (D A) [ i = 0 ↦ hub₃ f | i = 1 ↦ f s ]"
+    let Some(cs) = clauses_of(em, f) else {
+        // a postulate or a type former is neutral; anything else without clauses is unknown
+        return !matches!(
+            em.entry(f).map(|e| &e.defn),
+            Some(Defn::Axiom | Defn::Data { .. } | Defn::Record { .. })
         );
-        assert_eq!(
-            em.hub_spoke_ctor_lines("D A", &["A".to_string()], &HashSet::new(), Trunc::Set),
-            "\n  hub : (f : Sp → D A) → D A\n  spoke : (s : Sp) → (f : Sp → D A) → (i : 𝕀) → (D A) [ i = 0 ↦ hub f | i = 1 ↦ f s ]"
-        );
-        // the support module's names each level asks for
-        assert!(em.support2.borrow().contains("Sp²") && em.support2.borrow().contains("Sp"));
-        // (binder names step aside for a parameter called f)
-        assert!(
-            em.hub_spoke_ctor_lines("D f", &["f".to_string()], &HashSet::new(), Trunc::Groupoid)
-                .starts_with("\n  hub₃ : (f' : Sp² → D f) → D f")
-        );
-        // (and for a spelling in the taboo set: a name part of an operator the module mentions, '_s_')
-        let taboo: HashSet<String> = ["s".to_string()].into();
-        assert!(
-            em.hub_spoke_ctor_lines("D A", &["A".to_string()], &taboo, Trunc::Set)
-                .contains("spoke : (s' : Sp) → (f : Sp → D A) → (i : 𝕀) → (D A) [ i = 0 ↦ hub f | i = 1 ↦ f s' ]")
-        );
+    };
+    // (a function defined by copatterns computes field by field: which clause answers depends on
+    // the projection applied outside, which is not looked at here)
+    if cs
+        .iter()
+        .any(|c| c.pats.iter().any(|p| matches!(p.value, Pattern::Proj(_))))
+    {
+        return true;
     }
-
-    #[test]
-    fn beside_an_own_name_of_its_spelling_the_sphere_is_written_qualified() {
-        let lib = library(r#"(sort (set (var 1)))"#);
-        let names = Names::new(vec![]);
-        let em = Emitter::new(&lib, &names, false);
-        em.current_locals.borrow_mut().insert("Sp".to_string());
-        assert_eq!(
-            em.hub_spoke_ctor_lines("D A", &["A".to_string()], &HashSet::new(), Trunc::Set),
-            "\n  hub : (f : Cubical⋅Core⋅HubSpoke.Sp → D A) → D A\n  spoke : (s : Cubical⋅Core⋅HubSpoke.Sp) → (f : Cubical⋅Core⋅HubSpoke.Sp → D A) → (i : 𝕀) → (D A) [ i = 0 ↦ hub f | i = 1 ↦ f s ]"
-        );
-    }
-
-    #[test]
-    fn the_support_names_list_holds_every_name_the_two_levels_write() {
-        for lv in [Trunc::Set, Trunc::Groupoid] {
-            for name in [lv.sphere(), lv.truncated(), lv.dep_hub(), lv.dep_spoke()] {
-                assert!(
-                    super::SUPPORT_NAMES.contains(&name),
-                    "{name} is not in SUPPORT_NAMES"
-                );
+    for c in cs {
+        for (i, p) in c.pats.iter().enumerate() {
+            // (a record constructor pattern matches nothing: the function computes through η)
+            let matches_here = match &p.value {
+                Pattern::Con(k, _) => em
+                    .ctors
+                    .get(k)
+                    .is_some_and(|(owner, _)| !em.records.contains_key(owner)),
+                Pattern::Lit(_) => true,
+                _ => false,
+            };
+            if matches_here {
+                // stuck only on one of the constructor's own variables (applied or not); a
+                // definition there may itself compute; anything else is in doubt
+                return match xs.get(i).map(|a| &*a.value) {
+                    Some(Term::Var(x, _)) => !own(*x),
+                    Some(Term::Def(g, ys)) if fuel > 0 => {
+                        may_unfold_to_a_shape(em, g, ys, own, false, fuel - 1)
+                    }
+                    _ => true,
+                };
             }
         }
     }
-
-    #[test]
-    fn the_family_of_groupoids_evidence_is_read_off_the_squash_clause_like_the_set_one() {
-        use crate::syntax::{Arg, ArgInfo, Visibility};
-        let lib = library(r#"(sort (set (var 1)))"#);
-        let names = Names::new(vec![]);
-        let em = Emitter::new(&lib, &names, false);
-        let arg = |vis: Visibility, t: Term| Arg {
-            info: ArgInfo {
-                visibility: vis,
-                relevant: true,
-                omega: true,
-            },
-            value: Rc::new(t),
-        };
-        let v = |k: usize| Term::Var(k, vec![]);
-        // Helim.fun (gtrunc x y p q α β i j k) = isOfHLevel→isOfHLevelDep 3 Pgpd (fun x) … i j k:
-        // under (Pgpd = 10, η* = 9, x … k = 8 … 0) the evidence is Pgpd, the second visible
-        // argument — unless it mentioned the pattern's own variables
-        let dep = QName {
-            text: "Cubical.Foundations.HLevels.isOfHLevel→isOfHLevelDep".into(),
-            idx: 77,
-            module_hash: 13958750333498793918,
-        };
-        let body = Term::Def(
-            dep,
-            vec![
-                arg(Visibility::Hidden, Term::Unknown),
-                arg(Visibility::Hidden, Term::Unknown),
-                arg(Visibility::Visible, Term::Unknown), // the literal 3
-                arg(Visibility::Hidden, Term::Unknown),
-                arg(Visibility::Hidden, Term::Unknown),
-                arg(Visibility::Visible, v(10)),
-                arg(Visibility::Visible, v(8)),
-            ],
-        );
-        let dropped: HashSet<usize> = (0..9).collect();
-        assert_eq!(em.set_evidence(&body, &dropped), Some(v(10)));
-        let tainted: HashSet<usize> = (0..11).collect();
-        assert_eq!(em.set_evidence(&body, &tainted), None);
-        // Hrec.fun (gtrunc …) = Cgpd (fun x) … i j k: a variable head is constant-family
-        // evidence 'λ _. Cgpd' (one binder further out)
-        assert_eq!(
-            em.set_evidence(
-                &Term::Var(10, vec![arg(Visibility::Visible, v(3))]),
-                &dropped
-            ),
-            Some(Term::Lam(Visibility::Visible, "_".into(), Rc::new(v(11))))
-        );
+    // no clause matches anything: f unfolds to its first clause's body, with f's arguments
+    // put for the clause's variables (so that what is looked at next stands in the context 'own'
+    // speaks of); a clause that binds a variable otherwise than by a variable pattern, or an
+    // application that leaves arguments out, is in doubt
+    // (no clause at all: in doubt; a first clause without a body: an absurd clause that matches
+    // nothing, so the function's domain is empty and it never computes)
+    let Some(c) = cs.first() else { return true };
+    let Some(body) = &c.body else { return false };
+    let n = c.tel.len();
+    let mut sigma: Vec<Option<Rc<Term>>> = vec![None; n];
+    for (p, a) in c.pats.iter().zip(xs) {
+        if let Pattern::Var(x) = p.value
+            && x < n
+        {
+            sigma[x] = Some(a.value.clone());
+        }
     }
+    let Some(sigma) = sigma.into_iter().collect::<Option<Vec<_>>>() else {
+        return true;
+    };
+    // (arguments past the clause's patterns go on to the body: a module application's copy is
+    // such a clause, 'M'.f = M.f a' for 'open M a')
+    match crate::syntax::db::subst(body, 0, &sigma) {
+        Term::Def(g, mut ys) if fuel > 0 => {
+            ys.extend(xs.iter().skip(c.pats.len()).cloned());
+            may_unfold_to_a_shape(em, &g, &ys, own, whole, fuel - 1)
+        }
+        // (as the whole term only: a projection of such a value, or a match on it, computes)
+        Term::Con(k, _) if whole && declared_record_constructor(em, &k) => false,
+        _ => true,
+    }
+}
+
+/// Is 'c' the constructor of a record with named fields (any record but the built-in Σ)? antt
+/// sees a pattern shape in a variable, a data constructor over shapes and a positional tuple
+/// only: never in such a record's value.
+fn declared_record_constructor(em: &Emitter<'_>, c: &QName) -> bool {
+    em.ctors
+        .get(c)
+        .is_some_and(|(owner, _)| em.records.contains_key(owner) && !em.is_sigma(owner))
+}
+
+/// How sure agda2antt is that antt sees no pattern shape in a term of a declared index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoShape {
+    /// antt certainly sees none (a stuck definition, a constructor's own variable applied, a
+    /// constructor short of its fields, a value of a record with named fields): the match goes
+    /// by index equations
+    Certain,
+    /// agda2antt cannot vouch either way (for example a parameter not seen passed as a
+    /// variable, a constructor that is not in the dump, a definition that may unfold)
+    Unsure,
+}
+
+/// What in a declared index keeps it from being a variable or constructors applied to
+/// variables: its description for a message, and how sure that is (make_hyp's 'culprit').
+#[derive(Clone, Debug)]
+struct Culprit {
+    shown: String,
+    sure: NoShape,
+}
+
+impl NoShape {
+    fn certain_if(certain: bool) -> NoShape {
+        if certain {
+            NoShape::Certain
+        } else {
+            NoShape::Unsure
+        }
+    }
+}
+
+impl Culprit {
+    fn new(shown: impl Into<String>, sure: NoShape) -> Culprit {
+        Culprit {
+            shown: shown.into(),
+            sure,
+        }
+    }
+    fn certain(&self) -> bool {
+        self.sure == NoShape::Certain
+    }
+}
+
+/// Of the culprits found in a declared index: a certain one if there is any, else the first.
+fn certain_first(found: Vec<Culprit>) -> Option<Culprit> {
+    found
+        .iter()
+        .find(|c| c.certain())
+        .cloned()
+        .or_else(|| found.into_iter().next())
+}
+
+/// The hypothesis of clause 'cl' of 'parent' for a recursive field of its pattern at the root split
+/// 'k': what it takes as arguments, and whether antt makes the match by index equations. Err: why
+/// that cannot be told.
+#[allow(clippy::too_many_arguments)]
+fn make_hyp(
+    em: &Emitter<'_>,
+    parent: &QName,
+    plocal: &str,
+    psig: &super::sig::Sig,
+    cl: &Clause,
+    k: usize,
+    arity: usize,
+    module_locals: &HashSet<String>,
+    taken: &[String],
+) -> Result<Hyp, String> {
+    let keep = kept_positions(em, &parent.text, psig, k)?;
+    // either form of the hypothesis written below wants the matched type's
+    // indices in f's signature to be distinct variables; a compound or repeated
+    // index there has equations of another shape, which are not written
+    if let Some(b) = psig.binders.get(k)
+        && let Term::Def(dt, dargs) = &*b.ty
+        && let Some(Defn::Data { pars, .. }) = em.entry(dt).map(|e| &e.defn)
+    {
+        let mut seen: Vec<usize> = Vec::new();
+        for a in dargs.iter().skip(*pars) {
+            match &*a.value {
+                Term::Var(x, xs) if xs.is_empty() && !seen.contains(x) => seen.push(*x),
+                _ => {
+                    return Err(format!(
+                        "{}'s matched argument has a compound or repeated index in {}'s signature (its induction hypothesis takes index equations of another shape, which agda2antt does not write). Fill the holes by hand or with an override (README, 'overrides')",
+                        parent.text, parent.text
+                    ));
+                }
+            }
+        }
+    }
+    // Rules 1–2 also want every constructor's TARGET index (the index at which the
+    // constructor's own type ends) to be a variable or constructors applied to
+    // variables; at anything else antt makes the whole split by index equations
+    // (matches §10.1; rule3_forced
+    // in split.rs) and every hypothesis of the match takes the equations. antt
+    // tests the target with the parameters instantiated and definitions
+    // unfolded; this reads the declared type, so it is an approximation: a
+    // parameter inside a target is taken for a variable only where the matched
+    // argument passes a variable for it, a record constructor is taken for a
+    // constructor only for the built-in Σ, a constructor must be applied to all
+    // its fields, and a definition that would unfold to a constructor form is
+    // refused all the same. The data type is read off the clause's own pattern (the signature
+    // may name it through an alias).
+    let mut eq_indices: Option<Vec<usize>> = None;
+    if let Some(Pattern::Con(pc, _)) = cl.pats.get(k).map(|p| &p.value)
+        && let Some((dt, _)) = em.ctors.get(pc)
+        && let Some(Defn::Data { pars, cons }) = em.entry(dt).map(|e| &e.defn)
+    {
+        // 'equations': some constructor's target certainly is no shape, so antt
+        // makes the match by index equations; 'possible': the first reason why
+        // it may
+        let mut equations = false;
+        let mut possible: Option<String> = None;
+        // what the matched argument passes for each parameter, where the
+        // signature shows it
+        let passed: Option<&[Arg<Rc<Term>>]> = match psig.binders.get(k).map(|b| &*b.ty) {
+            Some(Term::Def(d, dargs)) if d == dt => Some(dargs.as_slice()),
+            _ => None,
+        };
+        let bare = |t: &Term| matches!(t, Term::Var(_, xs) if xs.is_empty());
+        for c in cons {
+            let Some(ce) = em.entry(c) else {
+                return Err(format!(
+                    "{} matches on an argument of type {}, whose constructor {} has no type in the dump, so agda2antt cannot tell which form antt's induction hypotheses take there. Fill the holes by hand or with an override (README, 'overrides')",
+                    parent.text, dt.text, c.text
+                ));
+            };
+            let mut depth: usize = 0;
+            let mut t: &Term = &ce.ty;
+            while let Term::Pi(_, _, cod) = t {
+                t = cod;
+                depth += 1;
+            }
+            // (a path constructor of a higher inductive type ends in a path
+            // type, not in the data type: it has no target index; a point
+            // constructor whose declared type ends in a definition that reduces
+            // to the data type is skipped too: antt refuses that declaration)
+            let Term::Def(d2, targs) = t else { continue };
+            if d2 != dt {
+                continue;
+            }
+            // what in 't' keeps it from being a variable or constructors applied to
+            // variables, if anything, and whether antt certainly sees no shape
+            // there either
+            fn culprit(
+                t: &Term,
+                depth: usize,
+                pars: usize,
+                ok_par: &dyn Fn(usize) -> bool,
+                fields_of: &dyn Fn(&QName) -> Option<usize>,
+                declared_record: &dyn Fn(&QName) -> bool,
+                stuck: &StuckTest<'_>,
+            ) -> Option<Culprit> {
+                match t {
+                    Term::Var(x, xs) if xs.is_empty() => match depth.checked_sub(1 + x) {
+                        Some(at) if at >= pars || ok_par(at) => None,
+                        _ => Some(Culprit::new(
+                            "a parameter of the type for which the matched argument is not seen to pass a variable",
+                            NoShape::Unsure,
+                        )),
+                    },
+                    // (a parameter applied may compute once antt instantiates it)
+                    Term::Var(x, _) => Some(Culprit::new(
+                        "a variable applied to arguments",
+                        NoShape::certain_if(depth.checked_sub(1 + x).is_some_and(|at| at >= pars)),
+                    )),
+                    // (reflection shows a constructor's own parameters as
+                    // 'unknown': they are no part of the shape; antt wants the
+                    // constructor applied to all its fields)
+                    Term::Con(c, xs) => {
+                        let given: Vec<_> = xs
+                            .iter()
+                            .filter(|a| !matches!(&*a.value, Term::Unknown))
+                            .collect();
+                        // (antt sees no shape in a term any part of which is no shape, so a
+                        // CERTAIN culprit decides wherever it stands: under a constructor
+                        // agda2antt is unsure of, and after an unsure culprit found first)
+                        let inside = |given: &[&Arg<Rc<Term>>]| -> Option<Culprit> {
+                            certain_first(
+                                given
+                                    .iter()
+                                    .filter_map(|a| {
+                                        culprit(
+                                            &a.value,
+                                            depth,
+                                            pars,
+                                            ok_par,
+                                            fields_of,
+                                            declared_record,
+                                            stuck,
+                                        )
+                                    })
+                                    .collect(),
+                            )
+                        };
+                        match fields_of(c) {
+                            None if declared_record(c) => Some(Culprit::new(
+                                format!("{}, the constructor of a record with named fields", c.text),
+                                NoShape::Certain,
+                            )),
+                            None => inside(&given).filter(Culprit::certain).or_else(|| {
+                                Some(Culprit::new(
+                                    format!(
+                                        "{}, which agda2antt does not know as a constructor of a data type",
+                                        c.text
+                                    ),
+                                    NoShape::Unsure,
+                                ))
+                            }),
+                            Some(n) if n != given.len() => Some(Culprit::new(
+                                format!(
+                                    "the constructor {} applied to {} argument(s) where its declared type takes {}",
+                                    c.text,
+                                    given.len(),
+                                    n
+                                ),
+                                NoShape::certain_if(n > given.len() && given.len() == xs.len()),
+                            )),
+                            Some(_) => inside(&given),
+                        }
+                    }
+                    Term::Lit(crate::syntax::Literal::Nat(_)) => None,
+                    Term::Def(f, xs) => Some(Culprit::new(
+                        format!("the definition {}", f.text),
+                        NoShape::certain_if(stuck(f, xs)),
+                    )),
+                    _ => Some(Culprit::new(
+                        "a term that is neither a variable nor a constructor",
+                        NoShape::Unsure,
+                    )),
+                }
+            }
+            let own_variable = |x: usize| depth.checked_sub(1 + x).is_some_and(|at| at >= *pars);
+            let stuck = |f: &QName, xs: &[Arg<Rc<Term>>]| {
+                !may_unfold_to_a_shape(em, f, xs, &own_variable, true, 8)
+            };
+            // a data constructor's (or the built-in Σ's) number of fields; None for
+            // any other record's constructor or a name not in the dump
+            let fields_of = |c: &QName| -> Option<usize> {
+                let (owner, owner_pars) = em.ctors.get(c)?;
+                if em.records.contains_key(owner) && !em.is_sigma(owner) {
+                    return None;
+                }
+                super::pi_arity(&em.entry(c)?.ty).checked_sub(*owner_pars)
+            };
+            let all: Vec<Culprit> = targs
+                .iter()
+                .skip(*pars)
+                .filter_map(|a| {
+                    culprit(
+                        &a.value,
+                        depth,
+                        *pars,
+                        &|j| passed.is_some_and(|p| p.get(j).is_some_and(|a| bare(&a.value))),
+                        &fields_of,
+                        &|c| declared_record_constructor(em, c),
+                        &stuck,
+                    )
+                })
+                .collect();
+            let found = certain_first(all);
+            if found.as_ref().is_some_and(Culprit::certain) {
+                equations = true;
+            } else if let Some(Culprit { shown, .. }) = found {
+                possible.get_or_insert_with(|| format!(
+                    "{} matches on an argument of type {}, and the type of its constructor {} ends in {} at an index that agda2antt, reading the declared type, cannot see to be a variable or a constructor applied to variables: it has {}. If antt agrees, it makes the match by index equations and its induction hypotheses take those equations as arguments; agda2antt writes that form of a hypothesis only where it is certain of it, so it does not put {}'s where-helpers or with-functions, which call it back, under its clauses. Fill the holes by hand or with an override (README, 'overrides')",
+                    parent.text, dt.text, c.text, dt.text, shown, parent.text
+                ));
+            }
+        }
+        if equations {
+            // the equation form of the hypothesis takes the matched type's index
+            // variables as arguments too: their positions in f's signature
+            let positions: Option<Vec<usize>> = passed.and_then(|dargs| {
+                dargs
+                    .iter()
+                    .skip(*pars)
+                    .map(|a| match &*a.value {
+                        Term::Var(x, xs) if xs.is_empty() => k.checked_sub(1 + x),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            // antt pins every variable the parameters mention, and what their
+            // types mention in turn: it does not generalize a pinned index
+            // variable, and that variable's equations stay stuck
+            let pinned: Option<usize> = match passed {
+                Some(dargs) => {
+                    let params: Vec<Rc<Term>> =
+                        dargs.iter().take(*pars).map(|a| a.value.clone()).collect();
+                    let pins = pinned_by_parameters(em, &parent.text, psig, k, &params)?;
+                    positions
+                        .as_ref()
+                        .and_then(|ps| ps.iter().copied().find(|p| pins.contains(p)))
+                }
+                None => None,
+            };
+            match (positions, pinned) {
+                (Some(p), None) => eq_indices = Some(p),
+                (Some(_), Some(at)) => {
+                    return Err(format!(
+                        "antt makes {}'s match on an argument of type {} by index equations. {}'s signature uses its argument {} as an index of {} and also, directly or through another argument's type, in one of its parameters; antt keeps such a variable fixed, so every case is left with an equation that agda2antt cannot write. Fill the holes by hand or with an override (README, 'overrides')",
+                        parent.text,
+                        dt.text,
+                        parent.text,
+                        match psig.binders[at].name.as_str() {
+                            "" | "_" => {
+                                format!("number {} (hidden ones counted)", at + 1)
+                            }
+                            name => format!("'{name}'"),
+                        },
+                        dt.text
+                    ));
+                }
+                (None, _) => {
+                    return Err(format!(
+                        "antt makes {}'s match on an argument of type {} by index equations, and its induction hypotheses then take that type's index variables as arguments. {}'s signature reaches {} through another definition, so agda2antt cannot tell which of {}'s arguments those are. Write {} itself in the signature, or fill the holes by hand or with an override (README, 'overrides')",
+                        parent.text, dt.text, parent.text, dt.text, parent.text, dt.text
+                    ));
+                }
+            }
+        } else if let Some(why) = possible {
+            return Err(why);
+        }
+    }
+    let mut name = format!("{plocal}'");
+    // ('taken': the names of the clause's hypotheses made before this one)
+    while module_locals.contains(&name)
+        || cl.tel.iter().any(|b| b.name == name)
+        || taken.contains(&name)
+    {
+        name.push('\'');
+    }
+    Ok(Hyp {
+        name,
+        keep,
+        eq_indices,
+        arity,
+    })
+}
+
+/// May antt make f's match at its root split by index equations? False only where make_hyp is
+/// sure it does not (the matched type has no indices, or every constructor's result indices are
+/// variables or constructors applied to variables), or where f has no root split.
+pub fn may_match_by_equations(em: &Emitter<'_>, f: &QName) -> bool {
+    let Some(cs) = clauses_of(em, f) else {
+        return false;
+    };
+    let Some(k) = root_split(em, cs) else {
+        return false;
+    };
+    let arity = cs
+        .iter()
+        .filter(|c| c.body.is_some())
+        .map(|c| c.pats.len())
+        .min()
+        .unwrap_or(0);
+    let Some(psig) = em.sig_unfolded(f, arity) else {
+        return false;
+    };
+    cs.iter().any(|cl| {
+        matches!(cl.pats.get(k).map(|p| &p.value), Some(Pattern::Con(..)))
+            && !make_hyp(em, f, "f", &psig, cl, k, arity, &HashSet::new(), &[])
+                .is_ok_and(|h| h.eq_indices.is_none())
+    })
+}
+
+/// An infinitary field is a constructor field that is a function into the matched type ('h' in
+/// 'lam : ((x : ℕ) → D (suc e) m) → D e (suc m)'). A function that calls itself through such a field,
+/// 'size (lam h) = suc (size (h zero))', where antt makes the match by index equations gets a plan.
+/// The call is printed as Agda has it. In a function with a plan, function_clauses does not rewrite
+/// the clauses into a case tree, pad them or split them pointwise; it keeps a trailing pattern past
+/// the Π-spine as a pattern; and it keeps other names off Hyp::name. None where no clause has such
+/// a call in this shape: one such field used, the call with all the arguments the clauses bind, the
+/// fixed arguments and levels the clause's own. None also for a function that cover.rs's
+/// exact-clauses pass would rewrite.
+pub fn plan_infinitary(
+    em: &Emitter<'_>,
+    parent: &QName,
+    module_locals: &HashSet<String>,
+) -> Option<Plan> {
+    let pcs = clauses_of(em, parent)?;
+    if super::decl::not_printed_as_clauses(em, pcs) {
+        return None;
+    }
+
+    if pcs
+        .iter()
+        .any(|c| c.pats.iter().any(|p| matches!(p.value, Pattern::Proj(_))))
+    {
+        return None;
+    }
+    let k = root_split(em, pcs)?;
+    let arity = pcs
+        .iter()
+        .filter(|c| c.body.is_some())
+        .map(|c| c.pats.len())
+        .min()
+        .unwrap_or(0);
+    let psig = em.sig_unfolded(parent, arity)?;
+    let plocal = em
+        .names
+        .get(parent)
+        .map(|n| n.local.clone())
+        .unwrap_or_else(|| parent.text.to_string());
+    let keep = kept_positions(em, &parent.text, &psig, k).ok()?;
+    let index_pos: Vec<usize> = {
+        let b = psig.binders.get(k)?;
+        let Term::Def(dt, dargs) = &*b.ty else {
+            return None;
+        };
+        let Some(Defn::Data { pars, .. }) = em.entry(dt).map(|e| &e.defn) else {
+            return None;
+        };
+        dargs
+            .iter()
+            .skip(*pars)
+            .filter_map(|a| match &*a.value {
+                Term::Var(x, xs) if xs.is_empty() && *x < k => Some(k - 1 - x),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut clauses: HashMap<usize, ClausePlan> = HashMap::new();
+    for (ci, cl) in pcs.iter().enumerate() {
+        if cl.body.is_none() {
+            continue;
+        }
+        let Some(Pattern::Con(c, ps)) = cl.pats.get(k).map(|p| &p.value) else {
+            continue;
+        };
+        let (Some((owner_ty, npars)), Some(csig)) = (em.ctors.get(c), em.sig(c)) else {
+            continue;
+        };
+        let big_n = cl.tel.len();
+        // the pattern's infinitary recursive fields: (telescope position, own arguments)
+        let mut fields: Vec<(usize, usize)> = Vec::new();
+        for (i, a) in ps.iter().enumerate() {
+            if let Pattern::Var(y) = a.value
+                && let Some(b) = csig.binders.get(npars + i)
+            {
+                let mut t = &*b.ty;
+                let mut n = 0;
+                while let Term::Pi(_, _, body) = t {
+                    n += 1;
+                    t = body;
+                }
+                if n > 0 && matches!(t, Term::Def(d, _) if d == owner_ty) {
+                    fields.push((big_n - 1 - y, n));
+                }
+            }
+        }
+        if fields.is_empty() {
+            continue;
+        }
+        // every call of the parent in this clause: through one of those fields applied to all
+        // its arguments (then it is that field's hypothesis), or not through one at all
+        let mut used: Option<(usize, usize)> = None;
+        let mut ok = true;
+        walk_clause(em, cl, 0, &mut |x, args, d, _| {
+            if x != parent {
+                return;
+            }
+            let Some(Term::Var(v, us)) = args.get(k).map(|a| &*a.value) else {
+                return;
+            };
+            let Some(&(t, n)) = fields.iter().find(|(t, _)| d > *t && *v == d - 1 - *t) else {
+                return;
+            };
+            // (the equation form puts the index equalities after the arguments the clauses bind:
+            // a call short of those has no such spelling)
+            if us.len() != n || used.is_some_and(|u| u.0 != t) || args.len() < arity {
+                ok = false;
+                return;
+            }
+            // the universe levels and every argument the hypothesis fixes: the clause's own
+            for (j, b) in psig.binders.iter().enumerate() {
+                let fixed = match b.slot {
+                    Slot::Level => true,
+                    Slot::Dropped => false,
+                    _ => j != k && !keep.contains(&j) && !index_pos.contains(&j),
+                };
+                if !fixed {
+                    continue;
+                }
+                let own = match (cl.pats.get(j).map(|p| &p.value), args.get(j)) {
+                    (Some(Pattern::Var(y)), Some(a)) => is_pos(&a.value, big_n - 1 - y, d),
+                    (_, None) => true,
+                    _ => false,
+                };
+                if !own {
+                    ok = false;
+                }
+            }
+            used = Some((t, n));
+        });
+        if used.is_none() || !ok {
+            continue;
+        }
+        let h = match make_hyp(em, parent, &plocal, &psig, cl, k, arity, module_locals, &[]) {
+            Ok(h) => h,
+            // (no hypothesis can be written: the clause stays as Agda has it)
+            Err(_) => continue,
+        };
+        // (where antt makes the match without index equations it resolves the call itself)
+        if h.eq_indices.is_none() {
+            continue;
+        }
+        clauses.insert(ci, ClausePlan { hyps: vec![h] });
+    }
+    if clauses.is_empty() {
+        return None;
+    }
+    // function_clauses does not rewrite the first-match clauses of a function with a plan into
+    // exact ones (cover.rs): a function that needs that rewrite gets no plan. (Asked last: it builds
+    // the case tree, and almost no function comes this far.)
+    if em.exact_clauses(pcs).is_some() {
+        return None;
+    }
+    Some(Plan {
+        parent: parent.clone(),
+        clauses,
+    })
 }

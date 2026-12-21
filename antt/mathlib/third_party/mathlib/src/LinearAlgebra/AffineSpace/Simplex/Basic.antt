@@ -1,859 +1,830 @@
 -- Copyright (c) 2020 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joseph Myers
+-- Authors: Joseph Myers, Chu Zheng
 -- Modified by Anthropic, 2026-12-13
 --
--- # Simplex in affine space
+-- # Centroid of a simplex in affine space
 --
--- This file defines n-dimensional simplices in affine space.
+-- This file proves some basic properties of the centroid of a simplex in affine space. The
+-- definition of the centroid is based on `Finset.centroid` applied to the set of all vertices. For
+-- convenience, we write `Affine.Simplex.centroid` for it.
+--
+-- This file also defines `Affine.Simplex.face_opposite_centroid`, which is the centroid of the
+-- facet of the simplex obtained by removing one vertex.
+--
+-- We prove several relations among the `Affine.Simplex.centroid`, the
+-- `Affine.Simplex.face_opposite_centroid`, and the vertices of the simplex. In particular, we prove
+-- a version of Commandino's theorem in arbitrary dimensions: the centroid lies on each median,
+-- dividing it in a ratio of n : 1, where `n` is the dimension of the simplex.
 --
 -- ## Main definitions
 --
--- * `Affine.Simplex` is a bundled type with collection of `n + 1` points in affine space that are
---   affinely independent, where `n` is the dimension of the simplex.
+-- * `Affine.Simplex.centroid` is the centroid of a simplex, defined via `Finset.centroid` applied
+--   to the set of all its vertices.
 --
--- * `Affine.Triangle` is a simplex with three points, defined as a simplex with `n ≡ 2`.
+-- * `Affine.Simplex.face_opposite_centroid` is the centroid of the facet obtained by removing one
+--   vertex from the simplex.
 --
--- * `Affine.Simplex.face` is a simplex with a subset of the points of the original simplex.
+-- * `Affine.Simplex.median` is the line connecting a vertex to the corresponding
+--   `Affine.Simplex.face_opposite_centroid`.
+--
+-- * `Affine.Simplex.medial` is the simplex formed by all `Affine.Simplex.face_opposite_centroid`.
 --
 -- ## References
 --
--- * https://en.wikipedia.org/wiki/Simplex
+-- * https://en.wikipedia.org/wiki/Median_(geometry)
+-- * https://en.wikipedia.org/wiki/Commandino%27s_theorem
 
 from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
-from mathlib.Algebra.Group.Fin.Basic use Fin-add_comm_group
-use mathlib.Algebra.Module.Defs.Module
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-use mathlib.Algebra.Notation.Support.Function
-use mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Torsor.Defs use AddTorsor, AddTorsor-nonempty, vsub-vadd
-use mathlib.Algebra.Torsor.Defs.AddTorsor
-from mathlib.Base.Solve use connectives
+from mathlib.Algebra.Field.Basic use DivisionRing-is_domain
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vsub
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
+use mathlib.Algebra.GroupWithZero.Units.Basic.Units
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero_iff_right
+from mathlib.Algebra.Ring.GrindInstances use Ring-to_grind_ring
+from mathlib.Algebra.Torsor.Basic use vadd-vsub-vadd_comm
+from mathlib.Algebra.Torsor.Defs use
+    AddTorsor, eq-vadd_iff_vsub-eq, neg-vsub-eq-vsub_rev, vadd-vsub, vsub-eq-zero_iff_eq,
+    vsub-sub-vsub_cancel_right, vsub-vadd, vsub_self
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Subsingleton
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Fin.Basic use Fin-nontrivial
-from mathlib.Instances.Parts.Data use
-    add_actions, basics, cancel_orders, complete_lattices, equivs, fins, finsets, modules,
-    ordered_monoids, rings, sets
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-Ring-to_neg, Grind-Ring-to_semiring, Grind-Semiring-nat_cast, Grind-Semiring-of_nat
+use mathlib.Core.Prelude.Fin
+from mathlib.Instances.Parts.Ring use
+    add_actions, algebras, basics, complete_lattices, equivs, fields, fins, finsets, sets,
+    submodules
 from mathlib.LinearAlgebra.AffineSpace.AffineMap use AffineMap-fun_like, ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use AffineSubspace-to_add_torsor
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use
+    AffineSubspace-to_add_torsor, smul-vsub-vadd-mem-affine_span-pair,
+    smul-vsub_rev_vadd-mem-affine_span-pair, vadd_right_mem-affine_span-pair
 from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
-    AffineSubspace, AffineSubspace-coded, AffineSubspace-complete_lattice,
-    AffineSubspace-partial_order, AffineSubspace-set_like, AffineSubspace-set_like-coe,
-    AffineSubspace-set_like-sort, Subtype-nonempty, affine_span,
-    affine_span-eq-top_iff_Nonempty_of_Subsingleton, affine_span-le, affine_span_mono,
-    mem-affine_span
-from mathlib.LinearAlgebra.AffineSpace.Combination use
-    affine_combination-mem-affine_span, affine_combination-mem-affine_span-image,
-    affine_combination-mem-affine_span_of_Nonempty,
-    eq-affine_combination_of_mem-affine_span_of_Fintype
-from mathlib.LinearAlgebra.AffineSpace.Independent use
-    AffineIndependent, affine_independent_of_Subsingleton
+    AffineSubspace, AffineSubspace-coded, AffineSubspace-partial_order, AffineSubspace-set_like,
+    AffineSubspace-set_like-sort, Subtype-nonempty, affine_span, affine_span-pair-le_of_right_mem,
+    affine_span_mono, direction-affine_span, left_mem-affine_span-pair, mem-affine_span,
+    right_mem-affine_span-pair, vector_span
+from mathlib.LinearAlgebra.AffineSpace.Centroid use centroid-mem-affine_span_of_card-eq-add-one
+from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
 use mathlib.LinearAlgebra.AffineSpace.Independent.AffineIndependent
-use mathlib.Order.Disjoint.Disjoint
-use mathlib.Order.RelIso.Basic.RelEmbedding
+use mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoid-to_add_monoid, AddLeftCancelMonoid-to_is_left_cancel_add,
-    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, Fin-has_add, Fin-has_one_of_of_nat,
-    Fin-subsingleton_one, IsOrderedAddMonoid, LinearMap-fun_like, Module, Nat-decidable_forall_fin,
-    Nat-has_add, Nat-has_lt, Nat-has_sub, Nat-ne_zero_succ, NegZeroClass-to_zero,
-    Pi-Function-has_module, Pi-add_comm_group, Pi-has_one, Ring, Ring-to_add_comm_group,
-    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, Submodule-add_comm_group,
-    Submodule-has_module, Submodule-set_like-sort, ZeroLeOneClass, add-eq_left, add-eq_right,
-    is_right_cancel_add_of_add_right_reflect_le, one-ne-zero, one-smul, zero-le-one, zero-le-oneᵖ,
-    ∑◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddGroup-to_subtraction_monoid,
+    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, CharZero, DivInvMonoid-to_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionRing, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_division_semiring, DivisionRing-to_nontrivial, DivisionRing-to_ring,
+    Int-has_nat_cast, InvOneClass-to_inv, InvolutiveNeg-to_neg, IsUnit, Module,
+    Monoid-to_mul_one_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulOne-to_mul, MulOne-to_one, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-has_add,
+    Nat-has_le, Nat-has_lt, Nat-has_sub, Nat-monoid, Nat-ne_zero_succ, Nat-semiring,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-Function-has_module, Pi-add_comm_group, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
+    SMulZeroClass-to_smul, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule-add_comm_group,
+    SubtractionCommMonoid-to_add_comm_monoid, add-mul, add-smul, add-sub_cancel_left, add-zero,
+    add_comm, inv-eq-one-div, inv-eq-zero, inv-mul_cancel₀, inv-ne-zero, inv-neg, mul-inv_cancel₀,
+    mul-one, mul-sub, mul_assoc, neg-eq-zero, neg-smul, neg-smul-neg, nsmul-eq-mul, one-div,
+    one-div-mul_cancel, one-mul, one-ne-zero, one-smul, smul-add, smul-neg, smul-smul, smul-sub,
+    smul-zero, sub-eq-add-neg, sub-eq_iff_eq-add, sub-smul, sub-sub-sub_cancel_left, zero-sub, ℕ↑,
+    ∑∈, ∑◌, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    #', Coded, El, Fin, Nonempty, ap, by_em, codes, dec, decode, eq_self, fun_ext, fun_ext⁻, in_all,
-    in_all₃, in_and, in_eq, in_ex, in_refl, law, le_of_eq_of_le, logic, nonempty_elim, obtain,
-    or_elim, or_inl, or_inr, out_eq, out_ex, out_false, propext, refl, subst, subst⁻¹, suppose_not,
-    sym, via, ℕ, ↔-false, ↔_encodes, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ∅, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    #', Coded, Fin, Nonempty, Subtype, ap, ap₂, congr_arg, eq-false, fun_ext, fun_ext⁻, in_and,
+    in_eq, in_not, insert, logicᵖ, no_confusion_of_nat, nonempty_elim, obtain, out_eq, out_false,
+    out_not, refl, subst, suc, suppose_not, sym, via, zero, ℕ, ↔-false, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌,
+    ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, ChainCompletePartialOrder-to_partial_order, Disjoint, Finset,
-    Inhabited, Injective, LinearOrder, Nat-at_least_two_hadd, Nontrivial, OrderTop-to_top,
-    PartialOrder, SemilatticeInf-to_partial_order, Set, Set-Elem-nonempty, Subsingleton, and_self,
-    default, eq-or-ne, ge_of_eq, iff_false, iff_of_false, implies_true, is_preorder,
-    lawful_order_lt', le_of_lt, le_rfl, le_trans, lt_of_le_of_ne, lt_self_iff_false,
-    nonempty_of_inhabited, not-andᵖ, not_existsᵖ, of_decide-eq-true, sdiff-eq_left, set_of, ⊤, ⋃◌,
-    ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊂◌, ◌⊆◌, ♯◌, ｛◌｝ˢ, ｛◌｝ᶠ
+    ChainCompletePartialOrder-to_partial_order, Finset, Injective, Set, Set-Elem-nonempty,
+    le_antisymm, nonempty_of_inhabited, ◌''◌, ◌ᶜ, ◌∘◌, ◌⊂◌, ◌⊆◌, ♯◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ,
+    ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ, ｛◌｝ᶠ
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Contrapose.Contrapose
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
 from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod AffineMap where
-  pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineMap use restrict-injective
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use comp, id
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Restrict.AffineMap use restrict
+
+pub mod Affine where
+  pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Simplex
+
+  pub mod Simplex where
+    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use
+        ext, map-points, range-face_opposite-points, range-face_opposite-reindex
+    unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use
+        face, face_opposite, map, reindex, restrict
+
 mod AffineSubspace where
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      map, map-span, map_mono, mem-map, mem-map_of_mem, subtype-Injective
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use mem-top
+      inclusion, map, map-span
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
+      eq_iff_direction-eq_of_mem
   unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      inclusion, subtype
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
-      direction
+      subtype
+
 mod Equiv where
-  pub from mathlib.Logic.Embedding.Basic.Equiv use coe-to_embedding, to_embedding
-  pub from mathlib.Logic.Equiv.Defs.Equiv use self_trans_symm, symm, symm_comp_self, symm_trans_self
-  pub from mathlib.Logic.Equiv.Set.Equiv use image-compl, range-eq-univ
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-pub mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast, rev
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use subsingleton_one
-  pub from mathlib.Core.Prelude.Fin use coded
-  pub from mathlib.Data.Fin.Basic.Fin use ne_zero_hadd_nat'
-  unfoldable pub from mathlib.Data.Fin.SuccPred.Fin use succ_above
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm, symm_comp_self
+
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-comp-equiv, sum-erase-add, sum-singleton, sum-subset
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      single-le-sum, single-lt-sum, sum-eq-zero_iff_of_nonneg
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use
-      coe-compl, compl-eq-univ_iff, map-univ-equiv, mem-compl, univ-Unique
-  pub from mathlib.Data.Finset.Card.Finset use card-map, card-singleton, exists_mem-ne
-  pub from mathlib.Data.Finset.Defs.Finset use ext, mem-coe
-  pub from mathlib.Data.Finset.Erase.Finset use mem-erase
-  pub from mathlib.Data.Finset.Image.Finset use coe-map, map
-  pub from mathlib.Data.Finset.Insert.Finset use coe-singleton, mem-singleton, singleton-ne-empty
-  pub from mathlib.Data.Finset.Sort.Finset use
-      map-order_emb_of_fin-univ, order_emb_of_fin, order_emb_of_fin-compl-singleton_apply,
-      order_emb_of_fin-mem, order_emb_of_fin-singleton, range-order_emb_of_fin
-  pub from mathlib.Data.Fintype.Card.Finset use card-compl
-  pub from mathlib.Data.Fintype.Defs.Finset use eq-univ_iff_forall, mem-univ, subset-univ, univ
+      sum-compl-add-sum, sum-const, sum-singleton, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
+  pub from mathlib.Data.Finset.Card.Finset use card-singleton
+  pub from mathlib.Data.Finset.Defs.Finset use coe_inj, ext
+  pub from mathlib.Data.Finset.Image.Finset use coe-map
+  pub from mathlib.Data.Finset.Sort.Finset use order_emb_of_fin, range-order_emb_of_fin
+  pub from mathlib.Data.Fintype.Card.Finset use card-Fin, card-compl, card-univ
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, mem-univ, univ
+  pub from mathlib.Data.Fintype.EquivFin.Finset use univ-map-Embedding
+  pub from mathlib.LinearAlgebra.AffineSpace.Centroid.Finset use
+      centroid-eq-affine_combination-Fintype, centroid-eq_of_InjOn_of_image-eq, centroid-map,
+      centroid-vsub-const, centroid_def, centroid_weights-eq-const,
+      sum-centroid_weights-eq-one_of_Nonempty, sum-centroid_weights-eq-one_of_card-ne-zero,
+      sum-centroid_weights_indicator-eq-one_of_card-eq-add-one
   pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use
-      affine_combination-indicator-subset, affine_combination-map, affine_combination-pi_single,
+      affine_combination, affine_combination-eq-linear_combination,
+      affine_combination-eq-weighted_vsub_of_point-vadd_of_sum-eq-one, affine_combination-map,
       map-affine_combination, weighted_vsub_of_point_apply
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use affine_combination
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Centroid.Finset use
+      centroid, centroid_weights, centroid_weights_indicator
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
+
 mod Fintype where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Fintype use sum_of_Injective
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Fintype use sum-pi-single'
   pub from mathlib.Data.Fintype.Card.Fintype use card-Fin
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use card-eq
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+
+mod Function where
+  pub from mathlib.Logic.Function.Basic.Function use update, update_of_ne, update_self
+  unfoldable pub from mathlib.Core.Prelude.Function use const
 
 mod Grind where
-  pub mod Order where
-    pub from mathlib.Core.Grind.Order.Grind.Order use lt-eq-false_of_le
-
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, id, «unfold»
-  pub from mathlib.Data.Set.Image.Injective use image-Injective
-  pub from mathlib.Logic.Function.Basic.Injective use extend_apply
+  pub mod Ring where
+    pub from mathlib.Core.Grind.Ring.Basic.Grind.Ring use neg-eq-mul-neg-one
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use sub-add_cancel, sub-one-add-one
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use decidable_forall_fin
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_add, has_of_nat
+  pub from mathlib.Algebra.Arithmetic.Nat use sub-add_cancel
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff, add_right_cancel_iff
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-lt-succ
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast_inj, cast_injᵖ
+  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatPrelude use ctor_idx
   unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero
   pub from mathlib.Core.Data.NeZero.NeZero use ne
   pub from mathlib.Data.Nat.Cast.NeZero.NeZero use one-le
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
 
 mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use mem-smul-Set, mem-vsub
   pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator-eq_self, indicator_of_mem, indicator_of_not_mem
+      indicator-univ, indicator_of_mem, indicator_of_not_mem
   pub from mathlib.Data.Set.Basic.Set use
-      mem-union, mem_of_mem_of_subset, ssubset_iff_exists, ssubset_iff_of_subset, subset-univ,
-      subset_def, union-subset
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+      exists_of_ssubset, ssubset_def, subset-univ, univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
   pub from mathlib.Data.Set.Image.Set use
-      image-Nonempty, image-comp, image-preimage-eq_of_subset, image-singleton, image-subset-range,
-      image-subset_iff, image-univ, image_congr, preimage-range, range-comp, range-eq-singleton_iff
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion, inclusion-Injective
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image, mem-of_pred-eq, mem-range_self
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use union-sdiff_left
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc, mem-Iccᵖ, mem-Ioo, mem-Iooᵖ
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo
+      image-insert-eq, image-singleton, image-subset_iff, image-univ, preimage-range
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-ne-empty
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-univ_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton
 
   pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-    pub from mathlib.Data.Set.Lattice.Disjoint.Set.Disjoint use i_union_left
+    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_left
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Nonempty use compl_of_Nontrivial
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use Disjoint-def
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use span-smul-eq_of_IsUnit
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span-singleton_self, span
 
 mod Subtype where
-  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.Subtype use nonempty
 
 pub mod Affine where
-  -- An `Simplex k V P n` is a collection of `n + 1` affinely independent points.
-  pub record Simplex {ℓ κ μ} (k : Type ℓ) ⦃ck : Coded k⦄ (V : Type κ) ⦃cV : Coded V⦄ (P : Type μ)
-      ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-      (n : ℕ) : Type μ where
-    pub points : Fin (n + 1) → P
-    pub independent' : AffineIndependent k V points
-
   pub mod Simplex where
     mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        ⦃atVP : AddTorsor V P⦄ {n : ℕ} where
-      instance pub coded : Coded (Simplex k V P n)
-      coded = hlevel (codes, Fin.coded)
-
-      pub independent : (s : Simplex k V P n) → AffineIndependent k V s.points
-      independent s = s.independent'
-
-  from Simplex use coded as Simplex-coded
-
-  -- An `Triangle k V P` is a collection of three affinely independent points.
-  abbrev pub Triangle {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (V : Type κ) ⦃cV : Coded V⦄ (P : Type μ) ⦃cP : Coded P⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-      → Type μ
-  Triangle k V P = Simplex k V P 2
-
-  pub mod Triangle where
-    abbrev pub coded {ℓ κ μ} :
-        {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-        → Coded (Triangle k V P)
-    coded = Simplex.coded
-
-  pub mod Simplex where
-    pub mk_of_point-Subsingleton-Fin : Subsingleton (Fin (1 + 0))
-    mk_of_point-Subsingleton-Fin = Fin.subsingleton_one
-
-    mod _ {ℓ κ μ} (k : Type ℓ) ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        ⦃atVP : AddTorsor V P⦄ (p : P) where
-      -- Construct a 0-simplex from a point.
-      unfoldable pub mk_of_point : Simplex k V P 0
-      mk_of_point = record {
-        points = λ _. p;
-        independent' =
-            affine_independent_of_Subsingleton k ⦃ssι = mk_of_point-Subsingleton-Fin⦄ λ _. p;
-      }
-
-      -- The point in a simplex constructed with `mk_of_point`.
-      pub mk_of_point-points : (i : Fin 1) → mk_of_point.points i ≡ p
-      unfolding mk_of_point
-      mk_of_point-points i = refl
-
-    instance abbrev pub inhabited {ℓ κ μ} :
-        (k : Type ℓ) ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-        ⦃inhP : Inhabited P⦄
-        → Inhabited (Simplex k V P 0)
-    inhabited k = record { default = mk_of_point k default }
-
-    instance pub nonempty {ℓ κ μ} :
-        (k : Type ℓ) ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-        → Nonempty (Simplex k V P 0)
-    nonempty k {V} = Nonempty.intro (mk_of_point k (Nonempty.some (AddTorsor-nonempty {G = V})))
-
-    -- The set of points in a simplex constructed with `mk_of_point`.
-    pub range-mk_of_point-points {ℓ κ μ} :
-        (k : Type ℓ) ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ (p : P)
-        → Set.range (mk_of_point k {V = V} p).points ≡ ｛ p ｝ˢ
-    unfolding mk_of_point
-    range-mk_of_point-points k p = Set.range-eq-singleton_iff.1 λ _. refl
-
-    pub face_opposite-card-compl :
-        {n : ℕ} ⦃nzn : NeZero n⦄ (i : Fin (n + 1)) → ♯ (｛ i ｝ᶠ ᶜ) ≐ n - 1 + 1
-    unfolding Nat.sub
-    face_opposite-card-compl i = in_eq (
-        simp (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
-          Nat.sub-add_cancel NeZero.one-le))
-
-    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+        ⦃cP : Coded P⦄ ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
         ⦃atVP : AddTorsor V P⦄ where
-      -- Two simplices are equal if they have the same points.
-      pub ext :
-          {n : ℕ} {s1 s2 : Simplex k V P n} (h : (i : Fin (n + 1)) → s1.points i ≡ s2.points i)
-          → s1 ≡ s2
-      ext {n} {s1} {s2} h = g s2.points (fun_ext h) s2.independent'
+      -- The centroid of a simplex is the `Finset.centroid` of the set of all its vertices.
+      abbrev pub centroid : {n : ℕ} (t : Simplex k V P n) → P
+      centroid t = Finset.centroid k V Finset.univ t.points
+
+      pub univ-centroid-eq :
+          {n : ℕ} (s : Simplex k V P n) → Finset.centroid k V Finset.univ s.points ≡ centroid s
+      univ-centroid-eq s = refl
+
+      -- The centroid lies in the affine span of the simplex's vertices.
+      pub centroid-mem-affine_span : ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n)
+          → centroid s ∈ affine_span k {V = V} (Set.range s.points)
+      centroid-mem-affine_span {n} s =
+          centroid-mem-affine_span_of_card-eq-add-one k s.points (Finset.card-Fin (n + 1))
+
+      -- The centroid is equal to the affine combination of the points with
+      -- `Finset.centroid_weights`.
+      pub centroid-eq-affine_combination : {n : ℕ} (s : Simplex k V P n)
+          → centroid s
+            ≡ ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ
+                (Finset.centroid_weights k Finset.univ)
+      unfolding Finset.centroid
+      centroid-eq-affine_combination s = refl
+
+      -- The centroid of a simplex does not lie in the affine span of any proper subset of its
+      -- vertices.
+      pub centroid-not_mem-affine_span_of_ne-univ :
+          ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) {t : Set (Fin (n + 1))}
+          (ht : t ≢ Set.univ)
+          → centroid s ∉ affine_span k {V = V} (s.points '' t)
+      unfolding Finset.centroid_weights Fintype.card Function.const
+      centroid-not_mem-affine_span_of_ne-univ {n} s {t} ht h =
+          let hs : t ⊂ Set.univ =
+            rw Set.ssubset_def
+              (in_and (Set.subset-univ t) (in_not λ u'. ht (Set.univ-subset_iff.0 u'))) in
+          obtain (Set.exists_of_ssubset hs) λ i hi.
+            let h1 =
+              AffineIndependent.eq-zero_of_affine_combination-mem-affine_span s.independent'
+                (Finset.sum-centroid_weights-eq-one_of_Nonempty k _
+                  (Finset.Nonempty.fold (∣ (i, Finset.mem-univ i) ∣₁)))
+                (rw centroid-eq-affine_combination at h) (Finset.mem-univ i) hi.1 in
+            let e : ℕ↑ {R = k} (n + 1) ≡ ℕ↑ 0 =
+              rw (Nat.cast-zero, ← Fintype.card-Fin (n + 1)) (inv-eq-zero.0 h1) in
+            cc (Nat.cast_inj.0 e)
+
+      -- The vector from any point to the centroid is the average of vectors to the simplex
+      -- vertices.
+      pub centroid-vsub-eq : ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) (p : P)
+          → centroid s -ᵥ⟨ V ⟩ p ≡ (ℕ↑ {R = k} n + 𝟙) ⁻¹ • ∑ λ (x : Fin (n + 1)). s.points x -ᵥ p
+      unfolding Finset.centroid_weights Fintype.card Function.const
+      centroid-vsub-eq {n} s p =
+          rw (Finset.centroid-vsub-const k Finset.univ Finset.univ-Nonempty, Finset.centroid_def _,
+              Finset.affine_combination-eq-linear_combination _ _ _
+                (Finset.sum-centroid_weights-eq-one_of_Nonempty k Finset.univ Finset.univ-Nonempty))
+            (simp (Fintype.card-Fin, Nat.cast-add n 1, the Nat.cast-one,
+              Finset.smul-sum {M = k} {N = V} {γ = Fin (n + 1)}))
+
+      pub centroid-eq-smul-sum-vsub-vadd :
+          ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) (i : Fin (n + 1))
+          → centroid s
+            ≡ (ℕ↑ {R = k} n + 𝟙) ⁻¹ • ∑ (λ (x : Fin (n + 1)). s.points x -ᵥ⟨ V ⟩ s.points i)
+              +ᵥ s.points i
+      centroid-eq-smul-sum-vsub-vadd s i = rw (← centroid-vsub-eq s (s.points i), vsub-vadd)
+
+      pub smul-centroid-vsub_point_eq-sum-vsub :
+          ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) (i : Fin (n + 1))
+          → (ℕ↑ {R = k} n + 𝟙) • (centroid s -ᵥ⟨ V ⟩ s.points i)
+            ≡ ∑ λ (x : Fin (n + 1)). s.points x -ᵥ s.points i
+      smul-centroid-vsub_point_eq-sum-vsub {n} s i =
+          rw (centroid-eq-smul-sum-vsub-vadd s i, vadd-vsub, smul-smul, mul-inv_cancel₀ ne,
+            one-smul k)
         where
-          g : (q : Fin (n + 1) → P) (e : s1.points ≡ q) (hq : AffineIndependent k V q)
-              → s1 ≡ record { points = q; independent' = hq }
-          g q e =
-              subst
-                (λ r.
-                  (hq : AffineIndependent k V r) → s1 ≡ record { points = r; independent' = hq })
-                e λ hq. refl
+          ne : ℕ↑ {R = k} n + 𝟙 ≢ 𝟘
+          ne e =
+              let e1 : ℕ↑ {R = k} n + ℕ↑ 1 ≡ 𝟘 = rw (Nat.cast-one {R = k}) e in
+              let e2 : n + 1 ≡ 0 = (Nat.cast_inj).0 (Nat.cast-add n 1 ∙ e1 ∙ sym Nat.cast-zero) in
+              omega
 
-      -- Two simplices are equal if and only if they have the same points.
-      pub ext_iff : {n : ℕ} {s1 s2 : Simplex k V P n}
-          → s1 ≡ s2 ↔ ((i : Fin (n + 1)) → s1.points i ≡ s2.points i)
-      ext_iff = (λ e i. ap (λ s. s.points i) e, ext)
-
-      -- A face of a simplex is a simplex with the given subset of
-      -- points.
-      unfoldable pub face :
-          {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-          → Simplex k V P m
-      face s {fs} h = record {
-        points = s.points ∘ ⟦ Finset.order_emb_of_fin fs h ⟧;
-        independent' =
-            unfold DFunLike.coe in
-            AffineIndependent.comp-Embedding (Finset.order_emb_of_fin fs h).to_embedding
-              s.independent';
-      }
-
-      -- The points of a face of a simplex are given by `Finset.order_emb_of_fin`.
-      pub face-points :
-          {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-          (i : Fin (m + 1))
-          → (face s h).points i ≡ s.points (⟦ Finset.order_emb_of_fin fs h ⟧ i)
-      unfolding face
-      face-points s h i = refl
-
-      -- The points of a face of a simplex are given by `Finset.order_emb_of_fin`.
-      pub face-points' :
-          {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-          → (face s h).points ≡ s.points ∘ ⟦ Finset.order_emb_of_fin fs h ⟧
-      unfolding face
-      face-points' s h = refl
-
-      -- A single-point face equals the 0-simplex constructed with
-      -- `mk_of_point`.
-      pub face-eq-mk_of_point : {n : ℕ} (s : Simplex k V P n) (i : Fin (n + 1))
-          → face s (in_eq (Finset.card-singleton i)) ≡ mk_of_point k (s.points i)
-      unfolding face mk_of_point
-      face-eq-mk_of_point s i = ext λ j. ap s.points (Finset.order_emb_of_fin-singleton i j)
-
-      -- The set of points of a face.
-      pub range-face-points :
-          {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-          → Set.range (face s h).points ≡ s.points '' ⟦ fs ⟧
-      unfolding face
-      range-face-points s {fs} h =
-          Set.range-comp s.points ⟦ Finset.order_emb_of_fin fs h ⟧
-          ∙ ap (λ t. s.points '' t) (Finset.range-order_emb_of_fin fs h)
-
-      pub affine_span-face-le :
-          {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-          → affine_span k {V = V} (Set.range (face s h).points) ≤ affine_span k (Set.range s.points)
-      affine_span-face-le s {fs} h = affine_span_mono k (
-          subst (λ t. t ⊆ Set.range s.points) (sym (range-face-points s h))
-            (Set.image-subset-range s.points ⟦ fs ⟧))
-
-      pub points-mem-affine_span-face :
-          ⦃ntk : Nontrivial k⦄ {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ}
-          (h : ♯ fs ≐ m + 1) {i : Fin (n + 1)}
-          → s.points i ∈ affine_span k {V = V} (Set.range (face s h).points) ↔ i ∈ fs
-      points-mem-affine_span-face s {fs} h {i} =
-          subst (λ t. s.points i ∈ affine_span k {V = V} t ↔ i ∈ fs) (sym (range-face-points s h))
-            (Iff.trans (AffineIndependent.mem-affine_span_iff s.independent' i ⟦ fs ⟧)
-              Finset.mem-coe)
-
-      -- The face of a simplex with all but one point.
-      unfoldable pub face_opposite :
-          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1)) → Simplex k V P (n - 1)
-      face_opposite s i = face s (face_opposite-card-compl i)
-
-      pub range-face_opposite-points :
-          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
-          → Set.range (face_opposite s i).points ≡ s.points '' ｛ i ｝ˢ ᶜ
-      unfolding face_opposite Nat.sub
-      range-face_opposite-points {n} s i =
-          range-face-points s (in_eq e) ∙ rw (Finset.coe-compl, Finset.coe-singleton)
+      -- The sum of vectors from the centroid to each vertex is zero.
+      pub centroid_weighted_vsub-eq-zero : ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n)
+          → ∑ (λ (i : Fin (n + 1)). s.points i -ᵥ⟨ V ⟩ centroid s) ≡ 𝟘
+      centroid_weighted_vsub-eq-zero {n} s =
+          (smul-eq-zero_iff_right (inv-ne-zero ne)).0
+            (sym (rw (vsub_self {G = V} {P = P}) at (centroid-vsub-eq s (centroid s))))
         where
-          e : ♯ (｛ i ｝ᶠ ᶜ) ≡ n - 1 + 1
-          e =
-              rw (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
-                  Nat.sub-add_cancel NeZero.one-le)
-                refl
+          ne : ℕ↑ {R = k} n + 𝟙 ≢ 𝟘
+          ne e =
+              let e1 : ℕ↑ {R = k} n + ℕ↑ 1 ≡ 𝟘 = rw (Nat.cast-one {R = k}) e in
+              let e2 : n + 1 ≡ 0 = (Nat.cast_inj).0 (Nat.cast-add n 1 ∙ e1 ∙ sym Nat.cast-zero) in
+              omega
 
-      pub affine_span-face_opposite-le :
-          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
-          → affine_span k {V = V} (Set.range (face_opposite s i).points)
-            ≤ affine_span k (Set.range s.points)
-      unfolding face_opposite Nat.sub
-      affine_span-face_opposite-le {n} s i = affine_span-face-le s (in_eq e)
+      -- A point is centroid if and only if the sum of vectors from the point to all vertices is
+      -- zero.
+      pub eq-centroid_iff_sum-vsub-eq-zero :
+          ⦃czk : CharZero k⦄ {n : ℕ} {s : Simplex k V P n} {p : P}
+          → p ≡ centroid s ↔ ∑ (λ (i : Fin (n + 1)). s.points i -ᵥ⟨ V ⟩ p) ≡ 𝟘
+      unfolding Fintype.card
+      eq-centroid_iff_sum-vsub-eq-zero {n} {s} {p} = (λ h. rw h (centroid_weighted_vsub-eq-zero s),
+          λ h.
+            let c = ◌-ᵥ◌ p (centroid s) in
+            let e1 : ∑ (λ (i : Fin (n + 1)). s.points i -ᵥ centroid s - c)
+                ≡ ∑ (λ (i : Fin (n + 1)). s.points i -ᵥ p) =
+              Finset.sum_congr refl λ _ _. rw (vsub-sub-vsub_cancel_right {G = V} {P = P}) in
+            let h1 = e1 ∙ h in
+            vsub-eq-zero_iff_eq.0 (
+              (smul-eq-zero_iff_right ne).0 (
+                Nat.cast-smul-eq-nsmul k (n + 1) c
+                ∙ neg-eq-zero.0 (
+                    rw
+                      (Finset.sum-sub_distrib {G = V} {s = Finset.univ}
+                          (λ (i : Fin (n + 1)). s.points i -ᵥ centroid s) λ _. c,
+                        centroid_weighted_vsub-eq-zero s,
+                        Finset.sum-const {ι = Fin (n + 1)} {s = Finset.univ} c,
+                        Fintype.card-Fin (n + 1), zero-sub {G = V})
+                      at h1))))
         where
-          e : ♯ (｛ i ｝ᶠ ᶜ) ≡ n - 1 + 1
-          e =
-              rw (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
-                  Nat.sub-add_cancel NeZero.one-le)
-                refl
+          ne : ℕ↑ {R = k} (n + 1) ≢ 𝟘
+          ne e = let e2 : n + 1 ≡ 0 = (Nat.cast_inj).0 (e ∙ sym Nat.cast-zero) in omega
 
-      pub points-mem-affine_span-face_opposite :
-          ⦃ntk : Nontrivial k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) {i j : Fin (n + 1)}
-          → s.points j ∈ affine_span k {V = V} (Set.range (face_opposite s i).points) ↔ j ≢ i
-      unfolding face_opposite Nat.sub
-      points-mem-affine_span-face_opposite {n} s {i} =
-          Iff.trans (points-mem-affine_span-face s (in_eq hc))
-            (Iff.trans Finset.mem-compl (Iff.not Finset.mem-singleton))
-        where
-          hc : ♯ (｛ i ｝ᶠ ᶜ) ≡ n - 1 + 1
-          hc = rw (Finset.card-compl _, Fintype.card-Fin _, Finset.card-singleton i,
-              Nat.sub-add_cancel NeZero.one-le)
+      -- The centroid of a face of a simplex as the centroid of a subset of
+      -- the points.
+      pub face-centroid-eq-centroid :
+          {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
+          → Finset.centroid k V Finset.univ (face s h).points ≡ Finset.centroid k V fs s.points
+      unfolding face DFunLike.coe
+      face-centroid-eq-centroid s {fs} h =
+          sym
+            (Finset.centroid-map k Finset.univ (Finset.order_emb_of_fin fs h).to_embedding s.points)
+          ∙ ap (λ z. Finset.centroid k V z s.points)
+              (Finset.coe_inj.0 (
+                rw (Finset.coe-map, Finset.coe-univ, Set.image-univ)
+                  (Finset.range-order_emb_of_fin fs h)))
 
-      pub points-not_mem-affine_span-face_opposite :
-          ⦃ntk : Nontrivial k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
-          → s.points i ∉ affine_span k {V = V} (Set.range (face_opposite s i).points)
-      points-not_mem-affine_span-face_opposite s i h =
-          (points-mem-affine_span-face_opposite s).0 h refl
-
-      pub face_opposite_point_eq_point_succ_above :
-          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1)) (j : Fin (n - 1 + 1))
-          → (face_opposite s i).points j
-            ≡ s.points (Fin.succ_above i (Fin.cast (in_eq (Nat.sub-one-add-one (NeZero.ne n))) j))
-      unfolding face face_opposite Nat.sub
-      face_opposite_point_eq_point_succ_above {n} s i j =
-          ap s.points (Finset.order_emb_of_fin-compl-singleton_apply (in_eq hc) j)
-        where
-          hc : ♯ (｛ i ｝ᶠ ᶜ) ≡ n - 1 + 1
-          hc = rw (Finset.card-compl _, Fintype.card-Fin _, Finset.card-singleton i,
-              Nat.sub-add_cancel NeZero.one-le)
-
-  from Simplex use inhabited as Simplex-inhabited, nonempty as Simplex-nonempty
-
-pub from Affine.Simplex use
-    coded as Affine-Simplex-coded, inhabited as Affine-Simplex-inhabited,
-    nonempty as Affine-Simplex-nonempty
-
-pub mod Fin where
-  unfoldable abbrev pub cast_h_add : (x : Fin 1) → Fin (1 - 1 + 1)
-  unfolding Nat.sub
-  cast_h_add x = x
-
-pub mod Affine where
-  pub mod Simplex where
-    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        ⦃atVP : AddTorsor V P⦄ (s : Simplex k V P 1) where
-      pub face_opposite_point_eq_point_rev : (i : Fin 2) (n : Fin 1)
-          → (face_opposite s i).points (Fin.cast_h_add n) ≡ s.points (Fin.rev i)
-      unfolding Fin.succ_above Nat.sub
-      face_opposite_point_eq_point_rev i n =
-          rw (face_opposite_point_eq_point_succ_above,
-              out_eq (
-                of_decide-eq-true
-                  ⦃dp = Nat.decidable_forall_fin λ a. ∀ᵖ λ b. Fin.rev a ≡ᵖ Fin.succ_above a b⦄ refl
-                ⬝ i
-                ⬝ n))
-            refl
-
-      pub face_opposite_point_eq_point_one :
-          (n : Fin 1) → (face_opposite s (#' 0)).points (Fin.cast_h_add n) ≡ s.points (#' 1)
-      unfolding Nat.sub
-      face_opposite_point_eq_point_one n = face_opposite_point_eq_point_rev _ n
-
-      pub face_opposite_point_eq_point_zero :
-          (n : Fin 1) → (face_opposite s (#' 1)).points (Fin.cast_h_add n) ≡ s.points (#' 0)
-      unfolding Nat.sub
-      face_opposite_point_eq_point_zero n = face_opposite_point_eq_point_rev _ n
-
-    -- Needed to make `affine_span k (s.points '' ｛ i ｝ˢ ᶜ)` nonempty.
-    instance pub nonempty_elem_compl_set_singleton {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ (i : α) → Nonempty (↥ (｛ i ｝ˢ ᶜ))
-    nonempty_elem_compl_set_singleton i =
-        search (Set.Nonempty.compl_of_Nontrivial, Set.Nonempty.to_subtype)
-
-    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        ⦃atVP : AddTorsor V P⦄ where
-      pub mem-affine_span-image_iff :
-          ⦃ntk : Nontrivial k⦄ {n : ℕ} (s : Simplex k V P n) {fs : Set (Fin (n + 1))}
-          {i : Fin (n + 1)}
-          → s.points i ∈ affine_span k {V = V} (s.points '' fs) ↔ i ∈ fs
-      mem-affine_span-image_iff s {fs} {i} =
-          AffineIndependent.mem-affine_span_iff s.independent' i fs
-
-      pub mem-affine_span-range : {n : ℕ} (s : Simplex k V P n) (i : Fin (n + 1))
-          → s.points i ∈ affine_span k {V = V} (Set.range s.points)
-      mem-affine_span-range s i = search (mem-affine_span, Set.mem-range_self)
-
-      pub affine_combination-mem-affine_span-face_opposite_iff :
-          {n : ℕ} ⦃nzn : NeZero n⦄ {s : Simplex k V P n} {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          {i : Fin (n + 1)}
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w
-              ∈ affine_span k {V = V} (Set.range (face_opposite s i).points)
-            ↔ w i ≡ 𝟘
-      affine_combination-mem-affine_span-face_opposite_iff {s} {w} hw {i} =
+      -- Over a characteristic-zero division ring, the centroids given by
+      -- two subsets of the points of a simplex are equal if and only if those
+      -- faces are given by the same subset of points.
+      pub centroid-eq_iff :
+          ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) {fs₁ fs₂ : Finset (Fin (n + 1))}
+          {m₁ m₂ : ℕ} (h₁ : ♯ fs₁ ≡ m₁ + 1) (h₂ : ♯ fs₂ ≡ m₂ + 1)
+          → Finset.centroid k V fs₁ s.points ≡ Finset.centroid k V fs₂ s.points ↔ fs₁ ≡ fs₂
+      unfolding Finset.centroid_weights Finset.centroid_weights_indicator Function.const
+      centroid-eq_iff {n} s {fs₁} {fs₂} {m₁} {m₂} h₁ h₂ =
           (λ h.
-              AffineIndependent.eq-zero_of_affine_combination-mem-affine_span s.independent' hw
-                (rw range-face_opposite-points at h) (Finset.mem-univ i)
-                (simp (Set.mem-compl_iff, Set.mem-singleton_iff, logic) tt),
-            λ h. rw range-face_opposite-points (
-              or_elim (Subsingleton.or-Nontrivial k)
-                (λ hk.
-                  let a : affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ) ≡ ⊤ =
-                    (affine_span-eq-top_iff_Nonempty_of_Subsingleton k
-                        ⦃ssP = (AddTorsor.Subsingleton-iff V P).0
-                          (Module.subsingleton k V ⦃ssR = hk⦄)⦄).1
-                      (Set.image-Nonempty.1 (Set.Nonempty.compl_of_Nontrivial i)) in
-                  rw a (
-                    AffineSubspace.mem-top k V
-                      (⟦ Finset.affine_combination k Finset.univ s.points ⟧ᵃ w)))
-                λ hk.
-                  affine_combination-mem-affine_span-image ⦃ntk = hk⦄ hw
-                    (λ l _ hl.
-                      let e : l ≡ i =
-                        suppose_not λ ne.
-                          hl ((Set.mem-compl_iff _ l).1 λ c. ne (Set.mem-singleton_iff.0 c)) in
-                      rw e h)
-                    s.points))
+              let w = Finset.centroid_weights_indicator k in
+              let A = Nat.cast-add {R = k} in
+              Finset.ext λ i.
+                let key : (n : ℕ) → ℕ↑ {R = k} n + 𝟙 ≢ 𝟘 = λ n h. via h (
+                  simp (← the (Nat.cast-one {R = k}), ← the (Nat.cast-zero {R = k}),
+                    ← Nat.cast-add {R = k} _, Nat.cast_injᵖ,
+                    eq-false {p = n + 1 ≡ᵖ 0} λ h. cc only (out_eq h))) in
+                let e =
+                  rw (h₁, h₂) at
+                    (fun_ext⁻
+                      (rw (Finset.coe-univ, Set.indicator-univ (w fs₁), Set.indicator-univ) at
+                        ((AffineIndependent.iff_indicator-eq_of_affine_combination-eq k s.points).0
+                          s.independent' Finset.univ Finset.univ (w fs₁) (w fs₂)
+                          (Finset.sum-centroid_weights_indicator-eq-one_of_card-eq-add-one k fs₁ h₁)
+                          (Finset.sum-centroid_weights_indicator-eq-one_of_card-eq-add-one k fs₂ h₂)
+                          (sym
+                              (Finset.centroid-eq-affine_combination-Fintype k {V = V} fs₁ s.points)
+                            ∙ h
+                            ∙ Finset.centroid-eq-affine_combination-Fintype k {V = V} fs₂
+                                s.points)))
+                      i) in
+                (λ hi. suppose_not λ hni.
+                    simp (A m₁ 1, A m₂ 1, the (Nat.cast-one {R = k}),
+                        Set.indicator_of_mem {s = ⟦ fs₁ ⟧} {a = i} (simp SetLike.mem-coe hi),
+                        Set.indicator_of_not_mem {s = ⟦ fs₂ ⟧} {a = i}
+                          (simp (SetLike.mem-coe, ↔-false hni, logicᵖ) λ x. x),
+                        inv-eq-zero, ↔-false (key m₁))
+                      at e,
+                  λ hi. suppose_not λ hni.
+                    simp (A m₂ 1, A m₁ 1, the (Nat.cast-one {R = k}),
+                        Set.indicator_of_mem {s = ⟦ fs₂ ⟧} {a = i} (simp SetLike.mem-coe hi),
+                        Set.indicator_of_not_mem {s = ⟦ fs₁ ⟧} {a = i}
+                          (simp (SetLike.mem-coe, ↔-false hni, logicᵖ) λ x. x),
+                        inv-eq-zero, ↔-false (key m₂))
+                      at (sym e)),
+            congr_arg λ z. Finset.centroid k V z s.points)
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V₂ : Type ℓ₃}
-        ⦃cV₂ : Coded V₂⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
-        ⦃gV : AddCommGroup V⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV : Module k V⦄ ⦃modkV₂ : Module k V₂⦄
-        ⦃atVP : AddTorsor V P⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {n : ℕ} (s : Simplex k V P n)
-        (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ) where
-      -- Push forward an affine simplex under an injective affine map.
-      unfoldable pub map : Simplex k V₂ P₂ n
-      map = record {
-        points = ⟦ f ⟧ᵃ ∘ s.points;
-        independent' = AffineIndependent.map' s.independent' f hf;
-      }
+      -- Over a characteristic-zero division ring, the centroids of two
+      -- faces of a simplex are equal if and only if those faces are given by
+      -- the same subset of points.
+      pub face-centroid-eq_iff :
+          ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) {fs₁ fs₂ : Finset (Fin (n + 1))}
+          {m₁ m₂ : ℕ} (h₁ : ♯ fs₁ ≐ m₁ + 1) (h₂ : ♯ fs₂ ≐ m₂ + 1)
+          → Finset.centroid k V Finset.univ (face s h₁).points
+              ≡ Finset.centroid k V Finset.univ (face s h₂).points
+            ↔ fs₁ ≡ fs₂
+      face-centroid-eq_iff s h₁ h₂ =
+          rw (face-centroid-eq-centroid s h₁, face-centroid-eq-centroid s h₂)
+            (centroid-eq_iff s (out_eq h₁) (out_eq h₂))
 
-      pub map-points : map.points ≡ ⟦ f ⟧ᵃ ∘ s.points
-      unfolding map
-      map-points = refl
+      -- Two simplices with the same points have the same centroid.
+      pub centroid-eq_of_range-eq :
+          {n : ℕ} {s₁ s₂ : Simplex k V P n} (h : Set.range s₁.points ≡ Set.range s₂.points)
+          → Finset.centroid k V Finset.univ s₁.points ≡ Finset.centroid k V Finset.univ s₂.points
+      centroid-eq_of_range-eq {s₁} {s₂} h =
+          Finset.centroid-eq_of_InjOn_of_image-eq k Finset.univ Finset.univ
+            (λ a _ b _. Injective.unfold (AffineIndependent.injective s₁.independent') a b)
+            (λ a _ b _. Injective.unfold (AffineIndependent.injective s₂.independent') a b)
+            (rw (Finset.coe-univ, Set.image-univ, Set.image-univ) h)
 
-    pub map-id {ℓ κ μ} :
-        {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ {n : ℕ}
-        (s : Simplex k V P n)
-        → map s (AffineMap.id k P) (unfold AffineMap.id DFunLike.coe in Injective.id) ≡ s
-    unfolding map AffineMap.id DFunLike.coe
-    map-id s = ext λ _. refl
+      -- Replacing a vertex of a simplex by its centroid preserves affine independence.
+      pub AffineIndependent-points-update-centroid :
+          ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) (i : Fin (n + 1))
+          → AffineIndependent k V (Function.update s.points i (centroid s))
+      unfolding Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌
+      AffineIndependent-points-update-centroid s i =
+          AffineIndependent.AffineIndependent-update_of_not_mem-affine_span s.independent' (
+            centroid-not_mem-affine_span_of_ne-univ s
+              λ e. Set.singleton-ne-empty i (Set.compl-univ_iff.0 e))
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V₂ : Type ℓ₃}
-        ⦃cV₂ : Coded V₂⦄ where
-      pub map-comp {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-          {V₃ : Type ℓ₄} ⦃cV₃ : Coded V₃⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ {P₂ : Type ℓ₆}
-          ⦃cP₂ : Coded P₂⦄ {P₃ : Type ℓ₇} ⦃cP₃ : Coded P₃⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄
-          ⦃gV₂ : AddCommGroup V₂⦄ ⦃gV₃ : AddCommGroup V₃⦄ ⦃modkV : Module k V⦄
-          ⦃modkV₂ : Module k V₂⦄ ⦃modkV₃ : Module k V₃⦄ ⦃atVP : AddTorsor V P⦄
-          ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ {n : ℕ} (s : Simplex k V P n)
-          (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ) (g : P₂ →ᵃ⟨ k ， V₂ ， V₃ ⟩ P₃)
-          (hg : Injective ⟦ g ⟧ᵃ)
-          → map s (AffineMap.comp g f) (unfold AffineMap.comp DFunLike.coe in Injective.comp hg hf)
-            ≡ map (map s f hf) g hg
-      unfolding map AffineMap.comp DFunLike.coe
-      map-comp s f hf g hg = refl
-
-      mod _ {ℓ₄ ℓ₅} {P : Type ℓ₄} ⦃cP : Coded P⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
-          ⦃gV : AddCommGroup V⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV : Module k V⦄ ⦃modkV₂ : Module k V₂⦄
-          ⦃atVP : AddTorsor V P⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ where
-        pub face-map :
-            {n : ℕ} (s : Simplex k V P n) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ)
-            {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-            → face (map s f hf) h ≡ map (face s h) f hf
-        unfolding face map
-        face-map s f hf h = refl
-
-        pub face_opposite-map :
-            {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂)
-            (hf : Injective ⟦ f ⟧ᵃ) (i : Fin (n + 1))
-            → face_opposite (map s f hf) i ≡ map (face_opposite s i) f hf
-        unfolding face face_opposite map
-        face_opposite-map s f hf i = refl
-
-        pub map-mk_of_point : (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ) (p : P)
-            → map (mk_of_point k p) f hf ≡ mk_of_point k (⟦ f ⟧ᵃ p)
-        unfolding map mk_of_point
-        map-mk_of_point f hf p = refl
-
-    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        ⦃atVP : AddTorsor V P⦄ where
-      -- Remap a simplex along an `Equiv` of index types.
-      unfoldable pub reindex :
-          {m n : ℕ} (s : Simplex k V P m) (e : Fin (m + 1) ≃ Fin (n + 1)) → Simplex k V P n
-      reindex s e = record {
-        points = s.points ∘ ⟦ Equiv.symm e ⟧;
-        independent' = ↔_mpr (AffineIndependent.equiv (Equiv.symm e)) s.independent';
-      }
-
-      pub reindex-points :
-          {m n : ℕ} (s : Simplex k V P m) (e : Fin (m + 1) ≃ Fin (n + 1)) (a : Fin (n + 1))
-          → (reindex s e).points a ≡ (s.points ∘ ⟦ Equiv.symm e ⟧) a
-      unfolding reindex
-      reindex-points s e a = refl
-
-      -- Reindexing by `Equiv.refl` yields the original simplex.
-      pub reindex_refl : {n : ℕ} (s : Simplex k V P n) → reindex s (Equiv.refl (Fin (n + 1))) ≡ s
-      unfolding reindex DFunLike.coe Equiv.refl
-      reindex_refl s = refl
-
-      -- Reindexing by the composition of two equivalences is the same as reindexing twice.
-      pub reindex_trans :
-          {n₁ n₂ n₃ : ℕ} (e₁₂ : Fin (n₁ + 1) ≃ Fin (n₂ + 1)) (e₂₃ : Fin (n₂ + 1) ≃ Fin (n₃ + 1))
-          (s : Simplex k V P n₁)
-          → reindex s (Equiv.trans e₁₂ e₂₃) ≡ reindex (reindex s e₁₂) e₂₃
-      unfolding reindex DFunLike.coe Equiv.trans
-      reindex_trans e₁₂ e₂₃ s = refl
-
-      -- Reindexing by an equivalence and its inverse yields the original simplex.
-      pub reindex-reindex_symm : {m n : ℕ} (s : Simplex k V P m) (e : Fin (m + 1) ≃ Fin (n + 1))
-          → reindex (reindex s e) (Equiv.symm e) ≡ s
-      reindex-reindex_symm s e =
-          rw (← reindex_trans e (Equiv.symm e) s, Equiv.self_trans_symm e, reindex_refl s)
-
-      -- Reindexing by the inverse of an equivalence and that equivalence yields the original
-      -- simplex.
-      pub reindex_symm_reindex : {m n : ℕ} (s : Simplex k V P m) (e : Fin (n + 1) ≃ Fin (m + 1))
-          → reindex (reindex s (Equiv.symm e)) e ≡ s
-      reindex_symm_reindex s e =
-          rw (← reindex_trans (Equiv.symm e) e s, Equiv.symm_trans_self e, reindex_refl s)
-
-      -- Reindexing a simplex produces one with the same set of points.
-      pub reindex-range-points : {m n : ℕ} (s : Simplex k V P m) (e : Fin (m + 1) ≃ Fin (n + 1))
-          → Set.range (reindex s e).points ≡ Set.range s.points
-      unfolding reindex
-      reindex-range-points s e = rw (Set.range-comp s.points ⟦ Equiv.symm e ⟧,
-          Equiv.range-eq-univ (Equiv.symm e), Set.image-univ)
-
-    pub reindex-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V₂ : Type ℓ₃} ⦃cV₂ : Coded V₂⦄
-        {P : Type ℓ₄} ⦃cP : Coded P⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
-        ⦃gV : AddCommGroup V⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV : Module k V⦄ ⦃modkV₂ : Module k V₂⦄
-        ⦃atVP : AddTorsor V P⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {m n : ℕ} (s : Simplex k V P m)
-        (e : Fin (m + 1) ≃ Fin (n + 1)) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ)
-        → reindex (map s f hf) e ≡ map (reindex s e) f hf
-    unfolding map reindex
-    reindex-map s e f hf = refl
-
-    mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ where
-      mod _ {μ} {P : Type μ} ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-          ⦃atVP : AddTorsor V P⦄ where
-        pub range-face-reindex :
-            {m n : ℕ} (s : Simplex k V P m) (e : Fin (m + 1) ≃ Fin (n + 1))
-            {fs : Finset (Fin (n + 1))} {n' : ℕ} (h : ♯ fs ≐ n' + 1)
-            → Set.range (face (reindex s e) h).points
-              ≡ Set.range
-                  (face s (
-                    coe 0 1
-                      (i. ♯ (Finset.map (Equiv.to_embedding (Equiv.symm e)) fs) ≐ out_eq h i)
-                      (in_eq (Finset.card-map (Equiv.to_embedding (Equiv.symm e)))))).points
-        unfolding DFunLike.coe
-        range-face-reindex s e {fs} h =
-            range-face-points (reindex s e) h
-            ∙ Set.image_congr (λ a _. reindex-points s e a)
-            ∙ Set.image-comp _ _ _
-            ∙ ap (s.points ''◌) (sym (Finset.coe-map (Equiv.to_embedding (Equiv.symm e)) fs))
-            ∙ sym (
-                range-face-points s
-                  (in_eq (Finset.card-map (Equiv.to_embedding (Equiv.symm e)) ∙ out_eq h)))
-
-        pub range-face_opposite-reindex :
-            {m n : ℕ} ⦃nzm : NeZero m⦄ ⦃nzn : NeZero n⦄ (s : Simplex k V P m)
-            (e : Fin (m + 1) ≃ Fin (n + 1)) (i : Fin (n + 1))
-            → Set.range (face_opposite (reindex s e) i).points
-              ≡ Set.range (face_opposite s (⟦ Equiv.symm e ⟧ i)).points
-        range-face_opposite-reindex s e i = rw (range-face_opposite-points (reindex s e),
-            range-face_opposite-points s, Set.image_congr λ a _. reindex-points s e a,
-            Set.image-comp s.points ⟦ Equiv.symm e ⟧ (｛ i ｝ˢ ᶜ), Equiv.image-compl,
-            Set.image-singleton)
-
-        pub restrict-nonempty_subspace :
-            {n : ℕ} (s : Simplex k V P n) (S : AffineSubspace k V P)
-            (hS : affine_span k (Set.range s.points) ≤ S)
-            → Nonempty (↥ S)
-        unfolding ◌≤ᵖ◌
-        restrict-nonempty_subspace s S hS =
-            Nonempty.intro (s.points 𝟘, hS ⬝ s.points 𝟘 ⬝ mem-affine_span k (Set.mem-range_self 𝟘))
-
-      mod _ {μ} {P : Type μ} ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-          ⦃atVP : AddTorsor V P⦄ {n : ℕ} where
-        mod _ (s : Simplex k V P n) where
-          pub restrict-independent :
-              (S : AffineSubspace k V P) (hS : affine_span k (Set.range s.points) ≤ S)
-              → let instance j = restrict-nonempty_subspace s S hS in
-                AffineIndependent k (↥ (AffineSubspace.direction S)) {P = ↥ S} λ (i : Fin (n + 1)).
-                  (s.points i,
-                    unfold ◌≤ᵖ◌ in hS ⬝ s.points i ⬝ mem-affine_span k (Set.mem-range_self i))
-          unfolding AffineSubspace.subtype DFunLike.coe Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-          restrict-independent S hS =
-              AffineIndependent.of_comp ⦃atVP = _⦄
-                (AffineSubspace.subtype S ⦃nePs = restrict-nonempty_subspace s S hS⦄) s.independent'
-
-          -- Restrict an affine simplex to an affine subspace that contains it.
-          unfoldable pub restrict :
-              (S : AffineSubspace k V P) (hS : affine_span k (Set.range s.points) ≤ S)
-              → let instance i = restrict-nonempty_subspace s S hS in
-                Simplex k (↥ (AffineSubspace.direction S)) (↥ S) n
-          restrict S hS = record {
-            points = λ i. (s.points i,
-                unfold ◌≤ᵖ◌ in hS ⬝ s.points i ⬝ mem-affine_span k (Set.mem-range_self i));
-            independent' = restrict-independent S hS;
-          }
-
-          pub restrict-points-coe :
-              (S : AffineSubspace k V P) (hS : affine_span k (Set.range s.points) ≤ S)
-              (i : Fin (n + 1))
-              → ((restrict S hS).points i).0 ≡ s.points i
-          unfolding restrict
-          restrict-points-coe S hS i = refl
-
-          pub restrict-map-inclusion-nonempty_target :
-              (S₁ S₂ : AffineSubspace k V P) (hS₁ : affine_span k (Set.range s.points) ≤ S₁)
-              (hS₂ : S₁ ≤ S₂)
-              → Nonempty (↥ S₂)
-          unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-          restrict-map-inclusion-nonempty_target S₁ S₂ hS₁ hS₂ =
-              let l = Subtype.nonempty k ⦃atVP = atVP⦄ {s = Set.range s.points} in
-              nonempty_elim
-                (nonempty_elim (Subtype.nonempty k {V = V} {s = Set.range s.points})
-                  λ (h : ↥ affine_span k {V = V} (Set.range s.points)). Nonempty.intro (
-                    ⟦ AffineSubspace.inclusion ⦃atV₁P₁ = atVP⦄
-                        {S₁ = affine_span k (Set.range s.points)} {S₂ = S₁} ⦃neP₁S₁ = l⦄ hS₁ ⟧ᵃ
-                      h))
-                λ (h : ↥ ⟦ S₁ ⟧). Nonempty.intro (Set.inclusion {s = ⟦ S₁ ⟧} {t = ⟦ S₂ ⟧} hS₂ h)
-
-          pub restrict-map-inclusion-Nonempty-source :
-              (S₁ : AffineSubspace k V P) (hS₁ : affine_span k (Set.range s.points) ≤ S₁)
-              → Nonempty (↥ S₁)
-          restrict-map-inclusion-Nonempty-source S₁ hS₁ =
-              let l = Subtype.nonempty k ⦃atVP = atVP⦄ {s = Set.range s.points} in
-              nonempty_elim (Subtype.nonempty k {V = V} {s = Set.range s.points})
-                λ (h : ↥ affine_span k {V = V} (Set.range s.points)). Nonempty.intro (
-                  ⟦ AffineSubspace.inclusion ⦃atV₁P₁ = atVP⦄
-                      {S₁ = affine_span k (Set.range s.points)} {S₂ = S₁} ⦃neP₁S₁ = l⦄ hS₁ ⟧ᵃ
-                    h)
-
-          -- Restricting to `S₁` then mapping to a larger `S₂` is the same as restricting to `S₂`.
-          pub restrict-map-inclusion :
-              (S₁ S₂ : AffineSubspace k V P) (hS₁ : affine_span k (Set.range s.points) ≤ S₁)
-              (hS₂ : S₁ ≤ S₂)
-              → let instance i = restrict-map-inclusion-nonempty_target S₁ S₂ hS₁ hS₂ in
-                let instance j = restrict-map-inclusion-Nonempty-source S₁ hS₁ in
-                map (restrict S₁ hS₁) (AffineSubspace.inclusion hS₂) (
-                  unfold AffineSubspace.inclusion DFunLike.coe Set.Subsetᵖ ◌≤ᵖ◌ in
-                  Set.inclusion-Injective hS₂)
-                ≡ restrict S₂ (le_trans hS₁ hS₂)
-          unfolding map restrict AffineSubspace.inclusion DFunLike.coe
-          restrict-map-inclusion S₁ S₂ hS₁ hS₂ = refl
-
-        mod _ (S : AffineSubspace k V P) ⦃nePS : Nonempty (↥ S)⦄
-            (s : Simplex k (↥ (AffineSubspace.direction S)) (↥ S) n) where
-          pub map-subtype-restrict-affine_span-le :
-              affine_span k (
-                Set.range
-                  (map s
-                    (AffineSubspace.subtype S)
-                    unfold AffineSubspace.subtype DFunLike.coe in Subtype.coe-Injective).points)
-              ≤ S
-          unfolding map AffineSubspace.subtype DFunLike.coe Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-          map-subtype-restrict-affine_span-le =
-              affine_span-le.1
-                (Set.Subset.fold λ _ a. obtain (out_ex a) λ y h. rw (← out_eq h) (s.points y).1)
-
-          pub map-subtype-restrict :
-              restrict
-                (map s
-                  (AffineSubspace.subtype S)
-                  unfold AffineSubspace.subtype DFunLike.coe in Subtype.coe-Injective)
-                S map-subtype-restrict-affine_span-le
-              ≡ s
-          unfolding map restrict AffineSubspace.direction AffineSubspace.subtype DFunLike.coe
-          map-subtype-restrict = refl
-
-    mod _ {ℓ₁ ℓ₂} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ where
-      pub restrict-map-restrict-Nonempty-source {ℓ₃ ℓ₄ ℓ₅} :
-          {P : Type ℓ₄} ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-          ⦃atVP : AddTorsor V P⦄ {n : ℕ} (s : Simplex k V P n) (S₁ : AffineSubspace k V P)
-          (hS₁ : affine_span k (Set.range s.points) ≤ S₁)
-          → Nonempty (↥ S₁)
-      restrict-map-restrict-Nonempty-source ⦃atVP⦄ s S₁ hS₁ =
-          let l = Subtype.nonempty k ⦃atVP = atVP⦄ {s = Set.range s.points} in
-          nonempty_elim (Subtype.nonempty k {V = V} {s = Set.range s.points})
-            λ (h : ↥ affine_span k {V = V} (Set.range s.points)). Nonempty.intro (
-              ⟦ AffineSubspace.inclusion ⦃atV₁P₁ = atVP⦄ {S₁ = affine_span k (Set.range s.points)}
-                  {S₂ = S₁} ⦃neP₁S₁ = l⦄ hS₁ ⟧ᵃ
-                h)
-
-      mod _ {ℓ₃ ℓ₄ ℓ₅} {V₂ : Type ℓ₃} ⦃cV₂ : Coded V₂⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P₂ : Type ℓ₅}
-          ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃gV₂ : AddCommGroup V₂⦄
-          ⦃modkV : Module k V⦄ ⦃modkV₂ : Module k V₂⦄ ⦃atVP : AddTorsor V P⦄
-          ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {n : ℕ} where
-        pub restrict-map-restrict-nonempty :
-            {s : Simplex k V P n} {f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂} {S₁ : AffineSubspace k V P}
-            {S₂ : AffineSubspace k V₂ P₂} (hS₁ : affine_span k (Set.range s.points) ≤ S₁)
-            (hfS : AffineSubspace.map f S₁ ≤ S₂)
-            → Nonempty (↥ S₂)
-        restrict-map-restrict-nonempty {s} {f} hS₁ hfS =
-            unfold ◌≤ᵖ◌ in
-            Nonempty.intro (⟦ f ⟧ᵃ (s.points 𝟘),
-              hfS
-                ⬝ (⟦ f ⟧ᵃ (s.points 𝟘))
-                ⬝ AffineSubspace.mem-map_of_mem f (hS₁ ⬝ s.points 𝟘 ⬝ mem-affine_span-range s 𝟘))
-
-        -- Restricting to `S₁` then mapping through the restriction of `f` to an affine map from
-        -- `S₁` to `S₂` is the same as mapping through unrestricted `f`, then restricting to `S₂`.
-        pub restrict-map-restrict :
-            (s : Simplex k V P n) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ)
-            (S₁ : AffineSubspace k V P) (S₂ : AffineSubspace k V₂ P₂)
-            (hS₁ : affine_span k (Set.range s.points) ≤ S₁) (hfS : AffineSubspace.map f S₁ ≤ S₂)
-            → let instance i = restrict-map-restrict-Nonempty-source {ℓ₃, ℓ₄, ℓ₅} s S₁ hS₁ in
-              let instance j = restrict-map-restrict-nonempty {s = s} hS₁ hfS in
-              map
-                (restrict s S₁ hS₁)
-                (AffineMap.restrict f hfS)
-                (AffineMap.restrict-injective hf hfS)
-              ≡ restrict
-                  (map s f hf)
-                  S₂
-                  unfold law in
-                    le_trans
-                      (le_of_eq_of_le
-                        (simp (map-points, Set.range-comp, AffineSubspace.map-span))
-                        (AffineSubspace.map_mono f hS₁))
-                      hfS
-        unfolding map restrict AffineMap.restrict DFunLike.coe
-        restrict-map-restrict s f hf S₁ S₂ hS₁ hfS = refl
+    pub centroid-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {P : Type ℓ₃} ⦃cP : Coded P⦄
+        ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
+        ⦃czk : CharZero k⦄ {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {n : ℕ}
+        (s : Simplex k V P n) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ)
+        → centroid (map s f hf) ≡ ⟦ f ⟧ᵃ (centroid s)
+    unfolding Finset.centroid Fintype.card
+    centroid-map {k} {n} s f hf = rw (map-points s f hf) (
+        sym (
+          Finset.map-affine_combination Finset.univ s.points (Finset.centroid_weights k Finset.univ)
+            (Finset.sum-centroid_weights-eq-one_of_card-ne-zero k Finset.univ λ e.
+              absurd (one-ne-zero (Nat.add-eq-zero_iff.0 (sym (Fintype.card-Fin (n + 1)) ∙ e)).1))
+            f))
 
     mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+        ⦃cP : Coded P⦄ ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
         ⦃atVP : AddTorsor V P⦄ where
-      -- Restricting to `affine_span k (Set.range s.points)` can be reversed by mapping through
-      -- `AffineSubspace.subtype`.
-      pub restrict-map-subtype : {n : ℕ} (s : Simplex k V P n)
-          → map ⦃atVP = _⦄
-              (restrict s (affine_span k (Set.range s.points)) le_rfl)
-              (AffineSubspace.subtype
-                (affine_span k (Set.range s.points))
-                ⦃nePs = Subtype.nonempty k⦄)
-              (unfold AffineSubspace.subtype DFunLike.coe in Subtype.coe-Injective)
-            ≡ s
-      unfolding map restrict AffineSubspace.subtype DFunLike.coe
-      restrict-map-subtype s = refl
+      pub centroid-reindex : {m n : ℕ} (s : Simplex k V P m) (e : Fin (m + 1) ≃ Fin (n + 1))
+          → centroid (reindex s e) ≡ centroid s
+      unfolding reindex DFunLike.coe Finset.centroid Finset.centroid_weights Function.const
+      centroid-reindex {m} s e =
+          subst (λ (n' : ℕ). (e : Fin (m + 1) ≃ Fin (n' + 1)) → centroid (reindex s e) ≡ centroid s)
+            (simp (Fintype.card-Fin, Nat.add_right_cancel_iff) at
+              (Fintype.card-eq.1 (Nonempty.intro e)))
+            g e
+        where
+          g : (e : Fin (m + 1) ≃ Fin (m + 1)) → centroid (reindex s e) ≡ centroid s
+          g e =
+              ap
+                (λ (t : Finset (Fin (m + 1))).
+                  ⟦ Finset.affine_combination k {V = V} t (s.points ∘ ⟦ Equiv.symm e ⟧) ⟧ᵃ
+                    (Finset.centroid_weights k Finset.univ))
+                (sym (Finset.univ-map-Embedding (Equiv.to_embedding e)))
+              ∙ Finset.affine_combination-map Finset.univ (Equiv.to_embedding e)
+                  (Finset.centroid_weights k Finset.univ) (s.points ∘ ⟦ Equiv.symm e ⟧)
+              ∙ ap
+                  (λ (q : Fin (m + 1) → Fin (m + 1)).
+                    ⟦ Finset.affine_combination k {V = V} Finset.univ (s.points ∘ q) ⟧ᵃ
+                      (Finset.centroid_weights k Finset.univ))
+                  (Equiv.symm_comp_self e)
 
-      pub restrict-reindex :
-          {m n : ℕ} (s : Simplex k V P n) (e : Fin (n + 1) ≃ Fin (m + 1)) {S : AffineSubspace k V P}
+      pub centroid-restrict :
+          ⦃czk : CharZero k⦄ {n : ℕ} (s : Simplex k V P n) (S : AffineSubspace k V P)
           (hS : affine_span k (Set.range s.points) ≤ S)
-          → restrict
-              (reindex s e)
-              S
-              (coe 1 0 (i. affine_span k (reindex-range-points s e i) ≤ S) hS)
-            ≡ reindex ⦃atVP = _⦄ (restrict s S hS) e
-      unfolding reindex restrict
-      restrict-reindex s e hS = refl
+          → (centroid ⦃atVP = _⦄ (restrict s S hS)).0 ≡ centroid s
+      unfolding map restrict AffineSubspace.subtype DFunLike.coe
+      centroid-restrict s S hS = sym (
+          centroid-map ⦃atVP = _⦄ (restrict s S hS) (AffineSubspace.subtype S ⦃nePs = _⦄)
+            Subtype.val-Injective)
 
-      pub face-restrict-nonempty :
-          {n : ℕ} (s : Simplex k V P n) {S : AffineSubspace k V P}
+      -- The `face_opposite_centroid` is the centroid of the face opposite to the vertex
+      -- indexed by `i`.
+      unfoldable pub face_opposite_centroid :
+          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1)) → P
+      face_opposite_centroid s i = centroid (face_opposite s i)
+
+      -- The centroid of the face opposite a vertex lies in the affine span of that face.
+      pub face_opposite_centroid-mem-affine_span-face :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → face_opposite_centroid s i
+            ∈ affine_span k {V = V} (Set.range (face_opposite s i).points)
+      unfolding face_opposite_centroid
+      face_opposite_centroid-mem-affine_span-face s i = centroid-mem-affine_span (face_opposite s i)
+
+      -- The `face_opposite_centroid` is the affine combination of the complement
+      -- vertices with equal weights 1/n.
+      pub face_opposite_centroid-eq-affine_combination :
+          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → face_opposite_centroid s i
+            ≡ ⟦ Finset.affine_combination k {V = V} (｛ i ｝ᶠ ᶜ) s.points ⟧ᵃ λ _. (ℕ↑ n) ⁻¹
+      unfolding face_opposite_centroid face_opposite Function.const Nat.sub
+      face_opposite_centroid-eq-affine_combination s i =
+          let e : face_opposite_centroid s i ≡ _ = face-centroid-eq-centroid s (
+            in_eq (
+              simp (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
+                Nat.sub-add_cancel NeZero.one-le))) in
+          rw
+            (e, Finset.centroid_def _, Finset.centroid_weights-eq-const _, Finset.card-compl ｛ i ｝ᶠ)
+            (simp (Fintype.card-Fin, Finset.card-singleton))
+
+      -- The vector from a vertex to the corresponding `face_opposite_centroid` equals
+      -- the average of the displacements to the other vertices.
+      pub face_opposite_centroid-vsub_point_eq-smul-sum-vsub :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → face_opposite_centroid s i -ᵥ⟨ V ⟩ s.points i
+            ≡ (ℕ↑ {R = k} n) ⁻¹ • ∑ λ (x : Fin (n + 1)). s.points x -ᵥ s.points i
+      unfolding Nat.sub
+      face_opposite_centroid-vsub_point_eq-smul-sum-vsub {n} s i =
+          rw (face_opposite_centroid-eq-affine_combination,
+              Finset.affine_combination-eq-weighted_vsub_of_point-vadd_of_sum-eq-one (｛ i ｝ᶠ ᶜ)
+                (λ _. ℕ↑ n ⁻¹) _
+                (simp (Finset.sum-const, Finset.card-compl {α = Fin (n + 1)} _, Fintype.card-Fin,
+                    Finset.card-singleton, nsmul-eq-mul {α = k} _)
+                  (rw (mul-inv_cancel₀ (NeZero.ne (ℕ↑ {R = k} n) ⦃h = NeZero.char_zero⦄))))
+                (s.points i),
+              Finset.weighted_vsub_of_point_apply, vadd-vsub {G = V} {P = P})
+            let h : (i : Fin (n + 1))
+                  → ∑∈ {M = V} (｛ i ｝ᶠ ᶜ) (λ j. ℕ↑ {R = k} n ⁻¹ • (s.points j -ᵥ s.points i))
+                    ≡ ∑ λ (j : Fin (n + 1)). ℕ↑ {R = k} n ⁻¹ • (s.points j -ᵥ s.points i) =
+                λ i. rw (← Finset.sum-compl-add-sum ｛ i ｝ᶠ) (
+                  simp (Finset.sum-singleton, vsub_self {G = V} {P = P},
+                    smul-zero {M = k} {A = V} _, add-zero {M = V} _)) in
+              rw (h i, Finset.smul-sum {M = k} {N = V} {γ = Fin (n + 1)} {r = _})
+
+      -- The `face_opposite_centroid` equals the average displacement from a vertex plus
+      -- that vertex.
+      pub face_opposite_centroid-eq-sum-vsub-vadd :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → face_opposite_centroid s i
+            ≡ (ℕ↑ {R = k} n) ⁻¹ • ∑ (λ (x : Fin (n + 1)). s.points x -ᵥ⟨ V ⟩ s.points i)
+              +ᵥ s.points i
+      face_opposite_centroid-eq-sum-vsub-vadd s i =
+          rw (← face_opposite_centroid-vsub_point_eq-smul-sum-vsub s i, vsub-vadd) refl
+
+      mod _ ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n)
+          (i : Fin (n + 1)) where
+        -- The vector from a vertex to its `face_opposite_centroid` equals the average of
+        -- reversed displacements.
+        pub point_vsub-face_opposite_centroid-eq-smul-sum-vsub :
+            s.points i -ᵥ⟨ V ⟩ face_opposite_centroid s i
+            ≡ (ℕ↑ {R = k} n) ⁻¹ • ∑ λ (x : Fin (n + 1)). s.points i -ᵥ s.points x
+        point_vsub-face_opposite_centroid-eq-smul-sum-vsub =
+            let c = ℕ↑ {R = k} n ⁻¹ in
+            let S = ∑ λ (x : Fin (n + 1)). s.points x -ᵥ⟨ V ⟩ s.points i in
+            sym (neg-vsub-eq-vsub_rev {G = V} (face_opposite_centroid s i) (s.points i))
+            ∙ ap (λ z. - z) (face_opposite_centroid-vsub_point_eq-smul-sum-vsub s i)
+            ∙ sym (neg-smul c S)
+            ∙ ap (◌• S) (Grind.Ring.neg-eq-mul-neg-one c)
+            ∙ sym (smul-smul c (- #' 1) S)
+            ∙ ap (c •◌) (
+                Finset.smul-sum {M = k} {N = V}
+                ∙ Finset.sum_congr refl λ x _.
+                  neg-smul {R = k} {M = V} (#' 1) _
+                  ∙ ap (λ z. - z) (one-smul k _)
+                  ∙ neg-vsub-eq-vsub_rev {G = V} {P = P} (s.points x) (s.points i))
+
+        pub smul-face_opposite_centroid-vsub_point_eq-sum-vsub :
+            ℕ↑ {R = k} n • (face_opposite_centroid s i -ᵥ⟨ V ⟩ s.points i)
+            ≡ ∑ λ (x : Fin (n + 1)). s.points x -ᵥ s.points i
+        smul-face_opposite_centroid-vsub_point_eq-sum-vsub =
+            ap (λ x. ℕ↑ {R = k} n • (x -ᵥ⟨ V ⟩ s.points i))
+              (face_opposite_centroid-eq-sum-vsub-vadd s i)
+            ∙ ap (λ (x : V). ℕ↑ {R = k} n • x) (vadd-vsub {P = P} _ _)
+            ∙ smul-smul {M = k} _ _ _
+            ∙ ap (λ (c : k). c • ∑◌ λ (x : Fin (n + 1)). s.points x -ᵥ⟨ V ⟩ s.points i)
+                (mul-inv_cancel₀ (NeZero.ne (ℕ↑ n) ⦃h = NeZero.char_zero⦄))
+            ∙ one-smul k _
+
+        pub smul-centroid-vsub_point_eq-smul-face_opposite_centroid-vsub_point :
+            (ℕ↑ {R = k} n + 𝟙) • (centroid s -ᵥ⟨ V ⟩ s.points i)
+            ≡ ℕ↑ {R = k} n • (face_opposite_centroid s i -ᵥ s.points i)
+        smul-centroid-vsub_point_eq-smul-face_opposite_centroid-vsub_point =
+            rw (smul-face_opposite_centroid-vsub_point_eq-sum-vsub,
+              smul-centroid-vsub_point_eq-sum-vsub s i)
+
+        -- The vector between two `face_opposite_centroid` equals `n ⁻¹` times the vector
+        -- between the corresponding vertices.
+        pub face_opposite_centroid-vsub-face_opposite_centroid : (j : Fin (n + 1))
+            → face_opposite_centroid s i -ᵥ⟨ V ⟩ face_opposite_centroid s j
+              ≡ (ℕ↑ {R = k} n) ⁻¹ • (s.points j -ᵥ s.points i)
+        face_opposite_centroid-vsub-face_opposite_centroid j =
+            let p = s.points in
+            let c = ℕ↑ {R = k} n ⁻¹ in
+            let d = ◌-ᵥ◌ (p j) (p i) in
+            let A = λ (q : Fin (n + 1)). ∑ λ (x : Fin (n + 1)). ◌-ᵥ◌ (p x) (p q) in
+            let cr = vsub-sub-vsub_cancel_right {G = V} in
+            let h5 : A i - A j ≡ (n + 1) • d =
+              sym (
+                Finset.sum-sub_distrib {s = Finset.univ} (λ (x : Fin (n + 1)). ◌-ᵥ◌ (p x) (p i))
+                  λ (x : Fin (n + 1)). ◌-ᵥ◌ (p x) (p j))
+              ∙ Finset.sum_congr refl (λ x _.
+                ap₂ (λ (u v : V). u - v) (sym (cr (p x) (p i) (p x))) (sym (cr (p x) (p j) (p x)))
+                ∙ sub-sub-sub_cancel_left (◌-ᵥ◌ (p i) (p x)) (◌-ᵥ◌ (p j) (p x)) (◌-ᵥ◌ (p x) (p x))
+                ∙ cr (p j) (p i) (p x))
+              ∙ Finset.sum-const d
+              ∙ ap (λ (m : ℕ). m • d) (Finset.card-univ ∙ Fintype.card-Fin (n + 1)) in
+            let h6 : (n + 1) • d ≡ ℕ↑ {R = k} n • d + d =
+              add-smul n 1 d
+              ∙ ap₂ (λ (u v : V). u + v) (sym (Nat.cast-smul-eq-nsmul k n d)) (one-smul ℕ d) in
+            let h7 : c • (ℕ↑ {R = k} n • d) ≡ d =
+              smul-smul c (ℕ↑ {R = k} n) d
+              ∙ ap (λ (r : k). r • d)
+                  (ap (λ (r : k). r * ℕ↑ {R = k} n) (inv-eq-one-div (ℕ↑ {R = k} n))
+                    ∙ one-div-mul_cancel (NeZero.ne (ℕ↑ {R = k} n) ⦃h = NeZero.char_zero {n = n}⦄))
+              ∙ one-smul k d in
+            let hY : c • (A i - A j) ≡ c • d + d =
+              ap (λ (v : V). c • v) (h5 ∙ h6)
+              ∙ smul-add c (ℕ↑ {R = k} n • d) d
+              ∙ ap (λ (v : V). v + c • d) h7
+              ∙ add_comm d (c • d) in
+            ap₂ (λ (a b : P). ◌-ᵥ◌ a b) (face_opposite_centroid-eq-sum-vsub-vadd s i)
+              (face_opposite_centroid-eq-sum-vsub-vadd s j)
+            ∙ vadd-vsub-vadd_comm (c • A i) (c • A j) (p i) (p j)
+            ∙ ap₂ (λ (u v : V). u + v) (sym (smul-sub c (A i) (A j)))
+                (sym (neg-vsub-eq-vsub_rev {G = V} (p j) (p i)))
+            ∙ sym (sub-eq-add-neg (c • (A i - A j)) d)
+            ∙ sub-eq_iff_eq-add.1 hY
+
+        -- The vector from a vertex to its `face_opposite_centroid` is (n+1) times the
+        -- vector from the `centroid` to that `face_opposite_centroid`.
+        pub face_opposite_centroid-vsub_point_eq-smul-vsub :
+            face_opposite_centroid s i -ᵥ⟨ V ⟩ s.points i
+            ≡ (ℕ↑ {R = k} n + 𝟙) • (face_opposite_centroid s i -ᵥ centroid s)
+        unfolding Nat.ctor_idx
+        face_opposite_centroid-vsub_point_eq-smul-vsub =
+            let h1 : ℕ↑ {R = k} n + 𝟙 ≢ 𝟘 = λ z.
+              NeZero.ne (ℕ↑ {R = k} (n + 1)) ⦃h = NeZero.char_zero⦄
+                (Nat.cast-add n 1 ∙ ap (ℕ↑ {R = k} n +◌) Nat.cast-one ∙ z) in
+            let e : ℕ↑ {R = k} n ⁻¹ ≡ (ℕ↑ n + 𝟙) * (ℕ↑ n ⁻¹ - (ℕ↑ n + 𝟙) ⁻¹) =
+              rw (mul-sub (ℕ↑ {R = k} n + 𝟙) (ℕ↑ n ⁻¹) ((ℕ↑ n + 𝟙) ⁻¹),
+                add-mul (ℕ↑ {R = k} n) 𝟙 (ℕ↑ n ⁻¹),
+                mul-inv_cancel₀ (NeZero.ne (ℕ↑ {R = k} n) ⦃h = NeZero.char_zero⦄),
+                mul-inv_cancel₀ h1, one-mul (ℕ↑ {R = k} n ⁻¹),
+                add-sub_cancel_left 𝟙 (ℕ↑ {R = k} n ⁻¹)) in
+            let S = ∑ λ (x : Fin (n + 1)). s.points x -ᵥ⟨ V ⟩ s.points i in
+            face_opposite_centroid-vsub_point_eq-smul-sum-vsub s i
+            ∙ ap (◌• S) e
+            ∙ sym (smul-smul (ℕ↑ {R = k} n + 𝟙) (ℕ↑ n ⁻¹ - (ℕ↑ n + 𝟙) ⁻¹) S)
+            ∙ ap ((ℕ↑ {R = k} n + 𝟙) •◌) (
+                sub-smul (ℕ↑ {R = k} n ⁻¹) ((ℕ↑ n + 𝟙) ⁻¹) S
+                ∙ sym (
+                    ap₂ ◌-◌ (face_opposite_centroid-vsub_point_eq-smul-sum-vsub s i)
+                      (centroid-vsub-eq s (s.points i)))
+                ∙ vsub-sub-vsub_cancel_right (face_opposite_centroid s i) (centroid s) (s.points i))
+
+        pub point_vsub-face_opposite_centroid-eq-smul-vsub :
+            s.points i -ᵥ⟨ V ⟩ face_opposite_centroid s i
+            ≡ (ℕ↑ {R = k} n + 𝟙) • (centroid s -ᵥ face_opposite_centroid s i)
+        point_vsub-face_opposite_centroid-eq-smul-vsub =
+            sym (neg-vsub-eq-vsub_rev {G = V} (face_opposite_centroid s i) (s.points i))
+            ∙ ap (λ z. - z) face_opposite_centroid-vsub_point_eq-smul-vsub
+            ∙ sym (neg-smul (ℕ↑ {R = k} n + 𝟙) _)
+            ∙ ap (λ z. - (ℕ↑ {R = k} n + 𝟙) • z)
+                (sym (neg-vsub-eq-vsub_rev {G = V} (centroid s) (face_opposite_centroid s i)))
+            ∙ neg-smul-neg (ℕ↑ {R = k} n + 𝟙) _
+
+        -- *Commandino's theorem* : For n-simplex, the vector from a vertex to the
+        -- `centroid` equals `n` times the vector from the `centroid` to
+        -- the corresponding `face_opposite_centroid`.
+        pub point_vsub-centroid-eq-smul-vsub :
+            s.points i -ᵥ⟨ V ⟩ centroid s
+            ≡ ℕ↑ {R = k} n • (centroid s -ᵥ face_opposite_centroid s i)
+        unfolding Nat.ctor_idx
+        point_vsub-centroid-eq-smul-vsub =
+            sym (neg-vsub-eq-vsub_rev (centroid s) (s.points i))
+            ∙ ap (λ z. - z) (centroid-vsub-eq s (s.points i))
+            ∙ sym (neg-smul ((ℕ↑ {R = k} n + 𝟙) ⁻¹) S)
+            ∙ ap (◌• S) e
+            ∙ sym (smul-smul (ℕ↑ {R = k} n) ((ℕ↑ n + 𝟙) ⁻¹ - ℕ↑ n ⁻¹) S)
+            ∙ ap (ℕ↑ {R = k} n •◌) (
+                sub-smul ((ℕ↑ {R = k} n + 𝟙) ⁻¹) (ℕ↑ n ⁻¹) S
+                ∙ sym (
+                    ap₂ ◌-◌ (centroid-vsub-eq s (s.points i))
+                      (face_opposite_centroid-vsub_point_eq-smul-sum-vsub s i))
+                ∙ vsub-sub-vsub_cancel_right (centroid s) (face_opposite_centroid s i) (s.points i))
+          where
+            S : V
+            S = ∑ λ (x : Fin (n + 1)). s.points x -ᵥ⟨ V ⟩ s.points i
+
+            hn0 : ℕ↑ {R = k} n ≢ 𝟘
+            hn0 = NeZero.ne (ℕ↑ n) ⦃h = NeZero.char_zero⦄
+
+            hn1 : ℕ↑ {R = k} n + 𝟙 ≢ 𝟘
+            hn1 =
+                let h = NeZero.ne (ℕ↑ {R = k} (n + 1)) ⦃h = NeZero.char_zero⦄ in
+                rw (Nat.cast-add {R = k}, Nat.cast-one {R = k}) at h
+
+            h1 : 𝟙 ≡ ℕ↑ {R = k} n * (ℕ↑ n + 𝟙) ⁻¹ + (ℕ↑ n + 𝟙) ⁻¹
+            h1 =
+                sym (mul-inv_cancel₀ hn1)
+                ∙ add-mul (ℕ↑ n) 𝟙 ((ℕ↑ n + 𝟙) ⁻¹)
+                ∙ ap (λ z. ℕ↑ n * (ℕ↑ n + 𝟙) ⁻¹ + z) (one-mul ((ℕ↑ n + 𝟙) ⁻¹))
+
+            ab : (x y : k) → x - (x + y) ≡ - y
+            ab x y = by_abel (reify vectors) tt
+
+            e : - (ℕ↑ {R = k} n + 𝟙) ⁻¹ ≡ ℕ↑ n * ((ℕ↑ n + 𝟙) ⁻¹ - ℕ↑ n ⁻¹)
+            e = sym (
+                mul-sub _ _ _
+                ∙ ap (λ z. ℕ↑ n * (ℕ↑ n + 𝟙) ⁻¹ - z) (mul-inv_cancel₀ hn0 ∙ h1)
+                ∙ ab _ _)
+
+        -- Reverse version of `point_vsub-centroid-eq-smul-vsub`.
+        pub centroid-vsub_point_eq-smul-vsub :
+            centroid s -ᵥ⟨ V ⟩ s.points i
+            ≡ ℕ↑ {R = k} n • (face_opposite_centroid s i -ᵥ centroid s)
+        centroid-vsub_point_eq-smul-vsub =
+            sym (neg-vsub-eq-vsub_rev {G = V} (s.points i) (centroid s))
+            ∙ ap (λ z. - z) point_vsub-centroid-eq-smul-vsub
+            ∙ sym (neg-smul (ℕ↑ {R = k} n) _)
+            ∙ ap (λ z. - ℕ↑ {R = k} n • z)
+                (sym (neg-vsub-eq-vsub_rev {G = V} (face_opposite_centroid s i) (centroid s)))
+            ∙ neg-smul-neg (ℕ↑ {R = k} n) _
+
+        -- The vector from `centroid` to a vertex corresponding
+        -- `face_opposite_centroid` is `n ⁻¹` of the vector from the vertex to the
+        -- centroid.
+        pub face_opposite_centroid-vsub-centroid-eq-smul-vsub :
+            face_opposite_centroid s i -ᵥ⟨ V ⟩ centroid s
+            ≡ (ℕ↑ {R = k} n) ⁻¹ • (centroid s -ᵥ s.points i)
+        face_opposite_centroid-vsub-centroid-eq-smul-vsub = rw (centroid-vsub_point_eq-smul-vsub,
+            smul-smul {M = k} {α = V},
+            inv-mul_cancel₀ (NeZero.ne (ℕ↑ {R = k} n) ⦃h = NeZero.char_zero⦄), one-smul k)
+
+        -- Reverse version of `face_opposite_centroid-vsub-centroid-eq-smul-vsub`
+        pub centroid-vsub-face_opposite_centroid-eq-smul-vsub :
+            centroid s -ᵥ⟨ V ⟩ face_opposite_centroid s i
+            ≡ (ℕ↑ {R = k} n) ⁻¹ • (s.points i -ᵥ centroid s)
+        centroid-vsub-face_opposite_centroid-eq-smul-vsub = rw (point_vsub-centroid-eq-smul-vsub,
+            smul-smul {M = k} {α = V},
+            inv-mul_cancel₀ (NeZero.ne (ℕ↑ {R = k} n) ⦃h = NeZero.char_zero⦄), one-smul k)
+
+        -- The centroid of an n-simplex can be obtained from a vertex by adding
+        -- `n` times the vector from the centroid to the `face_opposite_centroid`.
+        pub centroid-eq-smul-vsub-vadd_point :
+            centroid s
+            ≡ ℕ↑ {R = k} n • (face_opposite_centroid s i -ᵥ⟨ V ⟩ centroid s) +ᵥ s.points i
+        centroid-eq-smul-vsub-vadd_point =
+            rw (← centroid-vsub_point_eq-smul-vsub, vsub-vadd {G = V} {P = P})
+
+        -- The point `face_opposite_centroid` of an n-simplex can be obtained from
+        -- the centroid by adding `n ⁻¹` times the vector from the vertex to the centroid.
+        pub face_opposite_centroid-eq-smul-vsub-vadd_point :
+            face_opposite_centroid s i
+            ≡ (ℕ↑ {R = k} n) ⁻¹ • (centroid s -ᵥ⟨ V ⟩ s.points i) +ᵥ centroid s
+        face_opposite_centroid-eq-smul-vsub-vadd_point = (eq-vadd_iff_vsub-eq {G = V} _ _ _).1 (
+            rw (centroid-vsub_point_eq-smul-vsub, smul-smul {M = k} {α = V},
+                inv-mul_cancel₀ (NeZero.ne (ℕ↑ {R = k} n) ⦃h = NeZero.char_zero⦄), one-smul k)
+              refl)
+
+    pub face_opposite_centroid-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {P : Type ℓ₃} ⦃cP : Coded P⦄
+        ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
+        ⦃czk : CharZero k⦄ {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄
+        ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {n : ℕ}
+        ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ)
+        {i : Fin (n + 1)}
+        → face_opposite_centroid (map s f hf) i ≡ ⟦ f ⟧ᵃ (face_opposite_centroid s i)
+    unfolding face_opposite_centroid face face_opposite map
+    face_opposite_centroid-map s f hf {i} = centroid-map (face_opposite s i) f hf
+
+    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+        ⦃atVP : AddTorsor V P⦄ where
+      pub face_opposite_centroid-restrict :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n)
+          (S : AffineSubspace k V P) (hS : affine_span k (Set.range s.points) ≤ S) {i : Fin (n + 1)}
+          → (face_opposite_centroid ⦃atVP = _⦄ (restrict s S hS) i).0 ≡ face_opposite_centroid s i
+      unfolding map restrict AffineSubspace.subtype DFunLike.coe
+      face_opposite_centroid-restrict s S hS = sym (
+          face_opposite_centroid-map ⦃atVP = _⦄ (restrict s S hS)
+            (AffineSubspace.subtype S ⦃nePs = _⦄) Subtype.val-Injective)
+
+      pub face_opposite_centroid-reindex :
+          {m n : ℕ} ⦃nzm : NeZero m⦄ ⦃nzn : NeZero n⦄ (s : Simplex k V P m)
+          (e : Fin (m + 1) ≃ Fin (n + 1))
+          → face_opposite_centroid (reindex s e) ≡ face_opposite_centroid s ∘ ⟦ Equiv.symm e ⟧
+      unfolding face_opposite_centroid
+      face_opposite_centroid-reindex {m} {n} ⦃nzn⦄ s e = fun_ext λ i.
+          let x : (i : NeZero n)
+              → let instance i' = i in
+                (e : Fin (m + 1) ≃ Fin (n + 1)) (i : Fin (n + 1))
+                → centroid (face_opposite (reindex s e) i)
+                  ≡ (face_opposite_centroid s ∘ ⟦ Equiv.symm e ⟧) i =
+            rw
+              (← simp (Fintype.card-Fin, Nat.add_right_cancel_iff) at
+                ((Fintype.card-eq).1 (Nonempty.intro e)))
+              λ i e l.
+                centroid-eq_of_range-eq {s₁ = face_opposite (reindex s e) l}
+                  {s₂ = face_opposite s (⟦ Equiv.symm e ⟧ l)} (range-face_opposite-reindex s e l) in
+          x nzn e i
+
+      -- The median of a simplex is the line through a vertex and its corresponding
+      -- `face_opposite_centroid`.
+      unfoldable pub median :
+          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1)) → AffineSubspace k V P
+      median s i = affine_span k ｛ s.points i ， face_opposite_centroid s i ｝ˢ
+
+      pub median-reindex :
+          {m n : ℕ} ⦃nzm : NeZero m⦄ ⦃nzn : NeZero n⦄ (s : Simplex k V P n)
+          (e : Fin (n + 1) ≃ Fin (m + 1))
+          → median (reindex s e) ≡ median s ∘ ⟦ Equiv.symm e ⟧
+      unfolding median reindex
+      median-reindex s e = fun_ext λ i. rw (fun_ext⁻ (face_opposite_centroid-reindex s e) i) refl
+
+      pub median-restrict-nonempty :
+          {n : ℕ} (s : Simplex k V P n) (S : AffineSubspace k V P)
           (hS : affine_span k (Set.range s.points) ≤ S)
           → Nonempty (↥ S)
-      face-restrict-nonempty s {S} hS =
+      median-restrict-nonempty s S hS =
           let l = Subtype.nonempty k ⦃atVP = atVP⦄ {s = Set.range s.points} in
           nonempty_elim (Subtype.nonempty k {V = V} {s = Set.range s.points})
             λ (h : ↥ affine_span k {V = V} (Set.range s.points)). Nonempty.intro (
@@ -861,672 +832,288 @@ pub mod Affine where
                   {S₂ = S} ⦃neP₁S₁ = l⦄ hS ⟧ᵃ
                 h)
 
-      pub face-restrict :
-          {n : ℕ} (s : Simplex k V P n) {S : AffineSubspace k V P}
-          (hS : affine_span k (Set.range s.points) ≤ S) {fs : Finset (Fin (n + 1))} {m : ℕ}
-          (h : ♯ fs ≐ m + 1)
-          → let instance i = face-restrict-nonempty s hS in
-            face (restrict s S hS) h ≡ restrict (face s h) S (le_trans (affine_span-face-le s h) hS)
-      unfolding face restrict
-      face-restrict s hS h = ext ⦃atVP = _⦄ λ _. refl
-
-      pub face_opposite-restrict :
-          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) {S : AffineSubspace k V P}
-          (hS : affine_span k (Set.range s.points) ≤ S) (i : Fin (n + 1))
-          → let instance j = face-restrict-nonempty s hS in
-            face_opposite (restrict s S hS) i
-            ≡ restrict (face_opposite s i) S (le_trans (affine_span-face_opposite-le s i) hS)
-      unfolding face_opposite Nat.sub
-      face_opposite-restrict s hS i = face-restrict s hS (
-          rw (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton)
-            (in_eq (sym (Nat.sub-add_cancel NeZero.one-le))))
-
-      -- The interior of a simplex is the set of points that can be expressed as an affine
-      -- combination of the vertices with weights in a set `I`.
-      unfoldable pub set_interior : (I : Set k) {n : ℕ} (s : Simplex k V P n) → Set P
-      set_interior I {n} s = set_of λ p. ∃ᵖ λ (w : Fin (n + 1) → k).
-          ∑ w ≡ᵖ 𝟙
-          ∧ᵖ ∀ᵖ (λ (i : Fin (n + 1)). w i ∈ᵖ I)
-          ∧ᵖ ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w ≡ᵖ p
-
-      pub affine_combination-mem-set_interior_iff :
-          {I : Set k} {n : ℕ} {s : Simplex k V P n} {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w ∈ set_interior I s
-            ↔ ((i : Fin (n + 1)) → w i ∈ I)
-      unfolding set_interior Set ◌∈ᵖ◌
-      affine_combination-mem-set_interior_iff {s} {w} hw =
-          (λ hm. obtain (out_ex hm) λ w' c.
-              let E =
-                (AffineIndependent.iff_eq_of_Fintype-affine_combination-eq k s.points).0
-                  s.independent' w' w (out_eq (c ⬝₀)) hw (out_eq (c ⬝₁ ⬝₁)) in
-              let h01 = rw E at (c ⬝₁ ⬝₀) in λ i. h01 ⬝ i,
-            λ h. in_ex w (in_and (in_eq hw) (in_and (in_all h) in_refl)))
-
-      pub set_interior-reindex :
-          (I : Set k) {m n : ℕ} (s : Simplex k V P n) (e : Fin (n + 1) ≃ Fin (m + 1))
-          → set_interior I (reindex s e) ≡ set_interior I s
-      unfolding reindex set_interior Set ◌∈ᵖ◌
-      set_interior-reindex I s e = Set.ext λ p.
-          (λ hp. obtain (out_ex hp) λ w' hw.
-              let hq : (s.points ∘ ⟦ Equiv.symm e ⟧) ∘ ⟦ e ⟧ ≡ s.points =
-                fun_ext λ a. ap s.points (fun_ext⁻ (Equiv.symm_comp_self e) a) in
-              in_ex (w' ∘ ⟦ e ⟧) (
-                in_and
-                  (in_eq (rw (Finset.sum-comp-equiv e, Finset.map-univ-equiv e) (out_eq (hw ⬝₀))))
-                  (in_and (in_all λ i. hw ⬝₁ ⬝₀ ⬝ (⟦ e ⟧ i)) (
-                    in_eq (
-                      sym (
-                        rw (Finset.map-univ-equiv e, Equiv.coe-to_embedding, hq) at
-                          (Finset.affine_combination-map {V = V} Finset.univ (Equiv.to_embedding e)
-                            w' (s.points ∘ ⟦ Equiv.symm e ⟧)))
-                      ∙ out_eq (hw ⬝₁ ⬝₁))))),
-            λ hp. obtain (out_ex hp) λ w' hw. in_ex (w' ∘ ⟦ Equiv.symm e ⟧) (
-              in_and
-                (in_eq (
-                  rw (Finset.sum-comp-equiv (Equiv.symm e), Finset.map-univ-equiv (Equiv.symm e))
-                    (out_eq (hw ⬝₀))))
-                (in_and (in_all λ i. hw ⬝₁ ⬝₀ ⬝ (⟦ Equiv.symm e ⟧ i)) (
-                  in_eq (
-                    sym (
-                      rw (Finset.map-univ-equiv (Equiv.symm e), Equiv.coe-to_embedding) at
-                        (Finset.affine_combination-map {V = V} Finset.univ
-                          (Equiv.to_embedding (Equiv.symm e)) w' s.points))
-                    ∙ out_eq (hw ⬝₁ ⬝₁))))))
-
-      pub set_interior_mono : {I J : Set k} (hij : I ⊆ J) {n : ℕ} (s : Simplex k V P n)
-          → set_interior I s ⊆ set_interior J s
-      unfolding set_interior Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      set_interior_mono hij s = dec (
-          Set.Subset.fold λ x hx. obtain (out_ex hx) λ w' h. in_ex w' (
-            in_and (h ⬝₀)
-              (in_and (in_all λ i. Set.Subset.unfold hij (w' i) ((h ⬝₁) ⬝₀ ⬝ i)) ((h ⬝₁) ⬝₁))))
-
-      pub set_interior-subset-affine_span : {I : Set k} {n : ℕ} {s : Simplex k V P n}
-          → set_interior I s ⊆ ⟦ affine_span k {V = V} (Set.range s.points) ⟧
-      unfolding set_interior Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      set_interior-subset-affine_span {s} = dec (
-          Set.Subset.fold λ x hx. obtain (out_ex hx) λ w' h. rw (← out_eq ((h ⬝₁) ⬝₁)) (
-            SetLike.mem-coe.1
-              (affine_combination-mem-affine_span_of_Nonempty (out_eq (h ⬝₀)) s.points)))
-
-    pub set_interior-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V₂ : Type ℓ₃} ⦃cV₂ : Coded V₂⦄
-        {P : Type ℓ₄} ⦃cP : Coded P⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
-        ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV₂ : AddCommGroup V₂⦄
-        ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ (I : Set k) {n : ℕ} (s : Simplex k V P n)
-        {f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂} (hf : Injective ⟦ f ⟧ᵃ)
-        → set_interior I (map s f hf) ≡ ⟦ f ⟧ᵃ '' set_interior I s
-    unfolding ◌∈ᵖ◌
-    set_interior-map {k} {V} {V₂} I {n} s {f} hf = Set.ext λ p. simp Set.mem-image (
-        by_em (p ∈ affine_span k {V = V₂} (Set.range (map s f hf).points))
-          (λ hp. obtain (eq-affine_combination_of_mem-affine_span_of_Fintype hp) λ w (hw1, hw).
-            rw hw (
-              Iff.trans (affine_combination-mem-set_interior_iff hw1) (
-                subst
-                  (λ y.
-                    ((i : Fin (n + 1)) → w i ∈ I) ↔ (∃ λ x. x ∈ set_interior I s × ⟦ f ⟧ᵃ x ≡ y))
-                  (sym (
-                    ap (λ g. ⟦ Finset.affine_combination k {V = V₂} Finset.univ g ⟧ᵃ w)
-                      (map-points s f hf)
-                    ∙ sym (Finset.map-affine_combination Finset.univ s.points w hw1 f)))
-                  (λ hi. ∣ (⟦ Finset.affine_combination k Finset.univ s.points ⟧ᵃ w,
-                      ((affine_combination-mem-set_interior_iff hw1).1 hi, refl)) ∣₁,
-                    λ hx. obtain hx λ x (hxI, hfx).
-                      (affine_combination-mem-set_interior_iff hw1).0
-                        (subst (λ y. y ∈ set_interior I s) (Injective.unfold hf _ _ hfx) hxI)))))
-          λ hp.
-            iff_of_false (λ h. hp (Set.mem_of_mem_of_subset h set_interior-subset-affine_span))
-              (Contrapose.contrapose₄
-                (λ hp. obtain hp λ q (hq, hqp).
-                  rw (map-points _ _ hf, Set.range-comp, ← AffineSubspace.map-span)
-                    (AffineSubspace.mem-map.1 (
-                      ∣ (q, (Set.mem_of_mem_of_subset hq set_interior-subset-affine_span,
-                        hqp)) ∣₁)))
-                hp))
-
     mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+        ⦃cP : Coded P⦄ ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
         ⦃atVP : AddTorsor V P⦄ where
-      pub set_interior-restrict :
-          (I : Set k) {n : ℕ} (s : Simplex k V P n) {S : AffineSubspace k V P}
-          (hS : affine_span k (Set.range s.points) ≤ S)
-          → let instance i = face-restrict-nonempty s hS in
-            set_interior I (restrict s S hS) ≡ ⟦ AffineSubspace.subtype S ⟧ᵃ ⁻¹' set_interior I s
-      unfolding map restrict AffineSubspace.subtype DFunLike.coe Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      set_interior-restrict I s {S} hS =
-          let instance hP = face-restrict-nonempty s hS in
-          (Injective.eq_iff (Injective.image-Injective (AffineSubspace.subtype-Injective S))).0 (
-            sym (
-              set_interior-map ⦃modkV₂ = modkV⦄ I (restrict s S hS) {f = AffineSubspace.subtype S}
-                (AffineSubspace.subtype-Injective S))
-            ∙ sym (Set.image-preimage-eq_of_subset (
-                le_trans {c = Set.range ⟦ AffineSubspace.subtype S ⟧ᵃ}
-                  (set_interior-subset-affine_span ⦃atVP = atVP⦄ {I = I} {s = s})
-                  (rw (Subtype.range-coe-Subtype {α = P} {p = ◌∈ᵖ S}) (dec hS)))))
+      pub median-restrict :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          (S : AffineSubspace k V P) (hS : affine_span k (Set.range s.points) ≤ S)
+          → let instance j = median-restrict-nonempty s S hS in
+            AffineSubspace.map (AffineSubspace.subtype S) (median (restrict s S hS) i) ≡ median s i
+      unfolding median restrict AffineSubspace.subtype DFunLike.coe
+      median-restrict s i S hS =
+          AffineSubspace.map-span ⦃atV₁P₁ = _⦄ _ _
+          ∙ ap (affine_span k) (
+              Set.image-insert-eq
+              ∙ ap (λ (t : Set P). insert (s.points i) t)
+                  (Set.image-singleton ∙ ap (λ x. ｛ x ｝ˢ) (face_opposite_centroid-restrict s S hS)))
 
-      -- The interior of a simplex is the set of points that can be expressed as an affine
-      -- combination of the vertices with weights strictly between 0 and 1. This is equivalent to
-      -- the intrinsic interior of the convex hull of the vertices.
-      unfoldable pub interior : ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) → Set P
-      interior s = set_interior (Set.Ioo 𝟘 𝟙) s
+      -- The `face_opposite_centroid` lies on the median through the corresponding
+      -- vertex.
+      pub face_opposite_centroid-mem-median :
+          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → face_opposite_centroid s i ∈ median s i
+      unfolding median
+      face_opposite_centroid-mem-median s i = right_mem-affine_span-pair k _ _
 
-      pub interior-reindex :
-          ⦃ok : PartialOrder k⦄ {m n : ℕ} (s : Simplex k V P n) (e : Fin (n + 1) ≃ Fin (m + 1))
-          → interior (reindex s e) ≡ interior s
-      unfolding interior
-      interior-reindex s e = set_interior-reindex _ s e
+      -- A vertex lies on its median.
+      pub point_mem-median :
+          {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1)) → s.points i ∈ median s i
+      unfolding median
+      point_mem-median s i = left_mem-affine_span-pair k _ _
 
-      pub affine_combination-mem-interior_iff :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} {s : Simplex k V P n} {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w ∈ interior s
-            ↔ ((i : Fin (n + 1)) → w i ∈ Set.Ioo (𝟘 {α = k}) 𝟙)
-      unfolding interior Set.Ioo
-      affine_combination-mem-interior_iff hw = simp affine_combination-mem-set_interior_iff Iff.rfl
+      -- The centroid lies on the median from any vertex.
+      pub centroid-mem-median :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → centroid s ∈ median s i
+      unfolding median
+      centroid-mem-median {n} s i =
+          let m = ℕ↑ {R = k} n in
+          let ne : m + 𝟙 ≢ 𝟘 = λ e. absurd (out_false (
+              no_confusion_of_nat (λ x. x)
+                ((Nat.cast_inj {R = k}).0
+                  let e' : ℕ↑ {R = k} (n + 1) ≡ ℕ↑ 0 =
+                      rw (Nat.cast-add {R = k}, Nat.cast-one {R = k}, Nat.cast-zero {R = k}) e in
+                    e'))) in
+          let q = face_opposite_centroid s i in
+          let w = ◌-ᵥ◌ q (centroid s) in
+          let coef : m * (𝟙 / (m + 𝟙)) * (m + 𝟙) ≡ m =
+            ap (λ t. m * t * (m + 𝟙)) (one-div _)
+            ∙ mul_assoc _ _ _
+            ∙ ap (λ t. m * t) (inv-mul_cancel₀ ne)
+            ∙ mul-one m in
+          let h : centroid s
+              ≡ ◌+ᵥ◌ {G = V} ((m * (𝟙 / (m + 𝟙))) • ◌-ᵥ◌ q (s.points i)) (s.points i) =
+            (eq-vadd_iff_vsub-eq {G = V} _ _ _).1 (
+              centroid-vsub_point_eq-smul-vsub s i
+              ∙ ap (λ (a : k). a • w) (sym coef)
+              ∙ sym (smul-smul {M = k} _ _ _)
+              ∙ ap (λ (v : V). (m * (𝟙 / (m + 𝟙))) • v)
+                  (sym (face_opposite_centroid-vsub_point_eq-smul-vsub s i))) in
+          subst (λ x. x ∈ affine_span k {V = V} ｛ s.points i ， q ｝ˢ) (sym h)
+            (smul-vsub-vadd-mem-affine_span-pair _ _ _)
 
-      -- `closed_interior s` is the set of points that can be expressed as an affine
-      -- combination of the vertices with weights between 0 and 1 inclusive. This is equivalent to
-      -- the convex hull of the vertices or the closure of the interior.
-      unfoldable pub closed_interior : ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) → Set P
-      closed_interior s = set_interior (Set.Icc 𝟘 𝟙) s
-
-      pub closed_interior-reindex :
-          ⦃ok : PartialOrder k⦄ {m n : ℕ} (s : Simplex k V P n) (e : Fin (n + 1) ≃ Fin (m + 1))
-          → closed_interior (reindex s e) ≡ closed_interior s
-      unfolding closed_interior
-      closed_interior-reindex s e = simp set_interior-reindex
-
-      pub affine_combination-mem-closed_interior_iff :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} {s : Simplex k V P n} {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w ∈ closed_interior s
-            ↔ ((i : Fin (n + 1)) → w i ∈ Set.Icc (𝟘 {α = k}) 𝟙)
-      unfolding closed_interior Set.Icc
-      affine_combination-mem-closed_interior_iff hw =
-          simp affine_combination-mem-set_interior_iff Iff.rfl
-
-      pub interior-subset-closed_interior :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) → interior s ⊆ closed_interior s
-      unfolding closed_interior interior set_interior Set Set.Icc Set.Ioo Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      interior-subset-closed_interior s = dec (
-          Set.Subset.fold λ x hx. obtain (out_ex hx) λ w' h. in_ex w' (
-            in_and (h ⬝₀) (
-              in_and
-                (in_all λ i. in_and (le_of_lt (((h ⬝₁) ⬝₀ ⬝ i) ⬝₀)) (le_of_lt (((h ⬝₁) ⬝₀ ⬝ i) ⬝₁)))
-                ((h ⬝₁) ⬝₁))))
-
-      pub point_not_mem-interior :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) (i : Fin (n + 1))
-          → s.points i ∉ interior s
-      point_not_mem-interior s i =
-          rw
-            (← Finset.affine_combination-pi_single k {V = V} Finset.univ s.points
-              (Finset.mem-univ i))
-            λ H.
-              (lt_self_iff_false 𝟙).0
-                (Set.mem-Ioo.0 (
-                  rw Pi.single-eq_same at
-                    ((affine_combination-mem-interior_iff (Fintype.sum-pi-single' i 𝟙)).0 H i))).1
-
-      pub point_mem-closed_interior :
-          ⦃ok : PartialOrder k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ} (s : Simplex k V P n)
-          (i : Fin (n + 1))
-          → s.points i ∈ closed_interior s
-      point_mem-closed_interior s i =
-          rw
-            (← Finset.affine_combination-pi_single k {V = V} Finset.univ s.points
-              (Finset.mem-univ i))
-            ((affine_combination-mem-closed_interior_iff (Fintype.sum-pi-single' i 𝟙)).1 λ j.
-              or_elim (eq-or-ne j i)
-                (λ h.
-                  rw (← h)
-                    (simp (Pi.single-eq_same, Set.mem-Icc, zero-le-one, Std.le_refl, logic) tt))
-                λ hj. simp (Pi.single-eq_of_ne hj, Set.mem-Icc, Std.le_refl, zero-le-one, logic) tt)
-
-      pub Nonempty-closed_interior :
-          ⦃ok : PartialOrder k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ} (s : Simplex k V P n)
-          → Set.Nonempty (closed_interior s)
-      Nonempty-closed_interior s = Set.Nonempty.fold (∣ (_, point_mem-closed_interior s (#' 0)) ∣₁)
-
-      pub interior-ssubset-closed_interior :
-          ⦃ok : PartialOrder k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ} (s : Simplex k V P n)
-          → interior s ⊂ closed_interior s
-      interior-ssubset-closed_interior s =
-          Set.ssubset_iff_exists.1 (interior-subset-closed_interior s,
-            ∣ (s.points (#' 0), (point_mem-closed_interior s (#' 0),
-              point_not_mem-interior s (#' 0))) ∣₁)
-
-      pub closed_interior-subset-affine_span : ⦃ok : PartialOrder k⦄ {n : ℕ} {s : Simplex k V P n}
-          → closed_interior s ⊆ ⟦ affine_span k {V = V} (Set.range s.points) ⟧
-      unfolding closed_interior set_interior Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      closed_interior-subset-affine_span {s} = dec (
-          Set.Subset.fold λ x hx. obtain (out_ex hx) λ w' h. rw (← out_eq ((h ⬝₁) ⬝₁)) (
-            SetLike.mem-coe.1
-              (affine_combination-mem-affine_span_of_Nonempty (out_eq (h ⬝₀)) s.points)))
-
-      pub interior-eq-empty : ⦃ok : PartialOrder k⦄ (s : Simplex k V P 0) → interior s ≡ ∅
-      unfolding interior set_interior
-      interior-eq-empty s = Set.ext λ _. dec ⦃d = ↔_encodes⦄ (
-          simp (Finset.univ-Unique, Finset.sum-singleton, Set.mem-Iooᵖ, Set.mem-of_pred-eq,
-              iff_false, not_existsᵖ, not-andᵖ)
-            (in_all₃
-              λ _ h hi. absurd (simp (out_eq h, lt_self_iff_false, decode, logic) at (hi ⬝ #' 0))))
-
-      pub affine_combination-mem-set_interior-face_iff_mem :
-          (I : Set k) {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ}
-          (h : ♯ fs ≐ m + 1) {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w
-              ∈ set_interior I (face s h)
-            ↔ ((i : Fin (n + 1)) → i ∈ fs → w i ∈ I) × ((i : Fin (n + 1)) → i ∉ fs → w i ≡ 𝟘)
-      unfolding face DFunLike.coe Set Set.range ◌∈ᵖ◌
-      affine_combination-mem-set_interior-face_iff_mem I {n} s {fs} h {w} hw =
-          let A = λ (t : Finset (Fin (n + 1))). Finset.affine_combination k {V = V} t s.points in
-          let o = Finset.order_emb_of_fin fs h in
-          let e = o.to_embedding in
-          let F = face s h in
-          let r = Finset.range-order_emb_of_fin _ h in
-          let r' : Set.range ⟦ e ⟧ ≡ ⟦ fs ⟧ = r in
-          (λ hi.
-              obtain
-                (eq-affine_combination_of_mem-affine_span_of_Fintype (
-                  (SetLike.mem-coe {B = P}).0 (
-                    Set.mem_of_mem_of_subset {α = P} hi (set_interior-subset-affine_span {k = k}))))
-                λ _ (hw', he).
-                  rw
-                    (← AffineIndependent.indicator-extend-eq_of_affine_combination-comp-Embedding-eq_of_Fintype
-                      s.independent' hw hw' e (sym he))
-                    (λ i hi'.
-                        let c = Finset.mem-coe.1 hi' in
-                        simp (r', Set.indicator_of_mem {s = ⟦◌⟧ fs} c)
-                          (obtain (out_ex (rw (← r') at c)) λ j h''.
-                            rw (← out_eq h'', Injective.extend_apply e.inj'')
-                              ((affine_combination-mem-set_interior_iff hw').0 (rw he at hi) j)),
-                      λ i hi. simp (r',
-                        Set.indicator_of_not_mem {s = ⟦ fs ⟧} {a = i}
-                          (simp (SetLike.mem-coe, ↔-false hi, logic) tt))),
-            λ (hii, hi0).
-              let hw' : ∑ (w ∘ ⟦ o ⟧) ≡ 𝟙 =
-                rw
-                  (Fintype.sum_of_Injective ⟦ o ⟧ (RelEmbedding.injective o) (w ∘ ⟦ o ⟧) w
-                      (λ i hi. hi0 i λ m'. hi (rw (← r) at (Finset.mem-coe.1 m'))) λ _. refl,
-                    hw) in
-              subst (λ y. y ∈ set_interior I F)
-                (sym (
-                  ap ⟦ A Finset.univ ⟧ᵃ {x = w} {y = Set.indicator ⟦ fs ⟧ w} (
-                    grind only (nat_arith, connectives, Finset.mem-coe, Function.mem-support,
-                      Set.indicator-eq_self {s = ⟦ fs ⟧} {f = w},
-                      Set.subset_def {s = Function.support w} {t = ⟦ fs ⟧}, hi0))
-                  ∙ sym (
-                      Finset.affine_combination-indicator-subset {V = V} w s.points
-                        (Finset.subset-univ fs))
-                  ∙ ap (λ t. ⟦ A t ⟧ᵃ w) (sym (Finset.map-order_emb_of_fin-univ _ h))
-                  ∙ Finset.affine_combination-map Finset.univ e w s.points))
-                ((affine_combination-mem-set_interior_iff {I = I} {s = F} hw').1
-                  λ i. hii (⟦ o ⟧ i) (Finset.order_emb_of_fin-mem fs h i)))
-
-      pub affine_combination-mem-interior-face_iff_mem-Ioo :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ}
-          (h : ♯ fs ≐ m + 1) {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w ∈ interior (face s h)
-            ↔ ((i : Fin (n + 1)) → i ∈ fs → w i ∈ Set.Ioo (𝟘 {α = k}) 𝟙)
-              × ((i : Fin (n + 1)) → i ∉ fs → w i ≡ 𝟘)
-      unfolding interior
-      affine_combination-mem-interior-face_iff_mem-Ioo s h hw =
-          affine_combination-mem-set_interior-face_iff_mem (Set.Ioo 𝟘 𝟙) s h hw
-
-      pub affine_combination-mem-closed_interior-face_iff_mem-Icc :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ}
-          (h : ♯ fs ≐ m + 1) {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w
-              ∈ closed_interior (face s h)
-            ↔ ((i : Fin (n + 1)) → i ∈ fs → w i ∈ Set.Icc (𝟘 {α = k}) 𝟙)
-              × ((i : Fin (n + 1)) → i ∉ fs → w i ≡ 𝟘)
-      unfolding closed_interior
-      affine_combination-mem-closed_interior-face_iff_mem-Icc s h hw =
-          affine_combination-mem-set_interior-face_iff_mem (Set.Icc 𝟘 𝟙) s h hw
-
-      pub affine_combination-mem-interior-face_iff_pos :
-          ⦃ok : PartialOrder k⦄ ⦃oamk : IsOrderedAddMonoid k⦄ {n : ℕ} (s : Simplex k V P n)
-          {fs : Finset (Fin (n + 1))} {m : ℕ} ⦃nzm : NeZero m⦄ (h : ♯ fs ≐ m + 1)
-          {w : Fin (n + 1) → k} (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w ∈ interior (face s h)
-            ↔ ((i : Fin (n + 1)) → i ∈ fs → 𝟘 < w i) × ((i : Fin (n + 1)) → i ∉ fs → w i ≡ 𝟘)
-      affine_combination-mem-interior-face_iff_pos {n} s {fs} {m} h {w} hw =
-          let instance ihk = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid {α = k} in
-          Iff.trans (affine_combination-mem-interior-face_iff_mem-Ioo s h hw)
-            (λ (a, b). (λ i hi. (Set.mem-Ioo.0 (a i hi)).0, b),
-              λ (hii, hi0).
-                (λ i hi. Set.mem-Ioo.1 (hii i hi,
-                    rw (← hw, ← Finset.sum-subset (Finset.subset-univ fs) λ j _. hi0 j)
-                      (obtain (Finset.exists_mem-ne (omega only (nat_arith, h, NeZero.ne m)) i)
-                        λ (j : Fin (n + 1)) (hj, hji).
-                          Finset.single-lt-sum hji hi hj (hii j hj) λ t ht _. le_of_lt (hii t ht))),
-                  hi0))
-
-      pub affine_combination-mem-closed_interior-face_iff_nonneg :
-          ⦃ok : PartialOrder k⦄ ⦃oamk : IsOrderedAddMonoid k⦄ {n : ℕ} (s : Simplex k V P n)
-          {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1) {w : Fin (n + 1) → k}
-          (hw : ∑ w ≡ 𝟙)
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w
-              ∈ closed_interior (face s h)
-            ↔ ((i : Fin (n + 1)) → i ∈ fs → 𝟘 ≤ w i) × ((i : Fin (n + 1)) → i ∉ fs → w i ≡ 𝟘)
-      affine_combination-mem-closed_interior-face_iff_nonneg s {fs} h hw =
-          let e = affine_combination-mem-closed_interior-face_iff_mem-Icc s h hw in
-          (λ p. let (a, b) = e.0 p in (λ i hi. (Set.mem-Icc.0 (a i hi)).0, b),
-            λ (a, b).
-              e.1
-                (λ i hi. Set.mem-Icc.1 (a i hi,
-                    rw (← hw, ← Finset.sum-subset (Finset.subset-univ fs) λ j _. b j)
-                      (Finset.single-le-sum a hi)),
-                  b))
-
-    pub closed_interior-eq-singleton {ℓ κ μ} :
-        {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-        ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-        ⦃ok : PartialOrder k⦄ ⦃zlok : ZeroLeOneClass k⦄ (s : Simplex k V P 0)
-        → closed_interior s ≡ ｛ s.points (#' 0) ｝ˢ
-    unfolding closed_interior set_interior DFunLike.coe Finset.affine_combination Set ◌∈ᵖ◌
-    closed_interior-eq-singleton {k} {V} {P} s = Set.ext λ p.
-        simp (Finset.univ-Unique, Finset.sum-singleton, Set.mem-Iccᵖ, Set.mem-singleton_iff)
-          let comb = Finset.affine_combination k {V = V} ｛ #' 0 ｝ᶠ s.points in
-            (λ a.
-                obtain
-                  {P = λ w.
-                    w (#' 0) ≡ 𝟙 × (((i : Fin 1) → 𝟘 ≤ w i × w i ≤ 𝟙) × DFunLike.coe comb w ≡ p)}
-                  (dec a)
-                  λ (_ : Fin 1 → k) (h0, (_, right')). subst (◌≡ s.points (#' 0)) right' (
-                    simp (Finset.weighted_vsub_of_point_apply, Finset.sum-singleton, h0, one-smul _,
-                        vsub-vadd)
-                      refl),
-              λ a.
-                subst⁻¹
-                  (λ p. El (
-                    ∃ᵖ λ (w : Fin 1 → k).
-                      w (#' 0) ≡ᵖ 𝟙
-                      ∧ᵖ ∀ᵖ (λ (i : Fin 1). 𝟘 ≤ᵖ w i ∧ᵖ w i ≤ᵖ 𝟙)
-                      ∧ᵖ DFunLike.coe comb w ≡ᵖ p))
-                  a
-                  (in_ex 𝟙 (
-                    simp (eq_self, zero-le-oneᵖ, Std.le_reflᵖ, and_self, implies_true,
-                        Finset.weighted_vsub_of_point_apply, one-smul _, Finset.sum-singleton,
-                        vsub-vadd, logic)
-                      tt)))
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {V₂ : Type ℓ₃}
-        ⦃cV₂ : Coded V₂⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃rk : Ring k⦄
-        ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ ⦃gV₂ : AddCommGroup V₂⦄
-        ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃ok : PartialOrder k⦄ {n : ℕ}
-        (s : Simplex k V P n) {f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂} (hf : Injective ⟦ f ⟧ᵃ) where
-      pub interior-map : interior (map s f hf) ≡ ⟦ f ⟧ᵃ '' interior s
-      unfolding interior
-      interior-map = simp set_interior-map
-
-      pub closed_interior-map : closed_interior (map s f hf) ≡ ⟦ f ⟧ᵃ '' closed_interior s
-      unfolding closed_interior
-      closed_interior-map = simp set_interior-map
-
-    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        ⦃atVP : AddTorsor V P⦄ where
-      pub interior-restrict :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) {S : AffineSubspace k V P}
-          (hS : affine_span k (Set.range s.points) ≤ S)
-          → let instance i = face-restrict-nonempty s hS in
-            interior (restrict s S hS) ≡ ⟦ AffineSubspace.subtype S ⟧ᵃ ⁻¹' interior s
-      unfolding interior
-      interior-restrict s hS = set_interior-restrict (Set.Ioo 𝟘 𝟙) s hS
-
-      pub closed_interior-restrict :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) {S : AffineSubspace k V P}
-          (hS : affine_span k (Set.range s.points) ≤ S)
-          → let instance i = face-restrict-nonempty s hS in
-            closed_interior (restrict s S hS) ≡ ⟦ AffineSubspace.subtype S ⟧ᵃ ⁻¹' closed_interior s
-      unfolding closed_interior
-      closed_interior-restrict s hS = set_interior-restrict (Set.Icc 𝟘 𝟙) s hS
-
-      pub closed_interior-face-subset-closed_interior :
-          ⦃ok : PartialOrder k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ} (s : Simplex k V P n)
-          {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-          → closed_interior (face s h) ⊆ closed_interior s
-      unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      closed_interior-face-subset-closed_interior {n} s {fs} h = dec (
-          Set.Subset.fold λ p hp.
-            obtain
-              (eq-affine_combination_of_mem-affine_span_of_Fintype
-                {ι = Fin (
-                  (mathlib.Core.Prelude.has_hadd {α = ℕ} ⦃addα = Nat.has_add⦄).hadd n
-                    (Nat.has_of_nat 1).of_nat)}
-                {k = k} {V = V} {P = P} {p = s.points}
-                (Set.Subset.unfold
-                  (affine_span_mono k (
-                    rw (range-face-points s h) (
-                      Set.image-subset_iff.1
-                        (rw (Set.preimage-range s.points) (Set.subset-univ _)))))
-                  p
-                  (Set.mem_of_mem_of_subset {α = P} hp
-                    (closed_interior-subset-affine_span {k = k} {V = V} {P = P}))))
-              λ w' hw.
-                let e = hw.1 in
-                let hp' = rw e at hp in
-                rw e (
-                  (affine_combination-mem-closed_interior_iff hw.0).1 λ i.
-                    by_em (i ∈ fs)
-                      (((affine_combination-mem-closed_interior-face_iff_mem-Icc s h hw.0).0 hp').0
-                        i)
-                      λ hi.
-                        rw
-                          (((affine_combination-mem-closed_interior-face_iff_mem-Icc s h hw.0).0
-                              hp').1
-                            i hi)
-                          (Set.mem-Icc.1 (Std.le_refl {α = k} 𝟘, zero-le-one {α = k}))))
-
-      mem-affine_span-image_iffᵖ :
-          ⦃ntk : Nontrivial k⦄ {n : ℕ} (s : Simplex k V P n) {fs : Set (Fin (n + 1))}
-          {i : Fin (n + 1)}
-          → s.points i ∈ᵖ affine_span k {V = V} (s.points '' fs) ≡ i ∈ᵖ fs
-      mem-affine_span-image_iffᵖ s = propext (mem-affine_span-image_iff s)
-
-      pub point_mem-closed_interior-face_iff :
-          ⦃ok : PartialOrder k⦄ ⦃ntk : Nontrivial k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ}
-          (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} {m : ℕ} (h : ♯ fs ≐ m + 1)
-          {j : Fin (n + 1)}
-          → s.points j ∈ closed_interior (face s h) ↔ j ∈ fs
-      unfolding closed_interior face set_interior Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-      point_mem-closed_interior-face_iff s {fs} {m} h {j} =
-          let F = face s {m = m} h in
-          let G = Finset.affine_combination k {V = V} Finset.univ F.points in
-          let A = affine_span k {V = V} (s.points '' ⟦ fs ⟧) in
-          (λ hj.
-              let this : s.points j ∈ A =
-                obtain
-                  {P = λ (w' : Fin (m + 1) → k).
-                    ∑ w' ≡ 𝟙
-                    × (((i : Fin (m + 1)) → w' i ∈ Set.Icc (𝟘 {α = k}) 𝟙) × ⟦ G ⟧ᵃ w' ≡ s.points j)}
-                  (dec hj)
-                  λ w' (hw, (_, hs)). rw (← hs) (
-                    dec (
-                      Set.mem_of_mem_of_subset {x = ⟦ G ⟧ᵃ w'}
-                        {s = ⟦ affine_span k {V = V} (Set.range F.points) ⟧} {t = ⟦ A ⟧}
-                        (dec (affine_combination-mem-affine_span {V = V} hw F.points))
-                        (subst (λ X. ⟦ affine_span k {V = V} X ⟧ ⊆ ⟦ A ⟧)
-                          (sym (range-face-points {k = k} {V = V} s h)) (Std.le_refl ⟦ A ⟧)))) in
-              via this (simp mem-affine_span-image_iffᵖ),
-            λ hfs.
-              obtain
-                (out_ex
-                  (Set.Subset.unfold (ge_of_eq (Finset.range-order_emb_of_fin fs h)) j (dec hfs)))
-                λ i e. rw (← out_eq e) (point_mem-closed_interior F i))
-
-      pub closed_interior-face-ssubset-closed_interior :
-          ⦃ok : PartialOrder k⦄ ⦃ntk : Nontrivial k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ}
-          (s : Simplex k V P n) {fs : Finset (Fin (n + 1))} (hfs : fs ≢ Finset.univ) {m : ℕ}
-          (h : ♯ fs ≐ m + 1)
-          → closed_interior (face s h) ⊂ closed_interior s
-      closed_interior-face-ssubset-closed_interior s {fs} hfs h = suppose_not λ nn. hfs (
-          Finset.eq-univ_iff_forall.1 λ x.
-            by_em (x ∈ fs) (λ y. y)
-              λ nx. absurd (nn (
-                  (Set.ssubset_iff_of_subset (closed_interior-face-subset-closed_interior s h)).1 (
-                    ∣ (s.points x, (point_mem-closed_interior s x,
-                      λ hs. nx ((point_mem-closed_interior-face_iff s h).0 hs))) ∣₁))))
-
-      pub Disjoint-interior-closed_interior-face :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} (s : Simplex k V P n) {fs : Finset (Fin (n + 1))}
-          (hfs : fs ≢ Finset.univ) {m : ℕ} (h : ♯ fs ≐ m + 1)
-          → Disjoint (interior s) (closed_interior (face s h))
-      unfolding ◌∈ᵖ◌
-      Disjoint-interior-closed_interior-face {n} s {fs} hfs {m} h = Set.Disjoint.left.1 λ p hl hr.
-          obtain
-            (eq-affine_combination_of_mem-affine_span_of_Fintype (
-              Set.mem_of_mem_of_subset hl
-                (le_trans (interior-subset-closed_interior s) closed_interior-subset-affine_span)))
-            λ w' hw.
-              let hl' = rw hw.1 at hl in
-              let hr' = rw hw.1 at hr in
-              hfs (
-                Finset.ext λ a. (λ _. Finset.mem-univ a,
-                  λ _.
-                    by_em (a ∈ fs) (λ x. x)
-                      λ na.
-                        let lt =
-                          rw
-                            (((affine_combination-mem-closed_interior-face_iff_mem-Icc s h hw.0).0
-                                hr').1
-                              a na)
-                            at
-                            (Set.mem-Ioo.0
-                              ((affine_combination-mem-interior_iff hw.0).0 hl' a)).0 in
-                        absurd (out_false
-                          (subst El (Grind.Order.lt-eq-false_of_le (Std.le_refl 𝟘)) lt))))
-
-      pub point_mem-closed_interior-face_opposite_iff :
-          ⦃ok : PartialOrder k⦄ ⦃ntk : Nontrivial k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ}
-          ⦃nzn : NeZero n⦄ (s : Simplex k V P n) {i j : Fin (n + 1)}
-          → s.points j ∈ closed_interior (face_opposite s i) ↔ j ≢ i
-      unfolding face_opposite Nat.sub
-      point_mem-closed_interior-face_opposite_iff s =
-          Iff.trans
-            (point_mem-closed_interior-face_iff s (
-              rw (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
-                  Nat.sub-add_cancel NeZero.one-le)
-                in_refl))
-            (Iff.trans Finset.mem-compl (Iff.not Finset.mem-singleton))
-
-      pub closed_interior-face_opposite-subset-closed_interior :
-          ⦃ok : PartialOrder k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ} ⦃nzn : NeZero n⦄
-          (s : Simplex k V P n) (i : Fin (n + 1))
-          → closed_interior (face_opposite s i) ⊆ closed_interior s
-      unfolding face_opposite Nat.sub
-      closed_interior-face_opposite-subset-closed_interior s i =
-          closed_interior-face-subset-closed_interior s (
-            rw (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
-                Nat.sub-add_cancel NeZero.one-le)
-              in_refl)
-
-      pub closed_interior-face_opposite-ssubset-closed_interior :
-          ⦃ok : PartialOrder k⦄ ⦃ntk : Nontrivial k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ}
-          ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
-          → closed_interior (face_opposite s i) ⊂ closed_interior s
-      unfolding face_opposite Nat.sub
-      closed_interior-face_opposite-ssubset-closed_interior s i =
-          closed_interior-face-ssubset-closed_interior s
-            (λ e. Finset.singleton-ne-empty i ((Finset.compl-eq-univ_iff _).0 e))
-            (rw (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
-                Nat.sub-add_cancel NeZero.one-le)
-              in_refl)
-
-      pub Disjoint-interior-closed_interior-face_opposite :
-          ⦃ok : PartialOrder k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
-          → Disjoint (interior s) (closed_interior (face_opposite s i))
-      unfolding face_opposite Nat.sub
-      Disjoint-interior-closed_interior-face_opposite s i =
-          Disjoint-interior-closed_interior-face s
-            (λ e. Finset.singleton-ne-empty i ((Finset.compl-eq-univ_iff _).0 e))
-            (rw (Finset.card-compl _, Fintype.card-Fin, Finset.card-singleton,
-                Nat.sub-add_cancel NeZero.one-le)
-              in_refl)
-
-      -- The closed interior is the union of the open interior and the surface.
-      pub closed_interior-eq-interior-union :
-          ⦃ok : LinearOrder k⦄ ⦃oamk : IsOrderedAddMonoid k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ}
-          ⦃nzn : NeZero n⦄ (s : Simplex k V P n)
-          → closed_interior s
-            ≡ interior s ∪ ⋃ λ (i : Fin (n + 1)). closed_interior (face_opposite s i)
-      unfolding face_opposite ◌≤ᵖ◌
-      closed_interior-eq-interior-union {n} s =
-          Set.Subset.antisymm
-            (dec (
-              Set.Subset.fold λ p hp.
-                obtain
-                  (eq-affine_combination_of_mem-affine_span_of_Fintype (SetLike.mem-coe.0
-                      (Set.mem_of_mem_of_subset hp closed_interior-subset-affine_span)))
-                  λ w (hw, e).
-                    rw e
-                      let h = (affine_combination-mem-closed_interior_iff hw).0 (rw e at hp) in
-                        (Set.mem-union _ _ _).1 (
-                          by_em ((i : Fin (n + 1)) → w i ∈ Set.Ioo 𝟘 𝟙)
-                            (λ hi. or_inl ((affine_combination-mem-interior_iff hw).1 hi))
-                            λ ni.
-                              obtain
-                                (suppose_not λ nz. ni λ i.
-                                  Set.mem-Ioo.1
-                                    (lt_of_le_of_ne (Set.mem-Icc.0 (h i)).0
-                                        λ e. nz (∣ (i, sym e) ∣₁),
-                                      lt_of_le_of_ne (Set.mem-Icc.0 (h i)).1 λ e. nz (
-                                        ∣ (i + #' 1,
-                                          (Finset.sum-eq-zero_iff_of_nonneg
-                                              λ j _. (Set.mem-Icc.0 (h j)).0).0
-                                            (add-eq_right.0 (
-                                              Finset.sum-erase-add Finset.univ w (Finset.mem-univ i)
-                                              ∙ hw
-                                              ∙ sym e))
-                                            (i + #' 1)
-                                            (Finset.mem-erase.1
-                                              (λ q.
-                                                  one-ne-zero ⦃h = Fin.ne_zero_hadd_nat' {m = 1}⦄
-                                                    (add-eq_left.0 q),
-                                                Finset.mem-univ _))) ∣₁)))
-                                λ j hj. or_inr (Set.mem-i_union.1 (
-                                    ∣ (j,
-                                      (affine_combination-mem-closed_interior-face_iff_mem-Icc s
-                                          (in_eq (hcard j)) hw).1
-                                        (λ i _. h i,
-                                          λ i hi. Classical.by_contradiction λ nw. hi (
-                                            Finset.mem-compl.1
-                                              λ m. nw (rw (Finset.mem-singleton.0 m) hj)))) ∣₁)))))
-            (Set.union-subset (interior-subset-closed_interior s)
-              (Set.i_union-subset (closed_interior-face_opposite-subset-closed_interior s)))
+      -- The median of a simplex is the line through the vertex and the centroid.
+      pub median-eq_line_point_centroid :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → median s i ≡ affine_span k ｛ s.points i ， centroid s ｝ˢ
+      unfolding median
+      median-eq_line_point_centroid {n} s i =
+          le_antisymm (affine_span-pair-le_of_right_mem h1)
+            (affine_span-pair-le_of_right_mem (centroid-mem-median s i))
         where
-          hcard : (j : Fin (n + 1)) → ♯ (｛ j ｝ᶠ ᶜ) ≡ n - 1 + 1
-          hcard j =
-              rw (Finset.card-compl, Fintype.card-Fin, Finset.card-singleton) (omega nat_arith)
+          eqv :
+              (- ℕ↑ {R = k} n ⁻¹) • (s.points i -ᵥ⟨ V ⟩ centroid s)
+              ≡ ℕ↑ {R = k} n ⁻¹ • (centroid s -ᵥ⟨ V ⟩ s.points i)
+          eqv =
+              neg-smul (ℕ↑ {R = k} n ⁻¹) (s.points i -ᵥ⟨ V ⟩ centroid s)
+              ∙ sym (smul-neg (ℕ↑ {R = k} n ⁻¹) (s.points i -ᵥ⟨ V ⟩ centroid s))
+              ∙ ap (λ (v : V). ℕ↑ {R = k} n ⁻¹ • v) (neg-vsub-eq-vsub_rev (s.points i) (centroid s))
 
-      pub closed_interior-sdiff-interior :
-          ⦃ok : LinearOrder k⦄ ⦃oamk : IsOrderedAddMonoid k⦄ ⦃zlok : ZeroLeOneClass k⦄ {n : ℕ}
-          ⦃nzn : NeZero n⦄ (s : Simplex k V P n)
-          → closed_interior s ∖ interior s
-            ≡ ⋃ λ (i : Fin (n + 1)). closed_interior (face_opposite s i)
-      closed_interior-sdiff-interior s =
-          rw (closed_interior-eq-interior-union s, Set.union-sdiff_left)
-            (sdiff-eq_left.1 (
-              Set.Disjoint.i_union_left.1
-                λ i. Disjoint.symm (Disjoint-interior-closed_interior-face_opposite s i)))
+          h1 : face_opposite_centroid s i ∈ affine_span k {V = V} ｛ s.points i ， centroid s ｝ˢ
+          h1 =
+              subst (λ x. x ∈ affine_span k {V = V} ｛ s.points i ， centroid s ｝ˢ)
+                (sym (face_opposite_centroid-eq-smul-vsub-vadd_point s i))
+                (subst
+                  (λ (v : V).
+                    ◌+ᵥ◌ v (centroid s) ∈ affine_span k {V = V} ｛ s.points i ， centroid s ｝ˢ)
+                  eqv
+                  (smul-vsub_rev_vadd-mem-affine_span-pair (- ℕ↑ n ⁻¹) (s.points i) (centroid s)))
 
-  from Simplex use nonempty_elem_compl_set_singleton as Simplex-nonempty_elem_compl_set_singleton
+      -- The medians of a simplex are concurrent at its centroid.
+      pub eq-centroid_of_forall_mem-median :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) {hn : 1 < n} {p : P}
+          (h : (i : Fin (n + 1)) → p ∈ median s i)
+          → p ≡ centroid s
+      unfolding Nat.sub
+      eq-centroid_of_forall_mem-median {n} s {hn} {p} h =
+          let o : Fin (n + 1) = Fin.mk 0 (omega nat_arith) in
+          let a : Subtype λ (x : Fin (n + 1)). x ≢ᵖ o =
+            (Fin.mk 1 (omega nat_arith), in_not λ e. nz (ap (λ x. x.val) (out_eq e))) in
+          let b : Subtype λ (x : Fin (n + 1)). x ≢ᵖ o =
+            (Fin.mk 2 (omega nat_arith), in_not λ e. nz (ap (λ x. x.val) (out_eq e))) in
+          (vsub-eq-zero_iff_eq).0 (
+            Submodule.Disjoint-def.0
+              (rw (Set.image-singleton, Set.image-singleton) at
+                (LinearIndependent.Disjoint-span-image
+                  ((AffineIndependent.iff_LinearIndependent-vsub k
+                      (Function.update s.points o (centroid s)) o).0
+                    (AffineIndependent-points-update-centroid s o))
+                  {s = ｛ a ｝ˢ} {t = ｛ b ｝ˢ}
+                  (Set.Disjoint.singleton_left.1
+                    λ m. nz (sym (ap (λ x. x.0.val - 1) (Set.mem-singleton_iff.0 m))))))
+              _ (sp o a) (sp o b))
+        where
+          nz : {m : ℕ} → suc m ≡ 0 → ⊥
+          nz e = subst (λ x. elim x as (λ _. Type 0) [ zero ↦ ⊥ | suc _ ↦ Unit ]) e tt
 
-pub from Affine.Simplex use
-    nonempty_elem_compl_set_singleton as Affine-Simplex-nonempty_elem_compl_set_singleton
+          sp : (o : Fin (n + 1)) (i : Subtype λ (x : Fin (n + 1)). x ≢ᵖ o)
+              → ◌-ᵥ◌ {G = V} p (centroid s)
+                ∈ Submodule.span k
+                    ｛ ◌-ᵥ◌ {G = V}
+                      (Function.update s.points o (centroid s) i.0)
+                      (Function.update s.points o (centroid s) o) ｝ˢ
+          sp o i =
+              rw (Function.update_of_ne λ e. out_not i.1 (in_eq e), Function.update_self)
+                (obtain
+                  (vadd_right_mem-affine_span-pair.0 (
+                    rw (← vsub-vadd {G = V} p (centroid s)) at
+                      (rw (median-eq_line_point_centroid s i.0) at (h i.0))))
+                  λ r e. rw (← e) (Submodule.smul-mem _ r (Submodule.mem-span-singleton_self _)))
+
+      -- The medial is the simplex formed by centroids on all faces.
+      unfoldable pub medial :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) → Simplex k V P n
+      medial {n} s = record {
+        points = λ i. face_opposite_centroid s i;
+        independent' =
+            unfold Units.mk0 in
+            let o : Fin (n + 1) = Fin.mk 0 (Nat.zero-lt-succ n) in
+            (AffineIndependent.iff_LinearIndependent-vsub k _ o).1 (
+              subst (λ v'. LinearIndependent k v')
+                (fun_ext λ i. sym (
+                  face_opposite_centroid-vsub-face_opposite_centroid s i.0 o
+                  ∙ ap (λ x. (ℕ↑ {R = k} n) ⁻¹ • x)
+                      (sym (neg-vsub-eq-vsub_rev (s.points i.0) (s.points o)))
+                  ∙ smul-neg ((ℕ↑ {R = k} n) ⁻¹) (s.points i.0 -ᵥ s.points o)
+                  ∙ sym (neg-smul ((ℕ↑ {R = k} n) ⁻¹) (s.points i.0 -ᵥ s.points o))
+                  ∙ ap (λ r. r • (s.points i.0 -ᵥ s.points o)) (sym (inv-neg {a = ℕ↑ {R = k} n}))))
+                (LinearIndependent.Units-smul
+                  ((AffineIndependent.iff_LinearIndependent-vsub k _ o).0 s.independent')
+                  λ _.
+                    Units.mk0 ((- ℕ↑ n) ⁻¹)
+                      λ e. NeZero.ne n (Nat.cast-eq-zero.0 (neg-eq-zero.0 (inv-eq-zero.0 e)))));
+      }
+
+      pub medial-points :
+          ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
+          → (medial s).points i ≡ face_opposite_centroid s i
+      unfolding medial
+      medial-points s i = refl
+
+      pub medial-reindex :
+          ⦃czk : CharZero k⦄ {m n : ℕ} ⦃nzm : NeZero m⦄ ⦃nzn : NeZero n⦄ (s : Simplex k V P n)
+          (e : Fin (n + 1) ≃ Fin (m + 1))
+          → medial (reindex s e) ≡ reindex (medial s) e
+      unfolding medial reindex
+      medial-reindex s e = ext (fun_ext⁻ (face_opposite_centroid-reindex s e))
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {k : Type ℓ₁} ⦃ck : Coded k⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {P : Type ℓ₃}
+        ⦃cP : Coded P⦄ ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+        ⦃atVP : AddTorsor V P⦄ where
+      pub median-map {ℓ₄ ℓ₅} :
+          ⦃czk : CharZero k⦄ {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄
+          ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ {n : ℕ}
+          ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1)) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂)
+          (hf : Injective ⟦ f ⟧ᵃ)
+          → median (map s f hf) i ≡ AffineSubspace.map f (median s i)
+      unfolding median map
+      median-map s i f hf =
+          rw (face_opposite_centroid-map s f hf, AffineSubspace.map-span, Set.image-insert-eq,
+              Set.image-singleton)
+            refl
+
+      pub medial-map {ℓ₄ ℓ₅} :
+          {V₂ : Type ℓ₄} ⦃cV₂ : Coded V₂⦄ {P₂ : Type ℓ₅} ⦃cP₂ : Coded P₂⦄ ⦃gV₂ : AddCommGroup V₂⦄
+          ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃czk : CharZero k⦄ {n : ℕ}
+          ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (f : P →ᵃ⟨ k ， V ， V₂ ⟩ P₂) (hf : Injective ⟦ f ⟧ᵃ)
+          → medial (map s f hf) ≡ map (medial s) f hf
+      unfolding medial map
+      medial-map s f hf = ext λ i. face_opposite_centroid-map s f hf
+
+    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rk : DivisionRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+        ⦃atVP : AddTorsor V P⦄ ⦃czk : CharZero k⦄ {n : ℕ} ⦃nzn : NeZero n⦄
+        (s : Simplex k V P n) where
+      pub affine_span-range-medial :
+          affine_span k {V = V} (Set.range (medial s).points) ≡ affine_span k (Set.range s.points)
+      unfolding medial vector_span
+      affine_span-range-medial = (AffineSubspace.eq_iff_direction-eq_of_mem h1 h2).1 (
+          direction-affine_span k (Set.range (medial s).points)
+          ∙ ap (Submodule.span k) e
+          ∙ Submodule.span-smul-eq_of_IsUnit _ _ hu
+          ∙ sym (direction-affine_span k (Set.range s.points)))
+        where
+          i0 : Fin (n + 1)
+          i0 = Fin.mk 0 (omega nat_arith)
+
+          h1 : face_opposite_centroid s i0 ∈ affine_span k {V = V} (Set.range (medial s).points)
+          h1 = mem-affine_span k (Set.mem-range.1 (∣ (i0, refl) ∣₁))
+
+          sub : Set.range (face_opposite s i0).points ⊆ Set.range s.points
+          sub =
+              subst (λ X. X ⊆ Set.range s.points) (sym (range-face_opposite-points s i0))
+                (Set.image-subset_iff.1 (
+                  subst (λ X. ｛ i0 ｝ˢ ᶜ ⊆ X) (sym (Set.preimage-range s.points))
+                    (Set.subset-univ _)))
+
+          m :
+              face_opposite_centroid s i0
+              ∈ affine_span k {V = V} (Set.range (face_opposite s i0).points)
+          m = face_opposite_centroid-mem-affine_span-face s i0
+
+          le :
+              affine_span k (Set.range (face_opposite s i0).points)
+              ≤ affine_span k {V = V} (Set.range s.points)
+          le = affine_span_mono k sub
+
+          h2 : face_opposite_centroid s i0 ∈ affine_span k {V = V} (Set.range s.points)
+          h2 = unfold ◌≤ᵖ◌ in le ⬝ face_opposite_centroid s i0 ⬝ m
+
+          hu : IsUnit ((- ℕ↑ {R = k} n) ⁻¹)
+          hu =
+              IsUnit.iff_ne-zero.1
+                λ h. NeZero.ne n (Nat.cast-eq-zero.0 (neg-eq-zero.0 (inv-eq-zero.0 h)))
+
+          key : (i j : Fin (n + 1))
+              → (- ℕ↑ {R = k} n) ⁻¹ • (s.points i -ᵥ⟨ V ⟩ s.points j)
+                ≡ face_opposite_centroid s i -ᵥ⟨ V ⟩ face_opposite_centroid s j
+          key i j =
+              ap (λ (c : k). c • (s.points i -ᵥ⟨ V ⟩ s.points j)) inv-neg
+              ∙ neg-smul (ℕ↑ {R = k} n ⁻¹) (s.points i -ᵥ⟨ V ⟩ s.points j)
+              ∙ sym (smul-neg (ℕ↑ {R = k} n ⁻¹) (s.points i -ᵥ⟨ V ⟩ s.points j))
+              ∙ ap (λ (v : V). ℕ↑ {R = k} n ⁻¹ • v) (neg-vsub-eq-vsub_rev (s.points i) (s.points j))
+              ∙ sym (face_opposite_centroid-vsub-face_opposite_centroid s i j)
+
+          fw : (v : V)
+              → v ∈ Set.range (medial s).points -ᵥ⟨ Set V ⟩ Set.range (medial s).points
+              → v ∈ (- ℕ↑ {R = k} n) ⁻¹ • (Set.range s.points -ᵥ⟨ Set V ⟩ Set.range s.points)
+          fw v h = obtain (Set.mem-vsub.0 h) λ x hx. obtain (Set.mem-range.0 hx.0) λ i hi.
+              obtain hx.1 λ y hy. obtain (Set.mem-range.0 hy.0) λ j hj.
+                (Set.mem-smul-Set {α = k}).1 (
+                  ∣ (s.points i -ᵥ⟨ V ⟩ s.points j,
+                    (Set.mem-vsub.1 (
+                      ∣ (s.points i, (Set.mem-range.1 (∣ (i, refl) ∣₁),
+                        ∣ (s.points j, (Set.mem-range.1 (∣ (j, refl) ∣₁), refl)) ∣₁)) ∣₁),
+                    key i j ∙ ap₂ (λ a b. a -ᵥ⟨ V ⟩ b) hi hj ∙ hy.1)) ∣₁)
+
+          bw : (v : V)
+              → v ∈ (- ℕ↑ {R = k} n) ⁻¹ • (Set.range s.points -ᵥ⟨ Set V ⟩ Set.range s.points)
+              → v ∈ Set.range (medial s).points -ᵥ⟨ Set V ⟩ Set.range (medial s).points
+          bw v h = obtain ((Set.mem-smul-Set {α = k}).0 h) λ w hw.
+              obtain (Set.mem-vsub.0 hw.0) λ x hx. obtain (Set.mem-range.0 hx.0) λ i hi.
+                obtain hx.1 λ y hy. obtain (Set.mem-range.0 hy.0) λ j hj. Set.mem-vsub.1 (
+                  ∣ (face_opposite_centroid s i, (Set.mem-range.1 (∣ (i, refl) ∣₁),
+                    ∣ (face_opposite_centroid s j, (Set.mem-range.1 (∣ (j, refl) ∣₁),
+                      sym (key i j)
+                        ∙ ap (λ u. (- ℕ↑ {R = k} n) ⁻¹ • u) (ap₂ (λ a b. a -ᵥ⟨ V ⟩ b) hi hj ∙ hy.1)
+                        ∙ hw.1)) ∣₁)) ∣₁)
+
+          e :
+              Set.range (medial s).points -ᵥ⟨ Set V ⟩ Set.range (medial s).points
+              ≡ (- ℕ↑ {R = k} n) ⁻¹ • (Set.range s.points -ᵥ⟨ Set V ⟩ Set.range s.points)
+          e = Set.ext λ v. (fw v, bw v)
+
+      pub medial-restrict : (S : AffineSubspace k V P) (hS : affine_span k (Set.range s.points) ≤ S)
+          → let instance j = median-restrict-nonempty s S hS in
+            medial (restrict s S hS)
+            ≡ restrict (medial s) S (coe 1 0 (i. affine_span-range-medial i ≤ S) hS)
+      unfolding medial restrict
+      medial-restrict S hS =
+          ext ⦃atVP = _⦄ λ i. Subtype.ext (face_opposite_centroid-restrict s S hS)
 
 -- ── rulesets
-pub ruleset simps = (Affine.Simplex.range-face-points, Affine.Simplex.mem-affine_span-image_iff,
-    Affine.Simplex.point_mem-closed_interior-face_iff,
-    Affine.Simplex.point_mem-closed_interior-face_opposite_iff, Affine.Simplex.map-points,
-    Affine.Simplex.closed_interior-eq-singleton, Affine.Simplex.map-mk_of_point,
-    Affine.Simplex.set_interior-reindex, Affine.Simplex.face-eq-mk_of_point,
-    Affine.Simplex.restrict-points-coe, Affine.Simplex.range-face_opposite-points,
-    Affine.Simplex.reindex_trans, Affine.Simplex.reindex_refl, Affine.Simplex.reindex-reindex_symm,
-    Affine.Simplex.closed_interior-reindex, Affine.Simplex.range-mk_of_point-points,
-    Affine.Simplex.reindex-range-points, Affine.Simplex.map-id, Affine.Simplex.reindex_symm_reindex,
-    Affine.Simplex.reindex-points, Affine.Simplex.map-subtype-restrict,
-    Affine.Simplex.interior-reindex, Affine.Simplex.face_opposite_point_eq_point_zero,
-    Affine.Simplex.face_opposite-map, Affine.Simplex.face-map,
-    Affine.Simplex.restrict-map-inclusion, Affine.Simplex.interior-eq-empty,
-    Affine.Simplex.restrict-map-subtype, Affine.Simplex.face_opposite_point_eq_point_one)
+pub ruleset simps = (Affine.Simplex.face_opposite_centroid-map, Affine.Simplex.median-map,
+    Affine.Simplex.face_opposite_centroid-restrict, Affine.Simplex.affine_span-range-medial,
+    Affine.Simplex.centroid-eq_iff, Affine.Simplex.face_opposite_centroid-reindex,
+    Affine.Simplex.median-reindex)

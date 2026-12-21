@@ -1,130 +1,245 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A test by another test.
-from Prim.Native.Nat use bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand.specs.Composed use opposite, swapped, top_of_each
-from Rattle.expand.specs.Lemmas.Composing.Words use below_top_lane, on_xor, test, top_lane, xor
-from Rattle.lanes_theory.specs.Lane use lane, per, result
-from Rattle.lanes_theory.specs.Lemmas.Bits use biased, is_false, is_true, lane_ones, negative
-from Rattle.lanes_theory.specs.Lemmas.Each use lane_test
-from Rattle.lanes_theory.specs.Lemmas.Lookups.Looking use eqb_other
-from Rattle.lanes_theory.specs.Lemmas.Moving use lane-zero
-from Rattle.lanes_theory.specs.Lemmas.Words use lane-lt, lanes_decide
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Ops use compare
-from Rattle.mid.types use BinOp, Cond, LaneOp, VectorOp
-from Rattle.wide_run.specs.Run use Floats
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLemmas.Integers use leb_by_signs, ltb_by_signs
-from RattleLemmas.Lanes use ones_if
-from RattleLemmas.Proofs.Tests use Passes-leb, Passes-ltb, Passes-not-leb, Passes-not-ltb
-from RattleLemmas.Proofs.Words use truncate-lt
-from RattleLemmas.Widths use Width as W, bits, sign_place, to_ℤ, w64
-from native.Bits use bit_xor_self, two-pow-pos, zero-bit_xor
-from native.Bool use eqb, leb, ltb
-from native.Decide use dec_lt, ℕ_discrete
-from std.Bool use Bool, false, not, true
+-- One line or two of the source, and the lines that stand for them.
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.expand.specs.Composed use
+    AreAlike, Avoids, IsNew, Makes, ReadUnder, Together, Under, inst_of
+from Rattle.expand.specs.Lemmas.Composing.LaneRuns use After-Flows, Keeps, after_then
+from Rattle.expand.specs.Lemmas.Composing.Running use Under-more
+from Rattle.expand.types use
+    composed-steps-Line as Line, composed-steps-Lines as Lines, composed-steps-Sides as Sides
+from Rattle.expand_theory.specs.Expanded use Agree, Flows, Many, Stands, Turned
+from Rattle.expand_theory.specs.Lemmas.Blocks use Tabled-later, lines_more
+from Rattle.expand_theory.specs.Lemmas.Blocks.Filling use Filling, lines_join
+from Rattle.expand_theory.specs.Lemmas.Rules use Agree-update
+from Rattle.expand_theory.specs.Lemmas.Running use
+    Begun-Lines, Goes-Lines, Hand-lines, Lines-then, Partway-many
+from Rattle.expand_theory.specs.Lemmas.Steps use Kept-then
+from Rattle.expand_theory.specs.Running use Begun, Lines as Wrote, old, old_below
+from Rattle.lanes_theory.specs.Lane use result
+from Rattle.lower_build.specs.Emits use Whole
+from Rattle.lower_build.specs.Lemmas.Ends use Grows-then
+from Rattle.lower_build.specs.Lemmas.Pushes use prefix_then
+from Rattle.lower_build.specs.Written use lines_of
+from Rattle.mid.specs.Graph use Code, End, Graph, Line as Row, graph, line_of, plain
+from Rattle.mid.specs.Meaning use Effect, Regs, effect, operand, state
+from Rattle.mid.specs.Shape use Below, Shaped, operand_regs
+from Rattle.mid.types use Func, Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Blocks use mem_after, regs_after
+from Rattle.walk_theory.specs.Leaves use After
+from Rattle.wide_run.specs.Run use AreBytes, Mem
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Memory use update_other
+from RattleLemmas.Proofs.Tests use Passes-ltb, lt_of_Passes-ltb
+from native.List use get_or, length
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use some-injective
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-eqb_turned : (x y : ℕ) → eqb x y ≡ eqb y x
-eqb_turned x y = elim (ℕ_discrete x y) [
-  | yes e ↦ rw e refl
-  | no n ↦ eqb_other x y n ∙ sym (eqb_other y x λ e. n (sym e))
-]
+-- ---- what a row of the source names
+abbrev pub NamesUnder : ℕ → Line → Type 0
+NamesUnder n l = Under n l.lhs × Under n l.rhs × (l.dst.id < n)
 
-compare_swapped : (c : Cond) (w : W) (x y : ℕ) → compare c w y x ≡ compare (swapped c) w x y
-unfolding compare
-compare_swapped Cond.Eq w x y = eqb_turned y x
-compare_swapped Cond.Ne w x y = ap not (eqb_turned y x)
-compare_swapped Cond.Ult w x y = refl
-compare_swapped Cond.Ule w x y = refl
-compare_swapped Cond.Ugt w x y = refl
-compare_swapped Cond.Uge w x y = refl
-compare_swapped Cond.Slt w x y = refl
-compare_swapped Cond.Sle w x y = refl
-compare_swapped Cond.Sgt w x y = refl
-compare_swapped Cond.Sge w x y = refl
+reads_under :
+    (n : ℕ) (a b : Operand) → Below n (operand_regs a ++ operand_regs b) → Under n a × Under n b
+reads_under n (Operand.Reg x) (Operand.Reg y) h = (h.0, h.1.0)
+reads_under n (Operand.Reg x) (Operand.Imm y) h = (h.0, tt)
+reads_under n (Operand.Imm x) (Operand.Reg y) h = (tt, h.0)
+reads_under n (Operand.Imm x) (Operand.Imm y) h = (tt, tt)
 
-not_below : (p q : ℕ) → not (ltb q p) ≡ leb p q
-not_below p q = elim (dec_lt q p) [
-  | yes l ↦ ap not (is_true _ (Passes-ltb q p l)) ∙ sym (is_false _ (Passes-not-leb p q l))
-  | no l ↦ ap not (is_false _ (Passes-not-ltb q p omega)) ∙ sym (is_true _ (Passes-leb p q omega))
-]
+pub names_under : (f : Func) (row : ℕ) (l : Line)
+    → Shaped f
+    → row < f.ninsts
+    → get_or f.insts row Inst.Nop ≡ inst_of l
+    → NamesUnder f.nregs l
+names_under f row l shape near is =
+    let named = rw is at (shape.rows row near) in
+    let reads = reads_under f.nregs l.lhs l.rhs named.1 in (reads.0, reads.1, named.2.0)
 
-not_less : (p q : ℤ) → not (ltb_by_signs q p) ≡ leb_by_signs p q
-not_less (pos a) (pos b) = not_below a b
-not_less (pos a) (negsuc b) = refl
-not_less (negsuc a) (pos b) = refl
-not_less (negsuc a) (negsuc b) = not_below b a
+pub one_row : (f : Func) (row : ℕ) (l : Line)
+    → row < length f.insts
+    → get_or f.insts row Inst.Nop ≡ inst_of l
+    → lines_of f row 1 ≡ [ plain (inst_of l) ]
+one_row f row l near is =
+    let at : row + 0 ≡ row = omega in rw (at, is) at (lines_more f row 0 Inst.Nop omega)
 
-turned : (s t : Bool) → not s ≡ t → not t ≡ s
-turned true t e = ap not (sym e)
-turned false t e = ap not (sym e)
+pub two_rows : (f : Func) (row : ℕ) (l h : Line)
+    → row + 1 < length f.insts
+    → get_or f.insts row Inst.Nop ≡ inst_of l
+    → get_or f.insts (row + 1) Inst.Nop ≡ inst_of h
+    → lines_of f row 2 ≡ [ plain (inst_of l), plain (inst_of h) ]
+two_rows f row l h near is is' =
+    rw (one_row f row l omega is, is') at (lines_more f row 1 Inst.Nop near)
 
-compare_opposite : (c : Cond) (w : W) (x y : ℕ) → not (compare c w x y) ≡ compare (opposite c) w x y
-unfolding compare
-compare_opposite Cond.Eq w x y = refl
-compare_opposite Cond.Ne w x y = turned _ _ refl
-compare_opposite Cond.Ult w x y = not_below y x
-compare_opposite Cond.Ule w x y = turned _ _ (not_below x y)
-compare_opposite Cond.Ugt w x y = not_below x y
-compare_opposite Cond.Uge w x y = turned _ _ (not_below y x)
-compare_opposite Cond.Slt w x y = not_less (to_ℤ w y) (to_ℤ w x)
-compare_opposite Cond.Sle w x y = turned _ _ (not_less (to_ℤ w x) (to_ℤ w y))
-compare_opposite Cond.Sgt w x y = not_less (to_ℤ w x) (to_ℤ w y)
-compare_opposite Cond.Sge w x y = turned _ _ (not_less (to_ℤ w y) (to_ℤ w x))
+-- ---- the two sides
+operand_agrees : (n : ℕ) (ρ ρ' : Regs) (a : Operand)
+    → Under n a
+    → Agree (old_below n) ρ ρ'
+    → operand ρ' a ≡ operand ρ a
+operand_agrees n ρ ρ' (Operand.Reg r) under same = sym (same r.id (Passes-ltb r.id n under))
+operand_agrees n ρ ρ' (Operand.Imm c) under same = refl
 
-flipped : (w : W) (t : Bool) → bit_xor (ones_if w t) (2 ^ bits w - 1) ≡ ones_if w (not t)
-flipped w true = bit_xor_self (2 ^ bits w - 1)
-flipped w false = zero-bit_xor _
+operand_avoids : (ρ : Regs) (d : Reg) (v : ℕ) (a : Operand)
+    → Avoids a d
+    → operand (update ρ d.id v) a ≡ operand ρ a
+operand_avoids ρ d v (Operand.Reg r) apart = update_other ρ d.id v r.id apart
+operand_avoids ρ d v (Operand.Imm c) apart = refl
 
-past_last : (n x : ℕ) → 0 < n → leb n x ≡ ltb (n - 1) x
-past_last n x some_n = elim (dec_lt x n) [
-  | yes l ↦ is_false _ (Passes-not-leb n x l) ∙ sym (is_false _ (Passes-not-ltb (n - 1) x omega))
-  | no l ↦ is_true _ (Passes-leb n x omega) ∙ sym (is_true _ (Passes-ltb (n - 1) x omega))
-]
+new_avoids : (n : ℕ) (a : Operand) (d : Reg) → IsNew n a → d.id < n → Avoids a d
+new_avoids n (Operand.Reg r) d new below = λ e. omega
+new_avoids n (Operand.Imm c) d new below = tt
 
-mod _ (φ : Floats) where
-  pub swaps : (c : Cond) (w : Width) (a b : ℕ) → test φ c w b a ≡ test φ (swapped c) w a b
-  swaps c w a b = lanes_decide w _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      lane_test φ c w b a i h
-      ∙ ap (ones_if (width w)) (compare_swapped c (width w) _ _)
-      ∙ sym (lane_test φ (swapped c) w a b i h)
+agree_kept : (n k : ℕ) (ρ ρ' τ : Regs)
+    → n ≤ k
+    → Agree (old_below n) ρ ρ'
+    → Keeps k ρ' τ
+    → Agree (old_below n) ρ τ
+agree_kept n k ρ ρ' τ within agree kept r is =
+    let below = lt_of_Passes-ltb r n is in agree r is ∙ sym (kept r omega)
 
-  pub opposes : (c : Cond) (w : Width) (a b : ℕ)
-      → xor φ (test φ c w a b) (2 ^ 64 - 1) ≡ test φ (opposite c) w a b
-  opposes c w a b = lanes_decide w _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      on_xor φ w _ _ i h
-      ∙ ap₂ bit_xor (lane_test φ c w a b i h) (lane_ones w i h)
-      ∙ flipped (width w) _
-      ∙ ap (ones_if (width w)) (compare_opposite c (width w) _ _)
-      ∙ sym (lane_test φ (opposite c) w a b i h)
+Together-Lines : (f o o' : Func) (h : ℕ) (is : List Inst) (ls : List Row)
+    → Wrote o o' ls
+    → (Whole o' → (G' : Graph) (c : Code) → Many (old f) (graph f) G' is (ls ++ c.0, c.1) c)
+    → Together f o o' h is
+Together-Lines f o o' h is ls e does whole =
+    let y = Goes-Lines o o' _ ls e whole in
+    (y.0, y.1, y.2,
+      λ w s op at.
+        let z = y.3 w s op at in
+        (z.0, z.1, z.2, z.3, z.4, (z.5.1 ∙ at,
+          λ G' ext c hand. ((ls ++ c.0, c.1), Hand-lines w z.0 ls G' c z.5.0.here z.5.0.lines hand,
+            does whole G' c))))
 
-  pub biases : (w : Width) (a b : ℕ)
-      → test φ Cond.Sgt w (xor φ a (top_of_each w)) (xor φ b (top_of_each w))
-        ≡ test φ Cond.Ugt w a b
-  biases w a b = lanes_decide w _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      let moved : (x : ℕ)
-          → lane w (xor φ x (top_of_each w)) i ≡ bit_xor (lane w x i) (2 ^ sign_place (width w)) =
-        λ x. on_xor φ w x _ i h ∙ ap (bit_xor (lane w x i)) (top_lane w i h) in
-      lane_test φ Cond.Sgt w _ _ i h
-      ∙ ap (ones_if (width w)) (
-          ap₂ (compare Cond.Sgt (width w)) (moved a) (moved b)
-          ∙ biased w _ _ (lane-lt w a i) (lane-lt w b i))
-      ∙ sym (lane_test φ Cond.Ugt w a b i h)
+-- the source's line sets its register, and the rest follows from there
+turned_line : (area : ℕ) (ρ : Regs) (m : Mem) (l : Line) (is : List Inst) (K : Regs → Mem → Type 0)
+    → Turned area
+        (update ρ l.dst.id (result m.space.floats l.op l.w (operand ρ l.lhs) (operand ρ l.rhs)))
+        m is K
+    → Turned area ρ m (inst_of l ∷ is) K
+unfolding effect
+turned_line area ρ m l is K rest e p z =
+    subst (λ (x : Effect). Turned area (regs_after ρ z x) (mem_after m x) is K)
+      (some-injective _ _ p) rest
 
-  pub tests_top :
-      (w : Width) (a : ℕ) → test φ Cond.Sgt w 0 a ≡ test φ Cond.Ugt w a (2 ^ 64 - 1 - top_of_each w)
-  unfolding compare
-  tests_top w a = lanes_decide w _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i h.
-      let v = width w in
-      let x = lane w a i in
-      lane_test φ Cond.Sgt w 0 a i h
-      ∙ ap (ones_if v) (
-          ap (λ (n : ℕ). compare Cond.Sgt v n x) (lane-zero w i)
-          ∙ negative w x (lane-lt w a i)
-          ∙ past_last (2 ^ sign_place v) x (two-pow-pos (sign_place v))
-          ∙ ap (λ (n : ℕ). ltb n x) (sym (below_top_lane w i h)))
-      ∙ sym (lane_test φ Cond.Ugt w a _ i h)
+-- the target's lines ls run from ρ' to where the source stands
+abbrev ends : Func → Graph → Regs → ℕ → Mem → List Row → Code → Regs → Mem → Type 0
+ends f G' ρ' area m ls c ρ₁ m₁ =
+    AreBytes m₁.at × Flows G' (Stands (old f) c ρ₁ area m₁) (state (ls ++ c.0, c.1) ρ' area) m
+
+pub alone : (f o g o' : Func) (ls : Lines) (r : Sides)
+    → ls.high ≡ ls.low
+    → NamesUnder f.nregs ls.low
+    → (Whole o → f.nregs ≤ o.nregs)
+    → Makes o g ls r
+    → Wrote g o' [ plain (Inst.Move ls.low.dst r.low) ]
+    → (h : ℕ) → (Begun o h → Begun o' h) × Together f o o' h [ inst_of ls.low ]
+unfolding effect
+alone f o g o' ls r same named within (new, (ks, lines, runs)) last h =
+    let l = ls.low in
+    let tail = [ plain (Inst.Move l.dst r.low) ] in
+    let made = Lines-then o g o' ks tail lines last in
+    (Begun-Lines o o' _ h made,
+      Together-Lines f o o' h [ inst_of l ] _ made λ whole G' c area ρ ρ' m agree bytes.
+        let was = (last.0 whole).0 in
+        let more = within (lines.0 was).0 in
+        let lhs = Under-more f.nregs o.nregs l.lhs more named.0 in
+        let rhs = Under-more f.nregs o.nregs l.rhs more named.1 in
+        let under : ReadUnder o.nregs ls = (lhs, rhs, rw same lhs, rw same rhs) in
+        let V = result m.space.floats l.op l.w (operand ρ l.lhs) (operand ρ l.rhs) in
+        let goal = λ (τ : Regs). Agree (old f) (update ρ l.dst.id V) τ in
+        let after : After area m (ks ++ tail) ρ' goal =
+          after_then area m ks tail ρ' _ goal (runs was area m ρ') λ τ done.
+            let low : operand τ r.low ≡ V =
+              (done.1 under).0
+              ∙ ap₂ (result m.space.floats l.op l.w)
+                  (operand_agrees f.nregs ρ ρ' l.lhs named.0 agree)
+                  (operand_agrees f.nregs ρ ρ' l.rhs named.1 agree) in
+            rw low (
+              Agree-update (old f) ρ τ l.dst.id V
+                (agree_kept f.nregs o.nregs ρ ρ' τ more agree done.0)) in
+        turned_line area ρ m l [] (ends f G' ρ' area m (ks ++ tail) c) (bytes,
+          After-Flows area m G' _ (ks ++ tail) c ρ' goal (λ τ hold. (refl, refl, refl, hold, refl))
+            after))
+
+pub beside : (f o g g' o' : Func) (ls : Lines) (r : Sides)
+    → AreAlike ls
+    → Avoids ls.high.lhs ls.low.dst
+    → Avoids ls.high.rhs ls.low.dst
+    → NamesUnder f.nregs ls.low
+    → NamesUnder f.nregs ls.high
+    → (Whole o → f.nregs ≤ o.nregs)
+    → Makes o g ls r
+    → Wrote g g' [ plain (Inst.Move ls.low.dst r.low) ]
+    → Wrote g' o' [ plain (Inst.Move ls.high.dst r.high) ]
+    → (h : ℕ) → (Begun o h → Begun o' h) × Together f o o' h [ inst_of ls.low, inst_of ls.high ]
+unfolding effect
+beside f o g g' o' ls r alike apart apart' named named' within (new, (ks, lines, runs)) first last
+      h =
+    let l = ls.low in
+    let u = ls.high in
+    let tail = [ plain (Inst.Move l.dst r.low), plain (Inst.Move u.dst r.high) ] in
+    let moves : Wrote g o' tail = Lines-then g g' o' _ _ first last in
+    let made = Lines-then o g o' ks tail lines moves in
+    (Begun-Lines o o' _ h made,
+      Together-Lines f o o' h [ inst_of l, inst_of u ] _ made λ whole G' c area ρ ρ' m agree bytes.
+        let was = (moves.0 whole).0 in
+        let more = within (lines.0 was).0 in
+        let under : ReadUnder o.nregs ls = (Under-more f.nregs o.nregs l.lhs more named.0,
+          Under-more f.nregs o.nregs l.rhs more named.1,
+          Under-more f.nregs o.nregs u.lhs more named'.0,
+          Under-more f.nregs o.nregs u.rhs more named'.1) in
+        let φ = m.space.floats in
+        let V = result φ l.op l.w (operand ρ l.lhs) (operand ρ l.rhs) in
+        let ρ₁ = update ρ l.dst.id V in
+        let U = result φ u.op u.w (operand ρ₁ u.lhs) (operand ρ₁ u.rhs) in
+        let goal = λ (τ : Regs). Agree (old f) (update ρ₁ u.dst.id U) τ in
+        let after : After area m (ks ++ tail) ρ' goal =
+          after_then area m ks tail ρ' _ goal (runs was area m ρ') λ τ done.
+            let low : operand τ r.low ≡ V =
+              (done.1 under).0
+              ∙ ap₂ (result φ l.op l.w) (operand_agrees f.nregs ρ ρ' l.lhs named.0 agree)
+                  (operand_agrees f.nregs ρ ρ' l.rhs named.1 agree) in
+            let high : operand (update τ l.dst.id V) r.high ≡ U =
+              operand_avoids τ l.dst V r.high
+                (new_avoids o.nregs r.high l.dst (new was) (omega (named.2, more)))
+              ∙ (done.1 under).1
+              ∙ ap₂ (result φ l.op l.w)
+                  (operand_agrees f.nregs ρ ρ' u.lhs named'.0 agree
+                    ∙ sym (operand_avoids ρ l.dst V u.lhs apart))
+                  (operand_agrees f.nregs ρ ρ' u.rhs named'.1 agree
+                    ∙ sym (operand_avoids ρ l.dst V u.rhs apart'))
+              ∙ ap₂ (λ op w. result φ op w (operand ρ₁ u.lhs) (operand ρ₁ u.rhs)) (sym alike.0)
+                  (sym alike.1) in
+            rw (low, high)
+              (Agree-update (old f) ρ₁ (update τ l.dst.id V) u.dst.id U (
+                Agree-update (old f) ρ τ l.dst.id V
+                  (agree_kept f.nregs o.nregs ρ ρ' τ more agree done.0))) in
+        let K = ends f G' ρ' area m (ks ++ tail) c in
+        turned_line area ρ m l [ inst_of u ] K (
+          turned_line area ρ₁ m u [] K (bytes,
+            After-Flows area m G' _ (ks ++ tail) c ρ' goal
+              (λ τ hold. (refl, refl, refl, hold, refl)) after)))
+
+-- ---- the loop of a block
+pub Filling-together :
+    (f o₁ o o' : Func) (l : ℕ) (e : End) (h first k r : ℕ) (i : Inst) (is : List Inst)
+    → Filling f o₁ o l e h first k
+    → Begun o' h
+    → Together f o o' h (i ∷ is)
+    → lines_of f (first + k) r ≡ plain i ∷ map plain is
+    → first + k + r ≤ length f.insts
+    → Filling f o₁ o' l e h first (k + r)
+Filling-together f o₁ o o' l e h first k r i is (begun, tabled, walk) begun' step lines room =
+    (begun', λ whole. let y = step whole in Tabled-later f o o' (tabled y.0) y.1 y.2,
+      rw (lines_join f first k r Inst.Nop room, lines)
+        λ whole.
+          let y = step whole in
+          let z = walk y.0 in
+          (z.0, prefix_then z.1 y.1, Kept-then o₁ o o' z.2 y.2,
+            λ w₁ s op here none_yet.
+              let (w, s₁, op₁, at, grows, waited, part) = z.3 w₁ s op here none_yet in
+              let (w', s₂, op', grows', waited', (at', passed)) = y.3 w s₁ op₁ at in
+              (w', s₂, op', at', Grows-then w₁ w w' grows grows', λ u x. waited' u (waited u x),
+                Partway-many (old f) (graph f) l e (lines_of f first k) i is w w' grows' part
+                  passed)))

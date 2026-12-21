@@ -1,21 +1,15 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Blocks: an anonymous `mod _ (k : ℕ)` block between two ordinary groups. The block's
--- members carry their block's NUMBER in their interface rows, so a block inserted above this
--- one renumbers it: `inBlock`, `alsoInBlock` and `below` (which applies a member) must then
--- re-elaborate, `above` must not.
-from incr.Base use ℕ, suc, ◌+◌, one
+-- Module Cands: the spelling `zero` names a constructor of ℕ AND one of Bit (Base); each use
+-- below is resolved by its expected type from that two-element CANDIDATE SET. Adding or removing
+-- a constructor spelled `zero` anywhere visible changes the set and must re-elaborate both
+-- definitions; a constructor of another spelling added to a type this module does not name
+-- must not.
+from incr.Base use ℕ, Bit, zero, flip
 
-abbrev above : ℕ
-above = one
+abbrev n₀ : ℕ
+n₀ = zero
 
-mod _ (k : ℕ) where
-  abbrev inBlock : ℕ
-  inBlock = k + one
-
-  abbrev alsoInBlock : ℕ → ℕ
-  alsoInBlock n = inBlock + n
-
-abbrev below : ℕ
-below = alsoInBlock one one
+abbrev b₁ : Bit
+b₁ = flip zero

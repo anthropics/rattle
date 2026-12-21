@@ -1,618 +1,208 @@
--- Copyright (c) 2021 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Adds instances to the fixed-width unsigned integer data types.
+-- # Extra lemmas about `ULift` and `PLift`
+--
+-- In this file we provide `Subsingleton`, `Unique`, `DecidableEq`, and emptiness instances for
+-- `ULift α` and `PLift α`. We also prove `ULift.forall`, `ULift.exists`, `PLift.forall`, and
+-- `PLift.exists`.
 
-use mathlib.Algebra.Ring.Defs.NonUnitalCommRing
-from mathlib.Core.Data.BitVec.Basic use BitVec-has_int_cast, BitVec-has_mul, BitVec-has_nat_cast
-from mathlib.Core.Data.UInt.Basic use
-    UInt16-has_add, UInt16-has_mul, UInt16-has_neg, UInt16-has_pow, UInt16-has_sub, UInt32-has_mul,
-    UInt32-has_neg, UInt32-has_pow, UInt64-has_add, UInt64-has_mul, UInt64-has_neg, UInt64-has_pow,
-    UInt64-has_sub, UInt8-has_add, UInt8-has_mul, UInt8-has_neg, UInt8-has_pow, UInt8-has_sub,
-    USize-has_mul, USize-has_neg, USize-has_pow
-from mathlib.Core.Data.UInt.BasicAux use
-    UInt16-has_of_nat, UInt32-has_add, UInt32-has_of_nat, UInt32-has_sub, UInt64-has_of_nat,
-    UInt8-has_of_nat, USize-has_add, USize-has_of_nat, USize-has_sub
-use mathlib.Core.Data.Zero.One
-use mathlib.Core.Data.Zero.Zero
-from mathlib.Core.Grind.Module.Basic use Grind-IntModule-zsmul, Grind-NatModule-nsmul
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommRing-to_comm_semiring, Grind-CommRing-to_ring, Grind-CommSemiring-to_semiring,
-    Grind-Ring-to_int_module, Grind-Semiring-to_nat_module
-from mathlib.Core.GrindInstances.Ring.UInt use
-    Grind-comm_ring_uint16, Grind-comm_ring_uint32, Grind-comm_ring_uint64, Grind-comm_ring_uint8,
-    Grind-comm_ring_usize, UInt16-int_cast, UInt16-nat_cast, UInt32-int_cast, UInt32-nat_cast,
-    UInt64-int_cast, UInt64-nat_cast, UInt8-int_cast, UInt8-nat_cast, USize-int_cast, USize-nat_cast
-from mathlib.Data.BitVec use BitVec-comm_ring
-from mathlib.Instances.Parts.Algebra use add_groups, basics
-from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_add_monoid, CommMonoid, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_non_unital_comm_ring, CommRing-to_ring, Int-has_nat_cast,
-    Monoid-to_mul_one_class, MulOne-to_one, MulOneClass-to_mul_one, MulZeroClass-to_zero,
-    NSMul-to_smul, Nat-has_lt, NonUnitalCommRing, NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring-to_add_group_with_one, ZSMul-to_smul, ℕ↑, ℤ↑,
-    ↑ℤ◌
+from mathlib.Base.Std.Lifts use PLift, ULift
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.IsEmpty.Defs use IsEmpty
+from mathlib.Basic.Unique use Unique
+use mathlib.Core.Core.Eq
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective, Surjectiveᵖ
+from mathlib.Core.Prelude use DecidableEq, PLift-coded, PLift⁰, ◌∘◌
+from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Function.Basic.Bijective
+use mathlib.Logic.Function.Basic.Injective
+use mathlib.Logic.Function.Basic.Surjective
+from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
 from mathlib.Prelude.Base use
-    #', Bool, ap, in_eq, in_left, obtain, or_elim, recode, refl, sym, ℕ, ℤ, -◌, ◌*◌, ◌•◌, ◌∙◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≥ᵖ◌
-from mathlib.Prelude.Basic use
-    BitVec, BitVec-coded, Char, Injective, Nat-dec_lt, Nat-nat_pow, UInt16, UInt16-coded, UInt32,
-    UInt32-coded, UInt64, UInt64-coded, UInt8, UInt8-coded, UInt8-dec_le, UInt8-has_le, USize,
-    USize-coded, decide, has_pow_nat, of_decide-eq-true
-from std.Bool use ◌&&◌, ◌||◌
-mod BitVec where
-  pub from mathlib.Core.Data.BitVec.Basic.BitVec use has_neg
-  pub from mathlib.Core.Data.BitVec.BasicAux.BitVec use is_lt
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use comm_monoid
-  pub from mathlib.Algebra.Ring.InjSurj.Injective use comm_ring, non_unital_comm_ring
-  pub from mathlib.Core.Data.Function.Injective use fold
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-Nat-or-neg
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_trans
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
-pub mod UInt16 where
-  pub from mathlib.Core.Data.UInt.BasicAux.UInt16 use to_fin
-  pub from mathlib.Core.Data.UInt.Lemmas.UInt16 use
-      eq_of_to_bit_vec-eq, eq_of_to_fin-eq, to_bit_vec-add, to_bit_vec-mul, to_bit_vec-neg,
-      to_bit_vec-of_nat, to_bit_vec-one, to_bit_vec-pow, to_bit_vec-sub, to_bit_vec-zero
-  pub from mathlib.Core.GrindInstances.Ring.UInt.UInt16 use int_cast-neg, int_cast-of_nat
-pub mod UInt32 where
-  pub from mathlib.Core.Data.UInt.BasicAux.UInt32 use to_fin
-  pub from mathlib.Core.Data.UInt.Lemmas.UInt32 use
-      eq_of_to_bit_vec-eq, eq_of_to_fin-eq, to_bit_vec-add, to_bit_vec-mul, to_bit_vec-neg,
-      to_bit_vec-of_nat, to_bit_vec-one, to_bit_vec-pow, to_bit_vec-sub, to_bit_vec-zero
-  pub from mathlib.Core.GrindInstances.Ring.UInt.UInt32 use int_cast-neg, int_cast-of_nat
-pub mod UInt64 where
-  pub from mathlib.Core.Data.UInt.BasicAux.UInt64 use to_fin
-  pub from mathlib.Core.Data.UInt.Lemmas.UInt64 use
-      eq_of_to_bit_vec-eq, eq_of_to_fin-eq, to_bit_vec-add, to_bit_vec-mul, to_bit_vec-neg,
-      to_bit_vec-of_nat, to_bit_vec-one, to_bit_vec-pow, to_bit_vec-sub, to_bit_vec-zero
-  pub from mathlib.Core.GrindInstances.Ring.UInt.UInt64 use int_cast-neg, int_cast-of_nat
-pub mod UInt8 where
-  pub from mathlib.Core.Data.UInt.BasicAux.UInt8 use to_fin, to_uint32
-  pub from mathlib.Core.Data.UInt.Lemmas.UInt8 use
-      eq_of_to_bit_vec-eq, eq_of_to_fin-eq, to_bit_vec-add, to_bit_vec-mul, to_bit_vec-neg,
-      to_bit_vec-of_nat, to_bit_vec-one, to_bit_vec-pow, to_bit_vec-sub, to_bit_vec-zero
-  pub from mathlib.Core.GrindInstances.Ring.UInt.UInt8 use int_cast-neg, int_cast-of_nat
-pub mod USize where
-  pub from mathlib.Core.Data.UInt.BasicAux.USize use to_fin
-  pub from mathlib.Core.Data.UInt.Lemmas.USize use
-      eq_of_to_bit_vec-eq, eq_of_to_fin-eq, to_bit_vec-add, to_bit_vec-mul, to_bit_vec-neg,
-      to_bit_vec-of_nat, to_bit_vec-one, to_bit_vec-pow, to_bit_vec-sub, to_bit_vec-zero
-  pub from mathlib.Core.GrindInstances.Ring.UInt.USize use int_cast-neg, int_cast-of_nat
-  unfoldable pub from mathlib.Core.Data.UInt.Basic.USize use mul
-  unfoldable pub from mathlib.Core.Data.UInt.BasicAux.USize use of_nat
+    Coded, El, Mere, Nonempty, ap, enc, heq_of_eq, in_all, in_and, in_ex, in_refl, nonempty_elim,
+    refl, Ω, ∃, ◌↔◌, ◌≡◌
+use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Basic.Equiv use is_empty
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      bijective, decidable_eq, injective, nonempty, surjective, symm, unique
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use plift, ulift
+mod Function where
+  pub from mathlib.Core.Prelude.Function use comp
+  pub from mathlib.Logic.Function.Basic.Function use rec_update, update
+mod IsEmpty where
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod PLift where
+  pub from mathlib.Core.Prelude.PLift use up
+  unfoldable pub from mathlib.Control.ULift.PLift use map
+pub mod ULift where
+  pub from mathlib.Core.Prelude.ULift use up
+  unfoldable pub from mathlib.Control.ULift.ULift use map
 
-pub mod UInt64 where
-  pub to_bit_vec-nsmul : (n : ℕ) (a : UInt64) → (n • a).to_bit_vec ≡ n • a.to_bit_vec
-  to_bit_vec-nsmul n a = refl
+pub mod PLift where
+  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ → Nonempty (PLift α)
+  nonempty = Equiv.nonempty Equiv.plift
 
-  pub to_bit_vec-int_cast : (z : ℤ) → (ℤ↑ {R = UInt64} z).to_bit_vec ≡ ℤ↑ z
-  to_bit_vec-int_cast z = obtain (Int.eq-Nat-or-neg z) λ n o.
-      or_elim o (λ e. rw e (h n))
-        λ e.
-          ap (λ y. (ℤ↑ {R = UInt64} y).to_bit_vec) e
-          ∙ ap (λ x. x.to_bit_vec) (int_cast-neg (ℕ↑ n))
-          ∙ to_bit_vec-neg
-          ∙ ap (-◌ ⦃i = BitVec.has_neg⦄) (h n)
-          ∙ sym (Int.cast-neg (ℕ↑ n))
-          ∙ ap ℤ↑ (sym e)
-    where
-      h : (n : ℕ) → (ℤ↑ {R = UInt64} (ℕ↑ n)).to_bit_vec ≡ ℤ↑ (ℕ↑ n)
-      h n =
-          ap (λ x. x.to_bit_vec) (int_cast-of_nat n)
-          ∙ to_bit_vec-of_nat n
-          ∙ sym (Int.cast-nat_cast n)
+  instance pub nonempty⁰ : {α : Ω} ⦃neα : Nonempty (El α)⦄ → Nonempty (PLift⁰ α)
+  nonempty⁰ ⦃neα⦄ = nonempty_elim neα λ x. Nonempty.intro (record { down = x })
 
-  pub to_bit_vec-zsmul : (z : ℤ) (a : UInt64) → (z • a).to_bit_vec ≡ z • a.to_bit_vec
-  to_bit_vec-zsmul z a = ap (λ x. x * a.to_bit_vec) (to_bit_vec-int_cast z)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance abbrev pub unique : ⦃uqα : Unique α⦄ → Unique (PLift α)
+    unique = Equiv.unique Equiv.plift
 
-pub mod USize where
-  pub to_bit_vec-nsmul : (n : ℕ) (a : USize) → (n • a).to_bit_vec ≡ n • a.to_bit_vec
-  unfolding mul of_nat
-  to_bit_vec-nsmul n a = refl
+    instance abbrev pub decidable_eq' : ⦃dα : DecidableEq α⦄ → DecidableEq (PLift α)
+    decidable_eq' = Equiv.decidable_eq Equiv.plift
 
-  pub to_bit_vec-int_cast : (z : ℤ) → (ℤ↑ {R = USize} z).to_bit_vec ≡ ℤ↑ z
-  to_bit_vec-int_cast z = obtain (Int.eq-Nat-or-neg z) λ n o.
-      or_elim o (λ e. rw e (h n))
-        λ e.
-          rw (e, int_cast-neg, to_bit_vec-neg)
-            (ap (-◌ ⦃i = BitVec.has_neg⦄) (h n) ∙ sym (Int.cast-neg _))
-    where
-      h : (n : ℕ) → (ℤ↑ {R = USize} (ℕ↑ n)).to_bit_vec ≡ ℤ↑ (ℕ↑ n)
-      h n = rw (int_cast-of_nat n, to_bit_vec-of_nat, Int.cast-nat_cast)
+    instance pub is_empty : ⦃empα : IsEmpty α⦄ → IsEmpty (PLift α)
+    is_empty = Equiv.is_empty Equiv.plift
 
-  pub to_bit_vec-zsmul : (z : ℤ) (a : USize) → (z • a).to_bit_vec ≡ z • a.to_bit_vec
-  to_bit_vec-zsmul z a = rw to_bit_vec-mul (ap (λ x. x * a.to_bit_vec) (to_bit_vec-int_cast z))
+  instance pub is_empty⁰ : {α : Ω} ⦃empα : IsEmpty (El α)⦄ → IsEmpty (PLift⁰ α)
+  is_empty⁰ = record { false' = λ a. IsEmpty.false a.down }
 
-  pub to_bit_vec-nat_cast : (n : ℕ) → (ℕ↑ {R = USize} n).to_bit_vec ≡ ℕ↑ n
-  unfolding of_nat
-  to_bit_vec-nat_cast n = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub up-Injective : Injective (up {α = α})
+    unfolding DFunLike.coe Equiv.plift
+    up-Injective = Equiv.injective (Equiv.symm Equiv.plift)
 
-pub mod UInt16 where
-  pub to_bit_vec-nsmul : (n : ℕ) (a : UInt16) → (n • a).to_bit_vec ≡ n • a.to_bit_vec
-  to_bit_vec-nsmul n a = refl
+    pub up-Surjective : Surjective (up {α = α})
+    unfolding DFunLike.coe Equiv.plift
+    up-Surjective = Equiv.surjective (Equiv.symm Equiv.plift)
 
-  pub to_bit_vec-int_cast : (z : ℤ) → (ℤ↑ {R = UInt16} z).to_bit_vec ≡ ℤ↑ z
-  to_bit_vec-int_cast z = obtain (Int.eq-Nat-or-neg z) λ n o.
-      or_elim o (λ e. rw e (h n))
-        λ e.
-          ap (λ w. (ℤ↑ {R = UInt16} w).to_bit_vec) e
-          ∙ ap (λ u. u.to_bit_vec) (int_cast-neg (↑ℤ n))
-          ∙ to_bit_vec-neg {a = ℤ↑ {R = UInt16} (↑ℤ n)}
-          ∙ ap (-◌ ⦃i = BitVec.has_neg⦄) (h n)
-          ∙ sym (Int.cast-neg {R = BitVec 16} (↑ℤ n))
-          ∙ ap (λ w. ℤ↑ {R = BitVec 16} w) (sym e)
-    where
-      h : (n : ℕ) → (ℤ↑ {R = UInt16} (ℕ↑ n)).to_bit_vec ≡ ℤ↑ (ℕ↑ n)
-      h n =
-          ap (λ u. u.to_bit_vec) (int_cast-of_nat n)
-          ∙ to_bit_vec-of_nat n
-          ∙ sym (Int.cast-nat_cast {R = BitVec 16} n)
+    pub up-Bijective : Bijective (up {α = α})
+    unfolding DFunLike.coe Equiv.plift
+    up-Bijective = Equiv.bijective (Equiv.symm Equiv.plift)
 
-  pub to_bit_vec-zsmul : (z : ℤ) (a : UInt16) → (z • a).to_bit_vec ≡ z • a.to_bit_vec
-  to_bit_vec-zsmul z a = ap (λ x. x * a.to_bit_vec) (to_bit_vec-int_cast z)
+    pub up_inj : {x y : α} → up x ≡ up y ↔ x ≡ y
+    up_inj = grind (heq_of_eq, Eq.prop_intro)
 
-  pub to_bit_vec-nat_cast : (n : ℕ) → (ℕ↑ {R = UInt16} n).to_bit_vec ≡ ℕ↑ n
-  to_bit_vec-nat_cast n = refl
+    pub down-Surjective : Surjective λ (a : PLift α). a.lower
+    unfolding DFunLike.coe Equiv.plift
+    down-Surjective = Equiv.surjective Equiv.plift
 
-pub mod UInt8 where
-  pub to_bit_vec-int_cast : (z : ℤ) → (ℤ↑ {R = UInt8} z).to_bit_vec ≡ ℤ↑ z
-  to_bit_vec-int_cast z = obtain (Int.eq-Nat-or-neg z) λ n o.
-      or_elim o (λ e. rw e (h n))
-        λ e.
-          rw (e, int_cast-neg, to_bit_vec-neg)
-            (ap (-◌ ⦃i = BitVec.has_neg⦄) (h n) ∙ sym (Int.cast-neg _))
-    where
-      h : (n : ℕ) → (ℤ↑ {R = UInt8} (ℕ↑ n)).to_bit_vec ≡ ℤ↑ (ℕ↑ n)
-      h n = rw (int_cast-of_nat n, to_bit_vec-of_nat, Int.cast-nat_cast)
+    pub down-Bijective : Bijective λ (a : PLift α). a.lower
+    unfolding DFunLike.coe Equiv.plift
+    down-Bijective = Equiv.bijective Equiv.plift
 
-  pub to_bit_vec-zsmul : (z : ℤ) (a : UInt8) → (z • a).to_bit_vec ≡ z • a.to_bit_vec
-  to_bit_vec-zsmul z a = ap (λ x. x * a.to_bit_vec) (to_bit_vec-int_cast z)
+    pub forall {κ} : {p : PLift α → Type κ} ⦃mp : (a : PLift α) → Mere (p a)⦄
+        → ((x : PLift α) → p x) ↔ ((x : α) → p (up x))
+    forall = search (up-Surjective, Surjective.forall)
 
-pub mod UInt32 where
-  pub to_bit_vec-int_cast : (z : ℤ) → (ℤ↑ {R = UInt32} z).to_bit_vec ≡ ℤ↑ z
-  to_bit_vec-int_cast z = obtain (Int.eq-Nat-or-neg z) λ n o.
-      or_elim o (λ e. rw e (h n))
-        λ e.
-          ap (λ y. (ℤ↑ {R = UInt32} y).to_bit_vec) e
-          ∙ ap (λ x. x.to_bit_vec) (int_cast-neg (ℕ↑ n))
-          ∙ to_bit_vec-neg
-          ∙ ap (-◌ ⦃i = BitVec.has_neg⦄) (h n)
-          ∙ sym (Int.cast-neg (ℕ↑ n))
-          ∙ ap ℤ↑ (sym e)
-    where
-      h : (n : ℕ) → (ℤ↑ {R = UInt32} (ℕ↑ n)).to_bit_vec ≡ ℤ↑ (ℕ↑ n)
-      h n =
-          ap (λ x. x.to_bit_vec) (int_cast-of_nat n)
-          ∙ to_bit_vec-of_nat n
-          ∙ sym (Int.cast-nat_cast n)
+    pub exists {κ} : {p : PLift α → Type κ} → ∃ (λ (x : PLift α). p x) ↔ ∃ λ (x : α). p (up x)
+    exists = Surjective.exists up-Surjective
 
-  pub to_bit_vec-nsmul : (n : ℕ) (a : UInt32) → (n • a).to_bit_vec ≡ n • a.to_bit_vec
-  to_bit_vec-nsmul n a = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
+    pub map-Injective : Injective (map f) ↔ Injective f
+    unfolding map
+    map-Injective =
+        Iff.trans (Injective.of_comp_iff' (up ∘ f) down-Bijective)
+          (Injective.of_comp_iff up-Injective f)
 
-  pub to_bit_vec-zsmul : (z : ℤ) (a : UInt32) → (z • a).to_bit_vec ≡ z • a.to_bit_vec
-  to_bit_vec-zsmul z a = ap (λ x. x * a.to_bit_vec) (to_bit_vec-int_cast z)
+    pub map-Surjective : Surjective (map f) ↔ Surjective f
+    unfolding map
+    map-Surjective =
+        Iff.trans (Surjective.of_comp_iff (up ∘ f) down-Surjective)
+          (Surjective.of_comp_iff' up-Bijective f)
 
-pub mod UInt8 where
-  pub to_bit_vec-nsmul : (n : ℕ) (a : UInt8) → (n • a).to_bit_vec ≡ n • a.to_bit_vec
-  to_bit_vec-nsmul n a = refl
+    pub map-Bijective : Bijective (map f) ↔ Bijective f
+    unfolding map
+    map-Bijective =
+        Iff.trans (Bijective.of_comp_iff (up ∘ f) down-Bijective)
+          (Bijective.of_comp_iff' up-Bijective f)
 
-pub mod UInt64 where
-  pub to_bit_vec-nat_cast : (n : ℕ) → (ℕ↑ {R = UInt64} n).to_bit_vec ≡ ℕ↑ n
-  to_bit_vec-nat_cast n = refl
+pub from PLift use
+    nonempty as PLift-nonempty, nonempty⁰ as PLift-nonempty⁰, unique as PLift-unique,
+    decidable_eq' as PLift-decidable_eq', is_empty as PLift-is_empty, is_empty⁰ as PLift-is_empty⁰
 
-pub mod UInt8 where
-  pub to_bit_vec-nat_cast : (n : ℕ) → (ℕ↑ {R = UInt8} n).to_bit_vec ≡ ℕ↑ n
-  to_bit_vec-nat_cast n = refl
+pub mod ULift where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance pub nonempty {κ} : ⦃neα : Nonempty α⦄ → Nonempty (ULift {κ, ℓ} α)
+    nonempty = Equiv.nonempty Equiv.ulift
 
-pub mod UInt32 where
-  pub to_bit_vec-nat_cast : (n : ℕ) → (ℕ↑ {R = UInt32} n).to_bit_vec ≡ ℕ↑ n
-  to_bit_vec-nat_cast n = refl
+    instance abbrev pub unique {κ} : ⦃uqα : Unique α⦄ → Unique (ULift {κ, ℓ} α)
+    unique = Equiv.unique Equiv.ulift
 
-pub mod UInt64 where
-  pub to_bit_vec-Injective : Injective λ (a : UInt64). a.to_bit_vec
-  to_bit_vec-Injective = Injective.fold λ a b. eq_of_to_bit_vec-eq
+    instance abbrev pub decidable_eq' {κ} : ⦃dα : DecidableEq α⦄ → DecidableEq (ULift {κ, ℓ} α)
+    decidable_eq' = Equiv.decidable_eq Equiv.ulift
 
-  instance abbrev pub non_unital_comm_ring : NonUnitalCommRing UInt64
-  non_unital_comm_ring =
-      Injective.non_unital_comm_ring ⦃zeroS = Zero.of_of_nat0⦄ (λ a. a.to_bit_vec)
-        to_bit_vec-Injective (in_eq to_bit_vec-zero)
-        (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-        (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-        (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'})) (λ x x'. in_eq (to_bit_vec-nsmul x x'))
-        λ x x'. in_eq (to_bit_vec-zsmul x x')
+    instance pub is_empty {κ} : ⦃empα : IsEmpty α⦄ → IsEmpty (ULift {κ, ℓ} α)
+    is_empty = Equiv.is_empty Equiv.ulift
 
-pub from UInt64 use non_unital_comm_ring as UInt64-non_unital_comm_ring
+    pub up-Injective {κ} : Injective (up {κ, ℓ} {α = α})
+    unfolding DFunLike.coe Equiv.ulift
+    up-Injective = Equiv.injective (Equiv.symm Equiv.ulift)
 
-pub mod USize where
-  pub to_bit_vec-Injective : Injective λ (a : USize). a.to_bit_vec
-  to_bit_vec-Injective = Injective.fold λ a b. eq_of_to_bit_vec-eq
+    pub up-Surjective {κ} : Surjective (up {κ, ℓ} {α = α})
+    unfolding Surjectiveᵖ
+    up-Surjective = in_all λ b. in_ex b.lower in_refl
 
-  instance abbrev pub non_unital_comm_ring : NonUnitalCommRing USize
-  non_unital_comm_ring =
-      Injective.non_unital_comm_ring ⦃zeroS = Zero.of_of_nat0⦄ (λ a. a.to_bit_vec)
-        to_bit_vec-Injective (in_eq to_bit_vec-zero) (λ x x'. in_eq to_bit_vec-add)
-        (λ x x'. in_eq to_bit_vec-mul) (λ x. in_eq to_bit_vec-neg) (λ x x'. in_eq to_bit_vec-sub)
-        (λ x x'. in_eq (to_bit_vec-nsmul x x')) λ x x'. in_eq (to_bit_vec-zsmul x x')
+    pub up-Bijective {κ} : Bijective (up {κ, ℓ} {α = α})
+    unfolding Bijectiveᵖ Injectiveᵖ Surjectiveᵖ
+    up-Bijective = in_and (enc inj) (in_all λ b. in_ex b.lower in_refl)
+      where
+        inj : (a b : α) → up a ≡ up {κ, ℓ} b → a ≡ b
+        inj a b e = ap (λ x. x.lower) e
 
-  instance abbrev pub comm_monoid : CommMonoid USize
-  comm_monoid = record {
-    to_monoid =
-        record (Injective.comm_monoid ⦃oneM₁ = One.of_of_nat1⦄ (λ a. a.to_bit_vec)
-          to_bit_vec-Injective (in_eq to_bit_vec-one) (λ x x'. in_eq to_bit_vec-mul)
-          λ x x'. in_eq (to_bit_vec-pow x x')).to_monoid {
-            mul_assoc' = non_unital_comm_ring.mul_assoc';
-          };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
+    pub up_inj {κ} : {x y : α} → up {κ, ℓ} x ≡ up y ↔ x ≡ y
+    up_inj = grind (Eq.prop_intro, heq_of_eq)
 
-  -- This instance is in no set of instances: bring it in by name.
-  instance abbrev pub comm_ring : CommRing USize
-  comm_ring = record {
-    to_ring =
-        let comm_ring₁ =
-          Injective.comm_ring (λ a. a.to_bit_vec) to_bit_vec-Injective (in_eq to_bit_vec-zero)
-            (in_eq to_bit_vec-one) (λ x x'. in_eq to_bit_vec-add) (λ x x'. in_eq to_bit_vec-mul)
-            (λ x. in_eq to_bit_vec-neg) (λ x x'. in_eq to_bit_vec-sub)
-            (λ x x'. in_eq (to_bit_vec-nsmul x x')) (λ x x'. in_eq (to_bit_vec-zsmul x x'))
-            (λ x x'. in_eq (to_bit_vec-pow x x')) (recode to_bit_vec-nat_cast)
-            (recode to_bit_vec-int_cast) in
-        record {
-          to_semiring = record {
-            to_add_comm_monoid = NonUnitalCommRing.to_non_unital_comm_semiring.to_add_comm_monoid;
-            to_monoid = comm_monoid.to_monoid;
-            zero_mul' = non_unital_comm_ring.zero_mul';
-            mul_zero' = non_unital_comm_ring.mul_zero';
-            left_distrib' = non_unital_comm_ring.left_distrib';
-            right_distrib' = non_unital_comm_ring.right_distrib';
-            to_nat_cast = comm_ring₁.to_nat_cast;
-            nat_cast_zero' = comm_ring₁.nat_cast_zero';
-            nat_cast_succ' = comm_ring₁.nat_cast_succ';
-          };
-          to_neg = comm_ring₁.to_neg;
-          to_sub = comm_ring₁.to_sub;
-          to_zsmul = comm_ring₁.to_zsmul;
-          sub_eq_add_neg' = non_unital_comm_ring.sub_eq_add_neg';
-          zsmul_zero'' = non_unital_comm_ring.zsmul_zero'';
-          zsmul_succ'' = non_unital_comm_ring.zsmul_succ'';
-          zsmul_neg'' = non_unital_comm_ring.zsmul_neg'';
-          neg_add_cancel' = non_unital_comm_ring.neg_add_cancel';
-          to_int_cast = comm_ring₁.to_int_cast;
-          int_cast_of_nat' = comm_ring₁.int_cast_of_nat';
-          int_cast_neg_succ' = comm_ring₁.int_cast_neg_succ';
-        };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
+    pub down-Surjective {κ} : Surjective λ (a : ULift {κ, ℓ} α). a.lower
+    unfolding Surjectiveᵖ
+    down-Surjective = in_all λ b. in_ex (up b) in_refl
 
-pub from USize use
-    non_unital_comm_ring as USize-non_unital_comm_ring, comm_monoid as USize-comm_monoid,
-    comm_ring as USize-comm_ring
+    pub down-Bijective {κ} : Bijective λ (a : ULift {κ, ℓ} α). a.lower
+    unfolding Bijectiveᵖ Injectiveᵖ Surjectiveᵖ
+    down-Bijective = in_and (enc inj) (in_all λ b. in_ex (up b) in_refl)
+      where
+        inj : (a b : ULift {κ, ℓ} α) → a.lower ≡ b.lower → a ≡ b
+        inj a b e = ap up e
 
-pub mod UInt16 where
-  pub to_fin-Injective : Injective to_fin
-  to_fin-Injective = Injective.fold eq_of_to_fin-eq
+    pub forall {κ μ} : {p : ULift {κ, ℓ} α → Type μ} ⦃mp : (a : ULift α) → Mere (p a)⦄
+        → ((x : ULift α) → p x) ↔ ((x : α) → p (up x))
+    forall = search (up-Surjective, Surjective.forall)
 
-  pub to_bit_vec-Injective : Injective λ (a : UInt16). a.to_bit_vec
-  to_bit_vec-Injective = Injective.fold λ a b. eq_of_to_bit_vec-eq
+    pub exists {κ μ} :
+        {p : ULift {κ, ℓ} α → Type μ} → ∃ (λ (x : ULift α). p x) ↔ ∃ λ (x : α). p (up x)
+    exists = Surjective.exists up-Surjective
 
-  instance abbrev pub non_unital_comm_ring : NonUnitalCommRing UInt16
-  non_unital_comm_ring =
-      Injective.non_unital_comm_ring ⦃zeroS = Zero.of_of_nat0⦄ (λ a. a.to_bit_vec)
-        to_bit_vec-Injective (in_eq to_bit_vec-zero)
-        (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-        (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-        (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'})) (λ x x'. in_eq (to_bit_vec-nsmul x x'))
-        λ x x'. in_eq (to_bit_vec-zsmul x x')
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} where
+    pub map-Injective {μ ν} : Injective (map {ℓ, κ, μ, ν} f) ↔ Injective f
+    unfolding map
+    map-Injective =
+        Iff.trans (Injective.of_comp_iff' (λ a. up (f a)) down-Bijective)
+          (Injective.of_comp_iff up-Injective f)
 
-  instance abbrev pub comm_monoid : CommMonoid UInt16
-  comm_monoid = record {
-    to_monoid =
-        record (Injective.comm_monoid ⦃oneM₁ = One.of_of_nat1⦄ (λ a. a.to_bit_vec)
-          to_bit_vec-Injective (in_eq to_bit_vec-one)
-          (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'}))
-          λ x x'. in_eq (to_bit_vec-pow x x')).to_monoid {
-            mul_assoc' = non_unital_comm_ring.mul_assoc';
-          };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
+    pub map-Surjective {μ ν} : Surjective (map {ℓ, κ, μ, ν} f) ↔ Surjective f
+    unfolding map
+    map-Surjective =
+        Iff.trans (Surjective.of_comp_iff (Function.comp up f) down-Surjective)
+          (Surjective.of_comp_iff' up-Bijective f)
 
-  -- This instance is in no set of instances: bring it in by name.
-  instance abbrev pub comm_ring : CommRing UInt16
-  comm_ring = record {
-    to_ring =
-        let comm_ring₁ =
-          Injective.comm_ring (λ a. a.to_bit_vec) to_bit_vec-Injective (in_eq to_bit_vec-zero)
-            (in_eq to_bit_vec-one) (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-            (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-nsmul x x')) (λ x x'. in_eq (to_bit_vec-zsmul x x'))
-            (λ x x'. in_eq (to_bit_vec-pow x x')) (recode to_bit_vec-nat_cast)
-            (recode to_bit_vec-int_cast) in
-        record {
-          to_semiring = record {
-            to_add_comm_monoid = NonUnitalCommRing.to_non_unital_comm_semiring.to_add_comm_monoid;
-            to_monoid = comm_monoid.to_monoid;
-            zero_mul' = non_unital_comm_ring.zero_mul';
-            mul_zero' = non_unital_comm_ring.mul_zero';
-            left_distrib' = non_unital_comm_ring.left_distrib';
-            right_distrib' = non_unital_comm_ring.right_distrib';
-            to_nat_cast = comm_ring₁.to_nat_cast;
-            nat_cast_zero' = comm_ring₁.nat_cast_zero';
-            nat_cast_succ' = comm_ring₁.nat_cast_succ';
-          };
-          to_neg = comm_ring₁.to_neg;
-          to_sub = comm_ring₁.to_sub;
-          to_zsmul = comm_ring₁.to_zsmul;
-          sub_eq_add_neg' = non_unital_comm_ring.sub_eq_add_neg';
-          zsmul_zero'' = non_unital_comm_ring.zsmul_zero'';
-          zsmul_succ'' = non_unital_comm_ring.zsmul_succ'';
-          zsmul_neg'' = non_unital_comm_ring.zsmul_neg'';
-          neg_add_cancel' = non_unital_comm_ring.neg_add_cancel';
-          to_int_cast = comm_ring₁.to_int_cast;
-          int_cast_of_nat' = comm_ring₁.int_cast_of_nat';
-          int_cast_neg_succ' = comm_ring₁.int_cast_neg_succ';
-        };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
+    pub map-Bijective {μ ν} : Bijective (map {ℓ, κ, μ, ν} f) ↔ Bijective f
+    unfolding map
+    map-Bijective =
+        Iff.trans (Bijective.of_comp_iff (Function.comp up f) down-Bijective)
+          (Bijective.of_comp_iff' up-Bijective f)
 
-pub from UInt16 use
-    non_unital_comm_ring as UInt16-non_unital_comm_ring, comm_monoid as UInt16-comm_monoid,
-    comm_ring as UInt16-comm_ring
+  pub rec_update {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : ULift {κ, ℓ} α → Type μ}
+      ⦃cβ : (a : ULift {κ, ℓ} α) → Coded (β a)⦄ ⦃dα : DecidableEq α⦄
+      (f : (a : α) → β (record { lower = a })) (a : α) (x : β (record { lower = a }))
+      → (λ t. Function.update f a x t.lower)
+        ≡ Function.update (λ (t : ULift {κ, ℓ} α). f t.lower) (up a) x
+  rec_update f a x =
+      Function.rec_update up-Injective (λ g t. g t.lower) (λ _ _. refl)
+        (λ _ _ k h. absurd (h k.lower refl)) f a x
 
-pub mod UInt32 where
-  pub to_bit_vec-Injective : Injective λ (a : UInt32). a.to_bit_vec
-  to_bit_vec-Injective = Injective.fold λ a b. eq_of_to_bit_vec-eq
-
-pub mod UInt64 where
-  pub to_fin-Injective : Injective to_fin
-  to_fin-Injective = Injective.fold eq_of_to_fin-eq
-
-pub mod UInt8 where
-  pub to_fin-Injective : Injective to_fin
-  to_fin-Injective = Injective.fold λ a b. eq_of_to_fin-eq
-
-pub mod UInt32 where
-  instance abbrev pub non_unital_comm_ring : NonUnitalCommRing UInt32
-  non_unital_comm_ring =
-      Injective.non_unital_comm_ring ⦃zeroS = Zero.of_of_nat0⦄ (λ a. a.to_bit_vec)
-        to_bit_vec-Injective (in_eq to_bit_vec-zero)
-        (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-        (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-        (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'})) (λ x x'. in_eq (to_bit_vec-nsmul x x'))
-        λ x x'. in_eq (to_bit_vec-zsmul x x')
-
-pub from UInt32 use non_unital_comm_ring as UInt32-non_unital_comm_ring
-
-pub mod UInt64 where
-  instance abbrev pub comm_monoid : CommMonoid UInt64
-  comm_monoid = record {
-    to_monoid =
-        record (Injective.comm_monoid ⦃oneM₁ = One.of_of_nat1⦄ (λ a. a.to_bit_vec)
-          to_bit_vec-Injective (in_eq to_bit_vec-one)
-          (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'}))
-          λ x x'. in_eq (to_bit_vec-pow x x')).to_monoid {
-            mul_assoc' = non_unital_comm_ring.mul_assoc';
-          };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
-
-pub from UInt64 use comm_monoid as UInt64-comm_monoid
-
-pub mod USize where
-  pub to_fin-Injective : Injective to_fin
-  to_fin-Injective = Injective.fold λ a b. eq_of_to_fin-eq
-
-pub mod UInt8 where
-  pub to_bit_vec-Injective : Injective λ (a : UInt8). a.to_bit_vec
-  to_bit_vec-Injective = Injective.fold λ a b. eq_of_to_bit_vec-eq
-
-  instance abbrev pub non_unital_comm_ring : NonUnitalCommRing UInt8
-  non_unital_comm_ring =
-      Injective.non_unital_comm_ring ⦃zeroS = Zero.of_of_nat0⦄ (λ a. a.to_bit_vec)
-        to_bit_vec-Injective (in_eq to_bit_vec-zero)
-        (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-        (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-        (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'})) (λ x x'. in_eq (to_bit_vec-nsmul x x'))
-        λ x x'. in_eq (to_bit_vec-zsmul x x')
-
-pub from UInt8 use non_unital_comm_ring as UInt8-non_unital_comm_ring
-
-pub mod UInt32 where
-  pub to_fin-Injective : Injective to_fin
-  to_fin-Injective = Injective.fold eq_of_to_fin-eq
-
-pub mod UInt64 where
-  -- This instance is in no set of instances: bring it in by name.
-  instance abbrev pub comm_ring : CommRing UInt64
-  comm_ring = record {
-    to_ring =
-        let comm_ring₁ =
-          Injective.comm_ring (λ a. a.to_bit_vec) to_bit_vec-Injective (in_eq to_bit_vec-zero)
-            (in_eq to_bit_vec-one) (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-            (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-nsmul x x')) (λ x x'. in_eq (to_bit_vec-zsmul x x'))
-            (λ x x'. in_eq (to_bit_vec-pow x x')) (recode to_bit_vec-nat_cast)
-            (recode to_bit_vec-int_cast) in
-        record {
-          to_semiring = record {
-            to_add_comm_monoid = NonUnitalCommRing.to_non_unital_comm_semiring.to_add_comm_monoid;
-            to_monoid = comm_monoid.to_monoid;
-            zero_mul' = non_unital_comm_ring.zero_mul';
-            mul_zero' = non_unital_comm_ring.mul_zero';
-            left_distrib' = non_unital_comm_ring.left_distrib';
-            right_distrib' = non_unital_comm_ring.right_distrib';
-            to_nat_cast = comm_ring₁.to_nat_cast;
-            nat_cast_zero' = comm_ring₁.nat_cast_zero';
-            nat_cast_succ' = comm_ring₁.nat_cast_succ';
-          };
-          to_neg = comm_ring₁.to_neg;
-          to_sub = comm_ring₁.to_sub;
-          to_zsmul = comm_ring₁.to_zsmul;
-          sub_eq_add_neg' = non_unital_comm_ring.sub_eq_add_neg';
-          zsmul_zero'' = non_unital_comm_ring.zsmul_zero'';
-          zsmul_succ'' = non_unital_comm_ring.zsmul_succ'';
-          zsmul_neg'' = non_unital_comm_ring.zsmul_neg'';
-          neg_add_cancel' = non_unital_comm_ring.neg_add_cancel';
-          to_int_cast = comm_ring₁.to_int_cast;
-          int_cast_of_nat' = comm_ring₁.int_cast_of_nat';
-          int_cast_neg_succ' = comm_ring₁.int_cast_neg_succ';
-        };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
-
-pub from UInt64 use comm_ring as UInt64-comm_ring
-
-pub mod UInt8 where
-  instance abbrev pub comm_monoid : CommMonoid UInt8
-  comm_monoid = record {
-    to_monoid =
-        record (Injective.comm_monoid ⦃oneM₁ = One.of_of_nat1⦄ (λ a. a.to_bit_vec)
-          to_bit_vec-Injective (in_eq to_bit_vec-one)
-          (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'}))
-          λ x x'. in_eq (to_bit_vec-pow x x')).to_monoid {
-            mul_assoc' = non_unital_comm_ring.mul_assoc';
-          };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
-
-  -- This instance is in no set of instances: bring it in by name.
-  instance abbrev pub comm_ring : CommRing UInt8
-  comm_ring = record {
-    to_ring =
-        let comm_ring₁ =
-          Injective.comm_ring (λ a. a.to_bit_vec) to_bit_vec-Injective (in_eq to_bit_vec-zero)
-            (in_eq to_bit_vec-one) (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-            (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-nsmul x x')) (λ x x'. in_eq (to_bit_vec-zsmul x x'))
-            (λ x x'. in_eq (to_bit_vec-pow x x')) (recode to_bit_vec-nat_cast)
-            (recode to_bit_vec-int_cast) in
-        record {
-          to_semiring = record {
-            to_add_comm_monoid = NonUnitalCommRing.to_non_unital_comm_semiring.to_add_comm_monoid;
-            to_monoid = comm_monoid.to_monoid;
-            zero_mul' = non_unital_comm_ring.zero_mul';
-            mul_zero' = non_unital_comm_ring.mul_zero';
-            left_distrib' = non_unital_comm_ring.left_distrib';
-            right_distrib' = non_unital_comm_ring.right_distrib';
-            to_nat_cast = comm_ring₁.to_nat_cast;
-            nat_cast_zero' = comm_ring₁.nat_cast_zero';
-            nat_cast_succ' = comm_ring₁.nat_cast_succ';
-          };
-          to_neg = comm_ring₁.to_neg;
-          to_sub = comm_ring₁.to_sub;
-          to_zsmul = comm_ring₁.to_zsmul;
-          sub_eq_add_neg' = non_unital_comm_ring.sub_eq_add_neg';
-          zsmul_zero'' = non_unital_comm_ring.zsmul_zero'';
-          zsmul_succ'' = non_unital_comm_ring.zsmul_succ'';
-          zsmul_neg'' = non_unital_comm_ring.zsmul_neg'';
-          neg_add_cancel' = non_unital_comm_ring.neg_add_cancel';
-          to_int_cast = comm_ring₁.to_int_cast;
-          int_cast_of_nat' = comm_ring₁.int_cast_of_nat';
-          int_cast_neg_succ' = comm_ring₁.int_cast_neg_succ';
-        };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
-
-pub from UInt8 use comm_monoid as UInt8-comm_monoid, comm_ring as UInt8-comm_ring
-
-pub mod UInt32 where
-  instance abbrev pub comm_monoid : CommMonoid UInt32
-  comm_monoid = record {
-    to_monoid =
-        record (Injective.comm_monoid ⦃oneM₁ = One.of_of_nat1⦄ (λ a. a.to_bit_vec)
-          to_bit_vec-Injective (in_eq to_bit_vec-one)
-          (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'}))
-          λ x x'. in_eq (to_bit_vec-pow x x')).to_monoid {
-            mul_assoc' = non_unital_comm_ring.mul_assoc';
-          };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
-
-  -- This instance is in no set of instances: bring it in by name.
-  instance abbrev pub comm_ring : CommRing UInt32
-  comm_ring = record {
-    to_ring =
-        let comm_ring₁ =
-          Injective.comm_ring (λ a. a.to_bit_vec) to_bit_vec-Injective (in_eq to_bit_vec-zero)
-            (in_eq to_bit_vec-one) (λ x x'. in_eq (to_bit_vec-add {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-mul {a = x} {b = x'})) (λ x. in_eq to_bit_vec-neg)
-            (λ x x'. in_eq (to_bit_vec-sub {a = x} {b = x'}))
-            (λ x x'. in_eq (to_bit_vec-nsmul x x')) (λ x x'. in_eq (to_bit_vec-zsmul x x'))
-            (λ x x'. in_eq (to_bit_vec-pow x x')) (recode to_bit_vec-nat_cast)
-            (recode to_bit_vec-int_cast) in
-        record {
-          to_semiring = record {
-            to_add_comm_monoid = NonUnitalCommRing.to_non_unital_comm_semiring.to_add_comm_monoid;
-            to_monoid = comm_monoid.to_monoid;
-            zero_mul' = non_unital_comm_ring.zero_mul';
-            mul_zero' = non_unital_comm_ring.mul_zero';
-            left_distrib' = non_unital_comm_ring.left_distrib';
-            right_distrib' = non_unital_comm_ring.right_distrib';
-            to_nat_cast = comm_ring₁.to_nat_cast;
-            nat_cast_zero' = comm_ring₁.nat_cast_zero';
-            nat_cast_succ' = comm_ring₁.nat_cast_succ';
-          };
-          to_neg = comm_ring₁.to_neg;
-          to_sub = comm_ring₁.to_sub;
-          to_zsmul = comm_ring₁.to_zsmul;
-          sub_eq_add_neg' = non_unital_comm_ring.sub_eq_add_neg';
-          zsmul_zero'' = non_unital_comm_ring.zsmul_zero'';
-          zsmul_succ'' = non_unital_comm_ring.zsmul_succ'';
-          zsmul_neg'' = non_unital_comm_ring.zsmul_neg'';
-          neg_add_cancel' = non_unital_comm_ring.neg_add_cancel';
-          to_int_cast = comm_ring₁.to_int_cast;
-          int_cast_of_nat' = comm_ring₁.int_cast_of_nat';
-          int_cast_neg_succ' = comm_ring₁.int_cast_neg_succ';
-        };
-    mul_comm' = non_unital_comm_ring.mul_comm';
-  }
-
-pub from UInt32 use comm_monoid as UInt32-comm_monoid, comm_ring as UInt32-comm_ring
-
-pub mod UInt8 where
-  -- Is this an uppercase ASCII letter?
-  unfoldable pub is_ascii_upper : (c : UInt8) → Bool
-  is_ascii_upper c = decide (c ≥ᵖ #' 65) && decide (c ≤ᵖ #' 90)
-
-  -- Is this a lowercase ASCII letter?
-  unfoldable pub is_ascii_lower : (c : UInt8) → Bool
-  is_ascii_lower c = decide (c ≥ᵖ #' 97) && decide (c ≤ᵖ #' 122)
-
-  -- Is this an alphabetic ASCII character?
-  unfoldable pub is_ascii_alpha : (c : UInt8) → Bool
-  is_ascii_alpha c = is_ascii_upper c || is_ascii_lower c
-
-  -- Is this an ASCII digit character?
-  unfoldable pub is_ascii_digit : (c : UInt8) → Bool
-  is_ascii_digit c = decide (c ≥ᵖ #' 48) && decide (c ≤ᵖ #' 57)
-
-  -- Is this an alphanumeric ASCII character?
-  unfoldable pub is_ascii_alphanum : (c : UInt8) → Bool
-  is_ascii_alphanum c = is_ascii_alpha c || is_ascii_digit c
-
-  -- The numbers from 0 to 256 are all valid UTF-8 characters, so we can embed one in the other.
-  unfoldable pub to_char : (n : UInt8) → Char
-  to_char n = record {
-    val = to_uint32 n;
-    valid' =
-        unfold Nat.pow in
-        in_left (Nat.lt_trans (BitVec.is_lt n.to_bit_vec) (of_decide-eq-true refl));
-  }
+pub from ULift use
+    nonempty as ULift-nonempty, unique as ULift-unique, decidable_eq' as ULift-decidable_eq',
+    is_empty as ULift-is_empty
 
 -- ── rulesets
-pub ruleset simps = (UInt64.to_bit_vec-int_cast, UInt64.to_bit_vec-zsmul, USize.to_bit_vec-int_cast,
-    USize.to_bit_vec-zsmul, USize.to_bit_vec-nat_cast, UInt16.to_bit_vec-int_cast,
-    UInt16.to_bit_vec-zsmul, UInt8.to_bit_vec-int_cast, UInt8.to_bit_vec-zsmul,
-    UInt32.to_bit_vec-int_cast, UInt32.to_bit_vec-zsmul)
+pub ruleset simps = (ULift.map-Surjective, PLift.map-Injective, ULift.exists, PLift.map-Bijective,
+    ULift.rec_update, ULift.forall, ULift.map-Bijective, PLift.exists, PLift.map-Surjective,
+    ULift.map-Injective)

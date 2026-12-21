@@ -2,52 +2,73 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Variants {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Views {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Bodies use arms_with, body_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Promote.Checking use Filters, has, is_key
-from Rattle.mir_optimizer.specs.Promote.Plans use Below
-from RattleMirOptimizer.Promote.Parts use arm_for
-from native.List use take
-from std.Bool use false, true
+from Rattle.mir_optimizer.specs.Promote.Growing use Chooses, Narrows
+from Rattle.mir_optimizer.specs.Promote.Plans use AreSolid, Has
+from Rattle.mir_optimizer.specs.Terms use KeepsItems, Learns
+from RattleLemmas.Options use IfSome
+from native.List use length
 from std.Path use ◌≡◌
 
-abbrev pub passes-promote-variants-all_variants :
-    goal.passes-promote-variants-all_variants-given {0}
-passes-promote-variants-all_variants = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. Below variant-at λ bits. has bits now.all ≡ true;
+abbrev pub passes-promote-views-choose : goal.passes-promote-views-choose-given {0}
+passes-promote-views-choose = record {
+  loop-id = λ now.
+      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
+        λ id-at. record { chooses : Chooses now.args.plan.old now.plan.old now.solid.now id-at };
 }
 
-abbrev pub passes-promote-variants-arm_for : goal.passes-promote-variants-arm_for-given {0}
-passes-promote-variants-arm_for = record {
-  arms = λ now.
-      arm_for (arms_with body_of now.arms now.args.last) now.variant
-      ≡ arm_for (arms_with body_of now.args.arms now.args.last) now.variant;
+abbrev pub passes-promote-views-find_solid : goal.passes-promote-views-find_solid-given {0}
+passes-promote-views-find_solid = record {
+  loop-id = λ now.
+      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
+        λ id-at. record {
+          solid : Learns now.args.terms.old now.terms.old λ c. AreSolid now.plan.now c now.solid;
+          items : KeepsItems now.args.terms.old now.terms.old;
+          usages : length now.usages.old ≡ length now.args.usages.old;
+          marks : length now.solid ≡ id-at;
+        };
 }
 
-abbrev pub passes-promote-variants-filter : goal.passes-promote-variants-filter-given {0}
-passes-promote-variants-filter = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. Filters (take index-at now.variants.now) now.keys.now now.wanted now.kept;
-}
-
-abbrev pub passes-promote-variants-found_before :
-    goal.passes-promote-variants-found_before-given {0}
-passes-promote-variants-found_before = record {
+abbrev pub passes-promote-views-is_large : goal.passes-promote-views-is_large-given {0}
+passes-promote-views-is_large = record {
   loop-variant = λ now.
       loops.Ranged now.variant-initial
         (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
         λ variant-at. Unit;
 }
 
-abbrev pub passes-promote-variants-is_listed : goal.passes-promote-variants-is_listed-given {0}
-passes-promote-variants-is_listed = record {
-  loop-keys = λ now. is_key now.variant now.keys ≡ is_key now.variant now.args.keys;
+abbrev pub passes-promote-views-open_above : goal.passes-promote-views-open_above-given {0}
+passes-promote-views-open_above = record {
+  parents = λ now. record {
+    part : Has now.plan.now now.id;
+    count : length now.usages.old ≡ length now.args.usages.old;
+  };
+}
+
+abbrev pub passes-promote-views-open_holders : goal.passes-promote-views-open_holders-given {0}
+passes-promote-views-open_holders = record {
+  loop-id = λ now.
+      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
+        λ id-at. length now.usages.old ≡ length now.args.usages.old;
+}
+
+abbrev pub passes-promote-views-refuse_large : goal.passes-promote-views-refuse_large-given {0}
+passes-promote-views-refuse_large = record {
+  loop-id = λ now.
+      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
+        λ id-at. record { narrows : Narrows now.args.plan.old now.plan.old };
+}
+
+abbrev pub passes-promote-views-usages : goal.passes-promote-views-usages-given {0}
+passes-promote-views-usages = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. record {
+          reached : IfSome now.reached (Has now.plan.now);
+          count : length now.usages ≡ length now.plan.now.parts;
+        };
 }

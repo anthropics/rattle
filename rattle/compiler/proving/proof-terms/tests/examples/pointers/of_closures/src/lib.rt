@@ -1,42 +1,24 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! Pointers to closures. None of these leaves a goal.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-#![dialect(Rust)]
+from Rattle.pointers.contracts use by_generic_function-Generics
+from Rattle.pointers.crate.given use
+    by_a_static-given, by_generic_function-given, by_own_function-given, defaults-in_a_closure-given
+from Rattle.pointers.specs use swapping
+from std.Bool use Bool
 
-const fn same(x: u8) -> u8 {
-    x
-}
+abbrev pub by_own_function {𝓁} : by_own_function-given {𝓁}
+by_own_function = record { the-fn = swapping Bool }
 
-/// A constant ends and doesn't panic, but its closures needn't.
-pub const NEXT: fn(u8) -> u8 = |x| same(x) + 1;
+abbrev pub by_a_static {𝓁} : by_a_static-given {𝓁}
+by_a_static = record { the-fn = swapping Bool }
 
-const STEPS: &[fn(u8) -> u8] = &[|x| x, |x| same(x)];
+abbrev pub by_generic_function {𝓁} :
+    (generics : by_generic_function-Generics {𝓁}) → by_generic_function-given {𝓁} generics
+by_generic_function generics = record { the-fn = swapping generics.T.Value }
 
-static NAMED: (u8, fn(u8) -> u8, fn(u8) -> Option<u8>) = (1, |x| same(x), Some);
-
-pub fn from_tables() -> Option<u8> {
-    let mut value = NEXT(NAMED.0);
-    if let [first, ..] = STEPS {
-        value = first(value);
-    }
-    NAMED.2(NAMED.1(value))
-}
-
-/// Each closure needs a bound between its lifetimes, which holds at the pointer's.
-pub fn related(slot: &mut &'static u8, value: &'static u8) {
-    let keep: fn(&'static u8) -> &'static u8 = |it| it;
-    let store: fn(&mut &'static u8, &'static u8) = |slot, it| *slot = it;
-    store(slot, keep(value));
-}
-
-/// The closure doesn't use `Self: Words<'a>`, so its pointer needn't know `'a`.
-pub trait Words<'a> {
-    fn first(&self) -> &'a u8;
-
-    fn measure(&self) -> u8 {
-        let read: fn(&u8) -> u8 = |it| *it;
-        read(self.first())
-    }
-}
+abbrev pub defaults-in_a_closure {𝓁} : defaults-in_a_closure-given {𝓁, _}
+defaults-in_a_closure = record { loop-byte = λ _. Unit {0} }

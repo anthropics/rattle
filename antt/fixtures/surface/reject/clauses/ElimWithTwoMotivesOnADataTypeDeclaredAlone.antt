@@ -1,36 +1,17 @@
--- expect: reject [TypeMismatch] a
--- message: this `elim` has 2 motives after `as`, but `ℕ` is declared alone, so its eliminator takes one
+-- expect: reject [MissingCases] never
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `as F x` is two motives. A data type that is declared alone has one, and the refusal advises parentheses.
+-- message: antt does not search a case's arguments for one of an empty type
+-- message: write the clause `never e (suc _) = elim e [ ]`
+-- code: match-missing-case never
+-- `never`'s `suc` case has no clause. Its own index equations do not refute it (it has none), and no other variable is searched for an empty type
+-- (matches §4.8). The remedy, the
+-- absurd clause written: accept/clauses/EmptyCaseTwin.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
+data ⊥ : Type 0 where
 
-infixl 7 ◌*◌
-abbrev ◌*◌ : ℕ → ℕ → ℕ
-zero * n = zero
-suc m * n = n + m * n
-
-abbrev n1 : ℕ
-n1 = suc zero
-
-abbrev n2 : ℕ
-n2 = suc n1
-
-abbrev n3 : ℕ
-n3 = suc n2
-
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
-
-abbrev F : ℕ → ℕ → Type 0
-F m n = ℕ
-
-a : ℕ → ℕ → ℕ
-a m n = elim n as F m [ zero ↦ zero | suc k ↦ k ]
+abbrev never : ⊥ → ℕ → ℕ
+never e zero = zero

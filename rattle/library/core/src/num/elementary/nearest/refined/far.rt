@@ -1,69 +1,154 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Estimates near the ends of the range, where a part of a pair would overflow or lose digits.
+//! Numbers from 0 up to 1, with a fixed number of places.
 
-use super::estimate::{minus, plus};
-use crate::intrinsics::{abs, choose_bits};
-use crate::num::MaybeNan;
-use crate::num::elementary::double::Double;
-use crate::num::elementary::exact::Real;
-use crate::num::elementary::exp::{evaluate, reduce};
+use crate::intrinsics::truncating_cast;
+use crate::num::elementary::nearest::limbs::{add, complement, divide, multiply};
 
-/// A slack for an exponent that is all but exact: 2^-65.
-pub(super) const SLACK: Real = 2.710505431213761e-20;
+/// The lowest limb is first. An operation that rounds goes down, by at most one in the last place.
+#[derive(Clone, Copy)]
+pub(super) struct Fraction<const N: usize> {
+    pub(super) limbs: [u64; N],
 
-/// `sinh` or `cosh`, which round alike here, with that sign.
-#[inline(never)]
-pub(super) fn hyperbolic(size: f64, sign: f64) -> Option<f64>
-    ensures { specs.estimates.IsHalfPower size sign result }
-{
-    if !(size < 712.0) {
-        return None;
-    }
-    let Some(half) = exp(
-        minus(Double::exactly(MaybeNan::new(size)), Double::ln_2()),
-        SLACK,
-    ) else {
-        return None
-    };
-    Some(half.copysign(sign))
+    ghost fit: { specs.limbs.AreLimbs limbs },
+    ghost count: { specs.fractions.IsCount N },
 }
 
-/// The float nearest to `e^z`, if that is the same for each exponent within about the slack of `z`.
-#[inline(never)]
-pub(super) fn exp(z: Double, slack: Real) -> Option<f64>
-    ensures { specs.estimates.IsFarPower (z.high, z.low) slack result }
-{
-    if !(abs(z.high) > 600.0 && abs(z.high) < 712.0) {
-        return None;
+impl<const N: usize> Fraction<N> {
+    #[inline]
+    pub(super) fn zero() -> Fraction<N>
+        requires { specs.fractions.IsCount N }
+        ensures { specs.limbs.number result.limbs ≡ 0 }
+    {
+        Fraction { limbs: [0; N] }
     }
 
-    // This is the logarithm of 2^640.
-    let shift = Double::new(443.614195558365, 6.310448934143139e-16);
-    if z.high < 0.0 {
-        return scaled(plus(z, shift), 2.191809349008403e-193, slack);
+    /// It adds `digits / 2^places`.
+    #[inline]
+    pub(super) fn plus(self, digits: u64, places: u64) -> Fraction<N>
+        requires { places ≤ 64 * N }
+        ensures { specs.fractions.Adds N self.limbs digits places result.limbs }
+    {
+        let mut limbs = self.limbs;
+        add(&mut limbs, digits, 64 * N as u64 - places);
+        Fraction { limbs }
     }
-    scaled(minus(z, shift), 4.562440617622195e192, slack)
+
+    /// `1 - self`
+    #[inline]
+    pub(super) fn lack(self) -> Fraction<N>
+        ensures { specs.fractions.Lacks N self.limbs result.limbs }
+    {
+        let mut limbs = self.limbs;
+        complement(&mut limbs);
+        Fraction { limbs }
+    }
+
+    #[inline]
+    pub(super) fn over(self, divisor: u64) -> Fraction<N>
+        requires { 0 < divisor }
+        ensures { specs.fractions.Divides N self.limbs divisor result.limbs }
+    {
+        let mut limbs = self.limbs;
+        divide(&mut limbs, divisor);
+        Fraction { limbs }
+    }
+
+    /// The product, and whether it fits.
+    #[inline]
+    pub(super) fn multiple(self, factor: u64) -> (Fraction<N>, bool)
+        ensures { specs.fractions.Scales N self.limbs factor result.0.limbs result.1 }
+    {
+        let mut limbs = self.limbs;
+        let fits = multiply(&mut limbs, factor);
+        (Fraction { limbs }, fits)
+    }
+
+    #[inline]
+    pub(super) fn halved(self, times: u128) -> Fraction<N>
+        requires { specs.fractions.IsCount N }
+        ensures { specs.fractions.Halves N self.limbs times result.limbs }
+    {
+        if times == 0 {
+            return self;
+        }
+        if times > 64 * N as u128 {
+            return Fraction::zero();
+        }
+        self.times(Fraction::zero().plus(1, times as u64))
+    }
+
+    #[inline]
+    pub(super) fn times(self, other: Fraction<N>) -> Fraction<N>
+        ensures { specs.fractions.Multiplies N self.limbs other.limbs result.limbs }
+    {
+        // Nearly all of a mark's limbs are 0.
+        let (factors, mut index) = (other.limbs, 0);
+        while index + 2 < N && factors[index] == 0 {
+            index += 1;
+        }
+
+        let mut product = Fraction::zero();
+        while index < N {
+            product = self.add_row(product, factors[index]);
+            index += 1;
+        }
+        product
+    }
+
+    /// `(sum + self * factor) / 2^64`
+    #[inline(always)]
+    fn add_row(self, sum: Fraction<N>, factor: u64) -> Fraction<N>
+        ensures { specs.fractions.AddsRow self.limbs sum.limbs factor result.limbs }
+    {
+        let (mut limbs, mut index) = ([0; N], 0);
+        let mut carry = mul_add(self.limbs[0], factor, sum.limbs[0], 0).1;
+        while index + 1 < N {
+            let (low, high) = mul_add(self.limbs[index + 1], factor, sum.limbs[index + 1], carry);
+            limbs[index] = low;
+            carry = high;
+            index += 1;
+        }
+        limbs[index] = carry;
+        Fraction { limbs }
+    }
+
+    /// Whether it is above the other by more than 2^lost in the last place.
+    pub(super) fn surely_exceeds(self, other: Fraction<N>, lost: u64) -> bool
+        ensures { specs.fractions.SurelyExceeds N self.limbs other.limbs lost result }
+    {
+        let (limbs, mut limit) = (self.limbs, other.limbs);
+        if lost > 64 * N as u64 {
+            return false;
+        }
+        if add(&mut limit, 1, lost) > 0 {
+            return false;
+        }
+        exceeds(limbs, limit)
+    }
 }
 
-/// `e^z * scale`, from a bound on each side. They are at least 2^-433 from the estimate, for an underflow in `bound`.
-#[inline]
-fn scaled(z: Double, scale: Real, slack: Real) -> Option<f64>
-    ensures { specs.estimates.IsScaled (z.high, z.low) scale slack result }
-{
-    let power = evaluate(reduce(z));
-    let reach = power.high.mul_add(slack, 4.5082903407156913e-131);
-    let (below, above) = (bound(power, -reach, scale), bound(power, reach, scale));
-    if below.to_bits() != above.to_bits() {
-        return None;
-    }
-    Some(below)
-}
-
+/// The low and the high word of `a * b + c + d`.
 #[inline(always)]
-fn bound(power: Double, reach: Real, scale: Real) -> f64
-    ensures { specs.f64.forget_nan_bits result ≡ specs.estimates.bound (power.high, power.low) reach scale }
+pub(super) fn mul_add(a: u64, b: u64, c: u64, d: u64) -> (u64, u64)
+    ensures { result.0 + result.1 * 2 ^ 64 ≡ a * b + c + d }
 {
-    choose_bits(power.high.mul_add(scale, (power.low + reach) * scale))
+    let wide = a as u128 * b as u128 + c as u128 + d as u128;
+    (truncating_cast(wide), (wide >> 64) as u64)
+}
+
+#[inline]
+fn exceeds<const N: usize>(left: [u64; N], right: [u64; N]) -> bool
+    requires { specs.limbs.AreLimbs left × specs.limbs.AreLimbs right }
+    ensures { specs.fractions.ExceedsBelow left right N result }
+{
+    let (mut exceeds, mut index) = (false, 0);
+    while index < N {
+        if left[index] != right[index] {
+            exceeds = left[index] > right[index];
+        }
+        index += 1;
+    }
+    exceeds
 }

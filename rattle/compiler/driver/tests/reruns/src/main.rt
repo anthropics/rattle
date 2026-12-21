@@ -1,140 +1,133 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Builds a chain of crates, moves to an edited copy in the same sessions, and prints what reran.
-
-#![targets("x86_64-linux")]
-#![total(derives)]
+//! A dependency's header that is ill formed, in a way that only the borrow checker's test sees.
 
 use base::ItemId;
-use codegen::Unit;
-use driver::{Key, Session};
+use driver::Session;
 use engine::Mode;
-use files::Disk;
+use files::Memory;
 use limits::{CompilationConfig, EffortConfig};
 use pool::Pool;
 use resolve::Interface;
-use std::process::ExitCode;
-use std::sync::Arc;
+use types::Variance;
 
-const LIBRARY: [&str; 7] = ["core", "os", "access", "heap", "global", "alloc", "std"];
+const ROOT: &str = "src/lib.rt";
 
-const CRATES: [(&str, &str); 3] = [
-    ("a", "a/src/lib.rt"),
-    ("b", "b/src/lib.rt"),
-    ("c", "c/src/main.rt"),
-];
+const LIBRARY: &str = "pub struct Sound(pub u8); pub struct Odd(pub u8); pub struct Both(pub Sound, pub Odd);
+    pub fn take(_it: &Odd) {}";
 
-#[unconfined]
-fn main() -> ExitCode {
-    let words: Vec<String> = std::env::args().collect();
-    let [_, folder, before, after] = words.as_slice() else {
-        eprintln!("usage: reruns LIBRARY FOLDER EDITED_FOLDER");
-        return ExitCode::FAILURE;
-    };
+fn files_with(text: &str) -> Memory {
+    let mut files = Memory::new();
+    files.insert(ROOT, text.as_bytes().to_vec());
+    files
+}
 
-    let pool = Pool::new(1);
-    let (mut library, mut units) = (Vec::new(), Vec::new());
-    for name in LIBRARY {
-        let mut session = Session::new(
+/// If it is damaged, `Odd` has a variance for a parameter that it lacks.
+fn library(is_damaged: bool) -> Interface {
+    let (pool, mut session) = (
+        Pool::new(1),
+        Session::new(
             Mode::OneShot,
-            name,
-            CompilationConfig::default(),
-            EffortConfig::default(),
-            library.clone(),
-            &units,
-        );
-        let root = format!("{folder}/{name}/src/lib.rt");
-        assert!(session.load(&Disk, &root, &pool).is_ok());
-
-        let (interface, layouts) = interfaces(&mut session, &pool);
-        library.push(interface);
-        units.push(layouts);
-    }
-
-    let mut crates = Vec::new();
-    for (name, _) in CRATES {
-        crates.push(Session::new(
-            Mode::Incremental,
-            name,
+            "low",
             CompilationConfig::default(),
             EffortConfig::default(),
             Vec::new(),
             &[],
-        ));
+        ),
+    );
+    assert!(session.load(&files_with(LIBRARY), ROOT, &pool).is_ok());
+    assert!(session.check(&pool).is_ok());
+
+    let mut definitions = session.take_definitions();
+    if is_damaged
+        && let Some(item) = definitions
+            .items_mut()
+            .find_mut(ItemId::root("low").child("Odd"))
+    {
+        item.set_variances(vec![Variance::Covariant]);
     }
-    build(&library, &units, &mut crates, before.as_str(), &pool);
-    build(&library, &units, &mut crates, after.as_str(), &pool);
-
-    println!("rechecked: {}", names(&crates, Pass::Check));
-    println!("recompiled: {}", names(&crates, Pass::Compile));
-    ExitCode::SUCCESS
+    Interface::new(&definitions, &pool)
 }
 
-#[unconfined]
-fn build(
-    library: &Vec<Interface>,
-    units: &Vec<Arc<Unit>>,
-    crates: &mut Vec<Session>,
-    folder: &str,
-    pool: &Pool,
-) {
-    let mut below: Option<(Interface, Arc<Unit>)> = None;
-
-    for index in 0..crates.len() {
-        let (mut dependencies, mut codegen) = (library.clone(), units.clone());
-        if let Some((interface, layouts)) = below {
-            dependencies.push(interface);
-            codegen.push(layouts);
-        }
-
-        let session = crates.get_mut(index).expect("the crate has a session");
-        let (_, root) = CRATES.get(index).copied().expect("the crate is listed");
-        // This counts as an edit, so `executed` starts again even if nothing else has changed.
-        session.set_codegen_interfaces(&[]);
-        session.set_interfaces(dependencies);
-        session.set_codegen_interfaces(&codegen);
-        assert!(
-            session
-                .load(&Disk, &format!("{folder}/{root}"), pool)
-                .is_ok()
-        );
-        session.object(pool).expect("the crate compiles");
-        below = Some(interfaces(session, pool));
-    }
-}
-
-fn interfaces(session: &mut Session, pool: &Pool) -> (Interface, Arc<Unit>) {
-    let interface = session.interface(pool).expect("the crate compiles");
-    (
-        interface,
-        session.codegen_interface(pool).expect("the crate compiles"),
-    )
-}
-
-#[derive(Clone, Copy)]
-enum Pass {
-    Check,
-    Compile,
-}
-
-/// The functions for which this pass ran.
-fn names(crates: &[Session], pass: Pass) -> String {
+fn users(of: &[&str]) -> String {
     let mut text = String::new();
-    for session in crates {
-        for key in session.executed() {
-            if let (Pass::Check, Key::Mir(id)) | (Pass::Compile, Key::Code(id)) = (pass, *key) {
-                add_name(session, id, &mut text);
-            }
+    for round in 0..48usize {
+        for name in of {
+            text.push_str(&format!("pub fn use{round}{name}(it: &low::{name}) {{}}\n"));
         }
     }
     text
 }
 
-fn add_name(session: &Session, id: ItemId, text: &mut String) {
-    for function in session.mir(id).expect("the batch was checked").functions() {
-        if function.id() == id {
-            text.push_str(&format!("{} ", function.name().as_str()));
-        }
+fn open(mode: Mode, is_damaged: bool, text: &str, pool: &Pool) -> Session {
+    let mut session = Session::new(
+        mode,
+        "app",
+        CompilationConfig::default(),
+        EffortConfig::default(),
+        vec![library(is_damaged)],
+        &[],
+    );
+    assert!(session.load(&files_with(text), ROOT, pool).is_ok());
+    session
+}
+
+fn errors(session: &mut Session, pool: &Pool) -> String {
+    match session.check(pool) {
+        Ok(_) => String::new(),
+        Err(errors) => format!("{errors:?}"),
     }
+}
+
+#[test]
+fn the_errors_do_not_depend_on_threads_or_batches() {
+    let (text, one, eight) = (users(&["Both", "Sound", "Odd"]), Pool::new(1), Pool::new(8));
+    let expected = errors(&mut open(Mode::OneShot, true, &text, &one), &one);
+    assert!(expected.contains("DamagedInterface"));
+    for mode in [Mode::OneShot, Mode::Incremental] {
+        assert_eq!(
+            errors(&mut open(mode, true, &text, &eight), &eight),
+            expected
+        );
+    }
+}
+
+#[test]
+fn an_item_that_nothing_reaches_is_not_tested() {
+    let pool = Pool::new(1);
+    let mut session = open(Mode::OneShot, true, &users(&["Sound"]), &pool);
+    assert_eq!(errors(&mut session, &pool), "");
+}
+
+#[test]
+fn a_refused_function_is_checked_again_once_what_it_leads_to_is_mended() {
+    let pool = Pool::new(1);
+    let mut session = open(Mode::Incremental, true, &users(&["Both"]), &pool);
+    assert!(errors(&mut session, &pool).contains("DamagedInterface"));
+
+    session.set_interfaces(vec![library(false)]);
+    assert_eq!(errors(&mut session, &pool), "");
+}
+
+#[test]
+fn an_accepted_function_is_checked_again_once_what_it_leads_to_is_damaged() {
+    let pool = Pool::new(1);
+    let mut session = open(Mode::Incremental, false, &users(&["Both"]), &pool);
+    assert_eq!(errors(&mut session, &pool), "");
+
+    session.set_interfaces(vec![library(true)]);
+    assert!(errors(&mut session, &pool).contains("DamagedInterface"));
+}
+
+#[test]
+fn a_function_that_is_only_passed_on_is_tested_for_its_header() {
+    let pool = Pool::new(1);
+    let mut session = open(Mode::OneShot, true, "pub use low::take;", &pool);
+    match session.codegen_interface(&pool) {
+        Ok(_) => panic!("the interface is damaged"),
+        Err(errors) => assert!(format!("{errors:?}").contains("DamagedInterface")),
+    }
+    let mut session = open(Mode::OneShot, false, "pub use low::take;", &pool);
+    assert!(session.codegen_interface(&pool).is_ok());
 }

@@ -1,15 +1,16 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Generic code reads a constant that another crate holds.
+load("//tests:defs.bzl", "program_test")
 
-use bounds::{Limit, Small};
-
-#[inline(never)]
-fn above<T: Limit>(by: u8) -> u8 {
-    T::MOST.wrapping_add(by)
-}
-
-fn main() -> u8 {
-    above::<Small>(2)
-}
+# Don't regenerate an output with the compiler that it tests.
+program_test(
+    name = "array_rests",
+    srcs = ["main.rt"],
+    const_eval = True,
+    output = "main.stdout",
+    # No proof is generated for some of its constants.
+    proved = False,
+    root = "main.rt",
+    deps = ["//library/std"],
+)

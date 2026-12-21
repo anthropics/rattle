@@ -1,348 +1,228 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Folds with a total of 128 bits, which the destination keeps.
+-- The loop over a vector's lanes.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Lemmas.Bytes use load_cong
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Fragment, Label, Placement, label_address
+from Rattle.assembler.specs.Lemmas.Bytes use Writes, load-stored, load_unchanged, stored_writes
+from Rattle.assembler.specs.Lemmas.Running use set_register-twice
 from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core
-from Rattle.x64_refinement.specs.Instructions use Rax, Rdx
-from Rattle.x64_refinement.specs.Internal.Codegen use operand_repr
-from Rattle.x64_refinement.specs.Internal.Frame use an_int, is_signed_long, local_ty
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use lanes_depth
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use FoldPairs, keeps_kind
-from Rattle.x64_refinement.specs.Internal.Long use is_long_operand
+from Rattle.assembler.specs.Machine use
+    Core, add_with, compute, set_bytes, set_flags, set_register, unknown_flags, wrap
+from Rattle.x64_refinement.specs.Instructions use Below, Mem, Rax
+from Rattle.x64_refinement.specs.Internal.Codegen use JumpWhen
+from Rattle.x64_refinement.specs.Internal.Frame use local_repr
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use
+    CountLanes, EachLane, NextLane, StartLanes, count_at, count_depth, lane_repr, lanes_depth,
+    log_size
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, PublicIn, Shared, assuming, frame_base, the_context
-from Rattle.x64_refinement.specs.Lemmas.Changes use IsInside, with_scratch
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use giving, no_action
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Building use
-    AreOwn, GoesOn, finishing_own
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Fetching use
-    AtLane, Grows, no_lanes_yet, run_fetch, with_fewer
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Kinds use IsInt, int_result_type
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Looping use
-    Counts, depth_order, run_each_lane, run_start_lanes
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use Seen, lanes_seen
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Totals use
-    from_here, none_left, reads_lane
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use is_held, size_bounds
+    Activation, Aim, At, Heap, assuming, at_address, at_core, frame_base, go, go_branch
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Repeat use run_load_size
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Shapes use sample_vector, whole_size
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use
+    VectorType, log_is_small, sample_has_repr, size_bounds
 from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Words use
-    guarded, guarded_word, guards, has_guarded, word_at_depth
-from Rattle.x64_refinement.specs.Lemmas.Invariant use
-    CanHold, IsFrame, Kept, Ready, Scope, kept, without
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Operands use
-    long_operand, run_load_long, run_store_long
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Rvalues use run_long_binary
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use InPair, long_in_pair
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use long
-from Rattle.x64_refinement.specs.Lemmas.Values use own_layout
-from RattleDenotation.Context use Context, concrete, has_type, type_layout
-from RattleDenotation.Denotation use Flow, finish_with, normally, run_action
-from RattleDenotation.Expressions use Locals, gives_in, read, update
-from RattleDenotation.Vectors use fold_from
-from RattleFunction.Proofs.Blocks use by_test
-from RattleIntegers.Integer use ℤ
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Operators use binary_mode, binary_value
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use
-    BinaryOp, IntTy, Local, Mode, Operand, Ty, any_nan, copy, local_types, u64
-from RattleLanguage.Types use scalar
-from RattleLanguage.Value use Provenance, Value, fits, int
-from RattleLists.Elements use at_below
+    effective-depth, reads_free, run_store_free, word_at_depth
+from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
+from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use run_load_known
+from RattleDenotation.Expressions use Locals
+from RattleLanguage.Syntax use Local
 from RattleMachine.Thread use Computation
-from RattleTables.Proofs.Lists use value_in
-from RattleTrees.Tree use ◌>>=◌
-from native.Bool use eqb, leb, ltb
-from native.List use drop
-from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some
+from native.Nat use mul-div_cancel
+from std.Logic use inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-total_type : (operator : BinaryOp) (ty : IntTy) (n : ℤ) (values : List Value) (total : Value)
-    → keeps_kind operator (an_int u64) ≡ true
-    → fold_from operator (int ty n) values ≡ some total
-    → IsInt ty total
-total_type _ _ n [] _ _ found = (n, cc only found)
-total_type operator ty n (first ∷ rest) total keeps found =
-    let (more, applies, later) = bind_found (binary_value operator (int ty n) first) _ found in
-    let (next, same) = int_result_type operator ty n first more keeps applies in
-    total_type operator ty next rest total keeps (rw (← same) at later)
+pub depth_order :
+    (loop : ℕ) → (loop + 8 ≤ count_depth loop) × (count_depth loop + 8 ≤ lanes_depth loop)
+depth_order _ = omega only
 
-has_same_type : (context : Context) (ty : Ty) (signed : Bool) (old new : ℤ)
-    → has_type context (int (long signed) old) ty ≡ true
-    → fits (long signed) new ≡ true
-    → has_type context (int (long signed) new) ty ≡ true
-has_same_type context ty signed old new is_typed does_fit =
-    let value = int (long signed) old in
-    let (bytes, found) =
-      value_in (bind (type_layout context ty) λ (it : Layout). it.encode 0 value) is_typed in
-    let (layout, has_layout, encodes) = bind_found (type_layout context ty) _ found in
-    let (own, is_own, is_laid_out) =
-      bind_found (concrete context ty) (layout_of context.declarations) has_layout in
-    let (_, _, _, _, which) =
-      own_layout context.declarations own layout 0 value bytes is_laid_out encodes in
-    let is_long : concrete context ty ≡ some (scalar (Ty.int (long signed))) = elim which [
-      | inl same ↦ is_own ∙ ap some (sym same)
-      | inr pointers ↦ absurd (cc only pointers.0)
-    ] in
-    by_sign signed is_long does_fit
-  where
-    by_sign : (it : Bool)
-        → concrete context ty ≡ some (scalar (Ty.int (long it)))
-        → fits (long it) new ≡ true
-        → has_type context (int (long it) new) ty ≡ true
-    by_sign true is_long is_inside = rw (is_long, is_inside)
-    by_sign false is_long is_inside = rw (is_long, is_inside)
+mod _ {linked : Linked} (this : Activation linked) where
+  -- The loop's words have the number of lanes, and the current one.
+  pub record Counts (loop count lane : ℕ) (bytes : ℕ → ℕ) : Type 0 where
+    pub has_count : word_at_depth this (count_depth loop) bytes ≡ count
+    pub has_lane : word_at_depth this (lanes_depth loop) bytes ≡ lane
 
-pair_fits : (Public : Provenance → Type 0) (low high : ℕ) (signed : Bool) (n : ℤ)
-    → InPair Public low high (int (long signed) n)
-    → fits (long signed) n ≡ true
-pair_fits _ _ _ true _ in_pair = in_pair.0
-pair_fits _ _ _ false _ in_pair = in_pair.0
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {rsp : ℕ}
+    (ready : Ready scope rsp locals h.shared (kept s)) where
+  pub run_count_lanes : (local : Local) (it : VectorType this local)
+      → CountLanes this.plan local at from to
+      → At aim tree h to (compute Rax it.count s)
+      → At aim tree h from s
+  run_count_lanes local it code rest =
+      let log = log_size (lane_repr this.plan local) in
+      run_load_size at code.middle ready Rax
+        (sample_vector it.is_laid_out this.host.is_linked.is_for_x86) (local_repr this.plan local)
+        code.first (sample_has_repr it) (λ _. (local, refl))
+        λ size is_size.
+          let is_log : log % 64 ≡ log = omega only (log_is_small (lane_repr this.plan local)) in
+          let is_count : size / 2 ^ (log % 64) ≡ it.count =
+            rw (is_log, ← it.has_size, ← is_size, whole_size it.is_laid_out)
+              (mul-div_cancel it.count (omega only (size_bounds it))) in
+          go code.rest tt tt refl (
+            at_core
+              (ap (set_flags unknown_flags)
+                (sym (set_register-twice Rax size _ s ∙ ap (λ n. set_register Rax n s) is_count)))
+              rest)
 
-giving_int :
-    {linked : Linked} {this : Activation linked} {aim : Aim this} {h : Heap} {pc : ℕ} {s : Core}
-    (next : Value → Computation) (mode : Mode) (ty : IntTy) (n : ℤ)
-    → At aim (next (int ty n)) h pc s
-    → At aim (run_action (gives_in mode (int ty n)) >>= next) h pc s
-giving_int next any_nan _ _ _ = no_action next
-giving_int next _ ty n rest = giving next (int ty n) rest
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {rsp : ℕ}
+    (ready : Ready scope rsp locals h.shared (kept s)) where
+  pub run_start_lanes : (local : Local) (it : VectorType this local)
+      → StartLanes this.plan scope.depth local at from to
+      → ((t : Core)
+          → Ready scope rsp locals h.shared (kept t)
+          → Counts this scope.depth it.count 0 t.bytes
+          → lanes_depth scope.depth ≤ this.plan.greatest_depth
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_start_lanes local it code rest =
+      let order = depth_order scope.depth in
+      let (first, second) : ℕ × ℕ = (count_depth scope.depth, lanes_depth scope.depth) in
+      let has_room : second ≤ this.plan.greatest_depth = code.rest.rest.rest.fact in
+      let is_low = (effective-depth h s ready second has_room).1 in
+      let counted = compute Rax it.count s in
+      let saved = set_bytes 8 (frame_base this - first) it.count counted in
+      let wrote = stored_writes 8 (frame_base this - second) 0 saved.bytes in
+      run_count_lanes at _ ready local it code.first (
+        run_store_free at _ {s = counted} ready first Rax code.rest.first.code
+          (order.0, code.rest.first.fact)
+          λ still. go code.rest.rest.first tt tt refl (
+            run_store_free at to {s = set_register Rax 0 saved} still second Rax
+              code.rest.rest.rest.code (omega only order, has_room)
+              λ last.
+                rest _ last
+                  (record {
+                    has_count =
+                        load_unchanged 8 _ wrote (inr (omega only (order, is_low)))
+                        ∙ omega only (size_bounds it,
+                            load-stored 8 (frame_base this - first) it.count s.bytes);
+                    has_lane = omega only (load-stored 8 (frame_base this - second) 0 saved.bytes);
+                  })
+                  has_room))
 
-ready_with :
-    {linked : Linked} {this : Activation linked} {scope : Scope this} {few more : Locals}
-    {shared : Shared} {k : Kept}
-    → Ready scope scope.bottom few shared k
-    → IsFrame scope more shared k.bytes
-    → Ready scope scope.bottom more shared k
-ready_with ready frame = record {
-  frame = frame;
-  has_rsp = ready.has_rsp;
-  has_rbp = ready.has_rbp;
-  keeps_others = ready.keeps_others;
-}
+  pub run_next_lane : (count lane : ℕ)
+      → NextLane scope.depth at from to
+      → lanes_depth scope.depth ≤ this.plan.greatest_depth
+      → Counts this scope.depth count lane s.bytes
+      → lane < 2 ^ 63
+      → ((t : Core)
+          → Ready scope rsp locals h.shared (kept t)
+          → Counts this scope.depth count (lane + 1) t.bytes
+          → t.register Rax ≡ lane + 1
+          → Writes (frame_base this - lanes_depth scope.depth) 8 s.bytes t.bytes
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_next_lane count lane code has_room counts is_small rest = assuming λ well_formed _.
+      let depth = lanes_depth scope.depth in
+      let slot = frame_base this - depth in
+      let order = depth_order scope.depth in
+      let is_past : scope.depth + 8 ≤ depth = omega only order in
+      let found = reads_free h s ready depth has_room well_formed is_past in
+      let is_low = (effective-depth h s ready depth has_room).1 in
+      let added = add_with Rax 1 0 (set_register Rax lane s) in
+      let is_next : wrap (lane + 1 + 0) ≡ lane + 1 = omega only is_small in
+      let wrote = stored_writes 8 slot (wrap (lane + 1 + 0)) s.bytes in
+      run_load_known s lane code.first
+        (record { can_read = found.can_read; has_word = found.has_word ∙ counts.has_lane })
+        (go code.rest.first tt tt refl (
+          run_store_free at to {s = added} ready depth Rax code.rest.rest (is_past, has_room)
+            λ still.
+              rest _ still
+                (record {
+                  has_count =
+                      load_unchanged 8 _ wrote (inr (omega only (order, is_low)))
+                      ∙ counts.has_count;
+                  has_lane =
+                      omega only (load-stored 8 slot (wrap (lane + 1 + 0)) s.bytes, is_small);
+                })
+                is_next wrote))
 
 mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (locals : Locals) (lends : this.lends ≡ true) (are_own : AreOwn this locals)
-    (is_running : IsInside this aim.frames) (target : Local) {source : Local}
-    (seen : Seen this locals source) (rest : Flow → Computation) (from to : ℕ) (h : Heap) (s : Core)
-    (ready : Ready scope scope.bottom locals h.shared (kept s)) (goes_on : GoesOn aim scope to rest)
-    (operator : BinaryOp) (start : Operand)
-    (code : FoldPairs this.plan scope.depth target operator start (copy source) at from to) where
-  mod _ (signed : Bool) (last : ℤ) (can_hold : CanHold this target (int (long signed) last))
-      (now_own : AreOwn this (update locals target (int (long signed) last))) where
-    abbrev with_total : ℤ → Locals
-    with_total n = update locals target (int (long signed) n)
+    (locals : Locals) (count : ℕ)
+    -- What is left to run, and what the code has done, before each lane.
+    (IsBefore : (lane : ℕ) → Computation → Heap → (bytes : ℕ → ℕ) → Type 0) where
+  abbrev pub IsAtLane : (lane : ℕ) → Computation → Heap → Core → Type 0
+  IsAtLane lane tree h s =
+      Ready scope scope.bottom locals h.shared (kept s)
+      × Counts this scope.depth count lane s.bytes
+      × IsBefore lane tree h s.bytes
 
-    abbrev tree : Computation
-    tree = rest (normally (with_total last))
+  -- The code does one lane's work, and leaves the loop's words alone.
+  abbrev pub DoesLane : (from to : ℕ) → Type 0
+  DoesLane from to =
+      (lane : ℕ) (tree : Computation) (h : Heap) (s : Core)
+      → lane < count
+      → IsAtLane lane tree h s
+      → ((later : Computation) (after : Heap) (t : Core)
+          → Ready scope scope.bottom locals after.shared (kept t)
+          → Counts this scope.depth count lane t.bytes
+          → IsBefore (lane + 1) later after t.bytes
+          → At aim later after to t)
+      → At aim tree h from s
 
-    record HasTotal (lane : ℕ) (left : Computation) (now : Heap) (bytes : ℕ → ℕ) : Type 0 where
-      same_tree : left ≡ tree
-      same_heap : now ≡ h
-      total : ℤ
-      frame : IsFrame scope (with_total total) h.shared bytes
-      folds :
-          fold_from operator (int (long signed) total) (drop lane (lanes_seen seen))
-          ≡ some (int (long signed) last)
+  abbrev pub IgnoresIndex : Type 0
+  IgnoresIndex =
+      (lane : ℕ) (tree : Computation) (h : Heap) (old new : ℕ → ℕ)
+      → Writes (frame_base this - lanes_depth scope.depth) 8 old new
+      → IsBefore lane tree h old
+      → IsBefore lane tree h new
 
-    holds_any : (n : ℤ) → fits (long signed) n ≡ true → CanHold this target (int (long signed) n)
-    holds_any n does_fit = record {
-      exists = can_hold.exists;
-      is_typed =
-          has_same_type (the_context this) (local_ty this.plan target) signed last n
-            can_hold.is_typed does_fit;
-      is_own = can_hold.is_own;
-    }
+  mod _ (has_room : lanes_depth scope.depth ≤ this.plan.greatest_depth) (is_small : count < 2 ^ 63)
+      (ignores : IgnoresIndex) (to : ℕ)
+      (finishes : (tree : Computation) (h : Heap) (t : Core)
+        → IsAtLane count tree h t
+        → At aim tree h to t) where
+    mod _ (label : Label) (start middle last : ℕ) (is_start : label_address at label ≡ start)
+        (does : DoesLane start middle) (next : NextLane scope.depth at middle last)
+        (jumps : JumpWhen Rax Below (Mem (count_at scope.depth)) label at last to) where
+      abbrev GoesFrom : (lane : ℕ) → Type 0
+      GoesFrom lane =
+          (tree : Computation) (h : Heap) (s : Core)
+          → IsAtLane lane tree h s
+          → At aim tree h start s
 
-    is_other : eqb source target ≡ false
-    is_other =
-        by_test (eqb source target)
-          (λ same.
-            let is_target : source ≡ target = grind_qf only same in
-            let held =
-              is_held seen.type (int (long signed) last) (rw is_target can_hold.is_typed) in
-            absurd (cc only held.is_vector))
-          λ differs. differs
+      one_turn :
+          (lane : ℕ) → lane < count → (lane + 1 < count → GoesFrom (lane + 1)) → GoesFrom lane
+      one_turn lane is_inside again tree h s is_at =
+          does lane tree h s is_inside is_at λ later after t ready counts is_before.
+            run_next_lane at last ready count lane next has_room counts
+              (omega only (is_inside, is_small))
+              λ u still counted has_next wrote. assuming λ well_formed _.
+                let order = depth_order scope.depth in
+                let found =
+                  reads_free after u still (count_depth scope.depth) (omega only (order, has_room))
+                    well_formed order.0 in
+                let has_count = found.has_word ∙ counted.has_count in
+                let now = ignores (lane + 1) later after t.bytes u.bytes wrote is_before in
+                go jumps.first tt found.can_read refl (
+                  go_branch Below label jumps.rest refl
+                    (λ is_below. at_address (sym is_start) (
+                      again (grind_qf only (is_below, has_next, has_count)) later after _
+                        (still, counted, now)))
+                    λ is_not.
+                      let is_last : lane + 1 ≡ count =
+                        grind_qf only (is_not, has_next, has_count, is_inside) in
+                      finishes later after _
+                        (subst (λ n. IsAtLane n later after u) is_last (still, counted, now)))
 
-    abbrev still_seen : (n : ℤ) → Seen this (with_total n) source
-    still_seen _ = record {
-      type = seen.type;
-      whole = seen.whole;
-      is_read = rw is_other seen.is_read;
-      held = seen.held;
-    }
+      go_round : (left lane : ℕ) → lane + suc left ≡ count → GoesFrom lane
+      go_round zero lane is_left =
+          one_turn lane (omega only is_left) λ never. absurd (omega only (never, is_left))
+      go_round (suc left) lane is_left =
+          one_turn lane (omega only is_left) λ _. go_round left (lane + 1) (omega only is_left)
 
-    has_more : (n : ℤ) → Grows (without locals target) (with_total n)
-    has_more _ local value is_set = grind_qf only is_set
-
-    stay_own : (n : ℤ) → AreOwn this (with_total n)
-    stay_own _ local value is_set =
-        by_test (eqb local target) (λ same. now_own local (int (long signed) last) (rw same))
-          λ differs. are_own local value (rw differs at is_set)
-
-    folds_from : (first : ℤ)
-        → read (the_context this) locals start ≡ some (int (long signed) first)
-        → fold_from operator (int (long signed) first) (lanes_seen seen)
-          ≡ some (int (long signed) last)
+    pub run_each_lane : (body : Fragment) (from : ℕ)
+        → EachLane scope.depth body at from to
+        → ((start end : ℕ) → body at start end → DoesLane start end)
+        → 0 < count
+        → (tree : Computation) (h : Heap) (s : Core) → IsAtLane 0 tree h s
         → At aim tree h from s
-    folds_from first is_first is_total = assuming λ well_formed _.
-        let (keeps, is_long) = code.code.fact in
-        let steps = code.code.code in
-        let it = seen.type in
-        let values = lanes_seen seen in
-        let depth = lanes_depth scope.depth in
-        let order = depth_order scope.depth in
-        run_start_lanes at _ ready source it steps.first λ t still counts has_depth.
-          let has_room : (scope.depth ≤ depth) × (depth ≤ this.plan.greatest_depth) =
-            omega only (order, has_depth) in
-          let same_counts =
-            λ (lane : ℕ) (base : Core) (others : Locals)
-                (before : Ready scope scope.bottom others h.shared (kept base)) (more : Locals)
-                (after : Kept)
-                (inner : Ready (guarded scope depth h.shared base.bytes) scope.bottom more h.shared
-                  after)
-                (old : Counts this scope.depth it.count lane base.bytes).
-              let kept_it = has_guarded depth has_room before inner in
-              let same_word : (own : ℕ)
-                  → (scope.depth + 8 ≤ own) × (own ≤ depth)
-                  → word_at_depth this own after.bytes ≡ word_at_depth this own base.bytes =
-                λ own inside. load_cong 8 _ _ _ _ λ i early. ap (◌% 256) (
-                  kept_it.keeps _
-                    (omega only (inside, early, has_room, scope.places.is_ordered))) in
-              let new : Counts this scope.depth it.count lane after.bytes = record {
-                has_count = same_word _ (omega only order) ∙ old.has_count;
-                has_lane = same_word _ (omega only order) ∙ old.has_lane;
-              } in
-              new in
-          let entered = guards depth has_room still in
-          run_load_long at _ entered Rax Rdx start _ first steps.rest.first (refl, refl) is_first
-            λ _ facts.
-              run_store_long at _ entered target _ steps.rest.rest.first (holds_any first facts.0)
-                (long_in_pair (PublicIn this h.shared) _ _ signed first facts.0 (refl, refl))
-                λ _ stored.
-                  let began = (has_guarded depth has_room still stored).ready in
-                  run_each_lane at aim scope (without locals target) it.count HasTotal has_depth
-                    (size_bounds it).2
-                    (λ _ _ _ _ new wrote old. record {
-                      same_tree = old.same_tree;
-                      same_heap = old.same_heap;
-                      total = old.total;
-                      frame = with_scratch old.frame well_formed new λ a.
-                          let slot = frame_base this - depth in
-                          by_test (leb slot a && ltb a (slot + 8))
-                            (λ inside. inr (inr
-                                (grind_qf only (inside, order, has_room, scope.places.is_ordered))))
-                            λ outside. inl (wrote.keeps a (grind_qf only outside));
-                      folds = old.folds;
-                    })
-                    to
-                    (λ _ _ u (is_ready, _, whole).
-                      let is_all : fold_from operator (int (long signed) whole.total) []
-                          ≡ some (int (long signed) last) =
-                        rw (← seen.held.is_counted, none_left values) at whole.folds in
-                      let same : whole.total ≡ last = cc only is_all in
-                      rw (whole.same_tree, whole.same_heap)
-                        (goes_on _ h u
-                          (ready_with (rw whole.same_heap at is_ready) (
-                            subst (λ n. IsFrame scope (with_total n) h.shared u.bytes) same
-                              whole.frame))
-                          now_own))
-                    _ _ steps.rest.rest.rest
-                    (λ _ end turn lane _ _ u is_inside (is_ready, counted, so_far) next.
-                      let n = so_far.total in
-                      let base = ready_with (rw so_far.same_heap at is_ready) so_far.frame in
-                      let (value, is_there) =
-                        at_below values lane (omega only (is_inside, seen.held.is_counted)) in
-                      let (more, applies, later) =
-                        bind_found (binary_value operator (int (long signed) n) value) _
-                          (rw (from_here values lane is_there) at so_far.folds) in
-                      let (sum, is_sum) =
-                        int_result_type operator (long signed) n value more keeps applies in
-                      let inside = guarded scope depth h.shared u.bytes in
-                      let here : AtLane aim inside (with_total n) scope.depth it.count lane =
-                        record {
-                          lends = lends;
-                          are_own = stay_own n;
-                          has_lane =
-                              rw (← counted.has_lane)
-                                (guarded_word depth has_room base depth (omega only order));
-                          is_inside = (is_inside, (size_bounds it).2);
-                          is_running = is_running;
-                        } in
-                      rw (so_far.same_tree, so_far.same_heap)
-                        (run_fetch at _ here (no_lanes_yet here) (guards depth has_room base)
-                          (copy source) value turn.first
-                          (reads_lane (still_seen n) lane value is_there)
-                          λ lent v _ has now is_fetched.
-                            let is_read = has.grows target (int (long signed) n) (grind_qf only) in
-                            let (own, is_own) =
-                              long_operand now.frame (copy target) _ is_read is_long in
-                            run_long_binary at _ _ now _ own more (copy target)
-                              (is_read ∙ ap some is_own)
-                              (λ w added in_pair.
-                                let is_pair = rw (← is_sum) at in_pair in
-                                run_store_long at end added target (int (long signed) sum)
-                                  turn.rest.rest
-                                  (holds_any sum
-                                    (pair_fits (PublicIn this h.shared) _ _ signed sum is_pair))
-                                  is_pair
-                                  λ _ written.
-                                    let grows : Grows (with_total sum)
-                                        (update lent target (int (long signed) sum)) =
-                                      λ local it is_set.
-                                        by_test (eqb local target)
-                                          (λ same. rw same (rw same at is_set))
-                                          λ differs. rw differs (
-                                            has.grows local it
-                                              (rw differs (rw differs at is_set))) in
-                                    let inner = with_fewer grows written in
-                                    let outer = (has_guarded depth has_room base inner).ready in
-                                    next tree h _ (with_fewer (has_more sum) outer)
-                                      (same_counts lane u _ base _ _ inner counted)
-                                      (record {
-                                        same_tree = refl;
-                                        same_heap = refl;
-                                        total = sum;
-                                        frame = outer.frame;
-                                        folds = rw is_sum later;
-                                      }))
-                              operator _ value turn.rest.first is_fetched
-                              (subst (λ it. binary_value operator it value ≡ some more) is_own
-                                applies)))
-                    it.is_laid_out.has_lanes tree h _ (with_fewer (has_more first) began,
-                      same_counts 0 t _ still _ _ stored counts,
-                      record {
-                        same_tree = refl;
-                        same_heap = refl;
-                        total = first;
-                        frame = began.frame;
-                        folds = is_total;
-                      })
-
-  pub run_fold_pairs : (first total : Value)
-      → is_long_operand this.plan start ≡ true
-      → read (the_context this) locals start ≡ some first
-      → fold_from operator first (lanes_seen seen) ≡ some total
-      → At aim
-          (run_action (gives_in (binary_mode operator) total) >>= λ value.
-            finish_with (the_context this) (local_types this.plan.f) locals target value >>= rest)
-          h from s
-  run_fold_pairs first total is_long is_first is_total =
-      let signed = is_signed_long this.plan.shapes (operand_repr this.plan start) in
-      let (n, same) = long_operand ready.frame start first is_first is_long in
-      let folds : fold_from operator (int (long signed) n) (lanes_seen seen) ≡ some total =
-        subst (λ it. fold_from operator it (lanes_seen seen) ≡ some total) same is_total in
-      let (last, is_last) =
-        total_type operator (long signed) n (lanes_seen seen) total code.code.fact.0 folds in
-      rw (← is_last) (
-        giving_int _ (binary_mode operator) (long signed) last (
-          finishing_own locals target _ rest are_own λ can_hold now_own.
-            folds_from signed last can_hold now_own n (is_first ∙ ap some same)
-              (folds ∙ ap some (sym is_last))))
+    run_each_lane body from labeled does has_lanes tree h s is_at =
+        let code = labeled.code in
+        let turn = code.rest in
+        at_address code.first.0 (
+          go_round labeled.label code.middle turn.middle turn.rest.middle
+            (code.first.1 ∙ sym code.first.0) (does _ _ turn.first) turn.rest.first turn.rest.rest
+            (count - 1) 0 (omega only has_lanes) tree h s is_at)

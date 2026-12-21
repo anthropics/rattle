@@ -1,166 +1,256 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the pass writes. A frame stands for the function as it will be once the pass is done.
+-- What each step of `gather`, `scatter` and `start` is given and writes.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.mir.specs.Meaning use operand_of, ty_of
-from Rattle.mir.types use rvalue-Operand as WrittenOperand, ty-Ty as Written
-from Rattle.mir_optimizer.specs.Promote.Plans use Below, IsPlanned, IsRight, plan_of
-from Rattle.mir_optimizer.specs.Terms use Fits, Known
-from Rattle.mir_optimizer.specs.Traversal.Scoping use Scoping, up_to
-from Rattle.mir_optimizer.specs.Traversal.Walking use Rewrites, Rewriting, Rules, Wrote
-from Rattle.mir_optimizer.specs.Types.Draft use Draft
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mir.specs.Bodies use Body as Packed
+from Rattle.mir.specs.Meaning use operand_of
+from Rattle.mir.types use rvalue-Operand as WrittenOperand, ty-Ty as TheTy, ty-Ty as Written
+from Rattle.mir_optimizer.specs.Promote.Emitting use
+    Emits, EmitsArms, HasRoom, IfRoom, Starts, StayLaid
+from Rattle.mir_optimizer.specs.Promote.Plans use AreNumbered, Has, HasVariant, IfPartsIn, plan_of
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped, IsTyped, OperandIn, StaysTyped
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, IsScoped, StaysScoped, below
+from Rattle.mir_optimizer.specs.Traversal.Taming use AddsNoExit, IsTame
+from Rattle.mir_optimizer.specs.Traversal.Writing use Writes, text, texts
+from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteEmitFrame use Frame
+from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteEmitMover use Mover
+from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromoteEmitStarter use Starter
 from Rattle.mir_optimizer.specs.Types.Promoting.PassesPromotePlan use Plan as Table
-from Rattle.mir_optimizer.types use writer-Writer as Writer
-from RattleDenotation.Context use Context, type_layout
+from Rattle.mir_optimizer.types use
+    passes-promote-emit-Fields as Fields, passes-promote-emit-Frame as Frame-variants,
+    passes-promote-emit-Match as Match, passes-promote-emit-Task as Task,
+    passes-promote-emit-Way as Way, writer-Writer as TheWriter, writer-Writer as Writer
+from Rattle.stack.specs.Pieces use Pieces
 from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use is_some
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Body, Local, Ty, skip, ◌⨾◌
-from RattleMirOptimizer.Promote use IsLaidOut, Promotes, Promotion, Storage
+from RattleLanguage.Proofs.Options use All
+from RattleLanguage.Syntax use Body, Local, assign, copy, extract, skip, variant_of, ◌⨾◌
 from RattleMirOptimizer.Promote.Parts use NewLocals
-from RattlePlans.Code use LeafCode, Started
-from RattlePlans.Plan use PartId, local_type, use_in
-from native.List use get_elem?, get_elem? as slice_get, length
-from std.Bool use Bool, false, true
-from std.List use List as Items, [], map
-from std.Option use Option as Maybe, none, some, some as Some
+from RattlePlans.Code use
+    Gathered, GatheredFields, GatheredVariant, Opens, OpensVariant, Scattered, ScatteredFields,
+    Started, StartedFields, UseCode
+from RattlePlans.Plan use IsFresh, PartId, Use, pieces
+from native.List use length
+from std.List use List as Items, List as TheList, map
 from std.Path use ◌≡◌
 
-abbrev pub Declares : NewLocals → Items Written → Type 0
-Declares frame locals =
-    (local : Local) (ty : Written)
-    → slice_get locals local ≡ Some ty
-    → get_elem? frame.types local ≡ some (ty_of ty)
+-- The locals' types and the code.
+abbrev pub Output : Type 0
+Output = Items Written × Writer
 
--- More locals have been declared.
-abbrev pub Adds : (old new : Items Written) → (NewLocals → Type 0) → Type 0
-Adds old new P =
-    (length old ≤ length new)
-    × ((frame : NewLocals) → Declares frame new → Declares frame old × P frame)
+abbrev pub IsInScope : Way → (count : ℕ) → Type 0
+IsInScope (Way.Gather target) count = target < count
+IsInScope (Way.Scatter source) count = IsAllowed (below count) (operand_of source)
 
-abbrev pub Emits :
-    (old new : Items Written) (before after : Writer) → (NewLocals → Body → Type 0) → Type 0
-Emits old new before after P = Wrote before after λ code. Adds old new λ frame. P frame code
+abbrev pub HasItsTerms : Way → (count : ℕ) → Type 0
+HasItsTerms (Way.Gather _) _ = ⊤
+HasItsTerms (Way.Scatter source) count = OperandIn count (operand_of source)
 
-abbrev pub Starts : Table → (before after : Writer) → (NewLocals → Body → Type 0) → Type 0
-Starts plan before after P =
-    Wrote before after λ code. (frame : NewLocals) → IsPlanned plan frame.context → P frame code
+mod _ (plan : Table) where
+  abbrev pub HasPart : PartId → Type 0
+  HasPart id = Has plan id × AreNumbered plan (length plan.parts)
 
--- There is an arm for each of this many variants.
-abbrev pub EmitsArms : (old new : Items Written) (arms : Items Body) (count : ℕ)
-    → (NewLocals → ℕ → Body → Type 0)
-    → Type 0
-EmitsArms old new arms count P =
-    (length arms ≡ count)
-    × Adds old new λ frame.
-      (variant : ℕ) (code : Body) → get_elem? arms variant ≡ some code → P frame variant code
+  abbrev pub HasFields : Fields → Type 0
+  HasFields it =
+      HasPart it.id
+      × HasVariant plan it.id it.variant
+      × (it.next ≤ (plan_of plan).fields it.id it.variant)
 
-abbrev pub construction : Local → Written → (variant : ℕ) → Items WrittenOperand → Body
-construction target ty variant operands =
-    Syntax.assign target (Syntax.construct (ty_of ty) variant (map operand_of operands)) ⨾ skip
+  abbrev pub CanMatch : Match → Type 0
+  CanMatch it = HasPart it.id × (it.next ≤ (plan_of plan).variants it.id)
 
-abbrev pub HasLocals : Table → (count : ℕ) (old new : Items Written) → Type 0
-HasLocals plan count old new =
-    (length old ≡ length plan.roots)
-    × (length new ≡ length plan.roots + count)
-    × Adds old new λ frame.
-      Below count
-        λ id. get_elem? frame.types (length plan.roots + id) ≡ some (local_type (plan_of plan) id)
+  abbrev pub IsInArm : Match → Type 0
+  IsInArm it = HasPart it.id × HasVariant plan it.id it.next × (it.next + 1 < 2 ^ 32)
 
-abbrev pub IsStart : Table → NewLocals → Maybe PartId → Body → Type 0
-IsStart _ _ none code = code ≡ skip
-IsStart plan frame (some id) code = Started (plan_of plan) frame id code
+  abbrev pub PartCode : Way → PartId → (floor : Local) → NewLocals → Body → Type 0
+  PartCode (Way.Gather target) id floor frame = Gathered (plan_of plan) frame id floor target
+  PartCode (Way.Scatter source) id floor frame =
+      Scattered (plan_of plan) frame id floor (operand_of source)
 
-abbrev pub IsStorageCode : Table → NewLocals → Local → Ty → Body → ℕ × Written → Type 0
-IsStorageCode plan frame pointer ty code kept =
-    (kept.0 ≡ pointer) × (ty_of kept.1 ≡ ty) × IsStart plan frame ((plan_of plan).root pointer) code
+  abbrev pub VariantCode :
+      Way → PartId → (floor : Local) → NewLocals → (variant : ℕ) → Body → Type 0
+  VariantCode (Way.Gather target) id floor frame variant =
+      GatheredVariant (plan_of plan) frame id floor target variant
+  VariantCode (Way.Scatter source) id floor frame variant =
+      ScatteredFields (plan_of plan) frame id floor (operand_of source) variant
+        ((plan_of plan).fields id variant)
 
-abbrev pub rules_of : Table → NewLocals → Rules
-rules_of plan frame = record {
-  Leaf = λ _ leaf code.
-      frame.scratch ≡ length plan.roots + length plan.parts
-      → IsPlanned plan frame.context
-      → LeafCode (plan_of plan) frame leaf (use_in (plan_of plan) leaf) code;
-  Test = λ a b. b ≡ a;
-  Storage = λ pointer ty code kept.
-      IsPlanned plan frame.context → IsStorageCode plan frame pointer ty code kept;
-}
+  -- An enum's whole code, given the code of its match.
+  abbrev pub with_match : Way → PartId → Body → Body
+  with_match (Way.Gather _) _ code = code
+  with_match (Way.Scatter source) id code =
+      assign ((plan_of plan).locals + id) (variant_of (operand_of source)) ⨾ code
 
-abbrev pub promoting : {State : Type 0} → (State → Table × Known × Items Written) → Rewriting State
-promoting parts = record {
-  worlds = record {
-    World = Table × NewLocals;
-    Fits = λ w it. ((parts it).0 ≡ w.0) × Fits w.1.context (parts it).1 × Declares w.1 (parts it).2;
-  };
-  rules = λ w. rules_of w.0 w.1;
-}
+  pub record Moved (way : Way) (old new : Output) (Code : NewLocals → Body → Type 0) : Type 0 where
+    pub emits : Emits old.0 new.0 old.1 new.1 Code
+    pub laid : StayLaid plan old.0 new.0
+    pub scoped : IfRoom plan new.0 λ count. IsInScope way count → StaysScoped old.1 new.1 count
+    pub tame : AddsNoExit old.1 new.1
+    pub types : IfPartsIn plan λ count. AreTyped count old.0 → AreTyped count new.0
+    pub typed : IfPartsIn plan λ count. HasItsTerms way count → StaysTyped old.1 new.1 count
 
-abbrev pub promoting_scope : {State : Type 0} → (State → Table × Items Written) → Scoping State
-promoting_scope parts = record {
-  IsSound = λ _. ⊤;
-  Kept = ℕ;
-  kept = λ it. length (parts it).0.roots;
-  given = up_to;
-  Suffices = λ count it. length (parts it).1 ≤ count;
-}
+  abbrev pub MovesPart : Way → PartId → (old new : Output) → ⊤ → Type 0
+  MovesPart way id old new _ = Moved way old new (PartCode way id (length old.0))
 
--- This many locals include the old ones and those of the parts.
-abbrev pub HasRoom : Table → (count : ℕ) → Type 0
-HasRoom plan count = length plan.roots + length plan.parts ≤ count
+  abbrev pub MovesVariant : Way → PartId → (variant : ℕ) (old new : Output) → ⊤ → Type 0
+  MovesVariant way id variant old new _ =
+      Moved way old new λ frame. VariantCode way id (length old.0) frame variant
 
--- It holds of each count that includes these locals too.
-abbrev pub IfRoom : Table → Items Written → (ℕ → Type 0) → Type 0
-IfRoom plan locals P = (count : ℕ) → HasRoom plan count → length locals ≤ count → P count
+  abbrev pub OpensPart : PartId → (target : Local) (old new : Output) → ⊤ → Type 0
+  OpensPart id target old new _ =
+      Moved (Way.Gather target) old new λ frame. Opens (plan_of plan) frame (length old.0) id target
 
-abbrev pub HaveLayouts : Context → (first last : ℕ) → Items Written → Type 0
-HaveLayouts c first last locals = Below last λ local.
-    (ty : Written)
-    → first ≤ local
-    → slice_get locals local ≡ Some ty
-    → is_some (type_layout c (ty_of ty)) ≡ true
+  abbrev pub ReadsVariant : PartId → (target : Local) (old new : Output) → Type 0
+  ReadsVariant id target old new =
+      Moved (Way.Gather target) old new
+        λ frame. OpensVariant (plan_of plan) frame (length old.0) id target
 
--- The locals that the pass has added have layouts.
-abbrev pub AreLaid : Table → Items Written → Type 0
-AreLaid plan locals =
-    (c : Context) → IsRight plan c → HaveLayouts c (length plan.roots) (length locals) locals
+  abbrev pub Assigns : (target : Local) → Use → (old new : Output) → Type 0
+  Assigns target it old new =
+      Moved (Way.Gather target) old new
+        λ frame code. frame.scratch ≤ length old.0 → UseCode (plan_of plan) frame it code
 
-abbrev pub StayLaid : Table → (old new : Items Written) → Type 0
-StayLaid plan old new = AreLaid plan old → AreLaid plan new
+  -- The target has the field of the outer local that is this part.
+  abbrev pub TakesOut : PartId → (target outer : Local) (now new : Output) → ⊤ → Type 0
+  TakesOut id target outer now new _ =
+      (new.0 ≡ now.0)
+      × Writes now.1 new.1 (
+          assign target (extract (copy outer) ((plan_of plan).variant id) ((plan_of plan).index id))
+          ⨾ skip)
 
-abbrev pub SameHeader : (old new : Draft) → Type 0
-SameHeader old new = (new.parameter_count ≡ old.parameter_count) × (new.result ≡ old.result)
+  pub record GatheredSoFar (it : Fields) (operands : Items WrittenOperand) (old new : Output)
+      : Type 0 where
+    pub emits : Emits old.0 new.0 old.1 new.1 λ frame.
+        GatheredFields
+          (plan_of plan)
+          frame it.id it.variant
+          (length old.0)
+          it.next
+          (length new.0)
+          (map operand_of operands)
+    pub laid : StayLaid plan old.0 new.0
+    pub scoped : IfRoom plan new.0 λ count.
+        StaysScoped old.1 new.1 count × All (IsAllowed (below count)) (map operand_of operands)
+    pub tame : AddsNoExit old.1 new.1
+    pub types : IfPartsIn plan λ count. AreTyped count old.0 → AreTyped count new.0
+    pub typed :
+        IfPartsIn plan
+          λ count. StaysTyped old.1 new.1 count × All (OperandIn count) (map operand_of operands)
 
-abbrev pub HasReplaced :
-    Table
-    → (old new : Known) (earlier later : Items Written) (before after : Writer) → Body
-    → Type 0
-HasReplaced plan old new earlier later before after body =
-    (frame : NewLocals)
-    → Fits frame.context new
-    → Declares frame later
-    → Fits frame.context old
-      × Declares frame earlier
-      × AreLaid plan later
-      × Wrote before after (Rewrites (rules_of plan frame) 0 body)
+  abbrev pub ScatteredSoFar : Fields → WrittenOperand → (old new : Output) → Type 0
+  ScatteredSoFar it source old new = Moved (Way.Scatter source) old new λ frame.
+      ScatteredFields (plan_of plan) frame it.id (length old.0) (operand_of source) it.variant
+        it.next
 
-pub record BodyPromoted (c : Context) (old_types new_types : Items Ty) (old new : Body)
-    : Type 0 where
-  pub scratch : Local
-  pub storage : Local → Maybe Storage
-  pub rewrite :
-      let it : Promotion = record {
-        frame = record { context = c; types = new_types; scratch = scratch };
-        old_types = old_types;
-        storage = storage;
-      } in
-      IsLaidOut it
-      × Promotes it (record { pointers = []; exits = [] }) (λ _ _ _. false) old new λ _ _ _. false
+  pub record MatchedSoFar (it : Match) (old new : Items Written) : Type 0 where
+    pub emits : EmitsArms old new (texts it.arms) it.next (VariantCode it.way it.id (length old))
+    pub laid : StayLaid plan old new
+    pub scoped :
+        IfRoom plan new λ count. IsInScope it.way count → All (IsScoped count) (texts it.arms)
+    pub tame : (depth : ℕ) → All (IsTame depth) (texts it.arms)
+    pub types : IfPartsIn plan λ count. AreTyped count old → AreTyped count new
+    pub typed :
+        IfPartsIn plan λ count. HasItsTerms it.way count → All (IsTyped count) (texts it.arms)
 
--- The pass has promoted the body and given its new locals layouts, or it has done nothing.
-abbrev pub IsPromotion : Context → (old new : Items Written) (body code : Body) → Bool → Type 0
-IsPromotion c old new body code true =
-    BodyPromoted c (map ty_of old) (map ty_of new) body code
-    × HaveLayouts c (length old) (length new) new
-IsPromotion _ old new _ code false = (new ≡ old) × (code ≡ skip)
+  abbrev pub Matched : Match → (old new : Output) → Type 0
+  Matched it old new = Moved it.way old new λ frame code.
+      1 < pieces (plan_of plan) it.id
+      → PartCode it.way it.id (length old.0) frame (with_match it.way it.id code)
+
+  -- Each of the next three says that the work begun at `old` ends at `new`.
+  abbrev pub GathersOthers :
+      Fields → (target : Local) → Items WrittenOperand → (now new : Output) → ⊤ → Type 0
+  GathersOthers it target operands now new _ =
+      (old : Output)
+      → GatheredSoFar it operands old now
+      → MovesVariant (Way.Gather target) it.id it.variant old new tt
+
+  abbrev pub ScattersOthers : Fields → WrittenOperand → (now new : Output) → ⊤ → Type 0
+  ScattersOthers it source now new _ =
+      (old : Output)
+      → ScatteredSoFar it source old now
+      → MovesVariant (Way.Scatter source) it.id it.variant old new tt
+
+  abbrev pub MatchesOthers :
+      Match → (locals : Items Written) (around : Packed) (new : Output) → ⊤ → Type 0
+  MatchesOthers it locals around new _ =
+      (old : Output) → around ≡ old.1.body → MatchedSoFar it old.0 locals → Matched it old new
+
+  -- The same, once the arm that was opened has been written.
+  abbrev pub ArmClosed : Match → (around : Packed) (now new : Output) → ⊤ → Type 0
+  ArmClosed it around now new _ =
+      (opened : Output)
+      → text opened.1 ≡ skip
+      → MovesVariant it.way it.id it.next opened now tt
+      → MatchesOthers it opened.0 around new tt
+
+  abbrev pub CanMove : Task → Type 0
+  CanMove (Task.Part id _) = HasPart id
+  CanMove (Task.Variant id variant _) = HasPart id × HasVariant plan id variant
+  CanMove (Task.Seen id _) = HasPart id
+
+  abbrev pub Moves : Task → (old new : Output) → ⊤ → Type 0
+  Moves (Task.Part id way) = MovesPart way id
+  Moves (Task.Variant id variant way) = MovesVariant way id variant
+  Moves (Task.Seen id target) = OpensPart id target
+
+  abbrev pub CanMoveOn : Frame → Type 0
+  CanMoveOn (Frame-variants.GatheredField fields _ _) = HasFields fields
+  CanMoveOn (Frame-variants.ScatteredField fields _) = HasFields fields
+  CanMoveOn (Frame-variants.Arm it _) = IsInArm it
+  CanMoveOn (Frame-variants.Opened id _ _) = HasPart id
+
+  abbrev pub MovesOn : Frame → (now new : Output) → ⊤ → Type 0
+  MovesOn (Frame-variants.GatheredField fields target operands) =
+      GathersOthers fields target operands
+  MovesOn (Frame-variants.ScatteredField fields source) = ScattersOthers fields source
+  MovesOn (Frame-variants.Arm it around) = ArmClosed it around
+  MovesOn (Frame-variants.Opened id target outer) = TakesOut id target outer
+
+  abbrev pub moving : Pieces Output Task Frame ⊤
+  moving = record {
+    Pre = λ _ task. CanMove task;
+    Post = λ old task. Moves task old;
+    Resumes = λ _ frame _. CanMoveOn frame;
+    After = λ now frame _. MovesOn frame now;
+  }
+
+  pub record HasStarted (id : PartId) (old new : Writer) (Code : NewLocals → Body → Type 0)
+      : Type 0 where
+    pub starts : Starts plan old new λ frame code. IsFresh (plan_of plan) id → Code frame code
+    pub scoped : (count : ℕ) → HasRoom plan count → StaysScoped old new count
+    pub tame : AddsNoExit old new
+    pub typed : IfPartsIn plan (StaysTyped old new)
+
+  abbrev pub StartsPart : PartId → (old new : Writer) → ⊤ → Type 0
+  StartsPart id old new _ = HasStarted id old new λ frame. Started (plan_of plan) frame id
+
+  abbrev pub StartsOthers : PartId → (next : ℕ) (now new : Writer) → ⊤ → Type 0
+  StartsOthers id next now new _ =
+      (old : Writer)
+      → HasStarted id old now (λ frame. StartedFields (plan_of plan) frame id next)
+      → StartsPart id old new tt
+
+  -- It has one variant, with at least this many fields.
+  abbrev pub IsStruct : PartId → (count : ℕ) → Type 0
+  IsStruct id count =
+      HasPart id × (pieces (plan_of plan) id ≡ 1) × (count ≤ (plan_of plan).fields id 0)
+
+  abbrev pub starting : Pieces Writer PartId (PartId × ℕ) ⊤
+  starting = record {
+    Pre = λ _ id. HasPart id;
+    Post = λ old id. StartsPart id old;
+    Resumes = λ _ frame _. IsStruct frame.0 frame.1;
+    After = λ now frame _. StartsOthers frame.0 frame.1 now;
+  }
+
+-- The plan, and the last value of each reference that changes.
+abbrev pub mover_keeps : Mover → Table × TheList TheTy × TheWriter
+mover_keeps it = (it.plan.now, it.locals.new, it.out.new)
+
+abbrev pub output_of : Mover → Output
+output_of it = (it.locals.old, it.out.old)
+
+abbrev pub starter_keeps : Starter → Table × TheWriter
+starter_keeps it = (it.plan.now, it.out.new)

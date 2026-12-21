@@ -1,462 +1,264 @@
 // Modified by Anthropic, 2026-12-14
 
-use core::convert::AsSlice;
+use core::alloc::AllocError;
 use core::marker::Model;
-use crate::alloc::out_of_memory;
-use crate::fmt::Debug;
-use crate::io::adapters::{at_most, wide_sum, widen};
-use crate::io::buf_read::through;
-use crate::io::output::if_whole;
-use crate::io::read::{append_text, copy_start, ended_early};
-use crate::io::{BufRead, Error, IoSlice, IoSliceMut, Read, Result, Seek, SeekFrom, Write, lists, message};
+use core::str;
+use crate::boxed::Box;
+use crate::fmt::{self, Debug, Display, Formatter, Write};
+use crate::io::error_kind::kind_of;
+use crate::io::{Errno, ErrorKind};
 use crate::string::String;
+use crate::third_party::llvm_libc::error_texts::{UNKNOWN_ERROR, error_text};
 use crate::vec::Vec;
+use crate::write;
 
-/// Bytes in memory, with a position as a file has. That may be past their end.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cursor<T> {
-    inner: T,
-    pos: u64,
+const INTERRUPTED: i32 = 4;
+
+pub type Result<T> = core::result::Result<T, Error>;
+
+/// Why reading or writing failed. A contract sees Linux's number for it, or 0 if it has none.
+/// One whose kind is `NotFound` or `Interrupted` has that error's number, 2 or 4.
+#[derive(Drop)]
+pub struct Error(Cause<'static>);
+
+/// The lifetime is always `'static`. If that were written here, another crate's proof would need an
+/// instance argument to read an `Error`.
+#[derive(Drop)]
+enum Cause<'a> {
+    Code(i32),
+    Kind(ErrorKind),
+    Message(&'a Message),
+    Custom(Box<Custom>),
 }
 
-impl<T> Model for Cursor<T> {
-    ghost Value = { specs.memory.Cursor T };
-
-    ghost Cursor = { λ inner pos. record { inner = inner; pos = pos } };
+/// One of the library's own errors. `message!` makes a constant of it.
+pub(crate) struct Message {
+    pub(crate) kind: ErrorKind,
+    pub(crate) text: &'static str,
 }
 
-unsafe impl<level m, #[may_dangle] T: Drop<m>> Drop<m> for Cursor<T> {
-    ghost dropped = { λ it. T-Drop.dropped it.inner };
-
-    #[inline]
-    fn drop(&mut self);
+macro_rules! message {
+    ($kind:ident, $text:literal) => {{
+        const IT: &$crate::io::Message = &$crate::io::Message { kind: $crate::io::ErrorKind::$kind, text: $text };
+        IT
+    }};
 }
 
-impl<T: Default> Default for Cursor<T> {
-    ghost is_default = { λ it. T-Default.is_default it.inner × (it.pos ≡ 0) };
+pub(crate) use message;
 
-    fn default() -> Cursor<T> {
-        Cursor::new(T::default())
-    }
+/// Another error, as `Display` and `Debug` showed it. Dropping a `dyn` in its place wouldn't be total.
+#[derive(Drop)]
+struct Custom {
+    kind: ErrorKind,
+    texts: Vec<u8>,
+    displayed_len: usize,
 }
 
-impl<T> Cursor<T> {
-    pub const fn new(inner: T) -> Cursor<T>
-        ensures { result ≡ record { inner = inner; pos = 0 } }
-    {
-        Cursor { inner, pos: 0 }
-    }
+/// Both texts of a message of about 60 bytes fit.
+const TEXTS_CAPACITY: usize = 128;
 
-    pub fn position(&self) -> u64
-        ensures { result ≡ self.now.pos }
-    {
-        self.pos
-    }
-
-    pub fn set_position(&mut self, position: u64)
-        ensures { self.new ≡ specs.memory.at self.old position }
-    {
-        self.pos = position;
-    }
-
-    pub fn get_ref(&self) -> &T
-        ensures { result.now ≡ self.now.inner }
-    {
-        &self.inner
-    }
-
-    pub fn get_mut(&mut self) -> &mut T
-        ensures before { result.old ≡ self.old.inner }
-        ensures after { self.new ≡ record self.old { inner = result.new } }
-    {
-        &mut self.inner
-    }
-
-    pub fn into_inner(self) -> T
-        ensures { result ≡ self.inner }
-    {
-        let Cursor { inner, pos: _ } = self;
-        inner
-    }
-
-    #[inline]
-    fn advance(&mut self, count: usize) -> usize
-        requires { self.old.pos + count < 2 ^ 64 }
-        ensures same { result ≡ count }
-        ensures moves { self.new ≡ specs.memory.at self.old (self.old.pos + count) }
-    {
-        self.pos += widen(count);
-        count
+impl Custom {
+    /// `Display`'s text and `Debug`'s.
+    fn texts(&self) -> (&[u8], &[u8]) {
+        self.texts
+            .as_slice()
+            .split_at(self.displayed_len.min(self.texts.len()))
     }
 }
 
-#[inline]
-fn rest_of(bytes: &[u8], position: u64) -> &[u8]
-    ensures is { result.now ≡ drop position bytes.now }
-    ensures fits { length bytes.now < 2 ^ 64 }
+impl Model for Error {
+    ghost Value = { ℕ };
+    ghost Error = {
+        λ cause. elim cause as (λ _. ℕ) [
+          | types.io-error-Cause.Code code ↦ specs.io.error_number (Some code)
+          | types.io-error-Cause.Kind kind ↦ specs.errors.kind_number kind
+          | types.io-error-Cause.Message message ↦ specs.errors.kind_number message.now.kind
+          | types.io-error-Cause.Custom custom ↦ specs.errors.kind_number custom.kind
+        ]
+    };
+}
+
+pub(crate) fn described(answer: core::result::Result<usize, Errno>) -> Result<usize>
+    ensures { result ≡ specs.io.described answer λ errno. errno.field-0 }
 {
-    bytes.split_at(at_most(bytes.len(), position)).1
+    match answer {
+        Ok(count) => Ok(count),
+        Err(errno) => Err(Error::from_errno(errno)),
+    }
 }
 
-impl<T: AsSlice<u8>> Read for Cursor<T> {
-    ghost read_gives = { specs.memory.Advances T-AsSlice.as_ref_gives specs.memory.Copies };
-
-    ghost read_to_end_gives = { specs.memory.Advances T-AsSlice.as_ref_gives specs.memory.Empties };
-
-    ghost read_to_string_gives = { specs.memory.Advances T-AsSlice.as_ref_gives specs.memory.EmptiesText };
-
-    ghost read_exact_gives = { specs.memory.FillsOrEnds T-AsSlice.as_ref_gives };
-
-    #[inline]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-        let count = copy_start(rest_of(self.inner.as_ref(), self.pos), buffer);
-        Ok(self.advance(count))
-    }
-
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> Result<usize> {
-        let rest = rest_of(self.inner.as_ref(), self.pos);
-        Vec::extend_from_bytes(bytes, rest);
-        let count = rest.len();
-        Ok(self.advance(count))
-    }
-
-    /// If that isn't UTF-8, it stays unread.
-    fn read_to_string(&mut self, text: &mut String) -> Result<usize> {
-        let rest = rest_of(self.inner.as_ref(), self.pos);
-        let count = append_text(text, rest, Ok(rest.len()))?;
-        Ok(self.advance(count))
-    }
-
-    /// If too little is left, this copies nothing and moves to the end.
-    #[inline]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<()> {
-        let bytes = self.inner.as_ref();
-        let (rest, count) = (rest_of(bytes, self.pos), buffer.len());
-        if rest.len() < count {
-            self.pos = widen(bytes.len());
-            return Err(ended_early());
+impl Error {
+    /// This keeps only the text of the error or message. It panics if showing that fails.
+    pub fn new<E: Display + Debug + Drop>(kind: ErrorKind, error: E) -> Error
+        ensures { result ≡ specs.errors.kind_number kind }
+        panics_only_if {
+            bounds-panic
+            ⊎ (specs.fmt.is_stated (E-Display.shows error) ≡ false)
+            ⊎ (specs.fmt.is_stated (E-Debug.shows.text error) ≡ false)
         }
-        buffer.copy_from_slice(rest.split_at(count).0);
-        self.advance(count);
-        Ok(())
+    {
+        let mut texts = String::with_capacity(TEXTS_CAPACITY);
+        let displayed = write!(texts, "{error}");
+        let displayed_len = texts.len();
+        if displayed.is_err() || write!(texts, "{error:?}").is_err() {
+            fmt::impl_failed();
+        }
+        Error(Cause::Custom(Box::new(Custom {
+            kind,
+            texts: texts.into_bytes(),
+            displayed_len,
+        })))
     }
 
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> Result<usize> {
-        lists::read_each!(self, buffers)
+    pub fn other<E: Display + Debug + Drop>(error: E) -> Error
+        ensures { result ≡ 0 }
+        panics_only_if {
+            bounds-panic
+            ⊎ (specs.fmt.is_stated (E-Display.shows error) ≡ false)
+            ⊎ (specs.fmt.is_stated (E-Debug.shows.text error) ≡ false)
+        }
+    {
+        Error::new(ErrorKind::Other, error)
+    }
+
+    pub fn from_raw_os_error(code: i32) -> Error
+        ensures { result ≡ specs.io.error_number (Some code) }
+    {
+        Error(Cause::Code(code))
+    }
+
+    pub(crate) fn from_errno(errno: Errno) -> Error
+        ensures { result ≡ errno.field-0 }
+    {
+        Error::from_raw_os_error(errno.0 as i32)
+    }
+
+    pub(crate) fn with_message(message: &'static Message) -> Error
+        ensures { result ≡ specs.errors.kind_number message.now.kind }
+    {
+        Error(Cause::Message(message))
+    }
+
+    /// `Ok` means that the call is worth making again.
+    pub(crate) fn unless_interrupted(self) -> Result<()>
+        ensures { ((self ≡ 4) × (result ≡ Ok tt)) ⊎ (¬ (self ≡ 4) × (result ≡ Err self)) }
+    {
+        let is_interrupted = match &self.0 {
+            Cause::Code(code) => *code == INTERRUPTED,
+            Cause::Kind(kind) => matches!(kind, ErrorKind::Interrupted),
+            Cause::Message(message) => matches!(message.kind, ErrorKind::Interrupted),
+            Cause::Custom(custom) => matches!(custom.kind, ErrorKind::Interrupted),
+        };
+        if is_interrupted { Ok(()) } else { Err(self) }
+    }
+
+    pub fn kind(&self) -> ErrorKind
+        ensures { specs.errors.IsKindOf self.now result }
+    {
+        match &self.0 {
+            Cause::Code(code) => kind_of(*code),
+            Cause::Kind(kind) => *kind,
+            Cause::Message(message) => message.kind,
+            Cause::Custom(custom) => custom.kind,
+        }
+    }
+
+    pub fn raw_os_error(&self) -> Option<i32>
+        ensures {
+            (specs.io.error_number result ≡ self.now)
+            ⊎ ((result ≡ None) × ((self.now ≡ 2) ⊎ (self.now ≡ 4)))
+        }
+    {
+        match &self.0 {
+            Cause::Code(code) => Some(*code),
+            _ => None,
+        }
     }
 }
 
-impl<T: AsSlice<u8>> BufRead for Cursor<T> {
-    ghost fill_buf_gives = {
-        λ before result after.
-          (bytes : List ℕ) × T-AsSlice.as_ref_gives before.inner bytes
-          × (result ≡ Ok (record { now = drop before.pos bytes }))
-          × (after ≡ before)
-    };
+impl From<ErrorKind> for Error {
+    ghost from_gives = { λ kind error. error ≡ specs.errors.kind_number kind };
 
-    ghost consume_gives = {
-        λ before count after. after ≡ specs.memory.at before (min (before.pos + count) (2 ^ 64 - 1))
-    };
-
-    ghost read_until_gives = {
-        λ delimiter. specs.memory.Advances T-AsSlice.as_ref_gives (specs.memory.TakesThrough delimiter)
-    };
-
-    ghost skip_until_gives = {
-        λ delimiter before.
-          specs.memory.Advances T-AsSlice.as_ref_gives
-            (λ source _ _. specs.memory.SkipsThrough delimiter source) before [] []
-    };
-
-    ghost read_line_gives = {
-        specs.streams.AsText (specs.memory.Advances T-AsSlice.as_ref_gives (specs.memory.TakesThrough 10))
-    };
-
-    fn fill_buf(&mut self) -> Result<&[u8]> {
-        Ok(rest_of(self.inner.as_ref(), self.pos))
-    }
-
-    fn consume(&mut self, count: usize) {
-        self.pos = wide_sum(self.pos, count);
-    }
-
-    fn read_until(&mut self, delimiter: u8, bytes: &mut Vec<u8>) -> Result<usize> {
-        let part = through(rest_of(self.inner.as_ref(), self.pos), delimiter);
-        Vec::extend_from_bytes(bytes, part);
-        let count = part.len();
-        Ok(self.advance(count))
-    }
-
-    fn skip_until(&mut self, delimiter: u8) -> Result<usize> {
-        let count = through(rest_of(self.inner.as_ref(), self.pos), delimiter).len();
-        Ok(self.advance(count))
-    }
-
-    fn read_line(&mut self, text: &mut String) -> Result<usize> {
-        let line = through(rest_of(self.inner.as_ref(), self.pos), b'\n');
-        let count = line.len();
-        let answer = append_text(text, line, Ok(count));
-        self.advance(count);
-        answer
+    fn from(kind: ErrorKind) -> Error {
+        Error(Cause::Kind(kind))
     }
 }
 
-impl<T: AsSlice<u8>> Seek for Cursor<T> {
-    ghost seek_gives = { specs.seeking.Places T-AsSlice.as_ref_gives };
+impl From<AllocError> for Error {
+    fn from(_error: AllocError) -> Error {
+        Error::from(ErrorKind::OutOfMemory)
+    }
+}
 
-    ghost rewind_gives = { λ before result after. (result ≡ Ok tt) × (after ≡ specs.memory.at before 0) };
+impl From<Errno> for Error {
+    ghost from_gives = { λ errno error. error ≡ errno.field-0 };
 
-    ghost stream_position_gives = { λ before result after. (result ≡ Ok before.pos) × (after ≡ before) };
+    fn from(errno: Errno) -> Error {
+        Error::from_errno(errno)
+    }
+}
 
-    ghost seek_relative_gives = { specs.seeking.Shifts };
+impl Display for Error {
+    ghost shows = { λ _. Some specs.fmt.message };
 
-    #[inline]
-    fn seek(&mut self, position: SeekFrom) -> Result<u64> {
-        match position {
-            SeekFrom::Start(position) => {
-                self.pos = position;
-                Ok(position)
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            Cause::Code(code) => match error_text(*code) {
+                Some(text) => write!(f, "{text} (os error {code})"),
+                None => write!(f, "{UNKNOWN_ERROR} {code} (os error {code})"),
+            },
+            Cause::Kind(kind) => Display::fmt(kind, f),
+            Cause::Message(message) => f.pad_message(message.text),
+            Cause::Custom(custom) => f.pad_message(text_of(custom.texts().0)),
+        }
+    }
+}
+
+impl Debug for Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            Cause::Code(code) => {
+                let (kind, text) = (kind_of(*code), error_text(*code));
+                let message = SystemMessage { code: *code, text };
+                f.debug_struct("Os").field("code", code).field("kind", &kind).field("message", &message).finish()
             }
-            SeekFrom::End(offset) => {
-                let end = widen(self.inner.as_ref().len());
-                self.go_from(end, offset)
+            Cause::Kind(kind) => f.debug_tuple("Kind").field(kind).finish(),
+            Cause::Message(message) => {
+                f.debug_struct("Error").field("kind", &message.kind).field("message", &message.text).finish()
             }
-            SeekFrom::Current(offset) => self.go_from(self.pos, offset),
+            Cause::Custom(custom) => {
+                let error = Verbatim(text_of(custom.texts().1));
+                f.debug_struct("Custom").field("kind", &custom.kind).field("error", &error).finish()
+            }
         }
     }
+}
 
-    fn rewind(&mut self) -> Result<()> {
-        self.pos = 0;
-        Ok(())
-    }
+fn text_of(bytes: &[u8]) -> &str {
+    str::from_utf8(bytes).unwrap_or("")
+}
 
-    fn stream_position(&mut self) -> Result<u64> {
-        Ok(self.pos)
-    }
+#[derive(Clone, Copy)]
+struct Verbatim<'a>(&'a str);
 
-    fn seek_relative(&mut self, offset: i64) -> Result<()> {
-        self.seek(SeekFrom::Current(offset))?;
-        Ok(())
+impl Debug for Verbatim<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
     }
 }
 
-impl<T> Cursor<T> {
-    #[inline]
-    fn go_from(&mut self, base: u64, offset: i64) -> Result<u64>
-        ensures { specs.seeking.Lands (pos base +ℤ offset) self.old result self.new }
-    {
-        let distance = offset.unsigned_abs();
-        if offset < 0 && distance <= base {
-            self.pos = base - distance;
-        } else if offset >= 0 && distance <= u64::MAX - base {
-            self.pos = base + distance;
-        } else {
-            let message = message!(InvalidInput, "invalid seek to a negative or overflowing position");
-            return Err(Error::with_message(message));
+/// What Linux's number for an error means, shown as a string.
+#[derive(Clone, Copy)]
+struct SystemMessage<'a> {
+    code: i32,
+    text: Option<&'a str>,
+}
+
+impl Debug for SystemMessage<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self.text {
+            Some(text) => Debug::fmt(&text, f),
+            None => write!(f, "\"{UNKNOWN_ERROR} {}\"", self.code),
         }
-        Ok(self.pos)
-    }
-}
-
-impl Write for Cursor<&mut [u8]> {
-    ghost write_gives = {
-        λ before bytes result after.
-          (result ≡ Ok (min (length bytes) (length before.inner.old - before.pos)))
-          × specs.memory.WritesWithin before.pos before.inner.old bytes after.pos after.inner.old
-          × (after.inner.new ≡ before.inner.new)
-    };
-
-    ghost flush_gives = { specs.memory.Stays };
-
-    ghost write_all_gives = {
-        λ before bytes result after.
-          specs.memory.Fit bytes (length before.inner.old - before.pos) result
-          × specs.memory.WritesWithin before.pos before.inner.old bytes after.pos after.inner.old
-          × (after.inner.new ≡ before.inner.new)
-    };
-
-    #[inline]
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
-        let count = write_within(self.pos, bytes, &mut *self.inner);
-        Ok(self.advance(count))
-    }
-
-    #[inline]
-    fn flush(&mut self) -> Result<()> {
-        Ok(())
-    }
-
-    #[inline]
-    fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        if_whole(self.write(bytes)?, bytes)
-    }
-
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> Result<usize> {
-        lists::write_each!(self, buffers)
-    }
-}
-
-impl<const N: usize> Write for Cursor<[u8; N]> {
-    ghost write_gives = {
-        λ before bytes result after.
-          (result ≡ Ok (min (length bytes) (length before.inner - before.pos)))
-          × specs.memory.WritesWithin before.pos before.inner bytes after.pos after.inner
-    };
-
-    ghost flush_gives = { specs.memory.Stays };
-
-    ghost write_all_gives = {
-        λ before bytes result after.
-          specs.memory.Fit bytes (length before.inner - before.pos) result
-          × specs.memory.WritesWithin before.pos before.inner bytes after.pos after.inner
-    };
-
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
-        let count = write_within(self.pos, bytes, &mut self.inner);
-        Ok(self.advance(count))
-    }
-
-    fn flush(&mut self) -> Result<()> {
-        Ok(())
-    }
-
-    fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        if_whole(self.write(bytes)?, bytes)
-    }
-
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> Result<usize> {
-        lists::write_each!(self, buffers)
-    }
-}
-
-impl Write for Cursor<&mut Vec<u8>> {
-    ghost write_gives = {
-        λ before bytes result after.
-          (result ≡ Ok (length bytes))
-          × specs.memory.WritesGrowing before.pos before.inner.old bytes after.pos after.inner.old
-          × (after.inner.new ≡ before.inner.new)
-    };
-
-    ghost flush_gives = { specs.memory.Stays };
-
-    ghost write_all_gives = {
-        λ before bytes result after.
-          (result ≡ Ok tt)
-          × specs.memory.WritesGrowing before.pos before.inner.old bytes after.pos after.inner.old
-          × (after.inner.new ≡ before.inner.new)
-    };
-
-    #[inline]
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
-        let count = write_growing(self.pos, bytes, &mut *self.inner);
-        Ok(self.advance(count))
-    }
-
-    #[inline]
-    fn flush(&mut self) -> Result<()> {
-        Ok(())
-    }
-
-    #[inline]
-    fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        if_whole(self.write(bytes)?, bytes)
-    }
-
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> Result<usize> {
-        lists::write_each!(self, buffers)
-    }
-}
-
-impl Write for Cursor<Vec<u8>> {
-    ghost write_gives = {
-        λ before bytes result after.
-          (result ≡ Ok (length bytes))
-          × specs.memory.WritesGrowing before.pos before.inner bytes after.pos after.inner
-    };
-
-    ghost flush_gives = { specs.memory.Stays };
-
-    ghost write_all_gives = {
-        λ before bytes result after.
-          (result ≡ Ok tt)
-          × specs.memory.WritesGrowing before.pos before.inner bytes after.pos after.inner
-    };
-
-    #[inline]
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
-        let count = write_growing(self.pos, bytes, &mut self.inner);
-        Ok(self.advance(count))
-    }
-
-    #[inline]
-    fn flush(&mut self) -> Result<()> {
-        Ok(())
-    }
-
-    #[inline]
-    fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        if_whole(self.write(bytes)?, bytes)
-    }
-
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> Result<usize> {
-        lists::write_each!(self, buffers)
-    }
-}
-
-#[inline]
-fn write_within(position: u64, bytes: &[u8], target: &mut [u8]) -> usize
-    ensures count { result ≡ min (length bytes.now) (length target.old - position) }
-    ensures writes { target.new ≡ specs.memory.overwrite position bytes.now target.old }
-    ensures fits { length target.old < 2 ^ 64 }
-{
-    let start = at_most(target.len(), position);
-    copy_start(bytes, target.split_at_mut(start).1)
-}
-
-/// Zeros fill any gap before the position. It is too large for a dev build to inline, so callers share one copy.
-fn write_growing(position: u64, bytes: &[u8], target: &mut Vec<u8>) -> usize
-    ensures count { result ≡ length bytes.now }
-    ensures writes {
-        target.new
-        ≡ specs.memory.overwrite position bytes.now
-            (target.old ++ specs.vec.replicate (position + length bytes.now - length target.old) 0)
-    }
-    ensures fits { position + length bytes.now < 2 ^ 64 }
-{
-    let (len, count) = (target.len(), bytes.len());
-    if position == widen(len) {
-        Vec::extend_from_bytes(target, bytes);
-    } else if position < widen(len) && count <= len - position as usize {
-        target.as_mut_slice().split_at_mut(position as usize).1.split_at_mut(count).0.copy_from_slice(bytes);
-    } else {
-        write_anywhere(position, bytes, target);
-    }
-    count
-}
-
-#[inline(never)]
-fn write_anywhere(position: u64, bytes: &[u8], target: &mut Vec<u8>)
-    ensures writes {
-        target.new
-        ≡ specs.memory.overwrite position bytes.now
-            (target.old ++ specs.vec.replicate (position + length bytes.now - length target.old) 0)
-    }
-    ensures fits { position + length bytes.now < 2 ^ 64 }
-{
-    if position > widen(!0) - widen(bytes.len()) {
-        out_of_memory();
-    }
-    let start = position as usize;
-    if target.len() < start {
-        target.reserve(start - target.len() + bytes.len());
-        Vec::extend_with_copies(target, 0, start - target.len());
-    }
-    let overwritten = if start < target.len() {
-        write_within(position, bytes, target.as_mut_slice())
-    } else {
-        0
-    };
-    if overwritten < bytes.len() {
-        Vec::extend_from_bytes(target, bytes.split_at(overwritten).1);
     }
 }

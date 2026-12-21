@@ -1,92 +1,136 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A step of the code does what an action of `Making.antt` does.
+-- What an emitter lowers, as the spec sees it.
 
-from Prim.Native.Nat use ℕ
-from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
-from Rattle.lower.specs.Internal.Erasures.Following use Follows
-from Rattle.lower.specs.Internal.Ready use world_by
-from Rattle.lower.specs.Known use Known
-from Rattle.lower.specs.Making use Made, Making, all_found, each, reach_term
-from Rattle.lower.specs.OfImpls use
-    LowersImpl, RefusesImpl, entry_of, fill, fillings, keep, keeping, method_for, read_for
-from Rattle.lower.specs.Order use visit
-from Rattle.lower.specs.Refusals use ExplainsTerms
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+use Rattle.body.specs.Coroutines as coroutines
+from Rattle.body.specs.Erasure use LangItems
+from Rattle.body.specs.Internal.Paths use is_indexed
+use Rattle.body.specs.Lowering as Lower
+from Rattle.body.specs.Lowering use Convention, plain
+use Rattle.body.specs.Meaning as body
+from Rattle.body.specs.Meaning use numbers
+from Rattle.body.specs.Storage use Stored, stored
+use Rattle.body.specs.Syntax
+use Rattle.body.specs.Types
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.types use place-Place as Place
+from Rattle.lower.specs.Internal.Erasures.Erasing use Tracks
+from Rattle.lower.specs.Known use Known, known_of
+from Rattle.lower.specs.Lang use lang_of
+from Rattle.lower.specs.Lowers use listing, numbering, typed_coroutine_with, typed_with
+from Rattle.lower.specs.Order use coroutine_uses, function_uses, reached_from
 from Rattle.lower.types use
-    context-Context as Context, context-Error as Error, context-Lowered as Lowered,
-    erasure-Erasure as Erasure
-from Rattle.mir.specs.Items use method_of
-from Rattle.mir.specs.Meaning use impl_constant_of
-from Rattle.mir.specs.Types.Items.ItemMethod use Method
-from Rattle.mir.types use item-ImplConstant as ImplConstant
-from Rattle.types.specs.Checks.Kinds use World
-from Rattle.types.specs.Items use find
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use item-Impl as Impl, item-Part as Part, table-Ty as Ty
-from RattleGenerated.Prelude use Result
-from RattleLemmas.Lists use filter_map, flat_map
-from RattleLemmas.Options use IsSomeAnd
-from RattleLemmas.Results use MatchResult
-from std.List use List, foldl, map, ◌++◌
-from std.Logic use ◌⊎◌
-from std.Option use none as None
+    emitter-Emitter as Emitter, emitter-Temporaries as Temporaries, emitter-flags-Flags as Flags,
+    emitter-frame-Frame as Frame, erasure-Erasure as Erasure
+from Rattle.types.types use table-Ty as Ty
+from RattleLemmas.Quantifiers use All, Contains
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length
+from std.Bool use cond, false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
-mod _ (known : Known) (item : Header) where
-  -- It visits `uses`.
-  pub record Runs {A : Type 0} (action : Making A) (uses : List Ty) (old new : Erasure) (result : A)
-      : Type 0 where
-    pub at : (it : Made)
-        → Follows known item it old
-        → Follows known item (action it).1 new
-          × (result ≡ (action it).0)
-          × ((action it).1.seen ≡ foldl (visit known item.generics item.table) it.seen uses)
+pub record Scene : Type 0 where
+  pub known : Known
+  pub function : Function
+  pub uses : List Ty
+  pub spare : List Types.Term
+  pub convention : Convention
 
-  pub record Fails (uses : List Ty) (old : Erasure) (error : Error) : Type 0 where
-    pub at : (it : Made)
-        → Follows known item it old
-        → ExplainsTerms known item.generics item.table
-            (foldl (visit known item.generics item.table) it.seen uses)
-            error
+mod _ (s : Scene) where
+  abbrev pub lang : LangItems
+  lang = lang_of s.known s.function.table
 
-  pub record AddsTerms (types : List Ty) (old new : Erasure) (before after : List ℕ) : Type 0 where
-    pub found : List (List ℕ)
-    pub adds : after ≡ before ++ flat_map (λ it. it) found
-    pub runs : Runs (each types (reach_term known item)) types old new found
+  unfoldable pub typed : Syntax.Function
+  typed = typed_with s.known s.function s.uses s.spare
 
-mod _ (known : Known) (global : World) (item : Header) (it : Impl) (header : Ty) (trait : Header)
-    (parts : List Part) where
-  abbrev pub written_among : List Ty
-  written_among = filter_map entry_of (fillings known global item it header trait 0 parts)
+  abbrev pub number : Ty → ℕ
+  number = numbering s.known s.function s.uses s.spare
 
-  abbrev pub FillsParts : (old new : Erasure) (terms : List ℕ) → Type 0
-  FillsParts old new terms =
-      IsSomeAnd (all_found (fillings known global item it header trait 0 parts))
-        λ found. Runs known item (each found (fill known item)) written_among old new terms
+  abbrev pub seen : List Ty
+  seen = reached_from s.known s.function.generics s.function.table s.uses
 
-  abbrev pub LacksPart : (old : Erasure) → Error → Type 0
-  LacksPart old error =
-      ((error ≡ Error.IncompleteImpl)
-        × (all_found (fillings known global item it header trait 0 parts) ≡ None))
-      ⊎ Fails known item written_among old error
+  abbrev pub tables : Stored
+  tables = stored s.function.tables
 
-abbrev pub KeepsConstants :
-    Known → World → Header → (constants : List ℕ) (old new : Erasure) → List ImplConstant → Type 0
-KeepsConstants known world item constants old new kept =
-    IsSomeAnd (all_found (map world constants)) λ found.
-      Runs known item (each (map (keeping world item) found) (keep known item))
-        (filter_map (read_for world item) constants) old new (map impl_constant_of kept)
+  abbrev pub place : Place → Syntax.Place
+  place = body.place_of number tables
 
-abbrev pub PicksMethods :
-    World → Header → Impl → (own for_default methods : List ℕ) → List Method → Type 0
-PicksMethods global item it own for_default methods picked =
-    IsSomeAnd (all_found (map global methods))
-      λ found. map method_of picked ≡ map (method_for item it own for_default) found
+abbrev pub temporaries_from : ℕ → Temporaries
+temporaries_from cursor = record {
+  cursor = cursor;
+  table = cursor + 1;
+  count = cursor + 2;
+  tag = cursor + 3;
+  unit = cursor + 4;
+  raw = cursor + 5;
+  element = cursor + 6;
+  other_element = cursor + 7;
+}
 
-abbrev pub GivesImpl :
-    Context → Header → Impl → (old new : Lowered) → Result (Unit {0}) Error → Type 0
-GivesImpl cx item it old new result =
-    let global = find cx.items.now in
-    MatchResult result (λ _. LowersImpl (known_by cx) global (world_by cx) item it old new)
-      (RefusesImpl (known_by cx) global (world_by cx) item it)
+abbrev pub linked : (fuel : ℕ) (next : List (Option ℕ)) → Option ℕ → List ℕ
+linked zero _ _ = []
+linked (suc _) _ None = []
+linked (suc fuel) next (Some flag) = flag ∷ linked fuel next (get_or next flag None)
+
+abbrev pub flags_rooted_at : Stored → (variable flag : ℕ) → List Place → List ℕ
+flags_rooted_at _ _ _ [] = []
+flags_rooted_at it variable flag (first ∷ rest) =
+    let is_there : _ = elim (get_elem? it.places first.field-0) [
+      | Some entry ↦ eqb entry.root.field-0 variable
+      | None ↦ false
+    ] in
+    cond is_there [ flag ] [] ++ flags_rooted_at it variable (flag + 1) rest
+
+-- The fuel is one more than the longest list, so each list ends.
+abbrev pub LinksFlags : Stored → Flags → Type 0
+LinksFlags it flags =
+    (variable : ℕ)
+    → linked (suc (length it.flagged)) flags.next (get_or flags.first variable None)
+      ≡ flags_rooted_at it variable 0 it.flagged
+
+abbrev pub FlagsNoElement : (number : Ty → ℕ) → Stored → Type 0
+FlagsNoElement number it = All (λ at. is_indexed (body.place_of number it at) ≡ false) it.flagged
+
+-- With no frame, what needs one aborts.
+abbrev pub HasFrame : Scene → Option Frame → Type 0
+HasFrame s None =
+    (s.convention.on_return ≡ plain.on_return) × (s.convention.on_note ≡ plain.on_note)
+HasFrame s (Some frame) =
+    let c = frame.coroutine.now in
+    let typed_c = typed_coroutine_with s.known c s.spare in
+    (c.function ≡ s.function)
+    × (s.uses ≡ coroutine_uses s.known c)
+    × (s.convention ≡ coroutines.convention (lang s) typed_c)
+    × (numbers frame.fields ≡ coroutines.unshared (lang s) typed_c)
+
+abbrev pub IsErasureOf : Scene → Function → Erasure → Type 0
+IsErasureOf s f it =
+    (f ≡ s.function)
+    × Tracks s.known s.function.generics s.function.table
+        (listing s.known s.function s.uses s.spare) (seen s) it
+
+abbrev pub Covers : Scene → Type 0
+Covers s = All (Contains (seen s)) (function_uses s.function)
+
+pub record Fits (s : Scene) (it : Emitter) : Type 0 where
+  pub known : known_of it.items.now it.local_items.all.now ≡ s.known
+  pub erasure : IsErasureOf s it.function.function.now it.erasure.now
+  pub covers : Covers s
+  pub first_variable : it.first_variable ≡ s.convention.first_variable
+  pub temporaries :
+      it.temporaries ≡ temporaries_from (Lower.cursor_local (lang s) (typed s) s.convention)
+  pub frame : HasFrame s it.frame
+  pub flags : LinksFlags (tables s) it.work.flags
+  pub flags_no_element : FlagsNoElement (number s) (tables s)
+
+pub record Starts (s : Scene) (its : Known) (f : Function) (erased : Erasure) (first : ℕ)
+    : Type 0 where
+  pub known : its ≡ s.known
+  pub erasure : IsErasureOf s f erased
+  pub covers : Covers s
+  pub first_variable : first ≡ s.convention.first_variable
+  pub has_no_frame : HasFrame s None

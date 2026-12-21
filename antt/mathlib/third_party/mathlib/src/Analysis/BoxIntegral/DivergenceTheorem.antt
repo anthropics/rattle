@@ -3,656 +3,1043 @@
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Divergence integral for Henstock-Kurzweil integral
+-- # McShane integrability vs Bochner integrability
 --
--- In this file we prove the Divergence Theorem for a Henstock-Kurzweil style integral. The theorem
--- says the following. Let f : ℝⁿ → Eⁿ be a function differentiable on a closed rectangular box `I`
--- with derivative f' x, a continuous ℝ-linear map ℝⁿ → Eⁿ, at `x ∈ I`. Then the divergence
--- `λ x. ∑ λ k. f' x eₖ k`, where `eₖ ≡ Pi.single k 𝟙` is the `k`-th basis vector, is integrable on
--- `I`, and its integral is equal to the sum of integrals of `f` over the faces of `I` taken with
--- appropriate signs.
+-- In this file we prove that any Bochner integrable function is McShane integrable (hence, it is
+-- Henstock and `GP` integrable) with the same integral. The proof is based on
+-- [Russel A. Gordon, *The integrals of Lebesgue, Denjoy, Perron, and Henstock*][Gordon55].
 --
--- To make the proof work, we had to ban tagged partitions with “long and thin” boxes. More
--- precisely, we use the following generalization of one-dimensional Henstock-Kurzweil integral to
--- functions defined on a box in ℝⁿ (it corresponds to the value `IntegrationParams.gp ≡ ⊥ₒ` of
--- `IntegrationParams` in the definition of `HasIntegral`).
---
--- We say that f : ℝⁿ → E has integral `y : E` over a box I ⊆ ℝⁿ if for an arbitrarily small
--- positive `ε` and an arbitrarily large `c`, there exists a function r : ℝⁿ → (0, ∞) such that for
--- any tagged partition `π` of `I` such that
---
--- * `π` is a Henstock partition, i.e., each tag belongs to its box;
--- * `π` is subordinate to `r`;
--- * for every box of `π`, the maximum of the ratios of its sides is less than or equal to `c`,
---
--- the integral sum of `f` over `π` is `ε`-close to `y`. In case of dimension one, the last
--- condition trivially holds for any `c ≥ 𝟙`, so this definition is equivalent to the standard
--- definition of Henstock-Kurzweil integral.
+-- We deduce that the same is true for the Riemann integral for continuous functions.
 --
 -- ## Tags
 --
--- Henstock-Kurzweil integral, integral, Stokes theorem, divergence theorem
+-- integral, McShane integral, Bochner integral
 
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.Field.Basic use add_halves
-use mathlib.Algebra.Ring.CharZero.CharZero
-use mathlib.Analysis.Asymptotics.Defs.IsLittleO
-from mathlib.Analysis.BoxIntegral.Basic use HasIntegral, norm-integral-le_of_le-const
+from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
+from mathlib.Algebra.Order.Group.Abs use abs-sub-le_iff
+from mathlib.Algebra.Order.Sub.Defs use tsub-le-tsub
+use mathlib.Algebra.Ring.Defs.NonAssocSemiring
+use mathlib.Algebra.Ring.Defs.Semiring
+use mathlib.Analysis.BoxIntegral as Up
+from mathlib.Analysis.BoxIntegral.Basic use
+    HasIntegral, HasIntegralᵖ, integral_sum, integral_sum_fiberwise
 use mathlib.Analysis.BoxIntegral.Basic.BoxIntegral
-from mathlib.Analysis.BoxIntegral.Box.Basic use Box, Box-coded, Box-has_le, Box-partial_order
-from mathlib.Analysis.BoxIntegral.Partition.Additive use BoxAdditiveMap, BoxAdditiveMap-fun_like-coe
-from mathlib.Analysis.BoxIntegral.Partition.Basic use
-    Prepartition-coded, Prepartition-has_membership, Prepartition-semilattice_inf
+from mathlib.Analysis.BoxIntegral.Box.Basic use Box, Box-coded, Box-has_le, Box-has_membership
+from mathlib.Analysis.BoxIntegral.Partition.Additive use BoxAdditiveMap-fun_like-coe
+use mathlib.Analysis.BoxIntegral.Partition.Additive.BoxAdditiveMap
 from mathlib.Analysis.BoxIntegral.Partition.Filter use
-    IntegrationParams-bounded_order, IntegrationParams-coded, IntegrationParams-partial_order
+    IntegrationParams, IntegrationParams-bounded_order, IntegrationParams-coded,
+    IntegrationParams-partial_order
 use mathlib.Analysis.BoxIntegral.Partition.Filter.IntegrationParams
-from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivWithinAt
-from mathlib.Analysis.Normed.Group.Constructions use Pi-seminormed_add_comm_group
+from mathlib.Analysis.BoxIntegral.Partition.Tagged use
+    TaggedPrepartition, TaggedPrepartition-has_membership
+use mathlib.Analysis.BoxIntegral.Partition.Tagged.TaggedPrepartition
+use mathlib.Analysis.Normed.Group.Real.Real
 from mathlib.Analysis.Normed.MulAction use norm-smul
-from mathlib.Analysis.Normed.Ring.Lemmas use Pi-normed_ring
-from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-use mathlib.Basic.EnnReal.Basic.EnnReal
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Bool.Bool
-use mathlib.Data.Fintype.Card.Fintype
-use mathlib.Data.Set.Operations.MapsTo
+use mathlib.Basic.Logic.Basic.Fact
 from mathlib.Instances.Parts.Measure use
-    add_groups, basics, class_codes, complete_lattices, fins, function_orders, groups_with_zero,
-    measures, modules, naturals, normed_products, normed_spaces, ordered_rings, real_numbers, sets,
-    with_ends
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.MeasureTheory.Constructions.Pi use Measure-is_locally_finite_measure_forall_volume
-use mathlib.Order.OrderDual.OrderDual
+    basics, class_codes, complete_lattices, extended_real_line, fields, finiteness, measures,
+    modules, naturals, normed_groups, ordered_rings, real_numbers, sets
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral.HasFiniteIntegral
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, integrable_congr
+use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
+from mathlib.MeasureTheory.Function.SimpleFunc use SimpleFunc, SimpleFunc-fun_like-coe
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral, integral-coe-le_of_lintegral-coe-le, integral-sub, integral_congr_ae,
+    norm-integral-le_of_norm-le, ∫∈∂
+from mathlib.MeasureTheory.Integral.Bochner.Set use integral-bi_union-Finset
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral
+from mathlib.MeasureTheory.Measure.Basic use le-measure-sdiff, measure-eq-measure_of_null_sdiff
+from mathlib.MeasureTheory.Measure.Real use measure_real-restrict_apply, measure_real_nonneg
+from mathlib.MeasureTheory.Measure.Regular use
+    Measure-Regular-of_sigma_compact_space_of_is_locally_finite_measure,
+    Measure-Regular-to_is_finite_measure_on_compacts,
+    Measure-WeaklyRegular-of_pseudo_metrizable_space_second_countable_of_locally_finite,
+    Measure-WeaklyRegular-to_outer_regular
+from mathlib.MeasureTheory.Measure.Restrict use self_mem-ae-restrict
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+    IsLocallyFiniteMeasure, Restrict-is_finite_measure, is_locally_finite_measure_restrict,
+    measure-lt-top
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsCompact
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono, measure_mono_null
+use mathlib.Order.Basic.Gt
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Order.Filter.Tendsto.Tendsto
+use mathlib.Order.Hom.Basic.OrderIso
+from mathlib.Order.Interval.Set.Basic use Set-nonempty_ioi_subtype
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddSemigroup-to_add, AddZero-to_zero, CommMagma-to_mul,
-    CommRing-to_comm_monoid, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemigroup-to_comm_magma, CommSemiring-to_semiring, Distrib-right_distrib_class,
-    Distrib-to_add, Distrib-to_mul, DivisionSemiring-to_group_with_zero,
-    DivisionSemiring-to_semiring, Field-to_semifield, Function-has_smul,
-    GroupWithZero-to_div_inv_monoid, Monoid-to_semigroup, MulZeroClass-to_mul, NegZeroClass-to_zero,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-add_comm_group, Pi-add_comm_monoid, Pi-has_pow, Pi-has_sub, Ring-to_add_group_with_one,
-    Ring-to_semiring, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs_nonneg,
-    add-le-add, add-mul, distrib_of_semiring, exists_pos-mul-lt, half-pos, le-abs_self,
-    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one, mul-pos, mul-smul, mul_assoc,
-    mul_right_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-half-pos,
-    one-mul, pow-le_of_le-one, smul-eq-mul, sub_nonneg, two-mul, #◌, ∏◌, ∑◌, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddZero-to_zero, CommMagma-to_mul,
+    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring, NegZeroClass-to_zero,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, Pi-add_comm_group, Pi-has_sub, Pi-has_zero,
+    SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, abs_of_nonneg, add-le-add-three, add-mul, add-sub_cancel, add-zero,
+    mul-le-mul', mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul_comm,
+    nonpos_iff_eq-zero, one-mul, smul-sub, sub-eq-zero, sub-smul, sub-zero, ℕ↑, ∑∈, ∣◌∣
 from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NnReal-partial_order,
+    EnnReal-add_comm_monoid, EnnReal-can_lift, EnnReal-comm_semiring, EnnReal-div_inv_monoid,
+    InnerProductSpace-to_normed_space, NnReal,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAddCommGroup-to_norm, NormedField-to_field, NormedRing-to_norm, NormedSpace,
-    Real-add_comm_group, Real-densely_normed_field, Real-div_inv_monoid, Real-field,
-    Real-has_nat_cast, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
-    SeminormedRing-to_pseudo_metric_space, dist-eq-norm, norm-sub-le, norm-sub-le_of_le,
-    norm_nonneg, ℝ, ℝ≥0, ‖◌‖, ↑ℝ◌
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
+    NormedCommRing-to_seminormed_comm_ring, NormedSpace, NormedSpace-to_module,
+    NormedSpace-to_norm_smul_class, Real-add_comm_group, Real-has_nat_cast,
+    Real-normed_add_comm_group, Real-normed_field, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, coe-nnnorm, dist-eq-norm, dist-eq-norm',
+    dist-sum-sum-le_of_le, enorm-eq-nnnorm, norm-le-zero_iff, norm-sum-le_of_le, norm_nonneg, ℝ,
+    ℝ≥0, ℝ≥0∞, ∞, 𝟘ℝ, ‖◌‖, ‖◌‖ₑ, ↑ℝ≥0∞◌, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, ap₂, by_em, false, in_eq, le_of_le_of_eq, min, obtain, refl, subst, sym, true,
-    ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌>◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∩◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝₁, ⟦◌⟧
+    Coded, El, ap, ap₂, by_em, enc, false, fun_ext, in_all, in_and, in_eq, in_exists, in_left,
+    in_refl, in_right, le_of_le_of_eq, obtain, or_elim, or_inr, out_eq, out_ex, out_or, refl, subst,
+    suc, sym, zero, Ω, ℕ, ∀ᵖ, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌→ᵖ◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order, Finite-of_fintype,
-    OrderBot-to_bot, OrderDual, OrderDual-coded, Prod-decidable_eq, Set, le-top, le_of_lt, le_refl,
-    le_trans, lt-min, min-le_left, min-le_right, set_of, ⊥ₒ, ↑⊤◌, ◌∘◌, ◌⊆◌
-from mathlib.Prelude.Measure use measure_real_def, volume
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order, Finset, Fintype,
+    LinearOrder-to_partial_order, OrderBot-to_bot, Set, Subtype-preorder, bot-le, classical_pred,
+    le_of_eq, le_of_lt, le_refl, le_rfl, le_trans, lt_of_le_of_lt, ne_of_gt, ne_of_lt, set_of, ⊥ₒ,
+    ⋃∈, ◌ᶜ, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ◌⊇◌, ｛◌｝ˢ
+from mathlib.Prelude.Measure use
+    MeasurableSet, Measure, Pi-opens_measurable_space, ae_iff, borel, mem-ae_iff,
+    second_countable_topology_either_of_left, ∀ᵐ, ◌=ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
-    ContinuousLinearMap-fun_like-coe, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ,
-    Eventuallyᵖ, Pi-continuous_add', TopologicalSpace-SecondCountableTopology-to_separable_space,
-    closed_ball, closed_ici_topology, dist, dist_triangle_right,
-    separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌∘L◌
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.SolverAdapter.Vectors use vectors
-use mathlib.Tactic.Positivity.Core.Positivity
+    CompleteSpace, ContinuousAt, ContinuousAtᵖ, ContinuousLinearMap-add_comm_monoid,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe, ContinuousOn,
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ, IsClosed, IsOpen, Pi-t2_space,
+    Pi-topological_space, PseudoEMetricSpace-to_uniform_space, SeparableSpace,
+    Subtype-topological_space, TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-pseudo_metrizable_space_pi, TopologicalSpace-second_countable_topology_forall,
+    closed_ball, closure, dist, dist-nndist, dist-triangle4, edist, edist-nndist, ge-mem-nhds,
+    subset-closure, ∀ᶠ, 𝓝◌
+use mathlib.Tactic.Lift.CanLift
 from mathlib.Topology.Algebra.Group.Basic use
     SeparableWeaklyLocallyCompactAddGroup-sigma_compact_space
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-use mathlib.Topology.MetricSpace.Bounded.IsCompact
-from mathlib.Topology.MetricSpace.Pseudo.Pi use dist-le-pi-dist, pseudo_metric_space_pi
-from mathlib.Topology.NhdsWithin use nhds_within-HasBasis
-from mathlib.Topology.Order.DenselyOrdered use nhds_gt_ne_bot
+from mathlib.Topology.Algebra.InfiniteSum.Order use sum-le-HasSum
+from mathlib.Topology.Compactness.SigmaCompact use Pi-sigma_compact_space
+use mathlib.Topology.Defs.Basic.IsClosed
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+use mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace
+from mathlib.Topology.MetricSpace.Pseudo.Pi use pseudo_metric_space_pi
+use std.Logic.Iff
 mod Box where
   pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use
-      ContinuousOn-face-Icc, Icc·, IsCompact-Icc, MapsTo-insert_nth-face-Icc, coe-eq-pi,
-      diam-Icc-le_of_distortion-le, distortion, le_iff_Icc, lower-le-upper, lower-mem-Icc, to_set,
-      upper-mem-Icc
-  pub from mathlib.Analysis.BoxIntegral.Partition.Measure.Box use volume-face-mul, volume_apply
-  unfoldable pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use face
-mod BoxAdditiveMap where
-  pub from mathlib.Analysis.BoxIntegral.Partition.Additive.BoxAdditiveMap use to_smul_apply
-  pub from mathlib.Analysis.BoxIntegral.Partition.Measure.BoxAdditiveMap use volume_apply
-  unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Additive.BoxAdditiveMap use
-      of_map_split_add, restrict, upper_sub_lower
-  unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Measure.BoxAdditiveMap use volume
-mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      map-smul, map-sub
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      proj
-mod ContinuousOn where
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use mono
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+      Icc·, IsCompact-Icc, coe-subset-Icc, coe-subset-coe, le_def, mem-coe
+  pub from mathlib.Analysis.BoxIntegral.Partition.Measure.Box use
+      MeasurableSet-Icc, MeasurableSet-coe, measure-Icc-lt-top, measure-coe-lt-top
+  unfoldable pub from mathlib.Analysis.BoxIntegral.Box.Basic.Box use to_set
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use axiom_of_choice
+  pub from mathlib.Core.Classical.Classical use choose, choose_spec
+pub mod ContinuousOn where
+  pub from mathlib.MeasureTheory.Function.LocallyIntegrable.ContinuousOn use IntegrableOn-IsCompact
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousOn use aestrongly_measurable
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use of_forall_ContinuousAt
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      coe-le-coe, coe-nat_cast, coe-ne-top, coe-pos, coe-to_real, nat_cast-ne-top, to_real,
+      to_real-le-coe_of_le-coe
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use div-pos_iff, div-zero, mul-div-le
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use le-to_real-sub
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-mul, to_real_mono
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use and, exists, iff_exists_mem, mono, of_forall
 
 mod Filter where
   pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-iff, mem_iff
-
-mod Fin where
-  pub from mathlib.Algebra.Group.Fin.Tuple.Fin use insert_nth-sub_same
-  pub from mathlib.Data.Fin.SuccPred.Fin use succ_above
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use insert_nth
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
 
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-const
-  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use
-      prod-le-one₀, prod-le-prod₀
-  pub from mathlib.Algebra.Order.BigOperators.Ring.Finset.Finset use abs-prod
-  pub from mathlib.Data.Fintype.Card.Finset use card-univ
-
-mod HasFDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt use continuous_within_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.HasFDerivWithinAt use is_little_o
-  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivWithinAt use pi'
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Indicator.Finset use
+      sum-indicator-eq-sum-filter
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
+  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
+  pub from mathlib.Data.Finset.Filter.Finset use mem-filter, filter
 
 pub mod HasIntegral where
   pub from mathlib.Analysis.BoxIntegral.Basic.HasIntegral use
-      of_le-henstock_of_forall_IsLittleO, sum
+      add, iff, integrable, integral-eq, mono, of_mul, unique
+
+pub mod IntegrableOn where
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn use mono_Set, sub
+
+mod IsOpen where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableSet use of_ContinuousAt
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use inter, univ
+  pub from mathlib.MeasureTheory.Measure.Regular.MeasurableSet use
+      exists_IsClosed-sdiff-lt, exists_IsOpen-sdiff-lt
 
 mod Measure where
   pub from mathlib.Analysis.BoxIntegral.Partition.Measure.Measure use to_box_additive_apply
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_iff
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
+      restrict, restrict-restrict, restrict_apply, restrict_mono
   unfoldable pub from mathlib.Analysis.BoxIntegral.Partition.Measure.Measure use to_box_additive
   unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
 
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Bounded.Metric use diam, dist-le-diam_of_mem
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      closed_ball-subset-closed_ball, mem-closed_ball, nhds-basis-closed_ball
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Algebra.Order.Floor.Defs.Nat use ceil
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use ceil-eq-zero, le-ceil
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
 
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
+mod NnReal where
+  pub from mathlib.Analysis.SpecificLimits.Basic.NnReal use exists_pos-sum_of_Countable
+  pub from mathlib.Basic.NnReal.Defs.NnReal use
+      coe-lt-coe, coe-nat_cast, coe-pos, coe_mono, coe_nonneg, semiring
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.NnReal use HasSum-coe
 
-mod Pi where
-  pub from mathlib.Algebra.GroupWithZero.Action.Pi.Pi use single-smul'
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single, single₁
+mod Prepartition where
+  pub from mathlib.Analysis.BoxIntegral.Partition.Basic.Prepartition use
+      filter, filter-boxes, i_union, i_union_def', le_of_mem, le_of_mem', mem-boxes, mem-filter,
+      mem-i_union, pairwise_disjoint, sum_fiberwise
+  pub from mathlib.Analysis.BoxIntegral.Partition.Measure.Prepartition use measure-i_union-to_real
 
-mod Real where
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.Real use volume-pi-Ioc-to_real
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
+  pub mod IsPartition where
+    pub from mathlib.Analysis.BoxIntegral.Partition.Basic.Prepartition.IsPartition use «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter, mem-inter_iff, mem_of_subset_of_mem
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff_of_mem
-  pub from mathlib.Order.Interval.Set.Basic.Set use left_mem-Icc, right_mem-Icc
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+  pub from mathlib.Algebra.Module.Basic.Set use indicator-const-smul_apply
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, piecewise-eq-indicator
+  pub from mathlib.Data.Set.Basic.Set use
+      inter-subset_left, inter-subset_right, mem-inter, mem-inter_iff, mem_of_mem-inter_left,
+      mem_of_mem-inter_right, subset_def, univ-inter
+  pub from mathlib.Data.Set.Insert.Set use
+      mem-insert_iff, mem-singleton, mem-singleton_iff, union-singleton
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-compl_iff, mem-preimage, mem-range, mem-sdiff, mem-sdiff_of_mem, range, sdiff-eq
+  pub from mathlib.MeasureTheory.Measure.Regular.Set use exists_IsOpen-lt_of_lt
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl, sdiff_self_inter
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioi
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
 
--- Auxiliary lemma for the divergence theorem.
-pub norm-volume-sub-integral-face-upper-sub-lower-smul-le {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-    ⦃cplE : CompleteSpace E⦄ {n : ℕ} (I : Box (Fin (n + 1))) {i : Fin (n + 1)}
-    {f : (Fin (n + 1) → ℝ) → E} {f' : (Fin (n + 1) → ℝ) →L⟨ ℝ ⟩ E}
-    (hfc : ContinuousOn f (Box.Icc· I)) {x : Fin (n + 1) → ℝ} (hxI : x ∈ Box.Icc· I) {a : E} {ε : ℝ}
-    (h0 : 𝟘 < ε)
-    (hε : (y : Fin (n + 1) → ℝ) → y ∈ Box.Icc· I → ‖ f y - a - ⟦ f' ⟧ (y - x) ‖ ≤ ε * ‖ y - x ‖)
-    {c : ℝ≥0} (hc : Box.distortion I ≤ c)
-    → ‖ ∏ (λ (j : Fin (n + 1)). I.upper j - I.lower j) • ⟦ f' ⟧ (Pi.single₁ i 𝟙)
-        - (BoxIntegral.integral
-              (Box.face I i)
-              ⊥ₒ
-              (f ∘ Fin.insert_nth i (I.upper i))
-              BoxAdditiveMap.volume
-            - BoxIntegral.integral
-                (Box.face I i)
-                ⊥ₒ
-                (f ∘ Fin.insert_nth i (I.lower i))
-                BoxAdditiveMap.volume) ‖
-      ≤ # 2 * ε * ↑ℝ c * ∏ λ (j : Fin (n + 1)). I.upper j - I.lower j
-unfolding BoxAdditiveMap.volume
-norm-volume-sub-integral-face-upper-sub-lower-smul-le {E} {n} I {i} {f} {f'} hfc {x} hxI {a} {ε} h0
-      hε {c} hc =
-    let st : # 2 * ε * ↑ℝ c * ∏ (λ (j : Fin (n + 1)). I.upper j - I.lower j)
-        ≡ Measure.real volume (Box.to_set (Box.face I i))
-          * (# 2 * ε * ↑ℝ c * (I.upper i - I.lower i)) =
-      ap (λ t. # 2 * ε * ↑ℝ c * t) (sym (Box.volume-face-mul i I))
-      ∙ rr _ _
-      ∙ ap (λ t. t * (# 2 * ε * ↑ℝ c * (I.upper i - I.lower i)))
-          (sym (
-            sym (Measure.to_box_additive_apply volume (Box.face I i))
-            ∙ Box.volume_apply (Box.face I i))) in
-    let eq_l : BoxIntegral.integral (Box.face I i) ⊥ₒ
-          ((λ _. ⟦ f' ⟧ (Pi.single {M = λ _. ℝ} i (I.upper i - I.lower i)))
-            - ((f ∘ Fin.insert_nth {α = λ _. ℝ} i (I.upper i))
-                - (f ∘ Fin.insert_nth {α = λ _. ℝ} i (I.lower i))))
-          BoxAdditiveMap.volume
-        ≡ ∏ (λ (j : Fin (n + 1)). I.upper j - I.lower j) • ⟦ f' ⟧ (Pi.single {M = λ _. ℝ} i 𝟙)
-          - (BoxIntegral.integral (Box.face I i) ⊥ₒ (f ∘ Fin.insert_nth {α = λ _. ℝ} i (I.upper i))
-                BoxAdditiveMap.volume
-              - BoxIntegral.integral (Box.face I i) ⊥ₒ
-                  (f ∘ Fin.insert_nth {α = λ _. ℝ} i (I.lower i)) BoxAdditiveMap.volume) =
-      BoxIntegral.integral-sub (BoxIntegral.Integrable.const _)
-        (BoxIntegral.Integrable.sub (H _ mu) (H _ ml))
-      ∙ ap₂ ◌-◌ const_eq (BoxIntegral.integral-sub (H _ mu) (H _ ml)) in
-    le_trans (le_of_le_of_eq (le_refl _) (ap (λ v. ‖ v ‖) (sym eq_l)))
-      (le_of_le_of_eq (norm-integral-le_of_le-const {E = E} bound _ ⦃lfmμ = _⦄) (sym st))
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use trans
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+pub mod SimpleFunc where
+  pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use induction
+  pub from mathlib.MeasureTheory.Function.SimpleFuncDense.SimpleFunc use
+      Tendsto-approx_on, approx_on, edist-approx_on_mono
+  pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.SimpleFunc use
+      Integrable-approx_on-range, Integrable-iff, Tendsto-approx_on-range-L1-enorm,
+      Tendsto-approx_on-range-Lp-e_lp_norm-zero-mem
+  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.SimpleFunc use integral-eq-integral
+  pub from mathlib.MeasureTheory.Integral.Bochner.L1.SimpleFunc use
+      integral, integral-add, integral-const, integral-piecewise-zero
+  unfoldable pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use
+      bind, const, map, piecewise, seq
+
+-- The indicator function of a measurable set is McShane integrable with respect to any
+-- locally-finite measure.
+pub has_integral_indicator_const {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃ftι : Fintype ι⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (l : IntegrationParams)
+    (hl : l.b_riemann ≡ false) {s : Set (ι → ℝ)} (hs : MeasurableSet s) (I : Box ι) (y : E)
+    (μ : Measure (ι → ℝ)) ⦃lfmμ : IsLocallyFiniteMeasure μ⦄
+    → HasIntegral I l
+        (Set.indicator s λ _. y)
+        (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+        (Measure.real μ (s ∩ Box.to_set I) • y)
+has_integral_indicator_const {ι} l hl {s} hs I y μ = HasIntegral.of_mul ‖ y ‖ λ ε ε0.
+    obtain (CanLift.prf {cond = λ r. 𝟘 ≤ᵖ r} ε (le_of_lt ε0)) λ ε' e.
+      let e1 : 𝟘 < ↑ℝ ε' = subst (λ v. 𝟘 < v) (sym e) ε0 in
+      let e0 : ↑ℝ≥0∞ ε' ≢ 𝟘 = ne_of_gt (EnnReal.coe-pos.1 (NnReal.coe-pos.0 e1)) in
+      let M = MeasurableSet.inter hs (Box.MeasurableSet-Icc I) in
+      let A = fin Set.inter-subset_right (Box.measure-Icc-lt-top I μ) in
+      obtain (MeasurableSet.exists_IsClosed-sdiff-lt M A e0) λ F hF.
+        obtain (MeasurableSet.exists_IsOpen-sdiff-lt M A e0) λ U hU.
+          let H = hex hF.0 hU.0 hF.1.0 hU.1.0 in
+          ∣ (λ _ x. Classical.choose (in_exists (H x)),
+            (λ _. IntegrationParams.RCond.of_b_riemann-eq-false l hl,
+            λ c π hπ hπp.
+              let h =
+                ic (λ x. Classical.choose_spec (in_exists (H x))) π
+                  (IntegrationParams.MemBaseSet.is_subordinate hπ) hπp in
+              rw (← e, sq π)
+                (f2 (
+                  abs-sub-le_iff.1
+                    unfold Measure.real in
+                      (le_trans
+                          (EnnReal.le-to_real-sub
+                            (fin Set.inter-subset_right (Box.measure-coe-lt-top I μ)))
+                          (EnnReal.to_real-le-coe_of_le-coe (
+                            le_trans
+                              (le_trans (tsub-le-tsub (measure_mono h.0) le_rfl) le-measure-sdiff)
+                              (le_trans (measure_mono d1) (le_of_lt hU.1.1.1)))),
+                        le_trans
+                          (EnnReal.le-to_real-sub
+                            (fin (Set.Subset.trans h.0 Set.inter-subset_left) hU.1.1.0))
+                          (EnnReal.to_real-le-coe_of_le-coe (
+                            le_trans le-measure-sdiff
+                              (le_trans (measure_mono h.1) (le_of_lt hF.1.1))))))))) ∣₁
   where
-    rr : (p q : ℝ) → # 2 * ε * ↑ℝ c * (p * q) ≡ p * (# 2 * ε * ↑ℝ c * q)
-    rr p q = by_ring (reify terms) tt
+    S : {A B : Set (ι → ℝ)} → A ⊆ B → (x : ι → ℝ) → x ∈ A → x ∈ B
+    S h = unfold ◌≤ᵖ◌ in Set.Subset.unfold h
 
-    p2 : 𝟘 ≤ # 2 * ε
-    p2 = le_of_lt (mul-pos (Positivity.pos_of_IsNat {n = 2} (NormNum.IsNat.of_nat ℝ refl) refl) h0)
+    Q : {A B : Set (ι → ℝ)} → ((x : ι → ℝ) → x ∈ A → x ∈ B) → A ⊆ B
+    Q h = unfold ◌≤ᵖ◌ in Set.Subset.fold h
 
-    ml : I.lower i ∈ Set.Icc (I.lower i) (I.upper i)
-    ml = Set.left_mem-Icc.1 (le_of_lt (I.lower_lt_upper' i))
+    f2 : {a b δ : ℝ} → ∣ a - b ∣ ≤ δ → dist (a • y) (b • y) ≤ ‖ y ‖ * δ
+    f2 {a} {b} {δ} h =
+        rw (dist-eq-norm (a • y) (b • y), ← sub-smul a b y, norm-smul (a - b) y,
+            Real.norm-eq-abs (a - b), mul_comm ‖ y ‖ δ)
+          (mul-le-mul_of_nonneg_right h (norm_nonneg y))
 
-    mu : I.upper i ∈ Set.Icc (I.lower i) (I.upper i)
-    mu = Set.right_mem-Icc.1 (le_of_lt (I.lower_lt_upper' i))
+    fin : {K L : Set (ι → ℝ)} → K ⊆ L → ⟦ μ ⟧ L < ∞ → ⟦ μ ⟧ K ≢ ∞
+    fin h l = ne_of_lt (lt_of_le_of_lt (measure_mono h) l)
 
-    H : (u' : ℝ)
-        → u' ∈ Set.Icc (I.lower i) (I.upper i)
-        → BoxIntegral.Integrable
-            (Box.face I i)
-            ⊥ₒ
-            (f ∘ Fin.insert_nth {α = λ _. ℝ} i u')
-            BoxAdditiveMap.volume
-    H u' hu =
-        BoxIntegral.Integrable.of_ContinuousOn ⊥ₒ (Box.ContinuousOn-face-Icc hfc hu) _ ⦃lfmμ = _⦄
+    hex : {F U : Set (ι → ℝ)}
+        → F ⊆ s ∩ Box.Icc· I
+        → U ⊇ s ∩ Box.Icc· I
+        → IsClosed F
+        → IsOpen U
+        → (x : ι → ℝ)
+        → ∃ λ (ρ : ↥ Set.Ioi 𝟘ℝ). El (
+            (x ∈ᵖ s ∩ Box.Icc· I →ᵖ closed_ball x ρ.0 ⊆ᵖ U)
+            ∧ᵖ (x ∈ᵖ s ∩ Box.Icc· I ∨ᵖ closed_ball x ρ.0 ⊆ᵖ F ᶜ))
+    hex hFs hsU hFc hUo x =
+        by_em (x ∈ s ∩ Box.Icc· I)
+          (λ h.
+            ∥∥₁_map
+              ((Filter.HasBasis.mem_iff Metric.nhds-basis-closed_ball).0
+                (IsOpen.mem-nhds hUo (S hsU x h)))
+              λ (ρ, (h0, hρ)). ((ρ, Set.mem-Ioi.1 h0), in_and (in_all λ _. hρ) (in_left h)))
+          λ n.
+            ∥∥₁_map
+              ((Filter.HasBasis.mem_iff Metric.nhds-basis-closed_ball).0 (
+                IsOpen.mem-nhds (IsClosed.IsOpen-compl ⦃i = hFc⦄)
+                  (Set.mem-compl λ hF. n (S hFs x hF))))
+              λ (ρ, (h0, hρ)).
+                ((ρ, Set.mem-Ioi.1 h0), in_and (in_all λ h. absurd (n h)) (in_right hρ))
 
-    s :
-        Pi.single {M = λ _. ℝ} i (I.upper i - I.lower i)
-        ≡ (I.upper i - I.lower i) • Pi.single {M = λ _. ℝ} i 𝟙
-    s =
-        rw (← Pi.single-smul' {β = ℝ} i (I.upper i - I.lower i) 𝟙, smul-eq-mul {α = ℝ},
-            mul-one {M = ℝ})
-          refl
+    sq : (π : TaggedPrepartition I)
+        → integral_sum
+            (Set.indicator s λ _. y)
+            (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+            π
+          ≡ Measure.real μ
+              (Prepartition.i_union (Prepartition.filter π.to_prepartition λ J. π.tag J ∈ᵖ s))
+            • y
+    sq π =
+        (unfold integral_sum in
+          Finset.sum_congr refl λ J _.
+            BoxAdditiveMap.to_smul_apply _ J _
+            ∙ sym (Set.indicator-const-smul_apply {R = ℝ} s _ (λ _. y) _)
+            ∙ unfold DFunLike.coe Measure.to_box_additive in refl)
+        ∙ Finset.sum-indicator-eq-sum-filter π.boxes (λ J _. Measure.real μ (Box.to_set J) • y)
+            (λ _. s) π.tag ⦃dιt = classical_pred⦄
+        ∙ sym (Finset.sum-smul {R = ℝ})
+        ∙ ap (◌• y) (
+            sym (
+              simp Prepartition.filter-boxes at (
+                Prepartition.measure-i_union-to_real
+                  (Prepartition.filter π.to_prepartition λ J. π.tag J ∈ᵖ s) μ)))
 
-    const_eq :
-        BoxIntegral.integral
-          (Box.face I i)
-          ⊥ₒ
-          (λ _. ⟦ f' ⟧ (Pi.single {M = λ _. ℝ} i (I.upper i - I.lower i)))
-          BoxAdditiveMap.volume
-        ≡ ∏ (λ (j : Fin (n + 1)). I.upper j - I.lower j) • ⟦ f' ⟧ (Pi.single {M = λ _. ℝ} i 𝟙)
-    const_eq =
-        BoxIntegral.integral-const _
-        ∙ BoxAdditiveMap.to_smul_apply {E = E} _ _ _
-        ∙ ap₂ (λ t v. t • v) (Box.volume_apply (Box.face I i))
-            (ap (λ v. ⟦ f' ⟧ v) s ∙ ContinuousLinearMap.map-smul f' _ _)
-        ∙ sym (mul-smul {α = ℝ} {β = E} _ _ _)
-        ∙ ap (λ t. t • ⟦ f' ⟧ (Pi.single {M = λ _. ℝ} i 𝟙)) (Box.volume-face-mul i I)
+    ic : {F U : Set (ι → ℝ)} {r : (ι → ℝ) → ↥ Set.Ioi 𝟘ℝ}
+        → ((x : ι → ℝ)
+            → El (
+                (x ∈ᵖ s ∩ Box.Icc· I →ᵖ closed_ball x (r x).0 ⊆ᵖ U)
+                ∧ᵖ (x ∈ᵖ s ∩ Box.Icc· I ∨ᵖ closed_ball x (r x).0 ⊆ᵖ F ᶜ)))
+        → (π : TaggedPrepartition I) → TaggedPrepartition.IsSubordinate π r
+        → TaggedPrepartition.IsPartition π
+        → Prepartition.i_union (Prepartition.filter π.to_prepartition λ J. π.tag J ∈ᵖ s)
+            ⊆ U ∩ Box.to_set I
+          × (s ∩ Box.to_set I)
+              ∖ Prepartition.i_union (Prepartition.filter π.to_prepartition λ J. π.tag J ∈ᵖ s)
+            ⊆ (s ∩ Box.Icc· I) ∖ F
+    ic hr π hπ hπp =
+        (Q λ x hx. obtain ((Prepartition.mem-i_union _).0 hx) λ J hJ.
+            let (hJπ, hJs) = (Prepartition.mem-filter _).0 hJ.0 in
+            Set.mem-inter
+              (S (hr (π.tag J) ⬝₀ ⬝ Set.mem-inter hJs (TaggedPrepartition.tag-mem-Icc π J)) x (
+                S
+                  (TaggedPrepartition.IsSubordinate.unfold hπ J
+                    (TaggedPrepartition.mem-to_prepartition.0 hJπ))
+                  x (S Box.coe-subset-Icc x ((Box.mem-coe J).1 hJ.1))))
+              ((Box.mem-coe I).1 (
+                (Box.le_def J I).0
+                  (Prepartition.le_of_mem' π.to_prepartition J
+                    ((Prepartition.mem-boxes π.to_prepartition).1 hJπ))
+                  x hJ.1)),
+          Q λ x hx.
+            let (hxS, hxt) = (Set.mem-sdiff x).0 hx in
+            let (hxs, hI) = (Set.mem-inter_iff x _ _).0 hxS in
+            Set.mem-sdiff_of_mem (Set.mem-inter hxs (S Box.coe-subset-Icc x hI)) λ hF. hxt (
+              obtain
+                (Prepartition.IsPartition.unfold (unfold TaggedPrepartition.IsPartitionᵖ in hπp) x
+                  ((Box.mem-coe I).0 hI))
+                λ J hJ. (Prepartition.mem-i_union _).1 (
+                  ∣ (J,
+                    ((Prepartition.mem-filter _).1 (hJ.0,
+                      or_elim (out_or (hr (π.tag J) ⬝₁)) Set.mem_of_mem-inter_left λ hc. absurd (
+                        (Set.mem-compl_iff _ x).0
+                          (S hc x (
+                            S
+                              (TaggedPrepartition.IsSubordinate.unfold hπ J
+                                (TaggedPrepartition.mem-to_prepartition.0 hJ.0))
+                              x (S Box.coe-subset-Icc x ((Box.mem-coe J).1 hJ.1))))
+                          hF)),
+                    hJ.1)) ∣₁)))
 
-    hb : (z : Fin (n + 1) → ℝ)
-        → z ∈ Box.Icc· I
-        → ‖ f z - a - ⟦ f' ⟧ (z - x) ‖ ≤ ε * Metric.diam (Box.Icc· I)
-    hb z hz = le_trans (hε z hz) (
-        mul-le-mul_of_nonneg_left
-          (le_trans (le_of_le_of_eq (le_refl _) (sym (dist-eq-norm z x)))
-            (Metric.dist-le-diam_of_mem (IsCompact.is_bounded (Box.IsCompact-Icc I)) hz hxI))
-          (le_of_lt h0))
-
-    alg : (fu fl pu pl px : E) → pu - pl - (fu - fl) ≡ fl - a - (pl - px) - (fu - a - (pu - px))
-    alg fu fl pu pl px = by_abel (reify vectors) tt
-
-    gq : (U L : Fin (n + 1) → ℝ)
-        → ⟦ f' ⟧ (U - L) - (f U - f L) ≡ f L - a - ⟦ f' ⟧ (L - x) - (f U - a - ⟦ f' ⟧ (U - x))
-    gq U L =
-        ap (λ v. v - (f U - f L)) (ContinuousLinearMap.map-sub f' U L)
-        ∙ alg (f U) (f L) (⟦ f' ⟧ U) (⟦ f' ⟧ L) (⟦ f' ⟧ x)
-        ∙ ap₂ (λ s t. f L - a - s - (f U - a - t)) (sym (ContinuousLinearMap.map-sub f' L x))
-            (sym (ContinuousLinearMap.map-sub f' U x))
-
-    geq : (y : Fin n → ℝ)
-        → ⟦ f' ⟧ (Pi.single {M = λ _. ℝ} i (I.upper i - I.lower i))
-            - (f (Fin.insert_nth {α = λ _. ℝ} i (I.upper i) y)
-                - f (Fin.insert_nth {α = λ _. ℝ} i (I.lower i) y))
-          ≡ f (Fin.insert_nth {α = λ _. ℝ} i (I.lower i) y)
-            - a
-            - ⟦ f' ⟧ (Fin.insert_nth {α = λ _. ℝ} i (I.lower i) y - x)
-            - (f (Fin.insert_nth {α = λ _. ℝ} i (I.upper i) y)
-                - a
-                - ⟦ f' ⟧ (Fin.insert_nth {α = λ _. ℝ} i (I.upper i) y - x))
-    geq y =
-        let e : Pi.single {M = λ _. ℝ} i (I.upper i - I.lower i)
-            ≡ Fin.insert_nth {α = λ _. ℝ} i (I.upper i) y
-              - Fin.insert_nth {α = λ _. ℝ} i (I.lower i) y =
-          sym (Fin.insert_nth-sub_same {α = λ _. ℝ} i (I.upper i) (I.lower i) y) in
-        ap
-          (λ v.
-            ⟦ f' ⟧ v
-            - (f (Fin.insert_nth {α = λ _. ℝ} i (I.upper i) y)
-                - f (Fin.insert_nth {α = λ _. ℝ} i (I.lower i) y)))
-          e
-        ∙ gq (Fin.insert_nth {α = λ _. ℝ} i (I.upper i) y)
-            (Fin.insert_nth {α = λ _. ℝ} i (I.lower i) y)
-
-    bound : (y : Fin n → ℝ)
-        → y ∈ Box.Icc· (Box.face I i)
-        → ‖ ⟦ f' ⟧ (Pi.single {M = λ _. ℝ} i (I.upper i - I.lower i))
-            - (f (Fin.insert_nth {α = λ _. ℝ} i (I.upper i) y)
-                - f (Fin.insert_nth {α = λ _. ℝ} i (I.lower i) y)) ‖
-          ≤ # 2 * ε * ↑ℝ c * (I.upper i - I.lower i)
-    bound y hy = le_trans (le_of_le_of_eq (le_refl _) (ap (λ v. ‖ v ‖) (geq y))) (
-        le_trans {b = # 2 * ε * Metric.diam (Box.Icc· I)}
-          (le_of_le_of_eq
-            (norm-sub-le_of_le {E = E}
-              (hb _ (MapsTo.unfold (Box.MapsTo-insert_nth-face-Icc I ml) y hy))
-              (hb _ (MapsTo.unfold (Box.MapsTo-insert_nth-face-Icc I mu) y hy)))
-            (sym (
-              ap (λ t. t * Metric.diam (Box.Icc· I)) (two-mul ε)
-              ∙ add-mul ε ε (Metric.diam (Box.Icc· I)))))
-          (le_of_le_of_eq (mul-le-mul_of_nonneg_left (Box.diam-Icc-le_of_distortion-le I i hc) p2)
-            (sym (mul_assoc (# 2 * ε) _ _))))
+    d1 : {U : Set (ι → ℝ)} → (U ∩ Box.to_set I) ∖ (s ∩ Box.to_set I) ⊆ U ∖ (s ∩ Box.Icc· I)
+    d1 = Q λ x hx.
+        let (hU, hn) = (Set.mem-sdiff x).0 hx in
+        Set.mem-sdiff_of_mem (Set.mem_of_mem-inter_left hU)
+          λ h. hn (Set.mem-inter (Set.mem_of_mem-inter_left h) (Set.mem_of_mem-inter_right hU))
 
 pub mod HasIntegral where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      ⦃cplE : CompleteSpace E⦄ {n : ℕ} (I : Box (Fin (n + 1))) where
-    -- If f : ℝⁿ⁺¹ → E is differentiable on a closed rectangular box `I` with derivative `f'`, then
-    -- the partial derivative `λ x. ⟦ f' x ⟧ (Pi.single₁ i 𝟙)` is Henstock-Kurzweil integrable with
-    -- integral equal to the difference of integrals of `f` over the faces `x i ≡ I.upper i` and
-    -- `x i ≡ I.lower i`.
-    --
-    -- More precisely, we use a non-standard generalization of the Henstock-Kurzweil integral and
-    -- we allow `f` to be non-differentiable (but still continuous) at a countable set of points.
-    pub gp-pderiv :
-        (f : (Fin (n + 1) → ℝ) → E) (f' : (Fin (n + 1) → ℝ) → (Fin (n + 1) → ℝ) →L⟨ ℝ ⟩ E)
-        (s : Set (Fin (n + 1) → ℝ)) (hs : Set.Countable s)
-        (Hs : (x : Fin (n + 1) → ℝ) → x ∈ s → ContinuousWithinAt f (Box.Icc· I) x)
-        (Hd : (x : Fin (n + 1) → ℝ)
-          → x ∈ Box.Icc· I ∖ s
-          → HasFDerivWithinAt f (f' x) (Box.Icc· I) x)
-        (i : Fin (n + 1))
-        → HasIntegral I IntegrationParams.gp
-            (λ x. ⟦ f' x ⟧ (Pi.single₁ i 𝟙))
-            BoxAdditiveMap.volume
-            (BoxIntegral.integral
-                (Box.face I i)
-                IntegrationParams.gp
-                (λ x. f (Fin.insert_nth i (I.upper i) x))
-                BoxAdditiveMap.volume
-              - BoxIntegral.integral
-                  (Box.face I i)
-                  IntegrationParams.gp
-                  (λ x. f (Fin.insert_nth i (I.lower i) x))
-                  BoxAdditiveMap.volume)
-    gp-pderiv f f' s hs Hs Hd i =
-        subst
-          (HasIntegral I IntegrationParams.gp (λ x. ⟦ f' x ⟧ (Pi.single₁ i 𝟙))
-            BoxAdditiveMap.volume)
-          (Feval I) (of_le-henstock_of_forall_IsLittleO IntegrationParams.gp-le B hB0 F s hs H₁ H₂)
-      where
-        Hc : ContinuousOn f (Box.Icc· I)
-        Hc = ContinuousOn.fold λ x hx.
-            by_em (x ∈ s) (Hs x)
-              λ h. HasFDerivWithinAt.continuous_within_at (Hd x (Set.mem-sdiff_of_mem hx h))
-
-        Int : (J : Box (Fin (n + 1)))
-            → ContinuousOn f (Box.Icc· J)
-            → (t : ℝ) → t ∈ Set.Icc (J.lower i) (J.upper i)
-            → BoxIntegral.Integrable
-                (Box.face J i)
-                IntegrationParams.gp
-                (f ∘ Fin.insert_nth i t)
-                BoxAdditiveMap.volume
-        Int J hc t ht =
-            unfold BoxAdditiveMap.volume in
-            BoxIntegral.Integrable.of_ContinuousOn _ (Box.ContinuousOn-face-Icc hc ht) volume
-
-        fI : ℝ → Box (Fin n) → E
-        fI y J =
-            BoxIntegral.integral J IntegrationParams.gp (λ z. f (Fin.insert_nth i y z))
-              BoxAdditiveMap.volume
-
-        F : BoxAdditiveMap (Fin (n + 1)) E (↑⊤ I)
-        F =
-            BoxAdditiveMap.upper_sub_lower I i fI
-              (λ x. BoxIntegral.Integrable.to_box_additive (Int I Hc x.0 x.1))
-              λ x hx J. in_eq unfold BoxIntegral.Integrable.to_box_additive DFunLike.coe in refl
-
-        Feval : (J : Box (Fin (n + 1)))
-            → ⟦ F ⟧ J ≡ fI (J.upper i) (Box.face J i) - fI (J.lower i) (Box.face J i)
-        Feval J =
-            unfold BoxAdditiveMap.of_map_split_add BoxAdditiveMap.upper_sub_lower DFunLike.coe in
-            refl
-
-        B : BoxAdditiveMap (Fin (n + 1)) ℝ (↑⊤ I)
-        B = BoxAdditiveMap.restrict (Measure.to_box_additive volume) (↑⊤ I) le-top
-
-        Beval : (J : Box (Fin (n + 1))) → ⟦ B ⟧ J ≡ ∏ λ (j : Fin (n + 1)). J.upper j - J.lower j
-        Beval J = unfold BoxAdditiveMap.restrict DFunLike.coe in Box.volume_apply J
-
-        hB0 : (J : Box (Fin (n + 1))) → 𝟘 ≤ ⟦ B ⟧ J
-        hB0 J =
-            unfold BoxAdditiveMap.restrict DFunLike.coe Measure.real Measure.to_box_additive in
-            EnnReal.to_real_nonneg
-
-        Eq-trans_le : {a b c : ℝ} → a ≡ b → b ≤ c → a ≤ c
-        Eq-trans_le {c} e h = subst (λ (t : ℝ). t ≤ c) (sym e) h
-
-        Near : ℝ≥0 → (Fin (n + 1) → ℝ) → (Box (Fin (n + 1)) → ℝ) → Type 0
-        Near c x b = ∃ λ (δ : ℝ).
-            δ > 𝟘
-            × ((J : Box (Fin (n + 1)))
-                → J ≤ I
-                → Box.Icc· J ⊆ closed_ball x δ
-                → x ∈ Box.Icc· J
-                → (IntegrationParams.gp.b_distortion ≡ true → Box.distortion J ≤ c)
-                → dist
-                    (⟦ ⟦ BoxAdditiveMap.volume {ι = Fin (n + 1)} {E = E} ⟧ J ⟧
-                      (⟦ f' x ⟧ (Pi.single₁ i 𝟙)))
-                    (⟦ F ⟧ J)
-                  ≤ b J)
-
-        core : (x : Fin (n + 1) → ℝ) (ε δ : ℝ) (J : Box (Fin (n + 1)))
-            → J ≤ I
-            → Box.Icc· J ⊆ closed_ball x δ
-            → 𝟘 < ε
-            → # 2 * δ ≤ 𝟙
-            → # 2 * δ * ‖ ⟦ f' x ⟧ (Pi.single₁ i 𝟙) ‖ ≤ ε / # 2
-            → ((y : Fin (n + 1) → ℝ) → y ∈ Box.Icc· J → dist (f y) (f x) ≤ ε / # 2 / # 2)
-            → dist
-                (⟦ ⟦ BoxAdditiveMap.volume {ι = Fin (n + 1)} {E = E} ⟧ J ⟧
-                  (⟦ f' x ⟧ (Pi.single₁ i 𝟙)))
-                (⟦ F ⟧ J)
-              ≤ ε
-        core x ε δ J hJI hJδ ε0 h2δ hK hc =
-            let sb : (k : Fin (n + 1)) → ∣ J.upper k - J.lower k ∣ ≤ # 2 * δ = λ k.
-              subst (λ (t : ℝ). t ≤ # 2 * δ) (Real.dist-eq _ _)
-                (le_of_le_of_eq
-                  (le_trans (dist-le-pi-dist J.upper J.lower k) (
-                    le_trans (dist_triangle_right _ _ x) (
-                      add-le-add
-                        (Metric.mem-closed_ball.0
-                          (Set.mem_of_subset_of_mem hJδ (Box.upper-mem-Icc J)))
-                        (Metric.mem-closed_ball.0
-                          (Set.mem_of_subset_of_mem hJδ (Box.lower-mem-Icc J))))))
-                  (sym (two-mul δ))) in
-            let Hu : J.upper i ∈ Set.Icc (J.lower i) (J.upper i) =
-              Set.right_mem-Icc.1 (le_of_lt (J.lower_lt_upper' i)) in
-            let Hl : J.lower i ∈ Set.Icc (J.lower i) (J.upper i) =
-              Set.left_mem-Icc.1 (le_of_lt (J.lower_lt_upper' i)) in
-            let Hi = Int J (ContinuousOn.mono Hc (Box.le_iff_Icc.0 hJI)) in
-            let pw : ∏ (λ (k : Fin (n + 1)). # 2 * δ) ≤ # 2 * δ =
-              subst (λ (t : ℝ). t ≤ # 2 * δ)
-                (sym (
-                  Finset.prod-const _
-                  ∙ ap (λ (k : ℕ). (# 2 * δ) ^ k) (Finset.card-univ ∙ Fintype.card-Fin _)))
-                (pow-le_of_le-one (le_trans (abs_nonneg _) (sb i)) h2δ (Nat.succ-ne-zero n)) in
-            let fv : Measure.real volume (Box.to_set (Box.face J i)) ≤ 𝟙 =
-              Eq-trans_le
-                (measure_real_def _ _
-                  ∙ ap (λ S. EnnReal.to_real (⟦ volume {α = Fin n → ℝ} ⟧ S)) (Box.coe-eq-pi _)
-                  ∙ Real.volume-pi-Ioc-to_real (Box.lower-le-upper (Box.face J i)))
-                (Finset.prod-le-one₀
-                  (λ k _. sub_nonneg.1 (le_of_lt ((Box.face J i).lower_lt_upper' k)))
-                  λ k _.
-                    unfold Box.face in
-                    le_trans (le-abs_self _) (le_trans (sb (Fin.succ_above i k)) h2δ)) in
-            let hb : (y : Fin n → ℝ)
-                → y ∈ Box.Icc· (Box.face J i)
-                → ‖ f (Fin.insert_nth i (J.upper i) y) - f (Fin.insert_nth i (J.lower i) y) ‖
-                  ≤ ε / # 2 =
-              λ y hy. Eq-trans_le (sym (dist-eq-norm {E = E} _ _)) (
-                le_trans (dist_triangle_right _ _ (f x)) (
-                  le_of_le_of_eq
-                    (add-le-add (hc _ (MapsTo.unfold (Box.MapsTo-insert_nth-face-Icc J Hu) y hy))
-                      (hc _ (MapsTo.unfold (Box.MapsTo-insert_nth-face-Icc J Hl) y hy)))
-                    (add_halves ⦃h = CharZero.NeZero-two⦄ (ε / # 2)))) in
-            Eq-trans_le
-              (dist-eq-norm {E = E} _ _
-                ∙ ap₂ (λ a b. ‖ a - b ‖) (BoxAdditiveMap.volume_apply J _)
-                    (Feval J ∙ sym (BoxIntegral.integral-sub (Hi _ Hu) (Hi _ Hl))))
-              (le_trans (norm-sub-le {E = E} _ _) (
-                le_of_le_of_eq
-                  (add-le-add
-                    (Eq-trans_le
-                      (norm-smul {α = ℝ} {β = E} _ _
-                        ∙ ap (◌* ‖ ⟦ f' x ⟧ (Pi.single₁ i 𝟙) ‖)
-                            (Real.norm-eq-abs _ ∙ Finset.abs-prod {R = ℝ} _ _))
-                      (le_trans
-                        (mul-le-mul_of_nonneg_right
-                          (le_trans
-                            (Finset.prod-le-prod₀ (λ k _. abs_nonneg (J.upper k - J.lower k))
-                              λ k _. sb k)
-                            pw)
-                          (norm_nonneg {E = E} _))
-                        hK))
-                    unfold BoxAdditiveMap.volume in
-                      le_trans (norm-integral-le_of_le-const {E = E} hb volume ⦃lfmμ = _⦄) (
-                        le_of_le_of_eq (mul-le-mul_of_nonneg_right fv (le_of_lt (half-pos ε0)))
-                          (one-mul {M = ℝ} _)))
-                  (add_halves ⦃h = CharZero.NeZero-two⦄ ε)))
-
-        H₁ :
-            (c : ℝ≥0) (x : Fin (n + 1) → ℝ) → x ∈ Box.Icc· I ∩ s → (ε : ℝ) → ε > 𝟘 → Near c x λ _. ε
-        H₁ c x hx ε ε0 =
-            obtain
-              ((Filter.HasBasis.Tendsto-iff {β = E} {f = f}
-                  (nhds_within-HasBasis Metric.nhds-basis-closed_ball (Box.Icc· I))
-                  Metric.nhds-basis-closed_ball).0
-                (unfold ContinuousWithinAtᵖ in Hs x ((Set.mem-inter_iff x (Box.Icc· I) s).0 hx).1)
-                (ε / # 2 / # 2) (half-pos (half-pos ε0)))
-              λ δ₁ hδ₁.
-                obtain (exists_pos-mul-lt (half-pos ε0) (# 2 * ‖ ⟦ f' x ⟧ (Pi.single₁ i 𝟙) ‖))
-                  λ c' hc'.
-                    let m : ℝ = min δ₁ (𝟙 / # 2) in
-                    let δ : ℝ = min m c' in
-                    let hδh : δ ≤ 𝟙 / # 2 = le_trans (min-le_left m c') (min-le_right δ₁ _) in
-                    let hδc : δ ≤ c' = min-le_right m c' in
-                    ∣ (δ, (lt-min (lt-min hδ₁.0 one-half-pos) hc'.0,
-                      λ J hJI hJδ _ _.
-                        core x ε δ J hJI hJδ ε0
-                          (Eq-trans_le (two-mul δ) (
-                            le_of_le_of_eq (add-le-add hδh hδh)
-                              (add_halves ⦃h = CharZero.NeZero-two⦄ 𝟙)))
-                          (le_trans
-                            (mul-le-mul_of_nonneg_right
-                              (Eq-trans_le (two-mul δ)
-                                (le_of_le_of_eq (add-le-add hδc hδc) (sym (two-mul c'))))
-                              (norm_nonneg {E = E} _))
-                            (Eq-trans_le (mul_right_comm (# 2) c' _) (le_of_lt hc'.1)))
-                          λ y hy. Metric.mem-closed_ball.0 (
-                            hδ₁.1 y (
-                              Set.mem-inter
-                                (Set.mem_of_subset_of_mem
-                                  (Metric.closed_ball-subset-closed_ball
-                                    (le_trans (min-le_left m c') (min-le_left δ₁ _)))
-                                  (Set.mem_of_subset_of_mem hJδ hy))
-                                (Set.mem_of_subset_of_mem (Box.le_iff_Icc.0 hJI) hy))))) ∣₁
-
-        H₂ : (c : ℝ≥0) (x : Fin (n + 1) → ℝ)
-            → x ∈ Box.Icc· I ∖ s
-            → (ε : ℝ) → ε > 𝟘
-            → Near c x λ J. ε * ⟦ B ⟧ J
-        H₂ c x hx ε ε0 = obtain (exists_pos-mul-lt ε0 (# 2 * ↑ℝ c)) λ ε' h.
-            obtain
-              ((Filter.HasBasis.mem_iff
-                  {t = set_of λ y. ‖ f y - f x - ⟦ f' x ⟧ (y - x) ‖ ≤ᵖ ε' * ‖ y - x ‖}
-                  (nhds_within-HasBasis (Metric.nhds-basis-closed_ball {x = x}) (Box.Icc· I))).0
-                unfold Eventuallyᵖ in IsLittleO.def (HasFDerivWithinAt.is_little_o (Hd x hx)) h.0)
-              λ δ hδ. ∣ (
-                δ,
-                (
-                  hδ.0,
-                  λ J hle hJδ hxJ hJc.
-                      let hle' : Box.Icc· J ⊆ Box.Icc· I = Box.le_iff_Icc.0 hle in
-                      Eq-trans_le
-                        (dist-eq-norm {E = E} _ _
-                          ∙ ap₂ (λ a b. ‖ a - b ‖) (BoxAdditiveMap.volume_apply J _) (Feval J))
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃ftι : Fintype ι⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {l : IntegrationParams} {I : Box ι} where
+    -- If `f` is a.e. equal to zero on a rectangular box, then it has McShane integral zero on this
+    -- box.
+    pub of_ae_eq-zero :
+        {f : (ι → ℝ) → E} {μ : Measure (ι → ℝ)} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄
+        (hf : f =ᵐ⟨ Measure.restrict μ (Box.to_set I) ⟩ 𝟘) (hl : l.b_riemann ≡ false)
+        → HasIntegral I l f (BoxAdditiveMap.to_smul (Measure.to_box_additive μ)) 𝟘
+    of_ae_eq-zero {f} {μ} hf hl = iff.1 λ ε ε0.
+        let ε0' : 𝟘 < ε = Gt.gt-lt ε0 in
+        obtain (CanLift.prf {coe' = ↑ℝ◌} {cond = λ r. 𝟘 ≤ᵖ r} ε (le_of_lt ε0')) λ ε' hε'.
+          let εpos : 𝟘 < ε' = NnReal.coe-pos.0 (rw hε' ε0') in
+          obtain (NnReal.exists_pos-sum_of_Countable (ne_of_gt εpos) ℕ) λ δ (δ0, hc).
+            obtain hc λ c (hδc, hcε).
+              let hcε' : ↑ℝ c ≤ ε = rw (← hε') (le_of_lt (NnReal.coe-lt-coe.1 hcε)) in
+              obtain (Classical.axiom_of_choice (hU δ δ0)) λ U hUs.
+                obtain (Classical.axiom_of_choice (hr U (λ n. (hUs n).0) λ n. (hUs n).1.0)) λ r hrU.
+                  ∣ (λ _. r, (λ c. IntegrationParams.RCond.of_b_riemann-eq-false l hl,
+                    λ c π hπ _.
+                      le_trans
+                        (le_of_eq (
+                          dist-eq-norm {E = E}
+                            (integral_sum f (BoxAdditiveMap.to_smul (Measure.to_box_additive μ)) π)
+                            𝟘
+                          ∙ ap (λ v. ‖ v ‖) (sub-zero {G = E} _)))
                         (le_trans
-                          (unfold IntegrationParams.gp in
-                            norm-volume-sub-integral-face-upper-sub-lower-smul-le J {i = i}
-                              {f' = f' x} (ContinuousOn.mono Hc hle') hxJ {a = f x} h.0
-                              (λ y hy.
-                                let hyt = Set.mem_of_subset_of_mem hδ.1 (
-                                  Set.mem-inter (Set.mem_of_subset_of_mem hJδ hy)
-                                    (Set.mem_of_subset_of_mem hle' hy)) in
-                                unfold Set ◌∈ᵖ◌ in hyt)
-                              -- Gp.b_distortion is true: read off Gp ≤ (false, false, true)
-                              (hJc
-                                unfold DFunLike.coe Equiv.refl IntegrationParams.equiv_prod
-                                    OrderDual OrderDual.to_dual ◌≤ᵖ◌ in
-                                  Bool.eq-true_of_true-le (
-                                    IntegrationParams.gp-le
-                                      {l = record {
-                                        b_riemann = false;
-                                        b_henstock = false;
-                                        b_distortion = true;
-                                      }} ⬝₁ ⬝₁)))
-                          (le_of_le_of_eq
-                            (mul-le-mul_of_nonneg_right
-                              (Eq-trans_le (mul_right_comm (# 2) ε' (↑ℝ c)) (le_of_lt h.1))
-                              (le_of_le_of_eq (hB0 J) (Beval J)))
-                            (ap (ε *◌) (sym (Beval J))))),
-                ),
-              ) ∣₁
+                          (le_of_eq (
+                            ap (λ v. ‖ v ‖)
+                              (sym (
+                                integral_sum_fiberwise (λ J. N (π.tag J)) f
+                                  (BoxAdditiveMap.to_smul (Measure.to_box_additive μ)) π))))
+                          (le_trans
+                            (norm-sum-le_of_le {E = E} _ λ n _.
+                              bound δ U (λ n. (hUs n).1.1) (λ n. (hUs n).1.0) r hrU π
+                                (IntegrationParams.MemBaseSet.is_subordinate hπ) n)
+                            (le_trans
+                              (sum-le-HasSum _ (λ i _. NnReal.coe_nonneg (δ i))
+                                (NnReal.HasSum-coe.1 hδc))
+                              hcε'))))) ∣₁
+      where
+        sb : {s t : Set (ι → ℝ)} → s ⊆ t → (x : ι → ℝ) → x ∈ s → x ∈ t
+        sb h x hx = (rw Set.subset_def at h) ⬝ x ⬝ hx
 
-    -- Divergence theorem for a Henstock-Kurzweil style integral.
-    --
-    -- If f : ℝⁿ⁺¹ → Eⁿ⁺¹ is differentiable on a closed rectangular box `I` with derivative `f'`,
-    -- then the divergence `∑ λ i. ⟦ f' x ⟧ (Pi.single₁ i 𝟙) i` is Henstock-Kurzweil integrable with
-    -- integral equal to the sum of integrals of `f` over the faces of `I` taken with appropriate
-    -- signs.
-    --
-    -- More precisely, we use a non-standard generalization of the Henstock-Kurzweil integral and
-    -- we allow `f` to be non-differentiable (but still continuous) at a countable set of points.
-    pub gp_divergence_of_forall_HasDerivWithinAt :
-        (f : (Fin (n + 1) → ℝ) → Fin (n + 1) → E)
-        (f' : (Fin (n + 1) → ℝ) → (Fin (n + 1) → ℝ) →L⟨ ℝ ⟩ (Fin (n + 1) → E))
-        (s : Set (Fin (n + 1) → ℝ)) (hs : Set.Countable s)
-        (Hs : (x : Fin (n + 1) → ℝ) → x ∈ s → ContinuousWithinAt f (Box.Icc· I) x)
-        (Hd : (x : Fin (n + 1) → ℝ)
-          → x ∈ Box.Icc· I ∖ s
-          → HasFDerivWithinAt f (f' x) (Box.Icc· I) x)
-        → HasIntegral I IntegrationParams.gp
-            (λ x. ∑ λ (i : Fin (n + 1)). ⟦ f' x ⟧ (Pi.single₁ i 𝟙) i)
-            BoxAdditiveMap.volume
-            (∑ λ (i : Fin (n + 1)).
-              BoxIntegral.integral
-                (Box.face I i)
-                IntegrationParams.gp
-                (λ x. f (Fin.insert_nth i (I.upper i) x) i)
-                BoxAdditiveMap.volume
-              - BoxIntegral.integral
-                  (Box.face I i)
-                  IntegrationParams.gp
-                  (λ x. f (Fin.insert_nth i (I.lower i) x) i)
-                  BoxAdditiveMap.volume)
-    unfolding ContinuousLinearMap.comp ContinuousLinearMap.proj DFunLike.coe
-    gp_divergence_of_forall_HasDerivWithinAt f f' s hs Hs Hd = sum λ i _.
-        gp-pderiv (λ y. f y i) (λ x. ContinuousLinearMap.proj i ∘L f' x) s hs
-          (λ x hx. ContinuousWithinAt.pi.0 (Hs x hx) i)
-          (λ x hx. HasFDerivWithinAt.pi'.0 (Hd x hx) i) i
+        sf : {s t : Set (ι → ℝ)} → ((x : ι → ℝ) → x ∈ s → x ∈ t) → s ⊆ t
+        sf h = rw Set.subset_def (in_all λ x. in_all (h x))
+
+        N0 : (x : ι → ℝ) → Nat.ceil ‖ f x ‖ ≡ 0 ↔ f x ≡ 𝟘
+        N0 x = Iff.trans Nat.ceil-eq-zero norm-le-zero_iff
+
+        hf0 : ⟦ Measure.restrict μ (Box.to_set I) ⟧ (set_of λ x. ¬ᵖ (f x ≡ᵖ 𝟘)) ≡ 𝟘
+        hf0 = ae_iff.0 unfold EventuallyEqᵖ in hf
+
+        N : (ι → ℝ) → ℕ
+        N x = Nat.ceil ‖ f x ‖
+
+        hsub : (n : ℕ) → N ⁻¹' ｛ suc n ｝ˢ ⊆ set_of λ x. ¬ᵖ (f x ≡ᵖ 𝟘)
+        hsub n = sf λ x hx.
+            let e : N x ≡ suc n = Set.mem-singleton_iff.0 (Set.mem-preimage.0 hx) in
+            let nz : ¬ (f x ≡ 𝟘) = λ hfx. Nat.succ-ne-zero n (sym e ∙ (N0 x).1 hfx) in
+            unfold Set ◌∈ᵖ◌ in enc nz
+
+        hμ : (δ : ℕ → ℝ≥0)
+            → ((i : ℕ) → 𝟘 < δ i)
+            → (n : ℕ) → ⟦ Measure.restrict μ (Box.to_set I) ⟧ (N ⁻¹' ｛ n ｝ˢ) < ↑ℝ≥0∞ (δ n) / ℕ↑ n
+        hμ δ δ0 zero =
+            let instance fct = Fact.mk (Box.measure-coe-lt-top I μ) in
+            subst (λ v. ⟦ Measure.restrict μ (Box.to_set I) ⟧ (N ⁻¹' ｛ 0 ｝ˢ) < v)
+              (sym (
+                ap (λ k. ↑ℝ≥0∞ (δ 0) / k) Nat.cast-zero
+                ∙ EnnReal.div-zero (ne_of_gt (EnnReal.coe-pos.1 (δ0 0)))))
+              (measure-lt-top _ _)
+        hμ δ δ0 (suc n) = lt_of_le_of_lt (le_of_eq (measure_mono_null (hsub n) hf0)) (
+            EnnReal.div-pos_iff.1
+              (ne_of_gt (EnnReal.coe-pos.1 (δ0 (suc n))), EnnReal.nat_cast-ne-top (suc n)))
+
+        hU : (δ : ℕ → ℝ≥0)
+            → ((i : ℕ) → 𝟘 < δ i)
+            → (n : ℕ)
+            → ∃ λ (U : Set (ι → ℝ)).
+              U ⊇ N ⁻¹' ｛ n ｝ˢ
+              × (IsOpen U × ⟦ Measure.restrict μ (Box.to_set I) ⟧ U < ↑ℝ≥0∞ (δ n) / ℕ↑ n)
+        hU δ δ0 n =
+            let instance fct = Fact.mk (Box.measure-coe-lt-top I μ) in
+            Set.exists_IsOpen-lt_of_lt (N ⁻¹' ｛ n ｝ˢ) _ (hμ δ δ0 n)
+
+        hr : (U : ℕ → Set (ι → ℝ))
+            → ((n : ℕ) → U n ⊇ N ⁻¹' ｛ n ｝ˢ)
+            → ((n : ℕ) → IsOpen (U n))
+            → (x : ι → ℝ) → ∃ λ (r : ↥ Set.Ioi 𝟘ℝ). closed_ball x r.0 ⊆ U (N x)
+        hr U hNU hUo x =
+            let h : N ⁻¹' ｛ N x ｝ˢ ⊆ U (N x) = hNU (N x) in
+            ∥∥₁_map
+              ((Filter.HasBasis.mem_iff Metric.nhds-basis-closed_ball).0 (
+                IsOpen.mem-nhds (hUo (N x))
+                  (sb h x (Set.mem-preimage.1 (Set.mem-singleton (N x))))))
+              λ (ρ, (h0, h')). ((ρ, Set.mem-Ioi.1 h0), h')
+
+        ar : (m : ℝ≥0∞) (d : ℝ≥0) (n : ℕ) → m < ↑ℝ≥0∞ d / ℕ↑ n → EnnReal.to_real m * ℕ↑ n ≤ ↑ℝ d
+        ar m d n h =
+            let c : ℕ↑ n ≡ EnnReal.to_real (ℕ↑ n) =
+              sym (NnReal.coe-nat_cast n)
+              ∙ sym (EnnReal.coe-to_real (
+                  ℕ↑
+                    ⦃ncR = (NonAssocSemiring.to_add_comm_monoid_with_one
+                      ⦃i = Semiring.to_non_assoc_semiring {α = NnReal}
+                        ⦃i = NnReal.semiring⦄⦄).to_nat_cast⦄
+                    n))
+              ∙ ap EnnReal.to_real (EnnReal.coe-nat_cast n) in
+            let e1 : EnnReal.to_real m * ℕ↑ n ≡ EnnReal.to_real (m * ℕ↑ n) =
+              rw EnnReal.to_real-mul (ap (λ v. EnnReal.to_real m * v) c) in
+            le_trans (le_of_eq e1) (
+              le_trans
+                (EnnReal.to_real_mono EnnReal.coe-ne-top (
+                  le_trans (le_of_eq (mul_comm m (ℕ↑ n)))
+                    (le_trans (mul-le-mul' (le_refl (ℕ↑ n)) (le_of_lt h)) EnnReal.mul-div-le)))
+                (le_of_eq (EnnReal.coe-to_real d)))
+
+        sub :
+            (U : ℕ → Set (ι → ℝ)) (r : (ι → ℝ) → ↥ Set.Ioi 𝟘ℝ)
+            (hrU : (x : ι → ℝ) → closed_ball x (r x).0 ⊆ U (N x)) (π : TaggedPrepartition I)
+            (hπ : TaggedPrepartition.IsSubordinate π r) (n : ℕ)
+            → TaggedPrepartition.i_union (TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n)
+              ⊆ U n ∩ Box.to_set I
+        sub U r hrU π hπ n = sf λ x hx.
+            obtain ((TaggedPrepartition.mem-i_union _).0 hx) λ J (hJ, hxJ).
+              Set.mem-inter
+                (subst (λ k. x ∈ U k) (out_eq ((TaggedPrepartition.mem-filter π).0 hJ).1)
+                  (sb (hrU (π.tag J)) x (
+                    sb
+                      (TaggedPrepartition.IsSubordinate.unfold hπ J
+                        ((TaggedPrepartition.mem-filter π).0 hJ).0)
+                      x (sb Box.coe-subset-Icc x ((Box.mem-coe J).1 hxJ)))))
+                ((Box.mem-coe I).1 (
+                  (Box.le_def J I).0
+                    (Prepartition.le_of_mem π.to_prepartition (
+                      TaggedPrepartition.mem-to_prepartition.1
+                        ((TaggedPrepartition.mem-filter π).0 hJ).0))
+                    x hxJ))
+
+        fin :
+            (δ : ℕ → ℝ≥0) (U : ℕ → Set (ι → ℝ))
+            (hμU : (n : ℕ) → ⟦ Measure.restrict μ (Box.to_set I) ⟧ (U n) < ↑ℝ≥0∞ (δ n) / ℕ↑ n)
+            (hUo : (n : ℕ) → IsOpen (U n)) (r : (ι → ℝ) → ↥ Set.Ioi 𝟘ℝ)
+            (hrU : (x : ι → ℝ) → closed_ball x (r x).0 ⊆ U (N x)) (π : TaggedPrepartition I)
+            (hπ : TaggedPrepartition.IsSubordinate π r) (n : ℕ)
+            → Measure.real μ (
+                  Prepartition.i_union
+                    (TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).to_prepartition)
+                * ℕ↑ n
+              ≤ ↑ℝ δ n
+        fin δ U hμU hUo r hrU π hπ n =
+            unfold Measure.real in
+            ar _ (δ n) n (
+              lt_of_le_of_lt (measure_mono unfold TaggedPrepartition.i_union in sub U r hrU π hπ n)
+                (subst (λ v. v < ↑ℝ≥0∞ (δ n) / ℕ↑ n)
+                  (Measure.restrict_apply (IsOpen.measurable_set (hUo n))) (hμU n)))
+
+        term : (π : TaggedPrepartition I) (n : ℕ) (J : Box ι)
+            → J ∈ (TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n)
+            → ‖ ⟦ ⟦ BoxAdditiveMap.to_smul {E = E} (Measure.to_box_additive μ) ⟧ J ⟧
+                (f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J)) ‖
+              ≤ Measure.real μ (Box.to_set J) * ℕ↑ n
+        term π n J hJ =
+            let k : N (π.tag J) ≡ n = out_eq ((TaggedPrepartition.mem-filter π).0 hJ).1 in
+            let hle : ‖ f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J) ‖ ≤ ℕ↑ n =
+              unfold TaggedPrepartition.filter in
+              subst (λ m. ‖ f (π.tag J) ‖ ≤ ℕ↑ m) k (Nat.le-ceil _) in
+            let e0 : ⟦ ⟦ BoxAdditiveMap.to_smul {E = E} (Measure.to_box_additive μ) ⟧ J ⟧
+                  (f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J))
+                ≡ Measure.real μ (Box.to_set J)
+                  • f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J) =
+              BoxAdditiveMap.to_smul_apply _ J _
+              ∙ ap (◌• f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J))
+                  (Measure.to_box_additive_apply μ J) in
+            let e : ‖ ⟦ ⟦ BoxAdditiveMap.to_smul {E = E} (Measure.to_box_additive μ) ⟧ J ⟧
+                  (f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J)) ‖
+                ≡ Measure.real μ (Box.to_set J)
+                  * ‖ f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J) ‖ =
+              ap (λ v. ‖ v ‖) e0
+              ∙ norm-smul (Measure.real μ (Box.to_set J))
+                  (f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J))
+              ∙ ap (λ t. t * ‖ f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J) ‖)
+                  (Real.norm-eq-abs _ ∙ abs_of_nonneg measure_real_nonneg) in
+            le_trans (le_of_eq e) (mul-le-mul_of_nonneg_left hle measure_real_nonneg)
+
+        bound :
+            (δ : ℕ → ℝ≥0) (U : ℕ → Set (ι → ℝ))
+            (hμU : (n : ℕ) → ⟦ Measure.restrict μ (Box.to_set I) ⟧ (U n) < ↑ℝ≥0∞ (δ n) / ℕ↑ n)
+            (hUo : (n : ℕ) → IsOpen (U n)) (r : (ι → ℝ) → ↥ Set.Ioi 𝟘ℝ)
+            (hrU : (x : ι → ℝ) → closed_ball x (r x).0 ⊆ U (N x)) (π : TaggedPrepartition I)
+            (hπ : TaggedPrepartition.IsSubordinate π r) (n : ℕ)
+            → ‖ integral_sum f
+                (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+                (TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n) ‖
+              ≤ ↑ℝ δ n
+        bound δ U hμU hUo r hrU π hπ n =
+            let s : ‖ ∑∈ (TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).boxes (λ J.
+              ⟦ ⟦ BoxAdditiveMap.to_smul {E = E} (Measure.to_box_additive μ) ⟧ J ⟧
+                (f ((TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).tag J))) ‖
+                ≤ ↑ℝ (δ n) =
+              le_trans
+                (norm-sum-le_of_le {E = E} _ λ J hJ.
+                  term π n J
+                    (TaggedPrepartition.mem-to_prepartition.0 ((Prepartition.mem-boxes _).0 hJ)))
+                (le_trans
+                  (le_of_eq (
+                    sym (Finset.sum-mul _ (λ J. Measure.real μ (Box.to_set J)) (ℕ↑ n))
+                    ∙ ap (λ v. v * ℕ↑ n)
+                        (sym (
+                          Prepartition.measure-i_union-to_real
+                            (TaggedPrepartition.filter π λ J. N (π.tag J) ≡ᵖ n).to_prepartition
+                            μ))))
+                  (fin δ U hμU hUo r hrU π hπ n)) in
+            unfold integral_sum in s
+
+    -- If `f` has integral `y` on a box `I` with respect to a locally finite measure `μ` and `g` is
+    -- a.e. equal to `f` on `I`, then `g` has the same integral on `I`.
+    pub congr_ae :
+        {y : E} {f g : (ι → ℝ) → E} {μ : Measure (ι → ℝ)} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄
+        (hf : HasIntegral I l f (BoxAdditiveMap.to_smul (Measure.to_box_additive μ)) y)
+        (hfg : f =ᵐ⟨ Measure.restrict μ (Box.to_set I) ⟩ g) (hl : l.b_riemann ≡ false)
+        → HasIntegral I l g (BoxAdditiveMap.to_smul (Measure.to_box_additive μ)) y
+    unfolding EventuallyEqᵖ
+    congr_ae {y} {f} {g} {μ} hf hfg hl =
+        let this : g - f =ᵐ⟨ Measure.restrict μ (Box.to_set I) ⟩ 𝟘 =
+          Eventually.mono hfg λ x hx. in_eq (sub-eq-zero.1 (sym (out_eq hx))) in
+        rw (add-sub_cancel f g, add-zero y) at (add hf (of_ae_eq-zero this hl))
+
+pub mod SimpleFunc where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃ftι : Fintype ι⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : SimpleFunc (ι → ℝ) E)
+      (μ : Measure (ι → ℝ)) ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ (I : Box ι) (l : IntegrationParams)
+      (hl : l.b_riemann ≡ false) where
+    -- A simple function is McShane integrable w.r.t. any locally finite measure.
+    pub has_box_integral :
+        HasIntegral I l
+          ⟦ f ⟧
+          (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+          (integral (Measure.restrict μ (Box.to_set I)) f)
+    unfolding DFunLike.coe bind const map piecewise seq
+    has_box_integral =
+        induction
+          {motive = λ g. El (
+            HasIntegralᵖ I l ⟦ g ⟧ (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+              (integral (Measure.restrict μ (Box.to_set I)) g))}
+          (λ c s hs.
+            rw (integral-piecewise-zero (const _ c) (Measure.restrict μ (Box.to_set I)) hs,
+                Measure.restrict-restrict hs,
+                integral-const (Measure.restrict μ (s ∩ (Box.to_set I))) c,
+                measure_real-restrict_apply {α = ι → ℝ} MeasurableSet.univ,
+                Set.univ-inter (s ∩ (Box.to_set I)))
+              (rw Set.piecewise-eq-indicator (has_integral_indicator_const l hl hs I c μ)))
+          (λ g h _ hg hh.
+            let instance ft = Fact.mk (Box.measure-coe-lt-top I μ) in
+            rw
+              (integral-add
+                ((Integrable-iff {f = g}).1
+                  λ _ _. measure-lt-top (Measure.restrict μ (Box.to_set I)) _)
+                ((Integrable-iff {f = h}).1
+                  λ _ _. measure-lt-top (Measure.restrict μ (Box.to_set I)) _))
+              (HasIntegral.add hg hh))
+          f
+
+    -- For a simple function, its McShane (or Henstock, or `⊥ₒ`) box integral is equal to its
+    -- integral in the sense of `SimpleFunc.integral`.
+    pub Box-integral-eq-integral :
+        BoxIntegral.integral I l ⟦ f ⟧ (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+        ≡ integral (Measure.restrict μ (Box.to_set I)) f
+    Box-integral-eq-integral =
+        search (Up.Integrability.SimpleFunc.has_box_integral, HasIntegral.integral-eq)
+
+pub mod IntegrableOn where
+  -- If f : ℝⁿ → E is Bochner integrable w.r.t. a locally finite measure `μ` on a rectangular box
+  -- `I`, then it is McShane integrable on `I` with the same integral.
+  pub has_box_integral {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃ftι : Fintype ι⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {f : (ι → ℝ) → E}
+      {μ : Measure (ι → ℝ)} ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {I : Box ι}
+      (hf : IntegrableOn f (Box.to_set I) μ) (l : IntegrationParams) (hl : l.b_riemann ≡ false)
+      → HasIntegral I l f
+          (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+          (∫∈∂ (Box.to_set I) μ f)
+  has_box_integral {ι} {E} ⦃nE⦄ {f} {μ} {I} hf l hl =
+      let hf' : Integrable f (Measure.restrict μ (Box.to_set I)) = unfold IntegrableOnᵖ in hf in
+      obtain (AeStronglyMeasurable.unfold {α = ι → ℝ} {β = E} {f = f} (Integrable.unfold hf').0)
+        λ g hgf.
+          subst (HasIntegral I l f (BoxAdditiveMap.to_smul (Measure.to_box_additive μ)))
+            (sym (integral_congr_ae hgf.1))
+            (HasIntegral.congr_ae
+              (main g hgf.0 unfold IntegrableOnᵖ in (integrable_congr hgf.1).0 hf')
+              (EventuallyEq.symm hgf.1) hl)
+    where
+      cl : (g : (ι → ℝ) → E) (x : ι → ℝ) → g x ∈ closure (Set.range g ∪ ｛ 𝟘 ｝ˢ)
+      cl g x =
+          let m : g x ∈ Set.range g ∪ ｛ 𝟘 ｝ˢ =
+            rw Set.union-singleton
+              (Set.mem-insert_iff.1 (or_inr (Set.mem-range.1 (∣ (x, refl) ∣₁)))) in
+          unfold Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌ in subset-closure ⬝ g x ⬝ m
+
+      fib :
+          (fs : ℕ → SimpleFunc (ι → ℝ) E) (hfi : (n : ℕ) → IntegrableOn ⟦ fs n ⟧ (Box.to_set I) μ)
+          (Nx : (ι → ℝ) → ℕ) (δ : ℕ → ℝ) (δ0 : (n : ℕ) → 𝟘 < δ n) (c : ℝ≥0)
+          (π : TaggedPrepartition I)
+          (hπ : IntegrationParams.MemBaseSet l I c
+            (λ x.
+              BoxIntegral.Integrable.convergence_r
+                (HasIntegral.integrable (SimpleFunc.has_box_integral (fs (Nx x)) μ I l hl))
+                (δ (Nx x))
+                c x)
+            π)
+          (n : ℕ)
+          → dist
+              (∑∈
+                (Prepartition.filter π.to_prepartition λ J. Nx (π.tag J) ≡ᵖ n).boxes
+                λ J. Measure.real μ (Box.to_set J) • ⟦ fs (Nx (π.tag J)) ⟧ (π.tag J))
+              (∑∈
+                (Prepartition.filter π.to_prepartition λ J. Nx (π.tag J) ≡ᵖ n).boxes
+                λ J. ∫∈∂ (Box.to_set J) μ ⟦ fs (Nx (π.tag J)) ⟧)
+            ≤ δ n
+      fib fs hfi Nx δ δ0 c π hπ n =
+          let p : Box ι → Ω = λ J. Nx (π.tag J) ≡ᵖ n in
+          let key : (J : Box ι)
+              → ◌∈◌ ⦃i = _⦄ J (Finset.filter p ⦃dp = classical_pred⦄ π.boxes)
+              → Nx (π.tag J) ≡ n =
+            λ J hJ. out_eq ((Finset.mem-filter ⦃dp = classical_pred⦄).0 hJ).1 in
+          let s1 : ∑∈ (Prepartition.filter π.to_prepartition p).boxes
+                (λ J. Measure.real μ (Box.to_set J) • ⟦ fs (Nx (π.tag J)) ⟧ (π.tag J))
+              ≡ integral_sum ⟦ fs n ⟧ (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+                  (TaggedPrepartition.filter π p) =
+            unfold TaggedPrepartition.filter integral_sum in
+            Finset.sum_congr refl λ J hJ.
+              ap (λ m. Measure.real μ (Box.to_set J) • ⟦ fs m ⟧ (π.tag J))
+                (key J (rw (Prepartition.filter-boxes π.to_prepartition p) at hJ))
+              ∙ sym (
+                  BoxAdditiveMap.to_smul_apply (Measure.to_box_additive μ) J _
+                  ∙ ap (◌• ⟦ fs n ⟧ (π.tag J)) (Measure.to_box_additive_apply μ J)) in
+          let s2 : ∑∈ (Prepartition.filter π.to_prepartition p).boxes
+                (λ J. ∫∈∂ (Box.to_set J) μ ⟦ fs (Nx (π.tag J)) ⟧)
+              ≡ ∑∈ (TaggedPrepartition.filter π p).boxes (λ J.
+                BoxIntegral.integral J l ⟦ fs n ⟧
+                  (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))) =
+            unfold TaggedPrepartition.filter in
+            Finset.sum_congr refl λ J hJ.
+              ap (λ m. ∫∈∂ (Box.to_set J) μ ⟦ fs m ⟧)
+                (key J (rw (Prepartition.filter-boxes π.to_prepartition p) at hJ))
+              ∙ sym (
+                  SimpleFunc.Box-integral-eq-integral (fs n) μ J l hl
+                  ∙ SimpleFunc.integral-eq-integral (fs n)
+                      unfold IntegrableOnᵖ in
+                        mono_Set (hfi n) (
+                          Box.coe-subset-coe.1 (
+                            Prepartition.le_of_mem' (Prepartition.filter π.to_prepartition p) J
+                              hJ))) in
+          le_trans (le_of_eq (ap₂ dist s1 s2)) (
+            BoxIntegral.Integrable.dist-integral_sum-sum-integral-le_of_MemBaseSet
+              (HasIntegral.integrable (SimpleFunc.has_box_integral (fs n) μ I l hl)) (δ0 n)
+              (IntegrationParams.MemBaseSet.mono' I le_rfl le_rfl
+                (λ J hJ.
+                  unfold TaggedPrepartition.filter in
+                  le_of_eq (
+                    ap
+                      (λ m.
+                        BoxIntegral.Integrable.convergence_r
+                          (HasIntegral.integrable (SimpleFunc.has_box_integral (fs m) μ I l hl))
+                          (δ m) c (π.tag J))
+                      (out_eq ((TaggedPrepartition.mem-filter π).0 hJ).1)))
+                (IntegrationParams.MemBaseSet.filter hπ p)))
+
+      dn : (a b c : E)
+          → edist ⦃i = PseudoMetricSpace.to_edist⦄ a c ≤ edist ⦃i = PseudoMetricSpace.to_edist⦄ b c
+          → ‖ a - c ‖ ≤ ‖ b - c ‖
+      dn a b c h =
+          let h' : dist a c ≤ dist b c =
+            rw (dist-nndist a c, dist-nndist b c)
+              (Monotone.unfold NnReal.coe_mono _ _
+                (EnnReal.coe-le-coe.0 (rw (edist-nndist a c, edist-nndist b c) at h))) in
+          rw (dist-eq-norm a c, dist-eq-norm b c) at h'
+
+      lift : (ε : ℝ) → 𝟘 < ε → ∃ λ (e : ℝ≥0). ↑ℝ e ≡ ε
+      lift ε ε0 = CanLift.prf {cond = λ r. 𝟘 ≤ᵖ r} ε (le_of_lt ε0)
+
+      nn : (F : (ι → ℝ) → E) (e : ℝ≥0)
+          → lintegral (Measure.restrict μ (Box.to_set I)) (λ x. ‖ F x ‖ₑ) ≤ ↑ℝ≥0∞ e
+          → integral (Measure.restrict μ (Box.to_set I)) (λ x. ‖ F x ‖) ≤ ↑ℝ e
+      nn F e h =
+          subst (λ v. v ≤ ↑ℝ e)
+            (sym (
+              ap (integral ⦃nG = _⦄ (Measure.restrict μ (Box.to_set I)))
+                (fun_ext λ x. sym (coe-nnnorm (F x)))))
+            (integral-coe-le_of_lintegral-coe-le (
+              subst (λ v. v ≤ ↑ℝ≥0∞ e)
+                (ap (lintegral (Measure.restrict μ (Box.to_set I)))
+                  (fun_ext λ x. enorm-eq-nnnorm (F x)))
+                h))
+
+      sm : (r ε : ℝ) (a b : E) → 𝟘 ≤ r → dist b a ≤ ε → dist (r • a) (r • b) ≤ r * ε
+      sm r ε a b hr h =
+          rw (dist-eq-norm (r • a) (r • b), ← smul-sub r a b, norm-smul r (a - b),
+              Real.norm-eq-abs r, abs_of_nonneg hr)
+            (mul-le-mul_of_nonneg_left (rw (dist-eq-norm' b a) at h) hr)
+
+      ball : (g : (ι → ℝ) → E) (x : ι → ℝ) (ε : ℝ) → 𝟘 < ε → ∀ᶠ (𝓝 (g x)) λ y. dist y (g x) ≤ᵖ ε
+      ball g x ε ε0 = unfold Eventuallyᵖ closed_ball in Metric.closed_ball-mem-nhds (g x) ε0
+
+      deltas :
+          (ε : ℝ) → 𝟘 < ε → ∃ λ (δ : ℕ → ℝ). ((n : ℕ) → 𝟘 < δ n) × ((s : Finset ℕ) → ∑∈ s δ ≤ ε)
+      deltas ε ε0 = obtain (lift ε ε0) λ e he.
+          obtain
+            (NnReal.exists_pos-sum_of_Countable {ε = e} (ne_of_gt (NnReal.coe-pos.0 (rw he ε0))) ℕ)
+            λ d hd. obtain hd.1 λ s hs. ∣ (λ n. ↑ℝ d n, (λ n. NnReal.coe-pos.1 (hd.0 n),
+              λ t.
+                le_trans
+                  (sum-le-HasSum t (λ i _. le_of_lt (NnReal.coe-pos.1 (hd.0 i)))
+                    (NnReal.HasSum-coe.1 hs.0))
+                  (rw (← he) (Monotone.unfold NnReal.coe_mono _ _ (le_of_lt hs.1))))) ∣₁
+
+      main : (g : (ι → ℝ) → E)
+          → StronglyMeasurable g
+          → IntegrableOn g (Box.to_set I) μ
+          → HasIntegral I l g
+              (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+              (∫∈∂ (Box.to_set I) μ g)
+      main g hg hgi =
+          let instance ms = borel E in
+          let instance bs = BorelSpace.mk {α = E} in_refl in
+          let instance sp : SeparableSpace (↥ (Set.range g ∪ ｛ 𝟘 ｝ˢ)) =
+            StronglyMeasurable.SeparableSpace-range-union-singleton hg in
+          let hm = StronglyMeasurable.measurable hg in
+          let h0 = SimpleFunc.Tendsto-approx_on-range-Lp-e_lp_norm-zero-mem {f = g} in
+          let fs = SimpleFunc.approx_on g hm (Set.range g ∪ ｛ 𝟘 ｝ˢ) 𝟘 h0 in
+          let hfi : (n : ℕ) → IntegrableOn ⟦ fs n ⟧ (Box.to_set I) μ = λ n.
+            unfold IntegrableOnᵖ in
+            SimpleFunc.Integrable-approx_on-range hm (unfold IntegrableOnᵖ in hgi) n in
+          HasIntegral.of_mul (Measure.real μ (Box.to_set I) + 𝟙 + 𝟙) λ ε ε0.
+            obtain (lift ε ε0) λ e he.
+              obtain
+                (Eventually.exists (
+                  Tendsto.eventually
+                    (SimpleFunc.Tendsto-approx_on-range-L1-enorm hm unfold IntegrableOnᵖ in hgi)
+                    (ge-mem-nhds (
+                      (EnnReal.coe-pos {r = e}).1
+                        (NnReal.coe-pos.0 (subst (λ v. 𝟘 < v) (sym he) ε0))))))
+                λ N₀ hN₀. obtain (deltas ε ε0) λ δ hδ.
+                  let ex = λ (x : ι → ℝ). in_exists (Eventually.exists (
+                      Eventually.and (Eventually.ge-at_top N₀) (
+                        Tendsto.eventually (SimpleFunc.Tendsto-approx_on hm h0 (cl g x))
+                          (ball g x ε ε0)))) in
+                  let Nx = λ (x : ι → ℝ). Classical.choose (ex x) in
+                  let hNx = λ (x : ι → ℝ). Classical.choose_spec (ex x) in
+                  ∣ (λ c x.
+                    BoxIntegral.Integrable.convergence_r
+                      (HasIntegral.integrable (SimpleFunc.has_box_integral (fs (Nx x)) μ I l hl))
+                      (δ (Nx x)) c x,
+                    (λ c. IntegrationParams.RCond.of_b_riemann-eq-false l hl,
+                    λ c π hπ hπp.
+                      let hI : Box.to_set I ≡ Prepartition.i_union π.to_prepartition = sym (
+                        TaggedPrepartition.i_union-to_prepartition π
+                        ∙ (TaggedPrepartition.IsPartition.iff_i_union-eq π).0 hπp) in
+                      let h1 : dist
+                            (integral_sum g (BoxAdditiveMap.to_smul (Measure.to_box_additive μ)) π)
+                            (∑∈ π.boxes
+                              λ J. Measure.real μ (Box.to_set J) • ⟦ fs (Nx (π.tag J)) ⟧ (π.tag J))
+                          ≤ Measure.real μ (Box.to_set I) * ε =
+                        unfold integral_sum in
+                        le_trans
+                          (dist-sum-sum-le_of_le {E = E} π.boxes λ J _.
+                            let hv : ⟦ ⟦ BoxAdditiveMap.to_smul {E = E}
+                                      (Measure.to_box_additive μ) ⟧
+                                    J ⟧
+                                  (g (π.tag J))
+                                ≡ Measure.real μ (Box.to_set J) • g (π.tag J) =
+                              BoxAdditiveMap.to_smul_apply _ J _
+                              ∙ ap (◌• g (π.tag J)) (Measure.to_box_additive_apply μ J) in
+                            subst
+                              (λ v.
+                                dist v
+                                  (Measure.real μ (Box.to_set J) • ⟦ fs (Nx (π.tag J)) ⟧ (π.tag J))
+                                ≤ Measure.real μ (Box.to_set J) * ε)
+                              (sym hv) (sm _ _ _ _ measure_real_nonneg (hNx (π.tag J) ⬝₁)))
+                          (le_of_eq (
+                            sym (Finset.sum-mul π.boxes (λ J. Measure.real μ (Box.to_set J)) ε)
+                            ∙ ap (λ v. v * ε)
+                                (sym (Prepartition.measure-i_union-to_real π.to_prepartition μ)
+                                  ∙ ap (Measure.real μ) (sym hI)))) in
+                      let h2 : dist
+                            (∑∈ π.boxes
+                              λ J. Measure.real μ (Box.to_set J) • ⟦ fs (Nx (π.tag J)) ⟧ (π.tag J))
+                            (∑∈ π.boxes λ J. ∫∈∂ (Box.to_set J) μ ⟦ fs (Nx (π.tag J)) ⟧)
+                          ≤ ε =
+                        le_trans
+                          (le_of_eq (
+                            ap₂ {A = E} dist
+                              (sym (
+                                Prepartition.sum_fiberwise π.to_prepartition (λ J. Nx (π.tag J)) _))
+                              (sym (
+                                Prepartition.sum_fiberwise π.to_prepartition (λ J. Nx (π.tag J))
+                                  _))))
+                          (le_trans
+                            (dist-sum-sum-le_of_le {E = E} _ λ n hn. fib fs hfi Nx δ hδ.0 c π hπ n)
+                            (hδ.1 _)) in
+                      let eU : Box.to_set I ≡ ⋃∈ ⦃memαγ = _⦄ π.boxes (Box.to_set {ι = ι}) =
+                        hI ∙ Prepartition.i_union_def' π.to_prepartition in
+                      let sub : (J : Box ι) → ◌∈◌ ⦃i = _⦄ J π.boxes → Box.to_set J ⊆ Box.to_set I =
+                        λ J hJ.
+                          Box.coe-subset-coe.1 (Prepartition.le_of_mem' π.to_prepartition J hJ) in
+                      let hg_j : (J : Box ι)
+                          → ◌∈◌ ⦃i = _⦄ J π.boxes
+                          → IntegrableOn g (Box.to_set J) μ =
+                        λ J hJ. mono_Set hgi (sub J hJ) in
+                      let hfg_j : (n : ℕ) (J : Box ι)
+                          → ◌∈◌ ⦃i = _⦄ J π.boxes
+                          → IntegrableOn (λ x. ‖ ⟦ fs n ⟧ x - g x ‖) (Box.to_set J) μ =
+                        λ n J hJ.
+                          unfold IntegrableOnᵖ in
+                          Integrable.norm
+                            unfold IntegrableOnᵖ in
+                              IntegrableOn.sub (mono_Set (hfi n) (sub J hJ)) (hg_j J hJ) in
+                      let mJ : (J : Box ι) → ◌∈◌ ⦃i = _⦄ J π.boxes → MeasurableSet (Box.to_set J) =
+                        λ J _. Box.MeasurableSet-coe J in
+                      let h3 : dist (∑∈ π.boxes λ J. ∫∈∂ (Box.to_set J) μ ⟦ fs (Nx (π.tag J)) ⟧)
+                            (∫∈∂ (Box.to_set I) μ g)
+                          ≤ ε =
+                        le_trans
+                          (le_trans
+                            (le_of_eq (
+                              ap (dist _) (
+                                ap (λ s. ∫∈∂ s μ g) eU
+                                ∙ integral-bi_union-Finset π.boxes mJ
+                                    (Prepartition.pairwise_disjoint π.to_prepartition) hg_j)))
+                            (le_trans
+                              (dist-sum-sum-le_of_le {E = E} π.boxes λ J hJ.
+                                le_trans
+                                  (le_of_eq (
+                                    dist-eq-norm (∫∈∂ (Box.to_set J) μ ⟦ fs (Nx (π.tag J)) ⟧)
+                                      (∫∈∂ (Box.to_set J) μ g)
+                                    ∙ ap {A = E} (λ v. ‖ v ‖)
+                                        (sym (
+                                          integral-sub
+                                            (unfold IntegrableOnᵖ in
+                                              mono_Set (hfi (Nx (π.tag J))) (sub J hJ))
+                                            unfold IntegrableOnᵖ in hg_j J hJ))))
+                                  (norm-integral-le_of_norm-le {G = E}
+                                    (unfold IntegrableOnᵖ in hfg_j N₀ J hJ)
+                                    (Eventually.of_forall λ x. dn _ _ (g x) (
+                                      SimpleFunc.edist-approx_on_mono hm h0 x (hNx (π.tag J) ⬝₀)))))
+                              (le_of_eq (
+                                sym (
+                                  integral-bi_union-Finset ⦃nE = _⦄ π.boxes mJ
+                                    (Prepartition.pairwise_disjoint π.to_prepartition) (hfg_j N₀))
+                                ∙ ap (λ s. ∫∈∂ s μ λ x. ‖ ⟦ fs N₀ ⟧ x - g x ‖) (sym eU)))))
+                          (le_trans (nn _ e hN₀) (le_of_eq he)) in
+                      rw (add-mul {R = ℝ}, add-mul {R = ℝ}, one-mul ε)
+                        (le_trans (dist-triangle4 {α = E} _ _ _ _) (add-le-add-three h1 h2 h3)))) ∣₁
+
+pub mod ContinuousOn where
+  -- If f : ℝⁿ → E is continuous on a rectangular box `I`, then it is Box integrable on `I`
+  -- w.r.t. a locally finite measure `μ` with the same integral.
+  pub has_box_integral {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃ftι : Fintype ι⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {f : (ι → ℝ) → E}
+      (μ : Measure (ι → ℝ)) ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {I : Box ι}
+      (hc : ContinuousOn f (Box.Icc· I)) (l : IntegrationParams)
+      → HasIntegral I l f
+          (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+          (∫∈∂ (Box.to_set I) μ f)
+  unfolding BoxIntegral.Integrableᵖ DFunLike.coe IntegrationParams.equiv_prod
+      IntegrationParams.iso_prod OrderIso.symm RelIso.symm
+  has_box_integral {E} μ {I} hc l =
+      obtain (out_ex (BoxIntegral.Integrable.of_ContinuousOn l hc μ)) λ (_ : E) hy.
+        rw
+          (let this =
+              IntegrableOn.mono_Set (ContinuousOn.IntegrableOn-IsCompact (Box.IsCompact-Icc I) hc)
+                Box.coe-subset-Icc in
+            HasIntegral.unique (IntegrableOn.has_box_integral this ⊥ₒ refl)
+              (HasIntegral.mono hy bot-le))
+          hy
+
+pub mod AeContinuous where
+  -- If f : ℝⁿ → E is a.e. continuous and bounded on a rectangular box `I`, then it is Box
+  -- integrable on `I` w.r.t. a locally finite measure `μ` with the same integral.
+  pub has_box_integral {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃ftι : Fintype ι⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {f : (ι → ℝ) → E}
+      (μ : Measure (ι → ℝ)) ⦃lfmμ : IsLocallyFiniteMeasure μ⦄ {I : Box ι}
+      (hb : ∃ λ (C : ℝ). (x : ι → ℝ) → x ∈ Box.Icc· I → ‖ f x ‖ ≤ C)
+      (hc : ∀ᵐ μ λ (x : ι → ℝ). ContinuousAtᵖ f x) (l : IntegrationParams)
+      → HasIntegral I l f
+          (BoxAdditiveMap.to_smul (Measure.to_box_additive μ))
+          (∫∈∂ (Box.to_set I) μ f)
+  unfolding IntegrableOnᵖ
+  has_box_integral {ι} {f} μ {I} hb hc l =
+      obtain
+        (BoxIntegral.Integrable.unfold
+          (BoxIntegral.Integrable.of_bounded_and-ae_continuous l hb μ hc))
+        λ y hy.
+          rw
+            (HasIntegral.unique
+              (IntegrableOn.has_box_integral hI ⊥ₒ
+                unfold DFunLike.coe IntegrationParams.equiv_prod IntegrationParams.iso_prod
+                    OrderIso.symm RelIso.symm in
+                  refl)
+              (HasIntegral.mono hy bot-le))
+            hy
+    where
+      nul : (s : Set (ι → ℝ)) → ⟦ μ ⟧ (s ∖ (s ∩ set_of (ContinuousAtᵖ f))) ≡ 𝟘
+      nul s =
+          rw (Set.sdiff_self_inter {α = ι → ℝ}, Set.sdiff-eq s)
+            (nonpos_iff_eq-zero.0 (
+              le_trans (measure_mono Set.inter-subset_right)
+                (le_of_eq (mem-ae_iff.0 unfold Eventuallyᵖ in hc))))
+
+      cv : (x : ι → ℝ) → x ∈ set_of (ContinuousAtᵖ f) → ContinuousAt f x
+      cv x h = unfold Set ◌∈ᵖ◌ in h
+
+      ci : Box.to_set I ⊆ Box.Icc· I
+      ci = Box.coe-subset-Icc
+
+      hI : IntegrableOn f (Box.to_set I) μ
+      hI =
+          Integrable.fold
+            (AeStronglyMeasurable.mono_measure
+                (ContinuousOn.aestrongly_measurable {μ = μ} (ContinuousOn.of_forall_ContinuousAt cv)
+                  (MeasurableSet.of_ContinuousAt f))
+                (Measure.le_iff.1 λ s hs.
+                  rw (Measure.restrict_apply hs, Measure.restrict_apply hs)
+                    (le_of_le_of_eq (measure_mono Set.inter-subset_left)
+                      (sym (measure-eq-measure_of_null_sdiff Set.inter-subset_left (nul s))))),
+              obtain hb λ C hC.
+                HasFiniteIntegral.of_bounded
+                  ⦃fmμ = IsFiniteMeasure.of_le (Measure.restrict μ (Box.Icc· I))
+                    ⦃fmμ = IsFiniteMeasure.mk (
+                      rw (Measure.restrict_apply {α = ι → ℝ} MeasurableSet.univ,
+                          Set.univ-inter (Box.Icc· I))
+                        (IsCompact.measure-lt-top (Box.IsCompact-Icc I)))⦄
+                    (Measure.restrict_mono ci le_rfl)⦄
+                  (Eventually.iff_exists_mem.1 (
+                    ∣ (Box.to_set I, (self_mem-ae-restrict (Box.MeasurableSet-coe I),
+                      λ z hz. hC z unfold ◌≤ᵖ◌ in Set.Subset.unfold ci z hz)) ∣₁)))

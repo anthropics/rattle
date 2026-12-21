@@ -1,7 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.types.specs.Layout.Lookup use Items
+from Rattle.types.specs.Types.Item use Item as Held0
+from Rattle.types.specs.Types.ItemsFoundCell use Cell as Held1
+use Rattle.types.types
 
-abbrev pub Cell : Type 0
-Cell = Items
+abbrev pub Recalled : Type 0
+Recalled = types.items-found-Recalled Held0 Held1

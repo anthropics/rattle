@@ -1,24 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- One A part, one B part, and two names for one equivalence.
+-- At i = 0 both types are A.
 
-data One : Type 0 where
-  one : One
-
-fromOne : Equiv {0} (One → {}) {}
-fromOne = record
-  { 0 = λ _. record {}
-  ; 1 = λ y. record
-      { 0 = record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} }
-      ; 1 = λ f. ⟨_⟩ record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} } } }
-
-again : Equiv {0} (One → {}) {}
-again = record
-  { 0 = λ _. record {}
-  ; 1 = λ y. record
-      { 0 = record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} }
-      ; 1 = λ f. ⟨_⟩ record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} } } }
-
-ok : (i : 𝕀) → V i (One → {}) {} fromOne → V i (One → {}) {} again
-ok = λ (i : 𝕀) t. t
+ok : (A C D : Type 0) (X : Path (Type 0) C D) (e : Equiv {0} A C) (i : 𝕀) → [i = 0] → V i A (X @ i) e → V i A C e
+ok = λ A C D X e (i : 𝕀). λ [i = 0]. λ t. t

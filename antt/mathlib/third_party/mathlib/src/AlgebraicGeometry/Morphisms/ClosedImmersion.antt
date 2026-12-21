@@ -1,1567 +1,1289 @@
--- Copyright (c) 2023 Jonas van der Schaaf. All rights reserved.
+-- Copyright (c) 2022 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Amelia Livingston, Christian Merten, Jonas van der Schaaf
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Closed immersions of schemes
+-- # Constructors for properties of morphisms between schemes
 --
--- A morphism of schemes `f : X ⟶ Y` is a closed immersion if the underlying map of topological
--- spaces is a closed immersion and the induced morphisms of stalks are all surjective.
+-- This file provides some constructors to obtain morphism properties of schemes from other morphism
+-- properties:
 --
--- ## Main definitions
+-- - `AffineTargetMorphismProperty.diagonal` : Given an affine target morphism property `P`,
+--   `AffineTargetMorphismProperty.diagonal P f` holds if `P (pullback-map_desc f₁ f₂ f)` holds for
+--   two affine open immersions `f₁` and `f₂`.
+-- - `AffineTargetMorphismProperty.of`: Given a morphism property `P` of schemes, this is the
+--   restriction of `P` to morphisms with affine target. If `P` is local at the target, we have
+--   `target_affine_locally (AffineTargetMorphismProperty.of P) ≡ P`.
+-- - `topologically`: Given a property `P` of maps of topological spaces, `(topologically P) f`
+--   holds if `P` holds for the underlying continuous map of `f`.
+-- - `stalkwise`: Given a property `P` of ring homomorphisms,
+--   `(stalkwise P) f` holds if `P` holds for all stalk maps.
 --
--- * `IsClosedImmersion` : The property of scheme morphisms stating `f : X ⟶ Y` is a closed
---   immersion.
+-- Also provides API for showing the standard locality and stability properties for these
+-- types of properties.
 
 from mathlib.Algebra.Category.Ring.Basic use
-    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded, CommRingCat-carrier-type,
-    CommRingCat-category, CommRingCat-coded, CommRingCat-comm_ring,
-    CommRingCat-comm_ring_obj_forget_ring_hom_carrier, CommRingCat-concrete_category,
-    CommRingCat-concrete_category-coe, CommRingCat-forget_reflect_isos
+    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded
 use mathlib.Algebra.Category.Ring.Basic.CommRingCat
-from mathlib.Algebra.Category.Ring.Colimits use CommRingCat-Colimits-has_colimits_comm_ring_cat
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 from mathlib.AlgebraicGeometry.AffineScheme use
-    IsAffine, IsAffine-encodes, IsAffineOpen, IsAffineᵖ, IsBasis-basic_open,
-    arrow_iso_spec_Γ_of_is_affine, is_affine_spec, stalk_map-Injective_of_IsAffine
+    IsAffine, IsAffine-encodes, IsAffineOpen-is_affine_to_scheme_basic_open, IsAffineOpenᵖ,
+    IsAffineᵖ, is_affine_affine_opens_to_scheme, is_affine_spec
+use mathlib.AlgebraicGeometry.AffineScheme.IsAffine
 use mathlib.AlgebraicGeometry.AffineScheme.IsAffineOpen
-from mathlib.AlgebraicGeometry.GammaSpecAdjunction use
-    Spec-map-Injective, Spec-map-Surjective, to_spec_Γ-spec_map-Γ_spec_iso-inv
-from mathlib.AlgebraicGeometry.IdealSheaf.Basic use
-    Scheme-IdealSheafData-coded, Scheme-IdealSheafData-order_bot,
-    Scheme-IdealSheafData-partial_order
-from mathlib.AlgebraicGeometry.IdealSheaf.Subscheme use
-    Scheme-IdealSheafData-is_preimmersion_subscheme_ι, Scheme-is_dominant_to_image,
-    Scheme-is_iso_subscheme_ι_bot_ideal_sheaf_data
-from mathlib.AlgebraicGeometry.Limits use
-    is_affine_of_finite_discrete, is_open_immersion_of_is_empty
-from mathlib.AlgebraicGeometry.Morphisms.Affine use
-    IsAffineHom, IsAffineHom-encodes, is_affine_hom_of_is_affine,
-    is_affine_pullback_of_is_affine_hom, quasi_compact_of_is_affine_hom
-use mathlib.AlgebraicGeometry.Morphisms.Affine.IsAffine
-use mathlib.AlgebraicGeometry.Morphisms.Affine.IsAffineHom
-from mathlib.AlgebraicGeometry.Morphisms.AffineAnd use
-    affine_and, target_affine_locally-affine_and-le, target_affine_locally-affine_and_iff',
-    target_affine_locally-affine_and_iff_affine_locally
 from mathlib.AlgebraicGeometry.Morphisms.Basic use
-    HasAffineProperty, HasAffineProperty-encodes, IsZariskiLocalAtTarget, target_affine_locally
-use mathlib.AlgebraicGeometry.Morphisms.Basic.AffineTargetMorphismProperty
-use mathlib.AlgebraicGeometry.Morphisms.Basic.HasAffineProperty
+    AffineTargetMorphismProperty, AffineTargetMorphismProperty-IsLocal-respects_iso,
+    HasAffineProperty, HasAffineProperty-target_affine_locally_of_is_local, IsZariskiLocalAtSource,
+    IsZariskiLocalAtTarget, of_target_affine_locally_of_IsPullback, target_affine_locally
+use mathlib.AlgebraicGeometry.Morphisms.Basic.IsZariskiLocalAtSource
 use mathlib.AlgebraicGeometry.Morphisms.Basic.IsZariskiLocalAtTarget
-from mathlib.AlgebraicGeometry.Morphisms.Constructors use stalkwise, topologically
-from mathlib.AlgebraicGeometry.Morphisms.FiniteType use
-    LocallyOfFiniteType, LocallyOfFiniteType-encodes, LocallyOfFiniteType-has_ring_hom_property,
-    LocallyOfFiniteTypeᵖ
-from mathlib.AlgebraicGeometry.Morphisms.IsIso use isomorphisms-eq-stalkwise
-from mathlib.AlgebraicGeometry.Morphisms.Preimmersion use
-    IsPreimmersion, IsPreimmersion-encodes, IsPreimmersion-mono_scheme,
-    IsPreimmersion-of_is_open_immersion
-from mathlib.AlgebraicGeometry.Morphisms.QuasiCompact use QuasiCompact
-from mathlib.AlgebraicGeometry.Morphisms.QuasiSeparated use
-    exists_of_res-zero_of_qcqs_of_top, quasi_compact_of_compact_space,
-    quasi_separated_space_of_is_affine
-from mathlib.AlgebraicGeometry.Morphisms.RingHomProperties use affine_locally
-use mathlib.AlgebraicGeometry.Morphisms.RingHomProperties.HasRingHomProperty
-from mathlib.AlgebraicGeometry.Morphisms.SurjectiveOnStalks use
-    SurjectiveOnStalks, SurjectiveOnStalks-comp, SurjectiveOnStalks-encodes,
-    SurjectiveOnStalks-is_zariski_local_at_target, SurjectiveOnStalksᵖ
-use mathlib.AlgebraicGeometry.Morphisms.SurjectiveOnStalks.SurjectiveOnStalks
-from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap use
-    IsDominant, is_closed_embedding_is_zariski_local_at_target, range-eq-univ
 from mathlib.AlgebraicGeometry.OpenImmersion use
-    IsOpenImmersion-is_iso_comm_ring_cat_stalk_map, is_open_immersion_stable_under_base_change
+    IsOpenImmersion, IsOpenImmersion-is_iso_comm_ring_cat_stalk_map, IsOpenImmersion-mono,
+    is_open_immersion_is_multiplicative, is_open_immersion_is_stable_under_composition,
+    is_open_immersion_respects_iso, is_open_immersion_stable_under_base_change
 use mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion
-from mathlib.AlgebraicGeometry.Pullbacks use Scheme-Pullback-has_pullback
-from mathlib.AlgebraicGeometry.ResidueField use Scheme-is_preimmersion_from_spec_residue_field
-from mathlib.AlgebraicGeometry.Restrict use ◌∣_◌
+from mathlib.AlgebraicGeometry.Pullbacks use
+    Scheme-Pullback-has_pullback, Scheme-Pullback-has_pullbacks
+from mathlib.AlgebraicGeometry.Restrict use
+    morphism_restrict-base, morphism_restrict-ι, morphism_restrict-ι_assoc, morphism_restrict_eq,
+    morphism_restrict_opens_range, morphism_restrict_stalk_map, ◌∣_◌
 from mathlib.AlgebraicGeometry.Scheme use
-    Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, Spec-map-comp, Spec-map-id,
-    germ-eq-zero_of_pow-mul-eq-zero, Γˢ, ↥ˢ◌
+    Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, ↥ˢ◌, ◌⁻¹ᵁ◌
 from mathlib.AlgebraicGeometry.Sites.MorphismProperty use
     Scheme-is_jointly_surjective_preserving_open_immersion,
-    Scheme-is_stable_under_base_change_precoverage
-from mathlib.AlgebraicGeometry.Spec use Spec-locally_ringed_space_map, Spec-top_map
+    Scheme-is_stable_under_base_change_precoverage, Scheme-is_stable_under_composition_precoverage
+from mathlib.Base.Std.Lifts use ULift
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Opposite.Opposite
 use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-use mathlib.CategoryTheory.Comma.Basic.Comma
-from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Over-forget_reflects_iso
-use mathlib.CategoryTheory.Comma.Over.Basic.Over
-from mathlib.CategoryTheory.Comma.Over.OverClass use comp-over, over_class
-use mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory
-from mathlib.CategoryTheory.EqToHom use eq_to_iso
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use pullback-fst, pullback-snd
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
-from mathlib.CategoryTheory.MorphismProperty.Basic use
-    MorphismProperty, MorphismProperty-complete_boolean_algebra, MorphismProperty-respects_iso_top
-from mathlib.CategoryTheory.MorphismProperty.Comma use
-    MorphismProperty-Comma-category, MorphismProperty-Comma-coded,
-    MorphismProperty-faithful_over_over_forget, MorphismProperty-full_over_top_over_forget
+use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Shapes.Diagonal use
+    pullback-comp-diagonal, pullback-diagonal, pullback-diagonal_obj,
+    pullback-map-diagonal-IsPullback, pullback_diagonal_map_iso, pullback_diagonal_map_iso-hom-fst,
+    pullback_diagonal_map_iso-hom-snd, pullback_diagonal_map_iso-inv-snd-fst,
+    pullback_diagonal_map_iso-inv-snd-snd
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback-of, pullback, pullback-condition, pullback-congr_hom, pullback-fst,
+    pullback-hom_ext, pullback-lift-fst, pullback-lift-snd, pullback-map, pullback-map-w,
+    pullback-map_desc, pullback-map_desc-comp, pullback-map_is_iso, pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use
+    IsPullback, IsPullback-encodes
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Iso use pullback_fst_iso_of_right_iso
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting use
+    has_pullback_vert_paste, pullback_left_pullback_snd_iso, pullback_left_pullback_snd_iso-hom-fst
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
 from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-has_top,
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
+    MorphismProperty-IsMultiplicative-to_contains_identities
 from mathlib.CategoryTheory.MorphismProperty.Limits use
-    MorphismProperty-is_stable_under_base_change_along
-from mathlib.CategoryTheory.MorphismProperty.Local use MorphismProperty-IsLocalAtTarget-inf
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Retract use Retract
-use mathlib.CategoryTheory.Retract.Retract
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.And
-use mathlib.Core.Core.Subsingleton
-use mathlib.Geometry.RingedSpace.Basic.RingedSpace
+    MorphismProperty-RespectsIso-diagonal, MorphismProperty-universally_is_stable_under_base_change,
+    MorphismProperty-universally_respects_iso
+use mathlib.Core.Prelude.ULift
+from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
+use mathlib.Data.Fin.VecNotation.Matrix
 use mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
-from mathlib.Instances.Parts.Category use basics, class_codes, morphism_classes, set_like
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.LeftInverse
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-use mathlib.Order.CompleteBooleanAlgebra.CompleteBooleanAlgebra
+use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
+use mathlib.Geometry.RingedSpace.SheafedSpace.SheafedSpace
+from mathlib.Instances.Parts.Commutative use categories, ring_categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use basics, complete_lattices, localizations, sets
+use mathlib.Order.ConditionallyCompleteLattice.Basic.CompleteLattice
+use mathlib.Order.ConditionallyCompleteLattice.Defs.ConditionallyCompleteLattice
 use mathlib.Order.Hom.Basic.OrderHom
-from mathlib.Order.Lattice.Nat use Nat-lattice
-from mathlib.Order.Nat use Nat-order_bot
 from mathlib.Prelude.Algebra use
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, Monoid-to_npow,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MulZeroClass-to_zero, NPow-to_pow,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalRingHomClass-to_mul_hom_class, Ring-to_semiring, RingHom-coded, RingHom-fun_like,
-    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
-    RingHomClass-to_non_unital_ring_hom_class, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    Submodule-has_bot, distrib_of_semiring, map-mul, map-pow, map-zero, mul_zero_class_of_semiring,
-    pow-mul-eq-zero_of_le, ◌⧸◌
+    CommRing-to_comm_semiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    Fin-has_of_nat, Ideal, Nat-ne_zero_succ, RingHom-coded, RingHom-ring_hom_class,
+    Semiring-to_non_assoc_semiring
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, ap_proof₂, ap₂, by_prf, dec, enc, eqv, fun_ext, fun_ext⁻, in_all,
-    in_and, in_eq, in_ex, in_refl, in_true, mere, obtain, obtain₂, out_and, out_eq, prf, propext,
-    refl, subst, subst⁻¹, sym, via, witness₂, Ω, ℕ, ↔_refl, ⇓, ∃₂, 𝟘, ↥₁◌, ↥◌, ◌*◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+    #', El, Fin, U, ap, ap₂, dec, enc, in_all, in_all₄, in_all₆, in_eq, in_refl, in_true, obtain,
+    out_eq, refl, subst, subst⁻¹, suc, sym, Ω, ⇓, ∀ᵖ, ∀₆ᵖ, ↥₁◌, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Bijective, Bijectiveᵖ, BoundedOrder-to_order_top, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order, CompleteBooleanAlgebra-to_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_lattice, Finite-of_subsingleton, Injective, IsEmpty,
-    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, Opposite-coded, OrderBot-to_bot,
-    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_min,
-    SemilatticeSup-to_partial_order, Set, Set-Elem-sort, Set-has_le, Set-has_membership,
-    Subsingleton, Surjective, Surjectiveᵖ, le_of_eq, le_trans, ⊤, ⊥ₒ, ◌''◌, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌⁻¹'◌, ｛◌｝ˢ
+    BoundedOrder-to_order_top, ChainCompletePartialOrder-to_partial_order,
+    CompleteLattice-to_lattice, Equiv-equiv_like-coe, Finset-set_like-coe, OrderTop-to_top, Set,
+    le-i_sup, top-le_iff, top-le_iffᵖ, ⊤, ◌⁻¹'◌, ◌∘◌, ⨆◌
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-to_quiver, Comma-coded, Discrete-coded, Functor-coded, IsIso,
-    IsIso-comp_is_iso, IsIso-encodes, IsIso-id, Mono, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    as_iso, cancel_Mono, discrete_category, 𝟙ˡ, 𝟙ₛ, 𝟭, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁,
-    ◌≅◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶◌
-from mathlib.Prelude.Topology use
-    CompactSpace, DenseRangeᵖ, IsClosed, IsClosed-encodes, IsClosedEmbedding,
-    IsClosedEmbedding-encodes, IsClosedEmbeddingᵖ, IsEmbedding, IsOpenMap,
-    Subsingleton-discrete_topology
-from mathlib.RingTheory.Ideal.Maps use RingHom-is_two_sided_ker
-from mathlib.RingTheory.Ideal.Quotient.Defs use
-    Ideal-Quotient-comm_ring, Ideal-Quotient-ring, Ideal-has_quotient, Ideal-has_quotient_ring
-from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum-coded
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-category, TopCat-coded,
-    TopCat-concrete_category-coe, TopCat-str
-use mathlib.Topology.Closure.Dense
-use mathlib.Topology.Defs.Basic.IsClosedMap
-use mathlib.Topology.Defs.Basic.IsOpenMap
-from mathlib.Topology.Homeomorph.Defs use IsHomeomorph
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-use mathlib.Topology.Maps.Basic.IsEmbedding
-from mathlib.Topology.Sets.Closeds use Closeds-coded, Closeds-set_like, Closeds-set_like-coe
-use mathlib.Topology.Sets.Closeds.Closeds
-from mathlib.Topology.Sets.Opens use
-    Opens-coded, Opens-complete_lattice, Opens-partial_order, Opens-set_like, Opens-set_like-coe
-mod AlgebraicGeometry where
-  pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.AlgebraicGeometry use Surjective
-  pub from mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry use IsReduced
-mod Bijective where
-  pub from mathlib.Logic.Function.Basic.Bijective use surjective
-  pub from mathlib.Logic.Function.Defs.Bijective use fold, «unfold»
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Comma.Over.OverClass.CategoryTheory use over
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-mod Finset where
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use mk
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-
+    CategoryStruct-comp, HasLimit-encodes, IsIso-comp_is_iso, IsIso-inv_is_iso, as_iso, cancel_Mono,
+    has_limit_of_has_limits_of_shape, 𝟙ˡ, ⌜◌⌝, ◌ˢᵗ, ◌≪≫◌, ◌≫◌, ◌⟶◌, 𝟙⟨◌⟩
+from mathlib.Prelude.Topology use Continuous, IsOpen, Subtype-topological_space, TopologicalSpace
+from mathlib.RingTheory.Ideal.Maps use Ideal-IsPrime-comap
+use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
+from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
+use mathlib.RingTheory.OreLocalization.Ring.OreLocalization
+from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum, PrimeSpectrum-is_prime
+use mathlib.RingTheory.Spectrum.Prime.RingHom.PrimeSpectrum
+from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
+use mathlib.Topology.Defs.Induced.Subtype
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+from mathlib.Topology.Sets.OpenCover use IsOpenCover, IsOpenCoverᵖ
+use mathlib.Topology.Sets.OpenCover.IsOpenCover
+from mathlib.Topology.Sets.Opens use Opens
+pub mod AffineTargetMorphismProperty where
+  pub from mathlib.AlgebraicGeometry.Morphisms.Basic.AffineTargetMorphismProperty use
+      Arrow-mk-iso_iff, IsLocal, IsStableUnderBaseChange, RespectsIso-mk,
+      cancel_left_of_RespectsIso, cancel_right_of_RespectsIso, of, to_property
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use Sigma-Equiv-Prod, trans, ulift
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm, prod_punit, punit_prod
+mod Fin where
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+pub mod HasAffineProperty where
+  pub from mathlib.AlgebraicGeometry.Morphisms.Basic.HasAffineProperty use
+      IsLocal-affine_property, is_stable_under_base_change, is_zariski_local_at_target, mk,
+      of_IsPullback, of_IsZariskiLocalAtTarget, of_OpenCover
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use is_two_sided
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use
-        comm_ring, lift-Surjective_of_Surjective, mk, mk-Surjective
-
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, «unfold»
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp
-
-pub mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use empty, univ
-  pub from mathlib.Topology.Closure.IsClosed use closure-eq
-
-mod IsClosedEmbedding where
-  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use IsClosed-range
-  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use
-      IsClosed-iff_image-IsClosed, comp, is_closed_map, is_inducing,
-      of_Continuous-Injective-IsClosedMap
-
-pub mod IsDominant where
-  pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.IsDominant use mk
-
-mod IsHomeomorph where
-  pub from mathlib.Topology.Homeomorph.Lemmas.IsHomeomorph use iff_IsEmbedding-Surjective
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.IsHomeomorph use homeomorph
-
-pub mod IsIso where
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.IsIso use iff_of_reflects_iso
-  pub from mathlib.CategoryTheory.Iso.IsIso use
-      comp_is_iso, eq-comp-inv, inv-comp-eq, inv-hom-id_assoc, mk
-  pub from mathlib.CategoryTheory.Opposites.IsIso use op_iff
-
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use residue
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply
-  pub from mathlib.CategoryTheory.Iso.Iso use inv-hom-id, is_iso_hom, is_iso_inv, symm, trans
-  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use op
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap·
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
+mod IsPullback where
+  pub from mathlib.AlgebraicGeometry.Restrict.IsPullback use morphism_restrict
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
+      of_id-fst, paste_vert, paste_vert_iff
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
+      flip, iso_pullback, iso_pullback-hom-snd, iso_pullback-inv-snd, of_HasPullback, to_comm_sq
 
 mod MorphismProperty where
   pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      RespectsIso, cancel_left_of_RespectsIso, complete_boolean_algebra
-  pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty use Over
+      RespectsIso, RespectsRight, cancel_left_of_RespectsIso, ext, isomorphisms
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      IsMultiplicative, IsMultiplicative-to_is_stable_under_composition
+      HasOfPostcompProperty, IsStableUnderComposition, of_postcomp
   pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderBaseChange, pullback-fst, pullback-snd
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image
+      IsStableUnderBaseChange, of_IsPullback, universally-mk'
+  pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty use
+      IsLocalAtSource-to_respects
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+      diagonal, universally
 
   pub mod Arrow where
     pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
-  pub mod Comma where
-    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use prop
-    unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use
-        hom_from_comma_of_is_iso, id, iso_from_comma, iso_mk
-
-    pub mod Hom where
-      unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma.Hom use
-          comp
-
-  pub mod ContainsIdentities where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
-        mk
-
-  pub mod IsLocalAtTarget where
-    pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty.IsLocalAtTarget use inf
-
-  pub mod IsMultiplicative where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
-        has_top
+  pub mod IsLocalAtSource where
+    pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty.IsLocalAtSource use
+        mk_of_iff_of_ZeroHypercover
 
   pub mod IsStableUnderComposition where
     pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
-        comp-mem, mk
-
-  pub mod Over where
-    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Over use
-        forget, hom_mk, mk
-    unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Over use
-        iso_mk
-
-    pub mod Hom where
-      pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Over.Hom use ext
+        mk
 
   pub mod RespectsIso where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsIso use mk
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.RespectsIso use
+        of_IsStableUnderComposition
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.RespectsIso use
+        diagonal
+
+  pub mod RespectsLeft where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsLeft use mk
+
+  pub mod RespectsRight where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsRight use
+        mk, postcomp
 
 mod Opens where
-  pub from mathlib.Topology.Category.TopCat.Opens.Opens use map-coe
-  pub from mathlib.Topology.Sets.Opens.Opens use coe-mk, ext, is_open, mem-mk, mem-top, mk
+  pub from mathlib.Topology.Category.TopCat.Opens.Opens use map, map-i_sup, mem-map
+  pub from mathlib.Topology.Sets.Opens.Opens use complete_lattice, mem-i_sup, mem-top, set_like
 
-  pub mod IsBasis where
-    pub from mathlib.Topology.Sets.Opens.Opens.IsBasis use iff_nbhd
-
-mod PresheafedSpace where
-  unfoldable pub from mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace use comp
-
-  pub mod Hom where
-    unfoldable pub from mathlib.Geometry.RingedSpace.Stalks.PresheafedSpace.Hom use stalk_map
-
-mod PrimeSpectrum where
-  pub from mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum use
-      IsClosedEmbedding-comap_of_Surjective
-  unfoldable pub from mathlib.RingTheory.Spectrum.Prime.RingHom.PrimeSpectrum use comap
+mod Precoverage where
+  pub mod ZeroHypercover where
+    pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage.ZeroHypercover use
+        bind, pullback₁
 
 mod Quiver where
-  pub from mathlib.CategoryTheory.Category.Preorder.Quiver use Hom-le
-  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-unop_inj
-  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.Quiver use Hom-cast_top_cat_of
-
-mod RingEquiv where
-  unfoldable pub from mathlib.Algebra.Category.Ring.Basic.RingEquiv use to_comm_ring_cat_iso
-  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use of_bijective
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unwrap-cast
+  unfoldable pub from mathlib.AlgebraicGeometry.Scheme.Quiver use Hom-cast_to_locally_ringed
 
 mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use coe-comp, ext
-  pub from mathlib.RingTheory.FiniteType.RingHom use FiniteTypeᵖ
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use Injective-iff_ker-eq-bot, ker, mem-ker
-  pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingHom use ker_lift-Injective, ker_lift-mk
-  pub from mathlib.RingTheory.RingHom.Surjective.RingHom use
-      Surjective-IsStableUnderBaseChange, Surjective-RespectsIso,
-      Surjective-local_ring_hom_of_Surjective
-  pub from mathlib.RingTheory.RingHomProperties.RingHom use to_morphism_property-RespectsIso_iff
+  pub from mathlib.RingTheory.RingHomProperties.RingHom use
+      RespectsIso, to_morphism_property-RespectsIso_iff, Property
   unfoldable pub from mathlib.Algebra.Category.Ring.Basic.RingHom use cast_to_comm_ring_cat_of
-  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingHom use ker_lift
   unfoldable pub from mathlib.RingTheory.RingHomProperties.RingHom use to_morphism_property
 
-  pub mod FiniteType where
-    pub from mathlib.RingTheory.FiniteType.RingHom.FiniteType use of_Surjective
-    pub from mathlib.RingTheory.RingHom.FiniteType.RingHom.FiniteType use is_local
+  pub mod RespectsIso where
+    pub from mathlib.RingTheory.RingHomProperties.RingHom.RespectsIso use
+        cancel_left_IsIso, cancel_right_IsIso
 
-  pub mod IsStableUnderBaseChange where
-    pub from mathlib.AlgebraicGeometry.Morphisms.RingHomProperties.RingHom.IsStableUnderBaseChange use
-        pullback-fst-app_top
-
-pub mod Scheme where
+mod Scheme where
   pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use
-      arrow_stalk_map_spec_iso, compact_space_of_is_affine
+      arrow_stalk_map_spec_iso, is_affine_affine_cover
+  pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme use cover_of_is_iso
   pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use
-      affine_cover, fintype_i₀_finite_subcover, is_open_immersion_f, zero_of_zero-cover
-  pub from mathlib.AlgebraicGeometry.GammaSpecAdjunction.Scheme use
-      to_spec_Γ, to_spec_Γ-app_top, to_spec_Γ_naturality_assoc
-  pub from mathlib.AlgebraicGeometry.IdealSheaf.Basic.Scheme use IdealSheafData, ker_functor
-  pub from mathlib.AlgebraicGeometry.IdealSheaf.Subscheme.Scheme use
-      is_dominant_to_image, is_iso_subscheme_ι_bot_ideal_sheaf_data
-  pub from mathlib.AlgebraicGeometry.Over.Scheme use Over
-  pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme use IsEmpty-pullback
-  pub from mathlib.AlgebraicGeometry.ResidueField.Scheme use
-      from_spec_residue_field, range-from_spec_residue_field
+      OpenCover, affine_cover, is_open_immersion_f
+  pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme use pullback_map_is_open_immersion
+  pub from mathlib.AlgebraicGeometry.Restrict.Scheme use
+      iso_of_eq, iso_of_eq-hom-ι_assoc, open_cover_of_is_open_cover
   pub from mathlib.AlgebraicGeometry.Scheme.Scheme use
-      Opens, Spec, base, basic_open, category, coded, forget_to_top, preimage-basic_open-top,
-      presheaf, Γ_spec_iso
-  unfoldable pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use affine_opens, iso_spec
-  unfoldable pub from mathlib.AlgebraicGeometry.ResidueField.Scheme use residue
+      Opens, base, basic_open, category, coded, presheaf, sheafed, top
+  pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use zariski_precoverage
+  unfoldable pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme use of_restrict
+
+  pub mod Cover where
+    pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme.Cover use
+        pullback_hom, pushforward_iso
 
   pub mod Hom where
-    pub from mathlib.AlgebraicGeometry.IdealSheaf.Basic.Scheme.Hom use
-        ker, ker-eq-bot_of_IsIso, ker_apply, support-ker
-    pub from mathlib.AlgebraicGeometry.IdealSheaf.Subscheme.Scheme.Hom use
-        image_ι, stalk_functor-to_image-Injective, to_image, to_image-image_ι
-    pub from mathlib.AlgebraicGeometry.Morphisms.Preimmersion.Scheme.Hom use is_embedding
-    pub from mathlib.AlgebraicGeometry.Morphisms.SurjectiveOnStalks.Scheme.Hom use
-        stalk_map-Surjective
-    pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.Scheme.Hom use dense_range
-    pub from mathlib.AlgebraicGeometry.Over.Scheme.Hom use IsOver
     pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use
-        app, app_top, comp-app_top, continuous, germ-stalk_map_apply, is_iso_base,
-        is_iso_comm_ring_cat_app, map-app_le, preimage_mono, stalk_map-comp
-    unfoldable pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use
-        app_le, app_top-cast, stalk_map
+        comp-preimage, continuous, is_iso_base, stalk_map, stalk_map-comp
+    unfoldable pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use stalk_map-comp-cast
 
-  pub mod IdealSheafData where
-    pub from mathlib.AlgebraicGeometry.IdealSheaf.Basic.Scheme.IdealSheafData use
-        coded, ext_of_IsAffine, support-bot, support-eq-top_iff
-    pub from mathlib.AlgebraicGeometry.IdealSheaf.Subscheme.Scheme.IdealSheafData use
-        inclusion-comp, inclusion-id, inclusion-subscheme_ι, is_preimmersion_subscheme_ι,
-        ker-subscheme_ι, range-subscheme_ι, subscheme_obj_iso, subscheme_ι-app
-    unfoldable pub from mathlib.AlgebraicGeometry.IdealSheaf.Basic.Scheme.IdealSheafData use support
-    unfoldable pub from mathlib.AlgebraicGeometry.IdealSheaf.Subscheme.Scheme.IdealSheafData use
-        inclusion, subscheme_ι, subscheme_ι-app-cast
+  pub mod Opens where
+    pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use
+        is_open_immersion_ι, opens_range-ι, to_scheme
+    unfoldable pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use ι
 
-  pub mod OpenCover where
-    pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme.OpenCover use finite_subcover
+  pub mod Pullback where
+    pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme.Pullback use
+        has_pullback, is_affine_of_is_affine_is_affine_is_affine, open_cover_of_base,
+        open_cover_of_left_right
 
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use
-      image-comp, preimage-image-eq, range-eq-empty, range-eq-univ
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-range, range
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl, subset-compl_iff_Disjoint_left
+  pub from mathlib.Data.Set.Operations.Set use restrict_preimage
   unfoldable pub from mathlib.Data.Set.Defs.Set use univ
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use comp, fold, «unfold»
-  pub from mathlib.Logic.Function.Basic.Surjective use of_comp
-
 mod TopCat where
-  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
-      carrier-coded, homeo_of_iso, iso_of_homeo
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
+      carrier-coded, carrier-unwrap, carrier-wrap
+  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.TopCat use homeo_of_iso
 
   pub mod Hom where
     unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
 
   pub mod Presheaf where
-    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use
-        stalk, stalk_functor, stalk_pushforward,
-        stalk_pushforward-stalk_pushforward-iso_of_IsInducing
-    unfoldable pub from mathlib.Topology.Sheaves.Presheaf.TopCat.Presheaf use restrict
-    unfoldable pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use Γ_germ
+    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use stalk
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+pub mod AffineTargetMorphismProperty where
+  -- The `AffineTargetMorphismProperty` associated to the diagonal of `target_affine_locally P`.
+  unfoldable pub diagonal {ℓ} :
+      (P : AffineTargetMorphismProperty {ℓ}) → AffineTargetMorphismProperty {ℓ}
+  diagonal P X _ f x =
+      ∀₆ᵖ
+        λ (U₁ U₂ : Scheme) (f₁ : U₁ ⟶ X) (f₂ : U₂ ⟶ X) (i : El (IsAffineᵖ U₁))
+            (j : El (IsAffineᵖ U₂)).
+          IsOpenImmersion U₁ X f₁
+          →ᵖ IsOpenImmersion U₂ X f₂
+          →ᵖ P (pullback f₁ f₂) (pullback (f₁ ≫ f) (f₂ ≫ f)) (pullback-map_desc f₁ f₂ f) (
+              enc (
+                Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine (f₁ ≫ f) (f₂ ≫ f)
+                  ⦃affX = dec i⦄ ⦃affY = dec j⦄ ⦃affZ = dec x⦄))
 
--- A morphism of schemes `X ⟶ Y` is a closed immersion if the underlying
--- topological map is a closed embedding and the induced stalk maps are surjective.
-pub record IsClosedImmersion {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) : Type ℓ where
-  pub to_surjective_on_stalks : SurjectiveOnStalks f
-  pub open to_surjective_on_stalks use *
-  pub is_closed_embedding' : IsClosedEmbedding ⟦ Scheme.base (⇓ f) ⟧
-
-abbrev pub IsClosedImmersionᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Ω
-IsClosedImmersionᵖ f = ⟪ IsClosedImmersion f ⟫
-
-pub mod IsClosedImmersion where
-  instance abbrev pub encodes {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Enc (IsClosedImmersion f)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Mere (IsClosedImmersion f)
-  mere = Root.mere λ x _ _. x
-
-  pub mk {ℓ} :
-      {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃to_surjective_on_stalks : SurjectiveOnStalks f⦄
-      (is_closed_embedding : IsClosedEmbedding ⟦ Scheme.base (⇓ f) ⟧)
-      → IsClosedImmersion f
-  mk ⦃to_surjective_on_stalks⦄ is_closed_embedding = record {
-    to_surjective_on_stalks = to_surjective_on_stalks;
-    is_closed_embedding' = is_closed_embedding;
-  }
-
-pub from IsClosedImmersion use encodes as IsClosedImmersion-encodes, mere as IsClosedImmersion-mere
-
-instance pub IsClosedImmersion-to_surjective_on_stalks {ℓ} :
-    {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃i : IsClosedImmersion f⦄ → SurjectiveOnStalks f
-IsClosedImmersion-to_surjective_on_stalks ⦃i⦄ = i.to_surjective_on_stalks
-
-pub mod IsClosedImmersion where
-  pub is_closed_embedding {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃i : IsClosedImmersion f⦄
-      → IsClosedEmbedding ⟦ Scheme.base (⇓ f) ⟧
-  is_closed_embedding f ⦃i⦄ = i.is_closed_embedding'
-
-  pub iff {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
-      → IsClosedImmersion f ↔ SurjectiveOnStalks f × IsClosedEmbedding ⟦ Scheme.base (⇓ f) ⟧
-  iff f = (λ h. (h.to_surjective_on_stalks, h.is_closed_embedding'),
-      λ (a, b). mk ⦃to_surjective_on_stalks = a⦄ b)
-
-pub mod Scheme where
-  pub mod Hom where
-    pub is_closed_embedding {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃i : IsClosedImmersion f⦄ → IsClosedEmbedding ⟦ base (⇓ f) ⟧
-    is_closed_embedding f ⦃i⦄ = i.is_closed_embedding'
-
-pub mod IsClosedImmersion where
-  iffᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
-      → IsClosedImmersionᵖ f ≡ SurjectiveOnStalksᵖ f ∧ᵖ IsClosedEmbeddingᵖ ⟦ Scheme.base (⇓ f) ⟧
-  iffᵖ f = eqv (iff f)
-
-  pub eq-inf {ℓ} :
-      (λ _ _. IsClosedImmersionᵖ)
-      ≡ topologically {ℓ} (λ α _ i j. IsClosedEmbeddingᵖ ⦃cX = α.coded⦄ ⦃tX = i⦄ ⦃tY = j⦄) ⊓ λ _ _.
-          SurjectiveOnStalksᵖ
-  unfolding topologically
-  eq-inf = fun_ext λ _. fun_ext λ _. fun_ext λ _. propext (rw (iffᵖ {ℓ}, And.commᵖ) ↔_refl)
-
-  pub iff_IsPreimmersion {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y}
-      → IsClosedImmersion f ↔ IsPreimmersion f × IsClosed (Set.range ⟦ Scheme.base (⇓ f) ⟧)
-  iff_IsPreimmersion =
-      (λ h.
-          (record {
-            to_surjective_on_stalks = h.to_surjective_on_stalks;
-            is_embedding' = h.is_closed_embedding'.to_is_embedding';
-          },
-            h.is_closed_embedding'.is_closed_range'),
-        λ (a, b).
-          mk ⦃to_surjective_on_stalks = a.to_surjective_on_stalks⦄
-            (record { to_is_embedding' = a.is_embedding'; is_closed_range' = b }))
-
-  pub of_IsPreimmersion {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃pref : IsPreimmersion f⦄
-      (hf : IsClosed (Set.range ⟦ Scheme.base (⇓ f) ⟧))
-      → IsClosedImmersion f
-  of_IsPreimmersion f hf = search iff_IsPreimmersion
-
-  instance pub is_preimmersion {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃cif : IsClosedImmersion f⦄ → IsPreimmersion f
-  is_preimmersion f ⦃cif⦄ = (iff_IsPreimmersion.0 cif).0
-
-  -- Isomorphisms are closed immersions.
-  instance pub of_is_iso_scheme {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃isof : IsIso f⦄ → IsClosedImmersion f
-  unfolding Bijectiveᵖ DFunLike.coe TopCat.homeo_of_iso
-  of_is_iso_scheme f = record {
-    to_surjective_on_stalks = SurjectiveOnStalks.mk λ x.
-        ConcreteCategory.Bijective-of_IsIso ⦃conCFC = CommRingCat.concrete_category⦄
-          (Scheme.Hom.stalk_map f x)
-          ⦃isof = IsOpenImmersion.is_iso_comm_ring_cat_stalk_map f
-            ⦃oiXY = IsOpenImmersion.of_is_iso f⦄ x⦄ ⬝₁;
-    is_closed_embedding' = Homeomorph.is_closed_embedding (TopCat.homeo_of_iso
-          (as_iso (Scheme.base (⇓ f)) ⦃isof = Scheme.Hom.is_iso_base f⦄));
-  }
-
-  instance pub of_is_empty_carrier_carrier_comm_ring_cat {ℓ} :
-      {X Y : Scheme {ℓ}} ⦃empX : IsEmpty (↥ˢ X)⦄ (f : X ⟶ Y) → IsClosedImmersion f
-  of_is_empty_carrier_carrier_comm_ring_cat f =
-      let instance if' = is_open_immersion_of_is_empty f in
-      of_IsPreimmersion f (rw Set.range-eq-empty IsClosed.empty)
-
-  instance pub is_multiplicative {ℓ} :
-      MorphismProperty.IsMultiplicative ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. IsClosedImmersionᵖ
-  unfolding LocallyRingedSpace.comp PresheafedSpace.comp
-  is_multiplicative = record {
-    to_contains_identities =
-        MorphismProperty.ContainsIdentities.mk λ x. enc (of_is_iso_scheme (𝟙ˡ x));
-    to_is_stable_under_composition = MorphismProperty.IsStableUnderComposition.mk λ X Y Z f g x y.
-        let instance a = (dec {P = IsClosedImmersion f} x).to_surjective_on_stalks in
-        let instance b = (dec {P = IsClosedImmersion g} y).to_surjective_on_stalks in
-        enc (
-          mk {f = f ≫ g}
-            unfold CategoryStruct-comp DFunLike.coe in
-              IsClosedEmbedding.comp (Scheme.Hom.is_closed_embedding g ⦃i = dec y⦄)
-                (Scheme.Hom.is_closed_embedding f ⦃i = dec x⦄));
-  }
-
-  -- Composition of closed immersions is a closed immersion.
-  instance pub comp {ℓ} :
-      {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) ⦃cif : IsClosedImmersion f⦄
-      ⦃cig : IsClosedImmersion g⦄
-      → IsClosedImmersion (f ≫ g)
-  comp f g ⦃cif⦄ ⦃cig⦄ = dec (
-      MorphismProperty.IsStableUnderComposition.comp-mem
-        ⦃i = MorphismProperty.IsMultiplicative-to_is_stable_under_composition
-          ⦃i = is_multiplicative⦄⦄
-        f g (enc cif) (enc cig))
-
-  -- Composition with an isomorphism preserves closed immersions.
-  instance pub respects_iso {ℓ} :
-      MorphismProperty.RespectsIso ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. IsClosedImmersionᵖ
-  respects_iso =
-      MorphismProperty.RespectsIso.mk _
-        (λ X Y Z e f hf.
-          enc
-            (comp e.hom f ⦃cif = of_is_iso_scheme e.hom ⦃isof = Iso.is_iso_hom e⦄⦄ ⦃cig = dec hf⦄))
-        λ X Y Z e f hf.
-          enc (comp f e.hom ⦃cif = dec hf⦄ ⦃cig = of_is_iso_scheme e.hom ⦃isof = Iso.is_iso_hom e⦄⦄)
-
-  instance pub has_subscheme_ι {ℓ} : {X : Scheme {ℓ}} (I : Scheme.IdealSheafData X)
-      → IsClosedImmersion (Scheme.IdealSheafData.subscheme_ι I)
-  unfolding Scheme.IdealSheafData.support TopCat.carrier-coded
-  has_subscheme_ι {X} I =
-      of_IsPreimmersion _ ⦃pref = Scheme.IdealSheafData.is_preimmersion_subscheme_ι I⦄ (
-        rw (Scheme.IdealSheafData.range-subscheme_ι I) (
-          Closeds.is_closed
-            ⦃cα = X.to_locally_ringed_space.to_sheafed_space.to_presheafed_space.carrier.carrier.coded⦄
-            ⦃tα = _⦄ _))
-
-  -- Given two commutative rings `R S : CommRingCat` and a surjective morphism `f : R ⟶ S`, the
-  -- induced scheme morphism `Spec-map f` from Spec S to Spec R is a closed immersion.
-  pub spec_of_Surjective {ℓ} :
-      {R S : CommRingCat {ℓ}} (f : R ⟶ S) (h : Surjective ⟦ f ⟧) → IsClosedImmersion (Spec-map f)
-  unfolding CommRingCat-carrier DFunLike.coe PrimeSpectrum.comap RingHom.to_morphism_property Set
-      Spec-locally_ringed_space_map Spec-map Spec-top_map TopCat-carrier
-  spec_of_Surjective {R} {S} f h = record {
-    to_surjective_on_stalks = SurjectiveOnStalks.mk λ x.
-        let instance ix = x.is_prime in
-        let this : MorphismProperty.RespectsIso
-            (RingHom.to_morphism_property λ _ _ _ _ f. Surjectiveᵖ ⟦ f ⟧) =
-          (RingHom.to_morphism_property-RespectsIso_iff).0 RingHom.Surjective-RespectsIso in
-        (MorphismProperty.Arrow.mk-iso_iff ⦃cC = CommRingCat.coded⦄
-            (RingHom.to_morphism_property λ _ _ _ _ f. Surjectiveᵖ ⟦ f ⟧) ⦃riP = this⦄
-            (Scheme.arrow_stalk_map_spec_iso f x)).1
-          (RingHom.Surjective-local_ring_hom_of_Surjective ⦃cR = CommRingCat.carrier-coded {s = R}⦄
-            ⦃cS = CommRingCat.carrier-coded {s = S}⦄
-            ⦃rR = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = R}⦄
-            ⦃rS = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = S}⦄
-            (CommRingCat.Hom.hom f.out) h x.as_ideal);
-    is_closed_embedding' =
-        PrimeSpectrum.IsClosedEmbedding-comap_of_Surjective ⦃cR = CommRingCat.carrier-coded {s = R}⦄
-          (↥₁ S) ⦃cS = CommRingCat.carrier-coded {s = S}⦄
-          ⦃rR = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = R}⦄
-          ⦃rS = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = S}⦄
-          (CommRingCat.Hom.hom f.out) h;
-  }
-
-  -- For any ideal `I` in a commutative ring `R`, the morphism
-  -- `Spec-map (CommRingCat.of_hom (Ideal.Quotient.mk I))` induced by the quotient map is a closed
-  -- immersion.
-  instance pub spec_of_quotient_mk {ℓ} : {R : CommRingCat {ℓ}} (I : Ideal (↥₁ R))
-      → IsClosedImmersion (Spec-map (CommRingCat.of_hom (Ideal.Quotient.mk I)))
-  spec_of_quotient_mk {R} I =
-      let c = CommRingCat.carrier-coded {s = R} in
-      let r = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = R} in
-      spec_of_Surjective _
-        unfold CommRingCat-carrier in
-          Ideal.Quotient.mk-Surjective ⦃cR = _⦄ ⦃rR = r.to_ring⦄
-            ⦃tsI = Ideal.is_two_sided ⦃cα = c⦄ ⦃rα = r⦄ I⦄
-
-  -- Any morphism between affine schemes that is surjective on global sections is a
-  -- closed immersion.
-  pub of_Surjective_of_IsAffine {ℓ} :
-      {X Y : Scheme {ℓ}} ⦃affX : IsAffine X⦄ ⦃affY : IsAffine Y⦄ (f : X ⟶ Y)
-      (h : Surjective ⟦ Scheme.Hom.app_top f ⟧)
-      → IsClosedImmersion f
-  of_Surjective_of_IsAffine f h = dec (
-      (MorphismProperty.Arrow.mk-iso_iff (λ _ _. IsClosedImmersionᵖ)
-          (arrow_iso_spec_Γ_of_is_affine f)).1
-        (enc (spec_of_Surjective _ h)))
-
-  -- If `f ≫ g` and `g` are closed immersions, then `f` is a closed immersion.
-  -- Also see `IsClosedImmersion.of_comp` for the general version
-  -- where `g` is only required to be separated.
-  pub of_comp-IsClosedImmersion {ℓ} :
-      {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) ⦃cig : IsClosedImmersion g⦄
-      ⦃cifg : IsClosedImmersion (f ≫ g)⦄
-      → IsClosedImmersion f
-  unfolding CategoryStruct-comp DFunLike.coe LocallyRingedSpace.comp PresheafedSpace.comp
-  of_comp-IsClosedImmersion f g ⦃cig⦄ ⦃cifg⦄ = record {
-    to_surjective_on_stalks = SurjectiveOnStalks.mk λ x.
-        let h = Scheme.Hom.stalk_map-Surjective (f ≫ g) ⦃i = cifg.to_surjective_on_stalks⦄ x in
-        Surjective.of_comp (simp (Scheme.Hom.stalk_map-comp) at h);
-    is_closed_embedding' =
-        let h = Scheme.Hom.is_closed_embedding (f ≫ g) ⦃i = cifg⦄ in
-        IsClosedEmbedding.of_Continuous-Injective-IsClosedMap (Scheme.Hom.continuous f)
-          (Injective.of_comp {f = ⟦ Scheme.base (⇓ g) ⟧} h.injective')
-          (IsClosedMap.fold λ Z hZ.
-            (IsClosedEmbedding.IsClosed-iff_image-IsClosed
-                (Scheme.Hom.is_closed_embedding g ⦃i = cig⦄)).1
-              (rw (← Set.image-comp)
-                (IsClosedMap.unfold (IsClosedEmbedding.is_closed_map h) Z hZ)));
-  }
-
-  instance pub spec_map_residue {ℓ} :
-      {X : Scheme {ℓ}} (x : ↥ˢ X) → IsClosedImmersion (Spec-map (Scheme.residue X x))
-  unfolding IsLocalRing.residue Scheme.residue
-  spec_map_residue {X} x =
-      spec_of_Surjective (Scheme.residue X x)
-        unfold CommRingCat-carrier in
-          let instance ix =
-            LocallyRingedSpace.is_local_ring_carrier_stalk X.to_locally_ringed_space x in
-          let s = TopCat.Presheaf.stalk ⦃cC = CommRingCat.coded⦄ (Scheme.presheaf X) x in
-          let instance r = CommRingCat.comm_ring_obj_forget_ring_hom_carrier {R = s} in
-          Ideal.Quotient.mk-Surjective
-            ⦃cR = (CommRingCat.forget.obj
-              (TopCat.Presheaf.stalk ⦃cC = CommRingCat.coded⦄ (Scheme.presheaf X) x)).coded⦄
-            ⦃rR = r.to_ring⦄
-            ⦃tsI = Ideal.is_two_sided ⦃cα = CommRingCat.carrier-coded {s = s}⦄ ⦃rα = r⦄ (
-              IsLocalRing.maximal_ideal (↥₁ s) ⦃cR = CommRingCat.carrier-coded {s = s}⦄
-                ⦃sR = CommRing.to_comm_semiring ⦃s = r⦄⦄)⦄
-
-  instance pub is_affine_hom {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃cif : IsClosedImmersion f⦄ → IsAffineHom f
-  is_affine_hom f =
-      IsAffineHom.of_IsInducing f (IsClosedEmbedding.is_inducing (Scheme.Hom.is_closed_embedding f))
-        (IsClosedEmbedding.IsClosed-range (Scheme.Hom.is_closed_embedding f))
-
-  instance pub is_iso_scheme_to_image {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃cif : IsClosedImmersion f⦄ → IsIso (Scheme.Hom.to_image f)
-  unfolding stalkwise DenseRangeᵖ MorphismProperty.inverse_image
-  is_iso_scheme_to_image {X} f ⦃cif⦄ = dec (
-      subst (λ P. El (P _ _ (Scheme.Hom.to_image f))) (sym isomorphisms-eq-stalkwise)
-        (in_and (enc top) (
-          in_all λ x. enc (
-            Bijective.fold (inj x,
-              Scheme.Hom.stalk_map-Surjective _
-                ⦃i = IsClosedImmersion-to_surjective_on_stalks ⦃i = c⦄⦄ x)))))
-    where
-      c : IsClosedImmersion (Scheme.Hom.to_image f)
-      c =
-          of_comp-IsClosedImmersion (Scheme.Hom.to_image f) (Scheme.Hom.image_ι f)
-            ⦃cifg = subst IsClosedImmersion (sym (Scheme.Hom.to_image-image_ι f)) cif⦄
-
-      q : QuasiCompact f
-      q = quasi_compact_of_is_affine_hom f ⦃ahf = is_affine_hom f⦄
-
-      emb : IsEmbedding ⟦ Scheme.base (⇓ (Scheme.Hom.to_image f)) ⟧
-      emb = Scheme.Hom.is_embedding _ ⦃i = is_preimmersion _ ⦃cif = c⦄⦄
-
-      hh : IsHomeomorph ⟦ Scheme.base (⇓ (Scheme.Hom.to_image f)) ⟧
-      hh = IsHomeomorph.iff_IsEmbedding-Surjective.1 (emb,
-          Set.range-eq-univ.0 (
-            sym (IsClosed.closure-eq (IsClosedEmbedding.IsClosed-range
-              (Scheme.Hom.is_closed_embedding _ ⦃i = c⦄)))
-            ∙ Dense.closure-eq (Scheme.Hom.dense_range _ ⦃domf = Scheme.is_dominant_to_image f⦄)))
-
-      top : IsIso (Scheme.forget_to_top $₁ Scheme.Hom.to_image f)
-      top =
-          let h = Iso.is_iso_hom (TopCat.iso_of_homeo (IsHomeomorph.homeomorph _ hh)) in
-          unfold DFunLike.coe Equiv.of_bijective IsHomeomorph.homeomorph Quiver.Hom-cast_top_cat_of
-            TopCat.iso_of_homeo in
-          h
-
-      pf : (x : ↥ˢ X)
-          → Injective
-              ⟦ TopCat.Presheaf.stalk_pushforward CommRingCat
-                (Scheme.base (⇓ (Scheme.Hom.to_image f)))
-                (Scheme.presheaf X)
-                x ⟧
-      pf x =
-          (Bijective.unfold (
-            ConcreteCategory.Bijective-of_IsIso ⦃conCFC = CommRingCat.concrete_category⦄
-              (TopCat.Presheaf.stalk_pushforward CommRingCat
-                (Scheme.base (⇓ (Scheme.Hom.to_image f))) (Scheme.presheaf X) x)
-              ⦃isof = TopCat.Presheaf.stalk_pushforward-stalk_pushforward-iso_of_IsInducing
-                CommRingCat (IsEmbedding.is_inducing emb) (Scheme.presheaf X) x⦄)).0
-
-      cmp :
-          {A B C : CommRingCat {ℓ}} (a : A ⟶ B) (b : B ⟶ C) (ha : Injective ⟦ a ⟧)
-          (hb : Injective ⟦ b ⟧)
-          → Injective ⟦ a ≫ b ⟧
-      cmp a b ha hb = rw (CommRingCat.hom-comp a b, RingHom.coe-comp) (Injective.comp hb ha)
-
-      inj : (x : ↥ˢ X) → Injective ⟦ Scheme.Hom.stalk_map (Scheme.Hom.to_image f) x ⟧
-      inj x =
-          let h : Injective
-              ⟦ (TopCat.Presheaf.stalk_functor CommRingCat
-                    (⟦ Scheme.base (⇓ (Scheme.Hom.to_image f)) ⟧ x)
-                  $₁ (⇓ (Scheme.Hom.to_image f)).to_lrs_hom'.to_hom.c)
-                ≫ (TopCat.Presheaf.stalk_pushforward CommRingCat
-                    (Scheme.base (⇓ (Scheme.Hom.to_image f))) (Scheme.presheaf X) x) ⟧ =
-            cmp
-              (TopCat.Presheaf.stalk_functor CommRingCat
-                  (⟦ Scheme.base (⇓ (Scheme.Hom.to_image f)) ⟧ x)
-                $₁ (⇓ (Scheme.Hom.to_image f)).to_lrs_hom'.to_hom.c)
-              (TopCat.Presheaf.stalk_pushforward CommRingCat
-                (Scheme.base (⇓ (Scheme.Hom.to_image f))) (Scheme.presheaf X) x)
-              (Scheme.Hom.stalk_functor-to_image-Injective f _) (pf x) in
-          unfold LocallyRingedSpace.Hom.stalk_map PresheafedSpace.Hom.stalk_map
-            Scheme.Hom.stalk_map in
-          h
-
-  pub over_equiv_ideal_sheaf_data-w {ℓ} :
-      (X : Scheme {ℓ}) {I J : Scheme.IdealSheafData X} (h : I ⟶ₛ J)
-      → Scheme.IdealSheafData.inclusion (Quiver.Hom-le h)
-          ≫ (MorphismProperty.Over.mk {P = λ _ _. IsClosedImmersionᵖ} ⊤
-              (Scheme.IdealSheafData.subscheme_ι I)
-              (enc (has_subscheme_ι I))).hom
-        ≐ (MorphismProperty.Over.mk {P = λ _ _. IsClosedImmersionᵖ} ⊤
-            (Scheme.IdealSheafData.subscheme_ι J)
-            (enc (has_subscheme_ι J))).hom
-  over_equiv_ideal_sheaf_data-w X h =
-      in_eq (Scheme.IdealSheafData.inclusion-subscheme_ι (Quiver.Hom-le h))
-
-  pub over_equiv_ideal_sheaf_data-prop {ℓ} :
-      (X : Scheme {ℓ}) {I J : Scheme.IdealSheafData X} (h : I ⟶ₛ J)
-      → El (
-          ⊤ {α = MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)}
-            (MorphismProperty.Over.mk {P = λ _ _. IsClosedImmersionᵖ} ⊤
-              (Scheme.IdealSheafData.subscheme_ι J)
-              (enc (has_subscheme_ι J))).left
-            (MorphismProperty.Over.mk {P = λ _ _. IsClosedImmersionᵖ} ⊤
-              (Scheme.IdealSheafData.subscheme_ι I)
-              (enc (has_subscheme_ι I))).left
-            (Scheme.IdealSheafData.inclusion (Quiver.Hom-le h)))
-  over_equiv_ideal_sheaf_data-prop X h = in_true
-
-  pub over_equiv_ideal_sheaf_data-map-id {ℓ} : (X : Scheme {ℓ}) (X' : Scheme.IdealSheafData X)
-      → (MorphismProperty.Over.hom_mk {P = λ _ _. IsClosedImmersionᵖ}
-          (Scheme.IdealSheafData.inclusion (Quiver.Hom-le (𝟙ₛ X')))
-          (over_equiv_ideal_sheaf_data-w X (𝟙ₛ X'))
-          in_true) ᵒᵖ₁
-        ≐ 𝟙ˡ (
-            (MorphismProperty.Over.mk ⊤
-              (Scheme.IdealSheafData.subscheme_ι X')
-              (enc (has_subscheme_ι X'))) ᵒᵖ₀)
-  unfolding MorphismProperty.Comma.id
-  over_equiv_ideal_sheaf_data-map-id X X' =
-      unfold CategoryStruct-id in
-      in_eq (
-        ap (λ k. k ᵒᵖ₁)
-          (ap_proof₂
-            (let top_prop =
-                ⊤
-                  ⦃topα = (CompleteBooleanAlgebra.to_boolean_algebra
-                    ⦃i = MorphismProperty.complete_boolean_algebra Scheme ⦃cC = Scheme.coded⦄
-                      ⦃catC = Scheme.category.to_category_struct⦄⦄).to_top⦄ in
-              MorphismProperty.Over.hom_mk ⦃cT = Scheme.coded⦄ ⦃𝒯 = Scheme.category⦄ {Q = top_prop}
-                ⦃mulQ = MorphismProperty.IsMultiplicative.has_top ⦃cC = Scheme.coded⦄ ⦃𝒞 = _⦄⦄)
-            (Scheme.IdealSheafData.inclusion-id X')
-            (in_eq (Scheme.IdealSheafData.inclusion-subscheme_ι (
-                Quiver.Hom-le ⦃cX = Scheme.IdealSheafData.coded⦄ (
-                  𝟙ₛ
-                    ⦃𝒞 = Preorder.small_category (Scheme.IdealSheafData X)
-                      ⦃cα = Scheme.IdealSheafData.coded⦄⦄
-                    X'))))
-            in_true))
-
-  pub over_equiv_ideal_sheaf_data-is_iso {ℓ} :
-      {X : Scheme {ℓ}} (Y : (MorphismProperty.Over {ℓ + 1, ℓ} (λ _ _. IsClosedImmersionᵖ) ⊤ X) ᵒᵖ)
-      → IsIso (Scheme.Hom.to_image Y.unop.hom)
-  over_equiv_ideal_sheaf_data-is_iso Y = is_iso_scheme_to_image Y.unop.hom ⦃cif = dec Y.unop.prop'⦄
-
-  pub over_equiv_ideal_sheaf_data-to_image_w {ℓ} :
-      (X : Scheme {ℓ}) (Y : (MorphismProperty.Over (λ _ _. IsClosedImmersionᵖ) ⊤ X) ᵒᵖ)
-      → (Iso.symm (
-            as_iso
-              (Scheme.Hom.to_image Y.unop.hom)
-              ⦃isof = over_equiv_ideal_sheaf_data-is_iso Y⦄)).hom
-          ≫ Y.unop.hom
-        ≐ (MorphismProperty.Over.mk {P = λ _ _. IsClosedImmersionᵖ} ⊤
-            (Scheme.IdealSheafData.subscheme_ι (
-              (Functor.op (MorphismProperty.Over.forget (λ _ _. IsClosedImmersionᵖ) ⊤ X)
-                  ⋙ Scheme.ker_functor X).obj
-                Y))
-            (enc (has_subscheme_ι (
-                (Functor.op (MorphismProperty.Over.forget (λ _ _. IsClosedImmersionᵖ) ⊤ X)
-                    ⋙ Scheme.ker_functor X).obj
-                  Y)))).hom
-  over_equiv_ideal_sheaf_data-to_image_w X Y =
-      let instance iY = dec {P = IsClosedImmersion Y.unop.hom} Y.unop.prop' in
-      let l = is_iso_scheme_to_image Y.unop.hom in
-      in_eq (
-        (IsIso.inv-comp-eq (Scheme.Hom.to_image Y.unop.hom) ⦃isoα = l⦄).1
-          (refl ∙ sym (Scheme.Hom.to_image-image_ι _)))
-
-  pub over_equiv_ideal_sheaf_data-naturality-map_comp {ℓ} :
-      (X : Scheme {ℓ}) (X' Y Z : Scheme.IdealSheafData X) (f : X' ⟶ₛ Y) (g : Y ⟶ₛ Z)
-      → (MorphismProperty.Over.hom_mk {X = X}
-          {A = MorphismProperty.Over.mk {P = λ X Y. IsClosedImmersionᵖ {X = X} {Y = Y}}
-            (⊤ {α = MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)})
-            (Scheme.IdealSheafData.subscheme_ι Z)
-            (enc (has_subscheme_ι Z))}
-          {B = MorphismProperty.Over.mk {P = λ X Y. IsClosedImmersionᵖ {X = X} {Y = Y}}
-            (⊤ {α = MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)})
-            (Scheme.IdealSheafData.subscheme_ι X')
-            (enc (has_subscheme_ι X'))}
-          (Scheme.IdealSheafData.inclusion (Quiver.Hom-le (f ≫ g)))
-          (over_equiv_ideal_sheaf_data-w X (f ≫ g))
-          (over_equiv_ideal_sheaf_data-prop X (f ≫ g))) ᵒᵖ₁
-        ≐ (MorphismProperty.Over.hom_mk {X = X}
-            {B = MorphismProperty.Over.mk {P = λ X Y. IsClosedImmersionᵖ {X = X} {Y = Y}}
-              (⊤ {α = MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)})
-              (Scheme.IdealSheafData.subscheme_ι X')
-              (enc (has_subscheme_ι X'))}
-            (Scheme.IdealSheafData.inclusion (Quiver.Hom-le f))
-            (over_equiv_ideal_sheaf_data-w X f)
-            (over_equiv_ideal_sheaf_data-prop X f)) ᵒᵖ₁
-          ≫ (MorphismProperty.Over.hom_mk {X = X}
-              {A = MorphismProperty.Over.mk {P = λ X Y. IsClosedImmersionᵖ {X = X} {Y = Y}}
-                (⊤ {α = MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)})
-                (Scheme.IdealSheafData.subscheme_ι Z)
-                (enc (has_subscheme_ι Z))}
-              {B = MorphismProperty.Over.mk {P = λ X Y. IsClosedImmersionᵖ {X = X} {Y = Y}}
-                (⊤ {α = MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)})
-                (Scheme.IdealSheafData.subscheme_ι Y)
-                (enc (has_subscheme_ι Y))}
-              (Scheme.IdealSheafData.inclusion (Quiver.Hom-le g))
-              (over_equiv_ideal_sheaf_data-w X g)
-              (over_equiv_ideal_sheaf_data-prop X g)) ᵒᵖ₁
-  unfolding CategoryStruct-comp MorphismProperty.Comma.Hom.comp
-  over_equiv_ideal_sheaf_data-naturality-map_comp X X' _ Z f g = in_eq (
-      Injective.unfold Quiver.Hom-unop_inj _ _ (
-        MorphismProperty.Over.Hom.ext (sym
-          (Scheme.IdealSheafData.inclusion-comp (Quiver.Hom-le f) (Quiver.Hom-le g)))))
-
-  pub over_equiv_ideal_sheaf_data-naturality {ℓ} :
-      (X : Scheme {ℓ})
-      (X' Y : (MorphismProperty.Over {ℓ + 1, ℓ} (λ _ _. IsClosedImmersionᵖ) ⊤ X) ᵒᵖ) (f : X' ⟶ Y)
-      → 𝟭 (⌜ MorphismProperty.Over {ℓ + 1, ℓ} (λ _ _. IsClosedImmersionᵖ) ⊤ X ⌝ ᵒᵖᶜ) $₁ f
-          ≫ (Iso.op (
-              MorphismProperty.Over.iso_mk {X = X}
-                {A = MorphismProperty.Over.mk ⊤
-                  (Scheme.IdealSheafData.subscheme_ι (
-                    (Functor.op
-                          (MorphismProperty.Over.forget {ℓ + 1, ℓ} (λ _ _. IsClosedImmersionᵖ) ⊤ X)
-                        ⋙ Scheme.ker_functor X).obj
-                      Y))
-                  (enc (has_subscheme_ι (
-                      (Functor.op (
-                            MorphismProperty.Over.forget {ℓ + 1, ℓ} (λ _ _. IsClosedImmersionᵖ) ⊤ X)
-                          ⋙ Scheme.ker_functor X).obj
-                        Y)))}
-                {B = Y.unop}
-                (Iso.symm (
-                  as_iso
-                    (Scheme.Hom.to_image Y.unop.hom)
-                    ⦃isof = over_equiv_ideal_sheaf_data-is_iso {X = X} Y⦄))
-                (over_equiv_ideal_sheaf_data-to_image_w X Y))).hom
-        ≐ (Iso.op (
-            MorphismProperty.Over.iso_mk {X = X} {B = X'.unop}
-              (Iso.symm (
-                as_iso
-                  (Scheme.Hom.to_image X'.unop.hom)
-                  ⦃isof = over_equiv_ideal_sheaf_data-is_iso {X = X} X'⦄))
-              (over_equiv_ideal_sheaf_data-to_image_w X X'))).hom
-          ≫ ((Functor.op (MorphismProperty.Over.forget {ℓ + 1, ℓ} (λ _ _. IsClosedImmersionᵖ) ⊤ X)
-                ⋙ Scheme.ker_functor X)
-              ⋙ Functor.mk {ℓ, ℓ, ℓ + 1, ℓ}
-                  (λ I.
-                    (MorphismProperty.Over.mk ⊤
-                      (Scheme.IdealSheafData.subscheme_ι I)
-                      (enc (has_subscheme_ι I))) ᵒᵖ₀)
-                  (λ _ _ h.
-                    (MorphismProperty.Over.hom_mk {X = X}
-                      (Scheme.IdealSheafData.inclusion (Quiver.Hom-le h))
-                      (in_eq (Scheme.IdealSheafData.inclusion-subscheme_ι (Quiver.Hom-le h)))
-                      in_true) ᵒᵖ₁)
-                  (over_equiv_ideal_sheaf_data-map-id X)
-                  (over_equiv_ideal_sheaf_data-naturality-map_comp X))
-            $₁ f
-  over_equiv_ideal_sheaf_data-naturality X X' Y f =
-      unfold CategoryStruct-comp Comma.iso_mk Iso.op MorphismProperty.Comma.Hom.comp
-        MorphismProperty.Comma.hom_from_comma_of_is_iso MorphismProperty.Comma.iso_from_comma
-        MorphismProperty.Comma.iso_mk MorphismProperty.Over.iso_mk in
-      in_eq (
-        Injective.unfold Quiver.Hom-unop_inj _ _ (
-          MorphismProperty.Over.Hom.ext (
-            gen _ _ _ _ _ _ _ _
-              ⦃ip = is_iso_scheme_to_image _ ⦃cif = dec (MorphismProperty.Comma.prop X'.unop)⦄⦄
-              ⦃iq = is_iso_scheme_to_image _ ⦃cif = dec (MorphismProperty.Comma.prop Y.unop)⦄⦄
-              (Over.w (MorphismProperty.Over.forget _ _ X $₁ f ᵘⁿᵒᵖ₁))
-              (Scheme.Hom.to_image-image_ι _) (Scheme.Hom.to_image-image_ι _)
-              (Scheme.IdealSheafData.inclusion-subscheme_ι _))))
-    where
-      gen :
-          {C : Type (ℓ + 1)} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ + 1, ℓ} C⦄ {A B Z I J : C} (p : A ⟶ Z)
-          (q : B ⟶ Z) (tp : A ⟶ I) (tq : B ⟶ J) (ιp : I ⟶ Z) (ιq : J ⟶ Z) (u : B ⟶ A) (incl : J ⟶ I)
-          ⦃ip : IsIso tp⦄ ⦃iq : IsIso tq⦄ ⦃m : Mono ιp⦄ (w : u ≫ p ≡ q) (hp : tp ≫ ιp ≡ p)
-          (hq : tq ≫ ιq ≡ q) (hi : incl ≫ ιp ≡ ιq)
-          → CategoryTheory.inv tq ≫ u ≡ incl ≫ CategoryTheory.inv tp
-      gen p q tp tq ιp ιq u incl w hp hq hi = (IsIso.eq-comp-inv tp).1 (
-          rw Category.assoc (
-            (IsIso.inv-comp-eq tq).1
-              ((cancel_Mono ιp).0 (rw (Category.assoc, Category.assoc, hi, hp, hq) w))))
-
-  -- The category of closed subschemes is contravariantly equivalent
-  -- to the lattice of ideal sheaves.
-  unfoldable pub over_equiv_ideal_sheaf_data {ℓ} : (X : Scheme {ℓ})
-      → ⌜ MorphismProperty.Over (λ _ _. IsClosedImmersionᵖ) ⊤ X ⌝ ᵒᵖᶜ ≌ ⌜ Scheme.IdealSheafData X ⌝ₛ
-  over_equiv_ideal_sheaf_data X = record {
-    functor =
-        Functor.op (MorphismProperty.Over.forget (λ _ _. IsClosedImmersionᵖ) ⊤ X)
-        ⋙ Scheme.ker_functor X;
-    inverse = record {
-      obj = λ I. record {
-        unop =
-            MorphismProperty.Over.mk ⊤ (Scheme.IdealSheafData.subscheme_ι I)
-              (enc (has_subscheme_ι I));
-      };
-      map = λ _ _ h.
-          MorphismProperty.Over.hom_mk (Scheme.IdealSheafData.inclusion (Quiver.Hom-le h))
-            (in_eq (Scheme.IdealSheafData.inclusion-subscheme_ι (Quiver.Hom-le h))) in_true ᵒᵖ₁;
-      map_id' =
-          unfold CategoryStruct-id MorphismProperty.Comma.id in
-          λ X'. in_eq (
-            ap (λ k. k ᵒᵖ₁)
-              (ap_proof₂
-                (let top_prop = ⊤ ⦃topα = (CompleteBooleanAlgebra.to_boolean_algebra).to_top⦄ in
-                  MorphismProperty.Over.hom_mk ⦃cT = Scheme.coded⦄ {Q = top_prop} {X = X})
-                (Scheme.IdealSheafData.inclusion-id X')
-                (in_eq (Scheme.IdealSheafData.inclusion-subscheme_ι
-                    (Quiver.Hom-le ⦃cX = Scheme.IdealSheafData.coded⦄ (𝟙ₛ X'))))
-                in_true));
-      map_comp' =
-          unfold CategoryStruct-comp MorphismProperty.Comma.Hom.comp Scheme.IdealSheafData.inclusion
-            Scheme.IdealSheafData.subscheme_ι ◌≡ᵖ◌ in
-          λ X' Y Z f g. in_eq (
-            Injective.unfold Quiver.Hom-unop_inj _ _ (
-              MorphismProperty.Over.Hom.ext (sym
-                (Scheme.IdealSheafData.inclusion-comp (Quiver.Hom-le f) (Quiver.Hom-le g)))));
-    };
-    unit_iso =
-        NatIso.of_components
-          (λ Y. Iso.op (
-            MorphismProperty.Over.iso_mk
-              (Iso.symm (
-                as_iso (Scheme.Hom.to_image Y.unop.hom)
-                  ⦃isof = is_iso_scheme_to_image Y.unop.hom ⦃cif = dec Y.unop.prop'⦄⦄))
-              let instance iY = dec {P = IsClosedImmersion Y.unop.hom} Y.unop.prop' in
-                let l = is_iso_scheme_to_image Y.unop.hom in
-                in_eq (
-                  (IsIso.inv-comp-eq (Scheme.Hom.to_image Y.unop.hom) ⦃isoα = l⦄ {f = Y.unop.hom}
-                      {g = Scheme.IdealSheafData.subscheme_ι (Scheme.Hom.ker (⇓ Y.unop.hom))}).1
-                    (refl {a = Y.unop.hom} ∙ sym (Scheme.Hom.to_image-image_ι _)))))
-          (over_equiv_ideal_sheaf_data-naturality X);
-    counit_iso =
-        NatIso.of_components
-          (λ I.
-            eq_to_iso ⌜ Scheme.IdealSheafData X ⌝ₛ
-              (coe 1 0 (i. Scheme.IdealSheafData.ker-subscheme_ι I i ≐ I) (in_eq λ _. I)))
-          λ _ _ _. in_eq refl;
-    functor_unit_iso_comp' = λ _. in_eq refl;
-  }
-
-  pub IsIso-iff_ker-eq-bot {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃cif : IsClosedImmersion f⦄
-      → IsIso f ↔ Scheme.Hom.ker (⇓ f) ≡ ⊥ₒ
-  IsIso-iff_ker-eq-bot {f} = (λ x. Scheme.Hom.ker-eq-bot_of_IsIso f ⦃isof = x⦄,
-      λ H.
-        let this : IsIso (Scheme.Hom.image_ι f) =
-          subst⁻¹ (λ x. IsIso (Scheme.IdealSheafData.subscheme_ι x)) H
-            Scheme.is_iso_subscheme_ι_bot_ideal_sheaf_data in
-        rw (← Scheme.Hom.to_image-image_ι f) (IsIso.comp_is_iso ⦃isoh = this⦄))
-
-  -- The universal property of closed immersions:
-  -- For a closed immersion `f : X ⟶ Z`, given any morphism of schemes `g : Y ⟶ Z` whose kernel
-  -- contains the kernel of `X` in `Z`, we can lift this morphism to a unique `Y ⟶ X` that
-  -- commutes with these maps.
-  unfoldable pub lift {ℓ} :
-      {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃cif : IsClosedImmersion f⦄
-      (H : Scheme.Hom.ker (⇓ f) ≤ Scheme.Hom.ker (⇓ g))
-      → Y ⟶ X
-  lift f g H =
-      Scheme.Hom.to_image g
-      ≫ Scheme.IdealSheafData.inclusion H
-      ≫ CategoryTheory.inv (Scheme.Hom.to_image f)
-
-  pub lift_fac {ℓ} :
-      {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃cif : IsClosedImmersion f⦄
-      (H : Scheme.Hom.ker (⇓ f) ≤ Scheme.Hom.ker (⇓ g))
-      → lift f g H ≫ f ≡ g
-  unfolding lift
-  lift_fac f g H =
-      Category.assoc (Scheme.Hom.to_image g)
-        (Scheme.IdealSheafData.inclusion H ≫ CategoryTheory.inv (Scheme.Hom.to_image f)) f
-      ∙ ap (λ k. Scheme.Hom.to_image g ≫ k)
-          (Category.assoc (Scheme.IdealSheafData.inclusion H)
-            (CategoryTheory.inv (Scheme.Hom.to_image f)) f)
-      ∙ ap
-          (λ k.
-            Scheme.Hom.to_image g
-            ≫ Scheme.IdealSheafData.inclusion H
-            ≫ CategoryTheory.inv (Scheme.Hom.to_image f)
-            ≫ k)
-          (sym (Scheme.Hom.to_image-image_ι f))
-      ∙ ap (λ k. Scheme.Hom.to_image g ≫ Scheme.IdealSheafData.inclusion H ≫ k)
-          (IsIso.inv-hom-id_assoc (Scheme.Hom.to_image f) (Scheme.Hom.image_ι f))
-      ∙ ap (λ k. Scheme.Hom.to_image g ≫ k) (Scheme.IdealSheafData.inclusion-subscheme_ι H)
-      ∙ Scheme.Hom.to_image-image_ι g
-
-  pub lift_fac_assoc {ℓ} :
-      {X Y Z₁ : Scheme {ℓ}} (f : X ⟶ Z₁) (g : Y ⟶ Z₁) ⦃cif : IsClosedImmersion f⦄
-      (H : Scheme.Hom.ker (⇓ f) ≤ Scheme.Hom.ker (⇓ g)) {Z₂ : Scheme {ℓ}} (h : Z₁ ⟶ Z₂)
-      → lift f g H ≫ f ≫ h ≡ g ≫ h
-  lift_fac_assoc f g H h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (lift_fac f g H) h
-
-  pub IsIso-of_ker-eq {ℓ} :
-      {Z₁ Z₂ X : Scheme {ℓ}} (i₁ : Z₁ ⟶ X) (i₂ : Z₂ ⟶ X) ⦃cii₁ : IsClosedImmersion i₁⦄
-      ⦃cii₂ : IsClosedImmersion i₂⦄ (f : Z₁ ⟶ Z₂) (h : f ≫ i₂ ≡ i₁)
-      (h' : Scheme.Hom.ker (⇓ i₁) ≡ Scheme.Hom.ker (⇓ i₂))
-      → IsIso f
-  unfolding over_equiv_ideal_sheaf_data
-  IsIso-of_ker-eq {X} i₁ i₂ ⦃cii₁⦄ ⦃cii₂⦄ f h h' =
-      let f' =
-        MorphismProperty.Over.hom_mk {A = MorphismProperty.Over.mk ⊤ i₁ (prf cii₁)}
-          {B = MorphismProperty.Over.mk ⊤ i₂ (prf cii₂)} f (in_eq h) in_true in
-      let e = over_equiv_ideal_sheaf_data X in
-      let instance fu = Equivalence.full_functor e in
-      let instance fa = Equivalence.faithful_functor e in
-      let a = IsIso.mk (in_ex (hom_of_le (le_of_eq h')) (in_and in_refl in_refl)) in
-      (IsIso.iff_of_reflects_iso _ (Over.forget _ X)).1 (
-        (IsIso.iff_of_reflects_iso f' (MorphismProperty.Over.forget _ _ X)).1
-          ((IsIso.op_iff f').0 ((IsIso.iff_of_reflects_iso (f' ᵒᵖ₁) e.functor).0 a)))
-
-  pub IsIso-lift {ℓ} :
-      {Z₁ Z₂ X : Scheme {ℓ}} (i₁ : Z₁ ⟶ X) (i₂ : Z₂ ⟶ X) ⦃cii₁ : IsClosedImmersion i₁⦄
-      ⦃cii₂ : IsClosedImmersion i₂⦄ (h : Scheme.Hom.ker (⇓ i₁) ≡ Scheme.Hom.ker (⇓ i₂))
-      → IsIso (lift i₁ i₂ (le_of_eq h))
-  IsIso-lift i₁ i₂ h = IsIso-of_ker-eq i₂ i₁ _ (lift_fac i₁ i₂ _) (sym h)
-
-pub from IsClosedImmersion use
-    is_preimmersion as IsClosedImmersion-is_preimmersion,
-    of_is_iso_scheme as IsClosedImmersion-of_is_iso_scheme,
-    of_is_empty_carrier_carrier_comm_ring_cat as IsClosedImmersion-of_is_empty_carrier_carrier_comm_ring_cat,
-    is_multiplicative as IsClosedImmersion-is_multiplicative, comp as IsClosedImmersion-comp,
-    respects_iso as IsClosedImmersion-respects_iso,
-    has_subscheme_ι as IsClosedImmersion-has_subscheme_ι,
-    spec_of_quotient_mk as IsClosedImmersion-spec_of_quotient_mk,
-    spec_map_residue as IsClosedImmersion-spec_map_residue,
-    is_affine_hom as IsClosedImmersion-is_affine_hom,
-    is_iso_scheme_to_image as IsClosedImmersion-is_iso_scheme_to_image
-
-pub mod IsDominant where
-  -- If `f : X ⟶ Y` is a morphism of schemes with quasi-compact source and affine target,
-  -- `f` induces an injection on global sections, then `f` is dominant.
-  pub of_of_app_top-Injective {ℓ} :
-      {X Y : Scheme {ℓ}} ⦃affY : IsAffine Y⦄ {f : X ⟶ Y} ⦃cptX : CompactSpace (↥ˢ X)⦄
-      (hfinj : Injective ⟦ Scheme.Hom.app_top f ⟧)
-      → IsDominant f
-  unfolding DenseRangeᵖ OrderHom.of_class Scheme.affine_opens Set.univ TopCat.Hom.frame_hom
-  of_of_app_top-Injective {Y} {f} hfinj =
-      let instance iaffY = quasi_separated_space_of_is_affine Y in
-      let this =
-        Scheme.IdealSheafData.ext_of_IsAffine {I = Scheme.Hom.ker (⇓ f)} {J = ⊥ₒ}
-          unfold DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ in
-            rw (Scheme.Hom.ker_apply _ ⦃qcf = quasi_compact_of_compact_space f⦄ _)
-              ((RingHom.Injective-iff_ker-eq-bot ⦃rc = _⦄ _).0 hfinj) in
-      mk (
-        simp (Scheme.IdealSheafData.support-bot, Closeds.coe-top, Scheme.Hom.support-ker,
-            ← Dense.iff_closure-eq)
-          at (ap (λ x. ⟦ Scheme.IdealSheafData.support x ⟧) this))
-
-instance pub is_dominant_to_spec_Γ {ℓ} :
-    {X : Scheme {ℓ}} ⦃cptX : CompactSpace (↥ˢ X)⦄ → IsDominant (Scheme.to_spec_Γ X)
-unfolding Bijectiveᵖ
-is_dominant_to_spec_Γ {X} = IsDominant.of_of_app_top-Injective (
-    simp (Scheme.to_spec_Γ-app_top) (
-      ConcreteCategory.Bijective-of_IsIso ⦃conCFC = CommRingCat.concrete_category⦄
-        (Scheme.Γ_spec_iso (Γˢ X ⊤)).hom ⦃isof = Iso.is_iso_hom (Scheme.Γ_spec_iso (Γˢ X ⊤))⦄ ⬝₀))
-
--- If `f : X ⟶ Y` is open, injective, `X` is quasi-compact and `Y` is affine, then `f` is stalkwise
--- injective if it is injective on global sections.
-pub stalk_map-Injective_of_IsOpenMap_of_Injective {ℓ} :
-    {X Y : Scheme {ℓ}} ⦃affY : IsAffine Y⦄ {f : X ⟶ Y} ⦃cptX : CompactSpace (↥ˢ X)⦄
-    (hfopen : IsOpenMap ⟦ Scheme.base (⇓ f) ⟧) (hfinj₁ : Injective ⟦ Scheme.base (⇓ f) ⟧)
-    (hfinj₂ : Injective ⟦ Scheme.Hom.app_top f ⟧) (x : ↥ˢ X)
-    → Injective ⟦ Scheme.Hom.stalk_map f x ⟧
-unfolding Scheme.Hom.app_le Scheme.Hom.app_top-cast TopCat.Presheaf.restrict TopCat.Presheaf.Γ_germ
-stalk_map-Injective_of_IsOpenMap_of_Injective {X} {Y} {f} ⦃cptX⦄ hfopen hfinj₁ hfinj₂ x =
-    stalk_map-Injective_of_IsAffine f x λ g h.
-      let b = ⟦ Scheme.base (⇓ f) ⟧ in
-      let tm = Opens.mem-top (b x) in
-      obtain
-        (RingedSpace.exists_res-eq-zero_of_germ-eq-zero
-          (LocallyRingedSpace.to_ringed_space X.to_locally_ringed_space) ⊤ _ (x, Opens.mem-top x)
-          (sym (Scheme.Hom.germ-stalk_map_apply f ⊤ x tm g) ∙ h))
-        λ U r. obtain₂ r λ w hx hg.
-          let S = b '' ⟦ U ⟧ in
-          let hO = IsOpenMap.unfold hfopen (SetLike.coe U) (Opens.is_open U) in
-          let V = Opens.mk S hO in
-          obtain
-            (Opens.IsBasis.iff_nbhd.0 (IsBasis-basic_open Y) V (b x) (
-              (Opens.mem-mk {h = hO}).1
-                (Set.mem-image_of_mem b ((SetLike.mem-coe {B = ↥ˢ X} {p = U}).1 hx))))
-            λ B (hr, (hyv, hle)). obtain (Set.mem-range.0 hr) λ s e.
-              let φ = Scheme.Hom.app_top f in
-              let p = ⟦ φ ⟧ s in
-              let q = ⟦ φ ⟧ g in
-              let hl : Scheme.basic_open X p ≤ U =
-                le_trans (le_of_eq (sym (Scheme.preimage-basic_open-top f s))) (
-                  le_trans (Scheme.Hom.preimage_mono f (rw (← e) at hle)) (
-                    le_of_eq (Opens.ext (
-                      Opens.map-coe (Scheme.base (⇓ f)) V
-                      ∙ ap (λ (t : Set (↥ˢ Y)). b ⁻¹' t) (Opens.coe-mk {hU = hO})
-                      ∙ Set.preimage-image-eq ⟦ U ⟧ hfinj₁)))) in
-              let C = Scheme.affine_cover X in
-              let 𝒰 = Scheme.OpenCover.finite_subcover C in
-              let I = 𝒰.I₀.carrier in
-              let ρ = λ (i : I). Scheme.Hom.app_top (𝒰.f i) in
-              let W = λ (i : I). Scheme.basic_open (𝒰.X i) (⟦ ρ i ⟧ p) in
-              let hw = λ (i : I).
-                le_trans (le_of_eq (sym (Scheme.preimage-basic_open-top (𝒰.f i) p)))
-                  (Scheme.Hom.preimage_mono (𝒰.f i) hl) in
-              let E = λ (i : I).
-                let a = Scheme.Hom.app_le (𝒰.f i) U (W i) (hw i) in
+  instance pub diagonal_respects_iso {ℓ} :
+      (P : AffineTargetMorphismProperty {ℓ}) ⦃riP : MorphismProperty.RespectsIso (to_property P)⦄
+      → MorphismProperty.RespectsIso (to_property (diagonal P))
+  unfolding diagonal
+  diagonal_respects_iso P =
+      RespectsIso-mk
+        (λ _ _ _ e f i H. in_all₂ λ A B. in_all₆ λ p q j k o r.
+          let h = e.hom in
+          let instance u = Iso.is_iso_hom e in
+          let instance v = IsOpenImmersion.of_is_iso h in
+          let instance w = i in
+          let instance a : IsAffine A = dec j in
+          let instance b : IsAffine B = dec k in
+          let l = Scheme.Pullback.has_pullback ((p ≫ h) ≫ f) ((q ≫ h) ≫ f) in
+          subst⁻¹
+            (λ g. El (
+              P _ _ g (
                 enc (
-                  exists_of_res-zero_of_qcqs_of_top {X = 𝒰.X i}
-                    ⦃cptX = Scheme.compact_space_of_is_affine
-                      ((Scheme.OpenCover.finite_subcover (Scheme.affine_cover X)).X i)⦄
-                    ⦃qsX = quasi_separated_space_of_is_affine
-                      ((Scheme.OpenCover.finite_subcover (Scheme.affine_cover X)).X i)⦄
-                    (sym (CommRingCat.comp_apply _ _ _)
-                      ∙ ap (λ (m : Γˢ X ⊤ ⟶ Γˢ (𝒰.X i) (W i)). ⟦ m ⟧ q)
-                          (sym (Scheme.Hom.map-app_le (𝒰.f i) (hw i) (w ᵒᵖ₁)))
-                      ∙ CommRingCat.comp_apply _ _ _
-                      ∙ ap ⟦ a ⟧ hg
-                      ∙ Z a)) in
-              let F = Scheme.fintype_i₀_finite_subcover C in
-              let N = Finset.sup (Finset.univ ⦃ftα = F⦄) λ i. Classical.choose (E i) in
-              germ-eq-zero_of_pow-mul-eq-zero (b x, tm) (rw (← e) at hyv)
-                (Injective.unfold hfinj₂ (s ^ N * g) 𝟘 (
-                  Scheme.zero_of_zero-cover _ 𝒰 (λ i.
-                    ap ⟦ ρ i ⟧ (M φ s g N)
-                    ∙ M (ρ i) p q N
-                    ∙ pow-mul-eq-zero_of_le (Finset.le-sup (Finset.mem-univ ⦃ftα = F⦄ i))
-                        (out_eq (Classical.choose_spec (E i))))
-                  ∙ sym (Z φ)))
-  where
-    M : {R S : CommRingCat {ℓ}} (m : R ⟶ S) (a b : ↥₁ R) (k : ℕ)
-        → ⟦ m ⟧ (a ^ k * b) ≡ ⟦ m ⟧ a ^ k * ⟦ m ⟧ b
-    M m a b k =
-        map-mul (CommRingCat.Hom.hom (⇓ m)) (a ^ k) b
-        ∙ ap (◌* (⟦ m ⟧ b)) (map-pow (CommRingCat.Hom.hom (⇓ m)) a k)
+                  Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine (p ≫ h ≫ f)
+                    (q ≫ h ≫ f)))))
+            (pullback-map_desc-comp p q h f ⦃pulfi'' = l⦄)
+            ((cancel_left_of_RespectsIso P _ _
+                ⦃isof = pullback-map_is_iso p q _ _ (𝟙ˡ A) (𝟙ˡ B) h
+                  (in_eq (sym (Category.id-comp _))) (in_eq (sym (Category.id-comp _)))⦄
+                ⦃affZ = _⦄).1
+              ((cancel_right_of_RespectsIso P _ _
+                  ⦃isog = Iso.is_iso_hom (
+                    pullback-congr_hom (in_eq (Category.assoc p h f)) (in_eq (Category.assoc q h f))
+                      ⦃pulf₁g₁ = l⦄)⦄
+                  ⦃affZ = _⦄ ⦃affY = _⦄).1
+                (H
+                  ⬝ A
+                  ⬝ B
+                  ⬝ (p ≫ h)
+                  ⬝ (q ≫ h)
+                  ⬝ j
+                  ⬝ k
+                  ⬝ IsOpenImmersion.comp p h ⦃oiXY = o⦄
+                  ⬝ IsOpenImmersion.comp q h ⦃oiXY = r⦄))))
+        λ _ _ _ e f i H. in_all₂ λ A B. in_all₆ λ p q j k o r.
+          let h = e.hom in
+          let instance u = Iso.is_iso_hom e in
+          let instance x = Iso.is_iso_inv e in
+          let instance w = i in
+          let instance z = IsAffine.of_IsIso e.inv in
+          let instance a : IsAffine A = dec j in
+          let instance b : IsAffine B = dec k in
+          let l = Scheme.Pullback.has_pullback ((p ≫ f) ≫ h) ((q ≫ f) ≫ h) in
+          subst⁻¹
+            (λ g. El (
+              P _ _ g (
+                enc (
+                  Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine (p ≫ f ≫ h)
+                    (q ≫ f ≫ h)))))
+            (pullback-map_desc-comp p q f h ⦃pulfi'' = l⦄)
+            ((cancel_right_of_RespectsIso P _ _
+                ⦃isog = IsIso.comp_is_iso
+                  ⦃isof = pullback-map_is_iso _ _ _ _ ⦃pulg₁g₂ = l⦄ (𝟙ˡ A) (𝟙ˡ B) h
+                    (in_eq (sym (Category.id-comp _))) (in_eq (sym (Category.id-comp _)))⦄
+                  ⦃isoh = Iso.is_iso_hom (
+                    pullback-congr_hom (in_eq (Category.assoc p f h)) (in_eq (Category.assoc q f h))
+                      ⦃pulf₁g₁ = l⦄)⦄⦄
+                ⦃affZ = Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine
+                  (◌≫◌ p (◌≫◌ f e.hom)) (◌≫◌ q (◌≫◌ f e.hom))⦄
+                ⦃affY = _⦄).1
+              (H ⬝ A ⬝ B ⬝ p ⬝ q ⬝ j ⬝ k ⬝ o ⬝ r))
 
-    Z : {R S : CommRingCat {ℓ}} (m : R ⟶ S) → ⟦ m ⟧ 𝟘 ≡ 𝟘
-    Z {R} m =
-        map-zero {M = ↥₁ R}
-          ⦃zhF = mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHomClass-to_zero_hom_class⦄
-          (CommRingCat.Hom.hom (⇓ m))
+pub from AffineTargetMorphismProperty use
+    diagonal_respects_iso as AffineTargetMorphismProperty-diagonal_respects_iso
 
-pub mod IsClosedImmersion where
-  -- If `f` is a closed immersion with affine target such that the induced map on global
-  -- sections is injective, `f` is an isomorphism.
-  pub IsIso-of_Injective_of_IsAffine {ℓ} :
-      {X Y : Scheme {ℓ}} ⦃affY : IsAffine Y⦄ {f : X ⟶ Y} ⦃cif : IsClosedImmersion f⦄
-      (hf : Injective ⟦ Scheme.Hom.app_top f ⟧)
-      → IsIso f
-  unfolding OrderHom.of_class Set.univ TopCat.Hom.frame_hom
-  IsIso-of_Injective_of_IsAffine hf = IsIso-iff_ker-eq-bot.1 (
-      Scheme.IdealSheafData.ext_of_IsAffine
-        unfold DFunLike.coe Set SetLike.coe ◌∈ᵖ◌ in
-          rw (Scheme.Hom.ker_apply _ _) ((RingHom.Injective-iff_ker-eq-bot _).0 hf))
+pub mod HasAffineProperty where
+  mod _ {ℓ} (P : MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)) {Q : AffineTargetMorphismProperty {ℓ}}
+      ⦃apPQ : HasAffineProperty P Q⦄ {X Y : Scheme {ℓ}} where
+    pub diagonal_of_OpenCover {κ μ} :
+        (f : X ⟶ Y) (𝒰 : Scheme.OpenCover {ℓ, κ} Y) ⦃aff𝒰 : (i : 𝒰.I₀.carrier) → IsAffine (𝒰.X i)⦄
+        (𝒰' : (i : 𝒰.I₀.carrier) → Scheme.OpenCover {ℓ, μ} (pullback f (𝒰.f i)))
+        ⦃aff𝒰' : (i : 𝒰.I₀.carrier) (j : (𝒰' i).I₀.carrier) → IsAffine ((𝒰' i).X j)⦄
+        (h𝒰' : (i : 𝒰.I₀.carrier) (j k : (𝒰' i).I₀.carrier)
+          → El (
+              Q
+                (pullback ((𝒰' i).f j) ((𝒰' i).f k))
+                (pullback
+                  ((𝒰' i).f j ≫ Scheme.Cover.pullback_hom 𝒰 f i)
+                  ((𝒰' i).f k ≫ Scheme.Cover.pullback_hom 𝒰 f i))
+                (pullback-map_desc ((𝒰' i).f j) ((𝒰' i).f k) (Scheme.Cover.pullback_hom 𝒰 f i))
+                (enc (
+                  Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine
+                    ((𝒰' i).f j ≫ Scheme.Cover.pullback_hom 𝒰 f i)
+                    ((𝒰' i).f k ≫ Scheme.Cover.pullback_hom 𝒰 f i)))))
+        → El (MorphismProperty.diagonal P X Y f)
+    unfolding MorphismProperty.diagonal
+    diagonal_of_OpenCover f 𝒰 ⦃aff𝒰⦄ 𝒰' h𝒰' =
+        of_OpenCover {P = P} {Q = Q}
+          (Precoverage.ZeroHypercover.bind (Scheme.Pullback.open_cover_of_base 𝒰 f f) λ i.
+            let s = pullback-snd f (𝒰.f i) in
+            Scheme.Pullback.open_cover_of_left_right (𝒰' i) (𝒰' i) s s)
+          ⦃aff𝒰 = λ x. Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine _ _⦄
+          λ x.
+            let i = x.fst in
+            let j = x.snd.0 in
+            let k = x.snd.1 in
+            let g = 𝒰.f i in
+            let u = (𝒰' i).f j in
+            let v = (𝒰' i).f k in
+            let s = pullback-snd f g in
+            let t = pullback-fst f g in
+            let c = pullback-condition in
+            let e = pullback_diagonal_map_iso f g u v in
+            let B = M s s f f t t g (in_eq (sym c)) (in_eq (sym c)) in
+            let L =
+              M (u ≫ s) (v ≫ s) s s u v (𝟙⟨ Scheme.category ⟩ _) (in_eq (Category.comp-id (u ≫ s)))
+                (in_eq (Category.comp-id (v ≫ s))) in
+            let G =
+              M (u ≫ s) (v ≫ s) f f (u ≫ t) (v ≫ t) g (in_eq (α ∙ ap (u ≫◌) (sym c) ∙ sym α))
+                (in_eq (α ∙ ap (v ≫◌) (sym c) ∙ sym α)) in
+            let D =
+              M u v (u ≫ s) (v ≫ s) (𝟙⟨ Scheme.category ⟩ _) (𝟙⟨ Scheme.category ⟩ _) s
+                (in_eq (sym (Category.id-comp (u ≫ s)))) (in_eq (sym (Category.id-comp (v ≫ s)))) in
+            go (pullback-diagonal f)
+              ((AffineTargetMorphismProperty.cancel_left_of_RespectsIso Q
+                  ⦃riP = (IsLocal-affine_property P).respects_iso⦄ e.inv (pullback-snd _ _)
+                  ⦃isof = Iso.is_iso_inv e⦄ ⦃affZ = _⦄).0
+                (tr
+                  (pullback-hom_ext
+                    (α
+                      ∙ pullback_diagonal_map_iso-inv-snd-fst f g u v
+                      ∙ sym (D.0 ∙ Category.comp-id _))
+                    (α
+                      ∙ pullback_diagonal_map_iso-inv-snd-snd f g u v
+                      ∙ sym (D.1 ∙ Category.comp-id _)))
+                  (h𝒰' i j k)))
+              (pullback-hom_ext (G.0 ∙ sym (α ∙ ap₂ ◌≫◌ refl B.0 ∙ sym α ∙ ap (◌≫ t) L.0 ∙ α))
+                (G.1 ∙ sym (α ∙ ap₂ ◌≫◌ refl B.1 ∙ sym α ∙ ap (◌≫ t) L.1 ∙ α)))
+      where
+        α : {A B C D : Scheme {ℓ}} {f : A ⟶ B} {g : B ⟶ C} {h : C ⟶ D} → (f ≫ g) ≫ h ≡ f ≫ g ≫ h
+        α = Category.assoc _ _ _
 
-  -- If `f` is a closed immersion with affine target, the source is affine and
-  -- the induced map on global sections is surjective.
-  pub IsAffine-Surjective_of_IsAffine {ℓ} :
-      {X Y : Scheme {ℓ}} ⦃affY : IsAffine Y⦄ (f : X ⟶ Y) ⦃cif : IsClosedImmersion f⦄
-      → IsAffine X × Surjective ⟦ Scheme.Hom.app_top f ⟧
-  IsAffine-Surjective_of_IsAffine ⦃affY⦄ f = (IsAffine.of_IsAffineHom f,
-      subst (λ g. Surjective ⟦ Scheme.Hom.app_top g ⟧) (Scheme.Hom.to_image-image_ι f)
-        (sj (Scheme.Hom.comp-app_top (Scheme.Hom.to_image f) (Scheme.Hom.image_ι f)) (
-          cs _ _ (s1 ⦃affZ = affY⦄ _)
-            let b = Bijective.surjective (
-                ConcreteCategory.Bijective-of_IsIso ⦃conCFC = CommRingCat.concrete_category⦄
-                  (Scheme.Hom.app (Scheme.Hom.to_image f) ⊤)
-                  ⦃isof = Scheme.Hom.is_iso_comm_ring_cat_app (Scheme.Hom.to_image f) ⊤⦄) in
-              unfold DFunLike.coe OrderHom.of_class Scheme.Hom.app_top-cast Set Set.univ SetLike.coe
-                TopCat.Hom.frame_hom ◌∈ᵖ◌ in
-              b)))
-    where
-      sj :
-          {A B : CommRingCat {ℓ}} {a b : A ⟶ B} (p : a ≡ b)
-          (h : Surjective ⟦ CommRingCat.Hom.hom (⇓ b) ⟧)
-          → Surjective ⟦ CommRingCat.Hom.hom (⇓ a) ⟧
-      sj p h = rw p h
+        go : {A B Z : Scheme} (d : A ⟶ B) {m n : Z ⟶ B} {a : El (IsAffineᵖ Z)}
+            → El (Q (pullback d m) Z (pullback-snd d m) a)
+            → m ≡ n
+            → El (Q (pullback d n) Z (pullback-snd d n) a)
+        go {Z} d {a} h e = subst (λ n. El (Q (pullback d n) Z (pullback-snd d n) a)) e h
 
-      cs :
-          {A B C : CommRingCat {ℓ}} (a : A ⟶ B) (b : B ⟶ C)
-          (ha : Surjective ⟦ CommRingCat.Hom.hom (⇓ a) ⟧)
-          (hb : Surjective ⟦ CommRingCat.Hom.hom (⇓ b) ⟧)
-          → Surjective ⟦ CommRingCat.Hom.hom (⇓ (a ≫ b)) ⟧
-      cs a b ha hb = rw (CommRingCat.hom-comp a b, RingHom.coe-comp) (Surjective.comp hb ha)
+        tr : {A B : Scheme} {a : El (IsAffineᵖ B)} {k l : A ⟶ B}
+            → k ≡ l
+            → El (Q A B l a)
+            → El (Q A B k a)
+        tr e h = rw e h
 
-      qs : {R : CommRingCat {ℓ}} (J : Ideal (↥₁ R))
-          → Surjective ⟦ CommRingCat.Hom.hom (⇓ (CommRingCat.of_hom (Ideal.Quotient.mk J))) ⟧
-      qs {R} J =
-          rw CommRingCat.hom-of_hom
-            unfold CommRingCat-carrier RingHom.cast_to_comm_ring_cat_of in
-              Ideal.Quotient.mk-Surjective ⦃cR = CommRingCat.carrier_coded R⦄
-                ⦃rR = CommRing-to_ring ⦃i = CommRingCat-comm_ring R⦄⦄
-                ⦃tsI = Ideal.is_two_sided ⦃cα = CommRingCat.carrier_coded R⦄
-                  ⦃rα = CommRingCat-comm_ring R⦄ J⦄
+        M :
+            {W₀ X₀ Y₀ Z₀ S T : Scheme {ℓ}} (a : W₀ ⟶ S) (b : X₀ ⟶ S) (c : Y₀ ⟶ T) (d : Z₀ ⟶ T)
+            (p : W₀ ⟶ Y₀) (q : X₀ ⟶ Z₀) (r : S ⟶ T) (x : a ≫ r ≐ p ≫ c) (y : b ≫ r ≐ q ≫ d)
+            → (pullback-map a b c d p q r x y ≫ pullback-fst c d ≡ pullback-fst a b ≫ p)
+              × (pullback-map a b c d p q r x y ≫ pullback-snd c d ≡ pullback-snd a b ≫ q)
+        M a b c d p q r x y =
+            let z = out_eq (pullback-map-w a b c d p q r x y) in
+            (pullback-lift-fst _ _ (in_eq z), pullback-lift-snd _ _ (in_eq z))
 
-      s1 : {Z : Scheme {ℓ}} ⦃affZ : IsAffine Z⦄ (I : Scheme.IdealSheafData Z)
-          → Surjective
-              ⟦ CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_top (Scheme.IdealSheafData.subscheme_ι I))) ⟧
-      s1 {Z} I =
-          let U : ↥ Scheme.affine_opens Z =
-            (⊤, unfold Scheme.affine_opens Set ◌∈ᵖ◌ in IsAffineOpen.top Z) in
-          let e = Scheme.IdealSheafData.subscheme_obj_iso I U in
-          let c = cs _ e.inv (qs (I.ideal U)) (
-            Bijective.surjective (
-              ConcreteCategory.Bijective-of_IsIso ⦃conCFC = CommRingCat.concrete_category⦄ e.inv
-                ⦃isof = Iso.is_iso_inv e⦄)) in
-          let k =
-            sj (Scheme.IdealSheafData.subscheme_ι-app I U)
-              unfold CommRingCat-carrier Scheme.IdealSheafData.subscheme_ι-app-cast in c in
-          unfold DFunLike.coe OrderHom.of_class Scheme.Hom.app_top-cast Set Set.univ SetLike.coe
-            TopCat.Hom.frame_hom ◌∈ᵖ◌ in
-          k
+    pub diagonal_of_OpenCover-diagonal {κ} :
+        (f : X ⟶ Y) (𝒰 : Scheme.OpenCover {ℓ, κ} Y) ⦃aff𝒰 : (i : 𝒰.I₀.carrier) → IsAffine (𝒰.X i)⦄
+        (h𝒰 : (i : 𝒰.I₀.carrier)
+          → El (
+              AffineTargetMorphismProperty.diagonal Q
+                ((Precoverage.ZeroHypercover.pullback₁ f 𝒰).X i)
+                (𝒰.X i)
+                (Scheme.Cover.pullback_hom 𝒰 f i)
+                (enc (aff𝒰 i))))
+        → El (MorphismProperty.diagonal P X Y f)
+    unfolding AffineTargetMorphismProperty.diagonal
+    diagonal_of_OpenCover-diagonal f 𝒰 h𝒰 =
+        diagonal_of_OpenCover f 𝒰 (λ x. Scheme.affine_cover (pullback f (𝒰.f x)))
+          λ x a b.
+            let Z = pullback f (𝒰.f x) in
+            let c = Scheme.affine_cover Z in
+            h𝒰 x
+            ⬝ c.X a
+            ⬝ c.X b
+            ⬝ c.f a
+            ⬝ c.f b
+            ⬝ enc (Scheme.is_affine_affine_cover Z a)
+            ⬝ enc (Scheme.is_affine_affine_cover Z b)
+            ⬝ Scheme.is_open_immersion_f c a
+            ⬝ Scheme.is_open_immersion_f c b
 
-  unfoldable abbrev pub Spec_iff-cast {ℓ} :
-      {a : Scheme {ℓ}} {b : CommRingCat {ℓ}} (x : a ⟶ Spec (CommRingCat.of ⟨ ↥₁ b ⟩)) → a ⟶ Spec b
-  unfolding CommRingCat-carrier
-  Spec_iff-cast x = x
-
-  pub Spec_iff {ℓ} : {X : Scheme {ℓ}} {R : CommRingCat {ℓ}} {f : X ⟶ Spec R}
-      → IsClosedImmersion f
-        ↔ ∃₂ λ (I : Ideal (↥₁ R)) (e : X ≅ Spec (CommRingCat.of ⟨ ↥₁ R ⧸ I ⟩)).
-          f ≡ Spec_iff-cast (e.hom ≫ Spec-map (CommRingCat.of_hom (Ideal.Quotient.mk I)))
-  Spec_iff {X} {R} {f} =
-      (λ H.
-          let hs = IsAffine-Surjective_of_IsAffine f ⦃cif = H⦄ in
-          let φ = (Scheme.Γ_spec_iso R).inv ≫ Scheme.Hom.app_top f in
-          let ψ = CommRingCat.Hom.hom (⇓ φ) in
-          let I = RingHom.ker (↥₁ (Γˢ X ⊤)) ψ in
-          let sur : Surjective ⟦ ψ ⟧ = Surjective.fold λ b.
-            obtain (Surjective.unfold hs.1 b) λ a ha. ∣ (⟦ (Scheme.Γ_spec_iso R).hom ⟧ a,
-              CommRingCat.comp_apply (Scheme.Γ_spec_iso R).inv (Scheme.Hom.app_top f) _
-                ∙ ap (λ y. ⟦ Scheme.Hom.app_top f ⟧ y)
-                    (Iso.hom-inv-id_apply (Scheme.Γ_spec_iso R)
-                      ⦃conCF = CommRingCat.concrete_category⦄ a)
-                ∙ ha) ∣₁ in
-          let bij : Bijective ⟦ RingHom.ker_lift ψ ⟧ = Bijective.fold (RingHom.ker_lift-Injective ψ,
-            unfold RingHom.ker_lift in
-              Ideal.Quotient.lift-Surjective_of_Surjective I (λ a h. in_eq (RingHom.mem-ker.0 h))
-                sur) in
-          let α =
-            RingEquiv.to_comm_ring_cat_iso (RingEquiv.of_bijective (RingHom.ker_lift ψ) bij) in
-          let ι : X ≅ Scheme.Spec.obj (Opposite.op (CommRingCat.of ⟨ ↥₁ (Γˢ X ⊤) ⟩)) =
-            unfold CommRingCat-carrier in Scheme.iso_spec X ⦃affX = hs.0⦄ in
-          let φ' : CommRingCat.of ⟨ ↥₁ R ⟩ ⟶ CommRingCat.of ⟨ ↥₁ (Γˢ X ⊤) ⟩ =
-            unfold CommRingCat-carrier in φ in
-          let heq : CommRingCat.of_hom (Ideal.Quotient.mk I) ≫ α.hom ≡ φ' = CommRingCat.hom_ext (
-            RingHom.ext λ x.
-              let x' : ↥₁ R = unfold CommRingCat-carrier in x in
-              let h = RingHom.ker_lift-mk ψ x' in
-              unfold CategoryStruct-comp CommRingCat-carrier DFunLike.coe RingEquiv.of_bijective
-                RingEquiv.to_comm_ring_cat_iso RingHomClass.to_ring_hom in
-              h) in
-          witness₂ I (Iso.trans ι (Functor.map_iso Scheme.Spec (Iso.op α)))
-            unfold CommRingCat-carrier in
-              sym (Category.comp-id ⦃c_obj = Scheme.coded⦄ f)
-              ∙ ap (f ≫◌) (sym (to_spec_Γ-spec_map-Γ_spec_iso-inv R))
-              ∙ Scheme.to_spec_Γ_naturality_assoc f (Spec-map (Scheme.Γ_spec_iso R).inv)
-              ∙ ap (Scheme.to_spec_Γ X ≫◌)
-                  (sym (Spec-map-comp (Scheme.Γ_spec_iso R).inv (Scheme.Hom.app_top f)))
-              ∙ ap (Scheme.to_spec_Γ X ≫◌) (ap Spec-map (sym heq) ∙ Spec-map-comp _ α.hom)
-              ∙ sym (Category.assoc ⦃c_obj = Scheme.coded⦄ _ _ _)
-              ∙ unfold Iso.op Scheme.iso_spec in refl,
-        λ h. obtain₂ h λ I e p. subst IsClosedImmersion (sym p) (bk I e))
-    where
-      bk :
-          (I : Ideal (↥₁ R))
-          (e : X ≅ Spec (record { carrier = ⟨ ↥₁ R ⧸ I ⟩; comm_ring = Ideal.Quotient.comm_ring I }))
-          → IsClosedImmersion (Spec_iff-cast
-              (e.hom ≫ Spec-map (CommRingCat.of_hom (Ideal.Quotient.mk I))))
-      bk I e =
-          let h =
-            comp e.hom (Spec-map (CommRingCat.of_hom (Ideal.Quotient.mk I)))
-              ⦃cif = of_is_iso_scheme e.hom ⦃isof = Iso.is_iso_hom e⦄⦄ in
-          unfold Spec_iff-cast in h
-
-  -- Being a closed immersion is local at the target.
-  instance pub is_zariski_local_at_target {ℓ} : IsZariskiLocalAtTarget {ℓ} λ _ _. IsClosedImmersionᵖ
-  is_zariski_local_at_target =
-      subst IsZariskiLocalAtTarget (sym eq-inf) (MorphismProperty.IsLocalAtTarget.inf _ _)
-
-  -- On morphisms with affine target, being a closed immersion is precisely having affine source
-  -- and being surjective on global sections.
-  instance pub has_affine_property {ℓ} :
-      HasAffineProperty {ℓ}
-        (λ _ _. IsClosedImmersionᵖ)
-        λ X _ f _. IsAffineᵖ X ∧ᵖ Surjectiveᵖ ⟦ Scheme.Hom.app_top f ⟧
-  unfolding AffineTargetMorphismProperty.of
-  has_affine_property =
-      via (HasAffineProperty.of_IsZariskiLocalAtTarget {ℓ} λ _ _. IsClosedImmersionᵖ) (
-        simp λ (a b : Scheme) (f : a ⟶ b).
-          fun_ext {g = AffineTargetMorphismProperty.of {ℓ} (λ _ _. IsClosedImmersionᵖ) a b f}
-            λ (y : El (IsAffineᵖ b)).
-              propext
-                (λ z.
-                    let (p, q) = out_and z in
-                    enc (of_Surjective_of_IsAffine ⦃affX = dec p⦄ ⦃affY = dec y⦄ f q),
-                  λ i. enc (IsAffine-Surjective_of_IsAffine ⦃affY = dec y⦄ f ⦃cif = dec i⦄)))
-
-  pub iff_IsAffineHom {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y}
-      → IsClosedImmersion f
-        ↔ IsAffineHom f
-          × ((U : Scheme.Opens Y) → IsAffineOpen {X = Y} U → Surjective ⟦ Scheme.Hom.app f U ⟧)
-  unfolding affine_and
-  iff_IsAffineHom {X} {Y} {f} =
-      let e =
-        fun_ext⁻
-          (fun_ext⁻
-            (fun_ext⁻
-              (HasAffineProperty.eq-target_affine_locally (λ _ _. IsClosedImmersionᵖ)
-                ⦃apPQ = has_affine_property⦄)
-              X)
-            Y)
-          f in
-      let k = target_affine_locally-affine_and_iff' RingHom.Surjective-RespectsIso f in
-      (λ h. let r = k.0 (subst El e (enc h)) in (r.0, r.1),
-        λ p. dec (subst El (sym e) (k.1 (p.0, p.1))))
-
-pub from IsClosedImmersion use
-    is_zariski_local_at_target as IsClosedImmersion-is_zariski_local_at_target,
-    has_affine_property as IsClosedImmersion-has_affine_property
-
-pub mod Scheme where
-  pub mod Hom where
-    pub app-Surjective {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) (U : Opens Y) (hU : IsAffineOpen {X = Y} U)
-        ⦃cif : IsClosedImmersion f⦄
-        → Surjective ⟦ app f U ⟧
-    app-Surjective f U hU = grind IsClosedImmersion.iff_IsAffineHom
-
-pub mod IsClosedImmersion where
-  -- Being a closed immersion is stable under base change.
-  instance pub is_stable_under_base_change {ℓ} :
-      MorphismProperty.IsStableUnderBaseChange ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. IsClosedImmersionᵖ
-  is_stable_under_base_change = HasAffineProperty.is_stable_under_base_change (
-      AffineTargetMorphismProperty.IsStableUnderBaseChange.mk
-        (λ X _ f _. IsAffineᵖ X ∧ᵖ Surjectiveᵖ ⟦ Scheme.Hom.app_top f ⟧)
-        ⦃riP = (HasAffineProperty.IsLocal-affine_property λ _ _. IsClosedImmersionᵖ).respects_iso⦄
-        λ _ Y _ i j f g h.
-          let (ha, hs) = out_and h in
-          in_and
-            (enc (
-              is_affine_pullback_of_is_affine_hom f g
-                ⦃ahg = is_affine_hom_of_is_affine g ⦃affX = dec ha⦄ ⦃affY = i⦄⦄ ⦃affX = j⦄))
-            (RingHom.IsStableUnderBaseChange.pullback-fst-app_top _
-              RingHom.Surjective-IsStableUnderBaseChange RingHom.Surjective-RespectsIso ⦃affX = j⦄
-              ⦃affY = dec ha⦄ ⦃affS = i⦄ f g hs))
-
-pub from IsClosedImmersion use
-    is_stable_under_base_change as IsClosedImmersion-is_stable_under_base_change
-
-pub is_closed_immersion_fst_scheme {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃cig : IsClosedImmersion g⦄
-    → IsClosedImmersion (pullback-fst f g)
-is_closed_immersion_fst_scheme f g ⦃cig⦄ =
-    dec (MorphismProperty.pullback-fst {P = λ _ _. IsClosedImmersionᵖ} f g (enc cig))
-
-pub is_closed_immersion_snd_scheme {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃cif : IsClosedImmersion f⦄
-    → IsClosedImmersion (pullback-snd f g)
-is_closed_immersion_snd_scheme f g ⦃cif⦄ =
-    dec (MorphismProperty.pullback-snd {P = λ _ _. IsClosedImmersionᵖ} f g (enc cif))
-
-instance pub is_closed_immersion_morphism_restrict {ℓ} :
-    {X Y : Scheme {ℓ}} (f : X ⟶ Y) (V : Scheme.Opens Y) ⦃cif : IsClosedImmersion f⦄
-    → IsClosedImmersion (f ∣_ V)
-is_closed_immersion_morphism_restrict f V ⦃cif⦄ = dec (
-    IsZariskiLocalAtTarget.restrict ⦃zlatP = IsClosedImmersion.is_zariski_local_at_target⦄ (enc cif)
-      V)
-
--- Closed immersions are locally of finite type.
-instance pub locally_of_finite_type_of_closed_immersion {ℓ} :
-    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃h : IsClosedImmersion f⦄ → LocallyOfFiniteType f
-unfolding affine_and ◌≤ᵖ◌
-locally_of_finite_type_of_closed_immersion {X} {Y} f ⦃h⦄ = dec (
-    subst (λ P. El (P X Y f))
-      (sym (HasRingHomProperty.eq-affine_locally λ _ _. LocallyOfFiniteTypeᵖ)) a)
-  where
-    hc : El (
-        target_affine_locally
-          (λ X _ g _. IsAffineᵖ X ∧ᵖ Surjectiveᵖ ⟦ Scheme.Hom.app_top g ⟧)
-          X Y f)
-    hc =
-        subst (λ P. El (P X Y f))
-          (HasAffineProperty.eq-target_affine_locally λ _ _. IsClosedImmersionᵖ) (enc h)
-
-    t : El (
-        target_affine_locally
-          (affine_and
-            λ R S i j. RingHom.FiniteTypeᵖ ⦃cA = R.coded⦄ ⦃cB = S.coded⦄ ⦃rA = i⦄ ⦃rB = j⦄)
-          X Y f)
-    t =
-        target_affine_locally-affine_and-le (λ R S i j.
-          RingHom.FiniteType.of_Surjective ⦃cA = R.coded⦄ ⦃cB = S.coded⦄ ⦃rA = i⦄ ⦃rB = j⦄)
-        ⬝ X
-        ⬝ Y
-        ⬝ f
-        ⬝ hc
-
-    a : El (
-        affine_locally
-          (λ R S i j. RingHom.FiniteTypeᵖ ⦃cA = R.coded⦄ ⦃cB = S.coded⦄ ⦃rA = i⦄ ⦃rB = j⦄)
-          X Y f)
-    a = ((target_affine_locally-affine_and_iff_affine_locally RingHom.FiniteType.is_local f).0 t).1
-
-pub mod IsIso where
-  -- A surjective closed immersion is an isomorphism when the target is reduced.
-  pub of_IsClosedImmersion_of_Surjective {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃cif : IsClosedImmersion f⦄
-      ⦃surf : AlgebraicGeometry.Surjective f⦄ ⦃redY : AlgebraicGeometry.IsReduced Y⦄
-      → IsIso f
-  unfolding SetLike.coe
-  of_IsClosedImmersion_of_Surjective f = IsClosedImmersion.IsIso-iff_ker-eq-bot.1 (
-      simp (← Scheme.IdealSheafData.support-eq-top_iff) (
-        simp (← Injective.eq_iff Closeds.set_like.coe_injective')
-          (rw (Scheme.Hom.support-ker, range-eq-univ f, IsClosed.closure-eq IsClosed.univ))))
-
-pub mod IsClosed where
-  pub singleton_iff_IsClosedImmersion {ℓ} : {X : Scheme {ℓ}} {x : ↥ˢ X}
-      → IsClosed ｛ x ｝ˢ ↔ IsClosedImmersion (Scheme.from_spec_residue_field X x)
-  singleton_iff_IsClosedImmersion {X} {x} =
-      rw (← Scheme.range-from_spec_residue_field {X = X} x) (IsClosedImmersion.of_IsPreimmersion _,
-        λ i.
-          IsClosedEmbedding.IsClosed-range ⦃cX = _⦄ ⦃tX = _⦄ ⦃tY = _⦄
-            (Scheme.Hom.is_closed_embedding _ ⦃i = i⦄))
-
-pub mod IsClosedImmersion where
-  pub of_comp-eq-id {ℓ} :
-      {X Y : Scheme {ℓ}} ⦃ssY : Subsingleton (↥ˢ Y)⦄ (f : X ⟶ Y) (g : Y ⟶ X) (hg : g ≫ f ≡ 𝟙ˡ Y)
-      → IsClosedImmersion g
-  of_comp-eq-id {X} f g hg = dec (
-      (IsZariskiLocalAtTarget.iff_of_OpenCover {P = λ _ _. IsClosedImmersionᵖ}
-          (Scheme.affine_cover X)).1
-        λ i.
-          Classical.by_cases
-            (λ hx.
-              let H = IsPullback.flip (
-                IsOpenImmersion.IsPullback-lift-id g ((Scheme.affine_cover X).f i)
-                  ⦃oiUY = Scheme.is_open_immersion_f (Scheme.affine_cover X) i⦄ hx) in
-              subst (λ k. El (IsClosedImmersionᵖ k)) (IsPullback.iso_pullback-inv-snd H)
-                ((MorphismProperty.cancel_left_of_RespectsIso (λ _ _. IsClosedImmersionᵖ)
-                    (IsPullback.iso_pullback H).inv
-                    (IsOpenImmersion.lift ((Scheme.affine_cover X).f i) g
-                      ⦃H = Scheme.is_open_immersion_f (Scheme.affine_cover X) i⦄ hx)
-                    ⦃isof = Iso.is_iso_inv (IsPullback.iso_pullback H)⦄).1
+    pub diagonal_of_diagonal_of_IsPullback :
+        {U V : Scheme {ℓ}} {f : X ⟶ Y} {g : U ⟶ Y} ⦃affU : IsAffine U⦄
+        ⦃oiUY : El (IsOpenImmersion U Y g)⦄ {iV : V ⟶ X} {f' : V ⟶ U} (h : IsPullback iV f' f g)
+        (H : El (MorphismProperty.diagonal P X Y f))
+        → El (AffineTargetMorphismProperty.diagonal Q V U f' (enc affU))
+    diagonal_of_diagonal_of_IsPullback {U} {f} {g} ⦃affU⦄ {f'} h H =
+        (AffineTargetMorphismProperty.cancel_left_of_RespectsIso
+            (AffineTargetMorphismProperty.diagonal Q)
+            ⦃riP = AffineTargetMorphismProperty.diagonal_respects_iso Q
+              ⦃riP = (IsLocal-affine_property P).respects_iso⦄⦄
+            (IsPullback.iso_pullback h).inv f'
+            ⦃isof = Iso.is_iso_inv (IsPullback.iso_pullback h)⦄).0
+          (subst (λ z. El (AffineTargetMorphismProperty.diagonal Q (pullback f g) U z (enc affU)))
+            (sym (IsPullback.iso_pullback-inv-snd h))
+            unfold AffineTargetMorphismProperty.diagonal in
+              in_all₆ λ U₁ U₂ f₁ f₂ i j. in_all λ o₁. in_all (go U₁ U₂ f₁ f₂ i j o₁))
+      where
+        go :
+            (U₁ U₂ : Scheme) (f₁ : U₁ ⟶ pullback f g) (f₂ : U₂ ⟶ pullback f g)
+            (i : El (IsAffineᵖ U₁)) (j : El (IsAffineᵖ U₂))
+            (o₁ : El (IsOpenImmersion U₁ (pullback f g) f₁))
+            (o₂ : El (IsOpenImmersion U₂ (pullback f g) f₂))
+            → El (
+                Q
+                  (pullback f₁ f₂)
+                  (pullback (f₁ ≫ pullback-snd f g) (f₂ ≫ pullback-snd f g))
+                  (pullback-map_desc f₁ f₂ (pullback-snd f g))
                   (enc (
-                    specX ((Scheme.affine_cover X).f i ≫ f)
-                      (IsOpenImmersion.lift ((Scheme.affine_cover X).f i) g
-                        ⦃H = Scheme.is_open_immersion_f (Scheme.affine_cover X) i⦄ hx)
-                      (IsOpenImmersion.lift_fac_assoc ((Scheme.affine_cover X).f i) g
-                          ⦃H = Scheme.is_open_immersion_f (Scheme.affine_cover X) i⦄ hx f
-                        ∙ hg)))))
-            λ hn. enc (
-              of_is_empty_carrier_carrier_comm_ring_cat
-                ⦃empX = Scheme.IsEmpty-pullback g ((Scheme.affine_cover X).f i) (
-                  Set.subset-compl_iff_Disjoint_left.0
-                    unfold ◌≤ᵖ◌ in
-                      Set.Subset.fold λ z hz. Set.mem-compl λ hzg. hn (
-                        Set.Subset.fold λ w hw. obtain (Set.mem-range.0 hzg) λ x hx.
-                          obtain (Set.mem-range.0 hw) λ y hy.
-                            subst (λ t. El (t ∈ᵖ _))
-                              (sym hx ∙ ap ⟦ Scheme.base (⇓ g) ⟧ (Subsingleton.elim x y) ∙ hy) hz))⦄
-                (pullback-snd g ((Scheme.affine_cover X).f i))))
+                    Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine
+                      (f₁ ≫ pullback-snd f g)
+                      (f₂ ≫ pullback-snd f g)
+                      ⦃affX = dec i⦄
+                      ⦃affY = dec j⦄)))
+        go U₁ U₂ f₁ f₂ i j o₁ o₂ =
+            let instance a : IsAffine U₁ = dec i in
+            let instance b : IsAffine U₂ = dec j in
+            let instance o₁' = o₁ in
+            let instance o₂' = o₂ in
+            let instance ofst = IsOpenImmersion.fst_scheme g f in
+            let e₁ : (f₁ ≫ pullback-snd f g) ≫ g ≡ (f₁ ≫ pullback-fst f g) ≫ f =
+              Category.assoc f₁ (pullback-snd f g) g
+              ∙ ap (f₁ ≫◌) (sym pullback-condition)
+              ∙ sym (Category.assoc f₁ (pullback-fst f g) f) in
+            let e₂ : (f₂ ≫ pullback-snd f g) ≫ g ≡ (f₂ ≫ pullback-fst f g) ≫ f =
+              Category.assoc f₂ (pullback-snd f g) g
+              ∙ ap (f₂ ≫◌) (sym pullback-condition)
+              ∙ sym (Category.assoc f₂ (pullback-fst f g) f) in
+            let m =
+              pullback-map (f₁ ≫ pullback-snd f g) (f₂ ≫ pullback-snd f g) f f
+                (f₁ ≫ pullback-fst f g) (f₂ ≫ pullback-fst f g) g (in_eq e₁) (in_eq e₂) in
+            let instance om =
+              Scheme.pullback_map_is_open_immersion (f₁ ≫ pullback-snd f g) (f₂ ≫ pullback-snd f g)
+                f f (f₁ ≫ pullback-fst f g) (f₂ ≫ pullback-fst f g) g (in_eq e₁) (in_eq e₂)
+                ⦃oiXX' = IsOpenImmersion.comp f₁ (pullback-fst f g)⦄
+                ⦃oiYY' = IsOpenImmersion.comp f₂ (pullback-fst f g)⦄ in
+            let instance aff =
+              Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine (f₁ ≫ pullback-snd f g)
+                (f₂ ≫ pullback-snd f g) in
+            let H' : El (P X (pullback f f) (pullback-diagonal f)) =
+              unfold MorphismProperty.diagonal in H in
+            let t =
+              of_IsPullback {P = P} {Q = Q} (IsPullback.of_HasPullback (pullback-diagonal f) m)
+                H' in
+            let iso = pullback_diagonal_map_iso f g f₁ f₂ in
+            let w : (pullback-fst f₁ f₂ ≫ 𝟙⟨ Scheme.category ⟩ U₁) ≫ f₁ ≫ pullback-snd f g
+                ≡ (pullback-snd f₁ f₂ ≫ 𝟙⟨ Scheme.category ⟩ U₂) ≫ f₂ ≫ pullback-snd f g =
+              ap (◌≫ (f₁ ≫ pullback-snd f g)) (Category.comp-id _)
+              ∙ sym (Category.assoc _ _ _)
+              ∙ ap (◌≫ pullback-snd f g) pullback-condition
+              ∙ Category.assoc _ _ _
+              ∙ ap (◌≫ (f₂ ≫ pullback-snd f g)) (sym (Category.comp-id _)) in
+            let kb : pullback-map_desc f₁ f₂ (pullback-snd f g)
+                  ≫ pullback-fst (f₁ ≫ pullback-snd f g) (f₂ ≫ pullback-snd f g)
+                ≡ pullback-fst f₁ f₂ =
+              pullback-lift-fst _ _ (in_eq w) ∙ Category.comp-id _ in
+            let kc : pullback-map_desc f₁ f₂ (pullback-snd f g)
+                  ≫ pullback-snd (f₁ ≫ pullback-snd f g) (f₂ ≫ pullback-snd f g)
+                ≡ pullback-snd f₁ f₂ =
+              pullback-lift-snd _ _ (in_eq w) ∙ Category.comp-id _ in
+            let k : iso.hom ≫ pullback-map_desc f₁ f₂ (pullback-snd f g)
+                ≡ pullback-snd (pullback-diagonal f) m =
+              pullback-hom_ext
+                (Category.assoc _ _ _
+                  ∙ ap (iso.hom ≫◌) kb
+                  ∙ pullback_diagonal_map_iso-hom-fst f g f₁ f₂)
+                (Category.assoc _ _ _
+                  ∙ ap (iso.hom ≫◌) kc
+                  ∙ pullback_diagonal_map_iso-hom-snd f g f₁ f₂) in
+            (AffineTargetMorphismProperty.cancel_left_of_RespectsIso Q
+                ⦃riP = (IsLocal-affine_property P).respects_iso⦄ iso.hom
+                (pullback-map_desc f₁ f₂ (pullback-snd f g)) ⦃isof = Iso.is_iso_hom iso⦄).0
+              (subst
+                (λ z. El (
+                  Q (pullback (pullback-diagonal f) m)
+                    (pullback (f₁ ≫ pullback-snd f g) (f₂ ≫ pullback-snd f g)) z (enc aff)))
+                (sym k) t)
+
+    pub diagonal_iff : {f : X ⟶ Y} ⦃affY : IsAffine Y⦄
+        → El (AffineTargetMorphismProperty.diagonal Q X Y f (enc affY))
+          ↔ El (MorphismProperty.diagonal P X Y f)
+    unfolding AffineTargetMorphismProperty.diagonal DFunLike.coe Equiv.Sigma-Equiv-Prod
+        Equiv.prod_comm Equiv.prod_punit Equiv.punit_prod Equiv.trans
+    diagonal_iff {f} =
+        let l = IsIso.id Y in
+        let l' = pullback_fst_iso_of_right_iso f (𝟙ˡ Y) in
+        let this = IsLocal-affine_property P in
+        (λ hf.
+            let cover =
+              Scheme.Cover.pushforward_iso (Scheme.affine_cover X)
+                (CategoryTheory.inv (pullback-fst f (𝟙ˡ Y)) ⦃I = l'⦄) in
+            let hyper = cover.to_pre_zero_hypercover in
+            let a : (i : hyper.I₀.carrier) → IsAffine (hyper.X i) =
+              Scheme.is_affine_affine_cover X in
+            diagonal_of_OpenCover {ℓ, ℓ} f (Scheme.cover_of_is_iso (𝟙ˡ Y)) (λ _. cover)
+              ⦃aff𝒰' = λ _. a⦄
+              λ _ x x'.
+                let h =
+                  rw (pullback-condition, Category.comp-id) at
+                    ((AffineTargetMorphismProperty.cancel_left_of_RespectsIso
+                        (AffineTargetMorphismProperty.diagonal Q)
+                        ⦃riP = AffineTargetMorphismProperty.diagonal_respects_iso Q
+                          ⦃riP = this.respects_iso⦄⦄
+                        (pullback-fst f (𝟙ˡ Y)) f ⦃isof = l'⦄).1
+                      hf) in
+                h
+                ⬝ hyper.X x
+                ⬝ hyper.X x'
+                ⬝ hyper.f x
+                ⬝ hyper.f x'
+                ⬝ enc (a x)
+                ⬝ enc (a x')
+                ⬝ Scheme.is_open_immersion_f cover x
+                ⬝ Scheme.is_open_immersion_f cover x',
+          diagonal_of_diagonal_of_IsPullback ⦃oiUY = IsOpenImmersion.of_is_iso (𝟙ˡ Y) ⦃isog = l⦄⦄
+            IsPullback.of_id-fst)
+
+pub mod AffineTargetMorphismProperty where
+  pub diagonal_of_OpenCover-source {ℓ κ} :
+      {Q : AffineTargetMorphismProperty {ℓ}} ⦃localQ : IsLocal Q⦄ {X Y : Scheme {ℓ}} (f : X ⟶ Y)
+      (𝒰 : Scheme.OpenCover {ℓ, κ} X) ⦃aff𝒰 : (i : 𝒰.I₀.carrier) → IsAffine (𝒰.X i)⦄
+      ⦃affY : IsAffine Y⦄
+      (h𝒰 : (i j : 𝒰.I₀.carrier)
+        → El (
+            Q
+              (pullback (𝒰.f i) (𝒰.f j))
+              (pullback (𝒰.f i ≫ f) (𝒰.f j ≫ f))
+              (pullback-map_desc (𝒰.f i) (𝒰.f j) f)
+              (enc (
+                Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine
+                  (𝒰.f i ≫ f)
+                  (𝒰.f j ≫ f)))))
+      → El (diagonal Q X Y f (enc affY))
+  diagonal_of_OpenCover-source {Q} {X} f 𝒰 ⦃aff𝒰⦄ h𝒰 =
+      (HasAffineProperty.diagonal_iff (target_affine_locally Q)).1
+        unfold MorphismProperty.diagonal in M
     where
-      affine :
-          {R S : CommRingCat {ℓ}} (φ : S ⟶ R) (ψ : R ⟶ S)
-          (h : Spec-map ψ ≫ Spec-map φ ≡ 𝟙ˡ (Spec S))
-          → IsClosedImmersion (Spec-map ψ)
-      affine {S = S} φ ψ h = spec_of_Surjective ψ (
-          LeftInverse.surjective (
-            in_all λ x. in_eq (
-              sym (CommRingCat.comp_apply φ ψ x)
-              ∙ ap (λ k. ⟦ k ⟧ x)
-                  (Injective.unfold Spec-map-Injective _ _
-                    (Spec-map-comp φ ψ ∙ h ∙ sym (Spec-map-id S)))
-              ∙ CommRingCat.id_apply S x)))
+      A : (a b : 𝒰.I₀.carrier) → IsAffine (pullback (𝒰.f a ≫ f) (𝒰.f b ≫ f))
+      A a b = Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine (𝒰.f a ≫ f) (𝒰.f b ≫ f)
 
-      specSpec :
-          {R S : CommRingCat {ℓ}} (f₁ : Spec R ⟶ Spec S) (g₁ : Spec S ⟶ Spec R)
-          (h : g₁ ≫ f₁ ≡ 𝟙ˡ (Spec S))
-          → IsClosedImmersion g₁
-      specSpec f₁ g₁ h = obtain (Surjective.unfold Spec-map-Surjective f₁) λ φ hφ.
-          obtain (Surjective.unfold Spec-map-Surjective g₁)
-            λ ψ hψ. subst IsClosedImmersion hψ (affine φ ψ (ap₂ (λ a b. a ≫ b) hψ hφ ∙ h))
+      H : (a b : 𝒰.I₀.carrier)
+          → IsPullback
+              (pullback-fst (𝒰.f a) (𝒰.f b) ≫ 𝒰.f a)
+              (pullback-map_desc (𝒰.f a) (𝒰.f b) f)
+              (pullback-diagonal f)
+              ((Scheme.Pullback.open_cover_of_left_right 𝒰 𝒰 f f).f (a, b))
+      H a b = pullback-map-diagonal-IsPullback (𝒰.f a) (𝒰.f b) f
 
-      specX :
-          {R : CommRingCat {ℓ}} {Z : Scheme} ⦃ssZ : Subsingleton (↥ˢ Z)⦄ (f₁ : Spec R ⟶ Z)
-          (g₁ : Z ⟶ Spec R) (h : g₁ ≫ f₁ ≡ 𝟙ˡ Z)
-          → IsClosedImmersion g₁
-      specX {Z = Z} f₁ g₁ h = dec (
-          (MorphismProperty.cancel_left_of_RespectsIso (λ _ _. IsClosedImmersionᵖ)
-              (Scheme.iso_spec Z).inv g₁ ⦃isof = Iso.is_iso_inv (Scheme.iso_spec Z)⦄).0
-            (enc (
-              specSpec (f₁ ≫ (Scheme.iso_spec Z).hom) ((Scheme.iso_spec Z).inv ≫ g₁) (
-                Category.assoc (Scheme.iso_spec Z).inv g₁ (f₁ ≫ (Scheme.iso_spec Z).hom)
-                ∙ ap (λ k. (Scheme.iso_spec Z).inv ≫ k)
-                    (sym (Category.assoc g₁ f₁ (Scheme.iso_spec Z).hom)
-                      ∙ ap (λ k. k ≫ (Scheme.iso_spec Z).hom) h
-                      ∙ Category.id-comp (Scheme.iso_spec Z).hom)
-                ∙ Iso.inv-hom-id (Scheme.iso_spec Z)))))
+      K : (a b : 𝒰.I₀.carrier)
+          → El (
+              Q
+                (pullback
+                  (pullback-diagonal f)
+                  ((Scheme.Pullback.open_cover_of_left_right 𝒰 𝒰 f f).f (a, b)))
+                (pullback (𝒰.f a ≫ f) (𝒰.f b ≫ f))
+                (pullback-snd
+                  (pullback-diagonal f)
+                  ((Scheme.Pullback.open_cover_of_left_right 𝒰 𝒰 f f).f (a, b)))
+                (enc (A a b)))
+      K a b =
+          (cancel_left_of_RespectsIso Q (IsPullback.iso_pullback (H a b)).hom
+              (pullback-snd (pullback-diagonal f)
+                ((Scheme.Pullback.open_cover_of_left_right 𝒰 𝒰 f f).f (a, b)))
+              ⦃isof = Iso.is_iso_hom (IsPullback.iso_pullback (H a b))⦄ ⦃affZ = A a b⦄).0
+            (subst
+              (λ g. El (
+                Q _ _ g (
+                  mathlib.Base.Prop.prf (
+                    Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine (𝒰.f a ≫ f)
+                      (𝒰.f b ≫ f)))))
+              (sym (IsPullback.iso_pullback-hom-snd (H a b))) (h𝒰 a b))
 
-pub is_closed_immersion_retract_i {ℓ} :
-    {X Y : Scheme {ℓ}} ⦃ssX : Subsingleton (↥ˢ X)⦄ (f : Retract ⌜ Scheme ⌝ X Y)
-    → IsClosedImmersion f.i
-is_closed_immersion_retract_i f = IsClosedImmersion.of_comp-eq-id f.r f.i (Retract.retract f)
+      M : El (target_affine_locally Q X (pullback-diagonal_obj f) (pullback-diagonal f))
+      M =
+          HasAffineProperty.of_OpenCover {P = target_affine_locally Q} {Q = Q}
+            (Scheme.Pullback.open_cover_of_left_right 𝒰 𝒰 f f) ⦃aff𝒰 = λ i. A i.0 i.1⦄
+            λ i. K i.0 i.1
 
-instance pub is_closed_immersion_of_subsingleton {ℓ} :
-    {X Y : Scheme {ℓ}} ⦃ssY : Subsingleton (↥ˢ Y)⦄ ⦃overXY : Scheme.Over X Y⦄ (f : Y ⟶ X)
-    ⦃overfY : Scheme.Hom.IsOver (⇓ f) Y⦄
-    → IsClosedImmersion f
-is_closed_immersion_of_subsingleton {X} {Y} ⦃overXY⦄ f =
-    IsClosedImmersion.of_comp-eq-id (CategoryTheory.over X Y overXY) f (comp-over f Y)
+pub mod HasAffineProperty where
+  instance pub diagonal_affine_property_is_local {ℓ} :
+      {Q : AffineTargetMorphismProperty {ℓ}} ⦃localQ : AffineTargetMorphismProperty.IsLocal Q⦄
+      → AffineTargetMorphismProperty.IsLocal (AffineTargetMorphismProperty.diagonal Q)
+  unfolding IsAffineOpenᵖ IsOpenCoverᵖ ◌∈ᵖ◌
+  diagonal_affine_property_is_local {Q} =
+      let diag_iso = AffineTargetMorphismProperty.diagonal_respects_iso Q in
+      record {
+        respects_iso = diag_iso;
+        to_basic_open' = λ _ Y x f r hf.
+            diagonal_of_diagonal_of_IsPullback (target_affine_locally Q)
+              ⦃affU = IsAffineOpen.is_affine_to_scheme_basic_open ⦃affX = x⦄ r⦄
+              ⦃oiUY = Scheme.Opens.is_open_immersion_ι (Scheme.basic_open Y r)⦄
+              (IsPullback.flip (IsPullback.morphism_restrict f (Scheme.basic_open Y r)))
+              ((diagonal_iff (target_affine_locally Q) ⦃affY = x⦄).0 hf);
+        of_basic_open_cover' = λ _ Y x f s hs hs'.
+            (diagonal_iff (target_affine_locally Q) ⦃affY = x⦄).1
+              let cover =
+                  Scheme.open_cover_of_is_open_cover Y (λ f. Scheme.basic_open Y f.0)
+                    (in_eq (
+                      (IsAffineOpen.i_sup-basic_open-eq_self_iff {X = Y}
+                          (IsAffineOpen.top Y ⦃affX = x⦄)).1
+                        hs)) in
+                let hyper = cover.to_pre_zero_hypercover in
+                let this : (i : hyper.I₀.carrier) → IsAffine (hyper.X i) =
+                  λ i. dec (IsAffineOpen.basic_open (IsAffineOpen.top Y ⦃affX = x⦄) i.0) in
+                diagonal_of_OpenCover-diagonal (target_affine_locally Q) f cover ⦃aff𝒰 = this⦄ λ i.
+                  (AffineTargetMorphismProperty.Arrow-mk-iso_iff
+                      (AffineTargetMorphismProperty.diagonal Q)
+                      (morphism_restrict_eq f (
+                          coe 1 0
+                            (j.
+                              Scheme.basic_open Y i.0
+                              ≐ Scheme.Opens.opens_range-ι {X = Y} (Scheme.basic_open Y i.0) j)
+                            in_refl)
+                        ≪≫ morphism_restrict_opens_range f (hyper.f i)
+                            ⦃oiUY = Scheme.is_open_immersion_f cover i⦄)
+                      ⦃h = IsAffineOpen.is_affine_to_scheme_basic_open ⦃affX = x⦄ i.0⦄).0
+                    (hs' i);
+      }
 
--- ── rulesets
-pub ruleset simps = (IsClosedImmersion.lift_fac, IsClosedImmersion.lift_fac_assoc)
+pub from HasAffineProperty use
+    diagonal_affine_property_is_local as HasAffineProperty-diagonal_affine_property_is_local
 
-pub ruleset unmarked =
-    (is_closed_immersion_fst_scheme, is_closed_immersion_snd_scheme, is_closed_immersion_retract_i)
+instance pub has_affine_property_diagonal_scheme_diagonal {ℓ} :
+    (P : MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)) {Q : AffineTargetMorphismProperty {ℓ}}
+    ⦃apPQ : HasAffineProperty P Q⦄
+    → HasAffineProperty (MorphismProperty.diagonal P) (AffineTargetMorphismProperty.diagonal Q)
+unfolding target_affine_locally
+has_affine_property_diagonal_scheme_diagonal P {Q} =
+    let instance l = HasAffineProperty.IsLocal-affine_property P {Q = Q} in
+    HasAffineProperty.mk HasAffineProperty.diagonal_affine_property_is_local (
+      in_eq (
+        MorphismProperty.ext _ _ λ _ Y f.
+          (λ H. in_all λ U.
+              HasAffineProperty.diagonal_of_diagonal_of_IsPullback P
+                ⦃affU = is_affine_affine_opens_to_scheme U⦄
+                ⦃oiUY = Scheme.Opens.is_open_immersion_ι U.0⦄
+                (IsPullback.flip (IsPullback.morphism_restrict f U.0)) H,
+            λ H.
+              let c = Scheme.affine_cover Y in
+              HasAffineProperty.diagonal_of_OpenCover-diagonal P f c λ i.
+                of_target_affine_locally_of_IsPullback {P = AffineTargetMorphismProperty.diagonal Q}
+                  ⦃oiUYY = Scheme.is_open_immersion_f c i⦄ (IsPullback.of_HasPullback f (c.f i))
+                  H)))
+
+instance pub is_zariski_local_at_target_diagonal_scheme {ℓ} :
+    (P : MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)) ⦃zlatP : IsZariskiLocalAtTarget P⦄
+    → IsZariskiLocalAtTarget (MorphismProperty.diagonal P)
+is_zariski_local_at_target_diagonal_scheme P =
+    HasAffineProperty.is_zariski_local_at_target
+      ⦃apPQ = has_affine_property_diagonal_scheme_diagonal P
+        ⦃apPQ = HasAffineProperty.of_IsZariskiLocalAtTarget P⦄⦄
+
+instance pub is_zariski_local_at_source_diagonal {ℓ} :
+    (P : MorphismProperty ((Scheme.category {ℓ}) ˢᵗ))
+    ⦃oppP : MorphismProperty.HasOfPostcompProperty P IsOpenImmersion⦄
+    ⦃rrP : MorphismProperty.RespectsRight P IsOpenImmersion⦄ ⦃zlasP : IsZariskiLocalAtSource P⦄
+    → IsZariskiLocalAtSource (MorphismProperty.diagonal P)
+unfolding MorphismProperty.diagonal
+is_zariski_local_at_source_diagonal P ⦃oppP⦄ ⦃rrP⦄ =
+    IsZariskiLocalAtSource.mk'
+      ⦃riP = MorphismProperty.RespectsIso.diagonal {P = P}
+        ⦃riP = MorphismProperty.IsLocalAtSource-to_respects Scheme.zariski_precoverage⦄⦄
+      (λ X Y f U hf.
+        let instance iU = Scheme.Opens.is_open_immersion_ι {X = X} U in
+        MorphismProperty.of_postcomp P ⦃oppWW' = oppP⦄ (pullback-diagonal (Scheme.Opens.ι U ≫ f)) _
+          (m f U)
+          (subst
+            (λ (x : Scheme.Opens.to_scheme {X = X} U ⟶ pullback-diagonal_obj f).
+              El (P (Scheme.Opens.to_scheme {X = X} U) (pullback f f) x))
+            (pullback-comp-diagonal (Scheme.Opens.ι U) f)
+            (IsZariskiLocalAtSource.comp {P = P} hf (Scheme.Opens.ι U))))
+      λ X Y f ι U hU hf. IsZariskiLocalAtSource.of_i_sup-eq-top ⦃cι = ι.coded⦄ {P = P} U hU λ i.
+        subst⁻¹
+          (λ (x : Scheme.Opens.to_scheme {X = X} (U i) ⟶ pullback-diagonal_obj f).
+            El (P (Scheme.Opens.to_scheme {X = X} (U i)) (pullback-diagonal_obj f) x))
+          (pullback-comp-diagonal (Scheme.Opens.ι (U i)) f)
+          (MorphismProperty.RespectsRight.postcomp ⦃rrPQ = rrP⦄ _ (m f (U i))
+            (pullback-diagonal (Scheme.Opens.ι (U i) ≫ f)) (hf i))
+  where
+    m : {X Y : Scheme {ℓ}} (f : X ⟶ Y) (U : Scheme.Opens X)
+        → El (
+            IsOpenImmersion _ _ (
+              pullback-map
+                (Scheme.Opens.ι U ≫ f)
+                (Scheme.Opens.ι U ≫ f)
+                f f
+                (Scheme.Opens.ι U)
+                (Scheme.Opens.ι U)
+                (𝟙ˡ Y)
+                (in_eq (Category.comp-id _))
+                (in_eq (Category.comp-id _))))
+    m {X} {Y} f U =
+        let instance iY = IsOpenImmersion.of_is_iso (𝟙ˡ Y) in
+        let instance iU = Scheme.Opens.is_open_immersion_ι {X = X} U in
+        Scheme.pullback_map_is_open_immersion (Scheme.Opens.ι U ≫ f) (Scheme.Opens.ι U ≫ f) f f
+          (Scheme.Opens.ι U) (Scheme.Opens.ι U) (𝟙ˡ Y) (in_eq (Category.comp-id _))
+          (in_eq (Category.comp-id _))
+
+pub universally-IsZariskiLocalAtTarget {ℓ} :
+    (P : MorphismProperty ((Scheme.category {ℓ}) ˢᵗ))
+    (hP₂ : (X Y : Scheme {ℓ}) (f : X ⟶ Y) (ι : U {ℓ}) (U' : ι.carrier → Scheme.Opens Y)
+      → IsOpenCover U'
+      → ((i : ι.carrier)
+          → El (
+              P
+                (Scheme.Opens.to_scheme {X = X} (⇓ f ⁻¹ᵁ U' i))
+                (Scheme.Opens.to_scheme {X = Y} (U' i))
+                (f ∣_ U' i)))
+      → El (P X Y f))
+    → IsZariskiLocalAtTarget (MorphismProperty.universally P)
+universally-IsZariskiLocalAtTarget P hP₂ =
+    IsZariskiLocalAtTarget.mk'
+      (λ X Y f U'.
+        MorphismProperty.of_IsPullback {P = MorphismProperty.universally P}
+          (IsPullback.flip (IsPullback.morphism_restrict f U')))
+      λ X Y f ι U' hU H.
+        unfold MorphismProperty.universally in
+        in_all₆ λ X' Y' i₁ i₂ f' h.
+          hP₂ X' Y' f' ι (λ i. ⇓ i₂ ⁻¹ᵁ U' i)
+            (IsOpenCover.mk ⦃cι = ι.coded⦄ (
+              sym (Opens.map-i_sup (Scheme.base (⇓ i₂)) ⦃cι = ι.coded⦄ U')
+              ∙ ap (Opens.map (Scheme.base (⇓ i₂))).obj hU
+              ∙ top-le_iff.0 unfold ◌≤ᵖ◌ in in_all₂ λ x _. Opens.mem-map.1 (Opens.mem-top _)))
+            λ i.
+              let pb0 : IsPullback f' i₁ i₂ f = dec h in
+              let w : f' ≫ i₂ ≡ i₁ ≫ f = CommSq.w (IsPullback.to_comm_sq pb0) in
+              let e : ⇓ f' ⁻¹ᵁ (⇓ i₂ ⁻¹ᵁ U' i) ≡ ⇓ i₁ ⁻¹ᵁ (⇓ f ⁻¹ᵁ U' i) =
+                sym (Scheme.Hom.comp-preimage f' i₂ (U' i))
+                ∙ ap (λ k. ⇓ k ⁻¹ᵁ U' i) w
+                ∙ Scheme.Hom.comp-preimage i₁ f (U' i) in
+              let instance oiU = Scheme.Opens.is_open_immersion_ι {X = Y} (U' i) in
+              let e' : f' ∣_ (⇓ i₂ ⁻¹ᵁ U' i) ≫ i₂ ∣_ U' i
+                  ≡ ((Scheme.iso_of_eq X' (in_eq e)).hom ≫ i₁ ∣_ (⇓ f ⁻¹ᵁ U' i)) ≫ f ∣_ U' i =
+                (cancel_Mono (Scheme.Opens.ι (U' i))).0 (
+                  (Category.assoc _ _ _
+                    ∙ ap (f' ∣_ (⇓ i₂ ⁻¹ᵁ U' i) ≫◌) (morphism_restrict-ι i₂ (U' i))
+                    ∙ morphism_restrict-ι_assoc f' (⇓ i₂ ⁻¹ᵁ U' i) i₂)
+                  ∙ ap (Scheme.Opens.ι (⇓ f' ⁻¹ᵁ (⇓ i₂ ⁻¹ᵁ U' i)) ≫◌) w
+                  ∙ sym (
+                      Category.assoc _ _ _
+                      ∙ Category.assoc _ _ _
+                      ∙ ap (λ t. (Scheme.iso_of_eq X' (in_eq e)).hom ≫ i₁ ∣_ (⇓ f ⁻¹ᵁ U' i) ≫ t)
+                          (morphism_restrict-ι f (U' i))
+                      ∙ ap ((Scheme.iso_of_eq X' (in_eq e)).hom ≫◌)
+                          (morphism_restrict-ι_assoc i₁ (⇓ f ⁻¹ᵁ U' i) f)
+                      ∙ Scheme.iso_of_eq-hom-ι_assoc X' (in_eq e) (i₁ ≫ f))) in
+              let q₁ : ((Scheme.iso_of_eq X' (in_eq e)).hom ≫ i₁ ∣_ (⇓ f ⁻¹ᵁ U' i))
+                    ≫ Scheme.Opens.ι (⇓ f ⁻¹ᵁ U' i)
+                  ≡ Scheme.Opens.ι (⇓ f' ⁻¹ᵁ (⇓ i₂ ⁻¹ᵁ U' i)) ≫ i₁ =
+                Category.assoc _ _ _
+                ∙ ap ((Scheme.iso_of_eq X' (in_eq e)).hom ≫◌)
+                    (morphism_restrict-ι i₁ (⇓ f ⁻¹ᵁ U' i))
+                ∙ Scheme.iso_of_eq-hom-ι_assoc X' (in_eq e) i₁ in
+              let pb = (IsPullback.paste_vert_iff (IsPullback.morphism_restrict f (U' i)) e').0 (
+                subst
+                  (λ a. IsPullback (f' ∣_ (⇓ i₂ ⁻¹ᵁ U' i)) a (i₂ ∣_ U' i ≫ Scheme.Opens.ι (U' i)) f)
+                  (sym q₁)
+                  (subst
+                    (λ b.
+                      IsPullback (f' ∣_ (⇓ i₂ ⁻¹ᵁ U' i))
+                        (Scheme.Opens.ι (⇓ f' ⁻¹ᵁ (⇓ i₂ ⁻¹ᵁ U' i)) ≫ i₁) b f)
+                    (sym (morphism_restrict-ι i₂ (U' i)))
+                    (IsPullback.paste_vert (IsPullback.morphism_restrict f' (⇓ i₂ ⁻¹ᵁ U' i))
+                      pb0))) in
+              H i
+              ⬝ _
+              ⬝ _
+              ⬝ ((Scheme.iso_of_eq X' (in_eq e)).hom ≫ i₁ ∣_ (⇓ f ⁻¹ᵁ U' i))
+              ⬝ (i₂ ∣_ U' i)
+              ⬝ (f' ∣_ (⇓ i₂ ⁻¹ᵁ U' i))
+              ⬝ enc pb
+
+pub universally-IsZariskiLocalAtSource {ℓ} :
+    (P : MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)) ⦃zlasP : IsZariskiLocalAtSource P⦄
+    → IsZariskiLocalAtSource (MorphismProperty.universally P)
+unfolding MorphismProperty.universally
+universally-IsZariskiLocalAtSource P =
+    let instance r =
+      MorphismProperty.IsLocalAtSource-to_respects {P = P} Scheme.zariski_precoverage in
+    MorphismProperty.IsLocalAtSource.mk_of_iff_of_ZeroHypercover λ _ _ f 𝒰.
+      (λ hf i. MorphismProperty.universally-mk' P (𝒰.f i ≫ f) λ T g j.
+          let s = pullback_left_pullback_snd_iso g f (𝒰.f i) in
+          (MorphismProperty.cancel_left_of_RespectsIso P s.hom (pullback-fst g (𝒰.f i ≫ f))
+              ⦃isof = Iso.is_iso_hom s⦄).0
+            (subst (λ z. El (P (pullback (pullback-snd g f) (𝒰.f i)) T z))
+              (sym (pullback_left_pullback_snd_iso-hom-fst g f (𝒰.f i)))
+              (IsZariskiLocalAtSource.comp {P = P}
+                (hf ⬝ _ ⬝ _ ⬝ _ ⬝ _ ⬝ _ ⬝ enc (IsPullback.of_HasPullback g f))
+                (pullback-fst (pullback-snd g f) (𝒰.f i))
+                ⦃oiUXX = IsOpenImmersion.fst_scheme (𝒰.f i) (pullback-snd g f)
+                  ⦃H = Scheme.is_open_immersion_f 𝒰 i⦄⦄)),
+        λ hf. MorphismProperty.universally-mk' P f λ T g i.
+          (IsZariskiLocalAtSource.iff_of_OpenCover {P = P}
+              (Precoverage.ZeroHypercover.pullback₁ (pullback-snd g f) 𝒰)).1
+            λ j.
+              let s = pullback_left_pullback_snd_iso g f (𝒰.f j) in
+              let t = 𝒰.f j ≫ f in
+              subst (λ z. El (P (pullback (pullback-snd g f) (𝒰.f j)) T z))
+                (pullback_left_pullback_snd_iso-hom-fst g f (𝒰.f j))
+                ((MorphismProperty.cancel_left_of_RespectsIso P s.hom (pullback-fst g t)
+                    ⦃isof = Iso.is_iso_hom s⦄).1
+                  (hf j ⬝ _ ⬝ _ ⬝ _ ⬝ _ ⬝ _ ⬝ enc (IsPullback.of_HasPullback g t))))
+
+-- `topologically P` holds for a morphism if the underlying topological map satisfies `P`.
+unfoldable pub topologically {ℓ} :
+    (P : (α β : U {ℓ})
+      → TopologicalSpace α.carrier
+      → TopologicalSpace β.carrier
+      → (α.carrier → β.carrier)
+      → Ω)
+    → MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)
+topologically P x x' f =
+    P ⟨ ↥ˢ x ⟩ ⟨ ↥ˢ x' ⟩ (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed x))
+      (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed x')) ⟦ Scheme.base (⇓ f) ⟧
+
+-- If a property of maps of topological spaces is stable under composition, the induced
+-- morphism property of schemes is stable under composition.
+pub topologically-IsStableUnderComposition {ℓ} :
+    (P : (α β : U {ℓ})
+      → TopologicalSpace α.carrier
+      → TopologicalSpace β.carrier
+      → (α.carrier → β.carrier)
+      → Ω)
+    (hP : (α β γ : U {ℓ}) (i : TopologicalSpace α.carrier) (j : TopologicalSpace β.carrier)
+        (k : TopologicalSpace γ.carrier) (f : α.carrier → β.carrier) (g : β.carrier → γ.carrier)
+      → El (P α β i j f)
+      → El (P β γ j k g)
+      → El (P α γ i k (g ∘ f)))
+    → MorphismProperty.IsStableUnderComposition (topologically P)
+unfolding LocallyRingedSpace.comp PresheafedSpace.comp topologically
+topologically-IsStableUnderComposition P hP =
+    MorphismProperty.IsStableUnderComposition.mk λ X Y Z f g hf hg.
+      let h =
+        hP ⟨ ↥ˢ X ⟩ ⟨ ↥ˢ Y ⟩ ⟨ ↥ˢ Z ⟩
+          (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed X))
+          (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed Y))
+          (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed Z)) ⟦ Scheme.base (⇓ f) ⟧
+          ⟦ Scheme.base (⇓ g) ⟧ hf hg in
+      unfold CategoryStruct-comp DFunLike.coe in h
+
+-- If a property of maps of topological spaces is satisfied by all homeomorphisms,
+-- every isomorphism of schemes satisfies the induced property.
+pub topologically-iso-le {ℓ} :
+    (P : (α β : U {ℓ})
+      → TopologicalSpace α.carrier
+      → TopologicalSpace β.carrier
+      → (α.carrier → β.carrier)
+      → Ω)
+    (hP : (α β : U {ℓ}) (i : TopologicalSpace α.carrier) (j : TopologicalSpace β.carrier)
+      → let instance cα = α.coded in
+        let instance cβ = β.coded in
+        let instance i' = i in
+        let instance j' = j in (f : α.carrier ≃ₜ β.carrier) → El (P α β i j ⟦ f ⟧))
+    → MorphismProperty.isomorphisms ⌜ Scheme ⌝ ≤ topologically P
+unfolding DFunLike.coe TopCat.homeo_of_iso topologically ◌≤ᵖ◌
+topologically-iso-le P hP = in_all₄ λ X Y e he.
+    hP ⟨ ↥ˢ X ⟩ ⟨ ↥ˢ Y ⟩ (TopCat-str (Scheme.top X)) (TopCat-str (Scheme.top Y)) (
+      TopCat.homeo_of_iso
+        (as_iso (Scheme.base (⇓ e)) ⦃isof = Scheme.Hom.is_iso_base e ⦃isof = dec he⦄⦄))
+
+-- If a property of maps of topological spaces is satisfied by homeomorphisms and is stable
+-- under composition, the induced property on schemes respects isomorphisms.
+pub topologically-RespectsIso {ℓ} :
+    (P : (α β : U {ℓ})
+      → TopologicalSpace α.carrier
+      → TopologicalSpace β.carrier
+      → (α.carrier → β.carrier)
+      → Ω)
+    (hP₁ : (α β : U {ℓ})
+      → let instance cα = α.coded in
+        let instance cβ = β.coded in
+        (i : TopologicalSpace α.carrier) (j : TopologicalSpace β.carrier)
+        → let instance i' = i in
+          let instance j' = j in (f : α.carrier ≃ₜ β.carrier) → El (P α β i j ⟦ f ⟧))
+    (hP₂ : (α β γ : U {ℓ}) (i : TopologicalSpace α.carrier) (j : TopologicalSpace β.carrier)
+        (k : TopologicalSpace γ.carrier) (f : α.carrier → β.carrier) (g : β.carrier → γ.carrier)
+      → El (P α β i j f)
+      → El (P β γ j k g)
+      → El (P α γ i k (g ∘ f)))
+    → MorphismProperty.RespectsIso (topologically P)
+topologically-RespectsIso P hP₁ hP₂ =
+    MorphismProperty.RespectsIso.of_IsStableUnderComposition
+      ⦃sucP = topologically-IsStableUnderComposition P hP₂⦄ (topologically-iso-le P hP₁)
+
+mod _ {ℓ}
+    (P : (α β : U {ℓ})
+      → TopologicalSpace α.carrier
+      → TopologicalSpace β.carrier
+      → (α.carrier → β.carrier)
+      → Ω)
+    ⦃riP : MorphismProperty.RespectsIso (topologically P)⦄ where
+  -- To check that a topologically defined morphism property is local at the target,
+  -- we may check the corresponding properties on topological spaces.
+  pub topologically-IsZariskiLocalAtTarget :
+      (hP₂ : (α : U {ℓ})
+        → let instance cα = α.coded in
+          (β : U {ℓ})
+          → let instance cβ = β.coded in
+            (i : TopologicalSpace α.carrier)
+            → let instance i' = i in
+              (j : TopologicalSpace β.carrier)
+              → let instance j' = j in
+                (f : α.carrier → β.carrier) (s : Set β.carrier)
+                → Continuous f
+                → IsOpen s
+                → El (P α β i j f)
+                → El (
+                    P
+                      ⟨ ↥ (f ⁻¹' s) ⟩
+                      ⟨ ↥ s ⟩
+                      Subtype.topological_space Subtype.topological_space
+                      (Set.restrict_preimage s f)))
+      (hP₃ : (α : U {ℓ})
+        → let instance cα = α.coded in
+          (β : U {ℓ})
+          → let instance cβ = β.coded in
+            (i : TopologicalSpace α.carrier)
+            → let instance i' = i in
+              (j : TopologicalSpace β.carrier)
+              → let instance j' = j in
+                (f : α.carrier → β.carrier) (ι : U {ℓ}) (U' : ι.carrier → Opens β.carrier)
+                → IsOpenCover U'
+                → Continuous f
+                → ((i : ι.carrier)
+                    → El (
+                        P
+                          ⟨ ↥ (f ⁻¹' (U' i).carrier) ⟩
+                          ⟨ ↥ (U' i).carrier ⟩
+                          Subtype.topological_space Subtype.topological_space
+                          (Set.restrict_preimage (U' i).carrier f)))
+                → El (P α β i j f))
+      → IsZariskiLocalAtTarget (topologically P)
+  unfolding DFunLike.coe IsOpenCoverᵖ OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom
+      topologically ◌∈ᵖ◌
+  topologically-IsZariskiLocalAtTarget hP₂ hP₃ =
+      IsZariskiLocalAtTarget.mk'
+        (λ X Y f U' hf.
+          unfold Set TopCat-carrier in
+          rw (morphism_restrict-base f U')
+            (hP₂ _ _ _ _ _ U'.carrier (Scheme.Hom.continuous f) U'.is_open'' hf))
+        λ X Y f ι U' hU hf.
+          hP₃ ⟨ ↥ˢ X ⟩ ⟨ ↥ˢ Y ⟩ (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed X))
+            (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed Y))
+            ⟦ Scheme.base (⇓ f) ⟧ ι U' (in_eq hU) (Scheme.Hom.continuous f)
+            λ i. unfold Set TopCat-carrier in rw (morphism_restrict-base f (U' i)) at (hf i)
+
+  -- A variant of `topologically-IsZariskiLocalAtTarget`
+  -- that takes one iff statement instead of two implications.
+  pub topologically-IsZariskiLocalAtTarget' :
+      (hP : (α : U {ℓ})
+        → let instance cα = α.coded in
+          (β : U {ℓ})
+          → let instance cβ = β.coded in
+            (i : TopologicalSpace α.carrier)
+            → let instance i' = i in
+              (j : TopologicalSpace β.carrier)
+              → let instance j' = j in
+                (f : α.carrier → β.carrier) (ι : U {ℓ}) (U' : ι.carrier → Opens β.carrier)
+                (h : IsOpenCover U') (h' : Continuous f)
+                → El (P α β i j f) ↔ (
+                    (i : ι.carrier)
+                    → El (
+                        P
+                          ⟨ ↥ (f ⁻¹' (U' i).carrier) ⟩
+                          ⟨ ↥ (U' i).carrier ⟩
+                          Subtype.topological_space Subtype.topological_space
+                          (Set.restrict_preimage (U' i).carrier f))))
+      → IsZariskiLocalAtTarget (topologically P)
+  unfolding DFunLike.coe Equiv.ulift Fin.cases Fin.cons Fin.induction Fin.induction-go
+      Matrix.vec_cons
+  topologically-IsZariskiLocalAtTarget' hP =
+      topologically-IsZariskiLocalAtTarget
+        (λ α β.
+          let instance cβ = β.coded in
+          λ i j f s hf hs H.
+            (hP α β i j f ⟨ ULift (Fin (suc (suc 0))) ⟩
+                (!⟨ ⊤ ， record { carrier = s; is_open'' = hs } ⟩
+                  ∘ ⟦ Equiv.ulift {α = Fin (suc (suc 0))} ⟧)
+                (rw (IsOpenCover.eq_1, ← top-le_iffᵖ)
+                  (le-i_sup
+                    (!⟨ ⊤ ， record { carrier = s; is_open'' = hs } ⟩
+                      ∘ ⟦ Equiv.ulift {α = Fin (suc (suc 0))} ⟧)
+                    (ULift.up (#' 0))))
+                hf).0
+              H (ULift.up (#' 1)))
+        λ α β. let instance cβ = β.coded in λ i j f x U' hU hU'. (hP α β i j f x U' hU hU').1
+
+  pub topologically-IsZariskiLocalAtSource :
+      (hP₁ : (X : U {ℓ})
+        → let instance cX = X.coded in
+          (Y : U {ℓ}) (i : TopologicalSpace X.carrier)
+          → let instance i' = i in
+            (j : TopologicalSpace Y.carrier)
+            → let instance j' = j in
+              (f : X.carrier → Y.carrier)
+              → Continuous f
+              → (U' : Opens X.carrier) → El (P X Y i j f)
+              → El (P ⟨ ↥ U' ⟩ Y Subtype.topological_space j (f ∘ λ a. a.0)))
+      (hP₂ : (X : U {ℓ})
+        → let instance cX = X.coded in
+          (Y : U {ℓ}) (i : TopologicalSpace X.carrier)
+          → let instance i' = i in
+            (j : TopologicalSpace Y.carrier)
+            → let instance j' = j in
+              (f : X.carrier → Y.carrier)
+              → Continuous f
+              → (ι : U {ℓ}) (U' : ι.carrier → Opens X.carrier) → IsOpenCover U'
+              → ((i : ι.carrier) → El (P ⟨ ↥ (U' i) ⟩ Y Subtype.topological_space j (f ∘ λ a. a.0)))
+              → El (P X Y i j f))
+      → IsZariskiLocalAtSource (topologically P)
+  unfolding IsOpenCoverᵖ LocallyRingedSpace.comp PresheafedSpace.comp Scheme.Opens.ι
+      Scheme.of_restrict topologically
+  topologically-IsZariskiLocalAtSource hP₁ hP₂ =
+      IsZariskiLocalAtSource.mk'
+        (λ X Y f U' hf.
+          let h =
+            hP₁ ⟨ ↥ˢ X ⟩ ⟨ ↥ˢ Y ⟩
+              (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed X))
+              (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed Y))
+              ⟦ Scheme.base (⇓ f) ⟧ (Scheme.Hom.continuous f) U' hf in
+          unfold CategoryStruct-comp DFunLike.coe Set TopCat-carrier in h)
+        λ X Y f ι U' hU hf.
+          hP₂ ⟨ ↥ˢ X ⟩ ⟨ ↥ˢ Y ⟩ (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed X))
+            (SheafedSpace.topological_space_carrier_carrier (Scheme.sheafed Y))
+            ⟦ Scheme.base (⇓ f) ⟧ (Scheme.Hom.continuous f) ι U' (in_eq hU)
+            unfold CategoryStruct-comp DFunLike.coe Set TopCat-carrier in hf
+
+  -- A variant of `topologically-IsZariskiLocalAtSource`
+  -- that takes one iff statement instead of two implications.
+  pub topologically-IsZariskiLocalAtSource' :
+      (hP : (X : U {ℓ})
+        → let instance cX = X.coded in
+          (Y : U {ℓ}) (i : TopologicalSpace X.carrier)
+          → let instance i' = i in
+            (j : TopologicalSpace Y.carrier)
+            → let instance j' = j in
+              (f : X.carrier → Y.carrier) (ι : U {ℓ}) (U' : ι.carrier → Opens X.carrier)
+              (h : IsOpenCover U') (h' : Continuous f)
+              → El (P X Y i j f) ↔ (
+                  (i : ι.carrier)
+                  → El (P ⟨ ↥ (U' i) ⟩ Y Subtype.topological_space j (f ∘ λ a. a.0))))
+      → IsZariskiLocalAtSource (topologically P)
+  unfolding DFunLike.coe Equiv.ulift Fin.cases Fin.cons Fin.induction Fin.induction-go
+      Matrix.vec_cons
+  topologically-IsZariskiLocalAtSource' hP =
+      topologically-IsZariskiLocalAtSource
+        (λ X.
+          let instance cX = X.coded in
+          λ Y i j f hf U' hs.
+            (hP X Y i j f ⟨ ULift (Fin (suc (suc 0))) ⟩
+                (!⟨ ⊤ ， U' ⟩ ∘ ⟦ Equiv.ulift {α = Fin (suc (suc 0))} ⟧)
+                (rw (IsOpenCover.eq_1, ← top-le_iffᵖ)
+                  (le-i_sup (!⟨ ⊤ ， U' ⟩ ∘ ⟦ Equiv.ulift {α = Fin (suc (suc 0))} ⟧)
+                    (ULift.up (#' 0))))
+                hf).0
+              hs (ULift.up (#' 1)))
+        λ X. let instance cX = X.coded in λ Y i j f hf x U' hU. (hP X Y i j f x U' hU hf).1
+
+-- `stalkwise P` holds for a morphism if all stalks satisfy `P`.
+unfoldable pub stalkwise {ℓ} :
+    (P : RingHom.Property {ℓ}) → MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)
+stalkwise P x x' f = ∀ᵖ λ (x'' : ↥ˢ x).
+    P ⟨ ↥₁ (TopCat.Presheaf.stalk (Scheme.presheaf x') (⟦ Scheme.base (⇓ f) ⟧ x'')) ⟩
+      ⟨ ↥₁ (TopCat.Presheaf.stalk (Scheme.presheaf x) x'') ⟩
+      CommRingCat.comm_ring_obj_forget_ring_hom_carrier
+      CommRingCat.comm_ring_obj_forget_ring_hom_carrier
+      (CommRingCat.Hom.hom (⇓ (Scheme.Hom.stalk_map f x'')))
+
+mod _ {ℓ} {P : RingHom.Property {ℓ}} (hP : RingHom.RespectsIso {ℓ} P) where
+  -- If `P` respects isos, then `stalkwise P` respects isos.
+  pub stalkwise-RespectsIso : MorphismProperty.RespectsIso (stalkwise P)
+  unfolding stalkwise LocallyRingedSpace.comp PresheafedSpace.comp
+  stalkwise-RespectsIso = record {
+    to_respects_left = MorphismProperty.RespectsLeft.mk λ X Y Z e he f hf. in_all λ x.
+        unfold CategoryStruct-comp DFunLike.coe in
+        rw Scheme.Hom.stalk_map-comp (
+          (RingHom.RespectsIso.cancel_right_IsIso hP (Scheme.Hom.stalk_map f _)
+              (Scheme.Hom.stalk_map e x)
+              ⦃isog = IsOpenImmersion.is_iso_comm_ring_cat_stalk_map e
+                ⦃oiXY = IsOpenImmersion.of_is_iso e ⦃isog = dec he⦄⦄ x⦄).1
+            (hf ⬝ _));
+    to_respects_right = MorphismProperty.RespectsRight.mk λ X Y Z e he f hf. in_all λ x.
+        unfold CategoryStruct-comp DFunLike.coe in
+        rw Scheme.Hom.stalk_map-comp (
+          (RingHom.RespectsIso.cancel_left_IsIso hP (Scheme.Hom.stalk_map e _)
+              (Scheme.Hom.stalk_map f x)
+              ⦃isof = IsOpenImmersion.is_iso_comm_ring_cat_stalk_map e
+                ⦃oiXY = IsOpenImmersion.of_is_iso e ⦃isog = dec he⦄⦄ _⦄).1
+            (hf ⬝ x));
+  }
+
+  -- If `P` respects isos, then `stalkwise P` is local at the target.
+  pub stalkwise_is_zariski_local_at_target_of_RespectsIso : IsZariskiLocalAtTarget (stalkwise P)
+  unfolding stalkwise DFunLike.coe OrderHom.of_class RingHom.to_morphism_property Set Set.univ
+      SetLike.coe TopCat-carrier TopCat.Hom.frame_hom ◌∈ᵖ◌
+  stalkwise_is_zariski_local_at_target_of_RespectsIso =
+      let hP' = RingHom.to_morphism_property-RespectsIso_iff.0 hP in
+      let this = stalkwise-RespectsIso in
+      IsZariskiLocalAtTarget.mk' ⦃riP = this⦄
+        (λ X Y f U' hf. in_all λ x.
+          (MorphismProperty.Arrow.mk-iso_iff ⦃cC = CommRingCat.coded⦄
+              (RingHom.to_morphism_property P) ⦃riP = hP'⦄ (morphism_restrict_stalk_map f U' x)).1
+            (hf ⬝ x.0))
+        λ X Y f ι U' hU hf. in_all λ x.
+          let hy : ◌∈◌
+              ⦃i = SetLike.has_membership
+                ⦃i = Opens.set_like ⦃cα = TopCat.carrier-coded {s = Scheme.top Y}⦄
+                  ⦃tα = TopCat-str (Scheme.top Y)⦄⦄⦄
+              (⟦◌⟧ (Scheme.base (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = Scheme.coded⦄⦄ f)) x)
+              (⨆◌
+                ⦃supα = (ConditionallyCompleteLattice.to_conditionally_complete_partial_order
+                  ⦃lα = CompleteLattice.to_conditionally_complete_lattice
+                    ⦃lα = Opens.complete_lattice ⦃cα = TopCat.carrier-coded {s = Scheme.top Y}⦄
+                      ⦃tα = TopCat-str (Scheme.top Y)⦄⦄⦄).to_sup_set⦄
+                U') =
+            rw hU in_true in
+          obtain
+            ((Opens.mem-i_sup ⦃cα = TopCat.carrier-coded {s = Scheme.top Y}⦄
+                ⦃tα = TopCat-str (Scheme.top Y)⦄ ⦃cι = ι.coded⦄).0
+              hy)
+            λ i hi.
+              (MorphismProperty.Arrow.mk-iso_iff ⦃cC = CommRingCat.coded⦄
+                  (RingHom.to_morphism_property P) ⦃riP = hP'⦄
+                  (morphism_restrict_stalk_map f (U' i) (x, hi))).0
+                (hf i ⬝ (x, hi))
+
+  -- If `P` respects isos, then `stalkwise P` is local at the source.
+  pub stalkwise-IsZariskiLocalAtSource_of_RespectsIso : IsZariskiLocalAtSource (stalkwise P)
+  unfolding stalkwise SetLike.coe ◌∈ᵖ◌
+  stalkwise-IsZariskiLocalAtSource_of_RespectsIso =
+      IsZariskiLocalAtSource.mk' ⦃riP = stalkwise-RespectsIso⦄
+        (λ X Y f U' hf. in_all λ x.
+          let g = Scheme.Opens.ι U' in
+          let y : ↥ˢ X = ⟦◌⟧ (Scheme.base (⇓ g)) x in
+          let s = Scheme.Hom.stalk_map f y in
+          let t = Scheme.Hom.stalk_map g x in
+          rw (Scheme.Hom.stalk_map-comp g f x)
+            unfold Scheme.Hom.stalk_map-comp-cast in
+              rw (CommRingCat.hom-comp s t) (
+                (RingHom.RespectsIso.cancel_right_IsIso hP s t
+                    ⦃isog = IsOpenImmersion.is_iso_comm_ring_cat_stalk_map g
+                      ⦃oiXY = Scheme.Opens.is_open_immersion_ι U'⦄ x⦄).1
+                  (hf ⬝ y)))
+        λ X Y f ι U' hU hf. in_all λ x.
+          obtain
+            ((Opens.mem-i_sup ⦃cι = ι.coded⦄ {s = U'}).0 (rw hU unfold Set Set.univ in in_true))
+            λ i hi.
+              let g = Scheme.Opens.ι {X = X} (U' i) in
+              let z : ↥ˢ (Scheme.Opens.to_scheme {X = X} (U' i)) = TopCat.carrier-wrap (x, hi) in
+              let w : ↥ˢ X = ⟦◌⟧ (Scheme.base (⇓ g)) z in
+              let a = Scheme.Hom.stalk_map f w in
+              let b = Scheme.Hom.stalk_map g z in
+              let r =
+                (RingHom.RespectsIso.cancel_right_IsIso hP a b
+                    ⦃isog = IsOpenImmersion.is_iso_comm_ring_cat_stalk_map g
+                      ⦃oiXY = Scheme.Opens.is_open_immersion_ι (U' i)⦄ z⦄).0
+                  unfold Scheme.Hom.stalk_map-comp-cast in
+                    rw (← CommRingCat.hom-comp a b)
+                      (rw (Scheme.Hom.stalk_map-comp g f z) at (hf i ⬝ z)) in
+              unfold DFunLike.coe Quiver.Hom-cast_to_locally_ringed Scheme.Opens.ι
+                Scheme.of_restrict in
+              r
+
+  pub stalkwise-spec_map_iff : {R S : CommRingCat {ℓ}} (φ : R ⟶ S)
+      → El (stalkwise P (Spec S) (Spec R) (Spec-map φ)) ↔ (
+          (p : Ideal (↥₁ S)) (x : Ideal.IsPrime p)
+          → let instance x' = x in
+            El (
+              P
+                ⟨ Localization.AtPrime (Ideal.comap· (CommRingCat.Hom.hom (⇓ φ)) p) ⟩
+                ⟨ Localization.AtPrime p ⟩
+                OreLocalization.comm_ring OreLocalization.comm_ring
+                (Localization.local_ring_hom
+                  (Ideal.comap· (CommRingCat.Hom.hom (⇓ φ)) p)
+                  p
+                  (CommRingCat.Hom.hom (⇓ φ))
+                  in_refl)))
+  unfolding stalkwise PrimeSpectrum.comap
+  stalkwise-spec_map_iff {S} φ =
+      let hP' = RingHom.to_morphism_property-RespectsIso_iff.0 hP in
+      (λ H p hp.
+          let q : PrimeSpectrum (↥₁ S) = record { as_ideal = p; is_prime = hp } in
+          let x : ↥ˢ (Spec S) = TopCat.carrier-wrap q in
+          let h =
+            (MorphismProperty.Arrow.mk-iso_iff ⦃cC = CommRingCat.coded⦄
+                (RingHom.to_morphism_property P) ⦃riP = hP'⦄
+                (Scheme.arrow_stalk_map_spec_iso φ q)).0
+              unfold CommRingCat-carrier RingHom.cast_to_comm_ring_cat_of
+                  RingHom.to_morphism_property TopCat-carrier in
+                H ⬝ x in
+          unfold CommRingCat-carrier RingHom.cast_to_comm_ring_cat_of
+            RingHom.to_morphism_property in
+          h,
+        λ H. in_all {α = ↥ˢ Spec S} λ x.
+          let q : PrimeSpectrum (↥₁ S) = TopCat.carrier-unwrap x in
+          let h =
+            (MorphismProperty.Arrow.mk-iso_iff ⦃cC = CommRingCat.coded⦄
+                (RingHom.to_morphism_property P) ⦃riP = hP'⦄
+                (Scheme.arrow_stalk_map_spec_iso φ q)).1
+              unfold CommRingCat-carrier RingHom.cast_to_comm_ring_cat_of
+                  RingHom.to_morphism_property in
+                H q.as_ideal (PrimeSpectrum-is_prime ⦃sR = _⦄ q) in
+          unfold CommRingCat-carrier RingHom.cast_to_comm_ring_cat_of RingHom.to_morphism_property
+            TopCat-carrier in
+          h)
+
+pub mod AffineTargetMorphismProperty where
+  pub mod IsStableUnderBaseChange where
+    -- If `P` is local at the target, to show that `P` is stable under base change, it suffices to
+    -- check this for base change along a morphism of affine schemes.
+    pub of_is_stable_under_base_change_on_affine_of_IsZariskiLocalAtTarget {ℓ} :
+        (P : MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)) ⦃zlatP : IsZariskiLocalAtTarget P⦄
+        (hP₂ : IsStableUnderBaseChange (of P))
+        → MorphismProperty.IsStableUnderBaseChange P
+    of_is_stable_under_base_change_on_affine_of_IsZariskiLocalAtTarget P hP₂ =
+        HasAffineProperty.is_stable_under_base_change
+          ⦃apPQ = HasAffineProperty.of_IsZariskiLocalAtTarget P⦄ hP₂

@@ -1,245 +1,142 @@
--- Copyright (c) 2018 Jeremy Avigad. All rights reserved.
+-- Copyright (c) 2020 Simon Hudon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Simon Hudon
+-- Authors: Simon Hudon
 -- Modified by Anthropic, 2026-12-13
 --
--- # The composition of QPFs is itself a QPF
+-- # Constant functors are QPFs
 --
--- We define composition between one `n`-ary functor and `n` `m`-ary functors
--- and show that it preserves the QPF structure
+-- Constant functors map every type vectors to the same target type. This
+-- is a useful device for constructing data types from more basic types
+-- that are not actually functorial. For instance `MvQpf.Const n ℕ` makes
+-- `ℕ` into a functor that can be used in a functor-based data type
+-- specification.
 
-from mathlib.Base.Notation use Unwrap
+from mathlib.Base.Notation use Unwrap, Wrap
 from mathlib.Control.Functor.Multivariate use MvFunctor, MvFunctor-map
-use mathlib.Control.Functor.Multivariate.MvFunctor
 use mathlib.Core.Core.Sigma
-from mathlib.Data.Fin.Fin2 use Fin2
-from mathlib.Data.PFunctor.Multivariate.Basic use MvPFunctor-Obj-lawful_mv_functor
 use mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor
-from mathlib.Data.Qpf.Multivariate.Basic use
-    MvQpf, MvQpf-P, MvQpf-abs, MvQpf-lawful_mv_functor, MvQpf-repr, MvQpf-to_mv_functor
+from mathlib.Data.Qpf.Multivariate.Basic use MvQpf
 from mathlib.Data.TypeVec use TypeVec
 use mathlib.Data.TypeVec.TypeVec
-from mathlib.Prelude.Base use Coded, Wrap, in_eq, refl, Π_coded, ℕ, ⇑, ◌≡◌, ⟨◌⟩
-from mathlib.Prelude.Basic use Inhabited, Sigma-coded, default, ◌∘◌
-pub mod MvQpf where
-  pub from mathlib.Data.Qpf.Multivariate.Basic.MvQpf use abs-map, abs-repr, lawful_mv_functor
+from mathlib.Prelude.Base use
+    Coded, El-encodes, SameCode-refl, in_eq, recode, refl, Π_coded, Π_encodes, ℕ, ≡_encodes, ◌≡◌
+from mathlib.Prelude.Basic use Inhabited, Sigma-coded, default
 
 pub mod MvQpf where
-  -- Composition of an `n`-ary functor with `n` `m`-ary
-  -- functors gives us one `m`-ary functor
-  unfoldable pub Comp {ℓ κ} :
-      {n m : ℕ} (F : TypeVec {ℓ} n → Type κ) (G : Fin2 n → TypeVec {ℓ} m → Type ℓ)
-      ⦃cG : (a : Fin2 n) (a' : TypeVec {ℓ} m) → Coded (G a a')⦄ (v : TypeVec {ℓ} m)
-      → Type κ
-  Comp F G v = F λ i. ⟨ G i v ⟩
+  -- Constant multivariate functor
+  unfoldable pub Const {ℓ κ} : (n : ℕ) (A : Type ℓ) (v : TypeVec {κ} n) → Type ℓ
+  Const n A v = A
 
-  pub mod Comp where
-    mod _ {ℓ κ} {n m : ℕ} {F : TypeVec {ℓ} n → Type κ} where
-      instance unfoldable abbrev pub coded :
-          ⦃cF : (a : TypeVec {ℓ} n) → Coded (F a)⦄ {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-          ⦃cG : (a : Fin2 n) (a' : TypeVec {ℓ} m) → Coded (G a a')⦄ {v : TypeVec {ℓ} m}
-          → Coded (Comp F G v)
-      unfolding Comp
-      coded ⦃cF⦄ {G} {v} = cF λ i. ⟨ G i v ⟩
+  pub mod Const where
+    instance unfoldable abbrev pub coded {ℓ κ} :
+        {n : ℕ} {A : Type ℓ} ⦃cA : Coded A⦄ {v : TypeVec {κ} n} → Coded (Const n A v)
+    unfolding Const
+    coded ⦃cA⦄ = cA
 
-      unfoldable abbrev pub wrap :
-          {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-          ⦃cG : (a : Fin2 n) (α : TypeVec {ℓ} m) → Coded (G a α)⦄ {v : TypeVec {ℓ} m}
-          (x : F λ i. ⟨ G i v ⟩)
-          → Comp F G v
-      unfolding Comp
-      wrap x = x
+    unfoldable abbrev pub wrap {ℓ κ} :
+        {A : Type ℓ} {n : ℕ} {v : TypeVec {κ} n} (x : A) → Const n A v
+    unfolding Const
+    wrap x = x
 
-      instance abbrev pub wrap-cast :
-          {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-          {cG : (a : Fin2 n) (α : TypeVec {ℓ} m) → Coded (G a α)} {v : TypeVec {ℓ} m}
-          → Wrap (Comp F G ⦃cG = cG⦄ v)
-      wrap-cast {G} {cG} {v} = record {
-        Inner = F λ i. ⟨◌⟩ (G i v) ⦃c = cG i v⦄;
-        fn = wrap ⦃cG = cG⦄;
-      }
-
-      mod _ {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-          ⦃cG : (a : Fin2 n) (a' : TypeVec {ℓ} m) → Coded (G a a')⦄ {α : TypeVec {ℓ} m} where
-        instance abbrev pub inhabited : ⦃I : Inhabited (F λ i. ⟨ G i α ⟩)⦄ → Inhabited (Comp F G α)
-        inhabited ⦃I⦄ = record { default = ⇑ (default ⦃i = I⦄) }
-
-        -- Constructor for functor composition
-        unfoldable pub mk : (x : F λ i. ⟨ G i α ⟩) → Comp F G α
-        unfolding Comp
-        mk x = x
-
-        -- Destructor for functor composition
-        unfoldable pub get : (x : Comp F G α) → F λ i. ⟨ G i α ⟩
-        unfolding Comp
-        get x = x
-
-      pub mk-get :
-          ⦃cF : (a : TypeVec n) → Coded (F a)⦄ {G : Fin2 n → TypeVec m → Type ℓ}
-          ⦃cG : (a : Fin2 n) (a' : TypeVec m) → Coded (G a a')⦄ {α : TypeVec m} (x : Comp F G α)
-          → mk (get x) ≡ x
-      unfolding get mk
-      mk-get x = refl
-
-      pub get-mk :
-          ⦃cF : (a : TypeVec n) → Coded (F a)⦄ {G : Fin2 n → TypeVec m → Type ℓ}
-          ⦃cG : (a : Fin2 n) (a' : TypeVec m) → Coded (G a a')⦄ {α : TypeVec m}
-          (x : F λ i. ⟨ G i α ⟩)
-          → get (mk ⦃cG = cG⦄ x) ≡ x
-      unfolding get mk
-      get-mk x = refl
-
-    mod _ {ℓ κ} {n m : ℕ} {F : TypeVec {ℓ} n → Type κ} {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-        ⦃cG : (a : Fin2 n) (a' : TypeVec {ℓ} m) → Coded (G a a')⦄ {v : TypeVec {ℓ} m} where
-      unfoldable abbrev pub unwrap : (x : Comp F G v) → F λ i. ⟨ G i v ⟩
-      unfolding Comp
+    mod _ {ℓ κ} {n : ℕ} {A : Type ℓ} {v : TypeVec {κ} n} where
+      unfoldable abbrev pub unwrap : (x : Const n A v) → A
+      unfolding Const
       unwrap x = x
 
-      instance abbrev pub unwrap-cast : Unwrap (Comp F G v)
-      unwrap-cast = record { Inner = F λ i. ⟨ G i v ⟩; fn = unwrap }
+      instance abbrev pub wrap-cast : Wrap (Const n A v)
+      wrap-cast = record { Inner = A; fn = wrap }
 
-    -- map operation defined on a vector of functors
-    unfoldable pub map' {ℓ} :
-        {n m : ℕ} {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-        ⦃cG : (a : Fin2 n) (a' : TypeVec m) → Coded (G a a')⦄ {α β : TypeVec m}
-        (f : TypeVec.Arrow α β) ⦃mfG : (i : Fin2 n) → MvFunctor (G i)⦄
-        → TypeVec.Arrow (λ i. ⟨ G i α ⟩) λ i. ⟨ G i β ⟩
-    map' f ⦃mfG⦄ x = MvFunctor-map ⦃i = mfG x⦄ f
+      instance abbrev pub unwrap-cast : Unwrap (Const n A v)
+      unwrap-cast = record { Inner = A; fn = unwrap }
 
-    mod _ {ℓ κ} {n m : ℕ} {F : TypeVec {ℓ} n → Type κ} where
-      mod _ {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-          ⦃cG : (a : Fin2 n) (a' : TypeVec {ℓ} m) → Coded (G a a')⦄ where
-        -- The composition of functors is itself functorial
-        unfoldable pub map :
-            {α β : TypeVec m} (f : TypeVec.Arrow α β) ⦃mfF : MvFunctor F⦄
-            ⦃mfG : (i : Fin2 n) → MvFunctor (G i)⦄
-            → Comp F G α
-            → Comp F G β
-        unfolding Comp
-        map {α} {β} f ⦃mfF⦄ ⦃mfG⦄ a =
-            MvFunctor-map ⦃i = mfF⦄ {α = λ i. ⟨◌⟩ (G i α) ⦃c = cG i α⦄}
-              {β = λ i. ⟨◌⟩ (G i β) ⦃c = cG i β⦄} (λ x. MvFunctor-map ⦃i = mfG x⦄ f) a
+    instance abbrev pub inhabited {ℓ κ} :
+        (n : ℕ) {A : Type ℓ} ⦃inhA : Inhabited A⦄ {α : TypeVec {κ} n} → Inhabited (Const n A α)
+    inhabited n = record { default = wrap default }
 
-        instance abbrev pub mv_functor :
-            ⦃mfF : MvFunctor F⦄ ⦃mfG : (i : Fin2 n) → MvFunctor (G i)⦄ → MvFunctor λ a. Comp F G a
-        mv_functor = record { map = λ _ _ f. map f }
+    -- Constructor for constant functor
+    unfoldable pub mk {ℓ} : {A : Type ℓ} {n : ℕ} {α : TypeVec {ℓ} n} (x : A) → Const n A α
+    unfolding Const
+    mk x = x
 
-      mod _ ⦃cF : (a : TypeVec {ℓ} n) → Coded (F a)⦄ {G : Fin2 n → TypeVec {ℓ} m → Type ℓ}
-          ⦃cG : (a : Fin2 n) (a' : TypeVec {ℓ} m) → Coded (G a a')⦄ where
-        pub map-mk :
-            {α β : TypeVec m} (f : TypeVec.Arrow α β) ⦃mfF : MvFunctor F⦄
-            ⦃mfG : (i : Fin2 n) → MvFunctor (G i)⦄ (x : F λ i. ⟨ G i α ⟩)
-            → MvFunctor-map {F = Comp F G} {β = β} f (mk x)
-              ≡ mk (MvFunctor-map ⦃i = mfF⦄ (λ i. MvFunctor-map ⦃i = mfG i⦄ {β = β} f) x)
-        unfolding map mk
-        map-mk f x = refl
+    -- Destructor for constant functor
+    unfoldable pub get {ℓ} : {A : Type ℓ} {n : ℕ} {α : TypeVec {ℓ} n} (x : Const n A α) → A
+    unfolding Const
+    get x = x
 
-        pub get-map :
-            {α β : TypeVec m} (f : TypeVec.Arrow α β) ⦃mfF : MvFunctor F⦄
-            ⦃mfG : (i : Fin2 n) → MvFunctor (G i)⦄ (x : Comp F G α)
-            → get (MvFunctor-map {F = Comp F G} f x)
-              ≡ MvFunctor-map ⦃i = mfF⦄ {β = λ i. ⟨ G i β ⟩}
-                  (λ i. MvFunctor-map ⦃i = mfG i⦄ f)
-                  (get x)
-        unfolding get map
-        get-map f x = refl
+    pub mk-get {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {α : TypeVec n} (x : Const n A α) → mk (get x) ≡ x
+    unfolding get mk
+    mk-get x = refl
 
-        instance abbrev pub mv_qpf :
-            ⦃mqF : MvQpf F⦄ ⦃mqG : (i : Fin2 n) → MvQpf (G i)⦄ → MvQpf λ a. Comp F G a
-        mv_qpf ⦃mqF⦄ ⦃mqG⦄ = record {
-          to_mv_functor = mv_functor;
-          P = MvPFunctor.comp (MvQpf-P F ⦃i = mqF⦄) λ i. MvQpf-P (G i);
-          abs = λ α.
-              mk {F = F} ⦃cG = cG⦄ {α = α}
-              ∘ MvFunctor-map ⦃i = mqF.to_mv_functor⦄
-                  {α = λ x.
-                    let instance cx = (MvQpf-P (G x)).A.coded in
-                    let instance cx' =
-                      Sigma.coded {β = λ a. TypeVec.Arrow ((MvQpf-P (G x)).B a) α}
-                        ⦃cβ = λ a. TypeVec.Arrow.coded {α = (MvQpf-P (G x)).B a} {β = α}⦄ in
-                    ⟨ MvPFunctor.Obj (MvQpf-P (G x)) α ⟩}
-                  {β = λ i. ⟨ G i α ⟩}
-                  (λ x.
-                    let instance cx = (MvQpf-P (G x)).A.coded in
-                    let instance cx' =
-                      Sigma.coded {β = λ a. TypeVec.Arrow ((MvQpf-P (G x)).B a) α}
-                        ⦃cβ = λ a. TypeVec.Arrow.coded {α = (MvQpf-P (G x)).B a} {β = α}⦄ in
-                    MvQpf-abs ⦃i = mqG x⦄ {α = α})
-              ∘ MvQpf-abs ⦃i = mqF⦄
-                  {α = λ x.
-                    let instance cx = (MvQpf-P (G x)).A.coded in
-                    let instance cx' =
-                      Sigma.coded {β = λ a. TypeVec.Arrow ((MvQpf-P (G x)).B a) α}
-                        ⦃cβ = λ a. TypeVec.Arrow.coded {α = (MvQpf-P (G x)).B a} {β = α}⦄ in
-                    ⟨ MvPFunctor.Obj (MvQpf-P (G x)) α ⟩}
-              ∘ MvPFunctor.comp-get {Q = λ i. MvQpf-P (G i)} {α = α};
-          repr = λ α.
-              MvPFunctor.comp-mk {n = n} {P = MvQpf-P F} {Q = λ i. MvQpf-P (G i)} {α = α}
-              ∘ MvQpf-repr ⦃i = mqF⦄
-                  {α = λ x.
-                    let instance cx = (MvQpf-P (G x)).A.coded in
-                    let instance cx' =
-                      Sigma.coded {β = λ a. TypeVec.Arrow ((MvQpf-P (G x)).B a) α}
-                        ⦃cβ = λ a. TypeVec.Arrow.coded {α = (MvQpf-P (G x)).B a} {β = α}⦄ in
-                    ⟨ MvPFunctor.Obj (MvQpf-P (G x)) α ⟩}
-              ∘ MvFunctor-map ⦃i = mqF.to_mv_functor⦄ {α = λ i. ⟨ G i α ⟩}
-                  {β = λ x.
-                    let instance cx = (MvQpf-P (G x)).A.coded in
-                    let instance cx' =
-                      Sigma.coded {β = λ a. TypeVec.Arrow ((MvQpf-P (G x)).B a) α}
-                        ⦃cβ = λ a. TypeVec.Arrow.coded {α = (MvQpf-P (G x)).B a} {β = α}⦄ in
-                    ⟨ MvPFunctor.Obj (MvQpf-P (G x)) α ⟩}
-                  (λ i. MvQpf-repr {F = G i} {α = α})
-              ∘ get;
-          abs_repr' =
-              unfold TypeVec.comp TypeVec.id in
-              λ α x. in_eq (
-                simp (MvPFunctor.comp-get-mk, abs-repr, MvFunctor.map-map)
-                  (simp (abs-repr, MvFunctor.id-map, mk-get) refl));
-          abs_map' =
-              unfold map mk TypeVec.comp in
-              λ α β f p.
-                rw
-                  (← abs-map ⦃cF = cF⦄ ⦃i = mqF⦄
-                    {α = λ x.
-                      let l =
-                        Sigma.coded ⦃cα = (MvQpf-P (G x)).A.coded⦄
-                          {β = λ a. TypeVec.Arrow ((MvQpf-P (G x)).B a) β}
-                          ⦃cβ = λ a. TypeVec.Arrow.coded {α = (MvQpf-P (G x)).B a} {β = β}⦄ in
-                      ⟨◌⟩ (MvPFunctor.Obj (MvQpf-P (G x)) β) ⦃c = l⦄}
-                    {β = λ i. ⟨◌⟩ (G i β) ⦃c = cG i β⦄}
-                    (λ x.
-                      let l =
-                        Sigma.coded ⦃cα = (MvQpf-P (G x)).A.coded⦄
-                          {β = λ a. TypeVec.Arrow ((MvQpf-P (G x)).B a) β}
-                          ⦃cβ = λ a. TypeVec.Arrow.coded {α = (MvQpf-P (G x)).B a} {β = β}⦄ in
-                      MvQpf-abs ⦃i = mqG x⦄ {α = β})
-                    (MvPFunctor.comp-get {Q = λ i. MvQpf-P (G i)} {α = β} (
-                      MvFunctor-map
-                        ⦃i = MvPFunctor.Obj.mv_functor
-                          (MvPFunctor.comp {m = m} (MvQpf-P F) λ i. MvQpf-P (G i))⦄
-                        {α = α} {β = β} f p)))
-                  (in_eq (
-                    simp (MvPFunctor.comp-get-map {ℓ},
-                      MvFunctor.map-map
-                        ⦃cF = λ a.
-                          Sigma.coded ⦃cα = (MvQpf-P F).A.coded⦄
-                            ⦃cβ = λ a'. TypeVec.Arrow.coded {α = (MvQpf-P F).B a'} {β = a}⦄⦄
-                        ⦃mfF = MvPFunctor.Obj.mv_functor (MvQpf-P F)⦄ _,
-                      abs-map {ℓ, ℓ}, abs-map ⦃cF = cF⦄,
-                      MvFunctor.map-map ⦃cF = cF⦄ ⦃mfF = mqF.to_mv_functor⦄
-                        ⦃lmfF = lawful_mv_functor ⦃cF = cF⦄⦄)));
-        }
+    pub get-mk {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {α : TypeVec n} (x : A) → get (mk {α = α} x) ≡ x
+    unfolding get mk
+    get-mk x = refl
 
-  from Comp use
-      coded as Comp-coded, wrap-cast as Comp-wrap-cast, inhabited as Comp-inhabited,
-      mv_functor as Comp-mv_functor, mv_qpf as Comp-mv_qpf
+    -- `map` for constant functor
+    unfoldable pub map {ℓ} : {A : Type ℓ} {n : ℕ} {α β : TypeVec {ℓ} n} → Const n A α → Const n A β
+    unfolding Const
+    map a = a
 
-pub from MvQpf.Comp use unwrap-cast as MvQpf-Comp-unwrap-cast
-unfoldable pub from MvQpf.Comp use coded as MvQpf-Comp-coded
-pub from MvQpf.Comp use
-    wrap-cast as MvQpf-Comp-wrap-cast, inhabited as MvQpf-Comp-inhabited,
-    mv_functor as MvQpf-Comp-mv_functor, mv_qpf as MvQpf-Comp-mv_qpf
+    instance abbrev pub mv_functor {ℓ} : {A : Type ℓ} {n : ℕ} → MvFunctor {ℓ, ℓ} λ a. Const n A a
+    mv_functor = record { map = λ _ _ _. map }
+
+    pub map-mk {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {α β : TypeVec n} (f : TypeVec.Arrow α β) (x : A)
+        → MvFunctor-map {F = Const n A} {α = α} {β = β} f (mk x) ≡ mk x
+    unfolding map mk
+    map-mk f x = refl
+
+    pub get-map {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} {α β : TypeVec n} (f : TypeVec.Arrow α β)
+        (x : Const n A α)
+        → get (MvFunctor-map {F = Const n A} {β = β} f x) ≡ get x
+    unfolding get map
+    get-map f x = refl
+
+    unfoldable abbrev pub mvqpf-cast {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {a : ℕ} {b : TypeVec {ℓ} a}
+        (x : MvPFunctor.Obj (MvPFunctor.const a α) b)
+        → MvPFunctor.Obj (MvPFunctor.const a (Const a α b)) b
+    unfolding Const
+    mvqpf-cast x = x
+
+    unfoldable abbrev pub mvqpf-cast_repr {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {a : ℕ} {b : TypeVec {ℓ} a}
+        (x : MvPFunctor.Obj (MvPFunctor.const a (Const a α b)) b)
+        → MvPFunctor.Obj (MvPFunctor.const a α) b
+    unfolding Const
+    mvqpf-cast_repr x = x
+
+    instance abbrev pub mvqpf {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {n : ℕ} → MvQpf {ℓ, ℓ} λ a. Const n A a
+    mvqpf {A} ⦃cA⦄ {n} = record {
+      to_mv_functor = mv_functor;
+      P = MvPFunctor.const n A;
+      abs = λ α. let l = coded in λ x. MvPFunctor.const-get ⦃cA = l⦄ {α = α} (mvqpf-cast x);
+      repr = λ α. let l = coded in λ x. mvqpf-cast_repr (MvPFunctor.const-mk n ⦃cA = l⦄ x {α = α});
+      abs_repr' = unfold Const in λ _ x. in_eq (MvPFunctor.const-get-mk ⦃cA = _⦄ x);
+      abs_map' =
+          unfold map in
+          λ α.
+            let l =
+              Sigma.coded ⦃cα = (MvPFunctor.const n A ⦃cA = cA⦄).A.coded⦄
+                ⦃cβ = λ a.
+                  TypeVec.Arrow.coded {α = (MvPFunctor.const n A ⦃cA = cA⦄).B a} {β = α}⦄ in
+            λ β x.
+              recode ⦃a = Π_encodes ⦃c = l⦄ ⦃a = λ _. ≡_encodes ⦃c = cA⦄⦄⦄ ⦃b = Π_encodes ⦃c = l⦄⦄
+                (MvPFunctor.const-get-map ⦃cA = cA⦄ {α = α} {β = β} x);
+    }
+
+  from Const use
+      coded as Const-coded, inhabited as Const-inhabited, mv_functor as Const-mv_functor,
+      mvqpf as Const-mvqpf
+
+pub from MvQpf.Const use wrap-cast as MvQpf-Const-wrap-cast, unwrap-cast as MvQpf-Const-unwrap-cast
+unfoldable pub from MvQpf.Const use coded as MvQpf-Const-coded
+pub from MvQpf.Const use
+    inhabited as MvQpf-Const-inhabited, mv_functor as MvQpf-Const-mv_functor,
+    mvqpf as MvQpf-Const-mvqpf
 
 -- ── rulesets
-pub ruleset simps = (MvQpf.Comp.mk-get, MvQpf.Comp.get-mk)
+pub ruleset simps = (MvQpf.Const.mk-get, MvQpf.Const.get-mk)

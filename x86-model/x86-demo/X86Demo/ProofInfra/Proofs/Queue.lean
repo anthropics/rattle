@@ -2,98 +2,73 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Proofs.Lent
+public import X86Demo.ProofInfra.Sem
 
-/-! How a queue of stores changes what its agent sees. -/
+/-! Structural rules. -/
 
 @[expose] public section
-namespace X86
-variable {π : Type} [DecidableEq π] {p : Profile} {m m' : Memory π} {i : Agent π}
-
-theorem seenBy_enqueue (e : BufferEntry) : (m.enqueue i e).view i = (m.view i).write e.bytes := by
-  simp [Memory.seenBy_eq, Memory.pending, Memory.enqueue, Memory.setBuffer, Table.get_set']
-
-omit [DecidableEq π] in
-theorem seenBy_free {a} (free : ∀ e, e ∈ m.buffer.get i → a ∉ e.bytes.loc) :
-    (m.view i).get a = m.contents.get a :=
-  foldl_outside (List.forall_mem_map.2 free)
-
-omit [DecidableEq π] in
-theorem seenBy_overwrite {bytes : Bytes}
-    (free : ∀ a, a ∈ bytes.loc → ∀ e, e ∈ m.buffer.get i → a ∉ e.bytes.loc) :
-    (m.overwrite bytes).view i = (m.view i).write bytes := by
-  refine Table.ext _ _ fun a => ?_
-  rw [Contents.get_write]
-  by_cases inside : a ∈ bytes.loc
-  · rw [seenBy_free (m := m.overwrite bytes) (free a inside), seenBy_free (free a inside)]
-    exact Contents.get_write ..
-  · rw [written_outside inside, Memory.get_seenBy, Memory.get_seenBy, Memory.overwrite,
-      Contents.get_write, written_outside inside]
-
-theorem drained_setQueue {a q} (other : a ≠ i) : (m.setBuffer i q).drained a = m.drained a := by
-  simp [Memory.drained, Memory.setBuffer, Table.get_set', other]
-
-theorem busy_of_internal (step : m.Internal p i m') : m.drained i = false := by
-  cases step <;> simp [Memory.drained, *]
-
-theorem queue_setQueue {q} : (m.setBuffer i q).buffer.get i = q := by
-  simp [Memory.setBuffer, Table.get_set']
-
-end X86
-
 namespace X86.User
-variable {π : Type} [DecidableEq π] {f : Profile}
+variable {α β : Type} {h : UserConfig} {space : AddressSpace} {f : Footprint}
+    {x : InstrState}
 
-/-- Every byte of every copy has the property. -/
-def AllCopies (P : PAddr × Byte → Prop) (t : Table (Agent π) (List Prefetched)) : Prop :=
-  ∀ a x, x ∈ t.get a → ∀ y, y ∈ x.bytes → P y
+theorem PlatformWp.mono {q : PlatformReq} {P Q : q.Ans → Prop} (w : PlatformWp h q P)
+    (k : ∀ a, P a → Q a) : PlatformWp h q Q := by
+  cases q
+  case readMsr => exact fun v known => k _ (w v known)
+  case clock | random => exact w
+  all_goals exact fun a => k _ (w a)
 
-section
-variable {a : Agent π} {m m' : Memory π}
+theorem ReqWp.mono {q : Req} {P Q : q.Ans → InstrState → Prop} (w : ReqWp h space f x q P)
+    (k : ∀ a y, P a y → Q a y) : ReqWp h space f x q Q := by
+  cases q
+  case any => exact fun a b => k _ _ (w a b)
+  case choice => exact fun b ok => k _ _ (w b ok)
+  case translate => exact ⟨k _ _ w.1, fun a => k _ _ (w.2.1 a), fun a b => k _ _ (w.2.2 a b)⟩
+  case load => exact w.imp (.imp_right fun w a b => k _ _ (w a b)) fun w a => k _ _ (w a)
+  case fetch | store => exact ⟨w.1, k _ _ w.2⟩
+  case rmw => exact ⟨w.1, fun a b => k _ _ (w.2 a b)⟩
+  case fence | persist => exact k _ _ w
+  case platform => exact PlatformWp.mono w fun _ => k _ _
+  all_goals exact fun a => k _ _ (w a)
 
-theorem note_bytes {x : Prefetched} {kind loc y} (inside : y ∈ (x.note kind loc).bytes) :
-    y ∈ x.bytes := by
-  rw [Prefetched.bytes, Prefetched.note, List.mem_cons] at inside
-  refine List.mem_cons.2 (inside.imp_right fun below => ?_)
-  split at below
-  · cases below
-  · exact below
+namespace WpEnv
+variable {s : WpEnv} {r : Regs}
 
-variable {P : PAddr × Byte → Prop}
+theorem Wp.mono {t : Prog α} {P Q} (w : s.Wp t x P) (k : ∀ a y, P a y → Q a y) : s.Wp t x Q := by
+  induction t generalizing x with
+  | ret => exact k _ _ w
+  | exit e => cases e <;> exact w
+  | ask _ _ ih => exact ⟨w.1, w.2.mono fun a _ => ih a⟩
 
-theorem AllCopies.set {t : Table (Agent π) (List Prefetched)} {l} (all : AllCopies P t)
-    (new : ∀ x, x ∈ l → ∀ y, y ∈ x.bytes → P y) : AllCopies P (t.set a l) := by
-  intro b
-  rw [Table.get_set']
-  split
-  · exact new
-  · exact all b
+theorem Wp.bind {t : Prog α} {g : α → Prog β} {Q} (w : s.Wp t x fun a y => s.Wp (g a) y Q) :
+    s.Wp (t.bind g) x Q := by
+  induction t generalizing x with
+  | ret => exact w
+  | exit e => cases e <;> exact w
+  | ask _ _ ih => exact ⟨w.1, w.2.mono fun a _ => ih a⟩
 
-namespace AllCopies
-variable (all : AllCopies P m.prefetched)
-include all
+theorem Runs.mono {m : Sem α} {P Q} (w : s.Runs m r x P) (k : ∀ a r y, P a r y → Q a r y) :
+    s.Runs m r x Q :=
+  Wp.mono w fun _ => k _ _
 
-omit [DecidableEq π] in
-theorem missing (bytes) : AllCopies P (m.markMissed bytes) :=
-  fun a => List.forall_mem_map.2 (all a)
+theorem Runs.bind {m : Sem α} {g : α → Sem β} {Q}
+    (w : s.Runs m r x fun a r y => s.Runs (g a) r y Q) : s.Runs (m >>= g) r x Q :=
+  Wp.bind w
 
-omit [DecidableEq π] in
-theorem land (noticed bytes) : AllCopies P (m.land noticed bytes).prefetched := by
-  cases noticed
-  · exact all.missing bytes
-  · exact all
+theorem Runs.lift {t : Prog α} {Q} (w : s.Wp t x fun a => Q a r) : s.Runs (X86.Sem.lift t) r x Q :=
+  Wp.bind w
 
-theorem note (kind loc) : AllCopies P (m.noteWrites a kind loc).prefetched :=
-  all.set (List.forall_mem_map.2 fun x held y inside => all a x held y (note_bytes inside))
+/-- A computation that asks nothing. -/
+theorem Runs.done {m : Sem α} {a r' Q} (e : m s.env r = .ret (a, r')) (k : Q a r' x) :
+    s.Runs m r x Q := by
+  rw [Runs, e]
+  exact k
 
-theorem add (b) (first : P (b, (m.codeView a).get b)) (current : ∀ x, P (x, (m.view a).get x)) :
-    AllCopies P (m.addPrefetched a b).prefetched :=
-  all.set (List.forall_mem_cons.2 ⟨List.forall_mem_cons.2
-    ⟨first, List.forall_mem_map.2 fun _ _ => current _⟩, all a⟩)
+theorem Runs.when {b m Q} (yes : b = true → s.Runs m r x Q) (no : b = false → Q () r x) :
+    s.Runs (X86.Sem.when b m) r x Q := by
+  cases b
+  · exact no rfl
+  · exact yes rfl
 
-theorem internal (step : m.Internal f a m') : AllCopies P m'.prefetched := by
-  cases step <;> exact all.land _ _
-
-end AllCopies
-end
+end WpEnv
 end X86.User

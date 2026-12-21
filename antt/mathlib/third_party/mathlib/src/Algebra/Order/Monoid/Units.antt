@@ -3,311 +3,147 @@
 -- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Units in ordered monoids
+-- # Adjoining top/bottom elements to ordered monoids.
 
-from mathlib.Algebra.Group.Monoid use AddMonoid, Monoid
-from mathlib.Algebra.Group.Units.Defs use
-    AddUnits, AddUnits-coded, AddUnits-decidable_eq, Units-coded, Units-decidable_eq, ◌ˣ
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.ByCases use apply_ite
-from mathlib.Core.Data.Ord.Basic use Ord, Ord-compare, Ordering-coded
-from mathlib.Core.Prelude use decide, if◌then◌else◌
-use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.Decidable
-from mathlib.Instances.Parts.Order use encodings, lattices
-from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe
-use mathlib.Order.Basic.Injective
-use mathlib.Order.Basic.PartialOrder
-use mathlib.Order.Basic.Preorder
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use
-    LinearOrder, LinearOrder-to_decidable_eq, LinearOrder-to_decidable_le,
-    LinearOrder-to_decidable_lt, LinearOrder-to_max, LinearOrder-to_min, LinearOrder-to_ord,
-    LinearOrder-to_partial_order, max_def, min_def
-from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder
-from mathlib.Order.Hom.Basic use ◌↪o◌
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Order.RelIso.Basic use RelEmbedding-fun_like-coe
-from mathlib.Prelude.Base use
-    Coded, Max, Min, in_eq, logicᵖ, of_true, recode, refl, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌,
-    ⟦◌⟧
-use std.Logic.Iff
-pub mod AddUnits where
-  pub from mathlib.Algebra.Group.Units.Defs.AddUnits use coded, decidable_eq, val-Injective
-pub mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use val-Injective
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_zero
+from mathlib.Algebra.Group.Semigroup use AddCommMagma, AddCommMagma-to_add, AddSemigroup-to_add
+from mathlib.Algebra.Order.IsBotOne use not-lt-zero
+from mathlib.Algebra.Order.Monoid.Canonical.Defs use
+    CanonicallyOrderedAdd, CanonicallyOrderedAdd-to_exists_add_of_le, is_bot_zero_class,
+    le-add_self, le_self_add, self_le-add_left, self_le-add_right
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add_left, add-le-add_right
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
+    WithBot-add, WithBot-add_comm_monoid, WithBot-add_left_mono, WithBot-add_right_mono,
+    WithBot-zero, WithTop-add, WithTop-add_comm_monoid, WithTop-add_left_mono,
+    WithTop-add_right_mono, WithTop-exists_add_of_le
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Data.Option.NAry.Option
+from mathlib.Instances.Parts.Algebra use add_monoids, orders
+from mathlib.Order.BoundedOrder.Basic use OrderTop, OrderTop-to_top, bot-le, eq-top_iff, le-top
+from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder, le_rfl
+from mathlib.Order.Notation use ⊤, ⊥ₒ
+from mathlib.Order.TypeTags use WithBot, WithBot-bot, WithBot-coded, WithTop, WithTop-coded, ↑⊥◌
+from mathlib.Order.WithBot use
+    WithBot-has_le, WithBot-has_top, WithBot-order_bot, WithBot-preorder, WithTop-order_top,
+    WithTop-preorder
+from mathlib.Prelude.Base use Add, Coded, Le, none, refl, some, 𝟘, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌
+pub mod WithBot where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use bot-neg, coe-add, coe-lt-zero
+  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
+  pub from mathlib.Order.WithBot.WithBot use coe-le-coe, coe-ne-bot, coe_inj
+pub mod WithTop where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use exists_add_of_le
+  pub from mathlib.Order.WithBot.WithTop use coe-le-coe
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
+mod Root where
+  pub from mathlib.Algebra.Order.Monoid.Canonical.Defs use le_self_add, le-add_self
 
-pub mod Units where
-  instance abbrev pub preorder {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ ⦃oα : Preorder α⦄ → Preorder (α ˣ)
-  preorder = Preorder.lift λ a. a.val
+pub mod WithBot where
+  instance pub is_ordered_add_monoid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃oamα : IsOrderedAddMonoid α⦄
+      → IsOrderedAddMonoid (WithBot α)
+  is_ordered_add_monoid {α} = IsOrderedAddMonoid.mk hl hr
+    where
+      hl : (a b : WithBot α) → a ≤ b → (c : WithBot α) → a + c ≤ b + c
+      hl a b h c = add-le-add_left h c
 
-pub from Units use preorder as Units-preorder
+      hr : (a b : WithBot α) → a ≤ b → (c : WithBot α) → c + a ≤ c + b
+      hr a b h c = add-le-add_right h c
 
-pub mod AddUnits where
-  instance abbrev pub preorder {ℓ} :
-      {α : Type ℓ} ⦃mα : AddMonoid α⦄ ⦃oα : Preorder α⦄ → Preorder (AddUnits α)
-  preorder = Preorder.lift λ a. a.val
+pub from WithBot use is_ordered_add_monoid as WithBot-is_ordered_add_monoid
 
-pub from AddUnits use preorder as AddUnits-preorder
+pub mod WithTop where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance pub is_ordered_add_monoid :
+        ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
+        → IsOrderedAddMonoid (WithTop α)
+    is_ordered_add_monoid = IsOrderedAddMonoid.mk hl hr
+      where
+        hl : (a b : WithTop α) → a ≤ b → (c : WithTop α) → a + c ≤ b + c
+        hl a b h c = add-le-add_left h c
 
-pub mod Units where
-  pub val-le-val {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : Preorder α⦄ {a b : α ˣ}
-      → a.val ≤ b.val ↔ a ≤ b
-  unfolding ◌≤ᵖ◌
-  val-le-val = Iff.rfl
+        hr : (a b : WithTop α) → a ≤ b → (c : WithTop α) → c + a ≤ c + b
+        hr a b h c = add-le-add_right h c
 
-pub mod AddUnits where
-  pub val-le-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : Preorder α⦄ {a b : AddUnits α}
-      → a.val ≤ b.val ↔ a ≤ b
-  unfolding ◌≤ᵖ◌
-  val-le-val = Iff.rfl
+    instance pub canonically_ordered_add :
+        ⦃addα : Add α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄
+        → CanonicallyOrderedAdd (WithTop α)
+    unfolding Option.map₂ map₂ some
+    canonically_ordered_add = record {
+      to_exists_add_of_le = exists_add_of_le;
+      le_add_self' = λ x x'. elim x as (λ x. x ≤ x' + x) [
+        | none ↦ elim x' as (λ x. none ≤ x + none) [
+          | none ↦ le_rfl
+          | mathlib.Prelude.Base.some _ ↦ le_rfl
+        ]
+        | mathlib.Prelude.Base.some a ↦
+            elim x' as (λ x. mathlib.Prelude.Base.some a ≤ x + mathlib.Prelude.Base.some a) [
+              | none ↦ le-top
+              | mathlib.Prelude.Base.some b ↦ coe-le-coe.1 le-add_self
+            ]
+      ];
+      le_self_add' = λ x x'. elim x as (λ x. x ≤ x + x') [
+        | none ↦ le_rfl
+        | mathlib.Prelude.Base.some a ↦
+            elim x' as (λ x. mathlib.Prelude.Base.some a ≤ mathlib.Prelude.Base.some a + x) [
+              | none ↦ le-top
+              | mathlib.Prelude.Base.some b ↦ coe-le-coe.1 le_self_add
+            ]
+      ];
+    }
 
-pub mod Units where
-  pub val-lt-val {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : Preorder α⦄ {a b : α ˣ}
-      → a.val < b.val ↔ a < b
-  unfolding ◌<ᵖ◌
-  val-lt-val = Iff.rfl
+pub from WithTop use
+    is_ordered_add_monoid as WithTop-is_ordered_add_monoid,
+    canonically_ordered_add as WithTop-canonically_ordered_add
 
-pub mod AddUnits where
-  pub val-lt-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : Preorder α⦄ {a b : AddUnits α}
-      → a.val < b.val ↔ a < b
-  unfolding ◌<ᵖ◌
-  val-lt-val = Iff.rfl
+pub mod WithBot where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub le_self_add :
+        ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {x : WithBot α} (hx : x ≢ ⊥ₒ)
+        (y : WithBot α)
+        → y ≤ y + x
+    le_self_add {x} hx y =
+        rec_bot_coe {C = λ x. x ≢ ⊥ₒ → y ≤ y + x} (λ h. absurd (h refl))
+          (λ a _.
+            rec_bot_coe {C = λ y. y ≤ y + ↑⊥ a} bot-le
+              (λ b. rw (← coe-add) (coe-le-coe.1 Root.le_self_add)) y)
+          x hx
 
-pub mod Units where
-  instance abbrev pub partial_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : PartialOrder α⦄ → PartialOrder (α ˣ)
-  partial_order {α} = record {
-    to_preorder = preorder;
-    le_antisymm' = (PartialOrder.lift (λ (a : α ˣ). a.val) val-Injective).le_antisymm';
-  }
+    pub le-add_self :
+        ⦃acmα : AddCommMagma α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {x : WithBot α}
+        (hx : x ≢ ⊥ₒ) (y : WithBot α)
+        → y ≤ x + y
+    le-add_self {x} hx y =
+        rec_bot_coe {C = λ x. x ≢ ⊥ₒ → y ≤ x + y} (λ h. absurd (h refl))
+          (λ a _.
+            rec_bot_coe {C = λ y. y ≤ ↑⊥ a + y} bot-le
+              (λ b. rw (← coe-add) (coe-le-coe.1 Root.le-add_self)) y)
+          x hx
 
-pub from Units use partial_order as Units-partial_order
+    mod _ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ ⦃addα : Add α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄
+        {a : WithBot α} (h : a ≢ ⊥ₒ) where
+      pub top-add_of_ne-bot : ⊤ + a ≡ ⊤
+      top-add_of_ne-bot =
+          rec_bot_coe {C = λ a. a ≢ ⊥ₒ → ⊤ + a ≡ ⊤} (λ h. absurd (h refl))
+            (λ b _. rw (← coe-add) (coe_inj.1 (eq-top_iff.1 (self_le-add_right ⊤ b)))) a h
 
-pub mod AddUnits where
-  instance abbrev pub partial_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : PartialOrder α⦄
-      → PartialOrder (AddUnits α)
-  partial_order {α} = record {
-    to_preorder = preorder;
-    le_antisymm' = (PartialOrder.lift (λ (a : AddUnits α). a.val) val-Injective).le_antisymm';
-  }
+      pub add-top_of_ne-bot : a + ⊤ ≡ ⊤
+      add-top_of_ne-bot =
+          rec_bot_coe {C = λ a. a ≢ ⊥ₒ → a + ⊤ ≡ ⊤} (λ h. absurd (h refl))
+            (λ b _. rw (← coe-add) (coe_inj.1 (eq-top_iff.1 (self_le-add_left ⊤ b)))) a h
 
-pub from AddUnits use partial_order as AddUnits-partial_order
-
-pub mod Units where
-  pub has_max-reflects_decide {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ (a b : α ˣ)
-      → Bool.Reflects (decide (a.val ≤ᵖ b.val)) (a ≤ᵖ b)
-  unfolding ◌≤ᵖ◌
-  has_max-reflects_decide ⦃oα⦄ a b = (oα.to_decidable_le a.val b.val).reflects_decide'
-
-  instance abbrev pub has_max {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ → Max (α ˣ)
-  has_max = record {
-    max = λ a b.
-        if◌then◌else◌ (a ≤ᵖ b)
-          ⦃dc = record {
-            decide = decide (a.val ≤ᵖ b.val);
-            reflects_decide' = has_max-reflects_decide a b;
-          }⦄
-          b a;
-  }
-
-pub from Units use has_max as Units-has_max
-
-pub mod AddUnits where
-  pub has_max-reflects_decide {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ (a b : AddUnits α)
-      → Bool.Reflects (decide (a.val ≤ᵖ b.val)) (a ≤ᵖ b)
-  unfolding ◌≤ᵖ◌
-  has_max-reflects_decide ⦃oα⦄ a b = (oα.to_decidable_le a.val b.val).reflects_decide'
-
-  instance abbrev pub has_max {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ → Max (AddUnits α)
-  has_max = record {
-    max = λ a b.
-        if◌then◌else◌ (a ≤ᵖ b)
-          ⦃dc = record {
-            decide = decide (a.val ≤ᵖ b.val);
-            reflects_decide' = has_max-reflects_decide a b;
-          }⦄
-          b a;
-  }
-
-pub from AddUnits use has_max as AddUnits-has_max
-
-pub mod Units where
-  instance abbrev pub has_min {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ → Min (α ˣ)
-  has_min = record {
-    min = λ a b.
-        if◌then◌else◌ (a ≤ᵖ b)
-          ⦃dc = record {
-            decide = decide (a.val ≤ᵖ b.val);
-            reflects_decide' = has_max-reflects_decide a b;
-          }⦄
-          a b;
-  }
-
-pub from Units use has_min as Units-has_min
-
-pub mod AddUnits where
-  instance abbrev pub has_min {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ → Min (AddUnits α)
-  has_min = record {
-    min = λ a b.
-        if◌then◌else◌ (a ≤ᵖ b)
-          ⦃dc = record {
-            decide = decide (a.val ≤ᵖ b.val);
-            reflects_decide' = has_max-reflects_decide a b;
-          }⦄
-          a b;
-  }
-
-pub from AddUnits use has_min as AddUnits-has_min
-
-pub mod Units where
-  pub max-val {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ (a b : α ˣ)
-      → (a ⊔ b).val ≡ a.val ⊔ b.val
-  max-val a b =
-      simp max_def
-        unfold ◌≤ᵖ◌ in
-          rw (← apply_ite (λ a. a.val) (a ≤ᵖ b) ⦃dP = LinearOrder-to_decidable_le a.val b.val⦄ b a)
-            refl
-
-pub mod AddUnits where
-  pub max-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ (a b : AddUnits α)
-      → (a ⊔ b).val ≡ a.val ⊔ b.val
-  unfolding ◌≤ᵖ◌
-  max-val ⦃oα⦄ a b =
-      rw (max_def a.val b.val,
-          ← apply_ite (λ u. u.val) (a ≤ᵖ b) ⦃dP = oα.to_decidable_le a.val b.val⦄ b a)
-        refl
-
-pub mod Units where
-  pub min-val {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ (a b : α ˣ)
-      → (a ⊓ b).val ≡ a.val ⊓ b.val
-  min-val a b =
-      simp min_def
-        unfold ◌≤ᵖ◌ in
-          rw (← apply_ite (λ a. a.val) (a ≤ᵖ b) ⦃dP = LinearOrder-to_decidable_le a.val b.val⦄ a b)
-            refl
-
-pub mod AddUnits where
-  pub min-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ (a b : AddUnits α)
-      → (a ⊓ b).val ≡ a.val ⊓ b.val
-  unfolding ◌≤ᵖ◌
-  min-val ⦃oα⦄ a b =
-      rw (min_def a.val b.val,
-          ← apply_ite (λ u. u.val) (a ≤ᵖ b) ⦃dP = oα.to_decidable_le a.val b.val⦄ a b)
-        refl
-
-pub mod Units where
-  instance abbrev pub has_ord {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ ⦃ordα : Ord α⦄ → Ord (α ˣ)
-  has_ord = record { compare = λ a b. Ord-compare a.val b.val }
-
-pub from Units use has_ord as Units-has_ord
-
-pub mod AddUnits where
-  instance abbrev pub has_ord {ℓ} :
-      {α : Type ℓ} ⦃mα : AddMonoid α⦄ ⦃ordα : Ord α⦄ → Ord (AddUnits α)
-  has_ord = record { compare = λ a b. Ord-compare a.val b.val }
-
-pub from AddUnits use has_ord as AddUnits-has_ord
-
-pub mod Units where
-  pub compare-val {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃ordα : Ord α⦄ (a b : α ˣ)
-      → Ord-compare a.val b.val ≡ Ord-compare a b
-  compare-val a b = refl
-
-pub mod AddUnits where
-  pub compare-val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃ordα : Ord α⦄ (a b : AddUnits α)
-      → Ord-compare a.val b.val ≡ Ord-compare a b
-  compare-val a b = refl
-
-pub mod Units where
-  pub linear_order-reflects_lt {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ (a b : α ˣ)
-      → Bool.Reflects (decide (a.val <ᵖ b.val)) (a <ᵖ b)
-  unfolding ◌<ᵖ◌
-  linear_order-reflects_lt ⦃oα⦄ a b = (oα.to_decidable_lt a.val b.val).reflects_decide'
-
-  instance abbrev pub linear_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ → LinearOrder (α ˣ)
-  linear_order {α} =
-      record (Injective.linear_order
-        ⦃dα' = λ a b. record {
-          decide = decide (a.val ≤ᵖ b.val);
-          reflects_decide' = has_max-reflects_decide a b;
-        }⦄
-        ⦃dα'' = λ a b. record {
-          decide = decide (a.val <ᵖ b.val);
-          reflects_decide' = linear_order-reflects_lt a b;
-        }⦄
-        (λ (a : α ˣ). a.val) val-Injective (λ _ _. val-le-val) (λ _ _. val-lt-val)
-        (recode (min-val {α = α})) (recode (max-val {α = α})) (recode (compare-val {α = α}))) {
-          to_partial_order = partial_order;
-        }
-
-pub from Units use linear_order as Units-linear_order
-
-pub mod AddUnits where
-  pub linear_order-reflects_decide-lt {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ (a b : AddUnits α)
-      → Bool.Reflects (decide (a.val <ᵖ b.val)) (a <ᵖ b)
-  unfolding ◌<ᵖ◌
-  linear_order-reflects_decide-lt ⦃oα⦄ a b = (oα.to_decidable_lt a.val b.val).reflects_decide'
-
-  instance abbrev pub linear_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ → LinearOrder (AddUnits α)
-  linear_order {α} ⦃oα⦄ =
-      Injective.linear_order
-        ⦃dα' = λ a b. Decidable.intro (decide (a.val ≤ᵖ b.val)) (has_max-reflects_decide a b)⦄
-        ⦃dα'' = λ a b.
-          Decidable.intro (decide (a.val <ᵖ b.val)) (linear_order-reflects_decide-lt a b)⦄
-        (λ a. a.val) val-Injective (λ _ _. val-le-val) (λ _ _. val-lt-val)
-        (λ x y. in_eq (min-val x y)) (λ x y. in_eq (max-val x y))
-        (of_true (simp (compare-val, logicᵖ)))
-
-pub from AddUnits use linear_order as AddUnits-linear_order
-
-pub mod Units where
-  -- `val : α ˣ → α` as an order embedding.
-  unfoldable pub order_embedding_val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ → α ˣ ↪o α
-  order_embedding_val = record {
-    to_embedding = record { to_fun = λ a. a.val; inj'' = val-Injective };
-    map_rel_iff'' = unfold DFunLike.coe ◌≤ᵖ◌ in λ _ _. Iff.rfl;
-  }
-
-  pub order_embedding_val_apply {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄
-      → ⟦ order_embedding_val {α = α} ⟧ ≡ λ s. s.val
-  unfolding DFunLike.coe order_embedding_val
-  order_embedding_val_apply = refl
-
-pub mod AddUnits where
-  -- The map `λ a. a.val` from `AddUnits α` to `α` as an order embedding.
-  unfoldable pub order_embedding_val {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ → AddUnits α ↪o α
-  order_embedding_val = record {
-    to_embedding = record { to_fun = λ a. a.val; inj'' = val-Injective };
-    map_rel_iff'' = unfold DFunLike.coe ◌≤ᵖ◌ in λ _ _. Iff.rfl;
-  }
-
-  pub order_embedding_val_apply {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄
-      → ⟦ order_embedding_val {α = α} ⟧ ≡ λ s. s.val
-  unfolding order_embedding_val DFunLike.coe
-  order_embedding_val_apply = refl
+    pub lt-zero_iff_eq-bot :
+        ⦃mα : AddMonoid α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ (a : WithBot α)
+        → a < 𝟘 ↔ a ≡ ⊥ₒ
+    lt-zero_iff_eq-bot a =
+        rec_bot_coe {C = λ a. a < 𝟘 ↔ a ≡ ⊥ₒ} (λ _. refl, λ _. bot-neg)
+          (λ b. (λ h. absurd (not-lt-zero (coe-lt-zero.0 h)), λ e. absurd (coe-ne-bot e))) a
 
 -- ── rulesets
-pub ruleset simps = (Units.val-lt-val, Units.order_embedding_val_apply, AddUnits.val-lt-val,
-    AddUnits.order_embedding_val_apply, Units.val-le-val, Units.min-val, AddUnits.val-le-val,
-    AddUnits.min-val, Units.max-val, AddUnits.max-val)
+pub ruleset simps = (WithBot.add-top_of_ne-bot, WithBot.top-add_of_ne-bot)

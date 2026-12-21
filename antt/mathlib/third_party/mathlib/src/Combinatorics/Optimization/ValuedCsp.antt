@@ -1,482 +1,596 @@
--- Copyright (c) 2023 Martin Dvorak. All rights reserved.
+-- Copyright (c) 2020 Kyle Miller. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Martin Dvorak
+-- Authors: Kyle Miller, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # General-Valued Constraint Satisfaction Problems
+-- # Pigeonhole principles
 --
--- General-Valued CSP is a very broad class of problems in discrete optimization.
--- General-Valued CSP subsumes Min-Cost-Hom (including 3-SAT for example) and Finite-Valued CSP.
+-- Given pigeons (possibly infinitely many) in pigeonholes, the
+-- pigeonhole principle states that, if there are more pigeons than
+-- pigeonholes, then there is a pigeonhole with two or more pigeons.
 --
--- ## Main definitions
--- * `ValuedCsp`: A VCSP template; fixes a domain, a codomain, and allowed cost functions.
--- * `ValuedCsp.Term`: One summand in a VCSP instance; calls a concrete function from given
---   template.
--- * `ValuedCsp.Term.eval_solution`: An evaluation of the VCSP term for given solution.
--- * `ValuedCsp.Instance`: An instance of a VCSP problem over given template.
--- * `ValuedCsp.Instance.eval_solution`: An evaluation of the VCSP instance for given solution.
--- * `ValuedCsp.Instance.IsOptimumSolution`: Is given solution a minimum of the VCSP instance?
--- * `Function.HasMaxCutProperty`: Can given binary function express the Max-Cut problem?
--- * `FractionalOperation`: Multiset of operations on given domain of the same arity.
--- * `FractionalOperation.IsSymmetricFractionalPolymorphismFor`: Is given fractional operation a
---   symmetric fractional polymorphism for given VCSP template?
+-- There are a few variations on this statement, and the conclusion can
+-- be made stronger depending on how many pigeons you know you might
+-- have.
 --
--- ## References
--- * [D. A. Cohen, M. C. Cooper, P. Creed, P. G. Jeavons, S. Živný,
---   *An Algebraic Theory of Complexity for Discrete Optimization*][cohen2012]
+-- The basic statements of the pigeonhole principle appear in the
+-- following locations:
+--
+-- * `mathlib.Data.Finset.Basic` has `Finset.exists_ne-map-eq_of_card-lt_of_MapsTo`
+-- * `mathlib.Data.Fintype.Basic` has `Fintype.exists_ne-map-eq_of_card-lt`
+-- * `mathlib.Data.Fintype.Basic` has `Finite.exists_ne-map-eq_of_Infinite`
+-- * `mathlib.Data.Fintype.Basic` has `Finite.exists_Infinite_fiber`
+--
+-- This module gives access to these pigeonhole principles along with 20 more.
+-- The versions vary by:
+--
+-- * using a function between `Fintype`s or a function between possibly infinite types restricted to
+--   `Finset`s;
+-- * counting pigeons by a general weight function (`∑∈ s λ x. w x`) or by heads (`♯ s`);
+-- * using strict or non-strict inequalities;
+-- * establishing upper or lower estimate on the number (or the total weight) of the pigeons in one
+--   pigeonhole;
+-- * in case when we count pigeons by some weight function `w` and consider a function `f` between
+--   `Finset`s `s` and `t`, we can either assume that each pigeon is in one of the pigeonholes
+--   (`(x : _) → x ∈ s → f x ∈ t`), or assume that for `y ∉ t`, the total weight of the pigeons in
+--   this pigeonhole ∑_{x ∈ s, f x = y} w x is nonpositive or nonnegative depending on the
+--   inequality we are proving.
+-- * in the case where the "holes" are not necessarily disjoint, that is, a pigeon could be in
+--   multiple holes at the same time, a set-valued version is provided.
+--
+-- Lemma names follow the convention of this library (e.g.,
+-- `Finset.exists_lt-sum_fiber_of_MapsTo_of_nsmul-lt-sum`); "pigeonhole principle" is mentioned in
+-- the comments instead of the names.
+--
+-- ## See also
+--
+-- * `Cardinal.infinite_pigeonhole`: pigeonhole principle for cardinals, formulated using
+--   cofinality;
+--
+-- * `exists_Nonempty-inter_of_measure-univ-lt-tsum-measure`,
+--   `exists_Nonempty-inter_of_measure-univ-lt-sum-measure`: pigeonhole principle in a
+--   measure space.
+--
+-- ## Tags
+--
+-- pigeonhole principle
 
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftStrictMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Core.Core.Sigma
-from mathlib.Data.Fin.VecNotation use []ᵥ, !⟨◌，◌⟩, ◌::ᵥ◌
-use mathlib.Data.Fin.VecNotation.Matrix
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Data use
-    add_monoids, basics, cancel_orders, fins, multisets, ordered_monoids, orders, readings
+from mathlib.Algebra.Order.Monoid.OrderDual use OrderDual-is_ordered_add_cancel_monoid
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
+use mathlib.Data.Set.Operations.MapsTo
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add,
-    IsOrderedAddMonoid, IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid,
-    NSMul-to_smul, Nat-ne_zero_succ, add-lt-add, is_left_cancel_add_of_add_left_reflect_le,
-    nsmul_left_comm, two-nsmul, ∑◌
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero, CommSemiring,
+    CommSemiring-to_semiring, IsOrderedAddMonoid-to_add_left_mono, IsOrderedCancelAddMonoid,
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
+    IsStrictOrderedRing, IsStrictOrderedRing-to_is_ordered_cancel_add_monoid,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_zero_le_one_class, MulPosStrictMono-to_mul_pos_reflect_le, NSMul-to_smul,
+    Nat-add_comm_monoid, Nat-comm_semiring, Nat-has_le, Nat-has_lt, Nat-has_mul,
+    Nat-is_ordered_add_monoid, Nat-is_strict_ordered_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring,
+    mul-le-mul_iff_left₀, smul-eq-mul, zero-le-one, ℕ↑, ∑∈, ∑◌
 from mathlib.Prelude.Base use
-    #', Coded, El, Fin, ap, ap₂, code_of, codes, dec, enc, in_all, obtain, obtain₂, or_elim,
-    out_all, out_and, refl, subst, sym, Ω, ℕ, ∃, ∃₂, ∅, ◌+◌, ◌<◌, ◌•◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≤◌
+    Coded, El-encodes, El-mere, Nonempty, dec, enc, obtain, suppose_not, ℕ, ∃, ∥∥₁_map, ∥∥₁_mere,
+    ≡_encodes, 𝟘, ◌*◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    List-Perm-encodes, Multiset, Multiset-has_empty_collection, PartialOrder, Set,
-    Set-has_membership, Sigma, le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, ne_of_lt, ◌~ᵖ◌, ◌~◌, ◌∘◌
-from std.List use []
-from std.Logic use ◌≢◌
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-two'
-  pub from mathlib.Core.Prelude.Fin use coded
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-pub mod Function where
-  pub from mathlib.Logic.Function.Defs.Function use swap
+    And-decidable, DecidableEq, DistribLattice-to_lattice, Finset, Finset-decidable_mem,
+    Finset-set_like, Fintype, Lattice-to_semilattice_inf, LinearOrder, LinearOrder-to_partial_order,
+    Nat-distrib_lattice, Nat-has_mod, Nat-linear_order, Nat-partial_order, Nat-preorder, OrderDual,
+    OrderDual-linear_order, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeInf-to_partial_order, Set, Set-has_membership, SetLike-has_membership,
+    distrib_lattice_of_linear_order, le_trans, lt_of_lt_of_le, not-lt, smul_of_mul, ♯◌
+pub mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-const, sum_fiberwise_of_MapsTo
+  pub from mathlib.Algebra.Module.BigOperators.Finset use cast-card
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
+      exists_le_of_sum-le, exists_lt_of_sum-lt, sum-le-sum,
+      sum-le-sum_fiberwise_of_sum_fiber_nonpos, sum_nonneg
+  pub from mathlib.Combinatorics.Enumerative.DoubleCounting.Finset use sum-card-eq-sum-bi_union-card
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
+  pub from mathlib.Data.Finset.Card.Finset use card
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.Finset.Filter.Finset use filter
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf', inf'-le, lt-inf'_iff
+  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+pub mod Fintype where
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+pub mod Nat where
+  pub from mathlib.Core.Prelude.Nat use mod-lt
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-id
+  unfoldable pub from mathlib.Data.Nat.ModEq.Nat use ModEqᵖ
+mod OrderDual where
+  pub from mathlib.Algebra.Order.Monoid.OrderDual.OrderDual use is_ordered_add_cancel_monoid
+  pub from mathlib.Order.OrderDual.OrderDual use linear_order
 
-mod List where
-  pub from mathlib.Core.Data.List.OfFn.List use of_fn, of_fn-succ, of_fn-zero
-  pub from mathlib.Data.List.OfFn.List use of_fn_inj
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Infinite
 
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Basic.List.Perm use swap
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use lt_nat
 
-mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum, sum-replicate
-  pub from mathlib.Algebra.Order.BigOperators.Group.Multiset.Multiset use sum-lt-sum
-  pub from mathlib.Data.Multiset.Defs.Multiset use card, coded
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map, map-const', map-map, mem-map
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use exists_mem_of_ne-zero
+  pub mod Infinite where
+    pub from mathlib.Order.Preorder.Finite.Set.Infinite use exists_lt-map-eq_of_MapsTo
 
--- A template for a valued CSP problem over a domain `D` with costs in `C`.
--- Regarding `C` we want to support `Bool`, `ℕ`, `ℕ∞`, `ℤ`, `ℚ`, `NnRat`,
--- `ℝ`, `ℝ≥0`, `EReal`, `ℝ≥0∞`, and tuples made of any of those types.
-abbrev pub ValuedCsp {ℓ κ} :
-    (D : Type ℓ) (C : Type κ) ⦃mC : AddCommMonoid C⦄ ⦃oC : PartialOrder C⦄
-    ⦃oamC : IsOrderedAddMonoid C⦄
-    → Type (ℓ ⊔ κ)
-ValuedCsp D C = Set (Sigma λ (n : ℕ). (Fin n → D) → C)
+pub mod Finset where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- ### The pigeonhole principles on `Finset`s, pigeons counted by weight
+    --
+    -- In this section we prove the following version of the pigeonhole principle: if the total
+    -- weight of a finite set of pigeons is greater than `n • b`, and they are sorted into `n`
+    -- pigeonholes, then for some pigeonhole, the total weight of the pigeons in this pigeonhole is
+    -- greater than `b`, and a few variations of this theorem.
+    --
+    -- The principle is formalized in the following way, see
+    -- `Finset.exists_lt-sum_fiber_of_MapsTo_of_nsmul-lt-sum`: if `f : α → β` is a function which
+    -- maps all elements of `s : Finset α` to `t : Finset β` and `♯ t • b < ∑∈ s λ x. w x`, where
+    -- `w : α → M` is a weight function taking values in a linearly ordered cancellative monoid,
+    -- then for some `y ∈ t`, the sum of the weights of all `x ∈ s` such that `f x ≡ y` is greater
+    -- than `b`.
+    --
+    -- There are a few bits we can change in this theorem:
+    --
+    -- * reverse all inequalities, with obvious adjustments to the name;
+    -- * replace the assumption `(a : _) → a ∈ s → f a ∈ t` with the assumption that for all y ∉ t,
+    --   ∑_{x ∈ s, f x = y} w x ≤ 0;
+    -- * use non-strict inequalities assuming `t` is nonempty.
+    --
+    -- We can do all these variations independently, so we have eight versions of the theorem.
 
-pub mod ValuedCsp where
-  abbrev pub coded {ℓ κ} :
-      {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄
-      ⦃oC : PartialOrder C⦄ ⦃oamC : IsOrderedAddMonoid C⦄
-      → Coded (ValuedCsp D C)
-  coded = Set.coded
+    -- #### Strict inequality versions
 
-  -- A term in a valued CSP instance over the template `Γ`.
-  pub record Term {ℓ κ μ} {D : Type ℓ} {C : Type κ} ⦃mC : AddCommMonoid C⦄ ⦃oC : PartialOrder C⦄
-      ⦃oamC : IsOrderedAddMonoid C⦄ (Γ : ValuedCsp D C) (ι : Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
-    -- Arity of the function
-    pub n : ℕ
-    -- Which cost function is instantiated
-    pub f : (Fin n → D) → C
-    -- The cost function comes from the template
-    pub inΓ' : Sigma.mk {β = λ n. (Fin n → D) → C} n f ∈ Γ
-    -- Which variables are plugged as arguments to the cost function
-    pub app : Fin n → ι
+    -- The pigeonhole principle for finitely many pigeons counted by weight, strict inequality
+    -- version: if the total weight of a finite set of pigeons is greater than `n • b`, and they are
+    -- sorted into `n` pigeonholes, then for some pigeonhole, the total weight of the pigeons in
+    -- this pigeonhole is greater than `b`.
+    pub exists_lt-sum_fiber_of_MapsTo_of_nsmul-lt-sum {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃mM : AddCommMonoid M⦄ ⦃oM : LinearOrder M⦄
+        ⦃ocamM : IsOrderedCancelAddMonoid M⦄ {s : Finset α} {t : Finset β} {f : α → β} {w : α → M}
+        {b : M} (hf : (a : α) → a ∈ s → f a ∈ t) (hb : ♯ t • b < ∑∈ s w)
+        → ∃ λ (y : β). y ∈ t × b < ∑∈ (filter (λ x. f x ≡ᵖ y) s) w
+    exists_lt-sum_fiber_of_MapsTo_of_nsmul-lt-sum {w} {b} hf hb =
+        exists_lt_of_sum-lt (rw (sum-const b, sum_fiberwise_of_MapsTo hf w) hb)
 
-  pub mod Term where
-    instance pub coded {ℓ κ μ} :
-        {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄
-        ⦃oC : PartialOrder C⦄ ⦃oamC : IsOrderedAddMonoid C⦄ {Γ : ValuedCsp D C} {ι : Type μ}
-        ⦃cι : Coded ι⦄
-        → Coded (Term Γ ι)
-    coded = hlevel (codes, Fin.coded)
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃oM : LinearOrder M⦄ ⦃ocamM : IsOrderedCancelAddMonoid M⦄ {s : Finset α} {t : Finset β}
+        {f : α → β} {w : α → M} {b : M} where
+      -- The pigeonhole principle for finitely many pigeons counted by weight, strict inequality
+      -- version: if the total weight of a finite set of pigeons is less than `n • b`, and they are
+      -- sorted into `n` pigeonholes, then for some pigeonhole, the total weight of the pigeons in
+      -- this pigeonhole is less than `b`.
+      pub exists_sum_fiber_lt_of_MapsTo_of_sum-lt-nsmul :
+          (hf : (a : α) → a ∈ s → f a ∈ t) (hb : ∑∈ s w < ♯ t • b)
+          → ∃ λ (y : β). y ∈ t × ∑∈ (filter (λ x. f x ≡ᵖ y) s) w < b
+      unfolding OrderDual ◌<ᵖ◌
+      exists_sum_fiber_lt_of_MapsTo_of_sum-lt-nsmul hf hb =
+          let l = OrderDual.linear_order M ⦃oα = oM⦄ in
+          exists_lt-sum_fiber_of_MapsTo_of_nsmul-lt-sum ⦃oM = l⦄
+            ⦃ocamM = OrderDual.is_ordered_add_cancel_monoid ⦃oα = _⦄⦄ {w = w} {b = b} hf (dec hb)
 
-    pub in_Γ {ℓ κ μ} :
-        {D : Type ℓ} {C : Type κ} ⦃mC : AddCommMonoid C⦄ ⦃oC : PartialOrder C⦄
-        ⦃oamC : IsOrderedAddMonoid C⦄ {Γ : ValuedCsp D C} {ι : Type μ} (s : Term Γ ι)
-        → Sigma.mk {β = λ n. (Fin n → D) → C} s.n s.f ∈ Γ
-    in_Γ s = s.inΓ'
+      -- The pigeonhole principle for finitely many pigeons counted by weight, strict inequality
+      -- version: if the total weight of a finite set of pigeons is greater than `n • b`, they are
+      -- sorted into some pigeonholes, and for all but `n` pigeonholes the total weight of the
+      -- pigeons there is nonpositive, then for at least one of these `n` pigeonholes, the total
+      -- weight of the pigeons in this pigeonhole is greater than `b`.
+      pub exists_lt-sum_fiber_of_sum_fiber_nonpos_of_nsmul-lt-sum :
+          (ht : (y : β) → y ∉ t → ∑∈ (filter (λ x. f x ≡ᵖ y) s) w ≤ 𝟘) (hb : ♯ t • b < ∑∈ s w)
+          → ∃ λ (y : β). y ∈ t × b < ∑∈ (filter (λ x. f x ≡ᵖ y) s) w
+      exists_lt-sum_fiber_of_sum_fiber_nonpos_of_nsmul-lt-sum ht hb =
+          exists_lt_of_sum-lt (
+            lt_of_lt_of_le (rw (← sum-const b) at hb) (sum-le-sum_fiberwise_of_sum_fiber_nonpos ht))
 
-    -- Evaluation of a `Γ` term `t` for given solution `x`.
-    unfoldable pub eval_solution {ℓ κ μ} :
-        {D : Type ℓ} {C : Type κ} ⦃mC : AddCommMonoid C⦄ ⦃oC : PartialOrder C⦄
-        ⦃oamC : IsOrderedAddMonoid C⦄ {ι : Type μ} {Γ : ValuedCsp D C} (t : Term Γ ι) (x : ι → D)
-        → C
-    eval_solution t x = t.f (x ∘ t.app)
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃oM : LinearOrder M⦄ ⦃ocamM : IsOrderedCancelAddMonoid M⦄ {s : Finset α} {t : Finset β}
+        {f : α → β} {w : α → M} {b : M} where
+      -- The pigeonhole principle for finitely many pigeons counted by weight, strict inequality
+      -- version: if the total weight of a finite set of pigeons is less than `n • b`, they are
+      -- sorted into some pigeonholes, and for all but `n` pigeonholes the total weight of the
+      -- pigeons there is nonnegative, then for at least one of these `n` pigeonholes, the total
+      -- weight of the pigeons in this pigeonhole is less than `b`.
+      pub exists_sum_fiber_lt_of_sum_fiber_nonneg_of_sum-lt-nsmul :
+          (ht : (y : β) → y ∉ t → 𝟘 ≤ ∑∈ (filter (λ x. f x ≡ᵖ y) s) w) (hb : ∑∈ s w < ♯ t • b)
+          → ∃ λ (y : β). y ∈ t × ∑∈ (filter (λ x. f x ≡ᵖ y) s) w < b
+      unfolding OrderDual ◌<ᵖ◌ ◌≤ᵖ◌
+      exists_sum_fiber_lt_of_sum_fiber_nonneg_of_sum-lt-nsmul ht hb =
+          exists_lt-sum_fiber_of_sum_fiber_nonpos_of_nsmul-lt-sum
+            ⦃oM = OrderDual.linear_order M ⦃oα = oM⦄⦄
+            ⦃ocamM = OrderDual.is_ordered_add_cancel_monoid ⦃oα = _⦄ ⦃ocamα = ocamM⦄⦄ ht (dec hb)
 
-  from Term use coded as Term-coded
+      -- #### Non-strict inequality versions
 
-  -- A valued CSP instance over the template `Γ` with variables indexed by `ι`.
-  abbrev pub Instance {ℓ κ μ} :
-      {D : Type ℓ} {C : Type κ} ⦃mC : AddCommMonoid C⦄ ⦃oC : PartialOrder C⦄
-      ⦃oamC : IsOrderedAddMonoid C⦄ (Γ : ValuedCsp D C) (ι : Type μ)
-      → Type (ℓ ⊔ κ ⊔ μ)
-  Instance Γ ι = Multiset (Term Γ ι)
+      -- The pigeonhole principle for finitely many pigeons counted by weight, non-strict inequality
+      -- version: if the total weight of a finite set of pigeons is greater than or equal to
+      -- `n • b`, and they are sorted into `n > 0` pigeonholes, then for some pigeonhole, the total
+      -- weight of the pigeons in this pigeonhole is greater than or equal to `b`.
+      pub exists_le-sum_fiber_of_MapsTo_of_nsmul-le-sum :
+          (hf : (a : α) → a ∈ s → f a ∈ t) (ht : Nonempty t) (hb : ♯ t • b ≤ ∑∈ s w)
+          → ∃ λ (y : β). y ∈ t × b ≤ ∑∈ (filter (λ x. f x ≡ᵖ y) s) w
+      exists_le-sum_fiber_of_MapsTo_of_nsmul-le-sum hf ht hb =
+          exists_le_of_sum-le ht (rw (sum-const b, sum_fiberwise_of_MapsTo hf w) hb)
 
-  pub mod Instance where
-    abbrev pub coded {ℓ κ μ} :
-        {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄
-        ⦃oC : PartialOrder C⦄ ⦃oamC : IsOrderedAddMonoid C⦄ {Γ : ValuedCsp D C} {ι : Type μ}
-        ⦃cι : Coded ι⦄
-        → Coded (Instance Γ ι)
-    coded = Multiset.coded
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃oM : LinearOrder M⦄ ⦃ocamM : IsOrderedCancelAddMonoid M⦄ {s : Finset α} {t : Finset β}
+        {f : α → β} {w : α → M} {b : M} where
+      -- The pigeonhole principle for finitely many pigeons counted by weight, non-strict inequality
+      -- version: if the total weight of a finite set of pigeons is less than or equal to `n • b`,
+      -- and they are sorted into `n > 0` pigeonholes, then for some pigeonhole, the total weight of
+      -- the pigeons in this pigeonhole is less than or equal to `b`.
+      pub exists_sum_fiber_le_of_MapsTo_of_sum-le-nsmul :
+          (hf : (a : α) → a ∈ s → f a ∈ t) (ht : Nonempty t) (hb : ∑∈ s w ≤ ♯ t • b)
+          → ∃ λ (y : β). y ∈ t × ∑∈ (filter (λ x. f x ≡ᵖ y) s) w ≤ b
+      unfolding OrderDual ◌≤ᵖ◌
+      exists_sum_fiber_le_of_MapsTo_of_sum-le-nsmul hf ht hb =
+          let l = OrderDual.linear_order M ⦃oα = oM⦄ in
+          exists_le-sum_fiber_of_MapsTo_of_nsmul-le-sum ⦃oM = l⦄
+            ⦃ocamM = OrderDual.is_ordered_add_cancel_monoid ⦃oα = _⦄⦄ {w = w} {b = b} hf ht (dec hb)
 
-    mod _ {ℓ κ} {D : Type ℓ} {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄
-        ⦃oC : PartialOrder C⦄ ⦃oamC : IsOrderedAddMonoid C⦄ where
-      -- Evaluation of a `Γ` instance `I` for given solution `x`.
-      unfoldable pub eval_solution {μ} :
-          {ι : Type μ} {Γ : ValuedCsp D C} (I : Instance Γ ι) (x : ι → D) → C
-      eval_solution I x = Multiset.sum (Multiset.map (λ x'. Term.eval_solution x' x) I)
+      -- The pigeonhole principle for finitely many pigeons counted by weight, non-strict inequality
+      -- version: if the total weight of a finite set of pigeons is greater than or equal to
+      -- `n • b`, they are sorted into some pigeonholes, and for all but `n > 0` pigeonholes the
+      -- total weight of the pigeons there is nonpositive, then for at least one of these `n`
+      -- pigeonholes, the total weight of the pigeons in this pigeonhole is greater than or equal to
+      -- `b`.
+      pub exists_le-sum_fiber_of_sum_fiber_nonpos_of_nsmul-le-sum :
+          (hf : (y : β) → y ∉ t → ∑∈ (filter (λ x. f x ≡ᵖ y) s) w ≤ 𝟘) (ht : Nonempty t)
+          (hb : ♯ t • b ≤ ∑∈ s w)
+          → ∃ λ (y : β). y ∈ t × b ≤ ∑∈ (filter (λ x. f x ≡ᵖ y) s) w
+      exists_le-sum_fiber_of_sum_fiber_nonpos_of_nsmul-le-sum hf ht hb =
+          exists_le_of_sum-le ht
+            (le_trans (rw (← sum-const b) at hb) (sum-le-sum_fiberwise_of_sum_fiber_nonpos hf))
 
-      unfoldable pub IsOptimumSolutionᵖ {μ} :
-          {ι : Type μ} {Γ : ValuedCsp D C} (I : Instance Γ ι) (x : ι → D) → Ω
-      IsOptimumSolutionᵖ {ι} I x = code_of ((y : ι → D) → eval_solution I x ≤ eval_solution I y)
+    -- The pigeonhole principle for finitely many pigeons counted by weight, non-strict inequality
+    -- version: if the total weight of a finite set of pigeons is less than or equal to `n • b`,
+    -- they are sorted into some pigeonholes, and for all but `n > 0` pigeonholes the total weight
+    -- of the pigeons there is nonnegative, then for at least one of these `n` pigeonholes, the
+    -- total weight of the pigeons in this pigeonhole is less than or equal to `b`.
+    pub exists_sum_fiber_le_of_sum_fiber_nonneg_of_sum-le-nsmul {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃mM : AddCommMonoid M⦄ ⦃oM : LinearOrder M⦄
+        ⦃ocamM : IsOrderedCancelAddMonoid M⦄ {s : Finset α} {t : Finset β} {f : α → β} {w : α → M}
+        {b : M} (hf : (y : β) → y ∉ t → 𝟘 ≤ ∑∈ (filter (λ x. f x ≡ᵖ y) s) w) (ht : Nonempty t)
+        (hb : ∑∈ s w ≤ ♯ t • b)
+        → ∃ λ (y : β). y ∈ t × ∑∈ (filter (λ x. f x ≡ᵖ y) s) w ≤ b
+    unfolding OrderDual ◌≤ᵖ◌
+    exists_sum_fiber_le_of_sum_fiber_nonneg_of_sum-le-nsmul {M} ⦃oM⦄ {s} {f} {w} {b} hf ht hb =
+        let l = OrderDual.linear_order M ⦃oα = oM⦄ in
+        exists_le-sum_fiber_of_sum_fiber_nonpos_of_nsmul-le-sum ⦃oM = l⦄
+          ⦃ocamM = OrderDual.is_ordered_add_cancel_monoid ⦃oα = _⦄⦄ {s = s} {f = f} {w = w} {b = b}
+          hf ht (dec hb)
 
-      -- Condition for `x` being an optimum solution (min) to given `Γ` instance `I`.
-      abbrev pub IsOptimumSolution {μ} :
-          {ι : Type μ} {Γ : ValuedCsp D C} (I : Instance Γ ι) (x : ι → D) → Type 0
-      IsOptimumSolution I x = El (IsOptimumSolutionᵖ I x)
+    -- ### The pigeonhole principles on `Finset`s, pigeons counted by heads
+    --
+    -- In this section we formalize a few versions of the following pigeonhole principle: there is a
+    -- pigeonhole with at least as many pigeons as the ceiling of the average number of pigeons
+    -- across all pigeonholes.
+    --
+    -- First, we can use strict or non-strict inequalities. While the versions with non-strict
+    -- inequalities are weaker than those with strict inequalities, sometimes it might be more
+    -- convenient to apply the weaker version. Second, we can either state that there exists a
+    -- pigeonhole with at least `n` pigeons, or state that there exists a pigeonhole with at most
+    -- `n` pigeons. In the latter case we do not need the assumption `(a : _) → a ∈ s → f a ∈ t`.
+    --
+    -- So, we prove four theorems, among them `Finset.exists_card_fiber_lt_of_card-lt-mul` and
+    -- `Finset.exists_card_fiber_le_of_card-le-mul`.
 
-    pub mod IsOptimumSolution where
-      mod _ {ℓ κ μ} {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄
-          ⦃oC : PartialOrder C⦄ ⦃oamC : IsOrderedAddMonoid C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-          {Γ : ValuedCsp D C} {I : Instance Γ ι} {x : ι → D} where
-        pub fold : (h : (y : ι → D) → eval_solution I x ≤ eval_solution I y) → IsOptimumSolution I x
-        unfolding IsOptimumSolutionᵖ
-        fold h = in_all h
+    -- The pigeonhole principle for finitely many pigeons counted by heads: there is a pigeonhole
+    -- with at least as many pigeons as the ceiling of the average number of pigeons across all
+    -- pigeonholes.
+    pub exists_lt-card_fiber_of_nsmul-lt-card_of_MapsTo {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄
+        ⦃sorM : IsStrictOrderedRing M⦄ {s : Finset α} {t : Finset β} {f : α → β} {b : M}
+        (hf : (a : α) → a ∈ s → f a ∈ t) (ht : ♯ t • b < ℕ↑ (♯ s))
+        → ∃ λ (y : β). y ∈ t × b < ℕ↑ (♯ (filter (λ x. f x ≡ᵖ y) s))
+    exists_lt-card_fiber_of_nsmul-lt-card_of_MapsTo {s} hf ht =
+        simp cast-card (exists_lt-sum_fiber_of_MapsTo_of_nsmul-lt-sum hf (rw (cast-card s) at ht))
 
-        pub «unfold» :
-            (h : IsOptimumSolution I x) (y : ι → D) → eval_solution I x ≤ eval_solution I y
-        unfolding IsOptimumSolutionᵖ
-        «unfold» h = out_all h
+    -- The pigeonhole principle for finitely many pigeons counted by heads: there is a pigeonhole
+    -- with at least as many pigeons as the ceiling of the average number of pigeons across all
+    -- pigeonholes. ("The maximum is at least the mean" specialized to integers.)
+    --
+    -- More formally, given a function between finite sets `s` and `t` and a natural number `n` such
+    -- that `♯ t * n < ♯ s`, there exists `y ∈ t` such that its preimage in `s` has more than `n`
+    -- elements.
+    pub exists_lt-card_fiber_of_mul-lt-card_of_MapsTo :
+        ⦃dβ : DecidableEq β⦄ {s : Finset α} {t : Finset β} {f : α → β} {n : ℕ}
+        (hf : (a : α) → a ∈ s → f a ∈ t) (hn : ♯ t * n < ♯ s)
+        → ∃ λ (y : β). y ∈ t × n < ♯ (filter (λ x. f x ≡ᵖ y) s)
+    exists_lt-card_fiber_of_mul-lt-card_of_MapsTo hf hn =
+        exists_lt-card_fiber_of_nsmul-lt-card_of_MapsTo hf hn
 
-pub from ValuedCsp.Term use coded as ValuedCsp-Term-coded
+    -- The pigeonhole principle for finitely many pigeons counted by heads: there is a pigeonhole
+    -- with at most as many pigeons as the floor of the average number of pigeons across all
+    -- pigeonholes.
+    pub exists_card_fiber_lt_of_card-lt-nsmul {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄
+        ⦃sorM : IsStrictOrderedRing M⦄ {s : Finset α} {t : Finset β} {f : α → β} {b : M}
+        (ht : ℕ↑ (♯ s) < ♯ t • b)
+        → ∃ λ (y : β). y ∈ t × ℕ↑ (♯ (filter (λ x. f x ≡ᵖ y) s)) < b
+    exists_card_fiber_lt_of_card-lt-nsmul {s} ht = simp cast-card (
+        exists_sum_fiber_lt_of_sum_fiber_nonneg_of_sum-lt-nsmul
+          (λ _ _. sum_nonneg λ _ _. zero-le-one) (rw (cast-card s) at ht))
 
-pub mod Function where
-  mod _ {ℓ κ} {D : Type ℓ} {C : Type κ} ⦃oC : PartialOrder C⦄ (f : (Fin 2 → D) → C) where
-    unfoldable pub HasMaxCutPropertyAtᵖ : D → (b : D) → Ω
-    HasMaxCutPropertyAtᵖ a b = code_of (
-        f !⟨ a ， b ⟩ ≡ f !⟨ b ， a ⟩
-        × ((x y : D)
-            → f !⟨ a ， b ⟩ ≤ f !⟨ x ， y ⟩
-              × (f !⟨ a ， b ⟩ ≐ f !⟨ x ， y ⟩ → a ≡ x × b ≡ y ∨₁ a ≡ y × b ≡ x)))
+    -- The pigeonhole principle for finitely many pigeons counted by heads: there is a pigeonhole
+    -- with at most as many pigeons as the floor of the average number of pigeons across all
+    -- pigeonholes. ("The minimum is at most the mean" specialized to integers.)
+    --
+    -- More formally, given a function `f`, a finite sets `s` in its domain, a finite set `t` in its
+    -- codomain, and a natural number `n` such that `♯ s < ♯ t * n`, there exists `y ∈ t` such that
+    -- its preimage in `s` has less than `n` elements.
+    pub exists_card_fiber_lt_of_card-lt-mul :
+        ⦃dβ : DecidableEq β⦄ {s : Finset α} {t : Finset β} {f : α → β} {n : ℕ} (hn : ♯ s < ♯ t * n)
+        → ∃ λ (y : β). y ∈ t × ♯ (filter (λ x. f x ≡ᵖ y) s) < n
+    exists_card_fiber_lt_of_card-lt-mul hn = exists_card_fiber_lt_of_card-lt-nsmul hn
 
-    -- Function `f` has Max-Cut property at labels `a` and `b` when `Function.argmin f` is exactly
-    -- `｛ !⟨ a ， b ⟩ ， !⟨ b ， a ⟩ ｝ˢ`.
-    abbrev pub HasMaxCutPropertyAt : D → (b : D) → Type 0
-    HasMaxCutPropertyAt a b = El (HasMaxCutPropertyAtᵖ a b)
+    -- The pigeonhole principle for finitely many pigeons counted by heads: given a function between
+    -- finite sets `s` and `t` and a number `b` such that `♯ t • b ≤ ♯ s`, there exists `y ∈ t` such
+    -- that its preimage in `s` has at least `b` elements.
+    -- See also `exists_lt-card_fiber_of_nsmul-lt-card_of_MapsTo` for a stronger statement.
+    pub exists_le-card_fiber_of_nsmul-le-card_of_MapsTo {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄
+        ⦃sorM : IsStrictOrderedRing M⦄ {s : Finset α} {t : Finset β} {f : α → β} {b : M}
+        (hf : (a : α) → a ∈ s → f a ∈ t) (ht : Nonempty t) (hb : ♯ t • b ≤ ℕ↑ (♯ s))
+        → ∃ λ (y : β). y ∈ t × b ≤ ℕ↑ (♯ (filter (λ x. f x ≡ᵖ y) s))
+    exists_le-card_fiber_of_nsmul-le-card_of_MapsTo {s} hf ht hb =
+        simp cast-card
+          (exists_le-sum_fiber_of_MapsTo_of_nsmul-le-sum hf ht (rw (cast-card s) at hb))
 
-    unfoldable pub HasMaxCutPropertyᵖ : Ω
-    HasMaxCutPropertyᵖ = code_of (∃₂ λ (a b : D). ¬ a ≐ b × HasMaxCutPropertyAt a b)
+    -- The pigeonhole principle for finitely many pigeons counted by heads: given a function between
+    -- finite sets `s` and `t` and a natural number `n` such that `♯ t * n ≤ ♯ s`, there exists
+    -- `y ∈ t` such that its preimage in `s` has at least `n` elements. See also
+    -- `exists_lt-card_fiber_of_mul-lt-card_of_MapsTo` for a stronger statement.
+    pub exists_le-card_fiber_of_mul-le-card_of_MapsTo :
+        ⦃dβ : DecidableEq β⦄ {s : Finset α} {t : Finset β} {f : α → β} {n : ℕ}
+        (hf : (a : α) → a ∈ s → f a ∈ t) (ht : Nonempty t) (hn : ♯ t * n ≤ ♯ s)
+        → ∃ λ (y : β). y ∈ t × n ≤ ♯ (filter (λ x. f x ≡ᵖ y) s)
+    exists_le-card_fiber_of_mul-le-card_of_MapsTo hf ht hn =
+        exists_le-card_fiber_of_nsmul-le-card_of_MapsTo hf ht hn
 
-    -- Function `f` has Max-Cut property at some two non-identical labels.
-    abbrev pub HasMaxCutProperty : Type 0
-    HasMaxCutProperty = El HasMaxCutPropertyᵖ
+    -- The pigeonhole principle for finitely many pigeons counted by heads: given a function `f`, a
+    -- finite sets `s` and `t`, and a number `b` such that `♯ s ≤ ♯ t • b`, there exists `y ∈ t`
+    -- such that its preimage in `s` has no more than `b` elements.
+    -- See also `exists_card_fiber_lt_of_card-lt-nsmul` for a stronger statement.
+    pub exists_card_fiber_le_of_card-le-nsmul {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄
+        ⦃sorM : IsStrictOrderedRing M⦄ {s : Finset α} {t : Finset β} {f : α → β} {b : M}
+        (ht : Nonempty t) (hb : ℕ↑ (♯ s) ≤ ♯ t • b)
+        → ∃ λ (y : β). y ∈ t × ℕ↑ (♯ (filter (λ x. f x ≡ᵖ y) s)) ≤ b
+    exists_card_fiber_le_of_card-le-nsmul {s} ht hb =
+        ∥∥₁_map
+          (exists_sum_fiber_le_of_sum_fiber_nonneg_of_sum-le-nsmul
+            (λ _ _. sum_nonneg λ _ _. zero-le-one) ht (rw (cast-card s) at hb))
+          λ (y, (hy, h)). (y, (hy, rw cast-card h))
 
-  pub mod HasMaxCutPropertyAt where
-    pub fold {ℓ κ} :
-        {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃oC : PartialOrder C⦄
-        {f : (Fin 2 → D) → C} {a b : D}
-        (h : f !⟨ a ， b ⟩ ≡ f !⟨ b ， a ⟩
-          × ((x y : D)
-              → f !⟨ a ， b ⟩ ≤ f !⟨ x ， y ⟩
-                × (f !⟨ a ， b ⟩ ≡ f !⟨ x ， y ⟩ → a ≡ x × b ≡ y ∨₁ a ≡ y × b ≡ x)))
-        → HasMaxCutPropertyAt f a b
-    unfolding HasMaxCutPropertyAtᵖ
-    fold h = enc h
+    -- The pigeonhole principle for finitely many pigeons counted by heads: given a function `f`, a
+    -- finite sets `s` in its domain, a finite set `t` in its codomain, and a natural number `n`
+    -- such that `♯ s ≤ ♯ t * n`, there exists `y ∈ t` such that its preimage in `s` has no more
+    -- than `n` elements. See also `exists_card_fiber_lt_of_card-lt-mul` for a stronger statement.
+    pub exists_card_fiber_le_of_card-le-mul :
+        ⦃dβ : DecidableEq β⦄ {s : Finset α} {t : Finset β} {f : α → β} {n : ℕ} (ht : Nonempty t)
+        (hn : ♯ s ≤ ♯ t * n)
+        → ∃ λ (y : β). y ∈ t × ♯ (filter (λ x. f x ≡ᵖ y) s) ≤ n
+    exists_card_fiber_le_of_card-le-mul ht hn = exists_card_fiber_le_of_card-le-nsmul ht hn
 
-  pub mod HasMaxCutProperty where
-    pub fold {ℓ κ} :
-        {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃oC : PartialOrder C⦄
-        {f : (Fin 2 → D) → C} (h : ∃₂ λ (a b : D). a ≢ b × HasMaxCutPropertyAt f a b)
-        → HasMaxCutProperty f
-    unfolding HasMaxCutPropertyᵖ
-    fold h = enc h
+    -- A version of the pigeonhole principle for set-valued functions.
+    --
+    -- Given a family of sets `f : α → Finset β` and a choice of indices `s : Finset α`. Let `k`
+    -- denote the minimum cardinality of the `f j`s. If the cardinality of the union
+    -- `Finset.bi_union s f` is less than `♯ s`, then there exists an element
+    -- `x ∈ bi_union s f` which is covered by more than `k` of the sets `f j` (i.e.,
+    -- `k < ♯ (filter (λ j. j ∈ᵖ s ∧ᵖ x ∈ᵖ f j) univ)`).
+    --
+    -- This is a double-counting variant of the pigeonhole principle.
+    -- Unlike the classical pigeonhole principle (see
+    -- `exists_lt-card_fiber_of_nsmul-lt-card_of_MapsTo`),
+    -- this formulation handles a *set-valued* assignment where elements may belong to
+    -- multiple sets simultaneously.
+    pub exists_mem_exists_mem-inf'-card-lt :
+        ⦃dβ : DecidableEq β⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {s : Finset α}
+        {f : α → Finset β} (h₁ : Nonempty s) (h₂ : (j : α) → j ∈ s → 0 < ♯ (f j))
+        (h₃ : ♯ (bi_union s f) < ♯ s)
+        → ∃ λ (a : α).
+          a ∈ s
+          × ∃ λ (x : β).
+            x ∈ f a × inf' s h₁ (λ j. ♯ (f j)) < ♯ (filter (λ (j : α). j ∈ᵖ s ∧ᵖ x ∈ᵖ f j) univ)
+    exists_mem_exists_mem-inf'-card-lt {s} {f} h₁ h₂ h₃ = suppose_not λ n.
+        let k = inf' s h₁ λ j. ♯ (f j) in
+        let c : ♯ s • k ≤ ♯ (bi_union s f) • k =
+          rw (← sum-const {s = s} k, ← sum-const {s = bi_union s f} k)
+            (le_trans {b = ∑∈ s λ j. ♯ (f j)} (sum-le-sum λ i. inf'-le λ j. ♯ (f j)) (
+              rw (sum-card-eq-sum-bi_union-card f s) (
+                sum-le-sum λ x hx.
+                  obtain (mem-bi_union.0 hx)
+                    λ a (ha, hxa). not-lt.0 λ l. n (∣ (a, (ha, ∣ (x, (hxa, l)) ∣₁)) ∣₁)))) in
+        not-lt.1 ((mul-le-mul_iff_left₀ ((lt-inf'_iff h₁).1 h₂)).0 c) h₃
 
--- Fractional operation is a finite unordered collection of D^m → D possibly with duplicates.
-abbrev pub FractionalOperation {ℓ} : (D : Type ℓ) (m : ℕ) → Type ℓ
-FractionalOperation D m = Multiset ((Fin m → D) → D)
+pub mod Fintype where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+        (f : α → β) ⦃mM : AddCommMonoid M⦄ ⦃oM : LinearOrder M⦄
+        ⦃ocamM : IsOrderedCancelAddMonoid M⦄ where
+      -- ### The pigeonhole principles on `Fintype`s, pigeons counted by weight
+      --
+      -- In this section we specialize theorems from the previous section to the special case of
+      -- functions between `Fintype`s and `s ≡ Finset.univ`, `t ≡ Finset.univ`. In this case the
+      -- assumption `(x : _) → x ∈ s → f x ∈ t` always holds, so we have four theorems instead of
+      -- eight.
 
-pub mod FractionalOperation where
-  abbrev pub coded {ℓ} : {D : Type ℓ} ⦃cD : Coded D⦄ {m : ℕ} → Coded (FractionalOperation D m)
-  coded = Multiset.coded
+      -- The pigeonhole principle for finitely many pigeons of different weights, strict inequality
+      -- version: there is a pigeonhole with the total weight of pigeons in it greater than `b`
+      -- provided that the total number of pigeonholes times `b` is less than the total weight of
+      -- all pigeons.
+      pub exists_lt-sum_fiber_of_nsmul-lt-sum : {w : α → M} {b : M} (hb : card β • b < ∑ w)
+          → ∃ λ (y : β). b < ∑∈ (Finset.filter (λ x. f x ≡ᵖ y) Finset.univ) w
+      unfolding card
+      exists_lt-sum_fiber_of_nsmul-lt-sum hb =
+          obtain
+            (Finset.exists_lt-sum_fiber_of_MapsTo_of_nsmul-lt-sum (λ a _. Finset.mem-univ (f a)) hb)
+            λ y h. ∣ (y, h.1) ∣₁
 
-  mod _ {ℓ} {D : Type ℓ} {m : ℕ} (ω : FractionalOperation D m) where
-    -- Arity of the "output" of the fractional operation.
-    unfoldable pub size : ℕ
-    size = Multiset.card ω
+      -- The pigeonhole principle for finitely many pigeons of different weights, non-strict
+      -- inequality version: there is a pigeonhole with the total weight of pigeons in it greater
+      -- than or equal to `b` provided that the total number of pigeonholes times `b` is less than
+      -- or equal to the total weight of all pigeons.
+      pub exists_le-sum_fiber_of_nsmul-le-sum :
+          ⦃neβ : Nonempty β⦄ {w : α → M} {b : M} (hb : card β • b ≤ ∑ w)
+          → ∃ λ (y : β). b ≤ ∑∈ (Finset.filter (λ x. f x ≡ᵖ y) Finset.univ) w
+      unfolding card
+      exists_le-sum_fiber_of_nsmul-le-sum hb =
+          obtain
+            (Finset.exists_le-sum_fiber_of_MapsTo_of_nsmul-le-sum (λ a _. Finset.mem-univ (f a))
+              Finset.univ-Nonempty hb)
+            λ y h. ∣ (y, h.1) ∣₁
 
-    unfoldable pub IsValidᵖ : Ω
-    IsValidᵖ = code_of (¬ ω ≐ ∅)
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+        (f : α → β) where
+      -- The pigeonhole principle for finitely many pigeons of different weights, strict inequality
+      -- version: there is a pigeonhole with the total weight of pigeons in it less than `b`
+      -- provided that the total number of pigeonholes times `b` is greater than the total weight of
+      -- all pigeons.
+      pub exists_sum_fiber_lt_of_sum-lt-nsmul :
+          ⦃mM : AddCommMonoid M⦄ ⦃oM : LinearOrder M⦄ ⦃ocamM : IsOrderedCancelAddMonoid M⦄
+          {w : α → M} {b : M} (hb : ∑ w < card β • b)
+          → ∃ λ (y : β). ∑∈ (Finset.filter (λ x. f x ≡ᵖ y) Finset.univ) w < b
+      unfolding OrderDual ◌<ᵖ◌
+      exists_sum_fiber_lt_of_sum-lt-nsmul ⦃oM⦄ {w} {b} hb =
+          let l = OrderDual.linear_order M ⦃oα = oM⦄ in
+          exists_lt-sum_fiber_of_nsmul-lt-sum f ⦃oM = l⦄
+            ⦃ocamM = OrderDual.is_ordered_add_cancel_monoid ⦃oα = _⦄⦄ {w = w} {b = b} (dec hb)
 
-    -- Fractional operation is valid iff nonempty.
-    abbrev pub IsValid : Type 0
-    IsValid = El IsValidᵖ
+      -- The pigeonhole principle for finitely many pigeons of different weights, non-strict
+      -- inequality version: there is a pigeonhole with the total weight of pigeons in it less than
+      -- or equal to `b` provided that the total number of pigeonholes times `b` is greater than or
+      -- equal to the total weight of all pigeons.
+      pub exists_sum_fiber_le_of_sum-le-nsmul :
+          ⦃mM : AddCommMonoid M⦄ ⦃oM : LinearOrder M⦄ ⦃ocamM : IsOrderedCancelAddMonoid M⦄
+          ⦃neβ : Nonempty β⦄ {w : α → M} {b : M} (hb : ∑ w ≤ card β • b)
+          → ∃ λ (y : β). ∑∈ (Finset.filter (λ x. f x ≡ᵖ y) Finset.univ) w ≤ b
+      unfolding OrderDual ◌≤ᵖ◌
+      exists_sum_fiber_le_of_sum-le-nsmul ⦃oM⦄ {w} {b} hb =
+          let l = OrderDual.linear_order M ⦃oα = oM⦄ in
+          exists_le-sum_fiber_of_nsmul-le-sum f ⦃oM = l⦄
+            ⦃ocamM = OrderDual.is_ordered_add_cancel_monoid ⦃oα = _⦄⦄ {w = w} {b = b} (dec hb)
 
-  pub mod IsValid where
-    mod _ {ℓ} {D : Type ℓ} ⦃cD : Coded D⦄ {m : ℕ} {ω : FractionalOperation D m} where
-      pub fold : (h : ω ≢ ∅) → IsValid ω
-      unfolding IsValidᵖ
-      fold h = enc h
+      -- The strong pigeonhole principle for finitely many pigeons and pigeonholes. There is a
+      -- pigeonhole with at least as many pigeons as the ceiling of the average number of pigeons
+      -- across all pigeonholes.
+      pub exists_lt-card_fiber_of_nsmul-lt-card :
+          ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄ ⦃sorM : IsStrictOrderedRing M⦄ {b : M}
+          (hb : card β • b < ℕ↑ (card α))
+          → ∃ λ (y : β). b < ℕ↑ (♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ))
+      unfolding card
+      exists_lt-card_fiber_of_nsmul-lt-card {b} hb =
+          let h : Finset.card Finset.univ • b < ℕ↑ (Finset.card Finset.univ) = hb in
+          ∥∥₁_map
+            (Finset.exists_lt-card_fiber_of_nsmul-lt-card_of_MapsTo (λ a _. Finset.mem-univ (f a))
+              h)
+            λ p. (p.0, p.1.1)
 
-      pub «unfold» : (h : IsValid ω) → ω ≢ ∅
-      unfolding IsValidᵖ
-      «unfold» h = dec h
+    -- The strong pigeonhole principle for finitely many pigeons and pigeonholes.
+    -- There is a pigeonhole with at least as many pigeons as
+    -- the ceiling of the average number of pigeons across all pigeonholes.
+    -- ("The maximum is at least the mean" specialized to integers.)
+    --
+    -- More formally, given a function `f` between finite types `α` and `β` and a number `n` such
+    -- that `card β * n < card α`, there exists an element `y : β` such that its preimage has more
+    -- than `n` elements.
+    pub exists_lt-card_fiber_of_mul-lt-card :
+        ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ (f : α → β) {n : ℕ}
+        (hn : card β * n < card α)
+        → ∃ λ (y : β). n < ♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ)
+    exists_lt-card_fiber_of_mul-lt-card f {n} hn =
+        ∥∥₁_map
+          (exists_lt-card_fiber_of_nsmul-lt-card f {b = n}
+            (rw (smul-eq-mul (card β) n, Nat.cast-id (card α)) hn))
+          λ p. (p.0, rw Nat.cast-id at p.1)
 
-      -- Valid fractional operation contains an operation.
-      pub contains : (valid : IsValid ω) → ∃ λ (g : (Fin m → D) → D). g ∈ ω
-      contains valid = Multiset.exists_mem_of_ne-zero («unfold» valid)
+    -- The strong pigeonhole principle for finitely many pigeons and pigeonholes. There is a
+    -- pigeonhole with at most as many pigeons as the floor of the average number of pigeons across
+    -- all pigeonholes.
+    pub exists_card_fiber_lt_of_card-lt-nsmul {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+        (f : α → β) ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄ ⦃sorM : IsStrictOrderedRing M⦄
+        {b : M} (hb : ℕ↑ (card α) < card β • b)
+        → ∃ λ (y : β). ℕ↑ (♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ)) < b
+    unfolding card
+    exists_card_fiber_lt_of_card-lt-nsmul f hb =
+        obtain (Finset.exists_card_fiber_lt_of_card-lt-nsmul hb) λ y h. ∣ (y, h.1) ∣₁
 
-  -- Fractional operation applied to a transposed table of values.
-  unfoldable pub tt {ℓ κ} :
-      {D : Type ℓ} ⦃cD : Coded D⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : ℕ} (ω : FractionalOperation D m)
-      (x : Fin m → ι → D)
-      → Multiset (ι → D)
-  tt ω x = Multiset.map (λ g i. g (Function.swap x i)) ω
+    -- The strong pigeonhole principle for finitely many pigeons and pigeonholes.
+    -- There is a pigeonhole with at most as many pigeons as
+    -- the floor of the average number of pigeons across all pigeonholes.
+    -- ("The minimum is at most the mean" specialized to integers.)
+    --
+    -- More formally, given a function `f` between finite types `α` and `β` and a number `n` such
+    -- that `card α < card β * n`, there exists an element `y : β` such that its preimage has less
+    -- than `n` elements.
+    pub exists_card_fiber_lt_of_card-lt-mul :
+        ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ (f : α → β) {n : ℕ}
+        (hn : card α < card β * n)
+        → ∃ λ (y : β). ♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ) < n
+    exists_card_fiber_lt_of_card-lt-mul f hn = exists_card_fiber_lt_of_card-lt-nsmul f hn
 
-pub mod Function where
-  mod _ {ℓ κ} {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄
-      ⦃oC : PartialOrder C⦄ {m n : ℕ} where
-    unfoldable pub AdmitsFractionalᵖ : (f : (Fin n → D) → C) (ω : FractionalOperation D m) → Ω
-    AdmitsFractionalᵖ f ω = code_of (
-        (x : Fin m → Fin n → D)
-        → m • Multiset.sum (Multiset.map f (FractionalOperation.tt ω x))
-          ≤ FractionalOperation.size ω • ∑ λ (i : Fin m). f (x i))
+    -- The strong pigeonhole principle for finitely many pigeons and pigeonholes. Given a function
+    -- `f` between finite types `α` and `β` and a number `b` such that `card β • b ≤ card α`, there
+    -- exists an element `y : β` such that its preimage has at least `b` elements.
+    -- See also `exists_lt-card_fiber_of_nsmul-lt-card` for a stronger statement.
+    pub exists_le-card_fiber_of_nsmul-le-card {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+        (f : α → β) ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄ ⦃sorM : IsStrictOrderedRing M⦄
+        ⦃neβ : Nonempty β⦄ {b : M} (hb : card β • b ≤ ℕ↑ (card α))
+        → ∃ λ (y : β). b ≤ ℕ↑ (♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ))
+    unfolding card
+    exists_le-card_fiber_of_nsmul-le-card f hb =
+        obtain
+          (Finset.exists_le-card_fiber_of_nsmul-le-card_of_MapsTo (λ a _. Finset.mem-univ (f a))
+            Finset.univ-Nonempty hb)
+          λ y h. ∣ (y, h.1) ∣₁
 
-    -- Cost function admits given fractional operation, i.e., `ω` improves `f` in the `≤` sense.
-    abbrev pub AdmitsFractional : (f : (Fin n → D) → C) (ω : FractionalOperation D m) → Type 0
-    AdmitsFractional f ω = El (AdmitsFractionalᵖ f ω)
+    -- The strong pigeonhole principle for finitely many pigeons and pigeonholes. Given a function
+    -- `f` between finite types `α` and `β` and a number `n` such that `card β * n ≤ card α`, there
+    -- exists an element `y : β` such that its preimage has at least `n` elements. See also
+    -- `exists_lt-card_fiber_of_mul-lt-card` for a stronger statement.
+    pub exists_le-card_fiber_of_mul-le-card :
+        ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ (f : α → β) ⦃neβ : Nonempty β⦄
+        {n : ℕ} (hn : card β * n ≤ card α)
+        → ∃ λ (y : β). n ≤ ♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ)
+    exists_le-card_fiber_of_mul-le-card f hn = exists_le-card_fiber_of_nsmul-le-card f hn
 
-    pub mod AdmitsFractional where
-      pub fold :
-          {f : (Fin n → D) → C} {ω : FractionalOperation D m}
-          (h : (x : Fin m → Fin n → D)
-            → m • Multiset.sum (Multiset.map f (FractionalOperation.tt ω x))
-              ≤ FractionalOperation.size ω • ∑ λ (i : Fin m). f (x i))
-          → AdmitsFractional f ω
-      unfolding AdmitsFractionalᵖ
-      fold h = in_all h
+    -- The strong pigeonhole principle for finitely many pigeons and pigeonholes. Given a function
+    -- `f` between finite types `α` and `β` and a number `b` such that `card α ≤ card β • b`, there
+    -- exists an element `y : β` such that its preimage has at most `b` elements.
+    -- See also `exists_card_fiber_lt_of_card-lt-nsmul` for a stronger statement.
+    pub exists_card_fiber_le_of_card-le-nsmul {μ} :
+        {M : Type μ} ⦃cM : Coded M⦄ ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄
+        (f : α → β) ⦃sM : CommSemiring M⦄ ⦃oM : LinearOrder M⦄ ⦃sorM : IsStrictOrderedRing M⦄
+        ⦃neβ : Nonempty β⦄ {b : M} (hb : ℕ↑ (card α) ≤ card β • b)
+        → ∃ λ (y : β). ℕ↑ (♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ)) ≤ b
+    unfolding card
+    exists_card_fiber_le_of_card-le-nsmul f hb =
+        ∥∥₁_map (Finset.exists_card_fiber_le_of_card-le-nsmul Finset.univ-Nonempty hb)
+          λ (y, (_, h)). (y, h)
 
-      pub «unfold» :
-          {f : (Fin n → D) → C} {ω : FractionalOperation D m} (h : AdmitsFractional f ω)
-          (x : Fin m → Fin n → D)
-          → m • Multiset.sum (Multiset.map f (FractionalOperation.tt ω x))
-            ≤ FractionalOperation.size ω • ∑ λ (i : Fin m). f (x i)
-      unfolding AdmitsFractionalᵖ
-      «unfold» h = out_all h
+    -- The strong pigeonhole principle for finitely many pigeons and pigeonholes. Given a function
+    -- `f` between finite types `α` and `β` and a number `n` such that `card α ≤ card β * n`, there
+    -- exists an element `y : β` such that its preimage has at most `n` elements. See also
+    -- `exists_card_fiber_lt_of_card-lt-mul` for a stronger statement.
+    pub exists_card_fiber_le_of_card-le-mul :
+        ⦃dβ : DecidableEq β⦄ ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ (f : α → β) ⦃neβ : Nonempty β⦄
+        {n : ℕ} (hn : card α ≤ card β * n)
+        → ∃ λ (y : β). ♯ (Finset.filter (λ (x : α). f x ≡ᵖ y) Finset.univ) ≤ n
+    exists_card_fiber_le_of_card-le-mul f hn = exists_card_fiber_le_of_card-le-nsmul f hn
 
-pub mod FractionalOperation where
-  mod _ {ℓ κ} {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄
-      ⦃oC : PartialOrder C⦄ ⦃oamC : IsOrderedAddMonoid C⦄ {m : ℕ} where
-    unfoldable pub IsFractionalPolymorphismForᵖ :
-        (ω : FractionalOperation D m) (Γ : ValuedCsp D C) → Ω
-    IsFractionalPolymorphismForᵖ ω Γ =
-        code_of ((f : Sigma λ (n : ℕ). (Fin n → D) → C) → f ∈ Γ → Function.AdmitsFractional f.snd ω)
-
-    -- Fractional operation is a fractional polymorphism for given VCSP template.
-    abbrev pub IsFractionalPolymorphismFor :
-        (ω : FractionalOperation D m) (Γ : ValuedCsp D C) → Type 0
-    IsFractionalPolymorphismFor ω Γ = El (IsFractionalPolymorphismForᵖ ω Γ)
-
-    pub mod IsFractionalPolymorphismFor where
-      pub fold :
-          {ω : FractionalOperation D m} {Γ : ValuedCsp D C}
-          (h : (f : Sigma λ (n : ℕ). (Fin n → D) → C) → f ∈ Γ → Function.AdmitsFractional f.snd ω)
-          → IsFractionalPolymorphismFor ω Γ
-      unfolding IsFractionalPolymorphismForᵖ
-      fold h = enc h
-
-      pub «unfold» :
-          {ω : FractionalOperation D m} {Γ : ValuedCsp D C} (h : IsFractionalPolymorphismFor ω Γ)
-          (f : Sigma λ (n : ℕ). (Fin n → D) → C)
-          → f ∈ Γ
-          → Function.AdmitsFractional f.snd ω
-      unfolding IsFractionalPolymorphismForᵖ
-      «unfold» h = dec h
-
-  mod _ {ℓ} {D : Type ℓ} {m : ℕ} (ω : FractionalOperation D m) where
-    unfoldable pub IsSymmetricᵖ : Ω
-    IsSymmetricᵖ = code_of (
-        (x y : Fin m → D)
-        → El (List.of_fn x ~ᵖ List.of_fn y)
-        → (g : (Fin m → D) → D) → g ∈ ω
-        → g x ≡ g y)
-
-    -- Fractional operation is symmetric.
-    abbrev pub IsSymmetric : Type 0
-    IsSymmetric = El IsSymmetricᵖ
-
-  mod _ {ℓ} {D : Type ℓ} ⦃cD : Coded D⦄ where
-    pub mod IsSymmetric where
-      pub fold :
-          {m : ℕ} {ω : FractionalOperation D m}
-          (h : (x y : Fin m → D)
-            → List.of_fn x ~ List.of_fn y
-            → (g : (Fin m → D) → D) → g ∈ ω
-            → g x ≡ g y)
-          → IsSymmetric ω
-      unfolding IsSymmetricᵖ
-      fold h = enc h
-
-    mod _ {κ} {C : Type κ} ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄ ⦃oC : PartialOrder C⦄
-        ⦃oamC : IsOrderedAddMonoid C⦄ {m : ℕ} where
-      unfoldable pub IsSymmetricFractionalPolymorphismForᵖ :
-          (ω : FractionalOperation D m) (Γ : ValuedCsp D C) → Ω
-      IsSymmetricFractionalPolymorphismForᵖ ω Γ =
-          code_of (IsFractionalPolymorphismFor ω Γ × IsSymmetric ω)
-
-      -- Fractional operation is a symmetric fractional polymorphism for given VCSP template.
-      abbrev pub IsSymmetricFractionalPolymorphismFor :
-          (ω : FractionalOperation D m) (Γ : ValuedCsp D C) → Type 0
-      IsSymmetricFractionalPolymorphismFor ω Γ = El (IsSymmetricFractionalPolymorphismForᵖ ω Γ)
-
-      pub mod IsSymmetricFractionalPolymorphismFor where
-        pub fold :
-            {ω : FractionalOperation D m} {Γ : ValuedCsp D C}
-            (h : IsFractionalPolymorphismFor ω Γ × IsSymmetric ω)
-            → IsSymmetricFractionalPolymorphismFor ω Γ
-        unfolding IsSymmetricFractionalPolymorphismForᵖ
-        fold h = enc h
-
-        pub «unfold» :
-            {ω : FractionalOperation D m} {Γ : ValuedCsp D C}
-            (h : IsSymmetricFractionalPolymorphismFor ω Γ)
-            → IsFractionalPolymorphismFor ω Γ × IsSymmetric ω
-        unfolding IsSymmetricFractionalPolymorphismForᵖ
-        «unfold» h = out_and h
-
-    pub mod IsSymmetric where
-      pub «unfold» : {m : ℕ} {ω : FractionalOperation D m} (h : IsSymmetric ω) (x y : Fin m → D)
-          → List.of_fn x ~ List.of_fn y
-          → (g : (Fin m → D) → D) → g ∈ ω
-          → g x ≡ g y
-      unfolding IsSymmetricᵖ
-      «unfold» h = dec h
-
-pub mod Function where
-  pub mod HasMaxCutPropertyAt where
-    mod _ {ℓ κ} {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃oC : PartialOrder C⦄
-        {f : (Fin 2 → D) → C} {a b : D} where
-      pub «unfold» : (h : HasMaxCutPropertyAt f a b)
-          → f !⟨ a ， b ⟩ ≡ f !⟨ b ， a ⟩
-            × ((x y : D)
-                → f !⟨ a ， b ⟩ ≤ f !⟨ x ， y ⟩
-                  × (f !⟨ a ， b ⟩ ≡ f !⟨ x ， y ⟩ → a ≡ x × b ≡ y ∨₁ a ≡ y × b ≡ x))
-      unfolding HasMaxCutPropertyAtᵖ
-      «unfold» h = dec h
-
-      pub rows_lt_aux :
-          (mcf : HasMaxCutPropertyAt f a b) (hab : a ≢ b) {ω : FractionalOperation D 2}
-          (symmega : FractionalOperation.IsSymmetric ω) {r : Fin 2 → D}
-          (rin : r ∈ FractionalOperation.tt ω !⟨ !⟨ a ， b ⟩ ， !⟨ b ， a ⟩ ⟩)
-          → f !⟨ a ， b ⟩ < f r
-      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go FractionalOperation.tt
-          Matrix.vec_cons
-      rows_lt_aux mcf hab symmega {r} rin = obtain (Multiset.mem-map.0 rin) λ o (io, e).
-          let m = «unfold» mcf in
-          let M : Fin 2 → Fin 2 → D = (a ::ᵥ b ::ᵥ []ᵥ) ::ᵥ (b ::ᵥ a ::ᵥ []ᵥ) ::ᵥ []ᵥ in
-          let k = o (a ::ᵥ b ::ᵥ []ᵥ) in
-          let s =
-            FractionalOperation.IsSymmetric.unfold symmega (a ::ᵥ b ::ᵥ []ᵥ) (b ::ᵥ a ::ᵥ []ᵥ)
-              (simp (List.of_fn-succ {n = 1}, List.of_fn-succ {n = 0}, List.of_fn-zero,
-                  Matrix.cons-val-succ, Matrix.cons-val-Fin-one)
-                (List.Perm.swap b a []))
-              o io in
-          let p0 : o (λ j. M j (#' 0)) ≡ k = ap o (η2 λ j. M j (#' 0)) in
-          let p1 : o (λ j. M j (Fin.succ (#' 0))) ≡ k =
-            ap o (η2 λ j. M j (Fin.succ (#' 0))) ∙ sym s in
-          let hr : k ::ᵥ k ::ᵥ []ᵥ ≡ r =
-            sym (ap₂ (λ (p q : D). p ::ᵥ q ::ᵥ []ᵥ) p0 p1) ∙ sym (η2 λ i. o λ j. M j i) ∙ e in
-          subst (λ z. f (a ::ᵥ b ::ᵥ []ᵥ) < f z) hr
-            (lt_of_le_of_ne (m.1 k k).0 λ equ.
-              or_elim ((m.1 k k).1 equ) (λ (h1, h2). hab (h1 ∙ sym h2))
-                λ (h1, h2). hab (h1 ∙ sym h2))
-        where
-          η2 : (g : Fin 2 → D) → g ≡ g (#' 0) ::ᵥ g (Fin.succ (#' 0)) ::ᵥ []ᵥ
-          η2 g = List.of_fn_inj.0 (
-              simp (List.of_fn-succ {n = 1}, List.of_fn-succ {n = 0}, List.of_fn-zero,
-                  Matrix.cons-val-succ, Matrix.cons-val-Fin-one {α = D})
-                refl)
-
-  pub mod HasMaxCutProperty where
-    mod _ {ℓ κ} {D : Type ℓ} ⦃cD : Coded D⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-      pub «unfold» : ⦃oC : PartialOrder C⦄ {f : (Fin 2 → D) → C} (h : HasMaxCutProperty f)
-          → ∃₂ λ (a b : D). a ≢ b × HasMaxCutPropertyAt f a b
-      unfolding HasMaxCutPropertyᵖ
-      «unfold» h = dec h
-
-      pub forbids_commutative_fractional_polymorphism :
-          ⦃mC : AddCommMonoid C⦄ ⦃oC : PartialOrder C⦄ ⦃ocamC : IsOrderedCancelAddMonoid C⦄
-          {f : (Fin 2 → D) → C} (mcf : HasMaxCutProperty f) {ω : FractionalOperation D 2}
-          (valid : FractionalOperation.IsValid ω) (symmega : FractionalOperation.IsSymmetric ω)
-          → ¬ AdmitsFractional f ω
-      unfolding FractionalOperation.size FractionalOperation.tt
-      forbids_commutative_fractional_polymorphism ⦃mC⦄ {f} mcf {ω} valid symmega contr =
-          obtain₂ («unfold» mcf) λ a b (h, m).
-            let instance c1 =
-              is_left_cancel_add_of_add_left_reflect_le {α = C}
-                ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄ in
-            let instance c2 = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono C ⦃lcaN = c1⦄ in
-            let instance c3 = AddLeftStrictMono.to_add_right_strict_mono ⦃alsmα = c2⦄ in
-            let p = a ::ᵥ b ::ᵥ []ᵥ in
-            let q = b ::ᵥ a ::ᵥ []ᵥ in
-            let M : Fin 2 → Fin 2 → D = p ::ᵥ q ::ᵥ []ᵥ in
-            let e = f p in
-            let n = Multiset.card ω in
-            let T = FractionalOperation.tt ω M in
-            let A = Multiset.sum (Multiset.map (λ (_ : Fin 2 → D). e) T) in
-            let B = Multiset.sum (Multiset.map f T) in
-            let s : A < B =
-              Multiset.sum-lt-sum (λ r k. le_of_lt (HasMaxCutPropertyAt.rows_lt_aux m h symmega k))
-                (obtain (FractionalOperation.IsValid.contains valid) λ g u.
-                  let r : Fin 2 → D = λ i. g (swap M i) in
-                  let w : r ∈ T = Multiset.mem-map.1 (∣ (g, (u, refl)) ∣₁) in
-                  ∣ (r, (w, HasMaxCutPropertyAt.rows_lt_aux m h symmega w)) ∣₁) in
-            ne_of_lt
-              (lt_of_lt_of_le
-                (subst
-                  (λ z. z < (
-                    mC.add
-                      (Multiset.sum (
-                        Multiset.map f (
-                          FractionalOperation.tt ω
-                            ((a ::ᵥ b ::ᵥ []ᵥ) ::ᵥ (b ::ᵥ a ::ᵥ []ᵥ) ::ᵥ []ᵥ))))
-                      (Multiset.sum (
-                        Multiset.map f (
-                          FractionalOperation.tt ω
-                            ((a ::ᵥ b ::ᵥ []ᵥ) ::ᵥ (b ::ᵥ a ::ᵥ []ᵥ) ::ᵥ []ᵥ))))))
-                  (sym (
-                    ap (n •◌) (
-                      Fin.sum-univ-two' f p q
-                      ∙ ap (e +◌) (sym (HasMaxCutPropertyAt.unfold m).0)
-                      ∙ sym (two-nsmul _))
-                    ∙ nsmul_left_comm e 2 n
-                    ∙ two-nsmul _
-                    ∙ ap (λ z. z + z)
-                        (sym (
-                          ap Multiset.sum
-                            (Multiset.map-map (λ (_ : Fin 2 → D). e) _ ω ∙ Multiset.map-const' ω e)
-                          ∙ Multiset.sum-replicate _ e))))
-                  (add-lt-add ⦃arsmα = c3⦄ s s))
-                (subst
-                  (λ z. z ≤ (
-                    mC.nsmul (FractionalOperation.size {D = D} {m = 2} ω) (
-                      ∑◌ {ι = Fin 2} {M = C} ⦃cM = cC⦄ ⦃mM = mC⦄
-                        λ i. f (◌::ᵥ◌ (a ::ᵥ b ::ᵥ []ᵥ) ((b ::ᵥ a ::ᵥ []ᵥ) ::ᵥ []ᵥ) i))))
-                  (two-nsmul B) (AdmitsFractional.unfold contr M)))
-              refl
+pub mod Nat where
+  -- If `s` is an infinite set of natural numbers and `k > 0`, then `s` contains two elements
+  -- `m < n` that are equal mod `k`.
+  pub exists_lt-ModEq_of_Infinite : {s : Set ℕ} (hs : Set.Infinite s) {k : ℕ} (hk : 0 < k)
+      → ∃ λ (m : ℕ). m ∈ s × ∃ λ (n : ℕ). n ∈ s × (m < n × m ≡mod⟨ k ⟩ n)
+  unfolding ModEqᵖ Set ◌∈ᵖ◌
+  exists_lt-ModEq_of_Infinite hs {k} hk =
+      ∥∥₁_map
+        (Set.Infinite.exists_lt-map-eq_of_MapsTo hs (MapsTo.fold λ n _. mod-lt n hk)
+          (Set.Finite.lt_nat k))
+        λ (m, (hm, h)). (m, (hm, ∥∥₁_map h λ (n, (hn, (lt, e))). (n, (hn, (lt, enc e)))))

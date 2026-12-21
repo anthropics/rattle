@@ -2,46 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Huffman {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+mod Symbols {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.format.crate.given {𝓁} as given
-from Rattle.format.specs.Huffman use count, next_code, symbol, symbol_from, used, word
-from native.List use drop, get_or, length
-from std.List use []
+from Rattle.format.crate.proofs.Parsing use Looping
+from Rattle.format.specs.Deflate use copy_back, next_symbol, symbols
+from native.List use length
 from std.Path use ◌≡◌
 
-abbrev pub huffman-count : given.huffman-count-given
-huffman-count = record {
-  loop-len = λ now.
-      (now.count + count now.len-iterator now.n ≡ count now.lengths.now now.n)
-      × (now.count + length now.len-iterator ≤ length now.lengths.now);
+abbrev pub deflate-symbols : given.deflate-symbols-given
+deflate-symbols = record {
+  loop-s = λ now.
+      Looping (next_symbol now.literals.now now.distances.now) now.out now.input.old
+        (symbols now.literals.now now.distances.now now.args.out now.args.input.old);
+  loop-s-measure = λ now. length now.input;
 }
 
-abbrev pub huffman-next_code : given.huffman-next_code-given
-huffman-next_code = record {
-  loop-shorter =
-      λ now. (now.code ≡ next_code now.lengths.now now.shorter) × (now.shorter ≤ now.len);
-}
-
-abbrev pub huffman-impl-Code-new : given.huffman-impl-Code-new-given
-huffman-impl-Code-new = record {
-  loop-v = λ now.
-      (length now.words ≡ now.v)
-      × (now.v ≤ length now.lengths.now)
-      × ((u : ℕ) → u < now.v → get_or now.words u [] ≡ word now.lengths.now u);
-}
-
-abbrev pub huffman-impl-Code-symbol : given.huffman-impl-Code-symbol-given
-huffman-impl-Code-symbol = record {
-  loop-v = λ now.
-      let ls = now.args.self.now in
-      symbol_from ls now.v (drop now.v ls) now.input.old ≡ symbol ls now.args.input.old;
-}
-
-abbrev pub huffman-used : given.huffman-used-given
-huffman-used = record {
-  loop-len = λ now.
-      (now.used + used now.len-iterator ≡ used now.lengths.now)
-      × (now.used + 32768 * length now.len-iterator ≤ 32768 * 320)
-      × ((v : ℕ) → get_or now.len-iterator v 0 ≤ 15);
+abbrev pub deflate-copy_back : given.deflate-copy_back-given
+deflate-copy_back = record {
+  loop-out = λ now.
+      (now.distance ≤ length now.out.old)
+      × (copy_back (now.len - now.for-counter) now.distance now.out.old
+          ≡ copy_back now.len now.distance now.args.out.old);
 }

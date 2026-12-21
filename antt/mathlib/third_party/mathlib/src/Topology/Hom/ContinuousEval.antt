@@ -3,158 +3,154 @@
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bundled maps with evaluation continuous in both variables
+-- # Bundled morphisms with continuous evaluation at a point
 --
--- In this file we define a class `ContinuousEval F X Y` saying that `F` is a bundled morphism class
--- (in the sense of `FunLike`) with a topology such that the map F × X → Y, (f, x) ↦ f x is a
--- continuous function.
+-- In this file we define a class
+-- saying that `F` is a type of bundled morphisms (in the sense of `DFunLike`)
+-- with a topology on `F` such that evaluation at a point is continuous in `f : F`.
+--
+-- ## Implementation Notes
+--
+-- We define the class for non-dependent bundled functions only.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, by_prf, dec, enc, fun_ext, fun_ext⁻, in_all, mere, Π_encodes, Σ_coded, Ω, ◌≡◌,
-    ⟪◌⟫
-from mathlib.Prelude.Basic use FunLike, Set, ⟦◌⟧⟨◌⟩, （◌，◌）
+    Coded, Enc, by_prf, dec, enc, fun_ext, fun_ext⁻, in_all, subst, Π_coded, Π_encodes, Ω, ◌≡◌, ⟪◌⟫
+from mathlib.Prelude.Basic use FunLike, Set, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Topology use
-    Continuous, Continuous-encodes, ContinuousAt, ContinuousAtᵖ, ContinuousMapClass, ContinuousOn,
-    ContinuousWithinAt, ContinuousWithinAtᵖ, Filter, Prod-topological_space, Tendsto,
-    TopologicalSpace, continuous-snd, 𝓝◌
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
-from mathlib.Topology.Hom.ContinuousEvalConst use ContinuousEvalConst
-use mathlib.Topology.Hom.ContinuousEvalConst.ContinuousEvalConst
+    Continuous, Continuous-encodes, ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousWithinAt,
+    ContinuousWithinAtᵖ, Filter, Pi-topological_space, Tendsto, Tendstoᵖ, TopologicalSpace, 𝓝◌
 pub mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst', prod_mk
-  pub from mathlib.Topology.Continuous.Continuous use comp, const, id, tendsto
+  pub from mathlib.Topology.Constructions.Continuous use pi
+  pub from mathlib.Topology.Continuous.Continuous use comp, id, tendsto
 pub mod ContinuousOn where
   pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
 pub mod Tendsto where
   pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Constructions.SumProd.Tendsto use prod_mk-nhds
-mod Root where
-  pub from mathlib.Prelude.Base use mere
 
--- A class saying that `F` is a bundled morphism class (in the sense of `FunLike`) with a topology
--- such that the map (f, x) ↦ f x on F × X is a continuous function.
-pub record ContinuousEval {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (X : Type κ) ⦃cX : Coded X⦄
-    (Y : Type μ) ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ : Type μ where
-  -- Evaluation of a bundled morphism at a point is continuous in both variables.
-  pub continuous_eval' : Continuous λ (fx : F × X). ⟦ fx.0 ⟧⟨ flF ⟩ fx.1
+-- A class saying that `F` is a type of bundled morphisms (in the sense of `DFunLike`)
+-- with a topology on `F` such that evaluation at a point is continuous in `f : F`.
+pub record ContinuousEvalConst {ℓ κ μ} (F : Type ℓ) (α : Type κ) (X : Type μ) ⦃flF : FunLike F α X⦄
+    ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄ : Type (κ ⊔ μ) where
+  pub continuous_eval_const' : (x : α) → Continuous λ (f : F). ⟦ f ⟧⟨ flF ⟩ x
 
-abbrev pub ContinuousEvalᵖ {ℓ κ μ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (X : Type κ) ⦃cX : Coded X⦄ (Y : Type μ) ⦃flF : FunLike F X Y⦄
-    ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+abbrev pub ContinuousEvalConstᵖ {ℓ κ μ} :
+    (F : Type ℓ) (α : Type κ) (X : Type μ) ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
+    ⦃tX : TopologicalSpace X⦄
     → Ω
-ContinuousEvalᵖ F X Y = ⟪ ContinuousEval F X Y ⟫
+ContinuousEvalConstᵖ F α X = ⟪ ContinuousEvalConst F α X ⟫
 
-pub mod ContinuousEval where
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ}
-      ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    instance abbrev pub encodes : Enc (ContinuousEval F X Y)
+pub mod ContinuousEvalConst where
+  mod _ {ℓ κ μ} {F : Type ℓ} {α : Type κ} {X : Type μ} ⦃flF : FunLike F α X⦄
+      ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄ where
+    instance abbrev pub encodes : Enc (ContinuousEvalConst F α X)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (ContinuousEval F X Y)
-    mere = Root.mere λ x _ _. x
+    pub mk : (continuous_eval_const : (x : α) → Continuous λ (f : F). ⟦ f ⟧⟨ flF ⟩ x)
+        → ContinuousEvalConst F α X
+    mk continuous_eval_const = record { continuous_eval_const' = continuous_eval_const }
 
-    pub mk :
-        (continuous_eval : Continuous λ (fx : F × X). ⟦ fx.0 ⟧⟨ flF ⟩ fx.1) → ContinuousEval F X Y
-    mk continuous_eval = record { continuous_eval' = continuous_eval }
+pub from ContinuousEvalConst use encodes as ContinuousEvalConst-encodes
 
-pub from ContinuousEval use encodes as ContinuousEval-encodes, mere as ContinuousEval-mere
+pub continuous-eval-const {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
+    ⦃a : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
+    ⦃i : ContinuousEvalConst F α X⦄ (x : α)
+    → Continuous λ (f : F). ⟦ f ⟧⟨ a ⟩ x
+continuous-eval-const ⦃i⦄ = i.continuous_eval_const'
 
-pub continuous-eval {ℓ κ μ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
-    ⦃a : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ ⦃i : ContinuousEval F X Y⦄
-    → Continuous λ (fx : F × X). ⟦ fx.0 ⟧⟨ a ⟩ fx.1
-continuous-eval ⦃i⦄ = i.continuous_eval'
+pub mod ContinuousEvalConst where
+  -- If a type `F'` of bundled morphisms admits a continuous projection
+  -- to a type satisfying `ContinuousEvalConst`,
+  -- then `F'` satisfies this predicate too.
+  --
+  -- The word "forget" in the name is motivated by the term "forgetful functor".
+  pub of_Continuous-forget {ℓ κ μ ν} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
+      ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃cecF : ContinuousEvalConst F α X⦄ {F' : Type ν} ⦃cF' : Coded F'⦄ ⦃flF' : FunLike F' α X⦄
+      ⦃tF' : TopologicalSpace F'⦄ {f : F' → F} (hc : Continuous f)
+      (hf : (g : F') → ⟦ f g ⟧⟨ flF ⟩ ≡ ⟦ g ⟧⟨ flF' ⟩)
+      → ContinuousEvalConst F' α X
+  of_Continuous-forget ⦃flF⦄ ⦃flF'⦄ {f} hc hf = mk (dec (
+        in_all λ x.
+          let c = Continuous.comp (continuous-eval-const x) hc in
+          let e : (λ g. ⟦ f g ⟧⟨ flF ⟩ x) ≡ (λ g. ⟦ g ⟧⟨ flF' ⟩ x) =
+            fun_ext λ g. fun_ext⁻ (hf g) x in
+          let d = subst Continuous e c in enc d))
 
 pub mod Continuous where
-  pub eval {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
-      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃ceF : ContinuousEval F X Y⦄
-      ⦃tZ : TopologicalSpace Z⦄ {f : Z → F} {g : Z → X} (hf : Continuous f) (hg : Continuous g)
-      → Continuous λ (z : Z). ⟦ f z ⟧⟨ flF ⟩ (g z)
-  eval hf hg = comp continuous-eval (prod_mk hf hg)
+  pub eval-const {ℓ κ μ ν} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
+      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
+      {f : Z → F} (hf : Continuous f) (x : α)
+      → Continuous λ (x' : Z). ⟦ f x' ⟧⟨ flF ⟩ x
+  eval-const hf x = comp (continuous-eval-const x) hf
 
-pub mod ContinuousEval where
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
-      ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃ceF : ContinuousEval F X Y⦄ where
-    -- If a type `F'` of bundled morphisms admits a continuous projection
-    -- to a type satisfying `ContinuousEval`,
-    -- then `F'` satisfies this predicate too.
-    --
-    -- The word "forget" in the name is motivated by the term "forgetful functor".
-    pub of_Continuous-forget {ν} :
-        {F' : Type ν} ⦃cF' : Coded F'⦄ ⦃flF' : FunLike F' X Y⦄ ⦃tF' : TopologicalSpace F'⦄
-        {f : F' → F} (hc : Continuous f) (hf : (g : F') → ⟦ f g ⟧⟨ flF ⟩ ≡ ⟦ g ⟧⟨ flF' ⟩)
-        → ContinuousEval F' X Y
-    of_Continuous-forget {F'} hc hf = mk (
-        rw (← fun_ext λ (p : F' × X). fun_ext⁻ (hf p.0) p.1)
-          (Continuous.eval (Continuous.fst' hc) continuous-snd))
+pub continuous-coe_fun {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
+    ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
+    ⦃cecF : ContinuousEvalConst F α X⦄
+    → Continuous (DFunLike.coe ⦃i = flF⦄)
+continuous-coe_fun = Continuous.pi continuous-eval-const
 
-    instance pub to_continuous_map_class : ContinuousMapClass F X Y
-    to_continuous_map_class =
-        ContinuousMapClass.mk λ f. Continuous.eval Continuous.const Continuous.id
-
-    instance pub to_continuous_eval_const : ContinuousEvalConst F X Y
-    to_continuous_eval_const = ContinuousEvalConst.mk (dec (
-          in_all λ x.
-            let h : Continuous (λ (f : F). DFunLike.coe f x) =
-              Continuous.eval {Y = Y} Continuous.id Continuous.const in
-            enc h))
-
-pub from ContinuousEval use
-    to_continuous_map_class as ContinuousEval-to_continuous_map_class,
-    to_continuous_eval_const as ContinuousEval-to_continuous_eval_const
+pub mod Continuous where
+  pub coe_fun {ℓ κ μ ν} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ} ⦃cX : Coded X⦄
+      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
+      {f : Z → F} (hf : Continuous f)
+      → Continuous λ (z : Z). ⟦ f z ⟧⟨ flF ⟩
+  coe_fun hf = pi (eval-const hf)
 
 pub mod Tendsto where
-  pub eval {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
-      ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃ceF : ContinuousEval F X Y⦄ {α : Type ν} ⦃cα : Coded α⦄
-      {l : Filter α} {f : α → F} {f₀ : F} {g : α → X} {x₀ : X} (hf : Tendsto f l (𝓝 f₀))
-      (hg : Tendsto g l (𝓝 x₀))
-      → Tendsto (λ a. ⟦ f a ⟧⟨ flF ⟩ (g a)) l (𝓝 (⟦ f₀ ⟧⟨ flF ⟩ x₀))
-  eval {f₀} {x₀} hf hg = comp (Continuous.tendsto continuous-eval （ f₀ ， x₀ ）) (prod_mk-nhds hf hg)
+  mod _ {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ}
+      ⦃cX : Coded X⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃cecF : ContinuousEvalConst F α X⦄ {ι : Type ν} ⦃cι : Coded ι⦄ {l : Filter ι} {f : ι → F}
+      {g : F} (hf : Tendsto f l (𝓝 g)) where
+    pub eval-const : (a : α) → Tendsto (λ x. ⟦ f x ⟧⟨ flF ⟩ a) l (𝓝 (⟦ g ⟧⟨ flF ⟩ a))
+    eval-const a = comp (Continuous.tendsto (Continuous.eval-const Continuous.id a) g) hf
 
-pub mod ContinuousAt where
-  pub eval {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
-      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃ceF : ContinuousEval F X Y⦄
-      ⦃tZ : TopologicalSpace Z⦄ {f : Z → F} {g : Z → X} {z : Z} (hf : ContinuousAt f z)
-      (hg : ContinuousAt g z)
-      → ContinuousAt (λ z. ⟦ f z ⟧⟨ flF ⟩ (g z)) z
-  unfolding ContinuousAtᵖ
-  eval hf hg = Tendsto.eval hf hg
+    pub coe_fun : Tendsto (λ i. ⟦ f i ⟧⟨ flF ⟩) l (𝓝 ⟦ g ⟧⟨ flF ⟩)
+    coe_fun = comp (Continuous.tendsto (Continuous.coe_fun Continuous.id) g) hf
 
-pub mod ContinuousWithinAt where
-  pub eval {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
-      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃ceF : ContinuousEval F X Y⦄
-      ⦃tZ : TopologicalSpace Z⦄ {f : Z → F} {g : Z → X} {s : Set Z} {z : Z}
-      (hf : ContinuousWithinAt f s z) (hg : ContinuousWithinAt g s z)
-      → ContinuousWithinAt (λ z. ⟦ f z ⟧⟨ flF ⟩ (g z)) s z
+pub mod ContinuousAt {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ}
+    ⦃cX : Coded X⦄ {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
+    ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
+    {f : Z → F} {z : Z} (hf : ContinuousAt f z) where
+  pub eval-const : (x : α) → ContinuousAt (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) z
+  unfolding ContinuousAtᵖ Tendstoᵖ
+  eval-const x = Tendsto.eval-const hf x
+
+  pub coe_fun : ContinuousAt (λ z. ⟦ f z ⟧⟨ flF ⟩) z
+  unfolding ContinuousAtᵖ Tendstoᵖ
+  coe_fun = Tendsto.coe_fun hf
+
+pub mod ContinuousWithinAt {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄
+    {X : Type μ} ⦃cX : Coded X⦄ {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄
+    ⦃tF : TopologicalSpace F⦄ ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄
+    ⦃tZ : TopologicalSpace Z⦄ {f : Z → F} {s : Set Z} {z : Z} (hf : ContinuousWithinAt f s z) where
+  pub eval-const : (x : α) → ContinuousWithinAt (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) s z
   unfolding ContinuousWithinAtᵖ
-  eval hf hg = let a = hf in let b = hg in Tendsto.eval a b
+  eval-const x = grind Tendsto.eval-const
+
+  pub coe_fun : ContinuousWithinAt (λ z. ⟦ f z ⟧⟨ flF ⟩) s z
+  unfolding ContinuousWithinAtᵖ Tendstoᵖ
+  coe_fun = Tendsto.coe_fun hf
 
 pub mod ContinuousOn where
-  pub eval {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
-      {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F X Y⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃ceF : ContinuousEval F X Y⦄
-      ⦃tZ : TopologicalSpace Z⦄ {f : Z → F} {g : Z → X} {s : Set Z} (hf : ContinuousOn f s)
-      (hg : ContinuousOn g s)
-      → ContinuousOn (λ z. ⟦ f z ⟧⟨ flF ⟩ (g z)) s
-  eval hf hg =
-      fold
-        λ z hz. ContinuousWithinAt.eval (ContinuousOn.unfold hf z hz) (ContinuousOn.unfold hg z hz)
+  mod _ {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {X : Type μ}
+      ⦃cX : Coded X⦄ {Z : Type ν} ⦃cZ : Coded Z⦄ ⦃flF : FunLike F α X⦄ ⦃tF : TopologicalSpace F⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃cecF : ContinuousEvalConst F α X⦄ ⦃tZ : TopologicalSpace Z⦄
+      {f : Z → F} {s : Set Z} (hf : ContinuousOn f s) (x : α) where
+    pub eval-const : ContinuousOn (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) s
+    eval-const = fold λ z hz. ContinuousWithinAt.eval-const (ContinuousOn.unfold hf z hz) x
+
+    pub coe_fun : ContinuousOn (λ x'. ⟦ f x' ⟧⟨ flF ⟩ x) s
+    coe_fun = fold λ z hz. ContinuousWithinAt.eval-const (ContinuousOn.unfold hf z hz) x
 
 -- ── rulesets
-pub ruleset fun_prop = (Continuous.eval)
+pub ruleset fun_prop = (Continuous.eval-const)
 
-pub ruleset continuity = (Continuous.eval)
+pub ruleset continuity = (Continuous.eval-const)

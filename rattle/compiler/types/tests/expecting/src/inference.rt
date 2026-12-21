@@ -1,124 +1,89 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::tables::{expect_all, expect_type};
-use limits::EffortConfig;
-use types::{Access, Goal, Head, Inference, Item, Lifetime, Table, Ty, UnknownKind};
+use base::ItemId;
+use types::{
+    ClosedItems, DataRef, Definition, FullName, Generics, Item, ItemKind, ItemRef, Items, KindRef,
+    LangItem, Signature, Table, Trait, Visibility,
+};
 
-pub trait ExpectInInference {
-    fn make(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Ty;
-
-    fn reference(&mut self, access: Access, pointee: Ty) -> Ty;
-
-    fn instantiate(&mut self, from: &Table, ty: Ty, arguments: &[Ty], goals: &mut Vec<Goal>) -> Ty;
-
-    fn require_bounds(&mut self, item: &Item, arguments: &[Ty], goals: &mut Vec<Goal>);
-
-    fn head(&self, ty: Ty) -> Head;
-
-    fn child(&self, ty: Ty, index: usize) -> Ty;
-
-    fn lifetimes(&self, ty: Ty) -> &[Lifetime];
-
-    fn unknown_kind(&self, ty: Ty) -> Option<UnknownKind>;
-
-    fn is_too_large(&self, ty: Ty, limits: &EffortConfig) -> bool;
-
-    fn has_unknown(&self, ty: Ty) -> bool;
-
-    fn unify(&mut self, left: Ty, right: Ty) -> bool;
-
-    fn may_unify(&self, left: Ty, right: Ty) -> bool;
+pub fn new_item(
+    path: FullName,
+    visibility: Visibility,
+    lang: Option<LangItem>,
+    table: Table,
+    generics: Generics,
+    kind: ItemKind,
+) -> Item {
+    Item::try_new(path, visibility, lang, table, generics, kind).expect(
+        "each type is in its item's table",
+    )
 }
 
-impl ExpectInInference for Inference {
-    fn make(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Ty
+pub trait ExpectInItems {
+    fn get(&self, id: ItemId) -> &Item;
+
+    fn definition(&self, id: ItemId) -> &Definition;
+
+    fn trait_of(&self, id: ItemId) -> &Trait;
+
+    fn signature(&self, id: ItemId) -> &Signature;
+}
+
+impl ExpectInItems for Items {
+    fn get(&self, id: ItemId) -> &Item
         panics_only_if { ⊤ }
     {
-        expect_all(self.inner.table(), children);
-        self.inner.make(head, lifetimes, children)
+        self.find(id).expect("the item is there")
     }
 
-    fn reference(&mut self, access: Access, pointee: Ty) -> Ty
+    fn definition(&self, id: ItemId) -> &Definition
         panics_only_if { ⊤ }
     {
-        expect_type(self.inner.table(), pointee);
-        self.inner.reference(access, pointee)
+        match self.get(id).kind() {
+            ItemKind::Type(it) => it,
+            _ => panic!("the item isn't a type"),
+        }
     }
 
-    fn instantiate(&mut self, from: &Table, ty: Ty, arguments: &[Ty], goals: &mut Vec<Goal>) -> Ty
+    fn trait_of(&self, id: ItemId) -> &Trait
         panics_only_if { ⊤ }
     {
-        expect_type(from, ty);
-        expect_all(self.inner.table(), arguments);
-        self.inner.instantiate_within(from, ty, arguments, goals)
+        match self.get(id).kind() {
+            ItemKind::Trait(it) => it,
+            _ => panic!("the item isn't a trait"),
+        }
     }
 
-    fn require_bounds(&mut self, item: &Item, arguments: &[Ty], goals: &mut Vec<Goal>)
+    fn signature(&self, id: ItemId) -> &Signature
         panics_only_if { ⊤ }
     {
-        item.own_table();
-        expect_all(self.inner.table(), arguments);
-        assert!(item.generics().parameters().len() <= arguments.len());
-        assert!(item.has_its_parameters());
-        self.inner.require_bounds(item, arguments, goals)
+        match self.get(id).kind() {
+            ItemKind::Function(it) => it,
+            _ => panic!("the item isn't a function"),
+        }
+    }
+}
+
+pub trait ExpectInClosedItems<'a> {
+    fn expect(self, id: ItemId) -> ItemRef<'a>;
+
+    fn expect_data(self, id: ItemId) -> DataRef<'a>;
+}
+
+impl<'a> ExpectInClosedItems<'a> for ClosedItems<'a> {
+    fn expect(self, id: ItemId) -> ItemRef<'a>
+        panics_only_if { ⊤ }
+    {
+        self.find(id).expect("the item is there")
     }
 
-    fn head(&self, ty: Ty) -> Head
+    fn expect_data(self, id: ItemId) -> DataRef<'a>
         panics_only_if { ⊤ }
     {
-        expect_type(self.inner.table(), ty);
-        self.inner.head(ty)
-    }
-
-    fn child(&self, ty: Ty, index: usize) -> Ty
-        panics_only_if { ⊤ }
-    {
-        expect_type(self.inner.table(), ty);
-        self.inner.child(ty, index)
-    }
-
-    fn lifetimes(&self, ty: Ty) -> &[Lifetime]
-        panics_only_if { ⊤ }
-    {
-        expect_type(self.inner.table(), ty);
-        self.inner.lifetimes(ty)
-    }
-
-    fn unknown_kind(&self, ty: Ty) -> Option<UnknownKind>
-        panics_only_if { ⊤ }
-    {
-        expect_type(self.inner.table(), ty);
-        self.inner.unknown_kind(ty)
-    }
-
-    fn is_too_large(&self, ty: Ty, limits: &EffortConfig) -> bool
-        panics_only_if { ⊤ }
-    {
-        expect_type(self.inner.table(), ty);
-        self.inner.is_too_large(ty, limits)
-    }
-
-    fn has_unknown(&self, ty: Ty) -> bool
-        panics_only_if { ⊤ }
-    {
-        expect_type(self.inner.table(), ty);
-        self.inner.has_unknown(ty)
-    }
-
-    fn unify(&mut self, left: Ty, right: Ty) -> bool
-        panics_only_if { ⊤ }
-    {
-        expect_type(self.inner.table(), left);
-        expect_type(self.inner.table(), right);
-        self.inner.unify(left, right)
-    }
-
-    fn may_unify(&self, left: Ty, right: Ty) -> bool
-        panics_only_if { ⊤ }
-    {
-        expect_type(self.inner.table(), left);
-        expect_type(self.inner.table(), right);
-        self.inner.may_unify(left, right)
+        let KindRef::Type(it) = self.expect(id).kind() else {
+            panic!("the item isn't a type");
+        };
+        it
     }
 }

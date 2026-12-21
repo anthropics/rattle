@@ -1,14 +1,12 @@
--- expect: reject [BoundaryMismatch] x
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- On the firing discipline (docs/soundness-ledger.md, I6, (F)).
--- Where the type a `vproj` eliminates has computed, here under `i = 0`, the equivalence it carries
--- is free: typing asks only that it be an equivalence from `A` to `B`. So two `vproj`s on one
--- principal, with different equivalences, are both well typed there, and they are not equal. The
--- kernel's conversion does not read the equivalence of a stuck `vproj`, so it must never meet the
--- two stuck: under that face each has to fire first.
--- Here the first is made stuck, outside the hypothesis, bound by a `let`, and used under it.
--- Twin: accept/universe/AVprojMadeStuckFiresUnderItsFaceTwin.core.antt
+-- The principal of the vproj is a path in V r A A e applied at j, and the path's end at j = 0 is a vin with the
+-- parts a and b. The projection stands in the type of a hypothesis bound above the face. Under j = 0, with r still
+-- a variable, it is the second part, b (docs/kernel/theory.md, row P6: vproj(vin(u, v)) = v). The claim reads it as
+-- the first part, a, which has the same type here. Of b only this is known: under r = 0 it is e.0 a.
 
-x : (A B : Type 0) (e1 e2 : Equiv {0} A B) (i : 𝕀) (t : V i A B e1) → [i = 0] → Path B (vproj i A B e1 t) (vproj i A B e2 t)
-x = λ A B e1 e2 (i : 𝕀) t. let v : B = vproj i A B e1 t in λ [i = 0]. ⟨_⟩ v
+claim : (A : Type 0) (e : Equiv {0} A A) (P : A → Type 0) (r j : 𝕀) (a : A) (b : Sub A [r = 0 ↦ e.0 a])
+  (w : V r A A e) (p : Path (V r A A e) (vin r A A e a (out_s b)) w)
+  → P (vproj r A A e (p @ j)) → [j = 0] → P a
+claim = λ A e P (r j : 𝕀) a b w p y. λ [j = 0]. y

@@ -1,461 +1,582 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- On the machine, `main`'s thread follows a path of its tree. So what a clause says of every path
--- holds of every run.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
-from Prim.Native.String use String
-from RattleDenotation.Operations use
-    Builtin, Call, Invocation, Op, abort, await_reply, on_memory, on_world, system_call
-from RattleDenotation.Platform use Event, OpenCall
-from RattleDenotation.Program use Program, enter
-from RattleIntegers.Integer use ℤ
-from RattleLanguage.MemoryOp use MemoryOp, free_thread_local
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Value use BlockId, Value
-from RattleMachine.Fairness use mover
-from RattleMachine.Machine use
-    MayEnd, Outcome, State, Step, StepBy, Steps, calls_platform, cleans_up, ending, exhausts,
-    first_step, halted, halts, has_returned, misuses_platform, moves, no_steps, performs, returned,
-    running, schedules, spawn_fails, spawns, start, stopped, violates
-from RattleMachine.Proofs.Fairness use EndlessRun, as_run
-from RattleMachine.Thread use
-    Caller, Computation, Thread, ThreadStep, at_node, calls, chooses, new_thread, reserves, returns
-from RattleMachine.World use World
-from RattleMemory.Memory use Block, BlockKind, Memory, pointer_into, thread_local
-from RattleMemory.Result use Result, done, impossible, undefined
-from RattleMemory.ThreadLocals use cleanup
-from RattleSep.Conclusion use KeepsGoing, Moves
-from RattleSep.Proofs.Predicates use IfAny, Yields, bind_yields, followed_by, node_yields
-from RattleSep.Proofs.Solution use interp_calls-bind, interp_calls-node, root-interp_calls
-from RattleSep.Triple.Predicates use HasPathTo, MayReturn, here, solution, through
-from RattleSpecs.Termination use
-    HasChild, HasPathToDo, IsFree, IsTerminating, MayPerform, PathsEnd, Root, every_child, further,
-    interp_calls, interp_root, now
-from RattleTrees.Proofs.Tree use bind-pure, root-bind, root-node, trigger-bind
-from RattleTrees.Tree use
-    Node, Tree, fault, map_children, node, op, pure, ret, root, trigger, ◌>>=◌, ◌⊕◌
-from native.Bool use eqb
-from native.List use get_elem?, length, set
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+-- Tables and registries, all kept in one product of cells, beside a slot for each name of an
+-- author's algebra.
+mod Model {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use
+    Assertion, Objective, Resources, emp, exists₀, exists₁, semigroup, truth₁, upd, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Ghost {𝓁} use Registry, Table, named, only_name, supply, variable
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use
+    Changes, Piece, Pieces, Share, Splits, becomes, half, in_halves, stays, to_first, to_second,
+    whole
+from RattleLanguage.Value use fits
+from RattleSep.Assertion {𝓁} use everywhere, everywhere_objective, merely
+from RattleSep.Ghost {𝓁} use halve, next_name
+from RattleSep.Proofs.Elements {𝓁} use
+    HasSlots, Slot, add_slots, algebras_in, algebras_start, slot_laws, slots_from
+from RattleSep.Proofs.Possible use Possible, still, updated
+from RattleSep.Proofs.Units {𝓁} use
+    Cell, add_cells, cell_laws, halvings, merely_equal, units, units_bounded, units_halves,
+    units_positive
+from RattleSep.Proofs.Wanted {𝓁} use
+    Available, Provided, Wanted, a_registry, a_table, all_fresh, both_of
+from RattleSep.Script {𝓁} use without_world
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, assoc', comm, first, for_each₁, forget, give₁, itself, mono, under, update_beside, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, exists_objective, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    basic, begin, by, entailed, exact, finish, from, update, ◌>>=◌, ◌>>◌
+from collections.Part use Part, ◌∈◌
+from native.Bool use eqb, leb
+from native.Decide use dec_lt
+use seplogic.Bi.Connectives
+from seplogic.Bi.Sat use Sat
+use seplogic.Ra.Constructions.Prod
+use seplogic.Ra.IProd
+from seplogic.Ra.Pcs use OpDef, OpDef-of_le-le, le_refl
+from seplogic.Ra.Ura use one-le
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use [], ◌∷◌
+from std.Logic use Lift, inl, inr, ∥∥₁_map, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, fun_ext, refl, subst, ◌≡◌
+from std.SetTrunc use ∣◌∣₂, ∥◌∥₂
 
-abbrev resume : List Caller → Value → Computation
-resume [] value = pure value
-resume (caller ∷ rest) value = caller value >>= resume rest
+-- What any cell may hold.
+record Contents : Type (𝓁 + 2) where
+  Any : Type (𝓁 + 1)
+  nothing : Any
 
-abbrev requests_left : Node (Op ⊕ Call) Value Computation → ℕ
-requests_left (op (inl (system_call _ _)) _) = 1
-requests_left _ = 0
+record Key : Type 0 where
+  table : ℕ
+  i : ℕ
+  j : ℕ
+  k : ℕ
 
-one_at_most : (n : Node (Op ⊕ Call) Value Computation) → requests_left n < 2
-one_at_most (op (inl (system_call _ _)) _) = omega
-one_at_most _ = omega
+mod _ ⦃U : Contents⦄ where
+  -- A cell and a scale.
+  abbrev Index : Type (𝓁 + 1)
+  Index = Lift {0, 𝓁 + 1} (Key × ℕ)
 
--- This falls at a return and at a system call's request, which leave the thread where it is in its tree.
-abbrev depth : Thread → ℕ
-depth (at_node n callers) = length callers + length callers + requests_left n
+  abbrev Cells : Type (𝓁 + 1)
+  Cells = Index → Cell U.Any
 
-record Covers (whole part : Root Value) : Type 0 where
-  children : (child : Root Value) → HasChild part child → HasChild whole child
-  paths : (v : Value) → HasPathTo v part → HasPathTo v whole
-  does : (o : Builtin) → HasPathToDo o part → IsFree o ⊎ HasPathToDo o whole
+  abbrev add_at : (x : Index) → Cell U.Any → Cell U.Any → Part {𝓁 + 1, 𝓁 + 1} (Cell U.Any)
+  add_at x = add_cells U.Any x.lower.1
 
-covers_same : {whole part : Root Value} → whole ≡ part → Covers whole part
-covers_same {whole} e =
-    subst (Covers whole) e
-      (record { children = λ _ has. has; paths = λ _ path. path; does = λ _ path. inr path })
+  abbrev SlotIndex : Type (𝓁 + 1)
+  SlotIndex = Lift {0, 𝓁 + 1} ℕ
 
-covers_its_reply :
-    (name : String) (operands : List Value) (call : OpenCall) (next : ℤ → Tree Op Value)
-    → Covers (op (system_call name operands) next) (op (on_world (await_reply call)) next)
-covers_its_reply name operands call next = record {
-  children = λ _ has. has;
-  paths = λ _. elim [ through _ child has later ↦ through _ child has later ];
-  does = does;
-}
+  abbrev Both : Type (𝓁 + 1)
+  Both = Cells × (SlotIndex → Slot)
+
+  abbrev add_all_cells : Cells → Cells → Part {𝓁 + 1, 𝓁 + 1} Cells
+  add_all_cells = IProd.op {A = λ _. Cell U.Any} add_at
+
+  abbrev add_all_slots : (r s : SlotIndex → Slot) → Part {𝓁 + 1, 𝓁 + 1} (SlotIndex → Slot)
+  add_all_slots = IProd.op {A = λ _. Slot} λ _. add_slots
+
+  instance resources : Resources
+  resources = record {
+    Carrier = Both;
+    algebra = record {
+      op = Prod.op add_all_cells add_all_slots;
+      one = (IProd.one {A = λ _. Cell U.Any} λ _. none, IProd.one {A = λ _. Slot} λ _. none);
+      is_ura =
+          Prod.inst_ura add_all_cells add_all_slots _ _
+            (IProd.inst_ura {A = λ _. Cell U.Any} add_at (λ _. none) λ x. cell_laws U.Any x.lower.1)
+            (IProd.inst_ura {A = λ _. Slot} (λ _. add_slots) (λ _. none) λ _. slot_laws);
+    };
+  }
+
+mod _ ⦃U : Contents⦄ where
+  -- ---- Owning cells and slots
+
+  own_both : Both → Assertion
+  unfolding resources
+  own_both r = everywhere (Connectives.own semigroup r)
+
+  mod _ (t r s : Both) (cells : (x : Index) → t.0 x ∈ add_at x (r.0 x) (s.0 x))
+      (names : (x : SlotIndex) → t.1 x ∈ add_slots (r.1 x) (s.1 x)) where
+    both_sum : t ∈ Prod.op add_all_cells add_all_slots r s
+    both_sum =
+        (Prod.mem-op_iff add_all_cells add_all_slots {p = r} {q = s} {r = t}).1
+          ((IProd.mem-op_iff {A = λ _. Cell U.Any} add_at {f = r.0} {g = s.0} {h = t.0}).1 cells,
+            (IProd.mem-op_iff {A = λ _. Slot} (λ _. add_slots) {f = r.1} {g = s.1} {h = t.1}).1
+              names)
+
+    both_split : own_both t ⊢ own_both r ∗ own_both s
+    unfolding resources own_both everywhere ◌∗◌
+    both_split = record { at_view = λ _. Connectives.own-op_elim semigroup both_sum }
+
+    both_join : own_both r ∗ own_both s ⊢ own_both t
+    unfolding resources own_both everywhere ◌∗◌
+    both_join = record { at_view = λ _. Connectives.own-op_intro semigroup both_sum }
+
+  abbrev BothFit : Both → Both → Type (𝓁 + 1)
+  BothFit r s =
+      ((x : Index) → OpDef (add_at x) (r.0 x) (s.0 x))
+      × ((x : SlotIndex) → OpDef add_slots (r.1 x) (s.1 x))
+
+  both_fit : (r s : Both) → own_both r ∗ own_both s ⊢ truth₁ (BothFit r s)
+  unfolding resources own_both everywhere ◌∗◌ exists₁ emp
+  both_fit r s = record {
+    at_view = λ _. record {
+      apply = λ a h. ∥∥₁_map h λ y.
+          (OpDef-of_le-le semigroup {a = r} {b = s} {r₁ = y.0} {r₂ = y.1} {r = a} y.3 y.4 y.2, tt);
+    };
+  }
+
+  both_change : (X : Type 0) (r : Both) (s : X → Both)
+      → ((others : Both) → BothFit r others → ∥ ((x : X) × BothFit (s x) others) ∥₁)
+      → own_both r ⊢ upd (exists λ x. own_both (s x))
+  unfolding resources own_both everywhere upd exists₀ exists₁
+  both_change X r s h = record {
+    at_view = λ _. record {
+      apply = λ a part others fit.
+          let mine =
+            OpDef-of_le-le semigroup {a = r} {b = others} {r₁ = a} {r₂ = others}
+              {r = (resources.algebra.op a others).1 fit} part (le_refl resources.algebra.op others)
+              (fit, refl) in
+          ∥∥₁_map (h others mine) λ t. (s t.0,
+            ∣ (record { lower = record { lower = t.0 } }, le_refl resources.algebra.op (s t.0)) ∣₁,
+            t.1);
+    };
+  }
+
+  both_possible : (r : Both) → Possible (own_both r)
+  unfolding resources own_both everywhere Sat
+  both_possible r = record { it = ∣ (r, le_refl resources.algebra.op r) ∣₁ }
+
+  abbrev just_slots : (ℕ → Slot) → Both
+  just_slots r = (λ _. none, λ x. r x.lower)
+
+  both_objective : (r : Both) → Objective (own_both r)
+  unfolding own_both
+  both_objective r = everywhere_objective _
+
+  abbrev the_slots : HasSlots
+  the_slots = record {
+    owns = λ r. own_both (just_slots r);
+    objective = λ r. both_objective _;
+    split = λ t r s sum.
+        both_split (just_slots t) (just_slots r) (just_slots s) (λ _. (tt, refl)) λ x. sum x.lower;
+    join = λ t r s sum.
+        both_join (just_slots t) (just_slots r) (just_slots s) (λ _. (tt, refl)) λ x. sum x.lower;
+    fits = λ r s.
+        both_fit (just_slots r) (just_slots s)
+        ⨾ for_each₁ λ fit. give₁ λ γ. fit.1 (record { lower = γ });
+    change = λ X r s h.
+        both_change X (just_slots r) (λ x. just_slots (s x))
+          λ others fit.
+            ∥∥₁_map (h (λ γ. others.1 (record { lower = γ })) λ γ. fit.1 (record { lower = γ }))
+              λ t. (t.0, (λ _. tt, λ x. t.1 x.lower));
+  }
+
+  -- ---- Owning units
+
+  abbrev own : Cells → Assertion
+  own r = own_both (r, λ _. none)
+
+  mod _ (t r s : Cells) (sum : (x : Index) → t x ∈ add_at x (r x) (s x)) where
+    own_split : own t ⊢ own r ∗ own s
+    own_split = both_split _ _ _ sum λ _. (tt, refl)
+
+    own_join : own r ∗ own s ⊢ own t
+    own_join = both_join _ _ _ sum λ _. (tt, refl)
+
+  own_fits : (fact : Type (𝓁 + 1)) (r s : Cells) (x : Index)
+      → (OpDef (add_at x) (r x) (s x) → ∥ fact ∥₁)
+      → own r ∗ own s ⊢ truth₁ fact
+  own_fits fact r s x f = both_fit _ _ ⨾ for_each₁ λ fit. merely (f (fit.0 x))
+
+  own_change : (r s : Cells)
+      → ((x : Index) (c : Cell U.Any) → OpDef (add_at x) (r x) c → OpDef (add_at x) (s x) c)
+      → own r ⊢ upd (own s)
+  own_change r s h =
+      both_change (Unit {0}) _ (λ _. (s, λ _. none))
+        (λ others fit. ∣ (tt, (λ x. h x (others.0 x) (fit.0 x), λ _. tt)) ∣₁)
+      ⨾ under (for_each λ _. itself)
+
+  own_nothing : emp ⊢ own λ _. none
+  unfolding resources own_both everywhere IProd.one
+  own_nothing = record { at_view = λ _. record { apply = λ a _. one-le resources.algebra a } }
+
+  -- ---- Owning shares. These are `Piece`, `Splits` and `Changes`, one universe up.
+
+  abbrev Held : Type (𝓁 + 1)
+  Held = Option (Share × U.Any)
+
+  data Sums : Held → Held → Held → Type (𝓁 + 1) where
+    all_first : {a : Held} → Sums a a none
+    all_second : {a : Held} → Sums a none a
+    two_halves : {q : Share} {x : U.Any} → Sums (some (q, x)) (some (half q, x)) (some (half q, x))
+
+  data Becomes : Held → Held → Type (𝓁 + 1) where
+    no_change : {a : Held} → Becomes a a
+    new_value : {x y : U.Any} → Becomes (some (whole, x)) (some (whole, y))
+
+  abbrev depth : Held → ℕ
+  depth none = 0
+  depth (some p) = halvings p.0
+
+  abbrev in_units : (scale : ℕ) → Held → Cell U.Any
+  in_units n none = none
+  in_units n (some p) = some (units p.0 n, ∣ p.1 ∣₂)
+
+  abbrev from_scale : (Key → ℕ) → (Key → Held) → Cells
+  from_scale least r x =
+      cond (leb (least x.lower.0) x.lower.1) (in_units x.lower.1 (r x.lower.0)) none
+
+  holds : (Key → Held) → Assertion
+  holds r = exists λ least. own (from_scale least r)
+
+  add_none : (n : ℕ) (c : Cell U.Any) → c ∈ add_cells U.Any n c none
+  add_none n none = (tt, refl)
+  add_none n (some _) = (tt, refl)
+
+  coarse_part : (n : ℕ) (c : Cell U.Any) (a b : Bool)
+      → (b ≡ true → a ≡ true)
+      → cond a c none ∈ add_cells U.Any n (cond b c none) (cond b none (cond a c none))
+  coarse_part n c a false h = (tt, refl)
+  coarse_part n c true true h = add_none n c
+  coarse_part n c false true h = let clash = h refl in absurd cc
+
+  finer : (r : Key → Held) (f g : Key → ℕ)
+      → ((key : Key) → f key ≤ g key)
+      → own (from_scale f r) ⊢ own (from_scale g r)
+  finer r f g later =
+      own_split _ (from_scale g r) (λ x. cond (leb (g x.lower.0) x.lower.1) none (from_scale f r x))
+        (λ x.
+          let (key, n) = x.lower in
+          let h = later key in
+          coarse_part n (in_units n (r key)) (leb (f key) n) (leb (g key) n) λ e. grind)
+      ⨾ first _
+
+  sum_at : (n : ℕ) (t r s : Held)
+      → Sums t r s
+      → depth r ≤ n
+      → in_units n t ∈ add_cells U.Any n (in_units n r) (in_units n s)
+  sum_at n t _ _ all_first h = add_none n (in_units n t)
+  sum_at n _ _ _ all_second h = (tt, refl)
+  sum_at n _ _ _ (two_halves {q} {x}) h =
+      let positive = units_positive (half q) n h in
+      let halves = units_halves q n h in
+      let bounded = units_bounded q n in
+      (((positive, positive, omega), refl), λ i. some (halves i, ∣ x ∣₂))
+
+  sum_from : (f : Key → ℕ) (t r s : Key → Held)
+      → ((key : Key) → Sums (t key) (r key) (s key))
+      → ((key : Key) → depth (r key) ≤ f key)
+      → (x : Index) → from_scale f t x ∈ add_at x (from_scale f r x) (from_scale f s x)
+  sum_from f t r s sums deep x =
+      let (key, n) = x.lower in
+      let enough = deep key in
+      (elim (leb (f key) n)
+          as (λ b.
+            leb (f key) n ≡ b
+            → cond b (in_units n (t key)) none
+              ∈ add_cells U.Any n (cond b (in_units n (r key)) none)
+                  (cond b (in_units n (s key)) none)) [
+                    | true ↦ λ e. sum_at n (t key) (r key) (s key) (sums key) grind
+                    | false ↦ λ _. (tt, refl)
+                  ])
+        refl
+
+  mod _ (t r s : Key → Held) (sums : (key : Key) → Sums (t key) (r key) (s key)) where
+    holds_split : holds t ⊢ holds r ∗ holds s
+    unfolding holds
+    holds_split = for_each λ f.
+        let g = λ (key : Key). f key + depth (r key) in
+        finer t f g (λ key. omega)
+        ⨾ own_split _ (from_scale g r) (from_scale g s) (sum_from g t r s sums λ key. omega)
+        ⨾ mono (choosing _ g itself) (choosing _ g itself)
+
+    holds_join : holds r ∗ holds s ⊢ holds t
+    unfolding holds
+    holds_join = by do
+      from [ "r", "s" ]
+      e ← obtain "r" itself
+      f ← obtain "s" itself
+      let g = λ (key : Key). e key + f key + depth (r key)
+      exact [ "r", "s" ] (
+          choosing _ g (
+            mono (finer r e g λ key. omega) (finer s f g λ key. omega)
+            ⨾ own_join (from_scale g t) _ _ (sum_from g t r s sums λ key. omega)))
+
+  overlap_at : (n : ℕ) (p q : Share) (x y : U.Any)
+      → OpDef (add_cells U.Any n) (in_units n (some (p, x))) (in_units n (some (q, y)))
+      → ∥ ((x ≡ y) × ¬ (p ≡ whole)) ∥₁
+  overlap_at n p q x y ((_, positive, fits), equal) = ∥∥₁_map (merely_equal U.Any x y equal) λ e.
+      (e, λ is_whole. let all : units p n ≡ units whole n = ap (λ r. units r n) is_whole in omega)
+
+  holds_agree : (r s : Key → Held) (key : Key) (p q : Share) (x y : U.Any)
+      → r key ≡ some (p, x)
+      → s key ≡ some (q, y)
+      → holds r ∗ holds s ⊢ truth₁ ((x ≡ y) × ¬ (p ≡ whole))
+  unfolding holds
+  holds_agree r s key p q x y has_x has_y = by do
+    from [ "r", "s" ]
+    e ← obtain "r" itself
+    f ← obtain "s" itself
+    let n = e key + f key
+    let fine : (leb (e key) n ≡ true) × (leb (f key) n ≡ true) = grind
+    exact [ "r", "s" ] (
+        own_fits _ (from_scale e r) (from_scale f s) (record { lower = (key, n) })
+          λ fit.
+            let same_cells : ◌≡◌ {A = Cell U.Any × Cell U.Any}
+                (cond (leb (e key) n) (in_units n (r key)) none,
+                  cond (leb (f key) n) (in_units n (s key)) none)
+                (in_units n (some (p, x)), in_units n (some (q, y))) =
+              λ i. (cond (fine.0 i) (in_units n (has_x i)) none,
+                cond (fine.1 i) (in_units n (has_y i)) none) in
+            overlap_at n p q x y (
+              subst (λ (c : Cell U.Any × Cell U.Any). OpDef (add_cells U.Any n) c.0 c.1) same_cells
+                fit))
+
+  change_at : (n : ℕ) (b : Bool) (r s : Held)
+      → Becomes r s
+      → (c : Cell U.Any) → OpDef (add_cells U.Any n) (cond b (in_units n r) none) c
+      → OpDef (add_cells U.Any n) (cond b (in_units n s) none) c
+  change_at n b _ _ no_change c fit = fit
+  change_at n false _ _ new_value c fit = fit
+  change_at n true _ _ new_value none fit = tt
+  change_at n true _ _ new_value (some _) ((_, positive, fits), _) = absurd omega
+
+  holds_change :
+      (r s : Key → Held) → ((key : Key) → Becomes (r key) (s key)) → holds r ⊢ upd (holds s)
+  unfolding holds
+  holds_change r s h = for_each λ f.
+      own_change _ (from_scale f s)
+        (λ x. let (key, n) = x.lower in change_at n (leb (f key) n) (r key) (s key) (h key))
+      ⨾ under (choosing _ f itself)
+
+  holds_objective : (r : Key → Held) → Objective (holds r)
+  unfolding holds
+  holds_objective r = exists_objective λ f. both_objective _
+
+  none_either_way {ℓ} : {A : Type ℓ} (b : Bool) → ◌≡◌ {A = Option A} none (cond b none none)
+  none_either_way true = refl
+  none_either_way false = refl
+
+  holds_nothing : emp ⊢ holds λ _. none
+  unfolding holds
+  holds_nothing =
+      choosing _ (λ _. 0)
+        (own_nothing ⨾ along own (fun_ext λ (x : Index). none_either_way (leb 0 x.lower.1)))
+
+  -- ---- Table number t, whose values are stored as `into` of them
+
+  abbrev stored : {X : Type 0} → (X → U.Any) → Piece X → Held
+  stored into none = none
+  stored into (some p) = some (p.0, into p.1)
+
+  abbrev in_table : {X : Type 0} → ℕ → (X → U.Any) → Pieces X → Key → Held
+  in_table t into r key = cond (eqb key.table t) (stored into (r key.i key.j key.k)) none
+
+  stored_sums : {X : Type 0} {t r s : Piece X} (into : X → U.Any) (b : Bool)
+      → Splits t r s
+      → Sums
+          (cond b (stored into t) none)
+          (cond b (stored into r) none)
+          (cond b (stored into s) none)
+  stored_sums into false _ = all_first
+  stored_sums into true to_first = all_first
+  stored_sums into true to_second = all_second
+  stored_sums into true in_halves = two_halves
+
+  stored_becomes : {X : Type 0} {r s : Piece X} (into : X → U.Any) (b : Bool)
+      → Changes r s
+      → Becomes (cond b (stored into r) none) (cond b (stored into s) none)
+  stored_becomes into false _ = no_change
+  stored_becomes into true stays = no_change
+  stored_becomes into true becomes = new_value
+
+  stored_agree :
+      {X : Type 0} (t : ℕ) (f g : X → U.Any) (r s : Pieces X) (i j k : ℕ) (p q : Share) (x y : X)
+      → r i j k ≡ some (p, x)
+      → s i j k ≡ some (q, y)
+      → holds (in_table t f r) ∗ holds (in_table t g s) ⊢ truth₁ ((f x ≡ g y) × ¬ (p ≡ whole))
+  stored_agree t f g r s i j k p q x y has_x has_y =
+      let here : eqb t t ≡ true = grind in
+      holds_agree (in_table t f r) (in_table t g s) (record { table = t; i = i; j = j; k = k }) p q
+        (f x) (g y) (λ d. cond (here d) (stored f (has_x d)) none)
+        λ d. cond (here d) (stored g (has_y d)) none
+
+  abbrev table_at :
+      {X : Type 0} (t : ℕ) (into : X → U.Any) → ((x y : X) → into x ≡ into y → x ≡ y) → Table X
+  table_at t into injective = record {
+    owns = λ r. holds (in_table t into r);
+    objective = λ r. holds_objective _;
+    nothing =
+        holds_nothing ⨾ along holds (fun_ext λ (key : Key). none_either_way (eqb key.table t));
+    split = λ a r s h.
+        holds_split _ _ _ λ key. stored_sums into (eqb key.table t) (h key.i key.j key.k);
+    join =
+        λ a r s h. holds_join _ _ _ λ key. stored_sums into (eqb key.table t) (h key.i key.j key.k);
+    agree = λ r s i j k p q x y e f.
+        stored_agree t into into r s i j k p q x y e f
+        ⨾ for_each₁ λ h. give (injective x y h.0, h.1);
+    change = λ r s h.
+        holds_change _ _ λ key. stored_becomes into (eqb key.table t) (h key.i key.j key.k);
+  }
+
+  -- Table t, seen as having x in every cell.
+  abbrev all_are : ℕ → U.Any → Table (Unit {0})
+  all_are t x = table_at t (λ _. x) λ _ _ _. refl
+
+  filled : (x y : U.Any) (a b : Bool)
+      → Becomes
+          (cond a (stored {X = Unit {0}} (λ _. x) (cond b (some (whole, tt)) none)) none)
+          (cond a (stored {X = Unit {0}} (λ _. y) (cond b (some (whole, tt)) none)) none)
+  filled x y false _ = no_change
+  filled x y true false = no_change
+  filled x y true true = new_value
+
+  entry_cell :
+      (i : ℕ) (q : Share) → only_name {X = Unit {0}} i (λ _ _. some (q, tt)) i 0 0 ≡ some (q, tt)
+  entry_cell i q = let here : eqb i i ≡ true = grind in λ d. cond (here d) (some (q, tt)) none
+
+  registry_at : {X : Type (𝓁 + 1)} (t : ℕ) (into : X → U.Any)
+      → ((x y : X) → into x ≡ into y → x ≡ y)
+      → Registry X
+  unfolding variable named supply
+  registry_at t into injective = record {
+    entry = λ i x. exists λ q. variable (all_are t (into x)) i q tt;
+    unused = supply (all_are t U.nothing) tt;
+    entry_objective = λ i x. exists_objective λ q. holds_objective _;
+    unused_objective = λ n. holds_objective _;
+    twice = λ i x. for_each λ q.
+        halve (all_are t (into x)) i q tt
+        ⨾ mono (choosing _ (half q) itself) (choosing _ (half q) itself);
+    agree = λ i x y. by do
+      from [ "x", "y" ]
+      p ← obtain "x" itself
+      q ← obtain "y" itself
+      exact [ "x", "y" ] (
+          stored_agree t (λ _. into x) (λ _. into y) (only_name i λ _ _. some (p, tt))
+            (only_name i λ _ _. some (q, tt)) i 0 0 p q tt tt (entry_cell i p) (entry_cell i q)
+          ⨾ for_each₁ λ h. give₁ (injective x y h.0));
+    used = λ n i x. elim (dec_lt i n) [
+      | yes h ↦ forget ⨾ give h
+      | no h ↦
+          let beyond : leb n i ≡ true = grind in
+          comm _ _
+          ⨾ for_each_beside _ _ λ q.
+            comm _ _
+            ⨾ stored_agree {X = Unit {0}} t (λ _. U.nothing) (λ _. into x)
+                (λ j _ _. cond (leb n j) (some (whole, tt)) none) (only_name i λ _ _. some (q, tt))
+                i 0 0 whole q tt tt (λ d. cond (beyond d) (some (whole, tt)) none) (entry_cell i q)
+            ⨾ for_each₁ λ clash. absurd (clash.1 refl)
+    ];
+    add = λ n x.
+        next_name (all_are t U.nothing) tt n
+        ⨾ mono
+            (holds_change _
+              (in_table {X = Unit {0}} t (λ _. into x) (only_name n λ _ _. some (whole, tt)))
+              λ key. filled U.nothing (into x) (eqb key.table t) (eqb key.i n))
+            itself
+        ⨾ update_beside _ _
+        ⨾ under (mono (choosing _ whole itself) itself);
+  }
+
+  -- ---- Giving out tables in turn
+
+  abbrev blank_if : Bool → Held
+  blank_if b = cond b (some (whole, U.nothing)) none
+
+  abbrev tables_from : ℕ → Assertion
+  tables_from t = holds λ key. blank_if (leb t key.table)
+
+  disjoint :
+      (a b c : Bool) → (a && b) ≡ false → (a || b) ≡ c → Sums (blank_if c) (blank_if a) (blank_if b)
+  disjoint false b c d e = subst (λ z. Sums (blank_if z) none (blank_if b)) e all_second
+  disjoint true false c d e = subst (λ z. Sums (blank_if z) (blank_if true) none) e all_first
+  disjoint true true c d e = absurd cc
+
+  next_table :
+      (t : ℕ) → tables_from t ⊢ holds (λ key. blank_if (eqb key.table t)) ∗ tables_from (suc t)
+  next_table t =
+      holds_split _ _ _
+        λ key. disjoint (eqb key.table t) (leb (suc t) key.table) (leb t key.table) grind grind
+
+  all_possible : Possible (tables_from 0 ∗ the_slots.owns (slots_from 0))
+  unfolding holds
+  all_possible =
+      let cells = from_scale (λ _. 0) λ key. blank_if (leb 0 key.table) in
+      let all : Both = (cells, λ x. slots_from 0 x.lower) in
+      still
+        (both_split all (cells, λ _. none) (just_slots (slots_from 0))
+            (λ x. add_none x.lower.1 (cells x)) (λ _. (tt, refl))
+          ⨾ mono (choosing _ (λ _. 0) itself) itself)
+        (both_possible all)
+
+abbrev Values : Wanted → Type (𝓁 + 1)
+Values (a_table X _) = Lift {0, 𝓁 + 1} X
+Values (a_registry X) = X
+Values (both_of a b) = Values a ⊎ Values b
+
+provide : ⦃U : Contents⦄ (w : Wanted) (t : ℕ) (into : Values w → U.Any)
+    → ((x y : Values w) → into x ≡ into y → x ≡ y)
+    → (p : Provided w) × (next : ℕ) × Update emp (tables_from t) (all_fresh w p ∗ tables_from next)
+unfolding registry_at supply
+provide ⦃U⦄ (a_table X blank) t into injective =
+    (table_at t (λ x. into (record { lower = x }))
+        λ x y e. ap (λ (z : Lift {0, 𝓁 + 1} X). z.lower) (injective _ _ e),
+      suc t,
+      basic (
+        next_table t
+        ⨾ mono
+            (holds_change _
+              (λ key. cond (eqb key.table t) (some (whole, into (record { lower = blank }))) none)
+              λ key.
+                elim (eqb key.table t)
+                  as (λ b.
+                    Becomes (blank_if b)
+                      (cond b (some (whole, into (record { lower = blank }))) none)) [
+                        | true ↦ new_value
+                        | false ↦ no_change
+                      ])
+            itself
+        ⨾ update_beside _ _))
+provide ⦃U⦄ (a_registry X) t into injective = (registry_at t into injective, suc t,
+    entailed (
+      next_table t
+      ⨾ mono
+          (along
+            (λ (f : ℕ → Bool).
+              (all_are t U.nothing).owns λ i _ _. cond (f i) (some (whole, tt)) none)
+            (fun_ext {f = λ _. true} {g = leb 0} λ i. grind))
+          itself))
+provide (both_of a b) t into injective =
+    let left = provide a t (λ x. into (inl x)) λ x y e. let h = injective (inl x) (inl y) e in cc in
+    let right =
+      provide b left.1 (λ x. into (inr x)) λ x y e. let h = injective (inr x) (inr y) e in cc in
+    ((left.0, right.0), right.1,
+      by do
+        begin [ "rest" ]
+        update [ "rest" ] [ "a", "rest" ] left.2
+        update [ "rest" ] [ "b", "rest" ] right.2
+        finish [ "a", "b", "rest" ] (assoc' _ _ _))
+
+pub build_model : (w : Wanted) → (R : Resources) × Available ⦃R = R⦄ w
+build_model w =
+    with_contents ⦃U = record { Any = Option (Values w); nothing = none }⦄ some λ x y e. cc
   where
-    does : (o : Builtin)
-        → HasPathToDo o (op (on_world (await_reply call)) next)
-        → IsFree o ⊎ HasPathToDo o (op (system_call name operands) next)
-    does _ (now _) = inl tt
-    does _ (further _ child has later) = inr (further _ child has later)
-
-cleanup_is_free : (id : BlockId) (found : Option Block) (o : MemoryOp)
-    → bind found (cleanup 0 id) ≡ some o
-    → IsFree (on_memory o)
-cleanup_is_free _ none o never = absurd (none-ne-some o never)
-cleanup_is_free id (some block) o chosen = by_kind block.kind chosen
-  where
-    freeing : MemoryOp
-    freeing = free_thread_local (pointer_into id block.addresses.start) block.addresses.size
-
-    if_live : (b : Bool) → only_if b freeing ≡ some o → IsFree (on_memory o)
-    if_live true e = subst (λ it. IsFree (on_memory it)) (some-injective freeing o e) tt
-    if_live false never = absurd (none-ne-some o never)
-
-    by_kind : (kind : BlockKind)
-        → cleanup 0 id (record block { kind = kind }) ≡ some o
-        → IsFree (on_memory o)
-    by_kind (thread_local _ owner) = if_live (eqb owner 0 && block.live)
-    by_kind _ = λ never. absurd (none-ne-some o never)
-
-abbrev pub main_thread : List Thread → Thread
-main_thread [] = at_node fault []
-main_thread (first ∷ _) = first
-
-mod _ (program : Program) where
-  abbrev closed : Node (Op ⊕ Call) Value Computation → Root Value
-  closed n = map_children (interp_calls program) (interp_root program n)
-
-  -- What is left of the thread's tree.
-  abbrev rest_of : Thread → Root Value
-  rest_of (at_node n callers) = closed (followed_by n (resume callers))
-
-  rest_is : (t : Computation) (callers : List Caller)
-      → root (interp_calls program (t >>= resume callers)) ≡ rest_of (at_node (root t) callers)
-  rest_is t callers = root-interp_calls program _ ∙ ap closed (root-bind t (resume callers))
-
-  outermost : (n : Node (Op ⊕ Call) Value Computation)
-      → root (interp_calls program (node n)) ≡ rest_of (at_node n [])
-  outermost n =
-      ap (λ t. root (interp_calls program t)) (sym (bind-pure (node n)))
-      ∙ rest_is (node n) []
-      ∙ ap (λ m. rest_of (at_node m [])) (root-node n)
-
-  data Moved (before after : Thread) : Type 0 where
-    descended : HasChild (rest_of before) (rest_of after) → Moved before after
-    unwound :
-        Covers (rest_of before) (rest_of after) → depth after < depth before → Moved before after
-    cleaned :
-        has_returned before ≡ true
-        → ((v : Value) → HasPathTo v (rest_of after) → HasPathTo v (rest_of before))
-        → ((o : Builtin) → HasPathToDo o (rest_of after) → IsFree o)
-        → Moved before after
-
-  by_itself : {before after : Thread} → ThreadStep program before after → Moved before after
-  by_itself (chooses arity next callers choice) = descended (choice, rest_is (next choice) callers)
-  by_itself (reserves _ next callers) = descended (tt, rest_is (next tt) callers)
-  by_itself (calls invocation next callers) =
-      descended ((0, omega), rest_is (enter program invocation) (next ∷ callers))
-  by_itself (returns value caller callers) =
-      let few = one_at_most (root (caller value)) in
-      unwound (covers_same (ap closed (root-bind (caller value) (resume callers)))) omega
-
-  has_value : (value : Value) → HasPathTo value (rest_of (at_node (ret value) []))
-  has_value value = subst (λ n. HasPathTo value (closed n)) (sym (root-node (ret value))) here
-
-  keeps_value : (operation : (Op ⊕ Call).Operation) (value v : Value)
-      → HasPathTo v (rest_of (at_node (op operation λ _. pure value) []))
-      → HasPathTo v (rest_of (at_node (ret value) []))
-  keeps_value operation value v path =
-      let Q = λ (x : Value). HasPathTo x (rest_of (at_node (ret value) [])) in
-      let last : Yields false (interp_calls program (pure value)) Q =
-        subst (λ t. Yields false t Q) (sym (interp_calls-node program (ret value)))
-          (node_yields (ret value) (has_value value)) in
-      let first = trigger {E = Op ⊕ Call} operation in
-      (bind_yields (interp_calls program first) (λ _. interp_calls program (pure value))
-          (record { results = λ _ _. last; terminating = λ e. absurd cc })).results
-        v
-        (subst (HasPathTo v)
-          (sym (outermost (op operation λ _. pure value))
-            ∙ ap root (
-                ap (interp_calls program) (sym (trigger-bind operation λ _. pure value))
-                ∙ interp_calls-bind program first λ _. pure value))
-          path)
-
-  only_frees : (operation : MemoryOp) (value : Value)
-      → IsFree (on_memory operation)
-      → (o : Builtin)
-      → HasPathToDo o (rest_of (at_node (op (inl (on_memory operation)) λ _. pure value) []))
-      → IsFree o
-  only_frees _ _ is_free _ (now _) = is_free
-  only_frees _ value _ o (further _ child (_, e) path) =
-      let last =
-        sym e
-        ∙ rest_is (pure value) []
-        ∙ ap (λ n. rest_of (at_node n [])) (root-node (ret value))
-        ∙ ap closed (root-node (ret value)) in
-      elim (subst (HasPathToDo o) last path) [ further _ _ never _ ↦ absurd never ]
-
-  abbrev Leaves : (Goes : Thread → Type 0) (Ends : Outcome → Type 0) → State → Type 0
-  Leaves Goes Ends (running threads _) = Goes (main_thread threads)
-  Leaves Goes Ends (halted how _) = Ends how
-
-  abbrev ReturnedBy : Thread → Outcome → Type 0
-  ReturnedBy main how = (v : Value) → how ≡ returned v → HasPathTo v (rest_of main)
-
-  main_ends : (thread : Thread) (how : Outcome) → ending 0 thread ≡ some how → ReturnedBy thread how
-  main_ends (at_node (ret value) []) how e v f =
-      let same : value ≡ v = cc in
-      subst (λ x. HasPathTo x (rest_of (at_node (ret value) []))) same (has_value value)
-  main_ends (at_node (op (inl (abort _)) _) _) how e v f = absurd cc
-  main_ends _ how e v f = absurd cc
-
-  other_ends : (id : ℕ) (thread : Thread) (how : Outcome) (v : Value)
-      → ending (suc id) thread ≡ some how
-      → ¬ (how ≡ returned v)
-  other_ends id (at_node (ret value) []) how v e f =
-      let differ : false ≡ eqb (suc id) 0 = grind in
-      let clash = ap (λ b. cond b (some (returned value)) none) differ ∙ e in cc
-  other_ends id (at_node (op (inl (abort _)) _) _) how v e f = cc
-  other_ends id _ how v e f = cc
-
-  own_step : {others : List Thread} {w : World} {first thread : Thread} {after : State}
-      → StepBy program (first ∷ others) w 0 thread after
-      → first ≡ thread
-      → Leaves (Moved thread) (ReturnedBy thread) after
-  own_step (moves step) _ = by_itself step
-  own_step (halts thread how e) _ = main_ends thread how e
-  own_step (performs _ next callers _ answer _ _) _ =
-      descended (answer, rest_is (next answer) callers)
-  own_step (violates _ _ _ _ _) _ = λ v e. absurd cc
-  own_step (exhausts _ _) _ = λ v e. absurd cc
-  own_step {others} (calls_platform name operands next callers _ call later _) _ =
-      let asking : Thread = at_node (op (inl (system_call name operands)) next) callers in
-      let waiting : Thread = at_node (op (inl (on_world (await_reply call))) next) callers in
-      elim call.row.exits
-        as (λ stops.
-          Leaves (Moved asking) (ReturnedBy asking)
-            (cond stops (halted stopped later.trace) (running (waiting ∷ others) later))) [
-              | true ↦ λ v e. absurd (cc only e)
-              | false ↦ unwound (covers_its_reply name operands call _) omega
-            ]
-  own_step (misuses_platform _ _ _ _ _ _) _ = λ v e. absurd (cc only e)
-  own_step {w} (cleans_up value id o chosen) _ =
-      cleaned refl (keeps_value (inl (on_memory o)) value)
-        (only_frees o value (cleanup_is_free id (get_elem? w.memory id) o chosen))
-  own_step (spawns _ next callers) _ = descended (true, rest_is (next true) callers)
-  own_step (spawn_fails _ next callers) _ = descended (false, rest_is (next false) callers)
-
-  other_step : {others : List Thread} {w : World} {id : ℕ} {first thread : Thread} {after : State}
-      → StepBy program (first ∷ others) w (suc id) thread after
-      → Leaves (λ main. first ≡ main) (ReturnedBy first) after
-  other_step {id} (halts thread how e) = λ v f. absurd (other_ends id thread how v e f)
-  other_step (violates _ _ _ _ _) = λ v e. absurd cc
-  other_step (exhausts _ _) = λ v e. absurd cc
-  other_step {others} {id} {first} (calls_platform _ _ next callers _ call later _) =
-      let waiting : Thread = at_node (op (inl (on_world (await_reply call))) next) callers in
-      elim call.row.exits
-        as (λ stops.
-          Leaves (λ main. first ≡ main) (ReturnedBy first)
-            (cond stops (halted stopped later.trace)
-              (running (first ∷ set others id waiting) later))) [
-                | true ↦ λ v e. absurd (cc only e)
-                | false ↦ refl
-              ]
-  other_step (misuses_platform _ _ _ _ _ _) = λ v e. absurd (cc only e)
-  other_step _ = refl
-
-  -- ---- Results
-
-  mod _ (v : Value) where
-    abbrev CanReturn : State → Type 0
-    CanReturn = Leaves (λ main. HasPathTo v (rest_of main)) λ how. how ≡ returned v
-
-    could_before : {before after : Thread}
-        → Moved before after
-        → HasPathTo v (rest_of after)
-        → HasPathTo v (rest_of before)
-    could_before (descended is_child) = through _ _ is_child
-    could_before (unwound covers _) = covers.paths v
-    could_before (cleaned _ back _) = back v
-
-    step_back : (main : Thread) (Goes : Thread → Type 0) (after : State)
-        → Leaves Goes (ReturnedBy main) after
-        → ((next : Thread) → Goes next → HasPathTo v (rest_of next) → HasPathTo v (rest_of main))
-        → CanReturn after
-        → HasPathTo v (rest_of main)
-    step_back main Goes (running threads _) went back = back _ went
-    step_back main Goes (halted how _) ended back = ended v
-
-    could_return : (threads : List Thread) (w : World) (me : ℕ) (thread : Thread) (after : State)
-        → get_elem? threads me ≡ some thread
-        → StepBy program threads w me thread after
-        → CanReturn after
-        → CanReturn (running threads w)
-    could_return [] w me thread after found step later = absurd cc
-    could_return (first ∷ _) w zero thread after found step later =
-        let same : first ≡ thread = cc in
-        subst (λ t. HasPathTo v (rest_of t)) (sym same)
-          (step_back thread (Moved thread) after (own_step step same) (λ _. could_before) later)
-    could_return (first ∷ _) w (suc _) thread after found step later =
-        step_back first (λ main. first ≡ main) after (other_step step)
-          (λ _ e. subst (λ t. HasPathTo v (rest_of t)) (sym e)) later
-
-    one_back : {a b : State} → Step program a b → CanReturn b → CanReturn a
-    one_back {b} (schedules threads w me thread found _ step) =
-        could_return threads w me thread b found step
-    one_back _ = λ later. later
-
-    all_back : (a b : State) → Steps program a b → CanReturn b → CanReturn a
-    all_back _ _ (no_steps _) later = later
-    all_back _ _ (first_step {b} {c} step rest) later = one_back step (all_back b c rest later)
-
-    from_start : (main : Invocation) (loaded : Result Memory) (first : State)
-        → start main loaded ≡ some first
-        → CanReturn first
-        → MayReturn (solution program main) v
-    from_start main loaded first e can =
-        at_start loaded (subst (λ o. IfAny o CanReturn × ¬ (o ≡ none)) (sym e) (can, λ f. cc))
-      where
-        at_start : (r : Result Memory)
-            → IfAny (start main r) CanReturn × ¬ (start main r ≡ none)
-            → MayReturn (solution program main) v
-        at_start (done _) h = subst (HasPathTo v) (sym (outermost (op (inr main) pure))) h.0
-        at_start undefined (h, _) = absurd cc
-        at_start impossible h = absurd (h.1 refl)
-
-  pub result_is_in_tree : (main : Invocation) (v : Value) (trace : List Event)
-      → MayEnd program main (returned v) trace
-      → MayReturn (solution program main) v
-  result_is_in_tree main v trace (first, starts, steps) =
-      from_start v main _ first starts.1 (all_back v first _ steps refl)
-
-  -- ---- Operations
-
-  mod _ (o : Builtin) where
-    abbrev CanDo : State → Type 0
-    CanDo = Leaves (λ main. IsFree o ⊎ HasPathToDo o (rest_of main)) λ _. ⊥
-
-    could_do : {before after : Thread}
-        → Moved before after
-        → IsFree o ⊎ HasPathToDo o (rest_of after)
-        → IsFree o ⊎ HasPathToDo o (rest_of before)
-    could_do _ (inl is_free) = inl is_free
-    could_do (descended is_child) (inr path) = inr (further _ _ is_child path)
-    could_do (unwound covers _) (inr path) = covers.does o path
-    could_do (cleaned _ _ frees) (inr path) = inl (frees o path)
-
-    done_by : (threads : List Thread) (w : World) (me : ℕ) (thread : Thread) (after : State)
-        → get_elem? threads me ≡ some thread
-        → StepBy program threads w me thread after
-        → CanDo after
-        → CanDo (running threads w)
-    done_by _ _ _ _ (halted _ _) _ _ never = absurd never
-    done_by [] _ _ thread _ found _ _ = absurd (none-ne-some thread found)
-    done_by (first ∷ _) _ zero thread (running _ _) found step later =
-        let same = some-injective first thread found in
-        subst (λ t. IsFree o ⊎ HasPathToDo o (rest_of t)) (sym same)
-          (could_do (own_step step same) later)
-    done_by (first ∷ _) _ (suc _) _ (running _ _) _ step later =
-        subst (λ t. IsFree o ⊎ HasPathToDo o (rest_of t)) (sym (other_step step)) later
-
-    done_one_back : {a b : State} → Step program a b → CanDo b → CanDo a
-    done_one_back {b} (schedules threads w me thread found _ step) =
-        done_by threads w me thread b found step
-    done_one_back _ = λ later. later
-
-    done_all_back : {a b : State} → Steps program a b → CanDo b → CanDo a
-    done_all_back (no_steps _) later = later
-    done_all_back (first_step step rest) later = done_one_back step (done_all_back rest later)
-
-    -- What `main`'s thread is about to do is in its tree.
-    pub operation_is_in_tree :
-        (main : Invocation) (w v : World) (threads : List Thread) (next : Op.Answer o → Computation)
-        (callers : List Caller)
-        → Steps program (running [ new_thread main ] w) (running threads v)
-        → main_thread threads ≡ at_node (op (inl o) next) callers
-        → IsFree o ⊎ MayPerform (solution program main) o
-    operation_is_in_tree main _ _ _ _ _ steps is =
-        subst (λ n. IsFree o ⊎ HasPathToDo o n) (sym (outermost (op (inr main) pure)))
-          (done_all_back steps (inr (subst (λ t. HasPathToDo o (rest_of t)) (sym is) (now _))))
-
-  -- ---- Termination
-
-  mod _ (run : EndlessRun program) where
-    abbrev main_at : ℕ → Thread
-    main_at k = main_thread (run.threads k)
-
-    -- This assumes that `main`'s system calls are answered.
-    abbrev pub SchedulesMain : Type 0
-    SchedulesMain = KeepsGoing (as_run run) 0
-
-    abbrev pub MainReturns : Type 0
-    MainReturns = (k : ℕ) × (has_returned (main_thread (run.threads k)) ≡ true)
-
-    own_or_not :
-        (threads : List Thread) (w : World) (me : ℕ) (thread : Thread) (later : List Thread)
-        (after : World)
-        → get_elem? threads me ≡ some thread
-        → StepBy program threads w me thread (running later after)
-        → Moved (main_thread threads) (main_thread later)
-          ⊎ (¬ (me ≡ 0) × (main_thread threads ≡ main_thread later))
-    own_or_not [] w me thread later after found step = absurd cc
-    own_or_not (first ∷ _) w zero thread later after found step =
-        let same : first ≡ thread = cc in
-        inl (subst (λ t. Moved t (main_thread later)) (sym same) (own_step step same))
-    own_or_not (first ∷ _) w (suc _) thread later after found step =
-        inr (λ e. omega, other_step step)
-
-    moved_or_not :
-        {threads later : List Thread} {w after : World}
-        (step : Step program (running threads w) (running later after))
-        → Moved (main_thread threads) (main_thread later)
-          ⊎ (((thread : Thread) → ¬ (mover step ≡ some (0, thread)))
-              × (main_thread threads ≡ main_thread later))
-    moved_or_not (schedules _ _ me thread found _ step) =
-        elim (own_or_not _ _ me thread _ _ found step) [
-          | inl moved ↦ inl moved
-          | inr idle ↦
-              inr
-                (λ _ e. idle.0 (
-                    ap {B = ℕ}
-                      (λ (it : Option (ℕ × Thread)). elim it [ some who ↦ who.0 | none ↦ 0 ]) e),
-                  idle.1)
-        ]
-    moved_or_not _ = inr (λ _ e. cc only e, refl)
-
-    next_move : (delay k j : ℕ)
-        → delay + k ≡ j
-        → Moves (as_run run) 0 j
-        → (i : ℕ) × Moved (main_at k) (main_at i)
-    next_move zero k j e turn = elim (moved_or_not (run.step k)) [
-      | inl moved ↦ (suc k, moved)
-      | inr idle ↦
-          let now : j ≡ k = omega only e in
-          let it = subst (Moves (as_run run) 0) now turn in absurd (idle.0 it.0 it.1)
-    ]
-    next_move (suc delay) k j e turn = elim (moved_or_not (run.step k)) [
-      | inl moved ↦ (suc k, moved)
-      | inr idle ↦
-          let later = next_move delay (suc k) j (omega only e) turn in
-          (later.0, subst (λ t. Moved t (main_at later.0)) (sym idle.1) later.1)
-    ]
-
-    mod _ (fair : SchedulesMain) where
-      abbrev ReturnsFrom : Root Value → Type 0
-      ReturnsFrom n = (k : ℕ) → n ≡ rest_of (main_at k) → MainReturns
-
-      after_unwinding : (n : Root Value)
-          → ((child : Root Value) → HasChild n child → ReturnsFrom child)
-          → (frames k : ℕ) → depth (main_at k) < frames
-          → ((child : Root Value) → HasChild (rest_of (main_at k)) child → HasChild n child)
-          → MainReturns
-      after_unwinding n below zero k deep e = absurd omega
-      after_unwinding n below (suc frames) k deep e =
-          let (j, late, turn) = fair k in
-          let next = next_move (j - k) k j (omega only late) turn in
-          elim next.1 as (λ _. MainReturns) [
-            | descended is_child ↦ below _ (e (rest_of (main_at next.0)) is_child) next.0 refl
-            | unwound covers less ↦
-                after_unwinding n below frames next.0 omega
-                  λ child has. e child (covers.children child has)
-            | cleaned over _ _ ↦ (k, over)
-          ]
-
-      returns_from : (n : Root Value) → PathsEnd n → ReturnsFrom n
-      returns_from _ (every_child n _ each) k e =
-          after_unwinding n (λ child is_child. returns_from child (each child is_child))
-            (suc (depth (main_at k))) k omega (covers_same e).children
-
-      -- `main` can't keep taking turns without returning.
-      pub main_gets_there : (main : Invocation)
-          → IsTerminating (solution program main)
-          → main_thread (run.threads 0) ≡ new_thread main
-          → MainReturns
-      main_gets_there main ends starts =
-          returns_from _ ends 0 (outermost (op (inr main) pure) ∙ ap rest_of (sym starts))
+    with_contents : ⦃U : Contents⦄ (into : Values w → U.Any)
+        → ((x y : Values w) → into x ≡ into y → x ≡ y)
+        → (R : Resources) × Available ⦃R = R⦄ w
+    with_contents into injective =
+        let made = provide w 0 into injective in
+        (resources, (made.0, algebras_in the_slots,
+          updated _ (
+            still
+              (mono (without_world made.2 ⨾ under (first _)) (algebras_start the_slots)
+                ⨾ update_beside _ _)
+              all_possible)))

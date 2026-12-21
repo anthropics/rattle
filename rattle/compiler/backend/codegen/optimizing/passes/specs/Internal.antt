@@ -1,96 +1,120 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the steps of `run` tell each other.
+-- Addresses that are computed again at each call that passes them.
 
-pub mod Addresses
-pub mod Rebuilding
-pub mod Surveying
-from Addresses use Recomputed
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.abi_theory.specs.Signed use places_at
-from Rattle.assumed.specs.Assumed use HasPool
-from Rattle.expand_theory.specs.Expanded use Expanded
-from Rattle.ids.specs.TheConstants use ATS, FNS
-from Rattle.ids.types use Signatures
-from Rattle.mid.specs.Graph use Graph as MidGraph
-use Rattle.mid.specs.Meaning as Mid
-from Rattle.mid.specs.TheConstants use BLOCKS, INSTS, LISTS, REGS
-from Rattle.mid.types use Func
-from Rattle.o3_graph.types use Graph as Lowered-Graph
-use Rattle.wide_low.specs.Meaning as Low
-from Rattle.wide_run.specs.Run use Refinement, ◌⊑◌
-from Rattle.wide_x64_low.specs.Low use Graph
-from Rattle.x64_double_theory.specs.Doubled use Doubled
-from Rattle.x64_select_theory.specs.At use Selected
-from Rattle.x64_select_theory.specs.Swept use SweptOrSame
-from native.List use length, take
-from std.Bool use false
-from std.List use List, ◌++◌
-from std.Logic use ◌⊎◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.mid.specs.Graph use Code, Graph, Line, call, plain
+from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Carried use Low, Reads
+from Rattle.simplify_theory.specs.Uses use All, OfReg, end_inputs, of_addr, output
+from native.List use get_elem?
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub Begins : {A : Type 0} (table : List A) (count : ℕ) (items : List A) → Type 0
-Begins table count items = (count ≡ length items) × (take count table ≡ items)
+abbrev pub computing : (register : ℕ) → Addr → Inst
+computing register address = Inst.Lea (record { id = register }) address
 
-pub record FitsTables (graph : Lowered-Graph) : Type 0 where
-  pub blocks : length graph.blocks ≤ BLOCKS
-  pub instructions : length graph.instructions ≤ INSTS
-  pub operands : length graph.operands ≤ LISTS
-  pub results : length graph.results ≤ LISTS
-  pub cases : length graph.cases ≤ LISTS
-  pub classes : length graph.classes ≤ REGS
-  pub callees : length graph.callees ≤ FNS
-  pub locations : length graph.locations ≤ ATS
+-- It holds of each register that the address reads.
+abbrev pub OfParts : (ℕ → Type 0) → Addr → Type 0
+OfParts P address = All (OfReg P) (of_addr address [])
 
-pub record HasRows (graph : Lowered-Graph) (f : Func) : Type 0 where
-  pub blocks : Begins f.blocks f.nblocks graph.blocks
-  pub instructions : Begins f.insts f.ninsts graph.instructions
-  pub operands : Begins f.operands f.noperands graph.operands
-  pub results : Begins f.results f.nresults graph.results
-  pub cases : Begins f.cases f.ncases graph.cases
-  pub parameters : f.params ≡ graph.parameters
-  pub area : f.area ≡ graph.area
-  pub is_whole : f.full ≡ false
+-- For each register that only ever gets one address, that address.
+abbrev pub Plan : Type 0
+Plan = (register : ℕ) → Option Addr
 
--- The longer pool begins with the shorter.
-abbrev pub Extends : (shorter longer : List ℕ) → Type 0
-Extends shorter longer = (more : List ℕ) × (longer ≡ shorter ++ more)
+mod _ (plan : Plan) where
+  abbrev pub IsUnplanned : (register : ℕ) → Type 0
+  IsUnplanned register = plan register ≡ none
 
-abbrev pub LoadsFrom : (pool : List ℕ) (before after : MidGraph) → Type 1
-LoadsFrom pool before after = Refinement (HasPool pool) (Mid.meaning before) (Mid.meaning after)
+  -- It holds of each register that a planned address reads.
+  abbrev pub OfRead : (ℕ → Type 0) → Type 0
+  OfRead P = (register : ℕ) (address : Addr) → plan register ≡ some address → OfParts P address
 
-pub record IsExpandedFrom (first : MidGraph) (pool : List ℕ) (expanded : MidGraph) : Type 1 where
-  pub simplified : MidGraph
-  pub simplifies : Mid.meaning first ⊑ Mid.meaning simplified
-  pub pooled : MidGraph
-  pub pools : LoadsFrom pool simplified pooled
-  pub expands : Expanded pooled expanded
+  abbrev pub IsUnread : (register : ℕ) → Type 0
+  IsUnread register = OfRead λ read. ¬ (read ≡ register)
 
-pub record IsSelectedFrom (signatures : Signatures) (expanded : MidGraph) (doubled : Graph)
-    : Type 0 where
-  pub selected : Graph
-  pub selects :
-      (selected.id ≡ 0)
-      × (chosen : Graph) × Selected (places_at signatures) expanded chosen
-      × SweptOrSame chosen selected
-  pub doubles : (doubled ≡ selected) ⊎ Doubled (places_at signatures) selected doubled
+  -- No line writes what a planned address reads.
+  abbrev pub Respects : Line → Type 0
+  Respects (plain it) =
+      (register : ℕ)
+      → output it ≡ some register
+      → IsUnread register
+        × ((address : Addr) → plan register ≡ some address → it ≡ computing register address)
+  Respects (call _ _ results) = All (λ result. IsUnplanned result × IsUnread result) results
 
-pub record IsSelectedBy (signatures : Signatures) (addressed : MidGraph) (doubled : Graph)
-    : Type 0 where
-  pub ordered : MidGraph
-  pub orders : (ordered ≡ addressed) ⊎ Expanded addressed ordered
-  pub selects : IsSelectedFrom signatures ordered doubled
+  -- The lines put addresses in new registers, from `fresh` on, and the call takes those.
+  pub data Passes
+      : (fresh : ℕ) (old : List Operand) → List Line → (new : List Operand) → Type 0 where
+    no_more : {fresh : ℕ} → Passes fresh [] [] []
+    as_it_is : {fresh : ℕ} {old new : List Operand} {lines : List Line} (it : Operand)
+        → Passes fresh old lines new
+        → Passes fresh (it ∷ old) lines (it ∷ new)
+    computed :
+        {fresh : ℕ} {old new : List Operand} {lines : List Line} (from to : Reg) (address : Addr)
+        → plan from.id ≡ some address
+        → fresh ≤ to.id
+        → Passes (suc to.id) old lines new
+        → Passes fresh
+            (Operand.Reg from ∷ old)
+            (plain (computing to.id address) ∷ lines)
+            (Operand.Reg to ∷ new)
 
-pub record IsSelectedAfter (signatures : Signatures) (expanded : MidGraph) (doubled : Graph)
-    : Type 0 where
-  pub addressed : MidGraph
-  pub addresses : (addressed ≡ expanded) ⊎ Recomputed expanded addressed
-  pub selects : IsSelectedBy signatures addressed doubled
+  -- The source's registers are below `count`.
+  mod _ (count : ℕ) where
+    pub data Recomputes : List Line → List Line → Type 0 where
+      ends : Recomputes [] []
+      stays : {old new : List Line} (it : Inst)
+          → Recomputes old new
+          → Recomputes (plain it ∷ old) (plain it ∷ new)
+      calls :
+          {old new before : List Line} {passed : List Operand} (callee : ℕ)
+          (arguments : List Operand) (results : List ℕ)
+          → Passes count arguments before passed
+          → Recomputes old new
+          → Recomputes
+              (call callee arguments results ∷ old)
+              (before ++ call callee passed results ∷ new)
 
-pub record IsAllocatedFrom (signatures : Signatures) (doubled last : Graph) : Type 1 where
-  pub allocated : Graph
-  pub allocates :
-      (allocated.id ≡ doubled.id)
-      × (Low.meaning (places_at signatures) doubled ⊑ Low.meaning (places_at signatures) allocated)
-  pub shortens : SweptOrSame allocated last
+    -- The lines set each planned register from `first` on.
+    pub data SetsPlanned : (first : ℕ) → List Line → Type 0 where
+      all_set : {first : ℕ} → count ≤ first → SetsPlanned first []
+      skips : {first : ℕ} {lines : List Line}
+          → IsUnplanned first
+          → SetsPlanned (suc first) lines
+          → SetsPlanned first lines
+      sets : {first : ℕ} {lines : List Line} (address : Addr)
+          → plan first ≡ some address
+          → SetsPlanned (suc first) lines
+          → SetsPlanned first (plain (computing first address) ∷ lines)
+
+    -- Only the entry sets them, so that a read before the register's own line sees the address too.
+    abbrev pub first_set : (block : ℕ) → ℕ
+    first_set zero = 0
+    first_set (suc _) = count
+
+    pub record IsRecomputed (block : ℕ) (old new : Code) : Type 0 where
+      pub opening : List Line
+      pub lines : List Line
+      pub is : new ≡ (opening ++ lines, old.1)
+      pub opens : SetsPlanned (first_set block) opening
+      pub recomputes : Recomputes old.0 lines
+
+    pub record IsPlanned (code : Code) : Type 0 where
+      pub lines_are_low : All (Low count) code.0
+      pub end_is_low : Reads count (end_inputs code.1)
+      pub respects : All Respects code.0
+
+pub record Recomputed (old new : Graph) : Type 0 where
+  pub plan : Plan
+  pub count : ℕ
+  pub area : new.area ≡ old.area
+  pub parameters : new.params ≡ old.params
+  pub parameters_are_unplanned : All (IsUnplanned plan) old.params
+  pub read_are_unplanned : OfRead plan λ read. (read < count) × IsUnplanned plan read
+  pub blocks : (block : ℕ) (code : Code)
+      → get_elem? old.blocks block ≡ some code
+      → IsPlanned plan count code
+        × (changed : Code) × (get_elem? new.blocks block ≡ some changed)
+        × IsRecomputed plan count block code changed

@@ -3,482 +3,418 @@
 -- Authors: Kim Morrison, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Product comparison morphisms
+-- # Walking pairs
 --
--- Naturality of the product and coproduct constructions with respect to functors.
+-- We define a category `WalkingPair`, which is the index category for a binary (co)product diagram.
+-- A convenience method `Limits.pair 𝒞 X Y`, for `X, Y` objects of some category `C`, constructs the
+-- functor from the walking pair, hitting the given objects.
 --
 -- ## References
 -- * [Stacks: Products of pairs](https://stacks.math.columbia.edu/tag/001R)
 -- * [Stacks: coproducts of pairs](https://stacks.math.columbia.edu/tag/04AN)
 
+from mathlib.Base.Codes use Bool-coded
+from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, tags_apart
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, 𝟙ᶜ, ⌜◌⌝ₛ, ◌≫◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌
 use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Discrete.Basic use Discrete, Discrete-coded, discrete_category
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⋙◌, ◌⥤◌
 use mathlib.CategoryTheory.Functor.Basic.Functor
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, HasBinaryCoproduct-of, HasBinaryCoproducts, HasBinaryProduct,
-    HasBinaryProduct-of, HasBinaryProducts, coprod-desc, coprod-desc-comp, coprod-functor,
-    coprod-functor-obj-map, coprod-inl, coprod-inl-desc, coprod-inl-map, coprod-inr,
-    coprod-inr-desc, coprod-inr-map, coprod-map, coprod-map-desc, prod-braiding, prod-braiding-hom,
-    prod-comp-lift, prod-fst, prod-functor, prod-hom_ext, prod-lift, prod-lift-fst, prod-lift-map,
-    prod-lift-snd, prod-map, prod-map-fst, prod-map-snd, prod-snd, ◌⨯⟨◌⟩◌, ◌⨿⟨◌⟩◌
+from mathlib.CategoryTheory.Functor.Category use ◌≅ᶠ◌, ◌⟹◌
+from mathlib.CategoryTheory.Iso use ◌≅⟨◌⟩◌
+use mathlib.CategoryTheory.Iso.Iso
 use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.Combinatorics.Quiver.Basic use
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast
+use mathlib.Core.Prelude.Bool
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-prop, ap, ap₂, enc, in_all, in_all₃, in_eq, refl, sym, Π_encodes, ⇑, ⇓,
-    ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Discrete-coded, Functor-category,
-    Functor-coded, HasColimit-encodes, HasLimit-encodes, IsIso, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, WalkingPair-coded, discrete_category,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-lift-π, ◌$₁◌,
-    ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Bool, Coded, El, El-encodes, Prf, V⁰, ap, false, in_all, in_all₃, in_eq, out_eq, refl, subst,
+    sym, true, Π_encodes, Ω, ⇑, ⇓, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use DecidableEq, Equiv-equiv_like-coe, Inhabited
+from std.Equiv use ◌≃◌
+mod DecidableEq where
+  pub from mathlib.Core.Prelude.DecidableEq use of_discrete
 
--- The product comparison morphism.
---
--- In `mathlib.CategoryTheory.Limits.Preserves` we show this is always an iso iff
--- `F` preserves binary products.
-unfoldable pub prod_comparison {ℓ κ μ ν} :
+-- The type of objects for the diagram indexing a binary (co)product.
+pub data WalkingPair : Type 0 where
+  left : WalkingPair
+  right : WalkingPair
+
+pub mod WalkingPair where
+  abbrev pub code : WalkingPair → V⁰ {0}
+  code WalkingPair.left = ind_tag 0 ind_nil
+  code WalkingPair.right = ind_tag 1 ind_nil
+
+  abbrev pub code_inj : (x y : WalkingPair) → Prf (code x ≡ code y) → Id {0} WalkingPair x y
+  code_inj WalkingPair.left WalkingPair.left _ = Id.refl
+  code_inj WalkingPair.right WalkingPair.right _ = Id.refl
+  code_inj _ _ p = tags_apart p tt
+
+  instance abbrev pub coded : Coded WalkingPair
+  coded = record { code = code; inj = code_inj }
+
+pub from WalkingPair use coded as WalkingPair-coded
+
+pub mod WalkingPair where
+  abbrev pub rec {ℓ} :
+      {motive : WalkingPair → Type ℓ} (left' : motive WalkingPair.left)
+      (right' : motive WalkingPair.right) (t : WalkingPair)
+      → motive t
+  rec {motive} left' right' t = elim t as motive [
+    | WalkingPair.left ↦ left'
+    | WalkingPair.right ↦ right'
+  ]
+
+  abbrev pub cases_on {ℓ} :
+      {motive : WalkingPair → Type ℓ} (t : WalkingPair) (left' : motive WalkingPair.left)
+      (right' : motive WalkingPair.right)
+      → motive t
+  cases_on {motive} t left' right' = elim t as motive [
+    | WalkingPair.left ↦ left'
+    | WalkingPair.right ↦ right'
+  ]
+
+  instance abbrev pub inhabited : Inhabited WalkingPair
+  inhabited = record { default = WalkingPair.left }
+
+  instance abbrev pub decidable_eq : DecidableEq WalkingPair
+  decidable_eq = DecidableEq.of_discrete hlevel
+
+  abbrev pub swap-cases {ℓ} :
+      (motive : WalkingPair → Type ℓ) (x : WalkingPair) (h₁ : Unit {0} → motive WalkingPair.left)
+      (h₂ : Unit {0} → motive WalkingPair.right)
+      → motive x
+  swap-cases motive x h₁ h₂ = elim x as motive [
+    | WalkingPair.left ↦ h₁ tt
+    | WalkingPair.right ↦ h₂ tt
+  ]
+
+  -- The equivalence swapping left and right.
+  unfoldable pub swap : WalkingPair ≃ WalkingPair
+  swap =
+      Equiv.mk
+        (λ x. elim x as (λ _. WalkingPair) [
+          | WalkingPair.left ↦ WalkingPair.right
+          | WalkingPair.right ↦ WalkingPair.left
+        ])
+        (λ x. elim x as (λ _. WalkingPair) [
+          | WalkingPair.left ↦ WalkingPair.right
+          | WalkingPair.right ↦ WalkingPair.left
+        ])
+        (in_all λ j.
+          in_eq
+            (elim j
+              as (λ j.
+                swap-cases (λ _. WalkingPair)
+                  (swap-cases (λ _. WalkingPair) j (λ _. WalkingPair.right) λ _. WalkingPair.left)
+                  (λ _. WalkingPair.right) (λ _. WalkingPair.left)
+                ≡ j) [ WalkingPair.left ↦ refl | WalkingPair.right ↦ refl ]))
+        (in_all λ j.
+          in_eq
+            (elim j
+              as (λ j.
+                swap-cases (λ _. WalkingPair)
+                  (swap-cases (λ _. WalkingPair) j (λ _. WalkingPair.right) λ _. WalkingPair.left)
+                  (λ _. WalkingPair.right) (λ _. WalkingPair.left)
+                ≡ j) [ WalkingPair.left ↦ refl | WalkingPair.right ↦ refl ]))
+
+  pub swap_apply_left : ⟦ swap ⟧ WalkingPair.left ≡ WalkingPair.right
+  unfolding DFunLike.coe swap
+  swap_apply_left = refl
+
+  pub swap_apply_right : ⟦ swap ⟧ WalkingPair.right ≡ WalkingPair.left
+  unfolding DFunLike.coe swap
+  swap_apply_right = refl
+
+  pub swap_symm_apply_tt : ⟦ Equiv.symm swap ⟧ WalkingPair.left ≡ WalkingPair.right
+  unfolding DFunLike.coe swap
+  swap_symm_apply_tt = refl
+
+  pub swap_symm_apply_ff : ⟦ Equiv.symm swap ⟧ WalkingPair.right ≡ WalkingPair.left
+  unfolding DFunLike.coe swap
+  swap_symm_apply_ff = refl
+
+  -- An equivalence from `WalkingPair` to `Bool`, sometimes useful when reindexing limits.
+  unfoldable pub equiv_bool : WalkingPair ≃ Bool
+  equiv_bool =
+      Equiv.mk (λ x. elim x as (λ _. Bool) [ WalkingPair.left ↦ true | WalkingPair.right ↦ false ])
+        (λ b. elim b as (λ _. WalkingPair) [ false ↦ WalkingPair.right | true ↦ WalkingPair.left ])
+        (in_all λ j.
+          in_eq
+            (elim j
+              as (λ j.
+                Bool.rec_on {motive = λ _. WalkingPair}
+                  (swap-cases (λ _. Bool) j (λ _. true) λ _. false) WalkingPair.right
+                  WalkingPair.left
+                ≡ j) [ WalkingPair.left ↦ refl | WalkingPair.right ↦ refl ]))
+        (in_all λ b.
+          in_eq
+            (elim b
+              as (λ b.
+                swap-cases (λ _. Bool)
+                  (Bool.rec_on {motive = λ _. WalkingPair} b WalkingPair.right WalkingPair.left)
+                  (λ _. true) (λ _. false)
+                ≡ b) [ false ↦ refl | true ↦ refl ]))
+
+  pub equiv_bool_apply_left : ⟦ equiv_bool ⟧ WalkingPair.left ≡ true
+  unfolding DFunLike.coe equiv_bool
+  equiv_bool_apply_left = refl
+
+  pub equiv_bool_apply_right : ⟦ equiv_bool ⟧ WalkingPair.right ≡ false
+  unfolding DFunLike.coe equiv_bool
+  equiv_bool_apply_right = refl
+
+  pub equiv_bool_symm_apply_true : ⟦ Equiv.symm equiv_bool ⟧ true ≡ WalkingPair.left
+  unfolding DFunLike.coe equiv_bool
+  equiv_bool_symm_apply_true = refl
+
+  pub equiv_bool_symm_apply_false : ⟦ Equiv.symm equiv_bool ⟧ false ≡ WalkingPair.right
+  unfolding DFunLike.coe equiv_bool
+  equiv_bool_symm_apply_false = refl
+
+pub from WalkingPair use
+    inhabited as WalkingPair-inhabited, decidable_eq as WalkingPair-decidable_eq
+
+-- The function on the walking pair, sending the two points to `X` and `Y`.
+abbrev pub pair_function {ℓ} : {C : Type ℓ} (X Y : C) → WalkingPair → C
+pair_function X Y a = elim a [ WalkingPair.left ↦ X | WalkingPair.right ↦ Y ]
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ (X Y : C) where
+  pub pair_function_left : pair_function X Y WalkingPair.left ≡ X
+  pair_function_left = refl
+
+  pub pair_function_right : pair_function X Y WalkingPair.right ≡ Y
+  pair_function_right = refl
+
+pub mod Limits where
+  -- The diagram on the walking pair, sending the two points to `X` and `Y`.
+  abbrev pub pair {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X Y : C) → ⌜ Discrete WalkingPair ⌝ₛ ⥤ 𝒞
+  pair {C} 𝒞 X Y =
+      Discrete.functor 𝒞 λ j. elim j as (λ _. C) [ WalkingPair.left ↦ X | WalkingPair.right ↦ Y ]
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (X Y : C) where
+  pub pair-obj_left : (Limits.pair 𝒞 X Y).obj (Discrete.mk WalkingPair.left) ≡ X
+  pair-obj_left = refl
+
+  pub pair-obj_right : (Limits.pair 𝒞 X Y).obj (Discrete.mk WalkingPair.right) ≡ Y
+  pair-obj_right = refl
+
+pub mod Limits where
+  -- The natural transformation between two functors out of the
+  -- walking pair, specified by its components.
+  unfoldable pub map_pair {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {F G : ⌜ Discrete WalkingPair ⌝ₛ ⥤ 𝒞}
+      (f : F.obj (Discrete.mk WalkingPair.left) ⟶⟨ 𝒞 ⟩ G.obj (Discrete.mk WalkingPair.left))
+      (g : F.obj (Discrete.mk WalkingPair.right) ⟶⟨ 𝒞 ⟩ G.obj (Discrete.mk WalkingPair.right))
+      → F ⟹ G
+  map_pair ⦃𝒞⦄ {F} {G} f g =
+      ⇑ (record { app = λ x. app x.as'; naturality' = in_all₃ λ x y u. in_eq (nat x.as' y.as' u) })
+    where
+      app : (x : WalkingPair) → F.obj (record { as' = x }) ⟶⟨ 𝒞 ⟩ G.obj (record { as' = x })
+      app x = elim x as (λ x. F.obj (record { as' = x }) ⟶⟨ 𝒞 ⟩ G.obj (record { as' = x })) [
+        | WalkingPair.left ↦ f
+        | WalkingPair.right ↦ g
+      ]
+
+      d : WalkingPair → Type 0
+      d WalkingPair.left = Unit
+      d WalkingPair.right = ⊥
+
+      diag : (x : WalkingPair) (u : record { as' = x } ⟶ₛ record { as' = x })
+          → F $₁ u ≫ app x ≡ app x ≫ G $₁ u
+      diag x u =
+          let X : Discrete WalkingPair = record { as' = x } in
+          let e : u ≡ 𝟙ᶜ X = refl in
+          rw (e, Functor.map-id F X, Functor.map-id G X, Category.id-comp (app x),
+            Category.comp-id (app x))
+
+      nat : (x y : WalkingPair) (u : record { as' = x } ⟶ₛ record { as' = y })
+          → F $₁ u ≫ app y ≡ app x ≫ G $₁ u
+      nat WalkingPair.left WalkingPair.left u = diag WalkingPair.left u
+      nat WalkingPair.right WalkingPair.right u = diag WalkingPair.right u
+      nat WalkingPair.left WalkingPair.right u = absurd (subst d (Discrete.eq_of_hom u) tt)
+      nat WalkingPair.right WalkingPair.left u = absurd (subst d (sym (Discrete.eq_of_hom u)) tt)
+
+abbrev pub map_pair-cases {ℓ} :
+    (motive : Discrete WalkingPair → Type ℓ) (x : Discrete WalkingPair)
+    (h₁ : Unit {0} → motive (Discrete.mk WalkingPair.left))
+    (h₂ : Unit {0} → motive (Discrete.mk WalkingPair.right))
+    → motive x
+map_pair-cases motive x h₁ h₂ = elim x.as' as (λ x. motive (record { as' = x })) [
+  | WalkingPair.left ↦ h₁ tt
+  | WalkingPair.right ↦ h₂ tt
+]
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    {F G : ⌜ Discrete WalkingPair ⌝ₛ ⥤ 𝒞}
+    (f : F.obj (Discrete.mk WalkingPair.left) ⟶⟨ 𝒞 ⟩ G.obj (Discrete.mk WalkingPair.left))
+    (g : F.obj (Discrete.mk WalkingPair.right) ⟶⟨ 𝒞 ⟩ G.obj (Discrete.mk WalkingPair.right)) where
+  pub map_pair_left :
+      (⇓ (Limits.map_pair {F = F} {G = G} f g)).app (Discrete.mk WalkingPair.left) ≡ f
+  unfolding Limits.map_pair
+  map_pair_left = refl
+
+  pub map_pair_right :
+      (⇓ (Limits.map_pair {F = F} {G = G} f g)).app (Discrete.mk WalkingPair.right) ≡ g
+  unfolding Limits.map_pair
+  map_pair_right = refl
+
+map_pair_iso-cases_discrete_hom :
+    {X Y : Discrete WalkingPair} (motive : (X ⟶ₛ Y) → Ω) (x : X ⟶ₛ Y)
+    (h₁ : (u : X.as' ≡ Y.as') → El (motive (⇑ (Discrete.Hom.mk (in_eq u)))))
+    → El (motive x)
+map_pair_iso-cases_discrete_hom motive x h₁ = h₁ (Discrete.Hom.eq (⇓ x))
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {F G : ⌜ Discrete WalkingPair ⌝ₛ ⥤ 𝒞} where
+    mod _
+        (f : F.obj (record { as' = WalkingPair.left })
+          ≅⟨ 𝒞 ⟩ G.obj (record { as' = WalkingPair.left }))
+        (g : F.obj (record { as' = WalkingPair.right })
+          ≅⟨ 𝒞 ⟩ G.obj (record { as' = WalkingPair.right })) where
+      map_pair_iso-naturality_hom : {X Y : Discrete WalkingPair} (x : X ⟶ₛ Y) (u : X.as' ≐ Y.as')
+          → F $₁ ⇑ {F = X ⟶ₛ Y} (Discrete.Hom.mk u)
+              ≫ (elim Y.as' as (λ x. F.obj (record { as' = x }) ≅⟨ 𝒞 ⟩ G.obj (record { as' = x })) [
+                | WalkingPair.left ↦ f
+                | WalkingPair.right ↦ g
+              ]).hom
+            ≐ (elim X.as' as (λ x. F.obj (record { as' = x }) ≅⟨ 𝒞 ⟩ G.obj (record { as' = x })) [
+              | WalkingPair.left ↦ f
+              | WalkingPair.right ↦ g
+            ]).hom
+              ≫ G $₁ ⇑ {F = X ⟶ₛ Y} (Discrete.Hom.mk u)
+      map_pair_iso-naturality_hom x u = in_eq (
+          nat
+            (λ j.
+              (elim j.as' as (λ z. F.obj (record { as' = z }) ≅⟨ 𝒞 ⟩ G.obj (record { as' = z })) [
+                | WalkingPair.left ↦ f
+                | WalkingPair.right ↦ g
+              ]).hom)
+            (ap Discrete.mk (out_eq u)) _)
+        where
+          nat :
+              (c : (j : Discrete WalkingPair) → F.obj j ⟶⟨ 𝒞 ⟩ G.obj j) {j k : Discrete WalkingPair}
+              → j ≡ k
+              → (h : j ⟶ₛ k) → F $₁ h ≫ c k ≡ c j ≫ G $₁ h
+          nat c {j} p =
+              subst (λ k. (h : j ⟶ₛ k) → F $₁ h ≫ c k ≡ c j ≫ G $₁ h) p
+                λ h. simp (Discrete.Functor-map-id, Category.id-comp, Category.comp-id)
+
+      pub map_pair_iso-naturality : (X Y : Discrete WalkingPair) (x : X ⟶ₛ Y)
+          → F $₁ x
+              ≫ (elim Y.as' as (λ x. F.obj (Discrete.mk x) ≅⟨ 𝒞 ⟩ G.obj (record { as' = x })) [
+                | WalkingPair.left ↦ f
+                | WalkingPair.right ↦ g
+              ]).hom
+            ≐ (elim X.as' as (λ x. F.obj (record { as' = x }) ≅⟨ 𝒞 ⟩ G.obj (record { as' = x })) [
+              | WalkingPair.left ↦ f
+              | WalkingPair.right ↦ g
+            ]).hom
+              ≫ G $₁ x
+      map_pair_iso-naturality X Y x =
+          map_pair_iso-cases_discrete_hom
+            (λ x.
+              F $₁ x ≫ (map_pair-cases (λ j. F.obj j ≅⟨ 𝒞 ⟩ G.obj j) Y (λ _. f) λ _. g).hom
+              ≡ᵖ (map_pair-cases (λ j. F.obj j ≅⟨ 𝒞 ⟩ G.obj j) X (λ _. f) λ _. g).hom ≫ G $₁ x)
+            x λ u. map_pair_iso-naturality_hom x (in_eq u)
+
+    -- The natural isomorphism between two functors out of the walking pair, specified by its
+    -- components.
+    unfoldable pub map_pair_iso :
+        (f : F.obj (Discrete.mk WalkingPair.left) ≅⟨ 𝒞 ⟩ G.obj (Discrete.mk WalkingPair.left))
+        (g : F.obj (Discrete.mk WalkingPair.right) ≅⟨ 𝒞 ⟩ G.obj (Discrete.mk WalkingPair.right))
+        → F ≅ᶠ G
+    map_pair_iso f g =
+        NatIso.of_components
+          (λ j. elim j.as' as (λ x. F.obj (record { as' = x }) ≅⟨ 𝒞 ⟩ G.obj (record { as' = x })) [
+            | WalkingPair.left ↦ f
+            | WalkingPair.right ↦ g
+          ])
+          (map_pair_iso-naturality f g)
+
+    mod _
+        (f : F.obj (record { as' = WalkingPair.left })
+          ≅⟨ 𝒞 ⟩ G.obj (record { as' = WalkingPair.left }))
+        (g : F.obj (record { as' = WalkingPair.right })
+          ≅⟨ 𝒞 ⟩ G.obj (record { as' = WalkingPair.right }))
+        (X : Discrete WalkingPair) where
+      pub map_pair_iso-hom-app :
+          (⇓ (map_pair_iso f g).hom).app X
+          ≡ (elim X.as' as (λ x. F.obj (Discrete.mk x) ≅⟨ 𝒞 ⟩ G.obj (Discrete.mk x)) [
+            | WalkingPair.left ↦ f
+            | WalkingPair.right ↦ g
+          ]).hom
+      unfolding map_pair_iso
+      map_pair_iso-hom-app = refl
+
+      pub map_pair_iso-inv-app :
+          (⇓ (map_pair_iso f g).inv).app X
+          ≡ (elim X.as' as (λ x. F.obj (Discrete.mk x) ≅⟨ 𝒞 ⟩ G.obj (Discrete.mk x)) [
+            | WalkingPair.left ↦ f
+            | WalkingPair.right ↦ g
+          ]).inv
+      unfolding map_pair_iso
+      map_pair_iso-inv-app = refl
+
+  mod _ (F : ⌜ Discrete WalkingPair ⌝ₛ ⥤ 𝒞) where
+    -- Every functor out of the walking pair is naturally isomorphic (actually, equal) to a
+    -- `Limits.pair`
+    unfoldable pub diagram-Iso-pair :
+        F
+        ≅ᶠ Limits.pair 𝒞
+            (F.obj (Discrete.mk WalkingPair.left))
+            (F.obj (Discrete.mk WalkingPair.right))
+    diagram-Iso-pair =
+        map_pair_iso (Iso.refl 𝒞 (F.obj (record { as' = WalkingPair.left })))
+          (Iso.refl 𝒞 (F.obj (record { as' = WalkingPair.right })))
+
+    pub diagram-Iso-pair-hom-app : (X : Discrete WalkingPair)
+        → (⇓ diagram-Iso-pair.hom).app X
+          ≡ (elim X.as'
+              as (λ x.
+                F.obj (Discrete.mk x)
+                ≅⟨ 𝒞 ⟩
+                  (Limits.pair 𝒞
+                      (F.obj (Discrete.mk WalkingPair.left))
+                      (F.obj (Discrete.mk WalkingPair.right))).obj
+                    (Discrete.mk x)) [
+                      | WalkingPair.left ↦ Iso.refl 𝒞 (F.obj (Discrete.mk WalkingPair.left))
+                      | WalkingPair.right ↦ Iso.refl 𝒞 (F.obj (Discrete.mk WalkingPair.right))
+                    ]).hom
+    unfolding diagram-Iso-pair map_pair_iso
+    diagram-Iso-pair-hom-app X = refl
+
+    pub diagram-Iso-pair-inv-app : (X : Discrete WalkingPair)
+        → (⇓ diagram-Iso-pair.inv).app X
+          ≡ (elim X.as'
+              as (λ x.
+                F.obj (Discrete.mk x)
+                ≅⟨ 𝒞 ⟩
+                  (Limits.pair 𝒞
+                      (F.obj (Discrete.mk WalkingPair.left))
+                      (F.obj (Discrete.mk WalkingPair.right))).obj
+                    (Discrete.mk x)) [
+                      | WalkingPair.left ↦ Iso.refl 𝒞 (F.obj (Discrete.mk WalkingPair.left))
+                      | WalkingPair.right ↦ Iso.refl 𝒞 (F.obj (Discrete.mk WalkingPair.right))
+                    ]).inv
+    unfolding diagram-Iso-pair map_pair_iso
+    diagram-Iso-pair-inv-app X = refl
+
+-- The natural isomorphism between `Limits.pair 𝒞 X Y ⋙ F` and `Limits.pair 𝒟 (F.obj X) (F.obj Y)`.
+unfoldable pub pair_comp {ℓ κ μ ν} :
     {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-    ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-    → F.obj (A ⨯⟨ 𝒞 ⟩ B) ⟶⟨ 𝒟 ⟩ F.obj A ⨯⟨ 𝒟 ⟩ F.obj B
-prod_comparison ⦃𝒞⦄ F A B = prod-lift (F $₁ prod-fst 𝒞) (F $₁ prod-snd 𝒞)
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-    ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄ where
-  unfoldable pub coprod_comparison : F.obj A ⨿⟨ 𝒟 ⟩ F.obj B ⟶⟨ 𝒟 ⟩ F.obj (A ⨿⟨ 𝒞 ⟩ B)
-  coprod_comparison = coprod-desc (F $₁ coprod-inl 𝒞) (F $₁ coprod-inr 𝒞)
-
-  pub inl-coprod_comparison : coprod-inl 𝒟 ≫ coprod_comparison ≡ F $₁ coprod-inl 𝒞
-  unfolding coprod_comparison
-  inl-coprod_comparison = coprod-inl-desc _ _
-
-  pub inl-coprod_comparison_assoc : {Z : D} (h : F.obj (A ⨿⟨ 𝒞 ⟩ B) ⟶⟨ 𝒟 ⟩ Z)
-      → coprod-inl 𝒟 ≫ coprod_comparison ≫ h ≡ F $₁ coprod-inl 𝒞 ≫ h
-  inl-coprod_comparison_assoc h =
-      rw (← Category.assoc) (Reassoc.eq-whisker' inl-coprod_comparison h)
-
-pub prod_comparison-fst {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-    ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-    → prod_comparison F A B ≫ prod-fst 𝒟 ≡ F $₁ prod-fst 𝒞
-unfolding prod_comparison
-prod_comparison-fst F A B = simp prod-lift-fst
-
-pub prod_comparison-fst_assoc {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-    ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄ {Z : D} (h : F.obj A ⟶⟨ 𝒟 ⟩ Z)
-    → prod_comparison F A B ≫ prod-fst 𝒟 ≫ h ≡ F $₁ prod-fst 𝒞 ≫ h
-prod_comparison-fst_assoc F A B h =
-    rw (← Category.assoc) (Reassoc.eq-whisker' (prod_comparison-fst F A B) h)
-
-pub prod_comparison-snd {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-    ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-    → prod_comparison F A B ≫ prod-snd 𝒟 ≡ F $₁ prod-snd 𝒞
-unfolding prod_comparison
-prod_comparison-snd F A B = simp prod-lift-snd
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ where
-  pub inr-coprod_comparison :
-      (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-      ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄
-      → coprod-inr 𝒟 ≫ coprod_comparison F A B ≡ F $₁ coprod-inr 𝒞
-  unfolding coprod_comparison
-  inr-coprod_comparison F A B = coprod-inr-desc _ _
-
-  pub prod_comparison-snd_assoc :
-      (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-      ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄ {Z : D} (h : F.obj B ⟶⟨ 𝒟 ⟩ Z)
-      → prod_comparison F A B ≫ prod-snd 𝒟 ≫ h ≡ F $₁ prod-snd 𝒞 ≫ h
-  prod_comparison-snd_assoc F A B h =
-      rw (← Category.assoc) (Reassoc.eq-whisker' (prod_comparison-snd F A B) h)
-
-  pub inr-coprod_comparison_assoc :
-      (F : 𝒞 ⥤ 𝒟) (A B : C) ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-      ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄ {Z : D} (h : F.obj (A ⨿⟨ 𝒞 ⟩ B) ⟶⟨ 𝒟 ⟩ Z)
-      → coprod-inr 𝒟 ≫ coprod_comparison F A B ≫ h ≡ F $₁ coprod-inr 𝒞 ≫ h
-  inr-coprod_comparison_assoc F A B h =
-      rw (← Category.assoc) (Reassoc.eq-whisker' (inr-coprod_comparison F A B) h)
-
-  -- Naturality of the `prod_comparison` morphism in both arguments.
-  pub prod_comparison_natural :
-      (F : 𝒞 ⥤ 𝒟) {A A' B B' : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-      ⦃bpA'B' : HasBinaryProduct 𝒞 A' B'⦄ ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃bpFA' : HasBinaryProduct 𝒟 (F.obj A') (F.obj B')⦄ (f : A ⟶⟨ 𝒞 ⟩ A') (g : B ⟶⟨ 𝒞 ⟩ B')
-      → F $₁ prod-map f g ≫ prod_comparison F A' B'
-        ≡ prod_comparison F A B ≫ prod-map (F $₁ f) (F $₁ g)
-  unfolding prod_comparison
-  prod_comparison_natural F f g =
-      grind (prod-lift-map, prod-comp-lift, Functor.map-comp, prod-map-fst, prod-map-snd, El-prop)
-
-  pub coprod_comparison_natural :
-      (F : 𝒞 ⥤ 𝒟) {A A' B B' : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-      ⦃bcA'B' : HasBinaryCoproduct 𝒞 A' B'⦄ ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃bcFA' : HasBinaryCoproduct 𝒟 (F.obj A') (F.obj B')⦄ (f : A' ⟶⟨ 𝒞 ⟩ A) (g : B' ⟶⟨ 𝒞 ⟩ B)
-      → coprod_comparison F A' B' ≫ F $₁ coprod-map f g
-        ≡ coprod-map (F $₁ f) (F $₁ g) ≫ coprod_comparison F A B
-  unfolding coprod_comparison
-  coprod_comparison_natural F f g =
-      coprod-desc-comp _ _ _
-      ∙ ap₂ coprod-desc
-          (sym (Functor.map-comp F _ _)
-            ∙ ap (λ h. F $₁ h) (coprod-inl-map f g)
-            ∙ Functor.map-comp F _ _)
-          (sym (Functor.map-comp F _ _)
-            ∙ ap (λ h. F $₁ h) (coprod-inr-map f g)
-            ∙ Functor.map-comp F _ _)
-      ∙ sym (coprod-map-desc _ _ _ _)
-
-  pub prod_comparison_natural_assoc :
-      (F : 𝒞 ⥤ 𝒟) {A A' B B' : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-      ⦃bpA'B' : HasBinaryProduct 𝒞 A' B'⦄ ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃bpFA' : HasBinaryProduct 𝒟 (F.obj A') (F.obj B')⦄ (f : A ⟶⟨ 𝒞 ⟩ A') (g : B ⟶⟨ 𝒞 ⟩ B') {Z : D}
-      (h : F.obj A' ⨯⟨ 𝒟 ⟩ F.obj B' ⟶⟨ 𝒟 ⟩ Z)
-      → F $₁ prod-map f g ≫ prod_comparison F A' B' ≫ h
-        ≡ prod_comparison F A B ≫ prod-map (F $₁ f) (F $₁ g) ≫ h
-  prod_comparison_natural_assoc F f g h =
-      sym (Category.assoc _ _ h)
-      ∙ Reassoc.eq-whisker' (prod_comparison_natural F f g) h
-      ∙ Category.assoc _ _ h
-
-  pub coprod_comparison_natural_assoc :
-      (F : 𝒞 ⥤ 𝒟) {A A' B B' : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-      ⦃bcA'B' : HasBinaryCoproduct 𝒞 A' B'⦄ ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃bcFA' : HasBinaryCoproduct 𝒟 (F.obj A') (F.obj B')⦄ (f : A' ⟶⟨ 𝒞 ⟩ A) (g : B' ⟶⟨ 𝒞 ⟩ B)
-      {Z : D} (h : F.obj (A ⨿⟨ 𝒞 ⟩ B) ⟶⟨ 𝒟 ⟩ Z)
-      → coprod_comparison F A' B' ≫ F $₁ coprod-map f g ≫ h
-        ≡ coprod-map (F $₁ f) (F $₁ g) ≫ coprod_comparison F A B ≫ h
-  coprod_comparison_natural_assoc F f g h =
-      sym (Category.assoc _ _ h)
-      ∙ Reassoc.eq-whisker' (coprod_comparison_natural F f g) h
-      ∙ Category.assoc _ _ h
-
-  -- Naturality of the `prod_comparison` morphism in a natural transformation.
-  pub prod_comparison_natural_of_nat_trans :
-      {F : 𝒞 ⥤ 𝒟} {A B : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-      ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄ {H : 𝒞 ⥤ 𝒟}
-      ⦃bpHA : HasBinaryProduct 𝒟 (H.obj A) (H.obj B)⦄ (α : F ⟹ H)
-      → (⇓ α).app (A ⨯⟨ 𝒞 ⟩ B) ≫ prod_comparison H A B
-        ≡ prod_comparison F A B ≫ prod-map ((⇓ α).app A) ((⇓ α).app B)
-  unfolding prod_comparison
-  prod_comparison_natural_of_nat_trans α =
-      rw (prod-comp-lift, prod-lift-map, ← NatTrans.naturality (⇓ α), ← NatTrans.naturality (⇓ α))
-
-  pub coprod_comparison_natural_of_nat_trans :
-      {F : 𝒞 ⥤ 𝒟} {A B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-      ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄ {H : 𝒞 ⥤ 𝒟}
-      ⦃bcHA : HasBinaryCoproduct 𝒟 (H.obj A) (H.obj B)⦄ (α : H ⟹ F)
-      → coprod_comparison H A B ≫ (⇓ α).app (A ⨿⟨ 𝒞 ⟩ B)
-        ≡ coprod-map ((⇓ α).app A) ((⇓ α).app B) ≫ coprod_comparison F A B
-  unfolding coprod_comparison
-  coprod_comparison_natural_of_nat_trans α =
-      rw (coprod-desc-comp, coprod-map-desc, ← NatTrans.naturality (⇓ α),
-        ← NatTrans.naturality (⇓ α))
-
-  pub prod_comparison_natural_of_nat_trans_assoc :
-      {F : 𝒞 ⥤ 𝒟} {A B : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-      ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄ {H : 𝒞 ⥤ 𝒟}
-      ⦃bpHA : HasBinaryProduct 𝒟 (H.obj A) (H.obj B)⦄ (α : F ⟹ H) {Z : D}
-      (h : H.obj A ⨯⟨ 𝒟 ⟩ H.obj B ⟶⟨ 𝒟 ⟩ Z)
-      → (⇓ α).app (A ⨯⟨ 𝒞 ⟩ B) ≫ prod_comparison H A B ≫ h
-        ≡ prod_comparison F A B ≫ prod-map ((⇓ α).app A) ((⇓ α).app B) ≫ h
-  prod_comparison_natural_of_nat_trans_assoc α h =
-      sym (Category.assoc _ _ h)
-      ∙ Reassoc.eq-whisker' (prod_comparison_natural_of_nat_trans α) h
-      ∙ Category.assoc _ _ h
-
-  pub coprod_comparison_natural_of_nat_trans_assoc :
-      {F : 𝒞 ⥤ 𝒟} {A B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-      ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄ {H : 𝒞 ⥤ 𝒟}
-      ⦃bcHA : HasBinaryCoproduct 𝒟 (H.obj A) (H.obj B)⦄ (α : H ⟹ F) {Z : D}
-      (h : F.obj (A ⨿⟨ 𝒞 ⟩ B) ⟶⟨ 𝒟 ⟩ Z)
-      → coprod_comparison H A B ≫ (⇓ α).app (A ⨿⟨ 𝒞 ⟩ B) ≫ h
-        ≡ coprod-map ((⇓ α).app A) ((⇓ α).app B) ≫ coprod_comparison F A B ≫ h
-  coprod_comparison_natural_of_nat_trans_assoc α h =
-      sym (Category.assoc _ _ h)
-      ∙ Reassoc.eq-whisker' (coprod_comparison_natural_of_nat_trans α) h
-      ∙ Category.assoc _ _ h
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ ⦃bpD : HasBinaryProducts 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-    (A : C) where
-  pub prod_comparison_nat_trans-naturality : (f Y : C) (f' : f ⟶⟨ 𝒞 ⟩ Y)
-      → ((prod-functor 𝒞).obj A ⋙ F) $₁ f' ≫ prod_comparison F A Y
-        ≐ prod_comparison F A f ≫ (F ⋙ (prod-functor 𝒟).obj (F.obj A)) $₁ f'
-  prod_comparison_nat_trans-naturality _ _ _ =
-      in_eq (simp (prod_comparison_natural, Functor.map-id))
-
-  -- The product comparison morphism from F(A ⨯ -) to FA ⨯ F-, whose components are given by
-  -- `prod_comparison`.
-  unfoldable pub prod_comparison_nat_trans :
-      (prod-functor 𝒞).obj A ⋙ F ⟹ F ⋙ (prod-functor 𝒟).obj (F.obj A)
-  prod_comparison_nat_trans = ⇑ (record {
-    app = λ B. prod_comparison F A B;
-    naturality' =
-        enc
-          {P = (f Y : C) (f' : f ⟶⟨ 𝒞 ⟩ Y)
-            → ((prod-functor 𝒞).obj A ⋙ F) $₁ f' ≫ prod_comparison F A Y
-              ≐ prod_comparison F A f ≫ (F ⋙ (prod-functor 𝒟).obj (F.obj A)) $₁ f'}
-          λ _ _ _. in_eq (simp (prod_comparison_natural, Functor.map-id));
-  })
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ ⦃bcC : HasBinaryCoproducts 𝒞⦄ ⦃bcD : HasBinaryCoproducts 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-    (A : C) where
-  unfoldable pub coprod_comparison_nat_trans :
-      F ⋙ (coprod-functor 𝒟).obj (F.obj A) ⟹ (coprod-functor 𝒞).obj A ⋙ F
-  coprod_comparison_nat_trans = ⇑ (record {
-    app = λ B. coprod_comparison F A B;
-    naturality' = in_all₃ λ X Y f. in_eq (
-        rw (Functor.comp-map F ((coprod-functor 𝒟).obj (F.obj A)) f,
-            Functor.comp-map F ((coprod-functor 𝒟).obj (F.obj A)) f,
-            coprod-functor-obj-map (F.obj A) (F $₁ f), coprod-functor-obj-map (F.obj A) (F $₁ f))
-          (sym (rw (Functor.map-id F A) at (coprod_comparison_natural F (𝟙⟨ 𝒞 ⟩ A) f))));
-  })
-
-  pub coprod_comparison_nat_trans-app :
-      (B : C) → (⇓ coprod_comparison_nat_trans).app B ≡ coprod_comparison F A B
-  unfolding coprod_comparison coprod_comparison_nat_trans
-  coprod_comparison_nat_trans-app B = refl
-
-pub prod_comparison_nat_trans-app {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ ⦃bpC : HasBinaryProducts 𝒞⦄ ⦃bpD : HasBinaryProducts 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-    (A B : C)
-    → (⇓ (prod_comparison_nat_trans F A)).app B ≡ prod_comparison F A B
-unfolding prod_comparison prod_comparison_nat_trans
-prod_comparison_nat_trans-app F A B = refl
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {A : C} where
-  mod _ {B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄ ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃isoFA : IsIso (coprod_comparison F A B)⦄ where
-    pub map-inl-inv-coprod_comparison :
-        F $₁ coprod-inl 𝒞 ≫ CategoryTheory.inv (coprod_comparison F A B) ≡ coprod-inl 𝒟
-    map-inl-inv-coprod_comparison =
-        (IsIso.comp-inv-eq (coprod_comparison F A B)).1 (sym (inl-coprod_comparison F A B))
-
-    pub map-inl-inv-coprod_comparison_assoc : {Z : D} (h : F.obj A ⨿⟨ 𝒟 ⟩ F.obj B ⟶⟨ 𝒟 ⟩ Z)
-        → F $₁ coprod-inl 𝒞 ≫ CategoryTheory.inv (coprod_comparison F A B) ≫ h ≡ coprod-inl 𝒟 ≫ h
-    map-inl-inv-coprod_comparison_assoc h = rw (← Category.assoc) (
-        Reassoc.eq-whisker'
-          ((IsIso.comp-inv-eq (coprod_comparison F A B)).1 (sym (inl-coprod_comparison F A B))) h)
-
-  mod _ {B : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄ ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃isoFA : IsIso (prod_comparison F A B)⦄ where
-    pub inv-prod_comparison-map-fst :
-        CategoryTheory.inv (prod_comparison F A B) ≫ F $₁ prod-fst 𝒞 ≡ prod-fst 𝒟
-    inv-prod_comparison-map-fst = simp (prod_comparison-fst, IsIso.inv-comp-eq)
-
-    pub inv-prod_comparison-map-fst_assoc : {Z : D} (h : F.obj A ⟶⟨ 𝒟 ⟩ Z)
-        → CategoryTheory.inv (prod_comparison F A B) ≫ F $₁ prod-fst 𝒞 ≫ h ≡ prod-fst 𝒟 ≫ h
-    inv-prod_comparison-map-fst_assoc h =
-        rw (← Category.assoc) (Reassoc.eq-whisker' inv-prod_comparison-map-fst h)
-
-    pub inv-prod_comparison-map-snd :
-        CategoryTheory.inv (prod_comparison F A B) ≫ F $₁ prod-snd 𝒞 ≡ prod-snd 𝒟
-    inv-prod_comparison-map-snd = simp (prod_comparison-snd, IsIso.inv-comp-eq)
-
-    pub inv-prod_comparison-map-snd_assoc : {Z : D} (h : F.obj B ⟶⟨ 𝒟 ⟩ Z)
-        → CategoryTheory.inv (prod_comparison F A B) ≫ F $₁ prod-snd 𝒞 ≫ h ≡ prod-snd 𝒟 ≫ h
-    inv-prod_comparison-map-snd_assoc h =
-        rw (← Category.assoc) (Reassoc.eq-whisker' inv-prod_comparison-map-snd h)
-
-  mod _ {B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄ ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃isoFA : IsIso (coprod_comparison F A B)⦄ where
-    pub map-inr-inv-coprod_comparison :
-        F $₁ coprod-inr 𝒞 ≫ CategoryTheory.inv (coprod_comparison F A B) ≡ coprod-inr 𝒟
-    map-inr-inv-coprod_comparison =
-        (IsIso.comp-inv-eq (coprod_comparison F A B)).1 (sym (inr-coprod_comparison F A B))
-
-    pub map-inr-inv-coprod_comparison_assoc : {Z : D} (h : F.obj A ⨿⟨ 𝒟 ⟩ F.obj B ⟶⟨ 𝒟 ⟩ Z)
-        → F $₁ coprod-inr 𝒞 ≫ CategoryTheory.inv (coprod_comparison F A B) ≫ h ≡ coprod-inr 𝒟 ≫ h
-    map-inr-inv-coprod_comparison_assoc h =
-        simp Category.assoc at (Reassoc.eq-whisker' map-inr-inv-coprod_comparison h)
-
-  -- If the product comparison morphism is an iso, its inverse is natural.
-  pub prod_comparison-inv_natural :
-      {A' B B' : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄ ⦃bpA'B' : HasBinaryProduct 𝒞 A' B'⦄
-      ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃bpFA' : HasBinaryProduct 𝒟 (F.obj A') (F.obj B')⦄ (f : A ⟶⟨ 𝒞 ⟩ A') (g : B ⟶⟨ 𝒞 ⟩ B')
-      ⦃isoFA : IsIso (prod_comparison F A B)⦄ ⦃isoFA' : IsIso (prod_comparison F A' B')⦄
-      → CategoryTheory.inv (prod_comparison F A B) ≫ F $₁ prod-map f g
-        ≡ prod-map (F $₁ f) (F $₁ g) ≫ CategoryTheory.inv (prod_comparison F A' B')
-  prod_comparison-inv_natural {A'} {B} {B'} f g = (IsIso.eq-comp-inv (prod_comparison F A' B')).1 (
-      rw Category.assoc
-        ((IsIso.inv-comp-eq (prod_comparison F A B)).1 (prod_comparison_natural F f g)))
-
-  mod _ {A' B B' : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄ ⦃bcA'B' : HasBinaryCoproduct 𝒞 A' B'⦄
-      ⦃bcFA : HasBinaryCoproduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃bcFA' : HasBinaryCoproduct 𝒟 (F.obj A') (F.obj B')⦄ (f : A' ⟶⟨ 𝒞 ⟩ A) (g : B' ⟶⟨ 𝒞 ⟩ B)
-      ⦃isoFA : IsIso (coprod_comparison F A B)⦄ ⦃isoFA' : IsIso (coprod_comparison F A' B')⦄ where
-    pub coprod_comparison-inv_natural :
-        F $₁ coprod-map f g ≫ CategoryTheory.inv (coprod_comparison F A B)
-        ≡ CategoryTheory.inv (coprod_comparison F A' B') ≫ coprod-map (F $₁ f) (F $₁ g)
-    coprod_comparison-inv_natural = (IsIso.comp-inv-eq (coprod_comparison F A B)).1 (
-        rw Category.assoc
-          ((IsIso.eq-inv-comp (coprod_comparison F A' B')).1 (coprod_comparison_natural F f g)))
-
-    pub coprod_comparison-inv_natural_assoc : {Z : D} (h : F.obj A ⨿⟨ 𝒟 ⟩ F.obj B ⟶⟨ 𝒟 ⟩ Z)
-        → F $₁ coprod-map f g ≫ CategoryTheory.inv (coprod_comparison F A B) ≫ h
-          ≡ CategoryTheory.inv (coprod_comparison F A' B') ≫ coprod-map (F $₁ f) (F $₁ g) ≫ h
-    coprod_comparison-inv_natural_assoc h =
-        simp Category.assoc at (Reassoc.eq-whisker' coprod_comparison-inv_natural h)
-
-  pub prod_comparison-inv_natural_assoc :
-      {A' B B' : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄ ⦃bpA'B' : HasBinaryProduct 𝒞 A' B'⦄
-      ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-      ⦃bpFA' : HasBinaryProduct 𝒟 (F.obj A') (F.obj B')⦄ (f : A ⟶⟨ 𝒞 ⟩ A') (g : B ⟶⟨ 𝒞 ⟩ B')
-      ⦃isoFA : IsIso (prod_comparison F A B)⦄ ⦃isoFA' : IsIso (prod_comparison F A' B')⦄ {Z : D}
-      (h : F.obj (A' ⨯⟨ 𝒞 ⟩ B') ⟶⟨ 𝒟 ⟩ Z)
-      → CategoryTheory.inv (prod_comparison F A B) ≫ F $₁ prod-map f g ≫ h
-        ≡ prod-map (F $₁ f) (F $₁ g) ≫ CategoryTheory.inv (prod_comparison F A' B') ≫ h
-  prod_comparison-inv_natural_assoc f g h =
-      sym (Category.assoc _ _ h)
-      ∙ Reassoc.eq-whisker' (prod_comparison-inv_natural f g) h
-      ∙ Category.assoc _ _ h
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃bpC : HasBinaryProducts 𝒞⦄ ⦃bpD : HasBinaryProducts 𝒟⦄
-    (A : C) ⦃isoFA : (B : C) → IsIso (prod_comparison F A B)⦄ where
-  pub prod_comparison_nat_iso-nat_trans-IsIso : IsIso (prod_comparison_nat_trans F A)
-  unfolding prod_comparison_nat_trans
-  prod_comparison_nat_iso-nat_trans-IsIso = NatIso.IsIso-of_IsIso-app (⇑ (record {
-    app = λ B. prod_comparison F A B;
-    naturality' = in_all λ f. enc (prod_comparison_nat_trans-naturality F A f);
-  }))
-
-  -- The natural isomorphism F(A ⨯ -) ≅ FA ⨯ F-, provided each `prod_comparison F A B` is an
-  -- isomorphism (as `B` changes).
-  unfoldable pub prod_comparison_nat_iso :
-      (prod-functor 𝒞).obj A ⋙ F ≅ᶠ F ⋙ (prod-functor 𝒟).obj (F.obj A)
-  unfolding prod_comparison_nat_trans
-  prod_comparison_nat_iso =
-      let instance iisoFA : IsIso (prod_comparison_nat_trans F A) = NatIso.IsIso-of_IsIso-app (
-        ⇑ (record {
-          app = λ B. prod_comparison F A B;
-          naturality' = in_all λ f. enc (prod_comparison_nat_trans-naturality F A f);
-        })) in
-      record {
-        hom = prod_comparison_nat_trans F A;
-        inv = CategoryTheory.inv (prod_comparison_nat_trans F A);
-        hom_inv_id' = in_eq (IsIso.hom-inv-id (prod_comparison_nat_trans F A));
-        inv_hom_id' = in_eq (IsIso.inv-hom-id (prod_comparison_nat_trans F A));
-      }
-
-  pub prod_comparison_nat_iso-inv :
-      prod_comparison_nat_iso.inv ≡ CategoryTheory.inv
-        (prod_comparison_nat_trans F A)
-        ⦃I = prod_comparison_nat_iso-nat_trans-IsIso⦄
-  unfolding CategoryTheory.inv prod_comparison_nat_iso
-  prod_comparison_nat_iso-inv = refl
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
-  mod _ ⦃bcC : HasBinaryCoproducts 𝒞⦄ ⦃bcD : HasBinaryCoproducts 𝒟⦄ (A : C)
-      ⦃isoFA : (B : C) → IsIso (coprod_comparison F A B)⦄ where
-    pub coprod_comparison_nat_iso-is_iso : IsIso (coprod_comparison_nat_trans F A)
-    unfolding coprod_comparison_nat_trans
-    coprod_comparison_nat_iso-is_iso = NatIso.IsIso-of_IsIso-app _
-
-    unfoldable pub coprod_comparison_nat_iso :
-        (coprod-functor 𝒞).obj A ⋙ F ≅ᶠ F ⋙ (coprod-functor 𝒟).obj (F.obj A)
-    unfolding coprod_comparison_nat_trans
-    coprod_comparison_nat_iso =
-        let instance iisoFA : IsIso (coprod_comparison_nat_trans F A) =
-          NatIso.IsIso-of_IsIso-app _ in
-        record {
-          hom = CategoryTheory.inv (coprod_comparison_nat_trans F A);
-          inv = coprod_comparison_nat_trans F A;
-          hom_inv_id' = in_eq (IsIso.inv-hom-id (coprod_comparison_nat_trans F A));
-          inv_hom_id' = in_eq (IsIso.hom-inv-id (coprod_comparison_nat_trans F A));
-        }
-
-    pub coprod_comparison_nat_iso-inv :
-        coprod_comparison_nat_iso.inv ≡ coprod_comparison_nat_trans F A
-    unfolding coprod_comparison_nat_iso coprod_comparison_nat_trans
-    coprod_comparison_nat_iso-inv = refl
-
-  pub prod_comparison_nat_iso-hom :
-      ⦃bpC : HasBinaryProducts 𝒞⦄ ⦃bpD : HasBinaryProducts 𝒟⦄ (A : C)
-      ⦃isoFA : (B : C) → IsIso (prod_comparison F A B)⦄
-      → (prod_comparison_nat_iso F A).hom ≡ prod_comparison_nat_trans F A
-  unfolding prod_comparison_nat_iso prod_comparison_nat_trans
-  prod_comparison_nat_iso-hom A = refl
-
-  pub coprod_comparison_nat_iso-hom :
-      ⦃bcC : HasBinaryCoproducts 𝒞⦄ ⦃bcD : HasBinaryCoproducts 𝒟⦄ (A : C)
-      ⦃isoFA : (B : C) → IsIso (coprod_comparison F A B)⦄
-      → (coprod_comparison_nat_iso A).hom
-        ≡ CategoryTheory.inv
-            (coprod_comparison_nat_trans F A)
-            ⦃I = coprod_comparison_nat_iso-is_iso A⦄
-  unfolding CategoryTheory.inv coprod_comparison_nat_iso
-  coprod_comparison_nat_iso-hom A = refl
-
-pub prod_comparison-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄ (F : 𝒞 ⥤ 𝒟)
-    (G : 𝒟 ⥤ ℰ) {A B : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-    ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄
-    ⦃bpGF : HasBinaryProduct ℰ (G.obj (F.obj A)) (G.obj (F.obj B))⦄
-    ⦃bpFG : HasBinaryProduct ℰ ((F ⋙ G).obj A) ((F ⋙ G).obj B)⦄
-    → prod_comparison (F ⋙ G) A B
-      ≡ G $₁ prod_comparison F A B ≫ prod_comparison G (F.obj A) (F.obj B)
-prod_comparison-comp F G {A} {B} =
-    prod-hom_ext
-      (prod_comparison-fst (F ⋙ G) A B
-        ∙ sym (
-            Category.assoc _ _ _
-            ∙ ap (G $₁ prod_comparison F A B ≫◌) (prod_comparison-fst G _ _)
-            ∙ sym (Functor.map-comp G _ _)
-            ∙ ap (G $₁◌) (prod_comparison-fst F A B)))
-      (prod_comparison-snd (F ⋙ G) A B
-        ∙ sym (
-            Category.assoc _ _ _
-            ∙ ap (G $₁ prod_comparison F A B ≫◌) (prod_comparison-snd G _ _)
-            ∙ sym (Functor.map-comp G _ _)
-            ∙ ap (G $₁◌) (prod_comparison-snd F A B)))
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {A B : C} ⦃bpAB : HasBinaryProduct 𝒞 A B⦄
-    ⦃bpFA : HasBinaryProduct 𝒟 (F.obj A) (F.obj B)⦄ ⦃bpBA : HasBinaryProduct 𝒞 B A⦄
-    ⦃bpFB : HasBinaryProduct 𝒟 (F.obj B) (F.obj A)⦄ where
-  pub map-braiding-hom-comp-prod_comparison :
-      F $₁ (prod-braiding 𝒞 B A).hom ≫ prod_comparison F A B
-      ≡ prod_comparison F B A ≫ (prod-braiding 𝒟 (F.obj B) (F.obj A)).hom
-  unfolding CategoryStruct-comp
-  map-braiding-hom-comp-prod_comparison =
-      prod-hom_ext
-        (simp (Category.assoc {obj = D}, prod_comparison-fst F A B, prod_comparison-snd F B A,
-            ← Functor.map-comp {C = C} {D = D} F, prod-braiding-hom B A,
-            prod-braiding-hom (F.obj B) (F.obj A), limit-lift-π)
-          refl)
-        (simp (Category.assoc {obj = D}, prod_comparison-fst F A B, prod_comparison-snd F A B,
-            prod_comparison-fst {C = C} {D = D} F B A, prod_comparison-snd {C = C} {D = D} F B A,
-            ← Functor.map-comp {C = C} {D = D} F, prod-braiding-hom B A,
-            prod-braiding-hom (F.obj B) (F.obj A), limit-lift-π)
-          refl)
-
-  pub map-braiding-hom-comp-prod_comparison_assoc : {Z : D} (h : F.obj A ⨯⟨ 𝒟 ⟩ F.obj B ⟶⟨ 𝒟 ⟩ Z)
-      → F $₁ (prod-braiding 𝒞 B A).hom ≫ prod_comparison F A B ≫ h
-        ≡ prod_comparison F B A ≫ (prod-braiding 𝒟 (F.obj B) (F.obj A)).hom ≫ h
-  map-braiding-hom-comp-prod_comparison_assoc h =
-      sym (Category.assoc _ _ _)
-      ∙ Reassoc.eq-whisker' map-braiding-hom-comp-prod_comparison h
-      ∙ Category.assoc _ _ _
+    ⦃𝒟 : Category {μ, ν} D⦄ (X Y : C) (F : 𝒞 ⥤ 𝒟)
+    → Limits.pair 𝒞 X Y ⋙ F ≅ᶠ Limits.pair 𝒟 (F.obj X) (F.obj Y)
+pair_comp ⦃𝒞⦄ X Y F = diagram-Iso-pair (Limits.pair 𝒞 X Y ⋙ F)
 
 -- ── rulesets
-pub ruleset simps = (prod_comparison-snd, inr-coprod_comparison, inl-coprod_comparison,
-    prod_comparison_nat_iso-inv, inl-coprod_comparison_assoc, prod_comparison-fst,
-    prod_comparison-snd_assoc, prod_comparison-fst_assoc, coprod_comparison_nat_iso-inv,
-    prod_comparison_nat_iso-hom, coprod_comparison_nat_iso-hom, coprod_comparison_nat_trans-app,
-    inr-coprod_comparison_assoc, prod_comparison_nat_trans-app)
+pub ruleset simps = (map_pair_iso-hom-app, WalkingPair.swap_symm_apply_ff,
+    WalkingPair.equiv_bool_apply_right, WalkingPair.equiv_bool_symm_apply_false,
+    WalkingPair.equiv_bool_apply_left, map_pair_iso-inv-app, diagram-Iso-pair-hom-app,
+    WalkingPair.swap_symm_apply_tt, diagram-Iso-pair-inv-app, WalkingPair.swap_apply_right,
+    WalkingPair.equiv_bool_symm_apply_true, WalkingPair.swap_apply_left)

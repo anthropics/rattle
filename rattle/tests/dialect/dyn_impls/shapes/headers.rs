@@ -1,6 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: an impl with no trait has to be in its type's crate
+ --> headers.rs:4:6
+  |
+4 | impl dyn shapes::Shape {
+  |      ^^^^^^^^^^^^^^^^^
 
-impl dyn shapes::Shape {
-    fn foreign(&self) {}
-}
+found 1 error

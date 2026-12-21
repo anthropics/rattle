@@ -1,633 +1,682 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Function pointers. One's contract is in its type, and its value is a mark that the contract can read.
-
-mod fitting;
-mod making;
+//! The lifetimes at which a function's signature is a subtype of a pointer's.
+//!
+//! Each is the longest that the pointer's parameters and the function's own bounds allow. That is a meet of
+//! lifetimes that go by keys: those that the pointer binds, its free ones, its variables' tokens, and then any of
+//! its maker's own.
 
 use crate::Unsupported;
 use crate::builder::Builder;
-use crate::callees::bounds::implied::Pairs;
+use crate::callees::bounds::tokens::KeptAlive;
 use crate::callees::bounds::{Called, Need};
-use crate::callees::recursion::Reached;
-use crate::callees::relaxed::Span;
-use crate::callees::showing::Goal;
-use crate::certificate::tables::CalleeRow;
-use crate::handles::{Callee, Operand, Rvalue, Statement, Variable};
-use crate::ownership::values::{Typed, Value, listed_at};
-use crate::terms::expr::{Braces, Expr, Node, count, plus};
-use crate::terms::forms::Form;
-use crate::terms::instances::{Outline, Type};
-use crate::terms::refusals::Flaw;
-use crate::walks::{Fold, Visit};
-use statements::Region;
-use types::Head;
+use crate::callees::by_lifetimes::is_an_argument;
+use crate::callees::calls::lifetime_bounds;
+use crate::callees::meets::Part;
+use crate::callees::relaxed::CallLifetimes;
+use crate::certificate::laws::variance_term;
+use crate::terms::expr::{Expr, Exprs, Node, count, sum};
+use crate::terms::instances::Type;
+use types::Variance;
 
-/// That a function keeps a pointer's contract.
-#[derive(Drop)]
-pub(crate) struct Keeps<'a> {
-    /// With its name. There is none if neither requires or promises anything.
-    pub(crate) goal: Option<(String, Expr<'a>)>,
-    /// The checker's `Keeps`. It takes the goal's answer, if there is one.
-    pub(crate) follows: Expr<'a>,
+const MUST_LAST: &str =
+    "a pointer to a function that needs a lifetime to last, which a call of the pointer doesn't keep alive";
+
+const MUST_HOLD: &str =
+    "a pointer to a function that needs `T` or its bounds to last; add a bound like `T: 'static`";
+
+const MUST_OUTLIVE: &str =
+    "a pointer to a function that needs a bound between lifetimes which the pointer doesn't have";
+
+/// One place in the signature.
+#[derive(Clone, Copy)]
+struct Varied<'a> {
+    from: Expr<'a>,
+    to: Expr<'a>,
+    variance: Variance,
 }
 
-impl<'a> Builder<'a> {
-    // The lifetimes that a function type or a `dyn`'s bound binds
+/// A value's type, and how its lifetimes change as it goes into or out of the code.
+#[derive(Drop)]
+struct Passed<'a> {
+    ty: Type<'a>,
+    lifetimes: Vec<Varied<'a>>,
+}
 
-    /// Gives the depth to go back to after the type's parts.
-    pub(crate) fn enter_type(&mut self, head: Head) -> u32 {
-        let outer = self.function_depth;
-        if head.binds_lifetimes() {
-            self.function_depth = plus(outer, 1);
+#[derive(Drop)]
+pub(super) struct Fit<'a> {
+    /// The pointer's free lifetimes.
+    pub(super) regions: Vec<Expr<'a>>,
+    /// The token of each type variable in its signature.
+    pub(super) tokens: Vec<Expr<'a>>,
+    /// The free lifetimes and the tokens that every call keeps alive, each after its key.
+    alive: Vec<(u32, KeptAlive<'a>)>,
+    /// Its maker's own lifetimes that the code gets, such as a type parameter's.
+    of_maker: Vec<Expr<'a>>,
+    /// The code's lifetimes by position, and then a call's. Each is the meet of its keys, which are in order.
+    own: Vec<(Expr<'a>, Vec<u32>)>,
+    /// Those of them that a call picks.
+    late: Vec<Expr<'a>>,
+    /// Those that the pointer binds.
+    bound: Vec<Expr<'a>>,
+
+    parameters: Vec<Passed<'a>>,
+    result: Passed<'a>,
+    /// In each pair, the second outlives the first.
+    outlives: Vec<(Expr<'a>, Expr<'a>)>,
+    /// The same, where the second is a witness's hidden lifetime.
+    hidden: Vec<(Expr<'a>, Vec<Part<'a>>)>,
+    /// The pairs that the code's constraints need.
+    needed: Vec<(Expr<'a>, Expr<'a>)>,
+    /// Those that each call of the pointer shows. Only `outlives` and `hidden` can use them.
+    implied: Vec<(Expr<'a>, Expr<'a>)>,
+}
+
+fn numbers<'a>(x: &'a Exprs, indices: &[u32]) -> Expr<'a> {
+    let mut all = Vec::new();
+    for index in indices {
+        all.push(x.number(*index));
+    }
+    x.list(&all)
+}
+
+fn at_position<'a>(x: &'a Exprs, all: &[Expr<'a>], position: Expr<'a>) -> Expr<'a> {
+    for (index, lifetime) in all.iter().enumerate() {
+        if position == x.number(count(index)) {
+            return *lifetime;
         }
-        outer
+    }
+    x.list(&[])
+}
+
+/// That a test of each index computes to `true`.
+fn each_passes<'a>(x: &'a Exprs, indices: &[u32]) -> Expr<'a> {
+    x.nested(&vec![x.refl(); indices.len()], x.unit())
+}
+
+impl<'a> Fit<'a> {
+    /// The code's by position, and then the one that a call keeps alive.
+    pub(super) fn lifetimes(&self, x: &'a Exprs) -> Vec<Expr<'a>> {
+        let mut all = Vec::new();
+        for (lifetime, _) in &self.own {
+            all.push(self.term(x, *lifetime));
+        }
+        all
     }
 
-    pub(crate) fn bound_lifetime(&self, depth: u32, index: u32) -> Option<Expr<'a>> {
-        if depth < self.function_depth {
-            Some(self.exprs.add(Node::HigherRanked(depth, index)))
-        } else {
+    pub(super) fn position_of_call(&self) -> usize {
+        self.own.len().saturating_sub(1)
+    }
+
+    fn keys_of_call(&self) -> Vec<u32> {
+        let mut keys: Vec<u32> = (0..count(self.bound.len())).collect();
+        for (key, _) in &self.alive {
+            keys.push(*key);
+        }
+        keys
+    }
+
+    fn free_key(&self, index: usize) -> u32 {
+        count(sum(self.bound.len(), index))
+    }
+
+    /// The lifetime of each key after those that the pointer binds.
+    fn free(&self, x: &'a Exprs) -> Vec<Expr<'a>> {
+        let mut all = Vec::new();
+        for (index, region) in self.regions.iter().enumerate() {
+            all.push(if *region == x.list(&[]) {
+                *region
+            } else {
+                x.apply(x.the("regions"), &[x.number(count(index))])
+            });
+        }
+        all.extend_from_slice(&self.tokens);
+        all.extend_from_slice(&self.of_maker);
+        all
+    }
+
+    /// A key's lifetime, if the checker can test a bound on it.
+    fn testable(&self, x: &'a Exprs, key: u32) -> Option<Expr<'a>> {
+        let index = key.checked_sub(count(self.bound.len()))?;
+        let lifetime = *self.free(x).get(index as usize)?;
+        if self.tokens.contains(&lifetime) {
             None
+        } else {
+            Some(lifetime)
         }
     }
 
-    pub(crate) fn is_higher_ranked(&self, lifetime: Expr<'a>) -> bool {
-        matches!(self.exprs.node(lifetime), Node::HigherRanked(..))
-    }
-
-    /// A part of a function type that is `depth` others deep, with the lifetimes that it binds replaced.
-    pub(crate) fn opened(&self, ty: &Type<'a>, depth: u32, chosen: &[Expr<'a>]) -> Type<'a> {
-        let (mut fold, mut visit) = (Fold::new(), Visit::Enter((ty, depth)));
-        loop {
-            visit = match visit {
-                Visit::Enter((ty, depth)) => {
-                    let (head, mut lifetimes, mut parts) = (
-                        ty.named,
-                        ty.lifetimes.clone(),
-                        Vec::new(),
-                    );
-                    let inner = plus(depth, ty.head.binds_lifetimes() as u32);
-                    for lifetime in &mut lifetimes {
-                        if let Node::HigherRanked(its_depth, index) = self.exprs.node(*lifetime)
-                            && its_depth == inner
-                        {
-                            *lifetime = self.lifetime_at(chosen, index as usize);
-                        }
-                    }
-
-                    for part in &ty.parts {
-                        parts.push((part, inner));
-                    }
-                    let outline = Outline {
-                        head,
-                        lifetimes,
-                        levels: ty.levels.clone(),
-                    };
-                    fold.after(parts, outline)
-                }
-                Visit::Leave(outline, parts) => fold.value(self.formed(outline, parts)),
-                Visit::Done(whole) => return whole,
-            };
+    fn add_of_maker(&mut self, lifetime: Expr<'a>) {
+        if !self.of_maker.contains(&lifetime) {
+            self.of_maker.push(lifetime);
         }
     }
 
-    /// How many lifetimes it binds, and its result.
-    fn as_pointer<'t>(&self, pointer: &'t Type<'a>) -> Result<(usize, &'t Type<'a>), Unsupported> {
-        match pointer.form() {
-            Form::Function { binds, result } => Ok((*binds as usize, result)),
-            _ => Err(self.flawed(Flaw::IllTyped)),
+    /// These are pairs of the code's positions. `fixed` has the maker's lifetime at each of the last ones.
+    pub(super) fn add_needed(&mut self, x: &'a Exprs, bounds: &[Expr<'a>], fixed: &[Expr<'a>]) {
+        let mut all = vec![x.list(&[])];
+        for (lifetime, _) in &self.own {
+            all.push(*lifetime);
         }
-    }
-
-    /// The result, and then the parameters.
-    fn signature_at(
-        &self,
-        pointer: &Type<'a>,
-        chosen: &[Expr<'a>],
-    ) -> Result<(Type<'a>, Vec<Type<'a>>), Unsupported> {
-        let (result, mut parameters) = (
-            self.opened(self.as_pointer(pointer)?.1, 0, chosen),
-            Vec::new(),
-        );
-        for part in pointer.parts.iter().skip(1) {
-            parameters.push(self.opened(part, 0, chosen));
-        }
-        Ok((result, parameters))
-    }
-
-    /// The result and then the parameters, which all have to live during a call. What it binds is `'static` here.
-    pub(crate) fn signature_types(&self, pointer: &Type<'a>) -> Result<Vec<Type<'a>>, Unsupported> {
-        let (forever, mut all) = (
-            vec![self.exprs.list(&[]); self.as_pointer(pointer)?.0],
-            Vec::new(),
-        );
-        for part in &pointer.parts {
-            all.push(self.opened(part, 0, &forever));
-        }
-        Ok(all)
-    }
-
-    /// The bounds that a call shows, if it picks these for the lifetimes that the pointer binds.
-    pub(crate) fn implied_by_pointer(
-        &self,
-        pointer: &Type<'a>,
-        picked: &[Expr<'a>],
-    ) -> Result<Pairs<'a>, Unsupported> {
-        let (terms, value, variables) = self.in_own_scope(pointer)?;
-        let side = |region: Region| match region {
-            Region::Bound { depth: 0, index } => self.lifetime_at(picked, index as usize),
-            _ => self.own_region(&terms, region, &variables),
-        };
-
-        let mut pairs = Vec::new();
-        for (shorter, longer) in statements::related_in_pointer(&value) {
-            pairs.push((side(shorter), side(longer)));
-        }
-        Ok(pairs)
-    }
-
-    // The contract
-
-    /// That one requires nothing and promises nothing.
-    pub(crate) fn has_default_contract(&self, pointer: &Type<'a>) -> bool {
-        let Ok((mut terms, value, _)) = self.in_own_scope(pointer) else {
-            return false;
-        };
-        terms.choice_for(&value).is_none()
-    }
-
-    pub(crate) fn share_a_contract(&self, one: &Type<'a>, other: &Type<'a>) -> bool {
-        match (self.in_own_scope(one), self.in_own_scope(other)) {
-            (Ok((_, first, _)), Ok((_, second, _))) => first.is_same_type(&second),
-            _ => false,
-        }
-    }
-
-    /// A total pointer can't go in a field or be returned, so one is made only if something could use it.
-    fn calls_one_that_asks(&self) -> bool {
-        for it in self.planned.uses() {
-            if let goals::Use::Calls(callee, ..) = *it
-                && let Some(summary) = self.plan.summary(callee)
-                && summary.names_a_pointers_flag()
-            {
-                return true;
+        for pair in fixed {
+            if let Node::Pair(_, lifetime) = x.node(*pair) {
+                self.add_of_maker(lifetime);
+                all.push(lifetime);
             }
         }
-        false
-    }
 
-    /// Whether the body has a call through a pointer of this type that has to end.
-    fn has_total_call(&mut self, pointer: &statements::Value<'a>) -> bool {
-        for point in self.function.body().points() {
-            if let Statement::Call(_, callee, _) = self.function.statement(point)
-                && let Callee::Indirect(variable) = self.function.callee(callee)
-                && self.is_pointer_like(variable, pointer)
-            {
-                return self.is_total();
+        for bound in bounds {
+            if let Node::Pair(shorter, longer) = x.node(*bound) {
+                self.needed.push((at_position(x, &all, shorter), at_position(x, &all, longer)));
             }
         }
-        false
     }
 
-    fn is_pointer_like(&mut self, variable: Variable<'a>, pointer: &statements::Value<'a>) -> bool {
-        let ty = self.plain_type(self.function.declaration(variable).ty);
-        matches!(&self.in_own_scope(&ty), Ok((_, own, _)) if own.is_same_type(pointer))
-    }
-
-    /// Whether each pointer of this type that the body makes is to a lower function that always ends,
-    /// and has no bounds.
-    pub(crate) fn makes_total_pointers(&mut self, pointer: &statements::Value<'a>) -> bool {
-        let (body, mut makes_one) = (self.function.body(), false);
-        for point in body.points() {
-            if let Statement::Assign(variable, Rvalue::ToPointer(callee)) = self
-                .function
-                .statement(point)
-                && self.is_pointer_like(variable, pointer)
-            {
-                let Callee::Function(declared, given) = self.function.callee(callee) else {
-                    return false;
-                };
-                let Ok(function) = self.called_function(declared, callee) else {
-                    return false;
-                };
-                let summary = function.summary();
-                let called = self.at_any_lifetimes(function, &self.function.terms(given));
-                if !summary.is_marked_total
-                    || summary.has_guarantees
-                    || !matches!(self.reach_of(function), Ok(Reached::Lower))
-                    || !matches!(self.has_bounds(&called), Ok(false))
-                {
-                    return false;
-                }
-                makes_one = true;
-            }
-        }
-        makes_one && (self.calls_one_that_asks() || self.has_total_call(pointer))
-    }
-
-    pub(crate) fn is_own_total_pointer(&self, pointer: &Type<'a>) -> bool {
-        matches!(&self.in_own_scope(pointer), Ok((terms, value, _)) if terms.own_measure(value).is_some())
-    }
-
-    /// `pre`, `post` or `allows`, which takes the arguments as a tuple.
-    fn pointer_clause(
-        &self,
-        pointer: &Type<'a>,
-        name: &str,
-        mark: Typed<'a>,
-        arguments: &[Typed<'a>],
-    ) -> Typed<'a> {
-        let (x, Ok((mut terms, value, variables))) = (self.exprs, self.in_own_scope(pointer)) else {
-            return Typed::fixed(self.unstated());
-        };
-        let members = self.import_stated(terms.pointer_members(&value), &variables);
-        Typed::apply(
-            x,
-            x.field(members, name),
-            &[mark, Typed::tuple(x, arguments)],
+    /// The logic's function from a key to its lifetime.
+    fn by_key(&self, x: &'a Exprs) -> Expr<'a> {
+        let free = self.free(x);
+        x.call(
+            "with_free",
+            &[
+                x.number(count(self.bound.len())),
+                x.the("picked"),
+                x.list(&free),
+            ],
         )
     }
 
-    // Calling one
-
-    /// `regions` has the lifetimes that its type binds.
-    pub(crate) fn call_pointer(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        pointer: Variable<'a>,
-        operands: &[Operand<'a>],
-        mut regions: Vec<Expr<'a>>,
-        name: &str,
-    ) -> Result<(), Unsupported> {
-        let (x, pointer_type) = (self.exprs, self.binding(pointer).ty);
-        if self.needs_erasing(&[pointer_type.clone()]) {
-            return self.unsupported(
-                "a call through a pointer whose signature has a parameter's generic associated type",
-            );
+    fn term(&self, x: &'a Exprs, lifetime: Expr<'a>) -> Expr<'a> {
+        let keys = self.keys(x, lifetime);
+        if keys.is_empty() {
+            x.list(&[])
+        } else {
+            x.call("region_under", &[self.by_key(x), numbers(x, &keys)])
         }
+    }
 
-        for (shorter, longer) in self.implied_by_pointer(&pointer_type, &regions)? {
-            self.check_outlived(shorter, longer)?;
+    /// `'static` has none.
+    fn keys(&self, x: &'a Exprs, lifetime: Expr<'a>) -> Vec<u32> {
+        if let Some(found) = self.own.iter().find(|it| it.0 == lifetime) {
+            found.1.clone()
+        } else if let Some(index) = self.bound.iter().position(|it| *it == lifetime) {
+            vec![count(index)]
+        } else if lifetime != x.list(&[])
+            && let Some(index) = self.regions.iter().position(|it| *it == lifetime)
+        {
+            vec![self.free_key(index)]
+        } else if let Some(index) = self.of_maker.iter().position(|it| *it == lifetime) {
+            vec![self.free_key(sum(sum(self.regions.len(), self.tokens.len()), index))]
+        } else {
+            Vec::new()
         }
+    }
 
-        self.rule_out_debts();
-        regions.extend_from_slice(&self.lifetimes_in(&pointer_type));
-        self.check_code_lasts(&pointer_type, &regions)?;
-        let number = self.pointer_row(&pointer_type)?;
-        let ((code, marked), (passed, given)) = (
-            self.argument(Operand::Copy(pointer))?,
-            self.arguments(operands)?,
-        );
-        let values: Vec<Typed<'a>> = given.iter().map(|it| it.typed).collect();
-        self.setting_step(
-            "call",
-            variable,
-            ty,
+    /// That a meet ends with the meet of some of its keys.
+    fn within_some(&self, x: &'a Exprs, all: &[u32], some: &[u32]) -> Expr<'a> {
+        x.call(
+            "within_region",
             &[
-                x.number(number),
-                x.list(&regions),
-                x.call("cons", &[code, passed]),
+                self.by_key(x),
+                numbers(x, all),
+                numbers(x, some),
+                each_passes(x, some),
             ],
-        );
-
-        let (mark, arguments) = (marked.typed, values.as_slice());
-        let required = if self.has_default_contract(&pointer_type) {
-            x.unit()
-        } else {
-            self.ask(
-                &format!("{name}-requires"),
-                self.pointer_clause(&pointer_type, "pre", mark, arguments),
-            )
-        };
-        let vacuous = x.function(&["never"], x.call("from_never", &[x.the("never")]));
-        let effects = self.pointer_clause(&pointer_type, "allows", mark, arguments);
-        self.note_this_poll();
-        let allowed = if self.bans_more() {
-            self.ask_within_limit(name, effects)
-        } else if self.may_always_panic() {
-            self.anything_allowed()
-        } else {
-            let passes_panic = self.ask_passes_panic(name, self.panics(effects));
-            self.by_panics(passes_panic)
-        };
-
-        let (mut ends, mut has_triples) = (vacuous, vacuous);
-        if self.is_total() {
-            has_triples = self.ask_pointer_ends(&pointer_type, name)?;
-            let is_total = x.apply(has_triples, &[x.the("total")]);
-            ends = x.function(&["total", "within"], x.call("pointer_ends", &[is_total]));
-        }
-
-        self.show_with_debts(
-            name,
-            x.value(&[
-                ("requires", x.lifted(required)),
-                ("is_total", ends),
-                ("allowed", allowed),
-                ("smaller", has_triples),
-            ]),
-        );
-
-        let (model, ensured, entry) = (
-            self.assume("returned"),
-            self.assume("ensured"),
-            self.begin_entry(name),
-        );
-        let value = self.add_unknown(entry, "result", ty, model);
-        let post = self.pointer_clause(&pointer_type, "post", mark, arguments);
-        self.add_ensured(
-            entry,
-            &[],
-            Typed {
-                term: x.apply(post.term, &[value.typed.term]),
-                path: x.apply(post.path, &[value.typed.path]),
-            },
-            x.lowered(ensured),
-        );
-
-        self.define(variable, ty, value);
-        self.note_facts(entry, "range", variable, ty, value);
-        Ok(())
+        )
     }
 
-    fn ask_pointer_ends(
-        &mut self,
-        pointer: &Type<'a>,
-        name: &str,
-    ) -> Result<Expr<'a>, Unsupported> {
-        let (x, (terms, value, variables)) = (self.exprs, self.in_own_scope(pointer)?);
-        let is_total = self.import(&terms.pointer_is_total(&value), &variables);
-        let sides = [
-            self.own_clause("total_if", None),
-            Typed::fixed(x.call("PointerEnds", &[is_total])),
-        ];
-        Ok(self.ask(
-            &format!("{name}-ends"),
-            Typed::apply(x, x.library("Entails"), &sides),
-        ))
+    /// That a lifetime ends with a meet, from a proof for each of its keys.
+    fn within_each(&self, x: &'a Exprs, keys: &[u32], each: &[Expr<'a>]) -> Expr<'a> {
+        x.call(
+            "within_each_key",
+            &[self.by_key(x), numbers(x, keys), x.nested(each, x.unit())],
+        )
     }
 
-    /// The lifetimes that the type binds come before its free ones.
-    fn pointer_row(&mut self, pointer: &Type<'a>) -> Result<u32, Unsupported> {
-        let (x, mut used) = (self.exprs, self.as_pointer(pointer)?.0);
-        let bound = self.by_position("regions", used);
-        let general = self.at_next_positions(pointer, &mut used);
-
-        let ((result, parameters), mut schemes) = (
-            self.signature_at(&general, &bound)?,
-            vec![self.scheme(&general)],
-        );
-        for parameter in &parameters {
-            schemes.push(self.scheme(parameter));
+    fn keys_of_meet(&self, x: &'a Exprs, lifetimes: &[Expr<'a>]) -> Vec<u32> {
+        let mut all = Vec::new();
+        for lifetime in lifetimes {
+            all.append(&mut self.keys(x, *lifetime));
         }
-
-        let (alive, can_call) = self.show_can_call(&general, used)?;
-        let positions = self.each_position(&bound);
-        let info = x.call(
-            "pointer_call_info",
-            &[x.list(&schemes), self.scheme(&result)],
-        );
-        let mut implied = Vec::new();
-        for (shorter, longer) in self.implied_by_pointer(&general, &bound)? {
-            implied.push(x.pair(self.position_of(shorter), self.position_of(longer)));
-        }
-
-        let named = x.function(&["regions"], self.type_name(&general));
-        Ok(self.callee_number(CalleeRow {
-            info: x.call("with_bounds", &[x.list(&implied), info]),
-            meaning: x.call(
-                "pointer_callee",
-                &[
-                    self.own_givens(),
-                    x.refl(),
-                    named,
-                    x.list(&positions),
-                    alive,
-                    x.constantly(x.refl()),
-                    can_call,
-                ],
-            ),
-        }))
+        all.sort();
+        all.dedup();
+        all
     }
 
-    /// The list of positions that have to be alive, with `'static` in place of each other, and the checker's `CanCall`.
-    fn show_can_call(
-        &mut self,
-        pointer: &Type<'a>,
-        positions: usize,
-    ) -> Result<(Expr<'a>, Expr<'a>), Unsupported> {
-        let (x, mut needed) = (self.exprs, Vec::new());
-        let mut shown = x.library("no_constraints");
-        for ty in self.signature_types(pointer)?.iter().rev() {
-            needed.append(&mut self.lifetimes_to_last(ty)?);
-            let lives = self.show_goal(Goal::Relaxed(Need::TypeLives(ty.clone()), Span::TheCall))?;
-            shown = x.call("and_constraints", &[lives, shown]);
+    fn places(&self) -> Vec<Varied<'a>> {
+        let mut all = self.result.lifetimes.clone();
+        for parameter in &self.parameters {
+            all.extend_from_slice(&parameter.lifetimes);
         }
-        let measure = self.show_goal(Goal::Need(Need::CanCallPointer(pointer.clone())))?;
-        shown = x.call("and_constraints", &[measure, shown]);
-
-        let mut alive = Vec::new();
-        for lifetime in self.by_position("regions", positions) {
-            alive.push(if needed.contains(&lifetime) {
-                lifetime
-            } else {
-                x.list(&[])
-            });
-        }
-        Ok((
-            x.list(&self.each_position(&alive)),
-            x.function(&["regions", "in-call", "lasts"], shown),
-        ))
+        all
     }
 
-    // The goals of making one
-
-    /// A partial pointer among its parameters doesn't count, nor a thread local that is known to be alive.
-    fn has_bounds(&mut self, called: &Called<'a>) -> Result<bool, Unsupported> {
-        for need in &self.needs_of(called)? {
-            match need {
-                Need::FindsAlive(local) if self.alive_at_entry(local).is_some() => continue,
-                Need::TypeLives(ty) if self.has_no_life(ty)? => continue,
-                Need::CanCallPointer(ty) if !self.is_own_total_pointer(ty) => {}
-                _ => return Ok(true),
-            }
-            if self.position_of_need(need).is_some() {
-                return Ok(true);
+    /// Its limits, less each that comes from a declared bound which a call shows anyway.
+    fn least_limits(
+        &self,
+        first: Expr<'a>,
+        own: &[Expr<'a>],
+        declared: &[(Expr<'a>, Expr<'a>)],
+    ) -> Vec<Expr<'a>> {
+        let by_types = self.limits(first, own, &[]);
+        let mut least = by_types.clone();
+        for longer in self.limits(first, own, declared) {
+            if !by_types
+                .iter()
+                .any(|it| self.implied.contains(&(*it, longer)))
+            {
+                least.push(longer);
             }
         }
-        Ok(false)
+        least
     }
 
-    /// Making a pointer always ends, and has no effects.
-    pub(crate) fn show_pointer_goals(&mut self, required: Expr<'a>) {
-        let (x, trivial) = (self.exprs, self.exprs.constantly(self.exprs.unit()));
-        self.show_with_debts(
-            "pointer",
-            x.value(&[
-                ("requires", required),
-                ("is_total", x.constantly(trivial)),
-                ("allowed", self.nothing_done()),
-                ("smaller", trivial),
-            ]),
-        );
+    /// That the meet of some keys ends with another key, from the variable `implied`.
+    fn by_call(&self, x: &'a Exprs, all: &[u32], key: u32) -> Option<Expr<'a>> {
+        let mut rest = x.the("implied");
+        for &(shorter, longer) in &self.implied {
+            let some = self.keys(x, shorter);
+            if self.keys(x, longer).contains(&key) && some.iter().all(|it| all.contains(it)) {
+                let both = [self.within_some(x, all, &some), x.field(rest, "0")];
+                return Some(x.call("within_in_turn", &both));
+            }
+            rest = x.field(rest, "1");
+        }
+        None
     }
 
-    /// A function marks its pointers with 0, 1 and so on, in the order of its statements.
-    fn earlier_pointers(&self) -> u32 {
-        let mut found = 0u32;
-        for point in self.walk.point.earlier().points() {
-            if matches!(
-                self.function.statement(point),
-                crate::handles::Statement::Assign(_, crate::handles::Rvalue::ToPointer(_))
-            ) {
-                found = plus(found, 1);
+    /// The pointer's lifetimes that one of the code's has to end with. If it has to equal one, that is all.
+    fn limits(
+        &self,
+        first: Expr<'a>,
+        own: &[Expr<'a>],
+        declared: &[(Expr<'a>, Expr<'a>)],
+    ) -> Vec<Expr<'a>> {
+        let mut bounds = declared.to_vec();
+        for &Varied { from, to, variance } in &self.places() {
+            if variance == Variance::Invariant && (from == first || to == first) {
+                return vec![if from == first { to } else { from }];
+            }
+            if variance != Variance::Contravariant {
+                bounds.push((to, from));
+            }
+            if variance != Variance::Covariant {
+                bounds.push((from, to));
+            }
+        }
+
+        let (mut seen, mut pending, mut found) = (vec![first], vec![first], Vec::new());
+        while let Some(next) = pending.pop() {
+            for &(shorter, longer) in &bounds {
+                if shorter != next || seen.contains(&longer) {
+                    continue;
+                }
+                seen.push(longer);
+                if own.contains(&longer) {
+                    pending.push(longer);
+                } else {
+                    found.push(longer);
+                }
             }
         }
         found
     }
+}
 
-    /// A clause of the function that is pointed to.
-    fn pointed_clause(
-        &self,
-        called: &Called<'a>,
-        keyword: &str,
-        arguments: &[Typed<'a>],
-    ) -> Expr<'a> {
-        let x = self.exprs;
-        let clause = x.apply(
-            self.cite_at(called.function, keyword, &called.arguments),
-            &[x.unit(), x.the("inner-call")],
+impl<'a> Builder<'a> {
+    // Choosing
+
+    /// The code has a position for each lifetime.
+    pub(super) fn fit_pointer(
+        &mut self,
+        code: &Called<'a>,
+        pointer: &Type<'a>,
+    ) -> Result<Fit<'a>, Unsupported> {
+        let (x, own) = (
+            self.exprs,
+            self.by_position("regions", self.position_count(code)),
         );
-        Typed::apply(x, clause, arguments).term
+        let mut fit = self.side_by_side(code, pointer)?;
+        for (shorter, longer) in lifetime_bounds(code.function) {
+            fit.outlives.push((
+                self.declared_lifetime(code, shorter),
+                self.declared_lifetime(code, longer),
+            ));
+        }
+
+        let mut bounds = fit.outlives.clone();
+        for (shorter, parts) in &fit.hidden {
+            for part in parts {
+                bounds.push((*shorter, part.term));
+            }
+        }
+        for need in &self.needs_of(code)? {
+            if let Need::OutlivedBy(shorter, longer) = need {
+                for part in &self.parts_in(*longer) {
+                    bounds.push((*shorter, part.term));
+                }
+            }
+        }
+
+        self.find_alive(&mut fit, pointer)?;
+        for &(shorter, longer) in &bounds {
+            for lifetime in [shorter, longer] {
+                if self.as_own_lifetime(lifetime).is_some() {
+                    fit.add_of_maker(lifetime);
+                }
+            }
+        }
+        for lifetime in &own {
+            let keys = fit.keys_of_meet(x, &fit.least_limits(*lifetime, &own, &bounds));
+            fit.own.push((*lifetime, keys));
+        }
+
+        let call = (self.at_position("regions", own.len()), fit.keys_of_call());
+        fit.own.push(call);
+        Ok(fit)
     }
 
-    fn keeps_as_pointer(
+    fn find_alive(&mut self, fit: &mut Fit<'a>, pointer: &Type<'a>) -> Result<(), Unsupported> {
+        let all = self.kept_alive_by_call(pointer, &fit.regions)?;
+        for (index, lifetime) in self
+            .by_position("regions", fit.regions.len())
+            .iter()
+            .enumerate()
+        {
+            if let Some(found) = all.iter().find(|it| it.life == *lifetime) {
+                fit.alive.push((fit.free_key(index), *found));
+            }
+        }
+        for found in &all {
+            if found.is_token && !fit.tokens.contains(&found.life) {
+                let key = fit.free_key(sum(fit.regions.len(), fit.tokens.len()));
+                fit.tokens.push(found.life);
+                fit.alive.push((key, *found));
+            }
+        }
+        Ok(())
+    }
+
+    /// Here a position is among the pointer's own `regions`.
+    fn kept_alive_by_call(
         &mut self,
-        called: &Called<'a>,
         pointer: &Type<'a>,
-        mark: Expr<'a>,
-    ) -> Result<Keeps<'a>, Unsupported> {
-        let (x, forever) = (
-            self.exprs,
-            vec![self.exprs.list(&[]); self.as_pointer(pointer)?.0],
+        regions: &[Expr<'a>],
+    ) -> Result<Vec<KeptAlive<'a>>, Unsupported> {
+        let of_code = std::mem::replace(&mut self.calling.described, CallLifetimes::new(regions));
+        let (x, general) = (self.exprs, self.at_next_positions(pointer, &mut 0));
+
+        let (name, mut all) = (self.type_name(&general), Vec::new());
+        for (index, ty) in self.signature_types(&general)?.iter().enumerate() {
+            let lives = x.call("signature_lasts", &[name, x.number(count(index))]);
+            for mut found in self.kept_alive_by(ty)? {
+                found.proof = x.call("within_in_turn", &[lives, found.proof]);
+                all.push(found);
+            }
+        }
+        self.calling.described = of_code;
+        Ok(all)
+    }
+
+    /// Without those that stand for a bound's `for<'a>`.
+    fn position_count(&self, code: &Called<'a>) -> usize {
+        let (mut all, mut last) = (code.lifetimes.clone(), 0u64);
+        for argument in &code.arguments {
+            all.append(&mut self.lifetimes_in(argument));
+        }
+        for lifetime in &all {
+            let position = self.position_of(*lifetime);
+            if let Node::Number(number) = self.exprs.node(position)
+                && !is_an_argument(self.exprs, position)
+            {
+                last = last.max(number);
+            }
+        }
+        usize::try_from(last).unwrap_or(0)
+    }
+
+    /// `'static` is 0.
+    fn declared_lifetime(&self, code: &Called<'a>, position: u32) -> Expr<'a> {
+        match position.checked_sub(1) {
+            Some(index) => self.lifetime_at(&code.lifetimes, index as usize),
+            None => self.exprs.list(&[]),
+        }
+    }
+
+    fn side_by_side(
+        &mut self,
+        code: &Called<'a>,
+        pointer: &Type<'a>,
+    ) -> Result<Fit<'a>, Unsupported> {
+        let bound = self.by_position("picked", self.as_pointer(pointer)?.0);
+        let ((wanted, given), signature) = (
+            self.signature_at(pointer, &bound)?,
+            code.function.seen.signature(),
         );
-        let ((result, parameters), mut binders, mut arguments, mut decoded) = (
-            self.signature_at(pointer, &forever)?,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        );
-        for parameter in &parameters {
-            let binder = x.common(&format!("argument-{}", arguments.len()));
-            decoded.push(self.decode(
-                parameter,
-                listed_at(x, x.the("arguments"), count(arguments.len())),
-            ));
-            arguments.push(Typed::fixed(x.bound(binder)));
-            binders.push((binder, self.value_type(parameter)));
+
+        let mut parameters = Vec::new();
+        for ty in signature.parameters() {
+            let written = self.type_of_callee(ty, code);
+            let (taken, argument) = (
+                self.normalized(&written),
+                self.argument_at(&given, count(parameters.len())),
+            );
+            parameters.push(self.passed(&argument, &taken)?);
+        }
+        let (returned, hidden) = (self.stated_result(code)?, self.lent_through(code)?);
+        let implied = self.implied_by_pointer(pointer, &bound)?;
+        Ok(Fit {
+            regions: self.lifetimes_in(pointer),
+            tokens: Vec::new(),
+            alive: Vec::new(),
+            of_maker: Vec::new(),
+            own: Vec::new(),
+            late: self.late_lifetimes(code),
+            bound,
+            parameters,
+            result: self.passed(&returned, &wanted)?,
+            outlives: Vec::new(),
+            hidden,
+            needed: Vec::new(),
+            implied,
+        })
+    }
+
+    fn lent_through(
+        &mut self,
+        code: &Called<'a>,
+    ) -> Result<Vec<(Expr<'a>, Vec<Part<'a>>)>, Unsupported> {
+        let mut bounds = Vec::new();
+        for (shorter, longer) in self.assumed_by_callee(code)? {
+            bounds.push((shorter, self.parts_in(longer)));
+        }
+        Ok(bounds)
+    }
+
+    fn passed(&self, source: &Type<'a>, target: &Type<'a>) -> Result<Passed<'a>, Unsupported> {
+        let ty = self.numbered(source, &mut 0);
+        if self.type_name(&ty) != self.type_name(&self.numbered(target, &mut 0)) {
+            return self.unsupported(
+                "a pointer whose signature differs from its function's by more than lifetimes",
+            );
         }
 
-        let vacuous = x.function(&["never"], x.call("from_never", &[x.the("never")]));
-        let at_any_call = [
-            "keeps",
-            "own-code",
-            "regions",
-            "ends",
-            "outer-limit",
-            "lock-limit",
-            "alive",
-            "arguments",
-            "pre",
-        ];
-        if self.has_default_contract(pointer) && !called.function.clauses().has_requires {
-            let trivial = x.constantly(x.unit());
-            let follows = x.value(&[
-                ("requires", x.unit()),
-                ("ensures", x.constantly(x.constantly(x.lifted(x.unit())))),
-                ("is_total", vacuous),
-                ("allowed", self.anything_allowed()),
-            ]);
-            return Ok(Keeps {
-                goal: None,
-                follows: x.function(&at_any_call[1..], follows),
+        let (mut variances, mut lifetimes) = (Vec::new(), Vec::new());
+        self.variances_in(source, Variance::Covariant, &mut variances);
+        for (&(from, variance), &to) in variances.iter().zip(self.lifetimes_in(target).iter()) {
+            lifetimes.push(Varied { from, to, variance });
+        }
+        Ok(Passed { ty, lifetimes })
+    }
+
+    // Proving
+
+    /// The checker's `Fits`.
+    pub(super) fn show_fit(&mut self, fit: &Fit<'a>) -> Result<Expr<'a>, Unsupported> {
+        let (x, mut each) = (self.exprs, Vec::new());
+        for &(shorter, longer) in &fit.needed {
+            each.push(self.show_within(fit, shorter, longer)?);
+        }
+
+        let (of_call, mut tokens) = (fit.keys_of_call(), Vec::new());
+        for (key, found) in &fit.alive {
+            if found.is_token {
+                tokens.push(fit.within_some(x, &of_call, &[*key]));
+            }
+        }
+        let given = x.pair(x.nested(&each, x.unit()), x.nested(&tokens, x.unit()));
+        let first = [x.refl(), x.constantly(x.refl()), given];
+        Ok(x.nested(&first, self.show_serves(fit)?))
+    }
+
+    fn show_serves(&mut self, fit: &Fit<'a>) -> Result<Expr<'a>, Unsupported> {
+        let x = self.exprs;
+        let (mut takes, mut outlives) = (x.library("sub_nothing"), Vec::new());
+        for parameter in fit.parameters.iter().rev() {
+            takes = x.call("sub_args", &[self.show_passed(fit, parameter)?, takes]);
+        }
+        let gives = self.show_passed(fit, &fit.result)?;
+        for &(shorter, longer) in &fit.outlives {
+            outlives.push(self.show_in_call(fit, shorter, longer)?);
+        }
+        for (shorter, parts) in &fit.hidden {
+            let (mut chosen, mut proofs) = (parts.clone(), Vec::new());
+            for part in &mut chosen {
+                proofs.push(self.show_in_call(fit, *shorter, part.term)?);
+                part.term = fit.term(x, part.term);
+            }
+            outlives.push(self.by_parts(&chosen, proofs, "within_both", &[]).1);
+        }
+
+        let (call, mut late) = (
+            self.at_position("regions", fit.position_of_call()),
+            Vec::new(),
+        );
+        for lifetime in &fit.late {
+            late.push(self.show_within(fit, call, *lifetime)?);
+        }
+        let (mut free, mut are_alive) = (Vec::new(), Vec::new());
+        for (_, found) in &fit.alive {
+            free.push(found.life);
+            are_alive.push(found.proof);
+        }
+        Ok(x.call(
+            "serving",
+            &[
+                fit.by_key(x),
+                numbers(x, &fit.keys_of_call()),
+                x.list(&free),
+                x.refl(),
+                x.nested(&are_alive, x.unit()),
+                x.nested(&late, x.unit()),
+                takes,
+                gives,
+                x.function(&["implied"], x.nested(&outlives, x.unit())),
+            ],
+        ))
+    }
+
+    fn show_passed(&mut self, fit: &Fit<'a>, passed: &Passed<'a>) -> Result<Expr<'a>, Unsupported> {
+        let (x, mut sources, mut targets, mut proofs) = (
+            self.exprs,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        );
+        for &Varied { from, to, variance } in &passed.lifetimes {
+            let (source, target) = (fit.term(x, from), fit.term(x, to));
+            proofs.push(match variance {
+                Variance::Covariant => self.show_within(fit, to, from)?,
+                Variance::Contravariant => self.show_within(fit, from, to)?,
+                Variance::Invariant if source == target => x.refl(),
+                Variance::Invariant => return self.unsupported(MUST_OUTLIVE),
+            });
+            sources.push(source);
+            targets.push(target);
+        }
+        if sources == targets {
+            return Ok(x.library("sub_same"));
+        }
+
+        let (mut variances, mut listed) = (Vec::new(), Vec::new());
+        self.variances_in(&passed.ty, Variance::Covariant, &mut variances);
+        for (_, variance) in &variances {
+            listed.push(variance_term(x, *variance));
+        }
+        Ok(x.call(
+            "by_variances",
+            &[
+                x.function(&["regions"], self.type_name(&passed.ty)),
+                x.list(&listed),
+                self.subtyping(&passed.ty, &variances)?,
+                x.list(&sources),
+                x.list(&targets),
+                x.nested(&proofs, x.unit()),
+            ],
+        ))
+    }
+
+    fn show_within(
+        &mut self,
+        fit: &Fit<'a>,
+        shorter: Expr<'a>,
+        longer: Expr<'a>,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let (x, mut each) = (self.exprs, Vec::new());
+        let (all, wanted) = (fit.keys(x, shorter), fit.keys(x, longer));
+        for &key in &wanted {
+            each.push(self.show_ends_with(fit, &all, key)?);
+        }
+        Ok(fit.within_each(x, &wanted, &each))
+    }
+
+    /// The same, given what a call shows.
+    fn show_in_call(
+        &mut self,
+        fit: &Fit<'a>,
+        shorter: Expr<'a>,
+        longer: Expr<'a>,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let (x, mut each) = (self.exprs, Vec::new());
+        let (all, wanted) = (fit.keys(x, shorter), fit.keys(x, longer));
+        for &key in &wanted {
+            each.push(match fit.by_call(x, &all, key) {
+                Some(shown) => shown,
+                None => self.show_ends_with(fit, &all, key)?,
             });
         }
+        Ok(fit.within_each(x, &wanted, &each))
+    }
 
-        let tag = Typed::fixed(x.call("pair", &[mark, x.the("own-code")]));
-        let post = self.pointer_clause(pointer, "post", tag, &arguments).term;
-        let keeps = x.arrow(
-            x.apply(
-                self.pointed_clause(called, "ensures", &arguments),
-                &[x.the("returned")],
-            ),
-            x.apply(post, &[x.the("returned")]),
-        );
-        let allows = self.cite_at(called.function, "allows", &called.arguments);
-        let effects = Typed::apply(x, x.apply(allows, &[x.the("inner-call")]), &arguments);
-        let limit = self.pointer_clause(pointer, "allows", tag, &arguments);
-        let parts = [
-            (
-                x.fresh("requires"),
-                self.pointed_clause(called, "requires", &arguments),
-            ),
-            (
-                x.fresh("ensures"),
-                x.pi(x.common("returned"), self.value_type(&result), keeps),
-            ),
-            (
-                x.fresh("allowed"),
-                x.call("DoesNoMore", &[effects.term, limit.term]),
-            ),
-        ];
-
-        let mut claim = x.arrow(
-            self.pointer_clause(pointer, "pre", tag, &arguments).term,
-            x.record(Braces::Telescope, &parts),
-        );
-        while let Some((binder, domain)) = binders.pop() {
-            claim = x.pi(binder, domain, claim);
+    /// That the meet of some keys ends with another key.
+    fn show_ends_with(
+        &mut self,
+        fit: &Fit<'a>,
+        all: &[u32],
+        key: u32,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let x = self.exprs;
+        if all.contains(&key) {
+            return Ok(fit.within_some(x, all, &[key]));
         }
-        claim = x.pi(x.common("inner-call"), x.library("ThisCall"), claim);
-        let goal = (
-            format!("pointer_to-{}", called.function.seen.item().name()),
-            x.pi(x.common("own-code"), x.library("Model"), claim),
-        );
-
-        let (limit, ends) = if self.is_own_total_pointer(pointer) {
-            (x.the("outer-limit"), x.constantly(x.unit()))
-        } else {
-            (x.the("lock-limit"), vacuous)
+        let Some(longer) = fit.testable(x, key) else {
+            return self.unsupported(MUST_OUTLIVE);
         };
-        let call = x.call("pointer_call", &[x.ends(), limit, x.the("alive")]);
-        let kept = x.apply(
-            x.apply(
-                x.apply(x.the("keeps"), &[x.the("own-code"), call]),
-                &decoded,
-            ),
-            &[x.lowered(x.the("pre"))],
-        );
-        let follows = x.value(&[
-            ("requires", x.field(kept, "requires")),
-            (
-                "ensures",
-                x.function(
-                    &["model", "ensured"],
-                    x.lifted(x.apply(
-                        x.field(kept, "ensures"),
-                        &[self.decode(&result, x.the("model")), x.the("ensured")],
-                    )),
-                ),
-            ),
-            ("is_total", ends),
-            ("allowed", x.field(kept, "allowed")),
-        ]);
 
-        Ok(Keeps {
-            goal: Some(goal),
-            follows: x.function(&at_any_call, follows),
+        for &one in all {
+            let Some(shorter) = fit.testable(x, one) else {
+                continue;
+            };
+            if let Some(tested) = self.known_bound(shorter, longer)? {
+                return Ok(x.call("within_in_turn", &[fit.within_some(x, all, &[one]), tested]));
+            }
+        }
+        self.unsupported(if fit.of_maker.contains(&longer) {
+            MUST_HOLD
+        } else if all == fit.keys_of_call().as_slice() {
+            MUST_LAST
+        } else {
+            MUST_OUTLIVE
         })
     }
 }

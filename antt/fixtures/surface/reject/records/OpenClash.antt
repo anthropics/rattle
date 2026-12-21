@@ -1,26 +1,27 @@
--- expect: reject [Scope] ◌∙◌
+-- expect: reject [TypeMismatch] e
+-- message: has no field `unit`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/surface-syntax.md §2.2 "record" (open): an opened name is fresh in its block like a declaration's; `ε` is already declared in this
--- block when the open brings Monoid's ε in (open it `as` another name instead); the open is refused whole — `◌∙◌`, fine by
--- itself, is not bound either — and reported under its first item's name.
+-- A name in a group is a field of the group's field.
+-- twin: accept/records/OpenGroups.antt; its first block; broken: the name is a field of the value itself
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+record Left : Type 0 where
+  infixl 7 ◌∙◌
+  ◌∙◌ : ℕ → ℕ → ℕ
 
-pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
-  infixl 7 ◌·◌
-  pub ε : A
-  pub ◌·◌ : A → A → A
+record Both : Type 0 where
+  left : Left
+  unit : ℕ
 
-mod _ (M : Monoid ℕ) where
-  abbrev ε : ℕ
-  ε = zero
+abbrev Which : ℕ → Type 0
+Which zero = Left
+Which (suc n) = Both
 
-  open M use ◌·◌ as ◌∙◌, ε
+mod _ (b : Both) where
+  open b use unit as e, left.{unit}
 
-  abbrev e : ℕ
-  e = M.ε
+  kept : ℕ
+  kept = zero

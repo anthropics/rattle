@@ -1,16 +1,24 @@
 -- expect: accept-with-holes
 -- flags: --allow-holes
+-- message: len -> step
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Whether the tube `?` meets the cap cannot be decided until the hole is filled, the composition does not have its type before that, and so a metavariable stands for the whole of it
--- (docs/elaborator/s5 §5.3). On `i = 0` the path's end is not compared until the hole is filled. On `i = 1`, where that question does not arise, the composition is compared in the
--- metavariable's place: it is `zero`, as the type wants. With a wrong end there: reject/holes/AWrongEndOfACompositionWithAHoleForATube.antt.
+-- The primer's tip (docs/primer.md): the hole is a lemma of its own, which takes the clause's variables and the
+-- recursive call's result. `len` holds no hole: its clauses are checked, the kernel admits it with its body, and it only rests on `step`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+data Q : ℕ → Type 0 where
+  q : (k : ℕ) → Q k
 
-abbrev p : Path ℕ zero zero
-p i = hcom 0 1 zero [ i = 0 ↦ j. ? | i = 1 ↦ j. zero ]
+data W : ℕ → Type 0 where
+  w0 : W zero
+  ws : {m : ℕ} → W m → ((k : ℕ) → Q k) → W (suc m)
+
+abbrev step : (m : ℕ) → W m → ℕ → ℕ
+step m x r = ?
+
+abbrev len : (n : ℕ) → W n → ℕ
+len n w0 = zero
+len n (ws {m} x mk) = step m x (len m x)

@@ -1,24 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A `&` to an atomic belongs to no thread.
+-- `main` and its two threads, whose ownership the compiler proves.
 from RattleGenerated.Prelude use ThisTarget
-mod Sync {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Threads.Atomic use only_latest
-from Rattle.core.specs.Threads.AtomicWord use only_seq_cst, u32_kind
-from Rattle.core.specs.Lemmas.Threads.Threadless {𝓁} use in_shared_under
-use Rattle.dekker.contracts {𝓁} as contracts
-use Rattle.dekker.crate.goals {𝓁} as goals
-from Rattle.dekker.specs.Protocol use shows
-from RattleAssertions.Shares use half, whole
-from RattleOwnership.Setting {𝓁} use the_base
-from RattleTypes.Rules.Threadless {𝓁} use by_shape, in_some
+mod Threads ⦃this_target : ThisTarget⦄ where
+from Rattle.dekker.crate.needs use
+    main-closure-1-FnOnce-call_once-needs, main-closure-2-FnOnce-call_once-needs, main-needs
+from std.Logic use inl, inr
 
-pub Flag-threads-by_hand : goals.Flag-threads
-Flag-threads-by_hand D _ _ =
-    let instance declarations = D in
-    (hlevel by_shape,
-      λ κ m p. in_some _ _ λ _.
-        in_shared_under (only_latest only_seq_cst (shows m (half whole))) κ p (hlevel by_shape)
-          (hlevel by_shape),
-      hlevel by_shape)
+pub main-closure-1-FnOnce-call_once {𝓁} : main-closure-1-FnOnce-call_once-needs {𝓁}
+main-closure-1-FnOnce-call_once = record {
+  try_to_visit-requires = λ known. known.requires.lower;
+}
+
+pub main-closure-2-FnOnce-call_once {𝓁} : main-closure-2-FnOnce-call_once-needs {𝓁}
+main-closure-2-FnOnce-call_once = record {
+  try_to_visit-requires = λ known. known.requires.lower;
+}
+
+pub main {𝓁} : main-needs {𝓁}
+main = record {
+  join-requires =
+      λ known. let tickets = known.set_up-left.ensures.value in 
+      (record { lower = λ i. (tickets i).0 }, record { lower = λ i. (tickets i).1 });
+  join-ends = λ known _. (omega only known.lock_limit, record { lower = tt }, record { lower = tt });
+  join-allowed = λ _. elim [ inl cause ↦ cause.1 | inr cause ↦ cause ];
+  returns = λ known. elim known.if-tear_down-le1.branch [
+    | inl at_most_one ↦ at_most_one.value-is
+    | inr more ↦ absurd (omega only (more.if-tear_down-le1.is, known.tear_down.ensures.value))
+  ];
+}

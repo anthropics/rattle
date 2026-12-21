@@ -2,37 +2,20 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Relocate {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Rewrite {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.o3_bytes.specs.Lines use pool_byte
+from Rattle.o3_emission.specs.Rewritten use spell_all
 use Rattle.o3_emit.crate.given {𝓁} as goal
-from Rattle.o3_emit.specs.Internal use line_of
-from Rattle.o3_emit.specs.Lemmas.Relocating use Filled
-from native.List use get_or, length
-from std.List use map
-from std.Path use ◌≡◌
+from Rattle.o3_emit.specs.Internal use Adds, spelling
+from native.List use take
 
-abbrev pub relocate-append_pool : goal.relocate-append_pool-given {0}
-relocate-append_pool = record {
-  loop-constant = λ now.
-      loops.Counted now.constant-iterator-initial now.constant-iterator λ constant-index. record {
-        is_last : length now.bytes.old ≡ now.start + 8 * constant-index;
-        keeps :
-            (i : ℕ) → i < now.start → get_or now.bytes.old i 0 ≡ get_or now.bytes-initial.old i 0;
-        has_pool :
-            (i : ℕ)
-            → i < 8 * constant-index
-            → get_or now.bytes.old (now.start + i) 0 ≡ pool_byte now.pool.now i;
-      };
-}
-
-abbrev pub relocate-relocate : goal.relocate-relocate-given {0}
-relocate-relocate = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          Filled (map line_of now.lines.now) now.ends position-at (length now.pool.now)
-            (now.pool_start - 16) now.bytes-initial now.bytes now.relocations;
+abbrev pub rewrite-spell_all : goal.rewrite-spell_all-given {0}
+rewrite-spell_all = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. Adds now.args.lines.old now.lines.old (
+          spell_all (spelling now.graph.now now.top now.plan.now now.bases.now) now.first
+            (take index-at now.items.now));
 }

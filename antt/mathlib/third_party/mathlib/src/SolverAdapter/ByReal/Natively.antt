@@ -2,301 +2,272 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `simp natively (reify reals)` reads more than `reify reals`: what computes on a variable (Lean's
--- + and % on ℕ, `if`, `Bool`), orders on ℚ and ℝ≥0, parts of ℂ, and some functions and sets.
+-- The solver's fractions by native arithmetic, and powers of polynomials over them.
 use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ
-from mathlib.Algebra.Arithmetic.Int use ℤ↑, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.Int.Nat use mod_core-eq-mod
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.Group.DivInvMonoid use zpow-nat_cast
-from mathlib.Algebra.Group.Even use Evenᵖ
-from mathlib.Algebra.Group.Monoid use pow-add, pow-succ
-from mathlib.Algebra.Group.Semigroup use mul_comm
-from mathlib.Algebra.Order.Floor.Defs use ⌊◌⌋, ⌊◌⌋₊
-from mathlib.Algebra.Order.Round use round, round-eq
-from mathlib.Algebra.Ring.Parity use Oddᵖ
-from mathlib.Base.Data use Bool, false, true
-from mathlib.Base.Encode use eqv
-from mathlib.Basic.Complex.Basic use ℂ, ↑ℂ◌
-from mathlib.Basic.EnnReal.Basic use ℝ≥0∞
-from mathlib.Basic.NnReal.Defs use ℝ≥0, ↑ℝ◌
-from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Core.ByCases use apply_ite
-from mathlib.Core.Classical use classical, ifᶜ◌then◌else◌
-from mathlib.Core.Prelude use Bool-decidable_eq, Decidable, cond, decide, if◌then◌else◌
-from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Data.Set.Defs use Set
-from mathlib.LinearAlgebra.Complex.Module.Complex use Real-smul' as Complex-Real-smul'
-from mathlib.Prelude.Base use
-    Coded, Fin, Ω, ℤ, 𝟘, 𝟙, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<ᵖ◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∣ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌
-from mathlib.SolverAdapter.ByReal.Instances use by_real_instances
-use std.Bool
-from std.Bool use not, ◌&&◌, ◌||◌
-from std.Path use ap, refl, sym, ◌∙◌
-mod Complex where
-  pub from mathlib.Analysis.Complex.Norm.Complex use
-      dist-eq, norm-div, norm-eq-sqrt-sq-add-sq, norm-mul, norm-pow
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
-      cos, norm-exp, of_real-cos, of_real-sin, sin
-  pub from mathlib.Basic.Complex.Basic.Complex use Real-smul, ext_iffᵖ, norm_sq_apply, of_real-pow
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-to_nn_real-eq-to_real, to_nn_real, to_real
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use le_def, lt_def
-mod Finset where
-  pub from mathlib.Data.Finset.Filter.Finset use mem-filterᵖ
-  pub from mathlib.Data.Finset.Insert.Finset use mem-insertᵖ, mem-singletonᵖ
-  pub from mathlib.Data.Finset.Range.Finset use mem-rangeᵖ
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use mem-Iccᵖ, mem-Icoᵖ, mem-Iocᵖ, mem-Iooᵖ
+from Prim.Native.Nat use Ordering, compare, pred, suc, zero, ℕ
+from native.Bool use leb
+from solver.Algebra use Cast, Field, IsEq, semifield
+from solver.Exponent use by_order_ind, cond_ind, exp, exps, of_order_exp, of_then
+use solver.Laws
+use solver.NormNum.Root
+use solver.Numbers.Q
+from solver.Numbers.Q use Q, frac
+use solver.Numbers.Z
+from solver.Numbers.Z use Z, neg_suc, pos
+from solver.Ordered use Ordered, char_zero
+use solver.Poly
+from solver.Poly use Base, Exp, Exps, Mono, Poly, factor, nil, order_exp, sum, term, then, unit
+use solver.SemifieldLaws
+use solver.Value
+from solver.Value use base, mono, value
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-mod Int where
-  pub from mathlib.Algebra.Group.Int.Even.Int use Even-iff
-  pub from mathlib.Algebra.Order.Floor.Ring.Int use floor-int_cast
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use dvd_iff_emod-eq-zero
-  unfoldable pub from mathlib.Data.Int.ModEq.Int use ModEqᵖ
+abbrev pub sub : Q → Q → Q
+sub c d = Q.add c (Q.neg d)
 
-  pub mod Odd where
-    pub from mathlib.Algebra.Ring.Int.Parity.Int.Odd use iff
+abbrev pub le : Q → Q → Bool
+le c d = Z.is_nonneg (Q.num (sub d c))
 
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use mem-ballᵖ, mem-closed_ballᵖ
+abbrev pub lt : Q → Q → Bool
+lt c d = Q.is_pos (sub d c)
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pred-eq-sub-one
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_iff_mod-eq-zero
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use floor-nat_cast
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-succ, factorial-zero
-  unfoldable pub from mathlib.Data.Nat.ModEq.Nat use ModEqᵖ
-  pub from mathlib.Base.Nat.Laws.Nat use add_native
+abbrev pub same : Q → Q → Bool
+same c d = Q.is_zero (sub d c)
 
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
+abbrev pub floor : Q → Z
+floor (frac (pos a) d) = pos (a N./ suc d)
+floor (frac (neg_suc a) d) = neg_suc (a N./ suc d)
 
-  pub mod Odd where
-    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use iff
+abbrev pub ceil : Q → Z
+ceil c = Z.neg (floor (Q.neg c))
 
-mod NnReal where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.NnReal use coe-rpow
-  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-le-coe, coe-lt-coe, coe_inj
+-- the square root of a square
+abbrev pub root : Q → Q
+root (frac a d) = frac (pos (Root.sqrt (Z.abs a))) (pred (Root.sqrt (suc d)))
 
-mod Rat where
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast_inj
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-le, cast-lt
+-- p ^ (k + 1), multiplied out if k is at most n
+abbrev pub expand : ℕ → Poly Q → ℕ → Poly Q
+expand n p k =
+    let out = Poly.poly_to Q.numbers p [] k in
+    cond (leb k n) out (Poly.of_base Q.numbers (sum p) [] k)
 
-mod Real where
-  pub from mathlib.Analysis.Complex.Trigonometric.Real use
-      cos, cosh-eq, sin, sinh-eq, tan-eq-sin-div-cos, tanh-eq-sinh-div-cosh
-  pub from mathlib.Analysis.Real.Sqrt.Real use coe-sqrt
-  pub from mathlib.Analysis.SpecialFunctions.Log.Base.Real use log-div-log, logb
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
+-- p ^ (k + 1). A monomial's number, if not negative, is raised natively for k up to 20000.
+abbrev pub repeat : Poly Q → ℕ → Poly Q
+repeat (term (frac (pos a) d) m nil) k =
+    let c = frac (pos (a N.^ suc k)) (pred (suc d N.^ suc k)) in
+    let fast = Poly.keep Q.numbers c (Poly.mono_to Q.numbers m [] k) nil in
+    let slow = expand 12 (term (frac (pos a) d) m nil) k in cond (leb k 20000) fast slow
+repeat (term c m (term d n q)) k = expand 12 (term c m (term d n q)) k
+repeat p k = expand 2000 p k
 
-mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, indicator_apply
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iffᵖ, mem-unionᵖ
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iffᵖ, mem-singleton_iffᵖ
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iffᵖ, mem-of_predᵖ, mem-preimageᵖ, mem-sdiffᵖ
-  pub from mathlib.Order.Interval.Set.Defs.Set use
-      mem-Iccᵖ, mem-Iciᵖ, mem-Icoᵖ, mem-Iicᵖ, mem-Iioᵖ, mem-Iocᵖ, mem-Ioiᵖ, mem-Iooᵖ
+-- (p ^ e) ^ (k + 1)
+abbrev pub raise : Poly Q → Exp → ℕ → Poly Q
+raise p [] k = repeat p k
+raise p (i ∷ e) k = Poly.poly_to Q.numbers p (i ∷ e) k
 
-mod Subsingleton where
-  pub from mathlib.Core.Core.Subsingleton use «elim»
+abbrev pub power : Poly Q → Exps → Poly Q
+power p [] = Poly.constant Q.numbers Q.one
+power p (x ∷ s) = Poly.mul Q.numbers (raise p x.1 x.0) (power p s)
 
-pub native_mod : (a b : ℕ) → a % b ≡ a N.% b
-native_mod a b = sym (mod_core-eq-mod a b)
+abbrev pub number_base : Q → Base Q
+number_base c = sum (term c unit nil)
 
--- so that `f (n + 1)` and `f (suc n)` stay one atom
-mod _ (n : ℕ) where
-  pub add-one : n + 1 ≡ suc n
-  add-one = refl
+-- what is left of (c ^ e) ^ (k + 1) * (b ^ e) ^ (l + 1) * m, where c * b is 1
+abbrev pub rest : Ordering → Q → Exp → ℕ → Base Q → ℕ → Mono Q → Mono Q
+rest Ordering.lt c e k b l m = factor b e (l N.- suc k) m
+rest Ordering.eq c e k b l m = m
+rest Ordering.gt c e k b l m =
+    Poly.mul_mono Q.numbers (factor (number_base c) e (k N.- suc l) unit) m
 
-  pub add-two : n + 2 ≡ suc (suc n)
-  add-two = refl
+abbrev pub undoes : Q → Exp → Base Q → Exp → Ordering
+undoes c e (sum (term d unit nil)) f = then (Q.compare (Q.mul c d) Q.one) (order_exp e f)
+undoes c e b f = Ordering.lt
 
-  pub add-three : n + 3 ≡ suc (suc (suc n))
-  add-three = refl
+-- (c ^ e) ^ (k + 1) times the monomial, whose powers of 1 / c it cancels
+abbrev pub against : Q → Exp → ℕ → Mono Q → Mono Q
+against c e k unit = factor (number_base c) e k unit
+against c e k (factor b f l m) = elim (undoes c e b f) [
+  | Ordering.eq ↦ rest (compare k l) c e k b l m
+  | _ ↦ Poly.mul_mono Q.numbers (factor b f l unit) (against c e k m)
+]
 
-mod _ (c : Ω) {d : Decidable c} where
-  pub if_classical {ℓ} :
-      {α : Type ℓ} (x y : α) → if◌then◌else◌ c ⦃dc = d⦄ x y ≡ (ifᶜ c then x else y)
-  if_classical x y = ap (λ i. if◌then◌else◌ c ⦃dc = i⦄ x y) (Subsingleton.«elim» d classical)
+abbrev pub tidy_mono : Mono Q → Mono Q
+tidy_mono unit = unit
+tidy_mono (factor (sum (term c unit nil)) e k m) = against c e k (tidy_mono m)
+tidy_mono (factor b e k m) = factor b e k (tidy_mono m)
 
-  pub decide-classical : decide c ⦃i = d⦄ ≡ decide c ⦃i = classical⦄
-  decide-classical = ap (λ i. decide c ⦃i = i⦄) (Subsingleton.«elim» d classical)
+abbrev pub tidy_all : Poly Q → Poly Q
+tidy_all nil = nil
+tidy_all (term c m p) = Poly.add Q.numbers (term c (tidy_mono m) nil) (tidy_all p)
 
--- An `if` between numbers goes to ℝ.
-mod _ (c : Ω) where
-  pub if_nat : (m n : ℕ) → (ifᶜ c then m else n) ≡ ⌊ ifᶜ c then ℕ↑ {R = ℝ} m else ℕ↑ n ⌋₊
-  if_nat m n =
-      sym (ap (λ t. ⌊ t ⌋₊) (sym (apply_ite ℕ↑ c ⦃dP = classical⦄ m n)) ∙ Nat.floor-nat_cast _)
+-- Two sums stand side by side, or a power (−1) ^ n is raised to a power above 1. (Inverses come
+-- before sums, and sums before atoms and casts.)
+abbrev pub is_untidy_mono : Mono Q → Bool
+is_untidy_mono (factor (sum p) e k (factor (sum q) f l m)) = true
+is_untidy_mono (factor (sum (term (frac (neg_suc zero) zero) unit nil)) e (suc k) m) = true
+is_untidy_mono (factor (Poly.recip b) e k m) = is_untidy_mono m
+is_untidy_mono m = false
 
-  pub if_int : (a b : ℤ) → (ifᶜ c then a else b) ≡ ⌊ ifᶜ c then ℤ↑ {R = ℝ} a else ℤ↑ b ⌋
-  if_int a b =
-      sym (ap (λ t. ⌊ t ⌋) (sym (apply_ite ℤ↑ c ⦃dP = classical⦄ a b)) ∙ Int.floor-int_cast _)
+abbrev pub is_untidy : Poly Q → Bool
+is_untidy nil = false
+is_untidy (term c m p) = elim (is_untidy_mono m) [ true ↦ true | false ↦ is_untidy p ]
 
-  pub if_rat : (p q : ℚ) → ℚ↑ {R = ℝ} (ifᶜ c then p else q) ≡ (ifᶜ c then ℚ↑ p else ℚ↑ q)
-  if_rat = apply_ite ℚ↑ c ⦃dP = classical⦄
+-- p without products such as 2 ^ n * (1 / 2) ^ n and (−1) ^ n * (−1) ^ n
+abbrev pub tidy : Poly Q → Poly Q
+tidy p = elim (is_untidy p) [ true ↦ tidy_all (Poly.tidy Q.numbers p) | false ↦ p ]
 
-pub cond-classical {ℓ} :
-    {α : Type ℓ} (b : Bool) (x y : α) → cond b x y ≡ (ifᶜ b ≡ᵖ true then x else y)
-cond-classical true = if_classical (true ≡ᵖ true) {d = Bool-decidable_eq true true}
-cond-classical false = if_classical (false ≡ᵖ true) {d = Bool-decidable_eq false true}
+suc-pred-pow : (d k : ℕ) → suc (pred (suc d N.^ k)) ≡ suc d N.^ k
+suc-pred-pow d k = go (suc d N.^ k) (native.Nat.one-le-pow k (suc d) omega)
+  where
+    go : (n : ℕ) → 1 N.≤ n → suc (pred n) ≡ n
+    go zero h = absurd omega
+    go (suc n) h = refl
 
-pub std_cond {ℓ} : {α : Type ℓ} (b : Bool) (x y : α) → Bool.cond b x y ≡ cond b x y
-std_cond true x y = refl
-std_cond false x y = refl
+mod _ {ℓ κ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, κ} F.ring) where
+  infixl 65 ◌+◌
+  infixl 70 ◌*◌
+  infixr 75 ◌^◌
+  open F use
+      ring.{
+        semiring.{𝟙, ◌+◌, ◌*◌, ◌^◌, nat, recip, add-zero, mul-one, mul_assoc, mul_comm, pow-zero},
+      }
+  from Laws F.ring.semiring use mul-pow, mul_left_comm, nat-pow, one-mul, one-pow, pow-add, pow-one
+  from SemifieldLaws (semifield F) use recip-pow
 
-pub and-cond : (a b : Bool) → (a && b) ≡ cond a b false
-and-cond true b = refl
-and-cond false b = refl
+  abbrev pub φ : Cast F.ring.semiring Q.numbers
+  φ = Q.casts F (char_zero O)
 
-pub or-cond : (a b : Bool) → (a || b) ≡ cond a true b
-or-cond true b = refl
-or-cond false b = refl
+  abbrev cast : Q → R
+  cast = Q.cast F
 
-pub not-cond : (a : Bool) → not a ≡ cond a false true
-not-cond true = refl
-not-cond false = refl
+  cast-pow :
+      (a d k : ℕ) → cast (frac (pos (a N.^ k)) (pred (suc d N.^ k))) ≡ cast (frac (pos a) d) ^ k
+  cast-pow a d k =
+      ap₂ ◌*◌ (nat-pow a k)
+        (ap recip (ap nat (suc-pred-pow d k) ∙ nat-pow (suc d) k) ∙ recip-pow _ k)
+      ∙ sym (mul-pow _ _ k)
 
-mod _ (n : ℕ) where
-  pub nat_Even : Evenᵖ n ≡ (n % 2 ≡ᵖ 0)
-  nat_Even = eqv (Nat.Even.iff {n = n})
+  mod _ (ρ : List R) (σ : List ℕ) where
+    abbrev v : Poly Q → R
+    v = value φ ρ σ
 
-  pub nat_Odd : Oddᵖ n ≡ (n % 2 ≡ᵖ 1)
-  nat_Odd = eqv (Nat.Odd.iff {n = n})
+    abbrev w : Mono Q → R
+    w = mono φ ρ σ
 
-pub dvd_nat : (m n : ℕ) → (m ∣ᵖ n) ≡ (n % m ≡ᵖ 0)
-dvd_nat m n = eqv (Nat.dvd_iff_mod-eq-zero {m = m} {n = n})
+    abbrev to : Base Q → Exp → R
+    to b e = base φ ρ σ b ^ exp σ e
 
-pub dvd_int : (a b : ℤ) → (a ∣ᵖ b) ≡ (b % a ≡ᵖ # 0)
-dvd_int a b = eqv (Int.dvd_iff_emod-eq-zero {a = a} {b = b})
+    cancels : (x y z : R) → x * y ≡ 𝟙 → (a b : ℕ) → x ^ (a N.+ b) * (y ^ b * z) ≡ x ^ a * z
+    cancels x y z h a b =
+        ap (◌* (y ^ b * z)) (pow-add x a b)
+        ∙ mul_assoc _ _ _
+        ∙ ap (x ^ a *◌) (
+            sym (mul_assoc _ _ _)
+            ∙ ap (◌* z) (sym (mul-pow x y b) ∙ ap (◌^ b) h ∙ one-pow b)
+            ∙ one-mul z)
 
-pub int_Even : (k : ℤ) → Evenᵖ k ≡ (k % # 2 ≡ᵖ # 0)
-int_Even k = eqv (Int.Even-iff {n = k})
+    mono-rest : (c : Q) (e : Exp) (k : ℕ) (b : Base Q) (l : ℕ) (m : Mono Q) (o : Ordering)
+        → compare k l ≡ o
+        → to (number_base c) e * to b e ≡ 𝟙
+        → w (rest o c e k b l m) ≡ to (number_base c) e ^ suc k * w (factor b e l m)
+    mono-rest c e k b l m Ordering.lt o h =
+        let n : suc l ≡ suc (l N.- suc k) N.+ suc k = grind in
+        sym (cancels _ _ (w m) (mul_comm _ _ ∙ h) (suc (l N.- suc k)) (suc k))
+        ∙ mul_left_comm _ _ _
+        ∙ ap (λ j. to (number_base c) e ^ suc k * (to b e ^ j * w m)) (sym n)
+    mono-rest c e k b l m Ordering.eq o h =
+        let n : k ≡ l = grind in
+        sym (ap (◌* w m) (pow-zero _) ∙ one-mul _)
+        ∙ sym (cancels _ _ (w m) h 0 (suc l))
+        ∙ ap (λ j. to (number_base c) e ^ j * w (factor b e l m)) (omega only n)
+    mono-rest c e k b l m Ordering.gt o h =
+        let n : suc (k N.- suc l) N.+ suc l ≡ suc k = grind in
+        Value.mono-mul φ ρ σ (factor (number_base c) e (k N.- suc l) unit) m
+        ∙ ap (◌* w m) (mul-one _)
+        ∙ sym (cancels _ _ (w m) h (suc (k N.- suc l)) (suc l))
+        ∙ ap (λ j. to (number_base c) e ^ j * w (factor b e l m)) n
 
-pub int_Odd : (k : ℤ) → Oddᵖ k ≡ (k % # 2 ≡ᵖ 𝟙)
-int_Odd k = eqv (Int.Odd.iff {n = k})
+    of_undoes : (c : Q) (e : Exp) (b : Base Q) (f : Exp)
+        → IsEq (undoes c e b f)
+        → (e ≡ f) × (to (number_base c) e * to b e ≡ 𝟙)
+    of_undoes c e (sum (term d unit nil)) f t =
+        let u = of_then (Q.compare (Q.mul c d) Q.one) _ t in
+        let one =
+          ap₂ ◌*◌ (add-zero _ ∙ mul-one _) (add-zero _ ∙ mul-one _)
+          ∙ sym (φ.cast-mul c d)
+          ∙ φ.of_compare (Q.mul c d) Q.one u.0
+          ∙ φ.cast-one in
+        (of_order_exp e f u.1, sym (mul-pow _ _ _) ∙ ap (◌^ exp σ e) one ∙ one-pow _)
+    of_undoes c e b f t = absurd t
 
-pub nat_ModEq : (n a b : ℕ) → Nat.ModEqᵖ n a b ≡ (a % n ≡ᵖ b % n)
-unfolding Nat.ModEqᵖ
-nat_ModEq n a b = refl
+    mono-against : (c : Q) (e : Exp) (k : ℕ) (m : Mono Q)
+        → w (against c e k m) ≡ to (number_base c) e ^ suc k * w m
+    mono-against c e k unit = refl
+    mono-against c e k (factor b f l m) =
+        let other =
+          Value.mono-mul φ ρ σ (factor b f l unit) (against c e k m)
+          ∙ ap₂ ◌*◌ (mul-one _) (mono-against c e k m)
+          ∙ mul_left_comm _ _ _ in
+        by_order_ind (λ n. w n ≡ to (number_base c) e ^ suc k * w (factor b f l m)) (undoes c e b f)
+          other
+          (λ t.
+            let u = of_undoes c e b f t in
+            mono-rest c e k b l m _ refl u.1
+            ∙ ap (λ g. to (number_base c) e ^ suc k * w (factor b g l m)) u.0)
+          other
 
-pub int_ModEq : (n a b : ℤ) → Int.ModEqᵖ n a b ≡ (a % n ≡ᵖ b % n)
-unfolding Int.ModEqᵖ
-int_ModEq n a b = refl
+    mono-tidy : (m : Mono Q) → w (tidy_mono m) ≡ w m
+    mono-tidy unit = refl
+    mono-tidy (factor (sum (term c unit nil)) e k m) =
+        mono-against c e k (tidy_mono m) ∙ ap (_ *◌) (mono-tidy m)
+    mono-tidy (factor b e k m) = ap (_ *◌) (mono-tidy m)
 
-mod _ (p q : ℚ) where
-  pub native_rat_le : (p ≤ᵖ q) ≡ (ℚ↑ {R = ℝ} p ≤ᵖ ℚ↑ q)
-  native_rat_le = sym (eqv (Rat.cast-le {K = ℝ} {p = p} {q = q}))
+    value-tidy_all : (p : Poly Q) → v (tidy_all p) ≡ v p
+    value-tidy_all nil = refl
+    value-tidy_all (term c m p) =
+        Value.value-add φ ρ σ (term c (tidy_mono m) nil) (tidy_all p)
+        ∙ ap₂ ◌+◌ (add-zero _ ∙ ap (cast c *◌) (mono-tidy m)) (value-tidy_all p)
 
-  pub native_rat_lt : (p <ᵖ q) ≡ (ℚ↑ {R = ℝ} p <ᵖ ℚ↑ q)
-  native_rat_lt = sym (eqv (Rat.cast-lt {K = ℝ} {p = p} {q = q}))
+    pub value-tidy : (p : Poly Q) → v (tidy p) ≡ v p
+    value-tidy p =
+        let q = Poly.tidy Q.numbers p in
+        elim (is_untidy p) as (λ b. v (elim b [ true ↦ tidy_all q | false ↦ p ]) ≡ v p) [
+          | true ↦ value-tidy_all q ∙ Value.value-tidy φ ρ σ p
+          | false ↦ refl
+        ]
 
-  pub native_rat_eq : (p ≡ᵖ q) ≡ (ℚ↑ {R = ℝ} p ≡ᵖ ℚ↑ q)
-  native_rat_eq = sym (eqv (Rat.cast_inj {α = ℝ} {p = p} {q = q}))
+    value-expand : (n : ℕ) (p : Poly Q) (k : ℕ) → v (expand n p k) ≡ (v p ^ 1) ^ suc k
+    value-expand n p k =
+        cond_ind (λ q. v q ≡ (v p ^ 1) ^ suc k) (leb k n) (λ _. Value.poly-to φ ρ σ p [] k)
+          (Value.value-base φ ρ σ (sum p) [] k)
 
-pub native_rat_pow-eq-zpow : (q : ℚ) (n : ℕ) → q ^ n ≡ q ^ ↑ℤ n
-native_rat_pow-eq-zpow q n = sym (zpow-nat_cast q n)
+    value-repeat : (p : Poly Q) (k : ℕ) → v (repeat p k) ≡ (v p ^ 1) ^ suc k
+    value-repeat (term (frac (pos a) d) m nil) k =
+        let p = term (frac (pos a) d) m nil in
+        let c = frac (pos (a N.^ suc k)) (pred (suc d N.^ suc k)) in
+        cond_ind (λ q. v q ≡ (v p ^ 1) ^ suc k) (leb k 20000)
+          (λ _.
+            Value.value-keep φ ρ σ c (Poly.mono_to Q.numbers m [] k) nil
+            ∙ add-zero _
+            ∙ ap₂ ◌*◌ (cast-pow a d (suc k))
+                (Value.mono-to φ ρ σ m [] k ∙ ap (◌^ suc k) (pow-one _))
+            ∙ sym (mul-pow _ _ (suc k))
+            ∙ ap (◌^ suc k) (sym (pow-one _ ∙ add-zero _)))
+          (value-expand 12 p k)
+    value-repeat (term c m (term d n q)) k = value-expand 12 (term c m (term d n q)) k
+    value-repeat p k = value-expand 2000 p k
 
-mod _ (p q : ℝ≥0) where
-  pub native_nn_real_le : (p ≤ᵖ q) ≡ (↑ℝ p ≤ᵖ ↑ℝ q)
-  native_nn_real_le = sym (eqv (NnReal.coe-le-coe {r₁ = p} {r₂ = q}))
+    value-raise : (p : Poly Q) (e : Exp) (k : ℕ) → v (raise p e k) ≡ (v p ^ exp σ e) ^ suc k
+    value-raise p [] k = value-repeat p k
+    value-raise p (i ∷ e) k = Value.poly-to φ ρ σ p (i ∷ e) k
 
-  pub native_nn_real_lt : (p <ᵖ q) ≡ (↑ℝ p <ᵖ ↑ℝ q)
-  native_nn_real_lt = sym (eqv (NnReal.coe-lt-coe {r₁ = p} {r₂ = q}))
-
-  pub native_nn_real_eq : (p ≡ᵖ q) ≡ (↑ℝ p ≡ᵖ ↑ℝ q)
-  native_nn_real_eq = sym (eqv (NnReal.coe_inj {r₁ = p} {r₂ = q}))
-
-mod _ {n : ℕ} (i j : Fin n) where
-  pub native_fin_le : (i ≤ᵖ j) ≡ (i.val ≤ᵖ j.val)
-  native_fin_le = eqv (Fin.le_def {a = i} {b = j})
-
-  pub native_fin_lt : (i <ᵖ j) ≡ (i.val <ᵖ j.val)
-  native_fin_lt = eqv (Fin.lt_def {a = i} {b = j})
-
-pub logb-eq : (b x : ℝ) → Real.logb b x ≡ Real.log x / Real.log b
-logb-eq b x = sym Real.log-div-log
-
-pub round_real : (x : ℝ) → round x ≡ ⌊ x + 𝟙 / # 2 ⌋
-round_real = round-eq
-
-pub zsmul_real : (k : ℤ) (x : ℝ) → k • x ≡ ℤ↑ k * x
-zsmul_real k x = zsmul-eq-mul x k
-
-pub indicator_real {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set α) (f : α → ℝ) (x : α)
-    → Set.indicator s f x ≡ (ifᶜ x ∈ᵖ s then f x else 𝟘)
-indicator_real s f x = Set.indicator_apply s f x ⦃dsa = classical⦄
-
-pub to_real-eq-coe : (x : ℝ≥0∞) → EnnReal.to_real x ≡ ↑ℝ (EnnReal.to_nn_real x)
-to_real-eq-coe x = sym (EnnReal.coe-to_nn_real-eq-to_real x)
-
--- The parts of a complex number, shut so that `reify` can read them.
-pub re_part : ℂ → ℝ
-re_part z = z.re
-
-pub im_part : ℂ → ℝ
-im_part z = z.im
-
-mod _ (z : ℂ) where
-  pub re-eq : z.re ≡ re_part z
-  unfolding re_part
-  re-eq = refl
-
-  pub im-eq : z.im ≡ im_part z
-  unfolding im_part
-  im-eq = refl
-
-  pub native_complex_pow-succ : (n : ℕ) → z ^ suc n ≡ z ^ n * z
-  native_complex_pow-succ = pow-succ z
-
-  pub native_complex_pow-add : (m n : ℕ) → z ^ (m N.+ n) ≡ z ^ m * z ^ n
-  native_complex_pow-add m n = ap (z ^◌) (sym (Nat.add_native n m)) ∙ pow-add z n m ∙ mul_comm _ _
-
-mod _ (x : ℝ) where
-  pub native_real_pow : (n : ℕ) → ↑ℂ x ^ n ≡ ↑ℂ (x ^ n)
-  native_real_pow n = sym (Complex.of_real-pow x n)
-
-  pub native_real_cos : Complex.cos (↑ℂ x) ≡ ↑ℂ (Real.cos x)
-  native_real_cos = sym (Complex.of_real-cos x)
-
-  pub native_real_sin : Complex.sin (↑ℂ x) ≡ ↑ℂ (Real.sin x)
-  native_real_sin = sym (Complex.of_real-sin x)
-
--- n ! − 1, so that n ! is a successor. It computes at a numeral and at a successor.
-abbrev pub factorial_pred : ℕ → ℕ
-factorial_pred zero = 0
-factorial_pred (suc n) = n N.* suc (factorial_pred n) N.+ factorial_pred n
-
-pub factorial-eq : (n : ℕ) → n ! ≡ suc (factorial_pred n)
-factorial-eq zero = Nat.factorial-zero
-factorial-eq (suc n) = Nat.factorial-succ n ∙ ap (λ k. (n + 1) * k) (factorial-eq n) ∙ omega
-
--- `Read` holds it, so that `natively` always has something to rewrite.
-pub mark : ℕ
-mark = 0
-
-pub mark-eq : mark ≡ 0
-unfolding mark
-mark-eq = refl
-
-pub ruleset natively = (mark-eq, add-one, add-two, add-three, Nat.add_native, native_mod,
-    if_classical, if_nat, if_int, if_rat, decide-classical, and-cond, or-cond, not-cond, std_cond,
-    cond-classical, nat_Even, nat_Odd, int_Even, int_Odd, native_rat_le, native_rat_lt,
-    native_rat_eq, native_rat_pow-eq-zpow, native_nn_real_le, native_nn_real_lt, native_nn_real_eq,
-    dvd_nat, dvd_int, nat_ModEq, int_ModEq, Finset.mem-rangeᵖ, Finset.mem-Iccᵖ, Finset.mem-Icoᵖ,
-    Finset.mem-Iocᵖ, Finset.mem-Iooᵖ, Set.mem-Iccᵖ, Set.mem-Icoᵖ, Set.mem-Iocᵖ, Set.mem-Iooᵖ,
-    Set.mem-Iciᵖ, Set.mem-Iicᵖ, Set.mem-Ioiᵖ, Set.mem-Iioᵖ, Real.tan-eq-sin-div-cos,
-    Real.tanh-eq-sinh-div-cosh, Real.sinh-eq, Real.cosh-eq, logb-eq, Metric.mem-ballᵖ,
-    Metric.mem-closed_ballᵖ, round_real, zsmul_real, indicator_real, to_real-eq-coe, native_fin_le,
-    native_fin_lt, Nat.pred-eq-sub-one, Real.coe-sqrt, NnReal.coe-rpow, factorial-eq,
-    Set.mem-of_predᵖ, Set.mem-inter_iffᵖ, Set.mem-unionᵖ, Set.mem-sdiffᵖ, Set.mem-compl_iffᵖ,
-    Set.mem-insert_iffᵖ, Set.mem-singleton_iffᵖ, Set.mem-preimageᵖ, Finset.mem-filterᵖ,
-    Finset.mem-insertᵖ, Finset.mem-singletonᵖ, Complex.ext_iffᵖ, Complex.dist-eq, Complex.norm-mul,
-    Complex.norm-div, Complex.norm-pow, Complex.norm-exp, Complex-Real-smul',
-    Complex.norm-eq-sqrt-sq-add-sq, Complex.norm_sq_apply, Complex.Real-smul, native_real_pow,
-    native_real_cos, native_real_sin, native_complex_pow-succ, native_complex_pow-add, re-eq, im-eq)
+    pub value-power : (p : Poly Q) (s : Exps) → v (power p s) ≡ v p ^ exps σ s
+    value-power p [] = Value.value-constant φ ρ σ Q.one ∙ φ.cast-one ∙ sym (pow-zero _)
+    value-power p (x ∷ s) =
+        Value.value-mul φ ρ σ (raise p x.1 x.0) (power p s)
+        ∙ ap₂ ◌*◌
+            (value-raise p x.1 x.0 ∙ sym (Laws.pow-mul F.ring.semiring _ (exp σ x.1) (suc x.0)))
+            (value-power p s)
+        ∙ sym (pow-add _ _ _)

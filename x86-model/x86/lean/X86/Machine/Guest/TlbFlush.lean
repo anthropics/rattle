@@ -2,44 +2,70 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.Translation
+public import X86.Machine.Guest.Arrival
+public import X86.State.VmxControl
+public import X86.State.Mode
 
-/-! The flushes that a hypervisor asks for. SDM 3C 31.4.3.1, APM 2 15.16. INVEPT is
-`TlbOp.invept`. -/
+/-! Which events wait, reach the guest or exit. SDM 3C 28.2, 28.4.1 and 29.7. -/
 
 @[expose] public section
-namespace X86.TlbFlush
+namespace X86
+namespace VmxGuest
+variable (g : VmxGuest) (r : Regs) (timer : PreemptionTimer)
 
-def whole (asids : Asids) (globals : Bool) (nested : NestedReach) : TlbFlush :=
-  { pages := none, tables := none, pcid := none, globals := globals, widePages := true
-    asids := asids, nested := nested }
+def trapDue : Bool := (r.trapDue || g.stepTrap || g.breakTrap) && r.interruptShadow != .movSs
 
-/-! INVVPID, types 0 to 3. -/
+/-- With virtual NMIs, `nmiBlocked` is the virtual blocking. -/
+def awaitsNmiWindow : Bool := g.vmcs.has .nmiWindow && !r.nmiBlocked
 
-/-- Chips may keep a 4 MiB page, against the manual. -/
-def invvpidAddress (vpid : Bits 32) (la : Bits 64) : TlbFlush :=
-  { pages := some [la], tables := some [la], pcid := none, globals := true, widePages := false
-    asids := .only vpid, nested := .guestTables }
+def nmiWindowOpen : Bool := g.awaitsNmiWindow r && r.interruptShadow == .none
 
-def invvpidContext (vpid : Bits 32) : TlbFlush := whole (.only vpid) (globals := true) .guestTables
-def invvpidAll : TlbFlush := whole .allButZero (globals := true) .guestTables
-def invvpidKeepGlobals (vpid : Bits 32) : TlbFlush :=
-  whole (.only vpid) (globals := false) .guestTables
+def awaitsInterruptWindow : Bool := g.vmcs.has .interruptWindow || g.recognized
 
-/-- Entry and exit without VPIDs. -/
-def withoutVpids : TlbFlush := invvpidContext 0#32
+def takesInterruptWindow : Bool :=
+  g.awaitsInterruptWindow && r.systemFlags.ie && r.interruptShadow == .none
 
-/-! TLB control 01h, 03h and 07h. -/
+/-- Expired, unless a deep wait may have stopped it. -/
+def timerDue : Bool := timer == .expired && g.deepWait.isNone
 
-def allAsids : TlbFlush := whole .all (globals := true) .bothTables
-def oneAsid (asid : Bits 32) : TlbFlush := whole (.only asid) (globals := true) .bothTables
-def asidKeepGlobals (asid : Bits 32) : TlbFlush :=
-  whole (.only asid) (globals := false) .guestTables
+/-! Something more urgent than the named event is due. SDM 3C 28.2. -/
 
-/-! INVLPGA. -/
+def beforeInit : Bool :=
+  g.injecting || g.oneElement || g.apicWrite.isSome || g.trapExit.isSome || g.lockExit
 
-def invlpga (asid : Bits 32) (la : Bits 64) (nested : NestedReach) : TlbFlush :=
-  { pages := some [la], tables := some [la], pcid := none, globals := true, widePages := true
-    asids := .only asid, nested := nested }
+def beforeTimer : Bool := g.beforeInit || g.mtfExit || g.trapDue r
 
-end X86.TlbFlush
+def beforeNmi : Bool := g.beforeTimer r || g.timerDue timer || g.nmiWindowOpen r
+
+def beforeInterrupt : Bool := g.beforeNmi r timer || g.takesInterruptWindow r
+
+/-! ## Routes -/
+
+def unlessEarly (waits : Bool) : Bool :=
+  if g.exitsEarly then g.beforeTimer r || g.timerDue timer else waits
+
+def exitsWait : Bool := g.delaysExits && r.interruptShadow != .none
+
+def exitDelayed (c : VmxControl) : Bool := g.vmcs.has c && g.exitsWait r
+
+/-- SDM 3C 32.6. -/
+def notifies (vector : Bits 8) : Bool :=
+  g.vmcs.has .postedInterrupts && Bits.zext 64 vector == g.vmcs.get Vmcs.notificationVector
+
+def route : Arrival → Route
+  | .init => Route.divert.unless (g.beforeInit || g.exitsWait r)
+  | .sipi => Route.divert.unless g.beforeInit
+  | .nmi =>
+    (Route.divertIf (g.vmcs.has .nmiExiting)).unless
+      (g.unlessEarly r timer (g.beforeNmi r timer || g.exitDelayed r .nmiExiting ||
+        (r.nmiBlocked && !g.vmcs.has .virtualNmis)))
+  | .interrupt | .doorbell =>
+    (Route.divertIf (g.vmcs.has .interruptExiting)).unless
+      (g.unlessEarly r timer (g.beforeInterrupt r timer || g.exitDelayed r .interruptExiting))
+  | .user => Route.deliver.unless (g.beforeInterrupt r timer)
+  | .virtualNmi => Route.divert.unless !g.nmiWindowOpen r
+  | .owed => Route.divert.unless !(g.beforeTimer r || g.takesInterruptWindow r)
+  | .preemption => .divert
+
+end VmxGuest
+end X86

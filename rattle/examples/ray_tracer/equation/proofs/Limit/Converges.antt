@@ -1,208 +1,219 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Late bounces add little, and the early ones have little spread.
+-- A set is rare if it lies on countably many curves.
 
 use Prim.Native.Nat as Nat
-from Rattle.equation.crate.proofs.Averages use Begin
-from Rattle.equation.crate.proofs.Expectation use
-    get_or-throw_of, throw_of, 𝔼-add, 𝔼-const, 𝔼_of_first
-from Rattle.equation.crate.proofs.Limit.Classical use Classical, strictly
-from Rattle.equation.crate.proofs.Limit.Fates use exact_aim, exact_fate, exact_sunlight
-from Rattle.equation.crate.proofs.Limit.Solution use some_solution
-from Rattle.equation.crate.proofs.Limit.Spread use spread_vanishes
-from Rattle.equation.crate.proofs.Limit.Tail use
-    IsCeiling, ceiling, cut_short, fade, fade_size, fades, outgrows, radiance_size,
-    solution_averages
-from Rattle.equation.crate.proofs.Noise use bias
-from Rattle.equation.crate.proofs.Paths use pixel_averages, within
-from Rattle.equation.specs.Bias use IsSpread, dice_for, estimate, expected, path, 𝔼
-from Rattle.equation.specs.Equation use Channel, solution, ◌!◌
-from Rattle.equation.specs.Limit use SomeLightIsExpected, SomeSolutionExists, SpecConverges, TendsTo
-from Rattle.equation.specs.Ordinary use IsOrdinary
-from Rattle.lemmas.specs.Lengths use loosely
-from Rattle.lemmas.specs.Outcomes.March use buried, escapes, struck
-from Rattle.lemmas.specs.Outcomes.Merely use ◌>>=◌
-from Rattle.lemmas.specs.Pixels use one_over
+from Rattle.equation.crate.proofs.Limit.Classical use Classical, compare, strictly
+from Rattle.equation.crate.proofs.Limit.Parts use
+    Countable, Piecewise, always, both, equal, hence, huddled, large, naturals, norm², norm²_nonneg,
+    rounded, same
+from Rattle.equation.specs.Equation use cross
 from Rattle.lemmas.specs.Prelude use
-    Scene, Vec, [], abs-≤, atom, follows, inl, inr, linear, multiple, of_≡, refl, subst⁻¹, suc,
-    whole, whole-add, whole-mul, whole_mono, whole_nonneg, zero, ℕ, ℝ, ℝ_field, ∥∥₁_elim,
-    ≤_antisymm, ≤_of_<, ≤_refl, ≤_stable, ≤±-abs, 𝟘, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌·◌, ◌∷◌,
-    ◌≤±◌, ◌≤◌, ◌⊎◌, ◌⊕◌, ◌⊖◌, ◌⊛◌, ◌✕◌
-from Rattle.optics.specs.Light use Dice, after, black, on_sphere, radiance
-from Rattle.optics.specs.May use ◌∈◌
-from Rattle.optics.specs.Picture use sample
-from Rattle.optics.specs.Solids use Ray, aim
-from Rattle.optics.specs.Throws use Throw
-from native.List use get_or
-from reals.Field.CompleteField use ◌#◌
-from reals.Field.Strict use <_of_part_of_gap
-from std.HLevel use ⊥_prop
+    In, Vec, atom, follows, fun_ext, inl, inr, linear, multiple, of_≡, refl, square, subst, to_≡,
+    vec, whole, ℝ, ℝ_archimedean, ℝ_complete, ℝ_field, ≤_antisymm, ≤_of_<, ≤_stable, 𝟘, 𝟙, ◌&◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌·◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌≺◌, ◌⊎◌, ◌⊖◌, ◌⊛◌, ◌✕◌
+from reals.Field.FieldLaws use not-≤_of_<
+from reals.Field.Size use mul_cancel
+from reals.Field.Strict use zero-lt-one
+from std.Logic use ∥∥₁_map, ∥∥₁_map₂, ⊎_elim
 
--- ---- Some light is expected
+abbrev pub Spans : (distance : ℝ) → Vec → Type 0
+Spans distance v = norm² v ≤ distance * distance
 
-mod _ ⦃classical : Classical⦄ where
-  unfolding follows radiance sample
+-- The set is all the values of `at`. On each curve, points are no further apart than their miles.
+pub record Rare {W : Type 1} (at : W → Vec) : Type 1 where
+  pub mile : W → ℝ
+  pub curves : Piecewise λ v w. Spans (mile v - mile w) (at v ⊖ at w)
 
-  -- Over a common denominator, one is odd and the other is even.
-  no_tie : (sides face gloss : ℕ) → 0 Nat.< sides → (whole face + 𝟙 / 2) / sides # whole gloss / 255
-  no_tie sides face gloss many =
-      let (a, b) : ℕ × ℕ = (255 Nat.* face, sides Nat.* gloss) in
-      let cases : (a Nat.+ 128 Nat.≤ b) ⊎ (b Nat.≤ a Nat.+ 127) = omega in
-      let cancels = multiple (whole face + 𝟙 / 2) (of_≡ (one_over sides many).1) in
-      elim cases [
-        | inl h ↦
-            let apart = simp (whole-add, whole-mul) at (whole_mono ℝ _ _ h) in
-            inl (strictly λ k. linear (apart & cancels & k ✕ whole_nonneg ℝ sides) (reify atom))
-        | inr h ↦
-            let apart = simp (whole-add, whole-mul) at (whole_mono ℝ _ _ h) in
-            inr (strictly λ k. linear (apart & cancels & k ✕ whole_nonneg ℝ sides) (reify atom))
-      ]
+pub among : {V W : Type 1} {at : W → Vec} → Rare at → (f : V → W) → Rare λ v. at (f v)
+among it f = record {
+  mile = λ v. it.mile (f v);
+  curves = record { part = λ v. it.curves.part (f v); holds = λ v w. it.curves.holds (f v) (f w) };
+}
 
-  exact_path : (scene : Scene) (sun from v : Vec) (left : ℕ) (dice : Dice)
-      → ((i gloss : ℕ) → dice i # whole gloss / 255)
-      → (light : Vec) × ((ray : Ray) × (ray ∈ aim 𝟘 from v)
-          × (light ∈ radiance 𝟘 scene sun left dice ray))
-  exact_path scene sun from v zero dice _ = (black, (_, (exact_aim from v).1, refl))
-  exact_path scene sun from v (suc left) dice untied =
-      let (ray, aimed, unit) = exact_aim from v in
-      let look =
-        λ (p w : Vec). exact_path scene sun p w left (after 3 dice) λ i. untied (3 Nat.+ i) in
-      elim (exact_fate ray unit scene) [
-        | escapes free ↦ (_, (ray, aimed, inl (free, refl)))
-        | buried it member starts ↦ (_, (ray, aimed, inr (inl (it, member, (starts, refl)))))
-        | struck it member t p n hit ↦ elim (untied 2 it.gloss) [
-          | inl mirror ↦ (_, (ray, aimed,
-              inr (
-                inr (it, member, ((t, p, n), tt, (hit, (_,
-                  inl (mirror, (look p (ray.toward ⊖ n ⊛ (whole 2 * (ray.toward · n)))).1),
-                  refl)))))))
-          | inr matte ↦ (_, (ray, aimed,
-              inr (
-                inr (it, member, ((t, p, n), tt, (hit, (_,
-                  inr (matte, (_, (exact_sunlight scene sun p n).1, (_,
-                    (look p (n ⊕ on_sphere (dice 0) (dice 1))).1, refl))),
-                  refl)))))))
-        ]
-      ]
+union : {V W : Type 1} {f : V → Vec} {g : W → Vec} → Rare f → Rare g → Rare (⊎_elim f g)
+union one other = record {
+  mile = ⊎_elim one.mile other.mile;
+  curves = record {
+    part = ⊎_elim (λ v. 2 Nat.* one.curves.part v) λ w. 2 Nat.* other.curves.part w Nat.+ 1;
+    holds = elim [
+      | inl v ↦ elim [ inl w ↦ λ h. one.curves.holds v w omega | inr _ ↦ λ h. absurd omega ]
+      | inr v ↦ elim [ inr w ↦ λ h. other.curves.holds v w omega | inl _ ↦ λ h. absurd omega ]
+    ];
+  };
+}
 
-  exact_sample : (scene : Scene) (bounces x y sides : ℕ) (face : ℕ → ℕ)
-      → 0 Nat.< sides
-      → (light : Vec) × (light ∈ sample 𝟘 scene bounces x y λ i. (whole (face i) + 𝟙 / 2) / sides)
-  exact_sample scene bounces x y sides face many =
-      let (light, (ray, aimed, seen)) =
-        exact_path scene _ _ _ bounces _ λ i gloss. no_tie sides (face (4 Nat.+ i)) gloss many in
-      (light, (ray, loosely (linear tt (reify atom)) aimed, seen))
+-- A countable union.
+pub by_kind : {A : Type 0}
+    → Countable A
+    → (B : A → Type 1) (at : (a : A) → B a → Vec) → ((a : A) → Rare (at a))
+    → Rare λ (it : (a : A) × B a). at it.0 it.1
+by_kind {A} countable B at rare = record {
+  mile = λ (a, v). (rare a).mile v;
+  curves =
+      hence
+        (both (same countable λ (it : (a : A) × B a). it.0)
+          (same naturals λ (it : (a : A) × B a). (rare it.0).curves.part it.1))
+        λ (a, v) (b, w) (kind, part).
+          subst
+            (λ b.
+              (w : B b)
+              → (rare a).curves.part v ≡ (rare b).curves.part w
+              → Spans ((rare a).mile v - (rare b).mile w) (at a v ⊖ at b w))
+            kind ((rare a).curves.holds v) w part;
+}
 
-pub some_light_is_expected : SomeLightIsExpected
-unfolding expected estimate
-some_light_is_expected lem scene c x y bounces sides tolerance (many, sign) =
-    (_, (([ [] ], λ noise. (one noise).0), tt, ((omega, λ noise. (one noise).1), refl)))
-  where
-    one : (noise : Throw)
-        → (light : ℝ) × (light ∈ estimate scene c x y bounces sides tolerance [ [] ] noise)
-    one noise =
-        let (light, traced) =
-          exact_sample ⦃classical = record { lem = lem }⦄ scene bounces x y sides
-            (λ i. (get_or [] i 0 Nat.+ get_or noise i 0) Nat.% sides) many in
-        (_, (𝟘, (≤_refl 𝟘, sign), (_, (light, traced, (black, refl, refl)), refl)))
+pub in_cases : {W : Type 1} {A B : W → Type 1} (at : W → Vec)
+    → ((w : W) → A w ⊎ B w)
+    → Rare (λ (it : (w : W) × A w). at it.0)
+    → Rare (λ (it : (w : W) × B w). at it.0)
+    → Rare at
+in_cases {W} {A} {B} at cases one other =
+    let Sorted = ((w : W) × A w) ⊎ ((w : W) × B w) in
+    let sorted : (w : W) → (it : Sorted) × (⊎_elim (λ a. at a.0) (λ b. at b.0) it ≡ at w) =
+      λ w. elim (cases w) [ inl a ↦ (inl (w, a), refl) | inr b ↦ (inr (w, b), refl) ] in
+    subst (Rare {W = W}) (fun_ext λ w. (sorted w).1) (among (union one other) λ w. (sorted w).0)
 
--- ---- It tends to any solution, so there is only one
+pub dot_squared : (u v : Vec) → (u · v) * (u · v) ≤ norm² u * norm² v
+unfolding follows
+dot_squared u v = linear (norm²_nonneg (cross u v)) (reify atom)
 
-mod _ ⦃classical : Classical⦄ (scene : Scene) (c : Channel) (x y : ℕ) (ordinary : IsOrdinary scene)
-    (inside : (x Nat.< scene.width) × (y Nat.< scene.height)) where
-  unfolding follows path sample
+on_curves : {W : Type 1} (at : W → Vec) (mile : W → ℝ)
+    → Piecewise (λ v w. Spans (mile v - mile w) (at v ⊖ at w))
+    → Rare at
+on_curves at mile curves = record { mile = mile; curves = curves }
 
-  abbrev first : (bounces : ℕ) → Throw → Throw
-  first bounces throw = throw_of (dice_for bounces) λ i. get_or throw i 0
+mod _ ⦃classical : Classical⦄ {W : Type 1} where
+  unfolding follows
 
-  mod _ (few bounces sides : ℕ) (most tolerance ρ : ℝ) (top : IsCeiling scene c most)
-      (fewer : few Nat.≤ bounces) (looser : tolerance ≤ ρ) where
-    shorter : (throw : Throw) (a : ℝ)
-        → a ∈ path scene c x y bounces sides tolerance throw
-        → a ∈ within (fade few * most) (path scene c x y few sides ρ (first few throw))
-    shorter throw a (ε, small, (dice, _, (begin, (light, (ray, aimed, seen), is)))) =
-        let (short, traced, near) =
-          cut_short scene c (ordinary.absorbs c) most top _ ε few bounces _ ray light fewer seen in
-        let same : Begin sides (dice_for few) dice (first few throw) =
-          λ i h. rw (get_or-throw_of _ i _ h) (begin i omega) in
-        (short ! c, (ε, linear (small & looser) (reify atom), (dice, tt, (same, (short,
-            (ray, aimed, traced), refl)))),
-          rw (← is) near)
+  -- If g is rare, then so is whatever moves at most in proportion to it.
+  pub stretched : (f g : W → Vec) (k K : W → ℝ)
+      → ((w : W) → 𝟘 < k w)
+      → Rare g
+      → Piecewise (λ v w. k w * norm² (f v ⊖ f w) ≤ K w * norm² (g v ⊖ g w))
+      → Rare f
+  stretched f g k K positive rare apart =
+      let (n, big, level) = large k K positive in
+      on_curves f (λ w. n w * rare.mile w)
+        (hence (both level (both rare.curves apart)) λ v w (h, (near, far)).
+          let facts =
+            far
+            & (big w).2 ✕ norm²_nonneg (g v ⊖ g w)
+            & near ✕ (square (n w) ✕ ≤_of_< _ _ (positive w)) in
+          rw (equal h)
+            (mul_cancel (k w) _ _ (not-≤_of_< _ _ (positive w)) (linear facts (reify atom))))
 
-    -- The spread of the first few bounces, and a geometric tail.
-    near_solution : (truth light : ℝ) (spread : Throw → ℝ)
-        → 0 Nat.< sides
-        → truth ∈ solution scene c x y
-        → light ∈ expected scene c x y bounces sides tolerance
-        → IsSpread scene c x y few sides ρ spread
-        → light - truth
-          ≤± 𝔼 sides (dice_for few) spread + whole 2 * fade few * most + fade bounces * (most + 𝟙)
-    near_solution truth light spread many solves allowed close =
-        let ends = whole 2 * fade few * most in
-        let early = λ (throw : Throw). spread (first few throw) in
-        let exact =
-          pixel_averages scene c x y bounces (fade bounces * (most + 𝟙)) truth _
-            (λ sun ray value unit (L, fixed, is).
-              solution_averages scene c (ordinary.absorbs c) most top sun ordinary.bytes L fixed
-                bounces ray value unit is)
-            solves in
-        let wider : IsSpread scene c x y bounces sides tolerance λ throw. early throw + ends =
-          λ throw a b both.
-            let one = shorter throw a both.0 in
-            let other = shorter throw b both.1 in
-            linear (one.2 & other.2 & close _ _ _ (one.1, other.1)) (reify atom) in
-        rw (𝔼-add sides _ early λ _. ends, 𝔼-const sides _ ends many,
-            𝔼_of_first sides (dice_for few) (dice_for bounces) spread omega)
-          at (bias scene c x y bounces sides tolerance truth _ _ many exact wider light allowed)
-
-  tends : (truth : ℝ) → truth ∈ solution scene c x y → TendsTo (expected scene c x y) truth
-  tends truth solves δ wide = do
-    let (most, top) = ceiling scene c (ordinary.absorbs c)
-    let part = <_of_part_of_gap 4 _ _ 𝟘 (δ / 4) wide (linear tt (reify atom))
-    (few, faded) ← fades (most + 𝟙) (δ / 4) part
-    (ρ, small, tight) ←
-        spread_vanishes scene c x y few most (δ / 4) ordinary inside
-          (λ ε dice light (ray, _, seen).
-            radiance_size scene c (ordinary.absorbs c) most top _ ε few _ ray light seen)
-          (strictly (linear top.0 (reify atom)), part)
-    (enough, fine) ← outgrows 𝟙 ρ small
-    ∣ (suc (few Nat.+ enough), ρ, small,
-        λ bounces sides tolerance light (deep, sided, strict) allowed.
-          let (spread, close, little) = tight sides (fine sides omega) in
-          let near =
-            near_solution few bounces sides most tolerance ρ top omega strict truth light spread
-              omega solves allowed close in
-          let tails = faded few omega & faded bounces omega & (fade_size few).0 in
-          abs-≤ _ _ (linear (near & little & tails) (reify atom))) ∣₁
-
-  no_higher : (a b : ℝ) → a ∈ solution scene c x y → b ∈ solution scene c x y → a ≤ b
-  no_higher a b one other = ≤_stable _ _ λ above.
-      let wide : 𝟘 < (a - b) / 3 = strictly (linear above (reify atom)) in
-      ∥∥₁_elim (tends a one _ wide) ⊥_prop λ (m, _, p, near_a).
-        ∥∥₁_elim (tends b other _ wide) ⊥_prop λ (n, _, q, near_b).
-          let k = suc (m Nat.+ n) in
-          let (light, allowed) =
-            some_light_is_expected classical.lem scene c x y k k 𝟘 (omega, ≤_refl 𝟘) in
+  -- Each point's neighbors lie in a cone. Scaled up and rounded, one axis serves a whole part.
+  pub on_cones : (f axis : W → Vec) (k : W → ℝ)
+      → ((w : W) → 𝟘 < k w)
+      → Piecewise (λ v w. let d = f v ⊖ f w in k w * norm² d ≤ (axis w · d) * (axis w · d))
+      → Rare f
+  on_cones f axis k positive cones =
+      let (n, big, _) = large k (λ _. whole 8) positive in
+      let by = λ (part : Vec → ℝ). rounded λ (w : W). n w * part (axis w) in
+      let x = by λ p. p.x in
+      let y = by λ p. p.y in
+      let z = by λ p. p.z in
+      let e = λ (w : W). vec (x.0 w) (y.0 w) (z.0 w) in
+      on_curves f (λ w. e w · f w)
+        (hence (both (both x.2 y.2) (both z.2 cones)) λ v w ((p, q), (r, h)).
+          rw (equal p, equal q, equal r)
+            (linear
+              (nudged (axis w) (e w) (f v ⊖ f w) (n w) (k w) (x.1 w, y.1 w, z.1 w) (big w).2 h)
+              (reify atom)))
+    where
+      nudged : (a e d : Vec) (n k : ℝ)
+          → (e.x - n * a.x ≤± 𝟙) × (e.y - n * a.y ≤± 𝟙) × (e.z - n * a.z ≤± 𝟙)
+          → whole 8 ≤ n * n * k
+          → k * norm² d ≤ (a · d) * (a · d)
+          → norm² d ≤ (e · d) * (e · d)
+      nudged a e d n k (x, y, z) big h =
           linear
-            (above
-              & near_a k k 𝟘 light (omega, omega, ≤_of_< _ _ p) allowed
-              & ≤±-abs (light - a)
-              & near_b k k 𝟘 light (omega, omega, ≤_of_< _ _ q) allowed
-              & ≤±-abs (light - b))
+            (h ✕ square n
+              & dot_squared (e ⊖ a ⊛ n) d
+              & square (whole 2 * (e · d) - n * (a · d))
+              & (big & x.0 ✕ x.1 & y.0 ✕ y.1 & z.0 ✕ z.1) ✕ norm²_nonneg d)
             (reify atom)
 
-pub some_solution_exists : SomeSolutionExists
-some_solution_exists lem scene c sun dim =
-    (some_solution ⦃classical = record { lem = lem }⦄ scene c dim).0 sun
+  -- Each point's neighbors share its plane and its sphere.
+  pub on_circles : (f axis center : W → Vec)
+      → ((w : W) → 𝟘 < norm² (axis w))
+      → Piecewise (λ v w.
+        (axis w · (f v ⊖ f w) ≤± 𝟘) × (norm² (f v ⊖ center w) - norm² (f w ⊖ center w) ≤± 𝟘))
+      → Rare f
+  on_circles f axis center tilted circles =
+      let k = λ (w : W). or_one (norm² (cross (axis w) (f w ⊖ center w)) / 2) in
+      on_cones f (λ w. cross (axis w) (f w ⊖ center w)) (λ w. (k w).0) (λ w. (k w).1)
+        (hence (both circles (huddled f (λ w. norm² (axis w)) (λ w. (k w).0) λ w. (k w).1))
+          λ v w (h, near).
+            tangent _ _ _ _ _ (not-≤_of_< _ _ (tilted w), norm²_nonneg (f v ⊖ f w), near) (k w).2
+              (chord (axis w) (f w ⊖ center w) (f v ⊖ f w) (to_≡ (linear h (reify atom)))
+                (to_≡ (linear h (reify atom)))))
+    where
+      -- A circle may be a single point.
+      or_one : (x : ℝ) → (k : ℝ) × (𝟘 < k) × ((k ≡ x) ⊎ (x ≤ 𝟘))
+      or_one x = elim (compare 𝟘 x) [ inl h ↦ (x, h, inl refl) | inr h ↦ (𝟙, zero-lt-one ℝ, inr h) ]
 
-pub spec_converges : SpecConverges
-spec_converges lem scene c x y (ordinary, across, down) =
-    let classical : Classical = record { lem = lem } in
-    let order = no_higher ⦃classical = classical⦄ scene c x y ordinary (across, down) in
-    let (truth, solves) =
-      (some_solution ⦃classical = classical⦄ scene c (ordinary.absorbs c, ordinary.bytes)).1 x y in
-    (truth,
-      λ light. (λ too. ≤_antisymm _ _ (order _ _ too solves) (order _ _ solves too),
-        λ same. subst⁻¹ (solution scene c x y) same solves),
-      tends ⦃classical = classical⦄ scene c x y ordinary (across, down) truth solves)
+      chord : (a r d : Vec)
+          → a · d ≡ 𝟘
+          → whole 2 * (r · d) + norm² d ≡ 𝟘
+          → norm² (cross a r) * norm² d
+            ≡ (cross a r · d) * (cross a r · d) + norm² a * norm² d * norm² d / 4
+      chord a r d flat round = to_≡ (
+          linear
+            (multiple (norm² r * (a · d) - whole 2 * (a · r) * (r · d)) (of_≡ flat)
+              & multiple (norm² a * (whole 2 * (r · d) - norm² d)) (of_≡ round))
+            (reify atom))
+
+      tangent : (A E D k x : ℝ)
+          → (𝟘 ≺ A) × (𝟘 ≤ D) × (A * D ≤ k)
+          → (k ≡ E / 2) ⊎ (E / 2 ≤ 𝟘)
+          → E * D ≡ x * x + A * D * D / 4
+          → k * D ≤ x * x
+      tangent A E D k x h (inl wide) is =
+          linear (of_≡ is & multiple D (of_≡ wide) & h.2 ✕ h.1 & h.0 ✕ square D) (reify atom)
+      tangent A E D k x h (inr speck) is =
+          let none : D ≡ 𝟘 =
+            ≤_antisymm _ _
+              (≤_stable _ _
+                λ some. linear (of_≡ is & square x & speck ✕ h.1 & h.0 ✕ some ✕ some) (reify atom))
+              h.1 in
+          rw none (linear (square x) (reify atom))
+
+-- ---- Dice
+
+-- P holds for two dice, with rare exceptions.
+abbrev pub AlmostAll {ℓ} : (ℝ → ℝ → Type ℓ) → Type (ℓ ⊔ 2)
+AlmostAll P = ∥ (
+    (W : Type 1) × (at : W → Vec) × Rare at
+    × ((a b : ℝ) → In 𝟘 𝟙 a × In 𝟘 𝟙 b → ((w : W) → ¬ (at w ≡ vec a b 𝟘)) → P a b)) ∥₁
+
+pub almost_map {ℓ κ} : {P : ℝ → ℝ → Type ℓ} {Q : ℝ → ℝ → Type κ}
+    → AlmostAll P
+    → ((a b : ℝ) → P a b → Q a b)
+    → AlmostAll Q
+almost_map it f =
+    ∥∥₁_map it λ (W, at, rare, h). (W, at, rare, λ a b dice clear. f a b (h a b dice clear))
+
+pub almost_both {ℓ κ} : {P : ℝ → ℝ → Type ℓ} {Q : ℝ → ℝ → Type κ}
+    → AlmostAll P
+    → AlmostAll Q
+    → AlmostAll λ a b. P a b × Q a b
+almost_both p q = ∥∥₁_map₂ p q λ (V, f, one, h) (W, g, other, k). (V ⊎ W, ⊎_elim f g,
+    union one other,
+    λ a b dice clear. (h a b dice λ v. clear (inl v), k a b dice λ w. clear (inr w)))
+
+pub off_line : (g : ℝ) → AlmostAll λ a _. ¬ (g ≡ a)
+unfolding follows
+off_line g = ∣ (ℝ, λ b. vec g b 𝟘, on_curves _ (λ b. b) (always λ v w. linear tt (reify atom)),
+    λ a b _ clear is. clear b λ i. vec (is i) b 𝟘) ∣₁
+
+pub surely {ℓ} : {P : ℝ → ℝ → Type ℓ} → ((a b : ℝ) → P a b) → AlmostAll P
+surely h = almost_map (off_line 𝟘) λ a b _. h a b
+
+pub no_tie : ⦃classical : Classical⦄ (g : ℝ) → AlmostAll λ a _. (a < g) ⊎ (g < a)
+no_tie g = almost_map (off_line g) λ a _ differs. elim (compare a g) [
+  | inl h ↦ inl h
+  | inr h ↦ inr (strictly λ k. differs (≤_antisymm _ _ h k))
+]

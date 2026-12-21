@@ -1,9 +1,9 @@
--- expect: reject [BoundaryMismatch] badSys
+-- expect: reject [CofibrationNotEntailed] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The components of a split must agree where their faces overlap (docs/kernel/cubical.md
--- (a5), checked under φ ∧ ψ): under i = 0 both faces hold and x ≢ y.
--- Twin: endpoints in accept/cubical/Partial.core.antt, whose faces are disjoint.
+-- `u *` is formed only where φ ∨ ψ is true (docs/kernel/theory.md, J5). Under the hypothesis φ ∨ ψ ∨ χ it is true
+-- only if each of the three disjuncts gives it (J0's seventh rule), and χ does not.
+-- Accepted where u is defined on all three: accept/cubical/PartialElementUsedUnderAThirdDisjunctTwin.core.antt.
 
-badSys : (A : Type 0) (x y : A) (i : 𝕀) → [ i = 0 ] → A
-badSys = λ A x y (i : 𝕀). λ [ i = 0 ]. [ i = 0 ↦ x | i = 0 ∨ i = 1 ↦ y ]
+bad : (φ ψ χ : 𝔽) (A : Type 0) → ([φ ∨ ψ] → A) → [φ ∨ ψ ∨ χ] → A
+bad = λ (φ ψ χ : 𝔽) A u. λ [φ ∨ ψ ∨ χ]. u *

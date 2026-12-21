@@ -1,537 +1,798 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Types as statements. What a type says does not depend on the case, so the table lasts for the search.
-//! A type is read when it is first asked what it says.
+//! One search: what its work costs, its tries, and the order of its means within a case. The *late* means come in stages, and
+//! only where no split is left.
 
-use super::terms::Brought;
+use super::cases::{Step, WHOLE};
+use super::learn::Taught;
+use super::proof::{P, Under, V};
+use super::says::{Says, St};
+use super::splits::{Next, Split};
 use super::terms::N;
 use super::told::Count;
-use super::told::OrBroken;
-use super::trail::kept;
-use super::{Search, Stop, Try};
-use antt_values::cube::FIELDS;
-use antt_values::value::atom_bit;
-use antt_values::{Lenv, Levels, Map, Name, Scope, Tag, Val, View};
+use super::trail::{Flag, Marks, Now, Number, Stack, Undo, undone};
+use super::witness::Moment;
+use super::{Search, Stop, Try, terms};
+use antt_values::limit::{Limit, limit, stack_address};
+use antt_values::{Cx, Map, Tm};
 use std::rc::Rc;
 
-/// How deep a statement is taken apart, how many parts it may have, and how many types are judged.
-const DEEP: u32 = 64;
-const PARTS: u32 = 2_000;
-const TYPES: u64 = 100_000;
-/// How deep records that hold nothing may nest.
-const HOLLOW: u32 = 4;
-/// The steps in which to see that a line of types is constant.
-const A_LOOK: u64 = 2_000;
+/// So many items of bookkeeping cost a step.
+const ITEMS: u64 = 16;
+/// The bytes of stack that a search may fill.
+const STACK: usize = 256 << 20;
+/// How many goals may be closed one inside the other.
+const NESTED: u64 = 4_000;
+/// So many looks at a term cost a step.
+const LOOKS: u64 = 128;
 
-/// A type, numbered in the order in which it was met.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct St(pub u32);
+/// The stages of the late means, after stage 0.
+pub const LAST: u64 = 1;
+pub const FINAL: u64 = 2;
+pub const UNROLLS: u64 = 3;
+const KEYS: u64 = 4;
+/// The steps of the first order of splits.
+const A_ROUND: u64 = 30_000;
+/// The steps that each stage from `LAST` on may take in vain in one search. `grind_qf` is held only to those of `UNROLLS`.
+/// The last is for the other calls of a lemma's end.
+const SHARES: [u64; 5] = [1_000_000, 200_000, 40_000, 15_000, 100_000];
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Says {
-    Le(N, N),
-    /// at any type
-    Eq(N, N),
-    /// a data type with no constructor, index or path
-    Empty,
-    /// a record whose fields are public and name no earlier field: [`Search::parts`]
-    Each,
-    /// any other record
-    Record,
-    /// data with no index or path that is a statement: [`Search::sides`]
-    Sum,
-    /// a function whose result type does not name its argument
-    Implies(St, St),
-    /// one whose result type does
-    ForAll,
-    /// it is known only as a whole: a stuck type, data with indices or paths, a path over a line that moves
-    Opaque,
-    /// other data, a universe
-    Data,
-    /// a function of a dimension, a cofibration or a face, and other forms of the cube
-    Cube,
-}
-
+/// What a case has to prove.
 #[derive(Clone, Copy)]
-pub struct Statement {
-    /// the type in head form
-    pub head: Val,
-    pub says: Says,
+pub struct Goal {
+    pub is: St,
+    /// the part of the call's goal that a refusal shows; it differs from `is` once the contrary of an order is assumed
+    pub part: St,
 }
 
-/// A named record that packages laws.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Predicate {
-    /// each field is written as a function type
-    OfFunctions,
-    /// its fields name no other and are statements, with a function somewhere inside
-    OfStatements,
+/// A run of the goal's binders, with their variables and its end.
+pub struct Run {
+    /// by its text: what was left before a binder, with the place of the first such binder
+    pub rests: Map<Tm, (usize, St)>,
+    pub vars: Vec<V>,
+    pub end: St,
+    /// how many functions were at hand by then
+    pub had: usize,
 }
 
-#[derive(Default)]
-pub struct Statements {
-    all: Vec<(Val, Option<(Val, Says)>)>,
-    /// what brought each, with which its terms are marked however late they are read
-    brought: Vec<Brought>,
-    by_value: Map<Val, St>,
-    /// for orders, equations and denials: the first type that says so
-    by_sides: Map<Says, St>,
-    parts: Map<St, Rc<[St]>>,
-    sides: Map<St, Rc<[Option<Rc<[St]>>]>>,
-    terms: Map<St, N>,
-    judged: Map<Val, bool>,
-    pub convert: Map<(St, St, bool), Option<bool>>,
-    predicates: Map<u32, Option<Predicate>>,
+/// How a statement stands in the case at hand.
+pub enum Stand {
+    Proved(P),
+    /// it holds at the values, or may hold; this split would tell
+    Asks(Split),
+    Open,
 }
 
-impl Statements {
-    pub fn bytes(&self) -> usize {
-        self.all.len() * 120 + (self.judged.len() + self.convert.len()) * 24
+/// The steps of one turn of [`Search::while_it_is_whole`], and of all that fail.
+const A_WHOLE: u64 = 30_000;
+const ALL_WHOLE: u64 = 90_000;
+
+/// The steps of [`Search::by_the_last_keys`].
+const LAST_KEYS: u64 = 10_000;
+/// A split with more cases gives the late keys such a turn first.
+const FEW_CASES: usize = 4;
+/// The steps of [`Search::by_large_records`].
+const LARGE: u64 = 40_000;
+
+undone! {
+    pub struct Way {
+        /// the sides of the equation whose parts are being proved, and the place at which that began
+        pub whole: Now<Option<(N, N, Under)>>,
+        /// how many cases and binders are around
+        pub depth: Number,
+        /// of these, the last sides of sums whose other sides closed with no split
+        pub alone: Number,
+        /// how many goals are being closed, one inside the other
+        nested: Number,
+        /// how many parts are being proved, one inside the other
+        pub inside: Number,
+        /// in a try with few splits: the count of splits at which it ends; else 0
+        pub last_split: Number,
+        /// how many terms of recursive types were split
+        pub unrolled: Number,
+        /// the variables for the goal's own binders, in order
+        pub bound: Stack<V>,
+        /// the run of the goal's binders that was entered last
+        pub run: Now<Option<Rc<Run>>>,
+        /// the places and the cases around, the outermost first
+        pub places: Stack<Under>,
+        pub path: Stack<Step>,
+        /// values have been checked before the late means
+        pub checked: Flag,
+        /// how many splits on terms that instances brought went ahead of an older one, and how many proofs in families were split
+        pub passed: Number,
+        pub inverted: Number,
+        /// how often the late means have gone ahead of a split that stands too deep
+        pub put_off: Number,
+        /// a split around this case runs on a share of the steps (`begun_anew`)
+        pub on_a_share: Flag,
+        /// as parts of `WHOLE`: the cases of the round that have been closed, and this case
+        pub done: Now<[u64; 2]>,
+        /// the first split of the round has many cases
+        pub wide: Flag,
+        /// the stage of the late means
+        pub stage: Number,
+        /// a late stage met a count, so the means of the stage `FINAL` are off
+        final_was_cut: Flag,
+        /// large records stay shut
+        large_wait: Flag,
+        /// no term with many cases is split
+        few_cases: Flag,
+        /// the equation that is not taken by its parts for now
+        pub kept_whole: Now<Option<St>>,
     }
 }
 
-impl Search<'_, '_, '_> {
-    /// The number of a type of the context in hand, or over a lemma's variables.
-    pub fn stated(&mut self, ty: Val) -> St {
-        let all = &mut self.statements;
-        *all.by_value.entry(ty).or_insert_with(|| {
-            all.all.push((ty, None));
-            all.brought.push(self.terms.brought);
-            St(all.all.len() as u32 - 1)
-        })
+/// What a search has used up. A failed try gives it back.
+#[derive(Clone, Copy, Default)]
+pub struct Used {
+    pub splits: u64,
+    pub cases: u64,
+    pub matches: u64,
+}
+
+pub struct Mark {
+    cx: Cx,
+    brought: terms::Brought,
+    all: Marks,
+}
+
+macro_rules! each_part {
+    ($s:ident, $do:ident, $with:expr) => {
+        each_part!($s, $do, $with, way cuts equal computed lines sought facts premises
+            propositions witnesses numbers products lemmas instances splits)
+    };
+    ($s:ident, $do:ident, $with:expr, $($part:ident)*) => { $($s.$part.$do($with);)* };
+}
+
+impl<'a, 'h> Search<'_, 'a, 'h> {
+    pub fn mark(&self) -> Mark {
+        self.owes(6);
+        let mut all = Marks::with_capacity(96);
+        each_part!(self, mark, &mut all);
+        Mark {
+            cx: self.cx,
+            brought: self.terms.brought,
+            all,
+        }
     }
 
-    /// Marks what `work` reads as the statement is marked.
-    pub fn as_brought<T>(&mut self, it: St, work: impl FnOnce(&mut Self) -> T) -> T {
-        let its = self.statements.brought[it.0 as usize];
-        let outer = std::mem::replace(&mut self.terms.brought, its);
-        let done = work(self);
-        self.terms.brought = outer;
+    pub fn back(&mut self, to: &Mark) {
+        let mut from = &to.all[..];
+        each_part!(self, back, &mut from);
+        (self.cx, self.terms.brought) = (to.cx, to.brought);
+        self.changes += 1;
+    }
+
+    /// Pays for so many items of bookkeeping.
+    #[inline]
+    pub fn toil(&mut self, items: u64) {
+        self.owes(items);
+        if self.toiled.get() >= LOOKS {
+            let (of_proofs, of_terms) = (&mut self.proofs.sets.owed, &mut self.terms.sets.owed);
+            let owed = std::mem::take(of_proofs) + std::mem::take(of_terms);
+            let all = self.toiled.get() + owed * (LOOKS / ITEMS);
+            self.toiled.set(all % LOOKS);
+            self.tc.spend(all / LOOKS);
+            let bytes = [
+                self.terms.bytes(),
+                self.proofs.bytes(),
+                self.statements.bytes(),
+            ];
+            let more = (bytes.iter().sum::<usize>() + self.equal.bytes()).saturating_sub(self.held);
+            if more >= 1 << 16 {
+                self.held += more;
+                self.tc.m.holds_beside(more);
+            }
+        }
+    }
+
+    /// Notes items for which the next `toil` pays.
+    pub fn owes(&self, items: u64) {
+        self.toiled.update(|it| it + items * (LOOKS / ITEMS));
+    }
+
+    /// Each look at a term or at its class is counted, so that no walk over the graph is free.
+    #[inline(always)]
+    pub fn looks(&self) {
+        self.toiled.update(|it| it + 1);
+    }
+
+    pub fn steps(&self) -> u64 {
+        self.tc.steps()
+    }
+
+    /// Asked by whatever recurses: a search that fills more than `STACK` ends as nested too deep.
+    #[inline]
+    pub fn probe(&self) {
+        self.tc.m.meter.probe();
+        if self.began_at.saturating_sub(stack_address()) > STACK {
+            limit(Limit::Nesting)
+        }
+    }
+
+    /// The same, at the price of a step.
+    pub fn descend(&mut self) {
+        self.probe();
+        self.tc.m.deeper();
+    }
+
+    /// The search pays for these steps on long numbers, and not the tries that are under way.
+    pub fn spares_the_tries(&mut self, steps: u64) {
+        let more = self.tc.allows_more(self.tc.as_measured(steps));
+        (self.until, self.allowed) = (self.until + more, self.allowed + more);
+    }
+
+    /// Asked between pieces of work.
+    pub fn has_steps(&self) -> Try {
+        let owed = self.tc.as_measured(self.toiled.get() / LOOKS);
+        match self.steps() + owed <= self.until && !self.ran_on {
+            true => Ok(()),
+            false => {
+                self.broken.at(Count::Steps);
+                Err(Stop::Count(Count::Steps))
+            }
+        }
+    }
+
+    /// Work at a new place, whose facts are gone afterward.
+    pub fn under<T>(&mut self, work: impl FnOnce(&mut Self, Under) -> T) -> T {
+        let (mark, place) = (self.mark(), self.a_place());
+        self.way.places.push(place);
+        let done = work(self, place);
+        self.back(&mark);
         done
     }
 
-    /// The type as it was met.
-    pub fn ty(&self, it: St) -> Val {
-        self.statements.all[it.0 as usize].0
+    /// Work whose failure does not end the search, on so many steps. All that it adds to the case is gone afterward.
+    pub fn a_try<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> Try<T>) -> Try<T> {
+        let (mark, used, until) = (self.mark(), self.used, self.until);
+        let (allowed, stages) = (self.allowed, self.stages);
+        if self.tries == 0 {
+            self.ends = until;
+        }
+        let steps = steps.min(until.saturating_sub(self.steps()));
+        (self.until, self.tries) = (self.steps() + steps, self.tries + 1);
+        let tries = self.tries;
+        let work =
+            |it: &mut Self| crate::tc::within(it, |it| it.tc, steps + steps / 4 + 1_000, work);
+        let done = self.unless_deep(work);
+        // (broken off far short of its steps, it has paid for depth; where others read the term, the search does not go round that)
+        let deep = matches!(done, Some(None)) && self.steps() + steps / 2 < self.until;
+        if deep && !self.how.means.shallow && !self.call.is_as_any_other(self.tc) {
+            limit(Limit::Nesting)
+        }
+        let later = (until + self.allowed - allowed).min(until.max(self.ends));
+        (self.until, self.tries, self.stages) = (later, tries - 1, stages);
+        self.back(&mark);
+        if done.is_none() {
+            self.cut(Count::Nesting);
+        }
+        // (where others may tell one term from another, a computation that runs on is not passed by)
+        if matches!(done, Some(None)) && !(self.may_be_put_off() || self.how.means.shallow) {
+            (self.ran_on, self.met.a_break, self.met.wants.shallow) = (true, true, true);
+        }
+        let done = done.flatten().unwrap_or(Err(Stop::Count(Count::Steps)));
+        if let Err(Stop::Count(count)) = done {
+            self.broken.at(count);
+        }
+        if done.is_err() {
+            self.used = used;
+        }
+        done
     }
 
-    pub fn statement(&mut self, it: St) -> Statement {
-        let (ty, known) = self.statements.all[it.0 as usize];
-        let (head, says) = known.unwrap_or_else(|| {
-            let head = self.force(ty);
-            let says = self.as_brought(it, |s| s.said_by(head));
-            self.statements.all[it.0 as usize].1 = Some((head, says));
-            (head, says)
-        });
-        Statement { head, says }
-    }
-
-    /// The head form of the type.
-    pub fn former(&mut self, it: St) -> Val {
-        self.statement(it).head
-    }
-
-    pub fn says(&mut self, it: St) -> Says {
-        self.statement(it).says
-    }
-
-    /// One number for all orders between the same two terms, and one for all equations.
-    pub fn first_to_say(&mut self, it: St) -> St {
-        let says = self.says(it);
-        let (Says::Le(a, b) | Says::Eq(a, b)) = says else {
-            return it;
-        };
-        kept!(self.statements.by_sides, says, {
-            // (it may be spelled with a variable that it drops, and that another case does not have)
-            match says {
-                _ if self.names_what_they_name(self.ty(it), [a, b]) => it,
-                Says::Le(..) => self.order(a, b),
-                _ if self.type_of(a) == Val::NONE => it,
-                _ => self.equation(a, b),
+    /// Runs equations, computation and arithmetic until none of them has anything to add.
+    pub fn settle(&mut self) -> Try {
+        loop {
+            self.follow()?;
+            if self.clash().is_some()
+                || !(self.take_in_what_is_new()?
+                    || self.take_in_products()
+                    || self.check_the_numbers()?)
+            {
+                return Ok(());
             }
-        })
-    }
-
-    fn said_by(&mut self, head: Val) -> Says {
-        self.toil(4);
-        match self.view(head) {
-            View::Data(d, _, _, args) if d == self.kit.le.0 => {
-                let [a, b] = [0, 1].map(|k| self.read(args.get(k), self.kit.numbers));
-                Says::Le(a, b)
-            }
-            View::Data(d, ..) => {
-                let data = self.tc.m.data(d);
-                match (data.info().plain, data.cons.is_empty()) {
-                    (false, _) => Says::Opaque,
-                    (true, true) => Says::Empty,
-                    _ if self.states(head, 0) => Says::Sum,
-                    _ => Says::Data,
-                }
-            }
-            View::Ext(..) => match self.path_of(head) {
-                Some([ty, a, b]) => Says::Eq(self.read(a, ty), self.read(b, ty)),
-                None if self.tc.ends(head).is_some() => Says::Opaque,
-                None => Says::Cube,
-            },
-            View::Record(..) | View::RecTy(..) => {
-                let fields = self.tc.m.tele(head, FIELDS);
-                let apart = |(k, &t)| {
-                    !self.tc.m.terms.mentions(t, 0, k as u32) && !self.tc.m.terms.rooted(t)
-                };
-                match fields.iter().enumerate().all(apart) && !self.has_a_private_field(head) {
-                    true => Says::Each,
-                    false => Says::Record,
-                }
-            }
-            View::Pi(..) => match self.tc.term_pi(head) {
-                None => Says::Cube,
-                Some((dom, _)) if self.tc.mentions_its_variable(head) => {
-                    let end = self.end_that_drops_it(head, dom);
-                    end.map_or(Says::ForAll, |end| {
-                        Says::Implies(self.stated(dom), self.stated(end))
-                    })
-                }
-                Some((dom, _)) => {
-                    let end = self.tc.m.pi_cod(head, Val::STAR);
-                    Says::Implies(self.stated(dom), self.stated(end))
-                }
-            },
-            View::Type(_) => Says::Data,
-            _ if head.neutral() => Says::Opaque,
-            _ => Says::Cube,
         }
     }
 
-    /// For `grind_qf`: the end of a function type, if it is a call that drops the argument.
-    fn end_that_drops_it(&mut self, pi: Val, dom: Val) -> Option<Val> {
-        let View::Pi(_, end) = self.view(pi) else {
-            return None;
-        };
-        (self.ground && self.tc.m.terms.def(self.tc.m.terms.head_of(end)).is_some())
-            .then_some(())?;
-        let (level, x) = self.tc.rigid(dom);
-        let end = self.tc.m.pi_cod(pi, x);
-        let end = (self.tc.a_look(A_LOOK, |tc| tc.m.force(end))).or_broken(&self.broken)?;
-        (self.tc.m.reach(end, &mut Default::default()) <= level).then_some(end)
-    }
-
-    /// For a path type over a constant line, in head form: the type, and the ends.
-    pub fn path_of(&mut self, head: Val) -> Option<[Val; 3]> {
-        let View::Ext(1, family, _) = self.view(head) else {
-            return None;
-        };
-        let (a, b, ty) = self.tc.ends(head)?;
-        let (m, depth) = (&mut *self.tc.m, self.cx.depth as usize);
-        if m.terms.mentions(family, 0, 1) || m.terms.rooted(family) {
-            let i = m.fresh(head.flags());
-            let at = m.raw([Val::dim(i)]);
-            let line = m.family(head, at);
-            let line = m.open(line);
-            if line.flags() & atom_bit(i) != 0 {
-                let same = self.tc.a_look(A_LOOK, |tc| tc.m.conv_ty(depth, line, ty));
-                (same.or_broken(&self.broken)?).then_some(())?;
+    /// Proves a goal that is taken apart no further: by what the case yields, or in the cases of a split.
+    pub fn close(&mut self, goal: Goal) -> Try<P> {
+        self.descend();
+        self.way.nested.0 += 1;
+        if self.way.nested.0 > NESTED {
+            return Err(Stop::Count(Count::Nesting));
+        }
+        if let Says::Eq(a, b) = self.says(goal.is) {
+            self.follow_until(Some((a, b)))?;
+            if self.same(a, b) {
+                return Ok(self.explain(a, b));
             }
         }
-        Some([ty, a, b])
-    }
-
-    pub fn has_a_private_field(&mut self, head: Val) -> bool {
-        let View::Record(r, ..) = self.view(head) else {
-            return false;
-        };
-        crate::fields::private_field(self.tc, r).is_some()
-    }
-
-    /// The call's author could write field `k` of this record type.
-    pub fn is_public(&self, head: Val, k: usize) -> bool {
-        !matches!(self.view(head), View::Record(r, ..) if self.tc.field_hidden(r, k as u32))
-    }
-
-    /// The type as a term.
-    pub fn type_term(&mut self, it: St) -> N {
-        kept!(self.statements.terms, it, {
-            self.as_brought(it, |s| s.read(s.ty(it), Val::NONE))
-        })
-    }
-
-    /// See `states`. The count of types is lowered only by a share under a tenth, and `grind_qf` has none.
-    pub fn is_a_statement(&mut self, it: St) -> Try<bool> {
-        let is = match self.statements.all[it.0 as usize].1 {
-            Some((_, Says::Le(..) | Says::Eq(..) | Says::Empty | Says::Sum | Says::Opaque)) => true,
-            Some((_, Says::Data)) => false,
-            _ => self.states(self.ty(it), 0),
-        };
-        match self.statements.judged.len() as u64
-            > self.most(TYPES * 10).min(TYPES).max(self.most(0))
+        self.follow()?;
+        if self.clash().is_none()
+            && let Taught::Proof(p) = self.taught(goal)
         {
-            true => Err(Stop::Count(Count::Types)),
-            false => Ok(is),
+            return Ok(p);
         }
+        self.go_on(goal, None)
     }
 
-    /// The types of a telescope, each at new variables for the entries that it names.
-    pub fn each_entry(&mut self, ty: Val, which: u32) -> Vec<Val> {
-        let named = self.tc.m.named_later(self.tc.m.tele(ty, which));
-        let (mut types, mut at) = (Vec::new(), Vec::new());
-        for (k, named) in named.into_iter().enumerate() {
-            types.push(self.tc.m.entry_type(ty, which, k, |_, j| at[j]));
-            at.push(if named {
-                self.tc.rigid(types[k]).1
-            } else {
-                Val::STAR
-            });
-        }
-        types
-    }
-
-    /// The end of a function type at a new variable.
-    pub fn end_at_a_variable(&mut self, pi: Val, dom: Val) -> Val {
-        let x = match self.tc.mentions_its_variable(pi) {
-            true => self.tc.rigid(dom).1,
-            false => Val::STAR,
-        };
-        self.tc.m.pi_cod(pi, x)
-    }
-
-    /// A statement is a stuck type, a path, data with indices, paths or no constructor, a record with a field that is a statement, a
-    /// function into one, or data with no recursion in which each constructor has such a field (for `grind_qf`: any field).
-    fn states(&mut self, ty: Val, depth: u32) -> bool {
-        self.descend();
-        let head = self.force(ty);
-        let deep = if self.may_be_put_off() {
-            DEEP
-        } else {
-            16 * DEEP
-        };
-        if let Some(&known) = self.statements.judged.get(&head) {
-            return known;
-        } else if !self.ground && (depth > deep || self.statements.judged.len() as u64 > TYPES) {
-            self.met.unread = Some(if depth > deep {
-                Count::Depth
-            } else {
-                Count::Types
-            });
-            return false;
-        }
-        let is = match self.view(head) {
-            View::Data(d, ..) => {
-                let data = self.tc.m.data(d);
-                let flat = |c: &antt_values::data::ConInfo| {
-                    !c.recs.is_empty() && c.recs.iter().all(Option::is_none)
-                };
-                !data.info().plain
-                    || data.sorts.len() == 1
-                        && data.info().cons.iter().all(flat)
-                        && (0..data.cons.len() as u32).all(|c| {
-                            self.ground
-                                || (self.each_entry(head, c).into_iter()).any(|it| {
-                                    self.states(it, depth + 1) || self.holds_nothing(it, HOLLOW)
-                                })
-                        })
-                    || data.cons.is_empty()
+    /// Runs the means that come before the choice of a split. A proof; else the split for which the goal asks, if any.
+    pub fn short_of_a_split(&mut self, goal: Goal) -> Try<Result<P, Option<Split>>> {
+        loop {
+            self.has_steps()?;
+            self.settle()?;
+            self.note_the_whole();
+            if let Some(no) = self.clash() {
+                return Ok(Ok(self.absurd(no, self.ty(goal.is))));
             }
-            View::Record(..) | View::RecTy(..) => self.a_field_states(head, depth),
-            View::Pi(..) => self.tc.term_pi(head).is_some_and(|(dom, _)| {
-                let end = self.end_at_a_variable(head, dom);
-                self.states(end, depth + 1) || self.ground && self.holds_nothing(end, HOLLOW)
-            }),
-            View::Ext(..) => self.tc.ends(head).is_some(),
-            _ => head.neutral(),
-        };
-        self.statements.judged.insert(head, is);
-        is
-    }
-
-    /// The fields that are records are looked at last, so that a chain of records is not gone through.
-    fn a_field_states(&mut self, head: Val, depth: u32) -> bool {
-        let named = self.tc.m.named_later(self.tc.m.tele(head, FIELDS));
-        let (mut records, mut at) = (Vec::new(), Vec::new());
-        for (k, named) in named.into_iter().enumerate() {
-            let ty = self.tc.m.entry_type(head, FIELDS, k, |_, j| at[j]);
-            let its = self.force(ty);
-            if self.is_a_record(its) {
-                records.push(its);
-            } else if self.states(its, depth + 1) {
-                return true;
-            }
-            at.push(if named {
-                self.tc.rigid(ty).1
-            } else {
-                Val::STAR
-            });
-        }
-        records.into_iter().any(|it| self.states(it, depth + 1))
-    }
-
-    /// A record with no field, or with fields of such records only.
-    pub fn holds_nothing(&mut self, ty: Val, deep: u32) -> bool {
-        self.descend();
-        let head = self.force(ty);
-        deep > 0
-            && self.is_a_record(head)
-            && (self.each_entry(head, FIELDS).into_iter())
-                .all(|it| self.holds_nothing(it, deep - 1))
-    }
-
-    /// The types of the fields of `Each`.
-    pub fn parts(&mut self, it: St) -> Rc<[St]> {
-        kept!(self.statements.parts, it, {
-            let head = self.former(it);
-            let all = self.each_entry(head, FIELDS);
-            self.as_brought(it, |s| {
-                Rc::from_iter(all.into_iter().map(|ty| s.stated(ty)))
-            })
-        })
-    }
-
-    /// The labels of a record type's fields.
-    pub fn labels(&mut self, it: St) -> Vec<Name> {
-        let head = self.former(it);
-        self.tc.m.terms.labels(self.tc.m.labels(head)).to_vec()
-    }
-
-    /// For each constructor of `Sum`, the types of its fields, if none names another.
-    pub fn sides(&mut self, it: St) -> Rc<[Option<Rc<[St]>>]> {
-        kept!(self.statements.sides, it, {
-            let head = self.former(it);
-            let View::Data(d, ..) = self.view(head) else {
-                unreachable!("a sum")
+            let asked = match self.test(goal)? {
+                Stand::Proved(p) => return Ok(Ok(p)),
+                Stand::Asks(it) => Some(it),
+                Stand::Open => None,
             };
-            let cons = &self.tc.m.data(d).info().cons;
-            let side = |(c, info): (u32, &antt_values::data::ConInfo)| {
-                (!info.dependent.contains(&true)).then_some(())?;
-                let all = self.each_entry(head, c);
-                let each = |s: &mut Self| Rc::from_iter(all.into_iter().map(|ty| s.stated(ty)));
-                Some(self.as_brought(it, each))
+            if self.has_paused() || self.compare_codes()? {
+                continue;
+            } else if let Some(p) = self.on_part_of_a_chain(goal) {
+                return Ok(Ok(p));
+            } else if !self.witnesses.unopened.0 && self.open_a_layer()?
+                || self.witnesses.but_the_goals.0 && self.open_the_goals()?
+            {
+                continue;
+            }
+            if let Some(p) = self.open_a_truncation(goal)? {
+                return Ok(Ok(p));
+            }
+            if self.read_the_list()? || self.conclude()? || self.invert_matches()? {
+                continue;
+            }
+            if self.know_what_is_slow()? || self.compute_further(false)? {
+                continue;
+            }
+            if let Some(p) = self.try_values(goal, Moment::BeforeLemmas)? {
+                return Ok(Ok(p));
+            }
+            if self.take_lemmas(goal)? || self.equate_outright(goal)? {
+                continue;
+            }
+            if let Some(p) = self.try_values(goal, Moment::BeforeSplits)? {
+                return Ok(Ok(p));
+            }
+            if let Some(p) = self.by_what_it_holds(goal, false)? {
+                return Ok(Ok(p));
+            }
+            match self.a_small_exponent()? {
+                Some(Ok(())) => continue,
+                Some(Err(it)) => return self.split(it, goal).map(Ok),
+                None => {}
+            }
+            if (self.how.means.more || self.how.means.exponents) && self.write_out_factors()
+                || self.read_what_is_equated()
+                || self.order_factors()?
+                || self.ground && self.sums_as_successors()?
+            {
+                continue;
+            }
+            return Ok(Err(asked));
+        }
+    }
+
+    /// Where closed cases teach, the outermost split has a share of steps. If the splits outrun it (`gets_on`), or meet their count in
+    /// one of the first two rounds, they are begun anew in another order and on three times the share. The lessons stay.
+    fn begun_anew(&mut self, goal: Goal, asked: Option<Split>) -> Try<P> {
+        let (mark, used) = (self.mark(), self.used);
+        for round in 0.. {
+            self.way.on_a_share.0 = true;
+            self.of_splits.round = round;
+            self.round = (self.steps(), self.steps() + A_ROUND * 3u64.pow(round), 0);
+            self.way.done.set([0, WHOLE]);
+            let done = self.go_on(goal, Some(asked));
+            let over = self.steps() > std::mem::replace(&mut self.round.1, u64::MAX);
+            let cut = matches!(done, Err(Stop::Count(Count::Splits { .. }))) && (over || round < 2);
+            if !cut {
+                return done;
+            }
+            self.back(&mark);
+            self.used = used;
+        }
+        unreachable!()
+    }
+
+    /// `dry`: the means short of a split have nothing to add, and the goal asks for this split.
+    fn go_on(&mut self, goal: Goal, mut dry: Option<Option<Split>>) -> Try<P> {
+        self.tc.m.meter.probe();
+        loop {
+            let asked = match dry
+                .take()
+                .map_or_else(|| self.short_of_a_split(goal), |it| Ok(Err(it)))?
+            {
+                Ok(p) => return Ok(p),
+                Err(asked) => asked,
             };
-            Rc::from_iter((0..).zip(cons).map(side))
-        })
+            // (a hypothesis at the goal's variables often ends in just what is asked, and spares the splits on its parts)
+            if !self.how.means.holds_back && self.at_the_goals_variables(true)? {
+                continue;
+            }
+            if self.the_goal_goes_on(goal)? {
+                continue;
+            }
+            if self.tries == 0 && !self.way.on_a_share.0 && self.learns(goal) {
+                return self.begun_anew(goal, asked);
+            }
+            match self.choose_a_split(goal, asked)? {
+                Next::More => continue,
+                Next::Proved(p) => return Ok(p),
+                Next::Split(_, true)
+                    if self.is_too_deep()
+                        && self.way.put_off.0 < 8
+                        && self.no_reader_can_tell(goal) =>
+                {
+                    self.way.put_off.0 += 1
+                }
+                Next::Split(Split::Term(n), true)
+                    if self.way.few_cases.0 && self.has_many_cases(n) => {}
+                Next::Split(it, true) => {
+                    let whole = (asked == Some(it)).then(|| self.short_of_its_cases(it, goal));
+                    return whole
+                        .flatten()
+                        .map_or_else(|| self.split_or_order(it, goal), Ok);
+                }
+                Next::Split(it, false) => return self.split_so(it, goal, false),
+                Next::Nothing => {}
+            }
+            if self.tries == 0 {
+                self.round.1 = u64::MAX;
+            }
+            match self.late(goal)? {
+                Late::More => {}
+                Late::Proved(p) => return Ok(p),
+                Late::Nothing => return self.at_a_dead_end(goal),
+            }
+        }
     }
 
-    /// The statements inside a record, a sum or an implication. Equal ones in a row count once.
-    pub fn inner(&mut self, it: St) -> Vec<St> {
-        let mut all = match self.says(it) {
-            Says::Each => self.parts(it).to_vec(),
-            Says::Sum => Vec::from_iter(self.sides(it).iter().flatten().flat_map(|it| it.to_vec())),
-            Says::Implies(premise, end) => vec![premise, end],
-            _ => Vec::new(),
+    /// A goal that waits on a term with many cases may be given whole by a late key, which each case would take anew.
+    fn short_of_its_cases(&mut self, it: Split, goal: Goal) -> Option<P> {
+        let many = matches!(it, Split::Term(n) if self.has_many_cases(n));
+        let work = |s: &mut Self| {
+            s.way.few_cases.0 = true;
+            match s.late_keys(goal)? {
+                true => s.close(goal),
+                false => Err(Stop::Open(None)),
+            }
         };
-        all.dedup();
-        self.toil(all.len() as u64 / 2);
-        all
+        let due = many && !(self.ground || self.how.means.holds_back);
+        due.then(|| self.a_try(LAST_KEYS, work).ok())?
     }
 
-    /// Whether the type is a named record that packages laws. A record is judged where it is first met.
-    pub fn predicate(&mut self, it: St) -> Option<Predicate> {
-        let Statement { head, says, .. } = self.statement(it);
-        let View::Record(r, ..) = self.view(head) else {
-            return None;
-        };
-        kept!(self.statements.predicates, r.0, {
-            let fields = &self.tc.m.record(r).fields;
-            let written = |&t| matches!(self.tc.m.node(t), antt_values::Node::Pi(..));
-            if !fields.is_empty() && fields.iter().all(written) && self.states(head, 0) {
-                Some(Predicate::OfFunctions)
+    fn has_many_cases(&mut self, n: terms::N) -> bool {
+        let ty = self.type_head(n);
+        self.data_of(ty)
+            .is_some_and(|it| it.0.cons.len() > FEW_CASES)
+    }
+
+    /// What is tried once a count is met must not give a term where a refusal would leave the choice to another call.
+    fn no_reader_can_tell(&mut self, goal: Goal) -> bool {
+        let chooses = matches!(self.says(goal.is), Says::Sum | Says::Data | Says::Record);
+        let no_guess = self.tries == self.stages && !chooses;
+        let (call, tc) = (self.call, &mut *self.tc);
+        call.is_as_any_other(tc) && (no_guess || call.takes_any_term(tc))
+    }
+
+    /// The late means of the stages that are on, for a case with no split left.
+    fn late(&mut self, goal: Goal) -> Try<Late> {
+        let narrow = self.witnesses.by_name.0 || self.witnesses.unopened.0;
+        let off = [
+            UNROLLS,
+            if self.way.final_was_cut.0 {
+                FINAL
             } else {
-                let laws = says == Says::Each
-                    && self
-                        .parts(it)
-                        .iter()
-                        .all(|&part| self.states(self.ty(part), 1));
-                (laws && self.holds_a_function(it)).then_some(Predicate::OfStatements)
-            }
-        })
-    }
-
-    fn holds_a_function(&mut self, it: St) -> bool {
-        let (mut todo, mut left) = (vec![self.ty(it)], DEEP);
-        while let Some(ty) = todo.pop().filter(|_| left > 0) {
-            left -= 1;
-            let head = self.force(ty);
-            match self.view(head) {
-                View::Pi(..) => return true,
-                View::Record(..) | View::RecTy(..) => todo.extend(self.each_entry(head, FIELDS)),
-                _ => {}
+                UNROLLS
+            },
+        ];
+        for stage in (0..=self.way.stage.0).filter(|&it| !off.contains(&it) && (it == 0 || !narrow))
+        {
+            match self.late_in(stage, goal)? {
+                Late::Nothing => {}
+                found => return Ok(found),
             }
         }
-        false
+        Ok(Late::Nothing)
     }
 
-    fn made(&mut self, says: Says, ty: impl FnOnce(&mut Self) -> Val) -> St {
-        kept!(self.statements.by_sides, says, {
-            let ty = ty(self);
-            let it = self.stated(ty);
-            self.statements.all[it.0 as usize].1 = Some((ty, says));
-            it
-        })
+    fn late_in(&mut self, stage: u64, goal: Goal) -> Try<Late> {
+        match stage {
+            0 => self.plain_means(goal),
+            LAST => self.last_means(goal),
+            FINAL => self.final_means(goal),
+            UNROLLS => {
+                let asked = self.a_premise_asks();
+                Ok((self.may_unroll(goal)
+                    || !self.ground && (self.conclude()? || self.a_premise_asks() != asked))
+                    .into())
+            }
+            _ => self.more_keys(goal),
+        }
     }
 
-    /// `a ≤ b`.
-    pub fn order(&mut self, a: N, b: N) -> St {
-        self.made(Says::Le(a, b), |s| {
-            let sides = [a, b].map(|n| s.shown(n));
-            let lv = Lenv::new(Levels::NONE, s.cx.held());
-            s.tc.m.data_value(s.kit.le.0, 0, lv, &sides)
-        })
+    fn plain_means(&mut self, goal: Goal) -> Try<Late> {
+        if let Some(no) = self.fails_by_now(goal) {
+            return Err(no);
+        } else if let Some(p) = (self.a_look_inside(goal)).or_else(|| self.inverted_at_once(goal)) {
+            return Ok(Late::Proved(p));
+        }
+        if self.is_read_again() {
+            return Ok(Late::Nothing);
+        } else if self.witnesses.by_name.0 {
+            let more = self.late_keys(goal)? || self.conclude_so(true)?;
+            return Ok((more || self.keys_up_to(6, goal)?).into());
+        }
+        if self.compute_further(true)?
+            || self.asked_by_an_order(goal)?
+            || self.late_keys(goal)?
+            || self.forced_numbers()?
+            || self.see_the_types_of_sums(goal)
+            || self.call_equal_functions()
+        {
+            return Ok(Late::More);
+        } else if let Some(p) = self.whole_by_a_key(goal) {
+            return Ok(Late::Proved(p));
+        }
+        if self.fields_of_calls()?
+            || self.at_the_goals_variables(false)?
+            || self.two_arguments()?
+            || self.asked_by_equal_terms()?
+            || self.pointwise()?
+            || self.join_proofs()?
+            || self.join_across(goal)?
+            || self.tries_put_off(false)
+            || self.ends_out_of_sight()?
+        {
+            return Ok(Late::More);
+        }
+        if let Some(p) = self.while_it_is_whole(goal) {
+            return Ok(Late::Proved(p));
+        } else if let Some(p) = self.try_values(goal, Moment::AtADeadEnd)? {
+            return Ok(Late::Proved(p));
+        }
+        if self.witnesses.unopened.0 || self.way.large_wait.0 {
+            return Ok(Late::Nothing);
+        } else if let Some(p) = self.by_the_last_keys(goal) {
+            return Ok(Late::Proved(p));
+        }
+        if self.open_large_records()? || self.far_laws(goal)? || self.more_instances(goal)? {
+            return Ok(Late::More);
+        } else if let Some(it) = self.an_order_that_was_lacked()? {
+            return self.split(it, goal).map(Late::Proved);
+        }
+        Ok((self.by_what_it_holds(goal, true)?).map_or(Late::Nothing, Late::Proved))
     }
 
-    /// `a ≡ b`, at their type.
-    pub fn equation(&mut self, a: N, b: N) -> St {
-        self.made(Says::Eq(a, b), |s| {
-            let parts = [s.type_of(a), s.shown(a), s.shown(b)];
-            let [family, from, to] = [3, 1, 0].map(|x| s.tc.m.out().var(x));
-            let text = s.tc.path_type(family, from, to);
-            s.tc.m.eval_with(Scope::empty(Lenv::NONE), &parts, text)
-        })
+    /// Where the cases have failed, a large record may tell the goal whole. Not one whose type is open, since another round of cases
+    /// may give a proof that names nothing open.
+    pub fn by_large_records(&mut self, goal: Goal) -> Option<P> {
+        let work = |s: &mut Self| {
+            s.far_laws_anew();
+            s.open_large_records().and_then(|_| s.close(goal))
+        };
+        let due = self.has_large_records() && !self.a_large_record_is_open();
+        due.then(|| self.a_try(LARGE, work).ok())?
     }
 
-    /// `it → ⊥`.
-    pub fn denial(&mut self, it: St) -> St {
-        let bottom = self.stated(self.kit.absurd);
-        self.made(Says::Implies(it, bottom), |s| {
-            let x = s.tc.m.out().var(0);
-            let text = s.tc.m.out().pi(Name(0), x, s.kit.bottom.1);
-            (s.tc.m).eval_with(Scope::empty(Lenv::NONE), &[s.ty(it)], text)
-        })
+    /// Beside fields of which nothing is known, the parts of an equation of values seldom follow unless the whole does, so the late
+    /// means get a turn at the whole first.
+    fn while_it_is_whole(&mut self, goal: Goal) -> Option<P> {
+        let values = matches!(self.says(goal.is), Says::Eq(a, _) if !self.is_a_number(a));
+        let first = self.tries == self.stages
+            && self.way.stage.0 == 0
+            && self.way.kept_whole.get().is_none();
+        let left = ALL_WHOLE.saturating_sub(self.lost_whole).min(A_WHOLE);
+        let off = self.ground || self.how.means.holds_back || self.witnesses.unopened.0;
+        (values && first && left > 0 && !off && self.has_met_idle_fields()).then_some(())?;
+        let (spent, began) = (self.spent_late, self.steps());
+        let found = self.a_stage(left, |s| {
+            s.way.kept_whole.set(Some(goal.is));
+            s.close(goal)
+        });
+        if found.is_err() {
+            (self.spent_late, self.lost_whole) = (spent, self.lost_whole + self.steps() - began);
+        }
+        found.ok()
     }
 
-    pub fn is_bottom(&mut self, it: St) -> bool {
-        let head = self.force(self.ty(it));
-        head.tag() == Tag::Data && self.tc.m.aux(head) == self.kit.bottom.0.0
+    /// The laws of large records use up instances, so the last keys of what is in use get a short turn before them.
+    fn by_the_last_keys(&mut self, goal: Goal) -> Option<P> {
+        let due = self.has_large_records() && !(self.ground || self.how.means.holds_back);
+        let work = |s: &mut Self| {
+            s.way.large_wait.0 = true;
+            s.see_the_types_of_functions();
+            let more = |some, stage| Ok(s.keys_up_to(stage, goal)? || some);
+            match (3..=6).try_fold(false, more)? {
+                true => s.close(goal),
+                false => Err(Stop::Open(None)),
+            }
+        };
+        due.then(|| self.a_try(LAST_KEYS, work).ok())?
     }
 
-    /// Brings into sight the terms that the statement names.
-    pub fn see_statement(&mut self, it: St) {
-        let (mut todo, mut left) = (vec![(it, 0)], PARTS);
-        while let Some((it, depth)) = todo.pop().filter(|_| left > 0) {
-            left -= 1;
-            self.toil(1);
-            let inner = self.inner(it);
-            match self.says(it) {
-                Says::Le(a, b) | Says::Eq(a, b) => {
-                    self.see(a);
-                    self.see(b);
+    fn last_means(&mut self, goal: Goal) -> Try<Late> {
+        if !self.ground && (self.where_it_is_read(goal)? || self.at_the_goals_fields(goal)?) {
+            return Ok(Late::More);
+        }
+        self.see_the_types_of_functions();
+        if self.keys_up_to(3, goal)?
+            || self.late_products()?
+            || self.write_out_factors()
+            || self.sums_as_successors()?
+            || self.tries_put_off(true)
+            || self.an_idle_split()
+        {
+            return Ok(Late::More);
+        }
+        if let Some(it) = self.order_quotients()? {
+            return self.more_or_cases(it, goal);
+        }
+        Ok((self.by_the_order_of_factors(goal)).map_or(Late::Nothing, Late::Proved))
+    }
+
+    fn final_means(&mut self, goal: Goal) -> Try<Late> {
+        self.see_the_fixed_calls();
+        if self.at_some_default(goal)?
+            || self.keys_up_to(4, goal)?
+            || self.keys_up_to(5, goal)?
+            || self.at_chosen_numbers(goal)?
+        {
+            return Ok(Late::More);
+        }
+        if let found @ (Late::More | Late::Proved(_)) = self.late_values(goal, Moment::AtBounds)? {
+            return Ok(found);
+        }
+        if let Some(it) = self.above_zero()? {
+            return self.more_or_cases(it, goal);
+        }
+        if let Some(it) = self.a_proof_to_invert() {
+            return self.split(it, goal).map(Late::Proved);
+        }
+        self.read_far_down().map(Late::from)
+    }
+
+    fn more_or_cases(&mut self, it: Result<(), Split>, goal: Goal) -> Try<Late> {
+        it.map_or_else(
+            |it| self.split(it, goal).map(Late::Proved),
+            |()| Ok(Late::More),
+        )
+    }
+
+    /// Values of this moment, for the goal's fields, a side of its sum, and premises.
+    fn late_values(&mut self, goal: Goal, at: Moment) -> Try<Late> {
+        if let Some(p) = self.try_values(goal, at)? {
+            return Ok(Late::Proved(p));
+        } else if let Stand::Proved(p) = self.test(goal)? {
+            return Ok(Late::Proved(p));
+        }
+        self.conclude().map(Late::from)
+    }
+
+    fn more_keys(&mut self, goal: Goal) -> Try<Late> {
+        if self.keys_up_to(6, goal)? {
+            return Ok(Late::More);
+        }
+        if let found @ (Late::More | Late::Proved(_)) = self.late_values(goal, Moment::Solved)? {
+            return Ok(found);
+        }
+        if self.at_successors()? {
+            return Ok(Late::More);
+        } else if let Some(it) = self.a_key_asks() {
+            return self.split(it, goal).map(Late::Proved);
+        }
+        Ok(Late::Nothing)
+    }
+
+    /// The means of this stage have nothing to add: those of the next are tried on their share. If they fail, the refusal of the
+    /// first stage stands.
+    fn at_a_dead_end(&mut self, goal: Goal) -> Try<P> {
+        self.probe();
+        let stage = self.way.stage.0;
+        let held = stage >= LAST && self.how.means.holds_back;
+        self.met.wants.more |= held;
+        let narrow = self.witnesses.by_name.0 || self.witnesses.unopened.0;
+        let due = (self.tries == self.stages || self.ground)
+            && !(held || narrow || self.met.a_break || self.is_read_again());
+        let due = due && !self.instances.others.0;
+        if let Some(p) = (due && stage == LAST)
+            .then(|| self.by_the_other_calls(goal))
+            .flatten()
+        {
+            return Ok(p);
+        }
+        let next: &[u64] = [
+            &[LAST][..],
+            &[FINAL, UNROLLS, KEYS],
+            &[UNROLLS, KEYS],
+            &[],
+            &[],
+        ][stage as usize];
+        let mut cut = false;
+        for &next in next.iter().filter(|_| due) {
+            // (a stage that ran to its end has gone on to the next ones)
+            if stage == LAST && next > FINAL && !cut {
+                break;
+            }
+            let (began, at) = (self.steps(), next as usize - 1);
+            let left = SHARES[at].saturating_sub(self.spent_late[at]);
+            let free = self.ground && next != UNROLLS;
+            let taken = self.of_instances.by_a_value.len();
+            let done = self.a_stage(if free { u64::MAX / 2 } else { left }, |s| {
+                s.way.stage.0 = next;
+                s.way.final_was_cut.0 = cut;
+                // (a recursion that comes round may be split from here on)
+                if next == LAST && !s.awaited().is_empty() {
+                    return s.close(goal);
                 }
-                Says::Opaque => {
-                    let n = self.type_term(it);
-                    self.see(n);
+                match s.late_in(next, goal)? {
+                    Late::More => s.close(goal),
+                    Late::Proved(p) => Ok(p),
+                    Late::Nothing => s.at_a_dead_end(goal),
                 }
-                _ => {}
+            });
+            let took = self.steps().saturating_sub(began);
+            // (what has served one case is not taken from the cases beside it)
+            self.spent_late[at] += if done.is_ok() { 0 } else { took };
+            let kept = &mut self.of_instances;
+            let from = taken.min(kept.by_a_value.len());
+            (kept.served).extend(kept.by_a_value.drain(from..).filter(|_| done.is_ok()));
+            if next >= UNROLLS && done.is_err() && !self.ground {
+                self.tc.gives_back(took);
             }
-            self.see_the_name(it);
-            if !self.is_far_inside(depth + 1) {
-                todo.extend(inner.into_iter().rev().map(|it| (it, depth + 1)));
+            if done.is_ok() || free && matches!(done, Err(Stop::Count(_))) {
+                return done;
             }
+            cut |= matches!(done, Err(Stop::Count(_)));
         }
+        if stage > 0 {
+            return Err(Stop::Open(None));
+        }
+        let first = self.left_open(goal);
+        self.with_more_means(goal, first)
     }
 
-    /// A declared record at arguments is a call that a key may fit.
-    pub fn see_the_name(&mut self, it: St) {
-        let head = self.former(it);
-        if matches!(self.view(head), View::Record(.., args) if !args.is_empty()) && !self.ground {
-            let n = self.type_term(it);
-            self.see(n);
+    /// Before the final means, and apart from them, since each uses up the instances that the other needs.
+    fn by_the_other_calls(&mut self, goal: Goal) -> Option<P> {
+        let (began, at) = (self.steps(), SHARES.len() - 1);
+        let left = SHARES[at].saturating_sub(self.spent_late[at]);
+        let left = left.min(self.until.saturating_sub(began) / 2);
+        let work = |s: &mut Self| match s.other_calls(goal)? {
+            true => s.close(goal),
+            false => Err(Stop::Open(None)),
+        };
+        let done = (!self.ground).then(|| self.a_stage(left, work).ok())?;
+        if done.is_none() {
+            let took = self.steps().saturating_sub(began);
+            self.spent_late[at] += took;
+            self.tc.gives_back(took);
         }
+        done
+    }
+
+    /// A try in which the later stages are still due.
+    pub fn a_stage<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> Try<T>) -> Try<T> {
+        let outer = std::mem::replace(&mut self.stages, self.tries + 1);
+        let done = self.a_try(steps, work);
+        self.stages = outer;
+        done
+    }
+}
+
+enum Late {
+    More,
+    Proved(P),
+    Nothing,
+}
+
+impl From<bool> for Late {
+    fn from(more: bool) -> Late {
+        if more { Late::More } else { Late::Nothing }
     }
 }

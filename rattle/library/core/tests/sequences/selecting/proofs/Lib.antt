@@ -1,19 +1,32 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use bit_and
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from Rattle.core.specs.Lemmas.Traits.Calls use each_call
-from Rattle.core.specs.Traits.Cmp use IsSorted
-use Rattle.selecting.crate.needs {𝓁} as needs
-from std.Path use refl, subst, sym, ◌≡◌
+//! Code that ends and never panics may select, and a key may read a capture.
 
-pub by_bits-returns : needs.by_bits-returns-goal
-by_bits-returns it =
-    let mask = it.args.mask in
-    subst (IsSorted _) (sym it.end-items) (
-      it.sort_unstable_by_key.ensures.sorts (λ x. bit_and x mask)
-        (each_call _ (λ f. f.mask.now ≡ mask) _ (λ _ _ _ _ holds called. grind (holds, called))
-          refl))
+#![total]
+#![never_panics]
+
+ghost { from Prim.Native.Nat use bit_and };
+ghost { from Rattle.core.specs.Sequences.Sort use Moves };
+ghost { from Rattle.core.specs.Traits.Cmp use IsSorted, nat_cmp };
+
+pub fn around_the_middle(items: &mut [u32])
+    requires { 0 < length items.old }
+    ensures { Moves items }
+{
+    let middle = items.len() / 2;
+    items.select_nth_unstable(middle);
+}
+
+pub fn greatest_first(items: &mut [u32])
+    requires { 0 < length items.old }
+{
+    items.select_nth_unstable_by(0, |left, right| right.cmp(left));
+    items.select_nth_unstable_by_key(0, |item| !*item);
+}
+
+pub fn by_bits(items: &mut [u32], mask: u32)
+    ensures { IsSorted (λ x y. nat_cmp (bit_and x mask) (bit_and y mask)) items.new }
+{
+    items.sort_unstable_by_key(|item| *item & mask);
+}

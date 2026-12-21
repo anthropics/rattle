@@ -1,22 +1,45 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! The callee-saved registers, which are System V's.
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
 
-#![targets("x86_64-linux")]
-#![total]
+rattle_library(
+    name = "x64_double",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:backend_logic",
+    threads = 6,
+    deps = [
+        "//compiler/backend/codegen/optimizing/ir/equation",
+        "//compiler/backend/codegen/optimizing/ir/equation_func",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/low:wide_low",
+        "//compiler/backend/codegen/optimizing/ir/low_func",
+        "//compiler/backend/codegen/optimizing/ir/low_pairs",
+        "//compiler/backend/codegen/optimizing/ir/refusal",
+        "//compiler/backend/codegen/optimizing/passes/check_alloc",
+        "//compiler/backend/codegen/optimizing/run:wide_run",
+        "//compiler/backend/codegen/optimizing/support",
+        "//compiler/backend/codegen/optimizing/theory/back/alloc:alloc_theory",
+        "//compiler/backend/codegen/optimizing/theory/bits:bits_theory",
+        "//compiler/backend/codegen/optimizing/theory/tables/abi:abi_theory",
+        "//compiler/backend/codegen/optimizing/x86/halves:x64_halves",
+        "//compiler/backend/codegen/optimizing/x86/low:wide_x64_low",
+        "//compiler/backend/codegen/optimizing/x86/target:x64_machine",
+        "//compiler/backend/codegen/optimizing/x86/theory/double:x64_double_theory",
+        "//compiler/backend/x86/inst:x64",
+        "//compiler/backend/x86/machine",
+        "//compiler/backend/x86/support:x64_support",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/limits/optimizing:wide_limits",
+        "//library/std",
+    ],
+)
 
-ghost { from Rattle.x64.specs.Abi use callee_saved };
-ghost { from RattleLemmas.Tests use is_one_of as has_key };
-
-use x64::{R12, R13, R14, R15, RBP, RBX};
-
-/// The callee-saved registers.
-pub const KEPT: [u32; 6] = [RBX.n, RBP.n, R12.n, R13.n, R14.n, R15.n];
-
-/// Whether `n` is in `KEPT`.
-pub fn is_kept(n: u32) -> bool
-    ensures { result ≡ has_key callee_saved n }
-{
-    n == RBX.n || n == RBP.n || (R12.n <= n && n <= R15.n)
-}
+theorem_test(
+    name = "x64_double_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":x64_double",
+)

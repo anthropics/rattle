@@ -1,423 +1,474 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The dialect's `?Sized`, and its impls for `str` and `[T]`. `traits/src/sizes.rt` has the idea.
+//! Indexing, and unsized places: `*vec` and `base[start..end]`.
+//!
+//! No type is unsized, so such a place has the type of the most that it can lend. It can only be
+//! borrowed, indexed or compared, or be a receiver.
 
+ghost { from Rattle.typeck.specs.Forms use Continues, HasRest };
 ghost {
   from Rattle.typeck.specs.Ids use
-    Builds, Grows, HasCallee, HasExpr, HasItem, HasMethod, HasTy, HasTys
+    Builds, Grows, HasAnyTy, HasExpr, HasOperand, HasTrait, HasTy, HasTys, Makes, NamesTrait
 };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Results use IfOk };
 
 use super::Checker;
-use super::methods::Probe;
-use crate::{Callee, Error, Expr, ExprKind, Feature};
-use base::{ItemId, SmallVec};
-use resolve::Method;
-use types::{Access, Head, Item, ItemKind, Items, LangItem, Owner, Receiver, Ty};
-use walk::{Preorder, Seen};
+use super::coercions::lent_as;
+use super::derefs::Derefs;
+use super::steps::{Part, Rest, Step, done};
+use crate::{Error, Expr, ExprKind};
+use base::{ItemId, Span};
+use traits::Implements;
+use types::{Access, Head, IntTy, LangItem, Lifetime, Scalar, Ty};
+
+type Source<'src> = syntax::Expr<'src>;
+
+#[derive(Clone, Copy)]
+pub(super) struct Operand {
+    pub(super) expr: Expr,
+    pub(super) is_unsized: bool,
+}
+
+impl Operand {
+    #[inline]
+    pub(super) fn sized(expr: Expr) -> Self
+        ensures { result.expr ≡ expr }
+    {
+        Operand {
+            expr,
+            is_unsized: false,
+        }
+    }
+
+    pub(super) fn not_sized(expr: Expr) -> Self
+        ensures { result.expr ≡ expr }
+    {
+        Operand {
+            expr,
+            is_unsized: true,
+        }
+    }
+}
+
+/// Which unsized places the context of `*pointer` or `base[index]` can use.
+#[derive(Clone, Copy)]
+pub(super) enum Unsized {
+    Any,
+    Slices,
+    None,
+}
 
 impl<'src> Checker<'src> {
-    /// That of a reference to text, to a slice or to a `dyn`.
-    #[inline]
-    pub(super) fn wide_access(&self, ty: Ty) -> Option<Access>
-        requires { HasTy self.now.cx ty }
-    {
-        match self.lang_of(ty)? {
-            LangItem::RefDyn | LangItem::RefSlice | LangItem::RefStr => Some(Access::Shared),
-            LangItem::MutDyn | LangItem::MutSlice => Some(Access::Unique),
-            _ => None,
-        }
-    }
-
-    /// A trait's method whose `Self` is what a wide reference points to.
-    pub(super) fn probe_unsized(
+    /// Like `expr`, where an unsized place is allowed.
+    #[inline(always)]
+    pub(super) fn maybe_unsized(
         &mut self,
-        reference: Ty,
-        name: &str,
-        in_scope: &[Method<'src>],
-    ) -> Probe<'src>
-        requires { HasTy self.old.cx reference × All (HasMethod self.old.cx) in_scope.now }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × IfOk result
-                (λ found. IfSome found (λ it. HasMethod self.new.cx it.0 × HasTy self.new.cx it.1))
-        }
+        source: Source<'src>,
+        expected: Option<Ty>,
+        allowed: Unsized,
+        rest: Rest<'src>,
+    ) -> Step
+        requires { HasAnyTy self.old.cx expected × HasRest self.old.cx rest }
+        ensures { Continues self.old.cx self.new.cx result }
     {
-        let Some(access) = self.wide_access(reference) else {
-            return Ok(None);
+        let span = self.at(source.span());
+        match source.kind() {
+            syntax::ExprKind::Deref(pointer) => self.then(
+                Part::Deref(span, allowed, pointer),
+                None,
+                rest,
+            ),
+            syntax::ExprKind::Index { operand, index } => self.then(
+                Part::Index(span, allowed, operand, index),
+                None,
+                rest,
+            ),
+            _ => self.expr(source, expected, rest),
+        }
+    }
+
+    /// What patterns will be matched against, which may be unsized, like `*slice` or `list[..]`.
+    #[inline(always)]
+    pub(super) fn scrutinee(&mut self, source: Source<'src>, rest: Rest<'src>) -> Step
+        requires { HasRest self.old.cx rest }
+        ensures { Continues self.old.cx self.new.cx result }
+    {
+        self.maybe_unsized(source, None, Unsized::Slices, rest)
+    }
+
+    pub(super) fn if_allowed(&mut self, span: Span, allowed: Unsized, place: Operand) -> Step
+        requires { HasOperand self.old.cx place }
+        ensures { Continues self.old.cx self.new.cx result }
+    {
+        if !place.is_unsized {
+            return done(place.expr);
+        }
+        let is_allowed = match allowed {
+            Unsized::Any => true,
+            Unsized::Slices => self.slice_of(self.cx.ty(place.expr)).is_some(),
+            Unsized::None => false,
         };
-        let shared = self.as_shared(reference);
-        match self.unsized_method(shared, access, name, in_scope)? {
-            Some(method) => Ok(Some((method, shared))),
-            None => Ok(None),
-        }
-    }
-
-    pub(super) fn as_shared(&mut self, reference: Ty) -> Ty
-        requires { HasTy self.old.cx reference }
-        ensures { Grows self.old.cx self.new.cx × HasTy self.new.cx result }
-    {
-        if let Some((types::Access::Unique, element)) = self.cx.as_slice(reference)
-            && let Some(shared) = self.wide_type(LangItem::RefSlice, element)
-        {
-            return shared;
-        }
-        if let Some((LangItem::MutDyn, object)) = self.cx.as_wide(reference)
-            && let Some(shared) = self.wide_type(LangItem::RefDyn, object)
-        {
-            return shared;
-        }
-        reference
-    }
-
-    fn unsized_method(
-        &mut self,
-        shared: Ty,
-        access: Access,
-        name: &str,
-        in_scope: &[Method<'src>],
-    ) -> Result<Option<Method<'src>>, resolve::Error>
-        requires { HasTy self.old.cx shared × All (HasMethod self.old.cx) in_scope.now }
-        ensures {
-            (self.new.cx ≡ self.old.cx) × IfOk result (λ it. IfSome it (HasMethod self.old.cx))
-        }
-    {
-        let mut found = None;
-        for &declared in in_scope {
-            let Some(trait_id) = declared.signature.owner().enclosing_trait() else {
-                continue;
-            };
-            if declared.signature.receiver() != Some(Receiver::Reference(access)) {
-                continue;
-            }
-
-            if let Some(method) = self.cx.unsized_method(trait_id, shared, name)? {
-                if found.is_some() {
-                    return Err(resolve::Error::AmbiguousName);
-                }
-                found = Some(method);
-            }
-        }
-        Ok(found)
-    }
-
-    /// Borrows a `&str` or a `&[T]` that is passed as a `&P`, if it can stand in for the callee's `P`.
-    /// A `&mut [T]` lends a `&[T]` first. `place` counts the callee's parameters, with its receiver.
-    #[inline]
-    pub(super) fn as_stand_in(&mut self, callee: Callee, place: u32, value: Expr) -> Expr
-        requires { HasCallee self.old.cx callee × HasExpr self.old.cx value }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let Some(shared) = self.stand_in_type(callee, place, self.cx.ty(value)) else {
-            return value;
-        };
-        let lent = if shared == self.cx.ty(value) {
-            value
+        if is_allowed {
+            Step::DoneUnsized(place.expr)
         } else {
-            self.coerce(value, shared)
-        };
-        self.borrow(Access::Shared, lent)
-    }
-
-    #[inline]
-    fn stand_in_type(&mut self, callee: Callee, place: u32, given: Ty) -> Option<Ty>
-        requires { HasCallee self.old.cx callee × HasTy self.old.cx given }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasTy self.new.cx) }
-    {
-        let Callee::Item(id, run) = callee else {
-            return None;
-        };
-        let (function, signature) = self.cx.signature(id);
-        if signature.owner().enclosing_trait().is_some() && self.cx.settings().unsized_syntax {
-            let arguments = SmallVec::from_slice(self.cx.types(run));
-            let found = self.stand_in_for_trait(function, arguments.as_slice(), place, given);
-            if found.is_some() {
-                return found;
-            }
+            done(self.reject(span, Error::UnborrowedSlice))
         }
-
-        self.wide_access(given)?;
-        let shared = self.as_shared(given);
-        self.cx
-            .takes_stand_in(function, place, self.cx.head(shared))
-            .then_some(shared)
     }
 
-    /// As in `Display::fmt(text, f)`. If the path names the type, as `<str as Display>::fmt` does, another
-    /// reference is coerced to it first.
-    fn stand_in_for_trait(
+    /// `&place` or `&mut place`, for an unsized one.
+    pub(super) fn lend(&mut self, span: Span, place: Expr, access: Access) -> Option<Expr>
+        requires { HasExpr self.old.cx place }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        let lent = self.lend_tentatively(span, place, access)?;
+        if access == Access::Shared {
+            self.share_array_under(place);
+        }
+        Some(lent)
+    }
+
+    /// The same, but the place can still be lent in another way.
+    pub(super) fn lend_tentatively(
         &mut self,
-        method: &Item,
-        arguments: &[Ty],
-        place: u32,
-        given: Ty,
-    ) -> Option<Ty>
-        requires {
-            HasItem self.old.cx method.now
-            × HasTys self.old.cx arguments.now
-            × HasTy self.old.cx given
-        }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasTy self.new.cx) }
+        span: Span,
+        place: Expr,
+        access: Access,
+    ) -> Option<Expr>
+        requires { HasExpr self.old.cx place }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
     {
-        let shared = self.as_shared(given);
-        let subject = match self.cx.head(*arguments.first()?) {
-            Head::Unknown(_) => self.cx.head(shared),
-            known => known,
+        let ty = self.cx.ty(place);
+        if !matches!(self.lang_of(ty), None | Some(LangItem::RefStr)) {
+            let (owner, target) = self.cx.as_wide(ty)?;
+            let lent = self.wide_type(lent_as(owner, access)?, target)?;
+            return Some(self.cx.add(ExprKind::Reborrow(place), lent, span));
+        }
+
+        let kind = match self.cx.kind(place) {
+            _ if access != Access::Shared => return None,
+            ExprKind::Elements(_) | ExprKind::Subslice(..) => ExprKind::Reborrow(place),
+            _ => ExprKind::Value(place),
         };
-        let index = self.cx.stand_in_of_method(method, place, subject)?;
-        let named = *arguments.get(index as usize)?;
-        if self.points_to_unsized(named) {
-            return self.needs_coercion(given, named).then_some(named);
-        }
-        self.points_to_unsized(shared).then_some(shared)
+        Some(self.cx.add(kind, ty, span))
     }
 
-    fn points_to_unsized(&self, ty: Ty) -> bool
-        requires { HasTy self.now.cx ty }
-    {
-        self.wide_access(ty).is_some()
-            || matches!(self.cx.head(ty), Head::Named(id) if self.cx.scope().is_reference_form(id))
-    }
-
-    /// Whether `expected` has a `&_` where `found` has a reference to what has no size.
-    pub(super) fn asks_for_unsized(&self, expected: Ty, found: Ty) -> bool
-        requires { HasTy self.now.cx expected × HasTy self.now.cx found }
-    {
-        let (mut pairs, mut seen) = (Preorder::new((expected, found)), Seen::new());
-        while let Some((wanted, given)) = pairs.next() {
-            if self.cx.as_reference(wanted).is_some()
-                && self.holds_unknown(wanted)
-                && self.points_to_unsized(given)
-            {
-                return true;
-            }
-            if self.cx.head(wanted) == self.cx.head(given) && seen.is_new(self.cx.resolve(wanted)) {
-                pairs.enter_pairs(self.cx.children(wanted), self.cx.children(given));
-            }
-        }
-        false
-    }
-
-    /// Whether the type holds a reference to what has no size, and has a method of this name under a
-    /// `?Sized` parameter.
-    pub(super) fn has_method_for_unsized(&self, ty: Ty, name: &str) -> bool
-        requires { HasTy self.now.cx ty }
-    {
-        self.cx.scope().has_relaxed_member(self.cx.head(ty), name)
-            && self
-                .cx
-                .any_part(self.cx.children(ty), |part| self.points_to_unsized(part))
-    }
-
-    /// Whether it is known not to be a `&named` already.
-    fn needs_coercion(&self, given: Ty, named: Ty) -> bool
-        requires { HasTy self.now.cx given × HasTy self.now.cx named }
-    {
-        let head = match self.cx.as_reference(given) {
-            Some((_, target)) if self.cx.head(target) == self.cx.head(named) => return false,
-            Some((_, target)) => self.cx.head(target),
-            None => self.cx.head(given),
-        };
-        !matches!(head, Head::Unknown(_))
-    }
-
-    /// Refuses what would differ if a `?Sized` parameter had no size.
-    pub(super) fn check_sizes(&mut self)
+    /// Borrows a temporary array at once, so that `&[1, 2][..]` can be promoted.
+    pub(super) fn share_array_under(&mut self, place: Expr)
+        requires { HasExpr self.old.cx place }
         ensures { Grows self.old.cx self.new.cx }
     {
-        let relaxed = self.relaxed_parameters();
-        if relaxed.is_empty() {
-            return;
+        let mut elements = place;
+        while let ExprKind::Subslice(whole, _) = self.cx.kind(elements) {
+            elements = whole;
         }
-        for index in 0..self.cx.len() {
-            let expr = self.cx.nth(index);
-            if self.needs_size(&relaxed, expr) {
-                self.report(
-                    self.cx.span(expr),
-                    Error::Unsupported(Feature::UnsizedPlace),
-                );
-            }
+        if let ExprKind::Elements(array) = self.cx.kind(elements)
+            && !self.cx.kind(array).is_place()
+            && self.cx.head(self.cx.ty(array)) == Head::Array
+        {
+            let reference = self.borrow(Access::Shared, array);
+            let pointee = self.pointee(reference, self.cx.ty(array));
+            self.cx.set_kind(elements, ExprKind::Elements(pointee));
         }
     }
 
-    /// Those that are `?Sized`. A trait's `Self` counts only if the trait has an impl for such a parameter.
-    fn relaxed_parameters(&self) -> Vec<u32> {
-        let own = self.cx.item(self.cx.own_id());
-        let mut relaxed = Vec::new();
-        for &index in own.generics().maybe_sized() {
-            if index > 0
-                || !matches!(owner_of(own).enclosing_trait(), Some(id) if !self.cx.has_unsized_blanket(id))
-            {
-                relaxed.push(index);
-            }
-        }
-        relaxed
-    }
-
-    fn needs_size(&self, relaxed: &[u32], expr: Expr) -> bool
-        requires { HasExpr self.now.cx expr }
+    /// Whether a type is known to dereference to a slice or to text.
+    pub(super) fn has_contents(&self, ty: Ty) -> bool
+        requires { HasTy self.now.cx ty }
     {
-        match self.cx.kind(expr) {
-            ExprKind::Address(place) => is_among(relaxed, self.cx.head(self.cx.ty(place))),
-            ExprKind::Deref(_) => self.is_at_number(expr)
-                && self.mentions_any(relaxed, self.cx.ty(expr)),
-            ExprKind::Call(Callee::Item(id, run), _)
-            | ExprKind::Function(id, run)
-            | ExprKind::Const(id, run) => self.item_needs_size(relaxed, id, self.cx.types(run)),
-            ExprKind::Table(run) => self.prints_an_address(relaxed, self.cx.types(run)),
-            _ => false,
-        }
+        self.cx.unknown_kind(ty).is_none()
+            && (self.candidate(LangItem::DerefSlice, ty).is_some()
+                || self.candidate(LangItem::DerefStr, ty).is_some())
     }
 
-    fn item_needs_size(&self, relaxed: &[u32], id: ItemId, arguments: &[Ty]) -> bool
-        requires { HasTys self.now.cx arguments.now }
+    /// `*owner`, if that is a slice or text.
+    pub(super) fn contents(&mut self, owner: Expr) -> Option<Expr>
+        requires { HasExpr self.old.cx owner }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
     {
-        let Some(item) = self.cx.items().find(id) else {
-            return false;
+        let (ty, span) = (self.cx.ty(owner), self.cx.span(owner));
+        if !matches!(
+            self.head(ty),
+            Head::Named(_) | Head::Parameter(_) | Head::Part(_)
+        ) {
+            return None;
+        }
+        if matches!(
+            self.lang_of(ty),
+            Some(LangItem::RefSlice | LangItem::MutSlice | LangItem::RefStr)
+        ) {
+            return Some(owner);
+        }
+        if let Some(elements) = self.pinned_elements(owner) {
+            return Some(elements);
+        }
+
+        let lent = if let Some(trait_id) = self.deref_trait(span, LangItem::DerefSlice, ty) {
+            let kind = match self.candidate(LangItem::DerefSliceMut, ty) {
+                Some(_) => LangItem::MutSlice,
+                None => LangItem::RefSlice,
+            };
+            let element = self.require_output(span, trait_id, &[ty]);
+            self.wide_type(kind, element)?
+        } else {
+            let trait_id = self.deref_trait(span, LangItem::DerefStr, ty)?;
+            self.require_trait(span, trait_id, &[ty]);
+            let text = Head::Named(self.cx.lang(LangItem::RefStr)?);
+            self.cx.make(text, &[Lifetime::Inferred], &[])
         };
-        (item.is_in_library() && self.tells_stand_in(relaxed, item, arguments))
-            || self.prints_an_address(relaxed, arguments)
+        Some(self.cx.add(ExprKind::Elements(owner), lent, span))
     }
 
-    /// Whether the library's function measures what may be a stand-in, or takes its address.
-    fn tells_stand_in(&self, relaxed: &[u32], function: &Item, arguments: &[Ty]) -> bool
-        requires { HasTys self.now.cx arguments.now }
+    /// `*owner`, if that is a slice, text or what `DerefUnsized` lends.
+    pub(super) fn unsized_target(&mut self, owner: Expr) -> Option<Expr>
+        requires { HasExpr self.old.cx owner }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
     {
-        let (mut has_reference, mut has_pointer) = (false, false);
-        let measure = measure_of(self.cx.items(), function);
-        for &argument in arguments {
-            if self.is_measured(relaxed, measure, argument) {
-                return true;
-            }
-            if let Some((_, pointee)) = self.cx.as_reference(argument) {
-                has_reference |= is_among(relaxed, self.cx.head(pointee));
-            } else if let Some(pointee) = self.raw_pointee(argument) {
-                has_pointer |= is_among(relaxed, self.cx.head(pointee));
-            }
+        if let Some(contents) = self.contents(owner) {
+            return Some(contents);
         }
-        has_reference && has_pointer
-    }
-
-    /// Whether a witness among these is for `{:p}` of a pointer to what may be a stand-in.
-    fn prints_an_address(&self, relaxed: &[u32], arguments: &[Ty]) -> bool
-        requires { HasTys self.now.cx arguments.now }
-    {
-        self.cx.any_part(
-            arguments,
-            |part: Ty|
-                requires { HasTy self.now.cx part }
-            {
-                matches!(self.cx.head(part), Head::Impl(id) if formats_a_pointer(self.cx.items(), id))
-                    && self.starts_with_any(relaxed, part)
-            },
-        )
-    }
-
-    fn starts_with_any(&self, relaxed: &[u32], witness: Ty) -> bool
-        requires { HasTy self.now.cx witness }
-    {
-        match self.cx.children(witness).first() {
-            Some(&first) => is_among(relaxed, self.cx.head(first)),
-            None => false,
+        let (ty, span) = (self.cx.ty(owner), self.cx.span(owner));
+        if !matches!(
+            self.cx.head(ty),
+            Head::Named(_) | Head::Parameter(_) | Head::Part(_)
+        ) {
+            return None;
         }
+
+        let trait_id = self.deref_trait(span, LangItem::DerefUnsized, ty)?;
+        let lent = self.require_output(span, trait_id, &[ty]);
+
+        // Elaboration tells the trait by the kind of reference.
+        if !matches!(self.head(lent), Head::Named(_))
+            || !matches!(self.lang_of(lent), None | Some(LangItem::RefDyn))
+        {
+            return None;
+        }
+        let most = match (
+            self.cx.as_wide(lent),
+            self.candidate(LangItem::DerefUnsizedMut, ty),
+        ) {
+            (Some((_, object)), Some(_)) => self.wide_type(LangItem::MutDyn, object)?,
+            _ => lent,
+        };
+        Some(self.cx.add(ExprKind::Elements(owner), most, span))
     }
 
-    fn is_measured(&self, relaxed: &[u32], measure: Measure, argument: Ty) -> bool
-        requires { HasTy self.now.cx argument }
+    /// One of the traits behind `*`, if the type may have it. Its arguments can decide which.
+    pub(super) fn deref_trait(&mut self, span: Span, lang: LangItem, ty: Ty) -> Option<ItemId>
+        requires { HasTy self.old.cx ty × NamesTrait lang }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasTrait self.new.cx) }
     {
-        match measure {
-            Measure::Nothing => false,
-            Measure::Itself => is_among(relaxed, self.cx.head(argument)),
-            Measure::Type => self.mentions_any(relaxed, argument),
-            Measure::Size => {
-                !is_among(relaxed, self.cx.head(argument)) && self.holds_pointer(relaxed, argument)
+        let trait_id = self.candidate(lang, ty)?;
+        let holds = self.holds_beside(span, trait_id, LangItem::Deref, ty)
+            && self.holds_beside(span, trait_id, LangItem::DerefSlice, ty)
+            && self.holds_beside(span, trait_id, LangItem::DerefStr, ty)
+            && self.holds_beside(span, trait_id, LangItem::DerefUnsized, ty);
+        if holds { Some(trait_id) } else { None }
+    }
+
+    /// If its head has both traits, whether the type may have the first. Its unknowns mustn't leave
+    /// both possible.
+    fn holds_beside(&mut self, span: Span, trait_id: ItemId, other: LangItem, ty: Ty) -> bool
+        requires { HasTrait self.old.cx trait_id × NamesTrait other × HasTy self.old.cx ty }
+        ensures { Grows self.old.cx self.new.cx }
+    {
+        if self.cx.lang(other) == Some(trait_id) {
+            return true;
+        }
+        let Some(rival) = self.candidate(other, ty) else {
+            return true;
+        };
+
+        self.solve();
+        if matches!(self.cx.probe(trait_id, ty), Implements::No) {
+            return false;
+        }
+        if self.cx.has_unknown(ty) && !matches!(self.cx.probe(rival, ty), Implements::No) {
+            self.report(span, Error::AnnotationNeeded);
+        }
+        true
+    }
+
+    pub(super) fn index(
+        &mut self,
+        span: Span,
+        allowed: Unsized,
+        base: Source<'src>,
+        index: Source<'src>,
+    ) -> Step
+        ensures { Continues self.old.cx self.new.cx result }
+    {
+        let rest = Rest::IndexBase(span, allowed, index);
+        self.maybe_unsized(base, None, Unsized::Any, rest)
+    }
+
+    pub(super) fn element(&mut self, span: Span, written: Expr, index: Expr) -> Operand
+        requires { HasExpr self.old.cx written × HasExpr self.old.cx index }
+        ensures { Grows self.old.cx self.new.cx × HasOperand self.new.cx result }
+    {
+        let mut base = written;
+        let mut derefs = Derefs::new();
+        loop {
+            if let Some(found) = self.index_at(span, base, index) {
+                return found;
             }
-            Measure::Value => self.holds_pointer(relaxed, argument),
+            let Some(next) = self.next_deref(&mut derefs, base) else {
+                break;
+            };
+            base = next;
         }
+
+        let ty = self.cx.ty(base);
+        Operand::sized(self.reject_type(span, ty, Error::CannotIndex(ty)))
     }
 
-    /// Whether it is such a parameter, or may hold a pointer to one.
-    fn holds_pointer(&self, relaxed: &[u32], ty: Ty) -> bool
+    /// Whether a type's `Index` for numbers and ranges is known to be that of its slice.
+    fn indexes_as_its_slice(&self, ty: Ty) -> bool
         requires { HasTy self.now.cx ty }
     {
-        !self.cx.ends_with_parameter(relaxed, ty) && self.mentions_any(relaxed, ty)
+        match self.cx.head(ty) {
+            Head::Named(id) => self.cx.item(id).is_in_library(),
+            head => head == Head::Array,
+        }
     }
 
-    fn mentions_any(&self, relaxed: &[u32], ty: Ty) -> bool
-        requires { HasTy self.now.cx ty }
+    /// A type's own `Index` comes first. But the library's lists take numbers and ranges as their
+    /// slices do, which gives the same element and has a contract.
+    fn index_at(&mut self, span: Span, base: Expr, index: Expr) -> Option<Operand>
+        requires { HasExpr self.old.cx base × HasExpr self.old.cx index }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasOperand self.new.cx) }
     {
-        self.cx
-            .any_part(&[ty], |part| is_among(relaxed, self.cx.head(part)))
+        let (ty, index_ty) = (self.cx.ty(base), self.cx.ty(index));
+        let is_array = self.head(ty) == Head::Array;
+        let elements = if is_array {
+            Some(base)
+        } else if !self.indexes_as_its_slice(ty) && self.candidate(LangItem::Index, ty).is_some() {
+            // Its contents aren't used, so their impl needn't hold, and decides no type.
+            self.solve();
+
+            None
+        } else {
+            self.contents(base)
+        };
+
+        if self.cx.unknown_kind(ty).is_none()
+            && let Some(trait_id) = self.candidate(LangItem::Index, ty)
+            && (elements.is_none() || self.candidate(LangItem::Subslice, index_ty).is_none())
+        {
+            return Some(Operand::sized(self.overloaded_index(span, trait_id, base, index)));
+        }
+
+        let mut whole = elements?;
+        let whole_ty = self.cx.ty(whole);
+        if !matches!(self.head(index_ty), Head::Named(_) | Head::Tuple)
+            && let Some(element) = self.element_of(whole_ty)
+        {
+            let word = self.scalar(Scalar::Int(IntTy::Usize));
+            let position = self.coerce(index, word);
+            return Some(Operand::sized(
+                self.cx.add(ExprKind::Index(whole, position), element, span),
+            ));
+        }
+
+        if let Some((element, _)) = self.cx.as_array(ty) {
+            let slice = self.wide_type(LangItem::MutSlice, element)?;
+            whole = self
+                .cx
+                .add(ExprKind::Elements(base), slice, self.cx.span(base));
+        }
+        Some(Operand::not_sized(self.subslice(span, whole, index)?))
     }
 
-    fn raw_pointee(&self, ty: Ty) -> Option<Ty>
+    /// Of an array or a slice. Text has none.
+    fn element_of(&self, ty: Ty) -> Option<Ty>
         requires { HasTy self.now.cx ty }
         ensures { IfSome result (HasTy self.now.cx) }
     {
-        match self.cx.as_pointer(ty) {
-            Some((_, pointee)) => Some(pointee),
-            None => self.cx.only_argument(LangItem::NonNull, ty),
+        match self.cx.as_array(ty) {
+            Some((element, _)) => Some(element),
+            None => Some(self.cx.as_slice(ty)?.1),
         }
     }
-}
 
-fn is_among(parameters: &[u32], head: Head) -> bool {
-    matches!(head, Head::Parameter(index) if parameters.contains(&index))
-}
-
-/// What a library function tells of its type argument. A pointer to a stand-in is one word, where one to
-/// what has no size would be two, so a size tells at any depth.
-#[derive(Clone, Copy)]
-enum Measure {
-    Nothing,
-    /// What differs only for the parameter itself.
-    Itself,
-    Type,
-    /// The size of a type, which has to have one.
-    Size,
-    /// The size of a value, which has to exist.
-    Value,
-}
-
-fn measure_of(items: &Items, function: &Item) -> Measure {
-    match function.name() {
-        "align_of_val" | "from_mut" | "from_ref" => Measure::Itself,
-        "needs_drop" | "type_name" | "type_name_of_val" => Measure::Type,
-        "size_of" | "transmute_copy" => Measure::Size,
-        "array" | "new" if is_of_layout(items, function) => Measure::Size,
-        "for_value" | "size_of_val" => Measure::Value,
-        _ => Measure::Nothing,
-    }
-}
-
-fn formats_a_pointer(items: &Items, id: ItemId) -> bool {
-    if let Some(trait_id) = items.implemented_by(id)
-        && let (Some(own), Some(implemented)) = (items.find(id), items.find(trait_id))
+    fn overloaded_index(&mut self, span: Span, trait_id: ItemId, base: Expr, written: Expr) -> Expr
+        requires {
+            HasTrait self.old.cx trait_id × HasExpr self.old.cx base × HasExpr self.old.cx written
+        }
+        ensures { Builds self.old.cx self.new.cx result }
     {
-        return own.is_in_library() && implemented.name() == "Pointer";
+        let ty = self.cx.ty(base);
+        let wanted = self.deduced_operand(trait_id, ty);
+        if self.cx.unknown_kind(wanted).is_some() && self.is_library_type(ty) {
+            return self.index_by_query(span, trait_id, base, written, wanted);
+        }
+        let index = self.coerce(written, wanted);
+        let output = self.require_output(span, trait_id, &[ty, self.cx.ty(index)]);
+        self.cx
+            .add(ExprKind::OverloadedIndex(base, index), output, span)
     }
-    false
-}
 
-fn is_of_layout(items: &Items, function: &Item) -> bool {
-    if let Owner::Impl(owner) = owner_of(function)
-        && let Some(item) = items.find(owner)
-        && let ItemKind::Impl(it) = item.kind()
-        && let Head::Named(id) = item.own_table().head_at(it.self_ty())
-        && let Some(subject) = items.find(id)
+    /// A map's impl is known before its index, which that impl may coerce.
+    fn index_by_query(
+        &mut self,
+        span: Span,
+        trait_id: ItemId,
+        base: Expr,
+        written: Expr,
+        wanted: Ty,
+    ) -> Expr
+        requires {
+            HasTrait self.old.cx trait_id
+            × HasExpr self.old.cx base
+            × HasExpr self.old.cx written
+            × HasTy self.old.cx wanted
+        }
+        ensures { Builds self.old.cx self.new.cx result }
     {
-        return subject.name() == "Layout";
+        let witness = self.require_trait(span, trait_id, &[self.cx.ty(base), wanted]);
+        self.solve();
+        let query = self.index_as_query(witness, written, wanted);
+        let index = self.coerce(query, wanted);
+        let output = self.output_of(span, trait_id, witness);
+        self.solve();
+        self.cx
+            .add(ExprKind::OverloadedIndex(base, index), output, span)
     }
-    false
-}
 
-fn owner_of(item: &Item) -> Owner {
-    match (item.kind(), item.constant()) {
-        (ItemKind::Function(signature), _) => signature.owner(),
-        (_, Some((owner, _))) => owner,
-        _ => Owner::Module,
+    /// The range has to cut each kind of slice that `whole` can lend.
+    fn subslice(&mut self, span: Span, whole: Expr, range: Expr) -> Option<Expr>
+        requires { HasExpr self.old.cx whole × HasExpr self.old.cx range }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        let (ty, trait_id) = (self.cx.ty(whole), self.cx.lang(LangItem::Subslice)?);
+        self.require_cut(span, trait_id, range, ty);
+        if let Some((Access::Unique, element)) = self.cx.as_slice(ty)
+            && !self.cx.has_reported()
+        {
+            let shared = self.wide_type(LangItem::RefSlice, element)?;
+            self.require_cut(span, trait_id, range, shared);
+        }
+        Some(self.cx.add(ExprKind::Subslice(whole, range), ty, span))
+    }
+
+    fn require_cut(&mut self, span: Span, trait_id: ItemId, range: Expr, slice: Ty)
+        requires {
+            HasTrait self.old.cx trait_id × HasExpr self.old.cx range × HasTy self.old.cx slice
+        }
+        ensures { Grows self.old.cx self.new.cx }
+    {
+        let output = self.require_output(span, trait_id, &[self.cx.ty(range), slice]);
+        self.expect(span, output, slice);
+    }
+
+    /// Requires a trait, and gives its associated type.
+    pub(super) fn require_output(&mut self, span: Span, trait_id: ItemId, arguments: &[Ty]) -> Ty
+        requires { HasTrait self.old.cx trait_id × HasTys self.old.cx arguments.now }
+        ensures { Makes self.old.cx self.new.cx result }
+    {
+        let witness = self.require_trait(span, trait_id, arguments);
+        let output = self.output_of(span, trait_id, witness);
+        self.solve();
+        output
     }
 }

@@ -1,542 +1,704 @@
--- Copyright (c) 2024 Jz Pan. All rights reserved.
+-- Copyright (c) 2021 Kevin Buzzard. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kevin Buzzard, David Kurniadi Angdinata, Jz Pan
+-- Authors: Kevin Buzzard, David Kurniadi Angdinata
 -- Modified by Anthropic, 2026-12-13
 --
--- # Change of variables of Weierstrass curves
+-- # Weierstrass equations of elliptic curves
 --
--- This file defines admissible linear change of variables of Weierstrass curves.
+-- This file defines the structure of an elliptic curve as a nonsingular Weierstrass curve given by
+-- a Weierstrass equation, which is mathematically accurate in many cases but also good for
+-- computation.
+--
+-- ## Mathematical background
+--
+-- Let `S` be a scheme. The actual category of elliptic curves over `S` is a large category, whose
+-- objects are schemes `E` equipped with a map `E → S`, a section `S → E`, and some axioms (the map
+-- is smooth and proper and the fibers are geometrically-connected one-dimensional group varieties).
+-- In the special case where `S` is the spectrum of some commutative ring `R` whose Picard group is
+-- zero (this includes all fields, all PIDs, and many other commutative rings) it can be shown
+-- (using a lot of algebro-geometric machinery) that every elliptic curve `E` is a projective plane
+-- cubic isomorphic to a Weierstrass curve given by the equation Y² + a₁XY + a₃Y = X³ + a₂X² + a₄X +
+-- a₆ for some `aᵢ` in `R`, and such that a certain quantity called the discriminant of `E` is a
+-- unit in `R`. If `R` is a field, this quantity divides the discriminant of a cubic polynomial
+-- whose roots over a splitting field of `R` are precisely the `X`-coordinates of the non-zero
+-- 2-torsion points of `E`.
 --
 -- ## Main definitions
 --
--- * `WeierstrassCurve.VariableChange`: a change of variables of Weierstrass curves.
--- * An instance which states that change of variables forms a group.
--- * An instance which states that change of variables acts on Weierstrass curves.
+-- * `WeierstrassCurve`: a Weierstrass curve over a commutative ring.
+-- * `WeierstrassCurve.Δ`: the discriminant of a Weierstrass curve.
+-- * `WeierstrassCurve.map`: the Weierstrass curve mapped over a ring homomorphism.
+-- * `WeierstrassCurve.two_torsion_polynomial`: the 2-torsion polynomial of a Weierstrass curve.
+-- * `WeierstrassCurve.IsElliptic`: class asserting that a Weierstrass curve is an elliptic curve.
+-- * `WeierstrassCurve.j`: the j-invariant of an elliptic curve.
 --
 -- ## Main statements
 --
--- * An instance which states that change of variables preserves elliptic curves.
--- * `WeierstrassCurve.VariableChange.j`: the j-invariant of an elliptic curve is invariant under an
---   admissible linear change of variables.
+-- * `WeierstrassCurve.two_torsion_polynomial-discr`: the discriminant of a Weierstrass curve is a
+--   constant factor of the cubic discriminant of its 2-torsion polynomial.
+--
+-- ## Implementation notes
+--
+-- The definition of elliptic curves in this file makes sense for all commutative rings `R`, but it
+-- only gives a type which can be beefed up to a category which is equivalent to the category of
+-- elliptic curves over the spectrum Spec(R) of `R` in the case that `R` has trivial Picard group
+-- Pic(R) or, slightly more generally, when its 12-torsion is trivial. The issue is that for a
+-- general ring `R`, there might be elliptic curves over Spec(R) in the sense of algebraic geometry
+-- which are not globally defined by a cubic equation valid over the entire base.
 --
 -- ## References
 --
+-- * [N Katz and B Mazur, *Arithmetic Moduli of Elliptic Curves*][katz_mazur]
+-- * [P Deligne, *Courbes Elliptiques: Formulaire (d'après J. Tate)*][deligne_formulaire]
 -- * [J Silverman, *The Arithmetic of Elliptic Curves*][silverman2009]
 --
 -- ## Tags
 --
--- elliptic curve, weierstrass equation, change of variables
+-- elliptic curve, weierstrass equation, j invariant
 
 use mathlib.Algebra.Algebra.Tower.AlgHom
-use mathlib.Algebra.Group.Defs.Group
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.CharP.Defs use CharP
+use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.CubicDiscriminant use Cubic
+use mathlib.Algebra.CubicDiscriminant.Cubic
 use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Units.Defs use Units-computes
-use mathlib.Algebra.Group.Units.Defs.IsUnit
+use mathlib.Algebra.Polynomial.Eval.Defs.Polynomial
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass use WeierstrassCurve
+use mathlib.AlgebraicGeometry.EllipticCurve as Up
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Data use encodings, fields, monoid_homs, naturals, ring_homs, units
+from mathlib.Instances.Parts.Data use basics, fields, monoid_homs, naturals, ring_homs, units
 from mathlib.Prelude.Algebra use
     AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AlgHom-fun_like, AlgHom-ring_hom_class, Algebra,
-    Algebra-to_smul, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    DivInvMonoid-to_monoid, Group, Int-has_nat_cast, IsScalarTower, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MulAction, MulOne-to_mul, MulOne-to_one,
-    NegZeroClass-to_neg, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring-to_add_comm_group, Semigroup-to_mul,
-    SubNegMonoid-to_sub, Units-monoid, add-zero, algebra_map, map-add, map-mul, map-of_nat, map-one,
-    map-pow, map-sub, map-zero, mul-inv, mul-one, mul-pow, mul-zero, mul_assoc, mul_right_comm,
-    one-mul, one-pow, pow-mul, pow-mul-pow-eq-one, zero-add, zero-mul, #◌, ◌ˣ, ◌→*◌, ◌→+*◌, ◌→ₐ⟨◌⟩◌
+    AddMonoidWithOne-to_add_monoid, AddRightCancelSemigroup-to_is_right_cancel_add, AlgHom-fun_like,
+    AlgHom-ring_hom_class, Algebra, Algebra-to_smul, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, Field, Field-to_comm_ring, InvOneClass-to_inv,
+    IsReduced, IsScalarTower, IsUnit, Monoid-to_mul_one_class, NegZeroClass-to_neg,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    Polynomial-semiring, Ring-to_add_comm_group, Semifield-to_comm_semiring,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_sub, Units-group, algebra_map,
+    is_dedekind_finite_monoid, map-add, map-inv, map-mul, map-neg, map-of_nat, map-pow, map-sub,
+    pow-eq-zero_iff, pow-mul, three-ne-zero, zero-pow, #◌, #⟨◌⟩, ◌ˣ, ◌→+*◌, ◌→ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, Inv, Mul, One, SMul, U-coded, ap, ap₂, by_fields, in_eq, law, refl, sym, Σ_coded, ℕ, 𝟘,
-    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injective
+    Coded, Enc, ap, ap₂, by_fields, by_prf, dec, refl, Ω, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌,
+    ◌∙◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Inhabited, Injective, Nontrivial, and_iff_right, default
 from mathlib.SolverAdapter.Equations use in_ring, ring_using
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use mul_iff, pow
+  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use ne-zero
+  unfoldable pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
 mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use
-      ext, ext_iff, inv-mul, is_unit, mul-inv, val-mul, val-pow-eq-pow-val
-  pub from mathlib.Algebra.Group.Units.Hom.Units use coe-map
+  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, val-inv-eq-inv-val
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mul_right_eq-zero
   unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use copy
   unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
+
+-- ## Weierstrass curves
+
+-- A Weierstrass curve Y² + a₁XY + a₃Y = X³ + a₂X² + a₄X + a₆ with parameters `aᵢ`.
+pub record WeierstrassCurve {ℓ} (R : Type ℓ) : Type ℓ where
+  -- The `a₁` coefficient of a Weierstrass curve.
+  pub a₁ : R
+  -- The `a₂` coefficient of a Weierstrass curve.
+  pub a₂ : R
+  -- The `a₃` coefficient of a Weierstrass curve.
+  pub a₃ : R
+  -- The `a₄` coefficient of a Weierstrass curve.
+  pub a₄ : R
+  -- The `a₆` coefficient of a Weierstrass curve.
+  pub a₆ : R
+
 pub mod WeierstrassCurve where
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      IsElliptic, IsUnit-Δ, ext
-  unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      b₂, b₄, b₆, b₈, c₄, c₆, j, map, Δ, Δ'
+  instance abbrev pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Coded (WeierstrassCurve R)
+  coded =
+      by_fields (_ × (_ × (_ × (_ × _)))) (λ s. (s.a₁, (s.a₂, (s.a₃, (s.a₄, s.a₆)))))
+        (λ t. record { a₁ = t.0; a₂ = t.1.0; a₃ = t.1.1.0; a₄ = t.1.1.1.0; a₆ = t.1.1.1.1 })
+        λ _. Id.refl
 
--- ## Variable changes
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ {x y : WeierstrassCurve R} where
+    pub ext :
+        (a₁ : x.a₁ ≡ y.a₁) (a₂ : x.a₂ ≡ y.a₂) (a₃ : x.a₃ ≡ y.a₃) (a₄ : x.a₄ ≡ y.a₄)
+        (a₆ : x.a₆ ≡ y.a₆)
+        → x ≡ y
+    ext a₁ a₂ a₃ a₄ a₆ i = record { a₁ = a₁ i; a₂ = a₂ i; a₃ = a₃ i; a₄ = a₄ i; a₆ = a₆ i }
 
-pub mod WeierstrassCurve where
-  -- An admissible linear change of variables of Weierstrass curves defined over a ring `R` given by
-  -- a tuple `(u, r, s, t)` for some `u` in `R ˣ` and some `r, s, t` in `R`. As a matrix, it is
-  -- $$\begin{pmatrix} u^2 & 0 & r \cr u^2s & u^3 & t \cr 0 & 0 & 1 \end{pmatrix}.$$
-  -- In other words, this is the change of variables (X, Y) ↦ (u²X + r, u³Y + u²sX + t).
-  -- When `R` is a field, any two isomorphic Weierstrass equations are related by this.
-  pub record VariableChange {ℓ} (R : Type ℓ) ⦃rR : CommRing R⦄ : Type ℓ where
-    -- The `u` coefficient of an admissible linear change of variables, which must be a unit.
-    pub u : R ˣ
-    -- The `r` coefficient of an admissible linear change of variables.
-    pub r : R
-    -- The `s` coefficient of an admissible linear change of variables.
-    pub s : R
-    -- The `t` coefficient of an admissible linear change of variables.
-    pub t : R
+    pub ext_iff : x ≡ y ↔ x.a₁ ≡ y.a₁ × (x.a₂ ≡ y.a₂ × (x.a₃ ≡ y.a₃ × (x.a₄ ≡ y.a₄ × x.a₆ ≡ y.a₆)))
+    ext_iff =
+        (λ e. (ap (λ w. w.a₁) e, (ap (λ w. w.a₂) e, (ap (λ w. w.a₃) e, (ap (λ w. w.a₄) e,
+            ap (λ w. w.a₆) e)))),
+          λ (a, (b, (c, (d, e)))). ext a b c d e)
 
-  pub mod VariableChange where
-    instance abbrev pub coded {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (VariableChange R)
-    coded =
-        by_fields (_ × (_ × (_ × _))) (λ s. (s.u, (s.r, (s.s, s.t))))
-          (λ t. record { u = t.0; r = t.1.0; s = t.1.1.0; t = t.1.1.1 }) λ _. Id.refl
+  instance abbrev pub inhabited {ℓ} :
+      {R : Type ℓ} ⦃inhR : Inhabited R⦄ → Inhabited (WeierstrassCurve R)
+  inhabited = record {
+    default = record { a₁ = default; a₂ = default; a₃ = default; a₄ = default; a₆ = default };
+  }
 
-    abbrev pub mk {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (u : R ˣ) (r s t : R) → VariableChange R
-    mk u r s t = record { u = u; r = r; s = s; t = t }
+  mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+    -- ### Standard quantities
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub ext :
-          {x y : VariableChange R} (u : x.u ≡ y.u) (r : x.r ≡ y.r) (s : x.s ≡ y.s) (t : x.t ≡ y.t)
-          → x ≡ y
-      ext u r s t i = record { u = u i; r = r i; s = s i; t = t i }
+    -- The `b₂` coefficient of a Weierstrass curve.
+    unfoldable pub b₂ : R
+    b₂ = W.a₁ ^ₙ 2 + # 4 * W.a₂
 
-      pub ext_iff :
-          {x y : VariableChange R} → x ≡ y ↔ x.u ≡ y.u × (x.r ≡ y.r × (x.s ≡ y.s × x.t ≡ y.t))
-      ext_iff = (λ h. rw h (refl, (refl, (refl, refl))), λ (a, (b, (c, d))). ext a b c d)
+    -- The `b₄` coefficient of a Weierstrass curve.
+    unfoldable pub b₄ : R
+    b₄ = # 2 * W.a₄ + W.a₁ * W.a₃
 
-      instance abbrev pub has_one : One (VariableChange R)
-      has_one = record { one = record { u = 𝟙; r = 𝟘; s = 𝟘; t = 𝟘 } }
+    -- The `b₆` coefficient of a Weierstrass curve.
+    unfoldable pub b₆ : R
+    b₆ = W.a₃ ^ₙ 2 + # 4 * W.a₆
 
-      -- The identity linear change of variables given by the identity matrix.
-      pub one_def : 𝟙 {α = VariableChange R} ≡ record { u = 𝟙; r = 𝟘; s = 𝟘; t = 𝟘 }
-      one_def = refl
+    -- The `b₈` coefficient of a Weierstrass curve.
+    unfoldable pub b₈ : R
+    b₈ = W.a₁ ^ₙ 2 * W.a₆ + # 4 * W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 - W.a₄ ^ₙ 2
 
-      instance abbrev pub has_mul : Mul (VariableChange R)
-      has_mul = record {
-        mul = λ C C'. record {
-          u = C.u * C'.u;
-          r = C.r * C'.u.val ^ₙ 2 + C'.r;
-          s = C'.u.val * C.s + C'.s;
-          t = C.t * C'.u.val ^ₙ 3 + C.r * C'.s * C'.u.val ^ₙ 2 + C'.t;
-        };
-      }
+    -- The `c₄` coefficient of a Weierstrass curve.
+    unfoldable pub c₄ : R
+    c₄ = b₂ ^ₙ 2 - # 24 * b₄
 
-      -- The composition of two linear changes of variables given by matrix multiplication.
-      pub mul_def : (C C' : VariableChange R)
-          → C * C' ≡ record {
-            u = C.u * C'.u;
-            r = C.r * C'.u.val ^ₙ 2 + C'.r;
-            s = C'.u.val * C.s + C'.s;
-            t = C.t * C'.u.val ^ₙ 3 + C.r * C'.s * C'.u.val ^ₙ 2 + C'.t;
-          }
-      mul_def C C' = refl
+    -- The `c₆` coefficient of a Weierstrass curve.
+    unfoldable pub c₆ : R
+    c₆ = - b₂ ^ₙ 3 + # 36 * b₂ * b₄ - # 216 * b₆
 
-    instance abbrev pub has_inv {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ → Inv (VariableChange R)
-    has_inv = record {
-      inv = λ C. record {
-        u = C.u ⁻¹;
-        r = - C.r * (C.u ⁻¹).val ^ₙ 2;
-        s = - C.s * (C.u ⁻¹).val;
-        t = (C.r * C.s - C.t) * (C.u ⁻¹).val ^ₙ 3;
-      };
-    }
+    -- The discriminant `Δ` of a Weierstrass curve. If `R` is a field, then this polynomial vanishes
+    -- if and only if the cubic curve cut out by this equation is singular. Sometimes only defined
+    -- up to sign in the literature; we choose the sign used by the LMFDB. For more discussion, see
+    -- [the LMFDB page on discriminants](https://www.lmfdb.org/knowledge/show/ec.discriminant).
+    unfoldable pub Δ : R
+    Δ = - b₂ ^ₙ 2 * b₈ - # 8 * b₄ ^ₙ 3 - # 27 * b₆ ^ₙ 2 + # 9 * b₂ * b₄ * b₆
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      -- The inverse of a linear change of variables given by matrix inversion.
-      pub inv_def : (C : VariableChange R)
-          → C ⁻¹ ≡ record {
-            u = C.u ⁻¹;
-            r = - C.r * (C.u ⁻¹).val ^ₙ 2;
-            s = - C.s * (C.u ⁻¹).val;
-            t = (C.r * C.s - C.t) * (C.u ⁻¹).val ^ₙ 3;
-          }
-      inv_def C = refl
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+    pub b_relation : # 4 * b₈ W ≡ b₂ W * b₆ W - b₄ W ^ₙ 2
+    unfolding b₂ b₄ b₆ b₈
+    b_relation = by_ring (reify terms) tt
 
-      pub group-mul_assoc : (x y z : VariableChange R) → x * y * z ≐ x * (y * z)
-      unfolding Units-computes
-      group-mul_assoc x y z = in_eq (
-          ext (mul_assoc _ _ _) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+    pub c_relation : # 1728 * Δ W ≡ c₄ W ^ₙ 3 - c₆ W ^ₙ 2
+    unfolding b₂ b₄ b₆ b₈ c₄ c₆ Δ
+    c_relation = by_ring (reify terms) tt
+
+    pub b₂-eq_1 : b₂ W ≡ W.a₁ ^ₙ 2 + # 4 * W.a₂
+    unfolding b₂
+    b₂-eq_1 = refl
+
+    pub b₂_of_char-two : ⦃chR : CharP R 2⦄ → b₂ W ≡ W.a₁ ^ₙ 2
+    unfolding b₂
+    b₂_of_char-two =
+        LinearCombination.eq_of_eq
+          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₂))
+          (by_ring (reify terms) tt)
+
+    pub b₄-eq_1 : b₄ W ≡ # 2 * W.a₄ + W.a₁ * W.a₃
+    unfolding b₄
+    b₄-eq_1 = refl
+
+    pub b₄_of_char-two : ⦃chR : CharP R 2⦄ → b₄ W ≡ W.a₁ * W.a₃
+    unfolding b₄
+    b₄_of_char-two =
+        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) W.a₄)
+          (by_ring (reify terms) tt)
+
+    pub b₆-eq_1 : b₆ W ≡ W.a₃ ^ₙ 2 + # 4 * W.a₆
+    unfolding b₆
+    b₆-eq_1 = refl
+
+    pub b₆_of_char-two : ⦃chR : CharP R 2⦄ → b₆ W ≡ W.a₃ ^ₙ 2
+    unfolding b₆
+    b₆_of_char-two =
+        LinearCombination.eq_of_eq
+          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2 * W.a₆))
+          (by_ring (reify terms) tt)
+
+    pub b₈-eq_1 :
+        b₈ W
+        ≡ W.a₁ ^ₙ 2 * W.a₆ + # 4 * W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 - W.a₄ ^ₙ 2
+    unfolding b₈
+    b₈-eq_1 = refl
+
+    pub b₈_of_char-two : ⦃chR : CharP R 2⦄
+        → b₈ W ≡ W.a₁ ^ₙ 2 * W.a₆ + W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 + W.a₄ ^ₙ 2
+    unfolding b₈
+    b₈_of_char-two =
+        LinearCombination.eq_of_eq
+          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2)
+            (# 2 * W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ - W.a₄ ^ₙ 2))
+          (by_ring (reify terms) tt)
+
+    pub c₄-eq_1 : c₄ W ≡ b₂ W ^ₙ 2 - # 24 * b₄ W
+    unfolding c₄
+    c₄-eq_1 = refl
+
+    pub c₄_of_char-two : ⦃chR : CharP R 2⦄ → c₄ W ≡ W.a₁ ^ₙ 4
+    unfolding c₄
+    c₄_of_char-two =
+        ap (λ x. x ^ₙ 2 - # 24 * b₄ W) b₂_of_char-two
+        ∙ LinearCombination.eq_of_eq
+            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (- # 12 * b₄ W))
+            (by_ring (reify terms) tt)
+
+    pub c₆-eq_1 : c₆ W ≡ - b₂ W ^ₙ 3 + # 36 * b₂ W * b₄ W - # 216 * b₆ W
+    unfolding c₆
+    c₆-eq_1 = refl
+
+    pub c₆_of_char-two : ⦃chR : CharP R 2⦄ → c₆ W ≡ W.a₁ ^ₙ 6
+    unfolding c₆
+    c₆_of_char-two =
+        ap (λ t. - t ^ₙ 3 + # 36 * t * b₄ W - # 216 * b₆ W) b₂_of_char-two
+        ∙ LinearCombination.eq_of_eq
+            (ap ((# 18 * W.a₁ ^ₙ 2 * b₄ W - # 108 * b₆ W - W.a₁ ^ₙ 6) *◌) (CharP.cast-eq-zero R 2))
+            (by_ring (reify terms) tt)
+
+    pub Δ-eq_1 :
+        Δ W ≡ - b₂ W ^ₙ 2 * b₈ W - # 8 * b₄ W ^ₙ 3 - # 27 * b₆ W ^ₙ 2 + # 9 * b₂ W * b₄ W * b₆ W
+    unfolding Δ
+    Δ-eq_1 = refl
+
+    pub Δ_of_char-two :
+        ⦃chR : CharP R 2⦄ → Δ W ≡ W.a₁ ^ₙ 4 * b₈ W + W.a₃ ^ₙ 4 + W.a₁ ^ₙ 3 * W.a₃ ^ₙ 3
+    unfolding Δ
+    Δ_of_char-two =
+        rw (b₂_of_char-two, b₄_of_char-two, b₆_of_char-two)
+          (LinearCombination.eq_of_eq
+            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2)
+              (- W.a₁ ^ₙ 4 * b₈ W - # 14 * W.a₃ ^ₙ 4))
             (by_ring (reify terms) tt))
 
-      pub group-inv-mul_cancel : (C : VariableChange R) → C ⁻¹ * C ≐ 𝟙
-      unfolding Units-computes
-      group-inv-mul_cancel C = in_eq (
-          ext (Units.ext (Units.inv-mul C.u))
-            (ring_using (in_ring R ⨾ (e 2)) (reify terms) found tt)
-            (ring_using (in_ring R ⨾ (e 1)) (reify terms) found tt)
-            (ring_using (in_ring R ⨾ (e 3) ⨾ (e 2)) (reify terms) found tt))
-        where
-          e : (n : ℕ) → (C.u ⁻¹).val ^ₙ n * C.u.val ^ₙ n ≡ 𝟙
-          e n = pow-mul-pow-eq-one n (Units.inv-mul C.u)
+    pub b_relation_of_char-two : ⦃chR : CharP R 2⦄ → b₂ W * b₆ W ≡ b₄ W ^ₙ 2
+    b_relation_of_char-two =
+        ring_using
+          (in_ring R ⨾ (ap₂ (λ x y. - x + # 2 * b₈ W * y) b_relation (CharP.cast-eq-zero R 2)))
+          (reify terms) found tt
 
-      instance abbrev pub group : Group (VariableChange R)
-      group = Group.of_defaults group-mul_assoc o m group-inv-mul_cancel
-        where
-          o : (C : VariableChange R) → 𝟙 * C ≐ C
-          o _ = in_eq (
-              simp
-                (one-mul {M = R ˣ} _, zero-mul {M₀ = R} _, zero-add {M = R} _, mul-zero {M₀ = R} _))
-
-          m : (C : VariableChange R) → C * 𝟙 ≐ C
-          m _ = in_eq (
-              simp (mul-one {M = R ˣ} _, one-pow {M = R}, mul-one {M = R} _, add-zero {M = R} _,
-                one-mul {M = R} _, mul-zero {M₀ = R} _))
-
-  from VariableChange use
-      coded as VariableChange-coded, has_one as VariableChange-has_one,
-      has_mul as VariableChange-has_mul, has_inv as VariableChange-has_inv,
-      group as VariableChange-group
-
-  instance abbrev pub has_smul {ℓ} :
-      {R : Type ℓ} ⦃rR : CommRing R⦄ → SMul (VariableChange R) (WeierstrassCurve R)
-  has_smul = record {
-    smul = λ C W. record {
-      a₁ = (C.u ⁻¹).val * (W.a₁ + # 2 * C.s);
-      a₂ = (C.u ⁻¹).val ^ₙ 2 * (W.a₂ - C.s * W.a₁ + # 3 * C.r - C.s ^ₙ 2);
-      a₃ = (C.u ⁻¹).val ^ₙ 3 * (W.a₃ + C.r * W.a₁ + # 2 * C.t);
-      a₄ =
-          (C.u ⁻¹).val ^ₙ 4
-          * (W.a₄
-              - C.s * W.a₃
-              + # 2 * C.r * W.a₂
-              - (C.t + C.r * C.s) * W.a₁
-              + # 3 * C.r ^ₙ 2
-              - # 2 * C.s * C.t);
-      a₆ =
-          (C.u ⁻¹).val ^ₙ 6
-          * (W.a₆
-              + C.r * W.a₄
-              + C.r ^ₙ 2 * W.a₂
-              + C.r ^ₙ 3
-              - C.t * W.a₃
-              - C.t ^ₙ 2
-              - C.r * C.t * W.a₁);
-    };
-  }
-
-  pub mod VariableChange where
-    -- The Weierstrass curve over `R` induced by an admissible linear change of variables
-    -- (X, Y) ↦ (u²X + r, u³Y + u²sX + t) for some `u` in `R ˣ` and some `r, s, t` in `R`.
-    pub def {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-        (C : VariableChange R)
-        → C • W ≡ record {
-          a₁ = (C.u ⁻¹).val * (W.a₁ + # 2 * C.s);
-          a₂ = (C.u ⁻¹).val ^ₙ 2 * (W.a₂ - C.s * W.a₁ + # 3 * C.r - C.s ^ₙ 2);
-          a₃ = (C.u ⁻¹).val ^ₙ 3 * (W.a₃ + C.r * W.a₁ + # 2 * C.t);
-          a₄ =
-              (C.u ⁻¹).val ^ₙ 4
-              * (W.a₄
-                  - C.s * W.a₃
-                  + # 2 * C.r * W.a₂
-                  - (C.t + C.r * C.s) * W.a₁
-                  + # 3 * C.r ^ₙ 2
-                  - # 2 * C.s * C.t);
-          a₆ =
-              (C.u ⁻¹).val ^ₙ 6
-              * (W.a₆
-                  + C.r * W.a₄
-                  + C.r ^ₙ 2 * W.a₂
-                  + C.r ^ₙ 3
-                  - C.t * W.a₃
-                  - C.t ^ₙ 2
-                  - C.r * C.t * W.a₁);
-        }
-    def W C = refl
-
-  instance abbrev pub mul_action {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-      → MulAction (VariableChange R) (WeierstrassCurve R)
-  mul_action {R} = record {
-    to_semigroup_action = record {
-      to_smul = has_smul;
-      mul_smul' =
-          unfold Units-computes in
-          λ C C' W.
-            let e : (n : ℕ) → (C'.u ⁻¹).val ^ₙ n * C'.u.val ^ₙ n ≡ 𝟙 =
-              λ n. pow-mul-pow-eq-one n (Units.inv-mul C'.u) in
-            in_eq (
-              ext (ring_using (in_ring R ⨾ (e 1)) (reify terms) found tt)
-                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2)) (reify terms) found tt)
-                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2) ⨾ (e 3)) (reify terms) found tt)
-                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2) ⨾ (e 3) ⨾ (e 4)) (reify terms) found tt)
-                (ring_using (in_ring R ⨾ (e 1) ⨾ (e 2) ⨾ (e 3) ⨾ (e 4) ⨾ (e 5) ⨾ (e 6))
-                  (reify terms) found tt));
-    };
-    one_smul' =
-        unfold law in
-        λ W. in_eq (
-          ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
-            (by_ring (reify terms) tt) (by_ring (reify terms) tt));
-  }
-
-  pub mod VariableChange where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-        (C : VariableChange R) where
-      pub a₁ : (C • W).a₁ ≡ (C.u ⁻¹).val * (W.a₁ + # 2 * C.s)
-      a₁ = refl
-
-      pub a₂ : (C • W).a₂ ≡ (C.u ⁻¹).val ^ₙ 2 * (W.a₂ - C.s * W.a₁ + # 3 * C.r - C.s ^ₙ 2)
-      a₂ = refl
-
-      pub a₃ : (C • W).a₃ ≡ (C.u ⁻¹).val ^ₙ 3 * (W.a₃ + C.r * W.a₁ + # 2 * C.t)
-      a₃ = refl
-
-      pub a₄ :
-          (C • W).a₄
-          ≡ (C.u ⁻¹).val ^ₙ 4
-            * (W.a₄
-                - C.s * W.a₃
-                + # 2 * C.r * W.a₂
-                - (C.t + C.r * C.s) * W.a₁
-                + # 3 * C.r ^ₙ 2
-                - # 2 * C.s * C.t)
-      a₄ = refl
-
-      pub a₆ :
-          (C • W).a₆
-          ≡ (C.u ⁻¹).val ^ₙ 6
-            * (W.a₆
-                + C.r * W.a₄
-                + C.r ^ₙ 2 * W.a₂
-                + C.r ^ₙ 3
-                - C.t * W.a₃
-                - C.t ^ₙ 2
-                - C.r * C.t * W.a₁)
-      a₆ = refl
-
-      pub b₂ :
-          WeierstrassCurve.b₂ (C • W) ≡ (C.u ⁻¹).val ^ₙ 2 * (WeierstrassCurve.b₂ W + # 12 * C.r)
-      unfolding WeierstrassCurve.b₂
-      b₂ = by_ring (reify terms) tt
-
-      pub b₄ :
-          WeierstrassCurve.b₄ (C • W)
-          ≡ (C.u ⁻¹).val ^ₙ 4
-            * (WeierstrassCurve.b₄ W + C.r * WeierstrassCurve.b₂ W + # 6 * C.r ^ₙ 2)
-      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄
-      b₄ = by_ring (reify terms) tt
-
-      pub b₆ :
-          WeierstrassCurve.b₆ (C • W)
-          ≡ (C.u ⁻¹).val ^ₙ 6
-            * (WeierstrassCurve.b₆ W
-                + # 2 * C.r * WeierstrassCurve.b₄ W
-                + C.r ^ₙ 2 * WeierstrassCurve.b₂ W
-                + # 4 * C.r ^ₙ 3)
-      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆
-      b₆ = by_ring (reify terms) tt
-
-      pub b₈ :
-          WeierstrassCurve.b₈ (C • W)
-          ≡ (C.u ⁻¹).val ^ₙ 8
-            * (WeierstrassCurve.b₈ W
-                + # 3 * C.r * WeierstrassCurve.b₆ W
-                + # 3 * C.r ^ₙ 2 * WeierstrassCurve.b₄ W
-                + C.r ^ₙ 3 * WeierstrassCurve.b₂ W
-                + # 3 * C.r ^ₙ 4)
-      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆ WeierstrassCurve.b₈
-      b₈ = by_ring (reify terms) tt
-
-      pub c₄ : WeierstrassCurve.c₄ (C • W) ≡ (C.u ⁻¹).val ^ₙ 4 * WeierstrassCurve.c₄ W
-      unfolding WeierstrassCurve.c₄
-      c₄ = rw (b₂, b₄) (by_ring (reify terms) tt)
-
-      pub c₆ : WeierstrassCurve.c₆ (C • W) ≡ (C.u ⁻¹).val ^ₙ 6 * WeierstrassCurve.c₆ W
-      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆ WeierstrassCurve.c₆
-      c₆ = by_ring (reify terms) tt
-
-      pub Δ : WeierstrassCurve.Δ (C • W) ≡ (C.u ⁻¹).val ^ₙ 12 * WeierstrassCurve.Δ W
-      unfolding WeierstrassCurve.b₂ WeierstrassCurve.b₄ WeierstrassCurve.b₆ WeierstrassCurve.b₈
-          WeierstrassCurve.Δ
-      Δ = by_ring (reify terms) tt
-
-  pub is_elliptic_hsmul_variable_change {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) (C : VariableChange R)
-      ⦃ellW : IsElliptic W⦄
-      → IsElliptic (C • W)
-  is_elliptic_hsmul_variable_change W C = record {
-    is_unit' =
-        rw VariableChange.Δ (IsUnit.mul (IsUnit.pow 12 (Units.is_unit (C.u ⁻¹))) (IsUnit-Δ W));
-  }
-
-  pub mod VariableChange where
-    pub Δ' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-        (C : VariableChange R) ⦃ellW : IsElliptic W⦄
-        → WeierstrassCurve.Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄
-          ≡ C.u ⁻¹ ^ₙ 12 * WeierstrassCurve.Δ' W
-    unfolding IsUnit.unit Units.copy WeierstrassCurve.Δ'
-    Δ' W C = Units.ext_iff.1 (Δ W C)
+    pub c_relation_of_char-two : ⦃chR : CharP R 2⦄ → c₄ W ^ₙ 3 ≡ c₆ W ^ₙ 2
+    c_relation_of_char-two =
+        ring_using
+          (in_ring R ⨾ (ap₂ (λ x y. - x + # 864 * Δ W * y) c_relation (CharP.cast-eq-zero R 2)))
+          (reify terms) found tt
 
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R)
-      (C : VariableChange R) ⦃ellW : IsElliptic W⦄ where
-    pub coe-VariableChange-Δ' :
-        (Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄).val
-        ≡ (C.u ⁻¹).val ^ₙ 12 * (Δ' W).val
-    unfolding IsUnit.unit Units.copy Δ'
-    coe-VariableChange-Δ' = rw VariableChange.Δ
+      ⦃chR : CharP R 3⦄ where
+    pub b₂_of_char-three : b₂ W ≡ W.a₁ ^ₙ 2 + W.a₂
+    unfolding b₂
+    b₂_of_char-three =
+        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₂)
+          (by_ring (reify terms) tt)
 
-    pub inv-VariableChange-Δ' :
-        (Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄) ⁻¹ ≡ C.u ^ₙ 12 * (Δ' W) ⁻¹
-    unfolding Units-computes
-    inv-VariableChange-Δ' = rw (VariableChange.Δ', mul-inv {α = R ˣ} _) refl
+    pub b₄_of_char-three : b₄ W ≡ - W.a₄ + W.a₁ * W.a₃
+    unfolding b₄
+    b₄_of_char-three =
+        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₄)
+          (by_ring (reify terms) tt)
 
-    pub coe-inv-VariableChange-Δ' :
-        ((Δ' (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄) ⁻¹).val
-        ≡ C.u.val ^ₙ 12 * ((Δ' W) ⁻¹).val
-    coe-inv-VariableChange-Δ' =
-        ap (λ u'. u'.val) inv-VariableChange-Δ' ∙ rw (Units.val-mul, Units.val-pow-eq-pow-val)
+    pub b₆_of_char-three : b₆ W ≡ W.a₃ ^ₙ 2 + W.a₆
+    unfolding b₆
+    b₆_of_char-three =
+        LinearCombination.eq_of_eq (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) W.a₆)
+          (by_ring (reify terms) tt)
 
-  pub mod VariableChange where
+    pub b₈_of_char-three :
+        b₈ W ≡ W.a₁ ^ₙ 2 * W.a₆ + W.a₂ * W.a₆ - W.a₁ * W.a₃ * W.a₄ + W.a₂ * W.a₃ ^ₙ 2 - W.a₄ ^ₙ 2
+    unfolding b₈
+    b₈_of_char-three =
+        LinearCombination.eq_of_eq
+          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (W.a₂ * W.a₆))
+          (by_ring (reify terms) tt)
+
+    pub c₄_of_char-three : c₄ W ≡ b₂ W ^ₙ 2
+    unfolding c₄
+    c₄_of_char-three =
+        LinearCombination.eq_of_eq
+          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (- # 8 * b₄ W))
+          (by_ring (reify terms) tt)
+
+    pub c₆_of_char-three : c₆ W ≡ - b₂ W ^ₙ 3
+    unfolding c₆
+    c₆_of_char-three =
+        LinearCombination.eq_of_eq
+          (ap ((# 12 * b₂ W * b₄ W - # 72 * b₆ W) *◌) (CharP.cast-eq-zero R 3))
+          (by_ring (reify terms) tt)
+
+    pub Δ_of_char-three : Δ W ≡ - b₂ W ^ₙ 2 * b₈ W - # 8 * b₄ W ^ₙ 3
+    unfolding Δ
+    Δ_of_char-three =
+        LinearCombination.eq_of_eq
+          (ap ((- # 9 * b₆ W ^ₙ 2 + # 3 * b₂ W * b₄ W * b₆ W) *◌) (CharP.cast-eq-zero R 3))
+          (by_ring (reify terms) tt)
+
+    pub b_relation_of_char-three : b₈ W ≡ b₂ W * b₆ W - b₄ W ^ₙ 2
+    b_relation_of_char-three =
+        ring_using (in_ring R ⨾ (ap₂ (λ x y. x - b₈ W * y) (b_relation W) (CharP.cast-eq-zero R 3)))
+          (reify terms) found tt
+
+    pub c_relation_of_char-three : c₄ W ^ₙ 3 ≡ c₆ W ^ₙ 2
+    c_relation_of_char-three =
+        ring_using
+          (in_ring R ⨾ (ap₂ (λ x y. - x + # 576 * Δ W * y) (c_relation W) (CharP.cast-eq-zero R 3)))
+          (reify terms) found tt
+
+  -- ### Maps and base changes
+
+  -- The Weierstrass curve mapped over a ring homomorphism `f : R →+* A`.
+  unfoldable pub map {ℓ κ} :
+      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) {A : Type κ} ⦃rA : CommRing A⦄
+      (f : R →+* A)
+      → WeierstrassCurve A
+  map W f = record {
+    a₁ = ⟦ f ⟧ W.a₁;
+    a₂ = ⟦ f ⟧ W.a₂;
+    a₃ = ⟦ f ⟧ W.a₃;
+    a₄ = ⟦ f ⟧ W.a₄;
+    a₆ = ⟦ f ⟧ W.a₆;
+  }
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) {A : Type κ}
+      ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (f : R →+* A) where
+    pub map-a₁ : (map W f).a₁ ≡ ⟦ f ⟧ W.a₁
+    unfolding map
+    map-a₁ = refl
+
+    pub map-a₆ : (map W f).a₆ ≡ ⟦ f ⟧ W.a₆
+    unfolding map
+    map-a₆ = refl
+
+    pub map-a₂ : (map W f).a₂ ≡ ⟦ f ⟧ W.a₂
+    unfolding map
+    map-a₂ = refl
+
+    pub map-a₃ : (map W f).a₃ ≡ ⟦ f ⟧ W.a₃
+    unfolding map
+    map-a₃ = refl
+
+    pub map-a₄ : (map W f).a₄ ≡ ⟦ f ⟧ W.a₄
+    unfolding map
+    map-a₄ = refl
+
+  -- The Weierstrass curve base changed to an algebra `A` over `R`.
+  unfoldable pub base_change {ℓ κ} :
+      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) (A : Type κ) ⦃rA : CommRing A⦄
+      ⦃algRA : Algebra R A⦄
+      → WeierstrassCurve A
+  base_change {R} W A = map W (algebra_map R A)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {κ} (W : WeierstrassCurve R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
+        (f : R →+* A) where
+      pub map-b₂ : b₂ (map W f) ≡ ⟦ f ⟧ (b₂ W)
+      unfolding DFunLike.coe b₂ map
+      map-b₂ = rw (map-add {M = R} {N = A} {F = R →+* A} f, map-pow {G = R} {H = A} {F = R →+* A} f,
+          map-mul {M = R} {N = A} {F = R →+* A} f, map-of_nat {R = R} {S = A} {F = R →+* A} f)
+
+      pub map-b₄ : b₄ (map W f) ≡ ⟦ f ⟧ (b₄ W)
+      unfolding DFunLike.coe b₄ map
+      map-b₄ = rw (map-add {M = R} {N = A} {F = R →+* A} f, map-mul {M = R} {N = A} {F = R →+* A} f,
+          map-mul {M = R} {N = A} {F = R →+* A} f, map-of_nat {R = R} {S = A} {F = R →+* A} f)
+
+      pub map-b₆ : b₆ (map W f) ≡ ⟦ f ⟧ (b₆ W)
+      unfolding b₆
+      map-b₆ = rw (map-a₃, map-a₆, map-add f, map-mul f, map-pow f, map-of_nat f 4)
+
+      pub map-b₈ : b₈ (map W f) ≡ ⟦ f ⟧ (b₈ W)
+      unfolding b₈
+      map-b₈ =
+          simp
+            (map-a₁, map-a₂, map-a₃, map-a₄, map-a₆, map-sub, map-add, map-mul, map-pow, map-of_nat)
+            refl
+
+      pub map-c₄ : c₄ (map W f) ≡ ⟦ f ⟧ (c₄ W)
+      unfolding c₄
+      map-c₄ = rw (map-b₂, map-b₄, map-sub f, map-mul f, map-pow f, map-of_nat f)
+
+      pub map-c₆ : c₆ (map W f) ≡ ⟦ f ⟧ (c₆ W)
+      unfolding c₆
+      map-c₆ =
+          rw (Up.Weierstrass.WeierstrassCurve.map-b₂, Up.Weierstrass.WeierstrassCurve.map-b₄,
+              Up.Weierstrass.WeierstrassCurve.map-b₆)
+            (simp (map-sub, map-add, map-mul, map-neg, map-pow, map-of_nat) refl)
+
+      pub map-Δ : Δ (map W f) ≡ ⟦ f ⟧ (Δ W)
+      unfolding Δ
+      map-Δ =
+          simp (map-b₂, map-b₄, map-b₆, map-b₈, map-sub f, map-mul f, map-neg f, map-pow f,
+              map-add f, map-of_nat f)
+            refl
+
+    mod _ (W : WeierstrassCurve R) where
+      pub map-id : map W (RingHom.id R) ≡ W
+      unfolding DFunLike.coe map
+      map-id = refl
+
+      pub map-map {κ μ} :
+          {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (f : R →+* A) {B : Type μ} ⦃cB : Coded B⦄
+          ⦃rB : CommRing B⦄ (g : A →+* B)
+          → map (map W f) g ≡ map W (RingHom.comp g f)
+      unfolding DFunLike.coe map
+      map-map f g = refl
+
+      pub map-base_change {κ μ ν} :
+          {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {A : Type μ}
+          ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ ⦃algSA : Algebra S A⦄
+          ⦃stR : IsScalarTower R S A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄
+          ⦃algRB : Algebra R B⦄ ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄ (g : A →ₐ⟨ S ⟩ B)
+          → map (base_change W A) (RingHomClass.to_ring_hom g) ≡ base_change W B
+      unfolding DFunLike.coe base_change map
+      map-base_change g = ap (map W) (AlgHom.comp-algebra_map_of_tower R g)
+
+    pub map-Injective {κ} :
+        {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ {f : R →+* A} (hf : Injective ⟦ f ⟧)
+        → Injective λ (W : WeierstrassCurve R). map W f
+    unfolding map
+    map-Injective hf = Injective.fold λ V W h.
+        ext (Injective.unfold hf _ _ (ap (λ X. X.a₁) h))
+          (Injective.unfold hf _ _ (ap (λ X. X.a₂) h)) (Injective.unfold hf _ _ (ap (λ X. X.a₃) h))
+          (Injective.unfold hf _ _ (ap (λ X. X.a₄) h)) (Injective.unfold hf _ _ (ap (λ X. X.a₆) h))
+
+  -- ### 2-torsion polynomials
+
+  -- A cubic polynomial whose discriminant is a multiple of the Weierstrass curve discriminant. If
+  -- `W` is an elliptic curve over a field `R` of characteristic different from 2, then its roots
+  -- over a splitting field of `R` are precisely the `X`-coordinates of the non-zero 2-torsion
+  -- points of `W`.
+  unfoldable pub two_torsion_polynomial {ℓ} :
+      {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Cubic R
+  two_torsion_polynomial W = record { a = # 4; b = b₂ W; c = # 2 * b₄ W; d = b₆ W }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+    pub eval-to_poly-two_torsion_polynomial : (x : R)
+        → Polynomial.eval x (Cubic.to_poly (two_torsion_polynomial W))
+          ≡ # 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W
+    unfolding Cubic.to_poly two_torsion_polynomial
+    eval-to_poly-two_torsion_polynomial x = simp (Polynomial.eval-add, Polynomial.eval-mul {p = _},
+        Polynomial.eval-C, Polynomial.eval-pow {R = R} {p = _}, Polynomial.eval-X)
+
+    pub two_torsion_polynomial-discr : Cubic.discr (two_torsion_polynomial W) ≡ # 16 * Δ W
+    unfolding Cubic.discr b₂ b₄ b₆ b₈ two_torsion_polynomial Δ
+    two_torsion_polynomial-discr = by_ring (reify terms) tt
+
+    pub two_torsion_polynomial_of_char-two :
+        ⦃chR : CharP R 2⦄ → two_torsion_polynomial W ≡ record { a = 𝟘; b = b₂ W; c = 𝟘; d = b₆ W }
+    unfolding two_torsion_polynomial
+    two_torsion_polynomial_of_char-two =
+        Cubic.ext
+          (LinearCombination.eq_of_eq
+            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 2))
+            (by_ring (reify terms) tt))
+          refl
+          (LinearCombination.eq_of_eq
+            (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (b₄ W))
+            (by_ring (reify terms) tt))
+          refl
+
+    pub two_torsion_polynomial-discr_of_char-two :
+        ⦃chR : CharP R 2⦄ → Cubic.discr (two_torsion_polynomial W) ≡ 𝟘
+    two_torsion_polynomial-discr_of_char-two = rw two_torsion_polynomial-discr (
+        LinearCombination.eq_of_eq
+          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 2) (# 8 * Δ W))
+          (by_ring (reify terms) tt))
+
+    pub two_torsion_polynomial_of_char-three : ⦃chR : CharP R 3⦄
+        → two_torsion_polynomial W ≡ record { a = 𝟙; b = b₂ W; c = - b₄ W; d = b₆ W }
+    unfolding two_torsion_polynomial
+    two_torsion_polynomial_of_char-three =
+        Cubic.ext (LinearCombination.eq_of_eq (CharP.cast-eq-zero R 3) (by_ring (reify terms) tt))
+          refl
+          (LinearCombination.eq_of_eq (ap (b₄ W *◌) (CharP.cast-eq-zero R 3))
+            (by_ring (reify terms) tt))
+          refl
+
+    pub two_torsion_polynomial-discr_of_char-three :
+        ⦃chR : CharP R 3⦄ → Cubic.discr (two_torsion_polynomial W) ≡ Δ W
+    two_torsion_polynomial-discr_of_char-three = rw two_torsion_polynomial-discr (
+        LinearCombination.eq_of_eq
+          (LinearCombination.mul-const-eq (CharP.cast-eq-zero R 3) (# 5 * Δ W))
+          (by_ring (reify terms) tt))
+
+    pub two_torsion_polynomial-discr-IsUnit :
+        (hu : IsUnit (#⟨ R ⟩ 2)) → IsUnit (Cubic.discr (two_torsion_polynomial W)) ↔ IsUnit (Δ W)
+    two_torsion_polynomial-discr-IsUnit hu =
+        rw Up.Weierstrass.WeierstrassCurve.two_torsion_polynomial-discr (
+          Iff.trans IsUnit.mul_iff (
+            rw (by_ring {R = R} {s = # 16} {t = # 2 ^ₙ 4} (reify terms) tt)
+              (and_iff_right (IsUnit.pow 4 hu))))
+
+    pub two_torsion_polynomial-discr-ne-zero :
+        ⦃ntR : Nontrivial R⦄ (hu : IsUnit (#⟨ R ⟩ 2)) (hΔ : IsUnit (Δ W))
+        → Cubic.discr (two_torsion_polynomial W) ≢ 𝟘
+    two_torsion_polynomial-discr-ne-zero hu hΔ =
+        IsUnit.ne-zero
+          ((Up.Weierstrass.WeierstrassCurve.two_torsion_polynomial-discr-IsUnit _ hu).1 hΔ)
+
+  -- ## Elliptic curves
+
+  -- `IsElliptic` is a class which asserts that a Weierstrass curve is an
+  -- elliptic curve: that its discriminant is a unit. Note that this definition is only
+  -- mathematically accurate for certain rings whose Picard group has trivial 12-torsion, such as a
+  -- field or a PID.
+  pub record IsElliptic {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) : Type 0 where
+    pub is_unit' : IsUnit (Δ W)
+
+  abbrev pub IsEllipticᵖ {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) → Ω
+  IsEllipticᵖ W = ⟪ IsElliptic W ⟫
+
+  pub mod IsElliptic where
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R} where
+      instance abbrev pub encodes : Enc (IsElliptic W)
+      encodes = by_prf λ x _ _. x
+
+      pub mk : (is_unit : IsUnit (Δ W)) → IsElliptic W
+      mk is_unit = record { is_unit' = is_unit }
+
     mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub j : (W : WeierstrassCurve R) (C : VariableChange R) ⦃ellW : IsElliptic W⦄
-          → WeierstrassCurve.j (C • W) ⦃ellW = is_elliptic_hsmul_variable_change W C⦄
-            ≡ WeierstrassCurve.j W
-      unfolding WeierstrassCurve.j
-      j W C = rw (coe-inv-VariableChange-Δ' W C, c₄ W C, mul-pow {M = R}, ← pow-mul {M = R},
-          ← mul_assoc {G = R}, mul_right_comm {G = R} (C.u.val ^ₙ 12), ← mul-pow {M = R},
-          Units.mul-inv {α = R}, one-pow {M = R}, one-mul {M = R})
+      pub iff : (W : WeierstrassCurve R) → IsElliptic W ↔ IsUnit (Δ W)
+      iff W = (λ a. let x = a in x.is_unit', mk)
 
-      mod _ {κ} (C : VariableChange R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-          (φ : R →+* A) where
-        -- ## Maps and base changes
+      pub is_unit : {W : WeierstrassCurve R} ⦃i : IsElliptic W⦄ → IsUnit (Δ W)
+      is_unit ⦃i⦄ = dec i.is_unit'
 
-        -- The change of variables mapped over a ring homomorphism `φ : R →+* A`.
-        unfoldable pub map : VariableChange A
-        map = record {
-          u = ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} φ) ⟧ C.u;
-          r = ⟦ φ ⟧ C.r;
-          s = ⟦ φ ⟧ C.s;
-          t = ⟦ φ ⟧ C.t;
-        }
+  from IsElliptic use encodes as IsElliptic-encodes
 
-        pub map-u : map.u ≡ ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} φ) ⟧ C.u
-        unfolding DFunLike.coe map
-        map-u = refl
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
+    mod _ ⦃ellW : IsElliptic W⦄ where
+      pub IsUnit-Δ : IsUnit (Δ W)
+      IsUnit-Δ = IsElliptic.is_unit
 
-        pub map-s : map.s ≡ ⟦ φ ⟧ C.s
-        unfolding DFunLike.coe map
-        map-s = refl
+      -- The discriminant `Δ'` of an elliptic curve over `R`, which is given as a unit in `R`.
+      unfoldable pub Δ' : R ˣ
+      Δ' = IsUnit.unit IsUnit-Δ
 
-        pub map-t : map.t ≡ ⟦ φ ⟧ C.t
-        unfolding DFunLike.coe map
-        map-t = refl
+      -- The discriminant `Δ'` of an elliptic curve is equal to the
+      -- discriminant `Δ` of it as a Weierstrass curve.
+      pub coe-Δ' : Δ'.val ≡ Δ W
+      unfolding IsUnit.unit Units.copy Δ'
+      coe-Δ' = refl
 
-        pub map-r : map.r ≡ ⟦ φ ⟧ C.r
-        unfolding DFunLike.coe map
-        map-r = refl
+      -- The j-invariant `j` of an elliptic curve, which is invariant under isomorphisms over `R`.
+      unfoldable pub j : R
+      j = (Δ' ⁻¹).val * c₄ W ^ₙ 3
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ (C : VariableChange R) where
-        -- The change of variables base changed to an algebra `A` over `R`.
-        unfoldable pub base_change {κ} :
-            (A : Type κ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ → VariableChange A
-        base_change A = map C (algebra_map R A)
+      pub j-eq_1 : j ≡ (Δ' ⁻¹).val * c₄ W ^ₙ 3
+      unfolding j
+      j-eq_1 = refl
 
-        pub map-id : map C (RingHom.id R) ≡ C
-        unfolding DFunLike.coe MonoidHom.mk' Units.map map
-        map-id = refl
+      -- A variant of `WeierstrassCurve.j-eq-zero_iff` without assuming a reduced ring.
+      pub j-eq-zero_iff' : j ≡ 𝟘 ↔ c₄ W ^ₙ 3 ≡ 𝟘
+      unfolding j
+      j-eq-zero_iff' = Units.mul_right_eq-zero (Δ' ⁻¹)
 
-        pub map-map {κ μ} :
-            {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (φ : R →+* A) {B : Type μ} ⦃cB : Coded B⦄
-            ⦃rB : CommRing B⦄ (ψ : A →+* B)
-            → map (map C φ) ψ ≡ map C (RingHom.comp ψ φ)
-        unfolding DFunLike.coe MonoidHom.mk' Units.map map ◌≡ᵖ◌
-        map-map φ ψ = refl
+      pub j-eq-zero : (h : c₄ W ≡ 𝟘) → j ≡ 𝟘
+      j-eq-zero h = (j-eq-zero_iff').1 (rw (h, zero-pow {n = _} three-ne-zero))
 
-        pub map-base_change {κ μ ν} :
-            {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {A : Type μ}
-            ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ ⦃algSA : Algebra S A⦄
-            ⦃stR : IsScalarTower R S A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄
-            ⦃algRB : Algebra R B⦄ ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄
-            (ψ : A →ₐ⟨ S ⟩ B)
-            → map (base_change A) (RingHomClass.to_ring_hom ψ) ≡ base_change B
-        unfolding DFunLike.coe MonoidHom.mk' Units.map base_change map
-        map-base_change ψ = ap (map C) (AlgHom.comp-algebra_map_of_tower R ψ)
+    pub j-eq-zero_iff : ⦃redR : IsReduced R⦄ ⦃ellW : IsElliptic W⦄ → j ≡ 𝟘 ↔ c₄ W ≡ 𝟘
+    j-eq-zero_iff =
+        simp (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff', pow-eq-zero_iff three-ne-zero) Iff.rfl
 
-      mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ where
-        pub map-Injective :
-            {φ : R →+* A} (hφ : Injective ⟦ φ ⟧) → Injective λ (C : VariableChange R). map C φ
-        unfolding DFunLike.coe MonoidHom.mk' Units.map map
-        map-Injective hφ = Injective.fold λ a b h.
-            ext (Units.ext (Injective.unfold hφ _ _ (ap (λ c. c.u.val) h)))
-              (Injective.unfold hφ _ _ (ap (λ c. c.r) h))
-              (Injective.unfold hφ _ _ (ap (λ c. c.s) h))
-              (Injective.unfold hφ _ _ (ap (λ c. c.t) h))
+  pub j-eq {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (W : WeierstrassCurve K) ⦃ellW : IsElliptic W⦄
+      → j W ≡ (Δ W) ⁻¹ * c₄ W ^ₙ 3
+  unfolding j
+  j-eq {K} W = rw (← coe-Δ' W, ← Units.val-inv-eq-inv-val {α = K}) refl
 
-        -- The map over a ring homomorphism of a change of variables is a group homomorphism.
-        unfoldable pub map_hom : (φ : R →+* A) → VariableChange R →* VariableChange A
-        unfolding map
-        map_hom φ = record {
-          to_one_hom = record {
-            to_fun = λ C. map C φ;
-            map_one'' = in_eq (
-                ext (map-one (Units.map (MonoidHom.of_class φ))) (map-zero φ) (map-zero φ)
-                  (map-zero φ));
-          };
-          map_mul'' = λ C C'. in_eq (
-              ext (map-mul (Units.map (MonoidHom.of_class φ)) C.u C'.u)
-                (simp (map-add φ, map-mul φ, map-pow φ, Units.coe-map)
-                  (simp MonoidHom.coe-of_class refl))
-                (simp (map-add φ, map-mul φ, Units.coe-map) (simp MonoidHom.coe-of_class refl))
-                (simp (map-add φ, map-mul φ, map-pow φ, Units.coe-map)
-                  (simp MonoidHom.coe-of_class refl)));
-        }
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ (W : WeierstrassCurve R) where
+      pub j_of_char-two :
+          ⦃chR : CharP R 2⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ ((Δ' W) ⁻¹).val * W.a₁ ^ₙ 12
+      unfolding j
+      j_of_char-two = rw (c₄_of_char-two W, ← pow-mul)
 
-  pub map-VariableChange {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) (C : VariableChange R)
-      {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (φ : R →+* A)
-      → VariableChange.map C φ • map W φ ≡ map (C • W) φ
-  unfolding DFunLike.coe MonoidHom.mk' Units.map VariableChange.map map
-  map-VariableChange {R} W C {A} φ =
-      ext (M refl (P refl (M t2 refl)))
-        (M (E 2 refl) (S (P (S refl (M refl refl)) (M t3 refl)) (E 2 refl)))
-        (M (E 3 refl) (P (P refl (M refl refl)) (M t2 refl)))
-        (M (E 4 refl) (
-          S
-            (P (S (P (S refl (M refl refl)) (M (M t2 refl) refl)) (M (P refl (M refl refl)) refl))
-              (M t3 (E 2 refl)))
-            (M (M t2 refl) refl)))
-        (M (E 6 refl) (
-          S
-            (S (S (P (P (P refl (M refl refl)) (M (E 2 refl) refl)) (E 3 refl)) (M refl refl))
-              (E 2 refl))
-            (M (M refl refl) refl)))
-    where
-      M : {a b : R} {c d : A} → c ≡ ⟦ φ ⟧ a → d ≡ ⟦ φ ⟧ b → c * d ≡ ⟦ φ ⟧ (a * b)
-      M x y = ap₂ ◌*◌ x y ∙ sym (map-mul {M = R} φ _ _)
+      -- A variant of `WeierstrassCurve.j-eq-zero_iff_of_char-two` without assuming a reduced ring.
+      pub j-eq-zero_iff_of_char-two' :
+          ⦃chR : CharP R 2⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ W.a₁ ^ₙ 12 ≡ 𝟘
+      j-eq-zero_iff_of_char-two' = rw j_of_char-two (Units.mul_right_eq-zero (Δ' W ⁻¹))
 
-      P : {a b : R} {c d : A} → c ≡ ⟦ φ ⟧ a → d ≡ ⟦ φ ⟧ b → c + d ≡ ⟦ φ ⟧ (a + b)
-      P x y = ap₂ ◌+◌ x y ∙ sym (map-add {M = R} φ _ _)
+      pub j-eq-zero_of_char-two : ⦃chR : CharP R 2⦄ ⦃ellW : IsElliptic W⦄ (h : W.a₁ ≡ 𝟘) → j W ≡ 𝟘
+      j-eq-zero_of_char-two h =
+          (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-two' _).1
+            (rw (h, zero-pow {M₀ = R} (Nat.succ-ne-zero 11)))
 
-      S : {a b : R} {c d : A} → c ≡ ⟦ φ ⟧ a → d ≡ ⟦ φ ⟧ b → c - d ≡ ⟦ φ ⟧ (a - b)
-      S x y = ap₂ ◌-◌ x y ∙ sym (map-sub {G = R} φ _ _)
+      pub j-eq-zero_iff_of_char-two :
+          ⦃chR : CharP R 2⦄ ⦃redR : IsReduced R⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ W.a₁ ≡ 𝟘
+      j-eq-zero_iff_of_char-two =
+          simp (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-two',
+              pow-eq-zero_iff (Nat.succ-ne-zero 11))
+            Iff.rfl
 
-      E : {a : R} {c : A} (n : ℕ) → c ≡ ⟦ φ ⟧ a → c ^ n ≡ ⟦ φ ⟧ (a ^ n)
-      E n x = ap (λ z. z ^ n) x ∙ sym (map-pow {G = R} φ _ n)
+      pub j_of_char-three :
+          ⦃chR : CharP R 3⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ ((Δ' W) ⁻¹).val * b₂ W ^ₙ 6
+      unfolding j
+      j_of_char-three = rw (c₄_of_char-three W, ← pow-mul)
 
-      t2 : # 2 ≡ ⟦ φ ⟧ (# 2)
-      t2 = sym (map-of_nat {R = R} φ 2)
+      -- A variant of `WeierstrassCurve.j-eq-zero_iff_of_char-three` without assuming a reduced
+      -- ring.
+      pub j-eq-zero_iff_of_char-three' :
+          ⦃chR : CharP R 3⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ b₂ W ^ₙ 6 ≡ 𝟘
+      j-eq-zero_iff_of_char-three' = rw j_of_char-three (Units.mul_right_eq-zero (Δ' W ⁻¹))
 
-      t3 : # 3 ≡ ⟦ φ ⟧ (# 3)
-      t3 = sym (map-of_nat {R = R} φ 3)
+      pub j-eq-zero_of_char-three : ⦃chR : CharP R 3⦄ ⦃ellW : IsElliptic W⦄ (h : b₂ W ≡ 𝟘) → j W ≡ 𝟘
+      j-eq-zero_of_char-three h =
+          (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-three' _).1
+            (rw (h, zero-pow {M₀ = R} (Nat.succ-ne-zero 5)))
 
-pub from WeierstrassCurve.VariableChange use
-    coded as WeierstrassCurve-VariableChange-coded,
-    has_one as WeierstrassCurve-VariableChange-has_one,
-    has_mul as WeierstrassCurve-VariableChange-has_mul,
-    has_inv as WeierstrassCurve-VariableChange-has_inv,
-    group as WeierstrassCurve-VariableChange-group
+      pub j-eq-zero_iff_of_char-three :
+          ⦃chR : CharP R 3⦄ ⦃redR : IsReduced R⦄ ⦃ellW : IsElliptic W⦄ → j W ≡ 𝟘 ↔ b₂ W ≡ 𝟘
+      j-eq-zero_iff_of_char-three =
+          simp (Up.Weierstrass.WeierstrassCurve.j-eq-zero_iff_of_char-three',
+              pow-eq-zero_iff (Nat.succ-ne-zero 5))
+            Iff.rfl
+
+      pub two_torsion_polynomial-discr-ne-zero_of_IsElliptic :
+          ⦃ntR : Nontrivial R⦄ ⦃ellW : IsElliptic W⦄ (hu : IsUnit (#⟨ R ⟩ 2))
+          → Cubic.discr (two_torsion_polynomial W) ≢ 𝟘
+      two_torsion_polynomial-discr-ne-zero_of_IsElliptic hu =
+          two_torsion_polynomial-discr-ne-zero W hu (IsUnit-Δ W)
+
+    -- ### Maps and base changes
+
+    instance pub is_elliptic_map {κ} :
+        (W : WeierstrassCurve R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃ellW : IsElliptic W⦄
+        (f : R →+* A)
+        → IsElliptic (map W f)
+    is_elliptic_map W f = (IsElliptic.iff _).1 (rw (map-Δ W f) (IsUnit.map f (IsUnit-Δ W)))
+
+    mod _ {κ} (W : WeierstrassCurve R) {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
+        ⦃ellW : IsElliptic W⦄ (f : R →+* A) where
+      pub coe-map-Δ' : (Δ' (map W f)).val ≡ ⟦ f ⟧ (Δ' W).val
+      coe-map-Δ' = rw (coe-Δ' (map W f), map-Δ _, coe-Δ')
+
+      pub map-Δ' : Δ' (map W f) ≡ ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} f) ⟧ (Δ' W)
+      unfolding DFunLike.coe MonoidHom.mk' Units.map
+      map-Δ' = Units.ext coe-map-Δ'
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) {A : Type κ}
+      ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃ellW : IsElliptic W⦄ (f : R →+* A) where
+    pub coe-inv-map-Δ' : ((Δ' (map W f)) ⁻¹).val ≡ ⟦ f ⟧ ((Δ' W) ⁻¹).val
+    unfolding DFunLike.coe MonoidHom.mk' Units.map
+    coe-inv-map-Δ' = simp (map-Δ' _)
+
+    pub inv-map-Δ' :
+        (Δ' (map W f)) ⁻¹ ≡ ⟦ Units.map (MonoidHom.of_class {M = R} {N = A} f) ⟧ ((Δ' W) ⁻¹)
+    inv-map-Δ' = simp (map-Δ' _, map-inv _)
+
+    pub map-j : j (map W f) ≡ ⟦ f ⟧ (j W)
+    unfolding j
+    map-j = rw (coe-inv-map-Δ', map-c₄ W f, map-mul f, map-pow f)
+
 pub from WeierstrassCurve use
-    has_smul as WeierstrassCurve-has_smul, mul_action as WeierstrassCurve-mul_action
+    coded as WeierstrassCurve-coded, inhabited as WeierstrassCurve-inhabited,
+    is_elliptic_map as WeierstrassCurve-is_elliptic_map
+pub from WeierstrassCurve.IsElliptic use encodes as WeierstrassCurve-IsElliptic-encodes
 
 -- ── rulesets
-pub ruleset simps = (WeierstrassCurve.VariableChange.map-u, WeierstrassCurve.VariableChange.map-s,
-    WeierstrassCurve.VariableChange.map-t, WeierstrassCurve.VariableChange.map-id,
-    WeierstrassCurve.VariableChange.map-base_change, WeierstrassCurve.VariableChange.map-r,
-    WeierstrassCurve.VariableChange.j)
-
-pub ruleset unmarked = (WeierstrassCurve.is_elliptic_hsmul_variable_change)
+pub ruleset simps = (WeierstrassCurve.map-a₁, WeierstrassCurve.map-a₆, WeierstrassCurve.map-a₂,
+    WeierstrassCurve.map-a₃, WeierstrassCurve.map-a₄, WeierstrassCurve.map-b₈,
+    WeierstrassCurve.map-b₂, WeierstrassCurve.map-b₄, WeierstrassCurve.map-b₆,
+    WeierstrassCurve.map-Δ, WeierstrassCurve.coe-Δ', WeierstrassCurve.map-Δ',
+    WeierstrassCurve.map-c₄, WeierstrassCurve.map-j, WeierstrassCurve.map-id,
+    WeierstrassCurve.map-c₆, WeierstrassCurve.map-base_change)

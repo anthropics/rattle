@@ -1,108 +1,99 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds lines by a hash of some of their parts.
+//! Takes the place of `compiler/backend/hooks`, and prints a record of each function's inlined frames.
+//!
+//! It only reads what it is shown, so the compiler writes the same code with it.
 
-use crate::listing::{Line, NONE, mix};
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
 
-/// The parts of a line that are compared.
-#[derive(Clone, Copy)]
-pub enum Likeness {
-    Whole,
-    KeyAndResult,
-    KeyAndOperands,
-    Result,
-    KindAndOperands,
-    BlockAndKey,
-    BlockAndKind,
-    /// Its block and its key, if it is the first there.
-    StartOfBlock,
-    /// Its key, and those of the lines on either side.
-    Neighborhood,
-    Key,
+mod generating;
+mod index;
+pub mod listing;
+pub mod matching;
+mod optimizing;
+mod read;
+
+use base::{ItemId, Name};
+use generating::Generating;
+use ids::Label;
+use mir::{BodyBuf, Function, PackedFunction, Statement};
+use o3_graph::Graph;
+use optimizing::Optimizing;
+use std::cell::RefCell;
+use std::io::{self, Write};
+use std::sync::Mutex;
+use x64_assemble::places::Places;
+
+thread_local! {
+    static OPTIMIZING: RefCell<Optimizing> = RefCell::new(Optimizing::new());
+    /// `None` for a function that the MIR optimizer left alone.
+    static GENERATING: RefCell<Option<Generating>> = RefCell::new(None);
 }
 
-impl Likeness {
-    /// `None` if the line lacks those parts.
-    pub fn hash(self, lines: &[Line], at: usize) -> Option<u64> {
-        let line = &lines[at];
-        let (kind, writes, block) = (line.kind as u64, line.writes as u64, line.block as u64);
+static PRINTING: Mutex<()> = Mutex::new(());
 
-        match self {
-            Likeness::Whole => Some(line.hash()),
-            Likeness::KeyAndResult if line.writes != NONE => Some(mix(line.key, writes)),
-            Likeness::KeyAndOperands if line.reads[0] != NONE => Some(mix(
-                line.hash_of_reads(),
-                line.key,
-            )),
-            Likeness::Result if line.writes != NONE => Some(mix(0, writes)),
-            Likeness::KindAndOperands if line.reads[0] != NONE => Some(mix(
-                line.hash_of_reads(),
-                kind,
-            )),
-            Likeness::BlockAndKey if line.block != NONE => Some(mix(line.key, block)),
-            Likeness::BlockAndKind if line.block != NONE && line.kind.is_distinctive() => Some(mix(
-                kind, block,
-            )),
-            Likeness::StartOfBlock if at == 0 || lines[at - 1].block != line.block => Some(mix(
-                line.key, block,
-            )),
-            Likeness::Neighborhood if at > 0 && at + 1 < lines.len() => {
-                Some(mix(mix(lines[at - 1].key, line.key), lines[at + 1].key))
-            }
-            Likeness::Key => Some(line.key),
-            _ => None,
+pub fn optimizing() {
+    OPTIMIZING.set(Optimizing::new());
+}
+
+pub fn inlining() {
+    OPTIMIZING.with_borrow_mut(|it| it.expect_inlining());
+}
+
+pub fn rewritten(old: &BodyBuf, new: &BodyBuf) {
+    OPTIMIZING.with_borrow_mut(|it| it.follow_pass(old.as_body(), new.as_body()));
+}
+
+pub fn optimized(id: &ItemId, name: &Name, function: &PackedFunction) {
+    OPTIMIZING
+        .replace(Optimizing::new())
+        .finish(*id, name, function.get().body.clone());
+}
+
+pub fn lowering(id: &ItemId, function: &Function<'_>) {
+    GENERATING.set(Generating::new(*id, function.body.clone()));
+}
+
+pub fn statement(statement: &Statement<'_>, graph: &Graph, open: &Option<Label>, pending: usize) {
+    with_generating(|it| it.lower(statement, graph, *open, pending));
+}
+
+pub fn lowered(graph: &Graph) {
+    with_generating(|it| it.start_mid(graph));
+}
+
+pub fn mid(function: &mid::Func) {
+    with_generating(|it| it.follow_mid(function));
+}
+
+pub fn selected(function: &wide_x64_low::Func) {
+    with_generating(|it| it.follow_selection(function));
+}
+
+pub fn assembled(
+    function: &wide_x64_low::Func,
+    items: &x64_asm::Code,
+    places: &Places,
+    code: &object::Code,
+) {
+    if let Some(generating) = GENERATING.take() {
+        let bytes = generating
+            .finish(function, &items.items[..items.nitems], places, code)
+            .to_bytes();
+        let _held = PRINTING.lock();
+        io::stdout()
+            .write_all(&bytes)
+            .and_then(|_| io::stdout().flush())
+            .expect("can't print a record");
+    }
+}
+
+fn with_generating(action: impl FnOnce(&mut Generating)) {
+    GENERATING.with_borrow_mut(|state| {
+        if let Some(generating) = state {
+            action(generating);
         }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum Found {
-    Nothing,
-    /// The first of one or more lines, which all have one frame.
-    Line(u32),
-    /// The first of several, which don't.
-    Ambiguous(u32),
-}
-
-/// The hashes are already mixed, and a function is indexed hundreds of times, so this is no `HashMap`.
-pub struct Index {
-    slots: Vec<(u64, Found)>,
-}
-
-impl Index {
-    pub fn new(lines: &[Line], likeness: Likeness) -> Index {
-        let size = (2 * lines.len() + 1).next_power_of_two();
-        let mut index = Index {
-            slots: vec![(0, Found::Nothing); size],
-        };
-
-        for at in 0..lines.len() {
-            let Some(hash) = likeness.hash(lines, at) else {
-                continue;
-            };
-            let slot = index.slot(hash);
-            let is_elsewhere = |other: u32| lines[other as usize].frame != lines[at].frame;
-            let found = match index.slots[slot].1 {
-                Found::Nothing => Found::Line(at as u32),
-                Found::Line(first) if is_elsewhere(first) => Found::Ambiguous(first),
-                found => found,
-            };
-            index.slots[slot] = (hash, found);
-        }
-        index
-    }
-
-    pub fn find(&self, hash: u64) -> Found {
-        self.slots[self.slot(hash)].1
-    }
-
-    fn slot(&self, hash: u64) -> usize {
-        let mask = self.slots.len() - 1;
-        let mut slot = (hash >> 32) as usize & mask;
-        while self.slots[slot].0 != hash && !matches!(self.slots[slot].1, Found::Nothing) {
-            slot = (slot + 1) & mask;
-        }
-        slot
-    }
+    });
 }

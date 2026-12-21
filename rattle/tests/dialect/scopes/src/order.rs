@@ -1,35 +1,42 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-macro_rules! inner {
-    () => { 10 };
+//! The words that start a contract in a `.rt` file are names here.
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Package {
+    requires: u8,
+    #[cfg(any())]
+    ensures: Missing,
+    ghost: bool,
 }
 
-fn before() -> u8 {
-    assert!(matches!(1, 1));
-    inner!()
+trait Needy {
+    fn requires(&self) -> u8;
 }
 
-#[macro_use]
-mod open {
-    macro_rules! inner {
-        () => { 20 };
+impl Needy for i32 {
+    fn requires(&self) -> u8 {
+        4
     }
 }
 
-mod closed {
-    macro_rules! inner {
-        () => { 30 };
+mod ghost {
+    pub fn ensures(requires: u8) -> u8 {
+        let scale = |ghost: u8| requires * { ghost };
+        scale(3)
     }
-
-    pub const OWN: u8 = inner!();
-}
-
-macro_rules! matches {
-    () => { 40 };
 }
 
 pub fn check() {
-    assert!(before() == 10 && inner!() == 20 && closed::OWN == 30 && matches!() == 40);
-    assert!(shelf::outer!() == 1);
+    let (requires, ghost) = (2, true);
+    let nested = (Package { requires, ghost },);
+    assert_eq!(nested.0.requires, 2);
+    assert_eq!(format!("{:?}", nested.0), "Package { requires: 2, ghost: true }");
+    assert!(nested.0.clone() != Package::default());
+
+    assert_eq!(1.requires(), 4);
+    assert_eq!(ghost::ensures(requires), 6);
+    assert_eq!(format!("{ghost} {ensures}", ensures = 1), "true 1");
+    assert_eq!(shelf::needing!(requires ghost as u8), 8);
 }

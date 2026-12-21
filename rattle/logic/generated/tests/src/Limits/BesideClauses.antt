@@ -1,53 +1,36 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a spec that names `requires` and `ensures` means. The first three are the marks' own.
-mod BesideClauses {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleDescriptions.Mode {𝓁} use any_effects, no_effects, panics_only_if
-from RattleGenerated.Source.Functions {𝓁} use Condition, Limit
-from RattleGenerated.Source.Traits {𝓁} use
-    BoundsEnd, BoundsPanic, Method, SpecText, allowed_by, ends_if, spec-allows, spec-total_if
-from std.List use List, [], ◌∷◌
-from std.Logic use Lift
-from std.Path use refl, ◌≡◌
+-- A limit can name only a call that exists.
 
-mod _ (bounds : List (List Method)) where
-  abbrev Means : SpecText [ ℕ ] → Condition [ ℕ ] → Limit [ ℕ ] → Type (𝓁 + 1)
-  Means text ends allows =
-      (ends_if Unit [ ℕ ] bounds (spec-total_if [ ℕ ] λ _. text) tt ≡ ends)
-      × (allowed_by Unit [ ℕ ] bounds (spec-allows [ ℕ ] λ _. text) tt ≡ allows)
+mod CallNames {𝓁} where
+from Prim.Native.String use String
+from RattleGenerated.Prelude.Allowed {𝓁} use Effects, all_but, call_named, call_on, ◌∪◌
+from RattleGenerated.Prelude.CallNames use IsKnownCall, IsKnownCallOnANumber
 
-  is_total :
-      Means
-        (λ _ End Panic _ _ total_if requires ensures run.
-          total_if
-            (λ call _. End call)
-            (λ call _. panics_only_if (Panic call))
-            requires run ensures)
-        (λ call _. BoundsEnd bounds call)
-        λ call _. panics_only_if (BoundsPanic bounds call)
-  is_total = (refl, refl)
+no_proof_is_written : Effects
+no_proof_is_written =
+    all_but
+      (call_named "unlink" ∪ call_on "writev" 2 ∪ call_on "ioctl_tcgets" 0 ∪ call_on "openat2" 3)
 
-  never_panics :
-      Means
-        (λ _ _ Panic partial _ _ requires ensures run.
-          partial (λ call _. panics_only_if (Panic call)) requires run ensures)
-        (λ _ _. Lift {0, 𝓁} ⊥)
-        λ call _. panics_only_if (BoundsPanic bounds call)
-  never_panics = (refl, refl)
+a_misspelling : ¬ (IsKnownCall "wirte")
+a_misspelling known = known
 
-  is_partial :
-      Means
-        (λ _ _ _ partial _ _ requires ensures run.
-          partial (λ _ _. any_effects) requires run ensures)
-        (λ _ _. Lift {0, 𝓁} ⊥)
-        λ _ _. any_effects
-  is_partial = (refl, refl)
+a_report : ¬ (IsKnownCall "report")
+a_report known = known
 
-  ends_whatever_its_bounds_do :
-      Means
-        (λ _ _ _ _ total _ requires ensures run. total (λ _ _. no_effects) requires run ensures)
-        (λ _ _. Unit)
-        λ _ _. no_effects
-  ends_whatever_its_bounds_do = (refl, refl)
+a_call_with_a_row_for_each_command : ¬ (IsKnownCallOnANumber "ioctl")
+a_call_with_a_row_for_each_command known = known
+
+a_path_is_no_number : ¬ (IsKnownCallOnANumber "unlink")
+a_path_is_no_number known = known
+
+a_command_is_fixed : ¬ (IsKnownCallOnANumber "keyctl_read")
+a_command_is_fixed known = known
+
+-- These two stop checking if either word drops its test.
+named_asks : (name : String) → IsKnownCall name → Effects
+named_asks name known = call_named name {is_known = known}
+
+on_asks : (name : String) → IsKnownCallOnANumber name → Effects
+on_asks name known = call_on name {is_known = known} 0

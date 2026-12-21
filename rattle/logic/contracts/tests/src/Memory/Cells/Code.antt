@@ -1,173 +1,202 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The MIR of `Cell`, `RefCell` and `Rc`. Each function's generic parameter 0 is T.
-from Prim.Native.Nat use ℕ
-from RattleContractsTests.Queue.Mir.Core use is_overaligned, no_room_if
-from RattleContractsTests.Queue.Mir.Ids use allocate_id, drop_trait, free_id
-from RattleLanguage.Syntax use
-    Body, Function, Generics, Place, Statement, Term, Ty, abort, add, addr, address_of, align_of,
-    arm, binary, bool, call, constant, construct, copy, eq, extract, field_of, function, generic,
-    intrinsic, known, load, lt, method, named_term, non_null, otherwise, raw_pointer, return,
-    size_of, skip, store, strict, sub, switch, unit, user_abort, usize, ◌⨾◌
-from RattleMachineTests.Build use at, generic_fn, over, word, ◌≔◌
+-- Counting permissions, from shares that only halve. Pieces may come back in any order.
+mod Counting {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Ghost {𝓁} use variable
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use Share, Splits, half, to_first, to_second, whole
+from RattleContracts.Threads.Keys {𝓁} use key, keys_differ, keys_except, take_key
+from RattleIntegers.Integer use pos, ◌-ℤ◌
+use RattleLanguage.Operators
+from RattleLanguage.Target use address_space, unsigned_word
+from RattleLanguage.Types use Declarations
+from RattleOwnership.Formula {𝓁} use Formula, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.World {𝓁} use world
+from RattleOwnership.Values use HasType, a_usize
+from RattleSep.Derived {𝓁} use anything
+from RattleSep.Ghost {𝓁} use named_split
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.Statements.Scalars use space_at_least, typed_usize, usize_difference, usize_type
+from RattleSpecs.Ambient {𝓁} use fkey, fkeys_except, is_among
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, assoc, assoc', comm, first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside
+from RattleSpecs.Proofs.SepScript {𝓁} use by, entailed, exact, from, have, ◌>>=◌, ◌>>◌
+from RattleSpecs.Thread {𝓁} use in_row
+from RattleTypes.Rules.Borrows {𝓁} use ghost
+from RattleTypes.Rules.Inclusion {𝓁} use Fractional
+from RattleTypes.Rules.Loans {𝓁} use new_variable
+from native.Bool use eqb, ltb
+from native.Decide use ℕ_discrete
+from std.Bool use Bool, cond, false, true, ◌||◌
 from std.List use List, [], ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev finished : Body
-finished = return (constant unit 0) ⨾ skip
+abbrev pub halved_times : ℕ → Share
+halved_times zero = whole
+halved_times (suc n) = half (halved_times n)
 
-abbrev panic : Body
-panic = abort user_abort ⨾ skip
+abbrev pub numbers_below : ℕ → List ℕ
+numbers_below zero = []
+numbers_below (suc n) = n ∷ numbers_below n
 
--- Field i of the struct that a local points to, whose type is the given term.
-abbrev field : (pointer term i : ℕ) → Place
-field pointer term = field_of (at pointer (generic term)) 0
+abbrev pub how_many : List Bool → ℕ
+how_many [] = 0
+how_many (true ∷ rest) = suc (how_many rest)
+how_many (false ∷ rest) = how_many rest
 
--- Adds one to a count, unless it is too large.
-abbrev count_up : (count test : ℕ) → Place → Body → Body
-count_up count test place rest =
-    test ≔ binary lt usize (copy count) (word 1000000)
-    ⨾ Statement.cond (copy test) skip panic
-    ⨾ count ≔ binary (add strict) usize (copy count) (word 1)
-    ⨾ store place (copy count)
-    ⨾ rest
+-- Each piece has a key of the ghost name γ, so it can't come back twice.
+abbrev pub fnumbered : (Share → Formula) → (γ i : ℕ) → Formula
+fnumbered Φ γ i = Φ (halved_times (suc i)) ⋆ fkey γ 0 i
 
--- ---- 1 = Cell<T>
+abbrev pub fpiece : (Share → Formula) → (γ : ℕ) → Formula
+fpiece Φ γ = fsome ℕ (fnumbered Φ γ)
 
-abbrev of_cell : Generics
-of_cell = over 1 [ named_term 910 [ 0 ] ]
+-- The pieces from i on, less those that the list says are out.
+abbrev pub fpool : (Share → Formula) → (γ : ℕ) → List Bool → (i : ℕ) → Formula
+fpool Φ γ [] i = Φ (halved_times i) ⋆ fkeys_except γ 0 (numbers_below i)
+fpool Φ γ (true ∷ rest) i = fpool Φ γ rest (suc i)
+fpool Φ γ (false ∷ rest) i = fnumbered Φ γ i ⋆ fpool Φ γ rest (suc i)
 
-abbrev pub cell_new : Function
-cell_new =
-    generic_fn of_cell [ generic 0 ] (generic 1) [ generic 1 ]
-      λ value cell. cell ≔ construct (generic 1) 0 [ copy value ] ⨾ return (copy cell) ⨾ skip
+-- All of Φ but for n pieces.
+abbrev pub fcounted : (Share → Formula) → (γ n : ℕ) → Formula
+fcounted Φ γ n = fsome ((out : List Bool) × (how_many out ≡ n)) λ z. fpool Φ γ z.0 0
 
-abbrev pub cell_replace : Function
-cell_replace =
-    generic_fn of_cell [ non_null, generic 0 ] (generic 0) [ generic 0 ] λ cell value old.
-      old ≔ load (field cell 1 0) ⨾ store (field cell 1 0) (copy value) ⨾ return (copy old) ⨾ skip
+not_below : (n k : ℕ) → n ≤ k → is_among (numbers_below n) k ≡ false
+not_below zero k h = refl
+not_below (suc n) k h =
+    let differs : eqb k n ≡ false = grind in
+    ap (λ b. b || is_among (numbers_below n) k) differs ∙ not_below n k omega
 
-abbrev pub cell_swap : Function
-cell_swap =
-    generic_fn of_cell [ non_null, non_null ] unit [ usize, usize, bool, generic 0, generic 0 ]
-      λ a b here there test x y.
-        here ≔ intrinsic addr [ copy a ]
-        ⨾ there ≔ intrinsic addr [ copy b ]
-        ⨾ test ≔ binary eq usize (copy here) (copy there)
-        ⨾ Statement.cond (copy test) finished skip
-        ⨾ x ≔ load (field a 1 0)
-        ⨾ y ≔ load (field b 1 0)
-        ⨾ store (field a 1 0) (copy y)
-        ⨾ store (field b 1 0) (copy x)
-        ⨾ finished
+-- ---- The count as a `usize`
 
--- ---- 1 = RefCell<T>, and 2 = either guard
+pub one_more : (n : ℕ) → n ≡ suc (n - 1) → suc (suc (n - 1)) ≡ n + 1
+one_more n e = omega
 
-abbrev of_refcell : Generics
-of_refcell = over 1 [ named_term 911 [ 0 ], named_term 912 [ 0 ] ]
+mod _ ⦃D : Declarations⦄ where
+  pub count_fits : (n : ℕ) → ltb (n + 0) 1000000 ≡ true → n + 1 < address_space D.target
+  count_fits n small =
+      let large : 4294967296 ≤ address_space D.target = space_at_least D.target in grind
 
-abbrev pub refcell_new : Function
-refcell_new =
-    generic_fn of_refcell [ generic 0 ] (generic 1) [ generic 1 ] λ value cell.
-      cell ≔ construct (generic 1) 0 [ word 1, copy value ] ⨾ return (copy cell) ⨾ skip
+  pub one_less : (left n : ℕ)
+      → suc left ≡ n
+      → HasType usize_type (a_usize n)
+      → Operators.exact (unsigned_word D.target) (pos n -ℤ pos 1) ≡ some (a_usize left)
+  one_less left n e typed =
+      let less : n - 1 ≡ left = omega in
+      usize_difference n 1 omega (typed_usize typed).1 ∙ ap (λ k. some (a_usize k)) less
 
-abbrev pub refcell_borrow : Function
-refcell_borrow =
-    generic_fn of_refcell [ non_null ] (generic 2) [ usize, bool, generic 2 ]
-      λ cell flag test guard.
-        flag ≔ load (field cell 1 0)
-        ⨾ switch (copy flag) (arm [ 0 ] panic (otherwise skip))
-        ⨾ count_up flag test (field cell 1 0)
-            (guard ≔ construct (generic 2) 0 [ copy cell ] ⨾ return (copy guard) ⨾ skip)
+-- ---- The pieces
 
-abbrev pub refcell_borrow_mut : Function
-refcell_borrow_mut =
-    generic_fn of_refcell [ non_null ] (generic 2) [ usize, generic 2 ] λ cell flag guard.
-      flag ≔ load (field cell 1 0)
-      ⨾ switch (copy flag) (arm [ 1 ] skip (otherwise panic))
-      ⨾ store (field cell 1 0) (word 0)
-      ⨾ guard ≔ construct (generic 2) 0 [ copy cell ]
-      ⨾ return (copy guard)
-      ⨾ skip
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  abbrev pub counted : (Share → Formula) → (γ n : ℕ) → Assertion
+  counted Φ γ n = mean (fcounted Φ γ n)
 
--- From a reference to a pointer of type 2, to the second field of the type 1 that it points to.
-abbrev through : Generics → Function
-through generics =
-    generic_fn generics [ non_null ] non_null [ generic 2, non_null, non_null ]
-      λ this pointer both content.
-        pointer ≔ load (at this (generic 2))
-        ⨾ both ≔ extract (copy pointer) 0 0
-        ⨾ content ≔ address_of (field both 1 1)
-        ⨾ return (copy content)
-        ⨾ skip
+  abbrev pub piece : (Share → Formula) → (γ : ℕ) → Assertion
+  piece Φ γ = mean (fpiece Φ γ)
 
-abbrev pub guard_deref : Function
-guard_deref = through of_refcell
+  pub new_counter : (G : Assertion) → Update (world G) emp (exists λ γ. keys_except γ 0 [])
+  unfolding variable
+  new_counter G =
+      ghost _ (new_variable nil)
+      ▸ entailed (
+          for_each λ γ. choosing _ γ (
+            named_split _ _ _ (in_row 0 λ _. some (whole, nil))
+              (λ j _. cond (eqb j 0) none (some (whole, nil)))
+              (λ j _.
+                elim (eqb j 0)
+                  as (λ b.
+                    Splits {X = Model} (some (whole, nil)) (cond b (some (whole, nil)) none)
+                      (cond b none (some (whole, nil)))) [ true ↦ to_first | false ↦ to_second ])
+            ⨾ first _))
 
-abbrev pub reading_drop : Function
-reading_drop =
-    generic_fn of_refcell [ non_null ] unit [ generic 2, non_null, usize ] λ this guard cell flag.
-      guard ≔ load (at this (generic 2))
-      ⨾ cell ≔ extract (copy guard) 0 0
-      ⨾ flag ≔ load (field cell 1 0)
-      ⨾ flag ≔ binary (sub strict) usize (copy flag) (word 1)
-      ⨾ store (field cell 1 0) (copy flag)
-      ⨾ finished
+  pub none_out : (Φ : Share → Formula) (γ : ℕ) → mean (Φ whole) ∗ keys_except γ 0 [] ⊢ counted Φ γ 0
+  none_out Φ γ = choosing _ ([], refl) itself
 
-abbrev pub writing_drop : Function
-writing_drop = generic_fn of_refcell [ non_null ] unit [ generic 2, non_null ] λ this guard cell.
-    guard ≔ load (at this (generic 2))
-    ⨾ cell ≔ extract (copy guard) 0 0
-    ⨾ store (field cell 1 0) (word 1)
-    ⨾ finished
+  mod _ {Φ : Share → Formula} (laws : Fractional Φ) (γ : ℕ) where
+    abbrev pool_of : (i n : ℕ) → Assertion
+    pool_of i n = exists λ (z : (out : List Bool) × (how_many out ≡ n)). mean (fpool Φ γ z.0 i)
 
--- ---- 1 = a count and a T, and 2 = Rc<T>
+    hand_out : (out : List Bool) (i : ℕ)
+        → mean (fpool Φ γ out i) ⊢ pool_of i (suc (how_many out)) ∗ piece Φ γ
+    hand_out [] i = by do
+      from [ "shares", "keys" ]
+      have [ "shares" ] [ "mine", "shares" ] (laws.split (halved_times i))
+      have [ "keys" ] [ "key", "keys" ] (take_key γ 0 (numbers_below i) i (not_below i i omega))
+      exact [ "shares", "keys", "mine", "key" ]
+          (assoc' _ _ _ ⨾ mono (choosing _ ([ true ], refl) itself) (choosing _ i itself))
+    hand_out (false ∷ rest) i =
+        comm _ _ ⨾ mono (choosing _ (true ∷ rest, refl) itself) (choosing _ i itself)
+    hand_out (true ∷ rest) i =
+        hand_out rest (suc i)
+        ⨾ mono (for_each λ z. choosing _ (true ∷ z.0, ap suc z.1) itself) itself
 
-abbrev rc_terms : List Term
-rc_terms = [ named_term 913 [ 0 ], named_term 914 [ 0 ] ]
+    take_in : (out : List Bool) (i k : ℕ)
+        → i ≤ k
+        → mean (fpool Φ γ out i) ∗ mean (fnumbered Φ γ k)
+          ⊢ exists λ (z : (left : List Bool) × (suc (how_many left) ≡ how_many out)).
+            mean (fpool Φ γ z.0 i)
+    take_in [] i k h =
+        mono (second _ ⨾ take_key γ 0 (numbers_below i) k (not_below i k h) ⨾ first _) (second _)
+        ⨾ keys_differ γ 0 k
+        ⨾ anything
+    take_in (true ∷ rest) i k h = elim (ℕ_discrete k i) [
+      | yes e ↦
+          choosing _ (false ∷ rest, refl)
+            (comm _ _ ⨾ mono (along (λ j. mean (fnumbered Φ γ j)) e) itself)
+      | no e ↦
+          take_in rest (suc i) k omega ⨾ for_each λ z. choosing _ (true ∷ z.0, ap suc z.1) itself
+    ]
+    take_in (false ∷ rest) i k h = elim (ℕ_discrete k i) [
+      | yes e ↦
+          mono (first _ ⨾ second _) (second _ ⨾ along (key γ 0) e) ⨾ keys_differ γ 0 i ⨾ anything
+      | no e ↦
+          assoc _ _ _
+          ⨾ mono itself (take_in rest (suc i) k omega)
+          ⨾ comm _ _
+          ⨾ for_each_beside _ _ λ z. choosing _ (false ∷ z.0, z.1) (comm _ _)
+    ]
 
-abbrev pub rc_new : Function
-rc_new =
-    generic_fn (over 1 rc_terms) [ generic 0 ] (generic 2)
-      [ usize, raw_pointer, generic 1, generic 2, Ty.bool ]
-      λ value size place both rc test.
-        size ≔ align_of (generic 1)
-        ⨾ test ≔ is_overaligned size
-        ⨾ no_room_if test
-        ⨾ size ≔ size_of (generic 1)
-        ⨾ call place (function allocate_id []) [ copy size ]
-        ⨾ both ≔ construct (generic 1) 0 [ word 1, copy value ]
-        ⨾ store (at place (generic 1)) (copy both)
-        ⨾ rc ≔ construct (generic 2) 0 [ copy place ]
-        ⨾ return (copy rc)
-        ⨾ skip
+    all_there : (out : List Bool) (i : ℕ)
+        → how_many out ≡ 0
+        → mean (fpool Φ γ out i) ⊢ mean (Φ (halved_times i))
+    all_there [] i e = first _
+    all_there (true ∷ rest) i e = absurd omega
+    all_there (false ∷ rest) i e =
+        mono (first _) (all_there rest (suc i) e) ⨾ laws.join (halved_times i)
 
-abbrev pub rc_clone : Function
-rc_clone =
-    generic_fn (over 1 rc_terms) [ non_null ] (generic 2) [ generic 2, non_null, usize, bool ]
-      λ this rc both count test.
-        rc ≔ load (at this (generic 2))
-        ⨾ both ≔ extract (copy rc) 0 0
-        ⨾ count ≔ load (field both 1 0)
-        ⨾ count_up count test (field both 1 0) (return (copy rc) ⨾ skip)
+    some_there : (out : List Bool) (i : ℕ) → mean (fpool Φ γ out i) ⊢ exists λ r. mean (Φ r)
+    some_there [] i = choosing _ (halved_times i) (first _)
+    some_there (true ∷ rest) i = some_there rest (suc i)
+    some_there (false ∷ rest) i = second _ ⨾ some_there rest (suc i)
 
-abbrev pub rc_deref : Function
-rc_deref = through (over 1 rc_terms)
+    pub count_up : (n : ℕ) → counted Φ γ n ⊢ counted Φ γ (suc n) ∗ piece Φ γ
+    count_up n = for_each λ z. hand_out z.0 0 ⨾ mono (along (λ k. counted Φ γ (suc k)) z.1) itself
 
--- Here 1 = T: Drop, and the other two come after it.
-abbrev pub rc_drop : Function
-rc_drop =
-    generic_fn (over 2 rc_terms) [ non_null ] unit
-      [ generic 3, non_null, usize, non_null, usize, unit ]
-      λ this rc both count content size nothing.
-        rc ≔ load (at this (generic 3))
-        ⨾ both ≔ extract (copy rc) 0 0
-        ⨾ count ≔ load (field both 2 0)
-        ⨾ count ≔ binary (sub strict) usize (copy count) (word 1)
-        ⨾ store (field both 2 0) (copy count)
-        ⨾ switch (copy count) (arm [ 0 ] skip (otherwise finished))
-        ⨾ content ≔ address_of (field both 2 1)
-        ⨾ call nothing (method (known 1) drop_trait 0 []) [ copy content ]
-        ⨾ size ≔ size_of (generic 2)
-        ⨾ call nothing (function free_id []) [ copy both, copy size ]
-        ⨾ finished
+    pub count_down :
+        (n : ℕ) → counted Φ γ n ∗ piece Φ γ ⊢ exists λ (z : (k : ℕ) × (suc k ≡ n)). counted Φ γ z.0
+    count_down n = by do
+      from [ "pool", "piece" ]
+      z ← obtain "pool" itself
+      k ← obtain "piece" itself
+      exact [ "pool", "piece" ] (
+          take_in z.0 0 k omega
+          ⨾ for_each λ y. choosing _ (how_many y.0, y.1 ∙ z.1) (choosing _ (y.0, refl) itself))
+
+    pub all_back : counted Φ γ 0 ⊢ mean (Φ whole)
+    all_back = for_each λ z. all_there z.0 0 z.1
+
+    pub some_left : (n : ℕ) → counted Φ γ n ⊢ exists λ r. mean (Φ r)
+    some_left n = for_each λ z. some_there z.0 0

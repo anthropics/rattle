@@ -1,507 +1,385 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The invariant between a process and MIR's machine.
+-- The instructions that take a region out of a slot, clear it, or leave one there.
 
-from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from RattleBehavior.Behavior use Ledger
-from RattleBehavior.Budget use Usage
-from RattleDenotation.Operations use await_reply, on_world
-from RattleDenotation.Platform use Event, Exchange, Footprint, OpenCall, SystemCall, calls_in
-from RattleFunction.Agreement use is_private
-from RattleFunction.Cache use Updates
-from RattleFunction.Frames use Frame
-from RattleFunction.Operations use at_builtin, is_readable, is_writable, resumed
-from RattleFunction.Processor use Processor, Rights, atomic, plain, updates, writes
-from RattleFunction.Simulation use InSync, IsValid, State, Synchronizes
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Bytes use Range, range
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use i64
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Value use Value, fits
-use RattleMachine.History
-from RattleMachine.Machine use running
-from RattleMachine.Thread use Caller, Computation, Thread, at_node
-from RattleMachine.World use World
-from RattleMemory.Memory use ThreadId, access
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleBehavior.Budget use Resource, mapped_bytes, unmappings
+from RattleFunction.Agreement use own_part
+from RattleFunction.Processor use Cpu, Processor, atomic, updates, writes
+from RattleFunction.Proofs.Blocks use by_equality, by_test
+from RattleFunction.Simulation use Executes, InSync, State
+from RattleLanguage.Bytes use Range, in_range
+from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleLanguage.Value use BlockId, Value
+from RattleMachine.Thread use at_node
+from RattleMemory.Memory use ThreadId
 from RattleThreads.Buffers use
-    Buffered, IsPlain, Log, Replays, lets_read, lets_write, patched, replayed
-from RattleThreads.Build use Build, Region, setting_of, slot_at, source_in
-from RattleThreads.Kernel use
-    LentStack, Service, Transfer, claims_stack, ends_thread, in_lent, in_ranges, kernel_fills,
-    kernel_reads, kernel_writes, maps, remaps, request_for, sent_from, transfers
-from RattleThreads.Machine use
-    Process, Task, abandoned, absent, answered, asking, asleep, copying, entered, executing,
-    holding, in_kernel, pages_from, ready, withdrawn, working
-from RattleThreads.Proofs.Foresight use Tags
-from RattleThreads.Proofs.Lending use MayLend, SameBeside, lent_for
+    Action, CanAct, Permits, after_action, assigned, locks, patched, seen_by, written_by
+from RattleThreads.Build use
+    IsSlotValue, Region, kept_at, pages_under, setting_of, slot_at, slot_value
+from RattleThreads.Kernel use whole_pages
 from RattleThreads.Proofs.Protocol use
-    AreShared, CodeMove, MayTransfer, Protocol, Sequel, Serves, Spare, atomically, being_mapped,
-    clears, discarded, is_ahead, may_advise, no_spare, offers, on_cache, plainly, takes,
-    transfer_with, with_registers
-from RattleThreads.Proofs.SharingLaws use
-    HasGot, HasTouched, Local, SharingLaws, Whole, cache_of, rights_of
-from RattleThreads.Proofs.Steps.Accounts use Balances, Excuses, region_of
-from RattleThreads.Proofs.Steps.Mir use StaysSafe
-from RattleThreads.Proofs.Steps.Owing use Owes
-from RattleThreads.Proofs.Steps.Sleepers use Naps, naps_of, no_naps
-from RattleThreads.Stubs use Loads, transfer_of, with_built
+    Reserve, Spare, cleared, no_spare, reserved, stepped, taken, with_slot
+from RattleThreads.Proofs.Sharing.Aside use same_value
+from RattleThreads.Proofs.SharingLaws use IsAside, Local, found_in, left_in, spare_from, with_local
+from RattleThreads.Proofs.Steps.Accounts use
+    in_advance, in_arrears, leftovers, owed_for, owed_once_set, region_of
+from RattleThreads.Proofs.Steps.Cleaning use cleaned, cleans_up_safely
+from RattleThreads.Proofs.Steps.Invariant use
+    Ghost, Premises, Scene, WereBuilt, local_of, sequel_of, whole_of
+from RattleThreads.Proofs.Steps.Moves use
+    Inside, IsAwake, assigned_here, moves_then, own_built, plain_of, sets_local, sets_spare, sync_of
+from RattleThreads.Proofs.Steps.Outcomes use
+    Alone, Left, NoOtherReads, NoOtherWrites, Retired, is_also_readable, or_left, same_tags
+from RattleThreads.Proofs.Steps.Owing use owed_by
 from RattleTrees.Node use ret
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true, ◌||◌
-from std.List use List, []
-from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use refl, ◌≡◌
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use []
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- The call gives no pages.
-abbrev pub is_plain_answer : Service → (result : ℤ) → Bool
-is_plain_answer (maps _) (pos _) = false
-is_plain_answer (remaps _ _) (pos _) = false
-is_plain_answer (claims_stack _) _ = false
-is_plain_answer _ _ = true
+mod _ {processor : Processor} (given : Premises processor) (id : ThreadId) {scene : Scene}
+    {ghost : Ghost processor} {region : Region} {spare : Spare} (code mir : given.protocol.Rank)
+    (now : State processor) (awake : IsAwake given id ghost)
+    (inside : Inside given id scene ghost region spare now) where
+  nobody_reads : (address : ℕ)
+      → IsAside given.build (whole_of scene ghost) address
+      → NoOtherReads given id ghost address
+  nobody_reads _ aside other theirs found readable =
+      absurd (aside.3 other theirs found (or_left _ readable))
 
--- Here the main stack counts as loaded.
-abbrev pub IsSetUp : {processor : Processor} → Process processor → Type 0
-IsSetUp now = (now.is_set_up ≡ true) × (now.has_stack ≡ true) × (now.main_stack ≡ range 0 0)
+  nobody_writes : (address : ℕ)
+      → IsAside given.build (whole_of scene ghost) address
+      → NoOtherWrites given id ghost address
+  nobody_writes address aside other theirs found writable =
+      nobody_reads address aside other theirs found (
+        is_also_readable (setting_of given.build theirs.region) theirs.memory theirs.touched address
+          (or_left _ writable))
 
-pub record Premises (processor : Processor) : Type 1 where
-  pub build : Build processor
-  pub protocol : Protocol build
-  pub Shared : Whole processor → Type 0
-  pub laws : SharingLaws build Shared
-  pub is_x86 : build.source.program.declarations.target ≡ x86_64
-  pub same_calls :
-      (name : String) → build.host.system_calls name ≡ build.source.program.system_calls name
-  pub ignores_refusals : (name : String) (row : SystemCall) (trace : List Event) (it : Exchange)
-      → build.host.system_calls name ≡ some row
-      → row.allows trace it ≡ row.allows (calls_in trace) it
+  -- The thread's picture stays as it is, but for its spare.
+  retires_with :
+      (after : Scene) (registers : processor.Registers) (new_spare : Spare) (kept : ℕ → Bool)
+      → (after.count ≡ scene.count) × (after.trace ≡ scene.trace) × (after.ledger ≡ scene.ledger)
+      → ((resource : Resource)
+          → owed_for kept resource
+              + in_arrears id (some new_spare) resource
+              + in_advance given.build.source.config (some now.thread) (some spare) resource
+            ≤ owed_for ghost.kept resource
+              + in_arrears id (some spare) resource
+              + in_advance given.build.source.config (some now.thread) (some new_spare) resource)
+      → leftovers (some new_spare) ≤ length ghost.threads - 1
+      → ((index : ℕ) → kept index ≡ true → 1 < length ghost.threads)
+      → owed_by (some new_spare) ≡ none
+      → given.Shared (
+          with_local given.build
+            (whole_of after (record ghost { kept = kept }))
+            id
+            (local_of region new_spare now))
+      → (sequel_of given id region code mir).AfterCode new_spare (stepped given.build now registers)
+      → Retired given id scene ghost region spare code after registers
+  retires_with after registers new_spare kept same affords few_left has_spawned owes_none shared
+        next =
+      let own = local_of region new_spare now in
+      let one =
+        sets_spare given id inside.books scene.tags (some new_spare) kept inside.is_in.thread
+          inside.is_in.has_spare scene.ledger inside.books.few_failures
+          (λ resource. omega (affords resource)) few_left has_spawned owes_none in
+      let two =
+        sets_local given id one.0 scene.tags (some own) ghost.tables inside.books.tables_built
+          λ found is_own.
+            subst (λ (found : Local processor). WereBuilt given found.tables)
+              (some-injective own found is_own) (own_built given id inside) in
+      record {
+        later = record ghost {
+          spares = assigned ghost.spares id (some new_spare);
+          kept = kept;
+          locals = assigned ghost.locals id (some own);
+        };
+        moved = false;
+        next = stepped given.build now registers;
+        new_spare = new_spare;
+        code = next.0;
+        mir = next.1;
+        moves = moves_then given id one.1 two.1;
+        inside = record {
+          books = rw (same.0, same.1, same.2) two.0;
+          shared = shared;
+          is_in = record {
+            thread = inside.is_in.thread;
+            own = assigned_here ghost.locals id (some own);
+            frames = inside.is_in.frames;
+            has_spare = assigned_here ghost.spares id (some new_spare);
+          };
+        };
+        awake = awake;
+        has_registers = refl;
+        obeys = next.3;
+        gets_on = inr next.2;
+      }
 
--- What the proof adds to a process.
-pub record Ghost (processor : Processor) : Type 0 where
-  pub threads : List Thread
-  pub world : World
-  pub used : Usage
-  pub frames : ThreadId → List Frame
-  pub locals : ThreadId → Option (Local processor)
-  pub spares : ThreadId → Option Spare
-  pub tables : processor.Tables
-  pub kept : (index : ℕ) → Bool
+  pub clears_alone : (part : Reserve) (word : Range)
+      → spare ≡ reserved part
+      → ((address : ℕ)
+          → in_range word address ≡ true
+          → in_range (whole_pages part.pages) address ≡ true)
+      → Executes processor (setting_of given.build region) (atomic (writes word)) now (λ cpu.
+        ((address : ℕ) → in_range word address ≡ true → cpu.bytes address ≡ 0)
+        × (sequel_of given id region code mir).AfterCode
+            (reserved (cleared word part))
+            (stepped given.build now cpu.registers))
+      → Alone given id scene ghost region spare code now.cpu.registers [] (atomic (writes word))
+  clears_alone part word is_spare within executes =
+      let laws = plain_of given id inside in
+      let aside = λ (address : ℕ) (there : in_range word address ≡ true).
+        laws.spare_is_aside part address (ap region_of is_spare) (within address there) in
+      record {
+        bytes = now.cpu.bytes;
+        may_run = executes.0;
+        reads_enough = λ _ never. absurd never;
+        has_bytes = laws.is_well_formed.has_bytes;
+        has_image = laws.is_well_formed.has_image;
+        replays = tt;
+        is_mapped = (λ _ never. absurd (false≢true never), λ address may. (aside address may).0);
+        sees = λ _ never. absurd (false≢true never);
+        reads_alone = λ _ never. absurd (false≢true never);
+        writes_alone = inl λ address may. nobody_reads address (aside address may);
+        is_delivered = λ address may.
+            laws.spare_is_delivered part address (ap region_of is_spare) (within address may);
+        retire = λ last registers tags permits can_act retags went.
+            let result = executes.1 _ went in
+            inl (
+              retires_with (record scene { real = after_action scene.real id last; tags = tags })
+                registers (reserved (cleared word part)) ghost.kept (refl, refl, refl)
+                (rw is_spare (elim [ mapped_bytes ↦ omega | unmappings ↦ omega | _ ↦ omega ])) omega
+                inside.books.balances.has_spawned refl
+                (laws.on_clear part word last tags (ap region_of is_spare) within permits can_act
+                  retags result.0)
+                result.1);
+      }
 
--- One thread's part of that.
-pub record Slice (processor : Processor) : Type 0 where
-  pub thread : Option Thread
-  pub own : Option (Local processor)
-  pub frames : List Frame
-  pub spare : Option Spare
-  pub naps : Naps
+  mod _ (index : ℕ) (below : index < 2) where
+    abbrev before : State processor
+    before = with_slot given.build index (seen_by scene.real id) now
 
--- All of a process but its threads.
-pub record Scene : Type 0 where
-  pub real : Buffered
-  pub tags : Tags
-  pub mapped : (address : ℕ) → Bool
-  pub leaving : (address : ℕ) → Bool
-  pub count : ℕ
-  pub trace : List Event
-  pub ledger : Ledger
+    abbrev value : ℕ
+    value = found_in given.build (whole_of scene ghost) id index
 
-mod _ {processor : Processor} where
-  abbrev pub scene_of : Process processor → Tags → Scene
-  scene_of now tags = record {
-    real = now.memory;
-    tags = tags;
-    mapped = now.mapped;
-    leaving = now.leaving;
-    count = now.task_count;
-    trace = now.trace;
-    ledger = now.ledger;
-  }
+    keeps_buffers : (last : Action)
+        → Permits (atomic (updates (slot_at given.build index))) last
+        → length ((after_action scene.real id last).buffers id) ≡ length (scene.real.buffers id)
+    keeps_buffers (locks _ _) _ = refl
+    keeps_buffers _ never = absurd never
 
-  abbrev pub slice_of : Ghost processor → ThreadId → Slice processor
-  slice_of ghost id = record {
-    thread = get_elem? ghost.threads id;
-    own = ghost.locals id;
-    frames = ghost.frames id;
-    spare = ghost.spares id;
-    naps = naps_of id ghost.world.sleepers;
-  }
+    slot_alone :
+        processor.MayRun given.build.host.image
+          (atomic (updates (slot_at given.build index)))
+          before.cpu
+        → ((last : Action) (cpu : Cpu processor.Registers)
+            → Permits (atomic (updates (slot_at given.build index))) last
+            → CanAct scene.real id last
+            → processor.Step given.build.host.image
+                (atomic (updates (slot_at given.build index)))
+                before.cpu cpu
+            → left_in given.build (whole_of scene ghost) id index last
+              ≡ slot_value given.build index cpu.bytes
+            → let after = record scene { real = after_action scene.real id last } in
+              Retired given id scene ghost region spare code after cpu.registers
+              ⊎ Left given id scene ghost region spare code after cpu.registers)
+        → Alone given id scene ghost region spare code now.cpu.registers []
+            (atomic (updates (slot_at given.build index)))
+    slot_alone may_run retire =
+        let laws = plain_of given id inside in
+        let aside = (laws.sees_slot index below).2 in
+        let slot = slot_at given.build index in
+        record {
+          bytes = before.cpu.bytes;
+          may_run = may_run;
+          reads_enough = λ _ never. absurd never;
+          has_bytes = λ address.
+              by_test (in_range slot address) (λ there. rw there (laws.sees_bytes address))
+                λ apart. rw apart (laws.is_well_formed.has_bytes address);
+          has_image = λ address n found.
+              by_test (in_range slot address)
+                (λ there. absurd (none-ne-some n (sym (aside address there).2 ∙ found)))
+                λ apart. rw apart (laws.is_well_formed.has_image address n found);
+          replays = tt;
+          is_mapped = (λ address may. (aside address may).1, λ address may. (aside address may).0);
+          sees = λ address may. rw may;
+          reads_alone = λ address may. nobody_writes address (aside address may);
+          writes_alone = inl λ address may. nobody_reads address (aside address may);
+          is_delivered = λ address may.
+              given.laws.outside_is_delivered (whole_of scene ghost) id address inside.shared
+                (grind_qf only (may, below));
+          retire = λ last registers tags permits can_act retags went.
+              subst
+                (λ it.
+                  let after = record scene { real = after_action scene.real id last; tags = it } in
+                  Retired given id scene ghost region spare code after registers
+                  ⊎ Left given id scene ghost region spare code after registers)
+                (same_tags retags (keeps_buffers last permits))
+                (retire last _ permits can_act went (
+                  same_value given.build index _ _ λ address there.
+                    let same : seen_by scene.real id address ≡ before.cpu.bytes address =
+                      rw there in
+                    ap (λ n. patched (written_by last) (λ _. n) address) same));
+        }
 
-  abbrev pub whole_of : Scene → Ghost processor → Whole processor
-  whole_of scene ghost = record {
-    world = ghost.world;
-    count = scene.count;
-    locals = ghost.locals;
-    real = scene.real;
-    tags = scene.tags;
-    mapped = scene.mapped;
-    tables = ghost.tables;
-    kept = ghost.kept;
-  }
+    holds_taken : (to_spawn : Bool) (n : ℕ)
+        → spare_from given.build n ≡ region_of (taken given.build to_spawn n)
+    holds_taken true n = by_test (eqb n 0) (λ is_zero. rw is_zero) λ not_zero. rw not_zero
+    holds_taken false n = by_test (eqb n 0) (λ is_zero. rw is_zero) λ not_zero. rw not_zero
 
-  abbrev pub local_of : (region : Region) (spare : Spare) → State processor → Local processor
-  local_of region spare now = record {
-    region = region;
-    spare = region_of spare;
-    memory = now.memory;
-    touched = now.touched;
-    bytes = now.cpu.bytes;
-    tables = now.tables;
-  }
+    pays_for_taken : (to_spawn : Bool) (n : ℕ) (resource : Resource)
+        → (eqb n 0 ≡ false → ghost.kept index ≡ true)
+        → owed_for (assigned ghost.kept index false) resource
+            + in_arrears id (some (taken given.build to_spawn n)) resource
+          ≤ owed_for ghost.kept resource + in_arrears id (some no_spare) resource
+    pays_for_taken to_spawn n unmappings is_full =
+        let owed = owed_once_set ghost.kept index false below in
+        by_test (eqb n 0) (λ is_zero. rw is_zero (omega owed))
+          λ not_zero.
+            let one : cond {A = ℕ} (ghost.kept index) 1 0 ≡ 1 = rw (is_full not_zero) in
+            by_test to_spawn (λ yes. rw (not_zero, yes) (omega owed))
+              λ no. rw (not_zero, no) (omega (owed, one))
+    pays_for_taken to_spawn n _ _ =
+        by_test (eqb n 0) (λ is_zero. rw is_zero omega)
+          λ not_zero.
+            by_test to_spawn (λ yes. rw (not_zero, yes) omega) λ no. rw (not_zero, no) omega
 
-  abbrev pub with_bytes : State processor → (ℕ → ℕ) → State processor
-  with_bytes now bytes = record now { cpu.bytes = bytes }
+    pub takes_alone : (to_spawn : Bool)
+        → spare ≡ no_spare
+        → ((found : ℕ → ℕ)
+            → ((address : ℕ) → found address < 256)
+            → IsSlotValue given.build (slot_value given.build index found)
+            → Executes processor
+                (setting_of given.build region)
+                (atomic (updates (slot_at given.build index)))
+                (with_slot given.build index found now)
+                λ cpu.
+                  (slot_value given.build index cpu.bytes ≡ 0)
+                  × (sequel_of given id region code mir).AfterCode
+                      (taken given.build to_spawn (slot_value given.build index found))
+                      (stepped given.build now cpu.registers))
+        → Alone given id scene ghost region spare code now.cpu.registers []
+            (atomic (updates (slot_at given.build index)))
+    takes_alone to_spawn has_none body =
+        let laws = plain_of given id inside in
+        let seen = laws.sees_slot index below in
+        let executes = body (seen_by scene.real id) laws.sees_bytes seen.0 in
+        let is_full : eqb value 0 ≡ false → ghost.kept index ≡ true =
+          λ not_zero. grind_qf only (seen.1, not_zero) in
+        let has_spawned = inside.books.balances.has_spawned in
+        slot_alone executes.0 λ last cpu permits can_act went is_left.
+          let result = executes.1 cpu went in
+          let after = record scene { real = after_action scene.real id last } in
+          let kept = assigned ghost.kept index false in
+          inl (
+            retires_with after cpu.registers (taken given.build to_spawn value) kept
+              (refl, refl, refl)
+              (λ resource. rw has_none (omega (pays_for_taken to_spawn value resource is_full)))
+              (by_test (eqb value 0) (λ is_zero. rw is_zero omega)
+                λ not_zero.
+                  by_test to_spawn (λ yes. rw (not_zero, yes) omega)
+                    λ no. rw (not_zero, no) (omega (has_spawned index (is_full not_zero))))
+              (λ other still. has_spawned other (grind_qf only still))
+              (by_test (eqb value 0) (λ is_zero. rw is_zero)
+                λ not_zero. by_test to_spawn (λ yes. rw (not_zero, yes)) λ no. rw (not_zero, no))
+              (subst
+                (λ it. given.Shared (
+                  with_local given.build (whole_of after (record ghost { kept = kept })) id
+                    (record (local_of region spare now) { spare = it })))
+                (holds_taken to_spawn value)
+                (laws.on_take index last below (ap region_of has_none) permits can_act
+                  (is_left ∙ result.0)))
+              result.1)
 
-  pub record IsIn (slice : Slice processor) (region : Region) (spare : Spare)
-      (now : State processor) : Type 0 where
-    pub thread : slice.thread ≡ some now.thread
-    pub own : slice.own ≡ some (local_of region spare now)
-    pub frames : slice.frames ≡ now.frames
-    pub has_spare : slice.spare ≡ some spare
-
-abbrev pub open_call : (name : String)
-    → SystemCall
-    → (built : List Range) → Loads
-    → Footprint
-    → (sent : List (List ℕ)) → OpenCall
-open_call name row built loads footprint sent = record {
-  row = row;
-  request = request_for (with_built built loads (transfer_of name footprint)) sent;
-  filled = footprint.filled;
-}
-
--- The kernel has charged for the service, which has changed the thread's spare.
-pub data IsUnderWay : Service → (before during : Spare) → Type 0 where
-  mapping : {size : ℕ} → IsUnderWay (Service.maps size) no_spare being_mapped
-  advising : {part : Range} → IsUnderWay (Service.advises part) may_advise no_spare
-
-abbrev pub spares_for : Service → Spare × Spare
-spares_for (Service.advises _) = (may_advise, no_spare)
-spares_for _ = (no_spare, being_mapped)
-
-pub spares_of : {service : Service} {before during : Spare}
-    → IsUnderWay service before during
-    → (before ≡ (spares_for service).0) × (during ≡ (spares_for service).1)
-spares_of mapping = (refl, refl)
-spares_of advising = (refl, refl)
-
--- How long a thread's code may run before its MIR moves.
-pub data Delay (Rank : Type 0) : Type 0 where
-  unranked : Delay Rank
-  in_code in_service : Rank → Delay Rank
-
-mod _ {processor : Processor} (given : Premises processor) where
-  abbrev pub IsShorter : (new old : Delay given.protocol.Rank) → Type 0
-  IsShorter unranked _ = ⊥
-  IsShorter _ unranked = Unit
-  IsShorter (in_code new) (in_code old) = given.protocol.Less new old
-  IsShorter (in_code new) (in_service old) = given.protocol.Less new old
-  IsShorter (in_service new) (in_code old) = new ≡ old
-  IsShorter (in_service _) (in_service _) = ⊥
-
-  abbrev pub WereBuilt : processor.Tables → Type 0
-  WereBuilt = Updates (cache_of given.build) (λ _. true) (cache_of given.build).empty
-
-  -- All that holds of the threads together, apart from `Shared`.
-  pub record Books (count : ℕ) (trace : List Event) (ledger : Ledger) (ghost : Ghost processor)
-      : Type 0 where
-    pub is_safe : StaysSafe (source_in given.build) (running ghost.threads ghost.world)
-    pub same_count : length ghost.threads ≡ count
-    pub same_trace : calls_in ghost.world.trace ≡ trace
-    pub few_failures : Excuses given.build.source.config ledger ghost.world.trace
-    pub balances :
-        Balances given.build.source.config ledger ghost.threads ghost.used ghost.spares ghost.kept
-    pub tables_built : WereBuilt ghost.tables
-    pub own_tables_built :
-        (id : ThreadId) (own : Local processor) → ghost.locals id ≡ some own → WereBuilt own.tables
-
-  abbrev pub sequel_of :
-      ThreadId → (region : Region) (code mir : given.protocol.Rank) → Sequel given.build
-  sequel_of id region code mir = record {
-    AfterCode = λ kept after.
-        (a b : given.protocol.Rank) × given.protocol.Less a code
-        × given.protocol.Obeys id region a b kept after;
-    AfterMir = λ kept after.
-        (a b : given.protocol.Rank) × given.protocol.Less b mir
-        × given.protocol.Obeys id region a b kept after;
-    AfterBoth =
-        λ kept after. (a b : given.protocol.Rank) × given.protocol.Obeys id region a b kept after;
-    Child = λ child part after.
-        (a b : given.protocol.Rank) × given.protocol.Obeys child part a b no_spare after;
-    Leaving = given.protocol.Leaving;
-  }
-
-  abbrev pub AreWithin : Rights → (stable : ℕ → Bool) → Type 0
-  AreWithin rights stable =
-      ((address : ℕ)
-        → lets_read rights address ≡ true
-        → given.build.host.is_loaded address || stable address ≡ true)
-      × ((address : ℕ)
-          → lets_write rights address ≡ true
-          → given.build.host.is_loaded_writable address || stable address ≡ true)
-
-  abbrev pub leaving_rights : Rights
-  leaving_rights = plain (λ address. is_some (given.build.host.image.bytes address)) λ _. false
-
-  mod _ (id : ThreadId) (region : Region) (spare : Spare) where
-    abbrev pub rights_for : (sequel : Sequel given.build) (now : State processor)
-        → CodeMove given.build id region sequel spare now
-        → Rights
-    rights_for _ now (plainly _) = rights_of given.build id (local_of region spare now)
-    rights_for _ _ (on_cache access _ _ _ _ _ _) = atomic access
-    rights_for _ _ (atomically access _ _ _) = atomic access
-    rights_for _ _ (takes index _ _ _ _) = atomic (updates (slot_at given.build index))
-    rights_for _ _ (clears _ word _ _ _) = atomic (writes word)
-    rights_for _ _ (offers index _ _ _ _ _ _ _ _ _) = atomic (updates (slot_at given.build index))
-
-    abbrev pub ObeysFrom : Delay given.protocol.Rank → State processor → Type 0
-    ObeysFrom delay now =
-        (code mir : given.protocol.Rank) × IsShorter (in_code code) delay
-        × given.protocol.Obeys id region code mir spare now
-
-    abbrev pub MayResume :
-        Delay given.protocol.Rank → processor.Registers → (result : ℤ) → State processor → Type 0
-    MayResume delay before result now =
-        (after : processor.Registers)
-        → given.build.host.kernel.Resumes before result after
-        → ObeysFrom delay (with_registers given.build now after)
-
-    -- MIR has made a system call's request. The thread still holds what it sent.
-    pub data Awaits (registers : processor.Registers) (now : State processor) (sent : List (List ℕ))
-        : Service → Type 0 where
-      awaits :
-          (name : String) (row : SystemCall) (loads : Loads) (footprint : Footprint)
-          (lent : Option LentStack) (built : List Range) (next : ℤ → Computation)
-          (callers : List Caller)
-          → now.thread ≡ at_builtin
-              (on_world (await_reply (open_call name row built loads footprint sent)))
-              next callers
-          → InSync processor (setting_of given.build region) now
-          → given.build.source.program.system_calls name ≡ some row
-          → AreShared now.memory footprint.filled
-          → MayLend (setting_of given.build region) now.memory lent
-          → ((address : ℕ)
-              → in_ranges (with_built built loads (transfer_of name footprint)).sent address ≡ true
-              → HasTouched now.memory now.touched address
-                ⊎ (is_private (setting_of given.build region) now.memory address ≡ true))
-          → ((bytes : ℕ → ℕ) (result : ℤ) (later : State processor)
-              → SameBeside lent now.cpu.bytes bytes
-              → fits i64 result ≡ true
-              → Synchronizes processor
-                  (setting_of given.build region)
-                  (record now { thread = resumed (next result) callers; cpu.bytes = bytes })
-                  later
-              → MayResume unranked registers result later)
-          → Awaits registers now sent (transfers (transfer_with built loads lent name footprint))
-
-  mod _ (id : ThreadId) (delay : Delay given.protocol.Rank) (slice : Slice processor) where
-    pub record IsReady (registers : processor.Registers) : Type 0 where
-      pub region : Region
-      pub spare : Spare
-      pub now : State processor
-      pub code : given.protocol.Rank
-      pub mir : given.protocol.Rank
-      pub is_in : IsIn slice region spare now
-      pub awake : slice.naps ≡ no_naps
-      pub has_registers : now.cpu.registers ≡ registers
-      pub has_delay : (delay ≡ in_code code) ⊎ (delay ≡ unranked)
-      pub obeys : given.protocol.Obeys id region code mir spare now
-
-    pub record IsExecuting (stable : ℕ → Bool) (start : processor.Registers) (log : Log)
-        : Type 0 where
-      pub region : Region
-      pub spare : Spare
-      pub now : State processor
-      pub code : given.protocol.Rank
-      pub mir : given.protocol.Rank
-      pub is_in : IsIn slice region spare (with_bytes now (replayed log now.cpu.bytes))
-      pub awake : slice.naps ≡ no_naps
-      pub has_registers : now.cpu.registers ≡ start
-      pub has_delay : delay ≡ in_code code
-      pub was_valid : IsValid processor (setting_of given.build region) now
-      pub move : CodeMove given.build id region (sequel_of id region code mir) spare now
-      pub replays : Replays log now.cpu.bytes
-      pub has_log : IsPlain (rights_for id region spare _ now move) ⊎ (log ≡ [])
-      pub is_stable : AreWithin (rights_for id region spare _ now move) stable
-
-    pub record HasEntered (registers : processor.Registers) (service : Service) : Type 0 where
-      pub region : Region
-      pub spare : Spare
-      pub now : State processor
-      pub code : given.protocol.Rank
-      pub mir : given.protocol.Rank
-      pub is_in : IsIn slice region spare now
-      pub awake : slice.naps ≡ no_naps
-      pub has_registers : now.cpu.registers ≡ registers
-      pub has_delay : delay ≡ in_service code
-      pub serves : Serves given.build id region (sequel_of id region code mir) spare now service
-
-    -- A thread in the kernel, whose MIR has yet to take its step.
-    pub record IsPoised (registers : processor.Registers) : Type 0 where
-      pub region : Region
-      pub spare : Spare
-      pub now : State processor
-      pub code : given.protocol.Rank
-      pub mir : given.protocol.Rank
-      pub is_in : IsIn slice region spare now
-      pub awake : slice.naps ≡ no_naps
-      pub has_registers : now.cpu.registers ≡ registers
-      pub has_delay : delay ≡ in_service code
-
-    abbrev pub IsHolding : processor.Registers → Service → (sent : List (List ℕ)) → Type 0
-    IsHolding registers service sent =
-        (it : Transfer) × (service ≡ transfers it)
-        × (poised : IsPoised registers) × MayTransfer given.build id poised.region
-            (sequel_of id poised.region poised.code poised.mir) poised.spare poised.now it
-        × (sent ≡ sent_from poised.now.cpu.bytes it)
-
-    pub record IsWaiting (registers : processor.Registers) (service : Service)
-        (sent : List (List ℕ)) : Type 0 where
-      pub region : Region
-      pub spare : Spare
-      pub now : State processor
-      pub is_in : IsIn slice region spare now
-      pub awake : slice.naps ≡ no_naps
-      pub has_asked : Awaits id region spare registers now sent service
-
-    pub record IsCopying (registers : processor.Registers) (service : Service) (wanted : ℕ → ℕ)
-        (result : ℤ) : Type 0 where
-      pub is_transfer : (it : Transfer) × (service ≡ transfers it)
-      pub region : Region
-      pub spare : Spare
-      pub final : State processor
-      pub bytes : ℕ → ℕ
-      pub is_in : IsIn slice region spare (with_bytes final bytes)
-      pub awake : slice.naps ≡ no_naps
-      pub has_delay : delay ≡ unranked
-      pub may_read : (address : ℕ)
-          → kernel_reads service address ≡ true
-          → is_readable (setting_of given.build region) final.memory final.touched address ≡ true
-      pub may_fill : (address : ℕ)
-          → kernel_writes service address ≡ true
-          → is_writable (setting_of given.build region) final.memory final.touched address ≡ true
-      pub may_lend : MayLend (setting_of given.build region) final.memory (lent_for service)
-      pub will_have : (address : ℕ)
-          → in_lent (lent_for service) address ≡ false
-          → final.cpu.bytes address
-            ≡ cond (kernel_fills service address) (wanted address) (bytes address)
-      pub in_sync : InSync processor (setting_of given.build region) final
-      pub goes_on : (last : ℕ → ℕ) (later : State processor)
-          → SameBeside (lent_for service) final.cpu.bytes last
-          → Synchronizes processor (setting_of given.build region) (with_bytes final last) later
-          → MayResume id region spare unranked registers result later
-
-    -- MIR has taken its step, and the kernel will give one of these results.
-    pub record IsServed (registers : processor.Registers) (IsResult : ℤ → Type 0) : Type 0 where
-      pub region : Region
-      pub spare : Spare
-      pub now : State processor
-      pub is_in : IsIn slice region spare now
-      pub awake : is_ahead spare ≡ true → slice.naps ≡ no_naps
-      pub goes_on :
-          (result : ℤ) → IsResult result → MayResume id region spare delay registers result now
-
-    -- Until the call returns, the thread keeps the pages that it got to itself.
-    pub record HasAnswer (registers : processor.Registers) (service : Service) (result : ℤ)
-        : Type 0 where
-      pub region : Region
-      pub spare : Spare
-      pub now : State processor
-      pub held : List History.Access
-      pub is_in : IsIn slice region spare (record now { touched = held })
-      pub awake : is_ahead spare ≡ true → slice.naps ≡ no_naps
-      pub goes_on : MayResume id region spare delay registers result now
-      pub lets_go :
-          (held ≡ now.touched)
-          ⊎ (([] ≡ now.touched) × InSync processor (setting_of given.build region) now)
-      pub has_got : (address : ℕ)
-          → pages_from service result address ≡ true
-          → HasGot (local_of region spare (record now { touched = held })) address
-      pub is_no_claim : (probe : ℕ) → ¬ (service ≡ claims_stack probe)
-
-    abbrev pub IsAsking : processor.Registers → Service → Type 0
-    IsAsking registers service =
-        (before : Spare) × (during : Spare) × (it : IsPoised registers) × (IsUnderWay service before
-            during
-          × (it.spare ≡ during))
-        × Serves given.build id it.region (sequel_of id it.region it.code it.mir) before it.now
-            service
-
-    abbrev pub IsDiscarding : processor.Registers → Service → Type 0
-    IsDiscarding registers service =
-        (part : Range) × (service ≡ Service.discards part)
-        × IsServed registers (λ _. Unit)
-        × (slice.spare ≡ some (discarded part))
-        × (slice.naps ≡ no_naps)
-
-    abbrev pub IsLiving : (stable : ℕ → Bool) → Task processor → Type 0
-    IsLiving _ (ready registers) = IsReady registers
-    IsLiving stable (executing start log) = IsExecuting stable start log
-    IsLiving _ (in_kernel registers service phase) = elim phase [
-      | entered ↦ HasEntered registers service
-      | working ↦ IsAsking registers service ⊎ IsDiscarding registers service
-      | asleep _ ↦
-          (address expected : ℕ) × (timeout : Option Range) × (service ≡ Service.waits address
-              expected timeout)
-          × (slice.naps ≡ λ test.
-              test (record { thread = id; address = address; has_timeout = is_some timeout }))
-          × IsServed registers (λ _. Unit)
-          × ((own : Local processor) × (slice.own ≡ some own)
-              × ((place : ℕ)
-                  → kernel_reads service place ≡ true
-                  → is_private (setting_of given.build own.region) own.memory place ≡ true))
-      | holding sent ↦ IsHolding registers service sent
-      | withdrawn ↦ (sent : List (List ℕ)) × IsHolding registers service sent
-      | copying wanted result ↦ IsCopying registers service wanted result
-      | asking sent ↦ IsWaiting registers service sent
-      | abandoned ↦ (sent : List (List ℕ)) × IsWaiting registers service sent
-      | answered result ↦ HasAnswer registers service result
-    ]
-    IsLiving _ absent = ⊥
-
-  abbrev pub IsLeaving : Task processor → Type 0
-  IsLeaving (ready registers) = given.protocol.Leaving registers
-  IsLeaving (executing start log) =
-      given.protocol.Leaving start
-      × (given.build.host.kernel.service_at start ≡ none)
-      × Replays log (patched given.build.host.image.bytes λ _. 0)
-      × (replayed log (patched given.build.host.image.bytes λ _. 0)
-          ≡ patched given.build.host.image.bytes λ _. 0)
-  IsLeaving (in_kernel registers service phase) = elim phase [
-    | entered ↦ service ≡ ends_thread
-    | answered result ↦
-        (is_plain_answer service result ≡ true)
-        × ((after : processor.Registers)
-            → given.build.host.kernel.Resumes registers result after
-            → given.protocol.Leaving after)
-    | _ ↦ ⊥
-  ]
-  IsLeaving absent = Unit
-
-  pub data Behaves (id : ThreadId) (task : Task processor) (delay : Delay given.protocol.Rank)
-      (stable : ℕ → Bool) (slice : Slice processor) : Type 0 where
-    living : IsLiving id delay slice stable task → Behaves id task delay stable slice
-    leaving : (value : Value)
+    pub offers_alone : (returned : Value)
         → ¬ (id ≡ 0)
-        → slice.thread ≡ some (at_node (ret value) [])
-        → slice.naps ≡ no_naps
-        → IsLeaving task
-        → Behaves id task delay stable slice
-    unborn :
-        ¬ (id ≡ 0)
-        → slice.thread ≡ none
-        → slice.frames ≡ []
-        → slice.naps ≡ no_naps
-        → task ≡ absent
-        → delay ≡ unranked
-        → Behaves id task delay stable slice
-
-  pub record Core (now : Process processor) (tags : Tags)
-      (delays : ThreadId → Delay given.protocol.Rank) (ghost : Ghost processor) : Type 0 where
-    pub books : Books now.task_count now.trace now.ledger ghost
-    pub shared : given.Shared (whole_of (scene_of now tags) ghost)
-    pub owes : Owes now.mapped now.leaving ghost.spares
-    pub behaves :
-        (id : ThreadId) → Behaves id (now.tasks id) (delays id) (now.stable id) (slice_of ghost id)
+        → now.thread ≡ at_node (ret returned) []
+        → InSync processor (setting_of given.build region) now
+        → spare ≡ no_spare
+        → ((block : BlockId) → own_part (setting_of given.build region) now.memory block ≡ none)
+        → pages_under given.build region ≡ kept_at given.build region.stack.start
+        → ((found : ℕ → ℕ)
+            → ((address : ℕ) → found address < 256)
+            → IsSlotValue given.build (slot_value given.build index found)
+            → Executes processor
+                (setting_of given.build region)
+                (atomic (updates (slot_at given.build index)))
+                (with_slot given.build index found now)
+                λ cpu.
+                  (slot_value given.build index found ≡ 0
+                    → (slot_value given.build index cpu.bytes ≡ region.stack.start)
+                      × given.protocol.Leaving cpu.registers)
+                  × (¬ (slot_value given.build index found ≡ 0)
+                      → (slot_value given.build index cpu.bytes
+                          ≡ slot_value given.build index found)
+                        × (sequel_of given id region code mir).AfterCode no_spare
+                            (stepped given.build now cpu.registers)))
+        → Alone given id scene ghost region spare code now.cpu.registers []
+            (atomic (updates (slot_at given.build index)))
+    offers_alone returned not_main is_at in_sync has_none owns_nothing has_size body =
+        let laws = plain_of given id inside in
+        let seen = laws.sees_slot index below in
+        let executes = body (seen_by scene.real id) laws.sees_bytes seen.0 in
+        let found = inside.is_in.thread ∙ ap some is_at in
+        let had = inside.is_in.has_spare ∙ ap some has_none in
+        slot_alone executes.0 λ last cpu permits can_act went is_left.
+          let result = executes.1 cpu went in
+          let after = record scene { real = after_action scene.real id last } in
+          by_equality value 0
+            (λ is_empty.
+              let made =
+                (sync_of given id inside in_sync).on_offer index last below not_main
+                  (ap region_of has_none) owns_nothing
+                  (cleans_up_safely given id scene.tags scene.count scene.trace scene.ledger ghost
+                    returned inside.books found had awake)
+                  has_size permits can_act is_empty (is_left ∙ (result.0 is_empty).0) in
+              let clean =
+                cleaned given id scene.tags scene.count scene.trace scene.ledger ghost returned
+                  inside.books found had awake made.1 in
+              let was_empty : cond {A = ℕ} (ghost.kept index) 1 0 ≡ 0 =
+                grind_qf only (seen.1, is_empty) in
+              let paid =
+                sets_spare given id clean.books scene.tags none (assigned ghost.kept index true)
+                  clean.found clean.has_spare scene.ledger clean.books.few_failures
+                  (elim [
+                    | unmappings ↦
+                        omega (not_main, was_empty, owed_once_set ghost.kept index true below)
+                    | _ ↦ omega
+                  ])
+                  omega
+                  (λ _ _. omega only (not_main, index_in_bounds clean.threads id _ clean.found))
+                  refl in
+              let gone =
+                sets_local given id paid.0 scene.tags none ghost.tables clean.books.tables_built
+                  λ own never. absurd (none-ne-some own never) in
+              inr (record {
+                later = _;
+                moved = _;
+                value = returned;
+                moves = moves_then given id clean.so_far (moves_then given id paid.1 gone.1);
+                books = gone.0;
+                shared = made.2;
+                not_main = not_main;
+                found = clean.found;
+                awake = clean.awake;
+                is_leaving = (result.0 is_empty).1;
+              }))
+            λ is_full. inl (
+              retires_with after cpu.registers no_spare ghost.kept (refl, refl, refl)
+                (λ resource. rw has_none omega) omega inside.books.balances.has_spawned refl
+                (subst (λ it. given.Shared (record (whole_of after ghost) { locals = it }))
+                  (still_has ghost.locals (local_of region no_spare now)
+                    (inside.is_in.own ∙ ap (λ it. some (local_of region it now)) has_none))
+                  (laws.on_miss index last below permits can_act (is_left ∙ (result.1 is_full).0)))
+                (result.1 is_full).1)
+      where
+        still_has : {A : Type 0} (table : ThreadId → Option A) (it : A)
+            → table id ≡ some it
+            → table ≡ assigned table id (some it)
+        still_has _ _ has = fun_ext λ other. grind_qf only has

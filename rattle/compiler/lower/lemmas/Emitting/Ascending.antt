@@ -1,144 +1,253 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lists of flags in increasing order, which their members decide.
+-- A coroutine's functions and frame, from what `Context::coroutine` computes.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Erasure use LangItems
+use Rattle.body.specs.Coroutines as plan
+from Rattle.body.specs.Erasure use LangItems, erase_table
 use Rattle.body.specs.Lowering as Lower
-from Rattle.body.specs.Lowering use Convention
-from Rattle.body.specs.Meaning use numbers
 use Rattle.body.specs.Syntax
-from Rattle.body.types use handle-Variable as Variable
-from Rattle.lower.specs.Internal.Flagging use AddsInOrder, IsAscending, has
-from Rattle.lower.specs.Lemmas.Lists use by_test
-from RattleLemmas.Lists use insert
-from RattleLists.Cases use not_none, same_some
-from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use Bool, false, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use some as Some
-from std.Path use ap₂, refl, ◌≡◌
+use Rattle.body.specs.Types as types
+from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
+from Rattle.lower.specs.Internal.Emitting use Keeps, Refuses
+from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, HasType
+from Rattle.lower.specs.Internal.Framing use
+    Resumes, as_written, field_types, planned, typed_coroutine
+from Rattle.lower.specs.Internal.Scene use
+    Fits, IsErasureOf, Scene, lang, number, seen, tables, typed
+from Rattle.lower.specs.Known use Known
+from Rattle.lower.specs.Lemmas.Emitting.Contents use as_written-push, parameters_are_declared
+from Rattle.lower.specs.Lemmas.Emitting.Plans use after_scratch, still_planned
+from Rattle.lower.specs.Lemmas.Machines use entry_is_erased, explains_more, generics_are_erased
+from Rattle.lower.specs.Lemmas.Machines.Coroutines use counts_awaits, scene
+from Rattle.lower.specs.Lemmas.Sequences use kept_fits
+from Rattle.lower.specs.Lowers use coroutine_lowering_with
+from Rattle.lower.specs.Refusals use Explains
+from Rattle.lower.types use
+    context-Error as Error, emitter-Emitter as Emitter, erasure-Erasure as Erasure
+from Rattle.mir.specs.Items use enter, generics_of
+from Rattle.mir.specs.Meaning use term_of, ty_of
+from Rattle.mir.specs.Types.Items.ItemEntry use Entry
+from Rattle.mir.specs.Types.Items.ItemGenerics use Generics
+from Rattle.mir.specs.Types.TyTerm use Term
+from Rattle.mir.types use
+    item-Entry as Entry-variants, rvalue-Projection as Projection, ty-Ty as mir-Ty
+from Rattle.types.types use table-Ty as Ty
+from RattleDenotation.Coroutine use resumed
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax as Mir
+from RattleLemmas.Proofs.Lists.Maps use map-take_next
+from RattleLists.Ends use map_next
+from native.Bool use ltb
+from native.List use
+    get_or, length, length-append, length-map, length-take_of_le, take, take-append_of_le
+from std.Bool use cond
+from std.List use List, [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-from_less : (least other : ℕ) (flags : List ℕ)
-    → least ≤ other
-    → IsAscending other flags
-    → IsAscending least flags
-from_less _ _ [] _ _ = tt
-from_less _ _ (_ ∷ _) less (first, rest) = (omega, rest)
+-- Each field's type is one more term.
 
-none_below : (least : ℕ) (flags : List ℕ) (flag : ℕ)
-    → IsAscending least flags
-    → flag < least
-    → has flags flag ≡ false
-none_below _ [] _ _ _ = refl
-none_below _ (first ∷ rest) flag (above, ascends) below =
-    grind_qf (none_below (first + 1) rest flag ascends omega)
+as_terms-push :
+    (its : LangItems) (c : Syntax.Coroutine) (first : ℕ) (written : List Mir.Ty) (last : Mir.Ty)
+    → plan.as_terms its c first (written ++ [ last ])
+      ≡ plan.as_terms its c first written ++ [ Mir.generic (first + length written) ]
+as_terms-push _ _ _ [] _ = ap (λ it. [ Mir.generic it ]) omega
+as_terms-push its c first (_ ∷ rest) last =
+    let next : first + 1 + length rest ≡ first + suc (length rest) = omega in
+    ap (Mir.generic first ∷◌) (rw (← next) (as_terms-push its c (first + 1) rest last))
 
-pub same_members : (least : ℕ) (left right : List ℕ)
-    → IsAscending least left
-    → IsAscending least right
-    → ((flag : ℕ) → has left flag ≡ has right flag)
-    → left ≡ right
-same_members _ [] [] _ _ _ = refl
-same_members _ [] (first ∷ _) _ _ same = absurd (grind_qf (same first))
-same_members _ (first ∷ _) [] _ _ same = absurd (grind_qf (same first))
-same_members _ (a ∷ left) (b ∷ right) (_, after_a) (_, after_b) same =
-    let not_left = λ (flag : ℕ). none_below (a + 1) left flag after_a in
-    let not_right = λ (flag : ℕ). none_below (b + 1) right flag after_b in
-    let first : a ≡ b = grind_qf (same a, same b, not_left b, not_right a) in
-    ap₂ ◌∷◌ first (
-      same_members (a + 1) left right after_a (rw first after_b)
-        λ flag. grind_qf (first, same flag, not_left flag, not_right flag))
+pub record Extends (old new : Erasure) (fields : List mir-Ty) (written : List Mir.Ty) : Type 0 where
+  pub count : new.parameter_count ≡ old.parameter_count
+  pub terms : map term_of new.terms ≡ map term_of old.terms ++ map Mir.type_term written
+  pub types : (its : LangItems) (c : Syntax.Coroutine)
+      → map ty_of fields
+        ≡ plan.u32 ∷ plan.as_terms its c (old.parameter_count + length old.terms) written
 
-pub has-append :
-    (left right : List ℕ) (flag : ℕ) → has (left ++ right) flag ≡ (has left flag || has right flag)
-has-append [] _ _ = refl
-has-append (first ∷ rest) right flag = grind_qf (has-append rest right flag)
+abbrev pub first_written : (count : ℕ) → List mir-Ty → (index : ℕ) → List Mir.Ty
+first_written count contents index = as_written count (map ty_of (take index contents))
 
--- Adding one
+pub extends_nothing : (it : Erasure) (fields : List mir-Ty) (count : ℕ) (contents : List mir-Ty)
+    → map ty_of fields ≡ [ plan.u32 ]
+    → Extends it it fields (first_written count contents 0)
+extends_nothing _ _ zero _ state = record {
+  count = refl;
+  terms = sym (append-nil _);
+  types = λ _ _. state;
+}
+extends_nothing _ _ (suc _) _ state = record {
+  count = refl;
+  terms = sym (append-nil _);
+  types = λ _ _. state;
+}
 
-still_ascends : (least : ℕ) (flags : List Variable) (position : ℕ) (flag : Variable)
-    → IsAscending least (numbers flags)
-    → position ≤ length flags
-    → (position ≡ 0 → least ≤ flag.field-0)
-    → ((before : ℕ) (other : Variable)
-        → position ≡ before + 1
-        → get_elem? flags before ≡ Some other
-        → other.field-0 < flag.field-0)
-    → ((other : Variable) → get_elem? flags position ≡ Some other → flag.field-0 < other.field-0)
-    → IsAscending least (numbers (insert flags position flag))
-still_ascends _ [] zero _ _ _ first _ _ = (first refl, tt)
-still_ascends _ [] (suc _) _ _ never _ _ _ = absurd omega
-still_ascends _ (next ∷ _) zero _ (_, ascends) _ first _ above =
-    (first refl, (omega (above next refl), ascends))
-still_ascends _ (earlier ∷ rest) (suc position) flag (its, ascends) inside _ below above = (its,
-    still_ascends (earlier.field-0 + 1) rest position flag ascends omega
-      (λ is_next. omega (below 0 earlier omega refl))
-      (λ before other same. below (suc before) other omega) above)
+pub extends_more :
+    {old now new : Erasure} (fields more : List mir-Ty) (count : ℕ) (contents : List mir-Ty)
+    (index : ℕ) (term : Term) (field content : mir-Ty)
+    → index < length contents
+    → content ≡ get_or contents index content
+    → term_of term
+      ≡ Mir.type_term (cond (ltb index count) (ty_of content) (Mir.maybe_uninit (ty_of content)))
+    → Extends old now fields (first_written count contents index)
+    → new.parameter_count ≡ now.parameter_count
+    → new.terms ≡ now.terms ++ [ term ]
+    → field ≡ mir-Ty.Term (now.parameter_count + length now.terms)
+    → more ≡ fields ++ [ field ]
+    → Extends old new more (first_written count contents (index + 1))
+extends_more {old} {now} fields _ count contents index term field content inside is is_term so_far
+      same pushed numbered added =
+    let written = first_written count contents index in
+    let last = cond (ltb index count) (ty_of content) (Mir.maybe_uninit (ty_of content)) in
+    let long : length (map ty_of (take index contents)) ≡ index =
+      length-map _ ty_of ∙ length-take_of_le index contents omega in
+    let next : first_written count contents (index + 1) ≡ written ++ [ last ] =
+      rw (map-take_next ty_of contents index content inside, ← is, as_written-push, long) in
+    let number : now.parameter_count + length now.terms
+        ≡ old.parameter_count + length old.terms + length written =
+      omega only (so_far.count, ap length so_far.terms, length-map now.terms term_of,
+        length-map old.terms term_of, length-map written Mir.type_term,
+        length-append (map term_of old.terms) (map Mir.type_term written)) in
+    record {
+      count = same ∙ so_far.count;
+      terms = rw (pushed, map_next, so_far.terms, next, map_next, is_term, append_assoc);
+      types = λ its c.
+          rw (added, map_next, so_far.types its c, next, as_terms-push its c, numbered, number);
+    }
 
-has_inserted : (flags : List Variable) (position : ℕ) (flag : Variable) (other : ℕ)
-    → has (numbers (insert flags position flag)) other
-      ≡ (has (numbers flags) other || eqb other flag.field-0)
-has_inserted [] zero _ _ = grind_qf
-has_inserted [] (suc _) _ _ = grind_qf
-has_inserted (_ ∷ _) zero _ _ = grind_qf
-has_inserted (_ ∷ rest) (suc position) flag other = grind_qf (has_inserted rest position flag other)
+variables_have_locals : (its : LangItems) (f : Syntax.Function) (convention : Lower.Convention)
+    → length f.variables ≤ length (Lower.local_types its f convention)
+variables_have_locals its f convention = omega (after_scratch its f convention)
 
-has_found : (flags : List Variable) (position : ℕ) (flag : Variable) (other : ℕ)
-    → get_elem? flags position ≡ Some flag
-    → has (numbers flags) other ≡ (has (numbers flags) other || eqb other flag.field-0)
-has_found [] _ flag _ never = absurd (not_none {a = flag} never)
-has_found (first ∷ _) zero flag _ found = rw (same_some {a = first} {b = flag} found) grind_qf
-has_found (_ ∷ rest) (suc position) flag other found =
-    grind_qf (has_found rest position flag other found)
+mod _ (known : Known) (c : Coroutine) (spare : List types.Term) where
+  abbrev s : Scene
+  s = scene known c spare
 
-mod _ (flags : List Variable) (position : ℕ) (flag : Variable) where
-  pub adds_by_inserting :
-      position ≤ length flags
-      → ((before : ℕ) (other : Variable)
-          → position ≡ before + 1
-          → get_elem? flags before ≡ Some other
-          → other.field-0 < flag.field-0)
-      → ((other : Variable) → get_elem? flags position ≡ Some other → flag.field-0 < other.field-0)
-      → AddsInOrder (numbers flags) (numbers (insert flags position flag)) flag.field-0
-  adds_by_inserting inside below above ascends =
-      (still_ascends 0 flags position flag ascends inside (λ _. omega) below above,
-        has_inserted flags position flag)
+  abbrev it : Syntax.Coroutine
+  it = typed_coroutine s c
 
-  pub adds_if_found :
-      get_elem? flags position ≡ Some flag
-      → AddsInOrder (numbers flags) (numbers flags) flag.field-0
-  adds_if_found found ascends = (ascends, λ other. has_found flags position flag other found)
+  -- The scenes before and after the emitter takes up the frame
+  abbrev pub starting : Scene
+  starting = record s { convention = plan.shifted (lang s) it }
 
--- The flags that a test picks
+  abbrev pub polling : Scene
+  polling = record s { convention = plan.convention (lang s) it }
 
-mod _ (lang : LangItems) (f : Syntax.Function) (convention : Convention) where
-  abbrev picked : ℕ → List Syntax.Place → (Syntax.Place → Bool) → List ℕ
-  picked = Lower.flags_from lang f convention
+  mod _ (erasure : Erasure) (erased : IsErasureOf s c.function erasure) where
+    pub erased_type : (ty : Ty) (result : mir-Ty)
+        → HasEntry erasure ty (HasType result)
+        → ty_of result ≡ plan.mir_ty (lang s) it (number s ty)
+    unfolding typed
+    erased_type ty result = entry_is_erased s _ erasure ty result erased
 
-  pub picked_ascend : (flag : ℕ) (places : List Syntax.Place) (test : Syntax.Place → Bool)
-      → IsAscending 0 (picked flag places test)
-  picked_ascend flag places test = from_less 0 flag _ omega (from flag places)
-    where
-      from : (first : ℕ) (rest : List Syntax.Place) → IsAscending first (picked first rest test)
-      from _ [] = tt
-      from first (place ∷ rest) =
-          by_test (test place) (λ is. rw is (omega, from (first + 1) rest))
-            λ is_not. rw is_not (from_less first (first + 1) _ omega (from (first + 1) rest))
+    pub erased_generics : (result : Generics)
+        → result.parameter_count ≡ erasure.parameter_count
+        → result.terms ≡ erasure.terms
+        → generics_of result ≡ erase_table (lang s) it.function.table
+    unfolding typed
+    erased_generics result = generics_are_erased s _ erasure result erased
 
-  pub picked_by_either :
-      (test left right : Syntax.Place → Bool) (flag : ℕ) (places : List Syntax.Place) (other : ℕ)
-      → ((place : Syntax.Place) → test place ≡ (left place || right place))
-      → has (picked flag places test) other
-        ≡ (has (picked flag places left) other || has (picked flag places right) other)
-  picked_by_either _ _ _ _ [] _ _ = refl
-  picked_by_either test left right flag (place ∷ rest) other either =
-      let later = picked_by_either test left right (flag + 1) rest other either in
-      rw (either place) (
-        by_test (left place)
-          (λ a.
-            by_test (right place) (λ b. rw (a, b) (grind_qf later)) λ b. rw (a, b) (grind_qf later))
-          λ a.
-            by_test (right place) (λ b. rw (a, b) (grind_qf later)) λ b. rw (a, b) (grind_qf later))
+  pub typed_locals : Lower.local_types (lang s) (typed s) s.convention ≡ plan.locals (lang s) it
+  unfolding typed
+  typed_locals = refl
+
+  pub captured_locals : (last : Mir.Ty)
+      → take c.function.parameter_count (plan.locals (lang s) it ++ [ last ])
+        ≡ take c.function.parameter_count (plan.locals (lang s) it)
+  captured_locals last =
+      let declared : length it.function.variables ≡ length (tables s).declarations =
+        length-map (tables s).declarations _ in
+      take-append_of_le _ _ [ last ] (
+        omega only (parameters_are_declared s c refl, declared,
+          variables_have_locals (lang s) it.function (plan.shifted (lang s) it)))
+
+  pub resumes_as : (frame : mir-Ty) (entry : Entry) (function : Mir.Function)
+      → Resumes c frame 2 [ Projection.Field 0 0 ] entry
+      → ty_of frame ≡ plan.mir_ty (lang s) it it.frame
+      → enter entry function
+        ≡ resumed (record {
+          function = function;
+          tag = plan.frame_field (lang s) it 0;
+          tag_local = plan.tag (lang s) it;
+          label_count = plan.finished (lang s) it;
+        })
+  resumes_as _ Entry-variants.Start _ never _ = absurd never
+  resumes_as _ (Entry-variants.Resume _ local _) function (place, is_local, count) erased =
+      let tag : local ≡ plan.tag (lang s) it = is_local ∙ rw (length-map, length-map) omega in
+      λ i. resumed (record {
+        function = function;
+        tag = (place ∙ ap (λ ty. Mir.field_of (Mir.deref (Mir.copy 0) ty) 0 0) erased) i;
+        tag_local = tag i;
+        label_count = (count ∙ sym (counts_awaits known c spare)) i;
+      })
+
+  abbrev pub drops_by : Mir.Body → Mir.Function
+  drops_by body = record {
+    generics = erase_table (lang s) it.function.table;
+    parameters = [ Mir.non_null ];
+    result = Mir.unit;
+    variables = Mir.non_null ∷ plan.locals (lang s) it ++ [ plan.mir_ty (lang s) it it.poll ];
+    body = body;
+  }
+
+  abbrev switching : Option Mir.Arms → (Mir.Arms → Mir.Body) → Option Mir.Function
+  switching arms body = bind arms λ all. some (drops_by (body all))
+
+  whole_of : (arms : Option Mir.Arms) (on : Mir.Arms → Mir.Body) (body : Mir.Body)
+      → bind (switching arms on) (λ its. some its.body) ≡ some body
+      → switching arms on ≡ some (drops_by body)
+  whole_of none _ _ never = absurd cc
+  whole_of (some _) _ _ same = ap (λ its. bind its λ all. some (drops_by all)) same
+
+  pub drop_from_body : (body : Mir.Body)
+      → bind (plan.drop (lang s) it) (λ its. some its.body) ≡ some body
+      → plan.drop (lang s) it ≡ some (drops_by body)
+  drop_from_body = whole_of _ _
+
+-- The emitter has taken up the frame, and the locals are listed.
+pub record IsReady (known : Known) (c : Coroutine) (spare : List types.Term) (erasure : Erasure)
+    (framed : Emitter) (contents locals : List mir-Ty) (poll : mir-Ty) : Type 0 where
+  pub erased : IsErasureOf (s known c spare) c.function erasure
+  pub fits : Fits (polling known c spare) framed
+  pub is_planned : planned (polling known c spare) framed ≡ it known c spare
+  pub fields :
+      field_types (s known c spare) (it known c spare)
+      ≡ some (as_written c.function.parameter_count (map ty_of contents))
+  pub poll_type :
+      ty_of poll ≡ plan.mir_ty (lang (s known c spare)) (it known c spare) (it known c spare).poll
+  pub are_locals :
+      let its = lang (s known c spare) in
+      let typed_c = it known c spare in
+      map ty_of locals
+      ≡ Mir.non_null ∷ Mir.non_null ∷ plan.locals its typed_c
+        ++ [ plan.mir_ty its typed_c typed_c.poll ]
+
+mod _ {known : Known} {c : Coroutine} {spare : List types.Term} {erasure : Erasure}
+    {framed now : Emitter} {contents locals : List mir-Ty} {poll : mir-Ty}
+    (ready : IsReady known c spare erasure framed contents locals poll)
+    (keeps : Keeps framed now) where
+  as_planned : (spec : Scene → Syntax.Coroutine → Option Mir.Body)
+      → spec (polling known c spare) (it known c spare)
+        ≡ spec (polling known c spare) (planned (polling known c spare) now)
+  as_planned spec =
+      let at = polling known c spare in
+      ap (spec at) (sym (still_planned keeps at ∙ ready.is_planned))
+
+  pub given : (spec : Scene → Syntax.Coroutine → Option Mir.Body) (body : Mir.Body)
+      → ((at : Scene) → Fits at now → spec at (planned at now) ≡ some body)
+      → spec (polling known c spare) (it known c spare) ≡ some body
+  given spec _ gives =
+      let at = polling known c spare in as_planned spec ∙ gives at (kept_fits keeps at ready.fits)
+
+  pub refused : (spec : Scene → Syntax.Coroutine → Option Mir.Body) (error : Error)
+      → (spec (polling known c spare) (it known c spare) ≡ none
+          → coroutine_lowering_with known c spare ≡ none)
+      → Refuses now (λ at. spec at (planned at now)) error
+      → Explains known c.function
+          (seen (s known c spare))
+          (coroutine_lowering_with known c spare ≡ none)
+          error
+  refused spec error spoils refuses =
+      let at = polling known c spare in
+      explains_more known c.function (seen at) {A = spec at (planned at now) ≡ none} error
+        (λ fails. spoils (as_planned spec ∙ fails)) (refuses at (kept_fits keeps at ready.fits))

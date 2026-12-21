@@ -1,828 +1,972 @@
--- Copyright (c) 2021 Oliver Nash. All rights reserved.
+-- Copyright (c) 2026 Scott Carnahan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Scott Carnahan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Free Lie algebras
+-- # Graded Lie algebras
 --
--- Given a commutative ring `R` and a type `X` we construct the free Lie algebra on `X` with
--- coefficients in `R` together with its universal property.
+-- This file defines classes `SetLike.GradedBracket` and `GradedLieAlgebra`, for working with Lie
+-- algebras that are graded by a collection `ℒ` of submodules.
 --
 -- ## Main definitions
 --
---   * `FreeLieAlgebra`
---   * `FreeLieAlgebra.lift`
---   * `FreeLieAlgebra.of`
---   * `FreeLieAlgebra.universal_enveloping_equiv_free_algebra`
+-- * `SetLike.GradedBracket`: A class for a bracket to be compatible with a vector-additive
+--   grading.
+-- * `GradedLieAlgebra`: A class for a Lie algebra bracket to respect an additive grading.
+-- * `GradedLieModule`: A class for a Lie module to be compatible with a vector-additive grading.
+-- * `LieDerivation.of_grading_sum`: A Lie derivation on the direct sum of graded pieces, that
+--   scalar- multiplies the pieces by an additive map applied to degree.
+-- * `LieDerivation.of_grading`: A Lie derivation on a graded Lie algebra, that scalar-multiplies
+--   graded pieces by an additive map applied to degree.
 --
--- ## Implementation details
+-- ## Implementation notes
 --
--- ### Quotient of free non-unital, non-associative algebra
---
--- We follow [N. Bourbaki, *Lie Groups and Lie Algebras, Chapters 1--3*][bourbaki1975] and construct
--- the free Lie algebra as a quotient of the free non-unital, non-associative algebra, using `Quot`
--- on an inductively-defined relation.
---
--- ### Alternative construction (needs PBW)
---
--- An alternative construction of the free Lie algebra on `X` is to start with the free unital
--- associative algebra on `X`, regard it as a Lie algebra via the ring commutator, and take its
--- smallest Lie subalgebra containing `X`. I.e.:
--- `LieSubalgebra.lie_span R (FreeAlgebra R X) (Set.range (FreeAlgebra.ι R))`.
---
--- However with this definition there does not seem to be an easy proof that the required universal
--- property holds, and I don't know of a proof that avoids invoking the Poincaré–Birkhoff–Witt
--- theorem. A related MathOverflow question is [this
--- one](https://mathoverflow.net/questions/396680/).
---
--- ## Tags
---
--- lie algebra, free algebra, non-unital, non-associative, universal property, forgetful functor,
--- adjoint functor
+-- Only internally-graded Lie algebras are treated here.
 
-from mathlib.Algebra.Algebra.Basic use
-    Algebra-to_smul_comm_class, Ring-to_int_algebra, Semiring-to_nat_algebra
-from mathlib.Algebra.Algebra.Defs use Algebra-id, IsScalarTower-right
-from mathlib.Algebra.Algebra.Equiv use AlgEquiv-fun_like-coe, ◌≃ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Hom use AlgHom-coded, AlgHom-fun_like-coe
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    NonUnitalAlgHom-add_monoid_hom_class, NonUnitalAlgHom-coded, NonUnitalAlgHom-fun_like,
-    NonUnitalAlgHom-fun_like-coe, NonUnitalAlgHom-mul_hom_class,
-    NonUnitalAlgHom-non_unital_alg_semi_hom_class, NonUnitalAlgHomClass-linear_map_class, ◌→ₙₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHom
-from mathlib.Algebra.Free use FreeMagma-coded, FreeMagma-has_mul
-from mathlib.Algebra.FreeAlgebra use
-    FreeAlgebra, FreeAlgebra-algebra, FreeAlgebra-coded, FreeAlgebra-ring, FreeAlgebra-semiring
-use mathlib.Algebra.FreeAlgebra.FreeAlgebra
-from mathlib.Algebra.FreeNonUnitalNonAssocAlgebra use FreeNonUnitalNonAssocAlgebra
-use mathlib.Algebra.FreeNonUnitalNonAssocAlgebra.FreeNonUnitalNonAssocAlgebra
+from mathlib.Algebra.DirectSum.Basic use DirectSum-has_smul, ⨁◌
+from mathlib.Algebra.DirectSum.Decomposition use DirectSum-Decomposition-coded
 from mathlib.Algebra.Group.Action.Defs use
-    IsCentralScalar, IsScalarTower, IsScalarTower-op_left, MulAction-to_semigroup_action,
-    SemigroupAction-to_smul, op-smul-eq-smul, smul-one-smul, smul_comm
-use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
+    MulAction-to_semigroup_action, SemigroupAction-to_smul, vadd-eq-add, vadd_of_add
 from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
 from mathlib.Algebra.Group.Defs use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup, AddGroup-to_sub_neg_monoid, sub-add_cancel
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, sub-add_cancel, sub_self
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
-    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, ZSMul-to_smul, sub-eq-add-neg
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.CompTypeclasses use
-    MonoidHom-CompTriple-id_comp, MonoidHom-CompTriple-is_id
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_sub_neg_monoid
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
 from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_zero_hom_class, map-add, map-mul, map-zero
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.ZeroHom
-from mathlib.Algebra.Group.Int.Defs use Int-monoid
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, map-add, map-sub, map-zero, ◌→+◌
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_one, MulOneClass-to_mul_one, NSMul-to_smul
-use mathlib.Algebra.Group.Monoid.AddMonoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma,
-    AddCommSemigroup-to_add_semigroup, AddSemigroup-to_add, add_comm
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add, AddMonoid-to_add_zero_class, AddMonoid-to_zero, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_semigroup
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid
 from mathlib.Algebra.GroupWithZero.Action.Defs use
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-neg
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieRing, LieRing-to_bracket, lie-lie, lie_self, ◌→ₗ⁅⁆⟨◌⟩◌
-from mathlib.Algebra.Lie.NonUnitalNonAssocAlgebra use
-    CommutatorRing, CommutatorRing-coded, CommutatorRing-non_unital_non_assoc_ring,
-    CommutatorRing-unwrap-cast, CommutatorRing-wrap-cast, LieAlgebra-commutator_ring,
-    LieAlgebra-is_scalar_tower, LieAlgebra-lie_ring_commutator_ring, LieAlgebra-smul_comm_class
-from mathlib.Algebra.Lie.OfAssociative use
-    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
-use mathlib.Algebra.Lie.OfAssociative.LieRing
-from mathlib.Algebra.Lie.UniversalEnveloping use
-    UniversalEnvelopingAlgebra, UniversalEnvelopingAlgebra-algebra,
-    UniversalEnvelopingAlgebra-coded, UniversalEnvelopingAlgebra-ring
-use mathlib.Algebra.Lie.UniversalEnveloping.UniversalEnvelopingAlgebra
-from mathlib.Algebra.Module.Defs use
-    Module, Module-to_distrib_mul_action, Semiring-to_module, neg-one-smul
+    LieAlgebra, LieModule, LieRing, LieRing-to_bracket, LieRingModule, add-lie, lie-add, lie-lie,
+    lie-smul, lie-zero, lie_ring_self_module, lie_self, lie_skew, smul-lie, zero-lie, ◌≃ₗ⁅⁆⟨◌⟩◌
+use mathlib.Algebra.Lie.Basic.LieModule
+from mathlib.Algebra.Lie.Derivation.Basic use
+    LieDerivation, LieDerivation-coded, LieDerivation-fun_like, LieDerivation-fun_like-coe,
+    LieDerivation-linear_map_class
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, add-smul
+from mathlib.Algebra.Module.Equiv.Defs use
+    LinearEquiv-coded, LinearEquiv-equiv_like-coe, LinearEquiv-semilinear_equiv_class, ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
 from mathlib.Algebra.Module.LinearMap.Defs use
-    SemilinearMapClass-to_add_hom_class, SemilinearMapClass-to_mul_action_semi_hom_class
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    MonoidAlgebra-add_comm_group, MonoidAlgebra-add_monoid, MonoidAlgebra-has_mul,
-    MonoidAlgebra-inhabited, MonoidAlgebra-is_central_scalar, MonoidAlgebra-is_scalar_tower,
-    MonoidAlgebra-non_unital_non_assoc_semiring, MonoidAlgebra-smul_zero_class
-from mathlib.Algebra.MonoidAlgebra.Module use
-    MonoidAlgebra-distrib_mul_action, MonoidAlgebra-smul_comm_class_self
-from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
-from mathlib.Algebra.Opposites use MulOpposite-coded, ◌ᵐᵒᵖ
+    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-semilinear_map_class,
+    SemilinearMapClass-distrib_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-add_subgroup_class,
+    Submodule-add_submonoid_class, Submodule-coded, Submodule-has_module, Submodule-set_like,
+    Submodule-set_like-sort
+use mathlib.Algebra.Module.Submodule.Defs.Submodule
+from mathlib.Algebra.Notation.Bracket use Bracket, Bracket-bracket, ⁅◌，◌⁆
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids, RingHomInvPair-ids
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-left_distrib_class, Distrib-right_distrib_class,
-    Distrib-to_add, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, add-mul, distrib_of_semiring, mul-add,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    NonUnitalCommRing-to_non_unital_comm_semiring, NonUnitalCommSemiring-to_comm_semigroup,
+    Ring-to_add_group_with_one, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring
 from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_semiring, Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring, Nat-semiring
-from mathlib.Base.Notation use Unwrap
-from mathlib.Base.Steps use in_all₂
+from mathlib.Base.Encode use the
+from mathlib.Base.Std.Equivs use equiv_left
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Equiv.EquivLike
 from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Ring use
-    basics, class_codes, lie_algebras, monoid_algebras, number_modules
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Ring use basics, direct_sums, lie_algebras, sets
+from mathlib.LinearAlgebra.DFinsupp use LinearEquiv-semilinear_map_class
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Add, Coded, El, Mere, Neg, Quot, Quot-coded, SMul, Sub, Wrap, Zero, ap, ap₂, fun_ext, fun_ext⁻,
-    in_all, in_eq, in_refl, out_eq, prf, quot_ind, recode, refl, subst, sym, unbox, Ω, ℕ, ℤ, ⇑, 𝟘,
-    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, Enc, Mere, VAdd, ap, ap_left, ap₂, by_prf, codes, enc, in_eq, out_eq, refl, subst, sym,
+    Ω, 𝟘, -◌, ↥◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌•◌, ◌∈◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Inhabited, Quot-inhabited, Surjective, default, has_hadd, has_hmul,
-    has_hsmul, smul_of_mul, ◌∘◌
-from std.Equiv use ◌≃◌
-mod AlgHom where
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id, to_linear_map
-  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.AlgHom use to_lie_hom
-mod LieHom where
-  pub from mathlib.Algebra.Lie.Basic.LieHom use ext
-  unfoldable pub from mathlib.Algebra.Lie.Basic.LieHom use comp
-  unfoldable pub from mathlib.Algebra.Lie.NonUnitalNonAssocAlgebra.LieHom use to_non_unital_alg_hom
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
-  pub from mathlib.Base.Prop.Prf use map
-  pub from mathlib.Base.Mere.Prf use «open»
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use coded, ind, mk, sound
-  pub from mathlib.Core.Prelude.Quot use lift_on
-  pub from mathlib.Data.Quot.Quot use inhabited, mk-Surjective
-  unfoldable pub from mathlib.Data.Quot.Quot use lift₂, map, map₂
-mod Surjective where
-  pub from mathlib.Algebra.Group.InjSurj.Surjective use add_comm_semigroup, add_group
-  pub from mathlib.Algebra.Module.Defs.Surjective use «module»
+    DecidableEq, Equiv-equiv_like-coe, EquivLike-to_fun_like, SetLike, ⟦◌⟧⟨◌⟩
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+mod DFinsupp where
+  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use coded
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom
+  unfoldable pub from mathlib.LinearAlgebra.DFinsupp.DFinsupp use lsingle
 
-pub mod FreeLieAlgebra where
-  pub mod Rel where
-    pub data Relᴰ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-        : FreeNonUnitalNonAssocAlgebra R X → FreeNonUnitalNonAssocAlgebra R X → Type (ℓ ⊔ κ) where
-      lie_selfᴰ : (a : FreeNonUnitalNonAssocAlgebra R X) → Relᴰ R X (a * a) 𝟘
-      leibniz_lieᴰ : (a b c : FreeNonUnitalNonAssocAlgebra R X)
-          → Relᴰ R X (a * (b * c)) (a * b * c + b * (a * c))
-      smulᴰ :
-          (t : R) (a b : FreeNonUnitalNonAssocAlgebra R X) → Relᴰ R X a b → Relᴰ R X (t • a) (t • b)
-      add_rightᴰ :
-          (a b c : FreeNonUnitalNonAssocAlgebra R X) → Relᴰ R X a b → Relᴰ R X (a + c) (b + c)
-      mul_leftᴰ :
-          (a b c : FreeNonUnitalNonAssocAlgebra R X) → Relᴰ R X b c → Relᴰ R X (a * b) (a * c)
-      mul_rightᴰ :
-          (a b c : FreeNonUnitalNonAssocAlgebra R X) → Relᴰ R X a b → Relᴰ R X (a * c) (b * c)
+pub mod DirectSum where
+  pub from mathlib.Algebra.DirectSum.Basic.DirectSum use
+      add_comm_group, add_comm_monoid, induction_on'
+  pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum use
+      Decomposition, decompose, decompose-smul, decompose-sub, decompose_of_mem, decompose_symm_of
+  pub from mathlib.Algebra.DirectSum.Module.DirectSum use
+      has_module, lof-eq_of, to_module, to_module-lof
+  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of
+  unfoldable pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum use
+      decompose_add_equiv, decompose_linear_equiv
+  unfoldable pub from mathlib.Algebra.DirectSum.Module.DirectSum use lof
 
-  pub from Rel use Relᴰ
+  pub mod Decomposition where
+    pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum.Decomposition use coded
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-    unfoldable pub Relᵖ : FreeNonUnitalNonAssocAlgebra R X → FreeNonUnitalNonAssocAlgebra R X → Ω
-    Relᵖ a b = ⟪ Relᴰ R X a b ⟫
+pub mod LieDerivation where
+  pub from mathlib.Algebra.Lie.Derivation.Basic.LieDerivation use apply_lie-eq-sub, linear_map_class
 
-    -- The quotient of `FreeNonUnitalNonAssocAlgebra R X` by the equivalence relation generated by
-    -- this relation will give us the free Lie algebra.
-    abbrev pub Rel : FreeNonUnitalNonAssocAlgebra R X → FreeNonUnitalNonAssocAlgebra R X → Type 0
-    Rel a b = El (Relᵖ a b)
+mod Module where
+  pub mod End where
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use smul_left_apply
+    unfoldable pub from mathlib.Algebra.Module.LinearMap.End.Module.End use smul_left
 
-  pub mod Rel where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-        {a b : FreeNonUnitalNonAssocAlgebra R X} where
-      pub close : Relᴰ R X a b → Rel R X a b
-      unfolding Relᵖ
-      close = prf
+mod Set where
+  pub from mathlib.Algebra.Group.Center.Set use center, center-eq-univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
 
-      pub «open» {μ} :
-          {Goal : Type μ} ⦃mGoal : Mere Goal⦄ → Rel R X a b → (Relᴰ R X a b → Goal) → Goal
-      unfolding Relᵖ
-      «open» = Prf.open
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-      pub lie_self : (a : FreeNonUnitalNonAssocAlgebra R X) → Rel R X (a * a) 𝟘
-      unfolding Relᵖ
-      lie_self a = prf (lie_selfᴰ a)
+pub mod SetLike where
+  -- A graded bracket class that ensures a bracket action preserves a vector-additive grading.
+  pub record GradedBracket {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {ι : Type ℓ₁} {κ : Type ℓ₂} {σ : Type ℓ₃}
+      {τ : Type ℓ₄} (L : Type ℓ₅) (M : Type ℓ₆) ⦃slσL : SetLike σ L⦄ ⦃slτM : SetLike τ M⦄
+      ⦃braLM : Bracket L M⦄ ⦃vaddικ : VAdd ι κ⦄ (ℒ : ι → σ) (ℳ : κ → τ)
+      : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₅ ⊔ ℓ₆) where
+    -- Bracket is homogeneous
+    pub bracket_mem' :
+        (i : ι) (j : κ) (gi : L) (hj : M) → gi ∈ ℒ i → hj ∈ ℳ j → ⁅ gi ， hj ⁆ ∈ ℳ (i +ᵥ j)
 
-      pub leibniz_lie : (a b c : FreeNonUnitalNonAssocAlgebra R X)
-          → Rel R X (a * (b * c)) (a * b * c + b * (a * c))
-      unfolding Relᵖ
-      leibniz_lie a b c = prf (leibniz_lieᴰ a b c)
+  abbrev pub GradedBracketᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {ι : Type ℓ₁} {κ : Type ℓ₂} {σ : Type ℓ₃} {τ : Type ℓ₄} (L : Type ℓ₅) (M : Type ℓ₆)
+      ⦃slσL : SetLike σ L⦄ ⦃slτM : SetLike τ M⦄ ⦃braLM : Bracket L M⦄ ⦃vaddικ : VAdd ι κ⦄
+      (ℒ : ι → σ) (ℳ : κ → τ)
+      → Ω
+  GradedBracketᵖ L M ℒ ℳ = ⟪ GradedBracket L M ℒ ℳ ⟫
 
-      pub smul :
-          (t : R) {a b : FreeNonUnitalNonAssocAlgebra R X} → Rel R X a b → Rel R X (t • a) (t • b)
-      unfolding Relᵖ
-      smul t {a} {b} h = Prf.map (smulᴰ t a b) h
+  pub mod GradedBracket where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {ι : Type ℓ₁} {κ : Type ℓ₂} {σ : Type ℓ₃} {τ : Type ℓ₄} {L : Type ℓ₅}
+        {M : Type ℓ₆} ⦃slσL : SetLike σ L⦄ ⦃slτM : SetLike τ M⦄ ⦃braLM : Bracket L M⦄
+        ⦃vaddικ : VAdd ι κ⦄ {ℒ : ι → σ} {ℳ : κ → τ} where
+      instance abbrev pub encodes : Enc (GradedBracket L M ℒ ℳ)
+      encodes = by_prf λ x _ _. x
 
-      pub add_right :
-          {a b : FreeNonUnitalNonAssocAlgebra R X} (c : FreeNonUnitalNonAssocAlgebra R X)
-          → Rel R X a b
-          → Rel R X (a + c) (b + c)
-      unfolding Relᵖ
-      add_right {a} {b} c h = Prf.map (add_rightᴰ a b c) h
+      instance pub mere : Mere (GradedBracket L M ℒ ℳ)
+      mere = Root.mere λ x _ _. x
 
-      pub mul_left : (a : FreeNonUnitalNonAssocAlgebra R X) {b c : FreeNonUnitalNonAssocAlgebra R X}
-          → Rel R X b c
-          → Rel R X (a * b) (a * c)
-      unfolding Relᵖ
-      mul_left a {b} {c} h = Prf.map (mul_leftᴰ a b c) h
+      pub mk :
+          (bracket_mem : (i : ι) (j : κ) (gi : L) (hj : M)
+            → gi ∈ ℒ i
+            → hj ∈ ℳ j
+            → ⁅ gi ， hj ⁆ ∈ ℳ (i +ᵥ j))
+          → GradedBracket L M ℒ ℳ
+      mk bracket_mem = record { bracket_mem' = bracket_mem }
 
-      pub mul_right :
-          {a b : FreeNonUnitalNonAssocAlgebra R X} (c : FreeNonUnitalNonAssocAlgebra R X)
-          → Rel R X a b
-          → Rel R X (a * c) (b * c)
-      unfolding Relᵖ
-      mul_right {a} {b} c h = Prf.map (mul_rightᴰ a b c) h
+    pub bracket-mem {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {σ : Type ℓ₃} ⦃cσ : Coded σ⦄
+        {τ : Type ℓ₄} ⦃cτ : Coded τ⦄ {L : Type ℓ₅} ⦃cL : Coded L⦄ {M : Type ℓ₆} ⦃cM : Coded M⦄
+        ⦃slσL : SetLike σ L⦄ ⦃slτM : SetLike τ M⦄ ⦃braLM : Bracket L M⦄ ⦃vaddικ : VAdd ι κ⦄
+        {ℒ : ι → σ} {ℳ : κ → τ} ⦃gbℒℳ : GradedBracket L M ℒ ℳ⦄ {i : ι} {j : κ} {gi : L} {hj : M}
+        → gi ∈ ℒ i
+        → hj ∈ ℳ j
+        → ⁅ gi ， hj ⁆ ∈ ℳ (i +ᵥ j)
+    bracket-mem ⦃gbℒℳ⦄ {i} {j} {gi} {hj} h₁ h₂ = gbℒℳ.bracket_mem' i j gi hj h₁ h₂
 
-      pub add_left :
-          (a : FreeNonUnitalNonAssocAlgebra R X) {b c : FreeNonUnitalNonAssocAlgebra R X}
-          (h : Rel R X b c)
-          → Rel R X (a + b) (a + c)
-      add_left a {b} {c} h =
-          subst (λ x. Rel R X x (a + c)) (add_comm b a)
-            (subst (Rel R X (b + a)) (add_comm c a) (add_right a h))
+  from GradedBracket use encodes as GradedBracket-encodes, mere as GradedBracket-mere
 
-      pub neg : {a b : FreeNonUnitalNonAssocAlgebra R X} (h : Rel R X a b) → Rel R X (- a) (- b)
-      neg {a} {b} h = rw (← neg-one-smul R a, ← neg-one-smul R b) (smul (- 𝟙) h)
+pub from SetLike.GradedBracket use
+    encodes as SetLike-GradedBracket-encodes, mere as SetLike-GradedBracket-mere
 
-      pub sub_left :
-          (a : FreeNonUnitalNonAssocAlgebra R X) {b c : FreeNonUnitalNonAssocAlgebra R X}
-          (h : Rel R X b c)
-          → Rel R X (a - b) (a - c)
-      sub_left a {b} {c} h = rw (sub-eq-add-neg a b, sub-eq-add-neg a c) (add_left a (neg h))
+-- A class that ensures a Lie algebra has a bracket that preserves a decomposition.
+pub record GradedLieAlgebra {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} {L : Type μ}
+    ⦃cL : Coded L⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+    ⦃algRL : LieAlgebra R L⦄ (ℒ : ι → Submodule R L) : Type (ℓ ⊔ μ) where
+  pub to_graded_bracket : SetLike.GradedBracket L L ℒ ℒ
+  pub open to_graded_bracket use *
+  pub to_decomposition : DirectSum.Decomposition L ℒ
+  pub open to_decomposition use *
 
-      pub sub_right :
-          {a b : FreeNonUnitalNonAssocAlgebra R X} (c : FreeNonUnitalNonAssocAlgebra R X)
-          (h : Rel R X a b)
-          → Rel R X (a - c) (b - c)
-      sub_right {a} {b} c h = rw (sub-eq-add-neg a c, sub-eq-add-neg b c) (add_right (- c) h)
+pub mod GradedLieAlgebra where
+  instance pub coded {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} {L : Type μ} ⦃cL : Coded L⦄ ⦃dι : DecidableEq ι⦄
+      ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+      {ℒ : ι → Submodule R L}
+      → Coded (GradedLieAlgebra ℒ)
+  coded = hlevel (codes, Submodule.coded, DirectSum.Decomposition.coded)
 
-      pub smul_of_tower {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smzSR : SMulZeroClass S R⦄ ⦃stS : IsScalarTower S R R⦄
-          (t : S) (a b : FreeNonUnitalNonAssocAlgebra R X) (h : Rel R X a b)
-          → Rel R X (t • a) (t • b)
-      smul_of_tower t a b h = grind only (smul-one-smul R t a, smul-one-smul R t b, smul (t • 𝟙) h)
+pub from GradedLieAlgebra use coded as GradedLieAlgebra-coded
 
-    pub rec {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-        {motive : (a a' : FreeNonUnitalNonAssocAlgebra R X) → Rel R X a a' → Type μ}
-        ⦃m_motive : (a a' : FreeNonUnitalNonAssocAlgebra R X) (t : Rel R X a a')
-          → Mere (motive a a' t)⦄
-        (lie_self : (a : FreeNonUnitalNonAssocAlgebra R X) → motive (a * a) 𝟘 (Rel.lie_self a))
-        (leibniz_lie : (a b c : FreeNonUnitalNonAssocAlgebra R X)
-          → motive (a * (b * c)) (a * b * c + b * (a * c)) (Rel.leibniz_lie a b c))
-        (smul : (t : R) (a b : FreeNonUnitalNonAssocAlgebra R X) (a' : Rel R X a b)
-          → motive a b a'
-          → motive (t • a) (t • b) (Rel.smul t a'))
-        (add_right : (a b c : FreeNonUnitalNonAssocAlgebra R X) (a' : Rel R X a b)
-          → motive a b a'
-          → motive (a + c) (b + c) (Rel.add_right c a'))
-        (mul_left : (a b c : FreeNonUnitalNonAssocAlgebra R X) (a' : Rel R X b c)
-          → motive b c a'
-          → motive (a * b) (a * c) (Rel.mul_left a a'))
-        (mul_right : (a b c : FreeNonUnitalNonAssocAlgebra R X) (a' : Rel R X a b)
-          → motive a b a'
-          → motive (a * c) (b * c) (Rel.mul_right c a'))
-        {a b : FreeNonUnitalNonAssocAlgebra R X} (t : Rel R X a b)
-        → motive a b t
-    unfolding Relᵖ
-    rec {R} {X} {motive} lie_self leibniz_lie smul add_right mul_left mul_right {a} {b} t = unbox (
-        Prf.ind
-          (λ (t : Relᴰ R X a b). elim t as (λ a a'' t. El ⟪ motive a a'' (prf t) ⟫) [
-            | lie_selfᴰ a ↦ prf (lie_self a)
-            | leibniz_lieᴰ a b c ↦ prf (leibniz_lie a b c)
-            | smulᴰ t a b (a'' → a_ih) ↦ prf (smul t a b (prf a'') (unbox a_ih))
-            | add_rightᴰ a b c (a'' → a_ih) ↦ prf (add_right a b c (prf a'') (unbox a_ih))
-            | mul_leftᴰ a b c (a'' → a_ih) ↦ prf (mul_left a b c (prf a'') (unbox a_ih))
-            | mul_rightᴰ a b c (a'' → a_ih) ↦ prf (mul_right a b c (prf a'') (unbox a_ih))
-          ])
-          t)
+mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} {L : Type μ} ⦃cL : Coded L⦄
+    ⦃a : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+    ⦃algRL : LieAlgebra R L⦄ {ℒ : ι → Submodule R L} ⦃i : GradedLieAlgebra ℒ⦄ where
+  instance abbrev pub GradedLieAlgebra-to_decomposition : DirectSum.Decomposition L ℒ
+  GradedLieAlgebra-to_decomposition = i.to_decomposition
 
--- If `α` is a type, and `R` is a commutative ring, then `FreeLieAlgebra R α` is
--- the free Lie algebra over `R` generated by `α`. This is a Lie algebra over `R`
--- equipped with a function `FreeLieAlgebra.of R : α → FreeLieAlgebra R α`
--- which has the following universal property: if `L` is any Lie algebra over `R`,
--- and `f : α → L` is any function, then this function is the composite of
--- `FreeLieAlgebra.of R` and a unique Lie algebra homomorphism
--- `FreeLieAlgebra.lift R f : FreeLieAlgebra R α →ₗ⁅⁆⟨ R ⟩ L`.
---
--- A typical element of `FreeLieAlgebra R α` is an `R`-linear combination of formal brackets of
--- elements of `α`. For example if `x` and `y` are terms of type `α` and `a` and `b` are terms of
--- type `R` then `(# 3 * a * a) • ⁅ ⁅ x ， y ⁆ ， x ⁆ - (# 2 * b - 𝟙) • ⁅ y ， x ⁆` is a "typical"
--- element of `FreeLieAlgebra R α`.
-unfoldable pub FreeLieAlgebra {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ → Type (ℓ ⊔ κ)
-FreeLieAlgebra R X = Quot (FreeLieAlgebra.Relᵖ R X)
+  instance pub GradedLieAlgebra-to_graded_bracket : SetLike.GradedBracket L L ℒ ℒ
+  GradedLieAlgebra-to_graded_bracket = i.to_graded_bracket
 
-pub mod FreeLieAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ {rR : CommRing R} where
-    instance unfoldable abbrev pub coded : Coded (FreeLieAlgebra R X ⦃rR = rR⦄)
-    unfolding FreeLieAlgebra
-    coded = let instance irR = rR in Quot.coded (Relᵖ R X)
+-- A class that ensures a Lie algebra has a bracket that preserves a decomposition.
+pub record GradedLieModule {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂}
+    ⦃cκ : Coded κ⦄ {R : Type ℓ₃} {L : Type ℓ₄} ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄
+    ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+    ⦃algRL : LieAlgebra R L⦄ (ℒ : ι → Submodule R L) ⦃dκ : DecidableEq κ⦄ ⦃vaddικ : VAdd ι κ⦄
+    ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ (ℳ : κ → Submodule R M)
+    ⦃algℒ : GradedLieAlgebra ℒ⦄ ⦃decℳ : DirectSum.Decomposition M ℳ⦄
+    : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₄ ⊔ ℓ₅) where
+  pub to_graded_bracket : SetLike.GradedBracket L M ℒ ℳ
+  pub open to_graded_bracket use *
 
-    unfoldable abbrev pub wrap : (x : Quot (Relᵖ R X ⦃rR = rR⦄)) → FreeLieAlgebra R X ⦃rR = rR⦄
-    unfolding FreeLieAlgebra
-    wrap x = x
+abbrev pub GradedLieModuleᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} {L : Type ℓ₄}
+    ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄
+    ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (ℒ : ι → Submodule R L)
+    ⦃dκ : DecidableEq κ⦄ ⦃vaddικ : VAdd ι κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+    ⦃modLM : LieRingModule L M⦄ (ℳ : κ → Submodule R M) ⦃algℒ : GradedLieAlgebra ℒ⦄
+    ⦃decℳ : DirectSum.Decomposition M ℳ⦄
+    → Ω
+GradedLieModuleᵖ ℒ ℳ = ⟪ GradedLieModule ℒ ℳ ⟫
 
-  instance abbrev pub wrap-cast {ℓ κ} :
-      {R : Type ℓ} {cR : Coded R} {X : Type κ} {cX : Coded X} {rR : CommRing R}
-      → Wrap (FreeLieAlgebra R ⦃cR = cR⦄ X ⦃cX = cX⦄ ⦃rR = rR⦄)
-  wrap-cast {R} {cR} {X} {cX} {rR} = record {
-    Inner = Quot (Relᵖ R ⦃cR = cR⦄ X ⦃cX = cX⦄ ⦃rR = rR⦄);
-    fn = wrap ⦃cR = cR⦄ ⦃cX = cX⦄;
-  }
+pub mod GradedLieModule where
+  instance abbrev pub encodes {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} {L : Type ℓ₄}
+      ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {ℒ : ι → Submodule R L}
+      ⦃dκ : DecidableEq κ⦄ ⦃vaddικ : VAdd ι κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ {ℳ : κ → Submodule R M} ⦃algℒ : GradedLieAlgebra ℒ⦄
+      ⦃decℳ : DirectSum.Decomposition M ℳ⦄
+      → Enc (GradedLieModule ℒ ℳ)
+  encodes = by_prf λ x _ _. x
 
-  instance abbrev pub inhabited {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → Inhabited (FreeLieAlgebra R X)
-  inhabited R X = record { default = ⇑ (default ⦃i = Quot.inhabited (Relᵖ R X)⦄) }
+  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} {L : Type ℓ₄}
+      ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {ℒ : ι → Submodule R L}
+      ⦃dκ : DecidableEq κ⦄ ⦃vaddικ : VAdd ι κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ {ℳ : κ → Submodule R M} ⦃algℒ : GradedLieAlgebra ℒ⦄
+      ⦃decℳ : DirectSum.Decomposition M ℳ⦄
+      → Mere (GradedLieModule ℒ ℳ)
+  mere = Root.mere λ x _ _. x
 
-  unfoldable abbrev pub unwrap {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ {rR : CommRing R}
-      (x : FreeLieAlgebra R X ⦃rR = rR⦄)
-      → Quot (Relᵖ R X ⦃rR = rR⦄)
-  unfolding FreeLieAlgebra
-  unwrap x = x
+  pub mk {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} {L : Type ℓ₄}
+      ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {ℒ : ι → Submodule R L}
+      ⦃dκ : DecidableEq κ⦄ ⦃vaddικ : VAdd ι κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ {ℳ : κ → Submodule R M} ⦃algℒ : GradedLieAlgebra ℒ⦄
+      ⦃decℳ : DirectSum.Decomposition M ℳ⦄ ⦃to_graded_bracket : SetLike.GradedBracket L M ℒ ℳ⦄
+      → GradedLieModule ℒ ℳ
+  mk ⦃to_graded_bracket⦄ = record { to_graded_bracket = to_graded_bracket }
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-    instance abbrev pub unwrap-cast : Unwrap (FreeLieAlgebra R X)
-    unwrap-cast = record { Inner = Quot (FreeLieAlgebra.Relᵖ R X); fn = unwrap }
+pub from GradedLieModule use encodes as GradedLieModule-encodes, mere as GradedLieModule-mere
 
-  instance abbrev pub has_smul {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ {S : Type μ}
-      ⦃cS : Coded S⦄ ⦃smzSR : SMulZeroClass S R⦄ ⦃stS : IsScalarTower S R R⦄
-      → SMul S (FreeLieAlgebra R X)
-  has_smul R X = record { smul = λ t i. wrap (Quot.map (t •◌) (Rel.smul_of_tower t) (unwrap i)) }
+instance pub GradedLieModule-to_graded_bracket {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} {L : Type ℓ₄}
+    ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃a : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄
+    ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃b : DecidableEq κ⦄
+    ⦃vaddικ : VAdd ι κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+    {ℒ : ι → Submodule R L} {ℳ : κ → Submodule R M} ⦃algℒ : GradedLieAlgebra ℒ⦄
+    ⦃decℳ : DirectSum.Decomposition M ℳ⦄ ⦃i : GradedLieModule ℒ ℳ⦄
+    → SetLike.GradedBracket L M ℒ ℳ
+GradedLieModule-to_graded_bracket ⦃i⦄ = i.to_graded_bracket
 
-  instance pub is_central_scalar {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ {S : Type μ}
-      ⦃cS : Coded S⦄ ⦃smzSR : SMulZeroClass S R⦄ ⦃smzSR' : SMulZeroClass (S ᵐᵒᵖ) R⦄
-      ⦃stS : IsScalarTower S R R⦄ ⦃csSR : IsCentralScalar S R⦄
-      → IsCentralScalar S (FreeLieAlgebra R X)
-  unfolding FreeLieAlgebra Quot.map
-  is_central_scalar R X =
-      IsCentralScalar.mk λ t. Quot.ind λ a. in_eq (ap (Quot.mk _) (op-smul-eq-smul t a))
+pub mod DirectSum where
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ where
+    pub lie_ring_graded-add-lie :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ (x x' x'' : ⨁ λ (i : ι). ↥ (ℒ i))
+        → ⟦ decompose_linear_equiv ℒ ⟧
+            ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ (x + x') ， ⟦ LinearEquiv.symm
+                (decompose_linear_equiv ℒ) ⟧
+              x'' ⁆
+          ≐ ⟦ decompose_linear_equiv ℒ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                  (decompose_linear_equiv ℒ) ⟧
+                x'' ⁆
+            + ⟦ decompose_linear_equiv ℒ ⟧
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x' ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℒ) ⟧
+                  x'' ⁆
+    lie_ring_graded-add-lie ℒ = λ x x' _. in_eq (
+        ap ⟦ _ ⟧⟨ EquivLike.to_fun_like ⦃cβ = DFinsupp.coded⦄ ⟩ (
+          ap_left Bracket-bracket (
+            map-add
+              ⦃ahF = (SemilinearEquivClass.semilinear_map_class {M = ⨁ λ (i : ι). ↥ (ℒ i)} {M₂ = L}
+                (⨁ (λ (i : ι). ↥ (ℒ i)) ≃ₗ⟨ R ⟩ L)
+                ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_add_hom_class⦄
+              _ x x')
+          ∙ add-lie {L = L} _ _ _)
+        ∙ map-add
+            ⦃ahF = (SemilinearEquivClass.semilinear_map_class {M = L} {M₂ = ⨁ λ (i : ι). ↥ (ℒ i)}
+              (L ≃ₗ⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℒ i))
+              ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_add_hom_class⦄
+            _ _ _)
 
-  instance abbrev pub has_zero {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → Zero (FreeLieAlgebra R X)
-  has_zero R X = record { zero = wrap (Quot.mk (Relᵖ R X) 𝟘) }
+    pub lie_ring_graded-lie-add :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ (x x' x'' : ⨁ λ (i : ι). ↥ (ℒ i))
+        → ⟦ decompose_linear_equiv ℒ ⟧
+            ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                (decompose_linear_equiv ℒ) ⟧
+              (x' + x'') ⁆
+          ≐ ⟦ decompose_linear_equiv ℒ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                  (decompose_linear_equiv ℒ) ⟧
+                x' ⁆
+            + ⟦ decompose_linear_equiv ℒ ⟧
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℒ) ⟧
+                  x'' ⁆
+    lie_ring_graded-lie-add ℒ = λ _ x x'. in_eq (
+        ap ⟦ _ ⟧⟨ EquivLike.to_fun_like ⦃cβ = DFinsupp.coded⦄ ⟩ (
+          ap (Bracket-bracket {L = L} _) (
+            map-add
+              ⦃ahF = (SemilinearEquivClass.semilinear_map_class {M = ⨁ λ (i : ι). ↥ (ℒ i)} {M₂ = L}
+                (⨁ (λ (i : ι). ↥ (ℒ i)) ≃ₗ⟨ R ⟩ L)
+                ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_add_hom_class⦄
+              _ x x')
+          ∙ lie-add {L = L} _ _ _)
+        ∙ map-add
+            ⦃ahF = (SemilinearEquivClass.semilinear_map_class {M = L} {M₂ = ⨁ λ (i : ι). ↥ (ℒ i)}
+              (L ≃ₗ⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℒ i))
+              ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_add_hom_class⦄
+            _ _ _)
 
-  instance abbrev pub has_add {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → Add (FreeLieAlgebra R X)
-  has_add R X = record {
-    add = λ a i.
-        wrap (Quot.map₂ ◌+◌ (λ x _ _. Rel.add_left x) (λ _ _. Rel.add_right) (unwrap a) (unwrap i));
-  }
+    pub lie_ring_graded-lie_self :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ (x : ⨁ λ (i : ι). ↥ (ℒ i))
+        → ⟦ decompose_linear_equiv ℒ ⟧
+            ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                (decompose_linear_equiv ℒ) ⟧
+              x ⁆
+          ≐ 𝟘
+    lie_ring_graded-lie_self ℒ = λ _. in_eq (
+        ap ⟦ _ ⟧⟨ EquivLike.to_fun_like ⦃cβ = DFinsupp.coded⦄ ⟩ (lie_self _)
+        ∙ map-zero
+            ⦃zhF = (SemilinearMapClass.distrib_mul_action_semi_hom_class {M = L}
+              {M₃ = ⨁ λ (i : ι). ↥ (ℒ i)} (L ≃ₗ⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℒ i))
+              {σ = RingHom.id R}).to_zero_hom_class⦄
+            _)
 
-  instance abbrev pub has_neg {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → Neg (FreeLieAlgebra R X)
-  has_neg R X = record { neg = λ i. wrap (Quot.map -◌ (λ _ _. Rel.neg) (unwrap i)) }
+    pub lie_ring_graded-leibniz-lie :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ (x x' x'' : ⨁ λ (i : ι). ↥ (ℒ i))
+        → ⟦ decompose_linear_equiv ℒ ⟧
+            ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                (decompose_linear_equiv ℒ) ⟧
+              (⟦ decompose_linear_equiv ℒ ⟧ (
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x' ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℒ) ⟧
+                  x'' ⁆)) ⁆
+          ≐ ⟦ decompose_linear_equiv ℒ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ (
+                ⟦ decompose_linear_equiv ℒ ⟧ (
+                  ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                      (decompose_linear_equiv ℒ) ⟧
+                    x' ⁆)) ， ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x'' ⁆
+            + ⟦ decompose_linear_equiv ℒ ⟧
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x' ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℒ) ⟧
+                  (⟦ decompose_linear_equiv ℒ ⟧ (
+                    ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                        (decompose_linear_equiv ℒ) ⟧
+                      x'' ⁆)) ⁆
+    lie_ring_graded-leibniz-lie ℒ x x' x'' =
+        let e = decompose_linear_equiv ℒ in
+        let X = ⟦ LinearEquiv.symm e ⟧ x in
+        let X' = ⟦ LinearEquiv.symm e ⟧ x' in
+        let X'' = ⟦ LinearEquiv.symm e ⟧ x'' in
+        in_eq (
+          ap (λ z. ⟦ e ⟧ ⁅ X ， z ⁆) (LinearEquiv.symm_apply_apply ⦃mM₂ = _⦄ ⦃module_S_M₂ = _⦄ e _)
+          ∙ ap (λ z. ⟦ e ⟧ z)
+              (sym (sub-add_cancel (⁅ X ， (⁅ X' ， X'' ⁆) ⁆) (⁅ X' ， (⁅ X ， X'' ⁆) ⁆))
+                ∙ ap (◌+ ⁅ X' ， (⁅ X ， X'' ⁆) ⁆) (sym (lie-lie X X' X'')))
+          ∙ LinearEquiv.map-add ⦃mM₂ = _⦄ ⦃module_S_M₂ = _⦄ e _ _
+          ∙ sym (
+              ap₂ (λ a b. ⟦ e ⟧ ⁅ a ， X'' ⁆ + ⟦ e ⟧ ⁅ X' ， b ⁆)
+                (LinearEquiv.symm_apply_apply ⦃mM₂ = _⦄ ⦃module_S_M₂ = _⦄ e _)
+                (LinearEquiv.symm_apply_apply ⦃mM₂ = _⦄ ⦃module_S_M₂ = _⦄ e _)))
 
-  instance abbrev pub has_sub {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → Sub (FreeLieAlgebra R X)
-  has_sub R X = record {
-    sub = λ a i.
-        wrap (Quot.map₂ ◌-◌ (λ x _ _. Rel.sub_left x) (λ _ _. Rel.sub_right) (unwrap a) (unwrap i));
-  }
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-    pub add_group-zero : wrap (Quot.mk (Relᵖ R X) 𝟘) ≐ wrap (Quot.mk (Relᵖ R X) 𝟘)
-    add_group-zero = in_refl
-
-    pub add_group-mk-Surjective :
-        Surjective λ (a : FreeNonUnitalNonAssocAlgebra R X). wrap (Quot.mk (Relᵖ R X) a)
-    unfolding FreeLieAlgebra
-    add_group-mk-Surjective = Quot.mk-Surjective
-
-    pub add_group-add : (x y : FreeNonUnitalNonAssocAlgebra R X)
-        → wrap (Quot.mk (Relᵖ R X) (x + y))
-          ≐ wrap (Quot.mk (Relᵖ R X) x) + wrap (Quot.mk (Relᵖ R X) y)
-    unfolding FreeLieAlgebra Quot.lift₂ Quot.map₂
-    add_group-add _ _ = in_refl
-
-    pub add_group-neg : (x : FreeNonUnitalNonAssocAlgebra R X)
-        → wrap (Quot.mk (Relᵖ R X) (- x)) ≐ - wrap (Quot.mk (Relᵖ R X) x)
-    unfolding FreeLieAlgebra Quot.map
-    add_group-neg _ = in_refl
-
-    pub add_group-sub : (x y : FreeNonUnitalNonAssocAlgebra R X)
-        → wrap (Quot.mk (Relᵖ R X) (x - y))
-          ≐ wrap (Quot.mk (Relᵖ R X) x) - wrap (Quot.mk (Relᵖ R X) y)
-    unfolding FreeLieAlgebra Quot.lift₂ Quot.map₂
-    add_group-sub _ _ = in_refl
-
-    pub add_group-nsmul : (x : FreeNonUnitalNonAssocAlgebra R X) (n : ℕ)
-        → wrap (Quot.mk (Relᵖ R X) (n • x)) ≐ n • wrap (Quot.mk (Relᵖ R X) x)
-    unfolding FreeLieAlgebra Quot.map
-    add_group-nsmul _ _ = in_refl
-
-    pub add_group-zsmul : (x : FreeNonUnitalNonAssocAlgebra R X) (n : ℤ)
-        → wrap (Quot.mk (Relᵖ R X) (n • x)) ≐ n • wrap (Quot.mk (Relᵖ R X) x)
-    unfolding FreeLieAlgebra Quot.map
-    add_group-zsmul _ _ = in_refl
-
-  instance abbrev pub add_group {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → AddGroup (FreeLieAlgebra R X)
-  add_group R X =
-      Surjective.add_group (λ a. wrap (Quot.mk (Relᵖ R X) a)) (add_group-mk-Surjective R X)
-        (add_group-zero R X) (add_group-add R X) (add_group-neg R X) (add_group-sub R X)
-        (add_group-nsmul R X) (add_group-zsmul R X)
-
-  instance abbrev pub add_comm_semigroup {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → AddCommSemigroup (FreeLieAlgebra R X)
-  add_comm_semigroup R X = record {
-    to_add_semigroup = AddMonoid.to_add_semigroup;
-    add_comm' =
-        unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in
-        (Surjective.add_comm_semigroup
-          (λ (a : FreeNonUnitalNonAssocAlgebra R X). wrap (Quot.mk (Relᵖ R X) a)) Quot.mk-Surjective
-          λ _ _. in_refl).add_comm';
-  }
-
-  instance abbrev pub add_comm_group {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → AddCommGroup (FreeLieAlgebra R X)
-  add_comm_group R X = record {
-    to_add_group = add_group R X;
-    add_comm' = (add_comm_semigroup R X).add_comm';
-  }
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-    pub has_module-map-add' : (x x' : FreeNonUnitalNonAssocAlgebra R X)
-        → wrap (Quot.mk (Relᵖ R X) (x + x')) ≐ wrap (Quot.mk (Relᵖ R X) (x + x'))
-    has_module-map-add' _ _ = in_refl
-
-    pub has_module-map_add {μ} : (x y : FreeNonUnitalNonAssocAlgebra R X)
-        → wrap (Quot.mk (Relᵖ R X) (x + y))
-          ≐ wrap (Quot.mk (Relᵖ R X) x) + wrap (Quot.mk (Relᵖ R X) y)
-    unfolding FreeLieAlgebra Quot.lift₂ Quot.map₂
-    has_module-map_add _ _ = in_refl
-
-    pub has_module-mk-Surjective {μ} :
-        Surjective
-          ⟦ AddMonoidHom.mk
-            (ZeroHom.mk
-              (λ (a : FreeNonUnitalNonAssocAlgebra R X). wrap (Quot.mk (Relᵖ R X) a))
-              unfold FreeLieAlgebra in in_refl)
-            (unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in has_module-map-add') ⟧
-    unfolding DFunLike.coe FreeLieAlgebra
-    has_module-mk-Surjective = Quot.mk-Surjective
-
-    pub has_module-smul {μ} :
-        {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃modSR : Module S R⦄
-        ⦃stS : IsScalarTower S R R⦄ (c : S) (x : FreeNonUnitalNonAssocAlgebra R X)
-        → ⟦ AddMonoidHom.mk
-              (ZeroHom.mk
-                (λ (a : FreeNonUnitalNonAssocAlgebra R X). wrap (Quot.mk (Relᵖ R X) a))
-                unfold FreeLieAlgebra in in_refl)
-              (unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in has_module-map-add') ⟧
-            (c • x)
-          ≐ c
-            • ⟦ AddMonoidHom.mk
-                  (ZeroHom.mk
-                    (λ (a : FreeNonUnitalNonAssocAlgebra R X). wrap (Quot.mk (Relᵖ R X) a))
-                    unfold FreeLieAlgebra in in_refl)
-                  (unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in has_module-map-add') ⟧
-                x
-    unfolding DFunLike.coe FreeLieAlgebra Quot.map
-    has_module-smul _ _ = in_refl
-
-  instance abbrev pub has_module {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ {S : Type μ}
-      ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃modSR : Module S R⦄ ⦃stS : IsScalarTower S R R⦄
-      → Module S (FreeLieAlgebra R X)
-  has_module R X {S} =
-      Surjective.module S
-        (record {
-          to_zero_hom = record {
-            to_fun = λ a. wrap (Quot.mk (Relᵖ R X) a);
-            map_zero'' = add_group-zero R X;
+    instance abbrev pub lie_ring_graded :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ → LieRing (⨁ λ (i : ι). ↥ (ℒ i))
+    lie_ring_graded ℒ =
+        let e = decompose_linear_equiv ℒ in
+        let s = LinearEquiv.symm e in
+        record {
+          to_add_comm_group = add_comm_group;
+          to_bracket = record {
+            bracket = λ x y.
+                ⟦ decompose_linear_equiv ℒ ⟧
+                  ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                      (decompose_linear_equiv ℒ) ⟧
+                    y ⁆;
           };
-          map_add'' = has_module-map_add {ℓ, κ, μ} R X;
-        })
-        (has_module-mk-Surjective {ℓ, κ, μ} R X) (has_module-smul R X)
+          add_lie' = lie_ring_graded-add-lie ℒ;
+          lie_add' = lie_ring_graded-lie-add ℒ;
+          lie_self' = lie_ring_graded-lie_self ℒ;
+          leibniz_lie' = lie_ring_graded-leibniz-lie ℒ;
+        }
 
-  -- Note that here we turn the `Mul` coming from the `NonUnitalNonAssocSemiring` structure on
-  -- `FreeNonUnitalNonAssocAlgebra R X` into a `Bracket` on `FreeLieAlgebra`.
-  instance abbrev pub lie_ring {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → LieRing (FreeLieAlgebra R X)
-  lie_ring R X = record {
-    to_add_comm_group = add_comm_group R X;
-    to_bracket = record { bracket = br };
-    add_lie' =
-        unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in
-        λ x y z. in_eq (
-          quot_ind {β = λ x. br (pl x y) z ≡ pl (br x z) (br y z)}
-            (λ a.
-              quot_ind {β = λ y. br (pl (q a) y) z ≡ pl (br (q a) z) (br y z)}
-                (λ b.
-                  quot_ind {β = λ z. br (pl (q a) (q b)) z ≡ pl (br (q a) z) (br (q b) z)}
-                    (λ c. ap q (add-mul a b c)) z)
-                y)
-            x);
-    lie_add' =
-        unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in
-        λ x y z. in_eq (
-          quot_ind {β = λ x. br x (pl y z) ≡ pl (br x y) (br x z)}
-            (λ a.
-              quot_ind {β = λ y. br (q a) (pl y z) ≡ pl (br (q a) y) (br (q a) z)}
-                (λ b.
-                  quot_ind {β = λ z. br (q a) (pl (q b) z) ≡ pl (br (q a) (q b)) (br (q a) z)}
-                    (λ c. ap q (mul-add a b c)) z)
-                y)
-            x);
-    lie_self' =
-        unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in
-        λ x. in_eq (quot_ind {β = λ x. br x x ≡ 𝟘} (λ a. Quot.sound (Rel.lie_self a)) x);
-    leibniz_lie' =
-        unfold FreeLieAlgebra Quot.lift₂ Quot.map₂ in
-        λ x y z. in_eq (
-          quot_ind {β = λ x. br x (br y z) ≡ pl (br (br x y) z) (br y (br x z))}
-            (λ a.
-              quot_ind {β = λ y. br (q a) (br y z) ≡ pl (br (br (q a) y) z) (br y (br (q a) z))}
-                (λ b.
-                  quot_ind
-                    {β = λ z.
-                      br (q a) (br (q b) z) ≡ pl (br (br (q a) (q b)) z) (br (q b) (br (q a) z))}
-                    (λ c. Quot.sound (Rel.leibniz_lie a b c)) z)
-                y)
-            x);
-  }
-    where
-      br : FreeLieAlgebra R X → FreeLieAlgebra R X → FreeLieAlgebra R X
-      br a a' =
-          wrap
-            (Quot.map₂ ◌*◌ (λ x _ _. Rel.mul_left x) (λ _ _. Rel.mul_right) (unwrap a) (unwrap a'))
+    pub bracket_apply_apply_self :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ (x y : ⨁ λ (i : ι). ↥ (ℒ i))
+        → ⁅ x ， y ⁆
+          ≡ ⟦ decompose_linear_equiv ℒ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                  (decompose_linear_equiv ℒ) ⟧
+                y ⁆
+    bracket_apply_apply_self ℒ x y = refl
 
-      pl : FreeLieAlgebra R X → FreeLieAlgebra R X → FreeLieAlgebra R X
-      pl a b = a + b
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃}
+      ⦃cR : Coded R⦄ {L : Type ℓ₄} ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄
+      ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+    mod _ (ℒ : ι → Submodule R L) ⦃dκ : DecidableEq κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ ⦃algℒ : GradedLieAlgebra ℒ⦄ (ℳ : κ → Submodule R M)
+        ⦃decℳ : Decomposition M ℳ⦄ where
+      pub lie_ring_module_subtype_mem_submodule-add-lie :
+          (x x' : ⨁ λ (i : ι). ↥ (ℒ i)) (x'' : ⨁ λ (k : κ). ↥ (ℳ k))
+          → ⟦ decompose_linear_equiv ℳ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ (x + x') ， ⟦ LinearEquiv.symm
+                  (decompose_linear_equiv ℳ) ⟧
+                x'' ⁆
+            ≐ ⟦ decompose_linear_equiv ℳ ⟧
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℳ) ⟧
+                  x'' ⁆
+              + ⟦ decompose_linear_equiv ℳ ⟧
+                  ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x' ， ⟦ LinearEquiv.symm
+                      (decompose_linear_equiv ℳ) ⟧
+                    x'' ⁆
+      lie_ring_module_subtype_mem_submodule-add-lie x x' z =
+          let g = LinearEquiv.symm (decompose_linear_equiv ℒ) in
+          let m = ⟦ LinearEquiv.symm (decompose_linear_equiv ℳ) ⟧ z in
+          in_eq (
+            ap ⟦ decompose_linear_equiv ℳ ⟧
+              (ap (λ a. ⁅ a ， m ⁆) (LinearEquiv.map-add g x x') ∙ add-lie (⟦ g ⟧ x) (⟦ g ⟧ x') m)
+            ∙ LinearEquiv.map-add (decompose_linear_equiv ℳ) _ _)
 
-      q : FreeNonUnitalNonAssocAlgebra R X → FreeLieAlgebra R X
-      q a = wrap (Quot.mk (Relᵖ R X) a)
+      pub lie_ring_module_subtype_mem_submodule-lie-add :
+          (x : ⨁ λ (i : ι). ↥ (ℒ i)) (x' x'' : ⨁ λ (k : κ). ↥ (ℳ k))
+          → ⟦ decompose_linear_equiv ℳ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                  (decompose_linear_equiv ℳ) ⟧
+                (x' + x'') ⁆
+            ≐ ⟦ decompose_linear_equiv ℳ ⟧
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℳ) ⟧
+                  x' ⁆
+              + ⟦ decompose_linear_equiv ℳ ⟧
+                  ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                      (decompose_linear_equiv ℳ) ⟧
+                    x'' ⁆
+      lie_ring_module_subtype_mem_submodule-lie-add x y z =
+          let g = LinearEquiv.symm (decompose_linear_equiv ℳ) in
+          let a0 = ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x in
+          in_eq (
+            ap ⟦ decompose_linear_equiv ℳ ⟧
+              (ap (λ a. ⁅ a0 ， a ⁆) (LinearEquiv.map-add g y z) ∙ lie-add a0 (⟦ g ⟧ y) (⟦ g ⟧ z))
+            ∙ LinearEquiv.map-add (decompose_linear_equiv ℳ) _ _)
 
-  pub lie_algebra-lie-smul {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ (t : R)
-      (x y : FreeLieAlgebra R X)
-      → ⁅ x ， t • y ⁆ ≐ t • ⁅ x ， y ⁆
-  unfolding FreeLieAlgebra Quot.lift₂ Quot.map Quot.map₂
-  lie_algebra-lie-smul R X t = quot_ind λ a y. in_eq (
-      quot_ind {β = λ y. ⁅ Quot.mk (Relᵖ R X) a ， t • y ⁆ ≡ t • ⁅ Quot.mk (Relᵖ R X) a ， y ⁆}
-        (λ c. rw (← smul_comm t a c) refl) y)
+      pub lie_ring_module_subtype_mem_submodule-leibniz-lie :
+          (x x' : ⨁ λ (i : ι). ↥ (ℒ i)) (x'' : ⨁ λ (k : κ). ↥ (ℳ k))
+          → ⟦ decompose_linear_equiv ℳ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                  (decompose_linear_equiv ℳ) ⟧
+                (⟦ decompose_linear_equiv ℳ ⟧ (
+                  ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x' ， ⟦ LinearEquiv.symm
+                      (decompose_linear_equiv ℳ) ⟧
+                    x'' ⁆)) ⁆
+            ≐ ⟦ decompose_linear_equiv ℳ ⟧
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ (⁅ x ， x' ⁆) ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℳ) ⟧
+                  x'' ⁆
+              + ⟦ decompose_linear_equiv ℳ ⟧
+                  ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x' ， ⟦ LinearEquiv.symm
+                      (decompose_linear_equiv ℳ) ⟧
+                    (⟦ decompose_linear_equiv ℳ ⟧ (
+                      ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                          (decompose_linear_equiv ℳ) ⟧
+                        x'' ⁆)) ⁆
+      lie_ring_module_subtype_mem_submodule-leibniz-lie = λ x x' x''.
+          in_eq
+            let D = decompose_linear_equiv ℳ in
+              let d = ⟦ D ⟧ in
+              let s = ⟦ LinearEquiv.symm D ⟧ in
+              let l = ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ in
+              let h : l (⁅ x ， x' ⁆) ≡ ⁅ l x ， l x' ⁆ =
+                LinearEquiv.symm_apply_apply (decompose_linear_equiv ℒ) (⁅ l x ， l x' ⁆) in
+              ap (λ z. d ⁅ l x ， z ⁆) (LinearEquiv.symm_apply_apply D (⁅ l x' ， s x'' ⁆))
+              ∙ sym (
+                  ap₂ (λ u v. d ⁅ u ， s x'' ⁆ + d ⁅ l x' ， v ⁆) h
+                    (LinearEquiv.symm_apply_apply D (⁅ l x ， s x'' ⁆))
+                  ∙ ap (λ w. d w + d ⁅ l x' ， ⁅ l x ， s x'' ⁆ ⁆) (lie-lie (l x) (l x') (s x''))
+                  ∙ ap (λ w. w + d ⁅ l x' ， ⁅ l x ， s x'' ⁆ ⁆)
+                      (map-sub
+                        ⦃amhF = (SemilinearMapClass.distrib_mul_action_semi_hom_class
+                          {M₃ = ⨁ λ (k : κ). ↥ (ℳ k)} (M ≃ₗ⟨ R ⟩ ⨁ λ (k : κ). ↥ (ℳ k))
+                          ⦃modRM = modRM⦄ {σ = RingHom.id R}).to_add_monoid_hom_class⦄
+                        D (⁅ l x ， ⁅ l x' ， s x'' ⁆ ⁆) (⁅ l x' ， ⁅ l x ， s x'' ⁆ ⁆))
+                  ∙ sub-add_cancel {G = ⨁ λ (k : κ). ↥ (ℳ k)} _ _)
 
-  instance abbrev pub lie_algebra {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      → LieAlgebra R (FreeLieAlgebra R X)
-  lie_algebra R X = record { to_module = has_module R X; lie_smul' = lie_algebra-lie-smul R X }
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-    -- The embedding of `X` into the free Lie algebra of `X` with coefficients in the commutative
-    -- ring `R`.
-    unfoldable pub of : X → FreeLieAlgebra R X
-    unfolding FreeLieAlgebra
-    of a = Quot.mk (Relᵖ R X) (FreeNonUnitalNonAssocAlgebra.of R a)
-
-    mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-      -- An auxiliary definition used to construct the lifting equivalence below.
-      unfoldable pub lift_aux :
-          (f : X → CommutatorRing L) → FreeNonUnitalNonAssocAlgebra R X →ₙₐ⟨ R ⟩ CommutatorRing L
-      lift_aux f = ⟦ FreeNonUnitalNonAssocAlgebra.lift R {X = X} {A = CommutatorRing L} ⟧ f
-
-      pub lift_aux-map-smul : (f : X → L) (t : R) (a : FreeNonUnitalNonAssocAlgebra R X)
-          → ⟦ lift_aux (λ (a : X). ⇑ (f a)) ⟧ (t • a) ≡ t • ⟦ lift_aux (λ (a : X). ⇑ (f a)) ⟧ a
-      unfolding DFunLike.coe
-      lift_aux-map-smul f t a = out_eq ((lift_aux λ a. ⇑ (f a)).map_smul'' ⬝ t ⬝ a)
-
-  pub lift_aux-map-add {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ {L : Type μ}
-      ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (f : X → L)
-      (a b : FreeNonUnitalNonAssocAlgebra R X)
-      → ⟦ lift_aux R {L = L} (λ (a : X). ⇑ (f a)) ⟧ (a + b)
-        ≡ ⟦ lift_aux R {L = L} (λ (a : X). ⇑ (f a)) ⟧ a
-          + ⟦ lift_aux R {L = L} (λ (a : X). ⇑ (f a)) ⟧ b
-  unfolding CommutatorRing
-  lift_aux-map-add R f a b =
-      map-add ⦃ahF = SemilinearMapClass-to_add_hom_class {σ = RingHom.id R}⦄ (lift_aux R f) a b
-
-  pub lift_aux-map-mul {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ {L : Type μ}
-      ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (f : X → L)
-      (a b : FreeNonUnitalNonAssocAlgebra R X)
-      → ⟦ lift_aux R {L = L} (λ (a : X). ⇑ (f a)) ⟧ (a * b)
-        ≡ ⁅ ⟦ lift_aux R {L = L} (λ (a : X). ⇑ (f a)) ⟧ a ， ⟦ lift_aux R {L = L}
-              (λ (a : X). ⇑ (f a)) ⟧
-            b ⁆
-  lift_aux-map-mul R f a b = map-mul (lift_aux R λ a. ⇑ (f a)) a b
-
-  pub lift_aux_spec {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ {L : Type μ}
-      ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (f : X → L)
-      (a b : FreeNonUnitalNonAssocAlgebra R X) (h : Rel R X a b)
-      → ⟦ lift_aux R {L = L} (λ (a : X). ⇑ (f a)) ⟧ a
-        ≡ ⟦ lift_aux R {L = L} (λ (a : X). ⇑ (f a)) ⟧ b
-  unfolding CommutatorRing
-  lift_aux_spec R {X} {L} f a b h =
-      let F = lift_aux R {L = L} λ (a : X). ⇑ (f a) in
-      let m = lift_aux-map-mul R f in
-      let p = lift_aux-map-add R f in
-      let s = lift_aux-map-smul R f in
-      out_eq (
-        Rel.rec (λ a'. in_eq (m a' a' ∙ lie_self (⟦ F ⟧ a') ∙ sym (map-zero F)))
-          (λ x y z. in_eq (
-            m _ _
-            ∙ ap (λ t. ⁅ ⟦ F ⟧ x ， t ⁆) (m y z)
-            ∙ J _ _ _
-            ∙ sym (
-                p _ _
-                ∙ ap₂ (λ u v. u + v) (m _ _ ∙ ap (λ t. ⁅ t ， ⟦ F ⟧ z ⁆) (m x y))
-                    (m _ _ ∙ ap (λ t. ⁅ ⟦ F ⟧ y ， t ⁆) (m x z)))))
-          (λ t x y _ ih. in_eq (s t x ∙ ap (λ z. t • z) (out_eq ih) ∙ sym (s t y)))
-          (λ x y z _ ih. in_eq (p x z ∙ ap (λ w. w + ⟦ F ⟧ z) (out_eq ih) ∙ sym (p y z)))
-          (λ x _ _ _ ih. in_eq (m _ _ ∙ ap (λ w. ⁅ ⟦ F ⟧ x ， w ⁆) (out_eq ih) ∙ sym (m _ _)))
-          (λ _ _ z _ ih. in_eq (m _ _ ∙ ap (λ w. ⁅ w ， ⟦ F ⟧ z ⁆) (out_eq ih) ∙ sym (m _ _))) h)
-    where
-      J : (x y z : L) → ⁅ x ， ⁅ y ， z ⁆ ⁆ ≡ ⁅ ⁅ x ， y ⁆ ， z ⁆ + ⁅ y ， ⁅ x ， z ⁆ ⁆
-      J x y z = sym (ap (λ w. w + ⁅ y ， ⁅ x ， z ⁆ ⁆) (lie-lie x y z) ∙ sub-add_cancel _ _)
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-    -- The quotient map as a `NonUnitalAlgHom`.
-    unfoldable pub mk :
-        FreeNonUnitalNonAssocAlgebra R X →ₙₐ⟨ R ⟩ CommutatorRing (FreeLieAlgebra R X)
-    unfolding CommutatorRing DFunLike.coe FreeLieAlgebra Quot.lift₂ Quot.map Quot.map₂
-    mk = record {
-      to_distrib_mul_action_hom = record {
-        to_mul_action_hom = record {
-          to_fun = Quot.mk (Relᵖ R X);
-          map_smul'' = in_all₂ λ _ _. in_refl;
-        };
-        map_zero'' = in_refl;
-        map_add'' = λ _ _. in_refl;
+    instance abbrev pub lie_ring_module_subtype_mem_submodule :
+        (ℒ : ι → Submodule R L) ⦃dκ : DecidableEq κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ ⦃algℒ : GradedLieAlgebra ℒ⦄ (ℳ : κ → Submodule R M)
+        ⦃decℳ : Decomposition M ℳ⦄
+        → LieRingModule (⨁ λ (i : ι). ↥ (ℒ i)) (⨁ λ (k : κ). ↥ (ℳ k))
+    lie_ring_module_subtype_mem_submodule ℒ ⦃modLM⦄ ℳ = record {
+      to_bracket = record {
+        bracket = λ x y.
+            ⟦ decompose_linear_equiv ℳ ⟧
+              ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                  (decompose_linear_equiv ℳ) ⟧
+                y ⁆;
       };
-      map_mul'' = λ _ _. in_refl;
+      add_lie' = lie_ring_module_subtype_mem_submodule-add-lie ℒ ℳ;
+      lie_add' = lie_ring_module_subtype_mem_submodule-lie-add ℒ ℳ;
+      leibniz_lie' = lie_ring_module_subtype_mem_submodule-leibniz-lie ℒ ℳ;
     }
 
-    mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-      -- The functor `λ X. FreeLieAlgebra R X` from the category of types to the category of Lie
-      -- algebras over `R` is adjoint to the forgetful functor in the other direction.
-      unfoldable pub lift : (X → L) ≃ (FreeLieAlgebra R X →ₗ⁅⁆⟨ R ⟩ L)
-      unfolding CommutatorRing FreeLieAlgebra lift_aux mk of LieHom.to_non_unital_alg_hom
-          NonUnitalAlgHom.comp Quot.lift₂ Quot.map₂
-      lift =
-          Equiv.mk
-            (λ f. record {
-              to_linear_map = record {
-                to_add_hom = record {
-                  to_fun = g f;
-                  map_add'' = λ x y.
-                      Quot.ind {β = λ x. g f (x + y) ≡ᵖ g f x + g f y}
-                        (λ a.
-                          Quot.ind
-                            {β = λ y.
-                              g f (Quot.mk (Relᵖ R X) a + y) ≡ᵖ g f (Quot.mk (Relᵖ R X) a) + g f y}
-                            (λ b. in_eq (lift_aux-map-add R f a b)) y)
-                        x;
-                };
-                map_smul'' = in_all λ t.
-                    in_all (Quot.ind λ a. in_eq (lift_aux-map-smul R f (⟦ RingHom.id R ⟧ t) a));
-              };
-              map_lie'' = λ x y.
-                  Quot.ind {β = λ x. g f ⁅ x ， y ⁆ ≡ᵖ ⁅ g f x ， g f y ⁆}
-                    (λ a.
-                      Quot.ind
-                        {β = λ y.
-                          g f ⁅ Quot.mk (Relᵖ R X) a ， y ⁆
-                          ≡ᵖ ⁅ g f (Quot.mk (Relᵖ R X) a) ， g f y ⁆}
-                        (λ b. in_eq (lift_aux-map-mul R f a b)) y)
-                    x;
-            })
-            (λ F. ⟦ F ⟧ ∘ of R)
-            (in_all λ f. in_eq λ i x.
-              (coe 1 0 (j. FreeNonUnitalNonAssocAlgebra.lift_of_apply R f x j ≡ f x) λ _. f x) i)
-            (in_all λ F. in_eq (
-              LieHom.ext λ x. out_eq (
-                Quot.ind {β = λ x. g (⟦ F ⟧ ∘ of R) x ≡ᵖ ⟦ F ⟧ x}
-                  (λ a. in_eq λ i.
-                    ⟦ FreeNonUnitalNonAssocAlgebra.lift-comp_of R
-                        (NonUnitalAlgHom.comp ⦃actRA = _⦄ ⦃actSB = _⦄
-                          (LieHom.to_non_unital_alg_hom F) mk)
-                        i ⟧
-                      a)
-                  x)))
-        where
-          g : (X → L) → FreeLieAlgebra R X → L
-          g f q = Quot.lift_on q ⟦ lift_aux R f ⟧ (recode (lift_aux_spec R f))
+    mod _ (ℒ : ι → Submodule R L) ⦃dκ : DecidableEq κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ ⦃algℒ : GradedLieAlgebra ℒ⦄ (ℳ : κ → Submodule R M)
+        ⦃decℳ : Decomposition M ℳ⦄ where
+      pub bracket_apply_apply : (x : ⨁ λ (i : ι). ↥ (ℒ i)) (y : ⨁ λ (k : κ). ↥ (ℳ k))
+          → ⁅ x ， y ⁆
+            ≡ ⟦ decompose_linear_equiv ℳ ⟧
+                ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x ， ⟦ LinearEquiv.symm
+                    (decompose_linear_equiv ℳ) ⟧
+                  y ⁆
+      bracket_apply_apply x y = refl
 
-      pub lift_symm_apply :
-          (F : FreeLieAlgebra R X →ₗ⁅⁆⟨ R ⟩ L) → ⟦ Equiv.symm lift ⟧ F ≡ ⟦ F ⟧ ∘ of R
-      unfolding DFunLike.coe lift
-      lift_symm_apply F = refl
+      pub decompose-bracket : (x : L) (y : M)
+          → ⟦ decompose {M = M} ℳ ⟧ ⁅ x ， y ⁆
+            ≡ ⁅ ⟦ decompose {M = L} ℒ ⟧ x ， ⟦ decompose {M = M} ℳ ⟧ y ⁆
+      unfolding AddEquiv.symm DFunLike.coe decompose_add_equiv decompose_linear_equiv
+      decompose-bracket x y = simp LinearEquiv.symm_apply_apply
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄
-      {L : Type μ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    pub of_comp-lift : (f : X → L) → ⟦ ⟦ lift R {X = X} {L = L} ⟧ f ⟧ ∘ of R ≡ f
-    unfolding lift
-    of_comp-lift f = out_eq (Equiv.left_inv (lift R) ⬝ f)
+      pub decompose_symm_bracket : (x : ⨁ λ (i : ι). ↥ (ℒ i)) (y : ⨁ λ (k : κ). ↥ (ℳ k))
+          → ⟦ Equiv.symm (decompose {M = M} ℳ) ⟧ ⁅ x ， y ⁆
+            ≡ ⁅ ⟦ Equiv.symm (decompose {M = L} ℒ) ⟧ x ， ⟦ Equiv.symm (decompose {M = M} ℳ) ⟧ y ⁆
+      unfolding AddEquiv.symm DFunLike.coe decompose_add_equiv decompose_linear_equiv
+      decompose_symm_bracket x y = out_eq (equiv_left (decompose ℳ) ⬝ _)
 
-    pub lift_unique : (f : X → L) (g : FreeLieAlgebra R X →ₗ⁅⁆⟨ R ⟩ L)
-        → ⟦ g ⟧ ∘ of R ≡ f ↔ g ≡ ⟦ lift R {X = X} {L = L} ⟧ f
-    unfolding lift
-    lift_unique f g = Equiv.symm_apply_eq (lift R)
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ where
+    pub lie_algebra_graded-lie-smul :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ (x : R) (x' x'' : ⨁ λ (i : ι). ↥ (ℒ i))
+        → ⁅ x' ， x • x'' ⁆ ≐ x • ⁅ x' ， x'' ⁆
+    unfolding DFunLike.coe
+    lie_algebra_graded-lie-smul ℒ = λ x x' x''. in_eq (
+        (λ i. ⟦ decompose_linear_equiv ℒ ⟧ (
+          (ap (Bracket-bracket {M = L} (⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x')) (
+                map-smul
+                  ⦃mahF = (SemilinearEquivClass.semilinear_map_class {M = ⨁ λ (i : ι). ↥ (ℒ i)}
+                    {M₂ = L} (⨁ (λ (i : ι). ↥ (ℒ i)) ≃ₗ⟨ R ⟩ L)
+                    ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_mul_action_semi_hom_class⦄
+                  (LinearEquiv.symm (decompose_linear_equiv ℒ)) x x'')
+              ∙ lie-smul x (⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x')
+                  (⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x''))
+            i))
+        ∙ map-smul
+            ⦃mahF = (SemilinearEquivClass.semilinear_map_class {M = L} {M₂ = ⨁ λ (i : ι). ↥ (ℒ i)}
+              (L ≃ₗ⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℒ i))
+              ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_mul_action_semi_hom_class⦄
+            (decompose_linear_equiv ℒ) x
+            ⁅ ⟦ LinearEquiv.symm (decompose_linear_equiv ℒ) ⟧ x' ， ⟦ LinearEquiv.symm
+                (decompose_linear_equiv ℒ) ⟧
+              x'' ⁆)
 
-    pub lift_of_apply : (f : X → L) (x : X) → ⟦ ⟦ lift R {X = X} {L = L} ⟧ f ⟧ (of R x) ≡ f x
-    lift_of_apply f x = fun_ext⁻ (of_comp-lift f) x
+    instance abbrev pub lie_algebra_graded :
+        (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ → LieAlgebra R (⨁ λ (i : ι). ↥ (ℒ i))
+    lie_algebra_graded ℒ =
+        let e = decompose_linear_equiv ℒ in
+        let s = LinearEquiv.symm e in
+        record { to_module = has_module; lie_smul' = lie_algebra_graded-lie-smul ℒ }
 
-    pub lift-comp_of :
-        (F : FreeLieAlgebra R X →ₗ⁅⁆⟨ R ⟩ L) → ⟦ lift R {X = X} {L = L} ⟧ (⟦ F ⟧ ∘ of R) ≡ F
-    lift-comp_of F = rw (← lift_symm_apply R F) (Equiv.apply_symm_apply (lift R) F)
+  instance pub lie_module {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+      {L : Type ℓ₄} ⦃cL : Coded L⦄ {M : Type ℓ₅} ⦃cM : Coded M⦄ ⦃dι : DecidableEq ι⦄
+      ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+      (ℒ : ι → Submodule R L) ⦃dκ : DecidableEq κ⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃modLM : LieRingModule L M⦄ ⦃algℒ : GradedLieAlgebra ℒ⦄ (ℳ : κ → Submodule R M)
+      ⦃lmR : LieModule R L M⦄ ⦃decℳ : Decomposition M ℳ⦄
+      → LieModule R (⨁ λ (i : ι). ↥ (ℒ i)) (⨁ λ (k : κ). ↥ (ℳ k))
+  unfolding DFunLike.coe
+  lie_module {ι} {κ} {R} {L} {M} ℒ ⦃gM⦄ ⦃modRM⦄ ℳ =
+      let cA = add_comm_monoid ι (λ i. ↥ (ℒ i)) ⦃mβ = λ i. Submodule.add_comm_monoid (ℒ i)⦄ in
+      let mA = has_module ⦃mM = λ i. Submodule.add_comm_monoid (ℒ i)⦄ in
+      let cB = add_comm_monoid κ (λ k. ↥ (ℳ k)) ⦃mβ = λ i. Submodule.add_comm_monoid (ℳ i)⦄ in
+      let mB = has_module ⦃mM = λ i. Submodule.add_comm_monoid (ℳ i)⦄ in
+      let TA = ⨁ λ (i : ι). ↥ (ℒ i) in
+      let TB = ⨁ λ (k : κ). ↥ (ℳ k) in
+      let hf =
+        (SemilinearEquivClass.semilinear_map_class (◌≃ₗ⟨◌⟩◌ M R TB ⦃mN = cB⦄ ⦃modRN = mB⦄) ⦃mM₂ = _⦄
+          ⦃modSM₂ = _⦄
+          ⦃s = LinearEquiv.semilinear_equiv_class ⦃mM₂ = cB⦄
+            ⦃modM₂ = mB⦄⦄).to_mul_action_semi_hom_class in
+      let hg =
+        (SemilinearEquivClass.semilinear_map_class (◌≃ₗ⟨◌⟩◌ TA ⦃mM = cA⦄ R ⦃modRM = mA⦄ L) ⦃mM = _⦄
+          ⦃modRM = _⦄
+          ⦃s = LinearEquiv.semilinear_equiv_class ⦃mM = cA⦄
+            ⦃modM = mA⦄⦄).to_mul_action_semi_hom_class in
+      let hh =
+        (SemilinearEquivClass.semilinear_map_class (◌≃ₗ⟨◌⟩◌ TB ⦃mM = cB⦄ R ⦃modRM = mB⦄ M) ⦃mM = _⦄
+          ⦃modRM = _⦄
+          ⦃s = LinearEquiv.semilinear_equiv_class ⦃mM = cB⦄
+            ⦃modM = mB⦄⦄).to_mul_action_semi_hom_class in
+      let f = decompose_linear_equiv ℳ in
+      let g = LinearEquiv.symm (decompose_linear_equiv ℒ) in
+      let h = LinearEquiv.symm (decompose_linear_equiv ℳ) in
+      let F' = ⟦ f ⟧ in
+      let G' = ⟦ g ⟧ in
+      let H' = ⟦ h ⟧ in
+      LieModule.intro ⦃gM = _⦄ ⦃modRM = _⦄
+        (λ t x m.
+          ap F' (
+            ap (λ a. ⁅ a ， H' m ⁆) (map-smul ⦃smulMX = _⦄ ⦃mahF = hg⦄ g t x)
+            ∙ smul-lie t (G' x) (H' m))
+          ∙ map-smul ⦃smulMY = _⦄ ⦃mahF = hf⦄ f t _)
+        λ t x m.
+          ap F' (
+            ap (λ a. ⁅ G' x ， a ⁆) (map-smul ⦃smulMX = _⦄ ⦃mahF = hh⦄ h t m)
+            ∙ lie-smul t (G' x) (H' m))
+          ∙ map-smul ⦃smulMY = _⦄ ⦃mahF = hf⦄ f t _
 
-    pub hom_ext :
-        {F₁ F₂ : FreeLieAlgebra R X →ₗ⁅⁆⟨ R ⟩ L} (h : (x : X) → ⟦ F₁ ⟧ (of R x) ≡ ⟦ F₂ ⟧ (of R x))
-        → F₁ ≡ F₂
-    hom_ext {F₁} {F₂} h =
-        sym (Equiv.apply_symm_apply (lift R) F₁)
-        ∙ ap ⟦ lift R {X = X} {L = L} ⟧
-            (lift_symm_apply R F₁ ∙ fun_ext h ∙ sym (lift_symm_apply R F₂))
-        ∙ Equiv.apply_symm_apply (lift R) F₂
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄ where
+    pub decompose_lie_equiv-map-lie' : (x y : L)
+        → (decompose_linear_equiv ℒ).to_fun ⁅ x ， y ⁆
+          ≐ ⁅◌，◌⁆ ⦃braLM = (lie_ring_self_module {L = ⨁ λ (i : ι). ↥ (ℒ i)}).to_bracket⦄
+              ((decompose_linear_equiv ℒ).to_fun x)
+              ((decompose_linear_equiv ℒ).to_fun y)
+    unfolding DFunLike.coe
+    decompose_lie_equiv-map-lie' =
+        λ _ _. in_eq (simp (LinearEquiv.symm_apply_apply {R = R} {S = R} {M = L}))
 
-    pub hom_ext_iff : {F₁ F₂ : FreeLieAlgebra R X →ₗ⁅⁆⟨ R ⟩ L}
-        → F₁ ≡ F₂ ↔ ((x : X) → ⟦ F₁ ⟧ (of R x) ≡ ⟦ F₂ ⟧ (of R x))
-    hom_ext_iff = (λ e x. ap (λ F. ⟦ F ⟧ (of R x)) e, hom_ext)
+    -- If `L` is graded by `ι` with degree `i` component `ℒ i`, then it is isomorphic as
+    -- a Lie algebra to a direct sum of components.
+    unfoldable pub decompose_lie_equiv : L ≃ₗ⁅⁆⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℒ i)
+    decompose_lie_equiv =
+        let x : L ≃ₗ⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℒ i) = decompose_linear_equiv ℒ in
+        record {
+          to_lie_hom = record {
+            to_linear_map = x.to_linear_map;
+            map_lie'' = decompose_lie_equiv-map-lie';
+          };
+          inv_fun = x.inv_fun;
+          left_inv' = (decompose_linear_equiv ℒ).left_inv';
+          right_inv' = (decompose_linear_equiv ℒ).right_inv';
+        }
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (X : Type κ) ⦃cX : Coded X⦄ ⦃rR : CommRing R⦄ where
-    -- The universal enveloping algebra of the free Lie algebra is just the free unital associative
-    -- algebra.
-    unfoldable pub universal_enveloping_equiv_free_algebra :
-        UniversalEnvelopingAlgebra R (FreeLieAlgebra R X) ≃ₐ⟨ R ⟩ FreeAlgebra R X
-    unfolding AlgHom.comp AlgHom.id AlgHom.to_lie_hom AlgHom.to_linear_map DFunLike.coe LieHom.comp
-        RingHomClass.to_ring_hom
-    universal_enveloping_equiv_free_algebra =
-        AlgEquiv.of_alg_hom
-          (⟦ UniversalEnvelopingAlgebra.lift R {L = FreeLieAlgebra R X} {A = FreeAlgebra R X} ⟧
-            (⟦ lift R {X = X} {L = FreeAlgebra R X} ⟧ (FreeAlgebra.ι R)))
-          (⟦ FreeAlgebra.lift R {X = X} {A = UniversalEnvelopingAlgebra R (FreeLieAlgebra R X)} ⟧
-            (⟦ UniversalEnvelopingAlgebra.ι R {L = FreeLieAlgebra R X} ⟧ ∘ of R))
-          (in_eq (FreeAlgebra.hom_ext (
-              fun_ext λ _. simp (FreeAlgebra.lift-ι_apply, UniversalEnvelopingAlgebra.ι_apply _,
-                UniversalEnvelopingAlgebra.lift-ι_apply' _, lift_of_apply))))
-          let instance i =
-              LieRing.of_associative_ring {A = UniversalEnvelopingAlgebra R (FreeLieAlgebra R X)} in
-            let instance j = LieRing.of_associative_ring {A = FreeAlgebra R X} in
-            in_eq (
-              UniversalEnvelopingAlgebra.hom_ext R (
-                hom_ext λ _. simp (UniversalEnvelopingAlgebra.ι_apply R,
-                  UniversalEnvelopingAlgebra.lift-ι_apply' R, lift_of_apply,
-                  FreeAlgebra.lift-ι_apply)))
+pub from DirectSum use
+    lie_ring_graded as DirectSum-lie_ring_graded,
+    lie_ring_module_subtype_mem_submodule as DirectSum-lie_ring_module_subtype_mem_submodule,
+    lie_algebra_graded as DirectSum-lie_algebra_graded, lie_module as DirectSum-lie_module
 
-    pub universal_enveloping_equiv_free_algebra_symm_apply : (a : FreeAlgebra R X)
-        → ⟦ AlgEquiv.symm universal_enveloping_equiv_free_algebra ⟧ a
-          ≡ ⟦ ⟦ FreeAlgebra.lift R {X = X} {A = UniversalEnvelopingAlgebra R (FreeLieAlgebra R X)} ⟧
-                (⟦ UniversalEnvelopingAlgebra.ι R {L = FreeLieAlgebra R X} ⟧ ∘ of R) ⟧
-              a
-    unfolding AlgEquiv.of_alg_hom AlgEquiv.symm DFunLike.coe universal_enveloping_equiv_free_algebra
-        MulEquiv.symm RingEquiv.symm UniversalEnvelopingAlgebra UniversalEnvelopingAlgebra.ι
-    universal_enveloping_equiv_free_algebra_symm_apply a = refl
+pub mod LieDerivation where
+  pub of_grading_sum-mem-center {ℓ κ} :
+      {ι : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ (φ : ι →+ R)
+      (i : ι)
+      → ⟦ φ ⟧ i ∈ Set.center R
+  of_grading_sum-mem-center {R} φ i = simp (the (Set.center-eq-univ R)) (Set.mem-univ _)
 
-    pub universal_enveloping_equiv_free_algebra_apply :
-        (a : UniversalEnvelopingAlgebra R (FreeLieAlgebra R X))
-        → ⟦ universal_enveloping_equiv_free_algebra ⟧ a
-          ≡ ⟦ ⟦ UniversalEnvelopingAlgebra.lift R {L = FreeLieAlgebra R X} {A = FreeAlgebra R X} ⟧
-                (⟦ lift R {X = X} {L = FreeAlgebra R X} ⟧ (FreeAlgebra.ι R)) ⟧
-              a
-    unfolding AlgEquiv.of_alg_hom DFunLike.coe universal_enveloping_equiv_free_algebra
-    universal_enveloping_equiv_free_algebra_apply a = refl
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {L : Type μ} ⦃cL : Coded L⦄
+      ⦃dι : DecidableEq ι⦄ ⦃mι : AddCommMonoid ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ (ℒ : ι → Submodule R L) ⦃algℒ : GradedLieAlgebra ℒ⦄
+      (φ : ι →+ R) where
+    pub of_grading_sum-to_module_of : (k : ι) (c : ↥ ℒ k)
+        → ⟦ DirectSum.to_module R ι (⨁ λ i. ↥ ℒ i) (λ i.
+          DirectSum.lof R ι (λ i. ↥ ℒ i) i
+          ∘ₗ Module.End.smul_left (⟦ φ ⟧ i) (of_grading_sum-mem-center φ i)) ⟧
+            (⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c)
+          ≡ ⟦ φ ⟧ k • ⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c
+    of_grading_sum-to_module_of k c =
+        ap
+          (λ z.
+            ⟦ DirectSum.to_module R ι (⨁ λ i. ↥ ℒ i) (λ i.
+              DirectSum.lof R ι (λ i. ↥ ℒ i) i
+              ∘ₗ Module.End.smul_left (⟦ φ ⟧ i) (of_grading_sum-mem-center φ i)) ⟧
+              z)
+          (sym (DirectSum.lof-eq_of R ι (λ i. ↥ ℒ i) k c))
+        ∙ DirectSum.to_module-lof R k c
+        ∙ LinearMap.comp_apply _ _ c
+        ∙ ap (λ z. ⟦ DirectSum.lof R ι (λ i. ↥ ℒ i) k ⟧ z)
+            (Module.End.smul_left_apply (⟦ φ ⟧ k) (of_grading_sum-mem-center φ k) c)
+        ∙ LinearMap.map-smul (DirectSum.lof R ι (λ i. ↥ ℒ i) k) (⟦ φ ⟧ k) c
+        ∙ ap (λ z. ⟦ φ ⟧ k • z) (DirectSum.lof-eq_of R ι (λ i. ↥ ℒ i) k c)
 
-pub from FreeLieAlgebra use unwrap-cast as FreeLieAlgebra-unwrap-cast
-unfoldable pub from FreeLieAlgebra use coded as FreeLieAlgebra-coded
-pub from FreeLieAlgebra use
-    wrap-cast as FreeLieAlgebra-wrap-cast, inhabited as FreeLieAlgebra-inhabited,
-    has_smul as FreeLieAlgebra-has_smul, is_central_scalar as FreeLieAlgebra-is_central_scalar,
-    has_zero as FreeLieAlgebra-has_zero, has_add as FreeLieAlgebra-has_add,
-    has_neg as FreeLieAlgebra-has_neg, has_sub as FreeLieAlgebra-has_sub,
-    add_group as FreeLieAlgebra-add_group, add_comm_semigroup as FreeLieAlgebra-add_comm_semigroup,
-    add_comm_group as FreeLieAlgebra-add_comm_group, has_module as FreeLieAlgebra-has_module,
-    lie_ring as FreeLieAlgebra-lie_ring, lie_algebra as FreeLieAlgebra-lie_algebra
+    of_grading_sum-bracket-mem :
+        let br : (⨁ λ i. ↥ ℒ i) → (⨁ λ i. ↥ ℒ i) → ⨁ λ i. ↥ ℒ i =
+          ⁅◌，◌⁆ ⦃braLM = (DirectSum.lie_ring_graded ℒ).to_bracket⦄ in
+        (i k : ι) (a : ↥ ℒ i) (b : ↥ ℒ k)
+        → ⟦ Equiv.symm (DirectSum.decompose {M = L} ℒ) ⟧
+            (br (⟦ DirectSum.of (λ i. ↥ ℒ i) i ⟧ a) (⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ b))
+          ∈ ℒ (i + k)
+    of_grading_sum-bracket-mem i k a b =
+        subst (λ z. z ∈ ℒ (i + k))
+          (sym (
+            DirectSum.decompose_symm_bracket ℒ ℒ ⦃decℳ = algℒ.to_decomposition⦄
+              (⟦ DirectSum.of (λ i. ↥ ℒ i) i ⟧ a) (⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ b)
+            ∙ ap₂ (λ u w. ⁅ u ， w ⁆) (DirectSum.decompose_symm_of ℒ a)
+                (DirectSum.decompose_symm_of ℒ b)))
+          (subst (λ j. ⁅ a.0 ， b.0 ⁆ ∈ ℒ j) (vadd-eq-add i k)
+            (SetLike.GradedBracket.bracket-mem {ℒ = ℒ} {ℳ = ℒ} (Submodule.coe-mem a)
+              (Submodule.coe-mem b)))
+
+    of_grading_sum-apply_of_mem : (f : (⨁ λ i. ↥ ℒ i) →ₗ⟨ R ⟩ ⨁ λ i. ↥ ℒ i)
+        → ((k : ι) (c : ↥ ℒ k)
+            → ⟦ f ⟧ (⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c)
+              ≡ ⟦ φ ⟧ k • ⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c)
+        → (k : ι) (b : ⨁ λ i. ↥ ℒ i) → ⟦ Equiv.symm (DirectSum.decompose {M = L} ℒ) ⟧ b ∈ ℒ k
+        → ⟦ f ⟧ b ≡ ⟦ φ ⟧ k • b
+    of_grading_sum-apply_of_mem f hf k b hb =
+        subst (λ z. ⟦ f ⟧ z ≡ ⟦ φ ⟧ k • z)
+          (sym (DirectSum.decompose_of_mem ℒ hb)
+            ∙ Equiv.apply_symm_apply (DirectSum.decompose {M = L} ℒ) b)
+          (hf k (⟦ Equiv.symm (DirectSum.decompose {M = L} ℒ) ⟧ b, hb))
+
+    of_grading_sum-lie-smul :
+        let br : (⨁ λ i. ↥ ℒ i) → (⨁ λ i. ↥ ℒ i) → ⨁ λ i. ↥ ℒ i =
+          ⁅◌，◌⁆ ⦃braLM = (DirectSum.lie_ring_graded ℒ).to_bracket⦄ in
+        (t : R) (p q : ⨁ λ i. ↥ ℒ i) → br p (t • q) ≡ t • br p q
+    of_grading_sum-lie-smul t p q = out_eq (DirectSum.lie_algebra_graded-lie-smul ℒ t p q)
+
+    of_grading_sum-abel_swap : (p q r s : ⨁ λ i. ↥ ℒ i) → (p + q) + (r - s) ≡ q + r - (- p + s)
+    of_grading_sum-abel_swap p q r s = by_abel (reify vectors) tt
+
+    of_grading_sum-sub-add-sub : (p q r s : ⨁ λ i. ↥ ℒ i) → (p - q) + (r - s) ≡ (p + r) - (q + s)
+    of_grading_sum-sub-add-sub p q r s = by_abel (reify vectors) tt
+
+    of_grading_sum-rearrange : (a b : R) (P X Y Q : ⨁ λ i. ↥ ℒ i)
+        → Q ≡ - P
+        → (a + b) • P + (X - Y) ≡ b • P + X - (a • Q + Y)
+    of_grading_sum-rearrange a b P X Y Q e =
+        ap (λ z. z + (X - Y)) (add-smul a b P)
+        ∙ of_grading_sum-abel_swap (a • P) (b • P) X Y
+        ∙ ap (λ z. b • P + X - (z + Y)) (sym (ap (λ w. a • w) e ∙ smul-neg a P))
+
+    of_grading_sum-leibniz_of :
+        let br : (⨁ λ i. ↥ ℒ i) → (⨁ λ i. ↥ ℒ i) → ⨁ λ i. ↥ ℒ i =
+          ⁅◌，◌⁆ ⦃braLM = (DirectSum.lie_ring_graded ℒ).to_bracket⦄ in
+        (f : (⨁ λ i. ↥ ℒ i) →ₗ⟨ R ⟩ ⨁ λ i. ↥ ℒ i)
+        → ((k : ι) (c : ↥ ℒ k)
+            → ⟦ f ⟧ (⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c)
+              ≡ ⟦ φ ⟧ k • ⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c)
+        → (i : ι) (a : ↥ ℒ i) (v : ⨁ λ i. ↥ ℒ i)
+        → ⟦ f ⟧ (br (⟦ DirectSum.of (λ i. ↥ ℒ i) i ⟧ a) v)
+          ≡ br (⟦ DirectSum.of (λ i. ↥ ℒ i) i ⟧ a) (⟦ f ⟧ v)
+            - br v (⟦ f ⟧ (⟦ DirectSum.of (λ i. ↥ ℒ i) i ⟧ a))
+    of_grading_sum-leibniz_of f hf i a v =
+        let br : (⨁ λ i. ↥ ℒ i) → (⨁ λ i. ↥ ℒ i) → ⨁ λ i. ↥ ℒ i =
+          ⁅◌，◌⁆ ⦃braLM = (DirectSum.lie_ring_graded ℒ).to_bracket⦄ in
+        let A = ⟦ DirectSum.of (λ i. ↥ ℒ i) i ⟧ a in
+        DirectSum.induction_on' {motive = λ v. ⟦ f ⟧ (br A v) ≡ br A (⟦ f ⟧ v) - br v (⟦ f ⟧ A)} v
+          (ap (λ z. ⟦ f ⟧ z) (lie-zero ⦃modLM = lie_ring_self_module⦄ A)
+            ∙ LinearMap.map-zero f
+            ∙ sym (sub_self 𝟘)
+            ∙ ap₂ (λ u w. u - w)
+                (sym (lie-zero ⦃modLM = lie_ring_self_module⦄ A)
+                  ∙ ap (br A) (sym (LinearMap.map-zero f)))
+                (sym (zero-lie ⦃modLM = lie_ring_self_module⦄ (⟦ f ⟧ A))))
+          λ k b g _ _ ih.
+            let B = ⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ b in
+            let hAB : ⟦ f ⟧ (br A B) ≡ ⟦ φ ⟧ (i + k) • br A B =
+              of_grading_sum-apply_of_mem f hf (i + k) _ (of_grading_sum-bracket-mem i k a b) in
+            ap (λ z. ⟦ f ⟧ z) (lie-add ⦃modLM = lie_ring_self_module⦄ A B g)
+            ∙ LinearMap.map-add f (br A B) (br A g)
+            ∙ ap₂ (λ u w. u + w) hAB ih
+            ∙ ap (λ (c : R). c • br A B + (br A (⟦ f ⟧ g) - br g (⟦ f ⟧ A))) (map-add φ i k)
+            ∙ of_grading_sum-rearrange (⟦ φ ⟧ i) (⟦ φ ⟧ k) (br A B) (br A (⟦ f ⟧ g))
+                (br g (⟦ f ⟧ A)) (br B A) (sym (lie_skew B A))
+            ∙ sym (
+                ap₂ (λ u w. u - w)
+                  (ap (br A) (LinearMap.map-add f B g)
+                    ∙ lie-add ⦃modLM = lie_ring_self_module⦄ A (⟦ f ⟧ B) (⟦ f ⟧ g)
+                    ∙ ap (λ z. z + br A (⟦ f ⟧ g))
+                        (ap (br A) (hf k b) ∙ of_grading_sum-lie-smul (⟦ φ ⟧ k) A B))
+                  (add-lie ⦃modLM = lie_ring_self_module⦄ B g (⟦ f ⟧ A)
+                    ∙ ap (λ z. z + br g (⟦ f ⟧ A))
+                        (ap (br B) (hf i a) ∙ of_grading_sum-lie-smul (⟦ φ ⟧ i) B A)))
+
+    pub of_grading_sum-leibniz :
+        let br : (⨁ λ i. ↥ ℒ i) → (⨁ λ i. ↥ ℒ i) → ⨁ λ i. ↥ ℒ i =
+          ⁅◌，◌⁆ ⦃braLM = (DirectSum.lie_ring_graded ℒ).to_bracket⦄ in
+        (f : (⨁ λ i. ↥ ℒ i) →ₗ⟨ R ⟩ ⨁ λ i. ↥ ℒ i)
+        → ((k : ι) (c : ↥ ℒ k)
+            → ⟦ f ⟧ (⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c)
+              ≡ ⟦ φ ⟧ k • ⟦ DirectSum.of (λ i. ↥ ℒ i) k ⟧ c)
+        → (u v : ⨁ λ i. ↥ ℒ i) → ⟦ f ⟧ (br u v) ≡ br u (⟦ f ⟧ v) - br v (⟦ f ⟧ u)
+    of_grading_sum-leibniz f hf u v =
+        let br : (⨁ λ i. ↥ ℒ i) → (⨁ λ i. ↥ ℒ i) → ⨁ λ i. ↥ ℒ i =
+          ⁅◌，◌⁆ ⦃braLM = (DirectSum.lie_ring_graded ℒ).to_bracket⦄ in
+        DirectSum.induction_on' {motive = λ u. ⟦ f ⟧ (br u v) ≡ br u (⟦ f ⟧ v) - br v (⟦ f ⟧ u)} u
+          (ap (λ z. ⟦ f ⟧ z) (zero-lie ⦃modLM = lie_ring_self_module⦄ v)
+            ∙ LinearMap.map-zero f
+            ∙ sym (sub_self 𝟘)
+            ∙ ap₂ (λ u w. u - w) (sym (zero-lie ⦃modLM = lie_ring_self_module⦄ (⟦ f ⟧ v)))
+                (sym (lie-zero ⦃modLM = lie_ring_self_module⦄ v)
+                  ∙ ap (br v) (sym (LinearMap.map-zero f))))
+          λ i a g _ _ ih.
+            let A = ⟦ DirectSum.of (λ i. ↥ ℒ i) i ⟧ a in
+            ap (λ z. ⟦ f ⟧ z) (add-lie ⦃modLM = lie_ring_self_module⦄ A g v)
+            ∙ LinearMap.map-add f (br A v) (br g v)
+            ∙ ap₂ (λ u w. u + w) (of_grading_sum-leibniz_of f hf i a v) ih
+            ∙ of_grading_sum-sub-add-sub (br A (⟦ f ⟧ v)) (br v (⟦ f ⟧ A)) (br g (⟦ f ⟧ v))
+                (br v (⟦ f ⟧ g))
+            ∙ sym (
+                ap₂ (λ u w. u - w) (add-lie ⦃modLM = lie_ring_self_module⦄ A g (⟦ f ⟧ v))
+                  (ap (br v) (LinearMap.map-add f A g)
+                    ∙ lie-add ⦃modLM = lie_ring_self_module⦄ v (⟦ f ⟧ A) (⟦ f ⟧ g)))
+
+    -- A derivation on the direct sum of graded pieces of a graded Lie algebra, induced by an
+    -- additive map on the grading monoid.
+    unfoldable pub of_grading_sum :
+        LieDerivation R
+          (⨁ λ (i : ι). ↥ (ℒ i))
+          (⨁ λ (i : ι). ↥ (ℒ i))
+          ⦃modLM = _⦄
+          ⦃lmR = DirectSum.lie_module ℒ ℒ⦄
+    of_grading_sum = record {
+      to_linear_map = DirectSum.to_module R ι (⨁ λ (i : ι). ↥ ℒ i) λ i.
+          DirectSum.lof R ι (λ i. ↥ ℒ i) i
+          ∘ₗ Module.End.smul_left (⟦ φ ⟧ i) (of_grading_sum-mem-center φ i);
+      leibniz'' = λ x y. in_eq (of_grading_sum-leibniz _ of_grading_sum-to_module_of x y);
+    }
+
+    pub of_grading_sum_of : (i : ι) (a : ↥ (ℒ i))
+        → ⟦ of_grading_sum ⟧ (⟦ DirectSum.of (λ i. ↥ (ℒ i)) i ⟧ a)
+          ≡ ⟦ φ ⟧ i • ⟦ DirectSum.of (λ i. ↥ (ℒ i)) i ⟧ a
+    unfolding DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe DirectSum.lof DirectSum.of
+        of_grading_sum Module.End.smul_left
+    of_grading_sum_of i a =
+        let e = LinearMap.map-smul (DirectSum.lof R ι (λ i. ↥ (ℒ i)) i) (⟦ φ ⟧ i) a in
+        DirectSum.to_module-lof R i a ∙ e
+
+    pub of_grading-map-add' : (x x' : L)
+        → ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+            (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ (x + x')))
+          ≐ ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+              (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ x))
+            + ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+                (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ x'))
+    of_grading-map-add' x x' = in_eq (
+        ap (λ y. ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧ (⟦ of_grading_sum ⟧ y))
+          (LinearEquiv.map-add (DirectSum.decompose_linear_equiv ℒ) x x')
+        ∙ ap (λ y. ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧ y)
+            (map-add
+              ⦃ahF = (linear_map_class ⦃modLM = _⦄
+                ⦃lmR = DirectSum.lie_module ℒ ℒ⦄).to_add_hom_class⦄
+              of_grading_sum _ _)
+        ∙ LinearEquiv.map-add (LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ)) _ _)
+
+    pub of_grading-map-smul' : (x : R) (x' : L)
+        → ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+            (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ (x • x')))
+          ≐ ⟦ RingHom.id R ⟧ x
+            • ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+                (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ x'))
+    unfolding DFunLike.coe
+    of_grading-map-smul' = λ x x'. in_eq (
+        (λ i. ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧ (
+          (ap ⟦ of_grading_sum ⟧ (
+                map-smul
+                  ⦃mahF = (SemilinearEquivClass.semilinear_map_class {M = L}
+                    {M₂ = ⨁ λ (i : ι). ↥ (ℒ i)} (L ≃ₗ⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℒ i))
+                    ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_mul_action_semi_hom_class⦄
+                  (DirectSum.decompose_linear_equiv ℒ) x x')
+              ∙ map-smul
+                  ⦃mahF = (linear_map_class ⦃modLM = _⦄
+                    ⦃lmR = DirectSum.lie_module ℒ ℒ⦄).to_mul_action_semi_hom_class⦄
+                  of_grading_sum x (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ x'))
+            i))
+        ∙ map-smul
+            ⦃mahF = (SemilinearEquivClass.semilinear_map_class {M = ⨁ λ (i : ι). ↥ (ℒ i)} {M₂ = L}
+              (⨁ (λ (i : ι). ↥ (ℒ i)) ≃ₗ⟨ R ⟩ L)
+              ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_mul_action_semi_hom_class⦄
+            (LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ)) x
+            (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ x')))
+
+    -- The Lie derivation on a graded Lie algebra that scalar-multiplies by an additive function of
+    -- the degree.
+    unfoldable pub of_grading : LieDerivation R L L
+    of_grading = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = λ x.
+              ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+                (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose_linear_equiv ℒ ⟧ x));
+          map_add'' = of_grading-map-add';
+        };
+        map_smul'' = enc of_grading-map-smul';
+      };
+      leibniz'' =
+          unfold AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
+            DirectSum.decompose_linear_equiv in
+          λ x y. in_eq (leib x y);
+    }
+      where
+        dec : L → ⨁ λ (i : ι). ↥ (ℒ i)
+        dec x = ⟦ DirectSum.decompose {M = L} ℒ ⟧ x
+
+        g : L → L
+        g x = ⟦ Equiv.symm (DirectSum.decompose {M = L} ℒ) ⟧ (⟦ of_grading_sum ⟧ (dec x))
+
+        ds : (z : ⨁ λ (i : ι). ↥ (ℒ i)) → dec (⟦ Equiv.symm (DirectSum.decompose {M = L} ℒ) ⟧ z) ≡ z
+        ds z = Equiv.apply_symm_apply {α = L} {β = ⨁ λ (i : ι). ↥ (ℒ i)} (DirectSum.decompose ℒ) z
+
+        leib : (x y : L) → g ⁅ x ， y ⁆ ≡ ⁅ x ， g y ⁆ - ⁅ y ， g x ⁆
+        leib x y = (Equiv.symm_apply_eq (DirectSum.decompose {M = L} ℒ)).1 (
+            ap ⟦ of_grading_sum ⟧ (DirectSum.decompose-bracket ℒ ℒ x y)
+            ∙ apply_lie-eq-sub ⦃modLM = _⦄ ⦃lmR = DirectSum.lie_module ℒ ℒ⦄ of_grading_sum (dec x)
+                (dec y)
+            ∙ sym (
+                DirectSum.decompose-sub ⦃asσM = Submodule.add_subgroup_class⦄ ℒ ⁅ x ， g y ⁆
+                  ⁅ y ， g x ⁆
+                ∙ ap₂ (λ (a b : ⨁ λ (i : ι). ↥ (ℒ i)). a - b)
+                    (DirectSum.decompose-bracket ℒ ℒ x (g y)
+                      ∙ ap
+                          (⁅◌，◌⁆
+                            ⦃braLM = (DirectSum.lie_ring_module_subtype_mem_submodule ℒ
+                              ℒ).to_bracket⦄
+                            (dec x))
+                          (ds _))
+                    (DirectSum.decompose-bracket ℒ ℒ y (g x)
+                      ∙ ap
+                          (⁅◌，◌⁆
+                            ⦃braLM = (DirectSum.lie_ring_module_subtype_mem_submodule ℒ
+                              ℒ).to_bracket⦄
+                            (dec y))
+                          (ds _))))
+
+    pub of_grading_apply_apply : {i : ι} {a : L} (ha : a ∈ ℒ i) → ⟦ of_grading ⟧ a ≡ ⟦ φ ⟧ i • a
+    unfolding AddEquiv.symm DFunLike.coe DirectSum.decompose_add_equiv
+        DirectSum.decompose_linear_equiv of_grading
+    of_grading_apply_apply {i} {a} ha =
+        coe 1 0
+          (j.
+            (⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+                  (⟦ of_grading_sum ⟧ (⟦ DirectSum.decompose {M = L} ℒ ⟧ a))
+                ≡⟨ (λ k. ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧ (
+                    (ap ⟦ of_grading_sum ⟧ (DirectSum.decompose_of_mem ℒ {i = i} ha)
+                        ∙ of_grading_sum_of i (a, ha))
+                      k)) ⟩
+                  ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+                    (⟦ φ ⟧ i • ⟦ DirectSum.of (λ i. ↥ (ℒ i)) i ⟧ (a, ha))
+                ≡⟨ map-smul
+                    ⦃mahF = (SemilinearEquivClass.semilinear_map_class {M = ⨁ λ (i : ι). ↥ (ℒ i)}
+                      {M₂ = L} (⨁ (λ (i : ι). ↥ (ℒ i)) ≃ₗ⟨ R ⟩ L)
+                      ⦃rhipσ'σ = RingHomInvPair.ids {R₁ = R}⦄).to_mul_action_semi_hom_class⦄
+                    (LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ)) (⟦ φ ⟧ i)
+                    (⟦ DirectSum.of (λ i. ↥ (ℒ i)) i ⟧ (a, ha)) ⟩
+                  ⟦ φ ⟧ i
+                  • ⟦ LinearEquiv.symm (DirectSum.decompose_linear_equiv ℒ) ⟧
+                      (⟦ DirectSum.of (λ i. ↥ (ℒ i)) i ⟧ (a, ha)) ∎)
+              j
+            ≡ ⟦ φ ⟧ i • a)
+          (ap (◌•◌ {α = L} (⟦ φ ⟧ i)) (DirectSum.decompose_symm_of {M = L} ℒ {i = i} (a, ha)))
 
 -- ── rulesets
-pub ruleset simps = (FreeLieAlgebra.of_comp-lift, FreeLieAlgebra.lift_of_apply,
-    FreeLieAlgebra.universal_enveloping_equiv_free_algebra_symm_apply, FreeLieAlgebra.lift_unique,
-    FreeLieAlgebra.lift_symm_apply, FreeLieAlgebra.lift-comp_of,
-    FreeLieAlgebra.universal_enveloping_equiv_free_algebra_apply)
+pub ruleset simps = (DirectSum.decompose_symm_bracket, LieDerivation.of_grading_sum_of)

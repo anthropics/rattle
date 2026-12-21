@@ -1,312 +1,291 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The dialect's locks each wrap one of std's.
+-- `sync/futex.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod DialectTails {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ
+mod Futex {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.core.contracts {𝓁} as core_contracts
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use calls_down, rewriting_latest, with_plain
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use past_words
-from Rattle.core.specs.Lemmas.Objects.Tails.Cells {𝓁} use
-    is_tail, nth_field, struct_out, struct_shared, tail_made, wrapped_cell
-from Rattle.core.specs.Lemmas.Objects.Tails.Marks {𝓁} use cell_marks
-from Rattle.core.specs.Lemmas.Objects.Tails.References {𝓁} use ref_tail_in, ref_tail_out
-from Rattle.core.specs.Lemmas.Objects.Tails.Structs use IsStruct, is_struct
-from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
-from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use the_row
-use Rattle.std.contracts {𝓁} as contracts
-use Rattle.std.crate.contracts {𝓁} as private
+from Rattle.core.specs.Lemmas.Steps.Allocating {𝓁} use may_sleep, may_wake
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed, may_allocate
+from Rattle.core.specs.Threads.AtomicWord use word_type
+from Rattle.core.specs.Threads.PlainAtomic {𝓁} use no_cargo
+from Rattle.core.specs.Lemmas.Threads.AtomicSharing {𝓁} use int_wraps, known_wraps
+from Rattle.core.specs.Lemmas.Threads.AtomicTypes {𝓁} use a_u32
+from Rattle.core.specs.Lemmas.Threads.PlainSharing {𝓁} use Atomic, look_word
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use naming_pointer, plain_result
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use known_struct
+from Rattle.core.specs.Lemmas.Written use fact_among, implies
+use Rattle.core.types {𝓁} as core_types
+use Rattle.std.crate.contracts {𝓁} as private_contracts
 use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.Concurrency.RwLock.Tails {𝓁} use rw_lock_cell, rw_lock_owns
-from Rattle.std.crate.proofs.Concurrency.RwLock.Types {𝓁} use RwLock, the_rw_lock
-from Rattle.std.crate.proofs.Concurrency.Sync.Mutex {𝓁} use the_mutex
-from Rattle.std.crate.proofs.Concurrency.Sync.Tails {𝓁} use mutex_cell, mutex_owns
-from Rattle.std.crate.proofs.Concurrency.Sync.Types {𝓁} use Mutex, Unleveled, applied_to
+from Rattle.std.crate.proofs.Concurrency.Thread.Latch {𝓁} use four_bytes, has_ledger
+from Rattle.std.crate.proofs.Concurrency.Thread.ScopedLaws {𝓁} use only_partial
 use Rattle.std.crate.src
-use Rattle.std.mir
-use Rattle.std.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Forms.Facts use by_fact
-from RattleContracts.Steps {𝓁, 𝓁} use leaving, with_laws
-from RattleDenotation.Coroutine use inside
-from RattleDescriptions.DataType {𝓁} use DataType, fields_use
-from RattleDescriptions.Pointers {𝓁} use droppable_dyn
-from RattleDescriptions.Rows {𝓁} use calls_rows, row_for_index
-from RattleDescriptions.Use {𝓁} use lower_rank
-from RattleGenerated.Logic.Types.Forms {𝓁} use only_named
-from RattleGenerated.Logic.Types.Rules {𝓁} use as_marker_rule, rule_use
-from RattleLanguage.Options use all
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use to_args
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, seen, ◌∗◌
+from RattleContracts.AtomicSteps {𝓁} use
+    atomic_u32, cargo_numbers, represents_a_number, u32_value, word_waiter
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDenotation.Operations use on_world, wait
+from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsAtomicPointers, SupportsThreads
+from RattleDescriptions.Use {𝓁} use of_the_host
+from RattleIntegers.Integer use negsuc, pos, positive_part, ℤ
+from RattleLanguage.Proofs.Value use fits_iff
+from RattleLanguage.Syntax use Ty, u32, u64
+from RattleLanguage.Types use Concrete, instance_of, to_args
+from RattleLanguage.Value use Pointer, Value, fits, int, unit
+from RattleMachine.History use View
+from RattleOwnership.Alive {𝓁} use alive
 from RattleOwnership.Builtin {𝓁} use Scalar
-from RattleOwnership.Meaning {𝓁} use shared
-from RattleOwnership.Model use left_of, nil, right_of
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Model use left_of
 from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use first_value
-from RattleSep.Places.Offsets {𝓁} use first_field
-from RattleSep.Places.Typing use declared_variants
-from RattleSep.Statements.Steps {𝓁} use returning, rewriting
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use HasType, first_value, int_type, integer_of, pointer_of
+from RattleOwnership.Word {𝓁} use fhistory, fmessages
+from RattleSep.Obtaining use learn
+from RattleSep.Operations.Blocking {𝓁} use
+    WaitAccessor, timed_wait_rule, wait_freely, wake_all_freely, wake_freely
+from RattleSep.Operations.Requests {𝓁} use requesting
+from RattleSep.Places.Typing use unit_typed
+from RattleSep.Script {𝓁} use resuming
+from RattleSep.State.Messages {𝓁} use HoldNumbers
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
+from RattleSep.Statements.Pointers {𝓁} use addressing_raw
+from RattleSep.Statements.Scalars use as_raw, typed_int
+from RattleSep.Statements.Steps {𝓁} use receiving, returning, rewriting, typing
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, choosing₁, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, assoc', first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepFold use may_diverge
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepQuantifiers use for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
 from RattleStatements.Proofs.Calls {𝓁} use known_by
-from RattleStatements.Proofs.DataType {𝓁} use owns_its_fields
-from RattleTriples.State.Bytes {𝓁} use shape
-from RattleTriples.Tests use T
+from RattleStatements.Proofs.HostFacts {𝓁} use host_threads
+from RattleTriples.Fold use Allows, IsTotal
+from RattleTriples.Memory {𝓁} use obligations
+from RattleTriples.Rule {𝓁} use Claim
+from RattleTriples.Triple {𝓁} use Triple
+from RattleTypes.Builtin.Shared {𝓁} use ref_out
 from RattleTypes.Lifetime use meet_left
+from RattleTypes.Observing use observed_possible
+from RattleTypes.Rules.Words {𝓁} use word_exactly
+from RattleTypes.Setting {𝓁} use atomic_invariant
+from RattleTypes.World {𝓁} use on_borrows
 from RattleTyping.Givens use use_among
-from RattleTyping.Items {𝓁} use arguments_of
+from std.Bool use false, true
 from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use refl, sym
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev dialect_mutex : DataType
-dialect_mutex = contracts.lang-rust-sync-mutex-Mutex-type mir.lang-rust-sync-mutex-Mutex
+abbrev AtomicU32 : Name
+AtomicU32 = Atomic (Scalar (Ty.int u32))
 
-abbrev DialectMutex : Name → Name
-DialectMutex = types.lang-rust-sync-mutex-Mutex-name
+abbrev cell_type : Concrete
+cell_type = instance_of core_types.cell-UnsafeCell-head.id (to_args [ word_type ])
 
-abbrev dialect_rw_lock : DataType
-dialect_rw_lock = contracts.lang-rust-sync-rw_lock-RwLock-type mir.lang-rust-sync-rw_lock-RwLock
-
-abbrev DialectRwLock : Name → Name
-DialectRwLock = types.lang-rust-sync-rw_lock-RwLock-name
+not_negative : (n : ℤ) → fits u64 n ≡ true → n ≡ pos (positive_part n)
+not_negative (pos _) _ = refl
+not_negative (negsuc n) fitting = absurd (omega only ((fits_iff u64 (negsuc n)).0 fitting).0)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-by_hand :
-      goals.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail
-  lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-by_hand G B x uses _ _ =
-      let all =
-        goals.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let new = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-contract in
-      let rows = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-rows in
-      let T = x.T.name in
-      let drop_id : ℕ = _ in
-      let its_drop = core_contracts.ops-Drop-drop-dyn {𝓁, 𝓁} S.declarations x.D-Drop in
-      let D = (droppable_dyn x.D-dyn drop_id its_drop).name in
-      let U = DialectMutex T in
-      let C = DialectMutex D in
-      let O = Scalar Ty.unit in
-      let defines = has (fields_use dialect_mutex) refl in
-      let owns = mutex_owns (the_mutex K (has contracts.sync-mutex-Mutex-ownership refl) refl) T in
-      let shape =
-        wrapped_cell (applied_to dialect_mutex.head) (mutex_cell K refl)
-          λ _. is_struct K refl refl in
-      let inside =
-        struct_out ⦃B = G.runtime.builtins⦄
-          (owns_its_fields dialect_mutex defines (arguments_of U)) in
-      implementing_plain src.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail
-        [ concrete_of T, concrete_of D ]
-        contracts.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-contract
-        none B x K refl refl
-        λ no_limit _ τ t _ suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          v ←
-              invoking τ t
-                (the_row G B new rows
-                  (record {
-                    U = only_named U;
-                    T = x.T;
-                    D = only_named D;
-                    C = only_named C;
-                    O = only_named O;
-                  })
-                  (has (calls_rows lower_rank new rows) refl) (tt, tt) (row_for_index tt))
-                tt [] "_" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
-          let rule = contracts.lang-rust-sync-mutex-Mutex-threads-rule
-          with_laws [] [ "tail" ] (
-              tail_made U T D C O nil v (has core_contracts.object-tail-Tail-ownership refl) refl
-                (is_tail U T C O shape refl λ m whole_value.
-                  inside m whole_value ⨾ first _ ⨾ owns _ (nth_field 0 whole_value))
-                (cell_marks (as_marker_rule rule) U T D C O (has (rule_use rule) refl) refl))
-          returning refl
-          leaving [ "tail" ] refl (choosing _ nil (with_plain λ _. tt))
+  abbrev shared_word : Lifetime → Pointer → (born : View) → Assertion
+  shared_word κ p born = seen born ∗ atomic_invariant κ (fhistory word_type p no_cargo born)
 
-  pub lang-rust-sync-mutex-object-wrapped-by_hand : goals.lang-rust-sync-mutex-object-wrapped
-  lang-rust-sync-mutex-object-wrapped-by_hand G B x uses _ _ =
-      let all = goals.lang-rust-sync-mutex-object-wrapped-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let tails = has core_contracts.object-tail-RefTail-ownership refl in
-      let defines = has (fields_use dialect_mutex) refl in
-      let callee = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-contract in
-      let rows = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-rows in
-      let D = x.D.name in
-      implementing_plain src.lang-rust-sync-mutex-object-wrapped [ concrete_of D ]
-        private.lang-rust-sync-mutex-object-wrapped-contract none B x K refl refl
-        λ no_limit (a, _) τ t during suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let κ = a.ghost.0 0
-          w ← obtain "pre" (
-              first _
-              ⨾ first _
-              ⨾ ref_tail_out tails κ D (DialectMutex D) (left_of a.models) (first_value a.values))
-          rewriting 0 refl (sym w.are)
-          (T, (tag, m, is_table)) ← obtain₁ "pre" itself
-          let p = w.address
-          let struct : IsStruct (concrete_of (DialectMutex T)) [ concrete_of (Mutex T Unleveled) ] =
-              is_struct K refl refl
-          let declared = K.has_types dialect_mutex.head.id _ refl
-          let variants = declared_variants declared (to_args [ concrete_of T ]) refl
-          have [ "pre" ] [ "table", "cell" ] itself
-          update [ "cell", "alive" ] [ "fields" ] (
-              struct_shared ⦃B = G.runtime.builtins⦄
-                (owns_its_fields dialect_mutex defines (arguments_of (DialectMutex T))) τ m p struct
-                variants (⊑_trans during (meet_left κ B.witnesses.during)))
-          is_place ← obtain "fields" itself
-          have [ "fields" ] [ "fields", "alive" ] itself
+  waiter : {κ : Lifetime} (p : Pointer) (born : View) (τ : Token)
+      → τ.lifetime ⊑ κ
+      → WaitAccessor p (shared_word κ p born ∗ alive τ ∗ emp) (alive τ)
+  waiter {κ} p born τ is_within =
+      word_waiter {κ = κ} word_type p born (fmessages word_type p no_cargo born false) τ emp
+        is_within four_bytes
+        λ messages.
+          cargo_numbers word_type p no_cargo born (represents_a_number atomic_u32) messages false
+          ⨾ for_each λ numbers. give (subst (λ size. HoldNumbers size messages) four_bytes numbers)
+
+  sleeps :
+      {c : Claim} {κ : Lifetime} (p : Pointer) (born : View) (τ : Token) (expected : _)
+      ⦃allowed : Allows c.fold (on_world (wait p expected false))⦄
+      → τ.lifetime ⊑ κ
+      → ¬ (IsTotal c.fold)
+      → Triple c
+          (shared_word κ p born ∗ alive τ ∗ obligations c.thread [])
+          (requesting (wait p expected false))
+          λ _. alive τ ∗ obligations c.thread []
+  sleeps {c} p born τ expected is_within partly =
+      strengthen (assoc' _ _ _ ⨾ mono (mono itself alone) itself)
+        (wait_freely (waiter p born τ is_within) expected has_ledger (may_diverge c.fold partly))
+
+  naps :
+      {c : Claim} {κ : Lifetime} (p : Pointer) (born : View) (τ : Token) (expected : _)
+      ⦃allowed : Allows c.fold (on_world (wait p expected true))⦄
+      → τ.lifetime ⊑ κ
+      → (owes : _)
+      → Triple c
+          (shared_word κ p born ∗ alive τ ∗ obligations c.thread owes)
+          (requesting (wait p expected true))
+          λ _. alive τ ∗ obligations c.thread owes
+  naps p born τ expected is_within owes =
+      strengthen (assoc' _ _ _ ⨾ mono (mono itself alone) itself) (
+        timed_wait_rule (waiter p born τ is_within) expected has_ledger
+          (record {
+            futex = record { address = p.address; level = 0; place = 0; sole = none; credits = 0 };
+            owes = owes;
+          })
+          refl)
+
+  u64_is : {v : Value} → HasType (int_type u64) v → v ≡ int u64 (pos (positive_part (integer_of v)))
+  u64_is {v} typed =
+      (typed_int typed).0 ∙ ap (int u64) (not_negative (integer_of v) (typed_int typed).1)
+
+  pub sync-futex-wait-by_hand : goals.sync-futex-wait
+  sync-futex-wait-by_hand G B x uses _ _ =
+      let has = use_among G B.callees goals.sync-futex-wait-uses uses in
+      let fact = fact_among G B.callees goals.sync-futex-wait-uses uses in
+      let K = known_by G B.callees goals.sync-futex-wait-uses uses in
+      let instance threads = host_threads (fact (of_the_host 5 SupportsThreads) refl) in
+      let c = concrete_of AtomicU32 in
+      let wraps =
+        known_wraps K (known_struct {types = [ cell_type ]} K c refl) refl refl (
+          known_wraps K (known_struct {types = [ word_type ]} K cell_type refl) refl refl
+            (int_wraps u32)) in
+      let defines = has core_contracts.sync-atomic-plain-Atomic-ownership refl in
+      let aligned = (a_u32 (fact (of_the_host 1 SupportsAtomicPointers) refl)).aligned in
+      implementing_listed src.sync-futex-wait []
+        private_contracts.sync-futex-wait-contract none B x K refl refl
+        λ permitted g τ t lasts suits. do
+          let instance allocating = may_allocate B.wanted permitted refl
+          let κ = g.0.ghost.0 0
+          let self = first_value g.0.values
+          let is_within : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_left κ B.witnesses.during)
+          have [ "pre" ] [ "word", "clauses" ] (mono (first _) itself)
+          facts ← learn [ "clauses" ] (observed_possible _)
+          let (partly, clear) = only_partial B t suits (implies (facts.1).1)
+          have [ "word" ] [ "word" ]
+              (ref_out ⦃B = G.runtime.builtins⦄ κ AtomicU32 (left_of g.0.models) self)
+          update [ "word", "alive" ] [ "word", "alive" ] (
+              look_word defines (Ty.int u32) τ (left_of g.0.models) (pointer_of self) aligned wraps
+                is_within)
+          update [ "word", "alive" ] [ "word" ]
+              (word_exactly emp τ word_type (pointer_of self) no_cargo is_within)
+          z ← obtain "word" itself
+          have [ "word" ] [ "word", "alive", "back" ] itself
+          born ← obtain "word" itself
+          naming_pointer 0 refl as_raw
+          expected ← typing 1 refl
+          rewriting 1 refl (sym (u32_value expected).1)
+          self_typed ← typing 0 refl
+          addressing_raw refl refl (as_raw self_typed)
+          past_copies refl
+          have [ "thread" ] [ "ambient", "debts" ] (mono itself (along (obligations t.id) clear))
           _ ←
-              invoking τ t
-                (the_row G B callee rows
-                  (record {
-                    lifetime-a = [];
-                    D = x.D;
-                    C = only_named (DialectMutex D);
-                    I = only_named (Mutex D Unleveled);
-                  })
-                  (has (calls_rows lower_rank callee rows) refl)
-                  (tt, (record { satisfied = by_fact ⊑_static }, tt)) (row_for_index tt))
-                (p, w.table) [] "known" refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
-                itself
-          is_known ← obtain "known" itself
-          rewriting_latest refl is_known
-          past_words refl
+              performing [ "word", "alive", "debts" ] "woken" refl (by_intrinsic refl)
+                (sleeps (pointer_of self) born z.1 _
+                  ⦃allowed = may_sleep B.wanted (pointer_of self) _ false⦄ z.2 partly)
+          receiving refl refl unit_typed
+          have [ "woken" ] [ "alive", "debts" ] itself
+          have [ "ambient", "debts" ] [ "thread" ]
+              (mono itself (along (obligations t.id) (sym clear)))
+          update [ "back", "alive" ] [ "alive" ] (on_borrows emp (resuming _))
+          past_copies refl
           returning refl
-          leaving [ "table", "fields" ] refl (
-              choosing _ nil (
-                choosing₁ _ (T, (tag, left_of (right_of m), is_table))
-                  (mono itself (
-                    first _
-                    ⨾ along (shared (Mutex T Unleveled) κ (left_of (right_of m)))
-                        (first_field is_place.has_layout variants declared refl p)))
-                ⨾ ref_tail_in tails κ D (Mutex D Unleveled) nil p w.table
-                ⨾ with_plain λ _. tt))
+          leaving [] refl (plain_result G Ty.unit (λ _ _. Unit {𝓁}) unit λ _. tt)
 
-  pub lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-by_hand :
-      goals.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail
-  lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-by_hand G B x uses _
-        _ =
-      let all =
-        goals.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let new = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-contract in
-      let rows = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-rows in
-      let T = x.T.name in
-      let drop_id : ℕ = _ in
-      let its_drop = core_contracts.ops-Drop-drop-dyn {𝓁, 𝓁} S.declarations x.D-Drop in
-      let D = (droppable_dyn x.D-dyn drop_id its_drop).name in
-      let U = DialectRwLock T in
-      let C = DialectRwLock D in
-      let O = Scalar Ty.unit in
-      let defines = has (fields_use dialect_rw_lock) refl in
-      let owns =
-        rw_lock_owns (the_rw_lock K (has contracts.sync-rw_lock-RwLock-ownership refl) refl) T in
-      let shape =
-        wrapped_cell (applied_to dialect_rw_lock.head) (rw_lock_cell K refl)
-          λ _. is_struct K refl refl in
-      let inside =
-        struct_out ⦃B = G.runtime.builtins⦄
-          (owns_its_fields dialect_rw_lock defines (arguments_of U)) in
-      implementing_plain
-        src.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail
-        [ concrete_of T, concrete_of D ]
-        contracts.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-contract
-        none B x K refl refl
-        λ no_limit _ τ t _ suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          v ←
-              invoking τ t
-                (the_row G B new rows
-                  (record {
-                    U = only_named U;
-                    T = x.T;
-                    D = only_named D;
-                    C = only_named C;
-                    O = only_named O;
-                  })
-                  (has (calls_rows lower_rank new rows) refl) (tt, tt) (row_for_index tt))
-                tt [] "_" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
-          let rule = contracts.lang-rust-sync-rw_lock-RwLock-threads-rule
-          with_laws [] [ "tail" ] (
-              tail_made U T D C O nil v (has core_contracts.object-tail-Tail-ownership refl) refl
-                (is_tail U T C O shape refl λ m whole_value.
-                  inside m whole_value ⨾ first _ ⨾ owns _ (nth_field 0 whole_value))
-                (cell_marks (as_marker_rule rule) U T D C O (has (rule_use rule) refl) refl))
-          returning refl
-          leaving [ "tail" ] refl (choosing _ nil (with_plain λ _. tt))
-
-  pub lang-rust-sync-rw_lock-object-wrapped-by_hand : goals.lang-rust-sync-rw_lock-object-wrapped
-  lang-rust-sync-rw_lock-object-wrapped-by_hand G B x uses _ _ =
-      let all = goals.lang-rust-sync-rw_lock-object-wrapped-uses in
-      let has = use_among G B.callees all uses in
-      let K = known_by G B.callees all uses in
-      let tails = has core_contracts.object-tail-RefTail-ownership refl in
-      let defines = has (fields_use dialect_rw_lock) refl in
-      let callee = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-contract in
-      let rows = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-rows in
-      let D = x.D.name in
-      implementing_plain src.lang-rust-sync-rw_lock-object-wrapped [ concrete_of D ]
-        private.lang-rust-sync-rw_lock-object-wrapped-contract none B x K refl refl
-        λ no_limit (a, _) τ t during suits. do
-          let instance unlimited = no_limit
-          let instance calm = entered B t suits
-          let κ = a.ghost.0 0
-          w ← obtain "pre" (
-              first _
-              ⨾ first _
-              ⨾ ref_tail_out tails κ D (DialectRwLock D) (left_of a.models) (first_value a.values))
-          rewriting 0 refl (sym w.are)
-          (T, (tag, m, is_table)) ← obtain₁ "pre" itself
-          let p = w.address
-          let struct : IsStruct (concrete_of (DialectRwLock T))
-                [ concrete_of (RwLock T Unleveled) ] =
-              is_struct K refl refl
-          let declared = K.has_types dialect_rw_lock.head.id _ refl
-          let variants = declared_variants declared (to_args [ concrete_of T ]) refl
-          have [ "pre" ] [ "table", "cell" ] itself
-          update [ "cell", "alive" ] [ "fields" ] (
-              struct_shared ⦃B = G.runtime.builtins⦄
-                (owns_its_fields dialect_rw_lock defines (arguments_of (DialectRwLock T))) τ m p
-                struct variants (⊑_trans during (meet_left κ B.witnesses.during)))
-          is_place ← obtain "fields" itself
-          have [ "fields" ] [ "fields", "alive" ] itself
+  pub sync-futex-timed_wait-by_hand : goals.sync-futex-timed_wait
+  sync-futex-timed_wait-by_hand G B x uses _ _ =
+      let has = use_among G B.callees goals.sync-futex-timed_wait-uses uses in
+      let fact = fact_among G B.callees goals.sync-futex-timed_wait-uses uses in
+      let K = known_by G B.callees goals.sync-futex-timed_wait-uses uses in
+      let instance threads = host_threads (fact (of_the_host 5 SupportsThreads) refl) in
+      let c = concrete_of AtomicU32 in
+      let wraps =
+        known_wraps K (known_struct {types = [ cell_type ]} K c refl) refl refl (
+          known_wraps K (known_struct {types = [ word_type ]} K cell_type refl) refl refl
+            (int_wraps u32)) in
+      let defines = has core_contracts.sync-atomic-plain-Atomic-ownership refl in
+      let aligned = (a_u32 (fact (of_the_host 1 SupportsAtomicPointers) refl)).aligned in
+      implementing_listed src.sync-futex-timed_wait []
+        private_contracts.sync-futex-timed_wait-contract none B x K refl refl
+        λ permitted g τ t lasts _. do
+          let instance allocating = may_allocate B.wanted permitted refl
+          let κ = g.0.ghost.0 0
+          let self = first_value g.0.values
+          let is_within : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_left κ B.witnesses.during)
+          have [ "pre" ] [ "word", "clauses" ] (mono (first _) itself)
+          have [ "word" ] [ "word" ]
+              (ref_out ⦃B = G.runtime.builtins⦄ κ AtomicU32 (left_of g.0.models) self)
+          update [ "word", "alive" ] [ "word", "alive" ] (
+              look_word defines (Ty.int u32) τ (left_of g.0.models) (pointer_of self) aligned wraps
+                is_within)
+          update [ "word", "alive" ] [ "word" ]
+              (word_exactly emp τ word_type (pointer_of self) no_cargo is_within)
+          z ← obtain "word" itself
+          have [ "word" ] [ "word", "alive", "back" ] itself
+          born ← obtain "word" itself
+          naming_pointer 0 refl as_raw
+          expected ← typing 1 refl
+          rewriting 1 refl (sym (u32_value expected).1)
+          nanoseconds ← typing 2 refl
+          rewriting 2 refl (u64_is nanoseconds)
+          self_typed ← typing 0 refl
+          addressing_raw refl refl (as_raw self_typed)
+          past_copies refl
+          have [ "thread" ] [ "ambient", "debts" ] itself
           _ ←
-              invoking τ t
-                (the_row G B callee rows
-                  (record {
-                    lifetime-a = [];
-                    D = x.D;
-                    C = only_named (DialectRwLock D);
-                    I = only_named (RwLock D Unleveled);
-                  })
-                  (has (calls_rows lower_rank callee rows) refl)
-                  (tt, (record { satisfied = by_fact ⊑_static }, tt)) (row_for_index tt))
-                (p, w.table) [] "known" refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
-                itself
-          is_known ← obtain "known" itself
-          rewriting_latest refl is_known
-          past_words refl
+              performing [ "word", "alive", "debts" ] "woken" refl (by_intrinsic refl)
+                (naps (pointer_of self) born z.1 _
+                  ⦃allowed = may_sleep B.wanted (pointer_of self) _ true⦄ z.2 t.owes)
+          receiving refl refl unit_typed
+          have [ "woken" ] [ "alive", "debts" ] itself
+          have [ "ambient", "debts" ] [ "thread" ] itself
+          update [ "back", "alive" ] [ "alive" ] (on_borrows emp (resuming _))
+          past_copies refl
           returning refl
-          leaving [ "table", "fields" ] refl (
-              choosing _ nil (
-                choosing₁ _ (T, (tag, left_of (right_of m), is_table))
-                  (mono itself (
-                    first _
-                    ⨾ along (shared (RwLock T Unleveled) κ (left_of (right_of m)))
-                        (first_field is_place.has_layout variants declared refl p)))
-                ⨾ ref_tail_in tails κ D (RwLock D Unleveled) nil p w.table
-                ⨾ with_plain λ _. tt))
+          leaving [] refl (plain_result G Ty.unit (λ _ _. Unit {𝓁}) unit λ _. tt)
+
+  pub sync-futex-wake_all-by_hand : goals.sync-futex-wake_all
+  sync-futex-wake_all-by_hand G B x uses _ _ =
+      let all = goals.sync-futex-wake_all-uses in
+      let instance threads =
+        host_threads (fact_among G B.callees all uses (of_the_host 5 SupportsThreads) refl) in
+      implementing_listed src.sync-futex-wake_all []
+        private_contracts.sync-futex-wake_all-contract none B x
+        (known_by G B.callees all uses) refl refl
+        λ permitted _ _ _ _ _. do
+          let instance allocating = may_allocate B.wanted permitted refl
+          naming_pointer 0 refl as_raw
+          self_typed ← typing 0 refl
+          addressing_raw refl refl (as_raw self_typed)
+          past_copies refl
+          _ ←
+              performing [] "_" refl (by_intrinsic refl)
+                (wake_all_freely _ ⦃allowed = may_wake B.wanted _ none⦄)
+          receiving refl refl unit_typed
+          past_copies refl
+          returning refl
+          leaving [] refl (plain_result G Ty.unit (λ _ _. Unit {𝓁}) unit λ _. tt)
+
+  pub sync-futex-wake_one-by_hand : goals.sync-futex-wake_one
+  sync-futex-wake_one-by_hand G B x uses _ _ =
+      let all = goals.sync-futex-wake_one-uses in
+      let instance threads =
+        host_threads (fact_among G B.callees all uses (of_the_host 5 SupportsThreads) refl) in
+      implementing_listed src.sync-futex-wake_one []
+        private_contracts.sync-futex-wake_one-contract none B x
+        (known_by G B.callees all uses) refl refl
+        λ permitted _ _ _ _ _. do
+          let instance allocating = may_allocate B.wanted permitted refl
+          naming_pointer 0 refl as_raw
+          self_typed ← typing 0 refl
+          addressing_raw refl refl (as_raw self_typed)
+          past_copies refl
+          _ ←
+              performing [] "_" refl (by_intrinsic refl)
+                (wake_freely _ (some 1) ⦃allowed = may_wake B.wanted _ (some 1)⦄)
+          receiving refl refl unit_typed
+          past_copies refl
+          returning refl
+          leaving [] refl (plain_result G Ty.unit (λ _ _. Unit {𝓁}) unit λ _. tt)

@@ -2,33 +2,27 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Data {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Values
-pub mod Unvarying
-pub mod Rules
-pub mod Rings
-pub mod Reading
-pub mod Ownership
-pub mod Markers
-pub mod Kept
-pub mod Invariants
-pub mod Held
-pub mod Given
-pub mod Facts
-pub mod Drops
-pub mod Derived
-pub mod Defaults
-pub mod Debugs
-pub mod Clones
+mod Clones {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.statements.crate.given {𝓁} as goal
 
-abbrev pub data-check_order : goal.data-check_order-given {0}
-data-check_order = record { loop-it = λ now. Unit; loop-index = λ now. Unit }
+abbrev pub data-clones-define_tuple_clone : goal.data-clones-define_tuple_clone-given {0}
+data-clones-define_tuple_clone = record { loop-index = λ now. Unit; loop-each = λ now. Unit }
 
-abbrev pub data-has_same_parameters : goal.data-has_same_parameters-given {0}
-data-has_same_parameters = record {
-  loop-index = λ now. Unit;
-  loop-given = λ now. Unit;
-  loop-given-2 = λ now. Unit;
+abbrev pub data-clones-impl-Cloning-w-a-define_steps :
+    goal.data-clones-impl-Cloning-w-a-define_steps-given {0}
+data-clones-impl-Cloning-w-a-define_steps = record {
+  loop-variant =
+      λ now. loops.Counted now.variant-iterator-initial now.variant-iterator λ variant-index. Unit;
+  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+}
+
+abbrev pub data-clones-impl-Cloning-w-a-relate_variant :
+    goal.data-clones-impl-Cloning-w-a-relate_variant-given {0}
+data-clones-impl-Cloning-w-a-relate_variant = record {
+  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+  loop-field =
+      λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index. Unit;
+  loop-field-2 = λ now. Unit;
 }

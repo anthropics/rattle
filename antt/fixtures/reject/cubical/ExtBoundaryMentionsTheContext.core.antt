@@ -1,9 +1,9 @@
--- expect: reject [BoundaryMismatch] claim
+-- expect: reject [ExtBoundaryScope] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): no hypothesis makes k and l equal, so the principals differ and so do the ends.
--- twin: accept/cubical/ExtBoundaryMentionsTheContextTwin.core.antt
-
-claim : (A : Type 0) (f g : 𝕀 → A) (p : (k : 𝕀) → Path A (f k) (g k)) (i k l : 𝕀) →
-  Path A (p k @ i) (p l @ i)
-claim = λ A f g p (i k l : 𝕀). ⟨_⟩ p k @ i
+-- A cofibration VARIABLE in a face is refused too (docs/kernel/extension-types.md §1): along a
+-- dimension it is constant and harmless, but types are closed under instantiating it, and the
+-- kernel applies a function over 𝔽 to any cofibration — (λ α. Ext (i. A) [α ↦ u]) (k = 0) is the
+-- ambient-dimension counterexample again.
+bad : (A : Type 0) (u : A) (α : 𝔽) → Type 0
+bad = λ A u (α : 𝔽). Ext (i. A) [α ↦ u]

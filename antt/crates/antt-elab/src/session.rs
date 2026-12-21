@@ -1,1843 +1,2167 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The session (spec §1.2): drives one surface file through the phases in declaration order —
-//! lexing, layout, parsing, then scope checking group by group with each group's names entering
-//! scope as they are declared, ahead of its admission where its syntax gives them — and keeps what the later consumers read: the laid-out tokens and
-//! the concrete syntax (the formatter, the editor's tokens), the resolution table (spec §3.3:
-//! go-to-definition and coloring), the table of declared names with their signatures as
-//! written (hover; read off the syntax after the pass, `declared_signatures`), and the first
-//! error, from one pass ([`check_with`]): its admitter,
-//! `Elaborating`, elaborates each group against the kernel (spec §4) and submits it through the
-//! kernel's front door, recording a status per declaration — a rejected or hole-bearing
-//! declaration keeps its name in scope and its dependents are rejected as such (spec §1.2),
-//! and a declaration group's scope error rejects that group the same way, while a lexical,
-//! layout or parse error still stops the file where it is.
-
-use std::ops::ControlFlow;
-
-use crate::hash::{Map, Set};
-use antt_text::atoms::Unmarked;
-use antt_text::names::Made as MadeSegment;
-
-use crate::artifact::AskedOutside;
-use crate::ast::{GlobalId, ImplicitBinder};
-use crate::cst::Cst;
-use crate::message::{Parts, WhyNot};
-#[allow(unused_imports)]
-use crate::scope::ResKind;
-use crate::scope::{
-    Admit, Announced, FileId, GlobalKind, GlobalTable, Resolution, ScopeError, Scoped, ScopedKind,
-    Scoper, Site, Toks,
-};
-use crate::span::Span;
-use crate::token::{self, TokIx, Tokens, Trivium};
-use crate::{layout, parse};
-use antt_text::refusal::Refusal;
-use antt_text::show::Home;
-
-use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
-
-pub(crate) mod ahead;
-mod below;
-mod checking;
-pub(crate) use below::Stated;
-#[cfg(test)]
-pub(crate) use checking::ListAhead;
-pub mod entry;
-mod fetched;
-pub(crate) use fetched::ForLoads;
-mod imported;
-pub use imported::{Imported, Imports};
-pub(crate) mod instances;
-pub(crate) use found::{as_it_calls_itself, module as module_as_it_is_named};
-pub mod native_walk;
-pub mod operators;
-mod record_use;
-mod standing;
-mod task;
-mod to_come;
-pub(crate) mod tree;
-mod walks;
-mod words;
-use words::{found, stops, telling, unfolding_help};
-
-mod admit;
-mod checked;
-mod checks;
-mod declarations;
-mod files;
-mod functions;
-mod graph;
-mod groups;
-mod held;
-#[cfg(test)]
-pub(crate) mod hooks;
-pub(crate) mod host;
-pub mod kernel;
-mod options;
-mod prelude;
-mod recorded;
-pub(crate) mod refining;
-mod reports;
-mod rests;
-mod tactics;
-mod texts;
-
-use admit::*;
-pub use checked::*;
-pub use checks::*;
-pub(crate) use files::*;
-pub(crate) use functions::*;
-pub(crate) use graph::*;
-use groups::*;
-pub use held::Held;
-pub use options::*;
-pub use prelude::*;
-use recorded::*;
-pub use reports::*;
-pub use rests::*;
-pub(crate) use stops::*;
-pub use texts::*;
-
-use crate::elab::around::Covered;
-pub use below::{Archive, Below, FileBelow, HandedBack, Lent, Own};
-pub(crate) use below::{Lower, ReadFrom};
-#[cfg(test)]
-pub(crate) use below::{lines_not_pub, part_names, parts_of};
-use checking::elaborate_graph;
-pub use record_use::{NotUsed, RecordFrom, RecordUse};
-pub(crate) use standing::KeptRefusals;
-#[cfg(test)]
-pub(crate) use standing::MET_EARLIER;
-pub use standing::have_moved;
-pub(crate) use standing::room_for_terms;
-use tree::Link;
-pub use tree::afar::homes::{Reported, misses_a_name, tell_where_names_are};
-pub(crate) use tree::afar::passed_on_beside;
-pub use tree::{Child, Kept, afar::passed_on_below};
-#[cfg(test)]
-pub(crate) use walks::{Drawn, GIVEN};
-
-/// What hover shows for each name a file declares (through `module _`, `mutual` and `private`;
-/// inside `where` blocks too when `where_blocks`), by the declaring token's site: a signature,
-/// or a data or record head, from its name through the end of its type; a constructor or field
-/// as `c : T`. Behind it stands, in a comment, each head around it that binds what it may mention, as written, the outermost first, so that
-/// the text explains its variables, and a signature's line is still text inside its block: `keep : A → A -- under module _ (A : Type 0)`. The heads are those of the `module _` blocks around the
-/// declaration, and for a constructor or a field that of its `data` or `record`, if that has parameters.
-/// All of it is read off the syntax alone, whether or not the file was scope-checked here.
-fn declared_signatures(
-    src: &str,
-    toks: &Tokens,
-    cst: &Cst,
-    file: FileId,
-    where_blocks: bool,
-) -> Map<Site, String> {
-    let comments = comments(toks);
-    let site = |t: TokIx| Site {
-        file,
-        span: toks.span(t),
-    };
-    let text = |span: Span| one_line(src, &comments, &toks.layout_on_one_line(span), span);
-    let head = |name: TokIx, ty| text(toks.span(name).join(cst.expr_span(toks, ty)));
-    let sig = |name: TokIx, ty| {
-        format!(
-            "{} : {}",
-            toks.written(src, name),
-            text(cst.expr_span(toks, ty))
-        )
-    };
-    let mut out = Map::default();
-    // a head, from its keyword up to its `where`
-    let from_to = |kw: TokIx, wh: TokIx| {
-        text(Span {
-            start: toks.span(kw).start,
-            end: toks.span(wh).start,
-        })
-    };
-    let under = |shown: String, around: &str, of: &str| match (around, of) {
-        ("", "") => shown,
-        ("", heads) | (heads, "") => format!("{shown} -- under {heads}"),
-        _ => format!("{shown} -- under {around}; {of}"),
-    };
-    // (a worklist: blocks nest as deep as the text likes. With each declaration: the heads of the blocks around it, and where the innermost
-    // was first opened)
-    type Around = std::rc::Rc<str>;
-    let below = |items: &[crate::cst::DeclId], around: &Around, within| -> Vec<_> {
-        (items.iter().rev())
-            .map(|d| (*d, Around::clone(around), within))
-            .collect()
-    };
-    let mut work = below(&cst.file, &"".into(), None);
-    let mut firsts = crate::hash::TextMap::default();
-    while let Some((d, around, within)) = work.pop() {
-        match cst.decl(d) {
-            crate::cst::Decl::Sig { name, ty, .. } => {
-                out.insert(site(*name), under(head(*name, *ty), &around, ""));
-            }
-            crate::cst::Decl::Data(dd) => {
-                out.insert(site(dd.name), under(head(dd.name, dd.ty), &around, ""));
-                let of = match dd.levels.is_some() || !dd.params.is_empty() {
-                    true => from_to(dd.kw, dd.cons.kw),
-                    false => String::new(),
-                };
-                for c in &dd.cons.items {
-                    match c {
-                        crate::cst::ConDecl::Con { names, ty, .. } => {
-                            for &n in names {
-                                out.insert(site(n), under(sig(n, *ty), &around, &of));
-                            }
-                        }
-                        crate::cst::ConDecl::Fixity(_) => {}
-                    }
-                }
-            }
-            crate::cst::Decl::Record(rd) => {
-                out.insert(site(rd.name), under(head(rd.name, rd.ty), &around, ""));
-                let of = match rd.levels.is_some() || !rd.params.is_empty() {
-                    true => from_to(rd.kw, rd.fields.kw),
-                    false => String::new(),
-                };
-                for f in &rd.fields.items {
-                    match f {
-                        crate::cst::FieldDecl::Field { name, ty, .. } => {
-                            out.insert(site(*name), under(sig(*name, *ty), &around, &of));
-                        }
-                        crate::cst::FieldDecl::Fixity(_) => {}
-                    }
-                }
-            }
-            crate::cst::Decl::Mutual(b) => work.extend(below(&b.items, &around, within)),
-            crate::cst::Decl::Module {
-                kw,
-                underscore,
-                name,
-                again,
-                levels,
-                params,
-                body,
-                ..
-            } => {
-                // (a module's name leads to the file's start, and shows this line; one that a host states has no text)
-                let line = underscore.is_none().then(|| from_to(*kw, body.kw));
-                if let Some(line) = line.filter(|it| !it.is_empty()) {
-                    let span = Span::new(0, 0);
-                    out.insert(Site { file, span }, line);
-                }
-                // (the first opening of a named block has the types)
-                let own = (*kw, body.kw, levels.is_some() || !params.is_empty());
-                let (kw, wh, binds) = match name.map(|it| (within, toks.text(src, it))) {
-                    Some(it) if again.is_empty() => *firsts.entry(it).or_insert(own),
-                    it => it.and_then(|it| firsts.get(&it).copied()).unwrap_or(own),
-                };
-                // (blocks nested without end would else cost the square of their depth: past the bound the inner heads are left out, and a mark says so)
-                let inside: Around = match from_to(kw, wh) {
-                    // (a head that binds nothing explains nothing)
-                    _ if !binds => around,
-                    _ if around.ends_with(HEADS_LEFT_OUT) => around,
-                    head if around.is_empty() => head.into(),
-                    head if around.len() + head.len() > HEADS_SHOWN => {
-                        format!("{around}; {HEADS_LEFT_OUT}").into()
-                    }
-                    head => format!("{around}; {head}").into(),
-                };
-                work.extend(below(&body.items, &inside, Some(kw)));
-            }
-            crate::cst::Decl::Marked { inner, .. } => work.push((*inner, around, within)),
-            crate::cst::Decl::Def { wh: Some(b), .. } if where_blocks => {
-                work.extend(below(&b.items, &around, within));
-            }
-            // (it stands for the `mod … where` line)
-            crate::cst::Decl::Use(crate::cst::UseDecl {
-                kw,
-                applied: Some(it),
-                ..
-            }) if it.rest.is_some() => {
-                let span = Span::new(0, 0);
-                let (start, end) = (toks.span(*kw).end, toks.span(it.close).end);
-                let line = || match text(Span { start, end }) {
-                    applied if applied.is_empty() => applied,
-                    applied => format!("use {applied}"),
-                };
-                out.entry(Site { file, span }).or_insert_with(line);
-            }
-            crate::cst::Decl::Def { .. }
-            | crate::cst::Decl::Fixity(_)
-            | crate::cst::Decl::Unfolding { .. }
-            | crate::cst::Decl::Use(_)
-            | crate::cst::Decl::Mod { .. }
-            | crate::cst::Decl::Open(_) => {}
-            // (what hovering a set's name shows: its declaration as written)
-            crate::cst::Decl::Ruleset { kw, name, list, .. } => {
-                out.insert(
-                    site(*name),
-                    text(toks.span(*kw).join(cst.expr_span(toks, *list))),
-                );
-            }
-            crate::cst::Decl::Bundle { kw, name, last, .. } => {
-                out.insert(site(*name), text(toks.span(*kw).join(toks.span(*last))));
-            }
-        }
-    }
-    out
-}
-
-/// How many bytes of the heads of `module _` blocks [`declared_signatures`] puts behind a declaration, at most. The outermost head is shown whatever
-/// its length.
-const HEADS_SHOWN: usize = 4096;
-
-/// What stands for the heads that it leaves out.
-const HEADS_LEFT_OUT: &str = "…";
-
-/// The comment spans among a file's trivia, in source order.
-pub(crate) fn comments(toks: &Tokens) -> Vec<Span> {
-    toks.trivia
-        .iter()
-        .filter_map(|t| match t {
-            Trivium::Comment(c) => Some(*c),
-            Trivium::Blank(_) => None,
-        })
-        .collect()
-}
-
-/// The source under `span` on one line: comments (given in source order) left out and each run
-/// of whitespace, line breaks included, a single space — a signature written over several lines
-/// hovers as one. A quoted text keeps its blanks: it would else be another text. `marks`: [`Tokens::layout_on_one_line`].
-pub fn one_line(src: &str, comments: &[Span], marks: &[(u32, &str)], span: Span) -> String {
-    // (what a host built stands in no text)
-    if !span.holds_in(src) {
-        return String::new();
-    }
-    let mut kept = String::new();
-    let mut pos = span.start;
-    let first = comments.partition_point(|c| c.start < span.start);
-    let comments = comments[first..].iter().take_while(|c| c.end <= span.end);
-    let marks = marks.iter().map(|(at, mark)| (*at, *at, *mark));
-    let mut cuts: Vec<_> = marks
-        .chain(comments.map(|c| (c.start, c.end, " ")))
-        .collect();
-    cuts.sort_by_key(|cut| cut.0);
-    for (from, to, put) in cuts {
-        kept.push_str(&src[pos as usize..from as usize]);
-        kept.push_str(put);
-        pos = to;
-    }
-    kept.push_str(&src[pos as usize..span.end as usize]);
-    let (kept, mut line, mut at) = (kept.trim(), String::new(), 0);
-    while let Some(c) = kept[at..].chars().next() {
-        // (what is a quoted text goes by the lexer's own rule)
-        let quoted = (c == '"').then(|| antt_text::quoted::extent(&kept[at..]));
-        let byte = || Some(crate::token::byte_at(kept, at)?.0 - at);
-        if let Some(len) = byte().or(quoted.flatten()) {
-            line.push_str(&kept[at..at + len]);
-            at += len;
-            continue;
-        }
-        at += c.len_utf8();
-        match c.is_whitespace() {
-            true if line.ends_with(' ') => {}
-            true => line.push(' '),
-            false => line.push(c),
-        }
-    }
-    line
-}
-
-use antt_terms::Globals;
-use antt_terms::globals::TaskCost;
-use antt_terms::store::Tables;
-
-use crate::elab::OfTheHeader;
-use crate::elab::error::{CutShort, ElabError, ElabErrorKind, Limit};
-use crate::elab::{Filled, Gather, Global, Goal, Info, KernelRef, Table, Took};
-use crate::report::CaughtDuring::{
-    self, AHolesNormalForm, ASidesNormalForm, ItsOwnRun, Recording, ShowingAComparison,
-};
-use crate::report::{Note, NoteKind};
-
-/// The built-in prelude's declarations as the kernel knows them (spec §1.4): elaborated before
-/// every file from `prelude/Prim.antt`, visible unqualified (shadowable) and as `Prim.…` in the
-/// kernel. The compiler of matches builds its index equations from these (matches §7, §6.7).
-#[derive(Clone, Copy, Debug)]
-pub struct Prim {
-    pub id: antt_terms::syntax::SortRef,
-    pub refl: antt_terms::syntax::ConRef,
-    pub j: antt_terms::syntax::DefId,
-    pub j_sym: antt_terms::syntax::DefId,
-    pub tr: antt_terms::syntax::DefId,
-    /// `coe` under a name, which `rw` and `simp` write
-    pub coerced: antt_terms::syntax::DefId,
-    /// `Unit {ℓ}`, the record with no fields (its element is `record {}`; `Prim.tt` names it)
-    pub unit: antt_terms::syntax::RecordId,
-    pub dec: antt_terms::syntax::SortRef,
-}
-
-/// The prelude's source, and the file id its sites carry (no file on disk).
-pub const PRIM_SRC: &str = include_str!("../prelude/Prim.antt");
-pub const PRIM_FILE: FileId = FileId(u32::MAX);
-/// The built-in prelude's module name: open in every file, importable as itself, never a library's.
-pub const PRIM_MODULE_NAME: &str = "Prim";
-/// the kernel-side prefix of every prelude name
-pub(crate) const PRIM_PREFIX: &str = "Prim.";
-/// [`antt_text::show::ROOT_WORD`]: `package.lib.M.x` reads `lib` among the libraries alone, whatever the file binds.
-/// It is a reserved word like any other: a thing so named is written `«package»`.
-pub const ROOT_WORD: &str = antt_text::show::ROOT_WORD;
-
-/// The built-in module `Prim.Axiom` (prelude/Axiom.antt; docs/elaborator/s1 §1.4): the classical
-/// principles, their statements and the axioms `lem` and `ac`. Elaborated right after the prelude
-/// into every session, under the kernel prefix `Prim.Axiom.`, but NOT open: a file writes
-/// `use Prim.Axiom.{lem}`. No file on disk, like `Prim`.
-pub const AXIOM_SRC: &str = include_str!("../prelude/Axiom.antt");
-pub const AXIOM_MODULE_NAME: &str = "Prim.Axiom";
-const AXIOM_PREFIX: &str = "Prim.Axiom.";
-const AXIOM_FILE: FileId = FileId(u32::MAX - 3);
-/// The axioms of [`AXIOM_MODULE_NAME`], by their whole names. The kernel of every session of this crate holds them with no body, and no module's report has a
-/// row for them: [`axioms_rested_on`] names them where something rests on them.
-pub const BUILT_IN_AXIOMS: [&str; 2] = ["Prim.Axiom.lem", "Prim.Axiom.ac"];
-
-/// The prefix of every native extension's module name (`Prim.Native.Nat`;
-/// `antt_terms::native::NativeExtension::module`). Such a module's text ships with its extension.
-/// It is elaborated after `Prim.Axiom` into a session that enables the extension. A file names it by a
-/// `use` line or by its path.
-pub const NATIVE_MODULE_PREFIX: &str = "Prim.Native.";
-
-/// What [`walk_antt`] will not pass over, each with the directory it stands in.
-#[derive(Default)]
-struct Refused {
-    /// names that cannot be read by eye
-    unreadable: Vec<(std::path::PathBuf, String)>,
-    /// links that lead to no file, and what is named `X.antt` and is no file
-    no_files: Vec<(std::path::PathBuf, String)>,
-}
-
-/// Why the declarations of a module, or of several together, are not all admitted.
-#[derive(Clone, Copy, Default)]
-struct Unadmitted {
-    /// some declaration has an error, hole or undetermined implicit that may be the user's
-    user: bool,
-    /// some declaration was rejected by a bug in antt ([`DeclReport::antt_bug`]), or one stopped a file or module
-    antt: bool,
-    /// some declaration could not be checked because the run had too little memory, or stack; or because a task may
-    /// hold no more, or take no more steps
-    memory: bool,
-    stack: bool,
-    memory_limit: bool,
-    step_limit: bool,
-    no_body: bool,
-    /// the file is no module of a library, and was not checked
-    no_module: bool,
-}
-
-#[cfg(test)]
-thread_local! {
-    static PLANTED: std::cell::RefCell<Option<Fault>> = const { std::cell::RefCell::new(None) };
-    /// [`FaultAt::Once`] has fired
-    static FIRED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Of an import whose check had stopped: by what, and where it began ([`WhyNot::Stopped`]).
-struct StoppedBelow {
-    by: crate::message::StoppedBy,
-    bottom: std::sync::Arc<crate::message::Bottom>,
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Test hook: the module of this name counts as one whose header, read by itself, is not that of its parsed text. That is a
-    /// bug in antt which stops the module.
-    pub(crate) static HEADER_TAKEN_FOR_ANOTHER: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// Test hook: a module whose own mark holds stands, whatever has become of what it reaches.
-    pub(crate) static EVERY_LINE_HOLDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Test hook: the unfolding help takes no whole path for a name ([`DepGraph::whole_path_for_a_line`]), and spells out `use` lines as it once did.
-    /// It still does so for a plug-in's module and for a module of another library that passes a definition on. The older tests of those lines are
-    /// written over one plain library, and run under this hook.
-    pub(crate) static THE_HELP_TAKES_NO_WHOLE_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Test hook: `on` of each [`WhyNot::Cycle`] that a mention in a term has closed on this thread ([`DepGraph::take_in_order`]). Such a reason is told in words alone so far, so no
-    /// message shows it.
-    pub(crate) static CYCLES_THAT_MENTIONS_CLOSE: std::cell::RefCell<Vec<Vec<String>>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// Test hook: how often the checking loop has gone through all that is left of the graph because an edge came or went.
-    pub(crate) static ALL_WAS_GONE_THROUGH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// Test hook: a planted fault in the writer's caller. A checked file's axioms line is made empty, whatever the module declares.
-    pub(crate) static THE_AXIOMS_LINE_IS_DROPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Why a module stopped, or was not stopped and yet gets no checked file, where that says nothing against its text.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum NotTheTexts {
-    /// a limit was met ([`ElabError::at_a_limit`])
-    Limit(Limit),
-    /// antt met a bug of its own ([`ElabError::blames_antt`])
-    Antt,
-}
-
-/// The tables a session holds once the prelude and an entry's imports are admitted, which the
-/// entry's own `Elaborating` takes over ([`Elaborating::for_entry`]).
-struct EntryTables {
-    globals: Globals,
-    table: Table,
-    prim: Prim,
-    signatures: Map<Site, String>,
-}
-
-/// What [`elaborate_graph`] hands back: the session with every module of the graph in it, one
-/// report per module in elaboration order, each module's export set (or why it has none) by graph
-/// index, and what hover shows of the modules' names, marked with the module's name: the written signatures of the modules that were
-/// elaborated, and every module's tactics.
-struct Elaborated {
-    globals: Globals,
-    table: Table,
-    modules: Vec<ModuleReport>,
-    done: Vec<Option<crate::scope::Loaded>>,
-    signatures: Map<Site, String>,
-    /// Under `record_info`: the modules that were loaded from the cache and have a text, by graph index. Such a module's text has not
-    /// been parsed, so its signatures are not among `signatures`. Whoever wants them has it parsed ([`signatures_led_into`]).
-    loaded_texts: Vec<usize>,
-    /// why some module's RECORD PACK could not be put in the cache directory although its check
-    /// made (or dropped) records: the first such failure (the directory and the operating
-    /// system's error); a module's artifact failing likewise is its report's origin
-    packs_unwritten: Option<String>,
-    /// `Some` if a module that was left unopened could not be loaded when it was wanted ([`open_unopened`]): the loop
-    /// ended there, and the caller starts over ([`check_modules_on`]). The module's name, and why
-    start_over: Option<(String, crate::artifact::Refused)>,
-    /// why the check cannot be made again: a file that this attempt wrote could not be removed
-    left_behind: Option<String>,
-    /// [`FirstAttempt::came_upon`]
-    came_upon: Option<String>,
-    /// the dotted names that were read as paths in the entry file's text when it was read with nothing elaborated, by which its edges stand
-    /// ([`EntryText`]); `None`: there is no such text, or that reading was cut short
-    entry_paths: Option<Vec<crate::scope::PathRead>>,
-    /// the limit that cut that reading short, if one did ([`ByNamesAlone::cut_short`])
-    entry_limit: Option<ElabError>,
-    /// [`ByNamesAlone::unused`] of that reading
-    entry_unused: Vec<Span>,
-}
-
-/// The entry file's text, for [`elaborate_graph`]. What it names by a path is known once it is read, which takes the tables of the modules on its
-/// `use` lines. So the checking loop reads it with nothing elaborated when it has come to the end of the order, fetches what the paths lead
-/// to, and goes on if modules have entered.
-#[derive(Clone, Copy)]
-struct EntryText<'s> {
-    src: &'s str,
-    module: &'s str,
-    header: &'s tree::Header,
-}
-
-/// What the checking loop knows of the modules that it has come to, for whoever judges or writes a cached file.
-struct SoFar<'a> {
-    graph: &'a DepGraph,
-    done: &'a [Option<crate::scope::Loaded>],
-    /// per module, the content hash of the file that this run wrote or found valid
-    content: &'a [Option<String>],
-    cells: &'a [ViewHashes],
-    table: &'a Table,
-    globals: &'a Globals,
-}
-
-/// For each module of the graph the number that its definitions carry in the kernel, each before its own place in the module
-/// (`antt_terms::globals::Def::unfold_rank`; [`numbered`]): where conversion meets two different definitions, it unfolds first the one whose module has the
-/// greater number. The number is a function of the import graph beneath the module,
-/// whatever else the session holds and in whatever order that came in: the module's layer (6 bits), its height over the modules that it imports (12), and
-/// bits of a hash of its name, which tell two modules of one height apart. The layer is its library's over the
-/// libraries that it depends on, and at least that of every module that it imports (under a resolver that goes by no project
-/// there are no libraries). "Imports" leaves out a module that only `use` lines which nothing uses name ([`DepGraph::imports_used`]). So a module
-/// stands above all whose items its own can mention ([`DepGraph::no_two_tie`]), and a file checked alone and its directory take the same steps.
-///
-/// A module's number is worked out when the checking loop comes to it ([`UnfoldRanks::come_to`]), and not for the whole graph beforehand:
-/// only then is it known which modules its text names by a path ([`DepGraph::go_by_the_paths_read`]).
-#[derive(Default)]
-struct UnfoldRanks {
-    /// by library of the project: its layer
-    layers: Vec<u64>,
-    /// (by name, the first of a name, as [`crate::project::Project::library`] finds it, which walks them all: too slow for each module)
-    library_named: crate::hash::TextMap<String, usize>,
-    /// the session's own library
-    root: Option<usize>,
-    /// by module, once the loop has come to it; a height of 0 says that it has not
-    layer: Vec<u64>,
-    height: Vec<u64>,
-    rank: Vec<u64>,
-}
-
-/// Whose a row or a kernel item is ([`DepGraph::owners`]): a module's, by its number; the build's own (the prelude,
-/// `Prim.Axiom`, the derivation library, a native extension's module); or nobody's, as an entry file's is.
-#[derive(Clone, Copy)]
-enum Whose {
-    Module(usize),
-    TheBuilds,
-    Nobodys,
-}
-
-/// By which road a session goes: who elaborates the imports ([`elaborate_graph`]), whether the
-/// entry file gathers, and whether modules are printed.
-#[derive(Clone, Copy)]
-enum Road<'c> {
-    /// a plain check
-    Alone,
-    /// as `Alone`, for [`try_check_path_gathering`]: the entry file gathers what its [`Gather`] names, and the imports' record
-    /// packs are left alone, as an editor's session leaves them
-    Gathering(Gather),
-    /// As `Alone`, for the text that [`try_check_path`] or [`try_check_with`] is given: the module of this name is made from its text, and its checked file is left as it is. So is the record of what was judged, whose lines
-    /// serve the checks of folders.
-    Named(&'c str, &'c OfTheNamed),
-    /// As `Alone`, for [`print_modules`]. Each of `modules` that a plug-in fills is filled, with a printer, also where its checked file
-    /// holds; that file is left as it is; and its print is left in `prints`, with its name.
-    Printing {
-        modules: &'c [String],
-        prints: &'c PrintsSoFar,
-        /// whether `prints` keeps no places or types ([`print_texts`])
-        texts_alone: bool,
-    },
-}
-
-/// What a check on [`Road::Named`] tells beside its reports.
-#[derive(Default)]
-struct OfTheNamed {
-    /// whether imports go round in a cycle
-    a_cycle: std::cell::Cell<bool>,
-    /// under [`CheckOptions::record_info`], once its text has been walked
-    for_the_editor: std::cell::RefCell<Option<ForTheEditor>>,
-    /// what its text gathers, as on [`Road::Gathering`]
-    gather: std::cell::Cell<Gather>,
-    /// what is to be printed after the check, of what is listed
-    wanted: Option<Wanted>,
-    /// whether the editor keeps the session
-    kept: std::cell::Cell<bool>,
-    /// the text
-    text: std::cell::RefCell<std::sync::Arc<str>>,
-    /// for whoever may ask about more texts of the module
-    more: Option<held::More>,
-    /// then, once its text has been walked: its home, and what its last `ruleset` lists
-    listed: std::cell::RefCell<Option<(Home, LastListed, SealedAs)>>,
-}
-
-/// What the last `ruleset` of a text lists, if that is one name.
-type LastListed = Option<(Span, crate::ast::Head)>;
-
-impl OfTheNamed {
-    /// The home of the text, if something is to be printed for it after the check.
-    fn home(&self) -> Option<Home> {
-        let mut seen = self.for_the_editor.borrow_mut();
-        let mut listed = self.listed.borrow_mut();
-        let home = seen.as_mut().map(|it| &mut it.home);
-        home.or(listed.as_mut().map(|it| &mut it.0))
-            .map(std::mem::take)
-    }
-
-    fn has_handed_over(&self) -> bool {
-        (self.more.as_ref()).is_some_and(held::More::has_handed_over)
-    }
-
-    /// Notes a cycle of `graph`, and says whether one has been noted. It stays noted where its edge is dropped later.
-    fn notes_a_cycle(&self, graph: &DepGraph) -> bool {
-        self.a_cycle
-            .set(self.a_cycle.get() || graph.has_met_a_cycle());
-        self.a_cycle.get()
-    }
-}
-
-/// What fills the fields of these names of [`Checked`], and of its table.
-#[derive(Default)]
-struct ForTheEditor {
-    home: Home,
-    toks: Tokens,
-    cst: Cst,
-    info: Vec<Info>,
-    filled: Vec<crate::elab::Filled>,
-    resolutions: Vec<Resolution>,
-    globs: Vec<crate::scope::GlobRead>,
-    names_of_the_header: Vec<crate::scope::Brought>,
-    signatures: Map<Site, String>,
-    headers: Vec<tree::HeaderRead>,
-}
-
-/// What the checked file of a module that was not admitted whole says of the declarations that were not.
-struct InPart {
-    /// those that were plainly skipped ([`crate::incr::reuse::is_plainly_skipped`]): their reports are kept, and a later run says them again
-    skipped: Vec<DeclReport>,
-    /// the others, by their declared names: every run checks them anew
-    refused: Vec<String>,
-}
-
-#[cfg(test)]
-thread_local! {
-    /// The modules of which this thread has compared the scope check that elaborates nothing with the real one ([`elaborate_graph`]).
-    pub(crate) static COMPARED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// What a scope check of one text is given, whoever admits its groups ([`with_what_it_is_given`]).
-struct Given<'s> {
-    /// the module that the text is
-    module: &'s str,
-    /// [`crate::plugin::Supplied::keeps_its_imports`]
-    keeps_its_imports: bool,
-    header: &'s tree::Header,
-    /// [`DepGraph::begun_with`]'s marks, with the built-in modules that the text names by a path
-    begins: &'s [(Link, bool)],
-    /// [`tree::Tree::heads`]
-    heads: std::sync::Arc<tree::Heads>,
-    /// [`DepGraph::mentioned_by`]
-    mentioned: Vec<String>,
-    /// [`tree::Tree::mod_lines`]
-    mod_lines: std::sync::Arc<tree::ModLines>,
-    /// [`DepGraph::available`]
-    available: std::sync::Arc<crate::scope::LoadedModules>,
-    /// which module each file is
-    homes: std::sync::Arc<Map<FileId, String>>,
-    prim_exports: &'s std::sync::Arc<crate::scope::ModuleExports>,
-}
-
-/// Where the names of a text lead ([`read_by_names_alone`]).
-struct ByNamesAlone {
-    /// the modules that a name led into ([`crate::scope::Led::ByName`]), in the order of their names
-    led_into: Vec<String>,
-    /// [`Scoper::sought`]
-    asked_for: Vec<String>,
-    /// [`Scoper::paths`], each spelling once
-    paths: Vec<crate::scope::PathRead>,
-    /// every declaration was read, and nothing in one was refused, as far as it was not `passed_over`
-    whole: bool,
-    /// [`Scoper::has_passed_over`]
-    passed_over: bool,
-    /// [`Scoper::unused_leaves`], if `whole`. Else none: behind a refusal names go unread
-    unused: Vec<Span>,
-    /// The reading stopped before the end of the text, or met a limit in a declaration: the check that elaborates may read more than it has, so
-    /// nothing goes by its list. With the limit's refusal, if it was a limit: this reading's frames are deeper than the check's. Or the text has been read too often
-    /// ([`readings_do_not_settle`]), with that refusal.
-    cut_short: Option<Option<ElabError>>,
-    /// [`Scoper::missed`]: if any, the text is to be read again
-    missed: Vec<crate::scope::Missed>,
-}
-
-/// The modules on the way from a root of the graph to the module that is being visited, in order, and each one's place by
-/// its name: so a cycle is seen without a walk of the way at every visit. No name stands on it twice.
-#[derive(Default)]
-struct Way {
-    names: Vec<String>,
-    places: crate::hash::TextMap<String, usize>,
-}
-
-/// The modules a file reaches through its `import`s, each read once and parsed only when it is elaborated (or the library has a sub-module of it), with the edges
-/// between them resolved (or not, with the reason), and a dependencies-first order.
-struct DepGraph {
-    /// whether the run is under `--allow-holes`: no other goes into a cached file that states holes
-    allow_holes: bool,
-    /// the name of [`CheckOptions::kernel`]
-    kernel: Option<&'static str>,
-    /// [`files::added_natives`]
-    added_natives: String,
-    /// the loading thread's: [`DepGraph::visit`] goes as deep as imports chain
-    budget: antt_terms::StackBudget,
-    mods: Vec<DepModule>,
-    /// the first segments of the modules' names, numbered ([`DepGraph::come_to`])
-    heads: std::sync::Arc<crate::elab::reached::Heads>,
-    /// how many modules the graph had when they were numbered
-    heads_of: usize,
-    /// name → node, for every module loaded; in the order of the names, in which the modules under one
-    /// name stand together ([`DepGraph::under`])
-    index: ByName,
-    stated: graph::OfStatedImports,
-    /// the `mod` lines read so far ([`tree`])
-    tree: tree::Tree,
-    /// per module, its table as a module sees it that is neither that one nor below it, once somebody asked
-    /// ([`DepGraph::view`])
-    outside: std::cell::RefCell<Map<usize, std::sync::Arc<crate::scope::ModuleExports>>>,
-    /// of each module that the loop is done with, and that has a table or was left unopened: what the display may ask of it
-    /// ([`DepGraph::keep_a_node`])
-    nodes: std::sync::Arc<crate::elab::around::Nodes>,
-    /// what the libraries pass on, for the display
-    passes: std::sync::Arc<crate::passes::Tables>,
-    /// the modules that the paths of the file's own `use` lines begin with, as written, the built-in ones too
-    /// ([`DepGraph::begun_with`]); empty for an entry whose import lines are given as data
-    entry_begins: Vec<(Link, bool)>,
-    /// how many of them, from the first, the entry's `use` lines gave. The rest are what the paths of its text lead to ([`DepGraph::go_by_the_entrys_paths`])
-    entry_begins_by_lines: usize,
-    /// the file's own imports: name, where written, and what they resolved to
-    entry_edges: Vec<Edge>,
-    /// how many of those, from the first, its `use` lines wrote ([`DepModule::written`])
-    entry_written: usize,
-    /// [`crate::by_need::Loader::looks_up_late`], where modules are opened late
-    looks_up_late: bool,
-    /// [`crate::by_need::Loader::sets_wait`], likewise
-    sets_wait: bool,
-    /// modules that roots outside the graph reach, and that cannot be had: the check is to start over
-    lost_beneath: Vec<String>,
-    /// the modules that the edges for paths which were dropped led to ([`DepGraph::go_by_the_paths_read`]), or which failed as a cycle. The loop wakes by it what waits for an import, so whoever removes an edge adds its module here
-    dropped: Vec<usize>,
-    /// mentions that were edges have been settled anew, so what has not had its turn may stand in another order ([`DepGraph::settle_the_mentions`])
-    settled_anew: bool,
-    /// the mentions that are not yet edges ([`DepGraph::settle_the_mentions`])
-    mentions: Vec<Mention<()>>,
-    /// the entry file's module, if the graph has an entry ([`DepGraph::add_edges`])
-    entry: Option<String>,
-    /// whether an import of the entry, directly or through other modules, reached the entry's own
-    /// name and was refused there as a cycle. Set only by [`DepGraph::add_imports`], which clears it
-    /// first: read it only right after that call
-    back_to_entry: bool,
-    /// every loaded module once, dependencies before dependents (post-order)
-    order: Vec<usize>,
-    /// each module's place in `order`
-    place: Vec<usize>,
-    /// how many modules and how many `dropped` there were when `order` was last what [`DepGraph::put_in_order`] makes of it
-    in_order: (usize, usize),
-    /// the modules that came with a marker which retires a file ([`DepGraph::take_lower_files_from_below`])
-    with_markers: Vec<usize>,
-    /// the modules whose files a lower step wrote, and this check over parts could not read
-    lost_files: Vec<usize>,
-    /// [`elaborate_graph`]'s progress, kept with the graph so that a second call can go on
-    /// over the modules that are admitted: per module
-    /// its export set once elaborated or loaded (or why it has none), the hashes its importers'
-    /// artifacts record for it, and how much of `order` has been admitted
-    done: Vec<Option<crate::scope::Loaded>>,
-    /// per module, its CONTENT hash ([`crate::artifact::content_hash`]: of what its readers can see of it)
-    /// once loaded or written — what the `--@ import` and `--@ saw` lines of the modules that look at it
-    /// record and are validated against (named `artifact_hash` from the formats before 12, when it was the
-    /// file's digest)
-    artifact_hash: Vec<Option<String>>,
-    /// the numbers that the checking loop gave the modules' definitions ([`UnfoldRanks`]), once it has begun: each from the turn of its module
-    /// on, and 0 until then
-    ranks: Option<Vec<u64>>,
-    /// whether a module could come as a part ([`crate::carried`], "which check that is"), or the check carries: settled before the first module is visited
-    /// ([`DepGraph::lies_over`])
-    over_parts: bool,
-    /// whether a module whose cached file holds with nothing asked of the session may be left UNOPENED: nobody will ask the
-    /// session about it after the loop ([`check_modules`] and its kin, which report and are done)
-    leave_unopened: bool,
-    /// the module whose checked file the visit does not take ([`Road::Named`])
-    named: Option<String>,
-    /// [`CheckOptions::session_wanted`] as the caller gave it: an attempt after the first sets the option for itself
-    session_wanted: bool,
-    /// whether one earlier run has compared the lists of all the parts and hashed files that are in the graph or stand ([`DepGraph::bring_the_lists_together`])
-    lists_were_held: bool,
-    /// the modules that have had their turns and reach a part
-    over_a_part: std::cell::RefCell<Set<usize>>,
-    /// whether the run takes files from the modules' second places, and puts its own there ([`Cache::second_place_of`]): it is not under `--allow-holes`, and carries nothing
-    has_second_places: bool,
-    /// [`GivenUp`]
-    passed_over: Vec<(String, crate::artifact::Refused)>,
-    /// whether the caller makes the lines of the record of what was judged when the loop is over ([`standing::Front::close`])
-    goes_by_the_record: bool,
-    /// the directories below that are no step's output
-    plain_below: Vec<std::path::PathBuf>,
-    /// the roots of the libraries that are not at hand ([`crate::plugin::Plugin::at_hand`])
-    not_at_hand: Vec<String>,
-    /// what the record says, until the loop is over; and whether modules are opened late, without which none is left unread
-    front: Option<(standing::Front, bool)>,
-    /// [`standing::Front::rests_as_said`]
-    rests_as_said: crate::hash::TextMap<String, String>,
-    /// the roots that were to enter late and could not be loaded, each with why
-    refused_late: Vec<(String, WhyNot)>,
-    /// [`DepGraph::take_what_is_shown`]
-    shown_above: Result<std::collections::BTreeMap<usize, crate::carried::Shows>, String>,
-    /// each lower module that [`DepGraph::take_what_is_shown`] met, with the modules that are shown through it; under the empty name, those that must be shown
-    shown_through: std::collections::BTreeMap<String, Vec<String>>,
-    /// the names of the modules that the check was asked for: whole, or as written where a root names nothing
-    asked_for: crate::hash::TextSet<String>,
-    /// the modules that the loop has come to and left unopened, in the order in which it came to them
-    unopened: Vec<usize>,
-    /// by module: whether [`DepGraph::to_open_for`] has met it
-    met_for_opening: std::cell::RefCell<Vec<bool>>,
-    /// shared with whoever opens modules late
-    views: crate::by_need::SharedViews,
-    /// by unopened module: at most two places that wait for its table (the whole view, the outside view), each with one importer that has that view
-    sets_to_come: std::cell::RefCell<Map<usize, Vec<Waits>>>,
-    /// for [`DepGraph::supplied`]
-    reach_pieces: std::cell::RefCell<crate::scope::ReachPieces>,
-    /// per module, once written, left unopened (but see `lists_gone`) or asked for: its content hash, and what it shows its readers under that hash
-    /// ([`SoFar::shows`]); `None` if its file's list cannot be read
-    #[allow(clippy::type_complexity)]
-    shown: std::cell::RefCell<Map<usize, (String, Option<std::sync::Arc<crate::artifact::Shown>>)>>,
-    /// [`DepGraph::let_go_of_the_list`]
-    lists_gone: std::cell::RefCell<ListsGone>,
-    /// the one link to each module that is imported by its whole name ([`DepGraph::link_to`])
-    links: crate::hash::TextMap<String, Link>,
-    /// by [`standing::Unread::source`], and by the number of a name in that record: the module, once it is in the graph, and the link to it ([`DepGraph::enters_unread`])
-    by_number: Vec<Vec<Option<(usize, Link)>>>,
-    /// [`crate::artifact::seal_of`] each checked file that this run wrote
-    heads_written: std::cell::RefCell<Map<usize, Vec<u8>>>,
-    /// Those files' whole heads, for a check that carries: it may share its cache directory with checks that write other files there.
-    heads_for_an_interface: std::cell::RefCell<Map<usize, Vec<u8>>>,
-    /// for the record of what was judged: the checksum of each file of the cache's own directory that this run wrote or took ([`crate::judged::Line::sum`])
-    sums: std::cell::RefCell<Map<usize, String>>,
-    /// the modules that stopped as they were read, before anything of them came in, each with the other modules that its check looked at, if all are known
-    stopped_by_its_text: Map<usize, Vec<usize>>,
-    /// per module, the hashes of its table's two views ([`SoFar::table_hash`]) once admitted and asked for —
-    /// what its importers' `--@ import` lines record, each that of the view it went through
-    export_hash: Vec<[Option<String>; 2]>,
-    /// the modules whose artifact a run over this graph left unused only for its own options' sake,
-    /// or for what else the graph holds ([`walks::Turn::for_other_limits`]), and those that it printed and has no file of. Where the
-    /// run has no file of one, an importer's artifact is unusable, or cannot be written, for no fault of its own. It is left too, and joins them
-    left_for_other_limits: crate::hash::Set<usize>,
-    /// The two that follow are the loop's too, as far as it has come. What rests on which holes.
-    rests_on_holes: RestsOn,
-    /// in a run that allows holes: the modules that have a declaration which stands in by its signature, and those that reach one
-    reach_a_hole: crate::hash::Set<usize>,
-    /// of those: [`MayRest`]
-    may_rest_on_a_hole: std::collections::BTreeMap<usize, MayRest>,
-    told: Told,
-    /// the way in for what the loop has left out of the kernel, where it loads by need (`crate::by_need`)
-    loader: Option<crate::by_need::Loader>,
-    admitted_upto: usize,
-    /// the place of the module that is visited next, if it has one ([`DepGraph::takes_another_text`])
-    again: Option<usize>,
-    /// the mentions that would close a cycle, and those that came with them, until nothing else can be done ([`DepGraph::cut_the_cycles`])
-    parked: Vec<Mention<usize>>,
-    /// the module whose text has just been read, while the mentions that it led to are settled: they are parked if one would close a cycle
-    asker: Option<usize>,
-    /// [`DepGraph::is_laid_out`]; `None` while it is being laid out
-    laid_out_from: Option<usize>,
-    order_made_anew: bool,
-    /// a mention has led to a module that has not had its turn
-    some_waited: bool,
-    /// by module: the bytes of its file, from its turn until it is opened ([`DepGraph::keep_whole`])
-    kept_whole: std::cell::RefCell<Map<usize, Vec<u8>>>,
-    /// what is fetched for the visits, from [`DepGraph::load_roots`] to the end of the loop, in a check on several threads
-    for_visits: Option<fetched::ForVisits>,
-    /// the threads for that, until the loop takes them
-    workers: Option<walks::Employed>,
-    /// what is fetched for the turns, while the loop runs
-    for_turns: Option<fetched::ForTurns>,
-    /// [`CheckOptions::cache_below`]
-    below: Lower,
-}
-
-/// The places of the graph's modules: hashed for a look-up, which it derefs to, and in the order of the names.
-#[derive(Default)]
-struct ByName {
-    hashed: crate::hash::TextMap<String, usize>,
-    sorted: std::collections::BTreeMap<String, usize>,
-}
-
-/// What `ANTT_CACHE_DEBUG`'s lines on a whole check go by (docs/packaging.md): counts that nothing else reads. They are the graph's, so that a copy
-/// of the process goes on from them.
-#[derive(Default)]
-struct Told {
-    /// the modules that were loaded whole: how many, their kernel items, and the nodes of the term arena that those took
-    whole: std::cell::Cell<(usize, usize, usize)>,
-    /// how many MB were resident at the last line on the process's growth
-    grown_to: std::cell::Cell<usize>,
-}
-
-/// Where the time of the thread that chooses goes, for a line under `ANTT_CACHE_DEBUG`. Nothing else goes by it.
-struct TimeSpent {
-    since: std::time::Instant,
-    on: SpentOn,
-    /// by [`SpentOn`]: how long, and how many times begun
-    all: [(std::time::Duration, usize); 7],
-}
-
-#[derive(Clone, Copy)]
-enum SpentOn {
-    Choosing,
-    Waiting,
-    Judging,
-    Beginning,
-    Closing,
-    Lines,
-    Filing,
-}
-
-/// A [`crate::by_need::Loader`]'s counts.
-#[derive(Clone, Copy, Default)]
-struct ByNeedTold {
-    opened: usize,
-    held: usize,
-    /// kernel items, and the nodes of the term arena that they took
-    entered: (usize, usize),
-    /// of those, what came as a module was opened
-    at_openings: (usize, usize),
-    /// how many bodies were left in their files, and how many came after all
-    bodies: (usize, usize),
-}
-
-struct DepModule {
-    text: ModuleText,
-    /// its number among [`DepGraph::nodes`], once it has one
-    node: std::cell::Cell<Option<u32>>,
-    /// sha256 of `text.src`, computed once when the module is read
-    source_hash: String,
-    /// the module's lexed and parsed text, held only while the checking loop is at the module: built
-    /// when it turns out to need elaborating ([`DepGraph::ensure_parsed`]) and dropped after it.
-    /// (Tokens and tree take tens of bytes for each byte of source.)
-    parsed: Option<Box<Result<(Tokens, Cst), ElabError>>>,
-    /// what the import graph needs of the module's source
-    facts: SourceFacts,
-    /// the module's artifact file as read while the graph was built, kept for the checking loop;
-    /// `None` without a cache, when the file is absent, or when its header does not parse (why,
-    /// for `ANTT_CACHE_DEBUG`, in `artifact_unusable`)
-    artifact: Option<CachedFile>,
-    /// where that file lies, or where it was looked for in vain ([`below::read_first`]); `None` without a cache
-    cached_at: Option<ReadFrom>,
-    /// where this run has written a file for it
-    written_at: std::cell::OnceCell<ReadFrom>,
-    /// of a module left unopened: the places of the modules on its file's `saw` lines, once the head has let go of them
-    saw: Box<[u32]>,
-    /// whether the file that this run takes or writes for it lies at [`Cache::second_place_of`]; settled at its turn
-    at_its_second_place: std::cell::Cell<bool>,
-    /// whether that file is in part
-    filed_in_part: std::cell::Cell<bool>,
-    /// [`crate::artifact::MadeUnder::bytes_alone`] of what this run takes or hands on of it
-    bytes_alone: std::cell::Cell<bool>,
-    /// whether its own check met the byte budget in this run
-    met_the_budget: std::cell::Cell<bool>,
-    /// of a file that was taken: [`crate::judged::Line::writes_names`]
-    writes_names: std::cell::Cell<bool>,
-    /// [`DepGraph::note_what_files_it_reaches`]
-    over_files: std::cell::Cell<[bool; 2]>,
-    /// [`crate::artifact::Stated::intact`]'s verdict on `artifact` — computed once, when the file
-    /// is read (`None`: no artifact, or a source-only marker, which has no digest). In a graph that may leave modules
-    /// unopened it is `head_intact`'s, and the whole file is held to its digest when it is opened
-    artifact_intact: Option<Result<(), String>>,
-    artifact_unusable: Option<String>,
-    /// The module stands as judged, and its refusals are kept with `artifact`: so that file is judged and taken like one that states none.
-    kept: Option<Box<KeptRefusals>>,
-    /// whether this run has lexed and parsed the text ([`DepGraph::ensure_parsed`]); `parsed` itself is
-    /// dropped once the checking loop is done with the module
-    was_parsed: bool,
-    /// whether the kernel got an item when the checking loop took the module in
-    brought_items: bool,
-    /// once the checking loop has come to the module: `Prim`, and the first segments of the names of those modules that it
-    /// reaches through its imports, itself left out, and that brought the kernel an item ([`DepGraph::come_to`])
-    heads: Option<crate::elab::reached::Numbers>,
-    /// set by [`DepGraph::ensure_parsed`]: the header that the graph was built from is not the parsed
-    /// text's — the module is reported, not elaborated over a wrong graph. It would be a fault of antt's
-    facts_forged: bool,
-    /// its own imports, resolved as the file's are; the span is the import's in the module's
-    /// source when the list was read from the text, else `Span::default()` — nothing reads it today
-    /// (the scope checker locates an import's errors from its own syntax tree)
-    edges: Vec<Edge>,
-    /// Of a lower step's module, in a check over parts: the modules of other libraries on its file's `saw` lines, and those of the axioms that it rests on. The parts that it imports need not lead there. (After [`DepGraph::the_loop_is_over`]: all its imports.)
-    looked_at: Vec<usize>,
-    /// once asked: [`below::Stated::is_there`]
-    hashes_stated: std::cell::OnceCell<bool>,
-    /// what was fetched with `artifact`, from [`DepGraph::read_whole`] until the module's turn is over
-    for_its_turn: std::cell::RefCell<Option<Box<fetched::WithTheFile>>>,
-    /// of a hashed file that was read and holds: [`below::Stated::sum`], for its line
-    list: std::cell::Cell<u128>,
-    /// [`below::Stated::natives`]
-    natives_beneath: Vec<String>,
-    /// how many of `edges`, from the first, its `use` lines wrote. The rest are for the modules that the paths of its text lead to
-    /// ([`SourceFacts::paths`], [`DepGraph::settle_the_mentions`]), by name
-    written: usize,
-    /// Of the modules that its `use` lines name, as written, those that nothing uses: every leaf whose path begins with the module is unused
-    /// ([`SourceFacts::unused`]). The edge stays, since the line must still resolve: the module is loaded and has its turn first, and a cycle
-    /// through the line is refused. It counts for nothing in the unfolding order ([`DepGraph::imports_used`])
-    idle: crate::hash::TextSet<String>,
-    /// the checking loop is done with the module, and with all that stands before it in the order
-    turn_over: bool,
-    /// its edges are not settled anew any more
-    is_begun: bool,
-    /// the modules to which it got edges while the loop ran, in the order of the readings that found them; also where the edge went again; and before them those of [`DepModule::keeps_its_place`]
-    came_late: Vec<usize>,
-    /// [`DepGraph::is_laid_out`]
-    laid_out_at: u32,
-    /// Why the module stopped when the checking loop came to it, if it did and that says nothing against its text
-    /// ([`DepGraph::behind`]). Or, of a module that did not stop, why it gets no checked file in this run, on the same condition
-    /// ([`NotTheTexts::leaves_no_file`]).
-    stopped_for: std::cell::Cell<Option<NotTheTexts>>,
-
-    /// of a module that stands as judged and is not read: then `artifact` is `None`, `facts` has at most a text's header, and `text` has a source only if it is a text's
-    unread: Option<Box<standing::Unread>>,
-}
-
-/// The built-in prelude, elaborated ([`prelude`]): the session it was checked into (which the
-/// file then extends), the elaborator's table, its ids, its names as imports, and its written
-/// signatures.
-struct Prelude {
-    globals: Globals,
-    table: Table,
-    prim: Prim,
-    exports: std::sync::Arc<crate::scope::ModuleExports>,
-    /// `Prim.Axiom`'s names ([`AXIOM_SRC`]): importable, not open
-    axiom_exports: std::sync::Arc<crate::scope::ModuleExports>,
-    /// the native extensions' modules ([`Builtins::natives`])
-    native_exports: Vec<NativeModuleEntry>,
-    signatures: Map<Site, String>,
-}
-
-/// How many instances stand above a place, and the innermost named block around it.
-type InstancesSoFar = (usize, Option<crate::scope::ModuleId>);
-
-/// The elaborating admitter: owns the kernel session and the elaborator's global table while a
-/// file is checked.
-struct Elaborating {
-    file: FileId,
-    globals: Globals,
-    table: Table,
-    /// what the group being admitted READS of other declarations (crate::incr), collected from
-    /// its scoping, its elaboration tasks and its items' kernel checks; sealed per group into
-    /// `group_reads` — what the reuse rule's records are made from, also handed out in `Checked`/`ModuleReport`
-    recorder: crate::incr::Recorder,
-    /// the groups announced and kept, their names declared, in the order they came
-    /// ([`Admit::announce`]): empty between files ([`Elaborating::nothing_kept`])
-    kept: std::collections::VecDeque<(Scoped, Declared)>,
-    door: refining::Door,
-    /// [`Admit::rebinds`] of the group that is offered next; [`Elaborating::begin`] takes it
-    next_rebinds: Vec<String>,
-    /// [`Admit::binds`] of the group that is offered next
-    next_binds: crate::elab::Binds,
-    /// the globals and extent that the entry's check found of the group that is offered next; [`Elaborating::begin`] takes it
-    next_walked: Option<crate::incr::key::KeyParts>,
-    /// [`Admit::patterns_read`] of the group that is offered next; [`Elaborating::begin`] takes it
-    next_patterns_read: Vec<crate::scope::PatternRead>,
-    /// [`Admit::blocks_bind`] of the group that is offered next
-    next_blocks_bind: Vec<String>,
-    /// the spellings that an `unfolding` line of the file may write for the abstract definitions of other modules, an item's `as` name
-    /// too, in the order told ([`Admit::can_stand_on_a_line`]): what a line that antt advises writes (`session/words/unfolding_help.rs`).
-    /// `None`: no header of a text was read, as for a host's groups. (Each with its row, and not with the kernel's id: the header is read before
-    /// the items of other modules have entered.)
-    sealed_as: SealedAs,
-    /// names that a new `use … as` line of the file could take ([`Admit::free_for_a_use_line`]), each with the module that a note of the
-    /// unfolding help has given it to: one name for a module in the whole file, so that what two notes spell out can be written together.
-    /// A module that the header brings in under a name already stands here with no name: it can have no second one
-    free_names: Vec<(String, Option<String>)>,
-    /// the table's rows by stable name, for the reuse rule's validity test
-    row_index: crate::incr::NameIndex,
-    /// per admitted group, in order: its name, KEY (crate::incr::key) and sealed reads
-    group_reads: Vec<crate::incr::GroupRecord>,
-    /// what the module's scope check, and the plug-in that fills it, looked at in the scope checker's table of globals
-    /// ([`Scoper::looked_at`]), in a group or outside one: what the module's checked file holds reads of
-    looked_at: crate::scope::LookedAt,
-    /// the modules that the reading of the text's names has led into ([`ModuleReport::walked`]), sorted by name
-    walked: Vec<crate::scope::Walked>,
-    /// [`Scoper::asked_outside`]
-    asked_outside: std::collections::BTreeSet<AskedOutside>,
-    /// [`ModuleReport::header_warnings`]
-    header_warnings: Vec<crate::scope::HeaderWarning>,
-    /// [`ModuleReport::tactic_calls`]
-    tactic_calls: Option<Vec<TacticCall>>,
-    /// the texts `Q.x` that a member covers ([`Scoper::covered_for_good`])
-    covered: Vec<String>,
-    /// what enters the kernel before the next group, named there or not: what the header brings under the word `Path` ([`Admit::brought`]), its patterns and its instances
-    brought_as_path: Vec<GlobalId>,
-    /// [`Admit::names_pass`], until [`Admit::brought`] takes it
-    names_pass: admit::NamesPass,
-    /// what passes to each of the first `instances_brought` entries of `instances`, and the names and sets that bring it
-    instances_pass: Vec<(crate::ast::Passes, Vec<(GlobalId, crate::ast::Passes)>)>,
-    /// the definitions marked `instance` that are in scope: those that the header brings, by their whole names, then the module's own so far
-    instances: Vec<GlobalId>,
-    /// those that the scope check has refused: it runs ahead, so each joins `instances` when a group below it is admitted
-    unscoped_instances: Vec<GlobalId>,
-    /// how many of them the header brings
-    instances_brought: usize,
-    /// by `module _` block, or for the group in hand: [`Elaborating::instances_written_in`]
-    instances_read: Map<Option<crate::scope::ModuleId>, (InstancesSoFar, crate::records::Read)>,
-    /// the first segment of each qualifier of the header, with whether a module that this one reaches is named so: what
-    /// [`Admit::brought`] asked of the session, which is no group's read either
-    qualifiers_like_modules: std::collections::BTreeMap<String, bool>,
-    /// If some of what the module read is on no group's record, the first such group's reason, worded
-    /// to explain why the module gets no artifact. All causes are bugs in antt
-    /// ([`Self::admit_recorded`]): a group admitted with no key, one that read a table row without
-    /// recording the read, or one of which a run stopped on a caught panic.
-    reads_missing: Option<String>,
-    /// the declarations of groups that were plainly skipped and looked at a row that none of their reads holds: the module's checked file lists them as refused ([`InPart`])
-    skipped_on_reads_unknown: crate::hash::TextSet<String>,
-    /// what the session's OPTIONS fix for every group's key (crate::incr): kernel build,
-    /// natives, allow_holes, the resource limits — serialized once by the caller
-    /// ([`key_prefix`]); [`Elaborating::key_context`] adds what the Elaborating itself holds
-    /// (whether types are recorded, the module)
-    key_prefix: Vec<u8>,
-    /// this file's RECORD PACK (crate::records; crate::incr::reuse): loaded when the session
-    /// records, is not an editor's, keeps records and has a cache; consulted and
-    /// extended per group, saved when the file is done — `None` otherwise
-    pack: Option<crate::incr::reuse::PackFile>,
-    /// how a record's items are encoded (`CheckOptions::item_encoder`)
-    encode: crate::artifact::ItemEncoder,
-    /// node lists of the file's items: made when a group's record is encoded, reused for the module's file
-    lists: antt_text::binary::NodeLists,
-    /// of each top-level group of the file that has brought the kernel more than one item: those items, for the directory of the module's checked
-    /// file (`crate::by_need`)
-    groups: Vec<Vec<antt_terms::globals::ItemRef>>,
-    /// in a check that loads cached modules by need: the way in for their kernel items (`crate::by_need`). Lent by the checking loop for
-    /// as long as the file is elaborated
-    loader: Option<walks::Lent>,
-    /// why an item that was needed did not come in, if one did not, and of which module it is: the loop ends, and the check starts over
-    not_entered: Option<crate::by_need::NotEntered>,
-    /// the tables of the modules that were opened on the way
-    opened_late: crate::by_need::OpenedLate,
-    /// where that is a group's coming upon an item that had not entered: the kernel's name for the item ([`FirstAttempt::came_upon`])
-    came_upon: Option<String>,
-    /// how many of the file's records were refused by their read-back (reported up to a few)
-    not_read_back: u32,
-    /// why the module gets no file, if a limit is the reason: a group felt one that no file states, has no key for want of stack ([`Self::admit_recorded`]), or the look for an `open`'s fields ended at one
-    limit_felt: Option<Limit>,
-    /// the limit that a group felt among those that a file states, bytes before steps: the module gets a whole file, and none in part
-    felt_as_stated: Option<Limit>,
-    /// where each open UNIT began, in the table's rows, in the reports and in the kernel's tables
-    /// ([`Table::items_so_far`]), the innermost last
-    /// ([`Self::begin_unit`]): one for each group that the kernel has open
-    units: Vec<(crate::elab::RowMark, usize, usize)>,
-    decls: Vec<DeclReport>,
-    info: Vec<Info>,
-    /// The `open` that was checked last was refused for an error that may be the user's,
-    /// until the scope checker asks: [`Admit::refused_the_open`] takes it. For a group that a host hands over nobody
-    /// asks.
-    open_refused: bool,
-    /// The limit that [`Admit::fields_ahead`] met for the group that is being scoped, or admitted ([`Declared::question_met`]): what that left unparsed is refused with it.
-    question_met: Option<ElabError>,
-    /// [`Admit::fields_of_the_open`], of the group admitted last
-    fields_opened: Option<crate::scope::FieldsOpened>,
-    /// whether the group in hand was handed over by a front end, and not read from a text
-    group_is_built: bool,
-    /// record the elaborated type at each name occurrence ([`Checked::info`]): the entry file
-    /// only — the only positions the editor shows — under `CheckOptions::record_info`
-    note_types: bool,
-    /// nobody is shown the module's goals ([`CheckOptions::shows_goals`])
-    counts_goals: bool,
-    /// [`CheckOptions::no_advice`] holds for this module
-    no_advice: bool,
-    /// the group in hand is printed while its types are recorded ([`crate::elab::shows::Elab::for_a_print`]): an entry sets it for each group
-    for_a_print: bool,
-    /// under [`CheckOptions::whole_types`]: its bounds, and the room that is left
-    whole_types: Option<crate::elab::HoverRoom>,
-    filled: Vec<Filled>,
-    /// what to gather: the entry file only ([`EntryFile::gather`])
-    gather: Gather,
-    /// spans of scope errors already reported through `unscoped`
-    reported: Set<Span>,
-    /// prepended to every name the KERNEL is given (the prelude's `Prim.`): the scope and
-    /// elaborator tables keep the written spelling
-    kernel_prefix: String,
-    /// what has been worked out for `depends_on_holes` so far
-    rests_on: RestsOn,
-    /// the prelude's ids, for what is derived per data type (§6.7); `None` while the prelude
-    /// itself is elaborated (its own data types get nothing derived)
-    prim: Option<Prim>,
-    /// what hover shows by declaring site, for an editor's session: the prelude's
-    /// ([`declared_signatures`], and the kernel builtins' printed types), to which the entry
-    /// file's check adds its imports' and its own
-    signatures: Map<Site, String>,
-    /// `CheckOptions::allow_holes`: admit a holed definition by its signature alone
-    allow_holes: bool,
-    /// a test's fault, if any (`check_with_fault`)
-    fault: TestFault,
-    /// every panic that was caught while this `Elaborating` elaborated, and gone on from, in order
-    /// ([`TaskCx::caught`]). Nothing is ever taken off it, not even a trial run's: it answers "did a check of antt's own
-    /// fail in this run at all?"
-    caught: std::cell::RefCell<Vec<crate::report::Caught>>,
-    /// `Some` under [`CheckOptions::for_a_report`], for the checked file: what is known so far of which block parameters the run's definitions use
-    block_uses: Option<std::cell::RefCell<crate::elab::modules::BlockUses>>,
-    /// while a trial run of the unfolding help is under way (`session/words/unfolding_help.rs`): how many steps each of its elaboration tasks may take
-    in_a_trial: Option<u64>,
-    /// the most level parameters that a declaration of the group in hand has
-    most_levels: usize,
-    /// [`crate::scope::Scoped::opened`] of the group that is being admitted
-    opened_here: std::sync::Arc<[crate::scope::OpenedHere]>,
-    /// where the group at hand stands ([`Self::place_here`]). Set while [`Self::admit_group_here`] runs, as `opened_here` is
-    stands_here: crate::elab::Place,
-    /// the probe whose contents stand in its place in the run under way ([`Self::judge_the_probes`]), and whether the run is made for notes alone
-    judging_a_probe: Option<(Span, bool)>,
-    shares: antt_text::door::parts::Shares,
-    ahead: ahead::Ahead,
-    /// hold each group to the session entry's checks before admitting it (session/entry.rs
-    /// `check_group`: two passes over the group's terms, no kernel task), and in whose name a
-    /// refusal speaks: set for a checked FILE's own groups, and for those of any module that imports
-    /// syntax, parts of which a plug-in built; `None` for the prelude and for other modules
-    /// elaborated as imports or by a library check, whose groups are antt's own scope checker's
-    /// output by construction
-    checks: Option<entry::Maker>,
-    /// of a module that its plug-in fills with groups ([`entry::fill`]): which globals its groups may cite
-    may_cite: Option<entry::MayCite>,
-    /// what holds the parts of its groups that no scope check of antt's made to privacy: set wherever `checks` is, and for a module that its plug-in
-    /// fills. `None` for an entry that a host opens, which states no module that it stands in
-    privacy: Option<entry::Privacy>,
-}
-
-// What goes to a thread that checks a body, or comes back from it.
-const _: () = {
-    const fn send<T: Send>() {}
-    const fn shared<T: Send + Sync>() {}
-    send::<Table>();
-    send::<Declared>();
-    send::<crate::incr::Recorder>();
-    send::<FunctionOutcome>();
-    shared::<crate::elab::Shared>();
-    shared::<crate::elab::hand::Stand>();
-    shared::<crate::elab::Place>();
-    shared::<Scoped>();
-    shared::<Toks<'static>>();
-    shared::<GlobalTable>();
-    shared::<Keyed>();
-    shared::<DeclReport>();
-    shared::<Info>();
-    shared::<Filled>();
-    shared::<crate::incr::GroupRecord>();
-    shared::<crate::records::Record>();
-    shared::<crate::report::Caught>();
-};
-
-impl Elaborating {
-    /// As for the prelude.
-    fn over(file: FileId, globals: Globals, table: Table) -> Elaborating {
-        Elaborating {
-            file,
-            globals,
-            table,
-            recorder: crate::incr::Recorder::default(),
-            kept: Default::default(),
-            door: Default::default(),
-            next_rebinds: Vec::new(),
-            next_binds: Default::default(),
-            next_walked: None,
-            next_patterns_read: Vec::new(),
-            next_blocks_bind: Vec::new(),
-            sealed_as: None,
-            free_names: Vec::new(),
-            instances: Vec::new(),
-            instances_read: Default::default(),
-            instances_brought: 0,
-            unscoped_instances: Vec::new(),
-            row_index: crate::incr::NameIndex::default(),
-            group_reads: Vec::new(),
-            looked_at: Default::default(),
-            asked_outside: Default::default(),
-            walked: Vec::new(),
-            header_warnings: Vec::new(),
-            tactic_calls: None,
-            covered: Vec::new(),
-            brought_as_path: Vec::new(),
-            names_pass: Default::default(),
-            instances_pass: Vec::new(),
-            qualifiers_like_modules: Default::default(),
-            reads_missing: None,
-            skipped_on_reads_unknown: Default::default(),
-            // (the prelude is fixed per build: its keys matter to nobody)
-            key_prefix: Vec::new(),
-            units: Vec::new(),
-            pack: None,
-            encode: crate::artifact::ItemEncoder::default(),
-            lists: Default::default(),
-            groups: Vec::new(),
-            loader: None,
-            not_entered: None,
-            opened_late: Default::default(),
-            came_upon: None,
-            not_read_back: 0,
-            limit_felt: None,
-            felt_as_stated: None,
-            decls: Vec::new(),
-            info: Vec::new(),
-            open_refused: false,
-            question_met: None,
-            fields_opened: None,
-            group_is_built: false,
-            note_types: false,
-            counts_goals: false,
-            no_advice: false,
-            for_a_print: false,
-            whole_types: None,
-            filled: Vec::new(),
-            gather: Gather::Nothing,
-            reported: Set::default(),
-            kernel_prefix: PRIM_PREFIX.to_string(),
-            rests_on: RestsOn::default(),
-            prim: None,
-            signatures: Map::default(),
-            // (the prelude has no holes)
-            allow_holes: false,
-            fault: TestFault::default(),
-            caught: Default::default(),
-            // (asked of the file that the report is of, and of nothing that it imports)
-            block_uses: None,
-            in_a_trial: None,
-            most_levels: 0,
-            opened_here: std::sync::Arc::new([]),
-            stands_here: Default::default(),
-            judging_a_probe: None,
-            shares: Default::default(),
-            ahead: Default::default(),
-            checks: None,
-            may_cite: None,
-            privacy: None,
-        }
-    }
-}
-
-type SealedAs = Option<std::sync::Arc<[(String, crate::scope::OnALine)]>>;
-
-/// What is told of a run: its refusal, goals, notes and hovers.
-struct Built<T> {
-    result: Result<T, ElabError>,
-    /// what the run left open (spec §5.7)
-    unsolved: Vec<crate::elab::meta::Unsolved>,
-    /// metavariables created (holes apart) and solved
-    metas: (u32, u32),
-    goals: Vec<Goal>,
-    /// how each shown goal's normal form is to be computed after the task (`Elab::nf_jobs`,
-    /// indexing `goals` as the task left them — before `dedup_goals`)
-    nf_jobs: Vec<crate::elab::NfJob>,
-    notes: Vec<Note>,
-    /// what is to be said of the terms that wait or waited (`Elab::waiting`): those that the report shows become notes
-    /// ([`notes_on_what_is_shown`]), and the rest are dropped. Whoever makes a report of this and does not deal them out drops all
-    waiting: Vec<crate::report::Waits>,
-    info: Vec<Info>,
-    filled: Vec<Filled>,
-    spans: crate::elab::Spans,
-    /// the definitions that were admitted beside the declaration's own
-    auxiliary: Vec<AuxReport>,
-}
-
-/// What a declaration's task leaves for a refusal at a resource limit, most of it for the message, kept
-/// outside the task (whose own state is lost when it unwinds). One per declaration, handed to each run of its task.
-#[derive(Clone, Default)]
-struct GiveupSink {
-    /// in a run that has only a part of the step limit: the limit, and the steps after which it was met
-    whole_limit: std::cell::Cell<Option<(u64, u64)>>,
-    /// after a limit in the kernel's check: the clause on what it had unfolded
-    unfolded: std::cell::RefCell<String>,
-    at: std::rc::Rc<std::cell::Cell<Option<Span>>>,
-    /// (`Elab::keep_comparison_in`)
-    comparison: std::rc::Rc<crate::elab::ComparisonSink>,
-    /// what the task was deciding when it stopped (`elab::Deciding`, `Elab::keep_question_in`)
-    question: crate::elab::QuestionSink,
-    /// the task's steps by phase: for the report, and for the message
-    /// ([`crate::matter::at_a_limit::WhereATaskStopped`]'s `phases`)
-    phases: std::cell::Cell<crate::elab::PhaseSteps>,
-    /// what would fit the blanks that are left open
-    /// (`MetaCxt::keep_waiting_in`)
-    waited: crate::elab::meta::StillWaiting,
-    /// the goals of the holes that the task had met (`Elab::keep_goals_in`; [`GiveupSink::goals_met`])
-    goals: crate::elab::GoalSink,
-    /// the first thing that the task had asked for and that was not admitted (`Elab::keep_what_was_not_admitted_in`)
-    not_admitted: crate::elab::NotAdmittedSink,
-}
-
-/// What a refusal at a limit says of the comparison that it stopped in ([`limit_built`]).
-#[derive(Default)]
-struct Compared {
-    /// each way of telling of the two calls that the comparison had gone on to compute, the fullest first, marked `true` where it
-    /// is said whatever else the message holds ([`Compared::ways`])
-    calls: Vec<(bool, Parts)>,
-    /// the two types, and what is said of them. Empty if no comparison is shown
-    types: Parts,
-}
-
-/// Why a declaration's elaboration task ended with no result.
-enum TaskStopped {
-    /// the task outgrew one of its resource limits: the limit's sentence as a refusal, and the limit with its figures
-    Limit(Refusal, crate::elab::error::LimitMet),
-    /// the task unwound for another reason, an internal invariant of antt's: the panic's sentence
-    Bug(String),
-}
-
-/// What has come of [`long_sides`]' jobs.
-#[derive(Default)]
-struct LongSides {
-    both: Vec<crate::elab::NfSide>,
-    /// each that is long is shown computed in its quote's place
-    in_place: bool,
-    /// those that could not take their quotes' places, and are still to be told in front
-    in_front: Vec<(crate::elab::NfSide, crate::matter::ShownTerm)>,
-}
-
-#[cfg(test)]
-thread_local! {
-    /// (test hook) The steps that the computed forms of goals have taken on this thread.
-    pub(crate) static COMPUTED_FORMS_TOOK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// (test hook) How many tasks have begun a normal form on this thread.
-    pub(crate) static NORMAL_FORMS_BEGUN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
-/// What a declaration group will report besides its steps, gathered as it goes (the `pending`
-/// half of its [`Figures`]).
-#[derive(Clone, Copy, Debug)]
-struct Pending {
-    kind: crate::report::DeclKind,
-    signature: crate::report::Signature,
-    counters: DeclCounters,
-}
-
-/// What one declaration group will report besides its goals, errors and notes: its kernel steps
-/// and the rest ([`Pending`]: kind, signature state, counters), gathered as the group is
-/// elaborated and admitted and read when its reports are built ([`Figures::report`]). One per
-/// group, made when its admission starts and carried in its `Elaborated*` value — never session
-/// state, so no group's figures can reach another group's report.
-#[derive(Clone, Debug, Default)]
-struct Figures {
-    steps: DeclSteps,
-    memory: DeclMemory,
-    spent: Option<Box<crate::elab::Spent>>,
-    block_use: Option<Box<crate::elab::modules::BlockUse>>,
-    pending: Pending,
-}
-
-/// What the copy of a normal form tells beside its text ([`TaskCx::normal_forms`]), each with its job's `goal`.
-#[derive(Default)]
-struct Beside {
-    /// [`what_the_calls_wait_for`]
-    waits: Vec<(usize, String)>,
-    /// of a refusal's side whose normal form is not shown as it is (an eliminator is shown as a call; a stuck eliminator's cases are read back as
-    /// they were written): the normal form as it is, printed with no call shown
-    plain: Vec<(usize, String)>,
-    /// each normal form as it is SHOWN, as a term: the same value, with the own arguments of each stuck eliminator as they were written, by which the
-    /// function that it was compiled from is known again
-    shown: Vec<(usize, antt_terms::syntax::TmId)>,
-    /// the calls that stand for parts of those terms ([`crate::values::calls::WrittenCalls`])
-    written: Vec<antt_text::readback::WrittenCall>,
-    /// of a refusal's side: the copy itself, of which the side's text was made. A clause that quotes the side whole holds it as a term
-    copies: Vec<(usize, antt_text::show::Term)>,
-    /// Set by the caller: of each job only the computed form is wanted, and its copy goes into `copies` if it is whole and at most three quarters as long as the type as it is stated;
-    /// or, if it is to be told beside a short quote, no longer than [`MOST_TOLD_BESIDE`].
-    computed_alone: bool,
-    /// Set by the caller, with `computed_alone`: the copy is wanted whatever its length.
-    however_long: bool,
-    /// Set by the caller: of each job only the normal form is wanted, copied as a hole's is, in `copies`. No text is made of it.
-    normal_alone: bool,
-    /// Set by the caller: a side that is written in full has no fold ([`CheckOptions::folds`]).
-    no_fold: bool,
-    /// Set by the caller: the sides are printed further than a message quotes, for the question where they part.
-    further: bool,
-    /// Of a refusal's side: its term and what computing it gave. A caller that has the sides printed again hands these on.
-    known: Vec<(
-        usize,
-        antt_terms::syntax::TmId,
-        Result<Forms, antt_terms::Error>,
-    )>,
-}
-
-/// A normal form, if there is one; what is shown of it, with the calls that stand for parts of that; and the bodies that count as read.
-type Forms = (
-    Option<antt_terms::syntax::TmId>,
-    antt_terms::syntax::TmId,
-    Vec<antt_text::readback::WrittenCall>,
-    crate::elab::BodiesRead,
+//! Entering a group's rows and auxiliary definitions, and what the scope checker asks of the session.
+
+use super::*;
+use crate::scope::HeldAs;
+
+/// [`Elaborating::items_passed_on`]
+pub(super) type PassedOn = (
+    Vec<antt_terms::globals::ItemRef>,
+    Vec<std::sync::Arc<str>>,
+    Vec<usize>,
 );
 
-/// What the admission of one function declaration leaves in the session besides the kernel's items:
-/// written by `Elaborating::commit_function`.
-struct FunctionOutcome {
-    name: TokIx,
-    report: DeclReport,
-    info: Vec<Info>,
-    filled: Vec<Filled>,
-    /// what its row refers to: what the kernel admitted for it
-    kernel: KernelRef,
-    /// its row's implicit skeleton
-    skeleton: Vec<Option<ImplicitBinder>>,
-    /// how each implicit of the skeleton is determined
-    determined: Vec<Option<crate::elab::determined::How>>,
-    /// admitted by its signature under `--allow-holes`: its entry in [`crate::elab::Shared::assumed`]
-    assumed: Option<AssumedEntry>,
-}
-
-/// What a `mutual` function block's task hands over per member: its
-/// implicit skeleton and §4.11's verdicts.
-struct MemberOut {
-    skeleton: Vec<Option<ImplicitBinder>>,
-    determined: Vec<Option<crate::elab::determined::How>>,
-}
-
-/// The definitions of one `mutual` block, elaborated.
-struct ElaboratedFunctionGroup<'g> {
-    specs: Vec<MemberSpec<'g>>,
-    /// which member the elaboration error arose in, when `built.result` is an error (0 — the
-    /// first member — also for an error of the block as a whole; for the error of a hole's broken
-    /// normal form, the member the hole lies in); meaningless otherwise
-    failed: usize,
-    figs: Figures,
-    built: Built<Vec<MemberOut>>,
-    /// what the kernel has already of each member
-    admitted: Vec<KernelRef>,
-}
-
-/// Which member of a `mutual` block of functions a thing belongs to.
-struct Owners<'g> {
-    /// where each member's name stands
-    names: Vec<Span>,
-    /// each member's arenas: its own, and those of the `where` functions below it
-    arenas: Vec<Vec<&'g crate::ast::Ast>>,
-    /// for each ticket at which something of the block stands: the first member that has a node there, or its name. Made when first asked for.
-    at_tickets: std::cell::OnceCell<Map<Span, usize>>,
-}
-
-/// What running an elaboration task needs of the session: fields of [`Elaborating`], described
-/// there, borrowed or copied. The methods that run a task are methods of this.
-struct TaskCx<'s> {
-    globals: &'s Globals,
-    table: &'s Table,
-    recorder: &'s crate::incr::Recorder,
-    kernel_prefix: &'s str,
-    note_types: bool,
-    counts_goals: bool,
-    no_advice: bool,
-    whole_types: &'s Option<crate::elab::HoverRoom>,
-    #[cfg_attr(not(test), expect(dead_code))]
-    fault: &'s TestFault,
-    caught: &'s std::cell::RefCell<Vec<crate::report::Caught>>,
-    in_a_trial: Option<u64>,
-    judging_a_probe: Option<(Span, bool)>,
-}
-
 impl Elaborating {
-    /// The reading of names has led to `more` too ([`ModuleReport::walked`]). Of a module that is there already the first place stays, unless
-    /// it was known by an item alone and a name has now led into it.
-    fn led_into(&mut self, more: Vec<crate::scope::Walked>) {
-        use crate::scope::Led;
-        for walked in more {
-            match (self.walked).binary_search_by(|w| w.module.cmp(&walked.module)) {
-                Err(place) => self.walked.insert(place, walked),
-                Ok(place) if (self.walked[place].by, walked.by) == (Led::ByAnItem, Led::ByName) => {
-                    self.walked[place] = walked;
+    /// What stands for a line on an auxiliary definition until it is printed ([`AuxReport`]).
+    pub(super) fn unprinted(&self) -> Words {
+        match self.group_is_built {
+            true => AuxReport::BUILT.into(),
+            false => "".into(),
+        }
+    }
+
+    /// Under [`CheckOptions::for_a_report`]: prints the empty lines of `all`, for a reader at `place`. Called where no record takes them: after the group's record is made, or of
+    /// a declaration that the kernel has refused.
+    #[expect(
+        clippy::disallowed_methods,
+        clippy::disallowed_fields,
+        reason = "for lines that are shown: nothing that is saved goes by them"
+    )]
+    #[inline(never)]
+    pub(super) fn print_the_auxiliaries<'r>(
+        &self,
+        all: impl Iterator<Item = &'r mut AuxReport>,
+        place: impl FnOnce() -> crate::elab::Place,
+    ) {
+        use antt_terms::globals::DefBody;
+        if self.block_uses.is_none() {
+            return;
+        }
+        let (globals, place, unlisted) = (&self.globals, place(), Default::default());
+        let reader = Reader::Of(&self.table, Some((&unlisted, &place)));
+        for it in all.filter(|it| it.ty.is_empty()) {
+            let Some(def) = globals.lookup(&it.name).and_then(|d| globals.def(d)) else {
+                it.ty = "(not printed: its declaration was refused)".into();
+                continue;
+            };
+            let stack = globals.limits().stack;
+            #[cfg(test)]
+            let stack = match self.cx().faulted(FaultAt::AuxiliaryLines, &it.name) {
+                true => antt_terms::StackBudget::at_thread_entry(2 << 20),
+                false => stack,
+            };
+            let line = |t| -> Words {
+                let most = crate::report::SHOWN_CAP;
+                if crate::elab::termmap::size_at_most(globals.terms(), t, most).is_none() {
+                    return "(not printed: it has more than 4,096 nodes; `antt print` shows it)"
+                        .into();
                 }
-                Ok(_) => {}
+                let levels = def.level_names.to_vec();
+                let print = || printed_line(globals, stack, reader, levels, t);
+                self.table.with_the_watch_set_aside(print).into()
+            };
+            it.ty = line(def.ty);
+            if let (true, DefBody::Checked(body)) = (it.body.is_empty(), def.body) {
+                it.body = line(body);
             }
         }
     }
+}
 
-    /// The session as an elaboration task sees it.
-    fn cx(&self) -> TaskCx<'_> {
-        TaskCx {
-            globals: &self.globals,
-            table: &self.table,
-            recorder: &self.recorder,
-            kernel_prefix: &self.kernel_prefix,
-            note_types: self.note_types,
-            counts_goals: self.counts_goals,
-            no_advice: self.no_advice,
-            whole_types: &self.whole_types,
-            fault: &self.fault,
-            caught: &self.caught,
-            in_a_trial: self.in_a_trial,
-            judging_a_probe: self.judging_a_probe,
+/// [`Global::lends`] of the name `tok`, which `group` declares.
+pub(super) fn lent_through(tk: Toks<'_>, group: &Scoped, tok: TokIx) -> Vec<crate::elab::Listed> {
+    let ScopedKind::Record(r) = &group.kind else {
+        return Vec::new();
+    };
+    let lines = r.fields.iter().zip(&r.field_opened);
+    let own = lines.filter_map(|((field, _), line)| line.as_ref().filter(|_| *field == tok));
+    let text = |tok: &TokIx| tk.text(*tok).to_string();
+    let listed = |(n, fixity): (&crate::scope::OpenedName, &_)| crate::elab::Listed {
+        name: text(&n.name),
+        way: n.under.iter().chain([&n.field]).map(text).collect(),
+        fixity: *fixity,
+    };
+    (own.flat_map(|line| line.names.iter().zip(&line.fixities))
+        .map(listed))
+    .collect()
+}
+
+/// A group's key, the rows that it refers to and its extent, or why it has no key ([`Elaborating::key_of`]).
+pub(super) type Keyed = Result<crate::incr::key::KeyParts, crate::incr::key::NoKey>;
+
+type Entered = Result<Vec<(TokIx, GlobalId)>, ScopeError>;
+
+impl Elaborating {
+    /// In a check that loads by need: the kernel items that these rows wait for enter, with all that they need, and the rows are settled
+    /// (`crate::by_need::Loader::enter`). To be called where no group of the kernel's is open. If something does not come, that is
+    /// noted, and the loop ends ([`Elaborating::not_entered`]).
+    pub(super) fn enter_the_rows(&mut self, rows: &[GlobalId], scope: Option<&mut GlobalTable>) {
+        let table = &self.table;
+        let wanted = (rows.iter())
+            .filter_map(|g| match table.whether_it_waits_or_not(*g).kernel {
+                KernelRef::Waiting(n) => Some(table.waiting(n).item),
+                _ => None,
+            })
+            .collect();
+        self.enter(wanted, scope);
+    }
+
+    /// [`Self::enter_the_rows`], of the definitions that the reads of the record under `key` name, if the session has such a record. It is judged by what the
+    /// kernel holds of them (`crate::incr::first_stale_read`), and its items mention them.
+    /// It returns the names of those whose bodies were read.
+    fn enter_what_its_record_read(
+        &mut self,
+        key: crate::records::RecordKey,
+        scope: &mut GlobalTable,
+    ) -> Vec<std::sync::Arc<str>> {
+        use crate::records::ReadKind::{Body, Entails, Iface, Standing};
+        let Some(record) = self.pack.as_ref().and_then(|pf| pf.pack.peek(&key)) else {
+            return Vec::new();
+        };
+        let bodies = (record.reads.iter().filter(|r| r.kind == Body))
+            .map(|r| r.name.clone())
+            .collect();
+        // (first the unopened modules in which a name that was read can lie)
+        let words = (record.reads.iter()).flat_map(|r| r.name.split(' '));
+        let late: Vec<usize> =
+            (words.filter_map(|name| self.table.by_need().late_owner(name))).collect();
+        if !late.is_empty() || self.table.a_load_is_unpublished() {
+            self.load(Some(&mut *scope), |loader, g, table, rows| {
+                loader.enter_and_open(g, table, (Vec::new(), late), rows)
+            });
         }
+        let record = (self.pack.as_ref().and_then(|pf| pf.pack.peek(&key))).expect("just seen");
+        let by_need = self.table.by_need();
+        let named = (record.reads.iter()).flat_map(|r| match r.kind {
+            Iface | Body | Entails => vec![&*r.name],
+            Standing => r.name.split(' ').collect(),
+            _ => Vec::new(),
+        });
+        let wanted = named
+            .filter_map(|name| by_need.named(name))
+            .filter(|item| !by_need.has_entered(*item))
+            .collect();
+        drop(by_need);
+        self.enter(wanted, Some(scope));
+        bodies
+    }
+
+    /// The items of other modules that the `pub` rows of `own`, the module's own table, pass on, and those that list the arguments which such rows pass. They have entered.
+    /// With a `scope`, those of [`Self::waiting_on_no_axiom`] have not, and are given apart, by their names. Last, for each item the index of the sort that its row names, or 0.
+    #[expect(
+        clippy::disallowed_fields,
+        reason = "the table is the module's own, and its file has a read of what each of these items rests on"
+    )]
+    pub(super) fn items_passed_on(
+        &mut self,
+        own: &crate::scope::ModuleExports,
+        scope: Option<&mut GlobalTable>,
+    ) -> PassedOn {
+        use antt_terms::globals::ItemRef;
+        let names = || (own.and_its_blocks().flat_map(|it| it.names.iter())).filter(|i| i.public);
+        let modules =
+            (own.and_its_blocks().flat_map(|it| it.modules.iter())).filter(|row| row.public);
+        let passes = (names().map(|i| &i.passes)).chain(modules.map(|row| &row.table.taken_at));
+        let lines = passes.flat_map(|it| it.rows().map(GlobalId));
+        let mut rows: Vec<GlobalId> = (names().map(|i| i.global).chain(lines))
+            .filter(|g| self.table.whether_it_waits_or_not(*g).site.file != self.file)
+            .collect();
+        let left = match scope {
+            Some(_) => self.waiting_on_no_axiom(&mut rows),
+            None => Vec::new(),
+        };
+        self.enter_the_rows(&rows, scope);
+        let (entered, sorts) = (rows.iter())
+            .filter_map(|g| match self.table.whether_it_waits_or_not(*g).kernel {
+                KernelRef::Def(d) | KernelRef::Sealed(d) | KernelRef::Field(d) => {
+                    Some((ItemRef::Def(d), 0))
+                }
+                KernelRef::Sort(s) => Some((ItemRef::Data(s.data), s.sort as usize)),
+                KernelRef::Con(c) => Some((ItemRef::Data(c.data), 0)),
+                KernelRef::Record(r) => Some((ItemRef::Record(r), 0)),
+                KernelRef::Set | KernelRef::Tactic(_) | KernelRef::Unadmitted => None,
+                // (it did not come, and the check starts over)
+                KernelRef::Waiting(_) => None,
+            })
+            .unzip();
+        (entered, left, sorts)
+    }
+
+    /// The names of the definitions among `rows` that wait, and of which their file says that they rest on no axiom. They are taken out of `rows`.
+    fn waiting_on_no_axiom(&self, rows: &mut Vec<GlobalId>) -> Vec<std::sync::Arc<str>> {
+        let waits = |g: GlobalId| match self.table.whether_it_waits_or_not(g).kernel {
+            KernelRef::Waiting(n) => Some(self.table.waiting(n)),
+            _ => None,
+        };
+        let stays = |g| waits(g).filter(|it| self.table.by_need().rests_on_nothing(it.item.0));
+        let names = rows
+            .iter()
+            .filter_map(|g| Some(stays(*g)?.name.clone()))
+            .collect();
+        rows.retain(|g| stays(*g).is_none());
+        names
+    }
+
+    /// The bodies come that a group can look through which unfolds `rows`, and those of the definitions `named` (`crate::by_need::Loader::open_under`). As [`Self::enter_the_rows`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the cache's own code: it finds the items whose bodies it loads"
+    )]
+    pub(super) fn open_under(
+        &mut self,
+        (rows, named): (&[GlobalId], &[std::sync::Arc<str>]),
+        scope: Option<&mut GlobalTable>,
+    ) {
+        let sealed: Vec<_> = (rows.iter())
+            .filter_map(|g| self.table.whether_it_waits_or_not(*g).opens_by())
+            .collect();
+        let named: Vec<_> = (named.iter().filter_map(|n| self.globals.lookup(n))).collect();
+        if !(sealed.is_empty() && named.is_empty()) && self.loader.is_some() {
+            let symbols = crate::by_need::entailed_by(&self.globals, &sealed, &self.table);
+            self.load(scope, |loader, g, table, rows| {
+                loader.open_under_symbols(g, table, (symbols, &named), rows)
+            });
+        }
+    }
+
+    pub(super) fn enter(&mut self, wanted: Vec<(usize, u32)>, scope: Option<&mut GlobalTable>) {
+        if !wanted.is_empty() || self.table.a_load_is_unpublished() {
+            self.load(scope, |loader, g, table, rows| {
+                loader.enter(g, table, wanted, rows)
+            });
+        }
+    }
+
+    /// Those of `modules` are opened that were left for late. Their tables are among `opened_late` then.
+    pub(super) fn open_late(&mut self, modules: Vec<usize>, scope: &mut GlobalTable) {
+        self.load(Some(scope), |loader, g, table, rows| {
+            loader.enter_and_open(g, table, (Vec::new(), modules), rows)
+        });
+    }
+
+    /// The members are looked up of the sets among `rows`, and among their members. As [`Self::enter_the_rows`].
+    fn takes_the_sets(&mut self, mut rows: Vec<GlobalId>, scope: &mut GlobalTable) {
+        while self.not_entered.is_none() {
+            let (sets, homes) = self.table.sets_that_wait(rows);
+            if sets.is_empty() {
+                return;
+            }
+            self.open_late(homes, scope);
+            self.row_index.catch_up(&self.table, &self.globals);
+            let found = self
+                .table
+                .looks_up_the_members(&self.globals, &sets, &self.row_index);
+            self.not_entered = self.not_entered.take().or(found.err());
+            rows = sets;
+        }
+    }
+
+    fn load(
+        &mut self,
+        scope: Option<&mut GlobalTable>,
+        load: impl FnOnce(
+            &mut crate::by_need::Loader,
+            &mut Globals,
+            &mut Table,
+            crate::by_need::Rows<'_>,
+        ) -> Result<(), crate::by_need::NotEntered>,
+    ) {
+        let Some(lent) = self.loader.as_mut() else {
+            return;
+        };
+        self.table.what_came_stays(&self.globals);
+        let came = match lent {
+            walks::Lent::Alone(loader) => {
+                let rows = scope.map(|scope| (scope, &mut self.row_index, &mut self.opened_late));
+                self.table.begins_to_load();
+                let came = load(loader, &mut self.globals, &mut self.table, rows);
+                self.table.has_loaded();
+                loader.given_up = (loader.given_up.take()).or_else(|| came.clone().err());
+                came
+            }
+            walks::Lent::Apart(lent) => {
+                let ((loader, for_all), mut scope) = (&mut **lent, scope);
+                let own = (self.table).loads_apart(for_all, scope.as_deref_mut());
+                let mut index = crate::incr::NameIndex::default();
+                let opened = &mut self.opened_late;
+                let rows = (scope.as_deref_mut()).map(|scope| (scope, &mut index, opened));
+                let came = load(loader, for_all, &mut self.table, rows);
+                (self.table).has_loaded_apart(for_all, scope, own);
+                loader.given_up = (loader.given_up.take()).or_else(|| came.clone().err());
+                self.table.all_is_published(loader);
+                came
+            }
+            walks::Lent::InTurn {
+                rack,
+                in_hand,
+                no_attempt_brings_more,
+            } => {
+                let (mut loader, mut opened) = rack.take();
+                let _held = walks::WhileItIsHeld(rack);
+                loader.in_hand(Some(in_hand.0), in_hand.1);
+                loader.none_to_be_had = no_attempt_brings_more[1];
+                let mut scope = scope;
+                let own = (self.table).loads_apart(&self.globals, scope.as_deref_mut());
+                let mut index = crate::incr::NameIndex::default();
+                let rows = (scope.as_deref_mut()).map(|scope| (scope, &mut index, &mut opened));
+                let came = load(&mut loader, &mut self.globals, &mut self.table, rows);
+                (self.table).has_loaded_apart(&self.globals, scope, own);
+                let came = loader.given_up.take().map_or(came, Err).and_then(|()| {
+                    self.table.this_load_is_whole();
+                    loader.give_what_is_due(&mut self.globals, &mut self.table)
+                });
+                loader.given_up = came.clone().err();
+                self.table.all_is_published(&loader);
+                no_attempt_brings_more[1] = loader.none_to_be_had;
+                rack.put(loader, opened);
+                came
+            }
+        };
+        self.table.index_data(&self.globals);
+        self.table.others_came(&self.globals);
+        self.table.number_the_next(&mut self.globals);
+        if let Err(why) = came {
+            self.not_entered.get_or_insert(why);
+        }
+    }
+
+    /// The run of `group` asked for a body that had not been loaded, so it counts for nothing, and the check starts over.
+    pub(super) fn a_body_was_missed(&mut self, group: &str) {
+        // (where no other attempt can bring the body, the group's error stands)
+        let alone = |it: &crate::by_need::Loader| {
+            (!(it.holds_all_it_can || it.none_to_be_had)).then(|| it.at_turn())
+        };
+        let at_turn = self.loader.as_ref().and_then(|it| match it {
+            walks::Lent::Alone(it) => alone(it),
+            walks::Lent::Apart(it) => alone(&it.0),
+            walks::Lent::InTurn {
+                in_hand,
+                no_attempt_brings_more,
+                ..
+            } => (*no_attempt_brings_more == [false; 2]).then_some(in_hand.0),
+        });
+        if let (None, Some(at_turn)) = (&self.not_entered, at_turn) {
+            let why = format!("{group} asked for a body that had not been loaded");
+            self.came_upon = Some(group.to_string());
+            self.not_entered = Some((at_turn, crate::artifact::Refused::PartWay(why)));
+        }
+    }
+
+    /// The name by which the kernel holds what the row `g` stands for. `None` for a row that stands for nothing in the kernel: a set, a
+    /// tactic, what was not admitted.
+    pub(super) fn whole_name(&self, g: GlobalId) -> Option<String> {
+        whole_name(&self.table, &self.globals, g)
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    /// For tests: after each group that was kept on this thread, how many were then waiting.
-    pub(crate) static KEPT_AT_ONCE: std::cell::RefCell<Vec<usize>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+/// [`Elaborating::whole_name`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the kernel's name of what a row denotes that the header brings, or that a module which this one reaches passes on, asked outside any group: it reaches a report only where the display asks how one item is written, which leaves a Brought read in the group's record and a Named read in the module's checked file"
+)]
+pub(super) fn whole_name(table: &Table, globals: &Globals, g: GlobalId) -> Option<String> {
+    if let Some(shelf) = table.common.shelf(g) {
+        return Some(shelf.whole_name(g));
+    }
+    match table.whether_it_waits_or_not(g).kernel {
+        KernelRef::Con(c) => {
+            (globals.data(c.data)).map(|d| d.cons[c.con as usize].name.to_string())
+        }
+        KernelRef::Def(_)
+        | KernelRef::Sealed(_)
+        | KernelRef::Sort(_)
+        | KernelRef::Record(_)
+        | KernelRef::Field(_)
+        | KernelRef::Waiting(_) => Some(crate::incr::stable_name(table, globals, g)),
+        KernelRef::Set | KernelRef::Tactic(_) | KernelRef::Unadmitted => None,
+    }
 }
 
-/// What is to be told of a record pack's save that failed ([`pack_saved`]).
-enum PackLost {
-    /// the pack could not be put in the cache directory: the directory and the operating system's error
-    Unwritten(String),
-    /// the pack's own read-back refused it, which is a fault of antt's own: how the cache's writer and reader disagree
-    NotReadBack(String),
+/// Whether `first`, the first segment of a qualifier of the header, is spelled as a module that this one reaches is named. The first
+/// answer is kept in `kept` ([`Elaborating::qualifiers_like_modules`]), and becomes a read of the module's checked file.
+fn qualifier_like_a_module(
+    kept: &mut std::collections::BTreeMap<String, bool>,
+    table: &Table,
+    globals: &Globals,
+    first: &str,
+) -> bool {
+    if let Some(&named) = kept.get(first) {
+        return named;
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "asked outside any group: the answer is kept just below, and becomes a read of the module's checked file"
+    )]
+    let named = table.module_named(globals, first);
+    kept.insert(first.to_string(), named);
+    named
 }
 
-/// The modules' record packs, saved one at a time on a thread of their own beside the driver
-/// (which goes on to the module's artifact and the next module), when the cache was given extra
-/// threads ([`Cache::threads`]); on the calling thread otherwise, or when the pack has nothing
-/// to write, or when the system refuses the thread. A save reads nothing the driver writes. Its
-/// outcome is reported, in the modules' order, when the next pack is handed over or by
-/// [`PackSaver::finish`] after the module loop; a drop waits too, so no save outlives the graph's
-/// elaboration.
+/// What [`Admit::brought`] is told, made into the ways by which a text about the module writes those items ([`Home::ways`]): by the names that the header brings
+/// them under, their own or an `as` name, or behind their module's qualifier. An item that the kernel
+/// holds no name for stays whole. Of several ways to write one item, the best one that nothing hides at the place counts ([`antt_text::show::Ways`]).
 ///
-/// Under `ANTT_CACHE_DEBUG` the line of a pack saved this way comes later than it did: after its
-/// module's artifact line, among the lines of the next module that hands over a pack; and the
-/// time it gives is no longer time the driver waited.
-struct PackSaver {
-    in_flight: Option<(
-        String,
-        usize,
-        std::thread::JoinHandle<std::io::Result<crate::incr::reuse::PackStats>>,
-    )>,
-    /// the modules whose pack was not read back, each with [`PackLost::NotReadBack`]'s words: for whoever holds the modules' reports, to
-    /// take after [`PackSaver::finish`]
-    not_read_back: Vec<(String, String)>,
+/// `table` is set for the module. `like_a_module`: whether the first segment of a qualifier is spelled as a module that this one reaches is named
+/// ([`Table::module_named`]).
+fn ways_by_the_header(
+    table: &Table,
+    globals: &Globals,
+    names: &[(String, GlobalId)],
+    (passes, mut unlisted): NamesPass,
+    qualifiers: &[(String, String)],
+    like_a_module: &mut dyn FnMut(&str) -> bool,
+) -> antt_text::show::Ways {
+    use antt_text::show::Start;
+    // A whole name begins as its module's name does, and what is not brought is printed whole. Behind a qualifier that is
+    // spelled so (`use lib.Low as lib`), `lib.x` could be another item's whole name: such a qualifier is passed over.
+    let mut like_a_whole_name = |spelling: &str| {
+        let first = antt_text::show::first_name(spelling);
+        let named = like_a_module(first);
+        named || table.home.prefix.split('.').next() == Some(first)
+    };
+    // A qualifier stands for its module, and behind it an item of a module below that one is written too. (The rows of the
+    // module itself have starts of their own below, for whoever asks with a name alone: `Home::written`.)
+    let mut starts: Vec<Start> = Vec::new();
+    for (qualifier, module) in qualifiers {
+        if !like_a_whole_name(qualifier) {
+            starts.push(Start {
+                node: module.as_str().into(),
+                text: qualifier.as_str().into(),
+                module: true,
+            });
+        }
+    }
+    let blocks = (qualifiers.iter()).filter(|it| table.is_a_block(&it.1));
+    let blocks: crate::hash::TextSet<&str> = blocks.map(|it| &*it.0).collect();
+    let operators_names = |g: GlobalId| {
+        let bare = |(spelling, of): &&(String, GlobalId)| {
+            *of == g && !spelling.contains('.') && spelling.contains(antt_text::atoms::HOLE)
+        };
+        names.iter().filter(bare).count()
+    };
+    let mut applied = Vec::new();
+    for (spelling, g) in names {
+        let Some(whole) = whole_name(table, globals, *g) else {
+            continue;
+        };
+        let stands_for_it = match spelling.rsplit_once('.') {
+            // (A name that a line of the header itself brings, the item's own or an `as` name. Not its whole name, as of an item of `Prim`. And of
+            // several operators' names for one item only its own: whether a name can be used in operator form is judged name by name, and kept
+            // item by item.)
+            None => {
+                whole != *spelling
+                    && (whole.ends_with(&format!(".{spelling}"))
+                        || !spelling.contains(antt_text::atoms::HOLE)
+                        || operators_names(*g) < 2)
+            }
+            // (Behind a name for its module, or for one that passes it on, and under its own name there. A row's `as` name in another module's
+            // table is not written: the checked file has a read of the item's own name in that table, and none of a spelling that may come:
+            // but a file that prints is held to the whole table of a named block, so its `as` names are written, operators' apart.)
+            Some((before, own)) => {
+                !like_a_whole_name(spelling)
+                    && (whole.ends_with(&format!(".{own}"))
+                        || blocks.contains(before) && !own.contains(antt_text::atoms::HOLE))
+            }
+        };
+        if stands_for_it {
+            let start = Start {
+                node: whole.into(),
+                text: spelling.as_str().into(),
+                module: false,
+            };
+            let its = passes.binary_search_by(|it| it.0.cmp(spelling));
+            let row = table.whether_it_waits_or_not(*g);
+            // (a name that lacks a module's arguments fits no term, but a constructor can stand behind it)
+            let takes = |it: &crate::ast::Passes| {
+                (row.module.take(it) || !it.all_given()) && !matches!(row.kernel, KernelRef::Con(_))
+            };
+            match its.ok().filter(|at| takes(&passes[*at].1)) {
+                Some(at) => applied.push((start, passes[at].1.clone())),
+                None => starts.push(start),
+            }
+        }
+    }
+    unlisted.retain(|it| !like_a_whole_name(&it.text));
+    (antt_text::show::Ways::new(starts).and_at_levels(applied)).and_behind(unlisted)
 }
 
-/// The names a group has declared and not yet filled, oldest first ([`declare_rows`]).
-#[derive(Default)]
-struct Declared {
-    waiting: std::cell::RefCell<std::collections::VecDeque<(TokIx, crate::elab::Unfilled)>>,
-    any: std::cell::Cell<bool>,
-    /// [`Admit::rebinds`] of the group
-    rebinds: Vec<String>,
-    /// [`Admit::binds`] of the group
-    binds: crate::elab::Binds,
-    /// [`Admit::blocks_bind`] of the group
-    blocks_bind: Vec<String>,
-    /// [`Admit::patterns_read`] of the group
-    patterns_read: Vec<crate::scope::PatternRead>,
-    /// it is a function cut off for [`Admit::fields_ahead`], which declares nothing
-    ahead: bool,
-    /// the limit that [`Admit::fields_ahead`] met for this group
-    question_met: Option<ElabError>,
-    /// [`Elaborating::next_walked`] of the group
-    walked: std::cell::Cell<Option<crate::incr::key::KeyParts>>,
+/// [`Admit::names_pass`]
+pub(super) type NamesPass = (
+    Vec<(String, crate::ast::Passes)>,
+    Vec<antt_text::show::Behind>,
+);
+
+/// What [`Admit::operators`] is told, put into the home of the module that `table` is set for: a text about the module writes an application of one of these in
+/// operator form.
+fn operators_by_the_header(
+    table: &mut Table,
+    globals: &Globals,
+    own: &[(String, Option<crate::ast::Fixity>)],
+    others: &[(GlobalId, Option<crate::ast::Fixity>)],
+) {
+    let prefix = table.home.prefix.clone();
+    // (sorted by name; of two entries for a name, the first stays)
+    let mut operators: std::collections::BTreeMap<std::sync::Arc<str>, _> = Default::default();
+    let own = (own.iter()).map(|(spelling, fixity)| (format!("{prefix}{spelling}"), *fixity));
+    let others =
+        (others.iter()).filter_map(|(g, fixity)| Some((whole_name(table, globals, *g)?, *fixity)));
+    for (name, fixity) in own.chain(others) {
+        operators.entry(name.into()).or_insert(fixity);
+    }
+    table.home.fixities = (operators.iter())
+        .filter_map(|(name, fixity)| Some((name.clone(), (*fixity)?.for_the_printer())))
+        .collect();
+    table.home.operators = operators.into_keys().collect();
 }
 
-/// In a run that allows holes: which kernel items of a module MAY REST ON A HOLE. It is kept for each module that has a hole or reaches one by its imports, for the
-/// modules above to ask ([`crate::by_need::Directory::may_rest`]): a cached module none of whose items may rest on a hole is left unopened, and has no row to tell.
-#[derive(Default)]
-struct MayRest {
-    /// its items that are holes, or rest on one, by the names that a directory has for them, each with a sum of those holes' names
-    items: std::collections::BTreeMap<String, u128>,
-    /// whether the module's line in the record said so ([`MayRest::as_said`]), and with which mark
-    said: Option<u128>,
-}
-
-/// What a session keeps for [`settle_depends_on_holes`] from one call to the next. It goes with that session's globals and
-/// table, from module to module too.
-#[derive(Default)]
-struct RestsOn {
-    known: Known,
-    /// how many of the kernel's definitions [`RestsOn::with_no_body`] has looked at
-    looked_at: usize,
-    /// how many of those have no body
-    with_no_body: usize,
-    /// a module's prefix, and the names that its reports give each list that holds axioms alone
-    named: (String, Map<Vec<u32>, Vec<String>>),
-    /// a module's prefix, and names of other modules' items that rest on no hole, and of their sets of such items
-    whole: (String, crate::hash::TextSet<std::sync::Arc<str>>),
-}
-
-/// What admitting a holed declaration by its signature alone came to.
-struct Assumed {
-    kref: KernelRef,
-    took: Took,
-    micros: u64,
-}
-
-/// The probes `{! e !}` of a function's declaration, or of a `mutual` block of functions, and what its runs have found out about them
-/// (spec §4.7).
-struct Probes {
-    /// where they stand
-    at: Vec<Span>,
-    /// those that stand where a type is SYNTHESIZED. There the contents are part of the text, and a bare hole has nothing to go on
-    synthesized: Vec<Span>,
-}
-
-/// What [`TaskCx::the_one_unlike_pair`] gives: the two halves, and at how many places the two sides have them.
-#[derive(Clone)]
-struct UnlikePair {
-    one: crate::message::Part,
-    other: crate::message::Part,
-    places: usize,
-    /// neither half, as it reads with no call shown, is longer than [`crate::report::UNLIKE_CAP`]
-    short: bool,
-}
-
-/// A session for a result that holds no declarations (a library or module that stopped before
-/// anything was elaborated): the kernel's prelude over the smallest arena a session takes, a few
-/// MiB of address space, so that it is almost never refused, even on an error path. `Err` if it is.
-/// `stack` is the budget of the check that stopped.
-fn placeholder_globals(stack: antt_terms::StackBudget) -> Result<Globals, SessionRefused> {
-    let arena = antt_terms::syntax::ArenaCapacity::with_nodes(1 << 16);
-    let limits = antt_terms::store::Limits::on(stack).with_arena(arena);
-    Globals::try_with_limits(limits).map_err(|why| {
-        SessionRefused::Arena(ArenaRefused {
-            arena,
-            why,
-            placeholder: true,
+/// Tells `table` what `group`, a group of the module that it is set for, makes of bare names for whatever is printed from here on: the names that it declares
+/// ([`Table::group_declares`]), admitted or not, and what the `open` lines above it brought ([`Table::opens_brought`]). All of it is read off the scoped group.
+fn names_by_the_group(table: &mut Table, tk: Toks<'_>, group: &Scoped) {
+    let mut names = Vec::new();
+    bare_names_declared(group, &mut names);
+    table.group_declares(names.into_iter().map(|name| tk.bare(name)));
+    // (A `mutual` block's members each carry the names that `open` lines brought, the same for all of them.)
+    let opened = match &group.kind {
+        ScopedKind::Mutual(members) if !members.is_empty() => &members[0].opened,
+        _ => &group.opened,
+    };
+    // (not the blocks' own operators, which stand in the list too: no `open` line brought those)
+    let brought = opened.iter().filter(|o| o.by_an_open());
+    table.opens_brought(brought.flat_map(|o| {
+        o.spellings().map(|it| match o.labels.is_empty() {
+            true => antt_text::show::first_name(it),
+            false => it,
         })
+    }));
+    // (A line binds its names after its group is made, so that group's own list lacks them.)
+    if let ScopedKind::Open { names, .. } = &group.kind {
+        table.opens_brought(names.iter().map(|o| tk.text(o.name)));
+    }
+}
+
+/// [`Admit::held_as`]. It decides how an item is written, which `Recorder::written` lists with its answer.
+#[expect(clippy::disallowed_methods, reason = "as for `whole_name`")]
+pub(super) fn held_as(table: &Table, globals: &Globals, g: GlobalId) -> Option<HeldAs> {
+    let whole_name = whole_name(table, globals, g)?;
+    let (levels, sealed) = match table.common.shelf(g) {
+        Some(shelf) => (shelf.levels_of_the_line(g), shelf.is_sealed(g)),
+        None => (
+            (table.whether_it_waits_or_not(g).module).levels_of_the_line(),
+            is_sealed(table, g),
+        ),
+    };
+    Some(HeldAs {
+        whole_name,
+        levels,
+        sealed,
     })
 }
 
-/// Why a session could not be opened. Nothing was read, checked or written.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum SessionRefused {
-    /// for want of room
-    Arena(ArenaRefused),
-    /// The options name directories below the cache that do not lie apart from it ([`Below::dir`]), or an interface cannot be used: the session was called
-    /// incorrectly. The words say which.
-    NotApart(String),
-}
-
-impl std::fmt::Display for SessionRefused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SessionRefused::Arena(refused) => refused.fmt(f),
-            SessionRefused::NotApart(words) => f.write_str(words),
-        }
+fn is_sealed(table: &Table, g: GlobalId) -> bool {
+    let row = table.whether_it_waits_or_not(g);
+    match row.kernel {
+        KernelRef::Waiting(n) => table.waiting(n).sealed || row.kind == GlobalKind::Bundle,
+        _ => row.opens_by().is_some(),
     }
 }
 
-/// [`SessionRefused::Arena`]: the reservation of the session's term arena was refused — an
-/// address-space limit such as `ulimit -v`, the system's commit limit, or sizes that do not fit —
-/// or the kernel's built-in definitions could not be admitted (no room in the arena, or a stack
-/// budget all but spent).
-/// Its `Display` is the text, remedies included, that `antt check` and its kin print before
-/// exiting 3 (2 for a size that can never fit); see `placeholder`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ArenaRefused {
-    /// what was asked for
-    pub arena: antt_terms::syntax::ArenaCapacity,
-    pub why: antt_terms::ReserveError,
-    /// the session was the small one of fixed size given to a result that holds no declarations,
-    /// which no flag sizes: the text then says so
-    pub placeholder: bool,
-}
+impl Admit for Elaborating {
+    fn brought(
+        &mut self,
+        names: &[(String, GlobalId)],
+        qualifiers: &[(String, String)],
+        covered: &[String],
+    ) {
+        self.covered = covered.to_vec();
+        let (table, globals, kept) = (
+            &self.table,
+            &self.globals,
+            &mut self.qualifiers_like_modules,
+        );
+        let passes = std::mem::take(&mut self.names_pass);
+        self.table.home.ways =
+            ways_by_the_header(table, globals, names, passes, qualifiers, &mut |first| {
+                qualifier_like_a_module(kept, table, globals, first)
+            })
+            .but_not(covered.iter().map(|text| text.as_str().into()).collect());
+        // (BY NEED. How a type of paths is written goes by what the header brings under the bare word `Path`. antt looks that up by its
+        // name, in a group that does not say the word too: `Seen::another_path_is_meant`. So it enters before the first group, where what it needs can be opened.)
+        self.brought_as_path = (names.iter().filter(|(spelling, _)| spelling == "Path"))
+            .map(|(_, g)| *g)
+            .collect();
+    }
 
-impl std::fmt::Display for ArenaRefused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use antt_terms::ReserveError;
-        use antt_terms::syntax::ArenaCapacity;
-        let gib = |b: usize| b as f64 / (1u64 << 30) as f64;
-        let total = ArenaCapacity::reserved_bytes(self.arena);
-        write!(f, "{}. ", antt_text::arena_refused(self.arena, &self.why))?;
-        if self.placeholder {
-            return write!(
-                f,
-                "The check stopped before elaborating anything (a library with no modules, a file \
-                 that does not parse), and this is the small fixed-size session antt opens then; \
-                 the `antt` command's `--arena-nodes` does not size it. Under a higher address-space limit (ulimit -v) \
-                 or memory limit the check would say why it stopped"
+    /// Each is asked about whether or not anything stands behind it, so that the checked file's reads go by the header's text: a file
+    /// that is kept while a module behind a qualifier gets its first `pub` row is the file that a fresh check writes.
+    fn qualifiers_begin_with(&mut self, heads: &[String]) {
+        self.table.header_qualifiers_read(heads);
+        for first in heads {
+            let kept = &mut self.qualifiers_like_modules;
+            qualifier_like_a_module(kept, &self.table, &self.globals, first);
+        }
+    }
+
+    fn names_pass(
+        &mut self,
+        names: Vec<(String, crate::ast::Passes)>,
+        unlisted: Vec<antt_text::show::Behind>,
+    ) {
+        self.names_pass = (names, unlisted);
+    }
+
+    fn header_brings(&mut self, says: crate::elab::HeaderSays) {
+        self.table.header_read(says);
+    }
+
+    fn patterns_brought(&mut self, names: Vec<(String, GlobalId)>) {
+        // (the words for a missing case read them, in a group that names none)
+        self.brought_as_path.extend(names.iter().map(|it| it.1));
+        self.table.header_patterns_read(names);
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the names go into the read that a look-up makes"
+    )]
+    fn instances_brought(
+        &mut self,
+        brought: Vec<(GlobalId, crate::ast::Passes)>,
+        scope: &mut GlobalTable,
+    ) {
+        self.takes_the_sets(brought.iter().map(|it| it.0).collect(), scope);
+        let each = |named: (GlobalId, crate::ast::Passes)| {
+            let all = self.instances_named(named.clone(), &Default::default());
+            (all.into_iter()).map(move |(g, passes)| (g, (passes, vec![named.clone()])))
+        };
+        let mut brought = Vec::from_iter(brought.into_iter().flat_map(each));
+        brought.sort_by_cached_key(|(g, (passes, _))| {
+            let said = self.table.passes_said(&self.globals, passes);
+            (self.place_among_instances(*g, passes), said)
+        });
+        brought.dedup_by(|(g, it), (first, kept)| {
+            let same = (*g, &it.0) == (*first, &kept.0);
+            kept.1.extend(it.1.iter().filter(|_| same).cloned());
+            same
+        });
+        let instances: Vec<_>;
+        (instances, self.instances_pass) = brought.into_iter().unzip();
+        // (their items enter the kernel before the first group, as `Path` does)
+        self.brought_as_path.extend(&instances);
+        let lines = self.instances_pass.iter().flat_map(|it| it.0.rows());
+        self.brought_as_path.extend(lines.map(GlobalId));
+        self.instances_brought = instances.len();
+        self.instances = instances;
+        self.instances_read.clear();
+    }
+
+    fn takes_names_unlisted(&self) -> bool {
+        true
+    }
+
+    fn held_as(&self, g: GlobalId) -> Option<HeldAs> {
+        held_as(&self.table, &self.globals, g)
+    }
+
+    fn is_sealed(&self, g: GlobalId) -> bool {
+        is_sealed(&self.table, g)
+    }
+
+    fn can_stand_on_a_line(&mut self, names: Vec<(String, crate::scope::OnALine)>) {
+        self.sealed_as = Some(names.into());
+    }
+
+    fn free_for_a_use_line(&mut self, names: &[String], under_a_name: &[String]) {
+        self.free_names = (names.iter().map(|name| (name.clone(), None)))
+            .chain((under_a_name.iter()).map(|module| (String::new(), Some(module.clone()))))
+            .collect();
+    }
+
+    fn the_advised_lines_go_by<'s>(&mut self, scope: &dyn Fn() -> &'s crate::message::OwnScope) {
+        for d in &mut self.decls {
+            for e in &mut d.errors {
+                e.message.spell_the_imports(scope);
+            }
+            // (the help's lines are written anew when a module comes to stand for another: [`DepGraph::hold_the_advised_use_lines`])
+            if let Some(help) = d.unfolding_help.as_deref_mut()
+                && let Some(with) = &mut help.with_use_lines
+            {
+                with.in_the_scope(scope().clone());
+                let after = crate::report::unfolding_help_text(help);
+                d.says_instead(NoteKind::UnfoldingHelp, &after);
+            }
+        }
+    }
+
+    fn operators(
+        &mut self,
+        own: &[(String, Option<crate::ast::Fixity>)],
+        others: &[(GlobalId, Option<crate::ast::Fixity>)],
+    ) {
+        operators_by_the_header(&mut self.table, &self.globals, own, others);
+    }
+
+    fn rebinds(&mut self, spellings: Vec<String>) {
+        self.next_rebinds = spellings;
+    }
+
+    fn binds(&mut self, all: crate::elab::Binds) {
+        self.next_binds = all;
+    }
+
+    fn patterns_read(&mut self, said: Vec<crate::scope::PatternRead>) {
+        self.next_patterns_read = said;
+    }
+
+    fn blocks_bind(&mut self, spellings: Vec<String>) {
+        self.next_blocks_bind = spellings;
+    }
+
+    fn refused_the_open(&mut self) -> bool {
+        std::mem::take(&mut self.open_refused)
+    }
+
+    fn fields_of_the_open(&mut self) -> Option<crate::scope::FieldsOpened> {
+        self.fields_opened.take()
+    }
+
+    fn fields_ahead(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        so_far: &Scoped,
+    ) -> Option<crate::scope::FieldsOpened> {
+        self.admit_kept(tk, scope).ok()?;
+        let declared = Declared {
+            ahead: true,
+            ..Declared::default()
+        };
+        let reports = self.decls.len();
+        self.admit_declared(tk, scope, so_far, &declared).ok()?;
+        let errors = self.decls.drain(reports..).flat_map(|d| d.errors);
+        let limits: Vec<ElabError> = errors.filter(|e| e.limit.is_some()).collect();
+        (limits.iter().flat_map(|e| e.limit)).for_each(|limit| self.feels(limit));
+        self.question_met = self.question_met.take().or(limits.into_iter().next());
+        self.fields_opened.take()
+    }
+
+    fn refused_bodies_stand(&self) -> bool {
+        self.allow_holes && !self.group_is_built && self.question_met.is_none()
+    }
+
+    fn a_refused_open_binds(&mut self, names: &[&str]) {
+        self.table.opens_brought(names.iter().copied());
+    }
+
+    fn unscoped(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        file: FileId,
+        group: Option<TokIx>,
+        names: &[(TokIx, GlobalKind, Option<Span>)],
+        err: &ScopeError,
+    ) -> Vec<(TokIx, GlobalId)> {
+        self.question_met = None;
+        // a group that did not scope runs no kernel task
+        let mut figs = Figures::default();
+        figs.pending.kind = match names.first().map(|(_, k, _)| *k) {
+            Some(GlobalKind::Sort | GlobalKind::Con { .. }) => crate::report::DeclKind::Data,
+            Some(GlobalKind::Record | GlobalKind::Field { .. }) => crate::report::DeclKind::Record,
+            Some(GlobalKind::Set) => crate::report::DeclKind::Set,
+            _ => crate::report::DeclKind::Definition,
+        };
+        // (its names stay bound for the text below, and count for what is printed there: [`Table::group_declares`]. Not a record's fields, which no
+        // bare name means)
+        let bare = names
+            .iter()
+            .filter(|(_, kind, _)| !matches!(kind, GlobalKind::Field { .. }));
+        (self.table).group_declares(bare.map(|(name, ..)| tk.bare(*name)));
+        // the elaborator's halves, Unadmitted, at the ids `enter_unscoped` gave the scope checker's
+        let entered = crate::scope::enter_unscoped(tk, scope, file, names);
+        for &(_, g) in &entered {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "of the rows that were just entered for a group that did not scope: the module's own, and the group is refused"
+            )]
+            let e = scope.get(g);
+            #[expect(clippy::disallowed_methods, reason = "as above")]
+            let (pattern, instance) = (scope.is_a_pattern(g), scope.is_an_instance(g));
+            self.unscoped_instances.extend(instance.then_some(g));
+            self.table.push_aligned(
+                g,
+                Global {
+                    name: e.name.clone(),
+                    kind: e.kind,
+                    site: e.site,
+                    kernel: KernelRef::Unadmitted,
+                    level_names: Vec::new(),
+                    level_bounds: Default::default(),
+                    telescope: Default::default(),
+                    determined: Vec::new(),
+                    module: crate::elab::ModulePrefix::default(),
+                    home: Some(std::sync::Arc::from(&*self.kernel_prefix)),
+                    set: Default::default(),
+                    unfoldable: false,
+                    private: false,
+                    axiom: false,
+                    pattern,
+                    instance,
+                    lends: Vec::new(),
+                },
             );
         }
-        match self.why {
-            ReserveError::NoRoom => write!(
-                f,
-                "Free memory on the machine or raise the process's memory limit. A program that \
-                 sizes the arena's tables by hand must give each at least what \
-                 `ArenaCapacity::with_nodes(0)` gives, and one that opens a session deep in its own \
-                 stack must leave more of its stack free"
-            ),
-            ReserveError::CommitRefused { .. } => write!(
-                f,
-                "Free memory on the machine or raise the process's memory limit, or ask for a \
-                 smaller arena (the `antt` command's `--arena-nodes N`; the indexes are sized from \
-                 it; the default is {})",
-                ArenaCapacity::LARGE.nodes
-            ),
-            ReserveError::TooLarge => write!(
-                f,
-                "Ask for a smaller arena (the `antt` command's `--arena-nodes N`)"
-            ),
-            ReserveError::Refused { .. } => write!(
-                f,
-                "Either raise the process's address-space limit (ulimit -v) above {:.0} GiB \
-                 per session open at once (the space \
-                 is reserved, not used; where no size is asked for, each arena is a quarter of a \
-                 limit below about 77 GiB, so at most three fit), or ask for a smaller arena (the \
-                 `antt` command's `--arena-nodes N`; \
-                 the largest library session measured, about 25 thousand \
-                 kernel items, held 35 million nodes; the default is {})",
-                gib(total).ceil() + 1.0,
-                ArenaCapacity::LARGE.nodes
-            ),
+        let rows_of_the_scope_checker = scope.len();
+        debug_assert_eq!(self.table.len(), rows_of_the_scope_checker);
+        if let Some(tok) = group {
+            if err.kind == crate::scope::ScopeErrorKind::NotChecked {
+                // never checked, for an error reported elsewhere: rejected, with the reason as a
+                // note and no error of its own — as a member of a refused `mutual` block is
+                let mut rep =
+                    figs.sibling_report(tk.text(tok).to_string(), tk.span(tok), Status::Rejected);
+                rep.note(Note::new(
+                    err.span,
+                    NoteKind::NotChecked,
+                    err.message.finding(),
+                ));
+                self.decls.push(rep);
+            } else {
+                self.reject(
+                    &figs,
+                    tk,
+                    tok,
+                    ElabError::from(err.clone()),
+                    Vec::new(),
+                    Vec::new(),
+                );
+                self.reported.insert(err.span);
+            }
         }
+        entered
+    }
+
+    fn admit(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        group: &Scoped,
+    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
+        match self.begin(tk, scope, group) {
+            Err(minted) => Ok(minted),
+            Ok(declared) => self.admit_declared(tk, scope, group, &declared),
+        }
+    }
+
+    /// A group whose names are all read off its syntax is kept: they are declared, the scope
+    /// checker goes on with them, and the group is admitted at [`Admit::admit_kept`]. Not kept: a
+    /// group that is not declared ahead ([`declares_ahead`]); an `open`, whose fields the scope checker waits for.
+    fn announce(&mut self, tk: Toks<'_>, scope: &mut GlobalTable, group: Scoped) -> Announced {
+        if !declares_ahead(tk, &group) || matches!(group.kind, ScopedKind::Open { .. }) {
+            return Announced::Now(group);
+        }
+        match self.begin(tk, scope, &group) {
+            Err(minted) => Announced::Taken(minted),
+            Ok(declared) => {
+                let names = declared.names();
+                self.kept.push_back((group, declared));
+                #[cfg(test)]
+                KEPT_AT_ONCE.with_borrow_mut(|log| log.push(self.kept.len()));
+                Announced::Taken(names)
+            }
+        }
+    }
+
+    fn refused_too(&mut self, more: Vec<(Span, ScopeError)>) {
+        for all in more.chunk_by(|a, b| a.0 == b.0) {
+            let its = |d: &&mut DeclReport| d.span == all[0].0 && !d.errors.is_empty();
+            if let Some(d) = self.decls.iter_mut().find(its) {
+                d.errors.extend(all.iter().map(|it| it.1.clone().into()));
+            }
+        }
+    }
+
+    fn ends(&mut self, tk: Toks<'_>, scope: &mut GlobalTable) {
+        self.settle(tk, scope);
+        self.table.stands_in(&std::mem::take(&mut self.next_binds));
+        self.lists_all_that_was_caught();
+    }
+
+    fn blocks_pass_on(&mut self, all: Vec<(GlobalId, String)>) {
+        let start = |(g, text): (GlobalId, String)| {
+            let node = whole_name(&self.table, &self.globals, g)?;
+            (self.table.home.a_block_keeps(&node)).then(|| antt_text::show::Start {
+                node: node.into(),
+                text: text.into(),
+                module: false,
+            })
+        };
+        let all = all.into_iter().filter_map(start).collect();
+        self.table.home.ways = std::mem::take(&mut self.table.home.ways).and(all);
+    }
+
+    fn admit_kept(&mut self, tk: Toks<'_>, scope: &mut GlobalTable) -> Result<(), ScopeError> {
+        while let Some((group, declared)) = self.kept.pop_front() {
+            let names = declared.names();
+            let entered = self.admit_declared(tk, scope, &group, &declared)?;
+            assert_eq!(
+                entered,
+                names,
+                "internal error: admitting the group of `{}` entered other names (left) than were declared for it beforehand (right); this is a bug in antt, not in the file being checked: please report this",
+                names.first().map_or("?", |(tok, _)| tk.text(*tok))
+            );
+        }
+        Ok(())
     }
 }
 
-impl std::error::Error for SessionRefused {}
-
-impl SessionRefused {
-    /// Panic with the text of [`Globals::with_limits`]'s panic: for the front doors that return no
-    /// `Result`.
-    fn panic(self) -> ! {
-        match self {
-            SessionRefused::Arena(refused) => panic!("cannot open a session: {}", refused.why),
-            SessionRefused::NotApart(words) => panic!("cannot open a session: {words}"),
+impl Elaborating {
+    /// The first part of a group's admission, which takes its syntax alone: the entry's checks, and
+    /// the declaring of its names. `Err`: the checks refused it, and it was entered unadmitted and
+    /// reported there; these are the ids for the scope checker to bind.
+    fn begin(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        group: &Scoped,
+    ) -> Result<Declared, Vec<(TokIx, GlobalId)>> {
+        let rebinds = std::mem::take(&mut self.next_rebinds);
+        let binds = std::mem::take(&mut self.next_binds);
+        let walked = self.next_walked.take().into();
+        let blocks_bind = std::mem::take(&mut self.next_blocks_bind);
+        let patterns_read = std::mem::take(&mut self.next_patterns_read);
+        let question_met = self.question_met.take();
+        // an entry's own group is held to the entry's checks first; one that fails is entered unadmitted and
+        // reported there, and nothing further runs for it. The call has returned before any
+        // elaboration starts.
+        if let Some(maker) = self.checks
+            && let Some(minted) = entry::refused(self, tk, scope, group, maker)
+        {
+            return Err(minted);
         }
+        // the group's names are DECLARED here, before its key is taken or anything of it is
+        // elaborated or installed: they have their ids and their scope checker's entries from
+        // here on, and whichever road the group takes fills their rows
+        let declared = Declared {
+            rebinds,
+            binds,
+            blocks_bind,
+            patterns_read,
+            question_met,
+            walked,
+            ..Declared::default()
+        };
+        if declares_ahead(tk, group) {
+            let file = self.file;
+            let entry_of = |tok, kind| entry_of(tk, file, tok, kind);
+            declare_rows(group, scope, &mut self.table, &entry_of, &declared);
+        }
+        Ok(declared)
+    }
+
+    /// No group is waiting to be admitted. Asserted wherever a file has been scoped to its end: a group left behind would have no
+    /// report, and the verdict is read off the reports, so its file could be accepted over text
+    /// that nobody elaborated; drained later, it would be read with another file's tokens.
+    pub(super) fn nothing_kept(&self) {
+        assert!(
+            self.kept.is_empty() && self.nothing_is_promised(),
+            "internal error: {} declaration group(s) were still waiting to be elaborated when their file had been read to its end; this is a bug in antt, not in the file being checked: please report this",
+            self.kept.len()
+        );
+    }
+
+    /// [`Self::tactic_calls`] gains those of `group`.
+    fn list_the_tactics(&mut self, tk: Toks<'_>, group: &Scoped) {
+        let Some(all) = &mut self.tactic_calls else {
+            return;
+        };
+        let from = all.len();
+        for (of, tactic, in_an_abstract_body, at) in group.tactic_calls() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the row that the text's name was resolved to, which the module's file is held to"
+            )]
+            let tactic = self.table.stable_name(&self.globals, tactic).to_string();
+            let declared = of
+                .declared_names()
+                .first()
+                .map(|it| tk.text(*it).to_string());
+            let declaration = declared.unwrap_or_else(|| group_name(tk, of));
+            all.push(TacticCall {
+                declaration,
+                tactic,
+                in_an_abstract_body,
+                at,
+            });
+        }
+        // (What is read up to an `open` line comes again, right after.)
+        let from = (all[..from].iter())
+            .rposition(|it| {
+                all[from..]
+                    .iter()
+                    .all(|new| new.declaration != it.declaration)
+            })
+            .map_or(0, |before| before + 1);
+        let mut new = all.split_off(from);
+        let key = |it: &TacticCall| (it.declaration.clone(), it.tactic.clone());
+        new.sort_by_cached_key(|it| (key(it), it.in_an_abstract_body, it.at.start));
+        new.dedup_by_key(|it| key(it));
+        new.sort_by_key(|it| it.at.start);
+        all.append(&mut new);
+    }
+
+    /// The operators of the blocks around `group` are printed in operator form.
+    fn reads_the_operators_around(&mut self, group: &Scoped) {
+        let own = |o: &crate::scope::OpenedHere| match o.head {
+            crate::scope::OpenedFrom::Global(g) if o.operator && !o.by_an_open() => {
+                // (a promised definition is not in view here, so its name is read off its row)
+                let row = self.table.whether_it_waits_or_not(g);
+                let whole = match row.site.file == self.file {
+                    true => format!("{}{}", self.kernel_prefix, row.name),
+                    false => whole_name(&self.table, &self.globals, g)?,
+                };
+                Some((whole.into(), o.fixity?.for_the_printer()))
+            }
+            _ => None,
+        };
+        let opened = [group].into_iter().chain(group.below().next());
+        let mut all = Vec::from_iter(opened.flat_map(|it| &it.opened).filter_map(own));
+        let home = &mut self.table.home;
+        let mut names = Vec::from_iter(all.iter().map(|it| &it.0).chain(&*home.operators).cloned());
+        all.extend(home.fixities.iter().cloned());
+        names.sort();
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        (home.operators, home.fixities) = (names.into(), all.into());
+    }
+
+    /// The rest of a group's admission, its names declared ([`Elaborating::begin`]).
+    fn admit_declared(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        group: &Scoped,
+        declared: &Declared,
+    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
+        // The names that the group binds count for what is printed from here on, admitted or not. Said here and not where the names are declared:
+        // groups are declared ahead, several at a time, and are admitted one by one in the order of the text, on either road, before the
+        // group's key is taken and its record judged.
+        if self.units.is_empty() {
+            self.table.next_place(&self.globals);
+        }
+        names_by_the_group(&mut self.table, tk, group);
+        // (A `where` function's holes are its function's goals, and a boundary in one member of a `mutual` block can show another member's hole: so the top-level group has one numbering.)
+        if self.units.is_empty() {
+            self.table.holes_of_the_group = group.holes(tk);
+            self.list_the_tactics(tk, group);
+        }
+        // every definition is compiled inside some group's admission: whatever rows came in
+        // since the last one (a group's, a loaded module's) are indexed before this one starts
+        self.table.index_data(&self.globals);
+        // Somewhere in this group a spelling that it binds means the variable. So while the group is admitted, which is while the
+        // texts of its report are printed and its record is judged, the header counts as not bringing that spelling, but for
+        // `OfTheHeader::InAPattern`.
+        if let Some(all) = tk.tokens().in_blocks.get()
+            && !self.table.home.ways.has_blocks()
+        {
+            self.table.has_blocks(all);
+        }
+        let ways = self.table.home.ways.clone();
+        let bound_before = self.table.group_binds(&declared.rebinds, &declared.binds);
+        if !declared.rebinds.is_empty() {
+            let rebound = |first: &str| (declared.rebinds.iter()).any(|s| **s == *first);
+            self.table.home.ways = ways.less(&rebound);
+        }
+        self.table.stands_in(&declared.binds);
+        let home = &self.table.home;
+        let operators = (home.operators.clone(), home.fixities.clone());
+        if !declared.binds.within.is_empty() {
+            self.reads_the_operators_around(group);
+        }
+        // (For the line that the unfolding help advises: where an `unfolding` line stands, only the parameters of the `module _` blocks
+        // around the group are in scope. Behind a qualifier that one of them hides nothing can be written there. A bare name means
+        // a definition there whatever is bound.)
+        let all_sealed_as = self.sealed_as.clone();
+        if let Some(sealed_as) =
+            (self.sealed_as.as_mut()).filter(|_| !declared.blocks_bind.is_empty())
+        {
+            let free = |(spelling, _): &&(String, _)| match spelling.split_once('.') {
+                Some((first, _)) => !(declared.blocks_bind.iter()).any(|s| **s == *first),
+                None => true,
+            };
+            if !sealed_as.iter().all(|it| free(&it)) {
+                *sealed_as = sealed_as.iter().filter(free).cloned().collect();
+            }
+        }
+        let as_it_came = group;
+        if self.units.is_empty() && self.table.some_sets_wait() {
+            let (mut todo, mut named) = (vec![group], Vec::new());
+            while let Some(g) = todo.pop() {
+                named.extend(g.ast.terms().filter_map(|it| match it {
+                    crate::ast::Tm::Head(crate::ast::Head::Global(g, _)) => Some(*g),
+                    _ => None,
+                }));
+                named.extend(g.ast.instances_told().iter().map(|it| it.1));
+                todo.extend(g.below());
+            }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the cache's own code: it finds the sets whose members it looks up"
+            )]
+            named.retain(|g| scope.get(*g).kind == GlobalKind::Set);
+            self.takes_the_sets(named, scope);
+        }
+        let written_out = self.sets_written_out(scope, group);
+        let group = written_out.as_ref().unwrap_or(group);
+        let first = declared.names().first().map(|it| it.1);
+        let above = |g: &mut GlobalId| first.is_none_or(|first| *g < first);
+        (self.instances).extend(self.unscoped_instances.extract_if(.., above));
+        let in_one_order = self.shared_names_in_one_order(scope, group);
+        let group = in_one_order.as_ref().unwrap_or(group);
+        let with_instances = self.instances_written_in(tk, group);
+        let group = with_instances.as_ref().unwrap_or(group);
+        let within = match self.gather {
+            Gather::Fillings(at) if self.pack.is_some() => Some(at),
+            Gather::Types(at) => Some(at),
+            _ => self.table.types_within,
+        };
+        let within = within.filter(|_| self.note_types && self.units.is_empty());
+        // (the key holds `note_types`, and must be a check's)
+        self.note_types &= within.is_none();
+        // (the entry's walk holds only if the group was not rewritten above)
+        let walked = (declared.walked.take()).filter(|_| std::ptr::eq(group, as_it_came));
+        // (the key of a group that gets a record: [`Self::admit_recording`])
+        let keyed = (self.recorder.is_enabled()).then(|| self.key_and_look(tk, group, walked));
+        // (a group that touches the stretch is elaborated with its types: no record is installed or made)
+        let mut pack_aside = None;
+        if let Some(within) = within {
+            // (asked at a place, the others go as in a check also where nothing is recorded)
+            let unkeyed = keyed.is_none() && matches!(self.gather, Gather::Types(_));
+            let unkeyed = unkeyed.then(|| self.key_of(tk, (group, None), &[]));
+            self.note_types = match keyed.as_ref().or(unkeyed.as_ref()) {
+                Some(Ok((.., extent))) => {
+                    extent.bytes.0 <= within.end && within.start <= extent.bytes.1
+                }
+                _ => true,
+            };
+            pack_aside = self.pack.take_if(|_| self.note_types);
+        }
+        self.settle_what_it_needs(tk, scope, (group, declared), keyed.as_ref());
+        // BY NEED: what a top-level group refers to enters before the group begins, while no group of the kernel's is open; and
+        // what the reads of its record name, by which the record is judged. (A session with a cache records. The walk fails only by a fault of antt's own,
+        // or where the group is too deep for it.)
+        #[cfg(test)]
+        let ahead = !crate::by_need::NOTHING_ENTERS_AHEAD.get();
+        #[cfg(not(test))]
+        let ahead = true;
+        if self.units.is_empty() {
+            let path = std::mem::take(&mut self.brought_as_path);
+            self.enter_the_rows(&path, Some(&mut *scope));
+        }
+        if ahead
+            && self.units.is_empty()
+            && self.loader.is_some()
+            && let Some(Ok((key, cited, extent))) = &keyed
+        {
+            self.enter_the_rows(cited, Some(&mut *scope));
+            // (a print reads the arguments of each line in force, to see whether its name fits)
+            let told = match &group.kind {
+                ScopedKind::Mutual(members) if !members.is_empty() => &members[0],
+                _ => group,
+            };
+            let lines = Vec::from_iter(told.opened.iter().flat_map(|it| it.head.lines()));
+            self.enter_the_rows(&lines, Some(&mut *scope));
+            let found = (self.pack.as_ref()).and_then(|pf| pf.found_without_the_flag);
+            let key = found.or(key.map(|key| crate::records::RecordKey(key.0)));
+            let bodies = key.map(|key| self.enter_what_its_record_read(key, scope));
+            let bodies = bodies.unwrap_or_default();
+            self.open_under((&extent.unfolds, &bodies), Some(&mut *scope));
+            #[cfg(test)]
+            #[expect(clippy::disallowed_methods, reason = "a fault that a test plants")]
+            if let Some(name) = crate::by_need::LOOKS_UP.get() {
+                _ = self.table.name_taken(&self.globals, name);
+            }
+        }
+        let (began, groups) = (std::time::Instant::now(), self.group_reads.len());
+        let entered = self.admit_entered(tk, scope, group, declared, keyed);
+        if within.is_some() {
+            self.note_types = true;
+            self.pack = self.pack.take().or(pack_aside);
+        }
+        let installed = self.group_reads[groups..].iter().any(|g| g.installed);
+        if group.sealing.opaque && !installed && !self.has_just_promised() {
+            self.ahead.one_took(began.elapsed());
+        }
+        self.table.home.ways = ways;
+        (self.table.home.operators, self.table.home.fixities) = operators;
+        self.table.group_done(bound_before);
+        self.sealed_as = all_sealed_as;
+        // (whichever road the group took)
+        let left = declared.left();
+        assert!(
+            left.is_empty(),
+            "internal error: `{}` was declared, and its group's admission ended without filling its row in the elaborator's table ({} such name(s)); this is a bug in antt, not in the file being checked: please report this",
+            left.first().map_or("?", |tok| tk.text(*tok)),
+            left.len()
+        );
+        entered
+    }
+
+    /// The same, when all that it names has entered.
+    pub(super) fn admit_entered(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        group: &Scoped,
+        declared: &Declared,
+        mut keyed: Option<Keyed>,
+    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
+        loop {
+            match self.admit_once(tk, scope, group, declared, keyed) {
+                ControlFlow::Break(entered) => return entered,
+                ControlFlow::Continue(again) => keyed = again,
+            }
+        }
+    }
+
+    /// `Continue`: the group ran past a promise, and is to be admitted again.
+    fn admit_once(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        group: &Scoped,
+        declared: &Declared,
+        keyed: Option<Keyed>,
+    ) -> ControlFlow<Entered, Option<Keyed>> {
+        let again = self.may_run_again(declared, &keyed);
+        let judged = match (&keyed, &self.ahead.resumed) {
+            (Some(Ok(parts)), None) => {
+                Some(self.judge_the_record(tk, scope, (group, declared), parts.0))
+            }
+            _ => None,
+        };
+        let judged_so = judged.as_ref().map(|it| &it.1);
+        if let Some(entered) = self.promise(tk, scope, (group, declared), &keyed, judged_so) {
+            return ControlFlow::Break(Ok(entered));
+        }
+        // (of a top-level group: where the kernel's tables stand before it)
+        let came_from = (self.units.is_empty()).then(|| self.table.items_so_far(&self.globals));
+        if came_from.is_some() {
+            let so_far = (self.ahead.resumed.as_mut()).map(|it| std::mem::take(&mut it.supposed));
+            *self.table.supposed() = so_far.unwrap_or_default();
+        }
+        if came_from.is_some() && self.loader.is_some() {
+            self.table.begin_a_run();
+        }
+        self.begin_unit();
+        let caught_before = self.caught.borrow().len();
+        let reports_before = self.decls.len();
+        self.fields_opened = None;
+        let waiting = std::mem::replace(&mut self.question_met, declared.question_met.clone());
+        let entered = self.admit_recording(tk, scope, group, declared, keyed, judged);
+        if let Some(again) = again.filter(|_| std::mem::take(&mut self.ahead.again)) {
+            self.question_met = waiting;
+            let keyed = self.undo_and_settle(tk, scope, declared, (again, caught_before));
+            return ControlFlow::Continue(keyed);
+        }
+        let mut decls = std::mem::take(&mut self.decls);
+        let auxiliary = (decls[reports_before..].iter_mut()).flat_map(|d| &mut d.auxiliary);
+        self.print_the_auxiliaries(auxiliary, || place_of(tk, self.file, group, declared));
+        // (in no record: spelling and right are looked up at each telling)
+        let errors = (decls[reports_before..].iter_mut()).flat_map(|d| &mut d.errors);
+        errors.for_each(|e| self.tell_the_guess(e));
+        self.decls = decls;
+        if let Ok(entered) = &entered {
+            // (the members of a set of the file's own are in scope by their names)
+            let row = |g: &GlobalId| self.table.whether_it_waits_or_not(*g);
+            let marked = |g: &GlobalId| row(g).instance && row(g).kernel != KernelRef::Set;
+            let own: Vec<GlobalId> = entered.iter().map(|it| it.1).filter(marked).collect();
+            self.instances.extend(own);
+            self.find_the_fields_opened(tk, scope, (group, entered), declared, reports_before);
+        }
+        if let Some(limit) = std::mem::replace(&mut self.question_met, waiting) {
+            let errors = (self.decls[reports_before..].iter_mut()).flat_map(|d| &mut d.errors);
+            (errors.filter(|e| crate::scope::left_unparsed(&e.message)))
+                .for_each(|e| *e = limit.clone());
+        }
+        // (whichever road the group took: a report from a record is numbered like one that was just made)
+        if came_from.is_some() {
+            for report in &mut self.decls[reports_before..] {
+                report.number_the_goals(&self.table.holes_of_the_group);
+            }
+        }
+        let noted = self.decls[reports_before..].iter().flat_map(|d| &d.noted);
+        let mut warned_at: Vec<Span> =
+            (noted.filter(|n| n.kind.is_a_warning()).map(|n| n.at)).collect();
+        // (in no record, since every run's scope check says it anew)
+        if let Some(first) = self.decls[reports_before..].first_mut() {
+            // (the scope check has looked at the definition's row, so the module's file has a read of it)
+            let a_constant = |g| {
+                let row = self.table.whether_it_waits_or_not(g);
+                let blocks = row.module.blocks.iter().map(|b| b.2 as usize).sum();
+                row.telescope.iter().skip(blocks).all(Option::is_some)
+            };
+            let always = (declared.patterns_read.iter())
+                .filter(|p| p.always && p.of_a_constant.is_none_or(a_constant));
+            // (one warning for each place: the first)
+            let new = |note: &Note| {
+                let new = !warned_at.contains(&note.at);
+                warned_at.extend(note.kind.is_a_warning().then_some(note.at));
+                new
+            };
+            first.note_each(always.map(crate::scope::PatternRead::as_a_note).filter(new));
+        }
+        // (the rest is said of a refused declaration alone, once for a `mutual` block)
+        let mut reports = self.decls[reports_before..].iter_mut();
+        if let Some(refused) =
+            reports.find(|d| d.status == Status::Rejected && !d.errors.is_empty())
+        {
+            // (A pattern that was read as a constructor, or a path that was read as a record, is told of only where the refusal is that it does not fit its place.
+            // Others stand there too, and are about something else: a clause that is not wanted, a label that the function lacks.)
+            let does_not_fit = |e: &ElabError| {
+                use ElabErrorKind as K;
+                matches!(
+                    e.kind,
+                    K::ExpectedDataType
+                        | K::ConstructorOfWrongType
+                        | K::ConstructorArity
+                        | K::ExpectedRecord
+                )
+            };
+            let errors = &refused.errors;
+            let told = (declared.patterns_read.iter())
+                .filter(|p| !p.always)
+                .filter(|p| {
+                    !p.there_only || errors.iter().any(|e| e.span == p.at && does_not_fit(e))
+                })
+                .map(|p| Note::new(p.at, NoteKind::PatternRead, &p.said));
+            let told: Vec<Note> = told.collect();
+            refused.note_each(told);
+            for e in refused.errors.iter_mut().filter(|e| does_not_fit(e)) {
+                let mut here = declared.patterns_read.iter().filter(|p| p.at == e.span);
+                if let Some(name) = here.find_map(|p| p.constructor.clone()) {
+                    let added = crate::matter::Added::TheNameIsAConstructor { name };
+                    (e.message).adding(|| Some(added.clone()), |message| added.apply(message));
+                }
+            }
+        }
+        // (What was caught in this admission is this group's)
+        for caught in &mut self.caught.borrow_mut()[caught_before..] {
+            if caught.declaration.is_empty() {
+                caught.declaration = group_name(tk, group);
+            }
+        }
+        self.end_unit(entered.is_ok());
+        if came_from.is_some() && self.loader.is_some() {
+            let errors = self.decls[reports_before..].iter().flat_map(|d| &d.errors);
+            if (errors.map(|e| e.limit).chain([self.limit_felt])).any(|at| at == Some(Limit::Body))
+            {
+                self.a_body_was_missed(&group_name(tk, group));
+            }
+            let mut missed = self.table.end_the_run();
+            missed.extend(self.ahead.resumed.iter().flat_map(|it| &it.missed));
+            missed.sort_unstable();
+            missed.dedup();
+            if let Some(first) = missed.first() {
+                let (n, name) = (missed.len(), self.table.by_need().name(*first));
+                let why = format!(
+                    "{} asked for {n} item(s) that had not been loaded, the first {name}",
+                    group_name(tk, group)
+                );
+                if self.not_entered.is_none() {
+                    self.came_upon = Some(name.to_string());
+                    self.not_entered = Some((first.0, crate::artifact::Refused::PartWay(why)));
+                }
+            }
+        }
+        if let Some(from) = came_from {
+            let came = self.table.came_since(&self.globals, from);
+            if came.len() > 1 {
+                self.groups.push(came);
+            }
+        }
+        ControlFlow::Break(entered)
     }
 }
 
-/// How the session under the built-in prelude can fail to come up: its arena refused (the
-/// environment's doing, reported as such), or the prelude failing to elaborate (the elaborator's
-/// bug, reported as an internal error), or native extensions named by the project file that cannot be had (the
-/// project file's fault, in [`natives_of`]'s words).
-enum PreludeError {
-    Refused(SessionRefused),
-    Bug(ElabError),
-    Project(ElabError),
+impl Elaborating {
+    /// A copy of `group` in which each arena holds what a look-up goes by ([`crate::ast::Instances`]), and each clause names the `⦃x⦄` that it passes over.
+    /// `None`: no instance is in scope, and the group marks and binds none. It serves every front end's groups alike.
+    #[expect(
+        clippy::disallowed_methods,
+        clippy::disallowed_fields,
+        reason = "the names go into the reads that a look-up makes, which are written here"
+    )]
+    fn instances_written_in(&mut self, tk: Toks<'_>, group: &Scoped) -> Option<Scoped> {
+        use crate::ast::{Head, Tm};
+        let blocks = match &group.kind {
+            ScopedKind::Mutual(members) if !members.is_empty() => &members[0].modules,
+            _ => &group.modules,
+        };
+        // (An instance holds in its named blocks alone: whether number `k` does under the first `depth` blocks. One that was refused has no blocks, and goes by its name.)
+        let (table, globals, all) = (&self.table, &self.globals, &self.instances);
+        let (brought, any) = (
+            self.instances_brought,
+            tk.tokens().in_blocks.get().is_some(),
+        );
+        let path = |name: &str| name.len() - antt_text::names::bare(name).len();
+        let own = group.declared_names().first().map(|it| tk.text(*it));
+        let own = own.filter(|it| antt_text::names::made_for(it) == *it);
+        let holds = |k: usize, depth: usize| {
+            let open = |it: &crate::elab::BlockId| blocks[..depth].iter().any(|b| b.0 == it.module);
+            let own_holds = |row: &crate::elab::Global| {
+                (row.module.blocks.iter()).all(|it| !it.0.module.is_named() || open(&it.0))
+                    && (row.kernel != KernelRef::Unadmitted
+                        || own.is_none_or(|it| it.starts_with(&row.name[..path(&row.name)])))
+            };
+            k < brought || !any || own_holds(table.whether_it_waits_or_not(all[k]))
+        };
+        let named = (blocks.iter().map(|it| it.0)).rfind(|it| it.is_named());
+        // (how many of `instances` stand above, and the read of those in scope: above each block, which its first group tells, and here)
+        let so_far = (all.len(), named);
+        let passing = &self.instances_pass;
+        let passes = |k: usize| passing.get(k).map(|it| it.0.clone()).unwrap_or_default();
+        let places = blocks.iter().map(|b| Some(b.0)).chain([None]);
+        let scopes: Vec<(usize, crate::records::Read)> = (places.enumerate())
+            .map(|(depth, block)| {
+                let name = |k: usize| match table.passes_said(globals, &passes(k)) {
+                    text if text.is_empty() => table.stable_name(globals, all[k]),
+                    text => format!("{} {text}", table.stable_name(globals, all[k])).into(),
+                };
+                let held = || (0..all.len()).filter(|k| holds(*k, depth));
+                let names = || held().map(|k| (name(k), table.rhash(globals, all[k])));
+                let read = || (so_far, crate::incr::instances_read(block, names()));
+                let kept = self.instances_read.entry(block).or_insert_with(read);
+                if block.is_none() && kept.0 != so_far {
+                    *kept = read();
+                }
+                (kept.0.0, kept.1.clone())
+            })
+            .collect();
+        // (each with how many blocks must be open for it)
+        let least = |k| Some((k, (0..=blocks.len()).find(|depth| holds(k, *depth))?));
+        let held = Vec::from_iter((0..all.len()).filter_map(least));
+        self.table.instances_in_scope = scopes.iter().map(|it| it.1.clone()).collect();
+        // (The key is made of the copy, so it shows these fields' names.)
+        let fields = |c| (self.table.filled(c)).map_or(&[][..], |row| &row.telescope);
+        let (mut todo, mut helpers, mut binds) = (vec![(group, false)], Vec::new(), false);
+        while let Some((g, a_helper)) = todo.pop() {
+            let (names, matches_one) = g.instance_binders(g.ast.terms(), &fields);
+            binds |= g.sealing.instance || !names.is_empty() || matches_one;
+            if a_helper && g.sealing.instance {
+                helpers.extend(g.declared_names());
+            }
+            let of_clauses = matches!(g.kind, ScopedKind::Function { .. });
+            todo.extend(g.below().rev().map(|below| (below, of_clauses)));
+        }
+        // (those that are told with the group, and so stand in its key: above each block, and here)
+        let told = match &group.kind {
+            ScopedKind::Mutual(members) if !members.is_empty() => &members[0],
+            _ => group,
+        };
+        let here = blocks_of(self.file, group);
+        let named = told.ast.instances_told();
+        let each = |(at, g, passes, hidden): &crate::ast::InstanceTold| {
+            let all = self
+                .instances_named((*g, passes.clone()), &here)
+                .into_iter();
+            Vec::from_iter(all.map(|(g, passes)| (*at, g, passes, *hidden)))
+        };
+        let mut told = Vec::from_iter(named.iter().flat_map(each));
+        // (an instance is hidden if all that bring it are)
+        told.retain(|(at, g, passes, hidden)| {
+            let mut all = self.instances.iter().zip(passing);
+            let by = all.find(|it| *hidden && (it.0, &it.1.0) == (g, passes));
+            let gone = |(by, its): &(_, _)| named.contains(&(*at, *by, Clone::clone(its), true));
+            by.is_none_or(|it| it.1.1.iter().all(gone))
+        });
+        let (hidden, used): (Vec<_>, Vec<_>) = told.iter().partition(|it| it.3);
+        for (_, g, passes, _) in &used {
+            (self.brought_as_path).extend(passes.rows().map(GlobalId).chain([*g]));
+        }
+        // (other files' in the header's order, each with how many of the header's go before it; this file's last, as written)
+        let (last, first): (Vec<_>, Vec<_>) =
+            (used.into_iter()).partition(|it| self.is_of_the_file(it.1));
+        let mut first = Vec::from_iter(
+            (first.into_iter()).map(|it| (self.place_among_instances(it.1, &it.2), it)),
+        );
+        first.sort_by(|a, b| a.0.cmp(&b.0));
+        let place = |k: usize| self.place_among_instances(self.instances[k], &passes(k));
+        let after = |its| held[..brought].partition_point(|(k, _)| place(*k) <= its);
+        let first = first.into_iter().map(|(its, it)| (it, after(its)));
+        let used = Vec::from_iter(first.chain(last.into_iter().map(|it| (it, usize::MAX))));
+        if held.is_empty() && helpers.is_empty() && !binds && used.is_empty() {
+            return None;
+        }
+        let (mut copy, mut binders) = (group.clone(), Set::default());
+        let mut todo = vec![&mut copy];
+        while let Some(g) = todo.pop() {
+            g.name_the_instances_passed_over(tk);
+            g.name_the_fields_passed_over(tk, &fields);
+            let (names, _) = g.instance_binders(g.terms_in_use(), &fields);
+            binders.extend(names.into_iter().map(|x| tk.binder_id(x)));
+            todo.extend(g.below_mut());
+        }
+        let binders = std::sync::Arc::new(binders);
+        let public = group.declares_something_public(tk);
+        let levels_around = blocks.iter().map(|it| it.2).sum();
+        let admitted = |g| self.table.whether_it_waits_or_not(g).kernel != KernelRef::Unadmitted;
+        let mut todo = vec![&mut copy];
+        while let Some(g) = todo.pop() {
+            let (from, ast) = (g.ast.len(), &mut g.ast);
+            let mut name = |head| ast.push(Span::default(), Tm::Head(head));
+            // (a host's group may stand outside the line over which a stated line passes levels)
+            let here = |k| Some(passes(k)).filter(|it| it.begins_below(levels_around));
+            let head = |&(k, least): &(usize, usize)| {
+                let head = Head::Global(self.instances[k], here(k).unwrap_or_default());
+                (k, least, name(head))
+            };
+            let all: Vec<_> = held.iter().map(head).collect();
+            let head = |(it, after): &(&crate::ast::InstanceTold, usize)| {
+                (it.0, *after, (it.1, name(Head::Global(it.1, it.2.clone()))))
+            };
+            let used: Vec<_> = used.iter().map(head).collect();
+            let own: Vec<_> = helpers.iter().map(|it| name(Head::Where(*it))).collect();
+            let in_scope = |(len, read): &(usize, crate::records::Read), at: u32, own: &[_]| {
+                let mut told = used.iter().filter(|it| it.0 == at).peekable();
+                let hides = |it: &&crate::ast::InstanceTold, k| {
+                    (it.0, it.1) == (at, self.instances[k])
+                        && it.2 == passes(k)
+                        && k < self.instances_brought
+                };
+                let shown = (all.iter().take_while(|it| it.0 < *len))
+                    .filter(|it| it.1 <= at as usize && !hidden.iter().any(|h| hides(h, it.0)));
+                let mut all = Vec::new();
+                for &(k, _, name) in shown {
+                    let before = || told.next_if(|it| it.1 <= k);
+                    all.extend(std::iter::from_fn(before).map(|it| it.2));
+                    all.push((self.instances[k], name));
+                }
+                let all = all.into_iter().chain(told.map(|it| it.2));
+                let (yes, no): (Vec<_>, Vec<_>) = all.partition(|it| admitted(it.0));
+                crate::ast::InScope {
+                    names: (yes.iter().map(|it| &it.1).chain(own).copied()).collect(),
+                    not_admitted: no.iter().map(|it| it.1).collect(),
+                    read: read.clone(),
+                }
+            };
+            let (here, above) = scopes.split_last().expect("one for the group");
+            let instances = crate::ast::Instances {
+                above_blocks: ((0..).zip(above).take(g.modules.len()))
+                    .map(|(k, it)| in_scope(it, k, &[]))
+                    .collect(),
+                here: in_scope(here, u32::MAX, &own),
+                public,
+                binders: binders.clone(),
+            };
+            g.ast.made_for_no_text(from);
+            g.ast.set_instances(instances);
+            if !g.ast.instances_told().is_empty() {
+                g.ast.set_instances_told(told.clone());
+            }
+            todo.extend(g.below_mut());
+        }
+        Some(copy)
+    }
+
+    /// What orders the instances that lines bring from other files: the whole name, then what is passed. That does not count where terms are passed,
+    /// whose names are made up: such lines keep their order.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the names go into the read that a look-up makes, or into the group's key"
+    )]
+    fn place_among_instances(
+        &self,
+        g: GlobalId,
+        passes: &crate::ast::Passes,
+    ) -> (std::sync::Arc<str>, String) {
+        let said = match passes.rows().next() {
+            Some(_) => String::new(),
+            None => self.table.passes_said(&self.globals, passes),
+        };
+        (self.table.stable_name(&self.globals, g), said)
+    }
+
+    fn is_of_the_file(&self, g: GlobalId) -> bool {
+        self.table.whether_it_waits_or_not(g).site.file == self.file
+    }
+
+    /// The instance, or the members of a set of instances. The module's checked file holds a read of each row of another module on the way.
+    fn instances_named(
+        &self,
+        (g, passes): (GlobalId, crate::ast::Passes),
+        here: &crate::elab::ModulePrefix,
+    ) -> Vec<(GlobalId, crate::ast::Passes)> {
+        let row = self.table.whether_it_waits_or_not(g);
+        if row.site.file != self.file {
+            self.looked_at.row(g);
+        }
+        if row.kernel != KernelRef::Set || !row.instance {
+            return vec![(g, passes)];
+        }
+        let all =
+            (self.members_written_out(g, (passes, here))).expect("each set is gone through once");
+        // (an interface may be older than what its set lists)
+        let each = |it: (_, _)| match it.0 {
+            crate::ast::Head::Global(g, passes) => Some((g, passes)),
+            _ => None,
+        };
+        let marked = |it: &(_, _)| self.table.whether_it_waits_or_not(it.0).instance;
+        all.into_iter().filter_map(each).filter(marked).collect()
+    }
+
+    /// A SET IS A NAMED LIST (spec §4.13, "Named sets"): a copy of `group` in which each set's bare name that is an entry of a
+    /// tactic's list has the names of the set's members in its place ([`crate::ast::Tm::Brought`]), those of the sets that it lists
+    /// among them. (`← S` is refused there.) `None`: no list of the group names a set. Nothing else puts a set's members in its place. It comes before the
+    /// group's key is taken, so the key holds the members' names, and before anything is elaborated, so neither the elaborator
+    /// nor a tactic meets a set. It serves every front end's groups alike.
+    fn sets_written_out(&self, scope: &GlobalTable, group: &Scoped) -> Option<Scoped> {
+        use crate::tactic::Place;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the tactic stands in the group's tree, so it has a read, and its row's hash holds its shapes"
+        )]
+        let lists = |tactic: GlobalId, shape: u32| -> Vec<bool> {
+            let GlobalKind::Tactic(shapes, _) = scope.get(tactic).kind else {
+                return Vec::new();
+            };
+            let places = shapes.get(shape as usize).map_or(&[][..], |s| s.places);
+            (places.iter().filter(|p| !matches!(p, Place::Word(_))))
+                .map(|p| matches!(p, Place::List))
+                .collect()
+        };
+        let sets_named = |ast: &crate::ast::Ast| -> Vec<(crate::ast::TmRef, GlobalId, bool)> {
+            let mut named = ast.named_in_lists(&lists);
+            named.retain(|(_, g, _)| {
+                self.table.whether_it_waits_or_not(*g).kernel == KernelRef::Set
+            });
+            named
+        };
+        // (the groups inside a group, each with an arena of its own)
+        fn inner(g: &Scoped) -> Vec<&Scoped> {
+            match &g.kind {
+                ScopedKind::Function { clauses, .. } => {
+                    clauses.iter().flat_map(|c| c.where_.iter()).collect()
+                }
+                ScopedKind::Mutual(members) => members.iter().collect(),
+                ScopedKind::Data(_)
+                | ScopedKind::Record(_)
+                | ScopedKind::Open { .. }
+                | ScopedKind::Ruleset { .. } => Vec::new(),
+            }
+        }
+        let (mut todo, mut any) = (vec![group], false);
+        while let Some(g) = todo.pop() {
+            any |= !sets_named(&g.ast).is_empty();
+            todo.extend(inner(g));
+        }
+        if !any {
+            return None;
+        }
+        let here = blocks_of(self.file, group);
+        let mut copy = group.clone();
+        let mut todo = vec![&mut copy];
+        while let Some(g) = todo.pop() {
+            for (name, set, back) in sets_named(&g.ast) {
+                if self.table.get(set).instance {
+                    let set = found::row(self.table.get(set));
+                    let finding = crate::matter::scope::Finding::InstancesInAList { set };
+                    let refusal = ScopeError {
+                        span: g.ast.span(name),
+                        message: crate::message::Message::of(finding),
+                        kind: Default::default(),
+                    };
+                    (g.ast).replace(name, crate::ast::Tm::Refused(Box::new(refusal)));
+                    continue;
+                }
+                // (a written list has no such form; whichever tactic comes to the entry gets this as its refusal)
+                if back {
+                    let refusal = ScopeError {
+                        span: g.ast.span(name),
+                        message: format!(
+                            "`←` marks one equation, and `{}` is a set; mark its members where it is declared",
+                            crate::names::shown(&self.table.get(set).name)
+                        )
+                        .into(),
+                        kind: Default::default(),
+                    };
+                    g.ast
+                        .replace(name, crate::ast::Tm::Refused(Box::new(refusal)));
+                    continue;
+                }
+                let crate::ast::Tm::Head(crate::ast::Head::Global(_, passes)) = g.ast.get(name)
+                else {
+                    unreachable!("a set is named by a global's head")
+                };
+                match self.members_written_out(set, (passes.clone(), &here)) {
+                    Some(members) => g.ast.bring(name, &members),
+                    None => {
+                        let finding =
+                            crate::matter::resource_limit::Finding::SetStandsForTooManyEntries {
+                                set: Box::new(found::row(self.table.get(set))),
+                                most: SET_ENTRIES_MAX,
+                            };
+                        let refusal = ScopeError {
+                            span: g.ast.span(name),
+                            message: crate::message::Message::of(finding),
+                            kind: crate::scope::ScopeErrorKind::ResourceLimit,
+                        };
+                        g.ast
+                            .replace(name, crate::ast::Tm::Refused(Box::new(refusal)));
+                    }
+                }
+            }
+            match &mut g.kind {
+                ScopedKind::Function { clauses, .. } => {
+                    (clauses.iter_mut()).for_each(|c| todo.extend(&mut c.where_));
+                }
+                ScopedKind::Mutual(members) => todo.extend(members),
+                ScopedKind::Data(_)
+                | ScopedKind::Record(_)
+                | ScopedKind::Open { .. }
+                | ScopedKind::Ruleset { .. } => {}
+            }
+        }
+        Some(copy)
+    }
+
+    /// THE CONSTRUCTORS THAT SHARE A NAME HAVE ONE ORDER (spec §4.5): a copy of `group` in which they stand so at each use of such a name. First those that the module declares, as it
+    /// declares them; then the others, by the whole names of their data types. `None`: they stand so already. So neither the order of `use` lines nor a front end's
+    /// decides anything in elaboration, and the print of a built module is held to the set alone (`crate::print::net`). It comes before the group's key is taken, so the key holds this order.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "all that is learned is the order, which the group's key holds; each constructor stands in the group's tree, so it has a read, and its row's hash holds its data type's name"
+    )]
+    fn shared_names_in_one_order(&self, scope: &GlobalTable, group: &Scoped) -> Option<Scoped> {
+        let name = |g| self.table.stable_name(&self.globals, g);
+        let rank = |c: &GlobalId| {
+            let GlobalKind::Con { sort } = scope.get(*c).kind else {
+                unreachable!("the scope checker and the session's check list constructors alone");
+            };
+            let of = name(sort);
+            // (by its name and not by its file: the modules of a host's entry are one file)
+            match of.strip_prefix(&*self.kernel_prefix) {
+                // (a module's names get their ids in the order declared)
+                Some(own) if own == scope.get(sort).name => (None, c.0),
+                // (and then by its own name: two refused data types can have one name)
+                _ => (Some([of, name(*c)]), 0),
+            }
+        };
+        if (group.shared_names().iter()).all(|cs| cs.is_sorted_by_key(rank)) {
+            return None;
+        }
+        let mut copy = group.clone();
+        for cs in copy.shared_names_mut() {
+            cs.sort_by_cached_key(rank);
+        }
+        Some(copy)
+    }
+
+    /// The members of `set` in order, each as a text names it and with whether it is marked `←`; where it lists a set, that set's.
+    /// `None`: they are more than [`SET_ENTRIES_MAX`]. (By a work list: sets nest as deep as a text likes. A set that is listed twice
+    /// is written out twice, as its list would be, so thirty sets that each list the one before twice stand for 2³⁰ entries: hence the bound.)
+    /// `passes`: what the set's name passes. It goes on to the members of the set's own module, and into what the others' names pass there.
+    fn members_written_out(
+        &self,
+        set: GlobalId,
+        (passes, here): (crate::ast::Passes, &crate::elab::ModulePrefix),
+    ) -> Option<Vec<(crate::ast::Head, bool)>> {
+        use crate::ast::Head;
+        use antt_tree::rows::Block;
+        let mut out = Vec::new();
+        let file = |g| self.table.whether_it_waits_or_not(g).site.file;
+        // (whether the levels of the nearest line name no parameter but those that a line may give to the set)
+        let over_the_first = |set, passes: &crate::ast::Passes| {
+            let blocks = &self.table.whether_it_waits_or_not(set).module.blocks;
+            let first = Block::to_the_last_named(&crate::trees::rows::blocks(blocks)).0;
+            !matches!(passes.steps().first(), Some(antt_text::show::Step::Levels(levels))
+                if levels.iter().flatten().any(|l| !l.params_below(first)))
+        };
+        // (each set that is being written out, with how many of its entries are done)
+        let (instances, mut met) = (self.table.get(set).instance, Vec::new());
+        // (and the set to which `passes` were given)
+        let mut open = vec![(set, 0, passes, set)];
+        while let Some((at, done, passes, root)) = open.pop() {
+            let Some(entry) = self.table.get(at).set.get(done) else {
+                continue;
+            };
+            let e = (entry.member, entry.back);
+            // (the blocks in which the nearest line stands, if it gives terms)
+            let line = match entry.passes.steps().first() {
+                Some(antt_text::show::Step::Terms(line)) => Some(GlobalId(*line)),
+                _ => None,
+            };
+            let around = line.map(|line| &self.table.whether_it_waits_or_not(line).module.blocks);
+            let around = around.map_or(&[][..], |blocks| blocks);
+            let set = self.table.whether_it_waits_or_not(at);
+            let shared = |blocks: &[(crate::elab::BlockId, u32, u32)]| {
+                let both = (blocks.iter().zip(&*set.module.blocks)).take_while(|(a, b)| a == b);
+                both.fold((0, 0), |it, b| (it.0 + b.0.1, it.1 + b.0.2))
+            };
+            let its = match around {
+                _ if entry.passes.is_empty() && file(e.0) == file(at) => {
+                    // (a member from outside the set's named block may take less than that is given)
+                    let [its, of] = [e.0, root].map(|g| self.table.whether_it_waits_or_not(g));
+                    let (all, both) = taken_of(&its.module, &of.module);
+                    let levels = passes.levels().iter().take(both.0 as usize);
+                    match its.kernel == KernelRef::Set || both.0 >= all.0 && both.1 >= all.1 {
+                        true => passes.clone(),
+                        false => crate::ast::Passes::new(levels.cloned().collect()),
+                    }
+                }
+                _ if file(at) == self.file
+                    && passes.is_empty()
+                    && here.blocks.starts_with(around) =>
+                {
+                    // (levels over the blocks that the set shares with the place mean what they meant)
+                    let its = &self.table.whether_it_waits_or_not(at).module.blocks;
+                    let shared = (its.iter().zip(&*here.blocks)).take_while(|(a, b)| a == b);
+                    let shared = (0..shared.map(|it| it.0.1).sum()).map(|k| {
+                        use antt_terms::level::{Level, LevelParam};
+                        Some(Level::param(LevelParam(k), 0))
+                    });
+                    match line {
+                        Some(_) => entry.passes.clone(),
+                        None => (entry.passes)
+                            .at((u32::MAX, 0), &crate::ast::Passes::new(shared.collect())),
+                    }
+                }
+                [] if line.is_none() && !over_the_first(at, &entry.passes) => Default::default(),
+                [] => entry.passes.at((0, 0), &passes),
+                [.., last] if last.0.module.0 >= Block::NAMED => {
+                    entry.passes.at(shared(around), &passes)
+                }
+                // (its blocks have no parameter)
+                _ if instances => entry.passes.at((0, 0), &passes),
+                _ => Default::default(),
+            };
+            // (levels over parameters for which nothing is given are the tactic's to find)
+            let its = Some(its).filter(|it| instances || it.all_given());
+            let its = its.unwrap_or_default();
+            open.push((at, done + 1, passes, root));
+            let kernel = self.table.whether_it_waits_or_not(e.0).kernel;
+            // (the key of a group cites what stands in a tactic's list)
+            if (instances || kernel == KernelRef::Set) && file(e.0) != self.file {
+                self.looked_at.row(e.0);
+            }
+            match kernel {
+                KernelRef::Set if met.contains(&(e.0, its.clone())) => {}
+                KernelRef::Set => {
+                    met.extend(instances.then(|| (e.0, its.clone())));
+                    let goes_on = entry.passes.is_empty() && file(e.0) == file(at);
+                    open.push((e.0, 0, its, if goes_on { root } else { e.0 }));
+                }
+                _ if out.len() == SET_ENTRIES_MAX && !instances => return None,
+                // (a text names a constructor by the constructors that share its name: here, that one)
+                KernelRef::Con(_) => out.push((Head::Con(vec![e.0]), e.1)),
+                _ => out.push((Head::Global(e.0, its), e.1)),
+            }
+        }
+        Some(out)
+    }
 }
 
-impl From<SessionRefused> for PreludeError {
-    fn from(r: SessionRefused) -> Self {
-        PreludeError::Refused(r)
+/// The levels and terms that a line gives to a name in the blocks `of`, and those of them that one in `its` takes.
+fn taken_of(
+    its: &crate::elab::ModulePrefix,
+    of: &crate::elab::ModulePrefix,
+) -> ((u32, u32), (u32, u32)) {
+    let all = antt_tree::rows::Block::to_the_last_named(&crate::trees::rows::blocks(&of.blocks));
+    let both = (its.blocks.iter().zip(&*of.blocks)).take_while(|(a, b)| a == b);
+    (all, both.fold((0, 0), |it, b| (it.0 + b.0.1, it.1 + b.0.2)))
+}
+
+/// The blocks that `group`, of `file`, stands in.
+pub(super) fn blocks_of(file: FileId, group: &Scoped) -> crate::elab::ModulePrefix {
+    let blocks = match &group.kind {
+        ScopedKind::Mutual(members) if !members.is_empty() => &members[0].modules,
+        _ => &group.modules,
+    };
+    let block = |module| crate::elab::BlockId { file, module };
+    crate::elab::ModulePrefix {
+        blocks: (blocks.iter())
+            .map(|(id, bs, l)| (block(*id), *l, bs.len() as u32))
+            .collect(),
+    }
+}
+
+/// The most entries that a set's name in a list may stand for.
+const SET_ENTRIES_MAX: usize = 1 << 16;
+
+/// The first name of the `open` line at which `so_far` is cut off ([`Admit::fields_ahead`]); of a record, the field above the line, its last but one.
+pub(super) fn the_line_ahead(so_far: &Scoped) -> TokIx {
+    if let ScopedKind::Record(r) = &so_far.kind {
+        return r.fields[r.fields.len() - 2].0;
+    }
+    let line = std::iter::successors(Some(so_far), |g| g.below().next_back()).last();
+    names_opened(line.expect("the line"))[0].name
+}
+
+/// The list of an `open`.
+pub(super) fn names_opened(group: &Scoped) -> &[crate::scope::OpenedName] {
+    match &group.kind {
+        ScopedKind::Open { names, .. } => names,
+        _ => &[],
+    }
+}
+
+/// A `ruleset`'s members, or why it is refused.
+type SetMembers = Result<Vec<crate::elab::SetEntry>, ElabError>;
+
+/// The members of a `ruleset`, read off its list: one entry or a tuple of entries, each the bare name of an admitted
+/// definition, of a constructor or of another set, a definition's or a constructor's perhaps under `←`. An entry names one item:
+/// a name that several constructors share is refused. (Written out one by one they would not be the shared name: `rw` refuses a
+/// shared name but takes each constructor alone.)
+pub(super) fn ruleset_members(
+    ast: &crate::ast::Ast,
+    table: &Table,
+    (list, [instances, public], parameters): (
+        crate::ast::TmRef,
+        [bool; 2],
+        Option<&crate::elab::ModulePrefix>,
+    ),
+) -> SetMembers {
+    use crate::ast::{Head, Tm};
+    use crate::matter::rewrite_needs_path::Finding as Found;
+    let items: Vec<crate::ast::TmRef> = match ast.get(list) {
+        Tm::Tuple(items) => items.clone(),
+        _ => vec![list],
+    };
+    let (mut out, bounds) = (
+        Vec::new(),
+        ast.levels_at_least(usize::MAX).unwrap_or_default(),
+    );
+    for item in items {
+        let (at, back) = match ast.get(item) {
+            Tm::Back(e) => (*e, true),
+            _ => (item, false),
+        };
+        let span = ast.span(at);
+        let marked =
+            matches!(ast.get(item), Tm::Head(Head::Global(g, _)) if table.get(*g).instance);
+        if instances && !marked {
+            let finding = crate::matter::scope::Finding::EntryOfInstancesIsNoInstance;
+            return Err(ElabError::of(span, finding));
+        }
+        let (g, passes) = match ast.get(at) {
+            Tm::Head(Head::Global(g, passes)) => (g, crate::ast::over_bounds(passes, &bounds)),
+            Tm::Head(Head::Con(sharing)) => match &sharing[..] {
+                [one] => (one, Default::default()),
+                _ => {
+                    let finding = Found::RulesetEntrySharedByConstructors {
+                        entry: Box::new(found::row(table.whether_it_waits_or_not(sharing[0]))),
+                        data_types: found::data_types_of(table, sharing),
+                        back,
+                    };
+                    return Err(ElabError::of(span, finding));
+                }
+            },
+            _ => {
+                return Err(ElabError::of(
+                    span,
+                    Found::RulesetEntryIsNoBareName { back },
+                ));
+            }
+        };
+        if instances && parameters.is_some() && !passes.is_empty() {
+            let finding = crate::matter::scope::Finding::EntryOfInstancesIsGivenArguments;
+            return Err(ElabError::of(span, finding));
+        }
+        let row = table.get(*g);
+        // (another is named only inside its block, but outlives a `mod _` there)
+        let blocks = parameters.map_or(&[][..], |it| &it.blocks);
+        if let Some(at) = blocks.iter().rposition(|it| it.0.module.is_named())
+            && let in_a_section = at + 1 < blocks.len()
+            && (public || in_a_section)
+        {
+            let in_a_section = !public;
+            let finding = crate::matter::scope::Finding::SetUnderParameters { in_a_section };
+            return Err(ElabError::of(span, finding));
+        }
+        match row.kernel {
+            KernelRef::Set if row.instance && !instances => {
+                let finding = crate::matter::scope::Finding::InstancesInAList {
+                    set: found::row(row),
+                };
+                return Err(ElabError::of(span, finding));
+            }
+            // (as on a `use` line)
+            KernelRef::Unadmitted if instances => {}
+            KernelRef::Def(_) | KernelRef::Sealed(_) | KernelRef::Con(_)
+                if row.kind != GlobalKind::Bundle => {}
+            KernelRef::Set if !back => {}
+            KernelRef::Set => {
+                let set = Box::new(found::row(row));
+                return Err(ElabError::of(span, Found::BackOnASetInARuleset { set }));
+            }
+            KernelRef::Unadmitted => {
+                // (a constructor rests on its data type, which is the declaration that was not admitted)
+                use crate::matter::depends_on_unadmitted::Finding as Rests;
+                let (declared, finding) = match row.kind {
+                    GlobalKind::Con { sort } => (
+                        &table.get(sort).name,
+                        Rests::DataTypeOfAConstructorNotAdmitted {
+                            constructor: found::row(row),
+                            data_type: found::row(table.get(sort)),
+                            one_of_several: false,
+                        },
+                    ),
+                    _ => (
+                        &row.name,
+                        Rests::NotAdmitted {
+                            item: found::row(row),
+                        },
+                    ),
+                };
+                let told = ElabError::of(span, finding);
+                return Err(ElabError::depends_on(span, declared, told.message));
+            }
+            _ => {
+                let entry = Box::new(found::row(row));
+                return Err(ElabError::of(
+                    span,
+                    Found::RulesetEntryOfAKindThatNoRulesetLists { entry, back },
+                ));
+            }
+        }
+        out.push(crate::elab::SetEntry {
+            member: *g,
+            back,
+            passes,
+        });
+    }
+    Ok(out)
+}
+
+/// A name's entry in the scope checker's table, under the name as written.
+pub(super) fn entry_of(
+    tk: Toks<'_>,
+    file: FileId,
+    tok: TokIx,
+    kind: GlobalKind,
+) -> crate::scope::GlobalEntry {
+    crate::scope::GlobalEntry {
+        name: tk.text(tok).to_string(),
+        kind,
+        site: Site {
+            file,
+            span: tk.span(tok),
+        },
+    }
+}
+
+/// Where `group`, of `file`, stands.
+pub(super) fn place_of(
+    tk: Toks<'_>,
+    file: FileId,
+    group: &Scoped,
+    declared: &Declared,
+) -> crate::elab::Place {
+    // (a `mutual` block's members each carry the names, which are the same for all of them)
+    let opened = match &group.kind {
+        ScopedKind::Mutual(members) if !members.is_empty() => members[0].opened.as_slice(),
+        _ => group.opened.as_slice(),
+    };
+    // (Somewhere in this group a spelling that it binds means the variable: such a name is written in none of its texts, as
+    // with what the header brings. Marked, not dropped: see `OpenedHere::bound_in_the_group`.)
+    let bound = |o: &crate::scope::OpenedHere| declared.rebinds.iter().any(|s| **s == *o.name);
+    let marked = |o: &crate::scope::OpenedHere| crate::scope::OpenedHere {
+        bound_in_the_group: bound(o),
+        ..o.clone()
+    };
+    // the `module _` blocks the group stands in (spec §4.12): their parameters lead every
+    // signature it declares, their level parameters its level parameters. A `mutual` block's
+    // members each carry the blocks, with the telescopes scoped into their own arenas (the
+    // wrapper has no arena of its own): the blocks are the same for all of them — read off the
+    // first —, the binders are read per member
+    let group_modules: &[(crate::scope::ModuleId, Vec<crate::ast::Binder>, u32)] = match &group.kind
+    {
+        ScopedKind::Mutual(members) if !members.is_empty() => &members[0].modules,
+        _ => &group.modules,
+    };
+    let module_prefix = crate::elab::ModulePrefix {
+        blocks: group_modules
+            .iter()
+            .map(|(id, bs, l)| {
+                let block = crate::elab::BlockId { file, module: *id };
+                (block, *l, bs.len() as u32)
+            })
+            .collect(),
+    };
+    let members = match &group.kind {
+        ScopedKind::Mutual(members) => members.as_slice(),
+        _ => std::slice::from_ref(group),
+    };
+    // (for [`Elab::declared`], [`Elab::where_names`])
+    let names = members.iter().flat_map(|m| match &m.kind {
+        ScopedKind::Function { name, .. } => vec![*name],
+        ScopedKind::Record(r) => vec![r.name],
+        ScopedKind::Data(d) => std::iter::once(d.name)
+            .chain(d.cons.iter().flat_map(|c| c.names.iter().copied()))
+            .collect(),
+        _ => Vec::new(),
+    });
+    let functions = members.iter().filter_map(|m| match &m.kind {
+        ScopedKind::Function { clauses, .. } => Some(clauses.as_slice()),
+        _ => None,
+    });
+    let first = members.first().unwrap_or(group);
+    crate::elab::Place {
+        where_names: match &group.kind {
+            ScopedKind::Record(r) => r.listed().map(|n| tk.text(n.name).into()).collect(),
+            _ => crate::elab::where_names(|name| tk.text(name), functions),
+        },
+        declared: names.map(|name| tk.bare(name).into()).collect(),
+        blocks: module_prefix,
+        level_bounds: (first.ast.levels_at_least(first.levels.len()))
+            .expect("the bounds have been checked"),
+        opened: opened.iter().map(marked).collect(),
+        ..Default::default()
+    }
+}
+
+/// Whether `group`'s names are declared before anything else is done with it ([`declare_rows`]). Not
+/// an `open` that declares none; and not a `mutual` block that [`Elaborating::admit_group`] refuses
+/// on its syntax (its members are of two kinds, or do not spell one list of level parameters),
+/// whose names are entered at once on that road.
+pub(super) fn declares_ahead(tk: Toks<'_>, group: &Scoped) -> bool {
+    match &group.kind {
+        ScopedKind::Open { defines, .. } => defines.is_some(),
+        ScopedKind::Mutual(members) => {
+            let levels = |m: &Scoped| m.levels.iter().map(|t| tk.text(*t)).collect::<Vec<_>>();
+            (members
+                .iter()
+                .all(|m| matches!(m.kind, ScopedKind::Data(_)))
+                || (members.iter()).all(|m| matches!(m.kind, ScopedKind::Function { .. })))
+                && members.iter().all(|m| levels(m) == levels(&members[0]))
+        }
+        _ => true,
+    }
+}
+
+impl Elaborating {
+    /// [`Admit::admit`]'s work around [`Elaborating::admit_group`]: the group's key, the reuse
+    /// rule, the read recorder. (Small on purpose: a session that records nothing, every check
+    /// without the cache among them, keeps only this frame on the stack while the group is elaborated,
+    /// and a deep term is refused where the stack runs out; a recording session keeps
+    /// [`Self::admit_recorded`]'s, a function of its own.)
+    fn admit_recording(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        group: &Scoped,
+        declared: &Declared,
+        keyed: Option<Keyed>,
+        judged: Option<(Option<crate::records::RecordKey>, RecordUse)>,
+    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
+        // a session that records nothing: plain admission
+        match keyed {
+            None => {
+                let reports = self.decls.len();
+                let entered = self.admit_group(tk, scope, group, declared);
+                self.ran_past_a_promise(reports);
+                entered
+            }
+            Some(keyed) => self.admit_recorded(tk, scope, group, declared, keyed, judged),
+        }
     }
 }

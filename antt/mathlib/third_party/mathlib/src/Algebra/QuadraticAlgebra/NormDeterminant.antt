@@ -1,134 +1,253 @@
--- Copyright (c) 2025 Snir Broshi. All rights reserved.
+-- Copyright (c) 2019 Zhouhang Zhou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Snir Broshi
+-- Authors: Zhouhang Zhou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Quadratic Algebra
+-- # Quadratic discriminants and roots of a quadratic
 --
--- We prove that the expression for the norm of an element in a quadratic algebra comes from looking
--- at the endomorphism defined by left multiplication by that element and taking its determinant.
+-- This file defines the discriminant of a quadratic and gives the solution to a quadratic equation.
+--
+-- ## Main definition
+--
+-- - `discrim a b c`: the discriminant of a quadratic `a * (x * x) + b * x + c` is
+--   `b * b - # 4 * a * c`.
+--
+-- ## Main statements
+--
+-- - `quadratic_eq-zero_iff`: roots of a quadratic can be written as `(- b + s) / (# 2 * a)` or
+--   `(- b - s) / (# 2 * a)`, where `s` is a square root of the discriminant.
+-- - `quadratic_ne-zero_of_discrim-ne-sq`: if the discriminant has no square root,
+--   then the corresponding quadratic has no root.
+-- - `discrim-le-zero`: if a quadratic is always non-negative, then its discriminant is
+--   non-positive.
+-- - `discrim-le-zero_of_nonpos`, `discrim-lt-zero`, `discrim-lt-zero_of_neg`: versions of this
+--   statement with other inequalities.
+--
+-- ## Tags
+--
+-- polynomial, quadratic, discriminant, root
 
-from mathlib.Algebra.Arithmetic.Fin use succ as Fin-succ
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Algebra.QuadraticAlgebra.Defs use
-    QuadraticAlgebra, QuadraticAlgebra-add_comm_group, QuadraticAlgebra-add_comm_monoid,
-    QuadraticAlgebra-algebra_base, QuadraticAlgebra-coded, QuadraticAlgebra-comm_semiring,
-    QuadraticAlgebra-has_module, QuadraticAlgebra-non_unital_non_assoc_semiring
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Fin.VecNotation use
-    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Matrix.Mul use dot_product, ◌*ᵥ◌
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Ring use
-    basics, class_codes, fins, finsupps, linear_maps, matrices, rings
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Algebra.Field.Basic use Field-is_domain
+from mathlib.Algebra.Order.Monoid.NatCast use zero-le-four
+use mathlib.Algebra.Order.Monoid.NatCast.ZeroLeOneClass
+use mathlib.Algebra.Ring.Basic.NoZeroDivisors
+from mathlib.Algebra.Ring.Commute use mul_self_eq-mul_self_iff
+use mathlib.Algebra.Ring.Parity.Even
+from mathlib.Basic.ExistsUnique use ∃!
+use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Instances.Parts.Data use basics, cancel_orders, fields, lattices, ordered_rings
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+from mathlib.Order.Max use no_bot_order_of_no_min_order
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
-    AddMonoidWithOne-to_add_monoid, Algebra-id, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    DistribMulAction-to_mul_action, IsScalarTower-right, IsScalarTower-to_smul_comm_class',
-    Module-to_distrib_mul_action, MonoidHom-fun_like-coe, MulOne-to_one, Pi-add_zero_class,
-    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Semiring-to_module, SubNegMonoid-to_sub,
-    smul-eq-mul, smul_comm_class_self
+    AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid, AddZero-to_add, AddZero-to_zero,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_nontrivial, DivisionRing-to_ring, Field, Field-to_comm_ring, Int-has_nat_cast,
+    InvOneClass-to_one, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class,
+    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
+    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-add_monoid_with_one,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NoZeroDivisors,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocSemiring-to_distrib, Ring,
+    Ring-to_add_comm_group, Ring-to_non_assoc_ring, Semifield-to_comm_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, add-mul, add-zero, eq-div_iff, is_left_cancel_add_of_add_left_reflect_le,
+    mul-div_cancel₀, mul-eq-zero, mul-ne-zero, mul-neg, mul-zero, mul_assoc, mul_left_cancel₀,
+    mul_nonneg, neg-add, neg-eq_iff_add-eq-zero, neg-mul, neg-ne-zero, neg-neg, neg-pos, neg_nonneg,
+    neg_nonpos, sq, sub-zero, sub_self, two-ne-zero, zero-mul, #◌, #⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, fun_ext, refl, suc, sym, zero, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Finite-of_fintype
-from mathlib.Solve.Omega use nat_arith
+    Coded, ap, dec, enc, in_eq, obtain, or_elim, or_inl, out_eq, refl, subst, sym, ↔_mpr, ∃, 𝟘, 𝟙,
+    -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use
+    LinearOrder, Nontrivial-to_nonempty, SemilatticeInf-to_partial_order, eq-or-ne, le_of_lt,
+    lt_of_le_of_ne, lt_trichotomy, ne_of_gt, not-lt_of_ge
+from mathlib.Prelude.Topology use Filter-at_top_ne_bot, Tendsto, at_bot, at_top
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Order use linarith, over_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-mod Fin where
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-mod Finset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-  pub from mathlib.LinearAlgebra.Determinant.LinearMap use det-to_matrix, det·
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix, to_matrix_symm
-mod List where
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
-mod Matrix where
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of·
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det-Fin-two_of
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use repr-to_lin
-  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
-  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use mul_vec
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-pub mod QuadraticAlgebra where
-  pub from mathlib.Algebra.QuadraticAlgebra.Defs.QuadraticAlgebra use
-      basis, basis-repr_apply, im-mul, re-mul
-  unfoldable pub from mathlib.Algebra.QuadraticAlgebra.Basic.QuadraticAlgebra use norm
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use lt-at_bot
+  pub from mathlib.Order.Filter.Basic.Eventually use exists
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Core.Data.NeZero.NeZero use ne
+mod Tendsto where
+  pub from mathlib.Order.Filter.AtTopBot.Field.Tendsto use const-mul-at_top_of_neg
+  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use at_bot-add-const_right
+  pub from mathlib.Order.Filter.AtTopBot.Ring.Tendsto use at_bot-mul-at_top₀
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use eventually, id
 
-pub mod QuadraticAlgebra where
-  -- The norm of an element in a quadratic algebra is the determinant of the endomorphism defined by
-  -- left multiplication by that element.
-  pub det-to_linear_map-eq-norm {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {a b : R} (z : QuadraticAlgebra R a b)
-      → LinearMap.det· (DistribSMul.to_linear_map R (QuadraticAlgebra R a b) z)
-        ≡ ⟦ norm {a = a} {b = b} ⟧ z
-  det-to_linear_map-eq-norm {R} {a} {b} z =
-      let B = basis a b in
-      sym (LinearMap.det-to_matrix B (DistribSMul.to_linear_map R (QuadraticAlgebra R a b) z))
-      ∙ ap Matrix.det (
-          (LinearEquiv.eq_symm_apply (LinearMap.to_matrix B B)
-              {x = Matrix.of·
-                ((z.re ::ᵥ (a * z.im) ::ᵥ []ᵥ) ::ᵥ (z.im ::ᵥ (z.re + b * z.im) ::ᵥ []ᵥ) ::ᵥ []ᵥ)}
-              {y = DistribSMul.to_linear_map R (QuadraticAlgebra R a b) z}).0
-            (rw (LinearMap.to_matrix_symm B B) (
-              LinearMap.ext λ w. Injective.unfold (LinearEquiv.injective B.repr) _ _ (
-                Injective.unfold (DFunLike.coe-Injective {α = Fin 2} {β = λ _. R}) _ _ (
-                  rw (DistribSMul.to_linear_map_apply R (QuadraticAlgebra R a b) z w,
-                      smul-eq-mul z w, Matrix.repr-to_lin B B, basis-repr_apply a b (z * w),
-                      basis-repr_apply a b w)
-                    (fun_ext (g w)))))))
-      ∙ Matrix.det-Fin-two_of z.re (a * z.im) z.im (z.re + b * z.im)
-      ∙ hn
-      ∙ unfold DFunLike.coe norm in refl
-    where
-      hn :
-          z.re * (z.re + b * z.im) - a * z.im * z.im
-          ≡ z.re * z.re + b * z.re * z.im - a * z.im * z.im
-      hn = by_ring (reify terms) tt
+-- Discriminant of a quadratic
+unfoldable pub discrim {ℓ} : {R : Type ℓ} ⦃rR : Ring R⦄ → R → (b c : R) → R
+discrim a b c = b ^ₙ 2 - # 4 * a * c
 
-      e0 : (w : QuadraticAlgebra R a b)
-          → z.re * w.re + a * z.im * w.im ≡ z.re * w.re + (a * z.im * w.im + 𝟘)
-      e0 w = by_ring (reify terms) tt
+pub discrim-neg {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (a b c : R)
+    → discrim (- a) (- b) (- c) ≡ discrim a b c
+unfolding discrim
+discrim-neg {R} a b c =
+    simp (Even.neg-pow {α = R} {n = _} Even.two, mul-neg {α = R} _, neg-mul {α = R} _,
+      neg-neg {G = R} _)
 
-      e1 : (w : QuadraticAlgebra R a b)
-          → z.re * w.im + z.im * w.re + b * z.im * w.im
-            ≡ z.im * w.re + ((z.re + b * z.im) * w.im + 𝟘)
-      e1 w = by_ring (reify terms) tt
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+  pub discrim-eq-sq_of_quadratic_eq-zero :
+      {a b c x : R} (h : a * (x * x) + b * x + c ≡ 𝟘) → discrim a b c ≡ (# 2 * a * x + b) ^ₙ 2
+  unfolding discrim
+  discrim-eq-sq_of_quadratic_eq-zero {a} {b} {c} {x} h =
+      let e : (# 2 * a * x + b) ^ₙ 2 ≡ b ^ₙ 2 - # 4 * a * c + # 4 * a * (a * (x * x) + b * x + c) =
+        by_ring (reify terms) tt in
+      sym (rw (h, mul-zero {M₀ = R}, add-zero {M = R}) at e)
 
-      g : (w : QuadraticAlgebra R a b) (i : Fin 2)
-          → !⟨ (z * w).re ， (z * w).im ⟩ i
-            ≡ (Matrix.of·
-                    ((z.re ::ᵥ (a * z.im) ::ᵥ []ᵥ) ::ᵥ (z.im ::ᵥ (z.re + b * z.im) ::ᵥ []ᵥ) ::ᵥ []ᵥ)
-                  *ᵥ !⟨ w.re ， w.im ⟩)
-                i
-      g w record { val = zero; bound = p } =
-          unfold DFunLike.coe Equiv.refl Fin-succ Fin.cases Fin.cons Fin.foldr Fin.foldr-loop
-            Fin.induction Fin.induction-go Finset.sum Finset.univ List.foldr List.of_fn
-            Matrix.mul_vec Matrix.of Matrix.vec_cons Multiset.foldr Multiset.map Multiset.of_list
-            Multiset.sum dot_product in
-          re-mul z w ∙ e0 w
-      g w record { val = suc zero; bound = p } =
-          unfold DFunLike.coe Equiv.refl Fin-succ Fin.cases Fin.cons Fin.foldr Fin.foldr-loop
-            Fin.induction Fin.induction-go Finset.sum Finset.univ List.foldr List.of_fn
-            Matrix.mul_vec Matrix.of Matrix.vec_cons Multiset.foldr Multiset.map Multiset.of_list
-            Multiset.sum dot_product in
-          im-mul z w ∙ e1 w
-      g w record { val = suc (suc k); bound = h } = absurd (h (omega nat_arith))
+  -- A quadratic has roots if and only if its discriminant equals some square.
+  pub quadratic_eq-zero_iff_discrim-eq-sq :
+      ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃nzdR : NoZeroDivisors R⦄ {a b c : R} (ha : a ≢ 𝟘) (x : R)
+      → a * (x * x) + b * x + c ≡ 𝟘 ↔ discrim a b c ≡ (# 2 * a * x + b) ^ₙ 2
+  unfolding discrim
+  quadratic_eq-zero_iff_discrim-eq-sq {a} {b} {c} ha x = (discrim-eq-sq_of_quadratic_eq-zero,
+      λ hd.
+        let h4 : # 2 * # 2 * a ≢ 𝟘 =
+          mul-ne-zero (mul-ne-zero (NeZero.ne (# 2)) (NeZero.ne (# 2))) ha in
+        let e : # 2 * # 2 * a * (a * (x * x) + b * x + c)
+            ≡ (# 2 * a * x + b) ^ₙ 2 - (b ^ₙ 2 - # 4 * a * c) =
+          by_ring (reify terms) tt in
+        let e3 : (# 2 * a * x + b) ^ₙ 2 - (# 2 * a * x + b) ^ₙ 2 ≡ # 2 * # 2 * a * 𝟘 =
+          by_ring (reify terms) tt in
+        let e2 : # 2 * # 2 * a * (a * (x * x) + b * x + c) ≡ # 2 * # 2 * a * 𝟘 =
+          e ∙ ap (λ t. (# 2 * a * x + b) ^ₙ 2 - t) hd ∙ e3 in
+        mul_left_cancel₀
+          ⦃lcmzM₀ = (NoZeroDivisors.to_is_cancel_mul_zero R).to_is_left_cancel_mul_zero⦄ h4 e2)
+
+  -- A quadratic has no root if its discriminant has no square root.
+  pub quadratic_ne-zero_of_discrim-ne-sq :
+      {a b c : R} (h : (s : R) → discrim a b c ≢ s ^ₙ 2) (x : R) → a * (x * x) + b * x + c ≢ 𝟘
+  quadratic_ne-zero_of_discrim-ne-sq {a} {b} h x e =
+      h (# 2 * a * x + b) (discrim-eq-sq_of_quadratic_eq-zero e)
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+  mod _ ⦃h' : NeZero (#⟨ K ⟩ 2)⦄ {a b c : K} (ha : a ≢ 𝟘) where
+    -- Roots of a quadratic equation.
+    pub quadratic_eq-zero_iff : {s : K} (h : discrim a b c ≡ s * s) (x : K)
+        → a * (x * x) + b * x + c ≡ 𝟘 ↔ x ≡ (- b + s) / (# 2 * a) ∨₁ x ≡ (- b - s) / (# 2 * a)
+    quadratic_eq-zero_iff h x =
+        let n = mul-ne-zero (two-ne-zero ⦃onα = _⦄) ha in
+        Iff.trans (quadratic_eq-zero_iff_discrim-eq-sq ha x) (
+          rw (h, sq {M = K})
+            (Iff.trans mul_self_eq-mul_self_iff (
+              Iff.or (λ e. (eq-div_iff n).1 (ring_using (in_ring K ⨾ e) (reify terms) found tt),
+                  λ e. ring_using (in_ring K ⨾ ((eq-div_iff n).0 e)) (reify terms) found tt)
+                (λ e. (eq-div_iff n).1 (ring_using (in_ring K ⨾ e) (reify terms) found tt),
+                  λ e. ring_using (in_ring K ⨾ ((eq-div_iff n).0 e)) (reify terms) found tt))))
+
+    -- A quadratic has roots if its discriminant has square roots
+    pub exists_quadratic_eq-zero :
+        (h : ∃ λ (s : K). discrim a b c ≡ s * s) → ∃ λ (x : K). a * (x * x) + b * x + c ≡ 𝟘
+    exists_quadratic_eq-zero h =
+        obtain h λ s hs. ∣ ((- b + s) / (# 2 * a), (quadratic_eq-zero_iff hs _).1 (or_inl refl)) ∣₁
+
+    -- Root of a quadratic when its discriminant equals zero
+    pub quadratic_eq-zero_iff_of_discrim-eq-zero :
+        (h : discrim a b c ≡ 𝟘) (x : K) → a * (x * x) + b * x + c ≡ 𝟘 ↔ x ≡ - b / (# 2 * a)
+    quadratic_eq-zero_iff_of_discrim-eq-zero h x =
+        Iff.trans (quadratic_eq-zero_iff (h ∙ sym (mul-zero 𝟘)) x)
+          (rw (add-zero (- b), sub-zero (- b)) (λ o. or_elim o (λ p. p) λ p. p, or_inl))
+
+    pub discrim-eq-zero_of_ExistsUnique :
+        (h : ∃! λ (x : K). a * (x * x) + b * x + c ≡ᵖ 𝟘) → discrim a b c ≡ 𝟘
+    discrim-eq-zero_of_ExistsUnique h = obtain (ExistsUnique.unfold h) λ x hx.
+        let D = (quadratic_eq-zero_iff_discrim-eq-sq ha x).0 (out_eq hx.0) in
+        let y = - (x + b / a) in
+        let z₁ : # 2 * a * y + b ≡ - (# 2 * a * x + b) =
+          ring_using (in_ring K ⨾ (mul-div_cancel₀ b ha)) (reify terms) found tt in
+        let e : (# 2 * a * y + b) ^ₙ 2 ≡ (# 2 * a * x + b) ^ₙ 2 =
+          rw z₁ (by_ring (reify terms) tt) in
+        let q : y ≡ x = hx.1 y (in_eq ((quadratic_eq-zero_iff_discrim-eq-sq ha y).1 (D ∙ sym e))) in
+        let z₂ : # 2 * a * x + b ≡ - (# 2 * a * x + b) =
+          subst (λ w. # 2 * a * w + b ≡ - (# 2 * a * x + b)) q z₁ in
+        let r : # 2 * (# 2 * a * x + b) ≡ (# 2 * a * x + b) + (# 2 * a * x + b) =
+          by_ring (reify terms) tt in
+        let t : # 2 * (# 2 * a * x + b) ≡ 𝟘 = r ∙ neg-eq_iff_add-eq-zero.0 (sym z₂) in
+        let z : # 2 * a * x + b ≡ 𝟘 =
+          or_elim (mul-eq-zero.0 t) (λ h2. absurd (two-ne-zero ⦃onα = _⦄ h2)) λ hw. hw in
+        rw (D, z) (by_ring (reify terms) tt)
+
+  pub discrim-eq-zero_iff : ⦃h : NeZero (#⟨ K ⟩ 2)⦄ {a b c : K} (ha : a ≢ 𝟘)
+      → discrim a b c ≡ 𝟘 ↔ ∃! λ (x : K). a * (x * x) + b * x + c ≡ᵖ 𝟘
+  discrim-eq-zero_iff {a} {b} ha =
+      (λ hd.
+          ExistsUnique.intro (- b / (# 2 * a))
+            (enc ((quadratic_eq-zero_iff_of_discrim-eq-zero ha hd (- b / (# 2 * a))).1 refl))
+            λ y hy. (quadratic_eq-zero_iff_of_discrim-eq-zero ha hd y).0 (dec hy),
+        discrim-eq-zero_of_ExistsUnique ha)
+
+  mod _ ⦃oK : LinearOrder K⦄ ⦃sorK : IsStrictOrderedRing K⦄ where
+    -- If a polynomial of degree 2 is always nonnegative, then its discriminant is nonpositive
+    pub discrim-le-zero :
+        {a b c : K} (h : (x : K) → 𝟘 ≤ a * (x * x) + b * x + c) → discrim a b c ≤ 𝟘
+    unfolding discrim
+    discrim-le-zero {a} {b} {c} h = rw (sq b) (
+        or_elim (lt_trichotomy a 𝟘)
+          (λ ha.
+            let this : Tendsto (λ (x : K). (a * x + b) * x + c) at_top at_bot =
+              Tendsto.at_bot-add-const_right at_top c (
+                Tendsto.at_bot-mul-at_top₀ {g = λ x. x}
+                  (Tendsto.at_bot-add-const_right (at_top {α = K}) b
+                    (Tendsto.const-mul-at_top_of_neg ha (Tendsto.id {α = K} {x = at_top})))
+                  Tendsto.id) in
+            obtain (Eventually.exists (Tendsto.eventually this (Eventually.lt-at_bot (𝟘 {α = K}))))
+              λ x hx. absurd (not-lt_of_ge (h x) (rw (← mul_assoc a x x, ← add-mul {R = K}) hx)))
+          λ h'.
+            or_elim h'
+              (λ e. rw e (
+                or_elim (eq-or-ne b 𝟘)
+                  (λ hb. rw hb (
+                    simp (mul-zero {M₀ = K} _, zero-mul {M₀ = K} _, sub_self {G = K} _)
+                      (Std.le_refl 𝟘)))
+                  λ hb.
+                    linarith (over_field K ⨾ rw (e, mul-div_cancel₀ _ hb) at (h ((- c - 𝟙) / b)))
+                      (reify terms) found tt))
+              λ ha.
+                let vertex = - b / (# 2 * a) in
+                let ha' : 𝟘 ≤ # 4 * a = mul_nonneg (zero-le-four {α = K}) (le_of_lt ha) in
+                let e : b * b - # 4 * a * c
+                    ≡ - (# 4 * a * (a * (vertex * vertex) + b * vertex + c)) =
+                  field_simp (in_field K ⨾ ne_of_gt ha) (reify terms) found tt in
+                rw e (neg_nonpos.1 (mul_nonneg ha' (h vertex))))
+
+    pub discrim-le-zero_of_nonpos :
+        {a b c : K} (h : (x : K) → a * (x * x) + b * x + c ≤ 𝟘) → discrim a b c ≤ 𝟘
+    discrim-le-zero_of_nonpos h = rw (← discrim-neg) (
+        discrim-le-zero
+          (simp (neg-mul {α = K} _, ← neg-add {α = K} _, neg_nonneg {α = K} {a = _}) h))
+
+    -- If a polynomial of degree 2 is always positive, then its discriminant is negative,
+    -- at least when the coefficient of the quadratic term is nonzero.
+    pub discrim-lt-zero :
+        {a b c : K} (ha : a ≢ 𝟘) (h : (x : K) → 𝟘 < a * (x * x) + b * x + c) → discrim a b c < 𝟘
+    discrim-lt-zero {a} {b} {c} ha h =
+        let this : (x : K) → 𝟘 ≤ a * (x * x) + b * x + c = λ x. le_of_lt (h x) in
+        lt_of_le_of_ne (discrim-le-zero this) λ h'.
+          let this' : 𝟘 < a * (- b / (# 2 * a) * (- b / (# 2 * a))) + b * (- b / (# 2 * a)) + c =
+            h (- b / (# 2 * a)) in
+          let this'' : a * (- b / (# 2 * a)) * (- b / (# 2 * a)) + b * (- b / (# 2 * a)) + c ≡ 𝟘 =
+            rw (mul_assoc {G = K} _) (
+              (quadratic_eq-zero_iff_of_discrim-eq-zero
+                  ⦃h' = ZeroLeOneClass.ne_zero-two K ⦃h = NeZero.char_zero_one⦄⦄ ha h' _).1
+                refl) in
+          linarith (over_field K ⨾ this' ⨾ this'') (reify terms) found tt
+
+    pub discrim-lt-zero_of_neg :
+        {a b c : K} (ha : a ≢ 𝟘) (h : (x : K) → a * (x * x) + b * x + c < 𝟘) → discrim a b c < 𝟘
+    discrim-lt-zero_of_neg ha h =
+        let instance isorK = is_left_cancel_add_of_add_left_reflect_le {α = K} in
+        rw (← discrim-neg) (
+          discrim-lt-zero (↔_mpr neg-ne-zero ha)
+            (simp (neg-mul {α = K} _, ← neg-add {α = K} _, neg-pos {α = K} {a = _}) h))
 
 -- ── rulesets
-pub ruleset simps = (QuadraticAlgebra.det-to_linear_map-eq-norm)
+pub ruleset simps = (discrim-neg)

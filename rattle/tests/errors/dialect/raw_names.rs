@@ -1,17 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `r#` can't come before this word; it is for keywords such as `type`
+ --> raw_names.rs:7:10
+  |
+7 |     let r#other = 1;
+  |          ^
 
-//! A name has one spelling, so `r#` goes only before a word that is a keyword in every file.
+error: `r#` can't come before this word; it is for keywords such as `type`
+  --> raw_names.rs:12:10
+   |
+12 |     let r#ghost = ghost;
+   |          ^
 
-fn plain() {
-    let r#other = 1;
-}
+error: `r#` can't come before this word; it is for keywords such as `type`
+  --> raw_names.rs:16:10
+   |
+16 |     let r#self = 1;
+   |          ^
 
-fn of_contracts() {
-    let ghost = 1;
-    let r#ghost = ghost;
-}
-
-fn of_paths() {
-    let r#self = 1;
-}
+found 3 errors

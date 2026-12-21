@@ -1,197 +1,318 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `src/statics.rt` gives for one static.
+-- What the proof assumes of the tables and their routines, whether a cache or the linker builds them.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use stored
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Internal.Frame use ShapeId, Shapes
-from Rattle.x64_refinement.specs.Internal.Shapes use AreSound
-from RattleFunction.Processor use Image
-from RattleLanguage.Options use all, is_some
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use HasLabels, Is, Label
+from Rattle.assembler.specs.Follows use Chip, Follows, HasCode
+from Rattle.assembler.specs.Loaded use IsUserAddress, Linked
+from Rattle.assembler.specs.Machine use Core, effective, load, set_register
+from Rattle.assembler.specs.Running use
+    AfterReserves, From, Goal, IsValidWorld, Runner, World, may_read, the_processor
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Convention use callee_saved, reserved_stack
+from Rattle.x64_refinement.specs.Instructions use
+    Address, Mem, Mov, Rax, Rcx, Rdi, Rdx, Register, Rsi, Rsp
+from Rattle.x64_refinement.specs.Internal.Generic use
+    TableRoutine, entering_scope, finding_constant, finding_method, reading_variant, routine_number,
+    starting, with_tag, writing_tag
+from Rattle.x64_refinement.specs.Internal.Shapes use
+    count_variants, tag_bytes, tag_for, variant_with
+from Rattle.x64_refinement.specs.Internal.Uses use body_uses
+from Rattle.x64_refinement.specs.Linking use Linking, abi_of, cache_of
+from RattleFunction.Agreement use has_byte, is_private
+from RattleFunction.Cache use Updates
+from RattleFunction.Frames use Frame, call_frame
+from RattleFunction.Operations use HasFaulted, IsOverflowing, is_writable
+from RattleFunction.Processor use Setting
+from RattleFunction.Simulation use the_cache
+from RattleLanguage.Bytes use end_of, range
+from RattleLanguage.Layout use shape_of
+from RattleLanguage.Layout.Shapes use Shape, tag_of_variant
+from RattleLanguage.Options use any
 from RattleLanguage.Syntax use
-    Constant, Constants, Static, Ty, aggregate_constant, function_constant, next_constant,
-    no_constants, repeat_constant, scalar_constant, static_constant, table_constant
-from RattleLanguage.Types use Concrete, Declarations, Environment, instantiate
-from RattleLanguage.Value use Callee
-from RattleTables.Requests use Home, Needs, Request, callee_request, in_slot, vtable_request
-from RattleTables.Table use IsIn, Table
-from RattleTables.View use View
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+    Function, FunctionId, FunctionRef, Local, Statement, StaticId, function_pointer, stack_overflow,
+    table_overflow
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee, to_function
+from RattleMachine.Machine use runs_out
+from RattleMachine.Thread use Thread
+from RattleMemory.Memory use Memory
+from RattleTables.Executable use IsSharedWord
+from RattleTables.Prepared use IsLaidOut
+from RattleTables.Queries use
+    Asker, IsAnswer, MayAsk, Query, constant_query, method_query, scope_query, start_query
+from RattleTables.Reads use AreTables, IsAwaited
+from RattleTables.Stored use Tables
+from RattleTables.Table use IsIn, function_item, or_zero
+from native.List use get_elem?
+from std.Bool use Bool, true
+from std.List use List, [], map, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- Eight bytes that become an address as the process starts.
-pub record Reference : Type 0 where
-  pub offset : ℕ
-  pub target : Symbol
-  pub addend : ℕ
+abbrev pub routine_address : Linked → TableRoutine → ℕ
+routine_address linked routine =
+    linked.address (Symbol.Runtime (Runtime.Table (routine_number routine)))
 
-pub record Written : Type 0 where
-  pub bytes : (offset : ℕ) → ℕ
-  pub references : List Reference  -- the latest first
+abbrev pub routine_for : Query → Option TableRoutine
+routine_for (start_query _ _ _) = some starting
+routine_for (method_query _ _ _) = some finding_method
+routine_for (constant_query _ _) = some finding_constant
+routine_for (scope_query _ _ _ _ _) = some entering_scope
 
-abbrev pub nothing_written : Written
-nothing_written = record { bytes = λ _. 0; references = [] }
+abbrev pub ArePrivate : Setting → Memory → (start end : ℕ) → Type 0
+ArePrivate setting memory start end =
+    (address : ℕ) → start ≤ address → address < end → is_private setting memory address ≡ true
 
-abbrev pub write_number : (offset size : ℕ) → Option ℕ → Written → Written
-write_number offset size (some n) before = record before {
-  bytes = stored size offset n before.bytes;
+-- A call has just been made, and the stack below it is free.
+pub record HasCalled (setting : Setting) (memory : Memory) (back : ℕ) (s : Core) : Type 0 where
+  pub has_room :
+      (setting.stack.start + reserved_stack setting.program ≤ s.register Rsp + 8)
+      × (s.register Rsp + 8 ≤ end_of setting.stack)
+  pub is_free : ArePrivate setting memory setting.stack.start (s.register Rsp + 8)
+  pub goes_back : (load 8 (s.register Rsp) s.bytes ≡ back) × IsUserAddress back
+
+-- A thread uses the cache only on behalf of some call.
+abbrev pub IsInCall : List Frame → Type 0
+IsInCall frames = (callee : Callee) × (index : ℕ) × (get_elem? frames index ≡ some call_frame)
+
+abbrev pub WillStop : Thread → Type 0
+WillStop = AfterReserves λ thread. IsOverflowing thread ⊎ HasFaulted thread
+
+-- Where MIR reserves no tables, a full cache counts as an overflow of the frame.
+abbrev pub IsRunningOut : Thread → Type 0
+IsRunningOut thread =
+    (runs_out thread ≡ some stack_overflow) ⊎ (runs_out thread ≡ some table_overflow)
+
+-- If the routine builds tables, MIR is waiting to reserve some. `later` is the thread after that.
+pub record WaitsToBuild (builds : Bool) (thread later : Thread) : Type 0 where
+  pub may_run_out : builds ≡ true → AfterReserves IsRunningOut thread
+  pub may_abort : WillStop later → WillStop thread
+
+-- Before `main` no table is reserved, so a full cache counts as `main`'s frame overflowing.
+abbrev pub WaitsForFrame : (builds : Bool) (thread later : Thread) → Type 0
+WaitsForFrame _ thread later = (runs_out thread ≡ some stack_overflow) × (later ≡ thread)
+
+abbrev pub asker_for : (word : ℕ → Option ℕ) (builds : Bool) (later : Thread) → Asker
+asker_for word builds later = record {
+  word = word;
+  MayRunOut = builds ≡ true;
+  MayAbort = WillStop later;
 }
-write_number _ _ none before = before
 
-abbrev pub write_reference : (offset : ℕ) → Symbol → (addend : ℕ) → Written → Written
-write_reference offset target addend before = record before {
-  references = record { offset = offset; target = target; addend = addend } ∷ before.references;
-}
+abbrev pub IsBack : (start now : Core) → Type 0
+IsBack start now =
+    (now.register Rsp ≡ start.register Rsp + 8)
+    × (map now.register callee_saved ≡ map start.register callee_saved)
 
--- A static, and the slots for the tables that it points to.
-pub record Holder : Type 0 where
-  pub id : ℕ
-  pub asked : List (Home × Request)
-  pub slot_count : ℕ
+-- The stack from `rsp` up is as it was, and so is MIR's memory.
+abbrev pub KeepsBytes : Setting → Memory → (start now : Core) → Type 0
+KeepsBytes setting memory start now =
+    (address : ℕ)
+    → ((start.register Rsp ≤ address) × (address < end_of setting.stack))
+      ⊎ (any (has_byte address) memory ≡ true)
+    → now.bytes address ≡ start.bytes address
 
-abbrev pub holder_for : Static → Needs → Holder
-holder_for item needs = record { id = item.id; asked = needs.asked; slot_count = needs.slot_count }
+-- A function has these two symbols only if its code or its thunk names them.
+mod _ (linking : Linking) (linked : Linked) (id : FunctionId) where
+  abbrev pub HasOwnRecipe : Type 0
+  HasOwnRecipe =
+      linking.executable.recipe_address (function_item id)
+      ≡ some (linked.address (Symbol.Recipe id))
 
-pub record IsSlotFor (holder : Holder) (request : Request) (addend : ℕ) : Type 0 where
-  pub slot : ℕ
-  pub is_asked : IsIn {A = Home × Request} (in_slot slot, request) holder.asked
-  pub is_inside : slot < holder.slot_count
-  pub is_offset : addend ≡ 8 * slot
+  abbrev pub HasOwnShortcut : Type 0
+  HasOwnShortcut =
+      linking.executable.globals_address (function_item id)
+      ≡ some (linked.address (Symbol.Shortcut id))
 
--- The start code replaces this reference with what its slot holds.
-abbrev pub WritesTable : Holder → Request → (offset : ℕ) (before after : Written) → Type 0
-WritesTable holder request offset before after =
-    (addend : ℕ) × IsSlotFor holder request addend
-    × (write_reference offset (Symbol.Shortcut holder.id) addend before ≡ after)
+-- How the tables' idea of the executable relates to the image.
+pub record HasTableData (linking : Linking) (linked : Linked) (setting : Setting) : Type 0 where
+  pub are_tables : (tables : Tables)
+      → Updates (cache_of linking) (λ _. true) linking.growth.first tables
+      → AreTables linking.executable tables.view
+  pub has_program : linking.executable.program ≡ setting.program
+  pub has_cache : linking.executable.cache ≡ setting.image.table_space
+  pub has_shortcut_words : linking.executable.shortcut_words ≡ setting.image.cache_words
+  pub has_bytes : linking.executable.byte ≡ setting.image.bytes
+  -- These four are for a backend that reads the cache with instructions of its own.
+  pub are_bytes : (tables : Tables) (address : ℕ) → linking.growth.bytes tables address < 256
+  pub filled_word : (tables : Tables) (address n : ℕ)
+      → Updates (cache_of linking) (λ _. true) linking.growth.first tables
+      → IsSharedWord linking.executable address
+      → tables.view.word address ≡ some n
+      → ((byte : ℕ)
+          → address ≤ byte
+          → byte < address + 8
+          → linking.growth.is_fixed tables byte ≡ true)
+        × (load 8 address (linking.growth.bytes tables) ≡ n)
+  pub awaited_is_shared : (tables : Tables) (address : ℕ)
+      → Updates (cache_of linking) (λ _. true) linking.growth.first tables
+      → IsAwaited linking.executable tables.view address
+      → IsSharedWord linking.executable address
+  pub awaited_word : (tables : Tables) (address : ℕ)
+      → Updates (cache_of linking) (λ _. true) linking.growth.first tables
+      → IsAwaited linking.executable tables.view address
+      → load 8 address (linking.growth.bytes tables) ≡ or_zero (tables.view.word address)
+  pub has_overflow :
+      linking.executable.overflow_address ≡ linked.address (Symbol.Runtime Runtime.Overflow)
+  pub has_statics : (id : StaticId) (address : ℕ)
+      → linking.executable.static_address id ≡ some address
+      → address ≡ linked.address (Symbol.Static id)
+  pub only_thunks : (id : FunctionId) (address : ℕ)
+      → linking.executable.code_address id ≡ some address
+      → address ≡ linked.address (Symbol.Thunk id)
+  -- So a pointer that is described leads to an entry.
+  pub listed_have_thunks : (id : FunctionId) (address : ℕ)
+      → linking.executable.code_address id ≡ some address
+      → linking.has_thunk id ≡ true
+  pub constants_have_thunks : (origin : ℕ) (callee : Callee)
+      → linking.IsConstant (to_function origin callee)
+      → linking.has_thunk callee.id ≡ true
+  pub has_pointer : (caller id : FunctionId) (f : Function) (local : Local)
+      → setting.program.functions caller ≡ some f
+      → IsIn
+          (Statement.assign local (function_pointer (FunctionRef.function id [])))
+          (body_uses f.body)
+      → linking.IsConstant (
+          to_function
+            (linked.address (Symbol.Descriptors id) + 8)
+            (record { id = id; generic_args = [] }))
 
-abbrev pub WritesEach :
-    (Writes : (offset : ℕ) (before after : Written) → Type 0) (count : ℕ)
-    (offsets : (index : ℕ) → Option ℕ) (offset : ℕ) (before after : Written)
-    → Type 0
-WritesEach _ zero _ _ before after = before ≡ after
-WritesEach Writes (suc count) offsets offset before after =
-    (inner : ℕ) × (middle : Written) × (offsets 0 ≡ some inner)
-    × Writes (offset + inner) before middle
-    × WritesEach Writes count (λ index. offsets (suc index)) offset middle after
+mod _ (linked : Linked) (chip : Chip) (follows : Follows chip) (linking : Linking)
+    (setting : Setting) (has_code : HasCode setting.image linked) where
+  abbrev pub table_runner : Runner linked
+  table_runner = record {
+    chip = chip;
+    abi = abi_of chip linking;
+    follows = follows;
+    setting = setting;
+    has_code = has_code;
+  }
 
-mod _ (shapes : Shapes) where
-  abbrev pub HasZeroTag : Ty → (variant : ℕ) → Type 0
-  HasZeroTag ty variant =
-      (shape : ShapeId) × (shapes.shape ty ≡ some shape)
-      × ((n : ℕ) → shapes.tag_of_variant shape variant ≡ some n → n ≡ 0)
+  -- A routine may read the words that `word` gives.
+  abbrev pub AnswersIf : (Waits : (builds : Bool) (thread later : Thread) → Type 0) → Type 1
+  AnswersIf Waits =
+      (goal : Goal table_runner) (w : World table_runner) (back : ℕ) (s : Core) (query : Query)
+      (routine : TableRoutine) (word : ℕ → Option ℕ)
+      → HasCalled setting w.memory back s
+      → IsInCall w.frames
+      → routine_for query ≡ some routine
+      → (builds : Bool) (later : Thread) → Waits builds w.thread later
+      → ((address n : ℕ)
+          → word address ≡ some n
+          → (s.register Rsp + 8 ≤ address)
+            × ArePrivate setting w.memory address (address + 8)
+            × (load 8 address s.bytes ≡ n))
+      → MayAsk linking.executable w.tables.view (asker_for word builds later) query (s.register Rdi)
+          (s.register Rsi) (s.register Rdx) (s.register Rcx)
+      → ((tables : Tables) (t : Core)
+          → IsAnswer linking.executable tables.view query (s.register Rsi) (t.register Rax)
+          → Updates (the_cache (the_processor table_runner) setting) (λ _. true) w.tables tables
+          → IsBack s t
+          → KeepsBytes setting w.memory s t
+          → From goal (record w { tables = tables }) back t)
+      → From goal w (routine_address linked routine) s
 
-  -- Its bytes are all zeros.
-  abbrev mutual
-    pub IsZero : Constant → Type 0
-    IsZero (scalar_constant _ bits) = bits ≡ 0
-    IsZero (aggregate_constant ty variant fields) = HasZeroTag ty variant × AreZero fields
-    IsZero (repeat_constant ty _ element) = HasZeroTag ty 0 × IsZero element
-    IsZero _ = ⊥
-
-    pub AreZero : Constants → Type 0
-    AreZero no_constants = Unit {0}
-    AreZero (next_constant first rest) = IsZero first × AreZero rest
-
-mod _ (shapes : Shapes) (holder : Holder) where
-  abbrev mutual
-    pub WritesConstant : Constant → (offset : ℕ) (before after : Written) → Type 0
-    WritesConstant (scalar_constant ty bits) offset before after =
-        ((bits ≡ 0) × (before ≡ after))
-        ⊎ ((shape : ShapeId) × (shapes.shape ty ≡ some shape)
-            × (write_number offset (shapes.size shape) (some bits) before ≡ after))
-    WritesConstant (aggregate_constant ty variant fields) offset before after =
-        (shape : ShapeId) × (untagged : Written) × (shapes.shape ty ≡ some shape)
-        × WritesFields fields (shapes.offset shape variant) offset before untagged
-        × (write_number (offset + (shapes.tag shape).start) (shapes.tag shape).size
-              (shapes.tag_of_variant shape variant) untagged
-            ≡ after)
-    WritesConstant (repeat_constant ty count element) offset before after =
-        (IsZero shapes (repeat_constant ty count element) × (before ≡ after))
-        ⊎ ((shape : ShapeId) × (untagged : Written) × (shapes.shape ty ≡ some shape)
-            × WritesEach (WritesConstant element) count (shapes.offset shape 0) offset before
-                untagged
-            × (write_number (offset + (shapes.tag shape).start) (shapes.tag shape).size
-                  (shapes.tag_of_variant shape 0) untagged
-                ≡ after))
-    WritesConstant (static_constant id addend) offset before after =
-        write_reference offset (Symbol.Static id) addend before ≡ after
-    WritesConstant (function_constant id []) offset before after =
-        write_reference offset (Symbol.Descriptors id) 8 before ≡ after
-    WritesConstant (function_constant id (first ∷ rest)) offset before after =
-        WritesTable holder (callee_request id (first ∷ rest)) offset before after
-    WritesConstant (table_constant witness) offset before after =
-        WritesTable holder (vtable_request witness) offset before after
-
-    pub WritesFields :
-        Constants
-        → (offsets : (index : ℕ) → Option ℕ) (offset : ℕ) (before after : Written) → Type 0
-    WritesFields no_constants _ _ before after = before ≡ after
-    WritesFields (next_constant first rest) offsets offset before after =
-        (inner : ℕ) × (middle : Written) × (offsets 0 ≡ some inner)
-        × WritesConstant first (offset + inner) before middle
-        × WritesFields rest (λ index. offsets (suc index)) offset middle after
-
--- One static, as `compile_static` gives it.
-pub record CompiledStatic : Type 0 where
-  pub shapes : Shapes
-  pub environment : Environment
-  pub shape : ShapeId
-  pub written : Written
-  pub needs : Needs
-
-pub record IsCompiledStatic (declarations : Declarations) (item : Static) (it : CompiledStatic)
-    : Type 1 where
-  pub has_environment :
-      instantiate declarations (record { parameter_count = 0; terms = item.terms }) []
-      ≡ some it.environment
-  pub has_values : all is_some it.environment ≡ true
-  pub HasShape : ShapeId → Concrete → Type 0
-  pub has_shapes :
-      AreSound it.shapes
-        (record { declarations = declarations; environment = it.environment })
-        HasShape
-  pub has_shape : it.shapes.shape item.type ≡ some it.shape
-  pub wrote :
-      WritesConstant it.shapes (holder_for item it.needs) item.initial 0 nothing_written it.written
-
--- ## Once it is linked
-
-abbrev pub is_table : Symbol → Bool
-is_table (Symbol.Shortcut _) = true
-is_table _ = false
-
-abbrev pub tables_among : List Reference → (later : List (ℕ × ℕ)) → List (ℕ × ℕ)
-tables_among [] later = later
-tables_among (latest ∷ earlier) later =
-    tables_among earlier
-      (cond (is_table latest.target) ((latest.offset, latest.addend) ∷ later) later)
-
--- The offset and the addend of each reference that stands for a table, earliest first.
-abbrev pub tables_in : Written → List (ℕ × ℕ)
-tables_in it = tables_among it.references []
-
-abbrev pub with_words : (word : (addend : ℕ) → ℕ) → List (ℕ × ℕ) → (bytes : ℕ → ℕ) → ℕ → ℕ
-with_words _ [] bytes = bytes
-with_words word (first ∷ rest) bytes = with_words word rest (stored 8 first.0 (word first.1) bytes)
-
--- Each table has one address.
-abbrev pub AreUnique : View → Type 0
-AreUnique view =
-    (table : Table) (a b : ℕ) → view.table_at a ≡ some table → view.table_at b ≡ some table → a ≡ b
-
--- The descriptor of a function with no generic arguments is one constant word at `start`. A pointer
--- points just past it.
-pub record IsConstantDescriptor (linked : Linked) (image : Image) (start : ℕ) (callee : Callee)
-    : Type 0 where
-  pub is_plain : callee.generic_args ≡ []
-  pub is_mapped : (0 < start) × (start + 8 < 2 ^ 47)
-  pub has_thunk : (i : ℕ)
-      → i < 8
-      → image.bytes (start + i) ≡ some (word_bytes (linked.address (Symbol.Thunk callee.id)) i)
+  pub record HasTableRuntime : Type 1 where
+    pub data_agree : HasTableData linking linked setting
+    -- A pointer to a function that isn't generic.
+    pub has_constant : (w : World table_runner) (bytes : ℕ → ℕ) (origin : ℕ) (callee : Callee)
+        → IsValidWorld w bytes
+        → linking.IsConstant (to_function origin callee)
+        → (callee.generic_args ≡ [])
+          × ((8 < origin) × (origin < 2 ^ 47))
+          × (load 8 (origin - 8) bytes ≡ linked.address (Symbol.Thunk callee.id))
+          × ((address : ℕ)
+              → origin - 8 ≤ address
+              → address < origin - 8 + 8
+              → may_read w address ≡ true)
+    -- A word that is filled is in memory, and any thread may read it.
+    pub has_word : (w : World table_runner) (bytes : ℕ → ℕ) (address n : ℕ)
+        → IsValidWorld w bytes
+        → w.tables.view.word address ≡ some n
+        → ((0 < address) × (address < 2 ^ 47))
+          × ((byte : ℕ) → address ≤ byte → byte < address + 8 → may_read w byte ≡ true)
+          × (load 8 address bytes ≡ n)
+    pub is_off_stack : (w : World table_runner) (bytes : ℕ → ℕ) (address n : ℕ)
+        → IsValidWorld w bytes
+        → w.tables.view.word address ≡ some n
+        → 0 < setting.stack.size
+        → (address + 8 ≤ setting.stack.start) ⊎ (end_of setting.stack ≤ address)
+    pub answers : AnswersIf WaitsToBuild
+    pub answers_early : AnswersIf WaitsForFrame
+    -- Another thread may be filling the slot.
+    pub reads_slot :
+        (goal : Goal table_runner) (w : World table_runner) (base : ℕ) (offset : Label → ℕ)
+        (has_label : HasLabels linked base offset) (from to : ℕ) (s : Core) (into : Register)
+        (word : Address)
+        → Is
+            (Mov into (Mem word))
+            (record { image = linked; base = base; offset = offset; has_label = has_label })
+            from to
+        → (setting.stack.start + reserved_stack setting.program ≤ s.register Rsp)
+          × (s.register Rsp ≤ end_of setting.stack)
+        → ArePrivate setting w.memory setting.stack.start (s.register Rsp)
+        → IsInCall w.frames
+        → IsSharedWord linking.executable (effective word s)
+        → IsAwaited linking.executable w.tables.view (effective word s)
+        → ((tables : Tables) (bytes : ℕ → ℕ) (n : ℕ)
+            → n ≡ or_zero (tables.view.word (effective word s))
+            → Updates (the_cache (the_processor table_runner) setting) (λ _. true) w.tables tables
+            → KeepsBytes setting w.memory s (record s { bytes = bytes })
+            → From goal
+                (record w { tables = tables })
+                to
+                (set_register into n (record s { bytes = bytes })))
+        → From goal w from s
+    pub reads_variant :
+        (goal : Goal table_runner) (w : World table_runner) (back : ℕ) (s : Core) (ty : Concrete)
+        (variant : ℕ)
+        → HasCalled setting w.memory back s
+        → IsInCall w.frames
+        → IsLaidOut linking.executable w.tables.view (s.register Rdi) ty
+        → let place =
+            range
+              (s.register Rsi + (tag_bytes setting.program.declarations ty).start)
+              (tag_bytes setting.program.declarations ty).size in
+          ((address : ℕ)
+            → place.start ≤ address
+            → address < end_of place
+            → may_read w address ≡ true)
+          → variant_with setting.program.declarations ty (load place.size place.start s.bytes)
+            ≡ some variant
+          → ((t : Core)
+              → IsBack s t
+              → KeepsBytes setting w.memory s t × (t.register Rax ≡ variant)
+              → From goal w back t)
+          → From goal w (routine_address linked reading_variant) s
+    pub writes_tag :
+        (goal : Goal table_runner) (w : World table_runner) (back : ℕ) (s : Core) (ty : Concrete)
+        → HasCalled setting w.memory back s
+        → IsInCall w.frames
+        → IsLaidOut linking.executable w.tables.view (s.register Rdi) ty
+        → s.register Rdx < count_variants setting.program.declarations ty
+        → let place =
+            range
+              (s.register Rsi + (tag_bytes setting.program.declarations ty).start)
+              (tag_bytes setting.program.declarations ty).size in
+          ((address : ℕ)
+            → place.start ≤ address
+            → address < end_of place
+            → is_writable setting w.memory w.touched address ≡ true)
+          → (end_of place ≤ setting.stack.start) ⊎ (s.register Rsp + 8 ≤ place.start)
+          → ((t : Core) (tag : Option ℕ) (between : ℕ → ℕ)
+              → IsBack s t
+              -- A variant that has no values may still get a tag.
+              → (tag ≡ tag_for setting.program.declarations ty (s.register Rdx))
+                ⊎ ((shape : Shape) × (shape_of setting.program.declarations ty ≡ some shape)
+                    × (shape.untagged ≡ none)
+                    × (tag_of_variant shape (s.register Rdx) ≡ none))
+              → ((address : ℕ)
+                  → (between address ≡ s.bytes address)
+                    ⊎ ((setting.stack.start ≤ address) × (address < s.register Rsp)))
+              → t.bytes ≡ with_tag place tag between
+              → From goal w back t)
+          → From goal w (routine_address linked writing_tag) s

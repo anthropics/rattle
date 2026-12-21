@@ -1,567 +1,823 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Descent of morphism properties
+-- # The factorization axiom
 --
--- Given morphism properties `P` and `Q` we say that `P` descends along `Q`
--- (`MorphismProperty.DescendsAlong P Q`), if whenever `Q` holds for `X ⟶ Z`, `P` holds for X ×_Z Y
--- ⟶ X implies `P` holds for `Y ⟶ Z`. Dually, we define `MorphismProperty.CodescendsAlong P Q`.
+-- In this file, we introduce a class `MorphismProperty.HasFactorization W₁ W₂`, which, given
+-- two classes of morphisms `W₁` and `W₂` in a category `C`, asserts that any morphism
+-- in `C` can be factored as a morphism in `W₁` followed by a morphism in `W₂`. The data
+-- of such factorizations can be packaged in the type `MorphismProperty.FactorizationData W₁ W₂`.
+--
+-- In model categories, the CM5 axiom asserts that any morphism can be factored as a cofibration
+-- followed by a trivial fibration (or a trivial cofibration followed by a fibration).
+--
+-- We also provide a structure `MorphismProperty.FunctorialFactorizationData W₁ W₂` which contains
+-- the data of a functorial factorization as above, the existence of which is asserted in the class
+-- `MorphismProperty.HasFunctorialFactorization W₁ W₂`.
+--
+-- We also introduce the class `MorphismProperty.comp W₁ W₂` of morphisms of the form `i ≫ p` with
+-- `W₁ i` and `W₂ p` and show that `MorphismProperty.comp W₁ W₂ ≡ ⊤` iff
+-- `MorphismProperty.HasFactorization W₁ W₂` holds (this is `MorphismProperty.comp-eq-top_iff`).
 
-from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    CategoryStruct-to_quiver, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Comma.Over.Basic use Over-category
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
-use mathlib.CategoryTheory.Functor.FullyFaithful.Functor
-use mathlib.CategoryTheory.Iso.IsIso
+from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrow-category, Arrowᶜ
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.Comma.Basic use Comma-coded
+use mathlib.CategoryTheory.Comma.Basic.Comma
+from mathlib.CategoryTheory.Equivalence use
+    Functor-IsEquivalence-ess_surj, Functor-IsEquivalence-faithful, Functor-IsEquivalence-full
+from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⥤◌
+from mathlib.CategoryTheory.Functor.Category use Functor-category, ◌⟹◌, ◌⥤ᶜ◌
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.Diagonal use
-    diagonal_obj_pullback_fst_iso, diagonal_obj_pullback_fst_iso-hom-fst-fst,
-    diagonal_obj_pullback_fst_iso-hom-fst-snd, diagonal_obj_pullback_fst_iso-hom-snd,
-    pullback-diagonal, pullback-diagonal-fst, pullback-diagonal-fst_assoc, pullback-diagonal-snd,
-    pullback-diagonal-snd_assoc
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasEqualizer-of, HasEqualizers, WalkingParallelPair-coded, eq_of_Epi-equalizer, equalizer-ι,
-    equalizer-ι_of_eq, walking_parallel_pair_hom_category
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equalizer use
-    equalizer_pullback_map_iso, equalizer_pullback_map_iso-inv-ι-fst,
-    equalizer_pullback_map_iso-inv-ι-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-encodes, HasPullback-of, HasPullbacks, HasPullbacksAlong,
-    HasPullbacksAlong-encodes, HasPushout, pullback, pullback-condition, pullback-congr_hom,
-    pullback-congr_hom-hom, pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst,
-    pullback-lift-snd, pullback-map, pullback-snd, pullback_symmetry,
-    pullback_symmetry-hom-comp-fst, pullback_symmetry-hom-comp-snd,
-    pullback_symmetry-hom-comp-snd_assoc, pushout, pushout-inl, pushout-inr
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use
-    IsPullback, IsPullback-encodes, IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting use
-    has_pullback_horiz_paste, pullback_right_pullback_fst_iso,
-    pullback_right_pullback_fst_iso-hom-fst, pullback_right_pullback_fst_iso-hom-snd
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+use mathlib.CategoryTheory.MorphismProperty as Up
 from mathlib.CategoryTheory.MorphismProperty.Basic use
     MorphismProperty, MorphismProperty-complete_boolean_algebra
-from mathlib.CategoryTheory.MorphismProperty.Limits use
-    MorphismProperty-RespectsIso-diagonal, MorphismProperty-is_stable_under_base_change_along
+from mathlib.CategoryTheory.NatTrans use congr_app
+from mathlib.CategoryTheory.NatTrans.NatTrans use mk as NatTrans-mk
+from mathlib.CategoryTheory.Opposites use
+    Category-opposite, CategoryStruct-opposite, unop-comp, ◌ᵒᵖˢ, ◌ᵒᵖᶜ
+from mathlib.Combinatorics.Quiver.Basic use
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
 use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Order use basics, class_codes, orders
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, Enc, Mere, ap, by_prf, dec, enc, in_and, in_eq, in_refl,
-    in_true, law, out_eq, subst, sym, Π_encodes, Ω, →_encodes, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌,
-    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Coded, El, Enc, Mere, Nonempty, Nonemptyᵖ, ap, by_fields, by_prf, codes, dec, enc, fun_ext,
+    in_all, in_all₃, in_eq, in_refl, law, out_eq, refl, subst, sym, Π_coded, Ω, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
     CompleteBooleanAlgebra-to_boolean_algebra, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_lattice,
-    CompleteSemilatticeInf-to_partial_order, Lattice-to_semilattice_inf, Option-coded,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_min, ⊤
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, HasLimit-encodes, IsIso, IsIso-encodes, Quiver-Hom-coded,
-    WalkingPair-coded, has_limit_of_has_limits_of_shape, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order,
+    Equiv-equiv_like-coe, Opposite-coded, ⊤, ◌ᵒᵖ, ◌ᵒᵖ₀
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from std.Equiv use ◌≃◌
+mod Functor where
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.EssentialImage.Functor use obj_obj_preimage_iso, obj_preimage
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
+      map-Injective, map-preimage, preimage
 
 pub mod MorphismProperty where
   pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      RespectsIso, RespectsLeft, RespectsRight, cancel_left_of_RespectsIso,
-      cancel_right_of_RespectsIso, isomorphisms
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasOfPostcompProperty, HasOfPrecompProperty, of_postcomp, of_precomp
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderBaseChange, IsStableUnderCobaseChange, diagonal, diagonal_iff, of_IsPullback,
-      of_IsPushout, pullback-fst
+      RespectsIso, ext, op, top_apply, unop
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      functor_category, inverse_image
 
-  pub mod RespectsLeft where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsLeft use precomp
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
-  pub mod RespectsRight where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsRight use
-        postcomp
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use ext, naturality
 
-mod Over where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use OverMorphism-ext, hom, w
-  pub from mathlib.CategoryTheory.Comma.Over.Pullback.Over use pullback, pullback-map_left
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
+mod Quiver where
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-unop_inj
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded, Hom-unop
 
 mod Root where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use pullback-fst
+  pub from mathlib.CategoryTheory.Comma.Arrow use Arrow
   pub from mathlib.Prelude.Base use mere
 
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use
+        left_func, right_func, left_to_right, hom, left_to_right-app, mk, left, right, hom_mk,
+        hom_ext, w, comp_left, hom_mk_left, comp_right, hom_mk_right, iso_mk
+
+    pub mod Hom where
+      pub from mathlib.CategoryTheory.Comma.Arrow.Arrow.Hom use left, right, w
+
 pub mod MorphismProperty where
-  -- `P` descends along `Q` if whenever `Q` holds for `X ⟶ Z`, `P` holds for X ×_Z Y ⟶ X implies `P`
-  -- holds for `Y ⟶ Z`.
-  pub record DescendsAlong {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (P Q : MorphismProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
-    pub of_is_pullback' :
-        (A X Y Z : C) (fst : A ⟶⟨ 𝒞 ⟩ X) (snd : A ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → IsPullback fst snd f g
-        → El (Q X Z f)
-        → El (P A X fst)
-        → El (P Y Z g)
+  -- Given two classes of morphisms `W₁` and `W₂` on a category `C`, this is
+  -- the data of the factorization of a morphism `f : X ⟶ Y` as `i ≫ p` with
+  -- `W₁ i` and `W₂ p`.
+  pub record MapFactorizationData {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
+      (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) : Type (ℓ ⊔ κ) where
+    -- the intermediate object in the factorization
+    pub Z : C
+    -- the first morphism in the factorization
+    pub i : X ⟶⟨ 𝒞 ⟩ Z
+    -- the second morphism in the factorization
+    pub p : Z ⟶⟨ 𝒞 ⟩ Y
+    pub fac' : i ≫ p ≐ f
+    pub hi' : El (W₁ X Z i)
+    pub hp' : El (W₂ Z Y p)
 
-  abbrev pub DescendsAlongᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : MorphismProperty (𝒞 ˢᵗ)) → Ω
-  DescendsAlongᵖ P Q = ⟪ DescendsAlong P Q ⟫
-
-  pub mod DescendsAlong where
+  pub mod MapFactorizationData where
     mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {P Q : MorphismProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes : Enc (DescendsAlong P Q)
+        {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+      instance abbrev pub coded : Coded (MapFactorizationData W₁ W₂ f)
+      coded =
+          by_fields (_ × (_ × (_ × (_ × (_ × _)))))
+            (λ s. (s.Z, (s.i, (s.p, (s.fac', (s.hi', s.hp'))))))
+            (λ t. record {
+              Z = t.0;
+              i = t.1.0;
+              p = t.1.1.0;
+              fac' = t.1.1.1.0;
+              hi' = t.1.1.1.1.0;
+              hp' = t.1.1.1.1.1;
+            })
+            λ _. Id.refl
+
+      mod _ (s : MapFactorizationData W₁ W₂ f) where
+        pub fac : s.i ≫ s.p ≡ f
+        fac = dec s.fac'
+
+        pub hi : El (W₁ X s.Z s.i)
+        hi = dec s.hi'
+
+        pub hp : El (W₂ s.Z Y s.p)
+        hp = dec s.hp'
+
+        pub fac_assoc : {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z) → s.i ≫ s.p ≫ h ≡ f ≫ h
+        fac_assoc h = sym (Category.assoc s.i s.p h) ∙ Reassoc.eq-whisker' (dec s.fac') h
+
+    -- The opposite of a factorization.
+    abbrev pub op {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ))
+        {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} (hf : MapFactorizationData W₁ W₂ f)
+        → MapFactorizationData (MorphismProperty.op W₂) (MorphismProperty.op W₁) (f ᵒᵖ₁)
+    op W₁ W₂ {f} hf = record {
+      Z = record { unop = hf.Z };
+      i = hf.p ᵒᵖ₁;
+      p = hf.i ᵒᵖ₁;
+      fac' =
+          unfold law in
+          in_eq (Injective.unfold Quiver.Hom-unop_inj _ (f ᵒᵖ₁) (simp (unop-comp, fac)));
+      hi' = hf.hp';
+      hp' = hf.hi';
+    }
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        (hf : MapFactorizationData W₁ W₂ f) where
+      pub op-i : (op W₁ W₂ hf).i ≡ hf.p ᵒᵖ₁
+      op-i = refl
+
+      pub op-Z : (op W₁ W₂ hf).Z ≡ hf.Z ᵒᵖ₀
+      op-Z = refl
+
+      pub op-p : (op W₁ W₂ hf).p ≡ hf.i ᵒᵖ₁
+      op-p = refl
+
+    -- The factorization obtained from a factorization in the opposite category.
+    abbrev pub unop {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        {W₁ W₂ : MorphismProperty (𝒞.to_category_struct ᵒᵖˢ)} {X Y : C ᵒᵖ} {f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y}
+        (φ : MapFactorizationData W₁ W₂ f)
+        → MapFactorizationData (MorphismProperty.unop W₂) (MorphismProperty.unop W₁) (f ᵘⁿᵒᵖ₁)
+    unop ⦃𝒞⦄ φ = record {
+      Z = φ.Z.unop;
+      i = φ.p ᵘⁿᵒᵖ₁;
+      p = φ.i ᵘⁿᵒᵖ₁;
+      fac' = unfold law in in_eq (simp (← unop-comp, fac ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄));
+      hi' = φ.hp';
+      hp' = φ.hi';
+    }
+
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+      mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W₁ W₂ : MorphismProperty (𝒞.to_category_struct ᵒᵖˢ)}
+          {X Y : C ᵒᵖ} {f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} (φ : MapFactorizationData W₁ W₂ f) where
+        pub unop-p : (unop φ).p ≡ φ.i ᵘⁿᵒᵖ₁
+        unop-p = refl
+
+        pub unop-Z : (unop φ).Z ≡ φ.Z.unop
+        unop-Z = refl
+
+        pub unop-i : (unop φ).i ≡ φ.p ᵘⁿᵒᵖ₁
+        unop-i = refl
+
+      -- The bijection between factorizations in `C` and factorizations in `C ᵒᵖ`.
+      unfoldable pub op_equiv {κ} :
+          (𝒞 : Category {ℓ, κ} C) {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+          → let instance i𝒞 = 𝒞 in
+            MapFactorizationData W₁ W₂ f
+            ≃ MapFactorizationData (MorphismProperty.op W₂) (MorphismProperty.op W₁) (f ᵒᵖ₁)
+      op_equiv 𝒞 {W₁} {W₂} {f} =
+          let instance i𝒞 = 𝒞 in
+          Equiv.mk (op W₁ W₂) (unop) (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+      mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} {X Y : C}
+          {f : X ⟶⟨ 𝒞 ⟩ Y} where
+        pub op_equiv_symm_apply :
+            (φ : MapFactorizationData (MorphismProperty.op W₂) (MorphismProperty.op W₁) (f ᵒᵖ₁))
+            → ⟦ Equiv.symm (op_equiv 𝒞 {W₁ = W₁} {W₂ = W₂} {f = f}) ⟧ φ ≡ unop φ
+        unfolding DFunLike.coe op_equiv
+        op_equiv_symm_apply φ = refl
+
+        pub op_equiv_apply : (φ : MapFactorizationData W₁ W₂ f)
+            → ⟦ op_equiv 𝒞 {W₁ = W₁} {W₂ = W₂} {f = f} ⟧ φ ≡ op W₁ W₂ φ
+        unfolding DFunLike.coe op_equiv
+        op_equiv_apply φ = refl
+
+  from MapFactorizationData use coded as MapFactorizationData-coded
+
+  -- The data of a term in `MapFactorizationData W₁ W₂ f` for any morphism `f`.
+  abbrev pub FactorizationData {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) → Type (ℓ ⊔ κ)
+  FactorizationData {C} ⦃𝒞⦄ W₁ W₂ = (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → MapFactorizationData W₁ W₂ f
+
+  pub mod FactorizationData where
+    abbrev pub coded {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)}
+        → Coded (FactorizationData W₁ W₂)
+    coded = Π_coded
+
+  -- The factorization axiom for two classes of morphisms `W₁` and `W₂` in a category `C`. It
+  -- asserts that any morphism can be factored as a morphism in `W₁` followed by a morphism
+  -- in `W₂`.
+  pub record HasFactorization {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
+      (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
+    pub nonempty_map_factorization_data' :
+        (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Nonempty (MapFactorizationData W₁ W₂ f)
+
+  abbrev pub HasFactorizationᵖ {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) → Ω
+  HasFactorizationᵖ W₁ W₂ = ⟪ HasFactorization W₁ W₂ ⟫
+
+  pub mod HasFactorization where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} where
+      instance abbrev pub encodes : Enc (HasFactorization W₁ W₂)
       encodes = by_prf λ x _ _. x
 
-      instance pub mere : Mere (DescendsAlong P Q)
-      mere = Root.mere λ x _ _. x
-
       pub mk :
-          (of_is_pullback : (A X Y Z : C) (fst : A ⟶⟨ 𝒞 ⟩ X) (snd : A ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z)
-              (g : Y ⟶⟨ 𝒞 ⟩ Z)
-            → IsPullback fst snd f g
-            → El (Q X Z f)
-            → El (P A X fst)
-            → El (P Y Z g))
-          → DescendsAlong P Q
-      mk of_is_pullback = record { of_is_pullback' = of_is_pullback }
+          (nonempty_map_factorization_data : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+            → Nonempty (MapFactorizationData W₁ W₂ f))
+          → HasFactorization W₁ W₂
+      mk nonempty_map_factorization_data = record {
+        nonempty_map_factorization_data' = nonempty_map_factorization_data;
+      }
 
-      pub of_IsPullback :
-          ⦃i : DescendsAlong P Q⦄ {A X Y Z : C} {fst : A ⟶⟨ 𝒞 ⟩ X} {snd : A ⟶⟨ 𝒞 ⟩ Y}
-          {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
-          → IsPullback fst snd f g
-          → El (Q X Z f)
-          → El (P A X fst)
-          → El (P Y Z g)
-      of_IsPullback ⦃i⦄ {A} {X} {Y} {Z} {fst} {snd} {f} {g} h₁ h₂ h₃ =
-          enc i.of_is_pullback' ⬝ A ⬝ X ⬝ Y ⬝ Z ⬝ fst ⬝ snd ⬝ f ⬝ g ⬝ enc h₁ ⬝ h₂ ⬝ h₃
+    pub Nonempty-MapFactorizationData {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)}
+        ⦃i : HasFactorization W₁ W₂⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → Nonempty (MapFactorizationData W₁ W₂ f)
+    Nonempty-MapFactorizationData ⦃i⦄ {X} {Y} f = i.nonempty_map_factorization_data' X Y f
 
-  from DescendsAlong use encodes as DescendsAlong-encodes, mere as DescendsAlong-mere
+  from HasFactorization use encodes as HasFactorization-encodes
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      {P Q : MorphismProperty (𝒞 ˢᵗ)} where
-    mod _ {A X Y Z : C} {fst : A ⟶⟨ 𝒞 ⟩ X} {snd : A ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z}
-        {g : Y ⟶⟨ 𝒞 ⟩ Z} where
-      pub of_IsPullback_of_DescendsAlong :
-          ⦃daPQ : DescendsAlong P Q⦄ (h : IsPullback fst snd f g) (hf : El (Q X Z f))
-          (hfst : El (P A X fst))
-          → El (P Y Z g)
-      of_IsPullback_of_DescendsAlong h hf hfst =
-          DescendsAlong.of_IsPullback {P = P} {Q = Q} h hf hfst
+  -- A chosen term in `FactorizationData W₁ W₂` when
+  -- `HasFactorization W₁ W₂` holds.
+  unfoldable pub factorization_data {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ))
+      ⦃facW₁W₂ : HasFactorization W₁ W₂⦄
+      → FactorizationData W₁ W₂
+  factorization_data W₁ W₂ _ _ x = Nonempty.some (HasFactorization.Nonempty-MapFactorizationData x)
 
-      pub iff_of_IsPullback :
-          ⦃subcP : IsStableUnderBaseChange P⦄ ⦃daPQ : DescendsAlong P Q⦄
-          (h : IsPullback fst snd f g) (hf : El (Q X Z f))
-          → El (P A X fst) ↔ El (P Y Z g)
-      iff_of_IsPullback ⦃daPQ⦄ h hf = (of_IsPullback_of_DescendsAlong ⦃daPQ = daPQ⦄ h hf,
-          of_IsPullback {P = P} (IsPullback.flip h))
+  pub has_factorization_opposite_op {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ))
+      ⦃facW₁W₂ : HasFactorization W₁ W₂⦄
+      → HasFactorization (op W₂) (op W₁)
+  has_factorization_opposite_op W₁ W₂ = HasFactorization.mk λ X Y f.
+      Nonempty.intro
+        (MapFactorizationData.op W₁ W₂ (factorization_data W₁ W₂ _ _ (Quiver.Hom-unop f)))
 
-    mod _ {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} where
-      pub of_pullback-fst_of_DescendsAlong :
-          ⦃daPQ : DescendsAlong P Q⦄ ⦃pulfg : HasPullback f g⦄ (hf : El (Q X Z f))
-          (hfst : El (P (pullback f g) X (Root.pullback-fst f g)))
-          → El (P Y Z g)
-      of_pullback-fst_of_DescendsAlong hf hfst =
-          grind (of_IsPullback_of_DescendsAlong, IsPullback.of_HasPullback)
+  -- The class of morphisms that are of the form `i ≫ p` with `W₁ i` and `W₂ p`.
+  unfoldable pub comp {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ))
+      → MorphismProperty (𝒞 ˢᵗ)
+  comp W₁ W₂ _ _ f = Nonemptyᵖ (MapFactorizationData W₁ W₂ f)
 
-      pub pullback-fst_iff :
-          ⦃subcP : IsStableUnderBaseChange P⦄ ⦃daPQ : DescendsAlong P Q⦄ ⦃pulfg : HasPullback f g⦄
-          (hf : El (Q X Z f))
-          → El (P (pullback f g) X (Root.pullback-fst f g)) ↔ El (P Y Z g)
-      pullback-fst_iff ⦃daPQ⦄ hf =
-          iff_of_IsPullback ⦃daPQ = daPQ⦄ (IsPullback.of_HasPullback f g) hf
+  pub comp-eq-top_iff {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ))
+      → comp W₁ W₂ ≡ ⊤ ↔ HasFactorization W₁ W₂
+  unfolding comp
+  comp-eq-top_iff W₁ W₂ =
+      (λ h. HasFactorization.mk λ X Y f. subst (λ P. El (P X Y f)) (sym h) (top_apply f),
+        λ hf. ext _ _ λ X Y f. (λ _. top_apply f, λ _. hf.nonempty_map_factorization_data' X Y f))
 
-      pub of_pullback-snd_of_DescendsAlong :
-          ⦃daPQ : DescendsAlong P Q⦄ ⦃pulfg : HasPullback f g⦄ (hg : El (Q Y Z g))
-          (hsnd : El (P (pullback f g) Y (pullback-snd f g)))
-          → El (P X Z f)
-      of_pullback-snd_of_DescendsAlong hg hsnd =
-          of_IsPullback_of_DescendsAlong (IsPullback.flip (IsPullback.of_HasPullback f g)) hg hsnd
+  -- The data of a functorial factorization of any morphism in `C` as a morphism in `W₁`
+  -- followed by a morphism in `W₂`.
+  pub record FunctorialFactorizationData {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
+    -- the intermediate objects in the factorizations
+    pub Z : Arrowᶜ 𝒞 ⥤ 𝒞
+    -- the first morphism in the factorizations
+    pub i : Root.Arrow.left_func 𝒞 ⟹ Z
+    -- the second morphism in the factorizations
+    pub p : Z ⟹ Root.Arrow.right_func 𝒞
+    pub fac' : i ≫ p ≐ Root.Arrow.left_to_right 𝒞
+    pub hi' : (f : Root.Arrow 𝒞) → El (W₁ ((Root.Arrow.left_func 𝒞).obj f) (Z.obj f) ((⇓ i).app f))
+    pub hp' : (f : Root.Arrow 𝒞) → El (W₂ (Z.obj f) ((Root.Arrow.right_func 𝒞).obj f) ((⇓ p).app f))
 
-      pub pullback-snd_iff :
-          ⦃subcP : IsStableUnderBaseChange P⦄ ⦃daPQ : DescendsAlong P Q⦄ ⦃pulfg : HasPullback f g⦄
-          (hg : El (Q Y Z g))
-          → El (P (pullback f g) Y (pullback-snd f g)) ↔ El (P X Z f)
-      pullback-snd_iff ⦃daPQ⦄ hg =
-          iff_of_IsPullback ⦃daPQ = daPQ⦄ (IsPullback.flip (IsPullback.of_HasPullback f g)) hg
-
-  pub mod DescendsAlong where
+  pub mod FunctorialFactorizationData where
     mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub top : {Q : MorphismProperty (𝒞 ˢᵗ)} → DescendsAlong ⊤ Q
-      top = mk λ _ _ _ _ _ _ _ _ _ _ _. in_true
+      mod _ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} where
+        instance pub coded : Coded (FunctorialFactorizationData W₁ W₂)
+        coded = hlevel (codes, Comma.coded, Functor.coded, Quiver.Hom-coded)
 
-      mod _ {P Q : MorphismProperty (𝒞 ˢᵗ)} where
-        instance pub inf :
-            {W : MorphismProperty (𝒞 ˢᵗ)} ⦃daPQ : DescendsAlong P Q⦄ ⦃daWQ : DescendsAlong W Q⦄
-            → DescendsAlong (P ⊓ W) Q
-        inf ⦃daPQ⦄ ⦃daWQ⦄ = mk λ _ _ _ _ _ _ _ _ h hg hfst.
-            in_and (of_IsPullback ⦃i = daPQ⦄ h hg (hfst ⬝₀))
-              (of_IsPullback ⦃i = daWQ⦄ h hg (hfst ⬝₁))
+        pub fac : (s : FunctorialFactorizationData W₁ W₂) → s.i ≫ s.p ≡ Root.Arrow.left_to_right 𝒞
+        fac s = dec s.fac'
 
-        pub of_le : {W : MorphismProperty (𝒞 ˢᵗ)} ⦃daPQ : DescendsAlong P Q⦄ (hle : W ≤ Q)
-            → DescendsAlong P W
+        pub fac_assoc :
+            (s : FunctorialFactorizationData W₁ W₂) {Z : Arrowᶜ 𝒞 ⥤ 𝒞}
+            (h : Root.Arrow.right_func 𝒞 ⟹ Z)
+            → s.i ≫ s.p ≫ h ≡ Root.Arrow.left_to_right 𝒞 ≫ h
+        fac_assoc s h = sym (Category.assoc s.i s.p h) ∙ Reassoc.eq-whisker' (dec s.fac') h
+
+      mod _ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} (data' : FunctorialFactorizationData W₁ W₂) where
+        pub fac_app : {f : Root.Arrow 𝒞} → (⇓ data'.i).app f ≫ (⇓ data'.p).app f ≡ Root.Arrow.hom f
+        fac_app {f} =
+            rw (← NatTrans.comp-app data'.i data'.p f, fac data') (Root.Arrow.left_to_right-app f)
+
+        pub fac_app_assoc :
+            {f : Root.Arrow 𝒞} {Z : C} (h : (Root.Arrow.right_func 𝒞).obj f ⟶⟨ 𝒞 ⟩ Z)
+            → (⇓ data'.i).app f ≫ (⇓ data'.p).app f ≫ h ≡ Root.Arrow.hom f ≫ h
+        fac_app_assoc h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' fac_app h
+
+        -- If `W₁ ≤ W₁'` and `W₂ ≤ W₂'`, then a functorial factorization for `W₁` and `W₂` induces
+        -- a functorial factorization for `W₁'` and `W₂'`.
+        unfoldable pub of_le : {W₁' W₂' : MorphismProperty (𝒞 ˢᵗ)} (le₁ : W₁ ≤ W₁') (le₂ : W₂ ≤ W₂')
+            → FunctorialFactorizationData W₁' W₂'
         unfolding ◌≤ᵖ◌
-        of_le {W} hle = mk helper
-          where
-            helper :
-                (A X Y Z : C) (fst : A ⟶⟨ 𝒞 ⟩ X) (snd : A ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z)
-                (g : Y ⟶⟨ 𝒞 ⟩ Z)
-                → IsPullback fst snd f g
-                → El (W X Z f)
-                → El (P A X fst)
-                → El (P Y Z g)
-            helper A X Y Z fst snd f g h hg hfst =
-                of_IsPullback {P = P} {Q = Q} h (hle ⬝ X ⬝ Z ⬝ f ⬝ hg) hfst
+        of_le le₁ le₂ = record {
+          Z = data'.Z;
+          i = data'.i;
+          p = data'.p;
+          fac' = data'.fac';
+          hi' = λ f.
+              le₁
+              ⬝ (mathlib.CategoryTheory.Comma.Arrow.Arrow.left_func 𝒞).obj f
+              ⬝ data'.Z.obj f
+              ⬝ (⇓ data'.i).app f
+              ⬝ data'.hi' f;
+          hp' = λ f.
+              le₂
+              ⬝ data'.Z.obj f
+              ⬝ (mathlib.CategoryTheory.Comma.Arrow.Arrow.right_func 𝒞).obj f
+              ⬝ (⇓ data'.p).app f
+              ⬝ data'.hp' f;
+        }
 
-        -- Alternative constructor for `DescendsAlong` using `HasPullback`.
-        pub mk' :
-            ⦃riP : RespectsIso P⦄
-            (H : (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) (i : HasPullback f g)
-              → El (Q X Z f)
-              → El (P (pullback f g ⦃pulfg = i⦄) X (Root.pullback-fst f g ⦃pulfg = i⦄))
-              → El (P Y Z g))
-            → DescendsAlong P Q
-        mk' H = mk λ _ X Y Z _ _ f g h hf hfst.
-            let this = IsPullback.has_pullback h in
-            H X Y Z f g this hf (
-              (cancel_left_of_RespectsIso P (IsPullback.iso_pullback h ⦃pulfg = this⦄).hom
-                  (Root.pullback-fst f g ⦃pulfg = this⦄)
-                  ⦃isof = Iso.is_iso_hom (IsPullback.iso_pullback h ⦃pulfg = this⦄)⦄).0
-                (rw IsPullback.iso_pullback-hom-fst hfst))
+        -- The term in `FactorizationData W₁ W₂` that is deduced from a functorial
+        -- factorization.
+        unfoldable pub factorization_data : FactorizationData W₁ W₂
+        factorization_data _ _ f = record {
+          Z = data'.Z.obj (Root.Arrow.mk f);
+          i = (⇓ data'.i).app (Root.Arrow.mk f);
+          p = (⇓ data'.p).app (Root.Arrow.mk f);
+          fac' = in_eq (simp Up.Factorization.MorphismProperty.FunctorialFactorizationData.fac_app);
+          hi' = data'.hi' (Root.Arrow.mk f);
+          hp' = data'.hp' (Root.Arrow.mk f);
+        }
 
-  from DescendsAlong use top as DescendsAlong-top, inf as DescendsAlong-inf
+        -- When `data : FunctorialFactorizationData W₁ W₂`, this is the morphism
+        -- `(factorization_data data X Y f).Z ⟶
+        -- (factorization_data data X' Y' g).Z` expressing
+        -- the functoriality of the intermediate objects of the factorizations for
+        -- `φ : Arrow.mk f ⟶ Arrow.mk g`.
+        unfoldable pub map_z :
+            {X Y X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X' ⟶⟨ 𝒞 ⟩ Y'}
+            (φ : Root.Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk g)
+            → (factorization_data X Y f).Z ⟶⟨ 𝒞 ⟩ (factorization_data X' Y' g).Z
+        unfolding factorization_data
+        map_z φ = data'.Z $₁ φ
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    instance pub descends_along :
-        {P Q : MorphismProperty (𝒞 ˢᵗ)} ⦃subcQ : IsStableUnderBaseChange Q⦄
-        ⦃oppPQ : HasOfPrecompProperty P Q⦄ ⦃rrPQ : RespectsRight P Q⦄
-        → DescendsAlong P Q
-    descends_along {P} {Q} = DescendsAlong.mk helper
-      where
-        helper :
-            (A X Y Z : C) (fst : A ⟶⟨ 𝒞 ⟩ X) (snd : A ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-            → IsPullback fst snd f g
-            → El (Q X Z f)
-            → El (P A X fst)
-            → El (P Y Z g)
-        helper A X Y Z fst snd f g h hf hfst =
-            of_precomp P {W' = Q} snd g (of_IsPullback {P = Q} h hf) (
-              rw (← CommSq.w (IsPullback.to_comm_sq h))
-                (RespectsRight.postcomp {P = P} {Q = Q} f hf fst hfst))
+        pub i-map_z :
+            {X Y X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X' ⟶⟨ 𝒞 ⟩ Y'}
+            (φ : Root.Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk g)
+            → (factorization_data X Y f).i ≫ map_z φ
+              ≡ Root.Arrow.Hom.left φ ≫ (factorization_data X' Y' g).i
+        unfolding map_z
+        i-map_z φ = sym (NatTrans.naturality (⇓ data'.i) φ)
 
-    -- If `P` descends along `Q`, then `MorphismProperty.diagonal P` descends along `Q`.
-    instance pub descends_along_diagonal :
-        ⦃pulC : HasPullbacks 𝒞⦄ (P Q : MorphismProperty (𝒞 ˢᵗ)) ⦃daPQ : DescendsAlong P Q⦄
-        ⦃riP : RespectsIso P⦄ ⦃subcQ : IsStableUnderBaseChange Q⦄
-        → DescendsAlong (diagonal P) Q
-    descends_along_diagonal P Q = DescendsAlong.mk' λ X Y Z f g i hf hfst. diagonal_iff.1 (
-        of_pullback-fst_of_DescendsAlong {P = P} {Q = Q}
-          (pullback-fst {P = Q} (pullback-snd g g ≫ g) f hf) (step f g (diagonal_iff.0 hfst)))
-      where
-        chain_c :
-            {P0 P1 P2 P3 P4 P5 P6 V : C} {s1 : P0 ⟶⟨ 𝒞 ⟩ P1} {r : P1 ⟶⟨ 𝒞 ⟩ P2} {c : P2 ⟶⟨ 𝒞 ⟩ P3}
-            {s2 : P3 ⟶⟨ 𝒞 ⟩ P4} {d : P4 ⟶⟨ 𝒞 ⟩ P5} {o : P5 ⟶⟨ 𝒞 ⟩ P6} {x : P6 ⟶⟨ 𝒞 ⟩ V}
-            {w : P5 ⟶⟨ 𝒞 ⟩ P4} {u : P4 ⟶⟨ 𝒞 ⟩ V} {z3 : P3 ⟶⟨ 𝒞 ⟩ V} {z2 : P2 ⟶⟨ 𝒞 ⟩ V}
-            {z1 : P1 ⟶⟨ 𝒞 ⟩ V} {z0 : P0 ⟶⟨ 𝒞 ⟩ V} (e1 : o ≫ x ≡ w ≫ u) (e2 : d ≫ w ≫ u ≡ u)
-            (e3 : s2 ≫ u ≡ z3) (e4 : c ≫ z3 ≡ z2) (e5 : r ≫ z2 ≡ z1) (e6 : s1 ≫ z1 ≡ z0)
-            → (s1 ≫ r ≫ c ≫ s2 ≫ d ≫ o) ≫ x ≡ z0
-        chain_c e1 e2 e3 e4 e5 e6 = simp Category.assoc (rw (e1, e2, e3, e4, e5, e6))
+        pub i-map_z_assoc :
+            {X Y X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X' ⟶⟨ 𝒞 ⟩ Y'}
+            (φ : Root.Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk g) {Z : C}
+            (h : (factorization_data X' Y' g).Z ⟶⟨ 𝒞 ⟩ Z)
+            → (factorization_data X Y f).i ≫ map_z φ ≫ h
+              ≡ Root.Arrow.Hom.left φ ≫ (factorization_data X' Y' g).i ≫ h
+        i-map_z_assoc φ h =
+            sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (i-map_z φ) h ∙ Category.assoc _ _ h
 
-        chp :
-            {A B D : C} {f₁ f₂ : A ⟶⟨ 𝒞 ⟩ D} {g₁ g₂ : B ⟶⟨ 𝒞 ⟩ D} (h₁ : f₁ ≐ f₂) (h₂ : g₁ ≐ g₂)
-            ⦃p₁ : HasPullback f₁ g₁⦄ ⦃p₂ : HasPullback f₂ g₂⦄
-            → ((pullback-congr_hom h₁ h₂).hom ≫ Root.pullback-fst f₂ g₂ ≡ Root.pullback-fst f₁ g₁)
-              × ((pullback-congr_hom h₁ h₂).hom ≫ pullback-snd f₂ g₂ ≡ pullback-snd f₁ g₁)
-        chp {A} {B} {f₁} {f₂} {g₁} {g₂} h₁ h₂ =
-            let w : (Root.pullback-fst f₁ g₁ ≫ 𝟙⟨ 𝒞 ⟩ A) ≫ f₂
-                ≡ (pullback-snd f₁ g₁ ≫ 𝟙⟨ 𝒞 ⟩ B) ≫ g₂ =
-              rw (Category.comp-id, Category.comp-id, ← out_eq h₁, ← out_eq h₂)
-                pullback-condition in
-            let e : (pullback-congr_hom h₁ h₂).hom ≡ _ = pullback-congr_hom-hom h₁ h₂ in
-            (ap (λ x. x ≫ Root.pullback-fst f₂ g₂) e
-                ∙ pullback-lift-fst _ _ (in_eq w)
-                ∙ Category.comp-id _,
-              ap (λ x. x ≫ pullback-snd f₂ g₂) e
-                ∙ pullback-lift-snd _ _ (in_eq w)
-                ∙ Category.comp-id _)
+        pub map_z-p :
+            {X Y X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X' ⟶⟨ 𝒞 ⟩ Y'}
+            (φ : Root.Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk g)
+            → map_z φ ≫ (factorization_data X' Y' g).p
+              ≡ (factorization_data X Y f).p ≫ Root.Arrow.Hom.right φ
+        unfolding map_z
+        map_z-p φ = NatTrans.naturality (⇓ data'.p) φ
 
-        step : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-            → El (
-                P
-                  (pullback f g)
-                  (pullback (Root.pullback-fst f g) (Root.pullback-fst f g))
-                  (pullback-diagonal (Root.pullback-fst f g)))
-            → El (
-                P
-                  (pullback (Root.pullback-fst (pullback-snd g g ≫ g) f) (pullback-diagonal g))
-                  (pullback (pullback-snd g g ≫ g) f)
-                  (Root.pullback-fst
-                    (Root.pullback-fst (pullback-snd g g ≫ g) f)
-                    (pullback-diagonal g)))
-        step f g h =
-            let b0 = pullback-snd g g ≫ g in
-            let a0 = Root.pullback-fst b0 f in
-            let dg = pullback-diagonal g in
-            let s1 = pullback_symmetry a0 dg in
-            let r = pullback_right_pullback_fst_iso b0 f dg in
-            let c = pullback-congr_hom (in_eq (pullback-diagonal-snd_assoc g g)) in_refl in
-            let s2 = pullback_symmetry g f in
-            let d = pullback-diagonal (Root.pullback-fst f g) in
-            let o = diagonal_obj_pullback_fst_iso f g in
-            let k = chp (in_eq (pullback-diagonal-snd_assoc g g)) in_refl in
-            let pc = pullback-condition in
-            let rf = pullback_right_pullback_fst_iso-hom-fst b0 f dg in
-            let sf = pullback_symmetry-hom-comp-fst a0 dg in
-            let e : Root.pullback-fst (Root.pullback-fst (pullback-snd g g ≫ g) f)
-                  (pullback-diagonal g)
-                ≡ s1.hom ≫ r.hom ≫ c.hom ≫ s2.hom ≫ d ≫ o.hom =
-              pullback-hom_ext
-                (pullback-hom_ext
-                  (ap (λ z. z ≫ Root.pullback-fst g g) pc
-                    ∙ Category.assoc _ _ _
-                    ∙ ap (λ z. pullback-snd a0 dg ≫ z) (pullback-diagonal-fst g)
-                    ∙ Category.comp-id _
-                    ∙ sym (
-                        Category.assoc _ _ _
-                        ∙ chain_c (diagonal_obj_pullback_fst_iso-hom-fst-fst f g)
-                            (pullback-diagonal-fst_assoc (Root.pullback-fst f g) (pullback-snd f g))
-                            (pullback_symmetry-hom-comp-snd g f) k.0 rf sf))
-                  (ap (λ z. z ≫ pullback-snd g g) pc
-                    ∙ Category.assoc _ _ _
-                    ∙ ap (λ z. pullback-snd a0 dg ≫ z) (pullback-diagonal-snd g)
-                    ∙ Category.comp-id _
-                    ∙ sym (
-                        Category.assoc _ _ _
-                        ∙ chain_c (diagonal_obj_pullback_fst_iso-hom-fst-snd f g)
-                            (pullback-diagonal-snd_assoc (Root.pullback-fst f g) (pullback-snd f g))
-                            (pullback_symmetry-hom-comp-snd g f) k.0 rf sf)))
-                (sym (
-                  chain_c (diagonal_obj_pullback_fst_iso-hom-snd f g)
-                    (pullback-diagonal-fst_assoc (Root.pullback-fst f g) (Root.pullback-fst f g))
-                    (pullback_symmetry-hom-comp-fst g f) k.1
-                    (pullback_right_pullback_fst_iso-hom-snd b0 f dg)
-                    (pullback_symmetry-hom-comp-snd_assoc a0 dg (pullback-snd b0 f)))) in
-            rw e (
-              (cancel_left_of_RespectsIso P s1.hom _ ⦃isof = Iso.is_iso_hom s1⦄).1 (
-                (cancel_left_of_RespectsIso P r.hom _ ⦃isof = Iso.is_iso_hom r⦄).1 (
-                  (cancel_left_of_RespectsIso P c.hom _ ⦃isof = Iso.is_iso_hom c⦄).1 (
-                    (cancel_left_of_RespectsIso P s2.hom _ ⦃isof = Iso.is_iso_hom s2⦄).1
-                      ((cancel_right_of_RespectsIso P d o.hom ⦃isog = Iso.is_iso_hom o⦄).1 h)))))
+        pub map_z-p_assoc :
+            {X Y X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X' ⟶⟨ 𝒞 ⟩ Y'}
+            (φ : Root.Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk g) {Z : C} (h : Y' ⟶⟨ 𝒞 ⟩ Z)
+            → map_z φ ≫ (factorization_data X' Y' g).p ≫ h
+              ≡ (factorization_data X Y f).p ≫ Root.Arrow.Hom.right φ ≫ h
+        map_z-p_assoc φ h =
+            sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (map_z-p φ) h ∙ Category.assoc _ _ h
 
-    pub eq_of_isomorphisms-DescendsAlong :
-        ⦃equC : HasEqualizers 𝒞⦄ ⦃pulC : HasPullbacks 𝒞⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
-        ⦃daCP : DescendsAlong (isomorphisms 𝒞) P⦄ ⦃subcP : IsStableUnderBaseChange P⦄ {X Y S T : C}
-        {f g : X ⟶⟨ 𝒞 ⟩ Y} {s : X ⟶⟨ 𝒞 ⟩ S} {t : Y ⟶⟨ 𝒞 ⟩ S} (hf : f ≫ t ≡ s) (hg : g ≫ t ≡ s)
-        (v : T ⟶⟨ 𝒞 ⟩ S) (hv : El (P T S v))
-        (H : pullback-map s v t v f
-            (𝟙⟨ 𝒞 ⟩ T)
-            (𝟙⟨ 𝒞 ⟩ S)
-            (unfold law in in_eq (rw (Category.comp-id, hf)))
-            (unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-          ≡ pullback-map s v t v g
-              (𝟙⟨ 𝒞 ⟩ T)
-              (𝟙⟨ 𝒞 ⟩ S)
-              (unfold law in in_eq (rw (Category.comp-id, hg)))
-              unfold law in in_eq (rw (Category.comp-id, Category.id-comp)))
-        → f ≡ g
-    eq_of_isomorphisms-DescendsAlong {P} ⦃daCP⦄ {f} {g} {s} hf hg v hv H =
-        let e = equalizer_pullback_map_iso (in_eq hf) (in_eq hg) v in
-        let this' : pullback-snd (equalizer-ι f g) (Root.pullback-fst s v)
-            ≡ e.inv ≫ equalizer-ι _ _ =
-          pullback-hom_ext
-            (sym (
-              Category.assoc _ _ _
-              ∙ equalizer_pullback_map_iso-inv-ι-fst (in_eq hf) (in_eq hg) v
-              ∙ pullback-condition))
-            (sym (
-              Category.assoc _ _ _
-              ∙ equalizer_pullback_map_iso-inv-ι-snd (in_eq hf) (in_eq hg) v)) in
-        let k : IsIso (pullback-snd (equalizer-ι f g) (Root.pullback-fst s v)) =
-          subst IsIso (sym this') (
-            (IsIso.comp_left_iff e.inv (equalizer-ι _ _) ⦃isof = Iso.is_iso_inv e⦄).1
-              (equalizer-ι_of_eq H)) in
-        eq_of_Epi-equalizer
-          ⦃epifg = epi_of_effective_epi (equalizer-ι f g)
-            ⦃eef = effective_epi_of_is_iso (equalizer-ι f g)
-              ⦃isof = dec (
-                of_IsPullback_of_DescendsAlong ⦃daPQ = daCP⦄
-                  (IsPullback.flip
-                    (IsPullback.of_HasPullback (equalizer-ι f g) (Root.pullback-fst s v)))
-                  (pullback-fst {P = P} s v hv) (enc k))⦄⦄⦄
+        pub map_z-id : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+            → map_z (𝟙⟨ Arrowᶜ 𝒞 ⟩ (Root.Arrow.mk f)) ≡ 𝟙⟨ 𝒞 ⟩ (factorization_data X Y f).Z
+        unfolding map_z
+        map_z-id f = Functor.map-id data'.Z (mathlib.CategoryTheory.Comma.Arrow.Arrow.mk f)
 
-    pub Faithful-over_pullback_of_isomorphisms-DescendsAlong-has_pullbacks_along :
-        ⦃pulC : HasPullbacks 𝒞⦄ {S T : C} (f : T ⟶⟨ 𝒞 ⟩ S) → HasPullbacksAlong f
-    Faithful-over_pullback_of_isomorphisms-DescendsAlong-has_pullbacks_along f =
-        dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))
+        pub map_z-comp :
+            {X Y X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X' ⟶⟨ 𝒞 ⟩ Y'}
+            (φ : Root.Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk g) {X'' Y'' : C} {h : X'' ⟶⟨ 𝒞 ⟩ Y''}
+            (ψ : Root.Arrow.mk g ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk h)
+            → map_z (φ ≫ ψ) ≡ map_z φ ≫ map_z ψ
+        unfolding map_z
+        map_z-comp φ ψ = Functor.map-comp data'.Z φ ψ
 
-    pub Faithful-over_pullback_of_isomorphisms-DescendsAlong :
-        ⦃pulC : HasPullbacks 𝒞⦄ ⦃equC : HasEqualizers 𝒞⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
-        ⦃daCP : DescendsAlong (isomorphisms 𝒞) P⦄ ⦃subcP : IsStableUnderBaseChange P⦄ {S T : C}
-        {f : T ⟶⟨ 𝒞 ⟩ S} (hf : El (P T S f))
-        → Functor.Faithful (
-            Over.pullback f
-              ⦃paf = Faithful-over_pullback_of_isomorphisms-DescendsAlong-has_pullbacks_along f⦄)
-    Faithful-over_pullback_of_isomorphisms-DescendsAlong {P} {f} hf = Functor.Faithful.mk λ X Y.
-        Injective.fold λ a b hab. Over.OverMorphism-ext (
-          eq_of_isomorphisms-DescendsAlong {P = P} (Over.w a) (Over.w b) f hf (
-            subst
-              (λ k.
-                (p : (Root.pullback-fst (Over.hom X) f ≫ Over.Hom.left a) ≫ Over.hom Y ≐ k ≫ f)
-                (q : (Root.pullback-fst (Over.hom X) f ≫ Over.Hom.left b) ≫ Over.hom Y ≐ k ≫ f)
-                → pullback-lift (Root.pullback-fst (Over.hom X) f ≫ Over.Hom.left a) k p
-                  ≡ pullback-lift (Root.pullback-fst (Over.hom X) f ≫ Over.Hom.left b) k q)
-              (sym (Category.comp-id (pullback-snd (Over.hom X) f)))
-              (λ _ _.
-                sym (Over.pullback-map_left f ⦃paf = _⦄ X {k = a})
-                ∙ ap Over.Hom.left hab
-                ∙ Over.pullback-map_left f ⦃paf = _⦄ X {k = b})
-              (in_eq (rw (Category.assoc, Over.w a, Category.comp-id, pullback-condition)))
-              (in_eq (rw (Category.assoc, Over.w b, Category.comp-id, pullback-condition)))))
+        pub map_z-comp_assoc :
+            {X Y X' Y' : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : X' ⟶⟨ 𝒞 ⟩ Y'}
+            (φ : Root.Arrow.mk f ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk g) {X'' Y'' : C} {h₁ : X'' ⟶⟨ 𝒞 ⟩ Y''}
+            (ψ : Root.Arrow.mk g ⟶⟨ Arrowᶜ 𝒞 ⟩ Root.Arrow.mk h₁) {Z : C}
+            (h₂ : (factorization_data X'' Y'' h₁).Z ⟶⟨ 𝒞 ⟩ Z)
+            → map_z (φ ≫ ψ) ≫ h₂ ≡ map_z φ ≫ map_z ψ ≫ h₂
+        map_z-comp_assoc φ ψ h₂ =
+            simp (Up.Factorization.MorphismProperty.FunctorialFactorizationData.map_z-comp,
+              Category.assoc)
 
-  -- `P` codescends along `Q` if whenever `Q` holds for `Z ⟶ X`, `P` holds for X ⟶ X ∐_Z Y implies
-  -- `P` holds for `Z ⟶ Y`.
-  pub record CodescendsAlong {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (P Q : MorphismProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
-    pub of_is_pushout' :
-        (Z X Y A : C) (f : Z ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ Y) (inl' : X ⟶⟨ 𝒞 ⟩ A) (inr' : Y ⟶⟨ 𝒞 ⟩ A)
-        → IsPushout f g inl' inr'
-        → El (Q Z X f)
-        → El (P X A inl')
-        → El (P Z Y g)
+      pub functor_category-Z-obj_map_w {μ ν} :
+          (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (f : Root.Arrow (𝒥 ⥤ᶜ 𝒞)) {X Y : J}
+          (φ : X ⟶⟨ 𝒥 ⟩ Y)
+          → Root.Arrow.left f $₁ φ ≫ Root.Arrow.hom (Root.Arrow.mk ((⇓ (Root.Arrow.hom f)).app Y))
+            ≐ Root.Arrow.hom (Root.Arrow.mk ((⇓ (Root.Arrow.hom f)).app X))
+              ≫ Root.Arrow.right f $₁ φ
+      functor_category-Z-obj_map_w J f φ = in_eq (simp NatTrans.naturality)
 
-  abbrev pub CodescendsAlongᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : MorphismProperty (𝒞 ˢᵗ)) → Ω
-  CodescendsAlongᵖ P Q = ⟪ CodescendsAlong P Q ⟫
+      mod _ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} (data' : FunctorialFactorizationData W₁ W₂) where
+        -- Auxiliary definition for `MorphismProperty.FunctorialFactorizationData.functor_category`.
+        abbrev pub functor_category-Z {μ ν} :
+            {J : Type μ} ⦃cJ : Coded J⦄ (𝒥 : Category {μ, ν} J) → Arrowᶜ (𝒥 ⥤ᶜ 𝒞) ⥤ 𝒥 ⥤ᶜ 𝒞
+        functor_category-Z 𝒥 =
+            let instance i𝒥 = 𝒥 in
+            record {
+              obj = λ f. record {
+                obj = λ j.
+                    (factorization_data data' ((Root.Arrow.left f).obj j)
+                      ((Root.Arrow.right f).obj j) ((⇓ (Root.Arrow.hom f)).app j)).Z;
+                map = λ X Y φ. map_z data' (
+                    Root.Arrow.hom_mk (Root.Arrow.left f $₁ φ) (Root.Arrow.right f $₁ φ)
+                      (in_eq (simp NatTrans.naturality)));
+                map_id' =
+                    unfold CategoryStruct-id in
+                    λ j. rw (← map_z-id) (
+                      in_eq (
+                        ap (map_z data')
+                          (Root.Arrow.hom_ext _ _ (simp Functor.map-id) (simp Functor.map-id))));
+                map_comp' =
+                    unfold CategoryStruct-comp in
+                    λ X Y Z x x'. rw (← map_z-comp) (
+                      in_eq (
+                        ap (map_z data') (
+                          Root.Arrow.hom_ext _ _ (simp Functor.map-comp) (simp Functor.map-comp))));
+              };
+              map = λ X Y τ. record {
+                out = record {
+                  app = λ j. map_z data' (
+                      Root.Arrow.hom_mk ((⇓ (Root.Arrow.Hom.left τ)).app j)
+                        ((⇓ (Root.Arrow.Hom.right τ)).app j)
+                        (in_eq (
+                          sym (NatTrans.comp-app (Root.Arrow.Hom.left τ) (Root.Arrow.hom Y) j)
+                          ∙ ap (λ h. (⇓ h).app j) (Root.Arrow.w τ)
+                          ∙ NatTrans.comp-app (Root.Arrow.hom X) (Root.Arrow.Hom.right τ) j)));
+                  naturality' =
+                      unfold law in
+                      in_all₃ λ X' Y' f. in_eq (
+                        sym (map_z-comp data' _ _)
+                        ∙ ap (map_z data') (
+                            Root.Arrow.hom_ext _ _
+                              (simp (Root.Arrow.comp_left, Root.Arrow.hom_mk_left)
+                                (NatTrans.naturality (⇓ (Root.Arrow.Hom.left τ)) f))
+                              (simp (Root.Arrow.comp_right, Root.Arrow.hom_mk_right)
+                                (NatTrans.naturality (⇓ (Root.Arrow.Hom.right τ)) f)))
+                        ∙ map_z-comp data' _ _);
+                };
+              };
+              map_id' =
+                  unfold CategoryStruct-comp CategoryStruct-id in
+                  λ f. in_eq (NatTrans.ext'
+                      (fun_ext λ j. map_z-id data' ((⇓ (Root.Arrow.hom f)).app j)));
+              map_comp' =
+                  unfold CategoryStruct-comp in
+                  λ X Y Z f g. in_eq (NatTrans.ext' (
+                      fun_ext λ j.
+                        ap (map_z data') (Root.Arrow.hom_ext _ _ refl refl)
+                        ∙ map_z-comp data' _ _));
+            }
 
-  pub mod CodescendsAlong where
+        pub functor_category-Z-obj-obj {μ ν} :
+            (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (f : Root.Arrow (𝒥 ⥤ᶜ 𝒞)) (j : J)
+            → ((functor_category-Z 𝒥).obj f).obj j
+              ≡ (factorization_data data'
+                  ((Root.Arrow.left f).obj j)
+                  ((Root.Arrow.right f).obj j)
+                  ((⇓ (Root.Arrow.hom f)).app j)).Z
+        functor_category-Z-obj-obj J f j = refl
+
+        pub functor_category-Z-map-app {μ ν} :
+            (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ {X Y : Root.Arrow (𝒥 ⥤ᶜ 𝒞)}
+            (τ : X ⟶⟨ Arrowᶜ (𝒥 ⥤ᶜ 𝒞) ⟩ Y) (j : J)
+            → (⇓ (functor_category-Z 𝒥 $₁ τ)).app j
+              ≡ map_z data' (
+                  Root.Arrow.hom_mk
+                    ((⇓ (Root.Arrow.Hom.left τ)).app j)
+                    ((⇓ (Root.Arrow.Hom.right τ)).app j)
+                    unfold CategoryStruct-comp in
+                      in_eq (congr_app (λ i. ⇓ (Root.Arrow.Hom.w τ i)) j))
+        functor_category-Z-map-app J τ j = refl
+
+        pub functor_category-Z-obj-map {μ ν} :
+            (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (f : Root.Arrow (𝒥 ⥤ᶜ 𝒞)) {X Y : J}
+            (φ : X ⟶⟨ 𝒥 ⟩ Y)
+            → (functor_category-Z 𝒥).obj f $₁ φ
+              ≡ map_z data' (
+                  Root.Arrow.hom_mk
+                    (Root.Arrow.left f $₁ φ)
+                    (Root.Arrow.right f $₁ φ)
+                    (functor_category-Z-obj_map_w J f φ))
+        functor_category-Z-obj-map J f φ = refl
+
+        pub functor_category-naturality {μ ν} :
+            (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (f : Root.Arrow (𝒥 ⥤ᶜ 𝒞)) (X Y : J)
+            (f' : X ⟶⟨ 𝒥 ⟩ Y)
+            → (Root.Arrow.left_func (𝒥 ⥤ᶜ 𝒞)).obj f $₁ f'
+                ≫ (factorization_data data'
+                    ((Root.Arrow.left f).obj Y)
+                    ((Root.Arrow.right f).obj Y)
+                    ((⇓ (Root.Arrow.hom f)).app Y)).i
+              ≐ (factorization_data data'
+                  ((Root.Arrow.left f).obj X)
+                  ((Root.Arrow.right f).obj X)
+                  ((⇓ (Root.Arrow.hom f)).app X)).i
+                ≫ (functor_category-Z 𝒥).obj f $₁ f'
+        functor_category-naturality J f _ _ _ = in_eq (simp i-map_z)
+
+        pub functor_category-i_naturality {μ ν} :
+            (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (X Y : Root.Arrow (𝒥 ⥤ᶜ 𝒞))
+            (f : X ⟶⟨ Arrowᶜ (𝒥 ⥤ᶜ 𝒞) ⟩ Y)
+            → Root.Arrow.left_func (𝒥 ⥤ᶜ 𝒞) $₁ f
+                ≫ ⇑ {F = (Root.Arrow.left_func (𝒥 ⥤ᶜ 𝒞)).obj Y ⟹ (functor_category-Z 𝒥).obj Y} (
+                    NatTrans-mk
+                      (λ j.
+                        (factorization_data data'
+                          ((Root.Arrow.left Y).obj j)
+                          ((Root.Arrow.right Y).obj j)
+                          ((⇓ (Root.Arrow.hom Y)).app j)).i)
+                      (enc (functor_category-naturality J ⦃𝒥 = 𝒥⦄ Y)))
+              ≐ ⇑ (
+                  NatTrans-mk
+                    (λ j.
+                      (factorization_data data'
+                        ((Root.Arrow.left X).obj j)
+                        ((Root.Arrow.right X).obj j)
+                        ((⇓ (Root.Arrow.hom X)).app j)).i)
+                    (enc (functor_category-naturality J ⦃𝒥 = 𝒥⦄ X)))
+                ≫ functor_category-Z 𝒥 $₁ f
+        functor_category-i_naturality J _ _ _ =
+            in_eq (NatTrans.ext' (fun_ext λ _. simp (NatTrans.comp-app, i-map_z)))
+
+        pub functor_category-p_naturality {μ ν} :
+            (J : Type μ) ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (f : Root.Arrow (𝒥 ⥤ᶜ 𝒞)) (X Y : J)
+            (f' : X ⟶⟨ 𝒥 ⟩ Y)
+            → (functor_category-Z 𝒥).obj f $₁ f'
+                ≫ (factorization_data data'
+                    ((Root.Arrow.left f).obj Y)
+                    ((Root.Arrow.right f).obj Y)
+                    ((⇓ (Root.Arrow.hom f)).app Y)).p
+              ≐ (factorization_data data'
+                  ((Root.Arrow.left f).obj X)
+                  ((Root.Arrow.right f).obj X)
+                  ((⇓ (Root.Arrow.hom f)).app X)).p
+                ≫ (Root.Arrow.right_func (𝒥 ⥤ᶜ 𝒞)).obj f $₁ f'
+        functor_category-p_naturality J f _ _ _ = in_eq (simp map_z-p)
+
+        -- A functorial factorization in the category `C` extends to the functor category `𝒥 ⥤ 𝒞`.
+        unfoldable pub functor_category {μ ν} : {J : Type μ} ⦃cJ : Coded J⦄ (𝒥 : Category {μ, ν} J)
+            → FunctorialFactorizationData
+                (MorphismProperty.functor_category W₁ 𝒥)
+                (MorphismProperty.functor_category W₂ 𝒥)
+        unfolding CategoryStruct-comp MorphismProperty.functor_category
+        functor_category {J} 𝒥 = record {
+          Z = functor_category-Z 𝒥;
+          i = ⇑ (record {
+            app = λ f. ⇑ (record {
+              app = λ j.
+                  (factorization_data data'
+                    ((mathlib.CategoryTheory.Comma.Arrow.Arrow.left f).obj j)
+                    ((mathlib.CategoryTheory.Comma.Arrow.Arrow.right f).obj j)
+                    ((⇓ (mathlib.CategoryTheory.Comma.Arrow.Arrow.hom f)).app j)).i;
+              naturality' =
+                  enc
+                    {P = (X Y : J) (f' : X ⟶⟨ 𝒥 ⟩ Y)
+                      → (mathlib.CategoryTheory.Comma.Arrow.Arrow.left_func (𝒥 ⥤ᶜ 𝒞)).obj f $₁ f'
+                          ≫ (factorization_data data'
+                              ((mathlib.CategoryTheory.Comma.Arrow.Arrow.left f).obj Y)
+                              ((mathlib.CategoryTheory.Comma.Arrow.Arrow.right f).obj Y)
+                              ((⇓ (mathlib.CategoryTheory.Comma.Arrow.Arrow.hom f)).app Y)).i
+                        ≐ (factorization_data data'
+                            ((mathlib.CategoryTheory.Comma.Arrow.Arrow.left f).obj X)
+                            ((mathlib.CategoryTheory.Comma.Arrow.Arrow.right f).obj X)
+                            ((⇓ (mathlib.CategoryTheory.Comma.Arrow.Arrow.hom f)).app X)).i
+                          ≫ (functor_category-Z 𝒥).obj f $₁ f'}
+                    λ _ _ _. in_eq (simp i-map_z);
+            });
+            naturality' = enc (functor_category-i_naturality J ⦃𝒥 = 𝒥⦄);
+          });
+          p = ⇑ (record {
+            app = λ f. ⇑ (record {
+              app = λ j.
+                  (factorization_data data' ((Root.Arrow.left f).obj j) ((Root.Arrow.right f).obj j)
+                    ((⇓ (Root.Arrow.hom f)).app j)).p;
+              naturality' =
+                  enc
+                    {P = (X Y : J) (f' : X ⟶⟨ 𝒥 ⟩ Y)
+                      → (functor_category-Z 𝒥).obj f $₁ f'
+                          ≫ (factorization_data data' ((Root.Arrow.left f).obj Y)
+                              ((Root.Arrow.right f).obj Y) ((⇓ (Root.Arrow.hom f)).app Y)).p
+                        ≐ (factorization_data data' ((Root.Arrow.left f).obj X)
+                            ((Root.Arrow.right f).obj X) ((⇓ (Root.Arrow.hom f)).app X)).p
+                          ≫ (Root.Arrow.right_func (𝒥 ⥤ᶜ 𝒞)).obj f $₁ f'}
+                    λ _ _ _. in_eq (simp map_z-p);
+            });
+            naturality' =
+                enc
+                  {P = (X Y : Root.Arrow (𝒥 ⥤ᶜ 𝒞)) (f : X ⟶⟨ Arrowᶜ (𝒥 ⥤ᶜ 𝒞) ⟩ Y)
+                    → functor_category-Z 𝒥 $₁ f
+                        ≫ ⇑
+                            {F = (functor_category-Z 𝒥).obj Y
+                              ⟹ (Root.Arrow.right_func (𝒥 ⥤ᶜ 𝒞)).obj Y}
+                            (record {
+                              app = λ j.
+                                  (factorization_data data' ((Root.Arrow.left Y).obj j)
+                                    ((Root.Arrow.right Y).obj j) ((⇓ (Root.Arrow.hom Y)).app j)).p;
+                              naturality' = enc (functor_category-p_naturality J ⦃𝒥 = 𝒥⦄ Y);
+                            })
+                      ≐ ⇑ (record {
+                        app = λ j.
+                            (factorization_data data' ((Root.Arrow.left X).obj j)
+                              ((Root.Arrow.right X).obj j) ((⇓ (Root.Arrow.hom X)).app j)).p;
+                        naturality' = enc (functor_category-p_naturality J ⦃𝒥 = 𝒥⦄ X);
+                      })
+                        ≫ Root.Arrow.right_func (𝒥 ⥤ᶜ 𝒞) $₁ f}
+                  λ X Y _. in_eq (NatTrans.ext' ⦃𝒞 = 𝒥⦄ {G = Y.right} (fun_ext λ _. simp map_z-p));
+          });
+          fac' = in_eq (
+              ap ⇑ (
+                NatTrans.ext (
+                  fun_ext λ f. ap ⇑ (
+                    NatTrans.ext ⦃𝒞 = _⦄ (
+                      fun_ext λ j.
+                        out_eq
+                          (factorization_data data' _ _ ((⇓ (Root.Arrow.hom f)).app j)).fac')))));
+          hi' = λ f. in_all λ j. (factorization_data data' _ _ ((⇓ (Root.Arrow.hom f)).app j)).hi';
+          hp' = λ f. in_all λ j. (factorization_data data' _ _ ((⇓ (Root.Arrow.hom f)).app j)).hp';
+        }
+
     mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {P Q : MorphismProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes : Enc (CodescendsAlong P Q)
+        {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} (s : FunctorialFactorizationData W₁ W₂) where
+      pub hi :
+          (f : Root.Arrow 𝒞) → El (W₁ ((Root.Arrow.left_func 𝒞).obj f) (s.Z.obj f) ((⇓ s.i).app f))
+      hi = s.hi'
+
+      pub hp :
+          (f : Root.Arrow 𝒞) → El (W₂ (s.Z.obj f) ((Root.Arrow.right_func 𝒞).obj f) ((⇓ s.p).app f))
+      hp = s.hp'
+
+  from FunctorialFactorizationData use coded as FunctorialFactorizationData-coded
+
+  -- The functorial factorization axiom for two classes of morphisms `W₁` and `W₂` in a
+  -- category `C`. It asserts that any morphism can be factored in a functorial manner
+  -- as a morphism in `W₁` followed by a morphism in `W₂`.
+  pub record HasFunctorialFactorization {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) : Type 0 where
+    pub nonempty_functorial_factorization_data' : Nonempty (FunctorialFactorizationData W₁ W₂)
+
+  abbrev pub HasFunctorialFactorizationᵖ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) → Ω
+  HasFunctorialFactorizationᵖ W₁ W₂ = ⟪ HasFunctorialFactorization W₁ W₂ ⟫
+
+  pub mod HasFunctorialFactorization where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} where
+      instance abbrev pub encodes : Enc (HasFunctorialFactorization W₁ W₂)
       encodes = by_prf λ x _ _. x
 
-      instance pub mere : Mere (CodescendsAlong P Q)
+      instance pub mere : Mere (HasFunctorialFactorization W₁ W₂)
       mere = Root.mere λ x _ _. x
 
       pub mk :
-          (of_is_pushout : (Z X Y A : C) (f : Z ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ Y) (inl' : X ⟶⟨ 𝒞 ⟩ A)
-              (inr' : Y ⟶⟨ 𝒞 ⟩ A)
-            → IsPushout f g inl' inr'
-            → El (Q Z X f)
-            → El (P X A inl')
-            → El (P Z Y g))
-          → CodescendsAlong P Q
-      mk of_is_pushout = record { of_is_pushout' = of_is_pushout }
+          (nonempty_functorial_factorization_data : Nonempty (FunctorialFactorizationData W₁ W₂))
+          → HasFunctorialFactorization W₁ W₂
+      mk nonempty_functorial_factorization_data = record {
+        nonempty_functorial_factorization_data' = nonempty_functorial_factorization_data;
+      }
 
-      pub of_IsPushout :
-          ⦃i : CodescendsAlong P Q⦄ {Z X Y A : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y}
-          {inl' : X ⟶⟨ 𝒞 ⟩ A} {inr' : Y ⟶⟨ 𝒞 ⟩ A}
-          → IsPushout f g inl' inr'
-          → El (Q Z X f)
-          → El (P X A inl')
-          → El (P Z Y g)
-      of_IsPushout ⦃i⦄ {Z} {X} {Y} {A} {f} {g} {inl'} {inr'} =
-          i.of_is_pushout' Z X Y A f g inl' inr'
+      pub Nonempty-FunctorialFactorizationData :
+          ⦃i : HasFunctorialFactorization W₁ W₂⦄ → Nonempty (FunctorialFactorizationData W₁ W₂)
+      Nonempty-FunctorialFactorizationData ⦃i⦄ = dec i.nonempty_functorial_factorization_data'
 
-  from CodescendsAlong use encodes as CodescendsAlong-encodes, mere as CodescendsAlong-mere
+  from HasFunctorialFactorization use
+      encodes as HasFunctorialFactorization-encodes, mere as HasFunctorialFactorization-mere
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {P Q : MorphismProperty (𝒞 ˢᵗ)} {Z X Y A : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y}
-        {inl' : X ⟶⟨ 𝒞 ⟩ A} {inr' : Y ⟶⟨ 𝒞 ⟩ A} where
-      pub of_IsPushout_of_CodescendsAlong :
-          ⦃caPQ : CodescendsAlong P Q⦄ (h : IsPushout f g inl' inr') (hf : El (Q Z X f))
-          (hinl : El (P X A inl'))
-          → El (P Z Y g)
-      of_IsPushout_of_CodescendsAlong ⦃caPQ⦄ h hf hinl =
-          CodescendsAlong.of_IsPushout ⦃i = caPQ⦄ h hf hinl
+    -- A chosen term in `FunctorialFactorizationData W₁ W₂` when the functorial
+    -- factorization axiom `HasFunctorialFactorization W₁ W₂` holds.
+    unfoldable pub functorial_factorization_data :
+        (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) ⦃ffW₁W₂ : HasFunctorialFactorization W₁ W₂⦄
+        → FunctorialFactorizationData W₁ W₂
+    functorial_factorization_data W₁ W₂ ⦃ffW₁W₂⦄ =
+        Nonempty.some ffW₁W₂.nonempty_functorial_factorization_data'
 
-      pub iff_of_IsPushout :
-          ⦃succP : IsStableUnderCobaseChange P⦄ ⦃caPQ : CodescendsAlong P Q⦄
-          (h : IsPushout f g inl' inr') (hg : El (Q Z X f))
-          → El (P X A inl') ↔ El (P Z Y g)
-      iff_of_IsPushout ⦃caPQ⦄ h hg =
-          (of_IsPushout_of_CodescendsAlong ⦃caPQ = caPQ⦄ h hg, of_IsPushout {P = P} h)
+    instance pub has_factorization :
+        (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) ⦃ffW₁W₂ : HasFunctorialFactorization W₁ W₂⦄
+        → HasFactorization W₁ W₂
+    has_factorization W₁ W₂ = HasFactorization.mk λ X Y f.
+        Nonempty.intro (
+          FunctorialFactorizationData.factorization_data (functorial_factorization_data W₁ W₂) X Y
+            f)
 
-    mod _ {P Q : MorphismProperty (𝒞 ˢᵗ)} {Z X Y : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} where
-      pub of_pushout-inl_of_CodescendsAlong :
-          ⦃caPQ : CodescendsAlong P Q⦄ ⦃pusfg : HasPushout f g⦄ (hf : El (Q Z X f))
-          (hinl : El (P X (pushout f g) (pushout-inl f g)))
-          → El (P Z Y g)
-      of_pushout-inl_of_CodescendsAlong hf hinl =
-          grind (of_IsPushout_of_CodescendsAlong, IsPushout.of_HasPushout)
+    instance pub has_functorial_factorization_functor_category {μ ν} :
+        (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) ⦃ffW₁W₂ : HasFunctorialFactorization W₁ W₂⦄ (J : Type μ)
+        ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄
+        → HasFunctorialFactorization (functor_category W₁ 𝒥) (functor_category W₂ 𝒥)
+    has_functorial_factorization_functor_category W₁ W₂ J ⦃𝒥⦄ = HasFunctorialFactorization.mk (
+        Nonempty.intro
+          (FunctorialFactorizationData.functor_category (functorial_factorization_data W₁ W₂) 𝒥))
 
-      pub pushout-inl_iff :
-          ⦃succP : IsStableUnderCobaseChange P⦄ ⦃caPQ : CodescendsAlong P Q⦄
-          ⦃pusfg : HasPushout f g⦄ (hf : El (Q Z X f))
-          → El (P X (pushout f g) (pushout-inl f g)) ↔ El (P Z Y g)
-      pushout-inl_iff hf = grind (iff_of_IsPushout, IsPushout.of_HasPushout)
+  pub mod MapFactorizationData where
+    -- The term in `MapFactorizationData (inverse_image W₁ F)
+    -- (inverse_image W₂ F) f` deduced from
+    -- `h : MapFactorizationData W₁ W₂ (F $₁ f)` when `F` is an equivalence of
+    -- categories and both `W₁` and `W₂` respect isomorphisms.
+    unfoldable pub of_is_equivalence {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+        ⦃𝒟 : Category {κ, ν} D⦄ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)} {F : 𝒟 ⥤ 𝒞}
+        ⦃equF : Functor.IsEquivalence F⦄ ⦃riW₁ : RespectsIso W₁⦄ ⦃riW₂ : RespectsIso W₂⦄ {X Y : D}
+        {f : X ⟶⟨ 𝒟 ⟩ Y} (h : MapFactorizationData W₁ W₂ (F $₁ f))
+        → MapFactorizationData (inverse_image W₁ F) (inverse_image W₂ F) f
+    unfolding inverse_image
+    of_is_equivalence ⦃𝒞⦄ {W₁} {W₂} {F} h = record {
+      Z = Functor.obj_preimage F h.Z;
+      i = Functor.preimage F (h.i ≫ (Functor.obj_obj_preimage_iso F h.Z).inv);
+      p = Functor.preimage F ((Functor.obj_obj_preimage_iso F h.Z).hom ≫ h.p);
+      fac' = in_eq (
+          Injective.unfold (Functor.map-Injective F) _ _ (
+            rw (Functor.map-comp,
+              Functor.map-preimage F (h.i ≫ (Functor.obj_obj_preimage_iso F h.Z).inv),
+              Functor.map-preimage, Category.assoc, Iso.inv-hom-id_assoc, fac)));
+      hi' =
+          (MorphismProperty.Arrow.mk-iso_iff W₁ (
+              Root.Arrow.iso_mk (Iso.refl 𝒞 _) (Iso.symm (Functor.obj_obj_preimage_iso F h.Z))
+                (in_eq (simp (Functor.map-preimage, Category.id-comp))))).0
+            h.hi';
+      hp' =
+          (MorphismProperty.Arrow.mk-iso_iff W₂ (
+              Root.Arrow.iso_mk (Iso.symm (Functor.obj_obj_preimage_iso F h.Z)) (Iso.refl 𝒞 _)
+                (in_eq (simp (Functor.map-preimage, Iso.inv-hom-id_assoc, Category.comp-id))))).0
+            h.hp';
+    }
 
-      pub of_pushout-inr_of_CodescendsAlong :
-          ⦃caPQ : CodescendsAlong P Q⦄ ⦃pusfg : HasPushout f g⦄ (hg : El (Q Z Y g))
-          (hinr : El (P Y (pushout f g) (pushout-inr f g)))
-          → El (P Z X f)
-      of_pushout-inr_of_CodescendsAlong hg hinr =
-          of_IsPushout_of_CodescendsAlong {P = P} {Q = Q}
-            (IsPushout.flip (IsPushout.of_HasPushout f g)) hg hinr
+  instance pub has_factorization_inverse_image {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ (W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)) (F : 𝒟 ⥤ 𝒞)
+      ⦃equF : Functor.IsEquivalence F⦄ ⦃riW₁ : RespectsIso W₁⦄ ⦃riW₂ : RespectsIso W₂⦄
+      ⦃facW₁W₂ : HasFactorization W₁ W₂⦄
+      → HasFactorization (inverse_image W₁ F) (inverse_image W₂ F)
+  has_factorization_inverse_image W₁ W₂ F = HasFactorization.mk λ X Y f. Nonempty.intro (
+      MapFactorizationData.of_is_equivalence
+        (factorization_data W₁ W₂ (F.obj X) (F.obj Y) (F $₁ f)))
 
-      pub pushout-inr_iff :
-          ⦃succP : IsStableUnderCobaseChange P⦄ ⦃caPQ : CodescendsAlong P Q⦄
-          ⦃pusfg : HasPushout f g⦄ (hg : El (Q Z Y g))
-          → El (P Y (pushout f g) (pushout-inr f g)) ↔ El (P Z X f)
-      pushout-inr_iff hg =
-          iff_of_IsPushout {P = P} {Q = Q} (IsPushout.flip (IsPushout.of_HasPushout f g)) hg
-
-  pub mod CodescendsAlong where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      pub of_le : {P Q W : MorphismProperty (𝒞 ˢᵗ)} ⦃caPQ : CodescendsAlong P Q⦄ (hle : W ≤ Q)
-          → CodescendsAlong P W
-      unfolding ◌≤ᵖ◌
-      of_le ⦃caPQ⦄ hle = mk λ Z X _ _ f _ _ _ h hg. of_IsPushout ⦃i = caPQ⦄ h (hle ⬝ Z ⬝ X ⬝ f ⬝ hg)
-
-      instance pub top : {Q : MorphismProperty (𝒞 ˢᵗ)} → CodescendsAlong ⊤ Q
-      top = mk λ _ _ _ _ _ _ _ _ _ _ _. in_true
-
-      instance pub inf :
-          {P Q W : MorphismProperty (𝒞 ˢᵗ)} ⦃caPQ : CodescendsAlong P Q⦄
-          ⦃caWQ : CodescendsAlong W Q⦄
-          → CodescendsAlong (P ⊓ W) Q
-      inf ⦃caPQ⦄ ⦃caWQ⦄ = mk λ _ _ _ _ _ _ _ _ h hg hfst.
-          in_and (of_IsPushout ⦃i = caPQ⦄ h hg (hfst ⬝₀)) (of_IsPushout ⦃i = caWQ⦄ h hg (hfst ⬝₁))
-
-      -- Alternative constructor for `CodescendsAlong` using `HasPushout`.
-      pub mk' :
-          {P Q : MorphismProperty (𝒞 ˢᵗ)} ⦃riP : RespectsIso P⦄
-          (H : (X Y Z : C) (f : Z ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ Y) (i : HasPushout f g)
-            → El (Q Z X f)
-            → El (P X (pushout f g ⦃pusfg = i⦄) (pushout-inl f g ⦃pusfg = i⦄))
-            → El (P Z Y g))
-          → CodescendsAlong P Q
-      mk' {P} H = mk λ A X Y _ f g _ _ h hf hfst.
-          let this = IsPushout.has_pushout h in
-          H X Y A f g this hf (
-            (cancel_right_of_RespectsIso P (pushout-inl f g ⦃pusfg = this⦄)
-                (IsPushout.iso_pushout h ⦃pusfg = this⦄).inv
-                ⦃isog = Iso.is_iso_inv (IsPushout.iso_pushout h ⦃pusfg = this⦄)⦄).0
-              (rw IsPushout.inl-iso_pushout-inv hfst))
-
-  from CodescendsAlong use top as CodescendsAlong-top, inf as CodescendsAlong-inf
-
-  instance pub codescends_along {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P Q : MorphismProperty (𝒞 ˢᵗ)}
-      ⦃succQ : IsStableUnderCobaseChange Q⦄ ⦃oppPQ : HasOfPostcompProperty P Q⦄
-      ⦃rlPQ : RespectsLeft P Q⦄
-      → CodescendsAlong P Q
-  codescends_along {P} {Q} ⦃rlPQ⦄ = CodescendsAlong.mk λ _ _ _ _ f g inl' inr' h hf hinl.
-      of_postcomp P {W' = Q} g inr' (of_IsPushout {P = Q} (IsPushout.flip h) hf)
-        (rw (← CommSq.w h.to_comm_sq') (RespectsLeft.precomp ⦃rlPQ = rlPQ⦄ f hf inl' hinl))
-
-pub from MorphismProperty.DescendsAlong use
-    encodes as MorphismProperty-DescendsAlong-encodes, top as MorphismProperty-DescendsAlong-top,
-    inf as MorphismProperty-DescendsAlong-inf, mere as MorphismProperty-DescendsAlong-mere
+pub from MorphismProperty.MapFactorizationData use
+    coded as MorphismProperty-MapFactorizationData-coded
+pub from MorphismProperty.HasFactorization use encodes as MorphismProperty-HasFactorization-encodes
+pub from MorphismProperty.FunctorialFactorizationData use
+    coded as MorphismProperty-FunctorialFactorizationData-coded
+pub from MorphismProperty.HasFunctorialFactorization use
+    encodes as MorphismProperty-HasFunctorialFactorization-encodes,
+    mere as MorphismProperty-HasFunctorialFactorization-mere
 pub from MorphismProperty use
-    descends_along as MorphismProperty-descends_along,
-    descends_along_diagonal as MorphismProperty-descends_along_diagonal,
-    codescends_along as MorphismProperty-codescends_along
-pub from MorphismProperty.CodescendsAlong use
-    encodes as MorphismProperty-CodescendsAlong-encodes,
-    top as MorphismProperty-CodescendsAlong-top, inf as MorphismProperty-CodescendsAlong-inf,
-    mere as MorphismProperty-CodescendsAlong-mere
+    has_factorization as MorphismProperty-has_factorization,
+    has_functorial_factorization_functor_category as MorphismProperty-has_functorial_factorization_functor_category,
+    has_factorization_inverse_image as MorphismProperty-has_factorization_inverse_image
+
+-- ── rulesets
+pub ruleset simps = (MorphismProperty.FunctorialFactorizationData.fac_app,
+    MorphismProperty.FunctorialFactorizationData.i-map_z,
+    MorphismProperty.FunctorialFactorizationData.fac_assoc,
+    MorphismProperty.MapFactorizationData.fac,
+    MorphismProperty.MapFactorizationData.op_equiv_symm_apply,
+    MorphismProperty.FunctorialFactorizationData.map_z-id,
+    MorphismProperty.FunctorialFactorizationData.map_z-comp,
+    MorphismProperty.FunctorialFactorizationData.map_z-p,
+    MorphismProperty.FunctorialFactorizationData.functor_category-Z-obj-obj,
+    MorphismProperty.FunctorialFactorizationData.map_z-p_assoc,
+    MorphismProperty.FunctorialFactorizationData.i-map_z_assoc,
+    MorphismProperty.FunctorialFactorizationData.fac_app_assoc,
+    MorphismProperty.MapFactorizationData.op_equiv_apply,
+    MorphismProperty.MapFactorizationData.fac_assoc)
+
+pub ruleset unmarked = (MorphismProperty.has_factorization_opposite_op)

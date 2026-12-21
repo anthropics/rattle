@@ -1,176 +1,238 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `ownership/src/Place/OwnTags.antt`.
-mod OwnTags {𝓁} where
-from Prim.Native.Nat use ℕ, ◌/◌, ◌≤◌
-from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
-from RattleAssertions.Shares use Share, half
-from RattleLanguage.Bytes use Range, end_of, from_offset, in_range, range, read_number
-from RattleLanguage.Layout use Layout, arrange, extent_of, is_supported, layout_within, shape_from
-from RattleLanguage.Layout.Rules use
-    Case, Plan, arrangement_of, best_plan, case_of, cases_from, with_tag_in_front
-from RattleLanguage.Layout.Shapes use Shape, read_variant, tags_differ, variant_of_tag
-from RattleLanguage.Options use bind, traverse
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use IntTy, Repr, TypeDefinition
-from RattleLanguage.Types use Concrete, Declarations, GenericArgs, instance_of
-from RattleLanguage.Value use Pointer, width
-from RattleOwnership.Place {𝓁} use covers, has_tag, out_of, remainder
-from RattleOwnership.Place.OwnTags {𝓁} use TagIsApart
-from RattleOwnership.Values use
-    HasLayout, HasVariants, IsVariant, fields_for, or_else, shape_for, type_size
-from RattleSep.Place {𝓁} use tag_bytes
-from RattleSep.Places.Fields {𝓁} use tag_within
-from RattleSep.Places.Laws {𝓁} use run_join, run_split
-from RattleSep.Places.Niches {𝓁} use
-    TagInRemainder, out_of_same, range_read, tagged_in_remainder, without_bytes
-from RattleSep.Places.Plans use one_case
-from RattleSep.Places.Typing use structure_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use applied, assuming, itself, mono, ◌⨾◌
+-- Putting a place together from parts that are each held at some unknown share, and its padding.
+mod Padding {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Ghost {𝓁} use each_below
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use Share, half, whole
+from RattleLanguage.Bytes use Bytes, in_range
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Byte, Pointer
+from RattleOwnership.Place {𝓁} use covers, halves, only_partly, out_of, remainder, some_share
+from RattleOwnership.Values use fields_for, type_size
+from RattleSep.Memory {𝓁} use byte_agree, byte_join, byte_split
+from RattleSep.Obtaining use learn
+from RattleSep.Place {𝓁} use lent_remainder, tag_bytes
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, applied, assoc, assoc', assuming, comm, drop_emp, itself, mono, rotate,
+    ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, for_all, for_each, for_each_beside, give, picking
 from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
-from RattleTriples.Memory {𝓁} use Machine
-from std.Bool use Bool, false, not, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleTriples.Locations use offset_by
+from RattleTriples.Memory {𝓁} use Machine, byte_at
+from std.Bool use Bool, cond, false, not, true
+from std.List use [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub asks_own_tag : (tag : Option IntTy) (variants : List (List Concrete)) → Bool
-asks_own_tag (some _) _ = true
-asks_own_tag none [ _ ] = true
-asks_own_tag none _ = false
+as_halves : (q : Share) → (n : ℕ) × (q ≡ halves n)
+as_halves whole = (0, refl)
+as_halves (half q) = let (n, e) = as_halves q in (suc n, ap half e)
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev IsItsOwn : Shape → Type 0
-  IsItsOwn shape = (shape.tag ≡ range 0 0) ⊎ (shape.untagged ≡ none)
+mod _ ⦃R : Resources⦄ where
+  pub record Halves (Φ : Share → Assertion) : Type (𝓁 + 1) where
+    pub split : (q : Share) → Φ q ⊢ Φ (half q) ∗ Φ (half q)
+    pub join : (q : Share) → Φ (half q) ∗ Φ (half q) ⊢ Φ q
 
-  abbrev pub HasOwnTag : Concrete → Type 0
-  HasOwnTag c = HasLayout c → IsItsOwn (shape_for c)
+  pub all_of_it : (P : Assertion) → P ⊢ out_of P P
+  all_of_it P = alone ⨾ mono itself (assuming _ _ _ drop_emp)
 
-  abbrev planned : List Case → Option IntTy → Plan
-  planned cases tag = elim tag as (λ _. Plan) [
-    | some ty ↦ with_tag_in_front D.target cases (width ty / 8)
-    | none ↦ best_plan D.target cases
-  ]
+  pub out_of_both : (P Q F G : Assertion) → out_of P F ∗ out_of Q G ⊢ out_of (P ∗ Q) (F ∗ G)
+  out_of_both P Q F G =
+      assoc _ _ _
+      ⨾ mono itself (rotate _ _ _)
+      ⨾ assoc' _ _ _
+      ⨾ mono itself (
+          assuming _ _ _ (
+            assoc _ _ _ ⨾ mono itself (rotate _ _ _) ⨾ assoc' _ _ _ ⨾ mono (applied _) (applied _)))
 
-  as_arranged :
-      (layout : Concrete → Option Layout) (repr : Repr) (tag : Option IntTy)
-      (variants : List (List Concrete)) (layouts : List (List Layout))
-      → repr.tag ≡ tag
-      → asks_own_tag tag variants ≡ true
-      → traverse (traverse layout) variants ≡ some layouts
-      → IsItsOwn (shape_from (arrangement_of D.target repr (map (map extent_of) layouts)) layouts)
-  as_arranged _ repr (some _) _ layouts is_tag _ _ =
-      inr (
-        ap (λ tag. (planned (cases_from repr 0 (map (map extent_of) layouts)) tag).untagged) is_tag)
-  as_arranged layout repr none [ types ] layouts is_tag _ laid_out =
-      let (fields, _, is_one) =
-        bind_found {B = List (List Layout)} (traverse layout types) (λ one. some [ one ])
-          laid_out in
-      let case = case_of repr 0 (map extent_of fields) in
-      inl (
-        ap (λ all. (arrangement_of D.target repr (map (map extent_of) (or_else [] all))).tag)
-          (sym is_one)
-        ∙ ap (λ (it : Plan). it.tag) (ap (planned [ case ]) is_tag ∙ sym (one_case D.target case)))
-  as_arranged _ _ none _ _ _ clash _ = absurd (cc only clash)
+  lowered : {Φ : Share → Assertion}
+      → Halves Φ
+      → (n more : ℕ) → Φ (halves n) ⊢ out_of (Φ (halves (more + n))) (Φ (halves n))
+  lowered {Φ} laws n zero =
+      let e : n ≡ 0 + n = omega in all_of_it _ ⨾ along (λ k. out_of (Φ (halves k)) (Φ (halves n))) e
+  lowered {Φ} laws n (suc more) =
+      let q = halves (more + n) in
+      let e : suc (more + n) ≡ suc more + n = omega in
+      lowered laws n more
+      ⨾ mono (laws.split q) itself
+      ⨾ assoc _ _ _
+      ⨾ mono itself (
+          assuming _ (Φ (half q)) (Φ (halves n))
+            (mono (comm _ _) itself ⨾ assoc _ _ _ ⨾ mono itself (laws.join q) ⨾ applied _))
+      ⨾ along (λ k. out_of (Φ (halves k)) (Φ (halves n))) e
 
-  pub has_own_tag :
-      {id : ℕ} {arguments : GenericArgs} {variants : List (List Concrete)} (mir : TypeDefinition)
-      → D.types id ≡ some mir
-      → asks_own_tag mir.repr.tag variants ≡ true
-      → HasVariants (instance_of id arguments) false variants
-      → HasOwnTag (instance_of id arguments)
-  has_own_tag {id} {arguments} {variants} mir is_declared asks declared h =
-      let layout = layout_within D D.limits.max_type_depth in
-      let finish = λ (definition : TypeDefinition) (all : List (List Concrete)).
-        bind (traverse (traverse layout) all) (arrange D definition.repr all) in
-      let found : finish mir variants ≡ some (shape_for (instance_of id arguments)) =
-        (λ i.
-          bind (sym is_declared i)
-            λ definition. bind (sym declared.variants_are i) (finish definition))
-        ∙ (structure_of h declared).has_shape in
-      let (layouts, laid_out, chosen) =
-        bind_found (traverse (traverse layout) variants) (arrange D mir.repr variants) found in
-      let shape =
-        shape_from (arrangement_of D.target mir.repr (map (map extent_of) layouts)) layouts in
-      subst IsItsOwn
-        (only_if_found (tags_differ shape.tags && is_supported D.target mir.repr variants shape)
-          shape chosen).1
-        (as_arranged layout mir.repr mir.repr.tag variants layouts refl asks laid_out)
+  pub any_smaller : {Φ : Share → Assertion} → Halves Φ → (q : Share) → Φ q ⊢ some_share Φ (Φ q)
+  unfolding some_share
+  any_smaller {Φ} laws q =
+      let (n, e) = as_halves q in
+      choosing _ n (
+        for_all λ z.
+          let (k, deeper) = z in
+          let sum : k - n + n ≡ k = omega in
+          along Φ e
+          ⨾ lowered laws n (k - n)
+          ⨾ along (λ j. out_of (Φ (halves j)) (Φ (halves n))) sum
+          ⨾ along (λ r. out_of (Φ (halves k)) (Φ r)) (sym e))
+
+  pub pick_share :
+      (Φ : Share → Assertion) (F : Assertion) → some_share Φ F ⊢ exists λ q. out_of (Φ q) F
+  unfolding some_share
+  pick_share Φ F = for_each λ n.
+      choosing _ (halves n)
+        (picking (λ (z : (k : ℕ) × n ≤ k). out_of (Φ (halves z.0)) F) (n, omega))
+
+  pub common_share : (Φ Ψ : Share → Assertion) (F G : Assertion)
+      → some_share Φ F ∗ some_share Ψ G ⊢ some_share (λ q. Φ q ∗ Ψ q) (F ∗ G)
+  unfolding some_share
+  common_share Φ Ψ F G = by do
+    from [ "a", "b" ]
+    m ← obtain "a" itself
+    n ← obtain "b" itself
+    exact [ "a", "b" ] (
+        choosing _ (m + n) (
+          for_all λ z.
+            let (k, deeper) = z in
+            let past_m : m ≤ k = omega in
+            let past_n : n ≤ k = omega in
+            mono (picking _ (k, past_m)) (picking _ (k, past_n))
+            ⨾ out_of_both (Φ (halves k)) (Ψ (halves k)) F G))
+
+  pub share_then : (Φ : Share → Assertion) (F Frame G : Assertion)
+      → F ∗ Frame ⊢ G
+      → some_share Φ F ∗ Frame ⊢ some_share Φ G
+  unfolding some_share
+  share_then Φ F Frame G e = for_each_beside _ _ λ n. choosing _ n (
+      for_all λ z.
+        mono (picking _ z) itself
+        ⨾ assoc _ _ _
+        ⨾ mono itself (
+            assuming _ _ _
+              (mono (comm _ _) itself ⨾ assoc _ _ _ ⨾ mono itself (applied _) ⨾ comm _ _ ⨾ e)))
+
+  pub share_of_same : (Φ Ψ : Share → Assertion) (F : Assertion)
+      → ((q : Share) → Φ q ⊢ out_of (Ψ q) (Φ q))
+      → some_share Φ F ⊢ some_share Ψ F
+  unfolding some_share
+  share_of_same Φ Ψ F e = for_each λ n. choosing _ n (
+      for_all λ z.
+        picking _ z
+        ⨾ mono (e (halves z.0)) itself
+        ⨾ assoc _ _ _
+        ⨾ mono itself (
+            assuming _ _ _
+              (mono (comm _ _) itself ⨾ assoc _ _ _ ⨾ mono itself (applied _) ⨾ applied _)))
+
+  pub each_out_of : (n : ℕ) (P F : ℕ → Assertion)
+      → ((i : ℕ) → F i ⊢ out_of (P i) (F i))
+      → each_below n F ⊢ out_of (each_below n P) (each_below n F)
+  each_out_of zero P F e = all_of_it emp
+  each_out_of (suc n) P F e = mono (e n) (each_out_of n P F e) ⨾ out_of_both _ _ _ _
+
+  crossed : (P Q X Y : Assertion) → (P ∗ Q) ∗ X ∗ Y ⊢ (P ∗ X) ∗ Q ∗ Y
+  crossed P Q X Y = assoc _ _ _ ⨾ mono itself (rotate _ _ _) ⨾ assoc' _ _ _
+
+  each_in_two : (n : ℕ) (P A B : ℕ → Assertion)
+      → ((i : ℕ) → P i ⊢ A i ∗ B i)
+      → each_below n P ⊢ each_below n A ∗ each_below n B
+  each_in_two zero P A B e = add_emp
+  each_in_two (suc n) P A B e = mono (e n) (each_in_two n P A B e) ⨾ crossed _ _ _ _
+
+  each_from_two : (n : ℕ) (P A B : ℕ → Assertion)
+      → ((i : ℕ) → A i ∗ B i ⊢ P i)
+      → each_below n A ∗ each_below n B ⊢ each_below n P
+  each_from_two zero P A B e = drop_emp
+  each_from_two (suc n) P A B e = crossed _ _ _ _ ⨾ mono (e n) (each_from_two n P A B e)
 
 mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ ⦃D : Declarations⦄ where
-  mod _ {c : Concrete} {k : ℕ} {types : List Concrete} (h : HasLayout c)
-      (variant : IsVariant c false k types) where
-    in_the_remainder : (shape_for c).tag ≡ tag_bytes c → TagInRemainder c k → TagIsApart c k
-    in_the_remainder same source = record {
-      within = subst (λ r. end_of r ≤ type_size c) (sym same) (tag_within variant.has_variants h);
-      spare =
-          λ b known i in_tag. source.spare b known i (ap (λ r. in_range r i) (sym same) ∙ in_tag);
-      reads = λ b known.
-          ap (λ (r : Range). read_variant (shape_for c) D.target (from_offset r.start b)) same
-          ∙ (source.is_tag b known).reads;
+  byte_out_of : (q : Share) (p : Pointer) (x : Byte)
+      → byte_at whole p x ⊢ out_of (byte_at q p x) (byte_at whole p x)
+  byte_out_of q p x =
+      let (n, e) = as_halves q in
+      let sum : n + 0 ≡ n = omega in
+      lowered {Φ = λ r. byte_at r p x}
+        (record { split = λ r. byte_split r p x; join = λ r. byte_join r p x }) 0 n
+      ⨾ along (λ r. out_of (byte_at r p x) (byte_at whole p x)) (ap halves sum ∙ sym e)
+
+  spare_out_of : (q : Share) (p : Pointer) (x : Byte) (is_spare in_tag : Bool)
+      → let lent = cond is_spare (byte_at (cond in_tag q whole) p x) emp in
+        lent ⊢ out_of (cond is_spare (byte_at q p x) emp) lent
+  spare_out_of q p x false _ = all_of_it emp
+  spare_out_of q p x true true = all_of_it _
+  spare_out_of q p x true false = byte_out_of q p x
+
+  spare_split : (q : Share) (p : Pointer) (x : Byte) (b : Bool)
+      → cond b (byte_at q p x) emp
+        ⊢ cond b (byte_at (half q) p x) emp ∗ cond b (byte_at (half q) p x) emp
+  spare_split q p x true = byte_split q p x
+  spare_split q p x false = add_emp
+
+  spare_join : (q : Share) (p : Pointer) (x y : Byte) (b : Bool)
+      → cond b (byte_at (half q) p x) emp ∗ cond b (byte_at (half q) p y) emp
+        ⊢ cond b (byte_at q p x) emp
+  spare_join q p x y false = drop_emp
+  spare_join q p x y true = by do
+    from [ "x", "y" ]
+    e ← learn [ "y", "x" ] (byte_agree _ _ _ _ _)
+    exact [ "x", "y" ] (mono itself (along (byte_at (half q) p) e) ⨾ byte_join q p x)
+
+  mod _ (c : Concrete) (p : Pointer) (k : ℕ) where
+    abbrev is_spare : ℕ → Bool
+    is_spare i = not (covers (fields_for c k) i)
+
+    abbrev spare_byte : Share → Bytes → ℕ → Assertion
+    spare_byte q b i = cond (is_spare i) (byte_at q (offset_by p i) (b i)) emp
+
+    abbrev spare_bytes : Share → Bytes → Assertion
+    spare_bytes q b = each_below (type_size c) (spare_byte q b)
+
+    spares_split :
+        (q : Share) (b : Bytes) → spare_bytes q b ⊢ spare_bytes (half q) b ∗ spare_bytes (half q) b
+    spares_split q b =
+        each_in_two (type_size c) (spare_byte q b) (spare_byte (half q) b) (spare_byte (half q) b)
+          λ i. spare_split q (offset_by p i) (b i) (is_spare i)
+
+    spares_join : (q : Share) (b : Bytes)
+        → spare_bytes (half q) b ∗ remainder c (half q) p k ⊢ spare_bytes q b
+    unfolding remainder
+    spares_join q b = by do
+      from [ "mine", "other" ]
+      other ← obtain "other" itself
+      _ ← obtain "other" itself
+      exact [ "mine", "other" ] (
+          each_from_two (type_size c) (spare_byte q b) (spare_byte (half q) b)
+            (spare_byte (half q) other)
+            λ i. spare_join q (offset_by p i) (b i) (other i) (is_spare i))
+
+    pub remainder_halves : Halves λ q. remainder c q p k
+    unfolding remainder
+    remainder_halves = record {
+      split = λ q. for_each λ b.
+          for_each λ facts.
+            spares_split q b ⨾ mono (choosing _ b (give facts)) (choosing _ b (give facts));
+      join = λ q.
+          for_each_beside _ _
+            λ b. for_each_beside _ _ λ facts. spares_join q b ⨾ choosing _ b (give facts);
     }
 
-    in_no_bytes : (shape_for c).tag ≡ range 0 0 → TagIsApart c k
-    in_no_bytes empty =
-        let shape = shape_for c in
-        record {
-          within = subst (λ r. end_of r ≤ type_size c) (sym empty) omega;
-          spare = λ _ _ i in_tag.
-              let clash = ap (λ r. in_range r i) (sym empty) ∙ in_tag in
-              absurd (grind_qf only clash);
-          reads = λ b. elim [
-            | inr found ↦ found
-            | inl untagged ↦ elim (structure_of h variant.has_variants).shaped.tag_is [
-              | inl same ↦
-                  (in_the_remainder same (
-                      without_bytes h variant untagged
-                        (ap (λ (r : Range). r.size) (sym same ∙ empty)))).reads
-                    b (inl untagged)
-              | inr always ↦
-                  ap
-                    (λ (r : Range).
-                      bind (read_number D.target.endianness r.size (from_offset shape.tag.start b))
-                        (variant_of_tag shape))
-                    empty
-                  ∙ always.1 0
-                  ∙ untagged
-            ]
-          ];
-        }
-
-    pub tag_is_apart : HasOwnTag c → TagIsApart c k
-    tag_is_apart own = elim (own h) [
-      | inl empty ↦ in_no_bytes empty
-      | inr all_tagged ↦ elim (structure_of h variant.has_variants).shaped.tag_is [
-        | inl same ↦
-            in_the_remainder same (tagged_in_remainder h variant λ e. cc only (e, all_tagged))
-        | inr empty ↦ in_no_bytes empty.0
-      ]
-    ]
-
-  pub read_own_tag : {c : Concrete} {k : ℕ} (q : Share) (p : Pointer)
-      → TagIsApart c k
-      → remainder c q p k ⊢ out_of (has_tag c (half q) p k) (remainder c q p k)
-  unfolding remainder has_tag
-  read_own_tag {c} {k} q p it = for_each λ b. for_each λ facts.
-      let a = from_offset (shape_for c).tag.start b in
-      range_read (λ i. not (covers (fields_for c k) i)) q p (type_size c) b (shape_for c).tag
-        it.within (λ i in_tag. ap not (it.spare b facts.2 i in_tag))
-      ⨾ out_of_same {G = remainder c q p k} itself itself (choosing _ b (give facts))
-      ⨾ by do
-        from [ "tag", "back" ]
-        have [ "tag" ] [ "tag", "kept" ] (run_split _ _ _ _)
-        have [ "kept", "back" ] [ "back" ] (
-            assuming _ (has_tag c (half q) p k) (remainder c q p k) (
-              by do
-                from [ "both", "tag" ]
-                have [ "both" ] [ "kept", "back" ] itself
-                other ← obtain "tag" itself
-                _ ← obtain "tag" itself
-                have [ "kept", "tag" ] [ "tag" ] (run_join _ _ _ a other)
-                exact [ "back", "tag" ] (applied _)))
-        exact [ "tag", "back" ] (mono (choosing _ a (give (facts.0, it.reads b facts.2))) itself)
+    pub remainder_read : (r : Share)
+        → lent_remainder c r p k ⊢ out_of (remainder c (half (half r)) p k) (lent_remainder c r p k)
+    unfolding lent_remainder remainder
+    remainder_read r = for_each λ b. for_each λ facts. by do
+      from [ "lent" ]
+      let lent = λ (i : ℕ). spare_byte (only_partly (tag_bytes c) (half r) i) b i
+      have [ "lent" ] [ "spare", "back" ] (
+          each_out_of (type_size c) (spare_byte (half r) b) lent λ i.
+            spare_out_of (half r) (offset_by p i) (b i) (is_spare i) (in_range (tag_bytes c) i))
+      have [ "spare" ] [ "out", "kept" ] (spares_split (half r) b)
+      exact [ "out", "back", "kept" ] (
+          mono (choosing _ b (give facts)) (
+            assuming _ _ _ (
+              assoc _ _ _
+              ⨾ mono itself (spares_join (half r) b)
+              ⨾ applied _
+              ⨾ choosing _ b (give facts))))

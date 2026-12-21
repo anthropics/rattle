@@ -1,110 +1,35 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌, meet
-from cubical.Cubical.Foundations.Prelude use ◌∙◌, cong, refl, sym
-from cubical.Cubical.Foundations.GroupoidLaws use ◌⁻¹, assoc, r_cancel, l_unit, r_unit, sym_refl
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev, join
+from cubical.Cubical.Foundations.Prelude use J, cong, sym, refl, ◌∙◌, subst, transport, transport_refl
+from cubical.Cubical.Data.Int.Base use negsuc, pos, pred_ℤ, suc_ℤ, ℤ
+from cubical.Cubical.Data.Int.Properties use pred_suc, suc_pred, suc_path_ℤ
+from cubical.Cubical.Foundations.Isomorphism use Iso, Iso-to_IsEquiv
+from cubical.Agda.Builtin.Nat use Nat, suc, zero
+from cubical.Agda.Builtin.Cubical.Equiv use IsEquiv
 
--- As basechange2 (see its override), conjugating the other way: γᵢ ∙ (p ∙ γᵢ⁻¹) with
--- γᵢ = λ j. meet loop i j, corrected at i = 0 by sym_refl and the unit laws and at i = 1 by
--- commutativity of ΩS¹, associativity and r_cancel.
-abbrev basechange2⁻-T₀ :
-    (p : ΩS¹)
-    → ◌≡◌ {0} {A = ΩS¹}
-        (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base}) (
-          ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base}
-            (p)
-            (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (refl {0} {A = S¹} {x = base}))))
-        p
-basechange2⁻-T₀ p =
-    ◌∙◌ {0} {A = ΩS¹}
-      {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base}) (
-        ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p)
-          (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (refl {0} {A = S¹} {x = base})))}
-      {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base})
-        (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (refl {0} {A = S¹} {x = base}))}
-      {z = p}
-      (cong {0, 0} {A = ΩS¹} {B = λ u'. ΩS¹}
-        {x = ◌⁻¹ {0} {A = S¹} {x = base} {y = base} (refl {0} {A = S¹} {x = base})}
-        {y = refl {0} {A = S¹} {x = base}}
-        (λ u.
-          ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base})
-            (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (u)))
-        (sym {0} {A = ΩS¹} {x = refl {0} {A = S¹} {x = base}}
-          {y = ◌⁻¹ {0} {A = S¹} {x = base} {y = base} (refl {0} {A = S¹} {x = base})}
-          (sym_refl {0} {A = S¹} {x = base})))
-      (◌∙◌ {0} {A = ΩS¹}
-        {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base})
-          (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (refl {0} {A = S¹} {x = base}))}
-        {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (refl {0} {A = S¹} {x = base})}
-        {z = p}
-        (sym {0} {A = ΩS¹}
-          {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (refl {0} {A = S¹} {x = base})}
-          {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base})
-            (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (refl {0} {A = S¹} {x = base}))}
-          (l_unit {0} {A = S¹} {x = base} {y = base}
-            (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (refl {0} {A = S¹} {x = base}))))
-        (sym {0} {A = ΩS¹} {x = p}
-          {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p) (refl {0} {A = S¹} {x = base})}
-          (r_unit {0} {A = S¹} {x = base} {y = base} p)))
+-- Agda reads the integer off the Glue type with unglue (i ∨ ~ i) y; here Helix (loop i) is the V
+-- type suc_path_ℤ i and the integer is vproj i y E, E being exactly the equivalence structure ua
+-- put into that V type (spelled out as ua and suc_path_ℤ spell it, so the two are convertible).
+abbrev decode-EP : IsEquiv {0, 0} {A = ℤ} {B = ℤ} suc_ℤ
+decode-EP =
+    Iso-to_IsEquiv {0, 0} {A = ℤ} {B = ℤ}
+      record { fun = suc_ℤ; inv = pred_ℤ; right_inv = suc_pred; left_inv = pred_suc }
 
-abbrev basechange2⁻-T₁ :
-    (p : ΩS¹)
-    → ◌≡◌ {0} {A = ΩS¹}
-        (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j)) (
-          ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base}
-            (p)
-            (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j))))
-        p
-basechange2⁻-T₁ p =
-    ◌∙◌ {0} {A = ΩS¹}
-      {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j)) (
-        ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p)
-          (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j)))}
-      {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j)) (
-        ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base}
-          (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j)) (p))}
-      {z = p}
-      (cong {0, 0} {A = ΩS¹} {B = λ u'. ΩS¹}
-        {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (p)
-          (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j))}
-        {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base}
-          (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j)) (p)}
-        (λ u. ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j)) (u))
-        (comm_ΩS¹ p (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j))))
-      (◌∙◌ {0} {A = ΩS¹}
-        {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j)) (
-          ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base}
-            (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j)) (p))}
-        {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base}
-          (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j))
-            (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j)))
-          (p)}
-        {z = p}
-        (assoc {0} {A = S¹} {x = base} {y = base} {z = base} {w = base} (λ j. loop j)
-          (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j)) p)
-        (◌∙◌ {0} {A = ΩS¹}
-          {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base}
-            (◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j))
-              (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j)))
-            (p)}
-          {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base}) (p)}
-          {z = p}
-          (cong {0, 0} {A = ΩS¹} {B = λ u'. ΩS¹}
-            {x = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} ((λ j. loop j))
-              (◌⁻¹ {0} {A = S¹} {x = base} {y = base} (λ j. loop j))}
-            {y = refl {0} {A = S¹} {x = base}}
-            (λ u. ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (u) (p))
-            (r_cancel {0} {A = S¹} {x = base} {y = base} (λ j. loop j)))
-          (sym {0} {A = ΩS¹} {x = p}
-            {y = ◌∙◌ {0} {A = S¹} {x = base} {y = base} {z = base} (refl {0} {A = S¹} {x = base})
-              (p)}
-            (l_unit {0} {A = S¹} {x = base} {y = base} p))))
+abbrev decode-E :
+    (f : ℤ → ℤ) × ((b : ℤ)
+      → (c : (a : ℤ) × ◌≡◌ {0} {A = ℤ} (f a) b) × ((fib : (a : ℤ) × ◌≡◌ {0} {A = ℤ} (f a) b)
+          → ◌≡◌ {0} {A = (a : ℤ) × ◌≡◌ {0} {A = ℤ} (f a) b} fib c))
+decode-E = (
+  suc_ℤ,
+  λ b. ((decode-EP.equiv_proof b).0, λ fib k. rev (λ k'. (decode-EP.equiv_proof b).1 fib k') k),
+)
 
-abbrev pub basechange2⁻ : (x : S¹) → (x' : ◌≡◌ {0} {A = S¹} x x) → ΩS¹
-basechange2⁻ base p = p
-basechange2⁻ (loop i) p =
-    hcom 0 1
-      (◌∙◌ {0} {A = S¹} {x = base} {y = loop i} {z = base} ((λ j. meet (λ k. loop k) i j)) (
-        ◌∙◌ {0} {A = S¹} {x = loop i} {y = loop i} {z = base} (p)
-          (◌⁻¹ {0} {A = S¹} {x = base} {y = loop i} ((λ j. meet (λ k. loop k) i j)))))
-      [ i = 0 ↦ k. basechange2⁻-T₀ p k | i = 1 ↦ k. basechange2⁻-T₁ p k ]
+abbrev pub decode : (x : S¹) → (x' : Helix x) → ◌≡◌ {0} {A = S¹} base x
+decode base = int_loop
+decode (loop i) = λ y j. hcom 0 1 (decode_square (vproj i y decode-E) i j) [
+  | i = 0 ↦ k. int_loop (pred_suc y k) j
+  | i = 1 ↦ _. int_loop y j
+  | j = 0 ↦ _. base
+  | j = 1 ↦ _. loop i
+]

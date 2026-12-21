@@ -1,95 +1,180 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The traits that globs bring, found on demand where listing them for every module would take too long.
+//! Finding impls and their members.
 
-use crate::names::{Binding, Names};
-use base::ItemId;
-use std::collections::{HashMap, HashSet};
-use walk::Distinct;
+use crate::terms::trait_of;
+use base::{ItemId, KeyFilter};
+use parallel::Shards;
+use pool::Pool;
+use std::collections::HashMap;
+use std::hash::Hash;
+use types::{Head, IdLists, Item, ItemKind, Listings, Owner, SharedLists};
 
+/// Every impl for a bare parameter is filed under this head.
+pub(crate) const ANY_TYPE: Head = Head::Parameter(0);
+
+/// And every impl for `str` or for a slice is under this one, which no type has.
+pub(crate) const UNSIZED: Head = Head::DynTable;
+
+/// It lists the impls of a trait for a head, a head's own impls, and the traits that have a method.
 #[derive(Drop)]
-pub(crate) struct GlobTraits {
-    /// For each trait, the bindings that could bring it.
-    by_trait: HashMap<ItemId, Vec<Binding>>,
-    /// The hashes of their names.
-    names: HashSet<ItemId>,
+pub(crate) struct Index {
+    lists: Shards<IdLists>,
+    asked: KeyFilter,
 }
 
-impl GlobTraits {
-    pub(crate) fn new() -> Self {
-        GlobTraits {
-            by_trait: HashMap::new(),
-            names: HashSet::new(),
+/// A list's key, and an id for it.
+pub(crate) type Listing = (ItemId, ItemId);
+
+impl Index {
+    pub(crate) fn new(shards: usize) -> Self {
+        Index {
+            lists: Shards::new(shards),
+            asked: KeyFilter::none(),
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.by_trait.is_empty()
-    }
-
-    pub(crate) fn add_all(&mut self, names: &Names, bindings: &[Binding]) {
-        for binding in bindings {
-            self.names.insert(ItemId::root(binding.name.as_str()));
-            self.add(binding.target.id(), binding);
-            if let Some(other) = names.possible_replacement(binding) {
-                self.add(other, binding);
-            }
+    pub(crate) fn above(below: &SharedLists, shards: usize) -> Self {
+        Index {
+            lists: below.shards(shards),
+            asked: KeyFilter::none(),
         }
     }
 
-    fn add(&mut self, trait_id: ItemId, binding: &Binding) {
-        let mut all = self.by_trait.remove(&trait_id).unwrap_or(Vec::new());
-        all.push(binding.clone());
-        self.by_trait.insert(trait_id, all);
+    pub(crate) fn record_in(&mut self, asked: &KeyFilter) {
+        self.asked = asked.clone();
     }
 
-    pub(crate) fn may_have_name(&self, name: &str) -> bool {
-        !self.is_empty() && self.names.contains(&ItemId::root(name))
+    /// What has been asked of it, and of the trait solver's index.
+    pub(crate) fn asked(&self) -> &KeyFilter {
+        &self.asked
     }
 
-    pub(crate) fn brings(&self, names: &Names, module: ItemId, trait_id: ItemId) -> bool {
-        for binding in self.bindings(names, module, trait_id) {
-            if brought_by(names, module, binding) == Some(trait_id) {
-                return true;
-            }
-        }
-        false
+    pub(crate) fn reserve(&mut self, additional: usize) {
+        self.lists.reserve(additional);
     }
 
-    pub(crate) fn contests(&self, names: &Names, module: ItemId, trait_id: ItemId) -> bool {
-        for binding in self.bindings(names, module, trait_id) {
-            if binding.target.id() == trait_id
-                && names.visibility_in(module, binding).is_err()
-                && is_offered(names, module, binding)
-            {
-                return true;
-            }
+    pub(crate) fn add(&mut self, item: &Item) {
+        if let Some((key, id)) = listing_of(item) {
+            self.lists.of_mut(key).insert(key, id);
         }
-        false
     }
 
-    fn bindings(&self, names: &Names, module: ItemId, trait_id: ItemId) -> &[Binding] {
-        if self.is_empty() || !names.has_globs(module) {
-            return &[];
+    pub(crate) fn add_library(&mut self, lists: &Listings) {
+        lists.add_to(&mut self.lists);
+    }
+
+    pub(crate) fn add_all(&mut self, pool: &Pool, listings: &[&[Listing]]) {
+        self.lists.extend(pool, 0, listings);
+    }
+
+    pub(crate) fn remove(&mut self, item: &Item) {
+        if let Some((key, id)) = listing_of(item) {
+            self.lists.of_mut(key).remove(key, id);
         }
-        match self.by_trait.get(&trait_id) {
-            Some(all) => all,
-            None => &[],
-        }
+    }
+
+    /// The impls of the trait, or the inherent ones, and anything else whose key collides.
+    pub(crate) fn candidates(&self, trait_id: Option<ItemId>, head: Head) -> &[ItemId] {
+        self.get(key_of(trait_id, head))
+    }
+
+    /// `method` is the hash of its name.
+    pub(crate) fn traits_with(&self, method: ItemId) -> &[ItemId] {
+        self.get(method)
+    }
+
+    /// The dependencies' inherent impls, by [`member_key`].
+    pub(crate) fn imported_with(&self, key: ItemId) -> &[ItemId] {
+        self.get(key)
+    }
+
+    fn get(&self, key: ItemId) -> &[ItemId] {
+        self.asked.note(key);
+        self.lists.of(key).get(key)
     }
 }
 
-fn brought_by(names: &Names, module: ItemId, binding: &Binding) -> Option<ItemId> {
-    if names.visibility_in(module, binding).ok()?.is_some() {
-        return Some(binding.target.id());
+/// If it is a default or inherent impl, its trait and the head that it is filed under.
+pub(crate) fn filing_of(item: &Item) -> Option<(Option<ItemId>, Head)> {
+    let ItemKind::Impl(it) = item.kind() else {
+        return None;
+    };
+    if item.is_named_impl() {
+        return None;
     }
-    let other = names.replacement_in(module, binding)?;
-    is_offered(names, module, binding).then_some(other)
+    if it.unsized_trait().is_some() && !item.is_impl_for_dyn() {
+        return Some((it.unsized_trait(), UNSIZED));
+    }
+
+    let table = item.own_table();
+    let head = match table.head_at(it.self_ty()) {
+        Head::Parameter(_) => ANY_TYPE,
+        other => other,
+    };
+    let trait_id = it
+        .implements()
+        .and_then(|bound| trait_of(table.head_at(bound)));
+    Some((trait_id, head))
 }
 
-fn is_offered(names: &Names, module: ItemId, binding: &Binding) -> bool {
-    let mut globs = Distinct::new(Vec::new());
-    names.push_globs_into(module, &mut globs);
-    globs.as_slice().iter().any(|it| it.1 == binding.parent)
+pub(crate) fn listing_of(item: &Item) -> Option<Listing> {
+    match item.kind() {
+        ItemKind::Impl(_) => {
+            let (trait_id, head) = filing_of(item)?;
+            Some((key_of(trait_id, head), item.id()))
+        }
+        ItemKind::Function(signature) => {
+            let trait_id = signature.owner().enclosing_trait()?;
+            Some((ItemId::root(item.name()), trait_id))
+        }
+        _ => match item.constant()? {
+            (Owner::Trait(trait_id, _), _) => Some((ItemId::root(item.name()), trait_id)),
+            _ => None,
+        },
+    }
+}
+
+/// If it is an inherent impl, its head and its members. It is also listed under each [`member_key`].
+pub(crate) fn inherent_members(item: &Item) -> Option<(Head, &[ItemId])> {
+    match (filing_of(item)?, item.kind()) {
+        ((None, head), ItemKind::Impl(it)) => Some((head, it.members())),
+        _ => None,
+    }
+}
+
+pub(crate) fn member_key(head: Head, name: &str) -> ItemId {
+    key_of(None, head).child(name)
+}
+
+/// An interface's file has these, so they can't depend on how the compiler was built, as a derived hash does.
+fn key_of(trait_id: Option<ItemId>, head: Head) -> ItemId {
+    let spread = (head.fingerprint() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    ItemId::from_bits(trait_id.map_or(0, |id| id.to_bits()) ^ spread)
+}
+
+/// A list that is usually one id.
+#[derive(Drop)]
+pub(crate) enum Ids {
+    One([ItemId; 1]),
+    Many(Vec<ItemId>),
+}
+
+pub(crate) fn push<K: Copy + Eq + Hash>(lists: &mut HashMap<K, Ids>, key: K, id: ItemId) {
+    let mut all = match lists.insert(key, Ids::One([id])) {
+        None => return,
+        Some(Ids::One(first)) => first.to_vec(),
+        Some(Ids::Many(earlier)) => earlier,
+    };
+    all.push(id);
+    lists.insert(key, Ids::Many(all));
+}
+
+pub(crate) fn or_empty(list: Option<&Ids>) -> &[ItemId] {
+    match list {
+        Some(Ids::One(only)) => only,
+        Some(Ids::Many(all)) => all,
+        None => &[],
+    }
 }

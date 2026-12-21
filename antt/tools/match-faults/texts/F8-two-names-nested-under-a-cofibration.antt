@@ -1,13 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- F1 under an argument that is the proof of a cofibration.
--- FAULTS: m1t m1 m1p
+-- x and y have one type; the clause gives back x.
+-- FAULTS: g1a g1b
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : (i : 𝕀) → [ i = 0 ] → W → ℕ
-f i x = elim x [ w (mk a b) ↦ a ]
+abbrev f : ℕ → ℕ → ℕ → ℕ
+f zero x y = x
+f (suc n) x y = f n x y
 
-ok : Id ℕ (f 0 (w (mk zero n1))) zero
+ok : Id ℕ (f zero n1 zero) n1
 ok = refl

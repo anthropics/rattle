@@ -1,18 +1,48 @@
-#!/bin/sh
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-cd "$(dirname "$0")" || exit
-. ../common.sh
-prepare
-usr=work/root/usr
-lib=$usr/lib/x86_64-linux-gnu
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+import java.lang.ref.WeakReference;
+import java.util.concurrent.atomic.AtomicLong;
 
-echo "Compiling rays.c, which takes most of the time."
-run $usr/libexec/gcc/x86_64-linux-gnu/15/cc1 -quiet -O2 -march=x86-64-v3 -fno-math-errno -nostdinc \
-  -I $usr/lib/gcc/x86_64-linux-gnu/15/include -I $usr/include/x86_64-linux-gnu -I $usr/include \
-  rays.c -o work/out/rays.s
-echo "Assembling and linking."
-run $usr/bin/x86_64-linux-gnu-as work/out/rays.s -o work/out/rays.o
-run $usr/bin/x86_64-linux-gnu-ld.bfd -dynamic-linker /lib64/ld-linux-x86-64.so.2 -rpath-link $lib \
-  $lib/crt1.o $lib/crti.o work/out/rays.o $lib/libc.so.6 $lib/crtn.o -o work/out/rays
-{ status run work/out/rays; sha256sum work/out/rays; } | expect
+public class Demo extends Thread {
+    interface Tree { int size(); }
+
+    record Leaf() implements Tree {
+        public int size() { return 1; }
+    }
+
+    record Node(Tree left, Tree right) implements Tree {
+        public int size() { return 1 + left.size() + right.size(); }
+    }
+
+    record Stump() implements Tree {
+        public int size() { return 0; }
+    }
+
+    static Tree grow(int depth) {
+        return depth == 0 ? new Leaf() : new Node(grow(depth - 1), grow(depth - 1));
+    }
+
+    static int depth(int n) { return depth(n + 1) + 1; }
+
+    static final AtomicLong nodes = new AtomicLong();
+    static int trees;
+
+    public void run() {
+        for (int i = 0; i < 30; i++) {
+            nodes.addAndGet(grow(10).size());
+            synchronized (Demo.class) { trees++; }
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        var garbage = new WeakReference<>(grow(3));
+        Demo[] threads = {new Demo(), new Demo(), new Demo(), new Demo()};
+        for (var thread : threads) thread.start();
+        for (var thread : threads) thread.join();
+        System.out.println("trees: " + trees + ", nodes: " + nodes);
+        System.out.println("collected: " + garbage.refersTo(null));
+        System.out.println("a class the compiler had not seen: " + new Node(new Stump(), grow(2)).size());
+        try { new Node(null, null).size(); } catch (NullPointerException e) { System.out.println(e); }
+        try { depth(0); } catch (StackOverflowError e) { System.out.println(e); }
+    }
+}

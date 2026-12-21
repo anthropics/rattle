@@ -1,481 +1,433 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A run that leaves out some loads numbers its accesses differently. This relates the two histories,
--- by a function `e` from the target's numbers to the source's.
+-- A block stays what and where it is, and one that is read-only keeps its bytes.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Options use all
-from RattleLanguage.Proofs.Options use index_in_bounds
+from Prim.Native.Nat use ℕ, ◌%◌
+from Prim.Native.String use String
+from RattleDenotation.Operations use
+    AtomicOp, Request, RequestAnswer, atomic, await_reply, fence, find_thread_local, plain,
+    remap_pages, wait, wake
+from RattleDenotation.Platform use Buffer, Exchange, OpenCall, SystemCall
+from RattleInstances.Machine use
+    Step, StepBy, Steps, calls_platform, cleans_up, exhausts, first_step, halts, misuses_platform,
+    moves, pauses, performs, schedules, spawn_fails, spawns, violates, wakes_up
+from RattleInstances.Program use Program
+from RattleLanguage.Bytes use Bytes, end_of, from_list, overwrite, range, read_number
+from RattleLanguage.Layout.Scalars use is_byte
+from RattleLanguage.MemoryOp use
+    MemoryAnswer, MemoryOp, allocate_stack, expose, find_exposed, find_static, free_stack,
+    free_thread_local, load, map_pages, store, unmap_pages
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Syntax use acquire_release, seq_cst
+from RattleLanguage.Target use Target, address_space, signed_word
+from RattleLanguage.Value use BlockId, Pointer, Value, byte, fits, no_provenance, uninit
 from RattleMachine.History use
-    Access, History, Location, Message, View, after_fence, after_wake, collide, insert_message,
-    join, learn, message_at_age, messages_at, record_access, sees_conflicts, view_if
-from RattleMachine.Proofs.History use sees_conflicts_iff
+    Access, History, Message, insert_message, join, learn, message_at_age, messages_at,
+    record_access, set_messages
+from RattleMachine.Machine use State, halted, running, stopped
+from RattleMachine.Thread use Thread
+from RattleMachine.World use
+    RequestChoice, World, access_at, before_seq_cst, fill_buffers, may_write, needs_a_number,
+    perform, perform_atomic, perform_plain, plain_access, reads, send_buffers, skips_nothing_fenced,
+    start_call, written
+from RattleMemory.Memory use
+    Block, BlockKind, Memory, MemoryChoice, allocate, block_id, deallocate, find_block,
+    holds_static, is_clear_of, is_pages, is_stack, is_thread_local, load_bytes, mark_exposed,
+    perform_memory, pointer_into, store_bytes, unmap
 from RattleMemory.Result use
-    Result, assume, assumed, done, impossible, require, undefined, ◌>>=◌, ◌>>◌
-from native.Bool use eqb, ltb
-from native.List use drop, get_elem?, length, length-append, take
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use some
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+    Result, assume, assumed, done, impossible, require, required, undefined, ◌>>=◌, ◌>>◌
+from RattleMemory.ThreadLocals use is_copy_of, own_copy
+from RattleMirOptimizer.Proofs.Discipline.Sleepers use done_parts
+from RattleMirOptimizer.Proofs.Hiding.Extending use same_or_not
+from RattleMirOptimizer.Proofs.Hiding.Memories use
+    IfDone, after_access, after_check, either_done, if_done, set_other, set_same, snoc_old
+from native.Bool use eqb, leb, ltb
+from native.List use drop, get_elem?, get_or, length, set
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- Unless the source is at fault, it can do whatever the target does.
-pub data Mirrors {A B : Type 0} (P : A → B → Type 0) : Result A → Result B → Type 0 where
-  source_undefined : (target : Result A) → Mirrors P target undefined
-  target_impossible : (source : Result B) → Mirrors P impossible source
-  both_done : (a : A) (b : B) → P a b → Mirrors P (done a) (done b)
+pub record Outlasts (new old : Block) : Type 0 where
+  pub kind : new.kind ≡ old.kind
+  pub addresses : new.addresses ≡ old.addresses
+  pub writable : new.writable ≡ old.writable
+  pub contents : old.writable ≡ false → new.contents ≡ old.contents
 
-mod _ {C D : Type 0} {Q : C → D → Type 0} where
-  pub mirrors_bind : {A B : Type 0} {P : A → B → Type 0} {r : Result A} {r' : Result B}
-      → Mirrors P r r'
-      → (f : A → Result C) (g : B → Result D) → ((a : A) (b : B) → P a b → Mirrors Q (f a) (g b))
-      → Mirrors Q (r >>= f) (r' >>= g)
-  mirrors_bind (source_undefined _) _ _ _ = source_undefined _
-  mirrors_bind (target_impossible _) _ _ _ = target_impossible _
-  mirrors_bind (both_done a b p) _ _ next = next a b p
+result_of : {A : Type 0} {a b : A} → done a ≡ done b → a ≡ b
+result_of p = cc only p
 
-  pub mirrors_after : {A : Type 0} (r : Result A) (f : A → Result C) (g : A → Result D)
-      → ((a : A) → Mirrors Q (f a) (g a))
-      → Mirrors Q (r >>= f) (r >>= g)
-  mirrors_after (done a) _ _ next = next a
-  mirrors_after undefined _ _ _ = source_undefined _
-  mirrors_after impossible _ _ _ = target_impossible _
+-- Some blocks, each with a property that only depends on what lasts.
+mod _ {I : Type 0} (id_of : I → BlockId) (Fits : I → Block → Type 0)
+    (lasts : (i : I) (new old : Block) → Outlasts new old → Fits i old → Fits i new) where
+  abbrev pub AllFit : Memory → Type 0
+  AllFit memory = (i : I) → (block : Block) × (get_elem? memory (id_of i) ≡ some block) × Fits i block
 
-  pub mirrors_assume : (a b : Bool) (r : Result C) (r' : Result D)
-      → (a ≡ true → b ≡ true)
-      → Mirrors Q r r'
-      → Mirrors Q (assume a >> r) (assume b >> r')
-  mirrors_assume false _ _ _ _ _ = target_impossible _
-  mirrors_assume true true _ _ _ next = next
-  mirrors_assume true false _ _ implies _ = absurd (grind_qf only (implies refl))
+  mod _ (memory : Memory) (has : AllFit memory) where
+    after_set : (other : BlockId) (old new : Block)
+        → get_elem? memory other ≡ some old
+        → Outlasts new old
+        → AllFit (set memory other new)
+    after_set other old new found outlasts i =
+        let (block, p, fits) = has i in
+        elim (same_or_not (id_of i) other) [
+          | inl is ↦
+              let equal =
+                some-injective old block (sym found ∙ ap (get_elem? memory) (sym is) ∙ p) in
+              (new, ap (get_elem? (set memory other new)) is ∙ set_same memory other old new found,
+                lasts i new old outlasts (subst (Fits i) (sym equal) fits))
+          | inr differs ↦ (block, set_other memory other (id_of i) new differs ∙ p, fits)
+        ]
 
-  pub mirrors_require : (a b : Bool) (r : Result C) (r' : Result D)
-      → (b ≡ true → a ≡ true)
-      → Mirrors Q r r'
-      → Mirrors Q (require a >> r) (require b >> r')
-  mirrors_require _ false _ _ _ _ = source_undefined _
-  mirrors_require true true _ _ _ next = next
-  mirrors_require false true _ _ implies _ = absurd (grind_qf only (implies refl))
+    after_allocating : (chip : Target) (new : Block) (align : ℕ)
+        → IfDone (λ (after : Pointer × Memory). AllFit after.1) (allocate chip new align memory)
+    after_allocating chip new align =
+        let last : Result (Pointer × Memory) =
+          done (pointer_into (length memory) new.addresses.start, memory ++ [ new ]) in
+        let clear = assume (all (is_clear_of new.addresses) memory) in
+        let fits = assume (ltb (end_of new.addresses) (address_space chip)) in
+        after_check (assume (ltb 0 new.addresses.start && eqb (new.addresses.start % align) 0))
+          {r = fits >> (clear >> last)}
+          λ _. after_check fits {r = clear >> last} λ _.
+            after_check clear {r = last} λ _. record {
+              out = λ i. ((has i).0, snoc_old memory (id_of i) (has i).0 new (has i).1, (has i).2);
+            }
 
-pub either_way : {A B : Type 0} (P : A → B → Type 0) (test : Bool) (a a' : A) (b b' : B)
-    → P a b
-    → P a' b'
-    → P (cond test a a') (cond test b b')
-either_way _ true _ _ _ _ first _ = first
-either_way _ false _ _ _ _ _ second = second
+    after_test : (test : Bool) (own : BlockId) (old new : Block)
+        → get_elem? memory own ≡ some old
+        → (test ≡ true → Outlasts new old)
+        → IfDone AllFit (require test >> done (set memory own new))
+    after_test true own old new found outlasts = record {
+      out = after_set own old new found (outlasts refl);
+    }
+    after_test false _ _ _ _ _ = record { out = tt }
 
--- The source has made `count` accesses.
-mod _ (e : ℕ → ℕ) (count : ℕ) where
-  pub record SameView (v w : View) : Type 0 where
-    pub same : (i : ℕ) → v i ≡ w (e i)
-    pub bounded : (j : ℕ) → count ≤ j → w j ≡ false
+    after_storing : (pointer : Pointer) (size align : ℕ) (bytes : Bytes)
+        → IfDone AllFit (store_bytes memory pointer size align bytes)
+    after_storing pointer size align bytes =
+        after_check (require (eqb (pointer.address % align) 0)) λ _.
+          either_done (eqb size 0) _ (λ _. has) λ _.
+            after_access memory pointer size _ λ own old _ found.
+              after_test old.writable own old
+                (record old {
+                  contents = overwrite (range pointer.address size) bytes old.contents;
+                })
+                found
+                λ allowed. record {
+                  kind = refl;
+                  addresses = refl;
+                  writable = refl;
+                  contents = λ never. absurd (false≢true (sym never ∙ allowed));
+                }
 
-  pub record SameMessage (m n : Message) : Type 0 where
-    pub bytes : m.bytes ≡ n.bytes
-    pub is_update : m.is_update ≡ n.is_update
-    pub view : SameView m.view n.view
+    after_freeing : (pointer : Pointer) (size : ℕ) (may_free : BlockKind → Bool)
+        → IfDone AllFit (deallocate memory pointer size may_free)
+    after_freeing pointer size may_free = after_access memory pointer size _ λ own old _ found.
+        after_test (eqb size old.addresses.size && may_free old.kind) own old
+          (record old { live = false }) found
+          λ _. record { kind = refl; addresses = refl; writable = refl; contents = λ _. refl }
 
-  -- The oldest message's access means nothing.
-  abbrev pub SameMessages : List Message → List Message → Type 0
-  SameMessages [] [] = Unit
-  SameMessages (m ∷ ms) (n ∷ ns) =
-      SameMessage m n
-      × (0 < length ms → (n.access ≡ e m.access) × n.access < count)
-      × SameMessages ms ns
-  SameMessages _ _ = ⊥
+    after_unmapping :
+        (pointer : Pointer) (page size : ℕ) → IfDone AllFit (unmap memory pointer page size)
+    after_unmapping pointer page size = after_access memory pointer size _ λ own old _ found.
+        let hole = range pointer.address size in
+        let ends_a_page = eqb (size % page) 0 || eqb (end_of hole) (end_of old.addresses) in
+        after_test (is_pages old.kind && eqb (hole.start % page) 0 && ends_a_page) own old
+          (record old { holes = hole ∷ old.holes; live = old.live && ltb size old.addresses.size })
+          found λ _. record { kind = refl; addresses = refl; writable = refl; contents = λ _. refl }
 
-  pub record SameViews (h k : History) : Type 0 where
-    pub views : (id : ℕ) → SameView (h.views id) (k.views id)
-    pub messages : (place : Location) → SameMessages (h.messages place) (k.messages place)
-    pub fenced : SameView h.fenced k.fenced
-    pub woken : (address : ℕ) → SameView (h.woken address) (k.woken address)
+    after_exposing : (found : Option BlockId) → AllFit (mark_exposed found memory)
+    after_exposing none = has
+    after_exposing (some own) = by_block _ refl
+      where
+        by_block : (found : Option Block)
+            → get_elem? memory own ≡ found
+            → AllFit (elim found [
+              | some block ↦ set memory own (record block { exposed = true })
+              | none ↦ memory
+            ])
+        by_block none _ = has
+        by_block (some old) p = after_set own old _ p (record {
+          kind = refl;
+          addresses = refl;
+          writable = refl;
+          contents = λ _. refl;
+        })
 
-pub record Embeds (e : ℕ → ℕ) (few many : List Access) : Type 0 where
-  pub past : (i : ℕ) → i < length few → e i < length many × (get_elem? many (e i) ≡ get_elem? few i)
-  pub future : (i : ℕ) → length few ≤ i → e i + length few ≡ i + length many
+    abbrev Kept : {A : Type 0} → Result (A × Memory) → Type 0
+    Kept {A} = IfDone λ (after : A × Memory). AllFit after.1
 
--- The source has made at least `floor` accesses.
-pub record Agree (e : ℕ → ℕ) (floor : ℕ) (h k : History) : Type 0 where
-  pub embeds : Embeds e h.accesses k.accesses
-  pub same : SameViews e (length k.accesses) h k
-  pub enough : floor ≤ length k.accesses
+    mapped : {A B : Type 0} {P : A → Type 0} (r : Result A) (f : A → B × Memory)
+        → IfDone P r
+        → ((a : A) → P a → AllFit (f a).1)
+        → Kept (r >>= λ a. done (f a))
+    mapped (done a) _ p next = record { out = next a p.out }
+    mapped undefined _ _ _ = record { out = tt }
+    mapped impossible _ _ _ = record { out = tt }
 
-mod _ (e : ℕ → ℕ) (count : ℕ) where
-  pub all_newer : (p q : ℕ → Bool)
-      → ((i : ℕ) → p i ≡ true → q (e i) ≡ true)
-      → (age : ℕ) (ms ns : List Message) → SameMessages e count ms ns
-      → (0 < age → age < length ms)
-      → all (λ (m : Message). p m.access) (take age ms) ≡ true
-      → all (λ (n : Message). q n.access) (take age ns) ≡ true
-  all_newer _ _ _ zero _ _ _ _ _ = refl
-  all_newer _ _ _ (suc _) _ [] _ _ _ = refl
-  all_newer _ _ _ (suc _) [] (_ ∷ _) same _ _ = absurd same
-  all_newer p q implies (suc age) (m ∷ ms) (n ∷ ns) same young holds =
-      let short : age < length ms = omega (young omega) in
-      let here : p m.access ≡ true = grind_qf only holds in
-      ap₂ ◌&&◌ (ap q (same.1 (omega short)).0 ∙ implies _ here)
-        (all_newer p q implies age ms ns same.2 (λ _. short) (grind_qf only holds))
+    unchanged : {A B : Type 0} (r : Result A) (f : A → B) → Kept (r >>= λ a. done (f a, memory))
+    unchanged (done _) _ = record { out = has }
+    unchanged undefined _ = record { out = tt }
+    unchanged impossible _ = record { out = tt }
 
-  same_element : (age : ℕ) (ms ns : List Message)
-      → SameMessages e count ms ns
-      → Mirrors (SameMessage e count) (assumed (get_elem? ms age)) (assumed (get_elem? ns age))
-  same_element _ [] _ _ = target_impossible _
-  same_element _ (_ ∷ _) [] same = absurd same
-  same_element zero (m ∷ _) (n ∷ _) same = both_done m n same.0
-  same_element (suc age) (_ ∷ ms) (_ ∷ ns) same = same_element age ms ns same.2
+    after_operation : (chip : Target) (o : MemoryOp) (choice : MemoryChoice o)
+        → Kept (perform_memory chip o choice memory)
+    after_operation _ (load pointer size align) _ =
+        unchanged (load_bytes memory pointer size align) λ bytes. bytes
+    after_operation _ (store pointer size align bytes) _ =
+        mapped _ (λ m. (tt, m)) (after_storing pointer size align bytes) λ _ p. p
+    after_operation chip (allocate_stack _ align) _ = after_allocating chip _ align
+    after_operation _ (free_stack pointer size) _ =
+        mapped _ (λ m. (tt, m)) (after_freeing pointer size is_stack) λ _ p. p
+    after_operation _ (free_thread_local pointer size) _ =
+        mapped _ (λ m. (tt, m)) (after_freeing pointer size is_thread_local) λ _ p. p
+    after_operation _ (map_pages _) none = record { out = has }
+    after_operation chip (map_pages _) (some _) =
+        mapped _ (λ (x : Pointer × Memory). (some x.0, x.1))
+          (after_allocating chip _ chip.page_size) λ _ p. p
+    after_operation chip (unmap_pages pointer size) _ =
+        mapped _ (λ m. (tt, m)) (after_unmapping pointer chip.page_size size) λ _ p. p
+    after_operation _ (expose pointer) _ = record { out = after_exposing (block_id pointer) }
+    after_operation _ (find_exposed _) _ = record { out = has }
+    after_operation _ (find_static own) _ =
+        unchanged (required (find_block (holds_static own) 0 memory))
+          λ (found : BlockId × Block). pointer_into found.0 found.1.addresses.start
 
-  -- A write that has a place in the target has one in the source.
-  pub same_place : (m n : Message) (age : ℕ) (ms ns : List Message)
-      → SameMessages e count ms ns
-      → Mirrors (λ _ _. Unit {0}) (insert_message m age ms) (insert_message n age ns)
-  same_place _ _ zero _ _ _ = both_done _ _ tt
-  same_place _ _ (suc age) ms ns same = mirrors_bind (same_element age ms ns same) _ _ λ a b alike.
-      mirrors_assume _ _ _ _ (λ free. ap not (sym alike.is_update) ∙ free) (both_done _ _ tt)
+    after_copy : (chip : Target) (align : ℕ) (found : Option (BlockId × Block)) (new : Block)
+        → Kept (elim found [
+          | some own ↦ done (pointer_into own.0 own.1.addresses.start, memory)
+          | none ↦ allocate chip new align memory
+        ])
+    after_copy _ _ (some _) _ = record { out = has }
+    after_copy chip align none new = after_allocating chip new align
 
-mod _ {e : ℕ → ℕ} {count : ℕ} where
-  pub same_join : {v v' w w' : View}
-      → SameView e count v w
-      → SameView e count v' w'
-      → SameView e count (join v v') (join w w')
-  same_join a b = record {
-    same = λ i. ap₂ ◌||◌ (a.same i) (b.same i);
-    bounded = λ j late. ap₂ ◌||◌ (a.bounded j late) (b.bounded j late);
-  }
+  mod _ (chip : Target) (me : ℕ) where
+    abbrev Stays : (before after : World) → Type 0
+    Stays before after = AllFit before.memory → AllFit after.memory
 
-  pub same_empty : SameView e count (λ _. false) λ _. false
-  same_empty = record { same = λ _. refl; bounded = λ _ _. refl }
+    world_of : {A : Type 0} {a b : A × World} → done a ≡ done b → Stays a.1 b.1
+    world_of p = subst (λ x. AllFit x.1.memory) (result_of p)
 
-  pub same_if : (wanted : Bool) {v w : View}
-      → SameView e count v w
-      → SameView e count (view_if wanted v) (view_if wanted w)
-  same_if true same = same
-  same_if false _ = same_empty
+    plain_stays :
+        (o : MemoryOp) (choice : MemoryChoice o) (w : World) (after : MemoryAnswer o × World)
+        → perform_plain chip me o choice w ≡ done after
+        → Stays w after.1
+    plain_stays o choice w _ p old =
+        let (result, performed, q) = done_parts (perform_memory chip o choice w.memory) _ p in
+        let (_, _, last) =
+          done_parts
+            (elim (plain_access o result.0) as (λ _. Result History) [
+              | some new ↦ record_access me new w.history
+              | none ↦ done w.history
+            ])
+            _ q in
+        world_of last (if_done (after_operation w.memory old chip o choice) performed)
 
-  pub same_at_age : {v w : View} (age : ℕ) (ms ns : List Message)
-      → SameView e count v w
-      → SameMessages e count ms ns
-      → age < length ms
-      → Mirrors (SameMessage e count) (message_at_age v age ms) (message_at_age w age ns)
-  same_at_age {v} {w} age ms ns view same young =
-      mirrors_assume _ _ _ _
-        (all_newer e count (λ i. not (v i)) (λ j. not (w j))
-          (λ i unseen. ap not (sym (view.same i)) ∙ unseen) age ms ns same λ _. young)
-        (same_element e count age ms ns same)
+    abbrev message_for : AtomicOp → (size : ℕ) → World → Bytes → History → Message
+    message_for o size w bytes history = record {
+      access = length w.history.accesses;
+      bytes = overwrite (range 0 size) bytes λ _. uninit;
+      view = history.views me;
+      is_update = reads o;
+    }
 
-  same_inserted : (m n : Message)
-      → SameMessage e count m n
-      → (n.access ≡ e m.access) × n.access < count
-      → (age : ℕ) (ms ns : List Message) → SameMessages e count ms ns
-      → age < length ms
-      → SameMessages e count (take age ms ++ m ∷ drop age ms) (take age ns ++ n ∷ drop age ns)
-  same_inserted m n new named zero ms ns same _ = (new, λ _. named, same)
-  same_inserted m n new named (suc age) [] _ _ young = absurd (omega young)
-  same_inserted m n new named (suc age) (_ ∷ _) [] same _ = absurd same
-  same_inserted m n new named (suc age) (_ ∷ ms) (_ ∷ ns) same young = (same.0,
-      λ _. same.1 (omega young), same_inserted m n new named age ms ns same.2 (omega young))
+    ending_stays :
+        (o : AtomicOp) (pointer : Pointer) (size age : ℕ) (w : World) (after : Bytes × World)
+        (current : Bytes) (as_read : Access) (found : Message) (acquired : History)
+        (messages : List Message) (stored : Option Bytes)
+        → elim stored as (λ _. Result (Bytes × World)) [
+          | none ↦ record_access me as_read acquired >>= λ history.
+              done (found.bytes, record w { history = history })
+          | some bytes ↦ do
+            _ ← insert_message found age messages
+            history ← record_access me (record as_read { writes = true }) acquired
+            inserted ← insert_message (message_for o size w bytes history) age messages
+            memory ← store_bytes w.memory pointer size size (cond (eqb age 0) bytes current)
+            done (found.bytes,
+                record w {
+                  memory = memory;
+                  history = set_messages as_read.location inserted history;
+                })
+        ]
+          ≡ done after
+        → Stays w after.1
+    ending_stays _ _ _ _ _ _ _ as_read _ acquired _ none p old =
+        world_of (done_parts (record_access me as_read acquired) _ p).2 old
+    ending_stays o pointer size age w _ current as_read found acquired messages (some bytes) p old =
+        let (_, _, p1) = done_parts (insert_message found age messages) _ p in
+        let (k, _, p2) =
+          done_parts (record_access me (record as_read { writes = true }) acquired) _ p1 in
+        let (_, _, p3) =
+          done_parts (insert_message (message_for o size w bytes k) age messages) _ p2 in
+        let latest = cond (eqb age 0) bytes current in
+        let (_, stored, last) = done_parts (store_bytes w.memory pointer size size latest) _ p3 in
+        world_of last (if_done (after_storing w.memory old pointer size size latest) stored)
 
-  pub same_insert : (m n : Message)
-      → SameMessage e count m n
-      → (n.access ≡ e m.access) × n.access < count
-      → (age : ℕ) (ms ns : List Message) → SameMessages e count ms ns
-      → age < length ms
-      → Mirrors (SameMessages e count) (insert_message m age ms) (insert_message n age ns)
-  same_insert m n new named zero ms ns same _ = both_done _ _ (new, λ _. named, same)
-  same_insert m n new named (suc age) ms ns same young =
-      mirrors_bind (same_element e count age ms ns same) _ _ λ a b alike.
-        mirrors_assume _ _ _ _ (λ free. ap not (sym alike.is_update) ∙ free)
-          (both_done _ _ (same_inserted m n new named (suc age) ms ns same young))
+    atomic_stays :
+        (o : AtomicOp) (pointer : Pointer) (size age : ℕ) (w : World) (after : Bytes × World)
+        → perform_atomic chip me o pointer size age w ≡ done after
+        → Stays w after.1
+    atomic_stays o pointer size age w after p =
+        let (current, _, p1) = done_parts (load_bytes w.memory pointer size size) _ p in
+        let (as_read, _, p2) = done_parts (required (access_at pointer size false true)) _ p1 in
+        let messages = messages_at as_read.location current w.history in
+        let (found, _, p3) = done_parts (message_at_age (w.history.views me) age messages) _ p2 in
+        let (_, _, p4) =
+          done_parts
+            (require
+              (not (needs_a_number o) || is_some (read_number chip.endianness size found.bytes)))
+            _ p3 in
+        let (_, _, p5) =
+          done_parts
+            (cond (may_write o) (store_bytes w.memory pointer size size current) (done w.memory)) _
+            p4 in
+        ending_stays o pointer size age w after current as_read found
+          (cond (reads o) (learn me found.view w.history) w.history) messages
+          (written chip.endianness o size found.bytes) p5
 
-  pub same_messages_at : {h k : History} (place : Location) (current : Bytes)
-      → SameViews e count h k
-      → SameMessages e count (messages_at place current h) (messages_at place current k)
-  same_messages_at {h} {k} place current same =
-      by_lists (h.messages place) (k.messages place) (same.messages place)
-    where
-      by_lists : (ms ns : List Message)
-          → SameMessages e count ms ns
-          → SameMessages e count
-              (messages_at place current (record h { messages = λ _. ms }))
-              (messages_at place current (record k { messages = λ _. ns }))
-      by_lists [] [] _ = (record { bytes = refl; is_update = refl; view = same_empty },
-          λ never. absurd (omega never), tt)
-      by_lists (_ ∷ _) (_ ∷ _) it = it
-      by_lists [] (_ ∷ _) it = absurd it
-      by_lists (_ ∷ _) [] it = absurd it
+    sending_stays :
+        (junk : ℕ → ℕ) (buffers : List Buffer) (w : World) (after : List (List ℕ) × World)
+        → send_buffers chip me junk buffers w ≡ done after
+        → Stays w after.1
+    sending_stays _ [] _ _ p old = world_of p old
+    sending_stays junk (buffer ∷ rest) w _ p old =
+        let o = load buffer.start buffer.size 1 in
+        let (loaded, a, q) = done_parts (perform_plain chip me o tt w) _ p in
+        let (others, b, r) = done_parts (send_buffers chip me junk rest loaded.1) _ q in
+        world_of r (sending_stays junk rest loaded.1 others b (plain_stays o tt w loaded a old))
 
--- The numbering may change above the accesses that have been made.
-mod _ (e : ℕ → ℕ) (count : ℕ) (e' : ℕ → ℕ) (count' : ℕ) (grows : count ≤ count')
-    (old : (i : ℕ) → e i < count → e' i ≡ e i) (new : (i : ℕ) → e i ≤ e' i) where
-  renumber_view : {v w : View} → SameView e count v w → SameView e' count' v w
-  renumber_view view = record {
-    same = λ i. grind_qf only (view.same i, old i, new i, view.bounded (e i), view.bounded (e' i));
-    bounded = λ j late. view.bounded j omega;
-  }
+    filling_stays : (buffers : List Buffer) (received : List (List ℕ)) (w after : World)
+        → fill_buffers chip me buffers received w ≡ done after
+        → Stays w after
+    filling_stays [] received w _ p old =
+        subst (λ (it : World). AllFit it.memory)
+          (result_of (done_parts (assume (eqb (length received) 0)) (λ _. done w) p).2) old
+    filling_stays (buffer ∷ rest) received w after p old =
+        let new = map (λ n. byte n no_provenance) (get_or received 0 []) in
+        let (_, _, p1) =
+          done_parts (assume (leb (length new) buffer.size && all is_byte new)) _ p in
+        let (was, _, p2) = done_parts (load_bytes w.memory buffer.start buffer.size 1) _ p1 in
+        let o =
+          store buffer.start buffer.size 1 (overwrite (range 0 (length new)) (from_list new) was) in
+        let (stored, a, p3) = done_parts (perform_plain chip me o tt w) _ p2 in
+        filling_stays rest (drop 1 received) stored.1 after p3 (plain_stays o tt w stored a old)
 
-  pub renumber_messages :
-      (ms ns : List Message) → SameMessages e count ms ns → SameMessages e' count' ms ns
-  renumber_messages (m ∷ ms) (n ∷ ns) (alike, named, rest) =
-      (record { bytes = alike.bytes; is_update = alike.is_update; view = renumber_view alike.view },
-        λ newer. grind_qf only (named newer, old m.access, grows), renumber_messages ms ns rest)
-  renumber_messages [] [] same = same
-  renumber_messages _ _ same = same
+    call_stays :
+        (found : Option SystemCall) (name : String) (operands : List Value) (junk : ℕ → ℕ)
+        (w : World) (after : OpenCall × World)
+        → start_call chip me found name operands junk w ≡ done after
+        → Stays w after.1
+    call_stays found _ operands junk w after p old =
+        let (row, _, p1) = done_parts (required found) _ p in
+        let first = load (row.header operands).start (row.header operands).size 1 in
+        let (header, h, rest) = done_parts (perform_plain chip me first tt w) _ p1 in
+        let list = row.list header.0 operands in
+        let o = load list.start list.size 1 in
+        let (loaded, a, p2) = done_parts (perform_plain chip me o tt header.1) _ rest in
+        let (footprint, _, p3) =
+          done_parts (required (row.footprint header.0 loaded.0 operands)) _ p2 in
+        let (sent, b, p4) = done_parts (send_buffers chip me junk footprint.sent loaded.1) _ p3 in
+        let (_, _, p5) = done_parts (require (row.accepts sent.0)) _ p4 in
+        world_of p5 (
+          sending_stays junk footprint.sent loaded.1 sent b
+            (plain_stays o tt header.1 loaded a (plain_stays first tt w header h old)))
 
-  renumber : {h k : History} → SameViews e count h k → SameViews e' count' h k
-  renumber same = record {
-    views = λ id. renumber_view (same.views id);
-    messages = λ place. renumber_messages _ _ (same.messages place);
-    fenced = renumber_view same.fenced;
-    woken = λ address. renumber_view (same.woken address);
-  }
-
-pub element_of_longer : {A : Type 0} (list : List A) (a : A) (i : ℕ)
-    → i < length list
-    → get_elem? (list ++ [ a ]) i ≡ get_elem? list i
-element_of_longer [] _ _ short = absurd (omega short)
-element_of_longer (_ ∷ _) _ zero _ = refl
-element_of_longer (_ ∷ rest) a (suc i) short = element_of_longer rest a i (omega short)
-
-pub last_element :
-    {A : Type 0} (list : List A) (a : A) → get_elem? (list ++ [ a ]) (length list) ≡ some a
-last_element [] _ = refl
-last_element (_ ∷ rest) a = last_element rest a
-
-pub one_longer : {A : Type 0} (list : List A) (a : A) → length (list ++ [ a ]) ≡ suc (length list)
-one_longer list a = omega (length-append list [ a ])
-
-embeds_both : {e : ℕ → ℕ} {few many : List Access} (new : Access)
-    → Embeds e few many
-    → Embeds e (few ++ [ new ]) (many ++ [ new ])
-embeds_both {e} {few} {many} new it = record {
-  past = λ i short. grind_qf only (short, it.past i, it.future i, one_longer few new,
-      one_longer many new, element_of_longer few new i, element_of_longer many new (e i),
-      last_element few new, last_element many new);
-  future = λ i late. grind_qf only (late, it.future i, one_longer few new, one_longer many new);
-}
-
--- Leaves out the number `count`.
-abbrev pub skipping : (count : ℕ) → (ℕ → ℕ) → ℕ → ℕ
-skipping count e i = cond (ltb (e i) count) (e i) (suc (e i))
-
-embeds_source : {e : ℕ → ℕ} {few many : List Access} (new : Access)
-    → Embeds e few many
-    → Embeds (skipping (length many) e) few (many ++ [ new ])
-embeds_source {e} {few} {many} new it = record {
-  past = λ i short.
-      grind_qf only (it.past i short, one_longer many new, element_of_longer many new (e i));
-  future = λ i late. grind_qf only (late, it.future i late, one_longer many new);
-}
-
-mod _ {e : ℕ → ℕ} {floor : ℕ} {h k : History} (agree : Agree e floor h k) where
-  pub with_floor : (lower : ℕ) → lower ≤ length k.accesses → Agree e lower h k
-  with_floor _ enough = record { embeds = agree.embeds; same = agree.same; enough = enough }
-
-  pub agree_learn : (me : ℕ) {v w : View}
-      → SameView e (length k.accesses) v w
-      → Agree e floor (learn me v h) (learn me w k)
-  agree_learn me view = record {
-    embeds = agree.embeds;
-    enough = agree.enough;
-    same = record {
-      views = λ id.
-          either_way (SameView e (length k.accesses)) (eqb id me) _ _ _ _
-            (same_join view (agree.same.views id)) (agree.same.views id);
-      messages = agree.same.messages;
-      fenced = agree.same.fenced;
-      woken = agree.same.woken;
-    };
-  }
-
-  pub agree_fenced : {v w : View}
-      → SameView e (length k.accesses) v w
-      → Agree e floor (record h { fenced = v }) (record k { fenced = w })
-  agree_fenced view = record {
-    embeds = agree.embeds;
-    enough = agree.enough;
-    same = record {
-      views = agree.same.views;
-      messages = agree.same.messages;
-      fenced = view;
-      woken = agree.same.woken;
-    };
-  }
-
-  pub agree_wake :
-      (me address : ℕ) → Agree e floor (after_wake me address h) (after_wake me address k)
-  agree_wake me address = record {
-    embeds = agree.embeds;
-    enough = agree.enough;
-    same = record {
-      views = agree.same.views;
-      messages = agree.same.messages;
-      fenced = agree.same.fenced;
-      woken = λ other.
-          either_way (SameView e (length k.accesses)) (eqb other address) _ _ _ _
-            (same_join (agree.same.views me) (agree.same.woken other)) (agree.same.woken other);
-    };
-  }
-
-  pub agree_messages : (test : Location → Bool) (ms ns : List Message)
-      → SameMessages e (length k.accesses) ms ns
-      → Agree e floor
-          (record h { messages = λ other. cond (test other) ms (h.messages other) })
-          (record k { messages = λ other. cond (test other) ns (k.messages other) })
-  agree_messages test ms ns same = record {
-    embeds = agree.embeds;
-    enough = agree.enough;
-    same = record {
-      views = agree.same.views;
-      messages = λ other.
-          either_way (SameMessages e (length k.accesses)) (test other) ms (h.messages other) ns
-            (k.messages other) same (agree.same.messages other);
-      fenced = agree.same.fenced;
-      woken = agree.same.woken;
-    };
-  }
-
-  pub next_number : e (length h.accesses) ≡ length k.accesses
-  next_number = omega (agree.embeds.future (length h.accesses) omega)
-
-  no_new_races : (me : ℕ) (new : Access)
-      → sees_conflicts (k.views me) new 0 k.accesses ≡ true
-      → sees_conflicts (h.views me) new 0 h.accesses ≡ true
-  no_new_races me new sees =
-      (sees_conflicts_iff (h.views me) new 0 h.accesses).1 λ i old found clash.
-        let here : 0 + i ≡ i = omega in
-        let there : e i ≡ 0 + e i = omega in
-        ap (h.views me) here
-        ∙ (agree.same.views me).same i
-        ∙ ap (k.views me) there
-        ∙ (sees_conflicts_iff (k.views me) new 0 k.accesses).0 sees (e i) old
-            ((agree.embeds.past i (index_in_bounds h.accesses i old found)).1 ∙ found) clash
-
-  with_accesses : (e' : ℕ → ℕ) (few : List Access) (new : Access)
-      → ((i : ℕ) → e i < length k.accesses → e' i ≡ e i)
-      → ((i : ℕ) → e i ≤ e' i)
-      → Embeds e' few (k.accesses ++ [ new ])
-      → Agree e'
-          (suc floor)
-          (record h { accesses = few })
-          (record k { accesses = k.accesses ++ [ new ] })
-  with_accesses e' few new old later embeds =
-      let same =
-        renumber e (length k.accesses) e' (length (k.accesses ++ [ new ]))
-          (omega (one_longer k.accesses new)) old later agree.same in
-      record {
-        embeds = embeds;
-        enough = omega (agree.enough, one_longer k.accesses new);
-        same = record {
-          views = same.views;
-          messages = same.messages;
-          fenced = same.fenced;
-          woken = same.woken;
-        };
-      }
-
-mod _ {e : ℕ → ℕ} {floor : ℕ} {h k : History} (agree : Agree e floor h k) (me : ℕ) where
-  pub agree_fence : Agree e floor (after_fence me h) (after_fence me k)
-  agree_fence =
-      agree_fenced (agree_learn agree me agree.same.fenced)
-        (same_join (agree.same.views me) agree.same.fenced)
-
-  pub both_access : (new : Access)
-      → Mirrors (Agree e (suc floor)) (record_access me new h) (record_access me new k)
-  both_access new =
-      let longer =
-        with_accesses agree e (h.accesses ++ [ new ]) new (λ _ _. refl) (λ _. omega)
-          (embeds_both new agree.embeds) in
-      let own : SameView e (length (k.accesses ++ [ new ])) (eqb (length h.accesses))
-          (eqb (length k.accesses)) =
-        record {
-          same = λ i. grind_qf only (agree.embeds.past i, agree.embeds.future i);
-          bounded = λ j late. grind_qf only (late, one_longer k.accesses new);
+    request_stays :
+        (request : Request) (choice : RequestChoice request) (w : World)
+        (after : RequestAnswer request × World)
+        → perform chip me request choice w ≡ done after
+        → Stays w after.1
+    request_stays (plain o) choice w after p = plain_stays o choice w after p
+    request_stays (remap_pages _ _ _) none _ _ p = world_of p
+    request_stays (remap_pages pointer size new_size) (some address) w _ p = λ old.
+        let first = load pointer size 1 in
+        let (loaded, a, p1) = done_parts (perform_plain chip me first tt w) _ p in
+        let unmapping = unmap_pages pointer size in
+        let (freed, b, p2) = done_parts (perform_plain chip me unmapping tt loaded.1) _ p1 in
+        let new = map_pages new_size in
+        let (made, c, p3) = done_parts (perform_plain chip me new (some address) freed.1) _ p2 in
+        let (moved, _, p4) = done_parts (assumed made.0) _ p3 in
+        let last = store moved new_size 1 loaded.0 in
+        let (stored, d, p5) = done_parts (perform_plain chip me last tt made.1) _ p4 in
+        world_of p5 (
+          plain_stays last tt made.1 stored d (
+            plain_stays new (some address) freed.1 made c
+              (plain_stays unmapping tt loaded.1 freed b (plain_stays first tt w loaded a old))))
+    request_stays (atomic acquire_release o pointer size) age w _ p = λ old.
+        let (result, a, q) = done_parts (perform_atomic chip me o pointer size age w) _ p in
+        world_of q (atomic_stays o pointer size age w result a old)
+    request_stays (atomic seq_cst o pointer size) age w _ p = λ old.
+        let (_, _, p1) = done_parts (assume (skips_nothing_fenced w pointer size age)) _ p in
+        let before = before_seq_cst chip me o w in
+        let (result, a, q) = done_parts (perform_atomic chip me o pointer size age before) _ p1 in
+        world_of q (atomic_stays o pointer size age before result a old)
+    request_stays (find_thread_local static size align) address w _ p = λ old.
+        let (_, a, q) = done_parts (own_copy chip me static size align address w.memory) _ p in
+        world_of q (
+          if_done
+            (after_copy w.memory old chip align (find_block (is_copy_of static me) 0 w.memory) _) a)
+    request_stays fence _ _ _ p = world_of p
+    request_stays (wait pointer _ _) age w _ p =
+        let (_, _, p1) = done_parts (assume (skips_nothing_fenced w pointer 4 age)) _ p in
+        let (current, _, p2) = done_parts (load_bytes w.memory pointer 4 4) _ p1 in
+        let (new, _, p3) = done_parts (required (access_at pointer 4 false true)) _ p2 in
+        let (found, _, p4) =
+          done_parts
+            (message_at_age (join (w.history.views me) (w.history.woken pointer.address)) age
+              (messages_at new.location current w.history))
+            _ p3 in
+        let (_, _, p5) = done_parts (required (read_number chip.endianness 4 found.bytes)) _ p4 in
+        world_of (done_parts (record_access me new w.history) _ p5).2
+    request_stays (wake _ _) _ _ _ p = world_of p
+    request_stays (await_reply call) (received, result) w _ p = λ old.
+        let whole : Exchange = record {
+          request = call.request;
+          received = received;
+          result = result;
         } in
-      mirrors_require _ _ _ _ (no_new_races agree me new) (
-        both_done _ _ (
-          agree_learn
-            (agree_messages longer (λ other. new.writes && collide other new.location) [] [] tt) me
-            own))
+        let (filled, a, p1) = done_parts (fill_buffers chip me call.filled received w) _ p in
+        let (_, _, p2) =
+          done_parts (assume (fits (signed_word chip) result && call.row.allows w.trace whole)) _
+            p1 in
+        world_of p2 (filling_stays call.filled received w filled a old)
 
-  -- The source alone reads.
-  pub source_reads : (place : Location)
-      → Mirrors
-          (Agree (skipping (length k.accesses) e) (suc floor))
-          (done h)
-          (record_access me (record { location = place; writes = false; is_atomic = false }) k)
-  source_reads place =
-      let new : Access = record { location = place; writes = false; is_atomic = false } in
-      let e' = skipping (length k.accesses) e in
-      let longer =
-        with_accesses agree e' h.accesses new (λ i early. grind_qf only early) (λ i. grind_qf)
-          (embeds_source new agree.embeds) in
-      let own : SameView e' (length (k.accesses ++ [ new ])) (λ _. false)
-          (eqb (length k.accesses)) =
-        record {
-          same = λ i. grind_qf;
-          bounded = λ j late. grind_qf only (late, one_longer k.accesses new);
-        } in
-      mirrors_require true _ (done h) _ (λ _. refl)
-        (both_done _ _ (record {
-          embeds = longer.embeds;
-          enough = longer.enough;
-          same = record {
-            views = λ id.
-                either_way
-                  (λ (_ : Unit {0}). SameView e' (length (k.accesses ++ [ new ])) (h.views id))
-                  (eqb id me) tt tt _ _ (same_join own (longer.same.views id))
-                  (longer.same.views id);
-            messages = longer.same.messages;
-            fenced = longer.same.fenced;
-            woken = longer.same.woken;
-          };
-        }))
+  abbrev pub FitIn : State → Type 0
+  FitIn (running _ w) = AllFit w.memory
+  FitIn (halted _ _) = Unit
 
-  -- The source alone writes where there are no messages.
-  pub source_writes : (place : Location)
-      → ((other : Location) → collide other place ≡ true → k.messages other ≡ [])
-      → Mirrors
-          (Agree (skipping (length k.accesses) e) (suc floor))
-          (done h)
-          (record_access me (record { location = place; writes = true; is_atomic = false }) k)
-  source_writes place empty =
-      let new : Access = record { location = place; writes = true; is_atomic = false } in
-      let e' = skipping (length k.accesses) e in
-      let longer =
-        with_accesses agree e' h.accesses new (λ i early. grind_qf only early) (λ i. grind_qf)
-          (embeds_source new agree.embeds) in
-      let own : SameView e' (length (k.accesses ++ [ new ])) (λ _. false)
-          (eqb (length k.accesses)) =
-        record {
-          same = λ i. grind_qf;
-          bounded = λ j late. grind_qf only (late, one_longer k.accesses new);
-        } in
-      mirrors_require true _ (done h) _ (λ _. refl)
-        (both_done _ _ (record {
-          embeds = longer.embeds;
-          enough = longer.enough;
-          same = record {
-            views = λ id.
-                either_way
-                  (λ (_ : Unit {0}). SameView e' (length (k.accesses ++ [ new ])) (h.views id))
-                  (eqb id me) tt tt _ _ (same_join own (longer.same.views id))
-                  (longer.same.views id);
-            messages = λ other.
-                (elim (collide other place)
-                    as (λ b.
-                      collide other place ≡ b
-                      → SameMessages e' (length (k.accesses ++ [ new ])) (h.messages other)
-                          (cond b [] (k.messages other))) [
-                            | true ↦ λ p.
-                                subst
-                                  (SameMessages e' (length (k.accesses ++ [ new ]))
-                                    (h.messages other))
-                                  (empty other p) (longer.same.messages other)
-                            | false ↦ λ _. longer.same.messages other
-                          ])
-                  refl;
-            fenced = longer.same.fenced;
-            woken = longer.same.woken;
-          };
-        }))
+  mod _ {program : Program} where
+    unless_exiting : (exits : Bool) (threads : List Thread) (w : World)
+        → AllFit w.memory
+        → FitIn (cond exits (halted stopped w.trace) (running threads w))
+    unless_exiting true _ _ _ = tt
+    unless_exiting false _ _ old = old
+
+    after_move : {threads : List Thread} {w : World} {me : ℕ} {thread : Thread} {b : State}
+        → StepBy program threads w me thread b
+        → AllFit w.memory
+        → FitIn b
+    after_move (moves _) old = old
+    after_move (halts _ _ _) _ = tt
+    after_move {w} {me} (performs request _ _ choice answer after p) old =
+        request_stays program.declarations.target me request choice w (answer, after) p old
+    after_move (violates _ _ _ _ _) _ = tt
+    after_move {w} {me} (calls_platform name operands _ _ junk it after p) old =
+        unless_exiting it.row.exits _ after (
+          call_stays program.declarations.target me (program.system_calls name) name operands junk w
+            (it, after) p old)
+    after_move (misuses_platform _ _ _ _ _ _) _ = tt
+    after_move (exhausts _ _) _ = tt
+    after_move (cleans_up _ _ _ _) old = old
+    after_move (spawns _ _ _) old = old
+    after_move (spawn_fails _ _ _) old = old
+
+    after_step : {a b : State} → Step program a b → FitIn a → FitIn b
+    after_step (schedules _ _ _ _ _ _ step) old = after_move step old
+    after_step (wakes_up _ _ _ _) old = old
+    after_step (pauses _) old = old
+
+    pub still_fit : {a b : State} → Steps program a b → FitIn a → FitIn b
+    still_fit (Steps.no_steps _) old = old
+    still_fit (first_step step more) old = still_fit more (after_step step old)

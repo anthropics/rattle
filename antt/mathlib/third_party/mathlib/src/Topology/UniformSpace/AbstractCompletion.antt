@@ -1,591 +1,836 @@
--- Copyright (c) 2019 Patrick Massot. All rights reserved.
+-- Copyright (c) 2022 Anatole Dedecker. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot
+-- Authors: Anatole Dedecker
 -- Modified by Anthropic, 2026-12-13
 --
--- # Abstract theory of Hausdorff completions of uniform spaces
+-- # Ascoli Theorem
 --
--- This file characterizes Hausdorff completions of a uniform space α as complete Hausdorff spaces
--- equipped with a map from α which has dense image and induces the original uniform structure on α.
--- Assuming these properties we "extend" uniformly continuous maps from α to complete Hausdorff
--- spaces to the completions of α. This is the universal property expected from a completion. It is
--- then used to extend uniformly continuous maps from α to α' to maps between completions of α and
--- α'.
+-- In this file, we prove the general **Arzela-Ascoli theorem**, and various related statements
+-- about the topology of equicontinuous subsets of `X →ᵤ⟨ 𝔖 ⟩ α`, where `X` is a topological space,
+-- `𝔖` is a family of compact subsets of `X`, and `α` is a uniform space.
 --
--- This file does not construct any such completion; it only studies consequences of their
--- existence. The first advantage is that formal properties are clearly highlighted without
--- interference from construction details. The second advantage is that this framework can then be
--- used to compare different completion constructions. See
--- `mathlib.Topology.UniformSpace.CompareReals` for an example. Of course the comparison comes from
--- the universal property as usual.
+-- ## Main statements
 --
--- A general explicit construction of completions is done in
--- `mathlib.Topology.UniformSpace.Completion`, leading to a functor from uniform spaces to complete
--- Hausdorff uniform spaces that is left adjoint to the inclusion.
+-- * If `X` is a compact space, then the uniform structures of uniform convergence and pointwise
+--   convergence coincide on equicontinuous subsets. This is the key fact that makes equicontinuity
+--   important in functional analysis. We state various versions of it:
+--   - as an equality of `UniformSpace`s: `Equicontinuous.comap-UniformFun-eq`
+--   - in terms of `IsUniformInducing`: `Equicontinuous.IsUniformInducing-UniformFun_iff_pi`
+--   - in terms of `IsInducing`: `Equicontinuous.IsInducing-UniformFun_iff_pi`
+--   - in terms of convergence along a filter: `Equicontinuous.Tendsto-UniformFun_iff_pi`
+-- * As a consequence, if `𝔖` is a family of compact subsets of `X`, then the uniform structures of
+--   uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` coincide on equicontinuous
+--   subsets. Again, we prove multiple variations:
+--   - as an equality of `UniformSpace`s: `EquicontinuousOn.comap-UniformOnFun-eq`
+--   - in terms of `IsUniformInducing`: `EquicontinuousOn.IsUniformInducing-UniformOnFun_iff_pi'`
+--   - in terms of `IsInducing`: `EquicontinuousOn.IsInducing-UniformOnFun_iff_pi'`
+--   - in terms of convergence along a filter: `EquicontinuousOn.Tendsto-UniformOnFun_iff_pi'`
+-- * The **Arzela-Ascoli theorem** follows from the previous fact and Tykhonov's theorem.
 --
--- ## Implementation notes
+-- ## Implementation details
 --
--- A tiny technical advantage of using a characteristic predicate such as the properties listed in
--- `AbstractCompletion` instead of stating the universal property is that the universal property
--- derived from the predicate is more universe polymorphic.
+-- * The statements in this file may be a bit daunting because we prove everything for families and
+--   embeddings instead of subspaces with the subspace topology. This is done because, in practice,
+--   one would rarely work with `X →ᵤ⟨ 𝔖 ⟩ α` directly, so we need to provide API for bringing back
+--   the statements to various other types, such as `X →ᶜ Y` or `E →L⟨ 𝕜 ⟩ F`. To counteract this,
+--   all statements (as well as most proofs!) are documented quite thoroughly.
+--
+-- * A lot of statements assume `(K : _) → K ∈ 𝔖 → EquicontinuousOn F K` instead of the more natural
+--   `EquicontinuousOn F (⋃₀ 𝔖)`. This is in order to keep the most generality, as the first
+--   statement is strictly weaker.
+--
+-- * In Bourbaki, the usual Arzela-Ascoli compactness theorem follows from a similar total
+--   boundedness result. Here we go directly for the compactness result, which is the most useful in
+--   practice.
 --
 -- ## References
 --
--- We don't know any traditional text discussing this. Real world mathematics simply silently
--- identify the results of any two constructions that lead to something one could reasonably
--- call a completion.
+-- * [N. Bourbaki, *General Topology, Chapter X*][bourbaki1966]
 --
 -- ## Tags
 --
--- uniform spaces, completion, universal property
+-- equicontinuity, uniform convergence, ascoli
 
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.LeftInverse
-use mathlib.Logic.Function.Basic.RightInverse
-use mathlib.Order.Filter.Defs.Filter
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Basic.Rel.SetRel
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Prod
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Data.Set.Lattice.Order use forall_s_union
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Finite.Finset
+use mathlib.Order.Filter.Tendsto.Tendsto
+from mathlib.Order.Filter.Ultrafilter.Defs use Ultrafilter
+use mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, El, U, ap, by_em, codes, congr_fun, enc, fun_ext, in_eq, law, out_eq, refl, sym, Ω,
-    ↔_mpr, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use classical, id, ite-eq_left, ite-eq_right, set_of, ifᶜ◌then◌else◌, ◌∘◌
+    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, Subtype, ap, dec, enc, fun_ext, in_all,
+    obtain, obtain₂, or_elim, out_all, refl, subst, sym, ×_encodes, ×_mere, Π_coded, Π_coded',
+    Π_encodes, Π_mere, Σ_coded, Ω_coded, →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_map, ≡_encodes, ↥◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_conditionally_complete_lattice, Equiv-equiv_like-coe, Finset-set_like,
+    PartialOrder-to_preorder, Preorder-to_le, Set, Set-Elem-sort, Set-boolean_algebra, Set-coded,
+    Set-has_le, Set-has_membership, SetLike-has_membership, Subtype-coded, i_inf_congr, id,
+    le_antisymm, set_of, ⊤, ⋂∈, ⨅∈, ⋃₀◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⟦◌⟧⟨◌⟩, ⨅◌, （◌，◌）
 from mathlib.Prelude.Topology use
-    CompleteSpace, CompleteSpace-prod, Continuous, DenseRange, IsUniformInducing, Prod-t0_space,
-    T0Space, T2Space, Tendsto, TopologicalSpace, UniformContinuous, UniformContinuousᵖ,
-    UniformSpace, UniformSpace-coded, UniformSpace-to_topological_space, closure, IsClosed⟬◌⟭, ◌~ᵢ◌,
-    𝓝◌
-from mathlib.Topology.DenseEmbedding use IsDenseInducing
-from mathlib.Topology.Separation.Regular use
-    T25Space-t2_space, T3Space, T3Space-t25_space, r1_space_of_regular_space,
-    t3_space_of_regular_space
-use mathlib.Topology.UniformSpace as Up
-from mathlib.Topology.UniformSpace.Basic use
-    Prod-uniform_space, UniformContinuous₂, UniformContinuous₂ᵖ
-use mathlib.Topology.UniformSpace.Basic.UniformContinuous₂
-use mathlib.Topology.UniformSpace.Cauchy.CompleteSpace
-use mathlib.Topology.UniformSpace.Defs.UniformSpace
-from mathlib.Topology.UniformSpace.Equiv use UniformEquiv-equiv_like-coe, ◌≃ᵤ◌
+    ClusterPt, CompactSpace, Continuous, ContinuousMap-coded, ContinuousMap-fun_like,
+    ContinuousMap-fun_like-coe, Eventuallyᵖ, Filter, Filter-has_membership, Filter-has_top,
+    Filter-inf_set, Filter-partial_order, IsClosed, IsClosed-mere, IsClosedEmbedding, IsCompact,
+    IsCompactᵖ, IsInducing, IsUniformInducing, NeBot, Pi-topological_space,
+    Subsingleton-discrete_topology, Subtype-topological_space, T2Space, Tendsto, Tendstoᵖ,
+    TopologicalSpace, TopologicalSpace-complete_lattice, UniformContinuousᵖ, UniformSpace,
+    UniformSpace-coded, UniformSpace-to_topological_space, closure, closure_minimal,
+    comp-comp_symm_mem-uniformity_sets, mem-closure_of_Tendsto, nhds-i_inf, nhds-induced,
+    subset-closure, ◌→ᶜ◌, 𝓝◌, 𝓟◌, 𝓤◌
+from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
+use mathlib.Topology.Compactness.Compact.CompactSpace
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+from mathlib.Topology.UniformSpace.Basic use UniformSpace-inf_set, UniformSpace-partial_order
+use mathlib.Topology.UniformSpace.Basic.UniformContinuous
+from mathlib.Topology.UniformSpace.CompactConvergence use
+    ContinuousMap-compact_convergence_uniform_space
+use mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding
+from mathlib.Topology.UniformSpace.Equicontinuity use
+    Equicontinuous, EquicontinuousOn, Equicontinuousᵖ
+use mathlib.Topology.UniformSpace.Equicontinuity.EquicontinuousAt
+from mathlib.Topology.UniformSpace.Equiv use UniformEquiv-equiv_like-coe
 use mathlib.Topology.UniformSpace.Equiv.UniformEquiv
-from mathlib.Topology.UniformSpace.Separation use UniformSpace-to_regular_space
-use mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing
+from mathlib.Topology.UniformSpace.Pi use Pi-uniform_space
+from mathlib.Topology.UniformSpace.UniformConvergenceTopology use
+    UniformFun, UniformFun-coded, UniformFun-topological_space, UniformFun-uniform_space,
+    UniformOnFun-coded, UniformOnFun-uniform_space
+use mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformFun
+use mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformOnFun
+use std.Logic.Iff
 mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use comp₂
-  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at, id
-mod DenseRange where
-  pub from mathlib.Topology.Constructions.SumProd.DenseRange use prod_map
-  pub from mathlib.Topology.Continuous.DenseRange use closure-range, id
-  unfoldable pub from mathlib.Topology.Continuous.DenseRange use some
-mod Function where
-  unfoldable pub from mathlib.Core.Data.Function.Function use curry, uncurry
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use bicompr
+  pub from mathlib.Topology.Constructions.Continuous use pi
+  pub from mathlib.Topology.Continuous.Continuous use comp, id, tendsto
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use fun_like
+  pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
+      IsUniformEmbedding-to_uniform_on_fun_is_compact
+  unfoldable pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
+      to_uniform_on_fun_is_compact
+pub mod Equicontinuous where
+  pub from mathlib.Topology.UniformSpace.Equicontinuity.Equicontinuous use
+      closure', equicontinuous_on, iff_range, restrict_iff
+pub mod EquicontinuousOn where
+  pub from mathlib.Topology.UniformSpace.Equicontinuity.EquicontinuousOn use closure'
+
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like, injective, surjective
+  pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
+      pi_congr_left, pi_congr_left', subtype_univ_equiv
+
+  pub mod Set where
+    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use image, image_of_inj_on
+
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot, mem-i_inf_of_mem
+  pub from mathlib.Order.Filter.Defs.Filter use comap, mem_of_superset
+  pub from mathlib.Order.Filter.Map.Filter use
+      comap-comap, comap-i_inf, map-comap_of_mem, map-le_iff_le-comap, map-top, preimage-mem-comap,
+      range-mem-map
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use comap, ge_iff
+
+mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use apply_symm_apply, is_inducing
+  pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use compact_space
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use pi_congr_left
+
+mod Injective where
+  pub from mathlib.Data.Set.Image.Injective use mem-Set-image
+  pub from mathlib.Logic.Function.Basic.Injective use Surjective-comp_right
+
 mod IsClosed where
-  pub from mathlib.Topology.DenseEmbedding.IsClosed use property
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
-mod IsDenseInducing where
-  pub from mathlib.Topology.DenseEmbedding.IsDenseInducing use
-      Continuous-extend, Inseparable-extend, extend, extend-eq, extend_unique
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsDenseInducing use
-      IsUniformInducing-extend
-mod Prod where
-  pub from mathlib.Topology.Separation.Basic.Prod use t0_space
-  pub from mathlib.Topology.UniformSpace.Basic.Prod use uniform_space
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.ClusterPt.IsClosed use iff_ClusterPt
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+  pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
+  pub from mathlib.Topology.Order.Defs.IsClosed use discrete
+
+mod IsClosedEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use IsClosed-range
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use comp, continuous, is_inducing
+
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+      iff_CompactSpace, of_IsClosed-subset, singleton, univ-pi, univ_iff
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+
+mod IsInducing where
+  pub from mathlib.Topology.Compactness.Compact.IsInducing use IsCompact-iff
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.Defs.Induced.IsInducing use iff, intro
+  pub from mathlib.Topology.Maps.Basic.IsInducing use Tendsto-nhds_iff, comp, of_comp_iff
+
+mod IsUniformInducing where
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use
+      comp, iff_UniformSpace, is_inducing
+
+mod MapClusterPt where
+  pub from mathlib.Topology.ClusterPt.MapClusterPt use def
+  pub from mathlib.Topology.Ultrafilter.MapClusterPt use iff_Ultrafilter
+
+mod Membership where
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+
+mod Pi where
+  pub from mathlib.Topology.Constructions.Pi use induced-dom_restrict-s_union
+  pub from mathlib.Topology.UniformSpace.Pi.Pi use
+      uniform_space, uniform_space-comap-restrict-s_union, uniformity
+
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use range
-mod UniformContinuous where
-  pub from mathlib.Topology.UniformSpace.Basic.UniformContinuous use continuous
-  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp, id, of_const
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.UniformContinuous use uniformly_extend
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
+  pub from mathlib.Data.Set.Defs.Set use has_membership, univ
+  pub from mathlib.Data.Set.Image.Set use image-univ, range-comp, range-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-s_union_of_mem
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂, mem-i_union₂
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self, mem-univ, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
 
--- A completion of `α` is the data of a complete separated uniform space
--- and a map from `α` with dense range and inducing the original uniform structure on `α`.
-pub record AbstractCompletion {ℓ κ} (α : Type ℓ) ⦃uα : UniformSpace α⦄ : Type (ℓ ⊔ (κ + 1)) where
-  -- The underlying space of the completion.
-  pub space : U {κ}
-  -- A map from a space to its completion.
-  pub coe' : α → space.carrier
-  -- The completion carries a uniform structure.
-  pub uniform_struct : UniformSpace space.carrier
-  -- The completion is complete.
-  pub complete' : let instance i = uniform_struct in CompleteSpace space.carrier
-  -- The completion is a T₀ space.
-  pub separation' : let instance i = uniform_struct in T0Space space.carrier
-  -- The map into the completion is uniform-inducing.
-  pub is_uniform_inducing' : let instance i = uniform_struct in IsUniformInducing coe'
-  -- The map into the completion has dense range.
-  pub dense' : let instance i = uniform_struct in DenseRange coe'
+  pub mod Elem where
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use sort
 
-pub mod AbstractCompletion where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ where
-    instance pub coded {κ} : Coded (AbstractCompletion {ℓ, κ} α)
-    coded = hlevel (codes, UniformSpace.coded)
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-    mod _ {κ} (s : AbstractCompletion {ℓ, κ} α) where
-      pub complete : CompleteSpace s.space.carrier ⦃uα = s.uniform_struct⦄
-      complete = s.complete'
+mod Subsingleton where
+  pub from mathlib.Core.Core.Subsingleton use intro'
+  pub from mathlib.Topology.Order.Defs.Subsingleton use discrete_topology
 
-      pub separation : let instance is = s.uniform_struct in T0Space s.space.carrier
-      separation = s.separation'
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
 
-      pub is_uniform_inducing : IsUniformInducing ⦃uβ = s.uniform_struct⦄ s.coe'
-      is_uniform_inducing = s.is_uniform_inducing'
+mod UniformSpace where
+  pub from mathlib.Topology.UniformSpace.Basic.UniformSpace use
+      comap, comap-comap, comap-i_inf, comap_mono
+  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use coded
+  pub from mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformSpace use
+      via_uniform_fun, via_uniform_on_fun_to_fun
 
-      pub dense : let instance is = s.uniform_struct in DenseRange s.coe'
-      dense = s.dense'
+pub mod Equicontinuous where
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
+    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
+    -- equicontinuous family. Then, the uniform structures of uniform convergence and pointwise
+    -- convergence induce the same uniform structure on `ι`.
+    --
+    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
+    -- subset of `X → α`.
+    --
+    -- Consider using `Equicontinuous.IsUniformInducing-UniformFun_iff_pi` and
+    -- `Equicontinuous.IsInducing-UniformFun_iff_pi` instead.
+    pub comap-UniformFun-eq : ⦃cptX : CompactSpace X⦄ {F : ι → X → α} (F_eqcont : Equicontinuous F)
+        → UniformSpace.comap F (UniformSpace.via_uniform_fun (UniformFun.uniform_space X α))
+          ≡ UniformSpace.comap F (Pi.uniform_space λ _. α)
+    unfolding DFunLike.coe Equicontinuousᵖ Eventuallyᵖ Filter.map Set Tendstoᵖ UniformContinuousᵖ
+        UniformFun.gen UniformFun.of_fun UniformFun.to_fun
+        mathlib.Topology.UniformSpace.Defs.uniformity ◌∈ᵖ◌ ◌≤ᵖ◌
+    comap-UniformFun-eq {F} F_eqcont =
+        let L : Filter (ι × ι) = ⨅ λ (i : X).
+          Filter.comap
+            ((λ (a : (X → α) × (X → α)). （ a.0 i ， a.1 i ）) ∘ λ (p : ι × ι). （ F p.0 ， F p.1 ）)
+            (𝓤 α) in
+        le_antisymm
+          (Monotone.unfold UniformSpace.comap_mono
+            (UniformSpace.via_uniform_fun (UniformFun.uniform_space X α)) (Pi.uniform_space λ _. α)
+            (dec UniformFun.UniformContinuous-to_fun))
+          (dec (
+            rw (Pi.uniformity λ _. α, Filter.comap-i_inf)
+              (simp Filter.comap-comap (
+                (Filter.HasBasis.ge_iff {l = L}
+                    (Filter.HasBasis.comap (Prod.map F F) (UniformFun.HasBasis-uniformity X α))).1
+                  λ U hU.
+                    obtain (comp-comp_symm_mem-uniformity_sets {s = U} (dec hU))
+                      λ V (hV, (Vs, hVU)).
+                        obtain
+                          (CompactSpace.elim_nhds_subcover
+                            (λ x. set_of λ y. ∀ᵖ λ i. （ F i x ， F i y ） ∈ᵖ V)
+                            λ x. dec (EquicontinuousAt.unfold (F_eqcont ⬝ x) V hV))
+                          λ A Ac.
+                            let this : ⋂∈ A (λ a. set_of λ ij. （ F ij.0 a ， F ij.1 a ） ∈ᵖ V)
+                                ⊆ Prod.map F F ⁻¹' UniformFun.gen X α U =
+                              dec (
+                                Set.Subset.fold λ (i, j) hij. dec (
+                                  in_all λ x.
+                                    obtain₂
+                                      (Set.mem-i_union₂.0
+                                        (subst (λ s. x ∈ s) (sym Ac) (Set.mem-univ x)))
+                                      λ a ha hax.
+                                        Set.Subset.unfold hVU (F i x, F j x)
+                                          (SetRel.prod_mk-mem-comp {b = F j a}
+                                            (SetRel.prod_mk-mem-comp {b = F i a}
+                                              (SetRel.symm V ⦃symmR = Vs⦄ (dec (hax ⬝ i)))
+                                              (dec ((simp Set.mem-i_inter₂ at hij) a ha)))
+                                            (dec (hax ⬝ j))))) in
+                            Filter.mem_of_superset {f = L}
+                              ((Finset.i_inter-mem_sets {f = L} A).1
+                                λ x _. Filter.mem-i_inf_of_mem x (Filter.preimage-mem-comap hV))
+                              this))))
 
-    -- If `α` is complete, then it is an abstract completion of itself.
-    unfoldable pub of_complete :
-        ⦃t0α : T0Space α⦄ ⦃cplα : CompleteSpace α⦄ → AbstractCompletion {ℓ, ℓ} α
-    of_complete ⦃t0α⦄ ⦃cplα⦄ = record {
-      space = ⟨ α ⟩;
-      coe' = id;
-      uniform_struct = uα;
-      complete' = cplα;
-      separation' = t0α;
-      is_uniform_inducing' = IsUniformInducing.id;
-      dense' = DenseRange.id;
-    }
+    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
+    -- equicontinuous family. Then, the uniform structures of uniform convergence and pointwise
+    -- convergence induce the same uniform structure on `ι`.
+    --
+    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
+    -- subset of `X → α`.
+    --
+    -- This is a version of `comap-UniformFun-eq` stated in terms of
+    -- `IsUniformInducing` for convenience.
+    pub IsUniformInducing-UniformFun_iff_pi :
+        ⦃uι : UniformSpace ι⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α} (F_eqcont : Equicontinuous F)
+        → IsUniformInducing (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F) ↔ IsUniformInducing F
+    unfolding DFunLike.coe Set UniformFun.of_fun
+    IsUniformInducing-UniformFun_iff_pi F_eqcont =
+        simp (IsUniformInducing.iff_UniformSpace, ← comap-UniformFun-eq F_eqcont) Iff.rfl
 
-    mod _ {κ} (pkg : AbstractCompletion {ℓ, κ} α) where
-      pub closure-range :
-          let instance ipkg = pkg.uniform_struct in closure (Set.range pkg.coe') ≡ Set.univ
-      closure-range = grind (dense, DenseRange.closure-range)
+    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
+    -- equicontinuous family. Then, the topologies of uniform convergence and pointwise convergence
+    -- induce the same topology on `ι`.
+    --
+    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
+    -- subset of `X → α`.
+    --
+    -- This is a consequence of `comap-UniformFun-eq`, stated in terms of `IsInducing`
+    -- for convenience.
+    pub IsInducing-UniformFun_iff_pi :
+        ⦃tι : TopologicalSpace ι⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α}
+        (F_eqcont : Equicontinuous F)
+        → IsInducing (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F) ↔ IsInducing F
+    unfolding DFunLike.coe Set UniformFun UniformFun.of_fun
+    IsInducing-UniformFun_iff_pi F_eqcont = Iff.trans (IsInducing.iff ⦃tY = _⦄ _) (
+        Iff.trans (rw (← ap (λ u'. u'.to_topological_space) (comap-UniformFun-eq F_eqcont)) Iff.rfl)
+          (Iff.symm (IsInducing.iff ⦃tY = _⦄ _)))
 
-      pub is_dense_inducing : let instance ipkg = pkg.uniform_struct in IsDenseInducing pkg.coe'
-      is_dense_inducing = grind (is_uniform_inducing, dense, IsUniformInducing.is_inducing)
+  -- Let `X` be a compact topological space, `α` a uniform space, `F : ι → (X → α)` an
+  -- equicontinuous family, and `ℱ` a filter on `ι`. Then, `F` tends *uniformly* to `f : X → α`
+  -- along `ℱ` iff it tends to `f` *pointwise* along `ℱ`.
+  pub Tendsto-UniformFun_iff_pi {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α}
+      (F_eqcont : Equicontinuous F) (ℱ : Filter ι) (f : X → α)
+      → Tendsto
+          (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F)
+          ℱ
+          (𝓝 (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
+        ↔ Tendsto F ℱ (𝓝 f)
+  unfolding Tendstoᵖ ◌≤ᵖ◌
+  Tendsto-UniformFun_iff_pi {X} {α} {F} F_eqcont ℱ f =
+      or_elim (Filter.eq-or-NeBot ℱ) (λ e. rw e (λ _. Tendsto.bot, λ _. Tendsto.bot))
+        λ ne.
+          (λ H.
+              unfold DFunLike.coe UniformFun.of_fun UniformFun.to_fun in
+              Tendsto.comp
+                (Continuous.tendsto ⦃tX = _⦄ ⦃tY = _⦄
+                  (UniformContinuous.continuous ⦃uα = UniformFun.uniform_space X α⦄
+                    ⦃uβ = Pi.uniform_space λ x. α⦄ UniformFun.UniformContinuous-to_fun)
+                  (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
+                H,
+            back ne)
+    where
+      back :
+          NeBot ℱ
+          → Tendsto F ℱ (𝓝 f)
+          → Tendsto
+              (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F)
+              ℱ
+              (𝓝 (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
+      back ne H =
+          let S = closure (Set.range F) in
+          let fm : f ∈ S =
+            mem-closure_of_Tendsto ⦃neb = ne⦄ H (Eventually.of_forall Set.mem-range_self) in
+          let hS = closure' (iff_range.0 F_eqcont) Continuous.id in
+          let ind = (IsInducing-UniformFun_iff_pi hS).1 (IsInducing.intro refl) in
+          let rm : Set.range (λ (s : ↥ S). s.0) ∈ Filter.map F ℱ =
+            Filter.mem_of_superset Filter.range-mem-map (
+              Set.Subset.fold
+                λ x hx. Set.mem-range_self (x, Set.Subset.unfold subset-closure x hx)) in
+          let e = Filter.map-comap_of_mem rm in
+          let p : ↥ S = (f, fm) in
+          let H' : Tendsto id (Filter.comap (λ (s : ↥ S). s.0) (Filter.map F ℱ)) (𝓝 p) =
+            Tendsto.id'.1
+              (rw (nhds-induced (λ (s : ↥ S). s.0) p) (Filter.map-le_iff_le-comap.0 (rw e H))) in
+          (Tendsto.map'_iff {f = ⟦ UniformFun.of_fun {α = X} {β = α} ⟧}).0
+            (rw (← e) (Tendsto.map'_iff.1 ((IsInducing.Tendsto-nhds_iff ind).0 H')))
 
-      pub UniformContinuous-coe : UniformContinuous ⦃uβ = pkg.uniform_struct⦄ pkg.coe'
-      UniformContinuous-coe = grind (is_uniform_inducing, IsUniformInducing.uniform_continuous)
+pub mod EquicontinuousOn where
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the uniform
+    -- structures of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same
+    -- uniform structure on `ι`.
+    --
+    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
+    -- subset of `X → α`.
+    --
+    -- Consider using `EquicontinuousOn.IsUniformInducing-UniformOnFun_iff_pi'` and
+    -- `EquicontinuousOn.IsInducing-UniformOnFun_iff_pi'` instead, as well as their unprimed
+    -- versions in case `𝔖` covers `X`.
+    pub comap-UniformOnFun-eq :
+        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        → UniformSpace.comap F
+            (UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖))
+          ≡ UniformSpace.comap (Set.dom_restrict (⋃₀ 𝔖) ∘ F) (Pi.uniform_space λ _. α)
+    comap-UniformOnFun-eq {F} {𝔖} 𝔖_compact F_eqcont =
+        H1 ∙ i_inf_congr (λ K. i_inf_congr (H3 K)) ∙ sym H2
+      where
+        H1 :
+            UniformSpace.comap F
+              (UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖))
+            ≡ ⨅∈ 𝔖 λ K.
+              UniformSpace.comap
+                (Set.dom_restrict K ∘ F)
+                (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α))
+        H1 =
+            let E : UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖)
+                ≡ ⨅∈ 𝔖 λ K.
+                  UniformSpace.comap (Set.dom_restrict K)
+                    (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α)) =
+              unfold DFunLike.coe Set UniformFun.of_fun UniformOnFun.of_fun UniformOnFun.to_fun in
+              refl in
+            ap (UniformSpace.comap F) E
+            ∙ UniformSpace.comap-i_inf
+            ∙ i_inf_congr
+                λ K. UniformSpace.comap-i_inf ∙ i_inf_congr λ hK. sym UniformSpace.comap-comap
 
-      pub Continuous-coe : let instance ipkg = pkg.uniform_struct in Continuous pkg.coe'
-      Continuous-coe = grind (Up.AbstractCompletion.AbstractCompletion.UniformContinuous-coe,
-          UniformContinuous.continuous)
+        H2 :
+            UniformSpace.comap (Set.dom_restrict (⋃₀ 𝔖) ∘ F) (Pi.uniform_space λ _. α)
+            ≡ ⨅∈ 𝔖 λ K. UniformSpace.comap (Set.dom_restrict K ∘ F) (Pi.uniform_space λ _. α)
+        H2 =
+            UniformSpace.comap-comap
+            ∙ ap (UniformSpace.comap F) (Pi.uniform_space-comap-restrict-s_union (λ _. α) 𝔖)
+            ∙ UniformSpace.comap-i_inf
+            ∙ i_inf_congr
+                λ K. UniformSpace.comap-i_inf ∙ i_inf_congr λ hK. sym UniformSpace.comap-comap
 
-      pub induction_on :
-          {p : pkg.space.carrier → Ω} (a : pkg.space.carrier)
-          (hp : IsClosed⟬ pkg.uniform_struct.to_topological_space ⟭ (set_of p))
-          (ih : (a : α) → El (p (pkg.coe' a)))
-          → El (p a)
-      induction_on a hp ih = grind (dense, IsClosed.property)
+        H3 : (K : Set X) (hK : El (K ∈ᵖ 𝔖))
+            → UniformSpace.comap
+                (Set.dom_restrict K ∘ F)
+                (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α))
+              ≡ UniformSpace.comap (Set.dom_restrict K ∘ F) (Pi.uniform_space λ _. α)
+        H3 K hK =
+            Equicontinuous.comap-UniformFun-eq
+              ⦃cptX = IsCompact.iff_CompactSpace.0 (𝔖_compact K hK)⦄
+              ((Equicontinuous.restrict_iff F).1 (F_eqcont K hK))
 
-      pub funext {μ} :
-          {β : Type μ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃t2β : T2Space β⦄
-          {f g : pkg.space.carrier → β}
-          (hf : let instance ipkg = pkg.uniform_struct in Continuous f)
-          (hg : let instance ipkg = pkg.uniform_struct in Continuous g)
-          (h : (a : α) → f (pkg.coe' a) ≡ g (pkg.coe' a))
-          → f ≡ g
-      funext hf hg h = fun_ext λ x.
-          out_eq
-            (induction_on x (IsClosed.eq ⦃cY = pkg.space.coded⦄ ⦃tY = _⦄ hf hg) λ a. in_eq (h a))
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the uniform
+    -- structures of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same
+    -- uniform structure on `ι`.
+    --
+    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
+    -- subset of `X → α`.
+    --
+    -- This is a version of `comap-UniformOnFun-eq` stated in terms of
+    -- `IsUniformInducing` for convenience.
+    pub IsUniformInducing-UniformOnFun_iff_pi' :
+        ⦃uι : UniformSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)}
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        → IsUniformInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+          ↔ IsUniformInducing (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+    unfolding DFunLike.coe Set UniformOnFun.of_fun
+    IsUniformInducing-UniformOnFun_iff_pi' {𝔖} 𝔖_compact F_eqcont =
+        simp (IsUniformInducing.iff_UniformSpace ⦃cβ = UniformOnFun-coded {α = X} {β = α} {x = 𝔖}⦄,
+            IsUniformInducing.iff_UniformSpace
+              ⦃cβ = Π_coded' (↥ (⋃₀ 𝔖)) (λ _. α) (Subtype.coded {p = Membership.memᵖ (⋃₀ 𝔖)})
+                λ _. cα⦄,
+            ← comap-UniformOnFun-eq 𝔖_compact F_eqcont)
+          Iff.rfl
 
-    mod _ {κ μ} (pkg : AbstractCompletion {ℓ, κ} α) {β : Type μ} ⦃cβ : Coded β⦄
-        ⦃uβ : UniformSpace β⦄ where
-      -- Extension of maps to completions
-      unfoldable pub extend : (f : α → β) → pkg.space.carrier → β
-      extend f a =
-          let instance cpkg = pkg.space.coded in
-          let instance ipkg = pkg.uniform_struct in
-          (ifᶜ UniformContinuousᵖ f then IsDenseInducing.extend (is_dense_inducing pkg) f else λ x.
-          f (DenseRange.some pkg.dense' x))
-            a
+    -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+    -- space, and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the
+    -- uniform structures of uniform convergence on `𝔖` and pointwise convergence induce the same
+    -- uniform structure on `ι`.
+    --
+    -- This is a specialization of `IsUniformInducing-UniformOnFun_iff_pi'` to
+    -- the case where `𝔖` covers `X`.
+    pub IsUniformInducing-UniformOnFun_iff_pi :
+        ⦃uι : UniformSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ)
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        → IsUniformInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F) ↔ IsUniformInducing F
+    unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv Set.dom_restrict
+        UniformEquiv.pi_congr_left UniformEquiv.symm
+    IsUniformInducing-UniformOnFun_iff_pi {F} 𝔖_covers 𝔖_compact F_eqcont =
+        Iff.trans (IsUniformInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont)
+          let s = UniformEquiv.pi_congr_left (Equiv.subtype_univ_equiv (out_all (enc
+                (Set.eq-univ_iff_forall.0 𝔖_covers)))) in
+            (λ H.
+                subst IsUniformInducing (fun_ext λ i. UniformEquiv.apply_symm_apply s (F i))
+                  (IsUniformInducing.comp (UniformEquiv.is_uniform_inducing s) H),
+              IsUniformInducing.comp (UniformEquiv.is_uniform_inducing (UniformEquiv.symm s)))
 
-      pub extend_def : {f : α → β} (hf : UniformContinuous f)
-          → extend f
-            ≡ IsDenseInducing.extend ⦃cβ = pkg.space.coded⦄ ⦃tβ = _⦄ (is_dense_inducing pkg) f
-      unfolding extend
-      extend_def hf = let instance c = pkg.space.coded in ite-eq_left {h = classical} hf
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the topologies
+    -- of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same topology on
+    -- `ι`.
+    --
+    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
+    -- subset of `X → α`.
+    --
+    -- This is a consequence of `comap-UniformOnFun-eq` stated in terms of
+    -- `IsInducing` for convenience.
+    pub IsInducing-UniformOnFun_iff_pi' :
+        ⦃tι : TopologicalSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)}
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        → IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+          ↔ IsInducing (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+    unfolding DFunLike.coe UniformOnFun.of_fun
+    IsInducing-UniformOnFun_iff_pi' {𝔖} 𝔖_compact F_eqcont =
+        let e =
+          ap (λ (u' : UniformSpace ι). u'.to_topological_space)
+            (comap-UniformOnFun-eq 𝔖_compact F_eqcont) in
+        (λ h.
+            (IsInducing.iff ⦃cY = Π_coded⦄ ⦃tY = _⦄ _).1
+              unfold Set in (IsInducing.iff ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ _).0 h ∙ e,
+          λ h.
+            (IsInducing.iff ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ _).1
+              unfold Set in (IsInducing.iff ⦃cY = Π_coded⦄ ⦃tY = _⦄ _).0 h ∙ sym e)
 
-      pub Inseparable-extend-coe :
-          {f : α → β} (hf : UniformContinuous f) (x : α) → extend f (pkg.coe' x) ~ᵢ f x
-      Inseparable-extend-coe hf x =
-          let instance code₁ = pkg.space.coded in
-          rw (extend_def hf) (
-            IsDenseInducing.Inseparable-extend ⦃tβ = _⦄ (is_dense_inducing pkg)
-              (Continuous.continuous_at (UniformContinuous.continuous hf)))
+    -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+    -- space, and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the
+    -- topologies of uniform convergence on `𝔖` and pointwise convergence induce the same topology
+    -- on `ι`.
+    --
+    -- This is a specialization of `IsInducing-UniformOnFun_iff_pi'` to
+    -- the case where `𝔖` covers `X`.
+    pub IsInducing-UniformOnFun_iff_pi :
+        ⦃tι : TopologicalSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ)
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        → IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F) ↔ IsInducing F
+    unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv
+        Homeomorph.pi_congr_left Homeomorph.symm Set.dom_restrict
+    IsInducing-UniformOnFun_iff_pi {F} 𝔖_covers 𝔖_compact F_eqcont =
+        Iff.trans (IsInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont)
+          let s = Homeomorph.pi_congr_left (Equiv.subtype_univ_equiv (out_all (enc
+                (Set.eq-univ_iff_forall.0 𝔖_covers)))) in
+            (λ H.
+                subst IsInducing (fun_ext λ i. Homeomorph.apply_symm_apply s (F i))
+                  (IsInducing.comp (Homeomorph.is_inducing s) H),
+              IsInducing.comp (Homeomorph.is_inducing (Homeomorph.symm s)))
 
-      pub extend-coe : ⦃t2β : T2Space β⦄ {f : α → β} (hf : UniformContinuous f) (a : α)
-          → extend f (pkg.coe' a) ≡ f a
-      extend-coe hf a = rw (extend_def hf) (
-          IsDenseInducing.extend-eq ⦃cβ = _⦄ ⦃tβ = _⦄ (is_dense_inducing pkg)
-            (UniformContinuous.continuous hf) a)
+    mod _ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K) where
+      -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform
+      -- space, `F : ι → (X → α)` a family equicontinuous on each `K ∈ 𝔖`, and `ℱ` a filter on `ι`.
+      -- Then, `F` tends to `f : X → α` along `ℱ` *uniformly on each `K ∈ 𝔖`* iff it tends to `f`
+      -- *pointwise on `⋃₀ 𝔖`* along `ℱ`.
+      pub Tendsto-UniformOnFun_iff_pi' :
+          (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K) (ℱ : Filter ι) (f : X → α)
+          → Tendsto
+              (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+              ℱ
+              (𝓝 (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f))
+            ↔ Tendsto (Set.dom_restrict (⋃₀ 𝔖) ∘ F) ℱ (𝓝 (Set.dom_restrict (⋃₀ 𝔖) f))
+      Tendsto-UniformOnFun_iff_pi' F_eqcont ℱ f = Iff.trans L (
+          Iff.symm (
+            Iff.trans (Iff.trans (Iff.symm Tendsto.comap_iff) R)
+              (λ h K hK. (A K hK).1 (h K hK), λ h K hK. (A K hK).0 (h K hK))))
+        where
+          A : (K : Set X)
+              → K ∈ 𝔖
+              → Tendsto
+                  (⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ ∘ Set.dom_restrict K ∘ F)
+                  ℱ
+                  (𝓝 ⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ (Set.dom_restrict K f))
+                ↔ Tendsto (Set.dom_restrict K ∘ F) ℱ (𝓝 Set.dom_restrict K f)
+          A K hK =
+              Equicontinuous.Tendsto-UniformFun_iff_pi
+                ⦃cptX = IsCompact.iff_CompactSpace.0 (𝔖_compact K hK)⦄
+                ((Equicontinuous.restrict_iff F).1 (F_eqcont K hK)) ℱ _
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄
-      (pkg : AbstractCompletion {ℓ, κ} α) where
-    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄ ⦃cplβ : CompleteSpace β⦄ where
-      pub UniformContinuous-extend :
-          {f : α → β} → UniformContinuous ⦃uα = pkg.uniform_struct⦄ (extend pkg f)
-      unfolding extend DenseRange.some
-      UniformContinuous-extend {f} =
-          let instance cpkg = pkg.space.coded in
-          let instance ipkg = pkg.uniform_struct in
-          by_em (UniformContinuous f)
-            (λ hf.
-              rw (extend_def _ hf)
-                (UniformContinuous.uniformly_extend pkg.is_uniform_inducing' pkg.dense' hf))
-            λ hf. rw (ite-eq_right hf) (UniformContinuous.of_const λ _ _. refl)
+          L :
+              Tendsto
+                (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+                ℱ
+                (𝓝 ⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f)
+              ↔ ((K : Set X)
+                  → K ∈ 𝔖
+                  → Tendsto
+                      (⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ ∘ Set.dom_restrict K ∘ F)
+                      ℱ
+                      (𝓝 ⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ (Set.dom_restrict K f)))
+          L = rw (UniformOnFun.topological_space-eq X α 𝔖) (
+              simp (nhds-i_inf, Tendsto.i_inf, nhds-induced, Tendsto.comap_iff)
+                unfold DFunLike.coe UniformOnFun.of_fun UniformOnFun.to_fun in Iff.rfl)
 
-      pub Continuous-extend :
-          {f : α → β} → let instance ipkg = pkg.uniform_struct in Continuous (extend pkg f)
-      Continuous-extend = grind (Up.AbstractCompletion.AbstractCompletion.UniformContinuous-extend,
-          UniformContinuous.continuous)
+          R :
+              Tendsto F ℱ (Filter.comap (Set.dom_restrict (⋃₀ 𝔖)) (𝓝 Set.dom_restrict (⋃₀ 𝔖) f))
+              ↔ ((K : Set X) → K ∈ 𝔖 → Tendsto (Set.dom_restrict K ∘ F) ℱ (𝓝 Set.dom_restrict K f))
+          R =
+              rw (← nhds-induced (Set.dom_restrict (⋃₀ 𝔖)) f,
+                  Pi.induced-dom_restrict-s_union {A = λ _. α} 𝔖)
+                (simp (nhds-i_inf, Tendsto.i_inf, nhds-induced, Tendsto.comap_iff) Iff.rfl)
 
-      pub IsUniformInducing-extend : {f : α → β} (h : IsUniformInducing f)
-          → IsUniformInducing ⦃uα = pkg.uniform_struct⦄ (extend pkg f)
-      IsUniformInducing-extend h =
-          let instance code₁ = pkg.space.coded in
-          rw (extend_def pkg (IsUniformInducing.uniform_continuous h)) (
-            IsDenseInducing.IsUniformInducing-extend ⦃uβ = _⦄ ⦃cplβ = complete pkg⦄
-              (is_dense_inducing pkg) (is_uniform_inducing pkg) h)
+      -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+      -- space, `F : ι → (X → α)` a family equicontinuous on each `K ∈ 𝔖`, and `ℱ` a filter on `ι`.
+      -- Then, `F` tends to `f : X → α` along `ℱ` *uniformly on each `K ∈ 𝔖`* iff it tends to `f`
+      -- *pointwise* along `ℱ`.
+      --
+      -- This is a specialization of `Tendsto-UniformOnFun_iff_pi'` to the case
+      -- where `𝔖` covers `X`.
+      pub Tendsto-UniformOnFun_iff_pi :
+          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          (ℱ : Filter ι) (f : X → α)
+          → Tendsto
+              (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+              ℱ
+              (𝓝 (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f))
+            ↔ Tendsto F ℱ (𝓝 f)
+      unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv
+          Homeomorph.pi_congr_left Homeomorph.symm Set.dom_restrict
+      Tendsto-UniformOnFun_iff_pi 𝔖_covers F_eqcont ℱ f =
+          simp (Tendsto-UniformOnFun_iff_pi' F_eqcont,
+              IsInducing.Tendsto-nhds_iff (Homeomorph.is_inducing (Homeomorph.symm (
+                  Homeomorph.pi_congr_left {Y = λ _. α}
+                    (Equiv.subtype_univ_equiv (Set.eq-univ_iff_forall.0 𝔖_covers))))))
+            Iff.rfl
 
-      pub extend_unique :
-          ⦃t0β : T0Space β⦄ {f : α → β} (hf : UniformContinuous f) {g : pkg.space.carrier → β}
-          (hg : UniformContinuous ⦃uα = pkg.uniform_struct⦄ g) (h : (a : α) → f a ≡ g (pkg.coe' a))
-          → extend pkg f ≡ g
-      extend_unique hf hg h =
-          let instance it0β = t3_space_of_regular_space {X = β} in
-          funext pkg Continuous-extend
-            (UniformContinuous.continuous ⦃cα = pkg.space.coded⦄ ⦃uα = _⦄ hg)
-            (simp (extend-coe _ hf) h)
+      -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X` and `α` a uniform
+      -- space. An equicontinuous subset of `X → α` is closed in the topology of uniform convergence
+      -- on all `K ∈ 𝔖` iff it is closed in the topology of pointwise convergence on `⋃₀ 𝔖`.
+      pub IsClosed-range-pi_of_UniformOnFun' :
+          (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          (H : IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)))
+          → IsClosed (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F))
+      unfolding Set.dom_restrict
+      IsClosed-range-pi_of_UniformOnFun' F_eqcont H =
+          or_elim (IsEmpty.or-Nonempty α)
+            (λ ie.
+              IsClosed.discrete
+                ⦃dtα = Subsingleton.discrete_topology
+                  ⦃ssα = Subsingleton.intro' λ a b. fun_ext λ x. absurd (ie.false' (a x))⦄⦄
+                _)
+            λ ne.
+              let instance j = ne in
+              IsClosed.iff_ClusterPt.1 λ g hg.
+                obtain (Surjective.unfold (Injective.Surjective-comp_right Subtype.coe-Injective) g)
+                  λ f hf.
+                    let e : Set.dom_restrict (⋃₀ 𝔖) f ≡ g = hf in
+                    subst
+                      (λ z.
+                        ClusterPt z (𝓟 (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)))
+                        → z ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F))
+                      e (mainstep f) hg
+        where
+          finish : (f : X → α)
+              → ⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f
+                ∈ Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+              → Set.dom_restrict (⋃₀ 𝔖) f ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+          finish f m = obtain (Set.mem-range.0 m) λ i hi.
+              let e : F i ≡ f = unfold DFunLike.coe UniformOnFun.of_fun in hi in
+              subst (λ z. Set.dom_restrict (⋃₀ 𝔖) z ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)) e
+                (Set.mem-range_self i)
 
-      pub extend-comp-coe :
-          ⦃t0β : T0Space β⦄ {f : pkg.space.carrier → β}
-          (hf : UniformContinuous ⦃uα = pkg.uniform_struct⦄ f)
-          → extend pkg (f ∘ pkg.coe') ≡ f
-      extend-comp-coe hf =
-          let instance cpkg = pkg.space.coded in
-          let instance ipkg = pkg.uniform_struct in
-          let instance it0β = t3_space_of_regular_space {X = β} in
-          funext pkg Continuous-extend (UniformContinuous.continuous hf)
-            (extend-coe pkg (UniformContinuous.comp hf (UniformContinuous-coe pkg)))
+          mainstep : (f : X → α)
+              → ClusterPt (Set.dom_restrict (⋃₀ 𝔖) f) (𝓟 (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)))
+              → Set.dom_restrict (⋃₀ 𝔖) f ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+          mainstep f h =
+              let h' : ClusterPt (Set.dom_restrict (⋃₀ 𝔖) f)
+                  (Filter.map (Set.dom_restrict (⋃₀ 𝔖) ∘ F) ⊤) =
+                rw Filter.map-top h in
+              obtain (MapClusterPt.iff_Ultrafilter.0 (MapClusterPt.def.1 h')) λ U hU. finish f (
+                IsClosed.mem_of_Tendsto ⦃neb = Ultrafilter.ne_bot U⦄ H
+                  ((Tendsto-UniformOnFun_iff_pi' F_eqcont U.to_filter f).1 hU.1)
+                  (Eventually.of_forall Set.mem-range_self))
 
-    -- Lifting maps to completions
-    unfoldable pub map {μ ν} :
-        {β : Type μ} ⦃uβ : UniformSpace β⦄ (pkg' : AbstractCompletion {μ, ν} β) (f : α → β)
-        → pkg.space.carrier
-        → pkg'.space.carrier
-    map pkg' f a = extend pkg ⦃cβ = pkg'.space.coded⦄ ⦃uβ = pkg'.uniform_struct⦄ (pkg'.coe' ∘ f) a
+      -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, and
+      -- `α` a uniform space. An equicontinuous subset of `X → α` is closed in the topology of
+      -- uniform convergence on all `K ∈ 𝔖` iff it is closed in the topology of pointwise
+      -- convergence.
+      --
+      -- This is a specialization of `IsClosed-range-pi_of_UniformOnFun'` to the case
+      -- where `𝔖` covers `X`.
+      pub IsClosed-range-UniformOnFun_iff_pi :
+          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          → IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)) ↔ IsClosed (Set.range F)
+      IsClosed-range-UniformOnFun_iff_pi 𝔖_covers F_eqcont =
+          let k = Tendsto-UniformOnFun_iff_pi 𝔖_covers F_eqcont in
+          let φ = UniformOnFun.of_fun 𝔖 in
+          let rc = Set.range-comp ⟦ φ ⟧ F in
+          (λ hG. (cl F).1 λ x hx. (Injective.mem-Set-image (Equiv.injective φ)).0 (
+              rw rc at (
+                (cl _).0 hG (⟦ φ ⟧ x) (∥∥₁_map hx λ (U, (a, b)). (U, (a, (k U.to_filter x).1 b))))),
+            λ hF. (cl _).1 λ y hy. obtain (Surjective.unfold (Equiv.surjective φ) y) λ x e.
+              rw (← e, rc)
+                ((Injective.mem-Set-image (Equiv.injective φ)).1 (
+                  (cl F).0 hF x
+                    (∥∥₁_map (rw (← e) at hy) λ (U, (a, b)). (U, (a, (k U.to_filter x).0 b))))))
+        where
+          cl : {Y : Type (κ ⊔ μ)} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ (g : ι → Y)
+              → IsClosed (Set.range g) ↔ (
+                  (y : Y)
+                  → (∃ λ (U : Ultrafilter ι). U.to_filter ≤ ⊤ × Tendsto g U.to_filter (𝓝 y))
+                  → y ∈ Set.range g)
+          cl g =
+              Iff.trans IsClosed.iff_ClusterPt (
+                simp (← Filter.map-top g, ← MapClusterPt.def, MapClusterPt.iff_Ultrafilter) Iff.rfl)
 
-    mod _ {μ ν} {β : Type μ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄
-        (pkg' : AbstractCompletion {μ, ν} β) where
-      pub UniformContinuous-map : (f : α → β)
-          → UniformContinuous ⦃uα = pkg.uniform_struct⦄ ⦃uβ = pkg'.uniform_struct⦄ (map pkg' f)
-      unfolding map UniformContinuousᵖ
-      UniformContinuous-map f =
-          search (complete, Up.AbstractCompletion.AbstractCompletion.UniformContinuous-extend)
+      pub IsClosed-range-pi_of_UniformOnFun :
+          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          → IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
+          → IsClosed (Set.range F)
+      IsClosed-range-pi_of_UniformOnFun 𝔖_covers F_eqcont h =
+          (IsClosed-range-UniformOnFun_iff_pi 𝔖_covers F_eqcont).0 h
 
-      pub Continuous-map : (f : α → β)
-          → let instance ipkg = pkg.uniform_struct in
-            let instance ipkg' = pkg'.uniform_struct in Continuous (map pkg' f)
-      unfolding map
-      Continuous-map f =
-          search (complete, Up.AbstractCompletion.AbstractCompletion.Continuous-extend)
+pub mod ArzelaAscoli where
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃tι : TopologicalSpace ι⦄ where
+    -- A version of the **Arzela-Ascoli theorem**.
+    --
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- and `F : ι → (X → α)`. Assume that:
+    -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is closed and inducing
+    -- * `F` is equicontinuous on each `K ∈ 𝔖`
+    -- * For all `x ∈ ⋃₀ 𝔖`, the range of `λ i. F i x` is contained in some fixed compact subset.
+    --
+    -- Then `ι` is compact.
+    pub CompactSpace-of_IsClosed-IsInducing' :
+        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (F_ind : IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
+        (F_cl : IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)))
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_pointwiseCompact : (K : Set X)
+          → K ∈ 𝔖
+          → (x : X) → x ∈ K
+          → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → F i x ∈ Q))
+        → CompactSpace ι
+    unfolding Set Set.dom_restrict Set.pi ◌∈ᵖ◌
+    CompactSpace-of_IsClosed-IsInducing' {F} {𝔖} 𝔖_compact F_ind F_cl F_eqcont F_pointwiseCompact =
+        let g =
+          (forall_s_union {p = λ x. El (∃ᵖ λ (Q : Set α). IsCompactᵖ Q ∧ᵖ ∀ᵖ λ (i : ι). F i x ∈ᵖ Q)}
+              {S = 𝔖}).1
+            (dec (enc F_pointwiseCompact)) in
+        let c = λ (x : ↥ (⋃₀ 𝔖)). Classical.choose_spec (g x.0 (dec x.1)) in
+        IsCompact.univ_iff.0 (
+          (IsInducing.IsCompact-iff
+              ((EquicontinuousOn.IsInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont).0 F_ind)).1
+            (rw Set.image-univ (
+              IsCompact.of_IsClosed-subset (IsCompact.univ-pi λ x. c x ⬝₀)
+                (EquicontinuousOn.IsClosed-range-pi_of_UniformOnFun' 𝔖_compact F_eqcont F_cl)
+                (Set.range-subset_iff.1 λ i. dec (in_all₂ λ x _. c x ⬝₁ ⬝ i)))))
 
-      pub map-coe :
-          {f : α → β} (hf : UniformContinuous f) (a : α) → map pkg' f (pkg.coe' a) ≡ pkg'.coe' (f a)
-      unfolding map
-      map-coe hf a =
-          let instance c = pkg'.space.coded in
-          let instance i = pkg'.uniform_struct in
-          let instance t = t3_space_of_regular_space ⦃t0X = pkg'.separation'⦄ in
-          extend-coe pkg (UniformContinuous.comp (UniformContinuous-coe pkg') hf) a
+    -- A version of the **Arzela-Ascoli theorem**.
+    --
+    -- Let `X, ι` be topological spaces, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+    -- space, and `F : ι → (X → α)`. Assume that:
+    -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is a closed embedding (in other words, `ι`
+    --   identifies to a closed subset of `X →ᵤ⟨ 𝔖 ⟩ α` through `F`)
+    -- * `F` is equicontinuous on each `K ∈ 𝔖`
+    -- * For all `x`, the range of `λ i. F i x` is contained in some fixed compact subset.
+    --
+    -- Then `ι` is compact.
+    pub CompactSpace-of_IsClosedEmbedding :
+        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (F_clemb : IsClosedEmbedding (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_pointwiseCompact : (K : Set X)
+          → K ∈ 𝔖
+          → (x : X) → x ∈ K
+          → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → F i x ∈ Q))
+        → CompactSpace ι
+    CompactSpace-of_IsClosedEmbedding 𝔖_compact F_clemb F_eqcont F_pointwiseCompact =
+        CompactSpace-of_IsClosed-IsInducing' 𝔖_compact (IsClosedEmbedding.is_inducing F_clemb)
+          (IsClosedEmbedding.IsClosed-range F_clemb) F_eqcont F_pointwiseCompact
 
-      pub map_unique :
-          {f : α → β} {g : pkg.space.carrier → pkg'.space.carrier}
-          (hg : UniformContinuous ⦃uα = pkg.uniform_struct⦄ ⦃uβ = pkg'.uniform_struct⦄ g)
-          (h : (a : α) → pkg'.coe' (f a) ≡ g (pkg.coe' a))
-          → map pkg' f ≡ g
-      unfolding map
-      map_unique hg h =
-          let instance c = pkg'.space.coded in
-          let instance i = pkg'.uniform_struct in
-          ap (extend pkg) (fun_ext h)
-          ∙ extend-comp-coe ⦃cplβ = pkg'.complete'⦄ ⦃t0β = pkg'.separation'⦄ hg
+  -- A version of the **Arzela-Ascoli theorem**.
+  --
+  -- Let `X, ι` be topological spaces, `𝔖` a covering of `X` by compact subsets, `α` a T2 uniform
+  -- space, `F : ι → (X → α)`, and `s` a subset of `ι`. Assume that:
+  -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is a closed embedding (in other words, `ι`
+  --   identifies to a closed subset of `X →ᵤ⟨ 𝔖 ⟩ α` through `F`)
+  -- * `F '' s` is equicontinuous on each `K ∈ 𝔖`
+  -- * For all `x ∈ ⋃₀ 𝔖`, the image of `s` under `λ i. F i x` is contained in some fixed compact
+  --   subset.
+  --
+  -- Then `s` has compact closure in `ι`.
+  pub IsCompact-closure_of_IsClosedEmbedding {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃tι : TopologicalSpace ι⦄ ⦃t2α : T2Space α⦄
+      {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+      (F_clemb : IsClosedEmbedding (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)) {s : Set ι}
+      (s_eqcont : (K : Set X)
+        → K ∈ 𝔖
+        → EquicontinuousOn (F ∘ λ (a : Subtype λ (x : ι). x ∈ᵖ s). a.0) K)
+      (s_pointwise_compact : (K : Set X)
+        → K ∈ 𝔖
+        → (x : X) → x ∈ K
+        → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → i ∈ s → F i x ∈ Q))
+      → IsCompact (closure s)
+  unfolding DFunLike.coe Set Set.Subsetᵖ Set.dom_restrict UniformOnFun.of_fun UniformOnFun.to_fun
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+  IsCompact-closure_of_IsClosedEmbedding {ι} {X} {α} ⦃cα⦄ ⦃uα⦄ {F} {𝔖} 𝔖_compact F_clemb {s}
+        s_eqcont s_pointwise_compact =
+      IsCompact.iff_CompactSpace.1 (
+        CompactSpace-of_IsClosedEmbedding 𝔖_compact
+          (IsClosedEmbedding.comp ⦃cZ = UniformOnFun.coded {x = 𝔖}⦄ ⦃tZ = _⦄ F_clemb
+            (IsClosed.IsClosedEmbedding-subtype_val IsClosed.closure))
+          (λ K hK.
+            EquicontinuousOn.closure' (s_eqcont K hK) (Continuous.pi λ p. cnt K hK p.0 (dec p.1)))
+          λ K hK x hx.
+            ∥∥₁_map (s_pointwise_compact K hK x hx)
+              λ (Q, hQ). (Q, (hQ.0, λ i. cpc K hK x hx Q hQ ⬝ i.0 ⬝ i.1)))
+    where
+      cnt : (K : Set X) → K ∈ 𝔖 → (x : X) → x ∈ K → Continuous (Function.eval x ∘ F)
+      cnt K hK x hx =
+          Continuous.comp ⦃tY = _⦄
+            (UniformContinuous.continuous ⦃cα = UniformOnFun.coded {x = 𝔖}⦄ ⦃uα = _⦄
+              (UniformOnFun.UniformContinuous-eval_of_mem α 𝔖 hx hK))
+            (IsClosedEmbedding.continuous ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ F_clemb)
 
-    pub map-id : map pkg id ≡ id
-    map-id =
-        map_unique pkg (UniformContinuous.id ⦃cα = pkg.space.coded⦄ ⦃uα = pkg.uniform_struct⦄)
-          λ _. refl
+      cpc : (K : Set X)
+          → K ∈ 𝔖
+          → (x : X) → x ∈ K
+          → (Q : Set α) → IsCompact Q × ((i : ι) → i ∈ s → F i x ∈ Q)
+          → closure s ⊆ set_of λ i. F i x ∈ᵖ Q
+      cpc K hK x hx Q hQ =
+          closure_minimal (dec (enc hQ.1))
+            (IsClosed.preimage (cnt K hK x hx) (IsCompact.is_closed hQ.0))
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄
-      (pkg : AbstractCompletion {ℓ₁, ℓ₂} α) {β : Type ℓ₃} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄ where
-    pub extend-map {ℓ₄ ℓ₅} :
-        (pkg' : AbstractCompletion {ℓ₃, ℓ₄} β) {γ : Type ℓ₅} ⦃cγ : Coded γ⦄ ⦃uγ : UniformSpace γ⦄
-        ⦃cplγ : CompleteSpace γ⦄ ⦃t0γ : T0Space γ⦄ {f : β → γ} {g : α → β}
-        (hf : UniformContinuous f) (hg : UniformContinuous g)
-        → extend pkg' f ∘ map pkg pkg' g ≡ extend pkg (f ∘ g)
-    extend-map pkg' {γ} hf hg =
-        let instance a = pkg.space.coded in
-        let instance b = pkg'.space.coded in
-        let instance c = t3_space_of_regular_space {X = γ} in
-        funext pkg
-          (Continuous.comp ⦃tX = _⦄ ⦃tY = _⦄ (Continuous-extend pkg') (Continuous-map pkg pkg' _))
-          (Continuous-extend pkg)
-          λ _.
-            rw (extend-coe pkg (UniformContinuous.comp hf hg), map-coe _ _ hg, extend-coe pkg' hf)
-
-    pub map-comp {ℓ₄ ℓ₅ ℓ₆} :
-        (pkg' : AbstractCompletion {ℓ₃, ℓ₄} β) {γ : Type ℓ₅} ⦃cγ : Coded γ⦄ ⦃uγ : UniformSpace γ⦄
-        (pkg'' : AbstractCompletion {ℓ₅, ℓ₆} γ) {g : β → γ} {f : α → β} (hg : UniformContinuous g)
-        (hf : UniformContinuous f)
-        → map pkg' pkg'' g ∘ map pkg pkg' f ≡ map pkg pkg'' (g ∘ f)
-    unfolding map
-    map-comp pkg' {γ} ⦃cγ⦄ ⦃uγ⦄ pkg'' hg hf =
-        let instance code₁ = pkg''.space.coded in
-        extend-map pkg' {γ = pkg''.space.carrier} ⦃cγ = pkg''.space.coded⦄
-          ⦃uγ = pkg''.uniform_struct⦄ ⦃cplγ = complete pkg''⦄ ⦃t0γ = separation pkg''⦄
-          (UniformContinuous.comp ⦃uγ = _⦄ (UniformContinuous-coe pkg'') hg) hf
-
-  -- The uniform isomorphism between two completions of isomorphic uniform spaces.
-  unfoldable pub map_equiv {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ (pkg : AbstractCompletion {ℓ, κ} α)
-      {β : Type μ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄ (pkg' : AbstractCompletion {μ, ν} β)
-      (e : α ≃ᵤ β)
-      → ◌≃ᵤ◌ pkg.space.carrier ⦃uα = pkg.uniform_struct⦄ pkg'.space.carrier
-          ⦃uβ = pkg'.uniform_struct⦄
-  map_equiv ⦃cα⦄ pkg ⦃cβ⦄ pkg' e =
-      let F = map pkg pkg' ⟦ e ⟧ in
-      let G = map pkg' pkg ⟦ UniformEquiv.symm e ⟧ in
-      record {
-        to_equiv =
-            Equiv.mk ⦃cα = pkg.space.coded⦄ ⦃cβ = pkg'.space.coded⦄ F G
-              (↔_mpr
-                (LeftInverse.iff_comp ⦃cα = pkg'.space.coded⦄ ⦃cβ = pkg.space.coded⦄ {f = G}
-                  {g = F})
-                (simp
-                  (map-comp _ _ _ (UniformEquiv.uniform_continuous (UniformEquiv.symm e))
-                      (UniformEquiv.uniform_continuous e),
-                    UniformEquiv.symm_comp_self, map-id)))
-              (↔_mpr
-                (RightInverse.iff_comp ⦃cα = pkg'.space.coded⦄ ⦃cβ = pkg.space.coded⦄ {f = G}
-                  {g = F})
-                (simp
-                  (map-comp _ _ _ (UniformEquiv.uniform_continuous e)
-                      (UniformEquiv.uniform_continuous (UniformEquiv.symm e)),
-                    UniformEquiv.self_comp_symm, map-id)));
-        uniform_continuous_to_fun' = UniformContinuous-map pkg pkg' ⟦ e ⟧;
-        uniform_continuous_inv_fun' = UniformContinuous-map pkg' pkg ⟦ UniformEquiv.symm e ⟧;
-      }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ where
-    mod _ {κ μ ν} (pkg : AbstractCompletion {ℓ, κ} α) {β : Type μ} ⦃cβ : Coded β⦄
-        ⦃uβ : UniformSpace β⦄ (pkg' : AbstractCompletion {μ, ν} β) (e : α ≃ᵤ β) where
-      pub map_equiv_symm :
-          UniformEquiv.symm ⦃cα = pkg.space.coded⦄ ⦃cβ = pkg'.space.coded⦄ ⦃uα = _⦄ ⦃uβ = _⦄
-            (map_equiv pkg pkg' e)
-          ≡ map_equiv pkg' pkg (UniformEquiv.symm e)
-      unfolding map map_equiv DFunLike.coe UniformEquiv.symm
-      map_equiv_symm = refl
-
-      pub map_equiv-coe : (a : α)
-          → let instance cpkg = pkg.space.coded in
-            let instance cpkg' = pkg'.space.coded in
-            ⟦ map_equiv pkg pkg' e ⟧ (pkg.coe' a) ≡ pkg'.coe' (⟦ e ⟧ a)
-      unfolding map_equiv DFunLike.coe
-      map_equiv-coe a = search map-coe
-
-    mod _ {κ μ} (pkg : AbstractCompletion {ℓ, κ} α) (pkg' : AbstractCompletion {ℓ, μ} α) where
-      -- The comparison map between two completions of the same uniform space.
-      unfoldable pub compare : pkg.space.carrier → pkg'.space.carrier
-      compare a = extend pkg ⦃cβ = pkg'.space.coded⦄ ⦃uβ = pkg'.uniform_struct⦄ pkg'.coe' a
-
-      pub UniformContinuous-compare :
-          UniformContinuous ⦃uα = pkg.uniform_struct⦄ ⦃uβ = pkg'.uniform_struct⦄ compare
-      unfolding compare UniformContinuousᵖ
-      UniformContinuous-compare = search (complete, UniformContinuous-extend)
-
-      pub compare-coe : (a : α) → compare (pkg.coe' a) ≡ pkg'.coe' a
-      unfolding compare
-      compare-coe a =
-          let instance c = pkg'.space.coded in
-          let instance i = pkg'.uniform_struct in
-          let instance t = t3_space_of_regular_space ⦃t0X = pkg'.separation'⦄ in
-          extend-coe pkg (UniformContinuous-coe pkg') a
-
-    pub inverse-compare {κ μ} :
-        (pkg : AbstractCompletion {ℓ, κ} α) (pkg' : AbstractCompletion {ℓ, μ} α)
-        → compare pkg pkg' ∘ compare pkg' pkg ≡ id
-    inverse-compare pkg pkg' =
-        let instance c = pkg'.space.coded in
-        let instance i = pkg'.uniform_struct in
-        let instance t = t3_space_of_regular_space ⦃t0X = pkg'.separation'⦄ in
-        funext pkg'
-          (UniformContinuous.continuous (
-            UniformContinuous.comp ⦃cβ = pkg.space.coded⦄ ⦃uβ = _⦄
-              (UniformContinuous-compare pkg pkg') (UniformContinuous-compare pkg' pkg)))
-          Continuous.id λ _. rw (compare-coe, compare-coe)
-
-    mod _ {κ μ} (pkg : AbstractCompletion {ℓ, κ} α) (pkg' : AbstractCompletion {ℓ, μ} α) where
-      -- The uniform bijection between two completions of the same uniform space.
-      unfoldable pub compare_equiv :
-          ◌≃ᵤ◌ pkg.space.carrier ⦃uα = pkg.uniform_struct⦄ pkg'.space.carrier
-            ⦃uβ = pkg'.uniform_struct⦄
-      compare_equiv =
-          let instance cpkg = pkg.space.coded in
-          let instance cpkg' = pkg'.space.coded in
-          record {
-            to_equiv =
-                Equiv.mk (compare pkg pkg') (compare pkg' pkg)
-                  (enc (congr_fun (inverse-compare pkg' pkg)))
-                  (enc (congr_fun (inverse-compare pkg pkg')));
-            uniform_continuous_to_fun' = UniformContinuous-compare pkg pkg';
-            uniform_continuous_inv_fun' = UniformContinuous-compare pkg' pkg;
-          }
-
-      pub UniformContinuous-compare_equiv :
-          let instance ipkg = pkg.uniform_struct in
-          let instance ipkg' = pkg'.uniform_struct in
-          let instance cpkg = pkg.space.coded in
-          let instance cpkg' = pkg'.space.coded in UniformContinuous ⟦ compare_equiv ⟧
-      unfolding compare compare_equiv extend DFunLike.coe
-      UniformContinuous-compare_equiv = UniformContinuous-compare pkg pkg'
-
-      pub UniformContinuous-compare_equiv_symm :
-          let instance ipkg' = pkg'.uniform_struct in
-          let instance ipkg = pkg.uniform_struct in
-          let instance cpkg' = pkg'.space.coded in
-          let instance cpkg = pkg.space.coded in
-          UniformContinuous ⟦ UniformEquiv.symm compare_equiv ⟧
-      unfolding compare compare_equiv extend DFunLike.coe UniformEquiv.symm
-      UniformContinuous-compare_equiv_symm = UniformContinuous-compare pkg' pkg
-
-      pub compare-comp-eq-compare {ν} :
-          (γ : Type ν) ⦃cγ : Coded γ⦄ ⦃tγ : TopologicalSpace γ⦄ ⦃t3γ : T3Space γ⦄ {f : α → γ}
-          (cont_f : Continuous f)
-          → (let instance ipkg = pkg.uniform_struct in
-              (a : pkg.space.carrier)
-              → Tendsto f
-                  (Filter.comap pkg.coe' (𝓝 a))
-                  (𝓝 (IsDenseInducing.extend ⦃cβ = pkg.space.coded⦄ (is_dense_inducing pkg) f a)))
-          → IsDenseInducing.extend ⦃cβ = pkg.space.coded⦄ ⦃tβ = _⦄ (is_dense_inducing pkg) f
-              ∘ compare pkg' pkg
-            ≡ IsDenseInducing.extend ⦃cβ = pkg'.space.coded⦄ ⦃tβ = _⦄ (is_dense_inducing pkg') f
-      compare-comp-eq-compare γ {f} cont_f h =
-          let instance cpkg = pkg.space.coded in
-          let instance ipkg = pkg.uniform_struct in
-          let instance cpkg' = pkg'.space.coded in
-          let instance ipkg' = pkg'.uniform_struct in
-          let this : (x : α)
-              → (IsDenseInducing.extend (is_dense_inducing pkg) f ∘ compare pkg' pkg) (pkg'.coe' x)
-                ≡ f x =
-            λ _. simp (compare-coe, IsDenseInducing.extend-eq _ cont_f) in
-          sym (
-            IsDenseInducing.extend_unique (is_dense_inducing pkg') this (
-              Continuous.comp
-                (IsDenseInducing.Continuous-extend (is_dense_inducing pkg)
-                  λ a. ∣ (IsDenseInducing.extend (is_dense_inducing pkg) f a, h a) ∣₁)
-                (UniformContinuous.continuous (UniformContinuous-compare pkg' pkg))))
-
-    -- Products of completions
-    abbrev pub prod {κ μ ν} :
-        (pkg : AbstractCompletion {ℓ, κ} α) {β : Type μ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄
-        (pkg' : AbstractCompletion {μ, ν} β)
-        → AbstractCompletion {ℓ ⊔ μ, κ ⊔ ν} (α × β)
-    prod pkg {β} ⦃cβ⦄ ⦃uβ⦄ pkg' =
-        let instance cpkg = pkg.space.coded in
-        let instance cpkg' = pkg'.space.coded in
-        let instance upkg = pkg.uniform_struct in
-        let instance upkg' = pkg'.uniform_struct in
-        record {
-          space = ⟨ pkg.space.carrier × pkg'.space.carrier ⟩;
-          coe' = λ p. (pkg.coe' p.0, pkg'.coe' p.1);
-          uniform_struct = Prod.uniform_space;
-          complete' = CompleteSpace.prod ⦃cplα = complete pkg⦄ ⦃cplβ = complete pkg'⦄;
-          separation' = Prod.t0_space ⦃t0X = separation pkg⦄ ⦃t0Y = separation pkg'⦄;
-          is_uniform_inducing' =
-              unfold law in
-              IsUniformInducing.prod (is_uniform_inducing pkg) (is_uniform_inducing pkg');
-          dense' = unfold law in DenseRange.prod_map pkg.dense' pkg'.dense';
-        }
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄
-      (pkg : AbstractCompletion {ℓ₁, ℓ₂} α) {β : Type ℓ₃} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄ where
-    mod _ {ℓ₄ ℓ₅} (pkg' : AbstractCompletion {ℓ₃, ℓ₄} β) {γ : Type ℓ₅} ⦃cγ : Coded γ⦄
-        ⦃uγ : UniformSpace γ⦄ where
-      -- Extend two variable map to completions.
-      unfoldable pub extend₂ : (f : α → β → γ) → pkg.space.carrier → pkg'.space.carrier → γ
-      extend₂ f a b = Function.curry (extend (prod pkg pkg') (Function.uncurry f)) a b
-
-      pub extension₂_coe-coe :
-          ⦃t0γ : T0Space γ⦄ {f : α → β → γ} (hf : UniformContinuous (Function.uncurry f)) (a : α)
-          (b : β)
-          → extend₂ f (pkg.coe' a) (pkg'.coe' b) ≡ f a b
-      unfolding extend₂ Function.curry Function.uncurry
-      extension₂_coe-coe hf a b =
-          let instance it0γ = t3_space_of_regular_space {X = γ} in
-          extend-coe (prod pkg pkg') hf (a, b)
-
-      pub UniformContinuous-extension₂ : (f : α → β → γ) ⦃cplγ : CompleteSpace γ⦄
-          → UniformContinuous₂ ⦃cα = pkg.space.coded⦄ ⦃cβ = pkg'.space.coded⦄
-              ⦃uα = pkg.uniform_struct⦄ ⦃uβ = pkg'.uniform_struct⦄
-              (extend₂ f)
-      unfolding extend₂ Function.curry Function.uncurry
-      UniformContinuous-extension₂ f =
-          (UniformContinuous₂.def ⦃cα = _⦄ ⦃cβ = _⦄ ⦃uα = _⦄ ⦃uβ = _⦄ (extend₂ f)).1
-            (UniformContinuous-extend (prod pkg pkg'))
-
-    mod _ {ℓ₄ ℓ₅} (pkg' : AbstractCompletion {ℓ₃, ℓ₄} β) {γ : Type ℓ₅} where
-      -- Lift two variable maps to completions.
-      unfoldable pub map₂ {ℓ₆} :
-          ⦃uγ : UniformSpace γ⦄ (pkg'' : AbstractCompletion {ℓ₅, ℓ₆} γ) (f : α → β → γ)
-          → pkg.space.carrier
-          → pkg'.space.carrier
-          → pkg''.space.carrier
-      map₂ pkg'' f a b =
-          extend₂ pkg' ⦃cγ = pkg''.space.coded⦄ ⦃uγ = pkg''.uniform_struct⦄
-            (Function.bicompr pkg''.coe' f) a b
-
-      pub UniformContinuous-map₂ {ℓ₆} :
-          ⦃cγ : Coded γ⦄ ⦃uγ : UniformSpace γ⦄ (pkg'' : AbstractCompletion {ℓ₅, ℓ₆} γ)
-          (f : α → β → γ)
-          → UniformContinuous₂ ⦃cα = pkg.space.coded⦄ ⦃cβ = pkg'.space.coded⦄
-              ⦃uα = pkg.uniform_struct⦄ ⦃uβ = pkg'.uniform_struct⦄ ⦃uγ = pkg''.uniform_struct⦄
-              (map₂ pkg'' f)
-      unfolding map₂ Function.bicompr UniformContinuous₂ᵖ
-      UniformContinuous-map₂ pkg'' f =
-          search (complete, Up.AbstractCompletion.AbstractCompletion.UniformContinuous-extension₂)
-
-      pub Continuous-map₂ {ℓ₆ ℓ₇} :
-          ⦃cγ : Coded γ⦄ ⦃uγ : UniformSpace γ⦄ (pkg'' : AbstractCompletion {ℓ₅, ℓ₆} γ) {δ : Type ℓ₇}
-          ⦃cδ : Coded δ⦄ ⦃tδ : TopologicalSpace δ⦄ {f : α → β → γ} {a : δ → pkg.space.carrier}
-          {b : δ → pkg'.space.carrier} (ha : let instance ipkg = pkg.uniform_struct in Continuous a)
-          (hb : let instance ipkg' = pkg'.uniform_struct in Continuous b)
-          → let instance ipkg'' = pkg''.uniform_struct in
-            Continuous λ (d : δ). map₂ pkg'' f (a d) (b d)
-      unfolding Function.uncurry UniformContinuous₂ᵖ
-      Continuous-map₂ pkg'' {f} ha hb =
-          let instance i = pkg.uniform_struct in
-          let instance j = pkg'.uniform_struct in
-          let instance k = pkg''.uniform_struct in
-          let instance c = pkg.space.coded in
-          let instance d = pkg'.space.coded in
-          let instance e = pkg''.space.coded in
-          Continuous.comp₂ (UniformContinuous.continuous (UniformContinuous-map₂ pkg'' f)) ha hb
-
-      pub map₂-coe-coe {ℓ₆} :
-          ⦃cγ : Coded γ⦄ ⦃uγ : UniformSpace γ⦄ (pkg'' : AbstractCompletion {ℓ₅, ℓ₆} γ) (a : α)
-          (b : β) (f : α → β → γ) (hf : UniformContinuous₂ f)
-          → map₂ pkg'' f (pkg.coe' a) (pkg'.coe' b) ≡ pkg''.coe' (f a b)
-      unfolding map₂ Function.bicompr Function.uncurry
-      map₂-coe-coe ⦃cγ⦄ ⦃uγ⦄ pkg'' a b f hf =
-          extension₂_coe-coe pkg' ⦃cγ = _⦄ ⦃uγ = pkg''.uniform_struct⦄ ⦃t0γ = separation pkg''⦄
-            (UniformContinuous.comp ⦃cγ = pkg''.space.coded⦄ ⦃uγ = pkg''.uniform_struct⦄
-              (UniformContinuous-coe pkg'') ((UniformContinuous₂.def f).0 hf))
-            a b
-
-pub from AbstractCompletion use coded as AbstractCompletion-coded
-
--- ── rulesets
-pub ruleset fun_prop = (AbstractCompletion.IsUniformInducing-extend,
-    AbstractCompletion.UniformContinuous-extend, AbstractCompletion.UniformContinuous-map,
-    AbstractCompletion.UniformContinuous-compare, AbstractCompletion.UniformContinuous-coe,
-    AbstractCompletion.UniformContinuous-compare_equiv,
-    AbstractCompletion.UniformContinuous-extension₂,
-    AbstractCompletion.UniformContinuous-compare_equiv_symm,
-    AbstractCompletion.UniformContinuous-map₂)
-
-pub ruleset continuity = (AbstractCompletion.Continuous-map)
-
-pub ruleset simps = (AbstractCompletion.map-id, AbstractCompletion.map-coe,
-    AbstractCompletion.map_equiv-coe, AbstractCompletion.map_equiv_symm,
-    AbstractCompletion.extend-comp-coe)
+  -- A version of the **Arzela-Ascoli theorem**.
+  --
+  -- If an equicontinuous family of continuous functions is compact in the pointwise topology, then
+  -- it is compact in the compact open topology.
+  pub IsCompact-of_Equicontinuous {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃uα : UniformSpace α⦄ (S : Set (X →ᶜ α)) (hS1 : IsCompact ((λ a. a.to_fun) '' S))
+      (hS2 : Equicontinuous λ (x : ↥ S). ⟦ x.0 ⟧)
+      → IsCompact S
+  unfolding ContinuousMap.to_uniform_on_fun_is_compact DFunLike.coe Equiv.Set.image
+      Equiv.Set.image_of_inj_on
+  IsCompact-of_Equicontinuous S hS1 hS2 = IsCompact.iff_CompactSpace.1 (
+      Homeomorph.compact_space ⦃cptX = IsCompact.iff_CompactSpace.0 hS1⦄ (
+        Homeomorph.symm (
+          Equiv.to_homeomorph_of_is_inducing
+            (Equiv.Set.image DFunLike.coe S ContinuousMap.fun_like.coe_injective')
+            ((IsInducing.of_comp_iff IsInducing.subtype_val).0 (
+              (EquicontinuousOn.IsInducing-UniformOnFun_iff_pi
+                  (Set.eq-univ_iff_forall.1
+                    λ x. Set.mem-s_union_of_mem (Set.mem-singleton x) IsCompact.singleton)
+                  (λ _ h. h) λ K _. Equicontinuous.equicontinuous_on hS2 K).0
+                (IsInducing.comp
+                  (IsUniformInducing.is_inducing (
+                    IsUniformEmbedding.to_is_uniform_inducing
+                      ContinuousMap.IsUniformEmbedding-to_uniform_on_fun_is_compact))
+                  IsInducing.subtype_val))))))

@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The expected type gives `o` its level. The projection and the tuple pattern at its type wait for `r`, which says what `p` is.
+-- As accept/core/APatternAtAProjectionWaitsForALaterArgument, inside a tactic's call.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -21,11 +21,11 @@ use_at n o a = zero
 abbrev after : {C : Type 0} → ℕ → C → C
 after n c = c
 
-abbrev call {π} : {T C : Type 0} → (One {π} → T → C → ℕ) → T → C → One {π}
-call f t c = record { u = zero }
+record OneAt {π} (n : ℕ) : Type π where
+  u : ℕ
 
-written : (x y : ℕ) (e : Path ℕ x y) → (ℕ × ℕ) × ℕ → One {0}
-written x y e r = call {T = (ℕ × ℕ) × ℕ} {C = ℕ} (λ o p c. let (a, b) = (after (use_at x o (rw e (mk_at y c))) p).0 in a) r x
+abbrev call {π} : {T C : Type 0} (n : ℕ) → (One {π} → T → C → ℕ) → T → C → OneAt {π} n
+call n f t c = record { u = zero }
 
-early : (x y : ℕ) (e : Path ℕ x y) → (ℕ × ℕ) × ℕ → One {0}
-early x y e r = call (λ o p c. let (a, b) = (after (use_at x o (rw e (mk_at y c))) p).0 in a) r x
+in_a_task : (x y : ℕ) (e : Path ℕ x y) → (ℕ × ℕ) × ℕ → OneAt {0} x
+in_a_task x y e r = rw e (call y (λ o p c. let (a, b) = (after (use_at x o (rw e (mk_at y c))) p).0 in a) r x)

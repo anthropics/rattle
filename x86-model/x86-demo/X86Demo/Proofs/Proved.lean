@@ -1,11 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-import X86.Proofs.Proved
-import X86User.Proofs.Proved
-import X86Demo.Proofs.Correct
-
-/-! The build fails here if the theorem has no proof or the demo uses extra axioms. -/
-
-example : X86.Demo.CompilerCorrect := X86.Demo.compilerCorrect
-
-run_cmd X86.checkProved `X86Demo
+{"version": "1.2.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "«x86-user»",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../x86-user/lean",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "x86",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../x86/lean",
+   "configFile": "lakefile.toml"}],
+ "name": "«x86-demo»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

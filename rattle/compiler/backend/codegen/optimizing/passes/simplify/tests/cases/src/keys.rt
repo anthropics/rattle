@@ -1,32 +1,18 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A key that a search has loaded, and reads again through its address.
+//! A loop whose counter takes long steps looks at its room before it counts its turns.
 
 use crate::{report, simplified};
 use ids::Class;
 use machine::{Scale, Size, Width};
 use mid::{Addr, Base, BinOp, Cond, Func, Index, Inst, Operand, Reg, Term, Test};
 use mid_func::build;
-use mid_func::operand::{imm, reg};
+use mid_func::operand::{imm, reg, same};
 use o3_passes::Tables;
 
-fn item(base: Reg, at: Reg, disp: i32) -> Addr {
-    let index = Index::Scaled {
-        reg: at,
-        scale: Scale::X8,
-    };
-    let base = Base::Reg { reg: base };
-    Addr { base, index, disp }
-}
-
-fn load(f: &mut Func, dst: Reg, addr: Addr) {
-    let w = Width::W64;
-    build::push(f, Inst::Load { w, dst, addr });
-}
-
-fn add(f: &mut Func, dst: Reg, rhs: Operand) {
-    let (op, s, lhs) = (BinOp::Add, Size::S64, reg(dst));
+fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Operand) {
+    let (s, lhs) = (Size::S64, reg(lhs));
     let line = Inst::Bin {
         op,
         s,
@@ -37,80 +23,71 @@ fn add(f: &mut Func, dst: Reg, rhs: Operand) {
     build::push(f, line);
 }
 
-fn test(cond: Cond, lhs: Reg, rhs: Operand) -> Test {
-    let (w, lhs) = (Width::W64, reg(lhs));
+fn below(lhs: Reg, rhs: Operand) -> Test {
+    let (cond, w, lhs) = (Cond::Ult, Width::W64, reg(lhs));
     Test::Int { cond, w, lhs, rhs }
 }
 
-/// Loads a key, and in some turns of a loop the word `disp` bytes after the key's address.
-fn searches(f: &mut Func, disp: i32) {
+/// Mixes the words that lie `step` bytes apart, and stops the program if the place would wrap.
+fn mixes(f: &mut Func, step: u64) {
     build::clear(f);
-    let [keys, nth, slots, len, place, sum, at, slot, again] = [0; 9].map(|_| build::fresh(
-        f,
-        Class::Int,
-    ));
-    for param in [keys, nth, slots, len] {
-        build::push_result(f, param);
-    }
-    f.params = support::run::from(0, 4);
-    let [entry, turn, hit, next, after] = [0; 5].map(|_| build::label(f));
+    let [bytes, len, at, next, word, mixed] = [0; 6].map(|_| build::fresh(f, Class::Int));
+    build::push_result(f, bytes);
+    build::push_result(f, len);
+    f.params = support::run::from(0, 2);
+    let [entry, head, fits, body, stuck, after] = [0; 6].map(|_| build::label(f));
     build::start(f, entry);
-    let (dst, addr) = (place, item(keys, nth, 0));
-    build::push(f, Inst::Lea { dst, addr });
-    load(f, sum, addr);
-    let (dst, src) = (at, imm(0));
-    build::push(f, Inst::Move { dst, src });
-    build::end(f, entry, Term::Jump { to: turn });
+    for dst in [at, mixed] {
+        let src = imm(0);
+        build::push(f, Inst::Move { dst, src });
+    }
+    build::end(f, entry, Term::Jump { to: head });
 
-    build::start(f, turn);
-    load(f, slot, item(slots, at, 0));
-    let (test_hit, yes, no) = (test(Cond::Eq, slot, imm(7)), hit, next);
-    let end = Term::Branch {
-        test: test_hit,
-        yes,
-        no,
+    build::start(f, head);
+    let (test, yes, no) = (below(at, imm(0u64.wrapping_sub(step))), fits, stuck);
+    build::end(f, head, Term::Branch { test, yes, no });
+    build::start(f, fits);
+    bin(f, BinOp::Add, next, at, imm(step));
+    let (test, yes, no) = (below(next, reg(len)), body, after);
+    build::end(f, fits, Term::Branch { test, yes, no });
+    build::start(f, body);
+    let addr = Addr {
+        base: Base::Reg { reg: bytes },
+        index: Index::Scaled {
+            reg: at,
+            scale: Scale::X1,
+        },
+        disp: 0,
     };
-    build::end(f, turn, end);
-    build::start(f, hit);
-    let through = Addr {
-        base: Base::Reg { reg: place },
-        index: Index::None,
-        disp,
-    };
-    load(f, again, through);
-    add(f, sum, reg(again));
-    build::end(f, hit, Term::Jump { to: next });
-    build::start(f, next);
-    add(f, at, imm(1));
-    let (test, yes, no) = (test(Cond::Ult, at, reg(len)), turn, after);
-    build::end(f, next, Term::Branch { test, yes, no });
+    let (w, dst) = (Width::W64, word);
+    build::push(f, Inst::Load { w, dst, addr });
+    bin(f, BinOp::Xor, mixed, mixed, reg(word));
+    bin(f, BinOp::Mul, mixed, mixed, imm(77));
+    let (dst, src) = (at, reg(next));
+    build::push(f, Inst::Move { dst, src });
+    build::end(f, body, Term::Jump { to: head });
+    build::start(f, stuck);
+    build::end(f, stuck, Term::Stuck);
 
     build::start(f, after);
     let start = f.noperands;
-    build::push_operand(f, reg(sum));
+    build::push_operand(f, reg(mixed));
     let values = support::run::from(start, start + 1);
     build::end(f, after, Term::Return { values });
 }
 
-fn loads(f: &Func) -> usize {
-    let mut count = 0;
-    for block in &f.blocks[..f.nblocks] {
-        let rows = block.insts.first as usize..(block.insts.first + block.insts.len) as usize;
-        let lines = f.insts[rows].iter();
-        count += lines
-            .filter(|line| matches!(line, Inst::Load { .. }))
-            .count();
-    }
-    count
+fn tests_for(f: &Func, room: u64) -> bool {
+    f.blocks[..f.nblocks].iter().any(|block| match block.term {
+        Term::Branch {
+            test: Test::Int { rhs, .. },
+            ..
+        } => same(rhs, imm(room)),
+        _ => false,
+    })
 }
 
 pub fn run(t: &mut Tables) {
-    for (name, disp, left) in [
-        ("a key at hand is not loaded again", 0, 2),
-        ("the word after it is loaded", 8, 3),
-    ] {
-        searches(t.function, disp);
-        let is_done = simplified(t, false);
-        report(name, is_done && loads(t.function) == left);
-    }
+    mixes(t.function, 8);
+    let holds = simplified(t, true) && tests_for(t.function, 32);
+    report("a loop by words asks for four of them first", holds);
 }

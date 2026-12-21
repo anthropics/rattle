@@ -1,94 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-import X86.Chip.VmxValid
+import X86Run.Fast.Queue
 
-/-! Intel does not document how a VMCS is stored. Here each field has a word of its own. -/
-namespace X86.Boot
-open Insn
-variable {kept : Nat → Bits 64} {v w : Vmcs} {fs : List Nat}
+/-! Memory in a byte array, which compiled code updates in place. -/
+namespace X86.Fast
 
-def pack (kept : Nat → Bits 64) (v : Vmcs) : List Nat → Nat
-  | [] => 0
-  | f :: fs => (v.get f &&& kept f).toNat + 2 ^ 64 * pack kept v fs
+structure Block where
+  /-- The address of the first byte. -/
+  base : Nat
+  bytes : ByteArray
+  /-- One entry a page, from address 0. A multiple of 8 marks a hole in `bytes`. -/
+  rights : ByteArray
+  /-- The addresses `bytes` does not hold. -/
+  other : Contents
 
-def unpack (kept : Nat → Bits 64) : List Nat → Nat → List (Nat × Bits 64)
-  | [], _ => []
-  | f :: fs, x => (f, BitVec.ofNat 64 x &&& kept f) :: unpack kept fs (x / 2 ^ 64)
+namespace Block
+variable (b : Block) (a : Nat)
 
-def stored (fs : List Nat) (f : Nat) : Bits 64 :=
-  if f ∈ fs then bitsBelow (Vmcs.width f) else 0#64
+@[inline] def covers : Bool :=
+  b.base ≤ a && a - b.base < b.bytes.size && b.rights.get! (a / pageBytes) % 8 != 0
 
-def layout (capability : Nat → Bits 64) (fs : List Nat) : VmxSupport where
-  capability
-  kept := stored fs
-  undocumented _ := false
-  write v _ := BitVec.ofNat _ (pack (stored fs) v fs)
-  read image :=
-    let held := unpack (stored fs) fs image.toNat
-    ⟨held, image != BitVec.ofNat _ (pack (stored fs) ⟨held, false⟩ fs)⟩
+@[noinline] def byte (b : @& Block) (a : Nat) : UInt8 :=
+  if b.covers a then b.bytes.get! (a - b.base) else .ofBitVec (b.other.get a)
 
-theorem pack_lt : pack kept v fs < 2 ^ (64 * fs.length) := by
-  induction fs with
-  | nil => simp [pack]
-  | cons f fs ih =>
-    have : (v.get f &&& kept f).toNat < 2 ^ 64 := BitVec.isLt _
-    rw [pack, List.length_cons, Nat.mul_succ, Nat.pow_add]
+@[noinline] def set (x : Byte) : Block :=
+  if b.covers a then { b with bytes := b.bytes.set! (a - b.base) (.ofBitVec x) }
+  else { b with other := b.other.set a x }
+
+def word (a : Nat) : (size : Nat) → UInt64
+  | 0 => 0
+  | size + 1 => (b.byte a).toUInt64 + 256 * word (a + 1) size
+
+def read (a size : Nat) : Nat :=
+  if size ≤ 8 then (b.word a size).toNat else (b.word a 8).toNat + read (a + 8) (size - 8) <<< 64
+
+def contents : Contents := .ofFn fun a => (b.byte a).toBitVec
+
+theorem get_set {bytes : ByteArray} {i x} (h : i < bytes.size) (j) :
+    (bytes.set! i x).get! j = if i = j then x else bytes.get! j := by
+  obtain ⟨data⟩ := bytes
+  simp only [ByteArray.set!, ByteArray.get!, ← ByteArray.size_data] at *
+  grind
+
+theorem contents_set (x) : (b.set a x).contents = b.contents.set a x := by
+  refine Table.ext _ _ fun (j : Nat) => ?_
+  have same : (b.set a x).covers j = b.covers j := by unfold set; split <;> simp [covers]
+  simp only [contents, Table.get_ofFn, Table.get_set', byte, same]
+  unfold set
+  by_cases here : @Eq Nat j a
+  · subst here
+    cases inside : b.covers j
+    · simp [Table.get_set']
+    · simp [covers] at inside
+      simp [get_set, inside]
+  · cases inside : b.covers a
+    · simp [Table.get_set', here]
+    · cases there : b.covers j
+      · simp [here]
+      · simp [covers] at inside there
+        simp [get_set, inside, here, show a - b.base ≠ j - b.base by omega]
+
+def value (a size : Nat) : Nat :=
+  ((List.range' a size).map b.contents.get).foldr (fun x v => x.toNat + 2 ^ 8 * v) 0
+
+theorem word_eq {size} (h : size ≤ 8) : (b.word a size).toNat = b.value a size := by
+  induction size generalizing a with
+  | zero => rfl
+  | succ size ih =>
+    have lt := value_lt ((List.range' a (size + 1)).map b.contents.get)
+    have : 2 ^ (8 * (size + 1)) ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) (by omega)
+    simp only [word, value, List.range'_succ, List.map_cons, List.foldr_cons] at *
+    rw [UInt64.toNat_add, UInt64.toNat_mul, UInt8.toNat_toUInt64, ih _ (by omega)]
+    simp only [List.length_cons, List.length_map, List.length_range'] at lt
+    exact (Nat.add_mod_mod ..).trans (Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le lt this))
+
+theorem read_eq (size) : b.read a size = b.value a size := by
+  fun_induction read b a size with
+  | case1 a size h => exact word_eq b a h
+  | case2 a size h ih =>
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_of_not_le h)
+    rw [ih, word_eq _ _ (Nat.le_refl _)]
+    simp only [value, Nat.add_sub_cancel, List.range'_succ, List.map_cons, List.foldr_cons,
+      List.range'_zero, List.map_nil, List.foldr_nil, Nat.shiftLeft_eq, Nat.add_assoc,
+      Nat.reduceAdd]
     omega
 
-theorem pack_congr (h : ∀ f ∈ fs, v.get f &&& kept f = w.get f &&& kept f) :
-    pack kept v fs = pack kept w fs := by
-  induction fs with
-  | nil => rfl
-  | cons f fs ih => rw [pack, pack, h f (.head _), ih fun g m => h g (.tail _ m)]
+instance : Ram Block where
+  contents := contents
+  get b a := (b.byte a).toBitVec
+  read := read
+  write := List.foldl fun b x => b.set x.1 x.2
+  get_eq _ _ := rfl
+  read_eq b a size := by rw [read_eq]; rfl
+  write_eq b bytes := (List.foldl_hom contents fun b x => (b.contents_set ..).symm).symm
 
-theorem get_unpack (f b) : Vmcs.get ⟨unpack kept fs (pack kept v fs), b⟩ f =
-    if f ∈ fs then v.get f &&& kept f else 0#64 := by
-  induction fs with
-  | nil => rfl
-  | cons g fs ih =>
-    have lt : (v.get g &&& kept g).toNat < 2 ^ 64 := BitVec.isLt _
-    have rest : pack kept v (g :: fs) / 2 ^ 64 = pack kept v fs := by rw [pack]; omega
-    have low : BitVec.ofNat 64 (pack kept v (g :: fs)) = v.get g &&& kept g :=
-      BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, pack]; unfold Bits.toNat at *; omega)
-    rw [unpack, rest, low]
-    by_cases same : f = g
-    · simp [Vmcs.get, same, BitVec.and_assoc]
-    · simpa [Vmcs.get, List.lookup, beq_false_of_ne same, same] using ih
-
-theorem unpack_kept (f x b) : Bits.subsetOf (Vmcs.get ⟨unpack kept fs x, b⟩ f) (kept f) := by
-  induction fs generalizing x with
-  | nil => simp [unpack, Vmcs.get, Bits.subsetOf]
-  | cons g fs ih =>
-    by_cases same : f = g
-    · simp [unpack, Vmcs.get, Bits.subsetOf, same, BitVec.and_assoc]
-    · simpa [unpack, Vmcs.get, List.lookup, beq_false_of_ne same] using ih _
-
-variable {capability : Nat → Bits 64}
-
-set_option exponentiation.threshold 32704 in
-theorem layout_reads (page : (capability VmxMsr.basic).field 32 13 = 4096) (few : fs.length ≤ 511) :
-    (layout capability fs).Reads (layout capability fs) := by
-  have whole (image) : (layout capability fs).inRegion image = image := by
-    have : (layout capability fs).regionBytes = 4096 := page
-    simp [VmxSupport.inRegion, this, Bits.zext, Bits.slice]
-  have written (v old) : ((layout capability fs).write v old).toNat = pack (stored fs) v fs :=
-    Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le pack_lt (Nat.pow_le_pow_right (by decide) (by omega)))
-  refine ⟨rfl, fun v old => ?_, fun v old f => ?_⟩ <;> rw [whole]
-  · have := written v old
-    simp only [layout] at this ⊢
-    rw [this, pack_congr (v := ⟨unpack .., false⟩) (w := v) fun f m => by
-      simp [get_unpack, m, BitVec.and_assoc]]
-    exact bne_self_eq_false _
-  · show Vmcs.get ⟨unpack _ _ ((layout capability fs).write v old).toNat, _⟩ f =
-      v.get f &&& stored fs f &&& stored fs f
-    rw [written, get_unpack]
-    split <;> simp [stored, BitVec.and_assoc, *]
-
-theorem layout_valid {c : CpuModel} (same : c.vmx = layout capability fs) (coherent : c.vmxCoherent)
-    (listed : ∀ f ∈ fs, (f, true) ∈ c.listedFields) : c.ValidVmx := by
-  refine ⟨coherent, fun f h => listed f ?_, ?_, ?_⟩ <;> rw [same] at *
-  · exact Decidable.byContradiction fun no => by simp [VmxSupport.hasField, layout, stored, no] at h
-  · exact fun image h => ⟨_, image, congrArg _ (by simpa [layout] using h)⟩
-  · exact fun _ _ => unpack_kept ..
-
-end X86.Boot
+end Block
+end X86.Fast

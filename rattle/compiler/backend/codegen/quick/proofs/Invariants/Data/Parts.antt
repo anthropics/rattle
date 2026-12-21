@@ -2,68 +2,73 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Variant
-pub mod Part
-pub mod Construct
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Construct {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use min, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 use Rattle.flat.crate.given {𝓁} as goal
-from Rattle.flat.specs.Internal.Data use IsFit, IsThere
-from Rattle.flat.specs.Internal.Fine use IsSide
+from Rattle.flat.specs.Internal.Aggregates use AreThere
+from Rattle.flat.specs.Internal.Data use IsFit, IsWord
 from Rattle.flat.specs.Internal.Flow use KeepsFlow
-from Rattle.flat.specs.Internal.Holding use IsBacked, StaysListed, StaysListedWith
+from Rattle.flat.specs.Internal.Holding use StaysListed
 from Rattle.flat.specs.Internal.Types use IsType
-from Rattle.flat.specs.Lemmas.Readers.Values.Fields use AreLater, HasGap
-from Rattle.flat.specs.Lemmas.Readers.Values.Filling.Widening use Doubles, IsStride
-from Rattle.flat.specs.Lemmas.Readers.Values.Repeating use ListsCopies
-use Rattle.goal_lemmas.specs.Loops as loops
-from std.Bool use false
-from std.List use [], ◌∷◌
+from Rattle.flat.specs.Lemmas.Existing.Holding use IsSpace
+from Rattle.flat.specs.Lemmas.Readers.Values.Constructing use IsJoining, JoinsFields
+from Rattle.flat.specs.Lemmas.Readers.Values.Joining use AddsBlanks
+from Rattle.flat.specs.Lemmas.Readers.Values.Stacking use Stacks
+from Rattle.flat.types use data-Form as Form
+use Rattle.goal_lemmas.specs.LargeLoops as loops
+from native.List use length
+from std.Bool use true
+from std.Logic use Lift
 from std.Path use ◌≡◌
 
-abbrev pub data-parts-add_field : goal.data-parts-add_field-given {0}
-data-parts-add_field = record {
+abbrev pub data-parts-construct : goal.data-parts-construct-given {1}
+data-parts-construct = record {
   loop-_turn = λ now.
       loops.Ranged now._turn-initial (λ at. now._turn-initial ≤ now._turn-end → at ≤ now._turn-end)
         now._turn
         λ _turn-at. record {
-          keeps : now.l.old ≡ record now.args.l.old { fields = now.l.old.fields };
-          counts : now.position + _turn-at ≡ now._turn-end;
-          gap : HasGap now.args.l.old.fields now.l.old.fields now.position;
-          later : AreLater now.args.l.old.fields now.args.offset now.position;
-          exists : IsBacked now.l.old;
+          is_large : Lift {0, 1} Unit;
+          meaning :
+              (now.l.old ≡ record now.l-initial.old { words = now.l.old.words })
+              × AddsBlanks now.l-initial.old.words now.l.old.words _turn-at;
+          flows : KeepsFlow now.args.l.old.b now.l.old.b;
+          exists :
+              StaysListed now.args.l.old now.l.old
+              × (length now.args.l.old.words + _turn-at ≤ length now.l.old.words);
         };
-}
-
-abbrev pub data-parts-gather : goal.data-parts-gather-given {0}
-data-parts-gather = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. record {
+          was_supported : now.l.old.is_supported ≡ true → now.l-initial.old.is_supported ≡ true;
+          in_memory :
+              (now.l.old.is_supported ≡ true) × (now.args.ty.form ≡ Form.Memory)
+              → IsType now.args.ty
+                × IsFit now.l-initial.old.b
+                × AreThere now.l-initial.old
+                × IsWord now.l-initial.old now.at
+              → Stacks now.l-initial.old now.args.ty.size now.at now.l.old position-at;
+          in_words :
+              (now.l.old.is_supported ≡ true) × ¬ (now.args.ty.form ≡ Form.Memory)
+              → IsType now.args.ty × IsFit now.args.l.old.b × AreThere now.args.l.old
+              → IsJoining now.args.l.old now.args.ty now.at now.l.old position-at;
+          fields : now.l.old.fields ≡ now.l-initial.old.fields;
+          flows : KeepsFlow now.args.l.old.b now.l.old.b;
+          exists :
+              StaysListed now.args.l.old now.l.old
+              × IsSpace now.l.old (record { ty = now.args.ty; at = now.at });
+        };
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index
         λ index-at. record {
           meaning :
-              (now.l.old.is_supported ≡ now.args.l.old.is_supported)
-              × (IsType now.args.ty × (now.args.l.old.fields ≡ [])
-                  → (room : ℕ)
-                  → ListsCopies now.args.l.old now.args.ty room now.args.element now.l.old
-                      index-at);
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-          exists : StaysListed now.args.l.old now.l.old;
+              (now.l.old.is_supported ≡ true)
+              × (IsType now.args.ty × IsFit now.args.l.old.b × AreThere now.args.l.old
+                  → JoinsFields now.args.l.old now.args.ty.size now.l.old
+                      (now.offset + min (8 * index-at) now.field.ty.size))
+              × (now.l.old.fields ≡ now.l-initial.old.fields);
+          flows : KeepsFlow now.l-initial.old.b now.l.old.b;
+          exists : StaysListed now.l-initial.old now.l.old;
         };
-}
-
-abbrev pub data-parts-widened : goal.data-parts-widened-given {1}
-data-parts-widened = record {
-  loop-width = λ now. record {
-    keeps : now.l.old ≡ record now.args.l.old { b = now.l.old.b };
-    stride : IsStride now.width;
-    meaning :
-        IsFit now.args.l.old.b
-        → IsThere now.args.l.old now.args.element × (0 < now.args.size)
-        → Doubles now.args.l.old now.l.old now.args.size now.args.element now.word now.width
-          × (now.l.old.b.objects ≡ now.args.l.old.b.objects)
-          × IsSide now.l.old.b false now.word;
-    exists : StaysListedWith now.args.l.old now.l.old now.word;
-    flows : KeepsFlow now.args.l.old.b now.l.old.b;
-  };
 }

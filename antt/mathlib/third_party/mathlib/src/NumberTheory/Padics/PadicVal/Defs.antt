@@ -1,157 +1,134 @@
--- Copyright (c) 2018 Robert Y. Lewis. All rights reserved.
+-- Copyright (c) 2024 Jou Glasheen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Robert Y. Lewis, Matthew Robert Ballard
+-- Authors: Jou Glasheen, Kevin Buzzard
 -- Modified by Anthropic, 2026-12-13
 --
--- # `p`-adic Valuation
+-- # Properness of the p-adic numbers
 --
--- This file defines the `p`-adic valuation on `ℕ`, `ℤ`, and `ℚ`.
+-- In this file, we prove that `ℤ_⟨ p ⟩` is totally bounded and compact,
+-- and that `ℚ_⟨ p ⟩` is proper.
 --
--- The `p`-adic valuation on `ℚ` is the difference of the multiplicities of `p` in the numerator and
--- denominator of `q`. This function obeys the standard properties of a valuation, with the
--- appropriate assumptions on `p`. The `p`-adic valuations on `ℕ` and `ℤ` agree with that on `ℚ`.
+-- ## Main results
 --
--- The valuation induces a norm on `ℚ`. This norm is defined in
--- `mathlib.NumberTheory.Padics.PadicNorm`.
+-- - `PadicInt.TotallyBounded-univ` : The set of p-adic integers `ℤ_⟨ p ⟩` is totally bounded.
+-- - `PadicInt.compact_space` : The set of p-adic integers `ℤ_⟨ p ⟩` is a compact topological space.
+-- - `Padic.proper_space` : The field of p-adic numbers `ℚ_⟨ p ⟩` is a proper metric space.
+--
+-- ## Notation
+--
+-- - `p` : Is a natural prime.
+--
+-- ## References
+--
+-- Gouvêa, F. Q. (2020) p-adic Numbers An Introduction. 3rd edition.
+--   Cham, Springer International Publishing
 
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_mul as Nat-has_mul
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero, pow-one
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid, Nat-monoid
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
-from mathlib.Algebra.Group.Units.Defs use Units-coded
-from mathlib.Algebra.GroupWithZero.Defs use mul-zero
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
-from mathlib.Algebra.GroupWithZero.Nat use
-    Nat-monoid_with_zero, Nat-mul_zero_class, Nat-semigroup_with_zero
-from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
-from mathlib.Algebra.Order.IsBotOne use zero-le
-from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
-use mathlib.Algebra.Order.SuccPred.Basic.Order
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Basic.Logic.Basic use Fact, eq-or-ne
-use mathlib.Basic.Logic.Basic.Fact
-from mathlib.Basic.Unique use Unique-subsingleton
-from mathlib.Batteries.Data.List.Basic use ◌<+~◌
-use mathlib.Core.Data.List.Basic.List
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.ENat.Basic use ENat-has_le
-use mathlib.Data.ENat.Basic.ENat
-from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast
-from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-preorder
-from mathlib.Data.Nat.PadicValNat use
-    padic_val_nat, padic_val_nat-one_left, padic_val_nat-zero_right, pow-padic_val_nat-dvd
-from mathlib.Instances.Parts.Algebra use mere_types, semirings
-from mathlib.Order.Defs.LinearOrder use not-le
-from mathlib.Order.Defs.PartialOrder use le_trans
-from mathlib.Order.RelClasses use Le-le-refl
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Analysis.Normed.Field.ProperSpace.ProperSpace
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Real use Real-coded
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.NumberTheory.Padics.PadicIntegers use
+    PadicInt, PadicInt-coded, PadicInt-comm_ring, PadicInt-complete_space,
+    PadicInt-normed_comm_ring, ℤ_⟨◌⟩
+from mathlib.NumberTheory.Padics.PadicNumbers use
+    Padic-add_comm_group, Padic-coded, Padic-has_zero, Padic-nontrivially_normed_field,
+    Padic-normed_field, Padic-ring, ℚ_⟨◌⟩
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_division_add_comm_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast, CommRing-to_ring,
+    FloorRing-to_floor_semiring, FloorSemiring-char_zero, Monoid-to_npow, NPow-to_pow, Nat-monoid,
+    Real-floor_ring, Ring-to_add_group_with_one, Ring-to_semiring,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, sub-zero,
+    zero-lt-one, ℕ↑
+from mathlib.Prelude.Analysis use
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_normed_comm_ring, Real-has_lt,
+    Real-has_one, Real-has_zero, Real-linear_order, Real-partial_order, Real-preorder, Real-ring,
+    Real-zero_le_one_class, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, dist-eq-norm-sub, norm, ℝ
 from mathlib.Prelude.Base use
-    false-∨, logic, or_elim, sym, ℕ, ↔-false, ◌*◌, ◌+◌, ◌↔◌, ◌∣◌, ◌∨₁◌, ◌≡◌, ◌≤◌
-from mathlib.RingTheory.Multiplicity use
-    emultiplicity, emultiplicity-eq-coe, emultiplicity-one_left, emultiplicity-zero_right,
-    pow-dvd_iff_le-emultiplicity
-use mathlib.RingTheory.Multiplicity.FiniteMultiplicity
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod IsUnit where
-  pub from mathlib.Algebra.Divisibility.Units.IsUnit use dvd
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use iff_eq-one
+    El-coded, El-encodes, dec, obtain, ℕ, ℚ_coded, ∥∥₁_mere, 𝟘, ◌^◌, ◌∈ᵖ◌, ◌≤ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Fact, Finset-set_like-coe, Set, Set-has_membership, SetLike-has_membership, lt_of_le_of_lt, ◌''◌
+from mathlib.Prelude.Topology use
+    CompactSpace, ProperSpace, PseudoMetricSpace-to_uniform_space, TotallyBounded,
+    UniformSpace-to_topological_space, closed_ball, dist
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
+use mathlib.Topology.UniformSpace.Cauchy.IsComplete
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+mod IsCompact where
+  pub from mathlib.Topology.Algebra.Group.Pointwise.IsCompact use
+      LocallyCompactSpace-of_mem-nhds_of_AddGroup
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use iff_CompactSpace, univ_iff
+  pub from mathlib.Topology.UniformSpace.Cauchy.IsCompact use iff_TotallyBounded-IsComplete
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Basic.Metric use TotallyBounded-iff
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use closed_ball-mem-nhds, mem-ball
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+pub mod PadicInt where
+  pub from mathlib.NumberTheory.Padics.PadicIntegers.PadicInt use
+      exists_pow-neg-lt, norm-le-pow_iff_mem-span-pow
+  pub from mathlib.NumberTheory.Padics.RingHoms.PadicInt use appr, appr-lt, appr_spec
+  unfoldable pub from mathlib.NumberTheory.Padics.PadicIntegers.PadicInt use subring
 
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatDvd use le_of_dvd
-  pub from mathlib.Data.Nat.Basic.Nat use mul-le-pow
-  pub from mathlib.Data.Nat.Factors.Nat use
-      prime_factors_list, replicate-subperm-prime_factors_list_iff
-  pub from mathlib.Data.Nat.PadicValNat.Nat use padic_val_nat_def, pow-dvd_iff_le-padic_val_nat
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ
-  pub from mathlib.RingTheory.Multiplicity.Nat use FiniteMultiplicity-iff
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
 
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-one
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image
 
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Root where
-  pub mod Iff where
-    pub from mathlib.Basic.Logic.Basic.Iff use not
+pub mod PadicInt where
+  -- The set of p-adic integers `ℤ_⟨ p ⟩` is totally bounded.
+  pub TotallyBounded-univ :
+      (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → TotallyBounded (Set.univ {α = ℤ_⟨ p ⟩})
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  TotallyBounded-univ p = Metric.TotallyBounded-iff.1 λ ε hε.
+      obtain (exists_pow-neg-lt p hε) λ k hk. ∣ (Nat.cast '' ⟦ Finset.range (p ^ k) ⟧,
+        (Set.Finite.image Nat.cast (Finset.Finite-to_set (Finset.range (p ^ k))),
+        dec (
+          Set.Subset.fold λ z _. Set.mem-i_union.1 (
+            ∣ (ℕ↑ (appr z k),
+              Set.mem-i_union.1 (
+                ∣ (Set.mem-image_of_mem Nat.cast
+                    (Finset.mem-coe.1 (Finset.mem-range.1 (appr-lt z k))),
+                  Metric.mem-ball.1 (
+                    rw (dist-eq-norm-sub z (ℕ↑ (appr z k))) (
+                      lt_of_le_of_lt ((norm-le-pow_iff_mem-span-pow _ k).1 (appr_spec k z))
+                        hk))) ∣₁)) ∣₁)))) ∣₁
 
-pub padic_val_nat-eq-emultiplicity_of_ne-one :
-    {p : ℕ} (hp : p ≢ 1) {n : ℕ} (hn : n ≢ 0) → ℕ↑ (padic_val_nat p n) ≡ emultiplicity p n
-padic_val_nat-eq-emultiplicity_of_ne-one {p} hp {n} hn = sym (
-    emultiplicity-eq-coe.1
-      ((Nat.pow-dvd_iff_le-padic_val_nat hp hn).1 (Std.le_refl (padic_val_nat p n)),
-        λ d.
-          let k : padic_val_nat p n + 1 ≤ padic_val_nat p n =
-            (Nat.pow-dvd_iff_le-padic_val_nat hp hn).0 d in
-          omega nat_arith))
+  -- The set of p-adic integers `ℤ_⟨ p ⟩` is a compact topological space.
+  instance pub compact_space : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → CompactSpace ℤ_⟨ p ⟩
+  compact_space p =
+      IsCompact.univ_iff.0
+        (IsCompact.iff_TotallyBounded-IsComplete.1 (TotallyBounded-univ p, IsComplete.univ))
 
-pub mod Nat where
-  pub to_nat-emultiplicity : (p n : ℕ) → ENat.to_nat (emultiplicity p n) ≡ padic_val_nat p n
-  unfolding ENat.to_nat WithTop.rec_top_coe WithTop.untop_d
-  to_nat-emultiplicity p n =
-      or_elim (eq-or-ne p 1) (λ e. rw (e, padic_val_nat-one_left, emultiplicity-one_left))
-        λ hp.
-          or_elim (eq-or-ne n 0) (λ e. rw (e, padic_val_nat-zero_right, emultiplicity-zero_right))
-            λ hn. rw (← padic_val_nat-eq-emultiplicity_of_ne-one hp hn)
+pub from PadicInt use compact_space as PadicInt-compact_space
 
--- A simplification of `padic_val_nat` when one input is prime, by analogy with
--- `padic_val_rat_def`.
-pub padic_val_nat-eq-emultiplicity : {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {n : ℕ} (hn : n ≢ 0)
-    → ℕ↑ (padic_val_nat p n) ≡ emultiplicity p n
-padic_val_nat-eq-emultiplicity hn =
-    search (padic_val_nat-eq-emultiplicity_of_ne-one, Nat.Prime.ne-one, Fact.out)
+pub mod Padic where
+  -- The field of p-adic numbers `ℚ_⟨ p ⟩` is a proper metric space.
+  instance pub proper_space : (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ → ProperSpace ℚ_⟨ p ⟩
+  unfolding PadicInt PadicInt.subring Set SetLike.coe closed_ball ◌∈ᵖ◌ dist norm
+  proper_space p ⦃hp⦄ =
+      ProperSpace.of_NontriviallyNormedField_of_WeaklyLocallyCompactSpace _
+        ⦃wlc𝕜 = weakly_locally_compact_space_of_locally_compact
+          ⦃lcX = IsCompact.LocallyCompactSpace-of_mem-nhds_of_AddGroup
+            (IsCompact.iff_CompactSpace.1 (PadicInt.compact_space p ⦃hp = hp⦄))
+            (simp (sub-zero {G = ℚ_⟨ p ⟩} _) at (
+              Metric.closed_ball-mem-nhds (𝟘 {α = ℚ_⟨ p ⟩})
+                (zero-lt-one {α = ℝ} ⦃h = NeZero.char_zero_one⦄)))⦄⦄
 
-pub padic_val_nat-eq-zero_iff : {p n : ℕ} → padic_val_nat p n ≡ 0 ↔ p ≡ 1 ∨₁ n ≡ 0 ∨₁ ¬ p ∣ n
-padic_val_nat-eq-zero_iff {p} {n} =
-    or_elim (eq-or-ne n 0)
-      (λ h. rw h (simp (padic_val_nat-zero_right, dvd-zero {α = ℕ} _, logic) tt))
-      λ hn₀.
-        or_elim (eq-or-ne p 1)
-          (λ h. rw h (
-            simp (padic_val_nat-one_left,
-                IsUnit.dvd {α = ℕ} {a = _} {u = 1} (simp IsUnit.iff_eq-one), logic)
-              tt))
-          λ hp₁.
-            simp (↔-false hp₁, ↔-false hn₀, false-∨, logic)
-              (simp (not-le {α = ℕ} {a = _}, Order.lt-one_iff {x = padic_val_nat p n},
-                  pow-one {M = ℕ} _)
-                at (Root.Iff.not (Iff.symm (Nat.pow-dvd_iff_le-padic_val_nat {k = 1} hp₁ hn₀))))
-
-pub le-emultiplicity_iff_replicate-subperm-prime_factors_list :
-    {a b n : ℕ} (ha : Nat.Prime a) (hb : b ≢ 0)
-    → ℕ↑ n ≤ emultiplicity a b ↔ List.replicate n a <+~ Nat.prime_factors_list b
-le-emultiplicity_iff_replicate-subperm-prime_factors_list ha hb =
-    Iff.symm
-      (Iff.trans (Nat.replicate-subperm-prime_factors_list_iff ha hb) pow-dvd_iff_le-emultiplicity)
-
-pub le-padic_val_nat_iff_replicate-subperm-prime_factors_list :
-    {a b n : ℕ} (ha : Nat.Prime a) (hb : b ≢ 0)
-    → n ≤ padic_val_nat a b ↔ List.replicate n a <+~ Nat.prime_factors_list b
-le-padic_val_nat_iff_replicate-subperm-prime_factors_list ha hb = rw Nat.padic_val_nat_def (
-    Iff.trans (Iff.symm ENat.nat_cast-le-nat_cast) (
-      rw
-        (← FiniteMultiplicity.emultiplicity-eq-multiplicity
-          (Nat.FiniteMultiplicity-iff.1 (Nat.Prime.ne-one ha, Nat.pos_of_ne-zero hb)))
-        (le-emultiplicity_iff_replicate-subperm-prime_factors_list ha hb)))
-
--- A weak upper bound on `padic_val_nat p n`.
-pub mul-padic_val_nat-le : {p n : ℕ} → p * padic_val_nat p n ≤ n
-mul-padic_val_nat-le {p} {n} =
-    or_elim (eq-or-ne p 1) (λ e. rw (e, padic_val_nat-one_left n) zero-le)
-      λ hp.
-        or_elim (eq-or-ne n 0) (λ e. rw (e, padic_val_nat-zero_right p, mul-zero p) zero-le)
-          λ hn.
-            le_trans (Nat.mul-le-pow hp _)
-              (Nat.le_of_dvd (Nat.pos_of_ne-zero hn) pow-padic_val_nat-dvd)
-
--- ── rulesets
-pub ruleset simps = (padic_val_nat-eq-zero_iff, Nat.to_nat-emultiplicity)
+pub from Padic use proper_space as Padic-proper_space

@@ -1,151 +1,165 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A file's other system calls, which are proved by hand. Each returns Linux's answer.
+//! A file or a session, together with its claim's leave for every call of one kind. These are proved by hand.
+//!
+//! Dropping one leaks the descriptor, so only a `Stream` holds them.
 
+use core::marker::Owns;
 use crate::fs::File;
 use crate::intrinsics;
-use crate::io::{self, Errno};
+use crate::io::{StdinSession, StdoutSession};
 
-pub(super) const SEEK_SET: u32 = 0;
-pub(super) const SEEK_CUR: u32 = 1;
-pub(super) const SEEK_END: u32 = 2;
+pub struct AnyRead {
+    descriptor: u32,
+}
 
-const EOVERFLOW: u16 = 75;
+unsafe impl<level l> Owns for AnyRead logic l {
+    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
 
-impl File {
-    #[partial]
-    pub(super) fn call_sync(&mut self) -> isize
-        requires {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsSync self.old.descriptor)
-        }
-        ensures {
-            specs.control.Did self.old self.new (specs.control.IsSync self.old.descriptor)
-              λ call. specs.linux.Gave call [] result
-        }
-        panics_only_if { ⊥ }
+    ghost Value = { specs.fs.OpenFile };
+
+    ghost decode = { specs.owning_files.decode_file };
+
+    ghost definition = { specs.owning_files.reader_definition Self-mir AnyRead-ghosts.allows };
+}
+
+impl AnyRead {
+    pub(crate) fn new(file: File) -> AnyRead
+        requires agree { specs.fs.Agree File-ghosts.allows AnyRead-ghosts.allows }
+        requires allowed { specs.fs.MayGoOn File-ghosts.allows file.session (specs.fs.IsAnyRead file.descriptor) }
+        ensures { result ≡ file }
     {
-        unsafe { intrinsics::fsync(self.descriptor) }
+        let descriptor = file.descriptor;
+        intrinsics::forget(file);
+        AnyRead { descriptor }
     }
 
-    #[partial]
-    pub(super) fn call_data_sync(&mut self) -> isize
-        requires {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsDataSync self.old.descriptor)
-        }
-        ensures {
-            specs.control.Did self.old self.new (specs.control.IsDataSync self.old.descriptor)
-              λ call. specs.linux.Gave call [] result
-        }
-        panics_only_if { ⊥ }
+    pub(crate) fn into_file(self) -> File
+        requires { specs.fs.Agree AnyRead-ghosts.allows File-ghosts.allows }
+        ensures same { result ≡ self }
+        ensures allowed { specs.fs.MayGoOn File-ghosts.allows self.session (specs.fs.IsAnyRead self.descriptor) }
     {
-        unsafe { intrinsics::fdatasync(self.descriptor) }
-    }
-
-    #[partial]
-    pub(super) fn call_resize(&mut self, size: usize) -> isize
-        requires {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsResize self.old.descriptor size)
-        }
-        ensures {
-            specs.control.Did self.old self.new (specs.control.IsResize self.old.descriptor size)
-              λ call. specs.linux.Gave call [] result
-        }
-        panics_only_if { ⊥ }
-    {
-        unsafe { intrinsics::ftruncate(self.descriptor, size) }
-    }
-
-    #[partial]
-    pub(super) fn call_seek(&mut self, offset: usize, origin: u32) -> isize
-        requires {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsSeek self.old.descriptor offset origin)
-        }
-        ensures {
-            specs.control.Did self.old self.new (specs.control.IsSeek self.old.descriptor offset origin)
-              λ call. specs.linux.Gave call [] result
-        }
-        panics_only_if { ⊥ }
-    {
-        unsafe { intrinsics::lseek(self.descriptor, offset, origin) }
-    }
-
-    #[partial]
-    pub(super) fn call_read_at(&mut self, buffer: &mut [u8], offset: usize) -> isize
-        requires {
-            specs.fs.MayDo File-ghosts.allows self.old.session
-              (specs.control.IsReadAt self.old.descriptor (length buffer.old) offset)
-        }
-        ensures {
-            specs.control.Did self.old self.new (specs.control.IsReadAt self.old.descriptor (length buffer.old) offset)
-              λ call. specs.linux.Gave call [ (buffer.old, buffer.new) ] result
-        }
-        panics_only_if { ⊥ }
-    {
-        let start = buffer.as_mut_ptr();
-        let len = buffer.len();
-        let start: *mut u8 = io::start_for(start, len);
-        unsafe { intrinsics::pread64(self.descriptor, start, len, offset) }
-    }
-
-    #[partial]
-    pub(super) fn call_write_at(&mut self, bytes: &[u8], offset: usize) -> isize
-        requires {
-            specs.fs.MayDo File-ghosts.allows self.old.session
-              (specs.control.IsWriteAt self.old.descriptor bytes.now offset)
-        }
-        ensures {
-            specs.control.Did self.old self.new (specs.control.IsWriteAt self.old.descriptor bytes.now offset)
-              λ call. specs.linux.Gave call [] result
-        }
-        panics_only_if { ⊥ }
-    {
-        let start = bytes.as_ptr();
-        let len = bytes.len();
-        let start: *const u8 = io::start_for(start, len);
-        unsafe { intrinsics::pwrite64(self.descriptor, start, len, offset) }
-    }
-
-    #[partial]
-    pub(super) fn call_read_entries(&mut self, buffer: &mut [u8], size: u32) -> isize
-        requires allowed {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsListing self.old.descriptor size)
-        }
-        requires not_empty { 0 < size }
-        requires is_size { length buffer.old ≡ size }
-        ensures {
-            specs.control.Did self.old self.new (specs.control.IsListing self.old.descriptor size)
-              λ call. specs.linux.Gave call [ (buffer.old, buffer.new) ] result
-        }
-        panics_only_if { ⊥ }
-    {
-        let start = buffer.as_mut_ptr();
-        unsafe { intrinsics::getdents64(self.descriptor, start, size) }
+        let descriptor = self.descriptor;
+        intrinsics::forget(self);
+        File { descriptor }
     }
 }
 
-pub(super) fn to_count(answer: isize) -> io::Result<usize>
-    requires { specs.io.IsAnswer answer }
-    ensures { result ≡ specs.io.decode Ok Err answer }
-{
-    io::described(io::decode(answer))
+impl Drop for AnyRead {
+    fn drop(&mut self);
 }
 
-pub(super) fn to_unit(answer: isize) -> io::Result<()>
-    requires { specs.io.IsAnswer answer }
-    ensures { result ≡ specs.paths.done (λ error. error) answer }
-{
-    match to_count(answer) {
-        Ok(_) => return Ok(()),
-        Err(error) => return Err(error),
+pub struct AnyWrite {
+    descriptor: u32,
+}
+
+unsafe impl<level l> Owns for AnyWrite logic l {
+    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
+
+    ghost Value = { specs.fs.OpenFile };
+
+    ghost decode = { specs.owning_files.decode_file };
+
+    ghost definition = { specs.owning_files.writer_definition Self-mir AnyWrite-ghosts.allows };
+}
+
+impl AnyWrite {
+    pub(crate) fn new(file: File) -> AnyWrite
+        requires agree { specs.fs.Agree File-ghosts.allows AnyWrite-ghosts.allows }
+        requires allowed { specs.fs.MayGoOn File-ghosts.allows file.session (specs.fs.IsAnyWrite file.descriptor) }
+        ensures { result ≡ file }
+    {
+        let descriptor = file.descriptor;
+        intrinsics::forget(file);
+        AnyWrite { descriptor }
+    }
+
+    pub(crate) fn into_file(self) -> File
+        requires { specs.fs.Agree AnyWrite-ghosts.allows File-ghosts.allows }
+        ensures same { result ≡ self }
+        ensures allowed { specs.fs.MayGoOn File-ghosts.allows self.session (specs.fs.IsAnyWrite self.descriptor) }
+    {
+        let descriptor = self.descriptor;
+        intrinsics::forget(self);
+        File { descriptor }
     }
 }
 
-pub(super) fn to_position(answer: isize) -> io::Result<usize>
-    ensures { result ≡ specs.control.position answer }
-{
-    if answer < -4095 {
-        return Err(io::Error::from_errno(Errno(EOVERFLOW)));
+impl Drop for AnyWrite {
+    fn drop(&mut self);
+}
+
+/// A session together with its claim's leave for every read.
+pub struct AnyScan {}
+
+unsafe impl<level l> Owns for AnyScan logic l {
+    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
+
+    ghost Value = { specs.fs.Session };
+
+    ghost decode = { specs.owning_files.decode_stream };
+
+    ghost definition = { specs.owning_files.scanner_definition AnyScan-ghosts.allows };
+}
+
+impl AnyScan {
+    pub(crate) fn new(session: StdinSession) -> AnyScan
+        requires agree { specs.fs.Agree StdinSession-ghosts.allows AnyScan-ghosts.allows }
+        requires allowed { specs.fs.MayGoOn StdinSession-ghosts.allows session (specs.fs.IsAnyRead 0) }
+        ensures { result ≡ session }
+    {
+        intrinsics::forget(session);
+        AnyScan {}
     }
-    to_count(answer)
+
+    pub(crate) fn into_session(self) -> StdinSession
+        requires { specs.fs.Agree AnyScan-ghosts.allows StdinSession-ghosts.allows }
+        ensures same { result ≡ self }
+        ensures allowed { specs.fs.MayGoOn StdinSession-ghosts.allows self (specs.fs.IsAnyRead 0) }
+    {
+        intrinsics::forget(self);
+        StdinSession {}
+    }
+}
+
+impl Drop for AnyScan {
+    fn drop(&mut self);
+}
+
+/// A session together with its claim's leave for every write.
+pub struct AnyPrint {}
+
+unsafe impl<level l> Owns for AnyPrint logic l {
+    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
+
+    ghost Value = { specs.fs.Session };
+
+    ghost decode = { specs.owning_files.decode_stream };
+
+    ghost definition = { specs.owning_files.printer_definition AnyPrint-ghosts.allows };
+}
+
+impl AnyPrint {
+    pub(crate) fn new(session: StdoutSession) -> AnyPrint
+        requires agree { specs.fs.Agree StdoutSession-ghosts.allows AnyPrint-ghosts.allows }
+        requires allowed { specs.fs.MayGoOn StdoutSession-ghosts.allows session (specs.fs.IsAnyWrite 1) }
+        ensures { result ≡ session }
+    {
+        intrinsics::forget(session);
+        AnyPrint {}
+    }
+
+    pub(crate) fn into_session(self) -> StdoutSession
+        requires { specs.fs.Agree AnyPrint-ghosts.allows StdoutSession-ghosts.allows }
+        ensures same { result ≡ self }
+        ensures allowed { specs.fs.MayGoOn StdoutSession-ghosts.allows self (specs.fs.IsAnyWrite 1) }
+    {
+        intrinsics::forget(self);
+        StdoutSession {}
+    }
+}
+
+impl Drop for AnyPrint {
+    fn drop(&mut self);
 }

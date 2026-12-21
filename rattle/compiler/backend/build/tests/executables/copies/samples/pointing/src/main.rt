@@ -1,54 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Each pointer has to lead to the code for its own type, whichever crate or thread takes it first.
+//! Types with many different parts that nest shallowly.
 
-use codes::{Code, added, added_for_u8, for_u8, for_u16, for_u32, shifted, through};
-use std::{ptr, thread};
+use core::marker::PhantomData;
+
+pub trait Count {
+    fn count() -> u8;
+}
+
+impl Count for u8 {
+    fn count() -> u8 {
+        1
+    }
+}
 
 #[derive(Drop)]
-struct Next<T>(T);
+pub struct Left<T>(T);
 
-impl<T: Code> Code for Next<T> {
-    fn code() -> u8 {
-        T::code() ^ 1
+#[derive(Drop)]
+pub struct Right<T>(T);
+
+#[derive(Drop)]
+pub struct Pair<A, B>(A, B);
+
+impl<T: Count> Count for Left<T> {
+    fn count() -> u8 {
+        T::count()
+    }
+}
+
+impl<T: Count> Count for Right<T> {
+    fn count() -> u8 {
+        T::count().wrapping_add(1)
+    }
+}
+
+impl<A: Count, B: Count> Count for Pair<A, B> {
+    fn count() -> u8 {
+        A::count().wrapping_add(B::count())
+    }
+}
+
+/// Each level doubles the leaves, no two of which are alike.
+pub type One<T> = Pair<Left<T>, Right<T>>;
+pub type Two<T> = Pair<One<Left<T>>, One<Right<T>>>;
+pub type Three<T> = Pair<Two<Left<T>>, Two<Right<T>>>;
+pub type Four<T> = Pair<Three<Left<T>>, Three<Right<T>>>;
+pub type Five<T> = Pair<Four<Left<T>>, Four<Right<T>>>;
+pub type Six<T> = Pair<Five<Left<T>>, Five<Right<T>>>;
+pub type Seven<T> = Pair<Six<Left<T>>, Six<Right<T>>>;
+pub type Eight<T> = Pair<Seven<Left<T>>, Seven<Right<T>>>;
+pub type Nine<T> = Pair<Eight<Left<T>>, Eight<Right<T>>>;
+pub type Ten<T> = Pair<Nine<Left<T>>, Nine<Right<T>>>;
+
+pub trait Counted {
+    fn total(&self) -> u8;
+}
+
+#[derive(Drop)]
+pub struct Mark<T>(pub PhantomData<T>);
+
+impl<T: Count> Counted for Mark<T> {
+    fn total(&self) -> u8 {
+        T::count().wrapping_add(9)
     }
 }
 
 #[inline(never)]
-fn own_u8() -> fn(u8) -> u8 {
-    shifted::<u8>
-}
-
-#[inline(never)]
-fn own_u16() -> fn(u8) -> u8 {
-    shifted::<u16>
-}
-
-#[inline(never)]
-fn own_u32() -> fn(u8) -> u8 {
-    shifted::<u32>
-}
-
-#[inline(never)]
-fn own_added<T: Code>() -> fn(u8) -> u8 {
-    added::<T>
-}
-
-fn show(name: &str, first: fn(u8) -> u8, second: fn(u8) -> u8) {
-    let is_same = ptr::fn_addr_eq(first, second);
-    println!("{name}: {is_same} {} {}", through(first, 1), through(second, 2));
-}
-
-fn main() -> u8 {
-    show("theirs first", for_u8(), own_u8());
-    show("ours first", own_u16(), for_u16());
-    show("other types", own_u8(), own_u16());
-    show("nested", shifted::<Next<u16>>, shifted::<Next<Next<u16>>>);
-    show("generic first", own_added::<u8>(), added_for_u8());
-
-    let other = thread::spawn(|| for_u32());
-    let ours = own_u32();
-    show("at once", ours, other.join());
-    0
+pub fn through(counted: &dyn Counted) -> u8 {
+    counted.total()
 }

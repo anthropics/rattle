@@ -2,30 +2,29 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Scalars {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.mir.specs.Meaning use operand_of
+mod Sha256 {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use ForEach
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.x64_backend.crate.given {𝓁} as goal
-from Rattle.x64_backend.specs.Emits use Agrees, Settles
-from Rattle.x64_backend.specs.Lemmas.Frames.Vectors use PutsBefore
-from Rattle.x64_refinement.specs.Internal.Frame use Plan
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use FetchAll, in_lane
-from std.List use map, ◌++◌
-from std.Path use ◌≡◌
+from Rattle.x64_backend.specs.Emits use Adds
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Sha256 use NthRound, NthWord
 
-abbrev pub vector-scalars-fetch_all : goal.vector-scalars-fetch_all-given {0}
-vector-scalars-fetch_all = record {
-  loop-operand = λ now. record {
-    settles : Settles now.args.pass.old now.pass.old;
-    code :
-        (plan : Plan)
-        → PutsBefore plan now.args.pass.old now.pass.old
-            (FetchAll plan now.lanes.depth (map operand_of now.args.operands))
-            (FetchAll plan now.lanes.depth (map operand_of now.operand-iterator));
-    renamed :
-        (plan : Plan)
-        → Agrees plan now.args.pass.old
-        → map operand_of now.scalars ++ map (in_lane plan) (map operand_of now.operand-iterator)
-          ≡ map (in_lane plan) (map operand_of now.args.operands);
-  };
+abbrev pub vector-sha256-four_rounds : goal.vector-sha256-four_rounds-given {0}
+vector-sha256-four_rounds = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Adds now.args.pass.old now.pass.old
+            (ForEach index-at (NthRound now.args.variables now.args.sums));
+}
+
+abbrev pub vector-sha256-four_words : goal.vector-sha256-four_words-given {0}
+vector-sha256-four_words = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Adds now.args.pass.old now.pass.old (ForEach index-at (NthWord now.args.schedule));
 }

@@ -1,104 +1,136 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A function that always starts has the signature that its callers work out from their own types.
+-- The sizes of a frame's parts.
 
-from Prim.Native.Nat use suc, ℕ
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
 from Rattle.assembler.specs.Loaded use Linked
-from Rattle.x64_refinement.specs.Convention use Passing, direct_passing, direct_signature, type_of
+from Rattle.x64_refinement.specs.Convention use padded, type_size
 from Rattle.x64_refinement.specs.Internal.Frame use
-    ShapeId, own_signature, passing_of, repr_of, repr_of_shape
-from Rattle.x64_refinement.specs.Internal.Prologue use AlwaysStarts, IsAlwaysLaidOut
-from Rattle.x64_refinement.specs.Lemmas.Activation use Activation, the_context, the_declarations
-from Rattle.x64_refinement.specs.Lemmas.Calls.Types use closed_returning, value_passing
-from Rattle.x64_refinement.specs.Lemmas.Prologue.Parameters use type_of_local
-from RattleDenotation.Context use concrete, has_type, have_types, type_layout
-from RattleDenotation.Denotation use can_start
-from RattleLanguage.Options use all, is_some
-from RattleLanguage.Proofs.Layout use both_true
-from RattleLanguage.Syntax use Local, Ty, generic, local_types
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Value use Value
-from RattleLists.Elements use still_at
-from RattleTables.Proofs.Lists use holds_of_all
-from native.List use get_elem?
-from std.Bool use true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+    Repr, is_pooled, local_repr, open_repr, pool_size, rank
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanes use has_lane_spare
+from Rattle.x64_refinement.specs.Internal.Prologue use fixed_size, is_open
+from Rattle.x64_refinement.specs.Lemmas.Activation use Activation, frame_base, the_declarations
+from Rattle.x64_refinement.specs.Lemmas.Invariant use buffer_size, room_size
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Parameters use is_monotone
+from RattleFunction.Proofs.Blocks use by_equality, by_test
+from RattleLanguage.Syntax use Local, TermIndex
+from RattleLanguage.Types use Concrete, lookup
+from native.Bool use eqb
+from native.Nat use mul_right_comm
+from std.Bool use cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ◌≡◌
 
--- A caller that goes by the function's types passes what its code expects.
-abbrev pub PassesByTypes : {linked : Linked} → Activation linked → Type 0
-PassesByTypes this =
-    concrete (the_context this) this.plan.f.result ≡ some this.site.result_type
-    → have_types (the_context this) this.site.arguments this.plan.f.parameters ≡ true
-    → direct_signature (the_declarations this) this.site.arguments this.site.result_type
-      ≡ own_signature this.plan
+mod _ {linked : Linked} (this : Activation linked) where
+  -- `rsp` stays aligned, so a buffer takes a little more than its size.
+  abbrev pub buffer_room : Local → ℕ
+  buffer_room local = (buffer_size this local + 15) / 16 * 16
 
-mod _ {linked : Linked} (this : Activation linked) (starts : AlwaysStarts this.plan) where
-  is_closed : (local : Local) (ty : Ty)
-      → get_elem? (local_types this.plan.f) local ≡ some ty
-      → IsAlwaysLaidOut this.plan (repr_of this.plan.shapes ty)
-  is_closed local ty found =
-      subst (IsAlwaysLaidOut this.plan)
-        (ap (repr_of this.plan.shapes) (type_of_local this.plan local ty found))
-        (starts.locals local)
+  abbrev pub lanes_room : Local → ℕ
+  lanes_room local = (room_size this local + 15) / 16 * 16
 
-  has_a_layout : (ty : Ty)
-      → IsAlwaysLaidOut this.plan (repr_of this.plan.shapes ty)
-      → is_some (type_layout (the_context this) ty) ≡ true
-  has_a_layout (generic term) closed = by_shape (this.plan.shapes.shape (generic term)) refl closed
-    where
-      by_shape : (found : Option ShapeId)
-          → this.plan.shapes.shape (generic term) ≡ found
-          → IsAlwaysLaidOut this.plan (repr_of_shape this.plan.shapes term found)
-          → is_some (type_layout (the_context this) (generic term)) ≡ true
-      by_shape none has_none laid_out = absurd (cc only (has_none, laid_out.0.1))
-      by_shape (some id) has_shape _ =
-          let (type, is_type, describes) = this.has_shapes.shape (generic term) id has_shape in
-          rw (is_type, (this.has_shapes.layout id type describes).1)
-  has_a_layout (Ty.array _ _) closed = absurd (closed.1 refl)
-  has_a_layout (Ty.simd _ _) closed = absurd (closed.1 refl)
-  has_a_layout (Ty.named _) closed = absurd (closed.1 refl)
-  has_a_layout (Ty.maybe_uninit _) closed = absurd (closed.1 refl)
-  has_a_layout _ _ = refl
+  -- A pool's second member takes the stack for all of them.
+  pub taken : Local → ℕ
+  taken local =
+      cond (is_pooled this.plan local)
+        (cond (eqb (rank this.plan local) 1) (buffer_room local * pool_size this.plan local) 0)
+        (buffer_room local + lanes_room local)
 
-  pub always_starts :
-      all is_some this.environment ≡ true → can_start (the_context this) this.plan.f ≡ true
-  always_starts has_values =
-      rw (has_values, has_a_layout this.plan.f.result starts.result)
-        (holds_of_all (λ ty. is_some (type_layout (the_context this) ty)) (local_types this.plan.f)
-          λ local ty found. has_a_layout ty (is_closed local ty found))
+  pub taken_alone : (local : Local)
+      → is_pooled this.plan local ≡ false
+      → taken local ≡ buffer_room local + lanes_room local
+  unfolding taken
+  taken_alone _ alone = rw alone
 
-  same_passing : (values : List Value) (types : List Ty)
-      → have_types (the_context this) values types ≡ true
-      → ((index : ℕ) (ty : Ty)
-          → get_elem? types index ≡ some ty
-          → IsAlwaysLaidOut this.plan (repr_of this.plan.shapes ty))
-      → map (λ value. direct_passing (the_declarations this) (type_of value)) values
-        ≡ map (λ ty. passing_of (repr_of this.plan.shapes ty)) types
-  same_passing [] [] _ _ = refl
-  same_passing [] (_ ∷ _) are_typed _ = absurd (cc only are_typed)
-  same_passing (_ ∷ _) [] are_typed _ = absurd (cc only are_typed)
-  same_passing (value ∷ values) (ty ∷ types) are_typed closed =
-      let (is_typed, others) =
-        both_true x86_64 (has_type (the_context this) value ty)
-          (have_types (the_context this) values types) are_typed in
-      ap
-        (λ (first : Passing).
-          first ∷ map (λ it. direct_passing (the_declarations this) (type_of it)) values)
-        (value_passing this ty value is_typed (closed 0 ty refl).0)
-      ∙ ap (λ (rest : List Passing). passing_of (repr_of this.plan.shapes ty) ∷ rest)
-          (same_passing values types others λ i. closed (suc i))
+  pub taken_by_second : (local : Local)
+      → is_pooled this.plan local ≡ true
+      → rank this.plan local ≡ 1
+      → taken local ≡ buffer_room local * pool_size this.plan local
+  unfolding taken
+  taken_by_second _ pooled is_second = rw (pooled, is_second)
 
-  pub signature_by_types : PassesByTypes this
-  signature_by_types has_result are_typed =
-      ap
-        (λ it.
-          record (direct_signature (the_declarations this) this.site.arguments
-            this.site.result_type) { parameters = it })
-        (same_passing this.site.arguments this.plan.f.parameters are_typed λ local ty found.
-          is_closed local ty (still_at this.plan.f.parameters this.plan.f.variables local found))
-      ∙ ap (λ it. record (own_signature this.plan) { result = it })
-          (closed_returning this this.plan.f.result this.site.result_type has_result
-            starts.result.0)
+  pub taken_by_other : (local : Local)
+      → is_pooled this.plan local ≡ true
+      → ¬ (rank this.plan local ≡ 1)
+      → taken local ≡ 0
+  unfolding taken
+  taken_by_other local pooled is_other =
+      let differs : eqb (rank this.plan local) 1 ≡ false = grind_qf only is_other in
+      rw (pooled, differs)
+
+  taken_is_aligned : (local : Local) → taken local % 16 ≡ 0
+  taken_is_aligned local =
+      by_test (is_pooled this.plan local)
+        (λ pooled.
+          by_equality (rank this.plan local) 1
+            (λ is_second. omega only (taken_by_second local pooled is_second,
+              mul_right_comm ((buffer_size this local + 15) / 16) 16 (pool_size this.plan local)))
+            λ is_other. omega only (taken_by_other local pooled is_other))
+        λ alone. omega only (taken_alone local alone)
+
+  -- The stack below `rbp` once the first `count` locals are set up.
+  abbrev pub stack_after : (count : ℕ) → ℕ
+  stack_after zero = fixed_size this.plan
+  stack_after (suc local) = stack_after local + taken local
+
+  pub stack_grows : (a b : ℕ) → a ≤ b → stack_after a ≤ stack_after b
+  stack_grows = is_monotone stack_after λ _. omega only
+
+  pub stack_is_aligned : (count : ℕ) → stack_after count % 16 ≡ 0
+  stack_is_aligned zero = omega only
+  stack_is_aligned (suc local) = omega only (stack_is_aligned local, taken_is_aligned local)
+
+  pub no_buffer : (local : Local) (repr : Repr)
+      → local_repr this.plan local ≡ repr
+      → is_open repr ≡ false
+      → buffer_size this local ≡ 0
+  unfolding buffer_size
+  no_buffer _ (open_repr _) _ is_closed = absurd (cc only is_closed)
+  no_buffer _ _ is _ = rw is
+
+  pub room_cases : (local : Local)
+      → ((has_lane_spare this.plan local ≡ true) × (room_size this local ≡ buffer_size this local))
+        ⊎ ((has_lane_spare this.plan local ≡ false) × (room_size this local ≡ 0))
+  unfolding room_size
+  room_cases local =
+      by_test (has_lane_spare this.plan local) (λ has. inl (has, rw has))
+        λ lacks. inr (lacks, rw lacks)
+
+  pub size_of_buffer : (local : Local) (term : TermIndex) (ty : Concrete)
+      → local_repr this.plan local ≡ open_repr term
+      → lookup this.environment term ≡ some ty
+      → buffer_size this local ≡ padded (type_size (the_declarations this) ty + 1)
+  unfolding buffer_size
+  size_of_buffer _ _ _ is found = rw (is, found)
+
+  pub same_buffer_size : (a b : Local)
+      → local_repr this.plan a ≡ local_repr this.plan b
+      → buffer_size this a ≡ buffer_size this b
+  unfolding buffer_size
+  same_buffer_size _ _ same = rw same
+
+  -- Where the buffer of a local with no pool starts.
+  abbrev pub buffer_at : Local → ℕ
+  buffer_at local = frame_base this - (stack_after local + buffer_room local)
+
+  -- What the home of an open local has.
+  pub record IsWordFor (local : Local) (word : ℕ) : Type 0 where
+    pub if_alone : is_pooled this.plan local ≡ false → word ≡ buffer_at local
+    pub if_first :
+        is_pooled this.plan local ≡ true → rank this.plan local ≡ 0 → word ≡ buffer_room local
+    pub if_second :
+        is_pooled this.plan local ≡ true
+        → rank this.plan local ≡ 1
+        → word + stack_after (suc local) ≡ frame_base this
+
+  pub word_alone : {local word : ℕ}
+      → is_pooled this.plan local ≡ false
+      → word ≡ buffer_at local
+      → IsWordFor local word
+  word_alone alone same = record {
+    if_alone = λ _. same;
+    if_first = λ pooled. absurd (cc only (alone, pooled));
+    if_second = λ pooled. absurd (cc only (alone, pooled));
+  }

@@ -1,390 +1,246 @@
--- Copyright (c) 2024 Edward Watine. All rights reserved.
+-- Copyright (c) 2025 Mitchell Horner. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Edward Watine
+-- Authors: Mitchell Horner
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ordinary hypergeometric function in a Banach algebra
+-- # Pochhammer polynomials
 --
--- In this file, we define `ordinary_hypergeometric`, the _ordinary_ or _Gaussian_ hypergeometric
--- function in a topological algebra `𝔸` over a field `𝕂` given by: ₂F₁(a, b, c, x) = ∑_{n=0}^∞
--- ((a)ₙ (b)ₙ / (c)ₙ) (xⁿ / n!), with (a)ₙ is the ascending Pochhammer symbol (see
--- `asc_pochhammer`).
+-- This file proves analysis theorems for Pochhammer polynomials.
 --
--- This file contains the basic definitions over a general field `𝕂`, as well as showing that terms
--- of the series are zero if any of the `(a b c : 𝕂)` are sufficiently large non-positive integers,
--- rendering the series finite. In this file "sufficiently large" means that `- n < a` for the
--- `n`-th term, and similarly for `b` and `c`.
+-- ## Main statements
 --
--- - `ordinary_hypergeometric_series` is the `FormalMultilinearSeries` given above for some
---   `a b c : 𝕂`
--- - `ordinary_hypergeometric` is the sum of the series for some `x : 𝔸`
--- - `ordinary_hypergeometric_series-eq-zero_of_neg_nat` shows that the `n`-th term of the series is
---   zero if any of the parameters are sufficiently large non-positive integers
+-- * `Differentiable.desc_pochhammer-eval` is the proof that the descending Pochhammer polynomial
+--   `desc_pochhammer ℝ n` is differentiable.
 --
--- ## `RcLike 𝕂`
+-- * `ConvexOn.desc_pochhammer-eval` is the proof that the descending Pochhammer polynomial
+--   `desc_pochhammer ℝ n` is convex on [n - 1, ∞).
 --
--- If we have `RcLike 𝕂`, then we show that the latter result is an iff, and hence prove that the
--- radius of convergence of the series is unity if the series is infinite, or `⊤` otherwise.
+-- * `desc_pochhammer-eval-le-sum-desc_factorial` is a special case of **Jensen's inequality**
+--   for `Nat.desc_factorial`.
 --
--- - `ordinary_hypergeometric_series-eq-zero_iff` is iff variant of the result that the `n`-th term
---   of the series is zero if any of the parameters are sufficiently large non-positive integers
--- - `ordinary_hypergeometric_series-radius-eq-one` proves that the radius of convergence of the
---   `ordinary_hypergeometric_series` is unity under non-trivial parameters
---
--- ## References
---
--- See <https://en.wikipedia.org/wiki/Hypergeometric_function>.
---
--- ## Tags
---
--- hypergeometric, gaussian, ordinary
+-- * `desc_pochhammer-eval-div-factorial-le-sum-choose` is a special case of **Jensen's inequality**
+--   for `Nat.choose`.
 
-from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
-use mathlib.Algebra.Field.Defs.DivisionRing
-use mathlib.Algebra.Group.Semigroup.CommSemigroup
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
-from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
-use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Algebra.CharZero.Defs.NeZero
 use mathlib.Algebra.Polynomial.Eval.Defs.Polynomial
-from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-from mathlib.Analysis.Normed.Ring.Lemmas use
-    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Analysis.Calculus.Deriv.Add use deriv-fun-sub
+from mathlib.Analysis.Calculus.Deriv.Basic use deriv, deriv-const', deriv-id''
+from mathlib.Analysis.Calculus.Deriv.Mul use deriv-fun-finset_prod
+from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable
+use mathlib.Analysis.Convex.Basic.Convex
+from mathlib.Analysis.Convex.Function use ConvexOn
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Data.Nat.Factorial.Basic use ◌!
 from mathlib.Instances.Parts.Analysis use
-    algebras, basics, fields, inner_product_spaces, ordered_rings, rationals, real_field
+    cancel_orders, fields, lattices, modules, normed_spaces, ordered_modules, ordered_rings,
+    real_line, sets
+from mathlib.Order.Interval.Set.Basic use Set-decidable_mem_ici
+use mathlib.Order.Monotone.Defs.AntitoneOn
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid,
-    AddSemigroup-to_add, AddZero-to_zero, Algebra, Algebra-to_module, Algebra-to_smul,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_division_semiring, DivisionRing-to_nontrivial, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, Field, Field-to_comm_ring, GroupWithZero-to_div_inv_monoid,
-    InvOneClass-to_inv, Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, MulOne-to_one, MulZeroOneClass-to_mul_zero_class, Nat-has_add, Nat-has_lt,
-    NegZeroClass-to_neg, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_sub_neg_monoid, div-one, inv-eq-zero, inv-one, is_domain_of_semifield,
-    mul-eq-zero, mul-one, mul_assoc, mul_comm, neg-neg, one-mul, one-ne-zero, one-smul, pow-zero,
-    smul-zero, zero-pow, ℕ↑
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddZero-to_add, AddZero-to_zero, CommRing-to_comm_monoid,
+    CommRing-to_ring, DivisionRing-to_ring, DivisionSemiring-to_semiring, Field-to_comm_ring,
+    GroupWithZero-to_div_inv_monoid, MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero,
+    Nat-has_add, NegZeroClass-to_zero, Pi-has_zero, Ring-to_add_comm_group, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, add-sub_cancel_right, div-le-div_of_nonneg_right,
+    is_left_cancel_add_of_add_left_reflect_le, mul-div, mul-one, smul-eq-mul, sub-le-sub_right,
+    sub-lt_self, sub-zero, sub_nonneg_of_le, zero-lt-one, zero-sub, ℕ↑, ∏∈, ∑∈
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, EnnReal-has_one, NnReal-nontrivial, NnReal-semiring,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra, NormedAlgebra-to_algebra,
-    NormedAlgebra-to_normed_space, NormedDivisionRing, NormedDivisionRing-to_division_ring,
-    NormedDivisionRing-to_norm, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedRing-to_seminormed_ring, RcLike, Real-field, SeminormedAddGroup-to_norm,
-    SeminormedRing-to_pseudo_metric_space, norm-inv, norm-mul, norm-ne-zero_iff, norm-one,
-    normed_algebra_rat, ℝ, ∞, ‖◌‖
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NontriviallyNormedField, NormedAlgebra-id, NormedAlgebra-to_normed_space,
+    NormedCommRing-to_comm_ring, NormedField-to_field, Real-decidable_le, Real-densely_normed_field,
+    Real-has_nat_cast, Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, ap, dec, fun_ext, obtain, or_elim, or_inl, or_inr, refl, suc, sym, zero, ℕ, ∃, ∥∥₁_map,
-    𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Nat-decidable_eq, Nat-preorder
-from mathlib.Prelude.Topology use
-    IsTopologicalRing, SMulCommClass-continuous_const_smul, Tendsto, TopologicalSpace, at_top, 𝓝◌
+    Coded, El-mere, ap, ap₂, fun_ext, fun_ext⁻, or_elim, refl, subst, suc, sym, zero, ℕ, ℚ_coded, 𝟘,
+    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use
+    Finset, Finset-set_like, MonotoneOn, Nat-decidable_eq, SemilatticeInf-to_partial_order, Set,
+    ge_trans, gt_trans, ite-eq_left_iff, le_of_lt, not-le
+from mathlib.Prelude.Topology use Continuous
 from mathlib.RingTheory.Polynomial.Pochhammer use
-    asc_pochhammer, asc_pochhammer-eval-eq-zero_iff, asc_pochhammer-succ-eval
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.InfiniteSum.Constructions use tsum-pi-single
-from mathlib.Topology.Algebra.InfiniteSum.Defs use tsum_along, ∑'◌
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like-coe,
-    ContinuousMultilinearMap-has_zero
-use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
-from mathlib.Topology.Instances.Rat use NnRat-continuous_smul
+    desc_pochhammer, desc_pochhammer-eval-coe-Nat_of_lt, desc_pochhammer-eval-eq-desc_factorial,
+    desc_pochhammer-eval-eq-prod-range, desc_pochhammer-zero
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Order.DenselyOrdered use interior-Ici
 from std.Logic use ◌≢◌
-mod FormalMultilinearSeries where
-  pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use
-      radius, radius-eq-top_of_forall_image-add-eq-zero
-  pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use
-      of_scalars-eq-zero, of_scalars-radius-eq_of_Tendsto, of_scalars_apply_eq, of_scalars_apply_eq'
-  unfoldable pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use sum
-  unfoldable pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use of_scalars
+pub mod Continuous where
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+pub mod ConvexOn where
+  pub from mathlib.Analysis.Convex.Function.ConvexOn use const
+  pub from mathlib.Analysis.Convex.Jensen.ConvexOn use map-sum-le
+  pub from mathlib.Analysis.Convex.Piecewise.ConvexOn use
+      univ-piecewise-Ici_of_MonotoneOn-Ici-AntitoneOn-Iic
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use zero
+pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.Differentiable use fun-finset_prod
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.Differentiable use fun-sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use
+      continuous, differentiable_on, fun-id
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.Differentiable use const
+mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use fun-sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use fun-id
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Field.Finset use sum-div
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
+  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use prod-le-prod₀
+  pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+pub mod MonotoneOn where
+  pub from mathlib.Analysis.Convex.Deriv.MonotoneOn use ConvexOn-of_deriv
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use const, fold
+  pub from mathlib.RingTheory.Polynomial.Pochhammer.MonotoneOn use desc_pochhammer-eval
 mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero, cast-ne-zero
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use add-mul-div-add-mul-at_top-nhds
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      eq-zero-or-pos, le-pred_of_lt, pos_iff_ne-zero, sub-one-lt_of_lt
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-pred
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add-one
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt, cast-pos'
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
+      desc_factorial, desc_factorial-eq-zero_iff_lt, factorial-pos
+  pub from mathlib.RingTheory.Polynomial.Pochhammer.Nat use cast-choose-eq-desc_pochhammer-div
+  unfoldable pub from mathlib.Base.Nat.Nat use pred
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  pub from mathlib.Data.Set.Piecewise.Set use piecewise-eq_of_mem
+  pub from mathlib.Order.Interval.Set.Basic.Set use decidable_mem_ici
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ici, mem-Ioi
+  unfoldable pub from mathlib.Logic.Function.Basic.Set use piecewise
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
 
-mod _ {ℓ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ where
-  -- The coefficients in the ordinary hypergeometric sum.
-  abbrev pub ordinary_hypergeometric_coefficient : ⦃f𝕂 : Field 𝕂⦄ → 𝕂 → (b c : 𝕂) (n : ℕ) → 𝕂
-  ordinary_hypergeometric_coefficient a b c n =
-      (ℕ↑ (n !)) ⁻¹
-      * Polynomial.eval a (asc_pochhammer 𝕂 n)
-      * Polynomial.eval b (asc_pochhammer 𝕂 n)
-      * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹
+pub mod Differentiable where
+  -- `desc_pochhammer 𝕜 n` is differentiable.
+  pub desc_pochhammer-eval {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {n : ℕ}
+      → Differentiable 𝕜 λ (x : 𝕜). Polynomial.eval x (desc_pochhammer 𝕜 n)
+  desc_pochhammer-eval {𝕜} {n} =
+      let e : (λ (x : 𝕜). Polynomial.eval x (desc_pochhammer 𝕜 n))
+          ≡ (λ x. ∏∈ (Finset.range n) λ j. x - ℕ↑ j) =
+        fun_ext (desc_pochhammer-eval-eq-prod-range n) in
+      rw e (fun-finset_prod λ i _. fun-sub fun-id (const _))
 
-  -- `ordinary_hypergeometric_series 𝔸 a b c`, for a, b, c in `𝕂`, is a `FormalMultilinearSeries`.
-  -- Its sum is the `ordinary_hypergeometric` map.
-  unfoldable pub ordinary_hypergeometric_series {κ} :
-      (𝔸 : Type κ) ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕂 : Field 𝕂⦄ ⦃r𝔸 : Ring 𝔸⦄ ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄
-      ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄
-      → 𝕂
-      → (b c : 𝕂) → FormalMultilinearSeries 𝕂 𝔸 𝔸
-  ordinary_hypergeometric_series 𝔸 a b c =
-      FormalMultilinearSeries.of_scalars 𝔸 (ordinary_hypergeometric_coefficient a b c)
+pub mod Continuous where
+  -- `desc_pochhammer 𝕜 n` is continuous.
+  pub desc_pochhammer-eval {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {n : ℕ}
+      → Continuous λ (x : 𝕜). Polynomial.eval x (desc_pochhammer 𝕜 n)
+  desc_pochhammer-eval = Differentiable.continuous Differentiable.desc_pochhammer-eval
 
-mod _ {ℓ κ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃f𝕂 : Field 𝕂⦄
-    ⦃r𝔸 : Ring 𝔸⦄ where
-  mod _ ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ where
-    -- `ordinary_hypergeometric : (a b c : 𝕂) → 𝔸 → 𝔸` is the ordinary hypergeometric map, defined
-    -- as the sum of the `FormalMultilinearSeries` `ordinary_hypergeometric_series 𝔸 a b c`.
-    --
-    -- Note that this takes the junk value `𝟘` outside the radius of convergence and for the poles.
-    unfoldable pub ordinary_hypergeometric : 𝕂 → (b c : 𝕂) (x : 𝔸) → 𝔸
-    ordinary_hypergeometric a b c x =
-        FormalMultilinearSeries.sum (ordinary_hypergeometric_series 𝔸 a b c) x
+pub deriv-desc_pochhammer-eval-eq-sum-prod-range-erase {ℓ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ (n : ℕ) (k : 𝕜)
+    → deriv (λ x. Polynomial.eval x (desc_pochhammer 𝕜 n)) k
+      ≡ ∑∈ (Finset.range n) λ i. ∏∈ (Finset.erase (Finset.range n) i) λ j. k - ℕ↑ j
+deriv-desc_pochhammer-eval-eq-sum-prod-range-erase {𝕜} n k =
+    let e : (λ (x : 𝕜). Polynomial.eval x (desc_pochhammer 𝕜 n))
+        ≡ (λ x. ∏∈ (Finset.range n) λ j. x - ℕ↑ j) =
+      fun_ext (desc_pochhammer-eval-eq-prod-range n) in
+    ap (λ f. deriv f k) e
+    ∙ deriv-fun-finset_prod
+        (λ i _. DifferentiableAt.fun-sub DifferentiableAt.fun-id (DifferentiableAt.const (ℕ↑ i)))
+    ∙ Finset.sum_congr refl λ i _.
+      ap (λ t. (∏∈ (Finset.erase (Finset.range n) i) λ j. k - ℕ↑ j) • t)
+        (deriv-fun-sub DifferentiableAt.fun-id (DifferentiableAt.const (ℕ↑ i))
+          ∙ ap₂ (λ a b. a - b) (fun_ext⁻ deriv-id'' k) (fun_ext⁻ (deriv-const' (ℕ↑ i)) k)
+          ∙ sub-zero (𝟙 ⦃i = _⦄))
+      ∙ smul-eq-mul _ _
+      ∙ mul-one _
 
-    pub ordinary_hypergeometric_series_apply_eq : (a b c : 𝕂) (x : 𝔸) (n : ℕ)
-        → ⟦ ordinary_hypergeometric_series 𝔸 a b c n ⟧ (λ _. x)
-          ≡ ((ℕ↑ (n !)) ⁻¹
-              * Polynomial.eval a (asc_pochhammer 𝕂 n)
-              * Polynomial.eval b (asc_pochhammer 𝕂 n)
-              * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
-            • x ^ n
-    unfolding ordinary_hypergeometric_series
-    ordinary_hypergeometric_series_apply_eq a b c x n =
-        FormalMultilinearSeries.of_scalars_apply_eq _ x n
+pub mod MonotoneOn where
+  -- `deriv (desc_pochhammer ℝ n)` is monotone on (n - 1, ∞).
+  pub deriv-desc_pochhammer-eval : (n : ℕ)
+      → MonotoneOn (deriv λ (x : ℝ). Polynomial.eval x (desc_pochhammer ℝ n)) (Set.Ioi (ℕ↑ n - 𝟙))
+  unfolding Nat.pred desc_pochhammer
+  deriv-desc_pochhammer-eval zero =
+      subst (λ f. MonotoneOn f (Set.Ioi (ℕ↑ 0 - 𝟙)))
+        (sym (ap deriv (fun_ext λ (x : ℝ). Polynomial.eval-one) ∙ deriv-const' 𝟙)) const
+  deriv-desc_pochhammer-eval (suc n) = fold λ a ha _ _ hab.
+      rw (deriv-desc_pochhammer-eval-eq-sum-prod-range-erase (n + 1) a,
+          deriv-desc_pochhammer-eval-eq-sum-prod-range-erase)
+        (Finset.sum-le-sum {N = ℝ} λ _ _.
+          Finset.prod-le-prod₀ {R = ℝ}
+            (λ j hj. sub_nonneg_of_le (
+              ge_trans
+                (le_of_lt
+                  (rw (Nat.cast-add-one n, add-sub_cancel_right (ℕ↑ n) 𝟙) at (Set.mem-Ioi.0 ha)))
+                (Nat.cast-le.1 (Nat.le-pred_of_lt (Finset.mem-range.0 (Finset.mem-erase.0 hj).1)))))
+            λ j _. sub-le-sub_right hab (ℕ↑ j))
 
-    -- This naming follows the convention of `NormedSpace.exp_series_apply_eq'`.
-    pub ordinary_hypergeometric_series_apply_eq' : (a b c : 𝕂) (x : 𝔸)
-        → Path
-            (ℕ → 𝔸)
-            (λ n. ⟦ ordinary_hypergeometric_series 𝔸 a b c n ⟧ λ _. x)
-            λ n.
-              ((ℕ↑ (n !)) ⁻¹
-                * Polynomial.eval a (asc_pochhammer 𝕂 n)
-                * Polynomial.eval b (asc_pochhammer 𝕂 n)
-                * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
-              • x ^ n
-    unfolding ordinary_hypergeometric_series
-    ordinary_hypergeometric_series_apply_eq' a b c x =
-        FormalMultilinearSeries.of_scalars_apply_eq' _ x
+pub mod ConvexOn where
+  -- `desc_pochhammer ℝ n` is convex on [n - 1, ∞).
+  pub desc_pochhammer-eval :
+      (n : ℕ) → ConvexOn ℝ (Set.Ici (ℕ↑ n - 𝟙)) λ (x : ℝ). Polynomial.eval x (desc_pochhammer ℝ n)
+  unfolding Cut.zero
+  desc_pochhammer-eval n =
+      or_elim (Nat.eq-zero-or-pos n)
+        (λ h_eq.
+          simp (h_eq, zero-sub {G = ℝ} _, desc_pochhammer-zero, Polynomial.eval-one)
+            (const 𝟙 (Convex.ici (- 𝟙))))
+        λ _.
+          MonotoneOn.ConvexOn-of_deriv (Convex.ici (ℕ↑ n - 𝟙))
+            (Continuous.continuous_on Continuous.desc_pochhammer-eval)
+            (Differentiable.differentiable_on Differentiable.desc_pochhammer-eval)
+            (rw (interior-Ici {α = ℝ} {a = _}) (MonotoneOn.deriv-desc_pochhammer-eval n))
 
-    pub ordinary_hypergeometric-sum-eq : (a b c : 𝕂) (x : 𝔸)
-        → FormalMultilinearSeries.sum (ordinary_hypergeometric_series 𝔸 a b c) x
-          ≡ ∑' λ (n : ℕ).
-            ((ℕ↑ (n !)) ⁻¹
-              * Polynomial.eval a (asc_pochhammer 𝕂 n)
-              * Polynomial.eval b (asc_pochhammer 𝕂 n)
-              * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
-            • x ^ n
-    unfolding FormalMultilinearSeries.sum
-    ordinary_hypergeometric-sum-eq a b c x = simp ordinary_hypergeometric_series_apply_eq
+piecewise-Ici-desc_pochhammer-eval-zero-eq-desc_factorial : (k n : ℕ)
+    → Set.piecewise
+        (Set.Ici (ℕ↑ n - 𝟙))
+        (λ (x : ℝ). Polynomial.eval x (desc_pochhammer ℝ n))
+        𝟘
+        (ℕ↑ k)
+      ≡ ℕ↑ (Nat.desc_factorial k n)
+unfolding Set.piecewise
+piecewise-Ici-desc_pochhammer-eval-zero-eq-desc_factorial k n =
+    let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℝ} in
+    let instance j = NeZero.char_zero_one {M = ℝ} in
+    rw desc_pochhammer-eval-eq-desc_factorial (
+      (ite-eq_left_iff ⦃dp = Set.decidable_mem_ici {α = ℝ}⦄).1 λ hn. sym (Nat.cast-eq-zero.1 (
+        Nat.desc_factorial-eq-zero_iff_lt.1 (Nat.cast-lt.0
+          (gt_trans (sub-lt_self _ zero-lt-one) (not-le.0 λ l. hn (Set.mem-Ici.1 l)))))))
 
-    pub ordinary_hypergeometric-eq-tsum : (a b c : 𝕂)
-        → ordinary_hypergeometric a b c ≡ λ x. ∑' λ (n : ℕ).
-          ((ℕ↑ (n !)) ⁻¹
-            * Polynomial.eval a (asc_pochhammer 𝕂 n)
-            * Polynomial.eval b (asc_pochhammer 𝕂 n)
-            * (Polynomial.eval c (asc_pochhammer 𝕂 n)) ⁻¹)
-          • x ^ n
-    unfolding FormalMultilinearSeries.sum ordinary_hypergeometric tsum_along
-    ordinary_hypergeometric-eq-tsum a b c = simp ordinary_hypergeometric-sum-eq
+pub mod ConvexOn where
+  pub piecewise-Ici-desc_pochhammer-eval-zero : {n : ℕ} (hn : n ≢ 0)
+      → ConvexOn ℝ Set.univ (
+          Set.piecewise (Set.Ici (ℕ↑ n - 𝟙)) (λ (x : ℝ). Polynomial.eval x (desc_pochhammer ℝ n)) 𝟘)
+  piecewise-Ici-desc_pochhammer-eval-zero {n} hn =
+      univ-piecewise-Ici_of_MonotoneOn-Ici-AntitoneOn-Iic (desc_pochhammer-eval n)
+        (const 𝟘 (Convex.iic (ℕ↑ n - 𝟙))) (MonotoneOn.desc_pochhammer-eval n) AntitoneOn.const
+        (rw (← Nat.cast-pred {R = ℝ} (Nat.pos_iff_ne-zero.1 hn))
+          (desc_pochhammer-eval-coe-Nat_of_lt (Nat.sub-one-lt_of_lt (Nat.pos_iff_ne-zero.1 hn))))
 
-  pub ordinary_hypergeometric_series_apply_zero :
-      ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ (a b c : 𝕂)
-      (n : ℕ)
-      → ⟦ ordinary_hypergeometric_series 𝔸 a b c n ⟧ (λ _. 𝟘) ≡ Pi.single₁ 0 𝟙 n
-  unfolding Nat.factorial asc_pochhammer ordinary_hypergeometric_series
-  ordinary_hypergeometric_series_apply_zero a b c zero =
-      rw (FormalMultilinearSeries.of_scalars_apply_eq {E = 𝔸} _ 𝟘 0, Nat.cast-one {R = 𝕂},
-        inv-one {G = 𝕂}, Polynomial.eval-one {x = a}, mul-one {M = 𝕂} 𝟙,
-        Polynomial.eval-one {x = b}, mul-one {M = 𝕂} 𝟙, Polynomial.eval-one {x = c},
-        inv-one {G = 𝕂}, mul-one {M = 𝕂} 𝟙, pow-zero {M = 𝔸} 𝟘, one-smul 𝕂 (𝟙 {α = 𝔸}),
-        Pi.single-eq_same {ι = ℕ} {M = λ _. 𝔸} 0 𝟙)
-  ordinary_hypergeometric_series_apply_zero ⦃alg𝕂𝔸 = a𝕂𝔸⦄ ⦃tr𝔸 = h𝔸⦄ a b c (suc m) =
-      rw (FormalMultilinearSeries.of_scalars_apply_eq {E = 𝔸} _ 𝟘 (suc m),
-        zero-pow {M₀ = 𝔸} {n = suc m} λ e. omega nat_arith, smul-zero {M = 𝕂} {A = 𝔸} _,
-        Pi.single-eq_of_ne {ι = ℕ} {M = λ _. 𝔸} {i = 0} {i' = suc m} (λ e. omega nat_arith) 𝟙)
+mod _ {ℓ} {n : ℕ} (hn : n ≢ 0) {ι : Type ℓ} ⦃cι : Coded ι⦄ {t : Finset ι} (p : ι → ℕ) (w : ι → ℝ)
+    (h₀ : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h₁ : ∑∈ t w ≡ 𝟙)
+    (h_avg : ℕ↑ n - 𝟙 ≤ ∑∈ t λ i. w i * ℕ↑ (p i)) where
+  -- Special case of **Jensen's inequality** for `Nat.desc_factorial`.
+  pub desc_pochhammer-eval-le-sum-desc_factorial :
+      Polynomial.eval (∑∈ t λ i. w i * ℕ↑ (p i)) (desc_pochhammer ℝ n)
+      ≤ ∑∈ t λ i. w i * ℕ↑ (Nat.desc_factorial (p i) n)
+  desc_pochhammer-eval-le-sum-desc_factorial =
+      rw
+        (← Set.piecewise-eq_of_mem (Set.Ici (ℕ↑ n - 𝟙))
+            (λ (x : ℝ). Polynomial.eval x (desc_pochhammer ℝ n)) 𝟘 unfold Set Set.Ici ◌∈ᵖ◌ in h_avg,
+          Finset.sum_congr refl λ i _.
+            ap (w i *◌) (sym (piecewise-Ici-desc_pochhammer-eval-zero-eq-desc_factorial (p i) n)))
+        (ConvexOn.map-sum-le (ConvexOn.piecewise-Ici-desc_pochhammer-eval-zero hn) h₀ h₁
+          λ i _. Set.mem-univ _)
 
-  mod _ ⦃alg𝕂𝔸 : Algebra 𝕂 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄
-      (a b c : 𝕂) where
-    pub ordinary_hypergeometric-zero : ordinary_hypergeometric a b c 𝟘 ≡ 𝟙
-    ordinary_hypergeometric-zero = simp (ordinary_hypergeometric-eq-tsum,
-        ← ordinary_hypergeometric_series_apply_eq, ordinary_hypergeometric_series_apply_zero,
-        tsum-pi-single {α = 𝔸} {β = ℕ})
-
-    pub ordinary_hypergeometric_series_symm :
-        ordinary_hypergeometric_series 𝔸 a b c ≡ ordinary_hypergeometric_series 𝔸 b a c
-    unfolding ordinary_hypergeometric_series
-    ordinary_hypergeometric_series_symm = ap (FormalMultilinearSeries.of_scalars 𝔸) (
-        fun_ext λ n. ap (◌* Polynomial.eval c (asc_pochhammer 𝕂 n) ⁻¹) (
-          mul_assoc _ _ _
-          ∙ ap (ℕ↑ (n !) ⁻¹ *◌) (mul_comm ⦃cmG = CommSemigroup.to_comm_magma⦄ _ _)
-          ∙ sym (mul_assoc _ _ _)))
-
-    -- If any parameter to the series is a sufficiently large nonpositive integer, then the series
-    -- term is zero.
-    --
-    -- In the case of the first two parameters these are usual zeros, whereas `c ≡ - k` is a pole
-    -- and its junk value is taken to be zero.
-    pub ordinary_hypergeometric_series-eq-zero_of_neg_nat :
-        {n k : ℕ} (habc : ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c) (hk : k < n)
-        → ordinary_hypergeometric_series 𝔸 a b c n ≡ 𝟘
-    unfolding DFunLike.coe FormalMultilinearSeries.of_scalars ordinary_hypergeometric_series
-    ordinary_hypergeometric_series-eq-zero_of_neg_nat {n} {k} habc hk =
-        ContinuousMultilinearMap.ext λ _. smul-eq-zero.1 (or_inl (m (
-            or_elim habc (λ h. or_inl (m (or_inl (m (or_inr (e a h))))))
-              λ h.
-                or_elim h (λ h. or_inl (m (or_inr (e b h)))) λ h. or_inr (inv-eq-zero.1 (e c h)))))
-      where
-        m : {x y : 𝕂} → x ≡ 𝟘 ∨₁ y ≡ 𝟘 → x * y ≡ 𝟘
-        m h = mul-eq-zero.1 h
-
-        e : (x : 𝕂) → ℕ↑ k ≡ - x → Polynomial.eval x (asc_pochhammer 𝕂 n) ≡ 𝟘
-        e x h = (asc_pochhammer-eval-eq-zero_iff n x).1 (∣ (k, (hk, h)) ∣₁)
-
-mod _ {ℓ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ where
-  mod _ {κ} (𝔸 : Type κ) ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedDivisionRing 𝔸⦄
-      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ where
-    pub ordinary_hypergeometric-radius-top_of_neg-Nat₁ : (b c : 𝕂) {k : ℕ}
-        → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 (- ℕ↑ k) b c) ≡ ∞
-    ordinary_hypergeometric-radius-top_of_neg-Nat₁ b c {k} =
-        FormalMultilinearSeries.radius-eq-top_of_forall_image-add-eq-zero _ (1 + k) λ m.
-          let hk : k < m + (1 + k) = omega nat_arith in
-          ordinary_hypergeometric_series-eq-zero_of_neg_nat (- ℕ↑ k) b c (or_inl (sym (neg-neg _)))
-            hk
-
-    pub ordinary_hypergeometric-radius-top_of_neg-Nat₂ : (a c : 𝕂) {k : ℕ}
-        → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 a (- ℕ↑ k) c) ≡ ∞
-    ordinary_hypergeometric-radius-top_of_neg-Nat₂ a c {k} =
-        ap FormalMultilinearSeries.radius (ordinary_hypergeometric_series_symm a (- ℕ↑ k) c)
-        ∙ ordinary_hypergeometric-radius-top_of_neg-Nat₁ a c
-
-    -- The convergence radius for `c ≡ - k` is infinite, because the junk value at poles is `𝟘`.
-    pub ordinary_hypergeometric-radius-top_of_neg-Nat₃ : (a b : 𝕂) {k : ℕ}
-        → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 a b (- ℕ↑ k)) ≡ ∞
-    ordinary_hypergeometric-radius-top_of_neg-Nat₃ a b {k} =
-        FormalMultilinearSeries.radius-eq-top_of_forall_image-add-eq-zero _ (1 + k) λ m.
-          ordinary_hypergeometric_series-eq-zero_of_neg_nat a b (- ℕ↑ k)
-            (or_inr (or_inr (sym (neg-neg _)))) (dec (omega nat_arith))
-
-    -- An iff variation on the result that the terms of the series are zero if any of the parameters
-    -- are sufficiently large non-positive integers, for `RcLike 𝕂`.
-    pub ordinary_hypergeometric_series-eq-zero_iff : (a b c : 𝕂) (n : ℕ)
-        → ordinary_hypergeometric_series 𝔸 a b c n ≡ 𝟘
-          ↔ ∃ λ (k : ℕ). k < n × (ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c)
-    unfolding ordinary_hypergeometric_series
-    ordinary_hypergeometric_series-eq-zero_iff a b c n =
-        (λ h.
-            or_elim (mul-eq-zero.0 ((FormalMultilinearSeries.of_scalars-eq-zero 𝔸 n).0 h))
-              (λ h1.
-                or_elim (mul-eq-zero.0 h1)
-                  (λ h2.
-                    or_elim (mul-eq-zero.0 h2)
-                      (λ h3.
-                        absurd (Nat.factorial-ne-zero n (Nat.cast-eq-zero.0 (inv-eq-zero.0 h3))))
-                      (go a λ k. or_inl))
-                  (go b λ k x. or_inr (or_inl x)))
-              λ h1. go c (λ k x. or_inr (or_inr x)) (inv-eq-zero.0 h1),
-          λ z.
-            obtain z
-              λ k hk. ordinary_hypergeometric_series-eq-zero_of_neg_nat {𝔸 = 𝔸} a b c hk.1 hk.0)
-      where
-        go : (r : 𝕂) (f : (k : ℕ) → ℕ↑ {R = 𝕂} k ≡ - r → ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c)
-            → Polynomial.eval r (asc_pochhammer 𝕂 n) ≡ 𝟘
-            → ∃ λ (k : ℕ). k < n × (ℕ↑ k ≡ - a ∨₁ ℕ↑ k ≡ - b ∨₁ ℕ↑ k ≡ - c)
-        go r f h =
-            ∥∥₁_map ((asc_pochhammer-eval-eq-zero_iff n r).0 h) λ (k, (hk, e)). (k, (hk, f k e))
-
-  pub ordinary_hypergeometric_series-norm-div-succ-norm :
-      ⦃rc𝕂 : RcLike 𝕂⦄ (a b c : 𝕂) (n : ℕ)
-      (habc : (kn : ℕ) → kn < n → ℕ↑ kn ≢ - a × (ℕ↑ kn ≢ - b × ℕ↑ kn ≢ - c))
-      → ‖ ordinary_hypergeometric_coefficient a b c n ‖
-          / ‖ ordinary_hypergeometric_coefficient a b c (suc n) ‖
-        ≡ ‖ a + ℕ↑ n ‖ ⁻¹ * ‖ b + ℕ↑ n ‖ ⁻¹ * ‖ c + ℕ↑ n ‖ * ‖ 𝟙 {α = 𝕂} + ℕ↑ n ‖
-  unfolding Nat.factorial
-  ordinary_hypergeometric_series-norm-div-succ-norm a b c n habc =
-      let hp : (x : 𝕂)
-          → ((k : ℕ) → k < n → ℕ↑ k ≢ - x)
-          → ‖ Polynomial.eval x (asc_pochhammer 𝕂 n) ‖ ≢ 𝟘 =
-        λ x h.
-          norm-ne-zero_iff.1
-            λ e. obtain ((asc_pochhammer-eval-eq-zero_iff n x).0 e) λ k hk. h k hk.0 hk.1 in
-      let hf : ℕ↑ {R = 𝕂} ((suc n) !) ≡ ℕ↑ (n !) * (𝟙 + ℕ↑ n) =
-        Nat.cast-mul (suc n) (n !)
-        ∙ (rw (Nat.cast-add {R = 𝕂} n 1, Nat.cast-one {R = 𝕂}) (by_ring (reify terms) tt)) in
-      rw (asc_pochhammer-succ-eval n a, asc_pochhammer-succ-eval n b, asc_pochhammer-succ-eval n c,
-          hf)
-        (simp (norm-mul {α = 𝕂}, norm-inv {α = 𝕂})
-          (key (hp a λ k hk. (habc k hk).0) (hp b λ k hk. (habc k hk).1.0)
-            (hp c λ k hk. (habc k hk).1.1)
-            (norm-ne-zero_iff.1 ((Nat.cast-ne-zero {R = 𝕂}).1 (Nat.factorial-ne-zero n)))))
-    where
-      key : {N A B C x y z w : ℝ}
-          → A ≢ 𝟘
-          → B ≢ 𝟘
-          → C ≢ 𝟘
-          → N ≢ 𝟘
-          → (N ⁻¹ * A * B * C ⁻¹) / ((N * w) ⁻¹ * (A * x) * (B * y) * (C * z) ⁻¹)
-            ≡ x ⁻¹ * y ⁻¹ * z * w
-      key {N} {A} {B} {C} {x} {y} {z} {w} hA hB hC hN =
-          let h : (N ⁻¹ * A * B * C ⁻¹) / ((N * w) ⁻¹ * (A * x) * (B * y) * (C * z) ⁻¹)
-              ≡ A * A ⁻¹ * (B * B ⁻¹) * (C * C ⁻¹) * (N * N ⁻¹) * (x ⁻¹ * y ⁻¹ * z * w) =
-            by_field (reify terms) tt in
-          h
-          ∙ rw (DivisionRing.mul-inv_cancel A hA, DivisionRing.mul-inv_cancel B hB,
-                DivisionRing.mul-inv_cancel C hC, DivisionRing.mul-inv_cancel N hN)
-              (simp one-mul refl)
-
-  -- The radius of convergence of `ordinary_hypergeometric_series` is unity if none of the
-  -- parameters are non-positive integers.
-  pub ordinary_hypergeometric_series-radius-eq-one {κ} :
-      (𝔸 : Type κ) ⦃c𝔸 : Coded 𝔸⦄ ⦃rc𝕂 : RcLike 𝕂⦄ ⦃r𝔸 : NormedDivisionRing 𝔸⦄
-      ⦃alg𝕂𝔸 : NormedAlgebra 𝕂 𝔸⦄ (a b c : 𝕂)
-      (habc : (kn : ℕ) → ℕ↑ kn ≢ - a × (ℕ↑ kn ≢ - b × ℕ↑ kn ≢ - c))
-      → FormalMultilinearSeries.radius (ordinary_hypergeometric_series 𝔸 a b c) ≡ 𝟙
-  unfolding NnReal.mk NnReal.to_real ordinary_hypergeometric_series
-  ordinary_hypergeometric_series-radius-eq-one 𝔸 a b c habc =
-      FormalMultilinearSeries.of_scalars-radius-eq_of_Tendsto 𝔸
-        (ordinary_hypergeometric_coefficient a b c) (one-ne-zero ⦃h = NeZero.one⦄)
-        (rw e (rw (norm-one {α = 𝕂}) at (Tendsto.norm t)))
-    where
-      q : (n : ℕ)
-          → (a + ℕ↑ n) ⁻¹ * (b + ℕ↑ n) ⁻¹ * (c + ℕ↑ n) * (𝟙 + ℕ↑ n)
-            ≡ (c + ℕ↑ n) / (a + ℕ↑ n) * ((𝟙 + ℕ↑ n) / (b + ℕ↑ n))
-      q n = by_field (reify terms) tt
-
-      e :
-          ◌≡◌ {A = ℕ → ℝ}
-            (λ (n : ℕ).
-              ‖ ordinary_hypergeometric_coefficient a b c n ‖
-              / ‖ ordinary_hypergeometric_coefficient a b c (suc n) ‖)
-            λ (k : ℕ). ‖ (c + ℕ↑ k) / (a + ℕ↑ k) * ((𝟙 + ℕ↑ k) / (b + ℕ↑ k)) ‖
-      e = fun_ext λ n.
-          ordinary_hypergeometric_series-norm-div-succ-norm a b c n (λ kn _. habc kn)
-          ∙ rw (← q n, norm-mul {α = 𝕂}, norm-mul {α = 𝕂}, norm-mul {α = 𝕂}, norm-inv {α = 𝕂},
-                norm-inv {α = 𝕂})
-              refl
-
-      t₁ : Tendsto (λ (k : ℕ). (c + ℕ↑ k) / (a + ℕ↑ k)) at_top (𝓝 𝟙)
-      t₁ =
-          simp (one-mul {M = 𝕂}, div-one {G = 𝕂}) at
-            (Tendsto.add-mul-div-add-mul-at_top-nhds c a 𝟙 (one-ne-zero ⦃h = NeZero.one⦄))
-
-      t₂ : Tendsto (λ (k : ℕ). (𝟙 + ℕ↑ k) / (b + ℕ↑ k)) at_top (𝓝 𝟙)
-      t₂ =
-          simp (one-mul {M = 𝕂}, div-one {G = 𝕂}) at
-            (Tendsto.add-mul-div-add-mul-at_top-nhds 𝟙 b 𝟙 (one-ne-zero ⦃h = NeZero.one⦄))
-
-      t : Tendsto (λ (k : ℕ). (c + ℕ↑ k) / (a + ℕ↑ k) * ((𝟙 + ℕ↑ k) / (b + ℕ↑ k))) at_top (𝓝 𝟙)
-      t = rw (mul-one {M = 𝕂} 𝟙) at (Tendsto.mul t₁ t₂)
-
--- ── rulesets
-pub ruleset simps = (ordinary_hypergeometric-zero)
+  -- Special case of **Jensen's inequality** for `Nat.choose`.
+  pub desc_pochhammer-eval-div-factorial-le-sum-choose :
+      Polynomial.eval (∑∈ t λ i. w i * ℕ↑ (p i)) (desc_pochhammer ℝ n) / ℕ↑ (n !)
+      ≤ ∑∈ t λ i. w i * ℕ↑ (Nat.choose (p i) n)
+  desc_pochhammer-eval-div-factorial-le-sum-choose =
+      rw
+        (Finset.sum_congr refl λ i _.
+            ap (w i *◌) (Nat.cast-choose-eq-desc_pochhammer-div ℝ (p i) n)
+            ∙ mul-div _ _ _
+            ∙ ap (λ z. w i * z / ℕ↑ (n !)) (desc_pochhammer-eval-eq-desc_factorial ℝ (p i) n),
+          ← Finset.sum-div)
+        (div-le-div_of_nonneg_right desc_pochhammer-eval-le-sum-desc_factorial
+          (le_of_lt ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 (Nat.factorial-pos n))))

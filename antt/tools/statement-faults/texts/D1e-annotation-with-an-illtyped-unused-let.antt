@@ -1,8 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropped text: the `{A}` of `later` is decided by the annotation alone, and the annotation holds an ill-typed `let` that evaluation forgets.
--- WATCH: g
+-- Dropped text: the eliminator of `ℕ` at a `Bool`, computed when the annotation is compared with the domain.
+-- WATCH: f
 
-abbrev g : ℕ
-g = later (λ (x : let u : ℕ = bt in F zero). zero) (mkF _)
+abbrev IfZ : ℕ → Type 0
+IfZ zero = ℕ
+IfZ (suc n) = Bool
+
+abbrev f : ℕ → ℕ
+f = λ (x : IfZ bt). x

@@ -1,143 +1,270 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An order of two keys, as a comparison of 128 bits or of two pairs is: `cmp` of the second keys
-//! leaves a borrow, and `sbb` of the first keys takes it.
+//! Additions and left shifts as `lea`, where no operand may be overwritten or where it absorbs the
+//! shift or addition that made an operand. Each rule returns whether it emitted code.
 
-ghost { from Rattle.select_base.specs.Views use OperandOk };
-ghost { from Rattle.x64_select.specs.At use Did, Ready as Ready_ };
-ghost {
-  from Rattle.x64_select.specs.Views use
-    AsFlagged, KeysApart, KeysAt, KeysBy, KeysOf, KeysOk, keys_hold, keys_sub
-};
-ghost { from Rattle.x64_select_theory.specs.Lemmas.Rules.Carry.Keys use below_cond };
+ghost { from Rattle.ids.types use Class };
+ghost { from Rattle.mid.types use BinOp, Inst as MidInst, Operand };
+ghost { from Rattle.select_base.specs.Views use Fine, OperandOk, ReadOk, RegOk, noted_of };
+ghost { from Rattle.selected.specs.Lemmas.Values use bin_of };
+ghost { from Rattle.wide_low.types use Inst as LowInst };
+ghost { from Rattle.x64.types use Mem-Type as Mem, Op-Type as Op };
+ghost { from Rattle.x64_select.specs.At use Did, LineSelected, Ready as Ready_, frame_of };
+ghost { from Rattle.x64_select.specs.Views use FactorOf, ForLines, TermIs, TermOf, scaled_mem };
+ghost { from Rattle.x64_select_theory.specs.Lemmas.At use vreg };
+ghost { from RattleLemmas.Tests use Passes as T, is_one_of as has_key };
+ghost { from RattleLemmas.Widths use FitsSigned as SFits, of_ℤ as of_z, w32, w64 };
 
+use crate::cx;
 use crate::cx::Cx;
-use crate::ints::carry::{Borrow, borrow_of};
-use crate::made::Flag;
-use crate::{compare, cx, made, operand};
-use machine::{Size, Width};
-use mid::{Operand, Test};
-use mid_func::operand::same_pair;
+use machine::{Scale, Size};
+use mid::{BLOCKS, BinOp, Cond, Inst, Operand, Reg, Term, Test};
+use select_base::defs;
+use select_base::defs::Found;
 use support::word;
-use x64::{AluOp, Cond};
-use x64_support::negated;
+use x64::{Mem, Op};
 
-/// The select gives 1 where `low` is below `high` at this size, the flag that `tie` tests where
-/// they are equal, and else 0.
-#[derive(Clone, Copy)]
-pub struct Keys {
-    pub s: Size,
-    pub signed: bool,
-    pub low: Operand,
-    pub high: Operand,
-    pub tie: Borrow,
-    pub tie_w: Width,
-    pub tie_at: u32,
-}
-
-fn ordered(s: Size, first: Flag, second: Flag, tie: Borrow) -> Option<Keys>
-    ensures { KeysOf s first second tie result }
+/// The scale that equals a left shift by the operand.
+fn scale_of(count: Operand) -> Option<Scale>
+    ensures { FactorOf count result }
 {
-    let (low, high, signed) = match first.cond {
-        mid::Cond::Ult | mid::Cond::Ule => (first.lhs, first.rhs, false),
-        mid::Cond::Ugt | mid::Cond::Uge => (first.rhs, first.lhs, false),
-        mid::Cond::Slt | mid::Cond::Sle => (first.lhs, first.rhs, true),
-        mid::Cond::Sgt | mid::Cond::Sge => (first.rhs, first.lhs, true),
-        mid::Cond::Eq | mid::Cond::Ne => return None,
-    };
-    Some(Keys {
-        s,
-        signed,
-        low,
-        high,
-        tie,
-        tie_w: second.w,
-        tie_at: second.at,
-    })
-}
-
-/// The keys of two flags that nothing else reads, where `apart` is what is taken if the two words
-/// differ at this width and `tie` if not.
-fn of_flags(
-    cx: &mut Cx,
-    apart: Operand,
-    tie: Operand,
-    w: Width,
-    lhs: Operand,
-    rhs: Operand,
-    reader: u32,
-) -> Option<Keys>
-    requires { Ready_ cx.old × OperandOk cx.old apart × OperandOk cx.old tie }
-    ensures { Did cx.old cx.new [] × KeysApart cx.new apart tie w lhs rhs result }
-{
-    let s = match w {
-        Width::W32 => Size::S32,
-        Width::W64 => Size::S64,
-        _ => return None,
-    };
-    let first = made::by_set_for(cx, apart, reader)?;
-    if first.w != w || !same_pair(first.lhs, first.rhs, lhs, rhs) {
-        return None;
-    }
-    // A line above may read it too, as the high word of a sum does, which then takes it as a carry.
-    let second = made::by_set_among(cx, tie, 0, reader)?;
-    let borrow = borrow_of(second)?;
-    ordered(s, first, second, borrow)
-}
-
-/// The keys of a select, at row `reader`, between two flags.
-pub fn of_select(cx: &mut Cx, test: Test, yes: Operand, no: Operand, reader: u32) -> Option<Keys>
-    requires { Ready_ cx.old × OperandOk cx.old yes × OperandOk cx.old no }
-    ensures { Did cx.old cx.new [] × KeysBy cx.new test yes no result }
-{
-    let Test::Int { cond, w, lhs, rhs } = test else {
-        return None;
-    };
-    match cond {
-        mid::Cond::Ne => of_flags(cx, yes, no, w, lhs, rhs, reader),
-        mid::Cond::Eq => of_flags(cx, no, yes, w, lhs, rhs, reader),
+    match count {
+        Operand::Imm { bits: 1 } => Some(Scale::X2),
+        Operand::Imm { bits: 2 } => Some(Scale::X4),
+        Operand::Imm { bits: 3 } => Some(Scale::X8),
         _ => None,
     }
 }
 
-/// The keys of the select that made the operand, which is 0 or 1.
-pub fn of_operand(cx: &mut Cx, operand: Operand) -> Option<Keys>
-    requires { Ready_ cx.old × OperandOk cx.old operand }
-    ensures { Did cx.old cx.new [] × KeysAt cx.new operand result }
+fn scaled(index: machine::Reg, scale: Scale, disp: i32) -> Mem
+    ensures { result ≡ scaled_mem index scale disp }
 {
-    let picked = made::by_select(cx, operand)?;
-    of_select(cx, picked.test, picked.yes, picked.no, picked.at)
+    match scale {
+        Scale::X1 => Mem::Base { base: index, disp },
+        Scale::X2 => Mem::Indexed {
+            base: index,
+            index,
+            scale: Scale::X1,
+            disp,
+        },
+        _ => Mem::Scaled { index, scale, disp },
+    }
 }
 
-fn below_cond(signed: bool) -> Cond
-    ensures { result ≡ below_cond signed }
-{
-    if signed { Cond::L } else { Cond::B }
+/// What a register holds, modulo the size of the sum, in terms of registers that have not changed
+/// since.
+#[derive(Drop)]
+enum Addend {
+    Plain,
+    Scaled { index: Reg, scale: Scale },
+    Offset { base: Reg, disp: i32 },
+    Pair { base: Reg, index: Reg },
 }
 
-/// `cmp` of the second keys and `sbb` of the first. Returns the condition under which `from` is
-/// below `less`, or they are equal and the borrow is set.
-fn subtract(cx: &mut Cx, k: Keys, from: Operand, less: Operand) -> Cond
-    requires { Ready_ cx.old × KeysOk cx.old k × OperandOk cx.old from × OperandOk cx.old less }
-    ensures { AsFlagged cx.old cx.new (keys_sub k from less) result }
+fn made_of(cx: &mut Cx, s: Size, r: Reg) -> Addend
+    requires { Ready_ cx.old × RegOk cx.old r }
+    ensures { Did cx.old cx.new [] × TermOf cx.old s r result }
 {
-    compare::in_order(cx, mid::Cond::Ult, k.tie_w, k.tie.a, k.tie.b, k.tie_at);
-    let acc = cx.fresh();
-    cx::materialize(cx, acc, from);
-    operand::apply(cx, AluOp::Sbb, word::width_of(k.s), cx::rm(acc), less);
-    below_cond(k.signed)
+    let point = cx.at;
+    let Found::Def {
+        inst: Inst::Bin {
+            op,
+            s: inner,
+            lhs: Operand::Reg { reg: a },
+            rhs,
+            ..
+        },
+        at,
+    } = defs::sole_def(cx, r, point)
+    else {
+        return Addend::Plain;
+    };
+    let wide_enough = inner == s || inner == Size::S64;
+    if wide_enough
+        && defs::unchanged_since(cx, a, at)
+        && defs::operand_unchanged_since(cx, rhs, at)
+    {
+        return addend_of(s, op, a, rhs);
+    }
+    Addend::Plain
 }
 
-/// Compares, and returns the condition under which the select gives 1. Where the flag is the
-/// opposite of the borrow, the keys change places and the answer is the opposite too.
-pub fn compare(cx: &mut Cx, k: Keys) -> Cond
-    requires { Ready_ cx.old × KeysOk cx.old k }
-    ensures { AsFlagged cx.old cx.new (keys_hold k) result }
+fn addend_of(s: Size, op: BinOp, a: Reg, rhs: Operand) -> Addend
+    ensures { TermIs s op a rhs result }
 {
-    if k.tie.below {
-        subtract(cx, k, k.low, k.high)
-    } else {
-        negated(subtract(cx, k, k.high, k.low))
+    match op {
+        BinOp::Shl => match scale_of(rhs) {
+            Some(scale) => Addend::Scaled { index: a, scale },
+            None => Addend::Plain,
+        },
+        BinOp::Add => match rhs {
+            Operand::Reg { reg } => Addend::Pair {
+                base: a,
+                index: reg,
+            },
+            Operand::Imm { bits } => {
+                if cx::fits_imm32(s, bits) {
+                    Addend::Offset {
+                        base: a,
+                        disp: word::low_i32(bits),
+                    }
+                } else {
+                    Addend::Plain
+                }
+            }
+        },
+        _ => Addend::Plain,
+    }
+}
+
+fn emit(cx: &mut Cx, s: Size, to: Reg, src: Mem)
+    requires { Ready_ cx.old × RegOk cx.old to }
+    ensures {
+        Did cx.old cx.new (LowInst.Op (Op.Lea s (vreg to) src) ∷ [])
+        × (Fine cx.new → (frame_of cx.old).class to.id ≡ Class.Int)
+    }
+{
+    let dst = cx.def_gpr(to);
+    cx.op(Op::Lea { s, dst, src });
+}
+
+fn indexed(cx: &mut Cx, base: Reg, index: Reg, scale: Scale, disp: i32) -> Mem
+    requires { Ready_ cx.old × ReadOk cx.old base × ReadOk cx.old index }
+    ensures {
+        Did cx.old cx.new []
+        × (Fine cx.new
+            → (result ≡ Mem.Indexed (vreg base) (vreg index) scale disp)
+              × T (has_key (noted_of cx.new) base.id)
+              × T (has_key (noted_of cx.new) index.id)
+              × ((frame_of cx.old).class base.id ≡ Class.Int)
+              × ((frame_of cx.old).class index.id ≡ Class.Int))
+    }
+{
+    let b = cx.use_gpr(base);
+    Mem::Indexed {
+        base: b,
+        index: cx.use_gpr(index),
+        scale,
+        disp,
+    }
+}
+
+pub fn add(cx: &mut Cx, s: Size, to: Reg, lhs: Operand, rhs: Operand) -> bool
+    requires { Ready_ cx.old × RegOk cx.old to × OperandOk cx.old lhs × OperandOk cx.old rhs }
+    ensures {
+        (T (not result) → Did cx.old cx.new [])
+        × (T result → ForLines cx.old cx.new to (bin_of BinOp.Add s lhs rhs))
+    }
+{
+    match lhs {
+        Operand::Imm { .. } => false,
+        Operand::Reg { reg: a } => match rhs {
+            Operand::Reg { reg: b } => add_regs(cx, s, to, a, b),
+            Operand::Imm { bits } => {
+                cx::fits_imm32(s, bits) && add_disp(cx, s, to, a, word::low_i32(bits))
+            }
+        },
+    }
+}
+
+fn add_disp(cx: &mut Cx, s: Size, to: Reg, a: Reg, disp: i32) -> bool
+    requires { Ready_ cx.old × RegOk cx.old to × ReadOk cx.old a × SFits w32 disp }
+    ensures {
+        (T (not result) → Did cx.old cx.new [])
+        × (T result
+            → ForLines cx.old cx.new to
+                (bin_of BinOp.Add s (Operand.Reg a) (Operand.Imm (of_z w64 disp))))
+    }
+{
+    let src = match made_of(cx, s, a) {
+        Addend::Scaled { index, scale } => scaled(cx.use_gpr(index), scale, disp),
+        Addend::Pair { base, index } => indexed(cx, base, index, Scale::X1, disp),
+        Addend::Plain | Addend::Offset { .. } => {
+            if cx.s.dies(cx.block, a) {
+                return false;
+            }
+            scaled(cx.use_gpr(a), Scale::X1, disp)
+        }
+    };
+    emit(cx, s, to, src);
+    true
+}
+
+fn add_addend(cx: &mut Cx, s: Size, to: Reg, other: Reg, r: Reg) -> bool
+    requires { Ready_ cx.old × RegOk cx.old to × ReadOk cx.old other × ReadOk cx.old r }
+    ensures {
+        (T (not result) → Did cx.old cx.new [])
+        × (T result
+            → ForLines cx.old cx.new to (bin_of BinOp.Add s (Operand.Reg other) (Operand.Reg r)))
+    }
+{
+    let src = match made_of(cx, s, r) {
+        Addend::Scaled { index, scale } => indexed(cx, other, index, scale, 0),
+        Addend::Offset { base, disp } => indexed(cx, base, other, Scale::X1, disp),
+        Addend::Plain | Addend::Pair { .. } => return false,
+    };
+    emit(cx, s, to, src);
+    true
+}
+
+/// Whether the block ends by testing the sum for a carry, which `add` leaves in the flags.
+fn is_tested_for_carry(cx: &Cx, to: Reg, a: Reg, b: Reg) -> bool {
+    let block = cx.f.blocks[cx.block.id as usize % BLOCKS];
+    let Term::Branch {
+        test: Test::Int { cond, lhs, rhs, .. },
+        ..
+    } = block.term
+    else {
+        return false;
+    };
+    let (sum, part) = match cond {
+        Cond::Ult | Cond::Uge => (lhs, rhs),
+        Cond::Ugt | Cond::Ule => (rhs, lhs),
+        _ => return false,
+    };
+    let is_last = block.insts.first.wrapping_add(block.insts.len) == cx.at.wrapping_add(1);
+    is_last && cx::is_reg(sum, to) && (cx::is_reg(part, a) || cx::is_reg(part, b))
+}
+
+fn add_regs(cx: &mut Cx, s: Size, to: Reg, a: Reg, b: Reg) -> bool
+    requires { Ready_ cx.old × RegOk cx.old to × ReadOk cx.old a × ReadOk cx.old b }
+    ensures {
+        (T (not result) → Did cx.old cx.new [])
+        × (T result
+            → ForLines cx.old cx.new to (bin_of BinOp.Add s (Operand.Reg a) (Operand.Reg b)))
+    }
+{
+    if add_addend(cx, s, to, a, b) || add_addend(cx, s, to, b, a) {
+        return true;
+    }
+    if cx.s.dies(cx.block, a) || cx.s.dies(cx.block, b) {
+        return false;
+    }
+    if is_tested_for_carry(cx, to, a, b) {
+        return false;
+    }
+    let src = indexed(cx, a, b, Scale::X1, 0);
+    emit(cx, s, to, src);
+    true
+}
+
+pub fn shl(cx: &mut Cx, s: Size, to: Reg, lhs: Operand, rhs: Operand) -> bool
+    requires { Ready_ cx.old × RegOk cx.old to × OperandOk cx.old lhs × OperandOk cx.old rhs }
+    ensures {
+        (T (not result) → Did cx.old cx.new [])
+        × (T result → LineSelected cx.old cx.new (MidInst.Bin BinOp.Shl s to lhs rhs))
+    }
+{
+    let Operand::Reg { reg } = lhs else {
+        return false;
+    };
+    match scale_of(rhs) {
+        Some(scale) if !cx.s.dies(cx.block, reg) => {
+            let src = scaled(cx.use_gpr(reg), scale, 0);
+            emit(cx, s, to, src);
+            true
+        }
+        _ => false,
     }
 }

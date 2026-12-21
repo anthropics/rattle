@@ -1,32 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-abbrev pub the : (A : Type 0) → A → A
-the A x = x
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Bool : Type 0 where
-  true : Bool
-  false : Bool
-pub data ⊥ : Type 0 where
-abbrev pub plus : ℕ → ℕ → ℕ
-plus zero n = n
-plus (suc m) n = suc (plus m n)
-pub data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-pub data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-pub data Le : ℕ → ℕ → Type 0 where
-  z≤ : {n : ℕ} → Le zero n
-  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
-pub data Exp : Type 0 where
-  lit : ℕ → Exp
-  add : Exp → Exp → Exp
-pub data Value : Exp → Type 0 where
-  v-lit : {n : ℕ} → Value (lit n)
-pub data Step : Exp → Exp → Type 0 where
-  s-add : {m n : ℕ} → Step (add (lit m) (lit n)) (lit (plus m n))
-  s-l : {a a2 b : Exp} → Step a a2 → Step (add a b) (add a2 b)
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Exp, lit, add, Value, v-lit, Step, s-add, s-l
+from fx.src use vns
+from fx.hand use vns·hand
+
+agree-vns : (e : Exp) (f : Exp) (z1· : Value e) (z2· : Step e f) → Id (⊥) (vns {e = e} {f = f} z1· z2·) (vns·hand {e = e} {f = f} z1· z2·)
+agree-vns e f z1· z2· = refl

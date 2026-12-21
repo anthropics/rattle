@@ -1,390 +1,220 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Looks up a witness's parts, which may be defined by other witnesses' parts.
-//!
-//! Each is remembered until the outermost lookup ends. Otherwise two parts that each use both of an
-//! inner witness's would take exponential time. `depth` is how many impls deep a part may be looked
-//! up.
+//! Reads and checks what a type asks of its layout.
 
-ghost { from Rattle.layout.specs.Errors use Gives, Relates };
-ghost { from Rattle.layout.specs.Handles use Agrees, Meaning, value_of };
-ghost { from Rattle.layout.specs.Internal.Nodes use Grows };
-ghost { from Rattle.layout.specs.Internal.Parts use IsPart, PartsStep, part_for };
-ghost { from Rattle.layout.specs.Internal.Ranges use Knows, KnowsAll, KnowsParts, unknowns_in };
-ghost { use Rattle.layout.specs.Internal.Steps as steps };
-ghost { from Rattle.layout.specs.Internal.Steps use term_value };
-ghost { from Rattle.layout.types use concrete-Node as Node };
-ghost { from Rattle.mir.specs.Items use generics_of };
-ghost { from RattleLanguage.Target use x86_64 };
-ghost { use RattleLanguage.Types };
-ghost { from RattleLanguage.Types use environment_by, part_of };
+ghost { from Rattle.layout.specs.Errors use to_maybe };
+ghost { from Rattle.layout.specs.Handles use Meaning, value_of };
+ghost { from Rattle.layout.specs.Internal.Variants use IsRestricted, Undoes };
+ghost { from Rattle.layout.specs.Shape use types_in };
+ghost { from Rattle.layout.types use shape-Parts as Parts_variants_ };
+ghost { from Rattle.mir.specs.Items use integer_of, repr_of };
+ghost { from Rattle.mir.specs.Meaning use int_ty_of };
+ghost { use RattleIntegers.Integer };
+ghost { from RattleIntegers.Integer use negative_part, positive_part };
+ghost { from RattleLanguage.Layout.Rules use largest };
+ghost { use RattleLanguage.Syntax };
+ghost { from RattleLanguage.Target use max_align, x86_64 };
+ghost { from RattleLanguage.Types use scalar };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Results use IfOk };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattleUsable.Conditions use Each };
+ghost { from RattleUsable.Conditions use is_order, is_supported_repr, widest_tag };
+ghost { from native.List use get_or };
 ghost { from std.List use map };
-ghost { from std.Option use some };
+ghost { from std.Option use map as option_map };
 
-use crate::concrete::Concrete;
-use crate::environment::Environment;
-use crate::error::Error;
-use crate::evaluate::{build, is_marked, nth};
-use crate::interner::Interner;
-use crate::item::Item;
-use crate::lookup::Lookup;
-use crate::unused::unused_terms;
-use base::{Id, IdVec};
-use mir::{Element, Generics, Term, TermIndex};
-use stack::{Machine, Step, run};
-use std::marker::PhantomData;
+use crate::layout::{Layout, Niche, int_size};
+use crate::tags::{fits_between, modulus, split, wrap};
+use crate::third_party::enum_layout::niches::niche_in_front;
+use crate::variant::Variant;
+use base::IdVec;
+use limits::MAX_ALIGN;
+use mir::{Element, IntTy, List, Repr, Ty};
 
-#[derive(Drop)]
-pub(crate) struct KnownPart {
-    wanted: Wanted,
-    value: Result<Concrete, Error>,
-}
-
-pub(crate) type KnownParts = IdVec<KnownPart, KnownPart>;
-
-#[derive(Clone, Copy)]
-pub(crate) struct Wanted {
-    witness: Concrete,
-    index: u32,
-    depth: u32,
-}
-
-/// Adds the values of an item's terms to those of its parameters.
-#[partial]
-pub(crate) fn instantiate<'a, S: Lookup<'a>>(
-    items: &mut S,
-    nodes: &mut Interner,
-    known: &mut KnownParts,
-    generics: &Generics<'_>,
-    arguments: Environment,
-    depth: u32,
-) -> Result<Environment, Error>
-    requires known { KnowsAll nodes.old arguments }
-    requires parts { KnowsParts nodes.old known.old }
-    ensures step {
-        PartsStep S-Lookup.source items.old items.new nodes.old nodes.new known.old known.new λ m.
-          (values : List Types.Concrete)
-          → Agrees m arguments (map some values)
-          → Relates result
-              (Agrees m)
-              (environment_by x86_64 (part_of m.program depth) (generics_of generics.now) values)
-    }
-    ensures parts { KnowsParts nodes.new known.new }
-    ensures known { IfOk result (KnowsAll nodes.new) }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
+/// Checks the tag, the discriminants and the alignment.
+#[inline]
+pub fn is_supported(repr: &Repr<'_>) -> bool
+    ensures { IsTrue result → is_supported_repr (repr_of repr.now) ≡ true }
 {
-    let mut terms = Terms::new(generics, arguments, depth)?;
-    while let Some((witness, index)) = terms.advance(nodes, &[]) {
-        let value = part(items, nodes, known, witness, index, depth);
-        terms.environment.push(value);
+    let size = widest_tag(repr.tag);
+    if size > 8 || !is_supported_align(repr.align) {
+        return false;
     }
-    Ok(terms.environment)
+    let (below_zero, above_zero) = bounds(&repr.discriminants);
+    fits_between(size, below_zero, above_zero)
 }
 
 #[inline]
-#[partial]
-pub(crate) fn evaluate<'a, S: Lookup<'a>>(
-    items: &mut S,
-    nodes: &mut Interner,
-    known: &mut KnownParts,
-    earlier: &Environment,
-    term: &Term<'_>,
-    depth: u32,
-) -> Result<Concrete, Error>
-    requires known { KnowsAll nodes.old earlier.now }
-    requires parts { KnowsParts nodes.old known.old }
-    ensures step {
-        PartsStep S-Lookup.source items.old items.new nodes.old nodes.new known.old known.new λ m.
-          (environment : Types.Environment)
-          → Agrees m earlier.now environment
-          → Gives result (value_of m) (term_value m depth environment term.now)
-    }
-    ensures parts { KnowsParts nodes.new known.new }
-    ensures known { IfOk result (Knows nodes.new) }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-{
-    match term {
-        Term::Part(witness, index) => part(
-            items,
-            nodes,
-            known,
-            earlier.lookup(*witness)?,
-            *index,
-            depth,
-        ),
-        _ => build(nodes, earlier, term),
-    }
-}
-
-#[partial]
-pub(crate) fn part<'a, S: Lookup<'a>>(
-    items: &mut S,
-    nodes: &mut Interner,
-    known: &mut KnownParts,
-    witness: Concrete,
-    index: u32,
-    depth: u32,
-) -> Result<Concrete, Error>
-    requires known { Knows nodes.old witness }
-    requires parts { KnowsParts nodes.old known.old }
-    ensures step {
-        PartsStep S-Lookup.source items.old items.new nodes.old nodes.new known.old known.new
-          λ m. Gives result (value_of m) (part_of m.program depth (value_of m witness) index)
-    }
-    ensures parts { KnowsParts nodes.new known.new }
-    ensures known { IfOk result (Knows nodes.new) }
-    ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-{
-    let mut search = Search {
-        items,
-        nodes,
-        known,
-        found: PhantomData,
-    };
-    let wanted = Wanted {
-        witness,
-        index,
-        depth,
-    };
-    run(&mut search, wanted)
-}
-
-/// Looks up a part, and first the parts that its value needs.
-struct Search<'s, 'a, S> {
-    items: &'s mut S,
-    nodes: &'s mut Interner,
-    known: &'s mut KnownParts,
-    found: PhantomData<&'a Item>,
-}
-
-/// A derive would bound every parameter.
-impl<'s, 'a, level m, S> Drop<m> for Search<'s, 'a, S> {
-    ghost dropped = { λ it. Lift {0, m} ((it.items.new ≡ it.items.old) × (it.nodes.new ≡ it.nodes.old) × (it.known.new ≡ it.known.old)) };
-
-    fn drop(&mut self);
-}
-
-impl<'s, 'a, S: Lookup<'a>> Machine<Wanted> for Search<'s, 'a, S> {
-    ghost { from Rattle.layout.specs.Internal.Searching use searching };
-    ghost { from Rattle.stack.specs.Machine use borrowed, lifted };
-
-    type Frame = Open<'a>;
-
-    type Value = Result<Concrete, Error>;
-
-    ghost contract = {
-        borrowed {Names = _ × _ × _}
-          (λ it. record { items = it.items.old; nodes = it.nodes.old; known = it.known.old })
-          (λ it. (it.items.new, it.nodes.new, it.known.new))
-          (lifted (searching S-Lookup.source))
-    };
-
-    #[partial]
-    fn start(&mut self, task: Wanted) -> Step<Wanted, Open<'a>, Result<Concrete, Error>> {
-        if self.known.len() >= self.items.max_parts() {
-            return Step::Done(Err(Error::TooComplex));
-        }
-        if let Some(value) = recall(self.known, task) {
-            return Step::Done(value);
-        }
-        match Open::new(self.items, self.nodes, task) {
-            Ok(waiting) => waiting.go_on(self.nodes, self.known),
-            Err(error) => Step::Done(remember(self.known, task, Err(error))),
-        }
-    }
-
-    #[partial]
-    fn resume(
-        &mut self,
-        mut frame: Open<'a>,
-        value: Result<Concrete, Error>,
-    ) -> Step<Wanted, Open<'a>, Result<Concrete, Error>> {
-        frame.terms.environment.push(value);
-        frame.go_on(self.nodes, self.known)
-    }
-}
-
-/// A part whose impl's terms are being evaluated.
-#[derive(Drop)]
-struct Open<'a> {
-    wanted: Wanted,
-    /// The one that defines the part.
-    term: TermIndex,
-    terms: Terms<'a>,
-    /// The impl's other terms, which may lead to endlessly many impls.
-    skipped: Vec<bool>,
-}
-
-impl<'a> Open<'a> {
-    ghost { from Rattle.layout.specs.Internal.Searching use GoesOn, Opens };
-
-    #[partial]
-    fn new<S: Lookup<'a>>(items: &mut S, nodes: &Interner, wanted: Wanted) -> Result<Self, Error>
-        requires { Knows nodes.now wanted.witness }
-        ensures step {
-            steps.Step S-Lookup.source items.old items.new nodes.now nodes.now λ m. Opens m wanted result
-        }
-        ensures wanted { IfOk result λ it. it.wanted ≡ wanted }
-        ensures known { IfOk result λ it. KnowsAll nodes.now it.terms.environment }
-    {
-        if wanted.depth == 0 {
-            return Err(Error::TooDeep);
-        }
-
-        let (id, arguments) = nodes.as_witness(wanted.witness)?;
-        let Some(found) = items.get(id) else {
-            return Err(Error::Missing(id));
-        };
-        let declaration = found.as_impl()?;
-        let Some(term) = nth(&declaration.parts, wanted.index) else {
-            return Err(Error::Malformed);
-        };
-
-        let skipped = unused_terms(&declaration.generics, term);
-        let arguments = nodes.unpack(arguments, Environment::new());
-        let terms = Terms::new(&declaration.generics, arguments, wanted.depth - 1)?;
-        Ok(Open {
-            wanted,
-            term,
-            terms,
-            skipped,
-        })
-    }
-
-    #[partial]
-    fn go_on(
-        mut self,
-        nodes: &mut Interner,
-        known: &mut KnownParts,
-    ) -> Step<Wanted, Self, Result<Concrete, Error>>
-        requires known { KnowsAll nodes.old self.terms.environment }
-        requires parts { KnowsParts nodes.old known.old }
-        ensures { GoesOn nodes.old nodes.new known.old known.new self result }
-    {
-        let Some((witness, index)) = self.terms.advance(nodes, &self.skipped) else {
-            let value = self.terms.environment.lookup(self.term);
-            return Step::Done(remember(known, self.wanted, value));
-        };
-        let inner = Wanted {
-            witness,
-            index,
-            depth: self.terms.depth,
-        };
-        Step::Call(inner, self)
-    }
-}
-
-/// The values of an item's parameters and of the terms done so far, and the terms that are left.
-#[derive(Drop)]
-struct Terms<'b> {
-    environment: Environment,
-    left: mir::List<'b, Term<'b>>,
-    depth: u32,
-}
-
-impl<'b> Terms<'b> {
-    ghost { from Rattle.layout.specs.Internal.Searching use LeadTo, StopAt };
-
-    #[inline]
-    fn new(generics: &Generics<'b>, arguments: Environment, depth: u32) -> Result<Self, Error>
-        ensures values {
-            (m : Meaning) (values : List Types.Concrete)
-            → Agrees m arguments (map some values)
-            → Relates result
-                (LeadTo m)
-                (environment_by x86_64 (part_of m.program depth) (generics_of generics.now) values)
-        }
-        ensures fields { IfOk result λ it. (it.environment ≡ arguments) × (it.depth ≡ depth) }
-    {
-        if arguments.len() != generics.parameter_count {
-            return Err(Error::Malformed);
-        }
-        Ok(Terms {
-            environment: arguments,
-            left: generics.terms.copy(),
-            depth,
-        })
-    }
-
-    /// Evaluates terms up to the next part, whose value the caller adds. Gives its witness and index.
-    #[inline(always)]
-    #[partial]
-    fn advance(&mut self, nodes: &mut Interner, skipped: &[bool]) -> Option<(Concrete, u32)>
-        requires { KnowsAll nodes.old self.old.environment }
-        ensures step {
-            Grows nodes.old nodes.new λ m. (values : Types.Environment)
-              → LeadTo m self.old values
-              → StopAt m self.new result values
-        }
-        ensures depth { self.new.depth ≡ self.old.depth }
-        ensures known { KnowsAll nodes.new self.new.environment }
-        ensures witness { IfSome result λ it. Knows nodes.new it.0 }
-        ensures closed { unknowns_in nodes.new ≡ unknowns_in nodes.old }
-    {
-        while let Some(term) = self.left.next() {
-            if is_marked(skipped, self.environment.len()) {
-                self.environment.push(Err(Error::Open));
-                continue;
-            }
-            let Term::Part(witness, index) = term else {
-                let value = build(nodes, &self.environment, &term);
-                self.environment.push(value);
-                continue;
-            };
-            match self.environment.lookup(witness) {
-                Ok(found) => return Some((found, index)),
-                Err(error) => self.environment.push(Err(error)),
-            }
-        }
-        None
-    }
-}
-
-fn recall(known: &KnownParts, wanted: Wanted) -> Option<Result<Concrete, Error>>
-    ensures value {
-        IfSome result λ value.
-          (m : Meaning) → Each (IsPart m) known.now → Gives value (value_of m) (part_for m wanted)
-    }
-    ensures known {
-        (nodes : List Node)
-        → KnowsParts nodes known.now
-        → IfSome result λ value. IfOk value (Knows nodes)
-    }
-{
-    for position in 0..known.len() {
-        let it = known.at(Id::new(position));
-        if is_same(it.wanted, wanted) {
-            return Some(it.value);
-        }
-    }
-    None
-}
-
-#[inline]
-fn is_same(one: Wanted, other: Wanted) -> bool
+fn widest_tag(tag: Option<IntTy>) -> u64
     ensures {
-        IsTrue result
-        → (one.witness.index ≡ other.witness.index)
-          × (one.index ≡ other.index)
-          × (one.depth ≡ other.depth)
+        result ≡ widest_tag
+          (record Syntax.default_repr { tag = to_maybe (option_map int_ty_of tag) })
     }
 {
-    one.witness.index == other.witness.index && one.index == other.index && one.depth == other.depth
+    match tag {
+        Some(int) => int_size(int),
+        None => 8,
+    }
 }
 
-fn remember(
-    known: &mut KnownParts,
-    wanted: Wanted,
-    value: Result<Concrete, Error>,
-) -> Result<Concrete, Error>
-    ensures value { result ≡ value }
-    ensures known { known.new ≡ known.old ++ [ record { wanted = wanted; value = value } ] }
+#[inline]
+fn is_supported_align(align: u64) -> bool
+    ensures { IsTrue result → (0 < align) × (max_align x86_64 % align ≡ 0) }
 {
-    known.push(KnownPart { wanted, value });
-    value
+    align != 0 && MAX_ALIGN % align == 0
+}
+
+#[inline]
+fn bounds(numbers: &List<'_, i64>) -> (u64, u64)
+    ensures below { result.0 ≡ largest negative_part (map integer_of numbers.now) }
+    ensures above { result.1 ≡ largest positive_part (map integer_of numbers.now) }
+{
+    let mut below_zero: u64 = 0;
+    let mut above_zero: u64 = 0;
+    for number in numbers.copy() {
+        let (below, above) = split(number);
+        below_zero = below_zero.max(below);
+        above_zero = above_zero.max(above);
+    }
+    (below_zero, above_zero)
+}
+
+#[inline]
+pub(crate) fn next_discriminant(given: &mut List<'_, i64>, index: u32) -> i64
+    ensures value { integer_of result ≡ get_or (map integer_of given.old) 0 (Integer.pos index) }
+    ensures rest { given.new ≡ drop 1 given.old }
+{
+    match given.next() {
+        Some(discriminant) => discriminant,
+        None => index as i64,
+    }
+}
+
+#[inline]
+pub(crate) fn next_order<'a>(orders: &mut List<'a, List<'a, u32>>) -> IdVec<u32, u32>
+    ensures value { result ≡ get_or orders.old 0 [] }
+    ensures rest { orders.new ≡ drop 1 orders.old }
+{
+    match orders.next() {
+        Some(numbers) => unpack(&numbers),
+        None => IdVec::new(),
+    }
+}
+
+fn unpack(numbers: &List<'_, u32>) -> IdVec<u32, u32>
+    ensures { result ≡ numbers.now }
+{
+    let mut order = IdVec::with_capacity(numbers.len());
+    for number in numbers.copy() {
+        order.push(number);
+    }
+    order
+}
+
+/// Whether it is empty, or has each of `count` fields once.
+#[inline]
+pub fn is_order(count: u32, order: &[u32]) -> bool
+    ensures { IsTrue result → is_order count order.now ≡ true }
+{
+    if order.is_empty() {
+        return true;
+    }
+    if order.len() != count as usize {
+        return false;
+    }
+    let inverse = invert(order);
+    are_inverses(count, order, inverse.as_slice())
+}
+
+fn invert(order: &[u32]) -> Vec<u32>
+    requires { length order.now < 2 ^ 32 }
+    ensures { length result ≡ length order.now }
+{
+    let mut inverse = vec![0; order.len()];
+    let mut position: u32 = 0;
+    for number in order {
+        if (*number as usize) < inverse.len() {
+            inverse[*number as usize] = position;
+        }
+        position += 1;
+    }
+    inverse
+}
+
+fn are_inverses(count: u32, order: &[u32], inverse: &[u32]) -> bool
+    requires { (length order.now ≡ count) × (length inverse.now ≡ count) }
+    ensures { IsTrue result → is_order count order.now ≡ true }
+{
+    if !undoes(order, inverse) {
+        return false;
+    }
+    undoes(inverse, order)
+}
+
+fn undoes(first: &[u32], second: &[u32]) -> bool
+    ensures { IsTrue result → Undoes first.now second.now }
+{
+    for index in 0..first.len() {
+        let value = first[index] as usize;
+        if value >= second.len() {
+            return false;
+        }
+        if second[value] as usize != index {
+            return false;
+        }
+    }
+    true
+}
+
+/// Narrows a struct of one integer to a range of valid values. `None` for any other type.
+#[inline]
+pub(crate) fn restrict(
+    variants: &[Variant],
+    layout: Layout,
+    valid: Option<(u64, u64)>,
+) -> Option<Niche>
+    ensures { IfSome result (IsRestricted variants.now layout (to_maybe valid)) }
+{
+    let Some((first, last)) = valid else {
+        return Some(layout.niche);
+    };
+    let size = int_size(sole_integer(variants)?);
+    if size != layout.size || size > 8 || first > last {
+        return None;
+    }
+
+    let count = modulus(layout.size);
+    if first as u128 >= count {
+        return None;
+    }
+    let past = (last as u128 + 1).min(count);
+    Some(niche_in_front(
+        layout.size,
+        wrap(past, count),
+        count - (past - first as u128),
+    ))
+}
+
+fn sole_integer(variants: &[Variant]) -> Option<IntTy>
+    ensures {
+        IfSome result λ int. (m : Meaning)
+          → map (map (value_of m)) (types_in (Parts_variants_.Variants variants.now))
+            ≡ [ [ scalar (Syntax.int (int_ty_of int)) ] ]
+    }
+{
+    let variant = sole(variants)?;
+    let field = sole(variant.fields.as_slice())?;
+    let Ty::Int(int) = field.ty.as_scalar()? else {
+        return None;
+    };
+    Some(int)
+}
+
+fn sole<T>(items: &[T]) -> Option<&T>
+    ensures { IfSome result (λ item. items.now ≡ [ item.now ]) }
+{
+    if items.len() != 1 {
+        return None;
+    }
+    Some(&items[0])
 }

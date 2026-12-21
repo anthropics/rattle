@@ -2,15 +2,14 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `h1`'s case is a hole, and `h3` is written before `h2`. Two faces of `h3`'s `s3p` case reach the hole only through `h2`'s `s2` case, so that comparison
--- waits for `h2`; run again, it meets the hole and waits for the filling. Guards against a later run that treated the hole's hidden variable as a plain
--- variable and refused the sketch (matches §16.6); the other five orders of the members stood.
+-- AComparisonThatWaitedIsRunAgainAgainstTheHole with `hcom 0 1 ? [ ]` for `h1`'s case. `h3` is written before `h2`, so two faces of its `s3p` case wait for
+-- `h2`'s `s2` case. Run again, the comparison has `suc zero` against a composition that is stuck on the hole's hidden variable. Guards against a
+-- later run that took that variable for a plain one, on which no composition ever computes, and refused the sketch (`BoundaryMismatch`). The other
+-- five orders of the members stood, and with `suc zero` for the hole the same text is admitted. A stuck operation on such a variable waits
+-- for the hole, in every run (matches §16.6).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-abbrev cst : {X : Type 0} → X → ℕ → ℕ
-cst x y = y
 
 mutual
   data S1 (A : Type 0) : Type 0 where
@@ -26,12 +25,12 @@ mutual
 
 abbrev mutual
   h1 : (m : ℕ) → (A : Type 0) → S1 A → ℕ → ℕ
-  h1 m A (s1 k) y = ?
+  h1 m A (s1 k) y = hcom 0 1 ? [ ]
 
   h3 : (m : ℕ) → (A : Type 0) → S3 A → ℕ → ℕ
   h3 m A (s3 x) y = h2 m A x y
-  h3 m A (s3p k i j) y = cst k y
+  h3 m A (s3p k i j) y = suc zero
 
   h2 : (m : ℕ) → (A : Type 0) → S2 A → ℕ → ℕ
   h2 m A (s2 x) y = h1 m A x y
-  h2 m A (s2p k i) y = cst k y
+  h2 m A (s2p k i) y = suc zero

@@ -1,353 +1,184 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Urysohn's Metrization Theorem
+-- # Infinite Hausdorff topological spaces
 --
--- In this file we prove Urysohn's Metrization Theorem:
--- a T₃ topological space with second countable topology `X` is metrizable.
+-- In this file we prove several properties of infinite Hausdorff topological spaces.
 --
--- First we prove that `X` can be embedded into l^∞, then use this embedding to pull back the metric
--- space structure.
---
--- ## Implementation notes
---
--- We use `ℕ →ᵇ ℝ` for l^∞.
+-- - `exists_seq_Infinite-IsOpen-Pairwise-Disjoint`: there exists a sequence
+--   of pairwise disjoint infinite open sets;
+-- - `exists_topology-IsEmbedding_nat`: there exists a topological embedding of `ℕ` into the space;
+-- - `exists_Infinite-DiscreteTopology`: there exists an infinite subset with discrete topology.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Analysis.SpecificLimits.Basic use pos_sum_of_encodable
-from mathlib.Basic.Real.Basic use Real-add_comm_group, ℝ
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, continuous_maps, filters, normed_rings, order_topologies,
-    ordered_rings, real_line, rings, separation, sets
-from mathlib.Logic.Encodable.Basic use Encodable
-use mathlib.Logic.Encodable.Basic.Encodable
-from mathlib.Order.Filter.Cofinite use cofinite
-use mathlib.Order.Filter.Tendsto.Tendsto
-from mathlib.Prelude.Algebra use
-    Pi-has_zero, le-abs_self, mul-le_of_le-one_right, mul-one, mul-zero, mul_nonneg, smul-eq-mul,
-    sub-zero, zero-lt-one, ∣◌∣
+from mathlib.Base.Data use ℕ_coded
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Fintype.EquivFin.Infinite
+use mathlib.Data.Nat.Pairing.Nat
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.Order.Disjoint.Disjoint
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, ap₂, dec, enc, in_all, in_and, in_exists, obtain, or_elim, out_ex, refl,
-    suppose_not, sym, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, ↥◌, ◌*◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, by_em, dec, in_and, in_eq, in_ex, obtain, obtain₂, sym,
+    ×_encodes, ×_mere, Π_encodes, Π_mere, Σ_coded, ℕ, →_encodes, ∃, ∃_encodes, ∥∥₁_map, ∥∥₁_mere,
+    ≡_encodes, ≡_mere, ⊥_mere, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order, EqOnᵖ,
-    LinearOrder-to_partial_order, OrderBot-to_bot, Set, le_antisymm, le_of_lt, le_total, le_trans,
-    lt_of_le_of_lt, not-lt, set_of, smul_of_mul, ⊥ₒ, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjointᵖ, Embedding-coded,
+    Embedding-embedding_like, Embedding-fun_like, Embedding-fun_like-coe, Finset-set_like,
+    HeytingAlgebra-to_order_bot, Infinite, Nat-infinite, Order-Frame-to_heyting_algebra, Pairwise,
+    Set, Set-Elem-sort, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_compl,
+    Set-has_inter, Set-has_membership, SetLike-has_membership, exists_seq_of_forall_Finset_exists',
+    not_forall, ⊥ₒ, ⋃◌, ◌on◌, ◌ᶜ, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    DiscreteTopology, EMetricSpace-to_pseudo_emetric_space, Eventuallyᵖ, Filter-coded, IsEmbedding,
-    IsInducing, IsTopologicalBasis, IsTopologicalBasis-encodes, IsTopologicalBasisᵖ,
-    MetrizableSpace, MetrizableSpace-mere, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetrizableSpace, PseudoMetrizableSpace-mere, SecondCountableTopology, Tendsto,
-    TopologicalSpace, ball, closed_ball, closure, dist, gt-mem-nhds, subset-closure, ∀ᶠ, ◌→ᶜ◌, 𝓝◌
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘᵖ
-use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
-use mathlib.Topology.Algebra.InfiniteSum.Group.Summable
-from mathlib.Topology.Algebra.InfiniteSum.Order use le-HasSum
-use mathlib.Topology.Basic.IsOpen
-use mathlib.Topology.Closure.IsClosed
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.ContinuousMap.Algebra use ContinuousMap-smul_scalar
-from mathlib.Topology.ContinuousMap.Bounded.Basic use
-    BoundedContinuousFunction-coded, BoundedContinuousFunction-fun_like-coe,
-    BoundedContinuousFunction-has_zero, BoundedContinuousFunction-metric_space,
-    BoundedContinuousFunction-pseudo_metric_space, ◌→ᵇ◌
-use mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction
-use mathlib.Topology.MetricSpace.Isometry.Isometry
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+    DiscreteTopology, DiscreteTopology-to_t2_space, Filter-coded, Filter-has_bot,
+    Filter-has_membership, IsEmbedding, IsOpen, IsOpenᵖ, Nat-discrete_topology,
+    Nat-topological_space, Subtype-topological_space, T1Space-t0_space, T2Space, T2Space-t1_space,
+    TopologicalSpace, eq-bot_of_singletons_IsOpen, interior-mem-nhds, interior-subset, nhds_within,
+    t2_separation, 𝓝≠◌, 𝓝◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
 use mathlib.Topology.Order.Defs.DiscreteTopology
-from mathlib.Topology.Separation.Regular use
-    CompletelyNormalSpace-of_regular_space_second_countable_topology, RegularSpace, T3Space,
-    T3Space-to_regular_space
-from mathlib.Topology.UrysohnsLemma use exists_continuous_zero-one_of_IsClosed
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-  pub from mathlib.Core.Classical.Classical use choose, choose_spec
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use smul_apply
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
-mod Disjoint where
-  pub from mathlib.Order.Disjoint.Disjoint use mono_right
-  pub from mathlib.Order.Heyting.Basic.Disjoint use compl_right
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-  pub from mathlib.Order.Filter.Finite.Eventually use all_Finite
-
 mod Filter where
-  pub from mathlib.Order.Filter.Cofinite.Filter use mem-cofinite
-  pub from mathlib.Order.Filter.Defs.Filter use comap
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use comap, ge_iff, le-basis_iff
-
+  pub from mathlib.Order.Filter.Basic.Filter use inter-mem-inf, mem-principal_self
+  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset
+  pub from mathlib.Order.Filter.Finite.Filter use bi_inter-Finset-mem
 mod IsEmbedding where
-  pub from mathlib.Topology.Maps.Basic.IsEmbedding use is_inducing
-  pub from mathlib.Topology.Metrizable.Basic.IsEmbedding use metrizable_space
-
+  pub from mathlib.Topology.Homeomorph.Lemmas.IsEmbedding use to_homeomorph
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use discrete_topology
 mod IsInducing where
-  pub from mathlib.Topology.Maps.Basic.IsInducing use comp, iff_nhds
-  pub from mathlib.Topology.Metrizable.Basic.IsInducing use pseudo_metrizable_space
+  pub from mathlib.Topology.Defs.Induced.IsInducing use intro
   pub from mathlib.Topology.Separation.Basic.IsInducing use is_embedding
-
-mod IsTopologicalBasis where
-  pub from mathlib.Topology.Bases.IsTopologicalBasis use is_open, mem-nhds, nhds-HasBasis
-  pub from mathlib.Topology.Separation.Regular.IsTopologicalBasis use exists_closure-subset
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Real where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq
-  pub from mathlib.Topology.MetricSpace.Pseudo.Real.Real use
-      dist-le_of_mem-Icc, dist-le_of_mem-Icc_01
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use i_union
+  pub from mathlib.Topology.Closure.IsOpen use interior
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Order.Defs.IsOpen use discrete
+mod NeBot where
+  pub from mathlib.Order.Filter.Basic.NeBot use Nonempty-of_mem
+  pub from mathlib.Order.Filter.Defs.NeBot use iff
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem, sep-subset
-  pub from mathlib.Data.Set.Countable.Set use Countable, Countableᵖ
-  pub from mathlib.Data.Set.Defs.Set use Subset
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-prod
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+  pub from mathlib.Basic.Finite.Defs.Set use Infinite
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff
+  pub from mathlib.Data.Set.Finite.Lattice.Set use infinite-i_union
+  pub from mathlib.Data.Set.Insert.Set use
+      eq-singleton_iff_unique_mem, mem-singleton_iff, singleton-Nonempty
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use mono, prod, to_encodable
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_left
+    pub from mathlib.Data.Set.Lattice.Disjoint.Set.Disjoint use i_union_left, i_union_right
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
+  pub mod Infinite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use nonempty, range_of_Injective
 
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Icc_right
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod TopologicalSpace where
-  pub from mathlib.Topology.Bases.TopologicalSpace use exists_Countable-basis
+mod Std where
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
 
-pub mod TopologicalSpace where
-  -- For a regular topological space with second countable topology, there exists an inducing map to
-  -- l^∞, that is, `ℕ →ᵇ ℝ`.
-  pub exists_IsInducing-l-infty {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃regX : RegularSpace X⦄
-      ⦃sctX : SecondCountableTopology X⦄
-      → ∃ λ (f : X → ℕ →ᵇ ℝ). IsInducing f
-  exists_IsInducing-l-infty X =
-      let instance t : TopologicalSpace (↥ S) = ⊥ₒ in
-      let instance d : DiscreteTopology (↥ S) = DiscreteTopology.intro refl in
-      ∣ ((λ g. BoundedContinuousFunction.extend (Encodable.encode' (↥ S) ⦃encα = enc_s⦄) g 𝟘) ∘ F,
-        IsInducing.comp
-          (IsEmbedding.is_inducing (Isometry.is_embedding (
-              BoundedContinuousFunction.Isometry-extend (Encodable.encode' (↥ S) ⦃encα = enc_s⦄)
-                𝟘)))
-          (IsInducing.iff_nhds.1 λ x. le_antisymm (up x) (down x))) ∣₁
+mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t2X : T2Space X⦄
+    ⦃infX : Infinite X⦄ where
+  -- In an infinite Hausdorff topological space, there exists a sequence of pairwise disjoint
+  -- infinite open sets.
+  pub exists_seq_Infinite-IsOpen-Pairwise-Disjoint : ∃ λ (U : ℕ → Set X).
+      ((n : ℕ) → Set.Infinite (U n)) × (((n : ℕ) → IsOpen (U n)) × Pairwise (Disjointᵖ on U))
+  unfolding nhds_within ◌≤ᵖ◌
+  exists_seq_Infinite-IsOpen-Pairwise-Disjoint = ∥∥₁_map s λ (U, (h, g)).
+      (λ n. ⋃ λ m. U (Nat.pair n m),
+        (λ n. Set.infinite-i_union (
+          Injective.fold λ i j e.
+            (Nat.pair-eq-pair.0 (
+              Pairwise.eq {a = Nat.pair n i} g λ d.
+                obtain (Set.Nonempty.unfold (h _).0)
+                  λ y q. Set.Disjoint.left.0 d y q (rw e at q))).1),
+        (λ n. IsOpen.i_union λ m. (h _).1,
+        Pairwise.fold λ a b k. Set.Disjoint.i_union_left.1 λ m.
+          Set.Disjoint.i_union_right.1
+            λ m'. Pairwise.unfold g _ _ λ e. k (Nat.pair-eq-pair.0 e).0)))
     where
-      Bp : Subtype λ (b : Set (Set X)). Set.Countableᵖ b ∧ᵖ IsTopologicalBasisᵖ b
-      Bp =
-          Classical.choice
-            (obtain (exists_Countable-basis X) λ b hb. Nonempty.intro (b, in_and hb.0 (enc hb.1.1)))
+      s : ∃ λ (U : ℕ → Set X).
+          ((n : ℕ) → Set.Nonempty (U n) × IsOpen (U n)) × Pairwise (Disjointᵖ on U)
+      s =
+          by_em ((x : X) → 𝓝≠ x ≡ ⊥ₒ)
+            (λ h. ∣ (λ n. ｛ ⟦ Infinite.nat_embedding X ⟧ n ｝ˢ,
+              (λ n. (Set.singleton-Nonempty _,
+                IsOpen.discrete ⦃dtα = DiscreteTopology.iff_nhds-ne.1 h⦄ _),
+              Pairwise.fold λ i j k.
+                Set.Disjoint.singleton_left.1
+                  λ m. k ((EmbeddingLike.apply_eq_iff_eq _).0 (Set.mem-singleton_iff.0 m)))) ∣₁)
+            λ h. obtain (not_forall.0 h) λ x t.
+              let M = Set.mem-inter_iff in
+              let C = Set.mem-compl_iff in
+              ∥∥₁_map
+                (exists_seq_of_forall_Finset_exists' (λ U. (Set.Nonempty U × IsOpen U) × U ᶜ ∈ 𝓝 x)
+                  Disjointᵖ ⦃symmr = Std.Symm.mk λ _ _. Disjoint.symm⦄
+                  λ S c.
+                    obtain
+                      (Set.Nonempty.unfold (
+                        NeBot.Nonempty-of_mem (NeBot.iff.1 t) (
+                          Filter.inter-mem-inf
+                            (interior-mem-nhds.1
+                              ((Filter.bi_inter-Finset-mem S).1 λ U u. (c U u).1))
+                            (Filter.mem-principal_self _))))
+                      λ y r.
+                        let p = (M y _ _).0 r in
+                        obtain₂ (t2_separation λ e. (C _ _).0 p.1 (Set.mem-singleton_iff.1 e))
+                          λ V W (o, (o', (v, (w, k)))). ∣ (V ∩ _,
+                            (((Set.Nonempty.fold (∣ (y, (M y _ _).1 (v, p.0)) ∣₁),
+                                IsOpen.inter o IsOpen.interior),
+                              Filter.mem_of_superset (IsOpen.mem-nhds o' w) (
+                                dec (
+                                  Set.Subset.fold λ z a.
+                                    (C _ _).1 λ q. Set.Disjoint.left.0 k z ((M z _ _).0 q).0 a))),
+                            λ U u. Set.Disjoint.left.1 λ z a q.
+                              (C _ _).0
+                                (Set.mem-i_inter₂.0
+                                  (Set.Subset.unfold interior-subset z ((M z _ _).0 q).1) U u)
+                                a)) ∣₁)
+                λ (U, (a, d)). (U, (λ n. (a n).0, d))
 
-      hB : IsTopologicalBasis Bp.0
-      hB = dec (Bp.1 ⬝₁)
+  -- If `X` is an infinite Hausdorff topological space, then there exists a topological embedding
+  -- `f : ℕ → X`.
+  --
+  -- Note: this theorem is true for an infinite KC-space but the proof in that case is different.
+  pub exists_topology-IsEmbedding_nat : ∃ λ (f : ℕ → X). IsEmbedding f
+  unfolding IsOpenᵖ Set Set.Nonemptyᵖ ◌∈ᵖ◌
+  exists_topology-IsEmbedding_nat =
+      obtain exists_seq_Infinite-IsOpen-Pairwise-Disjoint λ U (i, (o, d)).
+        let f : ℕ → X = λ n. Classical.choose (Set.Infinite.nonempty (i n)) in
+        let h : (n : ℕ) → f n ∈ U n =
+          λ n. dec (Classical.choose_spec (Set.Infinite.nonempty (i n))) in
+        ∣ (f,
+          IsInducing.is_embedding (IsInducing.intro (sym (
+              eq-bot_of_singletons_IsOpen λ n. in_ex (U n) (
+                in_and (o n) (
+                  in_eq (
+                    Set.eq-singleton_iff_unique_mem.1 (dec (h n),
+                      λ m k.
+                        Pairwise.eq d (Set.not-Disjoint_iff.1 (∣ (f m, (h m, dec k)) ∣₁)))))))))) ∣₁
 
-      S : Set (Set X × Set X)
-      S = set_of λ UV. (UV ∈ᵖ (Bp.0 ×ˢ Bp.0)) ∧ᵖ (closure UV.0 ⊆ᵖ UV.1)
-
-      Sprop : (UV : ↥ S) → El ((UV.0 ∈ᵖ (Bp.0 ×ˢ Bp.0)) ∧ᵖ (closure UV.0.0 ⊆ᵖ UV.0.1))
-      Sprop UV = unfold Set ◌∈ᵖ◌ in UV.1
-
-      mk_s : (U V : Set X) → U ∈ Bp.0 → V ∈ Bp.0 → closure U ⊆ V → ◌∈◌ {α = Set X × Set X} (U, V) S
-      mk_s U V hU hV h =
-          let hp : ◌∈◌ {α = Set X × Set X} (U, V) (Bp.0 ×ˢ Bp.0) = Set.mem-prod.1 (hU, hV) in
-          unfold Set ◌∈ᵖ◌ in in_and hp h
-
-      enc_s : Encodable (↥ S)
-      enc_s =
-          Set.Countable.to_encodable
-            (Set.Countable.mono (Set.sep-subset _ _) (Set.Countable.prod (Bp.1 ⬝₀) (Bp.1 ⬝₀)))
-
-      ps : Subtype λ (e : ↥ S → ℝ). ∀ᵖ (λ i. 𝟘 <ᵖ e i) ∧ᵖ ∃ᵖ λ (c : ℝ). HasSumᵘᵖ e c ∧ᵖ c ≤ᵖ 𝟙
-      ps = pos_sum_of_encodable (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (↥ S) ⦃encι = enc_s⦄
-
-      ε0 : (UV : ↥ S) → 𝟘 < ps.0 UV
-      ε0 UV = ps.1 ⬝₀ ⬝ UV
-
-      ε1 : (UV : ↥ S) → ps.0 UV ≤ 𝟙
-      ε1 UV =
-          obtain (out_ex (ps.1 ⬝₁))
-            λ c hc. le_trans (le-HasSum (hc ⬝₀) UV λ j _. le_of_lt (ε0 j)) (hc ⬝₁)
-
-      εT : Tendsto ps.0 cofinite (𝓝 𝟘)
-      εT =
-          obtain (out_ex (ps.1 ⬝₁)) λ c hc. Summable.Tendsto-cofinite-zero (HasSum.summable (hc ⬝₀))
-
-      urys : (UV : ↥ S)
-          → ∃ λ (g : X →ᶜ ℝ). El (
-              EqOnᵖ ⟦ g ⟧ 𝟘 UV.0.0
-              ∧ᵖ EqOnᵖ ⟦ g ⟧ (λ _. ps.0 UV) (UV.0.1 ᶜ)
-              ∧ᵖ ∀ᵖ λ y. ⟦ g ⟧ y ∈ᵖ Set.Icc 𝟘 (ps.0 UV))
-      urys UV =
-          obtain
-            (exists_continuous_zero-one_of_IsClosed IsClosed.closure
-              (IsOpen.IsClosed-compl
-                (IsTopologicalBasis.is_open hB (Set.mem-prod.0 (Sprop UV ⬝₀)).1))
-              (Disjoint.mono_right (Set.compl-subset-compl.1 (Sprop UV ⬝₁)) Disjoint.compl_right))
-            λ g hg. ∣ (ps.0 UV • g,
-              in_and
-                (EqOn.fold λ x hx.
-                  ContinuousMap.smul_apply (ps.0 UV) g x
-                  ∙ ap (λ r. ps.0 UV • r)
-                      (EqOn.unfold hg.0 x (Set.mem_of_subset_of_mem subset-closure hx))
-                  ∙ smul-eq-mul _ _
-                  ∙ ap (λ r. ps.0 UV * r) (Pi.zero_apply x)
-                  ∙ mul-zero _
-                  ∙ sym (Pi.zero_apply x))
-                (in_and
-                  (EqOn.fold λ x hx.
-                    ContinuousMap.smul_apply (ps.0 UV) g x
-                    ∙ ap (λ r. ps.0 UV • r) (EqOn.unfold hg.1.0 x hx)
-                    ∙ smul-eq-mul _ _
-                    ∙ ap (λ r. ps.0 UV * r) (Pi.one_apply x)
-                    ∙ mul-one _)
-                  (in_all λ y.
-                    rw (ContinuousMap.smul_apply, smul-eq-mul (ps.0 UV))
-                      (Set.mem-Icc.1 (mul_nonneg (le_of_lt (ε0 UV)) (Set.mem-Icc.0 (hg.1.1 y)).0,
-                        mul-le_of_le-one_right (le_of_lt (ε0 UV))
-                          (Set.mem-Icc.0 (hg.1.1 y)).1))))) ∣₁
-
-      fs : (UV : ↥ S)
-          → Subtype λ (g : X →ᶜ ℝ).
-            EqOnᵖ ⟦ g ⟧ 𝟘 UV.0.0
-            ∧ᵖ EqOnᵖ ⟦ g ⟧ (λ _. ps.0 UV) (UV.0.1 ᶜ)
-            ∧ᵖ ∀ᵖ λ y. ⟦ g ⟧ y ∈ᵖ Set.Icc 𝟘 (ps.0 UV)
-      fs UV = let h = in_exists (urys UV) in (Classical.choose h, Classical.choose_spec h)
-
-      f01 : (UV : ↥ S) (y : X) → ⟦ (fs UV).0 ⟧ y ∈ Set.Icc {α = ℝ} 𝟘 𝟙
-      f01 UV y = Set.mem_of_subset_of_mem (Set.Icc.subset-Icc_right (ε1 UV)) (((fs UV).1 ⬝₁ ⬝₁) ⬝ y)
-
-      F : ⦃t : TopologicalSpace (↥ S)⦄ ⦃d : DiscreteTopology (↥ S)⦄ → X → ↥ S →ᵇ ℝ
-      F y =
-          BoundedContinuousFunction.mk_of_discrete (λ UV. ⟦ (fs UV).0 ⟧ y) 𝟙
-            λ a b. Real.dist-le_of_mem-Icc_01 (f01 a y) (f01 b y)
-
-      hF : ⦃t : TopologicalSpace (↥ S)⦄ ⦃d : DiscreteTopology (↥ S)⦄ (y : X) (UV : ↥ S)
-          → ⟦ F y ⟧ UV ≡ ⟦ (fs UV).0 ⟧ y
-      hF y UV = BoundedContinuousFunction.mk_of_discrete_apply _ _ _ UV
-
-      hsub :
-          (δ : ℝ) → ◌≤◌ (set_of λ (UV : ↥ S). δ ≤ᵖ ps.0 UV) ((set_of λ (UV : ↥ S). ps.0 UV <ᵖ δ) ᶜ)
-      hsub δ =
-          unfold ◌≤ᵖ◌ in
-          Set.Subset.fold λ UV h.
-            (Set.mem-compl_iff _ _).1
-              λ h2. (not-lt {a = ps.0 UV} {b = δ}).1 (unfold Set ◌∈ᵖ◌ in h) unfold Set ◌∈ᵖ◌ in h2
-
-      hfin : (δ : ℝ) → 𝟘 < δ → Set.Finite (set_of λ (UV : ↥ S). δ ≤ᵖ ps.0 UV)
-      hfin δ δ0 =
-          Set.Finite.subset
-            (Filter.mem-cofinite.0 unfold Eventuallyᵖ in Tendsto.eventually εT (gt-mem-nhds δ0))
-            (hsub δ)
-
-      fin : ⦃t : TopologicalSpace (↥ S)⦄ ⦃d : DiscreteTopology (↥ S)⦄ (x : X) (δ : ℝ)
-          → 𝟘 < δ
-          → ∀ᶠ (𝓝 x) λ y.
-            ∀ᵖ
-              λ (UV : ↥ S). UV ∈ᵖ set_of (λ UV. δ ≤ᵖ ps.0 UV) →ᵖ dist (⟦ F y ⟧ UV) (⟦ F x ⟧ UV) ≤ᵖ δ
-      fin x δ δ0 = (Eventually.all_Finite (hfin δ δ0)).1 λ UV _.
-          Eventually.mono
-            (Tendsto.Eventually-mem (Continuous.tendsto (ContinuousMap.continuous (fs UV).0) x)
-              (Metric.closed_ball-mem-nhds _ δ0))
-            λ y h. rw (hF y UV, hF x UV) unfold Set closed_ball ◌∈ᵖ◌ in h
-
-      upδ : ⦃t : TopologicalSpace (↥ S)⦄ ⦃d : DiscreteTopology (↥ S)⦄ (x : X) (δ : ℝ)
-          → 𝟘 < δ
-          → ∀ᶠ (𝓝 x) λ y. dist (F y) (F x) ≤ᵖ δ
-      upδ x δ δ0 = Eventually.mono (fin x δ δ0) λ y hy.
-          (BoundedContinuousFunction.dist-le {f = F y} {g = F x} (le_of_lt δ0)).1 λ UV.
-            or_elim (le_total δ (ps.0 UV)) (λ hle. hy ⬝ UV ⬝ unfold Set ◌∈ᵖ◌ in hle)
-              λ hle.
-                rw (hF y UV, hF x UV)
-                  (le_trans
-                    (Real.dist-le_of_mem-Icc (((fs UV).1 ⬝₁ ⬝₁) ⬝ y) (((fs UV).1 ⬝₁ ⬝₁) ⬝ x))
-                    (rw (sub-zero (ps.0 UV)) hle))
-
-      ev_cb : ⦃t : TopologicalSpace (↥ S)⦄ (x : X) (δ : ℝ) (g : X → ↥ S →ᵇ ℝ) (c : ↥ S →ᵇ ℝ)
-          → ∀ᶠ (𝓝 x) (λ y. dist (g y) c ≤ᵖ δ)
-          → g ⁻¹' closed_ball c δ ∈ 𝓝 x
-      ev_cb x δ g c h = unfold Eventuallyᵖ Set closed_ball ◌∈ᵖ◌ in h
-
-      up : ⦃t : TopologicalSpace (↥ S)⦄ ⦃d : DiscreteTopology (↥ S)⦄ (x : X)
-          → 𝓝 x ≤ Filter.comap F (𝓝 (F x))
-      up x =
-          (Filter.HasBasis.ge_iff (Filter.HasBasis.comap F Metric.nhds-basis-closed_ball)).1
-            λ δ δ0. ev_cb x δ F (F x) (upδ x δ δ0)
-
-      sub_ball : ⦃t : TopologicalSpace (↥ S)⦄ (g : X → ↥ S →ᵇ ℝ) (c : ↥ S →ᵇ ℝ) (r : ℝ) (V : Set X)
-          → ((y : X) → dist (g y) c < r → y ∈ V)
-          → ◌≤◌ (g ⁻¹' ball c r) V
-      sub_ball g c r V h = unfold ◌≤ᵖ◌ in Set.Subset.fold λ y hy. h y unfold Set ball ◌∈ᵖ◌ in hy
-
-      sep : ⦃t : TopologicalSpace (↥ S)⦄ ⦃d : DiscreteTopology (↥ S)⦄ (UV : ↥ S) (x y : X)
-          → x ∈ UV.0.0
-          → dist (F y) (F x) < ps.0 UV
-          → y ∈ UV.0.1
-      sep UV x y hx hy = suppose_not λ hyV.
-          let e : dist (⟦ F y ⟧ UV) (⟦ F x ⟧ UV) ≡ dist (ps.0 UV) 𝟘 =
-            ap₂ dist (hF y UV ∙ EqOn.unfold ((fs UV).1 ⬝₁ ⬝₀) y ((Set.mem-compl_iff _ _).1 hyV))
-              (hF x UV ∙ EqOn.unfold ((fs UV).1 ⬝₀) x hx ∙ Pi.zero_apply x) in
-          let h : ps.0 UV ≤ dist (⟦ F y ⟧ UV) (⟦ F x ⟧ UV) =
-            rw (e, Real.dist-eq _ 𝟘, sub-zero (ps.0 UV)) (le-abs_self _) in
-          not-lt.1 h (lt_of_le_of_lt (BoundedContinuousFunction.dist-coe-le-dist {β = ℝ} UV) hy)
-
-      down : ⦃t : TopologicalSpace (↥ S)⦄ ⦃d : DiscreteTopology (↥ S)⦄ (x : X)
-          → Filter.comap F (𝓝 (F x)) ≤ 𝓝 x
-      down x =
-          (Filter.HasBasis.le-basis_iff (Filter.HasBasis.comap F Metric.nhds-basis-ball)
-              (IsTopologicalBasis.nhds-HasBasis hB)).1
-            λ V hV.
-              obtain
-                (IsTopologicalBasis.exists_closure-subset hB
-                  (IsTopologicalBasis.mem-nhds hB (hV ⬝₀) (hV ⬝₁)))
-                λ U hU.
-                  let UV : ↥ S = ((U, V), mk_s U V hU.0 (hV ⬝₀) hU.1.1) in
-                  ∣ (ps.0 UV, (ε0 UV, sub_ball F (F x) _ V λ y. sep UV x y hU.1.0)) ∣₁
-
-pub mod PseudoMetrizableSpace where
-  -- *Urysohn's metrization theorem* (Tychonoff's version):
-  -- a regular topological space with second countable topology `X` is metrizable,
-  -- i.e., there exists a pseudometric space structure that generates the same topology.
-  pub of_regular_space_second_countable_topology {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃regX : RegularSpace X⦄
-      ⦃sctX : SecondCountableTopology X⦄
-      → PseudoMetrizableSpace X
-  of_regular_space_second_countable_topology X =
-      obtain (TopologicalSpace.exists_IsInducing-l-infty X) λ f. IsInducing.pseudo_metrizable_space
-
-pub mod TopologicalSpace where
-  -- A T₃ topological space with second countable topology can be embedded into l^∞, that is,
-  -- `ℕ →ᵇ ℝ`.
-  pub exists_embedding-l-infty {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t3X : T3Space X⦄
-      ⦃sctX : SecondCountableTopology X⦄
-      → ∃ λ (f : X → ℕ →ᵇ ℝ). IsEmbedding f
-  exists_embedding-l-infty X =
-      ∥∥₁_map (exists_IsInducing-l-infty X) λ (f, hf). (f, IsInducing.is_embedding hf)
-
-  -- *Urysohn's metrization theorem* (Tychonoff's version): a T₃ topological space with second
-  -- countable topology `X` is metrizable, i.e., there exists a metric space structure that
-  -- generates the same topology.
-  pub metrizable_space_of_t3_second_countable {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t3X : T3Space X⦄
-      ⦃sctX : SecondCountableTopology X⦄
-      → MetrizableSpace X
-  metrizable_space_of_t3_second_countable X =
-      obtain (exists_embedding-l-infty X) λ f. IsEmbedding.metrizable_space
-
--- ── rulesets
-pub ruleset unmarked = (TopologicalSpace.metrizable_space_of_t3_second_countable,
-    PseudoMetrizableSpace.of_regular_space_second_countable_topology)
+  -- If `X` is an infinite Hausdorff topological space, then there exists an infinite set
+  -- `s : Set X` whose induced topology is the discrete topology.
+  pub exists_Infinite-DiscreteTopology : ∃ λ (s : Set X). Set.Infinite s × DiscreteTopology (↥ s)
+  exists_Infinite-DiscreteTopology = obtain exists_topology-IsEmbedding_nat λ f hf. ∣ (Set.range f,
+      (Set.Infinite.range_of_Injective hf.injective',
+      IsEmbedding.discrete_topology (Homeomorph.is_embedding (Homeomorph.symm
+          (IsEmbedding.to_homeomorph hf))))) ∣₁

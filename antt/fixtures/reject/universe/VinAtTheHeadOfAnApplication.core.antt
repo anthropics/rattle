@@ -1,9 +1,9 @@
--- expect: reject [CannotInfer] probe
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Introductions are checked and eliminations inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not types"), and a `vin` is an
--- introduction, though it carries its type's data (docs/kernel/universe.md, "Unstable formers as input"). The head of an
--- application is inferred. Under `the` it is accepted: accept/universe/VinUnderAnAscriptionIsEliminated.
+-- The data that a `vin` carries form a type, by the V formation rule itself, wherever it stands (docs/kernel/universe.md, "Unstable
+-- formers as input", part 1). At 0 the carried type has computed to A, and says nothing of `e`. Here `e` has a function and no proof
+-- that it is an equivalence. All the other premises hold.
 
-probe : (X Y B : Type 0) (e : Equiv {0} (X → Y) B) (f : X → Y) (a : X) → Y
-probe = λ X Y B e f a. (vin 0 (X → Y) B e f (e.0 f)) a
+t : (A B : Type 0) (e : {0 : A → B}) (a : A) → A
+t = λ A B e a. vin 0 A B e a (e.0 a)

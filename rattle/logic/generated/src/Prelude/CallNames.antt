@@ -1,64 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which system call an operation is. These have no level, so `main`'s limit and a function's agree on them.
-
-from Prim.Native.Nat use zero, ℕ
-from Prim.Native.String use String
-from RattleDenotation.Operations use Builtin, system_call
-from RattleIntegers.Integer use pos
-from RattleLanguage.Target use is_report
-from RattleLanguage.Value use Value
-from RattleLinuxSignatures.Commands use commands
-from RattleLinuxSignatures.Signatures use look_up, signature_of
-from RattleSpecs.SystemCalls use
-    CallSignature, Parameter, returns_number, returns_word, starts_as, takes_u32, takes_u8,
-    takes_usize
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
+-- The usual specs of a function that takes a lock, and of one that gives it back.
+mod Locks {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleDescriptions.Callable {𝓁} use Over
+from RattleDescriptions.Locking use Acquires, Debt, EndsWithin, paying
+from RattleDescriptions.Spec {𝓁} use
+    Limit, Post, Pre, SourceRun, WrittenChange, both_triples, constantly, map_over
+from RattleOwnership.Setting {𝓁} use Setting, the_base
+from RattleOwnership.Source {𝓁} use SourceType
+from RattleSpecs.Accounts use Account
+from std.Bool use false
 from std.List use List, [], ◌∷◌
-from std.Option use none, some
+from std.Logic use Lift
 from std.Path use ◌≡◌
 
-abbrev pub IsCallNamed : String → Builtin → Type 0
-IsCallNamed wanted (system_call name _) = wanted ≡ name
-IsCallNamed _ _ = ⊥
+abbrev pub within_some_limit :
+    (types : List SourceType) → Account → (ℕ → Over types (Type 𝓁)) → Over types (Type 𝓁)
+within_some_limit [] it Ends = EndsWithin it Ends
+within_some_limit (_ ∷ rest) it Ends = λ x. within_some_limit rest it λ limit. Ends limit x
 
-abbrev pub IsCallOn : String → ℕ → Builtin → Type 0
-IsCallOn wanted number (system_call name (Value.int _ (pos first) ∷ _)) =
-    (wanted ≡ name) × (number ≡ first)
-IsCallOn _ _ _ = ⊥
+abbrev pub of_the_debt :
+    (types : List SourceType) (A : Type (𝓁 + 1)) → (Debt → A) → Over types Debt → Over types A
+of_the_debt [] _ clause debt = clause debt
+of_the_debt (_ ∷ rest) A clause debt = λ x. of_the_debt rest A clause (debt x)
 
--- ---- A limit may name only a call that exists, or a ban on it would ban nothing
+mod _ {parameters : List SourceType} {result : SourceType} where
+  abbrev pub acquiring_rule :
+      Limit parameters
+      → (result.Value → Debt)
+      → (total_if : Pre parameters) → Post parameters result
+      → WrittenChange parameters result
+  acquiring_rule allows debt total_if post = record {
+    requires = λ _. constantly parameters (Unit {𝓁});
+    ensures = λ before this.
+        map_over {A = result.Value → Type 𝓁} {B = result.Value → Account → Type 𝓁} parameters
+          (λ P r after. P r × Acquires (debt r) before after) (post this);
+    total_if = λ before this.
+        within_some_limit parameters before λ limit. total_if (record this { lock_limit = limit });
+    allows = allows;
+    serves_in_debt = false;
+  }
 
--- A report counts as its panic, so no ban by name reaches it.
-abbrev pub IsKnownCall : String → Type 0
-IsKnownCall name = elim (signature_of name) [ some _ ↦ cond (is_report name) ⊥ Unit | none ↦ ⊥ ]
+  abbrev pub releasing_rule :
+      Limit parameters → Over parameters Debt → WrittenChange parameters result
+  releasing_rule allows debt = record {
+    requires = λ _. constantly parameters (Unit {𝓁});
+    ensures = λ before _.
+        of_the_debt parameters (result.Value → Account → Type 𝓁)
+          (λ it _ after. Lift {0, 𝓁} (paying it before ≡ after)) debt;
+    total_if = λ _. constantly parameters (Unit {𝓁});
+    allows = allows;
+    serves_in_debt = false;
+  }
 
-abbrev pub AreKnownCalls : List String → Type 0
-AreKnownCalls [] = Unit
-AreKnownCalls (first ∷ rest) = elim (signature_of first) [
-  | some _ ↦ cond (is_report first) ⊥ (AreKnownCalls rest)
-  | none ↦ ⊥
-]
-
-abbrev pub starts_with_number : List Parameter → Bool
-starts_with_number (starts_as _ ∷ rest) = starts_with_number rest
-starts_with_number (takes_u8 ∷ _) = true
-starts_with_number (takes_u32 ∷ _) = true
-starts_with_number (takes_usize ∷ _) = true
-starts_with_number _ = false
-
-abbrev pub takes_number_first : CallSignature → Bool
-takes_number_first (returns_number parameters _ _) = starts_with_number parameters
-takes_number_first (returns_word parameters _) = starts_with_number parameters
-takes_number_first _ = true  -- a descriptor, or an exit's status
-
--- The command that picks a row is always the same number.
-abbrev pub starts_with_command : String → Bool
-starts_with_command name = elim (look_up commands name) [ some (zero, _) ↦ true | _ ↦ false ]
-
-abbrev pub IsKnownCallOnANumber : String → Type 0
-IsKnownCallOnANumber name = elim (signature_of name) [
-  | some it ↦ cond (takes_number_first it && not (starts_with_command name)) (Unit {0}) ⊥
-  | none ↦ ⊥
-]
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {parameters : List SourceType} {result : SourceType} where
+  -- It pays the debt that its arguments name if its thread owes that, and it is total. `debt` skips
+  -- the call's place, so that it binds each parameter where a condition would.
+  abbrev pub releasing :
+      Limit parameters
+      → (Unit {0} → Over parameters Debt)
+      → SourceRun parameters result
+      → Type (𝓁 + 2)
+  releasing allows debt run = both_triples (releasing_rule allows (debt tt)) run

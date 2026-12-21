@@ -2,97 +2,101 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Advice {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+mod ImplAllocatorPlaceVariables {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌^◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Writing.Ranking use AreRanked
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Quantifiers use All-push
-from RattleLemmas.Proofs.Sorting use All-permutation
-from native.Bits use bit_or-mod-two-pow, zero-bit_or
-from native.List use length, length-replicate
-from native.Nat use mod-eq_of_lt
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ◌≡◌
+from Rattle.flat.specs.Internal.Writing.Scan use plan_of
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Kept use
+    follows_plan, found_is_found, same_assigned
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Ranges use is_starting, still_linked
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Steps use keeps_then
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Turns use
+    few_ops, variable_is_due, variable_turn, variables_are_done
+from Rattle.flat.specs.Lemmas.Writing.Allocating.Waiting use starts_here
+from Rattle.flat.specs.Swept use count, swept
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.specializer.contracts {𝓁} use table-Table-read-Hidden
+from RattleLemmas.Proofs.Lists.Appending use length-push
+from native.List use length
+from std.Path use ap, refl, ◌≡◌
 
--- The low word of some fields is clear if that of each is.
-both_clear : {a b : ℕ} → a % 2 ^ 32 ≡ 0 → b % 2 ^ 32 ≡ 0 → bit_or a b % 2 ^ 32 ≡ 0
-both_clear {a} {b} first second = rw (bit_or-mod-two-pow 32 a b, first, second) (zero-bit_or 0)
+pub allocate-impl-Allocator-place_variables-overflow_add-count :
+    ⦃hidden-0 : table-Table-read-Hidden⦄
+    → goal.allocate-impl-Allocator-place_variables-overflow_add-count-goal
+allocate-impl-Allocator-place_variables-overflow_add-count known =
+    let given = known.requires.turn in
+    let now =
+      is_starting given known.loop-soonest.invariant.0 known.requires.inside.0
+        (known.loop-soonest.invariant.2 given.b given.origin given.is_given given.follows
+          given.turn)
+        known.loop-soonest-test.is in
+    omega only (known.low-2.ensures.value, now.has_life)
 
-low_word : {high low : ℕ} → high % 2 ^ 32 ≡ 0 → low < 2 ^ 32 → bit_or high low % 2 ^ 32 ≡ low
-low_word {high} {low} clear small =
-    rw (bit_or-mod-two-pow 32 high low, clear, mod-eq_of_lt small) (zero-bit_or low)
+pub allocate-impl-Allocator-place_variables-place-requires : ⦃hidden-0 : table-Table-read-Hidden⦄
+    → goal.allocate-impl-Allocator-place_variables-place-requires-goal
+allocate-impl-Allocator-place_variables-place-requires known =
+    let given = known.requires.turn in
+    let now =
+      is_starting given known.loop-soonest.invariant.0 known.requires.inside.0
+        (known.loop-soonest.invariant.2 given.b given.origin given.is_given given.follows
+          given.turn)
+        known.loop-soonest-test.is in
+    (known.loop-soonest.invariant.1,
+      still_linked known.loop-soonest.invariant.0 known.requires.inside.2,
+      omega only (known.low-2.ensures.value, now.has_life), omega only now.has_life,
+      omega only known.if-frame_size-gt2147483647.is)
 
-under_fields : (rank light first last index : ℕ)
-    → index < 2 ^ 32
-    → bit_or
-          (bit_or
-            (bit_or
-              (bit_or (rank * 2 ^ 49 % 2 ^ 64) (light * 2 ^ 48 % 2 ^ 64))
-              (first * 2 ^ 40 % 2 ^ 64))
-            (last * 2 ^ 32 % 2 ^ 64))
-          index
-        % 2 ^ 32
-      ≡ index
-under_fields _ _ _ _ _ =
-    low_word
-      (both_clear (both_clear (both_clear (omega only) (omega only)) (omega only)) (omega only))
+pub allocate-impl-Allocator-place_variables-loop-soonest-preserved :
+    ⦃hidden-0 : table-Table-read-Hidden⦄
+    → goal.allocate-impl-Allocator-place_variables-loop-soonest-preserved-goal
+allocate-impl-Allocator-place_variables-loop-soonest-preserved known =
+    (keeps_then known.loop-soonest.invariant.0 known.place.ensures.keeps,
+      rw known.next_waiting-soonest.ensures.rest known.place.ensures.within,
+      λ b origin (shaped, is_swept) (kept, counts) first.
+        let turn =
+          known.loop-soonest.invariant.2 b origin (shaped, is_swept) (kept, counts) first in
+        let keeps = keeps_then kept known.loop-soonest.invariant.0 in
+        let inside = rw counts at known.requires.inside.0 in
+        let few = is_swept.has_tables.are_few.0 in
+        let small = few_ops b origin shaped is_swept in
+        let (number, below, is, starts) =
+          starts_here b origin turn.variables few (omega only (inside, small))
+            known.loop-soonest-test.is in
+        let low : known.low.result ≡ number =
+          omega only (known.low.ensures.value, is, below, few) in
+        let index : known.args.count + known.low-2.result ≡ count b origin + number =
+          omega only (known.low-2.ensures.value, is, below, few, counts) in
+        let read = rw (same_assigned b keeps, low) at known.item-is_float.ensures.value in
+        let kind : (swept b origin).is_float number ≡ known.item-is_float.result.is_float =
+          rw (found_is_found origin.assigned number _ read) in
+        let due =
+          variable_is_due b origin shaped is_swept turn inside number below is starts refl in
+        let scan =
+          known.place.ensures.places (plan_of b origin) turn.placed turn.now
+            (follows_plan b keeps is_swept, rw (index, ← kind) due) turn.is_past turn.scan in
+        rw known.next_waiting-soonest.ensures.rest (
+          variable_turn b origin shaped is_swept turn inside number below is starts refl _ _ _ _
+            known.place.ensures.leaves (rw index at scan) known.next_waiting-soonest.ensures.pops))
 
-ranks_one : {ranked : List ℕ} {lives : ℕ} (it : ℕ)
-    → AreRanked ranked lives
-    → it % 2 ^ 32 < lives
-    → AreRanked (ranked ++ [ it ]) lives
-ranks_one {ranked} {lives} it = All-push (λ other. other % 2 ^ 32 < lives) ranked it
+pub allocate-impl-Allocator-place_variables-loop-soonest-smaller :
+    ⦃hidden-0 : table-Table-read-Hidden⦄
+    → goal.allocate-impl-Allocator-place_variables-loop-soonest-smaller-goal
+allocate-impl-Allocator-place_variables-loop-soonest-smaller known =
+    let same = ap length known.place.ensures.leaves.waiting in
+    let other : ¬ (known.loop-soonest.soonest ≡ 2 ^ 64 - 1) =
+      omega only (known.loop-soonest-test.is, known.requires.inside.0, (known).ranges.count) in
+    grind_qf only (same, other, ap length known.next_waiting-soonest.ensures.pops,
+      length-push known.borrow-next_waiting.new.waiting known.next_waiting-soonest.result)
 
-pub allocate-advice-entry-returns : goal.allocate-advice-entry-returns-goal
-allocate-advice-entry-returns known = under_fields _ _ _ _ _ known.ranges.index
-
-pub allocate-advice-impl-Advice-give-share_out-requires :
-    goal.allocate-advice-impl-Advice-give-share_out-requires-goal
-allocate-advice-impl-Advice-give-share_out-requires known =
-    let ranked = known.rank_variables.ensures.value in
-    let lives = length known.args.s.now.lives in
-    rw (known.fill.ensures.value, length-replicate, known.len-4.ensures.value)
-      (elim known.if-len-gt1.branch [
-        | inl way ↦ rw way.self-ranked-is (
-            All-permutation (λ it. it % 2 ^ 32 < lives) _ _ way.sort_descending.ensures.same ranked)
-        | inr way ↦ rw way.self-ranked-is ranked
-      ])
-
-pub allocate-advice-impl-Advice-rank_values-loop-later-preserved :
-    goal.allocate-advice-impl-Advice-rank_values-loop-later-preserved-goal
-allocate-advice-impl-Advice-rank_values-loop-later-preserved known =
-    loops.ranged_at (known.loop-later.later + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let so_far = known.loop-later.invariant.holds in
-          elim known.after-if-call-end.branch [
-            | inl way ↦
-                rw (way.self-ranked-is, way.push.ensures.items)
-                  (ranks_one _ so_far (
-                    omega only (way.entry.ensures.value, known.position.is,
-                      known.loop-later-test.is, known.len-count.ensures.value,
-                      known.requires.lives)))
-            | inr way ↦ rw way.self-ranked-is so_far
-          ];
-    })
-
-pub allocate-advice-impl-Advice-rank_variables-loop-number-preserved :
-    goal.allocate-advice-impl-Advice-rank_variables-loop-number-preserved-goal
-allocate-advice-impl-Advice-rank_variables-loop-number-preserved known =
-    loops.ranged_at (known.loop-number.number + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let so_far = known.loop-number.invariant.holds in
-          elim known.after-if-not-is_float.branch [
-            | inl way ↦
-                rw (way.self-ranked-is, way.push.ensures.items)
-                  (ranks_one _ so_far (
-                    omega only (way.entry.ensures.value, known.after.ensures.value,
-                      known.loop-number-test.is, known.len.ensures.value, known.requires.lives)))
-            | inr way ↦ rw way.self-ranked-is so_far
-          ];
-    })
+pub allocate-impl-Allocator-place_variables-returns-clause-places :
+    ⦃hidden-0 : table-Table-read-Hidden⦄
+    → goal.allocate-impl-Allocator-place_variables-returns-clause-places-goal
+allocate-impl-Allocator-place_variables-returns-clause-places known = bridge.but known.args.s.new (
+    simp (known.end-s, known.end-self)
+      (λ b origin (shaped, is_swept) (kept, counts) first _.
+          variables_are_done b origin shaped is_swept
+            (((simp (known.end-s, known.end-self) at
+                (bridge.beside known.args.s.new known.loop-soonest.invariant.2)).0)
+              b origin (shaped, is_swept) (kept, counts) first)
+            (rw counts at known.requires.inside.0) refl known.loop-soonest-test.is,
+        refl))

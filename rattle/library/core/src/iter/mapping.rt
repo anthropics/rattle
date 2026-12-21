@@ -1,407 +1,98 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Adapters that change each item.
+//! What each iterator holds, for the crate that shows them.
 
-use crate::marker::Model;
+use crate::char::DecodeUtf16;
+use crate::future::Ready;
+use crate::iter::{
+    Chain, Cloned, Copied, Cycle, Enumerate, Filter, FilterMap, Flatten, Fuse, Inspect, Map, MapWhile, OnceWith,
+    Peeking, Repeat, RepeatN, Rev, Scan, Skip, SkipWhile, StepBy, Successors, Take, TakeWhile, Zip,
+};
+use crate::option::IntoIter;
+use crate::slice::{
+    ArrayWindows, ChunkBy, Chunks, ChunksExact, Iter, RChunks, RChunksExact, Split, SplitInclusive, Windows,
+};
+use crate::str::Bytes;
 
-#[derive(Clone, Drop)]
-pub struct Map<I, F> {
-    pub(super) iter: I,
-    pub(super) function: F,
-}
-
-impl<I, F> Model for Map<I, F> {
-    ghost Value = { specs.iter.Mapping I F };
-    ghost Map = { λ iter function. record { source = iter; function = function } };
-}
-
-impl<B, I: Iterator, F: FnMut(I::Item) -> B + Unconditional> Iterator for Map<I, F> {
-    type Item = B;
-
-    ghost next_gives = { specs.iter.Maps I-Iterator.next_gives F-FnMut.post };
-    ghost remaining = { specs.remaining.mapping I-Iterator.remaining F-FnMut.post };
-
-    #[inline]
-    fn next(&mut self) -> Option<B>
-        total_if {
-            ((new : I) → I-Iterator.next-total_if this-call (record { old = self.old.source; new = new }))
-            × ((f : _) (x : _) → F-FnMut.call_mut-total_if this-call f x)
+macro_rules! parts {
+    ($($function:ident($Type:ident<$($parameter:ident),*>) -> ($($field:ident: $Field:ty),*);)*) => {$(
+        pub fn $function<$($parameter),*>(it: &$Type<$($parameter),*>) -> ($(&$Field,)*) {
+            ($(&it.$field,)*)
         }
-        panics_only_if {
-            ((it : _) × I-Iterator.next-allows this-call it panic)
-            ⊎ ((f : _) × ((x : _) × F-FnMut.call_mut-allows this-call f x panic))
+    )*};
+}
+
+parts! {
+    chain(Chain<A, B>) -> (first: Option<A>, second: Option<B>);
+    cloned(Cloned<I>) -> (iter: I);
+    copied(Copied<I>) -> (iter: I);
+    cycle(Cycle<I>) -> (whole: I, rest: I);
+    decode_utf16(DecodeUtf16<I>) -> (units: I, unread: Option<u16>);
+    enumerate(Enumerate<I>) -> (iter: I, count: usize);
+    filter(Filter<I, P>) -> (iter: I);
+    filter_map(FilterMap<I, F>) -> (iter: I);
+    flatten(Flatten<I, U>) -> (iter: Option<I>, front: Option<U>, back: Option<U>);
+    fuse(Fuse<I>) -> (iter: Option<I>);
+    inspect(Inspect<I, F>) -> (iter: I);
+    map(Map<I, F>) -> (iter: I);
+    map_while(MapWhile<I, F>) -> (iter: I);
+    once_with(OnceWith<F>) -> (function: Option<F>);
+    option(IntoIter<T>) -> (rest: Option<T>);
+    peeking(Peeking<I, T>) -> (iter: I, peeked: Option<Option<T>>);
+    repeat(Repeat<T>) -> (value: T);
+    repeat_n(RepeatN<T>) -> (count: usize, value: Option<T>);
+    rev(Rev<I>) -> (iter: I);
+    scan(Scan<I, S, F>) -> (iter: I, state: S);
+    skip(Skip<I>) -> (iter: I, count: usize);
+    skip_while(SkipWhile<I, P>) -> (iter: I, is_done: bool);
+    step_by(StepBy<I>) -> (iter: I, gap: usize, has_started: bool);
+    successors(Successors<T, F>) -> (next: Option<T>);
+    take(Take<I>) -> (iter: I, count: usize);
+    take_while(TakeWhile<I, P>) -> (iter: I, is_done: bool);
+    zip(Zip<A, B>) -> (left: A, right: B);
+}
+
+pub fn ready<T>(it: &Ready<T>) -> &Option<T> {
+    &it.0
+}
+
+// ---- Slices
+
+pub fn bytes<'a, 'b>(it: &'b Bytes<'a>) -> &'b Iter<'a, u8> {
+    &it.rest
+}
+
+pub fn array_windows<'a, T, const N: usize>(it: &ArrayWindows<'a, T, N>) -> &'a [T] {
+    it.windows.rest
+}
+
+macro_rules! cutting {
+    ($($function:ident($Type:ident))*) => {$(
+        /// What is left, and the size of a piece.
+        pub fn $function<'a, T>(it: &$Type<'a, T>) -> (&'a [T], usize) {
+            (it.rest, it.size)
         }
-        spec defaults {
-            record {
-              ends = λ bounds. (λ _. (bounds.0).0 _, (bounds.1.0).0);
-              panics = elim [ inl cause ↦ inl (inl cause) | inr cause ↦ inr (inl (inl cause)) ];
-            }
+    )*};
+}
+
+cutting! { chunks(Chunks) rchunks(RChunks) windows(Windows) }
+
+pub fn chunks_exact<'a, T>(it: &ChunksExact<'a, T>) -> (&'a [T], usize) {
+    (it.items.split_at(it.end).0, it.size)
+}
+
+pub fn rchunks_exact<'a, T>(it: &RChunksExact<'a, T>) -> (&'a [T], usize) {
+    rchunks(&it.chunks)
+}
+
+macro_rules! splitting {
+    ($($function:ident($Type:ident))*) => {$(
+        /// What is left, unless it has given the last piece.
+        pub fn $function<'a, T, P>(it: &$Type<'a, T, P>) -> Option<&'a [T]> {
+            it.rest
         }
-    {
-        let item = self.iter.next()?;
-        Some((self.function)(item))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>)
-        total_if { (it : _) → I-Iterator.size_hint-total_if this-call it }
-        panics_only_if { (it : _) × I-Iterator.size_hint-allows this-call it panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).1.0; panics = λ cause. inl (inr (inl cause)) } }
-    {
-        self.iter.size_hint()
-    }
+    )*};
 }
 
-impl<B, I, F> DoubleEndedIterator for Map<I, F>
-where
-    I: Iterator + DoubleEndedIterator,
-    F: FnMut(I::Item) -> B + Unconditional,
-{
-    ghost next_back_gives = { specs.iter.Maps I-DoubleEndedIterator.next_back_gives F-FnMut.post };
-    ghost remaining_back = {
-        specs.remaining.mapping I-DoubleEndedIterator.remaining_back F-FnMut.post
-    };
-
-    #[inline]
-    fn next_back(&mut self) -> Option<B> {
-        let item = self.iter.next_back()?;
-        Some((self.function)(item))
-    }
-}
-
-impl<B, I, F> ExactSizeIterator for Map<I, F>
-where
-    I: Iterator + ExactSizeIterator,
-    F: FnMut(I::Item) -> B + Unconditional,
-{
-    ghost len_gives = { λ it. I-ExactSizeIterator.len_gives it.source };
-
-    fn len(&self) -> usize {
-        self.iter.len()
-    }
-}
-
-#[derive(Clone, Drop)]
-pub struct Cloned<I> {
-    pub(super) iter: I,
-}
-
-impl<I> Model for Cloned<I> {
-    ghost Value = { I };
-    ghost Cloned = { λ iter. iter };
-}
-
-impl<'a, T: Clone + 'a, I: Iterator<Item = &'a T>> Iterator for Cloned<I> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.Clones I-Iterator.next_gives T-Clone.is_clone };
-    ghost remaining = { specs.remaining.cloning I-Iterator.remaining T-Clone.is_clone };
-
-    #[inline]
-    fn next(&mut self) -> Option<T>
-        total_if {
-            ((new : I) → I-Iterator.next-total_if this-call (record { old = self.old; new = new }))
-            × ((x : _) → T-Clone.clone-total_if this-call x)
-        }
-        panics_only_if {
-            ((it : _) × I-Iterator.next-allows this-call it panic)
-            ⊎ ((x : _) × T-Clone.clone-allows this-call x panic)
-        }
-        spec defaults {
-            record {
-              ends = λ bounds. (λ _. (bounds.1.0).0 _, (bounds.0).0);
-              panics = elim [ inl cause ↦ inr (inl (inl cause)) | inr cause ↦ inl (inl cause) ];
-            }
-        }
-    {
-        Some(T::clone(self.iter.next()?))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>)
-        total_if { (it : _) → I-Iterator.size_hint-total_if this-call it }
-        panics_only_if { (it : _) × I-Iterator.size_hint-allows this-call it panic }
-        spec defaults { record { ends = λ bounds. (bounds.1.0).1.0; panics = λ cause. inr (inl (inr (inl cause))) } }
-    {
-        self.iter.size_hint()
-    }
-}
-
-impl<'a, T, I> DoubleEndedIterator for Cloned<I>
-where
-    T: Clone + 'a,
-    I: Iterator<Item = &'a T> + DoubleEndedIterator,
-{
-    ghost next_back_gives = { specs.iter.Clones I-DoubleEndedIterator.next_back_gives T-Clone.is_clone };
-    ghost remaining_back = {
-        specs.remaining.cloning I-DoubleEndedIterator.remaining_back T-Clone.is_clone
-    };
-
-    #[inline]
-    fn next_back(&mut self) -> Option<T> {
-        Some(T::clone(self.iter.next_back()?))
-    }
-}
-
-impl<'a, T, I> ExactSizeIterator for Cloned<I>
-where
-    T: Clone + 'a,
-    I: Iterator<Item = &'a T> + ExactSizeIterator,
-{
-    ghost len_gives = { I-ExactSizeIterator.len_gives };
-
-    fn len(&self) -> usize {
-        self.iter.len()
-    }
-}
-
-#[derive(Clone, Drop)]
-pub struct Copied<I> {
-    pub(super) iter: I,
-}
-
-impl<I> Model for Copied<I> {
-    ghost Value = { I };
-    ghost Copied = { λ iter. iter };
-}
-
-impl<'a, T: Copy + 'a, I: Iterator<Item = &'a T>> Iterator for Copied<I> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.Copies I-Iterator.next_gives };
-    ghost remaining = { specs.remaining.copying I-Iterator.remaining };
-
-    #[inline]
-    fn next(&mut self) -> Option<T>
-        total_if { (new : I) → I-Iterator.next-total_if this-call (record { old = self.old; new = new }) }
-        panics_only_if { (it : _) × I-Iterator.next-allows this-call it panic }
-        spec defaults {
-            record {
-              ends = λ bounds. λ _. (bounds.0).0 _;
-              panics = λ cause. inl (inl cause);
-            }
-        }
-    {
-        Some(*self.iter.next()?)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>)
-        total_if { (it : _) → I-Iterator.size_hint-total_if this-call it }
-        panics_only_if { (it : _) × I-Iterator.size_hint-allows this-call it panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).1.0; panics = λ cause. inl (inr (inl cause)) } }
-    {
-        self.iter.size_hint()
-    }
-
-    fn nth(&mut self, index: usize) -> Option<T> {
-        Some(*self.iter.nth(index)?)
-    }
-}
-
-impl<'a, T, I> DoubleEndedIterator for Copied<I>
-where
-    T: Copy + 'a,
-    I: Iterator<Item = &'a T> + DoubleEndedIterator,
-{
-    ghost next_back_gives = { specs.iter.Copies I-DoubleEndedIterator.next_back_gives };
-    ghost remaining_back = { specs.remaining.copying I-DoubleEndedIterator.remaining_back };
-
-    #[inline]
-    fn next_back(&mut self) -> Option<T> {
-        Some(*self.iter.next_back()?)
-    }
-
-    fn nth_back(&mut self, index: usize) -> Option<T> {
-        Some(*self.iter.nth_back(index)?)
-    }
-}
-
-impl<'a, T, I> ExactSizeIterator for Copied<I>
-where
-    T: Copy + 'a,
-    I: Iterator<Item = &'a T> + ExactSizeIterator,
-{
-    ghost len_gives = { I-ExactSizeIterator.len_gives };
-
-    fn len(&self) -> usize {
-        self.iter.len()
-    }
-}
-
-#[derive(Clone, Drop)]
-pub struct Inspect<I, F> {
-    pub(super) iter: I,
-    pub(super) function: F,
-}
-
-impl<I, F> Model for Inspect<I, F> {
-    ghost Value = { specs.iter.Mapping I F };
-    ghost Inspect = { λ iter function. record { source = iter; function = function } };
-}
-
-impl<T, I: Iterator<Item = T>, F: FnMut(&T) + Unconditional> Iterator for Inspect<I, F> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.Inspects I-Iterator.next_gives (specs.iter.AtRef F-FnMut.post) };
-    ghost remaining = { specs.remaining.inspecting I-Iterator.remaining (specs.iter.AtRef F-FnMut.post) };
-
-    #[inline]
-    fn next(&mut self) -> Option<T>
-        total_if {
-            ((new : I) → I-Iterator.next-total_if this-call (record { old = self.old.source; new = new }))
-            × ((f : _) (x : _) → F-FnMut.call_mut-total_if this-call f x)
-        }
-        panics_only_if {
-            ((it : _) × I-Iterator.next-allows this-call it panic)
-            ⊎ ((f : _) × ((x : _) × F-FnMut.call_mut-allows this-call f x panic))
-        }
-        spec defaults {
-            record {
-              ends = λ bounds. (λ _. (bounds.0).0 _, (bounds.1.0).0);
-              panics = elim [ inl cause ↦ inl (inl cause) | inr cause ↦ inr (inl (inl cause)) ];
-            }
-        }
-    {
-        let item = self.iter.next()?;
-        (self.function)(&item);
-        Some(item)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>)
-        total_if { (it : _) → I-Iterator.size_hint-total_if this-call it }
-        panics_only_if { (it : _) × I-Iterator.size_hint-allows this-call it panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).1.0; panics = λ cause. inl (inr (inl cause)) } }
-    {
-        self.iter.size_hint()
-    }
-}
-
-impl<T, I, F> DoubleEndedIterator for Inspect<I, F>
-where
-    I: Iterator<Item = T> + DoubleEndedIterator,
-    F: FnMut(&T) + Unconditional,
-{
-    ghost next_back_gives = {
-        specs.iter.Inspects I-DoubleEndedIterator.next_back_gives (specs.iter.AtRef F-FnMut.post)
-    };
-    ghost remaining_back = {
-        specs.remaining.inspecting I-DoubleEndedIterator.remaining_back (specs.iter.AtRef F-FnMut.post)
-    };
-
-    #[inline]
-    fn next_back(&mut self) -> Option<T> {
-        let item = self.iter.next_back()?;
-        (self.function)(&item);
-        Some(item)
-    }
-}
-
-impl<T, I, F> ExactSizeIterator for Inspect<I, F>
-where
-    I: Iterator<Item = T> + ExactSizeIterator,
-    F: FnMut(&T) + Unconditional,
-{
-    ghost len_gives = { λ it. I-ExactSizeIterator.len_gives it.source };
-
-    fn len(&self) -> usize {
-        self.iter.len()
-    }
-}
-
-#[derive(Clone, Drop)]
-pub struct MapWhile<I, F> {
-    pub(super) iter: I,
-    pub(super) function: F,
-}
-
-impl<I, F> Model for MapWhile<I, F> {
-    ghost Value = { specs.iter.Mapping I F };
-    ghost MapWhile = { λ iter function. record { source = iter; function = function } };
-}
-
-impl<B, I: Iterator, F: FnMut(I::Item) -> Option<B> + Unconditional> Iterator for MapWhile<I, F> {
-    type Item = B;
-
-    ghost next_gives = { specs.iter.MapsWhile I-Iterator.next_gives F-FnMut.post };
-    ghost remaining = { specs.remaining.mapping_while I-Iterator.remaining F-FnMut.post };
-
-    #[inline]
-    fn next(&mut self) -> Option<B>
-        total_if {
-            ((new : I) → I-Iterator.next-total_if this-call (record { old = self.old.source; new = new }))
-            × ((f : _) (x : _) → F-FnMut.call_mut-total_if this-call f x)
-        }
-        panics_only_if {
-            ((it : _) × I-Iterator.next-allows this-call it panic)
-            ⊎ ((f : _) × ((x : _) × F-FnMut.call_mut-allows this-call f x panic))
-        }
-        spec defaults {
-            record {
-              ends = λ bounds. (λ _. (bounds.0).0 _, (bounds.1.0).0);
-              panics = elim [ inl cause ↦ inl (inl cause) | inr cause ↦ inr (inl (inl cause)) ];
-            }
-        }
-    {
-        let item = self.iter.next()?;
-        (self.function)(item)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>)
-        total_if { (it : _) → I-Iterator.size_hint-total_if this-call it }
-        panics_only_if { (it : _) × I-Iterator.size_hint-allows this-call it panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).1.0; panics = λ cause. inl (inr (inl cause)) } }
-    {
-        (0, self.iter.size_hint().1)
-    }
-}
-
-#[derive(Clone, Drop)]
-pub struct Scan<I, S, F> {
-    pub(super) iter: I,
-    pub(super) function: F,
-    pub(super) state: S,
-}
-
-impl<I, S, F> Model for Scan<I, S, F> {
-    ghost Value = { specs.iter.Scanning I F S };
-    ghost Scan = { λ iter function state. record { source = iter; function = function; state = state } };
-}
-
-impl<B, I, S, F> Iterator for Scan<I, S, F>
-where
-    I: Iterator,
-    F: FnMut(&mut S, I::Item) -> Option<B> + Unconditional,
-{
-    type Item = B;
-
-    ghost next_gives = { specs.iter.Scans I-Iterator.next_gives F-FnMut.post };
-    ghost remaining = { specs.remaining.scanning I-Iterator.remaining F-FnMut.post };
-
-    #[inline]
-    fn next(&mut self) -> Option<B>
-        total_if {
-            ((new : I) → I-Iterator.next-total_if this-call (record { old = self.old.source; new = new }))
-            × ((f : _) (x : _) → F-FnMut.call_mut-total_if this-call f x)
-        }
-        panics_only_if {
-            ((it : _) × I-Iterator.next-allows this-call it panic)
-            ⊎ ((f : _) × ((x : _) × F-FnMut.call_mut-allows this-call f x panic))
-        }
-        spec defaults {
-            record {
-              ends = λ bounds. (λ _. (bounds.0).0 _, (bounds.1.0).0);
-              panics = elim [ inl cause ↦ inl (inl cause) | inr cause ↦ inr (inl (inl cause)) ];
-            }
-        }
-    {
-        let item = self.iter.next()?;
-        (self.function)(&mut self.state, item)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>)
-        total_if { (it : _) → I-Iterator.size_hint-total_if this-call it }
-        panics_only_if { (it : _) × I-Iterator.size_hint-allows this-call it panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).1.0; panics = λ cause. inl (inr (inl cause)) } }
-    {
-        (0, self.iter.size_hint().1)
-    }
-}
+splitting! { chunk_by(ChunkBy) split(Split) split_inclusive(SplitInclusive) }

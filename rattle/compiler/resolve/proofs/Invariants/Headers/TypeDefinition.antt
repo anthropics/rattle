@@ -2,113 +2,79 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod TypeDefinition {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Inferred {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Written
+pub mod Variance
+pub mod Unused
+pub mod Size
+pub mod Rounds
+pub mod Plain
+pub mod Outlives
+pub mod Marker
+pub mod Known
+pub mod Ghosts
+pub mod DropUse
+pub mod DefaultOnly
+pub mod Contents
+pub mod Arity
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    headers-type_definition-add_default_only-given, headers-type_definition-assume_for_layout-given,
-    headers-type_definition-has_a_ghost-given, headers-type_definition-has_ghost_fields-given,
-    headers-type_definition-impl-Variants-a-push-given,
-    headers-type_definition-impl-Variants-a-push_all-given, headers-type_definition-keys_of-given,
-    headers-type_definition-other_bounds-given, headers-type_definition-possible_keys-given
-from Rattle.resolve.specs.Scopes use Declares, IsOver, Stays, items_of
-from Rattle.resolve.specs.Terms use HasSubjects
-from Rattle.types.specs.Closure.Closed use BoundsName, KeepsTraits
-from Rattle.types.specs.Fits use HasVariants
-from Rattle.types.specs.Ranges use Grows, HasAll, HasIndexed
-from Rattle.types.specs.Table use Has
-from RattleLemmas.Proofs.Rules use bounds
+    inferred-field_types-given, inferred-ids_at-given, inferred-impl-Unvisited-among-given,
+    inferred-impl-Unvisited-take_first-given, inferred-in_dependency_order-given,
+    inferred-push_in_order-given, inferred-with_answers-given
+from Rattle.types.specs.Fits use HasVariants, IsVersion
+from Rattle.types.specs.Ranges use HasAll
 from RattleLemmas.Quantifiers use All
 from std.Path use ◌≡◌
 
-abbrev pub headers-type_definition-add_default_only :
-    headers-type_definition-add_default_only-given {0}
-headers-type_definition-add_default_only = record {
-  loop-id = λ now.
-      Stays now.scope.old now.scope.old
-      × (now.definition.old.variants ≡ now.definition-initial.old.variants)
-      × (now.definition.old.bounds ≡ now.definition-initial.old.bounds);
+abbrev pub inferred-field_types : inferred-field_types-given {0}
+inferred-field_types = record {
+  loop-variant = λ now.
+      loops.Counted now.variant-iterator-initial now.variant-iterator λ variant-index.
+        (table : _) → HasVariants table now.definition.now.variants → HasAll table now.types;
+  loop-field = λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index.
+      (table : _) → HasVariants table now.definition.now.variants → HasAll table now.types;
 }
 
-abbrev pub headers-type_definition-assume_for_layout :
-    headers-type_definition-assume_for_layout-given {0}
-headers-type_definition-assume_for_layout = record {
-  loop-subject = λ now.
-      loops.Counted now.subject-iterator-initial now.subject-iterator λ subject-index.
-        Stays now.scope-initial.old now.scope.old × HasSubjects now.types.old.table now.kept;
+abbrev pub inferred-ids_at : inferred-ids_at-given {0}
+inferred-ids_at = record {
+  loop-index =
+      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
 }
 
-abbrev pub headers-type_definition-has_a_ghost : headers-type_definition-has_a_ghost-given {0}
-headers-type_definition-has_a_ghost = record {
+abbrev pub inferred-impl-Unvisited-among : inferred-impl-Unvisited-among-given {0}
+inferred-impl-Unvisited-among = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+        now.index λ index-at. now.all.end ≡ now.end;
 }
 
-abbrev pub headers-type_definition-has_ghost_fields :
-    headers-type_definition-has_ghost_fields-given {0}
-headers-type_definition-has_ghost_fields = record {
+abbrev pub inferred-impl-Unvisited-take_first : inferred-impl-Unvisited-take_first-given {0}
+inferred-impl-Unvisited-take_first = record {
+  loop-at = λ now.
+      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
+        λ at-at. now.self.old.end ≡ now.self-initial.old.end;
+}
+
+abbrev pub inferred-in_dependency_order : inferred-in_dependency_order-given {0}
+inferred-in_dependency_order = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+        now.index λ index-at. (now.unvisited.end ≡ now.end) × All (λ it. it < now.end) now.ordered;
 }
 
-abbrev pub headers-type_definition-impl-Variants-a-push :
-    headers-type_definition-impl-Variants-a-push-given {0}
-headers-type_definition-impl-Variants-a-push = record {
-  loop-wants_public = λ now.
-      Declares now.self-initial.old.scope now.self.old.scope now.types-initial.old now.types.old
-      × Grows now.self-initial.old.table.table now.self.old.table.table
-      × (now.self.old.variants ≡ now.self-initial.old.variants)
-      × All (λ it. Has now.self.old.table.table it.ty) now.fields
-      × KeepsTraits now.self-initial.old.table.table now.self.old.table.table;
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Declares now.self-initial.old.scope now.self.old.scope now.types-initial.old now.types.old
-          × Grows now.self-initial.old.table.table now.self.old.table.table
-          × (now.self.old.variants ≡ now.self-initial.old.variants)
-          × All (λ it. Has now.self.old.table.table it.ty) now.fields
-          × KeepsTraits now.self-initial.old.table.table now.self.old.table.table;
+abbrev pub inferred-push_in_order : inferred-push_in_order-given {0}
+inferred-push_in_order = record {
+  loop-stack = λ now.
+      (now.unvisited.old.end ≡ now.unvisited-initial.old.end)
+      × All (λ it. it < now.unvisited-initial.old.end) now.ordered.old
+      × All (λ it. it.0 < now.unvisited-initial.old.end) now.stack;
 }
 
-abbrev pub headers-type_definition-impl-Variants-a-push_all :
-    headers-type_definition-impl-Variants-a-push_all-given {0}
-headers-type_definition-impl-Variants-a-push_all = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Declares now.self-initial.old.scope now.self.old.scope now.types-initial.old now.types.old
-          × Grows now.self-initial.old.table.table now.self.old.table.table
-          × HasVariants now.self.old.table.table now.self.old.variants
-          × HasIndexed now.self.old.table.table now.discriminants
-          × KeepsTraits now.self-initial.old.table.table now.self.old.table.table;
-}
-
-abbrev pub headers-type_definition-keys_of : headers-type_definition-keys_of-given {0}
-headers-type_definition-keys_of = record {
-  loop-path = λ now.
-      loops.Counted now.path-iterator-initial now.path-iterator
-        λ path-index. Stays now.scope-initial.old now.scope.old;
-}
-
-abbrev pub headers-type_definition-other_bounds : headers-type_definition-other_bounds-given {0}
-headers-type_definition-other_bounds = record {
-  loop-subject = λ now.
-      loops.Counted now.subject-iterator-initial now.subject-iterator λ subject-index.
-        Grows now.types-initial.old.table now.types.old.table
-        × IsOver (items_of now.scope-initial.old) now.scope.old now.types.old
-        × Grows now.table-initial.old.table now.table.old.table
-        × HasAll now.table.old.table now.others
-        × KeepsTraits now.table-initial.old.table now.table.old.table
-        × BoundsName (items_of now.scope-initial.old) now.table.old.table now.others;
-}
-
-abbrev pub headers-type_definition-possible_keys : headers-type_definition-possible_keys-given {0}
-headers-type_definition-possible_keys = record {
-  loop-bound = λ now.
-      loops.Counted now.bound-iterator-initial now.bound-iterator
-        λ bound-index. Stays now.scope-initial.old now.scope.old;
+abbrev pub inferred-with_answers : inferred-with_answers-given {0}
+inferred-with_answers = record {
+  loop-rule = λ now.
+      loops.Counted now.rule-iterator-initial now.rule-iterator
+        λ rule-index. IsVersion now.draft-initial.header now.draft.header;
 }

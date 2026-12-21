@@ -1,62 +1,108 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Calls of `tauto` and `not_not`.
-from Prim.Axiom use Lem
-from Prim.Native.Nat use ℕ
-from solver.Tauto use Logic, atoms, not_not, over, tauto, types, ◌&◌
-from std.Logic use ∨₁_prop, ◌↔◌, ◌∨₁◌, ◌⊎◌
+-- What the solvers need of a carrier, and of the numbers with which they compute.
+-- A hierarchy of structures gives these records once, as `abbrev`s, so that their operations compute to its own.
+from Prim.Native.Nat use Ordering, suc, zero, ℕ
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌≢◌
 from std.Path use ◌≡◌
 
-mod _ {ℓ κ} {Ω : Type ℓ} (L : Logic {ℓ, κ} Ω) where
-  infixr 35 ◌∧◌
-  infixr 30 ◌∨ᵖ◌
-  infixr 25 ◌⇒◌
-  infix 20 ◌⇔◌
-  open L use El, top, bot, neg, and as ◌∧◌, or as ◌∨ᵖ◌, imp as ◌⇒◌, iff as ◌⇔◌
+abbrev pub Holds : Bool → Type 0
+Holds true = Unit
+Holds false = ⊥
 
-  peirce : (p q : Ω) → El (((p ⇒ q) ⇒ p) ⇒ p)
-  peirce p q = tauto (over L) (reify atoms) tt
+abbrev pub IsEq : Ordering → Type 0
+IsEq Ordering.lt = ⊥
+IsEq Ordering.eq = Unit
+IsEq Ordering.gt = ⊥
 
-  de_morgan : (p q : Ω) → El (neg (p ∧ q) ⇔ neg p ∨ᵖ neg q)
-  de_morgan p q = tauto (over L) (reify atoms) tt
+-- A commutative semiring. `recip` has no law here: where there is none, give the identity, or a shut function.
+pub record Semiring {ℓ} (R : Type ℓ) : Type ℓ where
+  infixl 65 ◌+◌
+  infixl 70 ◌*◌
+  infixr 75 ◌^◌
+  pub 𝟘 : R
+  pub 𝟙 : R
+  pub ◌+◌ : R → R → R
+  pub ◌*◌ : R → R → R
+  pub ◌^◌ : R → ℕ → R
+  pub nat : ℕ → R
+  pub recip : R → R
+  pub add_assoc : (x y z : R) → x + y + z ≡ x + (y + z)
+  pub add_comm : (x y : R) → x + y ≡ y + x
+  pub add-zero : (x : R) → x + 𝟘 ≡ x
+  pub mul_assoc : (x y z : R) → x * y * z ≡ x * (y * z)
+  pub mul_comm : (x y : R) → x * y ≡ y * x
+  pub mul-one : (x : R) → x * 𝟙 ≡ x
+  pub mul-zero : (x : R) → x * 𝟘 ≡ 𝟘
+  pub mul-add : (x y z : R) → x * (y + z) ≡ x * y + x * z
+  pub pow-zero : (x : R) → x ^ zero ≡ 𝟙
+  pub pow-suc : (x : R) (n : ℕ) → x ^ suc n ≡ x ^ n * x
+  pub nat-zero : nat zero ≡ 𝟘
+  pub nat-suc : (n : ℕ) → nat (suc n) ≡ nat n + 𝟙
 
-  units : (p : Ω) → El ((p ∧ top ⇔ p ∨ᵖ bot) ∧ (bot ⇒ p))
-  units p = tauto (over L) (reify atoms) tt
+pub record Ring {ℓ} (R : Type ℓ) : Type ℓ where
+  infixl 65 ◌-◌
+  pub semiring : Semiring R
+  open semiring use *
+  pub neg : R → R
+  pub ◌-◌ : R → R → R
+  pub add-neg : (x : R) → x + neg x ≡ 𝟘
+  pub sub-eq : (x y : R) → x - y ≡ x + neg y
 
-  iff_assoc : (p q r : Ω) → El (((p ⇔ q) ⇔ r) ⇔ (p ⇔ (q ⇔ r)))
-  iff_assoc p q r = tauto (over L) (reify atoms) tt
+-- A field with a total inverse, which sends 𝟘 to 𝟘.
+pub record Field {ℓ} (R : Type ℓ) : Type ℓ where
+  infixl 70 ◌/◌
+  pub ring : Ring R
+  open ring use *
+  pub ◌/◌ : R → R → R
+  pub div-eq : (x y : R) → x / y ≡ x * recip y
+  pub mul-recip : (x : R) → x ≢ 𝟘 → x * recip x ≡ 𝟙
+  pub recip-zero : recip 𝟘 ≡ 𝟘
+  pub recip-mul : (x y : R) → recip (x * y) ≡ recip x * recip y
+  pub recip-recip : (x : R) → recip (recip x) ≡ x
 
-  from_facts : (p q r : Ω) → El (p ∨ᵖ q) → (El p → El r) → ¬ El (q ∧ neg r) → El r
-  from_facts p q r h k l = tauto (over L & h & k & l) (reify atoms) tt
+-- The same without negation.
+pub record Semifield {ℓ} (R : Type ℓ) : Type ℓ where
+  infixl 70 ◌/◌
+  pub semiring : Semiring R
+  open semiring use *
+  pub ◌/◌ : R → R → R
+  pub div-eq : (x y : R) → x / y ≡ x * recip y
+  pub mul-recip : (x : R) → x ≢ 𝟘 → x * recip x ≡ 𝟙
+  pub recip-zero : recip 𝟘 ≡ 𝟘
+  pub recip-mul : (x y : R) → recip (x * y) ≡ recip x * recip y
+  pub recip-recip : (x : R) → recip (recip x) ≡ x
 
-  around : (f : ℕ → Ω) (n : ℕ) → El (f n ⇒ f 0) ↔ (¬ El (f 0) → ¬ El (f n))
-  around f n = tauto (over L) (reify atoms) tt
+abbrev pub semifield {ℓ} : {R : Type ℓ} → Field R → Semifield R
+semifield F = record {
+  semiring = F.ring.semiring;
+  ◌/◌ = F.◌/◌;
+  div-eq = F.div-eq;
+  mul-recip = F.mul-recip;
+  recip-zero = F.recip-zero;
+  recip-mul = F.recip-mul;
+  recip-recip = F.recip-recip;
+}
 
-  clash : (p q : Ω) → El (p ⇔ neg q) → El (q ⇔ p) → ⊥
-  clash p q h k = tauto (over L & h & k) (reify atoms) tt
+-- Numbers that compute. They need no law: `Cast` says what they mean.
+pub record Numbers (C : Type 0) : Type 0 where
+  pub one : C
+  pub add : C → C → C
+  pub mul : C → C → C
+  pub of_nat : ℕ → C
+  pub is_zero : C → Bool
+  pub compare : C → C → Ordering
+  -- numbers whose product it is, primes where they are found; the product is tested
+  pub factors : C → List C
 
-  mixed : (A : Type κ) (p : Ω) → (A ∨₁ El p) → (A → El p) → El p
-  mixed A p = tauto (over L) (reify atoms) tt
-
-  -- three pigeons and two holes
-  pigeons : (a b c d e f : Ω)
-      → El ((a ∨ᵖ b) ∧ (c ∨ᵖ d) ∧ (e ∨ᵖ f) ⇒ a ∧ c ∨ᵖ a ∧ e ∨ᵖ c ∧ e ∨ᵖ b ∧ d ∨ᵖ b ∧ f ∨ᵖ d ∧ f)
-  pigeons a b c d e f = tauto (over L) (reify atoms) tt
-
-  chain : (a b c d e f g h : Ω)
-      → El (
-          (a ⇔ (b ⇔ (c ⇔ (d ⇔ (e ⇔ (f ⇔ (g ⇔ h))))))) ⇔ (h ⇔ (g ⇔ (f ⇔ (e ⇔ (d ⇔ (c ⇔ (b ⇔ a))))))))
-  chain a b c d e f g h = tauto (over L) (reify atoms) tt
-
-middle {κ} : (A : Type κ) → ¬ ¬ (A ⊎ ¬ A)
-middle A = not_not (over (types {κ})) (reify atoms) tt
-
-contrapositive : (m n : ℕ) (B : Type 0) → (m ≡ n → B) → ¬ B → ¬ (m ≡ n)
-contrapositive m n B = tauto (over (types {0})) (reify atoms) tt
-
-classically {κ} : Lem {κ} → (A B : Type κ) → (¬ A → B) → A ∨₁ B
-classically lem A B h = elim (lem (A ∨₁ B) ∨₁_prop) [
-  | yes x ↦ x
-  | no n ↦ absurd (not_not (over (types {κ}) & h) (reify atoms) tt n)
-]
+pub record Cast {ℓ} {R : Type ℓ} {C : Type 0} (S : Semiring R) (K : Numbers C) : Type ℓ where
+  pub cast : C → R
+  pub cast-one : cast K.one ≡ S.𝟙
+  pub cast-add : (c d : C) → cast (K.add c d) ≡ S.◌+◌ (cast c) (cast d)
+  pub cast-mul : (c d : C) → cast (K.mul c d) ≡ S.◌*◌ (cast c) (cast d)
+  pub cast-nat : (n : ℕ) → cast (K.of_nat n) ≡ S.nat n
+  pub of_is_zero : (c : C) → Holds (K.is_zero c) → cast c ≡ S.𝟘
+  pub of_compare : (c d : C) → IsEq (K.compare c d) → cast c ≡ cast d

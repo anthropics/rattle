@@ -1,1018 +1,308 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Anne Baanen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Kevin Buzzard, Yury Kudryashov
+-- Authors: Anne Baanen, Alex J. Best
 -- Modified by Anthropic, 2026-12-13
 --
--- # Quotients by submodules
+-- # Submodule quotients and direct sums
 --
--- * If `p` is a submodule of `M`, `M ⧸ p` is the quotient of `M` with respect to `p`:
---   that is, elements of `M` are identified if their difference is in `p`. This is itself a module.
+-- This file contains some results on the quotient of a module by a direct sum of submodules,
+-- and the direct sum of quotients of modules by submodules.
 --
 -- ## Main definitions
 --
--- * `Submodule.Quotient.mk`: a function sending an element of `M` to `M ⧸ p`
--- * `Submodule.Quotient.has_module`: `M ⧸ p` is a module
--- * `Submodule.mk_q`: a linear map sending an element of `M` to `M ⧸ p`
--- * `Submodule.quot_equiv_of_eq`: if `p` and `p'` are equal, their quotients are equivalent
+-- * `Submodule.pi_quotient_lift`: create a map out of the direct sum of quotients
+-- * `Submodule.quotient_pi_lift`: create a map out of the quotient of a direct sum
+-- * `Submodule.quotient_pi`: the quotient of a direct sum is the direct sum of quotients.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, -⟨◌+1⟩, ↑ℤ◌, ◌•ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Action.Defs use
-    IsCentralScalar, IsScalarTower, MulAction, MulAction-to_semigroup_action, SMulCommClass,
-    SemigroupAction-to_smul, mul-smul, one-smul, op-smul-eq-smul, smul_assoc, smul_comm
-use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Basic use neg-add
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, neg-add_cancel_left
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid, SubtractionMonoid-to_involutive_neg,
-    ZSMul-to_smul, neg-add_rev, neg-neg, sub-eq-add-neg
-use mathlib.Algebra.Group.DivInvMonoid.ZSMul
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like-coe, ZeroHom-fun_like-coe
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_zero,
-    AddZero-to_add, AddZero-to_zero, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_one, NSMul-to_smul, add-zero
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-use mathlib.Algebra.Group.Monoid.NSMul
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommMagma-to_is_commutative, AddSemigroup-to_add, Semigroup-to_mul,
-    add_assoc
-use mathlib.Algebra.Group.Semigroup.AddCommMagma
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroup-normal_of_is_add_commutative, AddSubgroup-set_like,
-    AddSubgroupClass-to_neg_mem_class, neg-mem_iff
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction, DistribMulAction-to_mul_action, DistribSMul, DistribSMul-to_smul_zero_class,
-    SMulZeroClass, SMulZeroClass-to_smul, smul-add, smul-neg, zero-smul
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
-use mathlib.Algebra.GroupWithZero.Action.Defs.SMulZeroClass
-from mathlib.Algebra.Module.Defs use Module
-use mathlib.Algebra.Module.Defs.Module
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌, ◌∘ₛₗ◌, ◌∘ₛₗ⟨◌⟩◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Module.NatInt use
-    AddCommGroup-int_is_scalar_tower, AddCommMonoid-nat_is_scalar_tower
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_subgroup_class, Submodule-coded, Submodule-set_like
-from mathlib.Algebra.Opposites use MulOpposite-coded, ◌<•◌, ◌ᵐᵒᵖ
-use mathlib.Algebra.Opposites.MulOpposite
-from mathlib.Algebra.Quotient use
-    HasQuotient, HasQuotient-Quotient, HasQuotient-Quotient-coded, HasQuotient-Quotient-unwrap-cast,
-    HasQuotient-Quotient-wrap-cast, ◌⧸◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Notation.Pi.Basic.Pi
 use mathlib.Algebra.Quotient.HasQuotient
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids, RingHomInvPair-ids
-from mathlib.Algebra.Ring.Defs use Ring, Semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Core use
-    HasEquiv-Equivˢ⁰-encodes, Quotient, Quotient-coded, Quotient-unwrap-cast, Setoid, Setoid-r,
-    has_equiv_of_setoid, ◌≈◌
-use mathlib.Core.Core.Setoid
-from mathlib.Core.Data.Function use Surjective, Surjectiveᵖ
-from mathlib.Core.Prelude use Inhabited, ◌+⟨◌⟩◌
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.GroupTheory.Congruence.Defs use
-    AddCon-Quotient-coded, AddCon-has_add, AddCon-has_zsmul, AddCon-nsmul_quotient_nat, AddCon-zero
-from mathlib.GroupTheory.Coset.Defs use QuotientAddGroup-has_quotient_add_subgroup
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientAddGroup-Quotient-add_comm_group
-from mathlib.Instances.Parts.Algebra use basics, modules, rings
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Small.Basic.Small
-from mathlib.Logic.Small.Defs use Small
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+from mathlib.Instances.Parts.Ring use basics, linear_maps, modules, orders, rings, submodules
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_zero,
+    Submodule-Quotient-smul_comm_class, Submodule-has_quotient
+use mathlib.Logic.Function.Basic.RightInverse
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddMonoidHomClass-to_zero_hom_class, AddZero-to_zero,
+    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_ring, HasQuotient-Quotient, HasQuotient-Quotient-coded, Module, Monoid-to_semigroup,
+    Pi-add_comm_group, Pi-add_comm_monoid, Pi-has_module, SemigroupAction-to_smul,
+    SubNegMonoid-to_add_monoid, Submodule, map-sum, map-zero, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Add, Coded, El, Mere, Quot-coded, SMul, Zero, ap, dec, eqv, in_all, in_eq, in_ex, in_refl,
-    obtain, out_eq, propext, recode, refl, suc, sym, Π_encodes, Ω, ℕ, ℕ#, ⇑, ⇓, ∀ᵖ, ∃ᵖ, ≡_encodes,
-    ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌+⟬◌⟭◌, ◌-◌, ◌-⟬◌⟭◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌,
-    ⟦◌⟧, ⟨◌⟩
-use std.Logic.Iff
-mod Add where
-  pub from mathlib.Base.Notation.Classes.Add use mk
-
+    Coded, El, ap, by_em, enc, fun_ext, fun_ext⁻, in_all, in_eq, recode, refl, subst, sym, ↔_mpr,
+    ◌+◌, ◌•◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Finite-of_fintype, Fintype, LeftInverse, RightInverse, ge_of_eq
 mod AddCon where
-  pub from mathlib.GroupTheory.Congruence.Defs.AddCon use add, has_add, mk, neg, sub, zero
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use Quotient
-
-  pub mod Quotient where
-    pub from mathlib.GroupTheory.Congruence.Defs.AddCon.Quotient use coded
-
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use coded, ind, mk
-  pub from mathlib.Data.Quot.Quot use mk-Surjective
-  unfoldable pub from mathlib.Data.Quot.Quot use map
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Quot use congr
-
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-single, sum_congr
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      comp, comp_apply, id, id_apply, map-add, map-smul
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, mem-ker
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use sum_apply
+  pub from mathlib.LinearAlgebra.Pi.LinearMap use lsum-single, lsum_apply, pi_ext
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use lsum, pi, proj, single
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
 mod Quotient where
   unfoldable pub from mathlib.Core.Core.Quotient use mk
-
-mod QuotientAddGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use
-      eq, left_rel, left_rel-eq, left_rel_apply, mk
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use con-add'
-
-  pub mod Quotient where
-    pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup.Quotient use
-        add_comm_group, add_comm_group-add_comm, add_group-add-zero, add_group-add_assoc,
-        add_group-neg-add_cancel, add_group-nsmul-succ, add_group-nsmul-zero,
-        add_group-sub-eq-add-neg, add_group-zero-add, add_group-zsmul-neg', add_group-zsmul-succ',
-        add_group-zsmul-zero'
-
-mod Sub where
-  pub from mathlib.Base.Notation.Classes.Sub use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
 
 pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      mem-to_add_submonoid, smul-mem, to_add_subgroup
-
-mod Surjective where
-  pub from mathlib.Algebra.Group.Action.Defs.Surjective use mul_action
-  pub from mathlib.Algebra.Module.Defs.Surjective use module-add-smul
-  pub from mathlib.Core.Data.Function.Surjective use «unfold»
-
-mod ZeroHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use mk
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs.ZeroHom use smul_zero_class
-
-mod Root where
-  pub from mathlib.Core.Core use Quotient
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap
+  pub from mathlib.LinearAlgebra.Pi.Submodule use le-comap-single-pi, mem-pi
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q, map_q_apply
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q_apply
+  unfoldable pub from mathlib.LinearAlgebra.Pi.Submodule use pi
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use lift_q, map_q
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
 
   pub mod Quotient where
-    pub from mathlib.Core.Core.Quotient use mk'
-    pub from mathlib.Data.Quot.Quotient use mk'', map', map₂, out
+    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use
+        add_comm_group, has_module, induction_on, mk-zero, smul_comm_class
+    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
 
 pub mod Submodule where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    -- The equivalence relation associated to a submodule `p`, defined by `x ≈ y` iff `- x + y ∈ p`.
-    --
-    -- Note this is equivalent to `y - x ∈ p`.
-    abbrev pub quotient_rel : (p : Submodule R M) → Setoid M
-    quotient_rel p = QuotientAddGroup.left_rel (to_add_subgroup p)
-
-    pub quotient_rel_def :
-        (p : Submodule R M) {x y : M} → Setoid-r ⦃i = quotient_rel p⦄ x y ↔ x - y ∈ p
-    unfolding SetLike.coe ◌∈ᵖ◌
-    quotient_rel_def p =
-        Iff.trans
-          (simp (QuotientAddGroup.left_rel_apply, sub-eq-add-neg {G = M}, neg-add {α = M} _,
-              neg-neg {G = M} _)
-            Iff.rfl)
-          (neg-mem_iff {H = p})
-
-    pub quotient_rel_defᵖ : (p : Submodule R M) {x y : M} → (quotient_rel p).r x y ≡ x - y ∈ᵖ p
-    quotient_rel_defᵖ p = propext (quotient_rel_def p)
-
-    -- The quotient of a module `M` by a submodule `p ⊆ M`.
-    instance abbrev pub has_quotient : HasQuotient M (Submodule R M)
-    has_quotient = record { Quotient = λ p. ⟨ Root.Quotient (quotient_rel p) ⟩ }
-
-  pub mod Quotient where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      -- Map associating to an element of `M` the corresponding element of `M ⧸ p`, when `p` is a
-      -- submodule of `M`.
-      unfoldable pub mk : {p : Submodule R M} → M → M ⧸ p
-      unfolding HasQuotient-Quotient
-      mk a = mathlib.Data.Quot.Quotient.mk'' a
-
-      pub mk'-eq-mk' : {p : Submodule R M} (x : M) → Root.Quotient.mk' ⦃s = _⦄ x ≡ ⇓ (mk {p = p} x)
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      mk'-eq-mk' x = refl
-
-      pub mk''-eq-mk : {p : Submodule R M} (x : M) → Root.Quotient.mk'' x ≡ ⇓ (mk {p = p} x)
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      mk''-eq-mk x = refl
-
-      pub quot-mk-eq-mk : {p : Submodule R M} (x : M)
-          → let instance ip = quotient_rel p in Quot.mk Setoid.rᵖ x ≡ ⇓ (⇓ (mk {p = p} x))
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      quot-mk-eq-mk x = refl
-
-      pub quotient_add_group_mk-eq-mk : {p : Submodule R M} (x : M)
-          → QuotientAddGroup.mk {s = to_add_subgroup p} x ≡ ⇑ (⇓ (mk {p = p} x))
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      quotient_add_group_mk-eq-mk x = refl
-
-      pub eq' : (p : Submodule R M) {x y : M} → mk {p = p} x ≡ mk y ↔ - x + y ∈ p
-      unfolding SetLike.coe mk ◌∈ᵖ◌
-      eq' p = QuotientAddGroup.eq ⦃cα = _⦄
-
-      pub eq : (p : Submodule R M) {x y : M} → mk {p = p} x ≡ mk y ↔ x - y ∈ p
-      unfolding SetLike.coe ◌∈ᵖ◌
-      eq p {x} {y} =
-          let c : (- x + y ∈ p) ↔ (- x + y ∈ to_add_subgroup p) = Iff.rfl in
-          Iff.trans (eq' p) (
-            Iff.trans c (Iff.trans (Iff.symm QuotientAddGroup.left_rel_apply) (quotient_rel_def p)))
-
-      instance abbrev pub has_zero : (p : Submodule R M) → Zero (M ⧸ p)
-      has_zero p = record { zero = ⇑ (Root.Quotient.mk'' 𝟘) }
-
-      instance abbrev pub inhabited : (p : Submodule R M) → Inhabited (M ⧸ p)
-      inhabited p = record { default = 𝟘 }
-
-      pub mk-zero : (p : Submodule R M) → mk {p = p} 𝟘 ≡ 𝟘
-      unfolding mk
-      mk-zero p = refl
-
-      pub mk-eq-zero : {x : M} (p : Submodule R M) → mk {p = p} x ≡ 𝟘 ↔ x ∈ p
-      mk-eq-zero {x} p = rw (← mk-zero p) (Iff.trans (eq' p) (rw (add-zero (- x)) neg-mem_iff))
-
-      pub mk-eq-zeroᵖ : {x : M} (p : Submodule R M) → mk {p = p} x ≡ᵖ 𝟘 ≡ x ∈ᵖ p
-      mk-eq-zeroᵖ {x} p = eqv (mk-eq-zero {x = x} p)
-
-      pub has_smul'-smul-respects {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (a : S) (x y : M)
-          → Setoid-r ⦃i = quotient_rel P⦄ x y
-          → Setoid-r ⦃i = QuotientAddGroup.left_rel (to_add_subgroup P)⦄ (a • x) (a • y)
-      unfolding SetLike.coe ◌∈ᵖ◌
-      has_smul'-smul-respects {S} P a = λ x y h. QuotientAddGroup.left_rel_apply.1 (
-          simp (AddSubgroup.mem-mk, mem-to_add_submonoid _)
-            (simp (smul-add {M = R} {A = M} _, smul-neg {M = R} {A = M} _,
-                smul_assoc {α = M} {M = S} {N = R}, one-smul _)
-              at (smul-mem P (a • 𝟙) (QuotientAddGroup.left_rel_apply.0 h))))
-
-      instance abbrev pub has_smul' {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M)
-          → SMul S (M ⧸ P)
-      has_smul' P =
-          let instance iP = quotient_rel P in
-          record {
-            smul = λ a a'. ⇑ (Root.Quotient.map' (a •◌) (has_smul'-smul-respects P a) (⇓ a'));
-          }
-
-      instance abbrev pub has_smul_ring : (P : Submodule R M) → SMul R (M ⧸ P)
-      has_smul_ring P = has_smul' P
-
-      pub mk-smul {μ} :
-          (p : Submodule R M) {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (r : S) (x : M)
-          → mk {p = p} (r • x) ≡ r • mk x
-      unfolding Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk mk
-      mk-smul p r x = refl
-
-      instance pub smul_comm_class {μ ν} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (T : Type ν) ⦃cT : Coded T⦄
-          ⦃smulTR : SMul T R⦄ ⦃smulTM : SMul T M⦄ ⦃stT : IsScalarTower T R M⦄
-          ⦃scS : SMulCommClass S T M⦄
-          → SMulCommClass S T (M ⧸ P)
-      unfolding Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk mk
-      smul_comm_class ⦃cS⦄ ⦃smulSM⦄ P T ⦃cT⦄ ⦃smulTM⦄ =
-          SMulCommClass.mk ⦃smulMα = _⦄ ⦃smulNα = _⦄ λ x y. Quot.ind λ z. in_eq (
-            ap mk
-              (smul_comm ⦃cM = cS⦄ ⦃cN = cT⦄ ⦃cα = cM⦄ ⦃smulMα = smulSM⦄ ⦃smulNα = smulTM⦄ x y z))
-
-      instance pub is_scalar_tower {μ ν} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (T : Type ν) ⦃cT : Coded T⦄
-          ⦃smulTR : SMul T R⦄ ⦃smulTM : SMul T M⦄ ⦃stT : IsScalarTower T R M⦄ ⦃smulST : SMul S T⦄
-          ⦃stS' : IsScalarTower S T M⦄
-          → IsScalarTower S T (M ⧸ P)
-      unfolding Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk mk
-      is_scalar_tower ⦃cS⦄ ⦃smulSR⦄ ⦃smulSM⦄ P T ⦃cT⦄ ⦃smulTR⦄ ⦃smulTM⦄ =
-          let a = has_smul' ⦃cS = cT⦄ ⦃smulSR = smulTR⦄ ⦃smulSM = smulTM⦄ P in
-          let b = has_smul' ⦃cS = cS⦄ ⦃smulSR = smulSR⦄ ⦃smulSM = smulSM⦄ P in
-          IsScalarTower.mk ⦃smulNα = a⦄ ⦃smulMα = b⦄ λ x y q. in_eq (
-            mathlib.Data.Quot.Quotient.ind' ⦃cα = cM⦄ {s₁ = quotient_rel ⦃cR = cR⦄ ⦃cM = cM⦄ P}
-              {p = λ z. ◌•◌ ⦃i = a⦄ (x • y) z ≡ ◌•◌ ⦃i = b⦄ x (◌•◌ ⦃i = a⦄ y z)}
-              ⦃mp = λ _.
-                ≡_mere ⦃c = HasQuotient.Quotient-coded {i = has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄}⦄⦄
-              (λ z. ap mk (
-                smul_assoc ⦃cα = cM⦄ ⦃cM = cS⦄ ⦃cN = cT⦄ ⦃smulNα = smulTM⦄ ⦃smulMα = smulSM⦄ x y z))
-              q)
-
-      instance pub is_central_scalar {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smulSM : SMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) ⦃smulSR' : SMul (S ᵐᵒᵖ) R⦄
-          ⦃smulSM' : SMul (S ᵐᵒᵖ) M⦄ ⦃stS' : IsScalarTower (S ᵐᵒᵖ) R M⦄ ⦃csSM : IsCentralScalar S M⦄
-          → IsCentralScalar S (M ⧸ P)
-      unfolding Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk mk
-      is_central_scalar ⦃cS⦄ ⦃smulSR⦄ ⦃smulSM⦄ P ⦃smulSR'⦄ ⦃smulSM'⦄ =
-          let a = has_smul' ⦃cS = cS⦄ ⦃smulSR = smulSR⦄ ⦃smulSM = smulSM⦄ P in
-          let b =
-            has_smul' ⦃cS = MulOpposite.coded ⦃cα = cS⦄⦄ ⦃smulSR = smulSR'⦄ ⦃smulSM = smulSM'⦄ P in
-          IsCentralScalar.mk ⦃smulMα = a⦄ ⦃smulMα' = b⦄ λ m q. in_eq (
-            mathlib.Data.Quot.Quotient.ind' ⦃cα = cM⦄ {s₁ = quotient_rel ⦃cR = cR⦄ ⦃cM = cM⦄ P}
-              {p = λ z. ◌<•◌ ⦃smulαβ = b⦄ z m ≡ ◌•◌ ⦃i = a⦄ m z}
-              ⦃mp = λ _.
-                ≡_mere ⦃c = HasQuotient.Quotient-coded {i = has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄}⦄⦄
-              (λ z.
-                ap mk
-                  (op-smul-eq-smul ⦃cM = cS⦄ ⦃cα = cM⦄ ⦃smulMα = smulSM⦄ ⦃smulMα' = smulSM'⦄ m z))
-              q)
-
-      pub add_monoid-add_assoc : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a b c : M ⧸ p)
-            → a
-                +⟨ record {
-                  add = λ a a''. ⇑ (
-                      Root.Quotient.map₂ ◌+◌
-                        (unfold DFunLike.coe in
-                          λ x x' h1 x'' x₃ h2. dec (
-                            AddCon.add
-                              (AddCon.mk
-                                (QuotientAddGroup.left_rel (to_add_subgroup p))
-                                (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                              h1.out h2.out))
-                        (⇓ a)
-                        (⇓ a''));
-                } ⟩
-                  b
-                +⟨ record {
-                  add = λ a a''. ⇑ (
-                      Root.Quotient.map₂ ◌+◌
-                        (unfold DFunLike.coe in
-                          λ x x' h1 x'' x₃ h2. dec (
-                            AddCon.add
-                              (AddCon.mk
-                                (QuotientAddGroup.left_rel (to_add_subgroup p))
-                                (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                              h1.out h2.out))
-                        (⇓ a)
-                        (⇓ a''));
-                } ⟩
-                  c
-              ≐ a
-                +⟨ record {
-                  add = λ a a''. ⇑ (
-                      Root.Quotient.map₂ ◌+◌
-                        (unfold DFunLike.coe in
-                          λ x x' h1 x'' x₃ h2. dec (
-                            AddCon.add
-                              (AddCon.mk
-                                (QuotientAddGroup.left_rel (to_add_subgroup p))
-                                (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                              h1.out h2.out))
-                        (⇓ a)
-                        (⇓ a''));
-                } ⟩
-                  (b
-                    +⟨ record {
-                      add = λ a a''. ⇑ (
-                          Root.Quotient.map₂ ◌+◌
-                            (unfold DFunLike.coe in
-                              λ x x' h1 x'' x₃ h2. dec (
-                                AddCon.add
-                                  (AddCon.mk
-                                    (QuotientAddGroup.left_rel (to_add_subgroup p))
-                                    (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                                  h1.out h2.out))
-                            (⇓ a)
-                            (⇓ a''));
-                    } ⟩
-                      c)
-      unfolding HasQuotient-Quotient
-      add_monoid-add_assoc p =
-          QuotientAddGroup.Quotient.add_group-add_assoc ⦃cG = cM⦄
-            (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ p)
-            ⦃nN = AddSubgroup.normal_of_is_add_commutative ⦃cG = cM⦄
-              ⦃acG = AddCommMagma.to_is_commutative ⦃cG = cM⦄⦄
-              (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ p)⦄
-
-      pub add_monoid-zero-add : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a : M ⧸ p)
-            → 𝟘
-                +⟬ Add.mk (λ (a a'' : M ⧸ p). ⇑ (
-                    Root.Quotient.map₂ ◌+◌
-                      (unfold DFunLike.coe in
-                        λ x x' h1 x'' x₃ h2. dec (
-                          AddCon.add
-                            (AddCon.mk
-                              (QuotientAddGroup.left_rel (to_add_subgroup p))
-                              (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                            h1.out h2.out))
-                      (⇓ a)
-                      (⇓ a''))) ⟭
-                  a
-              ≐ a
-      unfolding HasQuotient-Quotient
-      add_monoid-zero-add p =
-          QuotientAddGroup.Quotient.add_group-zero-add ⦃cG = cM⦄
-            (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ p)
-            ⦃nN = AddSubgroup.normal_of_is_add_commutative ⦃cG = cM⦄
-              ⦃acG = AddCommMagma.to_is_commutative ⦃cG = cM⦄⦄
-              (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ p)⦄
-
-      pub add_monoid-add-zero : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a : M ⧸ p)
-            → a
-                +⟬ Add.mk (λ (a a'' : M ⧸ p). ⇑ (
-                    Root.Quotient.map₂ ◌+◌
-                      (unfold DFunLike.coe in
-                        λ x x' h1 x'' x₃ h2. dec (
-                          AddCon.add
-                            (AddCon.mk
-                              (QuotientAddGroup.left_rel (to_add_subgroup p))
-                              (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                            h1.out h2.out))
-                      (⇓ a)
-                      (⇓ a''))) ⟭
-                  𝟘
-              ≐ a
-      unfolding HasQuotient-Quotient
-      add_monoid-add-zero p =
-          QuotientAddGroup.Quotient.add_group-add-zero ⦃cG = cM⦄
-            (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ p)
-            ⦃nN = AddSubgroup.normal_of_is_add_commutative ⦃cG = cM⦄
-              ⦃acG = AddCommMagma.to_is_commutative ⦃cG = cM⦄⦄
-              (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ p)⦄
-
-      pub add_monoid-nsmul-zero : (p : Submodule R M) (x : M ⧸ p) → ℕ# 0 • x ≐ 𝟘
-      add_monoid-nsmul-zero p =
-          let it = QuotientAddGroup.Quotient.add_group-nsmul-zero (to_add_subgroup p) in
-          unfold AddCon.Quotient HasQuotient-Quotient in it
-
-      pub add_monoid-nsmul-succ : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (n : ℕ) (x : M ⧸ p)
-            → (n + 1) • x
-              ≐ n • x
-                +⟬ Add.mk (λ (a a' : M ⧸ p). ⇑ (
-                    Root.Quotient.map₂ ◌+◌
-                      (unfold DFunLike.coe in
-                        λ x x'' h1 x₃ x₄ h2. dec (
-                          AddCon.add
-                            (AddCon.mk
-                              (QuotientAddGroup.left_rel (to_add_subgroup p))
-                              (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                            h1.out h2.out))
-                      (⇓ a)
-                      (⇓ a'))) ⟭
-                  x
-      add_monoid-nsmul-succ p =
-          let it = QuotientAddGroup.Quotient.add_group-nsmul-succ (to_add_subgroup p) in
-          unfold AddCon.Quotient HasQuotient-Quotient in it
-
-      pub add_monoid-add-respects : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a₁ a₂ : M) → a₁ ≈ a₂ → (b₁ b₂ : M) → b₁ ≈ b₂ → a₁ + b₁ ≈ a₂ + b₂
-      unfolding DFunLike.coe
-      add_monoid-add-respects p x x' h1 x'' x₃ h2 = dec (
-          AddCon.add
-            (AddCon.mk (QuotientAddGroup.left_rel (to_add_subgroup p)) λ a b c d hab hcd.
-              rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p),
-                  ← let a' : - c + (- a + b) + - - c + (- c + d) ≡ - (a + c) + (b + d) =
-                      simp
-                        (add_assoc {G = M} _, neg-add_cancel_left {G = M}, neg-add_rev {G = M} _) in
-                    a')
-                (AddSubgroup.add-mem _
-                  ((AddSubgroup.normal_of_is_add_commutative (to_add_subgroup p)).conj_mem'
-                    (- a + b) (rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p)) at hab) (- c))
-                  (rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p)) at hcd)))
-            {w = x} {x = x'} {y = x''} {z = x₃} h1.out h2.out)
-
-      instance abbrev pub add_monoid : (p : Submodule R M) → AddMonoid (M ⧸ p)
-      add_monoid p =
-          let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-          record {
-            to_zero = has_zero p;
-            to_add = record {
-              add = λ a a'.
-                  ⇑ {F = M ⧸ p} (Root.Quotient.map₂ ◌+◌ (add_monoid-add-respects p) (⇓ a) (⇓ a'));
-            };
-            add_assoc' = add_monoid-add_assoc p;
-            zero_add' = add_monoid-zero-add p;
-            add_zero' = add_monoid-add-zero p;
-            to_nsmul = NSMul.of_smul {M = M ⧸ p};
-            nsmul_zero' = add_monoid-nsmul-zero p;
-            nsmul_succ' = add_monoid-nsmul-succ p;
-          }
-
-      instance abbrev pub add_comm_monoid : (p : Submodule R M) → AddCommMonoid (M ⧸ p)
-      add_comm_monoid p = record {
-        to_add_monoid = add_monoid p;
-        add_comm' =
-            unfold HasQuotient-Quotient in
-            (QuotientAddGroup.Quotient.add_comm_group ⦃cG = cM⦄ ⦃gG = gM⦄ (
-              to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ ⦃rR = rR⦄ ⦃gM = gM⦄ ⦃module_M = modRM⦄
-                p)).add_comm';
-      }
-
-      pub add_comm_group-zsmul-zero' : (p : Submodule R M) (a : M ⧸ p) → # 0 •ℤ a ≐ 𝟘
-      add_comm_group-zsmul-zero' p =
-          let it = QuotientAddGroup.Quotient.add_group-zsmul-zero' (to_add_subgroup p) in
-          unfold AddCon.Quotient HasQuotient-Quotient in it
-
-      pub add_comm_group-sub-eq-add-neg : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a b : M ⧸ p)
-            → a
-                -⟬ Sub.mk (λ (a a'' : M ⧸ p). ⇑ (
-                    Root.Quotient.map₂ ◌-◌
-                      (unfold DFunLike.coe in
-                        λ x x' h₁ x'' x₃ h₂. dec (
-                          AddCon.sub
-                            (AddCon.mk
-                              (QuotientAddGroup.left_rel (to_add_subgroup p))
-                              (QuotientAddGroup.con-add' (to_add_subgroup p)))
-                            h₁.out h₂.out))
-                      (⇓ a)
-                      (⇓ a''))) ⟭
-                  b
-              ≐ a
-                + ⇑ (
-                    Root.Quotient.map' -◌
-                      (unfold DFunLike.coe in
-                        λ x x'. AddCon.neg (
-                          AddCon.mk
-                            (QuotientAddGroup.left_rel (to_add_subgroup p))
-                            (QuotientAddGroup.con-add' (to_add_subgroup p))))
-                      (⇓ b))
-      add_comm_group-sub-eq-add-neg p =
-          let it = QuotientAddGroup.Quotient.add_group-sub-eq-add-neg (to_add_subgroup p) in
-          unfold HasQuotient-Quotient in it
-
-      pub add_comm_group-zsmul-succ' :
-          (p : Submodule R M) (n : ℕ) (a : M ⧸ p) → ↑ℤ (suc n) • a ≐ ↑ℤ n • a + a
-      add_comm_group-zsmul-succ' p =
-          let it = QuotientAddGroup.Quotient.add_group-zsmul-succ' (to_add_subgroup p) in
-          unfold AddCon.Quotient HasQuotient-Quotient in it
-
-      pub add_comm_group-zsmul-neg' : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (n : ℕ) (a : M ⧸ p)
-            → -⟨ n +1⟩ • a
-              ≐ ⇑ (
-                  Root.Quotient.map' -◌
-                    (unfold DFunLike.coe in
-                      λ x x'. AddCon.neg (
-                        AddCon.mk
-                          (QuotientAddGroup.left_rel (to_add_subgroup p))
-                          (QuotientAddGroup.con-add' (to_add_subgroup p))))
-                    (⇓ (↑ℤ (suc n) • a)))
-      add_comm_group-zsmul-neg' p =
-          let it = QuotientAddGroup.Quotient.add_group-zsmul-neg' (to_add_subgroup p) in
-          unfold AddCon.Quotient HasQuotient-Quotient in it
-
-      pub add_comm_group-neg-add_cancel : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a : M ⧸ p)
-            → ⇑ (
-                  Root.Quotient.map' -◌
-                    (unfold DFunLike.coe in
-                      λ x x'. AddCon.neg (
-                        AddCon.mk
-                          (QuotientAddGroup.left_rel (to_add_subgroup p))
-                          (QuotientAddGroup.con-add' (to_add_subgroup p))))
-                    (⇓ a))
-                + a
-              ≐ 𝟘
-      add_comm_group-neg-add_cancel p =
-          let it = QuotientAddGroup.Quotient.add_group-neg-add_cancel (to_add_subgroup p) in
-          unfold HasQuotient-Quotient in it
-
-      pub add_comm_group-add_comm : (p : Submodule R M) (a b : M ⧸ p) → a + b ≐ b + a
-      unfolding HasQuotient-Quotient
-      add_comm_group-add_comm p =
-          QuotientAddGroup.Quotient.add_comm_group-add_comm ⦃cG = cM⦄
-            (to_add_subgroup ⦃cR = cR⦄ ⦃cM = cM⦄ p)
-
-      pub add_comm_group-neg-respects : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a b : M) → Setoid-r a b → Setoid-r (- a) (- b)
-      unfolding DFunLike.coe
-      add_comm_group-neg-respects p x x' =
-          AddCon.neg
-            (AddCon.mk (QuotientAddGroup.left_rel (to_add_subgroup p)) λ a b c d hab hcd.
-              rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p),
-                  ← let a' : - c + (- a + b) + - - c + (- c + d) ≡ - (a + c) + (b + d) =
-                      simp
-                        (add_assoc {G = M} _, neg-add_cancel_left {G = M}, neg-add_rev {G = M} _) in
-                    a')
-                (AddSubgroup.add-mem _
-                  ((AddSubgroup.normal_of_is_add_commutative (to_add_subgroup p)).conj_mem'
-                    (- a + b) (rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p)) at hab) (- c))
-                  (rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p)) at hcd)))
-            {x = x} {y = x'}
-
-      pub add_comm_group-sub-respects : (p : Submodule R M)
-          → let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-            (a₁ a₂ : M) → a₁ ≈ a₂ → (b₁ b₂ : M) → b₁ ≈ b₂ → a₁ - b₁ ≈ a₂ - b₂
-      unfolding DFunLike.coe
-      add_comm_group-sub-respects p x x' h₁ x'' x₃ h₂ = dec (
-          AddCon.sub
-            (AddCon.mk (QuotientAddGroup.left_rel (to_add_subgroup p)) λ a b c d hab hcd.
-              rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p),
-                  ← let a' : - c + (- a + b) + - - c + (- c + d) ≡ - (a + c) + (b + d) =
-                      simp
-                        (add_assoc {G = M} _, neg-add_cancel_left {G = M}, neg-add_rev {G = M} _) in
-                    a')
-                (AddSubgroup.add-mem _
-                  ((AddSubgroup.normal_of_is_add_commutative (to_add_subgroup p)).conj_mem'
-                    (- a + b) (rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p)) at hab) (- c))
-                  (rw (QuotientAddGroup.left_rel-eq (to_add_subgroup p)) at hcd)))
-            {w = x} {x = x'} {y = x''} {z = x₃} h₁.out h₂.out)
-
-      instance abbrev pub add_comm_group : (p : Submodule R M) → AddCommGroup (M ⧸ p)
-      add_comm_group p =
-          let instance ip = QuotientAddGroup.left_rel (to_add_subgroup p) in
-          record {
-            to_add_group = record {
-              to_sub_neg_monoid = record {
-                to_add_monoid = add_monoid p;
-                to_neg = record {
-                  neg = λ a. ⇑ (Root.Quotient.map' -◌ (add_comm_group-neg-respects p) (⇓ a));
-                };
-                to_sub = record {
-                  sub = λ a a'.
-                      ⇑ (Root.Quotient.map₂ ◌-◌ (add_comm_group-sub-respects p) (⇓ a) (⇓ a'));
-                };
-                to_zsmul = ZSMul.of_smul;
-                sub_eq_add_neg' = add_comm_group-sub-eq-add-neg p;
-                zsmul_zero'' = add_comm_group-zsmul-zero' p;
-                zsmul_succ'' = add_comm_group-zsmul-succ' p;
-                zsmul_neg'' = add_comm_group-zsmul-neg' p;
-              };
-              neg_add_cancel' = add_comm_group-neg-add_cancel p;
-            };
-            add_comm' = (add_comm_monoid p).add_comm';
-          }
-
-      pub mk-add : {x y : M} (p : Submodule R M) → mk {p = p} (x + y) ≡ mk x + mk y
-      unfolding mathlib.Data.Quot.Quotient.map₂ mathlib.Core.Core.Quotient.mk mk
-      mk-add p = refl
-
-      pub mk-neg : {x : M} (p : Submodule R M) → mk {p = p} (- x) ≡ - mk x
-      unfolding Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk mk
-      mk-neg p = refl
-
-      pub mk-sub : {x y : M} (p : Submodule R M) → mk {p = p} (x - y) ≡ mk x - mk y
-      unfolding mathlib.Data.Quot.Quotient.map₂ mathlib.Core.Core.Quotient.mk mk
-      mk-sub p = refl
-
-      pub mk-out : {p : Submodule R M} (m : M ⧸ p) → mk (Root.Quotient.out (⇓ m)) ≡ m
-      unfolding mk
-      mk-out m = simp mathlib.Data.Quot.Quotient.out-eq
-
-      pub forall {μ} : (p : Submodule R M) {P : M ⧸ p → Type μ} ⦃mP : (a : M ⧸ p) → Mere (P a)⦄
-          → ((a : M ⧸ p) → P a) ↔ ((a : M) → P (mk a))
-      unfolding mk
-      forall p = simp mathlib.Data.Quot.Quotient.forall Iff.rfl
-
-      pub forallᵖ :
-          (p : Submodule R M) {P : M ⧸ p → Ω} → ∀ᵖ (λ (a : M ⧸ p). P a) ≡ ∀ᵖ λ (a : M). P (mk a)
-      forallᵖ p {P} = eqv (forall p {P = λ a. El (P a)})
-
-      pub mul_action'-mul-smul {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃smulSR : SMul S R⦄ ⦃actSM : MulAction S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (x y : S) (b : M ⧸ P)
-          → (x * y) • b ≐ x • y • b
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      mul_action'-mul-smul {S} ⦃cS⦄ ⦃smulSR⦄ ⦃stS⦄ P x y =
-          let k =
-            λ (r : S) (m : M). mk-smul P ⦃cS = cS⦄ ⦃smulSR = smulSR⦄ ⦃smulSM = _⦄ ⦃stS = stS⦄ r m in
-          Quot.ind λ b. in_eq (
-            rw (← k (x * y) b, mul-smul ⦃cα = cS⦄ ⦃cβ = cM⦄ ⦃i = _⦄ x y b, k x (◌•◌ ⦃i = _⦄ y b),
-              k y b))
-
-      pub mul_action'-one-smul {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃smulSR : SMul S R⦄ ⦃actSM : MulAction S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (b : M ⧸ P)
-          → 𝟙 {α = S} • b ≐ b
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      mul_action'-one-smul {S} ⦃cS⦄ ⦃smulSR⦄ ⦃actSM⦄ ⦃stS⦄ P =
-          let instance iP = quotient_rel ⦃cR = cR⦄ ⦃cM = cM⦄ P in
-          let s =
-            Surjective.unfold ⦃cα = cM⦄ ⦃cβ = Quot.coded ⦃cα = cM⦄ Setoid.rᵖ⦄
-              (Quot.mk-Surjective ⦃cα = cM⦄) in
-          λ b. obtain (s b) λ x h. rw (← h) (
-            in_eq (
-              sym (mk-smul P ⦃cS = cS⦄ ⦃smulSR = smulSR⦄ ⦃smulSM = _⦄ ⦃stS = stS⦄ 𝟙 x)
-              ∙ ap (Quot.mk Setoid.rᵖ) (one-smul S ⦃cM = cS⦄ ⦃cα = cM⦄ ⦃actMα = actSM⦄ x)))
-
-      pub mul_action'-mk-Surjective {μ} : (P : Submodule R M) → Surjective (mk {p = P})
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      mul_action'-mk-Surjective P = Quot.mk-Surjective ⦃cα = cM⦄
-
-      pub mul_action'-smul {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃smulSR : SMul S R⦄ ⦃actSM : MulAction S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (c : S) (x : M)
-          → mk {p = P} (c • x) ≐ c • mk x
-      unfolding Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk mk
-      mul_action'-smul P _ _ = in_refl
-
-      instance abbrev pub mul_action' {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃smulSR : SMul S R⦄ ⦃actSM : MulAction S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M)
-          → MulAction S (M ⧸ P)
-      mul_action' P =
-          Surjective.mul_action mk (mul_action'-mk-Surjective {μ} P) (mul_action'-smul P)
-
-      instance abbrev pub mul_action : (P : Submodule R M) → MulAction R (M ⧸ P)
-      mul_action P = mul_action' P
-
-      pub smul_zero_class'-smul {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smzSM : SMulZeroClass S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (c : S) (x : M)
-          → ⟦ ZeroHom.mk mk (in_eq (mk-zero P)) ⟧ (c • x)
-            ≐ c • ⟦ ZeroHom.mk mk (in_eq (mk-zero P)) ⟧ x
-      unfolding DFunLike.coe
-      smul_zero_class'-smul {S} P = recode (mk-smul P {S = S})
-
-      instance abbrev pub smul_zero_class' {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃smzSM : SMulZeroClass S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M)
-          → SMulZeroClass S (M ⧸ P)
-      smul_zero_class' {S} P =
-          ZeroHom.smul_zero_class (record { to_fun = mk; map_zero'' = in_eq (mk-zero P) })
-            (smul_zero_class'-smul {S = S} P)
-
-      instance abbrev pub smul_zero_class : (P : Submodule R M) → SMulZeroClass R (M ⧸ P)
-      smul_zero_class P = smul_zero_class' P
-
-      pub distrib_smul'-smul-add {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃dsmSM : DistribSMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (a : S) (x y : M ⧸ P)
-          → a • (x + y) ≐ a • x + a • y
-      distrib_smul'-smul-add ⦃dsmSM⦄ P a x y =
-          let onto = Surjective.unfold (mul_action'-mk-Surjective {0} P) in
-          obtain (onto x) λ x' hx. obtain (onto y) λ y' hy.
-            rw (← hx, ← hy)
-              (in_eq (
-                rw (← mk-add P, ← mk-smul P a (x' + y'), smul-add a x' y', mk-add P, mk-smul P a x',
-                  mk-smul P a y')))
-
-      instance abbrev pub distrib_smul' {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ ⦃dsmSM : DistribSMul S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M)
-          → DistribSMul S (M ⧸ P)
-      distrib_smul' P = record {
-        to_smul_zero_class = smul_zero_class' P;
-        smul_add' = distrib_smul'-smul-add P;
-      }
-
-      instance abbrev pub distrib_smul : (P : Submodule R M) → DistribSMul R (M ⧸ P)
-      distrib_smul P = distrib_smul' P
-
-      pub distrib_mul_action'-smul-zero {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃smulSR : SMul S R⦄
-          ⦃actSM : DistribMulAction S M⦄ ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (a : S)
-          → a • 𝟘 {α = M ⧸ P} ≐ 𝟘
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      distrib_mul_action'-smul-zero {S} ⦃cS⦄ ⦃smulSR⦄ ⦃actSM⦄ P a = in_eq (
-          sym (
-            mk-smul P ⦃cS = cS⦄ ⦃smulSR = smulSR⦄
-              ⦃smulSM = SemigroupAction-to_smul
-                ⦃i = MulAction-to_semigroup_action
-                  ⦃i = DistribMulAction-to_mul_action {M = S}
-                    ⦃mA = SubNegMonoid-to_add_monoid ⦃i = AddGroup-to_sub_neg_monoid⦄⦄⦄⦄⦄
-              a (𝟘 ⦃i = _⦄))
-          ∙ ap mk (
-              SMulZeroClass.smul-zero ⦃cM = cS⦄ ⦃cA = cM⦄
-                ⦃zeroA = AddZero-to_zero
-                  ⦃i = AddZeroClass.to_add_zero
-                    ⦃i = AddMonoid.to_add_zero_class ⦃i = AddCommMonoid-to_add_monoid⦄⦄⦄⦄
-                ⦃i = DistribSMul-to_smul_zero_class
-                  ⦃azA = AddMonoid.to_add_zero_class ⦃i = AddCommMonoid-to_add_monoid⦄⦄
-                  ⦃i = DistribMulAction.to_distrib_smul ⦃mA = _⦄ ⦃actMA = actSM⦄⦄⦄
-                a))
-
-      pub distrib_mul_action'-smul-add {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃smulSR : SMul S R⦄
-          ⦃actSM : DistribMulAction S M⦄ ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (a : S)
-          (x y : M ⧸ P)
-          → a • (x + y) ≐ a • x + a • y
-      distrib_mul_action'-smul-add P =
-          distrib_smul'-smul-add ⦃dsmSM = DistribMulAction.to_distrib_smul⦄ P
-
-      instance abbrev pub distrib_mul_action' {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃smulSR : SMul S R⦄
-          ⦃actSM : DistribMulAction S M⦄ ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M)
-          → DistribMulAction S (M ⧸ P)
-      distrib_mul_action' {S} P = record {
-        to_mul_action = mul_action' P;
-        smul_zero' = (smul_zero_class' {S = S} P).smul_zero';
-        smul_add' = (distrib_smul' {S = S} P).smul_add';
-      }
-
-      instance abbrev pub distrib_mul_action : (P : Submodule R M) → DistribMulAction R (M ⧸ P)
-      distrib_mul_action P = distrib_mul_action' P
-
-      pub module'-add-smul {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃smulSR : SMul S R⦄ ⦃modSM : Module S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (r s : S) (x : M ⧸ P)
-          → (r + s) • x ≐ r • x + s • x
-      unfolding DFunLike.coe mathlib.Core.Core.Quotient.mk mk
-      module'-add-smul {S} ⦃cS⦄ ⦃smulSR⦄ ⦃stS⦄ P =
-          Surjective.module-add-smul S ⦃cR = cS⦄ ⦃cM = cM⦄
-            ⦃cM₂ = HasQuotient.Quotient-coded {i = has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄}⦄
-            ⦃mM₂ = add_comm_monoid P⦄
-            ⦃smulRM₂ = has_smul' ⦃cS = cS⦄ ⦃smulSR = smulSR⦄ ⦃smulSM = _⦄ P⦄
-            (record {
-              to_zero_hom = record { to_fun = mk; map_zero'' = in_refl };
-              map_add'' = λ x y. in_eq (mk-add P);
-            })
-            (Quot.mk-Surjective ⦃cα = cM⦄)
-            λ c x. in_eq (mk-smul P ⦃cS = cS⦄ ⦃smulSR = smulSR⦄ ⦃smulSM = _⦄ ⦃stS = stS⦄ c x)
-
-      pub module'-zero-smul {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃smulSR : SMul S R⦄ ⦃modSM : Module S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M) (x : M ⧸ P)
-          → 𝟘 {α = S} • x ≐ 𝟘
-      unfolding mathlib.Core.Core.Quotient.mk mk
-      module'-zero-smul {S} ⦃cS⦄ ⦃sS⦄ ⦃smulSR⦄ ⦃modSM⦄ ⦃stS⦄ P x =
-          obtain
-            (Surjective.unfold ⦃cα = cM⦄
-              ⦃cβ = HasQuotient.Quotient-coded {i = has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄}⦄
-              (Quot.mk-Surjective ⦃cα = cM⦄) x)
-            λ y h. in_eq (
-              rw (← h, ← mk-smul P ⦃cS = cS⦄ ⦃smulSR = smulSR⦄ ⦃smulSM = _⦄ ⦃stS = stS⦄ 𝟘 y,
-                  zero-smul S ⦃cM₀ = cS⦄ ⦃cA = cM⦄ ⦃zeroM₀ = _⦄ ⦃zeroA = _⦄
-                    ⦃smM₀A = MulActionWithZero.to_smul_with_zero S M ⦃mM₀ = _⦄ ⦃zeroA = _⦄
-                      ⦃m = Module.to_mul_action_with_zero ⦃cR = cS⦄ ⦃cM = cM⦄ ⦃sR = sS⦄ ⦃mM = _⦄
-                        ⦃modRM = modSM⦄⦄⦄
-                    y)
-                refl)
-
-      instance abbrev pub module' {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃smulSR : SMul S R⦄ ⦃modSM : Module S M⦄
-          ⦃stS : IsScalarTower S R M⦄ (P : Submodule R M)
-          → Module S (M ⧸ P)
-      module' {S} P = record {
-        to_distrib_mul_action = distrib_mul_action' P;
-        add_smul' = module'-add-smul P;
-        zero_smul' = module'-zero-smul {S = S} P;
-      }
-
-      instance abbrev pub has_module : (P : Submodule R M) → Module R (M ⧸ P)
-      has_module P = module' P
-
-      pub induction_on {μ} :
-          (p : Submodule R M) {C : M ⧸ p → Type μ} ⦃mC : (a : M ⧸ p) → Mere (C a)⦄ (x : M ⧸ p)
-          (H : (z : M) → C (mk z))
-          → C x
-      unfolding mk
-      induction_on p {C} x H = mathlib.Data.Quot.Quotient.induction_on' ⦃cα = cM⦄ {p = C} x H
-
-      pub mk-Surjective : (p : Submodule R M) → Surjective (mk {p = p})
-      unfolding Surjectiveᵖ
-      mk-Surjective p =
-          in_all λ q. induction_on p {C = λ q. El (∃ᵖ λ a. mk a ≡ᵖ q)} q λ z. in_ex z in_refl
-
-      instance pub small {μ} : ⦃smallM : Small {κ, μ} M⦄ {N : Submodule R M} → Small {κ, μ} (M ⧸ N)
-      small {N} = Small.of_Surjective (mk-Surjective N)
-
-  from Quotient use
-      has_zero as Quotient-has_zero, inhabited as Quotient-inhabited,
-      has_smul' as Quotient-has_smul', has_smul_ring as Quotient-has_smul_ring,
-      smul_comm_class as Quotient-smul_comm_class, is_scalar_tower as Quotient-is_scalar_tower,
-      is_central_scalar as Quotient-is_central_scalar, add_monoid as Quotient-add_monoid,
-      add_comm_monoid as Quotient-add_comm_monoid, add_comm_group as Quotient-add_comm_group,
-      mul_action' as Quotient-mul_action', mul_action as Quotient-mul_action,
-      smul_zero_class' as Quotient-smul_zero_class', smul_zero_class as Quotient-smul_zero_class,
-      distrib_smul' as Quotient-distrib_smul', distrib_smul as Quotient-distrib_smul,
-      distrib_mul_action' as Quotient-distrib_mul_action',
-      distrib_mul_action as Quotient-distrib_mul_action, module' as Quotient-module',
-      has_module as Quotient-has_module, small as Quotient-small
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    pub quot-hom_ext {μ} :
-        (p : Submodule R M) {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃gM₂ : AddCommGroup M₂⦄
-        ⦃modRM₂ : Module R M₂⦄ (f g : M ⧸ p →ₗ⟨ R ⟩ M₂)
-        (h : (x : M) → ⟦ f ⟧ (Quotient.mk x) ≡ ⟦ g ⟧ (Quotient.mk x))
-        → f ≡ g
-    quot-hom_ext p f g h =
-        LinearMap.ext λ x. Quotient.induction_on p {C = λ y. ⟦ f ⟧ y ≡ ⟦ g ⟧ y} x h
-
-    -- The map from a module `M` to the quotient of `M` by a submodule `p` as a linear map.
-    unfoldable pub mk_q : (p : Submodule R M) → M →ₗ⟨ R ⟩ M ⧸ p
-    mk_q p = record {
-      to_add_hom = record {
-        to_fun = Submodule.Quotient.mk;
-        map_add'' = λ _ _. simp Submodule.Quotient.mk-add in_refl;
-      };
-      map_smul'' =
-          unfold DFunLike.coe Quot.map mathlib.Data.Quot.Quotient.map' mathlib.Core.Core.Quotient.mk
-            Submodule.Quotient.mk in
-          in_all₂ λ _ _. in_refl;
-    }
-
-    pub mk_q_apply : (p : Submodule R M) (x : M) → ⟦ mk_q p ⟧ x ≡ Submodule.Quotient.mk x
-    unfolding DFunLike.coe mathlib.Core.Core.Quotient.mk Submodule.Quotient.mk mk_q
-    mk_q_apply p x = refl
-
-    pub mk_q-Surjective : (p : Submodule R M) → Surjective ⟦ mk_q p ⟧
-    unfolding DFunLike.coe mk_q
-    mk_q-Surjective p = Quotient.mk-Surjective p
-
-    -- Two `LinearMap`s from a quotient module are equal if their compositions with
-    -- `mk_q` are equal.
-    pub LinearMap-qext {μ ν} :
-        (p : Submodule R M) {R₂ : Type μ} ⦃cR₂ : Coded R₂⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄
-        ⦃rR₂ : Ring R₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modR₂M₂ : Module R₂ M₂⦄ {τ₁₂ : R →+* R₂}
-        {f g : M ⧸ p →ₛₗ⟨ τ₁₂ ⟩ M₂} (h : f ∘ₛₗ⟨ τ₁₂ ⟩ mk_q p ≡ g ∘ₛₗ mk_q p)
-        → f ≡ g
-    unfolding DFunLike.coe mk_q
-    LinearMap-qext p {f} {g} h =
-        LinearMap.ext
-          λ x. Quotient.induction_on p {C = λ x. ⟦ f ⟧ x ≡ ⟦ g ⟧ x} x (LinearMap.congr_fun h)
-
-    pub LinearMap-qext_iff {μ ν} :
-        {R₂ : Type μ} ⦃cR₂ : Coded R₂⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃rR₂ : Ring R₂⦄
-        ⦃gM₂ : AddCommGroup M₂⦄ ⦃modR₂M₂ : Module R₂ M₂⦄ {p : Submodule R M} {τ₁₂ : R →+* R₂}
-        {f g : M ⧸ p →ₛₗ⟨ τ₁₂ ⟩ M₂}
-        → f ≡ g ↔ f ∘ₛₗ⟨ τ₁₂ ⟩ mk_q p ≡ g ∘ₛₗ mk_q p
-    LinearMap-qext_iff {p} = (ap λ k. k ∘ₛₗ mk_q p, LinearMap-qext p)
-
-    pub quot_equiv_of_eq-respects : (p p' : Submodule R M) (h : p ≐ p') (a b : M)
-        → Setoid-r ⦃i = quotient_rel p⦄ a b
-          ↔ Setoid-r ⦃i = quotient_rel p'⦄ (⟦ Equiv.refl M ⟧ a) (⟦ Equiv.refl M ⟧ b)
-    unfolding DFunLike.coe Equiv.refl
-    quot_equiv_of_eq-respects p p' h _ _ = rw (← out_eq h) Iff.rfl
-
-    -- Quotienting by equal submodules gives linearly equivalent quotients.
-    unfoldable pub quot_equiv_of_eq : (p p' : Submodule R M) (h : p ≐ p') → (M ⧸ p) ≃ₗ⟨ R ⟩ (M ⧸ p')
-    unfolding DFunLike.coe Equiv.refl HasQuotient-Quotient Quot.congr Quot.map
-        mathlib.Logic.Equiv.Defs.Quotient.congr mathlib.Data.Quot.Quotient.map'
-        mathlib.Data.Quot.Quotient.map₂ mathlib.Core.Core.Quotient.mk
-    quot_equiv_of_eq p p' h =
-        let c =
-          mathlib.Logic.Equiv.Defs.Quotient.congr ⦃cα = cM⦄ ⦃cβ = cM⦄
-            ⦃ra = quotient_rel ⦃cR = cR⦄ ⦃cM = cM⦄ p⦄ ⦃rb = quotient_rel ⦃cR = cR⦄ ⦃cM = cM⦄ p'⦄
-            (Equiv.refl M ⦃cα = cM⦄) (quot_equiv_of_eq-respects p p' h) in
-        let f = c.0 in
-        let Q = ◌⧸◌ M ⦃quoAB = has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄⦄ p in
-        let Q' = ◌⧸◌ M ⦃quoAB = has_quotient ⦃cR = cR⦄ ⦃cM = cM⦄⦄ p' in
-        let p₁ : Add Q =
-          AddCommMagma-to_add
-            ⦃i = AddCommSemigroup.to_add_comm_magma
-              ⦃i = AddCommMonoid.to_add_comm_semigroup
-                ⦃i = Submodule.Quotient.add_comm_monoid ⦃cR = cR⦄ ⦃cM = cM⦄ p⦄⦄⦄ in
-        let p₂ : Add Q' =
-          AddCommMagma-to_add
-            ⦃i = AddCommSemigroup.to_add_comm_magma
-              ⦃i = AddCommMonoid.to_add_comm_semigroup
-                ⦃i = Submodule.Quotient.add_comm_monoid ⦃cR = cR⦄ ⦃cM = cM⦄ p'⦄⦄⦄ in
-        record {
-          to_linear_map = record {
-            to_add_hom = record {
-              to_fun = f;
-              map_add'' = λ x y.
-                  Quot.ind
-                    {β = λ (x : Q). ∀ᵖ λ (y : Q). f (◌+◌ ⦃i = p₁⦄ x y) ≡ᵖ ◌+◌ ⦃i = p₂⦄ (f x) (f y)}
-                    (λ a. in_all (Quot.ind λ b. in_refl)) x
-                  ⬝ y;
-            };
-            map_smul'' = in_all₂ λ r. Quot.ind λ a. in_refl;
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    -- Lift a family of maps to the direct sum of quotients.
+    unfoldable pub pi_quotient_lift {μ ν} :
+        {Ms : ι → Type μ} ⦃cMs : (a : ι) → Coded (Ms a)⦄ ⦃gMs : (i : ι) → AddCommGroup (Ms i)⦄
+        ⦃modRMs : (i : ι) → Module R (Ms i)⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
+        ⦃modRN : Module R N⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+        (p : (i : ι) → Submodule R (Ms i)) (q : Submodule R N) (f : (i : ι) → Ms i →ₗ⟨ R ⟩ N)
+        (hf : (i : ι) → p i ≤ comap (f i) q)
+        → ((i : ι) → Ms i ⧸ p i) →ₗ⟨ R ⟩ N ⧸ q
+    pi_quotient_lift {Ms} {N} p q f hf =
+        ⟦ LinearMap.lsum R {M = N ⧸ q} (λ (i : ι). Ms i ⧸ p i) R
+            ⦃scR = Quotient.smul_comm_class q R⦄ ⟧
+          λ i. map_q (p i) q (f i) (hf i)
+
+    mod _ {μ ν} {Ms : ι → Type μ} ⦃cMs : (a : ι) → Coded (Ms a)⦄
+        ⦃gMs : (i : ι) → AddCommGroup (Ms i)⦄ ⦃modRMs : (i : ι) → Module R (Ms i)⦄ {N : Type ν}
+        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ ⦃ftι : Fintype ι⦄
+        ⦃dι : DecidableEq ι⦄ (p : (i : ι) → Submodule R (Ms i)) (q : Submodule R N)
+        (f : (i : ι) → Ms i →ₗ⟨ R ⟩ N) (hf : (i : ι) → p i ≤ comap (f i) q) where
+      pub pi_quotient_lift-mk : (x : (i : ι) → Ms i)
+          → ⟦ pi_quotient_lift p q f hf ⟧ (λ i. Submodule.Quotient.mk (x i))
+            ≡ Submodule.Quotient.mk (⟦ ⟦ LinearMap.lsum R {M = N} Ms R ⟧ f ⟧ x)
+      unfolding pi_quotient_lift
+      pi_quotient_lift-mk x =
+          ap (λ (g : ((i : ι) → Ms i ⧸ p i) →ₗ⟨ R ⟩ N ⧸ q). ⟦ g ⟧ λ i. Submodule.Quotient.mk (x i))
+            (LinearMap.lsum_apply R {M = N ⧸ q} (λ i. Ms i ⧸ p i) R _)
+          ∙ LinearMap.sum_apply Finset.univ _ _
+          ∙ Finset.sum_congr refl (λ d _.
+            unfold AddCon.lift AddCon.lift_on DFunLike.coe LinearMap.proj
+              LinearMap.to_add_monoid_hom mathlib.Data.Quot.Quotient.lift_on'
+              mathlib.Core.Core.Quotient.mk QuotientAddGroup.lift Submodule.Quotient.mk lift_q map_q
+              mk_q in
+            refl)
+          ∙ sym (map-sum (mk_q q) _ Finset.univ)
+          ∙ ap (λ (y : N). ⟦ mk_q q ⟧ y)
+              (sym (LinearMap.sum_apply Finset.univ _ x)
+                ∙ ap (λ (g : ((i : ι) → Ms i) →ₗ⟨ R ⟩ N). ⟦ g ⟧ x)
+                    (sym (LinearMap.lsum_apply R {M = N} Ms R f)))
+          ∙ mk_q_apply q _
+
+      pub pi_quotient_lift-single : (i : ι) (x : Ms i ⧸ p i)
+          → ⟦ pi_quotient_lift p q f hf ⟧ (Pi.single i x) ≡ ⟦ map_q (p i) q (f i) (hf i) ⟧ x
+      unfolding DFunLike.coe LinearMap.lsum LinearMap.proj pi_quotient_lift
+      pi_quotient_lift-single i x =
+          LinearMap.sum_apply Finset.univ
+            (λ j. LinearMap.comp (map_q (p j) q (f j) (hf j)) (LinearMap.proj j)) (Pi.single i x)
+          ∙ Finset.sum-eq-single i
+              (λ j _ hj.
+                ap ⟦ map_q (p j) q (f j) (hf j) ⟧ (Pi.single-eq_of_ne {M = λ i. Ms i ⧸ p i} hj x)
+                ∙ map-zero {M = Ms j ⧸ p j} (map_q (p j) q (f j) (hf j)))
+              (λ h. absurd (h (Finset.mem-univ i)))
+          ∙ ap ⟦ map_q (p i) q (f i) (hf i) ⟧ (Pi.single-eq_same {M = λ i. Ms i ⧸ p i} i x)
+
+    -- Lift a family of maps to a quotient of direct sums.
+    unfoldable pub quotient_pi_lift {μ ν} :
+        {Ms : ι → Type μ} ⦃cMs : (a : ι) → Coded (Ms a)⦄ ⦃gMs : (i : ι) → AddCommGroup (Ms i)⦄
+        ⦃modRMs : (i : ι) → Module R (Ms i)⦄ {Ns : ι → Type ν} ⦃cNs : (a : ι) → Coded (Ns a)⦄
+        ⦃gNs : (i : ι) → AddCommGroup (Ns i)⦄ ⦃modRNs : (i : ι) → Module R (Ns i)⦄
+        (p : (i : ι) → Submodule R (Ms i)) (f : (i : ι) → Ms i →ₗ⟨ R ⟩ Ns i)
+        (hf : (i : ι) → p i ≤ LinearMap.ker (f i))
+        → ((i : ι) → Ms i) ⧸ pi Set.univ p →ₗ⟨ R ⟩ ((i : ι) → Ns i)
+    unfolding DFunLike.coe LinearMap.pi LinearMap.proj ◌≤ᵖ◌
+    quotient_pi_lift ⦃modRMs⦄ p f hf =
+        lift_q (pi Set.univ p) (LinearMap.pi λ i. f i ∘ₗ LinearMap.proj i) (
+          in_all₂ λ x hx. ↔_mpr LinearMap.mem-ker (
+            fun_ext λ i.
+              simp LinearMap.mem-ker at
+                (hf i ⬝ x i ⬝ (mem-pi ⦃modRφ = modRMs⦄).0 hx i (Set.mem-univ i))))
+
+    mod _ {μ} {Ms : ι → Type μ} ⦃cMs : (a : ι) → Coded (Ms a)⦄ ⦃gMs : (i : ι) → AddCommGroup (Ms i)⦄
+        ⦃modRMs : (i : ι) → Module R (Ms i)⦄ where
+      pub quotient_pi_lift-mk {ν} :
+          {Ns : ι → Type ν} ⦃cNs : (a : ι) → Coded (Ns a)⦄ ⦃gNs : (i : ι) → AddCommGroup (Ns i)⦄
+          ⦃modRNs : (i : ι) → Module R (Ns i)⦄ (p : (i : ι) → Submodule R (Ms i))
+          (f : (i : ι) → Ms i →ₗ⟨ R ⟩ Ns i) (hf : (i : ι) → p i ≤ LinearMap.ker (f i))
+          (x : (i : ι) → Ms i)
+          → ⟦ quotient_pi_lift p f hf ⟧ (Submodule.Quotient.mk x) ≡ λ i. ⟦ f i ⟧ (x i)
+      unfolding DFunLike.coe LinearMap.pi LinearMap.proj mathlib.Core.Core.Quotient.mk
+          quotient_pi_lift Submodule.Quotient.mk lift_q
+      quotient_pi_lift-mk p f hf x = refl
+
+      unfoldable pub quotient_pi_aux-to_fun : (p : (i : ι) → Submodule R (Ms i))
+          → ((i : ι) → Ms i) ⧸ pi Set.univ p
+          → (i : ι) → Ms i ⧸ p i
+      quotient_pi_aux-to_fun p a i =
+          ⟦ quotient_pi_lift p (λ i. mk_q (p i)) (λ i. ge_of_eq (ker-mk_q (p i))) ⟧ a i
+
+    mod _ {μ} {Ms : ι → Type μ} ⦃cMs : (a : ι) → Coded (Ms a)⦄ ⦃gMs : (i : ι) → AddCommGroup (Ms i)⦄
+        ⦃modRMs : (i : ι) → Module R (Ms i)⦄ (p : (i : ι) → Submodule R (Ms i)) where
+      pub quotient_pi_aux-map-add : (x y : ((i : ι) → Ms i) ⧸ pi Set.univ p)
+          → quotient_pi_aux-to_fun p (x + y)
+            ≡ quotient_pi_aux-to_fun p x + quotient_pi_aux-to_fun p y
+      unfolding quotient_pi_aux-to_fun
+      quotient_pi_aux-map-add x y =
+          LinearMap.map-add (quotient_pi_lift p (λ i. mk_q (p i)) λ i. ge_of_eq (ker-mk_q (p i))) x
+            y
+
+      pub quotient_pi_aux-map-smul : (r : R) (x : ((i : ι) → Ms i) ⧸ pi Set.univ p)
+          → quotient_pi_aux-to_fun p (r • x) ≡ ⟦ RingHom.id R ⟧ r • quotient_pi_aux-to_fun p x
+      unfolding DFunLike.coe quotient_pi_aux-to_fun
+      quotient_pi_aux-map-smul r x =
+          LinearMap.map-smul (quotient_pi_lift p (λ i. mk_q (p i)) λ i. ge_of_eq (ker-mk_q (p i))) r
+            x
+
+      unfoldable pub quotient_pi_aux-inv_fun : ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+          → ((i : ι) → Ms i ⧸ p i)
+          → ((i : ι) → Ms i) ⧸ pi Set.univ p
+      quotient_pi_aux-inv_fun f =
+          ⟦ pi_quotient_lift p (pi Set.univ p) (LinearMap.single R Ms) (λ x. le-comap-single-pi p) ⟧
+            f
+
+    mod _ {μ} {Ms : ι → Type μ} ⦃cMs : (a : ι) → Coded (Ms a)⦄ ⦃gMs : (i : ι) → AddCommGroup (Ms i)⦄
+        ⦃modRMs : (i : ι) → Module R (Ms i)⦄ where
+      pub quotient_pi_aux-left_inv :
+          (p : (i : ι) → Submodule R (Ms i)) ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+          → LeftInverse (quotient_pi_aux-inv_fun p) (quotient_pi_aux-to_fun p)
+      unfolding quotient_pi_aux-inv_fun quotient_pi_aux-to_fun
+      quotient_pi_aux-left_inv p = in_all λ x.
+          Quotient.induction_on (pi Set.univ p)
+            {C = λ y. El (quotient_pi_aux-inv_fun p (quotient_pi_aux-to_fun p y) ≡ᵖ y)} x
+            λ z. in_eq (ap (quotient_pi_aux-inv_fun p) (e1 z) ∙ e2 z)
+        where
+          e1 : (z : (i : ι) → Ms i)
+              → quotient_pi_aux-to_fun p (Quotient.mk {p = pi Set.univ p} z) ≡ λ i.
+                  Quotient.mk {p = p i} (z i)
+          e1 z = fun_ext λ i.
+              fun_ext⁻
+                (quotient_pi_lift-mk ⦃cNs = λ i. HasQuotient.Quotient-coded {A = Ms i} {a = p i}⦄
+                  ⦃gNs = λ i. Quotient.add_comm_group (p i)⦄
+                  ⦃modRNs = λ i. Quotient.has_module (p i)⦄ p (λ i. mk_q (p i))
+                  (λ i. ge_of_eq (ker-mk_q (p i))) z)
+                i
+              ∙ mk_q_apply (p i) (z i)
+
+          e2 : (z : (i : ι) → Ms i)
+              → quotient_pi_aux-inv_fun p (λ i. Quotient.mk {p = p i} (z i))
+                ≡ Quotient.mk {p = pi Set.univ p} z
+          e2 z =
+              pi_quotient_lift-mk p (pi Set.univ p) (LinearMap.single R Ms)
+                (λ i. le-comap-single-pi p) z
+              ∙ ap (λ g. Quotient.mk {p = pi Set.univ p} (⟦ g ⟧ z)) (LinearMap.lsum-single R Ms R)
+              ∙ ap (Quotient.mk {p = pi Set.univ p}) (LinearMap.id_apply z)
+
+      pub quotient_pi_aux-right_inv :
+          (p : (i : ι) → Submodule R (Ms i)) ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+          → RightInverse (quotient_pi_aux-inv_fun p) (quotient_pi_aux-to_fun p)
+      unfolding quotient_pi_aux-inv_fun quotient_pi_aux-to_fun
+      quotient_pi_aux-right_inv p =
+          (RightInverse.iff_comp {g = quotient_pi_aux-to_fun p}).1
+            let L = quotient_pi_lift p (λ i. mk_q (p i)) λ i. ge_of_eq (ker-mk_q (p i)) in
+              let P =
+                pi_quotient_lift p (pi Set.univ p) (LinearMap.single R Ms)
+                  λ x. le-comap-single-pi p in
+              let I = LinearMap.id in
+              let e : L ∘ₗ P ≡ I = LinearMap.pi_ext λ i x.
+                Quotient.induction_on (p i)
+                  {C = λ y. ⟦ L ∘ₗ P ⟧ (Pi.single i y) ≡ ⟦ I ⟧ (Pi.single i y)} x
+                  λ y.
+                    LinearMap.comp_apply _ _ _
+                    ∙ ap ⟦ L ⟧ (pi_quotient_lift-single p _ _ _ i _ ∙ map_q_apply _ _ _ _)
+                    ∙ quotient_pi_lift-mk p _ _ _
+                    ∙ fun_ext (st i y)
+                    ∙ sym (LinearMap.id_apply _) in
+              fun_ext
+                λ a. sym (LinearMap.comp_apply _ _ a) ∙ ap (λ m. ⟦ m ⟧ a) e ∙ LinearMap.id_apply a
+        where
+          st : (i : ι) (y : Ms i) (j : ι)
+              → ⟦ mk_q (p j) ⟧ (⟦ LinearMap.single R Ms i ⟧ y j)
+                ≡ Pi.single {M = λ i. Ms i ⧸ p i} i (Quotient.mk y) j
+          st i y j =
+              unfold DFunLike.coe LinearMap.single mk_q in
+              by_em (j ≡ i)
+                (λ h.
+                  subst
+                    (λ k.
+                      ⟦ mk_q (p k) ⟧ (Pi.single {M = Ms} i y k)
+                      ≡ Pi.single {M = λ i. Ms i ⧸ p i} i (Quotient.mk y) k)
+                    (sym h)
+                    (ap ⟦ mk_q (p i) ⟧ (Pi.single-eq_same {M = Ms} i y)
+                      ∙ sym (Pi.single-eq_same {M = λ i. Ms i ⧸ p i} i _)))
+                λ h.
+                  ap ⟦ mk_q (p j) ⟧ (Pi.single-eq_of_ne {M = Ms} h y)
+                  ∙ Quotient.mk-zero (p j)
+                  ∙ sym (Pi.single-eq_of_ne {M = λ i. Ms i ⧸ p i} h _)
+
+      -- The quotient of a direct sum is the direct sum of quotients.
+      unfoldable pub quotient_pi :
+          ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (p : (i : ι) → Submodule R (Ms i))
+          → (((i : ι) → Ms i) ⧸ pi Set.univ p) ≃ₗ⟨ R ⟩ ((i : ι) → Ms i ⧸ p i)
+      quotient_pi p = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = quotient_pi_aux-to_fun p;
+            map_add'' = recode (quotient_pi_aux-map-add p);
           };
-          inv_fun = Equiv.inv_fun c;
-          left_inv' = equiv_left c;
-          right_inv' = equiv_right c;
-        }
+          map_smul'' = enc (quotient_pi_aux-map-smul p);
+        };
+        inv_fun = quotient_pi_aux-inv_fun p;
+        left_inv' = quotient_pi_aux-left_inv p;
+        right_inv' = quotient_pi_aux-right_inv p;
+      }
 
-    pub quot_equiv_of_eq-mk : (p p' : Submodule R M) (h : p ≐ p') (x : M)
-        → ⟦ quot_equiv_of_eq p p' h ⟧ (Submodule.Quotient.mk x) ≡ Submodule.Quotient.mk x
-    unfolding DFunLike.coe Equiv.refl Quot.congr Quot.map mathlib.Logic.Equiv.Defs.Quotient.congr
-        mathlib.Core.Core.Quotient.mk Submodule.Quotient.mk quot_equiv_of_eq
-    quot_equiv_of_eq-mk p p' h x = refl
+    mod _ {μ} {Ms : ι → Type μ} ⦃cMs : (a : ι) → Coded (Ms a)⦄ ⦃gMs : (i : ι) → AddCommGroup (Ms i)⦄
+        ⦃modRMs : (i : ι) → Module R (Ms i)⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+        (p : (i : ι) → Submodule R (Ms i)) where
+      pub quotient_pi_apply : (a : ((i : ι) → Ms i) ⧸ pi Set.univ p) (i : ι)
+          → ⟦ quotient_pi p ⟧ a i
+            ≡ ⟦ quotient_pi_lift p (λ i. mk_q (p i)) (λ i. ge_of_eq (ker-mk_q (p i))) ⟧ a i
+      unfolding DFunLike.coe quotient_pi quotient_pi_aux-to_fun
+      quotient_pi_apply a i = refl
 
-pub from Submodule use has_quotient as Submodule-has_quotient
-pub from Submodule.Quotient use
-    has_zero as Submodule-Quotient-has_zero, inhabited as Submodule-Quotient-inhabited,
-    has_smul' as Submodule-Quotient-has_smul', has_smul_ring as Submodule-Quotient-has_smul_ring,
-    smul_comm_class as Submodule-Quotient-smul_comm_class,
-    is_scalar_tower as Submodule-Quotient-is_scalar_tower,
-    is_central_scalar as Submodule-Quotient-is_central_scalar,
-    add_monoid as Submodule-Quotient-add_monoid,
-    add_comm_monoid as Submodule-Quotient-add_comm_monoid,
-    add_comm_group as Submodule-Quotient-add_comm_group,
-    mul_action' as Submodule-Quotient-mul_action', mul_action as Submodule-Quotient-mul_action,
-    smul_zero_class' as Submodule-Quotient-smul_zero_class',
-    smul_zero_class as Submodule-Quotient-smul_zero_class,
-    distrib_smul' as Submodule-Quotient-distrib_smul',
-    distrib_smul as Submodule-Quotient-distrib_smul,
-    distrib_mul_action' as Submodule-Quotient-distrib_mul_action',
-    distrib_mul_action as Submodule-Quotient-distrib_mul_action,
-    module' as Submodule-Quotient-module', has_module as Submodule-Quotient-has_module,
-    small as Submodule-Quotient-small
+      pub quotient_pi_symm_apply : (a : (i : ι) → Ms i ⧸ p i)
+          → DFunLike.coe (LinearEquiv.symm (quotient_pi p)) a
+            ≡ ⟦ pi_quotient_lift p
+                  (pi Set.univ p)
+                  (LinearMap.single R Ms)
+                  (λ x. le-comap-single-pi p) ⟧
+                a
+      unfolding DFunLike.coe Finset.sum Finset.univ HasQuotient-Quotient HasQuotient.Quotient-coded
+          LinearMap.lsum LinearMap.single Multiset.foldr Multiset.map Multiset.sum Set.univ
+          pi_quotient_lift quotient_pi quotient_pi_aux-inv_fun pi
+      quotient_pi_symm_apply a = refl
 
 -- ── rulesets
-pub ruleset simps = (Submodule.Quotient.mk-zero, Submodule.Quotient.mk-smul, Submodule.mk_q_apply,
-    Submodule.Quotient.mk-neg, Submodule.Quotient.mk-add, Submodule.Quotient.mk-sub,
-    Submodule.Quotient.mk-out, Submodule.quot_equiv_of_eq-mk, Submodule.Quotient.mk-eq-zero,
-    Submodule.Quotient.mk-eq-zeroᵖ)
+pub ruleset simps = (Submodule.quotient_pi_lift-mk, Submodule.pi_quotient_lift-mk,
+    Submodule.pi_quotient_lift-single, Submodule.quotient_pi_apply,
+    Submodule.quotient_pi_symm_apply)

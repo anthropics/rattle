@@ -1,571 +1,450 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Floors are ordered, and a body may call at every height.
+-- A goal gives every spec that its contract stands for.
 
-mod Floors {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
-from RattleContracts.Thread {𝓁} use MayEnter
-from RattleContracts.Witness {𝓁} use Covers
+mod Goals {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌⊢◌
+from RattleContracts.Crate {𝓁} use Implements, no_specs
+from RattleContracts.Forms.Header {𝓁, 𝓁} use MeetsSpec
+from RattleContracts.Proofs.Spec {𝓁, 𝓁} use OnceGranted, by_conjuncts
+from RattleDenotation.Denotation use denotation
 from RattleDenotation.Operations use Builtin
-from RattleDescriptions.Calls use
-    Floor, IsDeepEnough, Wanted, alive_for, depth_for, full_measure, needs_for
-from RattleDescriptions.Function {𝓁} use cycle_floor, cycle_measure
+from RattleDescriptions.Callable {𝓁} use Callable, clauses_at, row_at
+from RattleDescriptions.Calls use Floor, IsDeepEnough, Receiver, ThisCall, Wanted
+from RattleDescriptions.Clauses {𝓁} use Arguments, Clauses, Starred, header_for
+from RattleDescriptions.Function {𝓁} use
+    FunctionContract, HasTriples, Instance, Offer, Size, at_floor, bounds_at, cycle_floor,
+    cycle_measure, cycle_offer, limited, no_ends, partial_offer, permissions_if, ranked_offer,
+    total_below
 from RattleDescriptions.Mode {𝓁} use
-    IsBelow, Relaxation, any_nesting, at_any_time, beyond, deep_if_settling, first_order,
-    higher_measure, needs_to_change, nested, rank_cost, ranked_as, ranked_floor, relax,
-    same_measure, settling_floor, throughout, times, ◌⪯◌
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Needs use Needs
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.Stage use IsAlive, Suffices, Within, everything
-from RattleSep.Fold use Decreases, settling_fold
-from RattleSep.Measure use as_deep, greatest_depth, no_deeper_trans
-from RattleSep.Proofs.Fold use can_fall, can_jump, falls_by, falls_decreases, falls_or_jumps
-from RattleSpecs.Accounts use Thread
-from RattleSpecs.Forms.Needs use Offers, OwesLittle
-from RattleSpecs.Proofs.SepFold use includes_trans
-from RattleSpecs.Proofs.SepWeaken {𝓁} use can_call_too, claims_as_much
-from RattleSpecs.Weakening {𝓁} use ClaimsLess
-from RattleStatements.Goal {𝓁} use Budget, at_height, own_floor
+    IsBelow, IsEnoughFor, higher_measure, rank_cost, ranked_floor, same_measure, ◌⪯◌
+from RattleDescriptions.Use {𝓁} use
+    Basics, Reach, Use, UsesHold, lower_rank, partial_only, same_rank
+from RattleLanguage.Syntax use Function
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee, Value
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use Bound
+from RattleOwnership.Model use Model
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleSpecs.Bounds {𝓁} use AllSatisfied
+from RattleSpecs.Contract {𝓁} use Meets, the_logic
+from RattleSpecs.Exports {𝓁, 𝓁} use from_headers
+from RattleSpecs.Forms.Header {𝓁, 𝓁} use Header, contract_at, header
+from RattleSpecs.Forms.Picking {𝓁, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use for_each, give
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
+from RattleSpecs.Proofs.SepTripleStarting use from_each
+from RattleSpecs.Spec {𝓁} use AreGranted, Trees
+from RattleStatements.Goal {𝓁} use AreMet, Budget, Goal, MayRoam, own_floor, within_size
 from RattleStatements.Mode {𝓁} use deepened
-from RattleStatements.Proofs.Effects {𝓁} use same_limit
-from RattleTriples.Fold use CanCall, Fold, IsTotal, MayCall, allowing, partial_fold, total_fold
-from RattleTriples.Measure use
-    Cost, Depth, IsNoDeeper, IsShallower, Measure, above_all, above_both, at_depth, bounded,
-    by_step, first_below, no_calls, none_below, one_below, same_depth, second_below, shallower,
-    unbounded, ≺_trans, ◌≺◌, ◌⊏◌
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Stage use at_most_refl, within_everything, within_refl, within_trans
-from native.Bool use leb
-from native.Decide use dec_le
-from std.Bool use Bool, false, false≢true, true
-from std.List use []
-from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use refl, subst, sym, ◌≡◌
+from RattleStatements.Proofs.Calls {𝓁} use all_met_above, from_bounds
+from RattleStatements.Proofs.Floors {𝓁} use
+    at_own_measure, below_cycle, below_deepened, below_ranked, below_trans, same_floor, then_higher
+from RattleStatements.Use {𝓁} use MeetsOffer, ProvedFunction
+from RattleTriples.Measure use Measure, one_below, ◌⊏◌
+from RattleTriples.Permissions use Permissions
+from RattleTriples.Rule {𝓁} use Claim, Code
+from RattleTriples.Triple {𝓁} use Triple
+from RattleTypes.Observing use observed_mono, observed_possible
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use Lift
+from std.Option use Option, none, some
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub then_higher : {l m n : Measure} → l ⊏ m → m ⪯ n → l ⊏ n
-then_higher less same_measure = less
-then_higher less (higher_measure more) = ≺_trans less more
+abbrev requiring :
+    {Ghost : Type 𝓁} → (Ghost → Clauses) → (Ghost → Model → Ends → Type 𝓁) → Ghost → Clauses
+requiring clauses Requires g = record (clauses g) { Requires = Requires g }
 
-pub ⪯_trans : {l m n : Measure} → l ⪯ m → m ⪯ n → l ⪯ n
-⪯_trans same_measure more = more
-⪯_trans (higher_measure less) more = higher_measure (then_higher less more)
+abbrev pub no_offer : Offer
+no_offer _ _ _ = no_specs
 
-pub least_measure : (m : Measure) → no_calls ⪯ m
-least_measure no_calls = same_measure
-least_measure (above_both m _) = ⪯_trans (least_measure m) (higher_measure first_below)
-least_measure (above_all each) = ⪯_trans (least_measure (each 0)) (higher_measure (one_below 0))
-least_measure (at_depth _ _) = higher_measure none_below
-
-pub same_floor : (floor : Floor) → IsBelow floor floor
-same_floor floor = record {
-  measure = same_measure;
-  generic = λ _. same_measure;
-  during = ⊑_refl;
-  alive = at_most_refl _;
-  depth = as_deep;
-}
-
-pub below_trans :
-    {low middle high : Floor} → IsBelow low middle → IsBelow middle high → IsBelow low high
-below_trans {low} {middle} {high} a b = record {
-  measure = ⪯_trans a.measure b.measure;
-  generic = λ given. ⪯_trans (a.generic given) (b.generic given);
-  during = ⊑_trans b.during a.during;
-  alive = within_trans low.alive middle.alive high.alive a.alive b.alive;
-  depth = no_deeper_trans a.depth b.depth;
-}
-
--- ---- Thread locals
-
-pub alive_above : (is_total : Bool) (low high : Floor)
-    → Within low.alive high.alive
-    → Within (alive_for is_total low) (alive_for is_total high)
-alive_above true _ _ h = h
-alive_above false _ _ _ = refl
-
-pub alive_for_less : (is_total less : Bool) (floor : Floor)
-    → (less ≡ true → is_total ≡ true)
-    → Within (alive_for is_total floor) (alive_for less floor)
-alive_for_less is_total false floor _ = within_everything (alive_for is_total floor)
-alive_for_less true true floor _ = within_refl floor.alive
-alive_for_less false true _ weaker = let clash = weaker refl in absurd (cc only clash)
-
-pub alive_either_way : (stage : ℕ) (is_total : Bool) (floor : Floor)
-    → IsAlive stage floor.alive
-    → IsAlive stage (alive_for is_total floor)
-alive_either_way _ true _ it = it
-alive_either_way _ false _ _ = tt
-
-pub alive_unless_total : (stage : ℕ) (is_total : Bool) (floor : Floor)
-    → (is_total ≡ true → ⊥)
-    → IsAlive stage (alive_for is_total floor)
-alive_unless_total _ true _ never = absurd (never refl)
-alive_unless_total _ false _ _ = tt
-
--- The floor has what a clause sees of it. For a partial call that is every thread local, and no bound.
-abbrev pub IsExact : (is_total : Bool) → Floor → Type 0
-IsExact is_total floor =
-    Within (alive_for is_total floor) floor.alive × (depth_for is_total floor ≡ floor.depth)
-
-pub exact_settling : (is_total settles : Bool) (floor : Floor)
-    → IsExact is_total floor
-    → IsExact is_total (settling_floor settles floor)
-exact_settling _ false _ it = it
-exact_settling is_total true floor _ =
-    (within_everything (alive_for is_total (settling_floor true floor)),
-      elim is_total as (λ b. depth_for b (deepened floor) ≡ unbounded) [
-        | true ↦ refl
-        | false ↦ refl
-      ])
-
-pub all_if_settling :
-    (is_total : Bool) (floor : Floor) → alive_for is_total (settling_floor true floor) ≡ everything
-all_if_settling true _ = refl
-all_if_settling false _ = refl
-
-pub below_settling : (settles : Bool) (floor : Floor) → IsBelow floor (settling_floor settles floor)
-below_settling false floor = same_floor floor
-below_settling true floor = record {
-  measure = same_measure;
-  generic = λ _. same_measure;
-  during = ⊑_refl;
-  alive = within_everything floor.alive;
-  depth = greatest_depth;
-}
-
-pub to_first_order :
-    {high : Floor} (low : Floor) → IsBelow low high → IsBelow (first_order low) high
-to_first_order {high} _ h = record {
-  measure = h.measure;
-  generic = λ given. least_measure (high.generic given);
-  during = h.during;
-  alive = h.alive;
-  depth = h.depth;
-}
-
-pub at_any_cost : {low high : Floor} (generic : Cost)
-    → IsBelow low high
-    → IsBelow (record low { generic = generic }) (record high { generic = generic })
-at_any_cost _ h = record {
-  measure = h.measure;
-  generic = λ _. same_measure;
-  during = h.during;
-  alive = h.alive;
-  depth = h.depth;
-}
-
-pub from_any_level :
-    {low high : Floor} (level : ℕ) → IsBelow low high → IsBelow (record low { level = level }) high
-from_any_level _ h = record {
-  measure = h.measure;
-  generic = h.generic;
-  during = h.during;
-  alive = h.alive;
-  depth = h.depth;
-}
-
--- ---- Measures
-
-abbrev pub Grows : Cost → Type 0
-Grows cost = (m : Measure) → m ⪯ cost m
-
-pub relax_both : {low high : Floor} (how : Relaxation)
-    → IsBelow low high
-    → IsBelow (relax how low) (relax how high)
-relax_both (throughout _) h = record {
-  measure = h.measure;
-  generic = h.generic;
-  during = ⊑_refl;
-  alive = h.alive;
-  depth = h.depth;
-}
-relax_both at_any_time h = record {
-  measure = h.measure;
-  generic = h.generic;
-  during = ⊑_refl;
-  alive = h.alive;
-  depth = h.depth;
-}
-
-pub beyond_grows : (cost : Cost) → Grows (beyond cost)
-beyond_grows cost m = higher_measure (one_below {each = λ count. times count cost m} 0)
-
-pub rank_grows : (rank : ℕ) (generic : Cost) → Grows (rank_cost rank generic)
-unfolding rank_cost
-rank_grows zero _ = λ _. higher_measure first_below
-rank_grows (suc rank) generic = beyond_grows (any_nesting (rank_cost rank) generic)
-
-pub below_nesting : (rank : ℕ) (generic : Cost) (height : ℕ) (m : Measure)
-    → nested (rank_cost rank) generic height m ⊏ any_nesting (rank_cost rank) generic m
-below_nesting rank generic height m =
-    one_below {each = λ count. nested (rank_cost rank) generic count m} height
-
--- So any function can call its bounds' generic methods.
-pub rank_covers : (rank : ℕ) (generic : Cost) (m : Measure) → generic m ⪯ rank_cost rank generic m
-unfolding rank_cost
-rank_covers zero _ _ = higher_measure second_below
-rank_covers (suc rank) generic m =
-    let cost = any_nesting (rank_cost rank) generic in
-    ⪯_trans (rank_covers rank generic m) (
-      higher_measure
-        (≺_trans (below_nesting rank generic 1 m) (one_below {each = λ n. times n cost m} 1)))
-
-pub below_ranked : (rank : ℕ) (floor : Floor) → IsBelow floor (ranked_floor rank floor)
-below_ranked rank floor = record {
-  measure = rank_grows rank floor.generic floor.measure;
-  generic = rank_covers rank floor.generic;
-  during = ⊑_refl;
-  alive = at_most_refl _;
-  depth = as_deep;
-}
-
-pub times_grows : (cost : Cost) → Grows cost → (count : ℕ) → Grows (times count cost)
-times_grows cost grows zero = λ _. same_measure
-times_grows cost grows (suc count) = λ m. ⪯_trans (times_grows cost grows count m) (grows _)
-
-pub below_cycle :
-    (rank limit : ℕ) (floor : Floor) → IsBelow floor (cycle_floor (suc rank) limit floor)
-below_cycle rank limit floor = record {
-  measure =
-      times_grows (any_nesting (rank_cost rank) floor.generic)
-        (λ m. higher_measure (below_nesting rank floor.generic 0 m)) limit floor.measure;
-  generic = λ _. same_measure;
-  during = ⊑_refl;
-  alive = at_most_refl _;
-  depth = as_deep;
-}
-
-step_by_step : (at : ℕ → Floor)
-    → ((height : ℕ) → IsBelow (at height) (at (suc height)))
-    → (low high : ℕ) → low ≤ high
-    → IsBelow (at low) (at high)
-step_by_step at _ low zero h =
-    subst (λ k. IsBelow (at k) (at 0)) {x = 0} {y = low} (omega only h) (same_floor (at 0))
-step_by_step at step low (suc high) h = elim (dec_le low high) [
-  | yes less ↦ below_trans (step_by_step at step low high less) (step high)
-  | no equal ↦
-      subst (λ k. IsBelow (at low) (at k)) {x = low} {y = suc high} (omega only (h, equal))
-        (same_floor (at low))
+abbrev pub offers_of : (f : FunctionContract) → Option (Size f) → Reach → Offer
+offers_of f _ partial_only = partial_offer f
+offers_of f _ lower_rank = ranked_offer f
+offers_of f size same_rank = elim size as (λ _. Offer) [
+  | some it ↦ cycle_offer f it
+  | none ↦ no_offer
 ]
 
--- The floor of a function's own bounds, for a call inside a shorter lifetime.
-abbrev pub bounds_floor : Budget → (during : Lifetime) → Floor
-bounds_floor B during = record (at_height B during B.witnesses.level 0) {
-  measure = B.witnesses.measure;
+abbrev pub partial_budget : (may : Builtin → Bool) (callees : ℕ) → Floor → Budget
+partial_budget may callees floor = record {
+  wanted = record { is_total = false; may = may };
+  callees = callees;
+  witnesses = deepened floor;
+  size = 0;
+  measure = cycle_measure (suc callees) 1 floor;
+  is_enough = same_measure;
+  is_deep = λ _ _. tt;
 }
 
-mod _ (B : Budget) (during : Lifetime) where
-  pub to_bounds_floor : during ⊑ B.witnesses.during → IsBelow B.witnesses (bounds_floor B during)
-  to_bounds_floor shorter = record {
-    measure = same_measure;
-    generic = λ _. same_measure;
-    during = shorter;
-    alive = at_most_refl _;
-    depth = as_deep;
-  }
-
-  -- The equation is `refl`.
-  pub to_greater_height : (level low high : ℕ)
-      → leb low high ≡ true
-      → IsBelow (at_height B during level low) (at_height B during level high)
-  to_greater_height level low high h =
-      step_by_step (at_height B during level)
-        (λ height. below_ranked B.callees (at_height B during level height)) low high (grind only h)
-
-  pub to_height : (height : ℕ)
-      → during ⊑ B.witnesses.during
-      → IsBelow B.witnesses (at_height B during B.witnesses.level height)
-  to_height height shorter = below_trans (to_bounds_floor shorter) (
-      below_trans (below_cycle B.callees B.size (bounds_floor B during))
-        (to_greater_height B.witnesses.level 0 height grind))
-
-may_call_lower : (is_total : Bool) (may : Builtin → Bool) (outer : Floor) (measure : Measure)
-    → measure ⊏ outer.measure
-    → let wanted : Wanted = record { is_total = is_total; may = may } in
-      MayCall
-        (needs_for wanted outer).fold
-        (needs_for wanted (record outer { measure = measure })).fold
-may_call_lower true may outer measure less =
-    let inner = record outer { measure = measure } in
-    (same_limit may (total_fold (full_measure outer)) (total_fold (full_measure inner)),
-      by_step (same_depth less))
-may_call_lower false may _ _ _ = (same_limit may partial_fold partial_fold, tt)
-
--- At a shallower depth, the callee may have any measure.
-pub may_call_shallower : (wanted : Wanted) (outer inner : Floor)
-    → (wanted.is_total ≡ true → IsShallower inner.depth outer.depth)
-    → MayCall (needs_for wanted outer).fold (needs_for wanted inner).fold
-may_call_shallower (record { is_total = true; may = may }) outer inner less =
-    (same_limit may (total_fold (full_measure outer)) (total_fold (full_measure inner)),
-      by_step (shallower (less refl)))
-may_call_shallower (record { is_total = false; may = may }) _ _ _ =
-    (same_limit may partial_fold partial_fold, tt)
-
-pub may_call_at : (B : Budget) (during : Lifetime) (level height : ℕ)
-    → MayCall
-        (needs_for B.wanted (own_floor B)).fold
-        (needs_for B.wanted (at_height B during level height)).fold
-may_call_at B during level height =
-    let base = cycle_measure (suc B.callees) B.size B.witnesses in
-    may_call_lower B.wanted.is_total B.wanted.may (own_floor B)
-      (at_height B during level height).measure
-      (then_higher (below_nesting B.callees B.witnesses.generic height base) B.is_enough)
-
--- What a thread has to offer doesn't depend on the measure or the lifetime.
-pub offers_at : (wanted : Wanted) (floor : Floor) (other : Measure × Lifetime) (t : Thread)
-    → Offers (needs_for wanted floor) t
-    → Offers (needs_for wanted (record floor { measure = other.0; during = other.1 })) t
-offers_at (record { is_total = false; .. }) _ _ _ h = h
-offers_at (record { is_total = true; .. }) _ _ _ h = h
-
--- A partial call's thread owes nothing, so it may call on in the same mode.
-pub may_enter_at : (wanted : Wanted) (own : Floor) (callee : Measure) (t : Thread)
-    → Offers (needs_for wanted own) t
-    → MayEnter (needs_for wanted (record own { measure = callee })).fold t
-may_enter_at (record { is_total = false; .. }) _ _ _ h = h.0
-may_enter_at (record { is_total = true; .. }) _ _ _ _ = tt
-
--- For a call that is made holding no lock.
-pub covers_height : (B : Budget) (during : Lifetime) (height : ℕ)
-    → Covers
-        (needs_for B.wanted (own_floor B))
-        (needs_for B.wanted (at_height B during B.witnesses.level height))
-covers_height B during height = record {
-  fold = may_call_at B during B.witnesses.level height;
-  offers = offers_at B.wanted (own_floor B) ((at_height B during 0 height).measure, during);
+abbrev pub budget_for :
+    (callees : ℕ) (wanted : Wanted) (witnesses : Floor) (size : ℕ) (measure : Measure)
+    → cycle_measure (suc callees) (suc size) witnesses ⪯ measure
+    → IsDeepEnough (suc callees) witnesses.depth
+    → Budget
+budget_for callees wanted witnesses size measure room deep = record {
+  wanted = wanted;
+  callees = callees;
+  witnesses = witnesses;
+  size = size;
+  measure = measure;
+  is_enough = room;
+  is_deep = deep;
 }
 
-pub total_is_wanted : (wanted : Wanted) (floor : Floor)
-    → IsTotal (needs_for wanted floor).fold
-    → wanted.is_total ≡ true
-total_is_wanted (record { is_total = true; .. }) _ _ = refl
-total_is_wanted (record { is_total = false; .. }) _ never = absurd never
+pub below_rank : (callees limit : ℕ) (floor : Floor)
+    → cycle_measure (suc callees) limit floor ⊏ (ranked_floor (suc callees) floor).measure
+unfolding rank_cost
+below_rank callees limit floor =
+    one_below {each = λ count. cycle_measure (suc callees) count floor} limit
 
-mod _ (fold : Fold) (own low : Floor) where
-  abbrev ClaimsAtMost : Wanted → Type 0
-  ClaimsAtMost wanted = ClaimsLess fold (needs_for (record wanted { is_total = true }) own).fold
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  mod _ (tree : Trees) (receiver : Receiver) (parameters : List Concrete) (result : Concrete)
+      (Ghost : Type 𝓁) (clauses : Ghost → Clauses) where
+    abbrev MeetsIf : Option (Starred Ghost) → (Ghost → Model → Ends → Type 𝓁) → Type (𝓁 + 2)
+    MeetsIf starred Requires = Meets tree (
+        row_of (
+          contract_at
+            (header_for receiver parameters result Ghost (requiring clauses Requires) starred) 0))
 
-  pub can_call_lower : (wanted : Wanted)
-      → ClaimsAtMost wanted
-      → (IsTotal fold → wanted.is_total ≡ true)
-      → MayCall (needs_for wanted own).fold (needs_for wanted low).fold
-      → CanCall fold (needs_for wanted low).fold
-  can_call_lower (record { is_total = true; may = may }) less _ lower =
-      can_call_too (allowing may (total_fold (full_measure low))) less lower
-  can_call_lower (record { is_total = false; may = may }) less is_wanted _ =
-      let callee = allowing may partial_fold in
-      (includes_trans fold (allowing may (total_fold (full_measure own))) callee less.includes
-          (same_limit may (total_fold (full_measure own)) partial_fold),
-        can_jump fold callee (λ total. false≢true (is_wanted total)) refl)
+    -- Each call may rely on a different triple.
+    call_by_call :
+        (Requires : Ghost → Model → Ends → Type 𝓁)
+        (Other : Arguments Ghost → Ghost → Model → Ends → Type 𝓁)
+        → ((a : Arguments Ghost) (π : Ends)
+            → Requires a.ghost a.models π
+            → Other a a.ghost a.models π)
+        → (starred : Option (Starred Ghost)) → ((a : Arguments Ghost) → MeetsIf starred (Other a))
+        → MeetsIf starred Requires
+    call_by_call _ _ follows none each = λ z arguments typed.
+        strengthen
+          (for_each λ e.
+            mono itself (mono itself (mono itself (observed_mono (follows z.picked.0)))) ⨾ give e)
+          (each z.picked.0
+            (record {
+              picked = z.picked;
+              token = z.token;
+              thread = z.thread;
+              lasts = z.lasts;
+              suits = z.suits;
+            })
+            arguments typed)
+    call_by_call _ _ follows (some _) each = λ z arguments typed.
+        strengthen
+          (for_each λ e.
+            mono itself
+              (mono itself (mono itself (mono (observed_mono (follows z.picked.0)) itself)))
+            ⨾ give e)
+          (each z.picked.0
+            (record {
+              picked = z.picked;
+              token = z.token;
+              thread = z.thread;
+              lasts = z.lasts;
+              suits = z.suits;
+            })
+            arguments typed)
 
-  pub can_call_settling : (may : Builtin → Bool)
-      → let wanted : Wanted = record { is_total = true; may = may } in
-        ClaimsAtMost wanted
-        → ¬ (IsTotal fold)
-        → MayCall (needs_for wanted own).fold (needs_for wanted (deepened low)).fold
-        → CanCall fold (needs_to_change true wanted low).fold
-  can_call_settling may less partly lower =
-      let ends = allowing may (total_fold (full_measure (deepened low))) in
-      let callee = record ends { runs_on = true } in
-      (includes_trans fold (allowing may (total_fold (full_measure own))) callee less.includes (
-          same_limit may (total_fold (full_measure own))
-            (settling_fold (full_measure (deepened low)))),
-        elim (falls_or_jumps fold ends (less.decreases ends lower.1)) [
-          | inl falls ↦ can_fall fold callee (
-              falls_by fold callee (falls_decreases fold ends falls) λ total. absurd (partly total))
-          | inr h ↦ absurd let clash = h.1 in cc only clash
-        ])
+    unreachable_triple : {c : Claim} {P : Assertion} {t : Code Value} {Q : Value → Assertion}
+        → P ⊢ observed (λ _. Lift {0, 𝓁} ⊥)
+        → Triple c P t Q
+    unreachable_triple e =
+        strengthen (e ⨾ observed_possible λ _. Lift {0, 𝓁} ⊥)
+          (from_each {X = (π : Ends) × Lift {0, 𝓁} ⊥} {Φ = λ _. emp} λ bad. absurd bad.1.lower)
 
--- A proof of the total triple serves either.
-pub total_claims_more : (wanted : Wanted) (floor : Floor) (level : ℕ)
-    → ClaimsLess
-        (needs_for wanted floor).fold
-        (needs_for (record wanted { is_total = true }) (record floor { level = level })).fold
-total_claims_more (record { is_total = true; may = may }) floor _ =
-    claims_as_much (allowing may (total_fold (full_measure floor)))
-total_claims_more (record { is_total = false; may = may }) floor _ = record {
-  includes = same_limit may partial_fold (total_fold (full_measure floor));
-  decreases = λ _ _. tt;
-  is_total = λ _. tt;
+    never_called : (starred : Option (Starred Ghost)) → MeetsIf starred λ _ _ _. Lift {0, 𝓁} ⊥
+    never_called none = λ _ _ _. unreachable_triple (for_each λ _. second _ ⨾ second _ ⨾ second _)
+    never_called (some _) =
+        λ _ _ _. unreachable_triple (for_each λ _. second _ ⨾ second _ ⨾ second _ ⨾ first _)
+
+  mod _ (tree : Trees) (c : Callable) (floor : Floor) where
+    never_total : (may : Builtin → Bool)
+        → ((x : c.Ghost) (this : ThisCall) (m : Model) → ¬ ((c.stated x).IsTotal this m))
+        → Meets tree (row_at c (record { is_total = true; may = may }) floor)
+    never_total may refuted =
+        let clauses =
+          λ (x : c.Ghost). clauses_at (c.stated x) (record { is_total = true; may = may }) floor in
+        call_by_call tree c.receiver c.parameters c.result c.Ghost clauses
+          (λ x. (clauses x).Requires) (λ _ _ _ _. Lift {0, 𝓁} ⊥)
+          (λ a _ h. record { lower = refuted a.ghost _ a.models (h.1 refl) }) c.starred
+          λ _. never_called tree c.receiver c.parameters c.result c.Ghost clauses c.starred
+
+    -- The arguments have some size. `Total` may say more than c does.
+    at_some_size :
+        (wanted : Wanted) (size : Ends → Model → ℕ) (Total : c.Ghost → ThisCall → Model → Type 𝓁)
+        → ((π : Ends) (m : Model) → size no_ends m ≡ size π m)
+        → ((x : c.Ghost) (this : ThisCall) (m : Model)
+            → Total x this m
+            → (c.stated x).IsTotal this m)
+        → ((n : ℕ) → Meets tree (row_at (total_below size (suc n) c) wanted floor))
+        → Meets tree (
+            row_at
+              (record c { stated = λ x. record (c.stated x) { IsTotal = Total x } })
+              wanted floor)
+    at_some_size wanted size Total is_settled implies each =
+        call_by_call tree c.receiver c.parameters c.result c.Ghost
+          (λ x. clauses_at (c.stated x) wanted floor)
+          (λ x. (clauses_at (record (c.stated x) { IsTotal = Total x }) wanted floor).Requires)
+          (λ a x.
+            (clauses_at ((total_below size (suc (size no_ends a.models)) c).stated x) wanted
+              floor).Requires)
+          (λ a π h. (h.0,
+            λ e. (implies a.ghost _ a.models (h.1 e),
+              let same_size = is_settled π a.models in omega only same_size),
+            h.2, h.3))
+          c.starred λ a. each (size no_ends a.models)
+
+  once_granted :
+      (p : Option Permissions) (goal : Type (𝓁 + 2)) → (AreGranted p → goal) → OnceGranted p goal
+  once_granted (some _) _ proof = proof
+  once_granted none _ proof = proof tt
+
+  from_its_row :
+      (mir : Function) (generic_args : List Concrete) (receiver : Receiver)
+      (parameters : List Concrete) (result : Concrete) (Ghost : Type 𝓁) (clauses : Ghost → Clauses)
+      (bounds : List Bound) (p : Option Permissions) (starred : Option (Starred Ghost))
+      → let h = header_for receiver parameters result Ghost clauses starred in
+        (AreGranted p
+          → AllSatisfied bounds
+          → Implements mir generic_args (row_of (contract_at h 0)))
+        → MeetsSpec mir generic_args
+            (header (record h.signature { bounds = bounds; permissions = p }) h.conjuncts)
+  from_its_row mir generic_args receiver parameters result Ghost clauses bounds p none = λ proof.
+      let h = header_for receiver parameters result Ghost clauses none in
+      by_conjuncts mir generic_args
+        (header (record h.signature { bounds = bounds; permissions = p }) h.conjuncts)
+        (once_granted p _ proof, tt)
+  from_its_row mir generic_args receiver parameters result Ghost clauses bounds p (some starred) =
+      λ proof.
+        let h = header_for receiver parameters result Ghost clauses (some starred) in
+        by_conjuncts mir generic_args
+          (header (record h.signature { bounds = bounds; permissions = p }) h.conjuncts)
+          (once_granted p _ proof, tt)
+
+  mod _ (mir : Function) (f : FunctionContract) (G : Basics) (callees : ℕ) where
+    abbrev pub its : f.Generics → Instance
+    its = f.at_generics S.declarations
+
+    abbrev pub its_trees : f.Generics → Trees
+    its_trees g = denotation S.declarations mir (its g).generic_args
+
+    abbrev up_to : Option (Size f) → ℕ → f.Generics → Callable
+    up_to size n g = within_size f size n g (its g).callable
+
+    -- The goal at one rank.
+    abbrev pub GoalGiven : Option (Size f) → Type (𝓁 + 2)
+    GoalGiven size =
+        (wanted : Wanted) (witnesses : Floor) (n : ℕ) (m : Measure)
+        (room : cycle_measure (suc callees) (suc n) witnesses ⪯ m)
+        (deep : IsDeepEnough (suc callees) witnesses.depth) (g : f.Generics)
+        → let it = f.at_generics S.declarations g in
+          AreMet G wanted.is_total witnesses it.constraints
+          → MayRoam f
+          → Implements mir it.generic_args (
+              row_at (within_size f size n g it.callable) wanted (record witnesses { measure = m }))
+
+    abbrev pub HasRoom : (limit : ℕ) (witnesses own : Floor) → Type 0
+    HasRoom limit witnesses own =
+        cycle_measure (suc callees) limit witnesses ⪯ own.measure
+        × IsDeepEnough (suc callees) own.depth
+
+    at_size : (size : Option (Size f))
+        → GoalGiven size
+        → (g : f.Generics) (n : ℕ) (witnesses own : Floor) (may : Builtin → Bool) (is_total : Bool)
+        → IsBelow witnesses own
+        → (is_total ≡ true → HasRoom (suc n) witnesses own)
+        → MayRoam f
+        → AllSatisfied (bounds_at G.markers is_total witnesses (its g).constraints)
+        → Meets
+            (its_trees g)
+            (row_at (up_to size n g) (record { is_total = is_total; may = may }) own)
+    at_size _ goal g n witnesses own may true below room granted bounds =
+        goal (record { is_total = true; may = may })
+          (record own { measure = witnesses.measure; generic = witnesses.generic }) n own.measure
+          (room refl).0 (room refl).1 g
+          (all_met_above G true (its g).constraints (at_own_measure below)
+            (from_bounds G true witnesses (its g).constraints bounds))
+          granted
+    at_size _ goal g n witnesses own may false below _ granted bounds =
+        goal (record { is_total = false; may = may })
+          (deepened (record own { measure = witnesses.measure; generic = witnesses.generic })) n _
+          same_measure (λ _ _. tt) g
+          (all_met_above G false (its g).constraints (below_deepened (at_own_measure below))
+            (from_bounds G false witnesses (its g).constraints bounds))
+          granted
+
+    pub at_any_size : (size : Option (Size f))
+        → GoalGiven size
+        → (g : f.Generics) (witnesses own : Floor) (wanted : Wanted) → IsBelow witnesses own
+        → ((n : ℕ) → wanted.is_total ≡ true → HasRoom n witnesses own)
+        → MayRoam f
+        → AllSatisfied (bounds_at G.markers wanted.is_total witnesses (its g).constraints)
+        → Meets (its_trees g) (row_at (its g).callable wanted own)
+    at_any_size none goal g witnesses own wanted below room granted bounds =
+        at_size none goal g 0 witnesses own wanted.may wanted.is_total below (room 1) granted bounds
+    at_any_size (some size) goal g witnesses own wanted below room granted bounds =
+        at_some_size (its_trees g) (its g).callable own wanted (size.of g)
+          (λ x. ((its g).callable.stated x).IsTotal) (size.is_settled g) (λ _ _ _ h. h)
+          λ n.
+            at_size (some size) goal g n witnesses own wanted.may wanted.is_total below
+              (room (suc n)) granted bounds
+
+    pub in_cycle : (size : Size f)
+        → GoalGiven (some size)
+        → (g : f.Generics) (witnesses own : Floor) (may : Builtin → Bool) → IsBelow witnesses own
+        → (limit : ℕ) (is_total : Bool) → HasRoom limit witnesses own
+        → MayRoam f
+        → AllSatisfied (bounds_at G.markers is_total witnesses (its g).constraints)
+        → Meets (its_trees g) (
+            row_at
+              (total_below (size.of g) limit (its g).callable)
+              (record { is_total = is_total; may = may })
+              own)
+    in_cycle size goal g witnesses own may below (suc n) is_total room granted bounds =
+        at_size (some size) goal g n witnesses own may is_total below (λ _. room) granted bounds
+    in_cycle size _ g _ own may _ zero true _ _ _ =
+        never_total (its_trees g) (total_below (size.of g) 0 (its g).callable) own may
+          λ _ _ _ h. let less = h.1 in omega only less
+    in_cycle size goal g witnesses own may below zero false _ granted bounds =
+        at_some_size (its_trees g) (its g).callable own (record { is_total = false; may = may })
+          (size.of g) (λ x. ((total_below (size.of g) 0 (its g).callable).stated x).IsTotal)
+          (size.is_settled g) (λ _ _ _ h. h.0)
+          λ n.
+            at_size (some size) goal g n witnesses own may false below (λ e. absurd (cc only e))
+              granted bounds
+
+  pub at_rank :
+      (uses : List Use) (mir : Function) (f : FunctionContract) (G : Basics) (callees : ℕ)
+      → UsesHold G callees uses
+      → (size : Option (Size f)) → Goal uses mir f size
+      → GoalGiven mir f G callees size
+  at_rank _ _ _ G callees hold _ goal wanted witnesses n m room deep g =
+      goal G (budget_for callees wanted witnesses n m room deep) g hold
+
+  pub unranked : (rank : ℕ) (low : Floor) {high : Floor}
+      → IsBelow (ranked_floor rank low) high
+      → IsBelow low high
+  unranked rank low = below_trans (below_ranked rank low)
+
+  pub uncycled : (callees limit : ℕ) (low : Floor) {high : Floor}
+      → IsBelow (cycle_floor (suc callees) limit low) high
+      → IsBelow low high
+  uncycled callees limit low = below_trans (below_cycle callees limit low)
+
+  pub by_triples :
+      (mir : Function) (f : FunctionContract) (G : Basics)
+      (IsEnough : f.Generics → Wanted → Floor → Floor → Type 0)
+      → ((g : f.Generics) (wanted : Wanted) (witnesses own : Floor)
+          → IsEnough g wanted witnesses own
+          → let it = f.at_generics S.declarations g in
+            MayRoam f
+            → AllSatisfied (bounds_at G.markers wanted.is_total witnesses it.constraints)
+            → Implements mir it.generic_args (row_at it.callable wanted own))
+      → MeetsOffer G mir (λ D markers _. from_headers (HasTriples f D markers IsEnough)) 0
+  by_triples mir f G IsEnough proof =
+      λ callee it z. meets callee it.0 it.1 z.lower.0 z.lower.1 z.lower.2
+    where
+      meets : (callee : Callee) (h : Header)
+          → HasTriples f S.declarations G.markers IsEnough callee h
+          → MeetsSpec mir callee.generic_args h
+      meets _ _ (at_floor g wanted witnesses own enough) =
+          let it = f.at_generics S.declarations g in
+          let c = it.callable in
+          from_its_row mir it.generic_args c.receiver c.parameters c.result c.Ghost
+            (λ x. clauses_at (c.stated x) wanted own)
+            (bounds_at G.markers wanted.is_total witnesses it.constraints)
+            (permissions_if f.is_confined) c.starred (proof g wanted witnesses own enough)
+
+  mod _ (mir : Function) (f : FunctionContract) (G : Basics) (callees : ℕ) where
+    abbrev pub GoalAt : Option (Size f) → Type (𝓁 + 2)
+    GoalAt = GoalGiven mir f G callees
+
+    pub partial_at : (size : Option (Size f)) → GoalAt size → MeetsOffer G mir (partial_offer f) 0
+    unfolding partial_offer
+    partial_at size goal =
+        by_triples mir f G (λ _ wanted low own. (false ≡ wanted.is_total) × IsBelow low own)
+          λ g wanted witnesses own enough.
+            at_any_size mir f G callees size goal g witnesses own wanted enough.1
+              λ _ e. let clash = enough.0 ∙ e in absurd (cc only clash)
+
+    pub ranked_at :
+        (size : Option (Size f)) → GoalAt size → MeetsOffer G mir (ranked_offer f) (suc callees)
+    unfolding ranked_offer
+    ranked_at size goal =
+        by_triples mir f G (λ _ _. IsEnoughFor (suc callees) (ranked_floor (suc callees)))
+          λ g wanted witnesses own enough.
+            at_any_size mir f G callees size goal g witnesses own wanted
+              (unranked (suc callees) witnesses enough.0)
+              λ n _. (higher_measure (then_higher (below_rank callees n witnesses) enough.0.measure),
+                enough.1)
+
+    pub cycle_at : (size : Option (Size f))
+        → GoalAt size
+        → MeetsOffer G mir (offers_of f size same_rank) (suc callees)
+    unfolding cycle_offer
+    cycle_at none _ = λ _ it. absurd it.lower
+    cycle_at (some size) goal =
+        by_triples mir (limited f size) G
+          (λ x _. IsEnoughFor (suc callees) (cycle_floor (suc callees) x.1))
+          λ g wanted witnesses own enough.
+            in_cycle mir f G callees size goal g.0 witnesses own wanted.may
+              (uncycled callees g.1 witnesses enough.0) g.1 wanted.is_total
+              (enough.0.measure, enough.1)
+
+  pub meets_ranked :
+      (uses : List Use) (mir : Function) (f : FunctionContract) (G : Basics) (callees : ℕ)
+      → UsesHold G callees uses
+      → (size : Option (Size f)) → Goal uses mir f size
+      → MeetsOffer G mir (ranked_offer f) (suc callees)
+  meets_ranked uses mir f G callees hold size goal =
+      ranked_at mir f G callees size (at_rank uses mir f G callees hold size goal)
+
+  -- A function that is never total need only be proved partial. The refutation is `λ _ _ _ _ h. h`.
+  pub only_partial : (uses : List Use) (mir : Function) (f : FunctionContract)
+      → ((g : f.Generics)
+          → let c = (f.at_generics S.declarations g).callable in
+            (x : c.Ghost) (this : ThisCall) (m : Model) → ¬ ((c.stated x).IsTotal this m))
+      → ((G : Basics) (may : Builtin → Bool) (callees : ℕ) (floor : Floor) (g : f.Generics)
+          → let it = f.at_generics S.declarations g in
+            let B = partial_budget may callees floor in
+            UsesHold G callees uses
+            → AreMet G false B.witnesses it.constraints
+            → MayRoam f
+            → Implements mir it.generic_args (row_at it.callable B.wanted (own_floor B)))
+      → Goal uses mir f none
+  only_partial uses mir f refuted proof = λ G B g hold.
+      let it = f.at_generics S.declarations g in
+      elim B.wanted.is_total
+        as (λ t.
+          AreMet G t B.witnesses it.constraints
+          → MayRoam f
+          → Implements mir it.generic_args
+              (row_at it.callable (record { is_total = t; may = B.wanted.may }) (own_floor B))) [
+                | true ↦ λ _ _.
+                    never_total (denotation S.declarations mir it.generic_args) it.callable
+                      (own_floor B) B.wanted.may (refuted g)
+                | false ↦ λ met. proof G B.wanted.may B.callees B.witnesses g hold (
+                    all_met_above G false it.constraints (below_deepened (same_floor B.witnesses))
+                      met)
+              ]
+
+abbrev pub by_goal :
+    (uses : List Use) (mir : Function) (f : FunctionContract) (size : Option (Size f))
+    → ((R : Resources) (S : Setting ⦃R = R⦄) → Goal ⦃R = R⦄ ⦃S = S⦄ uses mir f size)
+    → ProvedFunction mir
+by_goal uses mir f size goal = record {
+  id = f.id;
+  offer = offers_of f size;
+  uses = uses;
+  proof = λ ⦃R⦄ ⦃S⦄ G callees hold.
+      let it = at_rank uses mir f G callees hold size (goal R S) in
+      (partial_at mir f G callees size it, ranked_at mir f G callees size it,
+        cycle_at mir f G callees size it);
 }
-
--- What a proof knows of the triple that it is asked for.
-pub record Entering (wanted : Wanted) (settles : Bool) (floor : Floor) (t : Thread) : Type 0 where
-  pub claims_less :
-      ClaimsLess
-        (needs_to_change settles wanted floor).fold
-        (needs_for (record wanted { is_total = true }) floor).fold
-  pub is_wanted : IsTotal (needs_to_change settles wanted floor).fold → wanted.is_total ≡ true
-  pub is_ranked :
-      IsTotal (needs_to_change settles wanted floor).fold
-      → (ranked_as settles wanted).is_total ≡ true
-  pub offers : Offers (needs_for wanted (settling_floor settles floor)) (record t { owes = [] })
-  pub ranked : Offers (needs_for (ranked_as settles wanted) (settling_floor settles floor)) t
-
-pub offers_when_free : (wanted : Wanted) (floor : Floor) (t : Thread) (other : Needs)
-    → Offers (record other { alive = alive_for wanted.is_total floor }) t
-    → Offers (needs_for wanted floor) (record t { owes = [] })
-offers_when_free wanted floor t _ offers =
-    (elim wanted.is_total
-        as (λ b.
-          let needs = needs_for (record wanted { is_total = b }) floor in
-          OwesLittle needs.fold.measure needs.waits_below []) [ true ↦ tt | false ↦ refl ],
-      offers.1)
-
-at_any_depth : {n m : Measure} (depth : Depth) → n ≺ at_depth depth m → n ≺ at_depth unbounded m
-at_any_depth unbounded less = less
-at_any_depth (bounded _ _) less = ≺_trans less (by_step (shallower tt))
-
--- A triple that settles has no bound on its depth, so a total proof at any depth serves it.
-pub settling_claims_less : (wanted : Wanted) (floor : Floor)
-    → ClaimsLess
-        (needs_to_change true wanted floor).fold
-        (needs_for (record wanted { is_total = true }) floor).fold
-settling_claims_less wanted floor =
-    let own = (needs_to_change true wanted floor).fold in
-    let ends = allowing wanted.may (total_fold (full_measure floor)) in
-    record {
-      includes =
-          same_limit wanted.may (settling_fold (full_measure (deepened floor)))
-            (total_fold (full_measure floor));
-      decreases = λ callee h. inl (
-          falls_by own callee
-            ((elim callee.measure as (λ o. Decreases ends.measure o → Decreases own.measure o) [
-              | none ↦ λ never. never
-              | some _ ↦ at_any_depth floor.depth
-            ])
-              (falls_decreases ends callee h))
-            λ never. absurd never);
-      is_total = λ never. absurd never;
-    }
-
-pub claims_less_settling : (wanted : Wanted) (settles : Bool) (floor : Floor)
-    → ClaimsLess
-        (needs_to_change settles wanted floor).fold
-        (needs_for (record wanted { is_total = true }) (settling_floor settles floor)).fold
-claims_less_settling wanted true floor = settling_claims_less wanted (deepened floor)
-claims_less_settling wanted false floor = total_claims_more wanted floor floor.level
-
-pub entering_by : (wanted : Wanted) (settles : Bool) (floor : Floor) (t : Thread)
-    → Offers (needs_to_change settles wanted floor) t
-    → Entering wanted settles floor t
-entering_by wanted true floor t offers =
-    let own = needs_to_change true wanted floor in
-    record {
-      claims_less = settling_claims_less wanted floor;
-      is_wanted = λ never. absurd never;
-      is_ranked = λ _. refl;
-      offers = offers_when_free wanted (settling_floor true floor) t own offers;
-      ranked = (offers.0,
-          subst (λ a. Suffices a t.alive) (all_if_settling wanted.is_total floor) offers.1);
-    }
-entering_by wanted false floor t offers = record {
-  claims_less = total_claims_more wanted floor floor.level;
-  is_wanted = total_is_wanted wanted floor;
-  is_ranked = total_is_wanted wanted floor;
-  offers = offers_when_free wanted floor t (needs_for wanted floor) offers;
-  ranked = offers;
-}
-
-abbrev pub settling_budget : (settles : Bool) → Budget → Budget
-settling_budget settles B = record B {
-  wanted = ranked_as settles B.wanted;
-  witnesses = settling_floor settles B.witnesses;
-  is_enough = B.is_enough;
-  is_deep = deep_if_settling settles (suc B.callees) B.witnesses.depth B.is_deep;
-}
-
--- A proof by hand may call an ordinary triple below it. In debt that is the total one.
-pub may_call_entered :
-    {settles : Bool} {t : Thread} (B : Budget) (during : Lifetime) (level height : ℕ)
-    → Entering B.wanted settles (own_floor B) t
-    → CanCall
-        (needs_to_change settles B.wanted (own_floor B)).fold
-        (needs_for
-          (ranked_as settles B.wanted)
-          (at_height (settling_budget settles B) during level height)).fold
-may_call_entered {settles} B during level height how =
-    let inside = settling_budget settles B in
-    can_call_lower (needs_to_change settles B.wanted (own_floor B)).fold (own_floor inside)
-      (at_height inside during level height) inside.wanted
-      (claims_less_settling B.wanted settles (own_floor B)) how.is_ranked
-      (may_call_at inside during level height)
-
--- ---- Depths
-
-pub below_deepened : {low high : Floor} → IsBelow low high → IsBelow low (deepened high)
-below_deepened it = record {
-  measure = it.measure;
-  generic = it.generic;
-  during = it.during;
-  alive = it.alive;
-  depth = greatest_depth;
-}
-
--- The floor at which a proof has its bounds.
-pub at_own_measure : {low high : Floor}
-    → IsBelow low high
-    → IsBelow low (record high { measure = low.measure; generic = low.generic })
-at_own_measure it = record {
-  measure = same_measure;
-  generic = λ _. same_measure;
-  during = it.during;
-  alive = it.alive;
-  depth = it.depth;
-}
-
--- A partial triple is the same here as at `own`.
-abbrev pub with_room : (callees : ℕ) (witnesses own : Floor) → Floor
-with_room callees witnesses own =
-    deepened (record own { measure = cycle_measure (suc callees) 1 witnesses })
-
-pub below_room :
-    {low high : Floor} (callees : ℕ) → IsBelow low high → IsBelow low (with_room callees low high)
-below_room {low} callees it = record {
-  measure = (below_cycle callees 1 low).measure;
-  generic = it.generic;
-  during = it.during;
-  alive = it.alive;
-  depth = greatest_depth;
-}
-
--- No triple reads a floor's rank.
-pub any_rank : (floor : Floor) (rank : ℕ) (deep : IsDeepEnough rank floor.depth)
-    → let other = record floor { rank = rank; is_deep = deep } in
-      IsBelow floor other × IsBelow other floor
-any_rank floor _ _ =
-    let it = same_floor floor in
-    (record {
-      measure = it.measure;
-      generic = it.generic;
-      during = it.during;
-      alive = it.alive;
-      depth = it.depth;
-    },
-      record {
-        measure = it.measure;
-        generic = it.generic;
-        during = it.during;
-        alive = it.alive;
-        depth = it.depth;
-      })
-
-pub seen_depth : {low : Depth} (is_total : Bool) (floor : Floor)
-    → IsNoDeeper low floor.depth
-    → IsNoDeeper low (depth_for is_total floor)
-seen_depth true _ above = above
-seen_depth false _ _ = greatest_depth
-
-pub above_deepened : (floor : Floor) → floor.depth ≡ unbounded → IsBelow (deepened floor) floor
-above_deepened floor is_unbounded =
-    let it = same_floor floor in
-    record {
-      measure = it.measure;
-      generic = it.generic;
-      during = it.during;
-      alive = it.alive;
-      depth = subst (IsNoDeeper unbounded) (sym is_unbounded) as_deep;
-    }

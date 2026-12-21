@@ -1,128 +1,296 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: a definition by clauses with an EXACT deep split, the n+1 clauses `t z`, `t (s z)`, …, `t (sⁿ y)`: what
-//! compiling it and matches §13's check of its clauses cost. Two bounds: on the steps, and a loose backstop on processor time at
-//! n = 200 for work the step count does not see.
-//! A second test doubles n and asks that the check's
-//! steps grow no faster than the text.
+//! At a record type the fields that wait on conversion's stack follow from a field whose head and spine were compared
+//! ("decisions in place").
 
-use std::time::{Duration, Instant};
+use antt_elab::session::{CheckOptions, Status, check_file_with};
 
-use antt_elab::session::{Status, check_file};
+/// `Sealed` does not unfold outside an `unfolding` line.
+const WORDS: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-/// The processor time this thread has used, where `/proc` reports it. Unlike the wall clock it
-/// stands still while the thread waits its turn on a busy machine.
-fn on_cpu() -> Option<Duration> {
-    let line = std::fs::read_to_string("/proc/thread-self/schedstat").ok()?;
-    Some(Duration::from_nanos(
-        line.split_whitespace().next()?.parse().ok()?,
+infix 4 ◌≡◌
+abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
+◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]
+
+record Empty : Type 0 where
+
+record Box (A : Type 0) : Type 0 where
+  v : A
+
+Sealed : Type 0
+Sealed = ℕ
+
+abbrev same : ℕ → ℕ
+same t = t
+";
+
+/// The status of `goal`, and its steps in elaboration and in the kernel, under a limit of a million steps.
+fn goal(text: String) -> (Status, u64, u64) {
+    antt_terms::with_large_stack(move |stack| {
+        let mut options = CheckOptions::on(stack);
+        options.limits.max_steps = 1_000_000;
+        let checked = check_file_with(&format!("{WORDS}\n{text}"), options);
+        let t = checked.decls.iter().find(|d| d.name == "goal");
+        let t = t.expect("goal");
+        (t.status, t.steps.elaboration, t.steps.kernel)
+    })
+}
+
+/// A call against the neutral that it comes to, in another spelling, at forty records that hold the level below twice. `again` is declared
+/// before `shut`, so the call of `shut` gives way to a neutral first. `leaf`: the fields of the lowest record.
+/// `first`: what stands before the two. `head`: `shut`, a point of a line, or the variable `y`.
+fn tower(leaf: &str, first: &str, head: &str, arguments: usize, body: &str) -> (Status, u64, u64) {
+    let records: String = (1..=40)
+        .map(|k| {
+            let below = k - 1;
+            format!("record X{k} : Type 0 where\n{first}  a : Box X{below}\n  b : Box X{below}\n\n")
+        })
+        .collect();
+    let arrows = "ℕ → ".repeat(arguments);
+    let (left, right) = (
+        "(u (same t)) ".repeat(arguments),
+        "(u t) ".repeat(arguments),
+    );
+    goal(format!(
+        "\
+record X0 : Type 0 where
+{leaf}
+{records}abbrev again : X40 → X40
+again x = x
+
+axiom shut : {arrows}X40
+
+goal : (u : ℕ → ℕ) (t : ℕ) (line : shut ≡ shut) (l : 𝕀) (y : {arrows}X40) (P : X40 → Type 0) → P (again ({head} {left})) → P ({head} {right})
+goal u t line l y P h = {}
+",
+        body.replace("RIGHT", &format!("P ({head} {right})"))
     ))
 }
 
-fn exact_split(n: usize) -> String {
-    let pat = |j: usize, inner: &str| {
-        if j == 0 {
-            inner.to_string()
-        } else {
-            format!("({}s {inner}{})", "s (".repeat(j - 1), ")".repeat(j - 1))
+#[test]
+fn the_cost_does_not_double_with_each_level() {
+    let leaves = [
+        "  n : ℕ\n",
+        "  f : ℕ → ℕ\n",
+        "  n : Sealed\n",
+        "  p : zero ≡ zero\n",
+        "  n : ℕ\n  p : n ≡ n\n",
+    ];
+    for leaf in leaves {
+        for first in ["", "  e : Empty\n", "  p : zero ≡ zero\n"] {
+            for head in ["shut", "line l", "y"] {
+                // (in a `where` function the elaborator makes the comparison too)
+                for body in ["h", "k\n  where\n    k : RIGHT\n    k = h"] {
+                    let (status, elaboration, kernel) = tower(leaf, first, head, 1, body);
+                    let what = format!("{leaf}{first}{head}, {body}: {elaboration}, {kernel}");
+                    assert_eq!(status, Status::Admitted, "{what}");
+                    assert!(elaboration < 30_000 && kernel < 30_000, "{what}");
+                }
+            }
         }
-    };
-    let mut src = String::from("data N : Type 0 where\n  z : N\n  s : N → N\nabbrev t : N → N\n");
-    for j in 0..n {
-        src.push_str(&format!("t {} = z\n", pat(j, "z")));
     }
-    src.push_str(&format!("t {} = y\n", pat(n, "y")));
-    src
 }
 
+/// The arguments of the first leaf wait on the stack too. The pair is kept once they have held.
 #[test]
-fn an_exact_deep_split_is_compiled_and_checked_at_a_bounded_cost() {
-    antt_terms::with_large_stack(|_| {
-        // the counted part, at 125 deep
-        let src = exact_split(125);
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-        assert!(
-            d.steps.elaboration < 120_000,
-            "elaboration steps {} (measured: 93,588)",
-            d.steps.elaboration
-        );
-        // (the kernel's figure holds the clause check's own tasks)
-        assert!(
-            d.steps.kernel < 85_000,
-            "kernel steps {} (67,706 when the bound was set)",
-            d.steps.kernel
-        );
-        // the uncounted part, at 200 deep: about a second
-        let src = exact_split(200);
-        let (used, started) = (on_cpu(), Instant::now());
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let elapsed = match (used, on_cpu()) {
-            (Some(then), Some(now)) => now.saturating_sub(then),
-            _ => started.elapsed(),
+fn a_leaf_with_many_arguments_decides_too() {
+    for arguments in [15, 31, 70] {
+        let (status, _, kernel) = tower("  n : ℕ\n  p : n ≡ n\n", "", "shut", arguments, "h");
+        assert_eq!(status, Status::Admitted, "{arguments}");
+        assert!(kernel < 20_000, "{arguments}: {kernel} steps");
+    }
+}
+
+/// Each of 8,192 levels leaves an empty field on the stack. To read the two spines whole for each would pass the limit on toil.
+#[test]
+fn a_long_spine_is_not_read_whole_for_each_field() {
+    let size = format!("{}suc zero{}", "double (".repeat(13), ")".repeat(13));
+    let (status, _, kernel) = goal(format!(
+        "\
+abbrev double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
+
+abbrev T : ℕ → Type 0
+T zero = ℕ
+T (suc n) = T n × Empty
+
+abbrev X : Type 0
+X = T ({size})
+
+abbrev again : X → X
+again x = x
+
+axiom shut : ℕ → X
+
+goal : (u : ℕ → ℕ) (t : ℕ) (P : X → Type 0) → P (again (shut (u t))) → P (shut (u t))
+goal u t P h = h
+"
+    ));
+    assert_eq!(status, Status::Admitted, "{kernel} steps");
+}
+
+/// The blank is solved beneath sixteen failed attempts. The unifier then begins again, if it is still shown the fields that wait.
+#[test]
+fn after_a_solution_the_unifier_is_still_asked() {
+    let fields: String = (0..640).map(|k| format!("  f{k} : ℕ\n")).collect();
+    let nest = |open: &str, inner: &str, close: &str| {
+        format!("{}{inner}{}", open.repeat(16), close.repeat(16))
+    };
+    let right = nest("f (once (keep (", "r", ") t))");
+    let (left, blank) = (nest("f (once (", "r", "))"), nest("f (once (", "_", "))"));
+    let (status, elaboration, _) = goal(format!(
+        "\
+refl : {{A : Type 0}} {{x : A}} → x ≡ x
+refl {{x = x}} = λ i. x
+
+record Wide : Type 0 where
+{fields}
+axiom f : Wide → Wide
+
+abbrev keep : Wide → Wide → Wide
+keep a b = a
+
+abbrev once : Wide → Wide
+once a = f a
+
+goal : (r t : Wide) → {left} ≡ {right}
+goal r t = let q : {blank} ≡ {right} = refl in q
+"
+    ));
+    assert_eq!(status, Status::Admitted);
+    assert!(elaboration < 20_000, "{elaboration} steps");
+}
+
+/// In each of forty rounds one pair is met 64 times, and must be in the record after the first. A record whose fields were answered before
+/// it had cost enough would be paid for each time. So would a field that was answered and not recorded.
+#[test]
+fn what_eta_would_record_is_recorded() {
+    let fields = |name: &str, n: usize| -> String {
+        (0..n).map(|k| format!("  {name}{k} : ℕ\n")).collect()
+    };
+    let leaves: String = (0..6).map(|k| format!("cons s.regs.a{k} (")).collect();
+    let whole = (
+        2,
+        "",
+        "St",
+        "STATE",
+        "cons (obs s) (".repeat(64),
+        "shut",
+        40_000,
+    );
+    let uses = format!(
+        "cons (size s) ({leaves}{}",
+        "cons (obs s.regs) (".repeat(64)
+    );
+    let regs = "  regs : Inner\n  more : Inner\n";
+    let field = (
+        16,
+        regs,
+        "Inner",
+        "record (STATE) { pc = n }",
+        uses,
+        "y",
+        70_000,
+    );
+    for (plain, more, seen, state, uses, head, most) in [whole, field] {
+        let close = ")".repeat(uses.matches("cons").count());
+        let list = |name: &str, value: &str| {
+            let state = state.replace("STATE", value);
+            format!(
+                "abbrev {name} : (ℕ → St) → (St → ℕ) → ({seen} → ℕ) → ℕ → List\n{name} load size obs zero = nil\n\
+                 {name} load size obs (suc n) = let s : St = {state} in {uses}{name} load size obs n{close}\n"
+            )
         };
-        let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-        println!(
-            "exact split, 200 deep: {} elaboration + {} kernel steps, {elapsed:?}",
-            d.steps.elaboration, d.steps.kernel
-        );
-        assert!(
-            d.steps.elaboration < 300_000,
-            "elaboration steps {} (measured: 224,688)",
-            d.steps.elaboration
-        );
-        assert!(
-            elapsed.as_secs() < 30,
-            "[needs a calm machine] an exact split 200 deep took {elapsed:?} of processor time: uncounted work in the clause compiler or in its check has grown"
-        );
-    });
+        let (left, right) = (list("left", "go load n"), list("right", "load n"));
+        let (a, r) = (fields("a", 6), fields("r", plain));
+        let rounds = format!("({}zero{})", "suc (".repeat(40), ")".repeat(40));
+        let (status, _, kernel) = goal(format!(
+            "\
+data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
+
+record Inner : Type 0 where
+{a}
+record St : Type 0 where
+  pc : ℕ
+{r}{more}
+abbrev go : (ℕ → St) → ℕ → St
+go load k = load (same k)
+
+{left}
+{right}
+axiom shut : ℕ → St
+
+goal : (y : ℕ → St) (size : St → ℕ) (obs : {seen} → ℕ) (P : List → Type 0) → P (left {head} size obs {rounds}) → P (right {head} size obs {rounds})
+goal y size obs P h = h
+"
+        ));
+        assert_eq!(status, Status::Admitted);
+        assert!(kernel < most, "{seen}: {kernel} steps");
+    }
 }
 
-/// Clause j writes j constructors, so the family's text grows with the square of n, and the check of its clauses may grow no faster.
+/// `p.b` against `q.b` fails inside the attempt on `drop`, from the stack, before the costly arguments are computed. It must not be answered there:
+/// neither by a pair that was kept outside the attempt, nor, for two calls, by one that was kept inside.
 #[test]
-fn the_check_of_an_exact_deep_split_grows_no_faster_than_its_text() {
-    use antt_elab::elab::Phase;
-    let confirmation = |n: usize| {
-        antt_terms::with_large_stack(move |_| {
-            let c = check_file(&exact_split(n), antt_terms::StackBudget::UNLIMITED);
-            let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-            assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-            let at = (Phase::ALL.iter().position(|p| *p == Phase::Confirmation)).expect("a phase");
-            d.steps.phases.0[at]
-        })
-    };
-    let (small, large) = (confirmation(64), confirmation(128));
-    assert!(
-        10 * large <= 42 * small,
-        "the check of the clauses of an exact split: {small} steps at 64 deep, {large} at 128: more than 4.2 times as many, and the text is four times as long. Is something made again at each level of a nested pattern? See `Collect::pat` and `Collect::con_pat` in the elaborator"
-    );
-}
+fn an_attempt_fails_where_it_failed_before() {
+    let four = |t: &str| format!("  a : {t}\n  b : {t}\n  c : {t}\n  d : {t}\n");
+    let (w1, w2, w) = (four("Empty"), four("W1"), four("W2"));
+    let (arrows, unread, m) = ("ℕ → ".repeat(70), "_ ".repeat(70), "m ".repeat(69));
+    let size = format!("({}zero{})", "suc (".repeat(20), ")".repeat(20));
+    let words = format!(
+        "\
+record W1 : Type 0 where
+{w1}
+record W2 : Type 0 where
+{w2}
+record W : Type 0 where
+{w}
+record Two : Type 0 where
+  a : ℕ
+  b : ℕ
 
-/// Arguments that all name one argument of a long type: the check reads that type once for a clause, and not once for each of them.
-#[test]
-fn the_check_reads_the_type_of_an_argument_once_for_a_clause() {
-    use antt_elab::elab::Phase;
-    let confirmation = |n: usize| {
-        let long = format!("({}N)", "N → ".repeat(200));
-        let names: String = (0..n).map(|k| format!("h{k} ")).collect();
-        let src = format!(
-            "data N : Type 0 where\n  z : N\n  s : N → N\nP : {long} → Type 0\nP b = N\nt : (b : {long}) ({names}: P b) → N → N\nt b {names}z = z\nt b {names}(s y) = y\n"
-        );
-        antt_terms::with_large_stack(move |_| {
-            let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-            let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-            assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-            let at = (Phase::ALL.iter().position(|p| *p == Phase::Confirmation)).expect("a phase");
-            d.steps.phases.0[at]
-        })
-    };
-    let (few, many) = (confirmation(10), confirmation(50));
-    // (the 40 more arguments take fewer steps each than the long type has arrows)
-    assert!(
-        many - few < 40 * 200,
-        "{few} steps with 10 such arguments, {many} with 50: see `stated::closed` in the elaborator"
+abbrev again : W → W
+again w = w
+
+abbrev first : {{A : Type 0}} → A → {arrows}A
+first x {unread}= x
+
+abbrev twice : ℕ → (ℕ → ℕ) → ℕ → ℕ
+twice zero f = f
+twice (suc n) f = λ x. twice n f (twice n f x)
+
+abbrev both : ℕ → (ℕ → ℕ) → ℕ → ℕ
+both zero f = f
+both (suc n) f = λ x. both n f (both n f x)
+
+abbrev drop : W → ℕ → ℕ → ℕ → ℕ → ℕ
+drop w a b c dear = zero
+"
     );
+    let (left, right) = (
+        format!("(twice {size} (λ x. suc x) m)"),
+        format!("(both {size} (λ x. suc x) m)"),
+    );
+    let outside = format!(
+        "let p : Two = y (first m {m}m) in let q : Two = y (first m {m}n) in
+    (((i : 𝕀) → R p.a) → R (drop (again w) m m p.b {left})) → ((i : 𝕀) → R q.a) → R (drop w m m q.b {right})"
+    );
+    let calls = format!(
+        "let p : Two = y m in let c : Two = first p {m}m in let d : Two = first p {m}n in
+    R (drop (again w) c.a p.a c.b {left}) → R (drop w p.a d.a d.b {right})"
+    );
+    for ty in [outside, calls] {
+        let (status, _, kernel) = goal(format!(
+            "{words}\ngoal : (w : W) (m n : ℕ) (f g : ℕ → Two) (line : f ≡ g) (l : 𝕀) (R : ℕ → Type 0) →\n    let y : ℕ → Two = line l in {ty}\ngoal w m n f g line l R h = h\n"
+        ));
+        assert_eq!(status, Status::Admitted, "{ty}");
+        assert!(kernel < 20_000, "{kernel} steps");
+    }
 }

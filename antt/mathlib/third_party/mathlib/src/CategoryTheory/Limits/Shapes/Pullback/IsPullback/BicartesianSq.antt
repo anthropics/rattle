@@ -3,500 +3,877 @@
 -- Authors: Kim Morrison, Joël Riou, Calle Sönne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bi-Cartesian squares
+-- # Pullback and pushout squares
 --
--- `BicartesianSq f g h i` is the proposition that
+-- We provide another API for pullbacks and pushouts.
+--
+-- `IsPullback fst snd f g` is the proposition that
 -- ```
---   W ---f---> X
+--   P --fst--> X
 --   |          |
---   g          h
+--  snd         f
 --   |          |
 --   v          v
---   Y ---i---> Z
+--   Y ---g---> Z
 --
 -- ```
--- is a pullback square *and* a pushout square.
+-- is a pullback square.
 --
--- We show that the pullback and pushout squares for a biproduct are bi-Cartesian.
+-- (And similarly for `IsPushout`.)
+--
+-- We provide the glue to go back and forth to the usual `IsLimit` API for pullbacks, and prove
+-- `IsPullback (pullback-fst f g) (pullback-snd f g) f g`
+-- for the usual `pullback f g` provided by the `HasLimit` API.
 
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.CommSq.CommSq
+from mathlib.CategoryTheory.CommSq use CommSq
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Constructions.ZeroObjects use
-    binary_cofan_zero_right_is_colimit, coprod_zero_iso, has_binary_coproduct_zero_right,
-    has_binary_product_zero_left, has_pullback_over_zero, has_pushout_over_zero,
-    inl-pushout_zero_zero_iso-inv, pullback_zero_zero_iso, pullback_zero_zero_iso-inv-snd,
-    pushout_zero_zero_iso, zero_prod_iso, zero_prod_iso-inv-snd
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.Cones.Cone
 use mathlib.CategoryTheory.Limits.HasLimits.ColimitCocone
 use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
 use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
 use mathlib.CategoryTheory.Limits.HasLimits.LimitCone
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    BinaryBicone, HasBinaryBiproduct, biprod-fst, biprod-inl, biprod-inr, biprod-snd
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBiproduct
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, HasBinaryProduct, coprod-inl, coprod-inr, prod-fst, prod-snd
-use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use
+    cospan, diagram-Iso-cospan, diagram-Iso-span
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingCospan
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingSpan
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-encodes, HasPushout, HasPushout-encodes, pullback, pushout
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback, IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone
+    HasPullback, HasPullback-encodes, HasPushout, HasPushout-encodes, pullback, pullback-fst,
+    pullback-snd, pushout, pushout-inl, pushout-inr
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone, PushoutCocone
 from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePushoutShape-coded
 use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape
 use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePushoutShape
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
-    HasZeroObject, HasZeroObject-unique_from, HasZeroObject-unique_to, HasZeroObject-zero', 𝟘ᶜ
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
-use mathlib.Core.Core.Subsingleton
-from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, Nonempty, by_prf, dec, in_eq, recode, refl, sym, via, Ω, 𝟘, ◌∙◌, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    True-inhabited, Unique-subsingleton, eq_iff_true_of_Subsingleton, eq_iff_true_of_Subsingletonᵖ,
-    forall_constᵖ, nonempty_of_inhabited
+    Coded, El, El-encodes, Enc, Mere, Nonempty, SameCode-refl, by_law, by_prf, dec, enc, in_eq,
+    mere, recode, refl, sym, Π_encodes, Ω, ⇓, ∃, ≡ᵖ_intro, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded, Option-coded, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Discrete-coded, Functor-coded, HasColimit-encodes,
-    HasLimit-encodes, HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, WalkingPair, WalkingPair-coded, colimit-is_colimit,
-    colimit-iso_colimit_cocone, comp-zero, discrete_category, limit-is_limit, limit-iso_limit_cone,
-    zero-comp, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-pub mod IsPullback where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
-      of_bot, of_is_product, of_is_product', of_iso-pullback, of_right
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
-      cone, flip, is_limit, to_comm_sq
-pub mod IsPushout where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPushout use
-      of_is_coproduct, of_is_coproduct', of_iso-pushout, of_left, of_top
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use
-      cocone, flip, is_colimit, mk
-mod IsTerminal where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from, hom_ext
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-to_quiver, Cocone,
+    Cone, Functor-coded, HasColimit, HasColimit-encodes, HasLimit, HasLimit-encodes, IsColimit,
+    IsColimit-coded, IsLimit, IsLimit-coded, Quiver-Hom-unwrap-cast, WalkingPair, WalkingPair-coded,
+    colimit-is_colimit, colimit-iso_colimit_cocone, colimit-iso_colimit_cocone-ι-hom,
+    limit-is_limit, limit-iso_limit_cone, limit-iso_limit_cone-inv-π, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁,
+    ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+mod CommSq where
+  pub from mathlib.CategoryTheory.CommSq.CommSq use flip, mk, op, unop, w
+  pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Pullbacks.CommSq use
+      cocone_op, cocone_unop, cone_op, cone_unop
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.CommSq use
+      cocone, cocone-inr, cone, cone-snd
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use out
 
--- A *bi-Cartesian* square is a commutative square
+mod PullbackCone where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Pullbacks.PullbackCone use
+      is_limit_equiv_is_colimit_op, is_limit_equiv_is_colimit_unop
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone use
+      condition, ext, flip_is_limit, fst, iso_mk, mk, mk-π-app_left, mk-π-app_right, snd
+
+  pub mod IsLimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone.IsLimit use
+        hom_ext, lift, lift-fst, lift-snd
+
+mod PushoutCocone where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Pullbacks.PushoutCocone use
+      is_colimit_equiv_is_limit_op, is_colimit_equiv_is_limit_unop
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone use
+      condition, ext, flip_is_colimit, inl, inr, iso_mk, mk
+
+  pub mod IsColimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone.IsColimit use
+        desc, hom_ext, inl-desc, inr-desc
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere, dec
+
+-- The proposition that a square
 -- ```
---   W ---f---> X
+--   P --fst--> X
 --   |          |
---   g          h
+--  snd         f
 --   |          |
 --   v          v
---   Y ---i---> Z
+--   Y ---g---> Z
 --
 -- ```
--- that is both a pullback square and a pushout square.
-pub record BicartesianSq {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C}
-    (f : W ⟶⟨ 𝒞 ⟩ X) (g : W ⟶⟨ 𝒞 ⟩ Y) (h : X ⟶⟨ 𝒞 ⟩ Z) (i : Y ⟶⟨ 𝒞 ⟩ Z) : Type 0 where
-  pub to_is_pullback' : IsPullback f g h i
-  pub open to_is_pullback' use *
-  pub is_colimit'' :
-      Nonempty
-        (IsColimit ⦃𝒥 = _⦄ (PushoutCocone.mk h i (in_eq (CommSq.w to_is_pullback'.to_comm_sq'))))
+-- is a pullback square. (Also known as a fibered product or Cartesian square.)
+pub record IsPullback {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P X Y Z : C}
+    (fst : P ⟶⟨ 𝒞 ⟩ X) (snd : P ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) : Type 0 where
+  pub to_comm_sq' : CommSq fst snd f g
+  pub open to_comm_sq' use *
+  -- the pullback cone is a limit
+  pub is_limit'' :
+      Nonempty (IsLimit ⦃𝒥 = _⦄ (PullbackCone.mk fst snd (in_eq (CommSq.w to_comm_sq'))))
 
-abbrev pub BicartesianSqᵖ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} (f : W ⟶⟨ 𝒞 ⟩ X)
-    (g : W ⟶⟨ 𝒞 ⟩ Y) (h : X ⟶⟨ 𝒞 ⟩ Z) (i : Y ⟶⟨ 𝒞 ⟩ Z)
+abbrev pub IsPullbackᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P X Y Z : C} (fst : P ⟶⟨ 𝒞 ⟩ X)
+    (snd : P ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
     → Ω
-BicartesianSqᵖ f g h i = ⟪ BicartesianSq f g h i ⟫
-
-pub mod BicartesianSq where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X}
-      {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z} where
-    instance abbrev pub encodes : Enc (BicartesianSq f g h i)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (BicartesianSq f g h i)
-    mere = Root.mere λ x _ _. x
-
-    pub to_is_pushout : (h' : BicartesianSq f g h i) → IsPushout f g h i
-    to_is_pushout h' = IsPushout.mk (IsPullback.to_comm_sq h'.to_is_pullback') h'.is_colimit''
-
-  pub mk {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X}
-      {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z} (to_is_pullback : IsPullback f g h i)
-      (is_colimit' : Nonempty
-        (IsColimit ⦃𝒥 = _⦄ (PushoutCocone.mk h i (in_eq (CommSq.w to_is_pullback.to_comm_sq')))))
-      → BicartesianSq f g h i
-  mk to_is_pullback is_colimit' = record {
-    to_is_pullback' = to_is_pullback;
-    is_colimit'' = is_colimit';
-  }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X}
-      {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z} (hh : BicartesianSq f g h i) where
-    pub to_is_pullback : IsPullback f g h i
-    to_is_pullback = hh.to_is_pullback'
-
-    pub is_colimit' :
-        Nonempty (
-          IsColimit ⦃𝒥 = _⦄
-            (PushoutCocone.mk h i (in_eq (CommSq.w hh.to_is_pullback'.to_comm_sq'))))
-    is_colimit' = hh.is_colimit''
-
-pub from BicartesianSq use encodes as BicartesianSq-encodes, mere as BicartesianSq-mere
+IsPullbackᵖ fst snd f g = ⟪ IsPullback fst snd f g ⟫
 
 pub mod IsPullback where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-    pub of_HasBinaryProduct : {X Y : C} ⦃bpXY : HasBinaryProduct 𝒞 X Y⦄
-        → IsPullback {Z = 𝟘ᶜ 𝒞} (prod-fst 𝒞 {X = X} {Y = Y}) (prod-snd 𝒞) 𝟘 𝟘
-    of_HasBinaryProduct {X} {Y} =
-        rw
-          (sym (
-              IsTerminal.hom_ext (HasZeroObject.zero_is_terminal 𝒞)
-                (IsTerminal.from (HasZeroObject.zero_is_terminal 𝒞) X) 𝟘),
-            sym (
-              IsTerminal.hom_ext (HasZeroObject.zero_is_terminal 𝒞)
-                (IsTerminal.from (HasZeroObject.zero_is_terminal 𝒞) Y) 𝟘))
-          (of_is_product (limit-is_limit _ ⦃limitF = _⦄) (HasZeroObject.zero_is_terminal 𝒞))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P X Y Z : C} where
+    pub dec : (fst : P ⟶⟨ 𝒞 ⟩ X) (snd : P ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+        → El (IsPullbackᵖ fst snd f g)
+        → IsPullback fst snd f g
+    dec fst snd f g = Prf.out λ x _ _. x
 
-    -- The square with `𝟘 : 𝟘 ⟶ 𝟘` on the left and `𝟙ᶜ X` on the right is a pullback square.
-    pub zero_left : (X : C) → IsPullback {P = 𝟘ᶜ 𝒞} {Y = 𝟘ᶜ 𝒞} 𝟘 𝟘 (𝟙⟨ 𝒞 ⟩ X) 𝟘
-    zero_left X =
-        let instance z = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
-        record {
-          to_comm_sq' = CommSq.mk (in_eq (rw (Category.comp-id, comp-zero)));
-          is_limit'' = Nonempty.intro (record {
-            lift = λ _. 𝟘;
-            fac' = λ s.
-                via
-                  (PullbackCone.equalizer_ext s {k = 𝟘} {l = 𝟙⟨ 𝒞 ⟩ s.pt} (
-                    via (sym (PullbackCone.condition s))
-                      (simp (zero-comp, Category.id-comp, comp-zero, Category.comp-id))))
-                  (simp
-                    (PullbackCone.mk-π-app {Y = 𝟘} {f = 𝟙⟨ 𝒞 ⟩ X} {g = 𝟘} (𝟘 {α = 𝟘 ⟶⟨ 𝒞 ⟩ X}) 𝟘
-                        (in_eq (rw (Category.comp-id, comp-zero))),
-                      zero-comp, Category.id-comp, eq_iff_true_of_Subsingletonᵖ, forall_constᵖ));
-            uniq' = λ _ m _. in_eq (Subsingleton.elim m 𝟘);
-          });
-        }
+    mod _ {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} where
+      instance abbrev pub encodes : Enc (IsPullback fst snd f g)
+      encodes = by_prf λ x _ _. x
 
-    -- The square with `𝟘 : 𝟘 ⟶ 𝟘` on the top and `𝟙ᶜ X` on the bottom is a pullback square.
-    pub zero-top : (X : C) → IsPullback {P = 𝟘ᶜ 𝒞} {X = 𝟘ᶜ 𝒞} 𝟘 𝟘 𝟘 (𝟙⟨ 𝒞 ⟩ X)
-    zero-top X = flip (zero_left X)
+      instance pub mere : Mere (IsPullback fst snd f g)
+      mere = Root.mere λ x _ _. x
 
-    -- The square with `𝟘 : 𝟘 ⟶ 𝟘` on the right and `𝟙ᶜ X` on the left is a pullback square.
-    pub zero_right : (X : C) → IsPullback {X = 𝟘ᶜ 𝒞} {Z = 𝟘ᶜ 𝒞} 𝟘 (𝟙⟨ 𝒞 ⟩ X) 𝟘 𝟘
-    zero_right X =
-        of_iso-pullback (CommSq.intro (comp-zero ∙ sym comp-zero))
-          ⦃pulfg = has_pullback_over_zero (𝟘 ⦃i = _⦄) X⦄
-          (Iso.trans (Iso.symm (zero_prod_iso _ X))
-            (Iso.symm (pullback_zero_zero_iso _ (𝟘 ⦃i = _⦄) X)))
-          ((eq_iff_true_of_Subsingleton _ _).1 tt)
-          (rw
-            (Category.assoc, pullback_zero_zero_iso-inv-snd (𝟘 ⦃i = _⦄) X, zero_prod_iso-inv-snd X))
+      abbrev pub coded : Coded (IsPullback fst snd f g)
+      coded = by_law λ _ _. Id.refl
 
-    -- The square with the zero morphism from `𝟘` to `𝟘` on the bottom and `𝟙ᶜ X` on the top is a
-    -- pullback square.
-    pub zero-bot : (X : C) → IsPullback {Y = 𝟘ᶜ 𝒞} {Z = 𝟘ᶜ 𝒞} (𝟙⟨ 𝒞 ⟩ X) 𝟘 𝟘 𝟘
-    zero-bot X = flip (zero_right X)
+      pub mk :
+          (to_comm_sq : CommSq fst snd f g)
+          (is_limit' : Nonempty
+            (IsLimit ⦃𝒥 = _⦄ (PullbackCone.mk fst snd (in_eq (CommSq.w to_comm_sq)))))
+          → IsPullback fst snd f g
+      mk to_comm_sq is_limit' = record { to_comm_sq' = to_comm_sq; is_limit'' = is_limit' }
 
-    pub of_IsBilimit : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPullback {Z = 𝟘ᶜ 𝒞} b.fst b.snd 𝟘 𝟘
-    of_IsBilimit {X} {Y} h =
-        rw
-          (sym (
-              IsTerminal.hom_ext (HasZeroObject.zero_is_terminal 𝒞)
-                (IsTerminal.from (HasZeroObject.zero_is_terminal 𝒞) X) 𝟘),
-            sym (
-              IsTerminal.hom_ext (HasZeroObject.zero_is_terminal 𝒞)
-                (IsTerminal.from (HasZeroObject.zero_is_terminal 𝒞) Y) 𝟘))
-          (of_is_product' h.is_limit (HasZeroObject.zero_is_terminal 𝒞))
+      pub to_comm_sq : (h : IsPullback fst snd f g) → CommSq fst snd f g
+      to_comm_sq h = h.to_comm_sq'
 
-    pub of_HasBiproduct : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPullback {Z = 𝟘ᶜ 𝒞} (biprod-fst 𝒞 {X = X} {Y = Y}) (biprod-snd 𝒞) 𝟘 𝟘
-    of_HasBiproduct X Y = of_IsBilimit (BinaryBiproduct.is_bilimit 𝒞 X Y)
+  pub is_limit' {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X}
+      {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} (h : IsPullback fst snd f g)
+      → Nonempty (IsLimit ⦃𝒥 = _⦄ (PullbackCone.mk fst snd (in_eq (CommSq.w h.to_comm_sq'))))
+  is_limit' h = h.is_limit''
 
-    pub inl-snd' : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPullback {Y = 𝟘ᶜ 𝒞} b.inl 𝟘 b.snd 𝟘
-    inl-snd' {X} h =
-        of_right (rw (BinaryBicone.inl-fst, comp-zero) (zero-bot X))
-          (rw (BinaryBicone.inl-snd, comp-zero)) (of_IsBilimit h)
+pub from IsPullback use encodes as IsPullback-encodes, mere as IsPullback-mere
 
-    -- The square
-    -- ```
-    --   X --inl--> X ⊞ Y
-    --   |            |
-    --   0           snd
-    --   |            |
-    --   v            v
-    --   0 ---0-----> Y
-    -- ```
-    -- is a pullback square.
-    pub inl-snd : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPullback {Y = 𝟘ᶜ 𝒞} (biprod-inl 𝒞 {X = X} {Y = Y}) 𝟘 (biprod-snd 𝒞) 𝟘
-    inl-snd X Y = inl-snd' (BinaryBiproduct.is_bilimit 𝒞 X Y)
+-- The proposition that a square
+-- ```
+--   Z ---f---> X
+--   |          |
+--   g         inl
+--   |          |
+--   v          v
+--   Y --inr--> P
+--
+-- ```
+-- is a pushout square. (Also known as a fiber coproduct or co-Cartesian square.)
+pub record IsPushout {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z X Y P : C}
+    (f : Z ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ Y) (inl' : X ⟶⟨ 𝒞 ⟩ P) (inr' : Y ⟶⟨ 𝒞 ⟩ P) : Type 0 where
+  pub to_comm_sq' : CommSq f g inl' inr'
+  pub open to_comm_sq' use *
+  -- the pushout cocone is a colimit
+  pub is_colimit'' :
+      Nonempty (IsColimit ⦃𝒥 = _⦄ (PushoutCocone.mk inl' inr' (in_eq (CommSq.w to_comm_sq'))))
 
-    pub inr-fst' : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPullback {Y = 𝟘ᶜ 𝒞} b.inr 𝟘 b.fst 𝟘
-    inr-fst' {Y} h = flip (
-        of_bot (rw (BinaryBicone.inr-snd, comp-zero) (zero_right Y))
-          (rw (comp-zero, BinaryBicone.inr-fst)) (of_IsBilimit h))
-
-    -- The square
-    -- ```
-    --   Y --inr--> X ⊞ Y
-    --   |            |
-    --   0           fst
-    --   |            |
-    --   v            v
-    --   0 ---0-----> X
-    -- ```
-    -- is a pullback square.
-    pub inr-fst : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPullback {Y = 𝟘ᶜ 𝒞} (biprod-inr 𝒞 {X = X} {Y = Y}) 𝟘 (biprod-fst 𝒞) 𝟘
-    inr-fst X Y = inr-fst' (BinaryBiproduct.is_bilimit 𝒞 X Y)
-
-    pub of_IsBilimit' : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPullback {P = 𝟘ᶜ 𝒞} 𝟘 𝟘 b.inl b.inr
-    of_IsBilimit' {Y} {b} h =
-        let t = flip (inl-snd' h) in
-        of_right (rw (zero-comp, BinaryBicone.inr-snd b) (zero-top Y))
-          (rw (zero-comp, zero-comp) refl) t
-
-    pub of_HasBinaryBiproduct : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPullback (𝟘 {α = 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ X}) 𝟘 (biprod-inl 𝒞) (biprod-inr 𝒞 {Y = Y})
-    of_HasBinaryBiproduct X Y = of_IsBilimit' (BinaryBiproduct.is_bilimit 𝒞 X Y)
-
-    instance pub has_pullback_biprod_fst_biprod_snd : {X Y : C} ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → HasPullback (biprod-inl 𝒞 {X = X} {Y = Y}) (biprod-inr 𝒞)
-    has_pullback_biprod_fst_biprod_snd {X} {Y} =
-        let instance i = WidePullbackShape.category {J = WalkingPair} in
-        let h = of_HasBinaryBiproduct X Y in
-        recode (HasLimit.mk (LimitCone.mk (cone h) (is_limit h)))
-
-  -- The pullback of `biprod-inl` and `biprod-inr` is the zero object.
-  unfoldable pub pullback_biprod_inl_biprod_inr {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-      → pullback ⦃𝒞 = 𝒞⦄ (biprod-inl 𝒞 {Y = Y}) (biprod-inr 𝒞 {X = X} {Y = Y}) ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
-  pullback_biprod_inl_biprod_inr 𝒞 {X} {Y} ⦃bbXY⦄ =
-      let instance i𝒞 = 𝒞 in
-      let instance i = WidePullbackShape.category {J = WalkingPair} in
-      limit-iso_limit_cone ⦃limitF = dec (has_pullback_biprod_fst_biprod_snd ⦃bbXY = bbXY⦄).out⦄ (
-        LimitCone.mk (cone (of_HasBinaryBiproduct ⦃𝒞 = 𝒞⦄ X Y))
-          (is_limit (of_HasBinaryBiproduct ⦃𝒞 = 𝒞⦄ X Y)))
-
-pub from IsPullback use
-    has_pullback_biprod_fst_biprod_snd as IsPullback-has_pullback_biprod_fst_biprod_snd
+abbrev pub IsPushoutᵖ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z X Y P : C} (f : Z ⟶⟨ 𝒞 ⟩ X)
+    (g : Z ⟶⟨ 𝒞 ⟩ Y) (inl' : X ⟶⟨ 𝒞 ⟩ P) (inr' : Y ⟶⟨ 𝒞 ⟩ P)
+    → Ω
+IsPushoutᵖ f g inl' inr' = ⟪ IsPushout f g inl' inr' ⟫
 
 pub mod IsPushout where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-    pub of_HasBinaryCoproduct : {X Y : C} ⦃bcXY : HasBinaryCoproduct 𝒞 X Y⦄
-        → IsPushout (𝟘 {α = 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ X}) 𝟘 (coprod-inl 𝒞) (coprod-inr 𝒞 {Y = Y})
-    of_HasBinaryCoproduct {X} {Y} =
-        rw
-          (sym (
-              IsInitial.hom_ext (HasZeroObject.zero_is_initial 𝒞)
-                (IsInitial.to (HasZeroObject.zero_is_initial 𝒞) X) 𝟘),
-            sym (
-              IsInitial.hom_ext (HasZeroObject.zero_is_initial 𝒞)
-                (IsInitial.to (HasZeroObject.zero_is_initial 𝒞) Y) 𝟘))
-          (of_is_coproduct (colimit-is_colimit _ ⦃colF = _⦄) (HasZeroObject.zero_is_initial 𝒞))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X}
+      {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P} where
+    instance abbrev pub encodes : Enc (IsPushout f g inl' inr')
+    encodes = by_prf λ x _ _. x
 
-    -- The square with `𝟘 : 𝟘 ⟶ 𝟘` on the right and `𝟙ᶜ X` on the left is a pushout square.
-    pub zero_right : (X : C) → IsPushout {X = 𝟘ᶜ 𝒞} {P = 𝟘ᶜ 𝒞} 𝟘 (𝟙⟨ 𝒞 ⟩ X) 𝟘 𝟘
-    zero_right X = mk (CommSq.mk (in_eq (rw (comp-zero, comp-zero)))) (
-        Nonempty.intro (record {
-          desc = λ _. 𝟘;
-          fac' = λ s.
-              via
-                (PushoutCocone.coequalizer_ext s {k = 𝟘} {l = 𝟙⟨ 𝒞 ⟩ s.pt} (Subsingleton.elim _ _) (
-                  via (PushoutCocone.condition s)
-                    (simp (comp-zero, Category.comp-id, zero-comp, Category.id-comp))))
-                (simp (comp-zero, Category.comp-id));
-          uniq' = λ _ m _. in_eq (Subsingleton.elim m 𝟘);
-        }))
+    instance pub mere : Mere (IsPushout f g inl' inr')
+    mere = Root.mere λ x _ _. x
 
-    -- The square with `𝟘 : 𝟘 ⟶ 𝟘` on the bottom and `𝟙ᶜ X` on the top is a pushout square.
-    pub zero-bot : (X : C) → IsPushout {Y = 𝟘ᶜ 𝒞} {P = 𝟘ᶜ 𝒞} (𝟙⟨ 𝒞 ⟩ X) 𝟘 𝟘 𝟘
-    zero-bot X = flip (zero_right X)
+    abbrev pub coded : Coded (IsPushout f g inl' inr')
+    coded = by_law λ _ _. Id.refl
 
-    -- The square with `𝟘 : 𝟘 ⟶ 𝟘` on the left and `𝟙ᶜ X` on the right is a pushout square.
-    pub zero_left : (X : C) → IsPushout {Z = 𝟘ᶜ 𝒞} {Y = 𝟘ᶜ 𝒞} 𝟘 𝟘 (𝟙⟨ 𝒞 ⟩ X) 𝟘
-    unfolding BinaryCofan.is_colimit_mk IsColimit.cocone_point_unique_up_to_iso
-        IsColimit.desc_cocone_morphism IsColimit.unique_up_to_iso binary_cofan_zero_right_is_colimit
-        colimit-iso_colimit_cocone coprod_zero_iso
-    zero_left X =
-        let instance izoC = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
-        let instance iX = has_pushout_over_zero ⦃𝒞 = 𝒞⦄ X 𝟘 in
-        of_iso-pushout (CommSq.mk (in_eq (rw (Category.comp-id, comp-zero))))
-          (Iso.symm (coprod_zero_iso 𝒞 X) ≪≫ Iso.symm (pushout_zero_zero_iso 𝒞 X 𝟘))
-          (simp (inl-pushout_zero_zero_iso-inv, Category.id-comp)) (Subsingleton.elim _ _)
+    pub mk :
+        (to_comm_sq : CommSq f g inl' inr')
+        (is_colimit' : Nonempty
+          (IsColimit ⦃𝒥 = _⦄ (PushoutCocone.mk inl' inr' (in_eq (CommSq.w to_comm_sq)))))
+        → IsPushout f g inl' inr'
+    mk to_comm_sq is_colimit' = record { to_comm_sq' = to_comm_sq; is_colimit'' = is_colimit' }
 
-    -- The square with `𝟘 : 𝟘 ⟶ 𝟘` on the top and `𝟙ᶜ X` on the bottom is a pushout square.
-    pub zero-top : (X : C) → IsPushout {Z = 𝟘ᶜ 𝒞} {X = 𝟘ᶜ 𝒞} 𝟘 𝟘 𝟘 (𝟙⟨ 𝒞 ⟩ X)
-    zero-top X = flip (zero_left X)
+    pub to_comm_sq : (h : IsPushout f g inl' inr') → CommSq f g inl' inr'
+    to_comm_sq h = h.to_comm_sq'
 
-    pub of_IsBilimit : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPushout {Z = 𝟘ᶜ 𝒞} 𝟘 𝟘 b.inl b.inr
-    of_IsBilimit {X} {Y} h =
-        rw
-          (sym (
-              IsInitial.hom_ext (HasZeroObject.zero_is_initial 𝒞)
-                (IsInitial.to (HasZeroObject.zero_is_initial 𝒞) X) 𝟘),
-            sym (
-              IsInitial.hom_ext (HasZeroObject.zero_is_initial 𝒞)
-                (IsInitial.to (HasZeroObject.zero_is_initial 𝒞) Y) 𝟘))
-          (of_is_coproduct' h.is_colimit (HasZeroObject.zero_is_initial 𝒞))
+  pub is_colimit' {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X}
+      {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P} (h : IsPushout f g inl' inr')
+      → Nonempty (IsColimit ⦃𝒥 = _⦄ (PushoutCocone.mk inl' inr' (in_eq (CommSq.w h.to_comm_sq'))))
+  is_colimit' h = h.is_colimit''
 
-    pub of_HasBiproduct : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPushout (𝟘 {α = 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ X}) 𝟘 (biprod-inl 𝒞) (biprod-inr 𝒞 {Y = Y})
-    of_HasBiproduct X Y = of_IsBilimit (BinaryBiproduct.is_bilimit 𝒞 X Y)
+pub from IsPushout use encodes as IsPushout-encodes, mere as IsPushout-mere
 
-    pub inl-snd' : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPushout {Y = 𝟘ᶜ 𝒞} b.inl 𝟘 b.snd 𝟘
-    inl-snd' {Y} h = flip (
-        of_left (rw (comp-zero, BinaryBicone.inr-snd) (zero-top Y))
-          (rw (comp-zero, BinaryBicone.inl-snd)) (of_IsBilimit h))
-
-    -- The square
-    -- ```
-    --   X --inl--> X ⊞ Y
-    --   |            |
-    --   0           snd
-    --   |            |
-    --   v            v
-    --   0 ---0-----> Y
-    -- ```
-    -- is a pushout square.
-    pub inl-snd : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPushout {Y = 𝟘ᶜ 𝒞} (biprod-inl 𝒞 {X = X} {Y = Y}) 𝟘 (biprod-snd 𝒞) 𝟘
-    inl-snd X Y = inl-snd' (BinaryBiproduct.is_bilimit 𝒞 X Y)
-
-    pub inr-fst' : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPushout {Y = 𝟘ᶜ 𝒞} b.inr 𝟘 b.fst 𝟘
-    inr-fst' {X} h =
-        of_top (rw (comp-zero, BinaryBicone.inl-fst) (zero_left X))
-          (rw (BinaryBicone.inr-fst, comp-zero)) (of_IsBilimit h)
-
-    -- The square
-    -- ```
-    --   Y --inr--> X ⊞ Y
-    --   |            |
-    --   0           fst
-    --   |            |
-    --   v            v
-    --   0 ---0-----> X
-    -- ```
-    -- is a pushout square.
-    pub inr-fst : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPushout {Y = 𝟘ᶜ 𝒞} (biprod-inr 𝒞 {X = X} {Y = Y}) 𝟘 (biprod-fst 𝒞) 𝟘
-    inr-fst X Y = inr-fst' (BinaryBiproduct.is_bilimit 𝒞 X Y)
-
-    pub of_IsBilimit' : {X Y : C} {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-        → IsPushout {P = 𝟘ᶜ 𝒞} b.fst b.snd 𝟘 𝟘
-    of_IsBilimit' {X} h =
-        of_left (rw (BinaryBicone.inl-fst, comp-zero) (zero-bot X)) (rw (comp-zero, comp-zero))
-          (inl-snd' h)
-
-    pub of_HasBinaryBiproduct : (X Y : C) ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → IsPushout {P = 𝟘ᶜ 𝒞} (biprod-fst 𝒞 {X = X} {Y = Y}) (biprod-snd 𝒞) 𝟘 𝟘
-    of_HasBinaryBiproduct X Y = of_IsBilimit' (BinaryBiproduct.is_bilimit 𝒞 X Y)
-
-    instance pub has_pushout_biprod_fst_biprod_snd : {X Y : C} ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-        → HasPushout (biprod-fst 𝒞 {X = X} {Y = Y}) (biprod-snd 𝒞)
-    has_pushout_biprod_fst_biprod_snd {X} {Y} =
-        let instance i = WidePushoutShape.category {J = WalkingPair} in
-        let h = of_HasBinaryBiproduct X Y in
-        recode (HasColimit.mk (ColimitCocone.mk (cocone h) (is_colimit h)))
-
-  -- The pushout of `biprod-fst` and `biprod-snd` is the zero object.
-  unfoldable pub pushout_biprod_fst_biprod_snd {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-      → pushout ⦃𝒞 = 𝒞⦄ (biprod-fst 𝒞 {Y = Y}) (biprod-snd 𝒞 {X = X} {Y = Y}) ≅⟨ 𝒞 ⟩ 𝟘ᶜ 𝒞
-  pushout_biprod_fst_biprod_snd 𝒞 {X} {Y} ⦃bbXY⦄ =
-      let instance i𝒞 = 𝒞 in
-      let instance i = WidePushoutShape.category {J = WalkingPair} in
-      colimit-iso_colimit_cocone ⦃colF = dec (has_pushout_biprod_fst_biprod_snd ⦃bbXY = bbXY⦄).out⦄
-        (ColimitCocone.mk (cocone (of_HasBinaryBiproduct ⦃𝒞 = 𝒞⦄ X Y))
-          (is_colimit (of_HasBinaryBiproduct ⦃𝒞 = 𝒞⦄ X Y)))
-
-pub from IsPushout use
-    has_pushout_biprod_fst_biprod_snd as IsPushout-has_pushout_biprod_fst_biprod_snd
-
-pub mod BicartesianSq where
+pub mod IsPullback where
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub of_IsPullback-IsPushout :
-        {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
-        (p₁ : IsPullback f g h i) (p₂ : IsPushout f g h i)
-        → BicartesianSq f g h i
-    of_IsPullback-IsPushout p₁ p₂ = record { to_is_pullback' = p₁; is_colimit'' = p₂.is_colimit'' }
+    mod _ {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z}
+        {g : Y ⟶⟨ 𝒞 ⟩ Z} where
+      -- The (limiting) `PullbackCone f g` implicit in the statement
+      -- that we have an `IsPullback fst snd f g`.
+      abbrev pub cone : (h : IsPullback fst snd f g) → PullbackCone f g
+      cone h = CommSq.cone (to_comm_sq h)
 
+      pub cone-fst : (h : IsPullback fst snd f g) → PullbackCone.fst (cone h) ≡ fst
+      cone-fst h = refl
+
+      pub cone-snd : (h : IsPullback fst snd f g) → PullbackCone.snd (cone h) ≡ snd
+      cone-snd h = refl
+
+      -- The cone obtained from `IsPullback fst snd f g` is a limit cone.
+      unfoldable pub is_limit : (h : IsPullback fst snd f g) → IsLimit ⦃𝒥 = _⦄ (cone h)
+      is_limit h = Nonempty.some h.is_limit''
+
+      -- API for `PullbackCone.IsLimit.lift` for `IsPullback`
+      unfoldable pub lift :
+          (hP : IsPullback fst snd f g) {W : C} (h : W ⟶⟨ 𝒞 ⟩ X) (k : W ⟶⟨ 𝒞 ⟩ Y)
+          (w : h ≫ f ≐ k ≫ g)
+          → W ⟶⟨ 𝒞 ⟩ P
+      lift hP h k w = PullbackCone.IsLimit.lift (is_limit hP) h k w
+
+      pub lift-fst :
+          (hP : IsPullback fst snd f g) {W : C} (h : W ⟶⟨ 𝒞 ⟩ X) (k : W ⟶⟨ 𝒞 ⟩ Y)
+          (w : h ≫ f ≐ k ≫ g)
+          → lift hP h k w ≫ fst ≡ h
+      unfolding lift
+      lift-fst hP h k w = PullbackCone.IsLimit.lift-fst (is_limit hP) h k w
+
+    pub lift-fst_assoc :
+        {P X Y Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁} {g : Y ⟶⟨ 𝒞 ⟩ Z₁}
+        (hP : IsPullback fst snd f g) {W : C} (h₁ : W ⟶⟨ 𝒞 ⟩ X) (k : W ⟶⟨ 𝒞 ⟩ Y)
+        (w : h₁ ≫ f ≐ k ≫ g) {Z₂ : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
+        → lift hP h₁ k w ≫ fst ≫ h₂ ≡ h₁ ≫ h₂
+    lift-fst_assoc {fst} hP h₁ k w h₂ =
+        sym (Category.assoc _ fst h₂) ∙ Reassoc.eq-whisker' (lift-fst hP h₁ k w) h₂
+
+    pub lift-snd :
+        {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        (hP : IsPullback fst snd f g) {W : C} (h : W ⟶⟨ 𝒞 ⟩ X) (k : W ⟶⟨ 𝒞 ⟩ Y) (w : h ≫ f ≐ k ≫ g)
+        → lift hP h k w ≫ snd ≡ k
+    unfolding lift
+    lift-snd hP h k w =
+        rw (CommSq.cone-snd hP.to_comm_sq') at (PullbackCone.IsLimit.lift-snd (is_limit hP) h k w)
+
+    pub lift-snd_assoc :
+        {P X Y Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁} {g : Y ⟶⟨ 𝒞 ⟩ Z₁}
+        (hP : IsPullback fst snd f g) {W : C} (h₁ : W ⟶⟨ 𝒞 ⟩ X) (k : W ⟶⟨ 𝒞 ⟩ Y)
+        (w : h₁ ≫ f ≐ k ≫ g) {Z₂ : C} (h₂ : Y ⟶⟨ 𝒞 ⟩ Z₂)
+        → lift hP h₁ k w ≫ snd ≫ h₂ ≡ k ≫ h₂
+    lift-snd_assoc {snd} hP h₁ k w h₂ =
+        sym (Category.assoc _ snd h₂) ∙ Reassoc.eq-whisker' (lift-snd hP h₁ k w) h₂
+
+    pub exists_lift :
+        {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        (hP : IsPullback fst snd f g) {W : C} (h : W ⟶⟨ 𝒞 ⟩ X) (k : W ⟶⟨ 𝒞 ⟩ Y) (w : h ≫ f ≡ k ≫ g)
+        → ∃ λ (l : W ⟶⟨ 𝒞 ⟩ P). l ≫ fst ≡ h × l ≫ snd ≡ k
+    exists_lift hP h k w =
+        ∣ (lift hP h k (in_eq w), (lift-fst hP h k (in_eq w), lift-snd hP h k (in_eq w))) ∣₁
+
+    pub hom_ext :
+        {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        (hP : IsPullback fst snd f g) {W : C} {k l : W ⟶⟨ 𝒞 ⟩ P} (h₀ : k ≫ fst ≡ l ≫ fst)
+        (h₁ : k ≫ snd ≡ l ≫ snd)
+        → k ≡ l
+    hom_ext hP h₀ h₁ = PullbackCone.IsLimit.hom_ext (is_limit hP) h₀ h₁
+
+    -- If `c` is a limiting pullback cone, then we have an
+    -- `IsPullback (PullbackCone.fst c) (PullbackCone.snd c) f g`.
+    pub of_IsLimit :
+        {X Y Z : C} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z} {c : PullbackCone f g} (h : IsLimit ⦃𝒥 = _⦄ c)
+        → IsPullback (PullbackCone.fst c) (PullbackCone.snd c) f g
+    of_IsLimit {c} h = mk (CommSq.mk (in_eq (PullbackCone.condition c))) (
+        Nonempty.intro (
+          IsLimit.of_iso_limit ⦃𝒥 = _⦄ h (
+            PullbackCone.ext (Iso.refl _ _)
+              (in_eq (sym (
+                  Category.id-comp _
+                  ∙ PullbackCone.mk-π-app_left (PullbackCone.fst c) (PullbackCone.snd c)
+                      (in_eq (PullbackCone.condition c)))))
+              (in_eq (sym (
+                  Category.id-comp _
+                  ∙ PullbackCone.mk-π-app_right (PullbackCone.fst c) (PullbackCone.snd c)
+                      (in_eq (PullbackCone.condition c))))))))
+
+    -- A variant of `of_IsLimit`.
+    pub of_IsLimit' :
+        {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        (w : CommSq fst snd f g) (h : IsLimit ⦃𝒥 = _⦄ (CommSq.cone w))
+        → IsPullback fst snd f g
+    of_IsLimit' w h = search of_IsLimit
+
+    -- Variant of `of_IsLimit` for an arbitrary cone on a diagram `WalkingCospan ⥤ 𝒞`.
+    pub of_IsLimit-Cone :
+        {D : WidePullbackShape.category ⥤ 𝒞} {c : Cone ⦃𝒥 = _⦄ D} (hc : IsLimit ⦃𝒥 = _⦄ c)
+        → IsPullback
+            ((⇓ c.π).app WalkingCospan.left)
+            ((⇓ c.π).app WalkingCospan.right)
+            (D $₁ WalkingCospan.Hom.inl)
+            (D $₁ WalkingCospan.Hom.inr)
+    of_IsLimit-Cone {D} {c} hc =
+        mk
+          (CommSq.mk (in_eq (
+              Cone.w ⦃𝒥 = _⦄ c WalkingCospan.Hom.inl
+              ∙ sym (Cone.w ⦃𝒥 = _⦄ c WalkingCospan.Hom.inr))))
+          (Nonempty.intro (
+            ⟦ IsLimit.equiv_of_nat_iso_of_iso ⦃𝒥 = _⦄ (diagram-Iso-cospan D) _ _
+                (PullbackCone.iso_mk c) ⟧
+              hc))
+
+    pub has_pullback :
+        {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        (h : IsPullback fst snd f g)
+        → HasPullback f g
+    has_pullback h =
+        let instance i = WidePullbackShape.category {J = WalkingPair} in
+        recode (HasLimit.mk' (Nonempty.intro (LimitCone.mk (cone h) (is_limit h))))
+
+    -- The pullback provided by `HasPullback f g` fits into an `IsPullback`.
+    pub of_HasPullback : {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃pulfg : HasPullback f g⦄
+        → IsPullback (pullback-fst f g) (pullback-snd f g) f g
+    of_HasPullback f g ⦃pulfg⦄ =
+        of_IsLimit (
+          limit-is_limit ⦃𝒥 = _⦄ (cospan f g)
+            ⦃limitF = HasLimit.dec ⦃𝒥 = _⦄ (cospan f g) pulfg.out⦄)
+
+    mod _ {P : C} (X Y : C) {Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z}
+        {g : Y ⟶⟨ 𝒞 ⟩ Z} {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y}
+        (h : IsPullback fst snd f g) (h' : IsPullback fst' snd' f g) where
+      -- Any object at the top left of a pullback square is isomorphic to the object at the top left
+      -- of any other pullback square with the same cospan.
+      unfoldable pub iso_is_pullback : P ≅⟨ 𝒞 ⟩ P'
+      iso_is_pullback = IsLimit.cone_point_unique_up_to_iso ⦃𝒥 = _⦄ (is_limit h) (is_limit h')
+
+      pub iso_is_pullback-hom-fst : iso_is_pullback.hom ≫ fst' ≡ fst
+      unfolding iso_is_pullback
+      iso_is_pullback-hom-fst =
+          IsLimit.cone_point_unique_up_to_iso-hom-comp ⦃𝒥 = _⦄ (is_limit h) (is_limit h')
+            WalkingCospan.left
+
+    mod _ {P : C} where
+      pub iso_is_pullback-hom-fst_assoc :
+          (X Y : C) {Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁}
+          {g : Y ⟶⟨ 𝒞 ⟩ Z₁} {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y}
+          (h₁ : IsPullback fst snd f g) (h' : IsPullback fst' snd' f g) {Z₂ : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_is_pullback X Y h₁ h').hom ≫ fst' ≫ h₂ ≡ fst ≫ h₂
+      iso_is_pullback-hom-fst_assoc X Y h₁ h' h₂ =
+          rw (← Category.assoc) (Reassoc.eq-whisker' (iso_is_pullback-hom-fst X Y h₁ h') h₂)
+
+      pub iso_is_pullback-hom-snd :
+          (X Y : C) {Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y} (h : IsPullback fst snd f g)
+          (h' : IsPullback fst' snd' f g)
+          → (iso_is_pullback X Y h h').hom ≫ snd' ≡ snd
+      unfolding iso_is_pullback
+      iso_is_pullback-hom-snd X Y h h' =
+          IsLimit.cone_point_unique_up_to_iso-hom-comp ⦃𝒥 = _⦄ (is_limit h) (is_limit h')
+            WalkingCospan.right
+
+      pub iso_is_pullback-hom-snd_assoc :
+          (X Y : C) {Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁}
+          {g : Y ⟶⟨ 𝒞 ⟩ Z₁} {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y}
+          (h₁ : IsPullback fst snd f g) (h' : IsPullback fst' snd' f g) {Z₂ : C} (h₂ : Y ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_is_pullback X Y h₁ h').hom ≫ snd' ≫ h₂ ≡ snd ≫ h₂
+      iso_is_pullback-hom-snd_assoc X Y h₁ h' h₂ =
+          rw (← Category.assoc) (Reassoc.eq-whisker' (iso_is_pullback-hom-snd X Y h₁ h') h₂)
+
+      pub iso_is_pullback-inv-fst :
+          (X Y : C) {Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y} (h : IsPullback fst snd f g)
+          (h' : IsPullback fst' snd' f g)
+          → (iso_is_pullback X Y h h').inv ≫ fst ≡ fst'
+      iso_is_pullback-inv-fst X Y h h' =
+          (Iso.inv-comp-eq (iso_is_pullback X Y h h')).1 (sym (iso_is_pullback-hom-fst X Y h h'))
+
+      pub iso_is_pullback-inv-fst_assoc :
+          (X Y : C) {Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁}
+          {g : Y ⟶⟨ 𝒞 ⟩ Z₁} {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y}
+          (h₁ : IsPullback fst snd f g) (h' : IsPullback fst' snd' f g) {Z₂ : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_is_pullback X Y h₁ h').inv ≫ fst ≫ h₂ ≡ fst' ≫ h₂
+      iso_is_pullback-inv-fst_assoc X Y h₁ h' h₂ =
+          rw (← Category.assoc) (Reassoc.eq-whisker' (iso_is_pullback-inv-fst X Y h₁ h') h₂)
+
+      pub iso_is_pullback-inv-snd :
+          (X Y : C) {Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y} (h : IsPullback fst snd f g)
+          (h' : IsPullback fst' snd' f g)
+          → (iso_is_pullback X Y h h').inv ≫ snd ≡ snd'
+      iso_is_pullback-inv-snd X Y h h' =
+          (Iso.inv-comp-eq (iso_is_pullback X Y h h')).1 (sym (iso_is_pullback-hom-snd X Y h h'))
+
+      pub iso_is_pullback-inv-snd_assoc :
+          (X Y : C) {Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁}
+          {g : Y ⟶⟨ 𝒞 ⟩ Z₁} {P' : C} {fst' : P' ⟶⟨ 𝒞 ⟩ X} {snd' : P' ⟶⟨ 𝒞 ⟩ Y}
+          (h₁ : IsPullback fst snd f g) (h' : IsPullback fst' snd' f g) {Z₂ : C} (h₂ : Y ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_is_pullback X Y h₁ h').inv ≫ snd ≫ h₂ ≡ snd' ≫ h₂
+      iso_is_pullback-inv-snd_assoc X Y h₁ h' h₂ =
+          rw (← Category.assoc) (Reassoc.eq-whisker' (iso_is_pullback-inv-snd X Y h₁ h') h₂)
+
+      -- Any object at the top left of a pullback square is
+      -- isomorphic to the pullback provided by the `HasLimit` API.
+      unfoldable pub iso_pullback :
+          {X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          (h : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄
+          → P ≅⟨ 𝒞 ⟩ pullback f g
+      iso_pullback {f} {g} h ⦃pulfg⦄ =
+          let instance i = WidePullbackShape.category {J = WalkingPair} in
+          let instance ipulfg = Root.dec {P = HasLimit (cospan f g)} pulfg.out in
+          Iso.symm (limit-iso_limit_cone (LimitCone.mk (cone h) (is_limit h)))
+
+      pub iso_pullback-hom-fst :
+          {X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          (h : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄
+          → (iso_pullback h).hom ≫ pullback-fst f g ≡ fst
+      unfolding iso_pullback
+      iso_pullback-hom-fst h ⦃pulfg⦄ =
+          let instance i = WidePullbackShape.category {J = WalkingPair} in
+          limit-iso_limit_cone-inv-π ⦃limitF = mathlib.Prelude.Base.dec pulfg.out⦄
+            (LimitCone.mk (cone h) (is_limit h)) WalkingCospan.left
+
+      pub iso_pullback-hom-fst_assoc :
+          {X Y Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁} {g : Y ⟶⟨ 𝒞 ⟩ Z₁}
+          (h₁ : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄ {Z₂ : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_pullback h₁).hom ≫ pullback-fst f g ≫ h₂ ≡ fst ≫ h₂
+      iso_pullback-hom-fst_assoc h₁ h₂ =
+          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (iso_pullback-hom-fst h₁) h₂
+
+      pub iso_pullback-hom-snd :
+          {X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          (h : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄
+          → (iso_pullback h).hom ≫ pullback-snd f g ≡ snd
+      unfolding iso_pullback
+      iso_pullback-hom-snd h ⦃pulfg⦄ =
+          let instance i = WidePullbackShape.category {J = WalkingPair} in
+          limit-iso_limit_cone-inv-π ⦃limitF = mathlib.Prelude.Base.dec pulfg.out⦄
+            (LimitCone.mk (cone h) (is_limit h)) WalkingCospan.right
+
+      pub iso_pullback-hom-snd_assoc :
+          {X Y Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁} {g : Y ⟶⟨ 𝒞 ⟩ Z₁}
+          (h₁ : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄ {Z₂ : C} (h₂ : Y ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_pullback h₁).hom ≫ pullback-snd f g ≫ h₂ ≡ snd ≫ h₂
+      iso_pullback-hom-snd_assoc h₁ h₂ =
+          rw (← Category.assoc) (Reassoc.eq-whisker' (iso_pullback-hom-snd h₁) h₂)
+
+      pub iso_pullback-inv-fst :
+          {X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          (h : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄
+          → (iso_pullback h).inv ≫ fst ≡ pullback-fst f g
+      iso_pullback-inv-fst h = simp (iso_pullback-hom-fst, Iso.inv-comp-eq)
+
+      pub iso_pullback-inv-fst_assoc :
+          {X Y Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁} {g : Y ⟶⟨ 𝒞 ⟩ Z₁}
+          (h₁ : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄ {Z₂ : C} (h₂ : X ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_pullback h₁).inv ≫ fst ≫ h₂ ≡ pullback-fst f g ≫ h₂
+      iso_pullback-inv-fst_assoc h₁ h₂ =
+          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (iso_pullback-inv-fst h₁) h₂
+
+      pub iso_pullback-inv-snd :
+          {X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+          (h : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄
+          → (iso_pullback h).inv ≫ snd ≡ pullback-snd f g
+      iso_pullback-inv-snd h = simp (Iso.inv-comp-eq, iso_pullback-hom-snd)
+
+      pub iso_pullback-inv-snd_assoc :
+          {X Y Z₁ : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z₁} {g : Y ⟶⟨ 𝒞 ⟩ Z₁}
+          (h₁ : IsPullback fst snd f g) ⦃pulfg : HasPullback f g⦄ {Z₂ : C} (h₂ : Y ⟶⟨ 𝒞 ⟩ Z₂)
+          → (iso_pullback h₁).inv ≫ snd ≫ h₂ ≡ pullback-snd f g ≫ h₂
+      iso_pullback-inv-snd_assoc h₁ h₂ =
+          sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (iso_pullback-inv-snd h₁) h₂
+
+pub mod IsPushout where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X}
+      {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P} where
+    -- The (colimiting) `PushoutCocone f g` implicit in the statement
+    -- that we have an `IsPushout f g inl inr`.
+    abbrev pub cocone : (h : IsPushout f g inl' inr') → PushoutCocone f g
+    cocone h = CommSq.cocone (to_comm_sq h)
+
+    pub cocone-inl : (h : IsPushout f g inl' inr') → PushoutCocone.inl (cocone h) ≡ inl'
+    cocone-inl h = refl
+
+    pub cocone-inr : (h : IsPushout f g inl' inr') → PushoutCocone.inr (cocone h) ≡ inr'
+    cocone-inr h = refl
+
+    -- The cocone obtained from `IsPushout f g inl inr` is a colimit cocone.
+    unfoldable pub is_colimit : (h : IsPushout f g inl' inr') → IsColimit ⦃𝒥 = _⦄ (cocone h)
+    is_colimit h = Nonempty.some h.is_colimit''
+
+    -- API for `PushoutCocone.IsColimit.desc` for `IsPushout`
+    unfoldable pub desc :
+        (hP : IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W) (w : f ≫ h ≐ g ≫ k)
+        → P ⟶⟨ 𝒞 ⟩ W
+    desc hP h k w = PushoutCocone.IsColimit.desc (is_colimit hP) h k w
+
+    pub inl-desc :
+        (hP : IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W) (w : f ≫ h ≐ g ≫ k)
+        → inl' ≫ desc hP h k w ≡ h
+    unfolding desc
+    inl-desc hP h k w = PushoutCocone.IsColimit.inl-desc (is_colimit hP) h k w
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub inl-desc_assoc :
+        {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (hP : IsPushout f g inl' inr') {W : C} (h₁ : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
+        (w : f ≫ h₁ ≐ g ≫ k) {Z₂ : C} (h₂ : W ⟶⟨ 𝒞 ⟩ Z₂)
+        → inl' ≫ desc hP h₁ k w ≫ h₂ ≡ h₁ ≫ h₂
+    inl-desc_assoc hP h₁ k w h₂ =
+        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inl-desc hP h₁ k w) h₂
+
+    pub inr-desc :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (hP : IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W) (w : f ≫ h ≐ g ≫ k)
+        → inr' ≫ desc hP h k w ≡ k
+    unfolding desc
+    inr-desc hP h k w =
+        rw (CommSq.cocone-inr hP.to_comm_sq') at
+          (PushoutCocone.IsColimit.inr-desc (is_colimit hP) h k w)
+
+    pub inr-desc_assoc :
+        {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (hP : IsPushout f g inl' inr') {W : C} (h₁ : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W)
+        (w : f ≫ h₁ ≐ g ≫ k) {Z₂ : C} (h₂ : W ⟶⟨ 𝒞 ⟩ Z₂)
+        → inr' ≫ desc hP h₁ k w ≫ h₂ ≡ k ≫ h₂
+    inr-desc_assoc hP h₁ k w h₂ =
+        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (inr-desc hP h₁ k w) h₂
+
+    pub exists_desc :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (hP : IsPushout f g inl' inr') {W : C} (h : X ⟶⟨ 𝒞 ⟩ W) (k : Y ⟶⟨ 𝒞 ⟩ W) (w : f ≫ h ≡ g ≫ k)
+        → ∃ λ (d : P ⟶⟨ 𝒞 ⟩ W). inl' ≫ d ≡ h × inr' ≫ d ≡ k
+    exists_desc hP h k w = ∣ (desc hP h k (≡ᵖ_intro _ _ _ w), (inl-desc hP h k (in_eq w),
+        inr-desc hP h k (in_eq w))) ∣₁
+
+    pub hom_ext :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (hP : IsPushout f g inl' inr') {W : C} {k l : P ⟶⟨ 𝒞 ⟩ W} (h₀ : inl' ≫ k ≡ inl' ≫ l)
+        (h₁ : inr' ≫ k ≡ inr' ≫ l)
+        → k ≡ l
+    hom_ext hP h₀ h₁ = PushoutCocone.IsColimit.hom_ext (is_colimit hP) h₀ h₁
+
+    -- If `c` is a colimiting pushout cocone, then we have an
+    -- `IsPushout f g (PushoutCocone.inl c) (PushoutCocone.inr c)`.
+    pub of_IsColimit :
+        {Z X Y : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {c : PushoutCocone f g}
+        (h : IsColimit ⦃𝒥 = _⦄ c)
+        → IsPushout f g (PushoutCocone.inl c) (PushoutCocone.inr c)
+    of_IsColimit {f} {g} {c} h =
+        let instance i = WidePushoutShape.category {J = WalkingPair} in
+        record {
+          to_comm_sq' = CommSq.mk (in_eq (PushoutCocone.condition c));
+          is_colimit'' = Nonempty.intro (
+              IsColimit.of_iso_colimit h (
+                PushoutCocone.ext (Iso.refl 𝒞 c.pt) (in_eq (simp Category.comp-id))
+                  (in_eq (simp Category.comp-id))));
+        }
+
+    -- A variant of `of_IsColimit`.
+    pub of_IsColimit' :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (w : CommSq f g inl' inr') (h : IsColimit ⦃𝒥 = _⦄ (CommSq.cocone w))
+        → IsPushout f g inl' inr'
+    of_IsColimit' w h = record { to_comm_sq' = w; is_colimit'' = enc (Nonempty.intro h) }
+
+    -- Variant of `of_IsColimit` for an arbitrary cocone on a diagram `WalkingSpan ⥤ 𝒞`.
+    pub of_IsColimit-Cocone :
+        {D : WidePushoutShape.category ⥤ 𝒞} {c : Cocone ⦃𝒥 = _⦄ D} (hc : IsColimit ⦃𝒥 = _⦄ c)
+        → IsPushout
+            (D $₁ WalkingSpan.Hom.fst)
+            (D $₁ WalkingSpan.Hom.snd)
+            ((⇓ c.ι).app WalkingSpan.left)
+            ((⇓ c.ι).app WalkingSpan.right)
+    of_IsColimit-Cocone {D} {c} hc =
+        mk
+          (CommSq.mk (in_eq (
+              Cocone.w ⦃𝒥 = _⦄ c WalkingSpan.Hom.fst
+              ∙ sym (Cocone.w ⦃𝒥 = _⦄ c WalkingSpan.Hom.snd))))
+          (Nonempty.intro (
+            ⟦ IsColimit.equiv_of_nat_iso_of_iso ⦃𝒥 = _⦄ (diagram-Iso-span D) _ _
+                (PushoutCocone.iso_mk c) ⟧
+              hc))
+
+    pub has_pushout :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h : IsPushout f g inl' inr')
+        → HasPushout f g
+    has_pushout {f} {g} h = dec (
+        HasColimit.enc ⦃𝒥 = _⦄ (Limits.span f g) (
+          HasColimit.mk' ⦃𝒥 = _⦄
+            (Nonempty.intro (record { cocone = cocone h; is_colimit = is_colimit h }))))
+
+    -- The pushout provided by `HasPushout f g` fits into an `IsPushout`.
+    pub of_HasPushout : {Z X Y : C} (f : Z ⟶⟨ 𝒞 ⟩ X) (g : Z ⟶⟨ 𝒞 ⟩ Y) ⦃pusfg : HasPushout f g⦄
+        → IsPushout f g (pushout-inl f g) (pushout-inr f g)
+    of_HasPushout f g ⦃pusfg⦄ = of_IsColimit (
+        colimit-is_colimit ⦃𝒥 = WidePushoutShape.category⦄ (Limits.span f g)
+          ⦃colF = HasColimit.dec ⦃𝒥 = _⦄ (Limits.span f g) pusfg.out⦄)
+
+    -- Any object at the bottom right of a pushout square is isomorphic to the object at the bottom
+    -- right of any other pushout square with the same span.
+    unfoldable pub iso_is_pushout :
+        {Z : C} (X Y : C) {P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'')
+        → P ≅⟨ 𝒞 ⟩ P'
+    iso_is_pushout X Y h h' =
+        IsColimit.cocone_point_unique_up_to_iso ⦃𝒥 = _⦄ (is_colimit h) (is_colimit h')
+
+    pub inl-iso_is_pushout-hom :
+        {Z : C} (X Y : C) {P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'')
+        → inl' ≫ (iso_is_pushout X Y h h').hom ≡ inl''
+    unfolding iso_is_pushout
+    inl-iso_is_pushout-hom X Y h h' =
+        IsColimit.comp-cocone_point_unique_up_to_iso-hom ⦃𝒥 = _⦄ (is_colimit h) (is_colimit h')
+          WalkingSpan.left
+
+    pub inl-iso_is_pushout-hom_assoc :
+        {Z₁ : C} (X Y : C) {P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h₁ : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'') {Z₂ : C} (h₂ : P' ⟶⟨ 𝒞 ⟩ Z₂)
+        → inl' ≫ (iso_is_pushout X Y h₁ h').hom ≫ h₂ ≡ inl'' ≫ h₂
+    inl-iso_is_pushout-hom_assoc X Y h₁ h' h₂ =
+        rw (← Category.assoc) (Reassoc.eq-whisker' (inl-iso_is_pushout-hom X Y h₁ h') h₂)
+
+    pub inr-iso_is_pushout-hom :
+        {Z : C} (X Y : C) {P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'')
+        → inr' ≫ (iso_is_pushout X Y h h').hom ≡ inr''
+    unfolding iso_is_pushout
+    inr-iso_is_pushout-hom X Y h h' =
+        IsColimit.comp-cocone_point_unique_up_to_iso-hom ⦃𝒥 = _⦄ (is_colimit h) (is_colimit h')
+          WalkingSpan.right
+
+    pub inr-iso_is_pushout-hom_assoc :
+        {Z₁ : C} (X Y : C) {P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h₁ : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'') {Z₂ : C} (h₂ : P' ⟶⟨ 𝒞 ⟩ Z₂)
+        → inr' ≫ (iso_is_pushout X Y h₁ h').hom ≫ h₂ ≡ inr'' ≫ h₂
+    inr-iso_is_pushout-hom_assoc X Y h₁ h' h₂ =
+        rw (← Category.assoc) (Reassoc.eq-whisker' (inr-iso_is_pushout-hom X Y h₁ h') h₂)
+
+    pub inl-iso_is_pushout-inv :
+        {Z : C} (X Y : C) {P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'')
+        → inl'' ≫ (iso_is_pushout X Y h h').inv ≡ inl'
+    inl-iso_is_pushout-inv X Y h h' =
+        (Iso.comp-inv-eq (iso_is_pushout X Y h h')).1 (sym (inl-iso_is_pushout-hom X Y h h'))
+
+    pub inl-iso_is_pushout-inv_assoc :
+        {Z₁ : C} (X Y : C) {P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h₁ : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'') {Z₂ : C} (h₂ : P ⟶⟨ 𝒞 ⟩ Z₂)
+        → inl'' ≫ (iso_is_pushout X Y h₁ h').inv ≫ h₂ ≡ inl' ≫ h₂
+    inl-iso_is_pushout-inv_assoc X Y h₁ h' h₂ =
+        rw (← Category.assoc) (Reassoc.eq-whisker' (inl-iso_is_pushout-inv X Y h₁ h') h₂)
+
+    pub inr-iso_is_pushout-inv :
+        {Z : C} (X Y : C) {P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'')
+        → inr'' ≫ (iso_is_pushout X Y h h').inv ≡ inr'
+    inr-iso_is_pushout-inv X Y h h' =
+        (Iso.comp-inv-eq (iso_is_pushout X Y h h')).1 (sym (inr-iso_is_pushout-hom X Y h h'))
+
+    pub inr-iso_is_pushout-inv_assoc :
+        {Z₁ : C} (X Y : C) {P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} {P' : C} {inl'' : X ⟶⟨ 𝒞 ⟩ P'} {inr'' : Y ⟶⟨ 𝒞 ⟩ P'}
+        (h₁ : IsPushout f g inl' inr') (h' : IsPushout f g inl'' inr'') {Z₂ : C} (h₂ : P ⟶⟨ 𝒞 ⟩ Z₂)
+        → inr'' ≫ (iso_is_pushout X Y h₁ h').inv ≫ h₂ ≡ inr' ≫ h₂
+    inr-iso_is_pushout-inv_assoc X Y h₁ h' h₂ =
+        rw (← Category.assoc) (Reassoc.eq-whisker' (inr-iso_is_pushout-inv X Y h₁ h') h₂)
+
+    -- Any object at the bottom right of a pushout square is isomorphic to the pushout provided by
+    -- the `HasColimit` API.
+    unfoldable pub iso_pushout :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄
+        → P ≅⟨ 𝒞 ⟩ pushout f g
+    iso_pushout {f} {g} h ⦃pusfg⦄ =
+        let instance i = WidePushoutShape.category {J = WalkingPair} in
+        let instance ipusfg = dec {P = HasColimit (Limits.span f g)} pusfg.out in
+        Iso.symm (colimit-iso_colimit_cocone (ColimitCocone.mk (cocone h) (is_colimit h)))
+
+    pub inl-iso_pushout-inv :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄
+        → pushout-inl f g ≫ (iso_pushout h).inv ≡ inl'
+    unfolding iso_pushout
+    inl-iso_pushout-inv h ⦃pusfg⦄ =
+        let instance i = WidePushoutShape.category {J = WalkingPair} in
+        colimit-iso_colimit_cocone-ι-hom ⦃colF = dec pusfg.out⦄
+          (ColimitCocone.mk (cocone h) (is_colimit h)) WalkingSpan.left
+
+    pub inl-iso_pushout-inv_assoc :
+        {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h₁ : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Z₂ : C} (h₂ : P ⟶⟨ 𝒞 ⟩ Z₂)
+        → pushout-inl f g ≫ (iso_pushout h₁).inv ≫ h₂ ≡ inl' ≫ h₂
+    inl-iso_pushout-inv_assoc h₁ h₂ =
+        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (inl-iso_pushout-inv h₁) h₂
+
+    pub inr-iso_pushout-inv :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄
+        → pushout-inr f g ≫ (iso_pushout h).inv ≡ inr'
+    unfolding iso_pushout
+    inr-iso_pushout-inv h ⦃pusfg⦄ =
+        let instance i = WidePushoutShape.category {J = WalkingPair} in
+        colimit-iso_colimit_cocone-ι-hom ⦃colF = dec pusfg.out⦄
+          (ColimitCocone.mk (cocone h) (is_colimit h)) WalkingSpan.right
+
+    pub inr-iso_pushout-inv_assoc :
+        {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h₁ : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Z₂ : C} (h₂ : P ⟶⟨ 𝒞 ⟩ Z₂)
+        → pushout-inr f g ≫ (iso_pushout h₁).inv ≫ h₂ ≡ inr' ≫ h₂
+    inr-iso_pushout-inv_assoc h₁ h₂ =
+        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (inr-iso_pushout-inv h₁) h₂
+
+    pub inl-iso_pushout-hom :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄
+        → inl' ≫ (iso_pushout h).hom ≡ pushout-inl f g
+    inl-iso_pushout-hom h = grind (inl-iso_pushout-inv, Iso.eq-comp-inv)
+
+    pub inl-iso_pushout-hom_assoc :
+        {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h₁ : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Z₂ : C}
+        (h₂ : pushout f g ⟶⟨ 𝒞 ⟩ Z₂)
+        → inl' ≫ (iso_pushout h₁).hom ≫ h₂ ≡ pushout-inl f g ≫ h₂
+    inl-iso_pushout-hom_assoc h₁ h₂ =
+        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (inl-iso_pushout-hom h₁) h₂
+
+    pub inr-iso_pushout-hom :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄
+        → inr' ≫ (iso_pushout h).hom ≡ pushout-inr f g
+    inr-iso_pushout-hom h = grind (Iso.eq-comp-inv, inr-iso_pushout-inv)
+
+    pub inr-iso_pushout-hom_assoc :
+        {Z₁ X Y P : C} {f : Z₁ ⟶⟨ 𝒞 ⟩ X} {g : Z₁ ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h₁ : IsPushout f g inl' inr') ⦃pusfg : HasPushout f g⦄ {Z₂ : C}
+        (h₂ : pushout f g ⟶⟨ 𝒞 ⟩ Z₂)
+        → inr' ≫ (iso_pushout h₁).hom ≫ h₂ ≡ pushout-inr f g ≫ h₂
+    inr-iso_pushout-hom_assoc h₁ h₂ =
+        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (inr-iso_pushout-hom h₁) h₂
+
+pub mod IsPullback where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
     pub flip :
-        {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y} {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
-        (p : BicartesianSq f g h i)
-        → BicartesianSq g f i h
-    flip p =
-        of_IsPullback-IsPushout (IsPullback.flip p.to_is_pullback')
-          (IsPushout.flip (to_is_pushout p))
+        {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        (h : IsPullback fst snd f g)
+        → IsPullback snd fst g f
+    flip h = of_IsLimit (PullbackCone.flip_is_limit (is_limit h))
 
-    mod _ ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} where
-      -- ```
-      --  X ⊞ Y --fst--> X
-      --    |            |
-      --   snd           0
-      --    |            |
-      --    v            v
-      --    Y -----0---> 0
-      -- ```
-      -- is a bi-Cartesian square.
-      pub of_is_biproduct₁ : {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-          → BicartesianSq {Z = 𝟘ᶜ 𝒞} b.fst b.snd 𝟘 𝟘
-      of_is_biproduct₁ h =
-          of_IsPullback-IsPushout (IsPullback.of_IsBilimit h) (IsPushout.of_IsBilimit' h)
+    mod _ {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z}
+        {g : Y ⟶⟨ 𝒞 ⟩ Z} where
+      pub flip_iff : IsPullback fst snd f g ↔ IsPullback snd fst g f
+      flip_iff = search flip
 
-      -- ```
-      --    0 -----0---> X
-      --    |            |
-      --    0           inl
-      --    |            |
-      --    v            v
-      --    Y --inr--> X ⊞ Y
-      -- ```
-      -- is a bi-Cartesian square.
-      pub of_is_biproduct₂ : {b : BinaryBicone 𝒞 X Y} (h : BinaryBicone.IsBilimit b)
-          → BicartesianSq {W = 𝟘ᶜ 𝒞} 𝟘 𝟘 b.inl b.inr
-      of_is_biproduct₂ h =
-          of_IsPullback-IsPushout (IsPullback.of_IsBilimit' h) (IsPushout.of_IsBilimit h)
+      pub op : (h : IsPullback fst snd f g) → IsPushout (g ᵒᵖ₁) (f ᵒᵖ₁) (snd ᵒᵖ₁) (fst ᵒᵖ₁)
+      op h =
+          let instance i = WidePushoutShape.category {J = WalkingPair} in
+          let k = flip h in
+          IsPushout.of_IsColimit (
+            IsColimit.of_iso_colimit
+              (⟦ PullbackCone.is_limit_equiv_is_colimit_op (cone k) ⟧ (is_limit k))
+              (CommSq.cone_op (CommSq.flip h.to_comm_sq')))
 
-      -- ```
-      --  X ⊞ Y --fst--> X
-      --    |            |
-      --   snd           0
-      --    |            |
-      --    v            v
-      --    Y -----0---> 0
-      -- ```
-      -- is a bi-Cartesian square.
-      pub of_HasBiproduct₁ : ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-          → BicartesianSq {Z = 𝟘ᶜ 𝒞} (biprod-fst 𝒞 {X = X} {Y = Y}) (biprod-snd 𝒞) 𝟘 𝟘
-      of_HasBiproduct₁ = of_is_biproduct₁ (BinaryBiproduct.is_bilimit 𝒞 X Y)
+  pub unop {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P X Y Z : C ᵒᵖ} {fst : P ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X}
+      {snd : P ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} {f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z} {g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z} (h : IsPullback fst snd f g)
+      → IsPushout (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁) (snd ᵘⁿᵒᵖ₁) (fst ᵘⁿᵒᵖ₁)
+  unop h = record {
+    to_comm_sq' = CommSq.unop (CommSq.flip (to_comm_sq (flip h)));
+    is_colimit'' = Nonempty.intro (
+        IsColimit.of_iso_colimit ⦃𝒥 = _⦄
+          ((PullbackCone.is_limit_equiv_is_colimit_unop (cone (flip h))).0 (is_limit (flip h)))
+          (CommSq.cone_unop (to_comm_sq (flip h))));
+  }
 
-      -- ```
-      --    0 -----0---> X
-      --    |            |
-      --    0           inl
-      --    |            |
-      --    v            v
-      --    Y --inr--> X ⊞ Y
-      -- ```
-      -- is a bi-Cartesian square.
-      pub of_HasBiproduct₂ : ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄
-          → BicartesianSq (𝟘 {α = 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ X}) 𝟘 (biprod-inl 𝒞) (biprod-inr 𝒞 {Y = Y})
-      of_HasBiproduct₂ = of_is_biproduct₂ (BinaryBiproduct.is_bilimit 𝒞 X Y)
+pub mod IsPushout where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub flip :
+        {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        (h : IsPushout f g inl' inr')
+        → IsPushout g f inr' inl'
+    flip h = of_IsColimit (PushoutCocone.flip_is_colimit (is_colimit h))
+
+    mod _ {Z X Y P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ⟩ P} where
+      pub flip_iff : IsPushout f g inl' inr' ↔ IsPushout g f inr' inl'
+      flip_iff = search flip
+
+      pub op : (h : IsPushout f g inl' inr') → IsPullback (inr' ᵒᵖ₁) (inl' ᵒᵖ₁) (g ᵒᵖ₁) (f ᵒᵖ₁)
+      op h = record {
+        to_comm_sq' = CommSq.op (CommSq.flip (to_comm_sq (flip h)));
+        is_limit'' = Nonempty.intro (
+            IsLimit.of_iso_limit ⦃𝒥 = _⦄
+              ((PushoutCocone.is_colimit_equiv_is_limit_op (cocone (flip h))).0
+                (is_colimit (flip h)))
+              (CommSq.cocone_op (to_comm_sq (flip h))));
+      }
+
+  pub unop {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Z X Y P : C ᵒᵖ} {f : Z ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X}
+      {g : Z ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} {inl' : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ P} {inr' : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ P}
+      (h : IsPushout f g inl' inr')
+      → IsPullback (inr' ᵘⁿᵒᵖ₁) (inl' ᵘⁿᵒᵖ₁) (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁)
+  unop h =
+      let instance i = WidePullbackShape.category {J = WalkingPair} in
+      let k = flip h in
+      IsPullback.of_IsLimit (
+        IsLimit.of_iso_limit
+          (⟦ PushoutCocone.is_colimit_equiv_is_limit_unop (cocone k) ⟧ (is_colimit k))
+          (CommSq.cocone_unop (CommSq.flip h.to_comm_sq')))
+
+pub mod IsPullback where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub op_iff :
+        {X Y Z P : C} {f : Z ⟶⟨ 𝒞 ⟩ X} {g : Z ⟶⟨ 𝒞 ⟩ Y} {inl' : X ⟶⟨ 𝒞 ⟩ P} {inr' : Y ⟶⟨ 𝒞 ⟩ P}
+        → IsPullback (inr' ᵒᵖ₁) (inl' ᵒᵖ₁) (g ᵒᵖ₁) (f ᵒᵖ₁) ↔ IsPushout f g inl' inr'
+    op_iff = (unop, IsPushout.op)
+
+    pub unop_iff :
+        {X Y Z P : C ᵒᵖ} {f : Z ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X} {g : Z ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} {inl' : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ P}
+        {inr' : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ P}
+        → IsPullback (inr' ᵘⁿᵒᵖ₁) (inl' ᵘⁿᵒᵖ₁) (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁) ↔ IsPushout f g inl' inr'
+    unop_iff = search (op, IsPushout.unop)
+
+pub mod IsPushout where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub op_iff :
+        {P X Y Z : C} {fst : P ⟶⟨ 𝒞 ⟩ X} {snd : P ⟶⟨ 𝒞 ⟩ Y} {f : X ⟶⟨ 𝒞 ⟩ Z} {g : Y ⟶⟨ 𝒞 ⟩ Z}
+        → IsPushout (g ᵒᵖ₁) (f ᵒᵖ₁) (snd ᵒᵖ₁) (fst ᵒᵖ₁) ↔ IsPullback fst snd f g
+    op_iff = (unop, IsPullback.op)
+
+    pub unop_iff :
+        {P X Y Z : C ᵒᵖ} {fst : P ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ X} {snd : P ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} {f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z}
+        {g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z}
+        → IsPushout (g ᵘⁿᵒᵖ₁) (f ᵘⁿᵒᵖ₁) (snd ᵘⁿᵒᵖ₁) (fst ᵘⁿᵒᵖ₁) ↔ IsPullback fst snd f g
+    unop_iff = search (IsPullback.unop, op)
 
 -- ── rulesets
-pub ruleset simps = (IsPullback.zero_right, IsPullback.inr-fst, IsPushout.zero_left,
-    IsPullback.zero_left, IsPullback.of_HasBiproduct, IsPullback.zero-top, IsPushout.zero-top,
-    IsPushout.zero_right, IsPushout.zero-bot, IsPullback.zero-bot, BicartesianSq.of_HasBiproduct₂,
-    IsPullback.inl-snd, BicartesianSq.of_HasBiproduct₁, IsPushout.of_HasBiproduct)
+pub ruleset simps = (IsPushout.inl-iso_is_pushout-hom, IsPushout.inl-iso_is_pushout-inv,
+    IsPushout.inl-iso_is_pushout-inv_assoc, IsPushout.inr-iso_pushout-inv,
+    IsPushout.inr-iso_pushout-hom, IsPushout.inr-desc, IsPullback.iso_pullback-hom-fst,
+    IsPullback.iso_pullback-hom-fst_assoc, IsPullback.lift-fst, IsPullback.lift-snd,
+    IsPushout.inr-iso_is_pushout-hom, IsPushout.inr-iso_is_pushout-inv,
+    IsPushout.inr-iso_pushout-hom_assoc, IsPullback.iso_is_pullback-hom-snd,
+    IsPullback.iso_is_pullback-inv-snd, IsPushout.inl-desc, IsPushout.inl-desc_assoc,
+    IsPushout.inl-iso_pushout-inv, IsPushout.inl-iso_pushout-inv_assoc,
+    IsPushout.inl-iso_pushout-hom, IsPushout.inl-iso_pushout-hom_assoc,
+    IsPushout.inr-iso_is_pushout-inv_assoc, IsPushout.inr-iso_pushout-inv_assoc,
+    IsPullback.iso_pullback-hom-snd, IsPullback.iso_pullback-inv-snd,
+    IsPullback.iso_pullback-inv-snd_assoc, IsPullback.iso_is_pullback-hom-fst,
+    IsPullback.iso_pullback-inv-fst, IsPullback.iso_pullback-inv-fst_assoc,
+    IsPullback.iso_is_pullback-hom-snd_assoc, IsPushout.inl-iso_is_pushout-hom_assoc,
+    IsPullback.iso_is_pullback-inv-fst, IsPullback.iso_is_pullback-inv-fst_assoc,
+    IsPullback.iso_is_pullback-inv-snd_assoc, IsPullback.lift-snd_assoc,
+    IsPushout.inr-iso_is_pushout-hom_assoc, IsPushout.inr-desc_assoc, IsPullback.lift-fst_assoc,
+    IsPullback.iso_is_pullback-hom-fst_assoc, IsPullback.iso_pullback-hom-snd_assoc)

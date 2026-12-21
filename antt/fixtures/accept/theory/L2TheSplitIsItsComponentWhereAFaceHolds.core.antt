@@ -1,10 +1,11 @@
 -- expect: accept
--- theory: L2.1
+-- theory: L4, L2.2, L2.3
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row L2, the first of its three equations: the split equals tₖ where φₖ
--- holds. Here at the second face, with the first one still open.
+-- docs/kernel/theory.md, row L4: "by η, a term that contains a split of dimensions equals a split
+-- of terms, each with an ordinary dimension in that place". That split of terms is written here,
+-- and it is a i: by η (L2's second equation) a i is the split of itself, and the two splits are
+-- equal under each face (the third).
 
-row : (φ ψ : 𝔽) (A : Type 0) (u : [φ] → A) (v : [ψ] → Sub A [φ ↦ u *]) → [ψ] →
-  Path A [φ ↦ u * | ψ ↦ out_s (v *)] (out_s (v *))
-row = λ (φ ψ : 𝔽) A u v. λ [ψ]. ⟨_⟩ out_s (v *)
+row : (A : Type 0) (a : 𝕀 → A) (i : 𝕀) → [i = 0 ∨ i = 1] → Path A [i = 0 ↦ a 0 | i = 1 ↦ a 1] (a i)
+row = λ A a (i : 𝕀). λ [i = 0 ∨ i = 1]. ⟨_⟩ a i

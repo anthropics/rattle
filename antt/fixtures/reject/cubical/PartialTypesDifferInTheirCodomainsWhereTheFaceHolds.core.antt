@@ -1,7 +1,10 @@
--- expect: reject [TypeMismatch] x
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two function types are equal only if their codomains are (docs/kernel/core.md, "Π and records": the standard rules), and
--- [φ] → K is one (docs/kernel/cubical.md, "The judgmental layer"): also where the context has φ already, as here.
-x : (A B X : Type 0) (φ : 𝔽) (f : [φ] → A) (h : ([φ] → B) → X) → [φ] → X
-x = λ A B X (φ : 𝔽) f h. λ [φ]. h f
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+-- (docs/kernel/cubical.md, "The judgmental layer").
+-- `Path T a b` is an extension type with the family `T`, which is a type.
+-- Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+-- Accepted with `Ext (i. A) []` instead: accept/cubical/PathAtALineTwin.core.antt.
+bad : (A : Type 0) (f : (𝕀 → A) → A) → Path ((𝕀 → A) → A) f f
+bad = λ A f. ⟨_⟩ f

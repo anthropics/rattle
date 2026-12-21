@@ -1,383 +1,477 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `Internal`: a check of antt's own has failed. antt is at fault, or Rust code that it ran (a tactic, a native extension), and not the text. So far: what the session finds
-//! where it compiles a `mutual` block of functions, and where what antt itself derives or generates for a declaration is refused by the kernel or stops on an internal check; what
-//! stops a module by such a fault (a checked artifact, the header, the prelude, a native extension's module); two refusals that the session tells anew as antt's
-//! fault; a tactic that answers otherwise than its call's shape says; and a declaration whose elaboration, or the normal form shown for one of
-//! its holes, stops on an internal check.
-//!
-//! No TEXT is known to reach any of these but the two on a tactic, which take a tactic that breaks its word, as a plug-in's may. Most say that code of antt's has broken a promise to other code
-//! of antt's. (Faults that `tests/faults.rs` plants reach eight.) Two take something from outside: `checked-artifact-failed-to-load-part-way`, a cache file that was changed by another hand, which
-//! the command line can draw; `module-of-a-native-extension-is-misnamed`, a host's Rust code. `elaboration-stopped-on-an-internal-check` is what a text meets when a panic stops a
-//! declaration's task and no comparison had waited.
+//! `KernelRejected`: what the ELABORATOR refuses ahead of the kernel, under the kernel's own kinds, so that the refusal stands at the text that is at fault and not at the whole term; and because
+//! the elaborator may evaluate a term before the kernel has checked it. The kernel's own refusals are here too, under whichever kind each has (`of ItsOwn`):
+//! their sentences are still words.
 
-use super::at_a_limit::Stretch;
-use super::matches::{
-    self, Asked, Clause, Client, ComparedAt, Derived, Entry, Invariant, Of, Skeleton, Valued,
-};
-use super::{FilePath, HeldMessage, NamedItem, NamedModule, NotYet, Worded, Wording};
+use super::at_a_limit::WhereATaskStopped;
+use super::clauses::OnlyLines;
+use super::reason::Reason;
+use super::{NamedItem, NotYet, Quoted, ShownTerm, Worded, Wording};
+use crate::elab::error::{Limit, LimitMet};
 
 shaped! {
 /// What is found.
-pub enum Finding in Internal {
-    /// A module's checked artifact was refused when some of its rows were in already: the module is not checked in this run.
-    CheckedArtifactFailedToLoadPartWay = "checked-artifact-failed-to-load-part-way" {
-        module: Box<NamedModule>,
-        artifact: Box<FilePath>,
-        /// it lies in a directory below the cache, which the session only reads, and not in the cache's own
-        lies_below: bool,
-        why: Box<NotYet>,
-        retired: Retired,
+pub enum Finding in KernelRejected {
+    /// A limit was met while a record's projection functions were built. The record and its fields are admitted, and no projection function is. The error's place is the record's name.
+    BuildingProjectionFunctionsMetALimit = "building-projection-functions-met-a-limit" of ResourceLimit {
+        met: LimitMet,
     },
-    /// The kernel refuses a definition that antt derives for a `data` declaration, and not for a limit. The type and its constructors are admitted.
-    DerivedDefinitionRejectedByTheKernel = "derived-definition-rejected-by-the-kernel" {
+    /// A face of an extension type, over its own dimensions alone, can never hold. The error's place is the face's formula.
+    DeadFaceOfAnExtensionType = "dead-face-of-an-extension-type" of ExtBoundaryScope { face: ShownTerm },
+    /// The kernel refuses a definition that antt derives for a `data` declaration, because it stands at too large a universe level: the derived definitions stand a level above the type. The type
+    /// and its constructors are admitted, and nothing is derived. The error's place is the type's name.
+    DerivedDefinitionAtTooLargeALevel = "derived-definition-at-too-large-a-level" of LevelTooLarge {
         definition: Box<NamedItem>,
+        /// what the kernel said
         sentence: Box<NotYet>,
     },
-    /// An internal check of antt's failed while a declaration was elaborated, and its task stopped there. The error's place is the declaration's or the block's first name, or the value of an
-    /// `open` line.
-    ElaborationStoppedOnAnInternalCheck = "elaboration-stopped-on-an-internal-check" {
-        /// what the check said
-        what: Box<NotYet>,
-        /// the text that was being elaborated; none: no place was kept
-        at: Option<Box<Stretch>>,
+    /// A definition that antt derives for a `data` declaration met a limit, as it was built or as the kernel checked it. The type and its constructors are admitted, and nothing is derived. The error's place is the type's name.
+    DerivedDefinitionMetALimit = "derived-definition-met-a-limit" of ResourceLimit {
+        definition: Box<NamedItem>,
+        /// which limit, if the refusal named it
+        limit: Option<Limit>,
+        /// what was said of it: by the kernel, where it stood and the limit's own sentence; by the code that builds the definition, which counts the nodes that it makes against the step limit; or, of
+        /// the arena or the stack while the term is built, the limit's own sentence and nothing before it
+        sentence: Box<NotYet>,
     },
-    /// The header that antt read from a module's text before it parsed the text is not the parsed text's.
-    HeaderReadBeforeParsingIsNotThatOfTheParsedText = "header-read-before-parsing-is-not-that-of-the-parsed-text" {
-        module: Box<NamedModule>,
+    /// The kernel refuses a term or a declaration, or meets a limit while it checks one. The error's place is the part that the kernel names, if it names one that stands in the text.
+    RefusedByTheKernel = "refused-by-the-kernel" of ItsOwn {
+        refused: Box<Refused>,
+        /// whose the open levels are that the sentence shows, and the variables that the text at the place cannot write, and which definitions among its terms have holes
+        whose: Reason,
     },
-    /// A file stopped at a `use` line or by a path because the module could not be had, and what had stopped that module is a fault of antt's. So nothing is wrong with the file.
-    /// The words are the refusal, as it stood.
-    ImportedModuleStoppedOnAFaultOfAntt = "imported-module-stopped-on-a-fault-of-antt" {
-        /// the refusal
-        refusal: HeldMessage,
+    /// A limit was met while a declaration was elaborated. antt could not tell whether the text is right. The error's place is the declaration's name, or the value of an `open` line.
+    /// If `stopped` has fewer steps than `met`, the kernel's check met the step limit first, and `stopped` tells of a second elaboration, which was cut short.
+    ElaborationMetALimit = "elaboration-met-a-limit" of ResourceLimit {
+        met: LimitMet,
+        stopped: Box<WhereATaskStopped>,
     },
-    /// A fault of antt's: a derived definition that the shape of a data type's declaration promises is not there, and was not refused (the matches specification, 18.6).
-    MatchInternalDerivedDefinitionWanting = "match-internal-derived-definition-wanting" {
-        of: Box<Of>,
-        /// the data type
-        data_type: Box<NamedItem>,
-        /// which derived definition
-        wanted: Derived,
+    /// The empty system stands at a partial type `[ψ] → A` whose ψ does not hold already.
+    EmptySystemAtAPartialType = "empty-system-at-a-partial-type" of CofibrationNotEntailed {
+        /// ψ
+        needed: ShownTerm,
     },
-    /// A fault of antt's: the compiler of matches hands a judgment a value that has not the type with which it is handed over (the matches specification, 19.9); looked for in debug builds.
-    MatchInternalValueIllTypedAtAJudgment = "match-internal-value-ill-typed-at-a-judgment" {
-        of: Box<Of>,
-        /// the value, with the type with which it was handed over
-        value: Box<Valued>,
-        /// which rule of the matches specification was asking, and which of its premises
-        asked: Option<Box<Asked>>,
+    /// The empty system stands at a partial type `[ψ] → A` whose ψ holds already.
+    EmptySystemWhereOneMustBeDefined = "empty-system-where-one-must-be-defined" of CofibrationNotEntailed {
+        /// ψ; none: it was decided already where the type was formed, and would be printed as the true cofibration
+        needed: Option<ShownTerm>,
     },
-    /// A fault of antt's: the kernel refuses the term that was made for a match, elsewhere than at a face, an overlap or the check of a clause (the matches specification, 18.4).
-    MatchInternalRejectedByTheKernel = "match-internal-rejected-by-the-kernel" {
-        of: Box<Of>,
-        /// which rule of the matches specification was asking, and which of its premises
-        asked: Option<Box<Asked>>,
-        /// what was in scope
-        state: Vec<Entry>,
-        /// the kernel's refusal, whole: its kind, its words and its own data
-        refusal: HeldMessage,
+    /// A face of an extension type mentions a cofibration variable. The error's place is the face's formula.
+    FaceMentionsACofibrationVariable = "face-mentions-a-cofibration-variable" of ExtBoundaryScope {
+        written: Box<FaceOfAnExtensionType>,
     },
-    /// A fault of antt's: where the statement of a clause comes to the clause's body, a conversion fails, or one of the pattern's names has two values (the matches specification, 13.8).
-    MatchInternalStatementAndTermDifferAtAClausesBody = "match-internal-statement-and-term-differ-at-a-clauses-body" {
-        of: Box<Of>,
-        /// the two values
-        compared: Box<ComparedAt>,
-        /// the pattern's name that has two values, where that is the fault
-        name: Option<Box<NamedItem>>,
+    /// A face of an extension type mentions a dimension that is bound outside the type. The error's place is the face's formula.
+    FaceMentionsAnOuterDimension = "face-mentions-an-outer-dimension" of ExtBoundaryScope {
+        /// the dimension; none: antt finds no name for it, and calls it `k`
+        outer: Option<NamedItem>,
+        /// the formula has a `∀`, and mentions the dimension once that is eliminated
+        after_a_forall: bool,
+        written: Box<FaceOfAnExtensionType>,
     },
-    /// A fault of antt's: a value was found to depend neither on a variable nor on what stands after it, and no spelling of the value without them, no witness, could be made (the matches
-    /// specification, 17.2).
-    MatchInternalNoWitnessFound = "match-internal-no-witness-found" {
-        of: Box<Of>,
-        /// the value, with its type
-        value: Box<Valued>,
-        /// the variable on which it does not depend
-        before: Box<Entry>,
-        /// for whom the witness was wanted
-        client: Client,
-        /// the part at which the walk ended
-        part: Box<Valued>,
-        /// the entry that heads it; none where the walk ended at a form that it does not enter
-        headed_by: Option<Box<Entry>>,
+    /// The faces of a system at a partial type `[ψ] → A` do not cover ψ, which has one branch.
+    FacesDoNotCoverAPartialType = "faces-do-not-cover-a-partial-type" of CofibrationNotEntailed {
+        /// ψ
+        needed: ShownTerm,
     },
-    /// A fault of antt's: the first thing at which the compiler of matches stopped was asked for, and it had stopped at nothing (the matches specification, 19.7).
-    MatchInternalFirstStopAskedForWithNone = "match-internal-first-stop-asked-for-with-none" {
-        of: Box<Of>,
+    /// The faces of a system at a partial type `[ψ] → A` do not cover some of the several branches of ψ.
+    FacesDoNotCoverBranchesOfAPartialType = "faces-do-not-cover-branches-of-a-partial-type" of CofibrationNotEntailed {
+        /// ψ
+        needed: ShownTerm,
+        /// the branches on all of which no face holds
+        bare: Vec<ShownTerm>,
     },
-    /// A fault of antt's: an invariant of the state of the compiler of matches fails (the matches specification, 3.9); looked for in debug builds.
-    MatchInternalStateBreaksAnInvariant = "match-internal-state-breaks-an-invariant" {
-        of: Box<Of>,
-        /// which invariant
-        invariant: Invariant,
-        /// what was in scope
-        state: Vec<Entry>,
+    /// The faces of a system that stands as a term or as a type do not cover the context.
+    FacesDoNotCoverTheContext = "faces-do-not-cover-the-context" of CofibrationNotEntailed {
+        /// the faces' disjunction
+        together: ShownTerm,
     },
-    /// A fault of antt's: the statement of a clause and the compiled match disagree on whether a case is refuted (the matches specification, 13.5).
-    MatchInternalStatementAndTreeDifferOnACase = "match-internal-statement-and-tree-differ-on-a-case" {
-        of: Box<Of>,
-        /// the clause, or the case of an `elim`
-        clause: Box<Clause>,
-        /// the case, as a clause's left-hand side
-        case: Box<Skeleton>,
-        /// whether the compiled match refutes it; the statement says the opposite
-        tree_refutes: bool,
+    /// The faces of a system at a partial type `[ψ] → A` whose ψ holds already do not cover the context.
+    FacesDoNotCoverWhereOneMustBeDefined = "faces-do-not-cover-where-one-must-be-defined" of CofibrationNotEntailed {
+        /// ψ; none: it was decided already where the type was formed, and would be printed as the true cofibration
+        needed: Option<ShownTerm>,
     },
-    /// A fault of antt's: a witness, a value's spelling without a variable on which it does not depend, does not convert with the value (the matches specification, 17.1); looked for in debug builds.
-    MatchInternalWitnessDiffersFromItsValue = "match-internal-witness-differs-from-its-value" {
-        of: Box<Of>,
-        /// the witness, and the value
-        compared: Box<ComparedAt>,
+    /// An `hcom` is checked against a pretype.
+    HcomInAPretype = "hcom-in-a-pretype" of NotKan {
+        expected: ShownTerm,
+        only_lines: Option<OnlyLines>,
     },
-    /// A fault of antt's: a witness, a value's spelling without a variable on which it does not depend, names that variable (the matches specification, 17.1).
-    MatchInternalWitnessNamesWhatItAvoids = "match-internal-witness-names-what-it-avoids" {
-        of: Box<Of>,
-        /// the witness, with its type
-        witness: Box<Valued>,
-        /// the variable that it names
-        names: Box<Entry>,
+    /// A limit was met while a `data` declaration was read for the definitions that antt derives from it, before any of them was built. The type and its constructors are admitted, and nothing is
+    /// derived. The error's place is the type's name.
+    PreparingTheDerivedDefinitionsMetALimit = "preparing-the-derived-definitions-met-a-limit" of ResourceLimit {
+        /// the declaration's sorts: several, of a `mutual` block
+        sorts: Vec<NamedItem>,
+        /// which limit, if the refusal named it
+        limit: Option<Limit>,
+        /// the limit's own sentence, and after it which comparison was under way
+        sentence: Box<NotYet>,
     },
-    /// A native extension's module has a name that no such module may have. The mistake is in the extension's Rust code.
-    ModuleOfANativeExtensionIsMisnamed = "module-of-a-native-extension-is-misnamed" {
-        extension: Box<NamedItem>,
-        module: Box<NamedModule>,
+    /// A `vin` is written at another dimension than the V type that it is checked against has. The error's place is the dimension.
+    VinAtAnotherDimension = "vin-at-another-dimension" of ExpectedVType {
+        written: ShownTerm,
+        of_the_type: ShownTerm,
     },
-    /// The built-in prelude, or a built-in module, did not elaborate.
-    PreludeFailedToElaborate = "prelude-failed-to-elaborate" { why: Box<NotYet> },
-    /// A plug-in stated a module as an import of the module that it builds, and the loader neither loaded that module nor said why not. `refused`: the stated line, with the sentence
-    /// that says so as its reason.
-    StatedImportNeitherLoadedNorRefused = "stated-import-neither-loaded-nor-refused" {
-        refused: Box<crate::message::ImportRefused>,
+    /// A `vproj` is written at another dimension than the V type of what it projects from has. The error's place is the dimension.
+    VprojAtAnotherDimension = "vproj-at-another-dimension" of TypeMismatch {
+        written: ShownTerm,
+        of_the_type: ShownTerm,
     },
-    /// A call whose shape is checked against a type, and the tactic answered with a term and a type of its own. The fault is the tactic's.
-    TacticGaveATypeWhereItIsChecked = "tactic-gave-a-type-where-it-is-checked" { tactic: NamedItem },
-    /// A call whose shape states its own type, and the tactic answered with a term alone. The fault is the tactic's.
-    TacticGaveNoTypeWhereItStatesOne = "tactic-gave-no-type-where-it-states-one" { tactic: NamedItem },
 }
-}
-
-/// " (it was elaborating the text at 3:1–3:20)", if the place was kept.
-pub(super) fn it_was_elaborating(to: &mut Wording, at: Option<&Stretch>) {
-    if let Some(at) = at {
-        to.words(" (it was elaborating the text at ");
-        at.word(to);
-        to.words(")");
-    }
 }
 
 shaped! {
-/// What became of an artifact that failed to load and must not be met again (`session::retire_artifact`). `on`: why no marker could be written, in the system's words.
-pub enum Retired {
-    /// a source-only marker stands in its place
-    Marked,
-    /// no marker could be written, but the file is gone
-    Removed,
-    /// neither: the next run will meet the same file
-    Stuck { on: Box<NotYet> },
-    /// the file lies below the cache, where it stays, and no marker could be written in the cache's own directory to hide it
-    StaysBelow { on: Box<NotYet> },
+/// A face `φ ↦ u` of an extension type `(ī : 𝕀) → A [ … ]`, with what the sentence needs to propose other spellings.
+pub struct FaceOfAnExtensionType {
+    /// φ
+    pub face: ShownTerm,
+    /// ī
+    pub dimensions: Vec<NamedItem>,
+    /// A
+    pub family: Family,
+    /// u, as its author wrote it. (Where another front end built the tree, the sentence leaves it as `…`: see [`Family::AsPrinted`].)
+    pub body: Quoted,
 }
 }
 
-impl Worded for Retired {
+shaped! {
+/// The family of an extension type, as a sentence sets it into a spelling that it proposes.
+pub enum Family {
+    /// the author's own text
+    AsWritten { text: Quoted },
+    /// antt's print of it, where another front end built the tree: that front end's words set into antt's spelling would be neither language
+    AsPrinted { term: ShownTerm },
+}
+}
+
+impl Worded for Family {
+    /// In brackets unless it is one word, so that the proposed spellings are read as they are written.
     fn word(&self, to: &mut Wording) {
+        let one_word = match self {
+            Family::AsWritten { text } => !text.text().is_some_and(|text| text.contains(' ')),
+            Family::AsPrinted { term } => !term.part().print().contains(' '),
+        };
+        if !one_word {
+            to.words("(");
+        }
         match self {
-            Retired::Marked => {
-                to.words("it is now recorded source-only — re-run (or run without the cache)");
-            }
-            Retired::Removed => {
-                to.words("it has been removed from the cache — re-run (or run without the cache)");
-            }
-            Retired::Stuck { on } => {
-                to.words("it could NOT be recorded source-only or removed (")
-                    .not_yet(on)
-                    .words("), so every run that uses the cache will stop here the same way until the cache directory can be written — run without the cache meanwhile");
-            }
-            Retired::StaysBelow { on } => {
-                to.words("it lies in a directory that this check only reads, and it could NOT be recorded source-only in the cache directory (")
-                    .not_yet(on)
-                    .words("), so every run over these directories will stop here the same way until the cache directory can be written or that file is made anew — run without the cache meanwhile");
-            }
+            Family::AsWritten { text } => to.quoted(text),
+            Family::AsPrinted { term } => to.print_of(term),
+        };
+        if !one_word {
+            to.words(")");
         }
     }
 }
 
-/// How each finding of the compiler of matches begins, as antt's other sentences of this kind do: by the part of antt that is at fault.
-fn opening_of_a_match(to: &mut Wording) {
-    to.words("internal error in the compiler of matches: ");
+impl FaceOfAnExtensionType {
+    /// "i j"
+    fn telescope(&self, to: &mut Wording) {
+        to.list(&self.dimensions, " ", |to, d| {
+            to.name(d);
+        });
+    }
+
+    /// u, or `…` where the family is antt's print: the proposed spellings hold none of another front end's words.
+    fn body(&self, to: &mut Wording) {
+        match self.family {
+            Family::AsWritten { .. } => to.quoted(&self.body),
+            Family::AsPrinted { .. } => to.words("…"),
+        };
+    }
+
+    /// "the face `φ` mentions "
+    fn mentions(&self, to: &mut Wording) {
+        to.words("the face `").term(&self.face).words("` mentions ");
+    }
+
+    /// What an extension type's faces may mention, after what this one does.
+    fn may_mention_only(&self, to: &mut Wording) {
+        to.words("; an extension type's faces may mention only its own bound dimension(s) ")
+            .list(&self.dimensions, ", ", |to, d| {
+                to.words("`").name(d).words("`");
+            })
+            .words(
+                " and `0`, `1` (otherwise the type is not Kan, so it is not an extension type): ",
+            );
+    }
+
+    /// "(i j : 𝕀) → (A [ φ ↦ u ])", without the mark that opens it.
+    fn the_subtype_under_the_binder(&self, to: &mut Wording) {
+        to.words("(");
+        self.telescope(to);
+        to.words(" : 𝕀) → (")
+            .clause(&self.family)
+            .words(" [ ")
+            .term(&self.face)
+            .words(" ↦ ");
+        self.body(to);
+        to.words(" ])");
+    }
 }
 
-/// How each of them ends. (No advice: there is nothing for the author to write otherwise.)
-fn close_of_a_match(to: &mut Wording) {
-    to.words("; antt is at fault, not the file: please report this with the file");
+/// "the expected type `[ψ] → …` needs this system defined"
+fn needs(to: &mut Wording, needed: &ShownTerm) {
+    to.words("the expected type `[")
+        .term(needed)
+        .words("] → …` needs this system defined");
+}
+
+/// That ψ holds already, and what follows of it.
+fn holds_already(to: &mut Wording, needed: &Option<ShownTerm>) {
+    match needed {
+        None => {
+            to.words("the cofibration of the expected partial type already holds, so this system must be defined everywhere here");
+        }
+        Some(needed) => {
+            to.words("`").term(needed).words("` already holds and ");
+            needs(to, needed);
+        }
+    }
+}
+
+/// "the definition `N.NoConfusion` generated from this declaration was refused"
+fn the_definition_was_refused(to: &mut Wording, definition: &NamedItem) {
+    to.words("the definition `")
+        .name(definition)
+        .words("` generated from this declaration was refused");
+}
+
+/// What follows from it, and what was said.
+fn nothing_is_derived(to: &mut Wording, sentence: &NotYet) {
+    to.words(" — the type and its constructors are admitted, but nothing is derived for it (no congruences, `NoConfusion` or `Below`), so matches that need injectivity or disjointness of its constructors, and structural calls more than one constructor deep, will not elaborate: ")
+        .not_yet(sentence);
+}
+
+shaped! {
+/// A refusal of the kernel's own.
+pub struct Refused {
+    /// the kernel's kind, which is the error's too
+    pub kind: antt_terms::ErrorKind,
+    /// what the kernel says, with what antt added where it received the refusal, such as where a limit was met
+    pub sentence: NotYet,
+    /// the terms that the sentence shows, in its order; none where the refusal was printed before it reached the elaborator, as that of a whole declaration is
+    pub shows: Vec<ShownTerm>,
+    /// the limit that was met, if the refusal names one
+    pub limit: Option<Limit>,
+}
+}
+
+impl Worded for Refused {
+    fn word(&self, to: &mut Wording) {
+        to.not_yet(&self.sentence);
+        super::resource_limit::quotes_the_sentence_of(to, self.limit);
+    }
+}
+
+impl Finding {
+    /// Of a variant that is declared `of ItsOwn`.
+    fn kind_that_it_holds(&self) -> antt_terms::ErrorKind {
+        match self {
+            Finding::RefusedByTheKernel { refused, .. } => refused.kind,
+            _ => unreachable!("only a variant `of ItsOwn` is asked"),
+        }
+    }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
         match self {
-            Finding::CheckedArtifactFailedToLoadPartWay {
-                artifact,
-                why,
-                retired,
-                ..
-            } => {
-                to.words("the module was not checked, because its checked artifact ")
-                    .path(artifact)
-                    .words(" failed to load part-way (")
-                    .not_yet(why)
-                    .words("); ");
-                to.clause(retired)
-                    .words(". This is a bug in antt, not in the module: please report it, with the module's text");
+            Finding::RefusedByTheKernel { refused, whose } => {
+                to.clause(&**refused).clause(whose);
             }
-            Finding::DerivedDefinitionRejectedByTheKernel {
+            Finding::BuildingProjectionFunctionsMetALimit { met } => {
+                to.words("building this record's projection functions was refused — the record and its fields are admitted, but no `R.f` is: ")
+                    .limit_met(*met);
+            }
+            Finding::DeadFaceOfAnExtensionType { face } => {
+                to.words("the face `")
+                    .term(face)
+                    .words("` can never hold, so its body would never be checked or used: an extension type refuses a dead face")
+                    .advice()
+                    .words("drop it (a cube with NO faces is written with the empty system `[ ]`)");
+            }
+            Finding::DerivedDefinitionAtTooLargeALevel {
                 definition,
                 sentence,
             } => {
-                to.words("internal error: the derived definition `")
-                    .name(definition)
-                    .words("` was rejected by the kernel: ")
-                    .not_yet(sentence)
-                    .words("; the type and its constructors are admitted, but nothing is derived for it; please report this");
+                the_definition_was_refused(to, definition);
+                nothing_is_derived(to, sentence);
             }
-            Finding::HeaderReadBeforeParsingIsNotThatOfTheParsedText { module } => {
-                to.words("module `")
-                    .name(&module.0)
-                    .words("`: the header that antt read from its text before parsing it is not that of the parsed text, so it was not checked: a bug in antt, not in the module; please report this with the file");
+            Finding::DerivedDefinitionMetALimit {
+                definition,
+                limit,
+                sentence,
+            } => {
+                the_definition_was_refused(to, definition);
+                nothing_is_derived(to, sentence);
+                super::resource_limit::quotes_the_sentence_of(to, *limit);
             }
-            Finding::ImportedModuleStoppedOnAFaultOfAntt { refusal } => {
-                to.held(refusal);
+            Finding::ElaborationMetALimit { met, stopped } => stopped.word(to, *met),
+            Finding::EmptySystemAtAPartialType { needed } => {
+                to.words("the empty system `[ ]` is defined nowhere, but ");
+                needs(to, needed);
+                to.words(" wherever `")
+                    .term(needed)
+                    .words("` holds")
+                    .advice()
+                    .words("give it faces that cover `")
+                    .term(needed)
+                    .words("`");
             }
-            Finding::MatchInternalDerivedDefinitionWanting { data_type, .. } => {
-                opening_of_a_match(to);
-                to.words("a definition that is derived from the declaration of `");
-                to.name(data_type).words("` is wanting");
-                close_of_a_match(to);
+            Finding::EmptySystemWhereOneMustBeDefined { needed } => {
+                to.words("the empty system `[ ]` is defined nowhere, but here ");
+                holds_already(to, needed);
+                to.advice().words("give it a face that holds here");
             }
-            Finding::MatchInternalValueIllTypedAtAJudgment { value, .. } => {
-                opening_of_a_match(to);
+            Finding::FaceMentionsACofibrationVariable { written } => {
+                written.mentions(to);
+                to.words("a cofibration variable");
+                written.may_mention_only(to);
+                to.words("a type that depends on an arbitrary cofibration is the partial type `[ ")
+                    .term(&written.face)
+                    .words(" ] → ")
+                    .clause(&written.family)
+                    .words("` or the cubical subtype `")
+                    .clause(&written.family)
+                    .words(" [ ")
+                    .term(&written.face)
+                    .words(" ↦ ");
+                written.body(to);
+                to.words(" ]` — under the binder if a line of them is meant: `");
+                written.the_subtype_under_the_binder(to);
+                to.words("` — pretypes, written as such");
+            }
+            Finding::FaceMentionsAnOuterDimension {
+                outer,
+                after_a_forall,
+                written,
+            } => {
+                let outer = |to: &mut Wording| {
+                    match outer {
+                        Some(outer) => to.name(outer),
+                        None => to.words("k"),
+                    };
+                };
+                written.mentions(to);
                 to.words("`");
-                to.term(&value.value)
-                    .words("` was taken to have the type `")
-                    .term(&value.ty)
-                    .words("`, and has not");
-                close_of_a_match(to);
+                outer(to);
+                to.words("`, a dimension bound outside this type");
+                if *after_a_forall {
+                    to.words(" (after eliminating its `∀`)");
+                }
+                written.may_mention_only(to);
+                to.words("if `");
+                outer(to);
+                to.words(
+                    "` should be one of this cube's dimensions, bind it in the same telescope — `(",
+                );
+                outer(to);
+                to.words(" ");
+                written.telescope(to);
+                to.words(" : 𝕀) → ")
+                    .clause(&written.family)
+                    .words(" [ … ]`; if the family restricted on a face of the OUTER `");
+                outer(to);
+                to.words(
+                    "` is meant, that is the cubical subtype under the binder, parenthesized — `",
+                );
+                written.the_subtype_under_the_binder(to);
+                to.words("` — a pretype, written explicitly");
             }
-            Finding::MatchInternalRejectedByTheKernel { refusal, .. } => {
-                opening_of_a_match(to);
-                to.words("the kernel refuses the term that was made for this match: ");
-                // (what it found, and not what it advises: that would be advice on a term that nobody wrote)
-                to.what_it_found(refusal);
-                close_of_a_match(to);
+            Finding::FacesDoNotCoverAPartialType { needed } => {
+                to.words("these faces do not cover `")
+                    .term(needed)
+                    .words("`, where ");
+                needs(to, needed);
+                to.words(": none of them holds on all of it")
+                    .advice()
+                    .words("add a face for the rest of it");
             }
-            Finding::MatchInternalStatementAndTermDifferAtAClausesBody { compared, .. } => {
-                opening_of_a_match(to);
-                to.words("the statement of a clause and the compiled match give a pattern's variable two values: ");
-                to.clause(&**compared);
-                close_of_a_match(to);
+            Finding::FacesDoNotCoverBranchesOfAPartialType { needed, bare } => {
+                let ticked = |to: &mut Wording, branch: &ShownTerm| {
+                    to.words("`").term(branch).words("`");
+                };
+                to.words("these faces do not cover `")
+                    .term(needed)
+                    .words("`, where ");
+                needs(to, needed);
+                to.words(": none of them holds on all of ")
+                    .list(bare, ", nor on all of ", ticked)
+                    .advice()
+                    .words("add a face for ");
+                match &bare[..] {
+                    [only] => ticked(to, only),
+                    _ => {
+                        to.words("each");
+                    }
+                }
             }
-            Finding::MatchInternalNoWitnessFound { value, before, .. } => {
-                opening_of_a_match(to);
-                to.words("no spelling was found of `");
-                to.term(&value.value)
-                    .words("` that stands before ")
-                    .clause(&**before);
-                close_of_a_match(to);
+            Finding::FacesDoNotCoverTheContext { together } => {
+                to.words("these faces do not cover the context here: `")
+                    .term(together)
+                    .words("` is not entailed (a system must be total where it stands; under a face or a partial type it may be partial)");
             }
-            Finding::MatchInternalFirstStopAskedForWithNone { .. } => {
-                opening_of_a_match(to);
-                to.words("it ended with nothing to tell");
-                close_of_a_match(to);
+            Finding::FacesDoNotCoverWhereOneMustBeDefined { needed } => {
+                to.words("these faces do not cover the context here, where ");
+                holds_already(to, needed);
+                to.words(": none of them holds on all of it")
+                    .advice()
+                    .words("add a face for the rest of it");
             }
-            Finding::MatchInternalStateBreaksAnInvariant { of, invariant, .. } => {
-                opening_of_a_match(to);
-                to.words("an invariant of its state is broken");
-                to.words(match invariant {
-                    Invariant::Telescope => " (the context is no well-typed telescope)",
-                    Invariant::NamesWhatHasLeft => " (a value names a variable that has left)",
-                    Invariant::Slots => " (a pattern's value has not its type)",
-                    Invariant::Order => " (the order of the context)",
-                });
-                matches::in_the_case(to, of);
-                close_of_a_match(to);
+            Finding::HcomInAPretype {
+                expected,
+                only_lines,
+            } => {
+                to.words("`hcom` composes in a Kan type (one in some `Type ℓ`), but the type expected here, `")
+                    .term(expected)
+                    .words("`, is a pretype: it is, or has inside it, a cubical subtype, a partial type, a function from `𝕀`, `𝔽` or a proof type");
+                if let Some(only) = only_lines {
+                    to.clause(only);
+                }
+                to.advice();
+                if only_lines.is_some() {
+                    to.words("if the type of lines is meant, write `(i : 𝕀) → A [ ]`; otherwise ");
+                }
+                to.words("put the `hcom` where the goal is the Kan type itself — for a function into a subtype write `λ x. hcom …`, which composes at the subtype's base and checks its faces");
             }
-            Finding::MatchInternalStatementAndTreeDifferOnACase { clause, case, .. } => {
-                opening_of_a_match(to);
-                to.words("the statement of clause ");
-                to.number(u64::from(clause.number))
-                    .words(" and the compiled match disagree on whether the case `")
-                    .clause(&**case)
-                    .words("` can arise");
-                close_of_a_match(to);
+            Finding::PreparingTheDerivedDefinitionsMetALimit {
+                sorts: _,
+                limit,
+                sentence,
+            } => {
+                to.words("the definitions that are generated from this declaration were refused before any was built");
+                nothing_is_derived(to, sentence);
+                super::resource_limit::quotes_the_sentence_of(to, *limit);
             }
-            Finding::MatchInternalWitnessDiffersFromItsValue { compared, .. } => {
-                opening_of_a_match(to);
-                to.words("a respelled value differs from the value: ");
-                to.clause(&**compared);
-                close_of_a_match(to);
+            Finding::VinAtAnotherDimension {
+                written,
+                of_the_type,
+            } => {
+                to.words("this `vin` is written at the dimension `")
+                    .term(written)
+                    .words("`, but the type expected here is `V ")
+                    .term(of_the_type)
+                    .words(" …`: a `vin` takes the same dimension as its type")
+                    .advice()
+                    .words("write `")
+                    .term(of_the_type)
+                    .words("` here");
             }
-            Finding::MatchInternalWitnessNamesWhatItAvoids { witness, names, .. } => {
-                opening_of_a_match(to);
-                to.words("the spelling `");
-                to.term(&witness.value)
-                    .words("` names ")
-                    .clause(&**names)
-                    .words(", which it was to avoid");
-                close_of_a_match(to);
+            Finding::VprojAtAnotherDimension {
+                written,
+                of_the_type,
+            } => {
+                to.words("this `vproj` is written at the dimension `")
+                    .term(written)
+                    .words("`, but the element it projects from has type `V ")
+                    .term(of_the_type)
+                    .words(" …`: a `vproj` takes the same dimension as that type")
+                    .advice()
+                    .words("write `")
+                    .term(of_the_type)
+                    .words("` here");
             }
-            Finding::ModuleOfANativeExtensionIsMisnamed { extension, module } => {
-                to.words("the native extension `")
-                    .name(extension)
-                    .words("` cannot be loaded: its module is named `")
-                    .name(&module.0)
-                    .words("`, but a native extension's module name must be `")
-                    .words(crate::session::NATIVE_MODULE_PREFIX)
-                    .words("<Name>`, with no further dot. This is a mistake in the extension's Rust code, not in the files being checked.");
-            }
-            Finding::PreludeFailedToElaborate { why } => {
-                to.words("internal error: the built-in prelude failed to elaborate (")
-                    .not_yet(why)
-                    .words("); please report this");
-            }
-            Finding::ElaborationStoppedOnAnInternalCheck { what, at } => {
-                to.words("internal error in antt: an internal check of antt's failed while this was being elaborated (")
-                    .not_yet(what)
-                    .words(")");
-                it_was_elaborating(to, at.as_deref());
-                to.words("; antt is at fault, not the file. Nothing of it is admitted (for the first declaration of a `mutual` block: nothing of the block; an `open` admits nothing anyway), and the rest of the file is checked; please report this with the file");
-            }
-            Finding::StatedImportNeitherLoadedNorRefused { refused } => {
-                to.refused_import(refused);
-            }
-            Finding::TacticGaveATypeWhereItIsChecked { tactic } => {
-                to.words("a fault in the tactic `")
-                    .name(tactic)
-                    .words("`, not in your text: a call written this way is checked against a type, and the tactic gave a term with a type of its own");
-            }
-            Finding::TacticGaveNoTypeWhereItStatesOne { tactic } => {
-                to.words("a fault in the tactic `")
-                    .name(tactic)
-                    .words("`, not in your text: a call written this way states its own type, and the tactic gave a term without one");
-            }
-        }
-    }
-}
-
-impl Finding {
-    /// The match that this finding is about, if it is one of the compiler of matches' findings ([`super::Matter::of_a_match`]).
-    pub(super) fn of_a_match(&self) -> Option<&Of> {
-        match self {
-            Finding::MatchInternalDerivedDefinitionWanting { of, .. }
-            | Finding::MatchInternalValueIllTypedAtAJudgment { of, .. }
-            | Finding::MatchInternalRejectedByTheKernel { of, .. }
-            | Finding::MatchInternalStatementAndTermDifferAtAClausesBody { of, .. }
-            | Finding::MatchInternalNoWitnessFound { of, .. }
-            | Finding::MatchInternalFirstStopAskedForWithNone { of, .. }
-            | Finding::MatchInternalStateBreaksAnInvariant { of, .. }
-            | Finding::MatchInternalStatementAndTreeDifferOnACase { of, .. }
-            | Finding::MatchInternalWitnessDiffersFromItsValue { of, .. }
-            | Finding::MatchInternalWitnessNamesWhatItAvoids { of, .. } => Some(of),
-            _ => None,
         }
     }
 }

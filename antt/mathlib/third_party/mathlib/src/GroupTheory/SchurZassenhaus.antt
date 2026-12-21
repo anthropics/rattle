@@ -1,793 +1,668 @@
--- Copyright (c) 2021 Thomas Browning. All rights reserved.
+-- Copyright (c) 2020 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Browning
+-- Authors: Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Schur-Zassenhaus Theorem
+-- # Semidirect product
 --
--- In this file we prove the Schur-Zassenhaus theorem.
+-- This file defines semidirect products of groups, and the canonical maps in and out of the
+-- semidirect product. The semidirect product of `N` and `G` given a hom `φ` from `G` to the
+-- automorphism group of `N` is the product of sets with the group operation (n₁, g₁) * (n₂, g₂) =
+-- (n₁ * φ g₁ n₂, g₁ * g₂)
 --
--- ## Main results
+-- ## Key definitions
 --
--- - `Subgroup.exists_right_complement'_of_Coprime`: The **Schur-Zassenhaus** theorem:
---   If `H : Subgroup G` is normal and has order coprime to its index,
---   then there exists a subgroup `K` which is a (right) complement of `H`.
--- - `Subgroup.exists_left_complement'_of_Coprime`: The **Schur-Zassenhaus** theorem:
---   If `H : Subgroup G` is normal and has order coprime to its index,
---   then there exists a subgroup `K` which is a (left) complement of `H`.
+-- There are two homs into the semidirect product,
+-- `SemidirectProduct.inl : N →* SemidirectProduct N G φ` and
+-- `SemidirectProduct.inr : G →* SemidirectProduct N G φ`, and `SemidirectProduct.lift` can be used
+-- to define maps `SemidirectProduct N G φ →* H` out of the semidirect product given maps
+-- `fn : N →* H` and `fg : G →* H` that satisfy the condition
+-- `(n g : _) → fn (φ g n) ≡ fg g * fn n * fg (g ⁻¹)`
+--
+-- ## Tags
+-- group, semidirect product
 
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype
-from mathlib.Algebra.Group.Action.Opposite use Monoid-to_opposite_mul_action
-from mathlib.Algebra.Group.Center use IsMulCentral, IsMulCentral-encodes
-use mathlib.Algebra.Group.Center.IsMulCentral
-use mathlib.Algebra.Group.Commute.Defs.Commute
 use mathlib.Algebra.Group.Defs.Group
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Monoid.MulOneClass
-from mathlib.Algebra.Group.Opposite use MulOpposite-group
-from mathlib.Algebra.Group.Subgroup.Actions use Subgroup-mul_action_subtype_mem
-from mathlib.Algebra.Group.Subgroup.Basic use Subgroup-normal_comap
-from mathlib.Algebra.Group.Subgroup.Finite use Subgroup-finite_subtype_mem
-from mathlib.Algebra.Group.Subgroup.Lattice use
-    Subgroup-complete_lattice, Subgroup-has_bot, Subgroup-has_top
-use mathlib.Algebra.Quotient.HasQuotient
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Algebra.Group.End use MulAut, MulAut-group
+use mathlib.Algebra.Group.End.MulAut
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Notation.Prod use Prod-has_mul
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Core.Core.Lean
-use mathlib.Core.Core.Setoid
 use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Quot.Quot
-from mathlib.GroupTheory.Complement use
-    Subgroup-LeftTransversal-inhabited, Subgroup-LeftTransversal-mul_action
-from mathlib.GroupTheory.Coset.Defs use QuotientGroup-has_quotient_subgroup
-from mathlib.GroupTheory.GroupAction.ConjAct use ConjAct-normal_of_characteristic_of_normal
-from mathlib.GroupTheory.GroupAction.Quotient use
-    MulAction-quotient, MulAction-right_quotient_action'
-from mathlib.GroupTheory.Index use
-    Subgroup-finite_index_of_finite, Subgroup-finite_quotient_of_finite_index,
-    Subgroup-fintype_quotient_of_finite_index
-from mathlib.GroupTheory.OrderOfElement use pow_coprime, pow_coprime_apply
-from mathlib.GroupTheory.PGroup use IsPGroup
-use mathlib.GroupTheory.PGroup.IsPGroup
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientGroup-Quotient-group
-from mathlib.GroupTheory.Subgroup.Center use Subgroup-center_characteristic
-use mathlib.GroupTheory.Submonoid.Center.Submonoid
-from mathlib.GroupTheory.Sylow use Sylow, Sylow-coded, Sylow-finite, Sylow-nonempty, Sylow-set_like
-use mathlib.GroupTheory.Sylow.Sylow
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Data use groups, monoid_homs, orders, sets, subgroups
 use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Bijective
+use mathlib.Logic.Function.Basic.Function
 from mathlib.Prelude.Algebra use
-    CommGroup-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring, Commuteᵖ,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionMonoid-to_involutive_inv, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
-    HasQuotient-Quotient, HasQuotient-Quotient-coded, InvOneClass-to_inv,
-    IsDomain-to_no_zero_divisors, IsMulCommutative, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_one_class, Monoid-to_npow,
-    Monoid-to_semigroup, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
-    MonoidHom-monoid_hom_class, MulAction, MulAction-to_semigroup_action, MulOne-to_mul,
-    MulOne-to_one, MulOneClass-to_mul_one, MulOpposite, MulOpposite-coded, MulZeroClass-to_zero,
-    NPow-to_pow, Nat-comm_semiring, Nat-has_dvd, Nat-has_lt, Nat-has_mul, Nat-is_domain,
-    Nat-is_strict_ordered_ring, Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_one_class,
-    Nat-mul_zero_class, Nat-semiring, NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, One-nonempty, SemiconjByᵖ, Semigroup-to_mul,
-    SemigroupAction-to_smul, Subgroup, Subgroup-coded, Subgroup-mul, Subgroup-partial_order,
-    Subgroup-set_like, Subgroup-set_like-coe, Subgroup-set_like-sort, Subgroup-subgroup_class,
-    Subgroup-to_group, SubgroupClass-to_submonoid_class, inv-eq-one, inv-inv, inv-mul_cancel,
-    inv-one, inv-pow, inv-smul-eq_iff, left_eq-mul, lt-mul_of_one-lt_left, lt-mul_of_one-lt_right,
-    map-prod, mul-inv_cancel, mul-inv_cancel_left, mul-inv_rev, mul-ne-zero, mul-one, mul-smul,
-    mul_assoc, mul_comm, one-mul, one-pow, one-smul, ∣◌∣, ◌<•◌, ◌ᵐᵒᵖ, ◌→*◌, ◌⧸◌
+    DivInvMonoid-to_monoid, Group, Group-to_division_monoid, InvOneClass-to_inv, InvOneClass-to_one,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MulOne-to_mul,
+    MulOne-to_one, Nat-has_mul, Subgroup, Subgroup-to_group, inv-inv, inv-mul_cancel,
+    inv-mul_cancel_left, map-inv, map-mul, map-one, mul-inv_cancel, mul-one, mul_assoc, one-mul,
+    ◌→*◌, ◌≃*◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, H, U, ap, ap₂, by_em, dec, in_all, in_eq, in_ex,
-    in_refl, nonempty_elim, obtain, or_inl, or_inr, out_eq, refl, subst, sym, Π_encodes, Π_mere,
-    Σ_coded, Ω, ℕ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_congr, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_mere, 𝟙, ↥◌,
-    ◌*◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌,
-    ⟦◌⟧, ⟨◌⟩
+    Coded, El-coded, El-encodes, El-mere, Inv, Mul, One, ap, ap₂, by_fields, dec, in_all, in_eq,
+    in_refl, law, obtain, out_eq, refl, sym, Σ_coded, 𝟙, ↥◌, ◌*◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    Equiv-equiv_like-coe, Finite, Inhabited, Lattice-to_semilattice_sup, Nat-partial_order,
-    Nat-preorder, Nontrivial-mere, PartialOrder-to_preorder, Preorder-to_le, Quotient,
-    Quotient-coded, Quotient-inhabited, SemilatticeSup-to_max, Set-Elem-sort, Set-coded,
-    SetLike-has_membership, Setoid, Surjective, default, eq-top_iff, le_antisymm, ne_of_gt, not-not,
-    not_exists_of_forall_not, not_forall, not_forall_not, ⊤, ⊥ₒ
-use mathlib.Tactic.Contrapose.Contrapose
-from std.Logic use ◌≢◌
-use std.Logic.Or
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-const, prod-mul_distrib, prod_congr
-  pub from mathlib.Data.Fintype.Card.Finset use card-univ
-mod IsMulCommutative where
-  pub from mathlib.Algebra.Group.IsCommutative.IsMulCommutative use comm_group
-  pub from mathlib.Algebra.Group.Semigroup.IsMulCommutative use mk
+    Bijective, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Decidable, DecidableEq,
+    Equiv-equiv_like-coe, Inhabited, Injective, Surjective, le-top, le_antisymm
+use mathlib.SetTheory.Cardinal.Finite.Nat
+from std.Equiv use ◌≃◌
+mod DecidableEq where
+  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
 mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use id
-  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use
-      comap-bot, ker, range-eq-map, range-eq-top
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-mod MulAction where
-  pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm, to_perm_symm_apply
-  pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use stabilizer
-mod MulOpposite where
-  pub from mathlib.Algebra.Group.Action.Defs.MulOpposite use smul-eq-mul-unop
-  pub from mathlib.Algebra.Opposites.MulOpposite use op, op-mul, unop, unop-op
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
-      Coprime-dvd_left as Coprime-Coprime-dvd_left, zero_left as Coprime-zero_left,
-      zero_right as Coprime-zero_right
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul-dvd-mul_iff_left
-  pub from mathlib.Core.Wf.Nat use strong_rec_on
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, min_fac, min_fac-Prime, min_fac-dvd
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use
-      Finite-of_card-ne-zero, card, card-eq-Fintype-card, card-eq-one_iff_unique, card-pos
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded
-  pub from mathlib.Data.Quot.Quotient use
-      exact', induction_on', map'-mk'', mk'', mk''-Surjective, sound'
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map', map₂
-
-mod QuotientGroup where
-  pub from mathlib.GroupTheory.Coset.Card.QuotientGroup use finite
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use has_quotient_subgroup, left_rel
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use eq-one_iff, ker-mk'
-  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use mk'
-
-  pub mod Quotient where
-    pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup.Quotient use group
-
-mod Set where
-  unfoldable pub from mathlib.Algebra.Group.Center.Set use center
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-
-mod SetLike where
-  pub from mathlib.Basic.SetLike.Basic.SetLike use coe-mem
-  pub from mathlib.Data.SetLike.Fintype.SetLike use finite
-  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
-
-mod Std where
-  pub mod Commutative where
-    pub from mathlib.Core.Core.Std.Commutative use intro
-
-pub mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use normal_comap, normalizer-eq-top_iff
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal, coe-one, mul, to_group
-  pub from mathlib.Algebra.Group.Subgroup.Finite.Subgroup use
-      finite_subtype_mem, one-lt-card_iff_ne-bot
-  pub from mathlib.Algebra.Group.Subgroup.Ker.Subgroup use
-      comap-Injective, comap-map-eq_self, comap-sup-eq, ker-subtype, map-eq-bot_iff, map-subtype-le,
-      map-subtype_inj, range-subtype
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use
-      bot-or-Nontrivial, eq-bot_of_Subsingleton, mem-top
-  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap, comap-top, map, map-bot
-  pub from mathlib.GroupTheory.Complement.Subgroup use
-      IsComplement', LeftTransversal, smul_apply_eq-smul_apply_inv-smul
-  pub from mathlib.GroupTheory.Coset.Card.Subgroup use
-      card-comap-dvd_of_Injective, card-quotient-dvd-card
-  pub from mathlib.GroupTheory.Index.Subgroup use
-      FiniteIndex, card-mul-index, index, index-eq-card, index-eq-one, index-map-eq, index-mul-card,
-      index-ne-zero_of_Finite, one-lt-index_of_ne-top, rel_index-bot_left, rel_index-comap,
-      rel_index-sup_right, rel_index-top_right
-  pub from mathlib.GroupTheory.Transfer.Subgroup use
-      left_transversals-diff-inv, left_transversals-diff-mul-diff, left_transversals-diff_self
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use
+      coe-comp, coe-of_class, comp, ext, fun_like, id, monoid_hom_class, of_class
+  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker, mem-ker, mem-range, range
+mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use normalizer-eq-top
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use
+      Normal, coe-inclusion, inclusion, normalizer
+  pub from mathlib.GroupTheory.Complement.Subgroup use IsComplement'
+  pub from mathlib.GroupTheory.Subgroup.Centralizer.Subgroup use
+      normalizer_monoid_hom, normalizer_monoid_hom_apply_apply_coe
   unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use subgroup_of
-  unfoldable pub from mathlib.GroupTheory.Index.Subgroup use rel_index
-  unfoldable pub from mathlib.GroupTheory.Subgroup.Center.Subgroup use center
-  unfoldable pub from mathlib.GroupTheory.Transfer.Subgroup use left_transversals-diff
+  unfoldable pub from mathlib.GroupTheory.Complement.Subgroup use IsComplementᵖ
 
-  pub mod IsComplement where
-    pub from mathlib.GroupTheory.Complement.Subgroup.IsComplement use left_quotient_equiv
+-- The semidirect product of groups `N` and `G`, given a map `φ` from `G` to the automorphism group
+-- of `N`. It is the product of sets with the group operation (n₁, g₁) * (n₂, g₂) = (n₁ * φ g₁ n₂,
+-- g₁ * g₂)
+pub record SemidirectProduct {ℓ κ} (N : Type ℓ) ⦃cN : Coded N⦄ (G : Type κ) ⦃gN : Group N⦄
+    ⦃gG : Group G⦄ (φ : G →* MulAut N) : Type (ℓ ⊔ κ) where
+  -- The element of N
+  pub left : N
+  -- The element of G
+  pub right : G
 
-  pub mod IsComplement' where
-    pub from mathlib.GroupTheory.Complement.Subgroup.IsComplement' use
-        bot-top, index-eq-card, of_Coprime, stabilizer, sup-eq-top, symm, top-bot, top_right
+pub mod SemidirectProduct where
+  mod _ {ℓ κ} {N : Type ℓ} ⦃cN : Coded N⦄ {G : Type κ} where
+    mod _ ⦃cG : Coded G⦄ ⦃gN : Group N⦄ ⦃gG : Group G⦄ where
+      instance abbrev pub coded : {φ : G →* MulAut N} → Coded (SemidirectProduct N G φ)
+      coded =
+          by_fields (_ × _) (λ s. (s.left, s.right)) (λ t. record { left = t.0; right = t.1 })
+            λ _. Id.refl
 
-  pub mod Normal where
-    pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup.Normal use map
-    pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup.Normal use mem_comm
+      pub ext :
+          {φ : G →* MulAut N} {x y : SemidirectProduct N G φ} (left : x.left ≡ y.left)
+          (right : x.right ≡ y.right)
+          → x ≡ y
+      ext left right i = record { left = left i; right = right i }
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+      pub ext_iff : {φ : G →* MulAut N} {x y : SemidirectProduct N G φ}
+          → x ≡ y ↔ x.left ≡ y.left × x.right ≡ y.right
+      ext_iff = (λ e. (ap (λ z. z.left) e, ap (λ z. z.right) e), λ h. ext h.0 h.1)
 
-mod Root where
-  pub mod Or where
-    pub from mathlib.Core.Prelude.Or use resolve_left
+      unfoldable pub decidable_eq-dec_eq :
+          ⦃dN : DecidableEq N⦄ ⦃dG : DecidableEq G⦄ {φ : G →* MulAut N}
+          (x y : SemidirectProduct N G φ)
+          → Decidable (x ≡ᵖ y)
+      decidable_eq-dec_eq ⦃dN⦄ ⦃dG⦄ x y =
+          DecidableEq.of_discrete (hlevel (DecidableEq.discrete dG, DecidableEq.discrete dN)) x y
 
-pub mod Subgroup where
-  pub mod QuotientDiff where
-    pub iseqv {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) ⦃mcGH : IsMulCommutative (↥ H)⦄
-        ⦃fiH : FiniteIndex H⦄
-        → Lean.Equivalence λ (α β : LeftTransversal H).
-          left_transversals-diff ⦃gA = IsMulCommutative.comm_group⦄ (MonoidHom.id (↥ H)) α β ≡ᵖ 𝟙
-    iseqv H =
-        let instance imcGH = IsMulCommutative.comm_group {G = ↥ H} in
-        record {
-          refl' = λ α. in_eq (left_transversals-diff_self (MonoidHom.id (↥ H)) α);
-          symm' = λ _ _ h. rw (← left_transversals-diff-inv, out_eq h, inv-one {G = ↥ H}) in_refl;
-          trans' = λ _ y _ h h'.
-              rw (← left_transversals-diff-mul-diff _ _ y, out_eq h, out_eq h', one-mul {M = ↥ H} 𝟙)
-                in_refl;
-        }
+      instance abbrev pub decidable_eq :
+          ⦃dN : DecidableEq N⦄ ⦃dG : DecidableEq G⦄ {φ : G →* MulAut N}
+          → DecidableEq (SemidirectProduct N G φ)
+      decidable_eq = decidable_eq-dec_eq
 
-  -- The quotient of the transversals of an abelian normal `N` by the `diff` relation.
-  unfoldable pub QuotientDiff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) ⦃mcGH : IsMulCommutative (↥ H)⦄
-      ⦃fiH : FiniteIndex H⦄
-      → Type ℓ
-  QuotientDiff H = Quotient (
-      Setoid.mk
-        (λ α β.
-          left_transversals-diff ⦃gA = IsMulCommutative.comm_group⦄ (MonoidHom.id (↥ H)) α β ≡ᵖ 𝟙)
-        (QuotientDiff.iseqv H))
+    instance abbrev pub has_mul :
+        ⦃gN : Group N⦄ ⦃gG : Group G⦄ {φ : G →* MulAut N} → Mul (SemidirectProduct N G φ)
+    has_mul {φ} = record {
+      mul = λ a b. record { left = a.left * ⟦ ⟦ φ ⟧ a.right ⟧ b.left; right = a.right * b.right };
+    }
 
-  pub mod QuotientDiff where
-    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {gG : Group G} {H : Subgroup G ⦃gG = gG⦄}
-        {mcGH : let instance igG = gG in IsMulCommutative (↥ H)}
-        {fiH : FiniteIndex ⦃gG = gG⦄ H} where
-      instance unfoldable abbrev pub coded :
-          Coded (QuotientDiff ⦃gG = gG⦄ H ⦃mcGH = mcGH⦄ ⦃fiH = fiH⦄)
-      unfolding QuotientDiff
-      coded = Quotient.coded
+    mod _ ⦃cG : Coded G⦄ ⦃gN : Group N⦄ ⦃gG : Group G⦄ {φ : G →* MulAut N}
+        (a b : SemidirectProduct N G φ) where
+      pub mul_def :
+          a * b ≡ record { left = a.left * ⟦ ⟦ φ ⟧ a.right ⟧ b.left; right = a.right * b.right }
+      mul_def = refl
 
-      unfoldable abbrev pub wrap :
-          (x : let instance igG = gG in
-            Quotient (
-              Setoid.mk
-                (λ α β. left_transversals-diff ⦃gA = _⦄ (MonoidHom.id (↥ H)) α β ⦃fiH = fiH⦄ ≡ᵖ 𝟙)
-                (iseqv H ⦃mcGH = mcGH⦄ ⦃fiH = fiH⦄)))
-          → QuotientDiff ⦃gG = gG⦄ H ⦃mcGH = mcGH⦄ ⦃fiH = fiH⦄
-      unfolding QuotientDiff
-      wrap x = x
+      pub mul_left : (a * b).left ≡ a.left * ⟦ ⟦ φ ⟧ a.right ⟧ b.left
+      mul_left = refl
 
-    instance abbrev pub inhabited {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) ⦃mcGH : IsMulCommutative (↥ H)⦄
-        ⦃fiH : FiniteIndex H⦄
-        → Inhabited (QuotientDiff H)
-    inhabited H =
-        let instance imcGH = IsMulCommutative.comm_group {G = ↥ H} in
-        record { default = wrap default }
+      pub mul_right : (a * b).right ≡ a.right * b.right
+      mul_right = refl
 
-  from QuotientDiff use coded as QuotientDiff-coded, inhabited as QuotientDiff-inhabited
+    instance abbrev pub has_one :
+        ⦃gN : Group N⦄ ⦃gG : Group G⦄ {φ : G →* MulAut N} → One (SemidirectProduct N G φ)
+    has_one = record { one = record { left = 𝟙; right = 𝟙 } }
 
-  pub smul-diff-smul' {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) ⦃mcGH : IsMulCommutative (↥ H)⦄
-      ⦃fiH : FiniteIndex H⦄ (α β : LeftTransversal H) ⦃hH : Normal H⦄ (g : G ᵐᵒᵖ)
-      → let instance j = IsMulCommutative.comm_group {G = ↥ H} in
-        left_transversals-diff (MonoidHom.id (↥ H)) (g • α) (g • β)
-        ≡ ((MulOpposite.unop g) ⁻¹
-              * (left_transversals-diff (MonoidHom.id (↥ H)) α β).0
-              * MulOpposite.unop g,
-            Normal.mem_comm hH (
-              coe 1 0
-                (i.
-                  mul-inv_cancel_left
-                    (MulOpposite.unop g)
-                    (left_transversals-diff (MonoidHom.id (↥ H)) α β).0
-                    i
-                  ∈ H)
-                (SetLike.coe-mem (left_transversals-diff (MonoidHom.id (↥ H)) α β))))
-  unfolding DFunLike.coe left_transversals-diff
-  smul-diff-smul' {G} ⦃cG⦄ ⦃gG⦄ H α β ⦃hH⦄ g =
-      let u = MulOpposite.unop g in
-      let ϕ : ↥ H →* ↥ H = record {
+    mod _ ⦃cG : Coded G⦄ ⦃gN : Group N⦄ ⦃gG : Group G⦄ {φ : G →* MulAut N} where
+      pub one_left : (𝟙 {α = SemidirectProduct N G φ}).left ≡ 𝟙
+      one_left = refl
+
+      pub one_right : (𝟙 {α = SemidirectProduct N G φ}).right ≡ 𝟙
+      one_right = refl
+
+    instance abbrev pub has_inv :
+        ⦃gN : Group N⦄ ⦃gG : Group G⦄ {φ : G →* MulAut N} → Inv (SemidirectProduct N G φ)
+    has_inv {φ} = record {
+      inv = λ x. record { left = ⟦ ⟦ φ ⟧ (x.right ⁻¹) ⟧ (x.left ⁻¹); right = x.right ⁻¹ };
+    }
+
+    mod _ ⦃cG : Coded G⦄ ⦃gN : Group N⦄ ⦃gG : Group G⦄ {φ : G →* MulAut N} where
+      pub inv_left :
+          (a : SemidirectProduct N G φ) → (a ⁻¹).left ≡ ⟦ ⟦ φ ⟧ (a.right ⁻¹) ⟧ (a.left ⁻¹)
+      inv_left a = refl
+
+      pub inv_right : (a : SemidirectProduct N G φ) → (a ⁻¹).right ≡ a.right ⁻¹
+      inv_right a = refl
+
+      pub group-mul_assoc : (a b c : SemidirectProduct N G φ) → a * b * c ≐ a * (b * c)
+      group-mul_assoc _ _ _ =
+          in_eq (
+            ext (simp (map-mul, MulAut.mul_apply, mul_assoc {G = N} _))
+              (simp (mul_assoc {G = G} _)))
+
+      pub group-one-mul : (a : SemidirectProduct N G φ) → 𝟙 * a ≐ a
+      group-one-mul _ =
+          in_eq (ext (simp (map-one, MulAut.one_apply, one-mul {M = N} _)) (one-mul _))
+
+      pub group-mul-one : (a : SemidirectProduct N G φ) → a * 𝟙 ≐ a
+      group-mul-one _ = in_eq (ext (simp (map-one, mul-one {M = N} _)) (mul-one _))
+
+      pub group-inv-mul_cancel : (a : SemidirectProduct N G φ) → a ⁻¹ * a ≐ 𝟙
+      group-inv-mul_cancel a = in_eq (
+          ext
+            (simp (map-inv {H = MulAut N} φ a.right, MulAut.inv_apply,
+              map-inv {H = N} (MulEquiv.symm (⟦ φ ⟧ a.right)) a.left, inv-mul_cancel {G = N}))
+            (simp inv-mul_cancel))
+
+      instance abbrev pub group : Group (SemidirectProduct N G φ)
+      group = Group.of_defaults group-mul_assoc group-one-mul group-mul-one group-inv-mul_cancel
+
+    instance abbrev pub inhabited :
+        ⦃gN : Group N⦄ ⦃gG : Group G⦄ {φ : G →* MulAut N} → Inhabited (SemidirectProduct N G φ)
+    inhabited = record { default = 𝟙 }
+
+  mod _ {ℓ κ} {N : Type ℓ} ⦃cN : Coded N⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gN : Group N⦄ ⦃gG : Group G⦄
+      {φ : G →* MulAut N} where
+    -- The canonical map `N →* SemidirectProduct N G φ` sending `n` to (n, 1)
+    unfoldable pub inl : N →* SemidirectProduct N G φ
+    inl = record {
+      to_one_hom = record { to_fun = λ n. record { left = n; right = 𝟙 }; map_one'' = in_refl };
+      map_mul'' = λ _ _. in_eq (ext (simp (map-one, MulAut.one_apply)) (simp (mul-one {M = G} _)));
+    }
+
+    pub left_inl : (n : N) → (⟦ inl ⟧ n).left ≡ n
+    unfolding DFunLike.coe inl
+    left_inl n = refl
+
+    pub right_inl : (n : N) → (⟦ inl ⟧ n).right ≡ 𝟙
+    unfolding DFunLike.coe inl
+    right_inl n = refl
+
+    pub inl-Injective : Injective ⟦ inl ⟧
+    inl-Injective = Injective.fold λ a b e. sym (left_inl a) ∙ ap (λ p. p.left) e ∙ left_inl b
+
+    pub inl_inj : {n₁ n₂ : N} → ⟦ inl ⟧ n₁ ≡ ⟦ inl ⟧ n₂ ↔ n₁ ≡ n₂
+    unfolding DFunLike.coe inl
+    inl_inj = grind (inl-Injective, Injective.eq_iff)
+
+    -- The canonical map `G →* SemidirectProduct N G φ` sending `g` to (1, g)
+    unfoldable pub inr : G →* SemidirectProduct N G φ
+    inr = record {
+      to_one_hom = record { to_fun = λ g. record { left = 𝟙; right = g }; map_one'' = in_refl };
+      map_mul'' = λ _ _. in_eq (ext (simp (map-one, mul-one {M = N} _)) refl);
+    }
+
+    pub left_inr : (g : G) → (⟦ inr ⟧ g).left ≡ 𝟙
+    unfolding DFunLike.coe inr
+    left_inr g = refl
+
+    pub right_inr : (g : G) → (⟦ inr ⟧ g).right ≡ g
+    unfolding DFunLike.coe inr
+    right_inr g = refl
+
+    pub inr-Injective : Injective ⟦ inr ⟧
+    inr-Injective = Injective.fold λ a b e. sym (right_inr a) ∙ ap (λ z. z.right) e ∙ right_inr b
+
+    pub inr_inj : {g₁ g₂ : G} → ⟦ inr ⟧ g₁ ≡ ⟦ inr ⟧ g₂ ↔ g₁ ≡ g₂
+    inr_inj = Injective.eq_iff inr-Injective
+
+    pub inl-aut : (g : G) (n : N) → ⟦ inl ⟧ (⟦ ⟦ φ ⟧ g ⟧ n) ≡ ⟦ inr ⟧ g * ⟦ inl ⟧ n * ⟦ inr ⟧ (g ⁻¹)
+    unfolding DFunLike.coe inl inr
+    inl-aut g n =
+        ext (sym (ap₂ ◌*◌ (one-mul _) (map-one {M = N} (⟦ φ ⟧ (g * 𝟙))) ∙ mul-one _))
+          (sym (ap (λ z. z * g ⁻¹) (mul-one g) ∙ mul-inv_cancel g))
+
+    pub inl-aut-inv :
+        (g : G) (n : N) → ⟦ inl ⟧ (⟦ (⟦ φ ⟧ g) ⁻¹ ⟧ n) ≡ ⟦ inr ⟧ (g ⁻¹) * ⟦ inl ⟧ n * ⟦ inr ⟧ g
+    inl-aut-inv g n = rw (← map-inv {G = G} {H = N ≃* N} φ g, inl-aut, inv-inv {G = G})
+
+    pub mk-eq-inl-mul-inr : (g : G) (n : N) → record { left = n; right = g } ≡ ⟦ inl ⟧ n * ⟦ inr ⟧ g
+    unfolding DFunLike.coe inl inr
+    mk-eq-inl-mul-inr g n = ext (simp (map-one, mul-one {M = N} _)) (sym (one-mul g))
+
+    pub inl_left_mul-inr_right :
+        (x : SemidirectProduct N G φ) → ⟦ inl ⟧ x.left * ⟦ inr ⟧ x.right ≡ x
+    unfolding DFunLike.coe inl inr
+    inl_left_mul-inr_right x =
+        ext (simp (map-one {M = N} {N = N} {F = N ≃* N}, mul-one {M = N}) refl) (simp one-mul refl)
+
+    -- The canonical projection map `SemidirectProduct N G φ →* G`, as a group hom.
+    unfoldable pub right_hom : SemidirectProduct N G φ →* G
+    right_hom = record {
+      to_one_hom = record { to_fun = λ a. a.right; map_one'' = in_refl };
+      map_mul'' = λ _ _. in_refl;
+    }
+
+    pub right_hom-eq_right : ⟦ right_hom ⟧ ≡ λ a. a.right
+    unfolding DFunLike.coe right_hom
+    right_hom-eq_right = refl
+
+    pub right_hom-comp-inl : MonoidHom.comp right_hom inl ≡ 𝟙
+    unfolding DFunLike.coe inl right_hom
+    right_hom-comp-inl = MonoidHom.ext λ x. refl
+
+    pub right_hom-comp-inr : MonoidHom.comp right_hom inr ≡ MonoidHom.id G
+    unfolding DFunLike.coe inr right_hom
+    right_hom-comp-inr = MonoidHom.ext λ x. refl
+
+    pub right_hom-inl : (n : N) → ⟦ right_hom ⟧ (⟦ inl ⟧ n) ≡ 𝟙
+    unfolding DFunLike.coe inl right_hom
+    right_hom-inl n = refl
+
+    pub right_hom-inr : (g : G) → ⟦ right_hom ⟧ (⟦ inr ⟧ g) ≡ g
+    unfolding DFunLike.coe inr right_hom
+    right_hom-inr g = refl
+
+    pub right_hom-Surjective : Surjective ⟦ right_hom ⟧
+    right_hom-Surjective = Surjective.fold λ b. ∣ (⟦ inr ⟧ b, right_hom-inr b) ∣₁
+
+    pub range-inl-eq-ker-right_hom : MonoidHom.range inl ≡ MonoidHom.ker right_hom
+    unfolding DFunLike.coe inl right_hom ◌≤ᵖ◌
+    range-inl-eq-ker-right_hom =
+        le_antisymm
+          (dec (
+            in_all₂
+              λ x hx. obtain (MonoidHom.mem-range.0 hx) λ n e. MonoidHom.mem-ker.1 (rw (← e) refl)))
+          (dec (
+            in_all₂ λ x hx.
+              MonoidHom.mem-range.1 (∣ (x.left, ext refl (sym (MonoidHom.mem-ker.0 hx))) ∣₁)))
+
+    -- The bijection between the semidirect product and the product.
+    unfoldable pub equiv_prod : SemidirectProduct N G φ ≃ N × G
+    equiv_prod =
+        Equiv.mk (λ x. (x.left, x.right)) (λ x. record { left = x.0; right = x.1 })
+          (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+    pub equiv_prod_symm_apply_left : (x : N × G) → (⟦ Equiv.symm equiv_prod ⟧ x).left ≡ x.0
+    unfolding DFunLike.coe equiv_prod
+    equiv_prod_symm_apply_left x = refl
+
+    pub equiv_prod_apply : (x : SemidirectProduct N G φ) → ⟦ equiv_prod ⟧ x ≡ (x.left, x.right)
+    unfolding DFunLike.coe equiv_prod
+    equiv_prod_apply x = refl
+
+    pub equiv_prod_symm_apply_right : (x : N × G) → (⟦ Equiv.symm equiv_prod ⟧ x).right ≡ x.1
+    unfolding DFunLike.coe equiv_prod
+    equiv_prod_symm_apply_right x = refl
+
+  mod _ {ℓ κ} {N : Type ℓ} ⦃cN : Coded N⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gN : Group N⦄
+      ⦃gG : Group G⦄ where
+    -- The group isomorphism between a semidirect product with respect to the trivial map
+    -- and the product.
+    unfoldable pub mul_equiv_prod : SemidirectProduct N G 𝟙 ≃* (N × G)
+    mul_equiv_prod = record {
+      to_equiv = equiv_prod;
+      map_mul'' = unfold DFunLike.coe Equiv.refl MulEquiv.refl equiv_prod in λ _ _. in_refl;
+    }
+
+    pub mul_equiv_prod_apply :
+        (x : SemidirectProduct N G 𝟙) → ⟦ mul_equiv_prod ⟧ x ≡ (x.left, x.right)
+    unfolding DFunLike.coe equiv_prod mul_equiv_prod
+    mul_equiv_prod_apply x = refl
+
+    pub mul_equiv_prod_symm_apply_left :
+        (x : N × G) → (⟦ MulEquiv.symm mul_equiv_prod ⟧ x).left ≡ x.0
+    unfolding DFunLike.coe MulEquiv.symm equiv_prod mul_equiv_prod
+    mul_equiv_prod_symm_apply_left x = refl
+
+    pub mul_equiv_prod_symm_apply_right :
+        (x : N × G) → (⟦ MulEquiv.symm mul_equiv_prod ⟧ x).right ≡ x.1
+    unfolding DFunLike.coe MulEquiv.symm equiv_prod mul_equiv_prod
+    mul_equiv_prod_symm_apply_right x = refl
+
+  mod _ {ℓ κ μ} {N : Type ℓ} ⦃cN : Coded N⦄ {G : Type κ} ⦃cG : Coded G⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃gN : Group N⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄ {φ : G →* MulAut N} where
+    mod _ (fn : N →* H) (fg : G →* H)
+        (h : (g : G)
+          → MonoidHom.comp fn (MulEquiv.to_monoid_hom (⟦ φ ⟧ g))
+            ≐ MonoidHom.comp (MulEquiv.to_monoid_hom (⟦ MulAut.conj {G = H} ⟧ (⟦ fg ⟧ g))) fn) where
+      -- Define a group hom `SemidirectProduct N G φ →* H`, by defining maps `N →* H` and `G →* H`
+      unfoldable pub lift : SemidirectProduct N G φ →* H
+      lift = record {
         to_one_hom = record {
-          to_fun = λ h.
-              (u ⁻¹ * h.0 * u, Normal.mem_comm hH (rw mul-inv_cancel_left (SetLike.coe-mem h)));
-          map_one'' = in_eq (Subtype.ext_iff.1 (rw (mul-one, inv-mul_cancel)));
+          to_fun = λ a. ⟦ fn ⟧ a.left * ⟦ fg ⟧ a.right;
+          map_one'' = in_eq (simp (map-one, mul-one {M = H} _));
         };
-        map_mul'' = λ _ _.
-            in_eq (Subtype.ext_iff.1 (simp (mul_assoc {G = G}, mul-inv_cancel_left {G = G}) refl));
-      } in
-      Fintype.prod-equiv ⦃mM = _⦄ (Equiv.symm (MulAction.to_perm g)) _ _ (λ x. Subtype.ext_iff.1 (
-        ap₂ (λ a b. a ⁻¹ * b)
-          (smul_apply_eq-smul_apply_inv-smul g α x ∙ MulOpposite.smul-eq-mul-unop g _)
-          (smul_apply_eq-smul_apply_inv-smul g β x ∙ MulOpposite.smul-eq-mul-unop g _)
-        ∙ ap
-            (◌* (
-              gG.mul (⟦◌⟧ (IsComplement.left_quotient_equiv ⦃cG = cG⦄ β.1) (◌•◌ (◌⁻¹ g) x)).0
-                (MulOpposite.unop g)))
-            (mul-inv_rev _ _)
-        ∙ mul_assoc _ _ _
-        ∙ ap (u ⁻¹ *◌) (sym (mul_assoc _ _ _))
-        ∙ sym (mul_assoc _ _ _)
-        ∙ ap
-            (λ y.
-              u ⁻¹
-              * ((⟦ IsComplement.left_quotient_equiv α.1 ⟧ y).0 ⁻¹
-                  * (⟦ IsComplement.left_quotient_equiv β.1 ⟧ y).0)
-              * u)
-            (sym (MulAction.to_perm_symm_apply g x))))
-      ∙ sym (map-prod {M = ↥ H} ⦃mM = _⦄ ⦃mN = _⦄ ϕ _ _)
-
-  pub mod QuotientDiff where
-    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-      pub mul_action-smul-respects :
-          ⦃gG : Group G⦄ {H : Subgroup G} ⦃mcGH : IsMulCommutative (↥ H)⦄ ⦃fiH : FiniteIndex H⦄
-          ⦃norH : Normal H⦄ (g : G)
-          → let instance i = IsMulCommutative.comm_group {G = ↥ H} in
-            (α β : LeftTransversal H)
-            → left_transversals-diff (MonoidHom.id (↥ H)) α β ≐ 𝟙
-            → left_transversals-diff (MonoidHom.id (↥ H)) (α <• g ⁻¹) (β <• g ⁻¹) ≐ 𝟙
-      mul_action-smul-respects {H} g α β h = in_eq (
-          smul-diff-smul' H α β (MulOpposite.op (g ⁻¹))
-          ∙ Subtype.ext (
-              ap
-                (λ d.
-                  MulOpposite.unop (MulOpposite.op (g ⁻¹)) ⁻¹
-                  * d.0
-                  * MulOpposite.unop (MulOpposite.op (g ⁻¹)))
-                (out_eq h)
-              ∙ rw (coe-one H, mul-one, inv-mul_cancel) refl))
-
-      unfoldable abbrev pub unwrap :
-          {gG : Group G} {H : Subgroup G ⦃gG = gG⦄}
-          {mcGH : let instance igG = gG in IsMulCommutative (↥ H)} {fiH : FiniteIndex ⦃gG = gG⦄ H}
-          (x : QuotientDiff ⦃gG = gG⦄ H ⦃mcGH = mcGH⦄ ⦃fiH = fiH⦄)
-          → let instance igG = gG in
-            Quotient (
-              Setoid.mk
-                (λ α β.
-                  left_transversals-diff ⦃gA = IsMulCommutative.comm_group ⦃mcG = mcGH⦄⦄
-                    (MonoidHom.id (↥ H))
-                    α β
-                    ⦃fiH = fiH⦄
-                  ≡ᵖ 𝟙)
-                (iseqv H ⦃mcGH = mcGH⦄ ⦃fiH = fiH⦄))
-      unfolding QuotientDiff
-      unwrap x = x
-
-      instance abbrev pub mul_action :
-          ⦃gG : Group G⦄ {H : Subgroup G} ⦃mcGH : IsMulCommutative (↥ H)⦄ ⦃fiH : FiniteIndex H⦄
-          ⦃norH : Normal H⦄
-          → MulAction G (QuotientDiff H)
-      mul_action {H} =
-          let instance imcGH = IsMulCommutative.comm_group {G = ↥ H} in
-          let instance ifiH =
-            Setoid.mk (λ α β. left_transversals-diff (MonoidHom.id (↥ H)) α β ≡ᵖ 𝟙) (iseqv H) in
-          record {
-            to_semigroup_action = record {
-              to_smul = record {
-                smul =
-                    λ g i. wrap (Quotient.map' (◌<• g ⁻¹) (mul_action-smul-respects g) (unwrap i));
-              };
-              mul_smul' =
-                  unfold QuotientDiff in
-                  λ g₁ g₂ q. in_eq (
-                    Quotient.induction_on'
-                      {p = λ x.
-                        Quotient.map' (◌<• (g₁ * g₂) ⁻¹) (mul_action-smul-respects (g₁ * g₂)) x
-                        ≡ Quotient.map' (◌<• g₁ ⁻¹) (mul_action-smul-respects g₁)
-                            (Quotient.map' (◌<• g₂ ⁻¹) (mul_action-smul-respects g₂) x)}
-                      q
-                      λ T.
-                        rw (Quotient.map'-mk'', Quotient.map'-mk'', Quotient.map'-mk'')
-                          (ap Quotient.mk'' (
-                            rw (mul-inv_rev {G = G}, MulOpposite.op-mul)
-                              (mul-smul (MulOpposite.op (g₁ ⁻¹)) (MulOpposite.op (g₂ ⁻¹)) T))));
-            };
-            one_smul' =
-                unfold QuotientDiff in
-                λ q. in_eq (
-                  Quotient.induction_on'
-                    {p = λ x. Quotient.map' (◌<• 𝟙 {α = G} ⁻¹) (mul_action-smul-respects 𝟙) x ≡ x} q
-                    λ T.
-                      rw Quotient.map'-mk''
-                        (ap Quotient.mk'' (rw (inv-one {G = G}) (one-smul (MulOpposite G) T))));
-          }
-
-    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G}
-        ⦃mcGH : IsMulCommutative (↥ H)⦄ ⦃fiH : FiniteIndex H⦄ where
-      instance abbrev pub wrap-cast : Wrap (QuotientDiff H)
-      wrap-cast = record {
-        Inner = Quotient (
-            Setoid.mk
-              (λ α β.
-                left_transversals-diff ⦃gA = IsMulCommutative.comm_group⦄ (MonoidHom.id (↥ H)) α β
-                ≡ᵖ 𝟙)
-              (QuotientDiff.iseqv H));
-        fn = wrap;
+        map_mul'' =
+            unfold DFunLike.coe MulAut.conj MulEquiv.to_monoid_hom in
+            λ a b.
+              in_eq
+                let e = (DFunLike.ext_iff {β = λ _. H}).0 (out_eq (h a.right)) b.left in
+                  rw (map-mul {N = H} fn a.left _, map-mul {N = H} fg a.right b.right, e,
+                    mul_assoc (⟦ fn ⟧ a.left) _ _,
+                    mul_assoc {G = H} (⟦ fg ⟧ a.right * ⟦ fn ⟧ b.left) _ _,
+                    inv-mul_cancel_left {G = H} (⟦ fg ⟧ a.right) _,
+                    mul_assoc {G = H} (⟦ fg ⟧ a.right) _ _,
+                    ← mul_assoc {G = H} (⟦ fn ⟧ a.left) (⟦ fg ⟧ a.right) _);
       }
 
-      instance abbrev pub unwrap-cast : Unwrap (QuotientDiff H)
-      unwrap-cast = record {
-        Inner = Quotient (
-            Setoid.mk
-              (λ α β.
-                left_transversals-diff ⦃gA = IsMulCommutative.comm_group⦄ (MonoidHom.id (↥ H)) α β
-                ≡ᵖ 𝟙)
-              (QuotientDiff.iseqv H));
-        fn = unwrap;
+      pub lift-inl : (n : N) → ⟦ lift ⟧ (⟦ inl {φ = φ} ⟧ n) ≡ ⟦ fn ⟧ n
+      unfolding DFunLike.coe inl lift
+      lift-inl n = rw (map-one fg, mul-one)
+
+      pub lift-comp-inl : MonoidHom.comp lift inl ≡ fn
+      unfolding DFunLike.coe
+      lift-comp-inl = MonoidHom.ext lift-inl
+
+      pub lift-inr : (g : G) → ⟦ lift ⟧ (⟦ inr {φ = φ} ⟧ g) ≡ ⟦ fg ⟧ g
+      unfolding DFunLike.coe inr lift
+      lift-inr g = rw (map-one fn, one-mul)
+
+      pub lift-comp-inr : MonoidHom.comp lift inr ≡ fg
+      unfolding DFunLike.coe
+      lift-comp-inr = MonoidHom.ext lift-inr
+
+    pub lift_unique-inl-conj_comm : (F : SemidirectProduct N G φ →* H) (x : G)
+        → MonoidHom.comp (MonoidHom.comp F inl) (MulEquiv.to_monoid_hom (⟦ φ ⟧ x))
+          ≐ MonoidHom.comp
+              (MulEquiv.to_monoid_hom (⟦ MulAut.conj {G = H} ⟧ (⟦ MonoidHom.comp F inr ⟧ x)))
+              (MonoidHom.comp F inl)
+    unfolding DFunLike.coe MulAut.conj MulEquiv.to_monoid_hom
+    lift_unique-inl-conj_comm F _ = in_eq (
+        MonoidHom.ext λ _. simp (inl-aut, map-inv {H = SemidirectProduct N G φ}, map-inv {H = H},
+          map-mul ⦃flF = MonoidHom.fun_like {M = SemidirectProduct N G φ} {N = H}⦄ _,
+          map-inv ⦃mhF = MonoidHom.monoid_hom_class {M = SemidirectProduct N G φ} {N = H}⦄ _))
+
+    pub lift_unique : (F : SemidirectProduct N G φ →* H)
+        → F ≡ lift (MonoidHom.comp F inl) (MonoidHom.comp F inr) (lift_unique-inl-conj_comm F)
+    unfolding DFunLike.coe lift
+    lift_unique F = MonoidHom.ext λ x.
+        ap (λ y. ⟦ F ⟧ y) (sym (inl_left_mul-inr_right x))
+        ∙ map-mul F (⟦ inl {φ = φ} ⟧ x.left) (⟦ inr {φ = φ} ⟧ x.right)
+
+    -- Two maps out of the semidirect product are equal if they're equal after composition
+    -- with both `inl` and `inr`
+    pub hom_ext :
+        {f g : SemidirectProduct N G φ →* H} (hl : MonoidHom.comp f inl ≡ MonoidHom.comp g inl)
+        (hr : MonoidHom.comp f inr ≡ MonoidHom.comp g inr)
+        → f ≡ g
+    unfolding DFunLike.coe
+    hom_ext {f} {g} hl hr = MonoidHom.ext λ x.
+        ap (λ y. ⟦ f ⟧ y) (sym (inl_left_mul-inr_right x))
+        ∙ map-mul f (⟦ inl {φ = φ} ⟧ x.left) (⟦ inr {φ = φ} ⟧ x.right)
+        ∙ ap₂ ◌*◌ (ap (λ k. ⟦ k ⟧ x.left) hl) (ap (λ k. ⟦ k ⟧ x.right) hr)
+        ∙ sym (map-mul g (⟦ inl {φ = φ} ⟧ x.left) (⟦ inr {φ = φ} ⟧ x.right))
+        ∙ ap (λ y. ⟦ g ⟧ y) (inl_left_mul-inr_right x)
+
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H K : Subgroup G} where
+    mod _ (h : K ≤ Subgroup.normalizer ⟦ H ⟧) where
+      pub monoid_hom_subgroup-subtype-conj_comm : (g : ↥ K)
+          → MonoidHom.comp (Subgroup.subtype H) (
+              MulEquiv.to_monoid_hom
+                (⟦ MonoidHom.comp (Subgroup.normalizer_monoid_hom H) (Subgroup.inclusion h) ⟧ g))
+            ≐ MonoidHom.comp
+                (MulEquiv.to_monoid_hom (⟦ MulAut.conj {G = G} ⟧ (⟦ Subgroup.subtype K ⟧ g)))
+                (Subgroup.subtype H)
+      unfolding DFunLike.coe MulAut.conj MulEquiv.to_monoid_hom Subgroup.subtype
+      monoid_hom_subgroup-subtype-conj_comm g = in_eq (
+          DFunLike.ext_iff.1 λ x.
+            rw (Subgroup.coe-inclusion h g) at
+              (Subgroup.normalizer_monoid_hom_apply_apply_coe H (⟦ Subgroup.inclusion h ⟧ g) x))
+
+      -- The homomorphism from a semidirect product of subgroups to the ambient group.
+      unfoldable pub monoid_hom_subgroup :
+          SemidirectProduct
+            (↥ H)
+            (↥ K)
+            (MonoidHom.comp (Subgroup.normalizer_monoid_hom H) (Subgroup.inclusion h))
+          →* G
+      monoid_hom_subgroup =
+          lift (Subgroup.subtype H) (Subgroup.subtype K) monoid_hom_subgroup-subtype-conj_comm
+
+      pub monoid_hom_subgroup_apply :
+          (a : SemidirectProduct
+            (↥ H)
+            (↥ K)
+            (MonoidHom.comp (Subgroup.normalizer_monoid_hom H) (Subgroup.inclusion h)))
+          → ⟦ monoid_hom_subgroup ⟧ a ≡ a.left.0 * a.right.0
+      unfolding DFunLike.coe lift monoid_hom_subgroup Subgroup.subtype
+      monoid_hom_subgroup_apply a = refl
+
+    mod _ ⦃norH : Subgroup.Normal H⦄ where
+      pub mul_equiv_subgroup-le-normalizer : K ≤ Subgroup.normalizer ⟦ H ⟧
+      mul_equiv_subgroup-le-normalizer = rw Subgroup.normalizer-eq-top le-top
+
+      pub mul_equiv_subgroup-Bijective : (h : Subgroup.IsComplement' H K)
+          → Bijective ⟦ monoid_hom_subgroup mul_equiv_subgroup-le-normalizer ⟧
+      unfolding DFunLike.coe equiv_prod lift monoid_hom_subgroup Subgroup.IsComplementᵖ
+          Subgroup.subtype ◌∈ᵖ◌
+      mul_equiv_subgroup-Bijective h =
+          (Equiv.Bijective-comp equiv_prod λ (x : ↥ ⟦ H ⟧ × ↥ ⟦ K ⟧). x.0.0 * x.1.0).1 h
+
+      -- The isomorphism from a semidirect product of complementary subgroups to the ambient group.
+      unfoldable pub mul_equiv_subgroup : (h : Subgroup.IsComplement' H K)
+          → SemidirectProduct (↥ H) (↥ K) (
+              MonoidHom.comp
+                (Subgroup.normalizer_monoid_hom H)
+                (Subgroup.inclusion (coe 1 0 (i. K ≤ Subgroup.normalizer-eq-top H i) le-top)))
+            ≃* G
+      mul_equiv_subgroup h =
+          MulEquiv.of_bijective (monoid_hom_subgroup (rw Subgroup.normalizer-eq-top le-top))
+            (mul_equiv_subgroup-Bijective h)
+
+      pub mul_equiv_subgroup_symm_apply-Surjective : (h : Subgroup.IsComplement' H K)
+          → Surjective ⟦ monoid_hom_subgroup (unfold law in rw Subgroup.normalizer-eq-top le-top) ⟧
+      unfolding DFunLike.coe equiv_prod lift monoid_hom_subgroup Subgroup.IsComplementᵖ
+          Subgroup.subtype ◌∈ᵖ◌
+      mul_equiv_subgroup_symm_apply-Surjective h =
+          Bijective.surjective
+            ((Equiv.Bijective-comp equiv_prod λ (x : ↥ ⟦ H ⟧ × ↥ ⟦ K ⟧). x.0.0 * x.1.0).1 h)
+
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H K : Subgroup G} ⦃norH : Subgroup.Normal H⦄
+      (h : Subgroup.IsComplement' H K) where
+    pub mul_equiv_subgroup_symm_apply : (b : G)
+        → ⟦ MulEquiv.symm (mul_equiv_subgroup h) ⟧ b
+          ≡ Function.surj_inv (mul_equiv_subgroup_symm_apply-Surjective h) b
+    unfolding DFunLike.coe Equiv.of_bijective MulEquiv.of_bijective MulEquiv.symm mul_equiv_subgroup
+    mul_equiv_subgroup_symm_apply b =
+        Injective.unfold (Bijective.injective (mul_equiv_subgroup-Bijective h)) _ _ (
+          MulEquiv.apply_symm_apply (mul_equiv_subgroup h) b
+          ∙ sym (Function.surj_inv-eq (mul_equiv_subgroup_symm_apply-Surjective h) b))
+
+    pub mul_equiv_subgroup_apply :
+        (a : SemidirectProduct (↥ H) (↥ K) (
+          MonoidHom.comp
+            (Subgroup.normalizer_monoid_hom H)
+            (Subgroup.inclusion unfold law in rw Subgroup.normalizer-eq-top le-top)))
+        → ⟦ mul_equiv_subgroup h ⟧ a ≡ a.left.0 * a.right.0
+    unfolding DFunLike.coe MulEquiv.of_bijective lift monoid_hom_subgroup mul_equiv_subgroup
+        Subgroup.subtype
+    mul_equiv_subgroup_apply a = refl
+
+  mod _ {ℓ κ μ ν} {N₁ : Type ℓ} ⦃cN₁ : Coded N₁⦄ {G₁ : Type κ} ⦃cG₁ : Coded G₁⦄ {N₂ : Type μ}
+      ⦃cN₂ : Coded N₂⦄ {G₂ : Type ν} ⦃cG₂ : Coded G₂⦄ ⦃gN₁ : Group N₁⦄ ⦃gG₁ : Group G₁⦄
+      ⦃gN₂ : Group N₂⦄ ⦃gG₂ : Group G₂⦄ {φ₁ : G₁ →* MulAut N₁} where
+    mod _ {φ₂ : G₂ →* MulAut N₂} (fn : N₁ →* N₂) (fg : G₁ →* G₂)
+        (h : (g : G₁)
+          → MonoidHom.comp fn (MulEquiv.to_monoid_hom (⟦ φ₁ ⟧ g))
+            ≐ MonoidHom.comp (MulEquiv.to_monoid_hom (⟦ φ₂ ⟧ (⟦ fg ⟧ g))) fn) where
+      -- Define a map from `SemidirectProduct N₁ G₁ φ₁` to `SemidirectProduct N₂ G₂ φ₂` given maps
+      -- `N₁ →* N₂` and `G₁ →* G₂` that satisfy a commutativity condition
+      -- `(n g : _) → fn (φ₁ g n) ≡ φ₂ (fg g) (fn n)`.
+      unfoldable pub map : SemidirectProduct N₁ G₁ φ₁ →* SemidirectProduct N₂ G₂ φ₂
+      unfolding DFunLike.coe Equiv.refl MulEquiv.refl MulEquiv.to_monoid_hom inl inr
+      map = record {
+        to_one_hom = record {
+          to_fun = λ x. record { left = ⟦ fn ⟧ x.left; right = ⟦ fg ⟧ x.right };
+          map_one'' = in_eq (ext (map-one {M = N₁} fn) (map-one {M = G₁} fg));
+        };
+        map_mul'' = λ x y. in_eq (
+            ext
+              (simp (map-mul {M = N₁} {N = N₂} {F = N₁ →* N₂},
+                (DFunLike.ext_iff {β = λ _. N₂}).0 (out_eq (h x.right)) y.left))
+              (simp (map-mul {M = G₁} {N = G₂} {F = G₁ →* G₂})));
       }
 
-  from QuotientDiff use mul_action as QuotientDiff-mul_action
+      pub map_left : (g : SemidirectProduct N₁ G₁ φ₁) → (⟦ map ⟧ g).left ≡ ⟦ fn ⟧ g.left
+      unfolding DFunLike.coe map
+      map_left g = refl
 
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G}
-      ⦃mcGH : IsMulCommutative (↥ H)⦄ ⦃fiH : FiniteIndex H⦄ where
-    pub smul-diff' : (α β : LeftTransversal H) ⦃norH : Normal H⦄ (h : ↥ H)
-        → let instance i = IsMulCommutative.comm_group {G = ↥ H} in
-          left_transversals-diff (MonoidHom.id (↥ H)) α (β <• h.0)
-          ≡ left_transversals-diff (MonoidHom.id (↥ H)) α β * h ^ index H
-    unfolding DFunLike.coe left_transversals-diff
-    smul-diff' α β h =
-        let instance imcGH = IsMulCommutative.comm_group {G = ↥ H} in
-        Finset.prod_congr refl (λ q _.
-          let Y : q ≡ MulOpposite.op h.0 • q =
-            unfold HasQuotient-Quotient MulOpposite Quot.map Quotient.map' Quotient.map₂
-              Quotient.mk in
-            (left_eq-mul
-                ⦃cM = HasQuotient.Quotient-coded
-                  {i = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄}⦄
-                ⦃mM = DivInvMonoid-to_monoid
-                  ⦃i = Group-to_div_inv_monoid ⦃i = QuotientGroup.Quotient.group ⦃cG = cG⦄ H⦄⦄⦄
-                ⦃lcmM = Group.to_cancel_monoid-to_is_left_cancel_mul
-                  ⦃cG = HasQuotient.Quotient-coded
-                    {i = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄}⦄
-                  ⦃gG = QuotientGroup.Quotient.group ⦃cG = cG⦄ H⦄⦄).1
-              ((QuotientGroup.eq-one_iff ⦃cG = cG⦄ h.0).1 h.1) in
-          let X : MulOpposite.op h.0 ⁻¹ • q ≡ q = (inv-smul-eq_iff {G = G ᵐᵒᵖ}).1 Y in
-          let K : (⟦ IsComplement.left_quotient_equiv (β <• h.0).1 ⟧ q).0
-              ≡ (⟦ IsComplement.left_quotient_equiv β.1 ⟧ q).0 * h.0 =
-            smul_apply_eq-smul_apply_inv-smul (MulOpposite.op h.0) β q
-            ∙ MulOpposite.smul-eq-mul-unop (MulOpposite.op h.0) _
-            ∙ ap₂ ◌*◌ (ap (λ r. (⟦ IsComplement.left_quotient_equiv β.1 ⟧ r).0) X)
-                (MulOpposite.unop-op h.0) in
-          Subtype.ext_iff.1 (
-            ap (λ x. (⟦ IsComplement.left_quotient_equiv α.1 ⟧ q).0 ⁻¹ * x) K
-            ∙ sym (mul_assoc _ _ h.0)))
-        ∙ Finset.prod-mul_distrib
-        ∙ ap₂ ◌*◌ refl (
-            Finset.prod-const h
-            ∙ ap (λ n. h ^ n)
-                (Finset.card-univ ∙ sym Nat.card-eq-Fintype-card ∙ sym (index-eq-card H)))
+      pub map_right : (g : SemidirectProduct N₁ G₁ φ₁) → (⟦ map ⟧ g).right ≡ ⟦ fg ⟧ g.right
+      unfolding DFunLike.coe map
+      map_right g = refl
 
-    mod _ ⦃norH : Normal H⦄ (hH : Nat.Coprime (Nat.card (↥ H)) (index H)) (α : QuotientDiff H) where
-      pub eq-one_of_smul-eq-one : (h : ↥ H) → h • α ≡ α → h ≡ 𝟙
-      unfolding Quot.map Quotient.map' Quotient.mk left_transversals-diff ◌≡ᵖ◌
-      eq-one_of_smul-eq-one h h' =
-          let s : Setoid (LeftTransversal H) =
-            Setoid.mk
-              (λ x y.
-                left_transversals-diff ⦃gA = IsMulCommutative.comm_group⦄ (MonoidHom.id (↥ H)) x y
-                ≡ᵖ 𝟙)
-              (QuotientDiff.iseqv H) in
-          let P : QuotientDiff H → Ω = λ q. (h • q ≡ᵖ q) →ᵖ (h ≡ᵖ 𝟙) in
-          let r : El (P α) =
-            unfold Quotient QuotientDiff in
-            Quotient.induction_on' {s₁ = s} {p = λ q. El (P q)} α λ a. in_all λ ha. in_eq (
-              Injective.unfold (Equiv.injective (pow_coprime hH)) h 𝟙 (
-                pow_coprime_apply hH h
-                ∙ sym (
-                    sym (
-                      left_transversals-diff-inv ⦃gA = IsMulCommutative.comm_group⦄
-                        (MonoidHom.id (↥ H)) a (a <• (h ⁻¹).0))
-                    ∙ ap (λ z. z ⁻¹)
-                        (smul-diff' a a (h ⁻¹)
-                          ∙ ap (◌* (h ⁻¹ ^ index H)) (
-                              left_transversals-diff_self ⦃gA = IsMulCommutative.comm_group⦄
-                                (MonoidHom.id (↥ H)) a)
-                          ∙ one-mul (h ⁻¹ ^ index H)
-                          ∙ inv-pow h (index H))
-                    ∙ inv-inv (h ^ index H))
-                ∙ out_eq (
-                    Quotient.exact' ⦃s₁ = s⦄ {a = a <• (h ⁻¹).0} {b = a}
-                      (out_eq ⦃c = Quotient.coded {s = s}⦄ ha))
-                ∙ sym (one-pow (index H))
-                ∙ sym (pow_coprime_apply hH 𝟙))) in
-          out_eq (r ⬝ in_eq h')
+      pub right_hom-comp-map : MonoidHom.comp right_hom map ≡ MonoidHom.comp fg right_hom
+      unfolding DFunLike.coe map right_hom
+      right_hom-comp-map = refl
 
-      pub exists_smul-eq : (β : QuotientDiff H) → ∃ λ (h : ↥ H). h • α ≡ β
-      unfolding Quot.map Quotient.map' Quotient.mk left_transversals-diff ◌≡ᵖ◌
-      exists_smul-eq β =
-          let s : Setoid (LeftTransversal H) =
-            Setoid.mk
-              (λ x y.
-                left_transversals-diff ⦃gA = IsMulCommutative.comm_group⦄ (MonoidHom.id (↥ H)) x y
-                ≡ᵖ 𝟙)
-              (QuotientDiff.iseqv H) in
-          let P : QuotientDiff H → QuotientDiff H → Ω = λ x y. ∃ᵖ λ (h : ↥ H). h • x ≡ᵖ y in
-          dec
-            unfold Quotient QuotientDiff in
-              Quotient.induction_on' {s₁ = s} {p = λ q. El (P q β)} α λ a.
-                Quotient.induction_on' {s₁ = s} {p = λ q. El (P (Quotient.mk'' {s₁ = s} a) q)} β
-                  λ b.
-                    let d : ↥ H =
-                      left_transversals-diff ⦃gA = IsMulCommutative.comm_group⦄ (MonoidHom.id (↥ H))
-                        b a in
-                    let g : ↥ H = ⟦ Equiv.symm (pow_coprime hH) ⟧ d in
-                    in_ex g (
-                      in_eq (
-                        Quotient.sound' ⦃s₁ = s⦄ {a = a <• (g ⁻¹).0} {b = b} (
-                          in_eq (
-                            sym (
-                              left_transversals-diff-inv ⦃gA = IsMulCommutative.comm_group⦄
-                                (MonoidHom.id (↥ H)) b (a <• (g ⁻¹).0))
-                            ∙ inv-eq-one.1 (
-                                smul-diff' b a (g ⁻¹)
-                                ∙ ap (d *◌) (
-                                    inv-pow g (index H)
-                                    ∙ ap (λ z. z ⁻¹)
-                                        (sym (pow_coprime_apply hH g)
-                                          ∙ Equiv.apply_symm_apply (pow_coprime hH) d))
-                                ∙ mul-inv_cancel d)))))
+      pub map-inl : (n : N₁) → ⟦ map ⟧ (⟦ inl {φ = φ₁} ⟧ n) ≡ ⟦ inl {φ = φ₂} ⟧ (⟦ fn ⟧ n)
+      unfolding DFunLike.coe inl map
+      map-inl n = search (ext, map-one)
 
-  pub mod IsComplement' where
-    pub stabilizer_of_Coprime {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} ⦃mcGH : IsMulCommutative (↥ H)⦄
-        ⦃fiH : FiniteIndex H⦄ ⦃norH : Normal H⦄ {α : QuotientDiff H}
-        (hH : Nat.Coprime (Nat.card (↥ H)) (index H))
-        → IsComplement' H (MulAction.stabilizer G α)
-    stabilizer_of_Coprime {α} hH =
-        stabilizer α (eq-one_of_smul-eq-one hH α) λ g. exists_smul-eq hH (g • α) α
+      pub map-comp-inl : MonoidHom.comp map inl ≡ MonoidHom.comp inl fn
+      unfolding DFunLike.coe inl
+      map-comp-inl = MonoidHom.ext map-inl
 
-  -- Do not use this lemma: It is made obsolete by `Subgroup.exists_right_complement'_of_Coprime`
-  exists_right_complement'_of_Coprime_aux {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} ⦃mcGH : IsMulCommutative (↥ H)⦄
-      ⦃fiH : FiniteIndex H⦄ ⦃norH : Normal H⦄ (hH : Nat.Coprime (Nat.card (↥ H)) (index H))
-      → ∃ λ (K : Subgroup G). IsComplement' H K
-  exists_right_complement'_of_Coprime_aux {G} {H} hH =
-      ∣ (MulAction.stabilizer G (QuotientDiff.inhabited H).default,
-        IsComplement'.stabilizer_of_Coprime hH) ∣₁
+      pub map-inr : (g : G₁) → ⟦ map ⟧ (⟦ inr {φ = φ₁} ⟧ g) ≡ ⟦ inr {φ = φ₂} ⟧ (⟦ fg ⟧ g)
+      unfolding DFunLike.coe inr map
+      map-inr g = ext (map-one {M = N₁} fn) refl
 
-  pub mod SchurZassenhausInduction where
-    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {N : Subgroup G} ⦃norN : Normal N⦄
-        (h1 : Nat.Coprime (Nat.card (↥ N)) (index N)) where
-      -- ## Proof of the Schur-Zassenhaus theorem
-      --
-      -- In this section, we prove the Schur-Zassenhaus theorem.
-      -- The proof is by contradiction. We assume that `G` is a minimal counterexample to the
-      -- theorem.
+      pub map-comp-inr : MonoidHom.comp map inr ≡ MonoidHom.comp inr fg
+      unfolding DFunLike.coe inr map
+      map-comp-inr = MonoidHom.ext λ x. ext (map-one {M = N₁} fn) refl
 
-      -- We will arrive at a contradiction via the following steps:
-      -- * step 0: `N` (the normal Hall subgroup) is nontrivial.
-      -- * step 1: If `K` is a subgroup of `G` with `K ⊔ N ≡ ⊤`, then `K ≡ ⊤`.
-      -- * step 2: `N` is a minimal normal subgroup, phrased in terms of subgroups of `G`.
-      -- * step 3: `N` is a minimal normal subgroup, phrased in terms of subgroups of `N`.
-      -- * step 4: `p` (the smallest prime factor of the cardinality of `N`) is prime (follows from
-      --   step0).
-      -- * step 5: `P` (a Sylow `p`-subgroup of `N`) is nontrivial.
-      -- * step 6: `N` is a `p`-group (applies step 1 to the normalizer of `P` in `G`).
-      -- * step 7: `N` is abelian (applies step 3 to the center of `N`).
+    mod _ {φ₂ : G₂ →* MulAut N₂} (fn : N₁ ≃* N₂) (fg : G₁ ≃* G₂)
+        (h : (g : G₁) → MulEquiv.trans (⟦ φ₁ ⟧ g) fn ≐ MulEquiv.trans fn (⟦ φ₂ ⟧ (⟦ fg ⟧ g))) where
+      -- Define an isomorphism from `SemidirectProduct N₁ G₁ φ₁` to `SemidirectProduct N₂ G₂ φ₂`
+      -- given isomorphisms `N₁ ≃* N₂` and `G₁ ≃* G₂` that satisfy a commutativity condition
+      -- `(n g : _) → fn (φ₁ g n) ≡ φ₂ (fg g) (fn n)`.
+      unfoldable pub congr : SemidirectProduct N₁ G₁ φ₁ ≃* SemidirectProduct N₂ G₂ φ₂
+      unfolding DFunLike.coe Equiv.refl Equiv.trans MulEquiv.refl MulEquiv.trans inl inr
+      congr = record {
+        to_equiv =
+            Equiv.mk (λ x. record { left = ⟦ fn ⟧ x.left; right = ⟦ fg ⟧ x.right })
+              (λ x. record {
+                left = ⟦ MulEquiv.symm fn ⟧ x.left;
+                right = ⟦ MulEquiv.symm fg ⟧ x.right;
+              })
+              (in_all λ x.
+                in_eq (
+                  ext (MulEquiv.symm_apply_apply fn x.left) (MulEquiv.symm_apply_apply fg x.right)))
+              (in_all λ x.
+                in_eq (
+                  ext (MulEquiv.apply_symm_apply fn x.left)
+                    (MulEquiv.apply_symm_apply fg x.right)));
+        map_mul'' = λ x y. in_eq (
+            ext
+              (simp (map-mul {M = N₁} {N = N₂},
+                (DFunLike.ext_iff {β = λ _. N₂}).0 (out_eq (h x.right)) y.left))
+              (simp (map-mul {M = G₁} {N = G₂})));
+      }
 
-      -- Do not use this lemma: It is made obsolete by
-      -- `Subgroup.exists_right_complement'_of_Coprime`
-      step0 : (h3 : (H : Subgroup G) → ¬ IsComplement' N H) → N ≢ ⊥ₒ
-      step0 h3 e = h3 ⊤ (subst (λ M. IsComplement' M ⊤) (sym e) IsComplement'.bot-top)
+      pub congr_symm_apply_right : (x : SemidirectProduct N₂ G₂ φ₂)
+          → (⟦ MulEquiv.symm congr ⟧ x).right ≡ ⟦ MulEquiv.symm fg ⟧ x.right
+      unfolding DFunLike.coe MulEquiv.symm congr
+      congr_symm_apply_right x = refl
 
-      mod _
-          (h2 : (G' : U {ℓ})
-            → let instance cG' = G'.coded in
-              (i : Group G'.carrier)
-              → let instance i' = i in
-                Finite G'.carrier
-                → Nat.card G'.carrier < Nat.card G
-                → (N' : Subgroup G'.carrier) → Normal N'
-                → Nat.Coprime (Nat.card (↥ N')) (index N')
-                → ∃ λ (H' : Subgroup G'.carrier). IsComplement' N' H')
-          (h3 : (H : Subgroup G) → ¬ IsComplement' N H) ⦃finG : Finite G⦄ where
-        -- Do not use this lemma: It is made obsolete by
-        -- `Subgroup.exists_right_complement'_of_Coprime`
-        step1 : (K : Subgroup G) (hK : K ⊔ N ≡ ⊤) → K ≡ ⊤
-        unfolding DFunLike.coe rel_index subgroup_of subtype
-        step1 K hK =
-            Contrapose.contrapose₁
-              (simp (not_forall, not-not, ∥∥₁_congr)
-                λ h3.
-                  let h4 : index (comap (subtype K) N) ≡ index N =
-                    sym (rel_index-sup_right K N) ∙ ap (rel_index N) hK ∙ rel_index-top_right N in
-                  obtain
-                    (h2 ⟨ ↥ K ⟩ (to_group K) (finite_subtype_mem K)
-                      (rw (← index-mul-card K)
-                        (lt-mul_of_one-lt_left Nat.card-pos (one-lt-index_of_ne-top h3)))
-                      (comap (subtype K) N) (normal_comap (subtype K))
-                      (subst (Nat.Coprime (Nat.card (↥ (comap (subtype K) N)))) (sym h4) (
-                        Nat.Coprime-Coprime-dvd_left
-                          (card-comap-dvd_of_Injective N (subtype K) Subtype.coe-Injective) h1)))
-                    λ H hH.
-                      let e : Nat.card (↥ map (subtype K) H) ≡ index N =
-                        sym (rel_index-bot_left (map (subtype K) H))
-                        ∙ sym (rel_index-comap ⊥ₒ (subtype K) H)
-                        ∙ ap (λ x. rel_index x H) (MonoidHom.comap-bot (subtype K) ∙ ker-subtype K)
-                        ∙ rel_index-bot_left H
-                        ∙ sym (IsComplement'.index-eq-card (IsComplement'.symm hH))
-                        ∙ h4 in
-                      ∣ (map (subtype K) H,
-                        IsComplement'.of_Coprime
-                          (ap (Nat.card (↥ N) *◌) e
-                            ∙ mul_comm (Nat.card (↥ N)) (index N)
-                            ∙ index-mul-card N)
-                          (subst (Nat.Coprime (Nat.card (↥ N))) (sym e) h1)) ∣₁)
-              h3
+      pub congr_apply_right :
+          (x : SemidirectProduct N₁ G₁ φ₁) → (⟦ congr ⟧ x).right ≡ ⟦ fg ⟧ x.right
+      unfolding DFunLike.coe congr
+      congr_apply_right x = refl
 
-        -- Do not use this lemma: It is made obsolete by
-        -- `Subgroup.exists_right_complement'_of_Coprime`
-        step2 : (K : Subgroup G) ⦃norK : Normal K⦄ (hK : K ≤ N) → K ≡ ⊥ₒ ∨₁ K ≡ N
-        step2 K hK = by_em (K ≡ ⊥ₒ) or_inl λ a. or_inr (
-            le_antisymm hK (
-              obtain
-                (h2 ⟨ G ⧸ K ⟩ (QuotientGroup.Quotient.group K) QuotientGroup.finite
-                  (rw (← index-eq-card K, ← index-mul-card K)
-                    (lt-mul_of_one-lt_right (Nat.pos_of_ne-zero (index-ne-zero_of_Finite {H = K}))
-                      ((one-lt-card_iff_ne-bot K).1 a)))
-                  (map (QuotientGroup.mk' K) N) (Normal.map norN (QuotientGroup.mk' K) surj)
-                  (rw (index-map-eq N surj kerle) (Nat.Coprime-Coprime-dvd_left dv h1)))
-                λ H hH. rw (QuotientGroup.ker-mk' K) at (
-                  (map-eq-bot_iff N).0 (
-                    IsComplement'.top_right.0 (
-                      rw
-                        (Injective.unfold (comap-Injective surj) H ⊤ (
-                          step1 (comap (QuotientGroup.mk' K) H) (
-                            rw (comap-map-eq_self kerle) at (
-                              comap-sup-eq (QuotientGroup.mk' K) H (map (QuotientGroup.mk' K) N)
-                                surj
-                              ∙ ap (comap (QuotientGroup.mk' K))
-                                  (IsComplement'.sup-eq-top (IsComplement'.symm hH))
-                              ∙ comap-top (QuotientGroup.mk' K)))
-                          ∙ sym (comap-top _)))
-                        at hH)))))
-          where
-            surj : Surjective ⟦ QuotientGroup.mk' K ⟧
-            surj =
-                unfold DFunLike.coe HasQuotient-Quotient MonoidHom.mk' QuotientGroup.mk' in
-                Quotient.mk''-Surjective ⦃cα = cG⦄ {s₁ = QuotientGroup.left_rel ⦃cα = cG⦄ K}
+      pub congr_apply_left : (x : SemidirectProduct N₁ G₁ φ₁) → (⟦ congr ⟧ x).left ≡ ⟦ fn ⟧ x.left
+      unfolding DFunLike.coe congr
+      congr_apply_left x = refl
 
-            kerle : MonoidHom.ker (QuotientGroup.mk' K) ≤ N
-            kerle = rw (QuotientGroup.ker-mk' K) hK
+      pub congr_symm_apply_left : (x : SemidirectProduct N₂ G₂ φ₂)
+          → (⟦ MulEquiv.symm congr ⟧ x).left ≡ ⟦ MulEquiv.symm fn ⟧ x.left
+      unfolding DFunLike.coe MulEquiv.symm congr
+      congr_symm_apply_left x = refl
 
-            dv : Nat.card (↥ (map (QuotientGroup.mk' K) N)) ∣ Nat.card (↥ N)
-            dv =
-                (Nat.mul-dvd-mul_iff_left (Nat.pos_of_ne-zero (index-ne-zero_of_Finite {H = N}))).0
-                  (rw (index-mul-card N, ← index-map-eq N surj kerle,
-                      index-mul-card (map (QuotientGroup.mk' K) N))
-                    (card-quotient-dvd-card K))
+    mod _ (fn : N₁ ≃* N₂) (fg : G₁ ≃* G₂) where
+      pub congr'-action-compat : (x : G₁)
+          → MulEquiv.trans (⟦ φ₁ ⟧ x) fn
+            ≐ MulEquiv.trans fn (
+                ⟦ MonoidHom.comp
+                    (MonoidHom.of_class {N = MulAut N₂} (MulAut.congr fn))
+                    (MonoidHom.comp {M = G₂} φ₁ (MonoidHom.of_class (MulEquiv.symm fg))) ⟧
+                  (⟦ fg ⟧ x))
+      unfolding DFunLike.coe Equiv.trans MulEquiv.trans
+      congr'-action-compat _ = in_eq (
+          MulEquiv.ext λ _. simp (MonoidHom.coe-comp _, MonoidHom.coe-of_class _,
+            MonoidHom.coe-comp _, MonoidHom.coe-of_class _, MulEquiv.symm_apply_apply,
+            MulAut.congr_apply))
 
-        -- Do not use this lemma: It is made obsolete by
-        -- `Subgroup.exists_right_complement'_of_Coprime`
-        step3 : (K : Subgroup (↥ N)) ⦃norNK : Normal (map (subtype N) K)⦄ → K ≡ ⊥ₒ ∨₁ K ≡ ⊤
-        step3 K =
-            Or.imp (λ e. map-subtype_inj.0 (e ∙ sym (map-bot (subtype N))))
-              (λ e.
-                map-subtype_inj.0 (e ∙ sym (range-subtype N) ∙ MonoidHom.range-eq-map (subtype N)))
-              (step2 (map (subtype N) K) (map-subtype-le K))
+      -- Define an isomorphism from `SemidirectProduct N₁ G₁ φ₁` to `SemidirectProduct N₂ G₂ φ₂`
+      -- without specifying `φ₂`.
+      unfoldable pub congr' :
+          SemidirectProduct N₁ G₁ φ₁
+          ≃* SemidirectProduct N₂ G₂ (
+              MonoidHom.comp
+                (MonoidHom.of_class (MulAut.congr fn))
+                (MonoidHom.comp φ₁ (MonoidHom.of_class (MulEquiv.symm fg))))
+      congr' = congr fn fg congr'-action-compat
 
-      mod _ (h3 : (H : Subgroup G) → ¬ IsComplement' N H) ⦃finG : Finite G⦄ where
-        -- Do not use this lemma: It is made obsolete by
-        -- `Subgroup.exists_right_complement'_of_Coprime`
-        step4 : Nat.Prime (Nat.min_fac (Nat.card (↥ N)))
-        step4 = Nat.min_fac-Prime (ne_of_gt ((one-lt-card_iff_ne-bot N).1 (step0 h3)))
+      pub congr'_symm_apply_right :
+          (x : SemidirectProduct N₂ G₂ (
+            MonoidHom.comp
+              (MonoidHom.of_class (MulAut.congr fn))
+              (MonoidHom.comp φ₁ (MonoidHom.of_class (MulEquiv.symm fg)))))
+          → (⟦ MulEquiv.symm congr' ⟧ x).right ≡ ⟦ MulEquiv.symm fg ⟧ x.right
+      unfolding DFunLike.coe MulEquiv.symm congr congr'
+      congr'_symm_apply_right x = refl
 
-        -- Do not use this lemma: It is made obsolete by
-        -- `Subgroup.exists_right_complement'_of_Coprime`
-        step5 : {P : Sylow (Nat.min_fac (Nat.card (↥ N))) (↥ N)} → P.to_subgroup ≢ ⊥ₒ
-        step5 {P} = Sylow.ne-bot_of_dvd-card ⦃hp = Fact.mk step4⦄ P (Nat.min_fac-dvd _)
+      pub congr'_symm_apply_left :
+          (x : SemidirectProduct N₂ G₂ (
+            MonoidHom.comp
+              (MonoidHom.of_class (MulAut.congr fn))
+              (MonoidHom.comp φ₁ (MonoidHom.of_class (MulEquiv.symm fg)))))
+          → (⟦ MulEquiv.symm congr' ⟧ x).left ≡ ⟦ MulEquiv.symm fn ⟧ x.left
+      unfolding DFunLike.coe MulEquiv.symm congr congr'
+      congr'_symm_apply_left x = refl
 
-      mod _
-          (h2 : (G' : U {ℓ})
-            → let instance cG' = G'.coded in
-              (i : Group G'.carrier)
-              → let instance i' = i in
-                Finite G'.carrier
-                → Nat.card G'.carrier < Nat.card G
-                → (N' : Subgroup G'.carrier) → Normal N'
-                → Nat.Coprime (Nat.card (↥ N')) (index N')
-                → ∃ λ (H' : Subgroup G'.carrier). IsComplement' N' H')
-          (h3 : (H : Subgroup G) → ¬ IsComplement' N H) ⦃finG : Finite G⦄ where
-        -- Do not use this lemma: It is made obsolete by
-        -- `Subgroup.exists_right_complement'_of_Coprime`
-        step6 : IsPGroup (Nat.min_fac (Nat.card (↥ N))) (↥ N)
-        step6 =
-            let instance f = Fact.mk (step4 h3) in
-            nonempty_elim Sylow.nonempty λ (P : Sylow (Nat.min_fac (Nat.card (↥ N))) (↥ N)).
-              IsPGroup.of_Surjective P.is_pgroup'' (subtype P.to_subgroup) (
-                MonoidHom.range-eq-top.0 (
-                  rw range-subtype (
-                    Root.Or.resolve_left
-                      (step3 h2 h3 P.to_subgroup
-                        ⦃norNK = normalizer-eq-top_iff.0 (
-                          step1 h2 h3 _ (
-                            Sylow.normalizer-sup-eq-top
-                              ⦃finpG = Sylow.finite N ⦃finpG = SetLike.finite {B = G}⦄⦄ P))⦄)
-                      (step5 h3 {P = P}))))
+      pub congr'_apply_left : (x : SemidirectProduct N₁ G₁ φ₁) → (⟦ congr' ⟧ x).left ≡ ⟦ fn ⟧ x.left
+      unfolding DFunLike.coe congr congr'
+      congr'_apply_left x = refl
 
-        -- Do not use this lemma: It is made obsolete by
-        -- `Subgroup.exists_right_complement'_of_Coprime`
-        pub step7 : IsMulCommutative (↥ N)
-        unfolding Commuteᵖ SemiconjByᵖ Set.Unwrapᵖ Set.center SetLike.coe center Submonoid.center
-            ◌∈ᵖ◌ ◌≤ᵖ◌
-        step7 =
-            let l = to_group N in
-            let m =
-              (MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class ⦃i = l.to_monoid⦄⦄).to_mul in
-            let c = center (↥ N) ⦃gG = l⦄ in
-            IsMulCommutative.mk ⦃mulM = mul N⦄ (
-              Std.Commutative.intro λ g h. dec (
-                Commute.symm ⦃mulS = m⦄ (
-                  IsMulCentral.comm ⦃mulM = m⦄
-                    (dec {P = IsMulCentral ⦃mulM = m⦄ h} (
-                      eq-top_iff.0 (
-                        mathlib.Core.Prelude.Or.resolve_left (step3 h2 h3 c) (
-                          ne_of_gt (
-                            IsPGroup.bot-lt-center ⦃gG = _⦄ step6
-                              ⦃ntG = mathlib.Core.Prelude.Or.resolve_left (bot-or-Nontrivial N)
-                                (step0 h3)⦄
-                              ⦃finG = finite_subtype_mem N⦄ ⦃hp = Fact.mk (step4 h3)⦄)))
-                      ⬝ h
-                      ⬝ mem-top ⦃gG = l⦄ h))
-                    g)))
+      pub congr'_apply_right :
+          (x : SemidirectProduct N₁ G₁ φ₁) → (⟦ congr' ⟧ x).right ≡ ⟦ fg ⟧ x.right
+      unfolding DFunLike.coe congr congr'
+      congr'_apply_right x = refl
 
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    -- Do not use this lemma: It is made obsolete by `Subgroup.exists_right_complement'_of_Coprime`
-    exists_right_complement'_of_Coprime_aux' :
-        ⦃finG : Finite G⦄ {n : ℕ} (hG : Nat.card G ≡ n) {N : Subgroup G} ⦃norN : Normal N⦄
-        (hN : Nat.Coprime (Nat.card (↥ N)) (index N))
-        → ∃ λ (H : Subgroup G). IsComplement' N H
-    exists_right_complement'_of_Coprime_aux' ⦃finG⦄ {n} hG {N} ⦃norN⦄ hN =
-        Nat.strong_rec_on
-          {motive = λ n.
-            (G : U)
-            → let instance c = G.coded in
-              (i : Group G.carrier)
-              → let instance j = i in
-                Finite G.carrier
-                → Nat.card G.carrier ≡ n
-                → (N : Subgroup G.carrier) → Normal N
-                → Nat.Coprime (Nat.card (↥ N)) (index N)
-                → ∃ λ (H : Subgroup G.carrier). IsComplement' N H}
-          n
-          (λ n ih G.
-            let instance c = G.coded in
-            λ i.
-              let instance j = i in
-              λ f.
-                let instance f' = f in
-                λ hG N k.
-                  let instance k' = k in
-                  λ hN. (not_forall_not).0 λ h3. not_exists_of_forall_not h3 (
-                    exists_right_complement'_of_Coprime_aux
-                      ⦃mcGH = SchurZassenhausInduction.step7 hN
-                        (λ G' a b h.
-                          ih (Nat.card G'.carrier ⦃cα = G'.coded⦄) (rw hG at h) G' a b refl)
-                        h3⦄
-                      hN))
-          ⟨ G ⟩ gG finG hG N norN hN
+  pub card {ℓ κ} :
+      {N : Type ℓ} ⦃cN : Coded N⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gN : Group N⦄ ⦃gG : Group G⦄
+      {φ : G →* MulAut N}
+      → Nat.card (SemidirectProduct N G φ) ≡ Nat.card N * Nat.card G
+  card {N} {G} = Nat.card_congr equiv_prod ∙ Nat.card-prod N G
 
-    mod _ {N : Subgroup G} ⦃norN : Normal N⦄ (hN : Nat.Coprime (Nat.card (↥ N)) (index N)) where
-      -- **Schur-Zassenhaus** for normal subgroups:
-      -- If `H : Subgroup G` is normal, and has order coprime to its index, then there exists a
-      -- subgroup `K` which is a (right) complement of `H`.
-      pub exists_right_complement'_of_Coprime : ∃ λ (H : Subgroup G). IsComplement' N H
-      exists_right_complement'_of_Coprime =
-          by_em (Nat.card (↥ N) ≡ 0)
-            (λ e.
-              rw (index-eq-one.0 ((Nat.Coprime-zero_left _).0 (rw e at hN)))
-                (∣ (⊥ₒ, IsComplement'.top-bot) ∣₁))
-            λ n1.
-              by_em (index N ≡ 0)
-                (λ e.
-                  let hs =
-                    Nat.card-eq-one_iff_unique.0 ((Nat.Coprime-zero_right _).0 (rw e at hN)) in
-                  rw (eq-bot_of_Subsingleton N ⦃ssGH = hs.0⦄) (∣ (⊤, IsComplement'.bot-top) ∣₁))
-                λ n2.
-                  exists_right_complement'_of_Coprime_aux'
-                    ⦃finG = Nat.Finite-of_card-ne-zero
-                      (rw (← card-mul-index N) (mul-ne-zero n1 n2))⦄
-                    refl hN
+pub from SemidirectProduct use
+    coded as SemidirectProduct-coded, decidable_eq as SemidirectProduct-decidable_eq,
+    has_mul as SemidirectProduct-has_mul, has_one as SemidirectProduct-has_one,
+    has_inv as SemidirectProduct-has_inv, group as SemidirectProduct-group,
+    inhabited as SemidirectProduct-inhabited
 
-      -- **Schur-Zassenhaus** for normal subgroups:
-      -- If `H : Subgroup G` is normal, and has order coprime to its index, then there exists a
-      -- subgroup `K` which is a (left) complement of `H`.
-      pub exists_left_complement'_of_Coprime : ∃ λ (H : Subgroup G). IsComplement' H N
-      exists_left_complement'_of_Coprime =
-          ∥∥₁_map exists_right_complement'_of_Coprime λ (H, h). (H, IsComplement'.symm h)
-
-pub from Subgroup.QuotientDiff use
-    wrap-cast as Subgroup-QuotientDiff-wrap-cast, unwrap-cast as Subgroup-QuotientDiff-unwrap-cast
-unfoldable pub from Subgroup.QuotientDiff use coded as Subgroup-QuotientDiff-coded
-pub from Subgroup.QuotientDiff use
-    inhabited as Subgroup-QuotientDiff-inhabited, mul_action as Subgroup-QuotientDiff-mul_action
+-- ── rulesets
+pub ruleset simps = (SemidirectProduct.mk-eq-inl-mul-inr, SemidirectProduct.inl_left_mul-inr_right,
+    SemidirectProduct.mul_equiv_prod_apply, SemidirectProduct.equiv_prod_symm_apply_left,
+    SemidirectProduct.congr_symm_apply_right, SemidirectProduct.right_hom-inl,
+    SemidirectProduct.map-comp-inr, SemidirectProduct.congr'_symm_apply_right,
+    SemidirectProduct.right_hom-eq_right, SemidirectProduct.inl_inj, SemidirectProduct.inr_inj,
+    SemidirectProduct.left_inr, SemidirectProduct.equiv_prod_apply,
+    SemidirectProduct.right_hom-comp-inr, SemidirectProduct.equiv_prod_symm_apply_right,
+    SemidirectProduct.congr'_symm_apply_left, SemidirectProduct.congr'_apply_left,
+    SemidirectProduct.congr'_apply_right, SemidirectProduct.lift-inr,
+    SemidirectProduct.lift-comp-inr, SemidirectProduct.mul_equiv_subgroup_symm_apply,
+    SemidirectProduct.map_right, SemidirectProduct.right_hom-comp-map, SemidirectProduct.card,
+    SemidirectProduct.right_hom-inr, SemidirectProduct.map-inr, SemidirectProduct.map-inl,
+    SemidirectProduct.lift-inl, SemidirectProduct.mul_equiv_prod_symm_apply_left,
+    SemidirectProduct.congr_apply_right, SemidirectProduct.lift-comp-inl,
+    SemidirectProduct.map-comp-inl, SemidirectProduct.mul_equiv_subgroup_apply,
+    SemidirectProduct.right_hom-comp-inl, SemidirectProduct.congr_apply_left,
+    SemidirectProduct.map_left, SemidirectProduct.mul_equiv_prod_symm_apply_right,
+    SemidirectProduct.congr_symm_apply_left, SemidirectProduct.right_inl,
+    SemidirectProduct.monoid_hom_subgroup_apply)

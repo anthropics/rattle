@@ -1,1280 +1,891 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Parser tests (spec §2.3 and Appendix A, docs/elaborator/): the bracket-group
-//! classification, the keyword forms, and the pointed errors.
+//! `pattern abbrev`: a marked definition heads a pattern, which is read as what its call computes to.
 
-use super::sexp;
-use crate::error::SyntaxErrorKind;
-use crate::parse_file;
+use super::axioms::{Room, over, run_over};
+use crate::session::{LibraryChecked, Status};
 
-fn sx(src: &str) -> String {
-    let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED)
-        .unwrap_or_else(|e| panic!("{}\n--- in:\n{src}", e.render(src)));
-    let s = sexp::file(src, &toks, &cst);
-    s.strip_prefix("(file ")
-        .and_then(|s| s.strip_suffix(')'))
-        .map(str::to_string)
-        .unwrap_or(s)
+const LOW: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ
+
+pub data T (A : Type 0) : ℕ → Type 0 where
+  nil : T A zero
+  cons : {n : ℕ} → A × Unit {0} → T A n → T A (suc n)
+
+pattern abbrev pub None : {A : Type 0} → T A zero
+None = nil
+
+pattern abbrev pub Two : ℕ → ℕ → T ℕ (suc (suc zero))
+Two a b = cons (a, tt) (cons (b, tt) None)
+
+pub data Bit : Type 0 where\n  o i : Bit
+
+pattern abbrev pub Off : Bit
+Off = o
+";
+
+fn check(top: &str) -> LibraryChecked {
+    let top = format!("from Low use ℕ, zero, suc, T, None, Two, Bit, Off, i\n\n{top}");
+    run_over(&[("Low", LOW), ("Top", &top)], &["Top"], |mut opts| {
+        opts.allow_holes = true;
+        opts
+    })
 }
 
-/// The body of `x = ‹src›` as an S-expression.
-fn ex(src: &str) -> String {
-    let file = format!("x = {src}");
-    let s = sx(&file);
-    s.strip_prefix("(def x ")
-        .and_then(|s| s.strip_suffix(')'))
-        .map(str::to_string)
-        .unwrap_or(s)
+fn said(c: &LibraryChecked, name: &str) -> (Status, String) {
+    let top = c.module("Top").expect("reported");
+    let d = (top.decls.iter().find(|d| d.name == name)).expect("a row");
+    let goals = (d.goals.iter().flat_map(|g| &g.goal)).map(|g| g.glued.clone());
+    let errors = d.errors.iter().map(|e| e.words().into_owned());
+    (d.status, errors.chain(goals).collect())
 }
 
-fn perr(src: &str) -> String {
-    match parse_file(src, antt_terms::StackBudget::UNLIMITED) {
-        Ok((t, c)) => panic!("expected a parse error, got {}", sexp::file(src, &t, &c)),
-        Err(e) => {
-            assert_eq!(e.kind, SyntaxErrorKind::Parse, "{}", e.render(src));
-            e.render(src)
-        }
+#[test]
+fn it_matches_in_clauses_blocks_and_cases_and_its_clause_computes() {
+    let c = check(
+        "abbrev second : T ℕ (suc (suc zero)) → ℕ\nsecond (Two _ (suc b)) = b\nsecond (Two a zero) = a
+
+computes : (a b : ℕ) → Id ℕ (second (Two a (suc b))) b\ncomputes a b = refl
+
+bare : Bit → ℕ\nbare Off = zero\nbare i = suc zero
+
+in-a-case : Bit → ℕ\nin-a-case x = elim x [ Off ↦ zero | i ↦ go None ]\n  where\n    go : T Bit zero → ℕ\n    go None = zero
+
+mutual\n  one : Bit → ℕ\n  one Off = zero\n  one i = zero\n\n  other : Bit → ℕ\n  other Off = zero\n  other i = zero
+
+abbrev Of : Bit → Type 0\nOf Off = ℕ\nOf i = Bit
+
+abbrev next : (b : Bit) → Of b → ℕ\nnext Off n = n\nnext i _ = zero
+
+data M : Bit → Type 0 where\n  sup : {b : Bit} → (a : Of b) → T ℕ (next b a) → M b
+
+pattern abbrev Tip : M Off\nTip = sup zero None
+
+sorted : M Off → ℕ\nsorted Tip = zero\nsorted (sup (suc n) _) = n
+
+by-a-motive : (n : ℕ) → T ℕ n → ℕ\nby-a-motive n x = elim x as (λ m _. ℕ) [ None ↦ zero | Low.cons y z ↦ zero ]
+
+pattern : ℕ → ℕ\npattern n = n
+
+data Beside : Type 0 where\n  c : ℕ → Beside\n  p : (x : Beside) (t : T ℕ zero) (r : 𝕀) → Beside [ r = 0 ↦ c (elim t [ None ↦ zero ]) | r = 1 ↦ x ]
+",
+    );
+    for name in [
+        "second",
+        "computes",
+        "bare",
+        "in-a-case",
+        "one",
+        "sorted",
+        "by-a-motive",
+        "pattern",
+        "Beside",
+    ] {
+        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
     }
 }
 
-/// A slip on a line of the header is told where it stands, and not at the group of a later line.
 #[test]
-fn a_slip_in_the_header_is_told_on_its_own_line() {
-    for (slip, at) in [
-        ("use A.{x y}", "1:10"),
-        ("from A use x; y", "1:13"),
-        ("from A use x;", "1:13"),
-        ("use A as B {x}", "1:12"),
-        ("use A x.{y}", "1:8"),
-        ("from A use x y", "1:14"),
-        ("mod A;", "1:6"),
-        ("use A\n  : x", "2:3"),
+fn an_argument_stands_again_where_matching_forces_it() {
+    let c = check(
+        "data P : Type 0 where\n  mk : (a b : ℕ) → Id ℕ a b → P
+
+pattern abbrev both : ℕ → P\nboth x = mk x x refl
+
+pattern abbrev tuple : ℕ → (a : ℕ) × (b : ℕ) × Id ℕ a b\ntuple x = (x, x, refl)
+
+abbrev f : P → (a : ℕ) × (b : ℕ) × Id ℕ a b → ℕ\nf (both zero) (tuple y) = y\nf (both (suc x)) (tuple y) = x
+
+computes : (x y : ℕ) → Id ℕ (f (both (suc x)) (tuple y)) x\ncomputes x y = refl
+",
+    );
+    for name in ["both", "tuple", "f", "computes"] {
+        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
+    }
+}
+
+const AT_ONE_INDEX: &str = "from Low use o
+
+data U : Bit → Type 0 where\n  mk : {b : Bit} → ℕ → U b
+
+pattern abbrev on : ℕ → U i\non n = mk n
+
+data W : Type 0 where\n  w : (b : Bit) → U b → W
+";
+
+/// A clause with a name where one above it has a constructor stands for its copies, and `on` is held to its call in each, whatever the body is.
+/// (`= o` is a wrong body: the words show which refusal is told first.)
+#[test]
+fn it_is_held_to_its_call_in_each_case_that_its_clause_covers() {
+    let c = check(&format!(
+        "{AT_ONE_INDEX}
+by_clauses : (b : Bit) → U b → ℕ\nby_clauses o (mk n) = n\nby_clauses b (on n) = n
+
+by_cases : W → ℕ\nby_cases x = elim x [ w o (mk n) ↦ n | w b (on n) ↦ n ]
+
+with_a_motive : W → ℕ\nwith_a_motive x = elim x as (λ _. ℕ) [ w o (mk n) ↦ n | w b (on n) ↦ n ]
+
+unnamed : ⦃b : Bit⦄ → U b → ℕ\nunnamed ⦃b = o⦄ (mk n) = n\nunnamed (on n) = n
+
+data V : Type 0 where\n  v : ⦃b : Bit⦄ → U b → V
+
+left_out : V → ℕ\nleft_out (v ⦃b = o⦄ (mk n)) = n\nleft_out (v (on n)) = n
+
+absurd : (b : Bit) → U b → T ℕ zero → Id Bit b o → ℕ\nabsurd o u x q = zero\nabsurd b u None q = elim q [ ]
+
+data Empty : Type 0 where
+
+empty : (b : Bit) → U b → Empty → ℕ\nempty o (mk n) e = n\nempty b (on n) e = elim e [ ]
+
+data WE : Type 0 where\n  we : (b : Bit) → U b → Empty → WE
+
+empty_case : WE → ℕ\nempty_case x = elim x [ we o (mk n) e ↦ n | we b (on n) e ↦ elim e [ ] ]
+
+empty_method : WE → ℕ\nempty_method x = elim x as (λ _. ℕ) [ we o (mk n) e ↦ n | we b (on n) e ↦ elim e [ ] ]
+
+empty_alone : (b : Bit) → U b → Empty → ℕ\nempty_alone b (on n) e = elim e [ ]
+
+empty_at_o : U o → Empty → ℕ\nempty_at_o (on n) e = elim e [ ]
+
+empty_in_part : (b : Bit) → U b → Empty → ℕ\nempty_in_part i (mk n) e = n\nempty_in_part b (on n) e = elim e [ ]
+
+empty_case_alone : WE → ℕ\nempty_case_alone x = elim x [ we b (on n) e ↦ elim e [ ] ]
+
+empty_method_alone : WE → ℕ\nempty_method_alone x = elim x as (λ _. ℕ) [ we b (on n) e ↦ elim e [ ] ]
+
+data X : Type 0 where\n  x0 : X\n  x1 : ⦃b : Bit⦄ → ℕ → X
+
+pattern abbrev at_o : ℕ → X\nat_o n = x1 ⦃b = o⦄ n
+
+takes_more : X → (ℕ → Empty) → ℕ\ntakes_more (at_o n) h = elim (h n) [ ]\ntakes_more _ h = zero
+
+data WF (F : Bit → Bit) : Type 0 where\n  wf : (b : Bit) → U (F b) → WF F
+
+app : {{F : Bit → Bit}} → (WF F → ℕ) → ℕ\napp k = zero
+
+chosen : ℕ\nchosen = app (elim [ wf o (mk n) ↦ n | wf b (on n) ↦ n ])
+
+data By (A : Type 0) : Type 0 where\n  by : A → By A\n  y0 : By A
+
+pattern abbrev pb : {{A : Type 0}} → A → By A\npb a = by a
+
+pattern abbrev pn : ℕ → By ℕ\npn a = by a
+
+app_by : {{A : Type 0}} → (By A → ℕ) → ℕ\napp_by k = zero
+
+forced : ℕ\nforced = app_by (elim [ y0 ↦ zero | pn a ↦ a ])
+
+told_later : By ℕ → ℕ\ntold_later x = let k : By _ → ℕ = elim [ y0 ↦ zero | pb a ↦ zero ] in k x
+
+data P : Bit → Type 0 where\n  p : P i
+
+opened : (r : Bit × Bit) → P r.0 → U r.0 → ℕ\nopened r p (on n) = n
+
+opened_apart : (r : Bit × Bit) → P r.0 → U r.1 → ℕ\nopened_apart r p (on n) = n
+
+abbrev El : Bit → Type 0\nEl o = Bit\nEl i = ℕ
+
+data S : Bit → Type 0 where\n  s : {{b : Bit}} → El b → S b
+
+pattern abbrev s_i : ℕ → S i\ns_i n = s n
+
+another_domain : (b : Bit) → S b → ℕ\nanother_domain o (s x) = zero\nanother_domain b (s_i n) = n
+
+late : (b : Bit) → U i → El b → ℕ\nlate o u x = zero\nlate b (on n) (suc m) = m\nlate b (on n) zero = n
+
+elsewhere : (b : Bit) → U b → ℕ\nelsewhere o (mk n) = o\nelsewhere b (on n) = n
+
+pattern abbrev off : ℕ → U o\noff n = mk n
+
+by_names : (b : Bit) → U b → ℕ\nby_names b (on n) = n\nby_names b (mk n) = n
+
+early : (b : Bit) → U b → ℕ\nearly o (mk n) = n\nearly b (on n) = n\nearly b (mk zero) = zero
+
+twice : (b : Bit) → U b → ℕ\ntwice o (off n) = n\ntwice b (on n) = n\ntwice i (mk n) = n
+
+another_type : (b : Bit) → W → ℕ\nanother_type o x = zero\nanother_type b (on n) = n
+
+alone : (b : Bit) → U b → ℕ\nalone b (on n) = n
+
+reached : (b : Bit) → U b → Empty → ℕ\nreached b (on n) = elim [ ]
+
+in_part : (b : Bit) → U b → ℕ\nin_part o (mk zero) = zero\nin_part b (on n) = n
+"
+    ));
+    let admitted = "by_clauses by_cases with_a_motive unnamed left_out absurd empty empty_case empty_method forced told_later opened another_domain late";
+    for name in admitted.split(' ') {
+        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
+    }
+    for (name, words) in [
+        ("alone", "what is matched here has the type `U b`"),
+        ("reached", "what is matched here has the type `U b`"),
+        ("empty_alone", "what is matched here has the type `U b`"),
+        ("empty_at_o", "what is matched here has the type `U o`"),
+        ("empty_in_part", "This is the case `empty_in_part o (mk"),
+        (
+            "empty_case_alone",
+            "what is matched here has the type `U b`",
+        ),
+        (
+            "empty_method_alone",
+            "what is matched here has the type `U b`",
+        ),
+        ("takes_more", "which is no call of it"),
+        ("chosen", "give it as `app {F = …}`"),
+        ("opened_apart", "`on` has the type"),
+        ("in_part", "what is matched here has the type `U o`"),
+        (
+            "in_part",
+            "`; to name its parts, write it as a case of its own",
+        ),
+        ("elsewhere", "`o` is not a constructor of `ℕ`"),
+        ("by_names", "`on` has the type"),
+        ("twice", "clauses 2, 3 all match"),
+        ("early", "clauses 2, 3 all match"),
+        ("another_type", "what is matched here has the type `W`"),
     ] {
-        // (in the second, neither the syntax's name nor the body of its use can be read as antt's own text)
-        for below in [
-            "from B use z\n",
-            "from B use syntax q {◌}\n\nf = q { a..b }\n",
+        let (status, said) = said(&c, name);
+        assert!(
+            status == Status::Rejected && said.contains(words),
+            "{name}: {said}"
+        );
+    }
+}
+
+#[test]
+fn what_is_no_pattern_is_refused_in_words() {
+    for (text, words) in [
+        (
+            "pattern abbrev U : Unit {0}\nU = tt\n\nit : ℕ → ℕ\nit U = zero",
+            "what is matched here has the type `ℕ`",
+        ),
+        (
+            "data D : Type 0 where\n  mk : {n : ℕ} → T Bit n → D\n\npattern abbrev Z : T Bit zero → D\nZ x = mk x\n\nit : D → ℕ\nit d = elim d [ Z x ↦ zero ]",
+            "which is no call of it",
+        ),
+        (
+            "data D (A : Type 0) : Type 0 where\n  mk : {n : ℕ} → T Bit n → A → D A\n\npattern abbrev Z : {A : Type 0} → T Bit zero → A → D A\nZ x a = mk x a\n\nit : D Bit → ℕ\nit (Z x a) = zero",
+            "which is no call of it",
+        ),
+        // (the argument is a function where it is declared, and is not applied where it is a `Bit`)
+        (
+            "data Bx (k : ℕ) (A : Type 0) : Type 0 where\n  bx : A → Bx k A\n\npattern abbrev F : (p : ℕ → ℕ) → Bx (p zero) (ℕ → ℕ)\nF p = bx p\n\nit : Bx zero Bit → ℕ\nit (bx i) = zero\nit (F y) = zero",
+            "what is matched here has the type `Bx",
+        ),
+        (
+            "pattern abbrev it : ℕ → T ℕ (suc (suc zero))\nit n = Two n n",
+            "Here nothing does: the pattern would match",
+        ),
+        (
+            "abbrev k : Bit → ℕ → ℕ\nk i n = n\nk _ n = suc n\n\ndata I : ℕ → ℕ → Type 0 where\n  same : (n : ℕ) → I n n\n\ndata P : Bit → Type 0 where\n  mk : {b : Bit} (m n : ℕ) → I m (k b m) → P b\n\npattern abbrev it : ℕ → P i\nit n = mk n n (same n)",
+            "Here nothing does: the pattern would match",
+        ),
+        (
+            "pattern abbrev P : ℕ → ℕ → ℕ × ℕ\nP a b = (a, b)\n\nit : ℕ × ℕ → ℕ\nit p = elim p [ P a b ↦ a ]",
+            "which heads no case",
+        ),
+        (
+            "pattern abbrev it : ℕ → ℕ → ℕ\nit n m = suc n",
+            "does not hold argument 2",
+        ),
+        (
+            "pattern abbrev it : ℕ × ℕ → ℕ\nit p = suc p.0",
+            "no further than `p.0`",
+        ),
+        ("pattern abbrev it : ℕ → ℕ\nit n = n", "no further than `n`"),
+        (
+            "pattern abbrev it : (r : 𝕀) → [ r = 0 ∧ r = 1 ] → ℕ\nit r = zero",
+            "no further than",
+        ),
+        (
+            "pattern abbrev it : (r : 𝕀) → [ r = 0 ∨ r = 1 ] → ℕ\nit r = zero",
+            "no further than",
+        ),
+        (
+            "pattern abbrev mutual\n  it : ℕ\n  it = zero",
+            "outside any `mutual` block",
+        ),
+        (
+            "it : T ℕ (suc (suc zero)) → ℕ\nit (Two a) = a",
+            "takes 2 here",
+        ),
+        (
+            "mutual\n  it : (b : Bit) → (elim b as (λ _. Type 0) [ Off x ↦ ℕ | i ↦ ℕ ]) → ℕ\n  it Off n = zero\n  it i n = zero\n  other : Bit → ℕ\n  other Off = zero\n  other i = zero",
+            "takes 0 here",
+        ),
+        (
+            "record it (b : Bit) : Type 0 where\n  n : (elim b as (λ _. Type 0) [ Off x ↦ ℕ | i ↦ ℕ ])",
+            "takes 0 here",
+        ),
+        // (beside a recursive field)
+        (
+            "data it : Type 0 where\n  c : ℕ → it\n  p : (x : it) (b : Bit) (r : 𝕀) → it [ r = 0 ↦ c (elim b [ Off ↦ zero ]) | r = 1 ↦ x ]",
+            "no case of the `elim` covers",
+        ),
+        (
+            "it : T Bit (suc (suc zero)) → ℕ\nit (Two a b) = zero",
+            "what is matched here has the type `T Bit",
+        ),
+        (
+            "abbrev s : ℕ → ℕ\ns n = suc n\n\nit : ℕ → ℕ\nit (s n) = n",
+            "nor declared `pattern abbrev`",
+        ),
+        (
+            "s : ℕ → ℕ\ns n = suc n\n\npattern abbrev S : ℕ → ℕ\nunfolding s\nS n = s n\n\nit : ℕ → ℕ\nit zero = zero\nit (S n) = n",
+            "name it on this declaration's `unfolding` line",
+        ),
+    ] {
+        let (status, said) = said(&check(text), "it");
+        assert!(
+            status == Status::Rejected && said.contains(words),
+            "{text}: {said}"
+        );
+    }
+}
+
+/// Only where the kernel finds the call equal to the constructors, at the type of their place.
+#[test]
+fn a_goal_shows_the_name_at_its_own_type() {
+    let c = check(
+        "it : (P : (A : Type 0) → T A (suc (suc zero)) → Type 0) (t : T ℕ (suc (suc zero))) (u : T Bit (suc (suc zero))) → P ℕ t → P Bit u
+it P (Two a b) (Low.cons (x, _) (Low.cons (y, _) None)) = ?",
+    );
+    let (_, goal) = said(&c, "it");
+    assert!(
+        goal.starts_with("P ℕ (Two a b) → P Bit ") && goal.contains("(cons "),
+        "{goal}"
+    );
+}
+
+#[test]
+fn a_clause_has_the_call_itself() {
+    let c = check(
+        "mod _ (f : T ℕ (suc (suc zero)) → ℕ) where
+  abbrev Same : ℕ → ℕ → Type 0
+  Same a b = (i : 𝕀) → ℕ [ i = 0 ↦ a | i = 1 ↦ b ]
+
+  by-the-lemma : ((a b : ℕ) → Same (f (Two a b)) zero) → (t : T ℕ (suc (suc zero))) → (n : ℕ) → Same (f t) n → Same n zero
+  by-the-lemma e (Two a b) n h = cc (e a b)
+
+  end : (t : T ℕ (suc (suc zero))) → Same (f t) (f t)
+  end (Two a b) = λ i. zero
+
+abbrev Of : Bit → Type 0\nOf Off = Unit {0}\nOf i = ℕ
+
+data D : Type 0 where\n  mk : {b : Bit} → Of b → Id Bit Off b → D
+
+pattern abbrev E : D\nE = mk tt refl
+
+told-later : D → ℕ\ntold-later E = zero
+",
+    );
+    assert_eq!(said(&c, "by-the-lemma"), (Status::Admitted, String::new()));
+    assert_eq!(said(&c, "told-later"), (Status::Admitted, String::new()));
+    let (_, refused) = said(&c, "end");
+    assert!(refused.contains("`f (Two a b)`"), "{refused}");
+}
+
+#[test]
+fn a_refusals_computed_sides_show_the_name() {
+    let c = check(
+        "abbrev swap : T ℕ (suc (suc zero)) → T ℕ (suc (suc zero))\nswap (Two a b) = Two b (suc a)
+
+t : (a b : ℕ) → Id (T ℕ (suc (suc zero))) (swap (Two a b)) (Two a b)\nt a b = refl
+
+abbrev same : ℕ → ℕ\nsame n = n
+
+pattern abbrev Three : ℕ → ℕ → ℕ → T ℕ (suc (suc (suc zero)))\nThree a b c = Low.cons (a, tt) (Two b c)
+
+data Tag : T ℕ (suc (suc (suc zero))) → ℕ → Type 0 where
+
+inner : (a b : ℕ) → Tag (Three a (same b) a) zero → Tag (Three a b b) (suc zero)\ninner a b x = x
+
+bare : (a b : ℕ) → Tag (Three a b a) zero → Tag (Low.cons (a, tt) (Low.cons (b, tt) (Low.cons (a, tt) None))) (suc zero)\nbare a b x = x",
+    );
+    for (name, words) in [
+        ("t", "are `Two b (suc a)` (the constructor's)"),
+        // (an argument that lies under another pattern's call is computed)
+        ("inner", "`Tag (Three a b a) 0` (found)"),
+        ("bare", "differ only where one has `1` (expected)"),
+    ] {
+        let (_, said) = said(&c, name);
+        assert!(said.contains(words), "{said}");
+    }
+}
+
+#[test]
+fn a_goal_lists_an_argument_at_its_declared_type() {
+    let c = check(
+        "abbrev Of : Type 0 → Type 0\nOf A = T A zero\n
+data Box (A : Type 0) : Type 0 where\n  box : T A zero × Unit {0} → Box A\n
+pattern abbrev B : {A : Type 0} → Of A → Box A\nB t = box (t, tt)\n
+un : Box Bit → Unit {0}\nun b = tt\n
+it : (Q : Unit {0} → Type 0) (b : Box Bit) → Q (un b)\nit Q (B t) = ?",
+    );
+    let top = c.module("Top").expect("reported");
+    let goal = &top.decls.last().expect("a row").goals[0];
+    let line =
+        |e: &crate::report::Entry| (e.ty.as_ref()).map(|ty| format!("{} : {}", e.name, ty.glued));
+    let lines: Vec<_> = goal.context.iter().filter_map(line).collect();
+    assert_eq!(lines, ["Q : Unit {0} → Type 0", "t : Of Bit"]);
+    assert_eq!(goal.computed, None, "it named the blank that has no line");
+}
+
+/// The mark and the body are both read: a user follows either from the cache as it does without.
+#[test]
+fn a_user_follows_the_mark_and_the_body() {
+    let room = Room::new("pattern");
+    let low = format!("{LOW}\npattern abbrev pub S : ℕ → ℕ\nS x = suc x\n");
+    let in_a_pattern = "from Low use Bit, Off, i\n\nf : Bit → Bit\nf Off = i\nf i = i\n";
+    let in_a_call = "from Low use ℕ, zero, suc, S
+
+f : ℕ → ℕ\nf zero = zero\nf (suc zero) = zero\nf (suc (suc x)) = f (S x)
+";
+    for (name, top, body, other) in [
+        ("Off", in_a_pattern, "Off = o", "Off = i"),
+        ("S", in_a_call, "S x = suc x", "S x = suc (suc x)"),
+    ] {
+        let marked = format!("pattern abbrev pub {name}");
+        for edited in [
+            low.clone(),
+            low.replace(body, other),
+            low.replace(&marked, &format!("abbrev pub {name}")),
+            low.clone(),
         ] {
-            let e = perr(&format!("{slip}\n{below}"));
-            assert!(e.starts_with(at), "{slip}: {e}");
+            let texts = [("Low", edited.as_str()), ("Top", top)];
+            let cached = run_over(&texts, &["Top"], over(room.0.join(name), false));
+            assert_eq!(
+                cached.module("Top").expect("reported").verdict().builds(),
+                edited == low,
+                "{name}"
+            );
         }
     }
-    // (a slip that is a use of syntax is cut off with its body, so the lexer's refusal stands)
-    let e = perr("use B.{syntax ⟦◌⟧} ⟦ x ⟧\nf = a..b\n");
-    assert!(e.starts_with("2:6"), "{e}");
-    let e = perr("f = x\nfrom B use z\n");
-    assert!(e.contains("move this line there"), "{e}");
-    assert!(perr("from M use 0\n").contains("written in marks"));
-    let e = perr("mod package.a\n");
-    assert!(
-        e.contains("stands only where the path of a `use` line begins"),
-        "{e}"
-    );
 }
 
+/// In the argument of a recursive call a marked name is read as in a pattern.
 #[test]
-fn parentheses_are_classified_by_their_punctuation() {
-    assert_eq!(ex("(a b)"), "(paren (seq a b))");
-    assert_eq!(ex("(a , b , c)"), "(tuple a b c)");
-    assert_eq!(ex("(a, b,)"), "(tuple a b)");
-    assert_eq!(ex("(i = 0)"), "(cof (= i 0))");
-    assert_eq!(
-        ex("(φ ∧ (i = 1) ∨ ψ)"),
-        "(paren (seq φ ∧ (cof (= i 1)) ∨ ψ))"
+fn a_recursive_call_may_write_it() {
+    let c = check(
+        "data Part : Type 0 where\n  whole : Part\n  several : ℕ → Part
+
+abbrev arity : Bit → ℕ\narity Off = zero\narity i = suc zero
+
+data Tree : Part → Type 0 where
+  sup : (a : Bit × (ℕ × Unit {0})) → Tree (several (arity a.0)) → Tree whole
+  end : Tree (several zero)
+  more : {n : ℕ} → Tree whole → Tree (several n) → Tree (several (suc n))
+
+pattern abbrev Nil : ℕ → Tree whole\nNil x = sup (Off, (x, tt)) end
+
+pattern abbrev Cons : ℕ → Tree whole → Tree whole\nCons x r = sup (i, (x, tt)) (more r end)
+
+abbrev last : Tree whole → ℕ
+last (Cons x (Cons y r)) = last (Cons y r)\nlast (Cons x (Nil y)) = x\nlast (Nil x) = x
+
+data L (A : Type 0) : Type 0 where\n  none : L A\n  some : A → L A → L A
+
+mod _ (A : Type 0) where\n  pattern abbrev K : A → L A → L A\n  K x r = some x r
+
+outside : L ℕ → ℕ
+outside (K x (K y r)) = outside (K ℕ y r)\noutside (K x none) = x\noutside none = zero
+
+abbrev either : ℕ → ℕ → ℕ → ℕ\neither zero a b = a\neither (suc n) a b = b
+
+abbrev merge : Tree whole → Tree whole → ℕ
+merge (Nil x) (Nil y) = zero
+merge (Nil x) (Cons y s) = suc (merge (Nil x) s)
+merge (Cons x r) (Nil y) = suc (merge r (Nil y))
+merge (Cons x r) (Cons y s) = either x (merge r (Cons y s)) (merge (Cons x r) s)
+
+computes : (a b : ℕ) → Id ℕ (last (Cons a (Cons b (Nil a)))) b\ncomputes a b = refl
+
+again : Tree whole → ℕ\nagain (Nil x) = x\nagain (Cons x r) = again (Cons x r)
+
+swaps : Tree whole → ℕ
+swaps (Nil x) = x\nswaps (Cons x (Nil y)) = x\nswaps (Cons x (Cons y r)) = swaps (Cons x r)
+",
     );
-    assert_eq!(ex("(φ ∧ i = 1 M.∨ ψ)"), "(cof (∧ φ (M.∨ (= i 1) ψ)))");
-    assert_eq!(ex("(∀ i. i = 0 ∨ φ)"), "(cof (∀ i (∨ (= i 0) φ)))");
-    // a `let`'s `=` inside parentheses is not a cofibration's
-    assert_eq!(ex("(let y = a in y)"), "(paren (let y = a in y))");
-    assert_eq!(
-        ex("(let y : (i = 0) → A = a in y) b"),
-        "(seq (paren (let y : (→ (cof (= i 0)) A) = a in y)) b)"
-    );
-    // the hypothesis namer and the implicit pun are ordinary expressions here
-    assert_eq!(
-        ex("c (x → h) {n} {k = p}"),
-        "(seq c (paren (→ x h)) (levels n) (named k p))"
-    );
+    for name in ["last", "outside", "merge", "computes"] {
+        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
+    }
+    for name in ["again", "swaps"] {
+        let (status, words) = said(&c, name);
+        assert_eq!(status, Status::Rejected);
+        assert!(words.contains("is not structural"), "{name}: {words}");
+    }
+    let inside = "only at a field inside the pattern of argument 1";
+    assert!(said(&c, "swaps").1.contains(inside));
 }
 
-/// §2.3 "What may end a sequence": a λ or a `let` after the items of a term's sequence, or as the
-/// last argument of a keyword form, reaching as far right as it can.
+/// So is one that no pattern of the function names: the call fares as the one that writes the constructors.
 #[test]
-fn a_lambda_or_a_let_ends_a_sequence() {
-    assert_eq!(ex("f x λ y. y"), "(seq f x (tail (λ y . y)))");
-    assert_eq!(ex("g let y = a in y"), "(seq g (tail (let y = a in y)))");
-    assert_eq!(
-        ex("m >>= λ a. g a >>= λ b. h"),
-        "(seq m >>= (tail (λ a . (seq g a >>= (tail (λ b . h))))))"
+fn a_recursive_call_may_write_one_that_no_pattern_names() {
+    let c = check(
+        "pattern abbrev S : ℕ → ℕ\nS x = suc x
+
+pattern abbrev two+ : ℕ → ℕ\ntwo+ n = suc (suc n)
+
+up : ℕ → ℕ\nup x = suc x
+
+pattern abbrev Up : ℕ → ℕ\nunfolding up\nUp x = up x
+
+none : ℕ → ℕ\nnone zero = zero\nnone (suc zero) = zero\nnone (suc (suc x)) = none (S x)
+
+another : ℕ → ℕ\nanother zero = zero\nanother (suc zero) = zero\nanother (two+ x) = another (S x)
+
+nested : ℕ → ℕ
+nested zero = zero\nnested (suc zero) = zero\nnested (suc (suc zero)) = zero
+nested (suc (suc (suc x))) = nested (S (S x))
+
+helper : ℕ → ℕ
+helper n = k n
+  where
+    k : ℕ → ℕ
+    k zero = zero
+    k (suc zero) = zero
+    k (suc (suc x)) = k (S x)
+
+mutual
+  even : ℕ → ℕ
+  even zero = zero
+  even (suc zero) = zero
+  even (suc (suc x)) = odd (S x)
+
+  odd : ℕ → ℕ
+  odd zero = zero
+  odd (suc x) = even x
+
+opened : ℕ → ℕ
+unfolding up
+opened zero = zero\nopened (suc zero) = zero\nopened (suc (suc x)) = opened (Up x)
+
+shut : ℕ → ℕ\nshut zero = zero\nshut (suc zero) = zero\nshut (suc (suc x)) = shut (Up x)
+
+passed : ℕ → ℕ → ℕ\npassed zero a = a\npassed (suc n) a = passed n (Up a)
+
+again : ℕ → ℕ\nagain zero = zero\nagain (suc x) = again (S x)
+",
     );
-    // as far right as it can: an arrow, a later operator and a later argument are the body's
-    assert_eq!(ex("f λ x. A → B"), "(seq f (tail (λ x . (→ A B))))");
-    assert_eq!(ex("f λ x. x + y z"), "(seq f (tail (λ x . (seq x + y z))))");
-    // …and no further than the bracket, the `in` or the comma that it stands before
-    assert_eq!(
-        ex("(f λ x. x) b"),
-        "(seq (paren (seq f (tail (λ x . x)))) b)"
-    );
-    assert_eq!(
-        ex("let y = f λ x. x in y"),
-        "(let y = (seq f (tail (λ x . x))) in y)"
-    );
-    assert_eq!(
-        ex("(f λ x. x , g let y = a in y)"),
-        "(tuple (seq f (tail (λ x . x))) (seq g (tail (let y = a in y))))"
-    );
-    assert_eq!(ex("A → f λ x. x"), "(→ A (seq f (tail (λ x . x))))");
-    assert_eq!(
-        ex("(a : A) × f λ x. x"),
-        "(seq (Σ a : A) f (tail (λ x . x)))"
-    );
-    // alone it is no sequence, as before
-    assert_eq!(ex("λ x. x"), "(λ x . x)");
-    // the last argument of a keyword form
-    assert_eq!(ex("coe 0 1 (i. A) λ x. x"), "(coe 0 1 (i. A) (λ x . x))");
-    // (a tactic's call is items of a sequence: the parser does not know the name)
-    assert_eq!(ex("rw p λ x. x"), "(seq rw p (tail (λ x . x)))");
-    assert_eq!(
-        ex("g rw (p , ← q) λ x. x"),
-        "(seq g rw (tuple p (seq ← q)) (tail (λ x . x)))"
-    );
-    assert_eq!(
-        ex("coe 0 1 (i. A) coe 1 0 (j. B) λ x. x"),
-        "(coe 0 1 (i. A) (coe 1 0 (j. B) (λ x . x)))"
-    );
-    // …but not of a form that is itself an earlier argument of another: refused at the λ
-    for src in [
-        "f = elim coe 0 1 (i. A) λ x. x [ ]",
-        "f = hcom 0 1 coe 0 1 (i. A) λ x. x [ ]",
+    for name in [
+        "none", "another", "nested", "helper", "even", "odd", "opened", "passed",
     ] {
-        assert!(
-            perr(src).contains("here needs parentheses"),
-            "{}",
-            perr(src)
+        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
+    }
+    for name in ["shut", "again"] {
+        let (status, words) = said(&c, name);
+        assert_eq!(status, Status::Rejected);
+        assert!(words.contains("is not structural"), "{name}: {words}");
+    }
+}
+
+/// Two do not share a name, nor one with a constructor: the second import is refused, as for any two items.
+#[test]
+fn two_of_one_name_clash() {
+    for second in ["Off as K", "i as K"] {
+        let top = format!("from Low use None as K, {second}\n");
+        let c = run_over(&[("Low", LOW), ("Top", &top)], &["Top"], |opts| opts);
+        let stopped = c.module("Top").and_then(|top| top.stopped.as_ref());
+        let said = stopped.expect("refused").words();
+        assert!(said.contains("names something else"), "{said}");
+    }
+}
+
+#[test]
+fn the_builder_and_the_formatter_say_what_the_text_says() {
+    let src = format!("{LOW}\nf : T ℕ (suc (suc zero)) → ℕ\nf (Two a b) = a\n");
+    let (stack, path) = (
+        antt_terms::StackBudget::UNLIMITED,
+        std::path::Path::new("Main.antt"),
+    );
+    let (rebuilt, driven) = super::entry::replayed_through_the_builder(path, &src, stack, None);
+    assert!(driven && rebuilt == 7, "{rebuilt} groups were built again");
+    let formatted = crate::fmt::format(&src, stack).expect("it parses");
+    assert!(
+        formatted.contains("pattern abbrev pub Two : "),
+        "{formatted}"
+    );
+}
+
+/// The text at the place of each warning of the module `Top`, over `Low` and `Bad`.
+fn warned(top: &str) -> (LibraryChecked, Vec<String>) {
+    let bad = "from Low use Bit, ℕ\n\npattern abbrev pub Off : Bit\nOff = nowhere\n\nabbrev pub few : ℕ\nfew = nowhere\n";
+    let c = run_over(
+        &[("Low", LOW), ("Bad", bad), ("Top", top)],
+        &["Top"],
+        |opts| opts,
+    );
+    let rows = &c.module("Top").expect("reported").decls;
+    let warnings = (rows.iter().flat_map(|d| &d.noted)).filter(|n| n.kind.is_a_warning());
+    let at = warnings.map(|n| n.at.text(top).to_string()).collect();
+    (c, at)
+}
+
+#[test]
+fn an_unused_variable_that_may_have_been_meant_as_a_pattern_is_warned_of() {
+    let f = |x: &str, body: &str| format!("f : Bit → ℕ → ℕ\nf {x} n = {body}\n");
+    let one = "abbrev one : Bit\none = i\n\n";
+    let on = "pattern abbrev Lit1 : Bit\nLit1 = i\n\n";
+    let takes =
+        "abbrev flip : Bit → Bit\nflip b = b\n\npattern abbrev Wrap : ℕ → ℕ\nWrap n = suc n\n\n";
+    let head = "from Low use ℕ, suc, Bit, i, None\n\n";
+    for (text, warnings) in [
+        (format!("{head}{}", f("Off", "n")), vec!["Off"]),
+        (format!("from Low use ℕ, Bit\n\n{}", f("Off", "n")), vec![]),
+        (format!("{head}{one}{}", f("one", "n")), vec!["one"]),
+        (format!("{head}{}\n{on}", f("Lit1", "n")), vec!["Lit1"]),
+        (format!("{head}{on}{}", f("Lit2", "n")), vec!["Lit2"]),
+        (format!("{head}{}", f("Nane", "n")), vec!["Nane"]),
+        (format!("{head}{takes}{}", f("flip", "n")), vec![]),
+        (format!("{head}{takes}{}", f("wrap", "n")), vec![]),
+        (format!("{head}{}", f("tr", "n")), vec![]),
+        (format!("{head}{one}{}", f("one", "search")), vec![]),
+        (
+            format!(
+                "from Low use ℕ, Bit, i\n\n{one}f : Bit → ℕ → ℕ\nf i m = assumption\nf one n = n\n"
+            ),
+            vec!["one"],
+        ),
+        (format!("{head}b : Bit\nb = i\n\n{}", f("b", "n")), vec![]),
+        (
+            format!(
+                "{head}[] : Bit\n[] = i\n\ninfixr 5 ◌∷◌\n◌∷◌ : ℕ → Bit → ℕ\na ∷ b = a\n\n{}",
+                f("[]", "[ n ]")
+            ),
+            vec!["[]"],
+        ),
+        (
+            format!("{head}𝟙 : Bit\n𝟙 = i\n\n{}", f("𝟙", "n")),
+            vec!["𝟙"],
+        ),
+        // (a sign also where it is used, or a tactic follows; not where it hides nothing, or has a letter)
+        (
+            format!("{head}𝟙 : Bit\n𝟙 = i\n\ng : Bit → Bit → Bit\ng 𝟙 i = 𝟙\ng a b = b\n"),
+            vec!["𝟙"],
+        ),
+        (
+            format!("{head}𝟙 : Bit\n𝟙 = i\n\n{}", f("𝟙", "assumption")),
+            vec!["𝟙"],
+        ),
+        (format!("{head}g : Bit → Bit\ng 𝟙 = 𝟙\n"), vec![]),
+        (
+            format!("{head}¬b : Bit\n¬b = i\n\ng : Bit → Bit\ng ¬b = ¬b\n"),
+            vec![],
+        ),
+        (
+            format!(
+                "{head}{one}{}",
+                f("one", "elim one as (λ _. ℕ) [ Bit.o ↦ n | i ↦ n ]")
+            ),
+            vec![],
+        ),
+    ] {
+        let (c, at) = warned(&text);
+        assert!(c.accepted(), "{text}");
+        assert_eq!(at, warnings, "{text}");
+    }
+}
+
+const SPECS: &str = "pub data K : Type 0 where\n  good bad : K\n  wrap : K → K
+
+pattern abbrev pub all_fine : K\nall_fine = good
+
+pattern abbrev pub twice : K → K\ntwice k = wrap (wrap k)
+
+abbrev pub plain : K\nplain = good
+";
+
+#[test]
+fn an_unused_variable_spelled_like_a_pattern_behind_a_modules_name_is_warned_of() {
+    let other =
+        "from Specs use K\n\npattern abbrev pub all_fine : K → K\nall_fine k = Specs.wrap k\n";
+    let child = "from Specs use K\n\npattern abbrev pub kid : K\nkid = Specs.bad\n";
+    let hides_it = "\nmod _ (s : K) where";
+    let names_it = "\nk : K\nk = C.kid\n";
+    for (head, above, x, body, write) in [
+        ("use Specs", "", "all_fine", "d", Some("Specs.all_fine")),
+        ("use Specs as s", "", "all_fine", "d", Some("s.all_fine")),
+        (
+            "use Other\nuse Specs",
+            "",
+            "all_fine",
+            "d",
+            Some("Specs.all_fine"),
+        ),
+        (
+            "use Specs\nuse Twin",
+            "",
+            "all_fine",
+            "d",
+            Some("Specs.all_fine"),
+        ),
+        ("mod C", names_it, "kid", "d", Some("C.kid")),
+        ("use Specs as s", "", "s.all_fine", "d", None),
+        ("mod C", names_it, "C.kid", "d", None),
+        ("use Specs", "", "all_fine", "all_fine", None),
+        ("use Specs", "", "plain", "d", None),
+        ("use Specs", "", "twice", "d", None),
+        ("use Specs as s", hides_it, "all_fine", "d", None),
+    ] {
+        let margin = if above == hides_it { "  " } else { "" };
+        let top = format!(
+            "{head}\nfrom Specs use K, wrap\n{above}\n{margin}f : K → K → K\n{margin}f k d = elim k [ wrap {x} ↦ {body} | _ ↦ d ]\n"
         );
-    }
-    assert_eq!(
-        sx("f = rw p coe 0 1 (i. A) λ x. x"),
-        "(def f (seq rw p (coe 0 1 (i. A) (λ x . x))))"
-    );
-    // …and no argument before the last
-    assert!(
-        perr("f = coe λ x. x").contains("an atomic expression"),
-        "{}",
-        perr("f = coe λ x. x")
-    );
-    assert!(
-        perr("f = elim λ x. x [ ]").contains("an atomic expression"),
-        "{}",
-        perr("f = elim λ x. x [ ]")
-    );
-    // a pattern's sequence takes none
-    assert!(
-        perr("f λ x. x = a").contains("is neither"),
-        "{}",
-        perr("f λ x. x = a")
-    );
-    assert!(
-        perr("f = elim x [ c λ y. y ↦ a ]").contains("expected `↦`"),
-        "{}",
-        perr("f = elim x [ c λ y. y ↦ a ]")
-    );
-    // where no term can go on, the word is only misplaced
-    assert!(
-        perr("infixl 5 ◌+◌ λ x. x").contains("cannot continue the declaration"),
-        "{}",
-        perr("infixl 5 ◌+◌ λ x. x")
-    );
-}
-
-/// §2.3 "`do`": the block's statements, and where a block may stand.
-#[test]
-fn do_blocks() {
-    assert_eq!(
-        ex(
-            "do\n  x ← a b\n  _ ← c\n  (y : A) ← d\n  (p , q) ← e\n  {z} ← f\n  g x\n  let w = h\n  let (u , v) : T = i\n  k w"
-        ),
-        "(do (← x (seq a b)) (← _ c) (← ( y : A) d) (← (tuple p q) e) (← (implicit z) f) (seq g x) (let w = h) (let (tuple u v) : T = i) (seq k w))"
-    );
-    // a `let` with its `in` is an expression; one statement is a block
-    assert_eq!(
-        ex("do\n  let w = h in k w\n  l"),
-        "(do (let w = h in (seq k w)) l)"
-    );
-    assert_eq!(ex("do a"), "(do a)");
-    // it ends a sequence, as a λ and a `let` do, and stands wherever an expression does
-    assert_eq!(
-        ex("after λ r. do\n  x ← a\n  b"),
-        "(seq after (tail (λ r . (do (← x a) b))))"
-    );
-    assert_eq!(ex("m >>= k do\n  a"), "(seq m >>= k (tail (do a)))");
-    assert_eq!(ex("f (do\n  a\n  b) c"), "(seq f (paren (do a b)) c)");
-    // a name on a line further left goes on behind it
-    assert_eq!(
-        ex("if c\n  then do\n    a\n    b\n  else if d\n  then do a\n  else λ x. x"),
-        "(seq if c then (tail (do a b)) else if d then (tail (do a)) else (tail (λ x . x)))"
-    );
-    assert_eq!(ex("(do a , do b)"), "(tuple (do a) (do b))");
-    assert_eq!(ex("rw p do\n  a"), "(seq rw p (tail (do a)))");
-    assert_eq!(ex("A → do\n  a"), "(→ A (do a))");
-    assert_eq!(ex("(W do\n  a) → B"), "(→ (paren (seq W (tail (do a)))) B)");
-    // what a block holds does not classify the bracket around it
-    assert_eq!(
-        ex("(do\n  let x : A = a\n  (y : B) ← b\n  c)"),
-        "(paren (do (let x : A = a) (← ( y : B) b) c))"
-    );
-    // a statement's right side reaches as far as the statement does
-    assert_eq!(
-        ex("do\n  x ← f λ y. y\n    z\n  b"),
-        "(do (← x (seq f (tail (λ y . (seq y z))))) b)"
-    );
-    // `←` is a name everywhere else, inside a statement's brackets too
-    assert_eq!(ex("a ← b"), "(seq a ← b)");
-    assert_eq!(ex("do\n  f (a ← b)"), "(do (seq f (paren (seq a ← b))))");
-    assert_eq!(ex("do\n  x ← «←»\n  «←» x"), "(do (← x ←) (seq ← x))");
-    for (src, says) in [
-        ("f = do", "has no statement"),
-        ("f = do\ng = a", "has no statement"),
-        ("f = (do)", "has no statement"),
-        ("f = do\n  x ← a", "the last statement"),
-        ("f = do\n  a\n  let x = b", "the last statement"),
-        (
-            "f = do\n  let x = b\n  in x",
-            "indent it past the statements' column",
-        ),
-        ("f = do\n  c x ← a\n  b", "has one thing before it"),
-        ("f = do\n  x ← y ← a\n  b", "has one thing before it"),
-        ("f = do\n  (c x) ← a\n  b", "a λ binder"),
-        ("f = do\n  (x y : A) ← a\n  b", "binds one name"),
-        ("f = do\n  in ← a\n  b", "cannot name a binder"),
-        ("f = do\n  ← a\n  b", "has one thing before it"),
-        ("f = do\n  x ←\n  b", "expected an expression"),
-        ("f = let x = do a in x", "parenthesize it"),
-        (
-            "f : W do\n      A\n    → B",
-            "`→` cannot follow a `do` block",
-        ),
-        (
-            "f : in_s do\n      A\n    → B",
-            "`→` cannot follow a `do` block",
-        ),
-        ("f : do\n      A\n    → B", "cannot go on"),
-        ("f = do\n  g do\n      a\n    y ← b\n  c", "cannot go on"),
-        // (nor after a coercion that ends in one)
-        ("f = coe 0 1 (i. A) do\n      a\n    - b", "cannot go on"),
-        ("f = coe 0 1 (i. A) do\n      a\n    λ x. x", "cannot go on"),
-        (
-            "f = g coe 0 1 (i. A) coe 1 0 (j. A) λ x. do\n      a\n    b",
-            "cannot go on",
-        ),
-        ("f = do\n  a\n    where\n  b", "a clause's `where`"),
-        ("do : A", "no declaration begins with `do`"),
-        ("f do = a", "«do»"),
-        ("f = λ do. a", "cannot name a binder"),
-    ] {
-        let e = perr(src);
-        assert!(e.contains(says), "{src}\n{e}");
-    }
-}
-
-/// §2.3 "`do`": a `;` between two statements is a new line at the block's column.
-#[test]
-fn a_semicolon_parts_the_statements_of_a_do_block() {
-    // (one line, the same over several)
-    for (one, several) in [
-        ("do v ← f x ; claim v", "do\n  v ← f x\n  claim v"),
-        ("do a;b", "do\n  a\n  b"),
-        (
-            "do a ← g x ; after λ r. claim r a",
-            "do\n  a ← g x\n  after λ r. claim r a",
-        ),
-        // an inner block takes the rest of the line
-        (
-            "do p ← q ; v ← regain p ; after λ r. do claim r v ; hold p",
-            "do\n  p ← q\n  v ← regain p\n  after λ r. do\n    claim r v\n    hold p",
-        ),
-        // …up to the closer of a bracket around it
-        (
-            "do a ; after (λ r. do b ; c) ; d",
-            "do\n  a\n  after (λ r. do\n    b\n    c)\n  d",
-        ),
-        ("do x ← (do a ; b) ; c", "do\n  x ← (do\n    a\n    b)\n  c"),
-        // a λ and a `let … in` reach as far as their statement does
-        ("do a ; λ r. b ; c", "do\n  a\n  λ r. b\n  c"),
-        (
-            "do let w = h ; let (u , v) : T = i ; let y = w in k y ; l",
-            "do\n  let w = h\n  let (u , v) : T = i\n  let y = w in k y\n  l",
-        ),
-        // beside new lines, before one and after one
-        (
-            "do a ; b\n       c ; d\n         e\n         ; f ;\n         g",
-            "do\n  a\n  b\n  c\n  d e\n  f\n  g",
-        ),
-        ("f (do a ; b) c", "f (do\n  a\n  b) c"),
-        ("(do a ; b , do c ; d)", "(do\n  a\n  b , do\n  c\n  d)"),
-        (
-            "elim [ z ↦ do a ; b | s n ↦ do c ; d ]",
-            "elim [ z ↦ do\n  a\n  b | s n ↦ do\n  c\n  d ]",
-        ),
-        ("g {x = do a ; b}", "g {x = do\n  a\n  b}"),
-        // a record in a block, and a block in parentheses in a record
-        (
-            "do x ← record { y = a ; z = b } ; c",
-            "do\n  x ← record { y = a ; z = b }\n  c",
-        ),
-        (
-            "record { x = (do a ; b) ; y = do c ; }",
-            "record { x = (do\n  a\n  b) ; y = do c }",
-        ),
-    ] {
-        assert_eq!(ex(one), ex(several), "{one}");
-    }
-    assert_eq!(
-        ex("do v ← f x ; claim v"),
-        "(do (← v (seq f x)) (seq claim v))"
-    );
-    // directly in a record's braces a `;` is the record's, as it was
-    assert_eq!(
-        ex("record { x = do a ; y = k λ r. do b ; z = c }"),
-        "(record (x (do a)) (y (seq k (tail (λ r . (do b))))) (z c))"
-    );
-    for (src, at, says) in [
-        // it stands between two statements
-        ("f = do a ; b ;", "1:14:", "no statement after it"),
-        ("f = (do a ; b ;)", "1:15:", "no statement after it"),
-        ("f = do a ;; b", "1:10:", "no statement after it"),
-        // …and not beside a new line at the column, which has parted the two already
-        (
-            "f = do a ;\n       b",
-            "1:10:",
-            "not needed, and not allowed",
-        ),
-        ("f = do\n  a ;\n  b", "2:5:", "not needed, and not allowed"),
-        (
-            "f = do a\n       ; b",
-            "2:8:",
-            "not needed, and not allowed",
-        ),
-        ("f = do ; a", "1:8:", "no statement before it"),
-        ("f = (do ; a)", "1:9:", "no statement before it"),
-        // the rules of a block hold on one line
-        ("f = do a ; x ← b", "1:12:", "the last statement"),
-        ("f = do a ; let x = b", "1:12:", "the last statement"),
-        ("f = do a ; c x ← b ; d", "1:16:", "has one thing before it"),
-        ("f = let x = do a ; b in x", "1:22:", "parenthesize it"),
-        ("f = do a ; b where\n  c = d", "1:14:", "a clause's `where`"),
-        // the clash: what follows a record's `;` is a field
-        (
-            "f = record { x = do a ; b ; y = c }",
-            "1:27:",
-            "expected `=`, found `;` (note: the `;` at 1:23 is the record's",
-        ),
-        (
-            "f = record { x = do a ; (b) }",
-            "1:25:",
-            "expected a field name, found `(` (note: the `;` at 1:23 is the record's",
-        ),
-        (
-            "f = record { x = do v ← a ; b v }",
-            "1:21:",
-            "the `;` after it is the record's",
-        ),
-        (
-            "f = record {\n  x = do\n    a ; b\n    c;\n}",
-            "4:5:",
-            "the `;` at 3:7 is the record's",
-        ),
-        // it is no separator anywhere else
-        ("f = a ; b", "1:7:", "cannot continue the declaration"),
-        ("f = do g (a ; b)", "1:13:", "expected `)`"),
-        (
-            "f = a where\n  b : T ; c : T",
-            "2:9:",
-            "cannot continue the declaration",
-        ),
-        (
-            "f = [ φ ↦ a ; ψ ↦ b ]",
-            "1:13:",
-            "separated by `|`, not `;`",
-        ),
-        (
-            "f = [ φ ↦ do a ; ψ ↦ b ]",
-            "1:20:",
-            "`↦` cannot continue the statement",
-        ),
-    ] {
-        let e = perr(src);
-        assert!(e.starts_with(at) && e.contains(says), "{src}\n{e}");
-    }
-    // a `;` of the block around, after an inner block that a new line has ended, is no record's
-    let e = perr("f = do k do a\n            x ← b\n         ; c");
-    assert!(e.starts_with("2:13:") && !e.contains("record"), "{e}");
-    // a field that no block stands before gets no note
-    assert!(!perr("f = record { x = a ; b }").contains("note"));
-}
-
-#[test]
-fn brackets_systems_cofibrations() {
-    assert_eq!(
-        ex("[ i = 0 ↦ a | i = 1 ↦ b ]"),
-        "(sys ((= i 0) ↦ a) ((= i 1) ↦ b))"
-    );
-    assert_eq!(ex("[ | i = 0 ↦ a ]"), "(sys ((= i 0) ↦ a))");
-    assert_eq!(ex("[ ]"), "(sys)");
-    assert_eq!(ex("A [ φ ↦ u ]"), "(seq A (sys (φ ↦ u)))");
-    assert_eq!(ex("[ φ ] → A"), "(Π ([φ]) A)");
-    assert_eq!(ex("[ i = 0 ] [ ψ ] x"), "(seq ([(= i 0)]) ([ψ]) x)");
-    assert_eq!(
-        ex("(o : [ φ ∨ ψ ]) → A o"),
-        "(Π ( o : ([(∨ φ ψ)])) (seq A o))"
-    );
-    assert_eq!(ex("(i : 𝕀) [ i = 0 ] → A"), "(Π ( i : 𝕀) ([(= i 0)]) A)");
-    // a cofibration binder may begin a telescope (then it is a Π binder, not an item)
-    assert_eq!(ex("[ φ ] (x : A) → B"), "(Π ([φ]) ( x : A) B)");
-    assert_eq!(ex("[ φ ] {x : A} → B"), "(Π ([φ]) (implicit x : A) B)");
-    assert_eq!(ex("[ φ ] [ ψ ] → B"), "(Π ([φ]) ([ψ]) B)");
-    assert_eq!(
-        ex("(i j : 𝕀) → A i [ i = 0 ↦ a | j = 1 ↦ b ]"),
-        "(Π ( i j : 𝕀) (seq A i (sys ((= i 0) ↦ a) ((= j 1) ↦ b))))"
-    );
-}
-
-#[test]
-fn braces() {
-    assert_eq!(
-        ex("f {A = ℕ} {0, ℓ ⊔ ℓ' + 1}"),
-        "(seq f (named A ℕ) (levels 0 (⊔ ℓ (+ ℓ' 1))))"
-    );
-    assert_eq!(ex("{x : A} → B"), "(Π (implicit x : A) B)");
-    assert_eq!(
-        ex("(f : A → B) {x y : A} → P"),
-        "(Π ( f : (→ A B)) (implicit x y : A) P)"
-    );
-    assert!(perr("x = f {y : A}").contains("implicit binder"));
-}
-
-#[test]
-fn instance_brackets() {
-    assert_eq!(
-        ex("f {A = ℕ} ⦃o = e⦄ ⦃p⦄"),
-        "(seq f (named A ℕ) (instance o e) (instance p))"
-    );
-    assert_eq!(
-        ex("{A : T} ⦃x y : A⦄ → B"),
-        "(Π (implicit A : T) (instance x y : A) B)"
-    );
-    assert_eq!(
-        ex("λ ⦃x⦄ ⦃y = z⦄. e"),
-        "(λ (instance x) (instance y = z) . e)"
-    );
-    // each pairs only with the other, and two braces are two braces
-    assert!(perr("x = f ⦃o = e}").contains("expected `⦄` here, found `}`"));
-    assert!(perr("x = f {o = e⦄").contains("expected `}` here, found `⦄`"));
-    assert!(perr("x = {{o : A}} → B").contains("stands in `⦃ ⦄`"));
-    assert!(!perr("instance t : A = a").contains("marks one definition"));
-    // no `_`, no levels, no record's fields, no `use` list
-    for text in [
-        "x = ⦃_ : A⦄ → B",
-        "x = ⦃o _ : A⦄ → B",
-        "x = f ⦃0⦄",
-        "x = f ⦃ℓ, κ⦄",
-        "f ⦃ℓ⦄ : A",
-        "data D ⦃ℓ⦄ : Type ℓ where",
-        "x = record ⦃a = b⦄",
-        "use M.⦃a⦄",
-        "open r use ⦃a⦄",
-    ] {
-        perr(text);
+        let texts = [
+            ("Specs", SPECS),
+            ("Other", other),
+            ("Twin", "pub from Specs use all_fine\n"),
+            ("Top", &top),
+            ("Top.C", child),
+        ];
+        let c = run_over(&texts, &["Top"], |opts| opts);
+        assert!(c.accepted(), "{top}");
+        let rows = &c.module("Top").expect("reported").decls;
+        let noted = (rows.iter().flat_map(|d| &d.noted)).filter(|n| n.kind.is_a_warning());
+        let said: Vec<String> = noted.map(|n| n.words()).collect();
+        let advised = |path| said.len() == 1 && said[0].contains(&format!("write `{path}`;"));
+        assert!(write.map_or(said.is_empty(), advised), "{top}: {said:?}");
     }
 }
 
 #[test]
-fn sigma_and_arrows() {
-    assert_eq!(ex("(a : A) × B a"), "(seq (Σ a : A) B a)");
-    assert_eq!(
-        ex("(a : A) × (b : B) × C → D"),
-        "(→ (seq (Σ a : A) (Σ b : B) C) D)"
-    );
-    assert_eq!(ex("A × B → C × D"), "(→ (seq A × B) (seq C × D))");
-    assert_eq!(ex("(x y : A) (z : B) → C"), "(Π ( x y : A) ( z : B) C)");
-    assert_eq!(ex("A → (x : B) → C"), "(→ A (Π ( x : B) C))");
-    assert!(perr("x = f (a : A) b").contains("`×` after the Σ binder"));
-    assert!(perr("x = (a : A) b").contains("`→` after the binders"));
-    assert!(perr("x = (a : A)").contains("`→` after the binders"));
-    assert!(perr("x = (a : A) (b : B) × C").contains("cannot continue a Π telescope"));
-}
-
-#[test]
-fn binders_lets_projections() {
-    assert_eq!(
-        ex("λ x _ {y} {z = w} (a b : T) (p , q). e"),
-        "(λ x _ (implicit y) (implicit z = w) ( a b : T) (tuple p q) . e)"
-    );
-    assert_eq!(
-        ex("let (a , b) = p in let c : T = a in c"),
-        "(let (tuple a b) = p in (let c : T = a in c))"
-    );
-    assert_eq!(ex("(e.1 b).0.f"), "(seq (paren (seq e.1 b)) .0 .f)");
-    assert_eq!(ex("M.f Data.Nat.◌+◌ x"), "(seq M.f Data.Nat.◌+◌ x)");
-    for term in [
-        "r .f",
-        "(x) .0",
-        "(.g)",
-        "record {}.g",
-        "(x){- c -}.g",
-        "r\n  .f",
-        "Type (0).f",
-        "coe 0 1 (i. A) x .f",
-        "(← .f)",
-    ] {
-        let said = perr(&format!("x = {term}"));
-        assert!(said.contains("no space before the dot"), "{term}: {said}");
-    }
-    assert!(perr("x = λ. y").contains("λ binder"));
-    assert!(perr("x = λ y e").contains("λ binder"));
-    assert!(perr("x = λ {}. y").contains("expected the implicit's name"));
-    assert!(perr("x = let a = b c = d in a").contains("expected `in`, found `=`"));
-}
-
-#[test]
-fn keyword_forms() {
-    assert_eq!(
-        ex("Type 0 → Type (ℓ ⊔ 1)"),
-        "(→ (Type 0) (Type (paren (⊔ ℓ 1))))"
-    );
-    assert_eq!(ex("coe 0 1 (i. A i) a"), "(coe 0 1 (i. (seq A i)) a)");
-    assert_eq!(
-        ex("coe r s (_. A) (f x)"),
-        "(coe r s (_. A) (paren (seq f x)))"
-    );
-    assert_eq!(
-        ex("fcoe 0 1 (i. X p (e i)) a"),
-        "(fcoe 0 1 (i. (seq X p (paren (seq e i)))) a)"
-    );
-    assert_eq!(
-        ex("tcoe r s (i. X (p i)) a"),
-        "(tcoe r s (i. (seq X (paren (seq p i)))) a)"
-    );
-    assert_eq!(
-        ex("hcom 0 1 (p i) [ i = 0 ↦ j. a | i = 1 ↦ j. q j ]"),
-        "(hcom 0 1 (paren (seq p i)) (tubes ((= i 0) ↦ j. a) ((= i 1) ↦ j. (seq q j))))"
-    );
-    assert_eq!(ex("com 0 1 (i. A) a [ ]"), "(com 0 1 (i. A) a (tubes))");
-    // (names of `Prim`: the parser does not know them)
-    assert_eq!(ex("vproj r v e x"), "(seq vproj r v e x)");
-    assert_eq!(ex("𝕀 → 𝔽"), "(→ 𝕀 𝔽)");
-    assert_eq!(
-        ex("record { a = x; b = λ y. y; }"),
-        "(record (a x) (b (λ y . y)))"
-    );
-    assert_eq!(
-        ex("{! f ? !} ?g {! !}"),
-        "(seq ({! (seq f ?) !}) ?g ({! !}))"
-    );
-    assert!(perr("x = coe 0 1 A a").contains("a line `(i. A)`"));
-    assert!(perr("x = hcom 0 1 a [ i = 0 ↦ u ]").contains("tube's dimension binder"));
-    assert!(perr("x = hcom 0 1 a [ i = 0 ↦ (u) ]").contains("tube's dimension binder"));
-    assert!(perr("x = hcom 0 1 [ i = 0 ↦ j. u ]").contains("cap before the tubes"));
-    assert_eq!(ex("record { }"), "(record)");
-    // a record type with no name: the first field's sign tells, and the others follow it
-    assert_eq!(
-        ex("record { a : A; b : B a; } → C"),
-        "(→ (record-type (a A) (b (seq B a))) C)"
-    );
-    assert_eq!(
-        ex("f (record { 0 : A ; 12 : B }) (record { 0 = a })"),
-        "(seq f (paren (record-type (0 A) (12 B))) (paren (record (0 a))))"
-    );
-    // a record's pattern: after a λ, before a `←`, in a `let`
-    assert_eq!(
-        ex("λ record { a = x; b = (y , _) } z. x"),
-        "(λ (record (a x) (b (tuple y _))) z . x)"
-    );
-    assert_eq!(
-        ex("let record { a = x } : T = e in x"),
-        "(let (record (a x)) : T = e in x)"
-    );
-    assert_eq!(
-        ex("do record { a = x } ← e ; x"),
-        ex("do
-  record { a = x } ← e
-  x")
-    );
-    // a pattern with its type, after a λ and before a `←`
-    assert_eq!(
-        ex("λ ((x , y) : A × B) (record { a = z } : T) w. x"),
-        "(λ (annotated (tuple x y) : (seq A × B)) (annotated (record (a z)) : T) w . x)"
-    );
-    assert_eq!(
-        ex("do ((x , y) : A) ← e ; x"),
-        ex("do
-  ((x , y) : A) ← e
-  x")
-    );
-    // (what is no pattern with a `:` after it is read as before: a tuple pattern whose first part is a tuple)
-    assert_eq!(ex("λ ((x , y) , z). x"), "(λ (tuple (tuple x y) z) . x)");
-    assert!(perr("x = λ (record { a : A } : T). a").contains("this is a record TYPE"));
-    assert!(perr("x = λ record { a : A }. a").contains("this is a record TYPE"));
-    assert!(perr("x = let record { a : A } = e in a").contains("this is a record TYPE"));
-    assert!(perr("x = record { a : A ; b = c }").contains("expected `:`, found `=`"));
-    assert!(perr("x = record { a = c ; b : A }").contains("expected `=`, found `:`"));
-    for label in ["07", "0x1", "1_0", "_", "99999999999999999999"] {
-        let said = perr(&format!("x = record {{ {label} : A }}"));
-        assert!(said.contains("expected a field name"), "{label}: {said}");
-    }
-    assert!(perr("x = Type").contains("universe level"));
-}
-
-#[test]
-fn elim_forms() {
-    assert_eq!(
-        ex("elim [ zero ↦ a | suc (n → h) ↦ h ]"),
-        "(elim (case zero a) (case (seq suc (paren (→ n h))) h))"
-    );
-    assert_eq!(ex("elim e [ ]"), "(elim e)");
-    assert_eq!(
-        ex("elim (p x) as P Q [ | c ↦ d ]"),
-        "(elim (paren (seq p x)) (as P Q) (case c d))"
-    );
-    assert_eq!(
-        ex("elim m [ zero ↦ λ n. refl | suc (k → h) ↦ elim n [ t ↦ h ] ]"),
-        "(elim m (case zero (λ n . refl)) (case (seq suc (paren (→ k h))) (elim n (case t h))))"
-    );
-    assert!(perr("x = elim e as [ c ↦ d ]").contains("motive after"));
-    assert!(perr("x = elim [ c d ]").contains("`↦`"));
-    assert!(perr("x = elim []").contains("`[]` is a name"));
-    assert_eq!(ex("elim [] [ ]"), "(elim [])");
-    assert!(perr("x = elim e [ c ↦ d , e ↦ f ]").contains("separated by `|`"));
-}
-
-#[test]
-fn declarations() {
-    assert_eq!(
-        sx("infixl 6 ◌+◌ ◌-◌\ninfix 4 ◌≡◌\ninfixr 5 ◌∷◌"),
-        "(infixl 6 ◌+◌ ◌-◌) (infix 4 ◌≡◌) (infixr 5 ◌∷◌)"
-    );
-    // a definition's level parameters stand after its name, before the colon (as on data,
-    // record and module heads); the old spelling first after the colon is refused by name
-    assert_eq!(
-        sx("f {ℓ} : Type ℓ → Type ℓ"),
-        "(sig f (levels ℓ) (→ (Type ℓ) (Type ℓ)))"
-    );
-    assert_eq!(
-        sx("abbrev f {ℓ} : Type ℓ → Type ℓ"),
-        "(abbreviation (sig f (levels ℓ) (→ (Type ℓ) (Type ℓ))))"
-    );
-    assert_eq!(
-        sx("f {ℓ ℓ'} : {A : Type ℓ} (x : A) → A"),
-        "(sig f (levels ℓ ℓ') (Π (implicit A : (Type ℓ)) ( x : A) A))"
-    );
-    assert!(perr("f {ℓ} {κ} : Type ℓ").contains("one group of levels"));
-    assert!(perr("f = (a in b)").contains("this `in` belongs to no `let` and no `unfold`"));
-    assert!(perr("M.f {ℓ} : Type ℓ").contains("plain name"));
-    assert!(perr("data D {ℓ} : Type ℓ where\n  c {κ} : D").contains("takes the data type's"));
-    assert!(perr("record R {ℓ} : Type ℓ where\n  fld {κ} : R").contains("takes the record's"));
-    assert_eq!(sx("f : {A = ℕ} x"), "(sig f (seq (named A ℕ) x))"); // not level parameters
-    assert!(
-        sx("f {A = ℕ} x = y").starts_with("(def "),
-        "{}",
-        sx("f {A = ℕ} x = y")
-    ); // a clause, not a signature
-    assert!(sx("f {n} = y").starts_with("(def "), "{}", sx("f {n} = y")); // a clause binding an implicit, not a signature
-    assert_eq!(
-        sx(
-            "data W {ℓ} (A : Type ℓ) : ℕ → Type ℓ where\n  infixr 5 ◌∷◌\n  nil : W A zero\n  ◌∷◌ : {n : ℕ} → A → W A n → W A (suc n)"
-        ),
-        "(data W (levels ℓ) ( A : (Type ℓ)) (→ ℕ (Type ℓ)) (where (infixr 5 ◌∷◌) (con nil (seq W A zero)) (con ◌∷◌ (Π (implicit n : ℕ) (→ A (→ (seq W A n) (seq W A (paren (seq suc n)))))))))"
-    );
-    assert_eq!(
-        sx("record R (A : T) : T where\n  x : A\n  y : B x"),
-        "(record R ( A : T) T (where (field x A) (field y (seq B x))))"
-    );
-    assert_eq!(
-        sx("mod _ {ℓ} (A : Type ℓ) [ φ ] where\n  pub f : A\n  f = a"),
-        "(module (levels ℓ) ( A : (Type ℓ)) ([φ]) (where (pub (sig f A)) (def f a)))"
-    );
-    // the header (docs/packaging.md §1): a `use` line brings one name, under another if it says `as`, or
-    // after a path a group of such trees; a `mod` line declares a child; no hiding. A glob is a path like any other to the parser
-    // (`cst::UseLeaf::glob`)
-    assert_eq!(
-        sx(
-            "use Data.Nat\nuse Lib as L\nfrom Lib use a, b as c,\npub from A use B.x, syntax ⟦◌⟧ as ⟪◌⟫\npub mod N\nmod P"
-        ),
-        "(use (Data.Nat)) (use (Lib L)) (use (group Lib (a) (b c))) (pub (use (group A (B.x) (syntax ⟦◌⟧ ⟪◌⟫)))) (pub (mod N)) (mod P)"
-    );
-    assert_eq!(
-        sx("pub from A.B use *\nfrom A use B.*, «*»"),
-        "(pub (use (A.B.*))) (use (group A (B.*) (*)))"
-    );
-    assert_eq!(
-        sx("mutual\n  f : A\n  f = g"),
-        "(mutual (sig f A) (def f g))"
-    );
-    assert_eq!(
-        sx("f x = y where\n  y : A\n  y = x"),
-        "(def (seq f x) y (where (sig y A) (def y x)))"
-    );
-    assert_eq!(sx("zero + n = n"), "(def (seq zero + n) n)");
-}
-
-#[test]
-fn declaration_errors() {
-    assert!(perr("f x y").contains("no `:` right after `f`"));
-    assert!(
-        perr("g : A\nf x y\nh : B").starts_with("2:1:"),
-        "{}",
-        perr("g : A\nf x y\nh : B")
-    );
-    assert!(
-        perr("f : A\n= x").contains("a declaration"),
-        "{}",
-        perr("f : A\n= x")
-    );
-    assert!(perr("f = (a b").contains("is never closed"));
-    assert!(perr("f = (a ]").contains("expected `)` here"));
-    assert!(perr("module M where\n  f : A").contains("A block is `mod _"));
-    assert!(perr("infixl x ◌+◌").contains("precedence level"));
-    assert!(perr("data X : T where\n  : X").contains("constructor name"));
-    assert!(perr("f = x where").contains("at least one declaration"));
-    assert!(
-        perr("f = x where\n  data D : T where\n    c : D")
-            .contains("cannot appear in a `where` block")
-    );
-    assert!(perr("use M as").contains("the name to bring it in as"));
-    assert!(
-        perr("f = λ. x").ends_with("found `.`"),
-        "{}",
-        perr("f = λ. x")
-    );
-    assert!(perr("f = λ x.t").contains("qualified name"));
-    assert!(perr("f = g {h x}").contains("brace group"));
-    assert!(
-        perr("f = (a b").contains("reached end of file"),
-        "{}",
-        perr("f = (a b")
-    );
-    // `where` inside brackets opens no block, so the bracket's own error is the one reported
-    assert!(
-        perr("f = g (x where y = z)").contains("expected `)` to close"),
-        "{}",
-        perr("f = g (x where y = z)")
-    );
-    assert!(
-        perr("f : A b c\n  = e").contains("read as a continuation"),
-        "{}",
-        perr("f : A b c\n  = e")
-    );
-    assert!(
-        perr("f = a\n b = c").starts_with("2:2:"),
-        "{}",
-        perr("f = a\n b = c")
-    );
-    assert!(
-        perr("f = x where\n  pub data D : T where\n    c : D")
-            .contains("cannot appear in a `where` block")
-    );
-    assert!(perr("mutual\nf : A").contains("at least one declaration"));
-    assert!(perr("M.f : A").contains("plain name"));
-    assert!(
-        perr("f = {!").contains("never closed"),
-        "{}",
-        perr("f = {!")
-    );
-    assert!(perr("x = elim e as P []").contains("`[]` is a name"));
-    assert!(perr("x = com 0 1 (i. A) [ i = 0 ↦ j. u ] a").contains("com r s (i. A) a"));
-    // Q8's pointed note when a system is written tight
-    let e = perr("p = A [i = 0 ↦ a]");
-    assert!(e.contains("`[i` was read as one name"), "{e}");
-    // …but names made of brackets draw no note
-    let e = perr("p = [] [[◌]] )");
-    assert!(!e.contains("read as one name"), "{e}");
-}
-
-/// What square brackets hold says what they are, and of `[ x ]` the place does.
-#[test]
-fn lists_systems_and_cofibrations_are_told_apart() {
-    for (text, lists) in [
-        ("[ a, b ]", 1),
-        ("[ a, ]", 1),
-        ("[ a ]", 1),
-        ("f [ a ] [ (b) ]", 2),
-        ("[ [ a ], [] ]", 2),
-        ("[ a ] ≡ b → C", 1),
-        ("R a [ b ] → C", 1),
-        ("[ f a ] → C", 1),
-        ("([ a ]) → C", 1),
-        ("[ let x = a in x ]", 1),
-        ("[ λ i. [ i = 0 ↦ a ] ]", 1),
-        ("elim [ a ] [ [ x ] ↦ x ]", 2),
-        ("elim [ a ] as P [ ]", 1),
-        ("hcom 0 1 [ a ] [ ]", 1),
-        ("[ ]", 0),
-        ("[ φ ] → C", 0),
-        ("[ (φ) ] [ ψ ] (x : A) → C", 0),
-        ("(x : A) [ φ ] → C", 0),
-        ("(p : [ φ ]) → C", 0),
-        ("{p q : [ φ ]} → C", 0),
-        ("record { f : [ a ] }", 1),
-        ("record { g : A; f : [ a ] }", 1),
-        ("f [ i = 0 ]", 0),
-        ("f [ φ ∨ ψ ]", 1),
-        ("[ φ ∨ ψ ] → C", 0),
-        ("[ f x y ] → C", 1),
-        ("(x : A) [ φ M.∨ ψ ] → C", 0),
-        ("A [ φ ↦ a ]", 0),
-    ] {
-        assert_eq!(ex(text).matches("(list ").count(), lists, "{}", ex(text));
-    }
-    assert!(perr("x = elim [ a ]").contains("expected `↦`"));
-    assert!(perr("f [a, b] = a").contains("`[a` was read as one name"));
-    assert!(perr("f = [ [ a ]]").contains("`]]` was read as one name"));
-    assert!(!perr("f = [[ a ]] , a").contains("one name"));
-    assert!(perr("f = [ []]").contains("`[]]` was read as one name"));
-}
-
-/// `open t use …` (docs/surface-syntax.md §2.2 "record", open): the forms the parser
-/// accepts and the refusals that are its own (the scope checker's are surface fixtures).
-#[test]
-fn open_declarations() {
-    assert_eq!(
-        sx("open M use ◌·◌, ε as unit"),
-        "(open M (use ◌·◌ (ε unit)))"
-    );
-    assert_eq!(
-        sx("open (P).mon use ε, a.{\n  b as c, 0.{1 as d},\n  }, e,"),
-        "(open (seq (paren P) .mon) (use ε a.(b c) a.0.(1 d) e))"
-    );
-    // any expression
-    for value in [
-        "(f x (g y)).mon",
-        "p.0",
-        "λ x. x",
-        "record { a = b }",
-        "(p , q)",
-    ] {
-        assert!(sx(&format!("open {value} use ε")).ends_with(" (use ε))"));
-    }
-    // a list, with no glob and no empty braces
-    for text in ["open M\ne : A", "open M use *", "open M use"] {
-        assert!(
-            perr(text).contains("the list of the fields to open"),
-            "{text}"
-        );
-    }
-    assert!(perr("open M use {}").contains("has no field to open"));
-    assert!(perr("open M use a.{}").contains("has no field to open"));
-    assert!(perr("open M use a .{b}").contains("no space round the dot"));
-    assert_eq!(
-        sx("open M use a.b, a.0.c as d, a.b.{e, f.g}"),
-        "(open M (use a.b a.0.(c d) a.b.e a.b.f.g))"
-    );
-    assert!(perr("open M use a. b").contains("no space round the dot"));
-    assert!(perr("open M use a.").contains("a field of the record"));
-    assert!(perr("open use ε").contains("an expression"));
-    // a group is read in the list alone
-    for elsewhere in [
-        "λ x.{a}",
-        "λ x.{! a !}",
-        "coe 0 1 (i.{a}) x",
-        "hcom 0 1 A [ i = 0 ↦ j.{a} ]",
-        "A [ ∀ i.{a} ]",
-        "(a.{b})",
-    ] {
-        let e = perr(&format!("f = {elsewhere}"));
-        assert!(e.contains("a dot with a brace right after it"), "{e}");
-    }
-    assert!(perr("open M use a\nf = a.{b}").contains("a dot with a brace right after it"));
-    // no hole in it
-    for held in ["f ?", "f ?later", "f {! x !}"] {
-        let e = perr(&format!("open {held} use ε"));
-        assert!(
-            e.contains("a hole cannot stand in the value that an `open` opens"),
-            "{e}"
-        );
-    }
-    // what it brings is named in this module and below it alone: no mark
-    assert!(
-        perr("pub open M use ε").contains("`pub` stands in front of a declaration"),
-        "{}",
-        perr("pub open M use ε")
-    );
-}
-
-/// The marks and the `unfolding` line (spec §4.14) as the parser reads them: the marks in front of a declaration, in one order,
-/// the line a declaration of its own with its names. What is wrong is said at the place; a text that declares one of the words
-/// as a name is told that it is reserved, and how to write it escaped.
-#[test]
-fn the_marks_and_the_unfolding_line_as_the_parser_reads_them() {
-    for (src, read_as) in [
-        ("f : A\nf = a", "(sig f A) (def f a)"),
-        ("abbrev f : A\nf = a", "(abbreviation (sig f A))"),
-        (
-            "unfoldable pub f : A\nf = a",
-            "(unfoldable (pub (sig f A)))",
-        ),
-        (
-            "unfoldable abbrev pub f : A\nunfolding g\nf = a",
-            "(unfoldable (abbreviation (pub (sig f A)))) (unfolding g) (def f a)",
-        ),
-        (
-            "f : A\nunfolding g ◌+◌ M.h\nf = a",
-            "(sig f A) (unfolding g ◌+◌ M.h) (def f a)",
-        ),
-        (
-            "mod _ (x : A) where\n  f : A\n  unfolding g\n  f = a",
-            "(sig f A) (unfolding g) (def f a)",
-        ),
-        (
-            "unfoldable mutual\n  unfolding g\n  f : A\n  f = a",
-            "(unfoldable (mutual",
-        ),
-    ] {
-        let s = sx(src);
-        assert!(s.contains(read_as), "{src}\n{s}");
-    }
-    let mut wrong = Vec::new();
-    for (src, at, says) in [
-        (
-            "f : A\nunfolding\nf = a",
-            "3:1:",
-            "the names of the definitions to unfold",
-        ),
-        (
-            "f : A\nunfolding g h = a",
-            "2:15:",
-            "`unfolding` takes only names, on a line of its own between a definition's signature and its clauses",
-        ),
-        (
-            "unfolding k = f g",
-            "1:17:",
-            "several names go in parentheses, with commas",
-        ),
-        (
-            "unfolding k = ()",
-            "1:16:",
-            "the names of the definitions to unfold",
-        ),
-        (
-            "unfoldable pub unfolding k = f",
-            "1:16:",
-            "only a definition has a body",
-        ),
-        (
-            "pub abbrev f : A\nf = a",
-            "1:5:",
-            "the marks are written in the order `pattern unfoldable abbrev pub`",
-        ),
-        (
-            "abbrev abbrev f : A\nf = a",
-            "1:8:",
-            "`abbrev` is written once",
-        ),
-        (
-            "abbrev data B : Type 0 where\n  t : B",
-            "1:8:",
-            "only a definition has a body",
-        ),
-        (
-            "abbrev unfolding g\nf : A\nf = a",
-            "1:8:",
-            "the `unfolding` line stands on a line of its own under the signature",
-        ),
-        (
-            "f = a where\n  abbrev g : A\n  g = a",
-            "2:3:",
-            "a `where`-bound function takes no mark",
-        ),
-        (
-            "f = a where\n  g : A\n  unfolding h\n  g = a",
-            "3:3:",
-            "put the `unfolding` line under the enclosing definition's signature",
-        ),
-        (
-            "abbrev : A\nabbrev = a",
-            "1:1:",
-            "cannot be declared as a name; rename the definition, or write it escaped wherever it is a name: `«abbrev»`",
-        ),
-        (
-            "unfolding : A\nunfolding = a",
-            "1:1:",
-            "cannot be declared as a name; rename the definition, or write it escaped wherever it is a name: `«unfolding»`",
-        ),
-    ] {
-        let e = perr(src);
-        if !(e.starts_with(at) && e.contains(says)) {
-            wrong.push(format!("{src}\n{e}"));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-}
-
-/// A tactic's name is a name to the parser: declared, bound, used, a field, a constructor, a part of an operator's name.
-/// (What the scope checker makes of it: `tests/tactics.rs`.)
-#[test]
-fn a_tactics_name_is_a_name_to_the_parser() {
-    for src in [
-        "rw : A → A\nrw n = n",
-        "f : (rw : A) → A",
-        "k = λ rw. rw",
-        "k = let simp = a in simp",
-        "g n = suc (rw)",
-        "f rw⁻¹ = rw⁻¹",
-        "record R : Type 0 where\n  rw : A",
-        "data D : Type 0 where\n  rw : D",
-        "infixl 5 ◌rw◌",
-        "j p t = rw p t",
-    ] {
-        assert!(
-            parse_file(src, antt_terms::StackBudget::UNLIMITED).is_ok(),
-            "{src}"
-        );
-    }
-}
-
-/// A reserved word starting a declaration with a BROKEN brace group after it keeps the word's own error, not the group's
-/// (the declared-name check looks past a brace group for a colon).
-#[test]
-fn a_reserved_word_before_a_broken_brace_group_keeps_its_own_error() {
-    assert!(
-        perr("Type{ e zero = zero").contains("expected a universe level"),
-        "{}",
-        perr("Type{ e zero = zero")
-    );
-}
-
-/// The note on a pattern only adds to the error that was made, and the escape is shown once.
-/// (Where the escape is advised, and that it is then taken: `tests/elab.rs`
-/// `a_reserved_word_meant_as_a_name_is_told_the_escape_and_the_escape_is_taken`.)
-#[test]
-fn the_note_on_a_reserved_word_in_a_pattern_only_adds_to_the_error() {
-    for (src, said) in [
-        ("f as bs = as", "1:1: Parse: this is neither a signature"),
-        ("f (s as) = as", "1:6: Parse: expected `)` to close the `(`"),
-        ("f com = com", "1:3: Parse: `com` is a reserved word"),
-        ("f com W = W", "1:3: Parse: `com` is a reserved word"),
-        ("f com _ = z", "1:3: Parse: `com` is a reserved word"),
-        ("f = n com\n\ng = z", "1:7: Parse: `com` is a reserved word"),
-        (
-            "use a.b as com\nfrom c use d",
-            "1:12: Parse: expected the name",
-        ),
-        (
-            "from a use b as com\nfrom c use d",
-            "1:17: Parse: expected the name",
-        ),
-        ("mod com\nfrom c use d", "1:5: Parse: expected the child"),
-        (
-            "f n = elim n [ s as ↦ as ]",
-            "1:18: Parse: expected `↦`, found `as`",
-        ),
-        (
-            "f = λ (as , b). b",
-            "1:8: Parse: expected an expression, found `as`",
-        ),
-        (
-            "h_1 = z\nf as bs = as",
-            "2:1: Parse: this is neither a signature",
-        ),
-        // these say it themselves
-        (
-            "f (λ as. as) = z",
-            "1:6: Parse: `as` is a reserved word and cannot name a binder",
-        ),
-    ] {
-        let e = perr(src);
-        assert!(
-            e.starts_with(said) && e.matches('«').count() == 1,
-            "{src}\n{e}"
-        );
-    }
-}
-
-/// No escape is mentioned where none is taken, nor where the reserved word is rightly used and
-/// something else is at fault.
-#[test]
-fn no_escape_is_advised_where_it_would_not_help() {
-    for src in [
-        // no escape is taken: a fixity line; `deriving` anywhere
-        "infixl 5 in",
-        "f = λ deriving. z",
-        "f : (deriving : N) → N",
-        "data deriving : Type 0",
-        // the word heads what follows
-        "open import M",
-        "f = coe 0 1 (λ i. N) z",
-        "f = let A = Type in A",
-        // the `=` or the `↦` is missing or misspelled, or a typed binder stands on the left
-        "structure Foo where\n  x : N",
-        "structure Foo (A : Type 0) where\n  x : A",
-        "f x where\n  y = z",
-        "f\n  let x = z in x",
-        "f x λ y. y",
-        "T := Type 0",
-        "T := Type",
-        "f x := elim x [ z ↦ z | s n ↦ n ]",
-        "f n := coe 0 1 (i. N) n",
-        "id (A : Type 0) (x : A) : A",
-        "f (A : Type) x = x",
-        "f (i : 𝕀) = z",
-        "T := 𝕀",
-        "f x := 𝔽",
-        "f x := out_s x",
-        "f x := coe r s A x",
-        "f x = elim x [ z => out_s x ]",
-        "pub f x := z",
-        "pub\n  variable\n    A : Type 0",
-        "f n = elim n [ z => Type 0 | s m => m ]",
-        // the error has dealt with the word: a part of an operator's name
-        "◌in◌ : N → N → N\na in b = a",
-    ] {
-        let e = perr(src);
-        assert!(!e.contains('«'), "{src}\n{e}");
-    }
-    // (the name that a `use` line brings an item in as is a name like any other: the escape is advised, and taken)
-    for src in ["from M use f as in", "from M use f as do"] {
-        let e = perr(src);
-        assert_eq!(e.matches('«').count(), 1, "{src}\n{e}");
-    }
-    assert_eq!(sx("from M use f as «in»"), "(use (group M (f in)))");
-}
-
-/// The formatter lays the three coercions out alike.
-#[test]
-fn the_formatter_lays_the_three_coercions_out_alike() {
-    let format =
-        |src: &str| crate::fmt::format(src, antt_terms::StackBudget::UNLIMITED).expect("formats");
-    for word in ["coe", "fcoe", "tcoe"] {
-        let formatted = format(&format!("x = {word}   0  1 (i.  A  i)   (f  a)\n"));
-        assert_eq!(formatted, format!("x = {word} 0 1 (i. A i) (f a)\n"));
-        assert_eq!(format(&formatted), formatted);
-    }
-}
-
-#[test]
-fn the_formatter_keeps_a_tactics_name_from_the_option_of_another() {
-    for (body, left) in [
-        ("rw e (omega) steps 3000", "rw e (omega) steps 3000"),
-        (
-            "rw e ((Prim.omega)) steps 3000",
-            "rw e (Prim.omega) steps 3000",
-        ),
-        ("rw (omega) e steps 3000", "rw (omega) e steps 3000"),
-        ("rw e (x) steps 3000", "rw e x steps 3000"),
-        ("rw e (omega)", "rw e omega"),
-    ] {
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        let made = crate::fmt::format(&format!("t = {body}\n"), stack).expect("it parses");
-        assert_eq!(made, format!("t = {left}\n"));
-    }
-}
-
-#[test]
-fn the_formatter_joins_no_binders_whose_type_holds_a_section() {
-    let head = "data L : Type 0 where\n  one : A → L\n  none : L\n\ninfixl 6 ◌+◌\n◌+◌ : A\n\ninfix 9 +◌\n+◌ : A\n\n";
-    for (ty, joined) in [
-        ("Is one", true),
-        ("Is (◌+ x)", false),
-        ("Is (x +◌)", false),
-        ("Is (x ⊗◌)", false),
-        ("x + one x", true),
-        ("Is lib.none", false),
-        ("Is (one x)", true),
-        ("Is none", true),
-        ("Is (◌+◌ x x)", false),
-        ("Is (x + x)", true),
-    ] {
-        let apart = format!("{head}h : (a : {ty}) (c : {ty}) → A\n");
-        let expected = match joined {
-            true => format!("{head}h : (a c : {ty}) → A\n"),
-            false => apart.clone(),
+fn a_hosts_unused_variable_behind_a_lent_module_is_warned_of() {
+    use crate::session::entry::{Entry, GuestScope, ImportLine};
+    use crate::span::Span;
+    let said = antt_terms::with_large_stack(|stack| {
+        let src = "f|Specs.K → Specs.K|λ k. elim k [ Specs.wrap all_fine ↦ Specs.good | r ↦ r ]";
+        let place = |what: &str| {
+            let at = src.find(what).expect("in the text");
+            Span::new(at, at + what.len())
         };
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        assert_eq!(
-            crate::fmt::format(&apart, stack).expect("it parses"),
-            expected
-        );
-    }
-}
-
-/// A reserved word where a binder's name must stand is reported as that, at the word — not as
-/// whatever the word's own grammar makes of the rest (`(com : Type 0) → …` does not fail at the colon
-/// with "expected an atomic expression", `com` being a form).
-#[test]
-fn a_reserved_word_as_a_binder_name_says_so() {
-    for src in [
-        "idV : (com : Type 0) → com",
-        "f : {coe : Type 0} → coe",
-        "f : (fcoe : Type 0) → fcoe",
-        "h = λ tcoe. tcoe",
-        "g : (x in : A) → A",
-        "h = λ com. com",
-        "h = λ (as : A). as",
-        "k = let hcom = a in hcom",
-        "data D (com : Type 0) : Type 0 where\n  d : D com",
-        "mod _ (Type : T) where\n  f : T",
-    ] {
-        let e = perr(src);
-        assert!(
-            e.contains("is a reserved word and cannot name a binder"),
-            "{src}\n{e}"
-        );
-    }
-    // pointed at the word itself
+        let files = [("Specs".to_string(), SPECS.to_string())]
+            .into_iter()
+            .collect();
+        let lines = [ImportLine::new("Specs", Span::default())];
+        let opts = crate::session::CheckOptions::on(stack);
+        let mut files = crate::session::MemoryModules(files);
+        let mut entry = Entry::open("Mine", &lines, &mut files, opts).expect("it opens");
+        let mut names = crate::names::NameTable::unbranded(src);
+        let scope = GuestScope {
+            uses: super::leaves(&["Specs"]),
+            ..GuestScope::default()
+        };
+        let mut g = entry.builder().group(&[], &[]);
+        let (ty, body) = src[2..].split_once('|').expect("two terms");
+        let [ty, body] = [ty, body]
+            .map(|it| (entry.term(&mut names, &mut g, place(it), &scope)).expect("it is read"));
+        g.clause(crate::build::Lhs::Alias, body, Vec::new(), place("f"));
+        let f = names.name(&super::nm("f"), place("f")).expect("a name");
+        let submitted = entry.submit(&names, &g.function(f, ty).expect("closes"));
+        assert_eq!(submitted.reports[0].status, Status::Admitted);
+        submitted.reports[0].notes.clone()
+    });
     assert!(
-        perr("idV : (com : Type 0) → com").starts_with("1:8:"),
-        "{}",
-        perr("idV : (com : Type 0) → com")
+        matches!(&said[..], [(_, one)] if one.contains("write `Specs.all_fine`;")),
+        "{said:?}"
     );
-    // the words keep their meaning everywhere else (these parse)
-    for ok in [
-        "v = V r A B e",
-        "c = coe 0 1 (i. A) a",
-        "c = fcoe 0 1 (i. X p (e i)) a",
-        "c = f (tcoe r s (i. X (p i)) (g a)) b",
-        "c = tcoe 0 1 (_. X) λ x. x",
-        "abbrev t : (x : A) → V r A B x",
-        "l = λ x. let y = x in y",
-        // a parenthesized annotated `let` is no binder group
-        "p = (let n : A = a in n)",
-        "q = (x : A) → (let B : T = A in B)",
-        "r = (let y : (i = 0) → A = a in y) b",
+}
+
+#[test]
+fn a_definition_that_does_not_scope_keeps_its_marks() {
+    let (c, _) = warned(
+        "from Low use ℕ, zero, Bit\nfrom Bad use Off, few\n\nf : Bit → ℕ\nf Off = zero\n\ng : ℕ\nunfolding few\ng = zero\n",
+    );
+    assert_eq!(said(&c, "f").0, Status::Skipped);
+    assert!(
+        said(&c, "g").1.contains("was not admitted"),
+        "{:?}",
+        said(&c, "g")
+    );
+}
+
+#[test]
+fn a_lambdas_named_implicit_takes_no_name_that_would_match() {
+    let h = |x: &str| {
+        let text = format!("h : {{n : ℕ}} → T ℕ n → ℕ\nh = λ {{n = {x}}} t. zero\n");
+        said(&check(&text), "h")
+    };
+    assert_eq!(h("m").0, Status::Admitted);
+    for (x, is) in [("zero", "a constructor"), ("Off", "a `pattern abbrev`")] {
+        let words =
+            format!("`{x}` is {is} here, and the pattern of a λ or a `let` only binds names");
+        assert!(h(x).1.contains(&words), "{x}: {:?}", h(x));
+    }
+    // (a constructor that is being declared, and hides a definition of the prelude)
+    let text = "data G : Type 0 where\n  absurd : G\n  hh : (λ (absurd, b). b) (ℕ, G) → G\n";
+    let words = said(&check(text), "G").1;
+    assert!(words.contains("`absurd` is a constructor here"), "{words}");
+}
+
+#[test]
+fn a_missing_case_is_proposed_by_names_that_share_it_out() {
+    let low = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n
+pub data T (A : Type 0) : Type 0 where\n  tip : T A\n  bin : A → T A → T A\n
+pattern abbrev pub Done : T ℕ\nDone = tip\n
+pattern abbrev pub Next : ℕ → T ℕ → T ℕ\nNext n r = bin n r\n
+pub data L : Type 0 where\n  End : L\n  More : L → L\n";
+    let own = "from Low use ℕ, zero, suc, T, L, End, More, Done, Next\n
+pattern abbrev One : T ℕ → T ℕ\nOne r = Low.bin (suc zero) r\n
+pattern abbrev O : L → T (L × L) → T (L × L)\nO l r = Low.bin (End, l) r\n
+pattern abbrev I : L → L → T (L × L) → T (L × L)\nI k l r = Low.bin (More k, l) r\n
+pattern abbrev Last : L → T L\nLast l = Low.bin l Low.tip\n
+pattern abbrev Refused : T ℕ\nRefused = zero\n\n";
+    for (text, words) in [
+        ("it : T ℕ → ℕ\nit Done = zero", "`it (Next _ _) = …`"),
+        (
+            "it : T ℕ → ℕ\nit Done = zero\nit (Next zero r) = zero",
+            "`it (Next (suc _) r) = …`",
+        ),
+        (
+            "it : T (L × L) → ℕ\nit t = elim t [ Low.tip ↦ zero ]",
+            "cases:\n  O _ _ ↦ …\n  I _ _ _ ↦ …",
+        ),
+        (
+            "it : (A : Type 0) → T A → ℕ\nit A Low.tip = zero",
+            "`it A (Low.bin _ _) = …`",
+        ),
+        // (`Last` leaves the longer ones)
+        ("it : T L → ℕ\nit Low.tip = zero", "`it (Low.bin _ _) = …`"),
     ] {
-        assert!(
-            parse_file(ok, antt_terms::StackBudget::UNLIMITED).is_ok(),
-            "{ok}"
-        );
+        let top = format!("{own}{text}");
+        let c = run_over(&[("Low", low), ("Top", &top)], &["Top"], |opts| opts);
+        let said = said(&c, "it").1;
+        assert!(said.contains(words), "{text}: {said}");
     }
 }
 
 #[test]
-fn a_declarations_first_and_last_tokens_take_in_its_marks_and_its_blocks() {
-    let decls = [
-        "pub from a use b, c",
-        "pub mod B",
-        "infixl 6 ◌+◌",
-        "abbrev pub f : A → A",
-        "unfolding g h",
-        "f x = y\n  where\n    y : A\n    y = z\n      where\n        open r use z",
-        "pub data E : Type 0 where",
-        "data N : Type 0 where\n  z : N\n  ◌∷◌ : N → N → N\n  infixr 5 ◌∷◌",
-        "record R : Type 0 where\n  pub x : A",
-        "ruleset S = (f, g)",
-        "mutual\n  a : A\n  a = b",
-        "mod _ (x : A) where\n  axiom k : A",
-    ];
-    let src = decls.join("\n");
-    let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).expect("it parses");
-    let text = |d: &crate::cst::DeclId| {
-        let (first, last) = (cst.first_of_a_decl(*d), cst.last_of_a_decl(*d));
-        &src[toks.span(first).start as usize..toks.span(last).end as usize]
-    };
-    assert_eq!(cst.file.iter().map(text).collect::<Vec<_>>(), decls);
+fn goals_are_shown_beside_a_long_list() {
+    let own = "data L : Type 0 where\n  nil : L\n  cons : ℕ → L → L\n\npattern abbrev One : ℕ → L\nOne a = cons a nil\n\n";
+    let long = |last: &str| format!("{}{last}{}", "(cons x ".repeat(3_000), ")".repeat(3_000));
+    for text in [
+        format!(
+            "it : (x : ℕ) (l : L) → Id L l {} → ℕ\nit x (One a) p = ?\nit x l p = zero",
+            long("nil")
+        ),
+        format!(
+            "it : ℕ → L → ℕ\nit x (One a) = let l : L = {} in let p : Id L l l = refl in ?\nit x l = zero",
+            long("(cons ? nil)")
+        ),
+        format!(
+            "it : ℕ → L → ℕ\nit x (One a) = let p : Id L nil {} → ℕ = λ q. x in ?\nit x l = zero",
+            long("(cons ? nil)")
+        ),
+    ] {
+        let (status, said) = said(&check(&format!("{own}{text}")), "it");
+        assert_eq!(
+            (status, said.trim_start_matches('ℕ')),
+            (Status::HasHoles, "")
+        );
+    }
 }
 
+/// A missing case is proposed by a definition whose implicit argument an index tells.
 #[test]
-fn the_word_pattern_in_marks_is_a_name() {
-    let parses = |src| parse_file(src, antt_terms::StackBudget::UNLIMITED).is_ok();
-    assert!(parses("pattern abbrev one : N\n"));
-    assert!(!parses("«pattern» abbrev one : N\n"));
+fn a_case_is_proposed_by_a_definition_with_an_implicit_argument() {
+    let src = "data N : Type 0 where\n  z : N\n  s : N → N\ndata V : N → Type 0 where\n  vn : V z\n  vc : {n : N} → V n → V (s n)\n\
+        pattern abbrev more : {n : N} → V n → V (s n)\nmore r = vc r\nf : {n : N} → V n → N\nf vn = z\n";
+    let c = antt_terms::with_large_stack(move |stack| crate::session::check_file(src, stack));
+    let said = c.decls.last().expect("f").errors[0].message.to_string();
+    assert!(said.contains("`f (more _) = …`"), "{said}");
 }

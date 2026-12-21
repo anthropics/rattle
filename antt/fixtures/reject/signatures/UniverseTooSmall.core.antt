@@ -1,10 +1,15 @@
--- expect: reject [InvalidSignature] Wrap
+-- expect: reject [InvalidSignature] Q
+-- theory: B1, S7
+-- twin: accept/theory/B1AFieldAppliedToExternalTerms.core.antt; broken: the face's term f s is written as a β-redex (ascribed, as a raw redex must be)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A field's type must fit the sort's declared universe: ℓ_A ⊔ ℓ_X = ℓ_X
--- (docs/kernel/signatures.md R1 with docs/kernel/core.md's levels; no cumulativity).
--- `T : Type 0` means T's type, Type 0, lives in Type 1 — too big for a sort in Type 0.
--- Twin: accept/signatures/List.core.antt declares List {α} (A : Type α) : Type α.
+-- docs/kernel/theory-data.md, row B1 and 17.3 "Narrower than CH's grammar in one place":
+-- Cavallo-Harper apply any boundary term, app(m, M); antt only a field variable. A β-redex is
+-- refused though its reduct is in the grammar.
 
-data Wrap : Type 0 where
-  wrap : (T : Type 0) → T → Wrap
+data S : Type 0 where
+  b : S
+
+data Q : Type 0 where
+  hub : (f : S → Q) → Q
+  sp : (s : S) → (f : S → Q) → (i : 𝕀) → Q [i = 0 ↦ hub f | i = 1 ↦ (the (S → Q) (λ y. f y)) s]

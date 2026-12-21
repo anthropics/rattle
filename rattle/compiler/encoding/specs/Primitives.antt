@@ -1,54 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The formats that all others are built from.
+-- How a text is read from its pieces.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.base.specs.Text use Bytes, Text
-from Rattle.core.specs.Text.Str use is_utf8
-from Rattle.encoding.specs.Format use Format, fail, return, ◌>>=◌
-from RattleLemmas.Digits use from_le_bytes
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.encoding.types use spliced-Part as Part
+from RattleLemmas.Options use and_then
 from RattleLemmas.Tests use if◌then◌else◌
-from RattleLemmas.Widths use Width, bytes as byte_len, w32, w64, w8
 from native.Bool use leb, ltb
 from native.List use drop, get_or, length, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none as None, some as Some
+from std.Bool use ◌&&◌
+from std.List use List, [], ◌++◌
+from std.Option use Option, map, none as None, some as Some
+from std.Path use ◌≡◌
 
-unfoldable pub raw_bytes : ℕ → Format Bytes
-raw_bytes n = record {
-  read = λ input. if leb n (length input) then Some (take n input, drop n input) else None;
-}
+unfoldable pub between : List ℕ → (start end : ℕ) → Option (List ℕ)
+between bytes start end =
+    if leb start end && leb end (length bytes) then Some (drop start (take end bytes)) else None
 
-unfoldable pub little_endian : Width → Format ℕ
-little_endian width = do bytes ← raw_bytes (byte_len width); return (from_le_bytes width bytes)
+unfoldable pub byte_at : List ℕ → (position : ℕ) → ℕ
+byte_at bytes position = get_or bytes position 0
 
--- One byte, or else the byte 255 and a whole word. Each number has one form.
-unfoldable pub compact : Width → Format ℕ
-compact width = little_endian w8 >>= λ first.
-    if ltb first 255
-    then return first
-    else do n ← little_endian width; if ltb n 255 then fail else return n
+abbrev pub distance_at : List ℕ → (position : ℕ) → ℕ
+distance_at bytes position =
+    byte_at bytes (position + 1)
+    + byte_at bytes (position + 2) * 0x100
+    + byte_at bytes (position + 3) * 0x1_0000
 
-unfoldable pub byte_string : Format Bytes
-byte_string = do n ← little_endian w32; raw_bytes n
+unfoldable pub phrase_at : List ℕ → (number : ℕ) → Option (List ℕ)
+phrase_at bytes number =
+    let from = distance_at bytes (number * 4) in
+    if ltb (length bytes) (number * 4 + 4)
+    then None
+    else between bytes from (from + byte_at bytes (number * 4))
 
-unfoldable pub long_byte_string : Format Bytes
-long_byte_string = do n ← little_endian w64; raw_bytes n
+unfoldable pub piece_at : List ℕ → (position : ℕ) → Option (List ℕ)
+piece_at bytes position =
+    let first = byte_at bytes position in
+    let from = position - distance_at bytes position in
+    if ltb first 128 then between bytes (position + 1) (position + first + 2)
+    else if leb 224 first
+    then phrase_at bytes ((first - 224) * 0x100 + byte_at bytes (position + 1))
+    else if ltb position (distance_at bytes position) then None
+    else between bytes from (from + first - 124)
 
-unfoldable pub short_byte_string : Format Bytes
-short_byte_string = do n ← compact w32; raw_bytes n
+unfoldable pub after_piece : List ℕ → (position : ℕ) → ℕ
+after_piece bytes position =
+    let first = byte_at bytes position in
+    if ltb first 128 then position + first + 2
+    else if leb 224 first then position + 2
+    else position + 4
 
-unfoldable pub text : Format Text
-text = do bytes ← short_byte_string; if is_utf8 bytes then return bytes else fail
+unfoldable pub pieces_from : List ℕ → (position end most : ℕ) → Option (List ℕ)
+pieces_from bytes position end zero = Some []
+pieces_from bytes position end (suc most) =
+    if leb end position then Some []
+    else if ltb end (after_piece bytes position) then None
+    else and_then
+        (λ piece.
+          map (λ rest. piece ++ rest) (pieces_from bytes (after_piece bytes position) end most))
+        (piece_at bytes position)
 
--- An enum is one byte, which picks the format of what follows.
-unfoldable pub one_of : {A : Type 0} → List (Format A) → Format A
-one_of variants = do tag ← little_endian w8; get_or variants tag fail
+unfoldable pub unspliced : List ℕ → (start end : ℕ) → Option (List ℕ)
+unspliced bytes start end =
+    if ltb (length bytes) end then None else pieces_from bytes start end (end - start)
 
-unfoldable pub repeat : {A : Type 0} → Format A → ℕ → Format (List A)
-repeat item zero = return []
-repeat item (suc n) = do items ← repeat item n; last ← item; return (items ++ last ∷ [])
+abbrev pub ReadsAs : List ℕ → (start end : ℕ) → List ℕ → Type 0
+ReadsAs bytes start end text =
+    (most : ℕ) → end - start ≤ most → pieces_from bytes start end most ≡ Some text
 
-unfoldable pub list_of : {A : Type 0} → Format A → Format (List A)
-list_of item = do n ← compact w32; repeat item n
+-- The pieces from `start` to `end` give the text, whatever comes after them.
+unfoldable pub Spells : List ℕ → (start end : ℕ) → List ℕ → Type 0
+Spells bytes start end text =
+    (more rest : List ℕ) (last : ℕ)
+    → end ≤ last
+    → ReadsAs (bytes ++ more) end last rest
+    → ReadsAs (bytes ++ more) start last (text ++ rest)
+
+pub record Adds (old new text : List ℕ) : Type 0 where
+  pub keeps : new ≡ old ++ drop (length old) new
+  pub spells : Spells new (length old) (length new) text
+
+-- The text starts with these bytes.
+abbrev pub Matches : (bytes text : List ℕ) (from len : ℕ) → Type 0
+Matches bytes text from len =
+    (len ≤ 99)
+    × (len ≤ length text)
+    × (from + len ≤ length bytes)
+    × (take len (drop from bytes) ≡ take len text)
+
+-- They are still near after `pending` literal ones.
+abbrev pub Repeats : (bytes text : List ℕ) (pending from len : ℕ) → Type 0
+Repeats bytes text pending from len =
+    Matches bytes text from len
+    × ((at : ℕ) → at < 2 ^ 64 → at ≤ length bytes + pending * 2 → at - from ≤ 0xff_ffff)
+
+abbrev pub IsPhrase : (bytes text : List ℕ) (number len : ℕ) → Type 0
+IsPhrase bytes text number len =
+    (number < 8192) × (len ≤ length text) × (phrase_at bytes number ≡ Some (take len text))
+
+abbrev pub len_of : Part → ℕ
+len_of (Part.Phrase it) = it.len
+len_of (Part.Repeat it) = it.len
+
+-- The text starts with it.
+abbrev pub IsPart : (bytes text : List ℕ) (pending : ℕ) → Part → Type 0
+IsPart bytes text pending (Part.Phrase it) = (6 ≤ it.len) × IsPhrase bytes text it.number it.len
+IsPart bytes text pending (Part.Repeat it) =
+    (6 ≤ it.len) × Repeats bytes text pending it.from it.len

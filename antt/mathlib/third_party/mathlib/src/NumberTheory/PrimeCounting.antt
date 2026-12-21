@@ -1,422 +1,154 @@
--- Copyright (c) 2021 Bolton Bailey. All rights reserved.
+-- Copyright (c) 2020 Riccardo Brasca. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bolton Bailey, Ralf Stephan
+-- Authors: Riccardo Brasca
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Prime Counting Function
+-- # Primes congruent to one
 --
--- In this file we define the prime counting function: the function on natural numbers that returns
--- the number of primes less than or equal to its input.
---
--- ## Main Results
---
--- The main definitions for this file are
---
--- - `Nat.prime_counting`: The prime counting function π
--- - `Nat.prime_counting'`: π(n - 1)
--- - `Nat.primes_below`: The finset of primes less than n
--- - `Nat.primes_le`: The finset of primes less than or equal to n
---
--- We then prove that these are monotone in `Nat.Monotone-prime_counting` and
--- `Nat.Monotone-prime_counting'`. The last main theorem `Nat.prime_counting'-add-le` is an upper
--- bound on π' which arises by observing that all numbers greater than `k` and not coprime to `k`
--- are not prime, and so only at most φ(k)/k fraction of the numbers from `k` to `n` are prime.
---
--- ## Notation
---
--- In comments, we use the standard notation π to represent the prime counting function (and π' to
--- represent the reindexed version).
+-- We prove that, for any positive `k : ℕ`, there are infinitely many primes `p` such that
+-- `p ≡mod⟨ k ⟩ 1`.
 
-from mathlib.Algebra.Arithmetic.NatCoprime use Coprime-decidable
-use mathlib.Algebra.Order.SuccPred.Basic.Order
-from mathlib.Base.Steps use in_all₂
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Data.Nat.Prime.Defs use Nat-decidable_prime
-use mathlib.Data.Set.Image.Set
-from mathlib.Instances.Parts.Data use
-    basics, finsets, lattices, linear_ordered_monoids, naturals, ordered_monoids
-from mathlib.Order.Bounds.Basic use not-BddAbove-univ
-from mathlib.Order.Max use no_top_order_of_no_max_order
-use mathlib.Order.Monotone.Basic.StrictMono
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
-from mathlib.Prelude.Algebra use MulZeroClass-to_zero, add-le-add, le_self_add, zero-le, zero-le-one
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.CharP.Defs.NeZero
+from mathlib.Algebra.Field.ZMod use ZMod-field, ZMod-is_domain
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.Basic.Finite.Defs.Set
+use mathlib.Basic.Logic.Basic.Fact
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Data.Nat.ModEq use ◌≡modᵖ⟨◌⟩◌, ◌≡mod⟨◌⟩◌
+from mathlib.Data.ZMod.Basic use ZMod-char_p
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring
+use mathlib.Order.Filter.AtTopBot.Basic.Frequently
+from mathlib.Prelude.Algebra use
+    AddMonoidWithOne, CommRing, CommRing-to_comm_monoid, Field-to_division_ring, Int-ring,
+    IsStrictOrderedRing-to_is_ordered_ring, Nat-comm_semigroup, Nat-has_add, Nat-has_dvd,
+    Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_sub, Nat-is_strict_ordered_ring, Nat-mul_left_mono,
+    Nat-mul_one_class, Nat-non_assoc_semiring, Nat-semigroup, Nat-semiring, Ring,
+    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring, RingHom-fun_like-coe,
+    Semiring-to_non_assoc_semiring, dvd-mul_of_dvd_left, dvd-mul_of_dvd_right,
+    le-mul_of_le_of_one-le, ↑ℤ◌, ∣◌∣
 from mathlib.Prelude.Base use
-    enc, iff_by, insert, obtain, refl, suc, sym, zero, ℕ, ∃, ∅, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈◌,
-    ◌∉◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    El-encodes, ap, enc, fun_ext⁻, in_and, obtain, or_elim, subst, sym, Π_encodes, ℕ, ℤ, ℤ_coded, ∃,
+    ∥∥₁_mere, ≡_encodes, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finset, Monotone, SemilatticeInf-to_partial_order, Surjective, and_congr_left, le_refl,
-    le_trans, lt_irrefl, lt_of_lt_of_le, if◌then◌else◌, ♯◌
-from mathlib.Prelude.Topology use Tendsto, at_top
+    Nat-inhabited, Nat-linear_order, Nat-partial_order, Nat-preorder, PartialOrder-to_preorder,
+    Preorder-to_lt, eq-or-lt_of_le, le_of_lt, nonempty_of_inhabited, not-le, set_of
+from mathlib.Prelude.Topology use at_top, ∃ᶠ
+use mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot
 from mathlib.Solve.Omega use nat_arith
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Data.Finset.Basic.Finset use filter-insert, filter-union
-  pub from mathlib.Data.Finset.Card.Finset use card-le-card, card-union-le
-  pub from mathlib.Data.Finset.Defs.Finset use ext
-  pub from mathlib.Data.Finset.Filter.Finset use
-      mem-filter, mem-filterᵖ, mem_of_mem-filter, monotone_filter_right
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, mem-rangeᵖ, range-add-one
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use Ico-union-Ico-eq-Ico
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use
-      Icc, Ico, Ioc, Ioo, mem-Icc, mem-Ico, mem-Ioc, mem-Ioo
-  pub from mathlib.Order.Interval.Finset.Nat.Finset use range-eq-Ico
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-mod Monotone where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.Monotone use add-const
-  pub from mathlib.Order.Monotone.Defs.Monotone use comp, fold, id
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-mod Root where
-  pub from mathlib.Prelude.Algebra use zero-le
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use dvd-nat_abs
+  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use of_nat-dvd
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom, coe-cast_ring_hom
 
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use comm as Coprime-comm
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ, succ-le-succ, zero-le
-  pub from mathlib.Data.Nat.Count.Nat use count-Monotone, count-eq-card-filter-range
-  pub from mathlib.Data.Nat.Nth.Nat use
-      Surjective-count_of_Infinite-set_of_pred, count-eq-zero, count-nth_of_Infinite, nth,
-      nth-StrictMono, nth-mem_of_Infinite
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
-  pub from mathlib.Data.Nat.Prime.Nth.Nat use nth-Prime-zero-eq-two
-  pub from mathlib.Data.Nat.PrimeFin.Nat use Infinite-set_of_pred-Prime
-  pub from mathlib.Data.Nat.Totient.Nat use Ico-filter-Coprime-le, totient
-  pub from mathlib.Order.Interval.Finset.Nat.Nat use Ico-zero-eq-range
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.Data.Nat.Count.Nat use count
-  unfoldable pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+  pub from mathlib.Algebra.Arithmetic.Nat use ne_of_lt, succ-le_iff
+  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use symm as Coprime-symm
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast_ring_hom, coe-cast_ring_hom
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use dvd-factorial, factorial-pos
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ, min_fac-Prime, min_fac-dvd
+  pub from mathlib.Data.Nat.Prime.Infinite.Nat use exists_infinite_primes
+  pub from mathlib.Order.Filter.Cofinite.Nat use Frequently-at_top_iff_Infinite
 
-  pub mod Coprime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Coprime use of_lt-Prime
+  pub mod ModEq where
+    pub from mathlib.Data.Nat.ModEq.Nat.ModEq use iff_dvd', one, symm
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use one-le, one-lt, pos, two, two-le
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use Coprime-iff_not-dvd, pos
 
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
-  pub from mathlib.Logic.Function.Basic.Surjective use of_comp
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use add-at_top_iff_nat
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_top-at_top_of_Monotone'
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use eval₂-hom
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use IsRoot, eval, eval-map, eval₂
+  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Basic.Polynomial use
+      Coprime-of_root-cyclotomic, cyclotomic, map-cyclotomic_int
+  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Eval.Polynomial use
+      sub-one-lt-nat_abs-cyclotomic-eval
+
+  pub mod IsRoot where
+    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use fold
+    pub from mathlib.RingTheory.Polynomial.Cyclotomic.Roots.Polynomial.IsRoot use cyclotomic_iff
+
+mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use int_cast-ZMod-eq-zero_iff_dvd
+  pub from mathlib.Data.ZMod.Defs.ZMod use comm_ring
+  pub from mathlib.FieldTheory.Finite.Basic.ZMod use order_of-dvd-card-sub-one
 
 pub mod Nat where
-  -- A variant of the traditional prime counting function which gives the number of primes
-  -- *strictly* less than the input. More convenient for avoiding off-by-one errors.
-  unfoldable pub prime_counting' : ℕ → ℕ
-  prime_counting' n = count Primeᵖ n
-
-  -- The prime counting function: Returns the number of primes less than or equal to the input.
-  unfoldable pub prime_counting : (n : ℕ) → ℕ
-  prime_counting n = prime_counting' (n + 1)
-
-  pub prime_counting-eq-prime_counting'-succ : (n : ℕ) → prime_counting n ≡ prime_counting' (n + 1)
-  unfolding prime_counting
-  prime_counting-eq-prime_counting'-succ n = refl
-
-  pub prime_counting-sub-one : (n : ℕ) → prime_counting (n - 1) ≡ prime_counting' n
-  unfolding List.count_p List.count_p-go List.range List.range-loop prime_counting prime_counting'
-      count sub
-  prime_counting-sub-one zero = refl
-  prime_counting-sub-one (suc n) = refl
-
-  pub Monotone-prime_counting' : Monotone prime_counting'
-  unfolding prime_counting'
-  Monotone-prime_counting' = count-Monotone Primeᵖ
-
-  pub Monotone-prime_counting : Monotone prime_counting
-  unfolding prime_counting
-  Monotone-prime_counting =
-      Monotone.comp Monotone-prime_counting' (Monotone.add-const Monotone.id 1)
-
-  pub prime_counting'-nth-eq : (n : ℕ) → prime_counting' (nth Primeᵖ n) ≡ n
-  unfolding prime_counting'
-  prime_counting'-nth-eq n = count-nth_of_Infinite Infinite-set_of_pred-Prime n
-
-  -- The `n`th prime is greater or equal to `n + 2`.
-  pub add-two-le-nth-Prime : (n : ℕ) → n + 2 ≤ nth Primeᵖ n
-  add-two-le-nth-Prime n =
-      rw nth-Prime-zero-eq-two at
-        (StrictMono.add-le_nat (nth-StrictMono Infinite-set_of_pred-Prime) n 0)
-
-  pub Surjective-prime_counting' : Surjective prime_counting'
-  unfolding prime_counting'
-  Surjective-prime_counting' = Surjective-count_of_Infinite-set_of_pred Infinite-set_of_pred-Prime
-
-  pub Surjective-prime_counting : Surjective prime_counting
-  Surjective-prime_counting = Surjective.of_comp (
-      Surjective.fold
-        λ b. obtain (Surjective-Unfold-helper b) λ a ha. ∣ (a, prime_counting-sub-one a ∙ ha) ∣₁)
+  -- For any positive `k : ℕ` there exists an arbitrarily large prime `p` such that
+  -- `p ≡mod⟨ k ⟩ 1`.
+  pub exists_Prime-gt-ModEq-one :
+      {k : ℕ} (n : ℕ) (hk0 : k ≢ 0) → ∃ λ (p : ℕ). Prime p × (n < p × p ≡mod⟨ k ⟩ 1)
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  exists_Prime-gt-ModEq-one {k} n hk0 =
+      or_elim (eq-or-lt_of_le (one-le_iff_ne-zero.1 hk0))
+        (λ e.
+          obtain (exists_infinite_primes (n + 1))
+            λ p h. ∣ (p, (h.1, (succ-le_iff.0 h.0, subst (λ k. p ≡mod⟨ k ⟩ 1) e ModEq.one))) ∣₁)
+        λ hk1.
+          let hf : 1 ≤ n ! = factorial-pos n in
+          let hb2 : 2 ≤ k * n ! = le-mul_of_le_of_one-le {α = ℕ} (omega nat_arith) hf in
+          let hlt =
+            Polynomial.sub-one-lt-nat_abs-cyclotomic-eval {q = k * n ! } hk1 λ e. omega nat_arith in
+          let hgt : 1 < Int.nat_abs (Polynomial.eval (↑ℤ (k * n !)) (Polynomial.cyclotomic k ℤ)) =
+            omega nat_arith in
+          go _ (min_fac-Prime (Ne.symm (ne_of_lt hgt))) (min_fac-dvd _) (omega nat_arith)
     where
-      Surjective-Unfold-helper : (b : ℕ) → ∃ λ (a : ℕ). prime_counting' a ≡ b
-      Surjective-Unfold-helper b = Surjective.unfold Surjective-prime_counting' b
+      go : (P : ℕ)
+          → Prime P
+          → P ∣ Int.nat_abs (Polynomial.eval (↑ℤ (k * n !)) (Polynomial.cyclotomic k ℤ))
+          → 0 < k
+          → ∃ λ (p : ℕ). Prime p × (n < p × p ≡mod⟨ k ⟩ 1)
+      go P hp hdv h0 =
+          let instance hF = Fact.mk hp in
+          let instance rz : CommRing (ZMod P) = ZMod.comm_ring P in
+          let instance rr : Ring (ZMod P) = mathlib.Algebra.Ring.Defs.CommRing-to_ring in
+          let instance am : AddMonoidWithOne (ZMod P) =
+            mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_add_monoid_with_one in
+          let b : ZMod P = ⟦ cast_ring_hom (ZMod P) ⟧ (k * n !) in
+          let hr : Polynomial.IsRoot (Polynomial.cyclotomic k (ZMod P)) b = Polynomial.IsRoot.fold (
+            ap (λ (x : ZMod P). Polynomial.eval x (Polynomial.cyclotomic k (ZMod P)))
+              (fun_ext⁻ coe-cast_ring_hom (k * n !))
+            ∙ ap (Polynomial.eval _) (sym (Polynomial.map-cyclotomic_int k (ZMod P)))
+            ∙ Polynomial.eval-map _ _
+            ∙ ap
+                (λ (x : ZMod P).
+                  Polynomial.eval₂ (Int.cast_ring_hom (ZMod P)) x (Polynomial.cyclotomic k ℤ))
+                (sym (Int.cast-nat_cast (k * n !)) ∙ sym (fun_ext⁻ Int.coe-cast_ring_hom _))
+            ∙ Polynomial.eval₂-hom _ _
+            ∙ fun_ext⁻ Int.coe-cast_ring_hom _
+            ∙ (ZMod.int_cast-ZMod-eq-zero_iff_dvd _ P).1
+                (Int.dvd-nat_abs.0 (Int.of_nat-dvd.1 hdv))) in
+          let hpb =
+            (Prime.Coprime-iff_not-dvd hp).0
+              (Coprime-symm (Polynomial.Coprime-of_root-cyclotomic h0 hr)) in
+          let instance nz = NeZero.of_not-dvd (ZMod P) λ h. hpb (dvd-mul_of_dvd_left h _) in
+          ∣ (P, (hp,
+            ((not-le {α = ℕ}).0
+              λ ha. hpb (dvd-mul_of_dvd_right (dvd-factorial (Prime.pos hp) ha) k),
+            ModEq.symm (
+              (ModEq.iff_dvd' (Prime.pos hp)).1 (
+                subst (λ m. m ∣ P - 1)
+                  (sym (IsPrimitiveRoot.eq-order_of ((Polynomial.IsRoot.cyclotomic_iff).0 hr)))
+                  (ZMod.order_of-dvd-card-sub-one {a = b} λ e. hpb (
+                    (CharP.cast-eq-zero_iff (ZMod P) P _).0
+                      (sym (fun_ext⁻ coe-cast_ring_hom _) ∙ e)))))))) ∣₁
 
-  pub Tendsto-prime_counting' : Tendsto prime_counting' at_top at_top
-  Tendsto-prime_counting' =
-      Tendsto.at_top-at_top_of_Monotone' Monotone-prime_counting'
-        (rw (Set.range-eq-univ.1 Surjective-prime_counting') not-BddAbove-univ)
+  pub Frequently-at_top-ModEq-one :
+      {k : ℕ} (hk0 : k ≢ 0) → ∃ᶠ at_top λ (p : ℕ). Primeᵖ p ∧ᵖ p ≡modᵖ⟨ k ⟩ 1
+  Frequently-at_top-ModEq-one hk0 = Frequently.at_top.1 λ n.
+      obtain (exists_Prime-gt-ModEq-one n hk0)
+        λ p hp. ∣ (p, (le_of_lt hp.1.0, in_and (enc hp.0) (enc hp.1.1))) ∣₁
 
-  pub Tendsto-prime_counting : Tendsto prime_counting at_top at_top
-  unfolding prime_counting
-  Tendsto-prime_counting = (Tendsto.add-at_top_iff_nat 1).1 Tendsto-prime_counting'
-
-  pub mod Prime where
-    pub nth-Prime : (n : ℕ) → Prime (nth Primeᵖ n)
-    nth-Prime n = nth-mem_of_Infinite Infinite-set_of_pred-Prime n
-
-  pub prime_counting'-eq-zero_iff : {n : ℕ} → prime_counting' n ≡ 0 ↔ n ≤ 2
-  unfolding prime_counting'
-  prime_counting'-eq-zero_iff {n} =
-      rw nth-Prime-zero-eq-two at (count-eq-zero {p = Primeᵖ} (∣ (2, Prime.two) ∣₁) {n = n})
-
-  pub prime_counting-eq-zero_iff : {n : ℕ} → prime_counting n ≡ 0 ↔ n ≤ 1
-  unfolding prime_counting
-  prime_counting-eq-zero_iff {n} =
-      Iff.trans prime_counting'-eq-zero_iff (λ h. Nat-le-of-add-le-add-right-helper h, succ-le-succ)
-    where
-      Nat-le-of-add-le-add-right-helper : n + 1 ≤ 2 → n ≤ 1
-      Nat-le-of-add-le-add-right-helper h = le_of_succ-le-succ h
-
-  pub prime_counting-zero : prime_counting 0 ≡ 0
-  prime_counting-zero = prime_counting-eq-zero_iff.1 zero-le-one
-
-  pub prime_counting-one : prime_counting 1 ≡ 0
-  unfolding List.count_p List.count_p-go List.range List.range-loop prime_counting prime_counting'
-      count
-  prime_counting-one = refl
-
-  -- `primes_below n` is the set of primes less than `n` as a `Finset`.
-  unfoldable pub primes_below : (n : ℕ) → Finset ℕ
-  primes_below n = Finset.filter (λ p. Primeᵖ p) (Finset.range n)
-
-  -- `primes_le n` is the set of primes less than or equal to `n` as a `Finset`.
-  unfoldable pub primes_le : (n : ℕ) → Finset ℕ
-  primes_le n = primes_below (n + 1)
-
-  pub primes_below-eq-filter-range :
-      (n : ℕ) → primes_below n ≡ Finset.filter Primeᵖ (Finset.range n)
-  unfolding primes_below
-  primes_below-eq-filter-range n = refl
-
-  pub primes_le-eq-filter-range :
-      (n : ℕ) → primes_le n ≡ Finset.filter Primeᵖ (Finset.range (n + 1))
-  unfolding primes_below primes_le
-  primes_le-eq-filter-range n = refl
-
-  pub primes_below-zero : primes_below 0 ≡ ∅
-  unfolding Finset.empty Finset.filter Finset.range List.filter List.range List.range-loop
-      Multiset.filter Multiset.range Multiset.zero primes_below
-  primes_below-zero = refl
-
-  pub primes_below-one : primes_below 1 ≡ ∅
-  unfolding Finset.empty Finset.filter Finset.range List.filter List.range List.range-loop
-      Multiset.filter Multiset.range Multiset.zero primes_below
-  primes_below-one = refl
-
-  pub primes_below-two : primes_below 2 ≡ ∅
-  unfolding Finset.empty Finset.filter Finset.range List.filter List.range List.range-loop
-      Multiset.filter Multiset.range Multiset.zero primes_below
-  primes_below-two = refl
-
-  pub primes_le-zero : primes_le 0 ≡ ∅
-  unfolding primes_le
-  primes_le-zero = primes_below-one
-
-  pub primes_le-one : primes_le 1 ≡ ∅
-  unfolding primes_le
-  primes_le-one = primes_below-two
-
-  pub primes_below-eq-primes_le-sub-one : (n : ℕ) → primes_below n ≡ primes_le (n - 1)
-  unfolding Finset.filter Finset.range List.range List.range-loop Multiset.filter Multiset.range
-      primes_below primes_le sub
-  primes_below-eq-primes_le-sub-one zero = primes_below-zero ∙ sym primes_below-one
-  primes_below-eq-primes_le-sub-one (suc n) = refl
-
-  pub mem-primes_below : {k n : ℕ} → n ∈ primes_below k ↔ n < k × Prime n
-  unfolding primes_below Primeᵖ
-  mem-primes_below = iff_by (simp (Finset.mem-filterᵖ, Finset.mem-rangeᵖ))
-
-  pub mem-primes_le : {p n : ℕ} → p ∈ primes_le n ↔ p ≤ n × Prime p
-  unfolding primes_le
-  mem-primes_le = Iff.trans mem-primes_below (and_congr_left λ _. Order.lt-add-one_iff)
-
-  pub mod Prime where
-    pub of_mem-primes_below : {p n : ℕ} (h : p ∈ primes_below n) → Prime p
-    unfolding primes_below
-    of_mem-primes_below h = grind Finset.mem-filter
-
-    pub of_mem-primes_le : {p n : ℕ} (hp : p ∈ primes_le n) → Prime p
-    unfolding primes_le
-    of_mem-primes_le hp = of_mem-primes_below hp
-
-  pub lt_of_mem-primes_below : {p n : ℕ} (h : p ∈ primes_below n) → p < n
-  unfolding primes_below
-  lt_of_mem-primes_below h = grind (Finset.mem_of_mem-filter, Finset.mem-range)
-
-  pub le_of_mem-primes_le : {p n : ℕ} (hp : p ∈ primes_le n) → p ≤ n
-  le_of_mem-primes_le hp = (mem-primes_le.0 hp).0
-
-  pub one-lt_of_mem-primes_below : {p n : ℕ} (hp : p ∈ primes_below n) → 1 < p
-  one-lt_of_mem-primes_below hp = Prime.one-lt (Prime.of_mem-primes_below hp)
-
-  pub one-lt_of_mem-primes_le : {p n : ℕ} (hp : p ∈ primes_le n) → 1 < p
-  unfolding primes_le
-  one-lt_of_mem-primes_le hp = one-lt_of_mem-primes_below hp
-
-  pub two-le_of_mem-primes_below : {p n : ℕ} (hp : p ∈ primes_below n) → 2 ≤ p
-  two-le_of_mem-primes_below hp = Prime.two-le (Prime.of_mem-primes_below hp)
-
-  pub two-le_of_mem-primes_le : {p n : ℕ} (hp : p ∈ primes_le n) → 2 ≤ p
-  unfolding primes_le
-  two-le_of_mem-primes_le hp = two-le_of_mem-primes_below hp
-
-  pub primes_below-eq-filter-Ico-zero :
-      (n : ℕ) → primes_below n ≡ Finset.filter Primeᵖ (Finset.Ico 0 n)
-  unfolding primes_below
-  primes_below-eq-filter-Ico-zero n = rw (Ico-zero-eq-range n)
-
-  pub primes_le-eq-filter-Icc-zero : (n : ℕ) → primes_le n ≡ Finset.filter Primeᵖ (Finset.Icc 0 n)
-  primes_le-eq-filter-Icc-zero n = Finset.ext λ a. Iff.trans mem-primes_le (
-      Iff.trans
-        (and_congr_left λ _. (λ h. Finset.mem-Icc.1 (Root.zero-le, h), λ h. (Finset.mem-Icc.0 h).1))
-        (Iff.symm Finset.mem-filter))
-
-  pub primes_below-eq-filter-Ioo-zero :
-      (n : ℕ) → primes_below n ≡ Finset.filter Primeᵖ (Finset.Ioo 0 n)
-  primes_below-eq-filter-Ioo-zero n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_below.0 h in
-          Finset.mem-filter.1 (Finset.mem-Ioo.1 (Prime.pos b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_below.1 ((Finset.mem-Ioo.0 a).1, b))
-
-  pub primes_le-eq-filter-Ioc-zero : (n : ℕ) → primes_le n ≡ Finset.filter Primeᵖ (Finset.Ioc 0 n)
-  primes_le-eq-filter-Ioc-zero n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_le.0 h in
-          Finset.mem-filter.1 (Finset.mem-Ioc.1 (Prime.pos b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_le.1 ((Finset.mem-Ioc.0 a).1, b))
-
-  pub primes_below-eq-filter-Ico-one :
-      (n : ℕ) → primes_below n ≡ Finset.filter Primeᵖ (Finset.Ico 1 n)
-  primes_below-eq-filter-Ico-one n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_below.0 h in
-          Finset.mem-filter.1 (Finset.mem-Ico.1 (Prime.one-le b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_below.1 ((Finset.mem-Ico.0 a).1, b))
-
-  pub primes_le-eq-filter-Icc-one : (n : ℕ) → primes_le n ≡ Finset.filter Primeᵖ (Finset.Icc 1 n)
-  primes_le-eq-filter-Icc-one n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_le.0 h in
-          Finset.mem-filter.1 (Finset.mem-Icc.1 (Prime.one-le b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_le.1 ((Finset.mem-Icc.0 a).1, b))
-
-  pub primes_below-eq-filter-Ioo-one :
-      (n : ℕ) → primes_below n ≡ Finset.filter Primeᵖ (Finset.Ioo 1 n)
-  primes_below-eq-filter-Ioo-one n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_below.0 h in
-          Finset.mem-filter.1 (Finset.mem-Ioo.1 (Prime.one-lt b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_below.1 ((Finset.mem-Ioo.0 a).1, b))
-
-  pub primes_le-eq-filter-Ioc-one : (n : ℕ) → primes_le n ≡ Finset.filter Primeᵖ (Finset.Ioc 1 n)
-  primes_le-eq-filter-Ioc-one n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_le.0 h in
-          Finset.mem-filter.1 (Finset.mem-Ioc.1 (Prime.one-lt b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_le.1 ((Finset.mem-Ioc.0 a).1, b))
-
-  pub primes_below-eq-filter-Ico-two :
-      (n : ℕ) → primes_below n ≡ Finset.filter Primeᵖ (Finset.Ico 2 n)
-  primes_below-eq-filter-Ico-two n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_below.0 h in
-          Finset.mem-filter.1 (Finset.mem-Ico.1 (Prime.two-le b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_below.1 ((Finset.mem-Ico.0 a).1, b))
-
-  pub primes_le-eq-filter-Icc-two : (n : ℕ) → primes_le n ≡ Finset.filter Primeᵖ (Finset.Icc 2 n)
-  primes_le-eq-filter-Icc-two n = Finset.ext λ p.
-      (λ h.
-          let (a, b) = mem-primes_le.0 h in
-          Finset.mem-filter.1 (Finset.mem-Icc.1 (Prime.two-le b, a), b),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-primes_le.1 ((Finset.mem-Icc.0 a).1, b))
-
-  pub primes_below_mono : Monotone primes_below
-  unfolding ◌≤ᵖ◌
-  primes_below_mono = Monotone.fold λ a b hab. in_all₂ λ x h.
-      let (l, q) = mem-primes_below.0 h in
-      let c : x < b = omega nat_arith in mem-primes_below.1 (c, q)
-
-  pub primes_le_mono : Monotone primes_le
-  unfolding ◌≤ᵖ◌
-  primes_le_mono = Monotone.fold λ a b hab. in_all₂ λ x h.
-      let (l, q) = mem-primes_le.0 h in let c : x ≤ b = omega nat_arith in mem-primes_le.1 (c, q)
-
-  pub primes_below-eq_1 : (n : ℕ) → primes_below n ≡ Finset.filter (λ p. Primeᵖ p) (Finset.range n)
-  unfolding primes_below
-  primes_below-eq_1 n = refl
-
-  pub primes_below-succ : (n : ℕ)
-      → primes_below (n + 1) ≡ (if Primeᵖ n then insert n (primes_below n) else primes_below n)
-  unfolding primes_below
-  primes_below-succ n = rw (Finset.range-add-one, Finset.filter-insert)
-
-  pub primes_le-succ : (n : ℕ)
-      → primes_le (n + 1) ≡ (if Primeᵖ (n + 1) then insert (n + 1) (primes_le n) else primes_le n)
-  unfolding primes_le
-  primes_le-succ n = primes_below-succ (n + 1)
-
-  pub not_mem-primes_below : (n : ℕ) → n ∉ primes_below n
-  not_mem-primes_below n hn = lt_irrefl n (lt_of_mem-primes_below hn)
-
-  pub not_mem-primes_le : (n : ℕ) → n + 1 ∉ primes_le n
-  unfolding primes_le
-  not_mem-primes_le n = not_mem-primes_below (n + 1)
-
-  -- The cardinality of the finset `primes_below n` equals the counting function
-  -- `prime_counting'` at `n`.
-  pub primes_below-card-eq-prime_counting' : (n : ℕ) → ♯ (primes_below n) ≡ prime_counting' n
-  unfolding prime_counting' primes_below
-  primes_below-card-eq-prime_counting' n = sym (count-eq-card-filter-range Primeᵖ n)
-
-  -- The cardinality of the finset `primes_le n` equals the counting function
-  -- `prime_counting` at `n`.
-  pub primes_le-card-eq-prime_counting : (n : ℕ) → ♯ (primes_le n) ≡ prime_counting n
-  unfolding prime_counting primes_le
-  primes_le-card-eq-prime_counting n = primes_below-card-eq-prime_counting' (n + 1)
-
-  -- A linear upper bound on the size of the `prime_counting'` function
-  pub prime_counting'-add-le : {a k : ℕ} (h0 : a ≢ 0) (h1 : a < k) (n : ℕ)
-      → prime_counting' (k + n) ≤ prime_counting' k + totient a * (n / a + 1)
-  unfolding prime_counting'
-  prime_counting'-add-le {k} h0 h1 n =
-      let e2 : ♯ (Finset.filter Primeᵖ (Finset.Ico 0 k)) ≡ prime_counting' k =
-        rw (count-eq-card-filter-range, Finset.range-eq-Ico) in
-      let c3 = Finset.card-le-card (
-        Finset.monotone_filter_right (Finset.Ico k (k + n)) λ x hp pp. enc (Coprime-comm.0
-            (Coprime.of_lt-Prime h0 (lt_of_lt_of_le h1 (Finset.mem-Ico.0 hp).0) pp))) in
-      rw (count-eq-card-filter-range Primeᵖ (k + n), Finset.range-eq-Ico (k + n),
-          ← Finset.Ico-union-Ico-eq-Ico (zero-le k) le_self_add,
-          Finset.filter-union Primeᵖ (Finset.Ico 0 k) (Finset.Ico k (k + n)))
-        (le_trans
-          (Finset.card-union-le (Finset.filter Primeᵖ (Finset.Ico 0 k))
-            (Finset.filter Primeᵖ (Finset.Ico k (k + n))))
-          (rw e2 (
-            add-le-add (le_refl (prime_counting' k)) (le_trans c3 (Ico-filter-Coprime-le k n h0)))))
-
-  pub prime_counting-add-le : {a k : ℕ} (h0 : a ≢ 0) (h1 : a ≤ k) (n : ℕ)
-      → prime_counting (k + n) ≤ prime_counting k + totient a * (n / a + 1)
-  unfolding prime_counting
-  prime_counting-add-le {k} h0 h1 n =
-      let e : k + n + 1 ≡ k + 1 + n = omega nat_arith in
-      rw e (prime_counting'-add-le h0 (Order.lt-add-one_iff.1 h1) n)
-
--- ── rulesets
-pub ruleset simps = (Nat.primes_le-card-eq-prime_counting, Nat.primes_below-one, Nat.primes_le-zero,
-    Nat.Prime.nth-Prime, Nat.prime_counting'-nth-eq, Nat.primes_below-zero,
-    Nat.prime_counting'-eq-zero_iff, Nat.prime_counting-eq-zero_iff, Nat.prime_counting-sub-one,
-    Nat.prime_counting-zero, Nat.primes_below-two, Nat.primes_le-one, Nat.prime_counting-one)
+  -- For any positive `k : ℕ` there are infinitely many primes `p` such that `p ≡mod⟨ k ⟩ 1`.
+  pub Infinite-set_of_pred-Prime-ModEq-one :
+      {k : ℕ} (hk0 : k ≢ 0) → Set.Infinite (set_of λ (p : ℕ). Primeᵖ p ∧ᵖ p ≡modᵖ⟨ k ⟩ 1)
+  Infinite-set_of_pred-Prime-ModEq-one hk0 =
+      Frequently-at_top_iff_Infinite.0 (Frequently-at_top-ModEq-one hk0)

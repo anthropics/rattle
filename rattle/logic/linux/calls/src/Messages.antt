@@ -1,93 +1,182 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `sendmsg` and `recvmsg` mean for MIR. Their operands are a descriptor, a pointer to a header,
--- and flags. The header has a list of buffers and maybe an address, but no control data.
+-- What the table computes to.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from RattleDenotation.Platform use Buffer, Footprint, SystemCall
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, from_offset, read_digits
-from RattleLanguage.Options use all, only_if, ◌>>=◌
-from RattleLanguage.Syntax use u32
-from RattleLanguage.Value use Pointer, Value, int, ptr
-from RattleLinux.Translation use no_load
-from RattleLinux.Vectored use at_cursor, list_at, list_footprint, may_list, pointer_in, vectored
-from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from RattleCallTable.Abi.Sysno use Sysno, number, numbers
+use RattleCallTable.Base.Bits
+use RattleCallTable.Linux.External.Checks
+use RattleCallTable.Linux.External.Rows
+use RattleCallTable.Linux.External.Signature
+from RattleCallTable.Linux.External.Signature use Param, Result
+use RattleCallTable.Std.BitVec
+from RattleDenotation.Platform use SystemCall
+from RattleLanguage.Options use bind, find
+from RattleLinux.Attributes use with_attribute
+from RattleLinux.Messages use message
+pub from RattleLinux.Row use Row, row
+pub from RattleLinux.Rows use rows
+from RattleLinux.SystemCalls use
+    Entry, allowed, by_row, exit_group, linux_calls, may_receive, may_send, meaning, report,
+    room_of, same_name
+from RattleLinux.Translation use Kind, kind_of
+from RattleLinux.Vectored use Position, at_cursor, at_offset, vectored, with_flags
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub record Header : Type 0 where
-  pub address : Option Buffer
-  pub list : Pointer
-  pub count : ℕ
+-- `unfolding call_table` evaluates `linux_calls` and `call_name`, for any row.
+unfoldable pub call_table : Unit {0}
+unfolding number numbers Checks.flagsBut Checks.fraction Checks.twice Checks.outTime Checks.timespec
+    Checks.sleepTime Checks.itimerspec Checks.relative Checks.position Checks.eventCount
+    Checks.randomFlags Checks.processNumber Checks.outTimes Checks.outUsage Rows.transfers
+    Rows.descriptors Rows.storage Rows.fileLocks Rows.fcntls Rows.terminalIoctls Rows.fileIoctls
+    Rows.deviceIoctls Rows.queries Rows.quotas Rows.changes Rows.events Rows.mounts Rows.interfaces
+    Rows.sendFlags Rows.recvFlagBits Rows.recvFlags Rows.recvTruncFlags Rows.sockets Rows.upTo
+    Rows.socketOptions Rows.options Rows.timers Rows.hangs Rows.waits Rows.signals Rows.identity
+    Rows.namespaces Rows.prctls Rows.scheduling Rows.memory Rows.systemV Rows.messageQueues
+    Rows.usage Rows.limits Rows.keys Rows.Signature-external Rows.Signature-find
+    Signature.Result-prompt Signature.Result-cutErrors Signature.Param-core Signature.Param-truncate
+    Signature.Param-accepts Signature.locking Signature.lockingAlone Signature.lockless
+    Signature.raising Signature.onFds Signature.opening Signature.making Signature.prompts
+    Signature.ifCloexec Signature.mayGrowFile Signature.fd Signature.lateFd Signature.dirFd
+    Signature.socketFd Signature.socklen Signature.socketFamilies Signature.accepts Bits.field
+    Bits.slice Bits.zext BitVec.toNat BitVec.ofNat BitVec.setWidth BitVec.◌>>>◌ BitVec.◌&&&◌
+    BitVec.~~~◌
+call_table = tt
 
--- Linux ignores the other bytes, so they needn't be initialized.
-abbrev pub header_in : Bytes → Option Header
-header_in bytes = do
-  start ← pointer_in bytes
-  size ← read_digits 4 (from_offset 8 bytes)
-  list ← pointer_in (from_offset 16 bytes)
-  count ← read_digits 8 (from_offset 24 bytes)
-  control ← read_digits 8 (from_offset 32 bytes)
-  control_size ← read_digits 8 (from_offset 40 bytes)
-  only_if (eqb (control + control_size) 0 && (eqb start.address 0 || ltb 0 size)) (record {
-    address = cond (eqb start.address 0) none (some (record { start = start; size = size }));
-    list = list;
-    count = count;
-  })
+abbrev pub room_in : Row → ℕ
+room_in it = room_of (it.name, it.call)
 
-mod _ (header : Pointer) where
-  abbrev pub field_at : (offset size : ℕ) → Buffer
-  field_at offset size = record {
-    start = record header { address = header.address + offset };
-    size = size;
-  }
+abbrev pub kinds_of : Row → List Kind
+kinds_of it = map (kind_of (room_in it)) it.params
 
-  -- What a call has besides its list. Its options are its flags, its address, that one's size, its
-  -- control data and that one's size, with 1 for a pointer. `recvmsg` writes back the address's size,
-  -- and has two more pointers: to the control data's size and to the message's flags.
-  abbrev pub besides_list : (fills : Bool) (flags : ℕ) (address : Option Buffer) → Footprint
-  besides_list false flags none = record {
-    arguments = [ flags, 0, 0, 0, 0 ];
-    sent = [];
-    filled = [];
-  }
-  besides_list false flags (some it) = record {
-    arguments = [ flags, 1, it.size, 0, 0 ];
-    sent = [ it ];
-    filled = [];
-  }
-  besides_list true flags none = record {
-    arguments = [ flags, 0, 0, 0, 0, 1, 1 ];
-    sent = [];
-    filled = [ field_at 40 8, field_at 48 4 ];
-  }
-  besides_list true flags (some it) = record {
-    arguments = [ flags, 1, 1, 0, 0, 1, 1 ];
-    sent = [ field_at 8 4 ];
-    filled = [ it, field_at 8 4, field_at 40 8, field_at 48 4 ];
-  }
+abbrev pub call_of : Row → SystemCall
+call_of it = by_row (it.name, it.call) it.result it.params
 
-abbrev pub header_at : Pointer → Buffer
-header_at start = record { start = start; size = 56 }
+abbrev pub open_ : Row
+open_ = row "open" Sysno.open_ 2 Result.small [ Param.cString, Param.int, Param.int ]
 
-mod _ (fills : Bool) (may_pass : (flags : ℕ) → Bool) where
-  -- No listed buffer may fill the header either.
-  abbrev pub message_footprint : (header list : Bytes) → List Value → Option Footprint
-  message_footprint header list [ int u32 (pos descriptor), ptr start, int u32 (pos flags) ] = do
-    it ← header_in header
-    let more = besides_list start fills flags it.address
-    own ← list_footprint fills descriptor it.list it.count more.arguments list
-    only_if (may_pass flags && all (may_list true (header_at start)) own.filled)
-        (record own { sent = own.sent ++ more.sent; filled = own.filled ++ more.filled })
-  message_footprint _ _ _ = none
+abbrev pub openat : Row
+openat =
+    row "openat" Sysno.openat 257 Result.small [ Param.int, Param.cString, Param.int, Param.int ]
 
-  abbrev pub message : SystemCall
-  message = record (vectored fills at_cursor) {
-    header = elim [ _ ∷ ptr start ∷ _ ↦ header_at start | _ ↦ no_load ];
-    list =
-        λ header _. elim (header_in header) [ some it ↦ list_at it.list it.count | none ↦ no_load ];
-    footprint = message_footprint;
-  }
+abbrev pub mq_open : Row
+mq_open =
+    row "mq_open" Sysno.mq_open 240 Result.small
+      [ Param.cString, Param.int, Param.int, Param.inStruct 64 ]
+
+abbrev pub sendto : Row
+sendto = row "sendto" Sysno.sendto 44 Result.wide [ Param.int, Param.inCounted 2, Param.long,
+    Param.flags 0x7bff_ffef, Param.inSized 5, Param.int ]
+
+-- Whether it fills its buffers, and what follows their count.
+abbrev pub Vectored : Type 0
+Vectored = Bool × Position
+
+abbrev pub vectored_row : Vectored → Row
+vectored_row (fills, position) =
+    let name : String × Sysno × ℕ = elim position [
+      | at_cursor ↦ cond fills ("readv", Sysno.readv, 19) ("writev", Sysno.writev, 20)
+      | at_offset ↦ cond fills ("preadv", Sysno.preadv, 295) ("pwritev", Sysno.pwritev, 296)
+      | with_flags ↦ cond fills ("preadv2", Sysno.preadv2, 327) ("pwritev2", Sysno.pwritev2, 328)
+    ] in
+    let options : List Param = elim position [
+      | at_cursor ↦ []
+      | at_offset ↦ [ Param.long ]
+      | with_flags ↦ [ Param.long, Param.long, Param.int ]
+    ] in
+    row name.0 name.1 name.2 Result.wide
+      (Param.int ∷ cond fills (Param.outIovec 2) (Param.inIovec 2) ∷ Param.iovcnt 1 ∷ options)
+
+abbrev pub message_row : (fills : Bool) → Row
+message_row fills =
+    row (cond fills "recvmsg" "sendmsg") (cond fills Sysno.recvmsg Sysno.sendmsg) (cond fills 47 46)
+      Result.wide [ Param.int, Param.long, Param.int ]
+
+abbrev pub message_flags : (fills : Bool) (flags : ℕ) → Bool
+message_flags fills = cond fills may_receive may_send
+
+abbrev pub attribute_row : (fills : Bool) → Row
+attribute_row true = row "getxattrat" Sysno.getxattrat 464 Result.wide [ Param.int, Param.cString,
+    Param.int, Param.cString, Param.outOrCount 5 1, Param.int, Param.const 0 ]
+attribute_row false =
+    row "setxattrat" Sysno.setxattrat 463 Result.zero
+      [ Param.int, Param.cString, Param.int, Param.cString, Param.inSized 5, Param.int, Param.int ]
+
+-- A call that finds its buffers in memory.
+pub data Indirect : Type 0 where
+  by_list : Vectored → Indirect
+  by_header by_attribute : (fills : Bool) → Indirect
+
+abbrev pub indirect_calls : List Indirect
+indirect_calls = [ by_list (true, at_cursor), by_list (false, at_cursor), by_list (true, at_offset),
+    by_list (false, at_offset), by_list (true, with_flags), by_list (false, with_flags),
+    by_header true, by_header false, by_attribute true, by_attribute false ]
+
+abbrev pub indirect_row : Indirect → Row
+indirect_row (by_list it) = vectored_row it
+indirect_row (by_header fills) = message_row fills
+indirect_row (by_attribute fills) = attribute_row fills
+
+abbrev pub indirect_call : Indirect → SystemCall
+indirect_call (by_list it) = vectored it.0 it.1
+indirect_call (by_header fills) = message fills (message_flags fills)
+indirect_call (by_attribute fills) = with_attribute (call_of (attribute_row fills))
+
+abbrev pub all_rows : List Row
+all_rows = rows ++ map indirect_row indirect_calls
+
+abbrev pub last_calls : List Indirect → List (String × SystemCall)
+last_calls among =
+    map (λ it. ((indirect_row it).name, indirect_call it)) among ++ [ ("exit_group", exit_group) ]
+
+abbrev pub own_calls : List (String × SystemCall)
+own_calls = map (λ (it : Row). (it.name, call_of it)) rows ++ last_calls indirect_calls
+
+abbrev pub computed : List (String × SystemCall)
+computed = ("report", report) ∷ own_calls
+
+pub as_numbered :
+    map (λ (it : Entry). number it.1) allowed ≡ map (λ (it : Row). it.number) all_rows ++ [ 231 ]
+unfolding call_table
+as_numbered = refl
+
+abbrev look_up :
+    {A : Type 0} → String → (String × A → Option SystemCall) → List (String × A) → Option SystemCall
+look_up name f entries = bind (find (λ (it : String × _). same_name it.0 name) entries) f
+
+in_map :
+    {A : Type 0} (name : String) (f : String × A → Option SystemCall) (entries : List (String × A))
+    → look_up name f entries
+      ≡ look_up name
+          (λ (it : String × Option SystemCall). it.1)
+          (map (λ (it : String × A). (it.0, f it)) entries)
+in_map _ _ [] = refl
+in_map name f (_ ∷ rest) = grind_qf only (in_map name f rest)
+
+as_allowed : (name : String)
+    → look_up name (λ (it : String × SystemCall). some it.1) own_calls
+      ≡ look_up name meaning allowed
+unfolding call_table
+as_allowed name =
+    in_map name (λ (it : String × SystemCall). some it.1) own_calls
+    ∙ sym (in_map name meaning allowed)
+
+first_or_later :
+    (is_first : Bool) (first : String × SystemCall) (later : Option (String × SystemCall))
+    → bind (cond is_first (some first) later) (λ it. some it.1)
+      ≡ cond is_first (some first.1) (bind later λ it. some it.1)
+first_or_later true _ _ = refl
+first_or_later false _ _ = refl
+
+pub as_computed : (name : String)
+    → bind (find (λ (it : String × SystemCall). same_name it.0 name) computed) (λ it. some it.1)
+      ≡ linux_calls name
+as_computed name =
+    first_or_later (same_name "report" name) ("report", report)
+      (find (λ (it : String × SystemCall). same_name it.0 name) own_calls)
+    ∙ ap (cond (same_name "report" name) (some report)) (as_allowed name)

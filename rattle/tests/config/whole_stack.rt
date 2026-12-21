@@ -1,23 +1,38 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A thread can use all of the stack that it asks for, whatever its thread locals take.
+load("//bazel:logic.bzl", "logic_test")
+load("//bazel:rules.bzl", "rattle_binary")
 
-use std::thread;
+rattle_binary(
+    name = "deep",
+    proved = False,
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//library/std",
+    ],
+)
 
-const STACK_BYTES: usize = 64 << 10;
+rattle_binary(
+    name = "deep.proved",
+    tags = ["manual"],
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//library/std",
+    ],
+)
 
-#[thread_local]
-static LARGE: [u8; 100_000];
-
-/// The frame may hold the array twice.
-fn fill() -> u8 {
-    let mut bytes = [1u8; STACK_BYTES / 2 - 512];
-    let last = unsafe { &LARGE }[99_999] as usize + bytes.len() - 1;
-    bytes[last] = 0;
-    bytes[last] + bytes[0] - 1
-}
-
-fn main() -> u8 {
-    thread::spawn_with_stack(STACK_BYTES, || fill()).join()
-}
+logic_test(
+    name = "steps_test",
+    size = "medium",
+    compiler = "//bazel:rattle",
+    data = [
+        ":deep",
+        "//library/core:core_files",
+    ],
+    program = "deep.sh",
+)

@@ -1,368 +1,705 @@
--- Copyright (c) 2022 Kexing Ying. All rights reserved.
+-- Copyright (c) 2021 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kexing Ying
+-- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Egorov theorem
+-- # Essential supremum and infimum
 --
--- This file contains the Egorov theorem which states that an almost everywhere convergent
--- sequence on a finite measure space converges uniformly except on an arbitrarily small set.
--- This theorem is useful for the Vitali convergence theorem as well as theorems regarding
--- convergence in measure.
+-- We define the essential supremum and infimum of a function `f : α → β` with respect to a measure
+-- `μ` on `α`. The essential supremum is the infimum of the constants `c : β` such that `f x ≤ c`
+-- almost everywhere.
 --
--- ## Main results
+-- There is a different quantity which is sometimes also called essential supremum: the least
+-- upper-bound among measurable functions of a family of measurable functions (in an
+-- almost-everywhere sense). We do not define that quantity here, which is simply the supremum of a
+-- map with values in `α →ₘ⟨ μ ⟩ β` (see `mathlib.MeasureTheory.Function.AeEqFun`).
 --
--- * `TendstoUniformlyOn.of_ae-Tendsto`: Egorov's theorem which shows that a sequence of
---   almost everywhere convergent functions converges uniformly except on an arbitrarily small set.
+-- ## Main definitions
+--
+-- * `ess_sup f μ = limsup f (ae μ)`
+-- * `ess_inf f μ = liminf f (ae μ)`
 
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Module.Torsion.Free.Module
+use mathlib.Algebra.Notation.Support.Function
 from mathlib.Basic.EnnReal.Basic use
-    EnnReal-add_comm_monoid, EnnReal-add_comm_monoid_with_one, EnnReal-coded, EnnReal-comm_semiring,
-    EnnReal-div_inv_monoid, EnnReal-has_inv, EnnReal-has_le, EnnReal-has_sub, EnnReal-has_zero,
-    EnnReal-linear_order, EnnReal-no_zero_divisors, EnnReal-nontrivial, EnnReal-order_top,
-    EnnReal-partial_order, ℝ≥0∞, ∞
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Basic.Nonempty.Nonempty
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
-use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable
-use mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, measure-ne-top
-from mathlib.MeasureTheory.OuterMeasure.Basic use
-    measure-i_union-le, measure_mono, measure_mono_null
-from mathlib.Order.Directed use SemilatticeSup-is_directed_order
-from mathlib.Order.Filter.AtTopBot.CountablyGenerated use at_top-is_countably_generated
-use mathlib.Order.Monotone.Defs.Antitone
+    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-densely_ordered, ℝ≥0∞, ∞, ↑ℝ≥0∞◌
+from mathlib.Basic.NnReal.Defs use ℝ≥0
+from mathlib.Basic.Real.Basic use Real-has_le, ℝ
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Instances.Parts.Topology use basics, extended_real_line, order_duals, orders, sets
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEmbedding
+from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ae-eq-comp, ◌≪◌
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
+from mathlib.MeasureTheory.Measure.Dirac.Basic use ae-dirac-eq
+from mathlib.MeasureTheory.Measure.Filter use ae-zero, ne_bot_ae_measure_of_ne_zero
+from mathlib.MeasureTheory.Measure.Map use ae-map_iff
+use mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable
+from mathlib.MeasureTheory.Measure.Module use Measure-has_smul, Measure-has_zero
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet
+from mathlib.MeasureTheory.Measure.Restrict use ae-restrict-eq₀
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
+use mathlib.Order.Bounds.Basic.OrderBot
+use mathlib.Order.Filter.Basic.EventuallyEq
+from mathlib.Order.LiminfLimsup use liminf, limsup
+from mathlib.Order.MinMax use max-eq_left_iffᵖ
 from mathlib.Prelude.Algebra use
     AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
-    DivInvMonoid-to_div, Monoid-to_npow, NPow-to_pow, Nat-ne_zero_succ,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    distrib_of_semiring, is_reduced_of_no_zero_divisors, mul_comm, pow-eq-zero_iff', zero-add, ℕ↑,
-    #◌
+    AddMonoidWithOne-to_add_monoid, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
+    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
+    DistribSMul-to_smul_zero_class, IsDomain, IsScalarTower, IsScalarTower-right, Module,
+    Module-to_distrib_mul_action, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    Pi-has_add, Pi-has_mul, Pi-has_zero, Real-conditionally_complete_linear_order,
+    SMulZeroClass-to_smul, Semiring, Semiring-to_monoid, distrib_of_semiring, is_bot_zero_class,
+    mul-one, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-ne-zero, zero-le
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, Nonempty, ap, dec, fun_ext, in_all, in_and, in_exists,
-    in_not, logic, obtain, or_elim, out_false, subst, sym, ℕ, ↔-false, ∃, ∃_congr, ∥∥₁_mere, ⊥_mere,
-    𝟘, ¬ᵖ◌, ◌*◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌,
-    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, Nonempty, ap, dec, enc, fun_ext, iff_by, in_eq, le_of_eq_of_le, obtain, out_eq,
+    propext, refl, subst, sym, via, 𝟘, ¬ᵖ◌, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Antitone, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
+    BddAbove, BddBelow, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, Countable, Nat-at_least_two_hadd, Nat-countable,
-    PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, Prop-countable,
-    SemilatticeSup, SemilatticeSup-to_partial_order, Set, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_inter, Set-has_le,
-    Set-has_membership, Set-has_sdiff, exists_prop, le_rfl, le_trans, lt_asymm, lt_of_lt_of_le',
-    ne-top_of_le-ne-top, ne_of_gt, not-lt, set_of, ⋂◌, ⋃◌, ◌ᶜ, ◌⊆◌
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteDistribLattice-to_coframe, CompleteLattice,
+    CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
+    CompleteLinearOrder, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompleteSemilatticeInf-to_partial_order, CompletelyDistribLattice-to_complete_distrib_lattice,
+    CompletelyDistribLattice-to_complete_lattice, ConditionallyCompleteLattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrder-to_linear_order,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderInf-to_inf_set,
+    ConditionallyCompletePartialOrderSup-to_partial_order,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Countable, DecidablePred,
+    DistribLattice-to_lattice, Finite, Lattice-to_semilattice_sup, LinearOrder-to_partial_order,
+    Monotoneᵖ, Order-Coframe-to_complete_lattice, OrderBot-to_bot, OrderDual,
+    OrderDual-conditionally_complete_lattice, OrderIso-fun_like-coe, OrderTop-to_top, Preorder,
+    SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set, and-true, bot-le,
+    bot-lt_iff_ne-bot, classical_pred, distrib_lattice_of_linear_order, eq_of_forall_le_iff,
+    exists_between, i_sup-le, imp_selfᵖ, le-bot_iff, le-i_inf_iffᵖ, le-i_sup, le-s_inf,
+    le-s_inf_iffᵖ, le-topᵖ, le_antisymm, le_of_forall_lt, le_rfl, lt_of_le_of_lt, lt_of_lt_of_le,
+    lt_trans, ne_of_gt, not-Infinite_iff_Finite, not-le, not-leᵖ, not-lt, not_mem_of_lt-cs_inf,
+    s_inf, s_inf-le, s_sup, set_of, smul_of_mul, subset_trans, ⊤, ⊥ₒ, ◌ᶜ, ◌∘◌, ◌≃o◌, ◌⊆◌, ⨅◌, ⨆◌,
+    ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
-    MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
-    Measure-outer_measure_class, ae, ae_iff, ∀ᵐ
+    AeMeasurable, Measurable, MeasurableSingletonClass, MeasurableSpace, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, OpensMeasurableSpace, ae,
+    ae-eq-top, ae_iff, ae_iffᵖ, ae_of_all, countable_inter_filter_ae, ∀ᵐ, Measure⟬◌⟭, ◌=ᵐ⟨◌⟩◌,
+    ◌≤ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    MetrizableSpace-to_pseudo_metrizable_space, OrderTopology-to_order_closed_topology,
-    PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space,
-    PseudoEMetricSpace-to_weak_pseudo_emetric_space, Tendsto, Tendstoᵖ,
-    UniformSpace-to_topological_space, WeakPseudoEMetricSpace-to_edist, at_top, edist, edist_comm,
-    𝓝◌
-from mathlib.Topology.MetricSpace.ProperSpace.Real use EnnReal-second_countable_topology
-from mathlib.Topology.Metrizable.Real use EnnReal-metrizable_space
-from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
-from mathlib.Topology.UniformSpace.UniformConvergence use TendstoUniformlyOn
+    EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, FirstCountableTopology, IsBoundedUnder,
+    IsBoundedUnderᵖ, IsCoboundedUnder, IsCoboundedUnderᵖ, OrderClosedTopology, OrderTopology,
+    SecondCountableTopology, Tendstoᵖ, TopologicalSpace, at_top
+from mathlib.Probability.ConditionalProbability use cond_apply
+from mathlib.Probability.UniformOn use uniform_on
+use mathlib.Tactic.Contrapose.Contrapose
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod EMetric where
-  pub from mathlib.Topology.EMetricSpace.Basic.EMetric use TendstoUniformlyOn-iff
-  pub from mathlib.Topology.EMetricSpace.Defs.EMetric use Tendsto-at_top
-
-mod EnnReal where
-  pub from mathlib.Analysis.SpecificLimits.Basic.EnnReal use tsum_geometric_two
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use nat_cast-ne-top, of_nat-ne-top, zero-ne-top
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use
-      exists_inv-Nat-lt, half-pos, inv-eq-zero, inv-pos, mul-div-le
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-pos
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use tsum-le-tsum, tsum-mul_left
-
-  pub mod Tendsto where
-    pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal.Tendsto use at_top
-
+mod ENat where
+  pub from mathlib.Basic.Real.ENatEnnReal.ENat use to_enn_real-eq-top
+  pub from mathlib.SetTheory.Cardinal.Finite.ENat use card-eq-top
+pub mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      coe-le-coeᵖ, coe-s_inf, forall_enn_realᵖ, of_real, to_real
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use inv-eq-zero
+  pub from mathlib.Order.Filter.EnnReal.EnnReal use
+      Eventually-le-limsup, limsup-add-le, limsup-const-mul, limsup-eq-zero_iff,
+      limsup-liminf-le-liminf-limsup, limsup-mul-le, of_real-limsup, to_real-limsup
 mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.Basic.Eventually use bot, trueᵖ
+  pub from mathlib.Order.Filter.Map.Eventually use map, mapᵖ
+  pub from mathlib.Order.LiminfLimsup.Eventually use lt_of_limsup-lt, lt_of_lt-liminf
+  pub from mathlib.Topology.Order.LiminfLimsup.Eventually use le-limsup, liminf-le
+
+mod Filter where
+  pub from mathlib.Order.Filter.Defs.Filter use IsCoboundedᵖ
+  pub from mathlib.Order.Filter.Map.Filter use map-bot, map-map, map_congr, map_mono
+  pub from mathlib.Order.LiminfLimsup.Filter use
+      blimsup-eq-limsup, le-liminf_of_le, liminf-const, liminf-const-top, liminf-le-liminf,
+      liminf-le-liminf_of_le, liminf-pure, liminf-top-eq-ci_inf, liminf-top-eq-i_inf,
+      lims_sup-le-lims_sup, lims_sup-le-lims_sup_of_le, limsup-const, limsup-const-bot,
+      limsup-le-limsup, limsup-le-limsup_of_le, limsup-le_of_le, limsup-piecewise, limsup-pure,
+      limsup-top-eq-ci_sup, limsup-top-eq-i_sup, limsup_congr
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use IsBoundedᵖ, map
+  unfoldable pub from mathlib.Order.LiminfLimsup.Filter use lims_inf, lims_sup
+
+  pub mod IsBounded where
+    pub from mathlib.Order.Filter.IsBounded.Filter.IsBounded use le_of_top
+
+  pub mod IsCobounded where
+    pub from mathlib.Order.Filter.IsBounded.Filter.IsCobounded use le_of_bot
+
+mod Measurable where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
+
+pub mod MeasurableEmbedding where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use measurable
+  pub from mathlib.MeasureTheory.Measure.Restrict.MeasurableEmbedding use ae-map_iff
 
 mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use lt
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use i_union, inter, univ
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use le
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use singleton, univ
+
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure use
+      ae-le_iff_AbsolutelyContinuous
+  pub from mathlib.MeasureTheory.Measure.Count.Measure use count, count-singleton', count-univ
+  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use dirac
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use Tendsto-ae-map, map
+  pub from mathlib.MeasureTheory.Measure.Module.Measure use
+      ae-EnnReal-smul-measure-eq, ae-smul-measure-eq
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
+      restrict, restrict-le_self, restrict_apply_self, restrict_mono
+
+  pub mod AbsolutelyContinuous where
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+        of_le
+
+mod NeZero where
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.Core.Data.NeZero.NeZero use mk
+
+mod OrderDual where
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.OrderDual use
+      conditionally_complete_lattice
+  pub from mathlib.Order.OrderDual.OrderDual use wrap
+
+pub mod OrderIso where
+  pub from mathlib.Order.LiminfLimsup.OrderIso use liminf_apply, limsup_apply
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset-inter_right, inter-subset_left, mem-inter_iff
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, piecewise-eq-indicator
   pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union₂_mono', inter-i_inter, inter-i_union
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-eq-univ-sdiff
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use diff, inter
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+  pub from mathlib.Data.Set.Insert.Set use inter-singleton_of_mem
+  pub from mathlib.Data.Set.Operations.Set use mem-univ, range
+  pub from mathlib.Logic.Function.Basic.Set use piecewise
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
     pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Tendsto where
-  pub from mathlib.MeasureTheory.Measure.Continuity.Tendsto use measure-i_inter-at_top
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} where
+  mod _ ⦃lβ : ConditionallyCompleteLattice β⦄ {msα : MeasurableSpace α} (f : α → β)
+      (μ : Measure⟬ msα ⟭) where
+    -- Essential supremum of `f` with respect to measure `μ`: the smallest `c : β` such that
+    -- `f x ≤ c` a.e.
+    unfoldable pub ess_sup : β
+    ess_sup = limsup f (ae μ)
 
-pub mod Egorov where
-  -- Given a sequence of functions `f` and a function `g`, `not_convergent_seq f g n j` is the
-  -- set of elements such that `f k x` and `g x` are separated by more than n⁻¹ for some `k ≥ j`.
-  --
-  -- This definition is useful for Egorov's theorem.
-  unfoldable pub not_convergent_seq {ℓ κ μ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃metβ : PseudoEMetricSpace β⦄
-      ⦃oι : Preorder ι⦄ (f : ι → α → β) (g : α → β) (n : ℕ) (j : ι)
-      → Set α
-  not_convergent_seq {ι} f g n j =
-      ⋃ λ (k : ι). ⋃ λ (_ : j ≤ k). set_of λ x. (ℕ↑ n) ⁻¹ <ᵖ edist (f k x) (g x)
+    -- Essential infimum of `f` with respect to measure `μ`: the greatest `c : β` such that
+    -- `c ≤ f x` a.e.
+    unfoldable pub ess_inf : β
+    ess_inf = liminf f (ae μ)
 
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃metβ : PseudoEMetricSpace β⦄ ⦃oι : Preorder ι⦄ {n : ℕ} where
-    pub mem-not_convergent_seq_iff : {j : ι} {f : ι → α → β} {g : α → β} {x : α}
-        → x ∈ not_convergent_seq f g n j ↔ ∃ λ (k : ι). k ≥ j × (ℕ↑ n) ⁻¹ < edist (f k x) (g x)
-    unfolding not_convergent_seq
-    mem-not_convergent_seq_iff = Iff.trans Set.mem-i_union (
-        ∃_congr
-          λ k. Iff.trans Set.mem-i_union (Iff.trans (∃_congr λ _. Set.mem-of_pred) exists_prop))
+  pub ess_sup_congr_ae :
+      ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ {μ : Measure α}
+      {f g : α → β} (hfg : f =ᵐ⟨ μ ⟩ g)
+      → ess_sup f μ ≡ ess_sup g μ
+  unfolding EventuallyEqᵖ ess_sup
+  ess_sup_congr_ae hfg = search Filter.limsup_congr
 
-    pub not_convergent_seq-Antitone :
-        {f : ι → α → β} {g : α → β} → Antitone (not_convergent_seq f g n)
-    unfolding not_convergent_seq
-    not_convergent_seq-Antitone =
-        Antitone.fold
-          λ a b hab. Set.i_union₂_mono' λ l hl. ∣ (l, ∣ (le_trans hab hl, Set.Subset.rfl) ∣₁) ∣₁
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+    ⦃lβ : ConditionallyCompleteLattice β⦄ where
+  pub ess_inf_congr_ae :
+      {μ : Measure α} {f g : α → β} (hfg : f =ᵐ⟨ μ ⟩ g) → ess_inf f μ ≡ ess_inf g μ
+  unfolding Filter.lims_inf Filter.lims_sup OrderDual Set ess_inf ess_sup liminf limsup ◌≤ᵖ◌
+  ess_inf_congr_ae hfg =
+      ess_sup_congr_ae ⦃lβ = OrderDual.conditionally_complete_lattice β ⦃lα = lβ⦄⦄ hfg
 
-  pub measure-inter-not_convergent_seq-eq-zero {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-      ⦃m : MeasurableSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ ⦃lι : SemilatticeSup ι⦄
-      ⦃neι : Nonempty ι⦄ {μ : Measure α} {s : Set α} {f : ι → α → β} {g : α → β}
-      (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) (n : ℕ)
-      → ⟦ μ ⟧ (s ∩ ⋂ λ (j : ι). not_convergent_seq f g n j) ≡ 𝟘
-  unfolding ◌≤ᵖ◌
-  measure-inter-not_convergent_seq-eq-zero {α} {β} {s} {f} {g} hfg n =
-      measure_mono_null
-        (dec (
-          Set.Subset.fold λ x hx.
-            (Set.mem-of_pred
-                {p = λ x'. ¬ᵖ ((x' ∈ᵖ s) →ᵖ Tendstoᵖ (λ n'. f n' x') at_top (𝓝 (g x')))}).1
-              (in_not λ h.
-                let (hm, hi) = (Set.mem-inter_iff x _ _).0 hx in
-                obtain
-                  ((EMetric.Tendsto-at_top {α = β}).0 (dec (h ⬝ hm)) (ℕ↑ n ⁻¹)
-                    (EnnReal.inv-pos.1 (EnnReal.nat_cast-ne-top n)))
-                  λ N hN.
-                    obtain (mem-not_convergent_seq_iff.0 (Set.mem-i_inter.0 hi N))
-                      λ k (hk, hl). lt_asymm (hN k hk) hl)))
-        (ae_iff.0 hfg)
+  pub ess_sup-dirac :
+      ⦃msα : MeasurableSingletonClass α⦄ {f : α → β} (a : α) → ess_sup f (Measure.dirac a) ≡ f a
+  unfolding ess_sup
+  ess_sup-dirac a = rw (ae-dirac-eq a, Filter.limsup-pure a)
 
-  pub not_convergent_seq-MeasurableSet {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃m : MeasurableSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄ ⦃oι : Preorder ι⦄ ⦃cntι : Countable ι⦄
-      {n : ℕ} {j : ι} {f : ι → α → β} {g : α → β}
-      (hf : (n : ι) → Measurable λ (a : α). edist (f n a) (g a))
-      → MeasurableSet (not_convergent_seq f g n j)
-  unfolding not_convergent_seq
-  not_convergent_seq-MeasurableSet hf =
-      MeasurableSet.i_union λ k. MeasurableSet.i_union λ _. MeasurableSet.lt Measurable.const (hf k)
+  pub ess_inf-dirac :
+      ⦃msα : MeasurableSingletonClass α⦄ {f : α → β} (a : α) → ess_inf f (Measure.dirac a) ≡ f a
+  unfolding ess_inf
+  ess_inf-dirac a = rw (ae-dirac-eq a, Filter.liminf-pure a)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃}
-      ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄
-      ⦃lι : SemilatticeSup ι⦄ where
-    pub measure-not_convergent_seq-Tendsto-zero :
-        ⦃cntι : Countable ι⦄ {μ : Measure α} {s : Set α} {f : ι → α → β} {g : α → β}
-        (hf : (n : ι) → Measurable λ (a : α). edist (f n a) (g a)) (hsm : MeasurableSet s)
-        (hs : ⟦ μ ⟧ s ≢ ∞)
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) (n : ℕ)
-        → Tendsto (λ (j : ι). ⟦ μ ⟧ (s ∩ not_convergent_seq f g n j)) at_top (𝓝 𝟘)
-    measure-not_convergent_seq-Tendsto-zero hf hsm hs hfg n =
-        or_elim (IsEmpty.or-Nonempty ι)
-          (λ h.
-            subst (λ F. Tendsto F at_top (𝓝 𝟘)) (fun_ext λ j. absurd (h.false' j))
-              Tendsto.const-nhds)
-          λ h.
-            rw (← measure-inter-not_convergent_seq-eq-zero ⦃neι = h⦄ hfg n,
-                Set.inter-i_inter ⦃neι = h⦄)
-              (Tendsto.measure-i_inter-at_top
-                (λ _.
-                  MeasurableSet.null_measurable_set
-                    (MeasurableSet.inter hsm (not_convergent_seq-MeasurableSet hf)))
-                (Antitone.fold λ k l hkl.
-                  Set.inter-subset-inter_right _
-                    (Antitone.unfold not_convergent_seq-Antitone k l hkl))
-                (∣ (Nonempty.some h,
-                  ne-top_of_le-ne-top hs (measure_mono Set.inter-subset_left)) ∣₁))
+  pub ess_sup-const' : {μ : Measure α} ⦃nzμ : NeZero μ⦄ (c : β) → ess_sup (λ _. c) μ ≡ c
+  unfolding ess_sup
+  ess_sup-const' c = simp Filter.limsup-const
 
-    mod _ ⦃neι : Nonempty ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} {s : Set α} {ε : ℝ≥0∞}
-        {f : ι → α → β} {g : α → β} (hε : 𝟘 < ε)
-        (hf : (n : ι) → Measurable λ (a : α). edist (f n a) (g a)) (hsm : MeasurableSet s)
-        (hs : ⟦ μ ⟧ s ≢ ∞)
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) (n : ℕ) where
-      pub exists_not_convergent_seq-lt :
-          ∃ λ (j : ι). ⟦ μ ⟧ (s ∩ not_convergent_seq f g n j) ≤ ε * (# 2) ⁻¹ ^ n
-      unfolding Set Set.Icc ◌∈ᵖ◌
-      exists_not_convergent_seq-lt =
-          obtain
-            ((EnnReal.Tendsto.at_top {β = ι} {f = λ j. ⟦ μ ⟧ (s ∩ not_convergent_seq f g n j)}
-                EnnReal.zero-ne-top).0
-              (measure-not_convergent_seq-Tendsto-zero hf hsm hs hfg n) (ε * (# 2) ⁻¹ ^ n)
-              (EnnReal.mul-pos {b = (# 2) ⁻¹ ^ n} (ne_of_gt hε) (
-                simp (pow-eq-zero_iff' {M₀ = ℝ≥0∞} {a = _}, EnnReal.inv-eq-zero,
-                    ↔-false (EnnReal.of_nat-ne-top {n = 2}), logic)
-                  tt)))
-            λ N hN. ∣ (N, (rw (zero-add {M = ℝ≥0∞} _) at hN) N le_rfl ⬝₁) ∣₁
+  pub ess_inf-const' : {μ : Measure α} ⦃nzμ : NeZero μ⦄ (c : β) → ess_inf (λ _. c) μ ≡ c
+  unfolding ess_inf
+  ess_inf-const' c = simp Filter.liminf-const
 
-      -- Given some `ε > 𝟘`, `not_convergent_seq_lt_index` provides the index such that
-      -- `not_convergent_seq` (intersected with a set of finite measure) has measure less than
-      -- `ε * (# 2) ⁻¹ ^ n`.
-      --
-      -- This definition is useful for Egorov's theorem.
-      unfoldable pub not_convergent_seq_lt_index : ι
-      not_convergent_seq_lt_index = Classical.choose (in_exists exists_not_convergent_seq-lt)
+  pub ess_sup-const : {μ : Measure α} (c : β) (hμ : μ ≢ 𝟘) → ess_sup (λ _. c) μ ≡ c
+  ess_sup-const c hμ = ess_sup-const' ⦃nzμ = NeZero.mk hμ⦄ c
 
-    mod _ ⦃neι : Nonempty ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} {s : Set α} {ε : ℝ≥0∞}
-        {f : ι → α → β} {g : α → β} (hε : 𝟘 < ε)
-        (hf : (n : ι) → Measurable λ (a : α). edist (f n a) (g a)) (hsm : MeasurableSet s)
-        (hs : ⟦ μ ⟧ s ≢ ∞)
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) where
-      pub not_convergent_seq_lt_index_spec : (n : ℕ)
-          → ⟦ μ ⟧ (s ∩ not_convergent_seq f g n (not_convergent_seq_lt_index hε hf hsm hs hfg n))
-            ≤ ε * (# 2) ⁻¹ ^ n
-      unfolding not_convergent_seq_lt_index
-      not_convergent_seq_lt_index_spec n =
-          Classical.choose_spec (in_exists (exists_not_convergent_seq-lt hε hf hsm hs hfg n))
+  pub ess_inf-const : {μ : Measure α} (c : β) (hμ : μ ≢ 𝟘) → ess_inf (λ _. c) μ ≡ c
+  ess_inf-const c hμ = ess_inf-const' ⦃nzμ = NeZero.mk hμ⦄ c
 
-      -- Given some `ε > 𝟘`, `i_union_not_convergent_seq` is the union of
-      -- `not_convergent_seq` with specific indices such that
-      -- `i_union_not_convergent_seq` has measure less equal than `ε`.
-      --
-      -- This definition is useful for Egorov's theorem.
-      unfoldable pub i_union_not_convergent_seq : Set α
-      i_union_not_convergent_seq = ⋃ λ (n : ℕ).
-          s
-          ∩ not_convergent_seq f g n
-              (not_convergent_seq_lt_index (EnnReal.half-pos (ne_of_gt hε)) hf hsm hs hfg n)
+pub ess_sup-smul-measure {ℓ₁ ℓ₂ ℓ₃} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+    ⦃lβ : ConditionallyCompleteLattice β⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+    ⦃domR : IsDomain R⦄ ⦃modR : Module R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
+    ⦃tfR : Module.IsTorsionFree R ℝ≥0∞⦄ {μ : Measure α} {c : R} (hc : c ≢ 𝟘) (f : α → β)
+    → ess_sup f (c • μ) ≡ ess_sup f μ
+unfolding ess_sup
+ess_sup-smul-measure {μ} hc f = rw (Measure.ae-smul-measure-eq hc μ)
 
-    mod _ ⦃neι : Nonempty ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} {s : Set α} {ε : ℝ≥0∞}
-        {f : ι → α → β} {g : α → β} (hε : 𝟘 < ε)
-        (hf : (n : ι) → Measurable λ (a : α). edist (f n a) (g a)) (hsm : MeasurableSet s)
-        (hs : ⟦ μ ⟧ s ≢ ∞)
-        (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) where
-      pub i_union_not_convergent_seq-MeasurableSet :
-          MeasurableSet (i_union_not_convergent_seq hε hf hsm hs hfg)
-      unfolding i_union_not_convergent_seq
-      i_union_not_convergent_seq-MeasurableSet =
-          MeasurableSet.i_union λ _. MeasurableSet.inter hsm (not_convergent_seq-MeasurableSet hf)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+    ⦃lβ : ConditionallyCompleteLattice β⦄ {μ : Measure α} where
+  pub ess_sup-EnnReal-smul-measure :
+      {c : ℝ≥0∞} (hc : c ≢ 𝟘) (f : α → β) → ess_sup f (c • μ) ≡ ess_sup f μ
+  unfolding ess_sup
+  ess_sup-EnnReal-smul-measure hc f = ap (limsup f) (Measure.ae-EnnReal-smul-measure-eq hc μ)
 
-      pub measure-i_union_not_convergent_seq :
-          ⟦ μ ⟧ (i_union_not_convergent_seq hε hf hsm hs hfg) ≤ ε
-      unfolding i_union_not_convergent_seq
-      measure-i_union_not_convergent_seq = le_trans (measure-i_union-le _) (
-          le_trans
-            (EnnReal.tsum-le-tsum
-              (not_convergent_seq_lt_index_spec (EnnReal.half-pos (ne_of_gt hε)) hf hsm hs hfg))
-            (subst (λ x. x ≤ ε)
-              (sym (
-                EnnReal.tsum-mul_left
-                ∙ ap (λ x. ε / # 2 * x) EnnReal.tsum_geometric_two
-                ∙ mul_comm _ _))
-              EnnReal.mul-div-le))
+  pub ess_sup_mono_ae :
+      {f g : α → β} (hfg : f ≤ᵐ⟨ μ ⟩ g) (hf : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) f)
+      (hg : IsBoundedUnder ◌≤ᵖ◌ (ae μ) g)
+      → ess_sup f μ ≤ ess_sup g μ
+  unfolding EventuallyLeᵖ ess_sup
+  ess_sup_mono_ae hfg hf hg = Filter.limsup-le-limsup hfg hf hg
 
-      pub i_union_not_convergent_seq-subset : i_union_not_convergent_seq hε hf hsm hs hfg ⊆ s
-      unfolding i_union_not_convergent_seq
-      i_union_not_convergent_seq-subset = rw (← Set.inter-i_union s _) Set.inter-subset_left
+  pub ess_inf_mono_ae :
+      {f g : α → β} (hfg : f ≤ᵐ⟨ μ ⟩ g) (hf : IsBoundedUnder ◌≥ᵖ◌ (ae μ) f)
+      (hg : IsCoboundedUnder ◌≥ᵖ◌ (ae μ) g)
+      → ess_inf f μ ≤ ess_inf g μ
+  unfolding EventuallyLeᵖ ess_inf
+  ess_inf_mono_ae hfg hf hg = Filter.liminf-le-liminf hfg hf hg
 
-      pub TendstoUniformlyOn-sdiff-i_union_not_convergent_seq :
-          TendstoUniformlyOn f g at_top (s ∖ i_union_not_convergent_seq hε hf hsm hs hfg)
-      unfolding i_union_not_convergent_seq Set Set.diff Set.inter ◌∈ᵖ◌
-      TendstoUniformlyOn-sdiff-i_union_not_convergent_seq =
-          let I = not_convergent_seq_lt_index (EnnReal.half-pos (ne_of_gt hε)) hf hsm hs hfg in
-          EMetric.TendstoUniformlyOn-iff.1 λ _ hδ.
-            obtain (EnnReal.exists_inv-Nat-lt (ne_of_gt hδ)) λ N hN. Eventually.at_top.1 (
-              ∣ (I N,
-                λ n hn. in_all₂ λ x hx. lt_of_lt_of_le' hN (
-                  rw (edist_comm (g x)) (
-                    not-lt.0 λ h. out_false (
-                      hx ⬝₁
-                      ⬝ Set.mem-i_union.1 (
-                          ∣ (N,
-                            dec (
-                              in_and (hx ⬝₀)
-                                (mem-not_convergent_seq_iff.1 (∣ (n, (hn, h)) ∣₁)))) ∣₁))))) ∣₁)
+  pub ess_sup-le_of_ae-le :
+      {f : α → β} (c : β) (hf : f ≤ᵐ⟨ μ ⟩ λ _. c) (hfbdd : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) f)
+      → ess_sup f μ ≤ c
+  unfolding EventuallyLeᵖ ess_sup
+  ess_sup-le_of_ae-le c hf hfbdd = Filter.limsup-le_of_le hfbdd hf
 
-pub mod TendstoUniformlyOn {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
-    {ι : Type ℓ₃} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace α⦄ ⦃metβ : PseudoEMetricSpace β⦄
-    ⦃lι : SemilatticeSup ι⦄ ⦃neι : Nonempty ι⦄ ⦃cntι : Countable ι⦄ where
-  -- **Egorov's theorem**: If `f : ι → α → β` is a sequence of functions that converges to
-  -- `g : α → β` almost everywhere on a measurable set `s` of finite measure, and the distance
-  -- between `f n a` and `g a` is measurable for all `n`, then for all `ε > 𝟘`, there exists a
-  -- subset `t ⊆ s` such that `μ t ≤ ε` and `f` converges to `g` uniformly on `s ∖ t`. We require
-  -- the index type `ι` to be countable, and usually `ι ≡ ℕ`.
-  --
-  -- In other words, a sequence of almost everywhere convergent functions converges uniformly except
-  -- on an arbitrarily small set.
-  pub of_ae-Tendsto_of_Measurable-edist :
-      {μ : Measure α} {f : ι → α → β} {g : α → β} {s : Set α} {ε : ℝ≥0∞}
-      (hf : (n : ι) → Measurable λ (a : α). edist (f n a) (g a)) (hsm : MeasurableSet s)
-      (hs : ⟦ μ ⟧ s ≢ ∞)
-      (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) (hε : 𝟘 < ε)
-      → ∃ λ (t : Set α).
-        t ⊆ s × (MeasurableSet t × (⟦ μ ⟧ t ≤ ε × TendstoUniformlyOn f g at_top (s ∖ t)))
-  of_ae-Tendsto_of_Measurable-edist hf hsm hs hfg hε = ∣ (_,
-      (Egorov.i_union_not_convergent_seq-subset hε hf hsm hs hfg,
-      (Egorov.i_union_not_convergent_seq-MeasurableSet hε hf hsm hs hfg,
-      (Egorov.measure-i_union_not_convergent_seq hε hf hsm hs hfg,
-      Egorov.TendstoUniformlyOn-sdiff-i_union_not_convergent_seq hε hf hsm hs hfg)))) ∣₁
+  pub le-ess_inf_of_ae-le :
+      {f : α → β} (c : β) (hf : (λ _. c) ≤ᵐ⟨ μ ⟩ f) (hfbdd : IsCoboundedUnder ◌≥ᵖ◌ (ae μ) f)
+      → c ≤ ess_inf f μ
+  unfolding EventuallyLeᵖ ess_inf
+  le-ess_inf_of_ae-le c hf hfbdd = Filter.le-liminf_of_le hfbdd hf
 
-  -- **Egorov's theorem**: If `f : ι → α → β` is a sequence of strongly measurable functions that
-  -- converges to `g : α → β` almost everywhere on a measurable set `s` of finite measure, then for
-  -- all `ε > 𝟘`, there exists a subset `t ⊆ s` such that `μ t ≤ ε` and `f` converges to `g`
-  -- uniformly on `s ∖ t`. We require the index type `ι` to be countable, and usually `ι ≡ ℕ`.
-  --
-  -- In other words, a sequence of almost everywhere convergent functions converges uniformly except
-  -- on an arbitrarily small set.
-  pub of_ae-Tendsto :
-      {μ : Measure α} {f : ι → α → β} {g : α → β} {s : Set α} {ε : ℝ≥0∞}
-      (hf : (n : ι) → StronglyMeasurable (f n)) (hg : StronglyMeasurable g) (hsm : MeasurableSet s)
-      (hs : ⟦ μ ⟧ s ≢ ∞)
-      (hfg : ∀ᵐ μ λ (x : α). x ∈ᵖ s →ᵖ Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) (hε : 𝟘 < ε)
-      → ∃ λ (t : Set α).
-        t ⊆ s × (MeasurableSet t × (⟦ μ ⟧ t ≤ ε × TendstoUniformlyOn f g at_top (s ∖ t)))
-  of_ae-Tendsto hf hg hsm hs hfg hε =
-      of_ae-Tendsto_of_Measurable-edist
-        (λ n. StronglyMeasurable.measurable (StronglyMeasurable.edist (hf n) hg)) hsm hs hfg hε
+pub mod OrderIso where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+      ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃msα : MeasurableSpace α⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+      ⦃lγ : ConditionallyCompleteLattice γ⦄ (f : α → β) (μ : Measure α) (g : β ≃o γ) where
+    pub ess_sup_apply :
+        (hf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f) (hf_co : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) f)
+        (hgf : IsBoundedUnder (λ (x₁ x₂ : γ). x₁ ≤ᵖ x₂) (ae μ) λ (x : α). ⟦ g ⟧ (f x))
+        (hgf_co : IsCoboundedUnder (λ (x₁ x₂ : γ). x₁ ≤ᵖ x₂) (ae μ) λ (x : α). ⟦ g ⟧ (f x))
+        → ⟦ g ⟧ (ess_sup f μ) ≡ ess_sup (λ x. ⟦ g ⟧ (f x)) μ
+    unfolding ess_sup
+    ess_sup_apply hf hf_co hgf hgf_co = limsup_apply g hf hf_co hgf hgf_co
 
-  -- Egorov's theorem for finite measure spaces.
-  -- Version with measurable distances.
-  pub of_ae-Tendsto_of_Measurable-edist' :
-      {μ : Measure α} {f : ι → α → β} {g : α → β} {ε : ℝ≥0∞} ⦃fmμ : IsFiniteMeasure μ⦄
-      (hf : (n : ι) → Measurable λ (a : α). edist (f n a) (g a))
-      (hfg : ∀ᵐ μ λ (x : α). Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) (hε : 𝟘 < ε)
-      → ∃ λ (t : Set α). MeasurableSet t × (⟦ μ ⟧ t ≤ ε × TendstoUniformlyOn f g at_top (t ᶜ))
-  of_ae-Tendsto_of_Measurable-edist' {μ} {f} hf hfg hε =
-      obtain
-        (of_ae-Tendsto_of_Measurable-edist hf MeasurableSet.univ (measure-ne-top μ Set.univ)
-          (Eventually.mono {f = ae μ} hfg λ _ h. in_all λ _. h) hε)
-        λ t (_, (ht, h)). ∣ (t, (ht, rw Set.compl-eq-univ-sdiff h)) ∣₁
+    pub ess_inf_apply :
+        (hf : IsBoundedUnder ◌≥ᵖ◌ (ae μ) f) (hf_co : IsCoboundedUnder ◌≥ᵖ◌ (ae μ) f)
+        (hgf : IsBoundedUnder (λ (x₁ x₂ : γ). x₁ ≥ᵖ x₂) (ae μ) λ (x : α). ⟦ g ⟧ (f x))
+        (hgf_co : IsCoboundedUnder (λ (x₁ x₂ : γ). x₁ ≥ᵖ x₂) (ae μ) λ (x : α). ⟦ g ⟧ (f x))
+        → ⟦ g ⟧ (ess_inf f μ) ≡ ess_inf (λ x. ⟦ g ⟧ (f x)) μ
+    unfolding ess_inf
+    ess_inf_apply hf hf_co hgf hgf_co = liminf_apply g hf hf_co hgf hgf_co
 
-  -- Egorov's theorem for finite measure spaces.
-  pub of_ae-Tendsto' :
-      {μ : Measure α} {f : ι → α → β} {g : α → β} {ε : ℝ≥0∞} ⦃fmμ : IsFiniteMeasure μ⦄
-      (hf : (n : ι) → StronglyMeasurable (f n)) (hg : StronglyMeasurable g)
-      (hfg : ∀ᵐ μ λ (x : α). Tendstoᵖ (λ (n : ι). f n x) at_top (𝓝 (g x))) (hε : 𝟘 < ε)
-      → ∃ λ (t : Set α). MeasurableSet t × (⟦ μ ⟧ t ≤ ε × TendstoUniformlyOn f g at_top (t ᶜ))
-  of_ae-Tendsto' hf hg hfg hε =
-      of_ae-Tendsto_of_Measurable-edist'
-        (λ n. StronglyMeasurable.measurable (StronglyMeasurable.edist (hf n) hg)) hfg hε
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+    ⦃lβ : ConditionallyCompleteLattice β⦄ {μ ν : Measure α} {f : α → β} where
+  pub ess_sup_mono_measure :
+      (hμν : ν ≪ μ) (hνf : IsCoboundedUnder ◌≤ᵖ◌ (ae ν) f) (hμf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f)
+      → ess_sup f ν ≤ ess_sup f μ
+  unfolding ess_sup
+  ess_sup_mono_measure hμν hνf hμf =
+      Filter.limsup-le-limsup_of_le (Measure.ae-le_iff_AbsolutelyContinuous.1 hμν) hνf hμf
+
+  pub ess_sup_mono_measure' :
+      (hμν : ν ≤ μ) (hνf : IsCoboundedUnder ◌≤ᵖ◌ (ae ν) f) (hμf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f)
+      → ess_sup f ν ≤ ess_sup f μ
+  ess_sup_mono_measure' hμν hνf hμf =
+      ess_sup_mono_measure (Measure.AbsolutelyContinuous.of_le hμν) hνf hμf
+
+  pub ess_inf_antitone_measure :
+      (hμν : μ ≪ ν) (hνf : IsBoundedUnder ◌≥ᵖ◌ (ae ν) f) (hμf : IsCoboundedUnder ◌≥ᵖ◌ (ae μ) f)
+      → ess_inf f ν ≤ ess_inf f μ
+  unfolding ess_inf
+  ess_inf_antitone_measure hμν hνf hμf =
+      Filter.liminf-le-liminf_of_le (Measure.ae-le_iff_AbsolutelyContinuous.1 hμν) hνf hμf
+
+pub ess_sup-comp-le-ess_sup-map-measure {ℓ₁ ℓ₂ ℓ₃} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+    ⦃lβ : ConditionallyCompleteLattice β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄ ⦃mγ : MeasurableSpace γ⦄
+    {μ : Measure α} {f : α → γ} {g : γ → β} (hf : AeMeasurable f μ)
+    (hgf : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) (g ∘ f)) (hg : IsBoundedUnder ◌≤ᵖ◌ (ae (Measure.map f μ)) g)
+    → ess_sup (g ∘ f) μ ≤ ess_sup g (Measure.map f μ)
+unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ Monotoneᵖ Tendstoᵖ ess_sup limsup
+ess_sup-comp-le-ess_sup-map-measure hf hgf hg =
+    Filter.lims_sup-le-lims_sup_of_le
+      (rw (← Filter.map-map) (Filter.map_mono ⬝ _ ⬝ _ ⬝ Measure.Tendsto-ae-map hf)) hgf hg
+
+pub mod MeasurableEmbedding where
+  pub ess_sup-map-measure {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+      ⦃lβ : ConditionallyCompleteLattice β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄ ⦃mγ : MeasurableSpace γ⦄
+      {μ : Measure α} {f : α → γ} {g : γ → β} (hf : MeasurableEmbedding f)
+      (hg_co : IsCoboundedUnder ◌≤ᵖ◌ (ae (Measure.map f μ)) g)
+      (hgf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) (g ∘ f)) (hgf_co : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) (g ∘ f))
+      (hg : IsBoundedUnder ◌≤ᵖ◌ (ae (Measure.map f μ)) g)
+      → ess_sup g (Measure.map f μ) ≡ ess_sup (g ∘ f) μ
+  unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ ess_sup limsup
+  ess_sup-map-measure hf hg_co hgf hgf_co hg =
+      le_antisymm
+        (Filter.lims_sup-le-lims_sup hg_co hgf
+          λ c h. Eventually.map.1 ((ae-map_iff hf).1 (Eventually.map.0 h)))
+        (ess_sup-comp-le-ess_sup-map-measure (Measurable.aemeasurable (measurable hf)) hgf_co hg)
+
+mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
+    ⦃lβ : ConditionallyCompleteLattice β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄ ⦃mγ : MeasurableSpace γ⦄
+    ⦃msβ : MeasurableSpace β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃sctβ : SecondCountableTopology β⦄
+    ⦃octβ : OrderClosedTopology β⦄ ⦃omβ : OpensMeasurableSpace β⦄ where
+  pub ess_sup-map-measure_of_Measurable :
+      {μ : Measure α} {f : α → γ} {g : γ → β} (hg : Measurable g) (hf : AeMeasurable f μ)
+      (hg_co : IsCoboundedUnder ◌≤ᵖ◌ (ae (Measure.map f μ)) g)
+      (hgf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) (g ∘ f)) (hgf_co : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) (g ∘ f))
+      (hg_bdd : IsBoundedUnder ◌≤ᵖ◌ (ae (Measure.map f μ)) g)
+      → ess_sup g (Measure.map f μ) ≡ ess_sup (g ∘ f) μ
+  unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ ess_sup limsup
+  ess_sup-map-measure_of_Measurable hg hf hg_co hgf hgf_co hg_bdd =
+      le_antisymm
+        (Filter.lims_sup-le-lims_sup hg_co hgf λ c h.
+          Eventually.map.1
+            ((ae-map_iff hf (MeasurableSet.le hg Measurable.const)).1 (Eventually.map.0 h)))
+        (ess_sup-comp-le-ess_sup-map-measure hf hgf_co hg_bdd)
+
+  pub ess_sup-map-measure :
+      {μ : Measure α} {f : α → γ} {g : γ → β} (hg : AeMeasurable g (Measure.map f μ))
+      (hf : AeMeasurable f μ) (hg_co : IsCoboundedUnder ◌≤ᵖ◌ (ae (Measure.map f μ)) g)
+      (hgf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) (g ∘ f)) (hgf_co : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) (g ∘ f))
+      (hg_bdd : IsBoundedUnder ◌≤ᵖ◌ (ae (Measure.map f μ)) g)
+      → ess_sup g (Measure.map f μ) ≡ ess_sup (g ∘ f) μ
+  unfolding IsBoundedUnderᵖ IsCoboundedUnderᵖ
+  ess_sup-map-measure hg hf hg_co hgf hgf_co hg_bdd =
+      ess_sup_congr_ae (AeMeasurable.ae-eq-mk hg)
+      ∙ ess_sup-map-measure_of_Measurable (AeMeasurable.Measurable-mk hg) hf
+          (subst (λ F. El (Filter.IsCoboundedᵖ (λ x₁ x₂. x₁ ≤ᵖ x₂) F))
+            (Filter.map_congr (AeMeasurable.ae-eq-mk hg)) hg_co)
+          (subst (λ F. El (Filter.IsBoundedᵖ (λ x₁ x₂. x₁ ≤ᵖ x₂) F))
+            (Filter.map_congr (ae-eq-comp hf (AeMeasurable.ae-eq-mk hg))) hgf)
+          (subst (λ F. El (Filter.IsCoboundedᵖ (λ x₁ x₂. x₁ ≤ᵖ x₂) F))
+            (Filter.map_congr (ae-eq-comp hf (AeMeasurable.ae-eq-mk hg))) hgf_co)
+          (subst (λ F. El (Filter.IsBoundedᵖ (λ x₁ x₂. x₁ ≤ᵖ x₂) F))
+            (Filter.map_congr (AeMeasurable.ae-eq-mk hg)) hg_bdd)
+      ∙ ess_sup_congr_ae (EventuallyEq.symm (ae-eq-comp hf (AeMeasurable.ae-eq-mk hg)))
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ ⦃m : MeasurableSpace α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃neα : Nonempty α⦄ where
+    pub ess_sup-eq-ci_sup :
+        {μ : Measure α} {f : α → β} (hμ : (a : α) → ⟦ μ ⟧ ｛ a ｝ˢ ≢ 𝟘) (hf : BddAbove (Set.range f))
+        → ess_sup f μ ≡ ⨆ f
+    unfolding ess_sup
+    ess_sup-eq-ci_sup hμ hf = rw (ae-eq-top.1 hμ, Filter.limsup-top-eq-ci_sup hf)
+
+    pub ess_inf-eq-ci_inf :
+        {μ : Measure α} {f : α → β} (hμ : (a : α) → ⟦ μ ⟧ ｛ a ｝ˢ ≢ 𝟘) (hf : BddBelow (Set.range f))
+        → ess_inf f μ ≡ ⨅ f
+    unfolding ess_inf
+    ess_inf-eq-ci_inf hμ hf = rw (ae-eq-top.1 hμ, Filter.liminf-top-eq-ci_inf hf)
+
+    pub ess_sup-count-eq-ci_sup :
+        ⦃msα : MeasurableSingletonClass α⦄ {f : α → β} (hf : BddAbove (Set.range f))
+        → ess_sup f Measure.count ≡ ⨆ f
+    ess_sup-count-eq-ci_sup hf =
+        ess_sup-eq-ci_sup
+          (λ a.
+            rw (Measure.count-singleton' (MeasurableSet.singleton a))
+              (one-ne-zero ⦃h = NeZero.one⦄))
+          hf
+
+    pub ess_inf-count-eq-ci_inf :
+        ⦃msα : MeasurableSingletonClass α⦄ {f : α → β} (hf : BddBelow (Set.range f))
+        → ess_inf f Measure.count ≡ ⨅ f
+    ess_inf-count-eq-ci_inf hf =
+        ess_inf-eq-ci_inf
+          (λ a.
+            rw (Measure.count-singleton' (MeasurableSet.singleton a))
+              (one-ne-zero ⦃h = NeZero.one⦄))
+          hf
+
+    pub ess_sup-uniform_on-eq-ci_sup :
+        ⦃msα : MeasurableSingletonClass α⦄ ⦃finα : Finite α⦄ {f : α → β}
+        (hf : BddAbove (Set.range f))
+        → ess_sup f (uniform_on Set.univ) ≡ ⨆ f
+    unfolding uniform_on
+    ess_sup-uniform_on-eq-ci_sup ⦃finα⦄ hf =
+        ess_sup-eq-ci_sup
+          (λ a h. not-Infinite_iff_Finite.1 finα (
+            ENat.card-eq-top.0 (ENat.to_enn_real-eq-top.0 (EnnReal.inv-eq-zero.0 (
+              sym (
+                cond_apply MeasurableSet.univ Measure.count ｛ a ｝ˢ
+                ∙ ap (λ x. ⟦ Measure.count {α = α} ⟧ Set.univ ⁻¹ * ⟦ Measure.count {α = α} ⟧ x)
+                    (Set.inter-singleton_of_mem (Set.mem-univ a))
+                ∙ ap (λ x. ⟦ Measure.count {α = α} ⟧ Set.univ ⁻¹ * x)
+                    (Measure.count-singleton' (MeasurableSet.singleton a))
+                ∙ mul-one (⟦ Measure.count {α = α} ⟧ Set.univ ⁻¹)
+                ∙ ap (λ x. x ⁻¹) Measure.count-univ)
+              ∙ h)))))
+          hf
+
+    pub ess_inf-cond-count-eq-ci_inf :
+        ⦃msα : MeasurableSingletonClass α⦄ ⦃finα : Finite α⦄ {f : α → β}
+        (hf : BddBelow (Set.range f))
+        → ess_inf f (uniform_on Set.univ) ≡ ⨅ f
+    unfolding uniform_on
+    ess_inf-cond-count-eq-ci_inf ⦃finα⦄ hf =
+        ess_inf-eq-ci_inf
+          (λ a h. not-Infinite_iff_Finite.1 finα (
+            ENat.card-eq-top.0 (ENat.to_enn_real-eq-top.0 (EnnReal.inv-eq-zero.0 (
+              sym (
+                cond_apply MeasurableSet.univ Measure.count ｛ a ｝ˢ
+                ∙ ap (λ x. ⟦ Measure.count {α = α} ⟧ Set.univ ⁻¹ * ⟦ Measure.count {α = α} ⟧ x)
+                    (Set.inter-singleton_of_mem (Set.mem-univ a))
+                ∙ ap (λ x. ⟦ Measure.count {α = α} ⟧ Set.univ ⁻¹ * x)
+                    (Measure.count-singleton' (MeasurableSet.singleton a))
+                ∙ mul-one (⟦ Measure.count {α = α} ⟧ Set.univ ⁻¹)
+                ∙ ap (λ x. x ⁻¹) Measure.count-univ)
+              ∙ h)))))
+          hf
+
+  mod _ ⦃oβ : ConditionallyCompleteLinearOrder β⦄ ⦃m : MeasurableSpace α⦄ (μ : Measure α)
+      (f : α → β) where
+    pub ess_sup-eq-s_inf : ess_sup f μ ≡ s_inf (set_of λ a. ⟦ μ ⟧ (set_of λ x. a <ᵖ f x) ≡ᵖ 𝟘)
+    unfolding Filter.lims_sup ess_sup limsup
+    ess_sup-eq-s_inf = simp (Eventually.mapᵖ, ae_iffᵖ, not-leᵖ)
+
+    pub ess_inf-eq-s_sup : ess_inf f μ ≡ s_sup (set_of λ a. ⟦ μ ⟧ (set_of λ x. f x <ᵖ a) ≡ᵖ 𝟘)
+    unfolding Filter.lims_inf ess_inf liminf
+    ess_inf-eq-s_sup = ap s_sup (
+        ap set_of (
+          fun_ext λ a. propext (λ h. in_eq (rw (← e a) (ae_iff.0 (Eventually.map.0 h))),
+            λ h. Eventually.map.1 (ae_iff.1 (rw (e a) (out_eq h))))))
+      where
+        e : (a : β) → set_of (λ x. ¬ᵖ (a ≤ᵖ f x)) ≡ set_of λ x. f x <ᵖ a
+        e a = ap set_of (
+            fun_ext
+              λ x. propext (λ h. not-le.0 (dec h), λ h. let k : ¬ (a ≤ f x) = not-le.1 h in enc k))
+
+  mod _ ⦃m : MeasurableSpace α⦄ ⦃oβ : ConditionallyCompleteLinearOrder β⦄ {μ : Measure α} {x : β}
+      {f : α → β} where
+    pub ae-lt_of_ess_sup-lt :
+        (hx : ess_sup f μ < x) (hf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f) → ∀ᵐ μ λ (y : α). f y <ᵖ x
+    unfolding ess_sup
+    ae-lt_of_ess_sup-lt hx hf = Eventually.lt_of_limsup-lt hx hf
+
+    pub ae-lt_of_lt-ess_inf :
+        (hx : x < ess_inf f μ) (hf : IsBoundedUnder ◌≥ᵖ◌ (ae μ) f) → ∀ᵐ μ λ (y : α). x <ᵖ f y
+    unfolding ess_inf
+    ae-lt_of_lt-ess_inf hx hf = Eventually.lt_of_lt-liminf hx hf
+
+  mod _ ⦃m : MeasurableSpace α⦄ ⦃oβ : ConditionallyCompleteLinearOrder β⦄ ⦃tβ : TopologicalSpace β⦄
+      ⦃fctβ : FirstCountableTopology β⦄ ⦃otβ : OrderTopology β⦄ {μ : Measure α} {f : α → β} where
+    pub ae-le-ess_sup : (hf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f) → ∀ᵐ μ λ (y : α). f y ≤ᵖ ess_sup f μ
+    unfolding ess_sup
+    ae-le-ess_sup hf = Eventually.le-limsup hf
+
+    pub ae-ess_inf-le : (hf : IsBoundedUnder ◌≥ᵖ◌ (ae μ) f) → ∀ᵐ μ λ (y : α). ess_inf f μ ≤ᵖ f y
+    unfolding ess_inf
+    ae-ess_inf-le hf = Eventually.liminf-le hf
+
+    pub meas-ess_sup-lt :
+        (hf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f) → ⟦ μ ⟧ (set_of λ y. ess_sup f μ <ᵖ f y) ≡ 𝟘
+    meas-ess_sup-lt hf =
+        let e : set_of (λ y. ess_sup f μ <ᵖ f y) ≡ set_of (λ y. ¬ᵖ (f y ≤ᵖ ess_sup f μ)) =
+          ap set_of (
+            fun_ext λ y.
+              propext (λ h. let k : ¬ (f y ≤ ess_sup f μ) = not-le.1 h in enc k,
+                λ h. not-le.0 (dec h))) in
+        rw e (ae_iff.0 (ae-le-ess_sup hf))
+
+    pub meas-lt-ess_inf :
+        (hf : IsBoundedUnder ◌≥ᵖ◌ (ae μ) f) → ⟦ μ ⟧ (set_of λ y. f y <ᵖ ess_inf f μ) ≡ 𝟘
+    meas-lt-ess_inf hf =
+        let e : set_of (λ y. f y <ᵖ ess_inf f μ) ≡ set_of (λ y. ¬ᵖ (ess_inf f μ ≤ᵖ f y)) =
+          ap set_of (
+            fun_ext λ y.
+              propext (λ h. let k : ¬ (ess_inf f μ ≤ f y) = not-le.1 h in enc k,
+                λ h. not-le.0 (dec h))) in
+        rw e (ae_iff.0 (ae-ess_inf-le hf))
+
+  pub ess_sup-measure-zero :
+      ⦃lβ : CompleteLattice β⦄ ⦃m : MeasurableSpace α⦄ {f : α → β} → ess_sup {msα = m} f 𝟘 ≡ ⊥ₒ
+  unfolding Filter.lims_sup Set.Unwrapᵖ ess_sup limsup ◌∈ᵖ◌
+  ess_sup-measure-zero = le-bot_iff.0 (s_inf-le (rw (ae-zero, Filter.map-bot) Eventually.bot))
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  pub ess_inf-measure-zero :
+      ⦃lβ : CompleteLattice β⦄ ⦃msα : MeasurableSpace α⦄ {f : α → β} → ess_inf {msα = msα} f 𝟘 ≡ ⊤
+  unfolding Eventuallyᵖ Filter.lims_inf Filter.lims_sup Filter.map Set.Unwrapᵖ ess_inf ess_sup
+      liminf limsup ◌≤ᵖ◌
+  ess_inf-measure-zero {f} =
+      let e = ess_sup-measure-zero {f = λ x. OrderDual.wrap (f x)} in unfold OrderDual in e
+
+  mod _ ⦃m : MeasurableSpace α⦄ ⦃lβ : CompleteLattice β⦄ where
+    pub ess_sup-const-bot : {μ : Measure α} → ess_sup {β = β} (λ _. ⊥ₒ) μ ≡ ⊥ₒ
+    unfolding ess_sup
+    ess_sup-const-bot = simp Filter.limsup-const-bot
+
+    pub ess_inf-const-top : {μ : Measure α} → ess_inf {β = β} (λ _. ⊤) μ ≡ ⊤
+    unfolding ess_inf
+    ess_inf-const-top = Filter.liminf-const-top
+
+    pub ess_sup-eq-i_sup :
+        {μ : Measure α} (hμ : (a : α) → ⟦ μ ⟧ ｛ a ｝ˢ ≢ 𝟘) (f : α → β) → ess_sup f μ ≡ ⨆ f
+    unfolding ess_sup
+    ess_sup-eq-i_sup hμ f = rw (ae-eq-top.1 hμ, Filter.limsup-top-eq-i_sup f)
+
+    pub ess_sup-le-i_sup : {μ : Measure α} {f : α → β} → ess_sup f μ ≤ ⨆ f
+    unfolding EventuallyLeᵖ IsCoboundedUnderᵖ
+    ess_sup-le-i_sup {μ} {f} =
+        ess_sup-le_of_ae-le _ (ae_of_all μ (le-i_sup f)) Filter.IsCobounded.le_of_bot
+
+    pub ess_inf-eq-i_inf :
+        {μ : Measure α} (hμ : (a : α) → ⟦ μ ⟧ ｛ a ｝ˢ ≢ 𝟘) (f : α → β) → ess_inf f μ ≡ ⨅ f
+    unfolding ess_inf
+    ess_inf-eq-i_inf hμ f = rw (ae-eq-top.1 hμ, Filter.liminf-top-eq-i_inf f)
+
+    pub ess_sup-count :
+        ⦃msα : MeasurableSingletonClass α⦄ (f : α → β) → ess_sup f Measure.count ≡ ⨆ f
+    ess_sup-count f =
+        ess_sup-eq-i_sup
+          (λ a e.
+            one-ne-zero ⦃h = NeZero.one⦄
+              (sym (Measure.count-singleton' (MeasurableSet.singleton a)) ∙ e))
+          f
+
+    pub ess_inf-count :
+        ⦃msα : MeasurableSingletonClass α⦄ (f : α → β) → ess_inf f Measure.count ≡ ⨅ f
+    ess_inf-count f =
+        let h : (a : α) → ⟦ Measure.count {α = α} ⟧ ｛ a ｝ˢ ≢ 𝟘 = λ a.
+          rw (Measure.count-singleton' (MeasurableSet.singleton a))
+            (one-ne-zero ⦃h = NeZero.one⦄) in
+        ess_inf-eq-i_inf h f
+
+  pub i_sup-eq-ess_sup :
+      ⦃m : MeasurableSpace α⦄ ⦃oβ : CompleteLinearOrder β⦄ {μ : Measure α} {f : α → β}
+      (h : (x : α) (a : β) → a < f x → ⟦ μ ⟧ (set_of λ y. a <ᵖ f y) ≢ 𝟘)
+      → ⨆ f ≡ ess_sup f μ
+  unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
+  i_sup-eq-ess_sup {μ} {f} h =
+      le_antisymm
+        (i_sup-le
+          λ i. rw (ess_sup-eq-s_inf μ f) (le-s_inf λ b hb. not-lt.0 λ a. h i b a (out_eq hb)))
+        ess_sup-le-i_sup
+
+pub mod EnnReal where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
+    pub ess_sup-piecewise :
+        {μ : Measure α} {f : α → ℝ≥0∞} {s : Set α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄
+        {g : α → ℝ≥0∞} (hs : NullMeasurableSet s μ)
+        → ess_sup (Set.piecewise s f g) μ
+          ≡ ess_sup f (Measure.restrict μ s) ⊔ ess_sup g (Measure.restrict μ (s ᶜ))
+    unfolding Set ess_sup ◌∈ᵖ◌
+    ess_sup-piecewise {μ} {f} {s} ⦃dαs⦄ {g} hs =
+        rw (Filter.limsup-piecewise {v = g}, Filter.blimsup-eq-limsup, Filter.blimsup-eq-limsup,
+            ae-restrict-eq₀ hs, ae-restrict-eq₀ (NullMeasurableSet.compl hs))
+          refl
+
+    pub ess_sup-indicator-eq-ess_sup-restrict :
+        {μ : Measure α} {s : Set α} {f : α → ℝ≥0∞} (hs : NullMeasurableSet s μ)
+        → ess_sup (Set.indicator s f) μ ≡ ess_sup f (Measure.restrict μ s)
+    unfolding ess_sup
+    ess_sup-indicator-eq-ess_sup-restrict {μ} {s} {f} hs =
+        let instance is = classical_pred {α = α} {p = ◌∈ᵖ s} in
+        via
+          (le_of_eq_of_le (Filter.limsup-const-bot {β = α} {f = ae (Measure.restrict μ (s ᶜ))})
+            (zero-le {a = ess_sup f (Measure.restrict μ s)}))
+          (simp (← Set.piecewise-eq-indicator, ess_sup-piecewise hs, max-eq_left_iffᵖ))
+
+    pub ae-le-ess_sup : {μ : Measure α} (f : α → ℝ≥0∞) → ∀ᵐ μ λ (y : α). f y ≤ᵖ ess_sup f μ
+    unfolding ess_sup
+    ae-le-ess_sup f = Eventually-le-limsup f
+
+    pub ess_sup-eq-zero_iff : {μ : Measure α} {f : α → ℝ≥0∞} → ess_sup f μ ≡ 𝟘 ↔ f =ᵐ⟨ μ ⟩ 𝟘
+    unfolding ess_sup
+    ess_sup-eq-zero_iff = simp limsup-eq-zero_iff Iff.rfl
+
+    pub ess_sup-const-mul :
+        {μ : Measure α} {f : α → ℝ≥0∞} {a : ℝ≥0∞} → ess_sup (λ x. a * f x) μ ≡ a * ess_sup f μ
+    unfolding ess_sup
+    ess_sup-const-mul = simp limsup-const-mul
+
+    pub ess_sup-mul-le :
+        {μ : Measure α} (f g : α → ℝ≥0∞) → ess_sup (f * g) μ ≤ ess_sup f μ * ess_sup g μ
+    unfolding ess_sup
+    ess_sup-mul-le f g = search limsup-mul-le
+
+    pub ess_sup-add-le :
+        {μ : Measure α} (f g : α → ℝ≥0∞) → ess_sup (f + g) μ ≤ ess_sup f μ + ess_sup g μ
+    unfolding ess_sup
+    ess_sup-add-le f g = search limsup-add-le
+
+    pub ess_sup-liminf-le {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ ⦃oι : Preorder ι⦄ {μ : Measure α}
+        (f : ι → α → ℝ≥0∞)
+        → ess_sup (λ x. liminf (λ (n : ι). f n x) at_top) μ
+          ≤ liminf (λ (n : ι). ess_sup (f n) μ) at_top
+    unfolding ess_sup
+    ess_sup-liminf-le f = limsup-liminf-le-liminf-limsup λ a n. f n a
+
+    pub coe-ess_sup : {μ : Measure α} {f : α → ℝ≥0} (hf : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f)
+        → ↑ℝ≥0∞ (ess_sup f μ) ≡ ess_sup (λ x. ↑ℝ≥0∞ (f x)) μ
+    unfolding Eventuallyᵖ Filter.IsBoundedᵖ Filter.lims_sup Filter.map IsBoundedUnderᵖ Set
+        Set.Nonemptyᵖ ess_sup limsup ◌∈ᵖ◌
+    coe-ess_sup hf =
+        coe-s_inf hf
+        ∙ eq_of_forall_le_iff λ r. iff_by (
+            simp (le-i_inf_iffᵖ {α = ℝ≥0∞}, le-s_inf_iffᵖ {α = ℝ≥0∞}, forall_enn_realᵖ, coe-le-coeᵖ,
+              le-topᵖ {α = ℝ≥0∞}, Eventually.trueᵖ, imp_selfᵖ, and-true))
+
+    pub of_real-ess_sup :
+        {μ : Measure α} {f : α → ℝ} (h₁ : IsCoboundedUnder ◌≤ᵖ◌ (ae μ) f)
+        (h₂ : IsBoundedUnder ◌≤ᵖ◌ (ae μ) f)
+        → of_real (ess_sup f μ) ≡ ess_sup (λ a. of_real (f a)) μ
+    unfolding ess_sup
+    of_real-ess_sup h₁ h₂ = of_real-limsup h₁ h₂
+
+    pub to_real-ess_sup :
+        {μ : Measure α} {f : α → ℝ≥0∞} (h₁ : ∀ᵐ μ λ (a : α). f a ≢ᵖ ∞)
+        (h₂ : IsBoundedUnder (λ (x₁ x₂ : ℝ). x₁ ≤ᵖ x₂) (ae μ) λ (i : α). to_real (f i))
+        → to_real (ess_sup f μ) ≡ ess_sup (λ i. to_real (f i)) μ
+    unfolding ess_sup
+    to_real-ess_sup h₁ h₂ = to_real-limsup h₁ h₂
+
+    pub ess_sup-restrict-eq_of_support-subset :
+        {μ : Measure α} {s : Set α} {f : α → ℝ≥0∞} (hsf : Function.support f ⊆ s)
+        → ess_sup f (Measure.restrict μ s) ≡ ess_sup f μ
+    unfolding Function.support IsBoundedUnderᵖ IsCoboundedUnderᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    ess_sup-restrict-eq_of_support-subset {μ} {s} {f} hsf =
+        le_antisymm
+          (ess_sup_mono_measure' {β = ℝ≥0∞} {μ = μ} Measure.restrict-le_self
+            Filter.IsCobounded.le_of_bot Filter.IsBounded.le_of_top)
+          (le_of_forall_lt λ _ hc. obtain (exists_between hc) λ d (cd, hd).
+            let t = set_of λ x. d <ᵖ f x in
+            let A : 𝟘 < ⟦ Measure.restrict μ t ⟧ t = rw Measure.restrict_apply_self (
+              bot-lt_iff_ne-bot.1 λ x.
+                not_mem_of_lt-cs_inf {s = set_of λ (a : ℝ≥0∞). ⟦ μ ⟧ (set_of λ x. a <ᵖ f x) ≡ᵖ 𝟘}
+                  (rw (ess_sup-eq-s_inf μ f) at hd) (OrderBot.bdd_below _) (in_eq x)) in
+            let B : 𝟘 < ⟦ Measure.restrict μ s ⟧ t = lt_of_lt_of_le A (
+              Measure.restrict_mono {s = t}
+                (subset_trans {a = t} {b = Function.support f} {c = s}
+                  (Set.Subset.fold
+                    λ _ hx. enc (ne_of_gt (lt_of_le_of_lt {a = ⊥ₒ} (bot-le {α = ℝ≥0∞} {a = d}) hx)))
+                  hsf)
+                (le_rfl {a = μ})
+              ⬝ t) in
+            lt_of_lt_of_le cd (
+              rw (ess_sup-eq-s_inf {α = α} {β = ℝ≥0∞} _) (
+                le-s_inf {α = ℝ≥0∞}
+                  {s = set_of λ a. ⟦ Measure.restrict μ s ⟧ (set_of λ x. a <ᵖ f x) ≡ᵖ 𝟘} {a = d}
+                  λ b. Contrapose.contrapose₁ (
+                    simp (not-le {α = ℝ≥0∞} {a = _}) λ hb x.
+                      ne_of_gt
+                        (lt_of_lt_of_le B (
+                          measure_mono {μ = Measure.restrict μ s} {s = t}
+                            (Set.Subset.fold λ _. lt_trans hb)))
+                        (dec x)))))
+
+-- ── rulesets
+pub ruleset simps = (ess_inf-cond-count-eq-ci_inf, ess_inf-const', EnnReal.ess_sup-eq-zero_iff,
+    ess_sup-const', ess_sup-uniform_on-eq-ci_sup, ess_inf-count, ess_sup-EnnReal-smul-measure,
+    ess_sup-count-eq-ci_sup, ess_sup-measure-zero, ess_inf-dirac, ess_inf-measure-zero,
+    ess_inf-count-eq-ci_inf, ess_sup-smul-measure, ess_sup-count, ess_sup-dirac)

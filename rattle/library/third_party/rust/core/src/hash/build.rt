@@ -1,85 +1,137 @@
 // Modified by Anthropic, 2026-12-14
 
-//! What makes a hasher for each key of a map.
+use crate::intrinsics::truncating_cast;
 
-use crate::hash::{FoldHasher, Hash, Hasher};
-use crate::marker::PhantomData;
+macro_rules! bytes {
+    ($number:ident: $($shift:literal)*) => { &[truncating_cast($number) $(, truncating_cast($number >> $shift))*] };
+}
 
-#[default_in_dyn]
-pub trait BuildHasher {
-    type Hasher: Hasher + Drop;
+/// A number is written as its bytes, the lowest first. An impl that gives no `state` may do otherwise.
+pub trait Hasher {
+    /// The default ignores every write, and so promises nothing.
+    ghost state: { Self → specs.hash.State } = { λ _. specs.hash.unchanging };
 
-    /// What holds of every hasher that a value of this type builds.
-    ghost starts: { specs.hash.Digest → specs.hash.State → Type 0 } = { λ _. λ _. ⊤ };
+    ghost digest: { specs.hash.Digest } = { λ _. None };
 
-    fn build_hasher(&self) -> Self::Hasher
-        ensures { starts Self-Hasher-Hasher.digest (Self-Hasher-Hasher.state result) };
+    fn finish(&self) -> u64
+        ensures { specs.hash.Admits (digest (state self.now)) result };
 
-    /// Whether every hasher that this type builds is known to give a key the same number.
-    fn is_fixed(&self) -> bool
-        ensures { result ≡ true → specs.hash.IsFixed starts }
+    fn write(&mut self, bytes: &[u8])
+        ensures { state self.new ≡ specs.hash.bytes bytes.now (state self.old) };
+
+    #[inline]
+    fn write_u8(&mut self, number: u8)
+        ensures { state self.new ≡ specs.hash.unsigned 1 number (state self.old) }
     {
-        false
-    }
-
-    final fn hash_one<T: Hash + Drop>(&self, value: T) -> u64 {
-        hash_with(self, &value)
-    }
-}
-
-#[inline]
-pub fn hash_with<S: BuildHasher, T: Hash>(builder: &S, value: &T) -> u64
-    ensures { specs.hash.Hashes S-BuildHasher.starts T-Hash.hash value.now result }
-{
-    let mut hasher = builder.build_hasher();
-    T::hash(value, &mut hasher);
-    hasher.finish()
-}
-
-/// A map's default builder.
-#[derive(Clone, Copy, Default)]
-pub struct FoldState;
-
-impl BuildHasher for FoldState {
-    type Hasher = FoldHasher;
-
-    ghost starts = { specs.hash.ByDefault specs.hash.IsSeed specs.hash.folding specs.hash.its_word };
-
-    #[inline]
-    fn build_hasher(&self) -> FoldHasher {
-        BuildHasherDefault::<FoldHasher>::new().build_hasher()
+        self.write(&[number]);
     }
 
     #[inline]
-    fn is_fixed(&self) -> bool {
-        true
+    fn write_u16(&mut self, number: u16)
+        ensures { state self.new ≡ specs.hash.unsigned 2 number (state self.old) }
+    {
+        self.write(bytes!(number: 8));
     }
-}
-
-/// Each hasher is `H`'s default.
-pub struct BuildHasherDefault<H>(PhantomData<fn() -> H>);
-
-impl<H> Copy for BuildHasherDefault<H> {}
-
-impl<H> BuildHasherDefault<H> {
-    pub const fn new() -> Self {
-        BuildHasherDefault(PhantomData)
-    }
-}
-
-impl<H> Default for BuildHasherDefault<H> {
-    fn default() -> Self {
-        BuildHasherDefault::new()
-    }
-}
-
-impl<H: Default + Hasher + Drop> BuildHasher for BuildHasherDefault<H> {
-    type Hasher = H;
-
-    ghost starts = { specs.hash.ByDefault H-Default.is_default H-Hasher.state H-Hasher.digest };
 
     #[inline]
-    fn build_hasher(&self) -> H {
-        H::default()
+    fn write_u32(&mut self, number: u32)
+        ensures { state self.new ≡ specs.hash.unsigned 4 number (state self.old) }
+    {
+        self.write(bytes!(number: 8 16 24));
     }
+
+    #[inline]
+    fn write_u64(&mut self, number: u64)
+        ensures { state self.new ≡ specs.hash.unsigned 8 number (state self.old) }
+    {
+        self.write(bytes!(number: 8 16 24 32 40 48 56));
+    }
+
+    fn write_u128(&mut self, number: u128)
+        ensures { state self.new ≡ specs.hash.unsigned 16 number (state self.old) }
+    {
+        self.write(bytes!(number: 8 16 24 32 40 48 56 64 72 80 88 96 104 112 120));
+    }
+
+    #[inline]
+    fn write_usize(&mut self, number: usize)
+        ensures { state self.new ≡ specs.hash.unsigned 8 number (state self.old) }
+    {
+        let wide = number as u64;
+        self.write(bytes!(wide: 8 16 24 32 40 48 56));
+    }
+
+    #[inline]
+    fn write_i8(&mut self, number: i8)
+        ensures { state self.new ≡ specs.hash.signed 1 number (state self.old) }
+    {
+        self.write_u8(truncating_cast(number));
+    }
+
+    #[inline]
+    fn write_i16(&mut self, number: i16)
+        ensures { state self.new ≡ specs.hash.signed 2 number (state self.old) }
+    {
+        self.write_u16(truncating_cast(number));
+    }
+
+    #[inline]
+    fn write_i32(&mut self, number: i32)
+        ensures { state self.new ≡ specs.hash.signed 4 number (state self.old) }
+    {
+        self.write_u32(truncating_cast(number));
+    }
+
+    #[inline]
+    fn write_i64(&mut self, number: i64)
+        ensures { state self.new ≡ specs.hash.signed 8 number (state self.old) }
+    {
+        self.write_u64(truncating_cast(number));
+    }
+
+    fn write_i128(&mut self, number: i128)
+        ensures { state self.new ≡ specs.hash.signed 16 number (state self.old) }
+    {
+        self.write_u128(truncating_cast(number));
+    }
+
+    fn write_isize(&mut self, number: isize)
+        ensures { state self.new ≡ specs.hash.signed 8 number (state self.old) }
+    {
+        // A narrower `usize` can't hold a negative number's eight bytes.
+        let wide: u64 = truncating_cast(number);
+        let word: usize = truncating_cast(wide);
+        let widened: u64 = truncating_cast(word);
+        if widened == wide { self.write_usize(word) } else { self.write_u64(wide) }
+    }
+}
+
+macro_rules! behind_a_reference {
+    ($($method:ident($number:ty))*) => {
+        impl<H: Hasher> Hasher for &mut H {
+            ghost state = { λ it. H-Hasher.state it.old };
+
+            ghost digest = { H-Hasher.digest };
+
+            #[inline]
+            fn finish(&self) -> u64 {
+                H::finish(&**self)
+            }
+
+            #[inline]
+            fn write(&mut self, bytes: &[u8]) {
+                H::write(&mut **self, bytes);
+            }
+
+            $(#[inline]
+            fn $method(&mut self, number: $number) {
+                H::$method(&mut **self, number);
+            })*
+        }
+    };
+}
+
+behind_a_reference! {
+    write_u8(u8) write_u16(u16) write_u32(u32) write_u64(u64) write_u128(u128) write_usize(usize)
+    write_i8(i8) write_i16(i16) write_i32(i32) write_i64(i64) write_i128(i128) write_isize(isize)
 }

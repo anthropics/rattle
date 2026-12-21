@@ -1,253 +1,261 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the rule for a request is proved from the machine's state, and the rules that need no state.
-mod Requests {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, upd, ◌at◌, ◌∗◌, ◌⊢◌
+-- The rule for a `SeqCst` access. It is an atomic step that respects a view which is known to be
+-- published, and that publishes the thread's own view if it writes.
+mod SeqCst {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌at◌, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use Share
-from RattleDenotation.Operations use
-    Call, Invocation, Op, Request, RequestAnswer, abort, on_world, spawn
-from RattleLanguage.Syntax use AbortKind
+from RattleAssertions.Quantifiers use exists, given, truth
+from RattleAssertions.Views use no_accesses, ⊆_trans, ◌⊆◌
+from RattleDenotation.Operations use AtomicAnswer, AtomicOp, atomic
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Syntax use seq_cst
 from RattleLanguage.Types use Declarations
-from RattleMachine.World use RequestChoice, World, perform
-from RattleMemory.Memory use ThreadId
-from RattleMemory.Result use undefined
-from RattleSep.Milestones {𝓁} use nothing_visible
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use Message, View, join, view_if
+from RattleMachine.Proofs.Messages use NoneBelow
+from RattleMachine.World use
+    World, after_seq_cst, atomic_answer, before_seq_cst, latest_writes, needs_a_number, perform,
+    perform_atomic, reads
+from RattleMemory.Result use Result, assume, done, impossible, undefined, ◌>>=◌ as and_with
 from RattleSep.Obtaining use learn
-from RattleSep.Operations.Ledger.Joining {𝓁} use enroll
-from RattleSep.Proofs.Fold use may_abort_allows
+from RattleSep.Operations.Atomics {𝓁} use OpenWord, fenced_less, fenced_objective, when_needed
+from RattleSep.Operations.Requests {𝓁} use by_fresh_replies, requesting, state_shift
 from RattleSep.Quantifiers use for_all_facts
-from RattleSep.Rule {𝓁} use replies
-from RattleSep.Script {𝓁} use in_left, in_right, without_world
-from RattleSep.Triple {𝓁} use op_rule, trigger_rule
+from RattleSep.Script {𝓁} use in_left, using_world, without_world, ◌▸◌
+from RattleSep.State.Bytes {𝓁} use acquiring_grows, my_view
+from RattleSep.State.Messages {𝓁} use AtomicStep, HoldNumbers, messages_after, stored_by
+from RattleSep.State.Steps {𝓁} use despite_update, heap_step, step_defined
+from RattleSep.State.Wait {𝓁} use heap_catches_up, heap_nothing_fenced, heap_publishes, was_fenced
+from RattleSep.State.Word {𝓁} use heap_atomic, heap_passed, word_after
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, assoc, assoc', assuming, at_later, at_mono, at_objective, choosing₁, comm,
-    drop_emp, forget, itself, mono, to_view, unchanged, under, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use release
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_all, for_each, give, picking
-from RattleSpecs.Proofs.SepRule {𝓁} use entering_beside, no_shift, shift_beside, shift_then, shifts
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    basic, begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
-from RattleTrees.Tree use node, op, trigger, ◌⊕◌
-from RattleTriples.Fold use Allows, CanCall, MayAbort
-from RattleTriples.Memory {𝓁} use
-    Machine, deposit, enrolled, has_stake, running, thread_start, vacant
+    along, assoc, at_later, at_mono, at_objective, at_split, first, from_view, itself, mono, under,
+    ⊆_left, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use seen_at
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use at_exists, choosing, for_all, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Memory {𝓁} use Machine, fenced, word_at
 from RattleTriples.Milestones {𝓁} use visible
-from RattleTriples.Rule {𝓁} use
-    Claim, Code, Logic, Reply, acts, entering, everything, finishes, fresh_replies, left_after,
-    performs, shift, starts
+from RattleTriples.Rule {𝓁} use Claim, Logic, Reply, everything, shift
 from RattleTriples.State {𝓁} use machine_state
-from RattleTriples.State.Ledger {𝓁} use ledger
+from RattleTriples.State.Sleep {𝓁} use sleep_state
+from RattleTriples.State.Trace {𝓁} use trace_state
 from RattleTriples.Triple {𝓁} use Triple
-from std.Bool use cond
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+from std.Bool use Bool, false, not, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub requesting : (request : Request) → Code (RequestAnswer request)
-requesting request = trigger {E = Op ⊕ Call} (inl (on_world request))
+abbrev pub NoneIn : View → List Message → Type 0
+NoneIn U writes = all (λ (it : Message). not (U it.access)) writes ≡ true
 
--- It neither waits nor wakes.
-abbrev pub IsInternal : Request → Type 0
-IsInternal (Request.wait _ _ _) = ⊥
-IsInternal (Request.wake _ _) = ⊥
-IsInternal (Request.await_reply _) = ⊥
-IsInternal _ = Unit {0}
+mod _ ⦃D : Declarations⦄ {o : AtomicOp} {size : ℕ} {V : View} {messages : List Message}
+    (s : AtomicStep o size V messages) where
+  -- The step passes over no write in U, and if it reads then it has seen all of U.
+  abbrev pub Respects : (U : View) → Type 0
+  Respects U = NoneIn U s.position.passed × (reads o ≡ true → U ⊆ V)
+
+  abbrev pub published_by : View
+  published_by = view_if (is_some (stored_by o size s.position.found.bytes)) s.view
+
+none_in_less : {U V : View} → U ⊆ V → (writes : List Message) → NoneIn V writes → NoneIn U writes
+none_in_less less [] _ = refl
+none_in_less less (m ∷ rest) h =
+    let one = less.each m.access in
+    let others = none_in_less less rest in grind only (h, one, others)
+
+view_if_less : {U V : View} (a b : Bool) → a ≡ b → U ⊆ V → view_if a U ⊆ view_if b V
+view_if_less a b e less = record { each = λ k h. let one = less.each k in grind only (e, h, one) }
+
+mod _ {A : Type 0} (ending : Bytes × World → A) where
+  abbrev if_placed : Bool → Result (Bytes × World) → Result A
+  if_placed placed r = and_with (assume placed) λ _. and_with r λ result. done (ending result)
+
+  still_defined : (placed : Bool) (r : Result (Bytes × World))
+      → ¬ (r ≡ undefined)
+      → ¬ (if_placed placed r ≡ undefined)
+  still_defined false _ h e = cc only e
+  still_defined true undefined h e = h refl
+  still_defined true impossible h e = cc only e
+  still_defined true (done _) h e = cc only e
+
+  ended : (placed : Bool) (r : Result (Bytes × World)) (a : A)
+      → if_placed placed r ≡ done a
+      → (result : Bytes × World) × (r ≡ done result) × (ending result ≡ a) × (placed ≡ true)
+  ended false _ a e = absurd cc
+  ended true undefined a e = absurd cc
+  ended true impossible a e = absurd cc
+  ended true (done result) a e = (result, refl, cc, refl)
 
 mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
-  internally : (c : Claim) (request : Request) (Φ : RequestAnswer request → Assertion)
-      → IsInternal request
-      → acts c request Φ ⊢ performs c request Φ
-  unfolding performs
-  internally c (Request.wait _ _ _) Φ internal = absurd internal
-  internally c (Request.wake _ _) Φ internal = absurd internal
-  internally c (Request.await_reply _) Φ internal = absurd internal
-  internally c _ Φ _ = itself
+  -- As `FreshAccessor`. U may come from the word's own invariant, and what the step publishes may go
+  -- into it.
+  pub record SeqCstAccessor (horizon : ℕ) (U : OpenWord → View) (o : AtomicOp) (p : Pointer)
+      (size : ℕ) (P : Assertion) (Φ : AtomicAnswer o → Assertion) : Type (𝓁 + 2) where
+    pub Rest : (V : View) → OpenWord → Assertion
+    pub has_fenced : (V : View) (x : OpenWord) → Rest V x ⊢ fenced (U x)
+    pub numbers :
+        needs_a_number o ≡ true
+        → (V : View) (x : OpenWord) → Rest V x ⊢ truth (HoldNumbers size x.messages)
+    pub opens : (V : View)
+        → Update emp ((L.world ∗ L.outer) ∗ P at V) (
+            exists λ (x : OpenWord).
+              given (x.start ⊆ V) (word_at p size x.start x.messages at x.view ∗ Rest V x))
+    pub closes : (V : View) (x : OpenWord) (s : AtomicStep o size V x.messages)
+        → NoneBelow horizon s.position.passed
+        → Respects s (U x)
+        → Update emp
+            (word_at p size x.start (messages_after s) at join x.view s.view
+              ∗ Rest V x
+              ∗ fenced (published_by s))
+            ((L.world ∗ L.outer) ∗ Φ (atomic_answer o s.position.found.bytes) at s.view)
 
-  pub none_spent : (n : ℕ) (request : Request) (choice : RequestChoice request)
-      → IsInternal request
-      → n ≡ left_after n request choice
-  none_spent _ (Request.await_reply _) _ internal = absurd internal
-  none_spent _ _ _ _ = refl
+  mod _ {horizon : ℕ} {U : OpenWord → View} {o : AtomicOp} {p : Pointer} {size : ℕ} {P : Assertion}
+      {Φ : AtomicAnswer o → Assertion} (how : SeqCstAccessor horizon U o p size P Φ) where
+    one_reply :
+        (c : Claim) (w : World) (n : ℕ) (x : OpenWord)
+        (r : Reply c.thread (atomic seq_cst o p size) w)
+        → let ready = before_seq_cst D.target c.thread o w in
+          NoneBelow horizon (latest_writes w p size r.choice)
+          → U x ⊆ w.history.fenced
+          → x.start ⊆ ready.history.views c.thread
+          → (needs_a_number o ≡ true → HoldNumbers size x.messages)
+          → Update emp
+              (machine_state ready n
+                ∗ word_at p size x.start x.messages at x.view
+                ∗ how.Rest (ready.history.views c.thread) x)
+              (everything r.after n ∗ Φ r.answer at r.after.history.views c.thread)
+    unfolding machine_state
+    one_reply c w n x r is_fresh is_published since numbers = by do
+      begin [ "state", "word", "rest" ]
+      let me = c.thread
+      let ready = before_seq_cst D.target me o w
+      let ending : Bytes × World → AtomicAnswer o × World = λ it.
+          (atomic_answer o it.0, after_seq_cst D.target me (is_some (stored_by o size it.0)) it.1)
+      let result =
+          ended ending
+            (all (λ (it : Message). not (w.history.fenced it.access))
+              (latest_writes w p size r.choice))
+            (perform_atomic D.target me o p size r.choice ready) (r.answer, r.after) r.performed
+      let stepped = result.0.1
+      let wrote = λ (old : Bytes). is_some (stored_by o size old)
+      have [ "state" ] [ "heap", "sleep", "log", "setbacks" ] itself
+      passed ←
+          learn [ "heap", "word" ]
+            (heap_passed me o p size r.choice ready x.start x.view x.messages since)
+      update [ "heap", "word" ] [ "step" ]
+          (heap_atomic me o p size r.choice ready x.start x.view x.messages since numbers)
+      kept ← obtain "step" (
+          along
+            (heap_step me ready
+              (word_after me o p size r.choice ready x.start x.view x.messages since))
+            result.1)
+      have [ "step" ] [ "heap", "word" ] itself
+      y ← obtain "word" (at_exists _ _ _)
+      have [ "word" ] [ "word", "seen" ]
+          (at_split _ _ _ ⨾ mono (from_view _ (at_objective _ _)) (seen_at _ _))
+      later ← obtain "seen" itself
+      update [ "heap" ] [ "heap", "fenced" ]
+          (heap_publishes stepped.memory stepped.history me (wrote result.0.0))
+      have [ "fenced" ] [ "fenced" ] (
+          fenced_less (
+            view_if_less (wrote y.0.position.found.bytes) (wrote result.0.0) (ap wrote (sym y.1))
+              later))
+      let these = ap (latest_writes w p size) y.2 ∙ passed y.0.position
+      let caught_up : reads o ≡ true → U x ⊆ ready.history.views me = λ e.
+          let G = view_if (reads o) w.history.fenced in
+          subst (λ V. U x ⊆ V) (sym (my_view me G w.history))
+            (⊆_trans (view_if_less true (reads o) (sym e) is_published)
+              (⊆_left G (w.history.views me)))
+      update [ "word", "rest", "fenced" ] [ "world", "post" ] (
+          how.closes (ready.history.views me) x y.0 (subst (NoneBelow horizon) these is_fresh)
+            (none_in_less is_published y.0.position.passed
+                (subst (NoneIn w.history.fenced) these result.3),
+              caught_up))
+      have [ "sleep" ] [ "sleep" ] (
+          along (λ s. sleep_state s w.history.woken) kept.0
+          ⨾ along (sleep_state stepped.sleepers) kept.1)
+      have [ "log" ] [ "log" ] (along trace_state kept.2)
+      have [ "post" ] [ "post" ]
+          (at_mono _ (along Φ (ap (atomic_answer o) (sym y.1))) ⨾ at_later _ later)
+      have [ "world", "heap", "sleep", "log", "setbacks" ] [ "everything" ] itself
+      finish [ "everything", "post" ] (
+          along
+            (λ (it : AtomicAnswer o × World). everything it.1 n ∗ Φ it.0 at it.1.history.views me)
+            result.2)
 
-  pub acts_freshly :
-      (c : Claim) (P : Assertion) (horizon : ℕ) (request : Request)
-      (Φ : RequestAnswer request → Assertion)
-      → ((w : World) (n : ℕ)
-          → everything w n ∗ P at w.history.views c.thread
-            ⊢ upd (fresh_replies horizon c.thread request w n Φ))
-      → visible horizon ∗ P ⊢ acts c request Φ
-  unfolding acts
-  acts_freshly c P horizon request Φ e = choosing _ horizon (
-      mono itself (
-        release
-        ⨾ for_each λ V. choosing _ V (
-            mono
-              (to_view _ (at_objective _ _)
-                ⨾ at_mono _ (
-                    for_all
-                      λ s. assuming _ _ _ (comm _ _ ⨾ mono itself (at_later _ s.2) ⨾ e s.0 s.1)))
-              itself)))
-
-  pub acts_anyhow :
-      (c : Claim) (P : Assertion) (request : Request) (Φ : RequestAnswer request → Assertion)
-      → ((w : World) (n : ℕ)
-          → everything w n ∗ P at w.history.views c.thread ⊢ upd (replies c.thread request w n Φ))
-      → P ⊢ acts c request Φ
-  acts_anyhow c P request Φ e =
-      add_emp
-      ⨾ mono nothing_visible itself
-      ⨾ acts_freshly c P 0 request Φ
-          λ w n. e w n ⨾ under (for_each λ defined. choosing _ defined (for_all λ z. picking _ z.0))
-
-  pub by_fresh_replies :
-      {c : Claim} (P : Assertion) (horizon : ℕ) (request : Request) ⦃internal : IsInternal request⦄
-      ⦃allowed : Allows c.fold (on_world request)⦄ (Φ : RequestAnswer request → Assertion)
-      → ((w : World) (n : ℕ)
-          → everything w n ∗ P at w.history.views c.thread
-            ⊢ upd (fresh_replies horizon c.thread request w n Φ))
-      → Triple c (visible horizon ∗ P) (requesting request) Φ
-  by_fresh_replies {c} P horizon request ⦃internal⦄ Φ e =
-      trigger_rule (inl (on_world request)) Φ
-        (acts_freshly c P horizon request Φ e ⨾ internally c request Φ internal)
-
-  pub by_everything :
-      {c : Claim} {P : Assertion} (request : Request) ⦃internal : IsInternal request⦄
-      ⦃allowed : Allows c.fold (on_world request)⦄ (Φ : RequestAnswer request → Assertion)
-      → ((w : World) (n : ℕ)
-          → everything w n ∗ P at w.history.views c.thread ⊢ upd (replies c.thread request w n Φ))
-      → Triple c P (requesting request) Φ
-  by_everything {c} {P} request ⦃internal⦄ Φ e =
-      trigger_rule (inl (on_world request)) Φ
-        (acts_anyhow c P request Φ e ⨾ internally c request Φ internal)
-
-  abbrev pub StaysDefined : Claim → Assertion → Request → Type (𝓁 + 1)
-  StaysDefined c P request =
-      (w : World) (n : ℕ) (choice : RequestChoice request)
-      → machine_state w n ∗ P at w.history.views c.thread
-        ⊢ truth (¬ (perform D.target c.thread request choice w ≡ undefined))
-
-  abbrev pub UpdatesState :
-      Claim → Assertion → (request : Request) → (RequestAnswer request → Assertion) → Type (𝓁 + 1)
-  UpdatesState c P request Φ =
-      (w : World) (n : ℕ) (r : Reply c.thread request w)
-      → Update emp (machine_state w n ∗ P at w.history.views c.thread) (
-          machine_state r.after (left_after n request r.choice)
-          ∗ Φ r.answer at r.after.history.views c.thread)
-
-  pub acts_by_state :
-      (c : Claim) (P : Assertion) (request : Request) (Φ : RequestAnswer request → Assertion)
-      → StaysDefined c P request
-      → UpdatesState c P request Φ
-      → P ⊢ acts c request Φ
-  acts_by_state c P request Φ defined step = acts_anyhow c P request Φ λ w n.
-      assoc _ _ _
-      ⨾ by do
-        from [ "world", "state" ]
-        safe ← learn [ "state" ] (
-            for_all_facts (λ choice. ¬ (perform D.target c.thread request choice w ≡ undefined))
-              (λ _. hlevel) λ choice. defined w n choice)
-        exact [ "world", "state" ] (
-            choosing _ safe (
-              for_all λ r.
-                (basic {W = L.world ∗ L.outer} (without_world (step w n r))).it
-                ⨾ under (assoc' _ _ _))
-            ⨾ unchanged)
-
-  pub performs_by_state :
-      (c : Claim) (P : Assertion) (request : Request) ⦃internal : IsInternal request⦄
-      (Φ : RequestAnswer request → Assertion)
-      → StaysDefined c P request
-      → UpdatesState c P request Φ
-      → P ⊢ performs c request Φ
-  performs_by_state c P request ⦃internal⦄ Φ defined step =
-      acts_by_state c P request Φ defined step ⨾ internally c request Φ internal
-
-  pub by_state :
-      {c : Claim} {P : Assertion} (request : Request) ⦃internal : IsInternal request⦄
-      ⦃allowed : Allows c.fold (on_world request)⦄ (Φ : RequestAnswer request → Assertion)
-      → StaysDefined c P request
-      → UpdatesState c P request Φ
-      → Triple c P (requesting request) Φ
-  by_state {c} {P} request ⦃internal⦄ Φ defined step =
-      trigger_rule (inl (on_world request)) Φ
-        (performs_by_state c P request ⦃internal = internal⦄ Φ defined step)
-
-  pub world_shift : {P Q : Assertion} → Update (L.world ∗ L.outer) P Q → P ⊢ shift Q
-  world_shift e = shifts _ _ λ w n. in_left _ e
-
-  pub state_shift :
-      (P Q : Assertion) → ((w : World) (n : ℕ) → Update (machine_state w n) P Q) → P ⊢ shift Q
-  state_shift P Q e = shifts P Q λ w n. in_right _ (e w n)
-
-  pub abort_rule :
-      {A : Type 0} {c : Claim} {P : Assertion} {Q : A → Assertion} (kind : AbortKind)
-      (k : ⊥ → Code A)
-      → MayAbort c.fold kind
-      → Triple c P (node (op (inl (abort kind)) k)) Q
-  abort_rule {c} kind k may = strengthen (forget ⨾ give may) (
-      op_rule (inl (abort kind)) ⦃may = may_abort_allows c.fold kind may⦄ k (λ _. emp)
-        λ a. absurd a)
-
-  pub call_rule : {c : Claim} (invocation : Invocation) (z : L.Ghost invocation)
-      → CanCall c.fold (L.fold invocation z)
-      → Triple c
-          (entering c.thread (L.fold invocation z).measure (L.pre c.thread invocation z))
-          (trigger {E = Op ⊕ Call} (inr invocation))
-          (L.post c.thread invocation z)
-  call_rule {c} invocation z may = trigger_rule (inr invocation) _ (
-      choosing₁ _ z (
-        choosing _ may (
-          alone
-          ⨾ entering_beside c.thread (L.fold invocation z).measure _ _ emp
-              (mono itself (for_all λ v. assuming _ _ _ drop_emp)))))
-
-  -- A contract's precondition for the child, and a way to finish from its postcondition.
-  abbrev pub child_starts : Claim → Invocation → ThreadId → Assertion
-  child_starts c invocation child =
-      starts c.fold child invocation (finishes (record { thread = child; fold = c.fold }))
-
-  -- The parent keeps P if the spawn fails. Otherwise it enrolls and starts the child, and keeps Q.
-  abbrev pub StartsChild : Claim → Invocation → (P Q : Assertion) → Type (𝓁 + 1)
-  StartsChild c invocation P Q =
-      (child : ThreadId)
-      → 0 < child
-      → P ∗ thread_start child ∗ has_stake child vacant
-        ⊢ shift ((enrolled child ∗ child_starts c invocation child) ∗ Q)
-
-  -- The usual way to enroll it, which takes a share from the parent.
-  pub by_deposit :
-      ((X Y : Assertion) → Update ledger X Y → Update L.world X Y)
-      → (c : Claim) (invocation : Invocation) (p : Share) (P Q : Assertion)
-      → ((child : ThreadId)
-          → 0 < child
-          → P ∗ thread_start child ∗ deposit child p ⊢ shift (child_starts c invocation child ∗ Q))
-      → StartsChild c invocation (P ∗ running p) Q
-  by_deposit on_ledger c invocation p P Q e child is_child =
-      world_shift (
-        in_left _ (
-          on_ledger _ _ (
+    pub seq_cst_rule :
+        {c : Claim} → Triple c (visible horizon ∗ P) (requesting (atomic seq_cst o p size)) Φ
+    unfolding machine_state
+    seq_cst_rule {c} = by_fresh_replies P horizon (atomic seq_cst o p size) Φ λ w n.
+        assoc _ _ _
+        ⨾ without_world (
             by do
-              begin [ "both", "start", "stake" ]
-              have [ "both" ] [ "p", "share" ] itself
-              update [ "stake", "share" ] [ "deposit", "receipt" ] (enroll child p)
-              have [ "p", "start", "deposit" ] [ "rest" ] (e child is_child)
-              finish [ "rest", "receipt" ]
-                  (shift_beside _ _ _ (comm _ _ ⨾ assoc' _ _ _ ⨾ no_shift)))))
-      ⨾ shift_then _ itself
+              begin [ "world", "state", "p" ]
+              let me = c.thread
+              let ready = before_seq_cst D.target me o w
+              have [ "p" ] [ "p" ] (
+                  at_later _ (acquiring_grows me (view_if (reads o) w.history.fenced) w.history me))
+              have [ "state" ] [ "state" ]
+                  (mono (heap_catches_up w.memory w.history me (reads o)) itself)
+              update [ "world", "p" ] [ "word" ] (how.opens (ready.history.views me))
+              x ← obtain "word" itself
+              since ← obtain "word" itself
+              have [ "word" ] [ "word", "rest" ] itself
+              is_published ← learn [ "state", "rest" ] (
+                  mono (first _) (how.has_fenced (ready.history.views me) x)
+                  ⨾ was_fenced ready.memory ready.history (U x))
+              numbers ← learn [ "rest" ] (
+                  when_needed (needs_a_number o) _
+                    λ needed. how.numbers needed (ready.history.views me) x)
+              safe ← learn [ "state", "word" ] (
+                  for_all_facts
+                    (λ age. ¬ (perform D.target me (atomic seq_cst o p size) age w ≡ undefined))
+                    (λ _. hlevel)
+                    λ age.
+                      let r = perform_atomic D.target me o p size age ready in
+                      mono (first _) itself
+                      ⨾ despite_update (¬ (r ≡ undefined)) (
+                          without_world (
+                            heap_atomic me o p size age ready x.start x.view x.messages since
+                              numbers)
+                          ⨾ under (
+                              step_defined me ready
+                                (word_after me o p size age ready x.start x.view x.messages since)
+                                r))
+                      ⨾ for_each λ h. give (
+                          still_defined
+                            (λ it. (atomic_answer o it.0,
+                              after_seq_cst D.target me (is_some (stored_by o size it.0)) it.1))
+                            (all (λ (it : Message). not (w.history.fenced it.access))
+                              (latest_writes w p size age))
+                            r h))
+              finish [ "state", "word", "rest" ] (
+                  choosing _ safe (
+                    for_all
+                      λ r. without_world (one_reply c w n x r.0 r.1 is_published since numbers))))
 
-  pub spawn_rule :
-      {c : Claim} (invocation : Invocation) (stack_size : ℕ)
-      ⦃allowed : Allows c.fold (spawn invocation stack_size)⦄ (P Q : Assertion)
-      → StartsChild c invocation P Q
-      → Triple c P
-          (trigger {E = Op ⊕ Call} (inl (spawn invocation stack_size)))
-          λ started. cond started Q P
-  spawn_rule invocation stack_size P Q e =
-      trigger_rule (inl (spawn invocation stack_size)) _
-        (for_all (elim [ none ↦ itself | some child ↦ assuming _ _ _ (e child.0 child.1) ]))
+  -- For a view that the thread itself knows to be published.
+  pub keeping_fenced :
+      (G V : View) (W P : Assertion) (Since : OpenWord → Type 0) (word rest : OpenWord → Assertion)
+      → Update emp (W ∗ P at V) (exists λ x. given (Since x) (word x ∗ rest x))
+      → Update emp
+          (W ∗ (fenced G ∗ P) at V)
+          (exists λ x. given (Since x) (word x ∗ rest x ∗ fenced G))
+  keeping_fenced G V W P Since word rest opens = by do
+    begin [ "world", "p" ]
+    have [ "p" ] [ "fenced", "p" ] (at_split _ _ _ ⨾ mono (from_view _ (fenced_objective G)) itself)
+    update [ "world", "p" ] [ "word" ] opens
+    x ← obtain "word" itself
+    since ← obtain "word" itself
+    finish [ "word", "fenced" ] (choosing _ x (choosing _ since (assoc _ _ _)))
+
+  -- For a first access, which has nothing to respect.
+  pub nothing_fenced : emp ⊢ shift (fenced no_accesses)
+  unfolding machine_state
+  nothing_fenced =
+      state_shift emp _
+        λ w n. in_left _ (using_world (entailed (first _) ▸ heap_nothing_fenced w.memory w.history))

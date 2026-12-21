@@ -1,36 +1,103 @@
-# Examples
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# shellcheck shell=sh
+# Shared by the examples. Each run.sh changes to its own folder and then reads this file.
+set -eu
+cd -P .
+case $PWD in *[\ :]*) echo "The path of this folder must have no spaces or colons."; exit 1 ;; esac
+[ "${NATIVE:-}" = 1 ] || NATIVE=
+[ "$(uname -sm)" = "Linux x86_64" ] || { echo "The examples need x86-64 Linux."; exit 1; }
+if [ -n "${SUDO_USER:-}" ] && [ "$(stat -c %u .)" != "$(id -u)" ]; then echo "Run this without sudo."; exit 1; fi
+here=$PWD top=$(cd ../.. && pwd)
+work=$here/work root=$here/work/root expected=$here/expected
+runner=$top/x86-run/.lake/build/bin/x86-run
+mirror=${MIRROR:-https://archive.ubuntu.com/ubuntu}
 
-This folder contains several examples of real-world software successfully executing on our formal model of x86 processors. Each folder has one command, `run.sh`, which fetches what it needs, runs it and compares the result with `expected`. The estimated times are for an Intel Sapphire Rapids server. The first run also builds `../x86-run`, in a few minutes on 16 cores, and may fetch Lean. Ctrl-C goes to a process on the model, which may take minutes to handle it; `Ctrl-\` ends it at once, except Java and nginx. To start afresh, delete the example's `work`.
+# Stops, and names them all, if any of these commands are missing.
+need() {
+  missing=
+  for tool; do command -v "$tool" > /dev/null || missing="$missing $tool"; done
+  [ -z "$missing" ] || { echo "Install these first:$missing"; exit 1; }
+}
+need ar awk cc cmp curl diff flock lake sha256sum tar zstd
 
-| Example | What runs | Steps | Minutes |
-|---|---|---|---|
-| `linux` | Linux 7.0 boots from reset on four processors, to a shell | 52 million | 9 |
-| `kvm` | The same kernel, on one processor, boots a second Linux in a virtual machine | 48 million | 15 |
-| `doom` | Doom draws 70 frames | 250 million | 15 |
-| `gcc` | GCC builds a ray tracer, which then runs | 230 million | 14 |
-| `java` | OpenJDK, with its JIT compilers and collector | 150 million | 11 |
-| `lean` | Lean checks a proof about the model | 720 million | 50 |
-| `nginx` | A web server answers over TLS 1.3 | 43 million | 3 |
-| `python` | CPython with threads, SQLite and NumPy | 340 million | 17 |
+# Downloads the files listed in `packages`, checks their hashes and unpacks them in work/root.
+unpack() {
+  cmp -s packages "$root/unpacked" && return
+  (cd "$top/x86-run" && flock . lake --version > /dev/null)  # stops early if Lean cannot be fetched
+  echo "Fetching packages."
+  rm -rf "$root"
+  mkdir -p "$root" ../downloads
+  trap 'rm -f ../downloads/*.$$; exit 1' HUP INT TERM
+  while read -r sum path; do
+    file=../downloads/${path##*/}
+    [ -e "$file" ] || {
+      echo "${path##*/}"
+      curl -fsSL --speed-time 60 -o "$file.$$" "$mirror/$path" && mv "$file.$$" "$file"
+    } || {
+      rm -f "$file.$$"
+      echo "Could not download $mirror/$path. Set MIRROR to an Ubuntu mirror that has it."
+      exit 1
+    }
+    echo "$sum  $file" | sha256sum -c --quiet || {
+      rm "$file"
+      echo "That file was not the expected one, so it was deleted. Run again, or set MIRROR."
+      exit 1
+    }
+    case $file in
+      *.deb) ar p "$file" data.tar.zst | tar -xo --zstd -C "$root" ;;
+      *) tar -xof "$file" -C "$root" ;;
+    esac
+  done < packages
+  trap - HUP INT TERM
+  cp packages "$root/unpacked"
+}
 
-## What runs on the model
+build() {
+  [ -e "$runner" ] || echo "Building x86-run, which takes a few minutes."
+  (cd "$top/x86-run" && flock . lake -q build)
+}
 
-- `linux` and `kvm` run on the whole machine of `../x86`: firmware, kernel and programs. The loader, the clocks and the devices are outside it. See `../x86-run/docs/BOOT.md`.
-- The others run as a process of `../x86-user`: the program, its libraries and the dynamic loader. The specification of Linux handles memory, threads and signals, and your computer answers calls about files, sockets and time. See `../x86-run/README.md`. With `NATIVE=1` they run directly on your computer and give the same output.
+# On the model, programs may write only in work/out, which starts empty.
+prepare() {
+  exec 9< .
+  flock -n 9 || { echo "This example is already running. Look for run.sh or x86-run in ps."; exit 1; }
+  if [ -z "${NATIVE:-}" ] && ! printf '6.7\n%s\n' "$(uname -r)" | sort -CV; then
+    echo "This example needs Linux 6.7 or later, not $(uname -r). The linux and kvm examples do not."
+    exit 1
+  fi
+  unpack
+  build
+  # Stops with the reason if this computer cannot run processes on the model.
+  [ -n "${NATIVE:-}" ] || "$runner" "$top/x86-user/examples/hello" > /dev/null
+  rm -rf "$work/out"
+  mkdir "$work/out"
+}
 
-## What a run shows
+# Runs a program with the unpacked libraries: on the model, or on this machine if NATIVE is 1.
+# Its environment is $environment, a list of NAME=VALUE words. $options go to x86-run.
+run() {
+  libraries=$root/usr/lib/x86_64-linux-gnu
+  set -- "$libraries/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$libraries" "$@"
+  [ -n "${NATIVE:-}" ] || set -- "$runner" --count --box "$work/out" ${options:-} "$@"
+  env -i ${environment:-} "$@"
+}
 
-Every state is proved reachable in the model, given what those two documents trust.
+# Runs a command and prints its exit status, which a pipe would lose.
+status() { "$@" && echo "exit status 0" || echo "exit status $?"; }
 
-- A run shows that the model can run the program, not that the program is correct or `Defined`, or that every run ends well.
-- The examples are weak tests of the model's rules. Each README says what a run uses, but the expected output depends on only part of it. We ran every example but `lean` on copies of the model with rules broken on purpose, and many runs still passed. None noticed when arithmetic never set the parity flag.
-- The programs that run as processes never fork or call `execve`, and none of their writes fails.
-- No example exercises memory order: processes store straight to memory, and booted processors take turns and empty their buffers before the next one runs.
-- The model lets a processor fetch code early, as the manuals do (`../x86/docs/MEMORY.md`, entries 37 and 38). So it also has stuck runs of programs that write code, Java among them. `x86-run` never fetches early.
-- Lean asks for `io_uring`, which `x86-run` refuses and Linux by default does not.
+# Kernel messages that report trouble.
+# shellcheck disable=SC2034
+trouble='WARNING:|BUG[: ]|Oops|Call Trace|Kernel panic|unchecked MSR|segfault|traps:|INFO:'
 
-## What you need
+# Compares standard input with $expected.
+compare() {
+  diff "$expected" - || { echo "The output (>) isn't the expected one (<)."; return 1; }
+  echo "The output is as expected${NATIVE:+, in a native run}."
+}
 
-x86-64 Linux, 6.7 or later for the processes, with Lean (see `../README.md`), the GNU tools, gcc, `curl` and `zstd`. `linux` and `kvm` also need make, flex, bison, bc and the headers of libelf. On Ubuntu: `apt install build-essential curl zstd flex bison bc libelf-dev`. The processes need Haswell, Gracemont, Zen or later, Landlock and 9 GiB of address space. The build needs about 1 GiB for each thread that Lean starts, so run it without `ulimit -v`. Do not use sudo. The path of this folder must have no spaces or colons.
-
-Apart from Lean and the kernel, the programs are unmodified files of Ubuntu 26.04, under their own licenses. The kernel is built from Ubuntu's copy of its source, and `linux/run.sh ubuntu` boots Ubuntu's own. `packages` lists them with their hashes. They go to `downloads` in this folder (390 MB for all) and are unpacked in the example's `work` (2.5 GB). Set `MIRROR` to use another Ubuntu mirror or snapshot.
+# Shows standard input, then compares it.
+expect() {
+  tee "$work/output"
+  compare < "$work/output"
+}

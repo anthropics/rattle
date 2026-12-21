@@ -2,58 +2,50 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Operation {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Side {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Mir.Roads use reads_slowly
-from Rattle.flat.specs.Lemmas.Readers.Mir.Vectors use after_looking
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.mir.specs.Meaning use vector_op_of
-use RattleLanguage.Syntax as Mir
+from Rattle.flat.specs.Lemmas.Readers.Mir.Roads use constant_is_described, local_is_described
+from Rattle.flat.specs.Lemmas.Readers.Mir.Vectors use is_current
+from Rattle.flat.specs.Lemmas.Tables.Numbering use got
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, sym
 
-pub from_mir-roads-operation-operation-requires-clause-exist :
-    goal.from_mir-roads-operation-operation-requires-clause-exist-goal
-from_mir-roads-operation-operation-requires-clause-exist known = grind_qf
+pub from_mir-roads-side-returns-clause-exists : goal.from_mir-roads-side-returns-clause-exists-goal
+from_mir-roads-side-returns-clause-exists known =
+    rw known.end-r
+      (grind_qf only (known.requires, known.decline.ensures.declines, known.decline.ensures.any))
 
-pub from_mir-roads-operation-returns-in-Moves-clause-exists :
-    goal.from_mir-roads-operation-returns-in-Moves-clause-exists-goal
-from_mir-roads-operation-returns-in-Moves-clause-exists known =
-    grind (usual, known.requires.exist, known.operation.ensures.exists)
+pub from_mir-roads-side-of_shape-requires : goal.from_mir-roads-side-of_shape-requires-goal
+from_mir-roads-side-of_shape-requires known =
+    (known.requires.0, is_current _ _ _ known.shape-shape.ensures.value)
 
-pub from_mir-roads-operation-sides_of-sides-requires-clause-exist :
-    goal.from_mir-roads-operation-sides_of-sides-requires-clause-exist-goal
-from_mir-roads-operation-sides_of-sides-requires-clause-exist known = grind_qf
+pub from_mir-roads-side-returns-2-clause-meaning :
+    goal.from_mir-roads-side-returns-2-clause-meaning-goal
+from_mir-roads-side-returns-2-clause-meaning known =
+    let r = known.args.r.old in
+    let finds =
+      rw ((simp known.end-r at (bridge.beside known.args.r.new known.shape-shape.ensures.value)).0)
+        at
+        ((simp known.end-r at (bridge.beside known.args.r.new known.of_shape.ensures.meaning)).0) in
+    bridge.but known.args.r.new (
+      simp known.end-r
+        (elim (known).after-match-operand.branch [
+          | inl v11 ↦ rw v11.in-Copy.is (
+              local_is_described r known.borrow-of_shape.new _ known.of_shape.result finds
+                v11.in-Copy.field-0 v11.home-ty.result (got r.homes _ v11.home-ty.ensures.meaning)
+                (sym v11.ty-is))
+          | inr v11 ↦ rw v11.in-Constant.is (
+              constant_is_described r known.borrow-of_shape.new _ known.of_shape.result
+                (rw v11.ty-is at finds) _)
+        ],
+          refl))
 
-pub from_mir-roads-operation-operation-then-is_quick-requires-clause-exist :
-    goal.from_mir-roads-operation-operation-then-is_quick-requires-clause-exist-goal
-from_mir-roads-operation-operation-then-is_quick-requires-clause-exist known = grind_qf
-
-pub from_mir-roads-operation-returns-then-is_quick-clause-meaning :
-    goal.from_mir-roads-operation-returns-then-is_quick-clause-meaning-goal
-from_mir-roads-operation-returns-then-is_quick-clause-meaning known =
-    after_looking _ _ _ known.args.local (Mir.vector known.args.local (vector_op_of known.args.op))
-      _ known.sides_of-sides.ensures.meaning known.operation-then-is_quick.ensures.meaning
-
-pub from_mir-roads-operation-returns-then-is_quick-clause-exists :
-    goal.from_mir-roads-operation-returns-then-is_quick-clause-exists-goal
-from_mir-roads-operation-returns-then-is_quick-clause-exists known =
-    grind_qf only (known.requires.exist, known.sides_of-sides.ensures.exists,
-      known.operation-then-is_quick.ensures.exists)
-
-pub from_mir-roads-operation-slowly-requires-clause-exist :
-    goal.from_mir-roads-operation-slowly-requires-clause-exist-goal
-from_mir-roads-operation-slowly-requires-clause-exist known =
-    (known.sides_of-sides.ensures.exists.0.0, known.sides_of-sides.ensures.exists.1)
-
-pub from_mir-roads-operation-returns-clause-meaning :
-    goal.from_mir-roads-operation-returns-clause-meaning-goal
-from_mir-roads-operation-returns-clause-meaning known =
-    reads_slowly _ _ _ _ (vector_op_of known.args.op) _ _ _ _
-      (known.task_of.ensures.value, known.operands_of-operands.ensures.value)
-      known.sides_of-sides.ensures.meaning known.slowly.ensures.meaning
-
-pub from_mir-roads-operation-returns-clause-exists :
-    goal.from_mir-roads-operation-returns-clause-exists-goal
-from_mir-roads-operation-returns-clause-exists known =
-    grind_qf only
-      (known.requires.exist, known.sides_of-sides.ensures.exists, known.slowly.ensures.exists)
+pub from_mir-roads-side-returns-2-clause-exists :
+    goal.from_mir-roads-side-returns-2-clause-exists-goal
+from_mir-roads-side-returns-2-clause-exists known =
+    rw known.end-r (
+      grind_qf only
+        (known.requires, known.shape-shape.ensures.value, known.of_shape.ensures.exists))

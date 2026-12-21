@@ -1,16 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A form that is not flat, in a case of one that is, in a `where` function.
+-- A local `elim` at a type with an index.
 -- FAULTS: m1t m1 m1p
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : Bool → W → ℕ
-f c x = g c
-  where
-    g : Bool → ℕ
-    g d = elim d [ true ↦ elim x [ w (mk a b) ↦ a ] | false ↦ zero ]
+data Ix : ℕ → Type 0 where
+  v0 : Ix zero
+  vs : ℕ → ℕ → Ix n1
 
-ok : Id ℕ (f true (w (mk zero n1))) zero
+abbrev f : Ix n1 → ℕ
+f x = elim x [ vs a b ↦ a ]
+
+ok : Id ℕ (f (vs zero n1)) zero
 ok = refl

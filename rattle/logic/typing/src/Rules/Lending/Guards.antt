@@ -1,306 +1,402 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- While something behind a `&mut` is moved or has a broken invariant, the reference has a guard: a
--- token that keeps its lifetime from ending. Guards begin and end in any order.
-mod Guards {𝓁} where
-from Prim.Native.Nat use suc, ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use truth
-from RattleLanguage.Value use Value
-from RattleOwnership.Alive {𝓁} use alive, dead
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Lifetime use Among, Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean
+-- Going behind a `&mut dyn`, to reborrow it or to give it up. Once the hidden type has a name, the
+-- rules for a thin `&mut` apply.
+mod LentObjects {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, emp, exists₁, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists
+from RattleContracts.Objects {𝓁} use with_tag
+from RattleContracts.Proofs.Dyn {𝓁} use
+    IsDynPointer, close_object, look_mut_dyn, open_object, table_of, table_twice
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, Ref
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula {𝓁} use fpoints, ftrue
+from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Model use Model, left_of, pair, right_of
 from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use mut
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.References use decode_mut, mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use included
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use pointer_of
-from RattleSep.Derived {𝓁} use anything
+from RattleOwnership.Values use non_null_type
 from RattleSep.Obtaining use learn
-from RattleSep.Script {𝓁} use ◌▸◌
 from RattleSep.Statements.Control {𝓁} use Position
 from RattleSep.Statements.Symbolic use Assigned
 from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Objects {𝓁} use DynPointer, Words, by_mut, by_ref, ftable, wide_pointer
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, comm, first, forget, itself, mono, same, second, ◌⨾◌
+    along, choosing₁, comm, first, for_each₁, forget, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
 from RattleSpecs.Proofs.SepScript {𝓁} use
-    Plain, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use alive_or_dead
-from RattleTypes.Rules.Held {𝓁} use extend_and_hold, restore_token
-from RattleTypes.Rules.Inclusion {𝓁} use included_twice
-from RattleTypes.World {𝓁} use on_borrows
+    begin, by, entailed, finish, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Tables use Tagged
+from RattleTypes.Builtin.Owned {𝓁} use interchange
+from RattleTypes.Builtin.Shared {𝓁} use read_close, read_open, ref_out
+from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet
+from RattleTypes.Observing use observed_both, observed_mono, observed_twice
+from RattleTypes.Pin {𝓁} use HasPin
+from RattleTypes.Rules.Inclusion {𝓁} use included_statically
+from RattleTypes.Rules.Ownership {𝓁} use shared_included
 from RattleTyping.Context {𝓁} use
-    Context, Derivation, Holding, Typing, all_alive, atoms_of, going_on, held_by
-from RattleTyping.Context.Reserves {𝓁} use Tally, one_more, reserves, tally
+    Context, Derivation, Typing, all_alive, atoms_of, foperands, going_on, held_by, with_atoms,
+    with_operand
+from RattleTyping.Context.Releasing {𝓁} use
+    Decoder, HasEnded, Releases, mut_releases, pin_mut_releases
 from RattleTyping.Cursor {𝓁} use
-    Passable, Purpose, Reached, Route, passing, scope_at, some_referent, staying
-from RattleTyping.Holder {𝓁} use Form, all_dead
-from RattleTyping.Holders.Reference {𝓁} use
-    enter_reference, fguard, leave_reference, mut_borrows, referring, way_out_lasts
-from RattleTyping.Loans {𝓁} use
-    Atoms, IsSpare, Key, Live, Loans, a_break, a_move, any_of, behind, below, current_spare,
-    has_key, is_live_key, marks, spare_of, stale_spare
+    Lens, Purpose, PutsBack, Reached, Route, foreseen_part, scope_at, staying, through, to_change,
+    way_back_through
+from RattleTyping.Facts use with_fact
+from RattleTyping.Holder {𝓁} use emptied
+from RattleTyping.Holders.Arrays {𝓁} use no_shell, stored_value
+from RattleTyping.Holders.Data {𝓁} use whole_place
+from RattleTyping.Holders.Objects {𝓁} use
+    DynReference, IsUniqueDyn, Unique, by_unique, dyn_name, enter_object, held_object_laws,
+    hidden_form, hiding, leave_object, object_cell, object_form, stored_object_laws, unique_borrows,
+    whole_referent
+from RattleTyping.Holders.Part {𝓁} use part_form
+from RattleTyping.Holders.Reference {𝓁} use mut_borrows, release_reference
+from RattleTyping.Loans {𝓁} use IsPresent, Loans, moved_out
 from RattleTyping.Memory {𝓁} use in_memory
-from RattleTyping.Proofs.Holder {𝓁} use holding_as
-from RattleTyping.Proofs.Loans {𝓁} use computed, each_of, not_both, one_of
-from RattleTyping.Proofs.Reserves {𝓁} use spare_in, spare_out
-from RattleTyping.Rules.Marks {𝓁} use guarded
-from RattleTyping.Rules.Places {𝓁} use included_meets
-from RattleTyping.Skeleton {𝓁} use Skeleton, by_referent, holder_of
-from RattleTyping.Values {𝓁} use Later
-from native.Bool use eqb, eqb-eq-true_iff, ltb, ltb-eq-true_iff
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleTyping.Proofs.Holder {𝓁} use holding_as, holding_in, passing_tools
+from RattleTyping.Rules.Accesses {𝓁} use push
+from RattleTyping.Rules.Shared {𝓁} use Looking, Sight, in_sight
+from RattleTyping.Rules.Slices {𝓁} use HasWords, LoadsWords, as_words, loading_words
+from RattleTyping.Skeleton {𝓁} use
+    LocalShape, Shape, Skeleton, by_part, local_cell, local_mut, undivided, whole_shape
+from RattleTyping.Values {𝓁} use Later, ends_as_pair, ends_as_under, valued
+from std.Bool use Bool, cond, false, true
+from std.List use [], ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub same_keys : List Key → List Key → Bool
-same_keys [] [] = true
-same_keys (a ∷ these) (b ∷ those) = eqb a b && same_keys these those
-same_keys _ _ = false
+-- A `&mut dyn`'s model is a tag, and then a `&mut`'s. This is its shared reborrow's.
+abbrev pub shared_dyn : Model → Model
+shared_dyn m = pair (left_of m) (mut_now (right_of m))
 
-abbrev pub has_guard : List Key → (guards : List (List Key)) → Bool
-has_guard _ [] = false
-has_guard keys (it ∷ rest) = same_keys keys it || has_guard keys rest
-
-abbrev pub without_guard : List Key → (guards : List (List Key)) → List (List Key)
-without_guard _ [] = []
-without_guard keys (it ∷ rest) = cond (same_keys keys it) rest (it ∷ without_guard keys rest)
-
--- In any order.
-abbrev pub same_guards : (these those : List (List Key)) → Bool
-same_guards [] [] = true
-same_guards [] (_ ∷ _) = false
-same_guards (keys ∷ rest) those =
-    has_guard keys those && same_guards rest (without_guard keys those)
-
-abbrev pub are_live : List Key → List Live → Bool
-are_live [] _ = true
-are_live (key ∷ rest) live = is_live_key key live && are_live rest live
-
-abbrev pub may_guard : (most : ℕ) → List Key → List Live → (guards : List (List Key)) → Bool
-may_guard most keys live guards = are_live keys live && ltb (tally guards).total most
-
-each_live : (keys : List Key) (live : List Live)
-    → are_live keys live ≡ true
-    → (key : Key) → has_key keys key ≡ true
-    → is_live_key key live ≡ true
-each_live [] live _ key found = absurd (not_both refl found)
-each_live (it ∷ rest) live e key found =
-    let (this, later) = each_of (is_live_key it live) (are_live rest live) e in
-    elim (one_of (eqb key it) (has_key rest key) found) [
-      | inl is ↦ ap (λ k. is_live_key k live) ((eqb-eq-true_iff key it).0 is) ∙ this
-      | inr further ↦ each_live rest live later key further
-    ]
-
-keys_equal : (these those : List Key) → same_keys these those ≡ true → these ≡ those
-keys_equal [] [] _ = refl
-keys_equal [] (_ ∷ _) e = absurd (not_both refl e)
-keys_equal (_ ∷ _) [] e = absurd (not_both refl e)
-keys_equal (a ∷ these) (b ∷ those) e =
-    let (this, later) = each_of (eqb a b) (same_keys these those) e in
-    λ i. (eqb-eq-true_iff a b).0 this i ∷ keys_equal these those later i
-
-in_either_order :
-    (a b : List Key) (t : Tally) → one_more a (one_more b t) ≡ one_more b (one_more a t)
-in_either_order a b t = λ i. record {
-  total = suc (suc t.total);
-  of_key = λ key. swapped (has_key a key) (has_key b key) (t.of_key key) i;
-}
-  where
-    swapped : (x y : Bool) (n : ℕ)
-        → let more = λ (c : Bool) (k : ℕ). cond c (suc k) k in more x (more y n) ≡ more y (more x n)
-    swapped true true n = refl
-    swapped true false n = refl
-    swapped false _ n = refl
-
-to_the_front : (keys : List Key) (guards : List (List Key))
-    → has_guard keys guards ≡ true
-    → tally guards ≡ one_more keys (tally (without_guard keys guards))
-to_the_front keys [] = λ e. absurd (not_both refl e)
-to_the_front keys (it ∷ rest) =
-    elim (same_keys keys it)
-        as (λ b.
-          same_keys keys it ≡ b
-          → (b || has_guard keys rest) ≡ true
-          → tally (it ∷ rest)
-            ≡ one_more keys (tally (cond b rest (it ∷ without_guard keys rest)))) [
-              | true ↦ λ e _. ap (λ all. one_more all (tally rest)) (sym (keys_equal keys it e))
-              | false ↦ λ _ found.
-                  ap (one_more it) (to_the_front keys rest found)
-                  ∙ in_either_order it keys (tally (without_guard keys rest))
-            ]
-      refl
-
-same_tally :
-    (these those : List (List Key)) → same_guards these those ≡ true → tally these ≡ tally those
-same_tally [] [] _ = refl
-same_tally [] (_ ∷ _) e = absurd (not_both refl e)
-same_tally (keys ∷ rest) those e =
-    let (this, later) =
-      each_of (has_guard keys those) (same_guards rest (without_guard keys those)) e in
-    ap (one_more keys) (same_tally rest (without_guard keys those) later)
-    ∙ sym (to_the_front keys those this)
+abbrev pub IsLastValue : (object : Model) → Ends → Type 0
+IsLastValue m π = π (mut_name (right_of m)) ≡ mut_now (right_of m)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  abbrev pub with_guards : List (List Key) → Context → Context
-  with_guards guards Γ = record Γ { guards = guards }
+  abbrev pub tag_lens : Lens
+  tag_lens = record {
+    loans = λ L. L;
+    may_leave = λ _. true;
+    get = right_of;
+    put = λ x m. pair (left_of m) x;
+  }
 
-  extend_spare : (E : Atoms) (keys : List Key) (κ β : Lifetime) (σ : Token)
-      → IsSpare E keys σ
-      → σ.lifetime ⊑ κ
-      → included κ β ∗ alive σ ⇛ mean (fguard E β (some keys))
-  unfolding included
-  extend_spare E keys κ β σ is_spare lasts = by do
-    begin [ "included", "spare" ]
-    reasons ← obtain "included" itself
-    update [ "included", "spare" ] [ "guard" ] (on_borrows _ (extend_and_hold reasons κ β σ lasts))
-    t ← obtain "guard" itself
-    finish [ "guard" ] (
-        choosing _
-          (record { spare = σ; is_spare = is_spare; token = t.0; steps = t.1; reaches = t.2 })
-          itself)
+  -- A reborrow keeps the table while it is a thin reference.
+  abbrev pub with_table : (T K : Name) (table : Value) (tag : Later) → Context → Context
+  with_table T K table tag Γ = record Γ {
+    others = ("table", valued (λ m. ftable T K m table) tag) ∷ Γ.others;
+  }
 
-  is_current : (E : Atoms) (keys : List Key) (σ : Token)
-      → IsSpare E keys σ
-      → alive σ ∗ all_dead E.ended ⊢ truth (σ ≡ spare_of E.most_guards keys E.live E.token)
-  is_current E keys σ (current_spare _ e) = forget ⨾ give e
-  is_current E keys σ (stale_spare a m h) =
-      mono (same (alive σ)) (is_gone E.ended m) ⨾ comm _ _ ⨾ alive_or_dead σ h ⨾ anything
-    where
-      is_gone : (ended : List ℕ) → Among a ended → all_dead ended ⊢ dead [ a ]
-      is_gone [] none_left = absurd none_left
-      is_gone (_ ∷ _) (inl e) = first _ ⨾ along (λ b. dead [ b ]) (sym e)
-      is_gone (_ ∷ rest) (inr further) = second _ ⨾ is_gone rest further
+  unique_releases : {α κ : Lifetime} {A : Type 0} (is_pinned : Bool)
+      → (is_pinned ≡ true → HasPin)
+      → (T : Name) (decode : Decoder A) → α ⊑ κ
+      → Releases κ (Unique is_pinned α T) (decode_mut decode) HasEnded
+  unique_releases true pins T decode = pin_mut_releases (pins refl) T decode
+  unique_releases false _ T decode = mut_releases T decode
 
-  mod _ {X : Typing} {Γ : Context} {g : Assigned × Position} where
-    -- Before a join.
-    pub reorder_guards : (guards : List (List Key))
-        → same_guards Γ.guards guards ≡ true
-        → Plain (Derivation X (with_guards guards Γ) g) (Derivation X Γ g)
-    reorder_guards guards e = record {
-      run = λ next. record {
-        it = λ ended. do
-          have [ "reserves" ] [ "reserves" ]
-              (along (reserves Γ.most_guards Γ.live Γ.token) (same_tally Γ.guards guards e))
-          going_on next ended itself;
-      };
+  from_thin : (is_mut is_pinned : Bool) (κ : Lifetime) (T : Name) (m : Model) (p : Pointer)
+      → own (cond is_mut (Unique is_pinned κ T) (Ref κ T)) m (ptr p)
+        ⊢ mean ((cond is_mut (by_unique is_pinned) by_ref).owned κ T m p)
+  from_thin true _ _ _ _ _ = itself
+  from_thin false _ κ T m p = ref_out κ T m (ptr p)
+
+  mod _ {X : Typing} {Γ : Context} {g : Assigned × Position} (is_mut : Bool) (d : DynReference)
+      (owns : IsDynPointer d.id (cond is_mut (by_unique d.is_pinned) by_ref)) where
+    pub as_object : (T : Name) (p : Pointer) (table : Value) (tag v : Later)
+        → Derivation X
+            (with_operand
+              (dyn_name d)
+              (wide_pointer d.concrete p table)
+              (λ π. pair (tag π) (v π))
+              Γ)
+            g
+        → Derivation X
+            (with_operand
+              (cond is_mut (Unique d.is_pinned d.lifetime T) (Ref d.lifetime T))
+              (ptr p)
+              v
+              (with_table T d.object table tag Γ))
+            g
+    as_object T p table tag v next = record {
+      it = λ ended. do
+        have [ "others" ] [ "table", "others" ] itself
+        have [ "operands" ] [ "thin", "operands" ] itself
+        a ← obtain "table" itself
+        m ← obtain "thin" itself
+        have [ "table", "thin" ] [ "value", "same" ] (
+            interchange _ _ _ _
+            ⨾ mono
+                (mono itself (from_thin is_mut d.is_pinned d.lifetime T m p)
+                  ⨾ close_object owns d.concrete d.lifetime d.object (pair a m) T (with_tag a m) p
+                      table)
+                (ends_as_pair pair tag (λ _. a) v λ _. m))
+        have [ "value", "same", "operands" ] [ "operands" ] (
+            push (dyn_name d) (wide_pointer d.concrete p table) (λ π. pair (tag π) (v π)) (pair a m)
+              _)
+        going_on next ended itself;
     }
 
-    mod _ {purpose : Purpose} {route : Route} {h : Holding} {ϝ κ : Lifetime} {L : Loans} {v : Later}
-        {T : Name} {r : Value} {form : Form (in_memory T (pointer_of r))}
-        {referent : Skeleton ϝ (in_memory T (pointer_of r)) form} {outlives : ϝ ⊑ κ} where
-      -- The keys are those of the atoms in its lifetime, and in each one's that it lies behind.
-      pub by_guard : (keys : List Key)
-          → Passable h (some_referent κ T r outlives referent) L v
-          → all_alive Γ ⊑ κ
-          → may_guard Γ.most_guards keys Γ.live Γ.guards ≡ true
-          → (spare_of Γ.most_guards keys Γ.live Γ.token).lifetime ⊑ meet route.behind κ
-          → Plain
-              (Reached X
-                (with_guards (keys ∷ Γ.guards) Γ)
-                purpose route
-                (held_by (by_referent κ T r outlives referent) (guarded (some keys) L) v)
-                g)
-              (Reached X Γ purpose route h g)
-      by_guard keys e lasts may reaches = record {
-        run = λ next. passing h e (record {
-          it = λ ended spot. do
-            let E = atoms_of Γ ended
-            let scope = scope_at spot
-            let H = holder_of referent
-            let K = guarded (some keys) L
-            let total = (tally Γ.guards).total
-            let both = each_of (are_live keys Γ.live) (ltb total Γ.most_guards) may
-            have [ "place" ] [ "place", "foreseen" ] itself
-            update [ "tools", "place" ] [ "place" ] (
-                enter_reference (mut_borrows κ T r) H outlives E spot.token scope L v
-                  (⊑_trans spot.extends lasts) (λ i. (e i).3, λ i. (e i).4))
-            z ← obtain "place" itself
-            have [ "place" ] [ "place", "same" ] itself
-            o ← obtain "place" itself
-            have [ "place" ] [ "tools", "way out", "_", "place" ] itself
-            have [ "way out" ] [ "lasts", "way out" ]
-                (way_out_lasts (mut_borrows κ T r) H spot.token z.0 o)
-            have [ "included" ] [ "included", "copy" ] (included_twice _ _)
-            have [ "copy", "lasts" ] [ "lasts" ]
-                (included_meets route.behind κ spot.bound o.lifetime)
-            have [ "reserves" ] [ "spare", "reserves" ] (
-                spare_out Γ.most_guards keys Γ.live Γ.token Γ.guards
-                  ((ltb-eq-true_iff total Γ.most_guards).0 both.1))
-            update [ "lasts", "spare" ] [ "guard" ] (
-                extend_spare E keys (meet route.behind κ) (meet spot.bound o.lifetime)
-                  (spare_of Γ.most_guards keys Γ.live Γ.token)
-                  (current_spare (each_live keys Γ.live both.0) refl) reaches)
-            update [ "tools", "way out", "guard", "place" ] [ "tools", "place" ] (
-                leave_reference (mut_borrows κ T r) H outlives E spot.token scope K z.0 z.1 o
-                  λ unguarded. absurd (not_both unguarded refl))
-            have [ "place", "same" ] [ "place" ] (
-                holding_as (referring (mut_borrows κ T r) H outlives) E scope K v
-                  λ π. mut z.0 (z.1 π))
-            have [ "place", "foreseen" ] [ "place" ] itself
-            staying next ended spot itself;
-        });
-      }
+    pub same_object : (r : Value) (v : Later)
+        → Derivation X (with_operand (dyn_name d) (as_words d.concrete r) v Γ) g
+        → Derivation X (with_operand (dyn_name d) r v Γ) g
+    same_object r v next = record {
+      it = λ ended. do
+        w ← learn {fact = Words d.concrete r} [ "operands" ] (
+            first _
+            ⨾ for_each λ m.
+              first _
+              ⨾ open_object owns d.concrete d.lifetime d.object m r
+              ⨾ for_each λ z. forget ⨾ give z)
+        have [ "operands" ] [ "operands" ] (
+            along (λ u. mean (foperands (with_operand (dyn_name d) u v Γ).operands))
+              (sym w.are ∙ ap (as_words d.concrete) w.are))
+        going_on next ended itself;
+    }
 
-      -- Once all is whole behind the reference.
-      pub by_unguard : (keys : List Key)
-          → Passable h (some_referent κ T r outlives referent) L v
-          → all_alive Γ ⊑ κ
-          → (marks L).exact.guard ≡ some keys
-          → has_guard keys Γ.guards ≡ true
-          → any_of true [ a_move, a_break ] (below behind L) ≡ false
-          → Plain
-              (Reached X
-                (with_guards (without_guard keys Γ.guards) Γ)
-                purpose route
-                (held_by (by_referent κ T r outlives referent) (guarded none L) v)
-                g)
-              (Reached X Γ purpose route h g)
-      by_unguard keys e lasts is_guard found intact = record {
-        run = λ next. passing h e (record {
+  mod _ (d : DynReference) (owns : IsUniqueDyn d.id d.is_pinned) where
+    mod _ {ϝ : Lifetime} (outlives : ϝ ⊑ d.lifetime) where
+      abbrev pub object_skeleton : (r : Value) → Skeleton ϝ (object_cell d r) (object_form d r)
+      object_skeleton r = undivided (hiding d owns outlives r)
+
+      abbrev pub local_object : LocalShape ϝ (dyn_name d)
+      local_object =
+          let cell = local_cell (dyn_name d) in
+          record {
+            lent = λ _ _ _. ftrue;
+            form = λ r. part_form no_shell (λ _. object_form d r) (cell r);
+            skeleton = λ r.
+                by_part (cell r) no_shell (λ _. object_form d r) (held_object_laws d owns r)
+                  λ _. object_skeleton r;
+          }
+
+      abbrev pub stored_object : Shape ϝ (dyn_name d)
+      stored_object =
+          let cell = in_memory (dyn_name d) in
+          record {
+            form = λ p. part_form (stored_value d.concrete p) (object_form d) (cell p);
+            skeleton = λ p.
+                by_part (cell p) (stored_value d.concrete p) (object_form d)
+                  (stored_object_laws d owns p) object_skeleton;
+          }
+
+      -- These follow `in_slice` or `load_slice`.
+      mod _ {X : Typing} {Γ : Context} {route : Route} {g : Assigned × Position} (r : Value)
+          (L : Loans) (v : Later) (present : IsPresent L) where
+        pub in_object :
+            {purpose : Purpose}
+            (thin_skeleton : (T : Name) (p : Pointer) → Skeleton ϝ _ (hidden_form d T p))
+            → ((w : Words d.concrete r) (T : Name)
+                → Reached X
+                    (with_table T d.object w.table (λ π. left_of (v π)) Γ)
+                    purpose
+                    (through tag_lens v route.behind route)
+                    (held_by (thin_skeleton T w.address) L λ π. right_of (v π))
+                    g)
+            → Reached X Γ purpose route (held_by (object_skeleton r) L v) g
+        in_object {purpose} thin_skeleton next = record {
           it = λ ended spot. do
             let E = atoms_of Γ ended
             let scope = scope_at spot
-            let H = holder_of referent
-            let K = guarded none L
             have [ "place" ] [ "place", "foreseen" ] itself
-            update [ "tools", "place" ] [ "place" ] (
-                enter_reference (mut_borrows κ T r) H outlives E spot.token scope L v
-                  (⊑_trans spot.extends lasts) (λ i. (e i).3, λ i. (e i).4))
+            update [ "tools", "place" ] [ "tools", "place" ] (
+                passing_tools E spot.token
+                  (enter_object d owns outlives r E spot.token scope L v present))
             z ← obtain "place" itself
-            have [ "place" ] [ "place", "same" ] itself
-            o ← obtain "place" itself
-            have [ "place" ] [ "tools", "way out", "guard", "place" ] itself
-            t ←
-                obtain "guard"
-                  (along (λ x. mean (fguard E (meet spot.bound o.lifetime) x)) is_guard)
-            update [ "guard" ] [ "spare" ]
-                (entailed (comm _ _) ▸ on_borrows _ (restore_token t.steps t.token t.spare))
-            is ←
-                learn [ "spare", "tools" ]
-                  (mono itself (second _) ⨾ is_current E keys t.spare t.is_spare)
-            have [ "spare", "reserves" ] [ "reserves" ] (
-                mono (along alive is)
-                  (along (reserves Γ.most_guards Γ.live Γ.token) (to_the_front keys Γ.guards found))
-                ⨾ spare_in Γ.most_guards keys Γ.live Γ.token (tally (without_guard keys Γ.guards)))
-            have [] [ "guard" ] itself
-            update [ "tools", "way out", "guard", "place" ] [ "tools", "place" ] (
-                leave_reference (mut_borrows κ T r) H outlives E spot.token scope K z.0 z.1 o
-                  λ _. computed intact)
-            have [ "place", "same" ] [ "place" ] (
-                holding_as (referring (mut_borrows κ T r) H outlives) E scope K v
-                  λ π. mut z.0 (z.1 π))
+            T ← obtain₁ "place" itself
+            let w = z.0
+            let tag = z.1
+            let H = thin_skeleton T w.address
+            let IsTagged = λ (π : Ends). v π ≡ pair tag (right_of (v π))
+            have [ "place" ] [ "table", "place", "tagged" ] itself
+            have [ "table" ] [ "table", "kept" ] (table_twice T d.object tag w.table)
+            have [ "tagged" ] [ "lens", "tag", "copy" ] (
+                observed_twice IsTagged
+                ⨾ mono
+                    (observed_mono {Q = PutsBack tag_lens v}
+                      λ π e. e ∙ λ i. pair (left_of (sym e i)) (right_of (v π)))
+                    (observed_mono {Q = λ π. left_of (v π) ≡ tag} (λ _ e. ap left_of e)
+                      ⨾ observed_twice _))
+            have [ "table", "tag" ] [ "table" ] (
+                choosing _ tag itself
+                ⨾ same (valued (λ m. ftable T d.object m w.table) λ π. left_of (v π)))
+            have [ "table", "others" ] [ "others" ] itself
+            update [ "foreseen" ] [ "foreseen", "part" ] (foreseen_part scope right_of v)
+            have [ "place", "part" ] [ "place" ] itself
+            have [ "kept", "copy" ] [ "rest" ] itself
+            have [ "back", "rest", "foreseen", "lens" ] [ "back" ] (
+                way_back_through E (with_atoms Γ.live Γ.token) spot.token spot.token purpose route
+                  (held_by (object_skeleton r) L v) (held_by H L v) tag_lens route.behind
+                  (table_of T d.object tag w.table ∗ observed λ π. left_of (v π) ≡ tag) scope scope
+                  (λ _. entailed itself)
+                  λ K u _. by do
+                    begin [ "rest", "tools", "place", "_" ]
+                    have [ "rest" ] [ "table", "tag" ] itself
+                    have [ "table", "place" ] [ "place" ]
+                        (leave_object d owns outlives r E scope K T w tag u)
+                    have [ "place", "tag" ] [ "place" ] (
+                        mono itself (
+                          observed_mono {P = λ π. left_of (v π) ≡ tag}
+                            {Q = λ π. pair (left_of (v π)) (u π) ≡ pair tag (u π)}
+                            λ π e i. pair (e i) (u π))
+                        ⨾ holding_as (hiding d owns outlives r) E scope K
+                            (λ π. pair (left_of (v π)) (u π)) λ π. pair tag (u π))
+                    finish [ "tools", "place" ] itself)
+            staying (next w T) ended spot itself;
+        }
+
+        -- Its last value is the one that it has now. Loans behind it are killed.
+        pub release_object :
+            Reached X
+              (with_fact (λ π. IsLastValue (v π) π) Γ)
+              to_change route
+              (held_by (object_skeleton r) moved_out v)
+              g
+            → Reached X Γ to_change route (held_by (object_skeleton r) L v) g
+        release_object next = record {
+          it = λ ended spot. do
+            let E = atoms_of Γ ended
+            let scope = scope_at spot
+            have [ "place" ] [ "place", "foreseen" ] itself
+            update [ "tools", "place" ] [ "tools", "place" ] (
+                passing_tools E spot.token
+                  (enter_object d owns outlives r E spot.token scope L v present))
+            z ← obtain "place" itself
+            T ← obtain₁ "place" itself
+            have [ "place" ] [ "place" ] (second _ ⨾ first _)
+            update [ "tools", "place" ] [ "tools", "last" ] (
+                passing_tools E spot.token (
+                  release_reference (unique_borrows d.is_pinned owns.pins d.lifetime T z.0.address)
+                    (whole_referent d.is_pinned T z.0.address) outlives E spot.token scope L
+                    (λ π. right_of (v π)) present))
+            have [ "facts", "last" ] [ "facts" ] (observed_both Γ.Facts λ π. IsLastValue (v π) π)
+            have [] [ "place" ]
+                (give refl ⨾ holding_in (hiding d owns outlives r) E scope moved_out (emptied v))
             have [ "place", "foreseen" ] [ "place" ] itself
             staying next ended spot itself;
-        });
-      }
+        }
+
+    -- Behind a `&`, it gives a `&dyn`, whose MIR type is e.
+    pub shared_mut_object :
+        {X : Typing} {Γ : Context} {it : Sight} {A : Assigned} {start end : Position}
+        {Loaded : Value → Assigned} {id : ℕ} (e : Concrete)
+        → d.is_pinned ≡ false
+        → IsDynPointer id by_ref
+        → all_alive Γ ⊑ d.lifetime
+        → HasWords X.frame d.concrete non_null_type
+        → LoadsWords X.frame d.concrete non_null_type it.pointer (λ _. A) start Loaded end
+        → ((r : Value)
+            → Derivation X
+                (with_operand
+                  (DynPointer e id (meet it.lifetime d.lifetime) d.object)
+                  (as_words e r)
+                  (λ π. shared_dyn (it.value π))
+                  Γ)
+                (Loaded r, end))
+        → Looking X Γ (dyn_name d) it (A, start)
+    shared_mut_object {X} {Γ} {it} {A} {start} {end} {Loaded} {id} e is_plain shares inner words
+          code next =
+        record {
+          it = λ _ outer. record {
+            it = λ ended. do
+              let σ = with_atoms Γ.live Γ.token
+              let c = d.concrete
+              let κ = meet it.lifetime d.lifetime
+              let lasts = ⊑_meet outer inner
+              m ← obtain "operands" (in_sight (dyn_name d) it _)
+              have [ "operands" ] [ "value", "same", "operands" ] itself
+              have [] [ "included" ] (included_statically (meet_left it.lifetime d.lifetime))
+              have [ "included", "value" ] [ "value" ]
+                  (shared_included (dyn_name d) κ it.lifetime m it.pointer)
+              have [ "tools" ] [ "alive", "dead" ] itself
+              update [ "value", "alive" ] [ "value", "alive" ] (
+                  look_mut_dyn c d.lifetime d.object m κ σ it.pointer lasts
+                    (subst (λ b. IsDynPointer d.id (by_unique b)) is_plain owns.pointer)
+                    (meet_right it.lifetime d.lifetime))
+              w ← obtain "value" itself
+              have [ "value" ] [ "bytes", "value" ] itself
+              hidden ← obtain₁ "value" itself
+              have [ "value" ] [ "table", "thin" ] itself
+              _ ← obtain "thin" itself
+              _ ← obtain "thin" itself
+              let T = hidden.0
+              let z = hidden.1
+              let r = wide_pointer c w.0 w.1
+              let tagged : Tagged (shared_dyn m) = record {
+                tag = z.tag;
+                inner = mut_now z.inner;
+                is = ap shared_dyn z.is;
+              }
+              have [ "table", "thin" ] [ "value" ]
+                  (close_object shares e κ d.object (shared_dyn m) T tagged w.0 w.1)
+              have [ "same" ] [ "same" ] (ends_as_under shared_dyn it.value λ _. m)
+              have [ "value", "same", "operands" ] [ "operands" ] (
+                  push (DynPointer e id κ d.object) (as_words e r) (λ π. shared_dyn (it.value π))
+                    (shared_dyn m) _)
+              update [ "bytes", "alive" ] [ "bytes" ] (read_open emp σ c it.pointer r lasts)
+              q ← obtain "bytes" itself
+              have [ "bytes" ] [ "bytes", "opened" ] (comm _ _)
+              loading_words X q r (λ _. A) start Loaded end words code
+                  do
+                    update [ "opened", "bytes" ] [ "alive" ]
+                        (read_close emp κ σ (fpoints c q it.pointer r))
+                    have [ "alive", "dead" ] [ "tools" ] itself
+                    going_on (next r) ended itself;
+          };
+        }
+
+    -- ---- Inside a value that is given up
+
+    open_mut_dyn : (m : Model) (v : Value)
+        → own (dyn_name d) m v
+          ⊢ exists λ (w : Words d.concrete v). exists₁ λ (T : Name).
+            table_of T d.object (left_of m) w.table
+            ∗ own (Unique d.is_pinned d.lifetime T) (right_of m) (ptr w.address)
+    open_mut_dyn m v =
+        open_object owns.pointer d.concrete d.lifetime d.object m v
+        ⨾ for_each λ w. choosing _ w (
+            for_each₁ λ z. choosing₁ _ z.0 (
+              mono itself (for_each λ _. itself)
+              ⨾ along
+                  (λ n.
+                    table_of z.0 d.object (left_of n) w.table
+                    ∗ own (Unique d.is_pinned d.lifetime z.0) (right_of n) (ptr w.address))
+                  z.1.is))
+
+    pub object_releases : {κ : Lifetime} {A : Type 0} (decode : Decoder A)
+        → d.lifetime ⊑ κ
+        → Releases κ
+            (dyn_name d)
+            (λ π m. decode_mut (λ ρ x. decode ρ (pair (left_of m) x)) π (right_of m))
+            HasEnded
+    object_releases decode shorter =
+        let thin = λ (T : Name) (m : Model).
+          unique_releases d.is_pinned owns.pins T (λ ρ x. decode ρ (pair (left_of m) x)) shorter in
+        record {
+          ends = λ m v.
+              open_mut_dyn m v
+              ⨾ for_each
+                  λ w. for_each₁ λ T. second _ ⨾ (thin T m).ends (right_of m) (ptr w.address);
+          law = λ m v. by do
+            begin [ "object", "dead" ]
+            w ← obtain "object" (open_mut_dyn m v)
+            T ← obtain₁ "object" itself
+            have [ "object" ] [ "table", "thin" ] itself
+            update [ "thin", "dead" ] [ "thin" ] ((thin T m).law (right_of m) (ptr w.address))
+            n ← obtain "thin" itself
+            let new = pair (left_of m) n
+            have [ "thin" ] [ "thin", "facts" ] itself
+            have [ "table", "thin" ] [ "object" ] (
+                close_object owns.pointer d.concrete d.lifetime d.object new T
+                  (with_tag (left_of m) n) w.address w.table
+                ⨾ along (own (dyn_name d) new) w.are)
+            finish [ "object", "facts" ] (choosing _ new itself);
+        }

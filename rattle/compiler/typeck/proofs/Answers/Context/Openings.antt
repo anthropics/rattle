@@ -2,27 +2,41 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Openings {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Scope {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.typeck.crate.needs {𝓁} as goal
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from Rattle.typeck.specs.Ids use IsListed
+from RattleLemmas.Proofs.Rules use common_steps
+from std.Path use refl
 
-pub context-openings-impl-Context-hider_of-loop-opening-preserved :
-    goal.context-openings-impl-Context-hider_of-loop-opening-preserved-goal
-context-openings-impl-Context-hider_of-loop-opening-preserved known =
-    let opening-loop = known.loop-opening.invariant in
-    let opening-steps : known.loop-opening.opening-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step opening-loop opening-steps grind_qf
+pub context-scope-impl-Context-src-inherent_methods-returns :
+    goal.context-scope-impl-Context-src-inherent_methods-returns-goal
+unfolding IsListed
+context-scope-impl-Context-src-inherent_methods-returns known =
+    bridge.but known.args.self.new (simp known.end-self (grind common_steps, refl))
 
-pub context-openings-impl-Context-next_parameters-loop-opening-preserved :
-    goal.context-openings-impl-Context-next_parameters-loop-opening-preserved-goal
-context-openings-impl-Context-next_parameters-loop-opening-preserved known =
-    let opening-loop = known.loop-opening.invariant in
-    let opening-steps : known.loop-opening.opening-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step opening-loop opening-steps grind_qf
+pub context-scope-impl-Context-src-likely_methods-returns :
+    goal.context-scope-impl-Context-src-likely_methods-returns-goal
+unfolding IsListed
+context-scope-impl-Context-src-likely_methods-returns known =
+    bridge.but known.args.self.new (simp known.end-self (grind common_steps, refl))
+
+pub context-scope-impl-Context-src-resolve_method_arguments-resolve_method_arguments-requires-clause-method :
+    goal.context-scope-impl-Context-src-resolve_method_arguments-resolve_method_arguments-requires-clause-method-goal
+unfolding IsListed
+context-scope-impl-Context-src-resolve_method_arguments-resolve_method_arguments-requires-clause-method
+      known =
+    grind common_steps
+
+pub context-scope-impl-Context-src-trait_methods-returns :
+    goal.context-scope-impl-Context-src-trait_methods-returns-goal
+unfolding IsListed
+context-scope-impl-Context-src-trait_methods-returns known =
+    bridge.but known.args.self.new (simp known.end-self (grind common_steps, refl))
+
+pub context-scope-impl-Context-src-unsized_method-returns :
+    goal.context-scope-impl-Context-src-unsized_method-returns-goal
+unfolding IsListed
+context-scope-impl-Context-src-unsized_method-returns known =
+    bridge.but known.args.self.new (simp known.end-self (grind common_steps, refl))

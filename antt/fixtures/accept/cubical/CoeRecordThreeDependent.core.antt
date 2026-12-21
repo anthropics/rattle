@@ -1,32 +1,30 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- coe at a THREE-field telescope where the third field's type depends on both earlier fields and on
--- the line: {a0 : A k 0; a1 : A k 1; p : PathP (i. A k i) a0 a1} along k. The third field must go
--- along  k. PathP (i. A k i) (fill_a0 k) (fill_a1 k)  with fill the earlier fields' coe 0→k
--- (cubical.md record rule / ABCFHL Σ generalized). Compared with the hand-written rule.
-R : (A : 𝕀 → 𝕀 → Type 0) (k : 𝕀) → Type 0
-R = λ A (k : 𝕀). {a0 : A k 0; a1 : A k 1; p : PathP (i. A k i) a0 a1}
+-- coe at the structural record former computes field-wise along the earlier fields' fillers
+-- (cubical.md, record rule): coe r s (z.{fst:A z; snd:B z fst}) p
+--   ≡ record{fst = coe r s (z.A z) p.fst; snd = coe r s (z. B z (coe r z (z.A z) p.fst)) p.snd}
 
-go : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) → R A 1
-go = λ A t. coe 0 1 (k. R A k) t
+S : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) → 𝕀 → Type 0
+S = λ A B (i : 𝕀). {fst : A i; snd : B i fst}
 
-f0 : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) (k : 𝕀) → A k 0
-f0 = λ A t (k : 𝕀). coe 0 k (k. A k 0) t.a0
+lhs : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) → S A B 0 → S A B 1
+lhs = λ A B p. coe 0 1 (z. S A B z) p
 
-f1 : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) (k : 𝕀) → A k 1
-f1 = λ A t (k : 𝕀). coe 0 k (k. A k 1) t.a1
+rhs : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) → S A B 0 → S A B 1
+rhs = λ A B p. record { fst = coe 0 1 (z. A z) p.fst
+                      ; snd = coe 0 1 (z. B z (coe 0 z (z. A z) p.fst)) p.snd }
 
-pE : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) → PathP (i. A 1 i) (f0 A t 1) (f1 A t 1)
-pE = λ A t. coe 0 1 (k. PathP (i. A k i) (f0 A t k) (f1 A t k)) t.p
+same : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) (p : S A B 0)
+     → Path (S A B 1) (lhs A B p) (rhs A B p)
+same = λ A B p. ⟨_⟩ lhs A B p
 
-agree0 : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) → Path (A 1 0) (go A t).a0 (f0 A t 1)
-agree0 = λ A t. ⟨z⟩ (go A t).a0
-
-agreeP : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0)
-       → Path (PathP (i. A 1 i) (f0 A t 1) (f1 A t 1)) (go A t).p (pE A t)
-agreeP = λ A t. ⟨z⟩ pE A t
-
--- and the coerced path still has the coerced endpoints definitionally (p @ 0 ≡ a0 after coe)
-ends : (A : 𝕀 → 𝕀 → Type 0) (t : R A 0) → Path (A 1 0) ((go A t).p @ 0) (go A t).a0
-ends = λ A t. ⟨z⟩ (go A t).a0
+-- and backward 1 → 0
+lhsB : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) → S A B 1 → S A B 0
+lhsB = λ A B p. coe 1 0 (z. S A B z) p
+rhsB : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) → S A B 1 → S A B 0
+rhsB = λ A B p. record { fst = coe 1 0 (z. A z) p.fst
+                       ; snd = coe 1 0 (z. B z (coe 1 z (z. A z) p.fst)) p.snd }
+sameB : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) (p : S A B 1)
+     → Path (S A B 0) (lhsB A B p) (rhsB A B p)
+sameB = λ A B p. ⟨_⟩ lhsB A B p

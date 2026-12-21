@@ -1,199 +1,190 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Stamps this crate with a hash of the sources that decide what it elaborates, for the artifact
-//! cache (`antt_elab::artifact::kernel_build`; docs/packaging.md §4.3a): this crate and every
-//! crate of antt's that it depends on (by the manifests), each one's `src/`, `prelude/`,
-//! `build.rs` and `Cargo.toml`; the workspace's `Cargo.toml` and `Cargo.lock`, if they lie
-//! beside `crates/` (of a manifest, only [`what_cargo_reads`]); the compiler's `rustc -vV`; and what cargo tells a build
-//! script of this build's profile, target, flags, cfgs and features (and, when the script runs
-//! under them, any `CARGO_PROFILE_*` variables).
-//!
-//! The stamp says what was on disk when cargo last ran this script, which cargo decides by
-//! modification times, as it decides separately for each crate whether to compile it again.
-//! `kernel_build` therefore joins it with the linker's build id of the running
-//! executable, so that a binary linked from other code never shares a stamp with its predecessor.
-//!
-//! It uses antt-bytes' SHA-256 by path (that file must stay free of `crate::` paths),
-//! so that this script adds no dependency.
+# A hash table is not walked in table order. One copy of these lines stands in each of
+# the six crates the rule covers (antt-bytes, antt-cli, antt-formats, antt-text, antt-elab, antt; there they are the whole file): clippy
+# reads the nearest clippy.toml at or above a crate's manifest and does not merge it with any other.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "its iteration order is an accident: use antt_text::hashed::Map (TextMap for keys a text chooses), or a BTreeMap where a walk in order is the point" },
+    { path = "std::collections::HashSet", reason = "its iteration order is an accident: use antt_text::hashed::Set (TextSet for keys a text chooses), or a BTreeSet where a walk in order is the point" },
+]
 
-// (clippy checks method-name conventions only on items that are not public API: in antt-bytes
-// `Digest::to_hex(&self)` is public, here the module is private)
-#[path = "../antt-bytes/src/hash.rs"]
-#[allow(dead_code, clippy::wrong_self_convention)]
-mod hash;
-
-use std::path::{Path, PathBuf};
-
-/// `hash.rs` offers whole blocks to a function of this name first. In antt-bytes it is antt-appendvec's code for the CPU's
-/// SHA instructions. A build script cannot use that crate's dependencies, so here it always says no, and `hash.rs` uses
-/// its portable code.
-fn sha256_by_the_cpu(_: &mut [u32; 8], _: &[[u8; 64]]) -> bool {
-    false
-}
-
-/// Every file under `dir`, in the order of their paths (each directory's entries sorted).
-fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("build stamp: cannot list {}: {e}", dir.display()))
-        .map(|e| {
-            e.unwrap_or_else(|e| panic!("build stamp: cannot list {}: {e}", dir.display()))
-                .path()
-        })
-        .collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            files_under(&p, out);
-        } else {
-            out.push(p);
-        }
-    }
-}
-
-/// The crate in `dir` and all that it depends on by path, each with its folder, by a scan of each Cargo.toml but its `[dev-dependencies]` and
-/// those of the build that rechecks.
-fn members_from(dir: PathBuf, out: &mut Vec<(String, PathBuf)>) {
-    if out.iter().any(|it| it.1 == dir) {
-        return;
-    }
-    let at = dir.join("Cargo.toml");
-    let manifest = std::fs::read_to_string(&at)
-        .unwrap_or_else(|e| panic!("build stamp: cannot read the manifest at {}: {e}: a sandboxed build must list it among this script's inputs", at.display()));
-    let quoted =
-        |line: &str, key: &str| Some(line.split_once(key)?.1.split('"').next()?.to_string());
-    let name = (manifest.lines()).find_map(|line| quoted(line.strip_prefix("name")?, " = \""));
-    out.push((name.expect("a package has a name"), dir.clone()));
-    let mut counts = false;
-    for line in manifest.lines() {
-        let line = line.split('#').next().unwrap_or(line).trim();
-        if line.starts_with('[') {
-            counts = line.contains("dependencies")
-                && !line.contains("dev-dependencies")
-                && !line.contains("antt_recheck");
-        }
-        if let Some(path) = quoted(line, "path = \"").filter(|_| counts) {
-            // (by its parts: a sandbox's links lead out of the workspace)
-            let mut to = dir.clone();
-            for part in path.split('/') {
-                match part {
-                    ".." => _ = to.pop(),
-                    _ => to.push(part),
-                }
-            }
-            members_from(to, out);
-        }
-    }
-}
-
-/// A manifest without its comment lines, blank lines and `[package.metadata.*]` tables, which cargo does not read.
-fn what_cargo_reads(manifest: &str) -> String {
-    let mut metadata = false;
-    let counts = |line: &&str| {
-        if line.starts_with('[') {
-            let table = line.trim_start_matches('[');
-            metadata = table.starts_with("package.metadata.");
-        }
-        !(metadata || line.is_empty() || line.starts_with('#'))
-    };
-    Vec::from_iter(manifest.lines().map(str::trim).filter(counts)).join("\n")
-}
-
-fn main() {
-    let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let crates = here.parent().expect("crates/").to_path_buf();
-    let root = crates.parent().expect("the workspace root").to_path_buf();
-    let mut members = Vec::new();
-    members_from(here.clone(), &mut members);
-    members.sort();
-    // (terms are what this crate elaborates INTO: were it not found, the manifests' form
-    // has changed under the search above)
-    assert!(
-        ["antt-judge", "antt-terms"]
-            .iter()
-            .all(|it| members.iter().any(|m| m.0 == *it)),
-        "build stamp: antt-judge or antt-terms is not among antt-elab's workspace dependencies: {members:?}"
-    );
-    println!(
-        "cargo:rustc-env=ANTT_SOURCE_STAMP_CRATES={}",
-        Vec::from_iter(members.iter().map(|m| &*m.0)).join(",")
-    );
-    // the sources: each file under its path relative to the workspace root
-    let mut files = Vec::new();
-    let mut watched = Vec::new();
-    for (m, dir) in &members {
-        // (a sandboxed build shows this script only the files declared as its inputs)
-        for part in ["src", "prelude"] {
-            assert!(
-                dir.join(part).is_dir() || (part == "prelude" && m != "antt-elab"),
-                "build stamp: the workspace crate {m} has no {part}/ at {}: a sandboxed build must list it among this script's inputs",
-                dir.display()
-            );
-        }
-        for part in ["src", "prelude"] {
-            if dir.join(part).is_dir() {
-                files_under(&dir.join(part), &mut files);
-                watched.push(dir.join(part));
-            }
-        }
-        for part in ["build.rs", "Cargo.toml"] {
-            if dir.join(part).is_file() {
-                files.push(dir.join(part));
-                watched.push(dir.join(part));
-            }
-        }
-    }
-    // (in a larger workspace these two lie at its root, not here)
-    for part in ["Cargo.toml", "Cargo.lock"] {
-        if root.join(part).is_file() {
-            files.push(root.join(part));
-            watched.push(root.join(part));
-        }
-    }
-    let mut h = hash::Sha256::new();
-    for f in &files {
-        let rel = f.strip_prefix(&root).expect("under the workspace root");
-        let bytes = std::fs::read(f)
-            .unwrap_or_else(|e| panic!("build stamp: cannot read {}: {e}", f.display()));
-        h.str(&rel.to_string_lossy());
-        match rel.ends_with("Cargo.toml") {
-            true => h.str(&what_cargo_reads(&String::from_utf8_lossy(&bytes))),
-            false => h.bytes(&bytes),
-        };
-    }
-    // the compiler
-    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let version = std::process::Command::new(&rustc)
-        .arg("-vV")
-        .output()
-        .unwrap_or_else(|e| panic!("build stamp: cannot run {rustc:?} -vV: {e}"));
-    assert!(
-        version.status.success(),
-        "build stamp: {rustc:?} -vV failed"
-    );
-    h.str("rustc -vV");
-    h.bytes(&version.stdout);
-    // this build's settings, as far as cargo tells a build script: the profile, the target, the
-    // flags, the cfgs, this package's features, and any profile override the environment holds
-    let mut settings: Vec<(String, Vec<u8>)> = std::env::vars_os()
-        .filter_map(|(k, v)| {
-            let k = k.to_str()?.to_string();
-            let wanted = matches!(
-                k.as_str(),
-                "PROFILE" | "OPT_LEVEL" | "DEBUG" | "TARGET" | "CARGO_ENCODED_RUSTFLAGS"
-            ) || ["CARGO_FEATURE_", "CARGO_CFG_", "CARGO_PROFILE_"]
-                .iter()
-                .any(|p| k.starts_with(p));
-            wanted.then(|| (k, v.as_encoded_bytes().to_vec()))
-        })
-        .collect();
-    settings.sort();
-    for (k, v) in &settings {
-        h.str(k);
-        h.bytes(v);
-    }
-    println!("cargo:rustc-env=ANTT_SOURCE_STAMP={}", h.finish().to_hex());
-    for w in &watched {
-        println!("cargo:rerun-if-changed={}", w.display());
-    }
-}
+# In antt-elab alone: what reads another declaration without recording the read for the cache. An `expect` or an `allow`
+# at a use says why it may. The two lists hold in the whole crate, but for eight files and a folder that state at their heads why not: the cache's
+# own code (artifact.rs, carried.rs, incr/, records.rs, elab/seen.rs), the table's (elab/hand.rs), and what is asked between groups or after the end (items.rs, shared.rs, second_reading.rs).
+# A test holds the lists complete for `Globals`, `Table`, `Shared`, `GlobalTable` and `ModuleExports`: `tests/the_lists_of_raw_looks_are_complete.rs`, whose head says what it sees.
+# The rest is kept by hand, so add every new: method of `Seen` that records no read (not `prefix` and `short`, whose docs say when they are safe); field of `DataDecl` or `RecordDecl` that its hash leaves
+# out (not `id`, `level_names`); function that only passes a listed one's answer on.
+disallowed-methods = [
+    { path = "antt_terms::globals::Globals::def", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::data", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::record", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::defs", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::published::Items::defs", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::datas", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::records", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::items", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_text::digest::Installed::of", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_text::digest::Ahead::items", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::eval::Ev::items", reason = "what it hands out reads another declaration without recording the read for the cache: ask the kernel (infer the reference; Ev::cst_type), or use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::showing", reason = "what it hands out reads every item (Showing::items) and records no read for the cache: it is for printing a refusal: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying that it is for that" },
+    { path = "antt_terms::published::Showing::items", reason = "what it hands out reads every item, and records no read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_text::copy::Copier::of", reason = "the copier that it makes reads the items that a term mentions and records no read for the cache: use Seen::copier, which has its own expect, and call Seen::printed beside each copy whose text may land in the report; or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the text reaches nothing that is saved, or what records its reads" },
+    { path = "antt_terms::globals::Globals::item_refs", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::tail", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::cons_named", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::con_of_sort", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::mentions_of", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::duplicate", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::directory::TableData::new", reason = "it notes its looks in whatever recorder it is given: given any but the group's own, what it answers is not recorded for the cache: use Seen::directory, which passes the group's" },
+    { path = "antt_elab::elab::seen::Seen::parts", reason = "it hands out the table and the kernel's items, of which no read is recorded for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, and say which read holds" },
+    { path = "antt_elab::elab::seen::Seen::printer", reason = "it reads the names of the items that a term mentions and records no read for the cache: call Seen::printed beside each print whose text may land in the report, and put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying that you do, or why there is no need" },
+    { path = "antt_elab::elab::seen::Seen::copier", reason = "it reads the names of the items that a term mentions and records no read for the cache: call Seen::printed beside each copy whose text may land in the report, and put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying that you do, or why there is no need" },
+    { path = "antt_elab::elab::seen::Seen::copier_of", reason = "it is Seen::copier for the terms of what the kernel refuses of a declaration after its elaboration: call Seen::printed beside each copy whose text may land in the report, and put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying that you do, or why there is no need" },
+    { path = "antt_elab::elab::shows::Elab::copier", reason = "it is Seen::copier, told the declaration's where functions: call Seen::printed beside each copy whose text may land in the report, and put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying that you do, or why there is no need" },
+    { path = "antt_elab::elab::seen::Seen::every_derived", reason = "it hands out every sort's derived definitions and records no read for the cache: use Seen::derived_read for one sort's, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::seen::Seen::every_derived_with_its_declaration", reason = "it hands out every sort's derived definitions and records no read for the cache: use Seen::derived_read for one sort's, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::rows", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::rows_with", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::find_row", reason = "the watch notes the row that it finds, and nothing where it finds none, which is an answer too: use Seen::row_of_kernel, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why a miss need not be recorded" },
+    { path = "antt_elab::elab::Table::entered_since", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::all_entered", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::fills", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::filled", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::instance_in_scope", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::about_data", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::all_assumed", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::all_derived", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::as_it_is", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::members_of", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::assumed_as", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::data_sig", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::derived_for_data", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::derived_for_sort", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::field", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::in_a_block", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::is_an_axiom", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::part", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::parts", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::row_of_another_item", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::row_that_is", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::rows_set_aside", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::rows_on_shelves", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::rows_off_the_shelves", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::parts::Common::shelf", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::parts::Common::shelved", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::set_aside_as", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::with_no_body", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::whatever_the_stand", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::shown_calls_now", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::is_a_memo_or_a_step", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::cells", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::kernel_of", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::with_the_watch_set_aside", reason = "the rows that are looked at under it are noted for a kept refusal alone, so a read that is forgotten there is told by nothing: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying what of those looks can reach anything that is saved" },
+    { path = "antt_elab::elab::Table::row_in_a_block", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::left_behind", reason = "it reads every row, records nothing, and asks each row's hash, which is then kept: it is for a test, once a check has ended" },
+    { path = "antt_elab::elab::Table::row_of_definition", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::row_of_item", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::stable_name", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::passes_said", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::rhash", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::rhash_worked_out", reason = "it is Table::rhash of a row whose hash has been worked out: it reads another declaration without recording the read for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::kernel_by_place", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::kernel_by_place_since", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_elab::elab::Table::items_declared_since", reason = "it reads another declaration without recording the read for the cache: use Elab::data_read, record_read, def_read, def_body_read, derived_read or Seen::row, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded" },
+    { path = "antt_terms::globals::Globals::next_data_id", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::reserve", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::unfold_rank", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::behind", reason = "what it hands out writes any item as bytes and records no read for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying where the reads are recorded" },
+    { path = "antt_terms::globals::Globals::natives", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::native_bindings", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::is_prelude", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::holds_only_prelude", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::trust_report", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::admitted_on_trust", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_elab::session::rests::on_trust_of", reason = "it reads the session's state without recording that for the cache: what came in on trust differs from run to run. It is for a host, once a run is over: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_elab::elab::Table::taken_on_trust_with", reason = "it reads the session's state without recording that for the cache: what came in on trust differs from run to run. Put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::trace_within_mentions", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::mentions_cover_traces", reason = "it reads the session's state without recording that for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, saying why no saved result can depend on it" },
+    { path = "antt_terms::globals::Globals::lookup", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_terms::globals::Globals::lookup_data", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::elab::Table::lookup", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::elab::Table::lookup_data", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_terms::globals::Globals::name_taken", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_terms::globals::Globals::name_heads_an_item", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_terms::globals::Globals::name_taken_for_con", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::elab::Table::patterns_by_name", reason = "it lists the names of definitions marked pattern without recording a read for the cache: it is for the words of a refusal alone" },
+    { path = "antt_elab::elab::Table::header_says", reason = "it asks what the file's header says without recording the question for the cache: use Seen::header_says or Recorder::header_says_to_show, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::elab::Table::declares_by_now", reason = "it asks whether the module has declared a name without recording the question for the cache: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement, and say which read holds the answer" },
+    { path = "antt_elab::elab::Table::begins_a_path", reason = "it asks the project without recording the question for the cache: use Recorder::begins_a_path" },
+    { path = "antt_elab::elab::Table::passes_on", reason = "it says which module of the header passes an item on, and records nothing for the cache: put the same question to Seen::header_says, as Seen::passed_on_here does" },
+    { path = "antt_elab::elab::Table::an_open_line_brought_the_part", reason = "it asks what the module's open lines brought, in whatever block, and no read or key of a record holds that: it is only for a text that reaches no record; put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why it reaches none" },
+    { path = "antt_elab::elab::Table::an_open_line_brought", reason = "it asks what the module's open lines brought, in whatever block, and no read or key of a record holds that: it is only for a text that reaches no record; put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why it reaches none" },
+    { path = "antt_elab::elab::Table::out_of_reach", reason = "it asks how an item is written to whose module no path leads without recording the question for the cache: print through Seen::copier, which keeps the answer in the item's Brought read, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::elab::Table::out_of_reach_again", reason = "it is only for holding a recorded read to the answer: print through Seen::copier" },
+    { path = "antt_elab::elab::Table::around_an_entry", reason = "it hands out what other modules pass on, and no read of a record holds that: it is only for the print of a module, which is not kept" },
+    { path = "antt_elab::elab::Table::passed_on_by", reason = "it asks through which module's row an item out of reach is written, and no read of a record holds that: it is only for the words of a refusal, which is not kept; ask Seen::passed_on_by there, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why it reaches no record" },
+    { path = "antt_elab::elab::Table::way_that_gives_its_levels", reason = "no read of a record holds a host's mark on a row: it is only for the lines that a print supposes" },
+    { path = "antt_elab::elab::Table::module_of", reason = "it asks which module declares an item, by the item's whole name and by which modules the session has, and no read of a record holds that: it is only for a datum of a refusal's message, which is not kept; ask Seen::module_of there, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why it reaches no record" },
+    { path = "antt_elab::elab::Table::module_named", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::elab::Table::name_taken", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::elab::Table::the_kernel_had", reason = "it asks the session about a name without recording the question for the cache: use Recorder::name_taken, module_named or name_taken_for_display, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the question need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::get", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::entry", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::from", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::all", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::is_a_pattern", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::is_an_instance", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::with", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::namespaces", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::Looks::as_its_table_says", reason = "what it answers leaves no mark for the cache: it is only for a global whose id came out of a row of a module's table, where a read of what the table says holds the answer: put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying where the id came from" },
+    { path = "antt_elab::scope::exports::ModuleExports::named", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::module_named", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::item_beside", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::other_files", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::hides", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::if_hidden", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::is_namespace", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_terms::globals::Globals::in_task", reason = "it runs a kernel task whose trace nobody hands to the cache: call Recorder::kernel(st.reads()), st being the closure's second argument, before the closure returns, and say so in #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement" },
+    { path = "antt_terms::globals::Globals::in_small_task", reason = "it runs a kernel task whose trace nobody hands to the cache: call Recorder::kernel(st.reads()), st being the closure's second argument, before the closure returns, and say so in #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement" },
+    { path = "antt_elab::session::TaskCx::task_or_bug", reason = "it runs a kernel task whose trace nobody hands to the cache: use TaskCx::in_task_recorded, or put #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying what becomes of the task's reads" },
+    { path = "antt_terms::globals::Globals::in_task_with_cost", reason = "it runs a kernel task whose trace nobody hands to the cache: call Recorder::kernel(st.reads()), st being the closure's second argument, before the closure returns, and say so in #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement" },
+    { path = "antt_terms::globals::Globals::judge", reason = "it runs a kernel task whose trace nobody hands to the cache: hand the answer's Judged::reads() to Recorder::kernel, and say so in #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement" },
+    { path = "antt_terms::globals::Globals::holds", reason = "it runs a kernel task whose trace is dropped: ask it where nothing that is saved goes by the answer, and say so in #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement" },
+    { path = "antt_terms::globals::Globals::judge_written", reason = "it runs a kernel task whose trace nobody hands to the cache: hand the answer's trace to Recorder::kernel, and say so in #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement" },
+    { path = "antt_terms::globals::Globals::judge_with", reason = "it runs a kernel task whose trace nobody hands to the cache: hand the answer's Judged::reads() to Recorder::kernel, and say so in #[expect(clippy::disallowed_methods, reason = \"..\")] on the statement" },
+]
+disallowed-fields = [
+    { path = "antt_elab::scope::tables::GlobalTable::entries", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::derived_for", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::patterns", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::tables::GlobalTable::instances", reason = "it looks at the scope checker's table of globals and leaves no mark, so a checked file holds no read of what was seen: look through scope::Looks (Scoper::globals, Entry::looks), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::names", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::modules", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::hidden", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::sealed", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::namespaces", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::beside_a_child", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::syntax", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::identity", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::reach", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::scope::exports::ModuleExports::takes", reason = "it reads another module's table and writes nothing down, so a checked file holds no read of what was seen: ask through the scope checker's list of what it asked (scope::Asked), or put #[expect(.., reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the look need not be recorded" },
+    { path = "antt_elab::elab::Shared::derived", reason = "it holds other declarations' entries, and a read of it is not recorded for the cache: use Elab::derived_read for one sort's entry, or put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Shared::fields", reason = "it holds other declarations' entries, and a read of it is not recorded for the cache: use Seen::field_row, or put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Shared::data_dir", reason = "it holds other declarations' entries, and a read of it is not recorded for the cache: use Seen::directory, or put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Shared::data_sigs", reason = "it holds other declarations' entries, and a read of it is not recorded for the cache: put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Shared::assumed", reason = "it holds other declarations' entries, and a read of it is not recorded for the cache: put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Shared::axioms", reason = "it holds other declarations' entries, and a read of it is not recorded for the cache: put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Shared::reach", reason = "it holds other declarations' entries, and a read of it is not recorded for the cache: ask Seen::module_named, or put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Shared::around", reason = "it holds what other modules pass on, and a read of it is not recorded for the cache: ask Seen's copier, or put #[expect(clippy::disallowed_fields, reason = \"..\")] on the statement (on the function, where Rust takes no attribute on the statement), saying why the read need not be recorded, or that it is a write" },
+    { path = "antt_elab::elab::Table::instances_in_scope", reason = "it is for judging a record: a look-up takes its read from the group's arena (ast::InScope)" },
+    { path = "antt_terms::globals::Def::body", reason = "it reads a definition's body with no read recorded for the cache: take the body from Elab::def_body_read" },
+    { path = "antt_terms::data::DataDecl::block", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+    { path = "antt_terms::data::DataDecl::trace", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+    { path = "antt_terms::data::DataDecl::mentions", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+    { path = "antt_terms::data::DataDecl::admission", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+    { path = "antt_terms::record::RecordDecl::block", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+    { path = "antt_terms::record::RecordDecl::trace", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+    { path = "antt_terms::record::RecordDecl::mentions", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+    { path = "antt_terms::record::RecordDecl::admission", reason = "it is no part of the declaration's interface, so a cached result that depended on it might not go stale: do without it, or say in #[expect(clippy::disallowed_fields, reason = \"..\")] why no cached result can depend on it" },
+]

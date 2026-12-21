@@ -3,1097 +3,299 @@
 -- Authors: Antoine Labelle
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subspace of invariants of a group representation
---
--- This file introduces the subspace of invariants of a group representation and proves basic
--- results about it. The main tool used is the average of all elements of the group, seen as an
--- element of k[G]. The action of this special element gives a projection onto the subspace of
--- invariants. In order for the definition of the average element to make sense, we need to assume
--- for most of the results that the order of `G` is invertible in `k` (e. g. `k` has characteristic
--- `0`).
+-- Casts for `mathlib.RepresentationTheory.Invariants`.
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class, AlgHom-non_unital_alg_hom_class,
-    NonUnitalAlgHomClass-linear_map_class
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Bijective
+from mathlib.Algebra.Category.FgModuleCat.Basic use
+    FgModuleCat-finite_hom, FgModuleCat-is_monoidal_module_cat_is_fg
+use mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat
+from mathlib.Algebra.Category.FgModuleCat.Colimits use
+    FgModuleCat-has_finite_colimits, FgModuleCat-preserves_finite_colimits_module_cat
+from mathlib.Algebra.Category.FgModuleCat.Limits use
+    FgModuleCat-has_finite_limits, FgModuleCat-has_limits_of_shape,
+    FgModuleCat-preserves_finite_limits_module_cat
+from mathlib.Algebra.Category.Grp.Colimits use AddCommGrpCat-has_colimits_of_size
+from mathlib.Algebra.Category.ModuleCat.Abelian use ModuleCat-abelian
 from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
-    ModuleCat-carrier-wrap-cast, ModuleCat-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
-    ModuleCat-linear, ModuleCat-module_category, ModuleCat-preadditive, ↟◌, ↥ᴹ◌
+    ModuleCat, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast, ModuleCat-carrier-wrap-cast,
+    ModuleCat-coded, ModuleCat-concrete_category, ModuleCat-is_add_comm_group, ModuleCat-is_module,
+    ModuleCat-linear, ModuleCat-module_category, ModuleCat-preadditive, ↥ᴹ◌
+from mathlib.Algebra.Category.ModuleCat.Colimits use ModuleCat-has_colimits_of_size
+from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic use ModuleCat-monoidal_category
 use mathlib.Algebra.Group.Defs.AddCommGroup
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, inv_of-mul_self', ⅟◌
-use mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass
-use mathlib.Algebra.Group.Units.Equiv.Group
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.NatInt.Nat
-from mathlib.Algebra.MonoidAlgebra.Basic use MonoidAlgebra-algebra
+from mathlib.Algebra.Group.Hom.Instances use AddMonoidHom-add_comm_group
+from mathlib.Algebra.Group.PUnit use PUnit-add_comm_group
+from mathlib.Algebra.Group.TypeTags.Basic use
+    Additive-add_comm_group, Additive-add_monoid, Additive-coded, Additive-wrap-cast
+from mathlib.Algebra.Module.Hom use AddMonoidHom-has_module
+from mathlib.Algebra.Module.PUnit use PUnit-has_module
+from mathlib.Algebra.Module.Prod use Prod-has_module
+from mathlib.Algebra.Module.Projective use Module-Projective-of_free
 from mathlib.Algebra.MonoidAlgebra.Defs use
-    MonoidAlgebra, MonoidAlgebra-add_comm_monoid, MonoidAlgebra-coded,
-    MonoidAlgebra-non_assoc_semiring, MonoidAlgebra-non_unital_non_assoc_semiring,
+    MonoidAlgebra-add_comm_group, MonoidAlgebra-add_comm_monoid, MonoidAlgebra-coded,
     MonoidAlgebra-semiring
-use mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra
 from mathlib.Algebra.MonoidAlgebra.Module use MonoidAlgebra-has_module
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.CategoryTheory.Action.Basic use Action-category
-from mathlib.CategoryTheory.Action.Limits use Action-linear, Action-preadditive
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
-use mathlib.CategoryTheory.Endomorphism.InducedCategory
+from mathlib.Algebra.Ring.Action.Basic use MulSemiringAction-to_distrib_mul_action
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Basic.UnivLe use UnivLe-self
+from mathlib.CategoryTheory.Abelian.Basic use Abelian-has_finite_colimits, Abelian-has_finite_limits
+from mathlib.CategoryTheory.Action.Basic use
+    Action-category, Action-coded, Action-has_forget_to_v, Action-preserves_colimits_forget,
+    Action-preserves_limits_forget
+from mathlib.CategoryTheory.Action.Limits use
+    Action-abelian, Action-has_colimits, Action-has_limits, Action-has_limits_of_shape,
+    Action-has_zero_morphisms, Action-linear, Action-preadditive
+from mathlib.CategoryTheory.Action.Monoidal use Action-monoidal_category
+from mathlib.CategoryTheory.Adjunction.Basic use
+    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.Adjunction.Limits use
+    Functor-preserves_colimits_of_size, Functor-preserves_limits_of_size
+from mathlib.CategoryTheory.ConcreteCategory.Forget use
+    ObjectProperty-FullSubcategory-has_forget₂, forget₂⟨◌⟩
+from mathlib.CategoryTheory.Endomorphism use End-coded, End-has_mul, End-monoid
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    preserves_epimorphisms_of_preserves_colimits_of_shape,
+    preserves_monomorphisms_of_preserves_limits_of_shape,
+    reflects_epimorphisms_of_reflects_colimits_of_shape,
+    reflects_monomorphisms_of_reflects_limits_of_shape
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesColimits-preserves_finite_colimits, PreservesLimits-preserves_finite_limits,
+    reflects_finite_colimits_of_reflects_isomorphisms,
+    reflects_finite_limits_of_reflects_isomorphisms
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
+    HasBinaryBiproducts-has_binary_biproduct
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use HasBinaryProduct-encodes
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    WalkingParallelPair-fin_category, fin_category_wide_pullback, fin_category_wide_pushout,
+    fintype_walking_pair, has_finite_limits_of_has_limits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+    has_finite_products_of_has_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+    WidePullbackShape-category, WidePushoutShape-category
 from mathlib.CategoryTheory.Linear.Basic use Linear-full_subcategory, Linear-hom_module
-use mathlib.Core.Core.Subtype
-use mathlib.Data.Fintype.Card.Fintype
-use mathlib.Data.Int.Init.Int
-use mathlib.Dynamics.FixedPoints.Defs.Function
-from mathlib.GroupTheory.Coset.Defs use QuotientGroup-has_quotient_subgroup
-from mathlib.GroupTheory.GroupAction.Hom use map-smul, map-smulₛₗ
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientGroup-Quotient-group
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
+    CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
+    SemiCartesianMonoidalCategory-to_monoidal_category
+from mathlib.CategoryTheory.Monoidal.Category use MonoidalCategory-to_monoidal_category_struct
+from mathlib.CategoryTheory.Monoidal.Closed.Basic use MonoidalClosed-closed
+from mathlib.CategoryTheory.Monoidal.Subcategory use ObjectProperty-full_monoidal_subcategory
+from mathlib.CategoryTheory.Monoidal.Types.Basic use types_cartesian_monoidal_category
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-finite_dimensional_self
+from mathlib.LinearAlgebra.FreeModule.Finite.Matrix use Module-Finite-linear_map
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoid-to_zero, AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero, AlgHom-alg_hom_class,
-    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, Algebra-id, Algebra-to_smul,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
-    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Group,
-    Group-to_div_inv_monoid, Group-to_division_monoid, HasQuotient-Quotient,
-    HasQuotient-Quotient-coded, Int-has_nat_cast, Int-has_neg, InvOneClass-to_inv,
-    IsScalarTower-left, LinearEquiv-equiv_like, LinearMap-add_comm_group, LinearMap-add_comm_monoid,
-    LinearMap-add_hom_class, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-semilinear_map_class, Module,
-    Module-End-algebra, Module-End-monoid, Module-End-semiring, Module-to_distrib_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-coded, MonoidHom-fun_like,
-    MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class,
-    MonoidHomClass-to_one_hom_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
-    MulZeroOneClass-to_mul_one_class, NSMul-to_smul, Nat-has_add, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_group_with_one, Ring-to_semiring,
-    RingHom-fun_like-coe, RingHomCompTriple-ids, RingHomInvPair-ids, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_neg, SubNegZeroMonoid-to_neg_zero_class,
-    Subgroup, Subgroup-coded, Subgroup-set_like, Subgroup-set_like-sort, Subgroup-subgroup_class,
-    Subgroup-to_group, SubgroupClass-to_submonoid_class, Submodule, Submodule-add_comm_group,
-    Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module, Submodule-has_top,
-    Submodule-order_top, Submodule-partial_order, Submodule-set_like, Submodule-set_like-sort,
-    SubmonoidClass-to_monoid, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZPow-to_pow, ZSMul-to_smul, distrib_of_semiring,
-    inv-mul_cancel, map-add, map-mul, map-one, map-sum, map-zero, mul-inv_cancel, mul-one, one-smul,
-    pow-one, pow-zero, smul-smul, smul_comm_class_self, zpow-add-one, zpow-of_nat, zpow-sub, ℕ↑, ∑◌,
-    ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌, ◌⧸◌, ⟦◌⟧ʳ
+    AddCommGroup-coded, AddCommGroup-int_is_scalar_tower, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommGroup-to_int_module,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddEquiv-equiv_like-coe, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_group, AddMonoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoid-to_zero, AddMonoidHom-coded, AddMonoidHom-fun_like-coe,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_one, AddSemigroup-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, AlgEquiv-apply_mul_semiring_action,
+    AlgEquiv-apply_smul_comm_class', AlgEquiv-aut, AlgEquiv-coded,
+    AlgEquiv-mul_distrib_mul_action_units, Algebra-id, Algebra-to_smul, Algebra-to_smul_comm_class,
+    CommGroup-to_group, CommMagma-to_mul, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemigroup-to_comm_magma,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, DFinsupp-equiv_like_linear_equiv,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Finsupp-add_comm_group, Finsupp-add_comm_monoid,
+    Group, Group-to_div_inv_monoid, Group-to_division_monoid, HasQuotient-Quotient-coded,
+    Int-comm_ring, Int-has_nat_cast, Int-semiring, InvOneClass-to_inv, IsScalarTower-left,
+    IsScalarTower-right, IsScalarTower-to_smul_comm_class, LinearMap-add_comm_group,
+    LinearMap-add_comm_monoid, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
+    LinearMap-fun_like-coe, LinearMap-has_add, LinearMap-has_module, Module, Module-End-has_mul,
+    Module-End-semiring, Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
+    Monoid-to_mul, Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
+    MonoidHomClass-to_mul_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class,
+    MulActionWithZero-to_smul_with_zero, MulDistribMulAction-to_mul_action, MulOne-to_mul,
+    MulOne-to_one, MulOneClass-to_mul_one, MulZeroOneClass-to_mul_one_class, NPow-to_pow, NSMul,
+    NSMul-to_smul, Nat-has_add, NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class,
+    Pi-Function-has_module, Pi-add_comm_group, Pi-add_comm_monoid, Pi-mul_action,
+    Prod-add_comm_group, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    RingEquiv-coded, RingEquiv-equiv_like, RingEquiv-ring_equiv_class,
+    RingEquivClass-to_ring_hom_class, RingHom-fun_like-coe,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomCompTriple-ids, RingHomInvPair-ids,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule,
+    Submodule-add_comm_group, Submodule-has_module, Submodule-partial_order,
+    Submodule-set_like-sort, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, TensorProduct-add_comm_monoid, TensorProduct-coded,
+    TensorProduct-has_module, Units-coded, Units-comm_group, ZSMul-to_smul, distrib_of_semiring,
+    mul_zero_class_of_semiring, smul_comm_class_self, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, Subtype, ap, dec, enc, eqv, iff_by,
-    in_all, in_all₃, in_all₄, in_eq, in_refl, obtain, out_eq, out_ex, recode, refl, sym, Π_coded,
-    Π_encodes, Σ_coded, ↔_mp, ⇑, ⇓, ∀ᵖ, ≡_encodes, ≡_mere, 𝟙, ↥◌, ◌*◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Add, Coded, El-coded, El-encodes, SameCode-refl, U-coded, Zero, Π_coded, Π_encodes, Σ_coded,
+    ℤ_coded, ⇑, ⇓, ≡_encodes, ≡_mere, 𝟘, ◌+⟬◌⟭◌, ◌•⟬◌⟭◌
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, EquivLike-to_fun_like, Fintype, IsFixedPtᵖ, PartialOrder-to_preorder,
-    Preorder-to_le, Set, Set-has_membership, SetLike-has_membership, eq-top_iff, set_of,
-    smul_of_mul, ⊤, ⋂◌
+    Equiv-equiv_like, Equiv-equiv_like-coe, EquivLike-to_fun_like, Fin-coded, Finsupp-coded,
+    Option-coded, PUnit-coded, PartialOrder-to_preorder, Preorder-to_le
 from mathlib.Prelude.Category use
-    Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
-    Preadditive-full_subcategory, Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-from mathlib.RepresentationTheory.Basic use Representation
-from mathlib.RepresentationTheory.FdRep use FdRep, FdRep-has_forget₂, FdRepᶜ
+    Category-to_category_struct, Discrete-coded, Functor-IsEquivalence-faithful,
+    Functor-IsEquivalence-full, Functor-category, Functor-coded, HasLimit-encodes,
+    HasZeroMorphisms-zero, ObjectProperty-FullSubcategory-category,
+    ObjectProperty-FullSubcategory-coded, ObjectProperty-FullSubcategory-has_zero_morphisms,
+    ObjectProperty-faithful_ι, ObjectProperty-full_ι, Preadditive-full_subcategory,
+    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, Preadditive-semiring_end,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
+    TypeCat-Fun-concrete_category-coe, WalkingPair-coded, discrete_category, types, ◌⟶⟨◌⟩◌
+from mathlib.RepresentationTheory.Basic use Representation, Representation-AsModule-add_comm_group
+from mathlib.RepresentationTheory.FdRep use
+    FdRep, FdRep-faithful_rep_forget₂, FdRep-finite_dimensional_hom, FdRep-full_rep_forget₂,
+    FdRep-has_forget₂, FdRep-has_kernels, FdRep-preserves_finite_colimits_rep_forget₂,
+    FdRep-preserves_finite_limits_rep_forget₂
 use mathlib.RepresentationTheory.FdRep.FdRep
 from mathlib.RepresentationTheory.Intertwining use
+    Representation-Equiv-equiv_like-coe, Representation-IntertwiningMap-add_comm_group,
     Representation-IntertwiningMap-add_comm_monoid, Representation-IntertwiningMap-coded,
     Representation-IntertwiningMap-fun_like, Representation-IntertwiningMap-fun_like-coe,
-    Representation-IntertwiningMap-has_module, Representation-IntertwiningMap-linear_map_class
-use mathlib.RepresentationTheory.InvariantsCasts.AddCommMonoid
+    Representation-IntertwiningMap-has_module, Representation-IntertwiningMap-has_smul_nat
 from mathlib.RepresentationTheory.Rep.Basic use
-    Rep, Rep-V, Rep-V-coded, Rep-category, Rep-coded, Rep-h_v1, Rep-h_v2, Rep-linear,
-    Rep-preadditive, Rep-ρ, Repᶜ, ↥ᴿ◌
-mod Con where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.Con use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.Con use lift
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const, sum_congr
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsRightAdjoint
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
-  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coe-of_class, comp_apply, ext, id
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-sum
-  pub from mathlib.LinearAlgebra.Projection.LinearMap use IsProj
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use of_class
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
-      cod_restrict, dom_restrict, restrict
-  unfoldable pub from mathlib.RepresentationTheory.Intertwining.LinearMap use
-      intertwining_map_of_is_intertwining_map
-
-  pub mod IsProj where
-    pub from mathlib.LinearAlgebra.Projection.LinearMap.IsProj use intro
-
-mod Module where
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
-  pub from mathlib.RepresentationTheory.InvariantsCasts.Module use via_carrier_trivial_functor
-
-  pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul_apply
-
-mod ModuleCat where
-  pub from mathlib.Algebra.Category.FgModuleCat.Basic.ModuleCat use is_fg
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use module_category, of
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
-
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-
-mod QuotientGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use induction_on, mk
-  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use con, mk'
-
+    Rep, Rep-Hom-coded, Rep-V, Rep-V-coded, Rep-V-unwrap-cast, Rep-V-wrap-cast, Rep-abelian,
+    Rep-add_comm_group_hom, Rep-additive_forget₂, Rep-braided_category, Rep-category, Rep-coded,
+    Rep-concrete_category, Rep-concrete_category-coe, Rep-faithful_module_cat, Rep-h_v1, Rep-h_v2,
+    Rep-has_add_hom, Rep-has_binary_biproducts, Rep-has_colimits, Rep-has_forget_to_module_cat,
+    Rep-has_limits, Rep-has_neg_hom, Rep-has_smul_hom, Rep-has_smul_int_hom, Rep-has_smul_nat_hom,
+    Rep-has_sub_hom, Rep-has_zero_hom, Rep-has_zero_object, Rep-inhabited,
+    Rep-is_equivalence_action_to_rep, Rep-is_equivalence_rep_to_action, Rep-is_trivial,
+    Rep-is_trivial_obj_module_cat_trivial_functor, Rep-is_trivial_trivial, Rep-is_trivial_v,
+    Rep-lax_monoidal_action_type_linearization, Rep-linear, Rep-linear_forget₂, Rep-module_hom,
+    Rep-monoidal_action_type_linearization, Rep-monoidal_category, Rep-monoidal_closed,
+    Rep-monoidal_linear, Rep-monoidal_preadditive, Rep-oplax_monoidal_action_type_linearization,
+    Rep-preadditive, Rep-preserves_colimits_forget, Rep-preserves_limits_forget,
+    Rep-reflects_colimits_of_size_module_cat, Rep-reflects_isomorphisms_forget,
+    Rep-reflects_limits_of_size_module_cat, Rep-symmetric_category, Rep-ρ, Repᶜ, ↥ᴿ◌
+from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
 pub mod Rep where
-  pub from mathlib.RepresentationTheory.Rep.Basic.Rep use
-      hom_comm_apply, of, of_hom, trivial_functor, ρ-mul
-  pub from mathlib.RepresentationTheory.Rep.Res.Rep use res_functor
-  unfoldable pub from mathlib.RepresentationTheory.InvariantsCasts.Rep use
-      invariants_adjunction-hom_equiv_symm_apply_hom-cast_to_trivial_hom
-  unfoldable pub from mathlib.RepresentationTheory.Rep.Basic.Rep use ρ-cast
-
-  pub mod Hom where
-    pub from mathlib.RepresentationTheory.Rep.Basic.Rep.Hom use hom
+  pub from mathlib.RepresentationTheory.Rep.Basic.Rep use of, trivial_functor
 
 pub mod Representation where
-  pub from mathlib.RepresentationTheory.Basic.Representation use
-      IsTrivial, as_algebra_hom, as_algebra_hom-single, as_algebra_hom-single-one, inv_self_apply,
-      self_inv_apply
-  pub from mathlib.RepresentationTheory.Intertwining.Representation use
-      IntertwiningMap, IsIntertwiningMap
-  pub from mathlib.RepresentationTheory.InvariantsCasts.Representation use
-      lin_hom-invariants_equiv_fd_rep_hom-cast_forget_rep
-  unfoldable pub from mathlib.RepresentationTheory.Basic.Representation use
-      lin_hom, of_quotient, of_quotient-cast, subrepresentation, trivial
-  unfoldable pub from mathlib.RepresentationTheory.InvariantsCasts.Representation use
-      lin_hom-invariants_equiv_rep_hom-cast, lin_hom-invariants_equiv_rep_hom_apply-cast
+  unfoldable abbrev pub lin_hom-invariants_equiv_rep_hom-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃gα₂ : Group α₂⦄ {a b : Rep {ℓ, κ, μ} α₁ α₂}
+      (x : Rep.of (Rep-ρ a) ⟶⟨ Repᶜ α₁ α₂ ⟩ Rep.of (Rep-ρ b))
+      → a ⟶⟨ Repᶜ α₁ α₂ ⟩ b
+  unfolding Rep-V
+  lin_hom-invariants_equiv_rep_hom-cast x = x
 
-  pub mod IntertwiningMap where
-    pub from mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap use
-        ext_iff, is_intertwining, is_intertwining', mk
-    unfoldable pub from mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap use
-        comp, id
-    unfoldable pub from mathlib.RepresentationTheory.Rep.Basic.Representation.IntertwiningMap use
-        cast_of
+  unfoldable abbrev pub lin_hom-invariants_equiv_rep_hom_apply-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : CommRing α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃gα₂ : Group α₂⦄ {a b : Rep {ℓ, κ, μ} α₁ α₂} (x : a ⟶⟨ Repᶜ α₁ α₂ ⟩ b)
+      → Rep.of (Rep-ρ a) ⟶⟨ Repᶜ α₁ α₂ ⟩ Rep.of (Rep-ρ b)
+  unfolding Rep-V
+  lin_hom-invariants_equiv_rep_hom_apply-cast x = x
 
-  pub mod IsIntertwiningMap where
-    pub from mathlib.RepresentationTheory.Intertwining.Representation.IsIntertwiningMap use
-        intro, is_intertwining, mk
+  unfoldable abbrev pub lin_hom-invariants_equiv_fd_rep_hom-cast_forget_rep {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃fα₁ : Field α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃gα₂ : Group α₂⦄ {a : FdRep α₁ α₂}
+      (x : Representation α₁ α₂ (↥ᴿ ((forget₂⟨ FdRep.has_forget₂ ⟩).obj a)))
+      → Representation α₁ α₂ (FgModuleCat.Carrier a.V')
+  unfolding Rep-V
+  lin_hom-invariants_equiv_fd_rep_hom-cast_forget_rep x = x
 
-  pub mod IsTrivial where
-    pub from mathlib.RepresentationTheory.Basic.Representation.IsTrivial use apply, intro
+pub mod Add where
+  abbrev pub via_module_cat_trivial {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+      ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁} (x : Add (↥ᴿ ((Rep.trivial_functor α₁ α₂).obj a)))
+      → Add (↥ᴹ a)
+  via_module_cat_trivial x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Order.SetNotation.Set use mem-i_interᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use zpowers
-
-  pub mod Normal where
-    pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup.Normal use conj-mem'
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_monoid, has_module
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype_apply
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.RepresentationTheory.InvariantsCasts.Submodule use cast_carrier
-
-pub mod GroupAlgebra where
-  -- The average of all elements of the group `G`, considered as an element of k[G].
-  unfoldable pub average {ℓ κ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃sk : CommSemiring k⦄ ⦃gG : Group G⦄
-      ⦃ftG : Fintype G⦄ ⦃invG : Invertible (ℕ↑ {R = k} (Fintype.card G))⦄
-      → MonoidAlgebra k G
-  average k G = ⅟ (ℕ↑ {R = k} (Fintype.card G)) • ∑ ⟦ MonoidAlgebra.of k G ⟧
-
-  mod _ {ℓ κ} (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃sk : CommSemiring k⦄
-      ⦃gG : Group G⦄ ⦃ftG : Fintype G⦄ ⦃invG : Invertible (ℕ↑ {R = k} (Fintype.card G))⦄
-      (g : G) where
-    -- `average k G` is invariant under left multiplication by elements of `G`.
-    pub mul-average_left : MonoidAlgebra.single g 𝟙 * average k G ≡ average k G
-    unfolding average
-    mul-average_left = h _
-      where
-        h : (c : k)
-            → MonoidAlgebra.single g 𝟙 * (c • ∑ ⟦ MonoidAlgebra.of k G ⟧)
-              ≡ c • ∑ ⟦ MonoidAlgebra.of k G ⟧
-        h c =
-            Algebra.mul-smul_comm c (MonoidAlgebra.single g 𝟙) (∑ ⟦ MonoidAlgebra.of k G ⟧)
-            ∙ ap (c •◌) (
-                Finset.mul-sum _ _ _
-                ∙ Finset.sum_congr refl (λ x _.
-                  rw (MonoidAlgebra.of_apply, MonoidAlgebra.single-mul-single, mul-one {M = k},
-                      ← MonoidAlgebra.of_apply k G)
-                    refl)
-                ∙ Bijective.sum-comp (Group.mul_left-Bijective g) _)
-
-    -- `average k G` is invariant under right multiplication by elements of `G`.
-    pub mul-average_right : average k G * MonoidAlgebra.single g 𝟙 ≡ average k G
-    unfolding average
-    mul-average_right = h _
-      where
-        h : (c : k)
-            → (c • ∑ ⟦ MonoidAlgebra.of k G ⟧) * MonoidAlgebra.single g 𝟙
-              ≡ c • ∑ ⟦ MonoidAlgebra.of k G ⟧
-        h c =
-            Algebra.smul-mul_assoc c (∑ ⟦ MonoidAlgebra.of k G ⟧) (MonoidAlgebra.single g 𝟙)
-            ∙ ap (c •◌) (
-                Finset.sum-mul _ _ _
-                ∙ Finset.sum_congr refl (λ x _.
-                  rw (MonoidAlgebra.of_apply, MonoidAlgebra.single-mul-single, mul-one {M = k},
-                      ← MonoidAlgebra.of_apply k G)
-                    refl)
-                ∙ Bijective.sum-comp (Group.mul_right-Bijective g) _)
-
-pub mod Representation where
-  -- The subspace of invariants, consisting of the vectors fixed by all elements of `G`.
-  unfoldable pub invariants {ℓ κ μ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} {V : Type μ} ⦃cV : Coded V⦄ ⦃rk : CommRing k⦄
-      ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ (ρ : Representation k G V)
-      → Submodule k V
-  unfolding Set ◌∈ᵖ◌
-  invariants {k} {G} ρ = record {
-    to_add_submonoid = record {
-      to_add_subsemigroup = record {
-        carrier = set_of λ v. ∀ᵖ λ (g : G). ⟦ ρ ⟧ʳ g v ≡ᵖ v;
-        add_mem'' =
-            λ _ _ hv hw. in_all λ g. in_eq (simp (map-add, out_eq (hv ⬝ g), out_eq (hw ⬝ g)));
-      };
-      zero_mem'' = in_all λ _. in_eq (simp map-zero);
-    };
-    smul_mem'' = in_all₄ λ _ _ hv g.
-        in_eq (rw (map-smulₛₗ {φ = ⟦ RingHom.id k ⟧}, RingHom.id_apply, out_eq (hv ⬝ g)));
-  }
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-      (ρ : Representation k G V) (v : V) where
-    pub mem-invariants : v ∈ invariants ρ ↔ ((g : G) → ⟦ ρ ⟧ʳ g v ≡ v)
-    unfolding invariants Set.Unwrapᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
-    mem-invariants = (λ h g. out_eq (h ⬝ g), λ h. in_all λ g. in_eq (h g))
-
-    mem-invariantsᵖ : v ∈ᵖ invariants ρ ≡ ∀ᵖ λ (g : G). ⟦ ρ ⟧ʳ g v ≡ᵖ v
-    mem-invariantsᵖ = eqv mem-invariants
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ where
-    mod _ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        (ρ : Representation k G V) where
-      pub invariants-eq-inter :
-          (invariants ρ).carrier ≡ ⋂ λ (g : G). Function.fixed_points (⟦ ρ ⟧ʳ g)
-      unfolding IsFixedPtᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
-      invariants-eq-inter = Set.ext λ x. iff_by (
-          simp (mem-invariantsᵖ ρ x, Set.mem-i_interᵖ,
-            λ (i : G). Function.mem-fixed_pointsᵖ {x = x} {f = ⟦ ρ ⟧ʳ i}))
-
-      pub invariants-eq-top : ⦃triρ : IsTrivial ρ⦄ → invariants ρ ≡ ⊤
-      unfolding invariants Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      invariants-eq-top = eq-top_iff.1 (in_all₃ λ x _ g. in_eq (IsTrivial.apply ρ g x))
-
-      pub mem-invariants_iff_of_forall_mem-zpowers :
-          (g : G) (hg : (x : G) → x ∈ Subgroup.zpowers g) (x : V)
-          → x ∈ invariants ρ ↔ ⟦ ρ ⟧ʳ g x ≡ x
-      unfolding DFunLike.coe invariants Set Set.range SetLike.coe Subgroup.zpowers ◌∈ᵖ◌
-      mem-invariants_iff_of_forall_mem-zpowers g hg x = (λ h. dec (h ⬝ g),
-          λ hx.
-            let hx' = rw hx at (inv_self_apply ρ g x) in
-            dec (
-              in_all λ γ. obtain (out_ex (hg γ)) λ i e. rw (← out_eq e) (
-                Int.induction_on {motive = λ i. El (⟦ ρ ⟧ʳ (g ^ i) x ≡ᵖ x)} i
-                  (in_eq (rw (zpow-of_nat g 0, pow-zero g, map-one {M = G} {N = V →ₗ⟨ k ⟩ V} ρ)))
-                  (λ i h. in_eq (
-                    rw (zpow-add-one g, map-mul {N = V →ₗ⟨ k ⟩ V} ρ) (ap (⟦ ρ ⟧ʳ _) hx ∙ out_eq h)))
-                  λ i h. in_eq (
-                    rw (zpow-sub g, zpow-of_nat g 1, pow-one g, map-mul {N = V →ₗ⟨ k ⟩ V} ρ)
-                      (ap (⟦ ρ ⟧ʳ _) hx' ∙ out_eq h)))))
-
-    pub mem-lin_hom-invariants_iff_is_intertwining {ν} :
-        {W : Type ν} ⦃cW : Coded W⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modkV : Module k V⦄ ⦃gW : AddCommGroup W⦄ ⦃modkW : Module k W⦄ {ρ : Representation k G V}
-        {σ : Representation k G W} (f : V →ₗ⟨ k ⟩ W)
-        → ((g : G) → ⟦ σ ⟧ g ∘ₗ f ∘ₗ ⟦ ρ ⟧ (g ⁻¹) ≡ f) ↔ IsIntertwiningMap ρ σ f
-    unfolding DFunLike.coe
-    mem-lin_hom-invariants_iff_is_intertwining {ρ} {σ} f =
-        (λ hf. IsIntertwiningMap.intro λ γ v.
-            sym (ap (λ F. ⟦ F ⟧ (⟦ ⟦ ρ ⟧ γ ⟧ v)) (hf γ))
-            ∙ ap (λ y. ⟦ ⟦ σ ⟧ γ ⟧ (⟦ f ⟧ y)) (inv_self_apply ρ γ v),
-          λ hf γ. LinearMap.ext λ v.
-            sym (IsIntertwiningMap.is_intertwining hf γ (⟦ ⟦ ρ ⟧ (γ ⁻¹) ⟧ v))
-            ∙ ap (λ y. ⟦ f ⟧ y) (self_inv_apply ρ γ v))
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ where
-    -- The invariants of the representation `Representation.lin_hom ρ σ` correspond to intertwining
-    -- maps from `ρ` to `σ`.
-    unfoldable pub invariants-Equiv-IntertwiningMap {ν} :
-        {W : Type ν} ⦃cW : Coded W⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modkV : Module k V⦄ ⦃gW : AddCommGroup W⦄ ⦃modkW : Module k W⦄ (ρ : Representation k G V)
-        (σ : Representation k G W)
-        → ↥ (invariants (lin_hom ρ σ)) ≃ₗ⟨ k ⟩ IntertwiningMap ρ σ
-    unfolding DFunLike.coe LinearMap.intertwining_map_of_is_intertwining_map invariants lin_hom Set
-        SetLike.coe ◌∈ᵖ◌
-    invariants-Equiv-IntertwiningMap ρ σ = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = λ f. LinearMap.intertwining_map_of_is_intertwining_map ρ σ f.0 (
-              recode (
-                IsIntertwiningMap.is_intertwining {ρ = ρ} {σ = σ} {f = f.0}
-                  (↔_mp (mem-lin_hom-invariants_iff_is_intertwining _) (dec f.1))));
-          map_add'' = λ a b. in_eq (IntertwiningMap.ext_iff.1 refl);
-        };
-        map_smul'' = in_all₂ λ c a. in_eq (IntertwiningMap.ext_iff.1 refl);
-      };
-      inv_fun = λ g. (g.to_linear_map,
-          enc (
-            (mem-lin_hom-invariants_iff_is_intertwining {ρ = ρ} {σ = σ} g.to_linear_map).1
-              (IsIntertwiningMap.mk (recode (IntertwiningMap.is_intertwining ρ σ g)))));
-      left_inv' = in_all λ f. in_eq refl;
-      right_inv' = in_all λ g. in_eq refl;
-    }
-
-    -- The action of `GroupAlgebra.average k G` gives a projection map onto the subspace of
-    -- invariants.
-    unfoldable pub average_map :
-        ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-        (ρ : Representation k G V) ⦃ftG : Fintype G⦄
-        ⦃invG : Invertible (ℕ↑ {R = k} (Fintype.card G))⦄
-        → V →ₗ⟨ k ⟩ V
-    average_map ρ = ⟦ as_algebra_hom ρ ⟧ (GroupAlgebra.average k G)
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type μ} ⦃cV : Coded V⦄
-      ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-      (ρ : Representation k G V) ⦃ftG : Fintype G⦄ ⦃invG : Invertible (ℕ↑ {R = k} (Fintype.card G))⦄
-      (v : V) where
-    -- The `average_map` sends elements of `V` to the subspace of invariants.
-    pub average_map_invariant : ⟦ average_map ρ ⟧ v ∈ invariants ρ
-    unfolding average_map invariants Set SetLike.coe ◌∈ᵖ◌
-    average_map_invariant = dec (
-        in_all λ g.
-          rw (← as_algebra_hom-single-one ρ g, ← Module.End.mul_apply,
-              ← map-mul {N = Module.End k V} (as_algebra_hom ρ) (MonoidAlgebra.single g 𝟙)
-                (GroupAlgebra.average k G),
-              GroupAlgebra.mul-average_left k G g)
-            in_refl)
-
-    -- The `average_map` acts as the identity on the subspace of invariants.
-    pub average_map-id : (hv : v ∈ invariants ρ) → ⟦ average_map ρ ⟧ v ≡ v
-    unfolding DFunLike.coe Fintype.card GroupAlgebra.average average_map
-    average_map-id hv =
-        let inv_card : k = ⅟ ℕ↑ (Fintype.card G) in
-        let r = refl in
-        let H = as_algebra_hom ρ in
-        ap (λ a. ⟦ ⟦ H ⟧ (inv_card • a) ⟧ v)
-          (Finset.sum_congr r λ (x : G) _. MonoidAlgebra.of_apply k G x)
-        ∙ ap (λ (f : Module.End k V). ⟦ f ⟧ v)
-            (map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id k}⦄ H
-              inv_card (∑◌ {M = MonoidAlgebra k G} λ (x : G). MonoidAlgebra.single x 𝟙))
-        ∙ ap (λ (f : Module.End k V). ⟦ inv_card • f ⟧ v)
-            (map-sum {M = MonoidAlgebra k G} H (λ (x : G). MonoidAlgebra.single x 𝟙) Finset.univ)
-        ∙ ap (λ (f : Module.End k V). ⟦ inv_card • f ⟧ v)
-            (Finset.sum_congr r λ (x : G) _. as_algebra_hom-single ρ x 𝟙 ∙ one-smul k (⟦ ρ ⟧ x))
-        ∙ ap (λ (f : V → V). inv_card • f v) (LinearMap.coe-sum Finset.univ ⟦ ρ ⟧)
-        ∙ ap (inv_card •◌) (Finset.sum_apply v Finset.univ λ (i : G). ⟦ ρ ⟧ʳ i)
-        ∙ ap (inv_card •◌) (Finset.sum_congr r λ (x : G) _. (mem-invariants ρ v).0 hv x)
-        ∙ ap (inv_card •◌) (Finset.sum-const v)
-        ∙ sym (ap (inv_card •◌) (Nat.cast-smul-eq-nsmul k (Fintype.card G) v))
-        ∙ smul-smul inv_card (ℕ↑ (Fintype.card G)) v
-        ∙ ap (λ (c : k). c • v) (inv_of-mul_self' (ℕ↑ (Fintype.card G)) {inva = invG})
-        ∙ one-smul k v
-
-  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ where
-    pub IsProj-average_map {μ} :
-        {V : Type μ} ⦃cV : Coded V⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modkV : Module k V⦄ (ρ : Representation k G V) ⦃ftG : Fintype G⦄
-        ⦃invG : Invertible (ℕ↑ {R = k} (Fintype.card G))⦄
-        → LinearMap.IsProj (invariants ρ) (average_map ρ)
-    IsProj-average_map ρ = LinearMap.IsProj.intro (average_map_invariant ρ) (average_map-id ρ)
-
-    mod _ {μ} ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modkV : Module k V⦄ where
-      pub le-comap-invariants :
-          (ρ : Representation k G V) (S : Subgroup G) ⦃norS : Subgroup.Normal S⦄ (g : G)
-          → invariants (MonoidHom.comp ρ (Subgroup.subtype S))
-            ≤ Submodule.comap (⟦ ρ ⟧ g) (invariants (MonoidHom.comp ρ (Subgroup.subtype S)))
-      unfolding DFunLike.coe invariants Set SetLike.coe Subgroup.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
-      le-comap-invariants ρ S ⦃norS⦄ g = dec (
-          in_all₃ λ x hx s.
-            let e : ⟦ ρ ⟧ʳ (g ⁻¹ * s.0 * g) x ≡ x =
-              dec (hx ⬝ (g ⁻¹ * s.0 * g, Subgroup.Normal.conj-mem' norS s.0 (dec s.1) g)) in
-            in_eq (
-              sym (self_inv_apply ρ g _)
-              ∙ ap (⟦ ρ ⟧ʳ g) (
-                  rw (map-mul {N = V →ₗ⟨ k ⟩ V} ρ (g ⁻¹ * s.0) g,
-                      map-mul {N = V →ₗ⟨ k ⟩ V} ρ (g ⁻¹) s.0)
-                    at e)))
-
-      -- Given a normal subgroup `S ≤ G`, a `G`-representation `ρ` restricts to a `G`-representation
-      -- on the invariants of ρ|_S.
-      abbrev pub to_invariants :
-          (ρ : Representation k G V) (S : Subgroup G) ⦃norS : Subgroup.Normal S⦄
-          → Representation k G (↥ (invariants (MonoidHom.comp ρ (Subgroup.subtype S))))
-      to_invariants ρ S =
-          subrepresentation ρ (invariants (MonoidHom.comp ρ (Subgroup.subtype S)))
-            (le-comap-invariants ρ S)
-
-      instance pub is_trivial_to_invariants_comp :
-          (ρ : Representation k G V) (S : Subgroup G) ⦃norS : Subgroup.Normal S⦄
-          → IsTrivial (MonoidHom.comp (to_invariants ρ S) (Subgroup.subtype S))
-      unfolding DFunLike.coe LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
-          invariants subrepresentation Subgroup.subtype Submodule.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
-      is_trivial_to_invariants_comp ρ S =
-          IsTrivial.intro ⦃mG = SubmonoidClass.to_monoid S⦄ ⦃mV = _⦄ ⦃modkV = _⦄ λ g.
-            LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄
-              λ x. Subtype.ext (dec (x.1 ⬝ g))
-
-      -- Given a normal subgroup `S ≤ G`, a `G`-representation `ρ` induces a `G ⧸ S`-representation
-      -- on the invariants of ρ|_S.
-      abbrev pub quotient_to_invariants :
-          (ρ : Representation k G V) (S : Subgroup G) ⦃norS : Subgroup.Normal S⦄
-          → Representation k (G ⧸ S) (↥ (invariants (MonoidHom.comp ρ (Subgroup.subtype S))))
-      quotient_to_invariants ρ S = of_quotient (to_invariants ρ S) S
-
-  mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ where
-    -- The intertwining map between the `G ⧸ S`-representation on the invariants of ρ|_S and `ρ`.
-    abbrev pub quotient_to_invariants_lift {κ μ} :
-        {G : Type κ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ {V : Type μ} ⦃cV : Coded V⦄
-        ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ (ρ : Representation k G V) (S : Subgroup G)
-        ⦃norS : Subgroup.Normal S⦄
-        → IntertwiningMap (MonoidHom.comp (quotient_to_invariants ρ S) (QuotientGroup.mk' S)) ρ
-    quotient_to_invariants_lift ρ S = record {
-      to_linear_map = Submodule.subtype (invariants (MonoidHom.comp ρ (Subgroup.subtype S)));
-      is_intertwining'' =
-          unfold Con.lift Con.lift_on DFunLike.coe HasQuotient-Quotient LinearMap.cod_restrict
-            LinearMap.dom_restrict LinearMap.restrict MonoidHom.mk' Quotient.lift_on' Quotient.mk
-            QuotientGroup.con QuotientGroup.mk' of_quotient subrepresentation Submodule.subtype in
-          in_all λ _. in_refl;
-    }
-
-    pub lin_hom-mem-invariants_iff_comm {κ μ} :
-        ⦃rk : CommRing k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {X Y : Rep {ℓ, κ, μ} k G}
-        (f : ↥ᴿ X →ₗ⟨ k ⟩ ↥ᴿ Y) (g : G)
-        → ⟦ lin_hom (Rep-ρ X) (Rep-ρ Y) ⟧ʳ g f ≡ f ↔ f ∘ₗ ⟦ Rep-ρ X ⟧ g ≡ ⟦ Rep-ρ Y ⟧ g ∘ₗ f
-    unfolding DFunLike.coe lin_hom
-    lin_hom-mem-invariants_iff_comm {G} {X} {Y} f g =
-        let e : (a b : G) → a * b ≡ 𝟙 → ⟦ Rep-ρ X ⟧ a ∘ₗ ⟦ Rep-ρ X ⟧ b ≡ 𝟙 =
-          λ a b p. sym (Rep.ρ-mul a b) ∙ ap (λ y. ⟦ Rep-ρ X ⟧ y) p ∙ map-one {M = G} (Rep-ρ X) in
-        (λ h.
-            sym (ap (◌∘ₗ ⟦ Rep-ρ X ⟧ g) h)
-            ∙ ap (λ x. ⟦ Rep-ρ Y ⟧ g ∘ₗ f ∘ₗ x) (e (g ⁻¹) g (inv-mul_cancel g)),
-          λ h. sym (ap (◌∘ₗ ⟦ Rep-ρ X ⟧ (g ⁻¹)) h) ∙ ap (f ∘ₗ◌) (e g (g ⁻¹) (mul-inv_cancel g)))
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ {G : Type κ} ⦃cG : Coded G⦄
-      ⦃gG : Group G⦄ (X Y : Rep {ℓ, κ, μ} k G) where
-    pub lin_hom-invariants_equiv_rep_hom-is_intertwining' :
-        (f : ↥ (invariants (lin_hom (Rep-ρ X) (Rep-ρ Y)))) (g : G)
-        → f.0 ∘ₗ ⟦ Rep-ρ X ⟧ g ≐ ⟦ Rep-ρ Y ⟧ g ∘ₗ f.0
-    unfolding invariants Set SetLike.coe ◌∈ᵖ◌
-    lin_hom-invariants_equiv_rep_hom-is_intertwining' f g =
-        in_eq ((lin_hom-mem-invariants_iff_comm f.0 g).0 (dec (f.1 ⬝ g)))
-
-    -- The invariants of the representation `Representation.lin_hom X.ρ Y.ρ` correspond to the
-    -- representation homomorphisms from `X` to `Y`.
-    unfoldable pub lin_hom-invariants_equiv_rep_hom :
-        ↥ (invariants (lin_hom (Rep-ρ X) (Rep-ρ Y))) ≃ₗ⟨ k ⟩ (X ⟶⟨ Repᶜ k G ⟩ Y)
-    unfolding invariants Set SetLike.coe ◌∈ᵖ◌
-    lin_hom-invariants_equiv_rep_hom = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = λ f. lin_hom-invariants_equiv_rep_hom-cast (Rep.of_hom (record {
-            to_linear_map = f.0;
-            is_intertwining'' =
-                in_all λ g. in_eq ((lin_hom-mem-invariants_iff_comm f.0 g).0 (dec (f.1 ⬝ g)));
-          }));
-          map_add'' = unfold Rep-V invariants in λ _ _. in_refl;
-        };
-        map_smul'' = unfold DFunLike.coe Rep-V invariants in in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = λ f. (LinearMap.of_class (Rep.Hom.hom (⇓ f)),
-          unfold DFunLike.coe LinearMap.of_class invariants Set SetLike.coe ◌∈ᵖ◌ in
-            in_all λ g. in_eq (
-              (lin_hom-mem-invariants_iff_comm (LinearMap.of_class (Rep.Hom.hom (⇓ f))) g).1
-                (IntertwiningMap.is_intertwining' (Rep.Hom.hom (⇓ f)) g)));
-      left_inv' = unfold DFunLike.coe LinearMap.of_class Rep-V invariants in in_all λ _. in_refl;
-      right_inv' = unfold DFunLike.coe LinearMap.of_class Rep-V invariants in in_all λ _. in_refl;
-    }
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : CommRing k⦄ {G : Type κ} ⦃cG : Coded G⦄
-      ⦃gG : Group G⦄ (X Y : Rep {ℓ, κ, μ} k G) where
-    pub lin_hom-invariants_equiv_rep_hom_apply : (f : ↥ (invariants (lin_hom (Rep-ρ X) (Rep-ρ Y))))
-        → lin_hom-invariants_equiv_rep_hom_apply-cast (⟦ lin_hom-invariants_equiv_rep_hom X Y ⟧ f)
-          ≡ Rep.of_hom (
-              Representation.IntertwiningMap.mk f.0
-                (in_all (lin_hom-invariants_equiv_rep_hom-is_intertwining' X Y f)))
-    unfolding DFunLike.coe Rep-V Rep.ρ-cast lin_hom-invariants_equiv_rep_hom
-        lin_hom-invariants_equiv_rep_hom-cast lin_hom-invariants_equiv_rep_hom_apply-cast
-    lin_hom-invariants_equiv_rep_hom_apply f = refl
-
-    pub lin_hom-invariants_equiv_rep_hom_symm_apply_coe : (f : X ⟶⟨ Repᶜ k G ⟩ Y)
-        → (⟦ LinearEquiv.symm (lin_hom-invariants_equiv_rep_hom X Y) ⟧ f).0
-          ≡ LinearMap.of_class (Rep.Hom.hom (⇓ f))
-    unfolding DFunLike.coe lin_hom-invariants_equiv_rep_hom
-    lin_hom-invariants_equiv_rep_hom_symm_apply_coe f = refl
-
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃fα₁ : Field α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      ⦃gα₂ : Group α₂⦄ {a b : FdRep α₁ α₂} where
-    unfoldable abbrev pub lin_hom-invariants_equiv_fd_rep_hom-cast :
-        (x : ↥ (
-            invariants (
-              lin_hom
-                (Rep-ρ ((forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj a))
-                (Rep-ρ ((forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj b))))
-          ≃ₗ⟨ α₁ ⟩ (
-              (forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj a
-              ⟶⟨ Repᶜ α₁ α₂ ⟩ (forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj b))
-        → ↥ (
-            invariants (
-              lin_hom
-                (lin_hom-invariants_equiv_fd_rep_hom-cast_forget_rep {a = a}
-                  (Rep-ρ ((forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj a)))
-                (lin_hom-invariants_equiv_fd_rep_hom-cast_forget_rep {a = b}
-                  (Rep-ρ ((forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj b)))))
-          ≃ₗ⟨ α₁ ⟩ (
-              (forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj a
-              ⟶⟨ Repᶜ α₁ α₂ ⟩ (forget₂⟨ FdRep.has_forget₂ {R = α₁} {G = α₂} ⟩).obj b)
-    unfolding Rep-V
-    lin_hom-invariants_equiv_fd_rep_hom-cast x = x
-
-    unfoldable abbrev pub lin_hom-invariants_equiv_fd_rep_hom-cast_invariants_equiv :
-        (x : ↥ (
-            invariants (
-              lin_hom
-                (lin_hom-invariants_equiv_fd_rep_hom-cast_forget_rep {a = a}
-                  (Rep-ρ ((forget₂⟨ FdRep.has_forget₂ ⟩).obj a)))
-                (lin_hom-invariants_equiv_fd_rep_hom-cast_forget_rep {a = b}
-                  (Rep-ρ ((forget₂⟨ FdRep.has_forget₂ ⟩).obj b)))))
-          ≃ₗ⟨ α₁ ⟩ (a ⟶⟨ FdRepᶜ α₁ α₂ ⟩ b))
-        → ↥ (invariants (lin_hom (FdRep.ρ a) (FdRep.ρ b))) ≃ₗ⟨ α₁ ⟩ (a ⟶⟨ FdRepᶜ α₁ α₂ ⟩ b)
-    unfolding DFunLike.coe Equiv.trans FdRep.ρ InducedCategory.end_equiv MulEquiv.to_monoid_hom
-        Rep-V
-    lin_hom-invariants_equiv_fd_rep_hom-cast_invariants_equiv x = x
-
-  -- The invariants of the representation `Representation.lin_hom (FdRep.ρ X) (FdRep.ρ Y)`
-  -- correspond to the representation homomorphisms from `X` to `Y`.
-  unfoldable pub lin_hom-invariants_equiv_fd_rep_hom {ℓ κ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      (X Y : FdRep k G)
-      → ↥ (invariants (lin_hom (FdRep.ρ X) (FdRep.ρ Y))) ≃ₗ⟨ k ⟩ (X ⟶⟨ FdRepᶜ k G ⟩ Y)
-  lin_hom-invariants_equiv_fd_rep_hom X Y =
-      let F = forget₂⟨ FdRep.has_forget₂ ⟩ in
-      lin_hom-invariants_equiv_fd_rep_hom-cast_invariants_equiv (
-        lin_hom-invariants_equiv_fd_rep_hom-cast
-          (lin_hom-invariants_equiv_rep_hom (F.obj X) (F.obj Y))
-        ≪≫ₗ FdRep.forget₂_hom_linear_equiv X Y)
-
-pub from Representation use
-    is_trivial_to_invariants_comp as Representation-is_trivial_to_invariants_comp
-
-pub mod Rep where
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄
-      ⦃gG : Group G⦄ (A : Rep {ℓ, κ, μ} k G) (S : Subgroup G) ⦃norS : Subgroup.Normal S⦄ where
-    -- Given a normal subgroup `S ≤ G`, a `G`-representation `ρ` restricts to a `G`-representation
-    -- on the invariants of ρ|_S.
-    abbrev pub to_invariants : Rep {ℓ, κ, μ} k G
-    to_invariants = of (Representation.to_invariants (Rep-ρ A) S)
-
-    -- Given a normal subgroup `S ≤ G`, a `G`-representation `ρ` induces a `G ⧸ S`-representation on
-    -- the invariants of ρ|_S.
-    abbrev pub quotient_to_invariants : Rep {ℓ, κ, μ} k (G ⧸ S)
-    quotient_to_invariants = of (Representation.quotient_to_invariants (Rep-ρ A) S)
-
-  -- The functor sending a representation to its submodule of invariants.
-  abbrev pub invariants_functor {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      → Repᶜ {ℓ, κ, μ} k G ⥤ ModuleCat.module_category {ℓ, μ} k
-  invariants_functor k G = record {
-    obj = λ A. ModuleCat.of k (↥ Representation.invariants (Rep-ρ A));
-    map = λ A B f.
-        ↟ LinearMap.cod_restrict (Representation.invariants (Rep-ρ B))
-          (LinearMap.of_class (Hom.hom (⇓ f))
-            ∘ₗ Submodule.subtype (Representation.invariants (Rep-ρ A)))
-          λ c. (Representation.mem-invariants (Rep-ρ B) _).1 λ g.
-            rw
-              (LinearMap.comp_apply (LinearMap.of_class (Hom.hom (⇓ f)))
-                  (Submodule.subtype (Representation.invariants (Rep-ρ A))) c,
-                Submodule.subtype_apply c, LinearMap.coe-of_class)
-              (sym (hom_comm_apply f g c.0)
-                ∙ ap ⟦ Hom.hom (⇓ f) ⟧ ((Representation.mem-invariants (Rep-ρ A) c.0).0 c.1 g));
-    map_id' =
-        unfold CategoryStruct-id DFunLike.coe LinearMap.cast_to_module_cat_of LinearMap.cod_restrict
-          LinearMap.of_class Representation.invariants Representation.IntertwiningMap.id Set
-          Set.Unwrapᵖ SetLike.coe Submodule.subtype ◌∈ᵖ◌ in
-        λ _. in_refl;
-    map_comp' =
-        unfold CategoryStruct-comp DFunLike.coe LinearMap.cast_to_module_cat_of
-          LinearMap.cod_restrict LinearMap.of_class Representation.invariants
-          Representation.IntertwiningMap.comp Set Set.Unwrapᵖ SetLike.coe Submodule.subtype ◌∈ᵖ◌ in
-        λ _ _ _ _ _. in_refl;
-  }
-
-  unfoldable abbrev pub invariants_functor-map-hom-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : CommRing α₁⦄ ⦃gα₂ : Group α₂⦄
-      {a b : Rep {ℓ, κ, μ} α₁ α₂}
-      (x : ↥ᴹ (ModuleCat.of α₁ (↥ (Representation.invariants (Rep-ρ a))))
-        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ (Representation.invariants (Rep-ρ b)))))
-      → ↥ (Representation.invariants (Rep-ρ a)) →ₗ⟨ α₁ ⟩ ↥ (Representation.invariants (Rep-ρ b))
-  unfolding ModuleCat-carrier
-  invariants_functor-map-hom-cast x = x
-
-  mod _ {ℓ κ} (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄
-      ⦃gG : Group G⦄ where
-    pub invariants_functor-map-hom-map-mem-invariants {μ} :
-        {A B : Rep {ℓ, κ, μ} k G} (f : A ⟶⟨ Repᶜ k G ⟩ B)
-        (c : ↥ (Representation.invariants (Rep-ρ A)))
-        → ⟦ (Hom.hom (⇓ f)).to_linear_map
-              ∘ₗ Submodule.subtype (Representation.invariants (Rep-ρ A)) ⟧
-            c
-          ∈ Representation.invariants (Rep-ρ B)
-    unfolding DFunLike.coe Representation.invariants Set SetLike.coe Submodule.subtype ◌∈ᵖ◌
-    invariants_functor-map-hom-map-mem-invariants f x = in_all λ g.
-        let (c, hc) = x in
-        let this = sym (hom_comm_apply f g c) in in_eq (simp (rw (out_eq (hc ⬝ g)) at this))
-
-    pub invariants_functor-map-hom {μ} : {A B : Rep {ℓ, κ, μ} k G} (f : A ⟶⟨ Repᶜ k G ⟩ B)
-        → invariants_functor-map-hom-cast (ModuleCat.Hom.hom (⇓ (invariants_functor k G $₁ f)))
-          ≡ LinearMap.cod_restrict
-              (Representation.invariants (Rep-ρ B))
-              ((Hom.hom (⇓ f)).to_linear_map
-                ∘ₗ Submodule.subtype (Representation.invariants (Rep-ρ A)))
-              (invariants_functor-map-hom-map-mem-invariants f)
-    unfolding DFunLike.coe LinearMap.of_class invariants_functor-map-hom-cast
-    invariants_functor-map-hom f = refl
-
-    pub invariants_functor-obj-carrier {μ} : (A : Rep {ℓ, κ, μ} k G)
-        → ⟨ ↥ᴹ ((invariants_functor k G).obj A) ⟩
-          ≡ ⟨ Subtype (λ (x : ↥ᴿ A). ∀ᵖ λ (g : G). ⟦ Rep-ρ A ⟧ʳ g x ≡ᵖ x) ⟩
-    unfolding ModuleCat-carrier Representation.invariants Set.Unwrapᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
-    invariants_functor-obj-carrier A = refl
-
-  instance pub preserves_zero_morphisms_invariants {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      → Functor.PreservesZeroMorphisms (invariants_functor {ℓ, κ, μ} k G)
-  unfolding DFunLike.coe LinearMap.cod_restrict LinearMap.of_class ModuleCat-carrier
-      Representation.IntertwiningMap.cast_of
-  preserves_zero_morphisms_invariants k G = record { map_zero' = λ X Y. in_eq refl }
-
-  instance pub additive_module_cat_invariants_functor {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      → Functor.Additive (invariants_functor {ℓ, κ, μ} k G)
-  unfolding DFunLike.coe LinearMap.cast_to_module_cat_of LinearMap.cod_restrict LinearMap.of_class
-      Representation.IntertwiningMap.cast_of
-  additive_module_cat_invariants_functor k G = record { map_add' = λ X Y f h. in_eq refl }
-
-  instance pub linear_module_cat_invariants_functor {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      → Functor.Linear k (invariants_functor {ℓ, κ, μ} k G)
-  unfolding DFunLike.coe LinearMap.cod_restrict LinearMap.of_class ModuleCat-carrier
-      Representation.IntertwiningMap.cast_of
-  linear_module_cat_invariants_functor k G = record { map_smul' = λ X Y f r. in_eq refl }
-
-  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Subgroup α₂} {b c : Rep {ℓ, κ, μ} α₁ α₂}
-      (x : ↥ᴹ ((invariants_functor α₁ (↥ a)).obj ((res_functor (Subgroup.subtype a)).obj b))
-        →ₗ⟨ α₁ ⟩
-          ↥ᴹ ((invariants_functor α₁ (↥ a)).obj ((res_functor (Subgroup.subtype a)).obj c))) where
-    unfoldable abbrev pub quotient_to_invariants_functor-cast_invariants_map :
-        ↥ (Representation.invariants (MonoidHom.comp (Rep-ρ b) (Subgroup.subtype a)))
-        →ₗ⟨ α₁ ⟩ ↥ (Representation.invariants (MonoidHom.comp (Rep-ρ c) (Subgroup.subtype a)))
-    unfolding ModuleCat-carrier Rep-V
-    quotient_to_invariants_functor-cast_invariants_map = x
-
-    unfoldable abbrev pub quotient_to_invariants_functor-cast :
-        ↥ (Representation.invariants (MonoidHom.comp (Rep-ρ b) (Subgroup.subtype a)))
-        →ₗ⟨ α₁ ⟩ ↥ (Representation.invariants (MonoidHom.comp (Rep-ρ c) (Subgroup.subtype a)))
-    unfolding ModuleCat-carrier Rep-V
-    quotient_to_invariants_functor-cast = x
-
-  pub quotient_to_invariants_functor-is_intertwining' {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      (S : Subgroup G) ⦃norS : Subgroup.Normal S⦄ {X Y : Rep {ℓ, κ, μ} k G} (f : X ⟶⟨ Repᶜ k G ⟩ Y)
-      (g : G ⧸ S)
-      → quotient_to_invariants_functor-cast (ModuleCat.Hom.hom (⇓
-          (invariants_functor k (↥ S) $₁ res_functor (Subgroup.subtype S) $₁ f)))
-          ∘ₗ ⟦ Representation.quotient_to_invariants (Rep-ρ X) S ⟧ g
-        ≐ ⟦ Representation.quotient_to_invariants (Rep-ρ Y) S ⟧ g
-          ∘ₗ quotient_to_invariants_functor-cast (ModuleCat.Hom.hom (⇓
-              (invariants_functor k (↥ S) $₁ res_functor (Subgroup.subtype S) $₁ f)))
-  unfolding LinearMap.dom_restrict
-  quotient_to_invariants_functor-is_intertwining' k {G} S {X} {Y} f g =
-      in_eq (QuotientGroup.induction_on {C = C} g main)
-    where
-      C : G ⧸ S → Type μ
-      C q =
-          quotient_to_invariants_functor-cast (ModuleCat.Hom.hom (⇓
-            (invariants_functor k (↥ S) $₁ res_functor (Subgroup.subtype S) $₁ f)))
-            ∘ₗ ⟦ Representation.quotient_to_invariants (Rep-ρ X) S ⟧ q
-          ≡ ⟦ Representation.quotient_to_invariants (Rep-ρ Y) S ⟧ q
-            ∘ₗ quotient_to_invariants_functor-cast (ModuleCat.Hom.hom (⇓
-                (invariants_functor k (↥ S) $₁ res_functor (Subgroup.subtype S) $₁ f)))
-
-      main : (z : G) → C (QuotientGroup.mk z)
-      main z = LinearMap.ext λ x.
-          Subtype.ext
-            let h = hom_comm_apply f z x.0 in
-              unfold Con.lift Con.lift_on DFunLike.coe LinearMap.cod_restrict LinearMap.of_class
-                LinearMap.restrict Quotient.lift_on' Quotient.mk
-                quotient_to_invariants_functor-cast_invariants_map Representation.of_quotient
-                Representation.of_quotient-cast Representation.subrepresentation Subgroup.subtype
-                Submodule.subtype in
-              h
-
-  mod _ {ℓ} (k : Type ℓ) ⦃ck : Coded k⦄ where
-    -- Given a normal subgroup S ≤ G, this is the functor sending a `G`-representation `A` to the
-    -- `G ⧸ S`-representation it induces on A^S.
-    abbrev pub quotient_to_invariants_functor {κ μ} :
-        {G : Type κ} ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ (S : Subgroup G)
-        ⦃norS : Subgroup.Normal S⦄
-        → Repᶜ {ℓ, κ, μ} k G ⥤ Repᶜ {ℓ, κ, μ} k (G ⧸ S)
-    quotient_to_invariants_functor S = record {
-      obj = λ X. quotient_to_invariants X S;
-      map = λ _ Y f. of_hom (record {
-        to_linear_map = quotient_to_invariants_functor-cast {c = Y} (
-            ModuleCat.Hom.hom (⇓
-              (invariants_functor k (↥ S) $₁ res_functor {k = k} (Subgroup.subtype S) $₁ f)));
-        is_intertwining'' = in_all (quotient_to_invariants_functor-is_intertwining' k S f);
-      });
-      map_id' =
-          unfold CategoryStruct-id Con.lift Con.lift_on DFunLike.coe LinearMap.cod_restrict
-            LinearMap.dom_restrict LinearMap.of_class LinearMap.restrict ModuleCat-carrier
-            Quotient.lift_on' Quotient.mk Rep-V Representation.IntertwiningMap.id
-            Representation.of_quotient Submodule.subtype in
-          λ _. in_refl;
-      map_comp' =
-          unfold CategoryStruct-comp DFunLike.coe LinearMap.cast_to_module_cat_of
-            LinearMap.cod_restrict LinearMap.of_class ModuleCat-carrier Rep-V
-            quotient_to_invariants_functor-cast quotient_to_invariants_functor-cast_invariants_map
-            ρ-cast Representation.IntertwiningMap.cast_of Representation.IntertwiningMap.comp
-            Submodule.subtype in
-          λ X Y Z f g. in_refl;
-    }
-
-    pub invariants_adjunction-id-mem-invariants {κ μ} :
-        (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄ (x : ModuleCat {ℓ, μ} k)
-        (c : ↥ᴹ x)
-        → ⟦ LinearMap.id ⦃mM = _⦄
-              ⦃modRM = Module.via_carrier_trivial_functor (Rep-h_v2
-                  ((trivial_functor k G).obj x))⦄ ⟧
-            c
-          ∈ Submodule.cast_carrier (Representation.invariants (Rep-ρ ((trivial_functor k G).obj x)))
-    unfolding DFunLike.coe Representation.invariants Representation.trivial Set SetLike.coe
-        Submodule.cast_carrier ◌∈ᵖ◌
-    invariants_adjunction-id-mem-invariants G x c = in_all λ g. in_refl
-
-  unfoldable abbrev pub invariants_adjunction-cast_unit_app {ℓ κ μ} :
+pub mod NSMul where
+  abbrev pub via_module_cat_rep_trivial {ℓ κ μ} :
       {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
       ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁}
-      (x : ModuleCat.of α₁ (↥ᴹ a)
-        ⟶⟨ ModuleCat.module_category α₁ ⟩
-          ModuleCat.of α₁ (↥ (Representation.invariants (Rep-ρ ((trivial_functor α₁ α₂).obj a)))))
-      → (𝟭 (ModuleCat.module_category {ℓ, μ} α₁)).obj a
-        ⟶⟨ ModuleCat.module_category α₁ ⟩
-          (trivial_functor {ℓ, κ, μ} α₁ α₂ ⋙ invariants_functor {ℓ, κ, μ} α₁ α₂).obj a
-  unfolding ModuleCat-carrier
-  invariants_adjunction-cast_unit_app x = x
+      (x : NSMul (↥ᴿ ((Rep.trivial_functor α₁ α₂).obj a)))
+      → NSMul (↥ᴹ a)
+  via_module_cat_rep_trivial x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
 
-pub from Rep use
-    preserves_zero_morphisms_invariants as Rep-preserves_zero_morphisms_invariants,
-    additive_module_cat_invariants_functor as Rep-additive_module_cat_invariants_functor,
-    linear_module_cat_invariants_functor as Rep-linear_module_cat_invariants_functor
+pub mod Zero where
+  abbrev pub via_module_cat {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+      ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁} (x : Zero (↥ᴿ ((Rep.trivial_functor α₁ α₂).obj a)))
+      → Zero (↥ᴹ a)
+  via_module_cat x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
 
-pub mod LinearMap where
-  unfoldable abbrev pub cast_is_add_comm_group {ℓ κ μ} :
+pub mod AddMonoid where
+  abbrev pub via_module_cat_trivial {ℓ κ μ} :
       {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
       ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁}
-      (x : let instance ia =
-          Module.via_carrier_trivial_functor (Rep-h_v2 ((Rep.trivial_functor α₁ α₂).obj a)) in
-        let l = AddCommMonoid.via_module_cat_trivial AddCommGroup.to_add_comm_monoid in
-        ◌→ₗ⟨◌⟩◌
+      (x : AddMonoid (↥ᴿ ((Rep.trivial_functor α₁ α₂).obj a)))
+      → AddMonoid (↥ᴹ a)
+  via_module_cat_trivial x = record {
+    to_zero = Zero.via_module_cat x.to_zero;
+    to_add = Add.via_module_cat_trivial x.to_add;
+    add_assoc' = unfold Rep-V in x.add_assoc';
+    zero_add' = unfold Rep-V in x.zero_add';
+    add_zero' = unfold Rep-V in x.add_zero';
+    to_nsmul = NSMul.via_module_cat_rep_trivial x.to_nsmul;
+    nsmul_zero' = unfold Rep-V in x.nsmul_zero';
+    nsmul_succ' = unfold Rep-V in x.nsmul_succ';
+  }
+
+pub mod AddCommMonoid where
+  abbrev pub via_module_cat_trivial {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+      ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁}
+      (x : AddCommMonoid (↥ᴿ ((Rep.trivial_functor α₁ α₂).obj a)))
+      → AddCommMonoid (↥ᴹ a)
+  via_module_cat_trivial x = record {
+    to_add_monoid = AddMonoid.via_module_cat_trivial x.to_add_monoid;
+    add_comm' = unfold Rep-V in x.add_comm';
+  }
+
+pub mod Module where
+  abbrev pub via_carrier_trivial_functor {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+      ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁}
+      (x : Module α₁ (↥ᴿ ((Rep.trivial_functor α₁ α₂).obj a)))
+      → Module α₁
           (↥ᴹ a)
-          ⦃mM = l⦄
-          α₁
-          (↥ (
-            Submodule.cast_carrier (Representation.invariants (Rep-ρ
-              ((Rep.trivial_functor α₁ α₂).obj a)))))
-          ⦃mN = _⦄
-          ⦃modRN = Submodule.has_module ⦃mM = l⦄ (
-            Submodule.cast_carrier (Representation.invariants (Rep-ρ
-              ((Rep.trivial_functor α₁ α₂).obj a))))⦄)
-      → ↥ᴹ a →ₗ⟨ α₁ ⟩ ↥ (Representation.invariants (Rep-ρ ((Rep.trivial_functor α₁ α₂).obj a)))
-  unfolding Rep-V
-  cast_is_add_comm_group x = x
-
-pub mod Rep where
-  pub invariants_adjunction-naturality {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      (X : ModuleCat {ℓ, μ} k)
-      → let instance iX =
-          Module.via_carrier_trivial_functor (Rep-h_v2 ((trivial_functor k G).obj X)) in
-        (Y : ModuleCat {ℓ, μ} k)
-        → let instance iY =
-            Module.via_carrier_trivial_functor (Rep-h_v2 ((trivial_functor k G).obj Y)) in
-          (f : X ⟶⟨ ModuleCat.module_category k ⟩ Y)
-          → 𝟭 (ModuleCat.module_category {ℓ, μ} k) $₁ f
-              ≫ invariants_adjunction-cast_unit_app (
-                  ↟ (
-                    LinearMap.cast_is_add_comm_group {α₂ = G} (
-                      LinearMap.cod_restrict ⦃mM = _⦄ ⦃mM₂ = _⦄
-                        (Submodule.cast_carrier (Representation.invariants (Rep-ρ
-                            ((trivial_functor k G).obj Y))))
-                        (LinearMap.id ⦃mM = _⦄)
-                        (invariants_adjunction-id-mem-invariants k G Y))))
-            ≐ invariants_adjunction-cast_unit_app (
-                ↟ (
-                  LinearMap.cast_is_add_comm_group {α₂ = G} (
-                    LinearMap.cod_restrict ⦃mM = _⦄ ⦃mM₂ = _⦄
-                      (Submodule.cast_carrier (Representation.invariants (Rep-ρ
-                          ((trivial_functor k G).obj X))))
-                      (LinearMap.id ⦃mM = _⦄)
-                      (invariants_adjunction-id-mem-invariants k G X))))
-              ≫ (trivial_functor k G ⋙ invariants_functor k G) $₁ f
-  unfolding DFunLike.coe LinearMap.cod_restrict LinearMap.of_class ModuleCat-carrier Rep-V
-      Submodule.subtype
-  invariants_adjunction-naturality k G _ _ _ = unfold CategoryStruct-comp in in_refl
-
-pub mod LinearMap where
-  unfoldable abbrev pub cast_rep {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, κ, μ} α₁ α₂}
-      (x : ↥ (Representation.invariants (Rep-ρ a)) →ₗ⟨ α₁ ⟩ ↥ᴿ a)
-      → ↥ᴹ ((Rep.invariants_functor α₁ α₂).obj a) →ₗ⟨ α₁ ⟩ ↥ᴿ a
-  unfolding ModuleCat-carrier
-  cast_rep x = x
-
-pub mod Rep where
-  pub invariants_adjunction-is_intertwining' {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      (X : Rep {ℓ, κ, μ} k G) (g : G)
-      → LinearMap.cast_rep (Submodule.subtype (Representation.invariants (Rep-ρ X)))
-          ∘ₗ ⟦ Representation.trivial k G (↥ᴹ ((invariants_functor k G).obj X)) ⟧ g
-        ≐ ⟦ Rep-ρ X ⟧ g
-          ∘ₗ LinearMap.cast_rep (Submodule.subtype (Representation.invariants (Rep-ρ X)))
-  unfolding DFunLike.coe Representation.invariants Representation.trivial SetLike.coe
-      Submodule.subtype ◌∈ᵖ◌
-  invariants_adjunction-is_intertwining' k G X g =
-      in_eq (LinearMap.ext λ x. sym (out_eq unfold ModuleCat-carrier Set in x.1 ⬝ g))
-
-  unfoldable abbrev pub invariants_adjunction-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, κ, μ} α₁ α₂}
-      (x : of (Representation.trivial α₁ α₂ (↥ᴹ ((invariants_functor α₁ α₂).obj a)))
-        ⟶⟨ Repᶜ α₁ α₂ ⟩ of (Rep-ρ a))
-      → (invariants_functor {ℓ, κ, μ} α₁ α₂ ⋙ trivial_functor {ℓ, κ, μ} α₁ α₂).obj a
-        ⟶⟨ Repᶜ α₁ α₂ ⟩ (𝟭 (Repᶜ {ℓ, κ, μ} α₁ α₂)).obj a
-  unfolding Rep-V
-  invariants_adjunction-cast x = x
-
-  pub invariants_adjunction-counit_naturality {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      (X Y : Rep {ℓ, κ, μ} k G) (f : X ⟶⟨ Repᶜ k G ⟩ Y)
-      → (invariants_functor k G ⋙ trivial_functor k G) $₁ f
-          ≫ invariants_adjunction-cast (of_hom (
-              Representation.IntertwiningMap.mk
-                (LinearMap.cast_rep (Submodule.subtype (Representation.invariants (Rep-ρ Y))))
-                (in_all (invariants_adjunction-is_intertwining' k G Y))))
-        ≐ invariants_adjunction-cast (of_hom (
-            Representation.IntertwiningMap.mk
-              (LinearMap.cast_rep (Submodule.subtype (Representation.invariants (Rep-ρ X))))
-              (in_all (invariants_adjunction-is_intertwining' k G X))))
-          ≫ 𝟭 (Repᶜ k G) $₁ f
-  unfolding LinearMap.cod_restrict LinearMap.of_class Representation.IntertwiningMap.comp
-      Submodule.subtype
-  invariants_adjunction-counit_naturality k G _ _ _ =
-      unfold ModuleCat-carrier Rep-V in unfold CategoryStruct-comp DFunLike.coe in in_refl
-
-  -- The adjunction between the functor equipping a module with the trivial representation, and
-  -- the functor sending a representation to its submodule of invariants.
-  unfoldable pub invariants_adjunction {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      → trivial_functor {ℓ, κ, μ} k G ⊣ invariants_functor k G
-  invariants_adjunction k G = record {
-    unit = ⇑ (record {
-      app = λ x.
-          let instance ix =
-            Module.via_carrier_trivial_functor (Rep-h_v2 ((trivial_functor k G).obj x)) in
-          invariants_adjunction-cast_unit_app (
-            ↟ (
-              LinearMap.cast_is_add_comm_group (
-                LinearMap.cod_restrict ⦃mM = _⦄ ⦃mM₂ = _⦄
-                  (Submodule.cast_carrier (Representation.invariants (Rep-ρ
-                      ((trivial_functor k G).obj x))))
-                  (LinearMap.id ⦃mM = _⦄) (invariants_adjunction-id-mem-invariants k G x))));
-      naturality' = enc (invariants_adjunction-naturality {ℓ, κ, μ} k G);
-    });
-    counit = ⇑ (record {
-      app = λ X. invariants_adjunction-cast (of_hom (record {
-        to_linear_map =
-            LinearMap.cast_rep (Submodule.subtype (Representation.invariants (Rep-ρ X)));
-        is_intertwining'' = in_all (invariants_adjunction-is_intertwining' k G X);
-      }));
-      naturality' = enc (invariants_adjunction-counit_naturality {ℓ, κ, μ} k G);
-    });
-    left_triangle_components' =
-        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe LinearMap.cod_restrict
-          ModuleCat-carrier Rep-V Representation.invariants Representation.IntertwiningMap.comp
-          Representation.IntertwiningMap.id Representation.trivial Set SetLike.coe Submodule.subtype
-          ◌∈ᵖ◌ in
-        λ _. in_refl;
-    right_triangle_components' =
-        unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe LinearMap.cod_restrict
-          LinearMap.of_class ModuleCat-carrier Rep-V Representation.invariants
-          Representation.trivial Set SetLike.coe Submodule.subtype ◌∈ᵖ◌ in
-        λ _. in_refl;
+          ⦃mM = AddCommMonoid.via_module_cat_trivial {α₂ = α₂} AddCommGroup.to_add_comm_monoid⦄
+  via_carrier_trivial_functor x = record {
+    to_distrib_mul_action = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = record {
+            smul = λ a a''.
+                ⇓ (a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇑ a'');
+          };
+          mul_smul' =
+              unfold Rep-V in x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
+        };
+        one_smul' = unfold Rep-V in x.to_distrib_mul_action.to_mul_action.one_smul';
+      };
+      smul_zero' = unfold Rep-V in x.to_distrib_mul_action.smul_zero';
+      smul_add' = unfold Rep-V in x.to_distrib_mul_action.smul_add';
+    };
+    add_smul' = unfold Rep-V in x.add_smul';
+    zero_smul' = unfold Rep-V in x.zero_smul';
   }
 
-  unfoldable abbrev pub invariants_adjunction-counit-app-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : Rep {ℓ, κ, μ} α₁ α₂}
-      (x : (invariants_functor {ℓ, κ, μ} α₁ α₂ ⋙ trivial_functor {ℓ, κ, μ} α₁ α₂).obj a
-        ⟶⟨ Repᶜ α₁ α₂ ⟩ (𝟭 (Repᶜ {ℓ, κ, μ} α₁ α₂)).obj a)
-      → of (Representation.trivial α₁ α₂ (↥ᴹ ((invariants_functor α₁ α₂).obj a)))
-        ⟶⟨ Repᶜ α₁ α₂ ⟩ of (Rep-ρ a)
-  unfolding Rep-V
-  invariants_adjunction-counit-app-cast x = x
-
-  pub invariants_adjunction-counit-app {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      (X : Rep {ℓ, κ, μ} k G)
-      → invariants_adjunction-counit-app-cast
-          ((⇓ (invariants_adjunction {ℓ, κ, μ} k G).counit).app X)
-        ≡ of_hom (
-            Representation.IntertwiningMap.mk
-              (LinearMap.cast_rep (Submodule.subtype (Representation.invariants (Rep-ρ X))))
-              (in_all (invariants_adjunction-is_intertwining' k G X)))
-  unfolding invariants_adjunction invariants_adjunction-counit-app-cast
-  invariants_adjunction-counit-app k G X = refl
-
-  unfoldable abbrev pub invariants_adjunction-unit-app-cast {ℓ κ μ} :
+pub mod Submodule where
+  unfoldable abbrev pub cast_carrier {ℓ κ μ} :
       {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
       ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁}
-      (x : (𝟭 (ModuleCat.module_category {ℓ, μ} α₁)).obj a
-        ⟶⟨ ModuleCat.module_category α₁ ⟩
-          (trivial_functor {ℓ, κ, μ} α₁ α₂ ⋙ invariants_functor {ℓ, κ, μ} α₁ α₂).obj a)
-      → ModuleCat.of α₁ (↥ᴹ a)
-        ⟶⟨ ModuleCat.module_category α₁ ⟩
-          ModuleCat.of α₁ (↥ (Representation.invariants (Rep-ρ ((trivial_functor α₁ α₂).obj a))))
-  unfolding ModuleCat-carrier
-  invariants_adjunction-unit-app-cast x = x
+      (x : Submodule α₁ (↥ᴿ ((Rep.trivial_functor α₁ α₂).obj a)))
+      → Submodule α₁
+          (↥ᴹ a)
+          ⦃mM = AddCommMonoid.via_module_cat_trivial AddCommGroup.to_add_comm_monoid⦄
+          ⦃modRM = Module.via_carrier_trivial_functor (Rep-h_v2
+              ((Rep.trivial_functor α₁ α₂).obj a))⦄
+  unfolding Rep-V
+  cast_carrier x = x
 
-  mod _ {ℓ κ} (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄
-      ⦃gG : Group G⦄ where
-    pub invariants_adjunction-unit-app {μ} : (x : ModuleCat {ℓ, μ} k)
-        → let instance ix =
-            Module.via_carrier_trivial_functor (Rep-h_v2 ((trivial_functor k G).obj x)) in
-          invariants_adjunction-unit-app-cast ((⇓ (invariants_adjunction {ℓ, κ, μ} k G).unit).app x)
-          ≡ ↟ (
-              LinearMap.cast_is_add_comm_group (
-                LinearMap.cod_restrict ⦃mM = _⦄ ⦃mM₂ = _⦄
-                  (Submodule.cast_carrier (Representation.invariants (Rep-ρ
-                      ((trivial_functor k G).obj x))))
-                  (LinearMap.id ⦃mM = _⦄)
-                  (invariants_adjunction-id-mem-invariants k G x)))
-    unfolding invariants_adjunction invariants_adjunction-unit-app-cast
-    invariants_adjunction-unit-app x = refl
-
-    pub invariants_adjunction-hom_equiv_apply_hom-hom-mem-invariants {μ} :
-        {X : ModuleCat {ℓ, μ} k} {Y : Rep {ℓ, κ, μ} k G}
-        (f : (trivial_functor k G).obj X ⟶⟨ Repᶜ k G ⟩ Y) (c : ↥ᴿ ((trivial_functor k G).obj X))
-        → ⟦ (Hom.hom (⇓ f)).to_linear_map ⟧ c ∈ Representation.invariants (Rep-ρ Y)
-    unfolding DFunLike.coe Rep-V Representation.invariants Representation.trivial Set SetLike.coe
-        ◌∈ᵖ◌
-    invariants_adjunction-hom_equiv_apply_hom-hom-mem-invariants f c =
-        in_all λ g. in_eq (sym (hom_comm_apply ⦃ck = ck⦄ ⦃cG = cG⦄ f g c))
-
-  unfoldable abbrev pub invariants_adjunction-hom_equiv_apply_hom-cast {ℓ κ μ} :
+pub mod Rep where
+  unfoldable abbrev pub invariants_adjunction-hom_equiv_symm_apply_hom-cast_to_trivial_hom {ℓ κ μ} :
       {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁} {b : Rep {ℓ, κ, μ} α₁ α₂}
-      (x : ↥ᴿ ((trivial_functor α₁ α₂).obj a) →ₗ⟨ α₁ ⟩ ↥ (Representation.invariants (Rep-ρ b)))
-      → ↥ᴹ a →ₗ⟨ α₁ ⟩ ↥ᴹ ((invariants_functor α₁ α₂).obj b)
-  unfolding ModuleCat-carrier Rep-V
-  invariants_adjunction-hom_equiv_apply_hom-cast x = x
-
-  pub invariants_adjunction-hom_equiv_apply_hom {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      {X : ModuleCat {ℓ, μ} k} {Y : Rep k G} (f : (trivial_functor k G).obj X ⟶⟨ Repᶜ k G ⟩ Y)
-      → ModuleCat.Hom.hom (⇓ (⟦ Adjunction.hom_equiv (invariants_adjunction k G) X Y ⟧ f))
-        ≡ invariants_adjunction-hom_equiv_apply_hom-cast (
-            LinearMap.cod_restrict
-              (Representation.invariants (Rep-ρ Y))
-              (Hom.hom (⇓ f)).to_linear_map
-              (invariants_adjunction-hom_equiv_apply_hom-hom-mem-invariants k G f))
-  unfolding Adjunction.hom_equiv CategoryStruct-comp DFunLike.coe LinearMap.cast_to_module_cat_of
-      LinearMap.cod_restrict LinearMap.of_class invariants_adjunction
-      invariants_adjunction-cast_unit_app invariants_adjunction-hom_equiv_apply_hom-cast
-      Submodule.subtype
-  invariants_adjunction-hom_equiv_apply_hom k G f = refl
-
-  unfoldable abbrev pub invariants_adjunction-hom_equiv_symm_apply_hom-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁} {b : Rep {ℓ, κ, μ} α₁ α₂}
-      (x : ↥ᴹ a →ₗ⟨ α₁ ⟩ ↥ᴹ ((invariants_functor α₁ α₂).obj b))
-      → ↥ᴹ a →ₗ⟨ α₁ ⟩ ↥ (Representation.invariants (Rep-ρ b))
-  unfolding ModuleCat-carrier
-  invariants_adjunction-hom_equiv_symm_apply_hom-cast x = x
-
-  pub invariants_adjunction-hom_equiv_symm_apply_hom {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      {X : ModuleCat {ℓ, μ} k} {Y : Rep k G}
-      (f : X ⟶⟨ ModuleCat.module_category k ⟩ (invariants_functor k G).obj Y)
-      → (Hom.hom (⇓ (
-            ⟦ Equiv.symm (Adjunction.hom_equiv (invariants_adjunction k G) X Y) ⟧ f))).to_linear_map
-        ≡ invariants_adjunction-hom_equiv_symm_apply_hom-cast_to_trivial_hom (
-            Submodule.subtype (Representation.invariants (Rep-ρ Y))
-            ∘ₗ invariants_adjunction-hom_equiv_symm_apply_hom-cast (ModuleCat.Hom.hom (⇓ f)))
-  unfolding Adjunction.hom_equiv CategoryStruct-comp DFunLike.coe invariants_adjunction
-      invariants_adjunction-hom_equiv_symm_apply_hom-cast
-      invariants_adjunction-hom_equiv_symm_apply_hom-cast_to_trivial_hom
-      Representation.IntertwiningMap.comp
-  invariants_adjunction-hom_equiv_symm_apply_hom k G f = refl
-
-  instance pub is_right_adjoint_invariants {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rk : CommRing k⦄ ⦃gG : Group G⦄
-      → Functor.IsRightAdjoint (invariants_functor {ℓ, κ, μ} k G)
-  is_right_adjoint_invariants k G = Adjunction.is_right_adjoint (invariants_adjunction k G)
-
-pub from Rep use is_right_adjoint_invariants as Rep-is_right_adjoint_invariants
-
--- ── rulesets
-pub ruleset simps = (Representation.mem-invariants,
-    Representation.mem-lin_hom-invariants_iff_is_intertwining, Rep.invariants_functor-map-hom,
-    GroupAlgebra.mul-average_left, Rep.invariants_functor-obj-carrier,
-    Rep.invariants_adjunction-hom_equiv_apply_hom,
-    Rep.invariants_adjunction-hom_equiv_symm_apply_hom, Rep.invariants_adjunction-counit-app,
-    Representation.lin_hom-invariants_equiv_rep_hom_apply, GroupAlgebra.mul-average_right,
-    Representation.lin_hom-invariants_equiv_rep_hom_symm_apply_coe,
-    Rep.invariants_adjunction-unit-app)
+      ⦃gα₂ : Group α₂⦄ {a : ModuleCat {ℓ, μ} α₁} {b : Rep {ℓ, κ, μ} α₁ α₂} (x : ↥ᴹ a →ₗ⟨ α₁ ⟩ ↥ᴿ b)
+      → ↥ᴿ ((trivial_functor α₁ α₂).obj a) →ₗ⟨ α₁ ⟩ ↥ᴿ b
+  unfolding Rep-V
+  invariants_adjunction-hom_equiv_symm_apply_hom-cast_to_trivial_hom x = x

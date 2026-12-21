@@ -1,28 +1,7 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "refused",
- "derivation": "Column 2 qualifies; T is the variable A: no head form at a data type.",
- "term_by": "none",
- "refusal": {
-  "variant": "NotData",
-  "rule": "5.1",
-  "premise": "T has head form X ps ē",
-  "fields": {
-   "x": {
-    "name": null,
-    "position": 2
-   },
-   "T": "A",
-   "clause": 1,
-   "head_kind": "stuck"
-  },
-  "kind": "ExpectedDataType",
-  "code": "match-on-no-data-type"
- },
- "remedy": {
-  "what": "none needed: the text is wrong",
-  "argument_to_move": null
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero
+
+abbrev pub f : (A : Type 0) → A → ℕ
+f A zero = zero

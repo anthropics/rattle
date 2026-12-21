@@ -1,290 +1,147 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The witnesses that hold at any lifetimes, as nearly every one of `Drop` does. They relate nothing.
+//! The values that witnesses give to associated types.
 
-ghost { from Rattle.known.specs.Scopes use reach };
-ghost { from Rattle.known.specs.World use IsTrait };
-ghost { from Rattle.types.specs.Closure.Closed use HasItsTypes };
-ghost { from Rattle.types.specs.Table use Has, HasAny };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasEvidence };
+ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use Serves };
+ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use Leads };
+ghost { from Rattle.borrowck.specs.Internal.Terms.Outcomes use some_regions };
+ghost { from Rattle.borrowck.specs.Internal.Terms.Types use Reads };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::context::Scope;
-use crate::families::members::trait_of;
+use crate::context::{Scope, homes};
+use crate::families::{Clauses, hidden_type};
+use crate::ids::EvidenceId;
+use crate::regions::renaming::Renaming;
+use crate::regions::terms::{Frame, Next, OnRegions, Task, Term, Value};
 use crate::regions::{Regions, Relations};
-use base::{ItemId, SmallVec};
-use types::{Head, Item, ItemKind, Items, LangItem, Lifetime, Parameter, Table, Ty};
-use walk::{Preorder, Seen};
+use crate::witnesses::reading::header_of;
+use crate::witnesses::{Source, type_as_shown};
+use stack::Step;
+use types::Head;
 
-/// Those of the body's witnesses that are known to hold at any lifetimes.
-#[derive(Drop)]
-pub struct Holding {
-    marks: Vec<bool>,
-    unconditional: Answers,
-    untied: Answers,
-}
-
-/// By witness, what a test gave.
-#[derive(Drop)]
-struct Answers {
-    found: Vec<Option<bool>>,
-}
-
-impl Answers {
-    #[inline]
-    fn get(&self, witness: Ty) -> Option<bool> {
-        *self.found.get(witness.index() as usize)?
-    }
-
-    fn keep(&mut self, witness: Ty, answer: bool) -> bool {
-        let index = witness.index() as usize;
-        if self.found.len() <= index {
-            self.found.resize(index + 1, None);
-        }
-        self.found[index] = Some(answer);
-        answer
+impl Relations {
+    /// The regions of a witness's part. A part that is itself a witness has none.
+    pub fn associated_type(&mut self, scope: &Scope<'_>, id: EvidenceId, index: u32) -> Regions
+        requires serves { Serves scope.now self.old.tables }
+        requires ids { HasEvidence self.old.tables id }
+        ensures grows { Grows self.old.tables self.new.tables }
+        ensures valid { result.end ≤ self.new.tables.regions }
+    {
+        self.run(scope, Task::Value(id, index)).regions()
     }
 }
 
-impl Holding {
-    pub fn new() -> Self {
-        Holding {
-            marks: Vec::new(),
-            unconditional: Answers { found: Vec::new() },
-            untied: Answers { found: Vec::new() },
-        }
-    }
-
-    pub fn clear(&mut self) {
-        self.marks.clear();
-        self.unconditional.found.clear();
-        self.untied.found.clear();
-    }
-
-    /// Gives the mark that it had.
-    #[inline]
-    fn mark(&mut self, witness: Ty, holds: bool) -> bool {
-        let index = witness.index() as usize;
-        if self.marks.len() <= index {
-            self.marks.resize(index + 1, false);
-        }
-        std::mem::replace(&mut self.marks[index], holds)
-    }
-}
-
-/// Of one of the body's witnesses. Its trait has to have no part but `Self`, so that nothing is ever
-/// asked of it.
-pub fn is_unconditional(
-    found: &mut Holding,
-    scope: &Scope<'_>,
-    trait_id: ItemId,
-    witness: Ty,
-) -> bool
-    requires known { IsTrait (reach scope.now) trait_id }
-    requires has { Has scope.now.table.now witness }
+pub fn read_value<'a>(
+    relations: &mut Relations,
+    scope: &Scope<'a>,
+    id: EvidenceId,
+    index: u32,
+) -> Next<'a>
+    requires serves { Serves scope.now relations.old.tables }
+    requires ids { HasEvidence relations.old.tables id }
+    ensures { Leads scope.now (some_regions relations.old.tables) relations.new.tables result }
 {
-    if let Some(answer) = found.unconditional.get(witness) {
-        return answer;
+    let shown = as_shown(relations, id);
+    if let Some(binding) = unread_value(relations, scope, shown, index) {
+        let outer = relations.families.enter(Clauses::Required);
+        return Step::Call(
+            Task::Regions(binding),
+            Frame::Regions(OnRegions::Value(id, outer)),
+        );
     }
-    let (item, it) = scope.items.trait_item(trait_id);
-    let answer = item.lang() == Some(LangItem::Unconditional)
-        || it.parts().len() == 1 && always_holds(found, scope, witness);
-    found.unconditional.keep(witness, answer)
+    Step::Done(Value::Regions(ready_value(relations, scope, id, index)))
 }
 
-/// Whether meeting it would only equate a value's one region with new origins.
+/// Whether finding the value takes the machine.
 #[inline]
-pub fn ties_nothing(
+pub fn is_unread(relations: &Relations, scope: &Scope<'_>, id: EvidenceId, index: u32) -> bool
+    requires serves { Serves scope.now relations.now.tables }
+    requires ids { HasEvidence relations.now.tables id }
+{
+    unread_value(relations, scope, as_shown(relations, id), index).is_some()
+}
+
+/// For one that isn't unread.
+pub fn ready_value(
     relations: &mut Relations,
     scope: &Scope<'_>,
-    regions: Regions,
-    witness: Ty,
-) -> bool
-    requires { Has scope.now.table.now witness }
-    ensures { relations.new.tables ≡ relations.old.tables }
+    id: EvidenceId,
+    index: u32,
+) -> Regions
+    requires serves { Serves scope.now relations.old.tables }
+    requires ids { HasEvidence relations.old.tables id }
+    ensures grows { Grows relations.old.tables relations.new.tables }
+    ensures valid { result.end ≤ relations.new.tables.regions }
 {
-    regions.len() <= 1
-        && !relations.tables.is_traced()
-        && is_untied(&mut relations.holding, scope, witness)
+    let shown = as_shown(relations, id);
+    let value = type_as_shown(relations, scope, shown, index);
+    renamed(relations, id, value)
 }
 
-/// Whether reading it gives only new origins and those of type parameters, and asks nothing of them.
-fn is_untied(found: &mut Holding, scope: &Scope<'_>, witness: Ty) -> bool
-    requires { Has scope.now.table.now witness }
+pub fn after_value<'a>(
+    relations: &mut Relations,
+    scope: &Scope<'a>,
+    id: EvidenceId,
+    outer: Clauses,
+    value: Regions,
+) -> Next<'a>
+    requires ids { HasEvidence relations.old.tables id }
+    requires value { value.end ≤ relations.old.tables.regions }
+    ensures { Leads scope.now (some_regions relations.old.tables) relations.new.tables result }
 {
-    if let Some(answer) = found.untied.get(witness) {
-        return answer;
-    }
-    let answer = always_holds(found, scope, witness) && !has_tie(scope, witness);
-    found.untied.keep(witness, answer)
+    relations.families.clauses = outer;
+    Step::Done(Value::Regions(renamed(relations, id, value)))
 }
 
-fn has_tie(scope: &Scope<'_>, witness: Ty) -> bool
-    requires { Has scope.now.table.now witness }
+fn as_shown(relations: &Relations, id: EvidenceId) -> EvidenceId
+    requires { HasEvidence relations.now.tables id }
+    ensures { HasEvidence relations.now.tables result }
 {
-    let (mut walk, mut seen) = (Preorder::new(witness), Seen::new());
-    while let Some(term) = walk.next() {
-        if !seen.is_new(term) {
-            continue;
-        }
-        let is_tied = match scope.head(scope.home(), term) {
-            // Its header has to be well formed.
-            Head::Impl(id) => gives_family(scope.items.items(), scope.items.item(id)),
-            Head::Part(_) | Head::Apply(_) => true,
-            head => head.binds_lifetimes(),
-        };
-        if is_tied || !are_inferred(scope.table.lifetimes_at(term)) {
-            return true;
-        }
-        walk.enter(scope.table.children_at(term));
-    }
-    false
-}
-
-fn always_holds(found: &mut Holding, scope: &Scope<'_>, witness: Ty) -> bool
-    requires { Has scope.now.table.now witness }
-{
-    let (mut walk, mut met) = (Preorder::new(witness), SmallVec::new());
-    while let Some(next) = walk.next() {
-        if found.mark(next, true) {
-            continue;
-        }
-        met.push(next);
-        if !holds_by_terms(scope, next, &mut walk) {
-            for &taken_back in met.as_slice() {
-                found.mark(taken_back, false);
-            }
-            return false;
-        }
-    }
-    true
-}
-
-/// Whether it always holds if the witnesses among its terms do, which are added to the walk.
-fn holds_by_terms(scope: &Scope<'_>, witness: Ty, walk: &mut Preorder<Ty>) -> bool
-    requires witness { Has scope.now.table.now witness }
-    requires walk { All (Has scope.now.table.now) walk.old }
-    ensures { All (Has scope.now.table.now) walk.new }
-{
-    let terms = scope.table.children_at(witness);
-    match scope.head(scope.home(), witness) {
-        Head::Parameter(index) => matches!(
-            &scope.parameters()[index as usize],
-            Parameter::Witness(bound) if is_on_parameter(scope.table, *bound)
-        ),
-        Head::BuiltIn(_) => {
-            walk.enter(&terms[1..]);
-            !is_binder(scope.table.head_at(terms[0]))
-        }
-        Head::Impl(id) => {
-            let item = scope.items.item(id);
-            let parameters = Scope::of_item(scope.items, item).parameters();
-            for index in 0..parameters.len() {
-                if let Parameter::Witness(bound) = &parameters[index] {
-                    if !is_on_parameter(item.table(), *bound) {
-                        return false;
-                    }
-                    walk.push(terms[index]);
-                }
-            }
-            has_general_header(item)
-        }
-        _ => false,
+    match relations.tables.evidence(id).source {
+        Source::General { shown, .. } => shown,
+        _ => id,
     }
 }
 
-/// `Self`, if the bound has nothing else.
-fn subject(table: &Table, bound: Ty) -> Option<Ty>
-    requires { Has table.now bound }
-    ensures { HasAny table.now result }
+/// At the lifetimes that the witness has now.
+fn renamed(relations: &mut Relations, id: EvidenceId, value: Regions) -> Regions
+    requires ids { HasEvidence relations.old.tables id }
+    requires value { value.end ≤ relations.old.tables.regions }
+    ensures grows { Grows relations.old.tables relations.new.tables }
+    ensures valid { result.end ≤ relations.new.tables.regions }
 {
-    let parts = table.children_at(bound);
-    if parts.len() == 1 && table.lifetimes_at(bound).is_empty() {
-        Some(parts[0])
-    } else {
-        None
+    let Source::General { shown, first } = relations.tables.evidence(id).source else {
+        return value;
+    };
+    let (old, new) = (hidden_type(relations, shown), hidden_type(relations, id));
+    Renaming { old, new, first }.regions(relations, value)
+}
+
+/// The binding in an impl's header, if the header was read without its values.
+fn unread_value<'a>(
+    relations: &Relations,
+    scope: &Scope<'a>,
+    id: EvidenceId,
+    index: u32,
+) -> Option<Term<'a>>
+    requires serves { Serves scope.now relations.now.tables }
+    requires ids { HasEvidence relations.now.tables id }
+    ensures { IfSome result (Reads scope.now relations.now.tables) }
+{
+    let evidence = relations.tables.evidence(id);
+    let Source::Impl(of_trait, instance) = evidence.source else {
+        return None;
+    };
+    if !evidence.fixed.is_empty() {
+        return None;
     }
-}
-
-fn is_on_parameter(table: &Table, bound: Ty) -> bool
-    requires { Has table.now bound }
-{
-    matches!(subject(table, bound), Some(ty) if matches!(table.head_at(ty), Head::Parameter(_)))
-}
-
-fn is_binder(head: Head) -> bool {
-    matches!(head, Head::Function { .. } | Head::Dyn)
-}
-
-/// Whether an impl is for every instance of one type, and relates its lifetimes to nothing else. It
-/// can then use them only through a value of that type, which is well formed.
-pub fn is_self_contained(items: &Items, item: &Item) -> bool
-    requires { HasItsTypes item.now }
-{
-    for parameter in item.generics().parameters() {
-        if matches!(parameter, Parameter::Witness(bound) if !is_on_parameter(item.table(), *bound))
-        {
-            return false;
+    let (home, header) = header_of(scope, of_trait);
+    for &ty in homes::parts(home, header, &instance) {
+        if matches!(scope.head(home, ty), Head::Binding(part) if part == index) {
+            return Some(Term { home, ty, instance });
         }
     }
-    has_general_header(item) && !gives_family(items, item)
-}
-
-fn gives_family(items: &Items, item: &Item) -> bool {
-    if let Some(id) = trait_of(item)
-        && let Some(declared) = items.find(id)
-        && let ItemKind::Trait(it) = declared.kind()
-    {
-        return it.has_family();
-    }
-    true
-}
-
-fn has_general_header(item: &Item) -> bool
-    requires { HasItsTypes item.now }
-{
-    if let ItemKind::Impl(it) = item.kind()
-        && let Some(header) = it.implements()
-        && let Some(ty) = subject(item.table(), header)
-    {
-        return item.generics().outlives().is_empty() && is_general(item.table(), ty);
-    }
-    false
-}
-
-/// Whether a type names each of its lifetimes and parameters once, and nothing that relates them.
-fn is_general(table: &Table, ty: Ty) -> bool
-    requires { Has table.now ty }
-{
-    let (mut lifetimes, mut parameters) = (SmallVec::new(), SmallVec::new());
-    let mut walk = Preorder::new(ty);
-    while let Some(part) = walk.next() {
-        for &lifetime in table.lifetimes_at(part) {
-            if !matches!(lifetime, Lifetime::Declared(index) if is_new(&mut lifetimes, index)) {
-                return false;
-            }
-        }
-        let is_free = match table.head_at(part) {
-            Head::Parameter(index) => is_new(&mut parameters, index),
-            Head::Part(_) => false,
-            head => !is_binder(head),
-        };
-        if !is_free {
-            return false;
-        }
-        walk.enter(table.children_at(part));
-    }
-    true
-}
-
-fn is_new(seen: &mut SmallVec<u32>, index: u32) -> bool {
-    let is_new = !seen.as_slice().contains(&index);
-    seen.push(index);
-    is_new
-}
-
-pub fn are_inferred(lifetimes: &[Lifetime]) -> bool {
-    lifetimes
-        .iter()
-        .all(|lifetime| matches!(*lifetime, Lifetime::Inferred))
+    None
 }

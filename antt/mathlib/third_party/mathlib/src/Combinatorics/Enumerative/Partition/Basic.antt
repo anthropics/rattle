@@ -1,518 +1,501 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2025 Weiyi Wang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Weiyi Wang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Partitions
+-- # Generating functions for partitions
 --
--- A partition of a natural number `n` is a way of writing `n` as a sum of positive integers, where
--- the order does not matter: two sums that differ only in the order of their summands are
--- considered the same partition. This notion is closely related to that of a composition of `n`,
--- but in a composition of `n` the order does matter.
--- A summand of the partition is called a part.
+-- This file defines generating functions related to partitions. Given a character function
+-- `f(i, c)` of a part `i` and the number of occurrences of the part `c`, the related generating
+-- function is G_f(X) = ∑_{n=0}^∞ (∑_{p ∈ Pₙ} ∏_{i ∈ p} f(i, #i)) Xⁿ = ∏_{i=1}^∞ (1 + ∑_{j=1}^∞ f(i,
+-- j) X^{ij}) where `Pₙ` is all partitions of `n`, #i is the count of `i` in the partition `p`. We
+-- give the definition `Nat.Partition.gen_fun` using the first equation, and prove the second
+-- equation in `Nat.Partition.HasProd-gen_fun` (with shifted indices).
 --
--- ## Main functions
+-- This generating function can be specialized to
+-- * When `f(i, c) ≡ 𝟙`, this is the generating function for partition function `p(n)`.
+-- * When f(i, 1) = 1 and f(i, c) = 0 for `c > 𝟙`, this is the generating function for
+--   `♯ (Nat.Partition.distincts n)`. More generally, setting f(i, c) = 1 only for `c < m` gives
+--   the generating function for `♯ (Nat.Partition.count_restricted n m)`.
+--   (See `Nat.Partition.HasProd-power_series_mk-card-count_restricted`).
+-- * When f(i, c) = 1 for odd `i` and f(i, c) = 0 for even `i`, this is the generating function for
+--   `♯ (Nat.Partition.odds n)`. More generally, setting f(i, c) = 1 only for `i` satisfying certain
+--   `p : Ω` gives the generating function for `♯ (Nat.Partition.restricted n p)`.
+--   (See `Nat.Partition.HasProd-power_series_mk-card-restricted`)
 --
--- * `p : Partition n` is a structure, made of a multiset of integers which are all positive and
---   add up to `n`.
---
--- ## Implementation details
---
--- The main motivation for this structure and its API is to show Euler's partition theorem, and
--- related results.
---
--- The representation of a partition as a multiset is very handy as multisets are very flexible and
--- already have a well-developed API.
---
--- ## Tags
---
--- Partition
---
--- ## References
---
--- <https://en.wikipedia.org/wiki/Partition_(number_theory)>
+-- The definition of `Nat.Partition.gen_fun` ignores the value of f(0, c) and f(i, 0). The formula
+-- can be interpreted as assuming f(i, 0) = 1 and f(0, c) = 0 for `c ≢ 𝟘`. In theory we could
+-- respect the actual value of f(0, c) and f(i, 0), but it makes the otherwise finite sum and
+-- product potentially infinite.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul,
-    has_sub as Nat-has_sub
-from mathlib.Algebra.Group.Even use Evenᵖ
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, mul-one, zero-add
-from mathlib.Algebra.Group.Nat.Defs use
-    Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-mul_one_class
-from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_even
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, mul-eq-zero
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-from mathlib.Algebra.Order.Group.Nat use
-    Nat-canonically_ordered_add, Nat-is_ordered_add_monoid, Nat-ordered_sub
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd-to_exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
-from mathlib.Algebra.Ring.Nat use Nat-is_domain, Nat-semiring
+from mathlib.Algebra.Group.Embedding use add_right_embedding, add_right_embedding_apply
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
+use mathlib.Algebra.Notation.Defs.Subsingleton
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Combinatorics.Enumerative.Composition use
-    Composition, Composition-coded, composition_fintype
-use mathlib.Combinatorics.Enumerative.Composition.Composition
-use mathlib.Core.Core.Quotient
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.List.Perm use List-is_setoid
-use mathlib.Core.Prelude.Decidable
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter
+from mathlib.Combinatorics.Enumerative.Partition.Basic use
+    Nat-Partition-coded, Nat-Partition-fintype
+use mathlib.Core.Grind.Norm.Grind
 from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-use mathlib.Data.Fintype.OfMap.Fintype
-from mathlib.Data.Sym.Basic use Sym, Sym-coded
-use mathlib.Data.Sym.Basic.Sym
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.BoundedOrder.Basic.Ne
-from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
-from mathlib.Order.Nat use Nat-order_bot
+use mathlib.Data.Set.Function.Injective
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Topology use
+    basics, extended_naturals, finsets, finsupps, lattices, linear_maps, linear_ordered_monoids,
+    modules, multisets, naturals, ordered_rings, semirings, topological_spaces
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+from mathlib.Prelude.Algebra use
+    AddCommMonoid-to_add_monoid, AddEquiv-equiv_like-coe, AddMonoidHom-fun_like-coe,
+    AddMonoidWithOne-to_add_monoid, AddZero-to_zero, Algebra-id, Algebra-to_smul, CommMagma-to_mul,
+    CommMonoid-to_monoid, CommSemiring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
+    IsCancelMulZero-to_is_right_cancel_mul_zero, Monoid-to_mul_one_class, MulOne-to_one,
+    Nat-comm_semiring, Nat-is_cancel_mul_zero, Nat-semigroup, Nat-semigroup_with_zero,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid, add-zero,
+    distrib_smul_self, dvd-mul_right, lt-add_of_nonneg_of_lt, map-add, mul-eq-zero, mul-one,
+    mul-zero, mul_comm, mul_left_inj', smul-eq-mul, smul-eq-zero_of_right, zero-add, zero-le,
+    zero-mul, ℕ↑, ∏∈, ∑◌, ∣◌∣
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, by_em, codes, dec, decode, enc, fun_ext, fun_ext⁻, in_all, in_eq, in_ex,
-    in_refl, law, le_of_le_of_eq, logic, obtain, or_elim, out_eq, out_false, out_not, refl, subst,
-    sym, Ω, ℕ, ℕ#, ∀ᵖ, ∃ᵖ, ∨_congr, 𝟘, ¬ᵖ◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌,
-    ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊆ₗᵖ◌, ◌⬝◌, ⟦◌⟧, ｛◌｝
+    Coded, El, absurd', ap, ap₂, by_em, dec, fun_ext, in_eq, in_not, in_refl, in_true, obtain,
+    or_elim, or_inl, or_inr, out_false, propext, refl, subst, suppose_not, sym, Ω, ℕ, ℕ#, ⊤ᵖ, ⊥ᵖ, 𝟘,
+    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
+    ◌≥◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Decidable, DecidableEq, DecidablePred, Equiv-equiv_like-coe, Finset, Finset-partial_order,
-    Finset-set_like, Finsupp-coded, Fintype, Inhabited, Injective, Multiset, Multiset-coded,
-    Multiset-decidable_dforall_multiset, Multiset-decidable_eq, Multiset-has_membership,
-    Multiset-has_singleton, Multiset-has_zero, Multiset-nodup_decidable, Nat-dec_lt,
-    Nat-decidable_eq, Nat-partial_order, Nat-preorder, Not-decidable, OrderBot-to_bot,
-    SetLike-has_membership, Surjective, Unique, and_imp, dite, iff_self_and, le_antisymm, ne_of_gt,
-    not-not, not-or, ◌::ₘ◌, ◌→₀◌, ◌⊆◌
+    Finset, SemilatticeInf-to_partial_order, Set-has_membership, ite-eq_left_of_eq-true,
+    ite-eq_right, ite-eq_right_of_eq-false, le_refl, lt_imp_lt_of_le_of_le, ne_of_lt,
+    nonempty_of_inhabited, not-lt, ⊤, ◌→₀◌, ◌⊆◌
+from mathlib.Prelude.Topology use T2Space, Tendsto, TopologicalSpace, at_top, 𝓝◌
+from mathlib.RingTheory.MvPowerSeries.Basic use
+    MvPowerSeries-algebra, MvPowerSeries-coded, MvPowerSeries-comm_semiring,
+    MvPowerSeries-has_module, MvPowerSeries-semiring
+from mathlib.RingTheory.PowerSeries.Basic use PowerSeries-subsingleton, ◌⟦X⟧
+from mathlib.RingTheory.PowerSeries.PiTopology use
+    PowerSeries-WithPiTopology-t2_space, PowerSeries-WithPiTopology-topological_space
 from mathlib.Solve.Omega use nat_arith
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use ndrec
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-eq-single, tsum-zero
+use mathlib.Topology.Algebra.InfiniteSum.Basic.Summable
+from mathlib.Topology.Algebra.InfiniteSum.Defs use
+    HasProdᵖ, HasProdᵘ, Multipliableᵘ, Summableᵘ, ∏'◌, ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.Defs.HasProd
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+from mathlib.Topology.Instances.ENat use ENat-topological_space
+use mathlib.Topology.Neighborhoods.Tendsto
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use nat_cast-lt-top
+  pub from mathlib.Topology.Instances.ENat.ENat use Tendsto-nhds-top_iff_nat_cast-lt
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-Multiset-count, sum-subset
-  pub from mathlib.Algebra.Order.Antidiag.Finsupp.Finset use finsupp_antidiag, mem-finsupp_antidiag
-  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-subset-one_on_sdiff, prod_congr, sum-subset-zero_on_sdiff, sum_of_InjOn
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-map
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-eq-zero
+  pub from mathlib.Algebra.Order.Antidiag.Finsupp.Finset use
+      finsupp_antidiag, finsupp_antidiag_mono, mem-finsupp_antidiag
+  pub from mathlib.Data.Finset.Defs.Finset use mem_of_subset, subset_iff
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ
   pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, mem-Icc
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-mod List where
-  pub from mathlib.Core.Data.List.Perm.List use is_setoid
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Permᵖ, foldr, sum
-
+mod Finsupp where
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
+  pub from mathlib.Data.Finsupp.Multiset.Finsupp use
+      count-to_multiset, mem-to_multiset, sum-to_multiset, to_multiset
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod, sum
 mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Multiset use to_finset-sum-count-eq
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use sum-add
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use
-      sum-coe, sum-cons, sum-replicate
-  pub from mathlib.Algebra.Order.BigOperators.Group.Multiset.Multiset use
-      le-sum_of_mem, sum-eq-zero_iff
-  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset
-  pub from mathlib.Data.Multiset.AddSub.Multiset use cons-erase, erase-cons-head, erase-subset
-  pub from mathlib.Data.Multiset.Count.Multiset use count, count-eq-zero, count-pos, ext
-  pub from mathlib.Data.Multiset.Dedup.Multiset use dedup, dedup-map_of_Injective, mem-dedup
-  pub from mathlib.Data.Multiset.Defs.Multiset use Nodup, Nodupᵖ, card, coded
-  pub from mathlib.Data.Multiset.Filter.Multiset use
-      count-filter_of_neg, count-filter_of_pos, count-map-eq-count', filter-add-not, filter-eq_self,
-      mem-filter, of_mem-filter
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map, map-map, mem-map
-  pub from mathlib.Data.Multiset.Replicate.Multiset use eq-replicate-card, replicate, replicate-one
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use
-      eq-zero_of_forall_not_mem, mem-cons, mem-singleton
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
-  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use erase
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, of_list
-  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
-
-  pub mod Nodup where
-    pub from mathlib.Data.Multiset.Count.Multiset.Nodup use iff_count-le-one
-
-  pub mod Subset where
-    pub from mathlib.Data.Multiset.Defs.Multiset.Subset use «unfold»
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
+  pub from mathlib.Data.Finsupp.Multiset.Multiset use
+      to_finsupp, to_finsupp-support, to_finsupp_apply
+  pub from mathlib.Data.Multiset.Count.Multiset use
+      count, count-eq-zero, count-eq-zero_of_not_mem, one-le-count_iff_mem
 
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos, eq_of_mul-eq-mul_right
-
-pub mod Nat where
-  -- A partition of `n` is a multiset of positive integers summing to `n`.
-  pub record Partition (n : ℕ) : Type 0 where
-    -- positive integers summing to `n`
-    pub parts : Multiset ℕ
-    -- proof that the `parts` are positive
-    pub parts_pos' : (i : ℕ) → i ∈ parts → 0 < i
-    -- proof that the `parts` sum to `n`
-    pub parts_sum' : Multiset.sum parts ≐ n
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      exists_eq-add-one_of_ne-zero, pos_of_ne-zero, sub-add_cancel, succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatDvd use div-mul_cancel, le_of_dvd
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use div-eq-zero_iff
+  pub from mathlib.Combinatorics.Enumerative.Partition.Basic.Nat use Partition
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
 
   pub mod Partition where
-    instance pub coded : {n : ℕ} → Coded (Partition n)
-    coded = hlevel (codes, Multiset.coded)
+    pub from mathlib.Combinatorics.Enumerative.Partition.Basic.Nat.Partition use
+        le_of_mem-parts, parts-pos, to_finsupp_antidiag-Injective,
+        to_finsupp_antidiag-mem-finsupp_antidiag
+    unfoldable pub from mathlib.Combinatorics.Enumerative.Partition.Basic.Nat.Partition use
+        to_finsupp_antidiag
 
-    abbrev pub mk :
-        {n : ℕ} (parts : Multiset ℕ) (parts_pos : (i : ℕ) → i ∈ parts → 0 < i)
-        (parts_sum : Multiset.sum parts ≐ n)
-        → Partition n
-    mk parts parts_pos parts_sum = record {
-      parts = parts;
-      parts_pos' = parts_pos;
-      parts_sum' = parts_sum;
-    }
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-    pub parts-sum : {n : ℕ} (p : Partition n) → Multiset.sum p.parts ≡ n
-    parts-sum p = dec p.parts_sum'
+mod PowerSeries where
+  pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
+      X, coeff, coeff-X-pow, coeff-mk, coeff-one, coeff-prod, coeff-smul, coeff·, mk, smul-eq-C-mul,
+      subsingleton
+  pub from mathlib.RingTheory.PowerSeries.Order.PowerSeries use
+      le-order-mul, order, order-X-pow, order-zero
 
-    pub ext : {n : ℕ} {x y : Partition n} (parts : x.parts ≡ y.parts) → x ≡ y
-    ext {n} {x} {y} parts = subst P parts (λ ps pu. refl) y.parts_pos' y.parts_sum'
-      where
-        P : Multiset ℕ → Type 0
-        P m =
-            (ps : (i : ℕ) → i ∈ m → 0 < i) (pu : Multiset.sum m ≐ n)
-            → x ≡ record { parts = m; parts_pos' = ps; parts_sum' = pu }
+  pub mod WithPiTopology where
+    pub from mathlib.RingTheory.PowerSeries.PiTopology.PowerSeries.WithPiTopology use
+        Continuous-coeff, Summable-of_Tendsto-order-at_top-nhds-top, Tendsto-iff_coeff-Tendsto
 
-    pub ext_iff : {n : ℕ} {x y : Partition n} → x ≡ y ↔ x.parts ≡ y.parts
-    ext_iff = (ap λ p. p.parts, ext)
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use image-univ
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
 
-    pub parts-pos : {n : ℕ} (p : Partition n) {i : ℕ} → i ∈ p.parts → 0 < i
-    parts-pos p {i} h = p.parts_pos' i h
+pub mod Nat where
+  pub mod Partition where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+      -- Generating function associated with character f(i, c) for partition functions, where `i` is
+      -- a part of the partition, and `c` is the count of that part in the partition. The character
+      -- function is multiplied within one `Nat.Partition n`, and summed among all `Nat.Partition n`
+      -- for a fixed `n`. This way, each `n` is assigned a value, which we use as the coefficients
+      -- of the power series.
+      --
+      -- See the introduction of the module `mathlib.Combinatorics.Enumerative.Partition.GenFun` for
+      -- more details.
+      unfoldable pub gen_fun : (f : ℕ → ℕ → R) → R ⟦X⟧
+      gen_fun f =
+          PowerSeries.mk
+            λ n. ∑ λ (p : Partition n). Finsupp.prod (⟦ Multiset.to_finsupp {α = ℕ} ⟧ p.parts) f
 
-    unfoldable pub decidable_eq-dec_eq : {n : ℕ} (x y : Partition n) → Decidable (x ≡ᵖ y)
-    decidable_eq-dec_eq {n} x y =
-        dite (x.parts ≡ᵖ y.parts)
-          (λ h.
-            Eq.ndrec
-              {motive = λ b.
-                (b' : El (∀ᵖ λ (i : ℕ). i ∈ᵖ b →ᵖ 0 <ᵖ i)) (b'' : Multiset.sum b ≐ n)
-                → Decidable (
-                    mk x.parts x.parts_pos' (in_eq (parts-sum x))
-                    ≡ᵖ record { parts = b; parts_pos' = dec b'; parts_sum' = b'' })}
-              (λ _ _. Decidable.is_true in_refl) h (enc y.parts_pos') (in_eq (parts-sum y)))
-          λ h. Decidable.is_false λ n.
-            let parts_eq : x.parts ≡ y.parts = λ i.
-              (dec
-                {P = mk x.parts x.parts_pos' (in_eq (parts-sum x)) ≡ record {
-                  parts = y.parts;
-                  parts_pos' = y.parts_pos';
-                  parts_sum' = in_eq (parts-sum y);
-                }}
-                n i).parts in
-            out_false (h ⬝ in_eq parts_eq)
+      pub coeff-gen_fun : (f : ℕ → ℕ → R) (n : ℕ)
+          → PowerSeries.coeff· n (gen_fun f)
+            ≡ ∑ λ (p : Partition n). Finsupp.prod (⟦ Multiset.to_finsupp {α = ℕ} ⟧ p.parts) f
+      unfolding gen_fun
+      coeff-gen_fun f n = PowerSeries.coeff-mk n _
 
-    instance abbrev pub decidable_eq : {n : ℕ} → DecidableEq (Partition n)
-    decidable_eq = decidable_eq-dec_eq
+      -- The summands in the formula `Nat.Partition.HasProd-gen_fun` tends to infinity in their
+      -- order.
+      pub Tendsto-order-gen_fun-term-at_top-nhds-top : (f : ℕ → ℕ → R) (i : ℕ)
+          → Tendsto
+              (λ (j : ℕ).
+                PowerSeries.order (f (i + 1) (j + 1) • PowerSeries.X {R = R} ^ ((i + 1) * (j + 1))))
+              at_top
+              (𝓝 ⊤)
+      Tendsto-order-gen_fun-term-at_top-nhds-top f i =
+          ENat.Tendsto-nhds-top_iff_nat_cast-lt.1 λ n. Eventually.at_top.1 (∣ (n, g n) ∣₁)
+        where
+          k : (n j : ℕ) → n < j → ℕ↑ n < PowerSeries.order (PowerSeries.X {R = R} ^ j)
+          k n j h = dec (
+              Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
+                (λ s.
+                  rw
+                    (Subsingleton.eq-zero ⦃ssα = PowerSeries.subsingleton ⦃ssR = s⦄⦄
+                        (PowerSeries.X ^ j),
+                      PowerSeries.order-zero)
+                    (ENat.nat_cast-lt-top n))
+                λ e. rw (PowerSeries.order-X-pow ⦃ntR = e⦄) (cast-lt.1 h))
 
-    pub le_of_mem-parts : {n : ℕ} {p : Partition n} {m : ℕ} (h : m ∈ p.parts) → m ≤ n
-    le_of_mem-parts {p} h = rw (parts-sum p) at (Multiset.le-sum_of_mem h)
+          g : (n m : ℕ)
+              → n ≤ m
+              → ℕ↑ n
+                < PowerSeries.order
+                    (f (i + 1) (m + 1) • PowerSeries.X {R = R} ^ ((i + 1) * (m + 1)))
+          g n m h = rw PowerSeries.smul-eq-C-mul (
+              lt_imp_lt_of_le_of_le (le_refl _) (PowerSeries.le-order-mul _ _)
+                (lt-add_of_nonneg_of_lt zero-le (k n ((i + 1) * (m + 1)) (omega (nat_arith, h)))))
 
-    -- A composition induces a partition (just convert the list to a multiset).
-    unfoldable pub of_composition : (n : ℕ) (c : Composition n) → Partition n
-    of_composition n c = record {
-      parts = Multiset.of_list c.blocks;
-      parts_pos' = unfold Multiset.Memᵖ Multiset.of_list ◌∈ᵖ◌ in c.blocks_pos';
-      parts_sum' = rw (Multiset.sum-coe, Composition.blocks-sum) in_refl;
-    }
+      -- The infinite sum in the formula `Nat.Partition.HasProd-gen_fun` always converges.
+      pub Summable-gen_fun-term : ⦃tR : TopologicalSpace R⦄ (f : ℕ → ℕ → R) (i : ℕ)
+          → Summableᵘ {α = R ⟦X⟧} λ (j : ℕ). f (i + 1) (j + 1) • PowerSeries.X ^ ((i + 1) * (j + 1))
+      Summable-gen_fun-term f i =
+          PowerSeries.WithPiTopology.Summable-of_Tendsto-order-at_top-nhds-top R
+            (Tendsto-order-gen_fun-term-at_top-nhds-top f i)
 
-    pub of_composition-parts :
-        (n : ℕ) (c : Composition n) → (of_composition n c).parts ≡ Multiset.of_list c.blocks
-    unfolding Multiset.of_list of_composition
-    of_composition-parts n c = refl
+      -- Alternative form of `Summable-gen_fun-term` that unshifts the first index.
+      pub Summable-gen_fun-term' : ⦃tR : TopologicalSpace R⦄ (f : ℕ → ℕ → R) {i : ℕ} (hi : i ≢ 0)
+          → Summableᵘ {α = R ⟦X⟧} λ (j : ℕ). f i (j + 1) • PowerSeries.X ^ (i * (j + 1))
+      Summable-gen_fun-term' f hi =
+          obtain (exists_eq-add-one_of_ne-zero hi) λ a e. rw e (Summable-gen_fun-term f a)
 
-    pub of_composition_surj : {n : ℕ} → Surjective (of_composition n)
-    unfolding List.sum Multiset.Memᵖ Multiset.foldr Multiset.of_list Multiset.sum of_composition
-        Quotient.mk ◌∈ᵖ◌
-    of_composition_surj {n} = Surjective.fold λ p. dec (
-        Quotient.induction_on {s = List.is_setoid ℕ}
-          {motive = λ q. El (q ≡ᵖ p.parts →ᵖ ∃ᵖ λ c. of_composition n c ≡ᵖ p)} p.parts
-          (λ a. in_all λ e.
-            in_ex
-              (record {
-                blocks = a;
-                blocks_pos' = λ i hi. p.parts_pos' i (rw (← out_eq e) (enc hi));
-                blocks_sum' = rw (← out_eq e) at p.parts_sum';
-              })
-              (in_eq (ext (out_eq e))))
-        ⬝ in_refl)
+      aux_dvd_of_coeff-ne-zero :
+          ⦃tR : TopologicalSpace R⦄ ⦃t2R : T2Space R⦄ {f : ℕ → ℕ → R} {d : ℕ} {s : Finset ℕ}
+          (hs0 : ℕ# 0 ∉ s) {g : ℕ →₀ ℕ} (hg : g ∈ Finset.finsupp_antidiag s d)
+          (hprod : (i : ℕ)
+            → i ∈ s
+            → PowerSeries.coeff· {R = R}
+                (⟦ g ⟧ i)
+                (𝟙 + ∑' λ (j : ℕ). f i (j + 1) • PowerSeries.X ^ (i * (j + 1)))
+              ≢ 𝟘)
+          (x : ℕ)
+          → x ∣ ⟦ g ⟧ x
+      unfolding DFunLike.coe
+      aux_dvd_of_coeff-ne-zero {f} {s} hs0 {g} hg hprod x =
+          by_em (x ∈ s)
+            (λ hx.
+              by_em (x ∣ ⟦ g ⟧ x) (λ h. h)
+                λ nd.
+                  let c = PowerSeries.coeff {R = R} (⟦ g ⟧ x) in
+                  let ne0 : ⟦ g ⟧ x ≢ 0 = λ e. nd (rw e (dvd-zero x)) in
+                  let T : (j : ℕ)
+                      → PowerSeries.coeff· (⟦ g ⟧ x) (f x (j + 1) • PowerSeries.X ^ (x * (j + 1)))
+                        ≡ 𝟘 =
+                    λ j.
+                      let ne1 : ⟦ g ⟧ x ≢ x * (j + 1) = λ e. nd (rw e (dvd-mul_right x (j + 1))) in
+                      map-smul
+                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                        c (f x (j + 1)) (PowerSeries.X {R = R} ^ (x * (j + 1)))
+                      ∙ smul-eq-zero_of_right (f x (j + 1)) (
+                          PowerSeries.coeff-X-pow (⟦ g ⟧ x) (x * (j + 1))
+                          ∙ ite-eq_right (λ e. ne1 (dec e)) {t = 𝟙}) in
+                  absurd (
+                    hprod x hx (
+                      map-add {M = R ⟦X⟧} c 𝟙
+                        (∑' λ (j : ℕ). f x (j + 1) • PowerSeries.X ^ (x * (j + 1)))
+                      ∙ ap₂ ◌+◌
+                          (PowerSeries.coeff-one (⟦ g ⟧ x)
+                            ∙ ite-eq_right (λ e. ne0 (dec e)) {t = 𝟙})
+                          (Summable.map-tsum (Summable-gen_fun-term' f λ h. hs0 (subst (◌∈ s) h hx))
+                              c (PowerSeries.WithPiTopology.Continuous-coeff R (⟦ g ⟧ x))
+                            ∙ ap (λ h. ∑' h) (fun_ext T)
+                            ∙ tsum-zero)
+                      ∙ add-zero 𝟘)))
+            λ hx.
+              by_em (⟦ g ⟧ x ≡ 0) (λ e. rw e (dvd-zero x))
+                λ n. absurd (hx (
+                    Finset.mem_of_subset (Finset.mem-finsupp_antidiag.0 hg).1
+                      ((Finsupp.mem-support_iff {f = g}).1 n)))
 
-    -- Given a multiset which sums to `n`, construct a partition of `n` with the same multiset, but
-    -- without the zeros.
-    unfoldable pub of_sums : (n : ℕ) (l : Multiset ℕ) (hl : Multiset.sum l ≐ n) → Partition n
-    of_sums n l hl = record {
-      parts = Multiset.filter (◌≢ᵖ 0) l;
-      parts_pos' = λ _ hi. Ne.bot-lt (dec (Multiset.of_mem-filter hi));
-      parts_sum' =
-          let lz : Multiset.sum (Multiset.filter (◌≡ᵖ 0) l) ≡ 0 =
-            simp (Multiset.sum-eq-zero_iff, Multiset.mem-filter, and_imp, decode, logic) tt in
-          rw (← Multiset.filter-add-not (◌≡ᵖ 0) l, Multiset.sum-add, lz, zero-add {M = ℕ} _) at hl;
-    }
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄
+        ⦃t2R : T2Space R⦄ (f : ℕ → ℕ → R) where
+      aux_prod-coeff-eq-zero_of_not_mem-range :
+          {d : ℕ} {s : Finset ℕ} (hs0 : ℕ# 0 ∉ s) {g : ℕ →₀ ℕ}
+          (hg : g ∈ Finset.finsupp_antidiag s d) (hg' : g ∉ Set.range (to_finsupp_antidiag {n = d}))
+          → ∏∈ {M = R} s (λ i.
+            PowerSeries.coeff·
+              (⟦ g ⟧ i)
+              (𝟙 + ∑' λ (j : ℕ). f i (j + 1) • PowerSeries.X ^ (i * (j + 1))))
+            ≡ 𝟘
+      unfolding DFunLike.coe Finsupp.sum to_finsupp_antidiag
+      aux_prod-coeff-eq-zero_of_not_mem-range {d} {s} hs0 {g} hg hg' = suppose_not λ n.
+          hg' (K (aux_dvd_of_coeff-ne-zero {f = f} hs0 hg λ i hi e. n (Finset.prod-eq-zero hi e)))
+        where
+          K : ((x : ℕ) → x ∣ ⟦ g ⟧ x) → g ∈ Set.range (to_finsupp_antidiag {n = d})
+          K D =
+              let h = Finset.mem-finsupp_antidiag.0 hg in
+              let A : (i : ℕ) → ⟦ g ⟧ i ≢ 0 → i ≢ 0 × i ≤ ⟦ g ⟧ i = λ i ne.
+                let z : i ≢ 0 = λ e. hs0 (
+                  subst (λ k. k ∈ s) e
+                    (Finset.mem_of_subset h.1 ((Finsupp.mem-support_iff {f = g}).1 ne))) in
+                (z, le_of_dvd (pos_of_ne-zero ne) (D i)) in
+              let H : ℕ →₀ ℕ = record {
+                support = g.support;
+                to_fun = λ i. ⟦ g ⟧ i / i;
+                mem_support_to_fun' = λ a.
+                    let B : ⟦ g ⟧ a ≢ 0 ↔ ⟦ g ⟧ a / a ≢ 0 =
+                      (λ ne e. let c = A a ne in or_elim (div-eq-zero_iff.0 e) c.0 (not-lt.1 c.1),
+                        λ ne e. ne (div-eq-zero_iff.1
+                            (by_em (a ≡ 0) or_inl λ y. or_inr (rw e (pos_of_ne-zero y))))) in
+                    (λ m. B.0 ((Finsupp.mem-support_iff {f = g}).0 m),
+                      λ m. (Finsupp.mem-support_iff {f = g}).1 (B.1 m));
+              } in
+              let P : Partition d = record {
+                parts = ⟦ Finsupp.to_multiset {α = ℕ} ⟧ H;
+                parts_pos' = λ i hi.
+                    pos_of_ne-zero
+                      (A i (
+                        (Finsupp.mem-support_iff {f = g}).0
+                          ((Finsupp.mem-to_multiset H i).0 hi))).0;
+                parts_sum' = in_eq (
+                    Finsupp.sum-to_multiset H
+                    ∙ Finset.sum-subset-zero_on_sdiff h.1
+                        (λ x hx.
+                          by_em (⟦ g ⟧ x ≡ 0) (λ e. e)
+                            λ ne. absurd (
+                              ((Finset.mem-sdiff {s = s}).0 hx).1
+                                ((Finsupp.mem-support_iff {f = g}).1 ne)))
+                        (λ x _. rw smul-eq-mul (div-mul_cancel (D x)))
+                    ∙ h.0);
+              } in
+              Set.mem-range.1 (
+                ∣ (P,
+                  Finsupp.ext
+                    λ m. ap (◌* m) (Finsupp.count-to_multiset H m) ∙ div-mul_cancel (D m)) ∣₁)
 
-    pub of_sums-parts : (n : ℕ) (l : Multiset ℕ) (hl : Multiset.sum l ≐ n)
-        → (of_sums n l hl).parts ≡ Multiset.filter (◌≢ᵖ 0) l
-    unfolding Multiset.filter of_sums
-    of_sums-parts n l hl = refl
+      aux_eq-true : {c : Ω} → El c → c ≡ ⊤ᵖ
+      aux_eq-true h = propext (λ _. in_true, λ _. h)
 
-    -- A `Multiset ℕ` induces a partition on its sum.
-    unfoldable pub of_multiset : (l : Multiset ℕ) → Partition (Multiset.sum l)
-    of_multiset l = of_sums (Multiset.sum l) l in_refl
+      aux_eq-false : {c : Ω} → ¬ El c → c ≡ ⊥ᵖ
+      aux_eq-false nn = propext (λ h. absurd' h (in_not nn), λ b. elim (out_false b) [ ])
 
-    pub of_multiset-parts : (l : Multiset ℕ) → (of_multiset l).parts ≡ Multiset.filter (◌≢ᵖ 0) l
-    unfolding Multiset.filter of_multiset of_sums
-    of_multiset-parts l = refl
+      aux_coeff-smul-X-pow-ne :
+          {m k : ℕ} (a : R) (h : m ≢ k) → PowerSeries.coeff· m (a • PowerSeries.X {R = R} ^ k) ≡ 𝟘
+      aux_coeff-smul-X-pow-ne {m} {k} a h =
+          rw (PowerSeries.coeff-smul m (PowerSeries.X {R = R} ^ k) a,
+            PowerSeries.coeff-X-pow {R = R} m k,
+            ite-eq_right_of_eq-false {α = R} 𝟙 𝟘 (aux_eq-false λ e. h (dec e)), smul-eq-mul {α = R},
+            mul-zero {M₀ = R})
 
-    -- An element `s` of `Sym σ n` induces a partition given by its multiplicities.
-    unfoldable pub of_sym {ℓ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {n : ℕ} (s : Sym σ n) ⦃dσ : DecidableEq σ⦄ → Partition n
-    unfolding Finset.sum Multiset.to_finset Sym.to_multiset
-    of_sym s = record {
-      parts = Multiset.map (λ a. Multiset.count a s.0) (Multiset.dedup s.0);
-      parts_pos' = λ i h.
-          obtain (Multiset.mem-map.0 h)
-            λ a ha. rw (← ha.1) (Multiset.count-pos.1 (Multiset.mem-dedup.0 ha.0));
-      parts_sum' = in_eq (Multiset.to_finset-sum-count-eq s.0 ∙ out_eq s.1);
-    }
+      aux_coeff-smul-X-pow-self :
+          {m k : ℕ} (a : R) (h : m ≡ k) → PowerSeries.coeff· m (a • PowerSeries.X {R = R} ^ k) ≡ a
+      aux_coeff-smul-X-pow-self {m} {k} a h =
+          rw (PowerSeries.coeff-smul m (PowerSeries.X {R = R} ^ k) a,
+            PowerSeries.coeff-X-pow {R = R} m k,
+            ite-eq_left_of_eq-true {α = R} 𝟙 𝟘 (aux_eq-true (in_eq h)), smul-eq-mul {α = R},
+            mul-one {M = R})
 
-    pub of_sym-map {ℓ κ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ ⦃dσ : DecidableEq σ⦄
-        ⦃dτ : DecidableEq τ⦄ {n : ℕ} (e : σ ≃ τ) (s : Sym σ n)
-        → of_sym (Sym.map ⟦ e ⟧ s) ≡ of_sym s
-    unfolding of_sym Sym.map
-    of_sym-map e s = ext (
-        rw (Multiset.dedup-map_of_Injective (Equiv.injective e) _, Multiset.map-map)
-          (ap (λ f. Multiset.map f (Multiset.dedup s.0))
-            (fun_ext (Multiset.count-map-eq-count' _ _ (Equiv.injective e)))))
+      aux_coeff-one-ne : {k : ℕ} (h : k ≢ 0) → PowerSeries.coeff· {R = R} k 𝟙 ≡ 𝟘
+      aux_coeff-one-ne {k} h =
+          rw (PowerSeries.coeff-one k, ite-eq_right_of_eq-false 𝟙 𝟘 (aux_eq-false λ e. h (dec e)))
 
-    -- An equivalence between `σ` and `τ` induces an equivalence between the subtypes of `Sym σ n`
-    -- and `Sym τ n` corresponding to a given partition.
-    unfoldable pub of_sym_shape_equiv {ℓ κ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ {τ : Type κ} ⦃cτ : Coded τ⦄ ⦃dσ : DecidableEq σ⦄
-        ⦃dτ : DecidableEq τ⦄ {n : ℕ} (μ : Partition n) (e : σ ≃ τ)
-        → Subtype (λ (x : Sym σ n). of_sym x ≡ᵖ μ) ≃ Subtype λ (x : Sym τ n). of_sym x ≡ᵖ μ
-    of_sym_shape_equiv {σ} {τ} {n} μ e =
-        Equiv.mk
-          (λ x. (⟦ Sym.equiv_congr {n = n} e ⟧ x.0,
-            in_eq (rw (Sym.equiv_congr_apply, of_sym-map, out_eq x.1))))
-          (λ x. (⟦ Sym.equiv_congr {n = n} (Equiv.symm e) ⟧ x.0,
-            in_eq (simp (Sym.equiv_congr_apply, of_sym-map, out_eq x.1))))
-          (in_all λ x. in_eq (Subtype.ext (
-              rw (Sym.equiv_congr_apply, Sym.equiv_congr_apply, Sym.map-map,
-                Sym.map_congr λ (y : σ) _. Equiv.symm_apply_apply e y, Sym.map-id'))))
-          (in_all λ x. in_eq (Subtype.ext (
-              rw (Sym.equiv_congr_apply, Sym.equiv_congr_apply, Sym.map-map,
-                Sym.map_congr λ (y : τ) _. Equiv.apply_symm_apply e y, Sym.map-id'))))
+      aux_coeff-one-add-tsum : {x : ℕ} (k : ℕ) (hx : x ≢ 0)
+          → PowerSeries.coeff· k
+              (𝟙 + ∑' λ (j : ℕ). f x (j + 1) • PowerSeries.X {R = R} ^ (x * (j + 1)))
+            ≡ PowerSeries.coeff· k 𝟙
+              + ∑' λ (j : ℕ).
+                PowerSeries.coeff· k (f x (j + 1) • PowerSeries.X {R = R} ^ (x * (j + 1)))
+      aux_coeff-one-add-tsum k hx =
+          map-add (PowerSeries.coeff {R = R} k) _ _
+          ∙ ap (λ b. PowerSeries.coeff· {R = R} k 𝟙 + b)
+              (Summable.map-tsum (Summable-gen_fun-term' f hx) (PowerSeries.coeff {R = R} k)
+                (PowerSeries.WithPiTopology.Continuous-coeff R k))
 
-    -- Convert a `Partition n` to a member of `Finset.finsupp_antidiag (Finset.Icc 1 n) n` (see
-    -- `Nat.Partition.to_finsupp_antidiag-mem-finsupp_antidiag` for the proof).
-    -- `to_finsupp_antidiag p i` is defined as `i` times the number of occurrence of `i`
-    -- in `p`.
-    unfoldable pub to_finsupp_antidiag : {n : ℕ} (p : Partition n) → ℕ →₀ ℕ
-    to_finsupp_antidiag p = record {
-      support = Multiset.to_finset p.parts;
-      to_fun = λ m. Multiset.count m p.parts * m;
-      mem_support_to_fun' = λ m.
-          let this : m ∈ p.parts → m ≢ 0 = λ h. omega only (nat_arith, p.parts_pos' m h) in
-          simp (Multiset.mem-to_finset, mul-eq-zero {M₀ = ℕ} {a = _}, Multiset.count-eq-zero,
-              not-or, not-not, iff_self_and, ∨_congr)
-            this;
-    }
+      aux_prod-f-eq-prod-coeff :
+          {n : ℕ} (p : Partition n) {s : Finset ℕ} (hs : Finset.Icc 1 n ⊆ s) (hs0 : ℕ# 0 ∉ s)
+          → Finsupp.prod (⟦ Multiset.to_finsupp {α = ℕ} ⟧ p.parts) f
+            ≡ ∏∈ s λ i.
+              PowerSeries.coeff·
+                (⟦ to_finsupp_antidiag p ⟧ i)
+                (𝟙 + ∑' λ (j : ℕ). f i (j + 1) • PowerSeries.X ^ (i * (j + 1)))
+      unfolding mathlib.Base.Nat.Nat.sub Finsupp.prod
+      aux_prod-f-eq-prod-coeff p {s} hs hs0 =
+          rw (Multiset.to_finsupp-support p.parts) (Finset.prod-subset-one_on_sdiff sub hg hfg)
+        where
+          ad : (i : ℕ) → ⟦ to_finsupp_antidiag p ⟧ i ≡ Multiset.count i p.parts * i
+          ad i = unfold DFunLike.coe to_finsupp_antidiag in refl
 
-    pub to_finsupp_antidiag-Injective : (n : ℕ) → Injective (to_finsupp_antidiag {n = n})
-    unfolding to_finsupp_antidiag
-    to_finsupp_antidiag-Injective n = Injective.fold λ p q h. ext (
-        Multiset.ext.1 λ m.
-          or_elim (eq-zero-or-pos m)
-            (λ e.
-              let z : (r : Partition n) → Multiset.count m r.parts ≡ 0 = λ r.
-                Multiset.count-eq-zero.1
-                  λ hm. let k : 0 < m = r.parts_pos' m hm in omega nat_arith in
-              z p ∙ sym (z q))
-            λ h0. eq_of_mul-eq-mul_right h0 (fun_ext⁻ (ap (λ f. f.to_fun) h) m))
+          sub : Multiset.to_finset p.parts ⊆ s
+          sub = Finset.subset_iff.1 λ x hx.
+              let hi = Multiset.mem-to_finset.0 hx in
+              Finset.mem_of_subset hs (
+                Finset.mem-Icc.1
+                  (subst El (Grind.Nat-lt-eq 0 x) (parts-pos p hi), le_of_mem-parts {p = p} hi))
 
-    pub to_finsupp_antidiag-mem-finsupp_antidiag : {n : ℕ} (p : Partition n)
-        → to_finsupp_antidiag p ∈ Finset.finsupp_antidiag (Finset.Icc 1 n) n
-    unfolding DFunLike.coe to_finsupp_antidiag
-    to_finsupp_antidiag-mem-finsupp_antidiag {n} p =
-        Finset.mem-finsupp_antidiag.1
-          (sym (Finset.sum-subset hp hf) ∙ sym (Finset.sum-Multiset-count p.parts) ∙ parts-sum p,
-            hp)
-      where
-        hp : Multiset.to_finset p.parts ⊆ Finset.Icc 1 n
-        hp = Finset.subset_iff.1 λ x hx.
-            let m = Multiset.mem-to_finset.0 hx in
-            let h0 = parts-pos p m in
-            let h1 : x ≤ n = le_of_mem-parts {p = p} m in Finset.mem-Icc.1 (omega nat_arith, h1)
+          hg : (x : ℕ)
+              → x ∈ s ∖ Multiset.to_finset p.parts
+              → PowerSeries.coeff· {R = R}
+                  (⟦ to_finsupp_antidiag p ⟧ x)
+                  (𝟙 + ∑' λ (j : ℕ). f x (j + 1) • PowerSeries.X ^ (x * (j + 1)))
+                ≡ 𝟙
+          hg x hx =
+              let hxs = Finset.mem-sdiff.0 hx in
+              let hx0 : x ≢ 0 = λ h. hs0 (subst (λ y. y ∈ s) h hxs.0) in
+              let i0 : ⟦ to_finsupp_antidiag p ⟧ x ≡ 0 =
+                ad x
+                ∙ ap (λ c. c * x)
+                    (Multiset.count-eq-zero_of_not_mem λ h. hxs.1 (Multiset.mem-to_finset.1 h))
+                ∙ zero-mul x in
+              let tz : (j : ℕ)
+                  → PowerSeries.coeff· {R = R} 0 (f x (j + 1) • PowerSeries.X ^ (x * (j + 1))) ≡ 𝟘 =
+                λ j.
+                  aux_coeff-smul-X-pow-ne _
+                    λ h. or_elim (mul-eq-zero.0 (sym h)) hx0 (succ-ne-zero j) in
+              rw (i0, aux_coeff-one-add-tsum 0 hx0, fun_ext tz, tsum-zero, add-zero {M = R},
+                PowerSeries.coeff-one {R = R} 0, ite-eq_left_of_eq-true 𝟙 𝟘 (aux_eq-true in_refl))
 
-        hf : (x : ℕ)
-            → x ∈ Finset.Icc 1 n
-            → x ∉ Multiset.to_finset p.parts
-            → Multiset.count x p.parts * x ≡ 0
-        hf x _ hx =
-            rw (Multiset.count-eq-zero.1 λ h. hx (Multiset.mem-to_finset.1 h)) (omega nat_arith)
+          hfg : (x : ℕ)
+              → x ∈ Multiset.to_finset p.parts
+              → f x (⟦ ⟦ Multiset.to_finsupp {α = ℕ} ⟧ p.parts ⟧ x)
+                ≡ PowerSeries.coeff· {R = R}
+                    (⟦ to_finsupp_antidiag p ⟧ x)
+                    (𝟙 + ∑' λ (j : ℕ). f x (j + 1) • PowerSeries.X ^ (x * (j + 1)))
+          hfg x hx =
+              let hi = Multiset.mem-to_finset.0 hx in
+              let hi0 : x ≢ 0 = Ne.symm (ne_of_lt (parts-pos p hi)) in
+              let c = Multiset.count x p.parts in
+              let h1 : 1 ≤ c = Multiset.one-le-count_iff_mem.1 hi in
+              let cx0 : c * x ≢ 0 =
+                λ e. or_elim (mul-eq-zero.0 e) (λ h. Multiset.count-eq-zero.0 h hi) hi0 in
+              let hc : c * x ≡ x * (c - 1 + 1) = rw (sub-add_cancel h1) (mul_comm c x) in
+              let nb : (b : ℕ)
+                  → b ≢ c - 1
+                  → PowerSeries.coeff· {R = R} (c * x) (f x (b + 1) • PowerSeries.X ^ (x * (b + 1)))
+                    ≡ 𝟘 =
+                λ b ne.
+                  aux_coeff-smul-X-pow-ne _
+                    λ e. ne (rw ((mul_left_inj' hi0).0 (e ∙ mul_comm x (b + 1))) refl) in
+              rw (Multiset.to_finsupp_apply p.parts x, ad x, aux_coeff-one-add-tsum (c * x) hi0)
+                (sym (
+                  ap₂ (λ a b. a + b) (aux_coeff-one-ne cx0) (tsum-eq-single (c - 1) nb)
+                  ∙ zero-add _
+                  ∙ aux_coeff-smul-X-pow-self _ hc
+                  ∙ ap (f x) (sub-add_cancel h1)))
 
-    -- The partition of exactly one part.
-    unfoldable pub indiscrete : (n : ℕ) → Partition n
-    unfolding List.foldr Multiset.cons Multiset.foldr Multiset.of_list Multiset.sum Multiset.zero
-    indiscrete n = of_sums n ｛ n ｝ in_refl
+      pub HasProd-gen_fun :
+          HasProdᵘ
+            (λ (i : ℕ). 𝟙 + ∑' λ (j : ℕ). f (i + 1) (j + 1) • PowerSeries.X ^ ((i + 1) * (j + 1)))
+            (gen_fun f)
+      unfolding HasProdᵖ SummationFilter.unconditional ◌∈ᵖ◌ ◌≤ᵖ◌
+      HasProd-gen_fun = (PowerSeries.WithPiTopology.Tendsto-iff_coeff-Tendsto R _ _ _).1 λ d.
+          Tendsto.at_top_of_eventually_const {i₀ = Finset.range d} λ s hs.
+            let F : ℕ → R ⟦X⟧ =
+              λ i. 𝟙 + ∑' λ (j : ℕ). f i (j + 1) • PowerSeries.X ^ (i * (j + 1)) in
+            let v = M d s hs in
+            ap (PowerSeries.coeff· {R = R} d) (
+              sym (
+                Finset.prod-map s
+                  (add_right_embedding
+                    ⦃rcaG = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
+                      ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄
+                    1)
+                  F
+                ∙ Finset.prod_congr refl λ x _. ap F (add_right_embedding_apply ⦃rcaG = _⦄ 1 x)))
+            ∙ PowerSeries.coeff-prod F d _
+            ∙ sym (
+                Finset.sum_of_InjOn _ (Injective.inj_on (to_finsupp_antidiag-Injective d))
+                  (MapsTo.fold λ q _.
+                    Finset.mem_of_subset (Finset.finsupp_antidiag_mono v d)
+                      (to_finsupp_antidiag-mem-finsupp_antidiag q))
+                  (λ l hl n.
+                    aux_prod-coeff-eq-zero_of_not_mem-range (Z s) hl
+                      (rw (Finset.coe-univ, Set.image-univ) at n))
+                  λ q _. aux_prod-f-eq-prod-coeff q v (Z s))
+            ∙ sym (coeff-gen_fun f d)
+        where
+          Z : (s : Finset ℕ)
+              → ℕ# 0
+                ∉ Finset.map
+                    (add_right_embedding {G = ℕ}
+                      ⦃rcaG = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
+                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄
+                      1)
+                    s
+          Z s h =
+              obtain (Finset.mem-map.0 h)
+                λ a p. omega (sym (add_right_embedding_apply ⦃rcaG = _⦄ 1 a) ∙ p.1)
 
-    instance abbrev pub inhabited : {n : ℕ} → Inhabited (Partition n)
-    inhabited {n} = record { default = indiscrete n }
+          M : (d : ℕ) (s : Finset ℕ)
+              → s ≥ Finset.range d
+              → Finset.Icc 1 d
+                ⊆ Finset.map
+                    (add_right_embedding
+                      ⦃rcaG = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
+                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄
+                      1)
+                    s
+          M d s r = in_all₂ λ i h.
+              let (a, b) = Finset.mem-Icc.0 h in
+              let c1 : i - 1 + 1 ≡ i = sub-add_cancel a in
+              let c0 : i - 1 < d = first_of (omega (a, b), grind (a, b, nat_arith)) in
+              Finset.mem-map.1 (
+                ∣ (i - 1, (Finset.mem_of_subset r (Finset.mem-range.1 c0),
+                  add_right_embedding_apply ⦃rcaG = _⦄ 1 (i - 1) ∙ c1)) ∣₁)
 
-    pub indiscrete-parts : {n : ℕ} (hn : n ≢ 0) → (indiscrete n).parts ≡ ｛ n ｝
-    unfolding List.Permᵖ indiscrete
-    indiscrete-parts {n} hn = rw (of_sums-parts n ｛ n ｝ in_refl) (
-        Multiset.filter-eq_self.1
-          λ a ha. let h : a ≢ 0 = λ q. hn (sym (Multiset.mem-singleton.0 ha) ∙ q) in enc h)
+      pub Multipliable-gen_fun :
+          Multipliableᵘ {α = R ⟦X⟧}
+            λ (i : ℕ). 𝟙 + ∑' λ (j : ℕ). f (i + 1) (j + 1) • PowerSeries.X ^ ((i + 1) * (j + 1))
+      Multipliable-gen_fun = HasProd.multipliable HasProd-gen_fun
 
-    pub Partition-zero-parts : (p : Partition 0) → p.parts ≡ 𝟘
-    Partition-zero-parts p =
-        Multiset.eq-zero_of_forall_not_mem
-          λ x h. ne_of_gt (parts-pos p h) (Multiset.sum-eq-zero_iff.0 (parts-sum p) x h)
-
-    instance abbrev pub unique_partition_zero : Unique (Partition 0)
-    unique_partition_zero = record {
-      to_inhabited = inhabited;
-      uniq' = unfold law in λ x. in_eq (ext (rw (Partition-zero-parts x, Partition-zero-parts)));
-    }
-
-    pub Partition-one-parts : (p : Partition 1) → p.parts ≡ ｛ ℕ# 1 ｝
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    Partition-one-parts p = h ∙ (ap (λ c. Multiset.replicate c 1) h' ∙ Multiset.replicate-one 1)
-      where
-        h : p.parts ≡ Multiset.replicate (Multiset.card p.parts) 1
-        h = Multiset.eq-replicate-card.1 λ x hx.
-            le_antisymm (le_of_le_of_eq (Multiset.le-sum_of_mem hx) (parts-sum p)) (parts-pos p hx)
-
-        h' : Multiset.card p.parts ≡ 1
-        h' =
-            let s = rw Multiset.sum-replicate at (sym (ap Multiset.sum h) ∙ parts-sum p) in
-            sym (mul-one (Multiset.card p.parts)) ∙ s
-
-    instance abbrev pub unique_partition_one : Unique (Partition 1)
-    unique_partition_one = record {
-      to_inhabited = inhabited;
-      uniq' = unfold law in λ x. in_eq (ext (rw (Partition-one-parts x, Partition-one-parts)));
-    }
-
-    pub of_sym-one {ℓ} :
-        {σ : Type ℓ} ⦃cσ : Coded σ⦄ ⦃dσ : DecidableEq σ⦄ (s : Sym σ 1) → of_sym s ≡ indiscrete 1
-    of_sym-one s = ext (Partition-one-parts (of_sym s) ∙ sym (Partition-one-parts (indiscrete 1)))
-
-    -- The number of times a positive integer `i` appears in the partition
-    -- `of_sums n l hl` is the same as the number of times it appears in the multiset `l`.
-    -- (For `i ≡ 0`, the fact that the parts of a partition are nonzero combined with
-    -- `Multiset.count-eq-zero_of_not_mem` gives that this is `0` instead.)
-    pub count-of_sums_of_ne-zero :
-        {n : ℕ} {l : Multiset ℕ} (hl : Multiset.sum l ≐ n) {i : ℕ} (hi : i ≢ 0)
-        → Multiset.count i (of_sums n l hl).parts ≡ Multiset.count i l
-    unfolding of_sums
-    count-of_sums_of_ne-zero hl hi = Multiset.count-filter_of_pos (enc hi)
-
-    pub count-of_sums-zero : {n : ℕ} {l : Multiset ℕ} (hl : Multiset.sum l ≐ n)
-        → Multiset.count 0 (of_sums n l hl).parts ≡ 0
-    unfolding of_sums
-    count-of_sums-zero hl = Multiset.count-filter_of_neg λ h. out_not h in_refl
-
-    -- Show there are finitely many partitions by considering the surjection from compositions to
-    -- partitions.
-    instance abbrev pub fintype : (n : ℕ) → Fintype (Partition n)
-    fintype n = Fintype.of_surjective (of_composition n) of_composition_surj
-
-    -- The finset of those partitions in which every part satisfies a certain condition.
-    unfoldable pub restricted : (n : ℕ) (p : ℕ → Ω) ⦃dp : DecidablePred p⦄ → Finset (Partition n)
-    restricted n p = Finset.filter (λ x. ∀ᵖ λ (i : ℕ). i ∈ᵖ x.parts →ᵖ p i) Finset.univ
-
-    -- The finset of those partitions in which every part is used less than `m` times.
-    unfoldable pub count_restricted : (n m : ℕ) → Finset (Partition n)
-    count_restricted n m =
-        Finset.filter (λ x. ∀ᵖ λ (i : ℕ). i ∈ᵖ x.parts →ᵖ Multiset.count i x.parts <ᵖ m) Finset.univ
-
-    -- The finset of those partitions in which every part is odd.
-    unfoldable pub odds : (n : ℕ) → Finset (Partition n)
-    odds n = restricted n λ x. ¬ᵖ Evenᵖ x
-
-    -- The finset of those partitions in which each part is used at most once.
-    unfoldable pub distincts : (n : ℕ) → Finset (Partition n)
-    distincts n = Finset.filter (λ c. Multiset.Nodupᵖ c.parts) Finset.univ
-
-    pub count_restricted-two : (n : ℕ) → count_restricted n 2 ≡ distincts n
-    unfolding count_restricted distincts
-    count_restricted-two n = Finset.filter_congr λ x _. (fw x, bw x)
-      where
-        fw : (x : Partition n)
-            → El (∀ᵖ λ i. i ∈ᵖ x.parts →ᵖ Multiset.count i x.parts <ᵖ 2)
-            → Multiset.Nodup x.parts
-        fw x h = Multiset.Nodup.iff_count-le-one.1 λ a.
-            by_em (El (a ∈ᵖ x.parts))
-              (λ m. let r : Multiset.count a x.parts < 2 = h ⬝ a ⬝ m in omega nat_arith)
-              λ nm. rw (Multiset.count-eq-zero.1 nm) (omega nat_arith)
-
-        bw : (x : Partition n)
-            → Multiset.Nodup x.parts
-            → El (∀ᵖ λ i. i ∈ᵖ x.parts →ᵖ Multiset.count i x.parts <ᵖ 2)
-        bw x h = in_all₂ λ i m. let k = Multiset.Nodup.iff_count-le-one.0 h i in omega nat_arith
-
-    -- The finset of those partitions in which every part is odd and used at most once.
-    unfoldable pub odd_distincts : (n : ℕ) → Finset (Partition n)
-    odd_distincts n = odds n ∩ distincts n
-
-    -- If `1 ≤ a` and `a ≤ n`, partitions of `n` containing `a` as a part are equivalent to
-    -- partitions of `n - a`. The forward map removes one occurrence of `a`, and the inverse adds
-    -- `a` as a part.
-    unfoldable pub partition_with_part_equiv : {n a : ℕ} (ha1 : 1 ≤ a) (ha : a ≤ n)
-        → Subtype (λ (p : Partition n). a ∈ᵖ p.parts) ≃ Partition (n - a)
-    unfolding ◌⊆ₗᵖ◌
-    partition_with_part_equiv {a} ha1 ha =
-        Equiv.mk
-          (λ p. record {
-            parts = Multiset.erase p.0.parts a;
-            parts_pos' = λ i hi.
-                p.0.parts_pos' i (Multiset.Subset.unfold (Multiset.erase-subset a p.0.parts) i hi);
-            parts_sum' = in_eq (
-                omega only (nat_arith,
-                  rw (Multiset.sum-cons, parts-sum) at
-                    (ap Multiset.sum (Multiset.cons-erase p.1))));
-          })
-          (λ q.
-            (record {
-              parts = a ::ₘ q.parts;
-              parts_pos' = λ i hi.
-                  or_elim (Multiset.mem-cons.0 hi) (λ e. rw e (omega (nat_arith, ha1)))
-                    λ h. q.parts_pos' i h;
-              parts_sum' = in_eq (simp (Multiset.sum-cons, parts-sum, add-tsub_cancel_of_le ha));
-            },
-              simp (Multiset.mem-cons, logic) tt))
-          (in_all λ p. in_eq (Subtype.ext (ext (Multiset.cons-erase p.1))))
-          (in_all λ q. in_eq (ext (Multiset.erase-cons-head a q.parts)))
-
-    pub partition_with_part_equiv_apply_parts :
-        {n a : ℕ} (ha1 : 1 ≤ a) (ha : a ≤ n) (p : Subtype λ (p : Partition n). a ∈ᵖ p.parts)
-        → (⟦ partition_with_part_equiv ha1 ha ⟧ p).parts ≡ Multiset.erase p.0.parts a
-    unfolding DFunLike.coe Multiset.erase partition_with_part_equiv
-    partition_with_part_equiv_apply_parts ha1 ha p = refl
-
-    pub partition_with_part_equiv_symm_apply_parts :
-        {n a : ℕ} (ha1 : 1 ≤ a) (ha : a ≤ n) (p : Partition (n - a))
-        → (⟦ Equiv.symm (partition_with_part_equiv ha1 ha) ⟧ p).0.parts ≡ a ::ₘ p.parts
-    unfolding DFunLike.coe Multiset.cons partition_with_part_equiv
-    partition_with_part_equiv_symm_apply_parts ha1 ha p = refl
-
-  from Partition use
-      coded as Partition-coded, decidable_eq as Partition-decidable_eq,
-      inhabited as Partition-inhabited, unique_partition_zero as Partition-unique_partition_zero,
-      unique_partition_one as Partition-unique_partition_one, fintype as Partition-fintype
-
-pub from Nat.Partition use
-    coded as Nat-Partition-coded, decidable_eq as Nat-Partition-decidable_eq,
-    inhabited as Nat-Partition-inhabited,
-    unique_partition_zero as Nat-Partition-unique_partition_zero,
-    unique_partition_one as Nat-Partition-unique_partition_one, fintype as Nat-Partition-fintype
+      pub gen_fun-eq-tprod :
+          gen_fun f
+          ≡ ∏' λ (i : ℕ). 𝟙 + ∑' λ (j : ℕ). f (i + 1) (j + 1) • PowerSeries.X ^ ((i + 1) * (j + 1))
+      gen_fun-eq-tprod = sym (HasProd.tprod-eq HasProd-gen_fun)
 
 -- ── rulesets
-pub ruleset simps = (Nat.Partition.Partition-zero-parts, Nat.Partition.Partition-one-parts,
-    Nat.Partition.of_sym-map, Nat.Partition.of_sums-parts, Nat.Partition.indiscrete-parts,
-    Nat.Partition.of_composition-parts, Nat.Partition.of_sym-one, Nat.Partition.of_multiset-parts,
-    Nat.Partition.partition_with_part_equiv_apply_parts,
-    Nat.Partition.partition_with_part_equiv_symm_apply_parts)
+pub ruleset simps = (Nat.Partition.coeff-gen_fun)

@@ -1,203 +1,273 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The machine's side of each byte's value.
-mod Values {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use
-    Piece, Pieces, Share, Splits, becomes, half, in_halves, stays, to_first, to_second, whole
-from RattleLanguage.Bytes use in_range
-from RattleLanguage.Value use Byte
-from RattleMachine.History use Location
+-- What `wait`, a wake, a fence and the ordering of a `SeqCst` access do to the heap.
+mod Wait {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌at◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update, never
+from RattleAssertions.Quantifiers use exists, truth
+from RattleAssertions.Shares use whole
+from RattleAssertions.Views use no_accesses, ⊆_trans, ◌⊆◌
+from RattleLanguage.Bytes use Bytes, read_number
+from RattleLanguage.Options use is_some
+from RattleLanguage.Proofs.Options use All
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use
+    Access, History, Message, View, after_fence, after_wake, join, message_at_age, messages_at,
+    publish, record_access, view_if
+from RattleMachine.World use World, access_at
+from RattleMemory.Memory use Memory, ThreadId, load_bytes
+from RattleMemory.Result use Result, done, impossible, required, undefined, ◌>>=◌ as and_with
+from RattleSep.Assertion {𝓁} use ⊆_least
+from RattleSep.Derived {𝓁} use anything
 from RattleSep.Obtaining use learn
-from RattleSep.Quantifiers use for_all_facts
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.State.Cells {𝓁} use covered, over_change, over_join, over_split, owns_alike
-from RattleSpecs.Proofs.SepAssertion {𝓁} use comm, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
+from RattleSep.State.Accessing {𝓁} use succeeds
+from RattleSep.State.Ages {𝓁} use all_found, atomically, reach, same_latest, word_no_race
+from RattleSep.State.Bytes {𝓁} use
+    change_history, coherent_acquiring, my_view, state_acquiring, state_after_wake, state_contains,
+    state_extends, take_snapshot
+from RattleSep.State.Log {𝓁} use accessed
+from RattleSep.State.Messages {𝓁} use Position
+from RattleSep.State.Spans {𝓁} use by_address
+from RattleSep.State.Word {𝓁} use block_provenance, word_loads, word_location, word_open, word_read
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, assoc', first, forget, itself, join_⊆, mono, ⊆_left, ⊆_refl, ⊆_right, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
 from RattleSpecs.Proofs.SepScript {𝓁} use
-    basic, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Locations use covers
-from RattleTriples.Memory {𝓁} use Machine, over, value_piece, values_at
-from RattleTriples.State.Bytes {𝓁} use
-    Contents, Stored, absent, kept_piece, share_of, stored, values_state
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
+    begin, by, exact, finish, from, have, held, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use located
+from RattleTriples.Memory {𝓁} use Machine, fenced, word_at
+from RattleTriples.State {𝓁} use heap_state
+from RattleTriples.State.Bytes {𝓁} use contents_of
+from RattleTriples.State.Messages use latest_of
+pub from RattleTriples.State.Messages use number_in
+from native.List use length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
 from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub replaced : Location → (new : ℕ → Stored) → Contents → Contents
-replaced l new c b a = cond (covers l b a) (new a) (c b a)
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub AreNumbers : List Message → Type 0
+  AreNumbers = All λ (m : Message). is_some (number_in m) ≡ true
 
-abbrev pub may_be_written : Share → Stored → Bool
-may_be_written whole _ = true
-may_be_written (half _) absent = false
-may_be_written (half _) (stored _ writable) = writable
+  -- One way for a wait to read its word.
+  pub record Waited (me : ThreadId) (p : Pointer) (age : ℕ) (messages : List Message) (w : World)
+      : Type 0 where
+    pub position : Position (join (w.history.views me) (w.history.woken p.address)) messages
+    pub counted : age ≡ length position.passed
+    pub held : ℕ
+    pub was_read : number_in position.found ≡ some held
+    pub history : History
+    pub woken : w.history.woken ≡ history.woken
 
--- Memory has these bytes, and they are writable if the share is whole.
-abbrev pub Contains : Contents → Share → Location → (ℕ → Byte) → Type 0
-Contains c q l f =
-    (a : ℕ)
-    → in_range l.addresses a ≡ true
-    → c l.block a ≡ stored (f a) (may_be_written q (c l.block a))
+  mod _ {A : Type 0} (result : (held : ℕ) → History → A) (me : ThreadId) (p : Pointer) (age : ℕ)
+      (w : World) where
+    abbrev pub with_held : Access → ℕ → Result A
+    with_held new held = and_with (record_access me new w.history) λ h. done (result held h)
 
-Stored-set : IsSet Stored
-Stored-set = hlevel
+    abbrev pub with_found : Access → Message → Result A
+    with_found new found = and_with (required (number_in found)) (with_held new)
 
-abbrev full_piece : Share → Byte → ℕ → Piece (Option Byte)
-full_piece q x zero = some (q, some x)
-full_piece q x (suc _) = some (whole, none)
+    abbrev pub with_access : Bytes → Access → Result A
+    with_access current new =
+        and_with
+          (message_at_age (join (w.history.views me) (w.history.woken p.address)) age
+            (messages_at new.location current w.history))
+          (with_found new)
 
-abbrev spare_piece : Byte → ℕ → Piece (Option Byte)
-spare_piece x zero = some (half whole, some x)
-spare_piece x (suc _) = none
+    -- A wait is of this form.
+    abbrev pub futex_read : Result A
+    futex_read =
+        and_with (load_bytes w.memory p 4 4)
+          λ current. and_with (required (access_at p 4 false true)) (with_access current)
+
+some_number : (x : Option ℕ) → is_some x ≡ true → (n : ℕ) × (x ≡ some n)
+some_number (some n) _ = (n, refl)
+some_number none e = absurd cc
 
 mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  pub values_alike :
-      (c d : Contents) → ((b a : ℕ) → c b a ≡ d b a) → values_state c ⊢ values_state d
-  values_alike c d e = owns_alike M.bytes _ _ λ b a k. ap (λ s. kept_piece s k) (e b a)
+  pub heap_after_wake : (memory : Memory) (h : History) (me : ThreadId) (address : ℕ)
+      → heap_state memory h ⊢ heap_state memory (after_wake me address h)
+  unfolding heap_state
+  heap_after_wake memory h me address = mono (state_after_wake _ h me address) itself
 
-  one_value : (c : Contents) (l : Location) (f : ℕ → Byte) (a : ℕ)
-      → in_range l.addresses a ≡ true
-      → (q : Share) (s : Stored) → c l.block a ≡ s
-      → values_state c ∗ values_at q l f ⊢ truth (s ≡ stored (f a) (may_be_written q s))
-  unfolding over
-  one_value c l f a inside = by_cases
-    where
-      at_cell : (q : Share) (s : Stored)
-          → c l.block a ≡ s
-          → (k : ℕ) (u v : Share) (x y : Option Byte) → value_piece q (f a) k ≡ some (u, x)
-          → kept_piece s k ≡ some (v, y)
-          → values_state c ∗ values_at q l f ⊢ truth ((x ≡ y) × ¬ (u ≡ whole))
-      at_cell q s e k u v x y mine theirs =
-          comm _ _
-          ⨾ M.bytes.agree _ _ l.block a k u v x y
-              (covered l a (value_piece q (f a) k) inside ∙ mine)
-              (ap (λ t. kept_piece t k) e ∙ theirs)
-
-      by_cases : (q : Share) (s : Stored)
-          → c l.block a ≡ s
-          → values_state c ∗ values_at q l f ⊢ truth (s ≡ stored (f a) (may_be_written q s))
-      by_cases q absent e =
-          at_cell q absent e 0 _ _ _ _ refl refl ⨾ for_each λ h. let clash = h.0 in absurd cc
-      by_cases whole (stored x false) e =
-          at_cell whole _ e 1 _ _ _ _ refl refl ⨾ for_each λ h. absurd (h.1 refl)
-      by_cases whole (stored x true) e =
-          at_cell whole _ e 0 _ _ _ _ refl refl ⨾ for_each λ h. let agreed = h.0 in give cc
-      by_cases (half q) (stored x w) e =
-          at_cell (half q) _ e 0 _ _ _ _ refl refl ⨾ for_each λ h. let agreed = h.0 in give cc
-
-  pub values_contain : (c : Contents) (q : Share) (l : Location) (f : ℕ → Byte)
-      → values_state c ∗ values_at q l f ⊢ truth (Contains c q l f)
-  values_contain c q l f =
-      for_all_facts
-        (λ (z : (a : ℕ) × (in_range l.addresses a ≡ true)).
-          c l.block z.0 ≡ stored (f z.0) (may_be_written q (c l.block z.0)))
-        (λ _. Stored-set _ _) (λ z. one_value c l f z.0 z.1 q _ refl)
-      ⨾ for_each λ h. give λ a inside. h (a, inside)
-
-  abbrev elsewhere : Contents → Location → Pieces (Option Byte)
-  elsewhere c l b a k = cond (covers l b a) none (kept_piece (c b a) k)
-
-  inside_or_not : (new old : Stored) (k : ℕ) (b : Bool)
-      → Splits
-          (kept_piece (cond b new old) k)
-          (cond b none (kept_piece old k))
-          (cond b (kept_piece new k) none)
-  inside_or_not new old k true = to_second
-  inside_or_not new old k false = to_first
-
-  take_out : (c : Contents) (l : Location) (new : ℕ → Stored)
-      → ((a : ℕ) → in_range l.addresses a ≡ true → c l.block a ≡ new a)
-      → values_state c ⊢ M.bytes.owns (elsewhere c l) ∗ over M.bytes l λ a. kept_piece (new a)
-  unfolding over
-  take_out c l new e =
-      values_alike c (replaced l new c) (λ b a. already b a (covers l b a) refl)
-      ⨾ M.bytes.split _ _ _ λ b a k. inside_or_not (new a) (c b a) k (covers l b a)
-    where
-      already : (b a : ℕ) (t : Bool) → covers l b a ≡ t → c b a ≡ cond t (new a) (c b a)
-      already b a false _ = refl
-      already b a true h =
-          let parts : (b ≡ l.block) × (in_range l.addresses a ≡ true) = grind only h in
-          ap (λ i. c i a) parts.0 ∙ e a parts.1
-
-  put_back : (c : Contents) (l : Location) (new : ℕ → Stored)
-      → M.bytes.owns (elsewhere c l) ∗ over M.bytes l (λ a. kept_piece (new a))
-        ⊢ values_state (replaced l new c)
-  unfolding over
-  put_back c l new = M.bytes.join _ _ _ λ b a k. inside_or_not (new a) (c b a) k (covers l b a)
-
-  both_sides : (x : Byte) (w : Bool) (k : ℕ)
-      → Splits
-          (full_piece (share_of w) x k)
-          (kept_piece (stored x w) k)
-          (value_piece (share_of w) x k)
-  both_sides x w zero = in_halves
-  both_sides x true (suc k) = to_second
-  both_sides x false (suc k) = in_halves
-
-  spare_half : (x : Byte) (w : Bool) (k : ℕ)
-      → Splits (full_piece whole x k) (full_piece (share_of w) x k) (cond w none (spare_piece x k))
-  spare_half x true k = to_first
-  spare_half x false zero = in_halves
-  spare_half x false (suc k) = to_first
-
-  pub values_remove : (c : Contents) (l : Location) (f : ℕ → Byte)
+  pub heap_after_fence : (memory : Memory) (h : History) (me : ThreadId)
       → Update emp
-          (values_state c ∗ values_at whole l f)
-          (values_state (replaced l (λ _. absent) c))
-  values_remove c l f = by do
-    begin [ "state", "mine" ]
-    has ← learn [ "state", "mine" ] (values_contain c whole l f)
-    have [ "state" ] [ "rest", "kept" ] (take_out c l (λ a. stored (f a) true) has)
-    have [ "kept", "mine" ] [ "all" ] (
-        over_join _ _ (λ a. full_piece whole (f a)) (λ a. kept_piece (stored (f a) true))
-          (λ a. value_piece whole (f a)) λ a. both_sides (f a) true)
-    update [ "all" ] [ "all" ] (
-        basic (
-          over_change _ _ (λ a. full_piece whole (f a)) (λ _. kept_piece absent)
-            λ a. elim [ zero ↦ becomes | suc _ ↦ stays ]))
-    finish [ "rest", "all" ] (put_back c l λ _. absent)
+          (heap_state memory h)
+          (heap_state memory (after_fence me h) ∗ fenced (h.views me))
+  unfolding heap_state fenced
+  heap_after_fence memory h me = by do
+    begin [ "state", "blocks" ]
+    have [ "state" ] [ "state" ] (
+        change_history _ h (after_fence me h)
+          (record {
+            longer = omega;
+            accesses = λ _ _. refl;
+            messages = λ _ _ _. refl;
+            fenced = ⊆_right (h.views me) h.fenced;
+            woken = λ _. ⊆_refl;
+          })
+          refl
+          λ p. record {
+            views = (coherent_acquiring me h.fenced p.fenced p).views;
+            fenced = λ k e. let a = p.views me k in let b = p.fenced k in grind only (a, b, e);
+            released = p.released;
+            latest = p.latest;
+          })
+    update [ "state" ] [ "state", "past" ] (take_snapshot _ _)
+    finish [ "state", "blocks", "past" ] (
+        assoc' _ _ _
+        ⨾ mono itself (choosing _ (after_fence me h) (give (⊆_left (h.views me) h.fenced))))
 
-  pub values_insert : (c : Contents) (l : Location) (f : ℕ → Byte) (w : Bool)
-      → ((a : ℕ) → in_range l.addresses a ≡ true → c l.block a ≡ absent)
-      → Update emp
-          (values_state c)
-          (values_state (replaced l (λ a. stored (f a) w) c) ∗ values_at (share_of w) l f)
-  values_insert c l f w free = by do
-    begin [ "state" ]
-    have [ "state" ] [ "rest", "all" ] (take_out c l (λ _. absent) free)
-    update [ "all" ] [ "all" ] (
-        basic (
-          over_change _ _ (λ _. kept_piece absent) (λ a. full_piece whole (f a))
-            λ a. elim [ zero ↦ becomes | suc _ ↦ stays ]))
-    have [ "all" ] [ "all", "_" ] (
-        over_split _ _ (λ a. full_piece whole (f a)) (λ a. full_piece (share_of w) (f a))
-          (λ a k. cond w none (spare_piece (f a) k)) λ a. spare_half (f a) w)
-    have [ "all" ] [ "kept", "mine" ] (
-        over_split _ _ (λ a. full_piece (share_of w) (f a)) (λ a. kept_piece (stored (f a) w))
-          (λ a. value_piece (share_of w) (f a)) λ a. both_sides (f a) w)
-    have [ "rest", "kept" ] [ "state" ] (put_back c l λ a. stored (f a) w)
-    finish [ "state", "mine" ] itself
+  pub heap_fenced : (memory : Memory) (h : History) (me : ThreadId) (U : View)
+      → heap_state memory (after_fence me h) ∗ fenced U
+        ⊢ truth (join (h.views me) U ⊆ (after_fence me h).views me)
+  unfolding heap_state fenced
+  heap_fenced memory h me U = by do
+    from [ "heap", "fenced" ]
+    old ← obtain "fenced" itself
+    within ← obtain "fenced" itself
+    extends ← learn [ "heap", "fenced" ] (mono (first _) itself ⨾ state_extends _ _ _)
+    let mine = ⊆_right h.fenced (h.views me)
+    let all =
+        join_⊆ mine
+          (⊆_trans within (⊆_trans extends.fenced (join_⊆ mine (⊆_left h.fenced (h.views me)))))
+    exact [] (give (subst (λ V. join (h.views me) U ⊆ V) (sym (my_view me h.fenced h)) all))
 
-  pub values_write : (c : Contents) (l : Location) (f g : ℕ → Byte)
-      → Update emp
-          (values_state c ∗ values_at whole l f)
-          (values_state (replaced l (λ a. stored (g a) true) c) ∗ values_at whole l g)
-  values_write c l f g =
-      values_remove c l f
-      ▸ values_insert (replaced l (λ _. absent) c) l g true (λ a inside.
-        let here : covers l l.block a ≡ true = grind in ap (λ t. cond t absent (c l.block a)) here)
-      ▸ entailed (
-          mono
-            (values_alike (replaced l (λ a. stored (g a) true) (replaced l (λ _. absent) c))
-              (replaced l (λ a. stored (g a) true) c)
-              λ b a. again (stored (g a) true) (c b a) (covers l b a))
-            itself)
-    where
-      again : (new old : Stored) (t : Bool) → cond t new (cond t absent old) ≡ cond t new old
-      again new old true = refl
-      again new old false = refl
+  pub was_fenced : (memory : Memory) (h : History) (U : View)
+      → heap_state memory h ∗ fenced U ⊢ truth (U ⊆ h.fenced)
+  unfolding heap_state fenced
+  was_fenced memory h U = by do
+    from [ "heap", "fenced" ]
+    old ← obtain "fenced" itself
+    within ← obtain "fenced" itself
+    extends ← learn [ "heap", "fenced" ] (mono (first _) itself ⨾ state_extends _ _ _)
+    exact [] (give (⊆_trans within extends.fenced))
+
+  pub heap_nothing_fenced : (memory : Memory) (h : History)
+      → Update emp (heap_state memory h) (heap_state memory h ∗ fenced no_accesses)
+  unfolding heap_state fenced
+  heap_nothing_fenced memory h = by do
+    begin [ "state", "blocks" ]
+    update [ "state" ] [ "state", "past" ] (take_snapshot _ _)
+    finish [ "state", "blocks", "past" ] (assoc' _ _ _ ⨾ mono itself (choosing _ h (give ⊆_least)))
+
+  pub heap_catches_up : (memory : Memory) (h : History) (me : ThreadId) (wanted : Bool)
+      → heap_state memory h
+        ⊢ heap_state memory (RattleMachine.History.learn me (view_if wanted h.fenced) h)
+  unfolding heap_state
+  heap_catches_up memory h me wanted =
+      mono
+        (state_acquiring _ h me (view_if wanted h.fenced)
+          λ p k e. let a = p.fenced k in grind only (a, e))
+        itself
+
+  pub heap_publishes : (memory : Memory) (h : History) (me : ThreadId) (wanted : Bool)
+      → let V = view_if wanted (h.views me) in
+        Update emp (heap_state memory h) (heap_state memory (publish V h) ∗ fenced V)
+  unfolding heap_state fenced
+  heap_publishes memory h me wanted = by do
+    begin [ "state", "blocks" ]
+    let V = view_if wanted (h.views me)
+    have [ "state" ] [ "state" ] (
+        change_history _ h (publish V h)
+          (record {
+            longer = omega;
+            accesses = λ _ _. refl;
+            messages = λ _ _ _. refl;
+            fenced = ⊆_right V h.fenced;
+            woken = λ _. ⊆_refl;
+          })
+          refl
+          λ p. record {
+            views = p.views;
+            fenced = λ k e. let a = p.views me k in let b = p.fenced k in grind only (a, b, e);
+            released = p.released;
+            latest = p.latest;
+          })
+    update [ "state" ] [ "state", "past" ] (take_snapshot _ _)
+    finish [ "state", "blocks", "past" ]
+        (assoc' _ _ _ ⨾ mono itself (choosing _ (publish V h) (give (⊆_left V h.fenced))))
+
+  mod _ ⦃D : Declarations⦄ {A : Type 0} (result : (held : ℕ) → History → A) (me : ThreadId)
+      (p : Pointer) (age : ℕ) (w : World) (start U : View) (messages : List Message) where
+    abbrev pub wait_step : Result A → Assertion
+    wait_step undefined = never
+    wait_step impossible = emp
+    wait_step (done a) =
+        exists λ (z : (how : Waited me p age messages w) × (result how.held how.history ≡ a)).
+          heap_state w.memory z.0.history
+          ∗ word_at p 4 start messages at join U (z.0.history.views me)
+
+    pub wait_defined : (r : Result A) → wait_step r ⊢ truth (¬ (r ≡ undefined))
+    wait_defined undefined = anything
+    wait_defined impossible = give λ e. cc
+    wait_defined (done _) = forget ⨾ give λ e. cc
+
+    pub heap_wait :
+        start ⊆ w.history.views me
+        → AreNumbers messages
+        → Update emp
+            (heap_state w.memory w.history ∗ word_at p 4 start messages at U)
+            (wait_step (futex_read result me p age w))
+    unfolding heap_state
+    heap_wait since numbers = by do
+      begin [ "heap", "word" ]
+      have [ "heap" ] [ "state", "blocks" ] itself
+      have [ "state", "word" ] [ "all" ]
+          (word_open (contents_of w.memory) w.history me p 4 start U messages since)
+      z ← obtain "all" itself
+      have [ "all" ] [ "state", "parts" ] itself
+      let l = word_location z
+      let new = atomically l false
+      let current = (latest_of messages).bytes
+      has ←
+          learn [ "state", "parts" ]
+            (mono itself (first _) ⨾ state_contains _ _ whole l (by_address p current))
+      let begun : futex_read result me p age w ≡ with_access result me p age w current new =
+          subst
+            (λ (q : Pointer).
+              futex_read result me q age w
+              ≡ and_with (load_bytes w.memory q 4 4) λ bytes.
+                with_access result me q age w bytes
+                  (atomically (located z.form.block q.address 4) false))
+            (block_provenance p z.form.block z.form.in_block) refl
+          ∙ ap (λ x. and_with x λ bytes. with_access result me p age w bytes new)
+              (word_loads w.memory z has)
+      let after = λ (x : Result Message). and_with x (with_found result me p age w new)
+      elim (reach (⊆_trans since (⊆_left (w.history.views me) (w.history.woken p.address))) age
+          messages (messages_at l current w.history) z.past.alike) [
+            | inl e ↦ finish [] (along wait_step (sym (begun ∙ ap after e)))
+            | inr r ↦ do
+              let it = r.position
+              let number = some_number (number_in it.found) (
+                  all_found (λ m. is_some (number_in m) ≡ true) it.found it.older it.passed
+                    (subst AreNumbers it.parts numbers))
+              let how : Waited me p age messages w = record {
+                position = it;
+                counted = r.counted;
+                held = number.0;
+                was_read = number.1;
+                history = accessed me new w.history;
+                woken = refl;
+              }
+              update [ "state", "parts" ] [ "state", "word" ]
+                  (word_read (contents_of w.memory) me z)
+              finish [ "state", "blocks", "word" ] (
+                  assoc' _ _ _
+                  ⨾ choosing _ (how, refl) itself
+                  ⨾ along wait_step (
+                      sym (
+                        begun
+                        ∙ ap after r.computed
+                        ∙ ap (λ x. and_with (required x) (with_held result me p age w new))
+                            (ap (read_number D.target.endianness 4) (same_latest r.alike).0
+                              ∙ number.1)
+                        ∙ ap (λ x. and_with x λ h. succeeds (result number.0 h))
+                            (word_no_race me false z.past since))))
+          ]

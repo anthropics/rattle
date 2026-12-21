@@ -1,582 +1,257 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The schedule oracle.
-//!
-//! THE CONTRACT (docs/parallelism.md): what antt says of a library does not depend on how many
-//! threads it is given. The same modules and declarations in the same order with the same verdicts,
-//! messages, step counts, peak bytes, goals and notes; the same kernel items, each kind in the same
-//! order, with the same content hashes, reads and mentions; the same printed lines; the same files in
-//! the cache directory, byte for byte.
-//!
-//! For each thread count a tree is checked over an empty cache directory of its own (cold) and again
-//! over what that run wrote (warm). All of it runs at once. Each run is compared with the run of the
-//! same kind, cold or warm, at the first thread count. Those two elaborate the same modules and load
-//! the same ones from the cache, so they must also have issued as many kernel ids ([`Seen::ids`]). With
-//! the same items, that means as many ids left empty by a refused candidate or a withdrawn item.
-//!
-//! The tree is also checked once without a cache and compared with the first cold run, for the
-//! modules that the cold run elaborated. (In a project of two libraries the second loads what the
-//! first wrote.) `CheckOptions` has no thread count outside its cache today. When it gets one, the
-//! run without a cache belongs at every thread count too: [`options`] names every field, so that a new
-//! one stops the build here.
-//!
-//! NOT COVERED: each thread count is tried once, so a rare interleaving can slip through (the pool
-//! that elaborates declarations will have to offer seeded schedules, as antt-text's does for
-//! tests/parallel_oracle.rs, and this test will have to use them);
-//! a cache that is valid for some modules only; the
-//! elaborator's name table; the order of definitions against data declarations and records.
+//! Sealed constants and proposition symbols (`docs/kernel/sealed.md`): what is argued there, asked of every
+//! accept fixture of the area `sealed`. (Subject reduction is asked of them, as of every accept fixture, by
+//! `normal_forms_recheck.rs`: a definition's normal form, taken under the hypotheses that its own λs assume and
+//! under no other, is admitted again at its declared type.)
 
-mod common;
+use antt_elab::session::kernel::core_session;
+use antt_terms::globals::{DefBody, Globals};
+use antt_terms::syntax::{DefId, Tm, TmId};
+use antt_text::lexer::{Tok, lex};
+use antt_text::{Item, Session};
+use std::collections::BTreeSet;
+use std::path::Path;
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-
-#[path = "common/seen.rs"]
-mod seen;
-use seen::*;
-
-/// The thread counts compared, as `-j` counts them. The first is the reference.
-const THREADS: [usize; 4] = [1, 4, 16, 64];
-
-/// One run: what it showed of each library, and the cache directory's files afterward.
-type Run = (Vec<Seen>, BTreeMap<String, Vec<u8>>);
-
-fn run(
-    root: &Path,
-    stack: antt_terms::StackBudget,
-    cache: Option<(&Path, usize)>,
-) -> Result<Run, String> {
-    let project = antt_elab::project::Project::read(&root.join(antt_elab::project::PROJECT_FILE))?;
-    let libraries = own_libraries(root, &project);
-    if libraries.is_empty() {
-        return Err("the project file lists no library under this tree: nothing to compare".into());
-    }
-    let mut all = Vec::new();
-    for lib in libraries {
-        let mut opts = options(stack, cache, false);
-        // (antt's extensions, none enabled, as the command hands them down: a project file enables its own)
-        let registry = antt_terms::native::NativeRegistry::new(antt_native::ALL);
-        opts.natives = antt_terms::native::NativeSet::none_of(registry);
-        let checked = antt_elab::session::check_library(&project, lib, opts)?;
-        if is_accepted_whole(root) && !checked.accepted() {
-            return Err("it is not accepted, so this test compares little".into());
-        }
-        internal::none(internal::in_library(&checked));
-        all.push(seen(&project.libraries[lib].name, &checked));
-    }
-    Ok((all, cache.map_or_else(BTreeMap::new, |(d, _)| files_of(d))))
-}
-
-/// Whether the tree at `root` is one of antt's own libraries, of which every declaration is admitted. (A library that is refused at every
-/// thread count compares little.)
-fn is_accepted_whole(root: &Path) -> bool {
-    ["lib", "lib/native", "lib/native-text"]
-        .iter()
-        .any(|tree| root.ends_with(tree))
-}
-
-/// One leg of tree number `n`: no cache, or a thread count's cold and warm runs. A panic in it comes
-/// back as an error that says which run it was.
-fn leg(
-    n: usize,
-    root: PathBuf,
-    threads: Option<usize>,
-) -> std::thread::JoinHandle<Result<Vec<Run>, String>> {
-    std::thread::spawn(move || {
-        let at = std::sync::Arc::new(std::sync::Mutex::new("before any run"));
-        let now = at.clone();
-        let done = std::panic::catch_unwind(move || {
-            antt_terms::with_large_stack(move |stack| {
-                let Some(threads) = threads else {
-                    *now.lock().unwrap() = "the run without a cache";
-                    return Ok(vec![run(&root, stack, None)?]);
-                };
-                let dir = std::env::temp_dir().join(format!(
-                    "antt-schedule-oracle-{}-{n}-{threads}",
-                    std::process::id()
-                ));
-                let _ = std::fs::remove_dir_all(&dir);
-                *now.lock().unwrap() = "the cold run";
-                let cold = run(&root, stack, Some((&dir, threads)));
-                *now.lock().unwrap() = "the warm run";
-                let both =
-                    cold.and_then(|c| Ok(vec![c, run(&root, stack, Some((&dir, threads)))?]));
-                let _ = std::fs::remove_dir_all(&dir);
-                both
-            })
-        });
-        done.unwrap_or_else(|panic| {
-            let what = (panic.downcast_ref::<String>().map(String::as_str))
-                .or_else(|| panic.downcast_ref::<&str>().copied())
-                .unwrap_or("(no message)");
-            Err(format!("antt PANICKED in {}: {what}", at.lock().unwrap()))
-        })
-    })
-}
-
-/// Compare the trees at `roots` (numbered from `first`, to keep their cache directories apart from
-/// another test's), every leg of every tree at once. Panics with every difference found. Returns,
-/// summed over the trees, how many definition, data and record ids hold no item after the cold run at
-/// the reference thread count.
-fn compare(first: usize, roots: Vec<PathBuf>) -> [usize; 3] {
-    let legs: Vec<_> = (roots.iter().enumerate())
-        .map(|(i, root)| {
-            let counted: Vec<_> = (THREADS.iter())
-                .map(|&t| leg(first + i, root.clone(), Some(t)))
-                .collect();
-            (root.clone(), leg(first + i, root.clone(), None), counted)
+/// Every accept fixture of the area: its file name and its text.
+fn fixtures() -> Vec<(String, String)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/accept/sealed");
+    let mut all: Vec<(String, String)> = std::fs::read_dir(dir)
+        .expect("the area's folder")
+        .map(|e| e.expect("an entry").path())
+        .filter(|p| p.extension().is_some_and(|e| e == "antt"))
+        .map(|p| {
+            let name = p
+                .file_name()
+                .expect("a file")
+                .to_string_lossy()
+                .into_owned();
+            (name, std::fs::read_to_string(&p).expect("a text"))
         })
         .collect();
-    let join = |h: std::thread::JoinHandle<Result<Vec<Run>, String>>| h.join().expect("caught");
-    let (mut failures, mut loaded_in_all, mut ids_used_up) = (Vec::new(), 0, [0; 3]);
-    for (root, plain, counted) in legs {
-        let tag = std::fs::canonicalize(&root)
-            .unwrap_or(root)
-            .display()
-            .to_string();
-        let plain = join(plain);
-        let mut ok = Vec::new();
-        for (&t, r) in THREADS.iter().zip(counted.into_iter().map(join)) {
-            match r {
-                Ok(r) => ok.push((t, r)),
-                Err(e) => failures.push(format!("{tag} at -j {t}: {e}")),
-            }
+    all.sort();
+    assert!(all.len() >= 10, "only {} fixtures", all.len());
+    all
+}
+
+fn loaded(name: &str, text: &str) -> Session {
+    let mut session = core_session(antt_terms::StackBudget::UNLIMITED);
+    if let Err(e) = session.load(text) {
+        panic!("{name}: {e}\n{text}");
+    }
+    session
+}
+
+/// How many sealed constants the session holds.
+fn seals_in(g: &Globals) -> usize {
+    let defs = g.defs().iter().flatten();
+    defs.filter(|d| d.body == DefBody::Sealed).count()
+}
+
+/// `text` with `⊤` for every `Υ c`.
+fn symbols_read_as_true(text: &str) -> String {
+    let tokens = lex(text, 0, text.len()).expect("printed text is lexed");
+    let (mut out, mut from) = (String::new(), 0);
+    for pair in tokens.windows(2) {
+        if pair[0].0 == Tok::KwSym {
+            out += &text[from..pair[0].1.start];
+            out.push('⊤');
+            from = pair[1].1.end;
         }
-        let Some((reference_threads, reference)) = ok.first() else {
+    }
+    out + &text[from..]
+}
+
+/// `text` with every `sealed f {ᾱ} : Sub A [ψ ↦ u]` turned into `f {ᾱ} : A` and `f = u`. No other text is touched: a
+/// reference to `f` has the type `A` before and after.
+fn seals_read_as_definitions(text: &str) -> String {
+    let tokens = lex(text, 0, text.len()).expect("printed text is lexed");
+    let starts_a_line = |at: usize| at == 0 || text.as_bytes()[at - 1] == b'\n';
+    let (mut out, mut from) = (String::new(), 0);
+    for (k, (tok, span)) in tokens.iter().enumerate() {
+        if *tok != Tok::KwSealed {
             continue;
-        };
-        let mut differ = |with: String, d: Option<String>| {
-            if let Some(d) = d {
-                failures.push(format!("{tag}: {with}: {d}"));
-            }
-        };
-        // the comparison is of something: declarations, cache files, and a warm run that loaded what
-        // the cold one cached (which is nothing for a tree whose every module has holes)
-        let declarations: usize = (reference[0].0.iter())
-            .flat_map(|s| s.verdicts.iter().map(|(_, v)| v.lines().count() - 1))
-            .sum();
-        let (cached, loaded): (usize, usize) = (
-            reference[0].0.iter().map(|s| s.cached).sum(),
-            reference[1].0.iter().map(|s| s.loaded).sum(),
+        }
+        let rest = &tokens[k + 1..];
+        let len = (rest.iter().position(|(_, s)| starts_a_line(s.start))).unwrap_or(rest.len());
+        let decl = &rest[..len];
+        assert_eq!(
+            decl.last().map(|(t, _)| t),
+            Some(&Tok::RBrack),
+            "a Sub as written"
         );
-        differ(
-            "the oracle itself".into(),
-            (declarations == 0 || reference[0].1.is_empty() || loaded < cached).then(|| {
-                format!(
-                    "too little was compared: {declarations} declaration(s), {} cache file(s), {cached} module(s) cached by the cold run, {loaded} loaded by the warm one",
-                    reference[0].1.len()
-                )
-            }),
-        );
-        loaded_in_all += loaded;
-        for (k, kind) in ["definition ", "data ", "record "].iter().enumerate() {
-            let held = |s: &Seen| s.items.iter().filter(|i| i.0.starts_with(kind)).count();
-            ids_used_up[k] += (reference[0].0.iter().map(|s| s.ids[k] - held(s))).sum::<usize>();
-        }
-        // the verdict and the list of axioms: those of the reference's cold run in every run, its own warm one too
-        let rests_on = |s: &Seen| vec![("as a whole".to_string(), s.rests_on.clone())];
-        for (t, runs) in &ok {
-            for (which, x) in ["cold", "warm"].iter().zip(runs) {
-                for (a, b) in reference[0].0.iter().zip(&x.0) {
-                    let with = format!(
-                        "library {}, {which}, -j {t} against the reference, cold at -j {reference_threads}",
-                        a.library
-                    );
-                    differ(
-                        with,
-                        first_difference("what the run rests on", &rests_on(a), &rests_on(b)),
-                    );
-                }
-            }
-        }
-        for (t, runs) in &ok[1..] {
-            for (which, (r, x)) in ["cold", "warm"].iter().zip(reference.iter().zip(runs)) {
-                for (a, b) in r.0.iter().zip(&x.0) {
-                    let with = format!(
-                        "library {}, {which}, -j {t} against the reference -j {reference_threads}",
-                        a.library
-                    );
-                    differ(
-                        with.clone(),
-                        first_difference("module", &a.modules, &b.modules),
-                    );
-                    differ(
-                        with.clone(),
-                        first_difference("kernel item", &a.items, &b.items),
-                    );
-                    differ(
-                        with.clone(),
-                        first_difference("how it came in: definition", &a.ledger, &b.ledger),
-                    );
-                    let session = |s: &Seen| {
-                        let whole = format!(
-                            "{}; on trust {:?}; ids issued {:?}",
-                            s.session, s.on_trust, s.ids
-                        );
-                        vec![("as a whole".to_string(), whole)]
-                    };
-                    differ(
-                        with,
-                        first_difference("the session", &session(a), &session(b)),
-                    );
-                }
-                let with = format!("{which}, -j {t} against the reference -j {reference_threads}");
-                differ(with, compare_files(&r.1, &x.1));
-            }
-        }
-        match plain {
-            Err(e) => failures.push(format!("{tag} without a cache: {e}")),
-            Ok(plain) => {
-                for (a, b) in reference[0].0.iter().zip(&plain[0].0) {
-                    let with = format!(
-                        "library {}, no cache against the reference, cold at -j {reference_threads}",
-                        a.library
-                    );
-                    let both: Named = (b.verdicts.iter())
-                        .filter(|(n, _)| a.verdicts.iter().any(|(m, _)| m == n))
-                        .cloned()
-                        .collect();
-                    differ(with.clone(), first_difference("module", &a.verdicts, &both));
-                    differ(
-                        with,
-                        first_difference("what the run rests on", &rests_on(a), &rests_on(b)),
-                    );
-                }
-            }
-        }
-        eprintln!(
-            "SCHEDULE-ORACLE: {tag}: {declarations} declaration(s), {} cache file(s), {loaded} module(s) loaded warm",
-            reference[0].1.len()
-        );
+        // the bracket that the last one closes, and the first ↦ in it: ψ holds neither
+        let mut depth = 0;
+        let open = (decl.iter())
+            .rposition(|(t, _)| {
+                depth += i32::from(*t == Tok::RBrack) - i32::from(*t == Tok::LBrack);
+                depth == 0
+            })
+            .expect("the bracket is opened");
+        let arrow =
+            (decl[open..].iter().position(|(t, _)| *t == Tok::MapsTo)).expect("a face") + open;
+        // (the first `Sub` is the declared type's own: level parameters hold none)
+        let sub = (decl.iter().position(|(t, _)| *t == Tok::KwSub)).expect("a Sub as written");
+        assert_eq!(decl[sub - 1].0, Tok::Colon, "a Sub as written");
+        let (name, end) = (decl[0].1, decl[len - 1].1);
+        out += &text[from..span.start];
+        out += &text[name.start..decl[sub].1.start];
+        out += text[decl[sub].1.end..decl[open].1.start].trim();
+        let u = text[decl[arrow].1.end..end.start].trim();
+        out += &format!("\n{} = {u}", &text[name.start..name.end]);
+        from = end.end;
     }
-    assert!(
-        loaded_in_all > 0 || !failures.is_empty(),
-        "SCHEDULE-ORACLE: no warm run loaded a module from its cache, so no load was compared: \
-         the oracle, or the cache, is broken"
-    );
-    assert!(
-        failures.is_empty(),
-        "SCHEDULE-ORACLE: {} difference(s). What antt says of a library must not depend on the thread \
-         count (docs/parallelism.md, \"The contract for threads\"): the change under test broke that. To see \
-         one pair: ANTT_CACHE_DIR=/tmp/a antt check -j 1 TREE, then the same with another directory and \
-         the other -j (twice each for the warm run); `antt report FILE` gives a declaration's figures.\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
-    ids_used_up
+    out + &text[from..]
 }
 
+/// Unsealing (`sealed.md`, "Nothing is assumed"): with the symbols' declarations left out, `⊤` for every symbol and the
+/// definition `f : A = u` for every sealed constant, what was admitted is admitted, and by ordinary definitions alone.
 #[test]
-fn the_quick_trees_check_the_same_at_every_thread_count() {
-    let root = antt_root();
-    let errors = project_with_errors("schedule-oracle-trees");
-    let mut roots = vec![
-        root.join("lib"),
-        root.join("port/cubical"),
-        root.join("docs/primer"),
-        errors.clone(),
-    ];
-    roots.extend(fixture_libraries());
-    let ids_used_up = compare(0, roots);
-    let _ = std::fs::remove_dir_all(errors);
-    assert!(
-        ids_used_up.iter().all(|&n| n > 0),
-        "SCHEDULE-ORACLE: over all the trees, ids that hold no item (definitions, data declarations, \
-         records): {ids_used_up:?}. A 0 means that no candidate of that kind was refused and no item \
-         withdrawn, so comparing id counts tested nothing for that kind. Add to project_with_errors \
-         (tests/common/seen.rs) a module in which the kernel refuses a candidate of that kind."
-    );
+fn every_fixture_is_admitted_unsealed() {
+    let mut seals = 0;
+    for (name, text) in fixtures() {
+        let sealed = loaded(&name, &text);
+        let report = sealed.globals().trust_report();
+        assert!(
+            antt_elab::session::kernel::is_clean(&report),
+            "{name}: {report:?}"
+        );
+        seals += seals_in(sealed.globals());
+        let printed = sealed.print_all(antt_terms::StackBudget::UNLIMITED);
+        let printed = printed.expect("printed");
+        // (a declaration of a symbol is printed on a line of its own)
+        let (declared, kept): (Vec<&str>, Vec<&str>) =
+            printed.lines().partition(|l| l.starts_with("symbol "));
+        let unsealed = seals_read_as_definitions(&symbols_read_as_true(&kept.join("\n")));
+        assert!(
+            !unsealed.contains('Υ') && !unsealed.contains("sealed"),
+            "{name}:\n{unsealed}"
+        );
+        let open = loaded(&name, &unsealed);
+        assert_eq!(
+            open.items().len() + declared.len(),
+            sealed.items().len(),
+            "{name}"
+        );
+        let report = open.globals().trust_report();
+        assert!(
+            antt_elab::session::kernel::is_clean(&report),
+            "{name}: {report:?}"
+        );
+        assert_eq!(seals_in(open.globals()), 0, "{name}");
+    }
+    assert!(seals >= 10, "only {seals} sealed constants were unsealed");
 }
 
+/// The symbols in `t`, and those in the face of each sealed constant that it mentions. With `assumed_only`, the
+/// latter are left out.
+fn symbols(g: &Globals, t: TmId, assumed_only: bool, out: &mut BTreeSet<DefId>) {
+    let ts = g.terms();
+    match ts.get(t) {
+        Tm::CofSym(d) => drop(out.insert(d)),
+        Tm::Def(c, _) if !assumed_only => {
+            let def = g.def(c).expect("admitted");
+            if let (DefBody::Sealed, Tm::SubTy(_, psi, _)) = (def.body, ts.get(def.ty)) {
+                symbols(g, psi, false, out);
+            }
+        }
+        _ => (ts.children(t).into_iter()).for_each(|c| symbols(g, c, assumed_only, out)),
+    }
+}
+
+/// No body is read across a seal. Say that `d` stands behind a seal if some sealed constant's term is `d` or `d *`.
+/// The check of an item that assumes no symbol at all reads the body of no such `d`, though it mentions the sealed
+/// constants. So an edit to that body does not move the item's verdict. (In these fixtures such an item does not name
+/// `d` at all. An item that named it outright could unfold it: it is an ordinary definition.)
 #[test]
-fn the_two_large_ports_check_the_same_at_every_thread_count() {
-    let root = antt_root();
-    compare(
-        100,
-        vec![root.join("port/collections"), root.join("port/seplogic")],
-    );
-}
-
-/// `lib/native` and `lib/native-text`, which no tree above checks: lib's project file lists neither. Their project files enable native
-/// extensions, and a module of the first calls `omega`, a tactic that keeps tables for the length of a call. Each lists `std`
-/// too, and each cold run elaborates what it imports of them again, which takes minutes. So no gate runs this:
-/// `cargo test -p antt --test schedule_oracle -- --ignored`.
-#[test]
-#[ignore = "minutes: each cold run elaborates the imports; run with --ignored"]
-fn the_native_libraries_check_the_same_at_every_thread_count() {
-    let root = antt_root();
-    compare(
-        500,
-        vec![root.join("lib/native"), root.join("lib/native-text")],
-    );
-}
-
-/// What the command prints, and in what order: exit status, standard output, and standard error less
-/// the seconds and the note that the machine is short of memory; without a cache, over an empty cache directory, over what that run wrote, over that
-/// less the artifacts, and over an empty one again under `--allow-holes`; and the cache directory's
-/// files after each of those four. (The two streams are captured apart, so their order
-/// against each other is not compared.) From `-j 2` on the command elaborates a library's modules on
-/// threads (docs/parallelism.md), which `check_library`, above, never does.
-fn the_command_says_the_same(first: usize, roots: Vec<PathBuf>, threads: &[usize]) {
-    let once = |root: &Path, threads: usize, dir: Option<&Path>, holes: bool| -> String {
-        let mut c = std::process::Command::new(common::antt_program());
-        c.arg("check").arg("-j").arg(threads.to_string());
-        if holes {
-            c.arg("--allow-holes");
+fn an_item_that_assumes_no_symbol_reads_no_body_behind_a_seal() {
+    let (mut across, mut shut) = (0, 0);
+    for (name, text) in fixtures() {
+        let session = loaded(&name, &text);
+        let g = session.globals();
+        // (each with the symbols of that constant's face)
+        let mut behind_a_seal: Vec<(DefId, BTreeSet<DefId>)> = Vec::new();
+        let defs = g.defs().iter().flatten();
+        for d in defs.filter(|d| d.body == DefBody::Sealed) {
+            let Tm::SubTy(_, psi, u) = g.terms().get(d.ty) else {
+                unreachable!("the shape rule")
+            };
+            let held = match g.terms().get(u) {
+                Tm::App(f, _) => f,
+                _ => u,
+            };
+            if let Tm::Def(held, _) = g.terms().get(held) {
+                let mut face = BTreeSet::new();
+                symbols(g, psi, false, &mut face);
+                behind_a_seal.push((held, face));
+            }
         }
-        match dir {
-            Some(dir) => c.env("ANTT_CACHE_DIR", dir),
-            None => c.arg("--no-cache"),
-        };
-        let out = (c.arg(root).env_remove("ANTT_CACHE_DEBUG").output()).expect("antt runs");
-        let err = String::from_utf8_lossy(&out.stderr);
-        // "… in 3.41 s" at a line's end
-        let err: Vec<&str> = (err.lines())
-            .filter(|l| !l.starts_with("antt: memory is short"))
-            .map(
-                |l| match l.strip_suffix(" s").and_then(|l| l.rsplit_once(" in ")) {
-                    Some((before, seconds)) if seconds.parse::<f64>().is_ok() => before,
-                    _ => l,
-                },
-            )
-            .collect();
-        format!(
-            "exit status {:?} ({})\n{}\n{}",
-            out.status.code(),
-            out.status,
-            String::from_utf8_lossy(&out.stdout),
-            err.join("\n")
-        )
-    };
-    type Files = BTreeMap<String, Vec<u8>>;
-    let said = |n: usize, root: &Path, threads: usize| -> (Named, [Files; 4]) {
-        let dir = std::env::temp_dir().join(format!(
-            "antt-schedule-oracle-{}-{}-{threads}",
-            std::process::id(),
-            first + n
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        let plain = once(root, threads, None, false);
-        let (cold, after_cold) = (once(root, threads, Some(&dir), false), files_of(&dir));
-        let (warm, after_warm) = (once(root, threads, Some(&dir), false), files_of(&dir));
-        // (the artifacts go, the record packs stay: every group is installed from its record)
-        for file in after_warm.keys().filter(|f| !f.ends_with(".decls.oantt")) {
-            common::remove_file(dir.join(file)).expect("removed");
-        }
-        let (records, after_records) = (once(root, threads, Some(&dir), false), files_of(&dir));
-        let _ = std::fs::remove_dir_all(&dir);
-        let (holes, after_holes) = (once(root, threads, Some(&dir), true), files_of(&dir));
-        let _ = std::fs::remove_dir_all(&dir);
-        let all = [
-            ("without a cache", plain),
-            ("cold", cold),
-            ("warm", warm),
-            ("over records alone", records),
-            ("cold, holes allowed", holes),
-        ];
-        (
-            all.map(|(which, p)| (which.to_string(), p)).to_vec(),
-            [after_cold, after_warm, after_holes, after_records],
-        )
-    };
-    for (n, root) in roots.iter().enumerate() {
-        // (every thread count at once)
-        let mut all = std::thread::scope(|s| {
-            let legs: Vec<_> = (threads.iter())
-                .map(|&t| s.spawn(move || said(n, root, t)))
-                .collect();
-            (legs.into_iter().map(|l| l.join().expect("a leg"))).collect::<Vec<_>>()
-        });
-        let (reference, files) = all.remove(0);
-        // (only the reference is asked: the other legs must match its words below)
-        for (_, printed) in &reference {
-            internal::none(internal::in_printed(printed));
-        }
-        if is_accepted_whole(root) {
-            assert!(
-                reference
+        for timing in session.timings() {
+            let Item::Def(id) = timing.item else { continue };
+            let def = g.def(id).expect("an admitted item");
+            let (mut assumed, mut mentioned) = (BTreeSet::new(), BTreeSet::new());
+            for t in [Some(def.ty), def.body.term()].into_iter().flatten() {
+                symbols(g, t, true, &mut assumed);
+                symbols(g, t, false, &mut mentioned);
+            }
+            for (d, face) in &behind_a_seal {
+                let read = timing
+                    .bodies
                     .iter()
-                    .all(|(_, p)| p.starts_with("exit status Some(0)")),
-                "{} is not accepted, so this test compares little:\n{}",
-                root.display(),
-                reference[0].1
-            );
-            assert!(
-                reference[2].1.contains("loaded from the cache"),
-                "{}: the second run over one cache directory loaded nothing, so no warm run is compared:\n{}",
-                root.display(),
-                reference[2].1
-            );
-        }
-        for (&t, (printed, theirs)) in threads[1..].iter().zip(all) {
-            let d = first_difference("the output", &reference, &printed)
-                .or_else(|| compare_files(&files[0], &theirs[0]).map(|d| format!("cold: {d}")))
-                .or_else(|| compare_files(&files[1], &theirs[1]).map(|d| format!("warm: {d}")))
-                .or_else(|| compare_files(&files[2], &theirs[2]).map(|d| format!("holes: {d}")))
-                .or_else(|| compare_files(&files[3], &theirs[3]).map(|d| format!("records: {d}")));
-            assert!(
-                d.is_none(),
-                "SCHEDULE-ORACLE: `antt check -j {t} {}` says something else than at the reference -j {}: {}",
-                root.display(),
-                threads[0],
-                d.unwrap_or_default()
-            );
+                    .any(|b| **b == *g.def(*d).expect("admitted").name);
+                assert!(
+                    !read || !assumed.is_empty(),
+                    "{name}: {} reads {:?}",
+                    timing.name,
+                    timing.bodies
+                );
+                across += usize::from(read);
+                shut += usize::from(!face.is_disjoint(&mentioned) && assumed.is_empty());
+            }
         }
     }
-}
-
-#[test]
-fn the_command_says_the_same_at_every_thread_count() {
-    let root = antt_root();
-    let errors = project_with_errors("schedule-oracle");
-    let mut roots = vec![
-        root.join("lib"),
-        root.join("port/cubical"),
-        root.join("docs/primer"),
-        errors.clone(),
-    ];
-    roots.extend(fixture_libraries());
-    the_command_says_the_same(200, roots, &THREADS);
-    let _ = std::fs::remove_dir_all(errors);
-}
-
-/// A single file: the modules that its imports reach are walked side by side too.
-#[test]
-fn the_command_says_the_same_of_a_file_at_every_thread_count() {
-    let root = antt_root();
-    let errors = project_with_errors("schedule-oracle-files");
-    let files = vec![
-        root.join("lib/src/Sip.antt"),
-        root.join("port/cubical/src/Cubical/Homotopy/Hopf.antt"),
-        errors.join("src/F.antt"),
-        errors.join("src/X.antt"),
-        errors.join("src-u/L.antt"),
-    ];
-    the_command_says_the_same(400, files, &THREADS);
-    let _ = std::fs::remove_dir_all(errors);
-}
-
-/// (port/seplogic's project lists collections too. Two thread counts, to keep the test short: the walks
-/// oracle varies the schedule.)
-#[test]
-fn the_command_says_the_same_of_the_two_large_ports_on_threads() {
-    the_command_says_the_same(300, vec![antt_root().join("port/seplogic")], &[1, 8]);
-}
-
-/// (As [`the_native_libraries_check_the_same_at_every_thread_count`].)
-#[test]
-#[ignore = "minutes: each cold run elaborates the imports; run with --ignored"]
-fn the_command_says_the_same_of_the_native_libraries_on_threads() {
-    let root = antt_root();
-    let roots = vec![root.join("lib/native"), root.join("lib/native-text")];
-    the_command_says_the_same(600, roots, &[1, 8]);
-}
-
-/// ONE module's artifact cannot be written (a directory stands in its place). Its importers then get
-/// none either, at every thread count, though a copy may have elaborated an importer before the
-/// original came to write the module's own.
-#[test]
-fn an_artifact_that_cannot_be_written_costs_its_importers_theirs_at_every_thread_count() {
-    let root = std::env::temp_dir().join(format!("antt-unwritable-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("src")).expect("a directory");
-    let project = r#"{ "name": "t" }"#;
-    common::write(root.join(antt_elab::project::PROJECT_FILE), project).expect("written");
-    for (module, text) in [
-        ("A", "pub data Unit : Type 0 where\n  tt : Unit\n"),
-        (
-            "B",
-            "from t.A use Unit, tt\n\nabbrev pub b : Unit\nb = tt\n",
-        ),
-        (
-            "C",
-            "from t.A use Unit\nfrom t.B use b\n\nabbrev pub c : Unit\nc = b\n",
-        ),
-        (
-            "D",
-            "from t.A use Unit, tt\n\nabbrev pub d : Unit\nd = tt\n",
-        ),
-    ] {
-        common::write(root.join(format!("src/{module}.antt")), text).expect("written");
-    }
-    let check = |threads: usize| -> (String, BTreeMap<String, Vec<u8>>) {
-        let dir = root.join(format!("cache-{threads}"));
-        let run = || {
-            let mut c = std::process::Command::new(common::antt_program());
-            c.args(["check", "-j", &threads.to_string()]).arg(&root);
-            c.env("ANTT_CACHE_DIR", &dir).env_remove("ANTT_CACHE_DEBUG");
-            c.output().expect("antt runs")
-        };
-        // (a first run shows where A's artifact goes)
-        run();
-        let files = files_of(&dir);
-        let of_a = files
-            .keys()
-            .find(|f| f.ends_with("t.A.oantt"))
-            .expect("A's");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(of_a).join("x")).expect("a directory");
-        let out = run();
-        let err =
-            String::from_utf8_lossy(&out.stderr).replace(&format!("cache-{threads}"), "cache");
-        let err: Vec<&str> = err
-            .lines()
-            .map(|l| l.split(", in ").next().unwrap_or(l))
-            .collect();
-        (
-            format!("{:?}\n{}", out.status.code(), err.join("\n")),
-            files_of(&dir),
-        )
-    };
-    let (said, files) = check(THREADS[0]);
     assert!(
-        !files.keys().any(|f| f.ends_with("t.B.oantt"))
-            && files.keys().any(|f| f.contains("B.decls")),
-        "B, which imports A, is to have its records and no artifact: {:?}\n{said}",
-        files.keys()
+        across > 0,
+        "no item ever read a body behind a seal: the test saw nothing"
     );
-    for &t in &THREADS[1..] {
-        let (theirs, their_files) = check(t);
-        assert_eq!(said, theirs, "-j {t}");
-        assert_eq!(compare_files(&files, &their_files), None, "-j {t}");
-    }
-    let _ = std::fs::remove_dir_all(root);
+    assert!(
+        shut > 0,
+        "no item mentioned a sealed constant and assumed nothing"
+    );
 }
 
-/// The comparing functions see a difference when there is one.
+/// `n` mentions of one function, nested: of an opaque `f`, or of the definition that holds its body.
+fn mentions(opaque: bool, n: usize) -> String {
+    let f = if opaque { "f" } else { "δf" };
+    let chain = (0..n).fold(String::from("zero"), |inner, _| format!("{f} ({inner})"));
+    format!(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nsymbol υf\n\nδf : ℕ → ℕ\nδf = λ n. suc n\n\n\
+         sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]\n\nnested : ℕ\nnested = {chain}\n\n\
+         same : Path ℕ ({chain}) ({chain})\nsame = ⟨_⟩ {chain}\n"
+    )
+}
+
+/// What a mention of an opaque definition costs the kernel: what a mention of a transparent one costs, to the step,
+/// where nothing looks through either. The term carries nothing, and nothing is checked at a mention but the level
+/// arguments (`sealed.md`, "A reference to a sealed constant"; compare the
+/// form that wrote the `out_s` out: five times as much).
 #[test]
-fn the_comparisons_see_a_difference() {
-    let list = |v: &[(&str, &str)]| -> Named {
-        (v.iter().map(|(a, b)| (a.to_string(), b.to_string()))).collect()
-    };
-    let a = list(&[("M", "x\ny"), ("N", "z")]);
-    assert_eq!(first_difference("module", &a, &a), None);
-    for other in [
-        list(&[("M", "x\ny")]),
-        list(&[("M", "x\ny"), ("N", "z"), ("O", "")]),
-        list(&[("N", "z"), ("M", "x\ny")]),
-        list(&[("M", "x\nY"), ("N", "z")]),
-        list(&[("M", "x\ny\nw"), ("N", "z")]),
-    ] {
-        assert!(
-            first_difference("module", &a, &other).is_some(),
-            "first_difference took these for the same: {a:?} and {other:?}"
-        );
-    }
-    let files = |v: &[(&str, &[u8])]| -> BTreeMap<String, Vec<u8>> {
-        (v.iter().map(|(a, b)| (a.to_string(), b.to_vec()))).collect()
-    };
-    let f = files(&[("a", b"1"), ("b", b"2")]);
-    assert_eq!(compare_files(&f, &f), None);
-    for other in [
-        files(&[("a", b"1")]),
-        files(&[("a", b"1"), ("c", b"2")]),
-        files(&[("a", b"1"), ("b", b"3")]),
-    ] {
-        assert!(
-            compare_files(&f, &other).is_some(),
-            "compare_files took these for the same: {f:?} and {other:?}"
-        );
-    }
+fn a_mention_of_an_opaque_definition_costs_what_a_mention_of_a_transparent_one_costs() {
+    antt_terms::with_large_stack(|stack| {
+        let steps = |opaque: bool| {
+            let mut session = core_session(stack);
+            session
+                .load(&mentions(opaque, 300))
+                .expect("both are admitted");
+            let of = |name: &str| {
+                let row = session.timings().iter().find(|t| t.name == name);
+                row.expect("an item of the text").steps
+            };
+            (of("nested"), of("same"))
+        };
+        let ((open, open_same), (shut, shut_same)) = (steps(false), steps(true));
+        assert_eq!(open, shut, "typed");
+        assert_eq!(open_same, shut_same, "typed and compared");
+    });
 }

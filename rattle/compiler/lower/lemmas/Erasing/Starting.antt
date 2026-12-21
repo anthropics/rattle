@@ -1,251 +1,265 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An erasure that has seen nothing yet.
+-- How `Erasure.antt` reads any typed table.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Erasure use parameters_before
-from Rattle.limits.specs.TheConstants use MAX_TERMS
-from Rattle.lower.specs.Internal.Erasures.Erasing use
-    Fills, IsEntryIn, IsErased, IsVisited, ListsAll, lang, plan_of, whole
-from Rattle.lower.specs.Internal.Erasures.Interning use plain_type
-from Rattle.lower.specs.Known use Known
-from Rattle.lower.specs.Lemmas.Erasing.Numbers use as_many_parameters
-from Rattle.lower.specs.Lemmas.Erasing.Order use same_entry
-from Rattle.lower.specs.Lemmas.Erasing.Terms use
-    is_no_marker, markers_agree, parameter_is_erased, scalar_is_erased
-from Rattle.lower.specs.Lemmas.Erasing.Tracking use listing_steps
-from Rattle.lower.specs.Lemmas.Lists use by_test
-from Rattle.lower.specs.Order use is_scalar
-from Rattle.lower.specs.Refusals use generic_count
-from Rattle.lower.specs.Terms use Listing, head, is_marker, is_marker_trait, parameter_shows
-from Rattle.lower.types use erasure-Erased as Erased, erasure-Erasure as Erasure
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as mir-Ty
-from Rattle.types.specs.Layout.Storage use Table, nodes
-from Rattle.types.specs.Table use ChildrenComeFirst
-from Rattle.types.types use
-    item-Generics as Generics, item-parameters-Parameter as Parameter, lang-LangItem as LangItem,
-    table-Ty as Ty
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
+from Rattle.body.specs.Erasure use
+    LangItems, applied_to, erase, erase_named, erase_next, erase_term, erase_terms, hidden_parts,
+    intern, is_marker, is_marker_parameter, number_by, parameters_before, term_index
+use Rattle.body.specs.Types
+from Rattle.body.specs.Types use Parameter, Table, Term, Ty, term_at
+from Rattle.lower.specs.Internal.Erasures.Erasing use erase_by, next_by
+from Rattle.lower.specs.Lemmas.Lists use
+    by_test, either, map_agrees, prefix_refl, prefix_trans, without-append
+from RattleLanguage.Options use any, without
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Proofs.Lists.Appending use get_elem?-push, get_elem?-push_other, length-push
-from RattleLemmas.Proofs.Tests use eq_of_eqb
-from RattleLists.Cases use same_some
-from RattleLists.Elements use is_below
-from native.Bool use eqb
-from native.List use get_elem?, get_elem?-eq-get_or, length
-from std.Bool use cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none as None, some as Some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
+from RattleLemmas.Proofs.Quantifiers use All-tail
+from RattleLemmas.Proofs.Tests use ltb_of_lt, not-ltb_of_le
+from RattleLemmas.Quantifiers use All
+from RattleLists.Elements use is_below, or_is
+from native.Bool use eqb, ltb
+from native.List use
+    drop, drop_of_length-le, get_elem?, get_elem? as slice_get, get_or, get_or-append, length,
+    length-append, take, take_of_length-le
+from std.Bool use Bool, cond, false, or-false, true
+from std.List use IsPrefix, List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some as Some
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-old_or_pushed : {A : Type 0} (list : List A) (last a : A) (index : ℕ)
-    → get_elem? (list ++ [ last ]) index ≡ Some a
-    → (get_elem? list index ≡ Some a) ⊎ ((index ≡ length list) × (a ≡ last))
-old_or_pushed list last a index found =
-    by_test (eqb index (length list))
-      (λ is_last.
-        let same = eq_of_eqb index (length list) is_last in
-        inr (same,
-          same_some {a = a} {b = last} (sym found ∙ get_elem?-push list last index (sym same))))
-      λ is_other.
-        inl (
-          sym (get_elem?-push_other list last index λ same. grind_qf only (same, is_other)) ∙ found)
+abbrev pub is_marker_term : Term → Bool
+is_marker_term (Types.impl_marker _ _) = true
+is_marker_term (Types.marker_part _ _) = true
+is_marker_term (Types.built_in_marker _ _ _) = true
+is_marker_term _ = false
 
-pub record IsCleared (known : Known) (it : Erasure) : Type 0 where
-  pub non_null : it.non_null ≡ known.lang LangItem.NonNull
-  pub dyn_table : it.table ≡ known.lang LangItem.Table
-  pub is_open : it.first_sealed ≡ None
-  pub terms : it.terms ≡ []
-  pub made : it.known ≡ []
+-- `erase` gives such a type itself, and not its term's number.
+abbrev pub IsPlain : Mir.Ty → Type 0
+IsPlain (Mir.maybe_uninit _) = ⊥
+IsPlain _ = Unit
 
-abbrev pub IsInitial : Table → Ty → Erased → Type 0
-IsInitial table ty Erased.Unvisited = is_scalar table ty ≡ false
-IsInitial table ty (Erased.Scalar its) =
-    (is_scalar table ty ≡ true) × (ty_of its ≡ plain_type (head table ty))
-IsInitial _ _ _ = ⊥
+first_after : {A : Type 0} (list : List A) (index : ℕ) (a : A)
+    → slice_get list index ≡ Some a
+    → take 1 (drop index list) ≡ [ a ]
+first_after [] _ _ found = absurd cc
+first_after (first ∷ _) zero a found = let same : first ≡ a = cc in rw same
+first_after (_ ∷ rest) (suc index) a found = first_after rest index a found
 
-pub record HasEntries (table : Table) (count : ℕ) (entries : List Erased) : Type 0 where
-  pub as_many : length entries ≡ count
-  pub each : (ty : Ty) (erased : Erased)
-      → get_elem? entries ty.index ≡ Some erased
-      → IsInitial table ty erased
+mod _ (table : Table) where
+  abbrev count : ℕ
+  count = length table.parameters
 
-pub one_more_entry : {table : Table} {count : ℕ} {entries : List Erased} (ty : Ty) (erased : Erased)
-    → ty.index ≡ count
-    → IsInitial table ty erased
-    → HasEntries table count entries
-    → HasEntries table (count + 1) (entries ++ [ erased ])
-one_more_entry {table} {entries} ty erased is_next initial before = record {
-  as_many = rw (← before.as_many) (length-push entries erased);
-  each = λ other its found. elim (old_or_pushed entries erased its other.index found) [
-    | inl earlier ↦ before.each other its earlier
-    | inr (last, same) ↦
-        rw (same, same_entry other ty (last ∙ before.as_many ∙ sym is_next)) initial
-  ];
-}
+  pub parameter_has_no_term : (index : Ty) → index < count → term_at table index ≡ none
+  parameter_has_no_term index inside = rw (ltb_of_lt index count inside)
 
-mod _ (known : Known) (generics : Generics) (table : Table) (listing : Listing) where
-  abbrev pub before : ℕ → ℕ
-  before =
-      parameters_before (lang known generics table listing) (whole known generics table listing)
+  pub term_after_parameters :
+      (place : ℕ) → term_at table (count + place) ≡ get_elem? table.terms place
+  term_after_parameters place =
+      let back : count + place - count ≡ place = omega in
+      rw (not-ltb_of_le (count + place) count omega, back)
 
-  pub record HasFirst (count terms : ℕ) (own : List (Erased × Option ℕ)) : Type 0 where
-    pub as_many : length own ≡ count
-    pub counts : terms ≡ before count
-    pub each : (index : ℕ) (parameter : Parameter) (erased : Erased) (shown : Option ℕ)
-        → get_elem? generics.parameters index ≡ Some parameter
-        → get_elem? own index ≡ Some (erased, shown)
-        → IsVisited erased
-          × IsErased known generics table listing index erased
-          × (shown ≡ parameter_shows known generics table parameter)
+  mod _ (lang : LangItems) where
+    pub parameter_is_marker : (index : Ty) (parameter : Parameter)
+        → slice_get table.parameters index ≡ Some parameter
+        → is_marker lang table index ≡ is_marker_parameter parameter
+    parameter_is_marker index parameter found =
+        let inside = is_below table.parameters index {a = parameter} found in
+        rw (parameter_has_no_term index inside, first_after table.parameters index parameter found)
+          (or-false _ ∙ or-false _)
 
-  mod _ {count terms : ℕ} {own : List (Erased × Option ℕ)} (first : HasFirst count terms own)
-      (parameter : Parameter) (is_next : get_elem? generics.parameters count ≡ Some parameter) where
-    abbrev pub shown : Option ℕ
-    shown = parameter_shows known generics table parameter
+    pub term_is_marker : (place : ℕ) (term : Term)
+        → term_at table (count + place) ≡ some term
+        → is_marker lang table (count + place) ≡ is_marker_term term
+    term_is_marker place term found =
+        rw (found, drop_of_length-le table.parameters {i = count + place} omega)
 
-    one_more : (erased : Erased) (more : ℕ)
-        → IsVisited erased
-        → IsErased known generics table listing count erased
-        → more ≡ terms + cond (is_marker_trait known shown) 0 1
-        → HasFirst (count + 1) more (own ++ [ (erased, shown) ])
-    one_more erased more visited follows counted = record {
-      as_many = rw (← first.as_many) (length-push own (erased, shown));
-      counts =
-          counted
-          ∙ rw first.counts
-              (sym (parameter_is_erased known generics table listing count parameter is_next).3);
-      each = λ index other its its_shown declared found.
-          elim (old_or_pushed own (erased, shown) (its, its_shown) index found) [
-            | inl earlier ↦ first.each index other its its_shown declared earlier
-            | inr (last, same) ↦
-                let at : index ≡ count = last ∙ first.as_many in
-                let is_it : parameter ≡ other =
-                  same_some {a = parameter} {b = other} (sym is_next ∙ rw at at declared) in
-                let is_erased : its ≡ erased = ap (λ (it : Erased × Option ℕ). it.0) same in
-                rw (at, is_erased, ← is_it)
-                  (visited, follows, ap (λ (it : Erased × Option ℕ). it.1) same)
-          ];
-    }
+    pub one_more_parameter : (index : Ty) (parameter : Parameter)
+        → slice_get table.parameters index ≡ Some parameter
+        → parameters_before lang table (index + 1)
+          ≡ parameters_before lang table index + cond (is_marker_parameter parameter) 0 1
+    one_more_parameter index parameter found =
+        let inside = is_below table.parameters index {a = parameter} found in
+        let before = take index table.parameters in
+        let kept = without is_marker_parameter in
+        ap (λ it. length (kept it))
+          (take_next-get_or table.parameters index parameter inside
+            ∙ ap (λ it. before ++ [ it ])
+                (or_is table.parameters index parameter {a = parameter} found))
+        ∙ ap length (without-append is_marker_parameter before [ parameter ])
+        ∙ length-append (kept before) (kept [ parameter ])
+        ∙ by_test (is_marker_parameter parameter) (λ is. rw is) λ is_not. rw is_not
 
-    pub adds_marker :
-        is_marker_trait known shown ≡ true
-        → HasFirst (count + 1) terms (own ++ [ (Erased.Marker, shown) ])
-    adds_marker marker =
-        let facts = parameter_is_erased known generics table listing count parameter is_next in
-        one_more Erased.Marker terms tt (facts.0 ∙ marker) (rw marker omega)
+    pub number_by_parameter : (positions : List ℕ) (index : Ty)
+        → index < count
+        → number_by lang table positions index ≡ parameters_before lang table index
+    number_by_parameter positions index inside = rw (ltb_of_lt index count inside) omega
 
-    pub adds_parameter :
-        is_marker_trait known shown ≡ false
-        → HasFirst
-            (count + 1)
-            (terms + 1)
-            (own ++ [ (Erased.Term terms (mir-Ty.Term terms), shown) ])
-    adds_parameter is_not =
-        let facts = parameter_is_erased known generics table listing count parameter is_next in
-        one_more (Erased.Term terms (mir-Ty.Term terms)) (terms + 1) tt
-          (first.counts ∙ sym facts.1, ap Mir.generic first.counts ∙ sym facts.2, facts.0 ∙ is_not)
-          (rw is_not)
+    pub number_by_term : (positions : List ℕ) (place : ℕ)
+        → number_by lang table positions (count + place)
+          ≡ parameters_before lang table count + get_or positions place (length table.terms)
+    number_by_term positions place =
+        let back : count + place - count ≡ place = omega in
+        rw (not-ltb_of_le (count + place) count omega, back,
+          take_of_length-le table.parameters {i = count + place} omega,
+          take_of_length-le table.parameters {i = count} omega)
 
-  pub scalar_is_no_marker :
-      (ty : Ty) → is_scalar table ty ≡ true → is_marker known generics table ty ≡ false
-  scalar_is_no_marker ty scalar =
-      is_no_marker known generics table ty (head table ty) refl λ may. grind_qf only (scalar, may)
+    -- Later positions change no number that has one.
+    pub number_stays : (early late : List ℕ) (ty : Ty)
+        → IsPrefix early late
+        → ty < count + length early
+        → number_by lang table early ty ≡ number_by lang table late ty
+    number_stays early late ty begins settled =
+        by_test (ltb ty count) (λ is_parameter. rw is_parameter)
+          λ is_term.
+            let inside : ty - count < length early = grind_qf in
+            rw (← begins.1, get_or-append early begins.0 (length table.terms) (ty - count) inside)
 
-  initial_entry :
-      ListsAll known generics table listing
-      → (ty : Ty) → ty.index < length table.entries
-      → (erased : Erased) → IsInitial table ty erased
-      → IsEntryIn known generics table (plan_of known generics table listing) [] ty erased
-  initial_entry _ ty _ Erased.Unvisited initial = record {
-    is_erased = tt;
-    is_seen = (λ visited. absurd visited, λ found. omega found.1);
-    is_checked = λ visited. absurd visited;
-    is_accepted = λ visited. absurd visited;
-    is_scalar = initial;
-  }
-  initial_entry lists ty inside (Erased.Scalar _) (scalar, typed) = record {
-    is_erased =
-        (typed ∙ sym (scalar_is_erased known generics table listing lists ty inside _ scalar),
-          markers_agree known generics table listing lists ty inside
-            ∙ scalar_is_no_marker ty scalar);
-    is_seen = (λ visited. absurd visited, λ found. omega found.1);
-    is_checked = λ visited. absurd visited;
-    is_accepted = λ visited. absurd visited;
-    is_scalar = scalar;
-  }
-  initial_entry _ _ _ _ impossible = absurd impossible
+    pub parameter_is_generic : (index : Ty)
+        → index < count
+        → erase lang table index ≡ Mir.generic (term_index lang table index)
+    parameter_is_generic index inside = rw (parameter_has_no_term index inside)
 
-before_alike :
-    (known : Known) (generics : Generics) (table : Table) (one other : Listing) (count : ℕ)
-    → count ≤ length generics.parameters
-    → before known generics table one count ≡ before known generics table other count
-before_alike _ _ _ _ _ zero _ = refl
-before_alike known generics table one other (suc count) inside =
-    let found = get_elem?-eq-get_or generics.parameters (Parameter.Const []) {n = count} omega in
-    let next : suc count ≡ count + 1 = omega in
-    rw (next, (parameter_is_erased known generics table one count _ found).3,
-      (parameter_is_erased known generics table other count _ found).3,
-      before_alike known generics table one other count omega)
+    pub plain_is_itself : (f : Ty → Mir.TermIndex) (ty : Ty) (term : Term) (plain : Mir.Ty)
+        → term_at table ty ≡ some term
+        → erase_term lang table f term ≡ Mir.type_term plain
+        → IsPlain plain
+        → erase_by lang table f ty ≡ plain
+    plain_is_itself _ _ _ (Mir.maybe_uninit _) _ _ impossible = absurd impossible
+    plain_is_itself _ _ _ _ found erased _ = rw (found, erased)
 
-pub counts_alike : (known : Known) (generics : Generics) (table : Table) (listing : Listing)
-    → (plan_of known generics table listing).count ≡ generic_count known generics table
-counts_alike known generics table listing =
-    let none : Listing = record { used = []; spare = []; unused = [] } in
-    rw (as_many_parameters known generics table listing,
-        as_many_parameters known generics table none)
-      (before_alike known generics table listing none (length generics.parameters) omega)
+    pub other_is_generic : (f : Ty → Mir.TermIndex) (ty : Ty) (term : Term) (erased : Mir.Term)
+        → term_at table ty ≡ some term
+        → erase_term lang table f term ≡ erased
+        → ((plain : Mir.Ty) → erased ≡ Mir.type_term plain → IsPlain plain → ⊥)
+        → erase_by lang table f ty ≡ Mir.generic (f ty)
+    other_is_generic _ _ _ (Mir.type_term (Mir.maybe_uninit _)) found erased _ = rw (found, erased)
+    other_is_generic _ _ _ (Mir.type_term _) _ _ is_not = absurd (is_not _ refl tt)
+    other_is_generic _ _ _ _ found erased _ = rw (found, erased)
 
-abbrev pub HasParameters : Known → Table → List Parameter → (count : ℕ) → Erasure → Type 0
-HasParameters known table parameters count it =
-    (generics : Generics) (listing : Listing)
-    → generics.parameters ≡ parameters
-    → HasFirst known generics table listing count it.parameter_count it.parameters
+    pub named_cases : (P : Mir.Term → Type 0) (id : ℕ) (terms : List Mir.TermIndex)
+        → ((lane count : Mir.TermIndex) → P (Mir.simd_term lane count))
+        → P (Mir.named_term id terms)
+        → P (erase_named lang table id terms)
+    named_cases P id [ lane, count ] vector other =
+        either P (any (eqb id) lang.vectors) (vector lane count) other
+    named_cases _ _ _ _ other = other
 
-pub counts_generics : (known : Known) (generics : Generics) (table : Table) (it : Erasure)
-    → HasParameters known table generics.parameters (length generics.parameters) it
-    → it.parameter_count ≡ generic_count known generics table
-counts_generics known generics table it parameters =
-    let listing : Listing = record { used = []; spare = []; unused = [] } in
-    rw (as_many_parameters known generics table listing) (parameters generics listing refl).counts
+    named_is_generic : (f : Ty → Mir.TermIndex) (ty : Ty) (id : ℕ) (arguments : Types.Arguments)
+        → term_at table ty ≡ some (Types.named id arguments)
+        → any (eqb id) lang.bare_pointers ≡ false
+        → erase_by lang table f ty ≡ Mir.generic (f ty)
+    named_is_generic f ty id arguments is is_not =
+        let terms = map f (without (is_marker lang table) arguments.terms) in
+        other_is_generic f ty _ (erase_named lang table id terms) is (rw is_not) λ plain same _.
+          named_cases (λ it. it ≡ Mir.type_term plain → ⊥) id terms (λ _ _ clash. cc only clash)
+            (λ clash. cc only clash) same
 
-pub starts : (known : Known) (generics : Generics) (table : Table) (it : Erasure)
-    → ChildrenComeFirst (nodes table)
-    → IsCleared known it
-    → HasParameters known table generics.parameters (length generics.parameters) it
-    → HasEntries table (length table.entries) it.entries
-    → generic_count known generics table ≤ MAX_TERMS
-    → Fills known generics table [] it
-starts known generics table it ordered cleared parameters entries few listing lists begins =
-    let first = parameters generics listing refl in
-    record {
-      is_ordered = ordered;
-      lists_all = lists;
-      has_few_generics = rw (counts_alike known generics table listing) few;
-      steps = listing_steps known generics table listing;
-      is_past = omega;
-      begins = begins;
-      is_closed = λ _ _ inside. absurd omega;
-      is_inside = λ _ _ inside. absurd omega;
-      is_open = cleared.is_open;
-      non_null = cleared.non_null;
-      dyn_table = cleared.dyn_table;
-      parameter_count = rw (as_many_parameters known generics table listing) first.counts;
-      has_no_others = first.as_many;
-      parameters = first.each;
-      has_each_entry = entries.as_many;
-      each_entry = λ ty erased found.
-          initial_entry known generics table listing lists ty
-            (omega only (is_below it.entries ty.index {a = erased} found, entries.as_many)) erased
-            (entries.each ty erased found);
-      is_indexed = record {
-        are_forms = rw cleared.made λ _ _ inside. absurd omega;
-        are_inside = rw cleared.made λ _ _ inside. absurd omega;
-        are_distinct = rw cleared.made λ _ _ _ _ inside. absurd omega;
-        are_chained = λ position its found. absurd (cc only (rw cleared.made at found));
-      };
-      makes = rw cleared.made;
-      writes = rw (cleared.terms, cleared.made);
-    }
+    -- Only its own number shows in a type.
+    pub types_alike : (f g : Ty → Mir.TermIndex) (ty : Ty)
+        → f ty ≡ g ty
+        → erase_by lang table f ty ≡ erase_by lang table g ty
+    types_alike f g ty same = by_term (term_at table ty) refl
+      where
+        by_term : (found : Option Term)
+            → term_at table ty ≡ found
+            → erase_by lang table f ty ≡ erase_by lang table g ty
+        by_term none is = rw (is, same)
+        by_term (some (Types.scalar (Mir.maybe_uninit _))) is = rw (is, same)
+        by_term (some (Types.scalar _)) is = rw is
+        by_term (some (Types.named id arguments)) is =
+            by_test (any (eqb id) lang.bare_pointers) (λ is_bare. rw (is, is_bare))
+              λ is_not.
+                named_is_generic f ty id arguments is is_not
+                ∙ ap Mir.generic same
+                ∙ sym (named_is_generic g ty id arguments is is_not)
+        by_term (some (Types.reference _ _ _)) is = rw is
+        by_term (some (Types.pointer _ _)) is = rw is
+        by_term (some (Types.function_type _ _ _)) is = rw is
+        by_term (some (Types.dyn _ _)) is = rw is
+        by_term (some (Types.impl_marker _ _)) is = rw is
+        by_term (some (Types.marker_part _ _)) is = rw is
+        by_term (some (Types.built_in_marker _ _ _)) is = rw is
+        by_term (some _) is = rw (is, same)
+
+    abbrev kept : Types.Arguments → List Ty
+    kept arguments = without (is_marker lang table) arguments.terms
+
+    -- The entries whose numbers `erase_next` reads.
+    abbrev pub mentioned : Term → List Ty
+    mentioned (Types.array element size) = [ element, size ]
+    mentioned (Types.maybe_uninit ty) = [ ty ]
+    mentioned (Types.named id arguments) =
+        cond (any (eqb id) lang.bare_pointers) [] (kept arguments)
+    mentioned (Types.impl _ arguments) = kept arguments
+    mentioned (Types.part witness _) = [ witness ]
+    mentioned (Types.apply outer _ arguments) = outer ∷ kept arguments
+    mentioned (Types.dyn_table _ self witnesses) = self ∷ witnesses
+    mentioned _ = []
+
+    pub reads_only_mentioned : (f g : Ty → Mir.TermIndex) (term : Term)
+        → All (λ ty. f ty ≡ g ty) (mentioned term)
+        → erase_term lang table f term ≡ erase_term lang table g term
+    reads_only_mentioned f g (Types.array element size) agree =
+        ap₂ Mir.array_term (agree 0 element omega) (agree 1 size omega)
+    reads_only_mentioned f g (Types.maybe_uninit ty) agree =
+        ap (λ it. Mir.type_term (Mir.maybe_uninit (Mir.generic it))) (agree 0 ty omega)
+    reads_only_mentioned f g (Types.named id arguments) agree =
+        by_test (any (eqb id) lang.bare_pointers) (λ is_bare. rw is_bare)
+          λ is_not.
+            rw is_not (
+              ap (erase_named lang table id) (map_agrees f g (kept arguments) (rw is_not at agree)))
+    reads_only_mentioned f g (Types.impl id arguments) agree =
+        ap (Mir.impl_term id) (map_agrees f g (kept arguments) agree)
+    reads_only_mentioned f g (Types.part witness index) agree =
+        ap (λ it. Mir.part_term it (index + hidden_parts lang table witness))
+          (agree 0 witness omega)
+    reads_only_mentioned f g (Types.apply outer index _) agree =
+        ap (λ it. Mir.part_term it (index + hidden_parts lang table outer)) (agree 0 outer omega)
+    reads_only_mentioned f g (Types.dyn_table id self witnesses) agree =
+        ap (Mir.impl_term id) (map_agrees f g (self ∷ witnesses) agree)
+    reads_only_mentioned _ _ _ _ = refl
+
+    pub applies_only_mentioned : (f g : Ty → Mir.TermIndex) (term : Term)
+        → All (λ ty. f ty ≡ g ty) (mentioned term)
+        → map f (applied_to lang table term) ≡ map g (applied_to lang table term)
+    applies_only_mentioned f g (Types.apply outer _ arguments) agree =
+        map_agrees f g (kept arguments) (All-tail (λ ty. f ty ≡ g ty) outer (kept arguments) agree)
+    applies_only_mentioned _ _ _ _ = refl
+
+    pub makes_of_mentioned : (f g : Ty → Mir.TermIndex) (term : Term) (made : List Mir.Term)
+        → All (λ ty. f ty ≡ g ty) (mentioned term)
+        → erase_next lang table f term made ≡ erase_next lang table g term made
+    makes_of_mentioned f g term made agree = by_arguments (applied_to lang table term) refl
+      where
+        by_arguments : (own : List Ty)
+            → applied_to lang table term ≡ own
+            → erase_next lang table f term made ≡ erase_next lang table g term made
+        by_arguments [] are = rw (are, reads_only_mentioned f g term agree)
+        by_arguments (_ ∷ _) are = rw (are, reads_only_mentioned f g term agree,
+            rw are at (applies_only_mentioned f g term agree))
+
+    pub makes_one : (count : ℕ) (f : Ty → Mir.TermIndex) (term : Term) (made : List Mir.Term)
+        → applied_to lang table term ≡ []
+        → next_by lang table count f term made ≡ intern (erase_term lang table f term) made
+    makes_one _ f term made nothing = rw nothing
+
+    pub erase_terms-append : (first rest : List Term) (positions : List ℕ) (made : List Mir.Term)
+        → let part = erase_terms lang table first positions made in
+          erase_terms lang table (first ++ rest) positions made
+          ≡ erase_terms lang table rest part.0 part.1
+    erase_terms-append [] _ _ _ = refl
+    erase_terms-append (term ∷ first) rest positions made =
+        let next = erase_next lang table (number_by lang table positions) term made in
+        erase_terms-append first rest (positions ++ [ next.0 ]) next.1
+
+    pub positions_grow : (terms : List Term) (positions : List ℕ) (made : List Mir.Term)
+        → let all = (erase_terms lang table terms positions made).0 in
+          (length all ≡ length positions + length terms) × IsPrefix positions all
+    positions_grow [] positions _ = (omega, prefix_refl positions)
+    positions_grow (term ∷ rest) positions made =
+        let next = erase_next lang table (number_by lang table positions) term made in
+        let more = positions ++ [ next.0 ] in
+        let later = positions_grow rest more next.1 in
+        (later.0 ∙ omega only (length-append positions [ next.0 ]),
+          prefix_trans positions more _ ([ next.0 ], refl) later.1)

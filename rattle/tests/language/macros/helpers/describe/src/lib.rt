@@ -1,25 +1,25 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-#[macro_export]
-#[macro_derive(attributes(base, code))]
-macro_rules! Coded {
-    derive() (#[base = $base:literal] enum $name:ident { $($(#[doc = $doc:literal])* #[code($code:expr)] $variant:ident,)* }) => {
-        impl $name {
-            fn code(&self) -> u8 {
-                match self { $($name::$variant => $base ^ $code,)* }
-            }
+//! Another crate's derive reads its helper attributes.
 
-            fn doc(&self) -> &'static str {
-                match self { $($name::$variant => concat!($($doc),*),)* }
-            }
-        }
-    };
-    derive() (struct $name:ident(#[code] $ty:ty);) => {
-        impl $name {
-            fn code(&self) -> $ty {
-                self.0
-            }
-        }
-    };
+use describe::Coded;
+
+#[derive(Clone, Coded, Copy)]
+#[base = 8]
+enum Fault {
+    /// Full.
+    #[code(1)]
+    Full,
+    #[code(2)]
+    Closed,
+}
+
+#[derive(Coded, Drop)]
+struct Other(#[code] u8);
+
+fn main() {
+    assert!(Fault::Full.code() == 9 && Fault::Closed.code() == 10);
+    assert!(Fault::Full.doc() == " Full." && Fault::Closed.doc().is_empty());
+    assert!(Other(3).code() == 3);
 }

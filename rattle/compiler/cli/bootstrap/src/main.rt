@@ -1,32 +1,40 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Only the steps that compile, with no optimizer, prover or antt. They are enough to build the whole
-//! `rattle` command.
+"""Hashes the compiler's source, for the header of each file that it writes."""
 
-#![targets("x86_64-linux")]
-#![total(derives)]
-#![never_panics]
+_SourcesInfo = provider("The source of a crate and of those below it.", fields = ["files"])
 
-use cli::arguments::Arguments;
-use cli::disk;
-use pool::Pool;
-use std::process::ExitCode;
+def _below(deps):
+    return [dep[_SourcesInfo].files for dep in deps]
 
-#[unconfined]
-fn main() -> ExitCode {
-    let Ok(arguments) = std::env::try_args() else {
-        return cli::finish(Err(String::from("error: can't read the arguments as UTF-8")));
-    };
-    let words: Vec<String> = arguments.skip(1).collect();
+def _collect_impl(_target, ctx):
+    # The bootstrap hashes only these, and a crate's folder can also hold licenses.
+    files = [file for file in getattr(ctx.rule.files, "srcs", []) if file.extension == "rt"]
+    return [_SourcesInfo(files = depset(files, transitive = _below(getattr(ctx.rule.attr, "deps", []))))]
 
-    // This stays on the main thread, since the reference's MIR is only right on one.
-    cli::finish(run(&words))
-}
+_collect = aspect(implementation = _collect_impl, attr_aspects = ["deps"])
 
-#[unconfined]
-fn run(words: &[String]) -> Result<(), String> {
-    let arguments = Arguments::parse(words)?;
-    disk::remove_old_output(arguments.output)?;
-    cli::compile(&arguments, &Pool::new(arguments.threads.unwrap_or(1)))
-}
+def _sources_impl(ctx):
+    return [DefaultInfo(files = depset(ctx.files.srcs, transitive = _below(ctx.attr.deps)))]
+
+_sources = rule(
+    implementation = _sources_impl,
+    attrs = {
+        "deps": attr.label_list(aspects = [_collect]),
+        "srcs": attr.label_list(allow_files = True),
+    },
+)
+
+def all_sources(name, crate, leaving_out = []):
+    """The source of this package's crate and of those below it.
+
+    It doesn't depend on `crate` or on `leaving_out`, so those can depend on the hash.
+    """
+    left_out = [native.package_relative_label(label) for label in leaving_out]
+    _sources(
+        name = name,
+        srcs = native.glob(["src/**/*.rt"]),
+        visibility = ["//compiler/cli:__pkg__"],
+        deps = [dep for dep in native.existing_rule(crate)["deps"] if native.package_relative_label(dep) not in left_out],
+    )

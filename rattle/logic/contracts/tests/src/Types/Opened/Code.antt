@@ -1,127 +1,92 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call through a `dyn` whose result's type only the table knows. There are two crates, over the
--- vector's.
---
---     pub trait Shape: Drop { fn sides(&self) -> u8;  fn children(&self) -> Vec<Self>; }
---
---     pub fn first_sides(shape: &dyn Shape) -> u8 {
---         let children = shape.children();    // a Vec<impl Shape>
---         if 0 < children.len() { children.at(0).sides() } else { 0 }
---     }
---
---     impl Shape for u8 { fn sides(&self) -> u8 { *self }  fn children(&self) -> Vec<u8> { [3] } }
---     impl Shape for u32 { fn sides(&self) -> u8 { 4 }  fn children(&self) -> Vec<u32> { [3] } }
---
---     fn main() -> u8 { first_sides(&1u8) + first_sides(&1u32) }
-mod Code {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌
-from RattleContractsTests.Queue.Mir.Ids use drop_trait
-from RattleContractsTests.Types.Vec.Interface {𝓁} use
-    vec_at_id, vec_drop_id, vec_len_id, vec_new_id, vec_push_id, vec_type
-from RattleLanguage.Syntax use
-    Function, Generics, Impl, IntTy, Local, Statement, Term, add, binary, bool, call, constant,
-    construct, copy, extract, function, generic, impl_term, int, known, load, lt, method, named,
-    named_term, non_null, operand, part_term, return, skip, store, strict, table_pointer, type_term,
-    u32, u8, unit, usize, with_storage, with_witness, ◌⨾◌
-from RattleMachineTests.Build use at, fn, generic_fn, over, word, ◌≔◌
-from std.List use List, [], ◌∷◌
+-- The library's interface. `Code.antt` has the source.
+mod Interfaces {𝓁} where
+from RattleContracts.Bounds {𝓁} use has_method
+from RattleContracts.Crate {𝓁} use Exports, no_exports
+from RattleContracts.Objects {𝓁} use DynRef, Object, dropping_of, dyn_ref_type
+from RattleContracts.Opaque {𝓁} use measure_of
+from RattleContracts.Witness {𝓁} use drops, with_ref_self
+from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_callee
+from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use Byte, forgetting
+from RattleContractsTests.Types.Opened.Code {𝓁} use shape_id
+from RattleContractsTests.Types.Vec.Interface {𝓁} use VecOf, allocating, len_of, nth_of
+from RattleLanguage.Syntax use non_null
+from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args
+from RattleLanguage.Value use Callee, Value
+from RattleLanguageTests.Layouts use struct
+from RattleOwnership.Formula {𝓁} use Row, fown, ftrue
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model, nil, number, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, a_dropping, concrete_of, datum
+from RattleOwnership.Needs use Dropping
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Facts use fact_bound
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleSpecs.Witness {𝓁} use HasPart
+from RattleTriples.Measure use Cost, Measure
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
 
--- Each is also the id of an impl and its first method.
-abbrev pub for_u8 : ℕ
-for_u8 = 1320
+abbrev pub dropping_at : Measure → Dropping
+dropping_at each = forgetting λ _. allocating each
 
-abbrev pub for_u32 : ℕ
-for_u32 = 1330
+-- The trait's ghost members, which say what each method returns.
+pub record Answers : Type 0 where
+  pub sides : Model → Model
+  pub children : Model → Model
 
--- The trait, its `&dyn`, and `first_sides`.
-abbrev pub shape_id : ℕ
-shape_id = 1310
+abbrev pub answering : (T Result : Name) → Measure → (Model → Model) → Contract
+answering T Result each answer =
+    with_ref_self T
+      (contract [] (concrete_of Result) Model (λ _. []) (λ _. allocating each) (λ _. [])
+        (λ _. ftrue) λ m. fown Result (answer m))
+      λ m. m
 
-abbrev pub main_id : ℕ
-main_id = 1340
+abbrev pub of_first : (Model → Model) → (children : Model) → Model
+of_first sides children = cond (ltb 0 (len_of children)) (sides (nth_of children 0)) (number 0)
 
--- ---- The library, which isn't generic
+mod _ ⦃D : Declarations⦄ where
+  -- A `dyn`'s model is its children's, and the sides of the first. Its argument is its methods' measure.
+  abbrev pub shapes : Object
+  shapes = record {
+    concrete = instance_of shape_id no_args;
+    Members = Answers × Concrete;
+    bounds = λ a m it.
+        let each = measure_of ((dropping_of a).needs nil) in
+        let answers = it.members.0 in
+        let children = answers.children it.model in
+        [ fact_bound (
+            (pair children (of_first answers.sides children) ≡ m)
+            × HasPart it.witness 0 (concrete_of it.type)
+            × HasPart it.witness 1 it.members.1),
+          has_method it.witness shape_id 0 (answering it.type Byte each answers.sides),
+          has_method it.witness shape_id 1
+            (answering it.type (VecOf it.type) each answers.children),
+          drops it.members.1 it.type [] (dropping_at each) ];
+  }
 
--- 0 = the table, 1 = Self, 2 = Self: Drop, 3 = Vec<Self>, 4 = Vec<Self>: Drop
-abbrev pub hidden_terms : List Term
-hidden_terms =
-    [ part_term 0 0, part_term 0 1, named_term vec_type [ 1 ], impl_term vec_drop_id [ 1, 2 ] ]
+  abbrev pub measured : Measure → Name
+  measured each = datum (a_dropping (dropping_at each))
 
-abbrev pub first_sides : Function
-first_sides =
-    fn [ named shape_id ] (int u8) [ non_null, non_null, non_null, usize, bool, int u8, unit ]
-      λ shape self table slot len test result nothing.
-        let children : Local = 8 in
-        self ≔ extract (copy shape) 0 0
-        ⨾ table ≔ extract (copy shape) 0 1
-        ⨾ with_witness (copy table) shape_id hidden_terms [ generic 3 ] (
-            call children (method (known 0) shape_id 1 []) [ copy self ]
-            ⨾ with_storage slot (generic 3) (
-                store (at slot (generic 3)) (copy children)
-                ⨾ call len (function vec_len_id [ known 1 ]) [ copy slot ]
-                ⨾ test ≔ binary lt usize (word 0) (copy len)
-                ⨾ Statement.cond (copy test)
-                    (call self (function vec_at_id [ known 1 ]) [ copy slot, word 0 ]
-                      ⨾ call result (method (known 0) shape_id 0 []) [ copy self ]
-                      ⨾ skip)
-                    (result ≔ operand (constant (int u8) 0) ⨾ skip)
-                ⨾ call nothing (method (known 4) drop_trait 0 []) [ copy slot ]
-                ⨾ skip)
-            ⨾ skip)
-        ⨾ return (copy result)
-        ⨾ skip
+  abbrev pub first_sides_contract : (cost : Cost) → Contract
+  first_sides_contract cost =
+      contract [ shapes.concrete ] (concrete_of Byte) (Measure × Lifetime × Model × Value)
+        (λ g. [ g.3 ]) (λ g. allocating (cost g.0)) (λ g. g.1)
+        (λ g. fown (DynRef shapes shape_id g.1 (measured g.0)) g.2 g.3)
+        λ g. fown Byte (right_of g.2)
 
--- ---- The application
+-- A client is proved for any cost.
+pub data ShapesDeclare ⦃D : Declarations⦄ (cost : Cost) : Callee → Row → Type (𝓁 + 1) where
+  first_sides_declared :
+      ShapesDeclare cost (plain_callee shape_id) (row_of (first_sides_contract cost))
 
-abbrev pub shape_for : IntTy → (drop id : ℕ) → Impl
-shape_for ty drop id = record {
-  trait = shape_id;
-  generics = over 0 [ type_term (int ty), impl_term drop [] ];
-  parts = [ 0, 1 ];
-  constants = [];
-  methods = [ (id, []), (id + 1, []) ];
+abbrev pub shape_exports : (cost : Cost) → Exports
+shape_exports cost = record no_exports {
+  types = [ (shape_id, struct [ non_null, non_null ]) ];
+  definitions = [ (shape_id, dyn_ref_type shapes shape_id) ];
+  specs = one_triple_each (ShapesDeclare cost);
 }
-
-abbrev pub own_value : Function
-own_value =
-    fn [ non_null ] (int u8) [ int u8 ]
-      λ self n. n ≔ load (at self (int u8)) ⨾ return (copy n) ⨾ skip
-
-abbrev pub always_four : Function
-always_four = fn [ non_null ] (int u8) [] λ _. return (constant (int u8) 4) ⨾ skip
-
--- 0 = Self, 1 = Vec<Self>
-abbrev pub one_child : IntTy → Function
-one_child ty =
-    generic_fn (over 0 [ type_term (int ty), named_term vec_type [ 0 ] ]) [ non_null ] (generic 1)
-      [ generic 1, non_null, unit ]
-      λ _ vec slot nothing.
-        call vec (function vec_new_id [ known 0 ]) []
-        ⨾ with_storage slot (generic 1) (
-            store (at slot (generic 1)) (copy vec)
-            ⨾ call nothing (function vec_push_id [ known 0 ]) [ copy slot, constant (int ty) 3 ]
-            ⨾ vec ≔ load (at slot (generic 1))
-            ⨾ skip)
-        ⨾ return (copy vec)
-        ⨾ skip
-
-abbrev pub both_tables : Generics
-both_tables = over 0 [ impl_term for_u8 [], impl_term for_u32 [] ]
-
-abbrev pub main : Function
-main =
-    generic_fn both_tables [] (int u8) [ non_null, non_null, named shape_id, int u8, int u8 ]
-      λ slot table shape a b.
-        let ask : IntTy → ℕ → Local → Statement = λ ty term result. with_storage slot (int ty) (
-          store (at slot (int ty)) (constant (int ty) 1)
-          ⨾ table ≔ table_pointer term
-          ⨾ shape ≔ construct (named shape_id) 0 [ copy slot, copy table ]
-          ⨾ call result (function shape_id []) [ copy shape ]
-          ⨾ skip) in
-        ask u8 0 a
-        ⨾ ask u32 1 b
-        ⨾ a ≔ binary (add strict) (int u8) (copy a) (copy b)
-        ⨾ return (copy a)
-        ⨾ skip

@@ -1,7 +1,15 @@
-error: a lifetime may not live long enough
-  --> default_under_binder.rt:17:6
-   |
-17 |     (make(number).1)()
-   |      ^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// To outlive every lifetime is to outlive `'static`.
+
+fn forever<T: Copy>(_value: T)
+where
+    for<'a> &'a T: Copy + 'a,
+{
+}
+
+fn borrowed(number: u8) {
+    forever(number);
+    forever(&number);
+}

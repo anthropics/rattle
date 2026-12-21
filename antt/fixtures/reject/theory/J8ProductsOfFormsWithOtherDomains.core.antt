@@ -1,10 +1,10 @@
--- expect: reject [TypeMismatch] claim
--- theory: J8.c2
--- twin: accept/theory/J8CongruenceAtAProductOfForms.core.antt; broken: the domains are partial elements on two variables
+-- expect: reject [BoundaryMismatch] claim
+-- theory: J9.q, J4.e, C3.1
+-- twin: accept/theory/J9CongruenceAtACofibrationArgument.core.antt; broken: on the right the argument is ψ, which φ ∧ ψ entails and is not equal to
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J8 is the LEAST relation closed under its rules. The one rule that could
--- equate these two products is (c), which asks [φ] → A = [ψ] → A, and so φ = ψ : 𝔽.
+-- docs/kernel/theory.md, J9: equals for equals. Entailment one way does not equate two
+-- cofibrations, nor what a function gives at them.
 
-claim : (φ ψ : 𝔽) (A B : Type 0) → (([φ] → A) → B) → ([ψ] → A) → B
-claim = λ (φ ψ : 𝔽) A B f. f
+claim : (A : Type 0) (f : (α : 𝔽) → A) (φ ψ : 𝔽) → Path A (f (φ ∧ ψ)) (f (ψ))
+claim = λ A f (φ ψ : 𝔽). ⟨_⟩ f (φ ∧ ψ)

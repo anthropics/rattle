@@ -1,145 +1,174 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where each definition comes from.
+-- The file is what the jobs give, in order.
 
-from Prim.Native.Nat use ℕ
-from Rattle.object.specs.Object use Definition, symbol_of
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌
+from Rattle.link.types use section-Section as Section
+from Rattle.object.specs.Code use little_endian
+from Rattle.object.specs.Object use Definition
 from Rattle.object.specs.Types.Contents use Contents
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.runtime_theory.specs.Lemmas.Memory.Lists use IsIn, index_is_in
-from RattleLanguage.Options use any, bind
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLemmas.Proofs.Quantifiers use Contains-cons, Contains-cons_cases, Contains-head
-from RattleLemmas.Quantifiers use Contains
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLemmas.Lists use flat_map
+from RattleLemmas.Proofs.Lists.Maps use flat_map-append
+from RattleLemmas.Proofs.Quantifiers use All-append, All-cons, All-nil
+from RattleLemmas.Quantifiers use All
 from RattleMini.Item use Item
-from RattleMini.Linker use are_distinct
-from RattleMini.Linker.Directory use Entry, Hints, same_symbol
-from RattleMini.Linker.Slots use definition_at, first_named, is_from_runtime, item_named, named
-from RattleMini.Symbols use symbol_at
-from RattleMiniProof.Link.Directory use same_symbol-eq, same_symbol_of_eq
+from RattleMini.Linker use
+    Job, are_adjacent, bytes_for, items, jobs, pack, piece_count, pointer_bytes, pointers
+from RattleMini.Linker.Directory use Batch, Entry, Hints, entries_of
+from RattleMini.Linker.Slots use definition_at, pointer_list, pointers_in
+from RattleMiniProof.Link.Claim use ArePieces, bytes_in, definition_for, file_from
+from RattleMiniProof.Link.Slots use IsRun, is_it, laid_is_run, no_run, run_append
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or, length, length-append
 from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌≡◌
+from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  pub is_in : (xs : List A) (x : A) → Contains xs x → IsIn xs x
-  is_in xs x (i, inside, there) = subst (IsIn xs) there (index_is_in xs i x inside)
+abbrev word_of : (a b c d e f g h : ℕ) → ℕ
+word_of a b c d e f g h =
+    ((((((h * 256 + g) * 256 + f) * 256 + e) * 256 + d) * 256 + c) * 256 + b) * 256 + a
 
-  pub contains : (xs : List A) (x : A) → IsIn xs x → Contains xs x
-  contains _ x inside = (inside.index, inside.is_index, inside.is_at x)
+same_bytes : (a b c d e f g h : ℕ)
+    → max (max (max a b) (max c d)) (max (max e f) (max g h)) < 256
+    → bytes_in (word_of a b c d e f g h) ≡ [ a, b, c, d, e, f, g, h ]
+unfolding little_endian
+same_bytes a b c d e f g h small = ap₂ ◌∷◌ (omega only small) (
+    ap₂ ◌∷◌ (omega only small) (
+      ap₂ ◌∷◌ (omega only small) (
+        ap₂ ◌∷◌ (omega only small) (
+          ap₂ ◌∷◌ (omega only small) (
+            ap₂ ◌∷◌ (omega only small)
+              (ap₂ ◌∷◌ (omega only small) (ap₂ ◌∷◌ (omega only small) refl)))))))
 
-  pub Contains-map :
-      {B : Type 0} (f : A → B) (xs : List A) (x : A) → Contains xs x → Contains (map f xs) (f x)
-  Contains-map _ [] _ (_, never, _) = absurd (omega only never)
-  Contains-map f (first ∷ rest) x listed = elim (Contains-cons_cases first rest x listed) [
-    | inl same ↦ subst (Contains (f first ∷ map f rest)) (ap f same) (Contains-head _ (map f rest))
-    | inr later ↦ Contains-cons (f first) (map f rest) (f x) (Contains-map f rest x later)
-  ]
-
-finds_named : (symbol : Symbol) (all : List Definition) (it : Definition)
-    → first_named symbol all ≡ some it
-    → (symbol_of it ≡ symbol) × Contains all it
-finds_named _ [] _ = λ never. absurd (cc only never)
-finds_named symbol (first ∷ rest) it = by_test (finds_named symbol rest it) _ refl
+pub unpacks : (bytes words : List ℕ) → pack bytes ≡ some words → flat_map bytes_in words ≡ bytes
+unfolding pack
+unpacks [] words = λ found. ap (flat_map bytes_in) (sym (some-injective [] words found))
+unpacks (a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ rest) words = by_test (unpacks rest) _ refl
   where
     by_test :
-        (first_named symbol rest ≡ some it → (symbol_of it ≡ symbol) × Contains rest it)
-        → (same : Bool) → same_symbol (symbol_of first) symbol ≡ same
-        → (elim same as (λ _. Option Definition) [
-          | true ↦ some first
-          | false ↦ first_named symbol rest
+        ((later : List ℕ) → pack rest ≡ some later → flat_map bytes_in later ≡ rest)
+        → (small : Bool) → ltb (max (max (max a b) (max c d)) (max (max e f) (max g h))) 256 ≡ small
+        → (elim small as (λ _. Option (List ℕ)) [
+          | true ↦ bind (pack rest) λ later. some (word_of a b c d e f g h ∷ later)
+          | false ↦ none
         ])
-          ≡ some it
-        → (symbol_of it ≡ symbol) × Contains (first ∷ rest) it
-    by_test _ true same found =
-        subst (λ own. (symbol_of own ≡ symbol) × Contains (first ∷ rest) own)
-          (some-injective first it found)
-          (same_symbol-eq (symbol_of first) symbol same, Contains-head first rest)
-    by_test later false _ found = ((later found).0, Contains-cons first rest it (later found).1)
+          ≡ some words
+        → flat_map bytes_in words ≡ a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ rest
+    by_test others true small found =
+        let (later, has_later, same) = bind_found (pack rest) _ found in
+        ap (flat_map bytes_in) (sym (some-injective _ words same))
+        ∙ ap₂ ◌++◌ (same_bytes a b c d e f g h (grind_qf only small)) (others later has_later)
+    by_test _ false _ never = absurd (cc only never)
+unpacks _ _ = λ never. absurd (cc only never)
 
-passes : (test : Definition → Bool) (all : List Definition) (it : Definition)
-    → Contains all it
-    → test it ≡ true
-    → any test all ≡ true
-passes _ [] _ (_, never, _) _ = absurd (omega only never)
-passes test (first ∷ rest) it listed holds = elim (Contains-cons_cases first rest it listed) [
-  | inl same ↦ grind_qf only (ap test same, holds)
-  | inr later ↦ grind_qf only (passes test rest it later holds)
-]
+low_bytes : (count n : ℕ) → All (λ it. it < 256) (little_endian count n)
+unfolding little_endian
+low_bytes zero _ = All-nil λ n. n < 256
+low_bytes (suc count) n =
+    All-cons (λ it. it < 256) (n % 256) (little_endian count (n / 256)) omega
+      (low_bytes count (n / 256))
 
-pub is_first : (all : List Definition) (it : Definition)
-    → are_distinct all ≡ true
-    → Contains all it
-    → first_named (symbol_of it) all ≡ some it
-is_first [] _ _ (_, never, _) = absurd (omega only never)
-is_first (first ∷ rest) it distinct listed = elim (Contains-cons_cases first rest it listed) [
-  | inl same ↦ rw (same_symbol_of_eq (symbol_of first) (symbol_of it) (ap symbol_of same), same)
-  | inr later ↦ by_test later (is_first rest it (grind_qf only distinct) later) _ refl
-]
-  where
-    by_test :
-        Contains rest it
-        → first_named (symbol_of it) rest ≡ some it
-        → (same : Bool) → same_symbol (symbol_of first) (symbol_of it) ≡ same
-        → first_named (symbol_of it) (first ∷ rest) ≡ some it
-    by_test later _ true same = absurd (
-        grind_qf only (distinct,
-          passes (λ other. same_symbol (symbol_of other) (symbol_of first)) rest it later
-            (same_symbol_of_eq (symbol_of it) (symbol_of first)
-              (sym (same_symbol-eq (symbol_of first) (symbol_of it) same)))))
-    by_test _ found false differs = rw differs found
+words_have_bytes : (words : List ℕ) → All (λ n. n < 256) (flat_map bytes_in words)
+words_have_bytes [] = All-nil λ n. n < 256
+words_have_bytes (n ∷ rest) =
+    All-append (λ it. it < 256) (bytes_in n) (flat_map bytes_in rest) (low_bytes 8 n)
+      (words_have_bytes rest)
 
-pub names_item : (symbol : Symbol) (item : Item) (offset : ℕ)
-    → item_named symbol ≡ some item
-    → symbol_at item offset ≡ symbol
-names_item (Symbol.Runtime _) item offset found =
-    ap (λ it. symbol_at it offset) (sym (some-injective _ item found))
-names_item (Symbol.Static _) item offset found =
-    ap (λ it. symbol_at it offset) (sym (some-injective _ item found))
-names_item _ _ _ never = absurd (cc only never)
+pub file_has_bytes : (pieces : List (List ℕ)) → All (λ n. n < 256) (file_from pieces)
+file_has_bytes [] = All-nil λ n. n < 256
+file_has_bytes (first ∷ rest) =
+    All-append (λ n. n < 256) (flat_map bytes_in first) (file_from rest) (words_have_bytes first)
+      (file_has_bytes rest)
 
 mod _ (hints : Hints) (runtime : Unit {0} → List Definition)
-    (define : Item → (offset : ℕ) → Option Contents) (at : Entry) (it : Definition) where
-  abbrev pub IsMade : Type 0
-  IsMade =
-      (is_from_runtime at.item ≡ false)
-      × (contents : Contents) × (define at.item at.offset ≡ some contents)
-      × (named (symbol_at at.item at.offset) contents ≡ it)
+    (define : Item → (offset : ℕ) → Option Contents) where
+  abbrev pub Yields : List Job → (bytes : List ℕ) → Type 0
+  Yields [] bytes = bytes ≡ []
+  Yields (first ∷ rest) bytes =
+      (own later : List ℕ) × (bytes_for hints runtime define first ≡ some own)
+      × Yields rest later
+      × (bytes ≡ own ++ later)
 
-  abbrev pub IsTaken : Type 0
-  IsTaken =
-      (is_from_runtime at.item ≡ true)
-      × (first_named (symbol_at at.item at.offset) (runtime tt) ≡ some it)
+  all_yield : (todo : List Job) (pieces : List (List ℕ))
+      → length pieces ≡ length todo
+      → ((index : ℕ)
+          → index < length pieces
+          → (job : Job) × (get_elem? todo index ≡ some job)
+            × (bytes_for hints runtime define job
+                ≡ some (flat_map bytes_in (get_or pieces index []))))
+      → Yields todo (file_from pieces)
+  all_yield [] [] _ _ = refl
+  all_yield (job ∷ rest) (words ∷ later) long each =
+      let (found, is_job, has_own) = each 0 omega in
+      (flat_map bytes_in words, file_from later, rw (← some-injective job found is_job) at has_own,
+        all_yield rest later (omega only long) λ i inside. each (suc i) (omega only inside), refl)
+  all_yield [] (_ ∷ _) never _ = absurd (omega only never)
+  all_yield (_ ∷ _) [] never _ = absurd (omega only never)
 
-  pub origin : definition_at hints runtime define at ≡ some it → IsTaken ⊎ IsMade
-  unfolding definition_at
-  origin = by_test (is_from_runtime at.item) refl
-    where
-      by_test : (taken : Bool)
-          → is_from_runtime at.item ≡ taken
-          → (elim taken as (λ _. Option Definition) [
-            | true ↦ first_named (symbol_at at.item at.offset) (runtime tt)
-            | false ↦
-                bind
-                  (define at.item at.offset)
-                  λ contents. some (named (symbol_at at.item at.offset) contents)
-          ])
-            ≡ some it
-          → IsTaken ⊎ IsMade
-      by_test true taken found = inl (taken, found)
-      by_test false made found =
-          let (contents, has, same) = bind_found (define at.item at.offset) _ found in
-          inr (made, contents, has, some-injective _ it same)
+  pub pieces_yield : (pieces : List (List ℕ))
+      → ArePieces hints runtime define pieces
+      → Yields (jobs hints) (file_from pieces)
+  unfolding piece_count
+  pieces_yield pieces are = all_yield (jobs hints) pieces are.count are.each
 
-  pub taken_is_listed : IsTaken → Contains (runtime tt) it
-  taken_is_listed taken = (finds_named _ (runtime tt) it taken.1).1
+  pub yields_both : (xs ys : List Job) (bytes : List ℕ)
+      → Yields (xs ++ ys) bytes
+      → (a b : List ℕ) × Yields xs a × Yields ys b × (bytes ≡ a ++ b)
+  yields_both [] _ bytes yields = ([], bytes, refl, yields, refl)
+  yields_both (_ ∷ xs) ys _ (own, later, has_own, rest, same) =
+      let (a, b, first, second, split) = yields_both xs ys later rest in
+      (own ++ a, b, (own, a, has_own, first, refl), second,
+        same ∙ ap (λ it. own ++ it) split ∙ sym (append_assoc own a b))
 
-  pub has_symbol :
-      definition_at hints runtime define at ≡ some it → symbol_of it ≡ symbol_at at.item at.offset
-  has_symbol found = elim (origin found) [
-    | inl taken ↦ (finds_named _ (runtime tt) it taken.1).0
-    | inr (_, _, _, same) ↦ sym (ap symbol_of same)
-  ]
+  pub items_are_run : (section : Section) (start end : ℕ) (batches : List Batch) (bytes : List ℕ)
+      → are_adjacent start end batches ≡ true
+      → Yields (map (items section) batches) bytes
+      → IsRun hints runtime define section start end (flat_map entries_of batches) bytes
+  unfolding bytes_for
+  items_are_run section start end [] bytes adjacent same =
+      subst (IsRun hints runtime define section start end []) (sym same)
+        (no_run hints runtime define section start end (grind_qf only adjacent))
+  items_are_run section start end (first ∷ rest) bytes adjacent
+        (own, later, has_own, others, same) =
+      let starts : first.start ≡ start = grind_qf only adjacent in
+      rw (same, ← starts)
+        (run_append hints runtime define (entries_of first) (flat_map entries_of rest) own later
+          (laid_is_run hints runtime define section first.end first.start (entries_of first) own
+            has_own)
+          (items_are_run section first.end end rest later (grind_qf only adjacent) others))
+
+  abbrev pub pointers_at : Entry → List ℕ
+  pointers_at at = pointers_in hints (definition_for hints runtime define at)
+
+  lists_pointers : (entries : List Entry) (bytes : List ℕ)
+      → pointer_list hints runtime define entries ≡ some bytes
+      → bytes ≡ flat_map pointers_at entries
+  unfolding pointer_list
+  lists_pointers [] bytes found = sym (some-injective [] bytes found)
+  lists_pointers (at ∷ rest) bytes found =
+      let (it, has_it, more) = bind_found (definition_at hints runtime define at) _ found in
+      let (later, has_later, same) = bind_found (pointer_list hints runtime define rest) _ more in
+      sym (some-injective _ bytes same)
+      ∙ ap₂ ◌++◌ (ap (pointers_in hints) (is_it hints runtime define at it has_it))
+          (lists_pointers rest later has_later)
+
+  pub pointers_are_listed : (batches : List Batch) (bytes : List ℕ)
+      → Yields (map pointers batches) bytes
+      → (bytes ≡ flat_map pointers_at (flat_map entries_of batches))
+        × (length bytes ≡ pointer_bytes batches)
+  unfolding bytes_for
+  pointers_are_listed [] _ same = (same, ap length same)
+  pointers_are_listed (first ∷ rest) bytes (own, later, has_own, others, same) =
+      let (listed, has_list, checked) =
+        bind_found (pointer_list hints runtime define (entries_of first)) _ has_own in
+      let (fits, is_own) = only_if_found (eqb (length listed) first.pointers) listed checked in
+      let (more, long) = pointers_are_listed rest later others in
+      let has_size : length own ≡ first.pointers = grind_qf only (fits, ap length is_own) in
+      (same
+          ∙ ap₂ ◌++◌ (sym is_own ∙ lists_pointers (entries_of first) listed has_list) more
+          ∙ sym (flat_map-append pointers_at (entries_of first) (flat_map entries_of rest)),
+        omega only (ap length same, length-append own later, has_size, long))

@@ -1,43 +1,41 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: two functions that match at a type which a recursion over a list computes are compared in steps that grow in a line with the list.
+//! Cost guard: a match at a family with many indices whose types name one earlier index. Each is carried along that index's equation alone (matches §9.2).
+//! Carried along all the earlier equations, the cost triples with each index.
 
 use antt_elab::session::{Status, check_file};
 
-fn kernel_steps(mark: &str, line: &str, n: usize) -> u64 {
-    let tag = |name: &str| {
-        format!(
-            "{mark}{name} : (xs : List) → Choice xs → ℕ\n{line}{name} nil c = zero\n{name} (cons x xs) (inl a) = zero\n{name} (cons x xs) (inr c) = suc ({name} xs c)\n\n"
-        )
-    };
-    let all = line.replace('\n', " one other\n");
-    let src = format!(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata List : Type 0 where\n  nil : List\n  cons : ℕ → List → List\n\n\
-         data Or (A B : Type 0) : Type 0 where\n  inl : A → Or A B\n  inr : B → Or A B\n\n\
-         {mark}Choice : List → Type 0\nChoice nil = ℕ\nChoice (cons x xs) = Or ℕ (Choice xs)\n\n{}{}\
-         abbrev long : ℕ → List\nlong x = {}nil{}\n\n\
-         t : (P : ℕ → Type 0) (x : ℕ) (c : Choice (long x)) → P (one (long x) c) → P (other (long x) c)\n{all}t P x c p = p\n",
-        tag("one"),
-        tag("other"),
-        "cons (suc x) (".repeat(n),
-        ")".repeat(n),
+fn steps(indices: usize, stack: antt_terms::StackBudget) -> u64 {
+    let each = |one: &dyn Fn(usize) -> String| (0..indices).map(one).collect::<String>();
+    let (types, binders) = (
+        each(&|_| " Fin n →".into()),
+        each(&|k| format!(" (i{k} : Fin n)")),
     );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-        d.steps.kernel
-    })
+    let (names, next) = (
+        each(&|k| format!(" i{k}")),
+        each(&|k| format!(" (fs i{k})")),
+    );
+    let (firsts, blanks) = (each(&|_| " fz".into()), each(&|_| " _".into()));
+    let text = format!(
+        "data N : Type 0 where\n  z : N\n  s : N → N\n\
+         data Fin : N → Type 0 where\n  fz : {{n : N}} → Fin (s n)\n  fs : {{n : N}} → Fin n → Fin (s n)\n\
+         data D : (n : N) →{types} Type 0 where\n  mz : (n : N) → D (s n){firsts}\n  mk : (n : N){binders} → D n{names} → D (s n){next}\n\
+         f : (n : N){binders} → D n{names} → N\nf _{blanks} (mz m) = z\nf _{blanks} (mk m{blanks} d) = s (f _{blanks} d)\n"
+    );
+    let checked = check_file(&text, stack);
+    let f = checked.decls.last().expect("f");
+    assert_eq!(f.status, Status::Admitted, "{f:?}");
+    f.steps.elaboration + f.steps.kernel
 }
 
 #[test]
-fn two_matches_at_a_computed_type_are_compared_in_a_line_with_the_list() {
-    for (mark, line) in [("abbrev ", ""), ("", "unfolding Choice\n")] {
-        let (short, long) = (kernel_steps(mark, line, 100), kernel_steps(mark, line, 400));
+fn twice_the_indices_cost_under_five_times_the_steps() {
+    antt_terms::with_large_stack(|stack| {
+        let (small, large) = (steps(4, stack), steps(8, stack));
         assert!(
-            long < 5 * short,
-            "kernel steps with `{mark}Choice`: {short} at 100 elements, {long} at 400; they should grow in a line"
+            large < 5 * small,
+            "{large} steps at 8 indices, {small} at 4"
         );
-    }
+    });
 }

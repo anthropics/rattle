@@ -1,34 +1,41 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Macros from each dialect, for the other to call.
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//bazel:rules.bzl", "rattle_binary")
 
-#[macro_export]
-macro_rules! low_byte {
-    ($value:expr) => { $value as u8 };
-}
+rattle_binary(
+    name = "messages",
+    fallback = False,
+    deps = ["//library/std"],
+)
 
-/// Its output would be refused in this module, which can't drop a `T`.
-#[macro_export]
-macro_rules! discarder {
-    ($name:ident) => {
-        fn $name<T>(_value: T) {}
-    };
-}
+rattle_binary(
+    name = "messages.o3",
+    o3 = True,
+    whole_program = True,
+    deps = ["//library/std"],
+)
 
-mod ported {
-    #![dialect(Rust)]
+rattle_binary(
+    name = "messages.baseline",
+    baseline = True,
+    deps = ["//library/std"],
+)
 
-    #[macro_export]
-    macro_rules! with_own_dialect {
-        ($name:ident) => {
-            mod $name {
-                #![dialect(Rust)]
+BUILDS = [
+    "messages",
+    "messages.o3",
+    "messages.baseline",
+]
 
-                pub fn saturate(value: f64) -> u8 {
-                    value as u8
-                }
-            }
-        };
-    }
-}
+sh_test(
+    name = "messages_test",
+    size = "small",
+    srcs = ["check.sh"],
+    args = ["$(rootpath %s)" % name for name in BUILDS],
+    data = BUILDS + ["messages.txt"],
+    tags = [
+        "runs_program",
+    ],
+)

@@ -1,420 +1,456 @@
--- Copyright (c) 2026 Eric Wieser. All rights reserved.
+-- Copyright (c) 2017 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Finding subsingleton elements within multisets
+-- # Preparations for defining operations on `Finset`.
 --
--- This module provides `Multiset.find?`, which lifts `List.find?` to multisets.
+-- The operations here ignore multiplicities,
+-- and prepare for defining the corresponding operations on `Finset`.
 
-from mathlib.Base.Solve use ◌&◌
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.ExistsUnique use ∃!
+use mathlib.Algebra.Arithmetic.NatLemmas as Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Batteries.Data.List.Basic use List-has_inter, List-has_union
 from mathlib.Core.Core use
-    Quotient, Quotient-coded, cast_mk, dite-eq_left, dite-eq_right, has_equiv_of_setoid, ｛◌｝⟨◌⟩
+    Quotient, Subtype-decidable_eq, and_comm, has_equiv_of_setoid, lawful_beq_of_decidable_eq
 use mathlib.Core.Core.Quotient
-from mathlib.Core.Data.List.Basic use List-has_membership
+use mathlib.Core.Core.Setoid
+use mathlib.Core.Core.Subtype
+from mathlib.Core.Data.List.Basic use ◌~◌
 from mathlib.Core.Data.List.Perm use List-is_setoid
-from mathlib.Core.Prelude use DecidablePred, decide, dite, if◌then◌else◌, ◌⊆◌
-use mathlib.Core.Prelude.Decidable
-from mathlib.Core.PropLemmas use exists_prop_congr, exists_propᵖ
-from mathlib.Core.SimpLemmas use decide-eq-true-eq, false-and
+from mathlib.Core.Prelude use DecidableEq, beq_of_decidable_eq
+from mathlib.Core.PropLemmas use forall_eq-or_impᵖ
+from mathlib.Core.SimpLemmas use and_assoc, and_congr_right, true-or
+from mathlib.Data.List.Basic use List-has_insert
 from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Data.Multiset.Defs use Multiset, Multiset-coded, Multiset-has_membership
-from mathlib.Data.Multiset.ZeroCons use Multiset-has_singleton, Multiset-has_zero, ◌::ₘ◌
-from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, set_of
-use mathlib.Data.Set.Subsingleton.ExistsUnique
-from mathlib.Instances.Parts.Base use basics
+from mathlib.Data.Multiset.Defs use
+    Multiset, Multiset-coded, Multiset-decidable_mem, Multiset-has_membership, Multiset-has_subset,
+    Multiset-partial_order
+from mathlib.Data.Multiset.UnionInter use Multiset-has_inter, Multiset-has_union
+from mathlib.Data.Multiset.ZeroCons use
+    Multiset-has_singleton, Multiset-has_zero, Multiset-order_bot, ◌::ₘ◌
+from mathlib.Instances.Parts.Order use basics, lists, orders
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_rfl, le_trans
+from mathlib.Order.Disjoint use Disjoint, Disjointᵖ
+use mathlib.Order.Disjoint.Disjoint
 from mathlib.Prelude.Base use
-    Bool, Coded, El, List, Option, ap, by_em, dec_iff, enc_iff, eqv, false, fun_ext, fun_ext⁻,
-    iff_by, in_all, in_all₃, in_and, in_eq, in_ex, in_refl, law, none, obtain, or_elim, or_inr,
-    out_eq, out_ex, out_iff, out_not, propext, refl, some, subst, sym, true, Ω, ∀ᵖ, ∃ᵖ, 𝟘, ¬ᵖ◌, ◌+◌,
-    ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ｛◌｝
-from mathlib.SolverAdapter.Logic use prop, tauto
-from std.List use [], ◌∷◌
+    Coded, El, List, ap, by_em, dec, dec_iff, enc, enc_iff, eqv, fun_ext, iff_by, in_all, in_eq,
+    in_not, in_refl, insert, logic, logicᵖ, obtain, of_true, or_inl, out_eq, out_not, refl, subst,
+    sym, ∃ᵖ, 𝟘, ¬ᵖ◌, ◌+◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⊆ₗᵖ◌, ◌⊆ₗ◌, ◌⬝◌, ｛◌｝
 use std.Logic.Iff
-mod Bool where
-  pub from mathlib.Core.Prelude.Bool use Reflectsᵖ
-  pub from mathlib.Data.Bool.Basic.Bool use decide_congr
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use ndrec-coe
+
 mod List where
-  pub from mathlib.Core.Data.List.Find.List use find?-some
-  pub from mathlib.Core.Data.List.Impl.List use find?-append
-  pub from mathlib.Core.Data.List.Perm.List use is_setoid
-  pub from mathlib.Data.List.Find.List use find?-eq-find?_of_perm, find?_congr
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use find?
+  pub from mathlib.Batteries.Data.List.Lemmas.List use mem-union_iff
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      elem-eq-mem, insert_of_mem, insert_of_not-mem, mem-insert_iff
+  pub from mathlib.Data.List.Dedup.List use dedup-append
+  pub from mathlib.Data.List.Infix.List use sublist-insert
+  pub from mathlib.Data.List.Lattice.List use suffix-union_right, union-sublist-append
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use Subpermᵖ, inter, union
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use Subsetᵖ, elem, filter, foldr, insert
+
+  pub mod Disjoint where
+    pub from mathlib.Data.List.Dedup.List.Disjoint use union-eq
+
+  pub mod IsSuffix where
+    pub from mathlib.Core.Data.List.Sublist.List.IsSuffix use sublist
+
+  pub mod Nodup where
+    pub from mathlib.Data.List.Nodup.List.Nodup use insert, union
+
+  pub mod Perm where
+    pub from mathlib.Batteries.Data.List.Perm.List.Perm use union
+    pub from mathlib.Core.Data.List.Perm.List.Perm use insert
+
+  pub mod Sublist where
+    pub from mathlib.Batteries.Data.List.Perm.List.Sublist use subperm
+
+  pub mod Subset where
+    pub from mathlib.Data.List.Lattice.List.Subset use inter-eq_left, union-eq_right
+
 pub mod Multiset where
-  pub from mathlib.Data.Multiset.AddSub.Multiset use mem-add
-  pub from mathlib.Data.Multiset.Basic.Multiset use choose, choose-eq_iff
-  pub from mathlib.Data.Multiset.Defs.Multiset use coded, mem-coe, mem-coeᵖ
+  pub from mathlib.Data.Multiset.AddSub.Multiset use cons-erase
+  pub from mathlib.Data.Multiset.Dedup.Multiset use
+      dedup-cons_of_mem, dedup-cons_of_not_mem, mem-dedup
+  pub from mathlib.Data.Multiset.Defs.Multiset use
+      Nodup, attach, card, le_iff_subset, mem-attach, mem_of_le, subset_iff, subset_iffᵖ,
+      subset_of_le
+  pub from mathlib.Data.Multiset.Filter.Multiset use
+      filter-cons_of_neg, filter-cons_of_pos, le-filterᵖ, mem-filterᵖ
+  pub from mathlib.Data.Multiset.MapFold.Multiset use attach-cons, map, map-id, mem-map
+  pub from mathlib.Data.Multiset.UnionInter.Multiset use
+      coe-Disjoint, inter-le_left, inter-le_right, le-inter, le-union_left, le-union_right, union-le
   pub from mathlib.Data.Multiset.ZeroCons.Multiset use
-      induction_on, mem-cons, mem-cons_self, not_mem-zero, not_mem-zeroᵖ
+      card-cons, cons-le-cons_iff, cons-subset, induction_on, le-cons_of_not_mem, not_mem-zero,
+      subset-zero, zero-subset
   unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use add
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Leᵖ, Memᵖ, Nodupᵖ, Subsetᵖ, of_list
+  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
   unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
-mod Option where
-  pub from mathlib.Core.Data.Option.Basic.Option use or
-  pub from mathlib.Core.Data.Option.Lemmas.Option use some-ne-none
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use subset_def
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  pub mod Disjoint where
+    pub from mathlib.Data.Multiset.UnionInter.Multiset.Disjoint use left, leftᵖ
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use anti, empty, fold, «unfold»
+  pub mod Nodup where
+    pub from mathlib.Data.Multiset.Filter.Multiset.Nodup use filter
+
+mod Quot where
+  pub from mathlib.Base.Lemmas.Quot use induction_on
+  pub from mathlib.Base.Quot.Quot use sound
+  pub from mathlib.Core.Prelude.Quot use lift_on
+  pub from mathlib.Data.Quot.Quot use induction_on₂
+
+mod Root where
+  pub from mathlib.Order.Disjoint use Disjoint
+
+  pub mod Disjoint where
+    pub from mathlib.Order.Disjoint.Disjoint use comm
 
 pub mod Multiset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) where
-    -- `find? p s h` finds the subsingleton element of `s` satisfying the condition `p`, if
-    -- one exists.
-    --
-    -- This is the multiset version of `List.find?`, and is like `Multiset.choose`, but
-    -- `Option`-valued.
-    unfoldable pub find? : ⦃dp : DecidablePred p⦄ (s : Multiset α)
-        → Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p x)
-        → Option α
-    unfolding of_list Quotient.mk
-    find? s h' =
-        Quotient.rec_on
-          {motive = λ x. Set.Subsingleton (set_of λ (x' : α). x' ∈ᵖ x ∧ᵖ p x') → Option α} s
-          (λ (l : List α) _. List.find? (λ b. decide (p b)) l)
-          (λ l₁ l₂ h. in_eq (
-            fun_ext λ hp.
-              sym (
-                fun_ext⁻
-                  (Eq.ndrec-coe _ (Quotient.coded {s = List.is_setoid α}) _
-                    (λ x. Set.Subsingleton (set_of λ x'. x' ∈ᵖ x ∧ᵖ p x') → Option α)
-                    (λ _. List.find? (λ b. decide (p b)) l₁) _ (Quotient.sound h)
-                    (in_eq (Quotient.sound h)))
-                  hp)
-              ∙ (λ i. coe i 1 (_. Option α) (List.find? (λ b. decide (p b)) l₁))
-              ∙ List.find?-eq-find?_of_perm {p = λ b. decide (p b)} (record { out = h.out })
-                  (coe 1 0
-                    (i.
-                      Set.Subsingleton (set_of λ (x : α). x ∈ᵖ l₁ ∧ᵖ decide-eq-true-eq {p = p x} i))
-                    (coe 0 1
-                      (i. Set.Subsingleton (set_of λ (x : α). mem-coeᵖ {a = x} {l = l₁} i ∧ᵖ p x))
-                      (coe 1 0 (i. Set.Subsingleton (set_of λ x. x ∈ᵖ Quotient.sound h i ∧ᵖ p x))
-                        hp)))))
-          h'
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- ### finset insert
 
-    pub find?-coe :
-        ⦃dp : DecidablePred p⦄ (l : List α)
-        (hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ of_list l ∧ᵖ p x))
-        → find? (of_list l) hp ≡ List.find? (λ a. decide (p a)) l
-    unfolding List.find? find?
-    find?-coe l hp = refl
+    -- `ndinsert a s` is the lift of the list `List.insert` operation. This operation does
+    -- not respect multiplicities, unlike `a ::ₘ s`, but it is suitable as an insert operation on
+    -- `Finset`.
+    unfoldable pub ndinsert : α → (s : Multiset α) → Multiset α
+    unfolding of_list
+    ndinsert a s =
+        Quot.lift_on s (λ l. of_list (List.insert a l))
+          λ x x' p. in_eq (Quot.sound {r = Setoid.rᵖ} (List.Perm.insert a (dec {P = x ~ x'} p)).out)
 
-    pub find?-some :
-        ⦃dp : DecidablePred p⦄ {a : α} {s : Multiset α}
-        {hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p x)}
-        → find? s hp ≡ some a
-        → El (p a)
-    unfolding Multiset of_list Quotient.mk
-    find?-some {a} {s} {hp} h =
-        Quotient.induction_on {s = List.is_setoid α}
-          {motive = λ q. El (∀ᵖ λ hp'. (find? q hp' ≡ᵖ some a) →ᵖ p a)} s
-          (λ l. in_all₂ λ hp' e.
-            subst El decide-eq-true-eq
-              (in_eq (List.find?-some (rw (find?-coe l hp') at (out_eq e)))))
-        ⬝ hp
-        ⬝ in_eq h
+    pub coe-ndinsert : (a : α) (l : List α) → ndinsert a (of_list l) ≡ of_list (insert a l)
+    unfolding ndinsert of_list
+    coe-ndinsert a l = refl
 
-    pub find?-zero : ⦃dp : DecidablePred p⦄
-        → find? 𝟘 (unfold law in simp (not_mem-zeroᵖ, false-and) Set.Subsingleton.empty) ≡ none
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.find? find?
-    find?-zero = refl
+    pub ndinsert-zero : (a : α) → ndinsert a 𝟘 ≡ ｛ a ｝
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.elem List.insert ndinsert cons
+    ndinsert-zero a = refl
 
-    pub find?-cons-Subsingleton-of_not :
-        (a : α) (s : Multiset α) (hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ a ::ₘ s ∧ᵖ p x))
-        (h : ¬ El (p a))
-        → Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p x)
-    find?-cons-Subsingleton-of_not a s hp h =
-        Set.Subsingleton.fold λ x hx y hy. Set.Subsingleton.unfold hp x (g x hx) y (g y hy)
+    pub ndinsert_of_mem : {a : α} {s : Multiset α} → a ∈ s → ndinsert a s ≡ s
+    unfolding Multiset ndinsert Memᵖ of_list Quotient ◌∈ᵖ◌
+    ndinsert_of_mem {a} {s} h = out_eq (
+        Quot.induction_on {motive = λ q. a ∈ᵖ q →ᵖ ndinsert a q ≡ᵖ q} s (λ l. in_all λ m. in_eq (
+          ap of_list (
+            List.insert_of_mem ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄
+              ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄ m)))
+        ⬝ h)
+
+    pub ndinsert_of_not_mem : {a : α} {s : Multiset α} → a ∉ s → ndinsert a s ≡ a ::ₘ s
+    unfolding Multiset ndinsert Memᵖ cons of_list Quotient ◌∈ᵖ◌
+    ndinsert_of_not_mem {a} {s} h = out_eq (
+        Quot.induction_on {motive = λ q. ¬ᵖ (a ∈ᵖ q) →ᵖ ndinsert a q ≡ᵖ a ::ₘ q} s (λ l. in_all λ m.
+          in_eq (
+            ap of_list (
+              List.insert_of_not-mem ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄
+                ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄ (out_not m))))
+        ⬝ in_not h)
+
+    pub mem-ndinsert : {a b : α} {s : Multiset α} → a ∈ ndinsert b s ↔ a ≡ b ∨₁ a ∈ s
+    unfolding Multiset ndinsert Memᵖ Quotient ◌∈ᵖ◌
+    mem-ndinsert {a} {b} {s} = dec_iff (
+        Quot.induction_on {motive = λ q. a ∈ᵖ ndinsert b q ↔ᵖ (a ≡ᵖ b ∨ᵖ a ∈ᵖ q)} s λ l.
+          let e : a ∈ List.insert ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄ b l ↔ (a ≡ b ∨₁ a ∈ l) =
+            List.mem-insert_iff ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄
+              ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄ in
+          enc_iff e)
+
+    pub le-ndinsert_self : (a : α) (s : Multiset α) → s ≤ ndinsert a s
+    unfolding List.Subpermᵖ ndinsert Leᵖ ∃ᵖ ◌≤ᵖ◌
+    le-ndinsert_self a s =
+        Quot.induction_on {motive = λ q. q ≤ᵖ ndinsert a q} s
+          λ l. List.Sublist.subperm (List.sublist-insert a l)
+
+    mem-ndinsertᵖ : {a b : α} {s : Multiset α} → a ∈ᵖ ndinsert b s ≡ a ≡ᵖ b ∨ᵖ a ∈ᵖ s
+    mem-ndinsertᵖ {a} {b} {s} = eqv (mem-ndinsert {a = a} {b = b} {s = s})
+
+    pub mem-ndinsert_self : (a : α) (s : Multiset α) → a ∈ ndinsert a s
+    mem-ndinsert_self a s = of_true (simp (mem-ndinsertᵖ, true-or, logicᵖ))
+
+    pub mem-ndinsert_of_mem : {a b : α} {s : Multiset α} (h : a ∈ s) → a ∈ ndinsert b s
+    mem-ndinsert_of_mem h = grind mem-ndinsert
+
+    pub length-ndinsert_of_mem : {a : α} {s : Multiset α} (h : a ∈ s) → card (ndinsert a s) ≡ card s
+    length-ndinsert_of_mem h = simp ndinsert_of_mem
+
+    pub length-ndinsert_of_not_mem :
+        {a : α} {s : Multiset α} (h : a ∉ s) → card (ndinsert a s) ≡ card s + 1
+    length-ndinsert_of_not_mem h = simp (Nat.add_left_cancel_iff, ndinsert_of_not_mem, card-cons)
+
+    pub dedup-cons : {a : α} {s : Multiset α} → dedup (a ::ₘ s) ≡ ndinsert a (dedup s)
+    dedup-cons {a} {s} =
+        by_em (a ∈ s) (λ h. rw (dedup-cons_of_mem h, ndinsert_of_mem (mem-dedup.1 h)))
+          λ n. rw (dedup-cons_of_not_mem n, ndinsert_of_not_mem λ m. n (mem-dedup.0 m))
+
+    pub ndinsert-le : {a : α} {s t : Multiset α} → ndinsert a s ≤ t ↔ s ≤ t × a ∈ t
+    ndinsert-le {a} {s} =
+        (λ h. (le_trans (le-ndinsert_self a s) h, mem_of_le h (mem-ndinsert_self a s)),
+          λ (l, m).
+            by_em (a ∈ s) (λ h. rw (ndinsert_of_mem h) l)
+              λ h. rw (ndinsert_of_not_mem h) (
+                subst (λ x. a ::ₘ s ≤ x) (cons-erase m)
+                  ((cons-le-cons_iff a).1
+                    ((le-cons_of_not_mem h).0 (subst (λ x. s ≤ x) (sym (cons-erase m)) l)))))
+
+  pub attach-ndinsert {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (a : α) (s : Multiset α)
+      → attach (ndinsert a s)
+        ≡ ndinsert (a, mem-ndinsert_self a s) (map (λ p. (p.0, mem-ndinsert_of_mem p.1)) (attach s))
+  attach-ndinsert {α} a s =
+      let M = λ (t : Multiset α).
+        (e : ndinsert a s ≡ t)
+        → attach t
+          ≡ ndinsert (a, rw (← e) (mem-ndinsert_self a s))
+              (map (λ p. (p.0, rw (← e) (mem-ndinsert_of_mem (dec p.1)))) (attach s)) in
+      let this =
+        by_em (a ∈ s)
+          (λ h. subst M (sym (ndinsert_of_mem h)) λ ht. sym (
+            ap (ndinsert _) (ap (λ g. map g (attach s)) (fun_ext λ p. Subtype.ext refl) ∙ map-id _)
+            ∙ ndinsert_of_mem (mem-attach s _)))
+          λ h. subst M (sym (ndinsert_of_not_mem h)) λ ht.
+            attach-cons a s
+            ∙ sym (
+                ndinsert_of_not_mem
+                  λ m. obtain (mem-map.0 m) λ p hp. h (rw (← ap (λ q. q.0) hp.1) (dec p.1))) in
+      this refl
+
+  pub mod Nodup where
+    pub ndinsert {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Multiset α} (a : α)
+        → Nodup s
+        → Nodup (Multiset.ndinsert a s)
+    unfolding Multiset Multiset.ndinsert Nodupᵖ Quotient
+    ndinsert {s} a h =
+        Quot.induction_on {motive = λ q. Nodupᵖ q →ᵖ Nodupᵖ (Multiset.ndinsert a q)} s
+          (λ l. in_all λ k. enc (List.Nodup.insert {l = l} {a = a} (dec k)))
+        ⬝ h
+
+  pub mod Disjoint where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+      pub ndinsert_left :
+          {a : α} {s t : Multiset α} → Root.Disjoint (ndinsert a s) t ↔ a ∉ t × Root.Disjoint s t
+      ndinsert_left = iff_by (simp (forall_eq-or_impᵖ, leftᵖ, mem-ndinsertᵖ))
+
+      pub ndinsert_right :
+          {a : α} {s t : Multiset α} → Root.Disjoint s (ndinsert a t) ↔ a ∉ s × Root.Disjoint s t
+      ndinsert_right =
+          Iff.trans Root.Disjoint.comm
+            (Iff.trans ndinsert_left (and_congr_right λ _. Root.Disjoint.comm))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- ### finset union
+
+    -- `ndunion s t` is the lift of the list `union` operation. This operation does not
+    -- respect multiplicities, unlike `s ∪ t`, but it is suitable as a union operation on `Finset`.
+    -- (`s ∪ t` would also work as a union operation on finset.)
+    unfoldable pub ndunion : (s t : Multiset α) → Multiset α
+    unfolding of_list
+    ndunion s t =
+        Quotient.lift_on₂ s t (λ (l₁ l₂ : List α). of_list (List.union l₁ l₂))
+          λ x x' x'' x₃ p₁ p₂. in_eq (
+            Quot.sound {r = Setoid.rᵖ} {a = List.union x x'} {b = List.union x'' x₃}
+              (List.Perm.union (dec {P = x ~ x''} p₁.out) (dec {P = x' ~ x₃} p₂.out)).out)
+
+    pub coe-ndunion : (l₁ l₂ : List α) → ndunion (of_list l₁) (of_list l₂) ≡ of_list (l₁ ∪ l₂)
+    unfolding ndunion of_list
+    coe-ndunion l₁ l₂ = refl
+
+    pub zero-ndunion : (s : Multiset α) → ndunion 𝟘 s ≡ s
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr List.union ndunion Quotient
+    zero-ndunion s = out_eq (Quot.induction_on {motive = λ q. ndunion 𝟘 q ≡ᵖ q} s λ l. in_refl)
+
+    pub cons-ndunion : (s t : Multiset α) (a : α) → ndunion (a ::ₘ s) t ≡ ndinsert a (ndunion s t)
+    unfolding List.elem List.foldr List.insert List.union ndinsert ndunion cons
+    cons-ndunion s t a = out_eq (
+        Quot.induction_on₂ {δ = λ p q. El (ndunion (a ::ₘ p) q ≡ᵖ ndinsert a (ndunion p q))} s t
+          λ l₁ l₂. in_refl)
+
+    pub mem-ndunion : {s t : Multiset α} {a : α} → a ∈ ndunion s t ↔ a ∈ s ∨₁ a ∈ t
+    unfolding ndunion Memᵖ ◌∈ᵖ◌
+    mem-ndunion {s} {t} {a} =
+        Quot.induction_on₂ {δ = λ x x'. a ∈ ndunion x x' ↔ a ∈ x ∨₁ a ∈ x'} s t
+          λ x x'. List.mem-union_iff ⦃beα = _⦄ ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄
+
+    pub le-ndunion_right : (s t : Multiset α) → t ≤ ndunion s t
+    unfolding ndunion Leᵖ ◌≤ᵖ◌
+    le-ndunion_right s t =
+        Quot.induction_on₂ {δ = λ p q. El (q ≤ᵖ ndunion p q)} s t
+          λ l₁ l₂. List.Sublist.subperm (List.IsSuffix.sublist (List.suffix-union_right l₁ l₂))
+
+    pub subset-ndunion_right : (s t : Multiset α) → t ⊆ₗ ndunion s t
+    subset-ndunion_right s t = search (le-ndunion_right, subset_of_le)
+
+    pub ndunion-le-add : (s t : Multiset α) → ndunion s t ≤ s + t
+    unfolding ndunion Leᵖ add ◌≤ᵖ◌
+    ndunion-le-add s t =
+        Quot.induction_on₂ {δ = λ a b. El (ndunion a b ≤ᵖ a + b)} s t
+          λ a b. List.Sublist.subperm (List.union-sublist-append a b)
+
+    pub ndunion-le : {s t u : Multiset α} → ndunion s t ≤ u ↔ s ⊆ₗ u × t ≤ u
+    ndunion-le {s} {t} {u} =
+        induction_on {p = λ x. ndunion x t ≤ u ↔ x ⊆ₗ u × t ≤ u} s
+          (simp (zero-ndunion, zero-subset, logic) tt)
+          λ x x' h.
+            simp (cons-ndunion, ndinsert-le, h, and_assoc, cons-subset, and_comm {a = x ∈ u},
+                and_comm {a = x' ⊆ₗ u × x ∈ u})
+              Iff.rfl
+
+    pub subset-ndunion_left : (s t : Multiset α) → s ⊆ₗ ndunion s t
+    unfolding Subsetᵖ ◌⊆ₗᵖ◌
+    subset-ndunion_left s t = enc helper
       where
-        g : (x : α) → x ∈ set_of (λ z. z ∈ᵖ s ∧ᵖ p z) → x ∈ set_of λ z. z ∈ᵖ a ::ₘ s ∧ᵖ p z
-        g x hx = unfold Set ◌∈ᵖ◌ in in_and (mem-cons.1 (or_inr (hx ⬝₀))) (hx ⬝₁)
+        helper : (a : α) → a ∈ s → a ∈ ndunion s t
+        helper a h = mem-ndunion.1 (or_inl h)
 
-    pub find?-cons :
-        ⦃dp : DecidablePred p⦄ (a : α) (s : Multiset α)
-        (hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ a ::ₘ s ∧ᵖ p x))
-        → find? (a ::ₘ s) hp
-          ≡ dite
-              (p a)
-              (λ _. some a)
-              λ h. find? s (find?-cons-Subsingleton-of_not a s hp (out_not h))
-    unfolding List.find? find? cons of_list Quotient cast_mk
-    find?-cons a s hp = out_eq (
-        obtain (out_ex E) λ l e. in_eq (
-          subst
-            (λ (q : Multiset α).
-              (h : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ a ::ₘ q ∧ᵖ p x))
-              → find? (a ::ₘ q) h
-                ≡ dite (p a) (λ _. some a)
-                    λ n. find? q (find?-cons-Subsingleton-of_not a q h (out_not n)))
-            (out_eq ⦃c = coded⦄ e) (λ h. j l h (decide (p a)) (Decidable.reflects_decide (p a)))
-            hp))
-      where
-        E : El (∃ᵖ λ (l : List α). of_list l ≡ᵖ s)
-        E =
-            unfold Multiset Quotient.mk in
-            Quotient.induction_on {s = List.is_setoid α}
-              {motive = λ q. El (∃ᵖ λ (l : List α). of_list l ≡ᵖ q)} s λ l. in_ex l in_refl
+    pub le-ndunion_left : {s : Multiset α} (t : Multiset α) (d : Nodup s) → s ≤ ndunion s t
+    le-ndunion_left t d = grind (subset-ndunion_left, le_iff_subset)
 
-        j :
-            (l : List α)
-            (h : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ ◌::ₘ◌ ⦃cα = cα⦄ a (of_list l) ∧ᵖ p x))
-            (b : Bool) (r : El (Bool.Reflectsᵖ b (p a)))
-            → elim b as (λ _. Option α) [ false ↦ List.find? (λ x. decide (p x)) l | true ↦ some a ]
-              ≡ (elim b as (λ z. El (Bool.Reflectsᵖ z (p a)) → Option α) [
-                | false ↦ λ n.
-                    find? (of_list l) (find?-cons-Subsingleton-of_not a (of_list l) h (out_not n))
-                | true ↦ λ _. some a
-              ])
-                  r
-        j l h false r = refl
-        j l h true r = refl
+    pub ndunion-le-union : (s t : Multiset α) → ndunion s t ≤ s ∪ t
+    ndunion-le-union s t = grind (ndunion-le, le-union_right, le-union_left, subset_of_le)
 
-    pub find?-singleton :
-        ⦃dp : DecidablePred p⦄ (a : α)
-        (hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ ｛ a ｝⟨ Multiset α ⟩ ∧ᵖ p x))
-        → find? ｛ a ｝ hp ≡ (if p a then some a else none)
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.find? find?
-    find?-singleton a hp = find?-cons a 𝟘 hp
+    pub ndunion-eq-union : {s t : Multiset α} (d : Nodup s) → ndunion s t ≡ s ∪ t
+    ndunion-eq-union d =
+        grind (ndunion-le-union, le-ndunion_right, le-ndunion_left, union-le, le_antisymm)
 
-    pub find?-add-subset-add_left :
-        (s t : Multiset α) → set_of (λ (x : α). x ∈ᵖ s ∧ᵖ p x) ⊆ set_of λ x. x ∈ᵖ s + t ∧ᵖ p x
-    find?-add-subset-add_left s t =
-        (iff_by
-            {Q = (x : α)
-              → x ∈ set_of (λ (x : α). x ∈ᵖ s ∧ᵖ p x)
-              → x ∈ set_of λ (x : α). x ∈ᵖ s + t ∧ᵖ p x}
-            Set.subset_def).1
-          λ x a.
-            (iff_by {Q = x ∈ s + t × El (p x)} Set.mem-of_pred-eq).1
-              (tauto
-                  (((iff_by {Q = x ∈ s × El (p x)} Set.mem-of_pred-eq).0 a).0
-                    & enc_iff (mem-add {a = x} {s = s} {t = t}))
-                  (reify prop) tt,
-                tauto ((iff_by {Q = x ∈ s × El (p x)} Set.mem-of_pred-eq).0 a).1 (reify prop) tt)
+    pub dedup-add : (s t : Multiset α) → dedup (s + t) ≡ ndunion s (dedup t)
+    unfolding ndunion add dedup of_list
+    dedup-add s t = out_eq (
+        Quot.induction_on₂ {δ = λ a b. El (dedup (a + b) ≡ᵖ ndunion a (dedup b))} s t
+          λ a b. in_eq (ap of_list (List.dedup-append a b)))
 
-    pub find?-add-subset-add_right :
-        (s t : Multiset α) → set_of (λ (x : α). x ∈ᵖ t ∧ᵖ p x) ⊆ set_of λ x. x ∈ᵖ s + t ∧ᵖ p x
-    find?-add-subset-add_right s t =
-        (iff_by
-            {Q = (x : α)
-              → x ∈ set_of (λ (x : α). x ∈ᵖ t ∧ᵖ p x)
-              → x ∈ set_of λ (x : α). x ∈ᵖ s + t ∧ᵖ p x}
-            Set.subset_def).1
-          λ x a.
-            (iff_by {Q = x ∈ s + t × El (p x)} Set.mem-of_pred-eq).1
-              (tauto
-                  (((iff_by {Q = x ∈ t × El (p x)} Set.mem-of_pred-eq).0 a).0
-                    & enc_iff (mem-add {a = x} {s = s} {t = t}))
-                  (reify prop) tt,
-                tauto ((iff_by {Q = x ∈ t × El (p x)} Set.mem-of_pred-eq).0 a).1 (reify prop) tt)
+  pub mod Nodup where
+    pub ndunion {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (s : Multiset α) {t : Multiset α}
+        → Nodup t
+        → Nodup (Multiset.ndunion s t)
+    unfolding Multiset.ndunion Nodupᵖ
+    ndunion s {t} h =
+        Quot.induction_on₂ {δ = λ p q. Nodup q → Nodup (Multiset.ndunion p q)} s t
+          (λ l₁ l₂. List.Nodup.union l₁) h
 
-    pub find?-add :
-        ⦃dp : DecidablePred p⦄ (s t : Multiset α)
-        (hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s + t ∧ᵖ p x))
-        → find? (s + t) hp
-          ≡ Option.or
-              (find? s (Set.Subsingleton.anti hp (find?-add-subset-add_left s t)))
-              (find? t (Set.Subsingleton.anti hp (find?-add-subset-add_right s t)))
-    unfolding Multiset find? add of_list Quotient Quotient.mk
-    find?-add s t hp = out_eq (
-        Quotient.induction_on₂ {s₁ = List.is_setoid α} {s₂ = List.is_setoid α}
-          {motive = λ x y. El (
-            ∀ᵖ λ hp'.
-              find? (x + y) hp'
-              ≡ᵖ Option.or
-                  (find? x (
-                    Set.Subsingleton.anti hp' (
-                      (iff_by
-                          {Q = (x' : α)
-                            → x' ∈ set_of (λ (x' : α). x' ∈ᵖ x ∧ᵖ p x')
-                            → x' ∈ set_of λ (x' : α). x' ∈ᵖ x + y ∧ᵖ p x'}
-                          Set.subset_def).1
-                        λ x' a.
-                          (iff_by {Q = x' ∈ x + y × El (p x')} Set.mem-of_pred-eq).1
-                            (tauto
-                                (((iff_by {Q = x' ∈ x × El (p x')} Set.mem-of_pred-eq).0 a).0
-                                  & enc_iff (mem-add {a = x'} {s = x} {t = y}))
-                                (reify prop) tt,
-                              tauto ((iff_by {Q = x' ∈ x × El (p x')} Set.mem-of_pred-eq).0 a).1
-                                (reify prop) tt))))
-                  (find? y (
-                    Set.Subsingleton.anti hp' (
-                      (iff_by
-                          {Q = (x' : α)
-                            → x' ∈ set_of (λ (x' : α). x' ∈ᵖ y ∧ᵖ p x')
-                            → x' ∈ set_of λ (x' : α). x' ∈ᵖ x + y ∧ᵖ p x'}
-                          Set.subset_def).1
-                        λ x' a.
-                          (iff_by {Q = x' ∈ x + y × El (p x')} Set.mem-of_pred-eq).1
-                            (tauto
-                                (((iff_by {Q = x' ∈ y × El (p x')} Set.mem-of_pred-eq).0 a).0
-                                  & enc_iff (mem-add {a = x'} {s = x} {t = y}))
-                                (reify prop) tt,
-                              tauto ((iff_by {Q = x' ∈ y × El (p x')} Set.mem-of_pred-eq).0 a).1
-                                (reify prop) tt)))))}
-          s t (λ l m. in_all λ hp'. in_eq List.find?-append)
-        ⬝ hp)
+  pub mod Disjoint where
+    pub ndunion-eq {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : Root.Disjoint s t)
+        → ndunion s t ≡ dedup s + t
+    unfolding ndunion add dedup of_list
+    ndunion-eq {s} {t} h = out_eq (
+        Quot.induction_on₂ {δ = λ a b. El (Disjointᵖ a b →ᵖ ndunion a b ≡ᵖ dedup a + b)} s t
+          (λ a b. in_all λ d. in_eq (ap of_list (List.Disjoint.union-eq ((coe-Disjoint a b).0 d))))
+        ⬝ enc h)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Ω} ⦃dp : DecidablePred p⦄ where
-    pub find?-eq-some_iff :
-        {a : α} {s : Multiset α} (hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p x))
-        → find? p s hp ≡ some a ↔ a ∈ s × El (p a)
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.find? find? cons of_list Quotient
-        cast_mk
-    find?-eq-some_iff {a} {s} hp = dec_iff (
-        obtain
-          (out_ex
-            unfold Multiset Quotient.mk in
-              Quotient.induction_on {s = List.is_setoid α}
-                {motive = λ q. El (∃ᵖ λ l. of_list l ≡ᵖ q)} s λ l. in_ex l in_refl)
-          λ l e. enc_iff (
-            subst
-              (λ (q : Multiset α).
-                (h : Set.Subsingleton (set_of λ x. x ∈ᵖ q ∧ᵖ p x))
-                → find? p q h ≡ some a ↔ a ∈ q × El (p a))
-              (out_eq ⦃c = coded⦄ e) (g l) hp))
-      where
-        n : Option α → Type 0
-        n none = Unit
-        n (some y) = ⊥
+  pub mod Subset where
+    pub ndunion-eq_right {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : s ⊆ₗ t)
+        → ndunion s t ≡ t
+    unfolding List.Subsetᵖ ndunion Memᵖ Subsetᵖ ◌∈ᵖ◌ ◌⊆ₗᵖ◌
+    ndunion-eq_right ⦃dα⦄ {s} {t} h = out_eq (
+        Quot.induction_on₂ {δ = λ p q. El (p ⊆ₗᵖ q →ᵖ ndunion ⦃dα = dα⦄ p q ≡ᵖ q)} s t
+          (λ l₁ l₂. in_all λ m. in_eq (ap of_list (List.Subset.union-eq_right ⦃dα = dα⦄ m)))
+        ⬝ h)
 
-        v : Option α → α → α
-        v none d = d
-        v (some y) d = y
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- ### finset inter
 
-        mk : {t : Multiset α} {y : α} → y ∈ t → El (p y) → y ∈ set_of λ z. z ∈ᵖ t ∧ᵖ p z
-        mk m q = unfold Set ◌∈ᵖ◌ in in_and m q
+    -- `ndinter s t` is the lift of the list `∩` operation. This operation does not respect
+    -- multiplicities, unlike `s ∩ t`, but it is suitable as an intersection operation on `Finset`.
+    -- (`s ∩ t` would also work as an intersection operation on finset.)
+    unfoldable pub ndinter : (s t : Multiset α) → Multiset α
+    ndinter s t = filter (◌∈ᵖ t) s
 
-        un : {t : Multiset α} {y : α} → y ∈ set_of (λ z. z ∈ᵖ t ∧ᵖ p z) → y ∈ t × El (p y)
-        un k = unfold Set ◌∈ᵖ◌ in (k ⬝₀, k ⬝₁)
+    pub coe-ndinter : (l₁ l₂ : List α) → ndinter (of_list l₁) (of_list l₂) ≡ of_list (l₁ ∩ l₂)
+    unfolding List.inter ndinter filter of_list
+    coe-ndinter l₁ l₂ = rw (fun_ext λ x. List.elem-eq-mem x l₂)
 
-        cr : (x : α) (l : List α) {y : α} → y ∈ of_list l → y ∈ of_list (x ∷ l)
-        cr x l m = mem-cons.1 (or_inr m)
+    pub zero-ndinter : (s : Multiset α) → ndinter 𝟘 s ≡ 𝟘
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.filter ndinter filter of_list
+    zero-ndinter s = refl
 
-        g : (l : List α) (h : Set.Subsingleton (set_of λ x. x ∈ᵖ of_list l ∧ᵖ p x))
-            → find? p (of_list l) h ≡ some a ↔ a ∈ of_list l × El (p a)
-        g [] h = (λ e. absurd (subst n e tt), λ (m, _). absurd (not_mem-zero a m))
-        g (x ∷ l) h =
-            elim (decide (p x))
-                as (λ b.
-                  El (Bool.Reflectsᵖ b (p x))
-                  → elim b as (λ _. Option α) [
-                    | false ↦ List.find? (λ y. decide (p y)) l
-                    | true ↦ some x
-                  ]
-                      ≡ some a
-                    ↔ a ∈ of_list (x ∷ l) × El (p a)) [
-                      | true ↦ λ r.
-                          let k = mem-cons_self x (of_list l) in
-                          (λ e.
-                              let xa : x ≡ a = ap (λ o. v o x) e in
-                              (subst (λ y. y ∈ of_list (x ∷ l)) xa k, subst (λ y. El (p y)) xa r),
-                            λ (m, pa). ap some (Set.Subsingleton.unfold h x (mk k r) a (mk m pa)))
-                      | false ↦ λ r.
-                          Iff.trans
-                            (g l (
-                              Set.Subsingleton.fold λ y hy z hz.
-                                let (m, q) = un hy in
-                                let (m', q') = un hz in
-                                Set.Subsingleton.unfold h y (mk (cr x l m) q) z
-                                  (mk (cr x l m') q')))
-                            (λ (m, pa). (cr x l m, pa),
-                              λ (m, pa).
-                                (or_elim (mem-cons.0 m)
-                                    (λ ax. absurd (out_not r (subst (λ y. El (p y)) ax pa)))
-                                    λ m'. m',
-                                  pa))
-                    ]
-              (Decidable.reflects_decide (p x))
+    pub cons-ndinter_of_mem : {a : α} (s : Multiset α) {t : Multiset α} (h : a ∈ t)
+        → ndinter (a ::ₘ s) t ≡ a ::ₘ ndinter s t
+    unfolding Multiset ndinter cons
+    cons-ndinter_of_mem s h = search filter-cons_of_pos
 
-    pub find?-eq-none_iff :
-        {s : Multiset α} (hp : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p x))
-        → find? p s hp ≡ none ↔ ((a : α) → a ∈ s → ¬ El (p a))
-    find?-eq-none_iff {s} hp = dec_iff (go s ⬝ hp)
-      where
-        z : (h : Set.Subsingleton (set_of λ (x : α). ◌∈ᵖ◌ {γ = Multiset α} x 𝟘 ∧ᵖ p x))
-            → find? p 𝟘 h ≡ none ↔ ((b : α) → ◌∈◌ {γ = Multiset α} b 𝟘 → ¬ El (p b))
-        z h = (λ _ b m. absurd (not_mem-zero b m),
-            λ _.
-              unfold mathlib.Data.Multiset.ZeroCons.Multiset.zero List.find? find? of_list Quotient
-                Quotient.rec_on-cast_motive cast_mk in
-              refl)
+    pub ndinter-cons_of_not_mem :
+        {a : α} (s : Multiset α) {t : Multiset α} (h : a ∉ t) → ndinter (a ::ₘ s) t ≡ ndinter s t
+    unfolding ndinter
+    ndinter-cons_of_not_mem s h = search filter-cons_of_neg
 
-        c :
-            (x : α) (t : Multiset α)
-            (ih : (h : Set.Subsingleton (set_of λ (y : α). y ∈ᵖ t ∧ᵖ p y))
-              → find? p t h ≡ none ↔ ((b : α) → b ∈ t → ¬ El (p b)))
-            (h : Set.Subsingleton (set_of λ (y : α). y ∈ᵖ x ::ₘ t ∧ᵖ p y))
-            → find? p (x ::ₘ t) h ≡ none ↔ ((b : α) → b ∈ x ::ₘ t → ¬ El (p b))
-        c x t ih h = rw (find?-cons p x t h) (
-            by_em (El (p x))
-              (λ px.
-                rw (dite-eq_left px)
-                  (λ e. absurd (Option.some-ne-none x e), λ f. absurd (f x (mem-cons_self x t) px)))
-              λ npx.
-                let ih' = ih (find?-cons-Subsingleton-of_not p x t h npx) in
-                rw (dite-eq_right npx)
-                  (λ e b m pb. or_elim (mem-cons.0 m) (λ q. npx (rw q at pb)) λ q. ih'.0 e b q pb,
-                    λ f. ih'.1 λ b m. f b (mem-cons.1 (or_inr m))))
+    pub mem-ndinter : {s t : Multiset α} {a : α} → a ∈ ndinter s t ↔ a ∈ s × a ∈ t
+    unfolding ndinter
+    mem-ndinter = iff_by (simp mem-filterᵖ)
 
-        go : (t : Multiset α)
-            → El (
-                ∀ᵖ λ (h : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ t ∧ᵖ p x)).
-                  (find? p t h ≡ᵖ none) ↔ᵖ (∀ᵖ λ b. b ∈ᵖ t →ᵖ ¬ᵖ p b))
-        go t =
-            induction_on
-              {p = λ t. El (
-                ∀ᵖ λ (h : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ t ∧ᵖ p x)).
-                  (find? p t h ≡ᵖ none) ↔ᵖ (∀ᵖ λ b. b ∈ᵖ t →ᵖ ¬ᵖ p b))}
-              t (in_all λ h. enc_iff (z h))
-              λ x t ih. in_all λ h. enc_iff (c x t (λ h'. dec_iff (ih ⬝ h')) h)
+  pub mod Nodup where
+    pub ndinter {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Multiset α} (t : Multiset α)
+        → Nodup s
+        → Nodup (Multiset.ndinter s t)
+    unfolding Multiset.ndinter Nodupᵖ
+    ndinter t h = search filter
 
-  pub find?_congr-Subsingleton-congr {ℓ} :
-      {α : Type ℓ} {p₁ p₂ : α → Ω} {s : Multiset α}
-      (hp₁ : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p₁ x))
-      (h : (x : α) (h' : x ∈ s) → El (p₁ x) ↔ El (p₂ x))
-      → Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p₂ x)
-  find?_congr-Subsingleton-congr {α} {p₁} {p₂} hp₁ h = simp (← exists_propᵖ) (
-      simp
-        (λ (x : α). eqv (
-          exists_prop_congr {q = λ _. El (p₂ x)} {q' = λ _. El (p₁ x)}
-            (λ h'. iff_by (sym (propext (h x h')))) Iff.rfl))
-        (simp exists_propᵖ hp₁))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub le-ndinter : {s t u : Multiset α} → s ≤ ndinter t u ↔ s ≤ t × s ⊆ₗ u
+    unfolding Multiset ndinter
+    le-ndinter = iff_by (simp (subset_iffᵖ, le-filterᵖ))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- If two predicates agree on all the elements, so does `find?`.
-    pub find?_congr :
-        {p₁ p₂ : α → Ω} ⦃dp₁ : DecidablePred p₁⦄ ⦃dp₂ : DecidablePred p₂⦄ {s : Multiset α}
-        (hp₁ : Set.Subsingleton (set_of λ (x : α). x ∈ᵖ s ∧ᵖ p₁ x))
-        (h : (x : α) (h' : x ∈ s) → El (p₁ x) ↔ El (p₂ x))
-        → find? p₁ s hp₁ ≡ find? p₂ s (find?_congr-Subsingleton-congr hp₁ h)
-    unfolding find?
-    find?_congr {p₁} {p₂} {s} hp₁ h = out_eq (
-        Quotient.ind {s = List.is_setoid α}
-          {motive = λ q.
-            El (∀ᵖ λ a. ∀ᵖ λ b. (∀ᵖ λ x. x ∈ᵖ q →ᵖ (p₁ x ↔ᵖ p₂ x)) →ᵖ find? p₁ q a ≡ᵖ find? p₂ q b)}
-          (λ l. in_all₃ λ a b e.
-            in_eq (List.find?_congr λ x hx. Bool.decide_congr (out_iff (e ⬝ x ⬝ mem-coe.1 hx))))
-          s
-        ⬝ hp₁
-        ⬝ _
-        ⬝ in_all₂ λ x hx. enc_iff (h x hx))
+    pub ndinter-le_left : (s t : Multiset α) → ndinter s t ≤ s
+    ndinter-le_left s t = (le-ndinter.0 le_rfl).0
 
-    pub find?-eq-choose :
-        (p : α → Ω) ⦃dp : DecidablePred p⦄ {s : Multiset α} (hp : ∃! λ (x : α). x ∈ᵖ s ∧ᵖ p x)
-        → find? p s (ExistsUnique.set_subsingleton hp) ≡ some (choose p s hp)
-    find?-eq-choose p {s} hp =
-        (find?-eq-some_iff (ExistsUnique.set_subsingleton hp)).1 ((choose-eq_iff p s hp).0 refl)
+    pub ndinter-subset_left : (s t : Multiset α) → ndinter s t ⊆ₗ s
+    ndinter-subset_left s t = search (ndinter-le_left, subset_of_le)
+
+    pub ndinter-subset_right : (s t : Multiset α) → ndinter s t ⊆ₗ t
+    ndinter-subset_right s t = (le-ndinter.0 le_rfl).1
+
+    pub ndinter-le_right : {s : Multiset α} (t : Multiset α) (d : Nodup s) → ndinter s t ≤ t
+    ndinter-le_right t d = grind (Nodup.ndinter, ndinter-subset_right, le_iff_subset)
+
+    pub inter-le-ndinter : (s t : Multiset α) → s ∩ t ≤ ndinter s t
+    inter-le-ndinter s t = grind (le-ndinter, inter-le_left, inter-le_right, subset_of_le)
+
+    pub ndinter-eq-inter : {s t : Multiset α} (d : Nodup s) → ndinter s t ≡ s ∩ t
+    ndinter-eq-inter d =
+        grind (ndinter-le_right, inter-le-ndinter, ndinter-le_left, le-inter, le_antisymm)
+
+  pub mod Nodup where
+    pub inter {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Multiset α} (t : Multiset α)
+        (d : Nodup s)
+        → Nodup (s ∩ t)
+    unfolding Multiset.ndinter
+    inter t d = rw (← ndinter-eq-inter d) (filter (λ x. x ∈ᵖ t) d)
+
+  pub ndinter-eq-zero_iff_Disjoint {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α}
+      → ndinter s t ≡ 𝟘 ↔ Root.Disjoint s t
+  ndinter-eq-zero_iff_Disjoint = Iff.trans (Iff.symm subset-zero) (
+      Iff.trans subset_iff (
+        Iff.trans (λ h a m n. not_mem-zero a (h a (mem-ndinter.1 (m, n))),
+            λ h a m. absurd (h a (mem-ndinter.0 m).0 (mem-ndinter.0 m).1))
+          (Iff.symm Multiset.Disjoint.left)))
+
+  pub mod Disjoint where
+    pub ndinter-eq-zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α}
+        → Root.Disjoint s t
+        → ndinter s t ≡ 𝟘
+    ndinter-eq-zero h = grind ndinter-eq-zero_iff_Disjoint
+
+  pub mod Subset where
+    pub ndinter-eq_left {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : s ⊆ₗ t)
+        → ndinter s t ≡ s
+    unfolding List.Subsetᵖ Memᵖ Subsetᵖ of_list ◌∈ᵖ◌ ◌⊆ₗᵖ◌
+    ndinter-eq_left ⦃dα⦄ {s} {t} h = out_eq (
+        Quot.induction_on₂ {δ = λ a b. El ((a ⊆ₗᵖ b) →ᵖ (ndinter ⦃dα = dα⦄ a b ≡ᵖ a))} s t (λ a b.
+          in_all λ hab. in_eq (
+            coe-ndinter ⦃dα = dα⦄ a b ∙ ap of_list (List.Subset.inter-eq_left ⦃dα = dα⦄ (dec hab))))
+        ⬝ h)
 
 -- ── rulesets
-pub ruleset simps = (Multiset.find?-zero, Multiset.find?-coe, Multiset.find?-cons,
-    Multiset.find?-eq-some_iff, Multiset.find?-singleton, Multiset.find?-add,
-    Multiset.find?-eq-none_iff)
+pub ruleset simps = (Multiset.mem-ndunion, Multiset.mem-ndinsert, Multiset.Disjoint.ndinsert_left,
+    Multiset.Disjoint.ndinsert_right, Multiset.mem-ndinter, Multiset.ndinsert-zero,
+    Multiset.cons-ndunion, Multiset.ndinsert_of_not_mem, Multiset.ndinsert_of_mem,
+    Multiset.le-ndinsert_self, Multiset.ndinter-eq-inter, Multiset.coe-ndinter,
+    Multiset.Nodup.inter, Multiset.ndinter-cons_of_not_mem, Multiset.coe-ndinsert,
+    Multiset.coe-ndunion, Multiset.ndunion-eq-union, Multiset.zero-ndinter,
+    Multiset.cons-ndinter_of_mem)

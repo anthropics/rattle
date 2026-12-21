@@ -1,11 +1,10 @@
-{
- "functions": [
-  "f'",
-  "f"
- ],
- "verdict": "admitted",
- "row": "21.2.22",
- "derivation": "At f': e₀ = b, Σ = b; ps = a stands before it. In each case k ≗ b° is a bare field against a later variable: Field case 1, Binder b° ≔ k. The call is served with b at its present value k.",
- "term_by": "none",
- "remedy_of": "R.21.2.22-index-variable-in-ps"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, D, d0, d1
+
+abbrev pub f' : (a b : ℕ) → D a b → ℕ
+f' a b (d0 k) = zero
+f' a b (d1 k t) = suc (f' a b t)
+abbrev pub f : (a : ℕ) → D a a → ℕ
+f a x = f' a a x

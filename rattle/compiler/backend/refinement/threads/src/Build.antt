@@ -1,107 +1,150 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A program, and how it was linked.
+-- What code can ask of the kernel.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleBehavior.Behavior use Source
-from RattleFunction.Processor use Processor, Setting
-use RattleInstances.Behavior as Declared
-from RattleInstances.Declaring use declaring
-from RattleLanguage.Bytes use Range, end_of, in_range, range
-from RattleThreads.Machine use Host, long_at
-from std.Bool use Bool, ◌||◌
-from std.Logic use ◌⊎◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Prim.Native.String use String
+from RattleBehavior.Behavior use Status
+from RattleDenotation.Platform use SystemRequest
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Bytes use Range, in_range, range
+from RattleLanguage.Options use all, any
+from native.Bool use leb, ltb
+from native.List use drop, get_or, length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌∷◌
+use std.Option
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- A thread's own memory.
-pub record Region : Type 0 where
-  pub stack : Range
-  pub locals : ℕ  -- where the room for its thread locals starts
-  pub first_local : ℕ  -- where they start in that room
+-- Some of the kernel's code is called like a function, and runs on its caller's stack.
+pub record LentStack : Type 0 where
+  pub bytes : Range
+  pub returns_to : ℕ  -- what their last word holds
 
-pub record Build (processor : Processor) : Type 1 where
-  pub source : Source
-  pub host : Host processor
-  pub region_size : (asked : ℕ) → ℕ  -- what a spawn maps
-  pub least_region_size : ℕ
-  pub locals_size : ℕ
-  pub locals_align : ℕ
-  pub thread_pointer_offset : ℕ  -- of the thread pointer from the first thread local, modulo 2^64
-  pub slots : ℕ  -- where two words are, which each name a region that waits for a thread, or are 0
+abbrev pub in_lent : Option LentStack → (address : ℕ) → Bool
+in_lent (some it) address = in_range it.bytes address
+in_lent none _ = false
 
--- The first multiple of `align` from this address on.
-unfoldable pub aligned_up : (address align : ℕ) → ℕ
-aligned_up address align = let last = address + (align - 1) in last - last % align
+-- A system call that shows in the trace.
+pub record Transfer : Type 0 where
+  pub name : String
+  pub arguments : List ℕ
+  pub sent : List Range
+  pub unshown : ℕ  -- how many of those, at the front, are a header or a list of buffers
+  pub filled : List Range
+  pub lent : Option LentStack
 
-mod _ {processor : Processor} (build : Build processor) where
-  abbrev pub source_in : Declared.Source
-  source_in = declaring build.source build.host.image.instance
+abbrev pub request_for : Transfer → (sent : List (List ℕ)) → SystemRequest
+request_for it sent = record {
+  name = it.name;
+  arguments = it.arguments;
+  sent = drop it.unshown sent;
+}
 
-  -- A spawn maps pages, and puts the stack at the bottom and the thread locals at the top.
-  abbrev pub region_in : (pages : Range) → Region
-  region_in pages = record {
-    stack = range pages.start (pages.size - build.locals_size);
-    locals = pages.start + (pages.size - build.locals_size);
-    first_local = aligned_up (pages.start + (pages.size - build.locals_size)) build.locals_align;
-  }
+-- What the process asks about before it claims its stack.
+pub data Size : Type 0 where
+  stack_limit memory_size : Size
 
-  abbrev pub pages_under : Region → Range
-  pages_under region = range region.stack.start (region.stack.size + build.locals_size)
+abbrev pub answer_at : Size → (place : ℕ) → Range
+answer_at stack_limit place = range place 16
+answer_at memory_size place = range place 112
 
-  abbrev pub locals_in : Region → Range
-  locals_in region = range region.locals build.locals_size
+pub data Service : Type 0 where
+  maps : (size : ℕ) → Service
+  unmaps : Range → Service
+  remaps : Range → (size : ℕ) → Service
+  advises : Range → Service  -- on how to back these pages, which changes none of them
+  discards : Range → Service  -- the contents of these pages, which are unmapped next
+  starts_thread ends_thread : Service
+  ends_process : Status → Service
+  waits : (address expected : ℕ) (timeout : Option Range) → Service  -- where the timeout is stored
+  wakes : (address : ℕ) (count : Option ℕ) → Service  -- `none` wakes them all
+  yields : Service
+  transfers : Transfer → Service
+  finds_transfer : ((bytes : ℕ → ℕ) → Option Transfer) → Service  -- as memory says where a path ends
+  sets_up : (settings : Range) → Service  -- as the process must before its first transfer
+  reads_size : Size → (place : ℕ) → Service
+  claims_stack : (probe : ℕ) → Service  -- as the process must before it changes any pages
 
-  -- It includes the byte after the stack, so two stacks never touch.
-  abbrev pub in_region : Region → (address : ℕ) → Bool
-  in_region region address =
-      in_range (range region.stack.start (region.stack.size + 1)) address
-      || in_range (locals_in region) address
+-- The service that a thread gets if it sees these bytes. A sound thread always finds a transfer.
+abbrev pub found_in : (bytes : ℕ → ℕ) → Service → Service
+found_in bytes (finds_transfer find) = transfers (
+    Option.get_or (find bytes)
+      (record { name = ""; arguments = []; sent = []; unshown = 0; filled = []; lent = none }))
+found_in _ service = service
 
-  abbrev pub slot_at : (index : ℕ) → Range
-  slot_at index = range (build.slots + 8 * index) 8
+-- Only the bytes that are sent decide it.
+abbrev pub IsFound : (find : (ℕ → ℕ) → Option Transfer) (seen : ℕ → ℕ) → Transfer → Type 0
+IsFound find seen it =
+    (bytes : ℕ → ℕ)
+    → ((address : ℕ)
+        → any (λ part. in_range part address) it.sent ≡ true
+        → bytes address ≡ seen address)
+    → find bytes ≡ some it
 
-  abbrev pub in_slots : (address : ℕ) → Bool
-  in_slots = in_range (range build.slots 16)
+-- How a processor's registers name a service, and take its result.
+pub record Kernel (processor : Processor) : Type 1 where
+  pub service_at : processor.Registers → Option Service  -- if the next instruction asks for one
+  pub Resumes : (before : processor.Registers) (result : ℤ) (after : processor.Registers) → Type 0
+  pub Forks : (parent child : processor.Registers) → Type 0
 
-  abbrev pub slot_value : (index : ℕ) (bytes : ℕ → ℕ) → ℕ
-  slot_value index bytes = long_at bytes (slot_at index).start
+-- Waking more threads than were asked for does no harm.
+abbrev pub IsEnough : (wanted asked : Option ℕ) → Type 0
+IsEnough _ none = Unit
+IsEnough (some wanted) (some asked) = wanted ≤ asked
+IsEnough none (some _) = ⊥
 
-  -- Only a region of the default size waits for a thread.
-  abbrev pub kept_at : (start : ℕ) → Range
-  kept_at start = range start (build.region_size 0)
+abbrev pub changes_pages : Service → Bool
+changes_pages (maps _) = true
+changes_pages (unmaps _) = true
+changes_pages (remaps _ _) = true
+changes_pages (advises _) = true
+changes_pages (discards _) = true
+changes_pages _ = false
 
-  abbrev pub setting_of : Region → Setting
-  setting_of region = record {
-    program = build.source.program;
-    image = build.host.image;
-    stack = region.stack;
-    thread_pointer = region.first_local + build.thread_pointer_offset;
-  }
+abbrev pub in_ranges : List Range → (address : ℕ) → Bool
+in_ranges parts address = any (λ part. in_range part address) parts
 
-  abbrev pub IsRegionSize : ℕ → Type 0
-  IsRegionSize size = (size % 4096 ≡ 0) × build.least_region_size ≤ size
+-- The kernel may use these bytes at any time until it has answered.
+abbrev pub kernel_reads : Service → (address : ℕ) → Bool
+kernel_reads (transfers it) = in_ranges it.sent
+kernel_reads (waits _ _ (some timeout)) = in_range timeout
+kernel_reads (sets_up settings) = in_range settings
+kernel_reads _ = λ _. false
 
-  abbrev pub ArePages : Range → Type 0
-  ArePages pages =
-      (pages.start % 4096 ≡ 0)
-      × 4096 ≤ pages.start
-      × end_of pages + 4096 ≤ 2 ^ 47
-      × IsRegionSize pages.size
+abbrev pub kernel_writes : Service → (address : ℕ) → Bool
+kernel_writes (transfers it) = λ address. in_lent it.lent address || in_ranges it.filled address
+kernel_writes (reads_size size place) = in_range (answer_at size place)
+kernel_writes _ = λ _. false
 
-  abbrev pub IsSlotValue : ℕ → Type 0
-  IsSlotValue value = (value ≡ 0) ⊎ ArePages (kept_at value)
+-- Those that take its answer.
+abbrev pub kernel_fills : Service → (address : ℕ) → Bool
+kernel_fills (transfers it) = in_ranges it.filled
+kernel_fills service = kernel_writes service
 
-  pub record IsRegion (region : Region) : Type 0 where
-    pub has_stack : 4096 ≤ region.stack.start × end_of region.stack + 4096 < 2 ^ 47
-    pub has_room : build.least_region_size ≤ region.stack.size + build.locals_size
-    pub has_locals :
-        (region.locals % 4096 ≡ 0)
-        × 4096 ≤ region.locals
-        × end_of (locals_in region) + 4096 ≤ 2 ^ 47
-    pub has_first_local :
-        (region.first_local % build.locals_align ≡ 0)
-        × region.locals ≤ region.first_local
-        × region.first_local + 4096 ≤ region.locals + build.locals_align
-    pub are_apart :
-        (end_of region.stack ≤ region.locals) ⊎ (end_of (locals_in region) ≤ region.stack.start)
+abbrev pub bytes_in : (bytes : ℕ → ℕ) (start size : ℕ) → List ℕ
+bytes_in _ _ zero = []
+bytes_in bytes start (suc size) = bytes start ∷ bytes_in bytes (suc start) size
+
+abbrev pub sent_from : (bytes : ℕ → ℕ) → Transfer → List (List ℕ)
+sent_from bytes it = map (λ (part : Range). bytes_in bytes part.start part.size) it.sent
+
+-- Each list goes at the start of its buffer.
+abbrev pub filled_with : List Range → (received : List (List ℕ)) (old : ℕ → ℕ) (address : ℕ) → ℕ
+filled_with (part ∷ parts) (first ∷ rest) old = filled_with parts rest λ address.
+    cond (in_range (range part.start (length first)) address)
+      (get_or first (address - part.start) 0) (old address)
+filled_with _ _ old = old
+
+abbrev pub fits_buffers : List Range → (received : List (List ℕ)) → Bool
+fits_buffers _ [] = true
+fits_buffers [] (_ ∷ _) = false
+fits_buffers (part ∷ parts) (first ∷ rest) =
+    leb (length first) part.size && all (λ n. ltb n 256) first && fits_buffers parts rest
+
+-- The range, up to the end of its last page.
+abbrev pub whole_pages : Range → Range
+whole_pages part = range part.start ((part.size + 4095) / 4096 * 4096)

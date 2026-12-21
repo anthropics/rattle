@@ -1,685 +1,303 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `faithful.rt` and its folder.
-from RattleGenerated.Prelude use ThisTarget
-mod Goals {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use bit_or, ℕ, ◌-◌ as ◌-ℕ◌, ◌/◌, ◌^◌
-use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Lists use
-    abnormal, beyond, fitting, fused, if_below, later_bit, method, of_bits-word, operators,
-    power_method, products, same, size, tanh_method, with_constant, word-to_bits
-from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Results use
-    cos_finite, cos_serves, exp2_finite, exp2_serves, exp_finite, exp_serves, ln_serves,
-    log10_serves, log2_serves, logarithm_finite, powf_finite, sin_finite, sin_serves, tanh_finite
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Lanes.AnyCount use of_words, same_word
-from Rattle.core.crate.proofs.Numbers.Simd.Moves use by_lanes
-use Rattle.core.specs.Numbers.Elementary.Faithful.Model as It
-from Rattle.core.specs.Numbers.Elementary.Faithful.Vectors use at, number
-use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
-use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
-use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
-use Rattle.core.specs.Numbers.Simd as Simd
-from RattleFloats.Ieee use binary32, binary64, canonicalize, of_bits
-from RattleFloats.Support.Numbers use eqb
-from native.Bits use
-    test_bit, test_bit-bit_or, test_bit-div-two-pow, test_bit-mod-two-pow, test_bit_def,
-    test_bit_of_lt-two-pow, zero-test_bit
-from native.List use elements
-from std.Bool use true
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
-
--- ---- The operations on `f32`s
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-all-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-all-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-all-returns g it i within =
-    ap (λ v. number v i) it.splat.ensures.value ∙ same within _
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-mul_add-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-mul_add-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-mul_add-returns g it i within =
-    fused within binary32 it.ranges.self!-length it.ranges.factor!-length it.ranges.term!-length
-      it.mul_add.ensures.value
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-scaled-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-scaled-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-scaled-returns g it i within first
-      second =
-    unfold It.scaled in
-    of_bits-word within binary32 it.add.range-length it.bits_to_floats.range-length
-      it.bits_to_floats.ensures.value
-    ∙ ap (λ (bits : ℕ). canonicalize (of_bits binary32 bits))
-        (of_words within Simd.u32.add it.add.range-length it.add.ensures.value
-          ∙ ap₂ Simd.u32.add
-              (word-to_bits within binary32 it.floats_to_bits.range-length it.ranges.self!-length
-                it.floats_to_bits.ensures.value (it.floats_to_bits.range-lanes i within) first)
-              (with_constant within Simd.u32.shl it.shl.range-length it.shl.ensures.value
-                it.splat.ensures.value
-                (word-to_bits within binary32 it.floats_to_bits-2.range-length
-                  it.ranges.shifted!-length it.floats_to_bits-2.ensures.value
-                  (it.floats_to_bits-2.range-lanes i within) second)))
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-flipped-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-flipped-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-flipped-returns g it i within first
-      second =
-    unfold It.flipped in
-    of_bits-word within binary32 it.add.range-length it.bits_to_floats.range-length
-      it.bits_to_floats.ensures.value
-    ∙ ap (λ (bits : ℕ). canonicalize (of_bits binary32 bits))
-        (of_words within Simd.u32.add it.add.range-length it.add.ensures.value
-          ∙ ap₂ Simd.u32.add
-              (word-to_bits within binary32 it.floats_to_bits.range-length it.ranges.self!-length
-                it.floats_to_bits.ensures.value (it.floats_to_bits.range-lanes i within) first)
-              (with_constant within Simd.u32.shl it.shl.range-length it.shl.ensures.value
-                it.splat.ensures.value
-                (word-to_bits within binary32 it.floats_to_bits-2.range-length
-                  it.ranges.shifted!-length it.floats_to_bits-2.ensures.value
-                  (it.floats_to_bits-2.range-lanes i within) second)))
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-size-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-size-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-size-returns g it i within =
-    (fitting within binary32 it.ranges.self!-length (it.ranges.self!-lanes i within).0,
-      size within it.ranges.self!-length it.abs.range-length it.abs.ensures.value)
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-if_below-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-if_below-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-if_below-returns g it i within =
-    if_below within binary32 it.simd_lt.result it.ranges.self!-length it.ranges.other!-length
-      it.ranges.first!-length it.ranges.second!-length it.select.range-length
-      it.simd_lt.ensures.value it.select.ensures.value
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-doublings-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-doublings-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-doublings-returns g it i within first _ =
-    unfold It.doublings in
-    of_bits-word within binary32 it.add.range-length it.bits_to_floats.range-length
-      it.bits_to_floats.ensures.value
-    ∙ ap (λ (bits : ℕ). canonicalize (of_bits binary32 bits))
-        (with_constant within Simd.u32.add it.add.range-length it.add.ensures.value
-          it.splat-3.ensures.value
-          (with_constant within Simd.u32.shr it.shr-biased!.range-length
-            it.shr-biased!.ensures.value it.splat-2.ensures.value
-            (of_words within Simd.u32.sub it.sub.range-length it.sub.ensures.value
-              ∙ ap₂ Simd.u32.sub (same_word within it.splat.ensures.value) (
-                  word-to_bits within binary32 it.floats_to_bits.range-length it.ranges.self!-length
-                    it.floats_to_bits.ensures.value (it.floats_to_bits.range-lanes i within)
-                    first))))
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-beyond-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-beyond-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-beyond-returns g it i within =
-    (fitting within binary32 it.ranges.self!-length (it.ranges.self!-lanes i within).0,
-      ap (λ (bits : ℕ). test_bit bits i) it.to_bitmask.ensures.bits
-        ∙ beyond within binary32 it.args.limit! it.simd_le.result it.not.result
-            it.ranges.self!-length it.abs.range-length it.all.range-length it.abs.ensures.value
-            (it.all.ensures.value i within) it.simd_le.ensures.value it.not.ensures.value)
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-abnormal-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-abnormal-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f32-N-abnormal-returns g it i within =
-    (fitting within binary32 it.ranges.self!-length (it.ranges.self!-lanes i within).0,
-      ap (λ (bits : ℕ). test_bit bits i) it.to_bitmask.ensures.bits
-        ∙ abnormal within binary32 it.simd_le.result it.splat.range-length it.sub.range-length
-            it.simd_le.ensures.value (same_word within it.splat.ensures.value)
-            (with_constant within Simd.u32.sub it.sub.range-length it.sub.ensures.value
-              it.splat-2.ensures.value refl)
-            (it.floats_to_bits.range-lanes i within)
-            (of_bits-word within binary32 it.floats_to_bits.range-length it.ranges.self!-length
-              it.floats_to_bits.ensures.value))
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-exp_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-exp_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-exp_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-exp2_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-exp2_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-exp2_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-atanh_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-atanh_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-atanh_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-sine_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-sine_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-sine_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-tanh_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-tanh_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-tanh_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-atanh_tail-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-atanh_tail-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f32-N-atanh_tail-returns g it i within =
-    let splats = same within in grind
-
--- ---- The operations on `f64`s
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-all-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-all-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-all-returns g it i within =
-    ap (λ v. number v i) it.splat.ensures.value ∙ same within _
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-mul_add-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-mul_add-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-mul_add-returns g it i within =
-    fused within binary64 it.ranges.self!-length it.ranges.factor!-length it.ranges.term!-length
-      it.mul_add.ensures.value
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-scaled-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-scaled-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-scaled-returns g it i within first
-      second =
-    unfold It.scaled in
-    of_bits-word within binary64 it.add.range-length it.words_to_reals.range-length
-      it.words_to_reals.ensures.value
-    ∙ ap (λ (bits : ℕ). canonicalize (of_bits binary64 bits))
-        (of_words within Simd.u64.add it.add.range-length it.add.ensures.value
-          ∙ ap₂ Simd.u64.add
-              (word-to_bits within binary64 it.reals_to_words.range-length it.ranges.self!-length
-                it.reals_to_words.ensures.value (it.reals_to_words.range-lanes i within) first)
-              (with_constant within Simd.u64.shl it.shl.range-length it.shl.ensures.value
-                it.splat.ensures.value
-                (word-to_bits within binary64 it.reals_to_words-2.range-length
-                  it.ranges.shifted!-length it.reals_to_words-2.ensures.value
-                  (it.reals_to_words-2.range-lanes i within) second)))
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-flipped-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-flipped-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-flipped-returns g it i within first
-      second =
-    unfold It.flipped in
-    of_bits-word within binary64 it.add.range-length it.words_to_reals.range-length
-      it.words_to_reals.ensures.value
-    ∙ ap (λ (bits : ℕ). canonicalize (of_bits binary64 bits))
-        (of_words within Simd.u64.add it.add.range-length it.add.ensures.value
-          ∙ ap₂ Simd.u64.add
-              (word-to_bits within binary64 it.reals_to_words.range-length it.ranges.self!-length
-                it.reals_to_words.ensures.value (it.reals_to_words.range-lanes i within) first)
-              (with_constant within Simd.u64.shl it.shl.range-length it.shl.ensures.value
-                it.splat.ensures.value
-                (word-to_bits within binary64 it.reals_to_words-2.range-length
-                  it.ranges.shifted!-length it.reals_to_words-2.ensures.value
-                  (it.reals_to_words-2.range-lanes i within) second)))
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-size-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-size-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-size-returns g it i within =
-    (fitting within binary64 it.ranges.self!-length (it.ranges.self!-lanes i within).0,
-      size within it.ranges.self!-length it.abs.range-length it.abs.ensures.value)
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-if_below-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-if_below-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-if_below-returns g it i within =
-    if_below within binary64 it.simd_lt.result it.ranges.self!-length it.ranges.other!-length
-      it.ranges.first!-length it.ranges.second!-length it.select.range-length
-      it.simd_lt.ensures.value it.select.ensures.value
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-doublings-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-doublings-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-doublings-returns g it i within first _ =
-    unfold It.doublings in
-    of_bits-word within binary64 it.add.range-length it.words_to_reals.range-length
-      it.words_to_reals.ensures.value
-    ∙ ap (λ (bits : ℕ). canonicalize (of_bits binary64 bits))
-        (with_constant within Simd.u64.add it.add.range-length it.add.ensures.value
-          it.splat-3.ensures.value
-          (with_constant within Simd.u64.shr it.shr-biased!.range-length
-            it.shr-biased!.ensures.value it.splat-2.ensures.value
-            (of_words within Simd.u64.sub it.sub.range-length it.sub.ensures.value
-              ∙ ap₂ Simd.u64.sub (same_word within it.splat.ensures.value) (
-                  word-to_bits within binary64 it.reals_to_words.range-length it.ranges.self!-length
-                    it.reals_to_words.ensures.value (it.reals_to_words.range-lanes i within)
-                    first))))
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-beyond-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-beyond-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-beyond-returns g it i within =
-    (fitting within binary64 it.ranges.self!-length (it.ranges.self!-lanes i within).0,
-      ap (λ (bits : ℕ). test_bit bits i) it.to_bitmask.ensures.bits
-        ∙ beyond within binary64 it.args.limit! it.simd_le.result it.not.result
-            it.ranges.self!-length it.abs.range-length it.all.range-length it.abs.ensures.value
-            (it.all.ensures.value i within) it.simd_le.ensures.value it.not.ensures.value)
-
-pub num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-abnormal-returns :
-    needs.num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-abnormal-returns-goal
-num-elementary-faithful-vector-impl-Vector-for-Simd-f64-N-abnormal-returns g it i within =
-    (fitting within binary64 it.ranges.self!-length (it.ranges.self!-lanes i within).0,
-      ap (λ (bits : ℕ). test_bit bits i) it.to_bitmask.ensures.bits
-        ∙ abnormal within binary64 it.simd_le.result it.splat.range-length it.sub.range-length
-            it.simd_le.ensures.value (same_word within it.splat.ensures.value)
-            (with_constant within Simd.u64.sub it.sub.range-length it.sub.ensures.value
-              it.splat-2.ensures.value refl)
-            (it.reals_to_words.range-lanes i within)
-            (of_bits-word within binary64 it.reals_to_words.range-length it.ranges.self!-length
-              it.reals_to_words.ensures.value))
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-exp_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-exp_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-exp_curve-returns g it i within =
-    let splats = same within in
-    let squares = products binary64 i _ _ _ it.by_pairs!mul.ensures.value in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-exp2_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-exp2_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-exp2_curve-returns g it i within =
-    let splats = same within in
-    let squares = products binary64 i _ _ _ it.by_pairs!mul.ensures.value in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-atanh_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-atanh_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-atanh_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-sine_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-sine_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-sine_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-tanh_curve-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-tanh_curve-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-tanh_curve-returns g it i within =
-    let splats = same within in grind
-
-pub num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-atanh_tail-returns :
-    needs.num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-atanh_tail-returns-goal
-num-elementary-faithful-fitted-impl-Fitted-for-Simd-f64-N-atanh_tail-returns g it i within =
-    let splats = same within in grind
-
--- ---- The attempts
-
-pub num-elementary-faithful-exp-exp-returns : needs.num-elementary-faithful-exp-exp-returns-goal
-num-elementary-faithful-exp-exp-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    let (fit, bit) = it.beyond.ensures.value i within in
-    (bit,
-      λ inside.
-        let are_finite =
-          exp_finite g.V-Vector.it.format (at g.V-Vector.it it.args.x i) fit inside in
-        grind)
-
-pub num-elementary-faithful-exp-exp2-returns : needs.num-elementary-faithful-exp-exp2-returns-goal
-num-elementary-faithful-exp-exp2-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    let (fit, bit) = it.beyond.ensures.value i within in
-    (bit,
-      λ inside.
-        let are_finite =
-          exp2_finite g.V-Vector.it.format (at g.V-Vector.it it.args.x i) fit inside in
-        grind)
-
-pub num-elementary-faithful-log-logarithm-returns :
-    needs.num-elementary-faithful-log-logarithm-returns-goal
-num-elementary-faithful-log-logarithm-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    let (fit, bit) = it.abnormal.ensures.value i within in
-    (bit,
-      λ inside.
-        let are_finite =
-          logarithm_finite g.V-Vector.it.format (at g.V-Vector.it it.args.x i) fit inside in
-        grind)
-
-pub num-elementary-faithful-trig-sin-returns : needs.num-elementary-faithful-trig-sin-returns-goal
-num-elementary-faithful-trig-sin-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    let (fit, bit) = it.beyond.ensures.value i within in
-    (bit,
-      λ inside.
-        let are_finite =
-          sin_finite g.V-Vector.it.format (at g.V-Vector.it it.args.x i) fit inside in
-        grind)
-
-pub num-elementary-faithful-trig-cos-returns : needs.num-elementary-faithful-trig-cos-returns-goal
-num-elementary-faithful-trig-cos-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    let (fit, bit) = it.beyond.ensures.value i within in
-    (bit,
-      λ inside.
-        let are_finite =
-          cos_finite g.V-Vector.it.format (at g.V-Vector.it it.args.x i) fit inside in
-        grind)
-
-pub num-elementary-faithful-trig-turned_back-returns-clause-rest :
-    needs.num-elementary-faithful-trig-turned_back-returns-clause-rest-goal
-num-elementary-faithful-trig-turned_back-returns-clause-rest g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    grind
-
-pub num-elementary-faithful-trig-turned_back-returns-clause-excess :
-    needs.num-elementary-faithful-trig-turned_back-returns-clause-excess-goal
-num-elementary-faithful-trig-turned_back-returns-clause-excess g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    grind
-
-pub num-elementary-faithful-trig-small_sin-returns :
-    needs.num-elementary-faithful-trig-small_sin-returns-goal
-num-elementary-faithful-trig-small_sin-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    grind
-
-pub num-elementary-faithful-tanh-tanh-returns : needs.num-elementary-faithful-tanh-tanh-returns-goal
-num-elementary-faithful-tanh-tanh-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    let (fit, size) = it.size.ensures.value i within in
-    let are_finite = tanh_finite g.V-Vector.it.format (at g.V-Vector.it it.args.x i) fit in grind
-
-pub num-elementary-faithful-tanh-of_size-returns :
-    needs.num-elementary-faithful-tanh-of_size-returns-goal
-num-elementary-faithful-tanh-of_size-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    grind
-
-pub num-elementary-faithful-power-powf-returns :
-    needs.num-elementary-faithful-power-powf-returns-goal
-num-elementary-faithful-power-powf-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    let f = g.V-Vector.it.format in
-    let x = at g.V-Vector.it it.args.x i in
-    let y = at g.V-Vector.it it.args.y i in
-    let (fit, first) = it.abnormal.ensures.value i within in
-    let (other, second) = it.beyond.ensures.value i within in
-    let (_, third) = it.beyond-2.ensures.value i within in
-    let product : It.is_normal f x ≡ true
-        → at g.V-Vector.it it.mul-product.result i ≡ It.negated_product f y (It.long_ln f x).0 =
-      λ normal. let are_finite = logarithm_finite f x fit normal in grind in
-    (grind_qf only (first, second, third, product,
-        test_bit-bit_or (bit_or it.abnormal.result it.beyond.result) it.beyond-2.result i,
-        test_bit-bit_or it.abnormal.result it.beyond.result i),
-      λ inside.
-        let are_finite = logarithm_finite f x fit (grind_qf only inside) in
-        let are_finite_too = powf_finite f x fit y other inside in grind)
-
-pub num-elementary-faithful-power-long_ln-returns-clause-high :
-    needs.num-elementary-faithful-power-long_ln-returns-clause-high-goal
-num-elementary-faithful-power-long_ln-returns-clause-high g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    grind
-
-pub num-elementary-faithful-power-long_ln-returns-clause-low :
-    needs.num-elementary-faithful-power-long_ln-returns-clause-low-goal
-num-elementary-faithful-power-long_ln-returns-clause-low g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    grind
-
-pub num-elementary-faithful-power-long_exp-returns :
-    needs.num-elementary-faithful-power-long_exp-returns-goal
-num-elementary-faithful-power-long_exp-returns g it i within =
-    let (sums, differences, products, quotients) = operators g.V-Vector.it g.V-Vector.laws i in
-    grind
-
--- ---- The lanes that were missed
-
-pub num-elementary-faithful-next_one-returns-then-bits-eq0-clause-skipped :
-    needs.num-elementary-faithful-next_one-returns-then-bits-eq0-clause-skipped-goal
-num-elementary-faithful-next_one-returns-then-bits-eq0-clause-skipped it i after before =
-    grind_qf (test_bit_of_lt-two-pow 64 it.args.bits i,
-      later_bit it.args.bits it.args.start i after, zero-test_bit (i -ℕ it.args.start))
-
-pub num-elementary-faithful-next_one-returns-clause-skipped :
-    needs.num-elementary-faithful-next_one-returns-clause-skipped-goal
-num-elementary-faithful-next_one-returns-clause-skipped it i after before =
-    let zeros = it.trailing_zeros.ensures.value.zeros in
-    grind_qf (later_bit it.args.bits it.args.start i after, zero-test_bit (i -ℕ it.args.start),
-      test_bit-mod-two-pow it.trailing_zeros.result (it.args.bits / 2 ^ it.args.start)
-        (i -ℕ it.args.start))
-
-pub num-elementary-faithful-next_one-returns-clause-found :
-    needs.num-elementary-faithful-next_one-returns-clause-found-goal
-num-elementary-faithful-next_one-returns-clause-found it _ =
-    sym (test_bit-div-two-pow it.args.start it.args.bits it.trailing_zeros.result)
-    ∙ test_bit_def _ _
-    ∙ ap (λ (n : ℕ). eqb n 1)
-        (it.trailing_zeros.ensures.value.below_one (omega only it.if-bits-eq0.is)).1
-
-pub num-elementary-faithful-settled-returns-then-missed-eq0 :
-    needs.num-elementary-faithful-settled-returns-then-missed-eq0-goal
-num-elementary-faithful-settled-returns-then-missed-eq0 g it or i within =
-    grind_qf (zero-test_bit i)
-
-pub num-elementary-faithful-mended-loop-i-preserved :
-    needs.num-elementary-faithful-mended-loop-i-preserved-goal
-num-elementary-faithful-mended-loop-i-preserved g it = (grind,
-    λ or j within known.
-      let earlier = it.loop-i.invariant.1 or j within in
-      let skipped = it.next_one-i-2.ensures.skipped j in grind (by_lanes, elements))
-
-pub num-elementary-faithful-both_settled-returns-then-missed-eq0 :
-    needs.num-elementary-faithful-both_settled-returns-then-missed-eq0-goal
-num-elementary-faithful-both_settled-returns-then-missed-eq0 g it or i within =
-    grind_qf (zero-test_bit i)
-
-pub num-elementary-faithful-both_mended-loop-i-preserved :
-    needs.num-elementary-faithful-both_mended-loop-i-preserved-goal
-num-elementary-faithful-both_mended-loop-i-preserved g it = (grind,
-    λ or j within known.
-      let earlier = it.loop-i.invariant.1 or j within in
-      let skipped = it.next_one-i-2.ensures.skipped j in grind (by_lanes, elements))
-
--- ---- The methods
-
-pub num-elementary-faithful-impl-Simd-f32-N-exp_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-exp_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-exp_faithful-returns-clause-near g it =
-    (method exp_serves Exp.exp64 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-exp_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-exp_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-exp_faithful-returns-clause-same g it =
-    (method exp_serves Exp.exp64 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-exp2_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-exp2_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-exp2_faithful-returns-clause-near g it =
-    (method exp2_serves Exp.exp2 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp2.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-exp2_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-exp2_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-exp2_faithful-returns-clause-same g it =
-    (method exp2_serves Exp.exp2 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp2.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-ln_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-ln_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-ln_faithful-returns-clause-near g it =
-    (method ln_serves Log.ln64 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.ln.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-ln_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-ln_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-ln_faithful-returns-clause-same g it =
-    (method ln_serves Log.ln64 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.ln.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-log2_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-log2_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-log2_faithful-returns-clause-near g it =
-    (method log2_serves Log.log2 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log2.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-log2_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-log2_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-log2_faithful-returns-clause-same g it =
-    (method log2_serves Log.log2 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log2.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-log10_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-log10_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-log10_faithful-returns-clause-near g it =
-    (method log10_serves Log.log10 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log10.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-log10_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-log10_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-log10_faithful-returns-clause-same g it =
-    (method log10_serves Log.log10 binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log10.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-sin_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-sin_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-sin_faithful-returns-clause-near g it =
-    (method sin_serves Trig.sin binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.sin.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-sin_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-sin_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-sin_faithful-returns-clause-same g it =
-    (method sin_serves Trig.sin binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.sin.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-cos_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-cos_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-cos_faithful-returns-clause-near g it =
-    (method cos_serves Trig.cos binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.cos.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-cos_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-cos_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-cos_faithful-returns-clause-same g it =
-    (method cos_serves Trig.cos binary32 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.cos.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-tanh_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-tanh_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-tanh_faithful-returns-clause-near g it =
-    (tanh_method binary32 it.ranges.self!-length it.tanh.range-length it.ranges.self!-lanes
-      it.tanh.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-tanh_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-tanh_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-tanh_faithful-returns-clause-same g it =
-    (tanh_method binary32 it.ranges.self!-length it.tanh.range-length it.ranges.self!-lanes
-      it.tanh.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f32-N-powf_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f32-N-powf_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f32-N-powf_faithful-returns-clause-near g it =
-    (power_method binary32 it.ranges.self!-length it.ranges.exponent!-length
-      it.both_settled.range-length it.ranges.self!-lanes it.ranges.exponent!-lanes
-      it.powf.ensures.value it.both_settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f32-N-powf_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f32-N-powf_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f32-N-powf_faithful-returns-clause-same g it =
-    (power_method binary32 it.ranges.self!-length it.ranges.exponent!-length
-      it.both_settled.range-length it.ranges.self!-lanes it.ranges.exponent!-lanes
-      it.powf.ensures.value it.both_settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-exp_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-exp_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-exp_faithful-returns-clause-near g it =
-    (method exp_serves Exp.exp64 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-exp_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-exp_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-exp_faithful-returns-clause-same g it =
-    (method exp_serves Exp.exp64 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-exp2_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-exp2_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-exp2_faithful-returns-clause-near g it =
-    (method exp2_serves Exp.exp2 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp2.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-exp2_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-exp2_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-exp2_faithful-returns-clause-same g it =
-    (method exp2_serves Exp.exp2 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.exp2.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-ln_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-ln_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-ln_faithful-returns-clause-near g it =
-    (method ln_serves Log.ln64 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.ln.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-ln_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-ln_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-ln_faithful-returns-clause-same g it =
-    (method ln_serves Log.ln64 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.ln.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-log2_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-log2_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-log2_faithful-returns-clause-near g it =
-    (method log2_serves Log.log2 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log2.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-log2_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-log2_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-log2_faithful-returns-clause-same g it =
-    (method log2_serves Log.log2 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log2.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-log10_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-log10_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-log10_faithful-returns-clause-near g it =
-    (method log10_serves Log.log10 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log10.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-log10_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-log10_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-log10_faithful-returns-clause-same g it =
-    (method log10_serves Log.log10 binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.log10.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-sin_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-sin_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-sin_faithful-returns-clause-near g it =
-    (method sin_serves Trig.sin binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.sin.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-sin_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-sin_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-sin_faithful-returns-clause-same g it =
-    (method sin_serves Trig.sin binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.sin.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-cos_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-cos_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-cos_faithful-returns-clause-near g it =
-    (method cos_serves Trig.cos binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.cos.ensures.value it.settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-cos_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-cos_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-cos_faithful-returns-clause-same g it =
-    (method cos_serves Trig.cos binary64 it.ranges.self!-length it.settled.range-length
-      it.ranges.self!-lanes it.cos.ensures.value it.settled.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-tanh_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-tanh_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-tanh_faithful-returns-clause-near g it =
-    (tanh_method binary64 it.ranges.self!-length it.tanh.range-length it.ranges.self!-lanes
-      it.tanh.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-tanh_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-tanh_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-tanh_faithful-returns-clause-same g it =
-    (tanh_method binary64 it.ranges.self!-length it.tanh.range-length it.ranges.self!-lanes
-      it.tanh.ensures.value).1
-
-pub num-elementary-faithful-impl-Simd-f64-N-powf_faithful-returns-clause-near :
-    needs.num-elementary-faithful-impl-Simd-f64-N-powf_faithful-returns-clause-near-goal
-num-elementary-faithful-impl-Simd-f64-N-powf_faithful-returns-clause-near g it =
-    (power_method binary64 it.ranges.self!-length it.ranges.exponent!-length
-      it.both_settled.range-length it.ranges.self!-lanes it.ranges.exponent!-lanes
-      it.powf.ensures.value it.both_settled.ensures.value).0
-
-pub num-elementary-faithful-impl-Simd-f64-N-powf_faithful-returns-clause-same :
-    needs.num-elementary-faithful-impl-Simd-f64-N-powf_faithful-returns-clause-same-goal
-num-elementary-faithful-impl-Simd-f64-N-powf_faithful-returns-clause-same g it =
-    (power_method binary64 it.ranges.self!-length it.ranges.exponent!-length
-      it.both_settled.range-length it.ranges.self!-lanes it.ranges.exponent!-lanes
-      it.powf.ensures.value it.both_settled.ensures.value).1
+-- Binades, and the operations that are exact.
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Operations use
+    Is, Rounds, apart, compared, difference, held, huge, least, rat-neg, rat_size, result, same_rat,
+    unit
+use RattleFloats.Ieee as F
+from RattleFloats.Ieee use Float, Format, binary32, binary64, emax, hid, low, prec
+from RattleFloats.Proofs.Exact use Multiple, fl-val, fl_small_difference
+from RattleFloats.Proofs.ExactSteps use Leads, fast_step_held
+from RattleFloats.Proofs.Held use Held, Held-neg, Held-of_Multiple, Multiple_above, half
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_reflects
+from RattleFloats.Proofs.Rounding use fl_error_in_binade, reach, step-add, step_mono, step_pos
+from RattleFloats.Rounds use real
+from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, to_≡, ◌&◌, ◌✕◌
+from RattleFloats.Value use fl, step, val
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.Size use whole-add, whole-mul, whole_mono, whole_nonneg
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use nat, ℚ, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌, ◌<◌ as ◌<ℚ◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, subst, ◌∙◌, ◌≡◌
+
+-- The spacing of the floats in binade j, and the least of them. Binade 0 is the first normal one.
+abbrev pub spacing : Format → ℕ → ℝ
+spacing f j = rat (step f j)
+
+abbrev pub start : Format → ℕ → ℝ
+start f j = whole (hid f) * spacing f j
+
+-- The binade that starts at 2 ^ -n.
+abbrev pub under_one : Format → ℕ → ℕ
+under_one f n = emax f -ℕ 1 -ℕ n
+
+pub of_format : (f : Format)
+    → (whole {R = ℝ} (2 ^ 23) ≤ whole (hid f))
+      × (whole {R = ℝ} (hid f) ≤ whole (2 ^ 52))
+      × (whole {R = ℝ} (2 ^ prec f) - whole 2 * whole (hid f) ≤± 𝟘)
+      × (spacing f (low f) - 𝟙 ≤± 𝟘)
+of_format binary32 = lin tt (reify atom) unfold follows in tt
+of_format binary64 = lin tt (reify atom) unfold follows in tt
+
+pub large_emax : (f : Format) → 127 ≤ℕ emax f
+large_emax binary32 = omega
+large_emax binary64 = omega
+
+pub spacing-start : (f : Format) (j : ℕ) → spacing f j ≡ whole 2 * unit f * start f j
+spacing-start binary32 _ = to_≡ (lin tt (reify atom) unfold follows in tt)
+spacing-start binary64 _ = to_≡ (lin tt (reify atom) unfold follows in tt)
+
+pub spacing_pos : (f : Format) (j : ℕ) → ¬ (spacing f j ≤ 𝟘)
+spacing_pos f j none = step_pos f j (rat_reflects _ _ none)
+
+pub spacing-add : (f : Format) (k j : ℕ) → spacing f (k +ℕ j) ≡ whole (2 ^ k) * spacing f j
+spacing-add f k j = ap rat (step-add f k j) ∙ rat-mul _ _
+
+reach-start : (f : Format) (j : ℕ) → rat (reach f j) - whole 2 * start f j ≤± 𝟘
+reach-start f j =
+    lin (of_≡ (rat-mul (nat (2 ^ prec f)) (step f j)) & (of_format f).2 ✕ spacing_pos f j)
+      (reify atom) unfold follows in tt
+
+pub start_mono : (f : Format) (i j : ℕ) → i ≤ℕ j → start f i ≤ start f j
+start_mono f i j order =
+    lin (rat_mono _ _ (step_mono f i j order) ✕ whole_nonneg ℝ (hid f)) (reify atom)
+      unfold follows in tt
+
+pub start_doubles : (f : Format) (i j : ℕ) → i <ℕ j → whole 2 * start f i ≤ start f j
+start_doubles f i j order =
+    lin
+      (start_mono f (1 +ℕ i) j (omega only order)
+        & multiple (whole (hid f)) (of_≡ (spacing-add f 1 i)))
+      (reify atom) unfold follows in tt
+
+pub start-under_one :
+    (f : Format) (n : ℕ) → n ≤ℕ 126 → start f (under_one f n) * whole (2 ^ n) - 𝟙 ≤± 𝟘
+start-under_one f n few =
+    let same : under_one f 0 ≡ n +ℕ under_one f n = omega only (few, large_emax f) in
+    lin (first f & multiple (whole (hid f)) (of_≡ (ap (spacing f) same ∙ spacing-add f n _)))
+      (reify atom) unfold follows in tt
+  where
+    first : (f : Format) → start f (under_one f 0) - 𝟙 ≤± 𝟘
+    first binary32 = lin tt (reify atom) unfold follows in tt
+    first binary64 = lin tt (reify atom) unfold follows in tt
+
+pub short :
+    (f : Format) (j : ℕ) (q : ℚ) → ¬ (whole 2 * start f j ≤ rat (Q.abs q)) → Q.abs q <ℚ reach f j
+short f j q below above =
+    below (lin (rat_mono _ _ above & reach-start f j) (reify atom) unfold follows in tt)
+
+pub not_reached :
+    (f : Format) (j : ℕ) (q : ℚ) → Q.abs q <ℚ reach f j → ¬ (whole 2 * start f j ≤ rat (Q.abs q))
+not_reached f j q below above =
+    below (rat_reflects _ _ (lin (above & reach-start f j) (reify atom) unfold follows in tt))
+
+pub in_binade : (f : Format) (j : ℕ) (q : ℚ)
+    → ¬ (whole 2 * start f j ≤ rat (Q.abs q))
+    → rat (fl f q) - rat q ≤± rat (1 // 2) * spacing f j
+in_binade f j q below =
+    lin
+      (apart _ _ _ (fl_error_in_binade f j q (short f j q below))
+        & of_≡ (rat-mul (1 // 2) (step f j)))
+      (reify atom) unfold follows in tt
+
+-- ---- Whole multiples
+
+pub record Steps (size v : ℝ) : Type 1 where
+  pub forward : ℕ
+  pub back : ℕ
+  pub value : v - (whole forward - whole back) * size ≤± 𝟘
+
+pub Steps-whole : (n : ℕ) → Steps 𝟙 (whole n)
+Steps-whole n = record { forward = n; back = 0; value = lin tt (reify atom) unfold follows in tt }
+
+pub Steps-same : {g h a : ℝ} (v : ℝ) → Steps g a → (g - h ≤± 𝟘) × (a - v ≤± 𝟘) → Steps h v
+Steps-same v A same = record {
+  forward = A.forward;
+  back = A.back;
+  value =
+      lin (A.value & same.1 & same.0 ✕ whole_nonneg ℝ A.forward & same.0 ✕ whole_nonneg ℝ A.back)
+        (reify atom) unfold follows in tt;
+}
+
+pub Steps-add : {g a b : ℝ} → Steps g a → Steps g b → Steps g (a + b)
+Steps-add {g} A B = record {
+  forward = A.forward +ℕ B.forward;
+  back = A.back +ℕ B.back;
+  value =
+      lin
+        (A.value
+          & B.value
+          & multiple g (of_≡ (whole-add A.forward B.forward))
+          & multiple g (of_≡ (whole-add A.back B.back)))
+        (reify atom) unfold follows in tt;
+}
+
+pub Steps-sub : {g a b : ℝ} → Steps g a → Steps g b → Steps g (a - b)
+Steps-sub A B = Steps-add A (record {
+  forward = B.back;
+  back = B.forward;
+  value = lin B.value (reify atom) unfold follows in tt;
+})
+
+Steps-many : {g v : ℝ} (n : ℕ) → Steps g v → Steps g (whole n * v)
+Steps-many {g} n V = record {
+  forward = n *ℕ V.forward;
+  back = n *ℕ V.back;
+  value =
+      lin
+        (V.value ✕ whole_nonneg ℝ n
+          & multiple g (of_≡ (whole-mul n V.forward))
+          & multiple g (of_≡ (whole-mul n V.back)))
+        (reify atom) unfold follows in tt;
+}
+
+pub Steps-times : {g k v : ℝ} → Steps 𝟙 k → Steps g v → Steps g (k * v)
+Steps-times {k} {v} K V =
+    let same : k ≡ whole K.forward - whole K.back =
+      to_≡ (lin K.value (reify atom) unfold follows in tt) in
+    Steps-same _ (Steps-sub (Steps-many K.forward V) (Steps-many K.back V))
+      (lin (multiple v (of_≡ same)) (reify atom) unfold follows in tt)
+
+pub whole_reflects : (m n : ℕ) → ¬ (whole {R = ℝ} n + 𝟙 ≤ whole m) → m ≤ℕ n
+whole_reflects m n near =
+    let order : m ≤ℕ n ⊎ n +ℕ 1 ≤ℕ m = omega in
+    elim order [
+      | inl below ↦ below
+      | inr above ↦ absurd (near
+            (lin (whole_mono ℝ _ _ above & of_≡ (whole-add n 1)) (reify atom) unfold follows in tt))
+    ]
+
+not_negative : {k : ℝ} → Steps 𝟙 k → ¬ (k ≤ neg 𝟙) → 𝟘 ≤ k
+not_negative K near =
+    lin
+      (K.value
+        & whole_mono ℝ _ _ (
+            whole_reflects K.back K.forward
+              (lin (K.value & near) (reify atom) unfold follows in tt)))
+      (reify atom) unfold follows in tt
+
+pub is_zero : {k : ℝ} → Steps 𝟙 k → k ≤± rat (99 // 100) → k ≤± 𝟘
+is_zero K near =
+    lin
+      (not_negative K (lin near (reify atom) unfold follows in tt)
+        & not_negative (Steps-sub (Steps-whole 0) K) (lin near (reify atom) unfold follows in tt))
+      (reify atom) unfold follows in tt
+
+pub zero_or_large : {g v : ℝ} → Steps g v → 𝟘 ≤ g → (v ≤± 𝟘) ⊎ (g ≤ v) ⊎ (v ≤ neg g)
+zero_or_large {g} V positive =
+    let p = V.forward in
+    let n = V.back in
+    let order : (p ≡ n) ⊎ n +ℕ 1 ≤ℕ p ⊎ p +ℕ 1 ≤ℕ n = omega in
+    elim order [
+      | inl same ↦ inl (
+          lin (V.value & multiple g (of_≡ (ap (whole {R = ℝ}) same))) (reify atom)
+            unfold follows in tt)
+      | inr (inl more) ↦ inr (inl (
+            lin (V.value & whole_mono ℝ _ _ more ✕ positive & multiple g (of_≡ (whole-add n 1)))
+              (reify atom) unfold follows in tt))
+      | inr (inr fewer) ↦ inr (inr (
+            lin (V.value & whole_mono ℝ _ _ fewer ✕ positive & multiple g (of_≡ (whole-add p 1)))
+              (reify atom) unfold follows in tt))
+    ]
+
+Steps-of_Multiple : {f : Format} {j : ℕ} {q : ℚ} → Multiple f j q → Steps (spacing f j) (rat q)
+Steps-of_Multiple {f} {j} (p, n, is) = record {
+  forward = p;
+  back = n;
+  value =
+      lin (of_≡ (ap rat is ∙ rat-mul _ _) & multiple (spacing f j) (of_≡ (rat-sub (nat p) (nat n))))
+        (reify atom) unfold follows in tt;
+}
+
+pub Multiple-of_Steps :
+    {f : Format} {j : ℕ} {q : ℚ} {v : ℝ} → Steps (spacing f j) v → rat q ≡ v → Multiple f j q
+Multiple-of_Steps {f} {j} V is = (V.forward, V.back,
+    same_rat (to_≡ (
+        lin
+          (of_≡ is
+            & V.value
+            & of_≡ (rat-mul (nat V.forward -ℚ nat V.back) (step f j))
+            & multiple (spacing f j) (of_≡ (rat-sub (nat V.forward) (nat V.back))))
+          (reify atom) unfold follows in tt)))
+
+mod _ (f : Format) (j : ℕ) where
+  pub Steps-held : (q : ℚ) → Held f q → start f j ≤ rat (Q.abs q) → Steps (spacing f j) (rat q)
+  Steps-held q kept large = Steps-of_Multiple {f = f} {j = j} (
+      Multiple_above f j q kept (
+        rat_reflects _ _
+          (lin (large & of_≡ (rat-mul (half f) (step f j))) (reify atom) unfold follows in tt)))
+
+  pub Held-steps :
+      {q : ℚ} {v : ℝ} → Steps (spacing f j) v → rat q ≡ v → v ≤± whole 2 * start f j → Held f q
+  Held-steps {q} V is small = Held-of_Multiple f j q (Multiple-of_Steps {f = f} {j = j} V is) (
+      rat_reflects _ _
+        (lin (least _ (rat_size q is) small & reach-start f j) (reify atom) unfold follows in tt))
+
+  pub steps_or_small : {x : Float} {v : ℝ} → Is f x v → Steps (spacing f j) v ⊎ (v ≤± start f j)
+  steps_or_small {x} {v} X =
+      let facts = (rat_size (val x) X.value).most & of_≡ (rat-mul (half f) (step f j)) in
+      elim (compared (half f *ℚ step f j) (Q.abs (val x))) [
+        | inl large ↦ inl (
+            subst (Steps _) X.value (
+              Steps-held (val x) (fl-val f x X.fit X.is_finite)
+                (lin (facts & large) (reify atom) unfold follows in tt)))
+        | inr small ↦ inr (lin (facts & small) (reify atom) unfold follows in tt)
+      ]
+
+  pub Steps-large : {x : Float} {v : ℝ} → Is f x v → ¬ (v ≤± start f j) → Steps (spacing f j) v
+  Steps-large X large = elim (steps_or_small X) [
+    | inl steps ↦ steps
+    | inr small ↦ absurd (large small)
+  ]
+
+  pub exact : {r : Float} {v : ℝ}
+      → Rounds f r v
+      → Steps (spacing f j) v
+      → (v ≤± whole 2 * start f j) × (v ≤± huge)
+      → Is f r v
+  exact it V small = held it (Held-steps V it.value small.0) it.value small.1
+
+-- ---- Differences
+
+pub canceled : {f : Format} {x y : Float} {a b : ℝ} (X : Is f x a) (Y : Is f y b)
+    → (a - b ≤± rat (Q.abs (val x))) × (a - b ≤± rat (Q.abs (val y))) × (a - b ≤± huge)
+    → Is f (F.sub f x y) (a - b)
+canceled {f} {x} {y} X Y small =
+    let is = rat-sub (val x) (val y) ∙ ap₂ ◌-◌ X.value Y.value in
+    held (difference X Y)
+      (fl_small_difference f x y X.fit Y.fit X.is_finite Y.is_finite
+        (rat_reflects _ _ (least _ (rat_size _ is) small.0))
+        (rat_reflects _ _ (least _ (rat_size _ is) small.1)))
+      is small.2
+
+pub within_double : {f : Format} {x y : Float} {a b : ℝ}
+    → Is f x a
+    → Is f y b
+    → (a ≤ b + b) × (b ≤ a + a) × (a ≤ huge)
+    → Is f (F.sub f x y) (a - b)
+within_double X Y near = canceled X Y (
+    lin (near & (rat_size _ X.value).most & (rat_size _ Y.value).most) (reify atom)
+      unfold follows in tt)
+
+-- A rounded sum less its leading term is exact.
+pub undone : {f : Format} {sum r : Float} {a b : ℚ} {u v : ℝ}
+    → Rounds f sum u
+    → Held f a
+    → Leads f a b
+    → Rounds f r v
+    → (u - (rat a + rat b) ≤± 𝟘) × (v - (real sum - rat a) ≤± 𝟘) × (u ≤± huge) × (v ≤± huge)
+    → Is f r v
+undone {f} {sum} {a} {b} first kept leads second facts =
+    let same : first.exact ≡ a +ℚ b = same_rat (to_≡
+        (lin (facts & of_≡ first.value & of_≡ (rat-add a b)) (reify atom) unfold follows in tt)) in
+    let value = (result first facts.2).value ∙ ap (λ q. rat (fl f q)) same in
+    held second (Held-neg f _ (fast_step_held f a b kept leads))
+      (rat-neg _
+        ∙ ap neg (rat-sub _ _)
+        ∙ to_≡ (lin (facts & of_≡ value) (reify atom) unfold follows in tt))
+      facts.3

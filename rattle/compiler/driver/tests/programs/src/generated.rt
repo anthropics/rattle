@@ -1,60 +1,65 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The fuzzer's programs. Each prints `y` and returns 0 if it agrees with the interpreter.
+//! Whole programs as MIR, for tests of what comes after the front end.
 
-use crate::Program;
-use base::{ItemId, Name};
-use mir_library::{Bodies, Declared, Defined, Hint, Source};
-use test_programs::{Fixed, samples};
+mod generated;
+mod written;
 
-/// The first programs from this seed on that return.
-pub fn generated(first_seed: u64, count: usize) -> Vec<Program> {
-    let mut programs = Vec::new();
-    for sample in samples(first_seed, count, 0) {
-        let mut program = Program::new(&sample.name, Fixed::Main.id());
-        if program
-            .add_below("app", bodies_of(&sample.program))
-            .is_some()
-        {
-            programs.push(program);
+use base::ItemId;
+use codegen::{Named, Unit};
+pub use generated::generated;
+use mir_library::Bodies;
+pub use written::{
+    cold, deep, exposed, fetches, fixed, larger, pointing, uncalled, with_kernel,
+    with_large_copies, with_many_parts, with_scopes, with_thread_locals, without_core, written,
+};
+
+/// How the names of the standard library's functions begin.
+pub const STANDARD: [&str; 7] = [
+    "core::", "os::", "access::", "heap::", "global::", "alloc::", "std::",
+];
+
+/// The same for `fixed`'s programs.
+pub const CORE: [&str; 1] = ["core::"];
+
+/// The crate that has `main` is called `app` and comes first. Each crate comes before those below it.
+#[derive(Drop)]
+pub struct Program {
+    pub name: String,
+    pub main: ItemId,
+    pub crates: Vec<ItemId>,
+    pub bodies: Vec<Bodies>,
+    pub units: Vec<Unit>,
+}
+
+impl Program {
+    fn new(name: &str, main: ItemId) -> Program {
+        Program {
+            name: String::from(name),
+            main,
+            crates: Vec::new(),
+            bodies: Vec::new(),
+            units: Vec::new(),
         }
     }
-    programs
+
+    fn add_below(&mut self, name: &str, bodies: Bodies) -> Option<()> {
+        self.crates.push(ItemId::root(name));
+        self.units.push(unit_of(&bodies)?);
+        self.bodies.push(bodies);
+        Some(())
+    }
 }
 
-fn bodies_of(program: &test_programs::Program) -> Bodies {
+fn unit_of(bodies: &Bodies) -> Option<Unit> {
     let (mut functions, mut declarations) = (Vec::new(), Vec::new());
-    for (id, function) in &program.functions {
-        functions.push(Defined {
-            id: *id,
-            name: name_of(*id),
-            header: None,
-            source: Some(Source::new(function.clone(), hint_for(*id))),
-        });
+    for it in bodies.functions() {
+        let source = it.source.as_ref()?;
+        functions.push(Named::new(it.id, it.name.clone(), source.function.clone()));
     }
-    for (id, declaration) in &program.declarations {
-        declarations.push(Declared {
-            id: *id,
-            name: name_of(*id),
-            declaration: declaration.clone(),
-        });
+    for it in bodies.declarations() {
+        declarations.push(Named::new(it.id, it.name.clone(), it.declaration.clone()));
     }
-    Bodies::new(functions, declarations, vec![Fixed::Main.id()])
-}
-
-fn name_of(id: ItemId) -> Name {
-    if id == Fixed::Main.id() {
-        return Name::new("app::main");
-    }
-    Name::new(&format!("app::item{}", id.to_bits()))
-}
-
-/// Every third function is `inline`.
-fn hint_for(id: ItemId) -> Hint {
-    if id.to_bits() % 3 == 0 {
-        Hint::INLINE
-    } else {
-        Hint::UNMARKED
-    }
+    Some(Unit::new(functions, declarations))
 }

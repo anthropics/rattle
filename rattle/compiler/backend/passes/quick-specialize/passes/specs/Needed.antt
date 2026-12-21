@@ -1,65 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which values the rows from some position on may read before they compute them.
+-- How the bodies of a listing nest, by positions alone.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌^◌
-from Rattle.specializer_passes.specs.Nested use IsEnd, c_at, op_at
-from Rattle.specializer_rules.specs.Building use can_be_read
-from Rattle.specializer_rules.specs.Finished use operands_in
-from RattleSpecializer.Code use Listing, Op, Store, blank
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.specializer_rules.specs.Building use is_target
+from Rattle.specializer_rules.specs.Source use closes
+from RattleSpecializer.Code use Listing, Op, blank
+from RattleSpecializer.Meaning use ends, exits
 from RattleTables.Table use IsIn
 from native.List use get_or, length
 from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- The next row runs after it.
-abbrev pub falls_through : Op → Bool
-falls_through Op.exit = false
-falls_through Op.return = false
-falls_through (Op.abort _) = false
-falls_through Op.unreachable = false
-falls_through Op.switch = false
-falls_through Op.case = false
-falls_through Op.end_loop = false
-falls_through _ = true
+-- It ends all that its start began.
+abbrev pub is_final : Op → Bool
+is_final Op.case = false
+is_final op = closes op
+
+abbrev pub opens : Op → Bool
+opens Op.storage = true
+opens Op.switch = true
+opens op = is_target op
+
+abbrev pub start_for : (end : Op) → Op
+start_for Op.end_storage = Op.storage
+start_for Op.end_block = Op.block
+start_for Op.end_loop = Op.loop
+start_for _ = Op.switch
+
+abbrev pub names_variable : Op → Bool
+names_variable Op.get = true
+names_variable Op.set = true
+names_variable _ = false
 
 mod _ (listing : Listing) where
-  abbrev pub IsCaseOf : (start position : ℕ) → Type 0
-  IsCaseOf start position = (op_at listing position ≡ Op.case) × (c_at listing position ≡ start)
+  abbrev pub op_at : (position : ℕ) → Op
+  op_at position = (get_or listing position blank).op
 
-  -- Where control goes forward. A loop's next round needs only what its first round needed.
-  pub data Leads (here next : ℕ) : Type 0 where
-    onward :
-        falls_through (op_at listing here) ≡ true
-        → here < length listing
-        → next ≡ suc here
-        → Leads here next
-    leaving :
-        op_at listing here ≡ Op.exit
-        → op_at listing (c_at listing here) ≡ Op.block
-        → IsEnd listing (c_at listing here) next
-        → Leads here next
-    choosing : (case : ℕ)
-        → op_at listing here ≡ Op.switch
-        → IsCaseOf here case
-        → next ≡ suc case
-        → Leads here next
-    joining :
-        op_at listing here ≡ Op.case → IsEnd listing (c_at listing here) next → Leads here next
+  abbrev pub c_at : (position : ℕ) → ℕ
+  c_at position = (get_or listing position blank).c
 
-mod _ (store : Store) (listing : Listing) where
-  pub data Needs (value : ℕ) : (here : ℕ) → Type 0 where
-    reads : {here : ℕ}
-        → value < 2 ^ 31
-        → IsIn value (operands_in store (get_or listing here blank))
-        → can_be_read (op_at listing value) ≡ true
-        → Needs value here
-    flows : {here : ℕ} (next : ℕ)
-        → Leads listing here next
-        → ¬ (value ≡ here)
-        → Needs value next
-        → Needs value here
+  abbrev pub IsEnd : (start end : ℕ) → Type 0
+  IsEnd start end = (is_final (op_at end) ≡ true) × (c_at end ≡ start)
 
-  abbrev pub HoldsOfNeeded : (P : (value : ℕ) → Type 0) (here : ℕ) → Type 0
-  HoldsOfNeeded P here = (value : ℕ) → Needs value here → P value
+  -- It ends what begins at `start`, or an arm of that.
+  abbrev pub IsCloserOf : (start position : ℕ) → Type 0
+  IsCloserOf start position = (closes (op_at position) ≡ true) × (c_at position ≡ start)
+
+  -- A body of what begins at `start`, after which `count` more come.
+  pub record IsBodyOf (start count from end : ℕ) : Type 0 where
+    pub closer : IsCloserOf start end
+    pub onward : from ≤ end
+    pub inner :
+        (later : ℕ) → from ≤ later × later < end → closes (op_at later) ≡ true → from ≤ c_at later
+    pub if_last : count ≡ 0 → is_final (op_at end) ≡ true
+    pub if_more : 0 < count → op_at end ≡ Op.case
+
+  abbrev pub HasBodies : (start count from : ℕ) → Type 0
+  HasBodies _ zero _ = Unit
+  HasBodies start (suc count) from =
+      (end : ℕ) × IsBodyOf start count from end × HasBodies start count (suc end)
+
+  -- What begins from `here` on and before `next` has ended by then.
+  pub record LeavesNoneOpen (here next : ℕ) : Type 0 where
+    pub each : (later : ℕ)
+        → closes (op_at later) ≡ true
+        → (here ≤ c_at later) × (c_at later < next)
+        → later < next
+
+  -- What was open at `here` is not closed before `next`.
+  pub record PassesNoCloser (here next : ℕ) : Type 0 where
+    pub each : (later : ℕ)
+        → closes (op_at later) ≡ true
+        → (c_at later < here) × (here < later)
+        → next ≤ later
+
+  abbrev pub NamesBelow : (variable_count : ℕ) → Type 0
+  NamesBelow count = (here : ℕ) → names_variable (op_at here) ≡ true → c_at here < count
+
+  pub record IsNested : Type 0 where
+    pub starts : (here : ℕ)
+        → closes (op_at here) ≡ true
+        → c_at here < here × (op_at (c_at here) ≡ start_for (op_at here))
+    pub inside : (here start end : ℕ)
+        → closes (op_at here) ≡ true
+        → IsEnd start end
+        → start < here × here < end
+        → start < c_at here ⊎ ((start ≡ c_at here) × (op_at here ≡ Op.case))
+    pub ends : (start : ℕ) → opens (op_at start) ≡ true → (end : ℕ) × IsEnd start end
+    pub cases : (here : ℕ) → op_at here ≡ Op.case → (end : ℕ) × IsEnd (c_at here) end × here < end
+    pub exits : (here : ℕ)
+        → op_at here ≡ Op.exit
+        → c_at here < here
+          × (is_target (op_at (c_at here)) ≡ true)
+          × (end : ℕ) × IsEnd (c_at here) end
+          × here < end
+
+  -- The innermost comes first.
+  abbrev pub AreOpen : (below : ℕ) → List ℕ → Type 0
+  AreOpen _ [] = Unit
+  AreOpen below (start ∷ outer) = record {
+    below : start < below;
+    opens : opens (op_at start) ≡ true;
+    has_no_end : (end : ℕ) → ¬ (IsEnd start end);
+    outer : AreOpen start outer;
+  }
+
+  abbrev pub IsAround : (scopes : List ℕ) (start here : ℕ) → Type 0
+  IsAround scopes start here = IsIn start scopes ⊎ ((end : ℕ) × IsEnd start end × here < end)
+
+  -- The same of a listing that is being written, in which these starts have no end yet.
+  pub record IsNesting (scopes : List ℕ) : Type 0 where
+    pub are_open : AreOpen (length listing) scopes
+    pub starts : (here : ℕ)
+        → closes (op_at here) ≡ true
+        → c_at here < here × (op_at (c_at here) ≡ start_for (op_at here))
+    pub inside : (here start : ℕ)
+        → closes (op_at here) ≡ true
+        → start < here × IsAround scopes start here
+        → start < c_at here ⊎ ((start ≡ c_at here) × (op_at here ≡ Op.case))
+    pub ends : (start : ℕ) → opens (op_at start) ≡ true → IsAround scopes start start
+    pub cases : (here : ℕ) → op_at here ≡ Op.case → IsAround scopes (c_at here) here
+    pub exits : (here : ℕ)
+        → op_at here ≡ Op.exit
+        → c_at here < here
+          × (is_target (op_at (c_at here)) ≡ true)
+          × IsAround scopes (c_at here) here

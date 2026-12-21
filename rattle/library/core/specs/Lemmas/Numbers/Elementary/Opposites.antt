@@ -1,231 +1,153 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Negating the operands of a sum, or one factor, negates the result, except that a zero may keep its sign.
+-- π / 2 to 1320 binary places, and 2 / π to 1216.
+from Rattle.core.specs.Lemmas.Numbers.Elementary.TrigValues use cos_at, cos_value, evaluates, slack
 use Prim.Native.Nat as Nat
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use mul_add, ◌*◌, ◌+◌, ◌-◌, ◌/◌
-from RattleFloats.Ieee use
-    Float, Format, binary64, canonical_nan, canonicalize, down, fin, inf, nan, neg, round, sum,
-    unlike, up, with_sign
-from RattleFloats.Proofs.Shapes use neg-round
-from RattleIntegers.Integer use pos
-from native.Bool use eqb, ltb
-from native.Nat use zero-div, zero-mod, zero-mul
-from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌
-from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌^◌
+from reals.Analysis.Pi use In-π/2, cos-π/2, π/2
+from reals.Analysis.Trig use cos_falls
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, inv, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, mul-inv, rat-add, rat_mono, rat_reflects, ≤_of_<, ≤_of_not-≤, ≤_trans
+from reals.Field.Size use zero-≤-one
+from reals.Field.Solve use algebra, fold-rat, follows, lin, of_≡, over, reify, ◌&◌, ◌✕◌
+from reals.Field.Strict use inv-pos, zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌//◌
+from std.Logic use inr
+from std.Path use ◌≡◌
 
-abbrev pub Flips : Float → Bool → Type 0
-Flips (nan _ _ _) _ = Unit
-Flips (inf s) u = u ≡ not s
-Flips (fin s m _) u = 0 < m → u ≡ not s
+abbrev pub quarter_digits : ℕ
+quarter_digits =
+    35951263111351127645273033269842024094314049055835670303604102755182015754841526870625783502076553072566757294020183140572597153656892601749100688483873565525733044570374243907180155773743067027088424654258204752917330271649130510780612125156130503071853832976754705248597327129472888718412937703495342593665029521984132107264343428513357808716051189851743618790427227521517481695094408106977434773
 
-pub record Opposite (a b : Float) : Type 0 where
-  pub sign : Bool
-  pub flips : Flips a sign
-  pub is : with_sign sign a ≡ b
+abbrev pub quarter_low : ℚ
+quarter_low = quarter_digits // (2 ^ 1320)
 
-pub flipped : (a : Float) (u : Bool) → Flips a u → Opposite a (with_sign u a)
-flipped a u h = record { sign = u; flips = h; is = refl }
+abbrev pub quarter_high : ℚ
+quarter_high = Nat.◌+◌ quarter_digits 1 // (2 ^ 1320)
 
-pub by_sign : {a b : Float} (P : Float → Type 0)
-    → Opposite a b
-    → ((u : Bool) → Flips a u → P (with_sign u a))
-    → P b
-by_sign P h go = subst P h.is (go h.sign h.flips)
-
-pub negated : (a : Float) → Opposite a (neg a)
-negated (nan s q p) = flipped (nan s q p) (not s) tt
-negated (inf s) = flipped (inf s) (not s) refl
-negated (fin s m e) = flipped (fin s m e) (not s) λ _. refl
-
-pub nans : Opposite canonical_nan canonical_nan
-nans = flipped canonical_nan false tt
-
-pub either :
-    (t : Bool) {a b c d : Float} → Opposite a b → Opposite c d → Opposite (cond t a c) (cond t b d)
-either true h _ = h
-either false _ k = k
-
-pub canonical : {a b : Float} → Opposite a b → Opposite (canonicalize a) (canonicalize b)
-canonical {a} h = by_sign (λ z. Opposite (canonicalize a) (canonicalize z)) h (go a)
+below_zero : (q : ℚ) (n : ℕ)
+    → Nat.◌≤◌ 3 n
+    → Q.◌≤◌ Q.𝟘 q
+    → Q.◌≤◌ (Q.neg (Q.nat 2)) q × Q.◌≤◌ q (Q.nat 2)
+    → Q.◌<◌ (Q.◌+◌ (cos_at n q) (slack n)) Q.𝟘
+    → π/2 ≤ rat q
+below_zero q n h nonneg small below = ≤_of_not-≤ _ _ λ before. below (
+    rat_reflects ℝ _ _ (
+      rw (rat-add (cos_at n q) (slack n)) (
+        go _ _ _ _ (cos_value n q h small) cos-π/2
+          (cos_falls _ _ (rat_mono ℝ _ _ nonneg) before In-π/2.1))))
   where
-    go : (a : Float) (u : Bool)
-        → Flips a u
-        → Opposite (canonicalize a) (canonicalize (with_sign u a))
-    go (nan _ _ _) _ _ = nans
-    go (inf s) u k = flipped (inf s) u k
-    go (fin s m e) u k = flipped (fin s m e) u k
+    go : (c v e z : ℝ) → c - v ≤± e → z ≡ 𝟘 → z ≤ c → 𝟘 ≤ v + e
+    go =
+        over (algebra ℝ) 4 _
+          λ ρ. simp (reify, fold-rat ρ) λ p q r. lin (p.1 & of_≡ q & r) unfold follows in tt
 
-both_negated : {a b : Float} → Opposite a b → Opposite (neg a) (neg b)
-both_negated {a} h = by_sign (λ z. Opposite (neg a) (neg z)) h (go a)
+above_zero : (q : ℚ) (n : ℕ)
+    → Nat.◌≤◌ 3 n
+    → Q.◌≤◌ (Q.neg (Q.nat 2)) q × Q.◌≤◌ q (Q.nat 2)
+    → Q.◌<◌ (slack n) (cos_at n q)
+    → rat q ≤ π/2
+above_zero q n h small above = ≤_of_not-≤ _ _ λ after. above (
+    rat_reflects ℝ _ _ (
+      go _ _ _ _ (cos_value n q h small) cos-π/2
+        (cos_falls _ _ (≤_trans _ _ _ (zero-≤-one ℝ) In-π/2.0) after (rat_mono ℝ _ _ small.1))))
   where
-    go : (a : Float) (u : Bool) → Flips a u → Opposite (neg a) (neg (with_sign u a))
-    go (nan s q p) u _ = flipped (nan (not s) q p) (not u) tt
-    go (inf s) u k = flipped (inf (not s)) (not u) (ap not k)
-    go (fin s m e) u k = flipped (fin (not s) m e) (not u) λ some. ap not (k some)
+    go : (c v e z : ℝ) → c - v ≤± e → z ≡ 𝟘 → c ≤ z → v ≤ e
+    go =
+        over (algebra ℝ) 4 _
+          λ ρ. simp (reify, fold-rat ρ) λ p q r. lin (p.0 & of_≡ q & r) unfold follows in tt
 
--- ---- Rounding
+pub quarter_digits_hold : In (rat quarter_low) (rat quarter_high) π/2
+quarter_digits_hold =
+    (above_zero quarter_low 250 omega (unfold evaluates in (tt, tt)) unfold evaluates in λ h. h,
+      below_zero quarter_high 250 omega (unfold evaluates in tt) (unfold evaluates in (tt, tt))
+        unfold evaluates in λ h. h)
 
-pub round_zero : (f : Format) (s : Bool) (c : ℕ) → round f s 0 c ≡ fin s 0 (pos 0)
-round_zero f s c = grind (zero-div, zero-mod)
+pub π/2_within : In (rat (157 // 100)) (rat (158 // 100)) π/2
+π/2_within =
+    (≤_trans _ _ _ (rat_mono ℝ _ quarter_low unfold Q.computes in tt) quarter_digits_hold.0,
+      ≤_trans _ _ _ quarter_digits_hold.1 (rat_mono ℝ quarter_high _ unfold Q.computes in tt))
 
-rounds : (s u : Bool) (a c : ℕ)
-    → (0 < a → u ≡ not s)
-    → Opposite (round binary64 s a c) (round binary64 u a c)
-rounds s u zero c h =
-    subst₂ Opposite (sym (round_zero binary64 s c)) (sym (round_zero binary64 u c))
-      (flipped (fin s 0 (pos 0)) u h)
-rounds s u (suc a) c h =
-    subst (Opposite _)
-      (neg-round binary64 s (suc a) c ∙ ap (λ t. round binary64 t (suc a) c) (sym (h omega)))
-      (negated _)
+-- ---- Parts of π / 2, each a binary64
 
-abbrev sum_sign : Bool → ℕ → Bool → ℕ → Bool
-sum_sign s a t b = cond (beq s t) s (cond (ltb a b) t (s && ltb b a))
+abbrev pub quarter_first : ℚ
+quarter_first = 884279719003555 // (2 ^ 49)
 
-abbrev sum_size : Bool → ℕ → Bool → ℕ → ℕ
-sum_size s a t b = cond (beq s t) (Nat.◌+◌ a b) (cond (ltb a b) (Nat.◌-◌ b a) (Nat.◌-◌ a b))
+abbrev pub quarter_second : ℚ
+quarter_second = 4967757600021511 // (2 ^ 106)
 
-one_rounding : (s : Bool) (a : ℕ) (t : Bool) (b c : ℕ)
-    → round binary64 (sum_sign s a t b) (sum_size s a t b) c ≡ sum binary64 s a t b c
-one_rounding s a t b c =
-    go (λ u n. round binary64 u n c) (beq s t) (ltb a b) s t (s && ltb b a) (Nat.◌+◌ a b)
-      (Nat.◌-◌ b a) (Nat.◌-◌ a b)
+-- It is taken away.
+abbrev pub quarter_third : ℚ
+quarter_third = 2188430490166255 // (2 ^ 160)
+
+pub two_parts : π/2 - (rat quarter_first + rat quarter_second) ≤± rat (1 // (2 ^ 109))
+two_parts = go _ quarter_digits_hold
   where
-    go : (f : Bool → ℕ → Float) (p q u v w : Bool) (k m n : ℕ)
-        → f (cond p u (cond q v w)) (cond p k (cond q m n))
-          ≡ cond p (f u k) (cond q (f v m) (f w n))
-    go _ true _ _ _ _ _ _ _ = refl
-    go _ false true _ _ _ _ _ _ = refl
-    go _ false false _ _ _ _ _ _ = refl
+    go : (p : ℝ)
+        → In (rat quarter_low) (rat quarter_high) p
+        → p - (rat quarter_first + rat quarter_second) ≤± rat (1 // (2 ^ 109))
+    go = over (algebra ℝ) 1 _ λ ρ.
+        simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
 
-sums : (s u t v : Bool) (a b c : ℕ)
-    → (0 < a → u ≡ not s)
-    → (0 < b → v ≡ not t)
-    → Opposite (sum binary64 s a t b c) (sum binary64 u a v b c)
-sums s u t v a b c h k =
-    let same : sum_size s a t b ≡ sum_size u a v b = grind_qf in
-    subst₂ Opposite (one_rounding s a t b c)
-      (ap (λ n. round binary64 (sum_sign u a v b) n c) same ∙ one_rounding u a v b c)
-      (rounds (sum_sign s a t b) (sum_sign u a v b) (sum_size s a t b) c λ some. grind_qf)
-
-factor : (m n : ℕ) → 0 < Nat.◌*◌ m n → 0 < m
-factor zero n h = rw (zero-mul n) at h
-factor (suc _) _ _ = omega
-
--- ---- The operations
-
-add_signs : (a c : Float) (u v : Bool)
-    → Flips a u
-    → Flips c v
-    → Opposite (a + c) (with_sign u a + with_sign v c)
-add_signs (nan _ _ _) _ _ _ _ _ = nans
-add_signs (inf _) (nan _ _ _) _ _ _ _ = nans
-add_signs (inf s) (inf t) u v h k =
-    subst (λ z. Opposite (inf s + inf t) (cond z (inf u) canonical_nan)) {x = beq s t} {y = beq u v}
-      grind_qf (either (beq s t) (flipped (inf s) u h) nans)
-add_signs (inf s) (fin _ _ _) u _ h _ = flipped (inf s) u h
-add_signs (fin _ _ _) (nan _ _ _) _ _ _ _ = nans
-add_signs (fin _ _ _) (inf t) _ v _ k = flipped (inf t) v k
-add_signs (fin s m e) (fin t n d) u v h k =
-    sums s u t v (Nat.◌*◌ (Nat.◌*◌ m (up e)) (down d)) (Nat.◌*◌ (Nat.◌*◌ n (up d)) (down e))
-      (Nat.◌*◌ (down e) (down d)) (λ some. h (factor _ _ (factor _ _ some)))
-      λ some. k (factor _ _ (factor _ _ some))
-
-pub plus : {a b c d : Float} → Opposite a b → Opposite c d → Opposite (a + c) (b + d)
-plus {a} {b} {c} {d} h k =
-    by_sign (λ z. Opposite (a + c) (z + d)) h
-      λ u p. by_sign (λ z. Opposite (a + c) (with_sign u a + z)) k λ v q. add_signs a c u v p q
-
-pub minus : {a b c d : Float} → Opposite a b → Opposite c d → Opposite (a - c) (b - d)
-minus h k = plus h (both_negated k)
-
-unlike_flips : {s u : Bool} (t : Bool) → u ≡ not s → unlike u t ≡ not (unlike s t)
-unlike_flips t h = grind_qf
-
-mul_signs : (a c : Float) (u : Bool) → Flips a u → Opposite (a * c) (with_sign u a * c)
-mul_signs (nan _ _ _) _ _ _ = nans
-mul_signs (inf _) (nan _ _ _) _ _ = nans
-mul_signs (inf s) (inf t) u h = flipped (inf (unlike s t)) (unlike u t) (unlike_flips t h)
-mul_signs (inf s) (fin t n _) u h =
-    either (eqb n 0) nans (flipped (inf (unlike s t)) (unlike u t) (unlike_flips t h))
-mul_signs (fin _ _ _) (nan _ _ _) _ _ = nans
-mul_signs (fin _ zero _) (inf _) _ _ = nans
-mul_signs (fin s (suc m) _) (inf t) u h =
-    either (eqb (suc m) 0) nans (flipped (inf (unlike s t)) (unlike u t) (unlike_flips t (h omega)))
-mul_signs (fin s m e) (fin t n d) u h =
-    rounds (unlike s t) (unlike u t) (Nat.◌*◌ (Nat.◌*◌ m (up e)) (Nat.◌*◌ n (up d)))
-      (Nat.◌*◌ (down e) (down d)) λ some. unlike_flips t (h (factor _ _ (factor _ _ some)))
-
-pub times : {a b : Float} → Opposite a b → (c : Float) → Opposite (a * c) (b * c)
-times {a} h c = by_sign (λ z. Opposite (a * c) (z * c)) h (mul_signs a c)
-
-div_signs : (a c : Float) (u : Bool) → Flips a u → Opposite (a / c) (with_sign u a / c)
-div_signs (nan _ _ _) _ _ _ = nans
-div_signs (inf _) (nan _ _ _) _ _ = nans
-div_signs (inf _) (inf _) _ _ = nans
-div_signs (inf s) (fin t _ _) u h = flipped (inf (unlike s t)) (unlike u t) (unlike_flips t h)
-div_signs (fin _ _ _) (nan _ _ _) _ _ = nans
-div_signs (fin s _ _) (inf t) u _ =
-    flipped (fin (unlike s t) 0 (pos 0)) (unlike u t) λ some. absurd (omega only some)
-div_signs (fin s zero e) (fin t n d) u h = either (eqb n 0) nans (
-    rounds (unlike s t) (unlike u t) (Nat.◌*◌ (Nat.◌*◌ 0 (up e)) (down d))
-      (Nat.◌*◌ (Nat.◌*◌ n (up d)) (down e))
-      λ some. unlike_flips t (h (factor _ (up e) (factor _ (down d) some))))
-div_signs (fin s (suc m) e) (fin t n d) u h =
-    let flips = unlike_flips t (h omega) in
-    either (eqb n 0) (either (eqb (suc m) 0) nans (flipped (inf (unlike s t)) (unlike u t) flips)) (
-      rounds (unlike s t) (unlike u t) (Nat.◌*◌ (Nat.◌*◌ (suc m) (up e)) (down d))
-        (Nat.◌*◌ (Nat.◌*◌ n (up d)) (down e)) λ _. flips)
-
-pub divided : {a b : Float} → Opposite a b → (c : Float) → Opposite (a / c) (b / c)
-divided {a} h c = by_sign (λ z. Opposite (a / c) (z / c)) h (div_signs a c)
-
-mul_add_signs : (a y c : Float) (u v : Bool)
-    → Flips a u
-    → Flips c v
-    → Opposite (mul_add a y c) (mul_add (with_sign u a) y (with_sign v c))
-mul_add_signs (nan _ _ _) _ _ _ _ _ _ = nans
-mul_add_signs (inf s) y c u v h k = plus (mul_signs (inf s) y u h) (flipped c v k)
-mul_add_signs (fin _ _ _) (nan _ _ _) _ _ _ _ _ = nans
-mul_add_signs (fin s m e) (inf t) c u v h k =
-    plus (mul_signs (fin s m e) (inf t) u h) (flipped c v k)
-mul_add_signs (fin _ _ _) (fin _ _ _) (nan _ _ _) _ _ _ _ = nans
-mul_add_signs (fin _ _ _) (fin _ _ _) (inf w) _ v _ k = flipped (inf w) v k
-mul_add_signs (fin s m e) (fin t n d) (fin w j g) u v h k =
-    sums (unlike s t) (unlike u t) w v
-      (Nat.◌*◌ (Nat.◌*◌ (Nat.◌*◌ m (up e)) (Nat.◌*◌ n (up d))) (down g))
-      (Nat.◌*◌ (Nat.◌*◌ j (up g)) (Nat.◌*◌ (down e) (down d)))
-      (Nat.◌*◌ (Nat.◌*◌ (down e) (down d)) (down g))
-      (λ some. unlike_flips t (h (factor _ _ (factor _ _ (factor _ _ some)))))
-      λ some. k (factor _ _ (factor _ _ some))
-
-pub fused : {a b c d : Float}
-    → Opposite a b
-    → (y : Float) → Opposite c d
-    → Opposite (mul_add a y c) (mul_add b y d)
-fused {a} {b} {c} {d} h y k =
-    by_sign (λ z. Opposite (mul_add a y c) (mul_add z y d)) h
-      λ u p.
-        by_sign (λ z. Opposite (mul_add a y c) (mul_add (with_sign u a) y z)) k
-          λ v q. mul_add_signs a y c u v p q
-
-unlike_comm : (s t : Bool) → unlike s t ≡ unlike t s
-unlike_comm s t = grind_qf
-
-mul_comm : (x y : Float) → x * y ≡ y * x
-mul_comm (fin s m e) (fin t n d) =
-    go (unlike_comm s t) (native.Nat.mul_comm (Nat.◌*◌ m (up e)) (Nat.◌*◌ n (up d)))
-      (native.Nat.mul_comm (down e) (down d))
+pub three_parts :
+    π/2 - (rat quarter_first + rat quarter_second - rat quarter_third) ≤± rat (1 // (2 ^ 163))
+three_parts = go _ quarter_digits_hold
   where
-    go : {u v : Bool} {a b c d : ℕ}
-        → u ≡ v
-        → a ≡ b
-        → c ≡ d
-        → round binary64 u a c ≡ round binary64 v b d
-    go p q r = rw (p, q, r) refl
-mul_comm _ _ = grind_qf
+    go : (p : ℝ)
+        → In (rat quarter_low) (rat quarter_high) p
+        → p - (rat quarter_first + rat quarter_second - rat quarter_third) ≤± rat (1 // (2 ^ 163))
+    go = over (algebra ℝ) 1 _ λ ρ.
+        simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
 
-pub times_right : {a b : Float} (c : Float) → Opposite a b → Opposite (c * a) (c * b)
-times_right {a} {b} c h = subst₂ Opposite (mul_comm a c) (mul_comm b c) (times h c)
+-- ---- 2 / π
+
+pub π/2-pos : 𝟘 < π/2
+π/2-pos = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) In-π/2.0
+
+unfoldable pub 2/π : ℝ
+2/π = inv π/2 (inr π/2-pos)
+
+pub π/2-mul-2/π : π/2 * 2/π ≡ 𝟙
+unfolding 2/π
+π/2-mul-2/π = mul-inv _ _
+
+pub 2/π_nonneg : 𝟘 ≤ 2/π
+unfolding 2/π
+2/π_nonneg = ≤_of_< _ _ (inv-pos _ _ π/2-pos)
+
+-- The 19 words of the table, as one number.
+abbrev pub turn_digits : ℕ
+turn_digits =
+    718381021399624732299735595385274618619477110114933939970624867101253838698409286420830629356098736488792170213291607745084880478721844605528653174581686922300486202694505885421890960380964262732784826317141842042973213136030346079209958129780529826118029123024124693399903324560936792704036471745513563425349871428881185122831297174569766706936548088547134192446379
+
+pub turn_digits_hold :
+    In (rat (turn_digits // (2 ^ 1216))) (rat (Nat.◌+◌ turn_digits 1 // (2 ^ 1216))) 2/π
+turn_digits_hold = go _ _ quarter_digits_hold π/2-mul-2/π 2/π_nonneg
+  where
+    go : (p i : ℝ)
+        → In (rat quarter_low) (rat quarter_high) p
+        → p * i ≡ 𝟙
+        → 𝟘 ≤ i
+        → In (rat (turn_digits // (2 ^ 1216))) (rat (Nat.◌+◌ turn_digits 1 // (2 ^ 1216))) i
+    go = over (algebra ℝ) 2 _ λ ρ.
+        simp (reify, fold-rat ρ)
+          λ h e k. (lin (h.1 ✕ k & of_≡ e) unfold follows in tt,
+            lin (h.0 ✕ k & of_≡ e) unfold follows in tt)
+
+-- The binary64 nearest to 2 / π.
+abbrev pub turns_in_one : ℚ
+turns_in_one = 5734161139222659 // (2 ^ 53)
+
+pub turns_in_one_near : 2/π - rat turns_in_one ≤± rat (1 // (2 ^ 54))
+turns_in_one_near = go _ turn_digits_hold
+  where
+    go : (i : ℝ)
+        → In (rat (turn_digits // (2 ^ 1216))) (rat (Nat.◌+◌ turn_digits 1 // (2 ^ 1216))) i
+        → i - rat turns_in_one ≤± rat (1 // (2 ^ 54))
+    go = over (algebra ℝ) 1 _ λ ρ.
+        simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)

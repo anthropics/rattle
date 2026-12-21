@@ -1,102 +1,96 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The loads that outlast a write to other bytes.
+//! A load from one of two places that a select picks, where registers hold what both places hold,
+//! as in `max` by reference. The same select picks the value, and need not wait for a load.
 
-ghost {
-  from Rattle.simplify.specs.Walk.Storing use Apart as Apart_, CopiesRow, CopiesSome, Lasted
-};
-ghost { from Rattle.simplify.specs.Walk.Table use IsIndexed };
-ghost { from Rattle.simplify.specs.Walk.Told use WalkOk, table_of };
-ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from Rattle.simplify.specs.Rules.Addressing use AddrLive };
+ghost { from Rattle.simplify.specs.Walk.Storing use LoadsChosen, PicksPlace, PlaceWith, TargetOf };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of };
 
+use crate::walk::memory::address::folded;
 use crate::walk::memory::key_of;
-use crate::walk::memory::reach::stay_apart;
-use crate::walk::state::Walk;
-use crate::walk::tables::value_table::{ENTRIES, Loaded};
-use crate::walk::tables::values::{class, is_of_lanes};
+use crate::walk::state::{Dest, Walk, in_reg};
+use crate::walk::tables::values::{Values, def};
 use ids::Class;
 use machine::Width;
-use mid::Addr;
-use mid_func::operand::same_addr;
-use support::word;
+use mid::{Addr, Base, Func, Index, Inst, Operand, Reg, Test};
+use mid_func::operand::{is_imm, reg};
 
-/// Whether the two ranges surely share no byte: they differ in the displacement alone, by enough.
-pub fn are_apart(w: Width, a: Addr, x: Width, b: Addr) -> bool
-    ensures { T result → Apart_ w a x b }
-{
-    let at_zero = Addr {
-        base: a.base,
-        index: a.index,
-        disp: b.disp,
-    };
-    let from = a.disp as i64;
-    let to = b.disp as i64;
-    same_addr(at_zero, b)
-        && (from + word::bytes(w) as i64 <= to || to + word::bytes(x) as i64 <= from)
+/// The select that writes the index of an address, or its base where it has none.
+#[derive(Clone, Copy)]
+pub struct Choice {
+    pub test: Test,
+    pub yes: Operand,
+    pub no: Operand,
 }
 
-/// How many of the newest rows a store looks at for loads that outlast it. A word's eight bytes are
-/// stored with a load between each two, and all must still be found.
-const MAX_RECENT: usize = 48;
-
-/// The same for the words of vectors, which stores of other words often separate from their loads.
-const MAX_RECENT_VECTORS: usize = 200;
-
-/// Loads are carried only below this many rows, so that the table keeps room for new values.
-const CARRYING_LIMIT: usize = ENTRIES / 4 * 3;
-
-/// Fewer rows say too little of the rate at which the table fills.
-const MIN_ROWS_FOR_RATE: usize = 4096;
-
-/// Whether the table, at the rate so far, reaches `CARRYING_LIMIT` before the function ends. A
-/// store then looks at half as many rows, so that the later stores still carry some.
-fn fills_early(w: &Walk) -> bool
-    requires { WalkOk w.now }
+fn choice_of(out: &Func, v: &Values, at: Addr) -> Option<Choice>
+    requires { Readable_ out.now v.now × AddrLive out.now at }
+    ensures { PicksPlace out.now v.now at result }
 {
-    let rows = w.t.table.len();
-    rows > MIN_ROWS_FOR_RATE && rows * w.f.ninsts > CARRYING_LIMIT * w.out.ninsts
-}
-
-/// Gives the new version the recent loads of version `before` that the store did not touch.
-pub fn carry_loads(w: &mut Walk, before: u64, from: usize, width: Width, at: Addr)
-    requires { WalkOk w.old × IsIndexed at.index }
-    ensures { WalkOk w.new × Lasted w.old w.new (CopiesSome w.old before width at) }
-{
-    let end = w.t.table.len();
-    let (recent, vectors) = if fills_early(w) {
-        (MAX_RECENT / 2, MAX_RECENT_VECTORS / 2)
-    } else {
-        (MAX_RECENT, MAX_RECENT_VECTORS)
+    let picked = match (at.index, at.base) {
+        (Index::Scaled { reg: index, .. }, _) => index,
+        (Index::None, Base::Reg { reg: base }) => base,
+        (Index::None, Base::Area) => return None,
     };
-    let near = if end > recent { end - recent } else { 0 };
-    let last = if end > vectors { end - vectors } else { 0 };
-    let mut row = if from > last { from } else { last };
-    while row < end {
-        if w.t.table.len() >= CARRYING_LIMIT {
-            return;
-        }
-        carry_row(w, row, before, width, at, row >= near);
-        row += 1;
+    match def(out, v, reg(picked)) {
+        Inst::Select { test, yes, no, .. } => Some(Choice { test, yes, no }),
+        _ => None,
     }
 }
 
-/// Gives the new version the load that the row records, if the store did not touch it.
-fn carry_row(w: &mut Walk, row: usize, before: u64, width: Width, at: Addr, near: bool)
-    requires { WalkOk w.old × (row < (table_of w.old).nentries) × IsIndexed at.index }
-    ensures { WalkOk w.new × Lasted w.old w.new (CopiesRow w.old before width at row) }
+/// The address with `side` in the place of what the select wrote, folded as a load's is.
+fn place_with(w: &mut Walk, at: Addr, side: Operand) -> Addr
+    requires { WalkOk w.old × AddrLive (out_of w.old) at × Live (out_of w.old) side }
+    ensures { PlaceWith w.old w.new at side result }
 {
-    if let Loaded::From {
-        w: read,
-        addr,
-        class,
-        value,
-    } = w.t.table.load_at(&w.analyses.dom, row, before, w.block)
-    {
-        if near || class == Class::Float || is_of_lanes(w.out, &w.t.values, value) {
-            if are_apart(width, at, read, addr) || stay_apart(&w.t.values, width, at, read, addr) {
-                w.remember(key_of(w.version.nth, class, read, addr), value);
-            }
-        }
+    let held = in_reg(w, Dest::Fresh, side);
+    let place = match at.index {
+        Index::Scaled { scale, .. } => Addr {
+            index: Index::Scaled { reg: held, scale },
+            ..at
+        },
+        Index::None => Addr {
+            base: Base::Reg { reg: held },
+            ..at
+        },
+    };
+    folded(w, place)
+}
+
+/// The register of the select, if the class has selects of these sides.
+fn target_for(w: &mut Walk, class: Class, yes: Operand, no: Operand) -> Option<Reg>
+    requires { WalkOk w.old }
+    ensures { TargetOf w.old w.new result }
+{
+    match class {
+        Class::Int => Some(w.target(Dest::Fresh)),
+        Class::Float if !is_imm(yes) && !is_imm(no) => Some(w.target_float(Dest::Fresh)),
+        Class::Float | Class::Low | Class::High => None,
     }
+}
+
+/// What the load gives, if it is of that form. The address is already folded.
+pub fn load(w: &mut Walk, class: Class, width: Width, at: Addr) -> Option<Operand>
+    requires { WalkOk w.old × AddrLive (out_of w.old) at }
+    ensures { LoadsChosen w.old w.new width at result }
+{
+    let own = key_of(w.version.nth, class, width, at);
+    if w.t.table.find(&w.analyses.dom, &own, w.block).is_some() {
+        return None;
+    }
+    let choice = choice_of(w.out, &w.t.values, at)?;
+    let one = place_with(w, at, choice.yes);
+    let other = place_with(w, at, choice.no);
+    let first = key_of(w.version.nth, class, width, one);
+    let second = key_of(w.version.nth, class, width, other);
+    let yes = w.t.table.find(&w.analyses.dom, &first, w.block)?;
+    let no = w.t.table.find(&w.analyses.dom, &second, w.block)?;
+    let dst = target_for(w, class, yes, no)?;
+    let test = choice.test;
+    let k = w.t.values.known_of(yes).join(w.t.values.known_of(no));
+    let value = w.define(Inst::Select { test, dst, yes, no }, dst, k);
+    w.remember(own, value);
+    Some(value)
 }

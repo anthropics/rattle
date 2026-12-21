@@ -1,26 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this needs the lang item `fn_once`
+  --> lang_items.rt:10:14
+   |
+10 |     let _f = || 1u8;
+   |              ^^^^^^
 
-// This crate stands in for `core`, and lacks most of it.
+error: this needs the lang item `deref_mut`
+  --> lang_items.rt:25:7
+   |
+25 |     **pointer = 1;
+   |       ^^^^^^^
 
-#[lang = "prelude"]
-mod prelude {}
-
-fn closure() {
-    let _f = || 1u8;
-}
-
-#[lang = "deref"]
-trait Deref {
-    type Target;
-
-    fn deref(&self) -> &Self::Target;
-}
-
-fn read<P: Deref<Target = u8>>(pointer: &P) -> u8 {
-    **pointer
-}
-
-fn write<P: Deref<Target = u8>>(pointer: &mut P) {
-    **pointer = 1;
-}
+found 2 errors

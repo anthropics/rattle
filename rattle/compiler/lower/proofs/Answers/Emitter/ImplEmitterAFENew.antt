@@ -2,36 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplEmitterAFENew {𝓁} ⦃this_target : ThisTarget⦄ where
+mod ImplEmitterAFEOneStatement {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.body.specs.Storage use stored
-from Rattle.body.specs.Types.Function use Function
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.lower.crate.needs {𝓁} as goal
-from Rattle.lower.specs.Internal.Scene use FlagsNoElement, LinksFlags, number, temporaries_from
-from Rattle.lower.specs.Lemmas.Machines.Functions use cursor_follows_flags
-from std.Path use ap, subst, ◌∙◌
+from Rattle.lower.specs.Lemmas.Lookups.OnPlaces.Known use stored_is_sound
+from Rattle.lower.specs.Lemmas.Stored use is_in_body
+from RattleLemmas.Proofs.Rules use bounds, elements
 
-pub emitter-impl-Emitter-a-f-e-new-fill-requires :
-    goal.emitter-impl-Emitter-a-f-e-new-fill-requires-goal
-emitter-impl-Emitter-a-f-e-new-fill-requires known = (_, _, known.requires.flags)
+pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-stored :
+    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-stored-goal
+emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-stored known =
+    grind (usual, elements)
 
-pub emitter-impl-Emitter-a-f-e-new-returns-clause-fits :
-    goal.emitter-impl-Emitter-a-f-e-new-returns-clause-fits-goal
-emitter-impl-Emitter-a-f-e-new-returns-clause-fits known = λ s starts.
-    let same = starts.erasure.0 in
-    record {
-      known = rw known.local_items.ensures.value starts.known;
-      erasure = starts.erasure;
-      covers = starts.covers;
-      first_variable = starts.first_variable;
-      temporaries =
-          known.new.ensures.value
-          ∙ ap temporaries_from (cursor_follows_flags s _ _ same starts.first_variable);
-      frame = starts.has_no_frame;
-      flags =
-          subst (λ (f : Function). LinksFlags (stored f.tables) known.borrow-fill.new) same
-            known.fill.ensures.links;
-      flags_no_element =
-          subst (λ (f : Function). FlagsNoElement (number s) (stored f.tables)) same
-            (known.fill.ensures.no_element (number s));
-    }
+pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-typed :
+    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-typed-goal
+emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-typed known =
+    grind (usual, elements)
+
+pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-structured :
+    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-structured-goal
+emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-structured known =
+    grind (usual, elements)
+
+pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-visited :
+    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-visited-goal
+emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-visited known =
+    let it = known.args.self.old in
+    let statement = known.statement.result.now in
+    let stored = is_in_body it known.args.point.field-0 statement known.statement.ensures.value in
+    let sound = stored_is_sound it statement known.requires.ready stored in sound.visited
+
+pub emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-inner :
+    goal.emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-inner-goal
+emitter-impl-Emitter-a-f-e-one_statement-statement-2-requires-clause-inner known = search bounds

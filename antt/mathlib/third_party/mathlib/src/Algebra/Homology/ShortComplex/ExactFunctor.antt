@@ -1,493 +1,604 @@
 -- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou, Jujian Zhang
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Exact functors
+-- # Short complexes in functor categories
 --
--- In this file, it is shown that additive functors which preserves homology
--- also preserves finite limits and finite colimits.
---
--- ## Main results
---
--- Let `F : 𝒞 ⥤ 𝒟` be an additive functor:
---
--- - `Functor.PreservesFiniteLimits-of_PreservesHomology`: if `F` preserves homology,
---   then `F` preserves finite limits.
--- - `Functor.PreservesFiniteColimits-of_PreservesHomology`: if `F` preserves homology, then `F`
---   preserves finite colimits.
---
--- If we further assume that `C` and `D` are abelian categories, then we have:
---
--- - `Functor.PreservesFiniteLimits-Tfae`: the following are equivalent:
---   1. for every short exact sequence `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘`,
---      0 ⟶ F(A) ⟶ F(B) ⟶ F(C) ⟶ 0 is exact.
---   2. for every exact sequence `A ⟶ B ⟶ C` where `A ⟶ B` is mono,
---      F(A) ⟶ F(B) ⟶ F(C) is exact and F(A) ⟶ F(B) is mono.
---   3. `F` preserves kernels.
---   4. `F` preserves finite limits.
---
--- - `Functor.PreservesFiniteColimits-Tfae`: the following are equivalent:
---   1. for every short exact sequence `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘`,
---      F(A) ⟶ F(B) ⟶ F(C) ⟶ 0 is exact.
---   2. for every exact sequence `A ⟶ B ⟶ C` where `B ⟶ C` is epi,
---      F(A) ⟶ F(B) ⟶ F(C) is exact and F(B) ⟶ F(C) is epi.
---   3. `F` preserves cokernels.
---   4. `F` preserves finite colimits.
---
--- - `Functor.Exact-Tfae`: the following are equivalent:
---   1. for every short exact sequence `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘`,
---      0 ⟶ F(A) ⟶ F(B) ⟶ F(C) ⟶ 0 is exact.
---   2. for every exact sequence `A ⟶ B ⟶ C`, F(A) ⟶ F(B) ⟶ F(C) is exact.
---   3. `F` preserves homology.
---   4. `F` preserves both finite limits and finite colimits.
+-- In this file, it is shown that if `J` and `C` are two categories (such
+-- that `C` has zero morphisms), then there is an equivalence of categories
+-- `ShortComplex.functor_equivalence J C : ShortComplex (𝒥 ⥤ 𝒞) ≌ 𝒥 ⥤ ShortComplex C`.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
-from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplex-coded, ShortComplexᶜ
-from mathlib.Algebra.Homology.ShortComplex.Exact use ShortComplex-Exact-encodes
-use mathlib.Algebra.Homology.ShortComplex.Homology
-from mathlib.Algebra.Homology.ShortComplex.PreservesHomology use
-    Functor-PreservesHomology-encodes, Functor-PreservesHomology-preserves_left_homology_of,
-    Functor-PreservesHomology-preserves_right_homology_of, Functor-preserves_homology_of_exact
-from mathlib.Algebra.Homology.ShortComplex.ShortExact use ShortComplex-ShortExact-encodes
-from mathlib.Base.Std.Equivs use equiv_inv
-from mathlib.Base.Steps use in_all₂
-from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_binary_biproducts, Abelian-has_coequalizers, Abelian-has_cokernels,
-    Abelian-has_equalizers, Abelian-has_finite_colimits, Abelian-has_finite_products,
-    Abelian-has_kernels, Abelian-has_zero_object, Abelian-mono_factor_thru_coimage,
-    Abelian-to_is_normal_mono_category, Abelian-to_preadditive
+from mathlib.Algebra.Homology.ShortComplex.Basic use
+    ShortComplex, ShortComplex-category, ShortComplex-coded, ShortComplexᶜ
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits, PreservesFiniteColimits-encodes, PreservesFiniteColimitsᵖ,
-    PreservesFiniteLimits, PreservesFiniteLimits-encodes, PreservesFiniteLimitsᵖ
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.KernelFork
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasCoequalizer-encodes, HasEqualizer-encodes, WalkingParallelPair, WalkingParallelPair-coded,
-    coequalizer-π_epi, equalizer-ι_mono, parallel_pair, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    WalkingParallelPair-fin_category, fintype_walking_pair
-use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.WalkingParallelPair
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    HasFiniteCoproducts, HasFiniteProducts, has_colimits_of_shape_discrete,
-    has_finite_coproducts_of_has_finite_colimits, has_limits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    HasCokernels, HasCokernels-has_colimit, HasKernels, HasKernels-has_limit, cokernel-condition,
-    cokernel-π, cokernel-π-desc, cokernel_is_cokernel, kernel-condition, kernel-ι, kernel_is_kernel
-from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
-    regular_mono_category_of_normal_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    strong_mono_category_of_regular_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use balanced_of_strong_mono_category
-use mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
-    HasZeroObject, HasZeroObject-zero', IsZero, IsZero-encodes
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-use mathlib.CategoryTheory.Preadditive.Biproducts.HasBinaryBiproducts
-from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Products.Basic use evaluation
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, dec, enc, in_all, in_all₃, in_and, in_eq, in_ex, refl, sym, ×_encodes,
-    Π_encodes, →_encodes, ⇑, ∀ᵖ, ∀₃ᵖ, ∃_encodes, ≡_encodes, 𝟘, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
-    ⟨◌⟩
+    Coded, El-encodes, enc, fun_ext, in_eq, in_refl, law, refl, sym, Π_encodes, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Epi, Epi-encodes, Epiᵖ, HasZeroMorphisms-zero, IsIso-id,
-    Mono, Mono-encodes, Monoᵖ, Preadditive, Preadditive-preadditive_has_zero_morphisms,
-    PreservesColimit, PreservesColimit-encodes, PreservesColimitᵖ, PreservesLimit,
-    PreservesLimit-encodes, PreservesLimitᵖ, Quiver-Hom-coded, Quiver-Hom-wrap-cast,
-    WalkingPair-coded, comp-zero, epi_id, id-zero, mono_id, zero-comp, 𝟙ᶜ, ◌$₁◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
-from std.List use [], ◌∷◌
-mod Abelian where
-  pub from mathlib.CategoryTheory.Abelian.Basic.Abelian use
-      comp-coimage-π-eq-zero, epi_factor_thru_image, image_ι_comp_eq_zero, mono_factor_thru_coimage
-  pub from mathlib.CategoryTheory.Abelian.Images.Abelian use
-      coimage-π, factor_thru_coimage, factor_thru_image, image-fac, image-ι
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
+    Functor-coded, Functor-has_zero_morphisms, HasZeroMorphisms, HasZeroMorphisms-zero,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌,
+    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+mod Functor where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.Functor use map_short_complex
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id, mk
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
+      preserves_zero_morphisms_evaluation_obj
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      whisker_left, whisker_right, whisker_right-comp
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext', id-app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
-pub mod Functor where
-  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor use
-      PreservesHomology, PreservesHomologyᵖ
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use
-      PreservesEpimorphisms, PreservesMonomorphisms, map_epi, map_mono
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-  pub from mathlib.CategoryTheory.Preadditive.LeftExact.Functor use
-      PreservesFiniteColimits-of_preserves_cokernels, PreservesFiniteLimits-of_preserves_kernels
+pub mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use
+      comp-τ₁, comp-τ₂, comp-τ₃, hom_ext, map, map_nat_trans, π₁, π₂, π₃
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use
+      hom_mk, iso_mk, π₁_to_π₂, π₂_to_π₃
 
-  pub mod PreservesEpimorphisms where
-    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.PreservesEpimorphisms use mk
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comm₁₂, comm₂₃
+    unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comp, id
 
-  pub mod PreservesHomology where
-    pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor.PreservesHomology use
-        mk, preserves_cokernel, preserves_kernel
+mod Root where
+  pub mod ShortComplex where
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use zero
 
-  pub mod PreservesMonomorphisms where
-    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.PreservesMonomorphisms use mk
+pub mod ShortComplex where
+  pub mod FunctorEquivalence where
+    mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+      pub functor-map-id : (S : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (X : J)
+          → let instance iX = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X in
+            map_nat_trans S (evaluation 𝒥 𝒞 $₁ 𝟙⟨ 𝒥 ⟩ X)
+            ≐ 𝟙⟨ ShortComplexᶜ 𝒞 ⟩ (map S ((evaluation 𝒥 𝒞).obj X))
+      unfolding CategoryStruct-id Hom.id
+      functor-map-id S X =
+          let instance iX = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X in
+          coe 1 0
+            (i.
+              map_nat_trans S (Functor.map-id (evaluation 𝒥 𝒞) X i)
+              ≐ 𝟙⟨ ShortComplexᶜ 𝒞 ⟩ (map S ((evaluation 𝒥 𝒞).obj X)))
+            in_refl
 
-mod List where
-  pub from mathlib.Data.List.Tfae.List use Tfae
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+      pub functor-map-comp : (S : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (X : J)
+          → let instance iX = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X in
+            (Y : J)
+            → let instance iY = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ Y in
+              (Z : J)
+              → let instance iZ =
+                  Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ Z in
+                (f : X ⟶⟨ 𝒥 ⟩ Y) (g : Y ⟶⟨ 𝒥 ⟩ Z)
+                → map_nat_trans S (evaluation 𝒥 𝒞 $₁ (f ≫ g))
+                  ≐ map_nat_trans S (evaluation 𝒥 𝒞 $₁ f) ≫ map_nat_trans S (evaluation 𝒥 𝒞 $₁ g)
+      unfolding Hom.comp
+      functor-map-comp S X Y Z f g = in_eq (
+          hom_ext _ _ (unfold CategoryStruct-comp in Functor.map-comp S.X₁ f g)
+            (unfold CategoryStruct-comp in Functor.map-comp S.X₂ f g)
+            unfold CategoryStruct-comp in Functor.map-comp S.X₃ f g)
 
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+      pub functor-naturality :
+          {X Y : ShortComplex (𝒥 ⥤ᶜ 𝒞)} (φ : X ⟶⟨ ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞) ⟩ Y) (X' : J)
+          → let instance iX = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X' in
+            (Y' : J)
+            → let instance iY =
+                Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ Y' in
+              (f : X' ⟶⟨ 𝒥 ⟩ Y')
+              → Functor.mk ⦃𝒞 = 𝒥⦄ ⦃𝒟 = ShortComplexᶜ 𝒞⦄
+                      (λ j.
+                        map X
+                          ((evaluation 𝒥 𝒞).obj j)
+                          ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄
+                            j⦄)
+                      (λ X'' Y f.
+                        map_nat_trans X
+                          ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄
+                            X''⦄
+                          ⦃pzmG = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ Y⦄
+                          (evaluation 𝒥 𝒞 $₁ f))
+                      (functor-map-id X)
+                      (functor-map-comp X)
+                    $₁ f
+                  ≫ Functor.map_short_complex ((evaluation 𝒥 𝒞).obj Y') $₁ φ
+                ≐ Functor.map_short_complex ((evaluation 𝒥 𝒞).obj X') $₁ φ
+                  ≫ Functor.mk ⦃𝒞 = 𝒥⦄ ⦃𝒟 = ShortComplexᶜ 𝒞⦄
+                      (λ j.
+                        map Y
+                          ((evaluation 𝒥 𝒞).obj j)
+                          ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄
+                            j⦄)
+                      (λ X Y'' f.
+                        map_nat_trans Y
+                          ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X⦄
+                          ⦃pzmG = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄
+                            Y''⦄
+                          (evaluation 𝒥 𝒞 $₁ f))
+                      (functor-map-id Y)
+                      (functor-map-comp Y)
+                    $₁ f
+      unfolding Hom.comp
+      functor-naturality φ X' Y' f = in_eq (
+          hom_ext _ _ (unfold CategoryStruct-comp in NatTrans.naturality (⇓ (⇓ φ).τ₁) f)
+            (unfold CategoryStruct-comp in NatTrans.naturality (⇓ (⇓ φ).τ₂) f)
+            unfold CategoryStruct-comp in NatTrans.naturality (⇓ (⇓ φ).τ₃) f)
 
-  pub mod Tfae where
-    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
-    pub from mathlib.Data.List.Tfae.List.Tfae use out
+    -- The obvious functor `ShortComplex (𝒥 ⥤ 𝒞) ⥤ 𝒥 ⥤ ShortComplex C`.
+    abbrev pub functor {ℓ κ μ ν} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ (𝒥 : Category {ℓ, μ} J)
+        (𝒞 : Category {κ, ν} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+        → ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞) ⥤ 𝒥 ⥤ᶜ ShortComplexᶜ 𝒞
+    functor {J} {C} 𝒥 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒥 = 𝒥 in
+        record {
+          obj = λ S. record {
+            obj = λ j.
+                let instance ij =
+                  Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ j in
+                map S ((evaluation 𝒥 𝒞).obj j);
+            map = λ X.
+                let instance iX =
+                  Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X in
+                λ Y.
+                  let instance iY =
+                    Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ Y in
+                  λ f. map_nat_trans S (evaluation 𝒥 𝒞 $₁ f);
+            map_id' =
+                unfold CategoryStruct-id Hom.id in
+                λ X.
+                  let instance iX =
+                    Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X in
+                  coe 1 0
+                    (i.
+                      map_nat_trans S (Functor.map-id (evaluation 𝒥 𝒞) X i)
+                      ≐ 𝟙⟨ ShortComplexᶜ 𝒞 ⟩ (map S ((evaluation 𝒥 𝒞).obj X)))
+                    in_refl;
+            map_comp' =
+                unfold CategoryStruct-comp Hom.comp in
+                λ X Y Z f g. in_eq (
+                  hom_ext _ _ (Functor.map-comp S.X₁ f g) (Functor.map-comp S.X₂ f g)
+                    (Functor.map-comp S.X₃ f g));
+          };
+          map = λ _ _ φ. ⇑ (record {
+            app = λ j.
+                Functor.map_short_complex ((evaluation 𝒥 𝒞).obj j)
+                  ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj j⦄
+                $₁ φ;
+            naturality' = enc (functor-naturality J C φ);
+          });
+          map_id' =
+              unfold law in
+              λ X. in_eq (NatTrans.ext' (
+                  fun_ext λ j. rw NatTrans.id-app (
+                    Functor.map-id
+                      (Functor.map_short_complex ((evaluation 𝒥 𝒞).obj j)
+                        ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj j⦄)
+                      X)));
+          map_comp' =
+              unfold law in
+              λ _ _ _ f g. in_eq (NatTrans.ext' (
+                  fun_ext λ j. rw NatTrans.comp-app (
+                    Functor.map-comp
+                      (Functor.map_short_complex ((evaluation 𝒥 𝒞).obj j)
+                        ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj j⦄)
+                      f g)));
+        }
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+    -- The obvious functor `(𝒥 ⥤ ShortComplex C) ⥤ ShortComplex (𝒥 ⥤ 𝒞)`.
+    abbrev pub inverse {ℓ κ μ ν} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ (𝒥 : Category {ℓ, μ} J)
+        (𝒞 : Category {κ, ν} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+        → (𝒥 ⥤ᶜ ShortComplexᶜ 𝒞) ⥤ ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞)
+    inverse 𝒥 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒥 = 𝒥 in
+        record {
+          obj = λ F. record {
+            X₁ = F ⋙ π₁ 𝒞;
+            X₂ = F ⋙ π₂ 𝒞;
+            X₃ = F ⋙ π₃ 𝒞;
+            f = Functor.whisker_left F (π₁_to_π₂ 𝒞);
+            g = Functor.whisker_left F (π₂_to_π₃ 𝒞);
+            zero' =
+                unfold π₁_to_π₂ π₂_to_π₃ in
+                in_eq (NatTrans.ext'
+                  (fun_ext λ _. simp (NatTrans.comp-app, Root.ShortComplex.zero)));
+          };
+          map = λ _ _ φ. record {
+            out = record {
+              τ₁ = Functor.whisker_right φ (π₁ 𝒞);
+              τ₂ = Functor.whisker_right φ (π₂ 𝒞);
+              τ₃ = Functor.whisker_right φ (π₃ 𝒞);
+              comm₁₂' =
+                  unfold CategoryStruct-comp π₁_to_π₂ in
+                  in_eq (NatTrans.ext' (fun_ext λ x. Hom.comm₁₂ (⇓ ((⇓ φ).app x))));
+              comm₂₃' =
+                  unfold CategoryStruct-comp π₂_to_π₃ in
+                  in_eq (NatTrans.ext' (fun_ext λ x. Hom.comm₂₃ (⇓ ((⇓ φ).app x))));
+            };
+          };
+          map_id' = unfold CategoryStruct-id Hom.id π₁_to_π₂ π₂_to_π₃ in λ _. in_refl;
+          map_comp' =
+              unfold law in
+              λ _ _ _ f g. in_eq (
+                hom_ext _ _ (Functor.whisker_right-comp f g (π₁ 𝒞) ∙ sym (comp-τ₁ _ _))
+                  (Functor.whisker_right-comp f g (π₂ 𝒞) ∙ sym (comp-τ₂ _ _))
+                  (Functor.whisker_right-comp f g (π₃ 𝒞) ∙ sym (comp-τ₃ _ _)));
+        }
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+    mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+      pub functor-map-app :
+          {X Y : ShortComplex (𝒥 ⥤ᶜ 𝒞)} (φ : X ⟶⟨ ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞) ⟩ Y) (j : J)
+          → let instance ij = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ j in
+            (⇓ (functor 𝒥 𝒞 $₁ φ)).app j ≡ Functor.map_short_complex ((evaluation 𝒥 𝒞).obj j) $₁ φ
+      functor-map-app φ j = refl
 
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map, mk, zero
-  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact, Exactᵖ
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact, ShortExactᵖ
+      pub functor-obj-map : (S : ShortComplex (𝒥 ⥤ᶜ 𝒞)) {X Y : J} (f : X ⟶⟨ 𝒥 ⟩ Y)
+          → let instance iX = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ X in
+            let instance iY = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒥⦄ Y in
+            (functor 𝒥 𝒞).obj S $₁ f ≡ map_nat_trans S (evaluation 𝒥 𝒞 $₁ f)
+      functor-obj-map S f = refl
 
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use
-        and-Epi-g_iff_g_is_cokernel, and-Mono-f_iff_f_is_kernel, f_is_kernel, g_is_cokernel,
-        iff_Epi, iff_Mono, iff_of_Epi_of_IsIso_of_Mono, map
-    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use
-        cokernel, iff_Exact-coimage-π, iff_Exact-image-ι, kernel
+      pub functor-obj-obj : (S : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (j : J)
+          → ((functor 𝒥 𝒞).obj S).obj j
+            ≡ map S
+                ((evaluation 𝒥 𝒞).obj j)
+                ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj j⦄
+      functor-obj-obj S j = refl
 
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
-        f_is_kernel, g_is_cokernel, mk
+      pub inverse-obj-X₂ : (F : 𝒥 ⥤ ShortComplexᶜ 𝒞) → ((inverse 𝒥 𝒞).obj F).X₂ ≡ F ⋙ π₂ 𝒞
+      inverse-obj-X₂ F = refl
 
-pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      ⦃zoC : HasZeroObject 𝒞⦄ where
-    -- An additive functor which preserves homology preserves finite limits.
-    pub PreservesFiniteLimits-of_PreservesHomology :
-        ⦃fpC : HasFiniteProducts 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄ ⦃addF : Additive F⦄
-        ⦃phF : PreservesHomology F⦄
-        → PreservesFiniteLimits F
-    PreservesFiniteLimits-of_PreservesHomology =
-        PreservesFiniteLimits-of_preserves_kernels F
-          ⦃bbC = HasBinaryBiproducts.of_HasBinaryProducts⦄
-          ⦃equC = Preadditive.HasEqualizers-of_HasKernels⦄
-          ⦃zoD = HasZeroObject.mk (in_ex (F.obj O) (enc z))⦄
-          ⦃plF = λ X Y. PreservesHomology.preserves_kernel F⦄
-      where
-        O : C
-        O = 𝟘 ⦃i = HasZeroObject-zero' {ℓ, μ} C⦄
+      pub inverse-map-τ₂ : {X Y : 𝒥 ⥤ ShortComplexᶜ 𝒞} (φ : X ⟹ Y)
+          → (⇓ (inverse 𝒥 𝒞 $₁ φ)).τ₂ ≡ Functor.whisker_right φ (π₂ 𝒞)
+      inverse-map-τ₂ φ = refl
 
-        z : IsZero 𝒟 (F.obj O)
-        z =
-            (IsZero.iff_id-eq-zero (F.obj O)).1
-              (sym (map-id F O) ∙ ap (λ k. F $₁ k) id-zero ∙ map-zero F O O)
+      pub inverse-obj-X₁ : (F : 𝒥 ⥤ ShortComplexᶜ 𝒞) → ((inverse 𝒥 𝒞).obj F).X₁ ≡ F ⋙ π₁ 𝒞
+      inverse-obj-X₁ F = refl
 
-    -- An additive functor which preserves homology preserves finite colimits.
-    pub PreservesFiniteColimits-of_PreservesHomology :
-        ⦃fcC : HasFiniteCoproducts 𝒞⦄ ⦃cokC : HasCokernels 𝒞⦄ ⦃addF : Additive F⦄
-        ⦃phF : PreservesHomology F⦄
-        → PreservesFiniteColimits F
-    PreservesFiniteColimits-of_PreservesHomology =
-        PreservesFiniteColimits-of_preserves_cokernels F
-          ⦃bbC = HasBinaryBiproducts.of_HasBinaryCoproducts⦄
-          ⦃coeC = Preadditive.HasCoequalizers-of_HasCokernels⦄
-          ⦃zoD = HasZeroObject.mk (in_ex (F.obj O) (enc z))⦄
-          ⦃pcF = λ X Y. PreservesHomology.preserves_cokernel F⦄
-      where
-        O : C
-        O = 𝟘 ⦃i = HasZeroObject-zero' {ℓ, μ} C⦄
+      pub inverse-obj-f :
+          (F : 𝒥 ⥤ ShortComplexᶜ 𝒞) → ((inverse 𝒥 𝒞).obj F).f ≡ Functor.whisker_left F (π₁_to_π₂ 𝒞)
+      inverse-obj-f F = refl
 
-        z : IsZero 𝒟 (F.obj O)
-        z =
-            (IsZero.iff_id-eq-zero (F.obj O)).1
-              (sym (map-id F O) ∙ ap (λ k. F $₁ k) id-zero ∙ map-zero F O O)
+      pub inverse-obj-g :
+          (F : 𝒥 ⥤ ShortComplexᶜ 𝒞) → ((inverse 𝒥 𝒞).obj F).g ≡ Functor.whisker_left F (π₂_to_π₃ 𝒞)
+      inverse-obj-g F = refl
 
-  pub mod PreservesMonomorphisms where
-    -- If a functor `F : 𝒞 ⥤ 𝒟` preserves short exact sequences on the left-hand side, (i.e.
-    -- if `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘` is exact then 0 ⟶ F(A) ⟶ F(B) ⟶ F(C) is exact)
-    -- then it preserves monomorphism.
-    pub of_preserves_ShortExact_left {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ ⦃abC : Abelian 𝒞⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄
-        (h : (S : ShortComplex 𝒞)
-          → ShortComplex.ShortExact S
-          → ShortComplex.Exact (ShortComplex.map S F) × Mono (F $₁ S.f))
-        → PreservesMonomorphisms F
-    of_preserves_ShortExact_left F h = mk λ X Y f hf.
-        (h _ (
-          ShortComplex.ShortExact.mk (ShortComplex.Exact.cokernel f) ⦃mono_f = hf⦄
-            ⦃epi_g = coequalizer-π_epi ⦃coefg = _⦄⦄)).1
+      pub inverse-map-τ₃ : {X Y : 𝒥 ⥤ ShortComplexᶜ 𝒞} (φ : X ⟹ Y)
+          → (⇓ (inverse 𝒥 𝒞 $₁ φ)).τ₃ ≡ Functor.whisker_right φ (π₃ 𝒞)
+      inverse-map-τ₃ φ = refl
 
-  pub mod PreservesEpimorphisms where
-    -- If a functor `F : 𝒞 ⥤ 𝒟` preserves exact sequences on the right-hand side (i.e.
-    -- if `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘` is exact then F(A) ⟶ F(B) ⟶ F(C) ⟶ 0 is exact),
-    -- then it preserves epimorphisms.
-    pub of_preserves_ShortExact_right {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ ⦃abC : Abelian 𝒞⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄
-        (h : (S : ShortComplex 𝒞)
-          → ShortComplex.ShortExact S
-          → ShortComplex.Exact (ShortComplex.map S F) × Epi (F $₁ S.g))
-        → PreservesEpimorphisms F
-    of_preserves_ShortExact_right F h = mk λ X Y f hf.
-        (h _ (
-          ShortComplex.ShortExact.mk (ShortComplex.Exact.kernel f)
-            ⦃mono_f = equalizer-ι_mono ⦃equfg = _⦄⦄ ⦃epi_g = hf⦄)).1
+      pub inverse-map-τ₁ : {X Y : 𝒥 ⥤ ShortComplexᶜ 𝒞} (φ : X ⟹ Y)
+          → (⇓ (inverse 𝒥 𝒞 $₁ φ)).τ₁ ≡ Functor.whisker_right φ (π₁ 𝒞)
+      inverse-map-τ₁ φ = refl
 
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ ⦃abC : Abelian 𝒞⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      ⦃addF : Additive F⦄ where
-    -- For an additive functor `F : 𝒞 ⥤ 𝒟` between abelian categories, the following are equivalent:
-    -- - `F` preserves short exact sequences on the left-hand side, i.e. if `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘` is
-    --   exact then 0 ⟶ F(A) ⟶ F(B) ⟶ F(C) is exact.
-    -- - `F` preserves exact sequences on the left-hand side, i.e. if `A ⟶ B ⟶ C` is exact where
-    --   `A ⟶ B` is mono, then F(A) ⟶ F(B) ⟶ F(C) is exact and F(A) ⟶ F(B) is mono as well.
-    -- - `F` preserves kernels.
-    -- - `F` preserves finite limits.
-    pub PreservesFiniteLimits-Tfae :
-        List.Tfae
-          [ ∀ᵖ λ (S : ShortComplex 𝒞).
-              ShortComplex.ShortExactᵖ S
-              →ᵖ ShortComplex.Exactᵖ (ShortComplex.map S F) ∧ᵖ Monoᵖ (F $₁ S.f),
-            ∀ᵖ λ (S : ShortComplex 𝒞).
-              ShortComplex.Exactᵖ S ∧ᵖ Monoᵖ S.f
-              →ᵖ ShortComplex.Exactᵖ (ShortComplex.map S F) ∧ᵖ Monoᵖ (F $₁ S.f),
-            ∀₃ᵖ λ (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y). PreservesLimitᵖ (parallel_pair f 𝟘) F,
-            PreservesFiniteLimitsᵖ F ]
-    unfolding List.get_last List.get_last_d
-    PreservesFiniteLimits-Tfae =
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons
-            (in_all λ h. in_all λ S. in_all λ x.
-              let instance p = PreservesMonomorphisms.of_preserves_ShortExact_left F (dec h) in
-              let T =
-                ShortComplex.mk S.f (Abelian.coimage-π S.g)
-                  (in_eq (Abelian.comp-coimage-π-eq-zero (ShortComplex.zero S))) in
-              let φ : ShortComplex.map T F ⟶⟨ ShortComplexᶜ 𝒟 ⟩ ShortComplex.map S F = ⇑ record {
-                τ₁ = 𝟙⟨ 𝒟 ⟩ _;
-                τ₂ = 𝟙⟨ 𝒟 ⟩ _;
-                τ₃ = F $₁ Abelian.factor_thru_coimage S.g;
-                comm₁₂' = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _));
-                comm₂₃' = in_eq (
-                    Category.id-comp _
-                    ∙ ap (F $₁◌) (sym (cokernel-π-desc _ S.g (in_eq (kernel-condition S.g))))
-                    ∙ map-comp F _ _);
-              } in
-              in_and
-                (enc (
-                  (ShortComplex.Exact.iff_of_Epi_of_IsIso_of_Mono φ
-                      ⦃monoφ = map_mono F _ ⦃monof = Abelian.mono_factor_thru_coimage S.g⦄⦄).0
-                    (dec (
-                      (h
-                        ⬝ T
-                        ⬝ enc (
-                            ShortComplex.ShortExact.mk
-                              ((ShortComplex.Exact.iff_Exact-coimage-π S).0 (dec (x ⬝₀)))
-                              ⦃mono_f = dec (x ⬝₁)⦄ ⦃epi_g = coequalizer-π_epi ⦃coefg = _⦄⦄)) ⬝₀))))
-                (enc (map_mono F S.f ⦃monof = dec (x ⬝₁)⦄)))
-            (List.IsChain.cons_cons (enc b) (
-              List.IsChain.cons_cons
-                (in_all λ h. enc (PreservesFiniteLimits-of_preserves_kernels F ⦃plF = dec h⦄))
-                (List.IsChain.singleton _))))
-          λ d. in_all λ S. in_all λ e.
-            let h : PreservesFiniteLimits F = dec d in
-            enc (
-              (ShortComplex.Exact.and-Mono-f_iff_f_is_kernel (ShortComplex.map S F)
-                  ⦃homS = Homology.CategoryWithHomology-has_homology _⦄).1
-                (Nonempty.intro (
-                  KernelFork.map_is_limit _ (ShortComplex.ShortExact.f_is_kernel {S = S} (dec e)) F
-                    ⦃plfG = (h.preserves_finite_limits ⟨ WalkingParallelPair ⟩ _
-                        WalkingParallelPair.fin_category).preserves_limit
-                      _⦄)))
-      where
-        b :
-            ((S : ShortComplex 𝒞)
-              → ShortComplex.Exact S × Mono S.f
-              → ShortComplex.Exact (ShortComplex.map S F) × Mono (F $₁ S.f))
-            → (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesLimit (parallel_pair f 𝟘) F
-        b h X Y f =
-            let e = h _ (ShortComplex.Exact.kernel f, equalizer-ι_mono ⦃equfg = _⦄) in
-            PreservesLimit.of_PreservesLimit-Cone (kernel_is_kernel f) (
-              equiv_inv
-                (KernelFork.is_limit_map_cone_equiv
-                  (Fork.of_ι (kernel-ι f) (in_eq (kernel-condition f ∙ sym comp-zero))) F)
-                (ShortComplex.Exact.f_is_kernel e.0 ⦃monoS = e.1⦄))
+      pub inverse-obj-X₃ : (F : 𝒥 ⥤ ShortComplexᶜ 𝒞) → ((inverse 𝒥 𝒞).obj F).X₃ ≡ F ⋙ π₃ 𝒞
+      inverse-obj-X₃ F = refl
 
-    pub PreservesFiniteLimits-iff_forall_Exact-map-and-Mono : PreservesFiniteLimits F ↔ (
-        (S : ShortComplex 𝒞)
-        → ShortComplex.ShortExact S
-        → ShortComplex.Exact (ShortComplex.map S F) × Mono (F $₁ S.f))
-    unfolding Nat.sub
-    PreservesFiniteLimits-iff_forall_Exact-map-and-Mono =
-        let h =
-          List.Tfae.out PreservesFiniteLimits-Tfae 4 1 refl refl (λ e. omega nat_arith)
-            λ e. omega nat_arith in
-        (λ p. dec (h.0 (enc p)), λ q. dec (h.1 (enc q)))
+      pub unit_iso-naturality_X₂ : (x : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (X Y : J) (f : X ⟶⟨ 𝒥 ⟩ Y)
+          → ((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₂ $₁ f
+              ≫ (Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₂.obj Y)).hom
+            ≐ (Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₂.obj X)).hom
+              ≫ ((functor 𝒥 𝒞 ⋙ inverse 𝒥 𝒞).obj x).X₂ $₁ f
+      unit_iso-naturality_X₂ x _ _ _ = in_eq (simp (Category.comp-id, Category.id-comp))
 
-    -- For an additive functor `F : 𝒞 ⥤ 𝒟` between abelian categories, the following are equivalent:
-    -- - `F` preserves short exact sequences on the right-hand side, i.e. if `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘` is
-    --   exact then F(A) ⟶ F(B) ⟶ F(C) ⟶ 0 is exact.
-    -- - `F` preserves exact sequences on the right-hand side, i.e. if `A ⟶ B ⟶ C` is exact where
-    --   `B ⟶ C` is epi, then F(A) ⟶ F(B) ⟶ F(C) ⟶ 0 is exact and F(B) ⟶ F(C) is epi as well.
-    -- - `F` preserves cokernels.
-    -- - `F` preserves finite colimits.
-    pub PreservesFiniteColimits-Tfae :
-        List.Tfae
-          [ ∀ᵖ λ (S : ShortComplex 𝒞).
-              ShortComplex.ShortExactᵖ S
-              →ᵖ ShortComplex.Exactᵖ (ShortComplex.map S F) ∧ᵖ Epiᵖ (F $₁ S.g),
-            ∀ᵖ λ (S : ShortComplex 𝒞).
-              ShortComplex.Exactᵖ S ∧ᵖ Epiᵖ S.g
-              →ᵖ ShortComplex.Exactᵖ (ShortComplex.map S F) ∧ᵖ Epiᵖ (F $₁ S.g),
-            ∀₃ᵖ λ (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y). PreservesColimitᵖ (parallel_pair f 𝟘) F,
-            PreservesFiniteColimitsᵖ F ]
-    unfolding List.get_last List.get_last_d
-    PreservesFiniteColimits-Tfae =
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons
-            (in_all₃ λ h S s.
-              let instance p = PreservesEpimorphisms.of_preserves_ShortExact_right F (dec h) in
-              let φ : ShortComplex.map S F
-                  ⟶⟨ ShortComplexᶜ 𝒟 ⟩
-                    ShortComplex.map
-                      (ShortComplex.mk (Abelian.image-ι S.f) S.g
-                        (in_eq (Abelian.image_ι_comp_eq_zero (ShortComplex.zero S))))
-                      F =
-                ⇑ record {
-                  τ₁ = F $₁ Abelian.factor_thru_image S.f;
-                  τ₂ = 𝟙ᶜ _;
-                  τ₃ = 𝟙ᶜ _;
-                  comm₁₂' = in_eq (
-                      sym (map-comp F _ _)
-                      ∙ ap (F $₁◌) (Abelian.image-fac S.f)
-                      ∙ sym (Category.comp-id _));
-                  comm₂₃' = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _));
-                } in
-              in_and
-                (enc (
-                  (ShortComplex.Exact.iff_of_Epi_of_IsIso_of_Mono φ
-                      ⦃epiφ = map_epi F _ ⦃epif = Abelian.epi_factor_thru_image S.f⦄⦄).1
-                    (dec (
-                      (h
-                        ⬝ _
-                        ⬝ enc (
-                            ShortComplex.ShortExact.mk
-                              ((ShortComplex.Exact.iff_Exact-image-ι S).0 (dec (s ⬝₀)))
-                              ⦃mono_f = equalizer-ι_mono ⦃equfg = _⦄⦄ ⦃epi_g = dec (s ⬝₁)⦄)) ⬝₀))))
-                (enc (map_epi F S.g ⦃epif = dec (s ⬝₁)⦄)))
-            (List.IsChain.cons_cons (enc t) (
-              List.IsChain.cons_cons
-                (in_all λ h. enc (PreservesFiniteColimits-of_preserves_cokernels F ⦃pcF = dec h⦄))
-                (List.IsChain.singleton _))))
-          λ d. in_all₂ λ S s.
-            let e : PreservesFiniteColimits F = dec d in
-            enc (
-              (ShortComplex.Exact.and-Epi-g_iff_g_is_cokernel (ShortComplex.map S F)
-                  ⦃homS = Homology.CategoryWithHomology-has_homology _⦄).1
-                (Nonempty.intro (
-                  CokernelCofork.map_is_colimit _
-                    (ShortComplex.ShortExact.g_is_cokernel {S = S} (dec s)) F
-                    ⦃pcfG = (e.preserves_finite_colimits _ _
-                        WalkingParallelPair.fin_category).preserves_colimit
-                      _⦄)))
-      where
-        t :
-            ((S : ShortComplex 𝒞)
-              → ShortComplex.Exact S × Epi S.g
-              → ShortComplex.Exact (ShortComplex.map S F) × Epi (F $₁ S.g))
-            → (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → PreservesColimit (parallel_pair f 𝟘) F
-        t h X Y f = PreservesColimit.of_PreservesColimit-Cocone (cokernel_is_cokernel f) (
-            equiv_inv
-              (CokernelCofork.is_colimit_map_cocone_equiv
-                (Cofork.of_π (cokernel-π f) (in_eq (cokernel-condition f ∙ sym zero-comp))) F)
-              let s = h _ (ShortComplex.Exact.cokernel f, coequalizer-π_epi ⦃coefg = _⦄) in
-                ShortComplex.Exact.g_is_cokernel s.0 ⦃epiS = s.1⦄)
+      pub unit_iso-naturality_X₃ : (x : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (X Y : J) (f : X ⟶⟨ 𝒥 ⟩ Y)
+          → ((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₃ $₁ f
+              ≫ (Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₃.obj Y)).hom
+            ≐ (Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₃.obj X)).hom
+              ≫ ((functor 𝒥 𝒞 ⋙ inverse 𝒥 𝒞).obj x).X₃ $₁ f
+      unit_iso-naturality_X₃ x _ _ _ = in_eq (simp (Category.comp-id, Category.id-comp))
 
-    -- For an additive functor `F : 𝒞 ⥤ 𝒟` between abelian categories, the following are equivalent:
-    -- - `F` preserves short exact sequences, i.e. if `𝟘 ⟶ A ⟶ B ⟶ C ⟶ 𝟘` is exact then
-    --   0 ⟶ F(A) ⟶ F(B) ⟶ F(C) ⟶ 0 is exact.
-    -- - `F` preserves exact sequences, i.e. if `A ⟶ B ⟶ C` is exact then F(A) ⟶ F(B) ⟶ F(C) is
-    --   exact.
-    -- - `F` preserves homology.
-    -- - `F` preserves both finite limits and finite colimits.
-    pub Exact-Tfae :
-        List.Tfae
-          [ ∀ᵖ λ (S : ShortComplex 𝒞).
-              ShortComplex.ShortExactᵖ S →ᵖ ShortComplex.ShortExactᵖ (ShortComplex.map S F),
-            ∀ᵖ λ (S : ShortComplex 𝒞).
-              ShortComplex.Exactᵖ S →ᵖ ShortComplex.Exactᵖ (ShortComplex.map S F),
-            PreservesHomologyᵖ F, PreservesFiniteLimitsᵖ F ∧ᵖ PreservesFiniteColimitsᵖ F ]
-    unfolding List.get_last List.get_last_d Nat.sub
-    Exact-Tfae =
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons (in_all λ h. enc (f42 (f34 (f13 (dec h))))) (
-            List.IsChain.cons_cons (in_all λ h. enc (f13 (f21 (dec h))))
-              (List.IsChain.cons_cons (in_all λ h. enc (f34 (dec h))) (List.IsChain.singleton _))))
-          λ d. enc (f21 (f42 (dec d)))
-      where
-        f13 :
-            ((S : ShortComplex 𝒞)
-              → ShortComplex.ShortExact S
-              → ShortComplex.ShortExact (ShortComplex.map S F))
-            → PreservesHomology F
-        f13 hF =
-            PreservesHomology.mk
-              (dec (
-                (List.Tfae.out PreservesFiniteLimits-Tfae 1 3 refl refl (omega nat_arith)
-                    (omega nat_arith)).0
-                  (in_all λ S.
-                    in_all λ s. let e = hF S (dec s) in in_and (enc e.exact') (enc e.mono_f'))))
-              (dec (
-                (List.Tfae.out PreservesFiniteColimits-Tfae 1 3 refl refl (omega nat_arith)
-                    (omega nat_arith)).0
-                  (in_all
-                    λ S. in_all λ s. let e = hF S (dec s) in in_and (enc e.exact') (enc e.epi_g'))))
+      pub unit_iso-comm₂₃ : (x : ShortComplex (𝒥 ⥤ᶜ 𝒞))
+          → (NatIso.of_components
+                (λ x'. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₂.obj x'))
+                (unit_iso-naturality_X₂ x)).hom
+              ≫ ((functor 𝒥 𝒞 ⋙ inverse 𝒥 𝒞).obj x).g
+            ≐ ((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).g
+              ≫ (NatIso.of_components
+                  (λ x'. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₃.obj x'))
+                  (unit_iso-naturality_X₃ x)).hom
+      unfolding CategoryStruct-comp π₂_to_π₃
+      unit_iso-comm₂₃ x = in_eq (NatTrans.ext'
+            (fun_ext λ _. simp (Category.id-comp, NatTrans.comp-app, Category.comp-id)))
 
-        f21 :
-            ((S : ShortComplex 𝒞)
-              → ShortComplex.Exact S
-              → ShortComplex.Exact (ShortComplex.map S F))
-            → (S : ShortComplex 𝒞) → ShortComplex.ShortExact S
-            → ShortComplex.ShortExact (ShortComplex.map S F)
-        f21 hF S hS =
-            let instance z = HasZeroObject-zero' {ℓ, μ} C in
-            let T = ShortComplex.mk (𝟘 {α = 𝟘 ⟶⟨ 𝒞 ⟩ S.X₁}) S.f (in_eq zero-comp) in
-            let U = ShortComplex.mk S.g (𝟘 {α = S.X₃ ⟶⟨ 𝒞 ⟩ 𝟘}) (in_eq comp-zero) in
-            record {
-              exact' = hF S hS.exact';
-              mono_f' =
-                  (ShortComplex.Exact.iff_Mono (ShortComplex.map T F) (map-zero F _ _)).0
-                    (hF T ((ShortComplex.Exact.iff_Mono T refl).1 hS.mono_f'));
-              epi_g' =
-                  (ShortComplex.Exact.iff_Epi (ShortComplex.map U F) (map-zero F _ _)).0
-                    (hF U ((ShortComplex.Exact.iff_Epi U refl).1 hS.epi_g'));
-            }
+      pub unit_iso-naturality : (x : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (X Y : J) (f : X ⟶⟨ 𝒥 ⟩ Y)
+          → ((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₁ $₁ f
+              ≫ (Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₁.obj Y)).hom
+            ≐ (Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₁.obj X)).hom
+              ≫ ((functor 𝒥 𝒞 ⋙ inverse 𝒥 𝒞).obj x).X₁ $₁ f
+      unit_iso-naturality x _ _ _ = in_eq (simp (Category.comp-id, Category.id-comp))
 
-        f34 : PreservesHomology F → PreservesFiniteLimits F × PreservesFiniteColimits F
-        f34 h = (PreservesFiniteLimits-of_PreservesHomology F ⦃phF = h⦄,
-            PreservesFiniteColimits-of_PreservesHomology F ⦃phF = h⦄)
+      pub unit_iso-comm₁₂ : (x : ShortComplex (𝒥 ⥤ᶜ 𝒞))
+          → (NatIso.of_components
+                (λ x'. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₁.obj x'))
+                (unit_iso-naturality x)).hom
+              ≫ ((functor 𝒥 𝒞 ⋙ inverse 𝒥 𝒞).obj x).f
+            ≐ ((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).f
+              ≫ (NatIso.of_components
+                  (λ x'. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₂.obj x'))
+                  (unit_iso-naturality_X₂ x)).hom
+      unfolding CategoryStruct-comp π₁_to_π₂
+      unit_iso-comm₁₂ x = in_eq (NatTrans.ext'
+            (fun_ext λ _. simp (Category.id-comp, NatTrans.comp-app, Category.comp-id)))
 
-        f42 :
-            PreservesFiniteLimits F × PreservesFiniteColimits F
-            → (S : ShortComplex 𝒞) → ShortComplex.Exact S
-            → ShortComplex.Exact (ShortComplex.map S F)
-        f42 h S hS = let instance a = h.0 in let instance b = h.1 in ShortComplex.Exact.map hS F
+      pub unit_iso-unit_naturality :
+          (X Y : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (f : X ⟶⟨ ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞) ⟩ Y)
+          → 𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞)) $₁ f
+              ≫ (iso_mk
+                  (NatIso.of_components
+                    (λ x. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj Y).X₁.obj x))
+                    (unit_iso-naturality Y))
+                  (NatIso.of_components
+                    (λ x. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj Y).X₂.obj x))
+                    (unit_iso-naturality_X₂ Y))
+                  (NatIso.of_components
+                    (λ x. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj Y).X₃.obj x))
+                    (unit_iso-naturality_X₃ Y))
+                  (unit_iso-comm₁₂ Y)
+                  (unit_iso-comm₂₃ Y)).hom
+            ≐ (iso_mk
+                (NatIso.of_components
+                  (λ x. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj X).X₁.obj x))
+                  (unit_iso-naturality X))
+                (NatIso.of_components
+                  (λ x. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj X).X₂.obj x))
+                  (unit_iso-naturality_X₂ X))
+                (NatIso.of_components
+                  (λ x. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj X).X₃.obj x))
+                  (unit_iso-naturality_X₃ X))
+                (unit_iso-comm₁₂ X)
+                (unit_iso-comm₂₃ X)).hom
+              ≫ (functor 𝒥 𝒞 ⋙ inverse 𝒥 𝒞) $₁ f
+      unfolding Hom.comp iso_mk π₁_to_π₂ π₂_to_π₃
+      unit_iso-unit_naturality X Y f = in_eq (
+          hom_ext _ _
+            (NatTrans.ext' (
+              fun_ext λ j.
+                unfold CategoryStruct-comp in
+                Category.comp-id ⦃c_obj = cC⦄ _ ∙ sym (Category.id-comp _)))
+            (NatTrans.ext' (
+              fun_ext λ j.
+                unfold CategoryStruct-comp in
+                Category.comp-id ⦃c_obj = cC⦄ _ ∙ sym (Category.id-comp _)))
+            (NatTrans.ext' (
+              fun_ext λ j.
+                unfold CategoryStruct-comp in
+                Category.comp-id ⦃c_obj = cC⦄ _ ∙ sym (Category.id-comp _))))
 
-    pub PreservesFiniteColimits-iff_forall_Exact-map-and-Epi : PreservesFiniteColimits F ↔ (
-        (S : ShortComplex 𝒞)
-        → ShortComplex.ShortExact S
-        → ShortComplex.Exact (ShortComplex.map S F) × Epi (F $₁ S.g))
-    unfolding Nat.sub
-    PreservesFiniteColimits-iff_forall_Exact-map-and-Epi =
-        let h =
-          List.Tfae.out PreservesFiniteColimits-Tfae 4 1 refl refl (λ e. omega nat_arith)
-            λ e. omega nat_arith in
-        (λ p. dec (h.0 (enc p)), λ q. dec (h.1 (enc q)))
+    -- The unit isomorphism of the equivalence
+    -- `ShortComplex.functor_equivalence : ShortComplex (𝒥 ⥤ 𝒞) ≌ 𝒥 ⥤ ShortComplex C`.
+    unfoldable pub unit_iso {ℓ κ μ ν} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ (𝒥 : Category {ℓ, μ} J)
+        (𝒞 : Category {κ, ν} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+        → 𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞)) ≅ᶠ functor 𝒥 𝒞 ⋙ inverse 𝒥 𝒞
+    unit_iso {J} {C} 𝒥 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒥 = 𝒥 in
+        NatIso.of_components
+          (λ x.
+            iso_mk
+              (NatIso.of_components
+                (λ x'. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₁.obj x'))
+                (unit_iso-naturality J C x))
+              (NatIso.of_components
+                (λ x'. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₂.obj x'))
+                (unit_iso-naturality_X₂ J C x))
+              (NatIso.of_components
+                (λ x'. Iso.refl 𝒞 (((𝟭 (ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞))).obj x).X₃.obj x'))
+                (unit_iso-naturality_X₃ J C x))
+              (unit_iso-comm₁₂ J C x) (unit_iso-comm₂₃ J C x))
+          (unit_iso-unit_naturality J C)
+
+    mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+      mod _ (X₁ : ShortComplex (𝒥 ⥤ᶜ 𝒞)) (X₂ : J) where
+        pub unit_iso-hom-app-τ₂-app :
+            (⇓ (⇓ ((⇓ (unit_iso 𝒥 𝒞).hom).app X₁)).τ₂).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.X₂.obj X₂)
+        unfolding unit_iso iso_mk
+        unit_iso-hom-app-τ₂-app = refl
+
+        pub unit_iso-hom-app-τ₃-app :
+            (⇓ (⇓ ((⇓ (unit_iso 𝒥 𝒞).hom).app X₁)).τ₃).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.X₃.obj X₂)
+        unfolding unit_iso iso_mk
+        unit_iso-hom-app-τ₃-app = refl
+
+        pub unit_iso-inv-app-τ₂-app :
+            (⇓ (⇓ ((⇓ (unit_iso 𝒥 𝒞).inv).app X₁)).τ₂).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.X₂.obj X₂)
+        unfolding unit_iso hom_mk iso_mk
+        unit_iso-inv-app-τ₂-app = refl
+
+        pub unit_iso-inv-app-τ₃-app :
+            (⇓ (⇓ ((⇓ (unit_iso 𝒥 𝒞).inv).app X₁)).τ₃).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.X₃.obj X₂)
+        unfolding unit_iso hom_mk iso_mk
+        unit_iso-inv-app-τ₃-app = refl
+
+        pub unit_iso-hom-app-τ₁-app :
+            (⇓ (⇓ ((⇓ (unit_iso 𝒥 𝒞).hom).app X₁)).τ₁).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.X₁.obj X₂)
+        unfolding unit_iso iso_mk
+        unit_iso-hom-app-τ₁-app = refl
+
+        pub unit_iso-inv-app-τ₁-app :
+            (⇓ (⇓ ((⇓ (unit_iso 𝒥 𝒞).inv).app X₁)).τ₁).app X₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.X₁.obj X₂)
+        unfolding unit_iso hom_mk iso_mk
+        unit_iso-inv-app-τ₁-app = refl
+
+      pub counit_iso-comm₁₂ : (x : 𝒥 ⥤ ShortComplexᶜ 𝒞) (y : J)
+          → (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj y).X₁).hom
+              ≫ (((𝟭 (𝒥 ⥤ᶜ ShortComplexᶜ 𝒞)).obj x).obj y).f
+            ≐ (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj y).f
+              ≫ (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj y).X₂).hom
+      unfolding π₁_to_π₂
+      counit_iso-comm₁₂ x y = in_eq (simp (Category.id-comp, Category.comp-id))
+
+      pub counit_iso-comm₂₃ : (x : 𝒥 ⥤ ShortComplexᶜ 𝒞) (y : J)
+          → (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj y).X₂).hom
+              ≫ (((𝟭 (𝒥 ⥤ᶜ ShortComplexᶜ 𝒞)).obj x).obj y).g
+            ≐ (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj y).g
+              ≫ (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj y).X₃).hom
+      unfolding π₂_to_π₃
+      counit_iso-comm₂₃ x y = in_eq (simp (Category.id-comp, Category.comp-id))
+
+      pub counit_iso-naturality : (x : 𝒥 ⥤ ShortComplexᶜ 𝒞) (X Y : J) (f : X ⟶⟨ 𝒥 ⟩ Y)
+          → (inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x $₁ f
+              ≫ (iso_mk
+                  (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj Y).X₁)
+                  (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj Y).X₂)
+                  (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj Y).X₃)
+                  (counit_iso-comm₁₂ x Y)
+                  (counit_iso-comm₂₃ x Y)).hom
+            ≐ (iso_mk
+                (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj X).X₁)
+                (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj X).X₂)
+                (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj x).obj X).X₃)
+                (counit_iso-comm₁₂ x X)
+                (counit_iso-comm₂₃ x X)).hom
+              ≫ (𝟭 (𝒥 ⥤ᶜ ShortComplexᶜ 𝒞)).obj x $₁ f
+      unfolding Hom.comp iso_mk
+      counit_iso-naturality x X Y f = in_eq (
+          hom_ext _ _
+            (unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
+            (unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
+            unfold CategoryStruct-comp in simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
+
+      pub counit_iso-hom_naturality : (X Y : 𝒥 ⥤ ShortComplexᶜ 𝒞) (f : X ⟹ Y)
+          → (inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞) $₁ f
+              ≫ (NatIso.of_components
+                  (λ x.
+                    iso_mk
+                      (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj Y).obj x).X₁)
+                      (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj Y).obj x).X₂)
+                      (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj Y).obj x).X₃)
+                      (counit_iso-comm₁₂ Y x)
+                      (counit_iso-comm₂₃ Y x))
+                  (counit_iso-naturality Y)).hom
+            ≐ (NatIso.of_components
+                (λ x.
+                  iso_mk
+                    (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj X).obj x).X₁)
+                    (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj X).obj x).X₂)
+                    (Iso.refl 𝒞 (((inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞).obj X).obj x).X₃)
+                    (counit_iso-comm₁₂ X x)
+                    (counit_iso-comm₂₃ X x))
+                (counit_iso-naturality X)).hom
+              ≫ 𝟭 (𝒥 ⥤ᶜ ShortComplexᶜ 𝒞) $₁ f
+      unfolding Hom.comp iso_mk
+      counit_iso-hom_naturality X Y f = in_eq (NatTrans.ext' (
+            fun_ext λ x.
+              hom_ext _ _
+                (unfold CategoryStruct-comp in
+                  simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
+                (unfold CategoryStruct-comp in
+                  simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp))
+                unfold CategoryStruct-comp in
+                  simp (Category.comp-id ⦃c_obj = cC⦄, Category.id-comp)))
+
+    -- The counit isomorphism of the equivalence
+    -- `ShortComplex.functor_equivalence : ShortComplex (𝒥 ⥤ 𝒞) ≌ 𝒥 ⥤ ShortComplex C`.
+    unfoldable pub counit_iso {ℓ κ μ ν} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ (𝒥 : Category {ℓ, μ} J)
+        (𝒞 : Category {κ, ν} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+        → inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞 ≅ᶠ 𝟭 (𝒥 ⥤ᶜ ShortComplexᶜ 𝒞)
+    unfolding π₁_to_π₂ π₂_to_π₃
+    counit_iso {J} {C} 𝒥 𝒞 =
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒥 = 𝒥 in
+        let F = inverse 𝒥 𝒞 ⋙ functor 𝒥 𝒞 in
+        NatIso.of_components
+          (λ x.
+            NatIso.of_components
+              (λ x'.
+                iso_mk (Iso.refl 𝒞 ((F.obj x).obj x').X₁) (Iso.refl 𝒞 ((F.obj x).obj x').X₂)
+                  (Iso.refl 𝒞 ((F.obj x).obj x').X₃)
+                  (in_eq (Category.id-comp _ ∙ sym (Category.comp-id _)))
+                  (in_eq (Category.id-comp _ ∙ sym (Category.comp-id _))))
+              (counit_iso-naturality J C x))
+          (counit_iso-hom_naturality J C)
+
+    mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+        ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (X₁ : 𝒥 ⥤ ShortComplexᶜ 𝒞) (X₂ : J) where
+      pub counit_iso-inv-app-app-τ₂ :
+          (⇓ ((⇓ ((⇓ (counit_iso 𝒥 𝒞).inv).app X₁)).app X₂)).τ₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.obj X₂).X₂
+      unfolding counit_iso hom_mk iso_mk
+      counit_iso-inv-app-app-τ₂ = refl
+
+      pub counit_iso-hom-app-app-τ₁ :
+          (⇓ ((⇓ ((⇓ (counit_iso 𝒥 𝒞).hom).app X₁)).app X₂)).τ₁ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.obj X₂).X₁
+      unfolding counit_iso iso_mk
+      counit_iso-hom-app-app-τ₁ = refl
+
+      pub counit_iso-hom-app-app-τ₃ :
+          (⇓ ((⇓ ((⇓ (counit_iso 𝒥 𝒞).hom).app X₁)).app X₂)).τ₃ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.obj X₂).X₃
+      unfolding counit_iso iso_mk
+      counit_iso-hom-app-app-τ₃ = refl
+
+      pub counit_iso-hom-app-app-τ₂ :
+          (⇓ ((⇓ ((⇓ (counit_iso 𝒥 𝒞).hom).app X₁)).app X₂)).τ₂ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.obj X₂).X₂
+      unfolding counit_iso iso_mk
+      counit_iso-hom-app-app-τ₂ = refl
+
+      pub counit_iso-inv-app-app-τ₁ :
+          (⇓ ((⇓ ((⇓ (counit_iso 𝒥 𝒞).inv).app X₁)).app X₂)).τ₁ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.obj X₂).X₁
+      unfolding counit_iso hom_mk iso_mk
+      counit_iso-inv-app-app-τ₁ = refl
+
+      pub counit_iso-inv-app-app-τ₃ :
+          (⇓ ((⇓ ((⇓ (counit_iso 𝒥 𝒞).inv).app X₁)).app X₂)).τ₃ ≡ 𝟙⟨ 𝒞 ⟩ (X₁.obj X₂).X₃
+      unfolding counit_iso hom_mk iso_mk
+      counit_iso-inv-app-app-τ₃ = refl
+
+  -- The obvious equivalence `ShortComplex (𝒥 ⥤ 𝒞) ≌ 𝒥 ⥤ ShortComplex C`.
+  abbrev pub functor_equivalence {ℓ κ μ ν} :
+      {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ (𝒥 : Category {ℓ, μ} J)
+      (𝒞 : Category {κ, ν} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+      → ShortComplexᶜ (𝒥 ⥤ᶜ 𝒞) ≌ 𝒥 ⥤ᶜ ShortComplexᶜ 𝒞
+  functor_equivalence 𝒥 𝒞 = record {
+    functor = FunctorEquivalence.functor 𝒥 𝒞;
+    inverse = FunctorEquivalence.inverse 𝒥 𝒞;
+    unit_iso = FunctorEquivalence.unit_iso 𝒥 𝒞;
+    counit_iso = FunctorEquivalence.counit_iso 𝒥 𝒞;
+    functor_unit_iso_comp' =
+        unfold CategoryStruct-comp CategoryStruct-id FunctorEquivalence.counit_iso
+          FunctorEquivalence.unit_iso Hom.comp Hom.id iso_mk in
+        λ X. in_eq (
+          NatTrans.ext' ⦃𝒞 = _⦄ (
+            fun_ext λ x.
+              hom_ext ⦃𝒞 = _⦄ _ _ (simp Category.comp-id) (simp Category.comp-id)
+                (simp Category.comp-id)));
+  }
+
+  mod _ {ℓ κ μ ν} (J : Type ℓ) ⦃cJ : Coded J⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
+      ⦃𝒞 : Category {κ, ν} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+    pub functor_equivalence-inverse :
+        (functor_equivalence 𝒥 𝒞).inverse ≡ FunctorEquivalence.inverse 𝒥 𝒞
+    functor_equivalence-inverse = refl
+
+    pub functor_equivalence-counit_iso :
+        (functor_equivalence 𝒥 𝒞).counit_iso ≡ FunctorEquivalence.counit_iso 𝒥 𝒞
+    functor_equivalence-counit_iso = refl
+
+    pub functor_equivalence-unit_iso :
+        (functor_equivalence 𝒥 𝒞).unit_iso ≡ FunctorEquivalence.unit_iso 𝒥 𝒞
+    functor_equivalence-unit_iso = refl
+
+    pub functor_equivalence-functor :
+        (functor_equivalence 𝒥 𝒞).functor ≡ FunctorEquivalence.functor 𝒥 𝒞
+    functor_equivalence-functor = refl
+
+-- ── rulesets
+pub ruleset simps = (ShortComplex.FunctorEquivalence.counit_iso-inv-app-app-τ₂,
+    ShortComplex.FunctorEquivalence.counit_iso-hom-app-app-τ₁,
+    ShortComplex.FunctorEquivalence.counit_iso-hom-app-app-τ₃,
+    ShortComplex.FunctorEquivalence.counit_iso-hom-app-app-τ₂,
+    ShortComplex.FunctorEquivalence.unit_iso-hom-app-τ₂-app,
+    ShortComplex.FunctorEquivalence.unit_iso-hom-app-τ₃-app,
+    ShortComplex.FunctorEquivalence.unit_iso-inv-app-τ₂-app,
+    ShortComplex.FunctorEquivalence.unit_iso-inv-app-τ₃-app,
+    ShortComplex.FunctorEquivalence.counit_iso-inv-app-app-τ₁,
+    ShortComplex.FunctorEquivalence.counit_iso-inv-app-app-τ₃,
+    ShortComplex.FunctorEquivalence.unit_iso-hom-app-τ₁-app,
+    ShortComplex.FunctorEquivalence.unit_iso-inv-app-τ₁-app)

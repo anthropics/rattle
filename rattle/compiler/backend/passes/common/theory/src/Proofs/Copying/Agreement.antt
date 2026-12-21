@@ -1,452 +1,510 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the locals and the control flow of a copy relate to the original's.
+-- An inlined call refines the call.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from RattleDenotation.Context use Action, Context, concrete, has_type, performs, with_layout
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
+from RattleDenotation.Context use Context, concrete, gives, has_type, have_types
 from RattleDenotation.Coroutine use append
 from RattleDenotation.Denotation use
-    Flow, aborting, and_then, choose_nans, exiting, finish_with, normally, or_fault, reserving,
-    returning, run_action, run_body, run_statement, write
-from RattleDenotation.Expressions use
-    Locals, holds_of, needed_align, read, store_action, update, with_place
-from RattleDenotation.Operations use abort, for_tables, on_memory
-from RattleDenotation.Tables use late_method
-from RattleLanguage.Layout.Scalars use Layout
-from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Proofs.Options use bind_found, index_in_bounds
+    Flow, aborting, after_block, and_then, check_result, context_of, exiting, finish_with, goes_on,
+    normally, only_first, or_fault, reserving, returned_value, returning, run_action, run_body,
+    run_function, run_statement
+from RattleDenotation.Expressions use Locals, holds_of, read, update
+from RattleDenotation.Operations use Call, Invocation, Op, Room, call, for_frame, for_tables
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use all, bind, is_some, only_if, traverse
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
 from RattleLanguage.Syntax use
-    Body, Local, Operand, Place, Statement, Ty, generic, skip, type_overflow, ◌⨾◌
-from RattleLanguage.Types use Concrete, compare_numbers
-from RattleLanguage.Value use Pointer, Value, has_nan
+    Body, Function, FunctionRef, Local, Operand, Ty, assign, block, call, generic, local_types,
+    operand, skip, type_overflow, ◌⨾◌
+from RattleLanguage.Types use Concrete, Declarations, Environment, same_type
+from RattleLanguage.Value use Callee, Value
 from RattleMirOptimizer.Copying use
-    Guest, Host, IsPlaced, by_exit, local_type, names, read_name, to_caller
+    Ends, Guest, Host, Inlining, IsPlaced, Starts, by_exit, falls_off, in_block, inlined,
+    last_return, local_type, names, never, passing, read_name, shifted, to_caller
+from RattleMirOptimizer.Matching use Pairs, next_pair, no_pairs
+from RattleMirOptimizer.Proofs.Copying.Agreement use
+    Agree, Flows, Keeps, Takes, accepts, agree_update, assigning, both_exit, by_accepting,
+    finish_with-accepts, fits_result, go_on, is_live, kept_at, left_result, returned,
+    run_body-append, run_body-finish, takes
 from RattleMirOptimizer.Proofs.Copying.Guarded use
-    Guarded, guard, guarded_at, guarded_bad, guarded_fault, plain_then_guarded, source_is, target_is
-from RattleMirOptimizer.Proofs.PlainLanes use encoded_is_plain, has_plain_lanes
-from RattleMirOptimizer.Proofs.Refinement use
-    aborting-bind, choose_then_abort, fault_before_free, refines_abort, refines_bind, refines_fault,
-    refines_refl
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Refines, Same, Setting
-from RattleMirOptimizer.Proofs.Renaming use
-    Kept, Unless, kept_found, mapped, unchanged, was_faulty, with_two
-from RattleMirOptimizer.Proofs.Unassigned use Stops, runs_abort, unassigned_store
-from RattleMirOptimizer.Renaming use new_context, old_context
-from RattleTrees.Node use choose, fault, ω
-from RattleTrees.Proofs.Tree use bind_assoc, fault-bind, node-bind, pure-bind
+    guarded_plain, guarded_then_plain, reserving-bind, source_is, target_is
+from RattleMirOptimizer.Proofs.Copying.Statements use
+    Sound, SoundBody, call_result-known, run_statement-call
+from RattleMirOptimizer.Proofs.Refinement use drop_reserve, inline_call, refines_fault, refines_pure
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Refines, Setting
+from RattleMirOptimizer.Proofs.Renaming use Kept, kept_found, kept_operand, was_faulty, with_two
+from RattleMirOptimizer.Renaming use Renaming, SameOperand, new_context, old_context
+from RattleTrees.Node use fault, ◌⊕◌
+from RattleTrees.Proofs.Tree use bind-pure, bind_assoc, fault-bind, pure-bind, trigger-bind
 from RattleTrees.Tree use node, pure, ◌>>=◌
-from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff
+from native.Bool use eqb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
 from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, false≢true, true, true≢false
-from std.List use List
-from std.Logic use inl, inr
+from std.Bool use Bool, cond, false, false≢true, not, true, true≢false, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inr
 from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub accepts : Context → List Ty → Local → Value → Bool
-accepts context types local value = is_some (
-    bind
-      (bind (local_type context types local) (RattleLanguage.Layout.layout_of context.declarations))
-      λ layout. layout.encode 0 value)
+-- What a function does once it has its frame and its tables.
+abbrev pub after_prologue :
+    Declarations
+    → Function
+    → (generic_args : List Concrete) (arguments : List Value) (result : Concrete) → Code Value
+after_prologue declarations f generic_args arguments result = do
+  context ← or_fault (context_of declarations f generic_args)
+  cond (goes_on context f arguments result)
+      (or_fault (check_result context f result) >>= λ _. run_function context f arguments)
+      (aborting type_overflow)
 
-mod _ (context : Context) (types : List Ty) where
-  pub write-accepts : (locals : Locals) (x : Local) (value : Value)
-      → write context types locals x value
-        ≡ only_if (accepts context types x value) (update locals x value)
-  write-accepts locals x value = by_type (get_elem? types x)
+-- A call of one of the program's functions asks for room, and then runs that function.
+pub record Enters (program : Program) (setting : Setting) : Type 0 where
+  pub each : (callee : Callee) (f : Function) (terms : Environment)
+      → program.functions callee.id ≡ some f
+      → Starts program.declarations f callee.generic_args terms
+      → (values : List Value) (result : Concrete)
+      → (needed : Bool) × (setting.enters (call callee values result)
+          ≡ reserving true for_frame (
+              reserving needed for_tables
+                (after_prologue program.declarations f callee.generic_args values result)))
+
+pub after_prologue-starts :
+    {declarations : Declarations} {f : Function} {arguments : List Concrete} {terms : Environment}
+    → Starts declarations f arguments terms
+    → (values : List Value) (result : Concrete)
+    → let context : Context = record { declarations = declarations; environment = terms } in
+      after_prologue declarations f arguments values result
+      ≡ (or_fault (check_result context f result) >>= λ _. run_function context f values)
+after_prologue-starts {declarations} {f} {terms} starts values result =
+    (λ i. or_fault (bind (starts.has_terms i) λ it. some (in_context it)) >>= entering)
+    ∙ pure-bind (in_context terms) entering
+    ∙ λ i. cond (is_going i) (running (in_context terms)) (aborting type_overflow)
+  where
+    in_context : Environment → Context
+    in_context it = record { declarations = declarations; environment = it }
+
+    running : Context → Code Value
+    running context =
+        or_fault (check_result context f result) >>= λ _. run_function context f values
+
+    entering : Context → Code Value
+    entering context =
+        cond (goes_on context f values result) (running context) (aborting type_overflow)
+
+    is_going : goes_on (in_context terms) f values result ≡ true
+    is_going = λ i.
+        starts.has_layouts i
+        || all is_some terms
+          && not (
+              holds_of (concrete (in_context terms) f.result) (λ own. same_type own result)
+              && have_types (in_context terms) values f.parameters)
+
+mod _ {setting : Setting} {A B C : Type 0} {Q : B → C → Type 0} {t : Code B} where
+  pub if_found : (first : Option A) (next : A → Code C)
+      → ((a : A) → first ≡ some a → Refines setting Q t (next a))
+      → Refines setting Q t (or_fault first >>= next)
+  if_found (some a) next h = source_is (pure-bind a next) (h a refl)
+  if_found none next _ = source_is (fault-bind next) refines_fault
+
+mod _ {setting : Setting} {B C : Type 0} {Q : B → C → Type 0} {t : Code B} where
+  if_found_then : {A D : Type 0} (first : Option A) (next : A → Code D) (last : D → Code C)
+      → ((a : A) → first ≡ some a → Refines setting Q t (next a >>= last))
+      → Refines setting Q t (or_fault first >>= next >>= last)
+  if_found_then first next last h =
+      source_is (bind_assoc (or_fault first) next last) (if_found first _ h)
+
+  after_reserve : {D : Type 0} (needed : Bool) (room : Room) (first : Code D) (last : D → Code C)
+      → RattleMirOptimizer.Proofs.Refinement.Relation.is_optional
+          (RattleDenotation.Operations.reserve room)
+        ≡ true
+      → Refines setting Q t (first >>= last)
+      → Refines setting Q t (reserving needed room first >>= last)
+  after_reserve needed room first last optional h =
+      source_is (reserving-bind needed room first last) (drop_reserve needed room optional h)
+
+  on_entry : (context : Context) {f : Function} {arguments : List Concrete}
+      → Starts context.declarations f arguments context.environment
+      → (values : List Value) (result : Concrete) (last : Value → Code C) (needed : Bool)
+      → (have_types context values f.parameters ≡ true
+          → Refines setting Q t (
+              run_body context (local_types f) f.body (get_elem? values) >>= λ flow.
+              or_fault (returned_value context f.result flow) >>= last))
+      → Refines setting Q t (
+          reserving true for_frame (
+            reserving needed for_tables
+              (after_prologue context.declarations f arguments values result))
+          >>= last)
+  on_entry context {f} {arguments} starts values result last needed h =
+      let checked =
+        or_fault (check_result context f result) >>= λ _. run_function context f values in
+      source_is
+        (λ i.
+          reserving true for_frame
+            (reserving needed for_tables (after_prologue-starts starts values result i))
+          >>= last)
+        (after_reserve true for_frame (reserving needed for_tables checked) last refl (
+          after_reserve needed for_tables checked last refl (
+            if_found_then (check_result context f result) _ last λ _ _.
+              if_found_then (only_if (have_types context values f.parameters) (get_elem? values)) _
+                last
+                λ _ found.
+                  let (is_typed, same) =
+                    only_if_found (have_types context values f.parameters) (get_elem? values)
+                      found in
+                  source_is
+                    (bind_assoc _ _ last ∙ λ i.
+                      run_body context (local_types f) f.body (sym same i) >>= λ flow.
+                      or_fault (returned_value context f.result flow) >>= last)
+                    (h is_typed))))
+
+both_true : (a b : Bool) → a && b ≡ true → (a ≡ true) × (b ≡ true)
+both_true true _ p = (refl, p)
+both_true false _ p = absurd (false≢true p)
+
+pub typed_argument : (context : Context) (values : List Value) (parameters variables : List Ty)
+    → have_types context values parameters ≡ true
+    → (x : Local) (value : Value) → get_elem? values x ≡ some value
+    → (x < length parameters) × (accepts context (parameters ++ variables) x value ≡ true)
+typed_argument _ [] _ _ _ _ value found = absurd (none-ne-some value found)
+typed_argument _ (_ ∷ _) [] _ p _ _ _ = absurd (false≢true p)
+typed_argument context (first ∷ rest) (ty ∷ types) _ p zero value found = (omega,
+    (λ i. has_type context (sym (some-injective first value found) i) ty)
+      ∙ (both_true (has_type context first ty) (have_types context rest types) p).0)
+typed_argument context (first ∷ rest) (ty ∷ types) variables p (suc x) value found =
+    let (below, typed) =
+      typed_argument context rest types variables
+        (both_true (has_type context first ty) (have_types context rest types) p).1 x value found in
+    (omega below, typed)
+
+agree_with : {g : Guest} {outer new old other : Locals}
+    → ((x : Local) → other x ≡ old x)
+    → Agree g outer new old
+    → Agree g outer new other
+agree_with same h = record {
+  carries = λ x y renamed. kept_at (same x) refl (h.carries x y renamed);
+  keeps = h.keeps;
+  unset = λ x beyond. same x ∙ h.unset x beyond;
+  plain = λ x value found. h.plain x value (sym (same x) ∙ found);
+  fresh =
+      λ x y below renamed was unassigned. h.fresh x y below renamed was (sym (same x) ∙ unassigned);
+}
+
+first_none : (locals : Locals) (x : Local) → only_first 0 locals x ≡ none
+first_none locals x = λ i. cond ((ltb-eq-false_iff x 0).1 omega i) (locals x) none
+
+first_more : (count : ℕ) (locals : Locals) (value : Value)
+    → locals count ≡ some value
+    → (x : Local) → only_first (suc count) locals x ≡ update (only_first count locals) count value x
+first_more count locals value found x =
+    grind_qf (ltb-eq-true_iff x count, ltb-eq-true_iff x (suc count), eqb-eq-true_iff x count)
+
+first_all : (count : ℕ) (locals : Locals)
+    → ((i : ℕ) → locals (count + i) ≡ none)
+    → (x : Local) → locals x ≡ only_first count locals x
+first_all count locals ends x = by_test (ltb x count) refl
+  where
+    by_test : (b : Bool) → ltb x count ≡ b → locals x ≡ cond b (locals x) none
+    by_test true _ = refl
+    by_test false p = ap locals (omega ((ltb-eq-false_iff x count).0 p)) ∙ ends (x - count)
+
+abbrev after_leaving : (has_block : Bool) → Flow → Flow
+after_leaving true flow = after_block flow
+after_leaving false flow = flow
+
+and_then-skip : (flow : Flow) → and_then (λ locals. pure (normally locals)) flow ≡ pure flow
+and_then-skip (normally _) = refl
+and_then-skip _ = refl
+
+run_body-in_block :
+    (context : Context) (types : List Ty) (has_block : Bool) (body : Body) (locals : Locals)
+    → run_body context types (in_block has_block body) locals
+      ≡ (run_body context types body locals >>= λ flow. pure (after_leaving has_block flow))
+run_body-in_block context types true body locals =
+    (λ i. run_statement context types (block body) locals >>= λ flow. and_then-skip flow i)
+    ∙ bind-pure _
+run_body-in_block _ _ false _ _ = sym (bind-pure _)
+
+goes_on_after : (has_block : Bool) (locals : Locals)
+    → after_leaving has_block (normally locals) ≡ normally locals
+goes_on_after true _ = refl
+goes_on_after false _ = refl
+
+exits_block : (has_block : Bool) (y own : Local)
+    → cond has_block (by_exit y) never ≡ by_exit own
+    → (has_block ≡ true) × (y ≡ own)
+exits_block true _ _ p = (refl, cc)
+exits_block false _ _ p = cc
+
+stays_inside : (has_block : Bool) (y : Local) → cond has_block (by_exit y) never ≡ to_caller → ⊥
+stays_inside true _ p = cc
+stays_inside false _ p = cc
+
+mod _ (host : Host) (setting : Setting) (g : Guest) (placed : IsPlaced host g) (depth : ℕ)
+    (name : FunctionRef) (x y : Local) (it : Inlining host g name) (renamed : g.local x ≡ some y)
+    (inner_placed : IsPlaced host (inlined it y)) where
+  abbrev inner : Guest
+  inner = inlined it y
+
+  abbrev r : Renaming
+  r = names host g
+
+  abbrev own_context : Context
+  own_context = old_context (names host inner)
+
+  abbrev run_new : Body → Locals → Code Flow
+  run_new = run_body (new_context r) host.types
+
+  still_agree : {outer start current l : Locals}
+      → Agree g outer start l
+      → Keeps inner start current
+      → Agree g outer current l
+  still_agree {start} {current} {l} h keeps = record {
+    carries = λ u v p. by_test u v p (ltb u (length g.types)) refl;
+    keeps = λ v below. keeps v (omega it.is_later.0) ∙ h.keeps v below;
+    unset = h.unset;
+    plain = h.plain;
+    fresh = λ u v below p was unassigned.
+        keeps v (it.is_later.1 u v below (is_live g u v p).1) ∙ h.fresh u v below p was unassigned;
+  }
     where
-      by_type : (it : Option Ty)
-          → bind it (λ ty. only_if (has_type context value ty) (update locals x value))
-            ≡ only_if
-                (is_some (
-                  bind
-                    (bind
-                      (bind it (concrete context))
-                      (RattleLanguage.Layout.layout_of context.declarations))
-                    λ layout. layout.encode 0 value))
-                (update locals x value)
-      by_type (some _) = refl
-      by_type none = refl
+      by_test : (u v : Local)
+          → read_name g u ≡ some v
+          → (b : Bool) → ltb u (length g.types) ≡ b
+          → Kept (l u) (current v)
+      by_test u v p true q =
+          kept_at refl
+            (keeps v
+              (it.is_later.1 u v ((ltb-eq-true_iff u (length g.types)).0 q) (is_live g u v p).1))
+            (h.carries u v p)
+      by_test u _ _ false q = was_faulty (h.unset u ((ltb-eq-false_iff u (length g.types)).0 q))
 
-  pub finish_with-accepts : (locals : Locals) (x : Local) (value : Value)
-      → finish_with context types locals x value
-        ≡ cond
-            (accepts context types x value)
-            (pure (normally (update locals x value)))
-            (node fault)
-  finish_with-accepts locals x value =
-      (λ i. or_fault (bind (write-accepts locals x value i) λ changed. some (normally changed)))
-      ∙ by_test (accepts context types x value)
-    where
-      by_test : (b : Bool)
-          → or_fault (bind (only_if b (update locals x value)) λ changed. some (normally changed))
-            ≡ cond b (pure (normally (update locals x value))) (node fault)
-      by_test true = refl
-      by_test false = refl
+  run_copy : (target : Local) (b : Operand) (later : Body) (current : Locals) (value : Value)
+      → read (new_context r) current b ≡ some value
+      → accepts (new_context r) host.types target value ≡ true
+      → run_new (assign target (operand b) ⨾ later) current
+        ≡ run_new later (update current target value)
+  run_copy target b later current value is_read fits =
+      let after = assigning (new_context r) host.types current target later in
+      run_body-finish (new_context r) host.types (assign target (operand b)) target
+        (run_action (bind (read (new_context r) current b) gives)) later current refl refl
+      ∙ (λ i. run_action (bind (is_read i) gives) >>= after)
+      ∙ pure-bind value after
+      ∙ λ i. cond (fits i) (run_new later (update current target value)) (node fault)
 
-  abbrev pub assigning : Locals → Local → (rest : Body) → Value → Code Flow
-  assigning locals x rest value =
-      cond (accepts context types x value) (run_body context types rest (update locals x value))
-        (node fault)
+  mod _ (outer start l : Locals) (h : Agree g outer start l) (arguments : Locals)
+      (typed : (u : Local) (value : Value)
+        → arguments u ≡ some value
+        → accepts own_context inner.types u value ≡ true) where
+    pass_all : (rest : Body) {olds news : List Operand}
+        → Pairs (SameOperand r) olds news
+        → (index own : Local) → it.first + index ≡ own
+        → (values : List Value) (current : Locals)
+        → traverse (read (old_context r) l) olds ≡ some values
+        → ((i : ℕ) → arguments (index + i) ≡ get_elem? values i)
+        → Agree inner start current (only_first index arguments)
+        → (last : Locals) × Agree inner start last arguments
+          × (run_new (passing own news rest) current ≡ run_new rest last)
+    pass_all _ no_pairs index _ _ values current found left agree = (current,
+        agree_with
+          (first_all index arguments λ i.
+            left i ∙ λ k. get_elem? (sym (some-injective {A = List Value} [] values found) k) i)
+          agree,
+        refl)
+    pass_all rest (next_pair {a} {b} {olds} {news} same others) index own is_own values current
+          found left agree =
+        let (value, is_read, more) = bind_found (read (old_context r) l a) _ found in
+        let (later, are_read, both) = bind_found (traverse (read (old_context r) l) olds) _ more in
+        let at : (i : ℕ) → arguments (index + i) ≡ get_elem? (value ∷ later) i = λ i. left i ∙ λ k.
+        get_elem? (sym (some-injective {A = List Value} (value ∷ later) values both) k) i in
+        let here : arguments index ≡ some value = ap arguments omega ∙ at 0 in
+        let declared = takes own_context inner index value (typed index value here) in
+        let fits : accepts (new_context r) host.types own value ≡ true =
+          (λ i.
+            has_type
+              (with_two r.declarations
+                (sym (inner_placed.typed index own declared.declared (ap some is_own)) i) none)
+              value (generic 0))
+          ∙ typed index value here in
+        let (last, final, all_passed) =
+          pass_all rest others (suc index) (suc own) omega later (update current own value) are_read
+            (λ i. ap arguments omega ∙ at (suc i))
+            (agree_with (first_more index arguments value here)
+              (agree_update inner_placed index own declared (ap some is_own) agree)) in
+        (last, final,
+          run_copy own b (passing (suc own) news rest) current value
+              (kept_found (kept_operand r l current (still_agree h agree.keeps).carries same)
+                is_read)
+              fits
+            ∙ all_passed)
 
-  pub run_body-early : (s : Statement) (rest : Body) (locals : Locals)
-      → late_method s ≡ none
-      → run_body context types (s ⨾ rest) locals
-        ≡ (run_statement context types s locals >>= and_then (run_body context types rest))
-  run_body-early s rest locals p = λ i.
-      reserving (is_some (p i)) for_tables (run_statement context types s locals)
-      >>= and_then (run_body context types rest)
+  abbrev leaving : Body → Flow → Code Flow
+  leaving last flow =
+      and_then (run_new last) flow >>= λ left. pure (after_leaving it.has_block left)
 
-  pub run_body-finish :
-      (s : Statement) (x : Local) (action : Code Value) (rest : Body) (locals : Locals)
-      → late_method s ≡ none
-      → run_statement context types s locals ≡ (action >>= finish_with context types locals x)
-      → run_body context types (s ⨾ rest) locals ≡ (action >>= assigning locals x rest)
-  run_body-finish s x action rest locals is_early p =
-      run_body-early s rest locals is_early
-      ∙ ((λ i. p i >>= next) ∙ bind_assoc action (finish_with context types locals x) next ∙ λ i.
-          action >>= λ value. finished value i)
+  abbrev returning_to : Locals → Flow → Code Flow
+  returning_to l flow =
+      or_fault (returned_value own_context it.f.result flow)
+      >>= finish_with (old_context r) g.types l x
+
+  abbrev ending_in : Locals → Body → Flow → Code Flow
+  ending_in l ending flow =
+      and_then (run_body own_context inner.types ending) flow >>= returning_to l
+
+  on_result : {Q : Flow → Flow → Type 0} {t : Code Flow} (l : Locals) (value : Value)
+      → (accepts (new_context r) host.types y value ≡ true
+          → Takes g x value
+          → Refines setting Q t (pure (normally (update l x value))))
+      → Refines setting Q t (pure (returning value) >>= returning_to l)
+  on_result {Q} {t} l value next = source_is (pure-bind (returning value) (returning_to l)) (
+      if_found (returned_value own_context it.f.result (returning value)) _ λ _ found.
+        source_is
+          (ap (finish_with (old_context r) g.types l x)
+              (sym (only_if_found (has_type own_context value it.f.result) value found).1)
+            ∙ finish_with-accepts (old_context r) g.types l x value)
+          (by_accepting placed x y renamed value
+            (λ new old.
+              accepts (new_context r) host.types y value ≡ new
+              → Refines setting Q t (cond old (pure (normally (update l x value))) (node fault)))
+            (λ _ _. refines_fault) (λ declared fits. next fits declared) refl))
+
+  at_the_end : (outer start l : Locals)
+      → Agree g outer start l
+      → (current own : Locals) → Agree inner start current own
+      → {ending last : Body} → Ends (names host inner) y ending last
+      → Refines setting
+          (Flows g depth outer)
+          (leaving last (normally current))
+          (ending_in l ending (normally own))
+  at_the_end _ _ l _ _ own _ (falls_off _) =
+      source_is (pure-bind (normally own) (returning_to l) ∙ fault-bind _) refines_fault
+  at_the_end outer _ l h current own agree (last_return {a} {b} rest same) =
+      by_value _ (kept_operand (names host inner) own current agree.carries same)
     where
       next : Flow → Code Flow
-      next = and_then (run_body context types rest)
+      next = and_then (run_body own_context inner.types rest)
 
-      by_test : (changed : Locals) (b : Bool)
-          → (cond b (pure (normally changed)) (node fault) >>= next)
-            ≡ cond b (run_body context types rest changed) (node fault)
-      by_test changed true = pure-bind (normally changed) next
-      by_test _ false = fault-bind next
+      by_value : (found : Option Value)
+          → Kept found (read (new_context r) current b)
+          → Refines setting
+              (Flows g depth outer)
+              (leaving (assign y (operand b) ⨾ skip) (normally current))
+              (or_fault (bind found λ value. some (returning value)) >>= next >>= returning_to l)
+      by_value none _ =
+          source_is ((λ i. fault-bind next i >>= returning_to l) ∙ fault-bind _) refines_fault
+      by_value (some value) kept =
+          source_is (λ i. pure-bind (returning value) next i >>= returning_to l)
+            (on_result l value λ fits declared.
+              target_is
+                ((λ i. run_copy y b skip current value (kept_found kept refl) fits i >>= λ left.
+                    pure (after_leaving it.has_block left))
+                  ∙ pure-bind (normally (update current y value)) _
+                  ∙ ap pure (goes_on_after it.has_block (update current y value)))
+                (refines_pure _ _ (
+                  go_on _ _
+                    (agree_update placed x y declared renamed (still_agree h agree.keeps)))))
 
-      finished : (value : Value)
-          → (finish_with context types locals x value >>= next) ≡ assigning locals x rest value
-      finished value =
-          (λ i. finish_with-accepts locals x value i >>= next)
-          ∙ by_test (update locals x value) (accepts context types x value)
+  on_leaving : (ending last : Body)
+      → Ends (names host inner) y ending last
+      → (outer start l : Locals) → Agree g outer start l
+      → {new old : Flow} → Flows inner 0 start new old
+      → Refines setting (Flows g depth outer) (leaving last new) (ending_in l ending old)
+  on_leaving _ _ ends outer start l h (go_on current own agree) =
+      at_the_end outer start l h current own agree ends
+  on_leaving _ _ _ _ _ _ _ (both_exit _ _ _ below _) = absurd omega
+  on_leaving _ _ _ _ _ _ _ (returned _ p) = absurd (stays_inside it.has_block y p)
+  on_leaving _ _ _ _ _ l h (left_result value own current p keeps) = on_result l value λ _ declared.
+      let (has_block, same) = exits_block it.has_block y own p in
+      target_is
+        (pure-bind (exiting 0 (update current own value)) _ ∙ λ i.
+          pure (after_leaving (has_block i) (exiting 0 (update current own value))))
+        (refines_pure _ _ (
+          go_on _ _
+            (agree_update placed x own declared (renamed ∙ ap some same) (still_agree h keeps))))
 
-  pub is_declared :
-      (x : Local) (ty : Concrete) → local_type context types x ≡ some ty → x < length types
-  is_declared x _ p =
-      let (own, found, _) = bind_found (get_elem? types x) (concrete context) p in
-      index_in_bounds types x own found
-
-  pub accepts_declared :
-      (x : Local) (value : Value) → accepts context types x value ≡ true → x < length types
-  accepts_declared x value = by_type (local_type context types x) refl
+  on_bad_result : {Q : Flow → Flow → Type 0} (l : Locals) (ending : Body) (flow : Flow)
+      → fits_result host inner flow ≡ false
+      → (t : Code Flow) → Refines setting Q t (ending_in l ending flow)
+  on_bad_result l _ (returning value) p _ =
+      on_result l value λ q _. absurd (by_block q it.has_block p)
     where
-      by_type : (it : Option Concrete)
-          → local_type context types x ≡ it
-          → has_type (with_two context.declarations it none) value (generic 0) ≡ true
-          → x < length types
-      by_type (some ty) p _ = is_declared x ty p
-      by_type none _ p = absurd (false≢true p)
+      by_block :
+          accepts (new_context r) host.types y value ≡ true
+          → (b : Bool)
+          → fits_result host
+              (shifted it.f it.terms it.first (cond b (by_exit y) never))
+              (returning value)
+            ≡ false
+          → ⊥
+      by_block q true refuses = true≢false (sym q ∙ refuses)
+      by_block _ false refuses = true≢false refuses
+  on_bad_result _ _ _ p _ = absurd (true≢false p)
 
-  and_then-and_then : (first second : Locals → Code Flow) (flow : Flow)
-      → and_then (λ locals. first locals >>= and_then second) flow
-        ≡ (and_then first flow >>= and_then second)
-  and_then-and_then _ _ (normally _) = refl
-  and_then-and_then _ second flow = sym (pure-bind flow (and_then second))
-
-  pub run_body-append : (first second : Body) (locals : Locals)
-      → run_body context types (append first second) locals
-        ≡ (run_body context types first locals >>= and_then (run_body context types second))
-  run_body-append skip second locals =
-      sym (pure-bind (normally locals) (and_then (run_body context types second)))
-  run_body-append (s ⨾ rest) second locals =
-      let start =
-        reserving (is_some (late_method s)) for_tables (run_statement context types s locals) in
-      (λ i. start >>= and_then λ it. run_body-append rest second it i)
-      ∙ (λ i. start >>= λ flow.
-          and_then-and_then (run_body context types rest) (run_body context types second) flow i)
-      ∙ sym (
-          bind_assoc start (and_then (run_body context types rest))
-            (and_then (run_body context types second)))
-
-pub update-same :
-    (locals : Locals) (x y : Local) (value : Value) → y ≡ x → update locals x value y ≡ some value
-update-same locals x y value p = λ i. cond ((eqb-eq-true_iff y x).1 p i) (some value) (locals y)
-
-pub update-other : (locals : Locals) (x y : Local) (value : Value)
-    → (y ≡ x → ⊥)
-    → update locals x value y ≡ locals y
-update-other locals x y value p = λ i. cond ((eqb-eq-false_iff y x).1 p i) (some value) (locals y)
-
-pub kept_at : {A : Type 0} {a a' b b' : Option A} → a ≡ a' → b ≡ b' → Kept a' b' → Kept a b
-kept_at p _ (was_faulty h) = was_faulty (p ∙ h)
-kept_at p q (unchanged h) = unchanged (p ∙ h ∙ sym q)
-
--- The guest hasn't touched the host's locals before its own.
-abbrev pub Keeps : Guest → (outer new : Locals) → Type 0
-Keeps g outer new = (y : Local) → y < g.first → new y ≡ outer y
-
-pub record Agree (g : Guest) (outer new old : Locals) : Type 0 where
-  pub carries : (x y : Local) → read_name g x ≡ some y → Kept (old x) (new y)
-  pub keeps : Keeps g outer new
-  pub unset : (x : Local) → length g.types ≤ x → old x ≡ none
-  pub plain : (x : Local) (value : Value) → old x ≡ some value → has_plain_lanes value ≡ true
-  -- A local that was unassigned at the start is assigned only together with the original.
-  pub fresh : (x y : Local)
-      → x < length g.types
-      → read_name g x ≡ some y
-      → outer y ≡ none
-      → old x ≡ none
-      → new y ≡ none
-
--- What is known of a value that the guest's local accepts.
-pub record Takes (g : Guest) (x : Local) (value : Value) : Type 0 where
-  pub declared : x < length g.types
-  pub plain : has_plain_lanes value ≡ true
-
-pub takes : (context : Context) (g : Guest) (x : Local) (value : Value)
-    → accepts context g.types x value ≡ true
-    → Takes g x value
-takes context g x value p = record {
-  declared = accepts_declared context g.types x value p;
-  plain = encoded_is_plain context.declarations (local_type context g.types x) value p;
-}
-
-pub data Flows (g : Guest) (depth : ℕ) (outer : Locals) : (new old : Flow) → Type 0 where
-  go_on :
-      (new old : Locals) → Agree g outer new old → Flows g depth outer (normally new) (normally old)
-  both_exit : (levels : ℕ) (new old : Locals)
-      → levels < depth
-      → Agree g outer new old
-      → Flows g depth outer (exiting levels new) (exiting levels old)
-  returned : (value : Value)
-      → g.returning ≡ to_caller
-      → Flows g depth outer (returning value) (returning value)
-  left_result : (value : Value) (y : Local) (new : Locals)
-      → g.returning ≡ by_exit y
-      → Keeps g outer new
-      → Flows g depth outer (exiting depth (update new y value)) (returning value)
-
-abbrev pub fits_result : Host → Guest → Flow → Bool
-fits_result host g (returning value) = elim g.returning [
-  | by_exit y ↦ accepts (new_context (names host g)) host.types y value
-  | _ ↦ true
-]
-fits_result _ _ _ = true
-
-pub is_live : (g : Guest) (x y : Local)
-    → read_name g x ≡ some y
-    → (g.is_dead x ≡ false) × (g.local x ≡ some y)
-is_live g x y = by_test (g.is_dead x)
-  where
-    by_test : (b : Bool) → cond b none (g.local x) ≡ some y → (b ≡ false) × (g.local x ≡ some y)
-    by_test true p = absurd (none-ne-some y p)
-    by_test false p = (refl, p)
-
-still_unset : {g : Guest} {outer new old : Locals} (x : Local)
-    → x < length g.types
-    → (value : Value) → Agree g outer new old
-    → (u : Local) → length g.types ≤ u
-    → update old x value u ≡ none
-still_unset {old} x declared value h u beyond =
-    update-other old x u value (λ same. omega) ∙ h.unset u beyond
-
-still_plain : {g : Guest} {outer new old : Locals} (x : Local) (value : Value)
-    → has_plain_lanes value ≡ true
-    → Agree g outer new old
-    → (u : Local) (own : Value) → update old x value u ≡ some own
-    → has_plain_lanes own ≡ true
-still_plain {old} x value plain h u own found = elim (compare_numbers u x) [
-  | yes same ↦
-      ap has_plain_lanes (some-injective own value (sym found ∙ update-same old x u value same))
-      ∙ plain
-  | no differ ↦ h.plain u own (sym (update-other old x u value differ) ∙ found)
-]
-
-pub agree_update : {host : Host} {g : Guest} {outer new old : Locals}
-    → IsPlaced host g
-    → (x y : Local) {value : Value} → Takes g x value
-    → g.local x ≡ some y
-    → Agree g outer new old
-    → Agree g outer (update new y value) (update old x value)
-agree_update {g} {new} {old} placed x y {value} declared renamed h = record {
-  carries = λ u v q.
-      let p = (is_live g u v q).1 in
-      elim (compare_numbers u x) [
-        | yes same ↦ unchanged (
-            update-same old x u value same
-            ∙ sym (
-                update-same new y v value (some-injective v y (sym p ∙ ap g.local same ∙ renamed))))
-        | no differ ↦
-            kept_at (update-other old x u value differ)
-              (update-other new y v value
-                λ same. differ (placed.apart u x y (p ∙ ap some same) renamed))
-              (h.carries u v q)
-      ];
-  keeps = λ v below.
-      update-other new y v value (λ same. omega (placed.in_range x y renamed)) ∙ h.keeps v below;
-  unset = still_unset x declared.declared value h;
-  plain = still_plain x value declared.plain h;
-  fresh = λ u v below q was unassigned. elim (compare_numbers u x) [
-    | yes same ↦ absurd (none-ne-some value (sym unassigned ∙ update-same old x u value same))
-    | no differ ↦
-        update-other new y v value
-          (λ same. differ (placed.apart u x y ((is_live g u v q).1 ∙ ap some same) renamed))
-        ∙ h.fresh u v below q was (sym (update-other old x u value differ) ∙ unassigned)
-  ];
-}
-
-pub agree_drop : {g : Guest} {outer new old : Locals} (x : Local) {value : Value}
-    → Takes g x value
-    → g.is_dead x ≡ true
-    → Agree g outer new old
-    → Agree g outer new (update old x value)
-agree_drop {g} {old} x {value} declared dead h = record {
-  carries = λ u v p.
-      kept_at
-        (update-other old x u value
-          λ same. true≢false (sym dead ∙ ap g.is_dead (sym same) ∙ (is_live g u v p).0))
-        refl (h.carries u v p);
-  keeps = h.keeps;
-  unset = still_unset x declared.declared value h;
-  plain = still_plain x value declared.plain h;
-  fresh = λ u v below p was unassigned. h.fresh u v below p was (
-      sym (
-        update-other old x u value
-          λ same. true≢false (sym dead ∙ ap g.is_dead (sym same) ∙ (is_live g u v p).0))
-      ∙ unassigned);
-}
-
--- The copy's local accepts any value that the original's does.
-pub by_accepting : {host : Host} {g : Guest}
-    → IsPlaced host g
-    → (x y : Local) → g.local x ≡ some y
-    → (value : Value) (P : (new old : Bool) → Type 1) → ((new : Bool) → P new false)
-    → (Takes g x value → P true true)
-    → P
-        (accepts (new_context (names host g)) host.types y value)
-        (accepts (old_context (names host g)) g.types x value)
-by_accepting {host} {g} placed x y renamed value P refuses both = by_test _ refl
-  where
-    by_test : (b : Bool)
-        → accepts (old_context (names host g)) g.types x value ≡ b
-        → P (accepts (new_context (names host g)) host.types y value) b
-    by_test false _ = refuses _
-    by_test true p =
-        let declared = takes (old_context (names host g)) g x value p in
-        subst (λ it. P it true)
-          (sym p ∙ λ i.
-            has_type
-              (with_two host.program.declarations (placed.typed x y declared.declared renamed i)
-                none)
-              value (generic 0))
-          (both declared)
-
-mod _ {setting : Setting} {A : Type 0} where
-  pub same_unless : {t s : Code A} → Unless (node fault) s t → Refines setting Same t s
-  same_unless (was_faulty p) = source_is p refines_fault
-  same_unless {t} (unchanged p) = source_is p (refines_refl t)
-
-  pub refines_unless :
-      {B C : Type 0} {Q : B → C → Type 0} {t s : Code A} {f : A → Code B} {g : A → Code C}
-      → Unless (node fault) s t
-      → ((a : A) → Refines setting Q (f a) (g a))
-      → Refines setting Q (t >>= f) (s >>= g)
-  refines_unless {Q} {f} {g} h next =
-      refines_bind (same_unless h) λ a _ p. subst (λ it. Refines setting Q (f a) (g it)) p (next a)
-
-  pub guarded_unless :
-      {B C : Type 0} {is_good : C → Bool} {Q : B → C → Type 0} {t s : Code A} {f : A → Code B}
-      {g : A → Code C}
-      → Unless (node fault) s t
-      → ((a : A) → Guarded setting is_good Q (f a) (g a))
-      → Guarded setting is_good Q (t >>= f) (s >>= g)
-  guarded_unless {g} h next =
-      plain_then_guarded (same_unless h) λ a _ p. guarded_at refl (ap g (sym p)) (next a)
-
-mod _ {setting : Setting} {A B : Type 0} {Q : A → B → Type 0} where
-  mod _ {is_good : B → Bool} where
-    pub source_if : (old : Bool) {t : Code A} {s : Code B}
-        → (old ≡ true → Guarded setting is_good Q t s)
-        → Guarded setting is_good Q t (cond old s (node fault))
-    source_if false _ = guarded_fault
-    source_if true h = h refl
-
-    pub source_finds : {C : Type 0} (first : Option C) {t : Code A} (next : C → Code B)
-        → ((c : C) → Guarded setting is_good Q t (next c))
-        → Guarded setting is_good Q t (or_fault first >>= next)
-    source_finds (some c) next h = guarded_at refl (pure-bind c next) (h c)
-    source_finds none next _ = guarded_at refl (fault-bind next) guarded_fault
-
-    pub bad_after_free : (layout : Option Layout) (pointer : Option Pointer) (b : B)
-        → is_good b ≡ false
-        → (t : Code A)
-        → Guarded setting is_good Q t (
-            run_action (
-              bind layout λ it. bind pointer λ at.
-                performs
-                  (on_memory (RattleLanguage.MemoryOp.free_stack at it.size))
-                  λ _. some Value.unit)
-            >>= λ _. pure b)
-    bad_after_free (some layout) (some pointer) b p _ = record {
-      out = source_is (bind_assoc _ (λ _. pure b) (guard is_good) ∙ node-bind _ _) (
-          fault_before_free pointer layout.size _ (
-            source_is (pure-bind Value.unit λ _. pure b >>= guard is_good)
-              (guarded_bad {is_good = is_good} b p).out));
-    }
-    bad_after_free (some _) none _ _ _ = guarded_at refl (fault-bind _) guarded_fault
-    bad_after_free none _ _ _ _ = guarded_at refl (fault-bind _) guarded_fault
-
--- Storing a local with no value faults or aborts, whatever bits are chosen for NaNs.
-pub unset_store : (context : Context) (locals : Locals) (place : Place) (source : Operand)
-    → read context locals source ≡ none
-    → Stops (store_action context locals place source 0)
-      × ((nans : ℕ)
-          → store_action context locals place source nans
-            ≡ store_action context locals place source 0)
-unset_store context locals place source p = (unassigned_store context locals place source 0 p,
-    λ nans. ap (storing_value nans) p ∙ sym (ap (storing_value 0) p))
-  where
-    storing_value : ℕ → Option Value → Option Action
-    storing_value nans it = with_place context locals place λ pointer ty.
-        with_layout context ty λ layout. bind (bind it (layout.encode nans)) λ bytes.
-          performs
-            (on_memory (
-              RattleLanguage.MemoryOp.store pointer layout.size (needed_align place layout.align)
-                bytes))
-            λ _. some Value.unit
-
-pub both_store :
-    {setting : Setting} {Q : Flow → Flow → Type 0} {t s : Code Flow}
-    (old new : (nans : ℕ) → Option Action) {was is : Option Value}
-    → Kept was is
-    → ((nans : ℕ) → Kept (old nans) (new nans))
-    → (was ≡ none → Stops (old 0) × ((nans : ℕ) → old nans ≡ old 0))
-    → Refines setting Q t s
-    → Refines setting Q
-        (choose_nans is >>= λ nans. run_action (new nans) >>= λ _. t)
-        (choose_nans was >>= λ nans. run_action (old nans) >>= λ _. s)
-both_store _ _ (unchanged p) kept _ next =
-    refines_unless (unchanged (ap choose_nans p))
-      λ nans. refines_unless (mapped run_action (kept nans)) λ _. next
-both_store {setting} {Q} {t} {s} old new {is} (was_faulty p) kept unset _ =
-    source_is
-      ((λ i. choose_nans (p i) >>= λ nans. run_action (old nans) >>= λ _. s) ∙ pure-bind 0 _)
-      (elim (unset p).0 [
-        | inl q ↦ source_is ((λ i. run_action (q i) >>= λ _. s) ∙ fault-bind _) refines_fault
-        | inr q ↦ source_is (aborts s q) (
-            by_test (λ nans. aborts t (kept_found (kept nans) ((unset p).1 nans ∙ q)))
-              (holds_of is has_nan))
-      ])
-  where
-    after : ℕ → Code Flow
-    after nans = run_action (new nans) >>= λ _. t
-
-    aborts : (next : Code Flow) {action : Option Action}
-        → action ≡ performs (abort type_overflow) absurd
-        → (run_action action >>= λ _. next) ≡ aborting type_overflow
-    aborts next q =
-        (λ i. (ap run_action q ∙ runs_abort) i >>= λ _. next) ∙ aborting-bind type_overflow _
-
-    by_test :
-        ((nans : ℕ) → after nans ≡ aborting type_overflow)
-        → (b : Bool)
-        → Refines setting Q
-            (cond b (node (choose ω pure)) (pure 0) >>= after)
-            (aborting type_overflow)
-    by_test h true =
-        target_is (node-bind (choose ω pure) after)
-          (choose_then_abort ω _ type_overflow λ nans. pure-bind nans after ∙ h nans)
-    by_test h false = target_is (pure-bind 0 after ∙ h 0) (refines_abort type_overflow)
+  pub inline_sound :
+      Enters host.program setting
+      → (olds news : List Operand) (start ending body last : Body)
+      → Pairs (SameOperand (names host g)) olds news
+      → it.f.body ≡ append start ending
+      → SoundBody host setting (inlined it y) 0 start body
+      → Ends (names host (inlined it y)) y ending last
+      → Sound host setting g depth
+          (run_body
+            (new_context (names host g))
+            host.types
+            (passing it.first news (in_block it.has_block (append body last))))
+          (run_statement (old_context (names host g)) g.types (call x name olds))
+  inline_sound enters olds _ start ending body last same parts copied ends = record {
+    at = λ outer l' l h.
+        guarded_plain
+          let finish = finish_with (old_context r) g.types l x in
+            source_is
+              (run_statement-call (old_context r) g.types l x olds name ∙ λ i.
+                call_result-known (old_context r) g.types l x olds name it.callee it.is_named i
+                >>= finish)
+              (if_found_then (traverse (read (old_context r) l) olds) _ finish λ values are_read.
+                if_found_then (local_type (old_context r) g.types x) _ finish λ result _.
+                  let invocation : Invocation = call it.callee values result in
+                  let (needed, entered) =
+                    enters.each it.callee it.f it.terms it.is_defined it.starts values result in
+                  source_is (trigger-bind {E = Op ⊕ Call} (inr invocation) finish) (
+                    inline_call invocation finish (
+                      source_is (λ i. entered i >>= finish)
+                        (on_entry own_context it.starts values result finish needed λ are_typed.
+                          let (ready, agree, passed) =
+                            pass_all outer l' l h (get_elem? values)
+                              (λ u value found.
+                                (typed_argument own_context values it.f.parameters it.f.variables
+                                  are_typed u value found).1)
+                              (in_block it.has_block (append body last)) same 0 it.first omega
+                              values l' are_read (λ i. ap (get_elem? values) omega)
+                              (record {
+                                carries = λ u _ _. was_faulty (first_none (get_elem? values) u);
+                                keeps = λ _ _. refl;
+                                unset = λ u _. first_none (get_elem? values) u;
+                                plain = λ u value found. absurd (
+                                    none-ne-some value
+                                      (sym (first_none (get_elem? values) u) ∙ found));
+                                fresh = λ _ _ _ _ was _. was;
+                              }) in
+                          target_is
+                            (passed
+                              ∙ run_body-in_block (new_context r) host.types it.has_block
+                                  (append body last) ready
+                              ∙ (λ i.
+                                  run_body-append (new_context r) host.types body last ready i
+                                  >>= λ left. pure (after_leaving it.has_block left))
+                              ∙ bind_assoc (run_new body ready) _ _)
+                            (source_is
+                              ((λ i.
+                                  run_body own_context inner.types (parts i) (get_elem? values)
+                                  >>= returning_to l)
+                                ∙ (λ i.
+                                    run_body-append own_context inner.types start ending
+                                      (get_elem? values) i
+                                    >>= returning_to l)
+                                ∙ bind_assoc
+                                    (run_body own_context inner.types start (get_elem? values)) _ _)
+                              (guarded_then_plain (copied.at l' ready (get_elem? values) agree)
+                                (λ _ _. on_leaving ending last ends outer l' l h)
+                                (on_bad_result l ending)))))));
+  }

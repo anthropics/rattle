@@ -1,45 +1,73 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a borrowed value doesn't live long enough
+  --> stronger.rt:15:43
+   |
+15 | fn bad_local() { let x = 1; apply(|_| &x) }
+   |                                           ^
+note: the borrow is at stronger.rt:15:35
+   |
+15 | fn bad_local() { let x = 1; apply(|_| &x) }
+   |                                   ^^^^^^
 
-#![dialect(Rust)]
+error: a lifetime may not live long enough
+  --> stronger.rt:16:34
+   |
+16 | fn bad_parameter(x: &u8) { apply(|_| x) }
+   |                                  ^^^^^
 
-// A capture that has to outlive a lifetime which the closure binds has to be `'static`.
+error: a lifetime may not live long enough
+  --> stronger.rt:17:30
+   |
+17 | fn bad_outer_parameter() { (|x: &u8| apply(|_| x))(&1) }
+   |                              ^
 
-fn apply(_: impl FnMut(&u8) -> &u8) {}
+error: a borrowed value doesn't live long enough
+  --> stronger.rt:18:102
+   |
+18 | fn bad_replaced_capture() { let (x, mut next) = (1, &0); apply(|_| std::mem::replace(&mut next, &x)) }
+   |                                                                                                      ^
+note: the borrow is at stronger.rt:18:64
+   |
+18 | fn bad_replaced_capture() { let (x, mut next) = (1, &0); apply(|_| std::mem::replace(&mut next, &x)) }
+   |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn returns_a_capture(zero: &'static u8) { apply(|x| if *x == 0 { zero } else { x }) }
-fn stores_a_capture() { let one = &1; let _set = |out: &mut &u8| *out = one; }
-fn nested(zero: &'static u8) { (|| apply(|_| zero))() }
-fn pointer() -> for<'r> fn(&'r u8, &'static u8) -> &'r u8 { |_, x| x }
+error: a lifetime may not live long enough
+  --> stronger.rt:19:62
+   |
+19 | fn bad_pointer<'x>() -> for<'r> fn(&'r u8, &'x u8) -> &'r u8 { |_, x| x }
+   |                                                              ^^^^^^^^^^^^
 
-fn bad_local() { let x = 1; apply(|_| &x) }
-fn bad_parameter(x: &u8) { apply(|_| x) }
-fn bad_outer_parameter() { (|x: &u8| apply(|_| x))(&1) }
-fn bad_replaced_capture() { let (x, mut next) = (1, &0); apply(|_| std::mem::replace(&mut next, &x)) }
-fn bad_pointer<'x>() -> for<'r> fn(&'r u8, &'x u8) -> &'r u8 { |_, x| x }
+error: a generic type may not live long enough
+  --> stronger.rt:32:66
+   |
+32 | fn bad_unbounded<'a, G: Graph<u8>>(g: G, out: &mut Shown<'a>) { (|| *out = Box::new(g.make()))() }
+   |                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// An associated type is bounded through a lifetime that it outlives, or else through its arguments.
+error: a generic type may not live long enough
+  --> stronger.rt:33:72
+   |
+33 | fn bad_argument<'a, T, G: Graph<T> + 'a>(g: G, out: &mut Shown<'a>) { (|| *out = Box::new(g.make()))() }
+   |                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-trait Show {}
-trait Graph<T> { type Node: Show; fn first(&self) -> &Self::Node; fn make(&self) -> Self::Node; }
-type Shown<'a> = Box<dyn Show + 'a>;
+error: a lifetime may not live long enough
+  --> stronger.rt:34:85
+   |
+34 | fn bad_clause<'a, 'b, G: Graph<u8>>(g: G, out: &mut Shown<'a>) where G::Node: 'b { (|| *out = Box::new(g.make()))() }
+   |                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn by_arguments<G: Graph<u8>>(g: &G) -> &dyn Show { (|| g.first() as &dyn Show)() }
-fn by_clause<'a, G: Graph<u8>>(g: G, out: &mut Shown<'a>) where G::Node: 'a { (|| *out = Box::new(g.make()))() }
-fn by_parameter<G: Graph<u8>>(node: Option<&G::Node>) -> Option<&dyn Show> { node.map(|it| it as &dyn Show) }
-fn beside_another_bound<'u, 'a, G: Graph<u8> + 'u>(g: &'a G) -> &'a dyn Show { (|| g.first() as &dyn Show)() }
+error: a generic type may not live long enough
+  --> stronger.rt:34:85
+   |
+34 | fn bad_clause<'a, 'b, G: Graph<u8>>(g: G, out: &mut Shown<'a>) where G::Node: 'b { (|| *out = Box::new(g.make()))() }
+   |                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn bad_unbounded<'a, G: Graph<u8>>(g: G, out: &mut Shown<'a>) { (|| *out = Box::new(g.make()))() }
-fn bad_argument<'a, T, G: Graph<T> + 'a>(g: G, out: &mut Shown<'a>) { (|| *out = Box::new(g.make()))() }
-fn bad_clause<'a, 'b, G: Graph<u8>>(g: G, out: &mut Shown<'a>) where G::Node: 'b { (|| *out = Box::new(g.make()))() }
+error: a borrowed value doesn't live long enough
+  --> stronger.rt:45:62
+   |
+45 | fn bad_unreachable() { return; let _get = || { let x = 1; &x }; }
+   |                                                              ^
+note: the borrow is at stronger.rt:45:59
+   |
+45 | fn bad_unreachable() { return; let _get = || { let x = 1; &x }; }
+   |                                                           ^^
 
-// A bound that only the strict rules need doesn't limit a returned type's lifetimes.
-
-impl Show for &u8 {}
-fn ignore<'a, T>(x: &'a u8, _: T) -> impl Show + 'a { x }
-fn returned<'a, I: Iterator>(x: &'a u8, all: I) -> impl Iterator<Item = Shown<'a>> { all.map(move |it| Box::new(ignore(x, it)) as Shown) }
-
-// Nothing makes an unreachable closure, but its body is checked.
-
-fn unreachable(a: Option<&u8>, b: &u8) -> u8 { return 0; *a.unwrap_or_else(|| (|| b)()) }
-fn bad_unreachable() { return; let _get = || { let x = 1; &x }; }
+found 10 errors

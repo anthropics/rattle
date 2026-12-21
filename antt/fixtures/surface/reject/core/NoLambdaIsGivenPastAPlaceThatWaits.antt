@@ -1,35 +1,17 @@
--- expect: reject [TypeMismatch] bad
--- message: `D (dbl 1) ?0` ≟ `D 0 (λ y. y)`: does not hold
+-- expect: reject [TypeMismatch] above
+-- message: must be a type in `Type (?ℓ0 + 1)`, but the one found for it is in `Type 0`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As NoSolutionIsGivenPastAPlaceThatWaits.antt, with a λ in the later place: `D zero (λ y. y)` meets `D (dbl ?k) ?H`. Without the rule of docs/elaborator/s5 §5.3, "A comparison stops where it must wait", conversion walked on past
--- `zero ≟ dbl ?k`, and η at the LEFT side's type `F zero = ℕ → ℕ` gave `?H := λ y. y`. With `k` decided as `suc zero`, `?H : F 2 = ℕ`, and `dbl (λ y. y)` ran an
--- eliminator on a λ.
--- The same text with `k` decided as `zero`: accept/core/NoLambdaIsGivenPastAPlaceThatWaitsTwin.antt.
+-- As reject/core/AnOpenMetavariableOfAnotherUniverseIsNoSolution, with a level still to be found: the type of `r` lies
+-- in `Type 0`, and `ids` wants a type in `Type (ℓ + 1)`. No `ℓ` makes the two one, so the level step says no, where the two types meet.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+abbrev app : {A B : Type 0} → (A → B) → A → B
+app f a = f a
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+abbrev ids {ℓ} : {A : Type (ℓ + 1)} → A → A
+ids a = a
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-data D : (n : ℕ) → F n → Type 0 where
-  mk : (n : ℕ) (x : F n) → D n x
-
-abbrev pick : (n : ℕ) → {H : F n} → (D n H → ℕ) → ℕ
-pick n {H = H} f = «use» n H
-
-abbrev bad : ℕ
-bad = let k : ℕ = _ in let r : ℕ = pick (dbl k) (λ (z : D zero (λ y. y)). zero) in let e1 : Eq ℕ k (suc zero) = rfl in let e2 : Eq ℕ r zero = rfl in zero
+abbrev above : ℕ × ℕ → ℕ
+above p = app (λ r. (ids r).0) p

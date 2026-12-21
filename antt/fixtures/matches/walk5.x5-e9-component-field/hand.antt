@@ -1,12 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, the, E9, c9
-abbrev pub e9·hand : (n : ℕ) → E9 n n → ℕ
-e9·hand n x = (elim x as (λ y₁ y₂ x'. Id ℕ y₁ n → Id ℕ y₂ n → ℕ)
-  [ c9 k p ↦ λ q₁ q₂. J' ℕ n (λ k' _. (p₁ : ℕ × ℕ) (q₂' : Id ℕ p₁.0 n) → ℕ)
-      (λ p₁ q₂'. the ((c₁ c₂ : ℕ) (q₂'' : Id ℕ c₁ n) → ℕ)
-         (λ c₁ c₂ q₂''. J' ℕ n (λ c' _. (c₃ : ℕ) → ℕ) (λ c₃. c₃) c₁ q₂'' c₂) p₁.0 p₁.1 q₂') k q₁ p q₂ ]) refl refl
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (n b : ℕ) → Id ℕ (e9·hand n (c9 n (n , b))) b
-cl-1 n b = refl
+{
+ "functions": [
+  "e9"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "3.6 bare place holding a component",
+  "3.7 component as a field",
+  "7.5 case 2",
+  "7.5 case 2 at a component",
+  "8.2 opening",
+  "7.9 J'",
+  "9.4 order"
+ ],
+ "derivation": "split x : E9 n n (two plain indexes, Δ₂ empty). Case c9 k p: q₁ k ≗ n: Field case 2, k ≔ n by J', Ξ = p , q₂. q₂' p₁ .0 ≗ n: Field case 2 at the component: 8.2 opens p₁ (components c₁ c₂, Ξ = q₂'), then c₁ ≔ n by J', Ξ = c₂. Leaf c₃.",
+ "term_by": "a hand"
+}

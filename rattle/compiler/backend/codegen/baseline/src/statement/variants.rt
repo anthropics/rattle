@@ -1,191 +1,373 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A switch on an enum's variant, which can go by the tag instead.
+//! A static's initial bytes.
 //!
-//! MIR assigns the variant to a local and switches on that. If no other statement reads the local, it
-//! can be the function's key, which the frame doesn't hold. Then the variant's number isn't needed.
+//! A `dyn` or a generic function needs a table, which doesn't exist until the program starts. Its place
+//! points to a slot, and the start code replaces that pointer with the slot's contents.
+
+pub mod main_thunk;
+mod rows;
+mod strings;
+mod tables;
+mod writing;
 
 ghost { from Rattle.layout.specs.Errors use to_maybe };
-ghost { from Rattle.x64_backend.specs.Statements.Cases use HasLabels };
+ghost { from Rattle.layout.specs.Internal.Functions use IsCurrent };
+ghost { from Rattle.limits.specs.TheConstants use MAX_IMAGE_BYTES };
+ghost { from Rattle.mir.specs.Constants use constant_of };
+ghost { from Rattle.mir.specs.Items use static_of };
+ghost { from Rattle.mir.specs.Meaning use ty_of };
 ghost { from Rattle.x64_backend.specs.Frames.Currents use HasFields };
-ghost { from Rattle.x64_backend.specs.Emits use Agrees, Emits };
-ghost { from Rattle.x64_backend.specs.Statements.Inner use IsKeyed, variant_in };
-ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan, is_kept, is_lent };
-ghost { use Rattle.x64_refinement.specs.Internal.Statement.Keys as spec };
+ghost { from Rattle.x64_backend.specs.Rows use AreWritten };
+ghost { use Rattle.x64_backend.specs.Statics as spec };
+ghost { from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Results use IfOk };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from RattleLemmas.Results use IfOk, OnOk };
+ghost { from RattleLemmas.Sorting use IsPermutation };
+ghost { from native.List use replicate };
+ghost { use std.Option as maybe };
 
-use crate::codegen::Codegen;
-use crate::frame::Repr;
-use crate::function::copy_place;
-use crate::place::tag::{has_gaps, tag_of_variant, variant_count};
-use crate::place::{key_at, key_of};
+use crate::frame::shape_or_term;
 use crate::refusal::Refusal;
-use crate::statement::cases::Case;
-use layout::{Layouts, ShapeId};
-use mir::{
-    Arm, Body, Entry, Function, Generics, List, Local, Operand, Place, Preorder, Rvalue, Statement,
-    Ty, Walk,
-};
+use crate::statics::rows::row_in;
+use crate::statics::strings::string_in;
+use crate::statics::tables::Tables;
+use base::ItemId;
+use layout::{Kind, Layouts, ShapeId};
+use limits::MAX_IMAGE_BYTES;
+use mir::{Constant, Constants, Repeated, Static, Ty};
+use object::{Contents, Data, Pointer, Rope, RopeBuilder, Symbol};
+use recipes::Slots;
 
-/// The enum whose variant is read.
+/// The numbers and pointers, in the order written. All other bytes are zeros.
 #[derive(Drop)]
-pub enum Whole<'b> {
-    Value(Operand),
-    At(Place<'b>),
+pub struct Writer {
+    numbers: Vec<Number>,
+    pointers: Vec<Pointer>,
 }
 
-/// The switch that follows an assignment to the key, and the statements after it.
-#[derive(Drop)]
-pub struct Keyed<'b> {
-    pub(crate) key: Local,
-    pub(crate) whole: Whole<'b>,
-    pub(crate) arms: List<'b, Arm<'b>>,
-    pub(crate) otherwise: Body<'b>,
-    pub(crate) rest: Body<'b>,
+/// The low `size` bytes of `bits`, `count` times in a row.
+#[derive(Clone, Copy)]
+pub struct Number {
+    offset: u64,
+    size: u32,
+    count: u32,
+    bits: u128,
 }
 
-/// The first local that is assigned a variant and then switched on. A coroutine reads its own tag
-/// through such a local.
-pub fn key_for(function: &Function<'_>) -> Option<Local> {
-    let Entry::Start = function.entry else {
-        return None;
-    };
-    let (mut walk, mut assigned) = (Preorder::new(function.body.clone(), ()), None);
-    while let Some((statement, ())) = walk.next() {
-        walk.enter(&statement, ());
-        assigned = match statement {
-            Statement::Switch(Operand::Copy(local), ..) if assigned == Some(local) => {
-                return assigned;
+impl Number {
+    fn end(&self) -> Option<u64>
+        ensures { IfSome result λ it. it ≡ self.now.offset + self.now.count * self.now.size }
+    {
+        self.offset
+            .checked_add((self.count as u64).checked_mul(self.size as u64)?)
+    }
+}
+
+/// What remains to write of an aggregate: these fields, and then its tag.
+#[derive(Drop)]
+struct Aggregate<'a> {
+    offset: u64,
+    shape: ShapeId,
+    variant: u32,
+    /// The index of the first of `fields`.
+    index: u64,
+    fields: Fields<'a>,
+}
+
+#[derive(Drop)]
+enum Fields<'a> {
+    Listed(Constants<'a>),
+    Repeated(Copies<'a>),
+}
+
+#[derive(Drop)]
+struct Copies<'a> {
+    count: u64,
+    element: Repeated<'a>,
+}
+
+impl<'a> Fields<'a> {
+    fn next(&mut self) -> Option<Constant<'a>>
+        ensures { spec.TakesField self.old result self.new }
+    {
+        match self {
+            Fields::Listed(fields) => fields.next(),
+            Fields::Repeated(copies) => {
+                copies.count = copies.count.checked_sub(1)?;
+                Some(copies.element.get())
             }
-            Statement::Assign(local, Rvalue::VariantOf(_) | Rvalue::VariantAt(_)) => Some(local),
-            _ => None,
-        };
+        }
     }
-    None
 }
 
-/// Whether a key is worth having.
-pub(crate) fn names_gaps(generics: &Generics<'_>, layouts: &Layouts<'_>) -> bool {
-    let mut term = generics.parameter_count;
-    for _ in 0..generics.terms.len() {
-        if let Some(shape) = layouts.fields(Ty::Term(term))
-            && has_gaps(shape)
-        {
-            return true;
-        }
-        term = term.saturating_add(1);
-    }
-    false
-}
-
-/// `None` unless the statement assigns a variant to the key and the next one switches on it.
-#[inline(always)]
-pub fn keyed<'b, F: Drop>(
-    pass: &Codegen<'_>,
-    statement: &Statement<'b>,
-    walk: &Walk<'b, F>,
-) -> Option<Keyed<'b>>
-    ensures { IfSome result (IsKeyed pass.now statement.now walk.now.rest) }
-{
-    let key = pass.key?;
-    let (local, whole) = match statement {
-        Statement::Assign(local, Rvalue::VariantOf(value)) => (*local, Whole::Value(*value)),
-        Statement::Assign(local, Rvalue::VariantAt(place)) => {
-            (*local, Whole::At(copy_place(place)))
-        }
-        _ => return None,
+/// Whether a static can have this type.
+pub fn can_store(ty: Ty, layouts: &Layouts<'_>) -> bool {
+    let Some(shape) = layouts.shape(ty) else {
+        return false;
     };
-    let mut rest = walk.rest();
-    let Statement::Switch(Operand::Copy(tested), arms, otherwise) = rest.next()? else {
-        return None;
+    let layout = layouts.layout(shape);
+    layouts.terms_have_values() && layout.size() <= MAX_IMAGE_BYTES
+}
+
+/// Refuses if its type fails `can_store`, or its value doesn't fit it. If the slots have steps, the
+/// static needs their startup recipe.
+pub fn compile_static(
+    item: &Static<'_>,
+    layouts: &Layouts<'_>,
+) -> Result<(Contents, Slots), Refusal>
+    ensures has_values { OnOk result ((shapes_of layouts.now).terms_have_values ≡ true) }
+    ensures slots { IfOk result λ it. spec.OnlyAsks it.1 }
+    ensures compiled {
+        IfOk result λ it.
+          spec.IsStatic it.0
+            (static_of item.now)
+            (shapes_of layouts.now)
+            (spec.static_needs (static_of item.now) it.1)
+    }
+{
+    if !layouts.terms_have_values() {
+        return Err(Refusal::LargeType);
+    }
+
+    let shape = shape_of(item.ty, layouts)?;
+    let size = size_of(shape, layouts)?;
+    let align = align_of(shape, layouts);
+    if let Some(string) = string_in(layouts, &item.initial, size)? {
+        let none = Slots::new();
+        let has_tables = none.has_steps();
+        let stored = contents(string, Vec::new(), item.writable, has_tables, size, align);
+        return Ok((stored, none));
+    }
+
+    let tables = Tables::new(item.id, &item.initial)?;
+    let (bytes, pointers) = match row_in(layouts, &tables, &item.initial, size)? {
+        Some(row) => (row, Vec::new()),
+        None => written(layouts, &tables, &item.initial, size)?,
     };
-    if local != key || tested != key || !is_elided(pass, key) {
-        return None;
-    }
-    Some(Keyed {
-        key,
-        whole,
-        arms,
-        otherwise,
-        rest,
-    })
+    let Tables { slots, .. } = tables;
+    let has_tables = slots.has_steps();
+    let stored = contents(bytes, pointers, item.writable, has_tables, size, align);
+    Ok((stored, slots))
 }
 
-fn is_elided(pass: &Codegen<'_>, local: Local) -> bool
-    ensures {
-        IsTrue result
-        → (plan : Plan) → Agrees plan pass.now
-        → (is_kept plan local ≡ false) × (is_lent plan local ≡ false)
+fn written(
+    layouts: &Layouts<'_>,
+    tables: &Tables,
+    constant: &Constant<'_>,
+    size: u64,
+) -> Result<(RopeBuilder, Vec<Pointer>), Refusal>
+    ensures size { IfOk result λ it. length it.0 ≡ size }
+    ensures writes {
+        IfOk result λ it.
+          AreWritten
+            (shapes_of layouts.now)
+            (spec.holder_of tables.now)
+            (constant_of constant.now)
+            it.0 it.1
     }
 {
-    match (pass.key, pass.local_home(local)) {
-        (Some(key), Ok(home)) => key == local && matches!(home.repr, Repr::Scalar(_)),
-        _ => false,
+    let mut writer = Writer::new();
+    writer.write(layouts, tables, 0, constant)?;
+
+    let Writer { numbers, pointers } = writer;
+    Ok((bytes_of(numbers, size)?, pointers))
+}
+
+/// The address of the function's thunk. A pointer to the function points just past it.
+pub fn descriptor(id: ItemId) -> Contents
+    ensures { spec.IsDescriptor result id }
+{
+    let mut pointers = Vec::with_capacity(1);
+    pointers.push(Pointer::new(0, Symbol::Thunk(id), 0));
+    Contents::Constant(Data::from_rope(Rope::zeros(8), pointers, 8))
+}
+
+fn contents(
+    bytes: RopeBuilder,
+    pointers: Vec<Pointer>,
+    writable: bool,
+    has_tables: bool,
+    size: u64,
+    align: u64,
+) -> Contents
+    requires { length bytes ≡ size }
+    ensures written {
+        spec.HasWritten result writable size align (spec.as_written bytes pointers)
+    }
+    ensures variable { has_tables ≡ true → spec.IsVariable result }
+{
+    if has_tables {
+        return Contents::Variable(Data::from_rope(bytes.finish(), pointers, align));
+    }
+    if !writable {
+        return Contents::Constant(Data::from_rope(bytes.finish(), pointers, align));
+    }
+    if pointers.is_empty() && bytes.is_all_zeros() {
+        return Contents::Zeroed(size, align);
+    }
+    Contents::Variable(Data::from_rope(bytes.finish(), pointers, align))
+}
+
+/// Refuses if two numbers overlap, or one passes the end.
+fn bytes_of(mut numbers: Vec<Number>, size: u64) -> Result<RopeBuilder, Refusal>
+    ensures size { IfOk result λ it. length it ≡ size }
+    ensures bytes { IfOk result (spec.Shows numbers) }
+{
+    sort(&mut numbers);
+
+    let mut out = RopeBuilder::with_capacity(numbers.len());
+    for number in &numbers {
+        skip_to(&mut out, number.offset)?;
+        push_copies(&mut out, *number)?;
+    }
+    skip_to(&mut out, size)?;
+    Ok(out)
+}
+
+fn sort(numbers: &mut Vec<Number>)
+    ensures { IsPermutation numbers.old numbers.new }
+{
+    if !are_sorted(numbers) {
+        numbers.sort_unstable_by_key(|it| it.offset);
     }
 }
 
-/// Leaves a variant in `rax`, or a tag of the shape that it gives.
-pub fn load_variant_or_tag(
-    pass: &mut Codegen<'_>,
-    whole: Whole<'_>,
-) -> Result<Option<ShapeId>, Refusal>
-    ensures emits {
-        IfOk result λ tags.
-          Emits pass.old pass.new
-            (λ plan. spec.KeyCode plan (variant_in whole) (to_maybe tags))
-    }
-    ensures fields { IfOk result λ tags. IfSome tags (HasFields pass.new.frame.layouts) }
-{
-    match whole {
-        Whole::Value(operand) => Ok(key_of(pass, operand)?),
-        Whole::At(place) => Ok(key_at(pass, place)?),
-    }
-}
-
-pub fn cases_for(pass: &Codegen<'_>, tags: Option<ShapeId>, cases: Vec<Case>) -> Vec<Case>
-    requires fields { IfSome tags (HasFields pass.now.frame.layouts) }
-    requires made { HasLabels pass.now.asm cases }
-    ensures value {
-        (plan : Plan)
-        → Agrees plan pass.now
-        → result ≡ spec.cases_for plan (to_maybe tags) cases
-    }
-    ensures made { HasLabels pass.now.asm result }
-{
-    match tags {
-        Some(shape) => by_tag(pass, shape, &cases),
-        None => cases,
-    }
-}
-
-fn by_tag(pass: &Codegen<'_>, shape: ShapeId, cases: &[Case]) -> Vec<Case>
-    requires fields { HasFields pass.now.frame.layouts shape }
-    requires made { HasLabels pass.now.asm cases.now }
-    ensures value {
-        (plan : Plan) → Agrees plan pass.now → result ≡ spec.by_tag plan shape cases.now
-    }
-    ensures made { HasLabels pass.now.asm result }
-{
-    let mut tagged = Vec::with_capacity(cases.len());
-    for (key, label) in cases {
-        if let Some(tag) = tag_for_key(pass, shape, *key) {
-            tagged.push((tag as u128, *label));
+fn are_sorted(numbers: &[Number]) -> bool {
+    let mut last = 0;
+    for number in numbers {
+        if number.offset < last {
+            return false;
         }
+        last = number.offset;
     }
-    tagged
+    true
 }
 
-fn tag_for_key(pass: &Codegen<'_>, shape: ShapeId, key: u128) -> Option<u64>
-    requires { HasFields pass.now.frame.layouts shape }
+#[inline]
+fn skip_to(out: &mut RopeBuilder, offset: u64) -> Result<(), Refusal>
+    ensures len { OnOk result (length out.new ≡ offset) }
+    ensures zeros { OnOk result (out.new ≡ out.old ++ replicate (offset - length out.old) 0) }
+{
+    let Some(gap) = (offset as usize).checked_sub(out.len()) else {
+        return Err(Refusal::IllTyped);
+    };
+    out.push_zeros(gap);
+    Ok(())
+}
+
+#[inline]
+fn push_copies(out: &mut RopeBuilder, number: Number) -> Result<(), Refusal>
     ensures {
-        (plan : Plan) → Agrees plan pass.now → to_maybe result ≡ spec.tag_for_key plan shape key
+        OnOk result (out.new ≡ out.old ++ spec.copied_bytes number.size number.bits number.count)
     }
 {
-    if key >= variant_count(pass, shape) as u128 {
-        return None;
+    for _ in 0..number.count {
+        beyond(out.len() as u64, number.size as u64)?;
+        push_number(out, number.size as u64, number.bits);
     }
-    tag_of_variant(pass, shape, key as u32)
+    Ok(())
+}
+
+#[inline]
+fn push_number(out: &mut RopeBuilder, size: u64, bits: u128)
+    requires { length out.old + size < 2 ^ 64 }
+    ensures { out.new ≡ out.old ++ spec.low_bytes size bits }
+{
+    let (mut left, mut rest) = (size, bits);
+    while left > 0 {
+        out.push((rest % 256) as u8);
+        rest /= 256;
+        left -= 1;
+    }
+}
+
+fn shape_of(ty: Ty, layouts: &Layouts<'_>) -> Result<ShapeId, Refusal>
+    ensures found { IfOk result λ it. (shapes_of layouts.now).shape (ty_of ty) ≡ maybe.some it }
+    ensures current { IfOk result (IsCurrent layouts.now) }
+{
+    match shape_or_term(ty, layouts) {
+        Ok(shape) => Ok(shape),
+        Err(_) => Err(Refusal::LargeType),
+    }
+}
+
+/// The same, for a type that has fields or elements.
+fn aggregate_shape(ty: Ty, layouts: &Layouts<'_>) -> Result<ShapeId, Refusal>
+    ensures found { IfOk result λ it. (shapes_of layouts.now).shape (ty_of ty) ≡ maybe.some it }
+    ensures fields { IfOk result (HasFields layouts.now) }
+{
+    let shape = shape_of(ty, layouts)?;
+    match layouts.kind(shape) {
+        Kind::Scalar(_) | Kind::MaybeUninit => Err(Refusal::IllTyped),
+        Kind::Array(_) | Kind::Simd(_) | Kind::Instance => Ok(shape),
+    }
+}
+
+fn size_of(shape: ShapeId, layouts: &Layouts<'_>) -> Result<u64, Refusal>
+    ensures { IfOk result λ it. it ≡ (shapes_of layouts.now).size shape }
+{
+    small(layouts.layout(shape).size())
+}
+
+fn align_of(shape: ShapeId, layouts: &Layouts<'_>) -> u64
+    ensures { result ≡ (shapes_of layouts.now).align shape }
+{
+    layouts.layout(shape).align()
+}
+
+fn field_offset(
+    layouts: &Layouts<'_>,
+    shape: ShapeId,
+    variant: u32,
+    index: u64,
+) -> Result<u64, Refusal>
+    requires { HasFields layouts.now shape }
+    ensures { IfOk result λ it. (shapes_of layouts.now).offset shape variant index ≡ maybe.some it }
+{
+    let Some(offset) = layouts.known_shape(shape).offset(variant, index) else {
+        return Err(Refusal::IllTyped);
+    };
+    Ok(offset)
+}
+
+fn tag_number(layouts: &Layouts<'_>, shape: ShapeId, variant: u32) -> Option<u64>
+    requires { HasFields layouts.now shape }
+    ensures { (shapes_of layouts.now).tag_of_variant shape variant ≡ to_maybe result }
+{
+    layouts.known_shape(shape).tag_of_variant(variant)
+}
+
+fn tag_offset(layouts: &Layouts<'_>, shape: ShapeId) -> u64
+    requires { HasFields layouts.now shape }
+    ensures { result ≡ ((shapes_of layouts.now).tag shape).start }
+{
+    layouts.known_shape(shape).tag().offset()
+}
+
+fn tag_size(layouts: &Layouts<'_>, shape: ShapeId) -> u64
+    requires { HasFields layouts.now shape }
+    ensures { result ≡ ((shapes_of layouts.now).tag shape).size }
+{
+    layouts.known_shape(shape).tag().size()
+}
+
+fn beyond(offset: u64, more: u64) -> Result<u64, Refusal>
+    ensures { IfOk result λ it. it ≡ offset + more }
+{
+    let Some(end) = offset.checked_add(more) else {
+        return Err(Refusal::LargeStatic);
+    };
+    small(end)
+}
+
+fn small(n: u64) -> Result<u64, Refusal>
+    ensures same { IfOk result λ it. it ≡ n }
+    ensures fits { OnOk result (n ≤ MAX_IMAGE_BYTES) }
+{
+    if n > MAX_IMAGE_BYTES {
+        return Err(Refusal::LargeStatic);
+    }
+    Ok(n)
 }

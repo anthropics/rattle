@@ -1,357 +1,322 @@
--- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Yury Kudryashov, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # "Gauge rescale" homeomorphism between convex sets
+-- # Convex hull
 --
--- Given two convex von Neumann bounded neighborhoods of the origin
--- in a real topological vector space,
--- we construct a homeomorphism `gauge_rescale_homeomorph`
--- that sends the interior, the closure, and the frontier of one set
--- to the interior, the closure, and the frontier of the other set.
+-- This file defines the convex hull of a set `s` in a module. `convex_hull 𝕜 s` is the smallest
+-- convex set containing `s`. In order theory speak, this is a closure operator.
+--
+-- ## Implementation notes
+--
+-- `convex_hull` is defined as a closure operator. This gives access to the `ClosureOperator` API.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-add_action_set, Set-is_scalar_tower
-from mathlib.Algebra.Group.Units.Equiv use to_add_units
-use mathlib.Algebra.Group.Units.Equiv.AddUnits
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add, Set-neg, Set-zero
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
+use mathlib.Algebra.Torsor.Defs.Equiv
 use mathlib.Analysis.Convex as Up
-from mathlib.Analysis.Convex.Basic use Convex, convex-vadd
-from mathlib.Analysis.Convex.Gauge use
-    comap-gauge-nhds-zero, gauge, gauge-le-one_iff_mem-closure, gauge-lt-one_iff_mem-interior,
-    gauge-pos, gauge-smul_of_nonneg, gauge-zero, gauge_nonneg, interior-subset-gauge-lt-one,
-    mem-closure_of_gauge-le-one
-use mathlib.Analysis.LocallyConvex.Basic.Absorbent
-use mathlib.Analysis.LocallyConvex.Bounded.NormedSpace
-use mathlib.Analysis.Normed.Module.Convex.Convex
-from mathlib.Analysis.Normed.Module.RcLike.Real use closure-ball, frontier-ball
+from mathlib.Analysis.Convex.Basic use Convex, Convexᵖ
+use mathlib.Analysis.Convex.Basic.AffineSubspace
+from mathlib.Analysis.Convex.Segment use left_mem-segment, right_mem-segment, ◌─⟨◌⟩◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Analysis use
-    add_actions, basics, modules, normed_rings, ordered_modules, ordered_rings, rings, sets
+from mathlib.Instances.Parts.Data use
+    add_actions, basics, complete_lattices, linear_maps, modules, rings, sets
+use mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use AffineMap-has_neg, ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
+    AffineSubspace-coded, AffineSubspace-partial_order, AffineSubspace-set_like-coe, affine_span,
+    affine_span-le, affine_span_mono, subset-affine_span
+from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
+use mathlib.Order.Closure.ClosureOperator
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddSemigroupAction-to_vadd,
-    AddZero-to_add, AddZero-to_zero, CommGroupWithZero-to_division_comm_monoid, DivInvMonoid-to_div,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield, GroupWithZero-to_div_inv_monoid,
-    GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, Module,
-    MonoidWithZero-to_mul_action_with_zero, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, Real-floor_ring, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SubNegMonoid-to_add_monoid,
-    SubtractionMonoid-to_involutive_neg, add-zero, div-mul-div_cancel₀, div-mul_cancel₀, div-zero,
-    div_nonneg, div_self, div_self_mul_self, mul-div-mul_comm, mul_right_comm, neg-neg, one-ne-zero,
-    one-smul, smul-eq-mul, smul-smul, smul-zero, vadd-neg-vadd, zero-lt-one, zero-smul
-from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedField-to_field, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, Real-comm_ring, Real-comm_semigroup,
-    Real-division_ring, Real-has_le, Real-has_one, Real-is_strict_ordered_ring, Real-linear_order,
-    Real-normed_comm_ring, Real-normed_field, Real-partial_order, Real-preorder, Real-ring,
-    Real-zero_le_one_class, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, CommSemiring,
+    CommSemiring-to_comm_monoid, InvolutiveNeg-to_neg, IsLinearMap, IsOrderedRing,
+    IsOrderedRing-to_zero_le_one_class, Module, MulOne-to_one, Ring, SMulZeroClass-to_smul,
+    Semiring, Semiring-to_add_comm_monoid, SubtractionMonoid-to_involutive_neg, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, dec, fun_ext, in_all, in_eq, obtain, or_elim, refl, sym, ∃, 𝟘, 𝟙, -◌,
-    ◌+ᵥ◌, ◌-◌, ◌/◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, by_em, enc, in_all, in_and, in_false, out_eq, out_false, refl, sym, ∀ᵖ, ∅, 𝟘, -◌, ◌+ᵥ◌,
+    ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    MapsTo, Set, eq-or-ne, id, le_of_eq, le_trans, lt_of_le_of_lt, ne_of_gt, ◌''◌, ◌∘◌
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousAtᵖ, Filter-has_membership, IsTopologicalAddGroup,
-    Real-is_topological_division_ring, Real-is_topological_ring, Real-pseudo_metric_space,
-    SeparatelyContinuousAdd-to_continuous_vadd, T1Space, Tendsto, TopologicalSpace, ball,
-    closed_ball, closure, frontier, interior, mem-interior_iff_mem-nhds, mem_of_mem-nhds, sphere, 𝓝◌
-from mathlib.Topology.Algebra.ConstMulAction use closure-vadd, interior-vadd
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-from mathlib.Topology.Bornology.Absorbs use Absorbent
-use mathlib.Topology.Closure.IsOpen
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-continuous_smul
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-mod Bornology where
-  pub from mathlib.Analysis.LocallyConvex.Bounded.Bornology use IsVonNBounded, is_von_n_bounded-vadd
-  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
-pub mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use iff_ContinuousAt
-mod ContinuousAt where
-  pub from mathlib.Analysis.Convex.Gauge.ContinuousAt use gauge
-  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousAt use div
-  pub from mathlib.Topology.Algebra.MulAction.ContinuousAt use smul
-  pub from mathlib.Topology.Continuous.ContinuousAt use id
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Equiv use add_left
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use injective, preimage_symm
-  unfoldable pub from mathlib.Topology.Algebra.Group.Basic.Homeomorph use add_left
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm, trans
-pub mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use image-subset
-  pub from mathlib.Data.Set.Operations.MapsTo use fold
+    ChainCompletePartialOrder-to_partial_order, Monotoneᵖ, PartialOrder, Set, Set-order_top,
+    le_antisymm, ⋂◌, ◌''◌, ◌⊆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
+use std.Logic.Iff
+pub mod AffineMap where
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use id
+pub mod Convex where
+  pub from mathlib.Analysis.Convex.Basic.Convex use
+      IsLinear-image, IsLinear-preimage, add, affine-image, affine-preimage, empty, s_inter,
+      segment, segment-subset, singleton
+pub mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use is_linear
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul, mk₂, mk₂', mk₂'ₛₗ
 
-mod Set where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use mem-vadd-Set_iff_neg-vadd-mem
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Image.Set use image-image, image-sdiff, image-subset_iff
+pub mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use add-subset-add, image-neg-eq-neg
+  pub from mathlib.Data.Set.Basic.Set use
+      mem_of_subset_of_mem, not-Nonempty_iff_eq-empty, subset-empty_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff, image_mono
+  pub from mathlib.Data.Set.Insert.Set use
+      insert-subset_iff, mem-insert, mem-singleton, singleton-ne-empty, singleton-subset_iff,
+      subset-insert
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_inter-Subtype
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-and
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use diff, singleton
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, s_inter
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+    pub from mathlib.Data.Set.Insert.Set.Nonempty use subset-singleton_iff
 
   pub mod Subset where
     pub from mathlib.Data.Set.Basic.Set.Subset use antisymm
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Tendsto where
-  pub from mathlib.Analysis.Convex.Gauge.Tendsto use gauge-nhds-zero
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comap_iff
+mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+  -- The convex hull of a set `s` is the minimal convex set that includes `s`.
+  unfoldable pub convex_hull : ClosureOperator (Set E)
+  unfolding Set.s_inter
+  convex_hull = ClosureOperator.of_complete_pred (Convexᵖ 𝕜) λ _. Convex.s_inter
 
--- The gauge rescale map `gauge_rescale s t` sends each point `x` to the point `y` on the same ray
--- that has the same gauge w.r.t. `t` as `x` has w.r.t. `s`.
---
--- The characteristic property is satisfied if `gauge t x ≢ 𝟘`, see `gauge-gauge_rescale'`.
--- In particular, it is satisfied for all `x`,
--- provided that `t` is absorbent and von Neumann bounded.
-unfoldable pub gauge_rescale {ℓ} :
-    {E : Type ℓ} ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ (s t : Set E) (x : E) → E
-gauge_rescale s t x = (gauge s x / gauge t x) • x
+  pub convex_hull-IsClosed : (s : Set E) → convex_hull.IsClosed s ≡ Convexᵖ 𝕜 s
+  unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexᵖ convex_hull ∀ᵖ
+  convex_hull-IsClosed s = refl
 
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ where
-  mod _ (s : Set E) where
-    pub gauge_rescale_def : (t : Set E) (x : E) → gauge_rescale s t x ≡ (gauge s x / gauge t x) • x
-    unfolding gauge_rescale
-    gauge_rescale_def t x = refl
+  pub subset-convex_hull : (s : Set E) → s ⊆ ⟦ convex_hull ⟧ s
+  subset-convex_hull s = ClosureOperator.le-closure _ _
 
-    pub gauge_rescale-zero : (t : Set E) → gauge_rescale s t 𝟘 ≡ 𝟘
-    unfolding gauge_rescale
-    gauge_rescale-zero t = smul-zero {M = ℝ} _
+  pub convex_hull-eq-i_inter :
+      (s : Set E) → ⟦ convex_hull ⟧ s ≡ ⋂ λ (t : Set E). ⋂ λ (_ : s ⊆ t). ⋂ λ (_ : Convex 𝕜 t). t
+  unfolding Set.i_inter convex_hull
+  convex_hull-eq-i_inter s =
+      simp (ClosureOperator.of_complete_pred_apply, Set.i_inter-Subtype, Set.i_inter-and)
 
-    pub gauge_rescale-smul : (t : Set E) {c : ℝ} (hc : 𝟘 ≤ c) (x : E)
-        → gauge_rescale s t (c • x) ≡ c • gauge_rescale s t x
-    unfolding gauge_rescale
-    gauge_rescale-smul t {c} hc x =
-        simp (gauge-smul_of_nonneg {E = E} {s = _} hc, smul-smul {M = ℝ} {α = E} _)
-          (rw (mul-div-mul_comm {α = ℝ} _, mul_right_comm {G = ℝ} _, div_self_mul_self c))
+pub mod Convex where
+  mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+    pub convex_hull : (s : Set E) → Convex 𝕜 (⟦ (Up.Hull.convex_hull 𝕜 {E = E}) ⟧ s)
+    unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexᵖ Up.Hull.convex_hull
+    convex_hull s = ClosureOperator.IsClosed-closure (Up.Hull.convex_hull 𝕜 {E = E}) s
 
-    pub gauge-gauge_rescale' :
-        {t : Set E} {x : E} (hx : gauge t x ≢ 𝟘) → gauge t (gauge_rescale s t x) ≡ gauge s x
-    unfolding gauge_rescale
-    gauge-gauge_rescale' {x} hx =
-        rw (gauge-smul_of_nonneg (div_nonneg (gauge_nonneg x) (gauge_nonneg x)) x,
-          smul-eq-mul {α = ℝ}, div-mul_cancel₀ _ hx)
+  pub convex_hull-subset_iff {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s t : Set E}
+      (ht : Convex 𝕜 t)
+      → ⟦ Up.Hull.convex_hull 𝕜 {E = E} ⟧ s ⊆ t ↔ s ⊆ t
+  unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexᵖ Up.Hull.convex_hull ∀ᵖ
+  convex_hull-subset_iff ht = ClosureOperator.IsClosed-closure-le_iff (enc ht)
 
-    pub gauge-gauge_rescale-le : (t : Set E) (x : E) → gauge t (gauge_rescale s t x) ≤ gauge s x
-    unfolding gauge_rescale
-    gauge-gauge_rescale-le t x =
-        by_em (gauge t x ≡ 𝟘)
-          (λ hx. rw (hx, div-zero (gauge s x), zero-smul ℝ x, gauge-zero) (gauge_nonneg x))
-          λ n. le_of_eq (gauge-gauge_rescale' n)
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} where
+  pub mem-convex_hull_iff :
+      {x : E} → x ∈ ⟦ convex_hull 𝕜 {E = E} ⟧ s ↔ ((t : Set E) → s ⊆ t → Convex 𝕜 t → x ∈ t)
+  mem-convex_hull_iff = rw (convex_hull-eq-i_inter 𝕜 s) (simp Set.mem-i_inter (λ h. h, λ h. h))
 
-  mod _ ⦃tE : TopologicalSpace E⦄ ⦃t1E : T1Space E⦄ where
-    pub gauge_rescale_self_apply :
-        {s : Set E} (hsa : Absorbent ℝ s) (hsb : Bornology.IsVonNBounded ℝ s) (x : E)
-        → gauge_rescale s s x ≡ x
-    unfolding gauge_rescale
-    gauge_rescale_self_apply {s} hsa hsb x =
-        or_elim (eq-or-ne x 𝟘) (λ h. rw h (gauge_rescale-zero s s))
-          λ hx. rw (div_self (ne_of_gt ((gauge-pos hsa hsb).1 hx)), one-smul ℝ x)
+  pub convex_hull-min : {t : Set E} → s ⊆ t → Convex 𝕜 t → ⟦ convex_hull 𝕜 {E = E} ⟧ s ⊆ t
+  unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexᵖ convex_hull
+  convex_hull-min h₁ h₂ = ClosureOperator.closure-min h₁ h₂
 
-    pub gauge_rescale_self : {s : Set E} (hsa : Absorbent ℝ s) (hsb : Bornology.IsVonNBounded ℝ s)
-        → gauge_rescale s s ≡ id
-    gauge_rescale_self hsa hsb = fun_ext (gauge_rescale_self_apply hsa hsb)
+  pub convex_hull_mono :
+      {t : Set E} (hst : s ⊆ t) → ⟦ convex_hull 𝕜 {E = E} ⟧ s ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ t
+  unfolding Monotoneᵖ
+  convex_hull_mono {t} hst = ClosureOperator.monotone (convex_hull 𝕜) ⬝ s ⬝ t ⬝ hst
 
-    pub gauge-gauge_rescale :
-        (s : Set E) {t : Set E} (hta : Absorbent ℝ t) (htb : Bornology.IsVonNBounded ℝ t) (x : E)
-        → gauge t (gauge_rescale s t x) ≡ gauge s x
-    gauge-gauge_rescale s hta htb x =
-        or_elim (eq-or-ne x 𝟘) (λ e. rw (e, gauge_rescale-zero, gauge-zero, gauge-zero))
-          λ hx. gauge-gauge_rescale' s (ne_of_gt ((gauge-pos hta htb).1 hx))
+  pub convex_hull-eq_self : ⟦ convex_hull 𝕜 {E = E} ⟧ s ≡ s ↔ Convex 𝕜 s
+  unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexᵖ DFunLike.coe
+      convex_hull
+  convex_hull-eq_self = ((ClosureOperator.IsClosed-iff (convex_hull 𝕜)).1,
+      (ClosureOperator.IsClosed-iff (convex_hull 𝕜)).0)
 
-    pub gauge_rescale-gauge_rescale :
-        {s t u : Set E} (hta : Absorbent ℝ t) (htb : Bornology.IsVonNBounded ℝ t) (x : E)
-        → gauge_rescale t u (gauge_rescale s t x) ≡ gauge_rescale s u x
-    gauge_rescale-gauge_rescale {s} {t} {u} hta htb x =
-        or_elim (eq-or-ne x 𝟘) (λ h. rw h (simp gauge_rescale-zero))
-          λ hx. rw (gauge_rescale_def s t x,
-            gauge_rescale-smul _ _ (div_nonneg (gauge_nonneg {s = s} x) (gauge_nonneg {s = t} x)),
-            gauge_rescale_def t u x, gauge_rescale_def s u x, smul-smul {M = ℝ} {α = E} _,
-            div-mul-div_cancel₀ (ne_of_gt ((gauge-pos hta htb).1 hx)))
+pub mod Convex where
+  pub convex_hull-eq {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+      → Convex 𝕜 s
+      → ⟦ Up.Hull.convex_hull 𝕜 {E = E} ⟧ s ≡ s
+  convex_hull-eq h = grind convex_hull-eq_self
 
-    -- `gauge_rescale` bundled as an `Equiv`.
-    unfoldable pub gauge_rescale_equiv :
-        (s t : Set E) (hsa : Absorbent ℝ s) (hsb : Bornology.IsVonNBounded ℝ s)
-        (hta : Absorbent ℝ t) (htb : Bornology.IsVonNBounded ℝ t)
-        → E ≃ E
-    gauge_rescale_equiv s t hsa hsb hta htb =
-        Equiv.mk (gauge_rescale s t) (gauge_rescale t s)
-          (in_all λ x.
-            rw (gauge_rescale-gauge_rescale hta htb) (in_eq (gauge_rescale_self_apply hsa hsb x)))
-          (in_all λ x.
-            rw (gauge_rescale-gauge_rescale hsa hsb) (in_eq (gauge_rescale_self_apply hta htb x)))
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+  pub convex_hull-univ : ⟦ convex_hull 𝕜 {E = E} ⟧ Set.univ ≡ Set.univ
+  convex_hull-univ = ClosureOperator.closure-top _
 
-pub mod MapsTo where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
-      {s t : Set E} where
-    pub gauge_rescale-interior : (h₀ : t ∈ 𝓝 (𝟘 {α = E})) (hc : Convex ℝ t)
-        → MapsTo (gauge_rescale s t) (interior s) (interior t)
-    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    gauge_rescale-interior h₀ hc = fold {t = interior t} λ x hx.
-        (gauge-lt-one_iff_mem-interior hc h₀).0 (
-          lt_of_le_of_lt (gauge-gauge_rescale-le s t x)
-            (dec (Set.Subset.unfold (interior-subset-gauge-lt-one s) x hx)))
+  pub convex_hull-empty : ⟦ convex_hull 𝕜 {E = E} ⟧ ∅ ≡ ∅
+  convex_hull-empty = search (Convex.convex_hull-eq, Convex.empty)
 
-    pub gauge_rescale-closure :
-        (hsc : Convex ℝ s) (hs₀ : s ∈ 𝓝 (𝟘 {α = E})) (htc : Convex ℝ t) (ht₀ : 𝟘 {α = E} ∈ t)
-        (hta : Absorbent ℝ t)
-        → MapsTo (gauge_rescale s t) (closure s) (closure t)
-    gauge_rescale-closure hsc hs₀ htc ht₀ hta = fold λ x hx.
-        mem-closure_of_gauge-le-one htc ht₀ hta
-          (le_trans (gauge-gauge_rescale-le s t x) ((gauge-le-one_iff_mem-closure hsc hs₀).1 hx))
+  pub convex_hull-eq-empty : {s : Set E} → ⟦ convex_hull 𝕜 {E = E} ⟧ s ≡ ∅ ↔ s ≡ ∅
+  convex_hull-eq-empty {s} = (λ h. Set.subset-empty_iff.0 (rw (← h) (subset-convex_hull 𝕜 s)),
+      λ h. rw (h, convex_hull-empty))
 
-pub mod Continuous where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ where
-    mod _ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃t1E : T1Space E⦄ where
-      pub gauge_rescale :
-          {s t : Set E} (hs : Convex ℝ s) (hs₀ : s ∈ 𝓝 (𝟘 {α = E})) (ht : Convex ℝ t)
-          (ht₀ : t ∈ 𝓝 (𝟘 {α = E})) (htb : Bornology.IsVonNBounded ℝ t)
-          → Continuous (Up.GaugeRescale.gauge_rescale s t)
-      unfolding ContinuousAtᵖ Up.GaugeRescale.gauge_rescale
-      gauge_rescale {s} {t} hs hs₀ ht ht₀ htb =
-          let hta : Absorbent ℝ t = Absorbent.nhds-zero ht₀ in
-          Continuous.iff_ContinuousAt.1 λ x.
-            or_elim (eq-or-ne x 𝟘)
-              (λ h.
-                let a : Tendsto (gauge t ∘ Up.GaugeRescale.gauge_rescale s t) (𝓝 𝟘) (𝓝 𝟘) =
-                  rw (fun_ext (gauge-gauge_rescale s hta htb)) (Tendsto.gauge-nhds-zero hs₀) in
-                rw h (
-                  rw (gauge_rescale-zero s t) (
-                    rw (comap-gauge-nhds-zero htb ht₀) at ((Tendsto.comap_iff {g = gauge t}).1 a))))
-              λ hx.
-                ContinuousAt.smul
-                  (ContinuousAt.div (ContinuousAt.gauge hs hs₀) (ContinuousAt.gauge ht ht₀)
-                    (ne_of_gt ((gauge-pos hta htb).1 hx)))
-                  ContinuousAt.id
+  pub convex_hull-Nonempty_iff :
+      {s : Set E} → Set.Nonempty (⟦ convex_hull 𝕜 {E = E} ⟧ s) ↔ Set.Nonempty s
+  convex_hull-Nonempty_iff =
+      Iff.trans Set.Nonempty.iff_ne-empty
+        (Iff.trans (Iff.not convex_hull-eq-empty) (Iff.symm Set.Nonempty.iff_ne-empty))
 
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ where
-  mod _ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃t1E : T1Space E⦄ where
-    -- `gauge_rescale` bundled as a `Homeomorph`.
-    unfoldable pub gauge_rescale_homeomorph :
-        (s t : Set E) (hsc : Convex ℝ s) (hs₀ : s ∈ 𝓝 (𝟘 {α = E}))
-        (hsb : Bornology.IsVonNBounded ℝ s) (htc : Convex ℝ t) (ht₀ : t ∈ 𝓝 (𝟘 {α = E}))
-        (htb : Bornology.IsVonNBounded ℝ t)
-        → E ≃ₜ E
-    unfolding gauge_rescale_equiv
-    gauge_rescale_homeomorph s t hsc hs₀ hsb htc ht₀ htb =
-        let x : E ≃ E =
-          gauge_rescale_equiv s t (Absorbent.nhds-zero hs₀) hsb (Absorbent.nhds-zero ht₀) htb in
-        record {
-          to_equiv = x;
-          continuous_to_fun' = Continuous.gauge_rescale hsc hs₀ htc ht₀ htb;
-          continuous_inv_fun' = Continuous.gauge_rescale htc ht₀ hsc hs₀ hsb;
-        }
+  pub segment-subset-convex_hull :
+      {s : Set E} {x y : E} (hx : x ∈ s) (hy : y ∈ s) → x ─⟨ 𝕜 ⟩ y ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ s
+  segment-subset-convex_hull {s} hx hy =
+      Convex.segment-subset (Convex.convex_hull 𝕜 s)
+        (Set.mem_of_subset_of_mem (subset-convex_hull 𝕜 s) hx)
+        (Set.mem_of_subset_of_mem (subset-convex_hull 𝕜 s) hy)
 
-    pub image-gauge_rescale_homeomorph-interior :
-        {s t : Set E} (hsc : Convex ℝ s) (hs₀ : s ∈ 𝓝 𝟘) (hsb : Bornology.IsVonNBounded ℝ s)
-        (htc : Convex ℝ t) (ht₀ : t ∈ 𝓝 𝟘) (htb : Bornology.IsVonNBounded ℝ t)
-        → ⟦ gauge_rescale_homeomorph s t hsc hs₀ hsb htc ht₀ htb ⟧ '' interior s ≡ interior t
-    unfolding DFunLike.coe Homeomorph.symm gauge_rescale_homeomorph
-    image-gauge_rescale_homeomorph-interior {s} {t} hsc hs₀ hsb htc ht₀ htb =
-        Set.Subset.antisymm (MapsTo.image-subset (MapsTo.gauge_rescale-interior ht₀ htc)) (
-          rw (← Homeomorph.preimage_symm (gauge_rescale_homeomorph s t hsc hs₀ hsb htc ht₀ htb))
-            (Set.image-subset_iff.0 (MapsTo.image-subset (MapsTo.gauge_rescale-interior hs₀ hsc))))
+  pub convex_hull-singleton : (x : E) → ⟦ convex_hull 𝕜 {E = E} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
+  convex_hull-singleton x = search (Convex.convex_hull-eq, Convex.singleton)
 
-    pub image-gauge_rescale_homeomorph-closure :
-        {s t : Set E} (hsc : Convex ℝ s) (hs₀ : s ∈ 𝓝 𝟘) (hsb : Bornology.IsVonNBounded ℝ s)
-        (htc : Convex ℝ t) (ht₀ : t ∈ 𝓝 𝟘) (htb : Bornology.IsVonNBounded ℝ t)
-        → ⟦ gauge_rescale_homeomorph s t hsc hs₀ hsb htc ht₀ htb ⟧ '' closure s ≡ closure t
-    unfolding DFunLike.coe Homeomorph.symm gauge_rescale_homeomorph
-    image-gauge_rescale_homeomorph-closure {s} {t} hsc hs₀ hsb htc ht₀ htb =
-        Set.Subset.antisymm
-          (MapsTo.image-subset (
-            MapsTo.gauge_rescale-closure hsc hs₀ htc (mem_of_mem-nhds ht₀)
-              (Absorbent.nhds-zero ht₀)))
-          (rw (← Homeomorph.preimage_symm (gauge_rescale_homeomorph s t hsc hs₀ hsb htc ht₀ htb)) (
-            Set.image-subset_iff.0 (MapsTo.image-subset (
-              MapsTo.gauge_rescale-closure htc ht₀ hsc (mem_of_mem-nhds hs₀)
-                (Absorbent.nhds-zero hs₀)))))
+  pub convex_hull-eq-singleton :
+      {s : Set E} {x : E} → ⟦ convex_hull 𝕜 {E = E} ⟧ s ≡ ｛ x ｝ˢ ↔ s ≡ ｛ x ｝ˢ
+  convex_hull-eq-singleton {s} {x} =
+      (λ hs.
+          by_em (Set.Nonempty s)
+            (λ ne. (Set.Nonempty.subset-singleton_iff ne).0 (rw (← hs) (subset-convex_hull 𝕜 s)))
+            λ n. absurd (
+              Set.singleton-ne-empty x
+                (sym hs ∙ rw (Set.not-Nonempty_iff_eq-empty.0 n) convex_hull-empty)),
+        λ hs. rw hs (convex_hull-singleton x))
 
-  -- Given two convex bounded sets in a topological vector space with nonempty interiors,
-  -- there exists a homeomorphism of the ambient space
-  -- that sends the interior, the closure, and the frontier of one set
-  -- to the interior, the closure, and the frontier of the other set.
-  --
-  -- In particular, if both `s` and `t` are open set or both `s` and `t` are closed sets,
-  -- then `e` maps `s` to `t`.
-  pub exists_Homeomorph-image-eq :
-      ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csmE : ContinuousSMul ℝ E⦄ ⦃t1E : T1Space E⦄ {s t : Set E}
-      (hsc : Convex ℝ s) (hsne : Set.Nonempty (interior s)) (hsb : Bornology.IsVonNBounded ℝ s)
-      (hst : Convex ℝ t) (htne : Set.Nonempty (interior t)) (htb : Bornology.IsVonNBounded ℝ t)
-      → ∃ λ (e : E ≃ₜ E).
-        ⟦ e ⟧ '' interior s ≡ interior t
-        × (⟦ e ⟧ '' closure s ≡ closure t × ⟦ e ⟧ '' frontier s ≡ frontier t)
-  unfolding AddUnits.add_left DFunLike.coe Equiv.add_left Equiv.trans Homeomorph.add_left
-      Homeomorph.trans frontier to_add_units
-  exists_Homeomorph-image-eq ⦃modE⦄ ⦃csmE⦄ {s} {t} hsc hsne hsb hst htne htb =
-      obtain (Set.Nonempty.unfold hsne) λ x hx. obtain (Set.Nonempty.unfold htne) λ y hy.
-        let (c₁, n₁, b₁) = k x hsc hx hsb in
-        let (c₂, n₂, b₂) = k y hst hy htb in
-        let g = gauge_rescale_homeomorph (- x +ᵥ s) (- y +ᵥ t) c₁ n₁ b₁ c₂ n₂ b₂ in
-        let e =
-          Homeomorph.trans (Homeomorph.add_left (- x))
-            (Homeomorph.trans g (Homeomorph.add_left y)) in
-        let h₁ : ⟦ e ⟧ '' interior s ≡ interior t =
-          sym (
-            ap (λ S. y +ᵥ ⟦ g ⟧ '' S) (interior-vadd (- x) s)
-            ∙ ap (y +ᵥ◌) (Set.image-image ⟦ g ⟧ (- x +ᵥ◌) (interior s))
-            ∙ Set.image-image (y +ᵥ◌) _ (interior s))
-          ∙ ap (y +ᵥ◌)
-              (image-gauge_rescale_homeomorph-interior c₁ n₁ b₁ c₂ n₂ b₂ ∙ interior-vadd (- y) t)
-          ∙ vadd-neg-vadd y (interior t) in
-        let h₂ : ⟦ e ⟧ '' closure s ≡ closure t =
-          sym (
-            ap (λ S. y +ᵥ ⟦ g ⟧ '' S) (closure-vadd (- x) s)
-            ∙ ap (y +ᵥ◌) (Set.image-image ⟦ g ⟧ (- x +ᵥ◌) (closure s))
-            ∙ Set.image-image (y +ᵥ◌) _ (closure s))
-          ∙ ap (y +ᵥ◌)
-              (image-gauge_rescale_homeomorph-closure c₁ n₁ b₁ c₂ n₂ b₂ ∙ closure-vadd (- y) t)
-          ∙ vadd-neg-vadd y (closure t) in
-        ∣ (e, (h₁, (h₂,
-          Set.image-sdiff (Homeomorph.injective e) (closure s) (interior s) ∙ ap₂ ◌∖◌ h₂ h₁))) ∣₁
-    where
-      k : (z : E) {a : Set E}
-          → Convex ℝ a
-          → z ∈ interior a
-          → Bornology.IsVonNBounded ℝ a
-          → Convex ℝ (- z +ᵥ a) × - z +ᵥ a ∈ 𝓝◌ {X = E} 𝟘 × Bornology.IsVonNBounded ℝ (- z +ᵥ a)
-      k z c i b = ((convex-vadd ⦃mod𝕜E = modE⦄ (- z)).1 c,
-          simp (← mem-interior_iff_mem-nhds, interior-vadd {α = E} {G = E} _,
-              Set.mem-vadd-Set_iff_neg-vadd-mem {α = E} {β = E} {A = _}, neg-neg {G = E} _,
-              add-zero {M = E} _)
-            i,
-          (Bornology.is_von_n_bounded-vadd ⦃csm𝕜E = csmE⦄ (- z)).1 b)
+  pub convex_hull-zero : ⟦ convex_hull 𝕜 {E = E} ⟧ 𝟘 ≡ 𝟘
+  convex_hull-zero = convex_hull-singleton _
 
-  -- If `s` is a convex bounded set with a nonempty interior in a real normed space,
-  -- then there is a homeomorphism of the ambient space to itself
-  -- that sends the interior of `s` to the unit open ball
-  -- and the closure of `s` to the unit closed ball.
-  pub exists_Homeomorph-image-interior-closure-frontier-eq-unit_ball :
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E} (hc : Convex ℝ s)
-      (hne : Set.Nonempty (interior s)) (hb : Bornology.IsBounded s)
-      → ∃ λ (h : E ≃ₜ E).
-        ⟦ h ⟧ '' interior s ≡ ball 𝟘 𝟙
-        × (⟦ h ⟧ '' closure s ≡ closed_ball 𝟘 𝟙 × ⟦ h ⟧ '' frontier s ≡ sphere 𝟘 𝟙)
-  exists_Homeomorph-image-interior-closure-frontier-eq-unit_ball hc hne hb =
-      let instance i = NeZero.char_zero_one {M = ℝ} in
-      rw (IsOpen.interior-eq Metric.IsOpen-ball, closure-ball 𝟘 one-ne-zero,
-          frontier-ball 𝟘 one-ne-zero)
-        at
-        (exists_Homeomorph-image-eq hc hne (NormedSpace.IsVonNBounded-of_IsBounded ℝ hb)
-          (Convex.ball 𝟘 𝟙)
-          (rw (IsOpen.interior-eq Metric.IsOpen-ball) (Metric.Nonempty-ball.1 zero-lt-one))
-          (NormedSpace.IsVonNBounded-ball ℝ E 𝟙))
+  pub convex_hull-eq-zero : {s : Set E} → ⟦ convex_hull 𝕜 {E = E} ⟧ s ≡ 𝟘 ↔ s ≡ 𝟘
+  convex_hull-eq-zero = convex_hull-eq-singleton
+
+  pub convex_hull-pair :
+      ⦃or𝕜 : IsOrderedRing 𝕜⦄ (x y : E) → ⟦ convex_hull 𝕜 {E = E} ⟧ ｛ x ， y ｝ˢ ≡ x ─⟨ 𝕜 ⟩ y
+  convex_hull-pair x y =
+      le_antisymm
+        (convex_hull-min
+          (Set.insert-subset_iff.1
+            (left_mem-segment 𝕜 x y, Set.singleton-subset_iff.1 (right_mem-segment 𝕜 x y)))
+          (Convex.segment x y))
+        (segment-subset-convex_hull (Set.mem-insert x ｛ y ｝ˢ)
+          (Set.mem_of_subset_of_mem (Set.subset-insert x ｛ y ｝ˢ) (Set.mem-singleton y)))
+
+  pub convex_hull-convex_hull-union_left : (s t : Set E)
+      → ⟦ convex_hull 𝕜 {E = E} ⟧ (⟦ convex_hull 𝕜 {E = E} ⟧ s ∪ t)
+        ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ (s ∪ t)
+  convex_hull-convex_hull-union_left s t = ClosureOperator.closure-sup-closure_left _ _ _
+
+  pub convex_hull-convex_hull-union_right : (s t : Set E)
+      → ⟦ convex_hull 𝕜 {E = E} ⟧ (s ∪ ⟦ convex_hull 𝕜 {E = E} ⟧ t)
+        ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ (s ∪ t)
+  convex_hull-convex_hull-union_right s t = ClosureOperator.closure-sup-closure_right _ _ _
+
+pub mod Set where
+  pub mod Nonempty where
+    pub convex_hull {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+        ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+        → Nonempty s
+        → Nonempty (⟦ Up.Hull.convex_hull 𝕜 {E = E} ⟧ s)
+    convex_hull h = convex_hull-Nonempty_iff.1 h
+
+pub mod Convex where
+  pub Convex-remove_iff_not_mem-convex_hull_remove {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
+      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
+      (hs : Convex 𝕜 s) (x : E)
+      → Convex 𝕜 (s ∖ ｛ x ｝ˢ) ↔ x ∉ ⟦ Up.Hull.convex_hull 𝕜 {E = E} ⟧ (s ∖ ｛ x ｝ˢ)
+  unfolding Set Set.diff Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+  Convex-remove_iff_not_mem-convex_hull_remove {𝕜} {s} hs x =
+      (λ hsx hx. out_false ((rw (convex_hull-eq hsx) at hx) ⬝₁ ⬝ Set.mem-singleton x),
+        λ hx.
+          let h = Set.Subset.antisymm {a = s ∖ ｛ x ｝ˢ} (subset-convex_hull 𝕜 _) (
+            Set.Subset.fold λ y hy.
+              in_and (Set.Subset.unfold (convex_hull-min Set.sdiff-subset hs) y hy) (
+                in_all λ a.
+                  let hx' = rw (← out_eq a) at hx in
+                  let hy' = rw (← out_eq a) at hy in in_false (hx' hy'))) in
+          rw h (convex_hull 𝕜 (s ∖ ｛ x ｝ˢ)))
+
+pub mod IsLinearMap where
+  pub image-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄
+      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ {f : E → F} (hf : IsLinearMap 𝕜 f) (s : Set E)
+      → f '' ⟦ convex_hull 𝕜 {E = E} ⟧ s ≡ ⟦ convex_hull 𝕜 {E = F} ⟧ (f '' s)
+  image-convex_hull {𝕜} {f} hf s =
+      Set.Subset.antisymm
+        (Set.image-subset_iff.1 (
+          convex_hull-min (Set.image-subset_iff.0 (subset-convex_hull 𝕜 (f '' s)))
+            (Convex.IsLinear-preimage (Convex.convex_hull 𝕜 (f '' s)) hf)))
+        (convex_hull-min (Set.image_mono (subset-convex_hull 𝕜 s))
+          (Convex.IsLinear-image (Convex.convex_hull 𝕜 s) hf))
+
+pub mod LinearMap where
+  pub image-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mF : AddCommMonoid F⦄
+      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ (f : E →ₗ⟨ 𝕜 ⟩ F) (s : Set E)
+      → ⟦ f ⟧ '' ⟦ convex_hull 𝕜 {E = E} ⟧ s ≡ ⟦ convex_hull 𝕜 {E = F} ⟧ (⟦ f ⟧ '' s)
+  image-convex_hull f s = search (IsLinearMap.image-convex_hull, is_linear)
+
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  pub convex_hull-add-subset :
+      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      {s t : Set E}
+      → ⟦ convex_hull 𝕜 {E = E} ⟧ (s + t)
+        ⊆ ⟦ convex_hull 𝕜 {E = E} ⟧ s + ⟦ convex_hull 𝕜 {E = E} ⟧ t
+  convex_hull-add-subset {s} {t} =
+      convex_hull-min (Set.add-subset-add (subset-convex_hull 𝕜 s) (subset-convex_hull 𝕜 t))
+        (Convex.add (Convex.convex_hull 𝕜 s) (Convex.convex_hull 𝕜 t))
+
+  pub convex_hull-smul :
+      ⦃s𝕜 : CommSemiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+      (a : 𝕜) (s : Set E)
+      → ⟦ convex_hull 𝕜 {E = E} ⟧ (a • s) ≡ a • ⟦ convex_hull 𝕜 {E = E} ⟧ s
+  unfolding DFunLike.coe LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+  convex_hull-smul a s = sym (LinearMap.image-convex_hull (⟦ LinearMap.lsmul 𝕜 E ⟧ a) s)
+
+pub mod AffineMap where
+  pub image-convex_hull {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃gF : AddCommGroup F⦄
+      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mod𝕜F : Module 𝕜 F⦄ (f : E →ᵃ⟨ 𝕜 ， E ， F ⟩ F) (s : Set E)
+      → ⟦ f ⟧ᵃ '' ⟦ convex_hull 𝕜 {E = E} ⟧ s ≡ ⟦ convex_hull 𝕜 {E = F} ⟧ (⟦ f ⟧ᵃ '' s)
+  image-convex_hull {𝕜} f s =
+      Set.Subset.antisymm
+        (Set.image-subset_iff.1 (
+          convex_hull-min (Set.image-subset_iff.0 (subset-convex_hull 𝕜 (⟦ f ⟧ᵃ '' s)))
+            (Convex.affine-preimage f (Convex.convex_hull 𝕜 (⟦ f ⟧ᵃ '' s)))))
+        (convex_hull-min (Set.image_mono (subset-convex_hull 𝕜 s))
+          (Convex.affine-image f (Convex.convex_hull 𝕜 s)))
+
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : Ring 𝕜⦄
+    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
+  pub convex_hull-subset-affine_span :
+      (s : Set E) → ⟦ convex_hull 𝕜 {E = E} ⟧ s ⊆ ⟦ affine_span 𝕜 {V = E} s ⟧
+  convex_hull-subset-affine_span s =
+      search (convex_hull-min, AffineSubspace.convex, subset-affine_span)
+
+  pub affine_span-convex_hull :
+      (s : Set E) → affine_span 𝕜 {V = E} (⟦ convex_hull 𝕜 {E = E} ⟧ s) ≡ affine_span 𝕜 s
+  affine_span-convex_hull s =
+      le_antisymm (affine_span-le.1 (convex_hull-subset-affine_span s))
+        (affine_span_mono 𝕜 (subset-convex_hull 𝕜 s))
+
+  pub convex_hull-neg :
+      (s : Set E) → ⟦ convex_hull 𝕜 {E = E} ⟧ (- s) ≡ - ⟦ convex_hull 𝕜 {E = E} ⟧ s
+  unfolding AffineMap.id DFunLike.coe
+  convex_hull-neg s =
+      rw (← Set.image-neg-eq-neg, ← Set.image-neg-eq-neg)
+        (sym (AffineMap.image-convex_hull (- AffineMap.id 𝕜 E) s))
+
+  pub convex_hull-vadd :
+      (x : E) (s : Set E) → ⟦ convex_hull 𝕜 {E = E} ⟧ (x +ᵥ s) ≡ x +ᵥ ⟦ convex_hull 𝕜 {E = E} ⟧ s
+  unfolding AffineEquiv.const_vadd AffineEquiv.to_affine_map DFunLike.coe Equiv.const_vadd
+  convex_hull-vadd x s =
+      sym (AffineMap.image-convex_hull (AffineEquiv.to_affine_map (AffineEquiv.const_vadd 𝕜 E x)) s)
 
 -- ── rulesets
-pub ruleset simps = (gauge_rescale-zero)
+pub ruleset simps = (convex_hull-empty, convex_hull-eq-empty, convex_hull-Nonempty_iff,
+    convex_hull-singleton, convex_hull-eq-singleton, convex_hull-eq-zero, convex_hull-zero,
+    affine_span-convex_hull, convex_hull-univ, convex_hull-pair, convex_hull-IsClosed)
+
+pub ruleset gcongr = (convex_hull_mono)
+
+pub ruleset grw_rules = (convex_hull_mono)

@@ -1,251 +1,276 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds the bought instances that aren't whole, and an order in which to give them targets.
+//! Types, witnesses and instances, each stored once. Equal closed terms have the same id.
 
-ghost { from Rattle.specializer.specs.Internal.Ids use AreCalls, HeadCalls };
-ghost { from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow };
+ghost { from Rattle.mir.specs.Meaning use ty_of };
+ghost {
+  from Rattle.specializer.specs.Internal.Terms.Ids use
+    AreBelow, AreBelowIfSome, ArePlaced, AreStored, HasScalarsFirst, IsLoaded, ListVariants, free
+};
+ghost {
+  from Rattle.specializer.specs.Internal.Terms.Meaning use
+    is_reduced, is_type, is_value, is_wrapper, names_item, scalars
+};
+ghost { from Rattle.std_lemmas.specs.Maps use get };
+ghost { from RattleLemmas.Options use MatchOption };
+ghost { from native.Bool use eqb as nat_eq };
+ghost { from native.List use get_elem? as get_elem__ };
+ghost { from std.Option use some };
 
-use crate::graph::RecordId;
-use crate::table::{NONE, Table};
-use crate::terms::TermId;
+pub(crate) mod closed;
+pub(crate) mod constants;
+mod effort;
+pub(crate) mod evaluate;
+pub(crate) mod fields;
+mod intern;
+mod make;
+pub(crate) mod output;
+pub(crate) mod own;
+mod recipes;
+mod slots;
 
-#[derive(Clone, Copy)]
-struct Choice {
-    /// The instance isn't whole, and has no target yet.
-    is_undecided: bool,
-    /// The latest of its calls from bought instances, in `calls`, or `NONE`.
-    calls: u32,
-    /// How many of its callees aren't whole, and have no target yet.
-    waits_for: u32,
+use crate::table::{EMPTY, NONE, Span, Table};
+use base::ItemId;
+pub use effort::Effort;
+use effort::{Meter, NO_EFFORT};
+pub use fields::Bound;
+pub(crate) use intern::find_plain;
+pub use intern::mix;
+use layout::{Concrete, Layouts};
+use mir::{Format, IntTy, Ty};
+use slots::Slots;
+use std::collections::HashMap;
+
+pub type TermId = u32;
+
+/// An index into `items`.
+pub type Item = u32;
+
+/// These are the first terms.
+const SCALARS: [Ty; 20] = [
+    Ty::Unit,
+    Ty::Bool,
+    Ty::Usize,
+    Ty::Isize,
+    Ty::RawPointer,
+    Ty::NonNull,
+    Ty::Int(IntTy::U8),
+    Ty::Int(IntTy::I8),
+    Ty::Int(IntTy::U16),
+    Ty::Int(IntTy::I16),
+    Ty::Int(IntTy::U32),
+    Ty::Int(IntTy::I32),
+    Ty::Int(IntTy::U64),
+    Ty::Int(IntTy::I64),
+    Ty::Int(IntTy::U128),
+    Ty::Int(IntTy::I128),
+    Ty::Float(Format::Binary32),
+    Ty::Float(Format::Binary64),
+    Ty::MaybeNan(Format::Binary32),
+    Ty::MaybeNan(Format::Binary64),
+];
+
+pub const UNIT: TermId = 0;
+
+pub const BOOL: TermId = 1;
+
+pub const USIZE: TermId = 2;
+
+pub const POINTER: TermId = 4;
+
+pub const NON_NULL: TermId = 5;
+
+pub const BYTE: TermId = 6;
+
+pub const TAG: TermId = 10;
+
+pub const SCALAR_COUNT: u32 = 20;
+
+/// An array of nothing. It has no value, and stands for a term that an item names and lacks.
+pub const NOTHING: TermId = SCALAR_COUNT;
+
+/// How many terms there is room for at first.
+const ROOM: usize = 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Scalar,
+    /// Its payload and its one argument are the number's halves.
+    Const,
+    MaybeUninit,
+    Array,
+    Simd,
+    Named,
+    Impl,
+    /// With its generic arguments, this is an *instance*.
+    Function,
+    /// A copy of an instance, whose other arguments are the targets of its calls.
+    Partial,
+    /// Likewise where those are in a cycle. Its second argument is the purchase.
+    Private,
+    /// The shared code for an instance.
+    Shared,
+
+    // Evaluating removes these.
+    Parameter,
+    Part,
+    Method,
+    Apply,
 }
 
-const UNBOUGHT: Choice = Choice {
-    is_undecided: false,
-    calls: NONE,
-    waits_for: 0,
-};
-
 #[derive(Clone, Copy)]
-struct Call {
-    caller: RecordId,
-    callee: RecordId,
-    /// The call of the same instance before this one, or `NONE`.
-    earlier: u32,
+pub struct Node {
+    /// It is the same on every thread and in every crate.
+    pub hash: u64,
+    pub arguments: Span,
+    /// An item, or an index.
+    pub payload: u32,
+    /// A part's or a method's value, or an instance's number.
+    pub memo: u32,
+    /// Its value in the environment that is made of the arguments of `stamp`.
+    value: TermId,
+    stamp: TermId,
+    value_effort: Effort,
+    memo_effort: Effort,
+    pub kind: Kind,
+    /// Whether evaluating may change it.
+    pub is_open: bool,
+    pub depth: u16,
+}
+
+/// A declaration's terms, with its parameters left open.
+#[derive(Clone, Copy)]
+pub(crate) struct Recipe {
+    parameter_count: u32,
+    /// An impl's parts, or the spans of a type's variants.
+    first: Span,
+    /// An impl's methods, or all of a type's fields.
+    second: Span,
+    is_type: bool,
+    /// A type that asks nothing of its layout.
+    is_plain: bool,
 }
 
 #[derive(Drop)]
-pub struct Choices {
-    /// One for each record that there was at the start.
-    choices: Table<Choice>,
-    calls: Table<Call>,
-    pending: Table<RecordId>,
-    /// The instances that aren't whole.
-    pub partial: Table<RecordId>,
-    pub name: Table<TermId>,
-    /// The private copies whose calls have no targets yet.
-    pub copies: Table<RecordId>,
-    ghost has_calls: { AreCalls calls (length choices) },
-    ghost has_heads: { HeadCalls choices calls },
-    ghost has_pending: { AreBelow pending (length choices) },
-    ghost has_partial: { AreBelow partial (length choices) },
+pub struct Terms<'a> {
+    pub(crate) nodes: Table<Node>,
+    pub(crate) arguments: Table<TermId>,
+    /// A hash table of the nodes, with open addressing.
+    slots: Slots,
+    /// The arguments of the terms that are being built.
+    pending: Table<TermId>,
+    meter: Meter,
+
+    pub(crate) items: Table<ItemId>,
+    item_numbers: HashMap<ItemId, Item>,
+    recipes: Table<Option<Recipe>>,
+    variants: Table<Span>,
+    /// The terms of the item that is being read.
+    own: Table<TermId>,
+    aside: Table<TermId>,
+
+    shapes: fields::Shapes,
+    layouts: Layouts<'a>,
+    /// What each term is called in `layouts`, if it is there.
+    handles: Table<Option<Concrete>>,
+    /// Those of one term's arguments.
+    gathered: Table<Concrete>,
+    pub(crate) noted: fields::Noted<'a>,
+
+    output: output::Output,
+    laid: fields::Found,
+
+    ghost counted: { (20 < length nodes) × (length nodes < 2 ^ 32 - 1) },
+    ghost placed: { ArePlaced arguments items nodes },
+    ghost scalars_first: { HasScalarsFirst nodes },
+    ghost are_terms: { AreBelow arguments (length nodes) },
+    ghost has_slots: { 0 < free slots },
+    ghost slotted: { IsLoaded slots (length nodes) },
+    ghost numbered: {
+        (id item : ℕ) → get nat_eq item_numbers id ≡ Some item → item < length items
+    },
+    ghost has_recipes: { length recipes ≡ length items },
+    ghost stored: { AreStored arguments variants recipes },
+    ghost owns_terms: { AreBelow own (length nodes) },
+    ghost keeps_terms: { AreBelow aside (length nodes) },
+    ghost shaped: { ListVariants variants shapes.all },
+    ghost has_shapes: { AreBelowIfSome shapes.numbers (length shapes.all) },
+    ghost noted_written: { AreBelow output.written (length output.indices) },
 }
 
-impl Choices {
-    ghost { from RattleLemmas.Options use IfSome };
-    ghost { from native.List use get_elem? as slice_get };
+/// The parameters stand for the arguments of this term.
+#[derive(Clone, Copy)]
+pub struct Environment {
+    stamp: TermId,
+}
 
-    #[never_panics]
-    pub fn new() -> Self {
-        Choices {
-            choices: Table::new(),
-            calls: Table::new(),
-            pending: Table::new(),
-            partial: Table::new(),
-            name: Table::new(),
-            copies: Table::new(),
+pub const CLOSED: Environment = Environment { stamp: UNIT };
+
+#[inline]
+#[total]
+pub fn scalar(term: TermId) -> Option<Ty>
+    ensures { MatchOption result (20 ≤ term) λ ty. get_elem__ scalars term ≡ some (ty_of ty) }
+{
+    if term < SCALAR_COUNT {
+        Some(SCALARS[term as usize])
+    } else {
+        None
+    }
+}
+
+#[total]
+pub(crate) fn scalar_at(term: TermId) -> Ty
+    requires { term < 20 }
+    ensures { get_elem__ scalars term ≡ some (ty_of result) }
+{
+    SCALARS[term as usize]
+}
+
+impl Kind {
+    #[inline]
+    #[total]
+    pub fn is_type(self) -> bool
+        ensures { result ≡ is_type self }
+    {
+        matches!(
+            self,
+            Kind::Scalar | Kind::MaybeUninit | Kind::Array | Kind::Simd | Kind::Named
+        )
+    }
+
+    #[inline]
+    #[total]
+    fn is_value(self) -> bool
+        ensures { result ≡ is_value self }
+    {
+        match self {
+            Kind::Const | Kind::Impl => true,
+            _ => self.is_type(),
         }
     }
 
-    /// Forgets the latest choices, and makes room for this many records.
-    #[never_panics]
-    pub fn start(&mut self, count: u32)
-        ensures { length self.new.choices ≡ count }
+    #[inline]
+    #[total]
+    fn is_reduced(self) -> bool
+        ensures { result ≡ is_reduced self }
     {
-        self.forget_calls();
-        self.pending.clear();
-        self.partial.clear();
-        self.choices.resize(count, UNBOUGHT);
+        matches!(self, Kind::Part | Kind::Method | Kind::Apply)
     }
 
-    /// Once each instance is decided, only the ends of calls have anything to forget.
-    #[never_panics]
-    fn forget_calls(&mut self)
-        ensures { self.new.calls ≡ [] }
+    #[inline]
+    #[total]
+    pub(crate) fn is_wrapper(self) -> bool
+        ensures { result ≡ is_wrapper self }
     {
-        while let Some(call) = self.calls.pop() {
-            self.choices.put(call.caller, UNBOUGHT);
-            self.choices.put(call.callee, UNBOUGHT);
-        }
+        matches!(self, Kind::Partial | Kind::Private | Kind::Shared)
     }
 
-    #[never_panics]
-    pub fn note_call(&mut self, caller: RecordId, callee: RecordId, is_bought: bool)
-        requires { (caller < length self.old.choices) × (callee < length self.old.choices) }
-        ensures { length self.new.choices ≡ length self.old.choices }
+    #[inline]
+    #[total]
+    fn names_item(self) -> bool
+        ensures { result ≡ names_item self }
     {
-        if !is_bought {
-            self.add_pending(caller);
-            return;
-        }
-        let choice = self.choices.item(callee);
-        let calls = self.calls.push(Call {
-            caller,
-            callee,
-            earlier: choice.calls,
-        });
-        self.choices.put(callee, Choice { calls, ..choice });
-    }
-
-    /// Starts from those that call something that isn't bought.
-    #[never_panics]
-    pub fn find_partial(&mut self)
-        ensures { length self.new.choices ≡ length self.old.choices }
-    {
-        while let Some(id) = self.next_pending() {
-            if !self.choices.item(id).is_undecided {
-                self.partial.push(id);
-                self.decide(id, true);
-            }
-        }
-    }
-
-    /// It waits for good, and so do its callers.
-    #[never_panics]
-    pub fn hold(&mut self, id: RecordId)
-        requires { id < length self.old.choices }
-        ensures choices { length self.new.choices ≡ length self.old.choices }
-        ensures partial { self.new.partial ≡ self.old.partial }
-    {
-        self.count_wait(id, true);
-    }
-
-    /// Those that wait for nothing become pending.
-    #[never_panics]
-    pub fn find_ready(&mut self)
-        ensures { length self.new.choices ≡ length self.old.choices }
-    {
-        self.pending.clear();
-        for index in 0..self.partial.len() {
-            let id = self.partial.item(index);
-            if self.choices.item(id).waits_for == 0 {
-                self.add_pending(id);
-            }
-        }
-    }
-
-    #[never_panics]
-    fn add_pending(&mut self, id: RecordId)
-        requires { id < length self.old.choices }
-        ensures choices { self.new.choices ≡ self.old.choices }
-        ensures calls { self.new.calls ≡ self.old.calls }
-        ensures partial { self.new.partial ≡ self.old.partial }
-    {
-        self.pending.push(id);
-    }
-
-    #[never_panics]
-    pub fn next_pending(&mut self) -> Option<RecordId>
-        ensures choices { self.new.choices ≡ self.old.choices }
-        ensures is_record { IfSome result λ id. id < length self.old.choices }
-    {
-        self.pending.pop()
-    }
-
-    /// The callers that this affects become pending.
-    #[never_panics]
-    pub fn decide(&mut self, id: RecordId, is_undecided: bool)
-        requires { id < length self.old.choices }
-        ensures { length self.new.choices ≡ length self.old.choices }
-    {
-        let own = self.choices.item(id);
-        self.update(
-            id,
-            Choice {
-                is_undecided,
-                ..own
-            },
-        );
-        let mut next = own.calls;
-        while next != NONE {
-            let call = self.calls.item(next);
-            self.count_wait(call.caller, is_undecided);
-            next = call.earlier;
-        }
-    }
-
-    /// The instance keeps its calls.
-    #[never_panics]
-    fn update(&mut self, id: RecordId, choice: Choice)
-        requires {
-            (was : _) × (slice_get self.old.choices id ≡ Some was) × (choice.calls ≡ was.calls)
-        }
-        ensures choices { length self.new.choices ≡ length self.old.choices }
-        ensures calls { self.new.calls ≡ self.old.calls }
-        ensures partial { self.new.partial ≡ self.old.partial }
-        ensures copies { self.new.copies ≡ self.old.copies }
-    {
-        self.choices.put(id, choice);
-    }
-
-    #[never_panics]
-    fn count_wait(&mut self, caller: RecordId, is_undecided: bool)
-        requires { caller < length self.old.choices }
-        ensures choices { length self.new.choices ≡ length self.old.choices }
-        ensures calls { self.new.calls ≡ self.old.calls }
-        ensures partial { self.new.partial ≡ self.old.partial }
-    {
-        let choice = self.choices.item(caller);
-        let waits_for = if is_undecided {
-            choice.waits_for.wrapping_add(1)
-        } else {
-            choice.waits_for.wrapping_sub(1)
-        };
-        self.update(
-            caller,
-            Choice {
-                waits_for,
-                ..choice
-            },
-        );
-        if is_undecided || waits_for == 0 {
-            self.add_pending(caller);
-        }
-    }
-
-    /// The instance at this place in `partial`, if it has no target yet. It counts as decided now.
-    #[never_panics]
-    pub fn take_undecided(&mut self, index: u32) -> Option<RecordId>
-        requires { index < length self.old.partial }
-        ensures choices { length self.new.choices ≡ length self.old.choices }
-        ensures partial { self.new.partial ≡ self.old.partial }
-        ensures copies { self.new.copies ≡ self.old.copies }
-        ensures is_record { IfSome result λ id. id < length self.old.choices }
-    {
-        let id = self.partial.item(index);
-        let choice = self.choices.item(id);
-        if !choice.is_undecided {
-            return None;
-        }
-        let (is_undecided, waits_for) = (false, 0);
-        self.update(
-            id,
-            Choice {
-                is_undecided,
-                waits_for,
-                ..choice
-            },
-        );
-        Some(id)
+        matches!(self, Kind::Named | Kind::Impl | Kind::Function)
     }
 }

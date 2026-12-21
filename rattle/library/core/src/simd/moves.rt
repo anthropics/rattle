@@ -1,231 +1,187 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Moving lanes within and between vectors.
+//! The methods of vectors of numbers.
+//!
+//! In each trait, `lane` says what the operations do in one lane, and `lanes` lists a vector's lanes.
 
-use crate::simd::memory::element_or;
-use crate::simd::{LaneCount, Lanes, Simd, SupportedLaneCount};
+pub trait SimdUint {
+    type Scalar;
 
-/// The lanes at these indices, of one vector or of two laid end to end. It panics at an index past them.
-#[macro_export]
-macro_rules! simd_swizzle {
-    ($vector:expr, $indices:expr $(,)?) => {
-        $crate::simd::Simd::swizzle($vector, $indices)
-    };
-    ($first:expr, $second:expr, $indices:expr $(,)?) => {
-        $crate::simd::Simd::shuffle($first, $second, $indices)
-    };
+    ghost lane: { specs.simd.Lane Self-Scalar };
+    ghost lanes: { Self → List Self-Scalar };
+
+    fn wrapping_neg(self) -> Self
+        ensures { lanes result ≡ specs.simd.map (lane.sub lane.zero) (lanes self) };
+
+    fn abs_diff(self, other: Self) -> Self
+        ensures {
+            lanes result
+            ≡ specs.simd.zip_with (λ x y. lane.sub (lane.max x y) (lane.min x y)) (lanes self) (lanes other)
+        };
+
+    fn saturating_add(self, other: Self) -> Self
+        ensures { lanes result ≡ specs.simd.zip_with lane.saturating_add (lanes self) (lanes other) };
+
+    fn saturating_sub(self, other: Self) -> Self
+        ensures { lanes result ≡ specs.simd.zip_with lane.saturating_sub (lanes self) (lanes other) };
+
+    fn reduce_sum(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.add lane.zero (lanes self) };
+
+    fn reduce_product(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.mul lane.one (lanes self) };
+
+    fn reduce_min(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.min lane.greatest (lanes self) };
+
+    fn reduce_max(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.max lane.least (lanes self) };
+
+    fn reduce_and(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.and lane.all_ones (lanes self) };
+
+    fn reduce_or(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.or lane.zero (lanes self) };
+
+    fn reduce_xor(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.xor lane.zero (lanes self) };
 }
 
-impl<T: Lanes<N>, const N: usize> Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
-    #[inline]
-    pub fn reverse(self) -> Self
-        ensures { specs.simd.Picks N result self λ i. N - 1 - i }
-    {
-        if let Some(reversed) = T::reverse_lanes(self) {
-            return reversed;
-        }
-        let from = self.to_array();
-        let (mut to, mut i) = (from, 0);
-        while i < N {
-            to[i] = from[N - 1 - i];
-            i += 1;
-        }
-        Self::from_array(to)
-    }
+pub trait SimdInt {
+    type Scalar;
+    type Mask;
 
-    /// Lane `OFFSET % N` becomes the first.
-    #[inline]
-    pub fn rotate_elements_left<const OFFSET: usize>(self) -> Self
-        ensures { specs.simd.Picks N result (self ++ self) λ i. OFFSET % N + i }
-        panics_only_if { N ≡ 0 ⊎ 64 < N }
-    {
-        expect_count::<N>();
-        match T::rotate_lanes(self, OFFSET % N, true) {
-            Some(rotated) => rotated,
-            None => self.slid(self, OFFSET % N),
-        }
-    }
+    ghost lane: { specs.simd.Lane Self-Scalar };
+    ghost lanes: { Self → List Self-Scalar };
+    ghost bools: { Self-Mask → List Bool };
 
-    /// The first lane becomes lane `OFFSET % N`.
-    #[inline]
-    pub fn rotate_elements_right<const OFFSET: usize>(self) -> Self
-        ensures { specs.simd.Picks N result (self ++ self) λ i. N - OFFSET % N + i }
-        panics_only_if { N ≡ 0 ⊎ 64 < N }
-    {
-        expect_count::<N>();
-        match T::rotate_lanes(self, OFFSET % N, false) {
-            Some(rotated) => rotated,
-            None => self.slid(self, N - OFFSET % N),
-        }
-    }
+    /// The least number stays as it is.
+    fn abs(self) -> Self
+        ensures { lanes result ≡ specs.simd.map lane.abs (lanes self) };
 
-    /// Takes a lane from each in turn, and gives the first `N` of those and then the rest.
-    #[inline]
-    pub fn interleave(self, other: Self) -> (Self, Self)
-        ensures low { specs.simd.Picks N result.0 (self ++ other) (specs.simd.in_turn N) }
-        ensures high { specs.simd.Picks N result.1 (self ++ other) λ i. specs.simd.in_turn N (N + i) }
-        panics_only_if { N ≡ 0 ⊎ 64 < N }
-    {
-        expect_count::<N>();
-        match T::interleave_lanes(self, other) {
-            Some(both) => both,
-            None => (self.woven(other, 0), self.woven(other, N)),
-        }
-    }
+    fn saturating_neg(self) -> Self
+        ensures { lanes result ≡ specs.simd.map (lane.saturating_sub lane.zero) (lanes self) };
 
-    /// Undoes `interleave`. It gives the even lanes of both, and then the odd ones.
-    #[inline]
-    pub fn deinterleave(self, other: Self) -> (Self, Self)
-        ensures even { specs.simd.Picks N result.0 (self ++ other) λ i. 2 * i }
-        ensures odd { specs.simd.Picks N result.1 (self ++ other) λ i. 2 * i + 1 }
-        panics_only_if { N ≡ 0 ⊎ 64 < N }
-    {
-        expect_count::<N>();
-        match T::deinterleave_lanes(self, other) {
-            Some(both) => both,
-            None => (self.alternate(other, 0), self.alternate(other, 1)),
-        }
-    }
+    fn is_positive(self) -> Self::Mask
+        ensures { bools result ≡ specs.simd.map (lane.lt lane.zero) (lanes self) };
 
-    /// Keeps the first `M` lanes, and fills any more with `value`.
-    #[inline]
-    pub fn resize<const M: usize>(self, value: T) -> Simd<T, M>
-    where
-        T: Lanes<M>,
-        LaneCount<M>: SupportedLaneCount,
-        ensures { specs.simd.HasLanes M result λ i. specs.simd.get_or self i value }
-    {
-        let from = self.to_array();
-        let (mut to, mut i) = ([value; M], 0);
-        while i < M {
-            to[i] = element_or(true, from.as_slice(), i, value);
-            i += 1;
-        }
-        Simd::from_array(to)
-    }
+    fn is_negative(self) -> Self::Mask
+        ensures { bools result ≡ specs.simd.map (λ x. lane.lt x lane.zero) (lanes self) };
 
-    /// The lanes at these indices. It panics at one that is past the end.
-    #[inline]
-    pub fn swizzle<const M: usize>(self, indices: [usize; M]) -> Simd<T, M>
-    where
-        T: Lanes<M>,
-        LaneCount<M>: SupportedLaneCount,
-        ensures { specs.simd.Picks M result self λ i. specs.simd.get_or indices i 0 }
-        panics_only_if { N ≡ 0 ⊎ 64 < N ⊎ (specs.simd.are_below N indices ≡ false) }
-    {
-        expect_count::<N>();
-        let from = self.to_array();
-        let (mut to, mut i) = ([from[0]; M], 0);
-        while i < M {
-            let index = indices[i];
-            if index >= N {
-                abort();
-            }
-            to[i] = from[index];
-            i += 1;
-        }
-        Simd::from_array(to)
-    }
+    fn saturating_add(self, other: Self) -> Self
+        ensures { lanes result ≡ specs.simd.zip_with lane.saturating_add (lanes self) (lanes other) };
 
-    /// `swizzle`, where an index counts this vector's lanes, and then the other's.
-    #[inline]
-    pub fn shuffle<const M: usize>(self, other: Self, indices: [usize; M]) -> Simd<T, M>
-    where
-        T: Lanes<M>,
-        LaneCount<M>: SupportedLaneCount,
-        ensures { specs.simd.Picks M result (self ++ other) λ i. specs.simd.get_or indices i 0 }
-        panics_only_if { N ≡ 0 ⊎ 64 < N ⊎ (specs.simd.are_below (2 * N) indices ≡ false) }
-    {
-        expect_count::<N>();
-        let (first, second) = (self.to_array(), other.to_array());
-        let (mut to, mut i) = ([first[0]; M], 0);
-        while i < M {
-            let index = indices[i];
-            if index >= 2 * N {
-                abort();
-            }
-            to[i] = in_pair(&first, &second, index);
-            i += 1;
-        }
-        Simd::from_array(to)
-    }
+    fn saturating_sub(self, other: Self) -> Self
+        ensures { lanes result ≡ specs.simd.zip_with lane.saturating_sub (lanes self) (lanes other) };
 
-    #[inline]
-    fn slid(self, other: Self, start: usize) -> Self
-        requires { (N ≤ 64) × (start ≤ N) }
-        ensures { specs.simd.Picks N result (self ++ other) λ i. start + i }
-    {
-        let (first, second) = (self.to_array(), other.to_array());
-        let (mut to, mut i) = (first, 0);
-        while i < N {
-            to[i] = in_pair(&first, &second, start + i);
-            i += 1;
-        }
-        Self::from_array(to)
-    }
+    fn reduce_sum(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.add lane.zero (lanes self) };
 
-    #[inline]
-    fn woven(self, other: Self, start: usize) -> Self
-        requires { (N ≤ 64) × (start ≤ N) }
-        ensures { specs.simd.Picks N result (self ++ other) λ i. specs.simd.in_turn N (start + i) }
-    {
-        let (first, second) = (self.to_array(), other.to_array());
-        let (mut to, mut i) = (first, 0);
-        while i < N {
-            to[i] = in_pair(&first, &second, in_turn::<N>(start + i));
-            i += 1;
-        }
-        Self::from_array(to)
-    }
+    fn reduce_product(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.mul lane.one (lanes self) };
 
-    #[inline]
-    fn alternate(self, other: Self, start: usize) -> Self
-        requires { (N ≤ 64) × (start ≤ 1) }
-        ensures { specs.simd.Picks N result (self ++ other) λ i. 2 * i + start }
-    {
-        let (first, second) = (self.to_array(), other.to_array());
-        let (mut to, mut i) = (first, 0);
-        while i < N {
-            to[i] = in_pair(&first, &second, 2 * i + start);
-            i += 1;
-        }
-        Self::from_array(to)
-    }
+    fn reduce_min(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.min lane.greatest (lanes self) };
+
+    fn reduce_max(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.max lane.least (lanes self) };
+
+    fn reduce_and(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.and lane.all_ones (lanes self) };
+
+    fn reduce_or(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.or lane.zero (lanes self) };
+
+    fn reduce_xor(self) -> Self::Scalar
+        ensures { result ≡ specs.simd.foldl lane.xor lane.zero (lanes self) };
 }
 
-/// No other count is supported, but a proof can't tell that from the bound.
-#[inline]
-fn expect_count<const N: usize>()
-    ensures { (0 < N) × (N ≤ 64) }
-    panics_only_if { N ≡ 0 ⊎ 64 < N }
-{
-    if N == 0 || N > 64 {
-        abort();
-    }
+pub trait SimdFloat {
+    type Scalar;
+    type Mask;
+
+    ghost lane: { specs.simd.FloatLane };
+    ghost lanes: { Self → List specs.simd.Float };
+    ghost number: { Self-Scalar → specs.simd.Float };
+    ghost bools: { Self-Mask → List Bool };
+
+    fn abs(self) -> Self
+        ensures { lanes result ≡ specs.simd.map lane.abs (lanes self) };
+
+    fn is_nan(self) -> Self::Mask
+        ensures { bools result ≡ specs.simd.map (λ x. not (lane.eq x x)) (lanes self) };
+
+    /// It ignores a NaN.
+    fn simd_min(self, other: Self) -> Self
+        ensures { lanes result ≡ specs.simd.zip_with specs.plain_floats.least (lanes self) (lanes other) };
+
+    fn simd_max(self, other: Self) -> Self
+        ensures { lanes result ≡ specs.simd.zip_with specs.plain_floats.greatest (lanes self) (lanes other) };
+
+    fn reduce_sum(self) -> Self::Scalar
+        ensures {
+            specs.simd.forget_nan_bits (number result) ≡ specs.simd.foldl lane.add lane.minus_zero (lanes self)
+        };
+
+    fn reduce_product(self) -> Self::Scalar
+        ensures {
+            specs.simd.forget_nan_bits (number result) ≡ specs.simd.foldl lane.mul lane.one (lanes self)
+        };
 }
 
-#[inline]
-fn in_pair<T: Copy, const N: usize>(first: &[T; N], second: &[T; N], index: usize) -> T
-    requires { index < 2 * N }
-    ensures { specs.simd.get_elem? (first.now ++ second.now) index ≡ Some result }
-{
-    if index < N {
-        return first[index];
-    }
-    second[index - N]
-}
+pub trait StdFloat {
+    ghost format: { specs.lanes.Format };
+    ghost lane: { specs.simd.FloatLane };
+    ghost lanes: { Self → List specs.simd.Float };
 
-#[inline]
-fn in_turn<const N: usize>(turn: usize) -> usize
-    requires { (N ≤ 64) × (turn < 2 * N) }
-    ensures { (result ≡ specs.simd.in_turn N turn) × (result < 2 * N) }
-{
-    if turn % 2 == 0 {
-        return turn / 2;
-    }
-    N + turn / 2
+    /// `self * factor + term` in each lane, rounded once.
+    fn mul_add(self, factor: Self, term: Self) -> Self
+        ensures {
+            specs.simd.floats (lanes result)
+            ≡ specs.simd.zip_with3 lane.mul_add (lanes self) (lanes factor) (lanes term)
+        };
+
+    fn sqrt(self) -> Self
+        ensures { specs.simd.floats (lanes result) ≡ specs.simd.map lane.sqrt (lanes self) };
+
+    fn floor(self) -> Self
+        ensures { specs.simd.floats (lanes result) ≡ specs.simd.map lane.floor (lanes self) };
+
+    fn ceil(self) -> Self
+        ensures { specs.simd.floats (lanes result) ≡ specs.simd.map lane.ceil (lanes self) };
+
+    fn trunc(self) -> Self
+        ensures { specs.simd.floats (lanes result) ≡ specs.simd.map lane.trunc (lanes self) };
+
+    fn round(self) -> Self
+        ensures { specs.simd.floats (lanes result) ≡ specs.simd.map lane.round (lanes self) };
+
+    fn exp(self) -> Self
+        ensures near { specs.lanes.AllNear format specs.elementary.exp (lanes self) (lanes result) }
+        ensures same { specs.lanes.AllSame format specs.exp_model.exp64 (lanes self) (lanes result) };
+
+    fn exp2(self) -> Self
+        ensures near { specs.lanes.AllNear format specs.elementary.exp2 (lanes self) (lanes result) }
+        ensures same { specs.lanes.AllSame format specs.exp_model.exp2 (lanes self) (lanes result) };
+
+    fn ln(self) -> Self
+        ensures near { specs.lanes.AllNear format specs.elementary.ln (lanes self) (lanes result) }
+        ensures same { specs.lanes.AllSame format specs.log_model.ln64 (lanes self) (lanes result) };
+
+    fn log2(self) -> Self
+        ensures near { specs.lanes.AllNear format specs.elementary.log2 (lanes self) (lanes result) }
+        ensures same { specs.lanes.AllSame format specs.log_model.log2 (lanes self) (lanes result) };
+
+    fn log10(self) -> Self
+        ensures near { specs.lanes.AllNear format specs.elementary.log10 (lanes self) (lanes result) }
+        ensures same { specs.lanes.AllSame format specs.log_model.log10 (lanes self) (lanes result) };
+
+    fn sin(self) -> Self
+        ensures near { specs.lanes.AllNear format specs.elementary.sin (lanes self) (lanes result) }
+        ensures same { specs.lanes.AllSame format specs.trig_model.sin (lanes self) (lanes result) };
+
+    fn cos(self) -> Self
+        ensures near { specs.lanes.AllNear format specs.elementary.cos (lanes self) (lanes result) }
+        ensures same { specs.lanes.AllSame format specs.trig_model.cos (lanes self) (lanes result) };
 }

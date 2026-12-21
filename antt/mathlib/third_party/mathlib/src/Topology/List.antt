@@ -1,376 +1,563 @@
--- Copyright (c) 2019 Reid Barton. All rights reserved.
+-- Copyright (c) 2022 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topology on lists and vectors
+-- # Properties of maps that are local at the target or at the source.
+--
+-- We show that the following properties of continuous maps are local at the target :
+-- - `IsInducing`
+-- - `IsOpenMap`
+-- - `IsClosedMap`
+-- - `IsEmbedding`
+-- - `IsOpenEmbedding`
+-- - `IsClosedEmbedding`
+-- - `GeneralizingMap`
+--
+-- We show that the following properties of continuous maps are local at the source:
+-- - `IsOpenMap`
+-- - `GeneralizingMap`
 
-from mathlib.Batteries.Data.List.Basic use List-Forall₂-mere
-from mathlib.Control.Basic use map-seq, seq-map_assoc
-from mathlib.Control.Traversable.Basic use List-traversable, sequence, traverse
-from mathlib.Core.Control.Basic use Alternative-to_applicative
-use mathlib.Core.Control.Lawful.Basic.LawfulApplicative
-from mathlib.Data.Set.Functor use Set-alternative
-from mathlib.Data.Vector.Defs use List-Vector-coded, List-Vector-unwrap-cast, List-Vector-wrap-cast
-from mathlib.Instances.Parts.Topology use basics, filters, orders, product_spaces, sets
-use mathlib.Order.Defs.Prop.Pi
-from mathlib.Order.Filter.Map use
-    Filter-alternative, Filter-lawful_applicative, Filter-lawful_functor
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use
-    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, MulOne-to_mul,
-    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one, Nat-has_add, Nat-has_sub
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Operations.MapsTo
+use mathlib.Data.Set.Restrict.Injective
+use mathlib.Logic.Relation.Relation
+from mathlib.Order.Filter.Basic use Filter-complete_lattice
+from mathlib.Order.Filter.Defs use Filter-coded
 from mathlib.Prelude.Base use
-    Coded, Fin, List, Subtype, U, fun_ext⁻, in_and, in_refl, obtain, obtain₂, refl, suc, zero, ℕ, ⇑,
-    ⇓, ∃, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El, El-coded, El-encodes, El-mere, ap, eq-true, fun_ext, in_all₃, in_and, in_eq, in_ex,
+    logicᵖ, obtain, of_true, out_eq, out_ex, refl, subst, sym, ×_encodes, Π_coded, Π_congr, Σ_coded,
+    Ω_coded, ∃, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌⬝₀, ◌⬝₁,
+    ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Applicative-to_seq, Seq-seq, Set, Set-Unwrap-cast, Set-wrap-cast, id, le_rfl, pure, pure⟨◌⟩,
-    ◌<$>⟨◌⟩◌, ◌⊆◌
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousAdd, ContinuousAt, ContinuousAtᵖ, ContinuousMul, DiscreteTopology,
-    Eventuallyᵖ, Filter, Filter-coded, Filter-functor, IsOpenᵖ, Nat-discrete_topology,
-    Nat-topological_space, Tendsto, Tendstoᵖ, TopologicalSpace, continuous-add, continuous-mul,
-    continuous_at-fst, continuous_at-snd, mem-nhds_iff, mem_of_mem-nhds, nhds-prod-eq,
-    nhds_discrete, pure-le-nhds, ∀ᶠ, ◌×ᶠ◌, 𝓝◌
-use mathlib.Topology.Constructions.ContinuousAt
-use mathlib.Topology.Defs.Induced.Subtype
-use mathlib.Topology.Neighborhoods.IsOpen
-use mathlib.Topology.Order.Defs.DiscreteTopology
-from std.List use [], ◌∷◌
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Lattice-to_semilattice_inf,
+    Lattice-to_semilattice_sup, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeSup-to_partial_order, Set, Set-Elem-sort, Set-has_compl, Set-has_inter, Set-has_le,
+    Set-has_membership, Set-is_concrete_le, SetLike-has_membership, and_congr, forall_and,
+    inf-eq_left, is_concrete_le, set_of, top-le_iff, ⋃◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⨆◌
+use mathlib.Topology.Compactness.Compact.IsCompact
+from mathlib.Topology.Constructions use continuous-Subtype-val
+use mathlib.Topology.Continuous.DenseRange
+from mathlib.Topology.Defs.Basic use
+    Continuous, DenseRange, IsClosed, IsClosed-mere, IsClosedMap, IsLocallyClosed, IsOpen,
+    IsOpenMap, IsOpenQuotientMap, TopologicalSpace, coborder
+from mathlib.Topology.Defs.Filter use ◌⤳◌
+from mathlib.Topology.Defs.Induced use
+    IsClosedEmbedding, IsEmbedding, IsInducing, IsOpenEmbedding, Subtype-topological_space
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, IsHomeomorph
+use mathlib.Topology.Homeomorph.Lemmas.IsHomeomorph
+from mathlib.Topology.Inseparable use GeneralizingMap, GeneralizingMapᵖ
+use mathlib.Topology.Inseparable.Specializes
+use mathlib.Topology.Inseparable.StableUnderGeneralization
+use mathlib.Topology.LocallyClosed.IsLocallyClosed
+from mathlib.Topology.Maps.Proper.Basic use IsProperMap
+from mathlib.Topology.Sets.OpenCover use IsOpenCover
+from mathlib.Topology.Sets.Opens use
+    Opens, Opens-coded, Opens-complete_lattice, Opens-set_like, Opens-set_like-coe,
+    Opens-set_like-sort
+use mathlib.Topology.Sets.Opens.Opens
+use std.Logic.Iff
 mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
-  pub from mathlib.Topology.Continuous.Continuous use comp, iff_ContinuousAt
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono, true
+  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk, restrict_preimage
+  pub from mathlib.Topology.Continuous.Continuous use comp'
+  pub from mathlib.Topology.Defs.Basic.Continuous use IsOpen-preimage
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
 mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use coded, functor, has_pure, map, mem_of_superset
-  pub from mathlib.Order.Filter.ListTraverse.Filter use mem-traverse, mem-traverse_iff
+  pub from mathlib.Order.Filter.Basic.Filter use le-principal_iff
+  pub from mathlib.Order.Filter.Defs.Filter use comap, map
   pub from mathlib.Order.Filter.Map.Filter use
-      map-pure, map_def, map_mono, seq-eq-Filter-seq, seq-pure, seq_mono
-  pub from mathlib.Order.Filter.Prod.Filter use
-      map-prod, prod-eq, prod-pure, tendsto-fst, tendsto-snd
+      Subtype-coe-map-comap, comap-comap, preimage-mem-comap
+pub mod GeneralizingMap where
+  pub from mathlib.Topology.Inseparable.GeneralizingMap use comp
+mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use
+      is_embedding, surjective, symm, symm_apply_apply
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use trans
+  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
+mod IsClosed where
+  pub from mathlib.Topology.Defs.Basic.IsClosed use mk
+  pub from mathlib.Topology.Order.Defs.IsClosed use induced_iff
+pub mod IsClosedEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use
+      IsClosed-range, iff, mk, to_is_embedding
+pub mod IsClosedMap where
+  pub from mathlib.Topology.Defs.Basic.IsClosedMap use fold, «unfold»
+pub mod IsEmbedding where
+  pub from mathlib.Topology.Compactness.Compact.IsEmbedding use IsCompact-iff
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use comp, of_comp
+  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.IsEmbedding use to_homeomorph
+pub mod IsInducing where
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.Maps.Basic.IsInducing use
+      IsClosed-preimage, iff_nhds, nhds-eq-comap, of_comp_iff
+mod IsOpen where
+  pub from mathlib.Topology.Basic.IsOpen use compl_iff, i_union
+  pub from mathlib.Topology.Constructions.IsOpen use IsOpenEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Inseparable.IsOpen use stable_under_generalization
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Order.Defs.IsOpen use induced, induced_iff
+pub mod IsOpenCover where
+  pub from mathlib.Topology.Sets.OpenCover.IsOpenCover use
+      exists_mem, i_sup-Set-eq-univ, i_union-inter, mk
+pub mod IsOpenEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use IsOpen-range, iff, mk, to_is_embedding
+  pub from mathlib.Topology.Inseparable.IsOpenEmbedding use generalizing_map
+  pub from mathlib.Topology.LocallyClosed.IsOpenEmbedding use coborder-preimage
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use
+      IsOpen-iff_image-IsOpen, continuous, is_open_map, map-nhds-eq
+pub mod IsOpenMap where
+  pub from mathlib.Topology.Defs.Basic.IsOpenMap use fold, «unfold»
+  pub from mathlib.Topology.Maps.Basic.IsOpenMap use comp, preimage-closure-eq-closure-preimage
+pub mod IsOpenQuotientMap where
+  pub from mathlib.Topology.Defs.Basic.IsOpenQuotientMap use continuous, is_open_map, mk, surjective
+pub mod IsProperMap where
+  pub from mathlib.Topology.Maps.Proper.Basic.IsProperMap use
+      IsCompact-preimage, continuous, iff_IsClosedMap-and-IsCompact_fibers, is_closed_map
+pub mod Set where
+  pub from mathlib.Data.Set.Basic.Set use inter-univ, univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Image.Set use
+      image-comp, image-preimage-eq-inter-range, image-singleton, preimage-eq-univ_iff
+  pub from mathlib.Data.Set.Lattice.Image.Set use
+      Injective-iff_Injective_of_i_union-eq-univ, Surjective-iff_Surjective_of_i_union-eq-univ,
+      image-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset_iff, inter-i_union
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage, mem-range
+  pub from mathlib.Data.Set.Restrict.Set use
+      image-restrict_preimage, image-val-preimage-restrict_preimage, range-restrict_preimage
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range, restrict_preimage
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+mod Subtype where
+  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
+  pub from mathlib.Data.Subtype.Subtype use coe_inj
+  pub from mathlib.Topology.Inseparable.Subtype use Specializes_iff
+  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
+  pub from mathlib.Data.Set.Restrict.Surjective use restrict_preimage
 
-mod Lean where
-  pub mod Functor where
-    pub from mathlib.Core.Control.Lawful.Basic.Lean.Functor use map-map
+pub mod Set where
+  pub restrict_preimage-IsInducing {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsInducing f)
+      → IsInducing (restrict_preimage s f)
+  unfolding MapsTo.restrict restrict_preimage Subtype.map
+  restrict_preimage-IsInducing s h = (IsInducing.of_comp_iff IsInducing.subtype_val).0 (
+      IsInducing.iff_nhds.1 λ x.
+        IsInducing.nhds-eq-comap IsInducing.subtype_val x
+        ∙ ap (Filter.comap λ a. a.0) (IsInducing.nhds-eq-comap h x.0)
+        ∙ Filter.comap-comap)
 
-pub mod List where
-  pub from mathlib.Batteries.Data.List.Basic.List use Forall₂
-  pub from mathlib.Control.Traversable.Basic.List use traversable
-  pub from mathlib.Control.Traversable.Instances.List use mem-traverse, traverse-cons, traverse-nil
-  pub from mathlib.Core.Prelude.List use coded, cons-at, length, nil-at
-  pub from mathlib.Data.List.Forall2.List use forall₂_cons_right_iff, forall₂_nil_right_iff
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use traverse
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      erase_idx, foldr, insert_idx, modify_tail_idx, modify_tail_idx-go, prod, sum
-  unfoldable pub from mathlib.Data.Vector.Defs.List use Vector
+pub mod IsInducing where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsInducing f)
+      → IsInducing (Set.restrict_preimage s f)
+  restrict_preimage s h = search Set.restrict_preimage-IsInducing
 
-  pub mod Forall₂ where
-    pub from mathlib.Batteries.Data.List.Basic.List.Forall₂ use cons, nil
-    pub from mathlib.Data.List.Forall2.List.Forall₂ use imp
+pub mod Set where
+  pub restrict_preimage-IsEmbedding {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsEmbedding f)
+      → IsEmbedding (restrict_preimage s f)
+  restrict_preimage-IsEmbedding s h =
+      search (IsInducing.restrict_preimage, Injective.restrict_preimage)
 
-  pub mod Vector where
-    pub from mathlib.Data.Vector.Basic.List.Vector use cons-val, erase_idx-val, insert_idx-val
-    pub from mathlib.Data.Vector.Defs.List.Vector use erase_idx
-    unfoldable pub from mathlib.Data.Vector.Basic.List.Vector use insert_idx
-    unfoldable pub from mathlib.Data.Vector.Defs.List.Vector use cons
+pub mod IsEmbedding where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsEmbedding f)
+      → IsEmbedding (Set.restrict_preimage s f)
+  restrict_preimage s h = search Set.restrict_preimage-IsEmbedding
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use coded
-  pub from mathlib.Data.Set.Image.Set use image_mono
-  pub from mathlib.Data.Set.Lattice.Image.Set use seq_mono
-  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+pub mod Set where
+  pub restrict_preimage-IsOpenEmbedding {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsOpenEmbedding f)
+      → IsOpenEmbedding (restrict_preimage s f)
+  restrict_preimage-IsOpenEmbedding {f} s h =
+      IsOpenEmbedding.mk (IsEmbedding.restrict_preimage s (IsOpenEmbedding.to_is_embedding h)) (
+        rw (range-restrict_preimage s f)
+          (Continuous.IsOpen-preimage continuous-Subtype-val _ (IsOpenEmbedding.IsOpen-range h)))
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl, trans
+pub mod IsOpenEmbedding where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsOpenEmbedding f)
+      → IsOpenEmbedding (Set.restrict_preimage s f)
+  restrict_preimage s h = search Set.restrict_preimage-IsOpenEmbedding
 
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Prod.Tendsto use prod_map, prod_mk
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, id, map'_iff, pure, pure-pure, pure_left
-  pub from mathlib.Topology.Constructions.Tendsto use Subtype-rng
-  pub from mathlib.Topology.Neighborhoods.Tendsto use pure-nhds
+pub mod Set where
+  pub restrict_preimage-IsClosedEmbedding {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsClosedEmbedding f)
+      → IsClosedEmbedding (restrict_preimage s f)
+  restrict_preimage-IsClosedEmbedding {f} s h =
+      IsClosedEmbedding.mk (IsEmbedding.restrict_preimage s (IsClosedEmbedding.to_is_embedding h)) (
+        rw (range-restrict_preimage s f) (
+          IsInducing.IsClosed-preimage IsInducing.subtype_val (range f)
+            (IsClosedEmbedding.IsClosed-range h)))
 
-mod TopologicalSpace where
-  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use IsOpenᵖ
-  pub from mathlib.Topology.Order.Defs.TopologicalSpace use mk_of_nhds, nhds-mk_of_nhds
+pub mod IsClosedEmbedding where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (s : Set β) (h : IsClosedEmbedding f)
+      → IsClosedEmbedding (Set.restrict_preimage s f)
+  restrict_preimage s h = search Set.restrict_preimage-IsClosedEmbedding
 
-mod Root where
-  pub from mathlib.Control.Traversable.Basic use traverse
+pub mod IsClosedMap where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (H : IsClosedMap f) (s : Set β)
+      → IsClosedMap (Set.restrict_preimage s f)
+  restrict_preimage {f} H s = fold λ t ht. obtain (IsClosed.induced_iff.0 ht) λ u' hu. rw (← hu.1) (
+      IsClosed.induced_iff.1
+        (∣ (f '' u', (IsClosedMap.unfold H u' hu.0, rw Set.image-restrict_preimage refl)) ∣₁))
 
-pub mod List where
-  instance abbrev pub topological_space {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ → TopologicalSpace (List α)
-  topological_space {α} = TopologicalSpace.mk_of_nhds (
-      Root.traverse ⦃ct = _⦄ ⦃i = traversable⦄ {m = λ X. Filter X.carrier}
-        ⦃cm = λ X. Filter.coded ⦃cα = X.coded⦄⦄ (𝓝◌ {X = α}))
+pub mod IsOpenMap where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (H : IsOpenMap f) (s : Set β)
+      → IsOpenMap (Set.restrict_preimage s f)
+  restrict_preimage {f} H s = fold λ t ht. obtain (IsOpen.induced_iff.0 ht) λ u' hu. rw (← hu.1) (
+      IsOpen.induced_iff.1
+        (∣ (f '' u', (IsOpenMap.unfold H u' hu.0, rw Set.image-restrict_preimage refl)) ∣₁))
 
-pub from List use topological_space as List-topological_space
+pub mod GeneralizingMap where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (H : GeneralizingMap f) (s : Set β)
+      → GeneralizingMap (Set.restrict_preimage s f)
+  unfolding GeneralizingMapᵖ MapsTo.restrict Relation.Fibrationᵖ Set.Unwrapᵖ Set.restrict_preimage
+      Subtype.map ◌∈ᵖ◌
+  restrict_preimage H s = in_all₃ λ x y hy.
+      obtain (out_ex (H ⬝ x.0 ⬝ y.0 ⬝ Specializes.map hy continuous-Subtype-val)) λ a p.
+        in_ex (a, rw (out_eq (p ⬝₁)) y.1)
+          (in_and ((Subtype.Specializes_iff _ x).1 (p ⬝₀))
+            (in_eq (Subtype.coe_inj.0 (out_eq (p ⬝₁)))))
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-  pub nhds-List : (as' : List α)
-      → 𝓝 as'
-        ≡ traverse ⦃ct = _⦄ ⦃i = List.traversable⦄ ⦃cm = λ X. Filter.coded ⦃cα = X.coded⦄⦄ 𝓝◌ as'
-  unfolding List.traverse sequence
-  nhds-List as' = TopologicalSpace.nhds-mk_of_nhds _ as' (Pi.le_def.1 P0) λ l s hs.
-      obtain ((Filter.mem-traverse_iff l s).0 hs) λ us h. obtain (Q l us h.0) λ v hv.
-        Eventually.mono (E l v hv.0) λ u hu.
-          Filter.mem_of_superset
-            (Filter.mem-traverse u v (W l u v hv.0 ((List.mem-traverse {f = id} v u).0 hu)))
-            (Set.Subset.trans hv.1 h.1)
+pub mod IsProperMap where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (H : IsProperMap f) (s : Set β)
+      → IsProperMap (Set.restrict_preimage s f)
+  restrict_preimage H s =
+      iff_IsClosedMap-and-IsCompact_fibers.1 (Continuous.restrict_preimage (continuous H),
+        (IsClosedMap.restrict_preimage (is_closed_map H) s,
+        λ y. (IsEmbedding.IsCompact-iff IsEmbedding.subtype_val).1 (
+          rw (Set.image-val-preimage-restrict_preimage s, Set.image-singleton)
+            (IsCompact-preimage H IsCompact.singleton))))
+
+pub mod IsOpenQuotientMap where
+  pub restrict_preimage {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tβ : TopologicalSpace β⦄ {f : α → β} (H : IsOpenQuotientMap f) (s : Set β)
+      → IsOpenQuotientMap (Set.restrict_preimage s f)
+  restrict_preimage H s =
+      mk (Surjective.restrict_preimage s (surjective H))
+        (Continuous.restrict_preimage (continuous H))
+        (IsOpenMap.restrict_preimage (is_open_map H) s)
+
+pub mod IsOpenCover where
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      {U : ι → Opens β} where
+    pub IsOpen-iff_inter :
+        {s : Set β} (hU : IsOpenCover U) → IsOpen s ↔ ((i : ι) → IsOpen (s ∩ ⟦ U i ⟧))
+    IsOpen-iff_inter {s} hU = (λ H i. IsOpen.inter H (Opens.is_open (U i)),
+        λ H.
+          rw (← Set.inter-i_union s λ i. ⟦ U i ⟧, i_sup-Set-eq-univ hU, Set.inter-univ) at
+            (IsOpen.i_union H))
+
+    pub IsOpen-iff_coe-preimage : {s : Set β} (hU : IsOpenCover U)
+        → IsOpen s ↔ ((i : ι) → IsOpen ((λ (a : ↥ (U i)). a.0) ⁻¹' s))
+    unfolding Set SetLike.coe ◌∈ᵖ◌
+    IsOpen-iff_coe-preimage {s} hU = Iff.trans (IsOpen-iff_inter hU) (
+        Π_congr λ i.
+          let e =
+            IsOpenEmbedding.IsOpen-iff_image-IsOpen
+              (IsOpen.IsOpenEmbedding-subtype_val (Opens.is_open' (U i))) {s = (λ a. a.0) ⁻¹' s} in
+          Iff.symm (rw (Set.image-preimage-eq-inter-range, Subtype.range-coe-Subtype) at e))
+
+    pub IsClosed-iff_coe-preimage : (hU : IsOpenCover U) {s : Set β}
+        → IsClosed s ↔ ((i : ι) → IsClosed ((λ (a : ↥ (U i)). a.0) ⁻¹' s))
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    IsClosed-iff_coe-preimage hU =
+        Iff.trans (Iff.symm IsOpen.compl_iff)
+          (Iff.trans (IsOpen-iff_coe-preimage hU) (Π_congr λ i. IsOpen.compl_iff))
+
+    pub IsLocallyClosed-iff_coe-preimage : (hU : IsOpenCover U) {s : Set β}
+        → IsLocallyClosed s ↔ ((i : ι) → IsLocallyClosed ((λ (a : ↥ (U i)). a.0) ⁻¹' s))
+    unfolding ◌∈ᵖ◌
+    IsLocallyClosed-iff_coe-preimage hU {s} =
+        let this : (i : ι) → coborder ((λ (a : ↥ (U i)). a.0) ⁻¹' s) ≡ (λ a. a.0) ⁻¹' coborder s =
+          λ i.
+            IsOpenEmbedding.coborder-preimage
+              (IsOpen.IsOpenEmbedding-subtype_val (Opens.is_open (U i))) s in
+        simp (IsLocallyClosed.iff_IsOpen-coborder, IsOpen-iff_coe-preimage hU, this) Iff.rfl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        {f : α → β} {U : ι → Opens β} (hU : IsOpenCover U) where
+      pub IsOpenMap-iff_restrict_preimage :
+          IsOpenMap f ↔ ((i : ι) → IsOpenMap (Set.restrict_preimage (U i).carrier f))
+      unfolding MapsTo.restrict Set Set.restrict_preimage SetLike.coe Subtype.map ◌∈ᵖ◌
+      IsOpenMap-iff_restrict_preimage = (λ h i. IsOpenMap.restrict_preimage h _,
+          λ H. IsOpenMap.fold λ s hs. (IsOpen-iff_coe-preimage hU).1 λ i.
+            rw (img s i) (IsOpenMap.unfold (H i) _ (IsOpen.preimage continuous-Subtype-val hs)))
+        where
+          img : (s : Set α) (i : ι)
+              → (λ a. a.0) ⁻¹' (f '' s)
+                ≡ Set.restrict_preimage (U i).carrier f '' ((λ a. a.0) ⁻¹' s)
+          img s i = Set.ext λ x.
+              (λ h.
+                  obtain
+                    ((Set.mem-image f s x.0).0
+                      ((Set.mem-preimage {f = λ x'. x'.0} {s = f '' s} {a = x}).0 h))
+                    λ a (ha, e). (Set.mem-image _ _ x).1 (
+                      ∣ ((a, rw (← e) at x.1),
+                        ((Set.mem-preimage {α = ↥ (f ⁻¹' (U i).carrier)} {f = λ x'. x'.0} {s = s}
+                            {a = (a, rw (← e) at x.1)}).1
+                          ha,
+                        Subtype.coe_inj.0 e)) ∣₁),
+                λ h. obtain ((Set.mem-image _ _ x).0 h) λ b (hb, e).
+                  (Set.mem-preimage {f = λ x'. x'.0} {s = f '' s} {a = x}).1 (
+                    (Set.mem-image f s x.0).1 (
+                      ∣ (b.0, ((Set.mem-preimage {f = λ x'. x'.0} {s = s} {a = b}).0 hb,
+                        ap (λ z. z.0) e)) ∣₁)))
+
+      pub IsClosedMap-iff_restrict_preimage :
+          IsClosedMap f ↔ ((i : ι) → IsClosedMap (Set.restrict_preimage (U i).carrier f))
+      unfolding MapsTo.restrict Set Set.restrict_preimage SetLike.coe Subtype.map ◌∈ᵖ◌
+      IsClosedMap-iff_restrict_preimage = (λ h i. IsClosedMap.restrict_preimage h _,
+          λ H. IsClosedMap.fold λ s hs. (IsClosed-iff_coe-preimage hU).1 λ i. rw (img s i) (
+            IsClosedMap.unfold (H i) _
+              (IsClosed.mk (IsOpen.preimage continuous-Subtype-val hs.is_open_compl'))))
+        where
+          img : (s : Set α) (i : ι)
+              → (λ a. a.0) ⁻¹' (f '' s)
+                ≡ Set.restrict_preimage (U i).carrier f '' ((λ a. a.0) ⁻¹' s)
+          img s i = Set.ext λ x.
+              (λ h.
+                  obtain
+                    ((Set.mem-image f s x.0).0
+                      ((Set.mem-preimage {f = λ x'. x'.0} {s = f '' s} {a = x}).0 h))
+                    λ a (ha, e). (Set.mem-image _ _ x).1 (
+                      ∣ ((a, rw (← e) at x.1),
+                        ((Set.mem-preimage {α = ↥ (f ⁻¹' (U i).carrier)} {f = λ x'. x'.0} {s = s}
+                            {a = (a, rw (← e) at x.1)}).1
+                          ha,
+                        Subtype.coe_inj.0 e)) ∣₁),
+                λ h. obtain ((Set.mem-image _ _ x).0 h) λ b (hb, e).
+                  (Set.mem-preimage {f = λ x'. x'.0} {s = f '' s} {a = x}).1 (
+                    (Set.mem-image f s x.0).1 (
+                      ∣ (b.0, ((Set.mem-preimage {f = λ x'. x'.0} {s = s} {a = b}).0 hb,
+                        ap (λ z. z.0) e)) ∣₁)))
+
+      pub IsInducing-iff_restrict_preimage : (h : Continuous f)
+          → IsInducing f ↔ ((i : ι) → IsInducing (Set.restrict_preimage (U i).carrier f))
+      unfolding MapsTo.restrict Set Set.Unwrapᵖ Set.restrict_preimage SetLike.coe Subtype.map ◌∈ᵖ◌
+      IsInducing-iff_restrict_preimage h = (λ H i. Set.restrict_preimage-IsInducing _ H,
+          λ H. IsInducing.iff_nhds.1 λ x. obtain (exists_mem hU (f x)) λ i hi.
+            let o = Continuous.IsOpen-preimage h _ (Opens.is_open' (U i)) in
+            let p : ↥ (f ⁻¹' (U i).carrier) = (x, hi) in
+            let hc = (IsInducing.of_comp_iff IsInducing.subtype_val).1 (H i) in
+            sym (IsOpenEmbedding.map-nhds-eq (IsOpen.IsOpenEmbedding-subtype_val o) p)
+            ∙ ap (Filter.map λ a. a.0) (IsInducing.nhds-eq-comap hc p ∙ sym Filter.comap-comap)
+            ∙ Filter.Subtype-coe-map-comap _ _
+            ∙ inf-eq_left.1 (Filter.le-principal_iff.1 (Filter.preimage-mem-comap
+                (IsOpen.mem-nhds (Opens.is_open' (U i)) hi))))
+
+      pub IsEmbedding-iff_restrict_preimage : (h : Continuous f)
+          → IsEmbedding f ↔ ((i : ι) → IsEmbedding (Set.restrict_preimage (U i).carrier f))
+      unfolding SetLike.coe
+      IsEmbedding-iff_restrict_preimage h =
+          let I = IsInducing-iff_restrict_preimage h in
+          let J = Set.Injective-iff_Injective_of_i_union-eq-univ (i_sup-Set-eq-univ hU) in
+          (λ e i. record {
+            to_is_inducing' = I.0 e.to_is_inducing' i;
+            injective' = J.0 e.injective' i;
+          },
+            λ H. record {
+              to_is_inducing' = I.1 λ i. (H i).to_is_inducing';
+              injective' = J.1 λ i. (H i).injective';
+            })
+
+      pub IsOpenEmbedding-iff_restrict_preimage : (h : Continuous f)
+          → IsOpenEmbedding f ↔ ((i : ι) → IsOpenEmbedding (Set.restrict_preimage (U i).carrier f))
+      unfolding SetLike.coe ◌∈ᵖ◌
+      IsOpenEmbedding-iff_restrict_preimage h = simp IsOpenEmbedding.iff (
+          simp forall_and (
+            and_congr (IsEmbedding-iff_restrict_preimage h)
+              (simp Set.range-restrict_preimage (IsOpen-iff_coe-preimage hU))))
+
+      pub IsClosedEmbedding-iff_restrict_preimage : (h : Continuous f)
+          → IsClosedEmbedding f
+            ↔ ((i : ι) → IsClosedEmbedding (Set.restrict_preimage (U i).carrier f))
+      unfolding SetLike.coe ◌∈ᵖ◌
+      IsClosedEmbedding-iff_restrict_preimage h = simp IsClosedEmbedding.iff (
+          simp forall_and (
+            and_congr (IsEmbedding-iff_restrict_preimage h)
+              (simp Set.range-restrict_preimage (IsClosed-iff_coe-preimage hU))))
+
+      pub IsHomeomorph-iff_restrict_preimage : (h : Continuous f)
+          → IsHomeomorph f ↔ ((i : ι) → IsHomeomorph (Set.restrict_preimage (U i).carrier f))
+      unfolding SetLike.coe
+      IsHomeomorph-iff_restrict_preimage h = simp IsHomeomorph.iff_IsEmbedding-Surjective (
+          simp forall_and (
+            simp (← IsEmbedding-iff_restrict_preimage h) (
+              simp (Set.Surjective-iff_Surjective_of_i_union-eq-univ (i_sup-Set-eq-univ hU))
+                Iff.rfl)))
+
+    pub DenseRange-iff_restrict_preimage {μ} :
+        ⦃tβ : TopologicalSpace β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {f : α → β} {U : ι → Opens β}
+        (hU : IsOpenCover U)
+        → DenseRange f ↔ ((i : ι) → DenseRange (Set.restrict_preimage (U i).carrier f))
+    unfolding Set SetLike.coe ◌∈ᵖ◌
+    DenseRange-iff_restrict_preimage {ι} {f} {U} hU =
+        simp (DenseRange.iff_closure-range, Set.range-restrict_preimage,
+            ← λ (i : ι).
+              IsOpenMap.preimage-closure-eq-closure-preimage
+                (IsOpenEmbedding.is_open_map (IsOpen.IsOpenEmbedding-subtype_val (U i).is_open''))
+                continuous-Subtype-val (Set.range f),
+            Set.preimage-eq-univ_iff, Subtype.range-coe-Subtype, ← Set.i_union-subset_iff)
+          (Iff.trans (Iff.symm Set.univ-subset_iff)
+            let e : ⋃ (λ i. set_of (◌∈ᵖ U i)) ≡ Set.univ = i_sup-Set-eq-univ hU in rw e Iff.rfl)
+
+    mod _ {μ} ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        {f : α → β} where
+      pub GeneralizingMap-iff_restrict_preimage : {U : ι → Opens β} (hU : IsOpenCover U)
+          → GeneralizingMap f ↔ ((i : ι) → GeneralizingMap (Set.restrict_preimage (U i).carrier f))
+      unfolding GeneralizingMapᵖ MapsTo.restrict Set Set.restrict_preimage SetLike.coe Subtype.map
+          ◌∈ᵖ◌
+      GeneralizingMap-iff_restrict_preimage {U} hU =
+          (λ hf i. GeneralizingMap.restrict_preimage hf (U i).carrier,
+            λ hf. Relation.Fibration.fold λ x y h. obtain (exists_mem hU (f x)) λ i hx.
+              let h' =
+                StableUnderGeneralization.unfold
+                  (IsOpen.stable_under_generalization (U i).is_open'') (f x) y h hx in
+              let h'' : (y, h') ⤳ Set.restrict_preimage (U i).carrier f (x, hx) =
+                (Subtype.Specializes_iff _ _).1 h in
+              obtain (Relation.Fibration.unfold (hf i) (x, hx) (y, h') h'')
+                λ a (ha, heq). ∣ (a.0, (simp Subtype.Specializes_iff at ha, ap (λ s. s.0) heq)) ∣₁)
+
+      pub IsOpenMap-iff_comp : {U : ι → Opens α} (hU : IsOpenCover U)
+          → IsOpenMap f ↔ ((i : ι) → IsOpenMap (f ∘ λ (a : ↥ (U i)). a.0))
+      IsOpenMap-iff_comp {U} hU =
+          (λ hf i. IsOpenMap.comp hf (IsOpenEmbedding.is_open_map (Opens.is_open_embedding' (U i))),
+            λ hf. IsOpenMap.fold λ V hV.
+              rw
+                (let a : f '' V ≡ ⋃ λ (i : ι). f ∘ (λ (a : ↥ (U i)). a.0) '' ((λ a. a.0) ⁻¹' V) =
+                    simp Set.image-comp (
+                      simp Set.image-preimage-eq-inter-range (
+                        rw (← Set.image-i_union) (
+                          simp Subtype.range-coe-Subtype
+                            (simp (SetLike.set_of_pred-mem-eq _) (rw (i_union-inter hU)))))) in
+                  a)
+                (IsOpen.i_union
+                  λ i. IsOpenMap.unfold (hf i) ((λ a. a.0) ⁻¹' V) (IsOpen.induced hV)))
+
+      pub GeneralizingMap-iff_comp : {U : ι → Opens α} (hU : IsOpenCover U)
+          → GeneralizingMap f ↔ ((i : ι) → GeneralizingMap (f ∘ λ (a : ↥ (U i)). a.0))
+      unfolding GeneralizingMapᵖ
+      GeneralizingMap-iff_comp {U} hU =
+          (λ hf i.
+              GeneralizingMap.comp
+                (IsOpenEmbedding.generalizing_map (Opens.is_open_embedding' (U i))) hf,
+            λ hf. Relation.Fibration.fold λ x y h. obtain (exists_mem hU x) λ i hi.
+              let h' : y ⤳ (f ∘ λ (a : ↥ U i). a.0) (x, hi) = h in
+              obtain (Relation.Fibration.unfold (hf i) (x, hi) y h') λ a (ha, right).
+                subst (λ y. ∃ λ (a' : α). a' ⤳ x × f a' ≡ y) right
+                  (∣ (a.0,
+                    of_true (
+                      simp
+                        (eq-true (
+                            Specializes.map ha
+                              (IsOpenEmbedding.continuous (Opens.is_open_embedding' (U i)))),
+                          logicᵖ))) ∣₁))
+
+pub mod IsEmbedding where
+  -- Given a continuous map `f : X → Y` between topological spaces.
+  -- Suppose we have an open cover `U i` of the range of `f`, and a family of continuous maps
+  -- `V i → X` whose images are a cover of `X` that is coarser than the pullback of `U` under `f`.
+  -- To check that `f` is an embedding it suffices to check that `V i → Y` is an embedding for all
+  -- `i`.
+  pub of_i_sup-eq-top_of_preimage-subset-range {ℓ κ μ ν} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ (f : X → Y) (h : Continuous f) {ι : Type μ} ⦃cι : Coded ι⦄
+      (U : ι → Opens Y) (hU : Set.range f ⊆ ⟦ ⨆ U ⟧) (V : ι → Type ν) ⦃cV : (a : ι) → Coded (V a)⦄
+      ⦃tV : (i : ι) → TopologicalSpace (V i)⦄ (iV : (i : ι) → V i → X)
+      (hiV : (i : ι) → Continuous (iV i)) (hV : (i : ι) → f ⁻¹' ⟦ U i ⟧ ⊆ Set.range (iV i))
+      (hV' : (i : ι) → IsEmbedding (f ∘ iV i))
+      → IsEmbedding f
+  unfolding DFunLike.coe Equiv.of_injective Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+      Equiv.to_homeomorph_of_is_inducing Equiv.trans Homeomorph.set_congr Homeomorph.trans
+      to_homeomorph MapsTo.restrict Set Set.equiv_of_eq Set.range Set.restrict_preimage SetLike.coe
+      Subtype.map ◌∈ᵖ◌
+  of_i_sup-eq-top_of_preimage-subset-range {X} {Y} f h {ι} U hU V iV hiV hV hV' =
+      comp subtype_val ((IsOpenCover.IsEmbedding-iff_restrict_preimage cov hf₀).1 step)
     where
-      P0 : (l : List α)
-          → pure {f = λ X. Filter X.carrier} l
-            ≤ traverse ⦃ct = λ X. List.coded ⦃cα = X.coded⦄⦄ ⦃cm = λ X. Filter.coded ⦃cα = X.coded⦄⦄
-                𝓝◌ l
-      P0 [] = le_rfl
-      P0 (a ∷ l) =
-          rw (← LawfulApplicative.map-pure ⦃cf = λ X. Filter.coded ⦃cα = X.coded⦄⦄ (List.cons-at a),
-              ← LawfulApplicative.pure-seq ⦃cf = λ X. Filter.coded ⦃cα = X.coded⦄⦄ (List.cons-at a),
-              ← LawfulApplicative.map-pure ⦃cf = λ X. Filter.coded ⦃cα = X.coded⦄⦄ List.cons-at)
-            (simp (Filter.seq-eq-Filter-seq, Filter.map_def)
-              (Filter.seq_mono (Monotone.unfold Filter.map_mono _ _ (Pi.le_def.0 pure-le-nhds a))
-                (P0 l)))
+      pf : (x : X) → El (f x ∈ᵖ Set.range f)
+      pf x = Set.mem-range.1 (∣ (x, refl) ∣₁)
 
-      Q : (l : List α) (us : List (Set α))
-          → List.Forall₂ (λ b s. s ∈ᵖ 𝓝 b) l us
-          → ∃ λ (v : List (Set α)).
-            List.Forall₂ (λ a s. IsOpenᵖ s ∧ᵖ a ∈ᵖ s) l v
-            × sequence ⦃ct = λ X. List.coded ⦃cα = X.coded⦄⦄ ⦃cf = λ X. Set.coded ⦃cα = X.coded⦄⦄ v
-              ⊆ sequence ⦃ct = λ X. List.coded ⦃cα = X.coded⦄⦄ ⦃cf = λ X. Set.coded ⦃cα = X.coded⦄⦄
-                  us
-      Q l [] h = rw (List.forall₂_nil_right_iff.0 h) (∣ ([], (List.Forall₂.nil, Set.Subset.rfl)) ∣₁)
-      Q l (t ∷ us) h = obtain₂ (List.forall₂_cons_right_iff.0 h) λ a l' p.
-          obtain (mem-nhds_iff.0 p.0) λ u hu. obtain (Q l' us p.1.0) λ v hv. rw p.1.1 (
-            ∣ (u ∷ v, (List.Forall₂.cons (in_and hu.1.0 hu.1.1) hv.0,
-              Set.seq_mono (Set.image_mono hu.0) hv.1)) ∣₁)
+      hf₀ : Continuous {Y = ↥ (Set.range f)} λ (x : X). (f x, pf x)
+      hf₀ = Continuous.Subtype-mk h pf
 
-      E : (l : List α) (v : List (Set α))
-          → List.Forall₂ (λ a s. IsOpenᵖ s ∧ᵖ a ∈ᵖ s) l v
-          → ∀ᶠ
-              (traverse ⦃ct = λ X. List.coded ⦃cα = X.coded⦄⦄
-                ⦃cm = λ X. Filter.coded ⦃cα = X.coded⦄⦄ 𝓝◌ l)
-              λ y.
-                y ∈ᵖ sequence ⦃ct = λ X. List.coded ⦃cα = X.coded⦄⦄
-                  ⦃cf = λ X. Set.coded ⦃cα = X.coded⦄⦄ v
-      E l v hv =
-          unfold Eventuallyᵖ Set ◌∈ᵖ◌ in
-          Filter.mem-traverse l v (List.Forall₂.imp (λ a s h. IsOpen.mem-nhds (h ⬝₀) (h ⬝₁)) hv)
+      op : (i : ι) → IsOpen ((λ (a : ↥ (Set.range f)). a.0) ⁻¹' ⟦ U i ⟧)
+      op i = continuous-Subtype-val.is_open_preimage' ⟦ U i ⟧ (U i).is_open''
 
-      W : (l u : List α) (v : List (Set α))
-          → List.Forall₂ (λ a s. IsOpenᵖ s ∧ᵖ a ∈ᵖ s) l v
-          → List.Forall₂ (λ b a. b ∈ᵖ id a) u v
-          → List.Forall₂ (λ b c. id c ∈ᵖ 𝓝 b) u v
-      W l u [] h k = rw (List.forall₂_nil_right_iff.0 k) List.Forall₂.nil
-      W l u (s ∷ v) h k = obtain₂ (List.forall₂_cons_right_iff.0 h) λ a l' p.
-          obtain₂ (List.forall₂_cons_right_iff.0 k) λ b u' q.
-            rw q.1.1 (List.Forall₂.cons (IsOpen.mem-nhds (p.0 ⬝₀) q.0) (W l' u' v p.1.0 q.1.0))
+      mem : (x : ↥ (Set.range f)) → x ∈ ⋃ λ (i : ι). (λ (a : ↥ (Set.range f)). a.0) ⁻¹' ⟦ U i ⟧
+      mem x = Set.mem-i_union.1 (
+          ∥∥₁_map (Set.mem-i_union.0 (rw (Opens.coe-i_sup U) at (IsConcreteLe.le_iff.0 hU x.0 x.1)))
+            λ (i, hi). (i, (Set.mem-preimage {f = λ x4. x4.0} {s = ⟦◌⟧ (U i)} {a = x}).1 hi))
 
-  pub nhds-nil : 𝓝 [] ≡ pure⟨ Filter.has_pure ⟩ (List.nil-at {α = α})
-  nhds-nil = rw (nhds-List, List.traverse-nil)
+      cov : IsOpenCover λ (i : ι). Opens.mk ((λ (a : ↥ (Set.range f)). a.0) ⁻¹' ⟦ U i ⟧) (op i)
+      cov = IsOpenCover.mk (
+          Opens.i_sup-mk (λ i. (λ (a : ↥ (Set.range f)). a.0) ⁻¹' ⟦ U i ⟧) op
+          ∙ top-le_iff.0
+              (IsConcreteLe.le_iff.1 λ x _. (Opens.mem-mk {h = IsOpen.i_union op}).1 (mem x)))
 
-  pub nhds-cons : (a : α) (l : List α)
-      → 𝓝 (a ∷ l)
-        ≡ Seq-seq {f = λ X. Filter X.carrier} (List.cons-at <$>⟨ Filter.functor ⟩ 𝓝 a) λ _. 𝓝 l
-  nhds-cons a l = rw (nhds-List, List.traverse-cons, ← nhds-List)
+      hf' : (i : ι) → Set.range (iV i ∘ λ (a : ↥ (iV i ⁻¹' (f ⁻¹' ⟦ U i ⟧))). a.0) ≡ f ⁻¹' ⟦ U i ⟧
+      hf' i = Set.ext λ x.
+          (λ hx. obtain (Set.mem-range.0 hx) λ w ew. subst (λ z. z ∈ f ⁻¹' ⟦ U i ⟧) ew w.1,
+            λ hx. Set.mem-range.1 (
+              ∥∥₁_map (Set.mem-range.0 (IsConcreteLe.le_iff.0 (hV i) x hx))
+                λ (v, ev). ((v, rw (← ev) at hx), ev)))
 
-pub mod List where
-  pub Tendsto-cons {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {a : α} {l : List α}
-      → Tendsto (λ p. p.0 ∷ p.1) (𝓝 a ×ᶠ 𝓝 l) (𝓝 (a ∷ l))
-  unfolding Tendstoᵖ
-  Tendsto-cons = rw (nhds-cons, Filter.map-prod, Filter.map_def, Filter.seq-eq-Filter-seq) le_rfl
+      E : (i : ι) → IsEmbedding {X = ↥ (f ⁻¹' ⟦ U i ⟧)} λ x. f x.0
+      E i =
+          let e =
+            Homeomorph.trans (to_homeomorph (comp (of_comp (hiV i) h (hV' i)) subtype_val))
+              (Homeomorph.set_congr (in_eq (hf' i))) in
+          let q : (λ (x : ↥ (f ⁻¹' ⟦ U i ⟧)). f (iV i (⟦ Homeomorph.symm e ⟧ x).0)) ≡ (λ x. f x.0) =
+            fun_ext λ x. obtain (Surjective.unfold (Homeomorph.surjective e) x) λ y ey.
+              subst (λ z. f (iV i (⟦ Homeomorph.symm e ⟧ z).0) ≡ f z.0) ey
+                (ap (λ z. f (iV i z.0)) (Homeomorph.symm_apply_apply e y)) in
+          subst IsEmbedding q
+            (comp (comp (hV' i) subtype_val) (Homeomorph.is_embedding (Homeomorph.symm e)))
 
-pub mod Tendsto where
-  pub cons {ℓ κ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ {α : Type κ} ⦃cα : Coded α⦄ {f : α → β}
-      {g : α → List β} {a : Filter α} {b : β} {l : List β} (hf : Tendsto f a (𝓝 b))
-      (hg : Tendsto g a (𝓝 l))
-      → Tendsto (λ a. f a ∷ g a) a (𝓝 (b ∷ l))
-  cons hf hg = comp List.Tendsto-cons (prod_mk hf hg)
-
-pub mod List where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub Tendsto-cons_iff {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {f : List α → β} {b : Filter β} {a : α} {l : List α}
-        → Tendsto f (𝓝 (a ∷ l)) b ↔ Tendsto (λ p. f (p.0 ∷ p.1)) (𝓝 a ×ᶠ 𝓝 l) b
-    Tendsto-cons_iff {a} {l} =
-        rw (nhds-cons, Filter.map_def, Filter.seq-eq-Filter-seq,
-            ← Filter.map-prod (λ (p : α × List α). p.0 ∷ p.1) (𝓝 a) (𝓝 l))
-          Tendsto.map'_iff
-
-    pub Continuous-cons : Continuous λ (x : α × List α). x.0 ∷ x.1
-    unfolding ContinuousAtᵖ
-    Continuous-cons =
-        Continuous.iff_ContinuousAt.1 λ p. Tendsto.cons continuous_at-fst continuous_at-snd
-
-  pub Tendsto-nhds {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      {f : List α → β} {r : List α → Filter β}
-      (h_nil : Tendsto f (pure⟨ Filter.has_pure ⟩ nil-at) (r []))
-      (h_cons : (l : List α) (a : α)
-        → Tendsto f (𝓝 l) (r l)
-        → Tendsto (λ p. f (p.0 ∷ p.1)) (𝓝 a ×ᶠ 𝓝 l) (r (a ∷ l)))
-      (l : List α)
-      → Tendsto f (𝓝 l) (r l)
-  Tendsto-nhds h_nil h_cons [] = rw nhds-nil h_nil
-  Tendsto-nhds h_nil h_cons (a ∷ l) = Tendsto-cons_iff.1 (h_cons l a (Tendsto-nhds h_nil h_cons l))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    instance pub discrete_topology : ⦃dtα : DiscreteTopology α⦄ → DiscreteTopology (List α)
-    discrete_topology = DiscreteTopology.iff_nhds.1 go
-      where
-        go : (l : List α) → 𝓝 l ≡ pure {f = λ X. Filter X.carrier} l
-        go [] = nhds-nil
-        go (a ∷ l) =
-            simp
-              (nhds-cons a l, fun_ext⁻ (nhds_discrete α) a, go l, Filter.map-pure, Filter.seq-pure)
-              refl
-
-    pub ContinuousAt-length : (l : List α) → ContinuousAt length l
-    unfolding ContinuousAtᵖ
-    ContinuousAt-length l = rw (nhds_discrete ℕ) (
-        Tendsto-nhds {r = λ l. pure {f = λ X. Filter X.carrier} (length l)} (Tendsto.pure-pure _ _)
-          (λ l a ih. Tendsto.comp (Tendsto.pure-pure suc _) (Tendsto.comp ih Filter.tendsto-snd)) l)
-
-  -- Continuity of `List.insert_idx` in terms of `Tendsto`.
-  pub Tendsto-insert_idx' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {a : α} {n : ℕ} {l : List α}
-      → Tendsto (λ p. insert_idx p.1 n p.0) (𝓝 a ×ᶠ 𝓝 l) (𝓝 (insert_idx l n a))
-  unfolding insert_idx modify_tail_idx modify_tail_idx-go
-  Tendsto-insert_idx' ⦃cα⦄ {n = zero} = List.Tendsto-cons
-  Tendsto-insert_idx' {α} ⦃cα⦄ {a} {n = suc n} {l = []} =
-      rw (nhds-nil, Filter.prod-pure {β = List α} {f = 𝓝 a} {b = []})
-        (Tendsto.map'_iff.1 (Tendsto.pure.1 (Eventually.mono (Eventually.true _) λ _ _. in_refl)))
-  Tendsto-insert_idx' {α} ⦃cα⦄ {a} {n = suc n} {l = a' ∷ l} =
-      let E : 𝓝 a ×ᶠ 𝓝 (a' ∷ l)
-          ≡ Filter.map (λ (p : α × (α × List α)). (p.0, p.1.0 ∷ p.1.1)) (𝓝 a ×ᶠ (𝓝 a' ×ᶠ 𝓝 l)) =
-        simp (nhds-cons, Filter.prod-eq, seq-map_assoc ⦃cF = cF⦄, map-seq ⦃cF = cF⦄,
-            Lean.Functor.map-map ⦃cf = cF⦄, LawfulApplicative.seq_assoc ⦃cf = cF⦄)
-          refl in
-      rw E (
-        Tendsto.map'_iff.1 (
-          Tendsto.cons (Tendsto.comp Filter.tendsto-fst Filter.tendsto-snd) (
-            Tendsto.comp (Tendsto-insert_idx' {n = n} {l = l}) (
-              Tendsto.prod_mk Filter.tendsto-fst
-                (Tendsto.comp Filter.tendsto-snd Filter.tendsto-snd)))))
-    where
-      cF : (b : U {ℓ}) → Coded (Filter b.carrier)
-      cF b = Filter.coded ⦃cα = b.coded⦄
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub Tendsto-insert_idx {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {n : ℕ} {a : α} {l : List α} {f : β → α} {g : β → List α}
-        {b : Filter β} (hf : Tendsto f b (𝓝 a)) (hg : Tendsto g b (𝓝 l))
-        → Tendsto (λ b. insert_idx (g b) n (f b)) b (𝓝 (insert_idx l n a))
-    Tendsto-insert_idx hf hg = Tendsto.comp Tendsto-insert_idx' (Tendsto.prod_mk hf hg)
-
-    pub Continuous-insert_idx : {n : ℕ} → Continuous λ (p : α × List α). insert_idx p.1 n p.0
-    unfolding ContinuousAtᵖ
-    Continuous-insert_idx = Continuous.iff_ContinuousAt.1 λ x. rw nhds-prod-eq Tendsto-insert_idx'
-
-  pub Tendsto-erase_idx {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {n : ℕ} {l : List α}
-      → Tendsto (λ x. erase_idx x n) (𝓝 l) (𝓝 (erase_idx l n))
-  unfolding erase_idx
-  Tendsto-erase_idx {α} {n} {l = []} =
-      rw (← nhds-nil {α = α}) at (Tendsto.pure-nhds (λ (x : List α). erase_idx x n) [])
-  Tendsto-erase_idx {n = zero} {l = a ∷ l} = Tendsto-cons_iff.1 Filter.tendsto-snd
-  Tendsto-erase_idx {n = suc n} {l = a ∷ l} = Tendsto-cons_iff.1 (
-      Tendsto.cons Filter.tendsto-fst
-        (Tendsto.comp (Tendsto-erase_idx {n = n} {l = l}) Filter.tendsto-snd))
-
-  pub Continuous-erase_idx {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {n : ℕ}
-      → Continuous λ (l : List α). erase_idx l n
-  unfolding ContinuousAtᵖ
-  Continuous-erase_idx = Continuous.iff_ContinuousAt.1 λ x. Tendsto-erase_idx
-
-  pub Tendsto-prod {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃moα : MulOneClass α⦄
-      ⦃cmα : ContinuousMul α⦄ {l : List α}
-      → Tendsto prod (𝓝 l) (𝓝 (prod l))
-  unfolding ContinuousAtᵖ foldr prod
-  Tendsto-prod {l = []} = rw nhds-nil (Tendsto.pure-nhds prod [])
-  Tendsto-prod {l = x ∷ l} = Tendsto-cons_iff.1 (
-      Tendsto.comp (rw nhds-prod-eq at (Continuous.iff_ContinuousAt.0 continuous-mul (x, prod l)))
-        (Tendsto.prod_map Tendsto.id (Tendsto-prod {l = l})))
-
-  pub Tendsto-sum {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃azα : AddZeroClass α⦄
-      ⦃caα : ContinuousAdd α⦄ {l : List α}
-      → Tendsto sum (𝓝 l) (𝓝 (sum l))
-  unfolding ContinuousAtᵖ foldr sum
-  Tendsto-sum {l = []} = rw nhds-nil (Tendsto.pure_left.1 λ s. mem_of_mem-nhds)
-  Tendsto-sum {l = x ∷ l} = Tendsto-cons_iff.1 (
-      Tendsto.comp (rw nhds-prod-eq at (Continuous.iff_ContinuousAt.0 continuous-add (x, sum l)))
-        (Tendsto.prod_map Tendsto.id (Tendsto-sum {l = l})))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub Continuous-prod : ⦃moα : MulOneClass α⦄ ⦃cmα : ContinuousMul α⦄ → Continuous (prod {α = α})
-    unfolding ContinuousAtᵖ
-    Continuous-prod = Continuous.iff_ContinuousAt.1 λ x. Tendsto-prod
-
-    pub Continuous-sum : ⦃azα : AddZeroClass α⦄ ⦃caα : ContinuousAdd α⦄ → Continuous (sum {α = α})
-    unfolding ContinuousAtᵖ
-    Continuous-sum = Continuous.iff_ContinuousAt.1 λ x. Tendsto-sum
-
-  pub mod Vector where
-    instance abbrev pub topological_space {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ (n : ℕ)
-        → TopologicalSpace (Vector α n)
-    topological_space {α} n = record {
-      IsOpen = λ a.
-          TopologicalSpace.IsOpenᵖ {X = Subtype λ (l : List α). length l ≡ᵖ n} (⇑ λ a'. ⇓ a (⇑ a'));
-      is_open_univ' = unfold Set Set.univ in Subtype.topological_space.is_open_univ';
-      is_open_inter' = unfold Vector Set in Subtype.topological_space.is_open_inter';
-      is_open_s_union' = unfold Vector Set in Subtype.topological_space.is_open_s_union';
-    }
-
-  from Vector use topological_space as Vector-topological_space
-
-  pub mod Vector where
-    pub Tendsto-cons {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {n : ℕ} {a : α} {l : Vector α n}
-        → Tendsto (λ p. Vector.cons p.0 p.1) (𝓝 a ×ᶠ 𝓝 l) (𝓝 (Vector.cons a l))
-    unfolding ContinuousAtᵖ Vector Vector.cons Set
-    Tendsto-cons = Tendsto.Subtype-rng.1 (
-        simp Vector.cons-val (
-          Tendsto.cons Filter.tendsto-fst
-            (Tendsto.comp ContinuousAt.Subtype-val Filter.tendsto-snd)))
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      mod _ ⦃tα : TopologicalSpace α⦄ {n : ℕ} {i : Fin (n + 1)} where
-        pub Tendsto-insert_idx : {a : α} {l : Vector α n}
-            → Tendsto (λ p. insert_idx p.0 i p.1) (𝓝 a ×ᶠ 𝓝 l) (𝓝 (insert_idx a i l))
-        unfolding ContinuousAtᵖ Vector insert_idx Set
-        Tendsto-insert_idx = Tendsto.Subtype-rng.1 (
-            simp insert_idx-val (
-              List.Tendsto-insert_idx Filter.tendsto-fst
-                (Tendsto.comp ContinuousAt.Subtype-val Filter.tendsto-snd)))
-
-        -- Continuity of `List.Vector.insert_idx`.
-        pub Continuous-insert_idx' : Continuous λ (p : α × Vector α n). insert_idx p.0 i p.1
-        unfolding ContinuousAtᵖ
-        Continuous-insert_idx' =
-            Continuous.iff_ContinuousAt.1 λ (a, l). rw nhds-prod-eq Tendsto-insert_idx
-
-      pub Continuous-insert_idx {κ} :
-          {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {n : ℕ}
-          {i : Fin (n + 1)} {f : β → α} {g : β → Vector α n} (hf : Continuous f) (hg : Continuous g)
-          → Continuous λ (b : β). insert_idx (f b) i (g b)
-      Continuous-insert_idx hf hg =
-          Continuous.comp Continuous-insert_idx' (Continuous.prod_mk hf hg)
-
-      mod _ ⦃tα : TopologicalSpace α⦄ {n : ℕ} {i : Fin (n + 1)} where
-        pub ContinuousAt-erase_idx : {l : Vector α (n + 1)} → ContinuousAt (erase_idx i) l
-        unfolding ContinuousAtᵖ Vector Set
-        ContinuousAt-erase_idx =
-            Tendsto.Subtype-rng.1
-              (simp erase_idx-val (Tendsto.comp Tendsto-erase_idx ContinuousAt.Subtype-val))
-
-        pub Continuous-erase_idx : Continuous (erase_idx {α = α} i)
-        Continuous-erase_idx = Continuous.iff_ContinuousAt.1 λ _. ContinuousAt-erase_idx
-
-pub from List use discrete_topology as List-discrete_topology
-pub from List.Vector use topological_space as List-Vector-topological_space
-
--- ── rulesets
-pub ruleset simps = (nhds-nil)
+      step : (i : ι)
+          → IsEmbedding (
+              Set.restrict_preimage
+                ((λ (a : ↥ (Set.range f)). a.0) ⁻¹' ⟦ U i ⟧)
+                λ (x : X). (f x, pf x))
+      step i = of_comp (Continuous.restrict_preimage hf₀) continuous-Subtype-val (
+          of_comp
+            (Continuous.comp' continuous-Subtype-val
+              (Continuous.restrict_preimage {s = (λ (a : ↥ (Set.range f)). a.0) ⁻¹' ⟦ U i ⟧} hf₀))
+            continuous-Subtype-val (E i))

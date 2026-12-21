@@ -1,13 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
-from Rattle.mir_library.types use summary-Hint as Of-Hint
+-- What a contract sees of a library's functions.
 
-abbrev pub format : Format Of-Hint
-format = do
-  is_inline ← format_of_bool
-  is_insistent ← format_of_bool
-  is_cold ← format_of_bool
-  return (record { is_inline = is_inline; is_insistent = is_insistent; is_cold = is_cold })
+from Prim.Native.Nat use ℕ
+from Rattle.mir_library.specs.Types.LibraryLent use Lent
+from Rattle.std_lemmas.specs.Maps use get
+from RattleLanguage.Options use is_some
+from native.Bool use eqb
+from std.Bool use Bool
+
+abbrev pub has_function : Lent → (id : ℕ) → Bool
+has_function library id = is_some (get eqb library.index.now.functions id)

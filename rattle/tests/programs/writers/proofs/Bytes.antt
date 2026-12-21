@@ -1,49 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.std.specs.Lemmas.Io use append_assoc
-from Rattle.std.specs.Lemmas.Io use take-drop
-from Rattle.writers.specs.Bytes use IsStartOf, Taken, Took
-from RattleGenerated.Prelude use Err, Ok, Result
-from native.List use drop, get_elem?, length, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- What the verdict claims. This fails if `main` loses a mark or a clause.
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
 
-mod _ (start taken : List ℕ) where
-  pub took_more : {now next : List ℕ} (more : List ℕ)
-      → now ≡ start ++ taken
-      → next ≡ now ++ more
-      → next ≡ start ++ (taken ++ more)
-  took_more more earlier later = later ∙ ap (◌++ more) earlier ∙ append_assoc start taken more
+from RattleGuarantees.Guarantee use apart_from_reports
+from Rattle.writers.contracts use main-guarantee
+use Rattle.writers.specs as specs
+from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
+from RattleGenerated.Logic.Special use Both
+from std.Bool use true
+from std.Option use none
+from std.Path use refl, ◌≡◌
 
-pub took_next : {E : Type 0} (start now next : Taken) (taken more : List ℕ) (outcome : Result (Unit {0}) E)
-    → now.bytes ≡ start.bytes ++ taken
-    → Took now more next outcome
-    → Took start (taken ++ more) next outcome
-took_next start _ _ taken more (Ok _) earlier later = took_more start.bytes taken more earlier later
-took_next start _ _ taken _ (Err _) earlier (part, (rest, is_start), later, failed) =
-    (taken ++ part, (rest, append_assoc taken part rest ∙ ap (taken ++◌) is_start),
-      took_more start.bytes taken part earlier later, failed)
-
-pub split_again : (taken left : List ℕ) (count : ℕ)
-    → (taken ++ take count left) ++ drop count left ≡ taken ++ left
-split_again taken left count = append_assoc taken _ _ ∙ ap (taken ++◌) (take-drop count left)
-
-pub shorter_start : (taken left whole : List ℕ) (count : ℕ)
-    → IsStartOf (taken ++ left) whole
-    → IsStartOf (taken ++ take count left) whole
-shorter_start taken left _ count (rest, is_start) = (drop count left ++ rest,
-    sym (append_assoc (taken ++ take count left) (drop count left) rest)
-      ∙ ap (◌++ rest) (split_again taken left count)
-      ∙ is_start)
-
-pub no_bytes : (bytes : List ℕ) → length bytes ≤ 0 → bytes ≡ []
-no_bytes [] _ = refl
-no_bytes (_ ∷ _) is_short = absurd (omega only is_short)
-
-pub first_byte :
-    (bytes : List ℕ) (byte : ℕ) → get_elem? bytes 0 ≡ some byte → [ byte ] ≡ take 1 bytes
-first_byte [] _ is_first = absurd (cc only is_first)
-first_byte (_ ∷ _) _ is_first = cc only is_first
+its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. apart_from_reports (record {
+  always = AlwaysOfCalls specs.Greets;
+  ensures = EndsOfCalls specs.Greets λ status calls. Both {𝓁, _, _} (Unit {0}) (specs.Ends status (specs.output calls));
+  may_panic = true;
+  total = none;
+  detaches = true;
+  limit = none;
+})
+its_claim = refl

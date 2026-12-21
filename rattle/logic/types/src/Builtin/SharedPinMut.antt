@@ -1,160 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A `&pin mut` that is itself borrowed shares its referent, as a `&mut` does.
-mod SharedPinMut {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use given
-from RattleLanguage.Value use Pointer, ptr
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, IsMut, fcurrent
-from RattleOwnership.Formula {𝓁} use fown
-from RattleOwnership.Formula.Forms {𝓁} use fpinned
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, shared
-from RattleOwnership.Model use Model, left_of, number_of
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, args, elastic, fixed, region, sub_args, sub_fixed, sub_region
-from RattleOwnership.Observations.Tracking {𝓁} use tracks
-from RattleOwnership.Place.Pin {𝓁} use
-    PinMut, fpinned_referent, pin_mut_id, pin_mut_type, pinned_place
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use mut_now, reference
+-- Sharing a pinned place, of any type.
+mod SharedPins {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, exists₁, ◌∗◌, ◌⊢◌
+from RattleAssertions.Shares use whole
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Formula {𝓁} use Formula, fborrow, fholds, fshared, pinned_at
+from RattleOwnership.Formula.Forms {𝓁} use flent_place, fpinned
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use holds, mean
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, Subtype, shortened
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
-from RattleOwnership.Tokens use Token, halved
-from RattleOwnership.Values use pointer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Typing use is_non_null
-from RattleSep.Script {𝓁} use both_twice
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, applied, assoc', comm, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use alive_join, alive_split, dead_shorter
-from RattleTypes.Builtin.Mutable {𝓁} use current_defining, current_shape, included_both
-from RattleTypes.Builtin.Shared {𝓁} use both_included, freeze_bytes, mut_view, readable, some_twice
-from RattleTypes.Builtin.SharedPins {𝓁} use share_pinned
-from RattleTypes.Lifetime use append_mono, append_right, meet_left, meet_right, ⊑_meet, ⊑_refl
-from RattleTypes.Pin {𝓁} use HasPin, pin_mut_parts
-from RattleTypes.Rules.Borrows {𝓁} use
-    borrow_included, borrow_open, end_lending, fractured_included, fractured_twice, lend_one,
-    lending_lasts, start_lending
-from RattleTypes.Rules.Inclusion {𝓁} use included_shorter, lasts_as_long
+from RattleOwnership.Stored.Meaning {𝓁} use defined, when_pinned
+from RattleOwnership.Stored.Setting {𝓁} use immortal
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, choosing₁, comm, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, cases, entailed, exact, finish, from, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Builtin.Shared {𝓁} use lent_place, place_lent, target_longer
+from RattleTypes.Lifetime use append_right, ⊑_refl
+from RattleTypes.Rules.Borrows {𝓁} use borrow_open, lend_one
+from RattleTypes.Rules.Inclusion {𝓁} use included_twice
 from RattleTypes.Rules.Ownership {𝓁} use
-    Shares, look_elastic, pack_elastic, shared_included, shared_twice, shares_longer
-from RattleTypes.Setting {𝓁} use borrow
-from RattleTypes.Tracking {𝓁} use tracks_agree
-from std.List use [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, sym
+    Converts, lengthen, pinned_as, share, share_as, shared_shorter, shared_subtype
+from std.List use [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use subst, sym
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ ⦃P : HasPin⦄ where
-  mod _ (ν : Lifetime) (T : Name) (m : Model) (p : Pointer) where
-    abbrev parts : Assertion
-    parts = mean (fcurrent m) ∗ borrow ν (fpinned_referent T (number_of (left_of m)) p)
+abbrev States : Type (𝓁 + 1)
+States = Option (Model → Pointer → Formula)
 
-    parts_in : parts ⊢ own (PinMut ν T) m (ptr p)
-    parts_in =
-        mono (current_defining m) itself
-        ⨾ choosing _ (p, refl) itself
-        ⨾ pack_elastic m (ptr p) P.pin_mut reference (args (region ν) (fixed T))
+abbrev HasAny : States → Type 0
+HasAny (some _) = Unit {0}
+HasAny none = ⊥
 
-    parts_out : own (PinMut ν T) m (ptr p) ⊢ parts
-    parts_out =
-        pin_mut_parts ν T m (ptr p)
-        ⨾ for_each λ z.
-          along (λ q. mean (fcurrent m) ∗ borrow ν (fpinned_referent T (number_of (left_of m)) q))
-            (ap pointer_of z.1)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  if_any : (P : Formula) (states : States) → HasAny states → mean P ⊢ mean (when_pinned P states)
+  if_any _ (some _) _ = itself
+  if_any _ none never = absurd never
 
-  share_through_pin :
-      {β ν : Lifetime} (G : Assertion) (σ : Token) (T : Name) (m : Model) (p : Pointer)
-      → σ.lifetime ⊑ β
-      → σ.lifetime ⊑ ν
-      → Update
-          (world G)
-          (borrow β (fown (PinMut ν T) m (ptr p)) ∗ alive σ)
-          (given (IsMut m) (shared T (meet β ν) (mut_now m) p ∗ alive σ))
-  share_through_pin {β} {ν} G σ T m p outer inner = by do
-    begin [ "borrow", "alive" ]
-    let γ = number_of (left_of m)
-    let whole = fown (PinMut ν T) m (ptr p)
-    have [ "alive" ] [ "alive", "spare" ] (alive_split σ)
-    update [ "borrow", "alive" ] [ "lending", "reference" ] (borrow_open G (halved σ) whole outer)
-    ω ← obtain "lending" (start_lending _ _ (⊑_refl {α = β}))
-    have [ "lending" ] [ "lending", "included" ] (lending_lasts _ _ _ _ _ _)
-    _ ← obtain "included" itself
-    have [ "reference" ] [ "mine", "borrow" ] (parts_out ν T m p)
-    update [ "borrow", "spare" ] [ "opened", "referent" ]
-        (borrow_open G (halved σ) (fpinned_referent T γ p) inner)
-    let x = mut_now m
-    shape ← learn [ "mine" ] (current_shape m)
-    y ← obtain "referent" itself
-    now ←
-        learn [ "referent", "mine" ]
-          (mono (second _) (along (λ o. mean (fcurrent o)) shape) ⨾ tracks_agree γ y x)
-    have [ "referent" ] [ "place", "theirs" ] (along (λ o. pinned_place T o p ∗ tracks γ o) now)
-    update [ "opened", "place", "theirs" ] [ "referent", "later", "spare" ] (
-        lend_one G (tracks γ x) (halved σ) (fpinned_referent T γ p) (fpinned T x p) (meet_right ω ν)
-          (choosing _ x itself))
-    update [ "lending", "mine", "later" ] [ "_", "alive" ] (
-        end_lending _ _ _ _ _ _ _ whole (
-          by do
-            from [ "dead", "_", "mine", "later" ]
-            exact [ "mine", "later", "dead" ] (
-                mono itself (mono itself (dead_shorter (meet_left ω ν)) ⨾ applied _)
-                ⨾ parts_in ν T m p)))
-    have [ "included", "referent" ] [ "referent" ] (
-        mono (included_shorter _ (meet_left β ν) ⨾ included_both _ (meet_right β ν)) itself
-        ⨾ borrow_included _ _ _)
-    update [ "referent", "spare" ] [ "referent", "spare" ]
-        (share_pinned T x p β (meet β ν) G (halved σ) (⊑_meet outer inner) outer)
-    finish [ "referent", "alive", "spare" ] (choosing _ shape (mono itself (alive_join σ)))
+  mod _ (T : Name) (m : Model) (p : Pointer) where
+    -- The state is that of some subtype, which has pinned states even if T has none.
+    abbrev as_subtype : Assertion
+    as_subtype =
+        exists₁
+          λ (z : (U : Name) × (Δ : Lifetime) × Subtype U (shortened Δ T)
+              × HasAny (defined U).pinned).
+            immortal z.1 ∗ holds z.0 m (pinned_at p)
 
-  pin_mut_shares : {α ϝ κ : Lifetime} (T : Name) (m : Model) (l : Pointer)
-      → ϝ ⊑ κ
-      → κ ⊑ α
-      → (b : Name) (β : Lifetime) → Subtype b (args (region α) (fixed T))
-      → Shares (elastic reference pin_mut_id b) (pin_mut_type b) ϝ κ β m l (mut_view T κ m l)
-  pin_mut_shares T m l live implied _ β (sub_args (sub_region {α = ν} longer) sub_fixed) = record {
-    begins = λ r G σ lasts caller. by do
-      begin [ "both" ]
-      update [ "both" ] [ "all" ] (freeze_bytes _ _ (PinMut ν T) r m l lasts)
-      v ← obtain "all" itself
-      typed ← obtain "all" itself
-      let found = is_non_null typed
-      have [ "all" ] [ "bytes", "both" ] (
-          along (λ w. readable reference β l w ∗ borrow β (fown (PinMut ν T) m w) ∗ alive σ)
-            (sym found.1))
-      update [ "both" ] [ "both" ] (
-          share_through_pin _ _ T m found.0 lasts
-            (⊑_trans caller (⊑_trans live (⊑_trans implied longer))))
-      z ← obtain "both" itself
-      finish [ "bytes", "both" ] (assoc' _ _ _ ⨾ mono (choosing _ (found.0, z) itself) itself);
-    begins_pinned = tt;
-    twice = some_twice λ z. both_twice (fractured_twice _ _) (shared_twice _ _ _ _);
-    shortens =
-        comm _ _
-        ⨾ for_each_beside _ _ λ z. choosing _ z (
-            comm _ _
-            ⨾ both_included _ _ _ _ (fractured_included _ _ _) (
-                mono (included_both _ (⊑_trans implied longer)) itself
-                ⨾ shared_included _ _ _ _ _));
-  }
+    whose_state : holds T m (pinned_at p) ⊢ as_subtype
+    whose_state = by do
+      from [ "state" ]
+      it ← obtain₁ "state" (pinned_as T m p)
+      exact [ "state" ]
+          (choosing₁ _ (it.type, it.lifetime, it.below, subst HasAny (sym it.has_states) tt) itself)
 
-  pub look_pin_mut : {α κ : Lifetime} (T : Name) (τ : Token) (m : Model) (l : Pointer)
-      → τ.lifetime ⊑ κ
-      → κ ⊑ α
-      → shared (PinMut α T) κ m l ∗ alive τ ⇛ mut_view T κ m l ∗ alive τ
-  look_pin_mut {α} {κ} T τ m l live implied =
-      look_elastic _ _ _ _ (λ Δ. mut_view T (Δ ++ κ) m l) P.pin_mut (args (region α) (fixed T)) live
-        (λ Δ b β s.
-          shares_longer (append_right Δ κ)
-            (pin_mut_shares T m l (append_mono Δ live) (append_mono Δ implied) b β s))
-        λ Δ.
-          comm _ _
-          ⨾ for_each_beside _ _ λ z. choosing _ z (
-              comm _ _
-              ⨾ mono (lasts_as_long Δ κ) itself
-              ⨾ both_included _ _ _ _ (fractured_included _ _ _) (shared_included _ _ _ _ _))
+    pub share_pinned : (ϝ β : Lifetime) → Converts ϝ β (fpinned T m p) (fshared T β m p)
+    share_pinned _ β G σ live _ = by do
+      let P = fpinned T m p
+      begin [ "borrow", "alive" ]
+      update [ "borrow", "alive" ] [ "opened", "place" ] (borrow_open G σ P live)
+      cases "place" itself do
+        have [ "place" ] [ "place" ] (place_lent m p T ⨾ alone)
+        update [ "opened", "place" ] [ "place", "_", "alive" ] (
+            lend_one G emp σ P (flent_place T whole m p) (⊑_refl {α = β})
+              (first _ ⨾ lent_place m p T ⨾ on_left _))
+        update [ "place" ] [ "place" ] (share G β T whole m p)
+        finish [ "place", "alive" ] itself
+      z ← obtain₁ "place" whose_state
+      let state = fholds z.0 m (pinned_at p)
+      have [ "place" ] [ "immortal", "state" ] itself
+      have [ "immortal" ] [ "immortal", "copy" ] (included_twice _ _)
+      update [ "opened", "state", "copy" ] [ "state", "_", "alive" ] (
+          lend_one G (immortal z.1) σ P state (⊑_refl {α = β})
+            (comm _ _ ⨾ lengthen z.1 T m (pinned_at p) z.2 ⨾ on_right _))
+      update [ "state" ] [ "state" ] (
+          entailed (if_any (fborrow β state) (defined z.0).pinned z.3 ⨾ on_right _ ⨾ on_right _)
+          ▸ share_as G z.0 β m p)
+      have [ "immortal", "state" ] [ "place" ] (
+          mono itself (shared_shorter z.0 m p (append_right z.1 β) ⨾ shared_subtype _ m p z.2)
+          ⨾ target_longer z.1 T β m p)
+      finish [ "place", "alive" ] itself

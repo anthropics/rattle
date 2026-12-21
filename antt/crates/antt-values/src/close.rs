@@ -1,474 +1,467 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Closures: a node with the values of its free variables, and the frames that they are entered into.
+//! Cofibrations. Nothing is ever assumed: a hypothesis is split into clauses, and the solution of each is substituted
+//! into what is in hand. So a cofibration holds exactly when it is `TOP`.
 
+use crate::globals::SymId;
+use crate::hash::{Map, Set};
 use crate::held::Held;
+use crate::limit::{Limit, limit};
 use crate::machine::Machine;
-use crate::term::{self, DEEP, FUZZY, Levels, Node, Tm};
+use crate::term::{Node, Tm};
 use crate::value::*;
 
-/// The set bits of a mask, the lowest first.
-#[derive(Clone)]
-pub struct Bits(pub u64);
-
-impl Iterator for Bits {
-    type Item = u32;
-    #[inline(always)]
-    fn next(&mut self) -> Option<u32> {
-        let it = (self.0 != 0).then(|| self.0.trailing_zeros())?;
-        self.0 &= self.0 - 1;
-        Some(it)
-    }
-
-    #[inline(always)]
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (
-            self.0.count_ones() as usize,
-            Some(self.0.count_ones() as usize),
-        )
-    }
+/// Dimensions for dimension variables, ⊤ for cofibration variables, and more symbols that hold.
+/// The object is [symbols, (variable, image)…], in the order of the variables.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Subst {
+    pub word: Val,
+    /// the flags of the values that it may change
+    pub dom: u64,
 }
 
-/// Those, then the numbers of a list, each less the third, then a range.
-#[derive(Clone)]
-pub struct Free<'h>(Bits, &'h [u32], u32, std::ops::Range<u32>);
-
-impl Iterator for Free<'_> {
-    type Item = u32;
-    #[inline(always)]
-    fn next(&mut self) -> Option<u32> {
-        let far = |list: &mut &[u32], by| Some(list.split_off_first()? - by);
-        (self.0.next()).or_else(|| far(&mut self.1, self.2).or_else(|| self.3.next()))
-    }
-
-    #[inline(always)]
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let all = self.0.size_hint().0 + self.1.len() + self.3.len();
-        (all, Some(all))
-    }
+impl Subst {
+    pub const ID: Subst = Subst {
+        word: Val::NONE,
+        dom: 0,
+    };
 }
 
-/// Of two lists that ascend, the second less `by`.
-fn merged(a: &[u32], b: &[u32], by: u32) -> Vec<u32> {
-    let mut b = b[b.partition_point(|&x| x < by)..]
-        .iter()
-        .map(|x| x - by)
-        .peekable();
-    let mut all = Vec::with_capacity(a.len() + b.len());
-    for &x in a {
-        while let Some(y) = b.next_if(|&y| y < x) {
-            all.push(y);
+/// How many atoms the clauses under way may hold; a quarter of it, how many clauses there may be.
+const MOST: usize = 1 << 22;
+
+/// The aux of a `Put` that keeps how a cofibration was written.
+pub(crate) const WRITTEN: u32 = u32::MAX - 1;
+
+enum Cof {
+    Known(bool),
+    Var(Atom),
+    Sym(SymId),
+    Eq(Val, Val),
+    And(Val, Val),
+    Or(Val, Val),
+}
+
+/// A conjunction of atoms, solved: each class of dimensions goes to its endpoint or to its least variable.
+#[derive(Clone, Default)]
+struct Clause {
+    /// in the order of the variables
+    map: Vec<(Atom, Val)>,
+    /// some variable goes to a variable
+    linked: bool,
+    symbols: Vec<SymId>,
+    seen: Set<Val>,
+}
+
+impl Clause {
+    fn image(&self, x: Atom) -> Option<Val> {
+        let at = self.map.binary_search_by_key(&x, |e| e.0);
+        at.ok().map(|at| self.map[at].1)
+    }
+
+    fn send(&mut self, x: Atom, to: Val) {
+        if let Err(at) = self.map.binary_search_by_key(&x, |e| e.0) {
+            self.map.insert(at, (x, to));
         }
-        all.push(x);
     }
-    all.extend(b);
-    all.dedup();
-    all
-}
 
-/// An argument up to this size is evaluated when it is met, if that unfolds and computes nothing.
-const LIGHT: u8 = 24;
+    fn dim(&self, r: Val) -> Val {
+        r.atom().and_then(|x| self.image(x)).unwrap_or(r)
+    }
+
+    /// False if the clause has become inconsistent.
+    fn equate(&mut self, m: &Machine, r: Val, s: Val) -> bool {
+        let (r, s) = (self.dim(r), self.dim(s));
+        let (to, from) = if m.comes_first(r, s) { (r, s) } else { (s, r) };
+        let Some(x) = from.atom().filter(|_| r != s) else {
+            return r == s;
+        };
+        if self.linked {
+            let class = self.map.iter_mut().filter(|e| e.1 == from);
+            class.for_each(|e| e.1 = to);
+        }
+        self.linked |= to.atom().is_some();
+        self.send(x, to);
+        true
+    }
+}
 
 impl<'h> Machine<'h> {
-    /// The free variables of `t`; of a rooted text all below its bound. `under`: but for the innermost.
-    #[inline(always)]
-    pub fn free(&mut self, t: Tm, under: bool) -> Free<'h> {
-        let (mask, by) = (self.terms.mask(t), u32::from(under));
-        if mask < DEEP && self.terms.flags(t) & FUZZY == 0 {
-            return Free(Bits(mask >> by), &[], 0, 0..0);
+    fn cof_view(&self, mut c: Val) -> Cof {
+        while c.tag() == Tag::Cell && self.cell(c) != Val::NONE {
+            c = self.cell(c);
         }
-        match self.terms.far(t) {
-            Some(far) => Free(Bits((mask - DEEP) >> by), far, by, 0..0),
-            None if self.terms.rooted(t) => Free(Bits(0), &[], 0, 0..self.terms.loose(t) - by),
-            None => Free(Bits(0), self.listed(t, by), 0, 0..0),
-        }
-    }
-
-    /// The variables that are written in a text whose node does not list them.
-    #[cold]
-    fn listed(&mut self, t: Tm, by: u32) -> &'h [u32] {
-        self.meter.probe();
-        if let Some(&known) = self.wide.get(&(t, by)) {
-            self.meter.tick(known.len() as u64 / 8);
-            return known;
-        }
-        let (mut few, mut all) = (Vec::new(), Vec::new());
-        for (c, more) in self.terms.kids(t) {
-            let under = more + by;
-            match self.terms.flags(c) & FUZZY {
-                _ if self.terms.loose(c) <= under => {}
-                0 => few.extend(self.free(c, false).filter_map(|x| x.checked_sub(under))),
-                _ if self.terms.rooted(c) && self.terms.written(c).2.is_some() => {
-                    few.extend(self.written(c, false).filter_map(|x| x.checked_sub(under)))
-                }
-                _ => all = merged(&all, self.listed(c, 0), under),
-            }
-        }
-        few.sort_unstable();
-        let all = merged(&all, &few, 0);
-        self.meter.tick(1 + all.len() as u64 / 4);
-        let all = self.out().mk(Node::Big(&all));
-        let Node::Big(all) = self.terms.node(all) else {
-            unreachable!()
-        };
-        self.wide.insert((t, by), all);
-        all
-    }
-
-    /// What of `lv` a text with these flags reads.
-    #[inline(always)]
-    pub fn trim(lv: Lenv, flags: u8) -> Lenv {
-        let levels = if flags & term::LEVEL != 0 && !lv.levels().stand_for_themselves() {
-            lv.levels()
-        } else {
-            Levels::NONE
-        };
-        let held = if flags & term::SYM != 0 {
-            lv.held()
-        } else {
-            Held::NONE
-        };
-        Lenv::new(levels, held)
-    }
-
-    /// The closure of this kind. Of a `Line`, `t` stands under one more variable than `env` has.
-    #[inline(never)]
-    pub fn close(&mut self, kind: Kind, env: Env, t: Tm) -> Val {
-        let (flags, under) = (self.terms.flags(t), kind == Kind::Line);
-        let (lv, own) = (
-            Self::trim(env.lv, flags).word(),
-            if flags & term::SYM != 0 { SYM } else { 0 },
-        );
-        let own = own | self.lv_bit(Lenv::of(lv)) | if self.terms.hole(t) { META } else { 0 };
-        if flags & FUZZY != 0 && self.terms.rooted(t) {
-            return self.close_rooted(kind, env, t, lv, own);
-        }
-        let free = self.free(t, under);
-        for x in free.clone() {
-            self.fetch(env, x);
-        }
-        let mut new = self.begin_object(kind.tag(), own, 1 + free.size_hint().0);
-        new.add(self, lv);
-        for x in free {
-            new.add(self, self.get(env, x));
-        }
-        self.end_object(new, kind, kind.tag(), t.0)
-    }
-
-    /// The variables that a rooted text writes out.
-    pub(crate) fn written(&mut self, t: Tm, under: bool) -> Free<'h> {
-        let ((_, mask, far), by) = (self.terms.written(t), u32::from(under));
-        match far {
-            Some(far) => Free(Bits((mask & !DEEP) >> by), far, by, 0..0),
-            None => Free(Bits(0), self.listed(t, by), 0, 0..0),
+        match c.as_imm() {
+            Some((Imm::CofVar, x)) => Cof::Var(x),
+            Some((Imm::Symbol, p)) => Cof::Sym(SymId(p)),
+            Some((Imm::Top | Imm::Bot, _)) => Cof::Known(c == Val::TOP),
+            _ => match (self.kind(c), self.part(c, 0), self.part(c, 1)) {
+                (Kind::CofEq, r, s) => Cof::Eq(r, s),
+                (Kind::CofAnd, a, b) => Cof::And(a, b),
+                (Kind::CofOr, a, b) => Cof::Or(a, b),
+                _ => unreachable!("a cofibration"),
+            },
         }
     }
 
-    /// A rooted text runs in a frame under which lies a list of its oldest variables; of these the frame has only
-    /// those that the text writes out. The first `keep` of the `all` variables of such a frame, as a list.
-    pub(crate) fn root_of(&mut self, env: Env, all: u32, keep: u32) -> Val {
-        if keep == 0 {
-            return Val::NONE;
+    pub fn is_cof(&self, v: Val) -> bool {
+        match v.as_imm() {
+            Some((imm, _)) => matches!(imm, Imm::Top | Imm::Bot | Imm::CofVar | Imm::Symbol),
+            None => matches!(
+                self.kind_of(v),
+                Some(Kind::CofEq | Kind::CofAnd | Kind::CofOr)
+            ),
         }
-        let root = Val(self.slot((env.top - all as usize).wrapping_sub(1)).get());
-        let mut list = self.cut(root, keep);
-        for level in self.count(list)..keep {
-            let v = self.fetch(env, all - 1 - level);
-            list = self.link(list, v, 0);
-        }
-        self.assert_kind(list, |it| it == Kind::Link);
-        list
     }
 
-    /// How many variables are around a rooted text, and how many of the innermost no blank shares.
-    fn around(&self, t: Tm, under: bool) -> (u32, u32) {
-        let by = u32::from(under);
-        let reach = self.terms.written(t).0;
-        (self.terms.loose(t) - by, reach.saturating_sub(by))
-    }
-
-    /// [lenv, the list, the variables that are written out and not in it…]
-    #[cold]
-    fn close_rooted(&mut self, kind: Kind, env: Env, t: Tm, lv: Val, own: u64) -> Val {
-        let under = kind == Kind::Line;
-        let (all, inner) = self.around(t, under);
-        let list = self.root_of(env, all, all - inner);
-        let (stack, free) = (
-            self.stack(),
-            self.written(t, under).take_while(|&x| x < inner),
-        );
-        free.clone().for_each(|x| _ = self.fetch(env, x));
-        let values = free.map(|x| stack.get(env, x));
-        self.make(
-            kind,
-            kind.tag(),
-            t.0,
-            own,
-            [lv, list].into_iter().chain(values),
-        )
-    }
-
-    /// A frame for a rooted text over this list. `value` gives the innermost `inner` variables by place and index.
-    pub(crate) fn lay_rooted(
-        &mut self,
-        t: Tm,
-        under: bool,
-        lv: Lenv,
-        mut list: Val,
-        inner: u32,
-        value: impl Fn(&mut Self, usize, u32) -> Val,
-    ) -> Env {
-        let all = self.terms.loose(t) - u32::from(under);
-        self.push(list);
-        let top = self.sp + all as usize;
-        self.raise_sp(top);
-        for (k, x) in self.written(t, under).enumerate() {
-            let v = if x < inner {
-                value(self, k, x)
-            } else {
-                list = self.cut(list, all - x);
-                self.last(list, all - x)
-            };
-            self.slot(top - 1 - x as usize).set(v.0);
+    pub fn cof_eq(&mut self, r: Val, s: Val) -> Val {
+        match (r.atom(), s.atom()) {
+            _ if r == s => Val::TOP,
+            (None, None) => Val::BOT,
+            _ if self.comes_first(r, s) => self.mk(Kind::CofEq, 0, [r, s]),
+            _ => self.mk(Kind::CofEq, 0, [s, r]),
         }
-        Env { top, lv }
     }
 
-    /// `let` in a rooted text: the list takes the variable at once, so that a run of them costs no more than its length.
-    #[cold]
-    pub(crate) fn let_rooted(&mut self, env: Env, t: Tm, body: Tm, x: Val, entry: usize) -> Env {
-        let all = self.terms.loose(t);
-        let own = env.top == self.sp && env.top > entry + all as usize;
-        let env = if own { env } else { self.raise(env, t) };
-        if self.terms.rooted(body) && self.terms.written(body).0 == 0 {
-            let list = self.root_of(env, all, all);
-            let list = self.link(list, x, 0);
-            self.slot(env.top - all as usize - 1).set(list.0);
+    pub fn cof_and(&mut self, a: Val, b: Val) -> Val {
+        match (a, b) {
+            (Val::BOT, _) | (_, Val::TOP) => a,
+            (_, Val::BOT) | (Val::TOP, _) => b,
+            _ if a == b => a,
+            _ => self.mk(Kind::CofAnd, 0, [a, b]),
         }
-        self.bind(env, x)
     }
 
-    /// The value that a closure holds for the variable `x` around its text; `NONE` if it holds none.
-    pub(crate) fn held_at(&self, clo: Val, x: u32) -> Val {
-        self.meter.probe();
-        let (header, parts) = (self.header(clo), self.words_of(clo));
-        self.assert_kind_in_tests(clo, Kind::is_closure);
-        let (t, under) = (Tm(header.aux()), header.kind() == Kind::Line);
-        let (mut mask, by, mut first) = (self.terms.mask(t), u32::from(under), 1);
-        if mask < DEEP && self.terms.flags(t) & FUZZY == 0 {
-            let mask = mask >> by;
-            return match x < 63 && mask >> x & 1 == 1 {
-                true => parts.get(1 + (mask & ((1 << x) - 1)).count_ones() as usize),
-                false => Val::NONE,
-            };
+    pub fn cof_or(&mut self, a: Val, b: Val) -> Val {
+        match (a, b) {
+            (Val::TOP, _) | (_, Val::BOT) => a,
+            (_, Val::TOP) | (Val::BOT, _) => b,
+            _ if a == b => a,
+            _ => self.mk(Kind::CofOr, 0, [a, b]),
         }
-        let mut far = self.terms.far(t);
-        if self.terms.rooted(t) {
-            let (all, inner) = self.around(t, under);
-            if x >= inner {
-                return self.last(self.cut(parts.get(1), all - x), all - x);
-            }
-            ((_, mask, far), first) = (self.terms.written(t), 2);
-        }
-        let at = match far {
-            Some(far) => Free(Bits((mask & !DEEP) >> by), far, by, 0..0).position(|y| y == x),
-            None => self.wide[&(t, by)].binary_search(&x).ok(),
-        };
-        at.map_or(Val::NONE, |k| parts.get(first + k))
     }
 
-    #[cold]
-    fn enter_rooted(&mut self, clo: Val, t: Tm, under: bool) -> Env {
-        let parts = self.parts(clo);
-        let (lv, inner) = (Lenv::of(parts.get(0)), self.around(t, under).1);
-        self.lay_rooted(t, under, lv, parts.get(1), inner, |_, k, _| {
-            parts.get(2 + k)
+    /// A cell for a cofibration, [what it comes to, form, parts…], that keeps how it was written. Forms: 0 =, 1 ∧, 2 ∨,
+    /// 3 an atom that holds, as a number.
+    pub(crate) fn written_cof(&mut self, parts: [Val; 4]) -> Val {
+        let cell = self.mk(Kind::Put, WRITTEN, parts);
+        self.set_cell(cell, parts[0]);
+        cell
+    }
+
+    /// Its form and parts.
+    pub fn as_written(&self, v: Val) -> Option<(u64, [Val; 2])> {
+        let is = v.tag() == Tag::Cell && self.aux(v) == WRITTEN && self.kind(v) == Kind::Put;
+        is.then(|| match self.part(v, 1).0 >> 1 {
+            3 => (3, [Val(self.part(v, 2).0 >> 1); 2]),
+            form => (form, [self.part(v, 2), self.part(v, 3)]),
         })
     }
 
-    /// A frame in which the free variables of `t` have the values that `value` gives by place and index.
-    #[inline(always)]
-    pub fn lay(
-        &mut self,
-        t: Tm,
-        under: bool,
-        lv: Lenv,
-        value: impl Fn(&mut Self, usize, u32) -> Val,
-    ) -> Env {
-        let top = self.sp + self.terms.loose(t).saturating_sub(under.into()) as usize;
-        self.raise_sp(top);
-        for (k, x) in self.free(t, under).enumerate() {
-            self.slot(top - 1 - x as usize).set(value(self, k, x).0);
-        }
-        Env { top, lv }
+    pub(crate) fn holds_as(&mut self, atom: Val) -> Val {
+        self.written_cof([Val::TOP, Val::nat(3), Val::nat(atom.0), Val::NONE])
     }
 
-    /// A closure's node and environment. Whoever asks puts `sp` back.
-    #[inline(always)]
-    pub fn enter(&mut self, clo: Val) -> (Env, Tm) {
-        let (header, parts) = (self.header(clo), self.words_of(clo));
-        let (t, under) = (Tm(header.aux()), header.kind() == Kind::Line);
-        assert!(header.kind().is_closure());
-        if self.terms.rooted(t) {
-            return (self.enter_rooted(clo, t, under), t);
-        }
-        (
-            self.lay(t, under, Lenv::of(parts.get(0)), |_, k, _| parts.get(k + 1)),
-            t,
-        )
-    }
-
-    /// An environment on top of the stack in which `t` has the value that it has in `env`.
-    #[inline(always)]
-    pub fn on_top(&mut self, env: Env, t: Tm) -> Env {
-        if env.top == self.sp {
-            env
-        } else {
-            self.raise(env, t)
-        }
-    }
-
-    #[inline(never)]
-    pub(crate) fn raise(&mut self, env: Env, t: Tm) -> Env {
-        if self.terms.rooted(t) {
-            let (all, inner) = self.around(t, false);
-            let list = self.root_of(env, all, all - inner);
-            let from = |m: &mut Self, _, x| m.pass_on(env, x);
-            return self.lay_rooted(t, false, env.lv, list, inner, from);
-        }
-        self.lay(t, false, env.lv, |m, _, x| m.pass_on(env, x))
-    }
-
-    /// A variable's value, which is made if it has not been.
-    #[inline(always)]
-    pub fn fetch(&mut self, env: Env, x: u32) -> Val {
-        let v = self.get(env, x);
-        if v.as_unmade().is_none() {
-            v
-        } else {
-            self.make_now(env, x)
-        }
-    }
-
-    #[inline(never)]
-    fn make_now(&mut self, env: Env, x: u32) -> Val {
-        self.meter.probe();
-        let (cases, sort) = self.get(env, x).as_unmade().expect("not made");
-        let made = match sort {
-            ARGUMENT => self.put_off(cases.payload()).unwrap_or_else(|(outer, t)| {
-                let v = self.later_slow(outer, t);
-                self.settle_argument(cases.payload(), v);
-                v
-            }),
-            CASES => self.close(
-                Kind::Cases,
-                Env {
-                    top: env.top - 1 - x as usize,
-                    ..env
-                },
-                Tm(cases.payload() as u32),
-            ),
-            _ => self.mk_frame(Kind::Elim, sort, self.get(env, x + 1), [cases]),
+    pub(crate) fn cof_as_written(&mut self, env: Env, t: Tm) -> Val {
+        let whole = self.atomic(env, t);
+        let (form, a, b) = match self.terms.node(t) {
+            Node::Eq(a, b) => (0, self.atomic(env, a), self.atomic(env, b)),
+            Node::And(a, b) => (1, self.later(env, a), self.later(env, b)),
+            Node::Or(a, b) => (2, self.later(env, a), self.later(env, b)),
+            Node::Sym(p) if whole == Val::TOP => return self.holds_as(Val::imm(Imm::Symbol, p.0)),
+            _ => return whole,
         };
-        self.slot(env.top - 1 - x as usize).set(made.0);
-        made
+        self.so_written(whole, form, a, b)
     }
 
-    /// The same for a slot of a higher frame, where an argument may go on waiting.
-    #[inline(always)]
-    pub(crate) fn pass_on(&mut self, env: Env, x: u32) -> Val {
-        let v = self.get(env, x);
-        if matches!(v.as_unmade(), None | Some((_, ARGUMENT))) {
-            v
+    /// `r = s`, written so.
+    pub fn equation(&mut self, r: Val, s: Val) -> Val {
+        let whole = self.cof_eq(r, s);
+        self.so_written(whole, 0, r, s)
+    }
+
+    /// By ∧ (1) or ∨ (2), written so.
+    pub fn connected(&mut self, form: u64, a: Val, b: Val) -> Val {
+        let [x, y] = [a, b].map(|it| self.force(it));
+        let whole = if form == 1 {
+            self.cof_and(x, y)
         } else {
-            self.make_now(env, x)
-        }
-    }
-
-    /// Lays an argument's text and environment on the stack.
-    pub(crate) fn put_aside(&mut self, env: Env, t: Tm) {
-        self.push(Val::nat((env.top as u64) << 32 | u64::from(t.0)));
-        self.push(env.lv.word());
-    }
-
-    /// What lies at that place now: the value, or still those.
-    pub(crate) fn put_off(&self, at: usize) -> Result<Val, (Env, Tm)> {
-        let (first, lv) = (self.slot(at).get(), Val(self.slot(at + 1).get()));
-        let env = Env {
-            top: (first >> 33) as usize,
-            lv: Lenv::of(lv),
+            self.cof_or(x, y)
         };
-        if lv == Val::NONE {
-            Ok(Val(first))
-        } else {
-            Err((env, Tm((first >> 1) as u32)))
+        self.so_written(whole, form, a, b)
+    }
+
+    fn so_written(&mut self, whole: Val, form: u64, a: Val, b: Val) -> Val {
+        match (form, a, b) {
+            (1, Val::TOP, it) | (1, it, Val::TOP) | (2, Val::BOT, it) | (2, it, Val::BOT) => it,
+            (1.., Val::TOP | Val::BOT, _) | (1.., _, Val::TOP | Val::BOT) => whole,
+            _ => self.written_cof([whole, Val::nat(form), a, b]),
         }
     }
 
-    pub(crate) fn settle_argument(&self, at: usize, v: Val) {
-        self.slot(at).set(v.0);
-        self.slot(at + 1).set(Val::NONE.0);
+    pub fn cof_any(&mut self, cofs: impl IntoIterator<Item = Val>) -> Val {
+        cofs.into_iter().fold(Val::BOT, |a, b| self.cof_or(a, b))
     }
 
-    /// A function of one more variable.
-    pub fn line(&mut self, env: Env, t: Tm) -> Val {
-        self.close(Kind::Line, env, t)
-    }
-
-    /// A partial element: `t` is evaluated when it is applied.
-    pub fn delay(&mut self, env: Env, t: Tm) -> Val {
-        let thunk = self.close(Kind::Thunk, env, t);
-        self.mk(Kind::Delay, 0, [thunk])
-    }
-
-    /// The value of a term, or a cell for it where that would cost more than the cell. A dimension, a
-    /// cofibration or a proof is never a cell.
-    #[inline(always)]
-    pub fn later(&mut self, env: Env, t: Tm) -> Val {
-        match self.terms.var(t) {
-            Some(x) => self.fetch(env, x),
-            None => self.later_slow(env, t),
+    pub fn substitution(&mut self, map: &mut [(Atom, Val)], held: Held) -> Subst {
+        map.sort_unstable_by_key(|e| e.0);
+        let map = map.iter().filter(|&&(x, to)| to != Val::dim(x));
+        let sym = if held == Held::NONE { 0 } else { SYM };
+        let dom = map.clone().fold(sym, |dom, e| dom | atom_bit(e.0));
+        if dom == 0 {
+            return Subst::ID;
         }
+        let pairs = map.flat_map(|&(x, to)| [Val::nat(x.into()), to]);
+        let parts = [Val::nat(held.0.into())].into_iter().chain(pairs);
+        let word = self.mk(Kind::Subst, (dom >> 6) as u32, parts);
+        Subst { word, dom }
     }
 
-    fn later_slow(&mut self, env: Env, t: Tm) -> Val {
-        self.meter.probe();
-        use Node::*;
-        let light = self.terms.weight(t) <= LIGHT;
-        let now = match self.terms.node(t) {
-            Nat(n) => return Val::nat(n),
-            Eq(..) | And(..) | Or(..) | Sym(_) if self.names_lines => {
-                return self.cof_as_written(env, t);
-            }
-            App(f, _) => match self.terms.node(f) {
-                Def(..) | Data(..) | Record(..) => light,
-                Elim(..) => true,
-                Var(x) => {
-                    let f = self.get(env, x);
-                    // a line of dimensions or of cofibrations is applied in the texts of the Kan rules alone
-                    let waits = f.tag() == Tag::Cell && self.is_put_off(f);
-                    light && (f.stuck() || waits)
-                        || f.tag() == Tag::Lam && self.is_line_of_values(f)
-                }
-                _ => false,
+    pub fn subst_of(&self, word: Val) -> Subst {
+        match word {
+            Val::NONE => Subst::ID,
+            _ => Subst {
+                word,
+                dom: u64::from(self.aux(word)) << 6,
             },
-            Proj(r, _) => matches!(self.terms.node(r), Var(_) | Def(..)),
-            The(_, x) | Both(x, _) => {
-                self.meter.probe();
-                return self.later(env, x);
-            }
-            Con(..) | Rec(..) | InS(_) | Sub(..) | Coe(_) => light,
-            Let(..) | Big(_) | Str(_) | ExtApp(..) | OutS(_) | Sys(_) | FCoe(_) | TCoe(..)
-            | Cap(..) | Box(..) | V(_) | VIn(_) | VProj(_) | Moved(..) | Prim(..) | HCom(..) => {
-                false
-            }
-            _ => true,
-        };
-        if now {
-            self.eval(env, t)
-        } else {
-            self.close(Kind::Thunk, env, t)
         }
+    }
+
+    pub fn entries(&self, s: Subst) -> impl DoubleEndedIterator<Item = (Atom, Val)> + 'h {
+        let run = if s == Subst::ID {
+            Run::EMPTY
+        } else {
+            self.parts(s.word).from(1)
+        };
+        (0..run.len() / 2).map(move |k| ((run.get(2 * k).0 >> 1) as Atom, run.get(2 * k + 1)))
+    }
+
+    pub fn held_by(&self, s: Subst) -> Held {
+        match s.dom & SYM {
+            0 => Held::NONE,
+            _ => Held((self.part(s.word, 0).0 >> 1) as u32),
+        }
+    }
+
+    /// A dimension, or a cofibration whose parts have nothing more to substitute into.
+    pub fn subst_atom(&mut self, v: Val, s: Subst) -> Val {
+        let x = match v.as_imm() {
+            _ if s == Subst::ID => return v,
+            Some((Imm::Symbol, p)) if self.symbol_holds(self.held_by(s), SymId(p)) => {
+                return Val::TOP;
+            }
+            Some((Imm::CofVar, x)) => Some(x),
+            Some(_) => None,
+            None => v.atom(),
+        };
+        let pairs = self.parts(s.word).0[1..].as_chunks::<2>().0;
+        let key = |x: Atom| Val::nat(x.into()).0;
+        let at = x.and_then(|x| pairs.binary_search_by_key(&key(x), |e| e[0].get()).ok());
+        let to = at.map_or(v, |at| Val(pairs[at][1].get()));
+        assert!(to.tag() == v.tag() || v.tag() != Tag::Dim && to.tag() != Tag::Dim);
+        to
+    }
+
+    fn true_in(&mut self, c: Val, clause: &Clause, known: &mut Map<Val, bool>) -> bool {
+        self.meter.probe();
+        self.tick();
+        match self.cof_view(c) {
+            Cof::Known(it) => it,
+            Cof::Var(x) => clause.image(x).is_some(),
+            Cof::Sym(p) => clause.symbols.iter().any(|&q| self.symbol_entails(q, p)),
+            Cof::Eq(r, s) => clause.dim(r) == clause.dim(s),
+            _ if known.contains_key(&c) => known[&c],
+            Cof::And(a, b) | Cof::Or(a, b) => {
+                let first = self.true_in(a, clause, known);
+                let decided = first == (self.kind(c) == Kind::CofOr);
+                let it = if decided {
+                    first
+                } else {
+                    self.true_in(b, clause, known)
+                };
+                known.insert(c, it);
+                it
+            }
+        }
+    }
+
+    /// The solutions of `clause` ∧ ⋀ `work`. A disjunction that holds already is not split.
+    /// `held`: what the choices before this one hold. False: `out` wants no more. Where all of `goal` holds no solution is wanted.
+    fn split(
+        &mut self,
+        mut work: Vec<Val>,
+        mut clause: Clause,
+        held: usize,
+        goal: &[Val],
+        out: &mut dyn FnMut(&mut Self, Subst) -> bool,
+    ) -> bool {
+        self.meter.probe();
+        let held = held + work.len() + clause.map.len() + clause.symbols.len() + clause.seen.len();
+        if held > MOST {
+            limit(Limit::Rows)
+        }
+        let mut choices = Vec::new();
+        while let Some(c) = work.pop() {
+            let by = if clause.linked { 1 } else { 64 };
+            self.meter.tick(1 + clause.map.len() as u64 / by);
+            match self.cof_view(c) {
+                Cof::Known(true) => {}
+                Cof::Eq(r, s) if clause.equate(self, r, s) => {}
+                Cof::Known(false) | Cof::Eq(..) => return true,
+                _ if !clause.seen.insert(c) => {}
+                Cof::Var(x) => clause.send(x, Val::TOP),
+                Cof::Sym(p) => {
+                    self.is_assumed(p);
+                    clause.symbols.push(p);
+                }
+                Cof::And(a, b) => work.extend([b, a]),
+                Cof::Or(..) => choices.push(c),
+            }
+        }
+        // (the first that is written is split first)
+        choices.reverse();
+        if !goal.is_empty() {
+            if goal
+                .iter()
+                .all(|&y| self.true_in(y, &clause, &mut Map::default()))
+            {
+                return true;
+            }
+            let near = self.atoms_of(goal);
+            choices.sort_by_cached_key(|&c| !self.atoms_of(&[c]).is_disjoint(&near));
+        }
+        while let Some(c) = choices.pop() {
+            if self.true_in(c, &clause, &mut Map::default()) {
+                continue;
+            }
+            let (mut open, mut met) = (vec![c], Set::default());
+            while let Some(d) = open.pop() {
+                match self.cof_view(d) {
+                    _ if !met.insert(d) => {}
+                    Cof::Or(a, b) => open.extend([b, a]),
+                    _ => {
+                        let mut chosen = clause.clone();
+                        choices.iter().for_each(|c| _ = chosen.seen.remove(c));
+                        self.meter.tick(chosen.seen.len() as u64);
+                        if !self.split([&choices[..], &[d]].concat(), chosen, held, goal, out) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        self.meter.tick(64 * clause.symbols.len() as u64);
+        let held = self.held_of(clause.symbols);
+        let s = self.substitution(&mut clause.map, held);
+        out(self, s)
+    }
+
+    fn atoms_of(&mut self, cofs: &[Val]) -> Set<Val> {
+        let (mut work, mut all) = (cofs.to_vec(), Set::default());
+        while let Some(c) = work.pop() {
+            self.tick();
+            if all.insert(c) && c.tag() == Tag::Obj {
+                work.extend(self.parts(c).iter());
+            }
+        }
+        all.retain(|c| c.flags() != 0 && c.tag() != Tag::Obj);
+        all
+    }
+
+    /// The most general solutions of the consistent clauses: a judgment holds under `c` when it holds under each.
+    pub fn clauses(&mut self, c: Val) -> impl ExactSizeIterator<Item = Subst> + use<'h> {
+        let known = self.conv.clauses.get(c, c).unwrap_or_else(|| {
+            let (mut all, mut met) = (Vec::new(), Set::default());
+            self.split(vec![c], Clause::default(), 0, &[], &mut |_, s| {
+                all.push(s);
+                if all.len() > MOST / 4 {
+                    limit(Limit::Rows)
+                }
+                true
+            });
+            all.retain(|&s| met.insert((Vec::from_iter(self.entries(s)), self.held_by(s))));
+            let all = self.mk_tuple(all.iter().flat_map(|s| [s.word, Val::nat(s.dom)]));
+            self.conv.clauses.put(c, c, all);
+            all
+        });
+        let all = self.parts(known);
+        (0..all.len() / 2).map(move |k| Subst {
+            word: all.get(2 * k),
+            dom: all.get(2 * k + 1).0 >> 1,
+        })
+    }
+
+    /// The conjunction that a solution solves.
+    pub fn clause(&mut self, s: Subst) -> Val {
+        let mut all = Val::TOP;
+        for (y, to) in self.entries(s) {
+            let atom = match to {
+                Val::TOP => Val::imm(Imm::CofVar, y),
+                _ => self.cof_eq(Val::dim(y), to),
+            };
+            all = self.cof_and(all, atom);
+        }
+        let symbols = self.greatest(self.held_by(s));
+        symbols.fold(all, |all, p| self.cof_and(all, Val::imm(Imm::Symbol, p.0)))
+    }
+
+    /// The clause that `inner` solves entails the one that `outer` solves.
+    pub fn lies_within(&mut self, inner: Subst, outer: Subst) -> bool {
+        self.tick();
+        self.entries(outer).all(|(x, to)| match to {
+            Val::TOP => self.subst_atom(Val::cof_var(x), inner) == Val::TOP,
+            _ => self.subst_atom(Val::dim(x), inner) == self.subst_atom(to, inner),
+        }) && self.includes(self.held_by(inner), self.held_by(outer))
+    }
+
+    pub fn entails(&mut self, a: Val, b: Val) -> bool {
+        if a == b || b == Val::TOP {
+            return true;
+        }
+        // (what is written on both sides is not split)
+        let (cases, wanted) = (self.spread(a, Kind::CofOr), self.spread(b, Kind::CofAnd));
+        let ways = Vec::from_iter(wanted.iter().map(|&y| self.spread(y, Kind::CofOr)));
+        cases.into_iter().rev().all(|x| {
+            let given = self.spread(x, Kind::CofAnd);
+            let open = |(y, ways): &(&Val, &Vec<Val>)| !given.contains(y) && !ways.contains(&x);
+            let rest = Vec::from_iter(wanted.iter().zip(&ways).filter(open).map(|it| *it.0));
+            let holds = |m: &mut Self, s| rest.iter().all(|&y| m.subst(y, s) == Val::TOP);
+            match self.conv.clauses.get(x, x) {
+                _ if rest.is_empty() => true,
+                Some(_) => self.clauses(x).all(|s| holds(self, s)),
+                None => self.split(vec![x], Clause::default(), 0, &rest, &mut |_, _| false),
+            }
+        })
+    }
+
+    /// The parts of a conjunction or disjunction; itself, if it has many.
+    fn spread(&mut self, whole: Val, kind: Kind) -> Vec<Val> {
+        let (mut work, mut all) = (vec![whole], Vec::new());
+        for _ in 0..128 {
+            match work.pop() {
+                Some(it) if self.kind_of(it) == Some(kind) => work.extend(self.parts(it).iter()),
+                Some(it) => all.push(it),
+                None => return all,
+            }
+        }
+        vec![whole]
+    }
+
+    pub fn equivalent(&mut self, a: Val, b: Val) -> bool {
+        self.entails(a, b) && self.entails(b, a)
+    }
+
+    /// ∀x.φ: the clauses in which x does not occur (theory-universe.md, 16.2).
+    pub fn for_all(&mut self, x: Atom, c: Val) -> Val {
+        let mut any = Val::BOT;
+        for s in self.clauses(c) {
+            if self.entries(s).all(|(y, to)| y != x && to != Val::dim(x)) {
+                let clause = self.clause(s);
+                any = self.cof_or(any, clause);
+            }
+        }
+        any
     }
 }

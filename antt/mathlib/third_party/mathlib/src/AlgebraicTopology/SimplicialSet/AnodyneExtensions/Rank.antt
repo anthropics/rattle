@@ -3,407 +3,263 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Rank functions for pairings
+-- # Existence of a rank function to natural numbers
 --
--- We introduce types of (weak) rank functions for a pairing `P` of a subcomplex `A` of a simplicial
--- set `X`. These are functions `f : SSet.Subcomplex.PairingCore.Ii P → α` such that
--- `SSet.Subcomplex.Pairing.AncestralRel P x y` implies `f x < f y` (in the weak case, we require
--- this only under the additional condition that `x` and `y` are of the same dimension). Such rank
--- functions are used in order to show that the ancestrality relation on
--- `SSet.Subcomplex.PairingCore.Ii P` is well founded, i.e. that `P` is regular (when we already
--- know `P` is proper).
---
--- (We also introduce similar definitions for the structure `SSet.Subcomplex.PairingCore`.)
---
--- ## References
--- * [Sean Moss, *Another approach to the Kan-Quillen model structure*][moss-2020]
+-- In this file, we show that if `P : SSet.Subcomplex.Pairing A` is
+-- a regular pairing of subcomplex `A` of a simplicial set `X`,
+-- then there exists a rank function for `P` with values in `ℕ`.
 
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_lt as Nat-has_lt
+from mathlib.AlgebraicTopology.SimplexCategory.Basic use SimplexCategory-finite_hom
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use
+    SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing use
+    SSet-Subcomplex-Pairing-IsRegular-mere
 from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.PairingCore use
     SSet-Subcomplex-PairingCore-is_proper_pairing
+from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Rank use
+    SSet-Subcomplex-Pairing-RankFunction-coded, SSet-Subcomplex-Pairing-WeakRankFunction-coded,
+    SSet-Subcomplex-PairingCore-RankFunction-coded,
+    SSet-Subcomplex-PairingCore-WeakRankFunction-coded
 from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet
 from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplicesSubcomplex use
-    SSet-Subcomplex-N-coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Prelude.Subtype
-from mathlib.Core.Wf use WellFounded
-from mathlib.Instances.Parts.Data use basics, naturals, order_duals, orders, sets
-use mathlib.Order.Hom.Basic.OrderHom
-use mathlib.Order.Monotone.Basic.Monotone
-use mathlib.Order.Monotone.Basic.StrictAnti
-from mathlib.Order.OrderIsoNat use not-StrictAnti_of_WellFoundedLt
-use mathlib.Order.OrderIsoNat.WellFoundedGt
-use mathlib.Order.WellFounded.WellFounded
+    SSet-Subcomplex-N-coded, SSet-Subcomplex-N-partial_order
+from mathlib.AlgebraicTopology.SimplicialSet.Simplices use SSet-S-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Basic.Finite.Sigma use Finite-has_sigma
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Ext.Subtype
+use mathlib.Core.Prelude.Fin
+use mathlib.Core.Wf.WellFounded
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+from mathlib.Order.Lattice.Nat use
+    Nat-conditionally_complete_linear_order_bot, Nat-lattice, Nat-sup_set
 from mathlib.Prelude.Base use
-    Coded, ap, codes, fun_ext, in_all, in_eq, obtain, refl, subst, sym, ℕ, ↥◌, ◌+◌, ◌<◌, ◌∙◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    Acc, El-coded, El-encodes, Fin, Nonempty, Subtype, ap, dec, enc, in_all, in_all₃, in_eq, in_ex,
+    in_exists, in_refl, nonempty_elim, obtain₂, out_eq, sym, Σ_coded, ℕ, ∃, ∃_encodes, ∃_imp,
+    ∥∥₁_mere, ≡_encodes, ↥◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, LinearOrder-to_partial_order, Nat-well_founded_lt, OrderDual,
-    OrderDual-well_founded_gt, PartialOrder, WellFoundedLt, ◌∘◌
-from mathlib.Solve.Omega use nat_arith
-from std.Equiv use ◌≃◌
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, mk, surjective, symm, symm_apply_apply
-  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective, of_left_inverse
-mod OrderDual where
-  pub from mathlib.Order.OrderDual.OrderDual use wrap
-  pub from mathlib.Order.RelClasses.OrderDual use well_founded_gt
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    Equiv-equiv_like-coe, Fin-coded, Fin-fintype, Finite, Finite-of_fintype, Injectiveᵖ,
+    Lattice-to_semilattice_sup, Nat-inhabited, Nat-partial_order, Nat-preorder, Nat-well_founded_lt,
+    PartialOrder-to_preorder, Set-Elem-sort, Set-has_membership, Sigma, Sigma-coded, i_sup,
+    le-cs_sup, le_of_lt, nonempty_of_inhabited, ⨆◌
+from mathlib.Prelude.Category use
+    Quiver-Hom-coded, TypeCat-Fun-concrete_category-coe, ◌$₁◌, ◌ᵒᵖ₁, ◌⟶ₛ◌
+use std.Logic.Iff
+mod Acc where
+  pub from mathlib.Base.Primitives.Acc use rec_intro
+  pub from mathlib.Core.Wf.Acc use inv, rec_on
+mod Finite where
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_Injective
+  pub from mathlib.Data.Fintype.Order.Finite use BddAbove-range
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod SSet where
   pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex use
       Pairing as Subcomplex-Pairing
+  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing use
+      IsRegular as Subcomplex-Pairing-IsRegular
   pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.PairingCore.SSet.Subcomplex use
       PairingCore as Subcomplex-PairingCore
+  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.PairingCore.SSet.Subcomplex.PairingCore use
+      IsRegular as Subcomplex-PairingCore-IsRegular
+  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Rank.SSet.Subcomplex.Pairing use
+      RankFunction as Subcomplex-Pairing-RankFunction,
+      WeakRankFunction as Subcomplex-Pairing-WeakRankFunction
+  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Rank.SSet.Subcomplex.PairingCore use
+      RankFunction as Subcomplex-PairingCore-RankFunction,
+      WeakRankFunction as Subcomplex-PairingCore-WeakRankFunction
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Simplices.SSet use S
   pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet use Subcomplex
+
+  pub mod N where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplices.SSet.N use
+        dim-lt_of_lt, ext_iff, le_iff_exists_Mono
+
+  pub mod S where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Simplices.SSet.S use ext_iff
 
   pub mod Subcomplex where
     pub mod N where
       pub from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplicesSubcomplex.SSet.Subcomplex.N use
-          coded
+          ext_iff
 
     pub mod Pairing where
       pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing use
-          AncestralRel, AncestralRelᵖ, IsProper, IsRegular
+          AncestralRel, IsProper, wf
+      unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing use
+          AncestralRelᵖ
 
-      pub mod AncestralRel where
-        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing.AncestralRel use
-            dim-le
+      pub mod RankFunction where
+        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Rank.SSet.Subcomplex.Pairing.RankFunction use
+            is_regular, to_weak_rank_function
 
-      pub mod IsRegular where
-        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing.IsRegular use
-            mk
+      pub mod WeakRankFunction where
+        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Rank.SSet.Subcomplex.Pairing.WeakRankFunction use
+            is_regular
 
     pub mod PairingCore where
       pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.PairingCore.SSet.Subcomplex.PairingCore use
-          AncestralRel, IsProper, IsRegular, equiv_ii, equiv_ii_apply_coe, pairing
-
-      pub mod AncestralRel where
-        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.PairingCore.SSet.Subcomplex.PairingCore.AncestralRel use
-            iff
+          IsProper, is_proper_pairing
+      pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Rank.SSet.Subcomplex.PairingCore use
+          rank_function_equiv, weak_rank_function_equiv
 
       pub mod IsRegular where
         pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.PairingCore.SSet.Subcomplex.PairingCore.IsRegular use
             pairing_iff
 
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
 pub mod SSet where
   pub mod Subcomplex where
     pub mod Pairing where
-      -- A rank function for a pairing is a function from the type (II) simplices
-      -- to a partially ordered type which maps ancestrality relations to strict inequalities.
-      pub record RankFunction {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A)
-          (α : Type κ) ⦃oα : PartialOrder α⦄ : Type (ℓ ⊔ κ) where
-        -- the rank function
-        pub rank : ↥ P.Ii → α
-        pub lt' : (x y : ↥ P.Ii) → AncestralRel P x y → rank x < rank y
+      mod _ {ℓ} {X : SSet {ℓ}} {A : Subcomplex X} where
+        instance pub finite_subtype_elem_nii_ancestral_rel : (P : Subcomplex-Pairing A) (y : ↥ P.Ii)
+            → Finite (Subtype λ (x : ↥ P.Ii). AncestralRelᵖ P x y)
+        unfolding Injectiveᵖ AncestralRelᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+        finite_subtype_elem_nii_ancestral_rel P y = Finite.of_Injective φ (
+            in_all₃ λ t₁ t₂ e. in_eq (Subtype.ext_iff.1 (Subtype.ext_iff.1 (
+                (N.ext_iff t₁.0.0 t₂.0.0).1 (
+                  (SSet.N.ext_iff t₁.0.0.to_n t₂.0.0.to_n).1
+                    (sym (hφ t₁) ∙ ap ψ (out_eq e) ∙ hφ t₂))))))
+          where
+            ψ : (Sigma λ (d : Fin (⟦ P.p ⟧ y).0.dim). ⦋ d.val ⦌ ⟶ₛ ⦋ (⟦ P.p ⟧ y).0.dim ⦌) → S X
+            ψ u = record { dim = u.fst.val; simplex = ⟦ X $₁ u.snd ᵒᵖ₁ ⟧ (⟦ P.p ⟧ y).0.simplex }
+
+            h : (t : Subtype λ (x : ↥ P.Ii). AncestralRelᵖ P x y)
+                → ∃ λ (u : Sigma λ (d : Fin (⟦ P.p ⟧ y).0.dim). ⦋ d.val ⦌ ⟶ₛ ⦋ (⟦ P.p ⟧ y).0.dim ⦌).
+                  ψ u ≡ t.0.0.to_s
+            h t =
+                obtain₂
+                  ((SSet.N.le_iff_exists_Mono {x = t.0.0.to_n} {y = (⟦ P.p ⟧ y).0.to_n}).0
+                    (le_of_lt {a = t.0.0} {b = (⟦ P.p ⟧ y).0} (t.1 ⬝₁)))
+                  λ f _ hf.
+                    ∣ (Sigma.mk
+                        (Fin.mk t.0.0.dim
+                          (SSet.N.dim-lt_of_lt {x = t.0.0.to_n} {y = (⟦ P.p ⟧ y).0.to_n} (t.1 ⬝₁)))
+                        f,
+                      (S.ext_iff (⟦ X $₁ f ᵒᵖ₁ ⟧ (⟦ P.p ⟧ y).0.simplex) t.0.0.simplex).1 hf) ∣₁
+
+            φ : (t : Subtype λ (x : ↥ P.Ii). AncestralRelᵖ P x y)
+                → Sigma λ (d : Fin (⟦ P.p ⟧ y).0.dim). ⦋ d.val ⦌ ⟶ₛ ⦋ (⟦ P.p ⟧ y).0.dim ⦌
+            φ t = Classical.choose (enc (h t))
+
+            hφ : (t : Subtype λ (x : ↥ P.Ii). AncestralRelᵖ P x y) → ψ (φ t) ≡ t.0.0.to_s
+            hφ t = dec (Classical.choose_spec (in_exists (∃_imp (λ _. in_eq) (h t))))
+
+        mod _ (P : Subcomplex-Pairing A) where
+          -- Auxiliary definition for `SSet.Subcomplex.Pairing.rank`.
+          unfoldable pub rank' : {y : ↥ P.Ii} (hy : Acc (AncestralRelᵖ P) y) → ℕ
+          rank' {y} hy = Acc.rec_on {motive = λ _ _. ℕ} hy λ (y : ↥ P.Ii) _ r.
+              ⨆ λ (x : Subtype λ (x : ↥ P.Ii). AncestralRelᵖ P x y). r x.0 x.1 + 1
+
+          pub rank'-eq : {y : ↥ P.Ii} (hy : Acc (AncestralRelᵖ P) y)
+              → rank' hy
+                ≡ ⨆ λ (x : Subtype λ (x : ↥ P.Ii). AncestralRelᵖ P x y). rank' (Acc.inv hy x.1) + 1
+          unfolding rank'
+          rank'-eq {y} hy =
+              Acc.rec_intro (↥ P.Ii) (AncestralRelᵖ P) (λ _ _. ℕ)
+                (λ y _ r. ⨆ λ (x : Subtype λ (x : ↥ P.Ii). AncestralRelᵖ P x y). r x.0 x.1 + 1) y
+                (in_all λ x. in_all (Acc.inv hy)) hy
+
+          pub rank'-lt :
+              {y : ↥ P.Ii} (hy : Acc (AncestralRelᵖ P) y) {x : ↥ P.Ii} (r : AncestralRel P x y)
+              → rank' (Acc.inv hy r) < rank' hy
+          unfolding Set.Unwrapᵖ Set.range i_sup ◌∈ᵖ◌
+          rank'-lt hy {x} r = rw (rank'-eq hy) (
+              Nat.add-one-le_iff.0
+                (le-cs_sup (Finite.BddAbove-range _) (dec (in_ex (x, r) in_refl))))
+
+          -- The rank function with values in `ℕ` relative to the well founded
+          -- ancestrality relation of a regular pairing.
+          unfoldable pub rank : ⦃regP : Subcomplex-Pairing-IsRegular P⦄ (x : ↥ P.Ii) → ℕ
+          rank x = rank' (WellFounded.apply (wf P) x)
+
+        pub rank-lt :
+            {P : Subcomplex-Pairing A} ⦃regP : Subcomplex-Pairing-IsRegular P⦄ {x y : ↥ P.Ii}
+            (h : AncestralRel P x y)
+            → rank P x < rank P y
+        unfolding rank
+        rank-lt {P} {y} h = rank'-lt P (WellFounded.apply (wf P) y) h
+
+        -- The canonical rank function with values in `ℕ` of a regular pairing.
+        unfoldable pub rank_function :
+            (P : Subcomplex-Pairing A) ⦃regP : Subcomplex-Pairing-IsRegular P⦄
+            → Subcomplex-Pairing-RankFunction P ℕ
+        rank_function P = record { rank = rank P; lt' = λ _ _. rank-lt }
 
       pub mod RankFunction where
-        instance pub coded {ℓ κ} :
-            {X : SSet {ℓ}} {A : Subcomplex X} {P : Subcomplex-Pairing A} {α : Type κ} ⦃cα : Coded α⦄
-            ⦃oα : PartialOrder α⦄
-            → Coded (RankFunction P α)
-        coded = hlevel (codes, N.coded, Subtype.coded)
+        instance pub nonempty {ℓ} :
+            {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A)
+            ⦃regP : Subcomplex-Pairing-IsRegular P⦄
+            → Nonempty (Subcomplex-Pairing-RankFunction P ℕ)
+        nonempty P = Nonempty.intro (rank_function P)
 
-        mod _ {ℓ κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ where
-          pub lt :
-              {X : SSet {ℓ}} {A : Subcomplex X} {P : Subcomplex-Pairing A} (f : RankFunction P α)
-              {x y : ↥ P.Ii}
-              → AncestralRel P x y
-              → f.rank x < f.rank y
-          lt f {x} {y} = f.lt' x y
-
-          mod _ ⦃wflα : WellFoundedLt α⦄ {X : SSet {ℓ}} {A : Subcomplex X}
-              {P : Subcomplex-Pairing A} (f : RankFunction P α) where
-            pub wf-AncestralRel : WellFounded (AncestralRelᵖ P)
-            wf-AncestralRel = WellFounded.iff_IsEmpty_descending_chain.1 (
-                IsEmpty.mk λ (g, hg).
-                  not-StrictAnti_of_WellFoundedLt (f.rank ∘ g)
-                    (StrictAnti.Nat_of_succ-lt λ n. f.lt' (g (n + 1)) (g n) (hg ⬝ n)))
-
-            pub is_regular : ⦃proP : IsProper P⦄ → IsRegular P
-            is_regular ⦃proP⦄ = record { to_is_proper = proP; wf' = wf-AncestralRel }
-
-      from RankFunction use coded as RankFunction-coded
-
-      -- A weak rank function for a pairing is a function from the type (II) simplices
-      -- to a partially ordered type which maps an ancestrality relation between
-      -- simplices of the same dimension to a strict inequality.
-      pub record WeakRankFunction {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A)
-          (α : Type κ) ⦃oα : PartialOrder α⦄ : Type (ℓ ⊔ κ) where
-        -- the (weak) rank function
-        pub rank : ↥ P.Ii → α
-        pub lt' : (x y : ↥ P.Ii) → AncestralRel P x y → x.0.dim ≡ y.0.dim → rank x < rank y
+      from RankFunction use nonempty as RankFunction-nonempty
 
       pub mod WeakRankFunction where
-        instance pub coded {ℓ κ} :
-            {X : SSet {ℓ}} {A : Subcomplex X} {P : Subcomplex-Pairing A} {α : Type κ} ⦃cα : Coded α⦄
-            ⦃oα : PartialOrder α⦄
-            → Coded (WeakRankFunction P α)
-        coded = hlevel (codes, N.coded, Subtype.coded)
+        instance pub nonempty {ℓ} :
+            {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A)
+            ⦃regP : Subcomplex-Pairing-IsRegular P⦄
+            → Nonempty (Subcomplex-Pairing-WeakRankFunction P ℕ)
+        nonempty P = dec (Nonempty.intro (RankFunction.to_weak_rank_function P ℕ (rank_function P)))
 
-        mod _ {ℓ κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ where
-          pub lt :
-              {X : SSet {ℓ}} {A : Subcomplex X} {P : Subcomplex-Pairing A}
-              (f : WeakRankFunction P α) {x y : ↥ P.Ii}
-              → AncestralRel P x y
-              → x.0.dim ≡ y.0.dim
-              → f.rank x < f.rank y
-          lt f {x} {y} = f.lt' x y
+      from WeakRankFunction use nonempty as WeakRankFunction-nonempty
 
-          mod _ ⦃wflα : WellFoundedLt α⦄ {X : SSet {ℓ}} {A : Subcomplex X}
-              {P : Subcomplex-Pairing A} ⦃proP : IsProper P⦄ (f : WeakRankFunction P α) where
-            pub wf-AncestralRel : WellFounded (AncestralRelᵖ P)
-            wf-AncestralRel = WellFounded.iff_IsEmpty_descending_chain.1 (
-                IsEmpty.mk λ g.
-                  obtain
-                    ((WellFoundedGt.iff_monotone_chain_condition {α = OrderDual ℕ}).0
-                      (OrderDual.well_founded_gt ℕ)
-                      (OrderHom.mk (λ n. OrderDual.wrap (g.0 n).0.dim)
-                        unfold OrderDual ◌≤ᵖ◌ in
-                          Monotone.Nat_of_le-succ ⦃oα = _⦄ λ n. AncestralRel.dim-le (g.1 ⬝ n)))
-                    λ n₀ hn₀.
-                      not-StrictAnti_of_WellFoundedLt (λ n. f.rank (g.0 (n₀ + n)))
-                        (StrictAnti.Nat_of_succ-lt λ n.
-                          lt f (g.1 ⬝ (n₀ + n))
-                            unfold DFunLike.coe OrderDual in
-                              sym (hn₀ (n₀ + n + 1) (omega nat_arith))
-                              ∙ hn₀ (n₀ + n) (omega nat_arith)))
+      pub mod IsRegular where
+        mod _ {ℓ} {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A)
+            ⦃proP : IsProper P⦄ where
+          pub iff_Nonempty-RankFunction :
+              Subcomplex-Pairing-IsRegular P ↔ Nonempty (Subcomplex-Pairing-RankFunction P ℕ)
+          iff_Nonempty-RankFunction = (λ x. RankFunction.nonempty P ⦃regP = x⦄,
+              λ x. nonempty_elim x λ h. RankFunction.is_regular h)
 
-            pub is_regular : IsRegular P
-            is_regular = IsRegular.mk ⦃wf = wf-AncestralRel⦄
+          pub iff_Nonempty-WeakRankFunction :
+              Subcomplex-Pairing-IsRegular P ↔ Nonempty (Subcomplex-Pairing-WeakRankFunction P ℕ)
+          iff_Nonempty-WeakRankFunction = (λ x. WeakRankFunction.nonempty P ⦃regP = x⦄,
+              λ x. nonempty_elim x WeakRankFunction.is_regular)
 
-      from WeakRankFunction use coded as WeakRankFunction-coded
-
-      pub mod RankFunction where
-        mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A) (α : Type κ) where
-          -- The weak rank function attached to a rank function.
-          unfoldable pub to_weak_rank_function :
-              ⦃oα : PartialOrder α⦄ (f : RankFunction P α) → WeakRankFunction P α
-          to_weak_rank_function f = record { rank = f.rank; lt' = λ x y h _. f.lt' x y h }
-
-          pub to_weak_rank_function-rank :
-              ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ (f : RankFunction P α) (a : ↥ P.Ii)
-              → (to_weak_rank_function f).rank a ≡ f.rank a
-          unfolding to_weak_rank_function
-          to_weak_rank_function-rank f a = refl
-
-    from Pairing.RankFunction use coded as Pairing-RankFunction-coded
-    from Pairing.WeakRankFunction use coded as Pairing-WeakRankFunction-coded
+    from Pairing use
+        finite_subtype_elem_nii_ancestral_rel as Pairing-finite_subtype_elem_nii_ancestral_rel
+    from Pairing.RankFunction use nonempty as Pairing-RankFunction-nonempty
+    from Pairing.WeakRankFunction use nonempty as Pairing-WeakRankFunction-nonempty
 
     pub mod PairingCore where
-      -- A rank function for `h : Subcomplex-PairingCore A` is a function from the index type `h.ι`
-      -- to a partially ordered type which maps the ancestrality relations to strict inequalities.
-      pub record RankFunction {ℓ κ μ} {X : SSet {ℓ}} {A : Subcomplex X}
-          (h : Subcomplex-PairingCore {ℓ, κ} A) (α : Type μ) ⦃oα : PartialOrder α⦄
-          : Type (κ ⊔ μ) where
-        -- the rank function
-        pub rank : h.ι.carrier → α
-        pub lt' : (x y : h.ι.carrier) → AncestralRel h x y → rank x < rank y
+      pub mod IsRegular where
+        mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-PairingCore {ℓ, κ} A)
+            ⦃proP : IsProper P⦄ where
+          pub iff_Nonempty-RankFunction :
+              Subcomplex-PairingCore-IsRegular P
+              ↔ Nonempty (Subcomplex-PairingCore-RankFunction P ℕ)
+          iff_Nonempty-RankFunction = Iff.trans (Iff.symm (pairing_iff P)) (
+              Iff.trans (Pairing.IsRegular.iff_Nonempty-RankFunction _ ⦃proP = is_proper_pairing P⦄)
+                (Equiv.Nonempty-congr (Equiv.symm (rank_function_equiv P ℕ))))
 
-      pub mod RankFunction where
-        instance pub coded {ℓ κ μ} :
-            {X : SSet {ℓ}} {A : Subcomplex X} {h : Subcomplex-PairingCore {ℓ, κ} A} {α : Type μ}
-            ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄
-            → Coded (RankFunction h α)
-        coded = hlevel codes
+          pub iff_Nonempty-WeakRankFunction :
+              Subcomplex-PairingCore-IsRegular P
+              ↔ Nonempty (Subcomplex-PairingCore-WeakRankFunction P ℕ)
+          iff_Nonempty-WeakRankFunction = Iff.trans (Iff.symm (pairing_iff P)) (
+              Iff.trans
+                (Pairing.IsRegular.iff_Nonempty-WeakRankFunction _ ⦃proP = is_proper_pairing P⦄)
+                (Equiv.Nonempty-congr (Equiv.symm (weak_rank_function_equiv P ℕ))))
 
-        mod _ {ℓ κ μ} {X : SSet {ℓ}} {A : Subcomplex X} {h : Subcomplex-PairingCore {ℓ, κ} A}
-            {α : Type μ} ⦃oα : PartialOrder α⦄ (s : RankFunction h α) where
-          pub lt : {x y : h.ι.carrier} → AncestralRel h x y → s.rank x < s.rank y
-          lt {x} {y} h₁ = s.lt' x y h₁
+  from Subcomplex.Pairing use
+      finite_subtype_elem_nii_ancestral_rel as Subcomplex-Pairing-finite_subtype_elem_nii_ancestral_rel
+  from Subcomplex.Pairing.RankFunction use nonempty as Subcomplex-Pairing-RankFunction-nonempty
+  from Subcomplex.Pairing.WeakRankFunction use
+      nonempty as Subcomplex-Pairing-WeakRankFunction-nonempty
 
-      from RankFunction use coded as RankFunction-coded
-
-      -- A weak rank function for `h : Subcomplex-PairingCore A` is a function from the index type
-      -- `h.ι` to a partially ordered type which maps an ancestrality relation between indices of
-      -- the same dimension to a strict inequality.
-      pub record WeakRankFunction {ℓ κ μ} {X : SSet {ℓ}} {A : Subcomplex X}
-          (h : Subcomplex-PairingCore {ℓ, κ} A) (α : Type μ) ⦃oα : PartialOrder α⦄
-          : Type (κ ⊔ μ) where
-        -- the (weak) rank function
-        pub rank : h.ι.carrier → α
-        pub lt' : (x y : h.ι.carrier) → AncestralRel h x y → h.dim x ≡ h.dim y → rank x < rank y
-
-      pub mod WeakRankFunction where
-        instance pub coded {ℓ κ μ} :
-            {X : SSet {ℓ}} {A : Subcomplex X} {h : Subcomplex-PairingCore {ℓ, κ} A} {α : Type μ}
-            ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄
-            → Coded (WeakRankFunction h α)
-        coded = hlevel codes
-
-        mod _ {ℓ κ μ} {X : SSet {ℓ}} {A : Subcomplex X} {h : Subcomplex-PairingCore {ℓ, κ} A}
-            {α : Type μ} ⦃oα : PartialOrder α⦄ (s : WeakRankFunction h α) where
-          pub lt :
-              {x y : h.ι.carrier} → AncestralRel h x y → h.dim x ≡ h.dim y → s.rank x < s.rank y
-          lt {x} {y} h₁ h₂ = s.lt' x y h₁ h₂
-
-      from WeakRankFunction use coded as WeakRankFunction-coded
-
-      mod _ {ℓ κ μ} {X : SSet {ℓ}} {A : Subcomplex X} (h : Subcomplex-PairingCore {ℓ, κ} A)
-          (α : Type μ) where
-        -- Rank functions for `h : Subcomplex-PairingCore A` correspond to
-        -- rank functions for `SSet.Subcomplex.PairingCore.pairing h : Subcomplex-Pairing A`.
-        unfoldable pub rank_function_equiv : ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄
-            → RankFunction h α ≃ Pairing.RankFunction (pairing h) α
-        rank_function_equiv =
-            let instance ch = h.ι.coded in
-            let E = equiv_ii h in
-            Equiv.mk
-              (λ f. record {
-                rank = λ s. f.rank (⟦ Equiv.symm E ⟧ s);
-                lt' = λ x y hxy. obtain (Surjective.unfold (Equiv.surjective E) x) λ x h'.
-                    rw (← h')
-                      let hxy' = rw (← h') at hxy in
-                        obtain (Surjective.unfold (Equiv.surjective E) y) λ y h.
-                          rw (← h)
-                            let hxy'' = rw (← h) at hxy' in
-                              simp Equiv.symm_apply_apply
-                                (f.lt' x y (simp (← AncestralRel.iff) at hxy''));
-              })
-              (λ g. record {
-                rank = λ x. g.rank (⟦ E ⟧ x);
-                lt' = λ x y hxy. g.lt' _ _ (simp AncestralRel.iff at hxy);
-              })
-              (in_all λ f. in_eq (ext₁ (fun_ext λ x. ap f.rank (Equiv.symm_apply_apply E x))))
-              (in_all λ g. in_eq (ext₂ (fun_ext λ s. ap g.rank (Equiv.apply_symm_apply E s))))
-          where
-            ext₁ : {f g : RankFunction h α} → let instance ch = h.ι.coded in f.rank ≡ g.rank → f ≡ g
-            ext₁ {f} {g} e =
-                let instance ch = h.ι.coded in
-                subst
-                  (λ r.
-                    (l : (x y : h.ι.carrier) → AncestralRel h x y → r x < r y)
-                    → f ≡ record { rank = r; lt' = l })
-                  e (λ _. refl) g.lt'
-
-            ext₂ : {f g : Pairing.RankFunction (pairing h) α}
-                → let instance ch = h.ι.coded in f.rank ≡ g.rank → f ≡ g
-            ext₂ {f} {g} e =
-                let instance ch = h.ι.coded in
-                subst
-                  (λ r.
-                    (l : (x y : ↥ (pairing h).Ii)
-                      → Pairing.AncestralRel (pairing h) x y
-                      → r x < r y)
-                    → f ≡ record { rank = r; lt' = l })
-                  e (λ _. refl) g.lt'
-
-        pub weak_rank_function_equiv-lt : ⦃oα : PartialOrder α⦄ (f : WeakRankFunction h α)
-            → let instance ch = h.ι.coded in
-              (x y : ↥ (pairing h).Ii)
-              → Pairing.AncestralRel (pairing h) x y
-              → x.0.dim ≡ y.0.dim
-              → f.rank (⟦ Equiv.symm (equiv_ii h) ⟧ x) < f.rank (⟦ Equiv.symm (equiv_ii h) ⟧ y)
-        weak_rank_function_equiv-lt f =
-            let instance ch = h.ι.coded in
-            let e = equiv_ii h in
-            let Q = Equiv.apply_symm_apply e in
-            λ x y hxy hd.
-              f.lt' _ _ ((AncestralRel.iff h _ _).1 (rw (← Q x, ← Q y) at hxy))
-                (rw (← Q x, ← Q y, equiv_ii_apply_coe h, equiv_ii_apply_coe h) at hd)
-
-        pub weak_rank_function_equiv-rank-lt :
-            ⦃oα : PartialOrder α⦄ (g : Pairing.WeakRankFunction (pairing h) α)
-            → let instance ch = h.ι.coded in
-              (x y : h.ι.carrier)
-              → AncestralRel h x y
-              → h.dim x ≡ h.dim y
-              → g.rank (⟦ equiv_ii h ⟧ x) < g.rank (⟦ equiv_ii h ⟧ y)
-        unfolding DFunLike.coe Equiv.of_injective Equiv.of_left_inverse
-        weak_rank_function_equiv-rank-lt g =
-            let instance ch = h.ι.coded in
-            λ x y hxy. g.lt' (⟦ equiv_ii h ⟧ x) (⟦ equiv_ii h ⟧ y) (simp AncestralRel.iff at hxy)
-
-        -- Weak rank functions for `h : Subcomplex-PairingCore A` correspond to
-        -- weak rank functions for `SSet.Subcomplex.PairingCore.pairing h : Subcomplex-Pairing A`.
-        unfoldable pub weak_rank_function_equiv : ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄
-            → WeakRankFunction h α ≃ Pairing.WeakRankFunction (pairing h) α
-        weak_rank_function_equiv =
-            let instance ch = h.ι.coded in
-            Equiv.mk
-              (λ f. record {
-                rank = λ s. f.rank (⟦ Equiv.symm (equiv_ii h) ⟧ s);
-                lt' = weak_rank_function_equiv-lt f;
-              })
-              (λ g. record {
-                rank = λ x. g.rank (⟦ equiv_ii h ⟧ x);
-                lt' = weak_rank_function_equiv-rank-lt g;
-              })
-              (in_all λ x.
-                in_eq (lx x _ (fun_ext λ s. ap x.rank (Equiv.symm_apply_apply (equiv_ii h) s)) _))
-              (in_all λ x.
-                in_eq (rx x _ (fun_ext λ s. ap x.rank (Equiv.apply_symm_apply (equiv_ii h) s)) _))
-          where
-            lx :
-                let instance ch = h.ι.coded in
-                (x : WeakRankFunction h α) (g : h.ι.carrier → α)
-                → g ≡ x.rank
-                → (l : (a b : h.ι.carrier) → AncestralRel h a b → h.dim a ≡ h.dim b → g a < g b)
-                → ◌≡◌ (record { rank = g; lt' = l }) x
-            lx x g p =
-                subst
-                  (λ k.
-                    (l : (a b : h.ι.carrier) → AncestralRel h a b → h.dim a ≡ h.dim b → k a < k b)
-                    → ◌≡◌ (record { rank = k; lt' = l }) x)
-                  (sym p) λ l. refl
-
-            rx :
-                let instance ch = h.ι.coded in
-                (x : Pairing.WeakRankFunction (pairing h) α) (g : ↥ (pairing h).Ii → α)
-                → g ≡ x.rank
-                → (l : (a b : ↥ (pairing h).Ii)
-                    → Pairing.AncestralRel (pairing h) a b
-                    → a.0.dim ≡ b.0.dim
-                    → g a < g b)
-                → ◌≡◌ (record { rank = g; lt' = l }) x
-            rx x g p =
-                subst
-                  (λ k.
-                    (l : (a b : ↥ (pairing h).Ii)
-                      → Pairing.AncestralRel (pairing h) a b
-                      → a.0.dim ≡ b.0.dim
-                      → k a < k b)
-                    → ◌≡◌ (record { rank = k; lt' = l }) x)
-                  (sym p) λ l. refl
-
-      pub mod RankFunction where
-        pub is_regular {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃wflα : WellFoundedLt α⦄
-            {X : SSet {ℓ}} {A : Subcomplex X} {h : Subcomplex-PairingCore {ℓ, κ} A}
-            ⦃proh : IsProper h⦄ (f : RankFunction h α)
-            → IsRegular h
-        is_regular {α} {h} f =
-            (IsRegular.pairing_iff h).0
-              (Pairing.RankFunction.is_regular (⟦ rank_function_equiv h α ⟧ f))
-
-      pub mod WeakRankFunction where
-        pub is_regular {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃wflα : WellFoundedLt α⦄
-            {X : SSet {ℓ}} {A : Subcomplex X} {h : Subcomplex-PairingCore {ℓ, κ} A}
-            ⦃proh : IsProper h⦄ (f : WeakRankFunction h α)
-            → IsRegular h
-        is_regular {α} {h} f =
-            (IsRegular.pairing_iff h).0
-              (Pairing.WeakRankFunction.is_regular (⟦ weak_rank_function_equiv h α ⟧ f))
-
-    from PairingCore.RankFunction use coded as PairingCore-RankFunction-coded
-    from PairingCore.WeakRankFunction use coded as PairingCore-WeakRankFunction-coded
-
-  from Subcomplex.Pairing.RankFunction use coded as Subcomplex-Pairing-RankFunction-coded
-  from Subcomplex.Pairing.WeakRankFunction use coded as Subcomplex-Pairing-WeakRankFunction-coded
-  from Subcomplex.PairingCore.RankFunction use coded as Subcomplex-PairingCore-RankFunction-coded
-  from Subcomplex.PairingCore.WeakRankFunction use
-      coded as Subcomplex-PairingCore-WeakRankFunction-coded
-
+pub from SSet.Subcomplex.Pairing use
+    finite_subtype_elem_nii_ancestral_rel as SSet-Subcomplex-Pairing-finite_subtype_elem_nii_ancestral_rel
 pub from SSet.Subcomplex.Pairing.RankFunction use
-    coded as SSet-Subcomplex-Pairing-RankFunction-coded
+    nonempty as SSet-Subcomplex-Pairing-RankFunction-nonempty
 pub from SSet.Subcomplex.Pairing.WeakRankFunction use
-    coded as SSet-Subcomplex-Pairing-WeakRankFunction-coded
-pub from SSet.Subcomplex.PairingCore.RankFunction use
-    coded as SSet-Subcomplex-PairingCore-RankFunction-coded
-pub from SSet.Subcomplex.PairingCore.WeakRankFunction use
-    coded as SSet-Subcomplex-PairingCore-WeakRankFunction-coded
-
--- ── rulesets
-pub ruleset simps = (SSet.Subcomplex.Pairing.RankFunction.to_weak_rank_function-rank)
+    nonempty as SSet-Subcomplex-Pairing-WeakRankFunction-nonempty

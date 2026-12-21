@@ -1,11 +1,18 @@
-2850
-2850
-2850
-2850
-2850
-2850
-Some(6000) Some(6000) None
-Some(6002) Some(5998)
-["", "b", "", "a"]
-None None
-Some(("a", "b,c")) Some(("a,b", "c"))
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+macro_rules! here {
+    () => { column!() };
+}
+
+fn main() {
+    let column = column!();
+    println!("{} {}", column, column!());
+    println!("é→ {}", here!());
+    let ("é", wide) = ("é", std::column!()) else { return };
+    println!("{wide} {}", line!());
+    println!(
+        "{}",
+            ::core::column!()
+    );
+}

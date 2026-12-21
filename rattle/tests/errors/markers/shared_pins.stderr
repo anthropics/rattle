@@ -1,61 +1,19 @@
-error: a pinned value can't be moved or borrowed as `&mut`
-  --> shared_pins.rt:26:5
-   |
-26 |     fixed
-   |     ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a pinned value can't be moved or borrowed as `&mut`
-  --> shared_pins.rt:32:9
-   |
-32 |         other => drop(other),
-   |         ^^^^^
+// On a `dyn`, `Unconditional` is only for the `Fn` traits.
 
-error: a closure can't pin a variable that it captures, so take the `&pin mut` outside and `move` it in
-  --> shared_pins.rt:37:9
-   |
-37 |     (|| fixed.look())();
-   |         ^^^^^
+trait Locked {
+    ghost is_open: { Self → Type 0 } = { λ _. ⊥ };
 
-error: can't take a pinned reference to this place, since it isn't pinned and its type isn't `Unpin`
-  --> shared_pins.rt:42:5
-   |
-42 |     fixed.look();
-   |     ^^^^^
+    fn enter(&self)
+        requires { is_open self.now };
+}
 
-error: expected `&pin const Fixed`, found `&mut Fixed`
-  --> shared_pins.rt:46:5
-   |
-46 |     fixed
-   |     ^^^^^
+trait Plain {}
 
-error: can't take a pinned reference to this place, since it isn't pinned and its type isn't `Unpin`
-  --> shared_pins.rt:50:5
-   |
-50 |     both.loose.look();
-   |     ^^^^^^^^^^
+fn alone(it: &(dyn Plain + Unconditional)) {}
 
-error: can't take a pinned reference to this place, since it isn't pinned and its type isn't `Unpin`
-  --> shared_pins.rt:55:5
-   |
-55 |     loose.look();
-   |     ^^^^^
+fn with_ghosts(it: &(dyn Fn() + Locked + Unconditional)) {}
 
-error: this place can't be borrowed as mutable
-  --> shared_pins.rt:59:5
-   |
-59 |     fixed.step();
-   |     ^^^^^
-
-error: a field here is private
-  --> shared_pins.rt:63:14
-   |
-63 |     PinRef { reference }
-   |              ^^^^^^^^^
-
-error: a field here is private
-  --> shared_pins.rt:67:12
-   |
-67 |     pinned.reference = plain;
-   |            ^^^^^^^^^
-
-found 10 errors
+fn accepted(it: &(dyn Fn() + Plain + Unconditional)) {}

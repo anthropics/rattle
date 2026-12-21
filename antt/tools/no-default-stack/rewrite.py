@@ -1,424 +1,128 @@
-#!/usr/bin/env python3
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+# own-library-paths
 
-"""Rewrites Rust sources from the makers that took no stack budget, which are gone, to those that take one.
+`own_library_paths.py` writes the paths of the `use` and `from` lines of AnTT's texts whole, so that each begins with a library's name.
+In a file below its library's root, `from Top use T` becomes `from c.Top use T`, where `c` is the file's own library.
+Its docstring lists its options.
+It needs Python 3.8 or later, and no antt.
 
-`Limits::DEFAULT`, `Globals::new()`, `CheckOptions::default()`, `check_file(src)` and antt-text's `Session::new()` meant
-"no stack check": a caller who forgot the budget got a process that aborts on deep input. Their successors take a
-`StackBudget`, and "none" has to be written out. This program makes the mechanical part of the move, on whatever files it
-is given:
+## Why
 
-    tools/no-default-stack/rewrite.py [--check] FILE.rs|DIR ...     then: cargo fmt
-    tools/no-default-stack/rewrite.py --cases                       its own cases alone (every run begins with them)
+The rule is Rust's.
+Under that rule a path's first name is looked up in the scope of the module that writes it: its `mod` children, what its `use` lines bring, its declarations.
+After those come the libraries: the file's own, by its name, and the declared dependencies.
 
-    Limits::DEFAULT.with_stack(s)                    Limits::on(s)
-    Limits::DEFAULT.max_bytes, .max_steps            Limits::DEFAULT_MAX_BYTES, Limits::DEFAULT_MAX_STEPS
-    Limits::DEFAULT, Limits::default()               Limits::on(StackBudget::UNLIMITED)
-    Globals::new()                                   Globals::on(StackBudget::UNLIMITED)
-    Session::new()                                   Session::on_stack(StackBudget::UNLIMITED)
-    CheckOptions::default()                          CheckOptions::on(StackBudget::UNLIMITED)
-    check_file(src)                                  check_file(src, StackBudget::UNLIMITED)
-    CheckOptions { limits: l, x, ..Default::default() }      CheckOptions { x, ..CheckOptions::under(l) }
-    CheckOptions { x, ..Default::default() }                 CheckOptions { x, ..CheckOptions::on(StackBudget::UNLIMITED) }
+Until that rule was built (stage C of the decision), a first name that was no library's meant a module at the top of the file's own library, from whatever file.
+Under the rule such a path is refused below the root, or means something nearer.
+A whole path, `from c.Top use T`, is read alike before and after.
+So the texts were rewritten first, in ordinary changes, and the change of rule broke nothing that was in the tree.
+The tool stays for a project that still has texts of the old form. It changes `use` and `from` lines alone: a path in a TERM whose first name is both a library's and a `mod` child of the file, `store.X.s` beside `mod store`, meant the library before the rule and means the child under it, and the tool says nothing of it.
 
-Where nothing was said it writes `StackBudget::UNLIMITED`, which keeps what the code did. In code that is not a test,
-put the thread's real budget there by hand.
+## How to run it
 
-It rewrites the names in `//` comments too, for the sake of doc tests: read those changes. It takes every
-`Session::new()` for antt-text's. It takes out a `use …::store::Limits;` that is left with no use. A `limits:` value
-moves into `..under(…)`, which Rust evaluates after the other fields, and takes the comment before it along.
+```
+python3 tools/own-library-paths/own_library_paths.py --beside port/cubical cubical port/cubical/overrides .
+python3 tools/own-library-paths/own_library_paths.py --check --beside port/cubical cubical port/cubical/overrides .
+```
 
-It leaves alone: strings and `/* */` comments; a `CheckOptions { … }` in a comment; one with `//` in the value of its
-`limits` (it says where) or a comment after its `..Default::default()`; a `check_file(src)` in a comment; a method call `x.check_file(src)`;
-`Globals::default()`, `Session::default()` and `<T as Default>::default()`; a `Default::default()` that is one of these
-types by inference.
+The first rewrites every text of every library under AnTT's folder.
+The second changes nothing, prints each line that the first would change, and exits 1 if there is one; `devloop.sh` runs it.
+A line that it prints is mended by the first command, or by hand as the line says.
+For another project, name its folder in place of `.`: the tool goes by the `antt-project.json` files that it finds there.
+Name the folder that holds the project file, not a library's own folder of texts.
+A run that finds no folder of texts to look at exits 2, and so does one that is sent to a folder of texts that is not there.
 
-It is idempotent. --check writes nothing and exits 1 if it would. A file that it cannot read as Rust is named and left
-as it is, and the exit status is 1.
-"""
+A project file may mount a library of another tree, by `..` or through a link, as `port/seplogic` mounts `port/collections`.
+The tool touches only what lies in the folders that it was given, links resolved.
+Such a library's name counts as a library in reach, and its texts are not looked at.
 
-import os
-import re
-import sys
+`--beside` is for texts that lie in no library's folder and are read as modules of one.
+`tools/agda2antt` splices the hand-written texts under `port/cubical/overrides` into modules of `cubical`, with their `use` lines.
 
-WITH_STACK = re.compile(r"(?<!\w)Limits::DEFAULT\s*\.with_stack\(")
-FIELD = re.compile(r"(?<!\w)Limits::DEFAULT\s*\.(max_bytes|max_steps)\b")
-DEFAULT = re.compile(r"(?<!\w)Limits::(?:DEFAULT\b(?!_)|default\(\))")
-NEW = re.compile(r"(?<!\w)Globals::new\(\)")
-NEW_AS_A_VALUE = re.compile(r"(?<!\w)((?:\w+::)*)Globals::new\b(?!\s*\()")
-SESSION = re.compile(r"(?<!\w)Session::new\(\)")
-OPTIONS = re.compile(r"(?<!\w)CheckOptions::default\(\)")
-LITERAL = re.compile(r"(?<!\w)((?:\w+::)*)CheckOptions\s*\{")
-LIMITS = re.compile(r"(\s*(?://[^\n]*\n\s*)*)limits\s*(?::(.*))?\Z", re.S)
-REST = re.compile(
-    r"\.\.\s*(?:Default::default\(\)|(?:\w+::)*CheckOptions::on\([\w:]*StackBudget::UNLIMITED\))(?=\s*$)"
-)
-IDLE = re.compile(r"^[ \t]*use (?:antt_terms|crate)::store::Limits;\n", re.M)
-CHECK_FILE = re.compile(r"(?<![\w`.])(?<!fn )check_file\(")
-UNDER_ON = re.compile(r"(?<!\w)CheckOptions::under\((?:\w+::)*Limits::on\(([^()]*)\)\)")
-OPEN, CLOSE = "([{", ")]}"
-STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
-RAW = re.compile(r'[bc]?r(#*)"')
-CHAR = re.compile(r"'(?:\\.|[^\\'])'")
-BLOCK = re.compile(r"/\*|\*/")
-ANY = re.compile(r"Limits::|Globals::new|Session::new|CheckOptions|check_file")
+`--project FILE` is for libraries that a program makes up, so that no `antt-project.json` lists them.
+FILE has that file's form.
+Its own folder counts as given, so the texts lie there or in a folder that is named as well.
 
+## What it writes
 
-def code(text, i=0, comments=False):
-    """the places and characters of 'text' from 'i' on that stand in no string, character or /* */ comment, nor (unless 'comments') in a // comment"""
-    while i < len(text):
-        c = text[i]
-        raw = (
-            RAW.match(text, i)
-            if c in "bcr" and not (i and (text[i - 1].isalnum() or text[i - 1] == "_"))
-            else None
-        )
-        if raw:
-            end = text.find('"' + raw.group(1), raw.end())
-            if end < 0:
-                raise ValueError("a raw string is not closed")
-            i = end + 1 + len(raw.group(1))
-        elif c == '"':
-            string = STRING.match(text, i)
-            if not string:
-                raise ValueError("a string is not closed")
-            i = string.end()
-        elif c == "'" and CHAR.match(text, i):
-            i = CHAR.match(text, i).end()
-        elif text.startswith("//", i):
-            end = text.find("\n", i) if "\n" in text[i:] else len(text)
-            if comments:
-                yield from ((j, text[j]) for j in range(i, end))
-            i = end
-        elif text.startswith("/*", i):
-            depth, i = 1, i + 2
-            while depth:
-                mark = BLOCK.search(text, i)
-                if not mark:
-                    raise ValueError("a /* */ comment is not closed")
-                depth += 1 if mark.group() == "/*" else -1
-                i = mark.end()
-        else:
-            yield i, c
-            i += 1
+For each `use` or `from` line the tool works out what the former rule answers, from the project file and the `mod` lines of the library's root:
 
+| the path's first name | means | the tool |
+| --- | --- | --- |
+| the file's own library's name, or a declared dependency's | that library | leaves it |
+| `Prim` | the prelude | leaves it |
+| anything else, in the root, `src/Lib.antt` | a child of the root, which is in the root's scope | leaves it |
+| a module at the top of the file's own library, below the root | that module | puts the library's name in front |
+| anything else, below the root | nothing: AnTT refuses the line today | leaves it, and says so |
 
-def outside_strings(text, change):
-    """'text' with 'change' made to each stretch of it that stands in no string, character or /* */ comment"""
-    out, start, to = [], 0, 0
-    for i, _ in code(text, comments=True):
-        if i != to:
-            out += [change(text[start:to]), text[to:i]]
-            start = i
-        to = i + 1
-    return "".join(out) + change(text[start:to]) + text[to:]
+Behind `use package.` the next name is judged in the same way, in a root too: there it will be read among the libraries alone.
 
+The last row is for texts that are meant to be refused, such as `from other.K use x` where `other` is a library that the file's own does not declare.
+Under the new rule such a first name may come to mean a child of the file, or a name that another leaf brings, so a fixture for today's refusal may then be admitted.
+A reserved word that stands alone and unescaped, `from in use T` or `from package.in use T`, is in that row too, whatever the root declares.
+A module at a library's top that no `mod` line declares, because a plug-in states it, is named in the library's entry of a `--project` file: `"top-modules": ["proofs"]`.
 
-def fields(body):
-    """the pieces of a struct literal's body, or of a call's arguments, between the commas that stand outside every bracket"""
-    out, depth, start = [], 0, 0
-    for i, c in code(body):
-        depth += (c in OPEN) - (c in CLOSE)
-        if c == "," and depth == 0:
-            out.append(body[start:i])
-            start = i + 1
-    return out + [body[start:]]
+The tool reads a text's header by the grammar of `docs/packaging.md` §1.1: marks, groups and lists over several lines, arguments, `as`, `syntax` leaves, escapes `«…»`, both kinds of comment.
+Beyond the first name it does not ask whether the path leads anywhere.
+It passes over core texts (`.core.antt`), where `use` is a name like any other.
+If a header does not follow the grammar, the tool names the line, leaves it and what stands below it, and exits 1.
+So it does for a text that is not UTF-8, and for one that is a link out of the folders that it was given.
+It reads every text before it writes the first, and writes each under another name, which it then moves into place.
 
+One file can be a text of two libraries, through a link.
+If both want the same of it, the tool writes it once.
+If they want different paths in it, as with `from Top use T` where each has a `Top` of its own, no one text serves both: the tool leaves the file, names it, and exits 1.
 
-def closes(text, i):
-    """where the bracket closes that was opened just before 'i'"""
-    depth = 1
-    for j, c in code(text, i):
-        depth += (c in OPEN) - (c in CLOSE)
-        if depth == 0:
-            return j
-    raise ValueError("a bracket is not closed")
+## Lines that want `package.`
 
+A whole path's first name is a library's, and under the new rule something nearer may cover it.
+The tool writes `package.` in front of a path whose first name is spelled like
 
-def options_literals(text, none, left):
-    """'text' with each `CheckOptions { … }` that ends in a default rewritten; the line of each that is left alone goes to 'left'"""
-    if not LITERAL.search(text):
-        return text
-    in_code = {i for i, _ in code(text)}
-    out, at = [], 0
-    for m in LITERAL.finditer(text):
-        if m.start() < at or m.start() not in in_code:
-            continue
-        i = closes(text, m.end())
-        parts = fields(text[m.end() : i])
-        if not REST.search(parts[-1]):
-            continue
-        rest = f"{m.group(1)}CheckOptions::on({none})"
-        given = [(k, f) for k, f in enumerate(map(LIMITS.match, parts[:-1])) if f]
-        if given:
-            k, f = given[0]
-            if "//" in (f.group(2) or ""):
-                left.append(text.count("\n", 0, m.start()) + 1)
-                continue
-            # (a comment before the field goes with its value)
-            comment = f.group(1) if f.group(1).strip() else ""
-            rest = f"{m.group(1)}CheckOptions::under({comment}{(f.group(2) or 'limits').strip()})"
-            del parts[k]
-        if not "".join(parts[:-1]).strip():
-            # (nothing is left but the rest: it is the value)
-            out.append(text[at : m.start()] + rest)
-            at = i + 1
-            continue
-        parts[-1] = REST.sub(lambda _, rest=rest: ".." + rest, parts[-1])
-        out.append(text[at : m.end()] + ",".join(parts))
-        at = i
-    return "".join(out) + text[at:]
+- a `mod` child of the file;
+- a name that another leaf of the header brings, on another line or in the same group (a leaf's own name is no candidate for its own path: `use store` reads the library);
+- a declaration of the file: a definition, a data type or one of its constructors, a record, a ruleset, or what an `open` line brings.
+  A record's field and a `where` function are no names of the module, and do not count.
+  The tool finds blocks by AnTT's layout rule and reads no terms.
 
+It cannot see a child that a plug-in states for a module, since no text holds it.
 
-def check_file_calls(text, none):
-    """'text' with 'none' for the second argument of each call of `check_file` that has one argument"""
-    if not CHECK_FILE.search(text):
-        return text
-    in_code = {i for i, _ in code(text)}
-    out, at = [], 0
-    for m in CHECK_FILE.finditer(text):
-        if m.start() < at or m.start() not in in_code:
-            continue
-        i = closes(text, m.end())
-        args = [a for a in fields(text[m.end() : i]) if a.strip()]
-        if len(args) == 1:
-            out.append(text[at : m.end()] + args[0].rstrip() + ", " + none)
-            at = i
-    return "".join(out) + text[at:]
+`from store.X use S` beside `mod store` becomes `from package.store.X use S`.
+Until AnTT counts the word behind `use`, the lexer drops it and `antt fmt` strips it.
+For that time `--leave-covered` leaves those lines as they are, lists them, and exits 1 if there is one.
 
+## What it does not reach
 
-def names(text, in_kernel, default):
-    """'text', which holds no string, with each old name replaced by its successor"""
-    text = WITH_STACK.sub("Limits::on(", text)
-    out = []
-    for line in text.split("\n"):
-        # (a doc test is a crate of its own)
-        doc = line.lstrip().startswith(("///", "//!"))
-        none = (
-            "crate" if in_kernel and not doc else "antt_terms"
-        ) + "::StackBudget::UNLIMITED"
-        line = FIELD.sub(lambda m: "Limits::DEFAULT_" + m.group(1).upper(), line)
-        line = default.sub(f"Limits::on({none})", line)
-        line = NEW.sub(f"Globals::on({none})", line)
-        before, slashes, comment = line.partition("//")
-        before = NEW_AS_A_VALUE.sub(
-            lambda m, none=none: f"|| {m.group(1)}Globals::on({none})", before
-        )
-        line = SESSION.sub(f"Session::on_stack({none})", before + slashes + comment)
-        line = OPTIONS.sub(f"CheckOptions::on({none})", line)
-        out.append(line)
-    return "\n".join(out)
+- Texts in the strings of Rust tests, and code in documents.
+  `rewritten`, the function that rewrites one text, can be called on them from Python.
+- What a program writes.
+  `tools/agda2antt`, `tools/carry-nat` and `tools/carry-text` write whole paths themselves.
+- A text that keeps a short path on purpose, such as a fixture for the refusal: name it in a list for `--keep`.
 
+## What stays short on purpose
 
-def rewrite(path, text, left):
-    if not ANY.search(text):
-        return text
-    in_kernel = "/antt-terms/src/" in os.path.abspath(path).replace(os.sep, "/")
-    text = outside_strings(text, lambda stretch: names(stretch, in_kernel, DEFAULT))
-    text = options_literals(text, "antt_terms::StackBudget::UNLIMITED", left)
-    text = check_file_calls(text, "antt_terms::StackBudget::UNLIMITED")
-    text = outside_strings(
-        text, lambda stretch: UNDER_ON.sub(r"CheckOptions::on(\1)", stretch)
-    )
-    # (an import of `Limits` that nothing in the file uses any more)
-    return IDLE.sub("", text) if len(re.findall(r"\bLimits\b", text)) == 1 else text
+These tests keep a short first name below a root.
+The change that builds the rule is to rewrite each. Most of them show the short form, so a rewrite now would leave them green with nothing to show.
+How the list was drawn: a scratch line in `Tree::find` (`crates/antt-elab/src/session/tree.rs`) wrote down each first name that resolves to a child of the library's root where the module that writes it is not that root, with the name of the running test. Under it ran every test program that `devloop.sh --landing` runs, with all their tests, and the made-up projects of `copies_oracle` and `one_session_oracle`. No other test wrote such a name then. The line sees what comes through that function, which the `use` lines of texts do; a short name that a host hands over as data may take another road, and was not looked for. The eleven other programs that `--landing` leaves out were searched for such lines by a pattern, which found none.
 
+In `crates/antt-elab/src/tests/`:
 
-NONE = "antt_terms::StackBudget::UNLIMITED"
-# A path, made-up Rust, and what it becomes (None: it stays as it is; 'unreadable': it is refused).
-CASES = [
-    (
-        "/x/tests/a.rs",
-        "let l = Limits::DEFAULT\n    .with_stack(s);",
-        "let l = Limits::on(s);",
-    ),
-    (
-        "/x/tests/a.rs",
-        "f(Limits::DEFAULT.max_bytes, store::Limits::default())",
-        f"f(Limits::DEFAULT_MAX_BYTES, store::Limits::on({NONE}))",
-    ),
-    (
-        "/x/tests/a.rs",
-        "f(Globals::new(), o.unwrap_or_else(k::Globals::new))",
-        f"f(Globals::on({NONE}), o.unwrap_or_else(|| k::Globals::on({NONE})))",
-    ),
-    (
-        "/x/tests/a.rs",
-        "f(Session::new(), CheckOptions::default())",
-        f"f(Session::on_stack({NONE}), CheckOptions::on({NONE}))",
-    ),
-    (
-        "/x/antt-terms/src/a.rs",
-        "/// let g = Globals::new();\nlet g = Globals::new(); // not Globals::new",
-        f"/// let g = Globals::on({NONE});\nlet g = Globals::on(crate::StackBudget::UNLIMITED); // not Globals::new",
-    ),
-    (
-        "/x/tests/a.rs",
-        "f(StepLimits::DEFAULT, MyGlobals::new(), MyGlobals::new, ACheckOptions::default(), ASession::new())",
-        None,
-    ),
-    (
-        "/x/tests/a.rs",
-        "f(Globals::default(), Session::default(), <Limits as Default>::default(), Default::default())",
-        None,
-    ),
-    (
-        "/x/tests/a.rs",
-        "f(check_file(src), s::check_file(&g(a, b),\n), check_file(tree, rel))",
-        f"f(check_file(src, {NONE}), s::check_file(&g(a, b), {NONE}), check_file(tree, rel))",
-    ),
-    (
-        "/x/tests/a.rs",
-        'pub fn check_file(src: &str) {} // check_file(src)\nf("check_file(src)", x.check_file(src))',
-        None,
-    ),
-    (
-        "/x/tests/a.rs",
-        "CheckOptions { limits: l, x, ..Default::default() }",
-        "CheckOptions { x, ..CheckOptions::under(l) }",
-    ),
-    (
-        "/x/tests/a.rs",
-        "s::CheckOptions { x, limits, ..Default::default() }",
-        "s::CheckOptions { x, ..s::CheckOptions::under(limits) }",
-    ),
-    (
-        "/x/tests/a.rs",
-        "CheckOptions { x, ..CheckOptions::default() }",
-        f"CheckOptions {{ x, ..CheckOptions::on({NONE}) }}",
-    ),
-    (
-        "/x/tests/a.rs",
-        "CheckOptions { limits, ..CheckOptions::default() }",
-        "CheckOptions::under(limits)",
-    ),
-    (
-        "/x/tests/a.rs",
-        "CheckOptions {\n    limits: Limits::DEFAULT.with_stack(s),\n    ..Default::default()\n}",
-        "CheckOptions::on(s)",
-    ),
-    ("/x/tests/a.rs", "CheckOptions { limits_of: l, ..other }", None),
-    (
-        "/x/tests/a.rs",
-        "use antt_terms::store::Limits;\nf(CheckOptions { limits: Limits::DEFAULT.with_stack(s), ..Default::default() })",
-        "f(CheckOptions::on(s))",
-    ),
-    (
-        "/x/tests/a.rs",
-        "use antt_terms::store::Limits;\nf(Limits::DEFAULT.with_stack(s))",
-        "use antt_terms::store::Limits;\nf(Limits::on(s))",
-    ),
-    # (strings and comments)
-    (
-        "/x/tests/a.rs",
-        'x.expect("by Globals::new, not \\" Limits::DEFAULT"); let c = \'"\'; f(r#"a " Session::new()"#, br"\\", "Globals::new()")',
-        None,
-    ),
-    (
-        "/x/tests/a.rs",
-        'f("CheckOptions { x, ..Default::default() }", r"CheckOptions { y", "CheckOptions::under(Limits::on(s))")',
-        None,
-    ),
-    (
-        "/x/tests/a.rs",
-        "// CheckOptions { limits, ..Default::default() } is no code\n/// CheckOptions {\n///     x,\nfn f() {}",
-        None,
-    ),
-    (
-        "/x/tests/a.rs",
-        "/* don't say \"hi /* Globals::new() */ */ Globals::new()",
-        f"/* don't say \"hi /* Globals::new() */ */ Globals::on({NONE})",
-    ),
-    (
-        "/x/tests/a.rs",
-        "CheckOptions {\n    // the budget: the thread's\n    limits: Limits::DEFAULT.with_stack(s),\n    ..Default::default()\n}",
-        "CheckOptions::under(\n    // the budget: the thread's\n    Limits::on(s))",
-    ),
-    (
-        "/x/tests/a.rs",
-        "CheckOptions {\n    // keep: this\n    limits,\n    x,\n    ..Default::default()\n}",
-        "CheckOptions {\n    x,\n    ..CheckOptions::under(\n    // keep: this\n    limits)\n}",
-    ),
-    (
-        "/x/tests/a.rs",
-        'CheckOptions { limits: of("http://x"), ..Default::default() }',
-        None,
-    ),
-    ("/x/tests/a.rs", "CheckOptions { x, ..Default::default() // all else\n}", None),
-    ("/x/tests/a.rs", 'f(Globals::new(), "never closed)', "unreadable"),
-    ("/x/tests/a.rs", "f(CheckOptions { x, ..Default::default()", "unreadable"),
-]
+| test | why it stays short |
+| --- | --- |
+| `modules::a_name_behind_a_qualifier_leads_into_a_module_below_only_if_it_goes_there` | it is about `use A as Q`, a module written from the top of its own library |
+| `modules::a_path_in_a_dependency_is_read_as_the_dependency_reads_it` | a short path means the writing library's module, though the session's own library has one of that path |
+| `modules::in_one_session_each_library_is_reported_as_its_own_check_reports_it` | `Util` is `one.Util` in `one` and `two.Util` in `two` (the helper `three_libraries`) |
+| `modules::a_resolver_used_for_two_checks_reads_each_text_anew` | shows nothing of the short form, and shares `three_libraries` |
+| `modules::a_run_over_a_cache_says_what_a_run_without_one_says_after_edits_to_the_tree` | the same |
+| `modules::libraries_with_declared_dependencies` | a short import and a whole one meet at one module: `use Main` beside `use app.Main as M` |
+| `plugin_tree::a_plug_ins_root_is_a_library_with_dependencies` | a plug-in's texts find their own library's modules by plain names: `from Own use t` |
+| `plugin_tree::a_stated_import_is_held_to_the_tree_of_another_root` | the same text |
+| `plugin_tree::a_checked_file_does_not_outlive_the_tree_or_the_dependencies` | the same text |
+| `attack_priv::plain_names_over_a_project_reach_nothing_private` | it attacks by both spellings, in text and as data |
+| `a_hosts_handle::why_a_use_line_names_no_module_is_told_as_data` | it pins what a host is told of `from A use w` in `Shelf.B`: written `A`, module `Shelf.A`. It landed after the list was drawn, and is here by its author's word and a reading |
 
+In `crates/antt/tests/`:
 
-def cases():
-    """how many of the program's own cases fail, each said"""
-    bad = 0
-    for path, src, want in CASES:
-        want = src if want is None else want
-        try:
-            got = rewrite(path, src, [])
-            again = rewrite(path, got, [])
-        except ValueError:
-            got = again = "unreadable"
-        if (got, again) != (want, want):
-            bad += 1
-            print(
-                f"no-default-stack: its own case fails, so the tool is wrong, not your files: {src!r} became {got!r}, and that {again!r}; expected {want!r}."
-            )
-    return bad
-
-
-def main():
-    args = sys.argv[1:]
-    if cases():
-        sys.exit(2)
-    if args == ["--cases"]:
-        return
-    check = "--check" in args
-    paths = [a for a in args if a != "--check"]
-    if not paths:
-        sys.exit(__doc__)
-    files = []
-    for p in paths:
-        if os.path.isdir(p):
-            files += [
-                os.path.join(r, f)
-                for r, ds, fs in os.walk(p)
-                for f in fs
-                if f.endswith(".rs") and "/target/" not in r + "/"
-            ]
-        else:
-            files.append(p)
-    changed = unread = 0
-    for f in sorted(files):
-        with open(f, encoding="utf-8") as h:
-            old = h.read()
-        left = []
-        try:
-            new = rewrite(f, old, left)
-        except ValueError as e:
-            unread += 1
-            print(f"{f}: not rewritten: it does not read as Rust ({e})")
-            continue
-        for line in left:
-            print(
-                f"{f}:{line}: this CheckOptions is left alone, for the // in the value of its limits: move that value into ..CheckOptions::under(…) by hand"
-            )
-        if new != old:
-            changed += 1
-            if check:
-                print(f)
-            else:
-                with open(f, "w", encoding="utf-8") as h:
-                    h.write(new)
-    print(
-        f"no-default-stack: {changed} of {len(files)} files "
-        + ("would change" if check else "rewritten")
-        + (f"; {unread} not read" if unread else "")
-    )
-    sys.exit(1 if unread or (check and changed) else 0)
-
-
-if __name__ == "__main__":
-    main()
+| test | why it stays short |
+| --- | --- |
+| `cli_imports::an_advised_import_names_the_module_whole` | the advised line writes the path as the file's own line does, here `from A.B use b1` |
+| `cli_dir_cache::a_dependency_declared_in_the_project_file_changes_what_a_cached_module_imports` | `use b.X` means the file's own module until `b` is declared, then the library's |
+| `cli_how_a_path_begins::behind_the_word_a_use_path_begins_at_the_libraries` | `from Top use T` beside `from package.Top use t`: the refusal of the second must not turn on the first. Under a scratch form of the new rule this test goes red: where the short line stands first it stops the file, and the refusal of the `package.` line is never printed. It is to be rewritten with the rule |

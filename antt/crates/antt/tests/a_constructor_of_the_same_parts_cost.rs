@@ -1,103 +1,127 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A recursion whose two calls differ in an argument that is built from a variable. A constructor over the same parts is one value, so each call
-//! is made once.
+//! To read a blank's candidate with definitions unfolded takes a few times as long as to read it
+//! folded, however deep it is. Nothing in the unifier's scan counts a step, so no limit ends a slow one,
+//! and only time shows it. Linux only: each run is bounded by `ulimit -v` and `timeout`.
+#![cfg(target_os = "linux")]
 
-use antt_elab::session::{Status, check_file};
+mod common;
 
-const NATURALS: &str = "data ℕ : Type 0 where
+use std::path::Path;
+use std::process::Command;
+
+/// How many times as long the wrapped chain may take at [`DEPTH`]. A scan in proportion to the depth
+/// takes a few times as long; one that walks the rest of the chain at every node, some thirty.
+const MOST: f64 = 18.0;
+
+const DEPTH: usize = 8_000;
+
+/// [`DEPTH`] eliminations, each the scrutinee of the next, stuck on `bottom`. Wrapped in `const · n0`
+/// it shows the unifier an occurrence of the blank that it is solving, so that it reads the
+/// candidate again with definitions unfolded. All else is the same with and without the wrap.
+fn chain(bottom: &str, before: &str, after: &str, wrapped: bool) -> String {
+    let links = format!(
+        "{}{bottom}{}",
+        "(pick ".repeat(DEPTH),
+        " zero)".repeat(DEPTH)
+    );
+    let candidate = if wrapped {
+        format!("(const {links} n0)")
+    } else {
+        links
+    };
+    format!(
+        "data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data L {ℓ} (A : Type ℓ) : Type ℓ where
-  nil : L A
-  cons : A → L A → L A
+data P : ℕ → Type 0 where
+  mk : (k : ℕ) → P k
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
+abbrev pick : ℕ → ℕ → ℕ
+pick zero a = zero
+pick (suc n) a = a
 
-";
+abbrev const : ℕ → ℕ → ℕ
+const a b = a
 
-fn numeral(n: usize) -> String {
-    (0..n).fold("zero".to_string(), |k, _| format!("(suc {k})"))
+abbrev c : ℕ → ℕ
+c v =
+  let n0 : ℕ = _ in
+{before}  let q : P n0 = mk (suc {candidate}) in
+{after}  zero
+"
+    )
 }
 
-/// The steps of `t` in `text`, in its elaboration and in the kernel's check together.
-fn steps(text: String) -> u64 {
-    antt_terms::with_large_stack(move |stack| {
-        let c = check_file(&format!("{NATURALS}{text}"), stack);
-        let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-        assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
-        t.steps.elaboration + t.steps.kernel
+/// The user and system seconds of `antt report` on `text`.
+fn processor_seconds(text: &Path) -> f64 {
+    let run = format!(
+        "ulimit -v 16000000; timeout 300 '{}' report --no-cache '{}' > /dev/null; echo $?; times",
+        common::antt_program(),
+        text.display()
+    );
+    let out = Command::new("sh")
+        .arg("-c")
+        .arg(run)
+        .output()
+        .expect("sh runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let mut lines = said.lines();
+    assert_eq!(
+        lines.next(),
+        Some("0"),
+        "{}: antt did not accept it",
+        text.display()
+    );
+    // (the shell's own times, then its children's: `0m1.234s 0m0.056s`)
+    (lines
+        .nth(1)
+        .expect("the children's times")
+        .split_whitespace())
+    .map(|t| {
+        let (m, s) = (t.trim_end_matches('s').split_once('m')).expect("minutes and seconds");
+        m.parse::<f64>().expect("minutes") * 60.0 + s.parse::<f64>().expect("seconds")
     })
-}
-
-/// Twice the number: four times the calls, and not a doubling at each unit.
-#[track_caller]
-fn grows_with_the_square(text: impl Fn(&str, &str) -> String) {
-    let at = |n| steps(text(&numeral(n), &numeral(n + 1)));
-    let (small, large) = (at(20), at(40));
-    assert!(small < 10_000 && large < 5 * small, "{small} {large}");
+    .sum()
 }
 
 #[test]
-fn a_successor_of_a_variable_is_one_value() {
-    grows_with_the_square(|n, next| {
-        format!(
-            "abbrev cnt : ℕ → ℕ → ℕ
-cnt zero x = x
-cnt (suc n) x = cnt n x + cnt n (suc x)
-
-t : (P : ℕ → Type 0) → ((k : ℕ) → P (cnt {next} k)) → (k : ℕ) → P (cnt {n} k + cnt {n} (suc k))
-t P h k = h k
-"
-        )
-    });
-}
-
-/// The variable tells the parameter of the first cell's type, and each cell that of the next.
-#[test]
-fn a_cell_over_a_variable_and_a_list_is_one_value() {
-    grows_with_the_square(|n, next| {
-        format!(
-            "abbrev cnt : ℕ → L ℕ → ℕ → ℕ
-cnt zero l x = x
-cnt (suc n) l x = cnt n l x + cnt n (cons x l) x
-
-t : (P : ℕ → Type 0) → ((k : ℕ) → P (cnt {next} nil k)) → (k : ℕ) → P (cnt {n} nil k + cnt {n} (cons k nil) k)
-t P h k = h k
-"
-        )
-    });
-}
-
-/// A long list of a variable on both sides is one value now. It spends the allowance of decisions in place as the walk along two lists did, so the attempt on
-/// `wrap` fails late, `ignores` is unfolded, and the two trees of 2¹⁶ calls are never compared.
-#[test]
-fn a_long_value_that_is_equal_at_sight_spends_what_its_walk_spent() {
-    let list = (0..70).fold("nil".to_string(), |l, _| format!("(cons n {l})"));
-    let depth = numeral(16);
-    let cost = steps(format!(
-        "data T : Type 0 where
-  leaf : T
-  node : T → T → T
-
-abbrev tree : ℕ → ℕ → T
-tree x zero = leaf
-tree x (suc d) = node (tree (x + x) d) (tree (suc (x + x)) d)
-
-abbrev wrap : L ℕ → ℕ → ℕ → T
-wrap xs b d = tree b d
-
-abbrev ignores : T → ℕ
-ignores t = zero
-
-t : (P : ℕ → Type 0) (n : ℕ) → P (ignores (wrap {list} zero {depth})) → P (ignores (wrap {list} (suc zero) {depth}))
-t P n h = h
-"
-    ));
-    assert!(cost < 10_000, "{cost}");
+fn a_deep_candidate_read_unfolded_takes_a_few_times_as_long_as_read_folded() {
+    let dir = std::env::temp_dir().join(format!("antt-a-deep-candidate-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    common::scratch_project(&dir);
+    let mut wrong = Vec::new();
+    // (stuck on another blank, which is decided afterward; stuck on nothing that can be solved)
+    let blank = (
+        "n1",
+        "  let n1 : ℕ = _ in\n",
+        "  let z : P n1 = mk zero in\n",
+    );
+    for (bottom, before, after) in [blank, ("v", "", "")] {
+        let took = |wrapped: bool| {
+            let text = dir.join(format!("chain-{bottom}-{wrapped}.antt"));
+            common::write(&text, chain(bottom, before, after, wrapped)).expect("written");
+            // (the smaller of two: other work on the machine only ever adds)
+            processor_seconds(&text).min(processor_seconds(&text))
+        };
+        let (folded, unfolded) = (took(false), took(true));
+        let line = format!(
+            "stuck on {bottom}: read folded {folded:.2} s; read unfolded too {unfolded:.2} s; {:.1} times",
+            unfolded / folded
+        );
+        println!("{line}");
+        if unfolded > MOST * folded {
+            wrong.push(line);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        wrong.is_empty(),
+        "A chain of {DEPTH} stuck eliminations takes over {MOST} times as long to check when the \
+         unifier has to read it with definitions unfolded. Does something in its scan of a \
+         candidate (Scan::go) walk down the rest of the chain at every node?\n{}",
+        wrong.join("\n")
+    );
 }

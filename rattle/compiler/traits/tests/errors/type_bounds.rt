@@ -1,66 +1,61 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
+ --> type_bounds.rt:7:1
+  |
+7 | fn in_signature(sent: &Sent<*mut u8>) {}
+  | ^
 
-#[derive(Clone, Drop)]
-struct Sent<T: Send>(T);
+error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
+ --> type_bounds.rt:9:1
+  |
+9 | fn in_generic_signature<T>(sent: Option<&Sent<T>>) {}
+  | ^
 
-fn in_signature(sent: &Sent<*mut u8>) {}
+error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
+  --> type_bounds.rt:11:1
+   |
+11 | impl<T> Sent<T> {
+   | ^
 
-fn in_generic_signature<T>(sent: Option<&Sent<T>>) {}
+error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
+  --> type_bounds.rt:15:1
+   |
+15 | static IN_STATIC: Option<fn(Sent<*mut u8>)> = None;
+   | ^
 
-impl<T> Sent<T> {
-    fn gets_no_second_error(&self) {}
-}
+error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
+  --> type_bounds.rt:17:1
+   |
+17 | struct InField(Sent<*mut u8>);
+   | ^
 
-static IN_STATIC: Option<fn(Sent<*mut u8>)> = None;
+error: `app::Sent` has a bound of `core::marker::Send`, which doesn't hold here
+  --> type_bounds.rt:19:1
+   |
+19 | enum InVariant<T> {
+   | ^
 
-struct InField(Sent<*mut u8>);
+error: a bound here names a trait without meeting that trait's bounds
+  --> type_bounds.rt:25:1
+   |
+25 | fn in_bound<T, C: Carries<T>>() {}
+   | ^
 
-enum InVariant<T> {
-    Some(Option<Sent<T>>),
-}
+error: a bound here names a trait without meeting that trait's bounds
+  --> type_bounds.rt:27:1
+   |
+27 | trait InSupertrait: Carries<*mut u8> {}
+   | ^
 
-trait Carries<T: Send> {}
+error: an associated type here has an argument that lacks one of its bounds
+  --> type_bounds.rt:29:1
+   |
+29 | fn at_known_impl(value: <i8 as Family>::Of<*mut u8>) {}
+   | ^
 
-fn in_bound<T, C: Carries<T>>() {}
+error: an associated type here has an argument that lacks one of its bounds
+  --> type_bounds.rt:31:1
+   |
+31 | struct AtKnownImpl<T>(<i8 as Family>::Of<T>);
+   | ^
 
-trait InSupertrait: Carries<*mut u8> {}
-
-fn at_known_impl(value: <i8 as Family>::Of<*mut u8>) {}
-
-struct AtKnownImpl<T>(<i8 as Family>::Of<T>);
-
-// These are fine.
-
-impl<T: Send> Sent<T> {
-    fn wraps(&self, other: &Sent<Option<T>>) {}
-}
-
-type Alias<T> = Sent<T>;
-
-fn through_alias(sent: &Alias<u8>) {}
-
-#[derive(Clone, Drop)]
-struct Bounded<T: Send>(Sent<(T, u8)>);
-
-trait Takes<X> {}
-
-trait TakesSent<T: Send>: Takes<Sent<T>> {}
-
-trait Family {
-    type Of<T: Send>;
-}
-
-impl Family for u8 {
-    type Of<T: Send> = Sent<T>;
-}
-
-impl Family for i8 {
-    type Of<T: Send> = Option<T>;
-}
-
-struct MeetsClause<T: Send>(<i8 as Family>::Of<T>);
-
-trait Lends<T: Send>: Carries<T> {
-    type Lent<'a>: Carries<T> + Takes<Sent<T>>;
-}
+found 10 errors

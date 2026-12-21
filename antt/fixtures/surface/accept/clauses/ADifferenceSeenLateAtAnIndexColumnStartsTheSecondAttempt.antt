@@ -1,9 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As accept/clauses/ADifferenceSeenLateStartsTheSecondAttempt.antt, at an index column. The match on `w a` determines `n` as `suc a`, and the call varies `a`: it has `w (suc a)`, and `sel b (suc a)` for `n`,
--- which does not compute until the blank `b` is known. `e` decides `b` only after the call. With `b` known the first attempt sees `suc (suc a)` against `suc a` at once. Guards against a refusal
--- (`TypeMismatch`); the text is also admitted with `e` before the call, with `zero` written for `b`, and with the call written out. `chk` pins a value.
+-- `go (suc n) (suc m) = go (suc (suc n)) m` is admitted only by antt's second attempt, which splits the second argument first (matches §4.10). The first attempt
+-- splits the first argument, on which the call does not decrease, and the refusal `NotStructural` starts the second. In `late` the call's first argument is `idw c (suc (suc n))`, which
+-- does not compute until the blank `c` is known, and `w` decides `c` only after the call. So the first attempt's comparison waits. It fails when `w` decides `c`, and that is told at the end of the declaration. Guards against that
+-- late failure being a `TypeMismatch`, which starts nothing; `early` is the same text with `w` before the call. `inner` is `late` bound by `where`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -11,36 +12,37 @@ data ℕ : Type 0 where
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+-- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
+abbrev idw : ℕ → ℕ → ℕ
+idw zero x = x
+idw (suc b) x = x
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+abbrev late : ℕ → ℕ → ℕ
+late zero zero = zero
+late zero (suc m) = m
+late (suc n) zero = n
+late (suc n) (suc m) = let c : ℕ = _ in let r : ℕ = late (idw c (suc (suc n))) m in let w : Eq ℕ c zero = rfl in r
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+abbrev early : ℕ → ℕ → ℕ
+early zero zero = zero
+early zero (suc m) = m
+early (suc n) zero = n
+early (suc n) (suc m) = let c : ℕ = _ in let w : Eq ℕ c zero = rfl in let r : ℕ = early (idw c (suc (suc n))) m in r
 
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
+abbrev outer : ℕ → ℕ
+outer a = inner a a where
+  inner : ℕ → ℕ → ℕ
+  inner zero zero = zero
+  inner zero (suc m) = m
+  inner (suc n) zero = n
+  inner (suc n) (suc m) = let c : ℕ = _ in let r : ℕ = inner (idw c (suc (suc n))) m in let w : Eq ℕ c zero = rfl in r
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
+-- 2 2, then 3 1, then 4 0, which is 3
+abbrev lateIs : Eq ℕ (late (suc (suc zero)) (suc (suc zero))) (suc (suc (suc zero)))
+lateIs = rfl
 
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
+abbrev earlyIs : Eq ℕ (early (suc (suc zero)) (suc (suc zero))) (suc (suc (suc zero)))
+earlyIs = rfl
 
-data W : ℕ → Type 0 where
-  w : (a : ℕ) → W (suc a)
-
-abbrev f : (n : ℕ) → (y : F n) → W n → ℕ → Vec ℕ («use» n y) → ℕ
-f n y (w a) zero v = a
-f n y (w a) (suc k) v = let b : ℕ = _ in let r : ℕ = f (sel b (suc a)) (pty b (suc a) y) (w (suc a)) k v in let e : Eq ℕ b zero = rfl in r
-
-abbrev chk : Eq ℕ (f (suc zero) zero (w zero) (suc (suc zero)) nil) (suc (suc zero))
-chk = rfl
+abbrev outerIs : Eq ℕ (outer (suc (suc zero))) (suc (suc (suc zero)))
+outerIs = rfl

@@ -1,246 +1,328 @@
--- Copyright (c) 2019 Alexander Bentkamp. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Alexander Bentkamp, Yury Kudryashov, Yaël Dillies, Joël Riou
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # The standard simplex
+-- # Stone's separation theorem
 --
--- In this file, given an ordered semiring `𝕜` and a finite type `ι`,
--- we define `std_simplex : Set (ι → 𝕜)` as the set of vectors with non-negative
--- coordinates with total sum `1`.
+-- This file proves Stone's separation theorem. This tells us that any two disjoint convex sets can
+-- be separated by a convex set whose complement is also convex.
 --
--- When `f : X → Y` is a map between finite types, we define the map
--- `StdSimplex.map f : std_simplex 𝕜 X → std_simplex 𝕜 Y`.
+-- In locally convex real topological vector spaces, the Hahn-Banach separation theorems provide
+-- stronger statements: one may find a separating hyperplane, instead of merely a convex set whose
+-- complement is convex.
 
-use mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Convex.Combination use affine_combination-mem-convex_hull
-from mathlib.Analysis.Convex.Hull use convex_hull
-use mathlib.Analysis.Convex.Star.StarConvex
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use
-    Real-add_group, Real-has_one, Real-has_zero, Real-is_strict_ordered_ring, Real-partial_order,
-    Real-ring, ℝ, 𝟘ℝ
-from mathlib.Data.Fin.VecNotation use
-    !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩
+from mathlib.Algebra.Field.Basic use add-div
+use mathlib.Algebra.Order.Field.Basic.Positivity
+from mathlib.Analysis.Convex.Basic use Convex, Convexᵖ
+use mathlib.Analysis.Convex.Basic.DirectedOn
+from mathlib.Analysis.Convex.Hull use
+    convex_hull, convex_hull-min, segment-subset-convex_hull, subset-convex_hull
+from mathlib.Analysis.Convex.Join use convex_hull-insert, convex_join-singleton_left
+from mathlib.Analysis.Convex.Segment use right_mem-segment, segment, ◌─⟨◌⟩◌
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Data.Fin.VecNotation use ◌::ᵥ◌
 use mathlib.Data.Fin.VecNotation.Matrix
-from mathlib.Geometry.Convex.ConvexSpace.AffineMap use ConvexSpace-AffineMap-fun_like-coe
-from mathlib.Geometry.Convex.ConvexSpace.Defs use
-    ConvexSpace, StdSimplex-coded, StdSimplex-convex_space, convex_comb_pair
-use mathlib.Geometry.Convex.ConvexSpace.Defs.IsAffineMap
-from mathlib.Geometry.Convex.ConvexSpace.Module use
-    IsModuleConvexSpace, convex_comb_pair-eq-sum, i_convex_comb-eq-sum
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, fields, fins, metric_spaces, modules, ordered_rings, product_spaces,
-    sets, topological_groups
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Data.Set.Defs use Set-has_subset_sign
 from mathlib.Order.Closure use ClosureOperator-fun_like-coe
+use mathlib.Order.Preorder.Chain.IsChain
+from mathlib.Order.Zorn use zorn_subset-Nonempty
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddZero-to_add, AddZero-to_zero,
-    DivisionRing-to_ring, Field, IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid,
-    IsStrictOrderedRing, Module, Nat-ne_zero_succ, Ring, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, add-sub_cancel_right, sub-add_cancel, sub_nonneg, ∑◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Field, Field-to_division_ring, Field-to_semifield,
+    InvOneClass-to_inv, IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_is_ordered_add_monoid,
+    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing, IsStrictOrderedRing-to_is_ordered_ring,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class, Module,
+    Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
+    MulActionWithZero-to_smul_with_zero, MulZeroClass-to_mul, MulZeroClass-to_zero, Nat-has_lt,
+    NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    Ring-to_add_group_with_one, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    add-pos_of_pos_of_nonneg, distrib_of_semiring, div-pos, div_self, mul-pos, mul_nonneg,
+    mul_zero_class_of_semiring, one-smul, zero-add, zero-smul
 from mathlib.Prelude.Base use
-    #', Coded, CoeFun, Fin, ap, ap₂, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex, in_refl, law,
-    logic, obtain, out_eq, out_ex, refl, subst, via, ↔_mpr, ∀ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, U-coded, dec, in_all, in_and, in_eq, in_ex, in_false,
+    in_refl, insert, obtain, or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_false, refl,
+    subst, suc, suppose_not, sym, zero, ×_encodes, Π_coded, Π_encodes, Ω_coded, ℕ, ∃, ∥∥₁_mere,
+    ⊥_mere, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Equiv-equiv_like-coe, Finsupp-fun_like-coe, Fintype,
-    FunLike, LinearOrder, PartialOrder, SemilatticeInf-to_partial_order, Set, set_of,
-    subset_antisymm
-from mathlib.Prelude.Topology use
-    Real-is_topological_add_group, Real-pseudo_metric_space, continuous-Subtype-val
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-from mathlib.Topology.UnitInterval use unit_interval
-from std.Equiv use ◌≃◌
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use sub
-  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk, apply, pi
-  pub from mathlib.Topology.Continuous.Continuous use comp, const
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, Disjoint, Disjointᵖ, DistribLattice-to_lattice, Fin-coded,
+    Fin-fintype, HeytingAlgebra-to_order_bot, Lattice-to_semilattice_inf, Le-le-refl, LinearOrder,
+    Order-Frame-to_heyting_algebra, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeInf-to_partial_order, Set, Set-coded, Set-complete_atomic_boolean_algebra,
+    Set-has_compl, Set-has_insert, Set-has_inter, Set-has_le, Set-has_membership,
+    distrib_lattice_of_linear_order, eq-or-lt_of_le, le_of_lt, le_trans, ne_of_gt, set_of, ⋃₀◌, ◌ᶜ,
+    ◌⊆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.Module use by_module
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
 mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use fold
-  pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull-subset_iff
-
-pub mod ConvexSpace where
-  pub from mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace use AffineMap
-
-  pub mod AffineMap where
-    pub from mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap use is_affine_map
-
+  pub from mathlib.Analysis.Convex.Basic.Convex use iff_segment-subset, segment-subset
+  pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull, convex_hull-eq
+mod Disjoint where
+  pub from mathlib.Order.BooleanAlgebra.Set.Disjoint use subset-compl_left
+  pub from mathlib.Order.Disjoint.Disjoint use mono, symm
 mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-two
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-two
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
   unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
   unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-
 mod Finset where
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use single-le-sum
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
-  pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use
-      affine_combination-eq-linear_combination
+  pub from mathlib.Analysis.Convex.Combination.Finset use center_mass-mem-convex_hull
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Analysis.Convex.Combination.Finset use center_mass
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Int where
+  unfoldable pub from mathlib.Base.Int.Int use computes
+mod List where
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, sum
+  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
+  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx
+mod Maximal where
+  pub from mathlib.Order.Defs.Unbundled.Maximal use prop
+  pub from mathlib.Order.Minimal.Maximal use eq_of_subset
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
 
-pub mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem_of_mem_of_subset, not-Nonempty_iff_eq-empty
+  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff
+  pub from mathlib.Data.Set.Insert.Set use
+      insert-subset_iff, mem-insert, mem-insert_iff, mem-singleton_iff, singleton-subset_iff,
+      subset-insert
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use subset-s_union_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty
+    pub from mathlib.Data.Set.Lattice.Disjoint.Set.Disjoint use i_union₂_left, s_union_left
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod StdSimplex where
-  pub from mathlib.Geometry.Convex.ConvexSpace.AffineMap.StdSimplex use
-      affine_map_mk, affine_map_mk-single, affine_map_mk_apply
-  pub from mathlib.Geometry.Convex.ConvexSpace.Defs.StdSimplex use single, total, weights_nonneg
+mod Tactic where
+  pub mod Ring where
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use div-pf
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
-  pub from mathlib.Data.Subtype.Subtype use val-Injective
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄
+    ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
+    ⦃mod𝕜E : Module 𝕜 E⦄ where
+  -- In a tetrahedron with vertices `x`, `y`, `p`, `q`, any segment [u, v] joining the opposite
+  -- edges [x, p] and [y, q] passes through any triangle of vertices `p`, `q`, `z` where
+  -- z ∈ [x, y].
+  pub not-Disjoint-segment-convex_hull-triple :
+      {p q u v x y z : E} (hz : z ∈ x ─⟨ 𝕜 ⟩ y) (hu : u ∈ x ─⟨ 𝕜 ⟩ p) (hv : v ∈ y ─⟨ 𝕜 ⟩ q)
+      → ¬ Disjoint (u ─⟨ 𝕜 ⟩ v) (⟦ convex_hull 𝕜 {E = E} ⟧ ｛ p ， q ， z ｝ˢ)
+  unfolding Fin.cases Fin.cons Fin.foldr Fin.foldr-loop Fin.induction Fin.induction-go
+      Finset.center_mass Finset.sum Finset.univ Int.computes List.ctor_idx List.foldr List.of_fn
+      List.sum Matrix.vec_cons Matrix.vec_empty Multiset.foldr Multiset.map Multiset.of_list
+      Multiset.sum
+  not-Disjoint-segment-convex_hull-triple {p} {q} {u} {v} {x} {y} {z} hz hu hv =
+      Set.not-Disjoint_iff.1 (
+        obtain (segout hz) λ az h1. obtain h1 λ bz h2. obtain (segout hv) λ av h3.
+          obtain h3 λ bv h4. obtain (segout hu) λ au h5. obtain h5 λ bu h6.
+            or_elim (eq-or-lt_of_le h2.0) (λ e0. case_z az bz e0 h2.2 h2.3)
+              λ hz'.
+                or_elim (eq-or-lt_of_le h4.0) (λ e0. case_v av bv e0 h4.2 h4.3)
+                  λ hv'.
+                    main az bz av bv au bu hz' h2.1 hv' h4.1 h6.0 h6.1 h2.2 h4.2 h6.2 h2.3 h6.3
+                      h4.3)
+    where
+      segout : {a b c : E}
+          → c ∈ a ─⟨ 𝕜 ⟩ b
+          → ∃ λ (s : 𝕜). ∃ λ (t : 𝕜). 𝟘 ≤ s × 𝟘 ≤ t × s + t ≡ 𝟙 × s • a + t • b ≡ c
+      segout h =
+          unfold Set SetLike.coe segment ◌∈ᵖ◌ in
+          obtain (out_ex h) λ s h1. obtain (out_ex h1) λ t hst.
+            ∣ (s, ∣ (t, (hst ⬝₀, hst ⬝₁ ⬝₀, out_eq (hst ⬝₁ ⬝₁ ⬝₀), out_eq (hst ⬝₁ ⬝₁ ⬝₁))) ∣₁) ∣₁
 
--- The standard simplex in the space of functions `ι → 𝕜` is the set of vectors with non-negative
--- coordinates with total sum `𝟙`. This is the free object in the category of convex spaces.
-unfoldable pub std_simplex {ℓ κ} :
-    (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (ι : Type κ) ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-    ⦃ftι : Fintype ι⦄
-    → Set (ι → 𝕜)
-std_simplex 𝕜 ι = set_of λ f. ∀ᵖ (λ (x : ι). 𝟘 ≤ᵖ f x) ∧ᵖ ∑ (λ (x : ι). f x) ≡ᵖ 𝟙
+      qin : q ∈ ｛ p ， q ， z ｝ˢ
+      qin = Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl refl)))
 
-mod _ {ℓ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-    ⦃or𝕜 : IsOrderedRing 𝕜⦄ where
-  -- The standard one-dimensional simplex in `Fin 2 → 𝕜` is equivalent to the unit interval.
-  -- This bijection sends the zeroth vertex `Pi.single 𝟘 𝟙` to `𝟘` and
-  -- the first vertex `Pi.single 𝟙 𝟙` to `𝟙`.
-  unfoldable pub std_simplex_equiv_icc : ↥ (std_simplex 𝕜 (Fin 2)) ≃ ↥ (Set.Icc (𝟘 {α = 𝕜}) 𝟙)
-  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Set Set.Icc
-      std_simplex ◌∈ᵖ◌
-  std_simplex_equiv_icc =
-      Equiv.mk
-        (λ f. (f.0 (#' 1),
-          in_and (f.1 ⬝₀ ⬝ #' 1) (
-            rw (← out_eq (f.1 ⬝₁))
-              (Finset.single-le-sum (λ i _. f.1 ⬝₀ ⬝ i) (Finset.mem-univ (#' 1))))))
-        (λ x. (!⟨ 𝟙 - x.0 ， x.0 ⟩,
-          in_and
-            (in_all (
-              (Fin.forall_Fin-two {p = λ y. 𝟘 ≤ !⟨ 𝟙 - x.0 ， x.0 ⟩ y}).1
-                (↔_mpr sub_nonneg (x.1 ⬝₁), x.1 ⬝₀)))
-            (in_eq (
-              simp (Fin.sum-univ-two, Matrix.cons-val-zero (𝟙 - x.0) !⟨ x.0 ⟩,
-                Matrix.cons-val-Fin-one, sub-add_cancel {G = 𝕜} _)))))
-        (in_all λ f. in_eq (Subtype.ext (fun_ext (
-            (Fin.forall_Fin-two {p = λ y. !⟨ 𝟙 - f.0 (#' 1) ， f.0 (#' 1) ⟩ y ≡ f.0 y}).1 (
-              simp (← via {P = f.0 (#' 0) + f.0 (#' 1) ≡ 𝟙} (f.1 ⬝₁) (simp Fin.sum-univ-two),
-                  add-sub_cancel_right {G = 𝕜} _, Matrix.cons-val-zero, Matrix.cons-val-Fin-one,
-                  logic)
-                tt)))))
-        (in_all λ _. in_refl)
+      nn : (a b c : 𝕜)
+          → 𝟘 ≤ a
+          → 𝟘 ≤ b
+          → 𝟘 ≤ c
+          → (n : ℕ) (h : n < 3) → 𝟘 ≤ (a ::ᵥ (b ::ᵥ (c ::ᵥ Matrix.vec_empty))) (Fin.mk n h)
+      nn a b c ha hb hc zero h = ha
+      nn a b c ha hb hc (suc zero) h = hb
+      nn a b c ha hb hc (suc (suc zero)) h = hc
+      nn a b c ha hb hc (suc (suc (suc n))) h = absurd (omega nat_arith)
 
-  pub std_simplex_equiv_icc_symm_apply_coe : (x : ↥ (Set.Icc (𝟘 {α = 𝕜}) 𝟙))
-      → (⟦ Equiv.symm std_simplex_equiv_icc ⟧ x).0 ≡ !⟨ 𝟙 - x.0 ， x.0 ⟩
-  unfolding DFunLike.coe std_simplex_equiv_icc
-  std_simplex_equiv_icc_symm_apply_coe x = refl
+      mm : (n : ℕ) (h : n < 3)
+          → (p ::ᵥ (q ::ᵥ (z ::ᵥ Matrix.vec_empty))) (Fin.mk n h) ∈ ｛ p ， q ， z ｝ˢ
+      mm zero h = Set.mem-insert_iff.1 (or_inl refl)
+      mm (suc zero) h = qin
+      mm (suc (suc zero)) h = Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr
+            (Set.mem-singleton_iff.1 refl))))
+      mm (suc (suc (suc n))) h = absurd (omega nat_arith)
 
-  pub std_simplex_equiv_icc_apply_coe :
-      (f : ↥ (std_simplex 𝕜 (Fin 2))) → (⟦ std_simplex_equiv_icc ⟧ f).0 ≡ f.0 (#' 1)
-  unfolding DFunLike.coe std_simplex_equiv_icc
-  std_simplex_equiv_icc_apply_coe f = refl
+      case_z : (az bz : 𝕜)
+          → 𝟘 ≡ az
+          → az + bz ≡ 𝟙
+          → az • x + bz • y ≡ z
+          → ∃ λ (pt : E).
+            (pt ∈ u ─⟨ 𝕜 ⟩ v) × ◌∈◌ {γ = Set E} pt (⟦ convex_hull 𝕜 {E = E} ⟧ ｛ p ， q ， z ｝ˢ)
+      case_z az bz e0 habz hzeq =
+          let yz : y ≡ z = rw (← hzeq, ← e0, zero-smul 𝕜 x, zero-add (bz • y),
+            simp (← e0, zero-add bz) at habz, one-smul 𝕜 y) in
+          ∣ (v, (right_mem-segment 𝕜 u v,
+            Set.mem_of_mem_of_subset hv (
+              segment-subset-convex_hull {𝕜 = 𝕜}
+                (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr
+                    (Set.mem-singleton_iff.1 yz)))))
+                qin))) ∣₁
 
-pub mod ConvexSpace where
-  pub mod AffineMap where
-    pub Convex-range {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄
-        ⦃sorR : IsStrictOrderedRing R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃conRX : ConvexSpace R X⦄
-        {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄
-        ⦃conRE : ConvexSpace R E⦄ ⦃mcRE : IsModuleConvexSpace R E⦄ (f : AffineMap R X E)
-        → Convex R (Set.range ⟦ f ⟧)
-    Convex-range f = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb h.
-        obtain (Set.mem-range.0 hx) λ x' ex. obtain (Set.mem-range.0 hy) λ y' ey. Set.mem-range.1 (
-          ∣ (convex_comb_pair a b ha hb (in_eq h) x' y',
-            IsAffineMap.map-convex_comb_pair (is_affine_map f) ha hb (in_eq h) x' y'
-              ∙ convex_comb_pair-eq-sum a b ha hb (in_eq h) _ _
-              ∙ ap₂ (λ p q. a • p + b • q) ex ey) ∣₁)
+      case_v : (av bv : 𝕜)
+          → 𝟘 ≡ av
+          → av + bv ≡ 𝟙
+          → av • y + bv • q ≡ v
+          → ∃ λ (pt : E).
+            (pt ∈ u ─⟨ 𝕜 ⟩ v) × ◌∈◌ {γ = Set E} pt (⟦ convex_hull 𝕜 {E = E} ⟧ ｛ p ， q ， z ｝ˢ)
+      case_v av bv e0 habv hveq = ∣ (q,
+          (rw (← hveq, ← e0, zero-smul 𝕜 y, zero-add (bv • q), simp (← e0, zero-add bv) at habv,
+              one-smul 𝕜 q)
+            (right_mem-segment 𝕜 u q),
+          Set.mem_of_mem_of_subset qin (subset-convex_hull 𝕜 ｛ p ， q ， z ｝ˢ))) ∣₁
 
-pub mod Set where
-  -- The convex hull of a set `s` is the range of the affine map `StdSimplex R ↥ s → E` which sends
-  -- `x : ↥ s` to `x.0`.
-  pub convex_hull-eq-range-i_convex_comb {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄
-      ⦃conRE : ConvexSpace R E⦄ ⦃mcRE : IsModuleConvexSpace R E⦄ (s : Set E)
-      → ⟦ convex_hull R {E = E} ⟧ s ≡ range ⟦ StdSimplex.affine_map_mk {R = R} (λ (x : ↥ s). x.0) ⟧
-  unfolding Finsupp.sum Set range ◌∈ᵖ◌ ◌≤ᵖ◌
-  convex_hull-eq-range-i_convex_comb {R} {E} s =
-      subset_antisymm
-        ((Convex.convex_hull-subset_iff (ConvexSpace.AffineMap.Convex-range
-              (StdSimplex.affine_map_mk λ (x : ↥ s). x.0))).1
-          (dec (
-            Subset.fold λ x hx.
-              dec
-                (in_ex (StdSimplex.single (x, hx)) (in_eq (rw StdSimplex.affine_map_mk-single))))))
-        (dec (
-          Subset.fold λ a a'. obtain (out_ex a') λ w h.
-            subst (λ (a : E). a ∈ ⟦ convex_hull R {E = E} ⟧ s)
-              {x = ⟦ StdSimplex.affine_map_mk {R = R} (λ (x : ↥ s). x.0) ⟧ w} (dec h)
-              (rw (StdSimplex.affine_map_mk_apply, i_convex_comb-eq-sum)
-                (rw (Finset.affine_combination-eq-linear_combination _ _ _ (StdSimplex.total w),
-                    Subtype.range-coe-Subtype)
-                  at
-                  (affine_combination-mem-convex_hull {v = λ (x : ↥ s). x.0}
-                    (λ i _. StdSimplex.weights_nonneg {w = w} i) (StdSimplex.total w))))))
+      main : (az bz av bv au bu : 𝕜)
+          → 𝟘 < az
+          → 𝟘 ≤ bz
+          → 𝟘 < av
+          → 𝟘 ≤ bv
+          → 𝟘 ≤ au
+          → 𝟘 ≤ bu
+          → az + bz ≡ 𝟙
+          → av + bv ≡ 𝟙
+          → au + bu ≡ 𝟙
+          → az • x + bz • y ≡ z
+          → au • x + bu • p ≡ u
+          → av • y + bv • q ≡ v
+          → ∃ λ (pt : E).
+            (pt ∈ u ─⟨ 𝕜 ⟩ v) × ◌∈◌ {γ = Set E} pt (⟦ convex_hull 𝕜 {E = E} ⟧ ｛ p ， q ， z ｝ˢ)
+      main az bz av bv au bu haz hbz hav hbv hau hbu habz habv habu hzeq hueq hveq =
+          let hab : 𝟘 < az * av + bz * au =
+            add-pos_of_pos_of_nonneg {α = 𝕜} (mul-pos {α = 𝕜} haz hav)
+              (mul_nonneg {α = 𝕜} hbz hau) in
+          let hh =
+            LinearCombination.add-eq-eq
+              (LinearCombination.add-eq-eq
+                (LinearCombination.add-eq-eq (LinearCombination.mul-const-eq habz (au * bv))
+                  (LinearCombination.mul-const-eq habv au))
+                (LinearCombination.mul-const-eq habu (az * av)))
+              (sym (
+                LinearCombination.add-eq-eq (LinearCombination.mul-const-eq habz au)
+                  (LinearCombination.mul-const-eq habv (az * au)))) in
+          let hsig : az * av * bu + (bz * au * bv + (au * av + 𝟘)) ≡ az * av + bz * au =
+            ring_using (in_ring 𝕜 ⦃c = mathlib.Algebra.Field.Defs.Field-to_comm_ring⦄ ⨾ hh)
+              (reify terms) found tt in
+          let d1 : az * av / (az * av + bz * au) ≡ az * av * (az * av + bz * au) ⁻¹ =
+            Tactic.Ring.div-pf refl refl in
+          let d2 : bz * au / (az * av + bz * au) ≡ bz * au * (az * av + bz * au) ⁻¹ =
+            Tactic.Ring.div-pf refl refl in
+          let hmod : (az * av / (az * av + bz * au)) • u + (bz * au / (az * av + bz * au)) • v
+              ≡ (az * av + bz * au) ⁻¹
+                • ((az * av * bu) • p + ((bz * au * bv) • q + ((au * av) • z + 𝟘))) =
+            rw (d1, d2, ← hzeq, ← hueq, ← hveq)
+              (by_module 𝕜 ⦃r = mathlib.Algebra.Field.Defs.Field-to_comm_ring⦄ (reify vectors)
+                tt) in
+          ∣ ((az * av / (az * av + bz * au)) • u + (bz * au / (az * av + bz * au)) • v,
+            (unfold Set SetLike.coe segment ◌∈ᵖ◌ in
+              in_ex (az * av / (az * av + bz * au)) (
+                in_ex (bz * au / (az * av + bz * au)) (
+                  in_and (le_of_lt {α = 𝕜} (div-pos {G₀ = 𝕜} (mul-pos {α = 𝕜} haz hav) hab)) (
+                    in_and
+                      (Positivity.div_nonneg_of_nonneg_of_pos {α = 𝕜} (mul_nonneg {α = 𝕜} hbz hau)
+                        hab)
+                      (in_and
+                        (in_eq (
+                          rw (← add-div (az * av) (bz * au) (az * av + bz * au),
+                            div_self {G₀ = 𝕜} (ne_of_gt {α = 𝕜} hab))))
+                        in_refl)))),
+            rw (hmod, ← hsig)
+              (Finset.center_mass-mem-convex_hull Finset.univ
+                (λ i _.
+                  nn (az * av * bu) (bz * au * bv) (au * av)
+                    (mul_nonneg {α = 𝕜}
+                      (mul_nonneg {α = 𝕜} (le_of_lt {α = 𝕜} haz) (le_of_lt {α = 𝕜} hav)) hbu)
+                    (mul_nonneg {α = 𝕜} (mul_nonneg {α = 𝕜} hbz hau) hbv)
+                    (mul_nonneg {α = 𝕜} hau (le_of_lt {α = 𝕜} hav)) i.val (Fin.is_lt i))
+                (subst (λ (t : 𝕜). 𝟘 < t) (sym hsig) hab)
+                {z = p ::ᵥ (q ::ᵥ (z ::ᵥ Matrix.vec_empty))} λ i _. mm i.val (Fin.is_lt i)))) ∣₁
 
--- The standard one-dimensional simplex in ℝ² = `Fin 2 → ℝ` is homeomorphic to the unit interval.
-unfoldable pub std_simplex_homeomorph_unit_interval : ↥ (std_simplex ℝ (Fin 2)) ≃ₜ ↥ unit_interval
-std_simplex_homeomorph_unit_interval = record {
-  to_equiv = std_simplex_equiv_icc ℝ;
-  continuous_to_fun' =
-      unfold std_simplex_equiv_icc in
-      Continuous.Subtype-mk (Continuous.comp (Continuous.apply (#' 1)) continuous-Subtype-val)
-        λ f. ((std_simplex_equiv_icc ℝ).0 f).1;
-  continuous_inv_fun' =
-      unfold Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
-        std_simplex_equiv_icc in
-      Continuous.Subtype-mk
-        (Continuous.pi (dec (in_all (
-            Fin.forall_Fin-two.1
-              (enc (
-                  Continuous.sub (Continuous.const {X = ↥ unit_interval} {y = 𝟙})
-                    continuous-Subtype-val),
-                enc (continuous-Subtype-val {X = ℝ} {p = ◌∈ᵖ unit_interval}))))))
-        λ x. (Equiv.inv_fun (std_simplex_equiv_icc ℝ) x).1;
-}
-
-pub std_simplex_homeomorph_unit_interval_symm_apply_coe : (x : ↥ (Set.Icc 𝟘ℝ 𝟙))
-    → (⟦ Homeomorph.symm std_simplex_homeomorph_unit_interval ⟧ x).0 ≡ !⟨ 𝟙 - x.0 ， x.0 ⟩
-unfolding DFunLike.coe Homeomorph.symm std_simplex_equiv_icc std_simplex_homeomorph_unit_interval
-std_simplex_homeomorph_unit_interval_symm_apply_coe x = refl
-
-pub std_simplex_homeomorph_unit_interval_apply_coe :
-    (f : ↥ (std_simplex ℝ (Fin 2))) → (⟦ std_simplex_homeomorph_unit_interval ⟧ f).0 ≡ f.0 (#' 1)
-unfolding DFunLike.coe std_simplex_equiv_icc std_simplex_homeomorph_unit_interval
-std_simplex_homeomorph_unit_interval_apply_coe f = refl
-
-mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ {X : Type κ}
-    ⦃cX : Coded X⦄ ⦃ftX : Fintype X⦄ where
-  instance abbrev pub std_simplex-fun_like_elem_forall : FunLike (↥ (std_simplex S X)) X S
-  std_simplex-fun_like_elem_forall = record {
-    coe' = λ s. s.0;
-    coe_injective' = unfold law in Subtype.val-Injective;
-  }
-
-  instance abbrev pub std_simplex-fun_like_elem_forall-coe : CoeFun (↥ (std_simplex S X))
-  std_simplex-fun_like_elem_forall-coe = record { Arrow = X → S; fn = DFunLike.coe {β = λ _. S} }
-
-  pub std_simplex-ext : {s t : ↥ (std_simplex S X)} (h : ⟦ s ⟧ ≡ ⟦ t ⟧) → s ≡ t
-  unfolding DFunLike.coe
-  std_simplex-ext h = Subtype.ext h
-
-  pub std_simplex-ext_iff : {s t : ↥ (std_simplex S X)} → s ≡ t ↔ ⟦ s ⟧ ≡ ⟦ t ⟧
-  std_simplex-ext_iff = (ap λ z. ⟦ z ⟧, std_simplex-ext)
-
--- ── rulesets
-pub ruleset simps = (std_simplex_equiv_icc_symm_apply_coe, std_simplex_equiv_icc_apply_coe,
-    std_simplex_homeomorph_unit_interval_symm_apply_coe,
-    std_simplex_homeomorph_unit_interval_apply_coe)
+  -- **Stone's Separation Theorem**
+  pub exists_Convex-Convex-compl-subset :
+      {s t : Set E} (hs : Convex 𝕜 s) (ht : Convex 𝕜 t) (hst : Disjoint s t)
+      → ∃ λ (C : Set E). Convex 𝕜 C × (Convex 𝕜 (C ᶜ) × (s ⊆ C × t ⊆ C ᶜ))
+  unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+  exists_Convex-Convex-compl-subset {s} {t} hs ht hst =
+      obtain
+        (zorn_subset-Nonempty (set_of λ C. Convexᵖ 𝕜 C ∧ᵖ Disjointᵖ C t)
+          (λ c k hc _. ∣ (⋃₀ c,
+            (dec (
+              in_and
+                (DirectedOn.Convex-s_union (IsChain.directed_on hc)
+                  λ A a. Set.Subset.unfold k A a ⬝₀)
+                (Set.Disjoint.s_union_left.1 λ A a. Set.Subset.unfold k A a ⬝₁)),
+            λ _. Set.subset-s_union_of_mem)) ∣₁)
+          s (dec (in_and hs hst)))
+        λ C (i, m).
+          let (cv, dj) = out_and (Maximal.prop m) in
+          ∣ (C, (cv,
+            (Convex.iff_segment-subset.1 λ x X y Y. dec (
+              Set.Subset.fold λ z hz. dec (
+                in_all λ w.
+                  let h : (c : E)
+                      → c ∈ C ᶜ
+                      → ∃ λ (a : E). a ∈ C × ∃ λ (u : E). u ∈ c ─⟨ 𝕜 ⟩ a × u ∈ t =
+                    λ c hc. suppose_not λ h.
+                      let K = subset-convex_hull 𝕜 (insert c C) in
+                      let D : Disjoint (⟦ convex_hull 𝕜 {E = E} ⟧ (insert c C)) t =
+                        rw (convex_hull-insert (Set.Nonempty.fold (∣ (z, dec w) ∣₁)),
+                            convex_join-singleton_left)
+                          (Set.Disjoint.i_union₂_left.1 λ a ha. Set.Disjoint.iff_inter-eq-empty.1 (
+                            Set.not-Nonempty_iff_eq-empty.0 λ n.
+                              obtain (Set.Nonempty.unfold n) λ u hu. h (
+                                ∣ (a, (subst (λ S. a ∈ S) (Convex.convex_hull-eq cv) (dec ha),
+                                  ∣ (u, dec hu) ∣₁)) ∣₁))) in
+                      let e : C ≡ ⟦ convex_hull 𝕜 {E = E} ⟧ (insert c C) =
+                        Maximal.eq_of_subset m (in_and (Convex.convex_hull 𝕜 (insert c C)) D)
+                          (le_trans {α = Set E} (Set.subset-insert c C) K) in
+                      out_false
+                        (subst (λ S. c ∈ S ᶜ) e hc ⬝ Set.Subset.unfold K c (Set.mem-insert c C)) in
+                  obtain (h x X) λ p (hp, P). obtain P λ u (hu, e). obtain (h y Y) λ q (hq, Q).
+                    obtain Q λ v (hv, f). in_false (
+                      not-Disjoint-segment-convex_hull-triple hz hu hv (
+                        Disjoint.mono (Convex.segment-subset ht e f)
+                          (convex_hull-min
+                            (Set.insert-subset_iff.1 (hp,
+                              Set.insert-subset_iff.1 (hq, Set.singleton-subset_iff.1 (dec w))))
+                            cv)
+                          (Disjoint.symm dj))))),
+            (i, Disjoint.subset-compl_left dj)))) ∣₁

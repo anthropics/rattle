@@ -1,217 +1,152 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Measurable functions and measures.
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Basic use sub-zero
-from mathlib.Algebra.Group.Defs use AddCommGroup
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
-from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable
-from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace
-from mathlib.Analysis.Normed.Group.Defs use ‖◌‖
-from mathlib.Analysis.Real.Sqrt use √◌
+-- A new data type with its code, recursion and decidable equality; an inductive predicate; a
+-- quotient.
+
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-neg, ∣◌∣
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Complex.Basic use ℂ
-from mathlib.Basic.EnnReal.Basic use ℝ≥0∞, ∞, ↑ℝ≥0∞◌
-from mathlib.Basic.NnReal.Defs use ℝ≥0
-from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Core.Prelude use infer_instance, ◌⊆◌, （◌，◌）, （◌，◌，◌）
-from mathlib.Data.Set.Defs use Set, set_of, ｛◌｝ˢ
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Measure use all_measure
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
-from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use ∫∂, ∫◌
-from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use IntervalIntegrable, ∫⟨◌⋯◌⟩
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use ∫⁻∂
-from mathlib.MeasureTheory.MeasurableSpace.Defs use Measurable, MeasurableSet, MeasurableSpace
-from mathlib.MeasureTheory.Measure.Haar.OfBasis use inner_volume
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, volume
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, measure-ne-top
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure
-from mathlib.MeasureTheory.OuterMeasure.Ae use ∀ᵐ, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-sdiff_null
-from mathlib.Order.Filter.Defs use Filter, ∀ᶠ
-from mathlib.Order.SetNotation use ⨆◌
+from mathlib.Core.Core use Quotient, Setoid
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use DecidableEq
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Set.Defs use Set, set_of
+from mathlib.Instances.Data use all_data
 from mathlib.Prelude.Base use
-    Coded, Fin, out_eq, refl, ℕ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌∈◌, ◌∖◌, ◌∩◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Rules.MeasureSimps use measure_simps
-from mathlib.Rules.RealSimps use real_simps
-from mathlib.SolverAdapter.ByEnnReal.Call use by_enn_real, extended
-from mathlib.SolverAdapter.ByReal.Call use by_real
-from mathlib.SolverAdapter.ByReal.Syntax use reals
-from mathlib.SolverAdapter.Calls use by_default
-from mathlib.SolverAdapter.Copies.Integrals use integral-const-mul_real
-from mathlib.SolverAdapter.Measurable.Typed use computed_measurability
-from mathlib.SolverAdapter.Search.Analysis use continuity
-from mathlib.SolverAdapter.Search.Integrability use integrable_of_abs-le
-from mathlib.SolverAdapter.Search.Measurability use meas_after
-from mathlib.SolverAdapter.Search.Measure use
-    fun_prop, integrability, measurability, measure_finiteness, measure_gcongr, measure_grw,
-    measure_positivity
-from mathlib.SolverAdapter.Steps.Sets use opened
-from mathlib.SolverAdapter.Steps.Upward use
-    filter_upwards, filter_upwards_eq, filter_upwards_le, filter_upwards_mem
-from mathlib.SolverAdapter.Steps.UpwardWithin use self_mem
-from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
-from mathlib.Topology.Algebra.InfiniteSum.Order use tsum_nonneg
-from mathlib.Topology.Defs.Basic use Continuous
-from mathlib.Topology.Defs.Filter use 𝓝>◌
-mod Continuous where
-  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real-one
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm, symm_apply_apply
-mod Measurable where
-  pub from mathlib.MeasureTheory.Function.SpecialFunctions.Basic.Measurable use exp, sin
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use add-const, fun-mul
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Regular.Measure use Regular
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp
-  pub from mathlib.Analysis.Complex.Trigonometric.Real use sin
-  pub from mathlib.MeasureTheory.Measure.Haar.OfBasis.Real use volume-eq-inner_volume
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.Real use volume-Icc, volume-singleton
-mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+    Coded, ap, ap₂, in_eq, in_refl, out_eq, prf, refl, sym, ℕ, ℕ#, ℤ, 𝟘, -◌, ◌%◌, ◌*◌, ◌+◌, ◌∈◌,
+    ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟪◌⟫
+from mathlib.Rules.DataCodes use Shape, coded_by_shape, data_codes, item, item_inj, tag, ◌⋄◌
+from mathlib.SolverAdapter.Calls use nat_arith
+from mathlib.SolverAdapter.Search.Positivity use positivity
+from mathlib.SolverAdapter.Steps.Omega use all_arith
+from mathlib.SolverAdapter.Steps.Sets use in_set, out_set
+from std.HLevel use ⊥_prop
+mod DecidableEq where
+  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-filter-le
+  pub from mathlib.Data.Finset.Filter.Finset use filter
+mod Involutive where
+  pub from mathlib.Logic.Function.Basic.Involutive use fold, injective
+mod Nat where
+  pub from mathlib.Core.Prelude.Nat use decidable_eq
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use trunc
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use ind, lift, sound
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {f : α → ℝ} where
-  pub measurable_mix : Measurable f → Measurable λ x. Real.exp (f x) * Real.sin (f x) + 𝟙
-  measurable_mix hf =
-      Measurable.add-const (Measurable.fun-mul (Measurable.exp hf) (Measurable.sin hf)) 𝟙
+pub data Tree {ℓ} (α : Type ℓ) : Type ℓ where
+  bare : Tree α
+  tip : α → Tree α
+  fork : Tree α → Tree α → Tree α
 
-  pub measurable_below : Measurable f → MeasurableSet (set_of λ x. Real.sin (f x) <ᵖ f x)
-  measurable_below hf = search measurability
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  -- A type that recurs is drawn as a shape: a tag for each constructor, over its arguments.
+  abbrev shape : Tree α → Shape {ℓ}
+  shape bare = tag 0
+  shape (tip a) = tag 1 ⋄ item a
+  shape (fork l r) = tag 2 ⋄ shape l ⋄ shape r
 
-pub punctured : (c : ℝ) → ⟦ volume {α = ℝ} ⟧ (Set.Icc 𝟘 𝟙 ∖ ｛ c ｝ˢ) ≡ 𝟙
-punctured c =
-    rw (measure-sdiff_null Real.volume-singleton, Real.volume-Icc, sub-zero, EnnReal.of_real-one)
-      refl
+  shape_inj : (x y : Tree α) → shape x ≡ shape y → x ≡ y
+  shape_inj (fork l r) y p = grind (item_inj, shape_inj l, shape_inj r)
+  shape_inj x y p = grind item_inj
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : Measure α) where
-  pub extended_sup :
-      (f : ℕ → α → ℝ≥0∞) → ((n : ℕ) → Measurable (f n)) → Measurable λ x. ⨆ λ n. f n x * f n x
-  extended_sup f hf = search measurability
+  instance pub Tree-coded : Coded (Tree α)
+  Tree-coded = coded_by_shape shape shape_inj
 
-  pub strongly : (f : α → ℝ) → Integrable f μ → AeStronglyMeasurable (λ x. f x * f x) μ
-  strongly f hf = search measurability
+  pub mirror : Tree α → Tree α
+  mirror bare = bare
+  mirror (tip a) = tip a
+  mirror (fork l r) = fork (mirror r) (mirror l)
 
-  pub composed : (f : ℝ → ℝ) (g : α → ℝ) → Measurable f → Measurable g → Measurable λ x. f (g x + 𝟙)
-  composed f g hf hg = search (meas_after hf, measurability)
+  pub size : Tree α → ℕ
+  size bare = 0
+  size (tip a) = 1
+  size (fork l r) = size l + size r
 
-pub from_continuous : (f : ℝ → ℝ) → Continuous f → Measurable λ x. f x + 𝟙
-from_continuous f hf = search measurability
+  pub mirror-mirror : (t : Tree α) → mirror (mirror t) ≡ t
+  unfolding mirror
+  mirror-mirror bare = refl
+  mirror-mirror (tip a) = refl
+  mirror-mirror (fork l r) = ap₂ fork (mirror-mirror l) (mirror-mirror r)
 
-pub named : Measurable Real.exp
-named = search measurability
+  pub mirror-Injective : Injective mirror
+  mirror-Injective = Involutive.injective (Involutive.fold mirror-mirror)
 
-pub euclidean :
-    (v : EuclideanSpace ℝ (Fin 2)) → Continuous λ (w : EuclideanSpace ℝ (Fin 2)). ‖ v + w ‖
-euclidean v = search continuity
+  pub size-mirror : (t : Tree α) → size (mirror t) ≡ size t
+  unfolding mirror size
+  size-mirror bare = refl
+  size-mirror (tip a) = refl
+  size-mirror (fork l r) = omega (nat_arith, size-mirror l, size-mirror r)
 
-pub under_measure : (s t : Set ℝ) → s ⊆ t → ⟦ volume {α = ℝ} ⟧ s + 𝟙 ≤ ⟦ volume {α = ℝ} ⟧ t + 𝟙
-under_measure s t h = grw (h, measure_grw)
+instance pub Tree-decidable_eq : DecidableEq (Tree ℕ)
+Tree-decidable_eq = DecidableEq.of_discrete (hlevel (DecidableEq.discrete Nat.decidable_eq))
 
-pub square_integral : (f : ℝ → ℝ) → 𝟘 ≤ ∫ λ (x : ℝ). f x ^ₙ 2
-square_integral f = search measure_positivity
+pub small_trees : (s : Finset (Tree ℕ)) → ♯ (Finset.filter (λ t. size t ≤ᵖ 3) s) ≤ ♯ s
+small_trees s = Finset.card-filter-le s _
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : Measure α)
-    ⦃p : IsProbabilityMeasure μ⦄ where
-  pub after_simp :
-      (f g : α → ℝ) → Measurable f → Measurable g → StronglyMeasurable λ x. f x * 𝟙 + g x
-  after_simp f g hf hg = simp real_simps (search (computed_measurability, measurability))
+-- A type that doesn't recur has its code in one word.
+pub data Color : Type 0 where
+  red green blue : Color
 
-  pub null_set : (f : α → ℝ) → MemLp f (# 2) μ → NullMeasurableSet (set_of λ x. 𝟘 <ᵖ f x) μ
-  null_set f hf = search measurability
+instance pub Color-coded : Coded Color
+Color-coded = hlevel data_codes
 
-  pub integrable : (f g : α → ℝ) (c : ℝ)
-      → Integrable f μ
-      → MemLp g (# 2) μ
-      → Integrable (λ x. c * f x - (g x - c) ^ₙ 2) μ
-  integrable f g c hf hg = search integrability
+-- An inductive predicate is a family of data. `⟪ ⟫` is its code, `prf` goes in and `Prf.trunc` out.
+pub data Reach : ℕ → Type 0 where
+  start : Reach 1
+  double : {n : ℕ} → Reach n → Reach (2 * n)
+  step : {n : ℕ} → Reach n → Reach (n + 3)
 
-  pub bounded :
-      (f : α → ℝ) (c : ℝ) → Measurable f → ((x : α) → ∣ f x ∣ ≤ c) → Integrable (λ x. f x + 𝟙) μ
-  bounded f c hf h = search (integrable_of_abs-le h, integrability)
+pub reached : Set ℕ
+reached = set_of λ n. ⟪ Reach n ⟫
 
-  pub compared : (f g : α → ℝ)
-      → Integrable f μ
-      → Integrable g μ
-      → ((x : α) → f x ≤ g x)
-      → ∫∂ μ (λ x. # 2 * f x) ≤ ∫∂ μ λ x. # 2 * g x
-  compared f g hf hg h = search (measure_gcongr, integrability)
+pub not_three : {n : ℕ} → Reach n → n % 3 ≢ 0
+not_three start = omega all_arith
+not_three (double r) = omega (all_arith, not_three r)
+not_three (step r) = omega (all_arith, not_three r)
 
-  pub finite : (s t : Set α) (c : ℝ≥0) → ↑ℝ≥0∞ c * ⟦ μ ⟧ s + ⟦ μ ⟧ t / # 2 < ∞
-  finite s t c = search measure_finiteness
+pub five : ℕ# 5 ∈ reached
+unfolding reached
+five = in_set (prf (step (double start)))
 
-  pub for_each : (f : ℕ → α → ℝ) → ((n : ℕ) → 𝟘 ≤ᵐ⟨ μ ⟩ f n) → ∀ᵐ μ λ x. 𝟘 ≤ᵖ ∑' λ n. f n x
-  for_each f h = filter_upwards h λ x. tsum_nonneg
+pub nine : ℕ# 9 ∉ reached
+unfolding reached
+nine h = ∥∥₁_rec ⊥_prop (λ r. not_three r refl) (Prf.trunc (out_set h))
 
-  pub almost_everywhere : (f g h : α → ℝ) → f =ᵐ⟨ μ ⟩ g → g ≤ᵐ⟨ μ ⟩ h → ∀ᵐ μ λ x. f x <ᵖ h x + 𝟙
-  almost_everywhere f g h p q = filter_upwards （ p ， q ） λ x a b. by_real （ a ， b ） (reify reals) tt
+-- A quotient. `a ≈ b` is a record around the relation: `h.out` opens it.
+abbrev pub same_size : Setoid ℤ
+same_size = record {
+  r = λ a b. ∣ a ∣ ≡ᵖ ∣ b ∣;
+  iseqv' = record {
+    refl' = λ a. in_refl;
+    symm' = λ a b h. in_eq (sym (out_eq h));
+    trans' = λ a b c h k. in_eq (out_eq h ∙ out_eq k);
+  };
+}
 
-  pub squares : (f g : α → ℝ) → f =ᵐ⟨ μ ⟩ g → (λ x. f x * f x) =ᵐ⟨ μ ⟩ λ x. g x * g x
-  squares f g h = filter_upwards_eq h λ x e. rw (out_eq e)
+abbrev pub Size : Type 0
+Size = Quotient same_size
 
-  pub everywhere : (f g : α → ℝ) → ((x : α) → f x ≤ g x) → f ≤ᵐ⟨ μ ⟩ g
-  everywhere f g = filter_upwards_le tt
+pub square : Size → ℤ
+square =
+    Quotient.lift ⦃s = same_size⦄ (λ a. a * a)
+      λ a b h.
+        in_eq (sym (abs-mul-abs_self a) ∙ ap (λ t. t * t) (out_eq h.out) ∙ abs-mul-abs_self b)
 
-  pub markov : (s : Set α) (f : α → ℝ≥0∞) (ε : ℝ≥0∞)
-      → ε * ⟦ μ ⟧ s ≤ ∫⁻∂ μ f
-      → ε ≢ 𝟘
-      → ε ≢ ∞
-      → ⟦ μ ⟧ s ≤ ∫⁻∂ μ f / ε
-  markov s f ε h k l = by_enn_real （ h ， k ， l ） (reify extended) (by_real tt (reify reals) tt)
+pub square-mk : (a : ℤ) → square (Quotient.mk same_size a) ≡ a * a
+unfolding square Quotient.mk
+square-mk a = refl
 
-  pub cancel : (s t : Set α) (a : ℝ≥0∞) → a + ⟦ μ ⟧ s ≤ ⟦ μ ⟧ t + ⟦ μ ⟧ s → a ≤ ⟦ μ ⟧ t
-  cancel s t a h =
-      by_enn_real （ h ， measure-ne-top μ s ） (reify extended) (by_real tt (reify reals) tt)
+pub square_nonneg : (q : Size) → 𝟘 ≤ square q
+square_nonneg = Quotient.ind λ a. rw square-mk (search positivity)
 
-pub halves : (a b ε : ℝ≥0∞) → a ≤ ε / # 2 → b ≤ ε / # 2 → a + b ≤ ε
-halves a b ε h k = by_enn_real （ h ， k ） (reify extended) (by_real tt (reify reals) tt)
+-- A line `unfolding square Quotient.mk` would open `Quotient` too, and `ind` is refused under it.
+pub square_nonneg' : (q : Size) → 𝟘 ≤ square q
+square_nonneg' = Quotient.ind λ a. unfold square Quotient.mk in search positivity
 
-pub on_an_interval :
-    (a b : ℝ) → IntervalIntegrable (λ x. x ^ₙ 2 * Real.sin x + Real.exp x) volume a b
-on_an_interval a b = search integrability
-
-pub evaluated : ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ (x : ℝ). x ^ₙ 2 + # 3 * x) ≡ # 11 / # 6
-evaluated = simp measure_simps (by_real tt (reify reals) tt)
-
-pub deep_integrand : (a b : ℝ)
-    → IntervalIntegrable (λ x. Real.exp (Real.sin (x ^ₙ 2 + x) * x) * √ (∣ x ∣ + 𝟙) - x) volume a b
-deep_integrand = Continuous.interval_integrable (search continuity depth 12)
-
-pub from_the_right :
-    (f : ℝ → ℝ) (a : ℝ) → (∀ᶠ (𝓝> a) λ x. 𝟘 <ᵖ f x) → ∀ᶠ (𝓝> a) λ x. 𝟘 <ᵖ f x * (x - a)
-from_the_right f a h =
-    filter_upwards （ h ， self_mem ） λ x p q. mul-pos p (by_real q (reify reals) tt)
-
-pub any_kind : Differentiable ℝ λ (x : ℝ). x * Real.exp x
-any_kind = search fun_prop
-
-pub in_both : (l : Filter ℝ) (s t : Set ℝ) → s ∈ l → t ∈ l → t ∩ s ∈ l
-in_both l s t h k = filter_upwards_mem （ h ， k ） λ x a b. simp opened (b, a)
-
-pub constant_out : (μ : Measure ℝ) (c : ℝ) (f : ℝ → ℝ) → ∫∂ μ (λ x. c * f x) * 𝟙 ≡ c * ∫∂ μ f
-constant_out μ c f = simp (integral-const-mul_real, real_simps)
-
-pub as_inner : volume {α = ℝ} ≡ inner_volume ℝ
-as_inner = Real.volume-eq-inner_volume
-
--- Multiples of measures, and linear equivalences over ℂ.
-pub twice_finite : (μ : Measure ℝ) ⦃f : IsFiniteMeasure μ⦄ (c : ℝ≥0) → Measure.Regular (c • μ)
-twice_finite μ c = infer_instance
-
-pub there_and_back {ℓ} :
-    {H : Type ℓ} ⦃cH : Coded H⦄ ⦃gH : AddCommGroup H⦄ ⦃modH : Module ℂ H⦄ (U : H ≃ₗ⟨ ℂ ⟩ H) (c : ℂ)
-    (x : H)
-    → ⟦ LinearEquiv.symm U ⟧ (c • ⟦ U ⟧ x) ≡ c • x
-there_and_back U c x = rw (map-smul, LinearEquiv.symm_apply_apply) refl
+pub flip : (a : ℤ) → Quotient.mk same_size (- a) ≡ Quotient.mk same_size a
+flip a = Quotient.sound ⦃s = same_size⦄ (record { out = in_eq (abs-neg a) })

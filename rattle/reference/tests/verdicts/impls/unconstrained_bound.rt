@@ -3,7 +3,6 @@
 
 //= invalid: an impl's parameter is unconstrained
 
-trait B<T> {}
 trait A {}
-impl<T, U: B<T>> A for U {}
+impl<T, F: Fn(T)> A for F {}
 fn main() -> u8 { 0 }

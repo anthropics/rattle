@@ -2,11 +2,22 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
-use Rattle.lists.crate.given as asked_for
+mod proofs ⦃this_target : ThisTarget⦄ where
+use Rattle.lists.crate.needs as needs
 
-abbrev pub apply {m 𝓁} : (generics : _) → asked_for.apply-given {m, 𝓁} generics
-apply generics = record { keep-ghosts = λ _. record { holds = generics.F-Fn.pre } }
+pub keep {m 𝓁} : (generics : _) (ghosts : _) → needs.keep-needs {m, 𝓁} generics ghosts
+keep _ _ = record { returns = λ known. known.requires }
 
-abbrev pub apply_any {𝓁} : (generics : _) → asked_for.apply_any-given {𝓁} generics
-apply_any generics = record { keep-ghosts = λ _. record { holds = λ step. generics.dyn-Fn.pre step.now } }
+pub apply {m 𝓁} : (generics : _) → needs.apply-needs {m, 𝓁} generics
+apply _ = record {
+  keep-requires = λ known. known.requires;
+  step-requires = λ known. known.keep.ensures.value;
+  returns = λ known. (known.keep.result, known.keep.ensures.value, known.step.ensures.value);
+}
+
+pub apply_any {𝓁} : (generics : _) → needs.apply_any-needs {𝓁} generics
+apply_any _ = record {
+  keep-requires = λ known. known.requires;
+  step-requires = λ known. known.keep.ensures.value;
+  returns = λ known. (known.keep.result, known.keep.ensures.value, known.step.ensures.value);
+}

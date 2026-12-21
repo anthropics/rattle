@@ -2,32 +2,72 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Inferred {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Openings {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 from Rattle.elaborate.crate.given {𝓁} use
-    writer-inferred-impl-Context-erased_at_once-given,
-    writer-inferred-impl-Context-mentions_closure-given,
-    writer-inferred-impl-Context-next_question-given
-from Rattle.elaborate.specs.Internal.Asking use HasTop
-from Rattle.elaborate.specs.Internal.Typing use Extends, HasTys
+    writer-openings-add_entries-given, writer-openings-add_parameters-given,
+    writer-openings-impl-Openings-is_needed-given, writer-openings-impl-Openings-next_taken-given,
+    writer-openings-impl-Openings-next_taken_by-given,
+    writer-openings-impl-Openings-places_needing-given, writer-openings-numbered_bounds-given,
+    writer-openings-start_table-given, writer-openings-take_all-given
+from Rattle.elaborate.specs.Internal.Typing use Extends
 use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub writer-inferred-impl-Context-erased_at_once :
-    writer-inferred-impl-Context-erased_at_once-given {0}
-writer-inferred-impl-Context-erased_at_once = record {
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
+abbrev pub writer-openings-add_entries : writer-openings-add_entries-given {0}
+writer-openings-add_entries = record {
+  loop-opening =
+      λ now. loops.Counted now.opening-iterator-initial now.opening-iterator λ opening-index. Unit;
+  loop-parameter = λ now.
+      loops.Ranged now.parameter-initial
+        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
+        λ parameter-at. Unit;
 }
 
-abbrev pub writer-inferred-impl-Context-mentions_closure :
-    writer-inferred-impl-Context-mentions_closure-given {0}
-writer-inferred-impl-Context-mentions_closure = record {
-  loop-walk = λ now. HasTys now.self.now.types now.walk;
+abbrev pub writer-openings-add_parameters : writer-openings-add_parameters-given {0}
+writer-openings-add_parameters = record {
+  loop-bound =
+      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
 }
 
-abbrev pub writer-inferred-impl-Context-next_question :
-    writer-inferred-impl-Context-next_question-given {0}
-writer-inferred-impl-Context-next_question = record {
-  loop-self = λ now.
-      Extends now.self-initial.old.types now.self.old.types
-      × HasTop now.self.old.types now.it.old.top;
+abbrev pub writer-openings-impl-Openings-is_needed :
+    writer-openings-impl-Openings-is_needed-given {0}
+writer-openings-impl-Openings-is_needed = record { loop-pending = λ now. Unit }
+
+abbrev pub writer-openings-impl-Openings-next_taken :
+    writer-openings-impl-Openings-next_taken-given {0}
+writer-openings-impl-Openings-next_taken = record {
+  loop-captures = λ now.
+      loops.Counted now.captures-iterator-initial now.captures-iterator λ captures-index. Unit;
 }
+
+abbrev pub writer-openings-impl-Openings-next_taken_by :
+    writer-openings-impl-Openings-next_taken_by-given {0}
+writer-openings-impl-Openings-next_taken_by = record {
+  loop-opening =
+      λ now. loops.Counted now.opening-iterator-initial now.opening-iterator λ opening-index. Unit;
+}
+
+abbrev pub writer-openings-impl-Openings-places_needing :
+    writer-openings-impl-Openings-places_needing-given {0}
+writer-openings-impl-Openings-places_needing = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub writer-openings-numbered_bounds : writer-openings-numbered_bounds-given {0}
+writer-openings-numbered_bounds = record {
+  loop-bound = λ now.
+      loops.Counted now.bound-iterator-initial now.bound-iterator
+        λ bound-index. Extends now.cx-initial.old.types now.cx.old.types;
+}
+
+abbrev pub writer-openings-start_table : writer-openings-start_table-given {0}
+writer-openings-start_table = record {
+  loop-opening = λ now.
+      loops.Counted now.opening-iterator-initial now.opening-iterator
+        λ opening-index. Extends now.cx-initial.old.types now.cx.old.types;
+}
+
+abbrev pub writer-openings-take_all : writer-openings-take_all-given {0}
+writer-openings-take_all = record { loop-openings = λ now. Unit }

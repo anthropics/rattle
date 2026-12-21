@@ -1,991 +1,1582 @@
--- Copyright (c) 2025 Oliver Nash. All rights reserved.
+-- Copyright (c) 2023 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Oliver Nash, Deepro Choudhury, Scott Carnahan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Chains of roots
+-- # Root data and root systems
 --
--- Given roots `α` and `β`, the `α`-chain through `β` is the set of roots of the form `α + z • β`
--- for an integer `z`. This is known as a "root chain" and also a "root string". For linearly
--- independent roots in finite crystallographic root pairings, these chains are always unbroken,
--- i.e., of the form: β - q • α, ..., β - α, β, β + α, ..., β + p • α for natural numbers `p`, `q`,
--- and the length, `p + q` is at most 3.
+-- This file contains basic definitions for root systems and root data.
 --
--- ## Main definitions / results:
--- * `RootPairing.chain_top_coeff`: the natural number `p` in the chain
---   β - q • α, ..., β - α, β, β + α, ..., β + p • α
--- * `RootPairing.chain_bot_coeff`: the natural number `q` in the chain β - q • α, ..., β - α, β, β
---   + α, ..., β + p • α
--- * `RootPairing.root-add-zsmul-mem-range_iff`: every chain is an interval (aka unbroken).
--- * `RootPairing.chain_bot_coeff-add-chain_top_coeff-le-three`: every chain has length at most
---   three.
+-- ## Main definitions:
+--
+-- * `RootPairing`: Given two perfectly-paired `R`-modules `M` and `N` (over some commutative ring
+--   `R`) a root pairing with indexing set `ι` is the data of an `ι`-indexed subset of `M` ("the
+--   roots") an `ι`-indexed subset of `N` ("the coroots"), and an `ι`-indexed set of permutations of
+--   `ι` such that each root-coroot pair evaluates to `# 2`, and the permutation attached to each
+--   element of `ι` is compatible with the reflections on the corresponding roots and coroots.
+-- * `RootDatum`: A root datum is a root pairing for which the roots and coroots take values in
+--   finitely-generated free Abelian groups.
+--
+-- ## Implementation details
+--
+-- A root datum is sometimes defined as two subsets: roots and coroots, together with a bijection
+-- between them, subject to hypotheses. However the hypotheses ensure that the bijection is unique
+-- and so the question arises of whether this bijection should be part of the data of a root datum
+-- or whether one should merely assert its existence. For root systems, things are even more
+-- extreme: the coroots are uniquely determined by the roots. Furthermore a root system induces a
+-- canonical non-degenerate bilinear form on the ambient space and many informal accounts even
+-- include this form as part of the data.
+--
+-- We have opted for a design in which some of the uniquely-determined data is included: the
+-- bijection between roots and coroots is (implicitly) included and the coroots are included for
+-- root systems. Empirically this seems to be by far the most convenient design and by providing
+-- extensionality lemmas expressing the uniqueness we expect to get the best of both worlds.
+--
+-- Furthermore, we require roots and coroots to be injections from a base indexing type `ι` rather
+-- than subsets of their codomains. This design was chosen to avoid the bijection between roots and
+-- coroots being a dependently-typed object. A third option would be to have the roots and coroots
+-- be subsets but to avoid having a dependently-typed bijection by defining it globally with junk
+-- value 0 outside of the roots and coroots. This would work but lacks the convenient symmetry that
+-- the chosen design enjoys: by introducing the indexing type `ι`, one does not have to pick a
+-- direction (roots → coroots or coroots → roots) for the forward direction of the bijection.
+-- Besides, providing the user with the additional power to specify an indexing type `ι` is a
+-- benefit and the junk-value pattern is a cost.
+--
+-- As a final point of divergence from the classical literature, we make the reflection permutation
+-- on roots and coroots explicit, rather than specifying only that reflection preserves the sets of
+-- roots and coroots. This is necessary when working with infinite root systems, where the coroots
+-- are not uniquely determined by the roots, because without it, the reflection permutations on
+-- roots and coroots may not correspond. For this purpose, we define a map from `ι` to permutations
+-- on `ι`, and require that it is compatible with reflections and coreflections.
 
-from mathlib.Algebra.Algebra.Basic use faithful_smul_int_of_char_zero
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-from mathlib.Algebra.Algebra.Defs use Algebra-id, algebra_map
-from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, inhabited as Int-inhabited, ℤ#, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.CharZero.Defs use CharZero
-from mathlib.Algebra.Group.Action.Defs use one-smul
-from mathlib.Algebra.Group.Basic use neg-sub, neg-sub', sub-neg-eq-add, sub-zero
+from mathlib.Algebra.Algebra.Defs use Algebra-id
+from mathlib.Algebra.Arithmetic.NatCast use #◌, #⟨◌⟩
+from mathlib.Algebra.Group.Action.Defs use
+    Monoid-to_mul_action, mul-smul, smul-eq-mul, smul_assoc, smul_comm,
+    smul_comm_class_of_is_scalar_tower
+from mathlib.Algebra.Group.Basic use
+    eq-neg_iff_add-eq-zero, mul-eq-one_iff_eq-inv, neg-eq_iff_eq-neg, sub-add_cancel_left,
+    sub-eq_self, sub-zero, sub_right_inj
 from mathlib.Algebra.Group.Defs use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_subtraction_monoid, add-sub_cancel_right, neg-add_cancel
+    AddGroup-to_subtraction_monoid, Group-to_division_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_monoid, InvOneClass-to_inv, InvOneClass-to_one, InvolutiveNeg,
     InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid, ZSMul-to_smul,
-    nat_cast-zsmul, sub-eq-add-neg
+    SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
+    neg-neg
+from mathlib.Algebra.Group.End use Equiv-Perm-perm_group
 from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_add_hom_class, map-add, map-mul, map-nsmul, map-sub
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
+    AddMonoidHomClass-to_zero_hom_class, map-add, map-neg, map-sub, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, NSMul-to_smul, add-zero,
-    zero-nsmul
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, add_assoc, add_comm, add_right_inj
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddGroup-int_smul_comm_class, SMulZeroClass-to_smul, smul-neg, zero-smul
-from mathlib.Algebra.Module.Defs use Module, add-smul, neg-smul
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-CompatibleSMul-int_module
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Module.Torsion.Free use Int-is_torsion_free, smul_left_Injective
-use mathlib.Algebra.Module.Torsion.Free.HasUniqueDiv
-from mathlib.Algebra.Order.Archimedean.Basic use Int-archimedean, is_codirected_order
-from mathlib.Algebra.Order.Group.Unbundled.Basic use neg-le-neg_iff
-from mathlib.Algebra.Order.IsBotOne use zero-le
-from mathlib.Algebra.Ring.CharZero use HasUniqueDiv-of_is_cancel_mul_zero_char_zero
-use mathlib.Algebra.Ring.CharZero.CharZero
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid,
+    HasUniqueDiv, Monoid-to_mul_one_class, MulOne-to_mul, NSMul-to_smul, sq
+from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, CommMagma-to_mul, Commute, mul_comm
+use mathlib.Algebra.Group.Semigroup.Commute
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-sub, zero-smul
+use mathlib.Algebra.GroupWithZero.Action.Defs.AddMonoid
+from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup, mul-eq-zero, mul-zero
+from mathlib.Algebra.Module.Defs use Module, two-smul
+from mathlib.Algebra.Module.Equiv.Basic use
+    LinearEquiv-apply_distrib_mul_action, LinearEquiv-automorphism_group
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_comm_group, SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ⟦◌⟧₂
+use mathlib.Algebra.Module.Pi.IsSMulRegular
+from mathlib.Algebra.Module.Submodule.Defs use Submodule-coded, Submodule-set_like
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_top
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
+from mathlib.Algebra.Regular.SMul use IsSMulRegular, IsSMulRegularᵖ
+from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, IsDomain,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, IsDomain, Ring-to_add_comm_group, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Core.Subtype
+from mathlib.Algebra.Ring.Nat use Nat-semiring
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Fin.VecNotation use
-    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
-use mathlib.Data.Fintype.EquivFin.Finite
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast, zsmul-eq-mul
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-use mathlib.Data.Prod.Basic.Prod
-use mathlib.Data.Set.Disjoint.Disjoint
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+from mathlib.Core.Data.Zero use npow_rec
+use mathlib.Data.Set.Function.BijOn
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, basics, complete_lattices, equivs, integers, linear_ordered_monoids,
-    naturals, number_algebras, ordered_rings, rings, sets
+    algebra_homs, algebras, basics, direct_sums, equivs, fields, number_modules, sets
+use mathlib.LinearAlgebra.DFinsupp.DFinsupp
 from mathlib.LinearAlgebra.Dual.Defs use Module-IsReflexive-to_is_torsion_free
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent, LinearIndependentᵖ
-from mathlib.LinearAlgebra.RootSystem.Defs use RootPairing, RootPairing-is_perf_pair_to_linear_map
-use mathlib.Order.Bounds.Basic.BddAbove
-from mathlib.Order.ConditionallyCompletePartialOrder.Basic use cs_sup-Icc, cs_sup-Iic
-from mathlib.Order.Int.ConditionallyCompleteOrder use Int-conditionally_complete_linear_order
-from mathlib.Order.Lattice.Nat use Nat-conditionally_complete_linear_order_bot
+from mathlib.LinearAlgebra.PerfectPairing.Basic use LinearMap-flip-is_perf_pair
+use mathlib.LinearAlgebra.RootSystem as Up
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Logic.Function.Defs.IsFixedPt
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, enc, fun_ext, in_exists, in_true, logic, obtain, of_true, or_elim, or_inl,
-    or_inr, out_eq, out_ex, out_false, out_or, propext, recode, refl, subst, suppose_not, sym, via,
-    ℕ, ℤ, ∃, ∃ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌≥◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El, Enc, Mere, Nonempty, ap, ap₂, by_prf, code_of, codes, dec, decode, enc, eqv, fun_ext,
+    fun_ext⁻, in_all, in_and, in_eq, in_refl, logic, nonempty_elim, obtain, or_elim, out_and,
+    out_eq, out_ex, recode, refl, subst, sym, ×_reads, Ω, ℕ#, ℤ, ↔-false, ∀ᵖ, ∃, ∃ᵖ, ∨-false,
+    ∨_self, ≡_reads, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BddAbove, BddBelow, ConditionallyCompletePartialOrderInf-to_inf_set, Embedding-fun_like, Finite,
-    Finite-encodes, OrderIso-fun_like-coe, Set, cs_inf-le, dite-eq_left_of_eq-true,
-    dite-eq_right_of_eq-false, diteᶜ, eq-true_of_decide, le-cs_sup, le_antisymm, le_refl,
-    nonempty_of_inhabited, not-le, s_inf, s_sup, set_of, ◌''◌
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
+    BijOn, Embedding-coded, Embedding-embedding_like, Embedding-fun_like, Finite, Injectiveᵖ,
+    Involutive, Involutiveᵖ, IsFixedPt, IsFixedPtᵖ, MapsTo, Nontrivial, Nontrivial-mere, Set, ⊤,
+    ◌''◌, ◌•⟨◌⟩◌, ◌↪◌, ◌∘◌, ⟦◌⟧⟨◌⟩
 from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Linarith use linarith
 from mathlib.SolverAdapter.Module use by_module
-from mathlib.SolverAdapter.Order use over_int
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Vectors use vectors
-use std.Logic.Iff
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use
-      neg-nat_cast-le-nat_cast, neg-of_nat-le-of_nat
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-Nat-or-neg, of_nat-le
-  pub from mathlib.Algebra.Module.NatInt.Int use cast-smul-eq-zsmul
-  pub from mathlib.Base.Int.Int use to_nat
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-of_nat, cast-sub
-  unfoldable pub from mathlib.Base.Int.Int use computes
-mod LinearIndependent where
-  pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent use restrict_scalars'
-  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent use
-      pair-add-smul_right_iff, pair-add_right_iff, pair-neg_left_iff, pair-neg_right_iff, pair_iff
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use id
+mod EmbeddingLike where
+  pub from mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike use map-ne-zero_iff
+  pub from mathlib.Basic.FunLike.Embedding.EmbeddingLike use apply_eq_iff_eq
+
+mod Equiv where
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use coded, equiv_like, ext, mk, symm, symm_apply_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+
+  pub mod Perm where
+    pub from mathlib.Logic.Equiv.Defs.Equiv.Perm use ext
+
+mod EquivLike where
+  pub from mathlib.Basic.FunLike.Equiv.EquivLike use to_fun_like
+  pub from mathlib.Logic.Equiv.Set.EquivLike use range-eq-univ
+
+mod Involutive where
+  pub from mathlib.Logic.Equiv.Basic.Involutive use symm_eq_self_of_Involutive
+  pub from mathlib.Logic.Function.Basic.Involutive use fold
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Involutive use to_perm
+
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      coded, equiv_like, ext, symm, symm_apply_apply, to_add_equiv
+  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use range
+  pub from mathlib.LinearAlgebra.DFinsupp.LinearEquiv use add_monoid_hom_class, semilinear_map_class
+  pub from mathlib.LinearAlgebra.PerfectPairing.Basic.LinearEquiv use is_perf_pair
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
+      arrow_congr, arrow_congr_add_equiv, conj
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_bijective, of_injective, of_left_inverse, of_top
+  unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.LinearEquiv use dual_map
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      add_comm_monoid, coded, congr_arg, ext, fun_like, has_module, map-smulₛₗ, smul_apply
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use map-neg₂, map-smul₂, map-sub₂, map-zero₂
+  pub from mathlib.LinearAlgebra.PerfectPairing.Basic.LinearMap use
+      IsPerfPair, apply_symm_to_perf_pair_self, flip-is_perf_pair
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, lcompₛₗ, llcomp, mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.LinearMap use dual_map
+  unfoldable pub from mathlib.LinearAlgebra.PerfectPairing.Basic.LinearMap use to_perf_pair
 
 mod Module where
+  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+  pub from mathlib.LinearAlgebra.Dual.Defs.Module use Dual, equiv
+  pub from mathlib.LinearAlgebra.Reflection.Module use
+      BijOn-reflection_of_MapsTo, Involutive-reflection, eq_of_MapsTo-reflection_of_mem,
+      pre_reflection_apply, reflection_apply_self
+  unfoldable pub from mathlib.LinearAlgebra.Reflection.Module use pre_reflection, reflection
+
+  pub mod Dual where
+    unfoldable pub from mathlib.LinearAlgebra.Dual.Defs.Module.Dual use transpose
+
   pub mod IsReflexive where
+    pub from mathlib.LinearAlgebra.Dual.Defs.Module.IsReflexive use to_is_torsion_free
     pub from mathlib.LinearAlgebra.PerfectPairing.Basic.Module.IsReflexive use of_IsPerfPair
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use lt-one_iff
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-Injective
+  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
   pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, one-le-of_nat
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat_nonneg
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-of_nat
+  pub from mathlib.Data.Nat.Init.Nat use at_least_two_hadd
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod OrderIso where
-  pub from mathlib.Algebra.Order.Group.OrderIso.OrderIso use add_right, add_right_apply
-  pub from mathlib.Order.ConditionallyCompleteLattice.Indexed.OrderIso use map-cs_sup'
-
-pub mod RootPairing where
-  pub from mathlib.LinearAlgebra.RootSystem.Defs.RootPairing use
-      coroot', index_neg, index_neg-neg, ne-zero, neg-mem-range-root_iff, pairing_same,
-      reflection_apply_root, reflection_apply_self, root-coroot'-eq-pairing, root-reflection_perm
-  pub from mathlib.LinearAlgebra.RootSystem.Finite.Lemmas.RootPairing use
-      pairing_in-pairing_in-mem-Set_of_is_crystal_of_is_red, root-add-root-mem_of_pairing_in-neg,
-      root-sub-root-mem_of_pairing_in-pos
-  pub from mathlib.LinearAlgebra.RootSystem.IsValuedIn.RootPairing use
-      IsCrystallographic, algebra_map-pairing_in, pairing_in, pairing_in-reflection_perm_self_right
-  pub from mathlib.LinearAlgebra.RootSystem.Reduced.RootPairing use
-      IsReduced, LinearIndependent-of_add-mem-range-root', LinearIndependent-of_sub-mem-range-root'
+mod Semiring where
+  pub from mathlib.Algebra.Module.Defs.Semiring use to_module
+  pub from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring
 
 mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add_right
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use image_congr
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iffᵖ, mem-singleton_iffᵖ
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-range, mem-range_self
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Iic, mem-Icc, mem-Iic, mem-Ioo
-  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  pub from mathlib.Data.Set.Image.Set use image-univ, range-comp
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use bdd_above, bdd_below
+    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-    pub from mathlib.Order.Interval.Set.OrdConnectedLinear.Set.Nonempty use eq-Icc_iff_int
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use span-image-LinearEquiv
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span_induction, subset-span
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+-- Given two perfectly-paired `R`-modules `M` and `N`, a root pairing with indexing set `ι` is the
+-- data of an `ι`-indexed subset of `M` ("the roots"), an `ι`-indexed subset of `N` ("the coroots"),
+-- and an `ι`-indexed set of permutations of `ι`, such that each root-coroot pair evaluates to
+-- `# 2`, and the permutation attached to each element of `ι` is compatible with the reflections on
+-- the corresponding roots and coroots.
+--
+-- It exists to allow for a convenient unification of the theories of root systems and root data.
+pub record RootPairing {ℓ κ μ ν} (ι : Type ℓ) ⦃cι : Coded ι⦄ (R : Type κ) ⦃cR : Coded R⦄
+    (M : Type μ) ⦃cM : Coded M⦄ (N : Type ν) ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+    ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ : Type (ℓ ⊔ κ ⊔ μ ⊔ ν) where
+  pub to_linear_map : M →ₗ⟨ R ⟩ N →ₗ⟨ R ⟩ R
+  pub open to_linear_map use *
+  pub is_perf_pair_to_linear_map : LinearMap.IsPerfPair to_linear_map
+  -- A parametrized family of vectors, called roots.
+  pub root : ι ↪ M
+  -- A parametrized family of dual vectors, called coroots.
+  pub coroot : ι ↪ N
+  pub root_coroot_two' : (i : ι) → ⟦ to_linear_map ⟧₂ (⟦ root ⟧ i) (⟦ coroot ⟧ i) ≐ # 2
+  -- A parametrized family of permutations, induced by reflections. This corresponds to the
+  -- classical requirement that the symmetry attached to each root (later defined in
+  -- `RootPairing.reflection`) leave the whole set of roots stable: as explained above, we
+  -- formalize this stability by fixing the image of the roots through each reflection (whence the
+  -- permutation); and similarly for coroots.
+  pub reflection_perm : ι → ι ≃ ι
+  pub reflection_perm_root' : (i j : ι)
+      → ⟦ root ⟧ j - ⟦ to_linear_map ⟧₂ (⟦ root ⟧ j) (⟦ coroot ⟧ i) • ⟦ root ⟧ i
+        ≐ ⟦ root ⟧ (⟦ reflection_perm i ⟧ j)
+  pub reflection_perm_coroot' : (i j : ι)
+      → ⟦ coroot ⟧ j - ⟦ to_linear_map ⟧₂ (⟦ root ⟧ i) (⟦ coroot ⟧ j) • ⟦ coroot ⟧ i
+        ≐ ⟦ coroot ⟧ (⟦ reflection_perm i ⟧ j)
+
+pub mod RootPairing where
+  instance pub coded {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+      → Coded (RootPairing ι R M N)
+  coded = hlevel (codes, LinearMap.coded, Embedding.coded, Equiv.coded)
+
+pub from RootPairing use coded as RootPairing-coded
+
+pub RootPairing-is_perf_pair_to_linear_map {ℓ κ μ ν} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν}
+    ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+    ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (p : RootPairing ι R M N)
+    → LinearMap.IsPerfPair p.to_linear_map
+RootPairing-is_perf_pair_to_linear_map p = p.is_perf_pair_to_linear_map
 
 pub mod RootPairing where
   mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃finι : Finite ι⦄ ⦃rR : CommRing R⦄
-      ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-    -- Note that it is often more convenient to use `RootPairing.root-add-zsmul-mem-range_iff` than
-    -- to invoke this lemma directly.
-    pub set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-        → ∃ λ (q : ℤ).
-          q ≤ 𝟘
-          × ∃ λ (p : ℤ).
-            p ≥ 𝟘
-            × set_of (λ z. ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) ≡ Set.Icc q p
-    set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P} {i} {j} h = ∣ (s_inf S,
-        (cs_inf-le hBB hS₀,
-        ∣ (s_sup S, (le-cs_sup hBA hS₀,
-          (Set.Nonempty.eq-Icc_iff_int h_ne hBB hBA).1 λ r hr s hs hrs. key r hr s hs λ z a b m.
-            Disjoint.not_mem_of_mem_left hrs (Set.mem-Ioo.1 (a, b)) ((mem_s z).1 m))) ∣₁)) ∣₁
-      where
-        S : Set ℤ
-        S = set_of λ z. ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (p : RootPairing ι R M N)
+      (i : ι) where
+    pub root-coroot-two : ⟦ p.to_linear_map ⟧₂ (⟦ p.root ⟧ i) (⟦ p.coroot ⟧ i) ≡ # 2
+    root-coroot-two = out_eq (p.root_coroot_two' i)
 
-        mem_s : (z : ℤ) → z ∈ S ↔ ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
-        mem_s z = unfold Set ◌∈ᵖ◌ in Iff.rfl
+    pub reflection_perm-root : (j : ι)
+        → ⟦ p.root ⟧ j - ⟦ p.to_linear_map ⟧₂ (⟦ p.root ⟧ j) (⟦ p.coroot ⟧ i) • ⟦ p.root ⟧ i
+          ≡ ⟦ p.root ⟧ (⟦ p.reflection_perm i ⟧ j)
+    reflection_perm-root j = out_eq (p.reflection_perm_root' i j)
 
-        mem_r : (z : ℤ) → z ∈ S → ∃ λ (y : ι). El (⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i)
-        mem_r z m = out_ex unfold Set Set.range ◌∈ᵖ◌ in m
+    pub reflection_perm-coroot : (j : ι)
+        → ⟦ p.coroot ⟧ j - ⟦ p.to_linear_map ⟧₂ (⟦ p.root ⟧ i) (⟦ p.coroot ⟧ j) • ⟦ p.coroot ⟧ i
+          ≡ ⟦ p.coroot ⟧ (⟦ p.reflection_perm i ⟧ j)
+    reflection_perm-coroot j = out_eq (p.reflection_perm_coroot' i j)
 
-        ch : ↥ S → ι
-        ch z = Exists.choose (in_exists (mem_r z.0 z.1))
+-- Informally a root datum is a root pairing with coefficients in the integers, for which the root
+-- and coroot spaces are finitely-generated free Abelian groups.
+--
+-- Formally `RootDatum` does not demand the finite generation hypotheses. Thus to capture the
+-- informal concept one must supply the two assumptions
+-- `⦃_ : Module.Finite ℤ X₁⦄ ⦃_ : Module.Finite ℤ X₂⦄`.
+--
+-- Finally note that if `X₁` and `X₂` are finite ℤ-modules, one does not need to assume freeness
+-- since it follows. Moreover this library obtains this via `Module.IsReflexive.of_IsPerfPair`,
+-- `Module.IsReflexive.to_is_torsion_free`, `Module.free_of_finite_type_torsion_free'`.
+abbrev pub RootDatum {ℓ κ μ} :
+    (ι : Type ℓ) ⦃cι : Coded ι⦄ (X₁ : Type κ) ⦃cX₁ : Coded X₁⦄ (X₂ : Type μ) ⦃cX₂ : Coded X₂⦄
+    ⦃gX₁ : AddCommGroup X₁⦄ ⦃gX₂ : AddCommGroup X₂⦄
+    → Type (ℓ ⊔ κ ⊔ μ)
+RootDatum ι X₁ X₂ = RootPairing ι ℤ X₁ X₂
 
-        spec : (z : ↥ S) → ⟦ P.root ⟧ (ch z) ≡ ⟦ P.root ⟧ j + z.0 • ⟦ P.root ⟧ i
-        spec z = out_eq (Exists.choose_spec (in_exists (mem_r z.0 z.1)))
+pub mod RootDatum where
+  abbrev pub coded {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X₁ : Type κ} ⦃cX₁ : Coded X₁⦄ {X₂ : Type μ} ⦃cX₂ : Coded X₂⦄
+      ⦃gX₁ : AddCommGroup X₁⦄ ⦃gX₂ : AddCommGroup X₂⦄
+      → Coded (RootDatum ι X₁ X₂)
+  coded = RootPairing.coded
 
-        hS₀ : Nat.cast {R = ℤ} 0 ∈ S
-        hS₀ = (mem_s _).1 (Set.mem-range.1 (∣ (j, by_module ℤ (reify vectors) tt) ∣₁))
+pub mod RootPairing where
+  -- A root system is a root pairing for which the roots and coroots span their ambient modules.
+  pub record IsRootSystem {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄
+      {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+      (P : RootPairing ι R M N) : Type 0 where
+    pub span_root_eq_top' : Submodule.span R (Set.range ⟦ P.root ⟧) ≐ ⊤
+    pub span_coroot_eq_top' : Submodule.span R (Set.range ⟦ P.coroot ⟧) ≐ ⊤
 
-        h_fin : Set.Finite S
-        h_fin =
-            let instance irf =
-              Module.IsReflexive.of_IsPerfPair P.to_linear_map
-                ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄ in
-            let instance hud = HasUniqueDiv.of_IsTorsionFree R M in
-            unfold Set.Finiteᵖ in
-            enc (
-              Finite.of_Injective ch (
-                Injective.fold λ a b e. Subtype.ext (
-                  Injective.unfold (smul_left_Injective ℤ (ne-zero P i ⦃h = CharZero.NeZero-two⦄))
-                    a.0 b.0
-                    ((add_right_inj (⟦ P.root ⟧ j)).0 (sym (spec a) ∙ ap ⟦ P.root ⟧ e ∙ spec b)))))
+  abbrev pub IsRootSystemᵖ {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (P : RootPairing ι R M N)
+      → Ω
+  IsRootSystemᵖ P = ⟪ IsRootSystem P ⟫
 
-        h_ne : Set.Nonempty S
-        h_ne = Set.Nonempty.fold (∣ (Nat.cast {R = ℤ} 0, hS₀) ∣₁)
+  pub mod IsRootSystem where
+    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {P : RootPairing ι R M N} where
+      instance abbrev pub encodes : Enc (IsRootSystem P)
+      encodes = by_prf λ x _ _. x
 
-        hBB : BddBelow S
-        hBB = Set.Finite.bdd_below h_fin
+      instance pub mere : Mere (IsRootSystem P)
+      mere = Root.mere λ x _ _. x
 
-        hBA : BddAbove S
-        hBA = Set.Finite.bdd_above h_fin
+      pub mk :
+          (span_root_eq_top : Submodule.span R (Set.range ⟦ P.root ⟧) ≐ ⊤)
+          (span_coroot_eq_top : Submodule.span R (Set.range ⟦ P.coroot ⟧) ≐ ⊤)
+          → IsRootSystem P
+      mk span_root_eq_top span_coroot_eq_top = record {
+        span_root_eq_top' = span_root_eq_top;
+        span_coroot_eq_top' = span_coroot_eq_top;
+      }
 
-        -- linear independence: no j + c • i vanishes
-        nz : (c : ℤ) → ⟦ P.root ⟧ j + c • ⟦ P.root ⟧ i ≢ 𝟘
-        nz c e =
-            let m : c • ⟦ P.root ⟧ i + Nat.cast {R = ℤ} 1 • ⟦ P.root ⟧ j
-                ≡ ⟦ P.root ⟧ j + c • ⟦ P.root ⟧ i =
-              by_module ℤ (reify vectors) tt in
-            let one : Nat.cast {R = ℤ} 1 ≡ 𝟘 =
-              (LinearIndependent.pair_iff.0 (LinearIndependent.restrict_scalars' ℤ h) c _
-                (m ∙ e)).1 in
-            omega (nat_arith, int_arith)
+      pub span-root-eq-top : ⦃i : IsRootSystem P⦄ → Submodule.span R (Set.range ⟦ P.root ⟧) ≡ ⊤
+      span-root-eq-top ⦃i⦄ = dec i.span_root_eq_top'
 
-        h₂ : (r : ℤ) (k : ι)
-            → ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + r • ⟦ P.root ⟧ i
-            → pairing_in P ℤ k i ≡ pairing_in P ℤ j i + r * # 2
-        h₂ r k hk = Injective.unfold (FaithfulSMul.algebra_map-Injective ℤ R) _ _ (
-            rw (algebra_map-pairing_in P ℤ k i, map-add (algebra_map ℤ R),
-              map-mul (algebra_map ℤ R), algebra_map-pairing_in P ℤ j i,
-              ← root-coroot'-eq-pairing P i k, hk, map-add (coroot' P i),
-              LinearMap.map-smul_of_tower (coroot' P i), root-coroot'-eq-pairing P i j,
-              root-coroot'-eq-pairing P i i, pairing_same P i, zsmul-eq-mul (# 2) r,
-              eq-int_cast (algebra_map ℤ R) r, eq-int_cast (algebra_map ℤ R) (# 2),
-              Int.cast-of_nat 2))
+      pub span-coroot-eq-top : ⦃i : IsRootSystem P⦄ → Submodule.span R (Set.range ⟦ P.coroot ⟧) ≡ ⊤
+      span-coroot-eq-top ⦃i⦄ = dec i.span_coroot_eq_top'
 
-        key : (x : ℤ)
-            → x ∈ S
-            → (y : ℤ) → y ∈ S
-            → ((z : ℤ) → x < z → z < y → ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∉ Set.range ⟦ P.root ⟧)
-            → y ≤ x + # 1
-        key r hr s hs gap = suppose_not λ n. obtain (Set.mem-range.0 ((mem_s r).0 hr)) λ k hk.
-            obtain (Set.mem-range.0 ((mem_s s).0 hs)) λ l hl.
-              let contra = not-le.0 n in
-              let eqk : ⟦ P.root ⟧ k + ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j + (r + # 1) • ⟦ P.root ⟧ i =
-                rw hk (by_module ℤ (reify vectors) tt) in
-              let eql : ⟦ P.root ⟧ l - ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j + (s - # 1) • ⟦ P.root ⟧ i =
-                rw hl (by_module ℤ (reify vectors) tt) in
-              let h₁ : # 0 ≤ pairing_in P ℤ k i = suppose_not λ n₁.
-                gap (r + # 1) (omega (nat_arith, int_arith)) contra (
-                  rw eqk at (
-                    root-add-root-mem_of_pairing_in-neg P (not-le.0 n₁)
-                      λ e. nz (r + # 1) (sym eqk ∙ rw e (neg-add_cancel (⟦ P.root ⟧ i))))) in
-              let h₃ : pairing_in P ℤ l i ≤ # 0 = suppose_not λ n₃.
-                gap (s - # 1) (omega (nat_arith, int_arith)) (omega (nat_arith, int_arith)) (
-                  rw eql at (
-                    root-sub-root-mem_of_pairing_in-pos P (not-le.0 n₃)
-                      λ x. nz (s - # 1) (sym eql ∙ rw x (by_abel (reify vectors) tt)))) in
-              let a = rw (h₂ r k hk) at h₁ in
-              let b = rw (h₂ s l hl) at h₃ in omega (nat_arith, int_arith)
+      pub intro :
+          (span_root_eq_top : Submodule.span R (Set.range ⟦ P.root ⟧) ≡ ⊤)
+          (span_coroot_eq_top : Submodule.span R (Set.range ⟦ P.coroot ⟧) ≡ ⊤)
+          → IsRootSystem P
+      intro span_root_eq_top span_coroot_eq_top = record {
+        span_root_eq_top' = in_eq span_root_eq_top;
+        span_coroot_eq_top' = in_eq span_coroot_eq_top;
+      }
 
-    pub chain_top_coeff-exists_set_of-eq-Icc :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ (i j : ι)
-        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-        → El (
-            ∃ᵖ λ (p : ℤ).
-              p ≥ᵖ # 0
-              ∧ᵖ set_of (λ z. ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-                ≡ᵖ Set.Icc
-                    (Exists.choose (enc
-                        (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P = P} h)))
-                    p)
-    chain_top_coeff-exists_set_of-eq-Icc ⦃cryP⦄ i j h =
-        Exists.choose_spec
-          (enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent ⦃cryP = cryP⦄ h)) ⬝₁
+  from IsRootSystem use encodes as IsRootSystem-encodes, mere as IsRootSystem-mere
 
-    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the value
-    -- p ≥ 0 where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain through `β`.
-    --
-    -- In the absence of linear independence, it takes a junk value.
-    unfoldable pub chain_top_coeff :
-        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ℕ
-    chain_top_coeff P ⦃cryP⦄ i j =
-        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          (λ h. Int.to_nat (Exists.choose (
-              Exists.choose_spec
-                (enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent ⦃cryP = cryP⦄ h)) ⬝₁)))
-          λ _. 0
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      -- If we interchange the roles of `M` and `N`, we still have a root pairing.
+      unfoldable pub flip : RootPairing ι R N M
+      flip = record {
+        to_linear_map = LinearMap.flip P.to_linear_map;
+        is_perf_pair_to_linear_map =
+            LinearMap.flip-is_perf_pair ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄;
+        root = P.coroot;
+        coroot = P.root;
+        root_coroot_two' =
+            unfold DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ in recode (root-coroot-two P);
+        reflection_perm = P.reflection_perm;
+        reflection_perm_root' =
+            unfold DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ in
+            recode (reflection_perm-coroot P);
+        reflection_perm_coroot' =
+            unfold DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ in recode (reflection_perm-root P);
+      }
 
-    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the value
-    -- q ≥ 0 where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain through `β`.
-    --
-    -- In the absence of linear independence, it takes a junk value.
-    unfoldable pub chain_bot_coeff :
-        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ℕ
-    chain_bot_coeff P i j =
-        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          (λ h. Int.to_nat (
-            - Exists.choose
-              (enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P = P} h))))
-          λ _. 0
+      pub flip-coroot : flip.coroot ≡ P.root
+      unfolding flip
+      flip-coroot = refl
 
-    mod _ {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ where
-      pub chain_top_coeff_of_not-LinearIndependent :
-          {i j : ι} (h : ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → chain_top_coeff P i j ≡ 0
-      unfolding chain_top_coeff
-      chain_top_coeff_of_not-LinearIndependent {i} {j} h =
-          let e : LinearIndependentᵖ R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ) ≡ ⊥ᵖ =
-            propext (λ x. absurd (h x), λ b. absurd (out_false b)) in
-          dite-eq_right_of_eq-false {dc = Classical.prop_decidable _}
-            {t = λ k.
-              Int.to_nat (Exists.choose (chain_top_coeff-exists_set_of-eq-Icc ⦃cryP = cryP⦄ i j k))}
-            {e = λ _. 0} e
+      pub flip-to_linear_map : flip.to_linear_map ≡ LinearMap.flip P.to_linear_map
+      unfolding LinearMap.flip flip
+      flip-to_linear_map = refl
 
-      pub chain_bot_coeff_of_not-LinearIndependent :
-          {i j : ι} (h : ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → chain_bot_coeff P i j ≡ 0
-      unfolding chain_bot_coeff
-      chain_bot_coeff_of_not-LinearIndependent h =
-          dite-eq_right_of_eq-false {dc = Classical.prop_decidable _}
-            (propext (λ x. absurd (h x), λ b. absurd (out_false b)))
+      pub flip-root : flip.root ≡ P.coroot
+      unfolding flip
+      flip-root = refl
 
-      pub root-add-nsmul-mem-range_iff_le-chain_top_coeff :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {n : ℕ}
-          → ⟦ P.root ⟧ j + n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ ↔ n ≤ chain_top_coeff P i j
-      unfolding chain_top_coeff Set ◌∈ᵖ◌
-      root-add-nsmul-mem-range_iff_le-chain_top_coeff {i} {j} h {n} =
-          let r = ⟦ P.root ⟧ in
-          let L = enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P = P} h) in
-          let X = chain_top_coeff-exists_set_of-eq-Icc {P = P} i j h in
-          let q : ℤ = Exists.choose L in
-          let p : ℤ = Exists.choose X in
-          let sp = Exists.choose_spec X in
-          let hq : q ≤ # 0 = Exists.choose_spec L ⬝₀ in
-          let hp : # 0 ≤ p = sp ⬝₀ in
-          let hS = out_eq (sp ⬝₁) in
-          let z = nat_cast-zsmul (r i) n in
-          let T = λ (x : M). r j + x ∈ Set.range r in
-          let U = λ (S : Set ℤ). ◌∈◌ {α = ℤ} (ℕ↑ n) S in
-          let c : chain_top_coeff P i j ≡ Int.to_nat p =
-            dite-eq_left_of_eq-true {dc = Classical.prop_decidable _}
-              (propext (λ _. in_true, λ _. h)) in
-          let m : r j + n • r i ∈ Set.range r ↔ U (Set.Icc q p) =
-            (λ hm. subst U hS (subst T (sym z) hm), λ hk. subst T z (subst U (sym hS) hk)) in
-          let A : (q ≤ ℕ↑ n) × (ℕ↑ n ≤ p) ↔ n ≤ Int.to_nat p =
-            (λ (a, b). omega (nat_arith, int_arith),
-              λ k. (omega (nat_arith, int_arith), omega (nat_arith, int_arith))) in
-          rw c (Iff.trans m (Iff.trans Set.mem-Icc A))
+      pub flip-reflection_perm : (a : ι) → flip.reflection_perm a ≡ P.reflection_perm a
+      unfolding flip
+      flip-reflection_perm a = refl
 
-      pub root-sub-nsmul-mem-range_iff_le-chain_bot_coeff :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {n : ℕ}
-          → ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ ↔ n ≤ chain_bot_coeff P i j
-      unfolding chain_bot_coeff Set ◌∈ᵖ◌
-      root-sub-nsmul-mem-range_iff_le-chain_bot_coeff {i} {j} h {n} =
-          let L = set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent ⦃cryP = cryP⦄ h in
-          let q : ℤ = Exists.choose (enc L) in
-          let qs = Exists.choose_spec (enc L) in
-          let hq : q ≤ # 0 = qs ⬝₀ in
-          let X = qs ⬝₁ in
-          let p : ℤ = Exists.choose X in
-          let sp = Exists.choose_spec X in
-          let hp : # 0 ≤ p = sp ⬝₀ in
-          let hS = out_eq (sp ⬝₁) in
-          let c : chain_bot_coeff P i j ≡ Int.to_nat (- q) =
-            dite-eq_left_of_eq-true
-              {dc = record {
-                decide =
-                    (Classical.prop_decidable
-                      (LinearIndependentᵖ R (!⟨◌，◌⟩ (⟦◌⟧ P.root i) (⟦◌⟧ P.root j)))).decide;
-                reflects_decide' = mathlib.Core.Classical.classical.reflects_decide';
-              }}
-              (propext (λ _. in_true, λ _. h)) in
-          let e : ⟦ P.root ⟧ j + (- ↑ℤ n) • ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i =
-            ap (⟦ P.root ⟧ j +◌)
-              (neg-smul (↑ℤ n) (⟦ P.root ⟧ i) ∙ ap -◌ (nat_cast-zsmul (⟦ P.root ⟧ i) n))
-            ∙ sym (sub-eq-add-neg _ _) in
-          let m : ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
-              ↔ ◌∈◌ {α = ℤ} (- ↑ℤ n) (Set.Icc q p) =
-            (λ hm.
-                subst (◌∈◌ {α = ℤ} (- ↑ℤ n)) hS (subst (λ x. x ∈ Set.range ⟦ P.root ⟧) (sym e) hm),
-              λ hk.
-                subst (λ x. x ∈ Set.range ⟦ P.root ⟧) e
-                  (subst (◌∈◌ {α = ℤ} (- ↑ℤ n)) (sym hS) hk)) in
-          let A : ((q ≤ - ↑ℤ n) × (- ↑ℤ n ≤ p)) ↔ (n ≤ Int.to_nat (- q)) =
-            (λ (a, b). omega (nat_arith, int_arith, hq, hp),
-              λ k. (omega (nat_arith, int_arith, hq, hp), omega (nat_arith, int_arith, hq, hp))) in
-          subst (λ x. ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ ↔ n ≤ x) (sym c)
-            (Iff.trans m (Iff.trans Set.mem-Icc A))
+    pub flip-flip {μ ν} :
+        {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N)
+        → flip (flip P) ≡ P
+    unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ flip
+    flip-flip P = refl
 
-      pub Iic-chain_top_coeff-eq :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → Set.Iic (chain_top_coeff P i j)
-            ≡ set_of λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧
-      unfolding Set Set.range ◌∈ᵖ◌
-      Iic-chain_top_coeff-eq h =
-          Set.ext λ k.
-            Iff.trans Set.mem-Iic (Iff.symm (root-add-nsmul-mem-range_iff_le-chain_top_coeff h))
+  mod _ {ℓ κ μ ν} (ι : Type ℓ) ⦃cι : Coded ι⦄ (R : Type κ) ⦃cR : Coded R⦄ (M : Type μ)
+      ⦃cM : Coded M⦄ (N : Type ν) ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    -- `flip` as an equivalence.
+    unfoldable pub flip_equiv : RootPairing ι R N M ≃ RootPairing ι R M N
+    unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ flip
+    flip_equiv = Equiv.mk (λ P. flip P) (λ P. flip P) (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-      pub Iic-chain_bot_coeff-eq :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → Set.Iic (chain_bot_coeff P i j)
-            ≡ set_of λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧
-      unfolding Set Set.range ◌∈ᵖ◌
-      Iic-chain_bot_coeff-eq h =
-          Set.ext λ k.
-            Iff.trans Set.mem-Iic (Iff.symm (root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h))
+    pub flip_equiv_symm_apply : (P : RootPairing ι R M N) → ⟦ Equiv.symm flip_equiv ⟧ P ≡ flip P
+    unfolding DFunLike.coe flip flip_equiv
+    flip_equiv_symm_apply P = search
 
-      pub one-le-chain_top_coeff_of_root-add-mem :
-          {i j : ι} ⦃redP : IsReduced P⦄ (h : ⟦ P.root ⟧ i + ⟦ P.root ⟧ j ∈ Set.range ⟦ P.root ⟧)
-          → 1 ≤ chain_top_coeff P i j
-      one-le-chain_top_coeff_of_root-add-mem h =
-          (root-add-nsmul-mem-range_iff_le-chain_top_coeff
-              (LinearIndependent-of_add-mem-range-root' P h)).0
-            (rw (one-smul ℕ, add_comm) h)
+    pub flip_equiv_apply : (P : RootPairing ι R N M) → ⟦ flip_equiv ⟧ P ≡ flip P
+    unfolding DFunLike.coe flip flip_equiv
+    flip_equiv_apply P = search
 
-      pub one-le-chain_bot_coeff_of_root-add-mem :
-          {i j : ι} ⦃redP : IsReduced P⦄ (h : ⟦ P.root ⟧ i - ⟦ P.root ⟧ j ∈ Set.range ⟦ P.root ⟧)
-          → 1 ≤ chain_bot_coeff P i j
-      one-le-chain_bot_coeff_of_root-add-mem h =
-          (root-sub-nsmul-mem-range_iff_le-chain_bot_coeff
-              (LinearIndependent-of_sub-mem-range-root' P h)).0
-            (rw (one-smul ℕ, ← neg-sub) ((neg-mem-range-root_iff P).1 h))
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      instance pub is_root_system_flip :
+          (P : RootPairing ι R M N) ⦃rsP : IsRootSystem P⦄ → IsRootSystem (flip P)
+      unfolding flip
+      is_root_system_flip P =
+          IsRootSystem.mk (in_eq (IsRootSystem.span-coroot-eq-top {P = P}))
+            (in_eq (IsRootSystem.span-root-eq-top {P = P}))
 
-      pub root-add-zsmul-mem-range_iff :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {z : ℤ}
-          → ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
-            ↔ z ∈ Set.Icc (- ↑ℤ (chain_bot_coeff P i j)) (↑ℤ (chain_top_coeff P i j))
-      root-add-zsmul-mem-range_iff {i} h {z} = obtain (Int.eq-Nat-or-neg z) λ n hn.
-          or_elim hn
-            (λ e.
-              rw (e, nat_cast-zsmul (⟦ P.root ⟧ i) n)
-                let A = root-add-nsmul-mem-range_iff_le-chain_top_coeff h in
-                  (λ m. Set.mem-Icc.1 (Int.neg-nat_cast-le-nat_cast _ _, Nat.cast-le.1 (A.0 m)),
-                    λ m. A.1 (Nat.cast-le.0 (Set.mem-Icc.0 m).1)))
-            λ e.
-              rw (e, neg-smul {R = ℤ} (ℕ↑ n) (⟦ P.root ⟧ i), nat_cast-zsmul (⟦ P.root ⟧ i) n,
-                  ← sub-eq-add-neg)
-                let B = root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h in
-                  (λ m.
-                      Set.mem-Icc.1 (neg-le-neg_iff.1 (Nat.cast-le.1 (B.0 m)),
-                        Int.neg-nat_cast-le-nat_cast _ _),
-                    λ m. B.1 (Nat.cast-le.0 (neg-le-neg_iff.0 (Set.mem-Icc.0 m).0)))
+      pub ne-zero : (P : RootPairing ι R M N) (i : ι) ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → ⟦ P.root ⟧ i ≢ 𝟘
+      ne-zero P i = λ e. NeZero.ne' (# 2) (
+          sym (LinearMap.map-zero₂ P.to_linear_map (⟦ P.coroot ⟧ i))
+          ∙ subst (λ z. ⟦ P.to_linear_map ⟧₂ z (⟦ P.coroot ⟧ i) ≡ # 2) e (root-coroot-two P i))
 
-      pub root-sub-zsmul-mem-range_iff :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {z : ℤ}
-          → ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
-            ↔ z ∈ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
-      root-sub-zsmul-mem-range_iff {i} {j} h {z} =
-          rw (sub-eq-add-neg (⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i), ← neg-smul z (⟦ P.root ⟧ i))
-            (Iff.trans (root-add-zsmul-mem-range_iff h) (
-              simp Set.mem-Icc (λ (a, b). (omega only (int_arith, b), omega only (int_arith, a)),
-                λ (a, b). (omega only (int_arith, b), omega only (int_arith, a)))))
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      pub ne-zero' : (i : ι) ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → ⟦ P.coroot ⟧ i ≢ 𝟘
+      unfolding flip
+      ne-zero' i = ne-zero (flip P) i
 
-      pub set_of_pred-root-add-zsmul-mem-eq-Icc :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → set_of (λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-            ≡ Set.Icc (- ↑ℤ (chain_bot_coeff P i j)) (↑ℤ (chain_top_coeff P i j))
-      unfolding Set Set.range ◌∈ᵖ◌
-      set_of_pred-root-add-zsmul-mem-eq-Icc h = Set.ext λ k. root-add-zsmul-mem-range_iff h
+      pub zero-not_mem-range-root : ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → 𝟘 {α = M} ∉ Set.range ⟦ P.root ⟧
+      zero-not_mem-range-root m = obtain (Set.mem-range.0 m) λ y hy. ne-zero P y hy
 
-      pub set_of_pred-root-sub-zsmul-mem-eq-Icc :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → set_of (λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-            ≡ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
-      set_of_pred-root-sub-zsmul-mem-eq-Icc h = Set.ext λ k.
-          let e = root-sub-zsmul-mem-range_iff h in
-          (λ m. e.0 (rw Set.mem-of_pred-eq at m), λ m. rw Set.mem-of_pred-eq (e.1 m))
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      pub zero-not_mem-range-coroot : ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → 𝟘 {α = N} ∉ Set.range ⟦ P.coroot ⟧
+      unfolding flip
+      zero-not_mem-range-coroot = zero-not_mem-range-root (flip P)
 
-      pub chain_top_coeff-eq-s_sup :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → chain_top_coeff P i j
-            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-      chain_top_coeff-eq-s_sup h = sym cs_sup-Iic ∙ ap s_sup (Iic-chain_top_coeff-eq h)
+      pub exists_ne-zero :
+          ⦃neι : Nonempty ι⦄ ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → ∃ λ (i : ι). ⟦ P.root ⟧ i ≢ 𝟘
+      exists_ne-zero ⦃neι⦄ = nonempty_elim neι λ i. ∣ (i, ne-zero P i) ∣₁
 
-      pub chain_bot_coeff-eq-s_sup :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → chain_bot_coeff P i j
-            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-      chain_bot_coeff-eq-s_sup h = sym cs_sup-Iic ∙ ap s_sup (Iic-chain_bot_coeff-eq h)
+      pub exists_ne-zero' :
+          ⦃neι : Nonempty ι⦄ ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → ∃ λ (i : ι). ⟦ P.coroot ⟧ i ≢ 𝟘
+      exists_ne-zero' ⦃neι⦄ = nonempty_elim neι λ i. ∣ (i, ne-zero' P i) ∣₁
 
-      pub coe-chain_top_coeff-eq-s_sup :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → ↑ℤ (chain_top_coeff P i j)
-            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-      coe-chain_top_coeff-eq-s_sup h =
-          sym (cs_sup-Icc (Int.neg-nat_cast-le-nat_cast _ _))
-          ∙ ap s_sup (sym (set_of_pred-root-add-zsmul-mem-eq-Icc h))
+      pub nontrivial : ⦃neι : Nonempty ι⦄ ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → Nontrivial M
+      nontrivial ⦃neι⦄ =
+          nonempty_elim neι λ i. Nontrivial.intro (∣ (⟦ P.root ⟧ i, ∣ (𝟘, ne-zero P i) ∣₁) ∣₁)
 
-      pub coe-chain_bot_coeff-eq-s_sup :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          → ↑ℤ (chain_bot_coeff P i j)
-            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-      coe-chain_bot_coeff-eq-s_sup h =
-          sym (cs_sup-Icc (Int.neg-nat_cast-le-nat_cast _ _))
-          ∙ ap s_sup (sym (set_of_pred-root-sub-zsmul-mem-eq-Icc h))
+      pub nontrivial' : ⦃neι : Nonempty ι⦄ ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → Nontrivial N
+      nontrivial' ⦃neι⦄ =
+          nonempty_elim neι λ i. Nontrivial.intro (∣ (⟦ P.coroot ⟧ i, ∣ (𝟘, ne-zero' P i) ∣₁) ∣₁)
 
-      chain_coeff-reflection_perm_left_aux : {i j : ι}
-          → let instance iP = index_neg P in
-            Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
-            ≡ Set.Icc (- ↑ℤ (chain_bot_coeff P (- i) j)) (↑ℤ (chain_top_coeff P (- i) j))
-      chain_coeff-reflection_perm_left_aux {i} {j} =
-          let instance iP = index_neg P in
-          let e : ⟦ P.root ⟧ (- i) ≡ - ⟦ P.root ⟧ i =
-            rw (index_neg-neg P i, root-reflection_perm, reflection_apply_self) refl in
-          by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
-            (λ hl.
-              let h' : LinearIndependent R (⟦ P.root ⟧ (- i) ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ) =
-                rw e (LinearIndependent.pair-neg_left_iff.1 hl) in
-              Set.ext λ z. Iff.trans (Iff.symm (root-sub-zsmul-mem-range_iff hl {z = z})) (
-                rw
-                  (e, smul-neg z (⟦ P.root ⟧ i), ← sub-eq-add-neg (⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i))
-                  at (root-add-zsmul-mem-range_iff h' {z = z})))
-            λ nl.
-              let nl' : ¬ LinearIndependent R (⟦ P.root ⟧ (- i) ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ) =
-                rw e λ l. nl (LinearIndependent.pair-neg_left_iff.0 l) in
-              rw (chain_top_coeff_of_not-LinearIndependent nl,
-                chain_top_coeff_of_not-LinearIndependent nl',
-                chain_bot_coeff_of_not-LinearIndependent nl,
-                chain_bot_coeff_of_not-LinearIndependent nl')
+      -- Roots written as functionals on the coweight space.
+      abbrev pub root' : (i : ι) → Module.Dual R N
+      root' i = ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ i)
 
-      chain_coeff-reflection_perm_right_aux : {i j : ι}
-          → let instance iP = index_neg P in
-            Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
-            ≡ Set.Icc (- ↑ℤ (chain_bot_coeff P i (- j))) (↑ℤ (chain_top_coeff P i (- j)))
-      chain_coeff-reflection_perm_right_aux {i} {j} =
-          let instance iP = index_neg P in
-          let e : ⟦ P.root ⟧ (- j) ≡ - ⟦ P.root ⟧ j =
-            rw (index_neg-neg P j, root-reflection_perm, reflection_apply_self) refl in
-          by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
-            (λ hl.
-              let h' : LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ (- j) ::ᵥ []ᵥ) =
-                rw e (LinearIndependent.pair-neg_right_iff.1 hl) in
-              Set.ext λ z. Iff.trans (Iff.symm (root-sub-zsmul-mem-range_iff hl {z = z})) (
-                Iff.trans (Iff.symm (neg-mem-range-root_iff P)) (
-                  rw (e, ← sub-neg-eq-add (- ⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i),
-                      ← neg-sub' (⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i))
-                    at (root-add-zsmul-mem-range_iff h' {z = z}))))
-            λ nl.
-              let nl' : ¬ LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ (- j) ::ᵥ []ᵥ) =
-                rw e λ l. nl (LinearIndependent.pair-neg_right_iff.0 l) in
-              rw (chain_top_coeff_of_not-LinearIndependent nl,
-                chain_top_coeff_of_not-LinearIndependent nl',
-                chain_bot_coeff_of_not-LinearIndependent nl,
-                chain_bot_coeff_of_not-LinearIndependent nl')
+      -- Coroots written as functionals on the weight space.
+      abbrev pub coroot' : (i : ι) → Module.Dual R M
+      coroot' i = ⟦ LinearMap.flip P.to_linear_map ⟧ (⟦ P.coroot ⟧ i)
 
-      pub chain_top_coeff-reflection_perm_left :
-          {i j : ι} → chain_top_coeff P (⟦ P.reflection_perm i ⟧ i) j ≡ chain_bot_coeff P i j
-      chain_top_coeff-reflection_perm_left {i} {j} =
-          let instance iP = index_neg P in
-          let this : (z : ℤ)
-              → z ∈ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
-                ↔ z ∈ Set.Icc (- ↑ℤ (chain_bot_coeff P (- i) j)) (↑ℤ (chain_top_coeff P (- i) j)) =
-            λ _. rw chain_coeff-reflection_perm_left_aux Iff.rfl in
-          le_antisymm
-            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Nat.cast-le, Std.le_refl, logic) at
-              (this (↑ℤ (chain_top_coeff P (- i) j))))
-            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Std.le_refl, Nat.cast-le, logic) at
-              (this (↑ℤ (chain_bot_coeff P i j))))
+      pub root'-ne-zero : (i : ι) ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → root' i ≢ 𝟘
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          LinearMap.to_perf_pair Submodule.subtype
+      root'-ne-zero i =
+          (EmbeddingLike.map-ne-zero_iff
+              {f = LinearMap.to_perf_pair P.to_linear_map
+                ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄}).1
+            (ne-zero P i)
 
-      pub chain_bot_coeff-reflection_perm_left :
-          {i j : ι} → chain_bot_coeff P (⟦ P.reflection_perm i ⟧ i) j ≡ chain_top_coeff P i j
-      chain_bot_coeff-reflection_perm_left {i} {j} =
-          le_antisymm
-            (Nat.cast-le.0 (
-              neg-le-neg_iff.0
-                (Set.mem-Icc.0
-                  (g _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
-            (Nat.cast-le.0 (
-              neg-le-neg_iff.0
-                (Set.mem-Icc.0
-                  (f _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
-        where
-          f : (z : ℤ)
-              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
-              → z ∈ Set.Icc
-                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P (⟦ P.reflection_perm i ⟧ i) j))
-                  (ℕ↑ (chain_top_coeff P (⟦ P.reflection_perm i ⟧ i) j))
-          f z = subst (λ S. z ∈ S) chain_coeff-reflection_perm_left_aux
+      pub coroot'-ne-zero : (i : ι) ⦃h : NeZero (#⟨ R ⟩ 2)⦄ → coroot' i ≢ 𝟘
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          LinearMap.to_perf_pair flip Submodule.subtype
+      coroot'-ne-zero i =
+          (EmbeddingLike.map-ne-zero_iff
+              {f = LinearMap.to_perf_pair (LinearMap.flip P.to_linear_map)
+                ⦃ppp = RootPairing-is_perf_pair_to_linear_map (flip P)⦄}).1
+            (ne-zero' P i)
 
-          g : (z : ℤ)
-              → z ∈ Set.Icc
-                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P (⟦ P.reflection_perm i ⟧ i) j))
-                  (ℕ↑ (chain_top_coeff P (⟦ P.reflection_perm i ⟧ i) j))
-              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
-          g z = subst (λ S. z ∈ S) (sym chain_coeff-reflection_perm_left_aux)
-
-      pub chain_top_coeff-reflection_perm_right :
-          {i j : ι} → chain_top_coeff P i (⟦ P.reflection_perm j ⟧ j) ≡ chain_bot_coeff P i j
-      chain_top_coeff-reflection_perm_right {i} {j} =
-          let instance iP = index_neg P in
-          let this : (z : ℤ)
-              → z ∈ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
-                ↔ z ∈ Set.Icc (- ↑ℤ (chain_bot_coeff P i (- j))) (↑ℤ (chain_top_coeff P i (- j))) =
-            λ _. rw chain_coeff-reflection_perm_right_aux Iff.rfl in
-          le_antisymm
-            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Nat.cast-le, Std.le_refl, logic) at
-              (this (↑ℤ (chain_top_coeff P i (- j)))))
-            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Std.le_refl, Nat.cast-le, logic) at
-              (this (↑ℤ (chain_bot_coeff P i j))))
-
-      pub chain_bot_coeff-reflection_perm_right :
-          {i j : ι} → chain_bot_coeff P i (⟦ P.reflection_perm j ⟧ j) ≡ chain_top_coeff P i j
-      chain_bot_coeff-reflection_perm_right {i} {j} =
-          le_antisymm
-            (Nat.cast-le.0 (
-              neg-le-neg_iff.0
-                (Set.mem-Icc.0
-                  (g _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
-            (Nat.cast-le.0 (
-              neg-le-neg_iff.0
-                (Set.mem-Icc.0
-                  (f _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
-        where
-          f : (z : ℤ)
-              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
-              → z ∈ Set.Icc
-                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P i (⟦ P.reflection_perm j ⟧ j)))
-                  (ℕ↑ (chain_top_coeff P i (⟦ P.reflection_perm j ⟧ j)))
-          f z = subst (λ S. z ∈ S) chain_coeff-reflection_perm_right_aux
-
-          g : (z : ℤ)
-              → z ∈ Set.Icc
-                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P i (⟦ P.reflection_perm j ⟧ j)))
-                  (ℕ↑ (chain_top_coeff P i (⟦ P.reflection_perm j ⟧ j)))
-              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
-          g z = subst (λ S. z ∈ S) (sym chain_coeff-reflection_perm_right_aux)
-
-      pub chain_bot_coeff-eq-zero_iff : {i j : ι}
-          → chain_bot_coeff P i j ≡ 0
-            ↔ ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩
-              ∨₁ ⟦ P.root ⟧ j - ⟦ P.root ⟧ i ∉ Set.range ⟦ P.root ⟧
-      chain_bot_coeff-eq-zero_iff {i} {j} =
-          by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
-            (λ h.
-              let e = root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h in
-              (λ hc. or_inr λ hm.
-                  let k : 1 ≤ chain_bot_coeff P i j = e.0 (rw (one-smul ℕ (⟦ P.root ⟧ i)) hm) in
-                  not-le.1 (Nat.lt-one_iff.1 hc) k,
-                λ ho.
-                  or_elim ho (λ nl. absurd (nl h))
-                    λ nm.
-                      by_em (chain_bot_coeff P i j ≡ 0) (λ z. z)
-                        λ nz.
-                          let k : 1 ≤ chain_bot_coeff P i j =
-                            suppose_not λ nk. nz (Nat.lt-one_iff.0 (not-le.0 nk)) in
-                          absurd (nm (rw (one-smul ℕ (⟦ P.root ⟧ i)) at (e.1 k)))))
-            λ n. (λ _. or_inl n, λ _. chain_bot_coeff_of_not-LinearIndependent n)
-
-      pub chain_top_coeff-eq-zero_iff : {i j : ι}
-          → chain_top_coeff P i j ≡ 0
-            ↔ ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩
-              ∨₁ ⟦ P.root ⟧ j + ⟦ P.root ⟧ i ∉ Set.range ⟦ P.root ⟧
-      chain_top_coeff-eq-zero_iff {i} {j} = rw (← chain_bot_coeff-reflection_perm_left) (
-          simp (root-reflection_perm, reflection_apply_self, sub-neg-eq-add,
-              LinearIndependent.pair-neg_left_iff, Iff.or)
-            at (chain_bot_coeff-eq-zero_iff {i = ⟦ P.reflection_perm i ⟧ i} {j = j}))
-
-      pub chain_bot_coeff_of_add :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {k : ι}
-          (hk : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + ⟦ P.root ⟧ i)
-          → chain_bot_coeff P i k ≡ chain_bot_coeff P i j + 1
-      chain_bot_coeff_of_add {i} {j} h {k} hk =
-          let h' : LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ k ::ᵥ []ᵥ) =
-            rw (hk, add_comm (⟦ P.root ⟧ j)) (LinearIndependent.pair-add_right_iff.1 h) in
-          let T : (z : ℤ)
-              → ⟦ P.root ⟧ k - z • ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j - (z + - 𝟙) • ⟦ P.root ⟧ i =
-            λ z. rw hk (by_module ℤ (reify vectors) tt) in
-          let S : set_of (λ (z : ℤ). ⟦ P.root ⟧ k - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
-              ≡ ⟦ OrderIso.add_right (𝟙 {α = ℤ}) ⟧
-                '' set_of (λ (z : ℤ). ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) =
-            rw (Set.image_congr {g = ◌+ 𝟙} λ a _. OrderIso.add_right_apply 𝟙 a,
-                Set.image-add_right {b = 𝟙 {α = ℤ}})
-              (ap set_of (fun_ext λ z. rw (T z) unfold Set ◌∈ᵖ◌ in refl)) in
-          let m : ⟦ P.root ⟧ j - (𝟘 {α = ℤ}) • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ =
-            rw (zero-smul ℤ (⟦ P.root ⟧ i), sub-zero (⟦ P.root ⟧ j))
-              (Set.mem-range.1 (∣ (j, refl) ∣₁)) in
-          let ne : Set.Nonempty
-              (set_of λ (z : ℤ). ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) =
-            Set.Nonempty.fold (∣ (𝟘, unfold Set ◌∈ᵖ◌ in m) ∣₁) in
-          let bdd : BddAbove
-              (set_of λ (z : ℤ). ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) =
-            rw (set_of_pred-root-sub-zsmul-mem-eq-Icc h) BddAbove.icc in
-          Injective.unfold (Nat.cast-Injective {R = ℤ}) _ _ (
-            coe-chain_bot_coeff-eq-s_sup h'
-            ∙ ap s_sup S
-            ∙ sym (OrderIso.map-cs_sup' (OrderIso.add_right (𝟙 {α = ℤ})) ne bdd)
-            ∙ OrderIso.add_right_apply (𝟙 {α = ℤ}) _
-            ∙ ap (◌+ 𝟙) (sym (coe-chain_bot_coeff-eq-s_sup h))
-            ∙ sym (
-                Nat.cast-add {R = ℤ} (chain_bot_coeff P i j) 1
-                ∙ ap (ℕ↑ {R = ℤ} (chain_bot_coeff P i j) +◌) Nat.cast-one))
-
-      pub chain_top_coeff_of_sub :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {k : ι}
-          (hk : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j - ⟦ P.root ⟧ i)
-          → chain_top_coeff P i k ≡ chain_top_coeff P i j + 1
-      chain_top_coeff_of_sub {i} {j} h {k} hk =
-          let instance iP = index_neg P in
-          let hk' : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + ⟦ P.root ⟧ (- i) =
-            via hk (simp (root-reflection_perm, reflection_apply_self, sub-eq-add-neg {G = M})) in
-          simp chain_bot_coeff-reflection_perm_left at (
-            chain_bot_coeff_of_add
-              (simp
-                (root-reflection_perm, reflection_apply_self, LinearIndependent.pair-neg_left_iff)
-                h)
-              hk')
-
-      pub chain_top_coeff_of_add :
-          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {k : ι}
-          (hk : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + ⟦ P.root ⟧ i)
-          → chain_top_coeff P i j ≡ chain_top_coeff P i k + 1
-      chain_top_coeff_of_add {i} {j} h hk =
-          chain_top_coeff_of_sub
-            (rw (hk, add_comm (⟦ P.root ⟧ j)) (LinearIndependent.pair-add_right_iff.1 h))
-            (rw hk (sym (add-sub_cancel_right (⟦ P.root ⟧ j) (⟦ P.root ⟧ i))))
+      -- This is the pairing between roots and coroots.
+      unfoldable pub pairing : (i j : ι) → R
+      pairing i j = ⟦ root' i ⟧ (⟦ P.coroot ⟧ j)
 
   mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃finι : Finite ι⦄ ⦃rR : CommRing R⦄
-      ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-    pub chain_top_idx-exists_root-eq-add :
-        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι)
-        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-        → El (∃ᵖ λ (y : ι). ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j + chain_top_coeff P i j • ⟦ P.root ⟧ i)
-    unfolding Set Set.range ◌∈ᵖ◌
-    chain_top_idx-exists_root-eq-add P i j h =
-        (root-add-nsmul-mem-range_iff_le-chain_top_coeff h).1 (le_refl _)
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    pub pairing-flip : (P : RootPairing ι R M N) (i j : ι) → pairing (flip P) i j ≡ pairing P j i
+    unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ flip pairing
+    pairing-flip P i j = refl
 
-    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the index of
-    -- the root `β + p • α` where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain
-    -- through `β`.
-    --
-    -- In the absence of linear independence, it takes a junk value.
-    unfoldable pub chain_top_idx :
-        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ι
-    chain_top_idx P i j =
-        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          (λ h. Exists.choose (chain_top_idx-exists_root-eq-add P i j h)) λ _. j
+    pub root-coroot-eq-pairing : (P : RootPairing ι R M N) (i j : ι)
+        → ⟦ P.to_linear_map ⟧₂ (⟦ P.root ⟧ i) (⟦ P.coroot ⟧ j) ≡ pairing P i j
+    unfolding DFunLike.coe pairing
+    root-coroot-eq-pairing P i j = refl
 
-    pub chain_bot_idx-exists_root-eq-sub :
-        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι)
-        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-        → El (∃ᵖ λ (y : ι). ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j - chain_bot_coeff P i j • ⟦ P.root ⟧ i)
-    unfolding Set Set.range ◌∈ᵖ◌
-    chain_bot_idx-exists_root-eq-sub P i j h =
-        (root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h).1 (le_refl _)
+    pub root'-coroot-eq-pairing :
+        (P : RootPairing ι R M N) (i j : ι) → ⟦ root' P i ⟧ (⟦ P.coroot ⟧ j) ≡ pairing P i j
+    unfolding DFunLike.coe pairing
+    root'-coroot-eq-pairing P i j = refl
 
-    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the index of
-    -- the root `β - q • α` where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain
-    -- through `β`.
-    --
-    -- In the absence of linear independence, it takes a junk value.
-    unfoldable pub chain_bot_idx :
-        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ι
-    chain_bot_idx P i j =
-        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          (λ h. Exists.choose (chain_bot_idx-exists_root-eq-sub P i j h)) λ _. j
+    pub root-coroot'-eq-pairing :
+        (P : RootPairing ι R M N) (i j : ι) → ⟦ coroot' P i ⟧ (⟦ P.root ⟧ j) ≡ pairing P j i
+    unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ pairing
+    root-coroot'-eq-pairing P i j = refl
 
-    pub root-chain_top_idx : {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        → ⟦ P.root ⟧ (chain_top_idx P i j) ≡ ⟦ P.root ⟧ j + chain_top_coeff P i j • ⟦ P.root ⟧ i
-    unfolding chain_top_coeff chain_top_idx
-    root-chain_top_idx {P} {i} {j} =
-        by_em (LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          (λ h. rw (dite-eq_left_of_eq-true {α = ι} (propext (λ _. in_true, λ _. h))) (
-            out_eq (
-              Exists.choose_spec
-                {p = λ y. ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j + chain_top_coeff P i j • ⟦ P.root ⟧ i}
-                (recode (Set.mem-range.0
-                    ((root-add-nsmul-mem-range_iff_le-chain_top_coeff {P = P} h).1 (le_refl _)))))))
-          λ n.
-            rw (dite-eq_right_of_eq-false (propext (λ x. absurd (n x), λ x. absurd (out_false x))),
-              dite-eq_right_of_eq-false {α = ℕ}
-                (propext (λ x. absurd (n x), λ x. absurd (out_false x))),
-              zero-nsmul, add-zero)
+    pub coroot-root-eq-pairing : (P : RootPairing ι R M N) (i j : ι)
+        → ⟦ LinearMap.flip P.to_linear_map ⟧₂ (⟦ P.coroot ⟧ i) (⟦ P.root ⟧ j) ≡ pairing P j i
+    unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ pairing
+    coroot-root-eq-pairing P i j = refl
 
-    pub root-chain_bot_idx : {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        → ⟦ P.root ⟧ (chain_bot_idx P i j) ≡ ⟦ P.root ⟧ j - chain_bot_coeff P i j • ⟦ P.root ⟧ i
-    unfolding chain_bot_idx
-    root-chain_bot_idx {P} {i} {j} =
-        by_em (LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-          (λ h. rw (dite-eq_left_of_eq-true {α = ι} (propext (λ _. in_true, λ _. h))) (
-            out_eq (
-              Exists.choose_spec
-                {p = λ y. ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j - chain_bot_coeff P i j • ⟦ P.root ⟧ i}
-                (recode (Set.mem-range.0
-                    ((root-sub-nsmul-mem-range_iff_le-chain_bot_coeff {P = P} h).1 (le_refl _)))))))
-          λ n.
-            rw
-              (dite-eq_right_of_eq-false {α = ι} {dc = _}
-                  (propext (λ x. absurd (n x), λ f. absurd (out_false f))),
-                chain_bot_coeff_of_not-LinearIndependent n, zero-nsmul {M = M}, sub-zero {G = M})
+    pub pairing_same : (P : RootPairing ι R M N) (i : ι) → pairing P i i ≡ # 2
+    unfolding pairing
+    pairing_same P i = root-coroot-two P i
 
-    pub chain_bot_coeff-sub-chain_top_coeff :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-        → ↑ℤ (chain_bot_coeff P i j) - ↑ℤ (chain_top_coeff P i j) ≡ pairing_in P ℤ j i
-    unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
-    chain_bot_coeff-sub-chain_top_coeff {P} {i} {j} h = le_antisymm (key i j h) (
-        linarith
-          (over_int
-            ⨾ rw (chain_bot_coeff-reflection_perm_left, chain_top_coeff-reflection_perm_left,
-                  pairing_in-reflection_perm_self_right P ℤ j i)
-                at
-                (key (⟦ P.reflection_perm i ⟧ i) j (
-                  rw (root-reflection_perm P i i, reflection_apply_self P i)
-                    (LinearIndependent.pair-neg_left_iff.1 h))))
-          (reify terms) found tt)
-      where
-        key : (a b : ι)
-            → LinearIndependent R !⟨ ⟦ P.root ⟧ a ， ⟦ P.root ⟧ b ⟩
-            → ℕ↑ (chain_bot_coeff P a b) - ℕ↑ (chain_top_coeff P a b) ≤ pairing_in P ℤ b a
-        key a b hab =
-            let h₁ : ⟦ P.root ⟧ (⟦ P.reflection_perm a ⟧ (chain_bot_idx P a b))
-                ≡ ⟦ P.root ⟧ b + (ℕ↑ (chain_bot_coeff P a b) - pairing_in P ℤ b a) • ⟦ P.root ⟧ a =
-              rw (root-reflection_perm P a _, root-chain_bot_idx,
-                  map-sub {F = M ≃ₗ⟨ R ⟩ M} ⦃flF = _⦄, map-nsmul {F = M ≃ₗ⟨ R ⟩ M} ⦃flF = _⦄,
-                  reflection_apply_root P a b, reflection_apply_self P a,
-                  ← algebra_map-pairing_in P ℤ b a, eq-int_cast {F = ℤ →+* R},
-                  ← Nat.cast-smul-eq-nsmul R (chain_bot_coeff P a b) (- ⟦ P.root ⟧ a),
-                  ← Int.cast-smul-eq-zsmul R (ℕ↑ (chain_bot_coeff P a b) - pairing_in P ℤ b a)
-                    (⟦ P.root ⟧ a),
-                  Int.cast-sub {R = R} (ℕ↑ (chain_bot_coeff P a b)) (pairing_in P ℤ b a),
-                  Int.cast-nat_cast {R = R} (chain_bot_coeff P a b))
-                (by_module R (reify vectors) tt) in
-            linarith
-              (over_int
-                ⨾ (Set.mem-Icc.0 (
-                    (root-add-zsmul-mem-range_iff {P = P} hab).0 (
-                      rw h₁ at (
-                        Set.mem-range_self {f = ⟦ P.root ⟧}
-                          (⟦ P.reflection_perm a ⟧ (chain_bot_idx P a b)))))).1)
-              (reify terms) found tt
+    pub pairing-eq-add_of_root-eq-add :
+        {P : RootPairing ι R M N} {i j k l : ι} (h : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ i + ⟦ P.root ⟧ j)
+        → pairing P k l ≡ pairing P i l + pairing P j l
+    unfolding DFunLike.coe pairing
+    pairing-eq-add_of_root-eq-add {P} {i} {j} h =
+        let e = map-add {N = N →ₗ⟨ R ⟩ R} P.to_linear_map (⟦ P.root ⟧ i) (⟦ P.root ⟧ j) in
+        simp (h, e) refl
 
-    pub chain_top_coeff-sub-chain_bot_coeff :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-        → ↑ℤ (chain_top_coeff P i j) - ↑ℤ (chain_bot_coeff P i j) ≡ - pairing_in P ℤ j i
-    chain_top_coeff-sub-chain_bot_coeff h =
-        rw (← chain_bot_coeff-sub-chain_top_coeff h, neg-sub {α = ℤ} _)
+    pub pairing-eq-add_of_root-eq-smul-add-smul :
+        {P : RootPairing ι R M N} {i j k l : ι} {x y : R}
+        (h : ⟦ P.root ⟧ k ≡ x • ⟦ P.root ⟧ i + y • ⟦ P.root ⟧ l)
+        → pairing P k j ≡ x • pairing P i j + y • pairing P l j
+    unfolding pairing
+    pairing-eq-add_of_root-eq-smul-add-smul {P} {i} {l} {x} {y} h =
+        unfold DFunLike.coe in
+        let e = map-add {N = N →ₗ⟨ R ⟩ R} P.to_linear_map (x • ⟦ P.root ⟧ i) (y • ⟦ P.root ⟧ l) in
+        let e' =
+          map-smul {Y = N →ₗ⟨ R ⟩ R}
+            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+            P.to_linear_map x (⟦ P.root ⟧ i) in
+        let e'' =
+          map-smul {Y = N →ₗ⟨ R ⟩ R}
+            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+            P.to_linear_map y (⟦ P.root ⟧ l) in
+        simp (h, e, e', e'') refl
 
-    pub chain_coeff-chain_top_idx_aux :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        → chain_bot_coeff P i (chain_top_idx P i j) ≡ chain_bot_coeff P i j + chain_top_coeff P i j
-          × chain_top_coeff P i (chain_top_idx P i j) ≡ 0
-    chain_coeff-chain_top_idx_aux {P} {i} {j} =
-        by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
-          (λ h.
-            let key : (z : ℤ) → _ = λ z. Iff.trans (Iff.symm Set.mem-Icc) (
-              Iff.trans
-                (rw (shift z) at
-                  (Iff.symm (root-add-zsmul-mem-range_iff {P = P} (aux.0 h) {z = z})))
-                (Iff.trans (root-add-zsmul-mem-range_iff {P = P} h) Set.mem-Icc)) in
-            let a1 = ((key _).0 (Int.neg-nat_cast-le-nat_cast _ _, le_refl _)).1 in
-            let a2 = ((key _).0 (le_refl _, Int.neg-nat_cast-le-nat_cast _ _)).0 in
-            let a3 =
-              ((key (- ↑ℤ (chain_top_coeff P i j) + - ↑ℤ (chain_bot_coeff P i j))).1
-                (omega (nat_arith, int_arith), omega (nat_arith, int_arith))).0 in
-            (omega (nat_arith, int_arith), omega (nat_arith, int_arith)))
-          λ n.
-            let m = (Iff.not aux).0 n in
-            (rw (chain_bot_coeff_of_not-LinearIndependent m,
-                  chain_bot_coeff_of_not-LinearIndependent n,
-                  chain_top_coeff_of_not-LinearIndependent n)
-                refl,
-              chain_top_coeff_of_not-LinearIndependent m)
-      where
-        shift : (z : ℤ)
-            → ⟦ P.root ⟧ (chain_top_idx P i j) + z • ⟦ P.root ⟧ i
-              ≡ ⟦ P.root ⟧ j + (↑ℤ (chain_top_coeff P i j) + z) • ⟦ P.root ⟧ i
-        shift z =
-            rw (root-chain_top_idx, add-smul (↑ℤ (chain_top_coeff P i j)) z (⟦ P.root ⟧ i),
-                nat_cast-zsmul (⟦ P.root ⟧ i) (chain_top_coeff P i j), add_assoc {G = M})
-              refl
+    mod _ (P : RootPairing ι R M N) (i : ι) where
+      pub coroot-root-two :
+          ⟦ LinearMap.flip P.to_linear_map ⟧₂ (⟦ P.coroot ⟧ i) (⟦ P.root ⟧ i) ≡ # 2
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ
+      coroot-root-two = out_eq (P.root_coroot_two' i)
 
-        aux :
-            LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ)
-            ↔ LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ (chain_top_idx P i j) ::ᵥ []ᵥ)
-        aux =
-            simp (root-chain_top_idx, add_comm (⟦ P.root ⟧ j), ← nat_cast-zsmul {G = M})
-              (Iff.symm (LinearIndependent.pair-add-smul_right_iff (↑ℤ (chain_top_coeff P i j))))
+      -- The reflection associated to a root.
+      unfoldable pub reflection : M ≃ₗ⟨ R ⟩ M
+      reflection = Module.reflection (in_eq (root-coroot-two (flip P) i))
 
-    pub chain_bot_coeff-chain_top_idx :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        → chain_bot_coeff P i (chain_top_idx P i j) ≡ chain_bot_coeff P i j + chain_top_coeff P i j
-    chain_bot_coeff-chain_top_idx = chain_coeff-chain_top_idx_aux.0
+      pub root-reflection_perm :
+          (j : ι) → ⟦ P.root ⟧ (⟦ P.reflection_perm i ⟧ j) ≡ ⟦ reflection ⟧ (⟦ P.root ⟧ j)
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          Module.pre_reflection Module.reflection flip reflection
+      root-reflection_perm j = sym (out_eq (P.reflection_perm_root' i j))
 
-    pub chain_top_coeff-chain_top_idx :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        → chain_top_coeff P i (chain_top_idx P i j) ≡ 0
-    chain_top_coeff-chain_top_idx = chain_coeff-chain_top_idx_aux.1
+      pub MapsTo-reflection-root :
+          MapsTo ⟦ reflection ⟧ (Set.range ⟦ P.root ⟧) (Set.range ⟦ P.root ⟧)
+      unfolding Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
+      MapsTo-reflection-root = MapsTo.fold λ x hx.
+          obtain (dec {P = ∥ ((y : ι) × ⟦ P.root ⟧ y ≡ x) ∥₁} hx)
+            λ j e. rw (← e, ← root-reflection_perm j) (Set.mem-range_self _)
 
-    pub chain_bot_coeff-add-chain_top_coeff-eq-pairing_in-chain_top_idx :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
-        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
-        → ↑ℤ (chain_bot_coeff P i j) + ↑ℤ (chain_top_coeff P i j)
-          ≡ pairing_in P ℤ (chain_top_idx P i j) i
-    chain_bot_coeff-add-chain_top_coeff-eq-pairing_in-chain_top_idx {P} {i} {j} h =
-        sym (Nat.cast-add (chain_bot_coeff P i j) (chain_top_coeff P i j))
-        ∙ ap ℕ↑ (sym chain_bot_coeff-chain_top_idx)
-        ∙ sym (sub-zero (ℕ↑ (chain_bot_coeff P i (chain_top_idx P i j))))
-        ∙ ap (λ z. ℕ↑ (chain_bot_coeff P i (chain_top_idx P i j)) - z)
-            (sym Nat.cast-zero ∙ ap ℕ↑ (sym chain_top_coeff-chain_top_idx))
-        ∙ chain_bot_coeff-sub-chain_top_coeff (
-            rw (root-chain_top_idx {P = P} {i = i} {j = j}, add_comm (⟦ P.root ⟧ j),
-                ← nat_cast-zsmul)
-              ((LinearIndependent.pair-add-smul_right_iff (ℕ↑ {R = ℤ} (chain_top_coeff P i j))).1
-                h))
+      pub reflection_apply : (x : M) → ⟦ reflection ⟧ x ≡ x - ⟦ coroot' P i ⟧ x • ⟦ P.root ⟧ i
+      unfolding DFunLike.coe LinearMap.flip LinearMap.smul_right Module.pre_reflection
+          Module.reflection flip reflection
+      reflection_apply x = refl
 
-    pub chain_bot_coeff-add-chain_top_coeff-le-three :
-        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι} ⦃redP : IsReduced P⦄
-        → chain_bot_coeff P i j + chain_top_coeff P i j ≤ 3
-    chain_bot_coeff-add-chain_top_coeff-le-three {P} {i} {j} =
-        by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
-          (λ h. simp (← Int.of_nat-le) (
-            rw (Nat.cast-add _, chain_bot_coeff-add-chain_top_coeff-eq-pairing_in-chain_top_idx h)
-              (or_elim
-                (out_or (
-                  simp (Set.mem-insert_iffᵖ, Prod.mk_injᵖ, Set.mem-singleton_iffᵖ) at
-                    (enc (
-                      pairing_in-pairing_in-mem-Set_of_is_crystal_of_is_red P i
-                        (chain_top_idx P i j)))))
-                (λ h. f (h ⬝₁) (Nat.of_nat_nonneg 3))
-                λ h.
-                  or_elim (out_or h) (λ h. f (h ⬝₁) Nat.one-le-of_nat)
-                    λ h.
-                      or_elim (out_or h) (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 1 3))
-                        λ h.
-                          or_elim (out_or h) (λ h. f (h ⬝₁) q)
-                            λ h.
-                              or_elim (out_or h) (λ h. f (h ⬝₁) Nat.one-le-of_nat)
-                                λ h.
-                                  or_elim (out_or h) (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 2 3))
-                                    λ h.
-                                      or_elim (out_or h)
-                                        (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 1 3))
-                                        λ h.
-                                          or_elim (out_or h) (λ h. f (h ⬝₁) (Std.le_refl (# 3)))
-                                            λ h.
-                                              or_elim (out_or h) (λ h. f (h ⬝₁) Nat.one-le-of_nat)
-                                                λ h.
-                                                  or_elim (out_or h)
-                                                    (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 3 3))
-                                                    λ h.
-                                                      or_elim (out_or h)
-                                                        (λ h.
-                                                          f (h ⬝₁) (Int.neg-of_nat-le-of_nat 1 3))
-                                                        λ h.
-                                                          or_elim (out_or h) (λ h. f (h ⬝₁) q)
-                                                            λ h.
-                                                            f (h ⬝₁)
-                                                            (Int.neg-of_nat-le-of_nat 2 3))))
-          λ h.
-            simp (chain_bot_coeff_of_not-LinearIndependent _,
-                chain_top_coeff_of_not-LinearIndependent _)
-              zero-le
-      where
-        f : {x v t : ℤ} → El (x ≡ᵖ v) → v ≤ t → x ≤ t
-        f e p = rw (out_eq e) p
+      pub reflection_apply_root :
+          (j : ι) → ⟦ reflection ⟧ (⟦ P.root ⟧ j) ≡ ⟦ P.root ⟧ j - pairing P j i • ⟦ P.root ⟧ i
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          Module.pre_reflection Module.reflection flip pairing reflection
+      reflection_apply_root j = refl
 
-        q : ℤ# 2 ≤ # 3
-        q = of_true (eq-true_of_decide {p = ℤ# 2 ≤ᵖ # 3} unfold Int.computes in refl)
+      pub reflection_apply_self : ⟦ reflection ⟧ (⟦ P.root ⟧ i) ≡ - ⟦ P.root ⟧ i
+      unfolding LinearMap.flip flip reflection
+      reflection_apply_self = Module.reflection_apply_self (in_eq coroot-root-two)
+
+      pub reflection_same : (x : M) → ⟦ reflection ⟧ (⟦ reflection ⟧ x) ≡ x
+      unfolding Involutiveᵖ LinearMap.flip flip reflection
+      reflection_same x = out_eq (Module.Involutive-reflection (in_eq coroot-root-two) ⬝ x)
+
+      pub reflection-inv : reflection ⁻¹ ≡ reflection
+      unfolding DFunLike.coe Involutive.to_perm Module.pre_reflection Module.reflection reflection
+      reflection-inv = refl
+
+      pub reflection-sq : reflection ^ₙ 2 ≡ 𝟙
+      unfolding DFunLike.coe LinearEquiv.refl LinearEquiv.trans reflection
+      reflection-sq = LinearEquiv.ext λ x. rw (sq reflection) (reflection_same x)
+
+      pub reflection_perm-sq : P.reflection_perm i ^ₙ 2 ≡ 𝟙
+      unfolding DFunLike.coe Equiv.refl Injectiveᵖ Nat.iterate
+      reflection_perm-sq = Equiv.Perm.ext λ j.
+          let e : ⟦ P.root ⟧ (⟦ P.reflection_perm i ⟧ (⟦ P.reflection_perm i ⟧ j)) ≡ ⟦ P.root ⟧ j =
+            rw (root-reflection_perm, root-reflection_perm, reflection_same) refl in
+          out_eq (Embedding.injective P.root ⬝ _ ⬝ _ ⬝ in_eq e)
+
+      pub reflection_perm-inv : (P.reflection_perm i) ⁻¹ ≡ P.reflection_perm i
+      reflection_perm-inv =
+          sym (mul-eq-one_iff_eq-inv.0 (rw (sq (P.reflection_perm i)) at reflection_perm-sq))
+
+      pub reflection_perm_self : (j : ι) → ⟦ P.reflection_perm i ⟧ (⟦ P.reflection_perm i ⟧ j) ≡ j
+      unfolding Injectiveᵖ
+      reflection_perm_self j = out_eq (
+          Embedding.injective P.root
+          ⬝ _
+          ⬝ _
+          ⬝ in_eq (rw (root-reflection_perm, root-reflection_perm, reflection_same) refl))
+
+      pub reflection_perm-Involutive : Involutive ⟦ P.reflection_perm i ⟧
+      reflection_perm-Involutive = Involutive.fold reflection_perm_self
+
+      pub reflection_perm_symm : Equiv.symm (P.reflection_perm i) ≡ P.reflection_perm i
+      reflection_perm_symm =
+          Involutive.symm_eq_self_of_Involutive (P.reflection_perm i) reflection_perm-Involutive
+
+      pub BijOn-reflection-root : BijOn ⟦ reflection ⟧ (Set.range ⟦ P.root ⟧) (Set.range ⟦ P.root ⟧)
+      unfolding reflection
+      BijOn-reflection-root =
+          Module.BijOn-reflection_of_MapsTo (in_eq (root-coroot-two (flip P) i))
+            MapsTo-reflection-root
+
+      pub reflection-image-eq : ⟦ reflection ⟧ '' Set.range ⟦ P.root ⟧ ≡ Set.range ⟦ P.root ⟧
+      reflection-image-eq = search (Up.Defs.RootPairing.BijOn-reflection-root, BijOn.image-eq)
+
+      -- The reflection associated to a coroot.
+      unfoldable pub coreflection : N ≃ₗ⟨ R ⟩ N
+      coreflection = Module.reflection (in_eq (root-coroot-two P i))
+
+      pub coroot-reflection_perm :
+          (j : ι) → ⟦ P.coroot ⟧ (⟦ P.reflection_perm i ⟧ j) ≡ ⟦ coreflection ⟧ (⟦ P.coroot ⟧ j)
+      unfolding DFunLike.coe LinearMap.smul_right Module.pre_reflection Module.reflection
+          coreflection
+      coroot-reflection_perm j = sym (out_eq (P.reflection_perm_coroot' i j))
+
+      pub MapsTo-coreflection-coroot :
+          MapsTo ⟦ coreflection ⟧ (Set.range ⟦ P.coroot ⟧) (Set.range ⟦ P.coroot ⟧)
+      unfolding Set.Unwrapᵖ Set.range ◌∈ᵖ◌
+      MapsTo-coreflection-coroot = MapsTo.fold λ x hx.
+          let h : ∥ ((j : ι) × (⟦ P.coroot ⟧ j ≡ x)) ∥₁ = dec hx in
+          obtain h λ j e.
+            rw (← e, ← coroot-reflection_perm j) (Set.mem-range_self (⟦ P.reflection_perm i ⟧ j))
+
+      pub coreflection_apply : (f : N) → ⟦ coreflection ⟧ f ≡ f - ⟦ root' P i ⟧ f • ⟦ P.coroot ⟧ i
+      unfolding DFunLike.coe LinearMap.smul_right Module.pre_reflection Module.reflection
+          coreflection
+      coreflection_apply f = refl
+
+      pub coreflection_apply_coroot : (j : ι)
+          → ⟦ coreflection ⟧ (⟦ P.coroot ⟧ j) ≡ ⟦ P.coroot ⟧ j - pairing P i j • ⟦ P.coroot ⟧ i
+      unfolding DFunLike.coe LinearMap.smul_right Module.pre_reflection Module.reflection
+          coreflection pairing
+      coreflection_apply_coroot j = refl
+
+      pub coreflection_apply_self : ⟦ coreflection ⟧ (⟦ P.coroot ⟧ i) ≡ - ⟦ P.coroot ⟧ i
+      unfolding Module.reflection coreflection
+      coreflection_apply_self = Module.reflection_apply_self (in_eq (root-coroot-two P i))
+
+      pub coreflection_same : (x : N) → ⟦ coreflection ⟧ (⟦ coreflection ⟧ x) ≡ x
+      unfolding Involutiveᵖ coreflection ∀ᵖ
+      coreflection_same x =
+          out_eq ((Module.Involutive-reflection (in_eq (root-coroot-two P i))) ⬝ x)
+
+      pub coreflection-inv : coreflection ⁻¹ ≡ coreflection
+      unfolding DFunLike.coe Involutive.to_perm Module.pre_reflection Module.reflection coreflection
+      coreflection-inv = refl
+
+      pub coreflection-sq : coreflection ^ₙ 2 ≡ 𝟙
+      unfolding DFunLike.coe Equiv.trans Involutive.to_perm LinearEquiv.refl LinearEquiv.trans
+          Module.reflection coreflection npow_rec
+      coreflection-sq = (mul-eq-one_iff_eq-inv {b = coreflection}).1 refl
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      pub BijOn-coreflection-coroot :
+          (i : ι) → BijOn ⟦ coreflection P i ⟧ (Set.range ⟦ P.coroot ⟧) (Set.range ⟦ P.coroot ⟧)
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ coreflection flip reflection
+      BijOn-coreflection-coroot i = BijOn-reflection-root (flip P) i
+
+      pub coreflection-image-eq :
+          (i : ι) → ⟦ coreflection P i ⟧ '' Set.range ⟦ P.coroot ⟧ ≡ Set.range ⟦ P.coroot ⟧
+      coreflection-image-eq i =
+          search (Up.Defs.RootPairing.BijOn-coreflection-coroot, BijOn.image-eq)
+
+      pub coreflection-eq-flip-reflection : (i : ι) → coreflection P i ≡ reflection (flip P) i
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ coreflection flip reflection
+      coreflection-eq-flip-reflection i = refl
+
+      pub reflection-reflection_perm : {i j : ι}
+          → reflection P (⟦ P.reflection_perm j ⟧ i)
+            ≡ reflection P j * reflection P i * reflection P j
+      unfolding LinearEquiv.trans LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          Module.pre_reflection Module.reflection coreflection flip reflection
+      reflection-reflection_perm {i} {j} = LinearEquiv.ext λ x.
+          (hr _ x
+            ∙ ap₂ (λ r v. x - r • v)
+                (ap (λ n. ⟦ ⟦ P.to_linear_map ⟧ x ⟧ n)
+                    (coroot-reflection_perm P j i ∙ hc j (⟦ P.coroot ⟧ i))
+                  ∙ map-sub (⟦ P.to_linear_map ⟧ x) (⟦ P.coroot ⟧ i) _
+                  ∙ ap (λ r. ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (⟦ P.coroot ⟧ i) - r)
+                      unfold DFunLike.coe in
+                        LinearMap.map-smulₛₗ (⟦ P.to_linear_map ⟧ x) _ (⟦ P.coroot ⟧ j)
+                        ∙ smul-eq-mul _ _)
+                (root-reflection_perm P j i ∙ hr j _))
+          ∙ fin x (⟦ P.root ⟧ i) (⟦ P.root ⟧ j) _ _ _ _
+          ∙ sym (
+              hr j _
+              ∙ ap₂ (λ u r. u - r • ⟦ P.root ⟧ j)
+                  (hr i _ ∙ ap₂ (λ u r. u - r • ⟦ P.root ⟧ i) (hr j x) (pf j x (⟦ P.coroot ⟧ i)))
+                  (pf i _ (⟦ P.coroot ⟧ j)
+                    ∙ ap₂ (λ u v. u - v * ⟦ ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ i) ⟧ (⟦ P.coroot ⟧ j))
+                        (pf j x (⟦ P.coroot ⟧ j)
+                          ∙ ap
+                              (λ r.
+                                ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (⟦ P.coroot ⟧ j)
+                                - ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (⟦ P.coroot ⟧ j) * r)
+                              (out_eq (P.root_coroot_two' j)))
+                        (pf j x (⟦ P.coroot ⟧ i))))
+          ∙ unfold DFunLike.coe in refl
+        where
+          hr : (k : ι) (y : M)
+              → ⟦ reflection P k ⟧ y ≡ y - ⟦ ⟦ P.to_linear_map ⟧ y ⟧ (⟦ P.coroot ⟧ k) • ⟦ P.root ⟧ k
+          hr k y = unfold DFunLike.coe in refl
+
+          hc : (k : ι) (n : N)
+              → ⟦ coreflection P k ⟧ n
+                ≡ n - ⟦ ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ k) ⟧ n • ⟦ P.coroot ⟧ k
+          hc k n = unfold DFunLike.coe in refl
+
+          pf : (k : ι) (y : M) (n : N)
+              → ⟦ ⟦ P.to_linear_map ⟧ (⟦ reflection P k ⟧ y) ⟧ n
+                ≡ ⟦ ⟦ P.to_linear_map ⟧ y ⟧ n
+                  - ⟦ ⟦ P.to_linear_map ⟧ y ⟧ (⟦ P.coroot ⟧ k)
+                    * ⟦ ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ k) ⟧ n
+          pf k y n =
+              ap (λ z. ⟦ ⟦ P.to_linear_map ⟧ z ⟧ n) (hr k y)
+              ∙ LinearMap.map-sub₂ P.to_linear_map y _ n
+              ∙ ap (λ r. ⟦ ⟦ P.to_linear_map ⟧ y ⟧ n - r)
+                  (LinearMap.map-smul₂ P.to_linear_map _ _ n ∙ smul-eq-mul _ _)
+
+          fin : (x a b : M) (s t p q : R)
+              → x - (s - q * t) • (a - p • b)
+                ≡ x - t • b - (s - t * q) • a - (t - t * # 2 - (s - t * q) * p) • b
+          fin x a b s t p q = by_module R (reify vectors) tt
+
+      pub reflection-dual_map-eq-coreflection : (i : ι)
+          → (LinearEquiv.dual_map (reflection P i)).to_linear_map ∘ₗ LinearMap.flip P.to_linear_map
+            ≡ LinearMap.flip P.to_linear_map ∘ₗ (coreflection P i).to_linear_map
+      unfolding DFunLike.coe LinearEquiv.dual_map LinearMap.dual_map LinearMap.flip
+          LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          Module.Dual.transpose Module.pre_reflection Module.reflection coreflection flip reflection
+      reflection-dual_map-eq-coreflection i = LinearMap.ext λ n. LinearMap.ext λ m.
+          let F = LinearMap.flip P.to_linear_map in
+          let s = ⟦ P.to_linear_map ⟧₂ m (⟦ P.coroot ⟧ i) in
+          map-sub (⟦ F ⟧ n) m (s • ⟦ P.root ⟧ i)
+          ∙ ap (λ y. ⟦ P.to_linear_map ⟧₂ m n - y)
+              (map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                  (⟦ F ⟧ n) s (⟦ P.root ⟧ i)
+                ∙ mul_comm s (⟦ P.to_linear_map ⟧₂ (⟦ P.root ⟧ i) n))
+          ∙ sym (
+              ap (λ f. ⟦ f ⟧ m)
+                (map-sub F n (⟦ root' P i ⟧ n • ⟦ P.coroot ⟧ i)
+                  ∙ ap (λ g. ⟦ F ⟧ n - g)
+                      (map-smul
+                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                        F (⟦ root' P i ⟧ n) (⟦ P.coroot ⟧ i))))
+
+      pub coroot-eq-coreflection_of_root-eq :
+          {i j k : ι} (hk : ⟦ P.root ⟧ k ≡ ⟦ reflection P i ⟧ (⟦ P.root ⟧ j))
+          → ⟦ P.coroot ⟧ k ≡ ⟦ coreflection P i ⟧ (⟦ P.coroot ⟧ j)
+      coroot-eq-coreflection_of_root-eq {i} {j} hk =
+          rw ((EmbeddingLike.apply_eq_iff_eq P.root).0 (hk ∙ sym (root-reflection_perm P i j)),
+            coroot-reflection_perm P i j)
+
+      pub coroot'-reflection_perm : {i j : ι}
+          → coroot' P (⟦ P.reflection_perm i ⟧ j) ≡ coroot' P j ∘ₗ (reflection P i).to_linear_map
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          Module.pre_reflection Module.reflection coreflection flip pairing reflection
+      coroot'-reflection_perm {i} {j} = LinearMap.ext λ y.
+          let f = ⟦ P.to_linear_map ⟧ y in
+          let c = pairing P i j in
+          let s = ⟦ P.to_linear_map ⟧₂ y (⟦ P.coroot ⟧ i) in
+          let t = ⟦ P.to_linear_map ⟧₂ y (⟦ P.coroot ⟧ j) in
+          ap (λ z. ⟦ P.to_linear_map ⟧₂ y z) (coroot-reflection_perm P i j)
+          ∙ map-sub {H = R} f (⟦ P.coroot ⟧ j) (c • ⟦ P.coroot ⟧ i)
+          ∙ ap (λ z. t - z)
+              (map-smul {Y = R}
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f c
+                  (⟦ P.coroot ⟧ i)
+                ∙ mul_comm c s)
+          ∙ sym (
+              map-sub {H = R} (coroot' P j) y (s • ⟦ P.root ⟧ i)
+              ∙ ap (λ z. t - z)
+                  (map-smul {Y = R}
+                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                    (coroot' P j) s (⟦ P.root ⟧ i)))
+
+      pub coroot'-reflection : {i j : ι} (y : M)
+          → ⟦ coroot' P j ⟧ (⟦ reflection P i ⟧ y) ≡ ⟦ coroot' P (⟦ P.reflection_perm i ⟧ j) ⟧ y
+      unfolding DFunLike.coe
+      coroot'-reflection y = sym (fun_ext⁻ (ap DFunLike.coe coroot'-reflection_perm) y)
+
+      pub pairing-reflection_perm : (i j k : ι)
+          → pairing P j (⟦ P.reflection_perm i ⟧ k) ≡ pairing P (⟦ P.reflection_perm i ⟧ j) k
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          Module.pre_reflection Module.reflection coreflection flip pairing reflection
+      pairing-reflection_perm i j k =
+          let a = ⟦ P.coroot ⟧ k in
+          let c = pairing P i k in
+          let d = pairing P j i in
+          let s = root' P j in
+          rw (coroot-reflection_perm P i k, root-reflection_perm P i j)
+            (map-sub s a (c • ⟦ P.coroot ⟧ i)
+              ∙ ap (λ z. pairing P j k - z)
+                  (map-smul
+                      ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ s
+                      c (⟦ P.coroot ⟧ i)
+                    ∙ mul_comm c d)
+              ∙ sym (
+                  ap (λ g. ⟦ g ⟧ a)
+                    (map-sub P.to_linear_map (⟦ P.root ⟧ j) (d • ⟦ P.root ⟧ i)
+                      ∙ ap (λ z. ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ j) - z)
+                          (map-smul
+                            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
+                              {σ = RingHom.id R}⦄
+                            P.to_linear_map d (⟦ P.root ⟧ i)))))
+
+      pub to_perf_pair-conj-reflection : (i : ι)
+          → ⟦ LinearEquiv.conj
+                (LinearMap.to_perf_pair P.to_linear_map ⦃ppp = P.is_perf_pair_to_linear_map⦄) ⟧
+              (reflection P i).to_linear_map
+            ≡ LinearMap.dual_map (coreflection P i).to_linear_map
+      unfolding DFunLike.coe LinearEquiv.arrow_congr LinearEquiv.arrow_congr_add_equiv
+          LinearEquiv.conj LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_top
+          LinearEquiv.trans LinearMap.cod_restrict LinearMap.dual_map LinearMap.flip
+          LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          LinearMap.to_perf_pair Module.Dual.transpose Module.pre_reflection Module.reflection
+          coreflection flip reflection Submodule.subtype
+      to_perf_pair-conj-reflection i = LinearMap.ext λ f. LinearMap.ext λ n.
+          let l = RootPairing-is_perf_pair_to_linear_map P in
+          let s =
+            DFunLike.coe (LinearEquiv.symm (LinearMap.to_perf_pair P.to_linear_map ⦃ppp = l⦄)) f in
+          let A = LinearMap.apply_symm_to_perf_pair_self P.to_linear_map ⦃ppp = l⦄ f in
+          let t = ⟦ P.to_linear_map ⟧₂ (⟦ P.root ⟧ i) n in
+          let c = ⟦ ⟦ P.to_linear_map ⟧ s ⟧ (⟦ P.coroot ⟧ i) in
+          ap (λ g. ⟦ g ⟧ n)
+            (map-sub P.to_linear_map s (c • ⟦ P.root ⟧ i)
+              ∙ ap₂ ◌-◌ A (
+                  map-smul
+                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                    P.to_linear_map c (⟦ P.root ⟧ i)))
+          ∙ ap (λ z. ⟦ f ⟧ n - z) (ap (◌* t) (ap (λ g. ⟦ g ⟧ (⟦ P.coroot ⟧ i)) A) ∙ mul_comm _ t)
+          ∙ sym (
+              map-sub f n (⟦ root' P i ⟧ n • ⟦ P.coroot ⟧ i)
+              ∙ ap (λ z. ⟦ f ⟧ n - z)
+                  (map-smul
+                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f
+                    (⟦ root' P i ⟧ n) (⟦ P.coroot ⟧ i)))
+
+      pub to_perf_pair-flip-conj-coreflection-is_perf_pair :
+          LinearMap.IsPerfPair (LinearMap.flip P.to_linear_map)
+      to_perf_pair-flip-conj-coreflection-is_perf_pair =
+          LinearMap.flip-is_perf_pair ⦃ppp = P.is_perf_pair_to_linear_map⦄
+
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      pub to_perf_pair-flip-conj-coreflection : (i : ι)
+          → ⟦ LinearEquiv.conj (
+                LinearMap.to_perf_pair
+                  (LinearMap.flip P.to_linear_map)
+                  ⦃ppp = to_perf_pair-flip-conj-coreflection-is_perf_pair P⦄) ⟧
+              (coreflection P i).to_linear_map
+            ≡ LinearMap.dual_map (reflection P i).to_linear_map
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ coreflection flip reflection
+      to_perf_pair-flip-conj-coreflection i = to_perf_pair-conj-reflection (flip P) i
+
+      pub pairing-reflection_perm_self_left :
+          (i j : ι) → pairing P (⟦ P.reflection_perm i ⟧ i) j ≡ - pairing P i j
+      unfolding pairing
+      pairing-reflection_perm_self_left i j =
+          let s : ⟦ P.root ⟧ i - ⟦ P.to_linear_map ⟧₂ (⟦ P.root ⟧ i) (⟦ P.coroot ⟧ i) • ⟦ P.root ⟧ i
+              ≡ - ⟦ P.root ⟧ i =
+            ap (λ c. ⟦ P.root ⟧ i - c • ⟦ P.root ⟧ i)
+              (root-coroot-eq-pairing P i i ∙ pairing_same P i)
+            ∙ ap (λ v. ⟦ P.root ⟧ i - v) (two-smul R (⟦ P.root ⟧ i))
+            ∙ sub-add_cancel_left _ _ in
+          ap (λ x. ⟦ P.to_linear_map ⟧₂ x (⟦ P.coroot ⟧ j)) (sym (reflection_perm-root P i i) ∙ s)
+          ∙ LinearMap.map-neg₂ P.to_linear_map (⟦ P.root ⟧ i) (⟦ P.coroot ⟧ j)
+
+      pub pairing-reflection_perm_self_right :
+          (i j : ι) → pairing P i (⟦ P.reflection_perm j ⟧ j) ≡ - pairing P i j
+      unfolding pairing
+      pairing-reflection_perm_self_right i j =
+          let s : ⟦ P.coroot ⟧ j
+                - ⟦ P.to_linear_map ⟧₂ (⟦ P.root ⟧ j) (⟦ P.coroot ⟧ j) • ⟦ P.coroot ⟧ j
+              ≡ - ⟦ P.coroot ⟧ j =
+            ap (λ c. ⟦ P.coroot ⟧ j - c • ⟦ P.coroot ⟧ j)
+              (root-coroot-eq-pairing P j j ∙ pairing_same P j)
+            ∙ ap (λ v. ⟦ P.coroot ⟧ j - v) (two-smul R (⟦ P.coroot ⟧ j))
+            ∙ sub-add_cancel_left _ _ in
+          ap (λ y. ⟦ P.to_linear_map ⟧₂ (⟦ P.root ⟧ i) y) (sym (reflection_perm-coroot P j j) ∙ s)
+          ∙ map-neg (⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ i)) (⟦ P.coroot ⟧ j)
+
+      pub index_neg-neg-neg : (i : ι)
+          → ⟦ P.reflection_perm (⟦ P.reflection_perm i ⟧ i) ⟧ (⟦ P.reflection_perm i ⟧ i) ≐ i
+      index_neg-neg-neg i = in_eq (
+          Injective.unfold (Embedding.injective P.root) _ _ (
+            rw (root-reflection_perm, reflection_apply_self, root-reflection_perm,
+                reflection_apply_self, neg-neg)
+              refl))
+
+      -- The indexing set of a root pairing carries an involutive negation, corresponding to the
+      -- negation of a root / coroot.
+      abbrev pub index_neg : InvolutiveNeg ι
+      index_neg = record {
+        to_neg = record { neg = λ i. ⟦ P.reflection_perm i ⟧ i };
+        neg_neg' = index_neg-neg-neg;
+      }
+
+      pub index_neg-neg : (i : ι) → -◌ ⦃i = index_neg.to_neg⦄ i ≡ ⟦ P.reflection_perm i ⟧ i
+      index_neg-neg i = search
+
+      pub ne-neg :
+          (i : ι) ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃domR : IsDomain R⦄ → i ≢ -◌ ⦃i = index_neg.to_neg⦄ i
+      ne-neg i = λ c.
+          let e : ⟦ P.root ⟧ i ≡ - ⟦ P.root ⟧ i =
+            ap (λ x. ⟦ P.root ⟧ x) c ∙ root-reflection_perm P i i ∙ reflection_apply_self P i in
+          let z : ◌•◌ {M = R} (#◌ 2) (⟦ P.root ⟧ i) ≡ 𝟘 =
+            rw (two-smul R) (eq-neg_iff_add-eq-zero.0 e) in
+          or_elim
+            ((smul-eq-zero
+                ⦃tfRM = Module.IsReflexive.to_is_torsion_free R M
+                  ⦃refRM = Module.IsReflexive.of_IsPerfPair P.to_linear_map
+                    ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄⦄⦄).0
+              z)
+            (λ a. NeZero.out a) λ b. ne-zero P i b
+
+      pub root-eq-neg_iff :
+          {i j : ι} → ⟦ P.root ⟧ i ≡ - ⟦ P.root ⟧ j ↔ i ≡ ⟦ P.reflection_perm j ⟧ j
+      unfolding Injectiveᵖ
+      root-eq-neg_iff {i} {j} =
+          (λ h. out_eq (
+              (Embedding.injective P.root)
+              ⬝ i
+              ⬝ _
+              ⬝ in_eq (h ∙ sym (reflection_apply_self P j) ∙ sym (root-reflection_perm P j j))),
+            λ h. rw (h, root-reflection_perm P j j, reflection_apply_self P j))
+
+      pub root-eq-neg_iffᵖ :
+          {i j : ι} → ⟦ P.root ⟧ i ≡ᵖ - ⟦ P.root ⟧ j ≡ i ≡ᵖ ⟦ P.reflection_perm j ⟧ j
+      root-eq-neg_iffᵖ {i} {j} = eqv (root-eq-neg_iff {i = i} {j = j})
+
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      pub coroot-eq-neg_iff :
+          {i j : ι} → ⟦ P.coroot ⟧ i ≡ - ⟦ P.coroot ⟧ j ↔ i ≡ ⟦ P.reflection_perm j ⟧ j
+      unfolding flip
+      coroot-eq-neg_iff = root-eq-neg_iff (flip P)
+
+      pub neg-mem-range-root_iff : {x : M} → - x ∈ Set.range ⟦ P.root ⟧ ↔ x ∈ Set.range ⟦ P.root ⟧
+      neg-mem-range-root_iff {x} =
+          (aux x, λ h. aux (- x) (subst (λ z. z ∈ Set.range ⟦ P.root ⟧) (sym (neg-neg x)) h))
+        where
+          aux : (y : M) → - y ∈ Set.range ⟦ P.root ⟧ → y ∈ Set.range ⟦ P.root ⟧
+          aux y h = obtain (Set.mem-range.0 h) λ i hi. Set.mem-range.1 (
+              ∣ (⟦ P.reflection_perm i ⟧ i,
+                root-reflection_perm P i i ∙ reflection_apply_self P i ∙ neg-eq_iff_eq-neg.1 hi) ∣₁)
+
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        (P : RootPairing ι R M N) where
+      pub neg-mem-range-coroot_iff :
+          {x : N} → - x ∈ Set.range ⟦ P.coroot ⟧ ↔ x ∈ Set.range ⟦ P.coroot ⟧
+      unfolding flip
+      neg-mem-range-coroot_iff = neg-mem-range-root_iff (flip P)
+
+      pub neg-root-mem : (i : ι) → - ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
+      neg-root-mem i =
+          rw (root-reflection_perm P i i, reflection_apply_self P i) at
+            (Set.mem-range_self {f = ⟦ P.root ⟧} (⟦ P.reflection_perm i ⟧ i))
+
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      pub neg-coroot-mem :
+          (P : RootPairing ι R M N) (i : ι) → - ⟦ P.coroot ⟧ i ∈ Set.range ⟦ P.coroot ⟧
+      unfolding flip
+      neg-coroot-mem P i = neg-root-mem (flip P) i
+
+      pub smul-coroot-eq_of_root-eq-smul :
+          ⦃finι : Finite ι⦄ ⦃udN : HasUniqueDiv N⦄ {P : RootPairing ι R M N} (i j : ι) (t : R)
+          (h : ⟦ P.root ⟧ j ≡ t • ⟦ P.root ⟧ i)
+          → t • ⟦ P.coroot ⟧ j ≡ ⟦ P.coroot ⟧ i
+      unfolding LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right Module.reflection coreflection
+          pairing
+      smul-coroot-eq_of_root-eq-smul {P} i j t h =
+          unfold DFunLike.coe in
+          let hij : t * pairing P i j ≡ # 2 =
+            simp
+              (map-smul {Y = R}
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                  (coroot' P j) t (⟦ P.root ⟧ i),
+                root-coroot'-eq-pairing P j i, pairing_same P j)
+              at (sym (LinearMap.congr_arg {f = coroot' P j} h)) in
+          Module.eq_of_MapsTo-reflection_of_mem {f = root' P i} {g = root' P i}
+            (Set.Finite.range ⟦ P.coroot ⟧)
+            (simp
+              (map-smul {F = Module.Dual R N} {X = N} {Y = R}
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄,
+                root'-coroot-eq-pairing, hij))
+            (simp pairing_same)
+            (simp
+              (map-smul {F = Module.Dual R N} {X = N} {Y = R}
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄,
+                root'-coroot-eq-pairing, hij))
+            (simp pairing_same)
+            (simp
+              (λ (x : N).
+                let a : ⟦ Module.pre_reflection (t • ⟦ P.coroot ⟧ j) (root' P i) ⟧ x
+                    ≡ DFunLike.coe (coreflection P j) x =
+                  let h' : root' P j ≡ t • root' P i = LinearMap.ext λ _.
+                    simp (LinearMap.smul_apply {R₂ = R} {S = R} {M₂ = R} _, h,
+                      map-smul {F = M →ₗ⟨ R ⟩ N →ₗ⟨ R ⟩ R} {X = M} {Y = N →ₗ⟨ R ⟩ R}
+                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
+                          {σ = RingHom.id R}⦄) in
+                  simp (Module.pre_reflection_apply, smul_comm {M = R} {N = R} {α = N} _, h',
+                    LinearMap.smul_apply {R₂ = R} {S = R} {M₂ = R} _, mul-smul {α = R} {β = N} _) in
+                a)
+              (MapsTo-coreflection-coroot P j))
+            (MapsTo-coreflection-coroot P i) (Set.mem-range_self i)
+
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    pub coroot-eq-smul-coroot_iff :
+        ⦃finι : Finite ι⦄ ⦃udM : HasUniqueDiv M⦄ ⦃udN : HasUniqueDiv N⦄ {P : RootPairing ι R M N}
+        {i j : ι} {t : R}
+        → ⟦ P.coroot ⟧ i ≡ t • ⟦ P.coroot ⟧ j ↔ ⟦ P.root ⟧ j ≡ t • ⟦ P.root ⟧ i
+    unfolding flip
+    coroot-eq-smul-coroot_iff {P} {i} {j} {t} =
+        (λ h. sym (smul-coroot-eq_of_root-eq-smul {P = flip P} j i t h),
+          λ h. sym (smul-coroot-eq_of_root-eq-smul {P = P} i j t h))
+
+    mod _ (P : RootPairing ι R M N) where
+      pub mem-range-root_of_mem-range-reflection_of_mem-range-root :
+          {r : M ≃ₗ⟨ R ⟩ M} {α : M} (hr : r ∈ Set.range (reflection P))
+          (hα : α ∈ Set.range ⟦ P.root ⟧)
+          → r • α ∈ Set.range ⟦ P.root ⟧
+      mem-range-root_of_mem-range-reflection_of_mem-range-root hr hα =
+          obtain (Set.mem-range.0 hr) λ i hi. obtain (Set.mem-range.0 hα) λ j hj.
+            Set.mem-range.1
+              (∣ (⟦ P.reflection_perm i ⟧ j, rw (← hi, ← hj) (root-reflection_perm P i j)) ∣₁)
+
+      pub mem-range-coroot_of_mem-range-coreflection_of_mem-range-coroot :
+          {r : N ≃ₗ⟨ R ⟩ N} {α : N} (hr : r ∈ Set.range (coreflection P))
+          (hα : α ∈ Set.range ⟦ P.coroot ⟧)
+          → r • α ∈ Set.range ⟦ P.coroot ⟧
+      mem-range-coroot_of_mem-range-coreflection_of_mem-range-coroot hr hα =
+          obtain (Set.mem-range.0 hr) λ i hi. obtain (Set.mem-range.0 hα) λ j hj.
+            Set.mem-range.1
+              (∣ (⟦ P.reflection_perm i ⟧ j, rw (← hi, ← hj) (coroot-reflection_perm P i j)) ∣₁)
+
+      pub pairing-smul-root-eq : (i j k : ι) (hij : P.reflection_perm i ≡ P.reflection_perm j)
+          → pairing P k i • ⟦ P.root ⟧ i ≡ pairing P k j • ⟦ P.root ⟧ j
+      pairing-smul-root-eq i j k hij =
+          let h : ⟦ reflection P i ⟧ (⟦ P.root ⟧ k) ≡ ⟦ reflection P j ⟧ (⟦ P.root ⟧ k) =
+            sym (root-reflection_perm P i k)
+            ∙ ap (λ e. ⟦ P.root ⟧ (⟦ e ⟧ k)) hij
+            ∙ root-reflection_perm P j k in
+          sub_right_inj.0 (rw (reflection_apply_root P i k, reflection_apply_root P j k) at h)
+
+      pub pairing-smul-coroot-eq : (i j k : ι) (hij : P.reflection_perm i ≡ P.reflection_perm j)
+          → pairing P i k • ⟦ P.coroot ⟧ i ≡ pairing P j k • ⟦ P.coroot ⟧ j
+      pairing-smul-coroot-eq i j k hij = sub_right_inj.0 (
+          rw (coreflection_apply_coroot P i k, coreflection_apply_coroot P j k) at
+            (sym (coroot-reflection_perm P i k)
+              ∙ ap (λ e. ⟦ P.coroot ⟧ (⟦ e ⟧ k)) hij
+              ∙ coroot-reflection_perm P j k))
+
+      pub two-nsmul-reflection-eq_of_perm-eq :
+          (i j : ι) (hij : P.reflection_perm i ≡ P.reflection_perm j)
+          → ℕ# 2 • ⟦ reflection P i ⟧ ≡ ℕ# 2 • ⟦ reflection P j ⟧
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right
+          Module.pre_reflection Module.reflection flip reflection
+      two-nsmul-reflection-eq_of_perm-eq i j hij = fun_ext λ x.
+          let s =
+            Nat.cast-of_nat {R = R}
+              ⦃altn = Nat.at_least_two_hadd 1 ⦃nzn = Nat.ne_zero_succ {n = 0}⦄⦄ in
+          let t = λ (v : M). sym (Nat.cast-smul-eq-nsmul R 2 v) ∙ ap (◌• v) s in
+          let ri = ⟦ P.root ⟧ i in
+          let r = ⟦ P.root ⟧ j in
+          let ci = ⟦ P.coroot ⟧ i in
+          let cj = ⟦ P.coroot ⟧ j in
+          let a = ⟦ P.to_linear_map ⟧₂ x ci in
+          let b = ⟦ P.to_linear_map ⟧₂ x cj in
+          let c = pairing P i j in
+          smul-sub (ℕ# 2) x (a • ri)
+          ∙ ap (λ (y : M). ℕ# 2 • x - y)
+              (smul_comm ⦃i = AddMonoid.nat_smul_comm_class⦄ (ℕ# 2) a ri
+                ∙ ap (a •◌) (
+                    t ri
+                    ∙ ap (◌• ri) (sym (pairing_same P i))
+                    ∙ sym (pairing-smul-root-eq j i i (sym hij)))
+                ∙ smul_comm a c r
+                ∙ sym (smul_assoc c a r)
+                ∙ ap (◌• r) (
+                    sym (
+                      map-smul {M = R} {Y = R}
+                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                        (⟦ P.to_linear_map ⟧ x) c ci)
+                    ∙ ap (λ (y : N). ⟦ P.to_linear_map ⟧₂ x y)
+                        (sym (pairing-smul-coroot-eq j i j (sym hij))
+                          ∙ ap (◌• cj) (pairing_same P j))
+                    ∙ map-smul {M = R} {Y = R}
+                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                        (⟦ P.to_linear_map ⟧ x) (# 2) cj)
+                ∙ smul_assoc {M = R} (# 2) b r
+                ∙ sym (t (b • r)))
+          ∙ sym (smul-sub (ℕ# 2) x (b • r))
+
+      pub reflection_perm-eq-reflection_perm_iff_of_IsSMulRegular :
+          (i j : ι) (h2 : IsSMulRegular M (ℕ# 2))
+          → P.reflection_perm i ≡ P.reflection_perm j ↔ reflection P i ≡ reflection P j
+      unfolding DFunLike.coe Injectiveᵖ IsSMulRegularᵖ
+      reflection_perm-eq-reflection_perm_iff_of_IsSMulRegular i j h2 =
+          (λ h. Injective.unfold DFunLike.coe-Injective _ _ (
+              Injective.unfold (IsSMulRegular.pi {f = λ _. M} {α = Prim.Native.Nat.ℕ} λ _. h2) _ _
+                (two-nsmul-reflection-eq_of_perm-eq i j h)),
+            λ h. Equiv.ext λ k.
+              Injective.unfold (Embedding.injective P.root) _ _
+                (rw (root-reflection_perm, root-reflection_perm, h)))
+
+      pub reflection_perm-eq-reflection_perm_iff_of_span : (i j : ι)
+          → P.reflection_perm i ≡ P.reflection_perm j ↔ (
+              (x : M)
+              → x ∈ Submodule.span R (Set.range ⟦ P.root ⟧)
+              → ⟦ reflection P i ⟧ x ≡ ⟦ reflection P j ⟧ x)
+      unfolding Set.range
+      reflection_perm-eq-reflection_perm_iff_of_span i j =
+          (λ h _.
+              Submodule.span_induction
+                {p = λ x _. DFunLike.coe (reflection P i) x ≡ DFunLike.coe (reflection P j) x}
+                (λ x hx.
+                  obtain {P = λ k. ⟦ P.root ⟧ k ≐ x} (out_ex unfold Set ◌∈ᵖ◌ in hx) λ (k : ι) h'.
+                    rw (← out_eq h', ← root-reflection_perm P i k, h, ← root-reflection_perm))
+                (rw (map-zero (reflection P i), map-zero))
+                (λ x y _ _ hx hy. rw (map-add {N = M} (reflection P i) x y, hx, hy, map-add))
+                λ t x _ hx.
+                  rw
+                    (map-smul
+                        ⦃mahF = unfold DFunLike.coe in
+                          SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                        (reflection P i) t x,
+                      hx,
+                      map-smul
+                        ⦃mahF = unfold DFunLike.coe in
+                          SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄),
+            λ h. Equiv.Perm.ext λ k. Injective.unfold (Embedding.injective P.root) _ _ (
+              simp (root-reflection_perm P i k,
+                h (⟦ P.root ⟧ k)
+                  unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                    Set.Subset.unfold Submodule.subset-span _ (Set.mem-range_self k),
+                root-reflection_perm P j k)))
+
+      pub reflection_perm-eq-reflection_perm_iff : ⦃rsP : IsRootSystem P⦄ (i j : ι)
+          → P.reflection_perm i ≡ P.reflection_perm j ↔ reflection P i ≡ reflection P j
+      reflection_perm-eq-reflection_perm_iff i j =
+          (λ h. LinearEquiv.ext λ x.
+              (reflection_perm-eq-reflection_perm_iff_of_span i j).0 h x
+                (rw IsRootSystem.span-root-eq-top Submodule.mem-top),
+            λ h. Equiv.ext λ k.
+              Injective.unfold (Embedding.injective P.root) _ _
+                (rw (root-reflection_perm, root-reflection_perm, h)))
+
+      pub to_perf_pair-comp-root :
+          ⟦ LinearMap.to_perf_pair P.to_linear_map ⦃ppp = P.is_perf_pair_to_linear_map⦄ ⟧
+            ∘ ⟦ P.root ⟧
+          ≡ root' P
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          LinearMap.to_perf_pair Submodule.subtype
+      to_perf_pair-comp-root = refl
+
+      pub to_perf_pair-flip-comp-coroot :
+          ⟦ LinearMap.to_perf_pair
+              (LinearMap.flip P.to_linear_map)
+              ⦃ppp = to_perf_pair-flip-conj-coreflection-is_perf_pair P⦄ ⟧
+            ∘ ⟦ P.coroot ⟧
+          ≡ coroot' P
+      unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.to_perf_pair Submodule.subtype
+      to_perf_pair-flip-comp-coroot = refl
+
+      -- The Coxeter Weight of a pair gives the weight of an edge in a Coxeter diagram, when it is
+      -- finite.  It is 4 cos² θ, where `θ` describes the dihedral angle between hyperplanes.
+      unfoldable pub coxeter_weight : (i j : ι) → R
+      coxeter_weight i j = pairing P i j * pairing P j i
+
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    pub coxeter_weight-flip :
+        (P : RootPairing ι R M N) (i j : ι) → coxeter_weight (flip P) i j ≡ coxeter_weight P i j
+    unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ coxeter_weight flip pairing
+    coxeter_weight-flip P i j = mul_comm _ _
+
+    pub coxeter_weight-swap :
+        (P : RootPairing ι R M N) (i j : ι) → coxeter_weight P i j ≡ coxeter_weight P j i
+    unfolding coxeter_weight
+    coxeter_weight-swap P i j = mul_comm _ _
+
+    unfoldable pub IsOrthogonalᵖ : (P : RootPairing ι R M N) (i j : ι) → Ω
+    IsOrthogonalᵖ P i j = code_of (pairing P i j ≡ 𝟘 × pairing P j i ≡ 𝟘)
+
+    -- Two roots are orthogonal when they are fixed by each others' reflections.
+    abbrev pub IsOrthogonal : (P : RootPairing ι R M N) (i j : ι) → Type 0
+    IsOrthogonal P i j = El (IsOrthogonalᵖ P i j)
+
+    pub is_orthogonal_symm :
+        (P : RootPairing ι R M N) (i j : ι) → IsOrthogonal P i j ↔ IsOrthogonal P j i
+    unfolding IsOrthogonalᵖ
+    is_orthogonal_symm P i j =
+        (λ h. in_and (out_and h).1 (out_and h).0, λ h. in_and (out_and h).1 (out_and h).0)
+
+  pub mod IsOrthogonal where
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+      mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+          ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄
+          ⦃modRN : Module R N⦄ where
+        pub comm : (P : RootPairing ι R M N) (i j : ι) (h : IsOrthogonal P i j)
+            → Commute (reflection P i) (reflection P j)
+        unfolding DFunLike.coe LinearEquiv.trans LinearMap.flip LinearMap.mk₂'ₛₗ
+            LinearMap.smul_right Module.pre_reflection Module.reflection IsOrthogonalᵖ
+            RootPairing.flip pairing reflection
+        comm P i j h = (Commute.iff_eq _ _).1 (
+            LinearEquiv.ext λ x.
+              let g : El (pairing P i j ≡ᵖ 𝟘 ∧ᵖ pairing P j i ≡ᵖ 𝟘) = h in
+              cm i j (out_eq (g ⬝₁)) x ∙ sw _ _ _ ∙ sym (cm j i (out_eq (g ⬝₀)) x))
+          where
+            hr : (k : ι) (y : M)
+                → ⟦ reflection P k ⟧ y
+                  ≡ y - ⟦ ⟦ P.to_linear_map ⟧ y ⟧ (⟦ P.coroot ⟧ k) • ⟦ P.root ⟧ k
+            hr k y = refl
+
+            cm : (k l : ι) (z : ⟦ ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ l) ⟧ (⟦ P.coroot ⟧ k) ≡ 𝟘) (x : M)
+                → ⟦ reflection P k ⟧ (⟦ reflection P l ⟧ x)
+                  ≡ x
+                    - ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (⟦ P.coroot ⟧ l) • ⟦ P.root ⟧ l
+                    - ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (⟦ P.coroot ⟧ k) • ⟦ P.root ⟧ k
+            cm k l z x =
+                hr k _
+                ∙ ap₂ (λ y r. y - r • ⟦ P.root ⟧ k) (hr l x)
+                    (ap (λ y. ⟦ ⟦ P.to_linear_map ⟧ y ⟧ (⟦ P.coroot ⟧ k)) (hr l x)
+                      ∙ LinearMap.map-sub₂ P.to_linear_map x _ _
+                      ∙ ap (λ r. ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (⟦ P.coroot ⟧ k) - r)
+                          (LinearMap.map-smul₂ P.to_linear_map _ _ _
+                            ∙ smul-eq-mul _ _
+                            ∙ ap (λ r. ⟦ ⟦ P.to_linear_map ⟧ x ⟧ (⟦ P.coroot ⟧ l) * r) z
+                            ∙ mul-zero _)
+                      ∙ sub-zero _)
+
+            sw : (u v w : M) → u - v - w ≡ u - w - v
+            sw u v w = by_abel (reify vectors) tt
+
+        pub fold : {P : RootPairing ι R M N} {i j : ι} (h : pairing P i j ≡ 𝟘 × pairing P j i ≡ 𝟘)
+            → IsOrthogonal P i j
+        unfolding IsOrthogonalᵖ
+        fold h = enc h
+
+        pub «unfold» : {P : RootPairing ι R M N} {i j : ι} (h : IsOrthogonal P i j)
+            → pairing P i j ≡ 𝟘 × pairing P j i ≡ 𝟘
+        unfolding IsOrthogonalᵖ
+        «unfold» h = dec h
+
+        pub flip : {P : RootPairing ι R M N} {i j : ι} (h : IsOrthogonal P i j)
+            → IsOrthogonal (RootPairing.flip P) i j
+        unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ IsOrthogonalᵖ RootPairing.flip
+            pairing ◌∧ᵖ◌
+        flip h = in_and (out_and h).1 (out_and h).0
+
+        pub symm : {P : RootPairing ι R M N} {i j : ι} (h : IsOrthogonal P i j) → IsOrthogonal P j i
+        symm h = fold ((«unfold» h).1, («unfold» h).0)
+
+        pub reflection_apply_left : {P : RootPairing ι R M N} {i j : ι} (h : IsOrthogonal P i j)
+            → ⟦ reflection P j ⟧ (⟦ P.root ⟧ i) ≡ ⟦ P.root ⟧ i
+        unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.smul_right
+            Module.pre_reflection Module.reflection RootPairing.flip pairing reflection
+        reflection_apply_left h = simp ((«unfold» h).0, zero-smul R {A = M} _, sub-zero {G = M} _)
+
+        pub reflection_apply_right : {P : RootPairing ι R M N} {i j : ι} (h : IsOrthogonal P j i)
+            → ⟦ reflection P j ⟧ (⟦ P.root ⟧ i) ≡ ⟦ P.root ⟧ i
+        reflection_apply_right h = search (reflection_apply_left, symm)
+
+      mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+          ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+          {P : RootPairing ι R M N} {i j : ι} where
+        pub coreflection_apply_left :
+            (h : IsOrthogonal P i j) → ⟦ coreflection P j ⟧ (⟦ P.coroot ⟧ i) ≡ ⟦ P.coroot ⟧ i
+        unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ coreflection RootPairing.flip
+            reflection
+        coreflection_apply_left h = reflection_apply_left (flip h)
+
+        pub coreflection_apply_right :
+            (h : IsOrthogonal P j i) → ⟦ coreflection P j ⟧ (⟦ P.coroot ⟧ i) ≡ ⟦ P.coroot ⟧ i
+        unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ coreflection RootPairing.flip
+            reflection
+        coreflection_apply_right h = reflection_apply_right (flip h)
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {P : RootPairing ι R M N} where
+      pub IsFixedPt-reflection_of_IsOrthogonal :
+          {j : ι} {s : Set ι} (hj : (i : ι) → i ∈ s → IsOrthogonal P j i) {x : M}
+          (hx : x ∈ Submodule.span R (⟦ P.root ⟧ '' s))
+          → IsFixedPt ⟦ reflection P j ⟧ x
+      unfolding DFunLike.coe Set Set.image ◌∈ᵖ◌
+      IsFixedPt-reflection_of_IsOrthogonal {j} {s} hj hx = IsFixedPt.fold (out_eq (
+            Submodule.span_induction {p = λ y _. El (DFunLike.coe (reflection P j) y ≡ᵖ y)}
+              (λ u hu. obtain {P = λ i. i ∈ s × ⟦ P.root ⟧ i ≡ u} (dec hu) λ (i : ι) (his, e).
+                in_eq (rw (← e) (IsOrthogonal.reflection_apply_right (hj i his))))
+              (in_eq (map-zero {M = M} (reflection P j)))
+              (λ a b _ _ ha hb.
+                in_eq (map-add (reflection P j) a b ∙ ap₂ ◌+◌ (out_eq ha) (out_eq hb)))
+              (λ t u _ hu. in_eq (
+                map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                  (reflection P j) t u
+                ∙ ap (t •◌) (out_eq hu)))
+              hx))
+
+      pub reflection_perm-eq_of_pairing-eq-zero :
+          {i j : ι} (h : pairing P j i ≡ 𝟘) → ⟦ P.reflection_perm i ⟧ j ≡ j
+      unfolding DFunLike.coe Injectiveᵖ pairing
+      reflection_perm-eq_of_pairing-eq-zero {i} {j} h =
+          let h' : ⟦ ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ j) ⟧ (⟦ P.coroot ⟧ i) ≡ 𝟘 = h in
+          out_eq (
+            Embedding.injective P.root
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                sym (out_eq (P.reflection_perm_root' i j))
+                ∙ rw h' (ap (λ z. ⟦ P.root ⟧ j - z) (zero-smul R (⟦ P.root ⟧ i)) ∙ sub-zero _)))
+
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
+        {P : RootPairing ι R M N} {i j : ι} where
+      pub reflection_perm-eq_of_pairing-eq-zero' :
+          (h : pairing P i j ≡ 𝟘) → ⟦ P.reflection_perm i ⟧ j ≡ j
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ flip pairing
+      reflection_perm-eq_of_pairing-eq-zero' h =
+          reflection_perm-eq_of_pairing-eq-zero {P = flip P} h
+
+      pub reflection_perm-eq_iff_smul-root :
+          ⟦ P.reflection_perm i ⟧ j ≡ j ↔ pairing P j i • ⟦ P.root ⟧ i ≡ 𝟘
+      unfolding DFunLike.coe Injectiveᵖ pairing
+      reflection_perm-eq_iff_smul-root =
+          (λ e. sub-eq_self.0 (reflection_perm-root P i j ∙ ap ⟦ P.root ⟧ e),
+            λ h.
+              let h' : ⟦ ⟦ P.to_linear_map ⟧ (⟦ P.root ⟧ j) ⟧ (⟦ P.coroot ⟧ i) • ⟦ P.root ⟧ i ≡ 𝟘 =
+                h in
+              out_eq (
+                (Embedding.injective P.root)
+                ⬝ _
+                ⬝ _
+                ⬝ in_eq (sym (reflection_perm-root P i j) ∙ rw (h', sub-zero) refl)))
+
+    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+      pub reflection_perm-eq_iff_smul-coroot : {P : RootPairing ι R M N} {i j : ι}
+          → ⟦ P.reflection_perm i ⟧ j ≡ j ↔ pairing P i j • ⟦ P.coroot ⟧ i ≡ 𝟘
+      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ flip pairing
+      reflection_perm-eq_iff_smul-coroot {P} = reflection_perm-eq_iff_smul-root {P = flip P}
+
+      pub pairing-eq-zero_iff :
+          ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃domR : IsDomain R⦄ ⦃tfRM : Module.IsTorsionFree R M⦄
+          {P : RootPairing ι R M N} {i j : ι}
+          → pairing P i j ≡ 𝟘 ↔ pairing P j i ≡ 𝟘
+      pairing-eq-zero_iff {P} = (f, f)
+        where
+          f : {a b : ι} → pairing P a b ≡ 𝟘 → pairing P b a ≡ 𝟘
+          f {a} e =
+              or_elim
+                (smul-eq-zero.0 (
+                  (reflection_perm-eq_iff_smul-root {P = P}).0
+                    (reflection_perm-eq_of_pairing-eq-zero' e)))
+                (λ x. x) λ y. absurd (ne-zero P a y)
+
+      pub pairing-eq-zero_iff' :
+          ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃domR : IsDomain R⦄ {P : RootPairing ι R M N} {i j : ι}
+          → pairing P i j ≡ 𝟘 ↔ pairing P j i ≡ 𝟘
+      pairing-eq-zero_iff' {P} =
+          pairing-eq-zero_iff
+            ⦃tfRM = Module.IsReflexive.to_is_torsion_free R M
+              ⦃refRM = Module.IsReflexive.of_IsPerfPair P.to_linear_map
+                ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄⦄⦄
+
+      pub coxeter_weight-zero_iff_IsOrthogonal :
+          ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃domR : IsDomain R⦄ {P : RootPairing ι R M N} {i j : ι}
+          → coxeter_weight P i j ≡ 𝟘 ↔ IsOrthogonal P i j
+      unfolding IsOrthogonalᵖ coxeter_weight
+      coxeter_weight-zero_iff_IsOrthogonal {P} {i} {j} =
+          let this =
+            Module.IsReflexive.of_IsPerfPair P.to_linear_map ⦃ppp = P.is_perf_pair_to_linear_map⦄ in
+          simp (mul-eq-zero {M₀ = R} {a = _},
+              pairing-eq-zero_iff ⦃tfRM = Module.IsReflexive.to_is_torsion_free R M ⦃refRM = this⦄⦄
+                {P = P} {i = i} {j = j},
+              ∨_self, decode, logic)
+            tt
+
+  pub mod IsOrthogonal where
+    pub iff_pairing-eq-zero {ℓ κ μ ν} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+        {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃domR : IsDomain R⦄
+        ⦃tfRM : Module.IsTorsionFree R M⦄ {P : RootPairing ι R M N} {i j : ι}
+        → IsOrthogonal P i j ↔ pairing P i j ≡ 𝟘
+    iff_pairing-eq-zero ⦃h⦄ = (λ h. («unfold» h).0, λ h. fold (h, pairing-eq-zero_iff.0 h))
+
+  pub IsFixedPt-reflection_perm_iff {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ {P : RootPairing ι R M N} {i j : ι}
+      → IsFixedPt ⟦ P.reflection_perm i ⟧ j ↔ pairing P i j ≡ 𝟘
+  unfolding IsFixedPtᵖ
+  IsFixedPt-reflection_perm_iff ⦃tfRM⦄ {P} {i} {j} =
+      simp (reflection_perm-eq_iff_smul-root, smul-eq-zero ⦃tfRM = tfRM⦄ {r = _},
+          pairing-eq-zero_iff ⦃tfRM = tfRM⦄ {P = P} {i = j} {j = i}, ↔-false (ne-zero P i), ∨-false,
+          decode, logic)
+        tt
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃}
+      ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    -- Push forward a root pairing along linear equivalences, also reindexing the (co)roots.
+    unfoldable pub map {ℓ₅ ℓ₆ ℓ₇} :
+        (P : RootPairing ι R M N) {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄
+        {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄
+        ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ (e : ι ≃ ι₂) (f : M ≃ₗ⟨ R ⟩ M₂)
+        (g : N ≃ₗ⟨ R ⟩ N₂)
+        → RootPairing ι₂ R M₂ N₂
+    map P {ι₂} ⦃cι₂⦄ {M₂} ⦃cM₂⦄ {N₂} ⦃cN₂⦄ ⦃gM₂⦄ ⦃modRM₂⦄ ⦃gN₂⦄ ⦃modRN₂⦄ e f g =
+        let instance iP : LinearMap.IsPerfPair P.to_linear_map = P.is_perf_pair_to_linear_map in
+        let x : M₂ ≃ₗ⟨ R ⟩ Module.Dual R N₂ =
+          LinearEquiv.symm f
+          ≪≫ₗ LinearMap.to_perf_pair P.to_linear_map
+          ≪≫ₗ LinearEquiv.dual_map (LinearEquiv.symm g) in
+        record {
+          to_linear_map = x.to_linear_map;
+          is_perf_pair_to_linear_map =
+              LinearEquiv.is_perf_pair
+                ⦃refRM = Module.equiv
+                  ⦃refRM = Module.IsReflexive.of_IsPerfPair (flip P).to_linear_map
+                    ⦃ppp = (flip P).is_perf_pair_to_linear_map⦄⦄
+                  g⦄
+                x;
+          root =
+              Embedding.trans (Embedding.trans (Equiv.to_embedding (Equiv.symm e)) P.root)
+                (Equiv.to_embedding (LinearEquiv.to_add_equiv f).to_equiv);
+          coroot =
+              Embedding.trans (Embedding.trans (Equiv.to_embedding (Equiv.symm e)) P.coroot)
+                (Equiv.to_embedding (LinearEquiv.to_add_equiv g).to_equiv);
+          root_coroot_two' =
+              unfold DFunLike.coe LinearEquiv.dual_map LinearEquiv.of_bijective
+                LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top
+                LinearEquiv.trans LinearMap.cod_restrict LinearMap.dual_map LinearMap.flip
+                LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ LinearMap.to_perf_pair
+                Module.Dual.transpose pairing Submodule.subtype in
+              λ _. in_eq (simp (Embedding.trans_apply, LinearEquiv.symm_apply_apply, pairing_same));
+          reflection_perm = λ i.
+              Equiv.trans (Equiv.symm e) (Equiv.trans (P.reflection_perm (⟦ Equiv.symm e ⟧ i)) e);
+          reflection_perm_root' =
+              unfold DFunLike.coe Equiv.trans LinearEquiv.dual_map LinearEquiv.of_bijective
+                LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+                LinearMap.dual_map LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp
+                LinearMap.mk₂'ₛₗ LinearMap.to_perf_pair Module.Dual.transpose Submodule.subtype in
+              λ i j. in_eq (
+                simp (Embedding.trans_apply, LinearEquiv.symm_apply_apply, Equiv.symm_apply_apply,
+                    ← reflection_perm-root P)
+                  (sym (
+                    map-sub {G = M} {H = M₂} {F = M ≃ₗ⟨ R ⟩ M₂} f _ _
+                    ∙ ap (◌-◌ {α = M₂} _) (
+                        map-smul {F = M ≃ₗ⟨ R ⟩ M₂} {M = R} {X = M} {Y = M₂}
+                          ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
+                            ⦃i = LinearEquiv.semilinear_map_class (RingHom.id R) M M₂⦄⦄
+                          f _ _))));
+          reflection_perm_coroot' =
+              unfold DFunLike.coe Equiv.trans LinearEquiv.dual_map LinearEquiv.of_bijective
+                LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+                LinearMap.dual_map LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp
+                LinearMap.mk₂'ₛₗ LinearMap.to_perf_pair Module.Dual.transpose Submodule.subtype in
+              λ i j. in_eq (
+                simp (Embedding.trans_apply, LinearEquiv.symm_apply_apply, Equiv.symm_apply_apply,
+                    ← reflection_perm-coroot P)
+                  (sym (
+                    map-sub {G = N} {H = N₂} {F = N ≃ₗ⟨ R ⟩ N₂} g _ _
+                    ∙ ap (◌-◌ {α = N₂} _) (
+                        map-smul {F = N ≃ₗ⟨ R ⟩ N₂} {M = R} {X = N} {Y = N₂}
+                          ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
+                            ⦃i = LinearEquiv.semilinear_map_class (RingHom.id R) N N₂⦄⦄
+                          g _ _))));
+        }
+
+    instance pub is_root_system_map {ℓ₅ ℓ₆ ℓ₇} :
+        {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇}
+        ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄
+        ⦃modRN₂ : Module R N₂⦄ {P : RootPairing ι R M N} ⦃rsP : IsRootSystem P⦄ (e : ι ≃ ι₂)
+        (f : M ≃ₗ⟨ R ⟩ M₂) (g : N ≃ₗ⟨ R ⟩ N₂)
+        → IsRootSystem (map P e f g)
+    unfolding DFunLike.coe Embedding.trans map
+    is_root_system_map {ι₂} ⦃modRM₂⦄ ⦃modRN₂⦄ e f g = record {
+      span_root_eq_top' = in_eq (
+          simp (Set.range-comp, EquivLike.range-eq-univ {α = ι₂} {β = ι} {E = ι₂ ≃ ι} _,
+            Set.image-univ, Submodule.span-image-LinearEquiv, IsRootSystem.span-root-eq-top,
+            Submodule.map-top, LinearEquiv.range {R = R} {M = M} ⦃module_M₂ = modRM₂⦄ _));
+      span_coroot_eq_top' = in_eq (
+          simp (Set.range-comp, EquivLike.range-eq-univ {α = ι₂} {β = ι} {E = ι₂ ≃ ι} _,
+            Set.image-univ, Submodule.span-image-LinearEquiv, IsRootSystem.span-coroot-eq-top,
+            Submodule.map-top, LinearEquiv.range {R = R} {M = N} ⦃module_M₂ = modRN₂⦄ _));
+    }
+
+pub from RootPairing.IsRootSystem use
+    encodes as RootPairing-IsRootSystem-encodes, mere as RootPairing-IsRootSystem-mere
+pub from RootPairing use
+    is_root_system_flip as RootPairing-is_root_system_flip,
+    is_root_system_map as RootPairing-is_root_system_map
 
 -- ── rulesets
-pub ruleset simps = (RootPairing.chain_top_coeff-reflection_perm_left,
-    RootPairing.chain_bot_coeff-reflection_perm_left, RootPairing.root-chain_bot_idx,
-    RootPairing.root-chain_top_idx, RootPairing.chain_top_coeff-chain_top_idx,
-    RootPairing.chain_top_coeff-reflection_perm_right, RootPairing.chain_bot_coeff-chain_top_idx,
-    RootPairing.chain_bot_coeff-reflection_perm_right)
+pub ruleset unmarked = (RootPairing-is_perf_pair_to_linear_map)
+
+pub ruleset simps = (RootPairing.root-reflection_perm, RootPairing.pairing_same,
+    RootPairing.coroot-reflection_perm, RootPairing.coreflection_apply_self,
+    RootPairing.reflection_apply_self, RootPairing.reflection_same,
+    RootPairing.reflection_perm_self, RootPairing.to_perf_pair-conj-reflection,
+    RootPairing.reflection-inv, RootPairing.coreflection-inv,
+    RootPairing.IsRootSystem.span-root-eq-top, RootPairing.flip-coroot,
+    RootPairing.to_perf_pair-flip-conj-coreflection, RootPairing.root-eq-neg_iff,
+    RootPairing.root-eq-neg_iffᵖ, RootPairing.coroot-eq-neg_iff, RootPairing.root-coroot-eq-pairing,
+    RootPairing.to_perf_pair-comp-root, RootPairing.IsRootSystem.span-coroot-eq-top,
+    RootPairing.pairing-flip, RootPairing.coroot-eq-smul-coroot_iff, RootPairing.reflection_perm-sq,
+    RootPairing.reflection_perm-inv, RootPairing.reflection-sq, RootPairing.coreflection_same,
+    RootPairing.flip-to_linear_map, RootPairing.pairing-reflection_perm_self_right,
+    RootPairing.flip-flip, RootPairing.coreflection-image-eq, RootPairing.coreflection-sq,
+    RootPairing.root'-coroot-eq-pairing, RootPairing.root-coroot'-eq-pairing,
+    RootPairing.reflection-image-eq, RootPairing.flip-root, RootPairing.flip-reflection_perm,
+    RootPairing.pairing-reflection_perm_self_left, RootPairing.reflection_perm_symm,
+    RootPairing.flip_equiv_symm_apply, RootPairing.to_perf_pair-flip-comp-coroot,
+    RootPairing.coxeter_weight-flip, RootPairing.flip_equiv_apply)

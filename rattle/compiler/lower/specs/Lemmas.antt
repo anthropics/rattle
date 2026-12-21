@@ -1,21 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub mod Results
-pub mod Layouts
-pub mod Folding
+-- This crate promises that a body's MIR is the one that `compiler/body/specs` defines.
+-- It takes the bodies that `body/specs/Admission` describes.
+
+-- In reading order.
+pub mod Known
+pub mod BuiltIn
+pub mod Terms
+pub mod Order
+pub mod Lang
+pub mod Refusals
+pub mod Lowers
+pub mod Opens
+pub mod Upcasts
+pub mod Items
+pub mod Statics
+pub mod Typing
+pub mod Layout
+pub mod Making
 pub mod Faithful
-pub mod Erasing
-pub mod Enclosing
-pub mod Sequences
-pub mod Machines
-pub mod Lists
-pub mod Emitting
-pub mod Counting
-pub mod Finishing
-pub mod Frames
-pub mod Methods
-pub mod OnCauses
-pub mod Providing
-pub mod Stored
-pub mod Lookups
+-- What contracts cite about the crate's own data.
+pub mod Internal
+pub mod Traits
+pub mod Declared
+pub mod BuiltIns
+pub mod Foreign
+pub mod Constants
+-- Names for the crate's types and constants, and lemmas.
+pub mod Allows
+pub mod Lemmas
+pub mod OfImpls
+pub mod TheConstants

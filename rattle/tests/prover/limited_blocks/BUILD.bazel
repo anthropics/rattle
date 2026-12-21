@@ -1,9 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+from Prim.Native.String use String
+from RattleDescriptions.Mode use Allowance, no_more
+from std.List use List, [], ◌∷◌
 
-rattle_library(
-    name = "limited_blocks",
-    deps = ["//library/std"],
-)
+abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
+allowances = [
+  ("quiet", no_more),
+]

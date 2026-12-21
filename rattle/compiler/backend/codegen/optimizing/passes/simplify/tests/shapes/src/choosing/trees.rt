@@ -1,49 +1,47 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A walk down a tree, whose two arms load from one node.
+//! A flag that is raised and put back leaves no store, unless a load between may see it.
 
-use crate::lines::{at, branch, give, jump, load, local, open, set, words};
+use crate::Run;
+use crate::lines::{at, bin, branch, give, jump, load, local, open, set, store, stores, words};
 use machine::Width;
-use mid::{Cond, Func, Reg, Test};
+use mid::{Addr, BinOp, Cond, Func, Reg, Term};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 
-const ROOT: Reg = Reg { id: 0 };
+const CELL: Reg = Reg { id: 0 };
 
-const KEY: Reg = Reg { id: 1 };
+const OTHER: Reg = Reg { id: 1 };
 
-/// Goes left or right until a node has no child. With `by_flag`, a flag of the node says which way.
-pub fn walk(f: &mut Func, by_flag: bool) {
+/// The test after the flag is back is threaded, which takes a second round.
+fn borrows(f: &mut Func, read: Addr) {
     let entry = open(f, 2);
-    let (node, seen) = (local(f), local(f));
-    let (head, left, right, join, exit) = (
-        build::label(f),
-        build::label(f),
-        build::label(f),
-        build::label(f),
-        build::label(f),
-    );
-    set(f, node, reg(ROOT));
-    jump(f, entry, head);
-    build::start(f, head);
-    let test = if by_flag {
-        load(f, Width::W8, seen, at(node, 0));
-        let (cond, w, lhs, rhs) = (Cond::Ne, Width::W8, reg(seen), imm(0));
-        Test::Int { cond, w, lhs, rhs }
-    } else {
-        load(f, Width::W64, seen, at(node, 0));
-        words(Cond::Ult, KEY, reg(seen))
-    };
-    branch(f, head, test, left, right);
-    build::start(f, left);
-    load(f, Width::W64, node, at(node, 8));
-    jump(f, left, join);
-    build::start(f, right);
-    load(f, Width::W64, node, at(node, 16));
-    jump(f, right, join);
+    let (free, join) = (build::label(f), build::label(f));
+    let (held, trap) = (build::label(f), build::label(f));
+    let (flag, more, taken, seen) = (local(f), local(f), local(f), local(f));
+    load(f, Width::W64, flag, at(CELL, 0));
+    set(f, taken, imm(1));
+    set(f, seen, imm(0));
+    branch(f, entry, words(Cond::Ult, flag, imm(100)), free, join);
+    build::start(f, free);
+    bin(f, BinOp::Add, more, reg(flag), imm(1));
+    store(f, Width::W64, at(CELL, 0), reg(more));
+    load(f, Width::W64, seen, read);
+    store(f, Width::W64, at(CELL, 0), reg(flag));
+    set(f, taken, imm(0));
+    jump(f, free, join);
     build::start(f, join);
-    branch(f, join, words(Cond::Ne, node, imm(0)), head, exit);
-    build::start(f, exit);
-    give(f, exit, reg(node));
+    branch(f, join, words(Cond::Ult, taken, imm(1)), held, trap);
+    build::start(f, held);
+    give(f, held, reg(seen));
+    build::start(f, trap);
+    build::end(f, trap, Term::Stuck);
+}
+
+pub fn cases(r: &mut Run) {
+    borrows(&mut r.f, at(CELL, 8));
+    assert!(stores(r.simplified(false), Width::W64) == 0);
+    borrows(&mut r.f, at(OTHER, 0));
+    assert!(stores(r.simplified(false), Width::W64) == 2);
 }

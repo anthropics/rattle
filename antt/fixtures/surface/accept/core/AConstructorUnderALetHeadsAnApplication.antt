@@ -1,26 +1,29 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A constructor's name alone is a λ. Under a `let` at the head of an application it states its type, since the kernel infers none.
+-- reject/core/AConstructorsLaterIndexIsNotComparedPastOneThatWaits.antt with `k` decided as `zero`. `dbl ?k ≟ zero` then holds, and the second indices
+-- are compared at `F zero`, which both have by then.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec : ℕ → Type 0 where
-  nil : Vec zero
-  cons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data Two (A : Type 0) : Type 0 where
-  two : A → A → Two A
+abbrev F : ℕ → Type 0
+F zero = ℕ → ℕ
+F (suc n) = ℕ
 
-abbrev one : ℕ
-one = (let u : ℕ = zero in suc) zero
+abbrev pt : (n : ℕ) → F n
+pt zero = λ k. k
+pt (suc n) = zero
 
-is_one : Id ℕ one (suc zero)
-is_one = refl
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-with_an_index : Vec (suc zero)
-with_an_index = (let u : ℕ = zero in cons) zero nil
+data D : (n : ℕ) → F n → Type 0 where
+  mk : (n : ℕ) (x : F n) → D n x
 
-with_a_parameter : Two ℕ
-with_a_parameter = (let u : ℕ = zero in let w : ℕ = u in two) zero (suc zero)
+abbrev f : ℕ
+f = let k : ℕ = _ in let w : D zero (λ x. x) = mk (dbl k) (pt (dbl k)) in let e : Eq ℕ k zero = rfl in zero

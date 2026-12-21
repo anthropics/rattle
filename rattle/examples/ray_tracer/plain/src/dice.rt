@@ -1,36 +1,48 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The numbers that steer a path.
+//! A plain path tracer. Its functions follow the spec's, step for step, with floats for reals.
+//!
+//! Only the contract of `render` has to be read. The others are lemmas on the way to it.
+//! In them, `step allows P` says that some result of the spec's step meets P. `≈`, `Tracks`,
+//! `Shines` and the like, from `specs/Refines.antt`, say that floats are near reals.
+//!
+//! Start at `picture`, then `light` and `ray`. Files in the Rust dialect rule out NaNs in their
+//! contracts, and not at each operator.
 
-ghost { use Rattle.optics.specs.Throws as spec };
-ghost { from Rattle.plain.specs.Lines use line };
-ghost { from native.List use get_or };
+#![total]
 
-pub const THROWS: u16 = 17 * 17;
+mod dice;
+mod light;
+mod numbers;
+mod picture;
+mod ray;
+mod vector;
 
-/// Each throw's faces lie on a line modulo 17, and one line goes through any two points.
-/// Within a face, the line's slope picks the place.
-fn line(throw: u16, i: u16) -> u16
-    requires { throw < 289 × i < 16 }
-    ensures { result ≡ get_or (line throw) i 0 }
-{
-    let (slope, start) = (throw / 17, throw % 17);
-    ((slope * i + start) % 17 * 17 + slope) * 227
+use optics::{Color, Scene};
+
+ghost { from Rattle.optics.specs.May use ◌∈◌ };
+ghost { from Rattle.optics.specs.Picture use picture, ◌÷◌ };
+ghost { from Rattle.plain.specs.Lines use lines };
+
+/// The slack that this renderer takes. A scene is 2 wide.
+const EPSILON: f64 = 1e-9;
+
+#[derive(Clone, Copy)]
+struct Tracer<'a> {
+    scene: &'a Scene,
 }
 
-pub fn shifted(noise: &[[u16; 16]], pixel: u32, throw: u16) -> [u16; 16]
-    requires { throw < 289 }
-    ensures { (i : ℕ) → get_or result i 0 ≡ spec.shifted noise.now pixel (line throw) i }
+/// For every scene this ends, doesn't panic, and gives a picture that the spec allows.
+pub fn render<level l>(scene: &Scene) -> Vec<Color>
+where
+    l >= 1,
+    logic l
+    ensures { result ∈ picture (1 ÷ 1_000_000_000) lines scene.now }
 {
-    let shift = if noise.is_empty() {
-        [0; 16]
-    } else {
-        noise[pixel as usize % noise.len()]
-    };
-    let mut dice = [0; 16];
-    for i in 0..16 {
-        dice[i] = line(throw, i as u16).wrapping_add(shift[i]);
+    let mut pixels = Vec::new();
+    for at in 0..scene.width as u32 * scene.height as u32 {
+        pixels.push(Tracer { scene }.pixel(at));
     }
-    dice
+    pixels
 }

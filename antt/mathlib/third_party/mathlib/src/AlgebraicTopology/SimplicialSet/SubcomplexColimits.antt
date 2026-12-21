@@ -3,216 +3,121 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Colimits involving subcomplexes of a simplicial set
+-- # The evaluation functor on subcomplexes
 --
--- If `X` is a simplicial set, and we have subcomplexes `A`, `U i` (for `i : ι`) and
--- `V i j` which satisfy `SSet.Subcomplex.MulticoequalizerDiagram A U V` (an abbreviation
--- for `CompleteLattice.MulticoequalizerDiagram`), we
--- show that the simplicial sset corresponding to `A` is the multicoequalizer of
--- the `U i` along the `V i j`.
---
--- Similarly, bicartesian squares in the lattice `SSet.Subcomplex X` give pushout squares in the
--- category of simplicial sets.
+-- We define an evaluation functor `SSet.Subcomplex.evaluation : SSet.Subcomplex X ⥤ Set (X.obj j)`
+-- when `X : SSet` and `j : SimplexCategory ᵒᵖ`. We use it to show that the functor
+-- `SSet.Subcomplex.to_sset_functor : SSet.Subcomplex X ⥤ SSet` preserves filtered colimits.
 
 from mathlib.AlgebraicTopology.SimplexCategory.Defs use
     SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category
 from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-use mathlib.CategoryTheory.CommSq.CommSq
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
 from mathlib.CategoryTheory.EqToHom use eq_to_iso
+from mathlib.CategoryTheory.Filtered.Basic use IsFilteredOrEmpty
 use mathlib.CategoryTheory.Iso.Functor
+use mathlib.CategoryTheory.Limits.Cones.Cocone
 from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use evaluation_jointly_reflects_colimits
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    WalkingMultispan-coded, WalkingMultispan-small_category
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
-    WidePushoutShape-category, WidePushoutShape-coded
-use mathlib.CategoryTheory.Limits.Types.Multicoequalizer.Types
-from mathlib.CategoryTheory.Products.Basic use evaluation
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.CategoryTheory.Limits.Preorder.Preorder
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape
+from mathlib.CategoryTheory.Limits.Set use Set-preserves_colimits_of_shape_functor_to_types
 from mathlib.CategoryTheory.Subfunctor.Basic use
     Subfunctor-coded, Subfunctor-complete_lattice, Subfunctor-partial_order
 use mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.CompleteLattice.MulticoequalizerDiagram use
-    CompleteLattice-MulticoequalizerDiagram-encodes, Lattice-BicartSq-encodes
-use mathlib.Order.CompleteLattice.MulticoequalizerDiagram.CompleteLattice
-use mathlib.Order.CompleteLattice.MulticoequalizerDiagram.Lattice
-use mathlib.Order.SetNotation.Set
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Subtype
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Order.CompleteLattice.Basic.IsLub
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, U, U-coded, dec, enc, in_eq, in_refl, Π_encodes, Σ_coded, Ω,
-    ≡_encodes
+    Coded, El-coded, El-encodes, U-coded, ap, fun_ext, in_eq, in_refl, law, refl, sym, Π_coded,
+    Π_encodes, Σ_coded, Ω_coded, ≡_encodes, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
 from mathlib.Prelude.Basic use
+    BiheytingAlgebra-to_coheyting_algebra, BooleanAlgebra-to_biheyting_algebra,
+    CoheytingAlgebra-to_generalized_coheyting_algebra,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
-    CompleteSemilatticeInf-to_partial_order, Lattice-to_semilattice_inf, LinearOrder,
-    Opposite-coded, Option-coded, PartialOrder-to_preorder, SemilatticeInf-to_min, Set-coded,
-    Set-complete_atomic_boolean_algebra, inf_comm
+    CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeInf-to_partial_order,
+    CompleteSemilatticeSup-to_sup_set, GeneralizedCoheytingAlgebra-to_lattice,
+    Lattice-to_semilattice_inf, Opposite-coded, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeInf-to_partial_order, Set, Set-boolean_algebra, Set-coded,
+    Set-complete_atomic_boolean_algebra, Set-has_membership, ◌ᵒᵖ, ◌⊆◌
 from mathlib.Prelude.Category use
-    Category-opposite, Category-to_category_struct, CategoryStruct-comp, Functor-category,
-    Functor-coded, IsColimit, WalkingPair-coded, types, ⌜◌⌝, ⌜◌⌝ₛ, ◌ᵒᵖᶜ
-mod Multicofork where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.Multicofork use
-      is_colimit_map_equiv, map
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use
-      is_colimit_to_linear_order, to_linear_order
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use π
-
-mod MultispanIndex where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MultispanIndex use map
-
-  pub mod SymmStruct where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.SymmStruct use mk
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod PushoutCocone where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks.PushoutCocone use
-      is_colimit_map_cocone_equiv
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone use mk
+    Category, Category-opposite, CategoryStruct-comp, Functor-category, Functor-coded,
+    PreservesColimitsOfShape, PreservesColimitsOfShape-preserves_colimit, is_colimit_of_preserves,
+    types, ⌜◌⌝ₛ, ◌$₁◌, ◌⋙◌, ◌⟶ₛ◌, ◌⥤◌
 
 pub mod SSet where
   pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet use Subcomplex
 
   pub mod Subcomplex where
-    pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet.Subcomplex use
-        hom_of_le, to_sset_functor
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet.Subcomplex use to_sset_functor
+
+mod Set where
+  pub from mathlib.CategoryTheory.Types.Set.Set use functor_to_types
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+
+mod TypeCat where
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Hom use mk_internal
 
 pub mod SSet where
   pub mod Subcomplex where
-    mod _ {ℓ κ} {X : SSet {ℓ}} (A : Subcomplex X) {ι : Type κ} (U : ι → Subcomplex X)
-        (V : ι → ι → Subcomplex X) where
-      abbrev pub MulticoequalizerDiagramᵖ : Ω
-      MulticoequalizerDiagramᵖ = CompleteLattice.MulticoequalizerDiagramᵖ A U V
+    pub evaluation-obj-subset {ℓ} :
+        (X₁ : SSet {ℓ}) (j : SimplexCategory ᵒᵖ) {X₂ Y : Subcomplex X₁} (f : X₂ ⟶ₛ Y)
+        → let instance cj = (X₁.obj j).coded in X₂.obj j ⊆ Y.obj j
+    unfolding ◌≤ᵖ◌
+    evaluation-obj-subset X₁ j f = le_of_hom f ⬝ j
 
-      -- Abbreviation for multicoequalizer diagrams in the complete lattice of
-      -- subcomplexes of a simplicial set.
-      abbrev pub MulticoequalizerDiagram : Type 0
-      MulticoequalizerDiagram = El MulticoequalizerDiagramᵖ
+    -- The evaluation functor `SSet.Subcomplex X ⥤ Set (X.obj j)` when `X : SSet`
+    -- and `j : SimplexCategory ᵒᵖ`.
+    abbrev pub evaluation {ℓ} : (X : SSet {ℓ}) (j : SimplexCategory ᵒᵖ)
+        → let instance cj = (X.obj j).coded in ⌜ Subcomplex X ⌝ₛ ⥤ ⌜ Set (X.obj j).carrier ⌝ₛ
+    evaluation X j =
+        let instance cj = (X.obj j).coded in
+        record {
+          obj = λ A. A.obj j;
+          map = λ _ _ f. hom_of_le (evaluation-obj-subset X j f);
+          map_id' = unfold ◌≤ᵖ◌ in λ _. in_refl;
+          map_comp' = unfold ◌≤ᵖ◌ in λ _ _ _ _ _. in_refl;
+        }
 
-    pub mod MulticoequalizerDiagram where
-      mod _ {ℓ κ} {X : SSet {ℓ}} {A : Subcomplex X} {ι : Type κ} {U : ι → Subcomplex X}
-          {V : ι → ι → Subcomplex X} where
-        pub fold :
-            (h : CompleteLattice.MulticoequalizerDiagram A U V) → MulticoequalizerDiagram A U V
-        fold h = enc h
+    pub evaluation-obj {ℓ} : (X : SSet {ℓ}) (j : SimplexCategory ᵒᵖ) (A : Subcomplex X)
+        → (evaluation X j).obj A ≡ A.obj j
+    evaluation-obj X j A = refl
 
-        pub «unfold» :
-            (h : MulticoequalizerDiagram A U V) → CompleteLattice.MulticoequalizerDiagram A U V
-        «unfold» h = dec h
+    pub evaluation-map {ℓ} :
+        (X₁ : SSet {ℓ}) (j : SimplexCategory ᵒᵖ) {X₂ Y : Subcomplex X₁} (f : X₂ ⟶ₛ Y)
+        → let instance cj = (X₁.obj j).coded in
+          evaluation X₁ j $₁ f ≡ hom_of_le unfold ◌≤ᵖ◌ in le_of_hom f ⬝ j
+    evaluation-map X₁ j f = refl
 
-      mod _ {ℓ κ} {ι : Type κ} ⦃cι : Coded ι⦄ {X : SSet {ℓ}} {A : Subcomplex X}
-          {U : ι → Subcomplex X} {V : ι → ι → Subcomplex X}
-          (h : MulticoequalizerDiagram A U V) where
-        -- The colimit multicofork attached to a `MulticoequalizerDiagram`
-        -- structure in the complete lattice of subcomplexes of a simplicial set.
-        unfoldable pub is_colimit : IsColimit (
-            Multicofork.map
-              (CompleteLattice.MulticoequalizerDiagram.multicofork
-                (dec {P = CompleteLattice.MulticoequalizerDiagram A U V} h))
-              to_sset_functor)
-        unfolding Multicofork.π Subfunctor.hom_of_le
-        is_colimit = evaluation_jointly_reflects_colimits _ λ n.
-            Equiv.inv_fun
-              (Multicofork.is_colimit_map_equiv
-                {d = MultispanIndex.map
-                  (CompleteLattice.MulticoequalizerDiagram.multispan_index {x = A} {u = U} {v = V}
-                    (dec h))
-                  to_sset_functor}
-                (Multicofork.map
-                  (CompleteLattice.MulticoequalizerDiagram.multicofork {x = A} {u = U} {v = V}
-                    (dec h))
-                  to_sset_functor)
-                ((evaluation (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) ⌜ mathlib.Base.Codes.U ⌝).obj n))
-              (Types.is_colimit_of_multicoequalizer_diagram ⦃cX = (X.obj n).coded⦄ {A = A.obj n}
-                {U = λ i. (U i).obj n} {V = λ i j. (V i j).obj n}
-                (record {
-                  i_sup_eq' = simp (Set.i_sup-eq-i_union ⦃cα = (X.obj n).coded⦄) (
-                      in_eq (
-                        simp
-                          (← CompleteLattice.MulticoequalizerDiagram.i_sup-eq {x = A} {u = U}
-                              {v = V} (dec h),
-                            Subfunctor.i_sup-obj)));
-                  eq_inf' = λ i j. in_eq (simp (
-                        CompleteLattice.MulticoequalizerDiagram.eq-inf {x = A} {u = U} {v = V}
-                          (dec h) i j));
-                }))
+    instance pub preserves_colimits_of_shape_to_sset_functor {ℓ κ μ} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ ⦃foeJ : IsFilteredOrEmpty 𝒥⦄
+        {X : SSet {μ}}
+        → PreservesColimitsOfShape 𝒥 (to_sset_functor {X = X})
+    unfolding Set Subfunctor.hom_of_le law ◌≤ᵖ◌
+    preserves_colimits_of_shape_to_sset_functor {X} = PreservesColimitsOfShape.mk λ K.
+        PreservesColimit.of_PreservesColimit-Cocone
+          (Preorder.colimit_cocone_of_is_lub K IsLub.i_sup).is_colimit
+          (evaluation_jointly_reflects_colimits _ λ j.
+            let instance c = (X.obj j).coded in
+            IsColimit.of_iso_colimit
+              (is_colimit_of_preserves Set.functor_to_types
+                (Preorder.colimit_cocone_of_is_lub (K ⋙ evaluation X j) IsLub.i_sup).is_colimit)
+              (Cocone.ext
+                (Functor.map_iso Set.functor_to_types
+                  (eq_to_iso _ (in_eq unfold Set.i_union in sym (Subfunctor.i_sup-obj K.obj j))))
+                λ k.
+                  unfold CategoryStruct-comp in
+                  in_eq (
+                    ap Quiver.Hom-wrap (
+                      ap (λ g. TypeCat.Hom.mk_internal (record { to_fun = g }))
+                        (fun_ext λ x. Subtype.ext refl)))))
 
-        -- A colimit multicofork attached to a `MulticoequalizerDiagram`
-        -- structure in the complete lattice of subcomplexes of a simplicial set.
-        -- In this variant, we assume that the index type `ι` has a linear order. This allows
-        -- to consider only the "relations" given by tuples `(i, j)` such that `i < j`.
-        unfoldable pub is_colimit' : ⦃oι : LinearOrder ι⦄
-            → IsColimit (
-                Multicofork.map
-                  (Multicofork.to_linear_order (
-                    CompleteLattice.MulticoequalizerDiagram.multicofork
-                      (dec {P = CompleteLattice.MulticoequalizerDiagram A U V} h)))
-                  to_sset_functor)
-        unfolding CategoryStruct-comp Multicofork.π Subfunctor.hom_of_le
-        is_colimit' =
-            Multicofork.is_colimit_to_linear_order
-              (Multicofork.map
-                {d = CompleteLattice.MulticoequalizerDiagram.multispan_index {x = A} {u = U} {v = V}
-                  (dec h)}
-                (CompleteLattice.MulticoequalizerDiagram.multicofork {x = A} {u = U} {v = V}
-                  (dec h))
-                to_sset_functor)
-              is_colimit
-              (MultispanIndex.SymmStruct.mk {ℓ + 1, ℓ, κ} {C = SSet}
-                {I = MultispanIndex.map
-                  (CompleteLattice.MulticoequalizerDiagram.multispan_index {x = A} {u = U} {v = V}
-                    (dec h))
-                  to_sset_functor}
-                (λ (i j : ι). Functor.map_iso to_sset_functor (
-                  eq_to_iso ⌜ Subcomplex X ⌝ₛ (
-                    rw
-                      (CompleteLattice.MulticoequalizerDiagram.eq-inf {x = A} {u = U} {v = V}
-                          (dec h) i j,
-                        CompleteLattice.MulticoequalizerDiagram.eq-inf {x = A} {u = U} {v = V}
-                          (dec h) j i)
-                      (in_eq (inf_comm (U i) (U j))))))
-                (λ _ _. in_refl) (λ _ _. in_refl) λ _. in_refl)
+  from Subcomplex use
+      preserves_colimits_of_shape_to_sset_functor as Subcomplex-preserves_colimits_of_shape_to_sset_functor
 
-    mod _ {ℓ} {X : SSet {ℓ}} (A₁ A₂ A₃ A₄ : Subcomplex X) where
-      abbrev pub BicartSqᵖ : Ω
-      BicartSqᵖ = Lattice.BicartSqᵖ A₁ A₂ A₃ A₄
-
-      -- Abbreviation for bicartesian squares in the lattice of subcomplexes of a simplicial set.
-      abbrev pub BicartSq : Type 0
-      BicartSq = El BicartSqᵖ
-
-    pub mod BicartSq where
-      mod _ {ℓ} {X : SSet {ℓ}} {A₁ A₂ A₃ A₄ : Subcomplex X} where
-        pub fold : (h : Lattice.BicartSq A₁ A₂ A₃ A₄) → BicartSq A₁ A₂ A₃ A₄
-        fold h = enc h
-
-        pub «unfold» : (h : BicartSq A₁ A₂ A₃ A₄) → Lattice.BicartSq A₁ A₂ A₃ A₄
-        «unfold» h = dec h
-
-      pub is_pushout {ℓ} : {X : SSet {ℓ}} {A₁ A₂ A₃ A₄ : Subcomplex X} (sq : BicartSq A₁ A₂ A₃ A₄)
-          → IsPushout
-              (hom_of_le (Lattice.BicartSq.le₁₂ (dec {P = Lattice.BicartSq A₁ A₂ A₃ A₄} sq)))
-              (hom_of_le (Lattice.BicartSq.le₁₃ (dec {P = Lattice.BicartSq A₁ A₂ A₃ A₄} sq)))
-              (hom_of_le (Lattice.BicartSq.le₂₄ (dec {P = Lattice.BicartSq A₁ A₂ A₃ A₄} sq)))
-              (hom_of_le (Lattice.BicartSq.le₃₄ (dec {P = Lattice.BicartSq A₁ A₂ A₃ A₄} sq)))
-      unfolding Subfunctor.hom_of_le
-      is_pushout {A₁} {A₂} {A₃} {A₄} sq =
-          let d : Lattice.BicartSq A₁ A₂ A₃ A₄ = dec sq in
-          let c =
-            PushoutCocone.mk {g = hom_of_le (Lattice.BicartSq.le₁₃ d)}
-              (hom_of_le (Lattice.BicartSq.le₂₄ d)) (hom_of_le (Lattice.BicartSq.le₃₄ d))
-              unfold CategoryStruct-comp in in_refl in
-          record {
-            to_comm_sq' = CommSq.mk unfold CategoryStruct-comp in in_refl;
-            is_colimit'' = Nonempty.intro (
-                evaluation_jointly_reflects_colimits c λ n.
-                  Equiv.inv_fun
-                    (PushoutCocone.is_colimit_map_cocone_equiv c ((evaluation _ _).obj n))
-                    (IsPushout.is_colimit (
-                      Types.IsPushout-of_BicartSq ⦃cX = _⦄ (
-                        Lattice.BicartSq.mk ⦃lT = _⦄ (rw (← Lattice.BicartSq.sup-eq d) in_refl)
-                          (rw (← Lattice.BicartSq.inf-eq d) in_refl)))));
-          }
+pub from SSet.Subcomplex use
+    preserves_colimits_of_shape_to_sset_functor as SSet-Subcomplex-preserves_colimits_of_shape_to_sset_functor

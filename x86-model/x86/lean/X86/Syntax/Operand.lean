@@ -2,259 +2,572 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.Regs
-public import X86.Base.Size
+public import X86.Syntax.General
 
-/-! The syntax of operands: the places an instruction names. `add eax, [rbx + 4*rcx + 8]` has size
-`b32`, a register operand and an `Address`. The types say what kind of thing a position accepts:
-a `RegMem` is never a constant, and only a `Reg .b8` can be a high byte. The decoder says which
-values have an encoding. Many have none, such as RSP as an index, a 16-bit address relative to
-RIP, a multiplication of byte lanes and the SSE form of an AVX-512 operation. -/
+/-! Instructions on vector, mask and tile registers. -/
 
 @[expose] public section
 namespace X86.Insn
 
-/-! ## Addresses -/
+/-! ## What lanes hold -/
 
-inductive Scale | x1 | x2 | x4 | x8
+/-- The width of a lane and, from 32 bits, whether the mnemonic names integers (VMOVDQA32) or floats
+(MOVAPS). Both give the same result. -/
+inductive Lane | b8 | b16 | b32 | b64 | single | double
 
-def Scale.shift : Scale → Nat
-  | .x1 => 0
-  | .x2 => 1
-  | .x4 => 2
-  | .x8 => 3
+inductive Lane32Up | b32 | b64 | single | double
 
-structure Index where
-  reg : Gpr
-  scale : Scale
+/-- Integers or floats, as in `Lane`, where the width is fixed. -/
+inductive Domain | int | float
 
-inductive AddrOrigin
-  /-- The address of the next instruction. -/
-  | rip
-  | regs (base : Option Gpr) (index : Option Index)
+inductive SsePrecision | single | double
 
-/-- `origin + disp`, truncated to `addressSize`, as an offset in segment `seg`. -/
-structure Address where
-  seg : Seg
-  origin : AddrOrigin
-  disp : Bits 64
-  addressSize : Size16Up
+/-! ## Vector moves, widening and narrowing, gathers and scatters -/
 
-/-- One address per lane of `index` (vector SIB addressing). -/
-structure Vsib where
+/-- A narrow and a wide lane: byte, word, doubleword or quadword. -/
+inductive Widths | bw | bd | bq | wd | wq | dq
+
+inductive Narrowing
+  | truncate
+  | saturate (sign : Sign)
+
+inductive SimdMove
+  /-- With `movStore`: MOVAPS, MOVUPS, MOVDQA, MOVDQU and their variants. -/
+  | mov (alignment : Alignment) (lane : Lane) (form : VecForm Masking) (dst : VReg) (src : VecMem)
+  | movStore (alignment : Alignment) (lane : Lane) (form : VecForm (Option Writemask))
+      (dst : Address) (src : VReg)
+  | lddqu (form : VecForm Empty) (dst : VReg) (src : Address)
+  | vmovrs (lane : Size) (length : Length) (masking : Masking) (dst : VReg) (src : Address)
+  | movntdq (form : VecForm Unit) (dst : Address) (src : VReg)
+  /-- MOVNTPS and MOVNTPD. -/
+  | movntp (precision : SsePrecision) (form : VecForm Unit) (dst : Address) (src : VReg)
+  | movntdqa (form : VecForm Unit) (dst : VReg) (src : Address)
+  /-- MOVNTSS and MOVNTSD. -/
+  | movntScalar (lane : Size32Up) (dst : Address) (src : VReg)
+  /-- With `movToInt`: VMOVW, MOVD and MOVQ. A vector destination's other lanes become zero. -/
+  | movFromInt (encoding : Encoding) (lane : Size16Up) (dst : VReg) (src : GprMem)
+  | movToInt (encoding : Encoding) (lane : Size16Up) (dst : GprMem) (src : VReg)
+  /-- VMOVW, VMOVD and MOVQ between vector registers. -/
+  | movLowest (encoding : Encoding) (lane : Size16Up) (dst src : VReg)
+  /-- With `movScalarLoad` and `movScalarStore`: VMOVSH, MOVSS and MOVSD. -/
+  | movScalar (lane : Size16Up) (operands : Merged Masking VReg)
+  /-- The other lanes become zero. -/
+  | movScalarLoad (lane : Size16Up) (form : ScalarForm Masking) (dst : VReg) (src : Address)
+  | movScalarStore (lane : Size16Up) (form : ScalarForm (Option Writemask)) (dst : Address)
+      (src : VReg)
+  /-- With `movHalfStore`: MOVLPS, MOVHPS, MOVLPD and MOVHPD. MOVHLPS and MOVLHPS read the other
+  half of a register. -/
+  | movHalf (precision : SsePrecision) (half : Half) (operands : Merged Unit VecMem)
+  | movHalfStore (precision : SsePrecision) (half : Half) (encoding : Encoding) (dst : Address)
+      (src : VReg)
+  | movddup (operands : Unary VecMem)
+  /-- MOVSLDUP and MOVSHDUP. -/
+  | duplicateHalf (half : Half) (operands : Unary VecMem)
+  | pinsr (lane : Size) (operands : Merged Unit GprMem) (index : Bits 8)
+  | pextr (encoding : Encoding) (lane : Size) (dst : GprMem) (src : VReg) (index : Bits 8)
+  | extractps (encoding : Encoding) (dst : GprMem) (src : VReg) (index : Bits 8)
+  | insertps (operands : Merged Unit VecMem) (srcIndex dstIndex : Bits 2) (zeroed : Bits 4)
+  /-- VINSERTF128, VINSERTI32X4 and the like. -/
+  | vinsert (lane : Lane32Up) (block : VexLength) (operands : Packed VecMem) (index : Bits 8)
+  /-- VEXTRACTF128, VEXTRACTI32X4 and the like. -/
+  | vextract (lane : Lane32Up) (block : VexLength) (operands : VecDest) (index : Bits 8)
+  /-- EXTRQ and INSERTQ move a bit field within the low 64 bits. -/
+  | extrq (dst control : VReg)
+  | extrqImm (dst : VReg) (length index : Bits 6)
+  | insertq (dst src : VReg)
+  | insertqImm (dst src : VReg) (length index : Bits 6)
+  /-- PMOVZX and PMOVSX. -/
+  | widen (sign : Sign) (widths : Widths) (operands : Unary VecMem)
+  /-- VPMOVQD, VPMOVSQD, VPMOVUSQD and the like. -/
+  | narrow (narrowing : Narrowing) (widths : Widths) (operands : VecDest)
+  /-- With `pmovmskb`: the sign bits of the lanes. -/
+  | movmsk (lane : Size32Up) (form : VecForm Empty) (dst : Gpr) (src : VReg)
+  | pmovmskb (form : VecForm Empty) (dst : Gpr) (src : VReg)
+  /-- A non-temporal store, at the address in RDI, of the bytes whose sign bit is set in `mask`. -/
+  | maskmovdqu (encoding : Encoding) (seg : Seg) (addressSize : Size16Up) (src mask : VReg)
+  /-- With `vmaskmovStore`: VMASKMOV and VPMASKMOV. The sign bits of `mask` select the lanes. -/
+  | vmaskmovLoad (lane : Lane32Up) (length : VexLength) (dst mask : VReg) (src : Address)
+  | vmaskmovStore (lane : Lane32Up) (length : VexLength) (dst : Address) (mask src : VReg)
+  | vgatherVex (lane : Lane32Up) (index : Size32Up) (length : VexLength) (dst : VReg)
+      (src : Vsib) (mask : VReg)
+  | vgather (lane : Lane32Up) (index : Size32Up) (length : Length) (dst : VReg)
+      (src : Vsib) (mask : Writemask)
+  | vscatter (lane : Lane32Up) (index : Size32Up) (length : Length) (dst : Vsib)
+      (src : VReg) (mask : Writemask)
+
+/-! ## MMX moves -/
+
+inductive MmxMove
+  /-- With `movToInt`: MOVD and MOVQ. -/
+  | movFromInt (size : Size32Up) (dst : MReg) (src : GprMem)
+  | movToInt (size : Size32Up) (dst : GprMem) (src : MReg)
+  | movq (dst src : MReg)
+  | movq2dq (dst : VReg) (src : MReg)
+  | movdq2q (dst : MReg) (src : VReg)
+  | movntq (dst : Address) (src : MReg)
+  | pinsrw (dst : MReg) (src : GprMem) (index : Bits 8)
+  | pextrw (dst : Gpr) (src : MReg) (index : Bits 8)
+  | pmovmskb (dst : Gpr) (src : MReg)
+  | maskmovq (seg : Seg) (addressSize : Size16Up) (src mask : MReg)
+
+/-! ## Integer arithmetic and logic on lanes -/
+
+inductive PackedOp
+  | padd | psub | pand | pandn | por | pxor | pmull
+  /-- The unsigned average, rounded up. -/
+  | pavg
+  | padds (sign : Sign)
+  | psubs (sign : Sign)
+  | pmin (sign : Sign)
+  | pmax (sign : Sign)
+  | pmulh (sign : Sign)
+  /-- PMULHRSW: the rounded product of two fixed-point fractions. -/
+  | pmulhrs
+  /-- PMULDQ and PMULUDQ: the full product of the low halves. -/
+  | pmuldq (sign : Sign)
+  /-- PSIGN: the left lane times the sign of the right. -/
+  | psign
+  /-- Each lane has its own count. -/
+  | shiftv (op : ShiftOp)
+
+inductive LogicOp | and | andn | or | xor
+inductive PackedUnaryOp | pabs | vplzcnt | vpopcnt | vbitrev
+inductive PairwiseOp | phaddw | phaddd | phaddsw | phsubw | phsubd | phsubsw
+inductive PmaddOp | pmaddwd | pmaddubsw
+inductive SlidingSumOp | mpsadbw | vdbpsadbw
+inductive Overflow | wrap | saturate
+inductive BitSum | or | xor
+
+/-- The operands of a shift by a constant. Only the EVEX form reads memory. -/
+inductive Shifted
+  | mmx (dst : MReg)
+  | legacy (dst : VReg)
+  | vex (length : VexLength) (dst src : VReg)
+  | evex (length : Length) (masking : Masking) (dst : VReg) (src : VecSource)
+
+inductive SimdInt
+  | binary (op : PackedOp) (lane : Size) (operands : OrMmx (Packed VecSource))
+  /-- ANDPS, ANDNPS, ORPS, XORPS and their PD forms. -/
+  | floatLogic (op : LogicOp) (precision : SsePrecision) (operands : Packed VecSource)
+  | unary (op : PackedUnaryOp) (lane : Size) (operands : OrMmx (Unary VecSource))
+  /-- Combines neighbouring lanes of each source. -/
+  | horizontal (op : PairwiseOp) (operands : OrMmx (Packed Empty))
+  /-- One count for every lane, in the low 64 bits of the right source. -/
+  | shift (op : PlainShift) (lane : Size16Up) (operands : OrMmx (Packed VecMem))
+  | shiftImm (op : ShiftOp) (lane : Size16Up) (operands : Shifted) (count : Bits 8)
+  /-- VPSHLDV and VPSHRDV: `dst` is shifted, `left` fills and `right` holds the counts. -/
+  | doubleShift (direction : Direction) (lane : Size16Up) (operands : Packed VecSource)
+  /-- VPSHLD and VPSHRD: `left` is shifted and `right` fills. -/
+  | doubleShiftImm (direction : Direction) (lane : Size16Up) (operands : Packed VecSource)
+      (count : Bits 8)
+  /-- Each lane is the sum of two products of half-width elements. -/
+  | pmadd (op : PmaddOp) (operands : OrMmx (Packed VecMem))
+  | psadbw (operands : OrMmx Unmasked)
+  /-- Sums of byte differences between a fixed and a sliding group of four. -/
+  | slidingSum (op : SlidingSumOp) (operands : Packed VecMem) (control : Bits 8)
+  /-- VPDPBUSD and its variants: dot products added to the 32-bit lanes of `dst`. -/
+  | vpdp (element : Size16Down) (leftSign rightSign : Sign) (overflow : Overflow)
+      (operands : Packed VecSource)
+  | vpmadd52 (half : Half) (operands : Packed VecSource)
+  /-- Multiply 16 by 16 bit matrices and add to `dst` in each 256 bits, with `sum` as addition. -/
+  | vbmac (sum : BitSum) (operands : Unmasked)
+  | vpternlog (lane : Size32Up) (operands : Packed VecSource) (table : Bits 8)
+  | phminposuw (encoding : Encoding) (dst : VReg) (src : VecMem)
+
+/-! ## Comparison of integer lanes and strings -/
+
+/-- Less and greater compare signed lanes, below and above unsigned ones. Lanes overlap if a bit
+is set in both. -/
+inductive IntPredicate
+  | equal | notEqual | less | lessOrEqual | greater | greaterOrEqual
+  | below | belowOrEqual | above | aboveOrEqual | never | always | overlap | disjoint
+
+inductive StrLength
+  /-- Up to the first zero character. -/
+  | implicit
+  /-- The absolute value of RAX for the left string and RDX for the right, read at `size`. -/
+  | explicit (size : Size32Up)
+
+/-- How each position of the right string is tested against the left string. -/
+inductive Aggregation
+  | equalAny
+  /-- The left string lists lower and upper bounds in turn. -/
+  | ranges (sign : Sign)
+  | equalEach
+  | equalOrdered
+
+/-- Negate no result, every result, or those inside the right string. -/
+inductive Polarity | positive | negative | maskedNegative
+
+/-- An index goes to ECX and a mask to XMM0. -/
+inductive StrOutput | firstIndex | lastIndex | bitMask | charMask
+
+structure StrCompare where
+  char : Size16Down
+  length : StrLength
+  aggregation : Aggregation
+  polarity : Polarity
+  output : StrOutput
+
+inductive SimdCompare
+  /-- Here and in `pcmpgt` a lane becomes all ones or zero. -/
+  | pcmpeq (lane : Size) (operands : OrMmx (Packed Empty))
+  | pcmpgt (lane : Size) (operands : OrMmx (Packed Empty))
+  /-- VPCMP, VPCMPU, VPTESTM, VPTESTNM, and VPCMPEQ and VPCMPGT in EVEX. -/
+  | vpcmp (predicate : IntPredicate) (lane : Size) (operands : MaskOperands VecSource)
+  | ptest (form : VecForm Empty) (left : VReg) (right : VecMem)
+  | vtest (lane : Size32Up) (length : VexLength) (left : VReg) (right : VecMem)
+  | vpconflict (lane : Size32Up) (operands : Unary VecSource)
+  /-- Writes mask registers `2 * pair` and `2 * pair + 1`. -/
+  | vp2intersect (lane : Size32Up) (length : Length) (pair : Bits 2) (left : VReg)
+      (right : VecSource)
+  /-- PCMPESTRI, PCMPESTRM, PCMPISTRI and PCMPISTRM. -/
+  | pcmpstr (encoding : Encoding) (left : VReg) (right : VecMem) (control : StrCompare)
+
+/-! ## Rearranging lanes -/
+
+/-- PSHUFW is `pshuflw` on MMX. -/
+inductive ShuffleOp | pshuflw | pshufhw | pshufd | vpermilps | vpermilpd | vpermq | vpermpd
+
+inductive VpermOp | vperm | vpermi2 | vpermt2
+
+inductive PackSize | wb | dw
+
+/-- The sign bits of `selector` choose between the sources. In SSE it is XMM0. -/
+inductive SignBlend
+  | legacy (dst : VReg) (right : VecMem)
+  | vex (length : VexLength) (dst left : VReg) (right : VecMem) (selector : VReg)
+
+inductive SimdShuffle
+  /-- `sign` is that of the results; the sources are signed. -/
+  | pack (sign : Sign) (size : PackSize) (operands : OrMmx (Packed VecSource))
+  | unpck (half : Half) (lane : Lane) (operands : OrMmx (Packed VecSource))
+  | shuffle (op : ShuffleOp) (operands : OrMmx (Unary VecSource)) (control : Bits 8)
+  /-- SHUFPS and SHUFPD. -/
+  | shufp (lane : Size32Up) (operands : Packed VecSource) (control : Bits 8)
+  /-- VSHUFF32X4, VSHUFI64X2 and the like. -/
+  | vshuf (lane : Lane32Up) (operands : Packed VecSource) (control : Bits 8)
+  /-- VPERM2F128 and VPERM2I128. -/
+  | vperm2 (domain : Domain) (dst left : VReg) (right : VecMem) (control : Bits 8)
+  | pshufb (operands : OrMmx (Packed VecMem))
+  /-- VPERMILPS and VPERMILPD with a vector of indices. -/
+  | vpermil (lane : Size32Up) (operands : Packed VecSource)
+  /-- A vector of indices into one or two whole vectors. -/
+  | vperm (op : VpermOp) (lane : Lane) (operands : Packed VecSource)
+  | vpmultishiftqb (operands : Packed VecSource)
+  | vpshufbitqmb (operands : MaskOperands VecMem)
+  | palignr (operands : OrMmx (Packed VecMem)) (count : Bits 8)
+  | valign (lane : Size32Up) (operands : Packed VecSource) (count : Bits 8)
+  /-- PSLLDQ and PSRLDQ. -/
+  | shiftBytes (direction : Direction) (operands : Shifted) (count : Bits 8)
+  /-- PBLENDW, VPBLENDD, BLENDPS and BLENDPD. -/
+  | blend (lane : Lane) (operands : Packed Empty) (control : Bits 8)
+  | blendv (lane : Size) (operands : SignBlend)
+  /-- The mask chooses between the sources. -/
+  | vblendm (lane : Lane) (operands : Packed VecSource)
+  | vbroadcast (lane : Lane) (operands : Unary VecMem)
+  | vpbroadcastGpr (lane : Size) (length : Length) (masking : Masking) (dst : VReg) (src : GprMem)
+  | vbroadcast32x2 (domain : Domain) (length : Length) (masking : Masking) (dst : VReg)
+      (src : VecMem)
+  /-- VBROADCASTF128, VBROADCASTI32X4 and the like. -/
+  | vbroadcastBlock (lane : Lane32Up) (block : VexLength) (form : VecForm Masking) (dst : VReg)
+      (src : Address)
+  | vcompress (lane : Lane) (operands : VecDest)
+  | vexpand (lane : Lane) (length : Length) (masking : Masking) (dst : VReg) (src : VecMem)
+
+/-! ## Mask registers -/
+
+inductive MaskMove
+  | copy (dst src : KReg)
+  | fromGpr (dst : KReg) (src : Gpr)
+  | toGpr (dst : Gpr) (src : KReg)
+  | fromMem (dst : KReg) (src : Address)
+  | toMem (dst : Address) (src : KReg)
+
+inductive MaskOp | kadd | kand | kandn | kor | kxnor | kxor
+
+/-- `size` is the low part of a mask register that is used; a write clears the rest. -/
+inductive Opmask
+  | kmov (size : Size) (operands : MaskMove)
+  /-- KADD, KAND, KANDN, KOR, KXNOR and KXOR. -/
+  | binary (op : MaskOp) (size : Size) (dst left right : KReg)
+  | knot (size : Size) (dst src : KReg)
+  | kshift (direction : Direction) (size : Size) (dst src : KReg) (count : Bits 8)
+  | kunpck (half : Size32Down) (dst high low : KReg)
+  | ktest (size : Size) (left right : KReg)
+  | kortest (size : Size) (left right : KReg)
+  /-- VPMOVB2M to VPMOVQ2M. -/
+  | signsToMask (lane : Size) (length : Length) (dst : KReg) (src : VReg)
+  /-- VPMOVM2B to VPMOVM2Q. -/
+  | maskToLanes (lane : Size) (length : Length) (dst : VReg) (src : KReg)
+  | vpbroadcastmb2q (length : Length) (dst : VReg) (src : KReg)
+  | vpbroadcastmw2d (length : Length) (dst : VReg) (src : KReg)
+
+/-! ## Floating-point arithmetic and comparison -/
+
+inductive FloatOp | add | sub | mul | div | min | max
+
+/-- Arithmetic on `bfloat16` rounds to nearest and flushes denormals; MXCSR is not used. -/
+inductive Precision | half | single | double | bfloat16
+
+inductive IeeePrecision | half | single | double
+inductive Format16 | half | bfloat16
+
+/-- A quiet comparison raises invalid only on a signaling NaN; a signaling one, on any NaN. -/
+inductive CompareKind | quiet | signaling
+
+/-- The answer of a comparison for each way two floats can be related. -/
+structure FloatPredicate where
+  (less equal greater unordered : Bool)
+  kind : CompareKind
+
+/-- A product and a third term, either of which may be negated. -/
+inductive FmaOp | fmadd | fmsub | fnmadd | fnmsub
+
+/-- `fmaddsub` subtracts in even lanes and adds in odd ones; `fmsubadd` does the reverse. -/
+inductive AlternatingOp | fmaddsub | fmsubadd
+
+/-- The digits number the operands that are the two factors and the third term. -/
+inductive FmaOrder | o132 | o213 | o231
+
+/-- `vfcmulc` and `vfcmaddc` conjugate the right source. -/
+inductive ComplexOp | vfmulc | vfcmulc | vfmaddc | vfcmaddc
+
+inductive HorizontalOp | hadd | hsub
+
+inductive SimdFloat
+  | scalar (op : FloatOp) (precision : IeeePrecision) (operands : Scalar FloatScalar)
+  | packed (op : FloatOp) (precision : Precision) (operands : Packed FloatSource)
+  | sqrtScalar (precision : IeeePrecision) (operands : Scalar FloatScalar)
+  | sqrtPacked (precision : Precision) (operands : Unary FloatSource)
+  /-- The other lanes of `dst` are kept. -/
+  | fmaScalar (op : FmaOp) (order : FmaOrder) (precision : IeeePrecision)
+      (operands : Scalar FloatScalar)
+  | fmaPacked (op : FmaOp) (order : FmaOrder) (precision : Precision)
+      (operands : Packed FloatSource)
+  | fmaAlternating (op : AlternatingOp) (order : FmaOrder) (precision : IeeePrecision)
+      (operands : Packed FloatSource)
+  /-- A lane is a pair of half-precision numbers, the real part first. -/
+  | complexScalar (op : ComplexOp) (operands : Scalar FloatScalar)
+  | complexPacked (op : ComplexOp) (operands : Packed FloatSource)
+  | addsub (precision : SsePrecision) (operands : Packed Empty)
+  /-- HADD and HSUB combine neighbouring lanes. -/
+  | horizontal (op : HorizontalOp) (precision : SsePrecision) (operands : Packed Empty)
+  /-- DPPS and DPPD sum the selected products of each 128 bits into the selected lanes. -/
+  | dpp (precision : SsePrecision) (operands : Packed Empty) (products results : Bits 4)
+  /-- VDPPHPS and VDPBF16PS. -/
+  | dotPairs (format : Format16) (operands : Packed VecSource)
+  | cmpScalar (predicate : FloatPredicate) (precision : SsePrecision) (operands : Scalar Empty)
+  | cmpPacked (predicate : FloatPredicate) (precision : SsePrecision) (operands : Packed Empty)
+  | cmpScalarToMask (predicate : FloatPredicate) (precision : IeeePrecision)
+      (mask : Option Writemask) (dst : KReg) (left : VReg) (right : FloatScalar)
+  | cmpPackedToMask (predicate : FloatPredicate) (precision : Precision)
+      (operands : MaskOperands FloatSource)
+  /-- COMIS and UCOMIS. -/
+  | comis (kind : CompareKind) (precision : Precision) (left : VReg) (right : ScalarSource)
+  /-- VCOMX and VUCOMX, which also report in SF and OF. -/
+  | vcomx (kind : CompareKind) (precision : IeeePrecision) (left : VReg) (right : FloatScalar)
+
+/-! ## Rounding, scaling, decomposition, selection, classification and estimates of floats -/
+
+inductive Inexact | reported | suppressed
+
+/-- Rounding to a multiple of `2 ^ -places`. MXCSR gives the mode if `mode` does not. -/
+structure RoundGrid where
+  places : Bits 4
+  mode : Option RoundMode
+  inexact : Inexact
+
+/-- Where a significand is put: [1, 2), [1/2, 2), [1/2, 1) or [3/4, 3/2). -/
+inductive Interval | oneToTwo | halfToTwo | halfToOne | aroundOne
+
+inductive SignKept | kept | cleared
+inductive Negatives | allowed | invalid
+
+inductive FloatUnaryOp
+  /-- ROUND and VRNDSCALE. -/
+  | round (grid : RoundGrid)
+  /-- What rounding to the grid removes. -/
+  | reduce (grid : RoundGrid)
+  | getexp
+  | getmant (interval : Interval) (sign : SignKept) (negatives : Negatives)
+
+inductive RangeOp | min | max | minAbs | maxAbs
+inductive RangeSign | left | selected | positive | negative
+
+/-- The result when just one operand is a NaN. -/
+inductive NanRule | nan | number
+
+inductive FloatBinaryOp
+  | scalef
+  | range (op : RangeOp) (sign : RangeSign)
+  | minmax (op : RangeOp) (sign : RangeSign) (rule : NanRule)
+  /-- The right lane is a table of results, and `raises` a set of exceptions, by class of the left
+  lane. -/
+  | fixupimm (raises : Bits 8)
+
+inductive EstimateOp | rcp | rsqrt
+
+inductive SimdMath
+  | unaryScalar (op : FloatUnaryOp) (precision : IeeePrecision) (operands : Scalar FloatScalar)
+  | unaryPacked (op : FloatUnaryOp) (precision : Precision) (operands : Unary FloatSource)
+  | binaryScalar (op : FloatBinaryOp) (precision : IeeePrecision) (operands : Scalar FloatScalar)
+  | binaryPacked (op : FloatBinaryOp) (precision : Precision) (operands : Packed FloatSource)
+  /-- The single-precision estimates of SSE. -/
+  | estimateScalar (op : EstimateOp) (operands : Scalar Empty)
+  | estimatePacked (op : EstimateOp) (operands : Unary Empty)
+  /-- The estimates of AVX-512. -/
+  | fineEstimateScalar (op : EstimateOp) (precision : IeeePrecision) (operands : Scalar VecMem)
+  | fineEstimatePacked (op : EstimateOp) (precision : Precision) (operands : Unary VecSource)
+  /-- `classes` is a set of kinds of number to test for. -/
+  | fpclassScalar (precision : IeeePrecision) (mask : Option Writemask) (dst : KReg)
+      (src : VecMem) (classes : Bits 8)
+  | fpclassPacked (precision : Precision) (length : Length) (mask : Option Writemask) (dst : KReg)
+      (src : VecSource) (classes : Bits 8)
+
+/-! ## Conversion between number formats -/
+
+/-- What becomes of the fractional part of a float: the CVT and CVTT mnemonics. -/
+inductive Fraction | rounded | truncated
+
+/-- In mnemonics PH, PS and PD are floats; W, DQ and QQ are integers, unsigned after a U. -/
+inductive Conversion
+  | float (src dst : IeeePrecision)
+  | fromInt (sign : Sign) (src : Size16Up) (dst : IeeePrecision)
+  | toInt (fraction : Fraction) (src : IeeePrecision) (sign : Sign) (dst : Size16Up)
+  /-- VCVTTPS2DQS and the like: truncated, then the nearest integer that fits, or zero for NaN. -/
+  | toSaturated (src : SsePrecision) (sign : Sign) (dst : Size32Up)
+  /-- VCVTPS2IBS and the like: a saturated byte, zero-extended to the width of the source. -/
+  | toByte (fraction : Fraction) (src : Precision) (sign : Sign)
+
+/-- The 8-bit floats E5M2 and E4M3. -/
+inductive Format8 | bf8 | hf8
+
+/-- What infinity and numbers too large for the format become. -/
+inductive TooLarge | notFinite | largest
+
+/-- The 16-bit elements of memory that are read into 32-bit lanes. -/
+inductive Elements | even | odd | broadcast
+
+inductive SimdConvert
+  | packed (conversion : Conversion) (operands : Unary FloatSource)
+  | scalar (src dst : IeeePrecision) (operands : Scalar FloatScalar)
+  /-- CVTSI2SD, VCVTUSI2SD and the like. -/
+  | fromGpr (sign : Sign) (size : Size32Up) (precision : IeeePrecision)
+      (operands : Merged Unit GprMem)
+  /-- As `fromGpr`, with the rounding mode fixed by the instruction. -/
+  | fromGprStatic (sign : Sign) (size : Size32Up) (precision : IeeePrecision) (mode : RoundMode)
+      (dst left : VReg) (src : GprMem)
+  /-- CVTSD2SI, VCVTSD2USI and the like. -/
+  | toGpr (fraction : Fraction) (precision : IeeePrecision) (sign : Sign) (size : Size32Up)
+      (dst : Gpr) (src : ScalarSource)
+  /-- VCVTTSD2SIS and the like. -/
+  | toGprSaturated (precision : SsePrecision) (sign : Sign) (size : Size32Up) (dst : Gpr)
+      (src : FloatScalar)
+  /-- CVTPI2PS and CVTPI2PD. -/
+  | fromMmx (precision : SsePrecision) (dst : VReg) (src : MmxMem)
+  /-- CVTPS2PI and CVTPD2PI. -/
+  | toMmx (fraction : Fraction) (precision : SsePrecision) (dst : MReg) (src : VecMem)
+  | vcvtph2ps (operands : Unary FloatScalar)
+  /-- MXCSR gives the mode if the instruction does not. -/
+  | vcvtps2ph (operands : VecDest) (mode : Option RoundMode)
+  /-- The 512-bit form that reports no exception. -/
+  | vcvtps2phSae (masking : Masking) (dst src : VReg) (mode : Option RoundMode)
+  | vcvtneps2bf16 (operands : Unary VecSource)
+  | vcvtne2ps2bf16 (operands : Packed VecSource)
+  | vcvt2ps2phx (operands : Packed FloatSource)
+  /-- VCVTPH2BF8, VCVTPH2HF8S and the like. -/
+  | halfToFp8 (format : Format8) (tooLarge : TooLarge) (operands : Unary VecSource)
+  /-- VCVT2PH2BF8 and the like. -/
+  | halfPairToFp8 (format : Format8) (tooLarge : TooLarge) (operands : Packed VecSource)
+  /-- VCVTBIASPH2BF8 and the like: bytes of the left source bias the rounding. -/
+  | biasedToFp8 (format : Format8) (tooLarge : TooLarge) (operands : Packed VecSource)
+  | vcvthf82ph (operands : Unary VecMem)
+  /-- VCVTNEEPH2PS, VCVTNEOPH2PS, VBCSTNESH2PS and their BF16 versions. -/
+  | loadSingles (format : Format16) (elements : Elements) (length : VexLength) (dst : VReg)
+      (src : Address)
+
+/-! ## Cryptography -/
+
+inductive AesRound | aesenc | aesenclast | aesdec | aesdeclast
+
+/-- The first and last steps of extending the message schedule of a hash by four words. -/
+inductive ScheduleStep | msg1 | msg2
+
+/-- A group of twenty rounds. -/
+inductive Sha1Stage | first | second | third | fourth
+
+inductive ShaOp
+  | sha1msg (step : ScheduleStep)
+  | sha1nexte
+  | sha1rnds4 (stage : Sha1Stage)
+  | sha256msg (step : ScheduleStep)
+  /-- The message words are in XMM0. -/
+  | sha256rnds2
+
+inductive Sm3Op
+  | msg (step : ScheduleStep)
+  /-- Rounds `2 * pair` and `2 * pair + 1`. -/
+  | rnds2 (pair : Bits 5)
+
+inductive Sm4Op | key4 | rnds4
+
+inductive AffineInput | plain | fieldInverse
+
+inductive Crypto
+  | aes (round : AesRound) (operands : Unmasked)
+  | aesimc (encoding : Encoding) (dst : VReg) (src : VecMem)
+  | aeskeygenassist (encoding : Encoding) (dst : VReg) (src : VecMem) (roundConstant : Bits 8)
+  | sha (op : ShaOp) (dst : VReg) (src : VecMem)
+  | sha512msg (step : ScheduleStep) (dst src : VReg)
+  | sha512rnds2 (dst left right : VReg)
+  | sm3 (op : Sm3Op) (dst left : VReg) (right : VecMem)
+  | sm4 (op : Sm4Op) (operands : Unmasked)
+  | pclmulqdq (operands : Unmasked) (leftHalf rightHalf : Half)
+  | gf2p8mulb (operands : Packed VecMem)
+  /-- GF2P8AFFINEQB and GF2P8AFFINEINVQB. -/
+  | gf2p8affine (input : AffineInput) (operands : Packed VecSource) (constant : Bits 8)
+
+/-! ## AMX tiles -/
+
+/-- Row `i` is at `base + disp + i * stride`. -/
+structure TileAddress where
   seg : Seg
   base : Option Gpr
-  index : VReg
-  scale : Scale
+  stride : Option Index
   disp : Bits 64
   addressSize : Size16Up
 
-/-! ## Integer operands -/
+inductive TileProduct
+  /-- TDPBSSD, TDPBSUD, TDPBUSD and TDPBUUD. -/
+  | int8 (left right : Sign)
+  /-- TDPBF16PS and TDPFP16PS, on pairs of 16-bit floats. -/
+  | tdpbf16ps | tdpfp16ps
+  /-- The real or imaginary part of a complex product. -/
+  | tcmmrlfp16ps | tcmmimfp16ps
+  /-- TDPBF8PS, TDPBHF8PS, TDPHBF8PS and TDPHF8PS. -/
+  | fp8 (left right : Format8)
 
-/-- The second byte of RAX, RCX, RDX or RBX. -/
-inductive HighByte | ah | ch | dh | bh
+/-- What becomes of each 32-bit element of a row. -/
+inductive RowConversion
+  | tilemovrow | tcvtrowd2ps
+  /-- TCVTROWPS2PHH, TCVTROWPS2BF16L and the like. The other half of the element is zero. -/
+  | tcvtrowps2 (format : Format16) (half : Half)
 
-inductive Reg : Size → Type
-  | low {sz : Size} (r : Gpr) : Reg sz
-  | high (r : HighByte) : Reg .b8
+/-- The suffix of the TILELOADD mnemonic. -/
+inductive TileHint | none | t1 | rs | rst1
 
-inductive RegMem (sz : Size)
-  | reg (r : Reg sz)
-  | mem (a : Address)
-
-inductive RegImm (sz : Size)
-  | reg (r : Reg sz)
-  | imm (v : Bits sz.bits)
-
-inductive RegMemImm (sz : Size)
-  | reg (r : Reg sz)
-  | mem (a : Address)
-  | imm (v : Bits sz.bits)
-
-/-- Two operands, at most one of them in memory. -/
-inductive TwoOperands (sz : Size)
-  | reg (left : Reg sz) (right : RegMemImm sz)
-  | mem (left : Address) (right : RegImm sz)
-
-/-- The LOCK prefix makes the update of a memory destination one indivisible step. -/
-inductive Lock | unlocked | locked
-  deriving DecidableEq
-
-/-- An operand that is read and then written. -/
-inductive RmwDest (sz : Size)
-  | reg (r : Reg sz)
-  | mem (lock : Lock) (a : Address)
-
-/-- A destination and a source, at most one of them in memory. -/
-inductive RmwOperands (sz : Size)
-  | reg (dst : Reg sz) (src : RegMemImm sz)
-  | mem (lock : Lock) (dst : Address) (src : RegImm sz)
-
-/-- A result replaces the first source, or goes `into` a register, whose other bits it clears (APX's
-new data destination). -/
-inductive Ndd (Same Sources : Type)
-  | inPlace (operands : Same)
-  | into (dst : Gpr) (operands : Sources)
-
-inductive ShiftCount
-  | cl
-  | imm (k : Bits 8)
-
-/-- Every segment register but CS. -/
-inductive LoadableSeg | es | ss | ds | fs | gs
-
-inductive ControlReg | cr0 | cr2 | cr3 | cr4 | cr8
-
-inductive Rep | none | rep | repne
-  deriving DecidableEq
-
-/-- Below and above compare unsigned numbers; less and greater compare signed ones. In order: O, NO,
-B, AE, E, NE, BE, A, S, NS, P, NP, L, GE, LE, G. -/
-inductive Cond
-  | overflow | noOverflow | below | aboveOrEqual | equal | notEqual | belowOrEqual | above
-  | negative | nonNegative | parityEven | parityOdd | less | greaterOrEqual | lessOrEqual | greater
-
-/-! ## Vector operands -/
-
-/-- The three generations of vector encoding: SSE, AVX and AVX-512. -/
-inductive Encoding | legacy | vex | evex
-  deriving DecidableEq
-
-inductive VexLength | v128 | v256
-
-inductive Length | v128 | v256 | v512
-  deriving DecidableEq
-
-/-- The value of VEX.L or EVEX.L'L. -/
-abbrev Length.code : Length → Nat
-  | .v128 => 0
-  | .v256 => 1
-  | .v512 => 2
-
-/-- A mask register that can select lanes: any but K0. -/
-inductive Writemask | k1 | k2 | k3 | k4 | k5 | k6 | k7
-
-/-- Lanes whose bit in `k` is clear keep their old value or become zero. -/
-inductive Masking
-  | none
-  | merge (k : Writemask)
-  | zero (k : Writemask)
-
-/-- An encoding with its length. `Mask` is the masking the instruction accepts. -/
-inductive VecForm (Mask : Type)
-  | legacy
-  | vex (length : VexLength)
-  | evex (length : Length) (mask : Mask)
-
-inductive VecMem
-  | reg (v : VReg)
-  | mem (a : Address)
-
-inductive VecSource
-  | reg (v : VReg)
-  | mem (a : Address)
-  /-- One lane read from memory and used in every lane. -/
-  | broadcast (a : Address)
-
-inductive Rounding
-  /-- Round and report exceptions as MXCSR says. -/
-  | mxcsr
-  /-- Round as MXCSR says and suppress all exceptions. -/
-  | sae
-  /-- Round as MXCSR says and record exceptions as if all were masked. It has no encoding. -/
-  | masked
-  /-- Round by `mode` and report nothing. -/
-  | static (mode : RoundMode)
-
-/-- The last source of an AVX-512 floating-point instruction. Only a register sets rounding. -/
-inductive FloatSource
-  | reg (rounding : Rounding) (v : VReg)
-  | mem (a : Address)
-  | broadcast (a : Address)
-
-inductive FloatScalar
-  | reg (rounding : Rounding) (v : VReg)
-  | mem (a : Address)
-
-/-! In the shapes below `Last` is the last source of the EVEX form, `length` is that of the widest
-operand, and `dst` may also be read. A shape applied to `Empty` has no EVEX form. -/
-
-/-- One source. -/
-inductive Unary (Last : Type)
-  | legacy (dst : VReg) (src : VecMem)
-  | vex (length : VexLength) (dst : VReg) (src : VecMem)
-  | evex (length : Length) (masking : Masking) (dst : VReg) (src : Last)
-
-/-- Two sources. In SSE `dst` is also the left source. -/
-inductive Packed (Last : Type)
-  | legacy (dst : VReg) (right : VecMem)
-  | vex (length : VexLength) (dst left : VReg) (right : VecMem)
-  | evex (length : Length) (masking : Masking) (dst left : VReg) (right : Last)
-
-/-- Two sources, for instructions that take no mask. -/
-inductive Unmasked
-  | legacy (dst : VReg) (right : VecMem)
-  | vex (length : VexLength) (dst left : VReg) (right : VecMem)
-  | evex (length : Length) (dst left : VReg) (right : VecMem)
-
-/-- An operation on the lowest lane; the other lanes come from `left`. -/
-inductive Scalar (Last : Type)
-  | legacy (dst : VReg) (right : VecMem)
-  | vex (dst left : VReg) (right : VecMem)
-  | evex (masking : Masking) (dst left : VReg) (right : Last)
-
-/-- The lowest lane as a source, when the result does not go to a vector. -/
-inductive ScalarSource
-  | legacy (src : VecMem)
-  | vex (src : VecMem)
-  | evex (src : FloatScalar)
-
-/-- A vector source with a destination in a register or memory. -/
-inductive VecDest
-  | reg (form : VecForm Masking) (dst src : VReg)
-  | mem (form : VecForm (Option Writemask)) (dst : Address) (src : VReg)
-
-/-- A result of one bit per lane; lanes outside `mask` give zero. -/
-structure MaskOperands (Last : Type) where
-  length : Length
-  mask : Option Writemask
-  dst : KReg
-  left : VReg
-  right : Last
-
-/-- The encoding of an instruction on one lane. -/
-inductive ScalarForm (Mask : Type)
-  | legacy
-  | vex
-  | evex (mask : Mask)
-
-/-- A source put into part of a 128-bit vector; the rest comes from `left`. -/
-inductive Merged (Mask Source : Type)
-  | legacy (dst : VReg) (src : Source)
-  | vex (dst left : VReg) (src : Source)
-  | evex (mask : Mask) (dst left : VReg) (src : Source)
-
-/-- The integer side of a vector move. A write to a register clears its other bits. -/
-inductive GprMem
-  | reg (r : Gpr)
-  | mem (a : Address)
-  /-- RSP, written as usual but possibly read as any value. AMD erratum 1513. -/
-  | anyRsp
-
-inductive MmxMem
-  | reg (m : MReg)
-  | mem (a : Address)
-
-/-- Operands of an instruction that also has a 64-bit MMX form. -/
-inductive OrMmx (Operands : Type)
-  | mmx (dst : MReg) (src : MmxMem)
-  | vec (operands : Operands)
-
-/-- The low or high half of a value, or the end that a bit scan starts from. -/
-inductive Half | low | high
-
-/-- An aligned move faults unless its address is a multiple of its size. -/
-inductive Alignment | unaligned | aligned
-  deriving DecidableEq
+inductive Amx
+  | ldtilecfg (src : Address)
+  | sttilecfg (dst : Address)
+  | tilerelease
+  | tilezero (dst : TReg)
+  /-- TILELOADD, TILELOADDRS and their T1 forms. -/
+  | tileloadd (hint : TileHint) (dst : TReg) (src : TileAddress)
+  | tilestored (dst : TileAddress) (src : TReg)
+  /-- Add the matrix product of `left` and `right` to `dst`. -/
+  | multiplyAdd (product : TileProduct) (dst left right : TReg)
+  /-- The low four bits of `row` number the row. -/
+  | rowToVector (conversion : RowConversion) (dst : VReg) (src : TReg) (row : RegImm .b32)
 
 end X86.Insn

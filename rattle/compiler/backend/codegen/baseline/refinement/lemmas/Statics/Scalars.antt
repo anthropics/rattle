@@ -1,233 +1,301 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A scalar constant's bits, and a pointer's address, encode it.
+-- The references that stand for tables, and where each table is.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌^◌
-from Rattle.assembler.specs.Machine use is_known, test
-from Rattle.x64_refinement.specs.Convention use Holds, type_of
-from Rattle.x64_refinement.specs.Lemmas.Operands use constant_cases
-from Rattle.x64_refinement.specs.Lemmas.Places.Digits use HasDigits, digits_stand
-from Rattle.x64_refinement.specs.Lemmas.Places.Leaves use from_some
-from Rattle.x64_refinement.specs.Lemmas.Values use
-    cond_found, holds_unit, size_of_layout, value_size
-from RattleDenotation.Expressions use scalar_value
-from RattleFunction.Agreement use Encodes, IsPublic
-from RattleIeee.Bits use nan_bits
-from RattleIeee.Float use Format
-from RattleLanguage.Bytes use Bytes, digits, from_list
-from RattleLanguage.Floats use float_size, forget_nan, is_pattern, some_nan
-from RattleLanguage.Layout use Layout, layout_of, layout_within, scalar_layout
-from RattleLanguage.Layout.Scalars use
-    bool_layout, float_layout, int_layout, is_byte, maybe_nan_layout, maybe_uninit_layout,
-    pointer_layout
-from RattleLanguage.Operators use constant_value
-from RattleLanguage.Options use all, bind, only_if, repeat
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Proofs.Value use to_bits-from_bits
-from RattleLanguage.Syntax use Ty, raw_pointer
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Concrete, Declarations, Environment, same_type
-from RattleLanguage.Value use
-    Pointer, Provenance, Value, any_bytes, bool, eqb_Format, eqb_IntTy, fits, float, from_bits, int,
-    maybe_nan, no_provenance, ptr, uninit, unit, width
-from RattleLemmas.Proofs.Tests use cond_of_true
-from RattleMemory.Memory use Memory
-from native.Bool use eqb, leb, ltb
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.Logic use inl, inr
+from Prim use cc, grind_qf, omega
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌
+from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Internal.Frame use Shapes
+from Rattle.x64_refinement.specs.Internal.Statics use
+    AreUnique, Holder, IsSlotFor, Reference, WritesConstant, WritesEach, WritesFields, WritesTable,
+    Written, is_table, tables_among, write_number, write_reference
+from RattleFunction.Proofs.Blocks use by_test
+from RattleLanguage.Proofs.Bytes use same_type_iff
+from RattleLanguage.Syntax use
+    Constant, Constants, aggregate_constant, function_constant, next_constant, no_constants,
+    repeat_constant, static_constant, table_constant
+from RattleLanguage.Types use
+    Concrete, a_const, from_args, instance_of, maybe_uninit_of, same_type, to_args
+from RattleLanguage.Value use Callee
+from RattleTables.Requests use Request
+from RattleTables.Table use IsIn, Table, descriptor, vtable
+from RattleTables.View use View
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- If the value can be encoded at all, it can be as this number.
-abbrev IsSpelled : Layout → Value → ℕ → Provenance → Type 0
-IsSpelled layout value n provenance =
-    (nans : ℕ) (bytes : Bytes)
-    → layout.encode nans value ≡ some bytes
-    → layout.encode n value ≡ some (digits n provenance)
+-- ## References
 
-whenever : (test : Bool) (bytes found : Bytes)
-    → only_if test bytes ≡ some found
-    → only_if test bytes ≡ some bytes
-whenever true _ _ _ = refl
-whenever false _ _ never = absurd (cc only never)
+abbrev pub has_table : List Reference → Bool
+has_table [] = false
+has_table (latest ∷ earlier) = is_table latest.target || has_table earlier
 
-pointer_is_spelled : (pointer : Pointer)
-    → IsSpelled (pointer_layout x86_64 0) (ptr pointer) pointer.address pointer.provenance
-pointer_is_spelled pointer _ bytes =
-    whenever (leb 0 pointer.address && ltb pointer.address (256 ^ 8)) _ bytes
+abbrev pub without_tables : Holder
+without_tables = record { id = 0; asked = []; slot_count = 0 }
 
-pattern_is_spelled : (format : Format) (bits : ℕ)
-    → is_pattern format bits ≡ true
-    → cond
-        (eqb_Format format format)
-        (only_if (is_pattern format bits) (digits bits no_provenance))
-        none
-      ≡ some (digits bits no_provenance)
-pattern_is_spelled format bits is_one =
-    cond_of_true (eqb_Format format format) _ _ (is_itself format)
-    ∙ ap (λ b. only_if b (digits bits no_provenance)) is_one
-  where
-    is_itself : (own : Format) → eqb_Format own own ≡ true
-    is_itself Format.binary32 = refl
-    is_itself _ = refl
+stays_among : (it : ℕ × ℕ) (references : List Reference) (later : List (ℕ × ℕ))
+    → IsIn it later
+    → IsIn it (tables_among references later)
+stays_among _ [] _ is_in = is_in
+stays_among it (latest ∷ earlier) later is_in =
+    stays_among it earlier _
+      (elim (is_table latest.target)
+        as (λ b. IsIn it (cond b ((latest.offset, latest.addend) ∷ later) later)) [
+          | true ↦ inr is_in
+          | false ↦ is_in
+        ])
 
-maybe_nan_is_spelled : (format : Format) (bits : ℕ)
-    → is_pattern format bits ≡ true
-    → (is_nan : Bool) → nan_bits format bits ≡ is_nan
-    → (maybe_nan_layout x86_64 format).encode bits (maybe_nan format (only_if (not is_nan) bits))
-      ≡ some (digits bits no_provenance)
-maybe_nan_is_spelled format bits is_one false holds =
-    ap
-      (λ b.
-        cond (eqb_Format format format)
-          (cond b none (only_if (is_pattern format bits) (digits bits no_provenance))) none)
-      holds
-    ∙ pattern_is_spelled format bits is_one
-maybe_nan_is_spelled format bits is_one true holds =
-    let is_reduced : bits % 256 ^ float_size format ≡ bits =
-      native.Nat.mod-eq_of_lt (grind_qf only is_one) in
-    let same : some_nan format bits ≡ bits =
-      ap
-        (λ n.
-          cond (nan_bits format n) n
-            (RattleIeee.Bits.to_bits format RattleIeee.Float.canonical_nan))
-        is_reduced
-      ∙ cond_of_true (nan_bits format bits) bits _ holds in
-    ap
-      (λ n.
-        cond (eqb_Format format format) (only_if (is_pattern format n) (digits n no_provenance))
-          none)
-      same
-    ∙ pattern_is_spelled format bits is_one
+pub some_table : (references : List Reference) (later : List (ℕ × ℕ))
+    → has_table references ≡ true
+    → (it : ℕ × ℕ) × IsIn it (tables_among references later)
+some_table [] _ never = absurd (cc only never)
+some_table (latest ∷ earlier) later has =
+    let own : ℕ × ℕ = (latest.offset, latest.addend) in
+    (elim (is_table latest.target)
+        as (λ b.
+          b || has_table earlier ≡ true
+          → (it : ℕ × ℕ) × IsIn it (tables_among earlier (cond b (own ∷ later) later))) [
+            | true ↦ λ _. (own, stays_among own earlier (own ∷ later) (inl refl))
+            | false ↦ some_table earlier later
+          ])
+      has
 
-none_initialized : (size i : ℕ) → from_list (repeat size uninit) i ≡ uninit
-none_initialized zero _ = refl
-none_initialized (suc _) zero = refl
-none_initialized (suc size) (suc i) = none_initialized size i
+same_references : (offset size : ℕ) (number : Option ℕ) (it : Written)
+    → it.references ≡ (write_number offset size number it).references
+same_references _ _ none _ = refl
+same_references _ _ (some _) _ = refl
 
-mod _ (declarations : Declarations) (is_for_x86 : declarations.target ≡ x86_64)
-    (Describes : Provenance → Type 0) (memory : Memory) (actual : ℕ → ℕ) where
-  -- The value's bytes are these, if it has any.
-  abbrev pub IsHeld : Value → Type 0
-  IsHeld value =
-      (layout : Layout) (nans : ℕ) (bytes : Bytes)
-      → layout_of declarations (type_of value) ≡ some layout
-      → layout.encode nans value ≡ some bytes
-      → Holds declarations (Encodes Describes memory) value actual
+mod _ (holder : Holder) where
+  abbrev pub AreAsked : List Reference → Type 0
+  AreAsked [] = Unit
+  AreAsked (latest ∷ earlier) =
+      (is_table latest.target ≡ true
+        → (latest.target ≡ Symbol.Shortcut holder.id)
+          × (request : Request) × IsSlotFor holder request latest.addend)
+      × AreAsked earlier
 
-  held_if_spelled : (value : Value) (ty : Ty) (known : Layout) (n : ℕ) (provenance : Provenance)
-      → type_of value ≡ Concrete.scalar ty
-      → scalar_layout x86_64 ty ≡ some known
-      → IsSpelled known value n provenance
-      → IsPublic Describes memory provenance
-      → HasDigits (value_size declarations value) n actual
-      → IsHeld value
-  held_if_spelled value ty known n provenance is_type is_known spelled is_public has_digits layout
-        nans bytes has_layout encodes =
-      let same : some known ≡ some layout =
-        sym is_known
-        ∙ ap (λ target. scalar_layout target ty) (sym is_for_x86)
-        ∙ ap (layout_of declarations) (sym is_type)
-        ∙ has_layout in
-      record {
-        layout = layout;
-        nans = n;
-        bytes = digits n provenance;
-        has_layout = has_layout;
-        encodes = from_some (λ it. IsSpelled it value n provenance) same spelled nans bytes encodes;
-        each = λ i inside.
-            digits_stand Describes memory (value_size declarations value) n provenance actual
-              has_digits is_public i
-              (omega only (inside, size_of_layout declarations (type_of value) layout has_layout));
-      }
+  pub listed_is_asked : (it : ℕ × ℕ) (references : List Reference) (later : List (ℕ × ℕ))
+      → AreAsked references
+      → IsIn it (tables_among references later)
+      → IsIn it later ⊎ ((request : Request) × IsSlotFor holder request it.1)
+  listed_is_asked _ [] _ _ is_in = inl is_in
+  listed_is_asked it (latest ∷ earlier) later (own, others) is_in =
+      let pair : ℕ × ℕ = (latest.offset, latest.addend) in
+      let IsAsked = λ (one : ℕ × ℕ). (request : Request) × IsSlotFor holder request one.1 in
+      elim (listed_is_asked it earlier (cond (is_table latest.target) (pair ∷ later) later) others
+        is_in) [
+          | inr asked ↦ inr asked
+          | inl among ↦
+              (elim (is_table latest.target)
+                  as (λ b.
+                    is_table latest.target ≡ b
+                    → IsIn it (cond b (pair ∷ later) later)
+                    → IsIn it later ⊎ IsAsked it) [
+                      | false ↦ λ _ listed. inl listed
+                      | true ↦ λ holds. elim [
+                        | inl same ↦ inr (subst⁻¹ IsAsked same ((own holds).1, (own holds).2))
+                        | inr listed ↦ inl listed
+                      ]
+                    ])
+                refl among
+        ]
 
-  pub pointer_is_held : (pointer : Pointer)
-      → IsPublic Describes memory pointer.provenance
-      → HasDigits (value_size declarations (ptr pointer)) pointer.address actual
-      → IsHeld (ptr pointer)
-  pointer_is_held pointer =
-      held_if_spelled (ptr pointer) raw_pointer (pointer_layout x86_64 0) pointer.address
-        pointer.provenance refl refl (pointer_is_spelled pointer)
+  -- `Plainly` holds if no table has been written.
+  pub record Adds (before after : List Reference) (Plainly : Type 0) : Type 0 where
+    pub are_asked : AreAsked before → AreAsked after
+    pub if_none : has_table after ≡ false → (has_table before ≡ false) × Plainly
 
-  mod _ (bits : ℕ) where
-    abbrev pub AreItsBits : Value → Type 0
-    AreItsBits value = HasDigits (value_size declarations value) bits actual → IsHeld value
+  adds_nothing : {before after : List Reference} {Plainly : Type 0}
+      → before ≡ after
+      → Plainly
+      → Adds before after Plainly
+  adds_nothing same holds = record {
+    are_asked = subst AreAsked same;
+    if_none = λ lacks. (ap has_table same ∙ lacks, holds);
+  }
 
-    if_accepted : (test : Bool) (own value : Value)
-        → only_if test own ≡ some value
-        → (test ≡ true → AreItsBits own)
-        → AreItsBits value
-    if_accepted test own _ found if_so =
-        let (holds, same) = only_if_found test own found in subst AreItsBits same (if_so holds)
+  adds_both : {before middle after : List Reference} {First Rest Plainly : Type 0}
+      → Adds before middle First
+      → Adds middle after Rest
+      → (First → Rest → Plainly)
+      → Adds before after Plainly
+  adds_both first rest join = record {
+    are_asked = λ asked. rest.are_asked (first.are_asked asked);
+    if_none = λ lacks.
+        let second = rest.if_none lacks in
+        let one = first.if_none second.0 in (one.0, join one.1 second.1);
+  }
 
-    scalar_is_held :
-        (ty : Ty) (value : Value) → constant_value ty bits ≡ some value → AreItsBits value
-    scalar_is_held Ty.unit value found =
-        if_accepted (eqb bits 0) unit value found
-          λ _ _ _ _ _ _ _. holds_unit declarations is_for_x86 Describes memory actual
-    scalar_is_held Ty.bool value found =
-        if_accepted (ltb bits 2) (bool (eqb bits 1)) value found λ is_small.
-          let same : cond (eqb bits 1) 1 0 ≡ bits = grind_qf only is_small in
-          held_if_spelled (bool (eqb bits 1)) Ty.bool (bool_layout x86_64) bits no_provenance refl
-            refl (λ _ _ _. ap (λ n. some (digits n no_provenance)) same) tt
-    scalar_is_held (Ty.int ty) value found =
-        if_accepted (ltb bits (2 ^ width ty)) (int ty (from_bits ty bits)) value found λ is_small.
-          held_if_spelled (int ty (from_bits ty bits)) (Ty.int ty) (int_layout x86_64 ty) bits
-            no_provenance refl refl
-            (λ _ bytes encodes.
-              whenever (eqb_IntTy ty ty && fits ty (from_bits ty bits)) _ bytes encodes
-              ∙ ap (λ n. some (digits n no_provenance))
-                  (to_bits-from_bits ty bits (grind_qf only is_small)))
-            tt
-    scalar_is_held (Ty.float format) value found =
-        if_accepted (is_pattern format bits) (float format bits) value found λ is_one.
-          held_if_spelled (float format bits) (Ty.float format) (float_layout x86_64 format) bits
-            no_provenance refl refl (λ _ _ _. pattern_is_spelled format bits is_one) tt
-    scalar_is_held (Ty.maybe_nan format) value found =
-        if_accepted (is_pattern format bits) (forget_nan format bits) value found λ is_one.
-          held_if_spelled (forget_nan format bits) (Ty.maybe_nan format)
-            (maybe_nan_layout x86_64 format) bits no_provenance refl refl
-            (λ _ _ _. maybe_nan_is_spelled format bits is_one (nan_bits format bits) refl) tt
-    scalar_is_held raw_pointer value found =
-        let pointer : Pointer = record { address = bits; provenance = no_provenance } in
-        if_accepted true (ptr pointer) value found λ _. pointer_is_held pointer tt
-    scalar_is_held _ _ never = absurd (cc only never)
+  adds_tag :
+      {before : List Reference} {First Plainly : Type 0} (untagged after : Written)
+      (offset size : ℕ) (number : Option ℕ)
+      → write_number offset size number untagged ≡ after
+      → Adds before untagged.references First
+      → (First → Plainly)
+      → Adds before after.references Plainly
+  adds_tag untagged _ offset size number is_after fields wrap =
+      adds_both fields
+        (adds_nothing {Plainly = Unit}
+          (same_references offset size number untagged ∙ λ i. (is_after i).references) tt)
+        λ it _. wrap it
 
-    uninit_is_held : (inner : Concrete) (size : ℕ) → IsHeld (any_bytes inner (repeat size uninit))
-    uninit_is_held inner size layout nans bytes has_layout encodes =
-        let list = repeat size uninit in
-        let (within, _, is_layout) =
-          bind_found (layout_within declarations declarations.limits.max_type_depth inner)
-            (λ it. some (maybe_uninit_layout inner it)) {b = layout} has_layout in
-        let if_fitting =
-          only_if (eqb (length list) within.size && all is_byte list) (from_list list) in
-        let is_listed =
-          (only_if_found (eqb (length list) within.size && all is_byte list) (from_list list)
-            (cond_found (same_type inner inner) if_fitting (
-              ap (λ (found : Option Layout). bind found λ it. it.encode nans (any_bytes inner list))
-                is_layout
-              ∙ encodes)).1).1 in
-        record {
-          layout = layout;
-          nans = nans;
-          bytes = bytes;
-          has_layout = has_layout;
-          encodes = encodes;
-          each = λ i _.
-              subst (λ it. Encodes Describes memory it (actual i))
-                (sym (none_initialized size i) ∙ ap (λ (them : Bytes). them i) is_listed) tt;
-        }
+  adds_plain : (offset : ℕ) (target : Symbol) (addend : ℕ) (before after : Written)
+      → is_table target ≡ false
+      → write_reference offset target addend before ≡ after
+      → Adds before.references after.references
+          (write_reference offset target addend before ≡ after)
+  adds_plain _ _ _ before _ is_plain wrote = record {
+    are_asked = λ asked.
+        subst (λ (it : Written). AreAsked it.references) wrote
+          (λ wrong. absurd (cc only (wrong, is_plain)), asked);
+    if_none = λ lacks.
+        (sym (ap (λ b. b || has_table before.references) is_plain)
+            ∙ (λ i. has_table (wrote i).references)
+            ∙ lacks,
+          wrote);
+  }
 
-    pub constant_is_held : (environment : Environment) (ty : Ty) (value : Value)
-        → scalar_value (record { declarations = declarations; environment = environment }) ty bits
-          ≡ some value
-        → AreItsBits value
-    constant_is_held environment ty value found =
-        elim (constant_cases (record { declarations = declarations; environment = environment }) ty
-          bits value found).1 [
-            | inl is_scalar ↦ scalar_is_held is_scalar.0 value is_scalar.1
-            | inr is_uninit ↦
-                λ _. subst IsHeld is_uninit.1.1 (uninit_is_held is_uninit.0 is_uninit.1.0)
-          ]
+  adds_table : (request : Request) (offset : ℕ) (before after : Written) (Plainly : Type 0)
+      → WritesTable holder request offset before after
+      → Adds before.references after.references Plainly
+  adds_table request _ _ _ _ (_, is_slot, wrote) = record {
+    are_asked = λ asked.
+        subst (λ (it : Written). AreAsked it.references) wrote
+          (λ _. (refl, request, is_slot), asked);
+    if_none = λ lacks.
+        let wrong : true ≡ false = (λ i. has_table (wrote i).references) ∙ lacks in
+        absurd (cc only wrong);
+  }
+
+  each_adds :
+      (Writes Plainly : (offset : ℕ) (before after : Written) → Type 0) (count : ℕ)
+      (offsets : ℕ → Option ℕ) (offset : ℕ) (before after : Written)
+      → ((at : ℕ) (old new : Written)
+          → Writes at old new
+          → Adds old.references new.references (Plainly at old new))
+      → WritesEach Writes count offsets offset before after
+      → Adds before.references after.references
+          (WritesEach Plainly count offsets offset before after)
+  each_adds _ _ zero _ _ _ _ _ same = adds_nothing (λ i. (same i).references) same
+  each_adds Writes Plainly (suc count) offsets offset before after each
+        (inner, middle, has_inner, first, rest) =
+      adds_both (each (offset + inner) before middle first)
+        (each_adds Writes Plainly count (λ index. offsets (suc index)) offset middle after each
+          rest)
+        λ one others. (inner, middle, has_inner, one, others)
+
+  mod _ (shapes : Shapes) where
+    mutual
+      pub constant_adds : (it : Constant) (offset : ℕ) (before after : Written)
+          → WritesConstant shapes holder it offset before after
+          → Adds before.references after.references
+              (WritesConstant shapes without_tables it offset before after)
+      constant_adds (Constant.scalar_constant _ _) _ _ _ (inl wrote) =
+          adds_nothing (λ i. (wrote.1 i).references) (inl wrote)
+      constant_adds (Constant.scalar_constant _ _) _ _ _ (inr wrote) =
+          adds_nothing (λ i. (wrote.2 i).references) (inr wrote)
+      constant_adds (aggregate_constant _ variant fields) offset before after
+            (shape, untagged, has_shape, wrote, is_after) =
+          adds_tag untagged after (offset + (shapes.tag shape).start) (shapes.tag shape).size
+            (shapes.tag_of_variant shape variant) is_after
+            (fields_add fields (shapes.offset shape variant) offset before untagged wrote)
+            λ plainly. (shape, untagged, has_shape, plainly, is_after)
+      constant_adds (repeat_constant _ _ _) _ _ _ (inl wrote) =
+          adds_nothing (λ i. (wrote.1 i).references) (inl wrote)
+      constant_adds (repeat_constant _ count element) offset before after
+            (inr (shape, untagged, has_shape, wrote, is_after)) =
+          adds_tag untagged after (offset + (shapes.tag shape).start) (shapes.tag shape).size
+            (shapes.tag_of_variant shape 0) is_after
+            (each_adds (WritesConstant shapes holder element)
+              (WritesConstant shapes without_tables element) count (shapes.offset shape 0) offset
+              before untagged (λ at old new one. constant_adds element at old new one) wrote)
+            λ plainly. inr (shape, untagged, has_shape, plainly, is_after)
+      constant_adds (static_constant id addend) offset before after wrote =
+          adds_plain offset (Symbol.Static id) addend before after refl wrote
+      constant_adds (function_constant id []) offset before after wrote =
+          adds_plain offset (Symbol.Descriptors id) 8 before after refl wrote
+      constant_adds (function_constant _ (_ ∷ _)) offset before after wrote =
+          adds_table _ offset before after _ wrote
+      constant_adds (table_constant _) offset before after wrote =
+          adds_table _ offset before after _ wrote
+
+      fields_add :
+          (fields : Constants) (offsets : ℕ → Option ℕ) (offset : ℕ) (before after : Written)
+          → WritesFields shapes holder fields offsets offset before after
+          → Adds before.references after.references
+              (WritesFields shapes without_tables fields offsets offset before after)
+      fields_add no_constants _ _ _ _ same = adds_nothing (λ i. (same i).references) same
+      fields_add (next_constant first rest) offsets offset before after
+            (inner, middle, has_inner, wrote_first, wrote_rest) =
+          adds_both (constant_adds first (offset + inner) before middle wrote_first)
+            (fields_add rest (λ index. offsets (suc index)) offset middle after wrote_rest)
+            λ one others. (inner, middle, has_inner, one, others)
+
+-- ## Addresses
+
+-- Tables are compared through these, since types have a test for equality.
+abbrev pub key_of : Option Table → Concrete
+key_of (some (vtable witness)) = maybe_uninit_of witness
+key_of (some (descriptor callee)) = instance_of callee.id (to_args callee.generic_args)
+key_of _ = a_const 0
+
+abbrev pub with_key : Concrete → Option Table
+with_key (maybe_uninit_of witness) = some (vtable witness)
+with_key (instance_of id arguments) =
+    some (descriptor (record { id = id; generic_args = from_args arguments }))
+with_key _ = none
+
+from_args-to_args : (values : List Concrete) → from_args (to_args values) ≡ values
+from_args-to_args [] = refl
+from_args-to_args (first ∷ rest) = λ i. first ∷ from_args-to_args rest i
+
+pub descriptor_has_key :
+    (callee : Callee) → with_key (key_of (some (descriptor callee))) ≡ some (descriptor callee)
+descriptor_has_key callee = λ i. some (descriptor
+      (record { id = callee.id; generic_args = from_args-to_args callee.generic_args i }))
+
+key_is_own : (found : Option Table) (table : Table)
+    → with_key (key_of found) ≡ some table
+    → found ≡ some table
+key_is_own (some (vtable _)) _ same = same
+key_is_own (some (descriptor callee)) _ same = sym (descriptor_has_key callee) ∙ same
+key_is_own _ _ never = absurd (cc only never)
+
+mod _ (view : View) (word : (addend : ℕ) → ℕ) (table : Table) where
+  -- The table's address, if one of this many slots holds it.
+  abbrev pub address_among : (count : ℕ) → ℕ
+  address_among zero = 0
+  address_among (suc slot) =
+      cond (same_type (key_of (view.table_at (word (8 * slot)))) (key_of (some table)))
+        (word (8 * slot)) (address_among slot)
+
+  pub address_is_found : (count slot : ℕ)
+      → slot < count
+      → AreUnique view
+      → with_key (key_of (some table)) ≡ some table
+      → view.table_at (word (8 * slot)) ≡ some table
+      → address_among count ≡ word (8 * slot)
+  address_is_found zero _ never _ _ _ = absurd (omega only never)
+  address_is_found (suc last) slot inside unique has_key is_at =
+      let found = view.table_at (word (8 * last)) in
+      let tells = same_type_iff (key_of found) (key_of (some table)) in
+      let given = λ (b : Bool). cond b (word (8 * last)) (address_among last) in
+      by_test (same_type (key_of found) (key_of (some table)))
+        (λ holds.
+          ap given holds
+          ∙ unique table _ _ (key_is_own found table (ap with_key (tells.0 holds) ∙ has_key)) is_at)
+        λ fails.
+          by_test (eqb last slot)
+            (λ is_last.
+              let same : last ≡ slot = grind_qf only is_last in
+              let wrong : false ≡ true =
+                sym fails
+                ∙ tells.1 (ap key_of (ap (λ it. view.table_at (word (8 * it))) same ∙ is_at)) in
+              absurd (cc only wrong))
+            λ is_earlier.
+              ap given fails
+              ∙ address_is_found last slot (grind_qf only (inside, is_earlier)) unique has_key is_at

@@ -1,1201 +1,747 @@
--- Copyright (c) 2021 Oliver Nash. All rights reserved.
+-- Copyright (c) 2026 Attila Gáspár. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Attila Gáspár
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuous affine maps.
+-- # Topology on the space of continuous affine maps
 --
--- This file defines a type of bundled continuous affine maps.
---
--- ## Main definitions
---
--- * `ContinuousAffineMap`
---
--- ## Notation
---
--- We introduce the notation `P →ᴬ⟨ R ， V ， W ⟩ Q` for `ContinuousAffineMap R P Q` (not to be
--- confused with the notation `A →A⟨ R ⟩ B` for `ContinuousAlgHom`). Note that this is parallel to
--- the notation `E →L⟨ R ⟩ F` for `ContinuousLinearMap R E F`.
+-- This file defines a topology on the space of continuous affine maps between topological affine
+-- spaces. This is the coarsest topology satisfying the following two properties:
+-- * For every point `p`, the evaluation map `λ f. f p` is continuous.
+-- * The map `λ f. ContinuousAffineMap.cont_linear f` is continuous.
 
-pub mod Topology
-use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.ZeroHom
-from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
-from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-distrib_mul_action
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Group.Hom.Defs.AddHom
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
 from mathlib.Algebra.Module.Prod use Prod-has_module
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Algebra.Torsor.Basic use Prod-add_torsor
 from mathlib.Algebra.Torsor.Defs use
-    AddGroup-add_torsor, AddTorsor, AddTorsor-to_add_action, AddTorsor-to_vsub, vadd-vsub, vsub-vadd
-from mathlib.Base.Notation use ⟦◌⟧
+    AddGroup-add_torsor, AddTorsor, AddTorsor-to_add_action, AddTorsor-to_vsub, vsub-vadd
 from mathlib.Base.Std.Equivs use equiv_left, equiv_right
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Nonempty
-from mathlib.Instances.Parts.Topology use
-    basics, linear_maps, modules, number_modules, rings, topological_groups
-from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use AffineEquiv-equiv_like, ◌≃ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃᵉ
+use mathlib.Core.Prelude.Function
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Analysis use
+    basics, continuous_linear_maps, fields, modules, normed_fields, product_spaces
 use mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use
-    AffineMap-add_comm_group, AffineMap-add_torsor, AffineMap-coded, AffineMap-distrib_mul_action,
-    AffineMap-fun_like, AffineMap-to_fun, ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
     AddAction-to_add_semigroup_action, AddCommGroup, AddCommGroup-to_add_comm_monoid,
     AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddGroup-int_smul_comm_class', AddMonoid-nat_smul_comm_class', AddMonoidHom-fun_like-coe,
-    AddMonoidHomClass-to_zero_hom_class, AddSemigroup-to_add, AddSemigroupAction-to_vadd,
-    AddZero-to_add, AddZero-to_zero, DistribMulAction, Int-semiring, IsCentralScalar, Module,
-    Monoid, Monoid-to_semigroup, MulAction, MulOpposite-coded, Nat-semiring, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group, Pi-mul_action, Pi-smul',
-    Prod-add_comm_group, Ring, Ring-to_add_comm_group, SMulCommClass, SMulCommClass-op_right,
-    SMulZeroClass-to_smul, SemigroupAction-to_smul, Semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, add-vadd, add-zero, map-add, map-zero,
-    op-smul-eq-smul, vadd-eq-add, zero-add, zero-vadd, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌, ◌ᵐᵒᵖ, ◌≃ₗ⟨◌⟩◌
+    AddSemigroupAction-to_vadd, AddZero-to_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    DistribMulAction, DivisionRing-to_ring, Field-to_comm_ring, Module, Monoid,
+    NegZeroClass-to_zero, Prod-add_comm_group, SMulCommClass, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SemilinearMapClass-to_mul_action_semi_hom_class,
+    SubNegMonoid-to_add_monoid, map-add, ◌-ᵥ⟨◌⟩◌
+from mathlib.Prelude.Analysis use
+    NormedField, NormedField-to_field, SeminormedRing-to_pseudo_metric_space
 from mathlib.Prelude.Base use
-    Add, Coded, El, Neg, SMul, Sub, Zero, ap, codes, conn_and, eq_self, fun_ext, fun_ext⁻, in_all,
-    in_eq, in_refl, in_true, recode, refl, subst, sym, ∀ᵖ, ∀₂ᵖ, ∃, ∥∥₁_congr, 𝟘, -◌, ◌+ᵥ◌, ◌+ᵥ⟬◌⟭◌,
-    ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, FunLike, Inhabited, Injective, RightInverse, id, implies_true,
-    nonempty_of_inhabited, ◌∘◌
+    Coded, El, ap, enc, fun_ext, in_eq, in_refl, obtain, recode, refl, sym, ∀₂ᵖ, ∃, 𝟘, ◌+ᵥ◌, ◌+◌,
+    ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe
 from mathlib.Prelude.Topology use
-    AddMonoid-continuous_const_smul_nat, Continuous, ContinuousLinearMap-add_comm_group,
-    ContinuousLinearMap-add_hom_class, ContinuousLinearMap-add_monoid_hom_class,
-    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
-    ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul, ContinuousLinearMap-zero,
-    ContinuousMap-fun_like-coe, ContinuousMapClass, IsTopologicalAddGroup, Prod-topological_space,
-    TopologicalSpace, map-Continuous, to_continuous_map, ◌→L⟨◌⟩◌, ◌→ᶜ◌, ◌∘L◌
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, ContinuousConstSMul-op
+    Continuous, IsTopologicalAddGroup, Pi-t0_space, T0Space, TopologicalSpace, continuous-add,
+    map-Continuous, ◌→L⟨◌⟩◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+use mathlib.Topology.Algebra.ConstMulAction.ContinuousConstSMul
+from mathlib.Topology.Algebra.ContinuousAffineEquiv use
+    ContinuousAffineEquiv-fun_like, ◌≃ᴬ⟨◌，◌，◌⟩◌, ⟦◌⟧ᴬᵉ
+use mathlib.Topology.Algebra.ContinuousAffineEquiv.ContinuousAffineEquiv
+from mathlib.Topology.Algebra.ContinuousAffineMap use
+    ContinuousAffineMap-add_comm_group, ContinuousAffineMap-add_torsor, ContinuousAffineMap-coded,
+    ContinuousAffineMap-continuous_map_class, ContinuousAffineMap-fun_like,
+    ContinuousAffineMap-has_module, ContinuousAffineMap-has_smul, ◌→ᴬ⟨◌，◌，◌⟩◌, ⟦◌⟧ᴬ
 from mathlib.Topology.Algebra.Group.Torsor use
-    IsTopologicalAddTorsor, IsTopologicalAddTorsor-to_continuous_vadd,
-    Prod-is_topological_add_torsor, is_topological_add_torsor
+    IsTopologicalAddTorsor, IsTopologicalAddTorsor-to_continuous_vadd, is_topological_add_torsor
 use mathlib.Topology.Algebra.Group.Torsor.IsTopologicalAddTorsor
-from mathlib.Topology.Algebra.Group.ZPow use AddGroup-continuous_const_smul_int
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousVAdd
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMapClass
-from std.Equiv use ◌≃◌
-mod AffineMap where
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      apply_line_map, coded, decomp, ext, fun_like, line_map_apply, linear-eq-zero_iff_exists_const,
-      linear_apply_vsub, map-vadd'
-  pub from mathlib.Topology.Algebra.Affine.AffineMap use Continuous-linear_iff
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      comp, const, id, line_map, prod, prod_map
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ◌≃L⟨◌⟩◌
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-continuous_eval_const, ContinuousLinearMap-continuous_smul
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+use mathlib.Topology.Algebra.MulAction.ContinuousSMul
+use mathlib.Topology.Algebra.MulAction.ContinuousVAdd
+use mathlib.Topology.Constructions.SumProd.Prod
+use mathlib.Topology.Defs.Induced.TopologicalSpace
+from mathlib.Topology.Hom.ContinuousEvalConst use
+    ContinuousEvalConst, continuous-coe_fun, continuous-eval-const
+use mathlib.Topology.Hom.ContinuousEvalConst.ContinuousEvalConst
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+use mathlib.Topology.Separation.Basic.Pi
+use mathlib.Topology.Separation.Basic.T0Space
+from mathlib.Topology.Separation.Regular use RegularSpace
 mod Continuous where
-  pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use const-smul
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use neg, sub
+  pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use fun-const-smul
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
   pub from mathlib.Topology.Algebra.Group.Torsor.Continuous use vsub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add
-  pub from mathlib.Topology.Algebra.MulAction.Continuous use smul, vadd
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul, fun-vadd
+  pub from mathlib.Topology.Constructions.Continuous use apply, pi
   pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, snd
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id, id'
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id'
+  pub from mathlib.Topology.Hom.ContinuousEvalConst.Continuous use eval-const
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom, induced_rng
+pub mod ContinuousAffineMap where
+  pub from mathlib.Topology.Algebra.ContinuousAffineMap.ContinuousAffineMap use
+      decomp_equiv_symm_cont_linear, ext, map-vadd
+  unfoldable pub from mathlib.Topology.Algebra.ContinuousAffineMap.ContinuousAffineMap use
+      comp, const, cont_linear, decomp_affine_equiv, decomp_equiv, decomp_linear_equiv
 pub mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use ext
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      coded, continuous
+  pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
+      topological_space
+  unfoldable pub from mathlib.Topology.Algebra.ContinuousAffineMap.ContinuousLinearMap use
+      to_continuous_affine_map
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
       comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      fst, prod, prod_map, snd
-mod Function where
-  pub from mathlib.Core.Core.Function use const_apply
-  pub from mathlib.Logic.Function.Basic.Function use const_def
-  unfoldable pub from mathlib.Core.Prelude.Function use const
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
-mod Injective where
-  pub from mathlib.Algebra.Group.Action.Defs.Injective use mul_action
-  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_group
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs.Injective use distrib_mul_action
-  pub from mathlib.Algebra.Module.Defs.Injective use «module»
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, map-zero
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap use to_affine_map
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use prod, prod_map
-mod Prod where
-  pub from mathlib.Core.Core.Prod use map
-  pub from mathlib.Core.Ext.Prod use ext
-mod VAdd where
-  pub from mathlib.Base.Notation.Classes.VAdd use mk
-mod Root where
-  pub from mathlib.Prelude.Topology use to_continuous_map
-  pub from mathlib.Prelude.Basic use id
-
--- A continuous map of affine spaces
-pub record ContinuousAffineMap {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (R : Type ℓ₁) (V : Type ℓ₂) (W : Type ℓ₃)
-    (P : Type ℓ₄) (Q : Type ℓ₅) ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-    ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
-    ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄ : Type (ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅) where
-  pub to_affine_map : P →ᵃ⟨ R ， V ， W ⟩ Q
-  pub open to_affine_map use *
-  pub cont' : Continuous to_affine_map.to_fun
-
-pub mod ContinuousAffineMap where
-  mod _ {ℓ₁ ℓ₂} {R : Type ℓ₁} {V : Type ℓ₂} where
-    instance pub coded {ℓ₃ ℓ₄ ℓ₅} :
-        ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅}
-        ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
-        ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄
-        → Coded (ContinuousAffineMap R V W P Q)
-    coded = hlevel (codes, AffineMap.coded)
-
-    abbrev pub mk {ℓ₃ ℓ₄ ℓ₅} :
-        {W : Type ℓ₃} {P : Type ℓ₄} {Q : Type ℓ₅} ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-        ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-        ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄
-        (to_affine_map : P →ᵃ⟨ R ， V ， W ⟩ Q) (cont : Continuous to_affine_map.to_fun)
-        → ContinuousAffineMap R V W P Q
-    mk to_affine_map cont = record { to_affine_map = to_affine_map; cont' = cont }
-
-pub from ContinuousAffineMap use coded as ContinuousAffineMap-coded
-
-infixr 0 ◌→ᴬ⟨◌，◌，◌⟩◌
-abbrev pub ◌→ᴬ⟨◌，◌，◌⟩◌ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    (P : Type ℓ₁) ⦃tP : TopologicalSpace P⦄ (k : Type ℓ₂) ⦃rk : Ring k⦄ (V : Type ℓ₃)
-    ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ (W : Type ℓ₄)
-    ⦃gW : AddCommGroup W⦄ ⦃modkW : Module k W⦄ (Q : Type ℓ₅) ⦃tQ : TopologicalSpace Q⦄
-    ⦃atWQ : AddTorsor W Q⦄
-    → Type (ℓ₁ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅)
-◌→ᴬ⟨◌，◌，◌⟩◌ P k V W Q = ContinuousAffineMap k V W P Q
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
+      postcomp, precomp
 
 pub mod ContinuousAffineMap where
   mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄
-      ⦃atWQ : AddTorsor W Q⦄ where
-    pub cont : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → Continuous f.to_fun
-    cont f = f.cont'
-
-    pub to_affine_map_injective :
-        {f g : P →ᴬ⟨ R ， V ， W ⟩ Q} (h : f.to_affine_map ≡ g.to_affine_map) → f ≡ g
-    to_affine_map_injective {f} h i = record {
-      to_affine_map = h i;
-      cont' = subst (λ a. Continuous (AffineMap-to_fun a)) (λ j. conn_and h i j) f.cont';
-    }
-
-    pub fun_like-coe-Injective : Injective λ (f : P →ᴬ⟨ R ， V ， W ⟩ Q). f.to_fun
-    fun_like-coe-Injective = Injective.fold λ _ _ h.
-        to_affine_map_injective (Injective.unfold (AffineMap.fun_like R P Q).coe_injective' _ _ h)
-
-    instance abbrev pub fun_like : FunLike (P →ᴬ⟨ R ， V ， W ⟩ Q) P Q
-    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
-
-    instance pub continuous_map_class : ContinuousMapClass (P →ᴬ⟨ R ， V ， W ⟩ Q) P Q
-    unfolding DFunLike.coe
-    continuous_map_class = ContinuousMapClass.mk λ f. f.cont'
-
-pub from ContinuousAffineMap use
-    fun_like as ContinuousAffineMap-fun_like,
-    continuous_map_class as ContinuousAffineMap-continuous_map_class
-
-abbrev pub ⟦◌⟧ᴬ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-    {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-    {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ {rR : Ring R} {gV : AddCommGroup V}
-    {modRV : let instance irR = rR in let instance igV = gV in Module R V} {tP : TopologicalSpace P}
-    {atVP : AddTorsor V P ⦃gG = _⦄} {gW : AddCommGroup W}
-    {modRW : let instance irR = rR in let instance igW = gW in Module R W} {tQ : TopologicalSpace Q}
-    {atWQ : AddTorsor W Q ⦃gG = gW.to_add_group⦄}
-    (f : ◌→ᴬ⟨◌，◌，◌⟩◌ P ⦃tP = tP⦄ R ⦃rk = rR⦄ V ⦃gV = gV⦄ ⦃modkV = modRV⦄ ⦃atVP = atVP⦄ W ⦃gW = gW⦄
-      ⦃modkW = modRW⦄ Q ⦃tQ = tQ⦄ ⦃atWQ = atWQ⦄)
-    → P
-    → Q
-⟦◌⟧ᴬ {Q} f a = DFunLike.coe {β = λ _. Q} f a
-
-pub mod ContinuousAffineMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄
-      ⦃atWQ : AddTorsor W Q⦄ where
-    pub to_fun-eq-coe : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → f.to_fun ≡ ⟦ f ⟧ᴬ
-    unfolding DFunLike.coe
-    to_fun-eq-coe f = refl
-
-    pub coe-Injective : Injective (DFunLike.coe {F = P →ᴬ⟨ R ， V ， W ⟩ Q} {α = P} {β = λ _. Q})
-    coe-Injective = DFunLike.coe-Injective
-
-    pub ext : {f g : P →ᴬ⟨ R ， V ， W ⟩ Q} (h : (x : P) → ⟦ f ⟧ᴬ x ≡ ⟦ g ⟧ᴬ x) → f ≡ g
-    ext {f} {g} h = DFunLike.ext f g h
-
-    pub ext_iff : {f g : P →ᴬ⟨ R ， V ， W ⟩ Q} → f ≡ g ↔ ((x : P) → ⟦ f ⟧ᴬ x ≡ ⟦ g ⟧ᴬ x)
-    ext_iff = (λ e x. ap (λ h. DFunLike.coe h x) e, ext)
-
-    pub congr_fun : {f g : P →ᴬ⟨ R ， V ， W ⟩ Q} (h : f ≡ g) (x : P) → ⟦ f ⟧ᴬ x ≡ ⟦ g ⟧ᴬ x
-    congr_fun h x = search
-
-    -- Forgetting its algebraic properties, a continuous affine map is a continuous map.
-    unfoldable pub to_continuous_map : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → P →ᶜ Q
-    to_continuous_map f = record {
-      to_fun = ⟦ f ⟧ᴬ;
-      continuous_to_fun' = unfold DFunLike.coe in f.cont';
-    }
-
-    pub to_continuous_map-coe :
-        (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → to_continuous_map f ≡ Root.to_continuous_map f
-    unfolding to_continuous_map
-    to_continuous_map-coe f = refl
-
-    pub coe-to_affine_map : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → ⟦ f.to_affine_map ⟧ᵃ ≡ ⟦ f ⟧ᴬ
-    unfolding DFunLike.coe
-    coe-to_affine_map f = refl
-
-    pub coe_to_ContinuousMap :
-        (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → ⟦ Root.to_continuous_map {X = P} {Y = Q} f ⟧ ≡ ⟦ f ⟧ᴬ
-    unfolding DFunLike.coe
-    coe_to_ContinuousMap f = refl
-
-    pub to_ContinuousMap_injective :
-        {f g : P →ᴬ⟨ R ， V ， W ⟩ Q}
-        (h : Root.to_continuous_map {X = P} {Y = Q} f ≡ Root.to_continuous_map g)
-        → f ≡ g
-    unfolding DFunLike.coe
-    to_ContinuousMap_injective h = ext λ x. ap (λ k. ⟦ k ⟧ x) h
-
-    pub coe-to_affine_map-mk :
-        (f : P →ᵃ⟨ R ， V ， W ⟩ Q) (h : Continuous f.to_fun) → (mk f h).to_affine_map ≡ f
-    coe-to_affine_map-mk f h = refl
-
-    pub coe-ContinuousMap-mk : (f : P →ᵃ⟨ R ， V ， W ⟩ Q) (h : Continuous f.to_fun)
-        → Root.to_continuous_map (mk f h) ≡ ContinuousMap.mk ⟦ f ⟧ᵃ unfold DFunLike.coe in h
-    unfolding DFunLike.coe
-    coe-ContinuousMap-mk f h = refl
-
-    pub coe-mk : (f : P →ᵃ⟨ R ， V ， W ⟩ Q) (h : Continuous f.to_fun) → ⟦ mk f h ⟧ᴬ ≡ ⟦ f ⟧ᵃ
-    unfolding DFunLike.coe
-    coe-mk f h = refl
-
-    pub mk-coe : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) (h : Continuous f.to_fun)
-        → ContinuousAffineMap.mk f.to_affine_map h ≡ f
-    mk-coe f h = refl
-
-    pub continuous : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → Continuous ⟦ f ⟧ᴬ
-    unfolding DFunLike.coe
-    continuous f = rw (← coe-to_affine_map f) f.cont'
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (R : Type ℓ₁) ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ (P : Type ℓ₄) ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄
-      (q : Q) where
-    -- The constant map as a continuous affine map
-    unfoldable pub const : P →ᴬ⟨ R ， V ， W ⟩ Q
-    unfolding AffineMap.const Function.const
-    const = record { to_affine_map = AffineMap.const R P q; cont' = Continuous.const }
-
-    pub coe-const : ⟦ const ⟧ᴬ ≡ Function.const P q
-    unfolding const DFunLike.coe Function.const
-    coe-const = refl
-
-  instance abbrev pub inhabited {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (R : Type ℓ₁) ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-      (P : Type ℓ₄) ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄
-      → Inhabited (P →ᴬ⟨ R ， V ， W ⟩ Q)
-  inhabited R P ⦃atWQ⦄ = record { default = const R P (Nonempty.some atWQ.nonempty) }
-
-  -- The identity map as a continuous affine map
-  unfoldable pub id {ℓ κ μ} :
-      (R : Type ℓ) {V : Type κ} (P : Type μ) ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-      → P →ᴬ⟨ R ， V ， V ⟩ P
-  unfolding AffineMap.id
-  id R P = record { to_affine_map = AffineMap.id R P; cont' = Continuous.id }
-
-  pub coe-id {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ (P : Type μ) ⦃cP : Coded P⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄
-      ⦃atVP : AddTorsor V P⦄
-      → ⟦ id R {V = V} P ⟧ᴬ ≡ Root.id
-  unfolding id DFunLike.coe
-  coe-id R P = refl
-
-  mod _ {ℓ₁ ℓ₂} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ where
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {W : Type ℓ₃} ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅}
-        ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
-        ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄ {W₂ : Type ℓ₆} ⦃cW₂ : Coded W₂⦄
-        {Q₂ : Type ℓ₇} ⦃cQ₂ : Coded Q₂⦄ ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄
-        ⦃tQ₂ : TopologicalSpace Q₂⦄ ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄ (f : Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂)
-        (g : P →ᴬ⟨ R ， V ， W ⟩ Q) where
-      -- The composition of continuous affine maps as a continuous affine map
-      unfoldable pub comp : P →ᴬ⟨ R ， V ， W₂ ⟩ Q₂
-      comp = record {
-        to_affine_map = AffineMap.comp f.to_affine_map g.to_affine_map;
-        cont' = unfold AffineMap.comp DFunLike.coe in Continuous.comp (cont f) (cont g);
-      }
-
-      pub coe-comp : ⟦ comp ⟧ᴬ ≡ ⟦ f ⟧ᴬ ∘ ⟦ g ⟧ᴬ
-      unfolding AffineMap.comp comp DFunLike.coe
-      coe-comp = refl
-
-      pub comp_apply : (p : P) → ⟦ comp ⟧ᴬ p ≡ ⟦ f ⟧ᴬ (⟦ g ⟧ᴬ p)
-      unfolding AffineMap.comp comp DFunLike.coe
-      comp_apply p = refl
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅} {W : Type ℓ₃} ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅}
-        ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
-        ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄ (f : P →ᴬ⟨ R ， V ， W ⟩ Q) where
-      pub comp-id : comp f (id R P) ≡ f
-      unfolding AffineMap.comp comp id DFunLike.coe
-      comp-id = ext λ _. refl
-
-      pub id-comp : comp (id R Q) f ≡ f
-      unfolding AffineMap.comp comp id DFunLike.coe
-      id-comp = ext λ _. refl
-
-      -- Applying a `ContinuousAffineMap` commutes with `AffineMap.line_map`.
-      pub apply_line_map : (p₀ p₁ : P) (c : R)
-          → ⟦ f ⟧ᴬ (⟦ AffineMap.line_map {V1 = V} p₀ p₁ ⟧ᵃ c)
-            ≡ ⟦ AffineMap.line_map {k = R} {V1 = W} (⟦ f ⟧ᴬ p₀) (⟦ f ⟧ᴬ p₁) ⟧ᵃ c
-      apply_line_map p₀ p₁ c =
-          rw (← coe-to_affine_map f) (AffineMap.apply_line_map f.to_affine_map p₀ p₁ c)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ where
-    mod _ {μ} {P : Type μ} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ (p₀ p₁ : P) ⦃tR : TopologicalSpace R⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃cvaVP : ContinuousVAdd V P⦄ where
-      -- The continuous affine map sending `𝟘` to `p₀` and `𝟙` to `p₁`
-      unfoldable pub line_map : R →ᴬ⟨ R ， R ， V ⟩ P
-      line_map = record {
-        to_affine_map = AffineMap.line_map p₀ p₁;
-        cont' =
-            unfold AffineMap.const AffineMap.line_map DFunLike.coe Function.const
-              LinearMap.smul_right LinearMap.to_affine_map in
-            Continuous.vadd (Continuous.smul {X = V} Continuous.id Continuous.const)
-              Continuous.const;
-      }
-
-      pub line_map-to_affine_map : line_map.to_affine_map ≡ AffineMap.line_map p₀ p₁
-      unfolding AffineMap.line_map line_map
-      line_map-to_affine_map = refl
-
-    pub coe-line_map-eq {μ} :
-        {P : Type μ} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
-        ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ (p₀ p₁ : P) ⦃tR : TopologicalSpace R⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃cvaVP : ContinuousVAdd V P⦄
-        → ⟦ line_map p₀ p₁ ⟧ᴬ ≡ ⟦ AffineMap.line_map {V1 = V} p₀ p₁ ⟧ᵃ
-    unfolding line_map DFunLike.coe
-    coe-line_map-eq p₀ p₁ = refl
-
-  -- Applying a `ContinuousAffineMap` commutes with `line_map`.
-  pub apply_line_map' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
-      {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃tV : TopologicalSpace V⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃csmRV : ContinuousSMul R V⦄ ⦃csmRW : ContinuousSMul R W⦄ ⦃cvaVP : ContinuousVAdd V P⦄
-      ⦃cvaWQ : ContinuousVAdd W Q⦄ (f : P →ᴬ⟨ R ， V ， W ⟩ Q) (p₀ p₁ : P) (c : R)
-      → ⟦ f ⟧ᴬ (⟦ line_map {V = V} p₀ p₁ ⟧ᴬ c) ≡ ⟦ line_map {V = W} (⟦ f ⟧ᴬ p₀) (⟦ f ⟧ᴬ p₁) ⟧ᴬ c
-  unfolding line_map DFunLike.coe
-  apply_line_map' f p₀ p₁ c = apply_line_map f p₀ p₁ c
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} {V : Type ℓ₂} {W : Type ℓ₃} {P : Type ℓ₄} {Q : Type ℓ₅}
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄
-      ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄
-      ⦃atWQ : AddTorsor W Q⦄ (f : P →ᴬ⟨ R ， V ， W ⟩ Q) where
-    pub cont_linear-map_add : (x y : V) → ⟦ f.linear ⟧ (x + y) ≐ ⟦ f.linear ⟧ x + ⟦ f.linear ⟧ y
-    unfolding DFunLike.coe
-    cont_linear-map_add = f.linear.map_add''
-
-    pub cont_linear-map_smul :
-        El (∀₂ᵖ λ (m : R) (x : V). ⟦ f.linear ⟧ (m • x) ≡ᵖ ⟦ RingHom.id R ⟧ m • ⟦ f.linear ⟧ x)
-    unfolding DFunLike.coe
-    cont_linear-map_smul = f.linear.map_smul''
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
       ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
-    -- The linear map underlying a continuous affine map is continuous.
-    unfoldable pub cont_linear : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → V →L⟨ R ⟩ W
-    cont_linear f = record {
-      to_linear_map = record {
-        to_add_hom = record { to_fun = ⟦ f.linear ⟧; map_add'' = cont_linear-map_add f };
-        map_smul'' = cont_linear-map_smul f;
-      };
-      cont' =
-          unfold DFunLike.coe in (AffineMap.Continuous-linear_iff {f = f.to_affine_map}).1 f.cont';
-    }
+    instance abbrev pub topological_space : TopologicalSpace (P →ᴬ⟨ R ， V ， W ⟩ Q)
+    topological_space =
+        TopologicalSpace.induced {Y = (P → Q) × (V →L⟨ R ⟩ W)} (λ f. (⟦ f ⟧ᴬ, cont_linear f))
+          (Prod.topological_space
+            ⦃t₂ = ContinuousLinearMap.topological_space
+              ⦃tagF = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W Q⦄⦄)
 
-    pub coe-cont_linear : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → ⟦ cont_linear f ⟧ ≡ ⟦ f.linear ⟧
-    unfolding cont_linear DFunLike.coe
-    coe-cont_linear f = refl
+    pub Continuous-cont_linear : ⦃tagW : IsTopologicalAddGroup W⦄
+        → Continuous (cont_linear {R = R} {V = V} {W = W} {P = P} {Q = Q})
+    Continuous-cont_linear = Continuous.snd Continuous.induced_dom
 
-    pub coe-cont_linear-eq-linear :
-        (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → (cont_linear f).to_linear_map ≡ f.linear
-    unfolding cont_linear DFunLike.coe
-    coe-cont_linear-eq-linear f = refl
+    instance pub continuous_eval_const : ContinuousEvalConst (P →ᴬ⟨ R ， V ， W ⟩ Q) P Q
+    continuous_eval_const = ContinuousEvalConst.mk λ p.
+        Continuous.comp (Continuous.apply p)
+          (Continuous.fst ⦃tZ = _⦄ (Continuous.induced_dom ⦃t = _⦄))
 
-    pub coe-mk-cont_linear-eq-linear : (f : P →ᵃ⟨ R ， V ， W ⟩ Q) (h : Continuous f.to_fun)
-        → ⟦ cont_linear (mk f h) ⟧ ≡ ⟦ f.linear ⟧
-    unfolding cont_linear DFunLike.coe
-    coe-mk-cont_linear-eq-linear f h = refl
+    pub Continuous-rng {ℓ₆} :
+        {α : Type ℓ₆} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+        {f : α → P →ᴬ⟨ R ， V ， W ⟩ Q} (h₁ : (p : P) → Continuous λ (x : α). ⟦ f x ⟧ᴬ p)
+        (h₂ : Continuous λ (x : α). cont_linear (f x))
+        → Continuous f
+    Continuous-rng h₁ h₂ = Continuous.induced_rng.1 (Continuous.prod_mk (Continuous.pi h₁) h₂)
 
-    pub coe-linear-eq-coe-cont_linear : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → ⟦ f.linear ⟧ ≡ ⟦ cont_linear f ⟧
-    unfolding cont_linear DFunLike.coe
-    coe-linear-eq-coe-cont_linear f = refl
+    pub Continuous-rng_iff {ℓ₆} :
+        {α : Type ℓ₆} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+        (f : α → P →ᴬ⟨ R ， V ， W ⟩ Q)
+        → Continuous f
+          ↔ ((p : P) → Continuous λ (x : α). ⟦ f x ⟧ᴬ p) × Continuous λ (x : α). cont_linear (f x)
+    Continuous-rng_iff f =
+        (λ h. (Continuous.eval-const h, Continuous.comp' Continuous-cont_linear h),
+          λ (h₁, h₂). Continuous-rng h₁ h₂)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄
-      ⦃atWQ : AddTorsor W Q⦄ where
-    pub comp-cont_linear {ℓ₆ ℓ₇} :
-        {W₂ : Type ℓ₆} ⦃cW₂ : Coded W₂⦄ {Q₂ : Type ℓ₇} ⦃cQ₂ : Coded Q₂⦄ ⦃gW₂ : AddCommGroup W₂⦄
-        ⦃modRW₂ : Module R W₂⦄ ⦃tQ₂ : TopologicalSpace Q₂⦄ ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄
-        ⦃tV : TopologicalSpace V⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tW : TopologicalSpace W⦄
-        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ ⦃tW₂ : TopologicalSpace W₂⦄
-        ⦃tatQ₂ : IsTopologicalAddTorsor W₂ Q₂⦄ (f : P →ᴬ⟨ R ， V ， W ⟩ Q) (g : Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂)
-        → cont_linear (comp g f) ≡ cont_linear g ∘L cont_linear f
-    unfolding AffineMap.comp comp cont_linear ContinuousLinearMap.comp DFunLike.coe
-    comp-cont_linear f g = refl
+    pub Continuous-rng_of_exists {ℓ₆} :
+        {α : Type ℓ₆} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+        ⦃csmRV : ContinuousSMul R V⦄ {f : α → P →ᴬ⟨ R ， V ， W ⟩ Q}
+        (h₁ : ∃ λ (p : P). Continuous λ (x : α). ⟦ f x ⟧ᴬ p)
+        (h₂ : Continuous λ (x : α). cont_linear (f x))
+        → Continuous f
+    Continuous-rng_of_exists {f} h₁ h₂ = obtain h₁ λ p hp.
+        Continuous-rng
+          (λ q.
+            rw
+              (fun_ext λ x.
+                ap (DFunLike.coe (f x)) (sym (vsub-vadd {G = V} q p))
+                ∙ map-vadd (f x) p (q -ᵥ⟨ V ⟩ p))
+              (Continuous.fun-vadd {M = W} (Continuous.eval-const h₂ (q -ᵥ⟨ V ⟩ p)) hp))
+          h₂
 
-    mod _ ⦃tV : TopologicalSpace V⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tW : TopologicalSpace W⦄
-        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
-      pub map-vadd : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) (p : P) (v : V)
-          → ⟦ f ⟧ᴬ (v +ᵥ p) ≡ ⟦ cont_linear f ⟧ v +ᵥ ⟦ f ⟧ᴬ p
-      unfolding cont_linear DFunLike.coe
-      map-vadd f p v = simp AffineMap.map-vadd'
-
-      pub cont_linear_apply_vsub : (f : P →ᴬ⟨ R ， V ， W ⟩ Q) (p₁ p₂ : P)
-          → ⟦ cont_linear f ⟧ (p₁ -ᵥ p₂) ≡ ⟦ f ⟧ᴬ p₁ -ᵥ ⟦ f ⟧ᴬ p₂
-      unfolding cont_linear DFunLike.coe
-      cont_linear_apply_vsub f p₁ p₂ =
-          rw (← coe-to_affine_map f) (AffineMap.linear_apply_vsub f.to_affine_map p₁ p₂)
-
-      pub const-cont_linear : (q : Q) → cont_linear (const R {V = V} {W = W} P q) ≡ 𝟘
-      unfolding const cont_linear DFunLike.coe
-      const-cont_linear q = refl
-
-      pub cont_linear-eq-zero_iff_exists_const :
-          (f : P →ᴬ⟨ R ， V ， W ⟩ Q) → cont_linear f ≡ 𝟘 ↔ ∃ λ (q : Q). f ≡ const R P q
-      unfolding const DFunLike.coe
-      cont_linear-eq-zero_iff_exists_const f =
-          let h₁ : cont_linear f ≡ 𝟘 ↔ f.linear ≡ 𝟘 =
-            (λ h. LinearMap.ext λ _. rw (← coe-cont_linear-eq-linear, h),
-              λ h. ContinuousLinearMap.ext λ _. rw (← coe-linear-eq-coe-cont_linear f, h)) in
-          let h₂ : (q : Q) → f ≡ const R P q ↔ f.to_affine_map ≡ AffineMap.const R P q =
-            λ _. (λ h. AffineMap.ext λ _. rw h, λ h. ext λ _. rw h) in
-          simp h₁ (simp (h₂, ∥∥₁_congr) (AffineMap.linear-eq-zero_iff_exists_const f.to_affine_map))
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ}
-      ⦃cW : Coded W⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ where
-    instance abbrev pub has_zero : Zero (P →ᴬ⟨ R ， V ， W ⟩ W)
-    has_zero = record { zero = const R P 𝟘 }
-
-    pub coe-zero : ⟦ 𝟘 {α = P →ᴬ⟨ R ， V ， W ⟩ W} ⟧ᴬ ≡ 𝟘
-    unfolding const DFunLike.coe
-    coe-zero = refl
-
-    pub zero_apply : (x : P) → ⟦ 𝟘 {α = P →ᴬ⟨ R ， V ， W ⟩ W} ⟧ᴬ x ≡ 𝟘
-    unfolding const DFunLike.coe
-    zero_apply x = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ where
-    mod _ {ℓ₅} {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃tW : TopologicalSpace W⦄ ⦃mS : Monoid S⦄
-        ⦃actSW : DistribMulAction S W⦄ ⦃scR : SMulCommClass R S W⦄
-        ⦃ccsmSW : ContinuousConstSMul S W⦄ where
-      pub has_smul-cont :
-          (t : S) (f : P →ᴬ⟨ R ， V ， W ⟩ W) → Continuous (t • f.to_affine_map).to_fun
-      unfolding DFunLike.coe
-      has_smul-cont t f = Continuous.const-smul (continuous f) t
-
-      instance abbrev pub has_smul : SMul S (P →ᴬ⟨ R ， V ， W ⟩ W)
-      has_smul = record {
-        smul = λ t f. record { to_affine_map = t • f.to_affine_map; cont' = has_smul-cont t f };
-      }
-
-      pub coe-smul : (t : S) (f : P →ᴬ⟨ R ， V ， W ⟩ W) → ⟦ t • f ⟧ᴬ ≡ t • ⟦ f ⟧ᴬ
-      unfolding DFunLike.coe
-      coe-smul t f = refl
-
-      pub smul_apply : (t : S) (f : P →ᴬ⟨ R ， V ， W ⟩ W) (x : P) → ⟦ t • f ⟧ᴬ x ≡ t • ⟦ f ⟧ᴬ x
-      unfolding DFunLike.coe
-      smul_apply t f x = refl
-
-    mod _ {ℓ₅} {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃tW : TopologicalSpace W⦄ ⦃mS : Monoid S⦄
-        ⦃actSW : DistribMulAction S W⦄ ⦃scR : SMulCommClass R S W⦄
-        ⦃ccsmSW : ContinuousConstSMul S W⦄ where
-      instance pub is_central_scalar :
-          ⦃actSW' : DistribMulAction (S ᵐᵒᵖ) W⦄ ⦃csSW : IsCentralScalar S W⦄
-          → IsCentralScalar S (P →ᴬ⟨ R ， V ， W ⟩ W)
-      unfolding DFunLike.coe
-      is_central_scalar =
-          IsCentralScalar.mk λ m f. in_eq (ext λ x. op-smul-eq-smul m (DFunLike.coe f x))
-
-      instance abbrev pub mul_action : MulAction S (P →ᴬ⟨ R ， V ， W ⟩ W)
-      mul_action =
-          Injective.mul_action {α = P → W} (DFunLike.coe {β = λ _. W}) coe-Injective
-            (recode (coe-smul ⦃scR = scR⦄))
-
-      pub smul-cont_linear :
-          ⦃tV : TopologicalSpace V⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
-          ⦃tagW : IsTopologicalAddGroup W⦄ (t : S) (f : P →ᴬ⟨ R ， V ， W ⟩ W)
-          → cont_linear (t • f) ≡ t • cont_linear f
-      unfolding cont_linear DFunLike.coe
-      smul-cont_linear t f = refl
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ}
-      ⦃cW : Coded W⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄ where
-    instance abbrev pub has_add : Add (P →ᴬ⟨ R ， V ， W ⟩ W)
-    has_add = record {
-      add = λ f g. record {
-        to_affine_map = f.to_affine_map + g.to_affine_map;
-        cont' = unfold DFunLike.coe in Continuous.add (continuous f) (continuous g);
-      };
-    }
-
-    pub coe-add : (f g : P →ᴬ⟨ R ， V ， W ⟩ W) → ⟦ f + g ⟧ᴬ ≡ ⟦ f ⟧ᴬ + ⟦ g ⟧ᴬ
-    unfolding DFunLike.coe
-    coe-add f g = refl
-
-    pub add_apply : (f g : P →ᴬ⟨ R ， V ， W ⟩ W) (x : P) → ⟦ f + g ⟧ᴬ x ≡ ⟦ f ⟧ᴬ x + ⟦ g ⟧ᴬ x
-    unfolding DFunLike.coe
-    add_apply f g x = refl
-
-    instance abbrev pub has_sub : Sub (P →ᴬ⟨ R ， V ， W ⟩ W)
-    has_sub = record {
-      sub = λ f g. record {
-        to_affine_map = f.to_affine_map - g.to_affine_map;
-        cont' = unfold DFunLike.coe in Continuous.sub (continuous f) (continuous g);
-      };
-    }
-
-    pub coe-sub : (f g : P →ᴬ⟨ R ， V ， W ⟩ W) → ⟦ f - g ⟧ᴬ ≡ ⟦ f ⟧ᴬ - ⟦ g ⟧ᴬ
-    unfolding DFunLike.coe
-    coe-sub f g = refl
-
-    pub sub_apply : (f g : P →ᴬ⟨ R ， V ， W ⟩ W) (x : P) → ⟦ f - g ⟧ᴬ x ≡ ⟦ f ⟧ᴬ x - ⟦ g ⟧ᴬ x
-    unfolding DFunLike.coe
-    sub_apply f g x = refl
-
-    instance abbrev pub has_neg : Neg (P →ᴬ⟨ R ， V ， W ⟩ W)
-    has_neg = record {
-      neg = λ f. record {
-        to_affine_map = - f.to_affine_map;
-        cont' = unfold DFunLike.coe in Continuous.neg (continuous f);
-      };
-    }
-
-    pub coe-neg : (f : P →ᴬ⟨ R ， V ， W ⟩ W) → ⟦ - f ⟧ᴬ ≡ - ⟦ f ⟧ᴬ
-    unfolding DFunLike.coe
-    coe-neg f = refl
-
-    pub neg_apply : (f : P →ᴬ⟨ R ， V ， W ⟩ W) (x : P) → ⟦ - f ⟧ᴬ x ≡ - ⟦ f ⟧ᴬ x
-    unfolding DFunLike.coe
-    neg_apply f x = refl
-
-    instance abbrev pub add_comm_group : AddCommGroup (P →ᴬ⟨ R ， V ， W ⟩ W)
-    add_comm_group =
-        Injective.add_comm_group {M₂ = P → W} (DFunLike.coe {β = λ _. W}) coe-Injective
-          (in_eq coe-zero) (recode coe-add) (recode coe-neg) (recode coe-sub)
-          (λ x x'. in_eq (coe-smul x' x)) λ x x'. in_eq (coe-smul x' x)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ where
-    instance abbrev pub distrib_mul_action {ℓ₅} :
-        {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        ⦃mS : Monoid S⦄ ⦃actSW : DistribMulAction S W⦄ ⦃scR : SMulCommClass R S W⦄
-        ⦃ccsmSW : ContinuousConstSMul S W⦄
-        → DistribMulAction S (P →ᴬ⟨ R ， V ， W ⟩ W)
-    distrib_mul_action =
-        Injective.distrib_mul_action {A = P → W} {B = P →ᴬ⟨ R ， V ， W ⟩ W}
-          (record {
-            to_zero_hom = record {
-              to_fun = DFunLike.coe {β = λ _. W};
-              map_zero'' = in_eq coe-zero;
-            };
-            map_add'' = λ x y. in_eq (coe-add x y);
-          })
-          (subst (λ g. Injective g)
-            (sym (
-              AddMonoidHom.coe-mk _ (recode (coe-add ⦃atVP = atVP⦄ ⦃modRW = modRW⦄))
-              ∙ ZeroHom.coe-mk _ (in_eq (coe-zero ⦃atVP = atVP⦄ ⦃modRW = modRW⦄))))
-            coe-Injective)
-          λ c x. in_eq (
-            subst (λ g. g (c • x) ≡ c • g x)
-              (sym (
-                AddMonoidHom.coe-mk _ (recode (coe-add ⦃atVP = atVP⦄ ⦃modRW = modRW⦄))
-                ∙ ZeroHom.coe-mk _ (in_eq (coe-zero ⦃atVP = atVP⦄ ⦃modRW = modRW⦄))))
-              (coe-smul c x))
-
-    pub has_module-map_zero {ℓ₅} : ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        → (𝟘 {α = P →ᴬ⟨ R ， V ， W ⟩ W}).to_fun ≐ 𝟘
-    unfolding const
-    has_module-map_zero = in_refl
-
-    pub has_module-map_add {ℓ₅} :
-        ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄ (x y : P →ᴬ⟨ R ， V ， W ⟩ W)
-        → (x + y).to_fun ≐ x.to_fun + y.to_fun
-    unfolding DFunLike.coe
-    has_module-map_add = recode (coe-add ⦃atVP = atVP⦄ ⦃modRW = modRW⦄)
-
-    instance abbrev pub has_module {ℓ₅} :
-        {S : Type ℓ₅} ⦃cS : Coded S⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-        ⦃sS : Semiring S⦄ ⦃modSW : Module S W⦄ ⦃scR : SMulCommClass R S W⦄
-        ⦃ccsmSW : ContinuousConstSMul S W⦄
-        → Module S (P →ᴬ⟨ R ， V ， W ⟩ W)
-    has_module {S} =
-        let m = has_module-map_add {ℓ₅} in
-        let h0 = has_module-map_zero {ℓ₅} in
-        let z = ZeroHom.mk (λ (f : P →ᴬ⟨ R ， V ， W ⟩ W). f.to_fun) h0 in
-        let e' = AddMonoidHom.coe-mk z m ∙ ZeroHom.coe-mk _ h0 in
-        let e = e' ∙ fun_ext to_fun-eq-coe in
-        Injective.module S {M = P → W} (AddMonoidHom.mk z m)
-          (subst (λ g. Injective g) (sym e') fun_like-coe-Injective)
-          λ c x. in_eq (fun_ext⁻ e (c • x) ∙ coe-smul {R = R} c x ∙ ap (c •◌) (sym (fun_ext⁻ e x)))
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ}
-      ⦃cW : Coded W⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄ where
-    pub zero-cont_linear : cont_linear (𝟘 {α = P →ᴬ⟨ R ， V ， W ⟩ W}) ≡ 𝟘
+    pub Continuous-const : Continuous (const R {V = V} {W = W} P {Q = Q})
     unfolding const cont_linear DFunLike.coe
-    zero-cont_linear = refl
+    Continuous-const =
+        Continuous-rng ⦃tagW = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W Q⦄
+          (λ _. Continuous.id')
+          (Continuous.const ⦃tY = _⦄
+            {y = 𝟘
+              ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.zero⦄})
 
-    pub add-cont_linear :
-        (f g : P →ᴬ⟨ R ， V ， W ⟩ W) → cont_linear (f + g) ≡ cont_linear f + cont_linear g
-    unfolding cont_linear DFunLike.coe
-    add-cont_linear f g = refl
-
-    pub sub-cont_linear :
-        (f g : P →ᴬ⟨ R ， V ， W ⟩ W) → cont_linear (f - g) ≡ cont_linear f - cont_linear g
-    unfolding cont_linear DFunLike.coe
-    sub-cont_linear f g = refl
-
-    pub neg-cont_linear : (f : P →ᴬ⟨ R ， V ， W ⟩ W) → cont_linear (- f) ≡ - cont_linear f
-    unfolding cont_linear DFunLike.coe
-    neg-cont_linear f = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tP : TopologicalSpace P⦄ ⦃atVP : AddTorsor V P⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃atWQ : AddTorsor W Q⦄
-      ⦃tW : TopologicalSpace W⦄ where
-    pub add_torsor-add-vadd :
-        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄
-        (x x' : P →ᴬ⟨ R ， V ， W ⟩ W) (x'' : P →ᴬ⟨ R ， V ， W ⟩ Q)
-        → (x + x')
-            +ᵥ⟬ VAdd.mk (λ (f : P →ᴬ⟨ R ， V ， W ⟩ W) (g : P →ᴬ⟨ R ， V ， W ⟩ Q).
-              mk
-                (f.to_affine_map +ᵥ g.to_affine_map)
-                unfold DFunLike.coe in Continuous.vadd (cont f) (cont g)) ⟭
-              x''
-          ≐ x
-            +ᵥ⟬ VAdd.mk (λ (f : P →ᴬ⟨ R ， V ， W ⟩ W) (g : P →ᴬ⟨ R ， V ， W ⟩ Q).
-              mk
-                (f.to_affine_map +ᵥ g.to_affine_map)
-                unfold DFunLike.coe in Continuous.vadd (cont f) (cont g)) ⟭
-              x'
-            +ᵥ⟬ VAdd.mk (λ (f : P →ᴬ⟨ R ， V ， W ⟩ W) (g : P →ᴬ⟨ R ， V ， W ⟩ Q).
-              mk
-                (f.to_affine_map +ᵥ g.to_affine_map)
-                unfold DFunLike.coe in Continuous.vadd (cont f) (cont g)) ⟭
-              x''
-    unfolding DFunLike.coe
-    add_torsor-add-vadd = λ x x' x''. in_eq (
-        ext λ x₃.
-          add-vadd (⟦ x.to_affine_map ⟧ᵃ x₃) (⟦ x'.to_affine_map ⟧ᵃ x₃) (⟦ x''.to_affine_map ⟧ᵃ x₃))
-
-    pub add_torsor-zero-vadd :
-        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄
-        (x : P →ᴬ⟨ R ， V ， W ⟩ Q)
-        → 𝟘
-            +ᵥ⟬ VAdd.mk (λ (f : P →ᴬ⟨ R ， V ， W ⟩ W) (g : P →ᴬ⟨ R ， V ， W ⟩ Q).
-              mk
-                (f.to_affine_map +ᵥ g.to_affine_map)
-                unfold DFunLike.coe in Continuous.vadd (cont f) (cont g)) ⟭
-              x
-          ≐ x
-    unfolding AffineMap.const const DFunLike.coe Function.const
-    add_torsor-zero-vadd = λ _. in_eq (ext λ _. zero-vadd W _)
-
-    pub add_torsor-cont :
-        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ (f : P →ᴬ⟨ R ， V ， W ⟩ W) (g : P →ᴬ⟨ R ， V ， W ⟩ Q)
-        → Continuous (f.to_affine_map +ᵥ g.to_affine_map).to_fun
-    unfolding DFunLike.coe
-    add_torsor-cont f g = Continuous.vadd f.cont' g.cont'
-
-    pub add_torsor-vsub-Continuous : ⦃tatQ : IsTopologicalAddTorsor W Q⦄ (f g : P →ᴬ⟨ R ， V ， W ⟩ Q)
-        → Continuous (f.to_affine_map -ᵥ⟨ P →ᵃ⟨ R ， V ， W ⟩ W ⟩ g.to_affine_map).to_fun
-    unfolding DFunLike.coe
-    add_torsor-vsub-Continuous f g = Continuous.vsub f.cont' g.cont'
-
-    mod _ ⦃tagW : IsTopologicalAddGroup W⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
-      -- The space of continuous affine maps from `P` to `Q` is an affine space over the space of
-      -- continuous affine maps from `P` to `W`.
-      instance abbrev pub add_torsor : AddTorsor (P →ᴬ⟨ R ， V ， W ⟩ W) (P →ᴬ⟨ R ， V ， W ⟩ Q)
-      add_torsor = record {
-        to_add_action = record {
-          to_add_semigroup_action = record {
-            to_vadd = record {
-              vadd = λ f g. record {
-                to_affine_map = f.to_affine_map +ᵥ g.to_affine_map;
-                cont' = add_torsor-cont f g;
-              };
-            };
-            add_vadd' = add_torsor-add-vadd;
-          };
-          zero_vadd' = add_torsor-zero-vadd;
-        };
-        to_vsub = record {
-          vsub = λ f g. record {
-            to_affine_map = f.to_affine_map -ᵥ g.to_affine_map;
-            cont' = add_torsor-vsub-Continuous f g;
-          };
-        };
-        nonempty = nonempty_of_inhabited;
-        vsub_vadd'' = unfold DFunLike.coe in λ x x'. in_eq (ext λ _. vsub-vadd {G = W} _ _);
-        vadd_vsub'' =
-            unfold DFunLike.coe in
-            λ x x'.
-              in_eq (ext λ y. vadd-vsub {G = W} (⟦ x.to_affine_map ⟧ᵃ y) (⟦ x'.to_affine_map ⟧ᵃ y));
-      }
-
-      pub vadd_apply : (f : P →ᴬ⟨ R ， V ， W ⟩ W) (g : P →ᴬ⟨ R ， V ， W ⟩ Q) (p : P)
-          → ⟦ f +ᵥ g ⟧ᴬ p ≡ ⟦ f ⟧ᴬ p +ᵥ ⟦ g ⟧ᴬ p
-      unfolding DFunLike.coe
-      vadd_apply f g p = refl
-
-      pub vsub_apply : (f g : P →ᴬ⟨ R ， V ， W ⟩ Q) (p : P)
-          → ⟦ f -ᵥ⟨ P →ᴬ⟨ R ， V ， W ⟩ W ⟩ g ⟧ᴬ p ≡ ⟦ f ⟧ᴬ p -ᵥ ⟦ g ⟧ᴬ p
-      unfolding DFunLike.coe
-      vsub_apply f g p = refl
-
-      pub vadd-to_affine_map : (f : P →ᴬ⟨ R ， V ， W ⟩ W) (g : P →ᴬ⟨ R ， V ， W ⟩ Q)
-          → (f +ᵥ g).to_affine_map ≡ f.to_affine_map +ᵥ g.to_affine_map
-      vadd-to_affine_map f g = refl
-
-      pub vsub-to_affine_map : (f g : P →ᴬ⟨ R ， V ， W ⟩ Q)
-          → (f -ᵥ⟨ P →ᴬ⟨ R ， V ， W ⟩ W ⟩ g).to_affine_map ≡ f.to_affine_map -ᵥ g.to_affine_map
-      vsub-to_affine_map f g = refl
-
-      -- Interpolating between `ContinuousAffineMap`s with `AffineMap.line_map` commutes with
-      -- evaluation.
-      pub line_map_apply' :
-          ⦃ccsmRW : ContinuousConstSMul R W⦄ ⦃scR : SMulCommClass R R W⦄ (f g : P →ᴬ⟨ R ， V ， W ⟩ Q)
-          (c : R) (p : P)
-          → ⟦ ⟦ AffineMap.line_map {V1 = P →ᴬ⟨ R ， V ， W ⟩ W} f g ⟧ᵃ c ⟧ᴬ p
-            ≡ ⟦ AffineMap.line_map {k = R} {V1 = W} (⟦ f ⟧ᴬ p) (⟦ g ⟧ᴬ p) ⟧ᵃ c
-      unfolding DFunLike.coe
-      line_map_apply' f g c p = rw (AffineMap.line_map_apply f g c, AffineMap.line_map_apply) refl
-
-      pub vadd-cont_linear :
-          ⦃tV : TopologicalSpace V⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄ (f : P →ᴬ⟨ R ， V ， W ⟩ W)
-          (g : P →ᴬ⟨ R ， V ， W ⟩ Q)
-          → cont_linear (f +ᵥ g) ≡ cont_linear f + cont_linear g
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
+      ⦃cW : Coded W⦄ where
+    mod _ {ℓ₄ ℓ₅} {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+        ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+        ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
+      instance pub is_topological_add_torsor : ⦃tagW : IsTopologicalAddGroup W⦄
+          → IsTopologicalAddTorsor (P →ᴬ⟨ R ， V ， W ⟩ W) (P →ᴬ⟨ R ， V ， W ⟩ Q)
       unfolding cont_linear DFunLike.coe
-      vadd-cont_linear f g = refl
-
-      pub vsub-cont_linear :
-          ⦃tV : TopologicalSpace V⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄ (f g : P →ᴬ⟨ R ， V ， W ⟩ Q)
-          → cont_linear (f -ᵥ⟨ P →ᴬ⟨ R ， V ， W ⟩ W ⟩ g) ≡ cont_linear f - cont_linear g
-      unfolding cont_linear DFunLike.coe
-      vsub-cont_linear f g = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {k : Type ℓ₁} ⦃ck : Coded k⦄ {P₁ : Type ℓ₂} ⦃cP₁ : Coded P₁⦄ {P₂ : Type ℓ₃}
-      ⦃cP₂ : Coded P₂⦄ {P₃ : Type ℓ₄} ⦃cP₃ : Coded P₃⦄ where
-    mod _ {ℓ₅ ℓ₆ ℓ₇} {V₁ : Type ℓ₅} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₆} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₇}
-        ⦃cV₃ : Coded V₃⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-        ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃tP₁ : TopologicalSpace P₁⦄ ⦃gV₂ : AddCommGroup V₂⦄
-        ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃tP₂ : TopologicalSpace P₂⦄
-        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modkV₃ : Module k V₃⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄
-        ⦃tP₃ : TopologicalSpace P₃⦄ (f : P₁ →ᴬ⟨ k ， V₁ ， V₂ ⟩ P₂)
-        (g : P₁ →ᴬ⟨ k ， V₁ ， V₃ ⟩ P₃) where
-      -- The product of two continuous affine maps is a continuous affine map.
-      unfoldable pub prod : P₁ →ᴬ⟨ k ， V₁ ， V₂ × V₃ ⟩ (P₂ × P₃)
-      prod =
-          let x : P₁ →ᵃ⟨ k ， V₁ ， V₂ × V₃ ⟩ (P₂ × P₃) =
-            AffineMap.prod f.to_affine_map g.to_affine_map in
+      is_topological_add_torsor =
+          let c = Continuous-cont_linear in
+          let i = Continuous.id' in
+          let j = Continuous.id' in
           record {
-            to_affine_map = x;
-            cont' =
-                unfold AffineMap.prod DFunLike.coe Function.prod in
-                Continuous.prod_mk (map-Continuous f) (map-Continuous g);
+            to_continuous_vadd = ContinuousVAdd.mk (
+                Continuous-rng
+                  (λ p.
+                    Continuous.fun-vadd (Continuous.eval-const {X = W} (Continuous.fst i) p)
+                      (Continuous.eval-const (Continuous.snd i) p))
+                  (Continuous.comp' continuous-add (
+                    Continuous.prod_mk (Continuous.comp' Continuous-cont_linear (Continuous.fst i))
+                      (Continuous.comp' c (Continuous.snd i)))));
+            continuous_vsub' =
+                Continuous-rng
+                  (λ p.
+                    Continuous.vsub (Continuous.eval-const (Continuous.fst j) p)
+                      (Continuous.eval-const {X = Q} (Continuous.snd j) p))
+                  (Continuous.fun-sub (Continuous.comp' c (Continuous.fst j))
+                    (Continuous.comp' c (Continuous.snd j)));
           }
 
-      pub prod-to_affine_map : prod.to_affine_map ≡ AffineMap.prod f.to_affine_map g.to_affine_map
-      unfolding AffineMap.prod prod
-      prod-to_affine_map = refl
+      instance pub t0_space : ⦃t0W : T0Space W⦄ → T0Space (P →ᴬ⟨ R ， V ， W ⟩ Q)
+      t0_space =
+          T0Space.of_Injective_of_Continuous DFunLike.coe-Injective
+            (continuous-coe_fun {α = P} {X = Q})
+            ⦃t0Y = Pi.t0_space ⦃t0X = λ _. IsTopologicalAddTorsor.t0_space {V = W}⦄⦄
 
-      pub coe-prod : ⟦ prod ⟧ᴬ ≡ Function.prod ⟦ f ⟧ᴬ ⟦ g ⟧ᴬ
-      unfolding AffineMap.prod prod DFunLike.coe Function.prod
-      coe-prod = refl
+      instance pub regular_space : RegularSpace (P →ᴬ⟨ R ， V ， W ⟩ Q)
+      regular_space = h ⦃hW = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W Q⦄
+        where
+          h : ⦃hW : IsTopologicalAddGroup W⦄ → RegularSpace (P →ᴬ⟨ R ， V ， W ⟩ Q)
+          h = IsTopologicalAddTorsor.regular_space ⦃tatP = is_topological_add_torsor⦄
 
-      pub prod_apply : (p : P₁) → ⟦ prod ⟧ᴬ p ≡ (⟦ f ⟧ᴬ p, ⟦ g ⟧ᴬ p)
-      unfolding AffineMap.prod prod DFunLike.coe Function.prod
-      prod_apply p = refl
-
-    -- `Prod.map` of two continuous affine maps.
-    unfoldable pub prod_map {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-        {P₄ : Type ℓ₅} ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₆} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₇}
-        ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₈} ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₉} ⦃cV₄ : Coded V₄⦄
-        ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄
-        ⦃tP₁ : TopologicalSpace P₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₂ : Module k V₂⦄
-        ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃tP₂ : TopologicalSpace P₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
-        ⦃modkV₃ : Module k V₃⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ ⦃tP₃ : TopologicalSpace P₃⦄
-        ⦃gV₄ : AddCommGroup V₄⦄ ⦃modkV₄ : Module k V₄⦄ ⦃atV₄P₄ : AddTorsor V₄ P₄⦄
-        ⦃tP₄ : TopologicalSpace P₄⦄ (f : P₁ →ᴬ⟨ k ， V₁ ， V₂ ⟩ P₂) (g : P₃ →ᴬ⟨ k ， V₃ ， V₄ ⟩ P₄)
-        → (P₁ × P₃) →ᴬ⟨ k ， V₁ × V₃ ， V₂ × V₄ ⟩ (P₂ × P₄)
-    prod_map {P₄} {V₁} {V₂} {V₃} {V₄} f g =
-        let x : (P₁ × P₃) →ᵃ⟨ k ， V₁ × V₃ ， V₂ × V₄ ⟩ (P₂ × P₄) =
-          AffineMap.prod_map f.to_affine_map g.to_affine_map in
-        record {
-          to_affine_map = x;
-          cont' =
-              unfold AffineMap.prod_map DFunLike.coe in
-              Continuous.prod_mk
-                (Continuous.comp' (map-Continuous f) (Continuous.fst Continuous.id'))
-                (Continuous.comp' (map-Continuous g) (Continuous.snd Continuous.id'));
-        }
-
-    mod _ {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {P₄ : Type ℓ₅} ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₆} ⦃cV₁ : Coded V₁⦄
-        {V₂ : Type ℓ₇} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₈} ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₉}
-        ⦃cV₄ : Coded V₄⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-        ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃tP₁ : TopologicalSpace P₁⦄ ⦃gV₂ : AddCommGroup V₂⦄
-        ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃tP₂ : TopologicalSpace P₂⦄
-        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modkV₃ : Module k V₃⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄
-        ⦃tP₃ : TopologicalSpace P₃⦄ ⦃gV₄ : AddCommGroup V₄⦄ ⦃modkV₄ : Module k V₄⦄
-        ⦃atV₄P₄ : AddTorsor V₄ P₄⦄ ⦃tP₄ : TopologicalSpace P₄⦄ (f : P₁ →ᴬ⟨ k ， V₁ ， V₂ ⟩ P₂)
-        (g : P₃ →ᴬ⟨ k ， V₃ ， V₄ ⟩ P₄) where
-      pub prod_map-to_affine_map :
-          (prod_map f g).to_affine_map ≡ AffineMap.prod_map f.to_affine_map g.to_affine_map
-      unfolding AffineMap.prod_map prod_map
-      prod_map-to_affine_map = refl
-
-      pub coe-prod_map : ⟦ prod_map f g ⟧ᴬ ≡ Prod.map ⟦ f ⟧ᴬ ⟦ g ⟧ᴬ
-      unfolding AffineMap.prod_map prod_map DFunLike.coe
-      coe-prod_map = refl
-
-      pub prod_map_apply : (x : P₁ × P₃) → ⟦ prod_map f g ⟧ᴬ x ≡ (⟦ f ⟧ᴬ x.0, ⟦ g ⟧ᴬ x.1)
-      unfolding AffineMap.prod_map prod_map DFunLike.coe
-      prod_map_apply x = refl
-
-    pub prod-cont_linear {ℓ₅ ℓ₆ ℓ₇} :
-        {V₁ : Type ℓ₅} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₆} ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₇}
-        ⦃cV₃ : Coded V₃⦄ ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄
-        ⦃atV₁P₁ : AddTorsor V₁ P₁⦄ ⦃tP₁ : TopologicalSpace P₁⦄ ⦃gV₂ : AddCommGroup V₂⦄
-        ⦃modkV₂ : Module k V₂⦄ ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃tP₂ : TopologicalSpace P₂⦄
-        ⦃gV₃ : AddCommGroup V₃⦄ ⦃modkV₃ : Module k V₃⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄
-        ⦃tP₃ : TopologicalSpace P₃⦄ ⦃tV₁ : TopologicalSpace V₁⦄
-        ⦃tatP₁ : IsTopologicalAddTorsor V₁ P₁⦄ ⦃tV₂ : TopologicalSpace V₂⦄
-        ⦃tatP₂ : IsTopologicalAddTorsor V₂ P₂⦄ ⦃tV₃ : TopologicalSpace V₃⦄
-        ⦃tatP₃ : IsTopologicalAddTorsor V₃ P₃⦄ (f : P₁ →ᴬ⟨ k ， V₁ ， V₂ ⟩ P₂)
-        (g : P₁ →ᴬ⟨ k ， V₁ ， V₃ ⟩ P₃)
-        → cont_linear (prod f g) ≡ ContinuousLinearMap.prod (cont_linear f) (cont_linear g)
-    unfolding AffineMap.prod cont_linear prod ContinuousLinearMap.prod DFunLike.coe Function.prod
-        LinearMap.prod
-    prod-cont_linear f g = refl
-
-    pub prod_map-cont_linear {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-        {P₄ : Type ℓ₅} ⦃cP₄ : Coded P₄⦄ {V₁ : Type ℓ₆} ⦃cV₁ : Coded V₁⦄ {V₂ : Type ℓ₇}
-        ⦃cV₂ : Coded V₂⦄ {V₃ : Type ℓ₈} ⦃cV₃ : Coded V₃⦄ {V₄ : Type ℓ₉} ⦃cV₄ : Coded V₄⦄
-        ⦃rk : Ring k⦄ ⦃gV₁ : AddCommGroup V₁⦄ ⦃modkV₁ : Module k V₁⦄ ⦃atV₁P₁ : AddTorsor V₁ P₁⦄
-        ⦃tP₁ : TopologicalSpace P₁⦄ ⦃gV₂ : AddCommGroup V₂⦄ ⦃modkV₂ : Module k V₂⦄
-        ⦃atV₂P₂ : AddTorsor V₂ P₂⦄ ⦃tP₂ : TopologicalSpace P₂⦄ ⦃gV₃ : AddCommGroup V₃⦄
-        ⦃modkV₃ : Module k V₃⦄ ⦃atV₃P₃ : AddTorsor V₃ P₃⦄ ⦃tP₃ : TopologicalSpace P₃⦄
-        ⦃gV₄ : AddCommGroup V₄⦄ ⦃modkV₄ : Module k V₄⦄ ⦃atV₄P₄ : AddTorsor V₄ P₄⦄
-        ⦃tP₄ : TopologicalSpace P₄⦄ ⦃tV₁ : TopologicalSpace V₁⦄
-        ⦃tatP₁ : IsTopologicalAddTorsor V₁ P₁⦄ ⦃tV₂ : TopologicalSpace V₂⦄
-        ⦃tatP₂ : IsTopologicalAddTorsor V₂ P₂⦄ ⦃tV₃ : TopologicalSpace V₃⦄
-        ⦃tatP₃ : IsTopologicalAddTorsor V₃ P₃⦄ ⦃tV₄ : TopologicalSpace V₄⦄
-        ⦃tatP₄ : IsTopologicalAddTorsor V₄ P₄⦄ (f : P₁ →ᴬ⟨ k ， V₁ ， V₂ ⟩ P₂)
-        (g : P₃ →ᴬ⟨ k ， V₃ ， V₄ ⟩ P₄)
-        → cont_linear (prod_map f g) ≡ ContinuousLinearMap.prod_map (cont_linear f) (cont_linear g)
-    unfolding AffineMap.prod_map cont_linear prod_map ContinuousLinearMap.comp
-        ContinuousLinearMap.fst ContinuousLinearMap.prod ContinuousLinearMap.prod_map
-        ContinuousLinearMap.snd DFunLike.coe LinearMap.prod_map
-    prod_map-cont_linear f g = refl
-
-pub from ContinuousAffineMap use
-    inhabited as ContinuousAffineMap-inhabited, has_zero as ContinuousAffineMap-has_zero,
-    has_smul as ContinuousAffineMap-has_smul,
-    is_central_scalar as ContinuousAffineMap-is_central_scalar,
-    mul_action as ContinuousAffineMap-mul_action, has_add as ContinuousAffineMap-has_add,
-    has_sub as ContinuousAffineMap-has_sub, has_neg as ContinuousAffineMap-has_neg,
-    add_comm_group as ContinuousAffineMap-add_comm_group,
-    distrib_mul_action as ContinuousAffineMap-distrib_mul_action,
-    has_module as ContinuousAffineMap-has_module, add_torsor as ContinuousAffineMap-add_torsor
-
-pub mod ContinuousLinearMap where
-  -- A continuous linear map can be regarded as a continuous affine map.
-  unfoldable pub to_continuous_affine_map {ℓ κ μ} :
-      {R : Type ℓ} {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄ ⦃rR : Ring R⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄
-      ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ (f : V →L⟨ R ⟩ W)
-      → V →ᴬ⟨ R ， V ， W ⟩ W
-  to_continuous_affine_map {V} f = record {
-    to_affine_map = record {
-      to_fun = ⟦ f ⟧;
-      linear = f.to_linear_map;
-      map_vadd'' =
-          unfold DFunLike.coe in
-          λ p v.
-            coe 1 0
-              (i. El (
-                ∀ᵖ λ (p : V).
-                  (coe 0 1
-                      (j. ∀ᵖ (λ (a : V). ⟦ f ⟧ (a +ᵥ p) ≡ᵖ ⟦ f ⟧ a + ⟦ f ⟧ p) ≡ implies_true V j)
-                      λ i. ∀ᵖ λ (v : V).
-                        (coe 0 1
-                            (k. ⟦ f ⟧ (v +ᵥ p) ≡ᵖ ⟦ f ⟧ v + ⟦ f ⟧ p ≡ eq_self (⟦ f ⟧ v + ⟦ f ⟧ p) k)
-                            λ i. map-add f v p i ≡ᵖ ⟦ f ⟧ v + ⟦ f ⟧ p)
-                          i)
-                    i))
-              (coe 1 0 (i. El (implies_true V i)) in_true)
-            ⬝ p
-            ⬝ v;
-    };
-    cont' = unfold DFunLike.coe in f.cont';
-  }
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ where
-    pub coe-to_continuous_affine_map : (f : V →L⟨ R ⟩ W) → ⟦ to_continuous_affine_map f ⟧ᴬ ≡ ⟦ f ⟧
-    unfolding to_continuous_affine_map DFunLike.coe
-    coe-to_continuous_affine_map f = refl
-
-    pub to_continuous_affine_map-map-zero :
-        (f : V →L⟨ R ⟩ W) → ⟦ to_continuous_affine_map f ⟧ᴬ 𝟘 ≡ 𝟘
-    unfolding to_continuous_affine_map DFunLike.coe
-    to_continuous_affine_map-map-zero f = map-zero {M = V} f
-
-    pub to_continuous_affine_map-cont_linear :
-        ⦃tagV : IsTopologicalAddGroup V⦄ ⦃tagW : IsTopologicalAddGroup W⦄ (f : V →L⟨ R ⟩ W)
-        → ContinuousAffineMap.cont_linear (to_continuous_affine_map f) ≡ f
-    unfolding ContinuousAffineMap.cont_linear to_continuous_affine_map DFunLike.coe
-    to_continuous_affine_map-cont_linear f = refl
-
-pub mod ContinuousAffineMap where
-  pub decomp {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃tagW : IsTopologicalAddGroup W⦄ (f : V →ᴬ⟨ R ， V ， W ⟩ W)
-      → ⟦ f ⟧ᴬ ≡ ⟦ cont_linear f ⟧ + Function.const V (⟦ f ⟧ᴬ 𝟘)
-  decomp {W} f = rw (coe-mk-cont_linear-eq-linear, coe-mk, AffineMap.decomp, LinearMap.map-zero,
-      zero-add {M = W} _, ← Function.const_def)
-
-  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ {W : Type μ}
-      ⦃cW : Coded W⦄ (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄
-      ⦃tQ : TopologicalSpace Q⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
-    pub decomp_equiv-right_inv :
-        let instance i = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W Q in
-        RightInverse
-          (λ (p : Q × (V →L⟨ R ⟩ W)).
-            ContinuousLinearMap.to_continuous_affine_map p.1 +ᵥ const R V p.0)
-          λ (f : V →ᴬ⟨ R ， V ， W ⟩ Q). (⟦ f ⟧ᴬ 𝟘, cont_linear f)
-    unfolding const cont_linear ContinuousLinearMap.to_continuous_affine_map DFunLike.coe
-    decomp_equiv-right_inv =
-        let instance t = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W Q in
-        in_all λ (_, f). in_eq (
-          Prod.ext (simp (ContinuousLinearMap.to_continuous_affine_map-map-zero, zero-vadd _))
-            (ContinuousLinearMap.ext λ x i. ⟦ add-zero f i ⟧ x))
-
-    -- The space of continuous affine maps from a topological vector space to a topological affine
-    -- space is in bijection with the product of the codomain with the space of linear maps, by
-    -- taking the value of the affine map at `𝟘` and the linear part.
-    unfoldable pub decomp_equiv : (V →ᴬ⟨ R ， V ， W ⟩ Q) ≃ Q × (V →L⟨ R ⟩ W)
-    decomp_equiv =
-        Equiv.mk (λ f. (⟦ f ⟧ᴬ 𝟘, cont_linear f))
-          (λ p.
-            ContinuousLinearMap.to_continuous_affine_map p.1
-            +ᵥ⟬ (add_torsor {R = R} {V = V} {P = V} {Q = Q}
-                ⦃tagW = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W Q⦄).to_vadd ⟭
-              const R V p.0)
-          (in_all λ f. in_eq (
-            ext {g = f} λ x.
-              let e : _ ≡ ⟦ f ⟧ᴬ x =
-                rw (vadd_apply, ContinuousLinearMap.coe-to_continuous_affine_map,
-                    coe-const R {V = V} {W = W} V (⟦ f ⟧ᴬ 𝟘), Function.const_apply, ← map-vadd,
-                    vadd-eq-add, add-zero {M = V} x)
-                  refl in
-              e))
-          decomp_equiv-right_inv
-
-    pub fst-decomp_equiv : (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_equiv ⟧ f).0 ≡ ⟦ f ⟧ᴬ 𝟘
-    unfolding decomp_equiv DFunLike.coe
-    fst-decomp_equiv f = refl
-
-    pub snd-decomp_equiv : (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_equiv ⟧ f).1 ≡ cont_linear f
-    unfolding cont_linear decomp_equiv DFunLike.coe
-    snd-decomp_equiv f = refl
-
-    pub decomp_equiv_symm_apply :
-        (p : Q × (V →L⟨ R ⟩ W)) (x : V) → ⟦ ⟦ Equiv.symm decomp_equiv ⟧ p ⟧ᴬ x ≡ ⟦ p.1 ⟧ x +ᵥ p.0
-    unfolding const decomp_equiv ContinuousLinearMap.to_continuous_affine_map DFunLike.coe
-    decomp_equiv_symm_apply p x = refl
-
-    pub decomp_equiv_symm_cont_linear :
-        (p : Q × (V →L⟨ R ⟩ W)) → cont_linear (⟦ Equiv.symm decomp_equiv ⟧ p) ≡ p.1
-    unfolding const cont_linear decomp_equiv ContinuousLinearMap.to_continuous_affine_map
+    pub Continuous-precomp {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+        {W₂ : Type ℓ₄} ⦃cW₂ : Coded W₂⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ {Q : Type ℓ₆} ⦃cQ : Coded Q⦄
+        {Q₂ : Type ℓ₇} ⦃cQ₂ : Coded Q₂⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+        ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+        ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+        ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄ ⦃tQ₂ : TopologicalSpace Q₂⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
+        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ ⦃tatQ₂ : IsTopologicalAddTorsor W₂ Q₂⦄
+        (g : P →ᴬ⟨ R ， V ， W ⟩ Q) ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄
+        → Continuous λ (f : Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂). comp f g
+    unfolding AffineMap.comp comp cont_linear ContinuousLinearMap.comp ContinuousLinearMap.precomp
         DFunLike.coe
-    decomp_equiv_symm_cont_linear p = ContinuousLinearMap.ext λ x. add-zero _
+    Continuous-precomp {W₂} {Q₂} ⦃tatQ⦄ g =
+        let t = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W₂ Q₂ in
+        Continuous-rng ⦃tagW = t⦄ (λ x. continuous-eval-const (⟦ g.to_affine_map ⟧ᵃ x))
+          (Continuous.comp ⦃tY = ContinuousLinearMap.topological_space ⦃tagF = t⦄⦄ ⦃tZ = _⦄
+            (ContinuousLinearMap.continuous ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃cM₂ = ContinuousLinearMap.coded⦄
+              ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
+              (ContinuousLinearMap.precomp {τ = RingHom.id R} {ρ = RingHom.id R} W₂ ⦃tagG = t⦄
+                (cont_linear g)))
+            (Continuous-cont_linear {R = R} {Q = Q₂} ⦃tatP = tatQ⦄ ⦃tagW = t⦄))
 
-  pub decomp_linear_equiv-map_add {ℓ κ μ ν} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type μ) ⦃cV : Coded V⦄ (W : Type ν) ⦃cW : Coded W⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
-      ⦃tW : TopologicalSpace W⦄ ⦃tagW : IsTopologicalAddGroup W⦄ (x y : V →ᴬ⟨ R ， V ， W ⟩ W)
-      → (decomp_equiv R V W).0 (x + y) ≐ (decomp_equiv R V W).0 x + (decomp_equiv R V W).0 y
-  unfolding cont_linear decomp_equiv DFunLike.coe
-  decomp_linear_equiv-map_add R V W = λ _ _. in_refl
+    mod _ {ℓ₄ ℓ₅ ℓ₆} (W₂ : Type ℓ₄) ⦃cW₂ : Coded W₂⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ {Q : Type ℓ₆}
+        ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+        ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄
+        ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄
+        ⦃tQ : TopologicalSpace Q⦄ ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄
+        ⦃tW₂ : TopologicalSpace W₂⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
+        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ ⦃tagW₂ : IsTopologicalAddGroup W₂⦄
+        ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄ (g : P →ᴬ⟨ R ， V ， W ⟩ Q) where
+      -- Pre-composition by a fixed continuous affine map, as a continuous linear map.
+      unfoldable pub precomp_l : (Q →ᴬ⟨ R ， W ， W₂ ⟩ W₂) →L⟨ R ⟩ P →ᴬ⟨ R ， V ， W₂ ⟩ W₂
+      unfolding AffineMap.comp comp DFunLike.coe
+      precomp_l = record {
+        to_linear_map = record {
+          to_add_hom = record { to_fun = λ f. comp f g; map_add'' = λ _ _. in_refl };
+          map_smul'' = in_all₂ λ _ _. in_refl;
+        };
+        cont' = Continuous-precomp g;
+      }
 
-  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (V : Type μ)
-      ⦃cV : Coded V⦄ (W : Type ν) ⦃cW : Coded W⦄ ⦃rS : Ring S⦄ ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
-      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃modSW : Module S W⦄
-      ⦃scR : SMulCommClass R S W⦄ ⦃ccsmSW : ContinuousConstSMul S W⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ where
-    pub decomp_linear_equiv-map_smul : El (
-        ∀₂ᵖ λ (m : S) (x : V →ᴬ⟨ R ， V ， W ⟩ W).
-          (decomp_equiv R V W).0 (m • x) ≡ᵖ ⟦ RingHom.id S ⟧ m • (decomp_equiv R V W).0 x)
-    unfolding cont_linear decomp_equiv DFunLike.coe
-    decomp_linear_equiv-map_smul = in_all₂ λ _ _. in_refl
+      pub precomp_l_apply : (f : Q →ᴬ⟨ R ， W ， W₂ ⟩ W₂) → ⟦ precomp_l ⟧ f ≡ comp f g
+      unfolding precomp_l DFunLike.coe
+      precomp_l_apply f = refl
 
-    -- The space of continuous affine maps between topological vector spaces is linearly isomorphic
-    -- to the product of the codomain with the space of linear maps, by taking the value of the
-    -- affine map at `𝟘` and the linear part.
-    unfoldable pub decomp_linear_equiv : (V →ᴬ⟨ R ， V ， W ⟩ W) ≃ₗ⟨ S ⟩ (W × (V →L⟨ R ⟩ W))
-    decomp_linear_equiv =
-        let d = decomp_equiv R V {W = W} W in
-        record {
-          to_linear_map = record {
-            to_add_hom = record {
-              to_fun = d.0;
-              map_add'' = decomp_linear_equiv-map_add {ℓ, κ, μ, ν} R V W;
-            };
-            map_smul'' = decomp_linear_equiv-map_smul;
-          };
-          inv_fun = Equiv.inv_fun d;
-          left_inv' = equiv_left d;
-          right_inv' = equiv_right d;
-        }
-
-    pub fst-decomp_linear_equiv :
-        (f : V →ᴬ⟨ R ， V ， W ⟩ W) → (⟦ decomp_linear_equiv ⟧ f).0 ≡ ⟦ f ⟧ᴬ 𝟘
-    unfolding decomp_equiv decomp_linear_equiv DFunLike.coe
-    fst-decomp_linear_equiv f = refl
-
-    pub snd-decomp_linear_equiv :
-        (f : V →ᴬ⟨ R ， V ， W ⟩ W) → (⟦ decomp_linear_equiv ⟧ f).1 ≡ cont_linear f
-    unfolding cont_linear decomp_equiv decomp_linear_equiv DFunLike.coe
-    snd-decomp_linear_equiv f = refl
-
-    pub decomp_linear_equiv_symm_apply : (p : W × (V →L⟨ R ⟩ W)) (x : V)
-        → ⟦ ⟦ LinearEquiv.symm decomp_linear_equiv ⟧ p ⟧ᴬ x ≡ ⟦ p.1 ⟧ x + p.0
-    unfolding AffineMap.const const decomp_equiv decomp_linear_equiv
-        ContinuousLinearMap.to_continuous_affine_map DFunLike.coe Function.const
-    decomp_linear_equiv_symm_apply p x = refl
-
-    pub decomp_linear_equiv_symm_cont_linear :
-        (p : W × (V →L⟨ R ⟩ W)) → cont_linear (⟦ LinearEquiv.symm decomp_linear_equiv ⟧ p) ≡ p.1
-    unfolding decomp_equiv decomp_linear_equiv DFunLike.coe
-    decomp_linear_equiv_symm_cont_linear p = decomp_equiv_symm_cont_linear R V W p
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (R : Type ℓ₁) ⦃cR : Coded R⦄ (S : Type ℓ₂) ⦃cS : Coded S⦄ (V : Type ℓ₃)
-      ⦃cV : Coded V⦄ {W : Type ℓ₄} ⦃cW : Coded W⦄ (Q : Type ℓ₅) ⦃cQ : Coded Q⦄ ⦃rS : Ring S⦄
-      ⦃rR : Ring R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
-      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
-      ⦃tW : TopologicalSpace W⦄ ⦃modSW : Module S W⦄ ⦃scR : SMulCommClass R S W⦄
-      ⦃ccsmSW : ContinuousConstSMul S W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
-      ⦃tagW : IsTopologicalAddGroup W⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
-    pub decomp_affine_equiv-map_vadd : (p : V →ᴬ⟨ R ， V ， W ⟩ Q) (v : V →ᴬ⟨ R ， V ， W ⟩ W)
-        → ⟦ decomp_equiv R V {W = W} Q ⟧ (v +ᵥ p)
-          ≐ ⟦ decomp_linear_equiv R S V W ⟧ v +ᵥ ⟦ decomp_equiv R V {W = W} Q ⟧ p
-    unfolding cont_linear decomp_equiv decomp_linear_equiv DFunLike.coe
-    decomp_affine_equiv-map_vadd = λ _ _. in_refl
-
-    -- The space of continuous affine maps from a topological vector space to a topological affine
-    -- space is affinely isomorphic to the product of the codomain with the space of linear maps, by
-    -- taking the value of the affine map at `𝟘` and the linear part.
-    unfoldable pub decomp_affine_equiv :
-        (V →ᴬ⟨ R ， V ， W ⟩ Q) ≃ᵃ⟨ S ， V →ᴬ⟨ R ， V ， W ⟩ W ， W × (V →L⟨ R ⟩ W) ⟩ (Q × (V →L⟨ R ⟩ W))
-    decomp_affine_equiv = record {
-      to_equiv = decomp_equiv R V Q;
-      linear = decomp_linear_equiv R S V W;
-      map_vadd'' = decomp_affine_equiv-map_vadd;
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
+      ⦃cW : Coded W⦄ {W₂ : Type ℓ₄} ⦃cW₂ : Coded W₂⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ {Q : Type ℓ₆}
+      ⦃cQ : Coded Q⦄ where
+    -- Pre-composition by a fixed continuous affine map, as a continuous affine map.
+    unfoldable pub precomp_a {ℓ₇} :
+        (Q₂ : Type ℓ₇) ⦃cQ₂ : Coded Q₂⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+        ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+        ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+        ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄ ⦃tQ₂ : TopologicalSpace Q₂⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
+        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ ⦃tatQ₂ : IsTopologicalAddTorsor W₂ Q₂⦄
+        ⦃tagW₂ : IsTopologicalAddGroup W₂⦄ ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄
+        (g : P →ᴬ⟨ R ， V ， W ⟩ Q)
+        → (Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂)
+          →ᴬ⟨ R ， Q →ᴬ⟨ R ， W ， W₂ ⟩ W₂ ， P →ᴬ⟨ R ， V ， W₂ ⟩ W₂ ⟩ P
+          →ᴬ⟨ R ， V ， W₂ ⟩ Q₂
+    unfolding AffineMap.comp precomp_l comp DFunLike.coe
+    precomp_a Q₂ g = record {
+      to_affine_map = record {
+        to_fun = λ f. comp f g;
+        linear = (precomp_l W₂ g).to_linear_map;
+        map_vadd'' = λ _ _. in_refl;
+      };
+      cont' = Continuous-precomp g;
     }
 
-    pub linear-decomp_affine_equiv : decomp_affine_equiv.linear ≡ decomp_linear_equiv R S V W
-    unfolding decomp_affine_equiv decomp_linear_equiv
-    linear-decomp_affine_equiv = refl
+    mod _ {ℓ₇} {Q₂ : Type ℓ₇} ⦃cQ₂ : Coded Q₂⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+        ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+        ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+        ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄ ⦃tQ₂ : TopologicalSpace Q₂⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
+        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ ⦃tatQ₂ : IsTopologicalAddTorsor W₂ Q₂⦄
+        ⦃tagW₂ : IsTopologicalAddGroup W₂⦄ ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄
+        (g : P →ᴬ⟨ R ， V ， W ⟩ Q) where
+      pub precomp_a_apply : (f : Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂) → ⟦ precomp_a Q₂ g ⟧ᴬ f ≡ comp f g
+      unfolding precomp_a DFunLike.coe
+      precomp_a_apply f = refl
 
-    pub fst-decomp_affine_equiv :
-        (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_affine_equiv ⟧ᵃᵉ f).0 ≡ ⟦ f ⟧ᴬ 𝟘
-    unfolding decomp_affine_equiv decomp_equiv DFunLike.coe
-    fst-decomp_affine_equiv f = refl
+      pub precomp_a-cont_linear : cont_linear (precomp_a Q₂ g) ≡ precomp_l W₂ g
+      unfolding precomp_a cont_linear DFunLike.coe
+      precomp_a-cont_linear = refl
 
-    pub snd-decomp_affine_equiv :
-        (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_affine_equiv ⟧ᵃᵉ f).1 ≡ cont_linear f
-    unfolding cont_linear decomp_affine_equiv decomp_equiv DFunLike.coe
-    snd-decomp_affine_equiv f = refl
+    pub precomp_l-to_continuous_affine_map :
+        ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
+        ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+        ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+        ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄
+        ⦃tagW₂ : IsTopologicalAddGroup W₂⦄ ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄
+        (g : P →ᴬ⟨ R ， V ， W ⟩ Q)
+        → ContinuousLinearMap.to_continuous_affine_map (precomp_l W₂ g) ≡ precomp_a W₂ g
+    unfolding precomp_a precomp_l ContinuousLinearMap.to_continuous_affine_map DFunLike.coe
+    precomp_l-to_continuous_affine_map g = refl
 
-    pub decomp_affine_equiv_symm_apply : (p : Q × (V →L⟨ R ⟩ W)) (x : V)
-        → ⟦ ⟦ AffineEquiv.symm decomp_affine_equiv ⟧ᵃᵉ p ⟧ᴬ x ≡ ⟦ p.1 ⟧ x +ᵥ p.0
-    unfolding AffineEquiv.symm const decomp_affine_equiv decomp_equiv
-        ContinuousLinearMap.to_continuous_affine_map DFunLike.coe
-    decomp_affine_equiv_symm_apply p x = refl
+    pub Continuous-postcomp {ℓ₇} :
+        {Q₂ : Type ℓ₇} ⦃cQ₂ : Coded Q₂⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+        ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+        ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+        ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄ ⦃tQ₂ : TopologicalSpace Q₂⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
+        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ ⦃tatQ₂ : IsTopologicalAddTorsor W₂ Q₂⦄
+        (f : Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂) ⦃ccsmRW : ContinuousConstSMul R W⦄
+        ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄
+        → Continuous λ (g : P →ᴬ⟨ R ， V ， W ⟩ Q). comp f g
+    unfolding AffineMap.comp comp cont_linear ContinuousLinearMap.comp ContinuousLinearMap.postcomp
+        DFunLike.coe
+    Continuous-postcomp {Q₂} ⦃modRV⦄ ⦃modRW₂⦄ ⦃tatP⦄ f =
+        let a = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W Q in
+        let b = IsTopologicalAddTorsor.to_IsTopologicalAddGroup W₂ Q₂ in
+        Continuous-rng ⦃tagW = b⦄
+          (λ x.
+            Continuous.comp {Y = Q} {f = λ y. ⟦ y.to_affine_map ⟧ᵃ x} {g = ⟦ f ⟧ᴬ}
+              (map-Continuous f) (continuous-eval-const x))
+          (Continuous.comp ⦃tY = ContinuousLinearMap.topological_space ⦃tagF = a⦄⦄ ⦃tZ = _⦄
+            (ContinuousLinearMap.continuous ⦃tM₁ = _⦄ ⦃mM₁ = _⦄
+              ⦃cM₂ = ContinuousLinearMap.coded {σ = RingHom.id R} ⦃modRM = modRV⦄ ⦃modSM₂ = modRW₂⦄⦄
+              ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
+              (ContinuousLinearMap.postcomp {σ = RingHom.id R} {ρ = RingHom.id R} V ⦃tagF = a⦄
+                ⦃tagG = b⦄ (cont_linear f)))
+            (Continuous-cont_linear {R = R} {Q = Q} ⦃tatP = tatP⦄ ⦃tagW = a⦄))
 
-    pub decomp_affine_equiv_symm_cont_linear :
-        (p : Q × (V →L⟨ R ⟩ W)) → cont_linear (⟦ AffineEquiv.symm decomp_affine_equiv ⟧ᵃᵉ p) ≡ p.1
-    unfolding AffineEquiv.symm cont_linear decomp_affine_equiv DFunLike.coe
-    decomp_affine_equiv_symm_cont_linear p = decomp_equiv_symm_cont_linear R V Q p
+pub from ContinuousAffineMap use
+    topological_space as ContinuousAffineMap-topological_space,
+    continuous_eval_const as ContinuousAffineMap-continuous_eval_const,
+    is_topological_add_torsor as ContinuousAffineMap-is_topological_add_torsor,
+    t0_space as ContinuousAffineMap-t0_space, regular_space as ContinuousAffineMap-regular_space
+
+pub mod ContinuousLinearMap where
+  -- Post-composition of continuous affine maps by a fixed continuous linear map, as a continuous
+  -- linear map.
+  unfoldable pub postcomp_continuous_affine_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
+      {W₂ : Type ℓ₄} ⦃cW₂ : Coded W₂⦄ (P : Type ℓ₅) ⦃cP : Coded P⦄ ⦃fR : NormedField R⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+      ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃ccsmRW : ContinuousConstSMul R W⦄ ⦃tagW₂ : IsTopologicalAddGroup W₂⦄
+      ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄ (f : W →L⟨ R ⟩ W₂)
+      → (P →ᴬ⟨ R ， V ， W ⟩ W) →L⟨ R ⟩ P →ᴬ⟨ R ， V ， W₂ ⟩ W₂
+  unfolding AffineMap.comp ContinuousAffineMap.comp to_continuous_affine_map DFunLike.coe
+  postcomp_continuous_affine_map {R} {W} {W₂} P f = record {
+    to_linear_map = record {
+      to_add_hom = record {
+        to_fun = λ g. ContinuousAffineMap.comp (to_continuous_affine_map f) g;
+        map_add'' = λ x x'.
+            in_eq (ContinuousAffineMap.ext λ y. simp (map-add {N = W₂} f (⟦ x ⟧ᴬ y) (⟦ x' ⟧ᴬ y)));
+      };
+      map_smul'' = in_all₂ λ x x'. in_eq (
+          ContinuousAffineMap.ext λ y. simp (
+            map-smul {Y = W₂}
+              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f x
+              (⟦ x' ⟧ᴬ y)));
+    };
+    cont' = ContinuousAffineMap.Continuous-postcomp (to_continuous_affine_map f);
+  }
+
+  pub postcomp_continuous_affine_map_apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
+      {W₂ : Type ℓ₄} ⦃cW₂ : Coded W₂⦄ (P : Type ℓ₅) ⦃cP : Coded P⦄ ⦃fR : NormedField R⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+      ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃ccsmRW : ContinuousConstSMul R W⦄ ⦃tagW₂ : IsTopologicalAddGroup W₂⦄
+      ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄ (f : W →L⟨ R ⟩ W₂) (g : P →ᴬ⟨ R ， V ， W ⟩ W)
+      → ⟦ postcomp_continuous_affine_map {V = V} P f ⟧ g
+        ≡ ContinuousAffineMap.comp (to_continuous_affine_map f) g
+  unfolding postcomp_continuous_affine_map DFunLike.coe
+  postcomp_continuous_affine_map_apply P f g = refl
+
+pub mod ContinuousAffineMap where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
+      ⦃cW : Coded W⦄ {W₂ : Type ℓ₄} ⦃cW₂ : Coded W₂⦄ where
+    -- Post-composition by a fixed continuous affine map, as a continuous affine map.
+    unfoldable pub postcomp_a {ℓ₅ ℓ₆ ℓ₇} :
+        (P : Type ℓ₅) ⦃cP : Coded P⦄ {Q : Type ℓ₆} ⦃cQ : Coded Q⦄ {Q₂ : Type ℓ₇} ⦃cQ₂ : Coded Q₂⦄
+        ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
+        ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+        ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+        ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄ ⦃tQ₂ : TopologicalSpace Q₂⦄ ⦃tatP : IsTopologicalAddTorsor V P⦄
+        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ ⦃tatQ₂ : IsTopologicalAddTorsor W₂ Q₂⦄
+        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃ccsmRW : ContinuousConstSMul R W⦄
+        ⦃tagW₂ : IsTopologicalAddGroup W₂⦄ ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄
+        (f : Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂)
+        → (P →ᴬ⟨ R ， V ， W ⟩ Q)
+          →ᴬ⟨ R ， P →ᴬ⟨ R ， V ， W ⟩ W ， P →ᴬ⟨ R ， V ， W₂ ⟩ W₂ ⟩ P
+          →ᴬ⟨ R ， V ， W₂ ⟩ Q₂
+    postcomp_a P {Q} {Q₂} f = record {
+      to_affine_map = record {
+        to_fun = λ g. comp f g;
+        linear =
+            (ContinuousLinearMap.postcomp_continuous_affine_map P (cont_linear f)).to_linear_map;
+        map_vadd'' =
+            unfold AffineMap.comp comp cont_linear ContinuousLinearMap.to_continuous_affine_map
+              DFunLike.coe in
+            λ _ _. in_eq (
+              ext λ _. simp (map-vadd {R = R} {V = W} {W = W₂} {P = Q} {Q = Q₂},
+                ContinuousLinearMap.postcomp_continuous_affine_map_apply));
+      };
+      cont' = Continuous-postcomp f;
+    }
+
+    mod _ {ℓ₅ ℓ₆ ℓ₇} {P : Type ℓ₅} ⦃cP : Coded P⦄ {Q : Type ℓ₆} ⦃cQ : Coded Q⦄ {Q₂ : Type ℓ₇}
+        ⦃cQ₂ : Coded Q₂⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+        ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄
+        ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄
+        ⦃tQ : TopologicalSpace Q⦄ ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄
+        ⦃tW₂ : TopologicalSpace W₂⦄ ⦃atW₂Q₂ : AddTorsor W₂ Q₂⦄ ⦃tQ₂ : TopologicalSpace Q₂⦄
+        ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄
+        ⦃tatQ₂ : IsTopologicalAddTorsor W₂ Q₂⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+        ⦃ccsmRW : ContinuousConstSMul R W⦄ ⦃tagW₂ : IsTopologicalAddGroup W₂⦄
+        ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄ (f : Q →ᴬ⟨ R ， W ， W₂ ⟩ Q₂) where
+      pub postcomp_a_apply : (g : P →ᴬ⟨ R ， V ， W ⟩ Q) → ⟦ postcomp_a P f ⟧ᴬ g ≡ comp f g
+      unfolding postcomp_a DFunLike.coe
+      postcomp_a_apply g = refl
+
+      pub postcomp_a-cont_linear :
+          cont_linear (postcomp_a P f)
+          ≡ ContinuousLinearMap.postcomp_continuous_affine_map P (cont_linear f)
+      unfolding postcomp_a cont_linear DFunLike.coe
+      postcomp_a-cont_linear = refl
+
+pub mod ContinuousLinearMap where
+  pub postcomp_continuous_affine_map-to_continuous_affine_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
+      {W₂ : Type ℓ₄} ⦃cW₂ : Coded W₂⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃fR : NormedField R⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃tP : TopologicalSpace P⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃gW₂ : AddCommGroup W₂⦄ ⦃modRW₂ : Module R W₂⦄ ⦃tW₂ : TopologicalSpace W₂⦄
+      ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃ccsmRW : ContinuousConstSMul R W⦄ ⦃tagW₂ : IsTopologicalAddGroup W₂⦄
+      ⦃ccsmRW₂ : ContinuousConstSMul R W₂⦄ (g : W →L⟨ R ⟩ W₂)
+      → to_continuous_affine_map (postcomp_continuous_affine_map {V = V} P g)
+        ≡ ContinuousAffineMap.postcomp_a P (to_continuous_affine_map g)
+  unfolding ContinuousAffineMap.postcomp_a ContinuousAffineMap.cont_linear
+      postcomp_continuous_affine_map to_continuous_affine_map DFunLike.coe
+  postcomp_continuous_affine_map-to_continuous_affine_map g = refl
+
+pub mod ContinuousAffineMap where
+  instance pub is_topological_add_group {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
+      {P : Type ν} ⦃cP : Coded P⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄
+      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      → IsTopologicalAddGroup (P →ᴬ⟨ R ， V ， W ⟩ W)
+  is_topological_add_group {R} {V} {W} {P} =
+      IsTopologicalAddTorsor.to_IsTopologicalAddGroup (P →ᴬ⟨ R ， V ， W ⟩ W) (P →ᴬ⟨ R ， V ， W ⟩ W)
+
+  instance pub continuous_const_smul {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃} ⦃cW : Coded W⦄
+      {P : Type ℓ₄} ⦃cP : Coded P⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄
+      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tagW : IsTopologicalAddGroup W⦄ {S : Type ℓ₅}
+      ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSW : DistribMulAction S W⦄ ⦃scR : SMulCommClass R S W⦄
+      ⦃ccsmSW : ContinuousConstSMul S W⦄
+      → ContinuousConstSMul S (P →ᴬ⟨ R ， V ， W ⟩ W)
+  unfolding cont_linear DFunLike.coe
+  continuous_const_smul = ContinuousConstSMul.mk λ c.
+      Continuous-rng (λ x. Continuous.fun-const-smul (continuous-eval-const x) c)
+        (Continuous.fun-const-smul Continuous-cont_linear c)
+
+  instance pub continuous_smul {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
+      {P : Type ν} ⦃cP : Coded P⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃atVP : AddTorsor V P⦄ ⦃tP : TopologicalSpace P⦄
+      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃tatP : IsTopologicalAddTorsor V P⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃csmRW : ContinuousSMul R W⦄
+      → ContinuousSMul R (P →ᴬ⟨ R ， V ， W ⟩ W)
+  unfolding cont_linear DFunLike.coe
+  continuous_smul = ContinuousSMul.mk (
+      Continuous-rng
+        (λ x.
+          Continuous.fun-smul (Continuous.fst Continuous.id')
+            (Continuous.eval-const (Continuous.snd Continuous.id') x))
+        (Continuous.fun-smul (Continuous.fst Continuous.id')
+          (Continuous.comp' Continuous-cont_linear (Continuous.snd Continuous.id'))))
+
+pub from ContinuousAffineMap use
+    is_topological_add_group as ContinuousAffineMap-is_topological_add_group,
+    continuous_const_smul as ContinuousAffineMap-continuous_const_smul,
+    continuous_smul as ContinuousAffineMap-continuous_smul
+
+pub mod ContinuousLinearMap where
+  pub Continuous-to_continuous_affine_map {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
+      ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
+      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      → Continuous (to_continuous_affine_map {R = R} {V = V} {W = W})
+  unfolding ContinuousAffineMap.cont_linear to_continuous_affine_map DFunLike.coe
+  Continuous-to_continuous_affine_map =
+      ContinuousAffineMap.Continuous-rng (Continuous.eval-const Continuous.id') Continuous.id'
+
+pub mod ContinuousAffineMap where
+  pub decomp_homeomorph-Continuous-inv_fun {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
+      (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃tagV : IsTopologicalAddGroup V⦄
+      ⦃csmRV : ContinuousSMul R V⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃tatQ : IsTopologicalAddTorsor W Q⦄
+      → Continuous (Equiv.inv_fun (decomp_equiv R V {W = W} Q))
+  unfolding AffineMap.const const decomp_equiv ContinuousLinearMap.to_continuous_affine_map
+      DFunLike.coe Function.const
+  decomp_homeomorph-Continuous-inv_fun R V {W} Q =
+      Continuous-rng
+        (λ p.
+          Continuous.fun-vadd
+            (Continuous.eval-const {X = W} (Continuous.snd (Continuous.id' {X = Q × (V →L⟨ R ⟩ W)}))
+              p)
+            (Continuous.fst Continuous.id'))
+        (simp (decomp_equiv_symm_cont_linear _ _)
+          (Continuous.snd {Y = Q} {f = λ x. x} Continuous.id'))
+
+  -- The space of continuous affine maps from a topological vector space to a topological affine
+  -- space is homeomorphic to the product of the codomain with the space of continuous linear maps,
+  -- by taking the value of the affine map at `𝟘` and the linear part.
+  unfoldable pub decomp_homeomorph {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
+      (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃tagV : IsTopologicalAddGroup V⦄
+      ⦃csmRV : ContinuousSMul R V⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃tatQ : IsTopologicalAddTorsor W Q⦄
+      → (V →ᴬ⟨ R ， V ， W ⟩ Q) ≃ₜ (Q × (V →L⟨ R ⟩ W))
+  unfolding decomp_equiv
+  decomp_homeomorph R V Q = record {
+    to_equiv = decomp_equiv R V Q;
+    continuous_to_fun' = Continuous.prod_mk (continuous-eval-const 𝟘) Continuous-cont_linear;
+    continuous_inv_fun' = decomp_homeomorph-Continuous-inv_fun R V Q;
+  }
+
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ where
+    mod _ {μ ν} {W : Type μ} ⦃cW : Coded W⦄ (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄
+        ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄
+        ⦃tQ : TopologicalSpace Q⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃csmRV : ContinuousSMul R V⦄
+        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
+      pub fst-decomp_homeomorph :
+          (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_homeomorph R V {W = W} Q ⟧ f).0 ≡ ⟦ f ⟧ᴬ 𝟘
+      unfolding decomp_homeomorph DFunLike.coe
+      fst-decomp_homeomorph f = refl
+
+      pub snd-decomp_homeomorph :
+          (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_homeomorph R V {W = W} Q ⟧ f).1 ≡ cont_linear f
+      unfolding decomp_homeomorph DFunLike.coe
+      snd-decomp_homeomorph f = refl
+
+      pub decomp_homeomorph_symm_apply : (p : Q × (V →L⟨ R ⟩ W)) (x : V)
+          → ⟦ ⟦ Homeomorph.symm (decomp_homeomorph R V {W = W} Q) ⟧ p ⟧ᴬ x ≡ ⟦ p.1 ⟧ x +ᵥ p.0
+      unfolding decomp_homeomorph const ContinuousLinearMap.to_continuous_affine_map DFunLike.coe
+          Homeomorph.symm
+      decomp_homeomorph_symm_apply p x = refl
+
+      pub decomp_homeomorph_symm_cont_linear : (p : Q × (V →L⟨ R ⟩ W))
+          → cont_linear (⟦ Homeomorph.symm (decomp_homeomorph R V {W = W} Q) ⟧ p) ≡ p.1
+      unfolding decomp_homeomorph DFunLike.coe Homeomorph.symm
+      decomp_homeomorph_symm_cont_linear p = decomp_equiv_symm_cont_linear R V Q p
+
+    mod _ {μ} (W : Type μ) ⦃cW : Coded W⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃csmRV : ContinuousSMul R V⦄
+        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃ccsmRW : ContinuousConstSMul R W⦄ where
+      pub decomp_continuous_linear_equiv-map_add : (x y : V →ᴬ⟨ R ， V ， W ⟩ W)
+          → (decomp_homeomorph R V W).to_equiv.0 (x + y)
+            ≐ (decomp_homeomorph R V W).to_equiv.0 x + (decomp_homeomorph R V W).to_equiv.0 y
+      unfolding decomp_homeomorph decomp_linear_equiv
+      decomp_continuous_linear_equiv-map_add =
+          recode (AddHom.map-add' (decomp_linear_equiv R R V W).to_add_hom)
+
+      pub decomp_continuous_linear_equiv-map_smul : El (
+          ∀₂ᵖ λ (m : R) (x : V →ᴬ⟨ R ， V ， W ⟩ W).
+            (decomp_homeomorph R V W).to_equiv.0 (m • x)
+            ≡ᵖ ⟦ RingHom.id R ⟧ m • (decomp_homeomorph R V W).to_equiv.0 x)
+      unfolding decomp_homeomorph decomp_linear_equiv
+      decomp_continuous_linear_equiv-map_smul =
+          enc (LinearMap.map-smul' (decomp_linear_equiv R R V W).to_linear_map)
+
+  -- The space of continuous affine maps between topological vector spaces is isomorphic (as a
+  -- topological vector space) to the product of the codomain with the space of continuous linear
+  -- maps, by taking the value of the affine map at `𝟘` and the linear part.
+  unfoldable pub decomp_continuous_linear_equiv {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ (W : Type μ) ⦃cW : Coded W⦄
+      ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄
+      ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃ccsmRW : ContinuousConstSMul R W⦄
+      → (V →ᴬ⟨ R ， V ， W ⟩ W) ≃L⟨ R ⟩ (W × (V →L⟨ R ⟩ W))
+  decomp_continuous_linear_equiv R V W = record {
+    to_linear_equiv = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = (decomp_homeomorph R V {W = W} W).to_equiv.0;
+          map_add'' = decomp_continuous_linear_equiv-map_add R V W;
+        };
+        map_smul'' = decomp_continuous_linear_equiv-map_smul R V W;
+      };
+      inv_fun = Equiv.inv_fun (decomp_homeomorph R V {W = W} W).to_equiv;
+      left_inv' = equiv_left (decomp_homeomorph R V {W = W} W).to_equiv;
+      right_inv' = equiv_right (decomp_homeomorph R V {W = W} W).to_equiv;
+    };
+    continuous_to_fun' = (decomp_homeomorph R V {W = W} W).continuous_to_fun';
+    continuous_inv_fun' = (decomp_homeomorph R V {W = W} W).continuous_inv_fun';
+  }
+
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ where
+    mod _ {μ} (W : Type μ) ⦃cW : Coded W⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+        ⦃tW : TopologicalSpace W⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃csmRV : ContinuousSMul R V⦄
+        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃ccsmRW : ContinuousConstSMul R W⦄ where
+      pub fst-decomp_continuous_linear_equiv :
+          (f : V →ᴬ⟨ R ， V ， W ⟩ W) → (⟦ decomp_continuous_linear_equiv R V W ⟧ f).0 ≡ ⟦ f ⟧ᴬ 𝟘
+      unfolding decomp_continuous_linear_equiv decomp_homeomorph DFunLike.coe
+      fst-decomp_continuous_linear_equiv f = refl
+
+      pub snd-decomp_continuous_linear_equiv :
+          (f : V →ᴬ⟨ R ， V ， W ⟩ W) → (⟦ decomp_continuous_linear_equiv R V W ⟧ f).1 ≡ cont_linear f
+      unfolding decomp_continuous_linear_equiv decomp_homeomorph DFunLike.coe
+      snd-decomp_continuous_linear_equiv f = refl
+
+      pub decomp_continuous_linear_equiv_symm_apply : (p : W × (V →L⟨ R ⟩ W)) (x : V)
+          → ⟦ ⟦ ContinuousLinearEquiv.symm (decomp_continuous_linear_equiv R V W) ⟧ p ⟧ᴬ x
+            ≡ ⟦ p.1 ⟧ x +ᵥ p.0
+      unfolding decomp_continuous_linear_equiv decomp_homeomorph const ContinuousLinearEquiv.symm
+          ContinuousLinearMap.to_continuous_affine_map DFunLike.coe
+      decomp_continuous_linear_equiv_symm_apply p x = refl
+
+      pub decomp_continuous_linear_equiv_symm_cont_linear : (p : W × (V →L⟨ R ⟩ W))
+          → cont_linear (⟦ ContinuousLinearEquiv.symm (decomp_continuous_linear_equiv R V W) ⟧ p)
+            ≡ p.1
+      unfolding decomp_continuous_linear_equiv decomp_homeomorph ContinuousLinearEquiv.symm
+          DFunLike.coe
+      decomp_continuous_linear_equiv_symm_cont_linear p = decomp_equiv_symm_cont_linear R V W p
+
+    pub decomp_continuous_affine_equiv-map_vadd {μ ν} :
+        {W : Type μ} ⦃cW : Coded W⦄ (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄
+        ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄
+        ⦃tQ : TopologicalSpace Q⦄ ⦃tagV : IsTopologicalAddGroup V⦄ ⦃csmRV : ContinuousSMul R V⦄
+        ⦃tagW : IsTopologicalAddGroup W⦄ ⦃ccsmRW : ContinuousConstSMul R W⦄
+        ⦃tatQ : IsTopologicalAddTorsor W Q⦄ (p : V →ᴬ⟨ R ， V ， W ⟩ Q) (v : V →ᴬ⟨ R ， V ， W ⟩ W)
+        → ⟦ (decomp_homeomorph R V {W = W} Q).to_equiv ⟧ (v +ᵥ p)
+          ≐ ⟦ (decomp_affine_equiv R R V {W = W} Q).linear ⟧ v
+            +ᵥ ⟦ (decomp_homeomorph R V {W = W} Q).to_equiv ⟧ p
+    unfolding decomp_homeomorph decomp_affine_equiv
+    decomp_continuous_affine_equiv-map_vadd {W} Q =
+        recode (AffineEquiv.map-vadd' (decomp_affine_equiv R R V {W = W} Q))
+
+  -- The space of continuous affine maps from a topological vector space to a topological affine
+  -- space is isomorphic (as a topological affine space) to the product of the codomain with the
+  -- space of continuous linear maps, by taking the value of the affine map at `𝟘` and the linear
+  -- part.
+  unfoldable pub decomp_continuous_affine_equiv {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ {W : Type μ} ⦃cW : Coded W⦄
+      (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+      ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄ ⦃tW : TopologicalSpace W⦄
+      ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄ ⦃tagV : IsTopologicalAddGroup V⦄
+      ⦃csmRV : ContinuousSMul R V⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃ccsmRW : ContinuousConstSMul R W⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄
+      → (V →ᴬ⟨ R ， V ， W ⟩ Q) ≃ᴬ⟨ R ， V →ᴬ⟨ R ， V ， W ⟩ W ， W × (V →L⟨ R ⟩ W) ⟩ (Q × (V →L⟨ R ⟩ W))
+  decomp_continuous_affine_equiv R V {W} Q = record {
+    to_affine_equiv = record {
+      to_equiv = (decomp_homeomorph R V {W = W} Q).to_equiv;
+      linear = (decomp_affine_equiv R R V {W = W} Q).linear;
+      map_vadd'' = decomp_continuous_affine_equiv-map_vadd R V Q;
+    };
+    continuous_to_fun' = (decomp_homeomorph R V {W = W} Q).continuous_to_fun';
+    continuous_inv_fun' = (decomp_homeomorph R V {W = W} Q).continuous_inv_fun';
+  }
+
+  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (V : Type κ) ⦃cV : Coded V⦄ {W : Type μ}
+      ⦃cW : Coded W⦄ (Q : Type ν) ⦃cQ : Coded Q⦄ ⦃fR : NormedField R⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modRV : Module R V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gW : AddCommGroup W⦄ ⦃modRW : Module R W⦄
+      ⦃tW : TopologicalSpace W⦄ ⦃atWQ : AddTorsor W Q⦄ ⦃tQ : TopologicalSpace Q⦄
+      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃csmRV : ContinuousSMul R V⦄ ⦃tagW : IsTopologicalAddGroup W⦄
+      ⦃ccsmRW : ContinuousConstSMul R W⦄ ⦃tatQ : IsTopologicalAddTorsor W Q⦄ where
+    pub fst-decomp_continuous_affine_equiv :
+        (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_continuous_affine_equiv R V Q ⟧ᴬᵉ f).0 ≡ ⟦ f ⟧ᴬ 𝟘
+    unfolding decomp_continuous_affine_equiv decomp_homeomorph DFunLike.coe
+    fst-decomp_continuous_affine_equiv f = refl
+
+    pub snd-decomp_continuous_affine_equiv :
+        (f : V →ᴬ⟨ R ， V ， W ⟩ Q) → (⟦ decomp_continuous_affine_equiv R V Q ⟧ᴬᵉ f).1 ≡ cont_linear f
+    unfolding decomp_continuous_affine_equiv decomp_homeomorph DFunLike.coe
+    snd-decomp_continuous_affine_equiv f = refl
+
+    pub decomp_continuous_affine_equiv_symm_apply : (p : Q × (V →L⟨ R ⟩ W)) (x : V)
+        → ⟦ ⟦ ContinuousAffineEquiv.symm (decomp_continuous_affine_equiv R V Q) ⟧ᴬᵉ p ⟧ᴬ x
+          ≡ ⟦ p.1 ⟧ x +ᵥ p.0
+    unfolding AffineEquiv.symm ContinuousAffineEquiv.symm decomp_continuous_affine_equiv
+        decomp_homeomorph const ContinuousLinearMap.to_continuous_affine_map DFunLike.coe
+    decomp_continuous_affine_equiv_symm_apply p x = refl
+
+    pub decomp_continuous_affine_equiv_symm_cont_linear : (p : Q × (V →L⟨ R ⟩ W))
+        → cont_linear (⟦ ContinuousAffineEquiv.symm (decomp_continuous_affine_equiv R V Q) ⟧ᴬᵉ p)
+          ≡ p.1
+    unfolding AffineEquiv.symm ContinuousAffineEquiv.symm decomp_continuous_affine_equiv
+        DFunLike.coe Homeomorph.symm
+    decomp_continuous_affine_equiv_symm_cont_linear p = decomp_homeomorph_symm_cont_linear R V Q p
 
 -- ── rulesets
-pub ruleset simps = (ContinuousAffineMap.const-cont_linear, ContinuousAffineMap.coe-zero,
-    ContinuousAffineMap.coe-add, ContinuousAffineMap.coe-neg, ContinuousAffineMap.coe-sub,
-    ContinuousAffineMap.coe-smul, ContinuousAffineMap.map-vadd,
-    ContinuousLinearMap.to_continuous_affine_map-map-zero,
-    ContinuousAffineMap.snd-decomp_linear_equiv, ContinuousAffineMap.fst-decomp_equiv,
-    ContinuousAffineMap.decomp_equiv_symm_cont_linear,
-    ContinuousAffineMap.decomp_linear_equiv_symm_cont_linear,
-    ContinuousAffineMap.to_continuous_map-coe, ContinuousAffineMap.fst-decomp_linear_equiv,
-    ContinuousAffineMap.prod-to_affine_map, ContinuousAffineMap.coe-mk-cont_linear-eq-linear,
-    ContinuousAffineMap.coe-mk, ContinuousAffineMap.coe-to_affine_map,
-    ContinuousAffineMap.comp-cont_linear, ContinuousLinearMap.coe-to_continuous_affine_map,
-    ContinuousAffineMap.linear-decomp_affine_equiv, ContinuousAffineMap.coe-comp,
-    ContinuousAffineMap.neg-cont_linear, ContinuousAffineMap.snd-decomp_affine_equiv,
-    ContinuousAffineMap.sub-cont_linear, ContinuousAffineMap.coe-cont_linear-eq-linear,
-    ContinuousAffineMap.vsub_apply, ContinuousAffineMap.decomp_affine_equiv_symm_apply,
-    ContinuousAffineMap.line_map-to_affine_map, ContinuousAffineMap.vsub-cont_linear,
-    ContinuousAffineMap.prod_map_apply, ContinuousAffineMap.coe-id,
-    ContinuousAffineMap.apply_line_map, ContinuousAffineMap.apply_line_map',
-    ContinuousAffineMap.coe-cont_linear, ContinuousAffineMap.id-comp,
-    ContinuousAffineMap.vadd-cont_linear, ContinuousAffineMap.fst-decomp_affine_equiv,
-    ContinuousAffineMap.prod_map-to_affine_map, ContinuousAffineMap.cont_linear_apply_vsub,
-    ContinuousAffineMap.comp-id, ContinuousAffineMap.smul-cont_linear,
-    ContinuousAffineMap.decomp_linear_equiv_symm_apply, ContinuousAffineMap.prod_map-cont_linear,
-    ContinuousAffineMap.line_map_apply', ContinuousAffineMap.coe-const,
-    ContinuousAffineMap.vadd_apply, ContinuousAffineMap.snd-decomp_equiv,
-    ContinuousAffineMap.zero-cont_linear, ContinuousAffineMap.decomp_equiv_symm_apply,
-    ContinuousAffineMap.prod_apply, ContinuousAffineMap.add-cont_linear,
-    ContinuousLinearMap.to_continuous_affine_map-cont_linear,
-    ContinuousAffineMap.decomp_affine_equiv_symm_cont_linear,
-    ContinuousAffineMap.coe_to_ContinuousMap, ContinuousAffineMap.prod-cont_linear)
+pub ruleset fun_prop = (ContinuousAffineMap.Continuous-cont_linear,
+    ContinuousAffineMap.Continuous-postcomp, ContinuousAffineMap.Continuous-precomp,
+    ContinuousLinearMap.Continuous-to_continuous_affine_map, ContinuousAffineMap.Continuous-const)
 
-pub ruleset continuity = (ContinuousAffineMap.continuous)
+pub ruleset simps = (ContinuousAffineMap.decomp_homeomorph_symm_apply,
+    ContinuousAffineMap.fst-decomp_continuous_affine_equiv,
+    ContinuousAffineMap.decomp_continuous_linear_equiv_symm_cont_linear,
+    ContinuousLinearMap.postcomp_continuous_affine_map_apply,
+    ContinuousAffineMap.postcomp_a-cont_linear,
+    ContinuousAffineMap.decomp_continuous_linear_equiv_symm_apply,
+    ContinuousAffineMap.fst-decomp_continuous_linear_equiv, ContinuousAffineMap.postcomp_a_apply,
+    ContinuousAffineMap.snd-decomp_continuous_affine_equiv,
+    ContinuousLinearMap.postcomp_continuous_affine_map-to_continuous_affine_map,
+    ContinuousAffineMap.snd-decomp_continuous_linear_equiv,
+    ContinuousAffineMap.snd-decomp_homeomorph,
+    ContinuousAffineMap.decomp_continuous_affine_equiv_symm_apply,
+    ContinuousAffineMap.decomp_homeomorph_symm_cont_linear,
+    ContinuousAffineMap.fst-decomp_homeomorph, ContinuousAffineMap.precomp_a_apply,
+    ContinuousAffineMap.decomp_continuous_affine_equiv_symm_cont_linear,
+    ContinuousAffineMap.precomp_l-to_continuous_affine_map, ContinuousAffineMap.precomp_l_apply,
+    ContinuousAffineMap.precomp_a-cont_linear)

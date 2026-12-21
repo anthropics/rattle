@@ -1,377 +1,217 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- How a row of the table in `Rows` describes a system call about the outside world. The claim: in a
--- call that a row covers, the kernel uses the caller's memory and returns only as the row says.
--- Mapped files, buffers that fault, bytes read past the row and reads of that memory by
--- `process_vm_readv` or `/proc/self/mem` are the exceptions. It assumes that no such file is open
--- for writing, that no device treats data as addresses, and that descriptors are of the kinds that
--- `CLAIM.md` lists.
+-- Calls on sockets that need more than a row of the table.
 use X86.Base.Bits
 use X86.Init.{
-  Bool, DecidableEq, List, Nat, Option, [], eqBits, eqNat, false, none, ofDiscrete, some, true,
-  if◌then◌else◌, ~~~◌, ◌#◌, ◌&&&◌, ◌&&◌, ◌==◌, ◌∷◌,
+  Bool, List, Nat, [], addBits, addNat, eqBits, eqBool, eqNat, false, min, mulNat, suc, true, zero,
+  !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌&&&◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
 }
+use X86.State.Translation.AccessKind.{read, write}
 use X86.Std.List
-use X86.Std.Option
 use X86User.Abi.Commands.{
-  AF_INET, AF_INET6, AF_NETLINK, AF_PACKET, AF_UNIX, AF_VSOCK, FileKind, O_CLOEXEC,
+  ETHTOOL_GCHANNELS, ETHTOOL_GDRVINFO, ETHTOOL_GET_TS_INFO, ETHTOOL_GFLAGS, ETHTOOL_GGRO,
+  ETHTOOL_GGSO, ETHTOOL_GLINK, ETHTOOL_GLINKSETTINGS, ETHTOOL_GPERMADDR, ETHTOOL_GRINGPARAM,
+  ETHTOOL_GRXRINGS, ETHTOOL_GSET, ETHTOOL_GTSO, ETHTOOL_GUFO, ETHTOOL_GWOL, MSG_DONTWAIT, MSG_EOR,
+  MSG_WAITFORONE, UIO_MAXIOV,
 }
-use X86User.Abi.Commands.FileKind.{socket}
-use X86User.Abi.Errno.{Errno}
-use X86User.Abi.Sysno.{Sysno, eqSysno}
-use X86User.Machine.Interface.{U64}
-
--- The length in bytes of a buffer. Arguments are numbered from 0.
-pub data Extent : Type 0 where
-  fixed : (bytes : Nat) → Extent
-  -- As many items as an argument says.
-  items : (arg itemBytes : Nat) → Extent
-  -- One bit fewer than an argument says, in whole 64-bit words.
-  nodes : (arg : Nat) → Extent
-
--- What a call that succeeds has written.
-pub data Shape : Type 0 where
-  -- The last byte, if any, is zero.
-  string : Shape
-  -- Entries of a directory, end to end. Each has its length at byte 16, a multiple of 8, and a
-  -- zero after byte 18, so its name ends within it.
-  dirents : Shape
-
--- What a call needs of the file behind a descriptor. All but `entry`, `start` and `any` refuse
--- `O_PATH`.
-pub data FdNeed : Type 0 where
-  -- Only what Linux keeps for every descriptor.
-  entry : FdNeed
-  -- Nothing if it is `AT_FDCWD` or the string after it starts with a slash.
-  start : FdNeed
-  any : FdNeed
-  file : FdNeed
-  readable : FdNeed
-  writable : FdNeed
-  -- It has a position, unlike pipes and sockets.
-  seekable : FdNeed
-  ofKind : (kind : FileKind) → FdNeed
-
-instance abbrev pub eqFdNeed : DecidableEq FdNeed
-eqFdNeed = ofDiscrete hlevel
-
--- A test of a number, or of bytes that Linux reads or writes. Numbers have no sign.
-pub data Check : Type 0 where
-  -- No bits but these.
-  bits : (mask : Nat) → Check
-  range : (least most : Nat) → Check
-  multipleOf : (unit : Nat) → Check
-  part : (offset bytes : Nat) (check : Check) → Check
-  both : (one other : Check) → Check
-
--- How the kernel uses one argument. A call other than `ioctl` fails if a buffer that it `needs` is
--- null or faults.
-pub data Param : Type 0 where
-  -- A number in the low 32 bits.
-  int : Param
-  long : Param
-  -- A `long`, and the result is at most this.
-  maxCount : Param
-  -- An `int`, and the row covers only this value.
-  const : (value : Nat) → Param
-  -- An `int`, and the row covers only values with no bits but these.
-  flags : (mask : Nat) → Param
-  -- A `long` or an address, and the row covers only zero.
-  null : Param
-  -- An `int` that must be open, for such a file. If `early`, Linux tests that first.
-  descriptor : (needs : FdNeed) (early : Bool) → Param
-  -- Read up to the first zero byte, and no further than `PATH_MAX`.
-  cString : Param
-  -- Read up to the first zero byte, and no further than 15 bytes.
-  taskName : Param
-  inStruct : (bytes : Nat) → Param
-  -- Written in full if the call succeeds, and not at all if it fails.
-  outStruct : (bytes : Nat) → Param
-  -- As `outStruct`, and the bytes pass the check.
-  outChecked : (bytes : Nat) (check : Check) → Param
-  -- As `outStruct`: strings of one size that end in zero.
-  outStrings : (count size : Nat) → Param
-  -- As `outStruct`, but perhaps written before the call fails.
-  outEvenOnError : (bytes : Nat) → Param
-  -- Perhaps written in part, and not read.
-  outPartial : (bytes : Nat) → Param
-  -- Only read.
-  inArray : (extent : Extent) → Param
-  -- Read, and perhaps written in part.
-  inout : (extent : Extent) → Param
-  -- As many items as an argument says. The last two of their eight bytes are the output, written
-  -- in full if the call succeeds. The result is at most their number.
-  pollfds : (arg : Nat) → Param
-  -- As many bits as an argument says, in whole 64-bit words. They may be cleared. Null
-  -- stands for none.
-  fdSet : (arg : Nat) → Param
-  -- Read, as many bytes as an argument says.
-  inSized : (arg : Nat) → Param
-  -- Perhaps written in part. An argument points to the number of bytes, an `int`.
-  outSizedBy : (arg : Nat) → Param
-  -- Perhaps written in part, as many bytes as an argument says.
-  outPartialSized : (arg : Nat) → Param
-  -- As many bytes as an argument says. The result is at most their number.
-  inCounted : (arg : Nat) → Param
-  -- Room for as many items as an argument says. The result is the number written.
-  outCounted : (arg itemBytes : Nat) → Param
-  -- As `outCounted`, but if there is no room at all, the result is the number needed.
-  outOrCount : (arg itemBytes : Nat) → Param
-  -- As `outCounted` for bytes, which have this shape unless some are in a shared mapping.
-  outShaped : (arg : Nat) (shape : Shape) → Param
-  -- As `outCounted` for bytes, but more may be written, as by a packet that proves to be bad.
-  outReceived : (arg : Nat) → Param
-  -- As many (address, length) pairs (`iovec`) as an argument says, naming bytes to send.
-  inIovec : (arg : Nat) → Param
-  -- Such pairs, naming room elsewhere filled in order, as for `outReceived`.
-  outIovec : (arg : Nat) → Param
-  -- As `outIovec`, but the result says nothing of what is written.
-  outIovecPartial : (arg : Nat) → Param
-  -- The number of pairs at an argument. The request shows their lengths, or the number if it is too
-  -- large.
-  iovcnt : (arg : Nat) → Param
-  -- Null stands for no buffer.
-  optional : (p : Param) → Param
-  -- Linux may have no use for it.
-  perhaps : (p : Param) → Param
-  -- Linux may refuse it with EINVAL unless the check passes.
-  checked : (check : Check) (p : Param) → Param
-
--- What a call returns if it succeeds, and how it can fail if Linux refuses no argument.
-pub data Result : Type 0 where
-  zero : Result
-  -- Below 2 ^ 31, such as a descriptor.
-  small : Result
-  -- As `small`, and no less than an argument.
-  atLeast : (arg : Nat) → Result
-  passing : (check : Check) → Result
-  -- Below 2 ^ 32.
-  unsigned : Result
-  -- Only the arguments limit it.
-  wide : Result
-  -- The value of an argument.
-  same : (arg : Nat) → Result
-  -- The value of an argument, up to `MAX_RW_COUNT`, or a smaller multiple of the page size other
-  -- than zero.
-  sameOrPages : (arg : Nat) → Result
-  -- The call does not wait, and only its arguments make it fail, not `Launch.refusals`.
-  infallible : (r : Result) → Result
-  failsWith : (errors : List Errno) (r : Result) → Result
-  -- A signal ends the call with these errors only. In other rows a driver, file system
-  -- or socket decides.
-  cutWith : (errors : List Errno) (r : Result) → Result
-  -- As `prompt`, and the world is not asked to cut it short.
-  noWait : (r : Result) → Result
-
--- A signal brings no error.
-unfoldable pub Result-prompt : (r : Result) → Result
-Result-prompt r = cutWith [] r
-
-unfoldable pub Result-cutErrors : Result → Option (List Errno)
-Result-cutErrors (cutWith errors _) = some errors
-Result-cutErrors (infallible _) = some []
-Result-cutErrors (failsWith _ _) = some []
-Result-cutErrors (noWait _) = some []
-Result-cutErrors _ = none
-
--- Whether the call runs a locked instruction before it acts, which makes earlier stores of the
--- caller reach memory.
-pub data Locking : Type 0 where
-  -- With several threads it does so before it acts or succeeds, mostly to count a reference to a
-  -- file or directory entry, or to lock the table of descriptors.
-  always : Locking
-  never : Locking
-  -- As `always` if it sends its signal. It may succeed without sending.
-  ifSent : Locking
-  -- As `always`, unless the signal in argument 1 is zero.
-  unlessProbe : Locking
-  -- As `always`, also when the caller is the only thread (see `drainThenSend`).
-  evenAlone : Locking
-
-instance abbrev pub eqLocking : DecidableEq Locking
-eqLocking = ofDiscrete hlevel
-
--- A signal that a call may bring on its caller.
-pub data Raise : Type 0 where
-  -- No one is there to receive.
-  sigpipe : Raise
-  -- The same, unless argument 3 has `MSG_NOSIGNAL`.
-  sigpipeUnlessQuiet : Raise
-  -- A file would pass its limit.
-  sigxfsz : Raise
-  -- The signal in argument 1 may reach the caller's own process.
-  sent : Raise
-
-instance abbrev pub eqRaise : DecidableEq Raise
-eqRaise = ofDiscrete hlevel
-
--- Whether `execve` is to close a descriptor.
-pub data Mark : Type 0 where
-  no : Mark
-  yes : Mark
-  -- If an argument, or the first word that it points to, has this flag.
-  ifFlag : (arg mask : Nat) → Mark
-
--- The file behind a new descriptor.
-pub data NewFile : Type 0 where
-  other : NewFile
-  made : (kind : FileKind) (access : Nat) → NewFile
-  -- An argument has the flags of `open`.
-  opened : (arg : Nat) → NewFile
-  pipeEnds : NewFile
-  -- That of argument 0.
-  copy : NewFile
-  -- One that some process has.
-  taken : NewFile
-
--- What a call does with descriptors.
-pub data FdUse : Type 0 where
-  -- The row records no change.
-  keeps : FdUse
-  -- As `keeps`, and it looks up no descriptors but its arguments.
-  uses : FdUse
-  -- It moves bytes with one buffer.
-  reads : FdUse
-  writes : FdUse
-  -- As `reads`, with several buffers.
-  scatters : FdUse
-  -- The result is a new descriptor. An argument may say where the search starts.
-  returns : (lowest : Option Nat) (file : NewFile) (mark : Mark) → FdUse
-  -- The buffer of an argument gets new ones.
-  fills : (arg count : Nat) (file : NewFile) (mark : Mark) → FdUse
-  -- New ones come in the control data at an argument. Its length is written two further on.
-  receives : (arg : Nat) → FdUse
-  -- The argument becomes a copy of argument 0, in place of any other with the number.
-  replaces : (arg : Nat) (mark : Mark) → FdUse
-  -- Those from one argument to another go. A single argument goes even on an error, but for a
-  -- refusal.
-  closes : (first last : Nat) → FdUse
-  marks : (first last : Nat) (mark : Mark) → FdUse
-  -- The result shows the mark of argument 0, or how it was opened.
-  getsMark : FdUse
-  getsAccess : FdUse
-  -- The buffer of an argument gets the limit on new ones.
-  getsLimit : (arg : Nat) → FdUse
-  -- The input starts with a new limit.
-  setsLimit : FdUse
-
--- One row of the table. The kernel ignores arguments after the listed ones.
-pub record Signature : Type 0 where
-  pub call : Sysno
-  pub result : Result
-  pub params : List Param
-  pub locks : Locking
-  pub raises : List Raise
-  pub fds : FdUse
-
--- How the argument is passed.
-unfoldable pub Param-core : Param → Param
-Param-core (optional p) = Param-core p
-Param-core (perhaps p) = Param-core p
-Param-core (checked _ p) = Param-core p
-Param-core p = p
-
--- The part of a register that the kernel looks at.
-unfoldable pub Param-truncate : (word : U64) → Param → U64
-Param-truncate word int = Bits.zext 64 (Bits.zext 32 word)
-Param-truncate word (const _) = Bits.zext 64 (Bits.zext 32 word)
-Param-truncate word (flags _) = Bits.zext 64 (Bits.zext 32 word)
-Param-truncate word (descriptor _ _) = Bits.zext 64 (Bits.zext 32 word)
-Param-truncate word (checked _ p) = Param-truncate word p
-Param-truncate word _ = word
-
-unfoldable pub Param-accepts : (word : U64) → Param → Bool
-Param-accepts word (const value) = Bits.field word 0 32 == value
-Param-accepts word (flags mask) = Bits.slice word 0 32 &&& ~~~ Bits.ofNat 32 mask == 0 # 32
-Param-accepts word null = word == 0 # 64
-Param-accepts word (checked _ p) = Param-accepts word p
-Param-accepts word _ = true
-
-unfoldable pub locking : (call : Sysno) (result : Result) (params : List Param) → Signature
-locking call result params = record {
-  call = call;
-  result = result;
-  params = params;
-  locks = always;
-  raises = [];
-  fds = keeps;
+use X86User.Abi.Errno.{EBADF, Errno}
+use X86User.Abi.Sysno.{Sysno}
+use X86User.Linux.External.Marshal.{argNat, disjointFrom, external, importIovec, totalSize}
+use X86User.Linux.Interface.{Chance}
+use X86User.Linux.Mm.Pages.{MmState-sharedAt}
+use X86User.Linux.Monad.{
+  M, chance, demand, fail, failIf, orUnmodelled, pin, pinRead, pinReadU32, returnZero, u64At,
+  unpinReads, void, when,
 }
+use X86User.Machine.AddressSpace.{Buffer}
+use X86User.Machine.Interface.{OrError, U64}
+use X86User.Machine.KernelOps.{get, store}
+use X86User.Machine.KernelProg
+use X86User.Machine.KernelProg.{pure, ◌>>=◌, ◌>>◌}
 
-unfoldable pub lockingAlone : (call : Sysno) (result : Result) (params : List Param) → Signature
-lockingAlone call result params = record {
-  call = call;
-  result = result;
-  params = params;
-  locks = evenAlone;
-  raises = [];
-  fds = keeps;
-}
+-- Linux reads how much room there is for the sender's address after it has stored the data.
+unfoldable pub recvfrom : (args : List U64) (world : M U64) → M U64
+recvfrom args world = do
+  let buffer : Buffer = record {
+    start = List.getD args 1 (0 # 64);
+    size = argNat args 2;
+    kind = write;
+  }
+  let apart =
+      disjointFrom (List.getD args 5 (0 # 64)) 4 buffer
+      && ! MmState-sharedAt (← get).mm (argNat args 5) 4
+  demand (argNat args 4 == 0 || apart)
+  world
 
-unfoldable pub lockless : (call : Sysno) (result : Result) (params : List Param) → Signature
-lockless call result params = record {
-  call = call;
-  result = result;
-  params = params;
-  locks = never;
-  raises = [];
-  fds = keeps;
-}
+-- `a` holds the length of a buffer, then its address.
+unfoldable pub listInterfaces : (i : Nat) (fd command a : U64) → M U64
+listInterfaces i fd command a = do
+  external i Sysno.ioctl [ fd, command, u64At (← pinRead a 16) 8, a ]
 
-unfoldable pub raising : (c : Signature) (signals : List Raise) → Signature
-raising c signals = record c { raises = signals }
+-- The size of the buffer, which starts with the question.
+unfoldable pub ethtoolBytes : (buffer : U64) → M Nat
+ethtoolBytes buffer = do
+  question ← pinReadU32 buffer
+  if question == ETHTOOL_GLINKSETTINGS
+      then do pure (48 + 12 * Bits.toNat (Bits.ofBytes 8 (← pinRead (buffer + 15 # 64) 1)))
+      else if question == ETHTOOL_GPERMADDR
+      then do pure (8 + min (← pinReadU32 (buffer + 4 # 64)) 32)
+      else orUnmodelled (
+          List.lookup question [
+            (ETHTOOL_GSET, 44),
+            (ETHTOOL_GDRVINFO, 196),
+            (ETHTOOL_GWOL, 20),
+            (ETHTOOL_GLINK, 8),
+            (ETHTOOL_GRINGPARAM, 36),
+            (ETHTOOL_GTSO, 8),
+            (ETHTOOL_GUFO, 8),
+            (ETHTOOL_GGSO, 8),
+            (ETHTOOL_GFLAGS, 8),
+            (ETHTOOL_GGRO, 8),
+            (ETHTOOL_GRXRINGS, 192),
+            (ETHTOOL_GCHANNELS, 36),
+            (ETHTOOL_GET_TS_INFO, 44),
+          ])
 
-unfoldable pub onFds : (c : Signature) (fds : FdUse) → Signature
-onFds c fds = record c { fds = fds }
+unfoldable pub ethtool : (i : Nat) (fd command a : U64) → M U64
+ethtool i fd command a = do
+  let buffer = u64At (← pinRead a 40) 16
+  external i Sysno.ioctl [ fd, command, buffer, a, Bits.ofNat 64 (← ethtoolBytes buffer) ]
 
--- It returns a new descriptor.
-unfoldable pub opening :
-    (call : Sysno) (new : NewFile) (mark : Mark) (params : List Param) → Signature
-opening call new mark params = onFds (lockingAlone call small params) (returns none new mark)
+-- The number of instructions at `a` is followed by their address.
+unfoldable pub attachFilter : (i : Nat) (a : U64) (args : List U64) → M U64
+attachFilter i a args = do
+  header ← pinRead a 16
+  external i Sysno.setsockopt
+      (List.set (List.set args 3 (u64At header 8)) 5 (Bits.zext 64 (Bits.ofBytes 16 header)))
 
--- The same for a file that Linux makes by itself.
-unfoldable pub making :
-    (call : Sysno) (new : NewFile) (mark : Mark) (params : List Param) → Signature
-making call new mark params = record (opening call new mark params) { result = Result-prompt small }
+pub record Msghdr : Type 0 where
+  pub name : U64
+  pub nameSize : U64
+  pub iov : U64
+  pub iovlen : U64
+  pub control : U64
+  pub controlSize : U64
+  pub flags : U64
+  pub buffers : List Buffer
 
--- Rows that do not say how a signal ends them are `prompt`.
-unfoldable pub prompts : (rows : List Signature) → List Signature
-prompts rows =
-    List.map
-      (λ c.
-        if Option.isSome (Result-cutErrors c.result)
-        then c
-        else record c { result = Result-prompt c.result })
-      rows
+unfoldable pub pinMsghdr : (a : U64) → M Msghdr
+pinMsghdr a = do
+  header ← pinRead a 56
+  let word : Nat → U64 = λ n. u64At header (8 * n)
+  buffers ← importIovec (word 2) (Bits.toNat (word 3)) read
+  pure (record {
+    name = word 0;
+    nameSize = word 1;
+    iov = word 2;
+    iovlen = word 3;
+    control = word 4;
+    controlSize = word 5;
+    flags = word 6;
+    buffers = buffers;
+  })
 
-unfoldable pub ifCloexec : (arg : Nat) → Mark
-ifCloexec arg = ifFlag arg O_CLOEXEC
+unfoldable pub Msghdr-worldArgs : (m : Msghdr) (fd flags : U64) → List U64
+Msghdr-worldArgs m fd flags =
+    let length = if m.name == 0 # 64 then 0 # 64 else m.nameSize in
+    [ fd, m.iov, m.iovlen, flags, m.name, length, m.control, m.controlSize ]
 
--- It may extend a file, or copy one as an overlay file system does before a change.
-unfoldable pub mayGrowFile : (call : Sysno) (result : Result) (params : List Param) → Signature
-mayGrowFile call result params = raising (locking call result params) [ sigxfsz ]
+unfoldable pub sendmsg : (i : Nat) (fd a flags : U64) → M U64
+sendmsg i fd a flags = do external i Sysno.sendmsg (Msghdr-worldArgs (← pinMsghdr a) fd flags)
 
--- Linux finds and tests it before anything else.
-unfoldable pub fd : (needs : FdNeed) → Param
-fd needs = descriptor needs true
+-- The model stores the time left after each message, and Linux after the last. So the time limit
+-- must lie outside the message and outside shared memory.
+unfoldable pub demandLimitApart : (m : Msghdr) (a limit : U64) → M Unit
+demandLimitApart m a limit = do
+  let parts : List Buffer = [
+    record { start = a; size = 64; kind = write },
+    record { start = m.iov; size = 16 * List.length m.buffers; kind = read },
+    record { start = m.name; size = Bits.field m.nameSize 0 32; kind = write },
+    record { start = m.control; size = Bits.toNat m.controlSize; kind = write },
+  ]
+  demand (
+      List.all (parts ++ m.buffers) (disjointFrom limit 16)
+      && ! MmState-sharedAt (← get).mm (Bits.toNat limit) 16)
 
--- Other errors may come first.
-unfoldable pub lateFd : (needs : FdNeed) → Param
-lateFd needs = descriptor needs false
+-- A call that starts again reads the header and the pairs again.
+unfoldable pub receiveOne : (i : Nat) (call : Sysno) (fd a flags received limit : U64) → M U64
+receiveOne i call fd a flags received limit = do
+  m ← pinMsghdr a
+  let nameSizeAt = if m.name == 0 # 64 then 0 # 64 else a + 8 # 64
+  let control : Buffer = record { start = m.control; size = Bits.toNat m.controlSize; kind = write }
+  let apart =
+      List.all (control ∷ m.buffers) (disjointFrom a 56)
+      && disjointFrom m.iov (16 * List.length m.buffers) control
+  demand (apart && ! MmState-sharedAt (← get).mm (Bits.toNat a) 56)
+  when (limit != 0 # 64) (demandLimitApart m a limit)
+  external i call [ fd, m.iov, m.iovlen, flags, m.name, nameSizeAt, m.control, m.controlSize,
+      a + 40 # 64, a + 48 # 64, received, limit ]
 
-unfoldable pub dirFd : Param
-dirFd = lateFd start
+unfoldable pub recvmsg : (i : Nat) (fd a flags : U64) → M U64
+recvmsg i fd a flags = receiveOne i Sysno.recvmsg fd a flags (0 # 64) (0 # 64)
 
-unfoldable pub socketFd : Param
-socketFd = fd (ofKind socket)
+-- An error ends the call, which fails with it only if `done` is zero.
+abbrev pub endBatch : (done : U64) (error : Errno) → M U64
+endBatch done error = if done == 0 # 64 then fail error else pure done
 
--- The number that `outSizedBy` reads. The kernel may replace it.
-unfoldable pub socklen : Param
-socklen = inout (fixed 4)
+-- The number done in a batch of no messages.
+abbrev pub noMessages : U64
+noMessages = ~~~ (0 # 64)
 
--- `doSyscall` lets `socket` and `socketpair` of other families only fail.
-unfoldable pub socketFamilies : List Nat
-socketFamilies = [ AF_UNIX, AF_INET, AF_INET6, AF_NETLINK, AF_PACKET, AF_VSOCK ]
+-- It has nulls for a header. `last` are the arguments after the control data.
+unfoldable pub emptyBatch : (i : Nat) (call : Sysno) (fd flags : U64) (last : List U64) → M U64
+emptyBatch i call fd flags last = returnZero (void
+      (external i call ([ fd, 0 # 64, 0 # 64, flags, 0 # 64, 0 # 64, 0 # 64, 0 # 64 ] ++ last)))
 
-unfoldable pub accepts : (c : Signature) (number : Sysno) (words : List U64) → Bool
-accepts c number words =
-    c.call == number && List.all (List.zip c.params words) λ x. Param-accepts x.1 x.0
+unfoldable pub noTimeLeft : (limit : U64) → M Bool
+noTimeLeft limit =
+    if limit == 0 # 64 then pure false else do pure (List.all (← pinRead limit 16) (◌== 0 # 8))
+
+-- Each header is followed by the number of bytes received.
+unfoldable pub receiveEach : (i : Nat) (fd limit later flags a received : U64) (left : Nat) → M U64
+receiveEach i fd limit later flags a received zero = pure received
+receiveEach i fd limit later flags a received (suc left) = do
+  pin (a + 56 # 64) 4
+  elim (← KernelProg.attempt (receiveOne i Sysno.recvmmsg fd a flags received limit)) [
+    | OrError.error error ↦ endBatch received error
+    | OrError.ok result ↦ do
+      store (a + 56 # 64) (Bits.toBytes (Bits.slice result 0 32))
+      elim (← noTimeLeft limit) [
+        | true ↦ pure (received + 1 # 64)
+        | false ↦ receiveEach i fd limit later later (a + 64 # 64) (received + 1 # 64) left
+      ]
+  ]
+
+unfoldable pub recvmmsg : (i : Nat) (fd a : U64) (count : Nat) (flags limit : U64) → M U64
+recvmmsg i fd a count flags limit = do
+  let first = flags &&& ~~~ Bits.ofNat 64 MSG_WAITFORONE
+  let later = if first == flags then flags else first ||| Bits.ofNat 64 MSG_DONTWAIT
+  failIf (count == 0 && Bits.bit fd 31 && flags == 0 # 64 && limit == 0 # 64) EBADF
+  if count == 0
+      then emptyBatch i Sysno.recvmmsg fd first [ 0 # 64, 0 # 64, noMessages, limit ]
+      else receiveEach i fd limit later first a (0 # 64) count
+
+-- Each header is followed by the number of bytes sent. A short message usually ends the call.
+unfoldable pub sendEach : (i : Nat) (fd flags a sent : U64) (left : Nat) → M U64
+sendEach i fd flags a sent zero = pure sent
+sendEach i fd flags a sent (suc left) = do
+  m ← pinMsghdr a
+  pin (a + 56 # 64) 4
+  let args = Msghdr-worldArgs m fd (flags ||| (m.flags &&& Bits.ofNat 64 MSG_EOR))
+  elim (← KernelProg.attempt (external i Sysno.sendmmsg (args ++ [ sent ]))) [
+    | OrError.error error ↦ endBatch sent error
+    | OrError.ok result ↦ do
+      store (a + 56 # 64) (Bits.toBytes (Bits.slice result 0 32))
+      unpinReads
+      elim ((Bits.toNat result == totalSize m.buffers) != (← chance Chance.batchIrregular)) [
+        | true ↦ sendEach i fd flags (a + 64 # 64) (sent + 1 # 64) left
+        | false ↦ pure (sent + 1 # 64)
+      ]
+  ]
+
+unfoldable pub sendmmsg : (i : Nat) (fd a : U64) (count : Nat) (flags : U64) → M U64
+sendmmsg i fd a count flags = do
+  failIf (count == 0 && Bits.bit fd 31 && flags == 0 # 64) EBADF
+  if count == 0
+      then emptyBatch i Sysno.sendmmsg fd flags [ noMessages ]
+      else sendEach i fd flags a (0 # 64) (min count UIO_MAXIOV)

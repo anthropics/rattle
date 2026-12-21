@@ -1,243 +1,178 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The builder's tables still agree with its operations after a shortcut.
+-- What a span shows, and what the check finds.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.flat.specs.Deciding use unchanged
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Deciding use
+    AgreeOn, AreChecked, CanCheck, CanRun, EndsAs, Fits, HasNoted, HoldSame, IsOwn, LeaveSame,
+    NamesEarlier, Widens, is_kept, text_of
 from Rattle.flat.specs.Internal.Existing use IsIndexed
-from Rattle.flat.specs.Lemmas.Deciding.Inserting use is_numbered
-from Rattle.flat.specs.Lemmas.Deciding.Putting use is_improved
-from Rattle.flat.specs.Lemmas.Existing.Linking use no_links
-from Rattle.flat.specs.Lemmas.Passes.Shortcutting.Available use are_available
-from Rattle.flat.specs.Lemmas.Passes.Shortcutting.Running use refines
-from Rattle.flat.specs.Lemmas.Passes.Shortcutting.Shape use
-    aims, change, gone, is_shaped, jumps_there, kept, mentions_less, same_label, same_loop,
-    same_operand, still_lands, was_jump
-from Rattle.flat.specs.Lemmas.Tables.Numbering use found_beside, found_set
-from Rattle.flat.specs.Passes.Shortcutting use Shortcuts
-from Rattle.flat.specs.Passes.Shortening use
-    GoesAhead, HasJump, IsPlaced, MayPut, OnlyNotes, Shortens
-from Rattle.flat.specs.Unrolling use IsWhole
+from Rattle.flat.specs.Lemmas.Deciding.Cells use was_set
+from Rattle.flat.specs.Passes.Replacing use arithmetic, branch, compare, constant, idle, jump, set
+from Rattle.flat.specs.Passes.Tracing use Finishes, cells_of, held
 from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use builder-Builder as Builder, builder-Target as Target
-from Rattle.flat_ir.specs.Lemmas.Positions use listed_at, op_found
-from Rattle.flat_ir.specs.Program use is_jump_to, kind_at, nothing, op_at
+from Rattle.flat.types use
+    builder-Builder as Builder, improve-decide-orders-Cell as Cell,
+    improve-decide-orders-End as End, improve-decide-orders-Order as Order,
+    improve-decide-trace-Span as Span, improve-decide-uses-Uses as Uses
+from Rattle.flat_ir.specs.Lemmas.Positions use listed_at
+from Rattle.flat_ir.specs.Program use op_at
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_stages.specs.Lemmas.Passes use one_after_another
-from Rattle.flat_sweeping.specs.Lemmas.Targets use lands_on
+from Rattle.flat_rules.specs.Knowing use is_set_of
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Proofs.Options use index_in_bounds
-from native.Bool use eqb
-from native.List use get_elem?, get_or-set-ne, get_or-set_same, length, length-set, set
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.Logic use inl, inr
-from std.Option use some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from native.Bool use ltb
+from native.List use length
+from std.Bool use true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub shortens_nothing : (b : Builder) → IsWhole b → Shortens b b
-shortens_nothing _ whole = (is_improved whole.0.0 unchanged, whole, refl)
+pub own_op : (it : Span) (position : ℕ)
+    → IsOwn it
+    → (text_of it).op position ≡ op_at (program_of it.b.now) position
+own_op it position (ops, offset, _) =
+    by_test (ltb position it.start) (λ early. rw early)
+      λ late.
+        let same : it.offset + (position - it.start) ≡ position = grind_qf only (late, offset) in
+        rw (late, ops, same)
 
-pub shortens_more : (first second third : Builder)
-    → Shortens first second
-    → Shortens second third
-    → Shortens first third
-shortens_more _ _ _ (earlier, _, size) (later, whole, same) =
-    (one_after_another earlier later, whole, same ∙ size)
+abbrev pub IsNamedIn : Builder → (position : ℕ) → Op → Type 0
+IsNamedIn b position op =
+    (op.a ≤ position - 1)
+    × (op.b ≤ position - 1)
+    × ((op.kind ≡ Kind.Get) ⊎ (op.kind ≡ Kind.Set) → op.c < length b.variables)
+    × ((op.kind ≡ Kind.Label) ⊎ (op.kind ≡ Kind.Jump) ⊎ (op.kind ≡ Kind.Branch)
+        → op.c < length b.targets)
 
-pub after_notes :
-    (old noted new : Builder) → OnlyNotes old noted → Shortens noted new → Shortens old new
-after_notes _ _ _ (_, same) (improves, whole, size) = (rw same at improves, whole, rw same at size)
+pub named_in : (b : Builder) (position : ℕ)
+    → IsIndexed b
+    → position < length b.ops
+    → IsNamedIn b position (op_at (program_of b) position)
+named_in b position indexed inside =
+    let (names, _) = indexed.0.operands position _ (listed_at (program_of b) position inside) in
+    (grind_qf only names.0, grind_qf only names.1, λ kind. grind_qf only (kind, names.2),
+      λ kind. grind_qf only (kind, names.2))
 
-pub label_exists :
-    (b : Builder) (at : ℕ) → HasJump b at → (op_at (program_of b) at).c < length b.targets
-label_exists b at (((_, counted, _, _), _), _, kind) =
-    counted.0.labels_exist _ at (inr (grind_qf only kind))
+pub own_names : (it : Span) (position : ℕ)
+    → Fits it × IsOwn it
+    → position < it.start + it.len
+    → IsNamedIn it.b.now position ((text_of it).op position)
+own_names it position (fits, own) inside =
+    rw (own_op it position own) (named_in it.b.now position own.2 (omega only (fits, inside)))
 
--- A loop's entry has its position.
-pub goes_ahead : (b : Builder) (at : ℕ) (target : Target) (place : ℕ)
-    → HasJump b at
-    → get_elem? b.targets (op_at (program_of b) at).c ≡ some target
-    → (target.first < at → place ≡ target.first)
-    → ¬ (kind_at (program_of b) place ≡ Kind.Loop)
-    → GoesAhead b at
-goes_ahead b at target place (((shaped, counted, _, _), _), _, kind) found is_first other =
-    let label = (op_at (program_of b) at).c in
-    let is_jump : is_jump_to label (op_at (program_of b) at) ≡ true = grind_qf only kind in
-    let (to, lands) = shaped.jumps_land label at is_jump in
-    elim (lands_on (program_of b) at label to lands) [
-      | inl ahead ↦ (to, (kind, ahead.1))
-      | inr behind ↦
-          let (_, own, listed, first) = counted.0.loops_are_known label to behind.1 in
-          let (end, loop) = shaped.loops_end label to behind.1 in
-          let inside = shaped.jumps_stay_inside label to end at loop is_jump in
-          let same : target.first ≡ to = cc only (found, listed, first) in
-          let here : place ≡ to = omega only (is_first, same, inside) in
-          absurd (other (rw here (grind_qf only behind.1)))
-    ]
+pub own_can_run : (it : Span)
+    → Fits it × IsOwn it
+    → (it.pair.left < it.start) × (it.pair.right < it.start)
+    → CanRun it
+own_can_run it given pair = record {
+  fits = given.0;
+  pair = pair;
+  names = λ position inside. let (a, b, c, _) = own_names it position given inside in (a, b, c);
+}
 
-pub notes : (old : Builder) (label : ℕ) (before target : Target)
-    → IsWhole old
-    → IsPlaced old label
-    → get_elem? old.targets label ≡ some before
-    → target.jumps < length old.ops
-    → OnlyNotes old (record old { targets = set old.targets label target })
-notes old label before target whole (place, is_it) listed fits =
-    let ((shaped, (numbered, variables, labels), (indexed, scope, linked), unlinked), available) =
-      whole in
-    let size = length-set old.targets label target in
-    (((shaped,
-          (record {
-            reads_are_few = numbered.reads_are_few;
-            reads_are_numbered = numbered.reads_are_numbered;
-            numbers_fit = numbered.numbers_fit;
-            numbers_differ = numbered.numbers_differ;
-            loops_are_known = λ other start is_loop.
-                let apart : ¬ (other ≡ label) = λ same.
-                  let here =
-                    shaped.binds_once other place start (inl (rw same is_it)) (inr is_loop) in
-                  grind_qf only (rw here at is_it, is_loop) in
-                rw (found_beside old.targets label other target apart)
-                  (numbered.loops_are_known other start is_loop);
-            labels_exist = rw size numbered.labels_exist;
-          },
-            variables, rw size labels),
-          (record {
-            has_any = indexed.has_any;
-            operands = rw size indexed.operands;
-            known = indexed.known;
-            logged = indexed.logged;
-            rooms = indexed.rooms;
-            reads_are_few = indexed.reads_are_few;
-            jumps_are_few = λ other it found.
-                by_test (eqb label other)
-                  (λ is.
-                    let same : other ≡ label = grind_qf only is in
-                    let own : it ≡ target =
-                      cc only
-                        (rw same at found, found_set old.targets label before target listed) in
-                    rw own fits)
-                  λ apart. indexed.jumps_are_few other it (
-                    sym (found_beside old.targets label other target (grind_qf only apart))
-                    ∙ found);
-            is_short = indexed.is_short;
-          },
-            scope, linked),
-          unlinked),
-        available),
-      refl)
+pub shorter_can_run :
+    (it : Span) (len : ℕ) → CanRun it → len ≤ it.len → CanRun (record it { len = len })
+shorter_can_run _ _ can shorter = record {
+  fits = omega only (can.fits, shorter);
+  pair = can.pair;
+  names = λ position inside. can.names position (omega only (inside, shorter));
+}
 
-mod _ (old new : Builder) (rest : new ≡ record old { ops = new.ops })
-    (it : Shortcuts (program_of old) (program_of new)) (whole : IsWhole old) where
-  still_indexed : IsIndexed new
-  still_indexed =
-      let ((shaped, counted, (indexed, scope, _), unlinked), _) = whole in
-      let size = it.same_size.0 in
-      rw rest
-        (record {
-          has_any = rw size indexed.has_any;
-          operands = λ position op found.
-              let is_op = op_found (program_of new) position op found in
-              let inside = index_in_bounds new.ops position op found in
-              let was =
-                indexed.operands position _
-                  (listed_at (program_of old) position (rw (← size) inside)) in
-              elim (change shaped it position) [
-                | kept same ↦ rw (← is_op, same) was
-                | gone _ none ↦ rw (← is_op, none) (grind_qf only)
-                | aims aimed ↦
-                    let named = counted.0.labels_exist _ it.at (inr (jumps_there shaped it)) in
-                    rw (← is_op, aimed.is) ((was.0.0, was.0.1, grind_qf only (aimed.kind, named)),
-                        grind_qf only aimed.kind)
-              ];
-          known = rw size indexed.known;
-          logged = rw size indexed.logged;
-          rooms = indexed.rooms;
-          reads_are_few = rw size indexed.reads_are_few;
-          jumps_are_few = rw size indexed.jumps_are_few;
-          is_short = rw size indexed.is_short;
-        },
-          scope, rw unlinked (no_links _))
+mod _ (old new : Span) (uses : Uses) (given : CanCheck old new uses) where
+  pub new_can_run : CanRun old → AreChecked old new uses (old.start + old.len) → CanRun new
+  new_can_run can checked =
+      let (fits, new_fits, own, (same, start, len, pair), _) = given in
+      record {
+        fits = new_fits;
+        pair = rw (pair, start) can.pair;
+        names = λ position inside.
+            by_test (ltb position new.start)
+              (λ early.
+                let (a, b, c, _) =
+                  named_in old.b.now position own.2 (grind_qf only (early, start, fits)) in
+                rw (early, same) (a, b, c))
+              λ late.
+                let within : (old.start ≤ position) × (position < old.start + old.len) =
+                  grind_qf only (late, inside, start, len) in
+                let it = checked position within in
+                let sets = it.sets_existing in
+                let variables : length new.b.now.variables ≡ length old.b.now.variables = rw same in
+                let op = (text_of new).op position in
+                let names : (op.a ≤ position - 1) × (op.b ≤ position - 1) × ¬ (op.kind ≡ Kind.Get) =
+                  elim it.is_place.is_fresh [
+                    | idle kind bare ↦ grind_qf only (kind, bare)
+                    | constant kind bare _ ↦ grind_qf only (kind, bare)
+                    | jump kind bare _ ↦ grind_qf only (kind, bare)
+                    | branch kind tests _ ↦ grind_qf only (kind, tests.2, can.pair, within)
+                    | compare kind tests _ ↦ grind_qf only (kind, tests.2, can.pair, within)
+                    | set kind fields a ↦ grind_qf only (kind, fields.0, a.1)
+                    | arithmetic kind _ both ↦ grind_qf only (kind, both.0.1, both.1.1)
+                  ] in
+                (names.0, names.1,
+                  elim [
+                    | inl never ↦ absurd (names.2 never)
+                    | inr kind ↦ omega only (sets kind, variables)
+                  ]);
+      }
 
-  shortens : Shortens old new
-  shortens =
-      let ((shaped, (numbered, variables, labels), _, unlinked), available) = whole in
-      (record {
-        header = it.header;
-        is_shaped = is_shaped shaped it;
-        mentions_less = mentions_less shaped it;
-        refines = λ placement _ _.
-            refines shaped it (same_operand shaped it) (still_lands shaped it) placement;
-      },
-        ((is_shaped shaped it,
-            (record {
-              reads_are_few = rw (it.same_size.0, rest) numbered.reads_are_few;
-              reads_are_numbered = is_numbered new still_indexed;
-              numbers_fit = rw rest numbered.numbers_fit;
-              numbers_differ = rw rest numbered.numbers_differ;
-              loops_are_known = λ label position is_it. rw rest (
-                  numbered.loops_are_known label position
-                    (sym (same_loop shaped it label position) ∙ is_it));
-              labels_exist = λ label position names. rw rest (elim names [
-                | inl is_it ↦
-                    numbered.labels_exist label position
-                      (inl (sym (same_label shaped it label position) ∙ is_it))
-                | inr is_jump ↦ elim (was_jump shaped it label position is_jump) [
-                  | inl (was, _) ↦ numbered.labels_exist label position (inr was)
-                  | inr (same, _) ↦
-                      rw same (numbered.labels_exist _ it.at (inr (jumps_there shaped it)))
-                ]
-              ]);
-            },
-              rw rest variables, rw rest labels),
-            still_indexed, rw rest unlinked),
-          are_available shaped it available),
-        it.same_size.0)
+  finishes : (it : Span) (order : Order) (cells : List Cell) (end : End)
+      → ((index : ℕ) → ¬ (end ≡ End.Stops index))
+      → EndsAs it order cells end
+      → Finishes (text_of it) order (cells_of cells) end
+  finishes _ _ _ (End.Stops index) never _ = absurd (never index refl)
+  finishes _ _ _ End.Falls _ ends = ends
+  finishes _ _ _ (End.Leaves _) _ ends = ends
 
-pub puts : (old : Builder) (at from : ℕ) (instead : Op) (drops : Bool)
-    → IsWhole old
-    → (at < length old.ops) × (from < length old.ops)
-    → MayPut old at from instead drops
-    → let put = set old.ops from instead in
-      Shortens old (record old { ops = cond drops (set put at nothing) put })
-puts old at from instead drops whole inside (to, ahead, way) =
-    let put = set old.ops from instead in
-    let first : (position : ℕ)
-        → op_at (program_of (record old { ops = put })) position
-          ≡ cond (eqb position from) instead (op_at (program_of old) position) =
-      λ position.
-        by_test (eqb position from)
-          (λ is.
-            let same : position ≡ from = grind_qf only is in
-            rw (is, same) (get_or-set_same old.ops from instead nothing inside.1))
-          λ apart.
-            rw apart (get_or-set-ne old.ops from position instead nothing (grind_qf only apart)) in
-    let size = length-set old.ops from instead in
-    shortens old _ refl
-      (record {
-        header = record { objects = refl; symbols = refl; stack_parameters = refl };
-        same_size =
-            (by_test drops (λ does. rw does (length-set put at nothing ∙ size))
-                λ keeps. rw keeps size,
-              refl);
-        at = at;
-        to = to;
-        from = from;
-        instead = instead;
-        drops = drops;
-        is_ahead = ahead;
-        way = way;
-        ops = λ position.
-            by_test drops
-              (λ does.
-                by_test (eqb position at)
-                  (λ is.
-                    let same : position ≡ at = grind_qf only is in
-                    rw (does, is, same) (get_or-set_same put at nothing nothing (rw size inside.0)))
-                  λ apart.
-                    rw (does, apart)
-                      (get_or-set-ne put at position nothing nothing (grind_qf only apart)
-                        ∙ first position))
-              λ keeps. rw keeps (first position);
-      })
-      whole
+  mod _ (cells new_cells : List Cell) (variable : ℕ) where
+    by_set : (op : Op)
+        → HoldSame old new uses cells new_cells op
+        → is_set_of variable op ≡ true
+        → is_kept old new uses variable ≡ true
+        → held (text_of old) (cells_of cells) variable
+          ≡ held (text_of new) (cells_of new_cells) variable
+    by_set op same is_set kept =
+        let fields : (op.kind ≡ Kind.Set) × (op.c ≡ variable) = grind_qf only is_set in
+        rw fields.1 at (same fields.0 (rw fields.1 kept))
+
+  pub agree : (order : Order) (cells new_cells : List Cell) (end other : End)
+      → (end ≡ other) × ((index : ℕ) → ¬ (end ≡ End.Stops index))
+      → EndsAs old order cells end × EndsAs new order new_cells other
+      → ((index : ℕ) → index < old.len → LeaveSame old new uses cells new_cells index)
+      → AgreeOn old new uses order
+  agree order cells new_cells end _ (same, goes_on) (ends, also_ends) each =
+      let (_, _, _, (_, start, len, _), _) = given in
+      record {
+        end = end;
+        cells = cells_of cells;
+        new_cells = cells_of new_cells;
+        finishes = finishes old order cells end goes_on ends;
+        also_finishes = finishes new order new_cells end goes_on (rw same also_ends);
+        values = λ index inside. (each index inside).value;
+        variables = λ variable kept.
+            elim (was_set (text_of old) variable (cells_of cells) old.len) [
+              | inr found ↦
+                  by_set cells new_cells variable ((text_of old).op (old.start + found.0))
+                    (each found.0 found.1).set_before found.2 kept
+              | inl unset ↦ elim (was_set (text_of new) variable (cells_of new_cells) new.len) [
+                | inl also_unset ↦ unset ∙ sym also_unset
+                | inr found ↦
+                    let place : new.start + found.0 ≡ old.start + found.0 = rw start in
+                    by_set cells new_cells variable ((text_of new).op (old.start + found.0))
+                      (each found.0 (omega only (found.1, len))).set_now
+                      (subst (λ at. is_set_of variable ((text_of new).op at) ≡ true) place found.2)
+                      kept
+              ]
+            ];
+      }
+
+pub still_noted : (old new : Uses) (op : Op) (position : ℕ)
+    → Widens old new
+    → HasNoted old op position
+    → HasNoted new op position
+still_noted _ _ op _ widens noted = record {
+  reads =
+      λ index later reads. omega only (noted.reads index later reads, widens.last_reads.1 index);
+  gets = λ kind. omega only (noted.gets kind, widens.first_gets.1 op.c, widens.last_gets.1 op.c);
+  jumps = λ label is_jump. omega only (noted.jumps label is_jump, widens.first_jumps.1 label);
+}

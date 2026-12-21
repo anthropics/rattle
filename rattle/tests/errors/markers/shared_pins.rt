@@ -1,68 +1,61 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a pinned value can't be moved or borrowed as `&mut`
+  --> shared_pins.rt:26:5
+   |
+26 |     fixed
+   |     ^^^^^
 
-//! A `&pin const` pins its place, as a `&pin mut` does.
+error: a pinned value can't be moved or borrowed as `&mut`
+  --> shared_pins.rt:32:9
+   |
+32 |         other => drop(other),
+   |         ^^^^^
 
-use core::marker::PinRef;
+error: a closure can't pin a variable that it captures, so take the `&pin mut` outside and `move` it in
+  --> shared_pins.rt:37:9
+   |
+37 |     (|| fixed.look())();
+   |         ^^^^^
 
-#[derive(Drop)]
-struct Fixed(u8);
+error: can't take a pinned reference to this place, since it isn't pinned and its type isn't `Unpin`
+  --> shared_pins.rt:42:5
+   |
+42 |     fixed.look();
+   |     ^^^^^
 
-impl !Unpin for Fixed {}
+error: expected `&pin const Fixed`, found `&mut Fixed`
+  --> shared_pins.rt:46:5
+   |
+46 |     fixed
+   |     ^^^^^
 
-impl Fixed {
-    fn look(&pin const self) {}
+error: can't take a pinned reference to this place, since it isn't pinned and its type isn't `Unpin`
+  --> shared_pins.rt:50:5
+   |
+50 |     both.loose.look();
+   |     ^^^^^^^^^^
 
-    fn step(&pin mut self) {}
-}
+error: can't take a pinned reference to this place, since it isn't pinned and its type isn't `Unpin`
+  --> shared_pins.rt:55:5
+   |
+55 |     loose.look();
+   |     ^^^^^
 
-struct Both {
-    pin held: Fixed,
-    loose: Fixed,
-}
+error: this place can't be borrowed as mutable
+  --> shared_pins.rt:59:5
+   |
+59 |     fixed.step();
+   |     ^^^^^
 
-fn moved(fixed: Fixed) -> Fixed {
-    fixed.look();
-    fixed
-}
+error: a field here is private
+  --> shared_pins.rt:63:14
+   |
+63 |     PinRef { reference }
+   |              ^^^^^^^^^
 
-fn pinned_by_a_guard(fixed: Fixed, is_wanted: bool) {
-    match fixed {
-        ref pin const _pinned if is_wanted => {}
-        other => drop(other),
-    }
-}
+error: a field here is private
+  --> shared_pins.rt:67:12
+   |
+67 |     pinned.reference = plain;
+   |            ^^^^^^^^^
 
-fn captured(fixed: Fixed) -> Fixed {
-    (|| fixed.look())();
-    fixed
-}
-
-fn behind_a_plain_reference(fixed: &Fixed) {
-    fixed.look();
-}
-
-fn coerced(fixed: &mut Fixed) -> &pin const Fixed {
-    fixed
-}
-
-fn plain_field(both: &pin const Both) {
-    both.loose.look();
-}
-
-fn plain_binding(both: &pin const Both) {
-    let Both { loose, .. } = both;
-    loose.look();
-}
-
-fn strengthened(fixed: &pin const Fixed) {
-    fixed.step();
-}
-
-fn forged(reference: &Fixed) -> &pin const Fixed {
-    PinRef { reference }
-}
-
-fn redirected<'a>(mut pinned: &'a pin const Fixed, plain: &'a Fixed) {
-    pinned.reference = plain;
-}
+found 10 errors

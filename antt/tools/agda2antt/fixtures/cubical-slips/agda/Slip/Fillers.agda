@@ -2,53 +2,22 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 {-# OPTIONS --cubical --guardedness #-}
-module Slip.Fillers where
+module Slip.FoldSplit where
 
 open import Cubical.Foundations.Prelude
+open import Cubical.Data.Nat.Base
 
--- This module's own definitions, spelled like two of the support module's interval fillers
--- and of their type.
-meet : {A : Type} → (I → A) → I → I → A
-meet p i j = p i
+both : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ
+both f g n = f n + g n
 
-join : {A : Type} → (I → A) → I → I → A
-join p i j = p i
+-- A function split over a pair whose clauses also hold a twice-used pattern-matching λ. The
+-- converter renders such a declaration more than once, to decide which λs to fold, and the
+-- split's helper must be 's-split' each time: an earlier rendering's helper is not a name that
+-- is taken.
+s : (x : Σ ℕ (λ _ → ℕ)) → ℕ → ℕ
+s (zero , b) n = zero
+s (suc a , b) n = both (λ { zero → n ; (suc m) → m }) (λ { zero → n ; (suc m) → m }) n
 
--- The outer 'meet' is the definition above. For 'p (i ∧ j)' the converter writes the support
--- module's filler of that name.
-conn∧ : {A : Type} {x y : A} (p : x ≡ y) → (i j : I) → A
-conn∧ {A = A} p i j = meet {A = A} (λ k → p (i ∧ j)) i j
-
-conn∨ : {A : Type} {x y : A} (p : x ≡ y) → (i j : I) → A
-conn∨ {A = A} p i j = join {A = A} (λ k → p (i ∨ j)) i j
-
--- conn∧ p i1 i0 = p (i1 ∧ i0) = p i0 = x, and conn∨ p i0 i1 = p (i0 ∨ i1) = p i1 = y.
-test∧ : {A : Type} {x y : A} (p : x ≡ y) → conn∧ p i1 i0 ≡ x
-test∧ p = refl
-
-test∨ : {A : Type} {x y : A} (p : x ≡ y) → conn∨ p i0 i1 ≡ y
-test∨ p = refl
-
--- A hidden argument spelled like a filler, which no later argument determines: the converter
--- makes it explicit and primes it.
-lab : {A : Type} {x y : A} {rev : A} (p : x ≡ y) → I → A
-lab p i = p (~ i)
-
--- lab p i0 = p (~ i0) = p i1 = y.
-test~ : {A : Type} {x y : A} (p : x ≡ y) → lab {rev = x} p i0 ≡ y
-test~ p = refl
-
--- A hidden argument spelled like a filler that stays hidden, since the next argument's type
--- determines it. Its name is a label, which cannot be changed, and the signature applies a
--- path at '~ i'.
-lab-sig : {A : Type} {rev : A} (p : rev ≡ rev) (i : I) → p (~ i) ≡ p (~ i)
-lab-sig p i = refl
-
--- A field spelled like a filler, and a later field whose type applies it at '~ i'.
-record Sym {A : Type} (x y : A) : Type where
-  field
-    rev : x ≡ y
-    flip : (i : I) → rev (~ i) ≡ rev (~ i)
-
-mkSym : {A : Type} {x y : A} (p : x ≡ y) → Sym x y
-mkSym p = record { rev = p ; flip = λ i → refl }
+-- The λ at 2 is 1, and 1 + 1 is 2.
+test-s : s (suc zero , zero) (suc (suc zero)) ≡ suc (suc zero)
+test-s = refl

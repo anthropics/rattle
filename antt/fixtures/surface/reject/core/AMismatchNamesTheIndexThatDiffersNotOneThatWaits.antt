@@ -1,23 +1,19 @@
--- expect: reject [TypeMismatch] f
--- message: lands at index `0` (position 2)
+-- expect: reject [Scope] wrong
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `mk (dbl k)` lands at `D (dbl ?k) zero`, and `D 2 1` is expected. The first indices must wait for the blank `k`. The second indices differ, and their type does not mention
--- the first, so the comparison of the two types finds that at once. The message names the index that DIFFERS, not the first that is not yet known to
--- be equal: `e` goes on to decide `k` so that the first indices are equal.
+-- The λ that ends a sequence reaches as far right as it can, so a name part written after it stands in
+-- the λ's body, where the operator is not open (docs/elaborator/s2-lexing-layout-mixfix.md §2.3 "What
+-- may end a sequence", §2.4 R1). A λ in an operator's INNER place keeps its parentheses: `right`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+infix 0 if◌then◌else◌
+abbrev if◌then◌else◌ : (ℕ → ℕ) → ℕ → ℕ → ℕ
+if◌then◌else◌ c t e = c t
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+abbrev right : ℕ
+right = if (λ n. n) then zero else zero
 
-data D : ℕ → ℕ → Type 0 where
-  mk : (n : ℕ) → D n zero
-
-abbrev f : ℕ
-f = let k : ℕ = _ in let w : D (suc (suc zero)) (suc zero) = mk (dbl k) in let e : Eq ℕ k (suc zero) = rfl in zero
+abbrev wrong : ℕ
+wrong = if λ n. n then zero else zero

@@ -1,329 +1,444 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The bodies that are open, innermost first.
+-- A value is given a local of its own: a new one, or one that an earlier value has done with.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mir.specs.Bodies use Body, body_of
-from Rattle.specializer.specs.Internal.Homes use IsLegibleAt, IsStoredAt
-from Rattle.specializer.specs.Internal.Nested.Opening use
-    CanOpen, Continues, HasBody, IsHousedAt, IsOpen, IsSetAt, Now, WroteBody, WroteStatement, now,
-    state_at
-from Rattle.specializer.specs.Internal.Packing use CanWriteAt, IsBodyTo, IsOneTo, Stays, WritesRow
-from Rattle.specializer.specs.Internal.Tables use has_flag, op_of
-from Rattle.specializer.specs.Lemmas.Inside use row_count
-from Rattle.specializer.specs.Lemmas.Packing.Bodies use
-    IsBegun, adds_compound, adds_leaf, begins, begun_in_scope, ends_at_closer, ends_at_last,
-    stays_back, stays_then
-from Rattle.specializer.specs.Lemmas.Packing.Following use
-    at_row, body_on, further_on, is_a_body, is_leaf, is_unread, not_past_the_last, past_back,
-    past_the_closer, past_the_last, set_on, starts_with
-from Rattle.specializer.specs.Lemmas.Packing.Housing use past_row
-from Rattle.specializer.specs.Lemmas.Packing.Legible use stored_row
-from Rattle.specializer.specs.Lemmas.Sweep.Rows use flags_tell
-from Rattle.specializer.specs.TheConstants use code-CLOSES as CLOSES, code-OPENS as OPENS
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.specializer.specs.Internal.Homes use CanLend, GivesHome, IsSpare, unused, usage_at
+from Rattle.specializer.specs.Internal.Packing use
+    GivesLocal, HasLocal, IsLaidOut, IsOwn, IsUnderWay, IsWriting, Job, Keeps, Lasts, Lends, State,
+    mark, packing_at, state
+from Rattle.specializer.specs.Internal.Terms.Steps use IsBefore, IsWrittenType, Writes, WritesAs
+from Rattle.specializer.specs.Internal.Terms.Table use graph_of
+from Rattle.specializer.specs.Lemmas.Packing.Going use keeps_itself
+from Rattle.specializer.specs.Lemmas.Packing.Typing use
+    elsewhere, is_listed, keeps_terms, kept, lives_alike, local_is_typed, right_here, same_field,
+    shared_later, still_laid_out, still_local, still_owed, still_own, type_means, wrote_type
+from Rattle.specializer.specs.Lemmas.Prefixes use is_itself, is_longer
+from Rattle.specializer.specs.Lemmas.Sweep.Rows use row_count
 from Rattle.specializer.specs.Types.CodeStore use Store
-from Rattle.specializer.specs.Types.Graph use Graph
-from Rattle.specializer.specs.Types.PackPacker use Packer
 from Rattle.specializer.specs.Types.Terms use Terms
-from Rattle.specializer.types use
-    code-Instruction as Instruction, pack-nesting-Open as Open, pack-writer-Writer as Writer
-from Rattle.specializer_passes.specs.Lemmas.Packing.Scopes use moves_on
-from Rattle.specializer_rules.specs.Source use closes, opens
-use RattleLanguage.Syntax as Mir
-from RattleSpecializer.Code use Op
-from RattleTables.Table use IsIn
-from std.Bool use Bool, false, true
-from std.List use List, [], reverse, ◌∷◌
-from std.Option use none as None, some as Some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Rattle.specializer.types use code-Code as Code, pack-homes-Usage as Usage
+from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
+use Rattle.specializer_passes.specs.Packing as New
+from Rattle.specializer_passes.specs.Packing use gives_value, no_home
+from RattleLanguage.Types use Concrete
+from RattleLists.Elements use at_end, front_or_end, is_below
+from RattleSpecializer.Meaning use at
+from native.Bool use eqb
+from native.List use get_elem?, get_elem?-eq-get_or, length, length-append, length-set, set
+from std.Bool use false≢true, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev with_writer : Now → Writer → Now
-with_writer it writer = record it { p.writer = writer }
+abbrev home_in : List Usage → (value : ℕ) → ℕ
+home_in values value = (usage_at values value).home
 
-mod _ (store : Store) where
-  -- ## One body
+abbrev lent_in : List Usage → (value : ℕ) → ℕ
+lent_in values value = (usage_at values value).lends
 
-  pub record IsRow (it : Now) (row : Instruction) (closer : Bool) : Type 0 where
-    pub inside : it.position < it.p.packing.instructions.len
-    pub stored : IsStoredAt store it.p.packing it.position row
-    pub flag : has_flag row CLOSES ≡ closer
+-- The value has the local now. Another may have stopped lending its own.
+record Houses (old new : List Usage) (value local term : ℕ) : Type 0 where
+  count : length new ≡ length old
+  folds : (other : ℕ) → (usage_at new other).is_folded ≡ (usage_at old other).is_folded
+  last : (other : ℕ) → (usage_at new other).last ≡ (usage_at old other).last
+  home : home_in new value ≡ local
+  lends : lent_in new value ≡ term
+  homes : (other : ℕ) → ¬ (other ≡ value) → home_in new other ≡ home_in old other
+  lenders : (other : ℕ)
+      → ¬ (other ≡ value)
+      → (lent_in new other ≡ no_home) ⊎ (lent_in new other ≡ lent_in old other)
 
-  pub record IsWithin (start it : Now) : Type 1 where
-    pub some_end : (end : ℕ) × IsBodyTo store start.p start.position end
-    pub stays : Stays start.p it.p
-    pub begun :
-        IsBegun store start.p.packing
-          (reverse start.p.scopes)
-          start.position it.position
-          (state_at start)
-          (state_at it)
-          (body_of it.p.writer.body)
-    pub set : IsSetAt store it
-    pub nests :
-        (end : ℕ) → IsBodyTo store start.p start.position end → IsBodyTo store it.p it.position end
-    pub housed : IsHousedAt store it
-
-  enters : (start : Now) (writer : Writer)
-      → IsSetAt store start
-      → (end : ℕ) × IsBodyTo store start.p start.position end
-      → IsHousedAt store start
-      → body_of writer.body ≡ Mir.skip
-      → IsWithin start (with_writer start writer)
-  enters _ _ set nests housed empty = record {
-    some_end = nests;
-    stays = record { packing = refl; scopes = refl; folds = refl };
-    begun = rw empty (begins _ _ _ _ _);
-    set = set;
-    nests = λ _ body. body;
-    housed = housed;
-  }
-
-  mod _ {start it : Now} (was : IsWithin start it) where
-    at_last : (writer : Writer)
-        → it.p.packing.instructions.len ≤ it.position
-        → WroteBody store start (with_writer it writer) it.p.writer.body
-    at_last _ over = record {
-      housed = was.housed;
-      ends = λ end body. past_back store was.stays end _ (
-          past_the_last _ end (was.nests end body)
-            (omega only (over, row_count store it.p.packing)));
-      stays = record {
-        packing = was.stays.packing;
-        scopes = was.stays.scopes;
-        folds = was.stays.folds;
-      };
-      writes = ends_at_last _ _ _ _ _ was.begun (rw was.stays.packing at over);
+houses : (values : List Usage) (value local term : ℕ)
+    → value < length values
+    → Houses values
+        (set values value (record (usage_at values value) { home = local; lends = term }))
+        value local term
+houses values value local term inside =
+    let usage = usage_at values value in
+    let changed = record usage { home = local; lends = term } in
+    let found = get_elem?-eq-get_or values unused {n = value} inside in
+    let others = elsewhere values value usage changed found in
+    record {
+      count = length-set values value changed;
+      folds = same_field values value usage changed found (λ it. it.is_folded) refl;
+      last = same_field values value usage changed found (λ it. it.last) refl;
+      home = ap (λ (it : Usage). it.home) (right_here values value usage changed found);
+      lends = ap (λ (it : Usage). it.lends) (right_here values value usage changed found);
+      homes = λ other differs. ap (λ (it : Usage). it.home) (others other differs);
+      lenders = λ other differs. inr (ap (λ (it : Usage). it.lends) (others other differs));
     }
 
-    legible : {row : Instruction} {closer : Bool}
-        → IsRow it row closer
-        → IsLegibleAt store it.p.packing it.position row
-    legible is = stored_row was.set.legible _ is.inside is.stored
+mod _ (values : List Usage) (earlier : ℕ) (inside : earlier < length values) where
+  abbrev usage : Usage
+  usage = usage_at values earlier
 
-    at_closer : {row : Instruction} (writer : Writer)
-        → IsRow it row true
-        → WroteBody store start
-            (record it { p.writer = writer; position = it.position + 1 })
-            it.p.writer.body
-    at_closer {row} _ is = record {
-      housed =
-          past_row was.housed (legible is).inside
-            (is_unread _ (sym (flags_tell row (legible is).has_flags).closes ∙ is.flag));
-      ends = λ end body.
-          past_back store was.stays end _
-            (past_the_closer (legible is) end (was.nests end body) is.flag);
-      stays = record {
-        packing = was.stays.packing;
-        scopes = was.stays.scopes;
-        folds = was.stays.folds;
-      };
-      writes =
-          ends_at_closer _ _ _ _ _ was.begun _ (rw was.stays.packing at is.inside)
-            (rw was.stays.packing at is.stored) is.flag;
+  abbrev taken : List Usage
+  taken = set values earlier (record usage { lends = no_home })
+
+  is_taken : lent_in taken earlier ≡ no_home
+  is_taken =
+      ap (λ (it : Usage). it.lends)
+        (right_here values earlier usage _ (get_elem?-eq-get_or values unused {n = earlier} inside))
+
+  houses_after : {new : List Usage} {value local term : ℕ}
+      → Houses taken new value local term
+      → Houses values new value local term
+  houses_after it =
+      let changed = record usage { lends = no_home } in
+      let found = get_elem?-eq-get_or values unused {n = earlier} inside in
+      record {
+        count = it.count ∙ length-set values earlier changed;
+        folds = λ other.
+            it.folds other
+            ∙ same_field values earlier usage changed found (λ u. u.is_folded) refl other;
+        last = λ other.
+            it.last other ∙ same_field values earlier usage changed found (λ u. u.last) refl other;
+        home = it.home;
+        lends = it.lends;
+        homes = λ other differs.
+            it.homes other differs
+            ∙ same_field values earlier usage changed found (λ u. u.home) refl other;
+        lenders = λ other differs. elim (it.lenders other differs) [
+          | inl no_type ↦ inl no_type
+          | inr same ↦
+              by_cases (eqb other earlier)
+                (λ p.
+                  let is_it : other ≡ earlier = grind_qf only p in
+                  inl (same ∙ ap (lent_in taken) is_it ∙ is_taken))
+                λ p. inr (
+                  same
+                  ∙ ap (λ (u : Usage). u.lends)
+                      (elsewhere values earlier usage changed found other (grind_qf only p)))
+        ];
+      }
+
+gives_home : {old new : List Usage} {value local term : ℕ}
+    → Houses old new value local term
+    → home_in old value ≡ no_home
+    → (CanLend old → ¬ (local ≡ no_home))
+    → GivesHome old new value
+gives_home {old} {new} {value} it had_none real =
+    let housed =
+      λ (can : CanLend old) (p : home_in new value ≡ no_home). real can (sym it.home ∙ p) in
+    (record {
+      homes = λ other has p.
+          has (sym (it.homes other λ same. has (ap (home_in old) same ∙ had_none)) ∙ p);
+      lenders = λ can other lending.
+          by_cases (eqb other value)
+            (λ p. let same : other ≡ value = grind_qf only p in rw same (housed can))
+            λ p.
+              let differs : ¬ (other ≡ value) = grind_qf only p in
+              elim (it.lenders other differs) [
+                | inl no_type ↦ absurd (lending no_type)
+                | inr same ↦
+                    λ q. can other (λ r. lending (same ∙ r)) (sym (it.homes other differs) ∙ q)
+              ];
+    },
+      housed)
+
+pub gives_new : (values : List Usage) (value local term : ℕ)
+    → value < length values
+    → (usage_at values value).home ≡ no_home
+    → local + 1 < 2 ^ 32
+    → GivesHome values
+        (set values value (record (usage_at values value) { home = local; lends = term }))
+        value
+gives_new values value local term inside nowhere fits =
+    gives_home (houses values value local term inside) nowhere λ _ p. omega (p, fits)
+
+pub gives_spare : (values : List Usage) (value term earlier : ℕ)
+    → (usage_at values value).home ≡ no_home
+    → (value < length values) × (term + 1 < 2 ^ 32)
+    → IsSpare values value term earlier
+    → let local = (usage_at values earlier).home in
+      let taken = set values earlier (record (usage_at values earlier) { lends = no_home }) in
+      GivesHome values
+        (set taken value (record (usage_at taken value) { home = local; lends = term }))
+        value
+gives_spare values value term earlier nowhere (inside, small) spare =
+    let listed : earlier < length values = omega (inside, spare.is_earlier) in
+    let last =
+      houses (taken values earlier listed) value (home_in values earlier) term
+        (omega (inside, length-set values earlier _)) in
+    gives_home (houses_after values earlier listed last) nowhere
+      λ can. can earlier λ p. omega (p, spare.lends, small)
+
+mod _ {store : Store} {code : Code} (job : Job store code) {old new : State} {value named : ℕ}
+    (local term : ℕ) (keeps : Keeps old new) (way : IsUnderWay job old (mark value named)) where
+  record Suits : Type 1 where
+    writing : IsWriting job new
+    longer : IsBefore old.locals new.locals
+    fits : length new.locals ≤ no_home
+    are_laid_out :
+        (index : ℕ) (ty : Ty) → get_elem? new.locals index ≡ some ty → IsLaidOut job new ty
+    gives : gives_value (at job.frame value).op ≡ true
+    had_none : home_in old.values value ≡ no_home
+    houses : Houses old.values new.values value local term
+    has_type : HasLocal job new local term
+    no_variable :
+        (local < code.parameter_count) ⊎ (code.parameter_count + code.variables.len ≤ local)
+    is_free : (other : ℕ)
+        → home_in old.values other ≡ local
+        → (other < value) × (job.last other < value) × (lent_in new.values other ≡ no_home)
+
+  mod _ (it : Suits) where
+    is_local : local < length new.locals
+    is_local = is_below new.locals local it.has_type.1
+
+    same_before : (other : ℕ) → other < value → home_in new.values other ≡ home_in old.values other
+    same_before other early = it.houses.homes other λ p. omega (p, early)
+
+    same_if_given : (other : ℕ)
+        → ¬ (home_in old.values other ≡ no_home)
+        → home_in new.values other ≡ home_in old.values other
+    same_if_given other given =
+        it.houses.homes other λ same. given (ap (home_in old.values) same ∙ it.had_none)
+
+    is_own : IsOwn job new value
+    is_own = record {
+      gives = it.gives;
+      is_local = omega (it.houses.home, is_local);
+      no_variable = rw it.houses.home it.no_variable;
+      after_others = λ other same early.
+          (it.is_free other (sym (same_before other early) ∙ same ∙ it.houses.home)).1;
     }
 
-    mod _ {row : Instruction} (is : IsRow it row false) where
-      first : (end : ℕ)
-          → IsBodyTo store start.p start.position end
-          → (later : ℕ) × IsOneTo store it.p it.position later × IsBodyTo store it.p later end
-      first end body = starts_with (legible is) end (was.nests end body) is.flag
+    stays_own : (other : ℕ) → other < value → IsOwn job old other → IsOwn job new other
+    stays_own other early =
+        still_own job other (is_longer it.longer)
+          λ third below. same_before third (omega (below, early))
 
-      pub can_write : CanWriteAt store it.terms it.p it.graph row it.position
-      can_write = at_row _ row was.set is.inside is.stored
-
-      pub kind : (opener : Bool)
-          → has_flag row OPENS ≡ opener
-          → (opens (op_of row.op) ≡ opener) × (closes (op_of row.op) ≡ false)
-      kind _ flag =
-          let flags = flags_tell row (legible is).has_flags in
-          (sym flags.opens ∙ flag, sym flags.closes ∙ is.flag)
-
-      pub has_target :
-          has_flag row OPENS ≡ false → op_of row.op ≡ Op.exit → IsIn row.c (reverse it.p.scopes)
-      has_target flag =
-          let (later, one, _) = first _ was.some_end.1 in
-          (is_leaf (legible is).inside later one (kind false flag).0).0
-
-      pub can_open : has_flag row OPENS ≡ true → CanOpen store row it
-      can_open flag =
-          let (later, one, _) = first _ was.some_end.1 in
-          record {
-            set = can_write;
-            kind = kind true flag;
-            nests = (later, one);
-            housed = was.housed;
-          }
-
-      pub past_leaf : (terms : Terms) (graph : Graph) (p : Packer)
-          → has_flag row OPENS ≡ false
-          → IsHousedAt store (now terms graph p (it.position + 1))
-          → Stays it.p p
-          → WritesRow store it.terms terms it.graph graph it.p p row it.position
-              (λ _ op. (opens op ≡ false) × (closes op ≡ false))
-          → IsWithin start (now terms graph p (it.position + 1))
-      past_leaf _ _ _ flag housed stays writes = record {
-        some_end = was.some_end;
-        stays = stays_then was.stays stays;
-        begun = begun_in_scope _ was.stays (
-            adds_leaf _ _ _ _ _ (begun_in_scope _ (stays_back was.stays) was.begun) _ is.inside
-              is.stored _ (is.flag, flag) writes);
-        set = further_on it.position _ (set_on store stays was.set writes.keeps) (omega only);
-        nests = λ end body.
-            let (later, one, rest) = first end body in
-            rw (← (is_leaf (legible is).inside later one (kind false flag).0).1)
-              (body_on store stays later end rest);
-        housed = housed;
-      }
-
-      past_statement : (new : Now)
-          → has_flag row OPENS ≡ true
-          → WroteStatement store row it new
-          → IsWithin start new
-      past_statement _ flag step =
-          let (_, some_one, _) = first _ was.some_end.1 in
-          record {
-            some_end = was.some_end;
-            stays = stays_then was.stays step.stays;
-            begun = begun_in_scope _ was.stays (
-                adds_compound _ _ _ _ _ (begun_in_scope _ (stays_back was.stays) was.begun) _
-                  is.inside is.stored _ _ (is.flag, flag) step.writes);
-            set =
-                further_on it.position _ (set_on store step.stays was.set step.writes.keeps)
-                  (omega only (moves_on some_one, step.ends _ some_one));
-            nests = λ end body.
-                let (later, one, rest) = first end body in
-                rw (step.ends later one) (body_on store step.stays later end rest);
-            housed = step.housed;
-          }
-
-  -- ## All of them
-
-  -- The statement is in the body that starts at `above`.
-  pub record Waits (above start : Now) (around : Body) (statement : Open) : Type 1 where
-    row : Instruction
-    old : Now
-    within : IsWithin above old
-    is_row : IsRow old row false
-    opener : has_flag row OPENS ≡ true
-    is_open : IsOpen store row old start statement
-    outer : around ≡ old.p.writer.body
-
-  mod _ (entry : Now) where
-    abbrev Surround : List (Body × Open) → (start : Now) → Type 1
-    Surround [] start =
-        (new : Now) (body : Body) → WroteBody store start new body → WroteBody store entry new body
-    Surround ((around, statement) ∷ rest) start =
-        (above : Now) × Waits above start around statement × Surround rest above
-
-    pub record IsInside (opened : List (Body × Open)) (it : Now) : Type 1 where
-      pub start : Now
-      pub within : IsWithin start it
-      pub around : Surround opened start
-
-    pub starts : (writer : Writer)
-        → IsSetAt store entry
-        → (end : ℕ) × IsBodyTo store entry.p entry.position end
-        → IsHousedAt store entry
-        → body_of writer.body ≡ Mir.skip
-        → IsInside [] (with_writer entry writer)
-    starts writer set nests housed empty = record {
-      start = entry;
-      within = enters entry writer set nests housed empty;
-      around = λ _ _ wrote. wrote;
+    lends_now : Lends job new value term
+    lends_now = record {
+      own = is_own;
+      has_type = rw it.houses.home it.has_type;
+      is_latest = λ other same.
+          by_cases (eqb other value) (λ p. grind_qf only p)
+            λ p.
+              let before = it.houses.homes other (grind_qf only p) in
+              omega (it.is_free other (sym before ∙ same ∙ it.houses.home)).0;
     }
 
-    pub is_over : (opened : List (Body × Open)) {it : Now} (writer : Writer)
-        → IsInside opened it
-        → it.p.packing.instructions.len ≤ it.position
-        → WroteBody store entry (with_writer it writer) it.p.writer.body
-    is_over [] writer was over = was.around _ _ (at_last was.within writer over)
-    is_over (_ ∷ _) {it} _ was over =
-        let (end, closed) = was.around.1.is_open.closed in
-        absurd (
-          not_past_the_last _ end (was.within.nests end (is_a_body closed))
-            (rw was.within.stays.packing closed.1)
-            (omega only (over, row_count store it.p.packing)))
+    still_lends : (other its : ℕ)
+        → other < value
+        → ¬ (lent_in new.values other ≡ no_home)
+        → Lends job old other its
+        → Lends job new other its
+    still_lends other its early lending lends =
+        let here = same_before other early in
+        record {
+          own = stays_own other early lends.own;
+          has_type = rw here (still_local job keeps way.writing it.longer _ its lends.has_type);
+          is_latest = λ third same.
+              by_cases (eqb third value)
+                (λ p.
+                  let is_value : third ≡ value = grind_qf only p in
+                  let there = ap (home_in new.values) is_value ∙ it.houses.home in
+                  absurd (lending (it.is_free other (sym here ∙ sym same ∙ there)).2))
+                λ p.
+                  lends.is_latest third
+                    (sym (it.houses.homes third (grind_qf only p)) ∙ same ∙ here);
+        }
 
-    pub is_closed : {it : Now} {row : Instruction} (writer : Writer)
-        → IsInside [] it
-        → IsRow it row true
-        → WroteBody store entry
-            (record it { p.writer = writer; position = it.position + 1 })
-            it.p.writer.body
-    is_closed writer was is = was.around _ _ (at_closer was.within writer is)
+    is_under_way : IsUnderWay job new (mark (suc value) named)
+    is_under_way = record {
+      writing = it.writing;
+      count = it.houses.count ∙ way.count;
+      lives = lives_alike it.houses.folds refl way.lives;
+      each = λ other.
+          by_cases (eqb other value)
+            (λ p. let same : other ≡ value = grind_qf only p in rw same (inr (inr (omega, is_own))))
+            λ p.
+              let same = it.houses.homes other (grind_qf only p) in
+              elim (way.each other) [
+                | inl nowhere ↦ inl (same ∙ nowhere)
+                | inr (inl shared) ↦ inr (inl (shared_later job old new other same shared))
+                | inr (inr (early, own)) ↦ inr (inr (omega early, stays_own other early own))
+              ];
+      lasts = λ other. omega (way.lasts other, it.houses.last other);
+      lenders = λ other.
+          by_cases (eqb other value)
+            (λ p.
+              let same : other ≡ value = grind_qf only p in
+              rw (same, it.houses.lends) (inr (omega, lends_now)))
+            λ p.
+              by_cases (eqb (lent_in new.values other) no_home) (λ q. inl (grind_qf only q))
+                λ q.
+                  let lending : ¬ (lent_in new.values other ≡ no_home) = grind_qf only q in
+                  elim (it.houses.lenders other (grind_qf only p)) [
+                    | inl no_type ↦ inl no_type
+                    | inr same ↦ elim (way.lenders other) [
+                      | inl no_type ↦ inl (same ∙ no_type)
+                      | inr (early, lends) ↦ inr (omega early,
+                          subst (Lends job new other) (sym same)
+                            (still_lends other _ early lending lends))
+                    ]
+                  ];
+      parameters = λ index early.
+          let (home, has) = way.parameters index early in
+          (same_if_given index (λ p. omega (p, home, early, way.has_room.0, way.has_room.1)) ∙ home,
+            still_local job keeps way.writing it.longer index _ has);
+      variables = λ number other listed.
+          still_local job keeps way.writing it.longer _ other (way.variables number other listed);
+      has_room = (omega (way.has_room.0, is_longer it.longer), it.fits);
+      are_laid_out = it.are_laid_out;
+      owes = λ position id early calls is_named.
+          still_owed job keeps way.writing _ (way.owes position id early calls is_named);
+    }
 
-    mod _ {opened : List (Body × Open)} {it : Now} where
-      pub goes_on :
-          {new : Now} (was : IsInside opened it) → IsWithin was.start new → IsInside opened new
-      goes_on was within = record { start = was.start; within = within; around = was.around }
+    is_given : {own : Concrete}
+        → job.frame.reading.value term ≡ some own
+        → IsUnderWay job new (mark (suc value) named)
+          × (value ≤ suc value)
+          × Lasts value old new
+          × ((final : State)
+              → Lasts (suc value) new final
+              → (local ≡ home_in final.values value)
+                × New.HasHome (packing_at job final) value (job.frame.reading.value term))
+    is_given meaning = (is_under_way, omega,
+        record {
+          output = (kept job keeps way.writing).2.writes.output;
+          locals = it.longer;
+          folds = it.houses.folds;
+          homes = λ other why. elim why [
+            | inl early ↦ same_before other early
+            | inr given ↦ same_if_given other given
+          ];
+        },
+        λ final stays.
+          let same = stays.homes value (inl omega) ∙ it.houses.home in
+          (sym same, (λ p. omega (p, same, is_local, it.fits),
+            inr (
+              rw same (
+                local_is_typed job final local term it.writing (stays.output, stays.locals) meaning
+                  it.has_type)))))
 
-      pub goes_in :
-          {row : Instruction} {start : Now} {statement : Open} (around : Body) (writer : Writer)
-          → IsInside opened it
-          → IsRow it row false
-          → has_flag row OPENS ≡ true
-          → IsOpen store row it start statement
-          → (around ≡ start.p.writer.body) × (body_of writer.body ≡ Mir.skip)
-          → IsInside ((around, statement) ∷ opened) (with_writer start writer)
-      goes_in {row} {start} _ writer was is opener is_open (outer, empty) = record {
-        start = start;
-        within =
-            enters start writer is_open.set (is_open.closed.0, is_a_body is_open.closed.1)
-              is_open.housed empty;
-        around = (was.start,
-            record {
-              row = row;
-              old = it;
-              within = was.within;
-              is_row = is;
-              opener = opener;
-              is_open = is_open;
-              outer = outer ∙ is_open.outer;
-            },
-            was.around);
-      }
+pub gets_home :
+    {terms later : Terms} (values : List Usage) (locals : List Ty) (value term : ℕ) (ty : Ty)
+    → (usage_at values value).home ≡ no_home
+    → WritesAs terms later term (λ d. IsWrittenType d (graph_of later) later.output term (ty_of ty))
+    → Writes terms later
+    → length locals + 1 < 2 ^ 32
+    → GivesLocal terms later values
+        (set values value (record (usage_at values value) { home = length locals; lends = term }))
+        locals
+        (locals ++ [ ty ])
+        value term
+        (length locals)
+gets_home {later} values locals value term ty nowhere steps writes fits _ _ graph _ =
+    let local = length locals in
+    let more = set values value (record (usage_at values value) { home = local; lends = term }) in
+    let all = locals ++ [ ty ] in
+    let keeps = keeps_terms graph values more locals all steps writes in
+    record {
+      keeps = keeps;
+      at = λ job way ((old_type, (own, meaning, is, simple, laid)), gives).
+          let (writing, written) =
+            wrote_type job graph values more locals all term steps writes way.writing
+              (type_means job.frame term (old_type, (own, meaning, is, simple, laid))) in
+          is_given job local term keeps way
+            (record {
+              writing = writing;
+              longer = record { more = [ ty ]; is = refl };
+              fits = omega (fits, length-append locals [ ty ]);
+              are_laid_out = λ index other there. elim (front_or_end locals ty index there) [
+                | inl front ↦
+                    still_laid_out job keeps way.writing other (way.are_laid_out index other front)
+                | inr (_, same) ↦
+                    subst (IsLaidOut job (state later graph more all)) same
+                      (term, own, written, meaning, laid)
+              ];
+              gives = gives;
+              had_none = nowhere;
+              houses = houses values value local term (
+                  omega only (way.count, row_count job.is_frame,
+                    is_listed job.frame value λ idle. false≢true (rw idle at gives)));
+              has_type = (ty, at_end locals ty, written);
+              no_variable = inr way.has_room.0;
+              is_free = λ other same. absurd (elim (way.each other) [
+                | inl nowhere ↦ omega (nowhere, same, fits)
+                | inr (inl (_, within, is_home, _)) ↦ omega (within, is_home, same, way.has_room.0,
+                    job.is_frame.counts.0, job.is_frame.counts.1)
+                | inr (inr (_, its)) ↦ omega (its.is_local, same)
+              ]);
+            })
+            meaning;
+    }
 
-    mod _ {opened : List (Body × Open)} {around : Body} {statement : Open} {it : Now}
-        {row : Instruction} (was : IsInside ((around, statement) ∷ opened) it)
-        (is : IsRow it row true) (writer : Writer) (body : Body)
-        (closed : (body ≡ it.p.writer.body) × (writer.body ≡ around)) where
-      abbrev waits : Waits was.around.0 was.start around statement
-      waits = was.around.1
-
-      abbrev Has : Type 1
-      Has = HasBody store (with_writer it writer).p statement body
-
-      pub has_body : Has
-      has_body = record {
-        row = waits.row;
-        old = waits.old;
-        start = was.start;
-        terms = it.terms;
-        graph = it.graph;
-        position = it.position + 1;
-        can = can_open waits.within waits.is_row waits.opener;
-        is_open = waits.is_open;
-        wrote = rw closed.0 (at_closer was.within writer is);
-        outer = closed.1 ∙ waits.outer;
-      }
-
-      abbrev before : IsInside opened waits.old
-      before = record { start = was.around.0; within = waits.within; around = was.around.2 }
-
-      pub goes_out : (new : Packer)
-          → ((has : Has) → Continues has new None)
-          → IsInside opened (now it.terms it.graph new (it.position + 1))
-      unfolding has_body
-      goes_out _ step =
-          goes_on before (past_statement waits.within waits.is_row _ waits.opener (step has_body))
-
-      pub goes_in_again : (new : Packer) (more : Open) (next : Body) (inner : Writer)
-          → ((has : Has) → Continues has new (Some more))
-          → (next ≡ new.writer.body) × (body_of inner.body ≡ Mir.skip)
-          → IsInside
-              ((next, more) ∷ opened)
-              (with_writer (now it.terms it.graph new (it.position + 1)) inner)
-      unfolding has_body
-      goes_in_again _ _ next inner step =
-          goes_in next inner before waits.is_row waits.opener (step has_body)
+pub takes_home : (terms : Terms) (values : List Usage) (locals : List Ty) (value term earlier : ℕ)
+    → (usage_at values value).home ≡ no_home
+    → (value < length values) × (term + 1 < 2 ^ 32)
+    → IsSpare values value term earlier
+    → let local = (usage_at values earlier).home in
+      let taken = set values earlier (record (usage_at values earlier) { lends = no_home }) in
+      GivesLocal terms terms values
+        (set taken value (record (usage_at taken value) { home = local; lends = term }))
+        locals locals value term local
+takes_home terms values locals value term earlier nowhere (inside, small) spare _ _ graph _ =
+    let local = home_in values earlier in
+    let listed : earlier < length values = omega (inside, spare.is_earlier) in
+    let middle = taken values earlier listed in
+    let last = houses middle value local term (omega (inside, length-set values earlier _)) in
+    let housed = houses_after values earlier listed last in
+    let keeps : Keeps (state terms graph values locals) (state terms graph _ locals) = record {
+      changes = (keeps_itself (state terms graph values locals)).changes;
+    } in
+    record {
+      keeps = keeps;
+      at = λ job way ((_, (_, meaning, _, _, _)), gives).
+          let lends : Lends job (state terms graph values locals) earlier term =
+            elim (way.lenders earlier) [
+              | inl no_type ↦ absurd (omega (no_type, spare.lends, small))
+              | inr (_, it) ↦ rw spare.lends at it
+            ] in
+          let stops : (other : ℕ)
+              → other < value
+              → lent_in middle other ≡ no_home
+              → lent_in (set middle value _) other ≡ no_home =
+            λ other early no_type. elim (last.lenders other λ p. omega (p, early)) [
+              | inl none_now ↦ none_now
+              | inr same ↦ same ∙ no_type
+            ] in
+          is_given job local term keeps way
+            (record {
+              writing = record {
+                holds = way.writing.holds;
+                output = way.writing.output;
+                reads = way.writing.reads;
+              };
+              longer = is_itself locals;
+              fits = way.has_room.1;
+              are_laid_out = way.are_laid_out;
+              gives = gives;
+              had_none = nowhere;
+              houses = housed;
+              has_type = lends.has_type;
+              no_variable = lends.own.no_variable;
+              is_free = λ other same.
+                  let latest = lends.is_latest other same in
+                  let early : other < value = omega (latest, spare.is_earlier) in
+                  by_cases (eqb other earlier)
+                    (λ p.
+                      let is_it : other ≡ earlier = grind_qf only p in
+                      (early, rw is_it (omega (way.lasts earlier, spare.is_over)),
+                        stops other early
+                          (ap (lent_in middle) is_it ∙ is_taken values earlier listed)))
+                    λ p.
+                      let before : other < earlier = grind_qf only (p, latest) in
+                      (early, omega (lends.own.after_others other same before, spare.is_earlier),
+                        elim (housed.lenders other λ q. omega (q, early)) [
+                          | inl none_now ↦ none_now
+                          | inr alike ↦ elim (way.lenders other) [
+                            | inl no_type ↦ alike ∙ no_type
+                            | inr (_, its) ↦
+                                absurd (omega (before, its.is_latest earlier (sym same)))
+                          ]
+                        ]);
+            })
+            meaning;
+    }

@@ -1,663 +1,1225 @@
--- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
+-- Copyright (c) 2026 Lean FRO, LLC. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
+-- Authors: Paul Reichert
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about `List.min?` and `List.max?`.
+-- The proof of `List.min_on-append` uses associativity of `min_on` and applies `List.foldl_assoc`.
+-- The proof of `List.min_idx_on-append` is analogous, but the aggregation operation depends on the
+-- length of the lists to combine. After proving associativity of the aggregation operation, the
+-- proof closely follows the proof of `List.foldl_assoc`.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-use mathlib.Core.Core.Eq
-use mathlib.Core.Data.Bool.Bool
-from mathlib.Core.Data.List.Basic use List-has_membership
+from mathlib.Algebra.Arithmetic.Nat use antisymm_le as Nat-antisymm_le
+from mathlib.Algebra.Arithmetic.NatOrder use is_linear_order, lawful_order_lt
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Base.Solve use ◌&◌
+from mathlib.Core.Core use
+    Decidable-subsingleton, Pi-subsingleton, True-inhabited, dite-eq_right, ite-eq_left,
+    ite-eq_right
+from mathlib.Core.Data.List.Basic use List-decidable_b_all
 from mathlib.Core.Data.Order.Classes use
-    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearOrder-to_is_partial_order,
-    Std-IsLinearPreorder-to_is_preorder, Std-LawfulOrderMax-to_lawful_order_sup,
-    Std-LawfulOrderMin-to_lawful_order_inf
+    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearPreorder-to_is_preorder
 from mathlib.Core.Data.Order.Lemmas use
-    Std-antisymm_le, Std-has_max_subtype, Std-idempotent_op_max, Std-idempotent_op_min,
-    Std-lawful_order_left_leaning_max, Std-lawful_order_left_leaning_min,
-    Std-max_eq_or_of_left_leaning, Std-min_eq_or_of_left_leaning, Std-refl_le
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le, Subtype-has_min
-use mathlib.Core.Ext.Subtype
-from mathlib.Core.Prelude use Nat-decidable_eq, id, none-at, if◌then◌else◌
-from mathlib.Core.SimpLemmas use ite-eq_right_of_eq-false
-from mathlib.Instances.Parts.Base use basics
+    Classical-Order-lawful_order_lt, Std-asymm_lt, Std-has_trans_le, Std-has_trans_lt, Std-refl_le,
+    Std-total_le
+from mathlib.Core.Data.Order.MinMaxOn use min_on, min_on-eq_left, min_on-eq_right
+from mathlib.Core.Data.Order.Opposite use
+    Std-OppositeOrderInstances-decidable_le_opposite,
+    Std-OppositeOrderInstances-is_linear_preorder_opposite,
+    Std-OppositeOrderInstances-lawful_order_lt_opposite, Std-OppositeOrderInstances-le_refl_opposite
+use mathlib.Core.Data.Order.Opposite.Le
+use mathlib.Core.Data.Order.Opposite.Lt
+from mathlib.Core.GetElem use get_elem, get_elem_congr, ◌⟬◌⟭'◌
+from mathlib.Core.Prelude use
+    Decidable-coded, DecidableLe, List-decidable_eq_nil, Nat-decidable_eq, Nat-has_min, decide,
+    dite, ite, nonempty_of_inhabited, of_decide-eq-false, if◌then◌else◌
+from mathlib.Core.PropLemmas use ite-eq_left_iff
+use mathlib.Core.PropLemmas.Decidable
+from mathlib.Core.SimpLemmas use
+    and-false, dite-eq_right_of_eq-false, false-and, false-or, ite-cond_congr, ite_congr,
+    not-false-eq-true
+from mathlib.Instances.Parts.Base use basics, class_codes, decidables, lists
 from mathlib.Prelude.Base use
-    Coded, Le, List, Max, Min, Option, Subtype, ap, ap_proof, dec, enc, false, fun_ext⁻, in_eq, law,
-    no_confusion_of_nat, none, obtain, or_elim, or_inl, out_eq, out_false, recode, refl, some,
-    subst, suc, sym, true, via_iff, zero, ℕ, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⊓◌, ◌⊔◌
+    Coded, El, Eqᵖ, Le, List, Lt, Option, ap, ap_proof, ap₂, by_em, dec, enc, eq-false, false-∨,
+    fun_ext, in_eq, in_not, in_refl, in_true, law, logic, none, obtain, obtain₂, or_elim, or_inl,
+    or_inr, out_eq, out_false, out_not, out_or, propext, refl, some, subst, subst⁻¹, suc,
+    suppose_not, sym, true, via, via_iff, witness₂, zero, ¬ᵖ_elim, Ω, ℕ, ℕ#, ↔-false, ∃, ∃₂,
+    ≡ᵖ_intro, ⊥ᵖ, ¬ᵖ◌, ◌++◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌≭◌, ◌⬝◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Logic use prop, tauto
 from std.List use [], ◌∷◌
 from std.Logic use ◌≢◌
-
+use std.Logic.Iff
+mod False where
+  pub from mathlib.Base.Lemmas.False use «elim»
 pub mod List where
-  pub from mathlib.Core.Data.List.Attach.List use attach-cons, foldl-attach, mem-attach
-  pub from mathlib.Core.Data.List.Basic.List use Pairwise, foldl-cons, head, head?-cons, replicate
+  pub from mathlib.Base.Std.Types.List use cons, nil
+  pub from mathlib.Core.Data.List.Basic.List use
+      append-nil, drop-eq-nil_of_le, length-append, replicate
+  pub from mathlib.Core.Data.List.BasicAux.List use get_elem-append_left, get_elem-append_right
   pub from mathlib.Core.Data.List.Lemmas.List use
-      cons-ne-nil, foldl-hom, foldl-map, foldl_assoc, head?-eq-some-head, mem-cons, mem-cons_of_mem,
-      mem-cons_self, ne-nil_of_mem, not-mem-nil
-  pub from mathlib.Core.Data.List.Pairwise.List use rel_of_Pairwise-cons
-  pub from mathlib.Core.Data.List.Sublist.List use cons-sublist-cons
-  pub from mathlib.Core.Prelude.List use nil-at
-  unfoldable pub from mathlib.Core.Data.List.Attach.List use attach, attach_with, pmap
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use head?, max, max?, min, min?
-  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx, foldl
-
-  pub mod Pairwise where
-    pub from mathlib.Core.Data.List.Pairwise.List.Pairwise use sublist
-
-  pub mod Sublist where
-    pub from mathlib.Core.Data.List.Basic.List.Sublist use cons
-    pub from mathlib.Core.Data.List.Sublist.List.Sublist use refl
-
+      append-eq-nil_iff, append-eq-nil_iffᵖ, cons-ne-nil, foldl-append, mem-cons, mem_iff_get_elem,
+      ne-nil_of_mem, not-mem-nil, replicate-eq-nil_iff
+  pub from mathlib.Core.Data.List.MinMaxOn.List use
+      apply_min_on-le_of_mem, le_apply_min_on_iff, min_on-cons, min_on-singleton
+  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use mem-take_iff_get_elem
+  pub from mathlib.Core.Data.List.Sublist.List use mem_of_mem-drop
+  pub from mathlib.Core.Data.List.TakeDrop.List use
+      drop-drop, drop-eq-nil_iff, ne-nil_of_take-ne-nil, take-append-drop, take-eq-nil_iff,
+      take-eq-nil_iff-prop_ext_nil, take-succ-eq-append-get_elem, take_of_length-le
+  pub from mathlib.Core.GetElem.List use get_elem-mem, has_get_elem
+  pub from mathlib.Core.Prelude.List use length, nil-at
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use drop, head, take
+  unfoldable pub from mathlib.Core.Data.List.MinMaxOn.List use max_on, min_on
+  unfoldable pub from mathlib.Core.Prelude.List use foldl
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ne_of_gt, pos_of_ne-zero
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-sub_cancel_left, add_assoc, add_comm, le_of_eq, lt-succ_of_lt, ne-zero_of_lt, not-ltᵖ,
+      succ-ne_self, succ-ne_selfᵖ, zero-add
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff, add-eq-zero_iffᵖ
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le-succ_of_le, le_refl, le_trans, lt-succ_self, lt_irrefl, lt_of_lt_of_le, zero-lt-succ
 mod Option where
-  pub from mathlib.Core.Core.Option use some-inj, some-inj_eq
   pub from mathlib.Core.Data.Option.Basic.Option use get, is_some
-  pub from mathlib.Core.Data.Option.Lemmas.Option use
-      map-eq-some_iff, map-id-fun', map-pmap, pmap-eq-map
-  pub from mathlib.Core.Prelude.Option use get_d, map
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
-  unfoldable pub from mathlib.Core.Data.Option.Instances.Option use pmap
-  unfoldable pub from mathlib.Core.Prelude.Option use ctor_idx
+  pub from mathlib.Core.Data.Option.Instances.Option use some_inj
+  pub from mathlib.Core.Data.Option.Lemmas.Option use is_some_of_eq-some
 
 mod Std where
-  pub from mathlib.Core.Core.Std use Antisymm, Associative, IdempotentOp
-  pub from mathlib.Core.Data.Order.Classes.Std use
-      IsLinearOrder, LawfulOrderInf, LawfulOrderMax, LawfulOrderMin, LawfulOrderSup, MaxEqOr,
-      MinEqOr
+  pub from mathlib.Core.Core.Std use Refl
+  pub from mathlib.Core.Data.Order.Classes.Std use IsLinearPreorder, LawfulOrderLt
   pub from mathlib.Core.Data.Order.Lemmas.Std use
-      idempotent_op_max, le-min_iff, le_antisymm, le_refl, max-le_iff
+      irrefl, le_antisymm, le_refl, le_trans, lt_irreflᵖ, not-le
 
-  pub mod IdempotentOp where
-    pub from mathlib.Core.Core.Std.IdempotentOp use idempotent
+  pub mod OppositeOrderInstances where
+    pub from mathlib.Core.Data.Order.Opposite.Std.OppositeOrderInstances use
+        is_linear_preorder_opposite
+    unfoldable pub from mathlib.Core.Data.Order.Opposite.Std.OppositeOrderInstances use
+        decidable_le_opposite
 
-  pub mod IsLinearOrder where
-    pub from mathlib.Core.Data.Order.Lemmas.Std.IsLinearOrder use
-        of_refl_of_antisymm_of_LawfulOrderMax
-
-  pub mod LawfulOrderMax where
-    pub from mathlib.Core.Data.Order.Factories.Std.LawfulOrderMax use of_max-le_iff
-
-  pub mod MaxEqOr where
-    pub from mathlib.Core.Data.Order.Classes.Std.MaxEqOr use max-eq-or
-
-  pub mod MinEqOr where
-    pub from mathlib.Core.Data.Order.Classes.Std.MinEqOr use min-eq-or
-
-  pub mod Refl where
-    pub from mathlib.Core.Core.Std.Refl use mk
+mod Root where
+  pub from mathlib.Core.Data.Order.MinMaxOn use min_on
 
 pub mod List where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ where
-    -- ## Minima and maxima
+  mod _ {ℓ κ} {β : Type ℓ} {α : Type κ} where
+    unfoldable pub min_idx_on-go :
+        ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (x : α) (i j : ℕ) (xs : List α) → ℕ
+    min_idx_on-go f _ k _ [] = k
+    min_idx_on-go f x' k j' (y ∷ ys) =
+        if f x' ≤ᵖ f y then min_idx_on-go f x' k (j' + 1) ys else min_idx_on-go f y j' (j' + 1) ys
 
-    -- ### min?
+    -- Returns the index of an element of the non-empty list `xs` that minimizes `f`.
+    -- If `x, y` are such that `f x ≡ f y`, it returns the index of whichever comes first
+    -- in the list.
+    --
+    -- The correctness of this function assumes `β` to be linearly pre-ordered.
+    unfoldable pub min_idx_on :
+        ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (xs : List α) (h : xs ≢ []) → ℕ
+    min_idx_on f xs h =
+        (elim xs as (λ x. x ≭ [] → ℕ) [
+          | [] ↦ λ h. False.elim (absurd (out_false (h ⬝ in_refl)))
+          | y ∷ ys ↦ λ _. min_idx_on-go f y 0 1 ys
+        ])
+          (enc h)
 
-    pub min?-nil : min? {α = α} [] ≡ none
-    unfolding min?
-    min?-nil = refl
+    mod _ ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (xs : List α) where
+      -- Returns the index of an element of `xs` that minimizes `f`. If `x, y`
+      -- are such that `f x ≡ f y`, it returns the index of whichever comes first in the list.
+      -- Returns `none` if the list is empty.
+      --
+      -- The correctness of this function assumes `β` to be linearly pre-ordered.
+      unfoldable pub min_idx_on? : Option ℕ
+      min_idx_on? = elim xs [
+        | [] ↦ none
+        | y ∷ ys ↦ some (min_idx_on f (y ∷ ys) λ x. cc only (sym x))
+      ]
 
-    pub min?-singleton : {x : α} → min? [ x ] ≡ some x
-    unfolding foldl min?
-    min?-singleton = refl
+      -- Returns the index of an element of the non-empty list `xs` that maximizes `f`.
+      -- If `x, y` are such that `f x ≡ f y`, it returns the index of whichever comes first
+      -- in the list.
+      --
+      -- The correctness of this function assumes `β` to be linearly pre-ordered.
+      unfoldable pub max_idx_on : (h : xs ≢ []) → ℕ
+      max_idx_on h = min_idx_on ⦃leβ = Le.opposite leβ⦄ f xs h
 
-    pub min?-cons' : {x : α} {xs : List α} → min? (x ∷ xs) ≡ some (foldl ◌⊓◌ x xs)
-    unfolding min?
-    min?-cons' = refl
+    -- Returns the index of an element of `xs` that maximizes `f`. If `x, y`
+    -- are such that `f x ≡ f y`, it returns the index of whichever comes first in the list.
+    -- Returns `none` if the list is empty.
+    --
+    -- The correctness of this function assumes `β` to be linearly pre-ordered.
+    unfoldable pub max_idx_on? :
+        ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (xs : List α) → Option ℕ
+    max_idx_on? ⦃leβ⦄ f xs = min_idx_on? ⦃leβ = Le.opposite leβ⦄ f xs
 
-    pub min?-cons : ⦃h : Std.Associative (◌⊓◌ {α = α})⦄ {x : α} {xs : List α}
-        → min? (x ∷ xs) ≡ some (Option.elim (min? xs) x (x ⊓◌))
-    unfolding foldl min? Option.elim
-    min?-cons {xs = []} = refl
-    min?-cons {xs = y ∷ ys} = ap some (foldl_assoc {l = ys})
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    pub max_idx_on-eq-min_idx_on :
+        ⦃le : Le β⦄ {x : DecidableLe β} {f : α → β} {xs : List α} {h : xs ≢ []}
+        → let instance d = x in max_idx_on f xs h ≡ min_idx_on ⦃leβ = Le.opposite le⦄ f xs h
+    unfolding max_idx_on
+    max_idx_on-eq-min_idx_on = refl
 
-    pub min?-eq-none_iff : {xs : List α} → min? xs ≡ none ↔ xs ≡ []
-    unfolding ctor_idx min? Option.ctor_idx
-    min?-eq-none_iff {xs} = go xs
+    mod _ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {x : α} {i j : ℕ} {xs : List α} where
+      min_idx_on-go-lt-length-add : (h : i < j) → min_idx_on-go f x i j xs < length xs + j
+      unfolding min_idx_on-go
+      min_idx_on-go-lt-length-add h = g x i j xs h
+        where
+          g : (x : α) (i j : ℕ) (xs : List α) → i < j → min_idx_on-go f x i j xs < length xs + j
+          g x i j [] h = rw (Nat.zero-add j) h
+          g x i j (y ∷ ys) h =
+              let e : length ys + (j + 1) ≡ length (y ∷ ys) + j = omega nat_arith in
+              by_em (El (f x ≤ᵖ f y))
+                (λ c. rw (ite-eq_left c) (rw e at (g x i (j + 1) ys (Nat.lt-succ_of_lt h))))
+                λ n. rw (ite-eq_right n) (rw e at (g y j (j + 1) ys (Nat.lt-succ_self j)))
+
+      min_idx_on-go-eq_of_forall_le :
+          (h : (y : α) → y ∈ xs → f x ≤ f y) → min_idx_on-go f x i j xs ≡ i
+      unfolding min_idx_on-go
+      min_idx_on-go-eq_of_forall_le h = g j xs h
+        where
+          g : (j : ℕ) (xs : List α) → ((y : α) → y ∈ xs → f x ≤ f y) → min_idx_on-go f x i j xs ≡ i
+          g j [] h = refl
+          g j (y ∷ ys) h =
+              rw (ite-eq_left (h y (mem-cons.1 (or_inl refl))))
+                (g (j + 1) ys λ z hz. h z (mem-cons.1 (or_inr hz)))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} {k : ℕ} {y : α} {ys : List α}
+      (h : drop k xs ≡ y ∷ ys) where
+    exists_get_elem-eq_of_drop-eq-cons : ∃ λ (hlt : k < length xs). xs ⟬ k ⟭' hlt ≡ y
+    unfolding drop
+    exists_get_elem-eq_of_drop-eq-cons = g xs k h
       where
-        go : (l : List α) → min? l ≡ none ↔ l ≡ []
-        go [] = (λ _. refl, λ _. refl)
-        go (p ∷ ps) = (λ e. absurd (out_false (no_confusion_of_nat Option.ctor_idx e)),
-            λ e. absurd (out_false (no_confusion_of_nat ctor_idx e)))
+        g : (l : List α) (n : ℕ)
+            → drop n l ≡ y ∷ ys
+            → ∃ λ hlt. get_elem {valid = λ as' i. i <ᵖ length as'} l n hlt ≡ y
+        g [] zero e = absurd (cc only e)
+        g [] (suc n) e = absurd (cc only e)
+        g (a ∷ l) zero e = ∣ (Nat.zero-lt-succ (length l), cc only e) ∣₁
+        g (a ∷ l) (suc n) e =
+            obtain (g l n e)
+              λ p q. let r : suc n < length (a ∷ l) = omega only (nat_arith, p) in ∣ (r, q) ∣₁
 
-    pub is_some-min?_iff : {xs : List α} → Option.is_some (min? xs) ≡ true ↔ xs ≢ []
-    unfolding min?
-    is_some-min?_iff {xs = []} =
-        (λ e. absurd (out_false (rw Bool.false-eq-true at (enc e))), λ n. absurd (n refl))
-    is_some-min?_iff {xs = a ∷ l} =
-        (λ _ e. subst (λ l. elim l [ [] ↦ ⊥ | _ ∷ _ ↦ Unit ]) e tt, λ _. refl)
+    take-succ-eq-append_of_drop-eq-cons : take (k + 1) xs ≡ take k xs ++ y ∷ []
+    take-succ-eq-append_of_drop-eq-cons =
+        obtain exists_get_elem-eq_of_drop-eq-cons λ hlt e. rw (take-succ-eq-append-get_elem hlt, e)
 
-    pub is_some-min?_of_mem : {l : List α} {a : α} (h : a ∈ l) → Option.is_some (min? l) ≡ true
-    unfolding min?
-    is_some-min?_of_mem {l = []} h = absurd (not-mem-nil h)
-    is_some-min?_of_mem {l = b ∷ l} h = refl
+  pub min_idx_on-eq-go-drop-take-ne-nil {ℓ κ} :
+      {α : Type κ} ⦃cα : Coded α⦄ {xs : List α} (h : xs ≢ []) {k : ℕ} (i : ℕ) (hlt : i < length xs)
+      → take (k + 1) xs ≢ []
+  unfolding take
+  min_idx_on-eq-go-drop-take-ne-nil {xs} h {k} i hlt =
+      elim xs as (λ t. xs ≡ t → take (k + 1) xs ≢ []) [
+        | nil ↦ λ h'. dec (tauto (◌&◌ (enc h) (in_eq h')) (reify prop) tt)
+        | cons _ _ ↦ λ h. rw h λ h. cc only h
+      ]
+        refl
 
-    pub is_some-min?_of_ne-nil : {l : List α} (hl : l ≢ []) → Option.is_some (min? l) ≡ true
-    is_some-min?_of_ne-nil hl = is_some-min?_iff.1 hl
-
-    pub min?-eq-head? : {l : List α} (h : Pairwise (λ a b. a ⊓ b ≡ᵖ a) l) → min? l ≡ head? l
-    unfolding foldl head? min?
-    min?-eq-head? {l = []} h = refl
-    min?-eq-head? {l = x ∷ l} h = min?-cons' {xs = l} ∙ ap some (g x l h) ∙ sym (head?-cons {l = l})
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄
+      ⦃dβ : DecidableLe β⦄ where
+    min_idx_on-eq-go-drop :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α} (h : xs ≢ []) {k : ℕ}
+        → ∃₂ λ (i : ℕ) (hlt : i < length xs).
+          i ≤ k
+          × (xs ⟬ i ⟭' hlt
+                ≡ min_on f (take (k + 1) xs) (λ x.
+                  out_not
+                    (coe 1 0
+                      (j. El (
+                        ¬ᵖ (coe 1 0
+                            (l. take-eq-nil_iff-prop_ext_nil {l = xs} {k = k + 1} l ≡ xs ≡ᵖ [])
+                            (coe 0 1 (l. k + 1 ≡ᵖ 0 ∨ᵖ xs ≡ᵖ [] ≡ false-or (xs ≡ᵖ []) l) λ i.
+                              (coe 1 0 (l. Nat.add-eq-zero_iffᵖ {n = k} {m = 1} l ≡ ⊥ᵖ) (
+                                  coe 0 1
+                                    (l. k ≡ᵖ 0 ∧ᵖ ℕ# 1 ≡ᵖ 0 ≡ and-false (k ≡ᵖ 0) l)
+                                    λ i. k ≡ᵖ 0 ∧ᵖ Nat.succ-ne_selfᵖ 0 i))
+                                i
+                              ∨ᵖ xs ≡ᵖ []))
+                          j))
+                      (in_not λ x. h (out_eq x)))
+                    (in_eq x))
+              × min_idx_on f xs h
+                ≡ min_idx_on-go f
+                    (min_on f (take (k + 1) xs) (min_idx_on-eq-go-drop-take-ne-nil {ℓ, κ} h i hlt))
+                    i
+                    (k + 1)
+                    (drop (k + 1) xs))
+    unfolding min_idx_on min_idx_on-go drop foldl min_on take
+    min_idx_on-eq-go-drop {f} {xs = []} h = absurd (h refl)
+    min_idx_on-eq-go-drop {f} {xs = y ∷ ys} h {k} = aux k
       where
-        g : (x : α) (l : List α) → Pairwise (λ a b. a ⊓ b ≡ᵖ a) (x ∷ l) → foldl ◌⊓◌ x l ≡ x
-        g x [] p = refl
-        g x (y ∷ l) p =
-            ap (λ b. foldl ◌⊓◌ b l) (out_eq (rel_of_Pairwise-cons p mem-cons_self))
-            ∙ g x l (Pairwise.sublist (cons-sublist-cons.1 (Sublist.cons y (Sublist.refl l))) p)
+        step : (n i : ℕ) (hlt : i < length (y ∷ ys))
+            → i ≤ n
+            → (y ∷ ys) ⟬ i ⟭' hlt ≡ foldl (mathlib.Core.Data.Order.MinMaxOn.min_on f) y (take n ys)
+            → min_idx_on-go f y 0 1 ys
+              ≡ min_idx_on-go f
+                  (foldl (mathlib.Core.Data.Order.MinMaxOn.min_on f) y (take n ys))
+                  i
+                  (n + 1)
+                  (drop n ys)
+            → (l : List α) → drop n ys ≡ l
+            → ∃₂ λ (j : ℕ) (hlt' : j < length (y ∷ ys)).
+              j ≤ suc n
+              × ((y ∷ ys) ⟬ j ⟭' hlt'
+                    ≡ foldl (mathlib.Core.Data.Order.MinMaxOn.min_on f) y (take (suc n) ys)
+                  × min_idx_on-go f y 0 1 ys
+                    ≡ min_idx_on-go f
+                        (foldl (mathlib.Core.Data.Order.MinMaxOn.min_on f) y (take (suc n) ys))
+                        j
+                        (suc n + 1)
+                        (drop (suc n) ys))
+        step n i hlt hi hget hgo [] hd =
+            let hl : length ys ≤ n = drop-eq-nil_iff.0 hd in
+            witness₂ i hlt (Nat.le-succ_of_le hi,
+              (rw (take_of_length-le (Nat.le-succ_of_le hl)) (rw (take_of_length-le hl) at hget),
+              rw (drop-eq-nil_iff.1 (Nat.le-succ_of_le hl)) (rw hd at hgo)))
+        step n i hlt hi hget hgo (z ∷ zs) hd =
+            let hM : foldl (Root.min_on f) y (take (suc n) ys)
+                ≡ Root.min_on f (foldl (Root.min_on f) y (take n ys)) z =
+              rw (take-succ-eq-append_of_drop-eq-cons hd, foldl-append) refl in
+            let hd' : drop (suc n) ys ≡ zs = sym (drop-drop {i = 1} {j = n}) ∙ ap (drop 1) hd in
+            by_em (f (foldl (Root.min_on f) y (take n ys)) ≤ f z)
+              (λ e. witness₂ i hlt (Nat.le-succ_of_le hi, (hget ∙ sym (hM ∙ min_on-eq_left e),
+                rw (hd', hM, min_on-eq_left e) ((rw hd at hgo) ∙ ite-eq_left {h = dβ _ _} e))))
+              λ e. obtain (exists_get_elem-eq_of_drop-eq-cons {xs = y ∷ ys} hd) λ hlt' hz.
+                witness₂ (suc n) hlt' (Nat.le_refl _, (hz ∙ sym (hM ∙ min_on-eq_right e),
+                  rw (hd', hM, min_on-eq_right e) ((rw hd at hgo) ∙ ite-eq_right {h = dβ _ _} e)))
 
-    pub min?-mem : ⦃meoα : Std.MinEqOr α⦄ {a : α} {xs : List α} → min? xs ≡ some a → a ∈ xs
-    unfolding foldl min?
-    min?-mem {a} {xs = []} h = subst P (sym h) tt
+        aux : (n : ℕ)
+            → ∃₂ λ (i : ℕ) (hlt : i < length (y ∷ ys)).
+              i ≤ n
+              × ((y ∷ ys) ⟬ i ⟭' hlt ≡ foldl (Root.min_on f) y (take n ys)
+                  × min_idx_on-go f y 0 1 ys
+                    ≡ min_idx_on-go f (foldl (Root.min_on f) y (take n ys)) i (n + 1) (drop n ys))
+        aux zero = witness₂ 0 (Nat.zero-lt-succ _) (Nat.le_refl _, (refl, refl))
+        aux (suc n) = obtain₂ (aux n) λ i hlt hr. step n i hlt hr.0 hr.1.0 hr.1.1 (drop n ys) refl
+
+    pub min_idx_on-nil-eq_iff_true :
+        {f : α → β} {x : ℕ} (h : nil-at ≢ []) → min_idx_on f [] h ≡ x ↔ Unit {0}
+    min_idx_on-nil-eq_iff_true h = search
+
+    pub min_idx_on-nil-eq_iff_false :
+        {f : α → β} {x : ℕ} (h : nil-at ≢ []) → min_idx_on f [] h ≡ x ↔ ⊥
+    min_idx_on-nil-eq_iff_false h = search
+
+    pub min_idx_on-singleton : {x : α} {f : α → β}
+        → min_idx_on f [ x ] (λ x'. of_decide-eq-false (λ _. decide (x ∷ [] ≡ᵖ [])) (in_eq x')) ≡ 0
+    unfolding min_idx_on min_idx_on-go
+    min_idx_on-singleton = refl
+
+    pub min_idx_on-lt-length :
+        {f : α → β} {xs : List α} (h : xs ≢ []) → min_idx_on f xs h < length xs
+    unfolding min_idx_on
+    min_idx_on-lt-length {xs = []} h = absurd (h refl)
+    min_idx_on-lt-length {xs = y ∷ ys} h = min_idx_on-go-lt-length-add (Nat.zero-lt-succ 0)
+
+    pub min_idx_on-le_of_apply_get_elem-le_apply_min_on :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α} (h : xs ≢ []) {k : ℕ}
+        (hi : k < length xs) (hle : f (xs ⟬ k ⟭' hi) ≤ f (min_on f xs h))
+        → min_idx_on f xs h ≤ k
+    min_idx_on-le_of_apply_get_elem-le_apply_min_on {f} h {k} hi hle =
+        obtain₂ (min_idx_on-eq-go-drop {f = f} h) λ (_ : ℕ) w (hi', (_, h'')). rw h'' (
+          Nat.le_trans
+            (Nat.le_of_eq (
+              min_idx_on-go-eq_of_forall_le λ _ hy.
+                Std.le_trans
+                  (apply_min_on-le_of_mem {f = f}
+                    (mem-take_iff_get_elem.1 (witness₂ k (omega only (nat_arith, hi, w)) refl)))
+                  (Std.le_trans hle (apply_min_on-le_of_mem {f = f} (mem_of_mem-drop hy)))))
+            hi')
+
+    pub apply_min_on-lt_apply_get_elem_of_lt-min_idx_on-lt-length :
+        {f : α → β} {xs : List α} (h : xs ≢ []) {k : ℕ} (hk : k < min_idx_on f xs h) → k < length xs
+    apply_min_on-lt_apply_get_elem_of_lt-min_idx_on-lt-length {f} h hk =
+        omega only (nat_arith, hk, min_idx_on-lt-length {f = f} h)
+
+    pub apply_min_on-lt_apply_get_elem_of_lt-min_idx_on :
+        ⦃ltβ : Lt β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β}
+        {xs : List α} (h : xs ≢ []) {k : ℕ} (hk : k < min_idx_on f xs h)
+        → f (min_on f xs h)
+          < f (xs ⟬ k ⟭' apply_min_on-lt_apply_get_elem_of_lt-min_idx_on-lt-length h hk)
+    apply_min_on-lt_apply_get_elem_of_lt-min_idx_on h hk = Std.not-le.0 λ hle. absurd (
+        Nat.lt_irrefl _
+          (Nat.lt_of_lt_of_le hk (min_idx_on-le_of_apply_get_elem-le_apply_min_on h _ hle)))
+
+    pub get_elem-min_idx_on : ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α} (h : xs ≢ [])
+        → xs ⟬ min_idx_on f xs h ⟭' min_idx_on-lt-length h ≡ min_on f xs h
+    unfolding min_idx_on-go
+    get_elem-min_idx_on {f} {xs} h = obtain₂ (min_idx_on-eq-go-drop h) λ i l (_, (q, e)).
+        let e' : min_idx_on f xs h ≡ i = rw (drop-eq-nil_of_le (omega nat_arith)) at e in
+        ap_proof (get_elem ⦃inst = has_get_elem⦄ xs) e' (min_idx_on-lt-length h)
+        ∙ q
+        ∙ ap_proof (min_on f) (take_of_length-le {i = length xs + 1} (omega only (nat_arith, h))) (
+            simp
+              (take-eq-nil_iff, Nat.add-eq-zero_iff, ↔-false (Nat.succ-ne_self 0), false-∨, logic)
+              h)
+
+  pub le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length {ℓ} :
+      {α : Type ℓ} {xs : List α} {i : ℕ} (hi : i < length xs) (j : ℕ) → j < i → j < length xs
+  le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length hi j h = omega only (nat_arith, hi, h)
+
+  pub le-min_idx_on_of_apply_get_elem-lt_apply_get_elem {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄
+      ⦃ltβ : Lt β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β}
+      {xs : List α} (h : xs ≢ []) {i : ℕ} (hi : i < length xs)
+      (hi' : (j : ℕ) (x : j < i)
+        → f (xs ⟬ i ⟭' hi)
+          < f (xs ⟬ j ⟭' le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length hi j x))
+      → i ≤ min_idx_on f xs h
+  le-min_idx_on_of_apply_get_elem-lt_apply_get_elem {f} {xs} h {i} hi hi' = suppose_not λ a.
+      (Std.not-le {a = f (min_on f xs h)} {b = f (xs ⟬ i ⟭' hi)}).1
+        (grind only (get_elem-min_idx_on, hi' (min_idx_on f xs h) (simp Std.not-le at a)))
+        (apply_min_on-le_of_mem {xs = xs} {f = f} {y = xs ⟬ i ⟭' hi} (get_elem-mem hi))
+
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄
+      ⦃dβ : DecidableLe β⦄ where
+    pub min_idx_on-le_of_apply_get_elem-le_apply_get_elem :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α} (h : xs ≢ []) {i : ℕ}
+        (hi : i < length xs)
+        (hi' : (j : ℕ) (x : j < length xs) → f (xs ⟬ i ⟭' hi) ≤ f (xs ⟬ j ⟭' x))
+        → min_idx_on f xs h ≤ i
+    min_idx_on-le_of_apply_get_elem-le_apply_get_elem {f} h hi hi' =
+        min_idx_on-le_of_apply_get_elem-le_apply_min_on h hi (
+          (le_apply_min_on_iff {f = f} h).1
+            λ x hx. obtain₂ (mem_iff_get_elem.0 hx) λ j hj e. rw (← e) (hi' j hj))
+
+    mod _ ⦃ltβ : Lt β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β}
+        {xs : List α} (h : xs ≢ []) {i : ℕ} where
+      pub min_idx_on-eq_iff :
+          min_idx_on f xs h ≡ i
+          ↔ ∃ λ (h : i < length xs).
+            ((j : ℕ) (x : j < length xs) → f (xs ⟬ i ⟭' h) ≤ f (xs ⟬ j ⟭' x))
+            × ((j : ℕ) (x : j < i)
+                → f (xs ⟬ i ⟭' h)
+                  < f (xs ⟬ j ⟭' le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length h j x))
+      min_idx_on-eq_iff =
+          (λ a.
+              let g = get_elem-min_idx_on {f = f} h in
+              rw (← a) (
+                ∣ (min_idx_on-lt-length h,
+                  (λ j x.
+                    let q : ne-nil_of_mem (get_elem-mem x) ≡ h = fun_ext λ e. absurd (h e) in
+                    rw (← g) at (rw q at (apply_min_on-le_of_mem {f = f} (get_elem-mem x))),
+                  λ j x. rw (← g) at (apply_min_on-lt_apply_get_elem_of_lt-min_idx_on h x))) ∣₁),
+            λ a. obtain a λ hi (h₁, h₂).
+              Std.le_antisymm (min_idx_on-le_of_apply_get_elem-le_apply_get_elem h (dec hi) h₁)
+                (le-min_idx_on_of_apply_get_elem-lt_apply_get_elem h (dec hi) h₂))
+
+      pub min_idx_on-eq_iff_eq-min_on :
+          min_idx_on f xs h ≡ i
+          ↔ ∃ λ (hi : i < length xs).
+            xs ⟬ i ⟭' hi ≡ min_on f xs h
+            × ((j : ℕ) (hj : j < i)
+                → f (min_on f xs h)
+                  < f (
+                      xs
+                      ⟬ j ⟭' le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length hi j hj))
+      min_idx_on-eq_iff_eq-min_on =
+          (λ a. rw (← a) (
+              ∣ (min_idx_on-lt-length h, (get_elem-min_idx_on h,
+                λ _. apply_min_on-lt_apply_get_elem_of_lt-min_idx_on h)) ∣₁),
+            λ a. obtain a λ hlt (heq, h'').
+              Std.le_antisymm
+                (min_idx_on-le_of_apply_get_elem-le_apply_min_on h hlt (rw heq (Std.le_refl _)))
+                (via
+                  (coe 0 1
+                    (j.
+                      min_idx_on f xs h < i
+                      → f (min_on f xs h) < f (get_elem-min_idx_on {f = f} h j))
+                    (h'' (min_idx_on f xs h)))
+                  (simp
+                    (Std.lt_irreflᵖ ⦃i = Std.irrefl ◌<ᵖ◌⦄ {a = f (min_on f xs h)}, Nat.not-ltᵖ))))
+
+  min_idx_on-go-eq {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄
+      ⦃lpβ : Std.IsLinearPreorder β⦄ {i j : ℕ} {x : α} {xs : List α} {f : α → β}
+      → min_idx_on-go f x i j xs
+        ≡ dite
+            (xs ≡ᵖ [])
+            (λ _. i)
+            λ h. if f x ≤ᵖ f (min_on f xs (dec h)) then i else min_idx_on f xs (dec h) + j
+  unfolding min_idx_on min_idx_on-go min_on
+  min_idx_on-go-eq {α} ⦃dβ⦄ ⦃lpβ⦄ {i} {j} {x} {xs = []} {f} = refl
+  min_idx_on-go-eq {α} ⦃dβ⦄ ⦃lpβ⦄ {i} {j} {x} {xs = [ y ]} {f} =
+      ap (λ n. if f x ≤ᵖ f y then i else n) (sym (Nat.zero-add j))
+      ∙ sym (ap (λ t. if f x ≤ᵖ f t then i else 0 + j) (min_on-singleton {x = y} {f = f}))
+  min_idx_on-go-eq {α} ⦃dβ⦄ ⦃lpβ⦄ {i} {j} {x} {xs = y ∷ z ∷ zs} {f} =
+      cc (λ x' i' j'. min_idx_on-go-eq {i = i'} {xs = z ∷ zs} {f = f})
+      ∙ sym (
+          ap₂ (λ t n. if f x ≤ᵖ f t then i else n + j) (min_on-cons {x = y} {xs = z ∷ zs} {f = f})
+            (min_idx_on-go-eq {i = 0} {xs = z ∷ zs} {f = f}))
+    where
+      ne' : z ∷ zs ≢ []
+      ne' e = of_decide-eq-false refl (in_eq e)
+
+      mo : El (f y ≤ᵖ f (min_on f (z ∷ zs) ne')) → Root.min_on f y (min_on f (z ∷ zs) ne') ≡ y
+      mo c2 = unfold mathlib.Core.Data.Order.MinMaxOn.min_on in ite-eq_left {h = dβ _ _} c2
+
+      mo' :
+          ¬ El (f y ≤ᵖ f (min_on f (z ∷ zs) ne'))
+          → Root.min_on f y (min_on f (z ∷ zs) ne') ≡ min_on f (z ∷ zs) ne'
+      mo' n2 = unfold mathlib.Core.Data.Order.MinMaxOn.min_on in ite-eq_right {h = dβ _ _} n2
+
+      ad : (n : ℕ) → n + (j + 1) ≡ n + 1 + j
+      ad n = ap (n +◌) (Nat.add_comm j 1) ∙ sym (Nat.add_assoc n 1 j)
+
+      cc :
+          ((x' : α) (i' j' : ℕ)
+            → min_idx_on-go f x' i' j' (z ∷ zs)
+              ≡ (if f x' ≤ᵖ f (min_on f (z ∷ zs) ne') then i' else min_idx_on f (z ∷ zs) ne' + j'))
+          → min_idx_on-go f x i j (y ∷ z ∷ zs) ≡ (
+              if f x ≤ᵖ f (Root.min_on f y (min_on f (z ∷ zs) ne'))
+              then i
+              else (if f y ≤ᵖ f (min_on f (z ∷ zs) ne') then 0 else min_idx_on f (z ∷ zs) ne' + 1)
+                + j)
+      cc ih =
+          let V : α → ℕ → ℕ = λ t n. if f x ≤ᵖ f t then i else n in
+          let W : α → ℕ → ℕ = λ t n. V t (n + j) in
+          let m = min_on f (z ∷ zs) ne' in
+          by_em (El (f x ≤ᵖ f y))
+            (λ c1.
+              by_em (El (f y ≤ᵖ f m))
+                (λ c2.
+                  ite-eq_left {h = dβ _ _} c1
+                  ∙ ih x i (j + 1)
+                  ∙ ite-eq_left {h = dβ _ _} (Std.le_trans c1 c2)
+                  ∙ sym (ap₂ W (mo c2) (ite-eq_left {h = dβ _ _} c2) ∙ ite-eq_left {h = dβ _ _} c1))
+                λ n2.
+                  ite-eq_left {h = dβ _ _} c1
+                  ∙ ih x i (j + 1)
+                  ∙ ap (V m) (ad _)
+                  ∙ sym (ap₂ W (mo' n2) (ite-eq_right {h = dβ _ _} n2)))
+            λ n1.
+              by_em (El (f y ≤ᵖ f m))
+                (λ c2.
+                  ite-eq_right {h = dβ _ _} n1
+                  ∙ ih y j (j + 1)
+                  ∙ ite-eq_left {h = dβ _ _} c2
+                  ∙ sym (
+                      ap₂ W (mo c2) (ite-eq_left {h = dβ _ _} c2)
+                      ∙ ite-eq_right {h = dβ _ _} n1
+                      ∙ Nat.zero-add j))
+                λ n2.
+                  ite-eq_right {h = dβ _ _} n1
+                  ∙ ih y j (j + 1)
+                  ∙ ite-eq_right {h = dβ _ _} n2
+                  ∙ ad _
+                  ∙ sym (
+                      ap₂ W (mo' n2) (ite-eq_right {h = dβ _ _} n2)
+                      ∙ ite-eq_right {h = dβ _ _} λ c3.
+                        or_elim (out_or (lpβ.le_total' (f y) (f m))) n2 λ h. n1 (Std.le_trans c3 h))
+
+  pub min_idx_on-cons-cons-ne-nil {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {x : α} {xs : List α} → x ∷ xs ≢ []
+  min_idx_on-cons-cons-ne-nil x' = of_decide-eq-false refl (in_eq x')
+
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄
+      ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ where
+    pub min_idx_on-cons : {x : α} {xs : List α} {f : α → β}
+        → min_idx_on f (x ∷ xs) min_idx_on-cons-cons-ne-nil
+          ≡ dite
+              (xs ≡ᵖ [])
+              (λ _. 0)
+              λ h. if f x ≤ᵖ f (min_on f xs (dec h)) then 0 else min_idx_on f xs (dec h) + 1
+    unfolding min_idx_on
+    min_idx_on-cons = min_idx_on-go-eq
+
+    pub min_idx_on-eq-zero_iff : {xs : List α} {f : α → β} (h : xs ≢ [])
+        → min_idx_on f xs h ≡ 0 ↔ ((x : α) → x ∈ xs → f (head xs h) ≤ f x)
+    unfolding min_idx_on head
+    min_idx_on-eq-zero_iff {xs} {f} h = go xs h
       where
-        P : Option α → Type 0
-        P none = a ∈ nil-at {α = α}
-        P (some _) = Unit
-    min?-mem {a} {xs = x ∷ xs} h = subst (λ b. b ∈ x ∷ xs) (ap get h) (m x xs)
+        C : (y : α) (l : List α) → ((x : α) → x ∈ l → f y ≤ f x) → (x : α) → x ∈ y ∷ l → f y ≤ f x
+        C y l A x hx = or_elim (mem-cons.0 hx) (λ q. rw q (Std.le_refl (f y))) λ m. A x m
+
+        H : (y : α) (l : List α) (p : l ≢ []) (k : ℕ)
+            → (if f y ≤ᵖ f (min_on f l p) then 0 else k + 1) ≡ 0 ↔ ((x : α) → x ∈ y ∷ l → f y ≤ f x)
+        H y l p k =
+            (λ e.
+                let c : f y ≤ f (min_on f l p) =
+                  Decidable.not-not.0
+                    λ n. Nat.succ-ne_self 0 (Nat.add-eq-zero_iff.0 (ite-eq_left_iff.0 e n)).1 in
+                C y l ((le_apply_min_on_iff p).0 c),
+              λ a.
+                ite-eq_left_iff.1
+                  λ n. absurd (n ((le_apply_min_on_iff p).1 λ x m. a x (mem-cons.1 (or_inr m)))))
+
+        G : (y : α) (ys : List α)
+            → min_idx_on-go f y 0 1 ys ≡ 0 ↔ ((x : α) → x ∈ y ∷ ys → f y ≤ f x)
+        G y [] = (λ _. C y [] λ x m. absurd (not-mem-nil m), λ _. unfold min_idx_on-go in refl)
+        G y (z ∷ zs) =
+            let nc : z ∷ zs ≢ [] = ne-nil_of_mem (mem-cons.1 (or_inl refl)) in
+            let hc : (z ∷ zs ≡ᵖ []) ≡ ⊥ᵖ =
+              propext (λ e. absurd (nc (dec e)), λ b. absurd (out_false b)) in
+            rw (min_idx_on-go-eq, dite-eq_right_of_eq-false hc) (H y (z ∷ zs) _ _)
+
+        go : (l : List α) (h : l ≢ [])
+            → min_idx_on f l h ≡ 0 ↔ ((x : α) → x ∈ l → f (head l h) ≤ f x)
+        go [] h = absurd (h refl)
+        go (y ∷ ys) h = G y ys
+
+  unfoldable pub combine_min_idx_on {ℓ κ} :
+      {β : Type ℓ} {α : Type κ} ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) {xs ys : List α}
+      (i j : ℕ) (hi : i < length xs) (hj : j < length ys)
+      → ℕ
+  combine_min_idx_on f {xs} {ys} i j hi hj =
+      if f (xs ⟬ i ⟭' hi) ≤ᵖ f (ys ⟬ j ⟭' hj) then i else length xs + j
+
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄
+      ⦃dβ : DecidableLe β⦄ where
+    combine_min_idx_on-lt :
+        (f : α → β) {xs ys : List α} {i j : ℕ} (hi : i < length xs) (hj : j < length ys)
+        → combine_min_idx_on f i j hi hj < length (xs ++ ys)
+    unfolding combine_min_idx_on
+    combine_min_idx_on-lt f {xs} {ys} {i} {j} hi hj = rw length-append (
+        by_em (El (f (xs ⟬ i ⟭' hi) ≤ᵖ f (ys ⟬ j ⟭' hj)))
+          (λ c. rw (ite-eq_left c) (omega nat_arith)) λ c. rw (ite-eq_right c) (omega nat_arith))
+
+    combine_min_idx_on-lt' :
+        (f : α → β) {xs ys : List α} (zs : List α) {i j : ℕ} (hi : i < length xs)
+        (hj : j < length ys) (h : zs ≡ xs ++ ys)
+        → combine_min_idx_on f i j hi hj < length zs
+    combine_min_idx_on-lt' f zs hi hj h = rw h (combine_min_idx_on-lt f hi hj)
+
+    combine_min_idx_on_assoc :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xys xs ys zs : List α} {i j k : ℕ} {f : α → β}
+        (hi : i < length xs) (hj : j < length ys) (hk : k < length zs) (h : xys ≡ xs ++ ys)
+        → combine_min_idx_on f
+            (combine_min_idx_on f i j hi hj)
+            k
+            (combine_min_idx_on-lt' f xys hi hj h)
+            hk
+          ≡ combine_min_idx_on f i
+              (combine_min_idx_on f j k hj hk)
+              hi
+              (combine_min_idx_on-lt f hj hk)
+    unfolding combine_min_idx_on
+    combine_min_idx_on_assoc ⦃lpβ⦄ {xs} {ys} {zs} {i} {j} {k} {f} hi hj hk h =
+        subst
+          (λ l.
+            (e : l ≡ xs ++ ys)
+            → combine_min_idx_on f (combine_min_idx_on f i j hi hj) k
+                (combine_min_idx_on-lt' f l hi hj e) hk
+              ≡ combine_min_idx_on f i (combine_min_idx_on f j k hj hk) hi
+                  (combine_min_idx_on-lt f hj hk))
+          (sym h)
+          (λ _.
+            let a = f (xs ⟬ i ⟭' hi) in
+            let b = f (ys ⟬ j ⟭' hj) in
+            let c = f (zs ⟬ k ⟭' hk) in
+            let m = combine_min_idx_on f i j hi hj in
+            let n = combine_min_idx_on f j k hj hk in
+            let LA = combine_min_idx_on-lt f hi hj in
+            let LB = combine_min_idx_on-lt f hj hk in
+            let W : β → ℕ → ℕ = λ x y. if x ≤ᵖ c then y else length (xs ++ ys) + k in
+            let V : β → ℕ → ℕ = λ x y. if a ≤ᵖ x then i else length xs + y in
+            let s : length (xs ++ ys) + k ≡ length xs + (length ys + k) =
+              ap (◌+ k) length-append ∙ Nat.add_assoc _ _ k in
+            let n3 : ¬ El (a ≤ᵖ b) → ¬ El (b ≤ᵖ c) → ¬ El (a ≤ᵖ c) =
+              λ n1 n2 c3. or_elim (out_or (lpβ.le_total' b c)) n2 λ h. n1 (Std.le_trans c3 h) in
+            by_em (El (a ≤ᵖ b))
+              (λ c1.
+                let p : m ≡ i = ite-eq_left {h = dβ a b} c1 in
+                let P = ap₂ W (ap f (gL p hi LA)) p in
+                by_em (El (b ≤ᵖ c))
+                  (λ c2.
+                    let q : n ≡ j = ite-eq_left {h = dβ b c} c2 in
+                    (P ∙ ite-eq_left {h = dβ a c} (Std.le_trans c1 c2))
+                    ∙ sym (ap₂ V (ap f (gL q hj LB)) q ∙ ite-eq_left {h = dβ a b} c1))
+                  λ n2.
+                    let q : n ≡ length ys + k = ite-eq_right {h = dβ b c} n2 in
+                    P
+                    ∙ ite_congr {b = a ≤ᵖ c} refl (λ _. refl) (λ _. s)
+                    ∙ sym (ap₂ V (ap f (gR q hk LB)) q))
+              λ n1.
+                let p : m ≡ length xs + j = ite-eq_right {h = dβ a b} n1 in
+                let P = ap₂ W (ap f (gR p hj LA)) p in
+                by_em (El (b ≤ᵖ c))
+                  (λ c2.
+                    let q : n ≡ j = ite-eq_left {h = dβ b c} c2 in
+                    (P ∙ ite-eq_left {h = dβ b c} c2)
+                    ∙ sym (ap₂ V (ap f (gL q hj LB)) q ∙ ite-eq_right {h = dβ a b} n1))
+                  λ n2.
+                    let q : n ≡ length ys + k = ite-eq_right {h = dβ b c} n2 in
+                    (P ∙ ite-eq_right {h = dβ b c} n2)
+                    ∙ s
+                    ∙ sym (ap₂ V (ap f (gR q hk LB)) q ∙ ite-eq_right {h = dβ a c} (n3 n1 n2)))
+          h
       where
-        get : Option α → α
-        get none = a
-        get (some b) = b
+        ge : {l : List α} {n m : ℕ} (e : n ≡ m) {hn : n < length l} {hm : m < length l}
+            → l ⟬ n ⟭' hn ≡ l ⟬ m ⟭' hm
+        ge {l} {n} e {hn} {hm} =
+            subst (λ m'. (hm' : m' < length l) → l ⟬ n ⟭' hn ≡ l ⟬ m' ⟭' hm') e (λ _. refl) hm
 
-        m : (x : α) (xs : List α) → foldl ◌⊓◌ x xs ∈ x ∷ xs
-        m x [] = mem-cons_self
-        m x (y ∷ ys) = rw foldl-cons (
-            or_elim (mem-cons.0 (m (x ⊓ y) ys))
-              (λ p.
-                or_elim (Std.MinEqOr.min-eq-or x y) (λ q. mem-cons.1 (or_inl (p ∙ q)))
-                  λ q. mem-cons_of_mem x (mem-cons.1 (or_inl (p ∙ q))))
-              λ p. mem-cons_of_mem x (mem-cons_of_mem y p))
+        gL : {u v : List α} {n m : ℕ} (e : n ≡ m) (hm : m < length u) (hn : n < length (u ++ v))
+            → (u ++ v) ⟬ n ⟭' hn ≡ u ⟬ m ⟭' hm
+        gL {u} {v} e hm hn =
+            ge e {hm = subst (λ x. x < length (u ++ v)) e hn} ∙ get_elem-append_left hm
 
-    pub le-min?_iff : ⦃leα : Le α⦄ ⦃loα : Std.LawfulOrderInf α⦄ {a : α} {xs : List α}
-        → min? xs ≡ some a
-        → {x : α} → x ≤ a ↔ ((b : α) → b ∈ xs → x ≤ b)
-    unfolding foldl min?
-    le-min?_iff {a} {xs = []} h {x} = subst P (sym h) tt
-      where
-        P : Option α → Type ℓ
-        P none = x ≤ a ↔ ((b : α) → b ∈ nil-at {α = α} → x ≤ b)
-        P (some _) = Unit
-    le-min?_iff {a} {xs = y ∷ ys} h {x} =
-        subst (λ c. x ≤ c ↔ ((b : α) → b ∈ y ∷ ys → x ≤ b)) (ap get h) (g y ys)
-      where
-        get : Option α → α
-        get none = a
-        get (some b) = b
+        lad : {n m : ℕ} → n ≤ n + m
+        lad = omega nat_arith
 
-        g : (y : α) (ys : List α) → x ≤ foldl ◌⊓◌ y ys ↔ ((b : α) → b ∈ y ∷ ys → x ≤ b)
-        g y [] = (λ l b m. or_elim (mem-cons.0 m) (λ q. rw q l) λ q. absurd (not-mem-nil q),
-            λ f. f y mem-cons_self)
-        g y (z ∷ zs) =
-            (λ l b m.
-                let k : x ≤ y × x ≤ z =
-                  Std.le-min_iff.0 ((g (y ⊓ z) zs).0 l (y ⊓ z) mem-cons_self) in
-                or_elim (mem-cons.0 m) (λ q. rw q k.0)
-                  λ q.
-                    or_elim (mem-cons.0 q) (λ r. rw r k.1)
-                      λ r. (g (y ⊓ z) zs).0 l b (mem-cons_of_mem (y ⊓ z) r),
-              λ f. (g (y ⊓ z) zs).1 λ b m.
-                or_elim (mem-cons.0 m)
-                  (λ q.
-                    rw q
-                      (Std.le-min_iff.1 (f y mem-cons_self, f z (mem-cons_of_mem y mem-cons_self))))
-                  λ q. f b (mem-cons_of_mem y (mem-cons_of_mem z q)))
+        gR :
+            {u v : List α} {n m : ℕ} (e : n ≡ length u + m) (hm : m < length v)
+            (hn : n < length (u ++ v))
+            → (u ++ v) ⟬ n ⟭' hn ≡ v ⟬ m ⟭' hm
+        gR {u} {v} {m} e hm hn =
+            ge e {hm = subst (λ x. x < length (u ++ v)) e hn}
+            ∙ get_elem-append_right lad
+            ∙ ge (Nat.add-sub_cancel_left (length u) m)
 
-    pub min?-eq-some_iff :
-        ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lomα : Std.LawfulOrderMin α⦄ {a : α} {xs : List α}
-        → min? xs ≡ some a ↔ a ∈ xs × ((b : α) → b ∈ xs → a ≤ b)
-    min?-eq-some_iff {a} {xs} =
-        (λ h. (min?-mem h, (le-min?_iff h).0 (Std.le_refl _)), λ hh. go xs hh.0 hh.1)
-      where
-        go : (l : List α) → a ∈ l → ((b : α) → b ∈ l → a ≤ b) → min? l ≡ some a
-        go [] h₁ h₂ = absurd (not-mem-nil h₁)
-        go (p ∷ ps) h₁ h₂ =
-            unfold min? in
-            ap some
-              (Std.le_antisymm ((le-min?_iff refl).0 (Std.le_refl _) _ h₁) (h₂ _ (min?-mem refl)))
-
-    min?-attach : ⦃meoα : Std.MinEqOr α⦄ {xs : List α}
-        → min? (attach xs)
-          ≡ Option.pmap
-              (λ m hm. (m, min?-mem (dec hm)))
-              (min? xs)
-              λ x. recode (id {α = min? xs ≡ some x})
-    unfolding attach attach_with min? pmap Option.pmap
-    min?-attach {xs = []} = refl
-    min?-attach {xs = x ∷ xs} =
-        ap min? attach-cons
-        ∙ ap some (
-            Subtype.ext_iff.1 (
-              rw foldl-map (
-                sym (foldl-hom (λ (s : Subtype λ z. z ∈ᵖ x ∷ xs). s.0) λ s t. refl)
-                ∙ foldl-attach)))
-
-    pub min?-eq-min?-attach :
-        ⦃meoα : Std.MinEqOr α⦄ {xs : List α} → min? xs ≡ Option.map (λ a. a.0) (min? (attach xs))
-    min?-eq-min?-attach = sym (
-        ap (Option.map λ a. a.0) min?-attach
-        ∙ Option.map-pmap _ _ _ _
-        ∙ Option.pmap-eq-map _ (λ a. a) _ _
-        ∙ fun_ext⁻ Option.map-id-fun' _)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃minα : Min α⦄ where
-    pub min?-eq-some_iff_Subtype :
-        ⦃leα : Le α⦄ ⦃meoα : Std.MinEqOr α⦄ {a : α} {xs : List α}
-        ⦃loαxs : Std.IsLinearOrder (Subtype λ (x : α). x ∈ᵖ xs)⦄
-        ⦃lomαxs : Std.LawfulOrderMin (Subtype λ (x : α). x ∈ᵖ xs)⦄
-        → min? xs ≡ some a ↔ a ∈ xs × ((b : α) → b ∈ xs → a ≤ b)
-    unfolding ◌≤ᵖ◌
-    min?-eq-some_iff_Subtype {a} {xs} =
-        rw min?-eq-min?-attach
-          (λ h. obtain (Option.map-eq-some_iff.0 h) λ x p.
-              rw (← p.1) (x.1, λ b hb. (min?-eq-some_iff.0 p.0).1 (b, hb) (mem-attach xs (b, hb))),
-            λ c. Option.map-eq-some_iff.1 (
-              ∣ ((a, c.0), (min?-eq-some_iff.1 (mem-attach xs (a, c.0), λ b _. c.1 b.0 b.1),
-                refl)) ∣₁))
-
-    pub min?-replicate : ⦃h : Std.IdempotentOp (◌⊓◌ {α = α})⦄ {n : ℕ} {a : α}
-        → min? (replicate n a) ≡ (if n ≡ᵖ 0 then none else some a)
-    unfolding foldl min?
-    min?-replicate {n = zero} {a} = refl
-    min?-replicate {n = suc m} {a} =
-        ap some (g m)
+    min_idx_on-cons_aux :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {x : α} {xs : List α} {f : α → β} (hxs : xs ≢ [])
+        → min_idx_on f (x ∷ xs) (unfold law in λ h. cc only h)
+          ≡ combine_min_idx_on f {xs = [ x ]}
+              (min_idx_on f [ x ] (cons-ne-nil x []))
+              (min_idx_on f xs hxs)
+              (min_idx_on-lt-length (cons-ne-nil x []))
+              (min_idx_on-lt-length hxs)
+    unfolding combine_min_idx_on min_idx_on
+    min_idx_on-cons_aux {x} {xs} {f} hxs =
+        min_idx_on-go-eq
+        ∙ dite-eq_right (λ e. hxs (dec e)) {t = λ x'. 0}
+            {e = λ x'.
+              ite
+                (◌≤ᵖ◌ (f x) (
+                  f (
+                    min_on f xs λ x''.
+                      ¬ᵖ_elim (Eqᵖ (List α) xs nil-at) x' (≡ᵖ_intro (List α) xs nil-at x''))))
+                0
+                (mathlib.Core.Prelude.has_hadd.hadd
+                  (min_idx_on f xs
+                    λ x''. ¬ᵖ_elim (Eqᵖ (List α) xs nil-at) x' (≡ᵖ_intro (List α) xs nil-at x''))
+                  1)}
         ∙ sym (
-            ite-eq_right_of_eq-false {dc = Nat.decidable_eq (suc m) 0} none (some a)
-              (Eq.prop_intro (λ e. absurd (z m (out_eq e))) λ f. absurd (out_false f)))
+            ite_congr {x = min_idx_on f [ x ] (cons-ne-nil x [])}
+              (ap₂ (λ a b. f a ≤ᵖ f b)
+                (ap_proof (get_elem ⦃inst = has_get_elem⦄ [ x ]) min_idx_on-singleton
+                  (min_idx_on-lt-length (cons-ne-nil x [])))
+                (get_elem-min_idx_on hxs))
+              (λ _. min_idx_on-singleton) λ _. Nat.add_comm 1 _)
+
+  min_idx_on-append_aux {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄
+      ⦃lpβ : Std.IsLinearPreorder β⦄ {xs ys : List α} {f : α → β} (hxs : xs ≢ []) (hys : ys ≢ [])
+      → min_idx_on f (xs ++ ys) (λ x.
+        out_not
+          (coe 1 0
+            (i. El (
+              ¬ᵖ (coe 1 0 (j. append-eq-nil_iffᵖ {p = xs} {q = ys} j ≡ ⊥ᵖ) (
+                  coe 0 1
+                    (j. xs ≡ᵖ [] ∧ᵖ ys ≡ᵖ [] ≡ false-and (ys ≡ᵖ []) j)
+                    λ i. eq-false (λ x. hxs (out_eq x)) i ∧ᵖ ys ≡ᵖ []))
+                i))
+            (coe 1 0 (i. El (not-false-eq-true i)) in_true))
+          (in_eq x))
+        ≡ combine_min_idx_on f
+            (min_idx_on f xs hxs)
+            (min_idx_on f ys hys)
+            (min_idx_on-lt-length hxs)
+            (min_idx_on-lt-length hys)
+  min_idx_on-append_aux {α} {xs = []} {f} hxs hys = absurd (hxs refl)
+  min_idx_on-append_aux {α} {xs = [ x ]} {f} hxs hys = min_idx_on-cons_aux hys
+  min_idx_on-append_aux {α} {xs = x ∷ z ∷ zs} {ys} {f} hxs hys =
+      min_idx_on-cons_aux (cons-ne-nil z (zs ++ ys))
+      ∙ C refl (min_idx_on-append_aux (cons-ne-nil z zs) hys)
+      ∙ sym (
+          combine_min_idx_on_assoc (min_idx_on-lt-length (cons-ne-nil x []))
+            (min_idx_on-lt-length (cons-ne-nil z zs)) (min_idx_on-lt-length hys) refl)
+      ∙ C (sym (min_idx_on-cons_aux (cons-ne-nil z zs))) refl
+    where
+      C :
+          {as₁ bs : List α} {i i' j j' : ℕ} {hi : i < length as₁} {hj : j < length bs}
+          {hi' : i' < length as₁} {hj' : j' < length bs} (p : i ≡ i') (q : j ≡ j')
+          → combine_min_idx_on f i j hi hj ≡ combine_min_idx_on f i' j' hi' hj'
+      C {as₁} {bs} {i} {j} {j'} {hi} {hj} {hi'} {hj'} p q =
+          subst
+            (λ a.
+              (ha : a < length as₁) (hb : j' < length bs)
+              → combine_min_idx_on f i j hi hj ≡ combine_min_idx_on f a j' ha hb)
+            p
+            (subst
+              (λ b.
+                (ha : i < length as₁) (hb : b < length bs)
+                → combine_min_idx_on f i j hi hj ≡ combine_min_idx_on f i b ha hb)
+              q λ _ _. refl)
+            hi' hj'
+
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄
+      ⦃dβ : DecidableLe β⦄ where
+    pub min_idx_on-append :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xs ys : List α} {f : α → β} (hxs : xs ≢ []) (hys : ys ≢ [])
+        → min_idx_on f (xs ++ ys) (unfold law in simp (append-eq-nil_iff, ↔-false hxs, logic) tt)
+          ≡ (if f (min_on f xs hxs) ≤ᵖ f (min_on f ys hys)
+              then min_idx_on f xs hxs
+              else length xs + min_idx_on f ys hys)
+    unfolding combine_min_idx_on
+    min_idx_on-append {xs} {ys} {f} hxs hys = grind only (min_idx_on-append_aux hxs hys,
+        ite-cond_congr {c = f (min_on f xs hxs) ≤ᵖ f (min_on f ys hys)}
+          {s = dβ (f (xs ⟬ min_idx_on f xs hxs ⟭' min_idx_on-lt-length hxs))
+            (f (ys ⟬ min_idx_on f ys hys ⟭' min_idx_on-lt-length hys))}
+          (simp get_elem-min_idx_on))
+
+    pub left_le-min_idx_on-append :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xs ys : List α} {f : α → β} (h : xs ≢ [])
+        → min_idx_on f xs h
+          ≤ min_idx_on f (xs ++ ys) unfold law in simp (append-eq-nil_iff, ↔-false h, logic) tt
+    unfolding law
+    left_le-min_idx_on-append {xs} {ys} {f} h =
+        by_em (ys ≡ [])
+          (λ e.
+            subst⁻¹ (λ z. min_idx_on f xs h ≤ z)
+              (ap_proof (min_idx_on f) (ap (xs ++◌) e ∙ append-nil xs)
+                λ q. h (append-eq-nil_iff.0 q).0)
+              (Nat.le_refl _))
+          λ n.
+            let e : min_idx_on f (xs ++ ys) (simp (append-eq-nil_iff, ↔-false h, logic) tt) ≡ _ =
+              min_idx_on-append h n in
+            rw e (
+              by_em (El (f (min_on f xs h) ≤ᵖ f (min_on f ys n)))
+                (λ c. rw (ite-eq_left c) (Nat.le_refl _))
+                λ c. rw (ite-eq_right c) (dec (omega (nat_arith, min_idx_on-lt-length {f = f} h))))
+
+    pub min_idx_on-take-le :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xs : List α} {f : α → β} {i : ℕ} (h : take i xs ≢ [])
+        → min_idx_on f (take i xs) h ≤ min_idx_on f xs (ne-nil_of_take-ne-nil h)
+    min_idx_on-take-le {xs} {f} {i} h =
+        subst (λ l. (q : l ≢ []) → min_idx_on f (take i xs) h ≤ min_idx_on f l q)
+          (take-append-drop i xs) (λ q. left_le-min_idx_on-append h) (ne-nil_of_take-ne-nil h)
+
+    pub min_idx_on-replicate :
+        ⦃reflβ : Std.Refl λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ {n : ℕ} {a : α} {f : α → β}
+        (h : replicate n a ≢ [])
+        → min_idx_on f (replicate n a) h ≡ 0
+    unfolding min_idx_on min_idx_on-go
+    min_idx_on-replicate {n = zero} {a} {f} h = absurd (h refl)
+    min_idx_on-replicate {n = suc n} {a} {f} h = g n 1
       where
-        g : (k : ℕ) → foldl ◌⊓◌ a (replicate k a) ≡ a
-        g zero = refl
-        g (suc k) =
-            ap (λ w. foldl ◌⊓◌ w (replicate k a)) (Std.IdempotentOp.idempotent {op = ◌⊓◌} a) ∙ g k
+        g : (m j : ℕ) → min_idx_on-go f a 0 j (replicate m a) ≡ 0
+        g zero j = refl
+        g (suc m) j =
+            ite-eq_left (Std.le_refl (f a)) {e = min_idx_on-go f a j (j + 1) (replicate m a)}
+            ∙ g m (j + 1)
 
-        Q : ℕ → Type 0
-        Q zero = ⊥
-        Q (suc _) = Unit
+    pub max_idx_on-nil-eq_iff_true :
+        {f : α → β} {x : ℕ} (h : nil-at ≢ []) → max_idx_on f [] h ≡ x ↔ Unit {0}
+    max_idx_on-nil-eq_iff_true h = search
 
-        z : (k : ℕ) → suc k ≡ 0 → ⊥
-        z k e = subst Q e tt
+    pub max_idx_on-nil-eq_iff_false :
+        {f : α → β} {x : ℕ} (h : nil-at ≢ []) → max_idx_on f [] h ≡ x ↔ ⊥
+    max_idx_on-nil-eq_iff_false h = search
 
-    pub min?-replicate_of_pos :
-        ⦃meoα : Std.MinEqOr α⦄ {n : ℕ} {a : α} (h : 0 < n) → min? (replicate n a) ≡ some a
-    min?-replicate_of_pos {a} h = rw (min?-replicate,
-        ite-eq_right_of_eq-false none (some a)
-          (Eq.prop_intro (λ e. absurd (Nat.ne_of_gt h (dec e))) λ f. absurd (out_false f)))
+    pub max_idx_on-singleton : {x : α} {f : α → β}
+        → max_idx_on f [ x ] (λ x'. of_decide-eq-false (λ _. decide (x ∷ [] ≡ᵖ [])) (in_eq x')) ≡ 0
+    unfolding max_idx_on min_idx_on min_idx_on-go
+    max_idx_on-singleton = refl
 
-    pub foldl-min :
-        ⦃h : Std.IdempotentOp (◌⊓◌ {α = α})⦄ ⦃h' : Std.Associative (◌⊓◌ {α = α})⦄ {l : List α}
-        {a : α}
-        → foldl ◌⊓◌ a l ≡ a ⊓ Option.get_d (min? l) a
-    unfolding foldl min?
-    foldl-min {l = []} {a} = sym (Std.IdempotentOp.idempotent {op = ◌⊓◌} a)
-    foldl-min {l = y ∷ ys} = foldl_assoc {l = ys}
+    pub max_idx_on-lt-length :
+        {f : α → β} {xs : List α} (h : xs ≢ []) → max_idx_on f xs h < length xs
+    unfolding max_idx_on
+    max_idx_on-lt-length h = min_idx_on-lt-length ⦃leβ = Le.opposite leβ⦄ h
 
-    -- ### min
+    pub max_idx_on-le_of_apply_get_elem-le_apply_max_on :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α} (h : xs ≢ []) {k : ℕ}
+        (hi : k < length xs) (hle : f (max_on f xs h) ≤ f (xs ⟬ k ⟭' hi))
+        → max_idx_on f xs h ≤ k
+    unfolding max_idx_on max_on
+    max_idx_on-le_of_apply_get_elem-le_apply_max_on h hi hle =
+        min_idx_on-le_of_apply_get_elem-le_apply_min_on ⦃leβ = Le.opposite leβ⦄ h hi
+          (Le.le-opposite_iff.1 hle)
 
-    pub min-singleton : {x : α} → min [ x ] (cons-ne-nil x []) ≡ x
-    unfolding foldl min
-    min-singleton = refl
+    pub apply_max_on-lt_apply_get_elem_of_lt-max_idx_on-lt-length :
+        {f : α → β} {xs : List α} (h : xs ≢ []) {k : ℕ} (hk : k < max_idx_on f xs h) → k < length xs
+    apply_max_on-lt_apply_get_elem_of_lt-max_idx_on-lt-length {f} h hk =
+        omega only (nat_arith, hk, max_idx_on-lt-length {f = f} h)
 
-    pub min-cons-cons : {a b : α} {l : List α}
-        → min (a ∷ b ∷ l) (unfold law in λ h. cc only h)
-          ≡ min (a ⊓ b ∷ l) unfold law in λ h. cc only h
-    unfolding foldl min
-    min-cons-cons = refl
+    pub apply_max_on-lt_apply_get_elem_of_lt-max_idx_on :
+        ⦃ltβ : Lt β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β}
+        {xs : List α} (h : xs ≢ []) {k : ℕ} (hk : k < max_idx_on f xs h)
+        → f (xs ⟬ k ⟭' apply_max_on-lt_apply_get_elem_of_lt-max_idx_on-lt-length h hk)
+          < f (max_on f xs h)
+    unfolding max_idx_on max_on
+    apply_max_on-lt_apply_get_elem_of_lt-max_idx_on ⦃ltβ⦄ h hk = Lt.lt-opposite_iff.0 (
+        apply_min_on-lt_apply_get_elem_of_lt-min_idx_on ⦃leβ = Le.opposite leβ⦄
+          ⦃ltβ = Lt.opposite ltβ⦄ h hk)
 
-    pub min-cons : ⦃h' : Std.Associative (◌⊓◌ {α = α})⦄ {a : α} {l : List α} {h : a ∷ l ≢ []}
-        → min (a ∷ l) h ≡ Option.elim (min? l) a (a ⊓◌)
-    unfolding foldl min min? Option.elim
-    min-cons {l = []} = refl
-    min-cons {l = y ∷ ys} = foldl_assoc {l = ys}
+    pub get_elem-max_idx_on : ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α} (h : xs ≢ [])
+        → xs ⟬ max_idx_on f xs h ⟭' max_idx_on-lt-length h ≡ max_on f xs h
+    unfolding max_idx_on max_on
+    get_elem-max_idx_on h = get_elem-min_idx_on ⦃leβ = Le.opposite leβ⦄ h
 
-    pub min-cons-cons-nil : {a b : α} → min [ a, b ] (unfold law in λ h. cc only h) ≡ a ⊓ b
-    unfolding foldl min
-    min-cons-cons-nil = refl
+    pub le-max_idx_on_of_apply_get_elem-lt_apply_get_elem :
+        ⦃ltβ : Lt β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β}
+        {xs : List α} (h : xs ≢ []) {i : ℕ} (hi : i < length xs)
+        (hi' : (j : ℕ) (x : j < i)
+          → f (xs ⟬ j ⟭' le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length hi j x)
+            < f (xs ⟬ i ⟭' hi))
+        → i ≤ max_idx_on f xs h
+    le-max_idx_on_of_apply_get_elem-lt_apply_get_elem ⦃ltβ⦄ h hi hi' = rw max_idx_on-eq-min_idx_on (
+        le-min_idx_on_of_apply_get_elem-lt_apply_get_elem ⦃leβ = _⦄ ⦃ltβ = _⦄ h hi
+          λ j x. Lt.lt-opposite_iff.1 (hi' j x))
 
-    pub min?-eq-some-min : {l : List α} (hl : l ≢ []) → min? l ≡ some (min l hl)
-    unfolding min min?
-    min?-eq-some-min {l = []} x = absurd (x refl)
-    min?-eq-some-min {l = _ ∷ _} _ = refl
+    pub max_idx_on-le_of_apply_get_elem-le_apply_get_elem :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α} (h : xs ≢ []) {i : ℕ}
+        (hi : i < length xs)
+        (hi' : (j : ℕ) (x : j < length xs) → f (xs ⟬ j ⟭' x) ≤ f (xs ⟬ i ⟭' hi))
+        → max_idx_on f xs h ≤ i
+    unfolding max_idx_on
+    max_idx_on-le_of_apply_get_elem-le_apply_get_elem h hi hi' =
+        min_idx_on-le_of_apply_get_elem-le_apply_get_elem ⦃leβ = Le.opposite leβ⦄ h hi
+          λ j x. Le.le-opposite_iff.1 (hi' j x)
 
-    pub min-eq-get-min? : (l : List α) (hl : l ≢ [])
-        → min l hl ≡ Option.get (min? l) (in_eq (is_some-min?_of_ne-nil hl))
-    unfolding min min?
-    min-eq-get-min? [] x = absurd (x refl)
-    min-eq-get-min? (_ ∷ _) _ = refl
+    pub max_idx_on-eq_iff :
+        ⦃ltβ : Lt β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β}
+        {xs : List α} (h : xs ≢ []) {i : ℕ}
+        → max_idx_on f xs h ≡ i
+          ↔ ∃ λ (h : i < length xs).
+            ((j : ℕ) (x : j < length xs) → f (xs ⟬ j ⟭' x) ≤ f (xs ⟬ i ⟭' h))
+            × ((j : ℕ) (x : j < i)
+                → f (xs ⟬ j ⟭' le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length h j x)
+                  < f (xs ⟬ i ⟭' h))
+    unfolding max_idx_on
+    max_idx_on-eq_iff ⦃ltβ⦄ {f} h {i} =
+        simp (Le.le-opposite_iff, Lt.lt-opposite_iff, Iff.trunc) at
+          (min_idx_on-eq_iff ⦃leβ = Le.opposite leβ⦄ ⦃ltβ = Lt.opposite ltβ⦄ {f = f} h {i = i})
 
-    pub get-min? : {l : List α} {h : Option.is_some (min? l) ≐ true}
-        → Option.get (min? l) h ≡ min l (is_some-min?_iff.0 (out_eq h))
-    get-min? {h} =
-        simp (ap_proof Option.get (min?-eq-some-min (is_some-min?_iff.0 (out_eq h))) h) refl
+    pub max_idx_on-eq_iff_eq-max_on :
+        ⦃ltβ : Lt β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β}
+        {xs : List α} (h : xs ≢ []) {i : ℕ}
+        → max_idx_on f xs h ≡ i
+          ↔ ∃ λ (hi : i < length xs).
+            xs ⟬ i ⟭' hi ≡ max_on f xs h
+            × ((j : ℕ) (hj : j < i)
+                → f (xs ⟬ j ⟭' le-min_idx_on_of_apply_get_elem-lt_apply_get_elem-lt-length hi j hj)
+                  < f (max_on f xs h))
+    unfolding max_idx_on max_on
+    max_idx_on-eq_iff_eq-max_on ⦃ltβ⦄ {f} h {i} =
+        simp (Lt.lt-opposite_iff, Iff.trunc) at
+          (min_idx_on-eq_iff_eq-min_on ⦃leβ = Le.opposite leβ⦄ ⦃ltβ = Lt.opposite ltβ⦄ {f = f} h
+            {i = i})
 
-    pub min-eq-head :
-        {l : List α} (hl : l ≢ []) (h : Pairwise (λ a b. a ⊓ b ≡ᵖ a) l) → min l hl ≡ head l hl
-    min-eq-head hl h =
-        Option.some-inj (rw (← min?-eq-some-min, ← head?-eq-some-head) (min?-eq-head? h))
+    pub max_idx_on-cons : ⦃lpβ : Std.IsLinearPreorder β⦄ {x : α} {xs : List α} {f : α → β}
+        → max_idx_on f (x ∷ xs) min_idx_on-cons-cons-ne-nil
+          ≡ dite
+              (xs ≡ᵖ [])
+              (λ _. 0)
+              λ h. if f (max_on f xs (dec h)) ≤ᵖ f x then 0 else max_idx_on f xs (dec h) + 1
+    unfolding max_idx_on max_on
+    max_idx_on-cons ⦃lpβ⦄ =
+        unfold Std.OppositeOrderInstances.decidable_le_opposite in
+        min_idx_on-cons ⦃leβ = Le.opposite leβ⦄
+          ⦃dβ = Std.OppositeOrderInstances.decidable_le_opposite ⦃id = dβ⦄⦄
+          ⦃lpβ = Std.OppositeOrderInstances.is_linear_preorder_opposite ⦃lpα = lpβ⦄⦄
 
-    pub min-mem : ⦃meoα : Std.MinEqOr α⦄ {l : List α} (hl : l ≢ []) → min l hl ∈ l
-    min-mem hl = search (min?-mem, min?-eq-some-min)
+    pub max_idx_on-eq-zero_iff :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xs : List α} {f : α → β} (h : xs ≢ [])
+        → max_idx_on f xs h ≡ 0 ↔ ((x : α) → x ∈ xs → f x ≤ f (head xs h))
+    max_idx_on-eq-zero_iff {f} h =
+        via_iff
+          (min_idx_on-eq-zero_iff ⦃leβ = _⦄
+            ⦃lpβ = Std.OppositeOrderInstances.is_linear_preorder_opposite⦄ {f = f} h)
+          (simp (max_idx_on-eq-min_idx_on, Le.le-opposite_iffᵖ))
 
-    pub min-le_of_mem :
-        ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lomα : Std.LawfulOrderMin α⦄ {l : List α} {a : α}
-        (ha : a ∈ l)
-        → min l (ne-nil_of_mem ha) ≤ a
-    min-le_of_mem {a} ha = (min?-eq-some_iff.0 (min?-eq-some-min (ne-nil_of_mem ha))).1 a ha
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄
+      ⦃dβ : DecidableLe β⦄ where
+    pub max_idx_on-append :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xs ys : List α} {f : α → β} (hxs : xs ≢ []) (hys : ys ≢ [])
+        → max_idx_on f (xs ++ ys) (unfold law in simp (append-eq-nil_iff, ↔-false hxs, logic) tt)
+          ≡ (if f (max_on f ys hys) ≤ᵖ f (max_on f xs hxs)
+              then max_idx_on f xs hxs
+              else length xs + max_idx_on f ys hys)
+    unfolding max_idx_on min_idx_on max_on min_on Std.OppositeOrderInstances.decidable_le_opposite
+    max_idx_on-append ⦃lpβ⦄ hxs hys =
+        min_idx_on-append ⦃leβ = Le.opposite leβ⦄
+          ⦃dβ = Std.OppositeOrderInstances.decidable_le_opposite ⦃id = dβ⦄⦄
+          ⦃lpβ = Std.OppositeOrderInstances.is_linear_preorder_opposite ⦃lpα = lpβ⦄⦄ hxs hys
 
-    pub le-min_iff : ⦃leα : Le α⦄ ⦃loα : Std.LawfulOrderInf α⦄ {l : List α} (hl : l ≢ []) {x : α}
-        → x ≤ min l hl ↔ ((b : α) → b ∈ l → x ≤ b)
-    le-min_iff hl = grind (le-min?_iff, min?-eq-some-min)
+    pub left_le-max_idx_on-append :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xs ys : List α} {f : α → β} (h : xs ≢ [])
+        → max_idx_on f xs h
+          ≤ max_idx_on f (xs ++ ys) unfold law in simp (append-eq-nil_iff, ↔-false h, logic) tt
+    unfolding max_idx_on
+    left_le-max_idx_on-append h = left_le-min_idx_on-append ⦃leβ = Le.opposite leβ⦄ h
 
-    pub min-eq_iff :
-        ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lomα : Std.LawfulOrderMin α⦄ {a : α} {l : List α}
-        (hl : l ≢ [])
-        → min l hl ≡ a ↔ a ∈ l × ((b : α) → b ∈ l → a ≤ b)
-    min-eq_iff {a} {l} hl =
-        via_iff (min?-eq-some_iff {a = a} {xs = l}) (simp (min?-eq-some-min hl, Option.some-inj_eq))
+    pub max_idx_on-take-le :
+        ⦃lpβ : Std.IsLinearPreorder β⦄ {xs : List α} {f : α → β} {i : ℕ} (h : take i xs ≢ [])
+        → max_idx_on f (take i xs) h ≤ max_idx_on f xs (ne-nil_of_take-ne-nil h)
+    unfolding max_idx_on
+    max_idx_on-take-le h = min_idx_on-take-le ⦃leβ = Le.opposite leβ⦄ h
 
-    pub min-replicate :
-        ⦃meoα : Std.MinEqOr α⦄ {n : ℕ} {a : α} (h : replicate n a ≢ []) → min (replicate n a) h ≡ a
-    min-replicate {a} h =
-        ap (λ o. Option.get_d o a)
-          (sym (min?-eq-some-min h)
-            ∙ min?-replicate_of_pos (Nat.pos_of_ne-zero λ hn. h (rw hn refl)))
+    pub max_idx_on-replicate :
+        ⦃reflβ : Std.Refl λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ {n : ℕ} {a : α} {f : α → β}
+        (h : replicate n a ≢ [])
+        → max_idx_on f (replicate n a) h ≡ 0
+    unfolding max_idx_on
+    max_idx_on-replicate h = min_idx_on-replicate ⦃leβ = Le.opposite leβ⦄ h
 
-    pub foldl-min-eq-min :
-        ⦃h : Std.IdempotentOp (◌⊓◌ {α = α})⦄ ⦃h' : Std.Associative (◌⊓◌ {α = α})⦄ {l : List α}
-        (hl : l ≢ []) {a : α}
-        → foldl ◌⊓◌ a l ≡ a ⊓ min l hl
-    foldl-min-eq-min {l} hl {a} = simp (min?-eq-some-min hl) at (foldl-min {l = l} {a = a})
+    pub min_idx_on?-nil : {f : α → β} → min_idx_on? f [] ≡ none
+    unfolding min_idx_on?
+    min_idx_on?-nil = refl
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ where
-    -- ### Maximum
+    pub min_idx_on?-singleton : {x : α} {f : α → β} → min_idx_on? f [ x ] ≡ some 0
+    unfolding min_idx_on min_idx_on-go min_idx_on?
+    min_idx_on?-singleton = refl
 
-    pub max?-nil : max? {α = α} [] ≡ none
-    unfolding max?
-    max?-nil = refl
-
-    pub max?-singleton : {x : α} → max? [ x ] ≡ some x
-    unfolding foldl max?
-    max?-singleton = refl
-
-    pub max?-cons' : {x : α} {xs : List α} → max? (x ∷ xs) ≡ some (foldl ◌⊔◌ x xs)
-    unfolding max?
-    max?-cons' = refl
-
-    pub max?-cons : ⦃h : Std.Associative (◌⊔◌ {α = α})⦄ {x : α} {xs : List α}
-        → max? (x ∷ xs) ≡ some (Option.elim (max? xs) x (x ⊔◌))
-    unfolding foldl max? Option.elim
-    max?-cons {xs = []} = refl
-    max?-cons {xs = y ∷ ys} = ap some (foldl_assoc {l = ys})
-
-    pub max?-eq-none_iff : {xs : List α} → max? xs ≡ none ↔ xs ≡ []
-    unfolding ctor_idx max? Option.ctor_idx
-    max?-eq-none_iff {xs} = go xs
+    pub is_some-min_idx_on?_iff :
+        {f : α → β} {xs : List α} → Option.is_some (min_idx_on? f xs) ≡ true ↔ xs ≢ []
+    unfolding min_idx_on?
+    is_some-min_idx_on?_iff {f} {xs} = g xs
       where
-        go : (l : List α) → max? l ≡ none ↔ l ≡ []
-        go [] = (λ _. refl, λ _. refl)
-        go (p ∷ ps) = (λ e. absurd (out_false (no_confusion_of_nat Option.ctor_idx e)),
-            λ e. absurd (out_false (no_confusion_of_nat ctor_idx e)))
+        g : (l : List α) → Option.is_some (min_idx_on? f l) ≡ true ↔ l ≢ []
+        g [] = (λ e _. cc only e, λ n. absurd (n refl))
+        g (y ∷ ys) = (λ _ e. cc only e, λ _. refl)
 
-    pub is_some-max?_iff : {xs : List α} → Option.is_some (max? xs) ≡ true ↔ xs ≢ []
-    unfolding ctor_idx max?
-    is_some-max?_iff {xs} = g xs
+    pub min_idx_on-eq-get-min_idx_on? : {f : α → β} {xs : List α} (h : xs ≢ [])
+        → min_idx_on f xs h ≡ Option.get (min_idx_on? f xs) (in_eq (is_some-min_idx_on?_iff.1 h))
+    unfolding min_idx_on?
+    min_idx_on-eq-get-min_idx_on? {f} {xs} h = g xs h
       where
-        g : (l : List α) → Option.is_some (max? l) ≡ true ↔ l ≢ []
-        g [] = (λ e _. subst (λ b. elim b [ false ↦ Unit | true ↦ ⊥ ]) e tt, λ n. absurd (n refl))
-        g (p ∷ l) = (λ _ e. out_false (no_confusion_of_nat ctor_idx e), λ _. refl)
+        g : (l : List α) (h : l ≢ [])
+            → min_idx_on f l h ≡ Option.get (min_idx_on? f l) (in_eq (is_some-min_idx_on?_iff.1 h))
+        g [] h = absurd (h refl)
+        g (y ∷ ys) h = refl
 
-    pub is_some-max?_of_mem : {l : List α} {a : α} (h : a ∈ l) → Option.is_some (max? l) ≡ true
-    unfolding max?
-    is_some-max?_of_mem {l} {a} h = go l h
+    pub get-min_idx_on?-eq-min_idx_on :
+        {f : α → β} {xs : List α} (h : Option.is_some (min_idx_on? f xs) ≐ true)
+        → Option.get (min_idx_on? f xs) h ≡ min_idx_on f xs (is_some-min_idx_on?_iff.0 (out_eq h))
+    get-min_idx_on?-eq-min_idx_on h =
+        sym (min_idx_on-eq-get-min_idx_on? (is_some-min_idx_on?_iff.0 (out_eq h)))
+
+    pub min_idx_on?-eq-some-min_idx_on :
+        {f : α → β} {xs : List α} (h : xs ≢ []) → min_idx_on? f xs ≡ some (min_idx_on f xs h)
+    unfolding min_idx_on?
+    min_idx_on?-eq-some-min_idx_on {f} {xs} h = g xs h
       where
-        go : (k : List α) → a ∈ k → Option.is_some (max? k) ≡ true
-        go [] m = absurd (not-mem-nil m)
-        go (p ∷ k) m = refl
+        g : (l : List α) (h : l ≢ []) → min_idx_on? f l ≡ some (min_idx_on f l h)
+        g [] h = absurd (h refl)
+        g (y ∷ ys) h = refl
 
-    pub is_some-max?_of_ne-nil : {l : List α} (hl : l ≢ []) → Option.is_some (max? l) ≡ true
-    is_some-max?_of_ne-nil hl = is_some-max?_iff.1 hl
+    pub min_idx_on-eq_of_min_idx_on?-eq-some :
+        {f : α → β} {xs : List α} {i : ℕ} (h : min_idx_on? f xs ≡ some i)
+        → min_idx_on f xs (is_some-min_idx_on?_iff.0 (Option.is_some_of_eq-some h)) ≡ i
+    min_idx_on-eq_of_min_idx_on?-eq-some h =
+        ap (λ o. elim o [ none ↦ 0 | some a ↦ a ]) (sym (min_idx_on?-eq-some-min_idx_on _) ∙ h)
 
-    pub max?-eq-head? : {l : List α} (h : Pairwise (λ a b. a ⊔ b ≡ᵖ a) l) → max? l ≡ head? l
-    unfolding foldl head? max?
-    max?-eq-head? {l} h = go0 l h
-      where
-        go : (x : α) (k : List α) → Pairwise (λ a b. a ⊔ b ≡ᵖ a) (x ∷ k) → foldl ◌⊔◌ x k ≡ x
-        go x [] p = refl
-        go x (y ∷ k) p =
-            let hx : x ⊔ y ≡ x = dec (rel_of_Pairwise-cons p mem-cons_self) in
-            rw (foldl-cons, hx)
-              (go x k (Pairwise.sublist (cons-sublist-cons.1 (Sublist.cons y (Sublist.refl k))) p))
+    pub is_some-min_idx_on?_of_mem :
+        {f : α → β} {xs : List α} {x : α} (h : x ∈ xs) → Option.is_some (min_idx_on? f xs) ≡ true
+    is_some-min_idx_on?_of_mem h = is_some-min_idx_on?_iff.1 (ne-nil_of_mem h)
 
-        go0 : (k : List α) → Pairwise (λ a b. a ⊔ b ≡ᵖ a) k → max? k ≡ head? k
-        go0 [] p = refl
-        go0 (x ∷ k) p = ap some (go x k p)
+  pub min_idx_on?-cons-eq-some-min_idx_on-elim_cons-eq-nil {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {x : α} {xs : List α} (motive : x ∷ xs ≐ [] → Ω) (y : x ∷ xs ≡ [])
+      → El (motive (in_eq y))
+  min_idx_on?-cons-eq-some-min_idx_on-elim_cons-eq-nil motive y = cc only (sym y)
 
-    pub max?-mem : ⦃meoα : Std.MaxEqOr α⦄ {a : α} {xs : List α} → max? xs ≡ some a → a ∈ xs
-    unfolding foldl max? Option.ctor_idx
-    max?-mem {a} {xs} h = m xs h
-      where
-        go : (x : α) (k : List α) → foldl ◌⊔◌ x k ∈ x ∷ k
-        go x [] = mem-cons_self
-        go x (y ∷ k) =
-            or_elim (mem-cons.0 (go (x ⊔ y) k))
-              (λ p.
-                or_elim (Std.MaxEqOr.max-eq-or x y) (λ q. rw (p, q) mem-cons_self)
-                  λ q. rw (p, q) (mem-cons_of_mem x mem-cons_self))
-              λ p. mem-cons_of_mem x (mem-cons_of_mem y p)
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    mod _ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ where
+      pub min_idx_on?-cons-eq-some-min_idx_on : {f : α → β} {x : α} {xs : List α}
+          → min_idx_on? f (x ∷ xs)
+            ≡ some (
+                min_idx_on f
+                  (x ∷ xs)
+                  λ x. out_false (min_idx_on?-cons-eq-some-min_idx_on-elim_cons-eq-nil (λ _. ⊥ᵖ) x))
+      unfolding min_idx_on?
+      min_idx_on?-cons-eq-some-min_idx_on = refl
 
-        m : (k : List α) → max? k ≡ some a → a ∈ k
-        m [] e = absurd (out_false (no_confusion_of_nat Option.ctor_idx e))
-        m (x ∷ k) e =
-            let e2 : foldl ◌⊔◌ x k ≡ a = ap (λ o. elim o [ none ↦ a | some b ↦ b ]) e in
-            rw (← e2) (go x k)
+      pub min_idx_on?-eq-ite : {f : α → β} {xs : List α}
+          → min_idx_on? f xs ≡ dite (xs ≢ᵖ []) (λ h. some (min_idx_on f xs (dec h))) λ _. none
+      unfolding min_idx_on?
+      min_idx_on?-eq-ite {xs = []} = refl
+      min_idx_on?-eq-ite {xs = _ ∷ _} = refl
 
-    pub max?-le_iff : ⦃leα : Le α⦄ ⦃loα : Std.LawfulOrderSup α⦄ {a : α} {xs : List α}
-        → max? xs ≡ some a
-        → {x : α} → a ≤ x ↔ ((b : α) → b ∈ xs → b ≤ x)
-    unfolding foldl max? Option.ctor_idx
-    max?-le_iff {a} {xs} h {x} = m xs h
-      where
-        go : (p : α) (k : List α) → foldl ◌⊔◌ p k ≤ x ↔ ((b : α) → b ∈ p ∷ k → b ≤ x)
-        go p [] = (λ hh b mm. or_elim (mem-cons.0 mm) (λ e. rw e hh) λ n. absurd (not-mem-nil n),
-            λ H. H p mem-cons_self)
-        go p (z ∷ zs) =
-            let i = go (p ⊔ z) zs in
-            (λ hh b mm.
-                or_elim (mem-cons.0 mm) (λ e. rw e (Std.max-le_iff.0 (i.0 hh _ mem-cons_self)).0)
-                  λ m2.
-                    or_elim (mem-cons.0 m2)
-                      (λ e. rw e (Std.max-le_iff.0 (i.0 hh _ mem-cons_self)).1)
-                      λ m3. i.0 hh b (mem-cons_of_mem _ m3),
-              λ H. i.1 λ b mm.
-                or_elim (mem-cons.0 mm)
-                  (λ e.
-                    rw e
-                      (Std.max-le_iff.1 (H p mem-cons_self, H z (mem-cons_of_mem p mem-cons_self))))
-                  λ m3. H b (mem-cons_of_mem p (mem-cons_of_mem z m3)))
+      pub min_idx_on?-cons : ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x : α} {xs : List α}
+          → min_idx_on? f (x ∷ xs)
+            ≡ some (
+                dite
+                  (xs ≡ᵖ [])
+                  (λ _. 0)
+                  λ h. if f x ≤ᵖ f (min_on f xs (dec h)) then 0 else min_idx_on f xs (dec h) + 1)
+      unfolding min_idx_on min_idx_on?
+      min_idx_on?-cons = ap some min_idx_on-cons
 
-        m : (k : List α) → max? k ≡ some a → a ≤ x ↔ ((b : α) → b ∈ k → b ≤ x)
-        m [] e = absurd (out_false (no_confusion_of_nat Option.ctor_idx e))
-        m (p ∷ k) e =
-            let e2 : foldl ◌⊔◌ p k ≡ a = ap (λ o. elim o [ none ↦ a | some b ↦ b ]) e in
-            rw (← e2) (go p k)
+      pub ne-nil_of_min_idx_on?-eq-some :
+          {f : α → β} {k : ℕ} {xs : List α} (h : min_idx_on? f xs ≡ some k) → xs ≢ []
+      ne-nil_of_min_idx_on?-eq-some h e = cc only (sym min_idx_on?-nil ∙ rw e at h)
 
-    pub max?-eq-some_iff :
-        ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lomα : Std.LawfulOrderMax α⦄ {a : α} {xs : List α}
-        → max? xs ≡ some a ↔ a ∈ xs × ((b : α) → b ∈ xs → b ≤ a)
-    unfolding max?
-    max?-eq-some_iff {a} {xs} =
-        (λ h. (max?-mem h, (max?-le_iff h).0 (Std.le_refl _)), λ hh. go xs hh.0 hh.1)
-      where
-        go : (l : List α) → a ∈ l → ((b : α) → b ∈ l → b ≤ a) → max? l ≡ some a
-        go [] h₁ h₂ = absurd (not-mem-nil h₁)
-        go (p ∷ ps) h₁ h₂ =
-            ap some
-              (Std.le_antisymm (h₂ _ (max?-mem refl)) ((max?-le_iff refl).0 (Std.le_refl _) _ h₁))
+      pub lt-length_of_min_idx_on?-eq-some :
+          {i : ℕ} {f : α → β} {xs : List α} (h : min_idx_on? f xs ≡ some i) → i < length xs
+      lt-length_of_min_idx_on?-eq-some h =
+          let hne = ne-nil_of_min_idx_on?-eq-some h in
+          rw (← Option.some_inj.0 (sym (min_idx_on?-eq-some-min_idx_on hne) ∙ h))
+            (min_idx_on-lt-length hne)
 
-    max?-attach : ⦃meoα : Std.MaxEqOr α⦄ {xs : List α}
-        → max? (attach xs)
-          ≡ Option.pmap
-              (λ m hm. (m, max?-mem (dec hm)))
-              (max? xs)
-              λ x. recode (id {α = max? xs ≡ some x})
-    unfolding attach attach_with max? pmap Option.pmap
-    max?-attach {xs = []} = refl
-    max?-attach {xs = x ∷ xs} =
-        ap max? attach-cons
-        ∙ ap some (
-            Subtype.ext_iff.1 (
-              rw foldl-map (
-                sym (foldl-hom (λ (s : Subtype λ z. z ∈ᵖ x ∷ xs). s.0) λ s t. refl)
-                ∙ foldl-attach)))
+      pub get-min_idx_on?-lt-length :
+          {f : α → β} {xs : List α} (h : Option.is_some (min_idx_on? f xs) ≐ true)
+          → Option.get (min_idx_on? f xs) h < length xs
+      get-min_idx_on?-lt-length h = rw (get-min_idx_on?-eq-min_idx_on h) (min_idx_on-lt-length _)
 
-    pub max?-eq-max?-attach :
-        ⦃meoα : Std.MaxEqOr α⦄ {xs : List α} → max? xs ≡ Option.map (λ a. a.0) (max? (attach xs))
-    max?-eq-max?-attach =
-        rw (max?-attach, Option.map-pmap, Option.pmap-eq-map _ λ (a : α). a, Option.map-id-fun')
+      pub get_elem-get-min_idx_on? :
+          ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α}
+          (h : Option.is_some (min_idx_on? f xs) ≐ true)
+          → xs ⟬ Option.get (min_idx_on? f xs) h ⟭' get-min_idx_on?-lt-length h
+            ≡ min_on f xs (is_some-min_idx_on?_iff.0 (out_eq h))
+      get_elem-get-min_idx_on? h =
+          get_elem_congr {coll = List α} {valid = λ as' i. i <ᵖ length as'} refl
+            (get-min_idx_on?-eq-min_idx_on h) _
+          ∙ get_elem-min_idx_on _
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃maxα : Max α⦄ where
-    pub max?-eq-some_iff_Subtype :
-        ⦃leα : Le α⦄ ⦃meoα : Std.MaxEqOr α⦄ {a : α} {xs : List α}
-        ⦃loαxs : Std.IsLinearOrder (Subtype λ (x : α). x ∈ᵖ xs)⦄
-        ⦃lomαxs : Std.LawfulOrderMax (Subtype λ (x : α). x ∈ᵖ xs)⦄
-        → max? xs ≡ some a ↔ a ∈ xs × ((b : α) → b ∈ xs → b ≤ a)
-    unfolding ◌≤ᵖ◌
-    max?-eq-some_iff_Subtype {a} {xs} =
-        rw max?-eq-max?-attach
-          (λ h. obtain (Option.map-eq-some_iff.0 h) λ x p.
-              rw (← p.1) (x.1, λ b hb. (max?-eq-some_iff.0 p.0).1 (b, hb) (mem-attach xs (b, hb))),
-            λ c. Option.map-eq-some_iff.1 (
-              ∣ ((a, c.0), (max?-eq-some_iff.1 (mem-attach xs (a, c.0), λ b _. c.1 b.0 b.1),
-                refl)) ∣₁))
+      pub min_idx_on?-eq-some-zero_iff : ⦃lpβ : Std.IsLinearPreorder β⦄ {xs : List α} {f : α → β}
+          → min_idx_on? f xs ≡ some 0
+            ↔ ∃ λ (h : xs ≭ []). (x : α) → x ∈ xs → f (head xs (dec h)) ≤ f x
+      min_idx_on?-eq-some-zero_iff =
+          (λ e.
+              let hn = enc (ne-nil_of_min_idx_on?-eq-some e) in
+              ∣ (hn,
+                (min_idx_on-eq-zero_iff (dec hn)).0
+                  (Option.some_inj.0 (sym (min_idx_on?-eq-some-min_idx_on (dec hn)) ∙ e))) ∣₁,
+            λ h. obtain h λ hn hx.
+              min_idx_on?-eq-some-min_idx_on (dec hn)
+              ∙ ap some ((min_idx_on-eq-zero_iff (dec hn)).1 hx))
 
-    pub max?-eq-some_iff_legacy :
-        ⦃leα : Le α⦄ ⦃antα : Std.Antisymm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ {a : α}
-        (le_refl : (a : α) → a ≤ a) (max_eq_or : (a b : α) → a ⊔ b ≡ a ∨₁ a ⊔ b ≡ b)
-        (max_le_iff : (a b c : α) → b ⊔ c ≤ a ↔ b ≤ a × c ≤ a) {xs : List α}
-        → max? xs ≡ some a ↔ a ∈ xs × ((b : α) → b ∈ xs → b ≤ a)
-    max?-eq-some_iff_legacy le_refl max_eq_or max_le_iff =
-        let instance imax_le_iff =
-          Std.LawfulOrderMax.of_max-le_iff (λ x x' x''. max_le_iff x'' x x') max_eq_or in
-        max?-eq-some_iff
-          ⦃loα = Std.IsLinearOrder.of_refl_of_antisymm_of_LawfulOrderMax
-            ⦃reflα = Std.Refl.mk le_refl⦄⦄
+      pub min_idx_on?-replicate :
+          ⦃reflβ : Std.Refl λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ {n : ℕ} {a : α} {f : α → β}
+          → min_idx_on? f (replicate n a) ≡ (if n ≡ᵖ 0 then none else some 0)
+      min_idx_on?-replicate {n = zero} = min_idx_on?-nil
+      min_idx_on?-replicate {n = suc m} =
+          min_idx_on?-eq-some-min_idx_on _
+          ∙ ap some (min_idx_on-replicate {n = suc m} λ e. cc only e)
 
-    pub max?-replicate : ⦃h : Std.IdempotentOp (◌⊔◌ {α = α})⦄ {n : ℕ} {a : α}
-        → max? (replicate n a) ≡ (if n ≡ᵖ 0 then none else some a)
-    unfolding foldl max?
-    max?-replicate {n = zero} {a} = refl
-    max?-replicate {n = suc n} {a} =
-        ap some (f n)
-        ∙ sym (
-            ite-eq_right_of_eq-false {dc = Nat.decidable_eq (suc n) 0} none (some a)
-              (Eq.prop_intro (λ e. absurd (z n (out_eq e))) λ x. absurd (out_false x)))
-      where
-        f : (k : ℕ) → foldl ◌⊔◌ a (replicate k a) ≡ a
-        f zero = refl
-        f (suc k) = rw (Std.IdempotentOp.idempotent {op = ◌⊔◌} a) (f k)
+      pub min_idx_on?-replicate_of_pos :
+          ⦃reflβ : Std.Refl λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ {n : ℕ} {a : α} {f : α → β} (h : 0 < n)
+          → min_idx_on? f (replicate n a) ≡ some 0
+      min_idx_on?-replicate_of_pos {a} h =
+          min_idx_on?-eq-some-min_idx_on _
+          ∙ ap some (min_idx_on-replicate λ e. Nat.ne-zero_of_lt h ((replicate-eq-nil_iff a).0 e))
 
-        Q : ℕ → Type 0
-        Q zero = ⊥
-        Q (suc _) = Unit
+    -- # `max_idx_on?`
 
-        z : (k : ℕ) → suc k ≡ 0 → ⊥
-        z k e = subst Q e tt
+    pub max_idx_on?-eq-min_idx_on? : ⦃le : Le β⦄ {x : DecidableLe β} {f : α → β} {xs : List α}
+        → let instance dx = x in max_idx_on? f xs ≡ min_idx_on? ⦃leβ = Le.opposite le⦄ f xs
+    unfolding max_idx_on?
+    max_idx_on?-eq-min_idx_on? = refl
 
-    pub max?-replicate_of_pos :
-        ⦃meoα : Std.MaxEqOr α⦄ {n : ℕ} {a : α} (h : 0 < n) → max? (replicate n a) ≡ some a
-    max?-replicate_of_pos h = rw (max?-replicate ⦃h = Std.idempotent_op_max⦄) (
-        ite-eq_right_of_eq-false none-at _
-          (Eq.prop_intro (λ e. absurd (Nat.ne_of_gt h (out_eq e))) λ x. absurd (out_false x)))
+    mod _ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ where
+      pub max_idx_on?-nil : {f : α → β} → max_idx_on? f [] ≡ none
+      unfolding max_idx_on?
+      max_idx_on?-nil = min_idx_on?-nil ⦃leβ = _⦄
 
-    pub foldl-max :
-        ⦃h : Std.IdempotentOp (◌⊔◌ {α = α})⦄ ⦃h' : Std.Associative (◌⊔◌ {α = α})⦄ {l : List α}
-        {a : α}
-        → foldl ◌⊔◌ a l ≡ a ⊔ Option.get_d (max? l) a
-    unfolding foldl max?
-    foldl-max {l = []} {a} = sym (Std.IdempotentOp.idempotent {op = ◌⊔◌} a)
-    foldl-max {l = b ∷ l} = foldl_assoc {l = l}
+      pub max_idx_on?-singleton : {x : α} {f : α → β} → max_idx_on? f [ x ] ≡ some 0
+      unfolding max_idx_on?
+      max_idx_on?-singleton = min_idx_on?-singleton ⦃leβ = _⦄
 
-    -- ### max
+      pub is_some-max_idx_on?_iff :
+          {f : α → β} {xs : List α} → Option.is_some (max_idx_on? f xs) ≡ true ↔ xs ≢ []
+      unfolding max_idx_on?
+      is_some-max_idx_on?_iff = is_some-min_idx_on?_iff ⦃leβ = _⦄
 
-    pub max-singleton : {x : α} → max [ x ] (cons-ne-nil x []) ≡ x
-    unfolding foldl max
-    max-singleton = refl
+      pub max_idx_on-eq-get-max_idx_on? : {f : α → β} {xs : List α} (h : xs ≢ [])
+          → max_idx_on f xs h ≡ Option.get (max_idx_on? f xs) (in_eq (is_some-max_idx_on?_iff.1 h))
+      unfolding max_idx_on max_idx_on?
+      max_idx_on-eq-get-max_idx_on? h = min_idx_on-eq-get-min_idx_on? ⦃leβ = _⦄ h
 
-    pub max-cons-cons : {a b : α} {l : List α}
-        → max (a ∷ b ∷ l) (unfold law in λ h. cc only h)
-          ≡ max (a ⊔ b ∷ l) unfold law in λ h. cc only h
-    unfolding foldl max
-    max-cons-cons = refl
+      pub get-max_idx_on?-eq-max_idx_on :
+          {f : α → β} {xs : List α} (h : Option.is_some (max_idx_on? f xs) ≐ true)
+          → Option.get (max_idx_on? f xs) h ≡ max_idx_on f xs (is_some-max_idx_on?_iff.0 (out_eq h))
+      unfolding max_idx_on max_idx_on?
+      get-max_idx_on?-eq-max_idx_on h = get-min_idx_on?-eq-min_idx_on ⦃leβ = Le.opposite leβ⦄ h
 
-    pub max-cons : ⦃h' : Std.Associative (◌⊔◌ {α = α})⦄ {a : α} {l : List α} {h : a ∷ l ≢ []}
-        → max (a ∷ l) h ≡ Option.elim (max? l) a (a ⊔◌)
-    unfolding foldl max max? Option.elim
-    max-cons {l = []} = refl
-    max-cons {l = b ∷ tl} = foldl_assoc {l = tl}
+      pub max_idx_on?-eq-some-max_idx_on :
+          {f : α → β} {xs : List α} (h : xs ≢ []) → max_idx_on? f xs ≡ some (max_idx_on f xs h)
+      unfolding max_idx_on max_idx_on?
+      max_idx_on?-eq-some-max_idx_on h = min_idx_on?-eq-some-min_idx_on ⦃leβ = Le.opposite leβ⦄ h
 
-    pub max-cons-cons-nil : {a b : α} → max [ a, b ] (unfold law in λ h. cc only h) ≡ a ⊔ b
-    unfolding foldl max
-    max-cons-cons-nil = refl
+      pub max_idx_on-eq_of_max_idx_on?-eq-some :
+          {f : α → β} {xs : List α} {i : ℕ} (h : max_idx_on? f xs ≡ some i)
+          → max_idx_on f xs (is_some-max_idx_on?_iff.0 (Option.is_some_of_eq-some h)) ≡ i
+      unfolding max_idx_on max_idx_on?
+      max_idx_on-eq_of_max_idx_on?-eq-some h =
+          min_idx_on-eq_of_min_idx_on?-eq-some ⦃leβ = Le.opposite leβ⦄ h
 
-    pub max?-eq-some-max : {l : List α} (hl : l ≢ []) → max? l ≡ some (max l hl)
-    unfolding max max?
-    max?-eq-some-max {l = []} x = absurd (x refl)
-    max?-eq-some-max {l = _ ∷ _} _ = refl
+      pub is_some-max_idx_on?_of_mem :
+          {f : α → β} {xs : List α} {x : α} (h : x ∈ xs) → Option.is_some (max_idx_on? f xs) ≡ true
+      unfolding max_idx_on?
+      is_some-max_idx_on?_of_mem h = is_some-min_idx_on?_of_mem ⦃leβ = Le.opposite leβ⦄ h
 
-    pub max-eq-get-max? : (l : List α) (hl : l ≢ [])
-        → max l hl ≡ Option.get (max? l) (in_eq (is_some-max?_of_ne-nil hl))
-    unfolding max max?
-    max-eq-get-max? [] x = absurd (x refl)
-    max-eq-get-max? (_ ∷ _) _ = refl
+      pub max_idx_on?-cons-eq-some-max_idx_on : {f : α → β} {x : α} {xs : List α}
+          → max_idx_on? f (x ∷ xs)
+            ≡ some (
+                max_idx_on f
+                  (x ∷ xs)
+                  λ x. out_false (min_idx_on?-cons-eq-some-min_idx_on-elim_cons-eq-nil (λ _. ⊥ᵖ) x))
+      unfolding max_idx_on max_idx_on?
+      max_idx_on?-cons-eq-some-max_idx_on =
+          min_idx_on?-cons-eq-some-min_idx_on ⦃leβ = Le.opposite leβ⦄
 
-    pub get-max? : {l : List α} {h : Option.is_some (max? l) ≐ true}
-        → Option.get (max? l) h ≡ max l (is_some-max?_iff.0 (out_eq h))
-    get-max? {h} =
-        simp (ap_proof Option.get (max?-eq-some-max (is_some-max?_iff.0 (out_eq h))) h) refl
+      pub max_idx_on?-eq-ite : {f : α → β} {xs : List α}
+          → max_idx_on? f xs ≡ dite (xs ≢ᵖ []) (λ h. some (max_idx_on f xs (dec h))) λ _. none
+      unfolding max_idx_on max_idx_on?
+      max_idx_on?-eq-ite = min_idx_on?-eq-ite ⦃leβ = Le.opposite leβ⦄
 
-    pub max-eq-head :
-        {l : List α} (hl : l ≢ []) (h : Pairwise (λ a b. a ⊔ b ≡ᵖ a) l) → max l hl ≡ head l hl
-    max-eq-head hl h =
-        Option.some-inj (rw (← max?-eq-some-max, ← head?-eq-some-head) (max?-eq-head? h))
+      pub max_idx_on?-cons : ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x : α} {xs : List α}
+          → max_idx_on? f (x ∷ xs)
+            ≡ some (
+                dite
+                  (xs ≡ᵖ [])
+                  (λ _. 0)
+                  λ h. if f (max_on f xs (dec h)) ≤ᵖ f x then 0 else max_idx_on f xs (dec h) + 1)
+      unfolding max_idx_on max_idx_on? min_idx_on max_on
+      max_idx_on?-cons ⦃lpβ⦄ =
+          unfold Std.OppositeOrderInstances.decidable_le_opposite in
+          min_idx_on?-cons ⦃leβ = Le.opposite leβ⦄
+            ⦃dβ = Std.OppositeOrderInstances.decidable_le_opposite ⦃id = dβ⦄⦄
+            ⦃lpβ = Std.OppositeOrderInstances.is_linear_preorder_opposite ⦃lpα = lpβ⦄⦄
 
-    pub max-mem : ⦃meoα : Std.MaxEqOr α⦄ {l : List α} (hl : l ≢ []) → max l hl ∈ l
-    max-mem hl = search (max?-eq-some-max, max?-mem)
+      pub ne-nil_of_max_idx_on?-eq-some :
+          {f : α → β} {k : ℕ} {xs : List α} (h : max_idx_on? f xs ≡ some k) → xs ≢ []
+      unfolding max_idx_on?
+      ne-nil_of_max_idx_on?-eq-some h = ne-nil_of_min_idx_on?-eq-some ⦃leβ = Le.opposite leβ⦄ h
 
-    pub max-le_iff : ⦃leα : Le α⦄ ⦃loα : Std.LawfulOrderSup α⦄ {l : List α} (hl : l ≢ []) {x : α}
-        → max l hl ≤ x ↔ ((b : α) → b ∈ l → b ≤ x)
-    max-le_iff hl = grind (max?-le_iff, max?-eq-some-max)
+      pub lt-length_of_max_idx_on?-eq-some :
+          {i : ℕ} {f : α → β} {xs : List α} (h : max_idx_on? f xs ≡ some i) → i < length xs
+      unfolding max_idx_on?
+      lt-length_of_max_idx_on?-eq-some h =
+          lt-length_of_min_idx_on?-eq-some ⦃leβ = Le.opposite leβ⦄ h
 
-    pub max-eq_iff :
-        ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lomα : Std.LawfulOrderMax α⦄ {a : α} {l : List α}
-        (hl : l ≢ [])
-        → max l hl ≡ a ↔ a ∈ l × ((b : α) → b ∈ l → b ≤ a)
-    max-eq_iff {a} {l} hl =
-        via_iff (max?-eq-some_iff {a = a} {xs = l}) (simp (max?-eq-some-max hl, Option.some-inj_eq))
+      pub get-max_idx_on?-lt-length :
+          {f : α → β} {xs : List α} (h : Option.is_some (max_idx_on? f xs) ≐ true)
+          → Option.get (max_idx_on? f xs) h < length xs
+      unfolding max_idx_on?
+      get-max_idx_on?-lt-length h = get-min_idx_on?-lt-length ⦃leβ = Le.opposite leβ⦄ h
 
-    pub le-max_of_mem :
-        ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lomα : Std.LawfulOrderMax α⦄ {l : List α} {a : α}
-        (ha : a ∈ l)
-        → a ≤ max l (ne-nil_of_mem ha)
-    le-max_of_mem {a} ha = (max?-eq-some_iff.0 (max?-eq-some-max (ne-nil_of_mem ha))).1 a ha
+      pub get_elem-get-max_idx_on? :
+          ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {xs : List α}
+          (h : Option.is_some (max_idx_on? f xs) ≐ true)
+          → xs ⟬ Option.get (max_idx_on? f xs) h ⟭' get-max_idx_on?-lt-length h
+            ≡ max_on f xs (is_some-max_idx_on?_iff.0 (out_eq h))
+      unfolding max_idx_on? max_on
+      get_elem-get-max_idx_on? h = get_elem-get-min_idx_on? ⦃leβ = _⦄ h
 
-    pub max-replicate :
-        ⦃meoα : Std.MaxEqOr α⦄ {n : ℕ} {a : α} (h : replicate n a ≢ []) → max (replicate n a) h ≡ a
-    max-replicate {a} h =
-        ap (λ o. Option.get_d o a)
-          (sym (max?-eq-some-max h)
-            ∙ max?-replicate_of_pos (Nat.pos_of_ne-zero λ hn. h (ap (λ k. replicate k a) hn)))
+      pub max_idx_on?-eq-some-zero_iff : ⦃lpβ : Std.IsLinearPreorder β⦄ {xs : List α} {f : α → β}
+          → max_idx_on? f xs ≡ some 0
+            ↔ ∃ λ (h : xs ≭ []). (x : α) → x ∈ xs → f x ≤ f (head xs (dec h))
+      unfolding Le.opposite max_idx_on? ◌≤ᵖ◌
+      max_idx_on?-eq-some-zero_iff ⦃lpβ⦄ =
+          min_idx_on?-eq-some-zero_iff ⦃leβ = Le.opposite leβ⦄ ⦃dβ = _⦄
+            ⦃lpβ = Std.OppositeOrderInstances.is_linear_preorder_opposite ⦃lpα = lpβ⦄⦄
 
-    pub foldl-max-eq-max :
-        ⦃h : Std.IdempotentOp (◌⊔◌ {α = α})⦄ ⦃h' : Std.Associative (◌⊔◌ {α = α})⦄ {l : List α}
-        (hl : l ≢ []) {a : α}
-        → foldl ◌⊔◌ a l ≡ a ⊔ max l hl
-    foldl-max-eq-max {l} hl {a} = simp (max?-eq-some-max hl) at (foldl-max {l = l} {a = a})
+      pub max_idx_on?-replicate :
+          ⦃reflβ : Std.Refl λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ {n : ℕ} {a : α} {f : α → β}
+          → max_idx_on? f (replicate n a) ≡ (if n ≡ᵖ 0 then none else some 0)
+      unfolding max_idx_on?
+      max_idx_on?-replicate = min_idx_on?-replicate ⦃leβ = _⦄
+
+      pub max_idx_on?-replicate_of_pos :
+          ⦃reflβ : Std.Refl λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ {n : ℕ} {a : α} {f : α → β} (h : 0 < n)
+          → max_idx_on? f (replicate n a) ≡ some 0
+      unfolding max_idx_on?
+      max_idx_on?-replicate_of_pos h = min_idx_on?-replicate_of_pos ⦃leβ = _⦄ h
 
 -- ── rulesets
-pub ruleset simps = (List.max?-eq-none_iff, List.min?-eq-none_iff, List.is_some-min?_iff,
-    List.get-min?, List.min-singleton, List.min-cons-cons-nil, List.max-singleton,
-    List.max-cons-cons-nil, List.min?-replicate_of_pos, List.min-replicate, List.max?-cons,
-    List.max?-replicate_of_pos, List.max?-singleton, List.min?-cons, List.is_some-max?_iff,
-    List.max?-nil, List.min?-singleton, List.max-replicate, List.get-max?, List.min?-nil)
+pub ruleset simps = (List.is_some-min_idx_on?_iff, List.get-min_idx_on?-eq-min_idx_on,
+    List.min_idx_on-lt-length, List.min_idx_on?-nil, List.min_idx_on-replicate,
+    List.min_idx_on-singleton, List.get_elem-min_idx_on, List.get-min_idx_on?-lt-length,
+    List.get-max_idx_on?-lt-length, List.is_some-max_idx_on?_iff, List.max_idx_on-lt-length,
+    List.get_elem-max_idx_on, List.min_idx_on?-replicate_of_pos, List.get_elem-get-min_idx_on?,
+    List.max_idx_on?-replicate_of_pos, List.get-max_idx_on?-eq-max_idx_on,
+    List.min_idx_on-nil-eq_iff_true, List.get_elem-get-max_idx_on?, List.min_idx_on?-singleton,
+    List.max_idx_on-nil-eq_iff_true, List.max_idx_on-replicate, List.max_idx_on?-nil,
+    List.max_idx_on?-singleton, List.max_idx_on-singleton)

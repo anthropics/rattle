@@ -2,27 +2,19 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Contracts {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Derive {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Projections
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.expansion.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub contracts-impl-Constant-print : goal.contracts-impl-Constant-print-given {0}
-contracts-impl-Constant-print = record {
-  loop-module =
-      λ now. loops.Counted now.module-iterator-initial now.module-iterator λ module-index. Unit;
-}
+abbrev pub derive-input_of : goal.derive-input_of-given {0}
+derive-input_of = record { loop-index = λ now. Unit }
 
-abbrev pub contracts-impl-Written-owns_its_contracts :
-    goal.contracts-impl-Written-owns_its_contracts-given {0}
-contracts-impl-Written-owns_its_contracts = record {
-  loop-pending = λ now. Unit;
+abbrev pub derive-without_lone_brackets : goal.derive-without_lone_brackets-given {0}
+derive-without_lone_brackets = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
-}
-
-abbrev pub contracts-number : goal.contracts-number-given {0}
-contracts-number = record {
-  loop-byte = λ now. loops.Counted now.byte-iterator-initial now.byte-iterator λ byte-index. Unit;
+  loop-index-2 = λ now. Unit;
 }

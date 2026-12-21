@@ -1,97 +1,138 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The remainder of two words divided by one.
+//! Finds a register that differs from a wanted value by a constant, as in the turns of an unrolled
+//! loop.
 
-ghost { from Rattle.machine.types use Size };
-ghost { from Rattle.mid.types use BinOp, Operand };
-ghost { from Rattle.simplify.specs.Rules.Limbing use LimbRule, Quotient, Rest as Rest_ };
-ghost { from Rattle.simplify.specs.Walk.Told use Aimed, Live, WalkOk, out_of, values_of };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
+ghost {
+  from Rattle.simplify.specs.Walk.Reading use
+    ByNumber, Excess, FoundNear, KeepsNumber, Paired, WantedIs
+};
+ghost { from Rattle.simplify.specs.Walk.Table use Spans, Tabled };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_ };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::values::known;
-use crate::walk::state::{Dest, Walk};
-use crate::walk::tables::value_table::Expr;
-use crate::walk::tables::values::def;
+use crate::values::eval;
+use crate::walk::arith::{out_of_order, parts_of};
+use crate::walk::tables::value_table::{Expr, Key, Table};
+use crate::walk::tables::values::Values;
+use ids::Label;
 use machine::Size;
-use mid::{BinOp, Inst, Operand, Reg, ThreeOp};
-use mid_func::operand::{reg, same};
+use mid::{BinOp, Func, Operand};
+use mid_flow::dom::Dom;
+use mid_func::operand::same;
+use support::word;
 
-#[derive(Clone, Copy)]
-struct Division {
-    high: Reg,
-    low: Reg,
-    by: Reg,
+/// What the value table is asked for.
+#[derive(Drop)]
+pub enum Wanted {
+    /// The value of `expr`, to which `by` is to be added.
+    Sum { expr: Expr, by: u64 },
+    None,
 }
 
-/// The division that made `quotient`, if a product alone reads its result.
-fn division(w: &Walk, quotient: Operand, low: Operand, by: Operand) -> Option<Division>
-    requires { WalkOk w.now × Live (out_of w.now) quotient }
-    ensures { Quotient (out_of w.now) (values_of w.now) quotient low by result }
+#[derive(Drop)]
+pub enum Nearby {
+    /// The value is `from + by`.
+    Sum { from: Operand, by: u64 },
+    None,
+}
+
+/// What `(x + m) op (y + n)` adds to `x op y`, or 0 where no rule says. A number `b` is its own
+/// `y`.
+fn excess(op: BinOp, s: Size, m: u64, n: u64, b: Operand) -> u64
+    ensures { Excess op s m n b result }
 {
-    let Inst::Three {
-        op: ThreeOp::Divide { rest: false },
-        dst,
-        a,
-        b,
-        c,
-    } = def(w.out, &w.t.values, quotient)
-    else {
-        return None;
-    };
-    if w.t.places.is_only_multiplied(dst) & same(reg(b), low) & same(reg(c), by) {
-        Some(Division {
-            high: a,
-            low: b,
-            by: c,
-        })
-    } else {
-        None
+    match op {
+        BinOp::Add => eval::bin(op, s, m, n),
+        BinOp::Sub => eval::bin(op, s, m, n),
+        BinOp::Mul => by_number(op, s, m, b),
+        BinOp::Shl => by_number(op, s, m, b),
+        BinOp::MulHigh => 0,
+        BinOp::And => 0,
+        BinOp::Or => 0,
+        BinOp::Xor => 0,
+        BinOp::Shr => 0,
+        BinOp::Sar => 0,
+        BinOp::Rol => 0,
+        BinOp::Deposit => 0,
+        BinOp::Extract => 0,
+        BinOp::MulHighSigned => 0,
     }
 }
 
-fn rest(w: &mut Walk, dest: Dest, of: Division) -> Operand
-    requires {
-        WalkOk w.old
-        × Aimed (out_of w.old) dest
-        × Live (out_of w.old) (Operand.Reg of.high)
-        × Live (out_of w.old) (Operand.Reg of.low)
-        × Live (out_of w.old) (Operand.Reg of.by)
-    }
-    ensures { Rest_ w.old w.new dest of result }
+/// What `(x + m) op b` adds to `x op b`, for a number `b`.
+fn by_number(op: BinOp, s: Size, m: u64, b: Operand) -> u64
+    ensures { ByNumber op s m b result }
 {
-    let Division { high, low, by } = of;
-    let expr = Expr::Divided {
-        rest: true,
-        high,
-        low,
+    match b {
+        Operand::Imm { bits } => eval::bin(op, s, m, bits),
+        Operand::Reg { .. } => 0,
+    }
+}
+
+/// Whether a number is its own `from`.
+fn keeps_number(b: Operand, from: Operand) -> bool
+    ensures { T result → KeepsNumber b from }
+{
+    match b {
+        Operand::Imm { .. } => same(from, b),
+        Operand::Reg { .. } => true,
+    }
+}
+
+/// The expression whose value is wanted: the operation on the two `from`s.
+fn paired(op: BinOp, s: Size, x: Operand, y: Operand) -> Expr
+    ensures { Paired op s x y result }
+{
+    if let BinOp::Add = op {
+        if out_of_order(x, y) {
+            return Expr::Bin {
+                op,
+                s,
+                lhs: y,
+                rhs: x,
+            };
+        }
+    }
+    Expr::Bin {
+        op,
+        s,
+        lhs: x,
+        rhs: y,
+    }
+}
+
+/// The value that `a op b` would be a constant away from, and that constant.
+pub fn want_sum(out: &Func, v: &Values, op: BinOp, s: Size, a: Operand, b: Operand) -> Wanted
+    requires { Readable_ out.now v.now × Live out.now a × Live out.now b }
+    ensures { WantedIs out.now v.now op s a b result }
+{
+    let x = parts_of(out, v, s, a);
+    let y = parts_of(out, v, s, b);
+    if !keeps_number(b, y.from) {
+        return Wanted::None;
+    }
+    let by = excess(op, s, x.by, y.by, b);
+    if by == 0 || (s == Size::S64 && !word::fits_i32(by)) {
+        return Wanted::None;
+    }
+    Wanted::Sum {
+        expr: paired(op, s, x.from, y.from),
         by,
-    };
-    w.value(dest, expr, known::ANY)
+    }
 }
 
-/// `low - quotient * by`, which the division gives in place of the quotient.
-pub fn rule(w: &mut Walk, dest: Dest, low: Operand, product: Operand) -> Option<Operand>
-    requires {
-        WalkOk w.old
-        × Aimed (out_of w.old) dest
-        × Live (out_of w.old) low
-        × Live (out_of w.old) product
-    }
-    ensures { LimbRule w.old w.new dest Size.S64 BinOp.Sub low product result }
+pub fn find_nearby(table: &Table, dom: &Dom, at: Label, want: Wanted) -> Nearby
+    requires { Tabled table.now × Spans dom.now table.now × (at.id < BLOCKS) }
+    ensures { FoundNear dom.now table.now at want result }
 {
-    let Inst::Bin {
-        op: BinOp::Mul,
-        s: Size::S64,
-        lhs,
-        rhs,
-        ..
-    } = def(w.out, &w.t.values, product)
-    else {
-        return None;
+    let Wanted::Sum { expr, by } = want else {
+        return Nearby::None;
     };
-    if let Some(of) = division(w, lhs, low, rhs) {
-        return Some(rest(w, dest, of));
+    match table.find(dom, &Key::Pure { expr }, at) {
+        Some(value) => Nearby::Sum { from: value, by },
+        None => Nearby::None,
     }
-    let of = division(w, rhs, low, lhs)?;
-    Some(rest(w, dest, of))
 }

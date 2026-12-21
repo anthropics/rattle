@@ -1,217 +1,174 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds a function's spec and the triples among its conjuncts, and checks where it stands.
+//! What other items may know of a function's contract.
 
 ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
 
-use crate::callable::parameter_count;
-use crate::clauses::{all_clauses, is_beside, is_limit, parameter_name};
-use crate::stating::Written;
-use crate::{Conjuncts, Error, Ghost, Summary};
-use antt::{Factor, Product};
+use crate::clauses::{
+    self, all_clauses, field_names, has_attribute, named_clause, plain_clauses, starred_clauses,
+};
+use crate::functions::{beside, contents, futures, is_exported, specs};
+use crate::opaque::opaque_type_of;
+use crate::scope::{Scope, Sort};
+use crate::summary::POINTER_FLAG;
+use crate::{Ghost, Summary};
 use base::Name;
-use types::{FunctionRef, OwnerRef, Signature};
+use types::{FunctionRef, Head};
 
-pub(crate) fn spec_of<'a>(item: Option<syntax::Item<'a>>) -> Option<syntax::Term<'a>> {
-    for clause in all_clauses(item) {
-        if clause.keyword().as_str() == "spec"
-            && clause.name().is_none()
-            && !is_limit(&clause)
-            && !is_beside(&clause)
-        {
-            return Some(clause.text());
-        }
-    }
-    None
-}
-
-pub(crate) fn is_triple(factor: &Factor) -> bool {
-    is_plain_triple(factor) || binds_account(factor) || is_of_guard(factor)
-}
-
-fn is_plain_triple(factor: &Factor) -> bool {
-    ["partial", "total", "total_if"].contains(&factor.head.as_str())
-}
-
-/// An impl's method may repeat its trait's contract as one triple, to say when it ends and what it does.
-pub(crate) fn limits_method(function: FunctionRef<'_>, text: syntax::Term<'_>) -> bool
-    panics_only_if { AnttMayPanic }
-{
-    let product = Product::new(text.as_str());
-    matches!(function.owner(), OwnerRef::Impl(owner) if owner.with_trait().is_some())
-        && matches!(product.factors.as_slice(), [only] if is_plain_triple(only))
-}
-
-pub(super) fn binds_account(factor: &Factor) -> bool {
-    factor.head.as_str() == "partial_triple" || factor.head.as_str() == "total_triple"
-}
-
-fn is_of_guard(factor: &Factor) -> bool {
-    factor.head.as_str() == "acquiring" || factor.head.as_str() == "releasing"
-}
-
-/// A function offers one sort of rule, and a guard's is its only one.
-pub(crate) fn check_triples(text: syntax::Term<'_>) -> Result<(), Error>
-    panics_only_if { AnttMayPanic }
-{
-    let product = Product::new(text.as_str());
-    let (mut has_plain, mut has_account, mut guards) = (false, false, 0usize);
-    for factor in &product.factors {
-        has_plain = has_plain || is_plain_triple(factor);
-        has_account = has_account || binds_account(factor);
-        guards = guards.saturating_add(is_of_guard(factor) as usize);
-    }
-
-    if guards
-        .saturating_add(has_plain as usize)
-        .saturating_add(has_account as usize)
-        > 1
-    {
-        return Err(Error::MixedTriples);
-    }
-    Ok(())
-}
-
-pub(crate) fn only_triple(product: &Product) -> Option<&Factor> {
-    match product.factors.as_slice() {
-        [only] if is_plain_triple(only) && only.head.as_str() != "total_if" => Some(only),
-        _ => None,
-    }
-}
-
-pub(crate) fn is_one_triple(text: syntax::Term<'_>) -> bool
-    panics_only_if { AnttMayPanic }
-{
-    let product = Product::new(text.as_str());
-    only_triple(&product).is_some()
-}
-
-pub(crate) fn conjuncts_of(text: syntax::Term<'_>) -> Conjuncts
-    panics_only_if { AnttMayPanic }
-{
-    let product = Product::new(text.as_str());
-    for factor in &product.factors {
-        if !is_triple(factor) {
-            return Conjuncts::WithOthers;
-        }
-    }
-
-    if product.factors.is_empty() {
-        Conjuncts::WithOthers
-    } else {
-        Conjuncts::OnlyTriples
-    }
-}
-
-/// Adds what a function's spec says.
 pub(crate) fn summarize(
     function: FunctionRef<'_>,
-    item: Option<syntax::Item<'_>>,
-    mut summary: Summary,
+    written: Option<syntax::Item<'_>>,
+    outer: crate::summary::Marks,
 ) -> Summary
     panics_only_if { AnttMayPanic }
 {
-    let Some(text) = spec_of(item) else {
-        return summary;
-    };
-
-    let product = Product::new(text.as_str());
-    let mut triples: usize = 0;
-    let (mut is_total, mut has_guard) = (false, false);
-    for factor in &product.factors {
-        if is_triple(factor) {
-            triples = triples.saturating_add(1);
-        }
-        is_total = is_total
-            || ["total", "total_if", "total_triple"].contains(&factor.head.as_str());
-        has_guard = has_guard || is_of_guard(factor);
-        summary.is_locking = summary.is_locking || has_guard || binds_account(factor);
-        summary.acquires = summary.acquires || factor.head.as_str() == "acquiring";
-    }
-
-    if has_guard {
-        let wording = crate::summary::Wording::of_term("spec", text.as_str());
+    let mut summary = contents::summarize(function, summarize_clauses(function, written, outer));
+    summary.wordings = clauses::wordings(&all_clauses(written));
+    if let Some(text) = clauses::limit_of(written) {
+        let wording = crate::summary::Wording::of_term("limit", text.as_str());
         summary.wordings.push(wording);
     }
+    summary = beside::summarize(written, summary);
 
-    // Its marks still give its plain contract.
-    if has_guard && !summary.acquires && crate::is_drop(function) {
-        return summary;
+    // No mark cancels `#![never_panics]`, so a spec that does says more than `main`'s may.
+    if outer.never_panics && !summary.never_panics && crate::is_main(function.item().get()) {
+        summary.has_guarantees = true;
     }
+    futures::share_of(function, specs::summarize(function, written, summary))
+}
 
-    summary.is_plain = summary.is_plain && !summary.is_locking;
-    summary.may_be_total = is_total || has_guard;
-    summary.has_requires = triples > 0 && !has_guard && !limits_method(function, text);
-    summary.has_ensures = summary.has_requires || summary.acquires;
-    summary.has_guarantees = triples > 0;
-    summary.has_limit = triples > 0;
+/// For a function that has no syntax of its own.
+pub(crate) fn summarize_unwritten(
+    function: FunctionRef<'_>,
+    outer: crate::summary::Marks,
+) -> Summary {
+    futures::share_of(function, summarize_clauses(function, None, outer))
+}
 
-    // These clauses are parts of its triples.
-    let has_ending = product
-        .factors
-        .iter()
-        .any(|it| it.head.as_str() == "total_if");
-    let parts: &[&str] = if summary.acquires {
-        &["ensures", "total_if"]
-    } else if !summary.has_requires || summary.is_locking || crate::is_main(function.item().get()) {
-        &[]
-    } else if triples == 1 && has_ending {
-        &["requires", "ensures", "total_if"]
-    } else {
-        &["requires", "ensures"]
-    };
-    for part in parts {
-        summary.written.push(Name::new(part));
-    }
-    if triples > 1 {
-        summary.ghosts.push(Ghost {
-            name: Name::new("triple"),
+/// All but the wordings, and what a spec says.
+fn summarize_clauses(
+    function: FunctionRef<'_>,
+    written: Option<syntax::Item<'_>>,
+    outer: crate::summary::Marks,
+) -> Summary {
+    let outer = outer.inherited_by(function.item().get());
+    let mut ghosts = Vec::new();
+    for clause in plain_clauses(written, "ghost") {
+        ghosts.push(Ghost {
+            name: Name::new(clause.name().map_or("", |name| name.as_str())),
             has_default: false,
         });
     }
-    summary
+
+    let has = |keyword: &str| !plain_clauses(written, keyword).is_empty();
+    let has_named = |keyword: &str, name: &str| named_clause(written, keyword, name).is_some();
+
+    let is_supplied = crate::callable::is_supplied(function);
+    let is_marked_total = is_supplied
+        || has_attribute(written, "total")
+        || outer.is_total && !has_attribute(written, "partial");
+    let has_starred = has_starred_clause(written);
+    let has_limit = clauses::limit_of(written).is_some();
+
+    let has_io = has_named("requires", "io")
+        || has_named("always", "io")
+        || has_named("ensures", "io");
+    let has_only_rows = has_named("spec", "rows")
+        && written.is_some_and(|it| it.is_unsafe())
+        && !(has("requires")
+            || has("ensures")
+            || has("total_if")
+            || has("panics_only_if")
+            || has_attribute(written, "total")
+            || has_attribute(written, "never_panics")
+            || has_starred);
+
+    Summary {
+        is_exported: is_exported(function),
+        may_be_total: has("total_if") || is_marked_total,
+        is_marked_total,
+        never_panics: is_marked_total
+            || outer.never_panics
+            || has_attribute(written, "never_panics"),
+        has_requires: has("requires"),
+        has_ensures: has("ensures"),
+        has_promise: has("ensures") && opaque_type_of(function.item()).is_some(),
+        has_canceled: has("canceled"),
+        has_guarantees: has("total_if") || has("panics_only_if") || has_limit,
+        keeps_defaults: has_named("spec", "defaults")
+            || has_limit && is_marked_total && !has("total_if") && !has("panics_only_if"),
+        has_starred,
+        has_starred_requires: !starred_clauses(written, "requires").is_empty(),
+        has_rows: has_named("spec", "rows"),
+        is_locking: false,
+        has_io,
+        is_plain: !has_only_rows && (!has_io || has_attribute(written, "unconfined")),
+        is_unconfined: has_attribute(written, "unconfined")
+            || outer.is_unconfined && !has_io && !is_supplied,
+        has_limit,
+        acquires: false,
+        requires_fields: field_names(written, "requires"),
+        ensures_fields: field_names(written, "ensures"),
+        ghosts,
+        parameters: crate::clauses::parameter_names(written),
+        wordings: Vec::new(),
+        uses: Vec::new(),
+        written: words_of(function, written),
+    }
 }
 
-/// A spec says everything, so nothing else may, not even its crate's mark.
-pub(crate) fn check_is_alone(
-    written: &Written<'_>,
-    signature: &Signature,
-    summary: &Summary,
-    has_place: bool,
-) -> Result<(), Error> {
-    let is_proved = signature.has_body() || written.item.get().is_linked();
-    let is_marked = is_proved && summary.never_panics && !summary.is_releasing_drop();
-
-    if all_clauses(written.syntax).len() > 1 || is_marked {
-        return Err(Error::SpecNotAlone);
+fn words_of(function: FunctionRef<'_>, written: Option<syntax::Item<'_>>) -> Vec<Name> {
+    let mut words = clauses::written_keywords(&all_clauses(written));
+    for keyword in ["total_if", "panics_only_if"] {
+        let word = crate::summary::bounds_word(keyword);
+        for clause in plain_clauses(written, keyword) {
+            if syntax::antt_mentions(clause.text().as_str().as_bytes(), word.as_bytes()) {
+                words.push(Name::new(word));
+            }
+        }
     }
-    if !has_place {
-        return Err(Error::MisplacedSpec);
+    if names_a_flag(function, written) {
+        words.push(Name::new(POINTER_FLAG));
     }
-    Ok(())
+    words
 }
 
-/// A condition binds by position, so a parameter's name anywhere else would mislead.
-pub(crate) fn check_binders(
-    written: &Written<'_>,
-    function: FunctionRef<'_>,
-    summary: &Summary,
-    text: syntax::Term<'_>,
-) -> Result<(), Error>
-    panics_only_if { AnttMayPanic }
-{
-    let count = parameter_count(function);
-    let first: usize = if summary.binds_account() { 2 } else { 1 };
-    for index in 0..count {
-        let name = parameter_name(written.syntax, function, index)?;
-        if name != "_" && antt::binds_elsewhere(text.as_str(), name, index.saturating_add(first)) {
-            return Err(Error::MisplacedBinder);
+fn names_a_flag(function: FunctionRef<'_>, written: Option<syntax::Item<'_>>) -> bool {
+    for clause in all_clauses(written) {
+        // Few clauses pass this test, so few functions need their scope here.
+        let text = clause.text().as_str();
+        if !text.contains(POINTER_FLAG) {
+            continue;
+        }
+        for flag in &flags_of(function, written) {
+            if syntax::antt_mentions(text.as_bytes(), flag.as_bytes()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// A flag has its slot's name, and perhaps one after a parameter.
+fn flags_of(function: FunctionRef<'_>, written: Option<syntax::Item<'_>>) -> Vec<String> {
+    let mut flags = Vec::new();
+    if let Ok(scope) = &Scope::new(function.item()) {
+        for slot in &scope.slots_of(Sort::PointerIsTotal) {
+            flags.push(String::from(slot.name.as_str()));
         }
     }
 
-    if antt::binds_elsewhere(text.as_str(), "result", count.saturating_add(first)) {
-        return Err(Error::MisplacedBinder);
+    let names = clauses::parameter_names(written);
+    for (name, ty) in names.iter().zip(function.ty().children().skip(1)) {
+        if matches!(ty.head(), Head::Function { .. }) {
+            flags.push(format!("{}-fn-{POINTER_FLAG}", name.as_str()));
+        }
     }
-    Ok(())
+    flags
+}
+
+pub(super) fn has_starred_clause(written: Option<syntax::Item<'_>>) -> bool {
+    !starred_clauses(written, "requires").is_empty()
+        || !starred_clauses(written, "ensures").is_empty()
 }

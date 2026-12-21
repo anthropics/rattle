@@ -1,67 +1,71 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Set truncation (HoTT Book §6.9; cubical Agda's HITs.SetTruncation): the set that A generates
--- freely. A point for each point of A, made a set by hub and spokes (`HubSpoke`).
-from std.Circle use S¹
-from std.Equiv use Iso
-from std.HLevel use Π_set
-from std.HubSpoke use hub_spoke→set, prop_spoke, rec_hub, rec_spoke, set_hub, set_spoke
-from std.Path use refl, ◌≡◌
+-- The structure identity principle at work, after the paper that Sip cites (the end of its section 3.2), on std.Binary's numerals. ℕ with
+-- its zero and addition is a point of the type of raw monoids. `Bin` with `b0` and the addition on
+-- the digits is another. `from_ℕᵇ` is an equivalence and a homomorphism, so the two points are
+-- equal, and one `subst` along that path carries the record of a commutative monoid's laws, that the
+-- carrier is a set among them. (`Binary` has the same three equations without the principle, and
+-- from the same one lemma, `to_ℕᵇ-+ᶠ`. One `subst` for all is the record's doing. The principle's is
+-- what there is to state: a homomorphism, where `Binary` carries an addition along the path and
+-- writes a line of types for each law.)
+from std.Binary use Bin, b0, b1, b2, from_ℕᵇ, from_ℕᵇ-to_ℕᵇ, to_ℕᵇ-+ᶠ, to_ℕᵇ-from_ℕᵇ, ℕ≅Bin, ◌+ᶠ◌
+from std.Equiv use iso_to_equiv
+from std.Nat use add_assoc, add_comm, suc, zero, ℕ, ℕ_set, ◌+◌
+from std.Path use ap, ap₂, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+from std.Sip use CommMonoidLaws, RawMonoid, raw_monoid_univalent, sip
 
-pub data ∥◌∥₂ {ℓ} (A : Type ℓ) : Type ℓ where
-  ∣◌∣₂ : A → ∥ A ∥₂
-  hub : (S¹ → ∥ A ∥₂) → ∥ A ∥₂
-  spoke : (s : S¹) (f : S¹ → ∥ A ∥₂) → hub f ≡ f s
+-- The numbers, in unary with their own addition and in binary with the addition on the digits
+unfoldable pub ℕ_raw_monoid : RawMonoid {0}
+ℕ_raw_monoid = (ℕ, record { ε = zero; ◌·◌ = ◌+◌ })
 
-unfoldable pub ∥∥₂_set {ℓ} : {A : Type ℓ} → IsSet ∥ A ∥₂
-∥∥₂_set {A = A} = hub_spoke→set ∥ A ∥₂ hub spoke
+abbrev pub bin_raw_monoid : RawMonoid {0}
+bin_raw_monoid = (Bin, record { ε = b0; ◌·◌ = ◌+ᶠ◌ })
 
-unfoldable pub ∥∥₂_elim {ℓ κ} : {A : Type ℓ} (P : ∥ A ∥₂ → Type κ)
-    → ((x : ∥ A ∥₂) → IsSet (P x))
-    → ((a : A) → P ∣ a ∣₂)
-    → (x : ∥ A ∥₂) → P x
-∥∥₂_elim P setP c ∣ a ∣₂ = c a
-∥∥₂_elim {A = A} P setP c (hub f) = set_hub ∥ A ∥₂ hub spoke P f λ s. ∥∥₂_elim P setP c (f s)
-∥∥₂_elim {A = A} P setP c (spoke s f i) =
-    set_spoke ∥ A ∥₂ hub spoke P setP s f (λ s. ∥∥₂_elim P setP c (f s)) i
+-- `from_ℕᵇ` commutes with the additions: `Binary`'s one lemma about carries, turned round
+unfoldable pub from_ℕᵇ-+ : (m n : ℕ) → from_ℕᵇ (m + n) ≡ from_ℕᵇ m +ᶠ from_ℕᵇ n
+unfolding to_ℕᵇ-from_ℕᵇ to_ℕᵇ-+ᶠ from_ℕᵇ-to_ℕᵇ
+from_ℕᵇ-+ m n =
+    ap from_ℕᵇ (
+      ap₂ ◌+◌ (sym (to_ℕᵇ-from_ℕᵇ m)) (sym (to_ℕᵇ-from_ℕᵇ n))
+      ∙ sym (to_ℕᵇ-+ᶠ (from_ℕᵇ m) (from_ℕᵇ n)))
+    ∙ from_ℕᵇ-to_ℕᵇ (from_ℕᵇ m +ᶠ from_ℕᵇ n)
 
-unfoldable pub ∥∥₂_elim_prop {ℓ κ} : {A : Type ℓ} (P : ∥ A ∥₂ → Type κ)
-    → ((x : ∥ A ∥₂) → IsProp (P x))
-    → ((a : A) → P ∣ a ∣₂)
-    → (x : ∥ A ∥₂) → P x
-∥∥₂_elim_prop P propP c ∣ a ∣₂ = c a
-∥∥₂_elim_prop {A = A} P propP c (hub f) =
-    set_hub ∥ A ∥₂ hub spoke P f λ s. ∥∥₂_elim_prop P propP c (f s)
-∥∥₂_elim_prop {A = A} P propP c (spoke s f i) =
-    prop_spoke ∥ A ∥₂ hub spoke P propP s f (λ s. ∥∥₂_elim_prop P propP c (f s)) i
+-- so the two raw monoids are equal (`from_ℕᵇ zero` is `b0` by computation)
+unfoldable pub ℕ_raw_monoid≡bin_raw_monoid : ℕ_raw_monoid ≡ bin_raw_monoid
+unfolding ℕ_raw_monoid sip raw_monoid_univalent from_ℕᵇ-+
+ℕ_raw_monoid≡bin_raw_monoid =
+    sip raw_monoid_univalent ℕ_raw_monoid bin_raw_monoid (iso_to_equiv ℕ≅Bin, (refl, from_ℕᵇ-+))
 
-unfoldable pub ∥∥₂_rec {ℓ κ} : {A : Type ℓ} {B : Type κ} → IsSet B → (A → B) → ∥ A ∥₂ → B
-unfolding rec_spoke
-∥∥₂_rec setB f ∣ a ∣₂ = f a
-∥∥₂_rec {A = A} setB f (hub g) = rec_hub ∥ A ∥₂ setB g λ s. ∥∥₂_rec setB f (g s)
-∥∥₂_rec {A = A} setB f (spoke s g i) = rec_spoke ∥ A ∥₂ setB s g (λ s. ∥∥₂_rec setB f (g s)) i
+unfoldable pub ℕ_laws : CommMonoidLaws ℕ_raw_monoid
+unfolding ℕ_raw_monoid
+ℕ_laws = record { is_set = ℕ_set; idr = λ n. refl; comm = add_comm; assoc = add_assoc }
 
--- with the element first, as `Logic`'s `∥∥₁_elim` and `∥∥₁_map` have it, so that A is known when f is read
-unfoldable pub ∥∥₂_rec_on {ℓ κ} : {A : Type ℓ} {B : Type κ} → ∥ A ∥₂ → IsSet B → (A → B) → B
-∥∥₂_rec_on x setB f = ∥∥₂_rec setB f x
+-- and what makes ℕ a commutative monoid makes `Bin` one
+unfoldable pub Bin-laws : CommMonoidLaws bin_raw_monoid
+unfolding ℕ_raw_monoid≡bin_raw_monoid ℕ_laws
+Bin-laws = subst CommMonoidLaws ℕ_raw_monoid≡bin_raw_monoid ℕ_laws
 
-unfoldable pub ∥∥₂_rec₂ {ℓ ℓ' κ} :
-    {A : Type ℓ} {B : Type ℓ'} {C : Type κ} → IsSet C → (A → B → C) → ∥ A ∥₂ → ∥ B ∥₂ → C
-∥∥₂_rec₂ setC f = ∥∥₂_rec (Π_set λ _. setC) λ a. ∥∥₂_rec setC (f a)
+-- For instance, that `Bin` is a set: ℕ's proof (Hedberg's theorem) is not done again for `Bin`. This
+-- one looks at the carrier only, so univalence alone would carry it, as it does Circle.LoopSpace's `ΩS¹_set`.
+pub Bin-set : IsSet Bin
+Bin-set = Bin-laws.is_set
 
-unfoldable pub ∥∥₂_map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → ∥ A ∥₂ → ∥ B ∥₂
-∥∥₂_map f = ∥∥₂_rec ∥∥₂_set λ a. ∣ f a ∣₂
+pub +ᶠ_comm' : (a b : Bin) → a +ᶠ b ≡ b +ᶠ a
++ᶠ_comm' = Bin-laws.comm
 
-unfoldable pub ∥∥₂_map_on {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → ∥ A ∥₂ → (A → B) → ∥ B ∥₂
-∥∥₂_map_on x f = ∥∥₂_map f x
+-- And the path computes: along its line of carriers a number goes to its numeral
+unfoldable pub carrier : ℕ ≡ Bin
+unfolding ℕ_raw_monoid≡bin_raw_monoid
+carrier = ap {A = RawMonoid} (λ M. M.0) ℕ_raw_monoid≡bin_raw_monoid
 
--- a set is its own truncation
-unfoldable pub set_trunc_iso {ℓ} : {A : Type ℓ} → IsSet A → Iso A ∥ A ∥₂
-unfolding ∥∥₂_rec
-set_trunc_iso setA = record {
-  fun = λ a. ∣ a ∣₂;
-  inv = ∥∥₂_rec setA λ a. a;
-  rinv = ∥∥₂_elim_prop (λ x. ∣ ∥∥₂_rec setA (λ a. a) x ∣₂ ≡ x) (λ x. ∥∥₂_set _ _) λ a. refl;
-  linv = λ a. refl;
-}
+pub one_along : transport carrier (suc zero) ≡ b1 b0
+unfolding carrier transport
+one_along = refl
+
+-- And so do the laws that were carried along it: at numerals each is `refl`. (So it would be along
+-- the path that the plain criterion, `sns→univalent`, gives, at fourteen times the steps. This holds
+-- THAT the law computes, not what it costs.)
+pub comm_1_2 : Bin-laws.comm (b1 b0) (b2 b0) ≡ refl
+unfolding Bin-laws
+comm_1_2 = refl

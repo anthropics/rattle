@@ -1,19 +1,13 @@
--- expect: reject [NotStrictlyPositive] T
+-- expect: reject [InvalidSignature] L
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A constructor's dimension is in scope in its boundary terms "and nowhere else"
--- (docs/kernel/signatures.md R1): in particular not in the TARGET's index terms, which like every
--- index term are checked in Γ_P extended by the constructor's earlier external fields only. `p h i
--- : T (h i)` would be a line ACROSS the fibers of the family, outside Cavallo–Harper's schema (a
--- constructor's dimension context is separate from its index instantiation, CH Def. 3.2), so the
--- declaration is refused — by the front end's classification, whose kind is NotStrictlyPositive and
--- whose message cites R1's scoping.
--- (The dimension inside a FACE's index argument is legitimate: fixtures/accept/hits/DimensionInFaceIndexTwin.core.antt.)
+-- A dimension parameter SHADOWING a field of the same name: `seg : (i : A) → (i : 𝕀) → L A [i = 0 ↦ pt i | …]`. Names
+-- resolve innermost-first (by scope, not by name, as in fixtures/reject/signatures/ShadowedParameter.core.antt), so
+-- in the face `i` is the dimension, which IS in scope there (docs/kernel/signatures.md R1: "Dimension parameters are
+-- in scope in boundary terms — including their external subterms"). `pt i` then applies `pt` to an interval variable
+-- where a term of type A is wanted. The grammar of boundary terms refuses that: an external term is of the class of
+-- terms (docs/kernel/theory-data.md, 17.3, "An external term"). The two binders are never confused into an accepted face.
 
-data Bool : Type 0 where
-  true  : Bool
-  false : Bool
-
-data T : (b : Bool) → Type 0 where
-  tt : (b : Bool) → T b
-  p  : (h : 𝕀 → Bool) → (i : 𝕀) → T (h i) [i = 0 ↦ tt (h i) | i = 1 ↦ tt (h i)]
+data L (A : Type 0) : Type 0 where
+  pt  : A → L A
+  seg : (i : A) → (i : 𝕀) → L A [i = 0 ↦ pt i | i = 1 ↦ pt i]

@@ -1,12 +1,10 @@
 -- expect: accept
--- theory: P6.f, J8.b
+-- theory: P6.η
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P6 with F6: two V types are equal from equal r, A, B and e. On the
--- right r is equal by a hypothesis, and the other three are respelled. Y is a path of types from B,
--- so e is an equivalence to it under i = 0.
+-- docs/kernel/theory.md, row P6: t = vin(t, vproj(t)), at a generic r.
 
-row {α} : (A B C : Type α) (Y : Path (Type α) B C) (e : Prim.Equiv {α} A B) (i j : 𝕀) → [i = j] →
-  V i A (Y @ i) e →
-  V j (the (Type α) A) ((the (Path (Type α) B C) Y) @ j) (the (Prim.Equiv {α} A B) e)
-row = λ A B C Y e (i j : 𝕀). λ [i = j]. λ t. t
+row {α} : (r : 𝕀) (A : [r = 0] → Type α) (B : Type α) (e : [r = 0] → Prim.Equiv {α} (A *) B)
+  (t : V r (A *) B (e *)) →
+  Path (V r (A *) B (e *)) t (vin r (A *) B (e *) t (vproj r (A *) B (e *) t))
+row = λ (r : 𝕀) A B e t. ⟨_⟩ t

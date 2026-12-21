@@ -1,19 +1,20 @@
-error: an imported impl can meet a named impl's supertrait, but no other bound of a trait
-  --> hidden.rt:17:5
-   |
-17 |     impl Recount for Option<u8> {}
-   |     ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: an imported impl can meet a named impl's supertrait, but no other bound of a trait
-  --> hidden.rt:23:5
-   |
-23 |     pub impl Source for bool as OfTwo {
-   |     ^
+trait Top {}
 
-error: an imported impl can meet a named impl's supertrait, but no other bound of a trait
-  --> hidden.rt:32:9
-   |
-32 |         type Member<T> = u8;
-   |         ^
+trait Middle: Top {}
 
-found 3 errors
+trait Bottom: Middle {}
+
+impl Top for u8 {}
+
+impl Middle for u8 {}
+
+impl Top for u8 as Twice {}
+
+impl Top for u8 as Twice {}
+
+impl Top for u8 as Skipping {}
+
+impl Bottom for u8 as Skipping {}

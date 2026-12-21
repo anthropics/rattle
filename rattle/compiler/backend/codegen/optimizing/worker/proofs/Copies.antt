@@ -1,27 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An array of zeros.
-from RattleGenerated.Prelude use ThisTarget
-mod Copies {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.o3_worker.crate.proofs.Zeros {𝓁} use copies
-from RattleOwnership.Model use Model, unlisted
-from native.List use get_or, length, replicate
-from std.List use map
-from std.Path use ap, refl, ◌≡◌
-
-mod _ {A : Type 0} {read : Model → A} {element : Model → Model} {m : Model} where
-  pub long : (count : ℕ) → length (map read (unlisted (copies count element m))) ≡ count
-  unfolding copies replicate
-  long zero = refl
-  long (suc count) = ap suc (long count)
-
-  pub copies_all : (P : A → Type 0) (count : ℕ) {default : A}
-      → ((it : Model) → P (read (element it)))
-      → P default
-      → (index : ℕ) → P (get_or (map read (unlisted (copies count element m))) index default)
-  unfolding copies replicate
-  copies_all _ zero _ beyond _ = beyond
-  copies_all _ (suc _) each _ zero = each m
-  copies_all P (suc count) each beyond (suc index) = copies_all P count each beyond index
+mod proofs {𝓁} where
+pub mod Copies
+pub mod Ready
+pub mod Tables
+pub mod Tags
+pub mod Uses
+pub mod Zeros
+pub from Rattle.o3_worker.crate.proofs.Tables {𝓁} use
+    zeroed-zeroed_mid_func-by_hand, zeroed-zeroed_wide_x64_low_func-by_hand,
+    zeroed-zeroed_ids_signatures-by_hand, zeroed-zeroed_equation_func_tables-by_hand,
+    zeroed-zeroed_simplify_saved-by_hand, zeroed-zeroed_simplify_scratch-by_hand,
+    zeroed-zeroed_x64_select_scratch-by_hand, zeroed-zeroed_x64_double_tables-by_hand,
+    zeroed-zeroed_register_alloc_scratch-by_hand, zeroed-zeroed_x64_layout_apart_scratch-by_hand,
+    zeroed-zeroed_x64_layout_base_scratch-by_hand, zeroed-zeroed_tails_scratch-by_hand,
+    zeroed-zeroed_x64_select_shorter_scratch-by_hand, zeroed-zeroed_o3_emit_tables-by_hand
+pub mod Answers
+pub from Rattle.goal_lemmas.specs.Bridge use usual as default_tactic

@@ -1,13 +1,9 @@
-error: this calls an intrinsic that doesn't exist, or has another signature
- --> summed.rt:6:1
-  |
-6 | fn of_bools(flag: &mut bool) -> bool {
-  | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this calls an intrinsic that doesn't exist, or has another signature
-  --> summed.rt:10:1
-   |
-10 | fn of_pointers(place: &mut *mut u8, amount: *mut u8) -> *mut u8 {
-   | ^
+use core::operations;
 
-found 2 errors
+fn main() {
+    let mut count = 0u128;
+    unsafe { operations::fetch_add(&raw mut count, 1) };
+}

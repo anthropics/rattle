@@ -1,7 +1,10 @@
-error: only a `const fn` can be called here, and no thread local can be used
-  --> static_closure.rt:10:21
-   |
-10 | static CALLED: u8 = (|| 3u8)();
-   |                     ^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// A broken item doesn't hide the next one's error.
+
+struct Point { x u8 }
+
+fn opaque() -> impl Clone {}
+
+fn unclosed() {

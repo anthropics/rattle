@@ -1,535 +1,673 @@
--- Copyright (c) 2018 Patrick Massot. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot, Johannes Hölzl
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Completion of topological groups:
+-- # Topological group with zero
 --
--- This file endows the completion of a topological abelian group with a group structure. More
--- precisely the instance `UniformSpace.Completion.add_group` builds an abelian group structure on
--- the completion of an abelian group endowed with a compatible uniform structure. Then the instance
--- `UniformSpace.Completion.is_uniform_add_group` proves this group structure is compatible with the
--- completed uniform structure. The compatibility condition is `IsUniformAddGroup`.
+-- In this file we define `ContinuousInv₀` to be a mixin class a type with `Inv` and `Zero` (e.g., a
+-- `GroupWithZero`) such that `λ x. x ⁻¹` is continuous at all nonzero points. Any normed
+-- (semi)field has this property. An example of `ContinuousInv₀` which is not a normed field is the
+-- type `ℝ≥0` of nonnegative real numbers.
 --
--- ## Main declarations
+-- Then we prove lemmas about continuity of `λ x. x ⁻¹` and `f / g` for `Tendsto`, `ContinuousAt`,
+-- `ContinuousWithinAt`, `ContinuousOn`, and `Continuous` (such as `Continuous.inv₀`). As a special
+-- case, we provide lemmas such as `Continuous.div-const` that require only `DivInvMonoid` and
+-- `ContinuousMul` structures.
 --
--- Beyond the structures explained above, the main constructions deal with continuous group
--- morphisms.
+-- All lemmas about x ↦ x⁻¹ here use inv₀ in their names because lemmas without ₀ are used for
+-- `IsTopologicalGroup`s.
 --
--- * `AddMonoidHom.extension`: extends a continuous group morphism from `G`
---   to a complete separated group `H` to `UniformSpace.Completion G`.
--- * `AddMonoidHom.completion`: promotes a continuous group morphism
---   from `G` to `H` into a continuous group morphism
---   from `UniformSpace.Completion G` to `UniformSpace.Completion H`.
+-- On a `GroupWithZero` with continuous multiplication, we also define left and right multiplication
+-- as homeomorphisms.
 
-use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
-use mathlib.Algebra.Group.DivInvMonoid.ZSMul
-from mathlib.Algebra.Group.Hom.Basic use AddMonoidHom-add
-use mathlib.Algebra.Group.Monoid.NSMul
-use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, InvOneClass-to_one,
+    InvolutiveInv-to_inv, div-eq-mul-inv, inv-inv, mul-inv_rev, zpow-nat_cast, zpow-neg_succ
+from mathlib.Algebra.Group.Monoid use Monoid-to_mul_one_class, MulOne-to_mul, mul-one, one-mul
+from mathlib.Algebra.Group.Pi.Basic use Pi-div_inv_monoid
+from mathlib.Algebra.Group.Units.Defs use IsUnitᵖ, Units-coded, Units-has_inv, ◌ˣ
+from mathlib.Algebra.GroupWithZero.Basic use div-zero, pow-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use
+    GroupWithZero, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_mul_div_cancel_class,
+    GroupWithZero-to_nontrivial, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroOneClass-to_mul_zero_class, mul-div_cancel_right₀, mul-inv_cancel_right₀
+from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Basic use GroupWithZero-no_zero_divisors, div-eq-one_iff_eq
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_inv
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Function
-from mathlib.Instances.Parts.Algebra use actions, basics
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid, AddMonoid, AddMonoid-to_add, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero,
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHom-has_zero, AddSemigroup-to_add, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Distrib-to_add, DistribMulAction, Int-has_nat_cast,
-    Int-semiring, Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Monoid,
-    Monoid-to_semigroup, MonoidWithZero, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulActionWithZero, MulActionWithZero-to_mul_action,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-has_add,
-    Nat-mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero, SMulZeroClass-to_smul,
-    SemigroupAction-to_smul, Semiring, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
-    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZSMul-to_smul, add-smul, add-zero, add_assoc,
-    add_comm, distrib_of_semiring, neg-add_cancel, smul-add, smul-zero, smul_with_zero_int,
-    smul_with_zero_nat, sub-eq-add-neg, succ-nsmul, zero-add, zero-smul, ℕ↑, ℤ#, #◌, -⟨◌+1⟩, ↑ℤ◌,
-    ◌•ℤ◌, ◌→+◌
+from mathlib.Instances.Parts.Data use basics, filters, groups_with_zero, integers, sets
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Defs use
+    EventuallyEqᵖ, Filter, Filter-coded, NeBot, Tendsto, Tendstoᵖ, ◌×ᶠ◌
+from mathlib.Order.Filter.Pointwise use Filter-has_inv
 from mathlib.Prelude.Base use
-    Add, Coded, Neg, Sub, Zero, ap, dec, enc, in_eq, in_refl, out_all, recode, refl, suc, sym, via,
-    ℕ, ℕ#, ℤ, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Topology use
-    CompleteSpace, Continuous, IsTopologicalAddGroup-to_continuous_add, Prod-topological_space,
-    T0Space, UniformContinuous, UniformSpace, UniformSpace-to_topological_space, continuous-add,
-    continuous-fst, continuous-snd
-from mathlib.Topology.Algebra.ConstMulAction use continuous-const-smul
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use
-    IsUniformAddGroup, IsUniformAddGroup-is_topological_add_group, uniform_continuous-add,
-    uniform_continuous-neg, uniform_continuous-sub
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.UniformContinuous
-from mathlib.Topology.Algebra.UniformMulAction use
-    AddGroup-uniform_continuous_const_smul_int, AddMonoid-uniform_continuous_const_smul_nat,
-    UniformContinuousConstSMul, UniformContinuousConstSMul-continuous_const_smul,
-    UniformSpace-Completion-has_smul, UniformSpace-Completion-mul_action,
-    UniformSpace-Completion-uniform_continuous_const_smul
-from mathlib.Topology.DenseEmbedding use IsDenseInducing
-use mathlib.Topology.Inseparable.SeparationQuotient
-use mathlib.Topology.Separation.Hausdorff.IsClosed
-from mathlib.Topology.Separation.Regular use
-    T25Space-t2_space, T3Space-t25_space, t3_space_of_regular_space
-use mathlib.Topology.Separation.Regular.T25Space
-use mathlib.Topology.Separation.Regular.T3Space
-use mathlib.Topology.UniformSpace.AbstractCompletion.AbstractCompletion
-from mathlib.Topology.UniformSpace.Basic use UniformContinuous₂ᵖ
-from mathlib.Topology.UniformSpace.Completion use
-    UniformSpace-Completion-coded, UniformSpace-Completion-complete_space,
-    UniformSpace-Completion-t0_space, UniformSpace-Completion-uniform_space
-from mathlib.Topology.UniformSpace.Separation use UniformSpace-to_regular_space
-pub mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp, ext, map-add, map-zero
-mod Continuous where
-  pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use fun-const-smul
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add, fun-add
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, snd
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id
+    Coded, El, Enc, Inv, Subtype, Zero, ap, back, by_em, by_prf, dec, enc, eqv, fun_ext, iff_by,
+    in_all, in_and, in_eq, in_ex, in_not, in_refl, logicᵖ, obtain, or_elim, or_inl, out_eq, out_not,
+    propext, refl, subst, sym, Ω, ℤ, ↔_trans, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    Function-has_uncurry_base, Function-has_uncurry_induction, Set, imp_falseᵖ, le_antisymm,
+    not-le_of_gt, set_of, ⊤, ↿◌, ◌ᶜ, （◌，◌）, ｛◌｝ˢ
+from mathlib.Topology.Algebra.Constructions use Units-topological_space
+from mathlib.Topology.Algebra.Monoid use continuous_at-pow
+from mathlib.Topology.Algebra.Monoid.Defs use
+    ContinuousMul, SeparatelyContinuousMul, continuous-const-mul, continuous-mul-const
+from mathlib.Topology.Constructions.SumProd use Prod-topological_space
+from mathlib.Topology.ContinuousOn use continuous_on-fst, continuous_on-snd
+from mathlib.Topology.Defs.Basic use Continuous, TopologicalSpace
+from mathlib.Topology.Defs.Filter use
+    ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousOnᵖ, ContinuousWithinAt,
+    ContinuousWithinAtᵖ, 𝓝◌
+from mathlib.Topology.Defs.Induced use IsEmbedding, Subtype-topological_space
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Lemmas.IsEmbedding
+use mathlib.Topology.Order.Defs.TopologicalSpace
+from mathlib.Topology.Separation.Basic use T1Space
+from mathlib.Topology.Separation.Hausdorff use T2Space
+from std.Logic use ◌≢◌
+pub mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul, mul-const
+  pub from mathlib.Topology.Continuous.Continuous use continuous_at, iff_ContinuousAt, tendsto
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_rng
+pub mod ContinuousAt where
+  pub from mathlib.Topology.Constructions.SumProd.ContinuousAt use prod_mk
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp', id', tendsto
+  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
+pub mod ContinuousOn where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use mul-const
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use dom_restrict, mono
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Equiv.Equiv use mul_left₀, mul_right₀
+mod Filter where
+  pub from mathlib.Order.Filter.Defs.Filter use comap, map
+  pub from mathlib.Order.Filter.Pointwise.Filter use inv-le_iff_le-inv
+pub mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use comap-nhds-eq, map-nhds-eq, trans
+  pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use neg_succ-lt-zero
+  pub from mathlib.Base.Int.Int use rec
 
-pub mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
 
-  pub mod Completion where
-    pub from mathlib.Topology.Algebra.UniformMulAction.UniformSpace.Completion use
-        coe-smul, mul_action
-    pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
-        IsDenseInducing-coe, UniformContinuous-map₂, coe_inj, ext', extension-coe, induction_on,
-        induction_on₂, induction_on₃, map-coe, map₂, map₂-coe-coe
-    unfoldable pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
-        coe', extension, map
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-    pub mod Continuous where
-      pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion.Continuous use
-          «coe», extension, map, map₂
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Prod.Tendsto use prod_mk
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comap_iff, comp, congr', map'_iff, top
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul, mul-const
+  pub from mathlib.Topology.Separation.Basic.Tendsto use Eventually-ne
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
 
-mod Root where
-  pub from mathlib.Prelude.Topology use Continuous
+pub mod Units where
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use exists_iff_ne-zero
+  pub from mathlib.Topology.Algebra.Constructions.Units use embedding-val-mk
+  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use mul_left, mul_right
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
-  pub mod Continuous where
-    pub from mathlib.Topology.Continuous.Continuous use const, id, comp, comp'
-    pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, snd, prod_mk
-    pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use fun-const-smul
-    pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use fun-add, add
+-- ### A `DivInvMonoid` with continuous multiplication
+--
+-- If `G₀` is a `DivInvMonoid` with continuous multiplication, then x ↦ x / y is continuous for any
+-- `y`. In this section we prove lemmas that immediately follow from this fact: `Tendsto.div-const`,
+-- `ContinuousAt.div-const`, `ContinuousWithinAt.div-const`, `ContinuousOn.div-const`, and
+-- `Continuous.div-const`.
 
-pub mod UniformSpace where
-  pub mod Completion where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ where
-      instance abbrev pub has_zero : ⦃zeroα : Zero α⦄ → Zero (Completion α)
-      has_zero = record { zero = coe' 𝟘 }
+pub mod Tendsto where
+  pub div-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃mG₀ : DivInvMonoid G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃scmG₀ : SeparatelyContinuousMul G₀⦄ {f : α → G₀} {l : Filter α}
+      {x : G₀} (hf : Tendsto f l (𝓝 x)) (y : G₀)
+      → Tendsto (λ a. f a / y) l (𝓝 (x / y))
+  div-const {f} {x} hf y =
+      let e : (λ a. f a / y) ≡ (λ a. f a * y ⁻¹) = fun_ext λ a. div-eq-mul-inv (f a) y in
+      rw (e, div-eq-mul-inv x y) (mul-const (y ⁻¹) hf)
 
-      instance abbrev pub has_neg : ⦃negα : Neg α⦄ → Neg (Completion α)
-      has_neg = record { neg = map -◌ }
+pub mod ContinuousAt where
+  pub div-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃mG₀ : DivInvMonoid G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃scmG₀ : SeparatelyContinuousMul G₀⦄ ⦃tα : TopologicalSpace α⦄
+      {f : α → G₀} {a : α} (hf : ContinuousAt f a) (y : G₀)
+      → ContinuousAt (λ x. f x / y) a
+  unfolding ContinuousAtᵖ
+  div-const hf y = grind Tendsto.div-const
 
-      instance abbrev pub has_add : ⦃addα : Add α⦄ → Add (Completion α)
-      has_add = record { add = map₂ ◌+◌ }
+pub mod ContinuousWithinAt where
+  pub div-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃mG₀ : DivInvMonoid G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃scmG₀ : SeparatelyContinuousMul G₀⦄ ⦃tα : TopologicalSpace α⦄
+      {f : α → G₀} {s : Set α} {a : α} (hf : ContinuousWithinAt f s a) (y : G₀)
+      → ContinuousWithinAt (λ x. f x / y) s a
+  unfolding ContinuousWithinAtᵖ
+  div-const hf y = grind Tendsto.div-const
 
-      instance abbrev pub has_sub : ⦃subα : Sub α⦄ → Sub (Completion α)
-      has_sub = record { sub = map₂ ◌-◌ }
+pub mod ContinuousOn where
+  pub div-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃mG₀ : DivInvMonoid G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃scmG₀ : SeparatelyContinuousMul G₀⦄ ⦃tα : TopologicalSpace α⦄
+      {f : α → G₀} {s : Set α} (hf : ContinuousOn f s) (y : G₀)
+      → ContinuousOn (λ x. f x / y) s
+  div-const {f} hf y =
+      let e : (λ a. f a / y) ≡ (λ a. f a * y ⁻¹) = fun_ext λ a. div-eq-mul-inv (f a) y in
+      rw e (mul-const hf (y ⁻¹))
 
-      pub coe-zero : ⦃zeroα : Zero α⦄ → coe' (𝟘 {α = α}) ≡ 𝟘
-      coe-zero = refl
+pub mod Continuous where
+  pub div-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃mG₀ : DivInvMonoid G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃scmG₀ : SeparatelyContinuousMul G₀⦄ ⦃tα : TopologicalSpace α⦄
+      {f : α → G₀} (hf : Continuous f) (y : G₀)
+      → Continuous λ (x : α). f x / y
+  div-const {f} hf y =
+      let e : (λ a. f a / y) ≡ (λ a. f a * y ⁻¹) = fun_ext λ a. div-eq-mul-inv (f a) y in
+      rw e (mul-const hf (y ⁻¹))
 
-      pub coe-eq-zero_iff : ⦃zeroα : Zero α⦄ ⦃t0α : T0Space α⦄ {x : α} → coe' x ≡ 𝟘 ↔ x ≡ 𝟘
-      coe-eq-zero_iff = coe_inj
+-- A type with `𝟘` and `Inv` such that `λ x. x ⁻¹` is continuous at all nonzero points. Any normed
+-- (semi)field has this property.
+pub record ContinuousInv₀ {ℓ} (G₀ : Type ℓ) ⦃zeroG₀ : Zero G₀⦄ ⦃invG₀ : Inv G₀⦄
+    ⦃tG₀ : TopologicalSpace G₀⦄ : Type ℓ where
+  -- The map `λ x. x ⁻¹` is continuous at all nonzero points.
+  pub continuous_at_inv₀' : (x : G₀) → x ≢ 𝟘 → ContinuousAt {Y = G₀} ◌⁻¹ x
 
-    mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄
-        ⦃mM : MonoidWithZero M⦄ ⦃zeroα : Zero α⦄ ⦃actMα : MulActionWithZero M α⦄
-        ⦃uccsmMα : UniformContinuousConstSMul M α⦄ where
-      pub mul_action_with_zero-zero-smul : (a : Completion α) → 𝟘 {α = M} • a ≐ 𝟘
-      mul_action_with_zero-zero-smul =
-          let instance iuα = t3_space_of_regular_space {X = Completion α} in
-          recode (
-            ext' {g = λ _. 𝟘} (continuous-const-smul (𝟘 {α = M})) Root.Continuous.const
-              λ (a : α). rw (← coe-smul, zero-smul M a, coe-zero))
+abbrev pub ContinuousInv₀ᵖ {ℓ} :
+    (G₀ : Type ℓ) ⦃zeroG₀ : Zero G₀⦄ ⦃invG₀ : Inv G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ → Ω
+ContinuousInv₀ᵖ G₀ = ⟪ ContinuousInv₀ G₀ ⟫
 
-      pub mul_action_with_zero-smul-zero : (r : M) → r • 𝟘 {α = Completion α} ≐ 𝟘
-      mul_action_with_zero-smul-zero =
-          λ _. rw (← coe-smul, MulActionWithZero.smul-zero {M₀ = M} {A = α}) in_refl
+pub mod ContinuousInv₀ where
+  mod _ {ℓ} {G₀ : Type ℓ} ⦃zeroG₀ : Zero G₀⦄ ⦃invG₀ : Inv G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ where
+    instance abbrev pub encodes : Enc (ContinuousInv₀ G₀)
+    encodes = by_prf λ x _ _. x
 
-      instance abbrev pub mul_action_with_zero : MulActionWithZero M (Completion α)
-      mul_action_with_zero = record {
-        to_mul_action = mul_action M α;
-        smul_zero' = mul_action_with_zero-smul-zero;
-        zero_smul' = mul_action_with_zero-zero-smul;
-      }
+    pub mk : (continuous_at_inv₀ : (x : G₀) → x ≢ 𝟘 → ContinuousAt ◌⁻¹ x) → ContinuousInv₀ G₀
+    mk continuous_at_inv₀ = record { continuous_at_inv₀' = continuous_at_inv₀ }
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃gα : AddGroup α⦄
-        ⦃uagα : IsUniformAddGroup α⦄ where
-      pub coe-neg : (a : α) → coe' (- a) ≡ - coe' a
-      coe-neg a = search (map-coe, uniform_continuous-neg)
+pub from ContinuousInv₀ use encodes as ContinuousInv₀-encodes
 
-      pub coe-sub : (a b : α) → coe' (a - b) ≡ coe' a - coe' b
-      unfolding Function.uncurry UniformContinuous₂ᵖ
-      coe-sub a b = sym (map₂-coe-coe a b (λ x y. x - y) uniform_continuous-sub)
+mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃zeroG₀ : Zero G₀⦄ ⦃invG₀ : Inv G₀⦄
+    ⦃tG₀ : TopologicalSpace G₀⦄ where
+  pub continuous_at-inv₀ : ⦃i : ContinuousInv₀ G₀⦄ {x : G₀} → x ≢ 𝟘 → ContinuousAt ◌⁻¹ x
+  continuous_at-inv₀ ⦃i⦄ {x} h = enc i.continuous_at_inv₀' ⬝ x ⬝ enc h
 
-      pub coe-add : (a b : α) → coe' (a + b) ≡ coe' a + coe' b
-      unfolding Function.uncurry UniformContinuous₂ᵖ
-      coe-add a b = sym (map₂-coe-coe a b (λ x y. x + y) uniform_continuous-add)
+  -- ### Continuity of `λ x. x ⁻¹` at a non-zero point
+  --
+  -- We define `ContinuousInv₀` to be a `GroupWithZero` such that the operation `λ x. x ⁻¹` is
+  -- continuous at all nonzero points. In this section we prove the lemmas `Tendsto.inv₀`,
+  -- `ContinuousAt.inv₀`, `ContinuousWithinAt.inv₀`, `ContinuousOn.inv₀`, and `Continuous.inv₀`.
 
-      pub add_monoid-add_assoc : (a b c : Completion α) → a + b + c ≐ a + (b + c)
-      add_monoid-add_assoc =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ a b c.
-            induction_on₃ a b c
-              (IsClosed.eq
-                (UniformSpace.Completion.Continuous.map₂
-                  (UniformSpace.Completion.Continuous.map₂ continuous-fst
-                    (Root.Continuous.fst continuous-snd))
-                  (Root.Continuous.snd continuous-snd))
-                (UniformSpace.Completion.Continuous.map₂ continuous-fst (
-                  UniformSpace.Completion.Continuous.map₂ (Root.Continuous.fst continuous-snd)
-                    (Root.Continuous.snd continuous-snd))))
-              λ a b c. simp (← coe-add) (rw (add_assoc a b c) in_refl)
+  pub tendsto-inv₀ : ⦃ciG₀ : ContinuousInv₀ G₀⦄ {x : G₀} (hx : x ≢ 𝟘) → Tendsto ◌⁻¹ (𝓝 x) (𝓝 (x ⁻¹))
+  unfolding ContinuousAtᵖ
+  tendsto-inv₀ hx = continuous_at-inv₀ hx
 
-      pub add_monoid-zero-add : (a : Completion α) → 𝟘 + a ≐ a
-      add_monoid-zero-add =
-          let instance iuα = t3_space_of_regular_space {X = Completion α} in
-          λ a.
-            induction_on a
-              (IsClosed.eq
-                (UniformSpace.Completion.Continuous.map₂ Root.Continuous.const Root.Continuous.id)
-                Root.Continuous.id)
-              λ a. rw (← coe-zero, ← coe-add, zero-add a) in_refl
+  pub continuous_on-inv₀ : ⦃ciG₀ : ContinuousInv₀ G₀⦄ → ContinuousOn (◌⁻¹ {α = G₀}) (｛ 𝟘 ｝ˢ ᶜ)
+  unfolding Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌
+  continuous_on-inv₀ =
+      ContinuousOn.fold
+        λ x hx. ContinuousAt.continuous_within_at (continuous_at-inv₀ λ e. out_not hx (in_eq e))
 
-      pub add_monoid-add-zero : (a : Completion α) → a + 𝟘 ≐ a
-      add_monoid-add-zero =
-          let instance iuα = t3_space_of_regular_space {X = Completion α} in
-          λ a.
-            induction_on a
-              (IsClosed.eq
-                (UniformSpace.Completion.Continuous.map₂ Root.Continuous.id Root.Continuous.const)
-                Root.Continuous.id)
-              λ a. rw (← coe-zero, ← coe-add, add-zero a) in_refl
+pub mod Tendsto where
+  -- If a function converges to a nonzero value, its inverse converges to the inverse of this value.
+  pub inv₀ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃zeroG₀ : Zero G₀⦄ ⦃invG₀ : Inv G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ {l : Filter α} {f : α → G₀} {a : G₀}
+      (hf : Tendsto f l (𝓝 a)) (ha : a ≢ 𝟘)
+      → Tendsto (λ x. (f x) ⁻¹) l (𝓝 (a ⁻¹))
+  inv₀ hf ha = grind (tendsto-inv₀, comp)
 
-      pub add_monoid-nsmul-zero : (a : Completion α) → ℕ# 0 • a ≐ 𝟘
-      add_monoid-nsmul-zero =
-          let instance iuα = t3_space_of_regular_space {X = Completion α} in
-          λ a.
-            induction_on a
-              (IsClosed.eq UniformSpace.Completion.Continuous.map Root.Continuous.const)
-              λ a. rw (← coe-smul (ℕ# 0) a, ← coe-zero, zero-smul ℕ a) in_refl
+pub mod ContinuousWithinAt where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃zeroG₀ : Zero G₀⦄
+      ⦃invG₀ : Inv G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f : α → G₀} {s : Set α} {a : α} (hf : ContinuousWithinAt f s a)
+      (ha : f a ≢ 𝟘) where
+    pub inv₀ : ContinuousWithinAt (f ⁻¹) s a
+    unfolding ContinuousWithinAtᵖ
+    inv₀ = grind Tendsto.inv₀
 
-      pub add_monoid-nsmul-succ : (n : ℕ) (a : Completion α) → (n + 1) • a ≐ n • a + a
-      add_monoid-nsmul-succ =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ n a.
-            induction_on a
-              (IsClosed.eq UniformSpace.Completion.Continuous.map (
-                UniformSpace.Completion.Continuous.map₂ UniformSpace.Completion.Continuous.map
-                  Root.Continuous.id))
-              λ a. rw (← coe-smul (n + 1) a, succ-nsmul, coe-add, coe-smul) in_refl
+    pub fun-inv₀ : ContinuousWithinAt (λ i. (f i) ⁻¹) s a
+    fun-inv₀ = inv₀
 
-      instance abbrev pub add_monoid : AddMonoid (Completion α)
-      add_monoid = record {
-        to_zero = has_zero;
-        to_add = has_add;
-        add_assoc' = add_monoid-add_assoc;
-        zero_add' = add_monoid-zero-add;
-        add_zero' = add_monoid-add-zero;
-        to_nsmul = NSMul.of_smul;
-        nsmul_zero' = add_monoid-nsmul-zero;
-        nsmul_succ' = add_monoid-nsmul-succ;
-      }
+pub mod ContinuousAt where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃zeroG₀ : Zero G₀⦄
+      ⦃invG₀ : Inv G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f : α → G₀} {a : α} (hf : ContinuousAt f a) (ha : f a ≢ 𝟘) where
+    pub inv₀ : ContinuousAt (f ⁻¹) a
+    unfolding ContinuousAtᵖ
+    inv₀ = Tendsto.inv₀ hf ha
 
-      pub sub_neg_monoid-sub-eq-add-neg : (a b : Completion α) → a - b ≐ a + - b
-      sub_neg_monoid-sub-eq-add-neg =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ a b.
-            induction_on₂ a b
-              (IsClosed.eq {g = λ x. x.0 + - x.1}
-                (UniformSpace.Completion.Continuous.map₂ continuous-fst continuous-snd)
-                (UniformSpace.Completion.Continuous.map₂ continuous-fst
-                  (Root.Continuous.comp UniformSpace.Completion.Continuous.map continuous-snd)))
-              λ a b. via (ap coe' (sub-eq-add-neg a b)) (simp (coe-sub, coe-add, coe-neg))
+    pub fun-inv₀ : ContinuousAt (λ i. (f i) ⁻¹) a
+    fun-inv₀ = inv₀
 
-      pub sub_neg_monoid-zsmul-zero' : (a : Completion α) → # 0 •ℤ a ≐ 𝟘
-      sub_neg_monoid-zsmul-zero' =
-          let instance iuα = t3_space_of_regular_space {X = Completion α} in
-          λ a.
-            induction_on a
-              (IsClosed.eq UniformSpace.Completion.Continuous.map Root.Continuous.const)
-              λ a. rw (← coe-smul (ℤ# 0) a, ← coe-zero, zero-smul ℤ a) in_refl
+pub mod Continuous where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃zeroG₀ : Zero G₀⦄
+      ⦃invG₀ : Inv G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f : α → G₀} (hf : Continuous f) (h0 : (x : α) → f x ≢ 𝟘) where
+    pub inv₀ : Continuous (f ⁻¹)
+    unfolding ContinuousAtᵖ
+    inv₀ = iff_ContinuousAt.1 λ x. Tendsto.inv₀ (tendsto hf x) (h0 x)
 
-      pub sub_neg_monoid-zsmul-succ' : (n : ℕ) (a : Completion α) → ↑ℤ (suc n) • a ≐ ↑ℤ n • a + a
-      sub_neg_monoid-zsmul-succ' =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ n a.
-            induction_on a
-              (IsClosed.eq UniformSpace.Completion.Continuous.map (
-                UniformSpace.Completion.Continuous.map₂ UniformSpace.Completion.Continuous.map
-                  Root.Continuous.id))
-              λ a.
-                rw (← coe-smul (ℕ↑ (suc n)) a, SubNegMonoid.zsmul-succ' n a, coe-add,
-                    coe-smul (ℕ↑ n) a)
-                  in_refl
+    pub fun-inv₀ : Continuous λ (i : α). (f i) ⁻¹
+    unfolding ContinuousAtᵖ
+    fun-inv₀ = iff_ContinuousAt.1 λ x. Tendsto.inv₀ (tendsto hf x) (h0 x)
 
-      pub sub_neg_monoid-zsmul-neg' : (n : ℕ) (a : Completion α) → -⟨ n +1⟩ • a ≐ - (↑ℤ (suc n) • a)
-      sub_neg_monoid-zsmul-neg' =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ n a.
-            induction_on a
-              (IsClosed.eq UniformSpace.Completion.Continuous.map (
-                Root.Continuous.comp UniformSpace.Completion.Continuous.map
-                  UniformSpace.Completion.Continuous.map))
-              λ a.
-                rw (← coe-smul -⟨ n +1⟩ a, SubNegMonoid.zsmul-neg' n a, coe-neg, coe-smul _) in_refl
+pub mod ContinuousOn where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃zeroG₀ : Zero G₀⦄
+      ⦃invG₀ : Inv G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄
+      ⦃tα : TopologicalSpace α⦄ where
+    pub inv₀ : {f : α → G₀} {s : Set α} (hf : ContinuousOn f s) (h0 : (x : α) → x ∈ s → f x ≢ 𝟘)
+        → ContinuousOn (f ⁻¹) s
+    inv₀ hf h0 = fold λ x hx. ContinuousWithinAt.inv₀ (ContinuousOn.unfold hf x hx) (h0 x hx)
 
-      instance abbrev pub sub_neg_monoid : SubNegMonoid (Completion α)
-      sub_neg_monoid = record {
-        to_add_monoid = add_monoid;
-        to_neg = has_neg;
-        to_sub = has_sub;
-        to_zsmul = ZSMul.of_smul;
-        sub_eq_add_neg' = sub_neg_monoid-sub-eq-add-neg;
-        zsmul_zero'' = sub_neg_monoid-zsmul-zero';
-        zsmul_succ'' = sub_neg_monoid-zsmul-succ';
-        zsmul_neg'' = sub_neg_monoid-zsmul-neg';
-      }
+    pub fun-inv₀ : {f : α → G₀} {s : Set α} (hf : ContinuousOn f s) (h0 : (x : α) → x ∈ s → f x ≢ 𝟘)
+        → ContinuousOn (λ i. (f i) ⁻¹) s
+    fun-inv₀ hf h0 = inv₀ hf h0
 
-      pub add_group-neg-add_cancel : (a : Completion α) → - a + a ≐ 𝟘
-      add_group-neg-add_cancel =
-          let instance iuα = t3_space_of_regular_space {X = Completion α} in
-          λ a.
-            induction_on a
-              (IsClosed.eq
-                (UniformSpace.Completion.Continuous.map₂ UniformSpace.Completion.Continuous.map
-                  Root.Continuous.id)
-                Root.Continuous.const)
-              λ _. rw (← coe-neg, ← coe-add, neg-add_cancel) in_refl
+pub mod Units where
+  -- If `G₀` is a group with zero with topology such that `λ x. x ⁻¹` is continuous at all nonzero
+  -- points. Then the canonical map from `G₀ ˣ` to `G₀` is a topological embedding.
+  pub IsEmbedding-val₀ {ℓ} :
+      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+      ⦃ciG₀ : ContinuousInv₀ G₀⦄
+      → IsEmbedding λ (a : G₀ ˣ). a.val
+  unfolding Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+  IsEmbedding-val₀ {G₀} = embedding-val-mk (
+      ContinuousOn.mono continuous_on-inv₀ (
+        Set.Subset.fold
+          λ (a : G₀) (ha : El (IsUnitᵖ a)). in_not λ h0. IsUnit.ne-zero ha (out_eq h0)))
 
-      instance abbrev pub add_group : AddGroup (Completion α)
-      add_group = record {
-        to_sub_neg_monoid = sub_neg_monoid;
-        neg_add_cancel' = add_group-neg-add_cancel;
-      }
+-- If a group with zero has continuous inversion, then its group of units is homeomorphic to
+-- the set of nonzero elements.
+unfoldable pub units_homeomorph_ne_zero {ℓ} :
+    {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+    ⦃ciG₀ : ContinuousInv₀ G₀⦄
+    → G₀ ˣ ≃ₜ Subtype λ (g : G₀). g ≢ᵖ 𝟘
+unfolding Set Set.Unwrapᵖ Set.range ◌∈ᵖ◌
+units_homeomorph_ne_zero = Homeomorph.trans (IsEmbedding.to_homeomorph Units.IsEmbedding-val₀) (
+    Homeomorph.set_congr (in_eq (
+      Set.ext λ x.
+        ↔_trans {b = ∃ λ y. y ≢ 𝟘 × y ≐ x}
+          (iff_by (eqv (Units.exists_iff_ne-zero {p = λ y. El (y ≡ᵖ x)})))
+          (iff_by (
+            simp
+              (propext {p = ∃ᵖ λ y. y ≢ᵖ 𝟘 ∧ᵖ y ≡ᵖ x} {q = x ≢ᵖ 𝟘 ∧ᵖ x ≡ᵖ x}
+                  (λ h.
+                      obtain {P = λ y. y ≢ 𝟘 × y ≡ x} (dec h)
+                        λ _ h. let a = rw h.1 at h.0 in in_and (enc a) in_refl,
+                    λ h. in_ex x (in_and (h ⬝₀) in_refl)),
+                imp_falseᵖ, logicᵖ))))))
 
-      instance pub is_uniform_add_group : IsUniformAddGroup (Completion α)
-      unfolding Function.uncurry UniformContinuous₂ᵖ
-      is_uniform_add_group = IsUniformAddGroup.mk (UniformContinuous-map₂ λ (x : α) (y : α). x - y)
+pub mod Homeomorph where
+  mod _ {ℓ} (G₀ : Type ℓ) ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ where
+    pub inv₀-right_inv : (x : Subtype λ (g : G₀). g ≢ᵖ 𝟘)
+        → (x.0 ⁻¹ ⁻¹,
+            enc (inv-ne-zero (dec {P = x.0 ⁻¹ ≢ 𝟘} (enc (inv-ne-zero (dec {P = x.0 ≢ 𝟘} x.1))))))
+          ≐ x
+    inv₀-right_inv x = in_eq λ i. (inv-inv x.0 i,
+        rw (back (inv-inv x.0) i) (enc (inv-ne-zero {a = x.0 ⁻¹} (inv-ne-zero (dec x.1)))))
 
-      pub distrib_mul_action-smul-zero {κ} :
-          {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃actMα : DistribMulAction M α⦄
-          ⦃uccsmMα : UniformContinuousConstSMul M α⦄ (r : M)
-          → r • 𝟘 {α = Completion α} ≐ 𝟘
-      distrib_mul_action-smul-zero r = rw (← coe-smul, smul-zero {A = α} r) in_refl
-
-      pub distrib_mul_action-smul-add {κ} :
-          {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃actMα : DistribMulAction M α⦄
-          ⦃uccsmMα : UniformContinuousConstSMul M α⦄ (r : M) (x y : Completion α)
-          → r • (x + y) ≐ r • x + r • y
-      distrib_mul_action-smul-add {M} =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ r x y.
-            induction_on₂ {p = λ x z. r • (x + z) ≡ᵖ r • x + r • z} x y
-              (IsClosed.eq (Root.Continuous.fun-const-smul (continuous-add {M = Completion α}) r) (
-                Root.Continuous.fun-add (Root.Continuous.fun-const-smul continuous-fst r)
-                  (Root.Continuous.fun-const-smul continuous-snd r)))
-              λ _ _. in_eq (simp (← coe-add, ← coe-smul, smul-add {M = M} {A = α} _))
-
-      instance abbrev pub distrib_mul_action {κ} :
-          {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃actMα : DistribMulAction M α⦄
-          ⦃uccsmMα : UniformContinuousConstSMul M α⦄
-          → DistribMulAction M (Completion α)
-      distrib_mul_action {M} = record {
-        to_mul_action = mul_action M α;
-        smul_zero' = distrib_mul_action-smul-zero;
-        smul_add' = distrib_mul_action-smul-add;
-      }
-
-      -- The map from a group to its completion as a group hom.
-      unfoldable pub to_compl : α →+ Completion α
-      to_compl = record {
-        to_zero_hom = record { to_fun = coe'; map_zero'' = in_eq coe-zero };
-        map_add'' = recode coe-add;
-      }
-
-      pub to_compl_apply : (a : α) → ⟦ to_compl ⟧ a ≡ coe' a
-      unfolding DFunLike.coe SeparationQuotient.mk to_compl coe'
-      to_compl_apply a = refl
-
-    pub mod Continuous where
-      pub to_compl {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃gα : AddGroup α⦄
-          ⦃uagα : IsUniformAddGroup α⦄
-          → Root.Continuous ⟦ UniformSpace.Completion.to_compl {α = α} ⟧
-      unfolding DFunLike.coe SeparationQuotient.mk UniformSpace.Completion.to_compl coe'
-      to_compl {α} = UniformSpace.Completion.Continuous.coe α
-
-    pub IsDenseInducing-to_compl {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃gα : AddGroup α⦄
-        ⦃uagα : IsUniformAddGroup α⦄
-        → IsDenseInducing ⟦ to_compl {α = α} ⟧
-    unfolding DFunLike.coe SeparationQuotient.mk to_compl coe'
-    IsDenseInducing-to_compl α = IsDenseInducing-coe
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃gα : AddCommGroup α⦄
-        ⦃uagα : IsUniformAddGroup α⦄ where
-      pub add_comm_group-add_comm : (a b : Completion α) → a + b ≐ b + a
-      add_comm_group-add_comm =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ a b.
-            induction_on₂ {p = λ x y. x + y ≡ᵖ y + x} a b
-              (IsClosed.eq (continuous-add {M = Completion α}) (
-                Root.Continuous.comp' (continuous-add {M = Completion α})
-                  (Root.Continuous.prod_mk continuous-snd continuous-fst)))
-              λ x y. rw (← coe-add x y, ← coe-add, add_comm x y) in_refl
-
-      instance abbrev pub add_comm_group : AddCommGroup (Completion α)
-      add_comm_group = record { to_add_group = add_group; add_comm' = add_comm_group-add_comm }
-
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄
-        ⦃gα : AddCommGroup α⦄ ⦃uagα : IsUniformAddGroup α⦄ ⦃sR : Semiring R⦄ ⦃modRα : Module R α⦄
-        ⦃uccsmRα : UniformContinuousConstSMul R α⦄ where
-      pub has_module-add-smul : (a b : R) (a' : Completion α) → (a + b) • a' ≐ a • a' + b • a'
-      has_module-add-smul =
-          let instance i = t3_space_of_regular_space {X = Completion α} in
-          λ a b. out_all (enc (
-              ext' (continuous-const-smul (a + b))
-                (Root.Continuous.add {M = Completion α} (continuous-const-smul a)
-                  (continuous-const-smul b))
-                λ x. rw (← coe-smul (a + b) x, add-smul a b x, coe-add, coe-smul a x, coe-smul)))
-
-      instance abbrev pub has_module : Module R (Completion α)
-      has_module = record {
-        to_distrib_mul_action = distrib_mul_action;
-        add_smul' = has_module-add-smul;
-        zero_smul' = (mul_action_with_zero {M = R}).zero_smul';
-      }
-
-  from Completion use
-      has_zero as Completion-has_zero, has_neg as Completion-has_neg, has_add as Completion-has_add,
-      has_sub as Completion-has_sub, mul_action_with_zero as Completion-mul_action_with_zero,
-      add_monoid as Completion-add_monoid, sub_neg_monoid as Completion-sub_neg_monoid,
-      add_group as Completion-add_group, is_uniform_add_group as Completion-is_uniform_add_group,
-      distrib_mul_action as Completion-distrib_mul_action,
-      add_comm_group as Completion-add_comm_group, has_module as Completion-has_module
-
-pub from UniformSpace.Completion use
-    has_zero as UniformSpace-Completion-has_zero, has_neg as UniformSpace-Completion-has_neg,
-    has_add as UniformSpace-Completion-has_add, has_sub as UniformSpace-Completion-has_sub,
-    mul_action_with_zero as UniformSpace-Completion-mul_action_with_zero,
-    add_monoid as UniformSpace-Completion-add_monoid,
-    sub_neg_monoid as UniformSpace-Completion-sub_neg_monoid,
-    add_group as UniformSpace-Completion-add_group,
-    is_uniform_add_group as UniformSpace-Completion-is_uniform_add_group,
-    distrib_mul_action as UniformSpace-Completion-distrib_mul_action,
-    add_comm_group as UniformSpace-Completion-add_comm_group,
-    has_module as UniformSpace-Completion-has_module
-
-pub mod AddMonoidHom where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-      ⦃gα : AddGroup α⦄ ⦃uagα : IsUniformAddGroup α⦄ ⦃uβ : UniformSpace β⦄ ⦃gβ : AddGroup β⦄
-      ⦃uagβ : IsUniformAddGroup β⦄ ⦃cplβ : CompleteSpace β⦄ ⦃t0β : T0Space β⦄ (f : α →+ β) where
-    pub extension-map-add' : (hf : UniformContinuous ⟦ f ⟧) (a b : UniformSpace.Completion α)
-        → UniformSpace.Completion.extension ⟦ f ⟧ (a + b)
-          ≐ UniformSpace.Completion.extension ⟦ f ⟧ a + UniformSpace.Completion.extension ⟦ f ⟧ b
-    extension-map-add' hf =
-        let instance i = t3_space_of_regular_space {X = β} in
-        let E = UniformSpace.Completion.Continuous.extension {f = ⟦ f ⟧} in
-        λ a b.
-          UniformSpace.Completion.induction_on₂
-            {p = λ x y.
-              UniformSpace.Completion.extension ⟦ f ⟧ (x + y)
-              ≡ᵖ UniformSpace.Completion.extension ⟦ f ⟧ x
-                + UniformSpace.Completion.extension ⟦ f ⟧ y}
-            a b
-            (IsClosed.eq (Continuous.comp' E (continuous-add {M = UniformSpace.Completion α})) (
-              Continuous.fun-add (Continuous.comp' E continuous-fst)
-                (Continuous.comp' E continuous-snd)))
-            λ a b. simp (← UniformSpace.Completion.coe-add) (
-              rw (UniformSpace.Completion.extension-coe hf (a + b),
-                  UniformSpace.Completion.extension-coe hf a,
-                  UniformSpace.Completion.extension-coe hf, map-add)
-                in_refl)
-
-    -- Extension to the completion of a continuous group hom.
-    unfoldable pub extension : (hf : Continuous ⟦ f ⟧) → UniformSpace.Completion α →+ β
-    extension hf = record {
-      to_zero_hom = record {
-        to_fun = UniformSpace.Completion.extension ⟦ f ⟧;
-        map_zero'' = rw (UniformSpace.Completion.extension-coe h, map-zero) in_refl;
-      };
-      map_add'' = extension-map-add' h;
+    -- If a group with zero has continuous inversion, then the inversion map restricts to an
+    -- auto-homeomorphism on the set of nonzero elements.
+    unfoldable pub inv₀ : ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄
+        → Subtype (λ (g : G₀). g ≢ᵖ 𝟘) ≃ₜ Subtype λ (g : G₀). g ≢ᵖ 𝟘
+    inv₀ = record {
+      to_equiv =
+          Equiv.mk (λ g. (g.0 ⁻¹, enc (inv-ne-zero (dec {P = g.0 ≢ 𝟘} g.1))))
+            (λ g. (g.0 ⁻¹, enc (inv-ne-zero (dec {P = g.0 ≢ 𝟘} g.1)))) (in_all inv₀-right_inv)
+            (in_all inv₀-right_inv);
+      continuous_to_fun' =
+          unfold Set Set.dom_restrict Set.singleton ◌∈ᵖ◌ in
+          Continuous.induced_rng.1 (ContinuousOn.dom_restrict continuous_on-inv₀);
+      continuous_inv_fun' =
+          unfold Set Set.dom_restrict Set.singleton ◌∈ᵖ◌ in
+          Continuous.induced_rng.1 (ContinuousOn.dom_restrict continuous_on-inv₀);
     }
-      where
-        h : UniformContinuous ⟦ f ⟧
-        h = UniformContinuous.AddMonoidHom_of_Continuous hf
 
-    pub extension-coe : (hf : Continuous ⟦ f ⟧) (a : α)
-        → ⟦ extension hf ⟧ (UniformSpace.Completion.coe' a) ≡ ⟦ f ⟧ a
-    unfolding extension DFunLike.coe
-    extension-coe hf a =
-        UniformSpace.Completion.extension-coe
-          (UniformContinuous.AddMonoidHom_of_Continuous {f = f} hf) a
+pub nhds-inv₀ {ℓ} :
+    {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+    ⦃ciG₀ : ContinuousInv₀ G₀⦄ {x : G₀} (hx : x ≢ 𝟘)
+    → 𝓝 (x ⁻¹) ≡ (𝓝 x) ⁻¹
+unfolding Tendstoᵖ
+nhds-inv₀ {x} hx =
+    le_antisymm (Filter.inv-le_iff_le-inv.0 (rw (inv-inv x) at (tendsto-inv₀ (inv-ne-zero hx))))
+      (tendsto-inv₀ hx)
 
-    pub Continuous-extension : (hf : Continuous ⟦ f ⟧) → Continuous ⟦ extension hf ⟧
-    unfolding extension DFunLike.coe
-    Continuous-extension hf = search UniformSpace.Completion.Continuous.extension
+pub mod Tendsto where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ where
+    pub inv_iff₀ : {x : G₀} {l : Filter α} {f : α → G₀} (hx : x ≢ 𝟘)
+        → Tendsto (λ x. (f x) ⁻¹) l (𝓝 (x ⁻¹)) ↔ Tendsto f l (𝓝 x)
+    inv_iff₀ {x} {f} hx =
+        (λ h. rw (inv-inv x, fun_ext λ y. inv-inv (f y)) at (inv₀ h (inv-ne-zero hx)),
+          λ h. inv₀ h hx)
 
-  pub completion-to_compl-Continuous {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄ ⦃gα : AddGroup α⦄
-      ⦃uβ : UniformSpace β⦄ ⦃gβ : AddGroup β⦄ ⦃uagβ : IsUniformAddGroup β⦄ (f : α →+ β)
-      (hf : Continuous ⟦ f ⟧)
-      → Continuous ⟦ comp UniformSpace.Completion.to_compl f ⟧
-  unfolding DFunLike.coe
-  completion-to_compl-Continuous f hf =
-      Continuous.comp UniformSpace.Completion.Continuous.to_compl hf
+    -- ### Continuity of division
+    --
+    -- If `G₀` is a `GroupWithZero` with `λ x. x ⁻¹` continuous at all nonzero points and `◌*◌`,
+    -- then division `◌/◌` is continuous at any point where the denominator is continuous.
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃uα : UniformSpace α⦄
-      ⦃gα : AddGroup α⦄ ⦃uagα : IsUniformAddGroup α⦄ ⦃uβ : UniformSpace β⦄ ⦃gβ : AddGroup β⦄
-      ⦃uagβ : IsUniformAddGroup β⦄ where
-    -- Completion of a continuous group hom, as a group hom.
-    unfoldable pub completion : (f : α →+ β) (hf : Continuous ⟦ f ⟧)
-        → UniformSpace.Completion α →+ UniformSpace.Completion β
-    completion f hf =
-        extension (comp UniformSpace.Completion.to_compl f) (completion-to_compl-Continuous f hf)
+    pub div :
+        ⦃cmG₀ : ContinuousMul G₀⦄ {f g : α → G₀} {l : Filter α} {a b : G₀} (hf : Tendsto f l (𝓝 a))
+        (hg : Tendsto g l (𝓝 b)) (hy : b ≢ 𝟘)
+        → Tendsto (f / g) l (𝓝 (a / b))
+    div {f} {g} {a} {b} hf hg hy =
+        let e : (f / g) ≡ (λ z. f z * (g z) ⁻¹) = fun_ext λ z. div-eq-mul-inv (f z) (g z) in
+        rw (div-eq-mul-inv a b, e) (mul hf (inv₀ hg hy))
 
-    pub Continuous-completion :
-        (f : α →+ β) (hf : Continuous ⟦ f ⟧) → Continuous ⟦ completion f hf ⟧
-    unfolding AbstractCompletion.map completion extension DFunLike.coe
-        UniformSpace.Completion.to_compl UniformSpace.Completion.extension
-        UniformSpace.Completion.map
-    Continuous-completion f hf = UniformSpace.Completion.Continuous.map
+    -- If `f → a` and `g → b` along a nontrivial filter, valued in a Hausdorff
+    -- `GroupWithZero` with continuous multiplication and `ContinuousInv₀`, and `b ≢ 𝟘`,
+    -- then `f / g → 𝟙` if and only if `a ≡ b`.
+    pub div-nhds-one_iff_eq₀ :
+        ⦃cmG₀ : ContinuousMul G₀⦄ ⦃t2G₀ : T2Space G₀⦄ {f g : α → G₀} {l : Filter α} ⦃nel : NeBot l⦄
+        {a b : G₀} (hf : Tendsto f l (𝓝 a)) (hg : Tendsto g l (𝓝 b)) (hb : b ≢ 𝟘)
+        → Tendsto (λ x. f x / g x) l (𝓝 𝟙) ↔ a ≡ b
+    div-nhds-one_iff_eq₀ {f} {g} {l} hf hg hb =
+        (λ hfg. (div-eq-one_iff_eq hb).0 (nhds_unique (div hf hg hb) hfg),
+          λ hab.
+            subst (λ c. Tendsto (λ x. f x / g x) l (𝓝 c)) ((div-eq-one_iff_eq hb).1 hab)
+              (div hf hg hb))
 
-    pub completion-coe : (f : α →+ β) (hf : Continuous ⟦ f ⟧) (a : α)
-        → ⟦ completion f hf ⟧ (UniformSpace.Completion.coe' a)
-          ≡ UniformSpace.Completion.coe' (⟦ f ⟧ a)
-    unfolding completion DFunLike.coe UniformSpace.Completion.to_compl
-    completion-coe f hf a = extension-coe _ _ a
+pub eq_of_Tendsto-div-nhds-one₀ {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+    ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+    ⦃t2G₀ : T2Space G₀⦄ {f g : α → G₀} {l : Filter α} ⦃nel : NeBot l⦄ {a b : G₀}
+    (hf : Tendsto f l (𝓝 a)) (hg : Tendsto g l (𝓝 b)) (hb : b ≢ 𝟘)
+    → Tendsto (λ x. f x / g x) l (𝓝 𝟙)
+    → a ≡ b
+eq_of_Tendsto-div-nhds-one₀ hf hg hb h = grind Tendsto.div-nhds-one_iff_eq₀
 
-    pub completion-zero : completion 𝟘 (unfold DFunLike.coe in Continuous.const) ≡ 𝟘
-    unfolding DFunLike.coe
-    completion-zero = ext λ x. dec (
-        UniformSpace.Completion.induction_on x
-          (IsClosed.eq
-            ⦃t2X = T25Space.t2_space ⦃t25X = T3Space.t25_space ⦃t3X = t3_space_of_regular_space⦄⦄⦄
-            (Continuous-completion 𝟘 Continuous.const) Continuous.const)
-          λ a. in_eq (simp (completion-coe 𝟘 Continuous.const a)))
+pub mod Tendsto where
+  pub mul_iff_of_ne-zero {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃t1G₀ : T1Space G₀⦄ {f g : α → G₀} {l : Filter α} {x y : G₀} (hg : Tendsto g l (𝓝 y))
+      (hy : y ≢ 𝟘)
+      → Tendsto (λ n. f n * g n) l (𝓝 (x * y)) ↔ Tendsto f l (𝓝 x)
+  unfolding EventuallyEqᵖ
+  mul_iff_of_ne-zero {f} {x} hg hy =
+      (λ hfg. rw (mul-div_cancel_right₀ x hy) at (
+          congr'
+            (Eventually.mono (Eventually-ne hg hy)
+              λ n hn. in_eq (mul-div_cancel_right₀ (f n) λ e. out_not hn (in_eq e)))
+            (div hfg hg hy)),
+        λ hf. mul hf hg)
 
-  pub completion-add {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uα : UniformSpace α⦄ ⦃gα : AddGroup α⦄
-      ⦃uagα : IsUniformAddGroup α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ ⦃gγ : AddCommGroup γ⦄
-      ⦃uγ : UniformSpace γ⦄ ⦃uagγ : IsUniformAddGroup γ⦄ (f g : α →+ γ) (hf : Continuous ⟦ f ⟧)
-      (hg : Continuous ⟦ g ⟧)
-      → completion (f + g) (unfold DFunLike.coe in Continuous.add hf hg)
-        ≡ completion f hf + completion g hg
-  unfolding DFunLike.coe
-  completion-add {γ} f g hf hg =
-      let instance i = t3_space_of_regular_space {X = UniformSpace.Completion γ} in
-      ext λ x. dec (
-        UniformSpace.Completion.induction_on x
-          (IsClosed.eq (Continuous-completion _ _)
-            (Continuous.add (Continuous-completion f hf) (Continuous-completion g hg)))
-          λ _. in_eq (simp (completion-coe, UniformSpace.Completion.coe-add)))
+pub mod ContinuousWithinAt where
+  pub div {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f g : α → G₀} {s : Set α} {a : α} (hf : ContinuousWithinAt f s a)
+      (hg : ContinuousWithinAt g s a) (h₀ : g a ≢ 𝟘)
+      → ContinuousWithinAt (f / g) s a
+  unfolding ContinuousWithinAtᵖ
+  div hf hg h₀ = grind Tendsto.div
+
+pub mod ContinuousOn where
+  pub div {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f g : α → G₀} {s : Set α} (hf : ContinuousOn f s)
+      (hg : ContinuousOn g s) (h₀ : (x : α) → x ∈ s → g x ≢ 𝟘)
+      → ContinuousOn (f / g) s
+  div hf hg h₀ = fold λ x hx.
+      ContinuousWithinAt.div (ContinuousOn.unfold hf x hx) (ContinuousOn.unfold hg x hx) (h₀ x hx)
+
+pub mod ContinuousAt where
+  -- Continuity at a point of the result of dividing two functions continuous at that point, where
+  -- the denominator is nonzero.
+  pub div {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f g : α → G₀} {a : α} (hf : ContinuousAt f a)
+      (hg : ContinuousAt g a) (h₀ : g a ≢ 𝟘)
+      → ContinuousAt (f / g) a
+  unfolding ContinuousAtᵖ
+  div hf hg h₀ = Tendsto.div hf hg h₀
+
+pub mod Continuous where
+  pub div {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f g : α → G₀} (hf : Continuous f) (hg : Continuous g)
+      (h₀ : (x : α) → g x ≢ 𝟘)
+      → Continuous (f / g)
+  div {f} {g} hf hg h₀ = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv₀ hg h₀))
+
+pub continuous_on-div {ℓ} :
+    {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+    ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+    → ContinuousOn (λ (p : G₀ × G₀). p.0 / p.1) (set_of λ p. p.1 ≢ᵖ 𝟘)
+unfolding Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
+continuous_on-div = ContinuousOn.div continuous_on-fst continuous_on-snd λ _. dec
+
+pub mod Continuous where
+  pub div₀ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f g : α → G₀} (hf : Continuous f) (hg : Continuous g)
+      (h₀ : (x : α) → g x ≢ 𝟘)
+      → Continuous λ (x : α). f x / g x
+  div₀ {f} {g} hf hg h₀ = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv₀ hg h₀))
+
+pub mod ContinuousAt where
+  pub div₀ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f g : α → G₀} {a : α} (hf : ContinuousAt f a)
+      (hg : ContinuousAt g a) (h₀ : g a ≢ 𝟘)
+      → ContinuousAt (λ x. f x / g x) a
+  unfolding ContinuousAtᵖ Set.univ TopologicalSpace.GenerateOpenᵖ
+  div₀ hf hg h₀ = grind div
+
+pub mod ContinuousOn where
+  pub div₀ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄
+      ⦃tα : TopologicalSpace α⦄ {f g : α → G₀} {s : Set α} (hf : ContinuousOn f s)
+      (hg : ContinuousOn g s) (h₀ : (x : α) → x ∈ s → g x ≢ 𝟘)
+      → ContinuousOn (λ x. f x / g x) s
+  unfolding ContinuousOnᵖ Set.univ TopologicalSpace.GenerateOpenᵖ
+  div₀ hf hg h₀ = grind div
+
+pub mod ContinuousAt where
+  -- The function `f x / g x` is discontinuous when `g x ≡ 𝟘`. However, under appropriate
+  -- conditions, `h x (f x / g x)` is still continuous. The condition is that if `g a ≡ 𝟘` then
+  -- `h x y` must tend to `h a 𝟘` when `x` tends to `a`, with no information about `y`. This is
+  -- represented by the `⊤` filter. Note: `Tendsto.prod-top_iff` characterizes this convergence in
+  -- uniform spaces. See also `Filter.prod-top` and `Filter.mem-prod-top`.
+  pub comp-div_cases {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G₀ : Type μ} ⦃cG₀ : Coded G₀⦄
+      ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄
+      ⦃cmG₀ : ContinuousMul G₀⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {a : α}
+      {f g : α → G₀} (h : α → G₀ → β) (hf : ContinuousAt f a) (hg : ContinuousAt g a)
+      (hh : g a ≢ 𝟘 → ContinuousAt {Y = β} (↿ h) （ a ， f a / g a ）)
+      (h2h : g a ≡ 𝟘 → Tendsto {α = α × G₀} (↿ h) (𝓝 a ×ᶠ ⊤) (𝓝 (h a 𝟘)))
+      → ContinuousAt (λ x. h x (f x / g x)) a
+  unfolding ContinuousAtᵖ
+  comp-div_cases {a} {f} {g} h hf hg hh h2h =
+      by_em (g a ≡ 𝟘)
+        (λ hga.
+          subst (λ c. El (Tendstoᵖ (λ x. h x (f x / g x)) (𝓝 a) (𝓝 (h a c))))
+            (sym (ap (f a /◌) hga ∙ div-zero (f a)))
+            (Tendsto.comp (h2h hga) (Tendsto.prod_mk (tendsto (id' a)) Tendsto.top)))
+        λ n. comp' (hh n) (prod_mk (id' a) (div₀ hf hg n))
+
+pub mod Continuous where
+  -- `h x (f x / g x)` is continuous under certain conditions, even if the denominator is sometimes
+  -- `𝟘`. See `ContinuousAt.comp-div_cases`.
+  pub comp-div_cases {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G₀ : Type μ} ⦃cG₀ : Coded G₀⦄
+      ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄
+      ⦃cmG₀ : ContinuousMul G₀⦄ ⦃tα : TopologicalSpace α⦄ ⦃tβ : TopologicalSpace β⦄ {f g : α → G₀}
+      (h : α → G₀ → β) (hf : Continuous f) (hg : Continuous g)
+      (hh : (a : α) → g a ≢ 𝟘 → ContinuousAt {Y = β} (↿ h) （ a ， f a / g a ）)
+      (h2h : (a : α) → g a ≡ 𝟘 → Tendsto {α = α × G₀} (↿ h) (𝓝 a ×ᶠ ⊤) (𝓝 (h a 𝟘)))
+      → Continuous λ (x : α). h x (f x / g x)
+  comp-div_cases h hf hg hh h2h =
+      iff_ContinuousAt.1
+        λ a. ContinuousAt.comp-div_cases h (continuous_at hf) (continuous_at hg) (hh a) (h2h a)
+
+pub mod Homeomorph where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃gα : GroupWithZero α⦄
+      ⦃scmα : SeparatelyContinuousMul α⦄ (c : α) (hc : c ≢ 𝟘) where
+    -- ### Left and right multiplication as homeomorphisms
+
+    -- Left multiplication by a nonzero element in a `GroupWithZero` with continuous multiplication
+    -- is a homeomorphism of the underlying type.
+    unfoldable pub mul_left₀ : α ≃ₜ α
+    mul_left₀ = record {
+      to_equiv = Equiv.mul_left₀ c hc;
+      continuous_to_fun' =
+          unfold Equiv.mul_left₀ Units.mul_left in continuous-const-mul (Units.mk0 c hc).val;
+      continuous_inv_fun' =
+          unfold Equiv.mul_left₀ Units.mul_left in continuous-const-mul ((Units.mk0 c hc) ⁻¹).val;
+    }
+
+    -- Right multiplication by a nonzero element in a `GroupWithZero` with continuous multiplication
+    -- is a homeomorphism of the underlying type.
+    unfoldable pub mul_right₀ : α ≃ₜ α
+    mul_right₀ = record {
+      to_equiv = Equiv.mul_right₀ c hc;
+      continuous_to_fun' =
+          unfold Equiv.mul_right₀ Units.mul_right in continuous-mul-const (Units.mk0 c hc).val;
+      continuous_inv_fun' =
+          unfold Equiv.mul_right₀ Units.mul_right in continuous-mul-const ((Units.mk0 c hc) ⁻¹).val;
+    }
+
+    pub coe-mul_left₀ : ⟦ mul_left₀ ⟧ ≡ (c *◌)
+    unfolding DFunLike.coe Equiv.mul_left₀ mul_left₀ Units.mk0 Units.mul_left
+    coe-mul_left₀ = refl
+
+    pub mul_left₀_symm_apply : ⟦ symm mul_left₀ ⟧ ≡ (c ⁻¹ *◌)
+    unfolding DFunLike.coe Equiv.mul_left₀ mul_left₀ symm Units.mk0 Units.mul_left
+    mul_left₀_symm_apply = refl
+
+    pub coe-mul_right₀ : ⟦ mul_right₀ ⟧ ≡ (◌* c)
+    unfolding DFunLike.coe Equiv.mul_right₀ mul_right₀ Units.mk0 Units.mul_right
+    coe-mul_right₀ = refl
+
+    pub mul_right₀_symm_apply : ⟦ symm mul_right₀ ⟧ ≡ (◌* c ⁻¹)
+    unfolding DFunLike.coe Equiv.mul_right₀ mul_right₀ symm Units.mk0 Units.mul_right
+    mul_right₀_symm_apply = refl
+
+mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+    ⦃scmG₀ : SeparatelyContinuousMul G₀⦄ {a : G₀} (ha : a ≢ 𝟘) where
+  pub map-mul_left_nhds₀ : (b : G₀) → Filter.map (a *◌) (𝓝 b) ≡ 𝓝 (a * b)
+  unfolding DFunLike.coe Equiv.mul_left₀ Homeomorph.mul_left₀ Units.mk0 Units.mul_left
+  map-mul_left_nhds₀ b = Homeomorph.map-nhds-eq (Homeomorph.mul_left₀ a ha) b
+
+  pub map-mul_left_nhds-one₀ : Filter.map (λ (x : G₀). a * x) (𝓝 𝟙) ≡ 𝓝 a
+  map-mul_left_nhds-one₀ = rw (map-mul_left_nhds₀ 𝟙, mul-one a)
+
+  pub map-mul_right_nhds₀ : (b : G₀) → Filter.map (◌* a) (𝓝 b) ≡ 𝓝 (b * a)
+  unfolding DFunLike.coe Equiv.mul_right₀ Homeomorph.mul_right₀ Units.mk0 Units.mul_right
+  map-mul_right_nhds₀ b = Homeomorph.map-nhds-eq (Homeomorph.mul_right₀ a ha) b
+
+  pub map-mul_right_nhds-one₀ : Filter.map (λ (x : G₀). x * a) (𝓝 𝟙) ≡ 𝓝 a
+  map-mul_right_nhds-one₀ = rw (map-mul_right_nhds₀ 𝟙, one-mul a)
+
+  pub nhds_translation_mul-inv₀ : Filter.comap (◌* a ⁻¹) (𝓝 𝟙) ≡ 𝓝 a
+  unfolding DFunLike.coe Equiv.mul_right₀ Homeomorph.mul_right₀ Homeomorph.symm Units.mk0
+      Units.mul_right
+  nhds_translation_mul-inv₀ =
+      Homeomorph.comap-nhds-eq (Homeomorph.symm (Homeomorph.mul_right₀ a ha)) 𝟙
+      ∙ ap (λ y. 𝓝 y) (one-mul a)
+
+pub mod ContinuousInv₀ where
+  -- If a group with zero has continuous multiplication and `λ x. x ⁻¹` is continuous at one,
+  -- then it is continuous at any unit.
+  pub of_nhds-one {ℓ} :
+      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃scmG₀ : SeparatelyContinuousMul G₀⦄ (h : Tendsto (◌⁻¹ {α = G₀}) (𝓝 𝟙) (𝓝 𝟙))
+      → ContinuousInv₀ G₀
+  unfolding ContinuousAtᵖ
+  of_nhds-one h = mk λ x hx.
+      rw (← map-mul_left_nhds-one₀ hx, ← nhds_translation_mul-inv₀ (inv-ne-zero hx))
+        (Tendsto.map'_iff.1 (Tendsto.comap_iff.1 (
+            subst (λ f. Tendsto f (𝓝 𝟙) (𝓝 𝟙))
+              (sym (fun_ext λ y. rw (mul-inv_rev, mul-inv_cancel_right₀ (inv-ne-zero hx)) refl))
+              h)))
+
+mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+    ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄ where
+  pub continuous_at-zpow₀ : (x : G₀) (m : ℤ) (h : x ≢ 𝟘 ∨₁ # 0 ≤ m) → ContinuousAt (◌^ m) x
+  continuous_at-zpow₀ x m h =
+      Int.rec {motive = λ m. x ≢ 𝟘 ∨₁ # 0 ≤ m → ContinuousAt (◌^ m) x}
+        (λ n _. rw (fun_ext λ y. zpow-nat_cast y n) (continuous_at-pow x n))
+        (λ n h. rw (fun_ext λ y. zpow-neg_succ y n) (
+          ContinuousAt.inv₀ (continuous_at-pow x (n + 1)) (
+            pow-ne-zero (n + 1)
+              (or_elim h (λ a. a) λ b. absurd (not-le_of_gt (Int.neg_succ-lt-zero n) b)))))
+        m h
+
+  pub continuous_on-zpow₀ : (m : ℤ) → ContinuousOn (λ (x : G₀). x ^ m) (｛ 𝟘 ｝ˢ ᶜ)
+  continuous_on-zpow₀ m = ContinuousOn.fold λ x hx.
+      ContinuousAt.continuous_within_at
+        (continuous_at-zpow₀ x m (or_inl (Set.mem-compl-singleton_iff.0 hx)))
+
+pub mod Tendsto where
+  pub zpow₀ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {G₀ : Type κ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄
+      ⦃tG₀ : TopologicalSpace G₀⦄ ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄ {f : α → G₀}
+      {l : Filter α} {a : G₀} (hf : Tendsto f l (𝓝 a)) (m : ℤ) (h : a ≢ 𝟘 ∨₁ # 0 ≤ m)
+      → Tendsto (λ x. f x ^ m) l (𝓝 (a ^ m))
+  zpow₀ {a} hf m h = comp (ContinuousAt.tendsto (continuous_at-zpow₀ a m h)) hf
+
+pub mod ContinuousAt where
+  pub zpow₀ {ℓ κ} :
+      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+      ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄ {X : Type κ} ⦃cX : Coded X⦄
+      ⦃tX : TopologicalSpace X⦄ {a : X} {f : X → G₀} (hf : ContinuousAt f a) (m : ℤ)
+      (h : f a ≢ 𝟘 ∨₁ # 0 ≤ m)
+      → ContinuousAt (λ x. f x ^ m) a
+  unfolding ContinuousAtᵖ
+  zpow₀ hf m h = Tendsto.zpow₀ hf m h
+
+pub mod ContinuousWithinAt where
+  pub zpow₀ {ℓ κ} :
+      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+      ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄ {X : Type κ} ⦃cX : Coded X⦄
+      ⦃tX : TopologicalSpace X⦄ {a : X} {s : Set X} {f : X → G₀} (hf : ContinuousWithinAt f s a)
+      (m : ℤ) (h : f a ≢ 𝟘 ∨₁ # 0 ≤ m)
+      → ContinuousWithinAt (λ x. f x ^ m) s a
+  unfolding ContinuousWithinAtᵖ
+  zpow₀ hf m h = grind Tendsto.zpow₀
+
+pub mod ContinuousOn where
+  pub zpow₀ {ℓ κ} :
+      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+      ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄ {X : Type κ} ⦃cX : Coded X⦄
+      ⦃tX : TopologicalSpace X⦄ {s : Set X} {f : X → G₀} (hf : ContinuousOn f s) (m : ℤ)
+      (h : (a : X) → a ∈ s → f a ≢ 𝟘 ∨₁ # 0 ≤ m)
+      → ContinuousOn (λ x. f x ^ m) s
+  zpow₀ hf m h = fold λ a ha. ContinuousWithinAt.zpow₀ (ContinuousOn.unfold hf a ha) m (h a ha)
+
+pub mod Continuous where
+  pub zpow₀ {ℓ κ} :
+      {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃tG₀ : TopologicalSpace G₀⦄
+      ⦃ciG₀ : ContinuousInv₀ G₀⦄ ⦃cmG₀ : ContinuousMul G₀⦄ {X : Type κ} ⦃cX : Coded X⦄
+      ⦃tX : TopologicalSpace X⦄ {f : X → G₀} (hf : Continuous f) (m : ℤ)
+      (h0 : (a : X) → f a ≢ 𝟘 ∨₁ # 0 ≤ m)
+      → Continuous λ (x : X). f x ^ m
+  unfolding ContinuousAtᵖ Tendstoᵖ
+  zpow₀ hf m h0 = iff_ContinuousAt.1 λ x. Tendsto.zpow₀ (tendsto hf x) m (h0 x)
 
 -- ── rulesets
-pub ruleset simps = (UniformSpace.Completion.coe-eq-zero_iff, AddMonoidHom.completion-coe,
-    UniformSpace.Completion.to_compl_apply)
+pub ruleset fun_prop = (ContinuousAt.div₀, Continuous.inv₀, ContinuousWithinAt.inv₀,
+    ContinuousWithinAt.fun-inv₀, ContinuousAt.inv₀, ContinuousAt.fun-inv₀, ContinuousOn.inv₀,
+    ContinuousAt.zpow₀, Continuous.fun-inv₀, Continuous.zpow₀, ContinuousOn.zpow₀,
+    ContinuousOn.fun-inv₀, Continuous.div-const, ContinuousOn.div₀, Continuous.div₀)
 
-pub ruleset fun_prop = (AddMonoidHom.Continuous-completion, AddMonoidHom.Continuous-extension)
+pub ruleset continuity_of_algebra_group_with_zero =
+    (Continuous.inv₀, Continuous.div, Continuous.fun-inv₀, Continuous.zpow₀, Continuous.div-const)
 
-pub ruleset continuity = (AddMonoidHom.Continuous-completion, AddMonoidHom.Continuous-extension)
+pub ruleset simps = (Homeomorph.mul_right₀_symm_apply, Homeomorph.mul_left₀_symm_apply,
+    Homeomorph.coe-mul_right₀, Homeomorph.coe-mul_left₀)

@@ -1,127 +1,151 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A file's system calls, which are proved by hand.
+//! A file's other system calls, which are proved by hand. Each returns Linux's answer.
 
 use crate::fs::File;
-use crate::fs::file::AT_FDCWD;
 use crate::intrinsics;
 use crate::io::{self, Errno};
 
+pub(super) const SEEK_SET: u32 = 0;
+pub(super) const SEEK_CUR: u32 = 1;
+pub(super) const SEEK_END: u32 = 2;
+
+const EOVERFLOW: u16 = 75;
+
 impl File {
-    /// No claim's log has its `openat`, so only unconfined code can make one.
     #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub(crate) fn adopt(descriptor: u32) -> File {
-        File { descriptor }
-    }
-
-    /// Only unconfined code can make a call with this.
-    pub(crate) fn descriptor(&self) -> u32 {
-        self.descriptor
-    }
-
-    #[partial]
-    pub(super) fn call_read(&mut self, buffer: &mut [u8]) -> Result<usize, Errno>
-        requires not_empty { 0 < length buffer.old }
-        requires allowed {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.fs.IsRead self.old.descriptor (length buffer.old))
+    pub(super) fn call_sync(&mut self) -> isize
+        requires {
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsSync self.old.descriptor)
         }
-        ensures same_length { length buffer.new ≡ length buffer.old }
-        ensures reads {
-            (call : specs.io.Exchange)
-            × specs.fs.IsRead self.old.descriptor (length buffer.old) call
-            × specs.fs.Made self.old call self.new
-            × specs.io.StartsWith buffer.new call
-            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
+        ensures {
+            specs.control.Did self.old self.new (specs.control.IsSync self.old.descriptor)
+              λ call. specs.linux.Gave call [] result
         }
         panics_only_if { ⊥ }
     {
+        unsafe { intrinsics::fsync(self.descriptor) }
+    }
+
+    #[partial]
+    pub(super) fn call_data_sync(&mut self) -> isize
+        requires {
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsDataSync self.old.descriptor)
+        }
+        ensures {
+            specs.control.Did self.old self.new (specs.control.IsDataSync self.old.descriptor)
+              λ call. specs.linux.Gave call [] result
+        }
+        panics_only_if { ⊥ }
+    {
+        unsafe { intrinsics::fdatasync(self.descriptor) }
+    }
+
+    #[partial]
+    pub(super) fn call_resize(&mut self, size: usize) -> isize
+        requires {
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsResize self.old.descriptor size)
+        }
+        ensures {
+            specs.control.Did self.old self.new (specs.control.IsResize self.old.descriptor size)
+              λ call. specs.linux.Gave call [] result
+        }
+        panics_only_if { ⊥ }
+    {
+        unsafe { intrinsics::ftruncate(self.descriptor, size) }
+    }
+
+    #[partial]
+    pub(super) fn call_seek(&mut self, offset: usize, origin: u32) -> isize
+        requires {
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsSeek self.old.descriptor offset origin)
+        }
+        ensures {
+            specs.control.Did self.old self.new (specs.control.IsSeek self.old.descriptor offset origin)
+              λ call. specs.linux.Gave call [] result
+        }
+        panics_only_if { ⊥ }
+    {
+        unsafe { intrinsics::lseek(self.descriptor, offset, origin) }
+    }
+
+    #[partial]
+    pub(super) fn call_read_at(&mut self, buffer: &mut [u8], offset: usize) -> isize
+        requires {
+            specs.fs.MayDo File-ghosts.allows self.old.session
+              (specs.control.IsReadAt self.old.descriptor (length buffer.old) offset)
+        }
+        ensures {
+            specs.control.Did self.old self.new (specs.control.IsReadAt self.old.descriptor (length buffer.old) offset)
+              λ call. specs.linux.Gave call [ (buffer.old, buffer.new) ] result
+        }
+        panics_only_if { ⊥ }
+    {
+        let start = buffer.as_mut_ptr();
         let len = buffer.len();
-        let start = io::start_for(buffer.as_mut_ptr(), len);
-        io::decode(unsafe { intrinsics::read(self.descriptor, start, len) })
+        let start: *mut u8 = io::start_for(start, len);
+        unsafe { intrinsics::pread64(self.descriptor, start, len, offset) }
     }
 
     #[partial]
-    pub(super) fn call_write(&mut self, bytes: &[u8]) -> Result<usize, Errno>
-        requires not_empty { 0 < length bytes.now }
-        requires allowed {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.fs.IsWrite self.old.descriptor bytes.now)
+    pub(super) fn call_write_at(&mut self, bytes: &[u8], offset: usize) -> isize
+        requires {
+            specs.fs.MayDo File-ghosts.allows self.old.session
+              (specs.control.IsWriteAt self.old.descriptor bytes.now offset)
         }
         ensures {
-            (call : specs.io.Exchange)
-            × specs.fs.IsWrite self.old.descriptor bytes.now call
-            × specs.fs.Made self.old call self.new
-            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
+            specs.control.Did self.old self.new (specs.control.IsWriteAt self.old.descriptor bytes.now offset)
+              λ call. specs.linux.Gave call [] result
         }
         panics_only_if { ⊥ }
     {
+        let start = bytes.as_ptr();
         let len = bytes.len();
-        let start: *const u8 = io::start_for(bytes.as_ptr(), len);
-        io::decode(unsafe { intrinsics::write(self.descriptor, start, len) })
+        let start: *const u8 = io::start_for(start, len);
+        unsafe { intrinsics::pwrite64(self.descriptor, start, len, offset) }
     }
 
     #[partial]
-    pub(super) fn call_status(&mut self, status: &mut [u8]) -> Result<usize, Errno>
-        requires is_whole { length status.old ≡ 144 }
+    pub(super) fn call_read_entries(&mut self, buffer: &mut [u8], size: u32) -> isize
         requires allowed {
-            specs.fs.MayDo File-ghosts.allows self.old.session (specs.status.IsStatus self.old.descriptor)
+            specs.fs.MayDo File-ghosts.allows self.old.session (specs.control.IsListing self.old.descriptor size)
         }
-        ensures same_length { length status.new ≡ length status.old }
-        ensures describes {
-            (call : specs.io.Exchange)
-            × specs.status.IsStatus self.old.descriptor call
-            × specs.fs.Made self.old call self.new
-            × specs.status.Fills status.new call
-            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
-        }
-        panics_only_if { ⊥ }
-    {
-        let start = status.as_mut_ptr();
-
-        io::decode(unsafe { intrinsics::fstat(self.descriptor, start) })
-    }
-
-    #[partial]
-    pub(super) fn call_close(self) -> Result<usize, Errno>
+        requires not_empty { 0 < size }
+        requires is_size { length buffer.old ≡ size }
         ensures {
-            (call : specs.io.Exchange)
-            × specs.fs.IsClose self.descriptor call
-            × specs.fs.IsOver (specs.fs.after self.session call)
-            × (result ≡ specs.io.decode Ok (λ error. Err (record { field-0 = error })) call.result)
+            specs.control.Did self.old self.new (specs.control.IsListing self.old.descriptor size)
+              λ call. specs.linux.Gave call [ (buffer.old, buffer.new) ] result
         }
         panics_only_if { ⊥ }
     {
-        let descriptor = self.descriptor;
-        intrinsics::forget(self);
-        io::decode(unsafe { intrinsics::close(descriptor) })
+        let start = buffer.as_mut_ptr();
+        unsafe { intrinsics::getdents64(self.descriptor, start, size) }
     }
 }
 
-#[partial]
-#[unconfined]
-pub(super) fn open_with(path: &[u8], flags: u32, mode: u32) -> Result<File, Errno>
-    requires { specs.fs.IsString path.now × (specs.fs.may_open flags mode ≡ true) }
-    panics_only_if { ⊥ }
-    requires io { specs.fs.MayOpen File-ghosts.allows this-call.ends io.old (specs.fs.IsOpenWith flags mode path.now) }
-    always io { specs.fs.Follows File-ghosts.allows io.log }
-    ensures io {
-        specs.fs.Opens (λ error. record { field-0 = error }) this-call.ends io.old io.new (specs.fs.IsOpenWith flags mode path.now) result
-    }
+pub(super) fn to_count(answer: isize) -> io::Result<usize>
+    requires { specs.io.IsAnswer answer }
+    ensures { result ≡ specs.io.decode Ok Err answer }
 {
-    let len = path.len();
-    let start = path.as_ptr();
-    let answer = unsafe { intrinsics::openat(AT_FDCWD, start, flags, mode, len) };
-    if answer < 0 {
-        return Err(errno(answer));
-    }
-    Ok(File { descriptor: answer as u32 })
+    io::described(io::decode(answer))
 }
 
-fn errno(answer: isize) -> Errno
-    requires { specs.fs.IsError answer }
-    ensures { specs.fs.IsErrorOf answer result.field-0 }
+pub(super) fn to_unit(answer: isize) -> io::Result<()>
+    requires { specs.io.IsAnswer answer }
+    ensures { result ≡ specs.paths.done (λ error. error) answer }
 {
-    Errno(-answer as u16)
+    match to_count(answer) {
+        Ok(_) => return Ok(()),
+        Err(error) => return Err(error),
+    }
+}
+
+pub(super) fn to_position(answer: isize) -> io::Result<usize>
+    ensures { result ≡ specs.control.position answer }
+{
+    if answer < -4095 {
+        return Err(io::Error::from_errno(Errno(EOVERFLOW)));
+    }
+    to_count(answer)
 }

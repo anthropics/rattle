@@ -1,356 +1,462 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `antt check FILE` prints for a file with many holes stays readable: a file of erased proofs has a
-//! hundred declarations that stand as `name = ?`, and the one being worked on is seldom among them.
+//! `--memory-limit SIZE` through the built binary: a
+//! declaration or core item whose values outgrow SIZE is refused in words that name the flag; SIZE
+//! needs its unit, and anything else is a usage error that says what to write; `antt help`
+//! describes the flag; and under it the cache is neither read nor written.
 
 mod common;
 
-use std::path::PathBuf;
-use std::process::Command;
+use antt_terms::store::Limits;
+use common::summary;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
-fn check(tag: &str, text: &str) -> String {
-    antt(
-        tag,
-        text,
-        &["check", "--allow-holes", "--no-cache", "src/F.antt"],
+/// A directory of this test's own under cargo's target tmp dir, not yet created.
+fn fresh(tag: &str) -> PathBuf {
+    option_env!("CARGO_TARGET_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(format!("antt-test-memory-limit-{tag}-{}", common::unique()))
+}
+
+fn antt(cache: &Path, args: &[&str]) -> Output {
+    Command::new(common::antt_program())
+        .env("ANTT_CACHE_DIR", cache)
+        .args(args)
+        .output()
+        .expect("antt runs")
+}
+
+fn text(o: &Output) -> (String, String) {
+    (
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
     )
 }
 
-fn antt(tag: &str, text: &str, args: &[&str]) -> String {
-    antt_with_its_status(tag, text, args).1
+/// The kernel's refusal at a limit of 1 MiB, up to the remedy.
+fn refusal_at_1_mib() -> String {
+    format!(
+        "the task's values outgrew the memory limit (1MiB per task; the default is {}GiB): if the computation is genuinely this large, raise the limit",
+        Limits::DEFAULT_MAX_BYTES >> 30
+    )
 }
 
-fn antt_with_its_status(tag: &str, text: &str, args: &[&str]) -> (Option<i32>, String) {
-    let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!("antt-many-holes-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src")).expect("mkdir");
-    common::write(dir.join("antt-project.json"), r#"{"name":"t"}"#).expect("written");
-    common::write(dir.join("src/F.antt"), text).expect("written");
-    let out = Command::new(common::antt_program())
-        .current_dir(&dir)
-        .args(args)
-        .output()
-        .expect("antt runs");
-    let _ = std::fs::remove_dir_all(&dir);
-    // (the count line goes to stderr)
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    (out.status.code(), said)
-}
+/// What the command says after such a refusal: the refusal itself names no flag.
+const THE_FLAG: &str = "; `--memory-limit SIZE` sets the memory limit";
 
-const DATA: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
+/// `big` compares 81,920 spelled as `double x` and as `x + x` (x = 40,960): different heads, equal
+/// only as normal forms, so both numerals are built. That and `x`'s normal form each take many
+/// times the 1 MiB the tests allow, in a release build's smaller rows too; every other
+/// declaration takes a few KiB.
+const SURFACE: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev ◌+◌ : ℕ → ℕ → ℕ\nzero + n = n\nsuc m + n = suc (m + n)\n\nabbrev double : ℕ → ℕ\ndouble zero = zero\ndouble (suc n) = suc (suc (double n))\n\nabbrev ten : ℕ\nten = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))\n\nabbrev x : ℕ\nx = double (double (double (double (double (double (double (double (double (double (double (double ten)))))))))))\n\nabbrev big : Id {0} ℕ (double x) (x + x)\nbig = refl\n\nabbrev small : Id {0} ℕ (suc zero + suc zero) (suc (suc zero))\nsmall = refl\n";
 
-/// `antt info` goes past a hole: a user of a holed definition has its own goal.
+/// A declaration whose values outgrow `--memory-limit` is that declaration's located
+/// `ResourceLimit` rejection naming the limit and the flag, in the report and in `check`'s text,
+/// and the declarations after it are still checked. The same file is accepted under the default
+/// limit and under a larger one. The flag is taken before or after FILE, beside `--step-limit`.
 #[test]
-fn info_shows_the_goal_of_what_uses_a_hole() {
-    let text = format!("{DATA}a : ℕ\na = ?\n\nb : ℕ → ℕ\nb n = suc a\n\nc : ℕ\nc = b ?k\n");
-    let said = antt("past", &text, &["info", "--no-cache", "src/F.antt:12:7"]);
-    assert!(said.contains("src/F.antt:12:7: Goal: ⊢ ℕ"), "{said}");
-}
-
-/// The operator of a `do` block has the place of its statement.
-#[test]
-fn a_statement_of_a_do_block_is_told_as_itself() {
-    let block = |first: &str| {
-        format!(
-            "from Prim use assumption\n{DATA}data M (A : Type 0) : Type 0 where\n  ret : A → M A\n\n\
-             ◌>>◌ : {{A B : Type 0}} → M A → M B → M B\n◌>>◌ a b = b\n\n\
-             ◌>>=◌ : {{A B : Type 0}} → M A → (A → M B) → M B\n◌>>=◌ (ret a) k = k a\n\n\
-             r : ℕ → M ℕ\nr n = do\n  m ← ret n\n  {first}\n  ?last\n"
-        )
-    };
-    let said = check("do-hole", &block("?first"));
-    assert!(said.contains(": goal ?first in `r`"), "{said}");
-    let said = check("do-call", &block("assumption"));
-    assert!(said.contains("RewriteUndetermined"), "{said}");
-    assert!(!said.contains("is an argument here"), "{said}");
-}
-
-/// Beside a hole the refusal of a call leads with its own reason, and the note on the call says that it is refused.
-#[test]
-fn a_refused_call_beside_a_hole_is_told_as_refused() {
-    let text = |body: &str| {
-        format!(
-            "from Prim use assumption\n{DATA}data P : ℕ → Type 0 where\n\nr : (n : ℕ) → P n\nr n = {body}\n"
-        )
-    };
-    let said = check("type-hole", &text("let k : ? = n in assumption"));
-    assert!(said.contains("nothing at hand has the type"), "{said}");
-    assert!(!said.contains("universe level"), "{said}");
-    let said = check("call-let", &text("let k : P n = assumption in ?"));
+fn memory_limit_refuses_the_expensive_declaration_only() {
+    let dir = fresh("surface");
+    std::fs::create_dir_all(&dir).unwrap();
+    common::scratch_project(&dir);
+    let file = dir.join("m.antt");
+    common::write(&file, SURFACE).unwrap();
+    let file = file.to_str().unwrap();
+    let cache = dir.join("cache");
+    // the default limit, and one given in GiB: everything is admitted
+    for flags in [&[][..], &["--memory-limit", "1GiB"][..]] {
+        let out = antt(&cache, &[&["check"], flags, &[file]].concat());
+        assert_eq!(out.status.code(), Some(0), "{flags:?}: {:?}", text(&out));
+    }
+    // 1 MiB: `big` is refused at its name, `small` after it is admitted
+    let out = antt(&cache, &["report", "--memory-limit", "1MiB", file]);
+    assert_eq!(out.status.code(), Some(3), "{:?}", text(&out));
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("stdout is JSON");
+    let decls = doc["declarations"].as_array().expect("declarations");
+    let by_name = |n: &str| decls.iter().find(|d| d["name"] == n).expect(n);
+    assert_eq!(by_name("big")["status"], "rejected");
+    let err = &by_name("big")["errors"][0];
+    assert_eq!(err["kind"], "ResourceLimit");
+    let msg = err["message"].as_str().unwrap();
     assert!(
-        said.contains("stands for `assumption`, which is refused"),
-        "{said}"
+        msg.contains(&refusal_at_1_mib()) && msg.ends_with(THE_FLAG),
+        "{msg}"
     );
-    let text = text("?").replace("r n = ?", "r zero = ?\nr (suc n) = search (r ?)");
-    let said = check("call-hole", &text.replace("use assumption", "use search"));
-    assert!(said.contains("fill the hole in that term first"), "{said}");
-}
-
-#[test]
-fn bare_holes_get_no_block() {
-    let bare = |k: usize| format!("abbrev e{k} : ℕ → ℕ\ne{k} = ?\n\n");
-    // one
-    let one = check("one", &format!("{DATA}{}", bare(1)));
-    assert_eq!(one.matches(": goal ? in `e").count(), 0, "{one}");
-    assert!(
-        one.contains("src/F.antt: 1 declaration is a bare `name = ?` (line 6): no goal block"),
-        "{one}"
+    // (the one-line summary is cut to a length: the remedy has to come before the cut)
+    let summary = err["summary"].as_str().unwrap();
+    assert!(summary.contains("raise the limit"), "{summary}");
+    assert_eq!(
+        err["span"]["start"],
+        serde_json::json!([20, 8]),
+        "located at `big`, after its mark"
     );
-    // five, and holes that are being worked on: with binders, named, inside a term, over a `where`
-    // block, and a record literal's field spelled like its declaration
-    let many = check(
-        "many",
-        &format!(
-            "{DATA}{}{}{}{}{}abbrev w1 : ℕ → ℕ\nw1 n = ?\n\nabbrev w2 : ℕ\nw2 = ?later\n\nabbrev w3 : ℕ\nw3 = suc ?\n\n\
-             abbrev w4 : ℕ\nw4 = ?\n  where\n    go : ℕ\n    go = zero\n\n\
-             record R : Type 0 where\n  w5 : ℕ\n\nabbrev w5 : R\nw5 = record {{\n  w5 = ?\n}}\n",
-            bare(1),
-            bare(2),
-            bare(3),
-            bare(4),
-            bare(5)
-        ),
-    );
-    assert_eq!(many.matches(": goal ? in `e").count(), 0, "{many}");
-    for shown in [
-        ": goal ? in `w1`",
-        ": goal ?later in `w2`",
-        ": goal ? in `w3`",
-        ": goal ? in `w4`",
-        ": goal ? in `w5`",
+    for admitted in ["ℕ", "◌+◌", "double", "ten", "x", "small"] {
+        assert_eq!(by_name(admitted)["status"], "admitted", "{admitted}");
+    }
+    // the text front door says the same, wherever the flag stands
+    for args in [
+        &["check", "--memory-limit", "1MiB", file][..],
+        &["check", file, "--memory-limit", "1MiB"][..],
+        &[
+            "check",
+            "--memory-limit",
+            "1MiB",
+            "--step-limit",
+            "10000000",
+            file,
+        ][..],
+        &[
+            "check",
+            "--step-limit",
+            "10000000",
+            "--memory-limit",
+            "1MiB",
+            file,
+        ][..],
+        &[
+            "report",
+            "--step-limit",
+            "10000000",
+            "--memory-limit",
+            "1MiB",
+            file,
+        ][..],
     ] {
-        assert!(many.contains(shown), "{shown}: {many}");
-    }
-    assert!(
-        many.contains(
-            "src/F.antt: 5 declarations are a bare `name = ?` (the first at lines 6, 9, 12): no goal block (it would hold the signature again, its unfolded form, the section's variables). To see one: name the hole, `name = ?h`, or write the binders, `name x y = ?`. `antt report` has them all\n"
-        ),
-        "{many}"
-    );
-    // the count of holes is what it was
-    assert!(many.contains("10 with holes"), "{many}");
-}
-
-/// A probe that was not judged has no record, as a bare hole has none. It is no stub: somebody is working on it, and its block is shown.
-#[test]
-fn a_probe_that_was_not_judged_is_no_bare_hole() {
-    let said = check(
-        "unjudged",
-        &format!("{DATA}bad : ℕ ℕ\nbad = zero\n\nr : ℕ\nr = {{! bad !}}\n"),
-    );
-    assert!(said.contains(": goal ? in `r`"), "{said}");
-    assert!(said.contains("probe not judged:"), "{said}");
-    assert!(!said.contains("a bare `name = ?`"), "{said}");
-}
-
-#[test]
-fn info_at_a_hole_shows_that_hole() {
-    let bare = |k: usize| format!("abbrev e{k} : ℕ → ℕ\ne{k} = ?\n\n");
-    let text = format!(
-        "{DATA}{}{}{}{}{}",
-        bare(1),
-        bare(2),
-        bare(3),
-        bare(4),
-        bare(5)
-    );
-    let said = antt("info", &text, &["info", "--no-cache", "src/F.antt:12:6"]);
-    assert_eq!(said.matches(": Goal: ").count(), 1, "{said}");
-    assert!(said.contains("src/F.antt:12:6: Goal: ⊢ "), "{said}");
-    assert!(
-        said.contains("  (elsewhere in the file: 0 more errors or warnings, 4 goals or notes; antt check --allow-holes src/F.antt lists the errors, antt report everything)\n"),
-        "{said}"
-    );
-}
-
-#[test]
-fn many_imported_modules_with_holes_get_one_line() {
-    let dir = option_env!("CARGO_TARGET_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join(format!("antt-many-holes-imports-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src")).expect("mkdir");
-    let write = |name: &str, text: &str| common::write(dir.join(name), text).expect("written");
-    write("antt-project.json", r#"{"name":"t"}"#);
-    for m in ["A", "B", "C", "D"] {
-        write(&format!("src/{m}.antt"), "abbrev x : Type 1\nx = ?\n");
-    }
-    let run = |imports: &str| {
-        write(
-            "src/Top.antt",
-            &format!("{imports}\nabbrev y : Type 1\ny = Type 0\n"),
+        let out = antt(&cache, args);
+        let (stdout, stderr) = text(&out);
+        assert_eq!(out.status.code(), Some(3), "{args:?}: {stdout}{stderr}");
+        assert!(
+            stdout.contains(&refusal_at_1_mib()) && stdout.contains(THE_FLAG),
+            "{args:?}: {stdout}{stderr}"
         );
-        let out = Command::new(common::antt_program())
-            .current_dir(&dir)
-            .args(["check", "--allow-holes", "--no-cache", "src/Top.antt"])
-            .output()
-            .expect("antt runs");
-        String::from_utf8_lossy(&out.stderr).into_owned()
+    }
+    let (stdout, _) = text(&antt(&cache, &["check", "--memory-limit", "1MiB", file]));
+    assert!(
+        stdout.contains(":20:8: ResourceLimit: ")
+            && stdout.contains("in `big`")
+            && stdout.contains(&format!(
+                "{THE_FLAG} — what to try: docs/slow-checks.md in antt's source tree"
+            )),
+        "{stdout}"
+    );
+    // a normal form is a task too: `x` is admitted under 1 MiB (nothing unfolds it), and
+    // computing its constructors is what outgrows the limit
+    let out = antt(&cache, &["nf", "--memory-limit", "1MiB", file, "x"]);
+    let (stdout, stderr) = text(&out);
+    assert_eq!(out.status.code(), Some(3), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("not printed [ResourceLimit]")
+            && stderr.contains(&refusal_at_1_mib())
+            && stderr.contains(THE_FLAG),
+        "{stdout}{stderr}"
+    );
+    let out = antt(&cache, &["nf", "--memory-limit", "1GiB", file, "ten"]);
+    assert_eq!(out.status.code(), Some(0), "{:?}", text(&out));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// `antt check DIR` hands the limit to its libraries' sessions: the same module, in a project, is
+/// refused at 1 MiB in the same words and accepted at 1 GiB.
+#[test]
+fn memory_limit_reaches_a_project_s_modules() {
+    let dir = fresh("project");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    common::write(dir.join("antt-project.json"), r#"{"name":"lib"}"#).unwrap();
+    common::write(dir.join("src/M.antt"), SURFACE).unwrap();
+    let cache = dir.join("cache");
+    let project = dir.to_str().unwrap();
+    let out = antt(&cache, &["check", "--memory-limit", "1GiB", project]);
+    assert_eq!(out.status.code(), Some(0), "{:?}", text(&out));
+    let out = antt(&cache, &["check", "--memory-limit", "1MiB", project]);
+    let (stdout, stderr) = text(&out);
+    assert_eq!(out.status.code(), Some(3), "{stdout}{stderr}");
+    assert!(
+        format!("{stdout}{stderr}").contains(&refusal_at_1_mib()),
+        "{stdout}{stderr}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Church numerals in the core format. `big` compares 100 × 1,000 with 500 × 200: one head whose
+/// arguments are not convertible pair by pair, and that share no factor's comparison, so
+/// both are built, many times 1 MiB of values in any build. Every other item takes a few KiB.
+const CORE: &str = "Nat : Type 3\nNat = (N : Type 2) → (N → N) → N → N\nmul : Nat → Nat → Nat\nmul = λ a b N s z. a N (b N s) z\nEq {α} : (A : Type α) → A → A → Type (α + 1)\nEq = λ A x y. (P : A → Type α) → P x → P y\nrefl {α} : (A : Type α) → (x : A) → Eq {α} A x x\nrefl = λ A x P px. px\nn2 : Nat\nn2 = λ N s z. s (s z)\nn5 : Nat\nn5 = λ N s z. s (s (s (s (s z))))\nn10 : Nat\nn10 = mul n2 n5\nn100 : Nat\nn100 = mul n10 n10\nn1k : Nat\nn1k = mul n10 n100\nn100k : Nat\nn100k = mul n100 n1k\nn100kb : Nat\nn100kb = mul (mul n5 n100) (mul n2 n100)\nbig : Eq {3} Nat n100k n100kb\nbig = refl {3} Nat n100k\n";
+
+/// The same for a core-format file, under `check` and `print`: the item that outgrows the limit is
+/// refused in the same words, and the file is accepted at the default and at 1 GiB. So is `nf` of
+/// a numeral, which has to be built whatever conversion does.
+#[test]
+fn memory_limit_applies_to_a_core_file_s_items() {
+    let dir = fresh("core");
+    std::fs::create_dir_all(&dir).unwrap();
+    common::scratch_project(&dir);
+    let file = dir.join("c.core.antt");
+    common::write(&file, CORE).unwrap();
+    let file = file.to_str().unwrap();
+    for flags in [&[][..], &["--memory-limit", "1GiB"][..]] {
+        let out = antt(&dir, &[&["check"], flags, &[file]].concat());
+        assert_eq!(out.status.code(), Some(0), "{flags:?}: {:?}", text(&out));
+    }
+    for cmd in ["check", "print"] {
+        let out = antt(&dir, &[cmd, "--memory-limit", "1MiB", file]);
+        let (stdout, stderr) = text(&out);
+        assert_eq!(out.status.code(), Some(3), "{cmd}: {stdout}{stderr}");
+        assert!(
+            stderr.contains(&format!("in the check of `big`: {}", refusal_at_1_mib()))
+                && stderr.contains(THE_FLAG)
+                && stderr.contains("rejected [ResourceLimit]"),
+            "{cmd}: {stdout}{stderr}"
+        );
+    }
+    // (without `big`, at which a core file's check would stop)
+    let numerals = dir.join("n.core.antt");
+    common::write(&numerals, CORE.split("big : ").next().unwrap()).unwrap();
+    let numerals = numerals.to_str().unwrap();
+    let out = antt(&dir, &["nf", "--memory-limit", "1MiB", numerals, "n100k"]);
+    let (stdout, stderr) = text(&out);
+    assert_eq!(out.status.code(), Some(3), "{stdout}{stderr}");
+    assert!(
+        stderr.contains(&refusal_at_1_mib())
+            && stderr.contains(THE_FLAG)
+            && stderr.contains("not printed [ResourceLimit]"),
+        "{stdout}{stderr}"
+    );
+    let out = antt(&dir, &["nf", "--memory-limit", "1GiB", numerals, "n10"]);
+    assert_eq!(out.status.code(), Some(0), "{:?}", text(&out));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// SIZE is a positive whole number with its unit, in the argument after the flag. Anything else
+/// is a usage error (exit 2) that says what to write, and so is the flag given twice; nothing is
+/// checked. The commands that check nothing under limits of the user's do not take the flag.
+#[test]
+fn a_malformed_memory_limit_is_a_usage_error_that_says_what_to_write() {
+    let dir = fresh("usage");
+    std::fs::create_dir_all(&dir).unwrap();
+    common::scratch_project(&dir);
+    let file = dir.join("m.antt");
+    common::write(&file, SURFACE).unwrap();
+    let file = file.to_str().unwrap();
+    let says_what_to_write = format!(
+        "antt: --memory-limit takes a positive whole number with its unit, MiB or GiB, as the next argument: `--memory-limit 16GiB` (the default is {}GiB)",
+        Limits::DEFAULT_MAX_BYTES >> 30
+    );
+    let refused = |args: &[&str], words: &str| {
+        let out = antt(&dir, args);
+        let (stdout, stderr) = text(&out);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {stdout}{stderr}");
+        assert_eq!(stderr.trim_end(), words, "{args:?}");
+        assert!(stdout.is_empty(), "{args:?}: {stdout}");
     };
-    let three = run("use t.A\nuse t.B\nuse t.C\n");
-    assert_eq!(
-        three
-            .matches("(imported) has 1 hole in 1 declaration(s)")
-            .count(),
-        3,
-        "{three}"
-    );
-    let four = run("use t.A\nuse t.B\nuse t.C\nuse t.D\n");
-    // without the flag each is refused, and keeps its reason above its refusal
-    let refused = Command::new(common::antt_program())
-        .current_dir(&dir)
-        .args(["check", "--no-cache", "src/Top.antt"])
-        .output()
-        .expect("antt runs");
-    let refused = String::from_utf8_lossy(&refused.stderr).into_owned();
-    // where only some of a module's holed declarations stand in, the counts are added up
-    for m in ["A", "B", "C", "D"] {
-        write(
-            &format!("src/{m}.antt"),
-            "abbrev x : Type 1\nx = ?\n\nabbrev k : {A : Type 1} → A → Type 1 → Type 1\nk a B = B\n\nabbrev z : Type 1\nz = k _ ?\n",
+    // (`report` reads its arguments in one place, the other five commands in another)
+    for cmd in ["check", "report"] {
+        for bad in [
+            "8589934592",
+            "16",
+            "16G",
+            "16GB",
+            "16gib",
+            "16 GiB",
+            "16KiB",
+            "16TiB",
+            "+16GiB",
+            "-16GiB",
+            "1.5GiB",
+            "0x10GiB",
+            "0GiB",
+            "0MiB",
+            "GiB",
+            "",
+            "lots",
+            // 2³⁴ GiB is 2⁶⁴ bytes
+            "17179869184GiB",
+            "99999999999999999999GiB",
+        ] {
+            refused(&[cmd, "--memory-limit", bad, file], &says_what_to_write);
+        }
+        // SIZE left out, joined on with `=`, or parted from the flag by a switch
+        refused(&[cmd, "--memory-limit", file], &says_what_to_write);
+        refused(&[cmd, file, "--memory-limit"], &says_what_to_write);
+        refused(&[cmd, "--memory-limit=16GiB", file], &says_what_to_write);
+        refused(
+            &[cmd, "--memory-limit", "--no-cache", "16GiB", file],
+            &says_what_to_write,
         );
     }
-    let some = run("use t.A\nuse t.B\nuse t.C\nuse t.D\n");
-    let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(
-        refused
-            .matches("(imported) has 1 hole in 1 declaration(s);")
-            .count(),
-        4,
-        "{refused}"
-    );
-    assert_eq!(
-        refused.matches("(imported) has errors").count(),
-        4,
-        "{refused}"
-    );
-    assert!(
-        !refused.contains("imported modules have holes"),
-        "{refused}"
-    );
-    self::partly(&some);
-    assert!(!four.contains("(imported) has"), "{four}");
-    assert!(
-        four.contains("src/Top.antt: 4 imported modules have holes, 4 holes in 4 declaration(s), admitted by their signatures (--allow-holes): t.A, t.B, t.C and 1 more; `antt check --allow-holes FILE` on a module's file shows its own\n"),
-        "{four}"
-    );
-}
-
-/// Each of the four modules has two holed declarations, of which one (its hole beside a `_` and an implicit that
-/// hang on no hole, spec §5.7) does not stand in by its signature: such a module is refused, and keeps its own line.
-fn partly(said: &str) {
-    assert_eq!(
-        said.matches("(imported) has 2 holes in 2 declaration(s), 1 of them admitted by their signatures (--allow-holes);").count(),
-        4,
-        "{said}"
-    );
-}
-
-/// A hole is met, and then the check of a later argument meets the step limit. The goal is printed beside the refusal. antt still
-/// says that it could not tell, with the flag and without it: the goal does not make the limit the user's fault. Without the flag no run accepts a text with a hole, however
-/// much room it has, and the closing line says so.
-#[test]
-fn a_goal_beside_a_refusal_at_a_limit_leaves_the_exit_status_at_3() {
-    let text = "data Id (A : Type 0) (a : A) : A → Type 0 where\n  refl : Id A a a\n\ndata Bool : Type 0 where\n  false true : Bool\n\n\
-                data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev add : ℕ → ℕ → ℕ\nadd zero n = n\nadd (suc m) n = suc (add m n)\n\n\
-                abbrev mul : ℕ → ℕ → ℕ\nmul zero n = zero\nmul (suc m) n = add n (mul m n)\n\nabbrev even : ℕ → Bool\neven zero = true\n\
-                even (suc zero) = false\neven (suc (suc n)) = even n\n\nabbrev big : ℕ\nbig = mul 200 200\n\n\
-                after : Bool → Id Bool (even big) true → Bool\nafter b p = b\n\nt : Bool\nt = after ?here refl\n";
-    for flags in [&["--allow-holes"][..], &[]] {
-        let mut args = vec!["check", "--no-cache", "--step-limit", "10000"];
-        args.extend(flags);
-        args.push("src/F.antt");
-        let (code, said) = antt_with_its_status("limit", text, &args);
-        assert_eq!(code, Some(3), "{flags:?}: {said}");
-        assert!(
-            said.contains("stopped at the step limit"),
-            "{flags:?}: {said}"
+    for cmd in ["check", "report", "nf", "type", "print"] {
+        refused(&[cmd, "--memory-limit", "16", file], &says_what_to_write);
+        refused(
+            &[
+                cmd,
+                "--memory-limit",
+                "1GiB",
+                file,
+                "--memory-limit",
+                "2GiB",
+            ],
+            "antt: --memory-limit given twice",
         );
-        assert!(said.contains(": goal ?here in `t`"), "{flags:?}: {said}");
-        assert!(
-            said.contains("antt stopped checking this declaration early"),
-            "{flags:?}: {said}"
-        );
-        assert!(
-            said.contains("nothing here was found wrong"),
-            "{flags:?}: {said}"
-        );
-        let barred = said.contains("accepts a text with a hole only under --allow-holes");
-        assert_eq!(barred, flags.is_empty(), "{flags:?}: {said}");
     }
+    refused(
+        &["nf", "--memory-limit", "1GiB", file, "--memory-limit"],
+        "antt: --memory-limit given twice",
+    );
+    // the largest SIZE there is, one MiB short of 2⁶⁴ bytes, is taken
+    let out = antt(
+        &dir,
+        &["type", "--memory-limit", "17592186044415MiB", file, "ten"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{:?}", text(&out));
+    // info, lsp and fmt do not take the flag
+    for args in [
+        &["info", "--memory-limit", "1GiB", &format!("{file}:1:1")][..],
+        &["lsp", "--memory-limit", "1GiB"][..],
+        &["fmt", "--memory-limit", "1GiB", "--check", file][..],
+    ] {
+        let out = antt(&dir, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {:?}", text(&out));
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }
 
-/// That sentence speaks of the file that the line names. In the first pair the hole and the limit are the imported module's: the file has no hole, and the sentence is left out.
-/// In the second the limit stops the imported `slow`, and the file's own `b` is skipped for it after a hole: the sentence is there. In a check of the whole first project the
-/// sentence stands in the line of the module that has the hole, and nowhere else.
+/// `antt help` names the flag on every command that takes it and says what SIZE is; the defaults
+/// it states for the two limits are the kernel's.
 #[test]
-fn the_closing_line_speaks_of_a_hole_of_the_file_itself() {
-    let pre = "pub data Id (A : Type 0) (a : A) : A → Type 0 where\n  refl : Id A a a\n\npub data Bool : Type 0 where\n  false true : Bool\n\n\
-               pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev pub add : ℕ → ℕ → ℕ\nadd zero n = n\nadd (suc m) n = suc (add m n)\n\n\
-               abbrev pub mul : ℕ → ℕ → ℕ\nmul zero n = zero\nmul (suc m) n = add n (mul m n)\n\nabbrev pub even : ℕ → Bool\neven zero = true\n\
-               even (suc zero) = false\neven (suc (suc n)) = even n\n\nabbrev pub big : ℕ\nbig = mul 200 200\n\n\
-               abbrev pub after : Bool → Id Bool (even big) true → Bool\nafter b p = b\n\n";
-    let theirs = (
-        format!("{pre}pub t : Bool\nt = after ?here refl\n"),
-        "from package.t.M use t, Bool\n\nu : Bool\nu = t\n",
+fn help_describes_the_flag() {
+    let out = antt(&fresh("help"), &["help"]);
+    let (help, _) = text(&out);
+    assert_eq!(out.status.code(), Some(0));
+    // check, print, nf, type, report of a file and of a folder, and interface
+    assert_eq!(help.matches("[--memory-limit SIZE]").count(), 7, "{help}");
+    assert!(Limits::DEFAULT_MAX_BYTES.is_multiple_of(1 << 30));
+    assert!(
+        help.contains("--step-limit N, --memory-limit SIZE: ")
+            && help.contains(&format!("(default {};", Limits::DEFAULT_MAX_STEPS))
+            && help.contains(&format!("(default {}GiB)", Limits::DEFAULT_MAX_BYTES >> 30))
+            && help.contains("MiB or GiB: 16GiB, 512MiB"),
+        "{help}"
     );
-    let its_own = (
-        format!("{pre}pub slow : ℕ\nslow = let p : Id Bool (even big) true = refl in zero\n"),
-        "from t.M use slow, ℕ, add\n\nb : ℕ\nb = add ?h slow\n",
-    );
-    for (tag, (imported, file), barred) in [("theirs", theirs, false), ("own", its_own, true)] {
-        let dir = option_env!("CARGO_TARGET_TMPDIR")
-            .map_or_else(std::env::temp_dir, PathBuf::from)
-            .join(format!("antt-many-holes-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("src")).expect("mkdir");
-        let write = |name: &str, text: &str| common::write(dir.join(name), text).expect("written");
-        write("antt-project.json", r#"{"name":"t"}"#);
-        write("src/M.antt", &imported);
-        write("src/F.antt", file);
-        let check = |what: &str| {
-            Command::new(common::antt_program())
-                .current_dir(&dir)
-                .args(["check", "--no-cache", "--step-limit", "10000", what])
-                .output()
-                .expect("antt runs")
-        };
-        let (out, whole) = (check("src/F.antt"), check("."));
-        let _ = std::fs::remove_dir_all(&dir);
-        let said = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(3), "{tag}: {said}");
-        assert!(
-            said.contains("src/F.antt: verdict step-limit: nothing here was found wrong"),
-            "{tag}: {said}"
-        );
-        let says =
-            |line: &str| line.contains("accepts a text with a hole only under --allow-holes");
-        assert_eq!(says(&said), barred, "{tag}: {said}");
-        if tag == "theirs" {
-            let said = String::from_utf8_lossy(&whole.stderr);
-            assert_eq!(whole.status.code(), Some(3), "{said}");
-            let with_it: Vec<&str> = said.lines().filter(|line| says(line)).collect();
-            assert_eq!(with_it.len(), 1, "{said}");
-            assert!(
-                with_it[0].starts_with("./src/M.antt: verdict step-limit:"),
-                "{said}"
-            );
+}
+
+/// Every file under `dir` with its bytes, sorted by path; empty if there is no such directory.
+fn files_under(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                todo.push(p);
+            } else {
+                let bytes = std::fs::read(&p).expect("readable");
+                out.push((p, bytes));
+            }
         }
     }
+    out.sort();
+    out
 }
 
+/// `--memory-limit` leaves the cache on (docs/packaging.md §4.3a): a run under a
+/// smaller limit than the default fills it and the next loads every module;
+/// so does a plain run, whose limit is above what the files state. A run
+/// under a still smaller limit passes the files over, elaborates the modules, and leaves files
+/// that serve all three.
 #[test]
-fn a_check_of_a_folder_shows_goals_if_asked() {
-    let text = format!("{DATA}c : ℕ → ℕ\nc n = suc ?k\n");
-    for (flag, shown) in [("--goals", true), ("--allow-holes", false)] {
-        let said = antt("folder", &text, &["check", "--no-cache", flag, "src"]);
-        assert_eq!(said.contains("goal ?k in `c`"), shown, "{said}");
+fn a_memory_limit_leaves_the_cache_on() {
+    let stdlib = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../lib");
+    let stdlib = stdlib.to_str().unwrap();
+    let cache = fresh("cache");
+    let checked = |flags: &[&str]| {
+        let out = antt(&cache, &[&["check"], flags, &[stdlib]].concat());
+        let (_, stderr) = text(&out);
+        assert_eq!(out.status.code(), Some(0), "{flags:?}: {stderr}");
+        summary(&stderr)
+    };
+    const FOUR: &[&str] = &["--memory-limit", "4GiB"];
+    const TWO: &[&str] = &["--memory-limit", "2GiB"];
+    let (modules, loaded, admitted) = checked(FOUR);
+    assert!(modules > 1 && loaded == 0 && admitted > 0);
+    assert!(files_under(&cache).len() >= modules);
+    let all = (modules, modules, admitted);
+    assert_eq!(checked(FOUR), all);
+    assert_eq!(checked(&[]), all);
+    assert_eq!(checked(TWO), (modules, 0, admitted));
+    for flags in [TWO, FOUR, &[]] {
+        assert_eq!(checked(flags), all, "{flags:?}");
     }
+    // a single file's imports likewise
+    let hlevel = format!("{stdlib}/src/HLevel.antt");
+    let origins = |flags: &[&str]| -> Vec<String> {
+        let out = antt(&cache, &[&["report"], flags, &[&hlevel]].concat());
+        assert_eq!(out.status.code(), Some(0), "{flags:?}: {:?}", text(&out));
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+        (doc["modules"].as_array().expect("modules").iter())
+            .map(|m| m["origin"].to_string())
+            .collect()
+    };
+    let (plain, limited, off) = (origins(&[]), origins(TWO), origins(&["--no-cache"]));
+    assert!(!plain.is_empty() && plain != off, "{plain:?}");
+    assert_eq!(limited, plain);
+    let _ = std::fs::remove_dir_all(&cache);
+}
+
+/// A comparison that must wait is kept in the elaborator's own list, and to post one costs few steps. Here two types of 2²⁴ leaves each are compared part by part, and at every leaf
+/// another pair waits for the blank `k`. The list's growth counts against the task's memory.
+#[test]
+fn what_the_elaborator_posts_counts_against_the_memory_limit() {
+    let lets = |x: &str| -> String {
+        (1..=24)
+            .map(|n| {
+                format!(
+                    "let {x}{n} : Bits → Type 0 = λ u. Two ({x}{p} (o u)) ({x}{p} (i u)) in ",
+                    p = n - 1
+                )
+            })
+            .collect()
+    };
+    let src = format!(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata Bits : Type 0 where\n  e : Bits\n  o : Bits → Bits\n  i : Bits → Bits\n\n\
+         abbrev at : ℕ → Bits → Bits\nat zero u = e\nat (suc n) u = u\n\ndata C : Bits → Type 0 where\n\n\
+         data Two (A : Type 0) (B : Type 0) : Type 0 where\n\n\
+         data EqT (X : Type 0) : Type 0 → Type 1 where\n  reflT : EqT X X\n\n\
+         abbrev t : ℕ\nt = let k : ℕ = _ in let A0 : Bits → Type 0 = λ u. C (at k u) in {}\
+         let B0 : Bits → Type 0 = λ u. C u in {}let w : EqT (A24 e) (B24 e) = reflT in zero\n\n\
+         abbrev after : ℕ\nafter = zero\n",
+        lets("A"),
+        lets("B")
+    );
+    let dir = fresh("posted");
+    std::fs::create_dir_all(&dir).unwrap();
+    common::scratch_project(&dir);
+    let file = dir.join("m.antt");
+    common::write(&file, src).unwrap();
+    let out = antt(
+        &dir.join("cache"),
+        // (what the limit does not see would fill the process first)
+        &[
+            "report",
+            "--memory-limit",
+            "256MiB",
+            "--process-memory",
+            "640MiB",
+            "--step-limit",
+            "1000000000",
+            file.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(3), "{:?}", text(&out));
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("stdout is JSON");
+    let decls = doc["declarations"].as_array().expect("declarations");
+    let by_name = |n: &str| decls.iter().find(|d| d["name"] == n).expect(n);
+    let err = &by_name("t")["errors"][0];
+    assert_eq!(err["kind"], "ResourceLimit");
+    let msg = err["message"].as_str().unwrap();
+    assert!(
+        msg.contains("outgrew the memory limit (256MiB per task"),
+        "{msg}"
+    );
+    assert_eq!(by_name("after")["status"], "admitted");
 }

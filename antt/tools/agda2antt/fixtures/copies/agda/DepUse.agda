@@ -1,23 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Applied at a λ that the copies' types apply: Agda shows them β-reduced.
-module DepUse where
+-- A copy of a data type with no constructors: nothing in Agda's reflected syntax says what it
+-- copies, so the copy and the original are emitted as two types (the converter's report names
+-- the pair). To Agda they are one type; nothing here relies on that.
+module EmptyCopy where
 
 open import Base
-open import DepParam ℕ (λ n → n ≡ n)
+import Param
+open Param ℕ
 
-s : Sig
-s = zero , refl
-
-maps : (Sig → ℕ) → ℕ
-maps f = f s
-
-use : maps Sig.fst ≡ zero
-use = refl
-
-tr : Tree
-tr = node zero refl leaf
-
-p0 : Pointed zero zero
-p0 = pt
+pick : Param.Empty ℕ → Empty → Empty
+pick a b = b

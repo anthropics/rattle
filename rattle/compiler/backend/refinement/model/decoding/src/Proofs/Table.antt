@@ -1,156 +1,133 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A reader for every line of the model's opcode maps, which `hlevel` puts together from the rules.
---
--- When the model gains a kind of operand, add it to `composites` if it is only a sequence of
--- others. If it matches on a value, give it a rule.
+-- A reader simulates a part of the decoder. It works on an instruction's fields where the decoder
+-- works on bytes, and comes with a proof that the two agree.
 
-from RattleX86Decoding.Proofs.Lines use
-    Table, monad_rules, next_line, next_row, no_lines, no_rows, read_vendor
-from RattleX86Decoding.Proofs.Masks use read_below_eight, read_mask_reg, read_mask_rm
-from RattleX86Decoding.Proofs.Operands use
-    checked_rm_number, opcode_number, read_address, read_address_size, read_distance, read_gpr,
-    read_gpr_beside_vector, read_modrm, read_number, read_signed, read_signed_byte,
-    read_sized_register, read_unsigned, read_vector_reg, read_vector_rm, reg_number, rm_number,
-    vvvv_number
-from RattleX86Decoding.Proofs.Readers use read_bind, read_consume, read_pure, unsupported
-from RattleX86Decoding.Readers use Reader
-from X86.Base.Size use Size, Size16Up, Size32Up
-use X86.Decode.DecodeM
-from X86.Decode.DecodeM use DecodeM, DecodeState
-use X86.Decode.Field
-use X86.Decode.GeneralField
-from X86.Decode.Parser use Parser
-use X86.Decode.SimdField
-use X86.Decode.SystemField
-from X86.Init use Option, none, some
-from X86.Proofs.Encode.Select use opcodeRows
-from X86.Proofs.Encode.Terms.Tables use tables
-from X86.Syntax.General use Sign
-from X86.Syntax.Operand use Cond, Encoding, Rounding, TwoOperands
-from X86.Syntax.Simd use IeeePrecision, Precision
+from Prim.Native.Nat use ℕ
+from RattleX86Decoding.Addresses use decoder_state
+from RattleX86Decoding.Encoded use Encoded, IsBelow, IsReadable
+from RattleX86Decoding.Fields use Operand, after_opcode, in_memory, no_modrm
+from X86.Base.Bits use Byte
+from X86.Decode.DecodeM use DecodeM, DecodeState, ModrmAddress, PrefixField, TupleType
+from X86.Init use
+    Bool, List, Option, [], false, none, some, true, if◌then◌else◌, ◌++◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from X86.Proofs.Encode.Feed use Parser-feed
 
-unfoldable pub composites : Unit {0}
-unfolding DecodeM.invalid DecodeM.unmodelled DecodeM.mayReject DecodeM.head DecodeM.dialect
-    DecodeM.in64BitMode DecodeM.changeHead DecodeM.hasEmbeddedRounding DecodeM.require
-    DecodeM.mayRejectUnless DecodeM.reservedIf DecodeM.amdMayIgnore DecodeM.operand64 DecodeM.opSize
-    DecodeM.opSizeOrByte DecodeM.opSize32or64 DecodeM.tableOpSize DecodeM.stackOpSize
-    DecodeM.branchOpSize DecodeM.lengthCode DecodeM.length DecodeM.vexLength DecodeM.segFor
-    DecodeM.dataSeg DecodeM.regOrMem DecodeM.skipOperand Field.reachable Field.opSize16or32
-    Field.reg Field.regGpr Field.rmGpr Field.opcodeGpr Field.vvvvGpr Field.rmReg Field.opcodeReg
-    Field.rm Field.rmSource Field.regMem16 Field.gprMem Field.imm8 Field.controlByte Field.regSource
-    Field.immSource Field.fullImm Field.byteImm Field.lock Field.rmwDest Field.rmOperands
-    Field.rmwOperands Field.ignoringOperand Field.cond Field.apxBit Field.nd Field.nf
-    Field.flagEffect Field.ndd Field.gprDest Field.nddOperands Field.vec Field.vvvvVec Field.is4
-    Field.vecMem Field.threeBits Field.mmxReg Field.mmxRm Field.mmxMem Field.maskReg Field.vvvvMask
-    Field.maskField Field.mergeMask Field.masking Field.memOrBroadcast Field.vecSource
-    Field.embedded Field.er Field.sae Field.ignoredEr Field.noEr Field.floatSource Field.floatScalar
-    Field.encoding Field.form Field.unary Field.packed Field.unmasked Field.scalarSource
-    Field.scalar Field.vecDest Field.maskOperands Field.merged Field.mergeInto Field.isMmx
-    Field.orMmx GeneralField.movbeStore GeneralField.exchanged GeneralField.registerPair
-    GeneralField.dfv GeneralField.multiplyBy GeneralField.bitIndex GeneralField.setOrSetzu
-    GeneralField.tracking GeneralField.farConstant GeneralField.rep GeneralField.times
-    GeneralField.portSize GeneralField.loadableSeg GeneralField.segReg SimdField.scalarForm
-    SimdField.imm6 SimdField.neededMask SimdField.shifted SimdField.intPredicate
-    SimdField.signedPredicate SimdField.unsignedPredicate SimdField.maskPair SimdField.strControl
-    SimdField.shiftedUnmasked SimdField.gprToMask SimdField.intoMask SimdField.floatPredicate
-    SimdField.checkComxLength SimdField.getmantOp SimdField.selection SimdField.rangeOp
-    SimdField.minmaxOp SimdField.bf16Sae SimdField.sha1Stage SimdField.tileReg SimdField.tileRm
-    SimdField.vvvvTile SimdField.rowInReg SimdField.rowInImm SystemField.stackPos
-    SystemField.x87Opcode SystemField.x87Layout SystemField.zeroUpper SystemField.controlNumber
-    SystemField.controlReg SystemField.debugReg SystemField.checkMsrImmW SystemField.modeSize
-composites = tt
+-- ## Outcomes
 
--- ## What the simulation gives up on
+pub data Outcome (A : Type 0) : Type 0 where
+  -- The simulation gave up, which says nothing of the decoder.
+  unknown : Outcome A
+  done : A → Outcome A
+  -- It depends on the processor.
+  either : Outcome A → Outcome A → Outcome A
 
--- This includes rejecting the instruction.
-abbrev pub no_parse : {A : Type 0} (parser : Parser A) → Reader (DecodeM.parse parser)
-no_parse _ = unsupported _
+mod _ {A : Type 0} where
+  abbrev pub and_then : {B : Type 0} → Outcome A → (A → Outcome B) → Outcome B
+  and_then unknown _ = unknown
+  and_then (done a) next = next a
+  and_then (either left right) next = either (and_then left next) (and_then right next)
 
-abbrev pub no_change : (change : DecodeState → DecodeState) → Reader (DecodeM.change change)
-no_change _ = unsupported _
+  abbrev pub provided : Bool → (Unit {0} → Outcome A) → Outcome A
+  provided true outcome = outcome tt
+  provided false _ = unknown
 
-abbrev no_promoted_move :
-    (condition : Cond) (size : Size16Up) → Reader (GeneralField.promotedMove condition size)
-no_promoted_move _ _ = unsupported _
+  -- Some branch is right, or has given up.
+  abbrev pub Includes : Outcome A → (IsRight : A → Type 0) → Type 0
+  Includes unknown _ = Unit
+  Includes (done a) IsRight = IsRight a
+  Includes (either left right) IsRight = Includes left IsRight ⊎ Includes right IsRight
 
--- ## The rules
+  -- `outcome ≡ everywhere a outcome` says that every branch gives `a`, in a form that `refl`
+  -- proves.
+  abbrev pub everywhere : A → Outcome A → Outcome A
+  everywhere a (either left right) = either (everywhere a left) (everywhere a right)
+  everywhere a _ = done a
 
-pub ruleset simple_rules = (monad_rules, read_vendor, read_consume, read_modrm, read_address,
-    read_number, read_gpr, read_sized_register, reg_number, rm_number, checked_rm_number,
-    vvvv_number, opcode_number, read_gpr_beside_vector, read_vector_reg, read_vector_rm,
-    read_below_eight, read_mask_reg, read_mask_rm, read_unsigned, read_signed, read_signed_byte,
-    read_distance, read_address_size, no_parse, no_change)
+-- ## How far the decoder has got
 
-mod _ where
-  unfolding composites
+-- A stage is skipped if the instruction has no ModRM or no address.
+pub data Stage : Type 0 where
+  at_modrm at_address at_immediate at_end : Stage
 
-  read_or_invalid : {A : Type 0} (value : Option A) → Reader (DecodeM.orInvalid value)
-  unfolding DecodeM.orInvalid
-  read_or_invalid none = unsupported _
-  read_or_invalid (some value) = read_pure value
+-- The decoder rejects a part of a prefix that is set, if nothing has used it.
+pub record Unused : Type 0 where
+  pub lock : Bool
+  pub vvvv : Bool
+  pub v4 : Bool
+  pub aaa : Bool
+  pub z : Bool
 
-  read_by_encoding : {A : Type 0} (legacy vex evex : DecodeM A)
-      → Reader legacy
-      → Reader vex
-      → Reader evex
-      → Reader (Field.byEncoding legacy vex evex)
-  unfolding Field.byEncoding
-  read_by_encoding {A} legacy vex evex for_legacy for_vex for_evex =
-      read_bind _ _ (hlevel monad_rules) λ head. for_encoding head.encoding
-    where
-      for_encoding : (encoding : Encoding)
-          → Reader {A = A} (elim encoding [
-            | Encoding.legacy ↦ legacy
-            | Encoding.vex ↦ vex
-            | Encoding.evex ↦ evex
-          ])
-      for_encoding Encoding.legacy = for_legacy
-      for_encoding Encoding.vex = for_vex
-      for_encoding Encoding.evex = for_evex
+pub record Progress : Type 0 where
+  pub stage : Stage
+  pub tuple : TupleType
+  pub unused : Unused
 
-  read_in_place : {size : Size} (operands : TwoOperands size) → Reader (Field.inPlace operands)
-  unfolding Field.inPlace
-  read_in_place (TwoOperands.reg _ _) = read_pure _
-  read_in_place (TwoOperands.mem _ _) = hlevel simple_rules
+unfoldable pub unused_fields : Unused → List PrefixField
+unused_fields unused =
+    (if unused.lock then [ PrefixField.lock ] else [])
+    ++ (if unused.vvvv then [ PrefixField.vvvv ] else [])
+    ++ (if unused.v4 then [ PrefixField.v4 ] else [])
+    ++ (if unused.aaa then [ PrefixField.aaa ] else [])
+    ++ (if unused.z then [ PrefixField.z ] else [])
 
-  read_grid : (precision : Precision) → Reader (SimdField.grid precision)
-  unfolding SimdField.grid
-  read_grid Precision.bfloat16 = unsupported _
-  read_grid _ = hlevel simple_rules
+mod _ (it : Encoded) where
+  abbrev pub modrm_at : Stage → Operand → Option Byte
+  modrm_at at_modrm _ = none
+  modrm_at _ no_modrm = none
+  modrm_at _ _ = some it.fields.modrm
 
-  read_rounding :
-      (size : Size32Up) (to : IeeePrecision) → Reader (SimdField.fromGprRounding size to)
-  unfolding SimdField.fromGprRounding
-  read_rounding Size32Up.b32 IeeePrecision.double = hlevel simple_rules
-  read_rounding _ _ = hlevel simple_rules
+  abbrev pub bytes_at : Stage → List Byte
+  bytes_at at_modrm = after_opcode it.fields
+  bytes_at at_address = it.fields.after_modrm
+  bytes_at at_immediate = it.fields.immediate_bytes
+  bytes_at at_end = []
 
-  read_from_integer : (sign : Sign) (to : IeeePrecision) → Reader (SimdField.convertFromGpr sign to)
-  unfolding SimdField.convertFromGpr
-  read_from_integer _ to = read_bind _ _ (hlevel simple_rules) λ size.
-      read_bind _ _ (read_rounding size to) (elim [
-        | Rounding.mxcsr ↦ hlevel (simple_rules, read_or_invalid, read_by_encoding)
-        | _ ↦ unsupported _
-      ])
+abbrev pub address_at : Stage → Operand → Option ModrmAddress
+address_at at_immediate (in_memory parts _) = some parts
+address_at at_end (in_memory parts _) = some parts
+address_at _ _ = none
 
-  read_to_halves : Reader SimdField.convertToHalves
-  unfolding SimdField.convertToHalves
-  read_to_halves = read_bind _ _ (hlevel simple_rules) (elim [
-    | Rounding.mxcsr ↦ hlevel (simple_rules, read_or_invalid, read_by_encoding)
-    | _ ↦ unsupported _
-  ])
+abbrev pub state_at : Encoded → Progress → DecodeState
+state_at it progress =
+    let state =
+      decoder_state it.fields.cpu it.fields.has_apx it.fields.head
+        (modrm_at it progress.stage it.fields.operand) (address_at progress.stage it.fields.operand)
+        (unused_fields progress.unused) in
+    record state { tuple = progress.tuple }
 
-pub table : Table opcodeRows
-unfolding composites tables
-table = hlevel (no_rows, next_row, no_lines, next_line, simple_rules, read_or_invalid,
-    read_by_encoding, read_in_place, read_grid, read_signed Size.b8, read_signed Size.b16,
-    read_signed Size.b32, read_signed_byte Size.b16, read_from_integer, read_to_halves,
-    unsupported DecodeM.vsib, unsupported SimdField.evexTileRm, unsupported DecodeM.moffs,
-    unsupported SimdField.tileAddress, no_promoted_move)
+-- The decoder's action gives this value, and gets from `before` to `after`.
+abbrev pub Reads :
+    {A : Type 0} → Encoded → DecodeM A → (before : Progress) → A → (after : Progress) → Type 0
+Reads it action before value after =
+    Parser-feed (action (state_at it before)) (bytes_at it before.stage)
+    ≡ some ((value, state_at it after), bytes_at it after.stage)
 
--- With this unfolded, these readers run.
-unfoldable pub table_readers : Unit {0}
-unfolding table read_or_invalid read_by_encoding read_in_place read_grid read_rounding
-    read_from_integer read_to_halves
-table_readers = tt
+-- ## Readers
+
+pub record Reader {A : Type 0} (action : DecodeM A) : Type 0 where
+  pub run : Encoded → Progress → Outcome (A × Progress)
+  pub is_sound : (it : Encoded) (before : Progress)
+      → IsReadable it
+      → Includes (run it before) λ result. Reads it action before result.0 result.1
+
+-- A reader of one field, which has only one outcome.
+pub record FieldReader {A : Type 0} (action : DecodeM A) : Type 0 where
+  pub can_read : Encoded → Progress → Bool
+  pub value : Encoded → A
+  pub advance : Encoded → Progress → Progress
+  pub reads : (it : Encoded) (before : Progress)
+      → IsReadable it
+      → can_read it before ≡ true
+      → Reads it action before (value it) (advance it before)
+
+-- A reader of a field that numbers a register.
+pub record RegisterReader (action : DecodeM ℕ) : Type 0 where
+  pub number : FieldReader action
+  pub limit : Encoded → ℕ
+  pub is_low : Encoded → Bool
+  pub is_register : (it : Encoded) (before : Progress)
+      → IsReadable it
+      → number.can_read it before ≡ true
+      → IsBelow it.fields.head (number.value it) (limit it) (is_low it)

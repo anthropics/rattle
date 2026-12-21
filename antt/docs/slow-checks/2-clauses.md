@@ -1,51 +1,42 @@
-# 2. The cost is in compiling or confirming a match
+# 3. Sibling facts by `refl` each repeat one long closed computation
 
 *[The index](../slow-checks.md) has the looks and the words.*
 
 **Symptom.**
-`confirmation` or `clauses` is the largest phase.
-A refusal says "56% went to confirming the compiled clauses, 36% to compiling the clauses, … that is work on this declaration's clauses".
+Several facts `test_k (heavy p) ≡ true` are each proved by `refl`, each costly, at almost the same price.
 
 **Why.**
-AnTT reads a clause's right-hand side twice, and the kernel checks it twice: in the compiled function, and in the clause's equation (`elaborator/s6-what-the-kernel-is-asked.md`).
-The phase says where the cost is, not that there is something to cure.
+Each fact is checked in a task of its own, and what AnTT remembers of the calls that it has answered ends with the task.
 
 **Test.**
-Hoist the longest right-hand side, as below, and take look 1 again: its share of E and of K should fall to half.
+First ask entry [7](7-function.md)'s question of the shared function.
+In look 1 the siblings' K agree to three digits or more; in look 2 their `body` lines share the long function.
+Three such facts took K 106,266, 106,254 and 106,257.
 
 **Cure.**
+Name the value, let the kernel check that it is the call's value in one place, and prove each fact along that equation.
 
 ```
-sum (cons x r) = add (costly term of x) (sum r)   -- before
+shared : ℕ   -- a name for the call:  antt nf --no-cache F.antt shared  prints its value
+shared = heavy 16
 
--- hoist the term, or the whole right-hand side, into a top-level definition with only variables on its left
-seen x = costly term of x
-sum (cons x r) = add (seen x) (sum r)
+v : ℕ
+v = suc zero   -- what nf printed
+
+e : Id ℕ v (heavy 16)   -- the one place where the long call is run
+unfolding v heavy mod3 step3 pow2 ◌+◌
+e = refl
+
+fact1 : Id Bool (test1 (heavy 16)) true
+unfolding v test1 not is_zero
+fact1 = J ℕ v (λ x p. Id Bool (test1 x) true) refl (heavy 16) e
 ```
 
-| `E2Long`: one right-hand side of 64 uses of `trans` | E | K |
-|---|---|---|
-| two clauses | 2,005 | 105 |
-| a flat `elim x` (names alone under each constructor), of which the kernel is not asked again | 1,850 | 53 |
-| hoisted: the body and the function | 970 and 188 | 49 and 33 |
-| a `where` helper of the clause | 1,308 | 70 |
-| a `let` in the clause: no cure | 2,115 | 106 |
-| three clauses, one pattern nested | 2,055 | 111 |
-| `elim x` with that nested pattern | 2,123 | 112 |
-
-`E2Recursive` has the recursion above: K 101 by clauses, 48 by an `elim`, 45 and 29 hoisted.
-A call of the function by its name, on a variable that the `elim` binds, is refused: `NotStructural`.
+That took K 106,240 for `e`, then 72, 61 and 92.
 
 **Price.**
-It wants a signature that repeats the clause's context, and the hoisted definition is abstract (entry [0](0-where.md), "Price").
-
-**Many constructors** cost in a line: `E2Many`, K at 33 and 65 constructors, takes 213 and 438 by clauses, 60 and 106 by a flat `elim x`.
-
-**Indices written as patterns.**
-Match the value, and leave its indices as variables (`primer-pitfalls.md` §6.6).
-`E2Index`: E 2,715, K 633 with patterns; E 978, K 119 without.
-
-**Also.**
-A `refl` that computes is run twice in a clause (entry [4](4-long-run.md)); a tactic's call once (entry [9](9-tactics.md)).
-Very deep patterns at an indexed type cost up to the cube of the depth: peel them off in a helper.
-If the match is simply large, raise `--step-limit`.
+One run outside the proof, and an equation that forces the whole value, where a fact may look at a part only.
+It pays from the second sibling on.
+`antt nf` takes the name of a definition, opens all that it calls outside proofs, checks the file first, and stops at the step limit too.
+It counts several times K's steps for the same run: where a `refl` passes, it may want a higher `--step-limit`.
+For a value that is too large to print: entry [4](4-long-run.md), `--shared`.

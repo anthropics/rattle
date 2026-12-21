@@ -1,10 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: expected `:`
+ --> syntax.rt:6:18
+  |
+6 | struct Point { x u8 }
+  |                  ^^
 
-// A broken item doesn't hide the next one's error.
+error: this brace is never closed
+  --> syntax.rt:10:15
+   |
+10 | fn unclosed() {
+   |               ^
 
-struct Point { x u8 }
-
-fn opaque() -> impl Clone {}
-
-fn unclosed() {
+found 2 errors

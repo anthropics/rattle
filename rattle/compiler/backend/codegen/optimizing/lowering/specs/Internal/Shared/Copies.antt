@@ -1,77 +1,160 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where an open local's value is found, and how the local is defined.
+-- Code that copies bytes whose number only a table has.
 
-from Prim.Native.Nat use ℕ
-from Rattle.mid.types use Addr, Operand as Word, Reg-Type as Reg
-from Rattle.mir.specs.Meaning use operand_of
-from Rattle.mir.types use rvalue-Operand as Operand
-from Rattle.o3_tracking.specs.Builtins.Tables use IsRequired
-from Rattle.o3_tracking.specs.Known use types
-from Rattle.o3_tracking.specs.Shared.Delivering use Delivers
-use Rattle.o3_tracking.specs.Shared.Loans as Tracked
-from Rattle.o3_tracking.specs.Shared.Open use Defines, FindsSize, FindsSource
-from Rattle.to_mid.specs.Internal.Branches use Reckons
-from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Builtins.Finding use Finds
-from Rattle.to_mid.specs.Internal.Shared.Lending use Meets, loan_of, source_of
-from Rattle.to_mid.specs.Internal.Shared.Steps use Addresses, IsSharing, Steps
-from Rattle.to_mid.specs.Internal.Statements use loans_in
-from Rattle.to_mid.specs.Internal.Temporaries use address_at
-from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, loans-Loan as Loan,
-    loans-Need as Need, loans-Source as Source, shared-Shared as Shared
-use RattleLanguage.Syntax as Mir
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, false, true
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.types use Label
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Meaning use Regs, address, meaning, operand
+from Rattle.mid.types use Addr, Cond, Operand as Word, Test-Type as Test
+from Rattle.o3_graph.specs.Meaning use callee_of
+from Rattle.o3_graph.types use Graph
+from Rattle.o3_interface.specs.Lowered use MirState, Points, held_at
+from Rattle.o3_tracking.specs.Activation use IsLaidOut
+from Rattle.o3_tracking.specs.Builtins.Copying use HasCopied, after
+from Rattle.o3_tracking.specs.Builtins.Waiting use IsRuntime
+from Rattle.o3_tracking.specs.Known use Run, base, this
+from Rattle.o3_tracking.specs.Statements use At, Facts, ground_at
+from Rattle.object.types use symbol-Runtime as Runtime
+from Rattle.to_mid.specs.Internal.Builtins.Acting use Acts, Deed
+from Rattle.to_mid.specs.Internal.Code use Fragment, block_at, calling
+from Rattle.to_mid.specs.Internal.Moves use
+    AreDisjoint, CanRead, CanWrite, HasScratch, Moves, is_earlier_address, nothing, world_at
+from Rattle.to_mid.specs.Internal.Temporaries use count, is_earlier
+from Rattle.to_mid.types use builder-Builder as Builder
+from Rattle.wide_run.specs.Run use AreBytes, Bytes
+from Rattle.x64_refinement.specs.Instructions use Rdi, Rdx, Rsi
+from RattleFunction.Proofs.Frame use Slots
+from RattleLemmas.Memory use can_read
+from RattleMachine.Thread use Computation
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use [], ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub MovesAddress : (old new : Builder) → Reg → Addr → Type 0
-MovesAddress old new register place =
-    Reckons old new (λ other. eqb other register.id) (λ _ _. Unit)
-      λ world regs new_regs. new_regs register.id ≡ address_at world regs place
+pub record Copy : Type 0 where
+  pub target : ℕ
+  pub source : ℕ
+  pub size : ℕ
 
-abbrev pub Measures : (old new : Lowering) → Mir.TermIndex → (result : Word) → Type 1
-Measures old new term result = Finds old new result λ it _ from to.
-    IsRequired it term → FindsSize it (taken_by old.out) from to (Mir.generic term) result
+pub record Words : Type 0 where
+  pub target : Word
+  pub source : Word
+  pub size : Word
 
-mod _ (old new : Lowering) (before after : Shared) where
-  -- A constant has no place, so the pass declines it.
-  pub record Sources (source : Operand) (need : Need) (start : Addr) (loan : Loan) : Type 1 where
-    pub is_local : (local : ℕ) → source ≡ Operand.Copy local → loan.local ≡ local
-    pub meets : Meets loan need
-    pub finds : Addresses old new before after start λ it _ from to.
-        ((local : ℕ) → source ≡ Operand.Copy local → it.plan.is_open local ≡ true)
-        → (source ≡ Operand.Copy loan.local)
-          × FindsSource it (taken_by old.out) from to (loans_in old) (loan_of loan) start
+abbrev pub words : (target source size : Word) → Words
+words target source size = record { target = target; source = source; size = size }
 
-  abbrev pub Defining : Tracked.Loan → Addr → Type 1
-  Defining loan place = Steps old new before after λ it _ from to.
-      it.plan.is_open loan.local ≡ true
-      → Defines it (taken_by old.out) from to loan place (loans_in old) (loans_in new)
+abbrev pub are_earlier : (next : ℕ) → Words → Bool
+are_earlier next it =
+    is_earlier next it.target && is_earlier next it.source && is_earlier next it.size
 
-  -- The bytes come from any loan.
-  abbrev pub CopiesIn : (local : ℕ) → Mir.TermIndex → Addr → Type 1
-  CopiesIn local term place = Steps old new before after λ it _ from to.
-      (offer : Tracked.Loan)
-      → offer.local ≡ local
-      → get_elem? (types it) local ≡ some (Mir.generic term)
-      → Defines it (taken_by old.out) from to offer place (loans_in old) (loans_in new)
+pub record Hold (regs : Regs) (it : Words) (copy : Copy) : Type 0 where
+  pub target : operand regs it.target ≡ copy.target
+  pub source : operand regs it.source ≡ copy.source
+  pub size : operand regs it.size ≡ copy.size
 
-  pub record Delivering (place : Addr) (within : Source) (source : Operand) : Type 1 where
-    pub steps : Steps old new before after λ it _ from to.
-        Delivers it
-          (taken_by old.out)
-          from to place
-          (source_of within)
-          (operand_of source)
-          (loans_in old)
-    pub same_loans : IsSharing old before → loans_in new ≡ loans_in old
+pub record CanCopy (it : Run) (graph : Graph) (now : MirState) (depth : ℕ) (copy : Copy)
+    : Type 0 where
+  pub slots : Slots
+  pub is_laid_out : IsLaidOut (this it) slots now
+  pub has_scratch : HasScratch (ground_at it now) depth graph.area
+  pub is_low : copy.source + copy.size < 2 ^ 64
+  pub can_read : (address : ℕ)
+      → copy.source ≤ address
+      → address < copy.source + copy.size
+      → can_read (held_at it.call.frame now address) ≡ true
+  pub can_write : CanWrite (world_at graph (ground_at it now) [] λ _. 0) copy.target copy.size
 
--- The destination isn't the home of a local that the operand names.
-abbrev pub IsElsewhere : Tracked.Source → Operand → Type 0
-IsElsewhere within (Operand.Copy local) = ¬ (within ≡ Tracked.buffer local)
-IsElsewhere _ _ = Unit
+abbrev pub Copied : Run → Copy → (bytes new : Bytes) → Type 0
+Copied it copy = HasCopied (this it) copy.target copy.source copy.size
+
+mod _ (old new : Builder) where
+  -- Only the code's own registers change.
+  abbrev pub Keeps : (regs last : Regs) → Type 0
+  Keeps regs last =
+      (register : ℕ)
+      → (register < count old) ⊎ (count new ≤ register)
+      → last register ≡ regs register
+
+  abbrev pub Follows : (First Then : Facts) (Did : (bytes new : Bytes) → Type 0) → Type 0
+  Follows First Then Did =
+      (regs : Regs) (bytes : Bytes) (last : Regs) (later : Bytes)
+      → First regs bytes
+      → Keeps regs last
+      → Did bytes later
+      → Then last later
+
+  -- MIR may be ahead, so nothing is said of what it knows.
+  abbrev pub Copying : (Given : Run → Copy → Regs → Type 0) (Needs : Copy → Type 0) → Deed
+  Copying Given Needs it graph from to =
+      (points : Points (meaning it.graph)) (tree : Computation) (now : MirState) (copy : Copy)
+      (First Then : Facts)
+      → CanCopy it graph now old.depth copy
+      → Needs copy
+      → ((regs : Regs) (bytes : Bytes) → First regs bytes → AreBytes bytes × Given it copy regs)
+      → Follows First Then (Copied it copy)
+      → ((steps : ℕ) → At it points tree (after now steps) to Then)
+      → At it points tree now from First
+
+  -- The code copies and leaves for `done`, or goes on with nothing changed.
+  abbrev pub Attempting : Words → (done : Label) (Needs Left : Copy → Type 0) → Deed
+  Attempting given done Needs Left it graph from to =
+      (points : Points (meaning it.graph)) (tree : Computation) (now : MirState) (copy : Copy)
+      (First Then Rest : Facts) (code : Code)
+      → CanCopy it graph now old.depth copy
+      → Needs copy
+      → block_at graph done ≡ some code
+      → ((regs : Regs) (bytes : Bytes) → First regs bytes → AreBytes bytes × Hold regs given copy)
+      → Follows First Then (Copied it copy)
+      → Follows First Rest (λ bytes later. later ≡ bytes)
+      → ((steps : ℕ) → At it points tree (after now steps) code Then)
+      → (Left copy → At it points tree now to Rest)
+      → At it points tree now from First
+
+  pub record Attempts (given : Words) (done : Label) (Needs Left : Copy → Type 0) : Type 1 where
+    pub are_early : are_earlier (count old) given ≡ true
+    pub same_depth : new.depth ≡ old.depth
+    pub acts : Acts old new (Attempting given done Needs Left)
+
+  pub record CopiesOpen (to from : Addr) (size : Word) : Type 1 where
+    pub are_early :
+        is_earlier_address (count old) to
+          && is_earlier_address (count old) from
+          && is_earlier (count old) size
+        ≡ true
+    pub same_depth : new.depth ≡ old.depth
+    pub acts : Acts old new (
+        Copying
+          (λ it copy regs.
+            (address (base it) regs to ≡ copy.target)
+            × (address (base it) regs from ≡ copy.source)
+            × (operand regs size ≡ copy.size))
+          λ _. Unit)
+
+  -- `last` is the offset of the second word.
+  abbrev pub CopiesTwoWords : (target source last : Word) → Type 0
+  CopiesTwoWords target source last =
+      (new.depth ≡ old.depth)
+      × Moves old new nothing
+          (λ _ regs it.
+            (operand regs target ≤ it) × it < operand regs target + operand regs last + 8)
+          (λ world regs.
+            operand regs last ≤ 8
+            × CanRead world (operand regs source) (operand regs last + 8)
+            × CanWrite world (operand regs target) (operand regs last + 8))
+          λ world regs _ later.
+            AreBytes world.memory.at
+            → (i : ℕ) → i < operand regs last + 8
+            → later (operand regs target + i) ≡ world.memory.at (operand regs source + i)
+
+abbrev pub CallsCopy : Words → Fragment
+CallsCopy it graph from to =
+    (number : ℕ) × IsRuntime (callee_of graph number) Runtime.Copy [ Rdi, Rsi, Rdx ] []
+    × (from ≡ calling number [ it.target, it.source, it.size ] [] to)
+
+abbrev pub is_zero : Word → Test
+is_zero value = Test.Int Cond.Eq Width.W64 value (Word.Imm 0)

@@ -1,169 +1,191 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A helper's store has to be in its inlined copy, however the copy is made.
+-- `let x = 7; *&x` is safe, wherever the machine puts `x`.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
-from RattleDenotation.Context use Context
+from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleDenotation.Coroutine use append
-from RattleDenotation.Program use Program
-from RattleGuarantees.Calls use is_named
+from RattleDenotation.Operations use Room, on_memory, reserve
+from RattleDenotation.Program use enter
+from RattleGuarantees.Guarantee use main_call
+from RattleLanguage.Bytes use Bytes, from_offset, number_bytes, overwrite, range
+from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, allocate_stack, free_stack, load, store
 from RattleLanguage.Syntax use
-    Body, Function, FunctionRef, Operand, Statement, Ty, assign, constant, copy, deref, function,
-    operand, skip, store, ◌⨾◌
-from RattleLanguage.Value use Callee
-from RattleMirOptimizer.Copying use
-    Copies, CopiesFunction, Ends, Guest, Host, Inlining, Returning, call_directly, call_instance,
-    copy_call, copy_late, copy_next, copy_nothing, copy_return, copy_store, falls_off, host_of,
-    in_block, inline_body, join_call, last_return, names, passing, shifted, to_caller
-from RattleMirOptimizer.Inlined use plain_callee
-from RattleMirOptimizer.Matching use next_pair, no_pairs, same_deref
-from RattleMirOptimizer.Renaming use Renaming, known_callee, old_context, same_constant, same_copy
-from RattleMirOptimizerTests.Examples use byte_type, function_of, just_seven, placed_at
-from RattleMirOptimizerTests.Returning use on_linux
-from native.Bool use eqb, eqb-eq-true_iff
-from std.Bool use Bool, false, false≢true, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+    Body, Function, Ty, assign, constant, copy, deref, load, return, skip, store, with_storage, ◌⨾◌
+from RattleLanguage.Target use little_endian, x86_64
+from RattleLanguage.Value use Byte, Pointer, Value, byte, no_provenance, uninit
+from RattleMachine.History use Access, History, collide, empty_history, learn
+from RattleMachine.Thread use at_node, new_thread
+from RattleMachine.World use World, perform_plain
+from RattleMachineTests.Run use at_root
+from RattleMemory.Memory use MemoryChoice, new_block, pointer_into, stack
+from RattleMemory.Result use Result, done
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Root
+from RattleMirOptimizerTests.Examples use byte_type, function_of
+from RattleMirOptimizerTests.Returning use on_linux, untouched
+use RattleMirOptimizerTests.Settling
+from RattleMirOptimizerTests.Settling use HasNoThreadLocals, IfDone, IsSeven, Settles
+from RattleTrees.Proofs.Tree use node-bind, pure-bind
+from RattleTrees.Tree use node, op, pure, root
+from native.Bool use eqb, eqb-eq-true_iff, leb, leb-eq-true_iff, ltb, ltb-eq-true_iff
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl
+from std.Path use refl, subst, sym, ◌≡◌
 
-abbrev mutual
-  stores_or_calls : Body → Bool
-  stores_or_calls skip = false
-  stores_or_calls (first ⨾ rest) = is_store_or_call first || stores_or_calls rest
+abbrev pub in_storage : Body → List (ℕ × Function)
+in_storage start = [
+  (0,
+      function_of [] [ byte_type, Ty.raw_pointer ] (
+        with_storage 1 byte_type (append start (assign 0 (load (deref (copy 1) byte_type)) ⨾ skip))
+        ⨾ return (copy 0)
+        ⨾ skip)),
+]
 
-  is_store_or_call : Statement → Bool
-  is_store_or_call (store _ _) = true
-  is_store_or_call (Statement.call _ _ _) = true
-  is_store_or_call (Statement.block body) = stores_or_calls body
-  is_store_or_call _ = false
+abbrev pub storing : List (ℕ × Function)
+storing = in_storage (store (deref (copy 1) byte_type) (constant byte_type 7) ⨾ skip)
 
-in_front : (a b : Body) → stores_or_calls a ≡ true → stores_or_calls (append a b) ≡ true
-in_front skip _ never = absurd (false≢true never)
-in_front (_ ⨾ rest) b p = grind_qf only (p, in_front rest b)
+at_least : (m n : ℕ) → m ≤ n → leb m n ≡ true
+at_least m n = (leb-eq-true_iff m n).1
 
-after_arguments : (x : ℕ) (arguments : List Operand) (has_block : Bool) (body : Body)
-    → stores_or_calls body ≡ true
-    → stores_or_calls (passing x arguments (in_block has_block body)) ≡ true
-after_arguments _ [] true _ p = λ i. p i || false
-after_arguments _ [] false _ p = p
-after_arguments x (_ ∷ rest) has_block body p = after_arguments (suc x) rest has_block body p
+below : (m n : ℕ) → m < n → ltb m n ≡ true
+below m n = (ltb-eq-true_iff m n).1
 
--- It begins with a store, or with a call of function 1.
-abbrev must_store : Body → Bool
-must_store (store _ _ ⨾ _) = true
-must_store (Statement.call _ (function id []) _ ⨾ _) = eqb id 1
-must_store _ = false
+when_it_gives : {A : Type 0} (P : A → Type 0) {result : Result A} {a : A}
+    → result ≡ done a
+    → P a
+    → IfDone P result
+when_it_gives P p = subst (IfDone P) (sym p)
 
--- `fn set(p: *mut u8) -> u8 { *p = 1; 7 }` and `fn caller(p: *mut u8) -> u8 { set(p); 7 }`
-abbrev storing_at : ℕ → Statement
-storing_at x = store (deref (copy x) byte_type) (constant byte_type 1)
+-- The variable is at address `a`.
+mod _ (a : ℕ) where
+  abbrev then : (writes : Bool) → History → History
+  then writes history =
+      let new : Access = record {
+        location = record { block = 0; addresses = range a 1 };
+        writes = writes;
+        is_atomic = false;
+      } in
+      learn 0 (eqb (length history.accesses)) (record history {
+        accesses = history.accesses ++ [ new ];
+        messages = λ other. cond (writes && collide other new.location) [] (history.messages other);
+      })
 
-abbrev helper : Function
-helper = function_of [ Ty.raw_pointer ] [] (storing_at 0 ⨾ just_seven)
+  abbrev world : (contents : ℕ → Byte) (live : Bool) → History → World
+  world contents live history = record untouched {
+    memory = [ record (new_block stack (range a 1) contents) { live = live } ];
+    history = history;
+  }
 
-abbrev caller : Function
-caller =
-    function_of [ Ty.raw_pointer ] [ byte_type ]
-      (Statement.call 1 (function 1 []) [ copy 0 ] ⨾ just_seven)
+  abbrev written : ℕ → Byte
+  written = overwrite (range a 1) (number_bytes little_endian 1 7 no_provenance) λ _. uninit
 
-abbrev with_copy : Body → Function
-with_copy body = function_of [ Ty.raw_pointer ] [ byte_type, Ty.raw_pointer ] (
-    assign 2 (operand (copy 0))
-    ⨾ append body (assign 1 (operand (constant byte_type 7)) ⨾ just_seven))
+  abbrev found : Bytes
+  found = overwrite (range 0 1) (from_offset a written) λ _. uninit
 
-abbrev original : Program
-original = on_linux [ (0, caller), (1, helper) ]
+  abbrev here : Pointer
+  here = pointer_into 0 a
 
-is_the_helper :
-    (context : Context) (x : ℕ) (name : FunctionRef) (arguments : List Operand) (rest : Body)
-    (callee : Callee) (f : Function)
-    → must_store (Statement.call x name arguments ⨾ rest) ≡ true
-    → known_callee context name ≡ some callee
-    → original.functions callee.id ≡ some f
-    → helper ≡ f
-is_the_helper _ _ (function id []) _ _ callee f p is_named found = some-injective helper f (
-    ap original.functions (
-      sym ((eqb-eq-true_iff id 1).0 p) ∙ λ i.
-      (some-injective (plain_callee id) callee is_named i).id)
-    ∙ found)
-is_the_helper _ _ _ _ _ _ _ never _ _ = absurd (false≢true never)
+  aligned : eqb (a % 1) 0 ≡ true
+  aligned = (eqb-eq-true_iff (a % 1) 0).1 omega
 
-starts_with_it : {r : Renaming} {y : ℕ} {ending last : Body} (first : Body)
-    → Ends r y ending last
-    → helper.body ≡ append first ending
-    → must_store first ≡ true
-starts_with_it skip (falls_off _) never = sym (ap must_store never)
-starts_with_it skip (last_return _ _) never = sym (ap must_store never)
-starts_with_it (s ⨾ rest) _ p =
-    let same : storing_at 0 ≡ s = grind_qf only p in ap (λ it. must_store (it ⨾ rest)) (sym same)
+  meets : ltb (max a a) (min (a + 1) (a + 1)) ≡ true
+  meets = below (max a a) (min (a + 1) (a + 1)) omega
 
-keeps_store : {host : Host} {g : Guest} {depth : ℕ} {old new : Body}
-    → Copies host g depth old new
-    → host.program.functions ≡ original.functions
-    → must_store old ≡ true
-    → stores_or_calls new ≡ true
-keeps_store (copy_next _ (copy_store _ _) _) _ _ = refl
-keeps_store (copy_next _ (copy_call _ _ _) _) _ _ = refl
-keeps_store (copy_next _ (call_directly _ _ _ _ _) _) _ _ = refl
-keeps_store (copy_next _ (call_instance _ _ _ _ _) _) _ _ = refl
-keeps_store (copy_late _ (copy_store _ _) _) _ _ = refl
-keeps_store (copy_late _ (copy_call _ _ _) _) _ _ = refl
-keeps_store (copy_late _ (call_directly _ _ _ _ _) _) _ _ = refl
-keeps_store (copy_late _ (call_instance _ _ _ _ _) _) _ _ = refl
-keeps_store (join_call _ _ _ _ _ _ _) _ _ = refl
-keeps_store {host}
-      (inline_body {g} {x} {name} {olds} {news} {start = first} {body} {last} {old} {new} it _ _ _
-        pieces inner ends _)
-      same p =
-    let is =
-      is_the_helper (old_context (names host g)) x name olds old it.callee it.f p it.is_named
-        ((λ i. sym same i it.callee.id) ∙ it.is_defined) in
-    in_front (passing it.first news (in_block it.has_block (append body last))) new (
-      after_arguments it.first news it.has_block (append body last) (
-        in_front body last
-          (keeps_store inner same (starts_with_it first ends ((λ i. (is i).body) ∙ pieces)))))
-keeps_store _ _ never = absurd (false≢true never)
+  allocates : (P : Pointer × World → Type 0)
+      → (a < 2 ^ 64 → P (here, world (λ _. uninit) true (then true empty_history)))
+      → IfDone P (perform_plain x86_64 0 (allocate_stack 1 1) a untouched)
+  allocates P holds = by_tests (ltb 0 a) (ltb (a + 1) (2 ^ 64)) refl refl
+    where
+      by_tests : (first second : Bool)
+          → ltb 0 a ≡ first
+          → ltb (a + 1) (2 ^ 64) ≡ second
+          → IfDone P (perform_plain x86_64 0 (allocate_stack 1 1) a untouched)
+      by_tests false _ p _ = rw p tt
+      by_tests true false p q = rw (p, aligned, q) tt
+      by_tests true true p q =
+          rw (p, aligned, q) (holds (omega ((ltb-eq-true_iff (a + 1) (2 ^ 64)).0 q)))
 
-drops_no_store : ¬ (CopiesFunction original (λ _. none) caller [] (with_copy skip))
-drops_no_store copies = false≢true (keeps_store copies.parts.3 refl refl)
+  stores :
+      perform_plain x86_64 0
+        (store here 1 1 (number_bytes little_endian 1 7 no_provenance))
+        tt
+        (world (λ _. uninit) true (then true empty_history))
+      ≡ done (tt, world written true (then true (then true empty_history)))
+  stores = rw (aligned, at_least a a omega, at_least (a + 1) (a + 1) omega, meets)
 
-with_its_store : CopiesFunction original (λ _. none) caller [] (with_copy (storing_at 2 ⨾ skip))
-with_its_store = record {
-  old_terms = [];
-  new_terms = [];
-  local = λ x. some (0 + x);
-  is_dead = λ _. false;
-  old_starts = record { has_terms = refl; has_layouts = refl };
-  new_starts = record { has_terms = refl; has_layouts = refl };
-  keeps_parameters = elim [ zero ↦ λ _. refl | suc _ ↦ λ never. absurd omega ];
-  parts = (next_pair refl no_pairs, refl,
-      placed_at host caller [] 0 to_caller
-        (elim [ suc (suc _) ↦ λ never. absurd omega | _ ↦ λ _. refl ]),
-      inline_body {news = [ copy 0 ]} {start = storing_at 0 ⨾ skip} {ending = just_seven}
-        {body = storing_at 2 ⨾ skip} {last = assign 1 (operand (constant byte_type 7)) ⨾ skip}
-        {new = just_seven} site refl (next_pair (same_copy refl) no_pairs)
-        (placed_at host helper [] 2 Returning.never
-          (elim [ zero ↦ λ _. refl | suc _ ↦ λ never. absurd omega ]))
-        refl
-        (copy_next (refl, refl) (copy_store (same_deref (same_copy refl) refl) (same_constant refl))
-          copy_nothing)
-        (last_return skip (same_constant refl))
-        (copy_next (refl, refl) (copy_return refl (same_constant refl)) copy_nothing));
+  loads :
+      perform_plain x86_64 0
+        (load here 1 1)
+        tt
+        (world written true (then true (then true empty_history)))
+      ≡ done (found, world written true (then false (then true (then true empty_history))))
+  loads = rw (aligned, at_least a a omega, at_least (a + 1) (a + 1) omega, meets)
+
+  frees :
+      perform_plain x86_64 0
+        (free_stack here 1)
+        tt
+        (world written true (then false (then true (then true empty_history))))
+      ≡ done
+          (tt, world written false (then true (then false (then true (then true empty_history)))))
+  frees = rw (at_least a a omega, at_least (a + 1) (a + 1) omega, meets)
+
+  finds_seven : found 0 ≡ byte 7 no_provenance
+  finds_seven =
+      let is_first : a + 0 - a ≡ 0 = omega in
+      rw (at_least a (a + 0) omega, below (a + 0) (a + 1) omega, is_first)
+
+-- The same of `main`'s tree, in a form that can be rewritten.
+record At (steps : ℕ) (code : Code Value) (now : World) : Type 0 where
+  out : Settles (on_linux storing) IsSeven steps (at_node (root code) [ pure ]) now
+
+at_node_of : (steps : ℕ) (n : Root Value) (now : World)
+    → Settles (on_linux storing) IsSeven steps (at_node n [ pure ]) now
+    → At steps (node n) now
+at_node_of steps n now it = record {
+  out = at_root (λ t. Settles (on_linux storing) IsSeven steps t now) n [ pure ] it;
 }
-  where
-    host : Host
-    host = host_of original (λ _. none) (with_copy (storing_at 2 ⨾ skip)) []
 
-    site : Inlining host (shifted caller [] 0 to_caller) (function 1 [])
-    site = record {
-      callee = plain_callee 1;
-      f = helper;
-      terms = [];
-      first = 2;
-      has_block = false;
-      is_named = refl;
-      is_defined = refl;
-      starts = record { has_terms = refl; has_layouts = refl };
-      is_later = (omega, λ x y declared p. omega (some-injective (0 + x) y p));
-    }
+reserves : {steps : ℕ} (room : Room) (next : Unit {0} → Code Value) {now : World}
+    → At steps (next tt) now
+    → At (suc steps) (node (op (inl (reserve room)) next)) now
+reserves {steps} _ _ {now} it = at_node_of (suc steps) _ now it.out
+
+accesses :
+    {steps : ℕ} (o : MemoryOp) (next : MemoryAnswer o → Code Value) {now : World}
+    {answer : MemoryAnswer o} {after : World}
+    → ((choice : MemoryChoice o) → perform_plain x86_64 0 o choice now ≡ done (answer, after))
+    → after.sleepers ≡ []
+    → At steps (next answer) after
+    → At (suc steps) (node (op (inl (on_memory o)) next)) now
+accesses {steps} _ _ {now} gives awake it =
+    at_node_of (suc steps) _ now λ choice. when_it_gives _ (gives choice) (awake, it.out)
+
+returns_seven : (now : World) → HasNoThreadLocals now → At 2 (pure (Settling.byte 7)) now
+returns_seven now none_left =
+    at_node_of 2 _ now
+      (at_root (λ t. Settles (on_linux storing) IsSeven 1 t now) _ [] ((7, refl, refl), none_left))
+
+from_allocation : {steps : ℕ} (next : Pointer → Code Value)
+    → ((a : ℕ)
+        → a < 2 ^ 64
+        → At steps (next (here a)) (world a (λ _. uninit) true (then a true empty_history)))
+    → At (suc steps) (node (op (inl (on_memory (allocate_stack 1 1))) next)) untouched
+from_allocation {steps} _ each =
+    at_node_of (suc steps) _ untouched λ a. allocates a _ λ fits. (refl, (each a fits).out)
+
+from_entry : At 7 (enter (on_linux storing) (main_call 0)) untouched
+from_entry = reserves _ _ (
+    simp (pure-bind, node-bind)
+      (from_allocation _ λ a fits.
+        simp (at_least 0 a omega, below a (2 ^ 64) fits, pure-bind, node-bind)
+          (accesses _ _ (λ _. stores a) refl
+            (accesses _ _ (λ _. loads a) refl
+              (simp (finds_seven a, pure-bind, node-bind)
+                (accesses _ _ (λ _. frees a) refl
+                  (returns_seven _ (elim [ zero ↦ refl | suc _ ↦ refl ]))))))))
+
+pub storing_settles : Settles (on_linux storing) IsSeven 8 (new_thread (main_call 0)) untouched
+storing_settles = from_entry.out

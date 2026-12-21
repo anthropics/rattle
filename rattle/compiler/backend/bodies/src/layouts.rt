@@ -1,278 +1,332 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Codegen interfaces. A crate uses few of a library's items, so one from a file decodes them on first use.
+//! A list of named items, each of which stays in the file until it is asked for.
 
-ghost { from Rattle.encoding.specs.File use read_file };
-ghost { from Rattle.mir_library.specs.Layouts use format as format_of_File };
+ghost { from Rattle.base.specs.Text use Bytes };
+ghost { from Rattle.codegen.specs.Formats.UnitNamed use format as format_of_Named };
+ghost { from Rattle.encoding.specs.File use read_all };
+ghost { from Rattle.mir_library.specs.Layouts use ArePlaces, IsPlace, text_at };
 ghost { from RattleLemmas.Options use IfSome };
 
-mod shelf;
-mod writing;
-
-use base::ItemId;
-use codegen::{Named, Unit};
-use encoding::{Encode, SharedBytes};
-use mir::{PackedDeclaration, PackedFunction};
-use shelf::Directory;
-pub use shelf::{Found, Label, Load, Shelf, Shelved};
+use base::{ItemId, Snapshot};
+use codegen::Named;
+use encoding::keys::Columns;
+use encoding::{Decoder, Encode, Keys, SharedBytes, Words, unsplice};
+use memo::{Memo, Suits};
 use std::marker::Model;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering::Relaxed;
-pub use writing::to_bytes;
 
-/// The functions, the declarations, and the bytes of both.
-type File = (Directory, (Directory, SharedBytes));
+/// `None` is for bytes that are damaged.
+pub type Found<T> = Option<Named<T>>;
 
-/// Both lists are sorted by id.
-#[derive(Clone, Drop)]
-pub enum Layouts {
-    Made(Arc<Unit>),
-    Stored(Arc<StoredUnit>),
+pub trait Load {
+    ghost meaning: { Bytes → Self };
+
+    fn loaded(bytes: &[u8]) -> Self
+        ensures { result ≡ meaning bytes.now };
 }
 
-/// A [`Unit`] in its file.
+impl<T: Encode> Load for Option<Named<T>> {
+    ghost meaning = { read_all (format_of_Named T-Encode.format) };
+
+    #[total]
+    fn loaded(bytes: &[u8]) -> Self {
+        encoding::from_payload(bytes).ok()
+    }
+}
+
+/// The ids, and where each item's pieces start and end.
+pub(super) type Directory = (Columns, Words);
+
+/// An end is in the upper half of a word.
+pub(super) const HALF: u64 = 1 << 32;
+
+const CHUNK: usize = 16;
+
 #[derive(Drop)]
-pub struct StoredUnit {
-    functions: Shelf<Found<PackedFunction>>,
-    declarations: Shelf<Found<PackedDeclaration>>,
-    is_damaged: AtomicBool,
-    checksum: u64,
-    /// That of the interface's file that was made with it.
-    partner: Option<u64>,
-    /// Those of the files that were read to make it, sorted.
-    inputs: Vec<u64>,
+#[keyed_by(Load)]
+pub struct Shelf<T: Load> {
+    file: Listing,
+    /// Each has the cells of `CHUNK` items, once any of them is asked for.
+    chunks: Vec<Memo<Place, Chunk<T>>>,
+    ghost invariant: {
+        (length file.ids.keys < length chunks * 16) × ArePlaces file 0 16 chunks
+    },
 }
 
-impl Model for StoredUnit {
-    ghost Value = { List ℕ × List ℕ };
+#[derive(Drop)]
+struct Listing {
+    ids: Keys,
+    extents: Words,
+    /// Each item's name and MIR, spliced.
+    bytes: SharedBytes,
+    ghost has_extents: {
+        (length extents ≡ length ids.keys) × (length ids.keys < 2 ^ 32)
+    },
+}
 
-    ghost StoredUnit = {
-        λ functions declarations is_damaged checksum partner inputs. (functions, declarations)
+/// Where in which file an item is. It has no bytes.
+#[derive(Drop)]
+struct Place {
+    file: Snapshot<Listing>,
+    position: Snapshot<usize>,
+}
+
+type Cell<T: Load> = Memo<Place, Loaded<T>>;
+
+#[derive(Drop)]
+struct Loaded<T> {
+    value: T,
+}
+
+impl<T: Load> Suits<Place> for Loaded<T> {
+    ghost suits = {
+        λ at it. it.value ≡ T-Load.meaning (text_at at.file.value at.position.value)
     };
 }
 
-impl Layouts {
-    pub fn is_shared_with(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Layouts::Made(a), Layouts::Made(b)) => Arc::ptr_eq(a, b),
-            (Layouts::Stored(a), Layouts::Stored(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        }
-    }
+#[derive(Drop)]
+#[keyed_by(Load)]
+struct Chunk<T: Load> {
+    cells: Vec<Cell<T>>,
+}
 
-    /// That of the file that it was read from.
-    pub fn checksum(&self) -> Option<u64> {
+impl<T: Load> Suits<Place> for Chunk<T> {
+    ghost suits = {
+        λ at chunk.
+          (length chunk.cells ≡ 16) × ArePlaces at.file.value at.position.value 1 chunk.cells
+    };
+}
+
+/// An item's name, which is mostly in one piece.
+#[derive(Drop)]
+pub enum Label<'a> {
+    InFile(&'a [u8]),
+    Made(Vec<u8>),
+}
+
+impl Label<'_> {
+    pub fn as_bytes(&self) -> &[u8] {
         match self {
-            Layouts::Made(_) => None,
-            Layouts::Stored(it) => Some(it.checksum),
-        }
-    }
-
-    /// Whether an item that was asked for isn't MIR. It was then taken to be missing.
-    pub fn is_damaged(&self) -> bool {
-        matches!(self, Layouts::Stored(it) if it.is_damaged.load(Relaxed))
-    }
-
-    pub fn declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
-        match self {
-            Layouts::Made(it) => search(it.declarations(), id),
-            Layouts::Stored(it) => it.load(it.declarations().search(id)?),
-        }
-    }
-
-    pub fn function(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
-        match self {
-            Layouts::Made(it) => search(it.functions(), id),
-            Layouts::Stored(it) => it.load(it.functions().search(id)?),
-        }
-    }
-
-    pub fn has(&self, id: ItemId) -> bool {
-        match self {
-            Layouts::Made(it) => search(it.declarations(), id).is_some()
-                || search(it.functions(), id).is_some(),
-            Layouts::Stored(it) => it.declarations().search(id).is_some()
-                || it.functions().search(id).is_some(),
-        }
-    }
-
-    /// Those of a declaration and of a function.
-    pub fn names_of(&self, id: ItemId) -> [Option<Label<'_>>; 2] {
-        match self {
-            Layouts::Made(it) => [
-                search(it.declarations(), id).map(label_of),
-                search(it.functions(), id).map(label_of),
-            ],
-            Layouts::Stored(it) => [
-                it.declarations().search(id).map(|it| it.label()),
-                it.functions().search(id).map(|it| it.label()),
-            ],
-        }
-    }
-
-    /// The declarations' come first.
-    pub fn add_ids(&self, out: &mut Vec<ItemId>) {
-        match self {
-            Layouts::Made(it) => {
-                add_ids(it.declarations(), out);
-                add_ids(it.functions(), out);
-            }
-            Layouts::Stored(it) => {
-                it.declarations().add_ids(out);
-                it.functions().add_ids(out);
-            }
-        }
-    }
-
-    /// Adds the ids that only one has, or that have other items. It is `None` if either is a file's.
-    pub fn add_differences(&self, other: &Self, out: &mut Vec<ItemId>) -> Option<()> {
-        let (Layouts::Made(a), Layouts::Made(b)) = (self, other) else {
-            return None;
-        };
-        add_different(a.declarations(), b.declarations(), out);
-        add_different(a.functions(), b.functions(), out);
-        Some(())
-    }
-
-    /// With all of its items decoded.
-    pub fn to_unit(&self) -> Arc<Unit> {
-        match self {
-            Layouts::Made(it) => it.clone(),
-            Layouts::Stored(it) => Arc::new(Unit::new(
-                it.load_all(it.functions()),
-                it.load_all(it.declarations()),
-            )),
+            Label::InFile(bytes) => bytes,
+            Label::Made(bytes) => bytes,
         }
     }
 }
 
-impl StoredUnit {
-    /// The file has the unit from `start` on. This tests its checksum.
-    /// It takes its partner's checksum, and then its inputs'.
-    pub fn from_vec(file: Vec<u8>, start: usize, checksums: &[u64]) -> Option<Self>
-        ensures {
-            IfSome result λ it.
-              IfSome (read_file format_of_File (drop start file)) λ read. it ≡ (read.0.0.0, read.1.0.0.0)
-        }
+/// One of its items.
+#[keyed_by(Load)]
+pub struct Shelved<'a, T: Load> {
+    shelf: &'a Shelf<T>,
+    index: usize,
+    ghost is_inside: { index < length shelf.now },
+}
+
+/// A derive would bound every parameter.
+impl<'a, T: Load> Drop for Shelved<'a, T> {
+    fn drop(&mut self);
+}
+
+impl<T: Load> Model for Shelf<T> {
+    ghost Value = { List ℕ };
+
+    ghost Shelf = {
+        λ file chunks. file.ids.keys
+    };
+}
+
+impl<T: Load + Drop + Send + Sync> Shelf<T> {
+    pub(super) fn new(directory: Directory, bytes: SharedBytes) -> Option<Self>
+        ensures { IfSome result λ it. it ≡ directory.0.0 }
     {
-        if start > file.len() {
+        let (ids, extents) = directory;
+        let ids = Keys::new(ids);
+        if extents.len() != ids.len() || ids.len() > u32::MAX as usize {
             return None;
         }
-        let file = Arc::new(file);
-        let read = encoding::from_shared_bytes::<File>(&file, start).ok()?;
-        let (functions, (declarations, bytes)) = read;
-        let functions = Shelf::new(functions, bytes.clone())?;
-        let declarations = Shelf::new(declarations, bytes)?;
-        let mut inputs: Vec<u64> = match checksums.split_first() {
-            Some((_, rest)) => rest.to_vec(),
-            None => Vec::new(),
+        let file = Listing {
+            ids,
+            extents,
+            bytes,
         };
-        inputs.sort_unstable();
-        Some(StoredUnit {
-            functions,
-            declarations,
-            is_damaged: AtomicBool::new(false),
-            checksum: encoding::stored_checksum(&file),
-            partner: checksums.first().copied(),
-            inputs,
-        })
+        let chunks = memos(&file, 0, CHUNK, file.ids.len() / CHUNK + 1);
+        Some(Shelf { file, chunks })
     }
 
-    pub fn is_partner_of(&self, checksum: Option<u64>) -> bool {
-        checksum.is_some() && self.partner == checksum
-    }
-
-    /// Whether it was made from this file, and from the interface that was made with it.
-    pub fn was_made_from(&self, other: &StoredUnit) -> bool {
-        matches!(other.partner, Some(it) if self.inputs.binary_search(&it).is_ok())
-            && self.inputs.binary_search(&other.checksum).is_ok()
-    }
-
-    #[total]
-    pub fn functions(&self) -> &Shelf<Found<PackedFunction>>
-        ensures { result.now ≡ self.now.0 }
-    {
-        &self.functions
-    }
-
-    #[total]
-    pub fn declarations(&self) -> &Shelf<Found<PackedDeclaration>>
-        ensures { result.now ≡ self.now.1 }
-    {
-        &self.declarations
-    }
-
-    /// It takes one of its own items.
     #[inline]
-    pub fn load<'a, T>(&self, item: Shelved<'a, Found<T>>) -> Option<&'a Named<T>>
-    where
-        T: Encode + Drop + Send + Sync,
+    pub fn len(&self) -> usize
+        ensures { result ≡ length self.now }
     {
-        let found = item.get().as_ref();
-        if found.is_none() {
-            self.is_damaged.store(true, Relaxed);
-        }
-        found
+        self.file.ids.len()
     }
 
-    fn load_all<T>(&self, shelf: &Shelf<Found<T>>) -> Vec<Named<T>>
-    where
-        T: Clone + Encode + Drop + Send + Sync,
+    #[inline]
+    pub fn id(&self, index: usize) -> ItemId
+        requires { index < length self.now }
     {
-        let mut all = Vec::with_capacity(shelf.len());
-        for index in 0..shelf.len() {
-            all.extend(self.load(shelf.at(index)).cloned());
+        ItemId::from_bits(self.file.ids.get(index))
+    }
+
+    /// It is empty if the item is damaged.
+    pub fn label(&self, index: usize) -> Label<'_>
+        requires { index < length self.now }
+    {
+        match self.file.first_piece(index).and_then(name_in) {
+            Some(name) => Label::InFile(name),
+            None => {
+                let text = self.file.text(index);
+                let name = text.get(8..).and_then(name_in);
+                Label::Made(name.unwrap_or(&[]).to_vec())
+            }
         }
-        all
     }
-}
 
-fn label_of<T>(item: &Named<T>) -> Label<'_> {
-    Label::InFile(item.name().as_str().as_bytes())
-}
-
-fn search<T>(sorted: &[Named<T>], id: ItemId) -> Option<&Named<T>> {
-    sorted.get(sorted.binary_search_by_key(&id, |it| it.id()).ok()?)
-}
-
-trait Packed {
-    fn is_like(&self, other: &Self) -> bool;
-}
-
-impl Packed for PackedDeclaration {
-    #[total]
-    fn is_like(&self, other: &Self) -> bool {
-        self.is_same(other)
+    #[inline]
+    pub fn at(&self, index: usize) -> Shelved<'_, T>
+        requires { index < length self.now }
+    {
+        Shelved { shelf: self, index }
     }
-}
 
-impl Packed for PackedFunction {
-    #[total]
-    fn is_like(&self, other: &Self) -> bool {
-        self.is_same(other)
-    }
-}
-
-/// Both lists are sorted by id.
-fn add_different<T: Packed>(old: &[Named<T>], new: &[Named<T>], out: &mut Vec<ItemId>) {
-    // TODO(assigned-slices): take these as `mut` parameters, once the proof that is generated for a loop that assigns them checks.
-    let (mut old, mut new) = (old, new);
-    while let (Some(a), Some(b)) = (old.first(), new.first()) {
-        let (left, right) = (a.id(), b.id());
-        if left != right || a.name() != b.name() || !a.item().is_like(b.item()) {
-            out.push(left.min(right));
+    #[inline]
+    pub fn search(&self, id: ItemId) -> Option<Shelved<'_, T>> {
+        let (first, end) = self.file.ids.find(id.to_bits());
+        if first < end {
+            Some(self.at(first))
+        } else {
+            None
         }
-        old = &old[(left <= right) as usize..];
-        new = &new[(right <= left) as usize..];
     }
-    add_ids(old, out);
-    add_ids(new, out);
+
+    pub(super) fn add_ids(&self, out: &mut Vec<ItemId>) {
+        for index in 0..self.len() {
+            out.push(self.id(index));
+        }
+    }
+
+    #[inline]
+    fn get(&self, index: usize) -> &T
+        requires { index < length self.now }
+    {
+        let cell = cell_at(&self.chunks[index / CHUNK], &self.file, index);
+        match cell.get() {
+            Some(found) => &found.value,
+            None => first_use(cell, &self.file, index),
+        }
+    }
 }
 
-fn add_ids<T>(items: &[Named<T>], out: &mut Vec<ItemId>) {
-    for item in items {
-        out.push(item.id());
+impl Listing {
+    /// The item with its id, or nothing if its pieces are damaged.
+    fn text(&self, index: usize) -> Vec<u8>
+        requires { index < length self.now.ids.keys }
+        ensures { result ≡ text_at self.now index }
+    {
+        let (id, extent) = (self.ids.get(index), self.extents.get(index));
+        let (start, end) = ((extent % HALF) as usize, (extent / HALF) as usize);
+        match unsplice(id.to_le_bytes().to_vec(), self.bytes.as_slice(), start, end) {
+            Some(text) => text,
+            None => Vec::new(),
+        }
+    }
+
+    /// The bytes of the first piece, unless that is a copy.
+    fn first_piece(&self, index: usize) -> Option<&[u8]>
+        requires { index < length self.now.ids.keys }
+    {
+        let start = (self.extents.get(index) % HALF) as usize;
+        let (first, rest) = self.bytes.as_slice().get(start..)?.split_first()?;
+        if *first < 128 {
+            rest.get(..*first as usize + 1)
+        } else {
+            None
+        }
+    }
+}
+
+fn name_in(bytes: &[u8]) -> Option<&[u8]> {
+    Decoder::new(bytes).read_short_bytes().ok()
+}
+
+#[inline(always)]
+fn cell_at<'a, T: Load + Drop + Send + Sync>(
+    chunk: &'a Memo<Place, Chunk<T>>,
+    file: &Listing,
+    position: usize,
+) -> &'a Cell<T>
+    requires { IsPlace file.now (position / 16 * 16) chunk.now × (position < 2 ^ 32) }
+    ensures { IsPlace file.now position result.now }
+{
+    let chunk = match chunk.get() {
+        Some(chunk) => chunk,
+        None => first_in(chunk, file, position / CHUNK * CHUNK),
+    };
+    &chunk.cells[position % CHUNK]
+}
+
+#[inline(never)]
+fn first_in<'a, T: Load + Drop + Send + Sync>(
+    chunk: &'a Memo<Place, Chunk<T>>,
+    file: &Listing,
+    first: usize,
+) -> &'a Chunk<T>
+    requires { IsPlace file.now first chunk.now × (first < 2 ^ 32) }
+    ensures {
+        (length result.now.cells ≡ 16) × ArePlaces file.now first 1 result.now.cells
+    }
+{
+    chunk.fill(Chunk {
+        cells: memos(file, first, 1, CHUNK),
+    })
+}
+
+#[inline(never)]
+fn first_use<'a, T: Load + Drop + Send + Sync>(
+    cell: &'a Cell<T>,
+    file: &Listing,
+    position: usize,
+) -> &'a T
+    requires { IsPlace file.now position cell.now × (position < length file.now.ids.keys) }
+{
+    let value = T::loaded(&file.text(position));
+    &cell.fill(Loaded { value }).value
+}
+
+fn memos<T: Suits<Place> + Drop + Sync>(
+    file: &Listing,
+    first: usize,
+    step: usize,
+    count: usize,
+) -> Vec<Memo<Place, T>>
+    requires { first + count * step < 2 ^ 64 }
+    ensures count { length result ≡ count }
+    ensures places { ArePlaces file.now first step result }
+{
+    let (mut memos, mut position) = (Vec::with_capacity(count), first);
+    for _number in 0..count {
+        memos.push(Memo::new(&place(file, position)));
+        position += step;
+    }
+    memos
+}
+
+#[inline]
+fn place(file: &Listing, position: usize) -> Place
+    ensures { IsPlace file.now position result }
+{
+    Place {
+        file: Snapshot::of(file),
+        position: Snapshot::of(&position),
+    }
+}
+
+impl<'a, T: Load + Drop + Send + Sync> Shelved<'a, T> {
+    pub fn label(&self) -> Label<'a> {
+        self.shelf.label(self.index)
+    }
+
+    #[inline]
+    pub(super) fn get(&self) -> &'a T {
+        self.shelf.get(self.index)
     }
 }

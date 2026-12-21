@@ -1,22 +1,18 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: J9.q, H4.2, N7, L2.3
--- twin: accept/theory/J9CongruenceAtAnEliminatedStuckHcom.core.antt; broken: on the right the second tube is another variable w
+-- theory: J9.q, N5
+-- twin: accept/theory/J9CongruenceAtTheLineOfFcoe.core.antt; broken: on the right the line goes along another loop n', with the same ends
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: equals for equals. Under an eliminator too, each tube counts, not the
--- first alone.
+-- docs/kernel/theory.md, J9: equals for equals. The line counts between its ends too.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-claim : (A : Type 0) (x y : A) (a : Bool) (l : 𝕀) (u v w : Path Bool a a) (c : Sub Bool [l = 0 ∨ l = 1 ↦ a])
-  (i j r : 𝕀) → [i = j] → [r = 0] →
-  Path A (elim Bool {0} (λ _. A) x y
-      (hcom 0 i Bool [l = 0 ↦ k. u @ k | l = 1 ↦ k. v @ k] (out_s c)))
-    (elim Bool {0} (λ _. A) x y
-      (hcom r j Bool [0 = l ↦ k. (the (Path Bool a a) u) @ k | 1 = l ↦ k. (the (Path Bool a a) w) @ k]
-        (the Bool (out_s c))))
-claim = λ A x y a (l : 𝕀) u v w c (i j r : 𝕀). λ [i = j]. λ [r = 0].
-  ⟨_⟩ elim Bool {0} (λ _. A) x y
-      (hcom 0 i Bool [l = 0 ↦ k. u @ k | l = 1 ↦ k. v @ k] (out_s c))
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vnil : Vec A zero
+  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
+
+claim : (A : Type 0) (m : ℕ) (n n' : Path ℕ m m) (v : Vec A m) →
+  Path (Vec A m) (fcoe 1 0 (k. Vec A (n @ k)) v) (fcoe 1 0 (k. Vec A ((the (Path ℕ m m) n') @ k)) v)
+claim = λ A m n n' v. ⟨_⟩ fcoe 1 0 (k. Vec A (n @ k)) v

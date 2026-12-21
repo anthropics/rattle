@@ -1,182 +1,94 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Arithmetic on the literals NAT and BIG.
+//! An open declaration has no constants, so its sorts and path constructors stay DATA1 and PCON1: their boundary and congruence.
 use crate::prelude::*;
+use crate::{cof, data, decl, level};
+
+/// The declaration of a DATA1, PCON1 or FCOE, which is the open one.
+pub fn draft(m: &mut M, g: &G, v: T) -> T {
+    want(data::is_open(g, aux(v) / PAIR), CANNOT_INFER);
+    data::declaration_of(m, g, v)
+}
 
 #[inline(always)]
-pub fn is_numeral(v: T) -> bool {
-    tag(v) == NAT || tag(v) == BIG
+pub fn which(v: T) -> usize {
+    (aux(v) % PAIR) as usize
 }
 
-/// Appends the numbers of a LIST, from place `i` on.
-pub fn push_numbers(out: &mut Vec<u64>, list: T, mut i: usize) {
-    while i < len(list) {
-        out.push(aux(kid(list, i)));
-        i += 1;
+/// Appends the `n` entries of a TUPLE.
+fn push_tuple(m: &mut M, out: &mut Vec<T>, v: T, n: usize) {
+    let t = expose(m, v);
+    assert!(tag(t) == TUPLE && len(t) == n);
+    push_kids(out, t, 0, n)
+}
+
+/// The entries of a chain of CONS.
+fn entries(m: &mut M, v: T) -> T {
+    let mut out = buffer(m);
+    let mut l = expose(m, v);
+    while tag(l) == CONS {
+        out.push(kid(l, 0));
+        l = expose(m, kid(l, 1));
     }
+    assert!(tag(l) == NIL);
+    finish(m, LIST, 0, out)
 }
 
-pub fn list_of(m: &mut M, numbers: &Vec<u64>) -> T {
-    let mut kids = buffer(m);
+/// The boundary of a PCON1 whose face holds; else none.
+pub fn on_face(m: &mut M, g: &G, cx: T, v: T) -> T {
+    if !data::is_open(g, aux(v) / PAIR) {
+        return none();
+    }
+    let d = data::declaration_of(m, g, v);
+    let (c, rs) = (decl::con(d, which(v)), entries(m, kid(v, 3)));
+    assert!(len(rs) == decl::dims(c) && len(rs) != 0);
+    let phi = data::at_kids(m, kid(v, 0), decl::face(c), rs, 0, len(rs));
+    if !cof::holds(m, cx, phi) {
+        return none();
+    }
+    let mut all = buffer(m);
+    push_tuple(m, &mut all, kid(v, 1), decl::np(d));
+    push_tuple(m, &mut all, kid(v, 2), decl::nf(c));
+    push_kids(&mut all, rs, 0, len(rs));
+    let all = finish(m, LIST, 0, all);
+    data::at_kids(m, kid(v, 0), decl::boundary(c), all, 0, len(all))
+}
+
+fn same_dims(cx: T, a: T, b: T) -> bool {
     let mut i = 0;
-    while i < numbers.len() {
-        kids.push(mk0(m, NAT, numbers[i]));
+    while i < len(a) && cof::same_dim(cx, kid(a, i), kid(b, i)) {
         i += 1;
     }
-    finish(m, LIST, 0, kids)
+    i == len(a) && i == len(b)
 }
 
-#[inline(always)]
-fn limb_at(limbs: &Vec<u64>, i: usize) -> u64 {
-    if i < limbs.len() { limbs[i] } else { 0 }
-}
-
-/// Four digits of 48 bits for three limbs of 64. A digit lies in its word, where a limb would take a node.
-pub fn to_digits(limbs: &Vec<u64>) -> Vec<u64> {
-    let (mut out, mut i) = (Vec::with_capacity(2 * limbs.len()), 0);
-    while i < limbs.len() {
-        let (x, y, z) = (
-            limb_at(limbs, i),
-            limb_at(limbs, i + 1),
-            limb_at(limbs, i + 2),
-        );
-        out.push(x % 0x1_0000_0000_0000);
-        out.push(x / 0x1_0000_0000_0000 + y % 0x1_0000_0000 * 0x1_0000);
-        out.push(y / 0x1_0000_0000 + z % 0x1_0000 * 0x1_0000_0000);
-        out.push(z / 0x1_0000);
-        i += 3;
+/// The parameters are equal, and so are the next kids, whose type is written under the parameters.
+fn same_parts(m: &mut M, g: &G, cx: T, d: T, a: T, b: T, next: T) -> bool {
+    let params = at_levels(m, kid(a, 0), decl::param_type(d));
+    if !knot::conv(m, g, cx, params, kid(a, 1), kid(b, 1)) {
+        return false;
     }
-    out
+    let ty = data::at_one(m, kid(a, 0), next, kid(a, 1));
+    knot::conv(m, g, cx, ty, kid(a, 2), kid(b, 2))
 }
 
-fn from_digits(list: T) -> Vec<u64> {
-    let (mut out, mut i) = (Vec::with_capacity(len(list)), 0);
-    while i < len(list) {
-        let (a, b, c, d) = (
-            aux(kid(list, i)),
-            aux(kid(list, i + 1)),
-            aux(kid(list, i + 2)),
-            aux(kid(list, i + 3)),
-        );
-        out.push(a + b % 0x1_0000 * 0x1_0000_0000_0000);
-        out.push(b / 0x1_0000 + c % 0x1_0000_0000 * 0x1_0000_0000);
-        out.push(c / 0x1_0000_0000 + d * 0x1_0000);
-        i += 4;
+/// Two DATA1.
+pub fn same_sort(m: &mut M, g: &G, cx: T, a: T, b: T) -> bool {
+    if aux(a) != aux(b) || !level::equal(kid(a, 0), kid(b, 0)) {
+        return false;
     }
-    out
+    let d = data::declaration_of(m, g, a);
+    same_parts(m, g, cx, d, a, b, decl::index_type(d, which(a)))
 }
 
-fn limbs(v: T) -> Vec<u64> {
-    if tag(v) != NAT {
-        return from_digits(kid(v, 0));
+/// Two PCON1.
+pub fn same_path(m: &mut M, g: &G, cx: T, a: T, b: T) -> bool {
+    if aux(a) != aux(b) || !level::equal(kid(a, 0), kid(b, 0)) {
+        return false;
     }
-    let mut out = Vec::new();
-    out.push(aux(v));
-    out
-}
-
-#[inline(never)]
-fn long(m: &mut M, op: u8, x: T, y: T) -> T {
-    let n = wide::arith(op, &limbs(x), &limbs(y));
-    if n.len() == 0 {
-        mk0(m, NAT, 0)
-    } else if n.len() == 1 {
-        mk0(m, NAT, n[0])
-    } else {
-        let list = list_of(m, &to_digits(&n));
-        mk1(m, BIG, 0, list)
-    }
-}
-
-/// 0, 1 or 2 for less, equal or greater.
-#[inline(always)]
-pub fn order(x: u64, y: u64) -> u64 {
-    if x < y {
-        0
-    } else if x == y {
-        1
-    } else {
-        2
-    }
-}
-
-/// The answer, where advice has found that it is one word.
-#[inline(always)]
-pub fn short(op: u8, x: u64, y: u64) -> u64 {
-    match op {
-        OP_ADD => x + y,
-        OP_MUL => x * y,
-        OP_SUB => {
-            if x < y {
-                0
-            } else {
-                x - y
-            }
-        }
-        OP_DIV => {
-            if y == 0 {
-                0
-            } else {
-                x / y
-            }
-        }
-        OP_MOD => {
-            if y == 0 {
-                x
-            } else {
-                x % y
-            }
-        }
-        OP_COMPARE => order(x, y),
-        OP_POW => {
-            assert!(x == 2 && y < 64);
-            1u64 << y
-        }
-        OP_MIN => {
-            if x < y {
-                x
-            } else {
-                y
-            }
-        }
-        OP_MAX => {
-            if x < y {
-                y
-            } else {
-                x
-            }
-        }
-        OP_AND => x & y,
-        OP_OR => x | y,
-        OP_XOR => x ^ y,
-        OP_SHL => {
-            assert!(y < 64);
-            x * (1u64 << y)
-        }
-        OP_SHR => x >> y,
-        _ => panic!(),
-    }
-}
-
-/// An operation on two numerals.
-#[inline(always)]
-pub fn arith(m: &mut M, op: u8, x: T, y: T) -> T {
-    if tag(x) == NAT && tag(y) == NAT && advice::native::is_short(op, aux(x), aux(y)) {
-        mk0(m, NAT, short(op, aux(x), aux(y)))
-    } else {
-        long(m, op, x, y)
-    }
-}
-
-#[inline(always)]
-pub fn with_word(m: &mut M, op: u8, x: T, y: u64) -> T {
-    let y = mk0(m, NAT, y);
-    arith(m, op, x, y)
-}
-
-pub fn is_below(m: &mut M, x: T, y: u64) -> bool {
-    let o = with_word(m, OP_COMPARE, x, y);
-    assert!(tag(o) == NAT);
-    aux(o) == 0
+    let d = data::declaration_of(m, g, a);
+    let (rs, ss) = (entries(m, kid(a, 3)), entries(m, kid(b, 3)));
+    same_dims(cx, rs, ss)
+        && same_parts(m, g, cx, d, a, b, decl::fields_type(decl::con(d, which(a))))
 }

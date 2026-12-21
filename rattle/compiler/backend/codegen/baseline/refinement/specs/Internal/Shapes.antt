@@ -1,94 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the proof assumes of a function's `Layouts`, which `compiler/backend/abi/layout` ensures.
+-- The thunk that `statics/main_thunk.rt` in `x64_backend` gives `main`. It makes the copies' descriptors first.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.x64_refinement.specs.Internal.Frame use ShapeId, Shapes, array_kind, scalar_kind
-from RattleDenotation.Context use Context, concrete
-from RattleLanguage.Bytes use Range, range
-from RattleLanguage.Layout use layout_of, shape_of
-from RattleLanguage.Layout.Scalars use Layout
-use RattleLanguage.Layout.Shapes as Semantics
-from RattleLanguage.Options use bind
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use Concrete, Declarations, array_of, scalar, simd_of, variants_of
-from native.List use get_elem?, length
-from std.Bool use true
-from std.Logic use ◌↔◌, ◌⊎◌
-from std.Option use Option, none, some
+from Prim.Native.Nat use ℕ
+from Rattle.assembler.specs.Assembler use Fragment, Is, Nothing, RefersToSymbol, ◌▹◌
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Instructions use Add, Alu, Jump, LoadAddress, Rsi, Rsp, Sub
+from Rattle.x64_refinement.specs.Internal.Codegen use CheckStack, Either, small
+from Rattle.x64_refinement.specs.Internal.Frame use Plan
+from Rattle.x64_refinement.specs.Internal.Generic use WithRecipe, starting
+from Rattle.x64_refinement.specs.Internal.Thunk use ThunkCode
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Syntax use Function, FunctionId, Ty, u8
+from RattleLanguage.Types use Declarations, Environment, instantiate
+from RattleTables.Executable use Executable
+from RattleTables.Requests use Needs, has_layouts
+from RattleTables.Table use IsIn, startup_item
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use some
 from std.Path use ◌≡◌
 
--- All that the proof uses of the semantics' `Shape`.
-mod _ (declarations : Declarations) (ty : Concrete) where
-  -- A field's offset and type.
-  abbrev pub field_at : (variant index : ℕ) → Option (ℕ × Concrete)
-  field_at variant index = bind (shape_of declarations ty) λ shape.
-      bind (bind (get_elem? shape.variants variant) λ fields. get_elem? fields index) λ field.
-        bind (variants_of declarations ty) λ variants.
-          bind (bind (get_elem? variants variant) λ types. get_elem? types index)
-            λ own. some (field.offset, own)
+abbrev pub StartItem : (id : ℕ) → Fragment
+StartItem id = RefersToSymbol (LoadAddress Rsi) (Symbol.Shortcut id) ▹ WithRecipe id starting
 
-  unfoldable pub count_variants : ℕ
-  count_variants = elim (shape_of declarations ty) [ some shape ↦ length shape.variants | none ↦ 0 ]
+abbrev pub StartAll : (items : List ℕ) → Fragment
+StartAll [] = Nothing
+StartAll (id ∷ rest) = StartItem id ▹ StartAll rest
 
-  unfoldable pub tag_bytes : Range
-  tag_bytes = elim (shape_of declarations ty) [ some shape ↦ shape.tag | none ↦ range 0 0 ]
+abbrev pub StartupCode : FunctionId → (items : List ℕ) → Fragment
+StartupCode main items =
+    Is (Alu Sub Rsp (small 8))
+    ▹ CheckStack
+    ▹ StartAll items
+    ▹ Is (Alu Add Rsp (small 8))
+    ▹ RefersToSymbol Jump (Symbol.Function main)
 
-  unfoldable pub untagged_variant : Option ℕ
-  untagged_variant = bind (shape_of declarations ty) λ shape. shape.untagged
+pub record IsLikeMain (declarations : Declarations) (f : Function) : Type 0 where
+  pub is_plain : f.generics.parameter_count ≡ 0
+  pub takes_nothing : f.parameters ≡ []
+  pub gives_byte : f.result ≡ Ty.int u8
+  pub has_values :
+      (environment : Environment) × (instantiate declarations f.generics [] ≡ some environment)
+      × (all is_some environment ≡ true)
 
-  -- The number that a variant keeps in the tag's bytes.
-  unfoldable pub tag_for : (variant : ℕ) → Option ℕ
-  tag_for variant = bind (shape_of declarations ty) λ shape. Semantics.tag_of_variant shape variant
+-- Starting fails only if the cache is full.
+abbrev pub AlwaysFills : Declarations → Needs → Type 0
+AlwaysFills declarations needs =
+    (environment : Environment) × (instantiate declarations needs.generics [] ≡ some environment)
+    × (all is_some environment && has_layouts declarations environment needs.required ≡ true)
 
-  unfoldable pub variant_with : (number : ℕ) → Option ℕ
-  variant_with number =
-      bind (shape_of declarations ty) λ shape. Semantics.variant_of_tag shape number
+pub record IsStartup (executable : Executable) (linked : Linked) (id : ℕ) : Type 0 where
+  pub needs : Needs
+  pub has_needs : executable.needs (startup_item id) ≡ some needs
+  pub fills : AlwaysFills executable.program.declarations needs
+  pub has_recipe :
+      executable.recipe_address (startup_item id) ≡ some (linked.address (Symbol.Recipe id))
+  pub has_globals :
+      executable.globals_address (startup_item id) ≡ some (linked.address (Symbol.Shortcut id))
 
-abbrev pub IsArrayOf : (ty element : Concrete) (count : ℕ) → Type 0
-IsArrayOf ty element count = (ty ≡ array_of element count) ⊎ (ty ≡ simd_of element count)
+abbrev pub StartupThunk : Executable → Plan → FunctionId → Fragment
+StartupThunk executable plan main at from to =
+    (items : List ℕ) × IsLikeMain executable.program.declarations plan.f
+    × ((id : ℕ) → IsIn id items → IsStartup executable at.image id)
+    × StartupCode main items at from to
 
-pub record HasTags (shapes : Shapes) (declarations : Declarations) (id : ShapeId) (ty : Concrete)
-    : Type 0 where
-  pub count : shapes.variant_count id ≡ count_variants declarations ty
-  pub bytes : shapes.tag id ≡ tag_bytes declarations ty
-  pub untagged : shapes.untagged id ≡ untagged_variant declarations ty
-  pub number : (variant : ℕ)
-      → variant < shapes.variant_count id
-      → shapes.tag_of_variant id variant ≡ tag_for declarations ty variant
-  pub only_variant : shapes.variant_of_tag id 0 ≡ variant_with declarations ty 0
-
--- In one call of the function. `Describes` says which types a shape stands for.
-pub record AreSound (shapes : Shapes) (context : Context) (Describes : ShapeId → Concrete → Type 0)
-    : Type 0 where
-  pub shape : (ty : Ty) (id : ShapeId)
-      → shapes.shape ty ≡ some id
-      → (own : Concrete) × (concrete context ty ≡ some own) × Describes id own
-  pub layout : (id : ShapeId) (ty : Concrete)
-      → Describes id ty
-      → (layout : Layout) × (layout_of context.declarations ty ≡ some layout)
-        × (layout.size ≡ shapes.size id)
-        × (layout.align ≡ shapes.align id)
-  pub scalar_kind : (id : ShapeId) (ty : Concrete) (own : Ty)
-      → Describes id ty
-      → (shapes.kind id ≡ scalar_kind own) ↔ (ty ≡ scalar own)
-  pub field : (id : ShapeId) (ty : Concrete) (variant index offset : ℕ)
-      → Describes id ty
-      → shapes.offset id variant index ≡ some offset
-      → (own : Concrete) × (field_at context.declarations ty variant index ≡ some (offset, own))
-        × ((inner : ShapeId) → shapes.field id variant index ≡ some inner → Describes inner own)
-  pub element : (id : ShapeId) (ty : Concrete) (count : ℕ)
-      → Describes id ty
-      → shapes.kind id ≡ array_kind count
-      → (own : Concrete) × IsArrayOf ty own count
-        × ((inner : ShapeId) → shapes.element id ≡ some inner → Describes inner own)
-  pub vector : (id : ShapeId) (ty : Concrete)
-      → Describes id ty
-      → shapes.is_vector id ≡ true
-      → (own : Concrete) × (count : ℕ) × (ty ≡ simd_of own count)
-        × ((inner : ShapeId) → shapes.element id ≡ some inner → Describes inner own)
-  pub tags : (id : ShapeId) (ty : Concrete)
-      → Describes id ty
-      → 0 < count_variants context.declarations ty
-      → HasTags shapes context.declarations id ty
+abbrev pub AnyThunk : Executable → Plan → FunctionId → (instantiates : Bool) → Fragment
+AnyThunk executable plan id instantiates =
+    Either (ThunkCode plan id instantiates) (StartupThunk executable plan id)

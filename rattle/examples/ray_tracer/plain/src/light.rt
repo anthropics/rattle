@@ -1,76 +1,59 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The light that comes back along one path.
+//! A pixel is the mean of its paths.
 
 use crate::Tracer;
-use crate::numbers::{color, die, fraction, on_sphere};
-use crate::ray::{Hit, Ray};
+use crate::dice::{THROWS, shifted};
+use crate::numbers::{across, develop, fixed, on_sphere, point};
+use crate::ray::Ray;
 use crate::vector::{Vec3, ZERO};
-use optics::Thing;
+use optics::{Color, Scene};
 
-ghost { use Rattle.optics.specs.Light as spec };
-ghost {
-  from Rattle.plain.specs.Refines use IsFirst, Shines, Lands, Tracks, rolls, ε, ◌allows◌, ◌∼◌
-};
+ghost { from Rattle.optics.specs.May use ◌∈◌ };
+ghost { use Rattle.optics.specs.Picture as spec };
+ghost { from Rattle.plain.specs.Lines use lines };
+ghost { from Rattle.plain.specs.Refines use Shines, rolls, ε, ◌allows◌ };
+
+const BOUNCES: usize = 4;
 
 impl<level l> Tracer<'_>
 where
     l >= 1,
     logic l
 {
-    pub(crate) fn radiance(self, sun: Vec3, bounces: usize, dice: &[u16], ray: Ray) -> Vec3
-        requires { bounces ≤ 4 × 3 * bounces ≤ length dice.now }
-        ensures {
-            (s : _) (r : _) → sun ∼ s → Tracks ray r
-            → spec.radiance ε self.scene.now s bounces (rolls dice.now) r
-                allows Shines (7 * bounces) result
-        }
+    pub(crate) fn pixel(self, at: u32) -> Color
+        requires { at < self.scene.now.width * self.scene.now.height }
+        ensures { result ∈ spec.pixel ε self.scene.now lines.throws at }
     {
-        if bounces == 0 {
-            return ZERO;
+        let (x, y) = (at % self.scene.width as u32, at / self.scene.width as u32);
+        let mut total = ZERO;
+        for throw in 0..THROWS {
+            total = self.sample(x, y, &shifted(&self.scene.noise, at, throw)) + total;
         }
-        let Some((thing, hit)) = self.first_hit(ray) else {
-            return color(self.scene.sky)
-        };
-        if hit.t <= 0.0 {
-            return ZERO;
+        let mean = total / THROWS as f64;
+        Color {
+            red: develop(mean.x),
+            green: develop(mean.y),
+            blue: develop(mean.z),
         }
-        let (left, later) = (bounces - 1, &dice[3..]);
-        let light = if die(dice[2]) < fraction(thing.gloss) {
-            let mirror = Ray::aim(hit.point, ray.toward.mirrored(hit.normal));
-            self.radiance(sun, left, later, mirror)
-        } else {
-            let matte = Ray::aim(hit.point, hit.normal + on_sphere(dice[0], dice[1]));
-            self.sunlight(sun, hit) + self.radiance(sun, left, later, matte)
-        };
-        color(thing.glow) + color(thing.color) * light
     }
 
-    fn sunlight(self, sun: Vec3, hit: Hit) -> Vec3
-        ensures {
-            (s p n : _) → sun ∼ s → Lands hit p n
-            → spec.sunlight ε self.scene.now s p n allows Shines 2 result
-        }
+    fn sample(self, x: u32, y: u32, dice: &[u16; 16]) -> Vec3
+        requires { x < self.scene.now.width × y < self.scene.now.height }
+        ensures { spec.sample ε self.scene.now 4 x y (rolls dice.now) allows Shines 28 result }
     {
-        let ray = Ray::aim(hit.point, sun);
-        let None = self.first_hit(ray) else {
-            return ZERO
-        };
-        color(self.scene.sun.color) * ray.toward.dot(hit.normal).max(0.0)
-    }
-
-    fn first_hit(self, ray: Ray) -> Option<(Thing, Hit)>
-        ensures { (r : _) → Tracks ray r → IsFirst r self.scene.now.things result }
-    {
-        let mut first: Option<(Thing, Hit)> = None;
-        for thing in &self.scene.things {
-            match (ray.hit(thing.shape), first) {
-                (None, _) => {}
-                (Some(hit), Some((_, best))) if best.t <= hit.t => {}
-                (Some(hit), _) => first = Some((*thing, hit)),
-            }
-        }
-        first
+        let Scene {
+            camera,
+            sun,
+            width,
+            height,
+            ..
+        } = *self.scene;
+        let right = point(camera.right) * across(x, dice[0], width);
+        let down = point(camera.down) * across(y, dice[1], height);
+        let sun = point(sun.center) + on_sphere(dice[2], dice[3]) * fixed(sun.radius);
+        let ray = Ray::aim(point(camera.eye), point(camera.corner) + right + down);
+        self.radiance(sun, BOUNCES, &dice[4..], ray)
     }
 }

@@ -1,24 +1,15 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-abbrev pub the : (A : Type 0) → A → A
-the A x = x
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Bool : Type 0 where
-  true : Bool
-  false : Bool
-pub data ⊥ : Type 0 where
-abbrev pub plus : ℕ → ℕ → ℕ
-plus zero n = n
-plus (suc m) n = suc (plus m n)
-pub data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-pub data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-pub data Le : ℕ → ℕ → Type 0 where
-  z≤ : {n : ℕ} → Le zero n
-  s≤ : {m n : ℕ} → Le m n → Le (suc m) (suc n)
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+from fx.src use sym, trans, cong, subst
+from fx.hand use sym·hand, trans·hand, cong·hand, subst·hand
+
+agree-sym : (A : Type 0) (a : A) (b : A) (z1· : Id A a b) → Id (Id A b a) (sym {A = A} {a = a} {b = b} z1·) (sym·hand {A = A} {a = a} {b = b} z1·)
+agree-sym A a b z1· = refl
+agree-trans : (A : Type 0) (a : A) (b : A) (c : A) (z1· : Id A a b) (z2· : Id A b c) → Id (Id A a c) (trans {A = A} {a = a} {b = b} {c = c} z1· z2·) (trans·hand {A = A} {a = a} {b = b} {c = c} z1· z2·)
+agree-trans A a b c z1· z2· = refl
+agree-cong : (A : Type 0) (B : Type 0) (f : A → B) (a : A) (b : A) (z1· : Id A a b) → Id (Id B (f a) (f b)) (cong {A = A} {B = B} f {a = a} {b = b} z1·) (cong·hand {A = A} {B = B} f {a = a} {b = b} z1·)
+agree-cong A B f a b z1· = refl
+agree-subst : (A : Type 0) (P : A → Type 0) (a : A) (b : A) (z1· : Id A a b) (z2· : P a) → Id (P b) (subst {A = A} P {a = a} {b = b} z1· z2·) (subst·hand {A = A} P {a = a} {b = b} z1· z2·)
+agree-subst A P a b z1· z2· = refl

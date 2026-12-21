@@ -1,31 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `box` is checked against the type that it carries (`docs/kernel/interface.md`, the bullet on errors). Here the two agree: that type
--- does not compute (`unmet`); its ends meet (`met`); a face holds (`faced`); it computes to a composite type again (`metOnAComposite`,
--- `facedOnAComposite`); the type expected is a definition (`byDefinition`). The reject fixtures `ABox…` and `AnOpenBox…` each break one.
+-- The honest twin of reject/universe/ACapMadeStuckFiresUnderItsFace.core.antt: the second `cap`
+-- carries the first one's tube, spelled through a definition.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
+idP : (A B : Type 0) → Path (Type 0) A B → Path (Type 0) A B
+idP = λ A B p. p
 
-unmet : (j : 𝕀) → hcom 0 j (Type 0) [] Two
-unmet = λ (j : 𝕀). box 0 j Two [] a
-
-met : Two
-met = box 0 0 Two [] a
-
-faced : (j : 𝕀) → Two
-faced = λ (j : 𝕀). box 0 j Two [⊤ ↦ (z. Two) a] a
-
-metOnAComposite : (j : 𝕀) (x : hcom 0 j (Type 0) [] Two) → hcom 0 j (Type 0) [] Two
-metOnAComposite = λ (j : 𝕀) x. box 0 0 (hcom 0 j (Type 0) [] Two) [] x
-
-facedOnAComposite : (j : 𝕀) (x : hcom 0 j (Type 0) [] Two) → hcom 0 j (Type 0) [] Two
-facedOnAComposite = λ (j : 𝕀) x. box 0 j Two [⊤ ↦ (z. hcom 0 z (Type 0) [] Two) x] (coe j 0 (z. hcom 0 z (Type 0) [] Two) x)
-
-CT : (j : 𝕀) → Type 0
-CT = λ (j : 𝕀). hcom 0 j (Type 0) [] Two
-
-byDefinition : (j : 𝕀) → CT j
-byDefinition = λ (j : 𝕀). box 0 j Two [] a
+x : (A B : Type 0) (Q1 Q2 : Path (Type 0) A B) (j : 𝕀) (t : hcom 0 1 (Type 0) [j = 0 ↦ z. Q1 @ z] A) → [j = 0] → Path A (cap 0 1 A [j = 0 ↦ z. Q1 @ z] t) (cap 0 1 A [j = 0 ↦ z. (idP A B Q1) @ z] t)
+x = λ A B Q1 Q2 (j : 𝕀) t. let v : A = cap 0 1 A [j = 0 ↦ z. Q1 @ z] t in λ [j = 0]. ⟨_⟩ v

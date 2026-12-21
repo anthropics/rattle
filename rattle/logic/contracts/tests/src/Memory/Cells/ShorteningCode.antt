@@ -1,40 +1,83 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The MIR of `Shortening.antt`.
-mod ShorteningCode {𝓁} where
-from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use rc_deref_id, rc_new_id
-from RattleContractsTests.Queue.Mir.Ids use allocate_id
-from RattleLanguage.Syntax use
-    Function, Generics, call, constant, copy, function, generic, int, known, load, named_term,
-    non_null, raw_pointer, return, size_of, skip, store, type_term, u8, usize, with_storage, ◌⨾◌
-from RattleMachineTests.Build use at, generic_fn, over, ◌≔◌
+-- The crates that use cells, linked over the real allocator. On each chip, no run faults.
+mod Whole {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Crate {𝓁} use declares
+from RattleContracts.Forms.RunsMain {0, 𝓁} use RunsMain
+from RattleContracts.Main {𝓁} use Executable, IsAdequate
+from RattleContracts.Theorem {𝓁} use AllLinkable, apart, no_more, ◌&◌
+from RattleContractsTests.Memory.Cells.App {𝓁} use app, app_proved, main_declared
+from RattleContractsTests.Memory.Cells.Cell {𝓁} use cell_crate, cell_proved
+from RattleContractsTests.Memory.Cells.Rc {𝓁} use rc_crate, rc_proved
+from RattleContractsTests.Memory.Cells.RefCell {𝓁} use refcell_crate, refcell_proved
+from RattleContractsTests.Memory.Heap.Closing {𝓁} use OverHeap, passes_with_heap, with_heap
+from RattleContractsTests.Memory.Heap.Dependencies {𝓁} use allocator_seen, an_allocator
+from RattleContractsTests.Support.Harness {𝓁} use HasARun, executable, plain_main
+from RattleContractsTests.Support.Hosted {𝓁} use hosted
+from RattleContractsTests.Support.Targets use Chip, big64, little32, little64
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use unit_type
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
+from RattleSpecs.Proofs.SepQuantifiers use give
+from RattleTriples.Fold use partial_fold
+from RattleTriples.Memory {𝓁} use over
 from std.List use [], ◌∷◌
+from std.Path use refl
 
--- Term 1 is `Rc<&u8>`.
-abbrev terms : Generics
-terms = over 0 [ type_term non_null, named_term 914 [ 0 ] ]
+abbrev using_cells : Chip → Executable
+using_cells chip =
+    executable chip [ cell_crate, refcell_crate, rc_crate, app ] 0 unit_type partial_fold
+      λ _. Unit {0}
 
--- fn shorten<'a>(x: Rc<&'static u8>) -> Rc<&'a u8> { x }
-abbrev pub shorten : Function
-shorten = generic_fn terms [ generic 1 ] (generic 1) [] λ x. return (copy x) ⨾ skip
+proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip)
+    → OverHeap (using_cells chip)
+    → AllLinkable (using_cells chip).crates × RunsMain (with_heap (using_cells chip))
+proof chip over =
+    let (cells, (refcells, (rcs, (mine, _)))) = over.sees in
+    ((apart (cells & no_more)
+          λ R S runtime cells. cell_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = cells⦄,
+        (apart (refcells & no_more) λ R S runtime refcells.
+          refcell_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ ⦃G = runtime.globals⦄
+            ⦃C = refcells⦄,
+        (hosted over.host (rcs & allocator_seen over.allocator & no_more)
+          λ R S os runtime rcs allocator.
+            let instance mapping = os.mapping in
+            rc_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = rcs⦄ (an_allocator allocator),
+        (apart (cells & refcells & rcs & mine & no_more) λ R S runtime cells refcells rcs mine.
+          app_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ cells refcells rcs mine,
+        tt)))),
+      plain_main (declares mine main_declared) (λ _. tt) (λ _. refl) (λ _. ((refl, tt), itself))
+        λ _ _. give tt)
 
--- fn main() -> u8 { let x = ManuallyDrop::new(shorten(Rc::new(leak(7)))); ***x }
-abbrev pub shortening_main : Function
-shortening_main =
-    generic_fn terms [] (int u8)
-      [ usize, raw_pointer, generic 1, non_null, non_null, non_null, int u8 ]
-      λ size leaked rc x outer inner result.
-        size ≔ size_of (int u8)
-        ⨾ call leaked (function allocate_id []) [ copy size ]
-        ⨾ store (at leaked (int u8)) (constant (int u8) 7)
-        ⨾ call rc (function rc_new_id [ known 0 ]) [ copy leaked ]
-        ⨾ call rc (function 924 []) [ copy rc ]
-        ⨾ with_storage x (generic 1) (
-            store (at x (generic 1)) (copy rc)
-            ⨾ call outer (function rc_deref_id [ known 0 ]) [ copy x ]
-            ⨾ inner ≔ load (at outer non_null)
-            ⨾ result ≔ load (at inner (int u8))
-            ⨾ skip)
-        ⨾ return (copy result)
-        ⨾ skip
+pub cells_are_safe : (chip : Chip) → IsAdequate (with_heap (using_cells chip))
+cells_are_safe little32 = passes_with_heap (using_cells little32) (record {
+  impls = [];
+  has_impls = (refl, refl);
+  chip = little32;
+  checks = refl;
+  loads = λ _. refl;
+  proof = λ ⦃R⦄ ⦃S⦄ over _. proof little32 over;
+})
+cells_are_safe little64 = passes_with_heap (using_cells little64) (record {
+  impls = [];
+  has_impls = (refl, refl);
+  chip = little64;
+  checks = refl;
+  loads = λ _. refl;
+  proof = λ ⦃R⦄ ⦃S⦄ over _. proof little64 over;
+})
+cells_are_safe big64 = passes_with_heap (using_cells big64) (record {
+  impls = [];
+  has_impls = (refl, refl);
+  chip = big64;
+  checks = refl;
+  loads = λ _. refl;
+  proof = λ ⦃R⦄ ⦃S⦄ over _. proof big64 over;
+})
+
+it_runs : HasARun λ chip. with_heap (using_cells chip)
+it_runs = refl

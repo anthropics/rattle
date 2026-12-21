@@ -1,210 +1,189 @@
--- Copyright (c) 2026 Richard Hill. All rights reserved.
+-- Copyright (c) 2026 Edison Xie. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Richard Hill, Andrew Yang, Edison Xie
+-- Authors: Edison Xie, David Kurniadi Angdinata
 -- Modified by Anthropic, 2026-12-13
 --
--- Casts for `mathlib.RepresentationTheory.Homological.ContCohomology.LowDegree`.
+-- # The Tate–Shafarevich group of a Galois module
+--
+-- This file defines a general notion of a *Tate–Shafarevich group* of a Galois module (i.e. an
+-- abelian group `A` equipped with a continuous action of the absolute Galois group G_K of a field
+-- `K`), as the intersection of the kernels of the maps Hⁿ(G_K, A) → Hⁿ(G_Kᵥ, A), induced by the map
+-- G_Kᵥ → G_K, where `Kᵥ` is a field extension of `K` for each `v` in an arbitrary indexing set `V`.
+--
+-- ## Main definitions
+--
+-- * `ContinuousCohomology.tate_shafarevich`: the Tate–Shafarevich group of a Galois module.
+--
+-- ## Implementation notes
+--
+-- Mathematicians seem to use "Tate–Shafarevich group" in at least three distinct contexts. They
+-- have in common the set-up that `K` is a global field, `A` is a discrete G_K-module, `V` is the
+-- set of places of `K`, and `Kᵥ` is the completion of `K` at a place `v` in `V`.
+--
+-- The first context is when `A` is finite. This is used, for example, in the statement of global
+-- Poitou-Tate duality. In this theorem, the Tate–Shafarevich group is defined exactly as in this
+-- file. It agrees with Definition 8.6.2 of [Neukirch–Schmidt–Wingberg].
+--
+-- The second context is when `A` is the Kˢ-valued points of a group scheme `J` such as an abelian
+-- variety. Then the Tate–Shafarevich group is usually defined as the intersection of the kernels of
+-- the maps H¹(G_K, J(Kˢ)) → H¹(G_Kᵥ, J(Kᵥˢ)). Note that in particular the module changes as well as
+-- the group, so technically this is not quite what is happening in this definition. However the
+-- inclusion H¹(G_Kᵥ, J(Kᵥˢ)) → H¹(G_Kᵥ, J(Kˢ)) is an isomorphism by the Greenberg approximation
+-- theorem, so the definition in this file is still mathematically correct.
+-- See Remark I.3.10 of [Milne].
+--
+-- The third context is when `A` is the quotient of a `p`-adic G_K-module by a G_K-invariant
+-- lattice, which is different from the definition in this file. See Section 1 of [Flach].
+--
+-- ## References
+--
+-- * [Neukirch–Schmidt–Wingberg, *Cohomology of Number
+--   Fields*](https://link.springer.com/book/10.1007/978-3-540-37889-1)
+-- * [Milne, *Arithmetic Duality Theorems*](https://www.jmilne.org/math/Books/ADTnot.pdf)
+-- * [Flach, *A finiteness theorem for the symmetric square of an elliptic
+--   curve*](https://link.springer.com/article/10.1007/BF01232029)
 
 from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
-    ModuleCat-carrier-wrap-cast, ModuleCat-is_add_comm_group, ModuleCat-is_module, ↥ᴹ◌
-from mathlib.Algebra.Category.ModuleCat.Topology.Basic use
-    TopModuleCat-category, TopModuleCat-coded, TopModuleCat-preadditive
-from mathlib.Base.Data use ℕ_coded
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-use mathlib.Data.Set.Defs.Set
+    ModuleCat-carrier-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module, ↥ᴹ◌
+from mathlib.Algebra.Category.ModuleCat.Topology.Basic use TopModuleCat-coded
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+from mathlib.Algebra.Group.Subgroup.Lattice use AddSubgroup-inf_set
+use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.FieldTheory.AbsoluteGaloisGroup use
+    Field-AbsoluteGaloisGroup-coded, Field-AbsoluteGaloisGroup-group,
+    Field-AbsoluteGaloisGroup-is_topological_group, Field-AbsoluteGaloisGroup-topological_space
+use mathlib.FieldTheory.AbsoluteGaloisGroup.Field
+from mathlib.Instances.Parts.Data use basics, fields, subgroups
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_comm_semigroup,
-    AddCommMonoid-to_add_monoid, AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid,
-    AddMonoid, AddMonoid-to_add_zero_class, AddMonoid-to_zero,
-    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, Group, Group-to_div_inv_monoid,
-    Int-has_nat_cast, Module-to_distrib_mul_action, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulOne-to_one, MulOneClass-to_mul_one, NSMul-to_smul,
-    Nat-add_cancel_comm_monoid, Nat-has_add, Nat-has_one, Ring, Ring-to_semiring,
-    SMulZeroClass-to_smul, SemigroupAction-to_smul, Semiring-to_monoid, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegZeroMonoid-to_neg_zero_class, Submodule, Submodule-has_module,
-    Submodule-set_like, Submodule-set_like-sort, SubtractionMonoid-to_sub_neg_zero_monoid,
-    ZSMul-to_smul, distrib_of_semiring
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddSubgroup, Algebra,
+    DivInvMonoid-to_monoid, Field, Int-ring, Monoid-to_mul_one_class, NegZeroClass-to_zero,
+    Pi-add_zero_class, Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, algebra_map
 from mathlib.Prelude.Base use
-    Coded, El-coded, Membership, Σ_coded, ⇑, ⇓, ≡_encodes, 𝟘, -◌, ↥◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌
-from mathlib.Prelude.Basic use
-    DFunLike, FunLike, Nat-decidable_eq, Set, Set-Unwrap-cast, Set-has_inter, Set-has_membership,
-    Set-wrap-cast, SetLike-has_membership
-from mathlib.Prelude.Category use
-    Category-to_category_struct, HasZeroMorphisms-zero, Preadditive-preadditive_has_zero_morphisms,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast
-from mathlib.Prelude.Topology use
-    ContinuousMap-coded, IsTopologicalAddGroup-to_continuous_add, IsTopologicalGroup,
-    Subtype-topological_space, TopologicalSpace, ◌→ᶜ◌
-use mathlib.RepresentationTheory.Continuous.Basic.ContRepresentation
-from mathlib.RepresentationTheory.Continuous.TopRep use
-    TopRep, TopRep-V, TopRep-V-coded, TopRep-V-unwrap-cast, TopRep-V-wrap-cast,
-    TopRep-add_comm_group_hom, TopRep-additive_top_module, TopRep-category, TopRep-coded,
-    TopRep-h_v1, TopRep-h_v2, TopRep-h_v3, TopRep-h_v4, TopRep-h_v5, TopRep-preadditive, TopRep-ρ,
-    ↥ᵀᴿ◌
-use mathlib.RepresentationTheory.Homological.ContCohomology.Basic.TopRep
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
-from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-add_comm_group, ContinuousMap-continuous_smul, ContinuousMap-has_module,
-    ContinuousMap-is_topological_add_group
+    Coded, El, ap, fun_ext, funext_iff, refl, subst, sym, ℕ, ℤ, ⇓, 𝟘, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use i_inf, ⋂◌, ⨅◌
+from mathlib.Prelude.Category use Quiver-Hom-unwrap-cast, 𝟙⟨◌⟩
+from mathlib.Prelude.Topology use ContinuousLinearMap-fun_like-coe, Int-topological_space
+from mathlib.RepresentationTheory.Continuous.TopRep use TopRep, TopRep-category, TopRepᶜ
+use mathlib.RepresentationTheory.Continuous.TopRep.TopRep
+from mathlib.RepresentationTheory.Homological.ContCohomology.Basic use continuous_cohomology
+from mathlib.Topology.Algebra.ContinuousMonoidHom use
+    ContinuousMonoidHom-fun_like, ContinuousMonoidHom-monoid_hom_class
+use std.Logic.Iff
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use ker, mem-ker
+  unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.AddMonoidHom use pi
+mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use ext
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use mem-i_inf
+pub mod ContinuousCohomology where
+  pub from mathlib.RepresentationTheory.Homological.ContCohomology.Functoriality.ContinuousCohomology use
+      map
+mod Set where
+  pub from mathlib.Data.Set.Lattice.Image.Set use i_inter-i_inter-eq'
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_congr_Prop, i_inter_exists
+  pub from mathlib.Data.Set.Operations.Set use mem-rangeᵖ
+  pub from mathlib.Order.SetNotation.Set use i_inter
 
-pub mod DFunLike where
-  abbrev pub via_resolution_zero {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : FunLike
-        (α₂ →ᶜ ↥ᵀᴿ (TopRep.resolution_x {ℓ, κ, μ} a 0))
-        α₂
-        (↥ᵀᴿ (TopRep.resolution_x {ℓ, κ, μ} a 0)))
-      → DFunLike
-          (↥ᵀᴿ ((TopRep.resolution' {ℓ, κ, μ} a).X 0))
-          α₂
-          λ _. ↥ᵀᴿ (TopRep.resolution_x {ℓ, κ, μ} a 0)
-  via_resolution_zero x = record {
-    coe' = λ a. x.coe' (⇓ a);
-    coe_injective' = unfold TopRep-V in x.coe_injective';
-  }
+mod TopModuleCat where
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.ModuleCat.Topology.Basic.TopModuleCat.Hom use hom
 
-pub mod Membership where
-  abbrev pub via_continuous_map {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : Membership
-        (↥ᵀᴿ ((TopRep.resolution' {ℓ, κ, μ} a).X 0))
-        (Submodule α₁ (↥ᵀᴿ ((TopRep.resolution' {ℓ, κ, μ} a).X 0))))
-      → Membership (α₂ →ᶜ ↥ᵀᴿ a) (Submodule α₁ (↥ᵀᴿ ((TopRep.resolution' {ℓ, κ, μ} a).X 0)))
-  via_continuous_map x = record { mem = λ a i. x.mem a (⇑ i) }
+pub mod ContinuousCohomology where
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} where
+    -- The Tate–Shafarevich group of a Galois module.
+    unfoldable pub tate_shafarevich {μ} :
+        ⦃fK : Field K⦄ (f : V → Type ℓ) ⦃cf : (a : V) → Coded (f a)⦄ ⦃ff : (v : V) → Field (f v)⦄
+        ⦃algKf : (v : V) → Algebra K (f v)⦄
+        (A : TopRep {0, ℓ, ℓ ⊔ μ} ℤ (Field.AbsoluteGaloisGroup K)) (n : ℕ)
+        → AddSubgroup (↥ᴹ (continuous_cohomology {0, ℓ, μ} n A).to_module_cat)
+    tate_shafarevich f A n = ⨅ λ (v : V). AddMonoidHom.ker (
+        LinearMap.to_add_monoid_hom
+          (TopModuleCat.Hom.hom (⇓ (
+              map {0, ℓ, μ} (Field.AbsoluteGaloisGroup.map (algebra_map K (f v)))
+                (𝟙⟨ TopRepᶜ ℤ (Field.AbsoluteGaloisGroup (f v)) ⟩ (
+                  TopRep.res
+                    (MonoidHom.of_class (Field.AbsoluteGaloisGroup.map (algebra_map K (f v)))) A))
+                n))).to_linear_map)
 
-pub mod TopologicalSpace where
-  abbrev pub via_top_module_cat_invariants {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : TopologicalSpace
-        (↥ (ContRepresentation.invariants (TopRep-ρ ((TopRep.resolution' {ℓ, κ, μ} a).X 0)))))
-      → TopologicalSpace (↥ᴹ ((TopRep.homogeneous_cochains {ℓ, κ, μ} a).X 0).to_module_cat)
-  via_top_module_cat_invariants x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold ModuleCat-carrier Set in x.is_open_inter';
-    is_open_s_union' = unfold ModuleCat-carrier Set in x.is_open_s_union';
-  }
+    mod _ {μ} ⦃cV : Coded V⦄ ⦃fK : Field K⦄ (f : V → Type ℓ) ⦃cf : (a : V) → Coded (f a)⦄
+        ⦃ff : (v : V) → Field (f v)⦄ ⦃algKf : (v : V) → Algebra K (f v)⦄
+        (A : TopRep {0, ℓ, ℓ ⊔ μ} ℤ (Field.AbsoluteGaloisGroup K)) (n : ℕ) where
+      pub coe-tate_shafarevich :
+          ⟦ tate_shafarevich {μ} f A n ⟧
+          ≡ ⋂ λ (y : V).
+            ⟦ AddMonoidHom.ker (
+              LinearMap.to_add_monoid_hom
+                (TopModuleCat.Hom.hom (⇓ (
+                    map {0, ℓ, μ}
+                      (Field.AbsoluteGaloisGroup.map (algebra_map K (f y)))
+                      (𝟙⟨ TopRepᶜ ℤ (Field.AbsoluteGaloisGroup (f y)) ⟩ (
+                        TopRep.res
+                          (MonoidHom.of_class (Field.AbsoluteGaloisGroup.map (algebra_map K (f y))))
+                          A))
+                      n))).to_linear_map) ⟧
+      unfolding AddSubmonoid.copy tate_shafarevich SetLike.coe i_inf
+      coe-tate_shafarevich =
+          ap Set.i_inter (
+            fun_ext λ x.
+              Set.i_inter_congr_Prop (subst El Set.mem-rangeᵖ, subst El (sym Set.mem-rangeᵖ))
+                (λ _. refl)
+              ∙ Set.i_inter_exists)
+          ∙ Set.i_inter-i_inter-eq'
 
-  abbrev pub via_nat {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : TopologicalSpace (α₂ →ᶜ ↥ᵀᴿ (TopRep.resolution_x {ℓ, κ, μ} a 0)))
-      → TopologicalSpace (↥ᵀᴿ ((TopRep.resolution' {ℓ, κ, μ} a).X 0))
-  via_nat x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇑ a''));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set TopRep-V in x.is_open_inter';
-    is_open_s_union' = unfold Set TopRep-V in x.is_open_s_union';
-  }
+      pub tate_shafarevich-eq-i_inf :
+          tate_shafarevich {μ} f A n
+          ≡ ⨅ λ (v : V). AddMonoidHom.ker (
+              LinearMap.to_add_monoid_hom
+                (TopModuleCat.Hom.hom (⇓ (
+                    map {0, ℓ, μ}
+                      (Field.AbsoluteGaloisGroup.map (algebra_map K (f v)))
+                      (𝟙⟨ TopRepᶜ ℤ (Field.AbsoluteGaloisGroup (f v)) ⟩ (
+                        TopRep.res
+                          (MonoidHom.of_class (Field.AbsoluteGaloisGroup.map (algebra_map K (f v))))
+                          A))
+                      n))).to_linear_map)
+      unfolding tate_shafarevich
+      tate_shafarevich-eq-i_inf = refl
 
-pub mod AddMonoid where
-  abbrev pub via_nat {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : AddMonoid (α₂ →ᶜ ↥ᵀᴿ (TopRep.resolution_x {ℓ, κ, μ} a 0)))
-      → AddMonoid (↥ᵀᴿ ((TopRep.resolution' {ℓ, κ, μ} a).X 0))
-  via_nat {a} x = record {
-    to_zero = record { zero = ⇑ (𝟘 ⦃i = x.to_zero⦄) };
-    to_add = record { add = λ a a''. ⇑ (⇓ a +⟬ x.to_add ⟭ ⇓ a'') };
-    add_assoc' = unfold TopRep-V in x.add_assoc';
-    zero_add' = unfold TopRep-V in x.zero_add';
-    add_zero' = unfold TopRep-V in x.add_zero';
-    to_nsmul = record { nsmul = λ a a''. ⇑ (x.to_nsmul.nsmul a (⇓ a'')) };
-    nsmul_zero' = unfold TopRep-V in x.nsmul_zero';
-    nsmul_succ' = unfold TopRep-V in x.nsmul_succ';
-  }
+      pub tate_shafarevich-eq-ker-pi :
+          tate_shafarevich {μ} f A n
+          ≡ AddMonoidHom.ker (
+              AddMonoidHom.pi λ (v : V).
+                LinearMap.to_add_monoid_hom
+                  (TopModuleCat.Hom.hom (⇓ (
+                      map {0, ℓ, μ}
+                        (Field.AbsoluteGaloisGroup.map (algebra_map K (f v)))
+                        (𝟙⟨ TopRepᶜ ℤ (Field.AbsoluteGaloisGroup (f v)) ⟩ (
+                          TopRep.res
+                            (MonoidHom.of_class (Field.AbsoluteGaloisGroup.map
+                                (algebra_map K (f v))))
+                            A))
+                        n))).to_linear_map)
+      unfolding AddMonoidHom.pi tate_shafarevich DFunLike.coe
+      tate_shafarevich-eq-ker-pi =
+          AddSubgroup.ext
+            λ x. simp (AddSubgroup.mem-i_inf, AddMonoidHom.mem-ker, funext_iff) Iff.rfl
 
-pub mod AddCommGroup where
-  abbrev pub via_nat {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : AddCommGroup (α₂ →ᶜ ↥ᵀᴿ (TopRep.resolution_x {ℓ, κ, μ} a 0)))
-      → AddCommGroup (↥ᵀᴿ ((TopRep.resolution' {ℓ, κ, μ} a).X 0))
-  via_nat {a} x = record {
-    to_add_group = record {
-      to_sub_neg_monoid = record {
-        to_add_monoid = AddMonoid.via_nat {ℓ, κ, μ} x.to_add_group.to_sub_neg_monoid.to_add_monoid;
-        to_neg = record { neg = λ a. ⇑ (-◌ ⦃i = x.to_add_group.to_sub_neg_monoid.to_neg⦄ (⇓ a)) };
-        to_sub = record {
-          sub = λ a a''. ⇑ (⇓ a -⟬ x.to_add_group.to_sub_neg_monoid.to_sub ⟭ ⇓ a'');
-        };
-        to_zsmul = record {
-          zsmul = λ a a''. ⇑ (x.to_add_group.to_sub_neg_monoid.to_zsmul.zsmul a (⇓ a''));
-        };
-        sub_eq_add_neg' = unfold TopRep-V in x.to_add_group.to_sub_neg_monoid.sub_eq_add_neg';
-        zsmul_zero'' = unfold TopRep-V in x.to_add_group.to_sub_neg_monoid.zsmul_zero'';
-        zsmul_succ'' = unfold TopRep-V in x.to_add_group.to_sub_neg_monoid.zsmul_succ'';
-        zsmul_neg'' = unfold TopRep-V in x.to_add_group.to_sub_neg_monoid.zsmul_neg'';
-      };
-      neg_add_cancel' = unfold TopRep-V in x.to_add_group.neg_add_cancel';
-    };
-    add_comm' = unfold TopRep-V in x.add_comm';
-  }
+      pub mem-tate_shafarevich : (x : ↥ᴹ (continuous_cohomology {0, ℓ, μ} n A).to_module_cat)
+          → x ∈ tate_shafarevich {μ} f A n ↔ (
+              (v : V)
+              → ⟦ TopModuleCat.Hom.hom (⇓ (
+                      map {0, ℓ, μ}
+                        (Field.AbsoluteGaloisGroup.map (algebra_map K (f v)))
+                        (𝟙⟨ TopRepᶜ ℤ (Field.AbsoluteGaloisGroup (f v)) ⟩ (
+                          TopRep.res
+                            (MonoidHom.of_class (Field.AbsoluteGaloisGroup.map
+                                (algebra_map K (f v))))
+                            A))
+                        n)) ⟧
+                  x
+                ≡ 𝟘)
+      unfolding tate_shafarevich DFunLike.coe LinearMap.to_add_monoid_hom
+      mem-tate_shafarevich x = simp (AddSubgroup.mem-i_inf, AddMonoidHom.mem-ker) Iff.rfl
 
-pub mod AddMonoid where
-  abbrev pub via_top_module_cat_invariants {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : AddMonoid
-        (↥ (ContRepresentation.invariants (TopRep-ρ ((TopRep.resolution' {ℓ, κ, μ} a).X 0)))))
-      → AddMonoid (↥ᴹ ((TopRep.homogeneous_cochains {ℓ, κ, μ} a).X 0).to_module_cat)
-  via_top_module_cat_invariants {a} x = record {
-    to_zero = record { zero = ⇑ (𝟘 ⦃i = x.to_zero⦄) };
-    to_add = record { add = λ a a''. ⇑ (⇓ a +⟬ x.to_add ⟭ ⇓ a'') };
-    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
-    zero_add' = unfold ModuleCat-carrier in x.zero_add';
-    add_zero' = unfold ModuleCat-carrier in x.add_zero';
-    to_nsmul = record { nsmul = λ a a''. ⇑ (x.to_nsmul.nsmul a (⇓ a'')) };
-    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
-    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
-  }
-
-pub mod AddCommGroup where
-  abbrev pub via_top_module_cat_invariants {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄ ⦃gα₂ : Group α₂⦄
-      ⦃tα₁ : TopologicalSpace α₁⦄ ⦃tα₂ : TopologicalSpace α₂⦄ ⦃tgα₂ : IsTopologicalGroup α₂⦄
-      {a : TopRep {ℓ, κ, κ ⊔ μ} α₁ α₂}
-      (x : AddCommGroup
-        (↥ (ContRepresentation.invariants (TopRep-ρ ((TopRep.resolution' {ℓ, κ, μ} a).X 0)))))
-      → AddCommGroup (↥ᴹ ((TopRep.homogeneous_cochains {ℓ, κ, μ} a).X 0).to_module_cat)
-  via_top_module_cat_invariants {a} x = record {
-    to_add_group = record {
-      to_sub_neg_monoid = record {
-        to_add_monoid =
-            AddMonoid.via_top_module_cat_invariants {ℓ, κ, μ}
-              x.to_add_group.to_sub_neg_monoid.to_add_monoid;
-        to_neg = record { neg = λ a. ⇑ (-◌ ⦃i = x.to_add_group.to_sub_neg_monoid.to_neg⦄ (⇓ a)) };
-        to_sub = record {
-          sub = λ a a''. ⇑ (⇓ a -⟬ x.to_add_group.to_sub_neg_monoid.to_sub ⟭ ⇓ a'');
-        };
-        to_zsmul = record {
-          zsmul = λ a a''. ⇑ (x.to_add_group.to_sub_neg_monoid.to_zsmul.zsmul a (⇓ a''));
-        };
-        sub_eq_add_neg' =
-            unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.sub_eq_add_neg';
-        zsmul_zero'' = unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.zsmul_zero'';
-        zsmul_succ'' = unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.zsmul_succ'';
-        zsmul_neg'' = unfold ModuleCat-carrier in x.to_add_group.to_sub_neg_monoid.zsmul_neg'';
-      };
-      neg_add_cancel' = unfold ModuleCat-carrier in x.to_add_group.neg_add_cancel';
-    };
-    add_comm' = unfold ModuleCat-carrier in x.add_comm';
-  }
+-- ── rulesets
+pub ruleset simps =
+    (ContinuousCohomology.mem-tate_shafarevich, ContinuousCohomology.coe-tate_shafarevich)

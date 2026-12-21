@@ -2,155 +2,193 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The codes of Lean's connectives, and the steps in and out of them, with every argument explicit.
-from mathlib.Base.Codes use El-coded, Π_coded, Σ_coded
-pub from mathlib.Base.Codes use U, U-coded, Ω_coded
-from mathlib.Base.Logic use ∀ᵖ, ∃ᵖ, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌
-from mathlib.Base.Prop use El-prop, prf
-pub from mathlib.Base.Prop use El, Ω, ⟪◌⟫
-pub from mathlib.Base.Sets.Iter use Coded
-from std.HLevel use ×_prop, Π_prop, ⊥_prop
-from std.Logic use inl, inr, ∥∥₁_map, ⊎_elim, ◌∨₁◌
-from std.Path use ◌≡◌
-pub mod Coded where
+-- Paths for the steps that Lean takes by computation and antt does not.
+-- Every argument is explicit.
+from mathlib.Base.Codes use U-set
+from mathlib.Base.Exact.Explicit use
+    Coded, El, El-coded', Eqᵖ, U, U-mk, Π_coded', Ω, ≡ᵖ_elim, ≡ᵖ_intro
+from mathlib.Base.Primitives use HEqᵖ', HEqᵖ-elim, HEqᵖ-intro, Point
+from mathlib.Base.Prop use Prf
+from mathlib.Base.Sets.Iter use V⁰
+from std.Equiv use iso_to_equiv, ◌≃◌
+from std.HLevel use prop→path_p, Π_prop
+from std.Path use Path, PathP, path_j, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Univalence use ua
+mod Coded where
   pub from mathlib.Base.Sets.Iter.Coded use set
-pub mod Prf where
-  pub from mathlib.Base.Prop.Prf use of_trunc, out, trunc
+pub mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl, refl
+mod Id where
+  pub from mathlib.Base.Sets.Iter.Id use prop
+mod Root where
+  pub from mathlib.Base.Exact.Explicit use U
 
--- ── codes
-abbrev pub Allᵖ {ℓ} : (A : Type ℓ) (P : A → Ω) → Ω
-Allᵖ A P = ∀ᵖ {α = A} P
+pub P-trans {ℓ} : (A : Type ℓ) (a b c : A) → a ≡ b → b ≡ c → a ≡ c
+P-trans A a b c p q = p ∙ q
 
-abbrev pub Existsᵖ {ℓ} : (A : Type ℓ) (P : A → Ω) → Ω
-Existsᵖ A P = ∃ᵖ {α = A} P
+-- the path, with its ends as they are written here
+pub P-same {ℓ} : (A : Type ℓ) (a b : A) → a ≡ b → a ≡ b
+P-same A a b p = p
 
-abbrev pub Eqᵖ {ℓ} : (A : Type ℓ) (a b : A) → Ω
-Eqᵖ A a b = ◌≡ᵖ◌ {A = A} a b
+pub P-sym {ℓ} : (A : Type ℓ) (a b : A) → a ≡ b → b ≡ a
+P-sym A a b p = sym p
 
-abbrev pub Andᵖ : (p q : Ω) → Ω
-Andᵖ = ◌∧ᵖ◌
+pub P-funext {ℓ κ} :
+    (A : Type ℓ) (B : A → Type κ) (f g : (x : A) → B x) → ((x : A) → f x ≡ g x) → f ≡ g
+P-funext A B f g h = λ i x. h x i
 
-abbrev pub Orᵖ : (p q : Ω) → Ω
-Orᵖ = ◌∨ᵖ◌
+pub El-cast : (p q : Ω) → p ≡ q → El p → El q
+El-cast p q e h = coe 0 1 (i. El (e i)) h
 
-abbrev pub Iffᵖ : (p q : Ω) → Ω
-Iffᵖ = ◌↔ᵖ◌
+pub El-over : (p q : Ω) (e : p ≡ q) → El p → (i : 𝕀) → El (e i)
+El-over p q e h i = coe 0 i (k. El (e k)) h
 
-abbrev pub Trueᵖ : Ω
-Trueᵖ = ⊤ᵖ
+-- between elements of two types
+abbrev pub H {ℓ} : (A : U {ℓ}) (a : A.carrier) (B : U {ℓ}) (b : B.carrier) → Type (ℓ + 1)
+H A a B b = Path Point (A, a) (B, b)
 
-abbrev pub Falseᵖ : Ω
-Falseᵖ = ⊥ᵖ
+pub H-refl {ℓ} : (A : U {ℓ}) (a : A.carrier) → H A a A a
+H-refl A a = refl
 
-abbrev pub Impᵖ : (p q : Ω) → Ω
-Impᵖ = ◌→ᵖ◌
+pub H-of {ℓ} : (A : U {ℓ}) (a b : A.carrier) → a ≡ b → H A a A b
+H-of A a b p = λ i. (A, p i)
 
-abbrev pub Notᵖ : (p : Ω) → Ω
-Notᵖ = ¬ᵖ◌
+pub H-trans {ℓ} :
+    (A : U {ℓ}) (a : A.carrier) (B : U {ℓ}) (b : B.carrier) (C : U {ℓ}) (c : C.carrier)
+    → H A a B b
+    → H B b C c
+    → H A a C c
+H-trans A a B b C c p q = p ∙ q
 
--- ── in and out
-pub ∀ᵖ_intro {ℓ} : (A : Type ℓ) (P : A → Ω) → ((x : A) → El (P x)) → El (∀ᵖ P)
-unfolding ∀ᵖ
-∀ᵖ_intro A P f = prf f
+pub H-sym {ℓ} : (A : U {ℓ}) (a : A.carrier) (B : U {ℓ}) (b : B.carrier) → H A a B b → H B b A a
+H-sym A a B b p = sym p
 
-pub ∀ᵖ_elim {ℓ} : (A : Type ℓ) (P : A → Ω) → El (∀ᵖ P) → (x : A) → El (P x)
-unfolding ∀ᵖ
-∀ᵖ_elim A P h = Prf.out (Π_prop λ x. El-prop (P x)) h
+pub H-over {ℓ} : (A : U {ℓ}) (a : A.carrier) (B : U {ℓ}) (b : B.carrier) (L : A ≡ B)
+    → H A a B b
+    → PathP (λ i. (L i).carrier) a b
+H-over A a B b L h =
+    subst {A = Path U A B} (λ q. PathP (λ i. (q i).carrier) a b) (U-set A B (λ i. (h i).0) L)
+      λ i. (h i).1
 
-pub ≡ᵖ_intro {ℓ} : (A : Type ℓ) (a b : A) → a ≡ b → El (a ≡ᵖ b)
-unfolding ◌≡ᵖ◌
-≡ᵖ_intro A a b e = prf e
+pub H-path {ℓ} : (A : U {ℓ}) (a b : A.carrier) → H A a A b → a ≡ b
+H-path A a b h = H-over A a A b refl h
 
-pub ≡ᵖ_elim {ℓ} : (A : Type ℓ) (c : Coded A) (a b : A) → El (a ≡ᵖ b) → a ≡ b
-unfolding ◌≡ᵖ◌
-≡ᵖ_elim A c a b h = Prf.out (Coded.set c a b) h
+-- the same steps, with the ends read off the paths
+abbrev pub P-line {ℓ} : (A : Type ℓ) (l : 𝕀 → A) → l 0 ≡ l 1
+P-line A l = λ i. l i
 
-pub ∧ᵖ_intro : (p q : Ω) → El p → El q → El (Andᵖ p q)
-unfolding ◌∧ᵖ◌
-∧ᵖ_intro p q hp hq = prf {P = El p × El q} (hp, hq)
+pub L-then {ℓ} : (A : Type ℓ) (l : 𝕀 → A) (m : (i : 𝕀) → A [ i = 0 ↦ l 1 ]) → l 0 ≡ m 1
+L-then A l m = P-trans A (l 0) (l 1) (m 1) (λ i. l i) λ i. m i
 
-and_out : (p q : Ω) → El (Andᵖ p q) → El p × El q
-unfolding ◌∧ᵖ◌
-and_out p q h = Prf.out (×_prop (El-prop p) (El-prop q)) h
+pub L-back {ℓ} : (A : Type ℓ) (l : 𝕀 → A) → l 1 ≡ l 0
+L-back A l = P-sym A (l 0) (l 1) λ i. l i
 
-pub ∧ᵖ_left : (p q : Ω) → El (Andᵖ p q) → El p
-∧ᵖ_left p q h = (and_out p q h).0
+pub L-in {ℓ} : (A : U {ℓ}) (l : 𝕀 → A.carrier) → Path Point (A, l 0) (A, l 1)
+L-in A l = λ i. (A, l i)
 
-pub ∧ᵖ_right : (p q : Ω) → El (Andᵖ p q) → El q
-∧ᵖ_right p q h = (and_out p q h).1
+pub L-on {ℓ} : (h : 𝕀 → Point {ℓ}) (L : (i : 𝕀) → U {ℓ} [ i = 0 ↦ (h 0).0 | i = 1 ↦ (h 1).0 ])
+    → PathP (λ i. (L i).carrier) (h 0).1 (h 1).1
+L-on h L = H-over (h 0).0 (h 0).1 (h 1).0 (h 1).1 L λ i. h i
 
-pub ↔ᵖ_intro : (p q : Ω) (f : El p → El q) (g : El q → El p) → El (Iffᵖ p q)
-unfolding ◌↔ᵖ◌
-↔ᵖ_intro p q f g = prf {P = (El p → El q) × (El q → El p)} (f, g)
+pub L-move : (e : 𝕀 → Ω) → El (e 0) → El (e 1)
+L-move e h = coe 0 1 (i. El (e i)) h
 
-iff_out : (p q : Ω) → El (Iffᵖ p q) → (El p → El q) × (El q → El p)
-unfolding ◌↔ᵖ◌
-iff_out p q h = Prf.out (×_prop (Π_prop λ _. El-prop q) (Π_prop λ _. El-prop p)) h
+pub L-over : (e : 𝕀 → Ω) → El (e 0) → (i : 𝕀) → El (e i)
+L-over e h i = coe 0 i (k. El (e k)) h
 
-pub ↔ᵖ_mp : (p q : Ω) → El (Iffᵖ p q) → El p → El q
-↔ᵖ_mp p q h = (iff_out p q h).0
+pub L-heq {ℓ} : (p q : 𝕀 → Point {ℓ})
+    → El (HEqᵖ' (p 0).0.carrier (p 0).0.coded (p 0).1 (q 0).0.carrier (q 0).0.coded (q 0).1)
+    → El (HEqᵖ' (p 1).0.carrier (p 1).0.coded (p 1).1 (q 1).0.carrier (q 1).0.coded (q 1).1)
+L-heq p q h = HEqᵖ-intro _ _ _ _ _ _ (L-back Point p ∙ HEqᵖ-elim _ _ _ _ _ _ h ∙ P-line Point q)
 
-pub ↔ᵖ_mpr : (p q : Ω) → El (Iffᵖ p q) → El q → El p
-↔ᵖ_mpr p q h = (iff_out p q h).1
+-- a record of one field, and the type of its field
+mod _ {ℓ} (W A : Type ℓ) (c : Coded A) (out : W → A) (box : A → W)
+    (η : (w : W) → Path W (box (out w)) w) (β : (a : A) → Path A (out (box a)) a)
+    (inj : (a b : W) → Prf (Path V⁰ (c.code (out a)) (c.code (out b))) → Id W a b) where
+  abbrev Box-equiv : W ≃ A
+  Box-equiv = iso_to_equiv {A = W} {B = A} (record { fun = out; inv = box; rinv = β; linv = η })
 
-pub ∃ᵖ_intro {ℓ κ} : (A : Type ℓ) (P : A → Ω) (Q : A → Type κ) (f : (x : A) → Q x → El (P x))
-    → ∥ ((x : A) × Q x) ∥₁
-    → El (∃ᵖ P)
-unfolding ∃ᵖ
-∃ᵖ_intro A P Q f h = Prf.of_trunc (∥∥₁_map h λ w. (w.0, f w.0 w.1))
+  pub mod Box where
+    pub H : (x : W)
+        → mathlib.Base.Exact.Paths.H
+            (U-mk W (record { code = λ w. c.code (out w); inj = inj }))
+            x
+            (U-mk A c)
+            (out x)
+    H x =
+        let code : (i : 𝕀) → ua Box-equiv i → V⁰ {ℓ} = λ i v. c.code (vproj i v Box-equiv) in
+        let Inj : 𝕀 → Type ℓ = λ i.
+          (a b : ua Box-equiv i) → Prf (Path V⁰ (code i a) (code i b)) → Id (ua Box-equiv i) a b in
+        let on : PathP Inj inj c.inj =
+          prop→path_p Inj (Π_prop λ a. Π_prop λ b. Π_prop λ p. Id.prop A (Coded.set c) a b) _ _ in
+        λ i. (U-mk (ua Box-equiv i) (record { code = code i; inj = on i }), vin i x (out x))
 
-pub ∃ᵖ_elim {ℓ κ} : (A : Type ℓ) (P : A → Ω) (Q : A → Type κ) (f : (x : A) → El (P x) → Q x)
-    → El (∃ᵖ P)
-    → ∥ ((x : A) × Q x) ∥₁
-unfolding ∃ᵖ
-∃ᵖ_elim A P Q f h = ∥∥₁_map (Prf.trunc h) λ w. (w.0, f w.0 w.1)
+    pub path : Path U (U-mk W (record { code = λ w. c.code (out w); inj = inj })) (U-mk A c)
+    path =
+        let code : (i : 𝕀) → ua Box-equiv i → V⁰ {ℓ} = λ i v. c.code (vproj i v Box-equiv) in
+        let Inj : 𝕀 → Type ℓ = λ i.
+          (a b : ua Box-equiv i) → Prf (Path V⁰ (code i a) (code i b)) → Id (ua Box-equiv i) a b in
+        let on : PathP Inj inj c.inj =
+          prop→path_p Inj (Π_prop λ a. Π_prop λ b. Π_prop λ p. Id.prop A (Coded.set c) a b) _ _ in
+        λ i. U-mk (ua Box-equiv i) (record { code = code i; inj = on i })
 
-pub ∨ᵖ_intro {κ μ} :
-    (p q : Ω) (X : Type κ) (Y : Type μ) (f : X → El p) (g : Y → El q) → X ∨₁ Y → El (Orᵖ p q)
-unfolding ◌∨ᵖ◌
-∨ᵖ_intro p q X Y f g h = Prf.of_trunc (∥∥₁_map h (⊎_elim (λ x. inl (f x)) λ y. inr (g y)))
+pub mod Pi where
+  abbrev pub U {ℓ κ} : (A : Root.U {ℓ}) (B : A.carrier → Root.U {κ}) → Root.U {ℓ ⊔ κ}
+  U A B =
+      U-mk ((x : A.carrier) → (B x).carrier)
+        (Π_coded' A.carrier (λ x. (B x).carrier) A.coded λ x. (B x).coded)
 
-pub ∨ᵖ_elim {κ μ} :
-    (p q : Ω) (X : Type κ) (Y : Type μ) (f : El p → X) (g : El q → Y) → El (Orᵖ p q) → X ∨₁ Y
-unfolding ◌∨ᵖ◌
-∨ᵖ_elim p q X Y f g h = ∥∥₁_map (Prf.trunc h) (⊎_elim (λ x. inl (f x)) λ y. inr (g y))
+pub H-funext {ℓ κ} :
+    (A : U {ℓ}) (B C : A.carrier → U {κ}) (f : (x : A.carrier) → (B x).carrier)
+    (g : (x : A.carrier) → (C x).carrier)
+    → ((x : A.carrier) → H (B x) (f x) (C x) (g x))
+    → H (Pi.U A B) f (Pi.U A C) g
+H-funext A B C f g h = λ i. (Pi.U A λ x. (h x i).0, λ x. (h x i).1)
 
-pub ⊤ᵖ_intro : El Trueᵖ
-unfolding ⊤ᵖ
-⊤ᵖ_intro = prf {P = Unit {0}} tt
+-- a function, read on an equal domain
+pub H-back {ℓ κ} :
+    (A A' : U {ℓ}) (p : A ≡ A') (B : A.carrier → U {κ}) (f : (x : A.carrier) → (B x).carrier)
+    (back : A'.carrier → A.carrier)
+    → ((y : A'.carrier) → H A (back y) A' y)
+    → H (Pi.U A B) f (Pi.U A' λ y. B (back y)) λ y. f (back y)
+H-back A A' p B f =
+    path_j
+      (λ A' _.
+        (back : A'.carrier → A.carrier)
+        → ((y : A'.carrier) → H A (back y) A' y)
+        → H (Pi.U A B) f (Pi.U A' λ y. B (back y)) λ y. f (back y))
+      (λ back h.
+        let e : (y : A.carrier) → Path A.carrier y (back y) =
+          λ y. sym (H-path A (back y) y (h y)) in
+        λ i. (Pi.U A λ y. B (e y i), λ y. f (e y i)))
+      p
 
-pub ⊥ᵖ_intro : ⊥ → El Falseᵖ
-⊥ᵖ_intro x = absurd x
+abbrev pub El-U : (p : Ω) → U {0}
+El-U p = U-mk (El p) (El-coded' p)
 
-pub ⊥ᵖ_elim : El Falseᵖ → ⊥
-unfolding ⊥ᵖ
-⊥ᵖ_elim h = Prf.out ⊥_prop h
+pub H-back⁰ {κ} : (p q : Ω) (e : p ≡ q) (B : El p → U {κ}) (f : (x : El p) → (B x).carrier)
+    → H
+        (Pi.U (El-U p) B)
+        f
+        (Pi.U (El-U q) λ y. B (El-cast q p (sym e) y))
+        λ y. f (El-cast q p (sym e) y)
+H-back⁰ p q e B f =
+    λ i. (Pi.U (El-U (e i)) λ y. B (coe i 0 (k. El (e k)) y), λ y. f (coe i 0 (k. El (e k)) y))
 
-pub ¬ᵖ_intro : (p : Ω) → (El p → ⊥) → El (Notᵖ p)
-¬ᵖ_intro p f = ∀ᵖ_intro (El p) (λ _. Falseᵖ) λ h. ⊥ᵖ_intro (f h)
-
-pub ¬ᵖ_elim : (p : Ω) → El (Notᵖ p) → El p → ⊥
-¬ᵖ_elim p n h = ⊥ᵖ_elim (∀ᵖ_elim (El p) (λ _. Falseᵖ) n h)
-
-pub mod Prf where
-  -- a record of proofs and its code
-  pub intro {ℓ} : (R : Type ℓ) → R → El ⟪ R ⟫
-  intro R r = prf r
-
-  pub «elim» {ℓ} : (R : Type ℓ) → IsProp R → El ⟪ R ⟫ → R
-  «elim» R h e = out h e
-
--- ── coded types
-abbrev pub U-mk {ℓ} : (A : Type ℓ) (c : Coded A) → U {ℓ}
-U-mk A c = record { carrier = A; coded = c }
-
-abbrev pub Π_coded' {ℓ κ} :
-    (A : Type ℓ) (B : A → Type κ) (a : Coded A) (b : (x : A) → Coded (B x)) → Coded ((x : A) → B x)
-Π_coded' A B a b = Π_coded {α = A} {β = B} ⦃a = a⦄ ⦃b = b⦄
-
-abbrev pub Σ_coded' {ℓ κ} :
-    (A : Type ℓ) (B : A → Type κ) (a : Coded A) (b : (x : A) → Coded (B x)) → Coded ((x : A) × B x)
-Σ_coded' A B a b = Σ_coded {α = A} {β = B} ⦃a = a⦄ ⦃b = b⦄
-
-abbrev pub El-coded' : (p : Ω) → Coded (El p)
-El-coded' p = El-coded {p = p}
+pub mod Eq where
+  pub rec-H {ℓ κ} :
+      (α : Type κ) (cα : Coded α) (a : α) (M : (b : α) → El (Eqᵖ α a b) → U {ℓ})
+      (m : (M a (≡ᵖ_intro α a a (refl a))).carrier) (b : α) (t : El (Eqᵖ α a b))
+      → H
+          (M b t)
+          (rec {α = α} ⦃cα = cα⦄ {a = a} {motive = λ b t. (M b t).carrier} m {b = b} t)
+          (M a (≡ᵖ_intro α a a (refl a)))
+          m
+  rec-H α cα a M m b t =
+      path_j
+        (λ b _.
+          (t : El (Eqᵖ α a b))
+          → H (M b t) (rec {α = α} ⦃cα = cα⦄ {a = a} {motive = λ b t. (M b t).carrier} m {b = b} t)
+              (M a (≡ᵖ_intro α a a (refl a))) m)
+        (λ t. H-of (M a t) _ m (rec_refl α cα a (λ b t. (M b t).carrier) m t)) (≡ᵖ_elim α cα a b t)
+        t

@@ -2,23 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rewrite {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Meaning use ty_of
+mod Survey {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Left use all_left, tagged_left
+from Rattle.mir.specs.Walks use tagged_size
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.one_thread.specs.Pass use is_alone
 use Rattle.plain_atomics.crate.given {𝓁} as goal
-from Rattle.plain_atomics.specs.Rewriting use HasPair
-from RattleOneThread.Plain use is_integer
-from std.Bool use true
+from Rattle.plain_atomics.specs.Lemmas.Walking use AnyHasUpdate, none_spawn
+from Rattle.plain_atomics.specs.Rewriting use AddsIntegers
+from Rattle.plain_atomics.specs.Surveyed use Covers, HasUpdate
+from native.List use length
+from std.List use List
 from std.Path use ◌≡◌
 
-abbrev pub rewrite-find_pair : goal.rewrite-find_pair-given {0}
-rewrite-find_pair = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          is_integer (ty_of now.ty) ≡ true
-          → (position : ℕ) → position + 1 < index-at
-          → ¬ HasPair now.tys.now now.ty position;
+abbrev pub survey-add_variables : goal.survey-add_variables-given {0}
+survey-add_variables = record {
+  statements = λ now. record {
+    adds : AddsIntegers now.args.more.old now.more.old;
+    covers :
+        (last : List Ty)
+        → AddsIntegers now.more.old last
+        → Covers last (λ ty. AnyHasUpdate ty (tagged_left now.walk))
+        → Covers last λ ty. HasUpdate ty (body_of now.args.body);
+  };
+  statements-measure = λ now. tagged_size (tagged_left now.walk);
+}
+
+abbrev pub survey-is_alone : goal.survey-is_alone-given {0}
+survey-is_alone = record {
+  loop-statement =
+      λ now. is_alone (body_of now.args.body) ≡ none_spawn (all_left now.statement-iterator);
+  loop-statement-measure = λ now. length (all_left now.statement-iterator);
 }

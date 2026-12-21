@@ -1,442 +1,289 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Ra.Constructions.Opt — the option-lift, which adjoins a unit (paper Lemma 14)
-from Prim.Axiom use lem
-use collections.Part
-from collections.Part use Part, map, mem-map, mem-map_iff, mem-some, mem-some_iff, ◌∈◌, ◌∉◌
-from seplogic.Ra.Basic use IsCore, IsCore-unique, IsRa
+-- seplogic.Ra.Constructions.Prod — the product of two algebras (paper Lemma 13)
+from collections.Part use
+    Dom, Part, dom_prop, eq-some_iff, ext, get, map, mem-map_iff, mem-some_iff, mk, ◌∈◌
+from seplogic.Ra.Basic use IsCore, IsRa
 from seplogic.Ra.Pcs use
-    FpUpd₁, Idem, IsPcs, LocalUpd, OpDef, Pcs, le, le_of_eq, le_of_op, le_refl, mem-op_comm,
-    mem-op_prop, mk', op_assoc_left, ≼_prop, ◌↝◌
+    FpUpd₁, Idem, IsPcs, LocalUpd, OpDef, Pcs, le, le_of_eq, le_of_op, mem-op_comm, mk',
+    op_assoc_left, ≼_prop, ◌↝◌
 use seplogic.Ra.Pcs.Idem
-from seplogic.Ra.Ura use IsUra, Ura, mem-one-op, ucore, ucore-one
-from std.HLevel use Unit-prop, ×₃_prop, Π_prop, Σ_prop_path, ⊥_prop
-from std.Logic use dite, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop, ∨₁_prop, ◌↔◌, ◌∨₁◌
+from seplogic.Ra.Ura use IsUra, Ura, mem-one-op, mem-op-one
+from std.HLevel use ×_prop, Σ_set
+from std.Logic use ∥∥₁_elim, ∥∥₁_map₂, ∥∥₁_prop, ∨₁_prop, ◌↔◌
 use std.Logic.Or
-from std.Option use IsSome, Option, is_set, none, some, some-injective, some-ne-none
-from std.Path use Path, PathP, ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use Path, ap, fst_path, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ════════════════════════════════════ Option-lift (paper Lemma 14): adjoining a unit ════════════════════════════════════
-mod _ {ℓ} {A : Type ℓ} (◌·ᴬ◌ : A → A → Part {ℓ, ℓ} A) where
-  infixl 70 ◌·ᴬ◌
-  abbrev pub op : Option A → Option A → Part {ℓ, ℓ} (Option A)
-  op none y = Part.some y
-  op (some x) none = Part.some (some x)
-  op (some a) (some b) = map some (a ·ᴬ b)
+-- ════════════════════════════════════════ Product (paper Lemma 13) ════════════════════════════════════════
+mod _ {ℓa ℓb} {A : Type ℓa} {B : Type ℓb} (◌·ᴬ◌ : A → A → Part {ℓa, ℓa} A)
+    (◌·ᴮ◌ : B → B → Part {ℓb, ℓb} B) where
+  infixl 70 ◌·ᴬ◌ ◌·ᴮ◌
+  abbrev pub op : A × B → A × B → Part {ℓa ⊔ ℓb, ℓa ⊔ ℓb} (A × B)
+  op p q =
+      mk (Dom (p.0 ·ᴬ q.0) × Dom (p.1 ·ᴮ q.1))
+        (×_prop (dom_prop (p.0 ·ᴬ q.0)) (dom_prop (p.1 ·ᴮ q.1)))
+        λ h. (get (p.0 ·ᴬ q.0) h.0, get (p.1 ·ᴮ q.1) h.1)
 
-  infixl 70 ◌·ᵒ◌
-  abbrev ◌·ᵒ◌ : Option A → Option A → Part (Option A)
-  x ·ᵒ y = op x y
+  infixl 70 ◌·×◌
+  abbrev ◌·×◌ : A × B → A × B → Part (A × B)
+  p ·× q = op p q
 
-  pub op-none_left : (x : Option A) → none ·ᵒ x ≡ Part.some x
-  op-none_left x = refl
-
-  pub op-none_right : (x : Option A) → x ·ᵒ none ≡ Part.some x
-  op-none_right none = refl
-  op-none_right (some a) = refl
-
-  pub op-some-some : (a b : A) → some a ·ᵒ some b ≡ map some (a ·ᴬ b)
-  op-some-some a b = refl
-
-  pub mem-none-op : (x : Option A) → x ∈ none ·ᵒ x
-  mem-none-op x = mem-some x
-
-  pub mem-op-none : (x : Option A) → x ∈ x ·ᵒ none
-  mem-op-none none = mem-some {α = Option A} none
-  mem-op-none (some a) = mem-some {α = Option A} (some a)
-
-  pub some-mem-op-some_iff :
-      {a b c : A} → (◌∈◌ {α = Option A} (some c) (some a ·ᵒ some b)) ↔ (c ∈ a ·ᴬ b)
-  some-mem-op-some_iff {a} {b} {c} =
-      (λ m. subst (λ (z : A). z ∈ a ·ᴬ b) (some-injective (t m).0 c (t m).2) (t m).1,
-        λ h. mem-map {β = Option A} some (a ·ᴬ b) h)
+  pub mem-op_iff : {p q r : A × B} → (r ∈ p ·× q) ↔ ((r.0 ∈ p.0 ·ᴬ q.0) × (r.1 ∈ p.1 ·ᴮ q.1))
+  mem-op_iff {p} {q} {r} = (λ m. ((m.0.0, fst_path m.1), (m.0.1, snd_path' m.1)),
+      λ t. ((t.0.0, t.1.0), λ i. (t.0.1 i, t.1.1 i)))
     where
-      t :
-          ◌∈◌ {α = Option A} (some c) (some a ·ᵒ some b)
-          → (z : A) × (z ∈ a ·ᴬ b) × (Path (Option A) (some z) (some c))
-      t m = (mem-map_iff {β = Option A} some (a ·ᴬ b)).0 m
+      -- the second component of a path of pairs in a non-dependent product
+      snd_path' : {u v : A × B} → u ≡ v → u.1 ≡ v.1
+      snd_path' e = λ i. (e i).1
 
-  pub none-not_mem-op-some : (a : A) (y : Option A) → ◌∉◌ {α = Option A} none (some a ·ᵒ y)
-  none-not_mem-op-some a none m = some-ne-none a m.1
-  none-not_mem-op-some a (some b) m = some-ne-none t.0 t.2
-    where
-      t : (z : A) × (z ∈ a ·ᴬ b) × (Path (Option A) (some z) none)
-      t = (mem-map_iff {β = Option A} some (a ·ᴬ b)).0 m
+  pub mk-mem-op : {a a' x : A} {b b' y : B}
+      → x ∈ a ·ᴬ a'
+      → y ∈ b ·ᴮ b'
+      → ◌∈◌ {α = A × B} (x, y) ((a, b) ·× (a', b'))
+  mk-mem-op ha hb = ((ha.0, hb.0), λ i. (ha.1 i, hb.1 i))
 
-  pub none-mem-op_iff : {x y : Option A}
-      → (◌∈◌ {α = Option A} none (x ·ᵒ y)) ↔ ((Path (Option A) x none) × (Path (Option A) y none))
-  none-mem-op_iff {x = none} {y} = (λ m. (refl, m.1),
-      λ e.
-        subst (λ (w : Option A). ◌∈◌ {α = Option A} none (none ·ᵒ w)) (sym e.1) (mem-none-op none))
-  none-mem-op_iff {x = some a} {y} =
-      (λ m. absurd (none-not_mem-op-some a y m), λ e. absurd (some-ne-none a e.0))
+  pub OpDef-iff : {p q : A × B} → OpDef ◌·×◌ p q ↔ (OpDef ◌·ᴬ◌ p.0 q.0 × OpDef ◌·ᴮ◌ p.1 q.1)
+  OpDef-iff = (λ h. h, λ h. h)
 
-  pub OpDef-some-some_iff : {a b : A} → OpDef ◌·ᵒ◌ (some a) (some b) ↔ OpDef ◌·ᴬ◌ a b
-  OpDef-some-some_iff = (λ h. h, λ h. h)
+  pub Idem-iff : {p : A × B} → Idem ◌·×◌ p ↔ (Idem ◌·ᴬ◌ p.0 × Idem ◌·ᴮ◌ p.1)
+  Idem-iff {p} = mem-op_iff {p = p} {q = p} {r = p}
 
-  abbrev pub IsSome-eq_of_mem-op :
-      (x y : Option A) {c : Option A} → c ∈ x ·ᵒ y → IsSome c ↔ (IsSome x ∨₁ IsSome y)
-  IsSome-eq_of_mem-op none y {c} m = (λ hc. Or.inr (subst IsSome (sym m.1) hc),
-      λ d. subst IsSome m.1 (Or.elim (IsSome-prop y) d (λ e. absurd e) λ e. e))
-    where
-      IsSome-prop : (o : Option A) → IsProp (IsSome o)
-      IsSome-prop none = ⊥_prop
-      IsSome-prop (some a) = Unit-prop
-  IsSome-eq_of_mem-op (some a) none {c} m = (λ hc. Or.inl tt, λ d. subst IsSome m.1 tt)
-  IsSome-eq_of_mem-op (some a) (some b) {c} m = (λ hc. Or.inl tt, λ d. subst IsSome t.2 tt)
-    where
-      t : (z : A) × (z ∈ a ·ᴬ b) × (Path (Option A) (some z) c)
-      t = (mem-map_iff {β = Option A} some (a ·ᴬ b)).0 m
+  pub le-fst : {p q : A × B} → le ◌·×◌ p q → le ◌·ᴬ◌ p.0 q.0
+  le-fst {p} {q} h =
+      Or.elim ∨₁_prop h (λ e. le_of_eq ◌·ᴬ◌ (ap (λ (u : A × B). u.0) e))
+        λ hc. ∥∥₁_elim hc (≼_prop ◌·ᴬ◌ p.0 q.0) λ t. le_of_op ◌·ᴬ◌ (mem-op_iff.0 t.1).0
 
-  pub Idem-none : Idem ◌·ᵒ◌ none
-  Idem-none = mem-some {α = Option A} none
+  pub le-snd : {p q : A × B} → le ◌·×◌ p q → le ◌·ᴮ◌ p.1 q.1
+  le-snd {p} {q} h =
+      Or.elim ∨₁_prop h (λ e. le_of_eq ◌·ᴮ◌ (ap (λ (u : A × B). u.1) e))
+        λ hc. ∥∥₁_elim hc (≼_prop ◌·ᴮ◌ p.1 q.1) λ t. le_of_op ◌·ᴮ◌ (mem-op_iff.0 t.1).1
 
-  pub Idem-some : {a : A} → Idem ◌·ᵒ◌ (some a) ↔ Idem ◌·ᴬ◌ a
-  Idem-some {a} = some-mem-op-some_iff
+  mod _ (𝓟ᴬ : IsPcs A ◌·ᴬ◌) (𝓟ᴮ : IsPcs B ◌·ᴮ◌) where
+    set_ab : IsSet (A × B)
+    set_ab = Σ_set 𝓟ᴬ.is_set λ a. 𝓟ᴮ.is_set
 
-  pub none-le : (x : Option A) → le ◌·ᵒ◌ none x
-  none-le x = Or.inr ∣ (x, mem-some x) ∣₁
+    𝓟ᴬ♭ : Pcs A
+    𝓟ᴬ♭ = record { op = ◌·ᴬ◌; is_pcs = 𝓟ᴬ }
 
-  pub some-le-some : {a b : A} → le ◌·ᴬ◌ a b → le ◌·ᵒ◌ (some a) (some b)
-  some-le-some {a} {b} h =
-      Or.elim ∨₁_prop h (λ e. le_of_eq ◌·ᵒ◌ (ap {B = Option A} some e))
-        λ hc.
-          ∥∥₁_elim hc (≼_prop ◌·ᵒ◌ (some a) (some b))
-            λ t. le_of_op ◌·ᵒ◌ {c = some t.0} (some-mem-op-some_iff.1 t.1)
+    𝓟ᴮ♭ : Pcs B
+    𝓟ᴮ♭ = record { op = ◌·ᴮ◌; is_pcs = 𝓟ᴮ }
 
-  mod _ (𝓟 : IsPcs A ◌·ᴬ◌) where
-    set_o : IsSet (Option A)
-    set_o = is_set 𝓟.is_set
-
-    pub le-none : {x : Option A} → le ◌·ᵒ◌ x none → Path (Option A) x none
-    le-none {x} h =
-        Or.elim (set_o x none) h (λ e. e)
-          λ hc. ∥∥₁_elim hc (set_o x none) λ t. ((none-mem-op_iff {x = x} {y = t.0}).0 t.1).0
-
-    pub le-some : {a : A} {x : Option A}
-        → le ◌·ᵒ◌ (some a) x
-        → (b : A) × (Path (Option A) x (some b)) × le ◌·ᴬ◌ a b
-    le-some {a} {x} h =
-        Or.elim (target_prop x) h (λ e. (a, sym e, le_refl ◌·ᴬ◌ a))
-          λ hc. ∥∥₁_elim hc (target_prop x) λ t. frame t.0 t.1
+    unfoldable pub inst_pcs : IsPcs (A × B) ◌·×◌
+    unfolding 𝓟ᴬ♭ 𝓟ᴮ♭ set_ab
+    inst_pcs = mk' ◌·×◌ set_ab comm assoc
       where
-        target_prop : (x : Option A) → IsProp ((b : A) × (Path (Option A) x (some b)) × le ◌·ᴬ◌ a b)
-        target_prop x s t = λ i. (e i, set_o' i, ≼' i)
+        comm : (p q r : A × B) → r ∈ p ·× q → r ∈ q ·× p
+        comm p q r m = mem-op_iff.1 ((mem-op_comm 𝓟ᴬ♭).0 t.0, (mem-op_comm 𝓟ᴮ♭).0 t.1)
           where
-            e : s.0 ≡ t.0
-            e = some-injective s.0 t.0 (sym s.1 ∙ t.1)
+            t : (r.0 ∈ p.0 ·ᴬ q.0) × (r.1 ∈ p.1 ·ᴮ q.1)
+            t = mem-op_iff.0 m
 
-            set_o' : PathP (λ i. Path (Option A) x (some (e i))) s.1 t.1
-            set_o' = is_prop→PathP' λ i. set_o x (some (e i))
+        assoc : (p q r pq d : A × B)
+            → pq ∈ p ·× q
+            → d ∈ pq ·× r
+            → (qr : A × B) × (qr ∈ q ·× r) × (d ∈ p ·× qr)
+        assoc p q r pq d hpq hd =
+            ((u₁.0, u₂.0), mem-op_iff.1 (u₁.1, u₂.1), mem-op_iff.1 (u₁.2, u₂.2))
+          where
+            s : (pq.0 ∈ p.0 ·ᴬ q.0) × (pq.1 ∈ p.1 ·ᴮ q.1)
+            s = mem-op_iff.0 hpq
+
+            t : (d.0 ∈ pq.0 ·ᴬ r.0) × (d.1 ∈ pq.1 ·ᴮ r.1)
+            t = mem-op_iff.0 hd
+
+            u₁ : (qr₁ : A) × (qr₁ ∈ q.0 ·ᴬ r.0) × (d.0 ∈ p.0 ·ᴬ qr₁)
+            u₁ = op_assoc_left 𝓟ᴬ♭ s.0 t.0
+
+            u₂ : (qr₂ : B) × (qr₂ ∈ q.1 ·ᴮ r.1) × (d.1 ∈ p.1 ·ᴮ qr₂)
+            u₂ = op_assoc_left 𝓟ᴮ♭ s.1 t.1
+
+    pub le_of_Idem : {p : A × B} {a : A} {b : B}
+        → Idem ◌·ᴬ◌ p.0
+        → Idem ◌·ᴮ◌ p.1
+        → le ◌·ᴬ◌ p.0 a
+        → le ◌·ᴮ◌ p.1 b
+        → le ◌·×◌ p (a, b)
+    unfolding 𝓟ᴬ♭ 𝓟ᴮ♭
+    le_of_Idem {p} {a} {b} hi hj hia hjb =
+        ∥∥₁_elim (Idem.le_witness 𝓟ᴬ♭ hi hia) (≼_prop ◌·×◌ p (a, b)) λ s.
+          ∥∥₁_elim (Idem.le_witness 𝓟ᴮ♭ hj hjb) (≼_prop ◌·×◌ p (a, b))
+            λ t. le_of_op ◌·×◌ {c = (s.0, t.0)} ((s.1.0, t.1.0), λ i. (s.1.1 i, t.1.1 i))
+
+  mod _ (𝓡ᴬ : IsRa A ◌·ᴬ◌) (𝓡ᴮ : IsRa B ◌·ᴮ◌) where
+    unfoldable pub inst_ra : IsRa (A × B) ◌·×◌
+    unfolding inst_pcs
+    inst_ra = record { is_pcs = inst_pcs 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs; mi = mi' }
+      where
+        mi' : (p q : A × B) → le ◌·×◌ q p → Idem ◌·×◌ q → (m : A × B) × IsCore ◌·×◌ p m
+        mi' p q hle hid = ((i.0, j.0), (below, mem-op_iff.1 (i.1.1, j.1.1), greatest))
+          where
+            hid' : Idem ◌·ᴬ◌ q.0 × Idem ◌·ᴮ◌ q.1
+            hid' = Idem-iff.0 hid
+
+            i : (i : A) × IsCore ◌·ᴬ◌ p.0 i
+            i = 𝓡ᴬ.mi p.0 q.0 (le-fst hle) hid'.0
+
+            j : (j : B) × IsCore ◌·ᴮ◌ p.1 j
+            j = 𝓡ᴮ.mi p.1 q.1 (le-snd hle) hid'.1
+
+            below : le ◌·×◌ (i.0, j.0) p
+            below = le_of_Idem 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs i.1.1 j.1.1 i.1.0 j.1.0
+
+            greatest : (r : A × B) → le ◌·×◌ r p → Idem ◌·×◌ r → le ◌·×◌ r (i.0, j.0)
+            greatest r hr hrd =
+                le_of_Idem 𝓡ᴬ.is_pcs 𝓡ᴮ.is_pcs hrd'.0 hrd'.1 (i.1.2 r.0 (le-fst hr) hrd'.0)
+                  (j.1.2 r.1 (le-snd hr) hrd'.1)
               where
-                is_prop→PathP' :
-                    ((i : 𝕀) → IsProp (Path (Option A) x (some (e i))))
-                    → PathP (λ i. Path (Option A) x (some (e i))) s.1 t.1
-                is_prop→PathP' h = λ i.
-                    h i (coe 0 i (k. Path (Option A) x (some (e k))) s.1)
-                      (coe 1 i (k. Path (Option A) x (some (e k))) t.1) i
+                hrd' : Idem ◌·ᴬ◌ r.0 × Idem ◌·ᴮ◌ r.1
+                hrd' = Idem-iff.0 hrd
 
-            ≼' : PathP (λ i. le ◌·ᴬ◌ a (e i)) s.2 t.2
-            ≼' = λ i.
-                ≼_prop ◌·ᴬ◌ a (e i) (coe 0 i (k. le ◌·ᴬ◌ a (e k)) s.2)
-                  (coe 1 i (k. le ◌·ᴬ◌ a (e k)) t.2) i
+  pub fp_upd₁ :
+      {a a' : A} {b b' : B} → FpUpd₁ ◌·ᴬ◌ a a' → FpUpd₁ ◌·ᴮ◌ b b' → FpUpd₁ ◌·×◌ (a, b) (a', b')
+  fp_upd₁ ha hb fr hfr = (ha fr.0 hfr.0, hb fr.1 hfr.1)
 
-        frame : (c : Option A)
-            → ◌∈◌ {α = Option A} x (some a ·ᵒ c)
-            → (b : A) × (Path (Option A) x (some b)) × le ◌·ᴬ◌ a b
-        frame none m = (a, sym m.1, le_refl ◌·ᴬ◌ a)
-        frame (some c) m = (u.0, sym u.2, Or.inr ∣ (c, u.1) ∣₁)
-          where
-            u : (b : A) × (b ∈ a ·ᴬ c) × (Path (Option A) (some b) x)
-            u = (mem-map_iff {β = Option A} some (a ·ᴬ c)).0 m
-
-    pub some-le-some_iff : {a b : A} → le ◌·ᵒ◌ (some a) (some b) ↔ le ◌·ᴬ◌ a b
-    some-le-some_iff {a} {b} =
-        (λ h. subst (λ (z : A). le ◌·ᴬ◌ a z) (some-injective (t h).0 b (sym (t h).1)) (t h).2,
-          some-le-some)
-      where
-        t : le ◌·ᵒ◌ (some a) (some b) → (c : A) × (Path (Option A) (some b) (some c)) × le ◌·ᴬ◌ a c
-        t h = le-some {a = a} {x = some b} h
-
-    𝓟♭ : Pcs A
-    𝓟♭ = record { op = ◌·ᴬ◌; is_pcs = 𝓟 }
-
-    pub inst_pcs : IsPcs (Option A) ◌·ᵒ◌
-    unfolding 𝓟♭
-    inst_pcs = mk' ◌·ᵒ◌ set_o comm assoc
-      where
-        comm : (x y c : Option A) → c ∈ x ·ᵒ y → c ∈ y ·ᵒ x
-        comm none none c m = m
-        comm none (some b) c m = m
-        comm (some a) none c m = m
-        comm (some a) (some b) c m =
-            (mem-map_iff {β = Option A} some (b ·ᴬ a)).1 (t.0, (mem-op_comm 𝓟♭).0 t.1, t.2)
-          where
-            t : (z : A) × (z ∈ a ·ᴬ b) × (Path (Option A) (some z) c)
-            t = (mem-map_iff {β = Option A} some (a ·ᴬ b)).0 m
-
-        assoc : (x y z xy d : Option A)
-            → xy ∈ x ·ᵒ y
-            → d ∈ xy ·ᵒ z
-            → (yz : Option A) × (yz ∈ y ·ᵒ z) × (d ∈ x ·ᵒ yz)
-        assoc none y z xy d hxy hd =
-            (d, subst (λ (w : Option A). d ∈ w ·ᵒ z) (sym hxy.1) hd, mem-none-op d)
-        assoc (some x) none z xy d hxy hd =
-            (z, mem-none-op z, subst (λ (w : Option A). d ∈ w ·ᵒ z) (sym hxy.1) hd)
-        assoc (some x) (some y) none xy d hxy hd = (some y, mem-op-none (some y),
-            subst (λ (w : Option A). w ∈ some x ·ᵒ some y) hd'.1
-              (mem-map {β = Option A} some (x ·ᴬ y) t.1))
-          where
-            t : (w : A) × (w ∈ x ·ᴬ y) × (Path (Option A) (some w) xy)
-            t = (mem-map_iff {β = Option A} some (x ·ᴬ y)).0 hxy
-
-            -- d ∈ xy ·ᵒ none with xy = some w: d = some w
-            hd' : d ∈ some t.0 ·ᵒ none
-            hd' = subst (λ (w : Option A). d ∈ w ·ᵒ none) (sym t.2) hd
-        assoc (some x) (some y) (some z) xy d hxy hd = (some s.0,
-            mem-map {β = Option A} some (y ·ᴬ z) s.1,
-            subst (λ (w : Option A). w ∈ some x ·ᵒ some s.0) u.2
-              (mem-map {β = Option A} some (x ·ᴬ s.0) s.2))
-          where
-            t : (w : A) × (w ∈ x ·ᴬ y) × (Path (Option A) (some w) xy)
-            t = (mem-map_iff {β = Option A} some (x ·ᴬ y)).0 hxy
-
-            hd' : d ∈ some t.0 ·ᵒ some z
-            hd' = subst (λ (w : Option A). d ∈ w ·ᵒ some z) (sym t.2) hd
-
-            u : (v : A) × (v ∈ t.0 ·ᴬ z) × (Path (Option A) (some v) d)
-            u = (mem-map_iff {β = Option A} some (t.0 ·ᴬ z)).0 hd'
-
-            s : (yz : A) × (yz ∈ y ·ᴬ z) × (u.0 ∈ x ·ᴬ yz)
-            s = op_assoc_left 𝓟♭ t.1 u.1
-
-    pub LocalUpd-some : {a b a' b' : A}
-        → LocalUpd ◌·ᴬ◌ a b a' b'
-        → LocalUpd ◌·ᵒ◌ (some a) (some b) (some a') (some b')
-    LocalUpd-some {a} {b} {a'} {b'} h = (some-le-some h.0, step)
-      where
-        step : (c bc : Option A)
-            → bc ∈ some b ·ᵒ c
-            → le ◌·ᵒ◌ bc (some a)
-            → (bc' : Option A) × (bc' ∈ some b' ·ᵒ c) × le ◌·ᵒ◌ bc' (some a')
-        step none bc m hle = (some b', mem-op-none (some b'), some-le-some h.0)
-        step (some c) bc m hle = (some v.0, mem-map {β = Option A} some (b' ·ᴬ c) v.1,
-            some-le-some {a = v.0} {b = a'} v.2)
-          where
-            t : (bc₀ : A) × (bc₀ ∈ b ·ᴬ c) × (Path (Option A) (some bc₀) bc)
-            t = (mem-map_iff {β = Option A} some (b ·ᴬ c)).0 m
-
-            hle' : le ◌·ᴬ◌ t.0 a
-            hle' = some-le-some_iff.0 (subst (λ (w : Option A). le ◌·ᵒ◌ w (some a)) (sym t.2) hle)
-
-            v : (bc' : A) × (bc' ∈ b' ·ᴬ c) × le ◌·ᴬ◌ bc' a'
-            v = h.1 c t.0 t.1 hle'
-
-    pub LocalUpd-alloc : {a' b' : A} → le ◌·ᴬ◌ b' a' → LocalUpd ◌·ᵒ◌ none none (some a') (some b')
-    LocalUpd-alloc {a'} {b'} h = (some-le-some h, step)
-      where
-        step : (c bc : Option A)
-            → bc ∈ none ·ᵒ c
-            → le ◌·ᵒ◌ bc none
-            → (bc' : Option A) × (bc' ∈ some b' ·ᵒ c) × le ◌·ᵒ◌ bc' (some a')
-        step c bc m hle =
-            subst
-              (λ (w : Option A). (bc' : Option A) × (bc' ∈ some b' ·ᵒ w) × le ◌·ᵒ◌ bc' (some a'))
-              c_none (some b', mem-op-none (some b'), some-le-some h)
-          where
-            -- bc = c (from none ·ᵒ c = some c) and bc = none (from bc ≼ none): c = none
-            c_none : Path (Option A) none c
-            c_none = sym (le-none (subst (λ (w : Option A). le ◌·ᵒ◌ w none) (sym m.1) hle))
-
-    pub LocalUpd-free :
-        {a b : A} → ((c : A) → ¬ OpDef ◌·ᴬ◌ b c) → LocalUpd ◌·ᵒ◌ (some a) (some b) none none
-    LocalUpd-free {a} {b} hb = (none-le none, step)
-      where
-        step : (c bc : Option A)
-            → bc ∈ some b ·ᵒ c
-            → le ◌·ᵒ◌ bc (some a)
-            → (bc' : Option A) × (bc' ∈ none ·ᵒ c) × le ◌·ᵒ◌ bc' none
-        step none bc m hle = (none, mem-op-none none, none-le none)
-        step (some c) bc m hle = absurd (hb c m.0)
-
-    pub fp_upd₁-some : {a b : A} → FpUpd₁ ◌·ᴬ◌ a b → FpUpd₁ ◌·ᵒ◌ (some a) (some b)
-    fp_upd₁-some {a} {b} h = step
-      where
-        step : (f : Option A) → OpDef ◌·ᵒ◌ (some a) f → OpDef ◌·ᵒ◌ (some b) f
-        step none hf = tt
-        step (some f) hf = h f hf
-
-  mod _ (ε : A) (𝓤 : IsUra A ◌·ᴬ◌ ε) where
-    𝓟' : IsPcs A ◌·ᴬ◌
-    𝓟' = 𝓤.is_ra.is_pcs
-
-    pub LocalUpd-mint :
-        {a a' b' : A} → LocalUpd ◌·ᴬ◌ a ε a' b' → LocalUpd ◌·ᵒ◌ (some a) none (some a') (some b')
-    LocalUpd-mint {a} {a'} {b'} h = (some-le-some h.0, step)
-      where
-        step : (c bc : Option A)
-            → bc ∈ none ·ᵒ c
-            → le ◌·ᵒ◌ bc (some a)
-            → (bc' : Option A) × (bc' ∈ some b' ·ᵒ c) × le ◌·ᵒ◌ bc' (some a')
-        step c bc m hle = go c (subst (λ (w : Option A). le ◌·ᵒ◌ w (some a)) (sym m.1) hle)
-          where
-            go : (c : Option A)
-                → le ◌·ᵒ◌ c (some a)
-                → (bc' : Option A) × (bc' ∈ some b' ·ᵒ c) × le ◌·ᵒ◌ bc' (some a')
-            go none hc = (some b', mem-op-none (some b'), some-le-some h.0)
-            go (some c) hc = (some v.0, mem-map {β = Option A} some (b' ·ᴬ c) v.1,
-                some-le-some {a = v.0} {b = a'} v.2)
-              where
-                v : (bc' : A) × (bc' ∈ b' ·ᴬ c) × le ◌·ᴬ◌ bc' a'
-                v =
-                    h.1 c c (mem-one-op (record { op = ◌·ᴬ◌; one = ε; is_ura = 𝓤 }) c)
-                      ((some-le-some_iff 𝓟').0 hc)
-
-    pub LocalUpd-consume :
-        {a b a' : A} → LocalUpd ◌·ᴬ◌ a b a' ε → LocalUpd ◌·ᵒ◌ (some a) (some b) (some a') none
-    LocalUpd-consume {a} {b} {a'} h = (none-le (some a'), step)
-      where
-        step : (c bc : Option A)
-            → bc ∈ some b ·ᵒ c
-            → le ◌·ᵒ◌ bc (some a)
-            → (bc' : Option A) × (bc' ∈ none ·ᵒ c) × le ◌·ᵒ◌ bc' (some a')
-        step none bc m hle = (none, mem-none-op none, none-le (some a'))
-        step (some c) bc m hle = (some c, mem-none-op (some c),
-            subst (λ (z : A). le ◌·ᵒ◌ (some z) (some a')) bc'_c
-              (some-le-some {a = v.0} {b = a'} v.2))
-          where
-            t : (bc₀ : A) × (bc₀ ∈ b ·ᴬ c) × (Path (Option A) (some bc₀) bc)
-            t = (mem-map_iff {β = Option A} some (b ·ᴬ c)).0 m
-
-            v : (bc' : A) × (bc' ∈ ε ·ᴬ c) × le ◌·ᴬ◌ bc' a'
-            v = h.1 c t.0 t.1 (
-                (some-le-some_iff 𝓟').0
-                  (subst (λ (w : Option A). le ◌·ᵒ◌ w (some a)) (sym t.2) hle))
-
-            -- ε ·ᴬ c = some c, so the new part is c itself
-            bc'_c : v.0 ≡ c
-            bc'_c = mem-some_iff.0 (subst (λ (q : Part A). v.0 ∈ q) (𝓤.one-op c) v.1)
-
-  mod _ (𝓡 : IsRa A ◌·ᴬ◌) where
-    𝓟'' : IsPcs A ◌·ᴬ◌
-    𝓟'' = 𝓡.is_pcs
-
-    unfoldable pub inst_ra : IsRa (Option A) ◌·ᵒ◌
-    unfolding 𝓟''
-    inst_ra = record { is_pcs = inst_pcs 𝓟''; mi = mi' }
-      where
-        mi' : (x q : Option A) → le ◌·ᵒ◌ q x → Idem ◌·ᵒ◌ q → (m : Option A) × IsCore ◌·ᵒ◌ x m
-        mi' none q hle hid =
-            (none, (le_refl ◌·ᵒ◌ none, Idem-none, λ j hj hjd. Or.inl (le-none 𝓟'' hj)))
-        mi' (some a) q hle hid = dite (lem HasIdem HasIdem-prop) yes' no'
-          where
-            HasIdem : Type ℓ
-            HasIdem = ∥ ((i : A) × le ◌·ᴬ◌ i a × Idem ◌·ᴬ◌ i) ∥₁
-
-            HasIdem-prop : IsProp HasIdem
-            HasIdem-prop = ∥∥₁_prop
-
-            Goal : Type ℓ
-            Goal = (m : Option A) × IsCore ◌·ᵒ◌ (some a) m
-
-            -- two cores are equal (PCS Lemma 6), so the goal is a proposition and the truncation can be opened into it
-            IsCore-prop : (m : Option A) → IsProp (IsCore ◌·ᵒ◌ (some a) m)
-            IsCore-prop m =
-                ×₃_prop (≼_prop ◌·ᵒ◌ m (some a))
-                  (mem-op_prop (record { op = ◌·ᵒ◌; is_pcs = inst_pcs 𝓟'' }) m m m)
-                  (Π_prop λ j. Π_prop λ hj. Π_prop λ hd. ≼_prop ◌·ᵒ◌ j m)
-
-            Goal-prop : IsProp Goal
-            Goal-prop s t = Σ_prop_path IsCore-prop (
-                Idem.antisymm (record { op = ◌·ᵒ◌; is_pcs = inst_pcs 𝓟'' }) s.1.1 t.1.1
-                  (t.1.2 s.0 s.1.0 s.1.1) (s.1.2 t.0 t.1.0 t.1.1))
-
-            yes' : HasIdem → Goal
-            yes' h = ∥∥₁_elim h Goal-prop λ t. build (𝓡.mi a t.0 t.1 t.2)
-              where
-                build : ((m : A) × IsCore ◌·ᴬ◌ a m) → Goal
-                build c = (some c.0, (some-le-some c.1.0, Idem-some.1 c.1.1, greatest))
-                  where
-                    greatest :
-                        (j : Option A) → le ◌·ᵒ◌ j (some a) → Idem ◌·ᵒ◌ j → le ◌·ᵒ◌ j (some c.0)
-                    greatest none hj hjd = none-le (some c.0)
-                    greatest (some k) hj hjd =
-                        some-le-some (c.1.2 k ((some-le-some_iff 𝓟'').0 hj) (Idem-some.0 hjd))
-
-            no' : ¬ HasIdem → Goal
-            no' n = (none, (none-le (some a), Idem-none, greatest))
-              where
-                greatest : (j : Option A) → le ◌·ᵒ◌ j (some a) → Idem ◌·ᵒ◌ j → le ◌·ᵒ◌ j none
-                greatest none hj hjd = le_refl ◌·ᵒ◌ none
-                greatest (some k) hj hjd =
-                    absurd (n ∣ (k, (some-le-some_iff 𝓟'').0 hj, Idem-some.0 hjd) ∣₁)
-
-    unfoldable pub inst_ura : IsUra (Option A) ◌·ᵒ◌ none
-    unfolding inst_ra
-    inst_ura = record { is_ra = inst_ra; one-op = λ x. refl }
-
-    -- (the port's) the bundle of `Opt.inst_ura`, public because `Opt.ucore-none` is stated at it
-    unfoldable pub ura : Ura (Option A)
-    unfolding inst_ura
-    ura = record { op = ◌·ᵒ◌; one = none; is_ura = inst_ura }
-
-    pub ucore-none : ucore ura none ≡ none
-    unfolding ura
-    ucore-none = ucore-one ura
-
-  -- (the port's) Lemma 14 as the paper proves it, with no axiom: from the decision that its Def 8 holds, whether some idempotent lies below a
-  mod _ (𝓡 : IsRa A ◌·ᴬ◌) (dec : (a : A) → Dec ∥ ((i : A) × le ◌·ᴬ◌ i a × Idem ◌·ᴬ◌ i) ∥₁) where
-    pub inst_ra_of_Dec : IsRa (Option A) ◌·ᵒ◌
-    inst_ra_of_Dec = record { is_pcs = inst_pcs 𝓡.is_pcs; mi = mi' }
-      where
-        lifted : (a : A) → ((m : A) × IsCore ◌·ᴬ◌ a m) → (m : Option A) × IsCore ◌·ᵒ◌ (some a) m
-        lifted a c = (some c.0, (some-le-some c.1.0, Idem-some.1 c.1.1, greatest))
-          where
-            greatest : (j : Option A) → le ◌·ᵒ◌ j (some a) → Idem ◌·ᵒ◌ j → le ◌·ᵒ◌ j (some c.0)
-            greatest none hj hjd = none-le (some c.0)
-            greatest (some k) hj hjd =
-                some-le-some (c.1.2 k ((some-le-some_iff 𝓡.is_pcs).0 hj) (Idem-some.0 hjd))
-
-        unit : (a : A)
-            → ¬ ∥ ((i : A) × le ◌·ᴬ◌ i a × Idem ◌·ᴬ◌ i) ∥₁
-            → (m : Option A) × IsCore ◌·ᵒ◌ (some a) m
-        unit a n = (none, (none-le (some a), Idem-none, greatest))
-          where
-            greatest : (j : Option A) → le ◌·ᵒ◌ j (some a) → Idem ◌·ᵒ◌ j → le ◌·ᵒ◌ j none
-            greatest none hj hjd = le_refl ◌·ᵒ◌ none
-            greatest (some k) hj hjd =
-                absurd (n ∣ (k, (some-le-some_iff 𝓡.is_pcs).0 hj, Idem-some.0 hjd) ∣₁)
-
-        mi' : (x q : Option A) → le ◌·ᵒ◌ q x → Idem ◌·ᵒ◌ q → (m : Option A) × IsCore ◌·ᵒ◌ x m
-        mi' none q hle hid =
-            (none, (le_refl ◌·ᵒ◌ none, Idem-none, λ j hj hjd. Or.inl (le-none 𝓡.is_pcs hj)))
-        mi' (some a) q hle hid =
-            dite (dec a)
-              (λ h. lifted a (
-                ∥∥₁_elim h (IsCore-unique (record { op = ◌·ᴬ◌; is_ra = 𝓡 }) a)
-                  λ t. 𝓡.mi a t.0 t.1 t.2))
-              (unit a)
-
-    pub inst_ura_of_Dec : IsUra (Option A) ◌·ᵒ◌ none
-    inst_ura_of_Dec = record { is_ra = inst_ra_of_Dec; one-op = λ x. refl }
-
-  -- (the port's) Iris's update of a, whose frame may be absent, is `a ↝ B` and some b in B; and so a set-valued update lifts through `some`
-  pub fp_upd-some_iff {κ} : (a : A) (B : A → Type κ)
-      → ((f : Option A) → OpDef ◌·ᵒ◌ (some a) f → ∥ ((b : A) × B b × OpDef ◌·ᵒ◌ (some b) f) ∥₁)
-        ↔ (◌↝◌ ◌·ᴬ◌ a B × ∥ ((b : A) × B b) ∥₁)
-  fp_upd-some_iff a B = (λ h. (λ f hf. h (some f) hf, ∥∥₁_map (h none tt) λ t. (t.0, t.1)), from)
+  pub fp_upd {κ κ'} : {a : A} {b : B} {P : A → Type κ} {Q : B → Type κ'}
+      → ◌↝◌ ◌·ᴬ◌ a P
+      → ◌↝◌ ◌·ᴮ◌ b Q
+      → ◌↝◌ ◌·×◌ (a, b) λ (p : A × B). P p.0 × Q p.1
+  fp_upd {a} {b} {P} {Q} ha hb fr hfr = ∥∥₁_map₂ (ha fr.0 hfr.0) (hb fr.1 hfr.1) pair
     where
-      from :
-          ◌↝◌ ◌·ᴬ◌ a B × ∥ ((b : A) × B b) ∥₁
-          → (f : Option A) → OpDef ◌·ᵒ◌ (some a) f
-          → ∥ ((b : A) × B b × OpDef ◌·ᵒ◌ (some b) f) ∥₁
-      from t none hf = ∥∥₁_map t.1 λ u. (u.0, u.1, tt)
-      from t (some f) hf = t.0 f hf
+      pair :
+          (a' : A) × P a' × OpDef ◌·ᴬ◌ a' fr.0
+          → (b' : B) × Q b' × OpDef ◌·ᴮ◌ b' fr.1
+          → (p : A × B) × (P p.0 × Q p.1) × OpDef ◌·×◌ p fr
+      pair s t = ((s.0, t.0), (s.1, t.1), (s.2, t.2))
 
-  pub fp_upd-some {κ} : (a : A) (B : A → Type κ)
-      → ◌↝◌ ◌·ᴬ◌ a B
-      → ∥ ((b : A) × B b) ∥₁
-      → ◌↝◌ ◌·ᵒ◌ (some a) λ (x : Option A). ∥ ((b : A) × B b × Path (Option A) (some b) x) ∥₁
-  fp_upd-some a B h hB f hf =
-      ∥∥₁_map ((fp_upd-some_iff a B).1 (h, hB) f hf) λ t. (some t.0, ∣ (t.0, t.1, refl) ∣₁, t.2)
+  mod _ (εᴬ : A) (εᴮ : B) (𝓤ᴬ : IsUra A ◌·ᴬ◌ εᴬ) (𝓤ᴮ : IsUra B ◌·ᴮ◌ εᴮ) where
+    𝓤ᴬ♭ : Ura A
+    𝓤ᴬ♭ = record { op = ◌·ᴬ◌; one = εᴬ; is_ura = 𝓤ᴬ }
+
+    𝓤ᴮ♭ : Ura B
+    𝓤ᴮ♭ = record { op = ◌·ᴮ◌; one = εᴮ; is_ura = 𝓤ᴮ }
+
+    unfoldable pub inst_ura : IsUra (A × B) ◌·×◌ (εᴬ, εᴮ)
+    unfolding 𝓤ᴬ♭ 𝓤ᴮ♭ inst_ra
+    inst_ura = record {
+      is_ra = inst_ra 𝓤ᴬ.is_ra 𝓤ᴮ.is_ra;
+      one-op = λ p. eq-some_iff.1 (mk-mem-op (mem-one-op 𝓤ᴬ♭ p.0) (mem-one-op 𝓤ᴮ♭ p.1));
+    }
+
+    pub le_iff_of_unital : {p q : A × B} → le ◌·×◌ p q ↔ (le ◌·ᴬ◌ p.0 q.0 × le ◌·ᴮ◌ p.1 q.1)
+    unfolding 𝓤ᴬ♭ 𝓤ᴮ♭
+    le_iff_of_unital {p} {q} = (λ h. (le-fst h, le-snd h),
+        λ t. ∥∥₁_elim (w₁ t.0) (≼_prop ◌·×◌ p q) λ s.
+          ∥∥₁_elim (w₂ t.1) (≼_prop ◌·×◌ p q)
+            λ u. le_of_op ◌·×◌ {c = (s.0, u.0)} ((s.1.0, u.1.0), λ i. (s.1.1 i, u.1.1 i)))
+      where
+        w₁ : le ◌·ᴬ◌ p.0 q.0 → ∥ ((c : A) × (q.0 ∈ p.0 ·ᴬ c)) ∥₁
+        w₁ h =
+            Or.elim ∥∥₁_prop h
+              (λ e. ∣ (εᴬ, subst (λ (z : A). z ∈ p.0 ·ᴬ εᴬ) e (mem-op-one 𝓤ᴬ♭ p.0)) ∣₁) λ hc. hc
+
+        w₂ : le ◌·ᴮ◌ p.1 q.1 → ∥ ((c : B) × (q.1 ∈ p.1 ·ᴮ c)) ∥₁
+        w₂ h =
+            Or.elim ∥∥₁_prop h
+              (λ e. ∣ (εᴮ, subst (λ (z : B). z ∈ p.1 ·ᴮ εᴮ) e (mem-op-one 𝓤ᴮ♭ p.1)) ∣₁) λ hc. hc
+
+    pub local_upd : {a₁ b₁ a₁' b₁' : A} {a₂ b₂ a₂' b₂' : B}
+        → LocalUpd ◌·ᴬ◌ a₁ b₁ a₁' b₁'
+        → LocalUpd ◌·ᴮ◌ a₂ b₂ a₂' b₂'
+        → LocalUpd ◌·×◌ (a₁, a₂) (b₁, b₂) (a₁', a₂') (b₁', b₂')
+    local_upd {a₁} {b₁} {a₁'} {b₁'} {a₂} {b₂} {a₂'} {b₂'} h₁ h₂ =
+        ((le_iff_of_unital {p = (b₁', b₂')} {q = (a₁', a₂')}).1 (h₁.0, h₂.0), step)
+      where
+        step : (c bc : A × B)
+            → bc ∈ (b₁, b₂) ·× c
+            → le ◌·×◌ bc (a₁, a₂)
+            → (bc' : A × B) × (bc' ∈ (b₁', b₂') ·× c) × le ◌·×◌ bc' (a₁', a₂')
+        step c bc hbc hle = ((x.0, y.0), mk-mem-op x.1 y.1,
+            (le_iff_of_unital {p = (x.0, y.0)} {q = (a₁', a₂')}).1 (x.2, y.2))
+          where
+            hc : (bc.0 ∈ b₁ ·ᴬ c.0) × (bc.1 ∈ b₂ ·ᴮ c.1)
+            hc = (mem-op_iff {p = (b₁, b₂)} {q = c} {r = bc}).0 hbc
+
+            hl : le ◌·ᴬ◌ bc.0 a₁ × le ◌·ᴮ◌ bc.1 a₂
+            hl = (le_iff_of_unital {p = bc} {q = (a₁, a₂)}).0 hle
+
+            x : (x : A) × (x ∈ b₁' ·ᴬ c.0) × le ◌·ᴬ◌ x a₁'
+            x = h₁.1 c.0 bc.0 hc.0 hl.0
+
+            y : (y : B) × (y ∈ b₂' ·ᴮ c.1) × le ◌·ᴮ◌ y a₂'
+            y = h₂.1 c.1 bc.1 hc.1 hl.1
+
+  mod _ (εᴮ : B) (𝓤ᴮ : IsUra B ◌·ᴮ◌ εᴮ) where
+    pub mk-one_right_mem-op_iff : (a a' : A) (xy : A × B)
+        → (xy ∈ (a, εᴮ) ·× (a', εᴮ)) ↔ ((z : A) × (z ∈ a ·ᴬ a') × (Path (A × B) (z, εᴮ) xy))
+    mk-one_right_mem-op_iff a a' xy = (to, from)
+      where
+        to : xy ∈ (a, εᴮ) ·× (a', εᴮ) → (z : A) × (z ∈ a ·ᴬ a') × (Path (A × B) (z, εᴮ) xy)
+        to m = (get (a ·ᴬ a') m.0.0, (m.0.0, refl), λ i. (fst_path m.1 i, e i))
+          where
+            -- the second component: εᴮ ·ᴮ εᴮ = some εᴮ has the one value εᴮ
+            e : εᴮ ≡ xy.1
+            e = sym (mem-some_iff.0
+                  (subst (λ (q : Part B). xy.1 ∈ q) (𝓤ᴮ.one-op εᴮ) (m.0.1, λ i. (m.1 i).1)))
+
+        from : (z : A) × (z ∈ a ·ᴬ a') × (Path (A × B) (z, εᴮ) xy) → xy ∈ (a, εᴮ) ·× (a', εᴮ)
+        from t = ((t.1.0, u.0), λ i. (p i, v i))
+          where
+            u : εᴮ ∈ εᴮ ·ᴮ εᴮ
+            u = mem-op-one (record { op = ◌·ᴮ◌; one = εᴮ; is_ura = 𝓤ᴮ }) εᴮ
+
+            p : get (a ·ᴬ a') t.1.0 ≡ xy.0
+            p = t.1.1 ∙ λ i. (t.2 i).0
+
+            v : get (εᴮ ·ᴮ εᴮ) u.0 ≡ xy.1
+            v = u.1 ∙ λ i. (t.2 i).1
+
+  mod _ (εᴬ : A) (𝓤ᴬ : IsUra A ◌·ᴬ◌ εᴬ) where
+    pub mk-one_left_mem-op_iff : (b b' : B) (xy : A × B)
+        → (xy ∈ (εᴬ, b) ·× (εᴬ, b')) ↔ ((z : B) × (z ∈ b ·ᴮ b') × (Path (A × B) (εᴬ, z) xy))
+    mk-one_left_mem-op_iff b b' xy = (to, from)
+      where
+        to : xy ∈ (εᴬ, b) ·× (εᴬ, b') → (z : B) × (z ∈ b ·ᴮ b') × (Path (A × B) (εᴬ, z) xy)
+        to m = (get (b ·ᴮ b') m.0.1, (m.0.1, refl), λ i. (e i, (m.1 i).1))
+          where
+            e : εᴬ ≡ xy.0
+            e = sym (mem-some_iff.0
+                  (subst (λ (q : Part A). xy.0 ∈ q) (𝓤ᴬ.one-op εᴬ) (m.0.0, fst_path m.1)))
+
+        from : (z : B) × (z ∈ b ·ᴮ b') × (Path (A × B) (εᴬ, z) xy) → xy ∈ (εᴬ, b) ·× (εᴬ, b')
+        from t = ((u.0, t.1.0), λ i. (v i, p i))
+          where
+            u : εᴬ ∈ εᴬ ·ᴬ εᴬ
+            u = mem-op-one (record { op = ◌·ᴬ◌; one = εᴬ; is_ura = 𝓤ᴬ }) εᴬ
+
+            p : get (b ·ᴮ b') t.1.0 ≡ xy.1
+            p = t.1.1 ∙ λ i. (t.2 i).1
+
+            v : get (εᴬ ·ᴬ εᴬ) u.0 ≡ xy.0
+            v = u.1 ∙ fst_path λ i. t.2 i
+
+mod _ {ℓ} {A B : Type ℓ} (◌·ᴬ◌ : A → A → Part {ℓ, ℓ} A) (◌·ᴮ◌ : B → B → Part {ℓ, ℓ} B) where
+  infixl 70 ◌·ᴬ◌ ◌·ᴮ◌
+  mod _ (εᴮ : B) (𝓤ᴮ : IsUra B ◌·ᴮ◌ εᴮ) where
+    pub op-mk-one_right :
+        (a a' : A) → op ◌·ᴬ◌ ◌·ᴮ◌ (a, εᴮ) (a', εᴮ) ≡ map {β = A × B} (λ (x : A). (x, εᴮ)) (a ·ᴬ a')
+    op-mk-one_right a a' =
+        ext {o = op ◌·ᴬ◌ ◌·ᴮ◌ (a, εᴮ) (a', εᴮ)} {p = map {β = A × B} (λ (x : A). (x, εᴮ)) (a ·ᴬ a')}
+          λ xy.
+            (λ m.
+                (mem-map_iff {β = A × B} (λ (x : A). (x, εᴮ)) (a ·ᴬ a')).1
+                  ((mk-one_right_mem-op_iff ◌·ᴬ◌ ◌·ᴮ◌ εᴮ 𝓤ᴮ a a' xy).0 m),
+              λ m.
+                (mk-one_right_mem-op_iff ◌·ᴬ◌ ◌·ᴮ◌ εᴮ 𝓤ᴮ a a' xy).1
+                  ((mem-map_iff {β = A × B} (λ (x : A). (x, εᴮ)) (a ·ᴬ a')).0 m))
+
+  mod _ (εᴬ : A) (𝓤ᴬ : IsUra A ◌·ᴬ◌ εᴬ) where
+    pub op-mk-one_left :
+        (b b' : B) → op ◌·ᴬ◌ ◌·ᴮ◌ (εᴬ, b) (εᴬ, b') ≡ map {β = A × B} (λ (y : B). (εᴬ, y)) (b ·ᴮ b')
+    op-mk-one_left b b' =
+        ext {o = op ◌·ᴬ◌ ◌·ᴮ◌ (εᴬ, b) (εᴬ, b')} {p = map {β = A × B} (λ (y : B). (εᴬ, y)) (b ·ᴮ b')}
+          λ xy.
+            (λ m.
+                (mem-map_iff {β = A × B} (λ (y : B). (εᴬ, y)) (b ·ᴮ b')).1
+                  ((mk-one_left_mem-op_iff ◌·ᴬ◌ ◌·ᴮ◌ εᴬ 𝓤ᴬ b b' xy).0 m),
+              λ m.
+                (mk-one_left_mem-op_iff ◌·ᴬ◌ ◌·ᴮ◌ εᴬ 𝓤ᴬ b b' xy).1
+                  ((mem-map_iff {β = A × B} (λ (y : B). (εᴬ, y)) (b ·ᴮ b')).0 m))

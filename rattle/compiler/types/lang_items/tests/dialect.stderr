@@ -1,7 +1,13 @@
-error: an item is of the wrong kind for its `#[lang]`
-  --> dialect.rt:16:1
-   |
-16 | #[lang = "drop_for_mut"]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+#[lang = "prelude"]
+mod prelude {}
+
+#[lang = "copy"]
+trait Copy {
+    type At<'a>;
+}
+
+#[derive(Copy)]
+struct Derived;

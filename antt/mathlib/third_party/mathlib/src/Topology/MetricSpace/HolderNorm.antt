@@ -1,522 +1,769 @@
--- Copyright (c) 2024 Kexing Ying. All rights reserved.
+-- Copyright (c) 2022 Wrenna Robson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kexing Ying
+-- Authors: Wrenna Robson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Hölder norm
+-- # Infimum separation
 --
--- This file defines the Hölder (semi-)norm for Hölder functions alongside some basic properties.
--- The `r`-Hölder norm of a function `f : X → Y` between two metric spaces is the least non-negative
--- real number `C` for which `f` is `r`-Hölder continuous with constant `C`.
+-- This file defines the extended infimum separation of a set. This is approximately dual to the
+-- diameter of a set, but where the extended diameter of a set is the supremum of the extended
+-- distance between elements of the set, the extended infimum separation is the infimum of the
+-- (extended) distance between *distinct* elements in the set.
+--
+-- We also define the infimum separation as the image of the extended infimum separation under the
+-- canonical map to the reals. This is the infimum of the distance between distinct elements of the
+-- set when in a pseudometric space.
 --
 -- ## Main definitions
---
--- * `e_holder_norm r f`: `r`-Hölder (semi-)norm in `ℝ≥0∞` of a function `f`.
--- * `nn_holder_norm r f`: `r`-Hölder (semi-)norm in `ℝ≥0` of a function `f`.
--- * `MemHolder r f`: Predicate for a function `f` being `r`-Hölder continuous.
---
--- ## Main results
---
--- * `e_holder_norm-eq-zero`: the Hölder norm of a function is zero if and only if it is constant.
--- * `MemHolder.holder_with`: The Hölder norm of a Hölder function `f` is a Hölder constant of `f`.
---
--- ## Tags
---
--- Hölder norm, Hoelder norm, Holder norm
+-- * `Set.einfsep`: Extended infimum separation of a set.
+-- * `Set.infsep`: Infimum separation of a set (when in a pseudometric space).
 
-use mathlib.Algebra.Module.NatInt.Nat
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
-use mathlib.Analysis.Normed.Group.Real.Real
-from mathlib.Analysis.Normed.MulAction use
-    NormSMulClass, NormSMulClass-to_is_bounded_smul, edist-smul₀
-from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow, NnReal-has_pow
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Basic.Nonempty.Nonempty
-use mathlib.Core.Prelude.Function
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, extended_real_line, fields, modules, normed_spaces, sets
+use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Finite.Prod use Set-fintype_off_diag
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Data.Option.Instances use Option-has_membership
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Fintype.Basic.Nonempty
+from mathlib.Instances.Parts.Topology use
+    basics, class_codes, complete_lattices, extended_real_line, finiteness, finsets, metric_spaces,
+    real_field, sets
+from mathlib.Order.BoundedOrder.Lattice use inf-eq-top_iff, inf-top-eq
+from mathlib.Order.Bounds.Basic use i_inf-top, i_inf_of_IsEmpty, s_inf-empty
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use le-ci_inf-Set_iff
+from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_inf-pos
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_zero,
-    CommMagma-to_mul, CommSemiring-to_non_unital_comm_semiring, Function-has_smul,
-    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Module, NSMul-to_smul,
-    NegZeroClass-to_zero, NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    Pi-Function-has_module, Pi-add_comm_monoid, Pi-add_monoid, Pi-has_add, Pi-has_zero,
-    SMulZeroClass-to_smul, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    inv-mul_cancel_right₀, is_bot_zero_class, mul_comm, nonpos_iff_eq-zero, nsmul-eq-mul,
-    smul-eq-mul, zero-le, zero-mul, zero-smul
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, is_bot_zero_class, pos_iff_ne-zero
 from mathlib.Prelude.Analysis use
-    EnnReal-comm_semiring, EnnReal-div_inv_monoid, EnnReal-linear_ordered_add_comm_monoid_with_top,
-    NnReal-semifield, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm, NormedRing, NormedRing-to_ring,
-    NormedRing-to_seminormed_ring, NormedSpace, Real-has_lt, Real-has_sub, Real-normed_comm_ring,
-    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing,
-    SeminormedRing-to_norm, nnnorm-eq-zero, ℝ, ℝ≥0, ℝ≥0∞, ∞, ‖◌‖, ‖◌‖₊, ↑ℝ≥0∞◌, ↑ℝ◌
+    EnnReal, EnnReal-distrib_lattice, EnnReal-has_min, Real-semilattice_inf, ℝ, ℝ≥0∞, ∞
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Zero, ap, by_em, code_of, enc, eqv, fun_ext, in_ex, in_exists, max, obtain,
-    obtain₂, or_elim, or_inl, out_eq, out_ex, out_or, refl, sym, via, witness₂, Ω, ℕ, ↔_mpr, ∃,
-    ∃_reads, ∥∥₁_congr, ∥∥₁_map, 𝟘, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+    Coded, El, Option, ap, ap₂, by_em, dec, enc, fun_ext, iff_by, in_eq, insert, law, logic, min,
+    no_confusion_of_nat, none, nonempty_elim, obtain, of_true, or_elim, or_inl, or_inr, out_eq,
+    out_false, refl, some, suppose_not, sym, Π_congr, ∃, ∅, ∥∥₁_map, 𝟘, ↥◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≭◌, ◌⊓◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_lattice, CompleteSemilatticeInf-to_inf_set,
-    IsEmpty, OrderTop-to_top, SemilatticeInf-to_partial_order, Set, i_inf-lt-top, i_inf₂-eq-bot,
-    i_inf₂-le, le-i_inf₂, le-top, le_antisymm, le_of_forall_gt, lt-top_iff_ne-top, lt_of_le_of_lt,
-    ne-top_of_le-ne-top, ne_of_lt, not-and-or, not-not, ⊤, ◌∘◌, ⨅◌
+    BddBelowᵖ, BoundedOrder-to_order_top, CompleteLattice-to_lattice,
+    CompleteLinearOrder-to_biheyting_algebra, CompleteLinearOrder-to_complete_lattice,
+    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeSup-to_partial_order,
+    ConditionallyCompletePartialOrderInf-to_inf_set, Decidable, Finite, Finset,
+    Finset-decidable_nonempty, Fintype, IsEmpty, LinearOrder-to_lattice,
+    LinearOrder-to_partial_order, OrderBot-to_bot, OrderTop-to_top, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, Set, dite, dite-eq_left, dite-eq_right, eq_of_forall_le_iff,
+    exists_propᵖ, i_inf, i_inf-eq-bot, i_inf-eq-top, i_inf-i_inf-eq_right, i_inf-insert,
+    i_inf-le_of_le, i_inf-lt_iffᵖ, i_inf-singleton, i_inf_congr_Prop, i_inf₂-le, inf-le_iff,
+    ite-eq_left, ite-eq_right, le-i_inf_iff, le-inf, le-min, le_antisymm, le_refl, le_rfl, le_trans,
+    lower_bounds, lt-top_iff_ne-top, lt_irrefl, min_self, mt, ne_of_gt, not-andᵖ, not-lt, not-ltᵖ,
+    not_existsᵖ, not_forallᵖ, ⋃∈, ⨅∈, if◌then◌else◌, ◌''◌, ◌⊆◌, ⨅◌, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    EMetricSpace, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
+    EDist, EMetricSpace, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
     PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace,
-    Subtype-pseudo_emetric_space, WeakEMetricSpace-to_weak_pseudo_emetric_space, edist,
-    edist-eq-zero, edist-lt-top, edist-pos, edist_self
-from mathlib.Topology.Bornology.Basic use BoundedSpace
-use mathlib.Topology.Bornology.Basic.Bornology
-use mathlib.Topology.Bornology.Constructions.BoundedSpace
-use mathlib.Topology.MetricSpace as Up
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul
+    WeakEMetricSpace-to_weak_pseudo_emetric_space, dist, dist-edist, dist_nonneg, edist, edist-dist,
+    edist-ne-top, edist-pos, edist_comm, edist_self
+from mathlib.Topology.EMetricSpace.Pi use Pi-has_edist, edist-le-pi-edist
 from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Holder use HolderOnWith, HolderWith
-from mathlib.Topology.MetricSpace.Pseudo.Constructions use Subtype-pseudo_metric_space
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-use mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoEMetricSpace
+from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod EnnReal where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal use
-      rpow-eq-top_iff, rpow-lt-top_of_nonneg, rpow-pos
-  pub from mathlib.Basic.EnnReal.Action.EnnReal use smul_def
   pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      bot-eq-zero, coe-add, coe-eq-zero, coe-le-coe, coe-lt-top, coe-mul, coe-ne-top, coe-ne-zero,
-      coe-to_nn_real, coe-to_nn_real-le_self, coe-zero, coe_inj, to_nn_real
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use
-      coe-div, div-le_iff, div-pos, le-div_iff_mul-le, mul-div_right_comm, mul-le_of_le-div',
-      mul-lt_of_lt-div
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-top
+      of_real, to_real, to_real-eq-zero_iff, to_real-of_real, to_real_nonnegᵖ
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use
+      of_real-le-of_real, of_real-le-of_real_iff, of_real-le_iff_le-to_real, to_real-inf,
+      to_real-pos_iff, to_real_mono
   unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
-pub mod HolderOnWith where
-  pub from mathlib.Topology.MetricSpace.Holder.HolderOnWith use of_le, of_le_of_le, univ
-pub mod HolderWith where
-  pub from mathlib.Topology.MetricSpace.Holder.HolderWith use
-      add, comp, const, fold, of_IsEmpty, restrict_iff, restrict_iffᵖ, smul, smul_iff, «unfold»
+pub mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use
+      Nonempty, Nonemptyᵖ, coe-Nonempty, not-Nonempty_iff_eq-empty
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
+      exists_mem-eq-inf, exists_mem-eq-inf', inf, inf', inf'_congr, le-inf'_iff, le-inf_iff
+  pub from mathlib.Data.Finset.Prod.Finset use coe-off_diag, off_diag
+  pub from mathlib.Data.Fintype.Sets.Finset use to_finset-coe
+mod Function where
+  pub from mathlib.Logic.Function.Basic.Function use ne_iff
+  unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
 mod Ne where
   pub from mathlib.Base.Lemmas.Ne use symm
+mod Option where
+  pub from mathlib.Core.Data.Option.Instances.Option use mem_def
+  unfoldable pub from mathlib.Core.Prelude.Option use ctor_idx
 
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-    ⦃metY : PseudoEMetricSpace Y⦄ (r : ℝ≥0) (f : X → Y) where
-  -- The `r`-Hölder (semi-)norm in `ℝ≥0∞` of a function `f` is the least non-negative real
-  -- number `C` for which `f` is `r`-Hölder continuous with constant `C`. This is `∞` if no such
-  -- non-negative real exists.
-  unfoldable pub e_holder_norm : ℝ≥0∞
-  e_holder_norm = ⨅ λ (C : ℝ≥0). ⨅ λ (_ : HolderWith C r f). ↑ℝ≥0∞ C
+pub mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Basic.Finite.Prod.Set use fintype_off_diag
+  pub from mathlib.Data.Fintype.Sets.Set use
+      mem-to_finset, to_finset, to_finset-Nonempty, to_finset_congr
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use
+      mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton, mem-singleton_iff,
+      pair-eq-singleton, pair_comm, subset-insert
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union_of_empty
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      i_union-empty, i_union-i_union-eq_right, i_union_congr_Prop
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image, mem-image_of_mem, mem-off_diag, mem-univ-pi, off_diag, pi
+  pub from mathlib.Data.Set.Prod.Set use off_diag-Nonempty
+  pub from mathlib.Data.Set.Subsingleton.Set use
+      Nontrivial, Nontrivialᵖ, Subsingleton, not-Nontrivial_iff
+  pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use «unfold» as Subsingleton-unfold
+  pub from mathlib.Order.SetNotation.Set use i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
 
-  -- The `r`-Hölder (semi)norm in `ℝ≥0`.
-  unfoldable pub nn_holder_norm : ℝ≥0
-  nn_holder_norm = EnnReal.to_nn_real e_holder_norm
+  pub mod Finite where
+    pub from mathlib.Basic.Finite.Prod.Set.Finite use off_diag
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use fintype, mem-to_finset, to_finset-Nonempty
+    unfoldable pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
 
-  unfoldable pub MemHolderᵖ : Ω
-  MemHolderᵖ = code_of (∃ λ (C : ℝ≥0). HolderWith C r f)
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-  -- A function `f` is `MemHolder r f` if it is Hölder continuous. Namely, `f` has a finite
-  -- `r`-Hölder constant. This is equivalent to `f` having finite Hölder norm.
-  abbrev pub MemHolder : Type 0
-  MemHolder = El MemHolderᵖ
+  pub mod Nontrivial where
+    pub from mathlib.Data.Set.Subsingleton.Set.Nontrivial use fold
 
-pub mod MemHolder where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} where
-    pub fold : (h : ∃ λ (C : ℝ≥0). HolderWith C r f) → MemHolder r f
-    unfolding MemHolderᵖ
-    fold h = in_exists h
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-    pub «unfold» : (h : MemHolder r f) → ∃ λ (C : ℝ≥0). HolderWith C r f
-    unfolding MemHolderᵖ
-    «unfold» h = out_ex h
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use empty, fold, singleton
 
-pub mod HolderWith where
-  pub mem_holder {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} {C : ℝ≥0} (hf : HolderWith C r f)
-      → MemHolder r f
-  mem_holder {C} hf = MemHolder.fold (∣ (C, hf) ∣₁)
+mod Root where
+  pub from mathlib.Prelude.Basic use Finite
 
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-    ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} where
-  pub e_holder_norm-lt-top : e_holder_norm r f < ∞ ↔ MemHolder r f
-  unfolding MemHolderᵖ e_holder_norm
-  e_holder_norm-lt-top =
-      (λ h. obtain (i_inf-lt-top.0 h) λ C hC. obtain (i_inf-lt-top.0 hC) λ c _. in_ex C c,
-        λ hf.
-          obtain (out_ex hf)
-            λ C hC. i_inf-lt-top.1 (∣ (C, i_inf-lt-top.1 (∣ (hC, EnnReal.coe-lt-top) ∣₁)) ∣₁))
+  pub mod Nonempty where
+    pub from mathlib.Data.Fintype.Basic.Nonempty use fintype
 
-  pub e_holder_norm-ne-top : e_holder_norm r f ≢ ∞ ↔ MemHolder r f
-  e_holder_norm-ne-top = simp (← e_holder_norm-lt-top, lt-top_iff_ne-top) Iff.rfl
+pub mod Set where
+  -- The "extended infimum separation" of a set with an edist function.
+  unfoldable pub einfsep {ℓ} : {α : Type ℓ} ⦃edα : EDist α⦄ (s : Set α) → ℝ≥0∞
+  einfsep {α} s = ⨅∈ s λ (x : α). ⨅∈ s λ (y : α). ⨅ λ (_ : x ≭ y). edist x y
 
-  pub e_holder_norm-eq-top : e_holder_norm r f ≡ ∞ ↔ ¬ MemHolder r f
-  e_holder_norm-eq-top = simp (← e_holder_norm-ne-top, not-not) Iff.rfl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} where
+    pub le-einfsep_iff :
+        {d : ℝ≥0∞} → d ≤ einfsep s ↔ ((x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → d ≤ edist x y)
+    unfolding einfsep
+    le-einfsep_iff =
+        simp le-i_inf_iff
+          (λ H x hx y hy n. H x hx y hy (enc n), λ H x hx y hy n. H x hx y hy (dec n))
 
-  pub coe-nn_holder_norm-le-e_holder_norm : ↑ℝ≥0∞ (nn_holder_norm r f) ≤ e_holder_norm r f
-  unfolding nn_holder_norm
-  coe-nn_holder_norm-le-e_holder_norm = EnnReal.coe-to_nn_real-le_self
+    pub einfsep-zero :
+        einfsep s ≡ 𝟘
+        ↔ ((C : ℝ≥0∞) → C > 𝟘 → ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × edist x y < C))
+    unfolding einfsep
+    einfsep-zero = simp i_inf-eq-bot (iff_by (simp (i_inf-lt_iffᵖ, exists_propᵖ)))
 
-pub mod MemHolder where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} where
-    pub e_holder_norm-lt-top : MemHolder r f → e_holder_norm r f < ∞
-    e_holder_norm-lt-top h = Up.HolderNorm.e_holder_norm-lt-top.1 h
+    pub einfsep-pos :
+        𝟘 < einfsep s
+        ↔ ∃ λ (C : ℝ≥0∞). C > 𝟘 × ((x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → C ≤ edist x y)
+    einfsep-pos = Iff.trans pos_iff_ne-zero (
+        simp einfsep-zero
+          (iff_by (simp (not_forallᵖ, not_existsᵖ, not-andᵖ, not-ltᵖ, exists_propᵖ))))
 
-    pub e_holder_norm-ne-top : MemHolder r f → e_holder_norm r f ≢ ∞
-    e_holder_norm-ne-top h = Up.HolderNorm.e_holder_norm-ne-top.1 h
+    pub einfsep-top : einfsep s ≡ ∞ ↔ ((x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → edist x y ≡ ∞)
+    unfolding einfsep
+    einfsep-top =
+        simp i_inf-eq-top
+          (λ H x hx y hy n. H x hx y hy (enc n), λ H x hx y hy n. H x hx y hy (dec n))
 
-mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-    ⦃metY : PseudoEMetricSpace Y⦄ where
-  pub e_holder_norm-const : (r : ℝ≥0) (c : Y) → e_holder_norm r (Function.const X c) ≡ 𝟘
-  unfolding e_holder_norm
-  e_holder_norm-const r c =
-      (i_inf₂-eq-bot _).1 (λ b hb. ∣ (𝟘, ∣ (HolderWith.const, hb) ∣₁) ∣₁) ∙ EnnReal.bot-eq-zero
+    pub einfsep-lt-top :
+        einfsep s < ∞ ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × edist x y < ∞)
+    unfolding einfsep
+    einfsep-lt-top = iff_by (simp (i_inf-lt_iffᵖ, exists_propᵖ))
 
-  pub e_holder_norm-zero : ⦃zeroY : Zero Y⦄ (r : ℝ≥0) → e_holder_norm r (𝟘 {α = X → Y}) ≡ 𝟘
-  unfolding Function.const
-  e_holder_norm-zero r = e_holder_norm-const r 𝟘
+    pub einfsep-ne-top :
+        einfsep s ≢ ∞ ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × edist x y ≢ ∞)
+    einfsep-ne-top = let h = einfsep-lt-top in simp (lt-top_iff_ne-top, Iff.trunc) at h
 
-  pub nn_holder_norm-const : (r : ℝ≥0) (c : Y) → nn_holder_norm r (Function.const X c) ≡ 𝟘
-  nn_holder_norm-const r c = simp (← nonpos_iff_eq-zero) (
-      simp (← EnnReal.coe-le-coe)
-        (rw (← e_holder_norm-const r c) coe-nn_holder_norm-le-e_holder_norm))
+    pub einfsep-lt_iff : {d : ℝ≥0∞}
+        → einfsep s < d ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × edist x y < d)
+    unfolding einfsep
+    einfsep-lt_iff = iff_by (simp (i_inf-lt_iffᵖ, exists_propᵖ))
 
-  pub nn_holder_norm-zero : ⦃zeroY : Zero Y⦄ (r : ℝ≥0) → nn_holder_norm r (𝟘 {α = X → Y}) ≡ 𝟘
-  unfolding Function.const
-  nn_holder_norm-zero r = nn_holder_norm-const r 𝟘
+  pub mod Nontrivial where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} where
+      pub of_einfsep-lt-top : (hs : einfsep s < ∞) → Nontrivial s
+      of_einfsep-lt-top hs = fold (
+          ∥∥₁_map (Set.einfsep-lt-top.0 hs)
+            λ (x, (hx, e)). (x, (hx, ∥∥₁_map e λ (y, (hy, (hxy, _))). (y, (hy, hxy)))))
 
-pub e_holder_norm_of_IsEmpty {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-    ⦃metY : PseudoEMetricSpace Y⦄ ⦃hX : IsEmpty X⦄ {r : ℝ≥0} {f : X → Y}
-    → e_holder_norm r f ≡ 𝟘
-unfolding e_holder_norm
-e_holder_norm_of_IsEmpty {r} {f} =
-    (i_inf₂-eq-bot λ C (_ : HolderWith C r f). ↑ℝ≥0∞ C).1 (λ _. witness₂ 𝟘 HolderWith.of_IsEmpty)
-    ∙ EnnReal.bot-eq-zero
+      pub of_einfsep-ne-top : (hs : einfsep s ≢ ∞) → Nontrivial s
+      of_einfsep-ne-top hs = of_einfsep-lt-top (lt-top_iff_ne-top.1 hs)
 
-pub mod HolderWith where
-  pub e_holder_norm-le {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} {C : ℝ≥0} (hf : HolderWith C r f)
-      → e_holder_norm r f ≤ ↑ℝ≥0∞ C
-  unfolding e_holder_norm
-  e_holder_norm-le {C} hf = i_inf₂-le C hf
+  pub mod Subsingleton where
+    pub einfsep {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} (hs : Subsingleton s)
+        → Set.einfsep s ≡ ∞
+    einfsep hs = einfsep-top.1 λ x hx y hy hxy. absurd (hxy (Subsingleton-unfold hs x hx y hy))
 
-pub mod MemHolder where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {c : Y} where
-    -- See also `MemHolder.const'` for the version with the spelling `λ _. c`.
-    pub const : MemHolder r (Function.const X c)
-    const = HolderWith.mem_holder {C = 𝟘} HolderWith.const
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub le-einfsep-image_iff {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃edα : EDist α⦄ {d : ℝ≥0∞} {f : β → α} {s : Set β}
+        → d ≤ einfsep (f '' s)
+          ↔ ((x : β) → x ∈ s → (y : β) → y ∈ s → f x ≢ f y → d ≤ edist (f x) (f y))
+    le-einfsep-image_iff {f} {s} =
+        Iff.trans le-einfsep_iff
+          (λ h x hx y hy. h (f x) (mem-image_of_mem f hx) (f y) (mem-image_of_mem f hy),
+            λ h a ha b hb. obtain ((mem-image f s a).0 ha) λ x hxe.
+              obtain ((mem-image f s b).0 hb) λ y hye. rw (← hxe.1, ← hye.1) (h x hxe.0 y hye.0))
 
-    -- Version of `const` with the spelling `λ _. c` for the constant function.
-    pub const' : MemHolder r λ (_ : X). c
-    unfolding Function.const
-    const' = const
+    mod _ ⦃edα : EDist α⦄ where
+      pub le-edist_of_le-einfsep :
+          {s : Set α} {d : ℝ≥0∞} {x : α} (hx : x ∈ s) {y : α} (hy : y ∈ s) (hxy : x ≢ y)
+          (hd : d ≤ einfsep s)
+          → d ≤ edist x y
+      le-edist_of_le-einfsep {x} hx {y} hy hxy hd = le-einfsep_iff.0 hd x hx y hy hxy
 
-  pub zero {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ ⦃zeroY : Zero Y⦄ {r : ℝ≥0}
-      → MemHolder r (𝟘 {α = X → Y})
-  unfolding Function.const
-  zero = MemHolder.const
+      pub einfsep-le-edist_of_mem :
+          {s : Set α} {x : α} (hx : x ∈ s) {y : α} (hy : y ∈ s) (hxy : x ≢ y)
+          → einfsep s ≤ edist x y
+      einfsep-le-edist_of_mem hx hy hxy = search (le-edist_of_le-einfsep, le_rfl)
 
-  -- If a function is `r`-Hölder over a bounded space, then it is also `s`-Hölder when `s ≤ r`.
-  -- See `MemHolder.of_le'` for the version in a pseudoemetric space.
-  pub of_le {ℓ κ} :
-      {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃metY : PseudoEMetricSpace Y⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃metX : PseudoMetricSpace X⦄ ⦃hX : BoundedSpace X⦄ {r : ℝ≥0} {f : X → Y} {s : ℝ≥0}
-      (hf : MemHolder r f) (hs : s ≤ r)
-      → MemHolder s f
-  unfolding MemHolderᵖ
-  of_le ⦃hX⦄ {r} {s} hf hs = obtain (out_ex hf) λ C hf.
-      obtain (Metric.BoundedSpace-iff_edist.0 hX) λ C' hC'.
-        in_ex (C * C' ^ (↑ℝ r - ↑ℝ s)) (
-          HolderOnWith.univ.0 (HolderOnWith.of_le (λ x _ y _. hC' x y) (HolderOnWith.univ.1 hf) hs))
+      pub einfsep-le_of_mem_of_edist-le :
+          {s : Set α} {d : ℝ≥0∞} {x : α} (hx : x ∈ s) {y : α} (hy : y ∈ s) (hxy : x ≢ y)
+          (hxy' : edist x y ≤ d)
+          → einfsep s ≤ d
+      einfsep-le_of_mem_of_edist-le hx hy hxy hxy' = search (einfsep-le-edist_of_mem, le_trans)
 
-  -- If a function is `r`-Hölder over a bounded space, then it is also `s`-Hölder when `s ≤ r`.
-  -- See `of_le` for the version in a pseudometric space.
-  pub of_le' {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} {s : ℝ≥0} (hf : MemHolder r f)
-      (hs : s ≤ r) (hX : ∃ λ (C : ℝ≥0). (x y : X) → edist x y ≤ ↑ℝ≥0∞ C)
-      → MemHolder s f
-  of_le' {X} hf hs hX = obtain hX λ C hX.
-      let instance ihX =
-        PseudoEMetricSpace.to_pseudo_metric_space
-          λ (x y : X). ne-top_of_le-ne-top EnnReal.coe-ne-top (hX x y) in
-      let this = (Metric.BoundedSpace-iff_edist).1 (∣ (C, hX) ∣₁) in of_le ⦃hX = this⦄ hf hs
+      pub le-einfsep :
+          {s : Set α} {d : ℝ≥0∞} (h : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → d ≤ edist x y)
+          → d ≤ einfsep s
+      le-einfsep h = le-einfsep_iff.1 h
 
-pub mod HolderOnWith where
-  -- If a function is `r`-Hölder over a bounded set, then it is also `s`-Hölder over this set
-  -- when `s ≤ r`. See `HolderOnWith.exists_HolderOnWith_of_le'`
-  -- for the version in a pseudoemetric space.
-  pub exists_HolderOnWith_of_le {ℓ κ} :
-      {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃metY : PseudoEMetricSpace Y⦄ {X : Type κ} ⦃cX : Coded X⦄
-      ⦃metX : PseudoMetricSpace X⦄ {r : ℝ≥0} {f : X → Y} {s : ℝ≥0} {A : Set X}
-      (hf : ∃ λ (C : ℝ≥0). HolderOnWith C r f A) (hs : s ≤ r) (hA : Bornology.IsBounded A)
-      → ∃ λ (C : ℝ≥0). HolderOnWith C s f A
-  unfolding MemHolderᵖ
-  exists_HolderOnWith_of_le hf hs hA =
-      simp (← HolderWith.restrict_iff, ∥∥₁_congr)
-        let this = BoundedSpace.val-Set_iff.1 hA in
-          out_ex (MemHolder.of_le ⦃hX = this⦄ (via hf (simp (← HolderWith.restrict_iffᵖ) refl)) hs)
+      pub einfsep-empty : einfsep {α = α} ∅ ≡ ∞
+      einfsep-empty = search (Subsingleton.einfsep, Subsingleton.empty)
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} where
-    -- If a function is `r`-Hölder over a bounded set, then it is also `s`-Hölder over this set when
-    -- `s ≤ r`. See `exists_HolderOnWith_of_le` for the version in a pseudometric space.
-    pub exists_HolderOnWith_of_le' :
-        {D s : ℝ≥0} {A : Set X} (hf : ∃ λ (C : ℝ≥0). HolderOnWith C r f A) (hs : s ≤ r)
-        (hA : (x : X) → x ∈ A → (y : X) → y ∈ A → edist x y ≤ ↑ℝ≥0∞ D)
-        → ∃ λ (C : ℝ≥0). HolderOnWith C s f A
-    unfolding MemHolderᵖ edist
-    exists_HolderOnWith_of_le' {D} {A} hf hs hA =
-        let instance ihA =
-          PseudoEMetricSpace.to_pseudo_metric_space
-            λ (x y : ↥ A). ne-top_of_le-ne-top EnnReal.coe-ne-top (hA x.0 x.1 y.0 y.1) in
-        simp (← HolderWith.restrict_iff, ∥∥₁_congr)
-          let this = (Metric.BoundedSpace-iff_edist).1 (∣ (D, λ x y. hA x.0 x.1 y.0 y.1) ∣₁) in
-            out_ex
-              (MemHolder.of_le ⦃hX = this⦄ (via hf (simp (← HolderWith.restrict_iffᵖ) refl)) hs)
+      pub einfsep-singleton : {x : α} → einfsep ｛ x ｝ˢ ≡ ∞
+      einfsep-singleton = search (Subsingleton.einfsep, Subsingleton.singleton)
 
-    -- If a function is locally `r`-Hölder and locally `t`-Hölder,
-    -- then it is locally `s`-Hölder for r ≤ s ≤ t.
-    pub exists_HolderOnWith_of_le_of_le :
-        {s t : ℝ≥0} {A : Set X} (hf₁ : ∃ λ (C : ℝ≥0). HolderOnWith C r f A)
-        (hf₂ : ∃ λ (C : ℝ≥0). HolderOnWith C t f A) (hrs : r ≤ s) (hst : s ≤ t)
-        → ∃ λ (C : ℝ≥0). HolderOnWith C s f A
-    exists_HolderOnWith_of_le_of_le hf₁ hf₂ hrs hst =
-        obtain hf₁ λ C₁ hf₁. obtain hf₂ λ C₂ hf₂. ∣ (max C₁ C₂, of_le_of_le hf₁ hf₂ hrs hst) ∣₁
-
-pub mod MemHolder where
-  -- If a function is `r`-Hölder and `t`-Hölder, then it is `s`-Hölder for r ≤ s ≤ t.
-  pub MemHolder-of_le_of_le {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄
-      ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} {s t : ℝ≥0} (hf₁ : MemHolder r f)
-      (hf₂ : MemHolder t f) (hrs : r ≤ s) (hst : s ≤ t)
-      → MemHolder s f
-  MemHolder-of_le_of_le hf₁ hf₂ hrs hst = fold (
-      ∥∥₁_map
-        (HolderOnWith.exists_HolderOnWith_of_le_of_le
-          (∥∥₁_map («unfold» hf₁) λ (C, h). (C, HolderOnWith.univ.1 h))
-          (∥∥₁_map («unfold» hf₂) λ (C, h). (C, HolderOnWith.univ.1 h)) hrs hst)
-        λ (C, h). (C, HolderOnWith.univ.0 h))
-
-pub e_holder_norm-eq-zero {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-    ⦃metY : EMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y}
-    → e_holder_norm r f ≡ 𝟘 ↔ ((x₁ x₂ : X) → f x₁ ≡ f x₂)
-unfolding Function.const e_holder_norm
-e_holder_norm-eq-zero {X} {r} {f} =
-    (λ h x₁ x₂. edist-eq-zero.0 (nonpos_iff_eq-zero.0 (
-          le_of_forall_gt λ b hb.
-            obtain₂
-              ((i_inf₂-eq-bot λ C (_ : HolderWith C r f). ↑ℝ≥0∞ C).0 (h ∙ sym EnnReal.bot-eq-zero)
-                (b / edist x₁ x₂ ^ ↑ℝ r)
-                (EnnReal.div-pos (Ne.symm (ne_of_lt hb)) (
-                  ne_of_lt (
-                    EnnReal.rpow-lt-top_of_nonneg NnReal.zero-le-coe
-                      (ne_of_lt (edist-lt-top x₁ x₂))))))
-              λ _ hC hC'.
-                lt_of_le_of_lt (HolderWith.unfold hC x₁ x₂) (EnnReal.mul-lt_of_lt-div hC'))),
-      λ h.
-        or_elim (IsEmpty.or-Nonempty X) (λ hX. e_holder_norm_of_IsEmpty ⦃hX = hX⦄)
-          λ hX.
-            ap (e_holder_norm r) (fun_ext λ x. h x (Nonempty.some hX))
-            ∙ e_holder_norm-const X r (f (Nonempty.some hX)))
-
-pub mod MemHolder where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃metY : EMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} where
-    pub holder_with : (hf : MemHolder r f) → HolderWith (nn_holder_norm r f) r f
-    unfolding e_holder_norm nn_holder_norm
-    holder_with hf = HolderWith.fold λ x₁ x₂.
-        by_em (x₁ ≡ x₂) (λ hx. rw (hx, edist_self (f x₂)) zero-le)
-          λ hx. rw (← EnnReal.coe-to_nn_real (ne_of_lt (e_holder_norm-lt-top hf))) at (k x₁ x₂ hx)
+    pub einfsep-i_union-mem-Option {κ} :
+        ⦃edα : EDist α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ (o : Option ι) (s : ι → Set α)
+        → einfsep (⋃∈ o s) ≡ ⨅∈ o λ (i : ι). einfsep (s i)
+    unfolding Option.ctor_idx
+    einfsep-i_union-mem-Option ⦃edα = dα⦄ {ι} ⦃cι⦄ none s =
+        rw
+          (ap i_union (fun_ext λ x. i_union_of_empty ⦃empι = E x⦄ _) ∙ i_union-empty, einfsep-empty)
+          (sym (ap i_inf (fun_ext λ x. i_inf_of_IsEmpty ⦃empι = E x⦄ _ ∙ s_inf-empty) ∙ i_inf-top))
       where
-        h₁ : (x₁ x₂ : X) → x₁ ≢ x₂ → edist x₁ x₂ ^ ↑ℝ r ≢ 𝟘
-        h₁ x₁ x₂ hx =
-            Ne.symm (ne_of_lt (EnnReal.rpow-pos (edist-pos.1 hx) (ne_of_lt (edist-lt-top x₁ x₂))))
-
-        h₂ : (x₁ x₂ : X) → edist x₁ x₂ ^ ↑ℝ r ≢ ⊤
-        h₂ x₁ x₂ e =
-            or_elim (EnnReal.rpow-eq-top_iff.0 e) (λ a. NnReal.not-to_real-neg a.1)
-              λ b. ne_of_lt (edist-lt-top x₁ x₂) b.0
-
-        k : (x₁ x₂ : X) → x₁ ≢ x₂ → edist (f x₁) (f x₂) ≤ e_holder_norm r f * edist x₁ x₂ ^ ↑ℝ r
-        k x₁ x₂ hx = (EnnReal.div-le_iff (h₁ x₁ x₂ hx) (h₂ x₁ x₂)).0 (
-            le-i_inf₂
-              λ C hC. (EnnReal.div-le_iff (h₁ x₁ x₂ hx) (h₂ x₁ x₂)).1 (HolderWith.unfold hC x₁ x₂))
-
-    pub iff_HolderWith : MemHolder r f ↔ HolderWith (nn_holder_norm r f) r f
-    iff_HolderWith = (holder_with, HolderWith.mem_holder)
-
-    pub coe-nn_holder_norm-eq-e_holder_norm :
-        (hf : MemHolder r f) → ↑ℝ≥0∞ (nn_holder_norm r f) ≡ e_holder_norm r f
-    unfolding nn_holder_norm
-    coe-nn_holder_norm-eq-e_holder_norm hf = EnnReal.coe-to_nn_real (ne_of_lt
-          (lt_of_le_of_lt (HolderWith.e_holder_norm-le (holder_with hf)) EnnReal.coe-lt-top))
-
-pub mod HolderWith where
-  pub nnholder_norm-le {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃metY : EMetricSpace Y⦄ {C r : ℝ≥0} {f : X → Y} (hf : HolderWith C r f)
-      → nn_holder_norm r f ≤ C
-  nnholder_norm-le hf =
-      EnnReal.coe-le-coe.0
-        (rw (MemHolder.coe-nn_holder_norm-eq-e_holder_norm (mem_holder hf)) (e_holder_norm-le hf))
-
-pub mod MemHolder where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄ where
-    pub comp {μ} :
-        ⦃metY : EMetricSpace Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃metZ : MetricSpace Z⦄ {r s : ℝ≥0}
-        {f : Z → X} {g : X → Y} (hf : MemHolder r f) (hg : MemHolder s g)
-        → MemHolder (s * r) (g ∘ f)
-    comp hf hg = HolderWith.mem_holder (HolderWith.comp (holder_with hg) (holder_with hf))
-
-    pub nn_holder_norm-eq-zero : ⦃metY : EMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y} (hf : MemHolder r f)
-        → nn_holder_norm r f ≡ 𝟘 ↔ ((x₁ x₂ : X) → f x₁ ≡ f x₂)
-    nn_holder_norm-eq-zero hf =
-        simp (← EnnReal.coe-eq-zero, coe-nn_holder_norm-eq-e_holder_norm hf, e_holder_norm-eq-zero)
-          Iff.rfl
-
-    pub add :
-        ⦃gY : NormedAddCommGroup Y⦄ {r : ℝ≥0} {f g : X → Y} (hf : MemHolder r f)
-        (hg : MemHolder r g)
-        → MemHolder r (f + g)
-    add hf hg = HolderWith.mem_holder (HolderWith.add (holder_with hf) (holder_with hg))
-
-    pub smul {μ} :
-        ⦃gY : NormedAddCommGroup Y⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-        ⦃mod𝕜Y : Module 𝕜 Y⦄ ⦃bsm𝕜Y : IsBoundedSMul 𝕜 Y⦄ {r : ℝ≥0} {f : X → Y} {c : 𝕜}
-        (hf : MemHolder r f)
-        → MemHolder r (c • f)
-    smul {c} hf = HolderWith.mem_holder (HolderWith.smul c (holder_with hf))
-
-    pub smul_iff {μ} :
-        ⦃gY : NormedAddCommGroup Y⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-        ⦃mod𝕜Y : Module 𝕜 Y⦄ ⦃nsm𝕜Y : NormSMulClass 𝕜 Y⦄ {r : ℝ≥0} {f : X → Y} {c : 𝕜}
-        (hc : ‖ c ‖₊ ≢ 𝟘)
-        → MemHolder r (c • f) ↔ MemHolder r f
-    smul_iff {𝕜} {c} hc =
-        (λ h. obtain («unfold» h) λ C hC. fold (
-            ∣ (C * ‖ c ‖₊ ⁻¹,
-              (HolderWith.smul_iff c hc).0 (rw (inv-mul_cancel_right₀ hc C) hC)) ∣₁),
-          smul {𝕜 = 𝕜})
-
-    pub nsmul :
-        ⦃gY : NormedAddCommGroup Y⦄ ⦃nY : NormedSpace ℝ Y⦄ {r : ℝ≥0} {f : X → Y} (n : ℕ)
-        (hf : MemHolder r f)
-        → MemHolder r (n • f)
-    nsmul {f} n hf = rw (← Nat.cast-smul-eq-nsmul ℝ n f) (smul {𝕜 = ℝ} hf)
-
-    pub nn_holder_norm-add-le :
-        ⦃gY : NormedAddCommGroup Y⦄ {r : ℝ≥0} {f g : X → Y} (hf : MemHolder r f)
-        (hg : MemHolder r g)
-        → nn_holder_norm r (f + g) ≤ nn_holder_norm r f + nn_holder_norm r g
-    nn_holder_norm-add-le hf hg =
-        HolderWith.nnholder_norm-le (HolderWith.add (holder_with hf) (holder_with hg))
-
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
-  e_holder_norm-eq-topᵖ :
-      ⦃metX : PseudoEMetricSpace X⦄ ⦃metY : PseudoEMetricSpace Y⦄ {r : ℝ≥0} {f : X → Y}
-      → e_holder_norm r f ≡ᵖ ∞ ≡ ¬ᵖ MemHolderᵖ r f
-  e_holder_norm-eq-topᵖ {r} {f} = eqv (e_holder_norm-eq-top {r = r} {f = f})
-
-  mod _ ⦃metX : MetricSpace X⦄ ⦃gY : NormedAddCommGroup Y⦄ where
-    pub e_holder_norm-add-le :
-        {r : ℝ≥0} {f g : X → Y} → e_holder_norm r (f + g) ≤ e_holder_norm r f + e_holder_norm r g
-    e_holder_norm-add-le {r} {f} {g} =
-        by_em (MemHolder r f × MemHolder r g)
-          (λ (hf, hg).
-            rw (← MemHolder.coe-nn_holder_norm-eq-e_holder_norm hf,
-                ← MemHolder.coe-nn_holder_norm-eq-e_holder_norm hg,
-                ← MemHolder.coe-nn_holder_norm-eq-e_holder_norm (MemHolder.add hf hg),
-                ← EnnReal.coe-add)
-              (↔_mpr EnnReal.coe-le-coe (MemHolder.nn_holder_norm-add-le hf hg)))
-          λ hfg.
-            or_elim
-              (out_or (
-                rw (← e_holder_norm-eq-topᵖ {r = r} {f = f}, ← e_holder_norm-eq-topᵖ) at
-                  (enc ((not-and-or {a = MemHolder r f} {b = MemHolder r g}).0 hfg))))
-              (λ h. simp (out_eq h, top-add {α = ℝ≥0∞} _) le-top)
-              λ h. simp (out_eq h, add-top {α = ℝ≥0∞} _) le-top
-
-    pub e_holder_norm-smul {μ} :
-        {α : Type μ} ⦃cα : Coded α⦄ ⦃rα : NormedRing α⦄ ⦃modαY : Module α Y⦄
-        ⦃nsmαY : NormSMulClass α Y⦄ {r : ℝ≥0} {f : X → Y} (c : α)
-        → e_holder_norm r (c • f) ≡ ↑ℝ≥0∞ ‖ c ‖₊ * e_holder_norm r f
-    e_holder_norm-smul {α} {r} {f} c =
-        by_em (‖ c ‖₊ ≡ 𝟘)
-          (λ hc.
-            let h0 : c ≡ 𝟘 = nnnorm-eq-zero.0 hc in
-            ap (λ d. e_holder_norm r (d • f)) h0
-            ∙ ap (e_holder_norm r) (zero-smul α f)
-            ∙ e_holder_norm-zero X r
-            ∙ sym (rw (hc, EnnReal.coe-zero) (zero-mul (e_holder_norm r f))))
-          λ hc.
-            by_em (MemHolder r f)
-              (λ hf.
-                le_antisymm
-                  (rw (EnnReal.coe-mul _ _, MemHolder.coe-nn_holder_norm-eq-e_holder_norm hf,
-                      mul_comm (e_holder_norm r f) _)
-                    at (HolderWith.e_holder_norm-le (HolderWith.smul c (MemHolder.holder_with hf))))
-                  (EnnReal.mul-le_of_le-div' (
-                    rw (EnnReal.coe-div hc,
-                        MemHolder.coe-nn_holder_norm-eq-e_holder_norm
-                          ((MemHolder.smul_iff {𝕜 = α} hc).1 hf))
-                      at
-                      (HolderWith.e_holder_norm-le (q hc ((MemHolder.smul_iff {𝕜 = α} hc).1 hf))))))
-              λ hf.
-                rw (e_holder_norm-eq-top.1 hf, EnnReal.mul-top (EnnReal.coe-ne-zero.1 hc))
-                  (e_holder_norm-eq-top.1 λ h. hf ((MemHolder.smul_iff {𝕜 = α} hc).0 h))
+        E : (x : ι) → IsEmpty (El (◌∈ᵖ◌ {γ = Option ι} x none))
+        E x = record {
+          false' = λ h. out_false (no_confusion_of_nat Option.ctor_idx ((Option.mem_def).0 h));
+        }
+    einfsep-i_union-mem-Option {ι} (some a) s =
+        ap einfsep
+          (ap i_union (fun_ext λ x. i_union_congr_Prop (P x) λ _. refl) ∙ i_union-i_union-eq_right)
+        ∙ sym (ap i_inf (fun_ext λ x. i_inf_congr_Prop (P x) λ _. refl) ∙ i_inf-i_inf-eq_right)
       where
-        q : ‖ c ‖₊ ≢ 𝟘 → MemHolder r (c • f) → HolderWith (nn_holder_norm r (c • f) / ‖ c ‖₊) r f
-        q hc hcf = HolderWith.fold λ x₁ x₂.
-            rw (EnnReal.coe-div hc, ← EnnReal.mul-div_right_comm)
-              ((EnnReal.le-div_iff_mul-le (or_inl (EnnReal.coe-ne-zero.1 hc))
-                  (or_inl EnnReal.coe-ne-top)).1
-                (rw (Pi.smul_apply c f x₁, Pi.smul_apply c f x₂,
-                    edist-smul₀ {α = α} {β = Y} c (f x₁) (f x₂),
-                    EnnReal.smul_def {M = ℝ≥0∞} ⦃actM = _⦄, smul-eq-mul {α = ℝ≥0∞},
-                    mul_comm {G = ℝ≥0∞} _ (edist (f x₁) (f x₂)))
-                  at (HolderWith.unfold (MemHolder.holder_with hcf) x₁ x₂)))
+        P : (x : ι) → El (x ∈ᵖ some a) ↔ El (a ≡ᵖ x)
+        P x =
+            (λ h.
+                in_eq
+                  (ap (λ (o : Option ι). elim o [ none ↦ a | some y ↦ y ]) ((Option.mem_def).0 h)),
+              λ e. (Option.mem_def).1 (ap some (out_eq e)))
 
-pub mod MemHolder where
-  pub nn_holder_norm-smul {ℓ κ μ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃gY : NormedAddCommGroup Y⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃rα : NormedRing α⦄
-      ⦃modαY : Module α Y⦄ ⦃nsmαY : NormSMulClass α Y⦄ {r : ℝ≥0} {f : X → Y} (hf : MemHolder r f)
-      (c : α)
-      → nn_holder_norm r (c • f) ≡ ‖ c ‖₊ * nn_holder_norm r f
-  nn_holder_norm-smul hf c = EnnReal.coe_inj.0 (
-      rw (EnnReal.coe-mul, coe-nn_holder_norm-eq-e_holder_norm hf,
-        coe-nn_holder_norm-eq-e_holder_norm (smul {c = c} hf), e_holder_norm-smul))
+    mod _ ⦃edα : EDist α⦄ where
+      pub einfsep_anti : {s t : Set α} (hst : s ⊆ t) → einfsep t ≤ einfsep s
+      unfolding Subsetᵖ ◌≤ᵖ◌
+      einfsep_anti hst =
+          le-einfsep
+            λ x hx y hy. einfsep-le-edist_of_mem (Subset.unfold hst x hx) (Subset.unfold hst y hy)
 
-pub e_holder_norm-nsmul {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-    ⦃gY : NormedAddCommGroup Y⦄ ⦃nY : NormedSpace ℝ Y⦄ {r : ℝ≥0} {f : X → Y} (n : ℕ)
-    → e_holder_norm r (n • f) ≡ n • e_holder_norm r f
-unfolding EnnReal.of_nn_real
-e_holder_norm-nsmul {X} {Y} n = rw (← Nat.cast-smul-eq-nsmul ℝ {M = X → Y},
-    e_holder_norm-smul {X = X} {Y = Y} {α = ℝ}, Real.nnnorm-nat_cast, nsmul-eq-mul {α = ℝ≥0∞})
+      pub einfsep-insert-le :
+          {x : α} {s : Set α} → einfsep (insert x s) ≤ ⨅∈ s λ (y : α). ⨅ λ (_ : x ≭ y). edist x y
+      einfsep-insert-le {x} {s} = le-i_inf_iff.1 λ y. le-i_inf_iff.1 λ hy.
+          le-i_inf_iff.1
+            λ hxy. einfsep-le-edist_of_mem (mem-insert x s) (mem-insert_of_mem x hy) (dec hxy)
 
-pub mod MemHolder where
-  pub nn_holder_norm-nsmul {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : MetricSpace X⦄
-      ⦃gY : NormedAddCommGroup Y⦄ ⦃nY : NormedSpace ℝ Y⦄ {r : ℝ≥0} {f : X → Y} (n : ℕ)
-      (hf : MemHolder r f)
-      → nn_holder_norm r (n • f) ≡ n • nn_holder_norm r f
-  nn_holder_norm-nsmul {f} n hf = simp (← Nat.cast-smul-eq-nsmul ℝ n f,
-      nn_holder_norm-smul {α = ℝ} hf, Real.nnnorm-nat_cast, nsmul-eq-mul {α = ℝ≥0} _)
+      pub le-einfsep-pair : {x y : α} → edist x y ⊓ edist y x ≤ einfsep ｛ x ， y ｝ˢ
+      le-einfsep-pair = le-einfsep_iff.1 λ a ha b hb hab.
+          or_elim (mem-insert_iff.0 ha)
+            (λ p.
+              or_elim (mem-insert_iff.0 hb) (λ q. absurd (hab (p ∙ sym q)))
+                λ q. inf-le_iff.1 (or_inl (rw (p, mem-singleton_iff.0 q) (le_refl _))))
+            λ p.
+              or_elim (mem-insert_iff.0 hb)
+                (λ q. inf-le_iff.1 (or_inr (rw (mem-singleton_iff.0 p, q) (le_refl _))))
+                λ q. absurd (hab (mem-singleton_iff.0 p ∙ sym (mem-singleton_iff.0 q)))
+
+      pub einfsep-pair-le_left : {x y : α} (hxy : x ≢ y) → einfsep ｛ x ， y ｝ˢ ≤ edist x y
+      einfsep-pair-le_left hxy =
+          search (einfsep-le-edist_of_mem, mem-insert_of_mem, mem-singleton, mem-insert)
+
+      pub einfsep-pair-le_right : {x y : α} (hxy : x ≢ y) → einfsep ｛ x ， y ｝ˢ ≤ edist y x
+      einfsep-pair-le_right {x} {y} hxy = rw (pair_comm x y) (einfsep-pair-le_left (Ne.symm hxy))
+
+      pub einfsep-pair-eq-inf : {x y : α} (hxy : x ≢ y) → einfsep ｛ x ， y ｝ˢ ≡ edist x y ⊓ edist y x
+      einfsep-pair-eq-inf hxy =
+          le_antisymm (le-inf (einfsep-pair-le_left hxy) (einfsep-pair-le_right hxy))
+            le-einfsep-pair
+
+      pub einfsep-eq-i_inf :
+          {s : Set α} → einfsep s ≡ ⨅ λ (d : ↥ (off_diag s)). Function.uncurry edist d.0
+      unfolding Function.uncurry
+      einfsep-eq-i_inf = eq_of_forall_le_iff λ c.
+          Iff.trans le-einfsep_iff
+            (λ h. le-i_inf_iff.1 λ d. let m = mem-off_diag.0 d.1 in h d.0.0 m.0 d.0.1 m.1.0 m.1.1,
+              λ h x hx y hy hxy. le-i_inf_iff.0 h ((x, y), mem-off_diag.1 (hx, (hy, hxy))))
+
+      pub einfsep_of_Fintype : {s : Set α} ⦃fts : Fintype (↥ s)⦄
+          → einfsep s ≡ Finset.inf (to_finset (off_diag s)) (Function.uncurry edist)
+      unfolding Function.uncurry
+      einfsep_of_Fintype = eq_of_forall_le_iff λ c.
+          Iff.trans le-einfsep_iff
+            (λ h.
+                Finset.le-inf_iff.1
+                  λ b hb. let m = mem-off_diag.0 (mem-to_finset.0 hb) in h b.0 m.0 b.1 m.1.0 m.1.1,
+              λ h x hx y hy hxy.
+                Finset.le-inf_iff.0 h (x, y) (mem-to_finset.1 (mem-off_diag.1 (hx, (hy, hxy)))))
+
+  pub mod Finite where
+    pub einfsep {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} (hs : Finite s)
+        → Set.einfsep s ≡ Finset.inf (to_finset (off_diag hs)) (Function.uncurry edist)
+    unfolding Function.uncurry
+    einfsep hs = eq_of_forall_le_iff λ c.
+        Iff.trans le-einfsep_iff
+          (λ h. Finset.le-inf_iff.1 λ b hb.
+              let m = mem-off_diag.0 ((mem-to_finset (off_diag hs)).0 hb) in
+              h b.0 m.0 b.1 m.1.0 m.1.1,
+            λ h x hx y hy hxy.
+              Finset.le-inf_iff.0 h (x, y)
+                ((mem-to_finset (off_diag hs)).1 (mem-off_diag.1 (hx, (hy, hxy)))))
+
+  pub Finset-coe-einfsep {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Finset α}
+      → einfsep ⟦ s ⟧ ≡ Finset.inf (Finset.off_diag s) (Function.uncurry edist)
+  Finset-coe-einfsep {s} =
+      einfsep_of_Fintype
+      ∙ ap (λ t. Finset.inf t (Function.uncurry edist))
+          (to_finset_congr (sym (Finset.coe-off_diag s)) ∙ Finset.to_finset-coe (Finset.off_diag s))
+
+  pub mod Nontrivial where
+    pub einfsep_exists_of_Finite {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} ⦃fins : Root.Finite (↥ s)⦄
+        (hs : Nontrivial s)
+        → ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × einfsep s ≡ edist x y)
+    unfolding Function.uncurry
+    einfsep_exists_of_Finite {s} ⦃fins⦄ hs = nonempty_elim (Root.Nonempty.fintype (↥ s)) λ fins.
+        let instance ifs = fins in
+        obtain
+          (Finset.exists_mem-eq-inf (to_finset (off_diag s))
+            (to_finset-Nonempty.1 (off_diag-Nonempty.1 hs)) (Function.uncurry edist))
+          λ w hw.
+            let m = mem-off_diag.0 (mem-to_finset.0 hw.0) in
+            ∣ (w.0, (m.0, ∣ (w.1, (m.1.0, (m.1.1, einfsep_of_Fintype ∙ hw.1))) ∣₁)) ∣₁
+
+  pub mod Finite where
+    pub einfsep_exists_of_Nontrivial {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} (hsf : Finite s) (hs : Nontrivial s)
+        → ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × Set.einfsep s ≡ edist x y)
+    einfsep_exists_of_Nontrivial hsf hs =
+        let instance ihsf = fintype hsf in Nontrivial.einfsep_exists_of_Finite hs
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ where
+    pub einfsep-pair : {x y : α} (hxy : x ≢ y) → einfsep ｛ x ， y ｝ˢ ≡ edist x y
+    einfsep-pair {x} {y} hxy = rw (einfsep-pair-eq-inf hxy, edist_comm y x, min_self)
+
+    pub einfsep-insert : {x : α} {s : Set α}
+        → einfsep (insert x s) ≡ ⨅∈ s (λ (y : α). ⨅ λ (_ : x ≭ y). edist x y) ⊓ einfsep s
+    einfsep-insert {x} {s} =
+        le_antisymm (le-min einfsep-insert-le (einfsep_anti (subset-insert x s))) (
+          le-einfsep_iff.1 (
+            simp inf-le_iff (
+              simp mem-insert_iff λ y a.
+                or_elim a
+                  (λ h. rw (← h) λ z a.
+                    or_elim a (λ h. rw (← h) λ hyz. absurd (hyz refl))
+                      λ hz hyz. or_inl (i_inf-le_of_le z (i_inf₂-le hz (enc hyz))))
+                  λ hy z a.
+                    or_elim a
+                      (λ h. rw (← h) λ hyz.
+                        rw (edist_comm y z)
+                          (or_inl (i_inf-le_of_le y (i_inf₂-le hy (enc (Ne.symm hyz))))))
+                      λ hz hyz. or_inr (einfsep-le-edist_of_mem hy hz hyz))))
+
+    pub einfsep-triple : {x y z : α} (hxy : x ≢ y) (hyz : y ≢ z) (hxz : x ≢ z)
+        → einfsep ｛ x ， y ， z ｝ˢ ≡ edist x y ⊓ edist x z ⊓ edist y z
+    einfsep-triple hxy hyz hxz =
+        einfsep-insert
+        ∙ ap₂ ◌⊓◌
+            (i_inf-insert ∙ ap₂ ◌⊓◌ (ci_inf-pos (enc hxy)) (i_inf-singleton ∙ ci_inf-pos (enc hxz)))
+            (einfsep-insert
+              ∙ ap₂ ◌⊓◌ (i_inf-singleton ∙ ci_inf-pos (enc hyz)) einfsep-singleton
+              ∙ inf-top-eq _)
+
+  pub le-einfsep-pi_of_le {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {X : β → Type κ} ⦃cX : (a : β) → Coded (X a)⦄ ⦃ftβ : Fintype β⦄
+      ⦃metX : (b : β) → PseudoEMetricSpace (X b)⦄ {s : (b : β) → Set (X b)} {c : ℝ≥0∞}
+      (h : (b : β) → c ≤ einfsep (s b))
+      → c ≤ einfsep (pi univ s)
+  le-einfsep-pi_of_le h = le-einfsep λ x hx y hy hxy. obtain (Function.ne_iff.0 hxy) λ i hi.
+      le_trans (le-einfsep_iff.0 (h i) (x i) (mem-univ-pi.0 hx i) (y i) (mem-univ-pi.0 hy i) hi)
+        (edist-le-pi-edist x y i)
+
+  pub mod Subsingleton where
+    pub of_einfsep-eq-top {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α}
+        (hs : Set.einfsep s ≡ ∞)
+        → Subsingleton s
+    of_einfsep-eq-top hs =
+        fold λ a ha b hb. suppose_not λ n. edist-ne-top a b (einfsep-top.0 hs a ha b hb n)
+
+  pub einfsep-eq-top_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α}
+      → einfsep s ≡ ∞ ↔ Subsingleton s
+  einfsep-eq-top_iff = search (Subsingleton.einfsep, Subsingleton.of_einfsep-eq-top)
+
+  pub mod Nontrivial where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α}
+        (hs : Nontrivial s) where
+      pub einfsep-ne-top : einfsep s ≢ ∞
+      einfsep-ne-top e = not-Nontrivial_iff.1 (Subsingleton.of_einfsep-eq-top e) hs
+
+      pub einfsep-lt-top : einfsep s < ∞
+      einfsep-lt-top = lt-top_iff_ne-top.1 einfsep-ne-top
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α} where
+    pub einfsep-lt-top_iff : einfsep s < ∞ ↔ Nontrivial s
+    einfsep-lt-top_iff = (Nontrivial.of_einfsep-lt-top, Nontrivial.einfsep-lt-top)
+
+    pub einfsep-ne-top_iff : einfsep s ≢ ∞ ↔ Nontrivial s
+    einfsep-ne-top_iff = (Nontrivial.of_einfsep-ne-top, Nontrivial.einfsep-ne-top)
+
+    pub le-einfsep_of_forall_dist-le :
+        {d : ℝ} (h : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → d ≤ dist x y)
+        → EnnReal.of_real d ≤ einfsep s
+    le-einfsep_of_forall_dist-le h =
+        le-einfsep
+          λ x hx y hy hxy. rw (edist-dist x y) (EnnReal.of_real-le-of_real (h x hx y hy hxy))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : EMetricSpace α⦄ {s : Set α}
+      ⦃fins : Root.Finite (↥ s)⦄ where
+    pub einfsep-pos_of_Finite : 𝟘 < einfsep s
+    unfolding EnnReal EnnReal.of_nn_real ◌<ᵖ◌
+    einfsep-pos_of_Finite =
+        by_em (Nontrivial s)
+          (λ h.
+            obtain (Nontrivial.einfsep_exists_of_Finite h)
+              λ x p. obtain p.1 λ y q. rw q.1.1 (edist-pos.1 q.1.0))
+          λ n. rw (Subsingleton.einfsep (not-Nontrivial_iff.0 n)) WithTop.top-pos
+
+    pub relatively_discrete_of_Finite :
+        ∃ λ (C : ℝ≥0∞). C > 𝟘 × ((x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → C ≤ edist x y)
+    relatively_discrete_of_Finite = einfsep-pos.0 einfsep-pos_of_Finite
+
+  pub mod Finite where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : EMetricSpace α⦄ {s : Set α} (hs : Finite s) where
+      pub einfsep-pos : 𝟘 < Set.einfsep s
+      einfsep-pos = let instance ihs = fintype hs in einfsep-pos_of_Finite
+
+      pub relatively_discrete :
+          ∃ λ (C : ℝ≥0∞). C > 𝟘 × ((x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → C ≤ edist x y)
+      relatively_discrete = let instance ihs = fintype hs in relatively_discrete_of_Finite
+
+  -- The "infimum separation" of a set with an edist function.
+  unfoldable pub infsep {ℓ} : {α : Type ℓ} ⦃edα : EDist α⦄ (s : Set α) → ℝ
+  infsep s = EnnReal.to_real (einfsep s)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} where
+    pub infsep-zero : infsep s ≡ 𝟘 ↔ einfsep s ≡ 𝟘 ∨₁ einfsep s ≡ ∞
+    unfolding infsep
+    infsep-zero = EnnReal.to_real-eq-zero_iff (einfsep s)
+
+    pub infsep_nonneg : 𝟘 ≤ infsep s
+    unfolding infsep
+    infsep_nonneg = of_true (simp EnnReal.to_real_nonnegᵖ)
+
+    pub infsep-pos : 𝟘 < infsep s ↔ 𝟘 < einfsep s × einfsep s < ∞
+    unfolding infsep
+    infsep-pos = EnnReal.to_real-pos_iff
+
+  pub mod Subsingleton where
+    pub infsep-zero {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} (hs : Subsingleton s) → infsep s ≡ 𝟘
+    infsep-zero hs = simp (einfsep, Set.infsep-zero, logic) tt
+
+  pub mod Nontrivial where
+    pub of_infsep-pos {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ {s : Set α} (hs : 𝟘 < infsep s) → Nontrivial s
+    of_infsep-pos hs =
+        suppose_not λ n. lt_irrefl 𝟘 (rw (Subsingleton.infsep-zero (not-Nontrivial_iff.0 n)) at hs)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃edα : EDist α⦄ where
+    pub infsep-empty : infsep {α = α} ∅ ≡ 𝟘
+    infsep-empty = search (Subsingleton.infsep-zero, Subsingleton.empty)
+
+    pub infsep-singleton : {x : α} → infsep ｛ x ｝ˢ ≡ 𝟘
+    infsep-singleton = search (Subsingleton.infsep-zero, Subsingleton.singleton)
+
+    pub infsep-pair-le-to_real-inf :
+        {x y : α} (hxy : x ≢ y) → infsep ｛ x ， y ｝ˢ ≤ EnnReal.to_real (edist x y ⊓ edist y x)
+    unfolding infsep
+    infsep-pair-le-to_real-inf hxy = rw (einfsep-pair-eq-inf hxy) (Std.le_refl _)
+
+  pub infsep-pair-eq-to_real {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ {x y : α}
+      → infsep ｛ x ， y ｝ˢ ≡ EnnReal.to_real (edist x y)
+  unfolding infsep
+  infsep-pair-eq-to_real {x} {y} =
+      by_em (x ≡ y)
+        (λ h.
+          rw (h, pair-eq-singleton)
+            (infsep-singleton
+              ∙ sym (
+                  ap EnnReal.to_real (edist_self y)
+                  ∙ (EnnReal.to_real-eq-zero_iff 𝟘).1 (or_inl refl))))
+        λ n. rw (einfsep-pair n) refl
+
+  pub mod Nontrivial where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α} {d : ℝ}
+        (hs : Nontrivial s) where
+      pub le-infsep_iff : d ≤ infsep s ↔ ((x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → d ≤ dist x y)
+      unfolding infsep
+      le-infsep_iff = Iff.trans (Iff.symm (EnnReal.of_real-le_iff_le-to_real (einfsep-ne-top hs))) (
+          Iff.trans le-einfsep_iff (
+            simp edist-dist (
+              Π_congr λ x. Π_congr λ _. Π_congr λ y.
+                Π_congr λ _. Π_congr λ _. EnnReal.of_real-le-of_real_iff (dist_nonneg {α = α}))))
+
+      pub infsep-lt_iff :
+          infsep s < d ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × dist x y < d)
+      infsep-lt_iff =
+          (λ hl. suppose_not λ n.
+              not-lt.1
+                ((le-infsep_iff).1
+                  λ x hx y hy hxy. not-lt.0 λ l. n (∣ (x, (hx, ∣ (y, (hy, (hxy, l))) ∣₁)) ∣₁))
+                hl,
+            λ e. obtain e λ x p. obtain p.1 λ y q.
+              suppose_not λ n. not-lt.1 ((le-infsep_iff).0 (not-lt.0 n) x p.0 y q.0 q.1.0) q.1.1)
+
+      pub le-infsep : (h : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → d ≤ dist x y) → d ≤ infsep s
+      le-infsep h = (le-infsep_iff).1 h
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ where
+    pub le-edist_of_le-infsep :
+        {s : Set α} {d : ℝ} {x : α} (hx : x ∈ s) {y : α} (hy : y ∈ s) (hxy : x ≢ y)
+        (hd : d ≤ infsep s)
+        → d ≤ dist x y
+    le-edist_of_le-infsep {s} {x} hx {y} hy hxy hd =
+        by_em (Nontrivial s) (λ hs. (Nontrivial.le-infsep_iff hs).0 hd x hx y hy hxy)
+          λ n.
+            le_trans (rw (Subsingleton.infsep-zero (not-Nontrivial_iff.0 n)) at hd)
+              (dist_nonneg {α = α})
+
+    pub infsep-le-dist_of_mem :
+        {x y : α} {s : Set α} (hx : x ∈ s) (hy : y ∈ s) (hxy : x ≢ y) → infsep s ≤ dist x y
+    infsep-le-dist_of_mem hx hy hxy = le-edist_of_le-infsep hx hy hxy le_rfl
+
+    pub infsep-le_of_mem_of_edist-le :
+        {s : Set α} {d : ℝ} {x : α} (hx : x ∈ s) {y : α} (hy : y ∈ s) (hxy : x ≢ y)
+        (hxy' : dist x y ≤ d)
+        → infsep s ≤ d
+    infsep-le_of_mem_of_edist-le hx hy hxy hxy' = search (infsep-le-dist_of_mem, le_trans)
+
+    pub infsep-pair : {x y : α} → infsep ｛ x ， y ｝ˢ ≡ dist x y
+    infsep-pair {x} {y} =
+        rw (infsep-pair-eq-to_real, edist-dist x y) (EnnReal.to_real-of_real (dist_nonneg {α = α}))
+
+    pub infsep-triple : {x y z : α} (hxy : x ≢ y) (hyz : y ≢ z) (hxz : x ≢ z)
+        → infsep ｛ x ， y ， z ｝ˢ ≡ min (min (dist x y) (dist x z)) (dist y z)
+    unfolding infsep
+    infsep-triple {x} {y} {z} hxy hyz hxz = simp (einfsep-triple hxy hyz hxz,
+        EnnReal.to_real-inf (λ e. edist-ne-top x y (inf-eq-top_iff.0 e).0) (edist-ne-top y z),
+        EnnReal.to_real-inf (edist-ne-top x y) (edist-ne-top x z), dist-edist)
+
+  pub mod Nontrivial where
+    pub infsep_anti {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s t : Set α} (hs : Nontrivial s)
+        (hst : s ⊆ t)
+        → infsep t ≤ infsep s
+    unfolding infsep
+    infsep_anti hs hst = EnnReal.to_real_mono (einfsep-ne-top hs) (einfsep_anti hst)
+
+  pub infsep-eq-i_inf {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α}
+      ⦃ds : Decidable (Nontrivialᵖ s)⦄
+      → infsep s
+        ≡ (if Nontrivialᵖ s then ⨅ (λ (d : ↥ (off_diag s)). Function.uncurry dist d.0) else 𝟘)
+  unfolding BddBelowᵖ Function.uncurry Set lower_bounds ◌∈ᵖ◌
+  infsep-eq-i_inf {s} =
+      by_em (Nontrivial s)
+        (λ hs. rw (ite-eq_left hs) (
+          eq_of_forall_le_iff λ c. Iff.trans (Nontrivial.le-infsep_iff hs) (
+            Iff.symm (
+              Iff.trans
+                (le-ci_inf-Set_iff (off_diag-Nonempty.1 hs) (
+                  Nonempty.fold (
+                    ∣ (𝟘,
+                      in_all₂ λ d hd.
+                        obtain ((mem-image _ _ d).0 hd)
+                          λ p (_, e). rw (← e) (dist_nonneg {x = p.0})) ∣₁)))
+                (λ H x hx y hy n. H (x, y) (mem-off_diag.1 (hx, (hy, n))),
+                  λ H i hi. let m = mem-off_diag.0 hi in H i.0 m.0 i.1 m.1.0 m.1.1)))))
+        λ hs. rw (ite-eq_right hs) (Subsingleton.infsep-zero (not-Nontrivial_iff.0 hs))
+
+  pub mod Nontrivial where
+    pub infsep-eq-i_inf {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α} (hs : Nontrivial s)
+        → infsep s ≡ ⨅ λ (d : ↥ (off_diag s)). Function.uncurry dist d.0
+    infsep-eq-i_inf hs = rw (Set.infsep-eq-i_inf ⦃ds = Classical.prop_decidable _⦄, ite-eq_left hs)
+
+  pub infsep_of_Fintype {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α}
+      ⦃ds : Decidable (Nontrivialᵖ s)⦄ ⦃fts : Fintype (↥ s)⦄
+      → infsep s
+        ≡ dite
+            (Nontrivialᵖ s)
+            (λ hs.
+              Finset.inf'
+                (to_finset (off_diag s))
+                (unfold law in simp (to_finset-Nonempty, off_diag-Nonempty) hs)
+                (Function.uncurry dist))
+            λ _. 𝟘
+  unfolding Function.uncurry
+  infsep_of_Fintype {s} =
+      by_em (Nontrivial s)
+        (λ hs. rw (dite-eq_left hs) (
+          eq_of_forall_le_iff λ c. Iff.trans (Nontrivial.le-infsep_iff hs) (
+            Iff.symm (
+              Iff.trans (Finset.le-inf'_iff _ _)
+                (λ h x hx y hy ne. h (x, y) (mem-to_finset.1 (mem-off_diag.1 (hx, (hy, ne)))),
+                  λ h b hb.
+                    let m = mem-off_diag.0 (mem-to_finset.0 hb) in h b.0 m.0 b.1 m.1.0 m.1.1)))))
+        λ n. rw (dite-eq_right n) (Subsingleton.infsep-zero (not-Nontrivial_iff.0 n))
+
+  pub mod Nontrivial where
+    pub infsep_of_Fintype {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α} ⦃fts : Fintype (↥ s)⦄
+        (hs : Nontrivial s)
+        → infsep s
+          ≡ Finset.inf'
+              (to_finset (off_diag s))
+              (unfold law in simp (to_finset-Nonempty, off_diag-Nonempty) hs)
+              (Function.uncurry dist)
+    infsep_of_Fintype hs =
+        Set.infsep_of_Fintype ⦃ds = Classical.prop_decidable _⦄
+        ∙ dite-eq_left {h = Classical.prop_decidable _} hs
+
+  pub mod Finite where
+    pub infsep {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α}
+        ⦃ds : Decidable (Nontrivialᵖ s)⦄ (hsf : Finite s)
+        → Set.infsep s
+          ≡ dite
+              (Nontrivialᵖ s)
+              (λ hs.
+                Finset.inf'
+                  (to_finset (off_diag hsf))
+                  (unfold law in simp (to_finset-Nonempty, off_diag-Nonempty) hs)
+                  (Function.uncurry dist))
+              λ _. 𝟘
+    unfolding to_finset
+    infsep {s} ⦃ds⦄ hsf =
+        by_em (Nontrivial s)
+          (λ hs.
+            infsep_of_Fintype ⦃fts = fintype hsf⦄
+            ∙ dite-eq_left {h = ds} hs
+            ∙ Finset.inf'_congr _ (to_finset_congr ⦃fts = _⦄ ⦃ftt = fintype (off_diag hsf)⦄ refl)
+                (λ x _. refl)
+            ∙ sym (dite-eq_left {h = ds} hs))
+          λ n. Subsingleton.infsep-zero (not-Nontrivial_iff.0 n) ∙ sym (dite-eq_right {h = ds} n)
+
+    pub infsep_of_Nontrivial {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α} (hsf : Finite s)
+        (hs : Nontrivial s)
+        → Set.infsep s
+          ≡ Finset.inf'
+              (to_finset (off_diag hsf))
+              (unfold law in simp (to_finset-Nonempty, off_diag-Nonempty) hs)
+              (Function.uncurry dist)
+    infsep_of_Nontrivial hsf hs =
+        infsep ⦃ds = Classical.prop_decidable _⦄ hsf
+        ∙ dite-eq_left {h = Classical.prop_decidable _} hs
+
+pub mod Finset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ where
+    pub coe-infsep : (s : Finset α)
+        → Set.infsep ⟦ s ⟧
+          ≡ dite
+              (Nonemptyᵖ (off_diag s))
+              (λ hs. inf' (off_diag s) hs (Function.uncurry dist))
+              λ _. 𝟘
+    coe-infsep s =
+        let H : Set.Nontrivial ⟦ s ⟧ ↔ Nonempty (off_diag s) =
+          simp (← Set.off_diag-Nonempty, ← coe-off_diag, coe-Nonempty) Iff.rfl in
+        by_em (Nonempty (off_diag s))
+          (λ hs.
+            rw (dite-eq_left hs {α = ℝ}, Set.Nontrivial.infsep_of_Fintype (H.1 hs))
+              (inf'_congr _
+                (Set.to_finset_congr ⦃fts = Set.fintype_off_diag ⟦ s ⟧⦄ (sym (coe-off_diag s))
+                  ∙ to_finset-coe (off_diag s))
+                λ _ _. refl))
+          λ hs.
+            rw (dite-eq_right hs {α = ℝ})
+              (Set.Subsingleton.infsep-zero (Set.not-Nontrivial_iff.0 (mt H.0 hs)))
+
+    pub coe-infsep_of_off_diag-Nonempty : {s : Finset α} (hs : Nonempty (off_diag s))
+        → Set.infsep ⟦ s ⟧ ≡ inf' (off_diag s) hs (Function.uncurry dist)
+    unfolding dist
+    coe-infsep_of_off_diag-Nonempty {s} hs =
+        coe-infsep s
+        ∙ dite-eq_left hs {t = λ x. inf' (off_diag s) x (Function.uncurry metα.dist)} {e = λ x. 𝟘}
+
+    pub coe-infsep_of_off_diag-empty : {s : Finset α} (hs : off_diag s ≡ ∅) → Set.infsep ⟦ s ⟧ ≡ 𝟘
+    unfolding dist
+    coe-infsep_of_off_diag-empty {s} hs =
+        coe-infsep s
+        ∙ dite-eq_right (not-Nonempty_iff_eq-empty.1 hs)
+            {t = λ x. inf' (off_diag s) x (Function.uncurry metα.dist)} {e = λ x. 𝟘}
+
+pub mod Set where
+  pub mod Nontrivial where
+    pub infsep_exists_of_Finite {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α}
+        ⦃fins : Root.Finite (↥ s)⦄ (hs : Nontrivial s)
+        → ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × infsep s ≡ dist x y)
+    unfolding Function.uncurry
+    infsep_exists_of_Finite {s} hs = nonempty_elim (Root.Nonempty.fintype (↥ s)) λ f.
+        let instance f' = f in
+        obtain
+          (Finset.exists_mem-eq-inf' (simp (to_finset-Nonempty, off_diag-Nonempty) hs)
+            (Function.uncurry dist))
+          λ w hw.
+            let m = mem-off_diag.0 (mem-to_finset.0 hw.0) in
+            ∣ (w.0, (m.0, ∣ (w.1, (m.1.0, (m.1.1, infsep_of_Fintype hs ∙ hw.1))) ∣₁)) ∣₁
+
+  pub mod Finite where
+    pub infsep_exists_of_Nontrivial {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {s : Set α} (hsf : Finite s)
+        (hs : Nontrivial s)
+        → ∃ λ (x : α). x ∈ s × ∃ λ (y : α). y ∈ s × (x ≢ y × Set.infsep s ≡ dist x y)
+    infsep_exists_of_Nontrivial hsf hs =
+        let instance ihsf = fintype hsf in Nontrivial.infsep_exists_of_Finite hs
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ {s : Set α}
+      ⦃fins : Root.Finite (↥ s)⦄ where
+    pub infsep-zero_iff_Subsingleton_of_Finite : infsep s ≡ 𝟘 ↔ Subsingleton s
+    infsep-zero_iff_Subsingleton_of_Finite =
+        (λ h.
+            or_elim (infsep-zero.0 h) (λ H. absurd (ne_of_gt einfsep-pos_of_Finite H))
+              einfsep-eq-top_iff.0,
+          λ h. infsep-zero.1 (or_inr (einfsep-eq-top_iff.1 h)))
+
+    pub infsep-pos_iff_Nontrivial_of_Finite : 𝟘 < infsep s ↔ Nontrivial s
+    infsep-pos_iff_Nontrivial_of_Finite = (λ h. einfsep-lt-top_iff.0 (infsep-pos.0 h).1,
+        λ h. infsep-pos.1 (einfsep-pos_of_Finite, einfsep-lt-top_iff.1 h))
+
+  pub mod Finite where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ {s : Set α} (hs : Finite s) where
+      pub infsep-zero_iff_Subsingleton : Set.infsep s ≡ 𝟘 ↔ Subsingleton s
+      infsep-zero_iff_Subsingleton =
+          let instance ihs = fintype hs in infsep-zero_iff_Subsingleton_of_Finite
+
+      pub infsep-pos_iff_Nontrivial : 𝟘 < Set.infsep s ↔ Nontrivial s
+      infsep-pos_iff_Nontrivial =
+          let instance ihs = fintype hs in infsep-pos_iff_Nontrivial_of_Finite
+
+pub mod Finset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : MetricSpace α⦄ (s : Finset α) where
+    pub infsep-zero_iff_Subsingleton : Set.infsep ⟦ s ⟧ ≡ 𝟘 ↔ Set.Subsingleton ⟦ s ⟧
+    infsep-zero_iff_Subsingleton = Set.infsep-zero_iff_Subsingleton_of_Finite
+
+    pub infsep-pos_iff_Nontrivial : 𝟘 < Set.infsep ⟦ s ⟧ ↔ Set.Nontrivial ⟦ s ⟧
+    infsep-pos_iff_Nontrivial = Set.infsep-pos_iff_Nontrivial_of_Finite
 
 -- ── rulesets
-pub ruleset simps = (MemHolder.const, MemHolder.zero, e_holder_norm-lt-top, e_holder_norm-const,
-    e_holder_norm-zero, e_holder_norm-eq-top, MemHolder.const', nn_holder_norm-const,
-    nn_holder_norm-zero)
+pub ruleset simps = (Set.einfsep-singleton, Set.einfsep-empty)

@@ -1,265 +1,223 @@
--- Copyright (c) 2025 Joseph Myers, Yaël Dillies. All rights reserved.
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joseph Myers, Yaël Dillies
+-- Authors: Mario Carneiro, Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Triplewise predicates on list.
+-- # zip & unzip
 --
--- ## Main definitions
---
--- * `List.Triplewise` says that a predicate applies to all ordered triples of elements of a list.
+-- This file provides results about `List.zip_with`, `List.zip` and `List.unzip`.
+-- `List.zip_with f l₁ l₂` applies `f : α → β → γ` pointwise to a list `l₁ : List α` and
+-- `l₂ : List β`. It applies, until one of the lists is exhausted. `List.zip` is `List.zip_with`
+-- applied to `Prod.mk`. For example,
+-- `List.zip (a₁ ∷ a₂ ∷ []) (b₁ ∷ b₂ ∷ b₃ ∷ []) ≡ (a₁, b₁) ∷ (a₂, b₂) ∷ []`. `List.unzip` undoes
+-- `List.zip`. For example, `List.unzip ((a₁, b₁) ∷ (a₂, b₂) ∷ []) ≡ (a₁ ∷ a₂ ∷ [], b₁ ∷ b₂ ∷ [])`.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌
-from mathlib.Instances.Parts.Base use basics, lists
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Core.Data.Function use RightInverse
+use mathlib.Core.Data.Function.Function
+from mathlib.Core.Data.List.Basic use List-has_append, List-has_membership
+from mathlib.Core.Data.Order.Lemmas use Std-refl_le
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Data.Prod.Prod
+from mathlib.Core.GrindInstances.Ring.Nat use Grind-is_preorder_nat
+from mathlib.Core.Prelude use List-coded, （◌，◌）
+from mathlib.Core.PropLemmas use and_congr
+use mathlib.Data.List as Up
+from mathlib.Data.Nat.Basic use Nat-linear_order
+from mathlib.Logic.OpClass use IsSymmOp
+use mathlib.Logic.OpClass.IsSymmOp
+from mathlib.Order.Defs.LinearOrder use min_self
 from mathlib.Prelude.Base use
-    Coded, El, List, Mere, dec, enc, eqv, in_and, in_ex, in_left, in_refl, in_right, in_true, logic,
-    obtain₂, or_elim, or_inl, or_inr, prf, refl, suc, unbox, zero, Ω, ℕ, ↔-false, ∃₂, ∃₂ᵖ, ∨-false,
-    ⊤ᵖ, ◌++◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Basic use List-Pairwise-mere, and_comm, forall_eq
-from mathlib.Solve.Omega use nat_arith
+    Coded, List, ap, ap₂, in_all, in_eq, in_refl, in_true, obtain, or_elim, or_inl, or_inr, out_eq,
+    refl, sym, Σ_coded, Ω, ≡_mere, ◌++◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
 from std.List use [], ◌∷◌
 use std.Logic.Iff
 
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use
-      Pairwise, Pairwiseᵖ, pairwise_cons, reverse, reverse-cons, reverse-nil
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons, mem-reverse, not-mem-nil
-  pub from mathlib.Core.Data.List.Pairwise.List use pairwise_map, pairwise_reverse
-  pub from mathlib.Core.GetElem.List use get_elem-cons-succ, get_elem-cons-zero
-  pub from mathlib.Core.Prelude.List use length, map
+  pub from mathlib.Batteries.Data.List.Basic.List use Forall₂, forall₂_cons
+  pub from mathlib.Core.Data.List.Basic.List use zip-nil_right
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      append-eq-nil_iff, length-reverse, map-reverse, mem-cons, mem-map, not-mem-nil,
+      reverse-reverse
+  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use length-zip
+  pub from mathlib.Core.Data.List.Zip.List use
+      map-fst-zip, map-snd-zip, unzip-eq-map, unzip-fst, unzip-snd, unzip-zip, zip-map_left,
+      zip-unzip, zip_with_comm_of_comm
+  pub from mathlib.Core.Prelude.List use cons-at, length, map
+  pub from mathlib.Data.List.Basic.List use forall_cons
+  pub from mathlib.Data.List.Defs.List use Forall
+  pub from mathlib.Data.List.Forall2.List use forall₂_nil_right_iff
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use inits, revzip, tails
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use reverse, unzip, zip, zip_with
+  unfoldable pub from mathlib.Data.List.Defs.List use Forallᵖ, zip_with3
 
-  pub mod Pairwise where
-    pub from mathlib.Core.Data.List.Basic.List.Pairwise use nil
-    pub from mathlib.Core.Data.List.Pairwise.List.Pairwise use append, iff_get_elem, imp
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-lt-succ_iff
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-lt-zero, zero-lt-succ
-
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
-  pub from mathlib.Base.Prop.Prf use map
-  pub from mathlib.Base.Mere.Prf use «open»
+  pub mod Forall₂ where
+    pub from mathlib.Batteries.Data.List.Basic.List.Forall₂ use «unfold»
 
 pub mod List where
-  pub mod Triplewise where
-    pub data Triplewiseᴰ {ℓ} {α : Type ℓ} (p : α → α → α → Ω) : List α → Type ℓ where
-      nilᴰ : Triplewiseᴰ p []
-      consᴰ : (a : α) (l : List α) → List.Pairwise (p a) l → Triplewiseᴰ p l → Triplewiseᴰ p (a ∷ l)
+  pub RightInverse-unzip-zip {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      → RightInverse (unzip {α = α} {β = β}) (Function.uncurry zip)
+  unfolding Function.uncurry
+  RightInverse-unzip-zip = in_all λ x. in_eq (zip-unzip x)
 
-  pub from Triplewise use Triplewiseᴰ
+  pub zip-swap {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l₁ : List α) (l₂ : List β)
+      → map Prod.swap (zip l₁ l₂) ≡ zip l₂ l₁
+  unfolding zip zip_with
+  zip-swap [] l₂ = sym zip-nil_right
+  zip-swap (a ∷ l₁) [] = refl
+  zip-swap (a ∷ l₁) (b ∷ l₂) = ap (cons-at (b, a)) (zip-swap l₁ l₂)
 
-  mod _ {ℓ} {α : Type ℓ} (p : α → α → α → Ω) where
-    unfoldable pub Triplewiseᵖ : List α → Ω
-    Triplewiseᵖ l = ⟪ Triplewiseᴰ p l ⟫
+  pub forall_zip_with {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {f : α → β → γ} {p : γ → Ω} {l₁ : List α} {l₂ : List β} (h : length l₁ ≡ length l₂)
+      → Forall p (zip_with f l₁ l₂) ↔ Forall₂ (λ x y. p (f x y)) l₁ l₂
+  unfolding Forallᵖ zip_with
+  forall_zip_with {p} {l₁ = []} {l₂ = []} h = (λ _. forall₂_nil_right_iff.1 refl, λ _. in_true)
+  forall_zip_with {p} {l₁ = []} {l₂ = b ∷ l₂} h = absurd (omega h)
+  forall_zip_with {p} {l₁ = a ∷ l₁} {l₂ = []} h = absurd (omega h)
+  forall_zip_with {f = f} {p = p} {l₁ = a ∷ l₁} {l₂ = b ∷ l₂} h =
+      Iff.trans (forall_cons p (f a b) (zip_with f l₁ l₂))
+        (Iff.trans (and_congr Iff.rfl (forall_zip_with (Nat.succ_inj.0 h))) (Iff.symm forall₂_cons))
 
-    -- Whether a predicate holds for all ordered triples of elements of a list.
-    abbrev pub Triplewise : List α → Type 0
-    Triplewise l = El (Triplewiseᵖ l)
+  pub unzip-swap {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (l : List (α × β))
+      → unzip (map Prod.swap l) ≡ Prod.swap (unzip l)
+  unfolding unzip
+  unzip-swap [] = refl
+  unzip-swap ((a, b) ∷ t) = ap (λ p. (b ∷ p.0, a ∷ p.1)) (unzip-swap t)
 
-  pub mod Triplewise where
-    mod _ {ℓ} {α : Type ℓ} {p : α → α → α → Ω} {l : List α} where
-      pub close : Triplewiseᴰ p l → Triplewise p l
-      unfolding Triplewiseᵖ
-      close = prf
+  pub zip_with_congr {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      (f g : α → β → γ) (la : List α) (lb : List β) (h : Forall₂ (λ a b. f a b ≡ᵖ g a b) la lb)
+      → zip_with f la lb ≡ zip_with g la lb
+  unfolding zip_with
+  zip_with_congr f g la lb h = out_eq (
+      Forall₂.unfold _ la lb h.out (λ x y. zip_with f x y ≡ᵖ zip_with g x y) in_refl
+        λ a b l₁ l₂ e ih. in_eq (ap₂ cons-at (out_eq e) (out_eq ih)))
 
-      pub «open» {κ} :
-          {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → Triplewise p l → (Triplewiseᴰ p l → Goal) → Goal
-      unfolding Triplewiseᵖ
-      «open» = Prf.open
+  pub zip_with-zip_with_left {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+      {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ {ε : Type ℓ₅} ⦃cε : Coded ε⦄ (f : δ → γ → ε) (g : α → β → δ)
+      (la : List α) (lb : List β) (lc : List γ)
+      → zip_with f (zip_with g la lb) lc ≡ zip_with3 (λ a b c. f (g a b) c) la lb lc
+  unfolding zip_with zip_with3
+  zip_with-zip_with_left f g [] lb lc = refl
+  zip_with-zip_with_left f g (a ∷ as₁) [] lc = refl
+  zip_with-zip_with_left f g (a ∷ as₁) (b ∷ bs) [] = refl
+  zip_with-zip_with_left f g (a ∷ as₁) (b ∷ bs) (c ∷ cs) =
+      ap (cons-at (f (g a b) c)) (zip_with-zip_with_left f g as₁ bs cs)
 
-    mod _ {ℓ} {α : Type ℓ} {p : α → α → α → Ω} where
-      pub nil : Triplewise p []
-      unfolding Triplewiseᵖ
-      nil = prf nilᴰ
+  pub zip_with-zip_with_right {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+      {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ {ε : Type ℓ₅} ⦃cε : Coded ε⦄ (f : α → δ → ε) (g : β → γ → δ)
+      (la : List α) (lb : List β) (lc : List γ)
+      → zip_with f la (zip_with g lb lc) ≡ zip_with3 (λ a b c. f a (g b c)) la lb lc
+  unfolding zip_with zip_with3
+  zip_with-zip_with_right f g [] lb lc = refl
+  zip_with-zip_with_right f g (a ∷ as₁) [] lc = refl
+  zip_with-zip_with_right f g (a ∷ as₁) (b ∷ bs) [] = refl
+  zip_with-zip_with_right f g (a ∷ as₁) (b ∷ bs) (c ∷ cs) =
+      ap (cons-at (f a (g b c))) (zip_with-zip_with_right f g as₁ bs cs)
 
-      pub cons : {a : α} {l : List α} → Pairwise (p a) l → Triplewise p l → Triplewise p (a ∷ l)
-      unfolding Triplewiseᵖ
-      cons {a} {l} h₁ h₂ = Prf.map (consᴰ a l h₁) h₂
+  pub zip_with3_same_left {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      (f : α → α → β → γ) (la : List α) (lb : List β)
+      → zip_with3 f la la lb ≡ zip_with (λ a b. f a a b) la lb
+  unfolding zip_with zip_with3
+  zip_with3_same_left f [] lb = refl
+  zip_with3_same_left f (a ∷ as₁) [] = refl
+  zip_with3_same_left f (a ∷ as₁) (b ∷ bs) = ap (cons-at (f a a b)) (zip_with3_same_left f as₁ bs)
 
-    pub rec {ℓ κ} :
-        {α : Type ℓ} {p : α → α → α → Ω} {motive : (a : List α) → Triplewise p a → Type κ}
-        ⦃m_motive : (a : List α) (t : Triplewise p a) → Mere (motive a t)⦄
-        (nil' : motive [] Triplewise.nil)
-        (cons' : (a : α) (l : List α) (a' : Pairwise (p a) l) (a'' : Triplewise p l)
-          → motive l a''
-          → motive (a ∷ l) (Triplewise.cons a' a''))
-        {a : List α} (t : Triplewise p a)
-        → motive a t
-    unfolding Triplewiseᵖ
-    rec {p} {motive} nil' cons' {a} t = unbox (
-        Prf.ind
-          (λ (t : Triplewiseᴰ p a). elim t as (λ a t. El ⟪ motive a (prf t) ⟫) [
-            | nilᴰ ↦ prf nil'
-            | consᴰ a l a'' (a₃ → a_ih) ↦ prf (cons' a l a'' (prf a₃) (unbox a_ih))
-          ])
-          t)
+  pub zip_with3_same_mid {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      (f : α → β → α → γ) (la : List α) (lb : List β)
+      → zip_with3 f la lb la ≡ zip_with (λ a b. f a b a) la lb
+  unfolding zip_with zip_with3
+  zip_with3_same_mid f [] lb = refl
+  zip_with3_same_mid f (a ∷ as₁) [] = refl
+  zip_with3_same_mid f (a ∷ as₁) (b ∷ bs) = ap (cons-at (f a b a)) (zip_with3_same_mid f as₁ bs)
 
-    pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → α → α → Ω) (a : List α)
-        → Triplewise p a
-          ↔ a ≡ [] ∨₁ ∃₂ λ (a' : α) (l : List α). Pairwise (p a') l × (Triplewise p l × a ≡ a' ∷ l)
-    iff {α} p a =
-        (λ h. dec (
-            rec
-              {motive = λ l _. El (
-                l ≡ᵖ []
-                ∨ᵖ ∃₂ᵖ λ (b : α) (m : List α). Pairwiseᵖ (p b) m ∧ᵖ Triplewiseᵖ p m ∧ᵖ l ≡ᵖ b ∷ m)}
-              (in_left in_refl)
-              (λ b m x y _. in_right (in_ex b (in_ex m (in_and x.out (in_and y in_refl))))) h),
-          λ h. or_elim h (λ e. rw e nil) λ e. obtain₂ e λ _ _ (x, (y, z)). rw z (cons x y))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {l : List α} {p : α → α → α → Ω} where
-    pub triplewise_cons : Triplewise p (a ∷ l) ↔ Pairwise (p a) l × Triplewise p l
-    triplewise_cons =
-        (λ h. dec (
-            Triplewise.rec
-              {motive = λ l' _.
-                El (elim l' as (λ _. Ω) [ [] ↦ ⊤ᵖ | b ∷ t ↦ Pairwiseᵖ (p b) t ∧ᵖ Triplewiseᵖ p t ])}
-              in_true (λ b t x y _. in_and (enc x) (enc y)) h),
-          λ (x, y). Triplewise.cons x y)
-
-    pub triplewise_consᵖ : Triplewiseᵖ p (a ∷ l) ≡ Pairwiseᵖ (p a) l ∧ᵖ Triplewiseᵖ p l
-    triplewise_consᵖ = eqv triplewise_cons
-
-  pub mod Triplewise where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub singleton : (a : α) (p : α → α → α → Ω) → Triplewise p [ a ]
-      singleton a p = cons Pairwise.nil nil
-
-      pub pair : (a b : α) (p : α → α → α → Ω) → Triplewise p [ a, b ]
-      pair a b p =
-          cons (pairwise_cons.1 (λ a' h. absurd (not-mem-nil h), Pairwise.nil)) (singleton b p)
-
-      pub triple : {a b c : α} {p : α → α → α → Ω} → Triplewise p [ a, b, c ] ↔ El (p a b c)
-      triple {b} {c} {p} =
-          (λ h. (pairwise_cons.0 (triplewise_cons.0 h).0).0 c (mem-cons.1 (or_inl refl)),
-            λ hp.
-              cons
-                (pairwise_cons.1
-                  (λ a' m. or_elim (mem-cons.0 m) (λ e. rw e hp) λ n. absurd (not-mem-nil n),
-                    pairwise_cons.1 (λ a' m. absurd (not-mem-nil m), Pairwise.nil)))
-                (pair b c p))
-
-      pub imp :
-          {l : List α} {p q : α → α → α → Ω} (h : (a b c : α) → El (p a b c) → El (q a b c))
-          (hl : Triplewise p l)
-          → Triplewise q l
-      imp h hl = rec nil (λ a _ x _. cons (Pairwise.imp (h a) x)) hl
-
-  pub triplewise_map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {f : α → β}
-      {p' : β → β → β → Ω}
-      → Triplewise p' (map f l) ↔ Triplewise (λ a b c. p' (f a) (f b) (f c)) l
-  triplewise_map {α} {l} {f} {p'} = m l
-    where
-      m : (l : List α) → Triplewise p' (map f l) ↔ Triplewise (λ a b c. p' (f a) (f b) (f c)) l
-      m [] = (λ _. Triplewise.nil, λ _. Triplewise.nil)
-      m (x ∷ t) =
-          Iff.trans triplewise_cons
-            (Iff.trans (Iff.and pairwise_map (m t)) (Iff.symm triplewise_cons))
-
-  pub mod Triplewise where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l : List α}
-        {p : α → α → α → Ω} {f : α → β} {p' : β → β → β → Ω} where
-      pub of_map :
-          (h : (a b c : α) → El (p' (f a) (f b) (f c)) → El (p a b c))
-          (hl : Triplewise p' (List.map f l))
-          → Triplewise p l
-      of_map h hl = imp h (triplewise_map.0 hl)
-
-      pub map : (h : (a b c : α) → El (p a b c) → El (p' (f a) (f b) (f c))) (hl : Triplewise p l)
-          → Triplewise p' (List.map f l)
-      map h hl = triplewise_map.1 (imp h hl)
-
-    mod _ {ℓ} {α : Type ℓ} {l : List α} (i j k : ℕ) where
-      pub iff_get_elem-snd-lt : (hjk : j < k) (hk : k < length l) → j < length l
-      iff_get_elem-snd-lt hjk hk = omega only (nat_arith, hjk, hk)
-
-      pub iff_get_elem-fst-lt : (hij : i < j) (hjk : j < k) (hk : k < length l) → i < length l
-      iff_get_elem-fst-lt hij hjk hk = omega only (nat_arith, hij, hjk, hk)
-
-    pub iff_get_elem {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {p : α → α → α → Ω}
-        → Triplewise p l ↔ (
-            (i j k : ℕ) (hij : i < j) (hjk : j < k) (hk : k < length l)
-            → El (
-                p
-                  (l ⟬ i ⟭' iff_get_elem-fst-lt i j k hij hjk hk)
-                  (l ⟬ j ⟭' iff_get_elem-snd-lt i j k hjk hk)
-                  (l ⟬ k ⟭' hk)))
-    iff_get_elem {l = []} {p} = (λ _ i j k _ _ hk. absurd (Nat.not-lt-zero k hk), λ _. nil)
-    iff_get_elem {l = a ∷ t} {p} =
-        (λ h i j k hij hjk hk.
-            go (triplewise_cons.0 h).0
-              (λ i j k hi hj hk hij hjk.
-                (iff_get_elem {l = t}).0 (triplewise_cons.0 h).1 i j k hij hjk hk)
-              i j k _ _ hk hij hjk,
-          λ h.
-            triplewise_cons.1
-              (Pairwise.iff_get_elem.1 λ i j hi hj hij.
-                  simp (get_elem-cons-zero, get_elem-cons-succ) at
-                    (h 0 (suc i) (suc j) (Nat.zero-lt-succ i) (Nat.succ-lt-succ_iff.1 hij)
-                      (Nat.succ-lt-succ_iff.1 hj)),
-                (iff_get_elem {l = t}).1 λ i j k hij hjk hk. simp get_elem-cons-succ at (
-                  h (suc i) (suc j) (suc k) (Nat.succ-lt-succ_iff.1 hij)
-                    (Nat.succ-lt-succ_iff.1 hjk) (Nat.succ-lt-succ_iff.1 hk))))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub zip_with3_same_right {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ (f : α → β → β → γ) (la : List α) (lb : List β)
+        → zip_with3 f la lb lb ≡ zip_with (λ a b. f a b b) la lb
+    unfolding zip_with zip_with3
+    zip_with3_same_right f la lb = go la lb
       where
-        go :
-            Pairwise (p a) t
-            → ((i j k : ℕ) (hi : i < length t) (hj : j < length t) (hk : k < length t)
-                → i < j
-                → j < k
-                → El (p (t ⟬ i ⟭' hi) (t ⟬ j ⟭' hj) (t ⟬ k ⟭' hk)))
-            → (i j k : ℕ) (hi : i < length (a ∷ t)) (hj : j < length (a ∷ t))
-              (hk : k < length (a ∷ t))
-            → i < j
-            → j < k
-            → El (p ((a ∷ t) ⟬ i ⟭' hi) ((a ∷ t) ⟬ j ⟭' hj) ((a ∷ t) ⟬ k ⟭' hk))
-        go hh ih i zero k hi hj hk hij hjk = absurd (Nat.not-lt-zero i hij)
-        go hh ih i (suc j) zero hi hj hk hij hjk = absurd (Nat.not-lt-zero (suc j) hjk)
-        go hh ih zero (suc j) (suc k) hi hj hk hij hjk =
-            simp (get_elem-cons-zero, get_elem-cons-succ)
-              (Pairwise.iff_get_elem.0 hh j k (Nat.succ-lt-succ_iff.0 hj)
-                (Nat.succ-lt-succ_iff.0 hk) (Nat.succ-lt-succ_iff.0 hjk))
-        go hh ih (suc i) (suc j) (suc k) hi hj hk hij hjk = simp get_elem-cons-succ (
-            ih i j k (Nat.succ-lt-succ_iff.0 hi) (Nat.succ-lt-succ_iff.0 hj)
-              (Nat.succ-lt-succ_iff.0 hk) (Nat.succ-lt-succ_iff.0 hij) (Nat.succ-lt-succ_iff.0 hjk))
+        go : (xs : List α) (ys : List β) → zip_with3 f xs ys ys ≡ zip_with (λ a b. f a b b) xs ys
+        go [] _ = refl
+        go (_ ∷ _) [] = refl
+        go (a ∷ xs) (b ∷ ys) = ap (λ t. f a b b ∷ t) (go xs ys)
 
-    pub append {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} {p : α → α → α → Ω}
-        → Triplewise p (l₁ ++ l₂)
-          ↔ Triplewise p l₁
-            × (Triplewise p l₂
-                × (((a : α) → a ∈ l₁ → Pairwise (p a) l₂)
-                    × ((a : α) → a ∈ l₂ → Pairwise (λ x y. p x y a) l₁)))
-    append {l₁ = []} =
-        (λ h. (nil, (h, (λ a m. absurd (not-mem-nil m), λ a m. Pairwise.nil))), λ x. x.1.0)
-    append {l₁ = b ∷ t} {l₂} {p} =
-        (λ h.
-            let c = triplewise_cons.0 h in
-            let q = Pairwise.append.0 c.0 in
-            let r = (append {l₁ = t} {l₂ = l₂} {p = p}).0 c.1 in
-            (triplewise_cons.1 (q.0, r.0), (r.1.0,
-              (λ a m. or_elim (mem-cons.0 m) (λ e. rw e q.1.0) (r.1.1.0 a),
-              λ a m. pairwise_cons.1 (λ a' m'. q.1.1 a' m' a m, r.1.1.1 a m)))),
-          λ x.
-            let c = triplewise_cons.0 x.0 in
-            triplewise_cons.1
-              (Pairwise.append.1 (c.0, (x.1.1.0 b (mem-cons.1 (or_inl refl)),
-                  λ y my z mz. (pairwise_cons.0 (x.1.1.1 z mz)).0 y my)),
-                (append {l₁ = t} {l₂ = l₂} {p = p}).1 (c.1, (x.1.0,
-                  (λ a m. x.1.1.0 a (mem-cons.1 (or_inr m)),
-                  λ a m. (pairwise_cons.0 (x.1.1.1 a m)).1)))))
+    instance pub is_symm_op_zip_with : (f : α → α → β) ⦃sof : IsSymmOp f⦄ → IsSymmOp (zip_with f)
+    is_symm_op_zip_with f = IsSymmOp.mk λ a b. in_eq (zip_with_comm_of_comm IsSymmOp.symm_op)
 
-    pub reverse {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {p : α → α → α → Ω}
-        → Triplewise p (List.reverse l) ↔ Triplewise (λ a b c. p c b a) l
-    reverse {l = []} = simp (reverse-nil, nil, logic) tt
-    reverse {α} {l = h ∷ t} {p} =
-        simp (reverse-cons, append, reverse {l = t} {p = p}, triplewise_cons, Pairwise.nil, nil,
-            mem-reverse, pairwise_cons, λ (a' : α). ↔-false (not-mem-nil {a = a'}), mem-cons,
-            λ (a : α). ↔-false (not-mem-nil {a = a}), ∨-false, pairwise_reverse, forall_eq,
-            and_comm {a = Triplewise (λ a b c. p c b a) t} {b = Pairwise (λ a b. p b a h) t}, logic)
-          tt
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) where
+    pub length-revzip : length (revzip l) ≡ length l
+    unfolding revzip
+    length-revzip = rw (length-zip, length-reverse, min_self) refl
+
+    pub unzip-revzip : unzip (revzip l) ≡ (l, reverse l)
+    unfolding reverse revzip unzip
+    unzip-revzip = simp (unzip-zip, length-reverse)
+
+    pub revzip-map-fst : map (λ a. a.0) (revzip l) ≡ l
+    revzip-map-fst = grind (Up.Zip.List.unzip-revzip, unzip-fst)
+
+    pub revzip-map-snd : map (λ a. a.1) (revzip l) ≡ reverse l
+    revzip-map-snd = rw (← unzip-snd, Up.Zip.List.unzip-revzip) refl
+
+    pub reverse-revzip : reverse (revzip l) ≡ revzip (reverse l)
+    unfolding revzip
+    reverse-revzip =
+        let h : length (reverse l) ≡ length l = length-reverse in
+        let h1 : length l ≤ length (reverse l) = rw h (Std.le_refl _) in
+        let h2 : length (reverse l) ≤ length l = rw h (Std.le_refl _) in
+        rw (← zip-unzip (reverse (revzip l)), unzip-eq-map, map-reverse, map-reverse,
+            map-fst-zip h1, map-snd-zip h2)
+          refl
+
+    pub revzip-swap : map Prod.swap (revzip l) ≡ revzip (reverse l)
+    unfolding revzip
+    revzip-swap = simp (reverse-reverse, zip-swap)
+
+  pub mem-zip-inits-tails {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l init tail : List α}
+      → （ init ， tail ） ∈ zip (inits l) (tails l) ↔ init ++ tail ≡ l
+  unfolding inits tails zip zip_with
+  mem-zip-inits-tails {α} {l = []} =
+      (λ h. or_elim (mem-cons.0 h) (ap λ p. p.0 ++ p.1) λ h'. absurd (not-mem-nil h'),
+        λ e. let (a, b) = append-eq-nil_iff.0 e in mem-cons.1 (or_inl (ap₂ （◌，◌） a b)))
+  mem-zip-inits-tails {α} {l = hd ∷ tl} {init} {tail} =
+      (λ h. or_elim (mem-cons.0 h) (ap λ p. p.0 ++ p.1) λ h'.
+          obtain (mem-map.0 (rw zip-map_left at h')) λ p hp.
+            ap (λ q. q.0 ++ q.1) (sym hp.1)
+            ∙ ap (hd ∷◌) ((mem-zip-inits-tails {l = tl} {init = p.0} {tail = p.1}).0 hp.0),
+        back (λ i t. (mem-zip-inits-tails {l = tl} {init = i} {tail = t}).1) init tail)
+    where
+      tl' : List α → List α
+      tl' [] = []
+      tl' (_ ∷ r) = r
+
+      hd' : α → List α → α
+      hd' d [] = d
+      hd' _ (y ∷ _) = y
+
+      back :
+          ((i t : List α) → i ++ t ≡ tl → （ i ， t ） ∈ zip (inits tl) (tails tl))
+          → (i t : List α) → i ++ t ≡ hd ∷ tl
+          → （ i ， t ） ∈ zip (inits (hd ∷ tl)) (tails (hd ∷ tl))
+      back ih [] t e = mem-cons.1 (or_inl (ap (λ q. （ [] ， q ）) e))
+      back ih (h' ∷ i') t e = mem-cons.1 (or_inr (
+            rw zip-map_left (
+              mem-map.1 (
+                ∣ (（ i' ， t ）, (ih i' t (ap tl' e),
+                  ap (λ z. （ z ∷ i' ， t ）) (sym (ap (hd' h') e)))) ∣₁))))
+
+pub from List use is_symm_op_zip_with as List-is_symm_op_zip_with
 
 -- ── rulesets
-pub ruleset simps =
-    (List.Triplewise.nil, List.Triplewise.singleton, List.Triplewise.pair, List.Triplewise.triple)
+pub ruleset simps = (List.zip-swap, List.length-revzip, List.unzip-revzip, List.revzip-map-snd,
+    List.zip_with3_same_right, List.zip_with3_same_left, List.zip_with3_same_mid,
+    List.revzip-map-fst)

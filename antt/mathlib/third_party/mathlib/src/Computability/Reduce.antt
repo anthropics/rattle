@@ -1,823 +1,492 @@
--- Copyright (c) 2019 Minchao Wu. All rights reserved.
+-- Copyright (c) 2020 Fox Thomson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Minchao Wu, Mario Carneiro
+-- Authors: Fox Thomson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Strong reducibility and degrees.
+-- # Regular Expressions
 --
--- This file defines the notions of computable many-one reduction and one-one
--- reduction between sets, and shows that the corresponding degrees form a
--- semilattice.
---
--- ## References
---
--- * [Robert Soare, *Recursively enumerable sets and degrees*][soare1987]
---
--- ## Tags
---
--- computability, reducibility, reduction
+-- This file contains the formal definition for regular expressions and basic lemmas. Note these are
+-- regular expressions in terms of formal language theory. Note this is different to regexes used in
+-- computer science such as the POSIX standard.
 
-use mathlib.Basic.Denumerable.Denumerable
+from mathlib.Algebra.Order.Kleene use ◌⋆
+from mathlib.Base.Codes.Inductive use
+    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Computability as Up
-from mathlib.Computability.Partrec use Computable, Computableᵖ
-from mathlib.Computability.Primrec.Basic use
-    Primcodable, Primcodable-bool, Primcodable-of_denumerable, Primcodable-prod, Primcodable-sum,
-    Primcodable-to_encodable, Primcodable-ulower
-from mathlib.Computability.Re use ComputablePred
-from mathlib.Control.Basic use Sum-monad
-use mathlib.Core.Core.Setoid
-use mathlib.Core.Core.Std
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Option
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Order use basics, orders, readings
-from mathlib.Logic.Encodable.Basic use Encodable-decode, Encodable-encode, ULower-coded
-use mathlib.Logic.Encodable.Basic.Encodable
-use mathlib.Order.Defs.PartialOrder.PartialOrder
-use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Computability.Language use
+    Language, Language-coded, Language-has_add, Language-has_membership, Language-has_mul,
+    Language-has_one, Language-has_singleton, Language-has_zero, Language-k_star, Language-semiring
+use mathlib.Computability.Language.Language
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Instances.Parts.Data use add_monoids, basics, lists, monoids, ring_homs
+from mathlib.Prelude.Algebra use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidWithOne-to_add_monoid, MulZeroOneClass-to_mul_one_class, Nat-has_add, Nat-has_le,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, map-add, map-mul, map-one, map-zero, pow-succ
 from mathlib.Prelude.Base use
-    Add, Coded, El, Le, Mere, code_of, dec, enc, enc_iff, eq-true, fun_ext, iff_by, in_all, in_and,
-    in_eq, law, logic, obtain, out_and, out_iff, propext, recode, refl, Ω, ℕ, ↔_trans, ⇑, ⇓, ∀ᵖ, ∃,
-    ∃ᵖ_elim, ∃ᵖ_intro, ∅, ◌+◌, ◌↔ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⟺◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Add, Bool, Coded, El, List, Mul, One, Pow, Prf, V⁰, Zero, ap, ap₂, by_em, dec, eqv, false,
+    iff_by, in_eq, in_refl, in_true, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_false,
+    refl, subst, suc, sym, true, witness₂, zero, Ω, ℕ, ↔_refl, ∃, ∃₂, ∥∥₁_congr, ∨_congr, ⊤ᵖ, ⊥ᵖ, 𝟘,
+    𝟙, ◌*◌, ◌++◌, ◌+◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ｛◌｝
 from mathlib.Prelude.Basic use
-    Denumerable, Denumerable-nat, Equiv-equiv_like-coe, Inhabited, Injective, Injectiveᵖ, IsTrans,
-    Nat-inhabited, PartialOrder, Quotient, Quotient-coded, SemilatticeSup, Set, Set-Unwrap-cast,
-    Set-has_empty_collection, Set-wrap-cast, default, id, inhabited_of_monad, set_of, true-and, ◌∘◌
-from std.Equiv use ◌≃◌
+    Bool-decidable_eq, DecidableEq, DecidablePred, Inhabited, Set, and_comm, decidable_of_iff, id,
+    ite-eq_left, ite-eq_right, if◌then◌else◌, ◌∘◌
+from std.Bool use ◌&&◌, ◌||◌
+from std.List use [], ◌∷◌
 use std.Logic.Iff
-pub mod Computable where
-  pub from mathlib.Computability.Partrec.Computable use
-      Option-get_d, comp, const, decode, encode, id, of_nat, snd, sum_cases_on, sum_inl, sum_inr,
-      to₂
-pub mod ComputablePred where
-  pub from mathlib.Computability.Re.ComputablePred use Computable-iff
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, injective, symm
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+use std.Logic.Or
+mod Bool where
+  pub from mathlib.Base.Data.Bool use rec
+  pub from mathlib.Core.Data.Bool.Bool use and-eq-true_iff, or-eq-true_iff
 
-pub mod Lean where
-  pub from mathlib.Core.Core.Lean use Equivalence
+mod List where
+  pub from mathlib.Core.Data.List.Basic.List use length-append, length-cons
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      append-eq-nil_iff, cons-eq-cons, mem-cons, singleton_inj
+  pub from mathlib.Core.Prelude.List use flatten, length
 
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
+  pub mod Mem where
+    pub from mathlib.Core.Data.List.Basic.List.Mem use «unfold»
 
-mod Primrec where
-  pub from mathlib.Computability.Partrec.Primrec use to_comp
-  pub from mathlib.Computability.Primrec.Basic.Primrec use ULower-down, ULower-up
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le-add_left
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le_of_succ-le-succ, le_refl, le_trans, not-succ-le-zero
 
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded
-  pub from mathlib.Data.Quot.Quotient use eq'', induction_on', mk''
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use inl-inj_iff, inr-inj_iff
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
-
-pub mod ULower where
-  pub from mathlib.Logic.Encodable.Basic.ULower use equiv
-  unfoldable pub from mathlib.Logic.Encodable.Basic.ULower use down, up
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use image-singleton
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton, union
 
 mod Root where
-  pub from mathlib.Computability.Partrec use Computable
+  pub mod Id where
+    pub from mathlib.Base.Codes.Inductive.Id use cong, cong₂
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
-  unfoldable pub ManyOneReducibleᵖ : Ω
-  ManyOneReducibleᵖ = code_of (∃ λ (f : α → β). Computable f × ((a : α) → p a ⟺ q (f a)))
+-- This is the definition of regular expressions. The names used here are meant to mirror the
+-- [definition of a Kleene algebra](https://en.wikipedia.org/wiki/Kleene_algebra).
+-- * `𝟘` (`RegularExpression.zero`) matches nothing
+-- * `𝟙` (`RegularExpression.epsilon`) matches only the empty string
+-- * `char a` matches only the string 'a'
+-- * `star P` matches any finite concatenation of strings that match `P`
+-- * `P + Q` (`plus P Q`) matches anything that matches `P` or `Q`
+-- * `P * Q` (`comp P Q`) matches `x ++ y` if `x` matches `P` and `y` matches `Q`
+pub data RegularExpression {ℓ} (α : Type ℓ) : Type ℓ where
+  zero : RegularExpression α
+  epsilon : RegularExpression α
+  char : α → RegularExpression α
+  plus : RegularExpression α → RegularExpression α → RegularExpression α
+  comp : RegularExpression α → RegularExpression α → RegularExpression α
+  star : RegularExpression α → RegularExpression α
 
-  -- `p` is many-one reducible to `q` if there is a computable function translating questions about
-  -- `p` to questions about `q`.
-  abbrev pub ManyOneReducible : Type 0
-  ManyOneReducible = El ManyOneReducibleᵖ
-
-pub mod ManyOneReducible where
+pub mod RegularExpression where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
-      pub fold :
-          {p : α → Ω} {q : β → Ω}
-          (h : ∃ λ (f : α → β). Computable f × ((a : α) → El (p a) ↔ El (q (f a))))
-          → ManyOneReducible p q
-      unfolding ManyOneReducibleᵖ
-      fold {p} {q} h =
-          ∃ᵖ_intro (α → β) (λ f. Computableᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
-            (λ f. Computable f × ((a : α) → El (p a) ↔ El (q (f a))))
-            (λ _ x. in_and x.0 (in_all λ a. enc_iff (x.1 a))) h
+    abbrev pub code : RegularExpression α → V⁰ {ℓ}
+    code RegularExpression.zero = ind_tag 0 ind_nil
+    code RegularExpression.epsilon = ind_tag 1 ind_nil
+    code (RegularExpression.char a) = ind_tag 2 (leaf a)
+    code (RegularExpression.plus a a') = ind_tag 3 (ind_pair (code a) (code a'))
+    code (RegularExpression.comp a a') = ind_tag 4 (ind_pair (code a) (code a'))
+    code (RegularExpression.star a) = ind_tag 5 (code a)
 
-      pub mk : {f : α → β} (q : β → Ω) (h : Computable f) → ManyOneReducible (λ (a : α). q (f a)) q
-      mk {f} q h = fold (∣ (f, (h, λ _. Iff.rfl)) ∣₁)
+    abbrev pub code_inj :
+        (x y : RegularExpression α) → Prf (code x ≡ code y) → Id {ℓ} (RegularExpression α) x y
+    code_inj RegularExpression.zero RegularExpression.zero _ = Id.refl
+    code_inj RegularExpression.epsilon RegularExpression.epsilon _ = Id.refl
+    code_inj (RegularExpression.char _) (RegularExpression.char _) p =
+        Root.Id.cong RegularExpression.char (leaf_inj (untag p))
+    code_inj (RegularExpression.plus a a') (RegularExpression.plus a'' a''') p =
+        Root.Id.cong₂ RegularExpression.plus (code_inj a a'' (first_of (untag p)))
+          (code_inj a' a''' (rest_of (untag p)))
+    code_inj (RegularExpression.comp a a') (RegularExpression.comp a'' a''') p =
+        Root.Id.cong₂ RegularExpression.comp (code_inj a a'' (first_of (untag p)))
+          (code_inj a' a''' (rest_of (untag p)))
+    code_inj (RegularExpression.star a) (RegularExpression.star a') p =
+        Root.Id.cong RegularExpression.star (code_inj a a' (untag p))
+    code_inj _ _ p = tags_apart p tt
 
-    pub refl : ⦃priα : Primcodable α⦄ (p : α → Ω) → ManyOneReducible p p
-    refl p = fold (∣ (id, (Computable.id, λ _. Iff.rfl)) ∣₁)
+    instance abbrev pub coded : Coded (RegularExpression α)
+    coded = record { code = code; inj = code_inj }
 
-    pub «unfold» {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω}
-        {q : β → Ω} (h : ManyOneReducible p q)
-        → ∃ λ (f : α → β). Computable f × ((a : α) → El (p a) ↔ El (q (f a)))
-    unfolding ManyOneReducibleᵖ
-    «unfold» {β} {p} {q} h =
-        ∃ᵖ_elim (α → β) (λ f. Computableᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
-          (λ f. Computable f × ((a : α) → El (p a) ↔ El (q (f a))))
-          (λ _ x. (x ⬝₀, λ a. out_iff (x ⬝₁ ⬝ a))) h
+  abbrev pub zero-at {ℓ} : {α : Type ℓ} → RegularExpression α
+  zero-at = RegularExpression.zero
 
-  pub trans {ℓ κ μ} :
+  abbrev pub epsilon-at {ℓ} : {α : Type ℓ} → RegularExpression α
+  epsilon-at = RegularExpression.epsilon
+
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (RegularExpression α)
+  inhabited = record { default = RegularExpression.zero }
+
+  instance abbrev pub has_add {ℓ} : {α : Type ℓ} → Add (RegularExpression α)
+  has_add = record { add = RegularExpression.plus }
+
+  instance abbrev pub has_mul {ℓ} : {α : Type ℓ} → Mul (RegularExpression α)
+  has_mul = record { mul = RegularExpression.comp }
+
+  instance abbrev pub has_one {ℓ} : {α : Type ℓ} → One (RegularExpression α)
+  has_one = record { one = RegularExpression.epsilon }
+
+  instance abbrev pub has_zero {ℓ} : {α : Type ℓ} → Zero (RegularExpression α)
+  has_zero = record { zero = RegularExpression.zero }
+
+  instance abbrev pub has_pow {ℓ} : {α : Type ℓ} → Pow (RegularExpression α) ℕ
+  has_pow = record { pow = λ n r. npow_rec r n }
+
+  -- `matches' P` provides a language which contains all strings that `P` matches.
+  unfoldable pub matches' {ℓ} : {α : Type ℓ} → RegularExpression α → Language α
+  matches' RegularExpression.zero = 𝟘
+  matches' RegularExpression.epsilon = 𝟙
+  matches' (RegularExpression.char a') = ｛ a' ∷ [] ｝
+  matches' (RegularExpression.plus P Q) = matches' P + matches' Q
+  matches' (RegularExpression.comp P Q) = matches' P * matches' Q
+  matches' (RegularExpression.star P) = (matches' P) ⋆
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub zero_def : zero-at {α = α} ≡ 𝟘
+    zero_def = refl
+
+    pub one_def : epsilon-at {α = α} ≡ 𝟙
+    one_def = refl
+
+    pub plus_def : (P Q : RegularExpression α) → RegularExpression.plus P Q ≡ P + Q
+    plus_def P Q = refl
+
+    pub comp_def : (P Q : RegularExpression α) → RegularExpression.comp P Q ≡ P * Q
+    comp_def P Q = refl
+
+    pub matches'-zero : matches' {α = α} 𝟘 ≡ 𝟘
+    unfolding matches'
+    matches'-zero = refl
+
+    pub matches'-epsilon : matches' {α = α} 𝟙 ≡ 𝟙
+    unfolding matches'
+    matches'-epsilon = refl
+
+    pub matches'-char : (a : α) → matches' (RegularExpression.char a) ≡ ｛ a ∷ [] ｝
+    unfolding matches'
+    matches'-char a = refl
+
+    pub matches'-add : (P Q : RegularExpression α) → matches' (P + Q) ≡ matches' P + matches' Q
+    unfolding matches'
+    matches'-add P Q = refl
+
+    pub matches'-mul : (P Q : RegularExpression α) → matches' (P * Q) ≡ matches' P * matches' Q
+    unfolding matches'
+    matches'-mul P Q = refl
+
+  pub matches'-pow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (P : RegularExpression α) (n : ℕ)
+      → matches' (P ^ n) ≡ matches' P ^ n
+  unfolding npow_rec
+  matches'-pow P zero = matches'-epsilon
+  matches'-pow P (suc n) =
+      matches'-mul _ _ ∙ ap (◌* matches' P) (matches'-pow P n) ∙ sym (pow-succ _ n)
+
+  pub matches'-star {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (P : RegularExpression α)
+      → matches' (RegularExpression.star P) ≡ (matches' P) ⋆
+  unfolding matches'
+  matches'-star P = refl
+
+  -- `match_epsilon P` is true if and only if `P` matches the empty string
+  unfoldable pub match_epsilon {ℓ} : {α : Type ℓ} → RegularExpression α → Bool
+  match_epsilon RegularExpression.zero = false
+  match_epsilon RegularExpression.epsilon = true
+  match_epsilon (RegularExpression.char _) = false
+  match_epsilon (RegularExpression.plus P Q) = match_epsilon P || match_epsilon Q
+  match_epsilon (RegularExpression.comp P Q) = match_epsilon P && match_epsilon Q
+  match_epsilon (RegularExpression.star _) = true
+
+  -- `deriv P a` matches `x` if `P` matches `a ∷ x`, the Brzozowski derivative of
+  -- `P` with respect to `a`
+  unfoldable pub deriv {ℓ} :
+      {α : Type ℓ} ⦃dα : DecidableEq α⦄ → RegularExpression α → α → RegularExpression α
+  deriv RegularExpression.zero _ = 𝟘
+  deriv RegularExpression.epsilon _ = 𝟘
+  deriv (RegularExpression.char a₁) a₂ = if a₁ ≡ᵖ a₂ then 𝟙 else 𝟘
+  deriv (RegularExpression.plus P Q) a' = deriv P a' + deriv Q a'
+  deriv (RegularExpression.comp P Q) a' =
+      if match_epsilon P ≡ᵖ true then deriv P a' * Q + deriv Q a' else deriv P a' * Q
+  deriv (RegularExpression.star P) a₂ = deriv P a₂ * RegularExpression.star P
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub deriv-zero : (a : α) → deriv 𝟘 a ≡ 𝟘
+    unfolding deriv
+    deriv-zero a = refl
+
+    pub deriv-one : (a : α) → deriv 𝟙 a ≡ 𝟘
+    unfolding deriv
+    deriv-one a = refl
+
+    pub deriv-char_self : (a : α) → deriv (RegularExpression.char a) a ≡ 𝟙
+    unfolding deriv
+    deriv-char_self a = ite-eq_left in_refl {e = 𝟘}
+
+    pub deriv-char_of_ne : {a b : α} (h : a ≢ b) → deriv (RegularExpression.char a) b ≡ 𝟘
+    unfolding deriv
+    deriv-char_of_ne h = ite-eq_right (λ x. h (dec x)) {t = 𝟙}
+
+    pub deriv-add : (P Q : RegularExpression α) (a : α) → deriv (P + Q) a ≡ deriv P a + deriv Q a
+    unfolding deriv
+    deriv-add P Q a = refl
+
+    pub deriv-star : (P : RegularExpression α) (a : α)
+        → deriv (RegularExpression.star P) a ≡ deriv P a * RegularExpression.star P
+    unfolding deriv
+    deriv-star P a = refl
+
+  -- `rmatch P x` is true if and only if `P` matches `x`. This definition is
+  -- equivalent to `matches'`.
+  unfoldable pub rmatch {ℓ} :
+      {α : Type ℓ} ⦃dα : DecidableEq α⦄ → RegularExpression α → List α → Bool
+  rmatch a' [] = match_epsilon a'
+  rmatch a' (a'' ∷ as') = rmatch (deriv a' a'') as'
+
+  pub zero-rmatch {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x : List α) → rmatch 𝟘 x ≡ false
+  unfolding deriv match_epsilon rmatch
+  zero-rmatch [] = refl
+  zero-rmatch (a ∷ l) = zero-rmatch l
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub one-rmatch_iff : (x : List α) → rmatch 𝟙 x ≡ true ↔ x ≡ []
+    unfolding deriv match_epsilon rmatch
+    one-rmatch_iff [] = (λ _. refl, λ _. refl)
+    one-rmatch_iff (a ∷ l) =
+        (λ e. absurd (subst f (sym (zero-rmatch l) ∙ e) tt), λ e. absurd (subst g e tt))
+      where
+        f : Bool → Type 0
+        f false = Unit
+        f true = ⊥
+
+        g : List α → Type 0
+        g [] = ⊥
+        g (b ∷ m) = Unit
+
+    one-rmatch_iffᵖ : (x : List α) → rmatch 𝟙 x ≡ᵖ true ≡ x ≡ᵖ []
+    one-rmatch_iffᵖ x = eqv (one-rmatch_iff x)
+
+    pub char-rmatch_iff :
+        (a : α) (x : List α) → rmatch (RegularExpression.char a) x ≡ true ↔ x ≡ a ∷ []
+    unfolding deriv match_epsilon rmatch
+    char-rmatch_iff a x = g x
+      where
+        nb : false ≡ true → ⊥
+        nb e = out_false (subst (λ b. El (Bool.rec ⊤ᵖ ⊥ᵖ b)) e in_true)
+
+        g : (x : List α) → rmatch (RegularExpression.char a) x ≡ true ↔ x ≡ a ∷ []
+        g [] = (λ e. absurd (nb e),
+            λ e. absurd (nb (ap (λ l. elim l [ [] ↦ false | c ∷ m ↦ true ]) e)))
+        g (b ∷ []) =
+            by_em (El (a ≡ᵖ b))
+              (λ hc. rw (ite-eq_left hc) (λ _. ap (◌∷ []) (sym (out_eq hc)), λ _. refl))
+              λ n.
+                rw (ite-eq_right n)
+                  (λ e. absurd (nb e), λ e. absurd (n (in_eq (sym (List.singleton_inj.0 e)))))
+        g (b ∷ c ∷ l) =
+            let z : rmatch (deriv (deriv (RegularExpression.char a) b) c) l ≡ false =
+              by_em (El (a ≡ᵖ b)) (λ hc. rw (ite-eq_left hc) (zero-rmatch l))
+                λ n. rw (ite-eq_right n) (zero-rmatch l) in
+            (λ e. absurd (nb (sym z ∙ e)),
+              λ e. absurd (nb (
+                  ap (λ m. elim m [ [] ↦ true | d ∷ k ↦ elim k [ [] ↦ true | f ∷ r ↦ false ] ]) e)))
+
+    char-rmatch_iffᵖ :
+        (a : α) (x : List α) → rmatch (RegularExpression.char a) x ≡ᵖ true ≡ x ≡ᵖ a ∷ []
+    char-rmatch_iffᵖ a x = eqv (char-rmatch_iff a x)
+
+    pub add-rmatch_iff : (P Q : RegularExpression α) (x : List α)
+        → rmatch (P + Q) x ≡ true ↔ rmatch P x ≡ true ∨₁ rmatch Q x ≡ true
+    unfolding match_epsilon rmatch
+    add-rmatch_iff P Q x = go x P Q
+      where
+        go : (l : List α) (P Q : RegularExpression α)
+            → rmatch (P + Q) l ≡ true ↔ rmatch P l ≡ true ∨₁ rmatch Q l ≡ true
+        go [] P Q = Bool.or-eq-true_iff
+        go (a ∷ l) P Q = rw (deriv-add P Q a) (go l _ _)
+
+  pub mul-rmatch_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P Q : RegularExpression α) (x : List α)
+      → rmatch (P * Q) x ≡ true
+        ↔ ∃₂ λ (t u : List α). x ≡ t ++ u × (rmatch P t ≡ true × rmatch Q u ≡ true)
+  unfolding deriv match_epsilon rmatch
+  mul-rmatch_iff {α} P Q [] = (λ h. witness₂ [] [] (refl, Bool.and-eq-true_iff.0 h),
+      λ h. obtain₂ h λ t u (e, (p, q)).
+        let (et, eu) = (List.append-eq-nil_iff {q = u}).0 (sym e) in
+        Bool.and-eq-true_iff.1 (rw et at p, rw eu at q))
+  mul-rmatch_iff {α} P Q (a ∷ x) =
+      by_em (El (match_epsilon P ≡ᵖ true))
+        (λ hc. rw (ite-eq_left hc) (
+          Iff.trans (add-rmatch_iff _ _ x) (
+            Iff.trans (∨_congr (mul-rmatch_iff (deriv P a) Q x) Iff.rfl)
+              (λ o.
+                  or_elim o (λ e. obtain₂ e λ t u (e1, pq). witness₂ (a ∷ t) u (ap (a ∷◌) e1, pq))
+                    λ r. witness₂ [] (a ∷ x) (refl, (out_eq hc, r)),
+                λ e. obtain₂ e λ t u (e1, (p, q)). Or.imp (λ y. y) (λ r. r.1) (g t u e1 p q)))))
+        λ n. rw (ite-eq_right n) (
+          Iff.trans (mul-rmatch_iff (deriv P a) Q x)
+            (λ e. obtain₂ e λ t u (e1, pq). witness₂ (a ∷ t) u (ap (a ∷◌) e1, pq),
+              λ e.
+                obtain₂ e
+                  λ t u (e1, (p, q)). or_elim (g t u e1 p q) (λ y. y) λ r. absurd (n (in_eq r.0))))
+    where
+      g : (t u : List α)
+          → a ∷ x ≡ t ++ u
+          → rmatch P t ≡ true
+          → rmatch Q u ≡ true
+          → (∃₂ λ (t u : List α). x ≡ t ++ u × (rmatch (deriv P a) t ≡ true × rmatch Q u ≡ true))
+            ∨₁ (match_epsilon P ≡ true × rmatch (deriv Q a) x ≡ true)
+      g [] u e p q = or_inr (p, rw (← e) at q)
+      g (b ∷ t) u e p q =
+          or_inl (witness₂ t u ((List.cons-eq-cons.0 e).1, (rw ((List.cons-eq-cons.0 e).0) p, q)))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P : RegularExpression α) where
+    pub star-rmatch_iff : (x : List α)
+        → rmatch (RegularExpression.star P) x ≡ true
+          ↔ ∃ λ (S : List (List α)).
+            x ≡ List.flatten S × ((t : List α) → t ∈ S → t ≢ [] × rmatch P t ≡ true)
+    unfolding deriv match_epsilon rmatch ◌∈ᵖ◌
+    star-rmatch_iff x = (fwd (List.length x) x (Nat.le_refl (List.length x)),
+        λ h. obtain h λ S hS. rw hS.0 (bwd S hS.1))
+      where
+        nonnil : List α → Ω
+        nonnil [] = ⊥ᵖ
+        nonnil (_ ∷ _) = ⊤ᵖ
+
+        nonnil₂ : List (List α) → Ω
+        nonnil₂ [] = ⊥ᵖ
+        nonnil₂ (_ ∷ _) = ⊤ᵖ
+
+        fwd : (n : ℕ) (y : List α)
+            → List.length y ≤ n
+            → rmatch (RegularExpression.star P) y ≡ true
+            → ∃ λ (S : List (List α)).
+              y ≡ List.flatten S × ((t : List α) → t ∈ S → t ≢ [] × rmatch P t ≡ true)
+        fwd n [] hl h = ∣ ([], (refl,
+            λ t ht. absurd (out_false
+                (List.Mem.unfold t [] ht nonnil₂ (λ _. in_true) λ _ _ _. in_true)))) ∣₁
+        fwd zero (a ∷ y) hl h =
+            absurd (Nat.not-succ-le-zero (List.length y) (rw List.length-cons at hl))
+        fwd (suc m) (a ∷ y) hl h =
+            obtain₂ ((mul-rmatch_iff (deriv P a) (RegularExpression.star P) y).0 h) λ t u' htu.
+              obtain
+                (fwd m u'
+                  (Nat.le_trans (Nat.le-add_left (List.length u') (List.length t)) (
+                    Nat.le_of_succ-le-succ
+                      (rw (List.length-cons, htu.0, List.length-append) at hl)))
+                  htu.1.1)
+                λ S hS. ∣ ((a ∷ t) ∷ S, (ap (λ l. a ∷ l) (htu.0 ∙ ap (λ l. t ++ l) hS.0),
+                  λ s hs.
+                    or_elim (List.mem-cons.0 hs)
+                      (λ e. rw e (λ c. out_false (subst (λ l. El (nonnil l)) c in_true), htu.1.0))
+                      (hS.1 s))) ∣₁
+
+        bwd : (S : List (List α))
+            → ((t : List α) → t ∈ S → t ≢ [] × rmatch P t ≡ true)
+            → rmatch (RegularExpression.star P) (List.flatten S) ≡ true
+        bwd [] _ = refl
+        bwd ([] ∷ U) h = absurd ((h [] (List.mem-cons.1 (or_inl refl))).0 refl)
+        bwd ((b ∷ t) ∷ U) h =
+            (mul-rmatch_iff (deriv P b) (RegularExpression.star P) (t ++ List.flatten U)).1 (
+              witness₂ t (List.flatten U) (refl, ((h (b ∷ t) (List.mem-cons.1 (or_inl refl))).1,
+                bwd U λ s hs. h s (List.mem-cons.1 (or_inr hs)))))
+
+    add-rmatch_iffᵖ : (Q : RegularExpression α) (x : List α)
+        → rmatch (P + Q) x ≡ᵖ true ≡ rmatch P x ≡ᵖ true ∨ᵖ rmatch Q x ≡ᵖ true
+    add-rmatch_iffᵖ Q x = eqv (add-rmatch_iff P Q x)
+
+  pub rmatch_iff_matches' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P : RegularExpression α) (x : List α)
+      → rmatch P x ≡ true ↔ x ∈ matches' P
+  unfolding Language matches' Set Set.singleton Set.union ◌∈ᵖ◌
+  rmatch_iff_matches' RegularExpression.zero _ =
+      rw zero-rmatch (λ a. cc only a, λ a. absurd (out_false a))
+  rmatch_iff_matches' RegularExpression.epsilon _ = iff_by (rw one-rmatch_iffᵖ)
+  rmatch_iff_matches' (RegularExpression.char _) _ = iff_by (rw char-rmatch_iffᵖ)
+  rmatch_iff_matches' (RegularExpression.plus a b) x =
+      iff_by (rw (add-rmatch_iffᵖ, eqv (rmatch_iff_matches' a x), eqv (rmatch_iff_matches' b x)))
+  rmatch_iff_matches' (RegularExpression.comp P Q) _ =
+      simp
+        (mul-rmatch_iff, rmatch_iff_matches' P, rmatch_iff_matches' Q, Language.mem-mul, ∥∥₁_congr)
+        (λ h. obtain₂ h λ t u' (e, (p, q)). ∣ (t, (p, ∣ (u', (q, sym e)) ∣₁)) ∣₁,
+          λ h. obtain h λ t (p, r). obtain r λ u' (q, e). witness₂ t u' (sym e, (p, q)))
+  rmatch_iff_matches' (RegularExpression.star a) _ =
+      simp (star-rmatch_iff, rmatch_iff_matches' a, Language.mem-kstar_iff_exists_nonempty,
+          and_comm, ∥∥₁_congr)
+        ↔_refl
+
+  instance abbrev pub decidable_pred_list_mem_language_matches' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P : RegularExpression α)
+      → DecidablePred λ (x : List α). x ∈ᵖ matches' P
+  decidable_pred_list_mem_language_matches' P x =
+      decidable_of_iff (rmatch P x ≡ᵖ true) (iff_by (eqv (rmatch_iff_matches' P x)))
+
+  -- Map the alphabet of a regular expression.
+  unfoldable pub map {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} (f : α → β) → RegularExpression α → RegularExpression β
+  map f RegularExpression.zero = 𝟘
+  map f RegularExpression.epsilon = 𝟙
+  map f (RegularExpression.char a') = RegularExpression.char (f a')
+  map f (RegularExpression.plus R S) = map f R + map f S
+  map f (RegularExpression.comp R S) = map f R * map f S
+  map f (RegularExpression.star R) = RegularExpression.star (map f R)
+
+  pub map-pow {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (P : RegularExpression α)
+      (n : ℕ)
+      → map f (P ^ n) ≡ map f P ^ n
+  unfolding map npow_rec
+  map-pow f P zero = refl
+  map-pow f P (suc n) = ap (◌* map f P) (map-pow f P n)
+
+  pub map-id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (P : RegularExpression α) → map id P ≡ P
+  unfolding map
+  map-id RegularExpression.zero = refl
+  map-id RegularExpression.epsilon = refl
+  map-id (RegularExpression.char a) = refl
+  map-id (RegularExpression.plus R S) = ap₂ RegularExpression.plus (map-id R) (map-id S)
+  map-id (RegularExpression.comp R S) = ap₂ RegularExpression.comp (map-id R) (map-id S)
+  map-id (RegularExpression.star R) = ap RegularExpression.star (map-id R)
+
+  pub map-map {ℓ κ μ} :
       {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
-      {r : γ → Ω}
-      → ManyOneReducible p q
-      → ManyOneReducible q r
-      → ManyOneReducible p r
-  trans h₁ h₂ = obtain («unfold» h₁) λ f hf. obtain («unfold» h₂) λ g hg.
-      fold (∣ (λ a. g (f a), (Computable.comp hg.0 hf.0, λ a. Iff.trans (hf.1 a) (hg.1 (f a)))) ∣₁)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-  instance pub std_refl_many_one_reducible : Std.Refl {α = α → Ω} ManyOneReducibleᵖ
-  std_refl_many_one_reducible = Std.Refl.mk ManyOneReducible.refl
-
-  instance pub is_trans_many_one_reducible : IsTrans (α → Ω) ManyOneReducibleᵖ
-  is_trans_many_one_reducible = IsTrans.mk λ _ _ _. ManyOneReducible.trans
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
-  unfoldable pub OneOneReducibleᵖ : Ω
-  OneOneReducibleᵖ =
-      code_of (∃ λ (f : α → β). Computable f × (Injective f × ((a : α) → p a ⟺ q (f a))))
-
-  -- `p` is one-one reducible to `q` if there is an injective computable function translating
-  -- questions about `p` to questions about `q`.
-  abbrev pub OneOneReducible : Type 0
-  OneOneReducible = El OneOneReducibleᵖ
-
-pub mod OneOneReducible where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
-      pub fold :
-          {p : α → Ω} {q : β → Ω}
-          (h : ∃ λ (f : α → β). Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a)))))
-          → OneOneReducible p q
-      unfolding OneOneReducibleᵖ
-      fold {p} {q} h =
-          ∃ᵖ_intro (α → β) (λ f. Computableᵖ f ∧ᵖ Injectiveᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
-            (λ f. Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a)))))
-            (λ _ x. in_and x.0 (in_and x.1.0 (in_all λ a. enc_iff (x.1.1 a)))) h
-
-      pub mk : {f : α → β} (q : β → Ω) (h : Computable f) (i : Injective f)
-          → OneOneReducible (λ (a : α). q (f a)) q
-      mk {f} q h i = fold (∣ (f, (h, (i, λ a. Iff.rfl))) ∣₁)
-
-    pub refl : ⦃priα : Primcodable α⦄ (p : α → Ω) → OneOneReducible p p
-    refl p = fold (∣ (id, (Computable.id, (Injective.id, λ a. Iff.rfl))) ∣₁)
-
-    pub «unfold» {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω}
-        {q : β → Ω} (h : OneOneReducible p q)
-        → ∃ λ (f : α → β). Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a))))
-    unfolding OneOneReducibleᵖ
-    «unfold» {β} {p} {q} h =
-        ∃ᵖ_elim (α → β) (λ f. Computableᵖ f ∧ᵖ Injectiveᵖ f ∧ᵖ ∀ᵖ λ (a : α). p a ↔ᵖ q (f a))
-          (λ f. Computable f × (Injective f × ((a : α) → El (p a) ↔ El (q (f a)))))
-          (λ _ x. (x ⬝₀, (x ⬝₁ ⬝₀, λ a. out_iff (x ⬝₁ ⬝₁ ⬝ a)))) h
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub trans {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω}
-        → OneOneReducible p q
-        → OneOneReducible q r
-        → OneOneReducible p r
-    trans h₁ h₂ = obtain («unfold» h₁) λ f hf. obtain («unfold» h₂) λ g hg. fold (
-        ∣ (g ∘ f, (Computable.comp hg.0 hf.0, (Injective.comp hg.1.0 hf.1.0,
-          λ a. Iff.trans (hf.1.1 a) (hg.1.1 (f a))))) ∣₁)
-
-    mod _ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ where
-      pub to_many_one : {p : α → Ω} {q : β → Ω} → OneOneReducible p q → ManyOneReducible p q
-      to_many_one h = obtain («unfold» h) λ f hf. ManyOneReducible.fold (∣ (f, (hf.0, hf.1.1)) ∣₁)
-
-      pub of_equiv : {e : α ≃ β} (q : β → Ω) (h : Computable ⟦ e ⟧) → OneOneReducible (q ∘ ⟦ e ⟧) q
-      of_equiv {e} q h = mk q h (Equiv.injective e)
-
-      pub of_equiv_symm :
-          {e : α ≃ β} (q : β → Ω) (h : Computable ⟦ Equiv.symm e ⟧) → OneOneReducible q (q ∘ ⟦ e ⟧)
-      of_equiv_symm {e} q h = fold (
-          ∣ (⟦ Equiv.symm e ⟧, (h, (Equiv.injective (Equiv.symm e),
-            λ a. rw (Equiv.apply_symm_apply e a) Iff.rfl))) ∣₁)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ where
-  instance pub std_refl_one_one_reducible : Std.Refl {α = α → Ω} OneOneReducibleᵖ
-  std_refl_one_one_reducible = Std.Refl.mk OneOneReducible.refl
-
-  instance pub is_trans_one_one_reducible : IsTrans (α → Ω) OneOneReducibleᵖ
-  is_trans_one_one_reducible = IsTrans.mk λ a b c. OneOneReducible.trans
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
-  unfoldable pub ManyOneEquivᵖ : Ω
-  ManyOneEquivᵖ = code_of (ManyOneReducible p q × ManyOneReducible q p)
-
-  -- `p` and `q` are many-one equivalent if each one is many-one reducible to the other.
-  abbrev pub ManyOneEquiv : Type 0
-  ManyOneEquiv = El ManyOneEquivᵖ
-
-pub mod ComputablePred where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
-    pub computable_of_ManyOneReducible :
-        (h₁ : ManyOneReducible p q) (h₂ : ComputablePred q) → ComputablePred p
-    computable_of_ManyOneReducible h₁ h₂ = obtain (ManyOneReducible.unfold h₁) λ f hf.
-        obtain (Computable-iff.0 h₂) λ g hg. Computable-iff.1 (
-          ∣ (λ a. g (f a), (Computable.comp hg.0 hf.0,
-            fun_ext λ a. propext (Iff.trans (hf.1 a) (rw hg.1 Iff.rfl)))) ∣₁)
-
-    pub computable_of_OneOneReducible :
-        (h : OneOneReducible p q) → ComputablePred q → ComputablePred p
-    computable_of_OneOneReducible h h' =
-        computable_of_ManyOneReducible (OneOneReducible.to_many_one h) h'
-
-pub mod ManyOneEquiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
-    pub fold : (h : ManyOneReducible p q × ManyOneReducible q p) → ManyOneEquiv p q
-    unfolding ManyOneEquivᵖ
-    fold h = enc h
-
-    pub «unfold» : (h : ManyOneEquiv p q) → ManyOneReducible p q × ManyOneReducible q p
-    unfolding ManyOneEquivᵖ
-    «unfold» h = out_and h
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-    ⦃priβ : Primcodable β⦄ (p : α → Ω) (q : β → Ω) where
-  unfoldable pub OneOneEquivᵖ : Ω
-  OneOneEquivᵖ = code_of (OneOneReducible p q × OneOneReducible q p)
-
-  -- `p` and `q` are one-one equivalent if each one is one-one reducible to the other.
-  abbrev pub OneOneEquiv : Type 0
-  OneOneEquiv = El OneOneEquivᵖ
-
-pub mod OneOneEquiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
-    pub fold : (h : OneOneReducible p q × OneOneReducible q p) → OneOneEquiv p q
-    unfolding OneOneEquivᵖ
-    fold h = enc h
-
-    pub «unfold» : (h : OneOneEquiv p q) → OneOneReducible p q × OneOneReducible q p
-    unfolding OneOneEquivᵖ
-    «unfold» h = out_and h
-
-pub mod ManyOneEquiv where
-  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ (p : α → Ω) → ManyOneEquiv p p
-  refl p = fold (ManyOneReducible.refl p, ManyOneReducible.refl p)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub symm : ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω}
-        → ManyOneEquiv p q
-        → ManyOneEquiv q p
-    symm h = let (a, b) = «unfold» h in fold (b, a)
-
-    pub trans {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω}
-        → ManyOneEquiv p q
-        → ManyOneEquiv q r
-        → ManyOneEquiv p r
-    trans h₁ h₂ =
-        let (a, b) = «unfold» h₁ in
-        let (c, d) = «unfold» h₂ in fold (ManyOneReducible.trans a c, ManyOneReducible.trans d b)
-
-pub mod Lean where
-  pub mod Equivalence where
-    pub of_ManyOneEquiv {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ → Equivalence {α = α → Ω} ManyOneEquivᵖ
-    of_ManyOneEquiv = mk ManyOneEquiv.refl (λ x y. ManyOneEquiv.symm) λ x y z. ManyOneEquiv.trans
-
-pub mod OneOneEquiv where
-  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ (p : α → Ω) → OneOneEquiv p p
-  refl p = fold (OneOneReducible.refl p, OneOneReducible.refl p)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub symm : ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω}
-        → OneOneEquiv p q
-        → OneOneEquiv q p
-    symm h = let (a, b) = «unfold» h in fold (b, a)
-
-    pub trans {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω}
-        → OneOneEquiv p q
-        → OneOneEquiv q r
-        → OneOneEquiv p r
-    trans h₁ h₂ =
-        let (a, b) = «unfold» h₁ in
-        let (c, d) = «unfold» h₂ in fold (OneOneReducible.trans a c, OneOneReducible.trans d b)
-
-pub mod Lean where
-  pub mod Equivalence where
-    pub of_OneOneEquiv {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ → Equivalence {α = α → Ω} OneOneEquivᵖ
-    of_OneOneEquiv = mk OneOneEquiv.refl (λ x y. OneOneEquiv.symm) λ x y z. OneOneEquiv.trans
-
-pub mod OneOneEquiv where
-  pub to_many_one {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω}
-      → OneOneEquiv p q
-      → ManyOneEquiv p q
-  to_many_one h =
-      let (a, b) = «unfold» h in
-      ManyOneEquiv.fold (OneOneReducible.to_many_one a, OneOneReducible.to_many_one b)
-
-pub mod Equiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ (e : α ≃ β) where
-    unfoldable pub Computableᵖ : Ω
-    Computableᵖ = code_of (Root.Computable ⟦ e ⟧ × Root.Computable ⟦ symm e ⟧)
-
-    -- a computable bijection
-    abbrev pub Computable : Type 0
-    Computable = El Computableᵖ
-
-  pub mod Computable where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-        ⦃priβ : Primcodable β⦄ {e : α ≃ β} where
-      pub fold : (h : Root.Computable ⟦ e ⟧ × Root.Computable ⟦ Equiv.symm e ⟧) → Computable e
-      unfolding Computableᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : Computable e) → Root.Computable ⟦ e ⟧ × Root.Computable ⟦ Equiv.symm e ⟧
-      unfolding Computableᵖ
-      «unfold» h = out_and h
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub symm : ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {e : α ≃ β}
-          → Computable e
-          → Computable (Equiv.symm e)
-      unfolding DFunLike.coe
-      symm h = let (a, b) = «unfold» h in fold (b, a)
-
-      pub trans {μ} :
-          {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-          ⦃priγ : Primcodable γ⦄ {e₁ : α ≃ β} {e₂ : β ≃ γ}
-          → Computable e₁
-          → Computable e₂
-          → Computable (Equiv.trans e₁ e₂)
-      unfolding DFunLike.coe Equiv.trans
-      trans h₁ h₂ =
-          let (l₁, r₁) = «unfold» h₁ in
-          let (l₂, r₂) = «unfold» h₂ in
-          fold (mathlib.Computability.Partrec.Computable.comp l₂ l₁,
-            mathlib.Computability.Partrec.Computable.comp r₁ r₂)
-
-pub mod Computable where
-  pub eqv {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃denα : Denumerable α⦄ → Equiv.Computable (Denumerable.eqv α)
-  unfolding DFunLike.coe Denumerable.eqv
-  eqv α = Equiv.Computable.fold (encode, of_nat α)
-
-  pub equiv₂ {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃denα : Denumerable α⦄
-      ⦃denβ : Denumerable β⦄
-      → Equiv.Computable (Denumerable.equiv₂ α β)
-  unfolding Denumerable.equiv₂
-  equiv₂ α β = Equiv.Computable.trans (eqv α) (Equiv.Computable.symm (eqv β))
-
-pub mod OneOneEquiv where
-  pub of_equiv {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {e : α ≃ β} (h : Equiv.Computable e) {p : β → Ω}
-      → OneOneEquiv (p ∘ ⟦ e ⟧) p
-  of_equiv h {p} = fold (OneOneReducible.of_equiv p (Equiv.Computable.unfold h).0,
-      OneOneReducible.of_equiv_symm p (Equiv.Computable.unfold h).1)
-
-pub mod ManyOneEquiv where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub of_equiv :
-        ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ {e : α ≃ β} (h : Equiv.Computable e)
-        {p : β → Ω}
-        → ManyOneEquiv (p ∘ ⟦ e ⟧) p
-    of_equiv h = OneOneEquiv.to_many_one (OneOneEquiv.of_equiv h)
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄
-        ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω} {r : γ → Ω} where
-      pub le_congr_left : (h : ManyOneEquiv p q) → ManyOneReducible p r ↔ ManyOneReducible q r
-      le_congr_left h =
-          let (a, b) = «unfold» h in (ManyOneReducible.trans b, ManyOneReducible.trans a)
-
-      pub le_congr_right : (h : ManyOneEquiv q r) → ManyOneReducible p q ↔ ManyOneReducible p r
-      le_congr_right h =
-          let (a, b) = «unfold» h in
-          (λ x. ManyOneReducible.trans x a, λ x. ManyOneReducible.trans x b)
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
-      {r : γ → Ω} where
-    pub congr_left : (h : ManyOneEquiv p q) → ManyOneEquiv p r ↔ ManyOneEquiv q r
-    congr_left h =
-        (λ x. let (a, b) = «unfold» x in fold ((le_congr_left h).0 a, (le_congr_right h).0 b),
-          λ x. let (a, b) = «unfold» x in fold ((le_congr_left h).1 a, (le_congr_right h).1 b))
-
-    pub congr_right : (h : ManyOneEquiv q r) → ManyOneEquiv p q ↔ ManyOneEquiv p r
-    congr_right h =
-        (λ e. let k = «unfold» e in fold ((le_congr_right h).0 k.0, (le_congr_left h).0 k.1),
-          λ e. let k = «unfold» e in fold ((le_congr_right h).1 k.0, (le_congr_left h).1 k.1))
-
-pub mod OneOneEquiv where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
-      {r : γ → Ω} where
-    pub le_congr_left : (h : OneOneEquiv p q) → OneOneReducible p r ↔ OneOneReducible q r
-    le_congr_left h = let (a, b) = «unfold» h in (OneOneReducible.trans b, OneOneReducible.trans a)
-
-    pub le_congr_right : (h : OneOneEquiv q r) → OneOneReducible p q ↔ OneOneReducible p r
-    le_congr_right h =
-        let (a, b) = «unfold» h in (λ x. OneOneReducible.trans x a, λ x. OneOneReducible.trans x b)
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
-      {r : γ → Ω} where
-    pub congr_left : (h : OneOneEquiv p q) → OneOneEquiv p r ↔ OneOneEquiv q r
-    congr_left h =
-        (λ e. let k = «unfold» e in fold ((le_congr_left h).0 k.0, (le_congr_right h).0 k.1),
-          λ e. let k = «unfold» e in fold ((le_congr_left h).1 k.0, (le_congr_right h).1 k.1))
-
-    pub congr_right : (h : OneOneEquiv q r) → OneOneEquiv p q ↔ OneOneEquiv p r
-    congr_right h =
-        (λ e. let k = «unfold» e in fold ((le_congr_right h).0 k.0, (le_congr_left h).0 k.1),
-          λ e. let k = «unfold» e in fold ((le_congr_right h).1 k.0, (le_congr_left h).1 k.1))
-
-pub mod ULower where
-  pub down-Computable {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ → Equiv.Computable (equiv α)
-  unfolding down up
-  down-Computable =
-      Equiv.Computable.fold (Primrec.to_comp Primrec.ULower-down, Primrec.to_comp Primrec.ULower-up)
-
-pub mod ManyOneEquiv where
-  pub up {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ {p : α → Ω}
-      → ManyOneEquiv (p ∘ ULower.up) p
-  unfolding ULower.up
-  up = of_equiv (Equiv.Computable.symm ULower.down-Computable)
-
-pub mod OneOneReducible where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃priα : Primcodable α⦄
-      ⦃priβ : Primcodable β⦄ {p : α → Ω} {q : β → Ω} where
-    pub disjoin_left : OneOneReducible p (Sum.elim p q)
-    unfolding Sum.elim
-    disjoin_left = fold (
-        ∣ (Sum.inl-at, (Computable.sum_inl, (Injective.fold λ a b. Sum.inl-inj_iff.0,
-          λ a. Iff.rfl))) ∣₁)
-
-    pub disjoin_right : OneOneReducible q (Sum.elim p q)
-    unfolding Sum.elim
-    disjoin_right = fold (
-        ∣ (Sum.inr-at, (Computable.sum_inr, (Injective.fold λ a b. Sum.inr-inj_iff.0,
-          λ a. Iff.rfl))) ∣₁)
-
-mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-    ⦃priα : Primcodable α⦄ ⦃priβ : Primcodable β⦄ ⦃priγ : Primcodable γ⦄ {p : α → Ω} {q : β → Ω}
-    {r : γ → Ω} where
-  pub disjoin_ManyOneReducible :
-      ManyOneReducible p r → ManyOneReducible q r → ManyOneReducible (Sum.elim p q) r
-  unfolding Sum.elim
-  disjoin_ManyOneReducible h₁ h₂ = obtain (ManyOneReducible.unfold h₁) λ f hf.
-      obtain (ManyOneReducible.unfold h₂) λ g hg. ManyOneReducible.fold (
-        ∣ (λ x. elim x [ Sum.inl a ↦ f a | Sum.inr b ↦ g b ],
-          (Computable.sum_cases_on Computable.id
-            (Computable.to₂ (Computable.comp hf.0 Computable.snd))
-            (Computable.to₂ (Computable.comp hg.0 Computable.snd)),
-          λ x.
-            elim x
-              as (λ z.
-                El (Sum.elim p q z) ↔ El (r (elim z [ Sum.inl a ↦ f a | Sum.inr b ↦ g b ]))) [
-                  | Sum.inl a ↦ hf.1 a
-                  | Sum.inr b ↦ hg.1 b
-                ])) ∣₁)
-
-  pub disjoin_le : ManyOneReducible (Sum.elim p q) r ↔ ManyOneReducible p r × ManyOneReducible q r
-  disjoin_le =
-      (λ h. (ManyOneReducible.trans (OneOneReducible.to_many_one OneOneReducible.disjoin_left) h,
-          ManyOneReducible.trans (OneOneReducible.to_many_one OneOneReducible.disjoin_right) h),
-        λ h. disjoin_ManyOneReducible h.0 h.1)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
-  -- Computable and injective mapping of predicates to sets of natural numbers.
-  unfoldable pub to_nat : (p : Set α) → Set ℕ
-  unfolding Set
-  to_nat p = set_of λ n. p (Option.get_d (Encodable-decode n) default)
-
-  pub to_nat-ManyOneReducible : {p : Set α} → ManyOneReducible (⇓ (to_nat p)) (⇓ p)
-  unfolding to_nat
-  to_nat-ManyOneReducible = ManyOneReducible.fold (
-      ∣ (λ n. Option.get_d (Encodable-decode n) default,
-        (Computable.Option-get_d Computable.decode (Computable.const default), λ n. Iff.rfl)) ∣₁)
-
-pub mod ManyOneReducible where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
-    pub to_nat : {p : Set α} → ManyOneReducible (⇓ p) (⇓ (Up.Reduce.to_nat p))
-    unfolding Set.Unwrapᵖ Up.Reduce.to_nat
-    to_nat =
-        ManyOneReducible.fold
-          (∣ (Encodable-encode, (Computable.encode, λ a. rw (Encodable.encodek a) Iff.rfl)) ∣₁)
-
-  pub to_nat-to_nat {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
-      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ {p : Set α} {q : Set β}
-      → ManyOneReducible (⇓ (Up.Reduce.to_nat p)) (⇓ (Up.Reduce.to_nat q))
-        ↔ ManyOneReducible (⇓ p) (⇓ q)
-  to_nat-to_nat = (λ h. trans to_nat (trans h to_nat-ManyOneReducible),
-      λ h. trans to_nat-ManyOneReducible (trans h to_nat))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
-  pub to_nat-ManyOneEquiv : {p : Set α} → ManyOneEquiv (⇓ (to_nat p)) (⇓ p)
-  to_nat-ManyOneEquiv = ManyOneEquiv.fold (to_nat-ManyOneReducible, ManyOneReducible.to_nat)
-
-pub mod ManyOneEquiv where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ where
-    pub to_nat {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ (p : Set α)
-        (q : Set β)
-        → ManyOneEquiv (⇓ (Up.Reduce.to_nat p)) (⇓ (Up.Reduce.to_nat q)) ↔ ManyOneEquiv (⇓ p) (⇓ q)
-    to_nat p q =
-        (λ h.
-            let r = ManyOneEquiv.unfold h in
-            ManyOneEquiv.fold
-              (ManyOneReducible.to_nat-to_nat.0 r.0, ManyOneReducible.to_nat-to_nat.0 r.1),
-          λ h.
-            let r = ManyOneEquiv.unfold h in
-            ManyOneEquiv.fold
-              (ManyOneReducible.to_nat-to_nat.1 r.0, ManyOneReducible.to_nat-to_nat.1 r.1))
-
--- A many-one degree is an equivalence class of sets up to many-one equivalence.
-unfoldable pub ManyOneDegree : Type 0
-unfolding Set
-ManyOneDegree =
-    Quotient {α = Set ℕ} (record { r = ManyOneEquivᵖ; iseqv' = Lean.Equivalence.of_ManyOneEquiv })
-
-pub mod ManyOneDegree where
-  instance unfoldable abbrev pub coded : Coded ManyOneDegree
-  unfolding ManyOneDegree
-  coded = Quotient.coded
-
-  -- The many-one degree of a set on a primcodable type.
-  unfoldable pub of {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ (p : α → Ω)
-      → ManyOneDegree
-  unfolding ManyOneDegree
-  of p = Quotient.mk'' (to_nat p)
-
-  pub ind_on {ℓ} :
-      {C : ManyOneDegree → Type ℓ} ⦃mC : (a : ManyOneDegree) → Mere (C a)⦄ (d : ManyOneDegree)
-      (h : (p : Set ℕ) → C (of (⇓ p)))
-      → C d
-  unfolding of to_nat
-  ind_on {C} d h = Quotient.induction_on' {p = C} d h
-
-  pub unwrap-iseqv : Lean.Equivalence λ (a a' : Set ℕ). ManyOneEquivᵖ (⇓ a) (⇓ a')
-  unfolding Set
-  unwrap-iseqv = Lean.Equivalence.of_ManyOneEquiv
-
-  unfoldable abbrev pub unwrap :
-      (x : ManyOneDegree) → Quotient (Setoid.mk (λ a a'. ManyOneEquivᵖ (⇓ a) (⇓ a')) unwrap-iseqv)
-  unfolding ManyOneDegree
-  unwrap x = x
-
-  pub lift_on-respects {ℓ} :
-      {φ : Type ℓ} (f : Set ℕ → φ) (h : (p q : ℕ → Ω) → ManyOneEquiv p q → f (⇑ p) ≐ f (⇑ q))
-      (a b : Set ℕ)
-      → ManyOneEquiv (⇓ a) (⇓ b)
-      → f a ≐ f b
-  unfolding Set
-  lift_on-respects f h = h
-
-  pub lift_on₂-respects-snd {ℓ} :
-      {φ : Type ℓ} (f : Set ℕ → Set ℕ → φ)
-      (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
-        → ManyOneEquiv p₁ p₂
-        → ManyOneEquiv q₁ q₂
-        → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
-      (p : Set ℕ) (x x' : ℕ → Ω)
-      → ManyOneEquiv x x'
-      → f p (⇑ x) ≐ f p (⇑ x')
-  unfolding Set
-  lift_on₂-respects-snd f h p x x' = h p p x x' (ManyOneEquiv.refl p)
-
-  mod _ {ℓ} {φ : Type ℓ} ⦃cφ : Coded φ⦄ where
-    -- Lifts a function on sets of natural numbers to many-one degrees.
-    abbrev pub lift_on :
-        (d : ManyOneDegree) (f : Set ℕ → φ)
-        (h : (p q : ℕ → Ω) → ManyOneEquiv p q → f (⇑ p) ≐ f (⇑ q))
-        → φ
-    lift_on d f h = Quotient.lift_on' ⦃s₁ = _⦄ (unwrap d) f (lift_on-respects f h)
-
-    pub lift_on-eq :
-        (p : Set ℕ) (f : Set ℕ → φ) (h : (p q : ℕ → Ω) → ManyOneEquiv p q → f (⇑ p) ≐ f (⇑ q))
-        → lift_on (of (⇓ p)) f h ≡ f p
-    unfolding of Quotient.lift_on' Quotient.mk to_nat
-    lift_on-eq p f h = refl
-
-    pub lift_on₂-respects-fst :
-        (d₂ : ManyOneDegree) (f : Set ℕ → Set ℕ → φ)
-        (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
-          → ManyOneEquiv p₁ p₂
-          → ManyOneEquiv q₁ q₂
-          → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
-        (p q : ℕ → Ω)
-        → ManyOneEquiv p q
-        → lift_on d₂ (f (⇑ p)) (λ x x'. h p p x x' (ManyOneEquiv.refl p))
-          ≐ lift_on d₂ (f (⇑ q)) λ x x'. h q q x x' (ManyOneEquiv.refl q)
-    unfolding of Quotient.lift_on' Quotient.mk
-    lift_on₂-respects-fst d₂ f h p₁ p₂ hp = in_eq (
-        ind_on
-          {C = λ d₂.
-            lift_on d₂ (f p₁) (λ x x'. h p₁ p₁ x x' (ManyOneEquiv.refl p₁))
-            ≡ lift_on d₂ (f p₂) λ x x'. h p₂ p₂ x x' (ManyOneEquiv.refl p₂)}
-          d₂ λ p. dec (h p₁ p₂ (to_nat p) (to_nat p) hp (ManyOneEquiv.refl (to_nat p))))
-
-    -- Lifts a binary function on sets of natural numbers to many-one degrees.
-    abbrev pub lift_on₂ :
-        (d₁ d₂ : ManyOneDegree) (f : Set ℕ → Set ℕ → φ)
-        (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
-          → ManyOneEquiv p₁ p₂
-          → ManyOneEquiv q₁ q₂
-          → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
-        → φ
-    lift_on₂ d₁ d₂ f h =
-        lift_on d₁ (λ p. lift_on d₂ (f p) (lift_on₂-respects-snd f h p))
-          (lift_on₂-respects-fst d₂ f h)
-
-    pub lift_on₂-eq :
-        (p q : Set ℕ) (f : Set ℕ → Set ℕ → φ)
-        (h : (p₁ p₂ q₁ q₂ : ℕ → Ω)
-          → ManyOneEquiv p₁ p₂
-          → ManyOneEquiv q₁ q₂
-          → f (⇑ p₁) (⇑ q₁) ≐ f (⇑ p₂) (⇑ q₂))
-        → lift_on₂ (of (⇓ p)) (of (⇓ q)) f h ≡ f p q
-    unfolding of Quotient.lift_on' Quotient.mk to_nat
-    lift_on₂-eq p q f h = refl
-
-unfoldable pub from ManyOneDegree use coded as ManyOneDegree-coded
-
-pub mod ManyOneEquiv where
-  pub to_natᵖ {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
-      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ (p : Set α) (q : Set β)
-      → ManyOneEquivᵖ (⇓ (Up.Reduce.to_nat p)) (⇓ (Up.Reduce.to_nat q)) ≡ ManyOneEquivᵖ (⇓ p) (⇓ q)
-  to_natᵖ p q = propext (to_nat p q)
-
-pub mod ManyOneDegree where
-  pub of_eq_of {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
-      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ {p : α → Ω} {q : β → Ω}
-      → of p ≡ of q ↔ ManyOneEquiv p q
-  unfolding ManyOneDegree of
-  of_eq_of {α} {p} {q} =
-      let instance i = Setoid.mk ManyOneEquivᵖ (Lean.Equivalence.of_ManyOneEquiv {α = ℕ}) in
-      ↔_trans Quotient.eq'' (iff_by (rw (ManyOneEquiv.to_natᵖ p q)))
-
-  instance abbrev pub inhabited : Inhabited ManyOneDegree
-  inhabited = record { default = of (⇓ (∅ {α = Set ℕ})) }
-
-  pub has_le-le_wd : (p₁ p₂ q₁ q₂ : ℕ → Ω)
-      → ManyOneEquiv p₁ p₂
-      → ManyOneEquiv q₁ q₂
-      → ManyOneReducibleᵖ (⇓ (⇑ {F = Set ℕ} p₁)) (⇓ (⇑ {F = Set ℕ} q₁))
-        ≐ ManyOneReducibleᵖ (⇓ (⇑ {F = Set ℕ} p₂)) (⇓ (⇑ {F = Set ℕ} q₂))
-  unfolding Set
-  has_le-le_wd _ _ x _ hp hq =
-      in_eq (propext (Iff.trans (ManyOneEquiv.le_congr_left hp) (ManyOneEquiv.le_congr_right hq)))
-
-  -- For many-one degrees `d₁` and `d₂`, `d₁ ≤ d₂` if the sets in `d₁` are many-one reducible to the
-  -- sets in `d₂`.
-  instance abbrev pub has_le : Le ManyOneDegree
-  has_le = record {
-    le = λ d₁ d₂. lift_on₂ d₁ d₂ (λ x₁ x₂. ManyOneReducibleᵖ (⇓ x₁) (⇓ x₂)) has_le-le_wd;
-  }
-
-  pub of_le_of {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
-      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ {p : α → Ω} {q : β → Ω}
-      → of p ≤ of q ↔ ManyOneReducible p q
-  unfolding of Quotient.lift_on' Quotient.mk ◌≤ᵖ◌
-  of_le_of = ManyOneReducible.to_nat-to_nat
-
-  pub le_refl : (d : ManyOneDegree) → d ≤ d
-  le_refl d = ind_on {C = λ d. El (d ≤ᵖ d)} d λ p. of_le_of.1 (ManyOneReducible.refl _)
-
-  le_antisymm : {d₁ d₂ : ManyOneDegree} → d₁ ≤ d₂ → d₂ ≤ d₁ → d₁ ≡ d₂
-  unfolding ManyOneEquivᵖ Set
-  le_antisymm {d₁} {d₂} h₁ h₂ =
-      ind_on {C = λ d₁. d₁ ≤ d₂ → d₂ ≤ d₁ → d₁ ≡ d₂} d₁
-        (λ p. ind_on {C = λ d₂. of p ≤ d₂ → d₂ ≤ of p → of p ≡ d₂} d₂ λ _ hp hq.
-          simp (of_eq_of, eq-true (simp of_le_of at hp), eq-true (simp of_le_of at hq), true-and,
-              logic)
-            tt)
-        h₁ h₂
-
-  pub le_trans : {d₁ d₂ d₃ : ManyOneDegree} → d₁ ≤ d₂ → d₂ ≤ d₃ → d₁ ≤ d₃
-  unfolding of Quotient.lift_on' Quotient.mk ◌≤ᵖ◌
-  le_trans {d₁} {d₂} {d₃} h₁ h₂ =
-      ind_on {C = λ d₁. d₁ ≤ d₂ → d₂ ≤ d₃ → d₁ ≤ d₃} d₁
-        (λ p. ind_on {C = λ d₂. of p ≤ d₂ → d₂ ≤ d₃ → of p ≤ d₃} d₂ λ p'.
-          ind_on {C = λ d₃. of p ≤ of p' → of p' ≤ d₃ → of p ≤ d₃} d₃ λ _. ManyOneReducible.trans)
-        h₁ h₂
-
-  pub partial_order-le_antisymm : (x y : ManyOneDegree) → x ≤ y → y ≤ x → x ≡ y
-  partial_order-le_antisymm x y h₁ h₂ = le_antisymm h₁ h₂
-
-  instance abbrev pub partial_order : PartialOrder ManyOneDegree
-  partial_order =
-      PartialOrder.of_defaults (λ d. le_refl d) (λ x y z h₁ h₂. le_trans h₁ h₂)
-        λ x x'. recode (partial_order-le_antisymm x x')
-
-  pub has_add-add_wd :
-      let instance i = inhabited_of_monad {α = ℕ} {m = λ α. ℕ ⊎ α.carrier} in
-      (p₁ p₂ q₁ q₂ : ℕ → Ω)
-      → ManyOneEquiv p₁ p₂
-      → ManyOneEquiv q₁ q₂
-      → of (Sum.elim (⇓ (⇑ {F = Set ℕ} p₁)) (⇓ (⇑ {F = Set ℕ} q₁)))
-        ≐ of (Sum.elim (⇓ (⇑ {F = Set ℕ} p₂)) (⇓ (⇑ {F = Set ℕ} q₂)))
-  unfolding ManyOneEquivᵖ Set
-  has_add-add_wd =
-      let instance i = inhabited_of_monad {α = ℕ} {m = λ α. ℕ ⊎ α.carrier} in
-      λ a b c d a'.
-        let (hl₁, hr₁) = out_and a' in
-        λ a''.
-          let (hl₂, hr₂) = out_and a'' in
-          in_eq (
-            (of_eq_of).1 (
-              in_and
-                (disjoin_ManyOneReducible
-                  (ManyOneReducible.trans hl₁
-                    (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
-                  (ManyOneReducible.trans hl₂
-                    (OneOneReducible.to_many_one OneOneReducible.disjoin_right)))
-                (disjoin_ManyOneReducible
-                  (ManyOneReducible.trans hr₁
-                    (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
-                  (ManyOneReducible.trans hr₂
-                    (OneOneReducible.to_many_one OneOneReducible.disjoin_right)))))
-
-  -- The join of two degrees, induced by the disjoint union of two underlying sets.
-  instance abbrev pub has_add : Add ManyOneDegree
-  has_add = record {
-    add = λ d₁ d₂.
-        lift_on₂ d₁ d₂
-          (λ a b. of ⦃inhα = inhabited_of_monad {m = λ α. ℕ ⊎ α.carrier}⦄ (Sum.elim (⇓ a) (⇓ b)))
-          has_add-add_wd;
-  }
-
-  pub add_of {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃priα : Primcodable α⦄ ⦃inhα : Inhabited α⦄ {β : Type κ}
-      ⦃cβ : Coded β⦄ ⦃priβ : Primcodable β⦄ ⦃inhβ : Inhabited β⦄ (p : Set α) (q : Set β)
-      → of ⦃inhα = inhabited_of_monad {m = λ a. α ⊎ a.carrier}⦄ (Sum.elim (⇓ p) (⇓ q))
-        ≡ of (⇓ p) + of (⇓ q)
-  unfolding of Quotient.lift_on' Quotient.mk
-  add_of p q = (of_eq_of ⦃inhα = _⦄ ⦃inhβ = _⦄).1 (
-      ManyOneEquiv.fold
-        (disjoin_ManyOneReducible
-            (ManyOneReducible.trans ManyOneReducible.to_nat
-              (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
-            (ManyOneReducible.trans ManyOneReducible.to_nat
-              (OneOneReducible.to_many_one OneOneReducible.disjoin_right)),
-          disjoin_ManyOneReducible
-            (ManyOneReducible.trans to_nat-ManyOneReducible
-              (OneOneReducible.to_many_one OneOneReducible.disjoin_left))
-            (ManyOneReducible.trans to_nat-ManyOneReducible
-              (OneOneReducible.to_many_one OneOneReducible.disjoin_right))))
-
-  pub add-le : {d₁ d₂ d₃ : ManyOneDegree} → d₁ + d₂ ≤ d₃ ↔ d₁ ≤ d₃ × d₂ ≤ d₃
-  unfolding Set
-  add-le {d₁} {d₂} {d₃} = ind_on {C = λ d₁. d₁ + d₂ ≤ d₃ ↔ d₁ ≤ d₃ × d₂ ≤ d₃} d₁ λ p.
-      ind_on {C = λ d₂. of p + d₂ ≤ d₃ ↔ of p ≤ d₃ × d₂ ≤ d₃} d₂ λ p'.
-        ind_on {C = λ d₃. of p + of p' ≤ d₃ ↔ of p ≤ d₃ × of p' ≤ d₃} d₃
-          λ _. simp (← add_of, of_le_of) disjoin_le
-
-  pub le-add_left : (d₁ d₂ : ManyOneDegree) → d₁ ≤ d₁ + d₂
-  le-add_left d₁ d₂ = (add-le.0 (le_refl _)).0
-
-  pub le-add_right : (d₁ d₂ : ManyOneDegree) → d₂ ≤ d₁ + d₂
-  le-add_right d₁ d₂ = (add-le.0 (le_refl _)).1
-
-  instance abbrev pub semilattice_sup : SemilatticeSup ManyOneDegree
-  semilattice_sup = record {
-    to_partial_order = partial_order;
-    sup = ◌+◌;
-    le_sup_left' = le-add_left;
-    le_sup_right' = le-add_right;
-    sup_le' = unfold law in λ _ _ _ h₁ h₂. add-le.1 (h₁, h₂);
-  }
-
-pub from ManyOneDegree use
-    inhabited as ManyOneDegree-inhabited, has_le as ManyOneDegree-has_le,
-    partial_order as ManyOneDegree-partial_order, has_add as ManyOneDegree-has_add,
-    semilattice_sup as ManyOneDegree-semilattice_sup
+      (g : β → γ) (f : α → β) (P : RegularExpression α)
+      → map g (map f P) ≡ map (g ∘ f) P
+  unfolding map
+  map-map g f RegularExpression.zero = refl
+  map-map g f RegularExpression.epsilon = refl
+  map-map g f (RegularExpression.char a) = refl
+  map-map g f (RegularExpression.plus R S) =
+      ap₂ RegularExpression.plus (map-map g f R) (map-map g f S)
+  map-map g f (RegularExpression.comp R S) =
+      ap₂ RegularExpression.comp (map-map g f R) (map-map g f S)
+  map-map g f (RegularExpression.star R) = ap RegularExpression.star (map-map g f R)
+
+  -- The language of the map is the map of the language.
+  pub matches'-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (P : RegularExpression α)
+      → matches' (map f P) ≡ ⟦ Language.map f ⟧ (matches' P)
+  unfolding map matches'
+  matches'-map f RegularExpression.zero = sym (map-zero (Language.map f))
+  matches'-map f RegularExpression.epsilon = sym (map-one (Language.map f))
+  matches'-map f (RegularExpression.char a) =
+      unfold DFunLike.coe Language.map in sym Set.image-singleton
+  matches'-map f (RegularExpression.plus R S) =
+      ap₂ ◌+◌ (matches'-map f R) (matches'-map f S) ∙ sym (map-add (Language.map f) _ _)
+  matches'-map f (RegularExpression.comp R S) =
+      ap₂ ◌*◌ (matches'-map f R) (matches'-map f S) ∙ sym (map-mul (Language.map f) _ _)
+  matches'-map f (RegularExpression.star R) =
+      ap ◌⋆ (matches'-map f R) ∙ sym (Language.map-kstar f _)
+
+pub from RegularExpression use
+    coded as RegularExpression-coded, inhabited as RegularExpression-inhabited,
+    has_add as RegularExpression-has_add, has_mul as RegularExpression-has_mul,
+    has_one as RegularExpression-has_one, has_zero as RegularExpression-has_zero,
+    has_pow as RegularExpression-has_pow,
+    decidable_pred_list_mem_language_matches' as RegularExpression-decidable_pred_list_mem_language_matches'
 
 -- ── rulesets
-pub ruleset simps = (ManyOneReducible.to_nat, to_nat-ManyOneReducible,
-    ManyOneReducible.to_nat-to_nat, ManyOneDegree.of_le_of, ManyOneEquiv.to_nat,
-    ManyOneEquiv.to_natᵖ, ManyOneDegree.of_eq_of, ManyOneDegree.add_of, ManyOneDegree.add-le,
-    to_nat-ManyOneEquiv, ManyOneDegree.le-add_right, ULower.down-Computable,
-    ManyOneDegree.le-add_left, ManyOneDegree.lift_on-eq, ManyOneDegree.lift_on₂-eq)
+pub ruleset simps = (RegularExpression.zero-rmatch, RegularExpression.deriv-add,
+    RegularExpression.rmatch_iff_matches', RegularExpression.deriv-star, RegularExpression.map-id,
+    RegularExpression.matches'-pow, RegularExpression.map-map, RegularExpression.deriv-zero,
+    RegularExpression.deriv-one, RegularExpression.map-pow, RegularExpression.deriv-char_self,
+    RegularExpression.deriv-char_of_ne, RegularExpression.matches'-map)

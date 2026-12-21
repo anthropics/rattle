@@ -1,9 +1,109 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Fifteen tubes under eleven independent hypotheses `iₖ = 0 ∨ iₖ = 1`, so 2,048 branches. In most of them most tubes
--- are passed over (docs/kernel/cubical.md "Dead positions", "How the checker decides it"). The
--- checker need not decide that the tube is live in another branch. It
--- must stay under the default step limit.
-t : (A : Type 0) (a : A) (i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 : 𝕀) → [i0 = 0 ∨ i0 = 1] → [i1 = 0 ∨ i1 = 1] → [i2 = 0 ∨ i2 = 1] → [i3 = 0 ∨ i3 = 1] → [i4 = 0 ∨ i4 = 1] → [i5 = 0 ∨ i5 = 1] → [i6 = 0 ∨ i6 = 1] → [i7 = 0 ∨ i7 = 1] → [i8 = 0 ∨ i8 = 1] → [i9 = 0 ∨ i9 = 1] → [i10 = 0 ∨ i10 = 1] → A
-t = λ A a (i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 : 𝕀). λ [i0 = 0 ∨ i0 = 1]. λ [i1 = 0 ∨ i1 = 1]. λ [i2 = 0 ∨ i2 = 1]. λ [i3 = 0 ∨ i3 = 1]. λ [i4 = 0 ∨ i4 = 1]. λ [i5 = 0 ∨ i5 = 1]. λ [i6 = 0 ∨ i6 = 1]. λ [i7 = 0 ∨ i7 = 1]. λ [i8 = 0 ∨ i8 = 1]. λ [i9 = 0 ∨ i9 = 1]. λ [i10 = 0 ∨ i10 = 1]. hcom 0 1 A [(i0 = 0 ∧ i1 = 0) ↦ z. a | (i1 = 0 ∧ i2 = 0) ↦ z. a | (i2 = 0 ∧ i3 = 0) ↦ z. a | (i3 = 0 ∧ i4 = 0) ↦ z. a | (i4 = 0 ∧ i5 = 0) ↦ z. a | (i5 = 0 ∧ i6 = 0) ↦ z. a | (i6 = 0 ∧ i7 = 0) ↦ z. a | (i7 = 0 ∧ i8 = 0) ↦ z. a | (i8 = 0 ∧ i9 = 0) ↦ z. a | (i9 = 0 ∧ i10 = 0) ↦ z. a | (i10 = 0 ∧ i0 = 0) ↦ z. a | (i0 = 1 ∧ i1 = 0) ↦ z. a | (i1 = 1 ∧ i2 = 0) ↦ z. a | (i2 = 1 ∧ i3 = 0) ↦ z. a | (i3 = 1 ∧ i4 = 0) ↦ z. a] a
+-- Both sides of `thm` are `g` at a call of `r` whose last argument is the dimension `i`: unfolded, each is `seg i`
+-- (docs/kernel/theory.md, Δ1 and J3). The other eighty arguments are equal too, once `d5` and `e5` are unfolded.
+-- Twin of reject/cubical/TwoDimensionArgumentsAfterCallsWhoseArgumentsAgreeOnlyUnfolded.core.antt.
+
+data N : Type 0 where
+  z : N
+  s : N → N
+  b : N → N → N
+
+idn : N → N
+idn = λ x. x
+
+d0 : N → N
+d0 = λ x. s x
+
+d1 : N → N
+d1 = λ x. b (d0 x) (s (d0 (s x)))
+
+d2 : N → N
+d2 = λ x. b (d1 x) (s (d1 (s x)))
+
+d3 : N → N
+d3 = λ x. b (d2 x) (s (d2 (s x)))
+
+d4 : N → N
+d4 = λ x. b (d3 x) (s (d3 (s x)))
+
+d5 : N → N
+d5 = λ x. b (d4 x) (s (d4 (s x)))
+
+e0 : N → N
+e0 = λ x. s (idn x)
+
+e1 : N → N
+e1 = λ x. b (e0 x) (s (e0 (s x)))
+
+e2 : N → N
+e2 = λ x. b (e1 x) (s (e1 (s x)))
+
+e3 : N → N
+e3 = λ x. b (e2 x) (s (e2 (s x)))
+
+e4 : N → N
+e4 = λ x. b (e3 x) (s (e3 (s x)))
+
+e5 : N → N
+e5 = λ x. b (e4 x) (s (e4 (s x)))
+
+data S : Type 0 where
+  a : S
+  c : S
+  seg : (i : 𝕀) → S [i = 0 ↦ a | i = 1 ↦ c]
+
+-- Why so much: eighty pairs of arguments, equal once `d5` and `e5` are unfolded and each costly to compare, and `g`
+-- around the calls. A checker that compares calls by their arguments and puts work off still has some of it to do
+-- when it comes to the last argument.
+r : N → N → N → N → N → N → N → N → N → N →
+    N → N → N → N → N → N → N → N → N → N →
+    N → N → N → N → N → N → N → N → N → N →
+    N → N → N → N → N → N → N → N → N → N →
+    N → N → N → N → N → N → N → N → N → N →
+    N → N → N → N → N → N → N → N → N → N →
+    N → N → N → N → N → N → N → N → N → N →
+    N → N → N → N → N → N → N → N → N → N →
+    (i : 𝕀) → S
+r = λ _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _
+      _ _ _ _ _ _ _ _ _ _. λ (i : 𝕀). seg i
+
+g : S → S
+g = λ y. y
+
+thm : (x : N) (i j : 𝕀) → Path S
+  (g ((r (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)) i))
+  (g ((r (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)
+       (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)
+       (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)
+       (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)
+       (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)
+       (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)
+       (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)
+       (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x) (e5 x)) i))
+thm = λ x (i j : 𝕀). ⟨_⟩
+  g ((r (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)
+       (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x) (d5 x)) i)
+
+good : Path S a a
+good = thm z 0 1

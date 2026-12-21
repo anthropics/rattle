@@ -3,161 +3,166 @@
 -- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bounded lattices
---
--- This file contains miscellaneous lemmas about lattices with top or bottom elements.
---
--- ## Common lattices
---
--- * Distributive lattices with a bottom element. Notated by
---   `⦃_ : DistribLattice α⦄ ⦃_ : OrderBot α⦄`. It captures the properties of `Disjoint` that are
---   common to `GeneralizedBooleanAlgebra` and `DistribLattice` when `OrderBot`.
--- * Bounded and distributive lattice. Notated by `⦃_ : DistribLattice α⦄ ⦃_ : BoundedOrder α⦄`.
---   Typical examples include `Ω` and `Set α`.
+-- # Monotone functions on bounded orders
 
-from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
-from mathlib.Instances.Parts.Order use lattices, mere_types
+use mathlib.Core.SimpLemmas.Or
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+from mathlib.Order.Basic use Prop-partial_order
 from mathlib.Order.BoundedOrder.Basic use
-    OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top, bot-le, eq-bot_iff, eq-top_iff,
-    le-bot_iff, le-top, top-le_iff
-from mathlib.Order.Defs.Lattice use
-    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup,
-    inf_of_le_left, inf_of_le_right, le-inf_iff, sup-le_iff, sup_of_le_left, sup_of_le_right
-from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_decidable_le, max_def', min_def
-from mathlib.Order.Defs.PartialOrder use Preorder
-from mathlib.Order.Lattice use inf-le_iff, le-sup_iff
+    OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top, bot-le, le-top, not-bot-lt_iff,
+    not-lt-top_iff
+from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, le_rfl,
+    le_trans, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, ne_of_lt
+from mathlib.Order.Monotone.Defs use Antitone, Monotone, Monotoneᵖ, StrictAnti, StrictMono
 from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.RelClasses use WellFoundedGt, WellFoundedLt
 from mathlib.Prelude.Base use
-    Coded, El, Mere, by_em, in_true, obtain, out_false, propext, suppose_not, ∃, ◌>◌, ◌↔◌, ◌∨₁◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≥ᵖ◌, ◌⊓◌, ◌⊔◌
-from std.Logic use ◌≢◌
-use std.Logic.Or
-pub mod WellFoundedGt where
-  pub from mathlib.Order.RelClasses.WellFoundedGt use induction
-pub mod WellFoundedLt where
-  pub from mathlib.Order.RelClasses.WellFoundedLt use induction
+    Coded, El, El-mere, ap, in_all, in_all₆, in_and, in_ex, in_or, obtain, out_and, out_ex, out_or,
+    Ω, Ω_coded, ∀ᵖ, ∃ᵖ, ◌<ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ◌⬝◌
+pub mod Antitone where
+  pub from mathlib.Order.Monotone.Defs.Antitone use fold, «unfold»
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
+pub mod StrictAnti where
+  pub from mathlib.Order.Monotone.Defs.StrictAnti use «unfold»
+pub mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use
+      maximal_of_maximal_image, minimal_of_minimal_image
+  pub from mathlib.Order.Monotone.Defs.StrictMono use «unfold»
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  -- ### Top, bottom element
+pub mod StrictMono where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄ where
+    -- ### Top, bottom element
 
-  pub bot-inf-eq : ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ (a : α) → ⊥ₒ ⊓ a ≡ ⊥ₒ
-  bot-inf-eq a = search (inf_of_le_left, bot-le)
+    pub apply_eq-bot_iff :
+        ⦃oα' : OrderBot α⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α} (hf : StrictMono f)
+        → f a ≡ f ⊥ₒ ↔ a ≡ ⊥ₒ
+    apply_eq-bot_iff {f} {a} hf =
+        (λ h. not-bot-lt_iff.0 λ ha. ne_of_gt (StrictMono.unfold hf ⊥ₒ a ha) h, ap f)
 
-  pub top-sup-eq : ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ (a : α) → ⊤ ⊔ a ≡ ⊤
-  top-sup-eq a = search (sup_of_le_left, le-top)
+    pub apply_eq-top_iff :
+        ⦃oα' : OrderTop α⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α} (hf : StrictMono f)
+        → f a ≡ f ⊤ ↔ a ≡ ⊤
+    apply_eq-top_iff {f} {a} hf =
+        (λ h. not-lt-top_iff.0 λ ha. ne_of_lt (StrictMono.unfold hf a ⊤ ha) h, ap f)
 
-  pub sup-top-eq : ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ (a : α) → a ⊔ ⊤ ≡ ⊤
-  sup-top-eq a = search (sup_of_le_right, le-top)
+pub mod StrictAnti where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄ where
+    pub apply_eq-bot_iff :
+        ⦃oα' : OrderBot α⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α} (hf : StrictAnti f)
+        → f a ≡ f ⊥ₒ ↔ a ≡ ⊥ₒ
+    apply_eq-bot_iff {f} {a} hf =
+        (λ h. not-bot-lt_iff.0 λ ha. ne_of_lt (StrictAnti.unfold hf ⊥ₒ a ha) h, ap f)
 
-  pub inf-bot-eq : ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ (a : α) → a ⊓ ⊥ₒ ≡ ⊥ₒ
-  inf-bot-eq a = search (inf_of_le_right, bot-le)
+    pub apply_eq-top_iff :
+        ⦃oα' : OrderTop α⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α} (hf : StrictAnti f)
+        → f a ≡ f ⊤ ↔ a ≡ ⊤
+    apply_eq-top_iff {f} {a} hf =
+        (λ h. not-lt-top_iff.0 λ ha. ne_of_gt (StrictAnti.unfold hf a ⊤ ha) h, ap f)
 
-  pub top-inf-eq : ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ (a : α) → ⊤ ⊓ a ≡ a
-  top-inf-eq a = search (inf_of_le_right, le-top)
+pub mod StrictMono where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄
+      ⦃oβ : Preorder β⦄ where
+    pub minimal_preimage-bot :
+        ⦃oβ' : OrderBot β⦄ {f : α → β} (H : StrictMono f) {a : α} (h_bot : f a ≡ ⊥ₒ) (x : α) → a ≤ x
+    minimal_preimage-bot H h_bot x = minimal_of_minimal_image H (λ p. rw h_bot bot-le) x
 
-  pub bot-sup-eq : ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ (a : α) → ⊥ₒ ⊔ a ≡ a
-  bot-sup-eq a = search (sup_of_le_right, bot-le)
+    pub maximal_preimage-top :
+        ⦃oβ' : OrderTop β⦄ {f : α → β} (H : StrictMono f) {a : α} (h_top : f a ≡ ⊤) (x : α) → x ≤ a
+    maximal_preimage-top H h_top x = maximal_of_maximal_image H (λ p. rw h_top le-top) x
 
-  pub sup-bot-eq : ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ (a : α) → a ⊔ ⊥ₒ ≡ a
-  sup-bot-eq a = search (sup_of_le_left, bot-le)
+pub mod Monotone where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    -- #### In this section we prove some properties about monotone and antitone operations on `Ω`
 
-  pub inf-top-eq : ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ (a : α) → a ⊓ ⊤ ≡ a
-  inf-top-eq a = search (inf_of_le_left, le-top)
+    pub and : {p q : α → Ω} (m_p : Monotone p) (m_q : Monotone q) → Monotone λ (x : α). p x ∧ᵖ q x
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    and m_p m_q = fold λ a b h. in_all λ x.
+        in_and (Monotone.unfold m_p a b h ⬝ (out_and x).0)
+          (Monotone.unfold m_q a b h ⬝ (out_and x).1)
 
-  pub sup-eq-bot_iff :
-      ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ {a b : α} → a ⊔ b ≡ ⊥ₒ ↔ a ≡ ⊥ₒ × b ≡ ⊥ₒ
-  sup-eq-bot_iff =
-      (λ h. let k = sup-le_iff.0 (eq-bot_iff.0 h) in (le-bot_iff.0 k.0, le-bot_iff.0 k.1),
-        λ p. le-bot_iff.0 (sup-le_iff.1 (eq-bot_iff.0 p.0, eq-bot_iff.0 p.1)))
+    pub or : {p q : α → Ω} (m_p : Monotone p) (m_q : Monotone q) → Monotone λ (x : α). p x ∨ᵖ q x
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    or m_p m_q = fold λ a b h. in_all λ x. in_or (
+        Or.imp (λ y. Monotone.unfold m_p a b h ⬝ y) (λ y. Monotone.unfold m_q a b h ⬝ y) (out_or x))
 
-  pub inf-eq-top_iff :
-      ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ {a b : α} → a ⊓ b ≡ ⊤ ↔ a ≡ ⊤ × b ≡ ⊤
-  inf-eq-top_iff =
-      (λ h. let k = le-inf_iff.0 (eq-top_iff.0 h) in (top-le_iff.0 k.0, top-le_iff.0 k.1),
-        λ p. top-le_iff.0 (le-inf_iff.1 (eq-top_iff.0 p.0, eq-top_iff.0 p.1)))
+    pub le : {x : α} → Monotone λ (x' : α). x ≤ᵖ x'
+    unfolding Monotoneᵖ ◌≤ᵖ◌
+    le = in_all λ a. in_all λ b. in_all λ h'. in_all λ h. le_trans {α = α} h h'
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-  pub min-bot_left : ⦃oα' : OrderBot α⦄ (a : α) → ⊥ₒ ⊓ a ≡ ⊥ₒ
-  min-bot_left a = bot-inf-eq _
+    pub lt : {x : α} → Monotone λ (x' : α). x <ᵖ x'
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    lt = fold λ a b h. in_all λ h₂. lt_of_lt_of_le h₂ h
 
-  pub max-top_left : ⦃oα' : OrderTop α⦄ (a : α) → ⊤ ⊔ a ≡ ⊤
-  max-top_left a = top-sup-eq _
+pub mod Antitone where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {x : α} where
+    pub le : Antitone λ (x' : α). x' ≤ᵖ x
+    unfolding ◌≤ᵖ◌
+    le = fold λ a b hab. in_all (le_trans {α = α} hab)
 
-  pub min-bot_right : ⦃oα' : OrderBot α⦄ (a : α) → a ⊓ ⊥ₒ ≡ ⊥ₒ
-  min-bot_right a = inf-bot-eq _
+    pub lt : Antitone λ (x' : α). x' <ᵖ x
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    lt = fold λ a b hab. in_all (lt_of_le_of_lt hab)
 
-  pub max-top_right : ⦃oα' : OrderTop α⦄ (a : α) → a ⊔ ⊤ ≡ ⊤
-  max-top_right a = sup-top-eq _
+pub mod Monotone where
+  pub forall {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ {P : β → α → Ω}
+      (hP : (x : β) → Monotone (P x))
+      → Monotone λ (y : α). ∀ᵖ λ (x : β). P x y
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  forall hP = fold λ a b hab. in_all λ h. in_all λ x. Monotone.unfold (hP x) a b hab ⬝ (h ⬝ x)
 
-  pub min-top_left : ⦃oα' : OrderTop α⦄ (a : α) → ⊤ ⊓ a ≡ a
-  min-top_left a = top-inf-eq _
+pub mod Antitone where
+  pub forall {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ {P : β → α → Ω}
+      (hP : (x : β) → Antitone (P x))
+      → Antitone λ (y : α). ∀ᵖ λ (x : β). P x y
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  forall hP = fold λ a b hab. in_all λ h. in_all λ x. Antitone.unfold (hP x) a b hab ⬝ (h ⬝ x)
 
-  pub max-bot_left : ⦃oα' : OrderBot α⦄ (a : α) → ⊥ₒ ⊔ a ≡ a
-  max-bot_left a = bot-sup-eq _
+pub mod Monotone where
+  pub ball {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ {P : β → α → Ω}
+      {s : Set β} (hP : (x : β) → x ∈ s → Monotone (P x))
+      → Monotone λ (y : α). ∀ᵖ λ (x : β). x ∈ᵖ s →ᵖ P x y
+  unfolding Monotoneᵖ ◌≤ᵖ◌
+  ball hP = in_all₆ λ a b hy h x hx. Monotone.unfold {β = Ω} (hP x hx) a b hy ⬝ (h ⬝ x ⬝ hx)
 
-  pub min-top_right : ⦃oα' : OrderTop α⦄ (a : α) → a ⊓ ⊤ ≡ a
-  min-top_right a = inf-top-eq _
+pub mod Antitone where
+  pub ball {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ {P : β → α → Ω}
+      {s : Set β} (hP : (x : β) → x ∈ s → Antitone (P x))
+      → Antitone λ (y : α). ∀ᵖ λ (x : β). x ∈ᵖ s →ᵖ P x y
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  ball hP = fold λ a b hab.
+      in_all λ h. in_all λ x. in_all λ hx. Antitone.unfold (hP x hx) a b hab ⬝ (h ⬝ x ⬝ hx)
 
-  pub max-bot_right : ⦃oα' : OrderBot α⦄ (a : α) → a ⊔ ⊥ₒ ≡ a
-  max-bot_right a = sup-bot-eq _
+pub mod Monotone where
+  pub exists {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ {P : β → α → Ω}
+      (hP : (x : β) → Monotone (P x))
+      → Monotone λ (y : α). ∃ᵖ λ (x : β). P x y
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  exists hP =
+      fold λ a b hab.
+        in_all λ h. obtain (out_ex h) λ x hx. in_ex x (Monotone.unfold (hP x) a b hab ⬝ hx)
 
-  pub max-eq-bot : ⦃oα' : OrderBot α⦄ {a b : α} → a ⊔ b ≡ ⊥ₒ ↔ a ≡ ⊥ₒ × b ≡ ⊥ₒ
-  max-eq-bot = sup-eq-bot_iff
+pub mod Antitone where
+  pub exists {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ {P : β → α → Ω}
+      (hP : (x : β) → Antitone (P x))
+      → Antitone λ (y : α). ∃ᵖ λ (x : β). P x y
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  exists hP =
+      fold λ a b hab.
+        in_all λ h. obtain (out_ex h) λ x hx. in_ex x (Antitone.unfold (hP x) a b hab ⬝ hx)
 
-  pub min-eq-top : ⦃oα' : OrderTop α⦄ {a b : α} → a ⊓ b ≡ ⊤ ↔ a ≡ ⊤ × b ≡ ⊤
-  min-eq-top = inf-eq-top_iff
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {P : α → Ω} {x₀ : α} where
+  pub forall_ge_iff : (hP : Monotone P) → ((x : α) → x ≥ x₀ → El (P x)) ↔ El (P x₀)
+  unfolding ◌≤ᵖ◌
+  forall_ge_iff hP = (λ H. H x₀ (le_rfl {α = α}), λ H x hx. Monotone.unfold hP x₀ x hx ⬝ H)
 
-  pub max-eq-top : ⦃oα' : OrderTop α⦄ {a b : α} → a ⊔ b ≡ ⊤ ↔ a ≡ ⊤ ∨₁ b ≡ ⊤
-  max-eq-top = (λ h. Or.imp top-le_iff.0 top-le_iff.0 (le-sup_iff.0 (top-le_iff.1 h)),
-      λ o. top-le_iff.0 (le-sup_iff.1 (Or.imp top-le_iff.1 top-le_iff.1 o)))
-
-  pub min-eq-bot : ⦃oα' : OrderBot α⦄ {a b : α} → a ⊓ b ≡ ⊥ₒ ↔ a ≡ ⊥ₒ ∨₁ b ≡ ⊥ₒ
-  min-eq-bot = (λ h. Or.imp le-bot_iff.0 le-bot_iff.0 (inf-le_iff.0 (eq-bot_iff.0 h)),
-      λ o. le-bot_iff.0 (inf-le_iff.1 (Or.imp eq-bot_iff.0 eq-bot_iff.0 o)))
-
-  pub max-ne-top : ⦃oα' : OrderTop α⦄ {a b : α} (ha : a ≢ ⊤) (hb : b ≢ ⊤) → a ⊔ b ≢ ⊤
-  max-ne-top {a} {b} ha hb e =
-      by_em (El (a ≥ᵖ b))
-        (λ h.
-          ha (rw (max_def' a b, ite-eq_left_of_eq-true a b (propext (λ _. in_true, λ _. h))) at e))
-        λ n. hb (
-          rw (max_def' a b,
-              ite-eq_right_of_eq-false a b (propext (λ x. absurd (n x), λ f. absurd (out_false f))))
-            at e)
-
-  pub min-ne-bot : ⦃oα' : OrderBot α⦄ {a b : α} (ha : a ≢ ⊥ₒ) (hb : b ≢ ⊥ₒ) → a ⊓ b ≢ ⊥ₒ
-  min-ne-bot {a} {b} ha hb e =
-      by_em (El (a ≤ᵖ b))
-        (λ h.
-          ha (rw (min_def a b, ite-eq_left_of_eq-true a b (propext (λ _. in_true, λ _. h))) at e))
-        λ n. hb (
-          rw (min_def a b,
-              ite-eq_right_of_eq-false a b (propext (λ x. absurd (n x), λ f. absurd (out_false f))))
-            at e)
-
--- ### Induction on `WellFoundedGt` and `WellFoundedLt`
-
-pub mod WellFoundedLt where
-  pub induction_bot {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃wflα : WellFoundedLt α⦄ ⦃oα' : OrderBot α⦄
-      {P : α → Type κ} ⦃mP : (a : α) → Mere (P a)⦄ (hexists : ∃ λ (M : α). P M)
-      (hind : (N : α) → N ≢ ⊥ₒ → P N → ∃ λ (M : α). N > M × P M)
-      → P ⊥ₒ
-  induction_bot {P} hexists hind = suppose_not λ n. obtain hexists λ M.
-      induction {motive = λ x. ¬ P x} M λ x IH px.
-        by_em (x ≡ ⊤ ⦃topα = _⦄) (λ e. n (rw e at px))
-          λ ne. obtain (hind x ne px) λ M' p. IH M' p.0 p.1
-
-pub mod WellFoundedGt where
-  pub induction_top {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃wfgα : WellFoundedGt α⦄ ⦃oα' : OrderTop α⦄
-      {P : α → Type κ} ⦃mP : (a : α) → Mere (P a)⦄ (hexists : ∃ λ (M : α). P M)
-      (hind : (N : α) → N ≢ ⊤ → P N → ∃ λ (M : α). M > N × P M)
-      → P ⊤
-  induction_top {P} hexists hind = suppose_not λ n. obtain hexists λ M.
-      induction {motive = λ x. ¬ P x} M λ x IH px.
-        by_em (x ≡ ⊤) (λ e. n (rw e at px)) λ ne. obtain (hind x ne px) λ M' p. IH M' p.0 p.1
-
--- ── rulesets
-pub ruleset simps = (sup-eq-bot_iff, inf-eq-top_iff, max-eq-top, min-eq-bot)
+  pub forall_le_iff : (hP : Antitone P) → ((x : α) → x ≤ x₀ → El (P x)) ↔ El (P x₀)
+  unfolding ◌≤ᵖ◌
+  forall_le_iff hP = (λ H. H x₀ (le_rfl {α = α}), λ H x hx. Antitone.unfold hP x x₀ hx ⬝ H)

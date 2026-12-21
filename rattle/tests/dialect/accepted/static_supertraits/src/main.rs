@@ -1,29 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! An associated type's own parameter outlives every lifetime, if its bound's trait has a `'static` bound.
+load("//tests:defs.bzl", "program_test")
 
-trait Coin: 'static {}
-
-impl Coin for u8 {}
-
-trait Exhibit {
-    type Piece<C: Coin>;
-}
-
-struct Museum;
-
-impl Exhibit for Museum {
-    type Piece<C: Coin> = &'static C;
-}
-
-impl<'a> Exhibit for &'a Museum {
-    type Piece<C: Coin> = &'a C;
-}
-
-fn main() {
-    let dime = 10;
-    let owned: <Museum as Exhibit>::Piece<u8> = &25;
-    let loaned: <&Museum as Exhibit>::Piece<u8> = &dime;
-    assert!(*owned + *loaned == 35);
-}
+program_test(
+    name = "tuple_keys",
+    deps = ["//library/std"],
+)

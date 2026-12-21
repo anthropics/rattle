@@ -1,45 +1,45 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- It truncates "out" only after Linux gave it another device or inode than "in". Another process can still
--- change what "out" names in between.
+//! Empties the file `out`, as a copy first would. It exits with 2 instead if that is also the file `in`.
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.std.specs.System.Files use Kept
-from Rattle.std.specs.System.Fs.Clauses use IsClose, IsCreate
-from Rattle.std.specs.System.Fs.Paths use IsStatusOf
-from Rattle.std.specs.System.Fs.Status use Status, answer
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Sessions use Log, history, no_calls, then_call
-from RattleGenerated.Prelude use Ok
-from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+#![never_panics]
 
-abbrev pub source : List ℕ
-source = [ 105, 110, 0 ]
+use std::fs::{File, Metadata};
+use std::io;
+use std::os::unix::fs::MetadataExt;
 
-abbrev pub target : List ℕ
-target = [ 111, 117, 116, 0 ]
+fn is_same_file(one: &Metadata, other: &Metadata) -> bool
+    ensures { specs.IsSameFile one.now other.now → result ≡ true }
+{
+    if one.dev() != other.dev() {
+        return false;
+    }
 
-abbrev pub IsSameFile : (one other : Status) → Type 0
-IsSameFile one other = (one.device ≡ other.device) × (one.inode ≡ other.inode)
+    one.ino() == other.ino()
+}
 
-abbrev pub FirstGave : (calls : List Exchange) → Status → Type 0
-FirstGave calls status =
-    (call : Exchange) × (later : List Exchange) × (call ∷ later ≡ calls) × (answer call ≡ Ok status)
+fn empty_target() -> io::Result<u8>
+    requires io { length io.old ≡ 0 }
+    always io { specs.Kept specs.AllExpected io.log }
+{
+    let from = File::metadata_of("in")?;
+    let to = File::metadata_of("out")?;
+    let same = is_same_file(&from, &to);
+    if same {
+        return Ok(2);
+    }
 
-abbrev pub AreApart : Log → Type 0
-AreApart log =
-    (from to : Status) × FirstGave (history 1 log) from
-    × FirstGave (history 2 log) to
-    × ¬ (IsSameFile from to)
+    let _file = File::create("out")?;
+    Ok(0)
+}
 
-pub data IsExpected (earlier : Log) (call : Exchange) : (session : ℕ) → Type 0 where
-  finds_source : IsStatusOf source call → IsExpected earlier call 1
-  finds_target : IsStatusOf target call → IsExpected earlier call 2
-  creates : IsCreate target call → AreApart earlier → IsExpected earlier call 3
-  closes : (file descriptor : ℕ) → IsClose descriptor call → IsExpected earlier call file
-
-abbrev pub AllExpected : Log → Type 0
-AllExpected no_calls = Unit {0}
-AllExpected (then_call earlier session call) = AllExpected earlier × IsExpected earlier call session
+#[never_panics]
+fn main() -> u8
+    always io { specs.Kept specs.AllExpected io.log }
+{
+    match empty_target() {
+        Ok(status) => status,
+        Err(_) => 1,
+    }
+}

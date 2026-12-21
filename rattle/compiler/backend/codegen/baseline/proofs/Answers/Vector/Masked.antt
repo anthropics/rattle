@@ -2,45 +2,41 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Masked {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Picking {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.assembler.specs.Assembler use ◌▹◌
 from Rattle.assembler.specs.Lemmas.Appends use appending
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.x64_backend.crate.needs {𝓁} as goal
-from Rattle.x64_backend.specs.Lemmas.Frames.Vectors use on_vector
-from Rattle.x64_backend.specs.Lemmas.Steps use adding, emitting, using, ◌⊳◌
-from Rattle.x64_backend.types use vector-lanes-Lanes as Lanes
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, ◌∙◌
+from Rattle.x64_backend.specs.Lemmas.Steps use added, either, emitted, known as knowledge, ◌▶◌
+from Rattle.x64_refinement.specs.Instructions use AboveOrEqual, Rax, Rcx, Reg
+from Rattle.x64_refinement.specs.Internal.Codegen use JumpWhen
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use CountLanes
+from RattleLemmas.Proofs.Rules use bounds
 
-pub vector-masked-lane_pointer-returns : goal.vector-masked-lane_pointer-returns-goal
-vector-masked-lane_pointer-returns known = elim known.if-is_scattered.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr way ↦ grind (usual, appending)
-]
+pub vector-picking-logarithm-overflow_mul-power :
+    goal.vector-picking-logarithm-overflow_mul-power-goal
+vector-picking-logarithm-overflow_mul-power known = search (bounds, appending)
 
-pub vector-masked-store_vector-returns : goal.vector-masked-store_vector-returns-goal
-vector-masked-store_vector-returns known = (grind_qf,
+pub vector-picking-pick-returns : goal.vector-picking-pick-returns-goal
+vector-picking-pick-returns known = (grind_qf,
     λ plan agrees.
-      let is_start =
-        (rw known.in_ok-lanes.is at known.start_lanes-lanes.ensures).start plan agrees in
-      let buffer = rw known.in_ok-buffer.is at known.find_buffer-buffer.ensures in
-      let is_loop = ap (λ (it : Lanes). it.depth) buffer.lanes ∙ is_start in
-      let is_lane = (rw known.in_ok-lane.is at known.lane_repr-lane.ensures.value) plan agrees in
       let steps =
-        using {plan = plan} {old = known.args.pass.old}
-          (rw known.in_ok-lanes.is at known.start_lanes-lanes.ensures).emits
-        ⊳ using {old = known.borrow-start_lanes.new} (rw is_start at buffer.emits)
-        ⊳ adding (
-            rw (known.ranges-value-field-0-4.value-invariant.has_word, is_loop) at
-              known.emit.ensures.value)
-        ⊳ emitting
-            (rw known.at.ensures.value at (rw known.in_ok-write.is at known.write.ensures.value))
-        ⊳ emitting (
-            rw (is_loop, is_lane) at
-              (rw known.in_ok-store_lanes.is at known.store_lanes.ensures.value)) in
-      (on_vector _ known.args.source known.in_ok-from.field-0
-          (rw known.in_ok-from.is at known.vector_in-from.ensures).local
-          ((rw known.in_ok-from.is at known.vector_in-from.ensures).vector plan agrees) steps).run
-        agrees)
+        either {plan = plan}
+          (λ otherwise.
+            CountLanes plan known.in_ok-front.field-0
+            ▹ JumpWhen Rcx AboveOrEqual (Reg Rax) otherwise)
+          (known.label-to_otherwise.ensures.value, known.label-to_done.ensures.value)
+          (known.fresh_label-otherwise.ensures.writes, known.fresh_label-done.ensures.writes)
+          (emitted (rw known.in_ok-count_lanes.is at known.count_lanes.ensures.value)
+            ▶ added known.jump_if.ensures.value)
+          (emitted (rw known.in_ok-load_lane.is at known.load_lane.ensures.value))
+          (known.jump_to.ensures.value, known.bind_label.ensures.writes)
+          (added known.emit.ensures.value
+            ▶ emitted (rw known.in_ok-load_lane-2.is at known.load_lane-2.ensures.value))
+          known.bind_label-2.ensures.writes in
+      rw ((rw known.in_ok-front.is at known.vector_in-front.ensures).local,
+          (rw known.in_ok-back.is at known.vector_in-back.ensures).local)
+        ((knowledge ((rw known.in_ok-front.is at known.vector_in-front.ensures).vector plan agrees)
+            (knowledge ((rw known.in_ok-back.is at known.vector_in-back.ensures).vector plan agrees)
+              steps)).run
+          agrees))

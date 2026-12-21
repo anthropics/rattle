@@ -1,111 +1,153 @@
 -- Copyright (c) 2014 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Yaël Dillies, Patrick Stevens
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cast of naturals into ordered fields
---
--- This file concerns the canonical homomorphism `ℕ → F`, where `F` is a linearly ordered semifield.
---
--- ## Main results
---
--- * `Nat.cast-div-le`: in all cases, `ℕ↑ (m / n) ≤ ℕ↑ m / ℕ↑ n`
+-- # Cast of natural numbers: lemmas about bundled ordered semirings
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one, AddLeftMono,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one, AddRightMono, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring,
-    DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class, Nat-has_div, Nat-has_le, Nat-has_lt,
-    NonAssocSemiring-to_add_comm_monoid_with_one, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_group_with_one, Semifield,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
-    add-le-add_left, distrib_of_semiring, div-zero, inv-le-one_of_one-le₀, inv-pos, inv-zero,
-    le-div_iff₀, nontrivial_of_char_zero, one-div, one-div-le-one-div_of_le,
-    one-div-lt-one-div_of_lt, one-div-pos, one-div_nonnegᵖ, sub-le_self_iff, sub_nonneg,
-    zero-le-one, ℕ↑
+from mathlib.Algebra.Arithmetic.Nat use has_max as Nat-has_max
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Algebra.Group.Basic use eq-neg_iff_add-eq-zero, neg-eq_iff_add-eq-zero
+from mathlib.Algebra.Group.Defs use AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add
+from mathlib.Algebra.Order.Group.Nat use Nat-canonically_ordered_add, Nat-ordered_sub
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs_of_nonneg, ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Canonical use
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
+from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd, le_iff_exists_add'
+from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftMono, AddLeftReflectLe
+from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_zero_le_one_class,
+    IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_is_ordered_ring
+from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
+from mathlib.Algebra.Order.Sub.Basic use tsub-eq-zero_of_le
+from mathlib.Algebra.Order.Sub.Defs use OrderedSub, add-tsub_cancel_right
+from mathlib.Algebra.Order.ZeroLeOne use ZeroLeOneClass
+from mathlib.Algebra.Ring.Defs use CommSemiring, Ring, Semiring, Semiring-to_add_comm_monoid
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Basic.Nontrivial.Defs use Nontrivial
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Core.Prelude use Nat-has_min
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-partial_order, Nat-preorder
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne, AddMonoidWithOne-to_add_monoid
+use mathlib.Data.Nat.Cast.Order as Up
+from mathlib.Data.Nat.Init use AtLeastTwo, AtLeastTwo-to_ne_zero
+from mathlib.Instances.Parts.Algebra use lattices, rings
+from mathlib.Order.Defs.Lattice use Lattice, SemilatticeInf-to_min, SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder, le_total
+from mathlib.Order.Defs.PartialOrder use PartialOrder
+use mathlib.Order.MinMax.Monotone
+from mathlib.Order.Monotone.Defs use Monotoneᵖ
 from mathlib.Prelude.Base use
-    Coded, El-encodes, of_true, suc, zero, ℕ, 𝟘, 𝟙, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≤◌
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
-    distrib_lattice_of_linear_order, le_refl, ne_of_gt
+    Coded, Sub, eq-true, max, min, obtain, or_elim, propext, sym, ℕ, ≡_mere, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌-◌,
+    ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌
 from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
+use std.Logic.Iff
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero, succ-lt-succ
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-mul-le_self, div-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-succ, cast-zero
+  pub from mathlib.Algebra.Arithmetic.Nat use sub-eq-zero_of_le
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-zero
   pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use
-      cast-add-one-pos, cast-le, cast-lt, cast_nonneg'ᵖ
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
-mod Root where
-  pub from mathlib.Prelude.Algebra use div-zero
+      cast-pos', cast_nonneg', mono_cast, of_nat_nonneg'
+mod NeZero where
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
 
 pub mod Nat where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub cast-inv-le-one :
-        ⦃fα : Semifield α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ (n : ℕ)
-        → (ℕ↑ {R = α} n) ⁻¹ ≤ 𝟙
-    cast-inv-le-one zero = rw (cast-zero, inv-zero) zero-le-one
-    cast-inv-le-one (suc n) =
-        let k : 1 ≤ suc n = omega nat_arith in
-        inv-le-one_of_one-le₀ (rw (← cast-one {R = α}) (cast-le.1 k))
+    mod _ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ (n : ℕ) where
+      -- Specialization of `Nat.cast_nonneg'`.
+      pub cast_nonneg : 𝟘 {α = α} ≤ ℕ↑ n
+      cast_nonneg = cast_nonneg' _
 
-    -- Natural division is always less than division in the field.
-    pub cast-div-le :
-        ⦃fα : Semifield α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ {m n : ℕ}
-        → ℕ↑ {R = α} (m / n) ≤ ℕ↑ m / ℕ↑ n
-    cast-div-le ⦃fα = sα⦄ ⦃sorα = hα⦄ {m} {n = zero} =
-        simp (div-zero m, cast-zero {R = α}, Root.div-zero {G₀ = α}) (le_refl 𝟘)
-    cast-div-le {m} {n = suc k} =
-        (le-div_iff₀ (cast-pos.1 (succ-pos k))).1
-          (rw (← cast-mul) (cast-le.1 (div-mul-le_self m (suc k))))
+      pub cast_nonnegᵖ : 𝟘 {α = α} ≤ᵖ ℕ↑ n ≡ ⊤ᵖ
+      cast_nonnegᵖ = eq-true cast_nonneg
 
-    mod _ ⦃fα : Semifield α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ where
-      pub inv-pos_of_nat : {n : ℕ} → 𝟘 {α = α} < (ℕ↑ n + 𝟙) ⁻¹
-      inv-pos_of_nat {n} = inv-pos.1 (cast-add-one-pos ⦃h = NeZero.char_zero_one⦄ n)
+      -- Specialization of `Nat.of_nat_nonneg'`.
+      pub of_nat_nonneg : ⦃altn : AtLeastTwo n⦄ → 𝟘 ≤ ℕ↑ {R = α} n
+      of_nat_nonneg = of_nat_nonneg' _
 
-      pub one-div-pos_of_nat : {n : ℕ} → 𝟘 {α = α} < 𝟙 / (ℕ↑ n + 𝟙)
-      one-div-pos_of_nat = rw one-div inv-pos_of_nat
+    mod _ ⦃sα : Semiring α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ (m n : ℕ) where
+      pub cast-min : ℕ↑ {R = α} (min m n) ≡ ℕ↑ m ⊓ ℕ↑ n
+      cast-min = Monotone.map-min mono_cast
 
-      pub one-div-le-one-div : {n m : ℕ} (h : n ≤ m) → 𝟙 {α = α} / (ℕ↑ m + 𝟙) ≤ 𝟙 / (ℕ↑ n + 𝟙)
-      one-div-le-one-div {n} h =
-          one-div-le-one-div_of_le (cast-add-one-pos ⦃h = NeZero.char_zero_one⦄ n)
-            (add-le-add_left (cast-le.1 h) 𝟙)
+      pub cast-max : ℕ↑ {R = α} (max m n) ≡ ℕ↑ m ⊔ ℕ↑ n
+      cast-max = Monotone.map-max mono_cast
 
-      pub one-div-lt-one-div : {n m : ℕ} (h : n < m) → 𝟙 {α = α} / (ℕ↑ m + 𝟙) < 𝟙 / (ℕ↑ n + 𝟙)
-      one-div-lt-one-div {n} {m} h =
-          one-div-lt-one-div_of_lt (cast-add-one-pos ⦃h = NeZero.char_zero_one⦄ n)
-            (rw (← cast-succ {R = α} n, ← cast-succ {R = α} m) (cast-lt.1 (succ-lt-succ h)))
+    mod _ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ ⦃ntα : Nontrivial α⦄
+        {n : ℕ} where
+      -- Specialization of `Nat.cast-pos'`.
+      pub cast-pos : 𝟘 {α = α} < ℕ↑ n ↔ 0 < n
+      cast-pos = cast-pos' ⦃h = NeZero.one⦄
 
-      pub one-div-cast-pos : {n : ℕ} (hn : n ≢ 0) → 𝟘 {α = α} < 𝟙 / ℕ↑ n
-      one-div-cast-pos hn = one-div-pos.1 (cast-pos.1 (pos_of_ne-zero hn))
+      pub cast-posᵖ : 𝟘 {α = α} <ᵖ ℕ↑ n ≡ 0 <ᵖ n
+      cast-posᵖ = propext cast-pos
 
-      pub one-div-cast_nonneg : (n : ℕ) → 𝟘 {α = α} ≤ 𝟙 / ℕ↑ n
-      one-div-cast_nonneg n = of_true (simp (cast_nonneg'ᵖ, one-div_nonnegᵖ))
+    -- See also `Nat.of_nat-pos`, specialized to `IsOrderedRing`.
+    pub of_nat-pos' :
+        ⦃mα : AddMonoidWithOne α⦄ ⦃oα : PartialOrder α⦄ ⦃almα : AddLeftMono α⦄
+        ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ {n : ℕ} ⦃altn : AtLeastTwo n⦄
+        → 𝟘 < ℕ↑ {R = α} n
+    of_nat-pos' = grind (nat_arith, cast-pos', NeZero.pos)
 
-      pub one-div-cast-ne-zero : {n : ℕ} (hn : n ≢ 0) → 𝟙 {α = α} / ℕ↑ n ≢ 𝟘
-      one-div-cast-ne-zero hn = search (one-div-cast-pos, ne_of_gt)
+    -- Specialization of `of_nat-pos'`.
+    pub of_nat-pos :
+        ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ ⦃ntα : Nontrivial α⦄ {n : ℕ}
+        ⦃altn : AtLeastTwo n⦄
+        → 𝟘 < ℕ↑ {R = α} n
+    of_nat-pos = search (of_nat-pos', NeZero.one)
 
-    mod _ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ where
-      pub one-sub-one-div-cast_nonneg : ⦃armα : AddRightMono α⦄ (n : ℕ) → 𝟘 {α = α} ≤ 𝟙 - 𝟙 / ℕ↑ n
-      one-sub-one-div-cast_nonneg n = rw one-div (sub_nonneg.1 (cast-inv-le-one n))
+    -- A version of `Nat.cast-sub` that works for `ℝ≥0` and `ℚ≥0`. Note that this proof doesn't work
+    -- for `ℕ∞` and `ℝ≥0∞`, so we use type-specific lemmas for these types.
+    pub cast-tsub :
+        ⦃sα : CommSemiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄
+        ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄
+        ⦃alrlα : AddLeftReflectLe α⦄ (m n : ℕ)
+        → ℕ↑ {R = α} (m - n) ≡ ℕ↑ m - ℕ↑ n
+    unfolding Monotoneᵖ
+    cast-tsub m n =
+        or_elim (le_total m n)
+          (λ h.
+            rw (sub-eq-zero_of_le h, cast-zero) (sym (tsub-eq-zero_of_le (mono_cast ⬝ m ⬝ n ⬝ h))))
+          λ h. obtain ((le_iff_exists_add' {α = ℕ}).0 h) λ k e.
+            rw (e,
+                add-tsub_cancel_right {α = ℕ}
+                  ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le
+                    ⦃ocamα = mathlib.Algebra.Order.Group.Nat.Nat.is_ordered_cancel_add_monoid⦄⦄
+                  k n,
+                cast-add {R = α} k n)
+              (sym (add-tsub_cancel_right (ℕ↑ {R = α} k) (ℕ↑ {R = α} n)))
 
-      pub one-sub-one-div-cast-le-one : ⦃almα : AddLeftMono α⦄ (n : ℕ) → 𝟙 {α = α} - 𝟙 / ℕ↑ n ≤ 𝟙
-      one-sub-one-div-cast-le-one n = (sub-le_self_iff 𝟙).1 (one-div-cast_nonneg n)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+    mod _ ⦃lR : Lattice R⦄ ⦃orR : IsOrderedRing R⦄ (n : ℕ) where
+      pub abs-cast : ∣ ℕ↑ {R = R} n ∣ ≡ ℕ↑ n
+      abs-cast = search (cast_nonneg, abs_of_nonneg)
+
+      pub abs-of_nat : ⦃altn : AtLeastTwo n⦄ → ∣ ℕ↑ n ∣ ≡ ℕ↑ {R = R} n
+      abs-of_nat = Up.Ring.Nat.abs-cast _
+
+    mod _ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ {m n : ℕ} where
+      pub neg-cast-eq-cast : - ℕ↑ {R = R} m ≡ ℕ↑ n ↔ m ≡ 0 × n ≡ 0
+      neg-cast-eq-cast =
+          Iff.trans neg-eq_iff_add-eq-zero
+            (rw (← cast-add m n) (Iff.trans cast-eq-zero add-eq-zero_iff))
+
+      pub cast-eq-neg-cast : ℕ↑ {R = R} m ≡ - ℕ↑ n ↔ m ≡ 0 × n ≡ 0
+      cast-eq-neg-cast =
+          Iff.trans eq-neg_iff_add-eq-zero
+            (rw (← cast-add m n) (Iff.trans cast-eq-zero add-eq-zero_iff))
+
+-- ── rulesets
+pub ruleset simps = (Nat.of_nat_nonneg, Nat.cast-eq-neg-cast, Nat.cast_nonneg, Nat.cast_nonnegᵖ,
+    Nat.abs-cast, Nat.cast-pos, Nat.cast-posᵖ, Nat.cast-max, Nat.neg-cast-eq-cast, Nat.cast-min,
+    Nat.of_nat-pos', Nat.of_nat-pos, Nat.cast-tsub, Nat.abs-of_nat)

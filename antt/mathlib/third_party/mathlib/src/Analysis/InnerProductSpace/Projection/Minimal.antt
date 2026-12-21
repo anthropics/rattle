@@ -3,430 +3,368 @@
 -- Authors: Zhouhang Zhou, Frédéric Dupuis, Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Existence of minimizers (Hilbert projection theorem)
+-- # Reflection
 --
--- This file shows the existence of minimizers (also known as the Hilbert projection theorem). This
--- is the key tool that is used to define `Submodule.orthogonal_projection_onto` in
--- `mathlib.Analysis.InnerProductSpace.Projection.Basic`.
+-- A linear isometry equivalence `Submodule.reflection K : E ≃ₗᵢ⟨ 𝕜 ⟩ E` is constructed, by choosing
+-- for each `u : E`, `Submodule.reflection K u ≡ ℕ# 2 • Submodule.star_projection K u - u`.
 
-from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Basic use add_halves
-from mathlib.Algebra.Field.Rat use Rat-field
-from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
-from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use
-    nonneg_le_nonneg_of_sq-le-sq, nonneg_of_mul_nonneg_right, sq_nonneg
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Algebra.Ring.Rat use Rat-char_zero
-from mathlib.Analysis.Convex.Basic use Convex
-use mathlib.Analysis.Convex.Basic.Convex
-use mathlib.Analysis.Convex.Star.StarConvex
-use mathlib.Analysis.InnerProductSpace.Basic.InnerProductSpace
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-from mathlib.Analysis.Normed.MulAction use norm-smul
+use mathlib.Algebra.CharZero.Defs.OfNat
+use mathlib.Algebra.Group.Equiv.Basic.Equiv
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Algebra.Module.Torsion.Free use smul_right_Injective
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Analysis.InnerProductSpace.Basic.Real
+from mathlib.Analysis.InnerProductSpace.Orthogonal use ◌ᗮ
+from mathlib.Analysis.InnerProductSpace.Projection.Basic use
+    Submodule-HasOrthogonalProjection-encodes, Submodule-HasOrthogonalProjection-of_complete_space,
+    Submodule-has_orthogonal_projection_orthogonal
+from mathlib.Analysis.Normed.Operator.LinearIsometry use
+    LinearIsometryEquiv-add_hom_class, LinearIsometryEquiv-add_monoid_hom_class,
+    LinearIsometryEquiv-coded, LinearIsometryEquiv-equiv_like, LinearIsometryEquiv-equiv_like-coe,
+    LinearIsometryEquiv-group, ◌≃ₗᵢ⟨◌⟩◌
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
 use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Steps use in_all₂
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-RcLike-proper_space_submodule
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Nat.Cast.Order.Field.Nat
-from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
-from mathlib.Data.Rat.Init use NnRat-coded
-use mathlib.Data.Set.Basic.Subtype
-use mathlib.Order.Bounds.Basic.BddBelow
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use
-    ci_inf-le, exists_lt_of_ci_inf-lt, le-ci_inf
-use mathlib.Order.Defs.Prop.Pi
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Topology use
+    basics, class_codes, direct_sums, monoids, naturals, product_spaces, real_field, set_like
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-span_singleton
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_nat_cast, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    Algebra-to_module, Algebra-to_smul, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_nat_cast, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
     DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
-    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Module-to_distrib_mul_action, Monoid-to_npow, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    NPow-to_pow, Nat-is_strict_ordered_ring, Nat-ne_zero_succ, Nat-semiring, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Real-conditionally_complete_linear_order,
-    Real-floor_ring, Real-inf_set, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule, Submodule-set_like,
-    Submodule-set_like-coe, Submodule-set_like-sort, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-zero, distrib_of_semiring, div-mul_cancel₀,
-    div-pos, le_of_sub_nonneg, mul-le-mul, mul-le-mul_of_nonneg_right, mul-one-div_cancel, mul-zero,
-    mul_self_le-mul_self, mul_zero_class_of_semiring, one-half-pos, one-smul, smul-add, smul-smul,
-    smul-sub, sub-sub-sub_cancel_left, sub_nonneg, two-ne-zero, zero-lt-one, ℕ↑, #◌
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, Group-to_div_inv_monoid, Group-to_division_monoid, InvOneClass-to_inv,
+    InvOneClass-to_one, IsDomain-to_is_cancel_mul_zero, LinearMap-add_comm_monoid,
+    LinearMap-add_monoid, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_sub,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, MulOne-to_mul, MulZeroClass-to_zero,
+    NSMul-to_smul, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one, Ring-to_add_group_with_one, Ring-to_semiring,
+    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomSurjective-ids, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid, Submodule,
+    Submodule-add_comm_monoid, Submodule-has_bot, Submodule-has_module, Submodule-set_like,
+    Submodule-set_like-sort, Submodule-unique_bot, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel,
+    is_domain_of_semifield, map-add, map-nsmul, map-sub, map-zero, mul_zero_class_of_semiring,
+    neg-sub, nsmul-zero, sub-eq_iff_eq-add', two-nsmul, two-smul, zero-sub, ◌∙ₛ◌, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
     DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_inner,
-    InnerProductSpace-to_normed_space, NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring,
-    NormedField-to_field, NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedSpace-to_module, NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul,
-    RcLike, RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-add_group,
-    Real-comm_ring, Real-field, Real-has_le, Real-has_lt, Real-has_min, Real-has_mul,
-    Real-has_nat_cast, Real-has_one, Real-is_ordered_add_monoid, Real-is_strict_ordered_ring,
-    Real-linear_order, Real-partial_order, Real-preorder, Real-rc_like, Real-semiring,
-    Real-zero_le_one_class, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    InnerProductSpace-to_normed_space, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_field, NormedSpace-to_module,
+    RcLike, RcLike-char_zero_rclike, RcLike-to_densely_normed_field, Real-field, Real-has_nat_cast,
+    Real-rc_like, SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
     SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    dist-eq-norm, inner, inner-eq-zero_iff_forall_re-inner-smul_left, inner-eq-zero_symm,
-    inner-neg_right, inner-re_symm, inner-smul_right, is_normable_space, norm-sub-sq_real,
-    norm_nonneg, normed_algebra_rat, parallelogram_law_with_norm-mul,
-    polynormable_space_of_is_normable_space, ℝ, ℝ#, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
+    SeminormedAddGroup-to_add_group, norm, norm-sub-eq-norm-add, ℝ, ℝ↑, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Nonempty, U-coded, ap, ap₂, by_em, in_ex, in_exists,
-    min, obtain, or_inl, refl, sym, Π_encodes, Σ_coded, ℕ, ∃, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌,
-    ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, El-prop, ap, ap₂, dec, in_eq, out_eq, refl, subst⁻¹, sym, ℕ, ℕ#, ∀ᵖ, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BddBelow, BddBelowᵖ, ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Le-le-refl, LinearOrder-to_partial_order,
-    Nat-at_least_two_hadd, Nat-inhabited, Nat-partial_order, Nat-preorder, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set, Set-Elem-sort,
-    Set-has_membership, SetLike-has_membership, distrib_lattice_of_linear_order, le_antisymm,
-    le_of_eq, le_of_lt, le_of_not-gt, lower_bounds, lt-min, lt_of_le_of_ne, min-le_iff,
-    min-le_right, nonempty_of_inhabited, ⨅◌
+    EquivLike-to_fun_like, Finite-of_fintype, Injectiveᵖ, Involutive, Unique-fintype, ⊥ₒ, ◌∘◌
 from mathlib.Prelude.Topology use
-    CauchySeq, Continuous, EMetricSpace-metrizable_space, Filter-at_top_ne_bot, IsComplete,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_sub,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_mul, MetricSpace-to_emetric_space, Prod-topological_space,
-    PseudoMetricSpace-to_uniform_space, Real-is_topological_ring, Real-metric_space,
-    Real-order_topology, Real-pseudo_metric_space, Tendsto,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, at_top,
-    continuous-add, continuous-const-mul, continuous-mul, 𝓝◌
+    ContinuousLinearMap-add_hom_class, ContinuousLinearMap-add_monoid_hom_class,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
+    DiscreteUniformity-complete_space, EMetricSpace-metrizable_space, MetricSpace-to_emetric_space,
+    PseudoMetricSpace-to_uniform_space, Subtype-t1_space, T2Space-t1_space,
+    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
+    complete_of_proper
 from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
-from mathlib.SolverAdapter.Module use by_module
-from mathlib.SolverAdapter.Order use over_field, over_ring
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
 from mathlib.SolverAdapter.Vectors use vectors
-from mathlib.Topology.Instances.Rat use NnRat-continuous_smul
-from mathlib.Topology.Instances.RealVectorSpace use Real-is_scalar_tower
-mod CauchySeq where
-  pub from mathlib.Topology.MetricSpace.Cauchy.CauchySeq use iff_le-Tendsto_0
-  pub from mathlib.Topology.UniformSpace.Cauchy.CauchySeq use Tendsto_of_IsComplete
-mod Continuous where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Continuous use norm
-  pub from mathlib.Analysis.Real.Sqrt.Continuous use sqrt
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
-  pub from mathlib.Topology.Continuous.Continuous use comp', const, id', tendsto'
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-mod Real where
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner-eq-re-inner
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-of_nat, norm_of_nonneg
-  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt-zero, sqrt_nonneg
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+use mathlib.Topology.Separation.Basic.Finite
+mod DiscreteUniformity where
+  pub from mathlib.Topology.UniformSpace.Cauchy.DiscreteUniformity use complete_space
+  pub from mathlib.Topology.UniformSpace.DiscreteUniformity.DiscreteUniformity use
+      of_finite_of_discrete_topology
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Image.Set use forall_mem-range
-  pub from mathlib.Data.Set.Operations.Set use mem-range, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+pub mod Function where
+  pub from mathlib.Analysis.Normed.Group.RadialFunction.Function use IsRadial
+  unfoldable pub from mathlib.Analysis.Normed.Group.RadialFunction.Function use IsRadialᵖ
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+  pub mod FactorsThrough where
+    pub from mathlib.Logic.Function.Basic.Function.FactorsThrough use fold
 
-pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add-mem, neg-mem, smul-mem, sub-mem, zero-mem
-  pub from mathlib.Analysis.Convex.Basic.Submodule use convex
-  unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars
+  pub mod IsRadial where
+    pub from mathlib.Analysis.Normed.Group.RadialFunction.Function.IsRadial use comp-Isometry
 
-mod Tendsto where
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use one-div-add-at_top-nhds-zero_nat
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+mod Involutive where
+  pub from mathlib.Logic.Function.Basic.Involutive use fold, «unfold»
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Involutive use to_perm
 
-mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄
-    {K : Set F} where
-  -- **Existence of minimizers**, aka the **Hilbert projection theorem**.
-  --
-  -- Let `u` be a point in a real inner product space, and let `K` be a nonempty complete convex
-  -- subset. Then there exists a (unique) `v` in `K` that minimizes the distance `‖ u - v ‖` to `u`.
-  pub exists_norm-eq-i_inf_of_complete-Convex :
-      (ne : Set.Nonempty K) (h₁ : IsComplete K) (h₂ : Convex ℝ K) (u : F)
-      → ∃ λ (v : F). v ∈ K × ‖ u - v ‖ ≡ ⨅ λ (w : ↥ K). ‖ u - w.0 ‖
-  exists_norm-eq-i_inf_of_complete-Convex ne h₁ h₂ u = obtain ex_seq λ ws hw.
-      obtain (CauchySeq.Tendsto_of_IsComplete h₁ (λ n. Subtype.mem (ws n)) (cauchy ws hw))
-        λ v hv. ∣ (v, (hv.0, Tendsto.nhds_unique (tlim ws v hv.1) (normt ws hw))) ∣₁
-    where
-      δ : ℝ
-      δ = ⨅ λ (z : ↥ K). ‖ u - z.0 ‖
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use left_inv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use neg
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use of_involutive, refl, trans
 
-      ne_k : Nonempty (↥ K)
-      ne_k = Set.Nonempty.to_subtype ne
-
-      lb : ◌∈◌ {α = ℝ} 𝟘 (lower_bounds (Set.range λ (z : ↥ K). ‖ u - z.0 ‖))
-      lb =
-          unfold Set lower_bounds ◌∈ᵖ◌ in
-          in_all₂
-            λ a ha. (Set.forall_mem-range {p = λ b. 𝟘 ≤ b}).1 (λ i. norm_nonneg (u - i.0)) a ha
-
-      bdd_k : BddBelow (Set.range λ (z : ↥ K). ‖ u - z.0 ‖)
-      bdd_k = unfold BddBelowᵖ in Set.Nonempty.fold (∣ (𝟘, lb) ∣₁)
-
-      δle : (z : ↥ K) → δ ≤ ‖ u - z.0 ‖
-      δle z = ci_inf-le bdd_k z
-
-      zδ : 𝟘 ≤ δ
-      zδ = le-ci_inf ⦃neι = ne_k⦄ λ z. norm_nonneg (u - z.0)
-
-      ltadd : (e : ℝ) (he : 𝟘 < e) → δ < δ + e
-      ltadd e he = linarith (over_ring ℝ ⨾ he) (reify terms) found tt
-
-      hn : (n : ℕ) → ∃ λ (z : ↥ K). El (‖ u - z.0 ‖ <ᵖ δ + 𝟙 / (ℕ↑ n + 𝟙))
-      hn n = exists_lt_of_ci_inf-lt ⦃neι = ne_k⦄ (ltadd (𝟙 / (ℕ↑ n + 𝟙)) Nat.one-div-pos_of_nat)
-
-      ex_seq : ∃ λ (ws : ℕ → ↥ K). (n : ℕ) → ‖ u - (ws n).0 ‖ < δ + 𝟙 / (ℕ↑ n + 𝟙)
-      ex_seq = ∣ (λ n. Classical.choose (in_exists (hn n)),
-          λ n. Classical.choose_spec (in_exists (hn n))) ∣₁
-
-      tlim : (ws : ℕ → ↥ K) (v : F) (hv : Tendsto (λ (n : ℕ). (ws n).0) at_top (𝓝 v))
-          → Tendsto (λ (n : ℕ). ‖ u - (ws n).0 ‖) at_top (𝓝 ‖ u - v ‖)
-      tlim ws v hv =
-          Tendsto.comp
-            (Continuous.tendsto'
-              (Continuous.norm (Continuous.fun-sub Continuous.const Continuous.id')) v ‖ u - v ‖
-              refl)
-            hv
-
-      normt : (ws : ℕ → ↥ K) (hw : (n : ℕ) → ‖ u - (ws n).0 ‖ < δ + 𝟙 / (ℕ↑ n + 𝟙))
-          → Tendsto (λ (n : ℕ). ‖ u - (ws n).0 ‖) at_top (𝓝 δ)
-      normt ws hw =
-          Tendsto.of_Tendsto_of_Tendsto_of_le_of_le Tendsto.const-nhds
-            (rw (add-zero δ) at (
-              Tendsto.add {f = λ (_ : ℕ). δ} Tendsto.const-nhds
-                Tendsto.one-div-add-at_top-nhds-zero_nat))
-            (Pi.le_def.1 λ n. δle (ws n)) (Pi.le_def.1 λ n. le_of_lt (hw n))
-
-      mid : (x y : ↥ K) → (𝟙 {α = ℝ} / # 2) • x.0 + (𝟙 {α = ℝ} / # 2) • y.0 ∈ K
-      mid x y =
-          StarConvex.unfold (Convex.unfold h₂ x.0 (Subtype.mem x)) y.0 (Subtype.mem y) (𝟙 / # 2)
-            (𝟙 / # 2) (le_of_lt one-half-pos) (le_of_lt one-half-pos)
-            (add_halves ⦃h = CharZero.NeZero-two⦄ 𝟙)
-
-      eqab :
-          (x y : F) → u - x + (u - y) ≡ ℝ# 2 • (u - ((𝟙 {α = ℝ} / # 2) • x + (𝟙 {α = ℝ} / # 2) • y))
-      eqab x y =
-          let h2 : ℝ# 2 * (𝟙 {α = ℝ} / # 2) ≡ 𝟙 =
-            mul-one-div_cancel (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄) in
-          rw (smul-sub (ℝ# 2) u _, smul-add (ℝ# 2) _ _, smul-smul (ℝ# 2) _ x, smul-smul (ℝ# 2) _ y,
-              h2, one-smul ℝ x, one-smul ℝ y)
-            (by_module ℝ (reify vectors) tt)
-
-      key :
-          (d D : ℝ) (x y c : F) (zd : 𝟘 ≤ d) (hD : 𝟘 ≤ D) (hc : u - x + (u - y) ≡ ℝ# 2 • (u - c))
-          (hM : d ≤ ‖ u - c ‖) (hA : ‖ u - x ‖ ≤ d + D) (hB : ‖ u - y ‖ ≤ d + D)
-          → ‖ y - x ‖ * ‖ y - x ‖ ≤ # 8 * d * D + # 4 * D * D
-      key d D x y c zd hD hc hM hA hB =
-          let dD : 𝟘 ≤ d + D = linarith (over_ring ℝ ⨾ zd ⨾ hD) (reify terms) found tt in
-          let n2 : ‖ u - x + (u - y) ‖ ≡ # 2 * ‖ u - c ‖ =
-            ap ‖◌‖ hc ∙ norm-smul (ℝ# 2) (u - c) ∙ ap (◌* ‖ u - c ‖) (Real.norm-of_nat 2) in
-          let P : (# 2 * ‖ u - c ‖) * (# 2 * ‖ u - c ‖) + ‖ y - x ‖ * ‖ y - x ‖
-              ≡ # 2 * (‖ u - x ‖ * ‖ u - x ‖ + ‖ u - y ‖ * ‖ u - y ‖) =
-            sym (ap₂ (λ a b. a * a + b * b) n2 (ap ‖◌‖ (sub-sub-sub_cancel_left x y u)))
-            ∙ parallelogram_law_with_norm-mul ℝ (u - x) (u - y) in
-          linarith
-            (over_ring ℝ
-              ⨾ P
-              ⨾ mul-le-mul hA hA (norm_nonneg (u - x)) dD
-              ⨾ mul-le-mul hB hB (norm_nonneg (u - y)) dD
-              ⨾ mul-le-mul hM hM zd (norm_nonneg (u - c)))
-            (reify terms) found tt
-
-      pos : (d D : ℝ) (zd : 𝟘 ≤ d) (hD : 𝟘 ≤ D) → 𝟘 ≤ # 8 * d * D + # 4 * D * D
-      pos d D zd hD = linarith (over_ring ℝ ⨾ zd ✕ hD ⨾ hD ✕ hD) (reify terms) found tt
-
-      le1 : (a : ℝ) (n N : ℕ) (h : N ≤ n) (ha : a < δ + 𝟙 / (ℕ↑ n + 𝟙)) → a ≤ δ + 𝟙 / (ℕ↑ N + 𝟙)
-      le1 a n N h ha =
-          linarith (over_ring ℝ ⨾ ha ⨾ Nat.one-div-le-one-div {α = ℝ} h) (reify terms) found tt
-
-      hg : Continuous λ (x : ℝ). √ (# 8 * δ * x + # 4 * x * x)
-      hg = Continuous.sqrt (
-          Continuous.comp' continuous-add (
-            Continuous.prod_mk (continuous-const-mul (# 8 * δ)) (
-              Continuous.comp' continuous-mul
-                (Continuous.prod_mk (continuous-const-mul (# 4)) Continuous.id'))))
-
-      cauchy : (ws : ℕ → ↥ K) (hw : (n : ℕ) → ‖ u - (ws n).0 ‖ < δ + 𝟙 / (ℕ↑ n + 𝟙))
-          → CauchySeq λ (n : ℕ). (ws n).0
-      cauchy ws hw = CauchySeq.iff_le-Tendsto_0.1 (
-          ∣ (λ N. √ (# 8 * δ * (𝟙 / (ℕ↑ N + 𝟙)) + # 4 * (𝟙 / (ℕ↑ N + 𝟙)) * (𝟙 / (ℕ↑ N + 𝟙))),
-            (λ N. Real.sqrt_nonneg _,
-            (λ p q N hp hq.
-              let hD = le_of_lt (Nat.one-div-pos_of_nat {α = ℝ} {n = N}) in
-              rw (dist-eq-norm (ws p).0 (ws q).0) (
-                nonneg_le_nonneg_of_sq-le-sq (Real.sqrt_nonneg _) (
-                  rw (Real.mul_self_sqrt (pos δ _ zδ hD)) (
-                    key δ _ (ws q).0 (ws p).0 _ zδ hD (eqab _ _) (δle (_, mid (ws q) (ws p)))
-                      (le1 _ q N hq (hw q)) (le1 _ p N hp (hw p))))),
-            Tendsto.comp
-              (Continuous.tendsto' hg 𝟘 𝟘 (simp (mul-zero, add-zero, Real.sqrt-zero) refl))
-              Tendsto.one-div-add-at_top-nhds-zero_nat))) ∣₁)
-
-  -- Characterization of minimizers for the projection on a convex set in a real inner product
-  -- space.
-  pub norm-eq-i_inf_iff_Real-inner-le-zero : (h : Convex ℝ K) {u v : F} (hv : v ∈ K)
-      → ‖ u - v ‖ ≡ ⨅ (λ (w : ↥ K). ‖ u - w.0 ‖) ↔ ((w : F) → w ∈ K → ⟪ u - v ， w - v ⟫_⟨ ℝ ⟩ ≤ 𝟘)
-  norm-eq-i_inf_iff_Real-inner-le-zero h {u} {v} hv =
-      (λ eq w hw. le_of_not-gt λ hp.
-          by_em (‖ w - v ‖ ^ₙ 2 ≡ 𝟘)
-            (λ hq.
-              linarith
-                (over_field ℝ
-                  ⨾ hp
-                  ⨾ hq
-                  ⨾ key eq w hw 𝟙 (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (Std.le_refl 𝟙))
-                (reify terms) found tt)
-            λ hq.
-              let qp : 𝟘 < ‖ w - v ‖ ^ₙ 2 = lt_of_le_of_ne (sq_nonneg _) λ e. hq (sym e) in
-              let e₁ : min 𝟙 (⟪ u - v ， w - v ⟫_⟨ ℝ ⟩ / ‖ w - v ‖ ^ₙ 2) * ‖ w - v ‖ ^ₙ 2
-                  ≤ ⟪ u - v ， w - v ⟫_⟨ ℝ ⟩ =
-                rw (div-mul_cancel₀ _ hq) at (
-                  mul-le-mul_of_nonneg_right
-                    (min-le_right 𝟙 (⟪ u - v ， w - v ⟫_⟨ ℝ ⟩ / ‖ w - v ‖ ^ₙ 2))
-                    (sq_nonneg ‖ w - v ‖)) in
-              linarith
-                (over_field ℝ
-                  ⨾ hp
-                  ⨾ e₁
-                  ⨾ key eq w hw _ (lt-min (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (div-pos hp qp))
-                      (min-le_iff.1 (or_inl (Std.le_refl 𝟙))))
-                (reify terms) found tt,
-        λ H.
-          le_antisymm
-            (le-ci_inf ⦃neι = Nonempty.intro (v, hv)⦄ λ w.
-              let e : u - v - (w.0 - v) ≡ u - w.0 = by_abel (reify vectors) tt in
-              let s = rw e at (norm-sub-sq_real (u - v) (w.0 - v)) in
-              nonneg_le_nonneg_of_sq-le-sq (norm_nonneg (u - w.0)) (
-                linarith (over_field ℝ ⨾ H w.0 w.1 ⨾ s ⨾ sq_nonneg ‖ w.0 - v ‖) (reify terms) found
-                  tt))
-            (ci_inf-le bdd (v, hv)))
-    where
-      bdd : BddBelow (Set.range λ (w : ↥ K). ‖ u - w.0 ‖)
-      bdd =
-          BddBelow.def.1
-            (∣ (𝟘, λ y hy. obtain (Set.mem-range.0 hy) λ z e. rw (← e) (norm_nonneg (u - z.0))) ∣₁)
-
-      key :
-          ‖ u - v ‖ ≡ ⨅ (λ (w : ↥ K). ‖ u - w.0 ‖)
-          → (w : F) → w ∈ K
-          → (θ : ℝ) → 𝟘 < θ
-          → θ ≤ 𝟙
-          → # 2 * ⟪ u - v ， w - v ⟫_⟨ ℝ ⟩ ≤ θ * ‖ w - v ‖ ^ₙ 2
-      key eq w hw θ h₁ h₂ =
-          let mem : (𝟙 - θ) • v + θ • w ∈ K =
-            StarConvex.unfold (Convex.unfold h v hv) w hw (𝟙 - θ) θ (sub_nonneg.1 h₂) (le_of_lt h₁)
-              (by_ring (reify terms) tt) in
-          let le1 : ‖ u - v ‖ ≤ ‖ u - ((𝟙 - θ) • v + θ • w) ‖ =
-            rw eq (ci_inf-le bdd ((𝟙 - θ) • v + θ • w, mem)) in
-          let vec : u - ((𝟙 - θ) • v + θ • w) ≡ u - v - θ • (w - v) =
-            by_module ℝ (reify vectors) tt in
-          let le2 : ‖ u - v ‖ ≤ ‖ u - v - θ • (w - v) ‖ = rw vec at le1 in
-          let s1 = mul_self_le-mul_self (norm_nonneg (u - v)) le2 in
-          let s2 =
-            norm-sub-sq_real (u - v) (θ • (w - v))
-            ∙ ap₂ (λ a b. ‖ u - v ‖ ^ₙ 2 - # 2 * a + b ^ₙ 2) (inner-smul_right (u - v) (w - v) θ)
-                (norm-smul θ (w - v)
-                  ∙ ap (λ r. r * ‖ w - v ‖) (Real.norm_of_nonneg (le_of_lt h₁))) in
-          let t : 𝟘 ≤ θ * (θ * ‖ w - v ‖ ^ₙ 2 - # 2 * ⟪ u - v ， w - v ⟫_⟨ ℝ ⟩) =
-            linarith (over_field ℝ ⨾ s1 ⨾ s2) (reify terms) found tt in
-          le_of_sub_nonneg (nonneg_of_mul_nonneg_right t h₁)
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pred
 
 pub mod Submodule where
-  -- Existence of projections on complete subspaces.
-  -- Let `u` be a point in an inner product space, and let `K` be a nonempty complete subspace.
-  -- Then there exists a (unique) `v` in `K` that minimizes the distance `‖ u - v ‖` to `u`.
-  -- This point `v` is usually called the orthogonal projection of `u` onto `K`.
-  pub exists_norm-eq-i_inf_of_complete_subspace {ℓ κ} :
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  pub from mathlib.Analysis.InnerProductSpace.Orthogonal.Submodule use
+      le-orthogonal-orthogonal, mem-orthogonal-singleton_iff_inner_left
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule use
+      HasOrthogonalProjection, orthogonal_projection_onto,
+      orthogonal_projection_onto_apply_of_mem-orthogonal, star_projection-bot,
+      star_projection-eq_self_iff, star_projection-inner-eq-zero, star_projection-map_apply,
+      star_projection-orthogonal-val, star_projection-singleton, star_projection_apply_mem
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span-singleton_self
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule use
+      star_projection
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.Submodule use
+      subtype_l
+
+  pub mod HasOrthogonalProjection where
+    pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule.HasOrthogonalProjection use
+        map_linear_isometry_equiv, of_complete_space
+
+pub mod Submodule where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+    -- Auxiliary definition for `Submodule.reflection`: the reflection as a linear equivalence.
+    unfoldable pub reflection_linear_equiv :
+        (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄ → E ≃ₗ⟨ 𝕜 ⟩ E
+    reflection_linear_equiv K =
+        LinearEquiv.of_involutive (ℕ# 2 • (star_projection K).to_linear_map - LinearMap.id)
+          let a : (y : E)
+                → ⟦ ℕ# 2 • (star_projection K).to_linear_map - LinearMap.id ⟧ y
+                  ≡ ℕ# 2 • ⟦ (star_projection K).to_linear_map ⟧ y - y =
+              λ y. rw (LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply) in
+            let s : (y : E)
+                → ⟦ (star_projection K).to_linear_map ⟧
+                    (ℕ# 2 • ⟦ (star_projection K).to_linear_map ⟧ y - y)
+                  ≡ ⟦ (star_projection K).to_linear_map ⟧ y =
+              λ y.
+                rw (two-nsmul, LinearMap.map-sub, LinearMap.map-add, ContinuousLinearMap.coe-coe,
+                    star_projection-eq_self_iff.1 (star_projection_apply_mem K y))
+                  (by_abel (reify vectors) tt) in
+            Involutive.fold {f = ⟦ ℕ# 2 • (star_projection K).to_linear_map - LinearMap.id ⟧}
+              λ x. rw (a x, a, s x) (by_abel (reify vectors) tt)
+
+    -- Reflection in a complete subspace of an inner product space. The word "reflection" is
+    -- sometimes understood to mean specifically reflection in a codimension-one subspace, and
+    -- sometimes more generally to cover operations such as reflection in a point. The definition
+    -- here, of reflection in a subspace, is a more general sense of the word that includes both
+    -- those common cases.
+    unfoldable pub reflection : (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄ → E ≃ₗᵢ⟨ 𝕜 ⟩ E
+    reflection K =
+        let x : E ≃ₗ⟨ 𝕜 ⟩ E = reflection_linear_equiv K in
+        record {
+          to_linear_equiv = x;
+          norm_map'' =
+              unfold ContinuousLinearMap.comp DFunLike.coe LinearEquiv.of_involutive
+                reflection_linear_equiv star_projection subtype subtype_l in
+              λ x.
+                let proj = (⟦ orthogonal_projection_onto K ⟧ x).0 in
+                let star_proj = ⟦ star_projection K ⟧ x in
+                in_eq (
+                  rw
+                    (by_abel {s = ℕ# 2 • star_proj - x} {t = star_proj - (x - star_proj)}
+                      (reify vectors) tt)
+                    (norm-sub-eq-norm-add {w = proj} (
+                        star_projection-inner-eq-zero {K = K} x proj
+                          (dec (⟦ orthogonal_projection_onto K ⟧ x).1))
+                      ∙ ap norm (add-sub_cancel proj x)));
+        }
+
+    -- The result of reflecting.
+    pub reflection_apply : {K : Submodule 𝕜 E} ⦃opK : HasOrthogonalProjection K⦄ (p : E)
+        → ⟦ reflection K ⟧ p ≡ ℕ# 2 • ⟦ star_projection K ⟧ p - p
+    unfolding DFunLike.coe LinearEquiv.of_involutive reflection reflection_linear_equiv
+    reflection_apply p = refl
+
+    -- Reflection is its own inverse.
+    pub reflection_symm : {K : Submodule 𝕜 E} ⦃opK : HasOrthogonalProjection K⦄
+        → LinearIsometryEquiv.symm (reflection K) ≡ reflection K
+    unfolding DFunLike.coe Involutive.to_perm LinearEquiv.of_involutive LinearIsometryEquiv.symm
+        reflection reflection_linear_equiv
+    reflection_symm = refl
+
+    -- Reflection is its own inverse.
+    pub reflection-inv :
+        {K : Submodule 𝕜 E} ⦃opK : HasOrthogonalProjection K⦄ → (reflection K) ⁻¹ ≡ reflection K
+    unfolding DFunLike.coe Involutive.to_perm LinearEquiv.of_involutive LinearIsometryEquiv.symm
+        reflection reflection_linear_equiv
+    reflection-inv = refl
+
+    -- Reflecting twice in the same subspace.
+    pub reflection-reflection : (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄ (p : E)
+        → ⟦ reflection K ⟧ (⟦ reflection K ⟧ p) ≡ p
+    unfolding DFunLike.coe Involutive.to_perm LinearEquiv.of_involutive reflection
+        reflection_linear_equiv
+    reflection-reflection K p = out_eq (LinearEquiv.left_inv (reflection K).to_linear_equiv ⬝ p)
+
+    -- Reflection is involutive.
+    pub reflection-Involutive :
+        (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄ → Involutive ⟦ reflection K ⟧
+    reflection-Involutive K = Involutive.fold (reflection-reflection K)
+
+    -- Reflection is involutive.
+    pub reflection_trans_reflection : (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄
+        → LinearIsometryEquiv.trans (reflection K) (reflection K) ≡ LinearIsometryEquiv.refl 𝕜 E
+    unfolding DFunLike.coe LinearEquiv.refl LinearEquiv.trans LinearIsometryEquiv.refl
+        LinearIsometryEquiv.trans reflection reflection_linear_equiv
+    reflection_trans_reflection K =
+        LinearIsometryEquiv.ext (Involutive.unfold (reflection-Involutive K))
+
+    -- Reflection is involutive.
+    pub reflection-mul-reflection :
+        (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄ → reflection K * reflection K ≡ 𝟙
+    reflection-mul-reflection K = reflection_trans_reflection _
+
+    pub reflection-orthogonal_apply : (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄ (v : E)
+        → ⟦ reflection (K ᗮ) ⟧ v ≡ - ⟦ reflection K ⟧ v
+    unfolding DFunLike.coe LinearEquiv.of_involutive reflection reflection_linear_equiv
+    reflection-orthogonal_apply K v =
+        simp (star_projection-orthogonal-val, neg-sub {α = E}) (by_abel (reify vectors) tt)
+
+    pub reflection-orthogonal : (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄
+        → reflection (K ᗮ) ≡ LinearIsometryEquiv.trans (reflection K) (LinearIsometryEquiv.neg 𝕜)
+    unfolding DFunLike.coe Equiv.neg Involutive.to_perm LinearEquiv.neg LinearEquiv.trans
+        LinearIsometryEquiv.neg LinearIsometryEquiv.trans
+    reflection-orthogonal K = LinearIsometryEquiv.ext (reflection-orthogonal_apply K)
+
+    pub reflection-singleton_apply :
+        (u v : E) → ⟦ reflection (𝕜 ∙ₛ u) ⟧ v ≡ ℕ# 2 • (⟪ u ， v ⟫_⟨ 𝕜 ⟩ / ℝ↑ ‖ u ‖ ^ₙ 2) • u - v
+    reflection-singleton_apply u v =
+        rw (reflection_apply v, star_projection-singleton 𝕜 v, RcLike.of_real-pow)
+
+    -- A point is its own reflection if and only if it is in the subspace.
+    pub reflection-eq_self_iff : {K : Submodule 𝕜 E} ⦃opK : HasOrthogonalProjection K⦄ (x : E)
+        → ⟦ reflection K ⟧ x ≡ x ↔ x ∈ K
+    reflection-eq_self_iff {K} x =
+        simp (← star_projection-eq_self_iff, reflection_apply, sub-eq_iff_eq-add')
+          (rw (← two-smul 𝕜 x, two-smul ℕ (⟦ star_projection K ⟧ x), ← two-smul 𝕜 {M = E} _)
+            (Injective.eq_iff (smul_right_Injective {R = 𝕜} _ (OfNat.of_nat-ne-zero 2))))
+
+    pub reflection-mem_subspace_eq_self :
+        {K : Submodule 𝕜 E} ⦃opK : HasOrthogonalProjection K⦄ {x : E} (hx : x ∈ K)
+        → ⟦ reflection K ⟧ x ≡ x
+    reflection-mem_subspace_eq_self {x} hx = (reflection-eq_self_iff x).1 hx
+
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      {E' : Type μ} ⦃cE' : Coded E'⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ (f : E ≃ₗᵢ⟨ 𝕜 ⟩ E')
+      (K : Submodule 𝕜 E) ⦃opK : HasOrthogonalProjection K⦄ where
+    -- Reflection in the `Submodule.map` of a subspace.
+    pub reflection-map_apply : (x : E')
+        → ⟦ reflection
+              (map f.to_linear_map K)
+              ⦃opK = HasOrthogonalProjection.map_linear_isometry_equiv K f⦄ ⟧
+            x
+          ≡ ⟦ f ⟧ (⟦ reflection K ⟧ (⟦ LinearIsometryEquiv.symm f ⟧ x))
+    unfolding DFunLike.coe LinearEquiv.of_involutive reflection reflection_linear_equiv
+    reflection-map_apply x = simp (star_projection-map_apply, map-sub {G = E} {H = E'},
+        map-nsmul {G = E} {H = E'}, LinearIsometryEquiv.apply_symm_apply)
+
+    -- Reflection in the `Submodule.map` of a subspace.
+    pub reflection-map :
+        reflection
+          (map f.to_linear_map K)
+          ⦃opK = HasOrthogonalProjection.map_linear_isometry_equiv K f⦄
+        ≡ LinearIsometryEquiv.trans
+            (LinearIsometryEquiv.symm f)
+            (LinearIsometryEquiv.trans {σ₁₃ = RingHom.id 𝕜} {σ₃₁ = RingHom.id 𝕜} (reflection K) f)
+    unfolding DFunLike.coe LinearEquiv.trans LinearIsometryEquiv.trans
+    reflection-map = LinearIsometryEquiv.ext reflection-map_apply
+
+  pub reflection-bot-has_orthogonal_projection {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
+      → HasOrthogonalProjection {𝕜 = 𝕜} {E = E} ⊥ₒ
+  reflection-bot-has_orthogonal_projection 𝕜 E =
+      HasOrthogonalProjection.of_complete_space ⊥ₒ
+        ⦃cplEK = DiscreteUniformity.complete_space
+          ⦃duα = DiscreteUniformity.of_finite_of_discrete_topology
+            ⦃dtY = Finite.discrete_topology⦄⦄⦄
+
+  -- Reflection through the trivial subspace `｛ 𝟘 ｝` is just negation.
+  pub reflection-bot {ℓ κ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (K : Submodule 𝕜 E)
-      (h : IsComplete ⟦ K ⟧) (u : E)
-      → ∃ λ (v : E). v ∈ K × ‖ u - v ‖ ≡ ⨅ λ (w : ↥ ⟦ K ⟧). ‖ u - w.0 ‖
-  unfolding Set.Nonemptyᵖ SetLike.coe restrict_scalars
-  exists_norm-eq-i_inf_of_complete_subspace {𝕜} {E} K h u =
-      let instance iip𝕜E = InnerProductSpace.rclike_to_real 𝕜 E in
-      exists_norm-eq-i_inf_of_complete-Convex (in_ex 𝟘 (zero-mem (restrict_scalars ℝ K))) h
-        (convex (restrict_scalars ℝ K)) u
+      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
+      → reflection ⊥ₒ ⦃opK = reflection-bot-has_orthogonal_projection 𝕜 E⦄
+        ≡ LinearIsometryEquiv.neg 𝕜
+  unfolding DFunLike.coe Equiv.neg Involutive.to_perm LinearEquiv.neg LinearIsometryEquiv.neg
+      Nat.pred
+  reflection-bot =
+      LinearIsometryEquiv.ext
+        λ x. grind only (reflection_apply x, star_projection-bot, nsmul-zero, zero-sub x, El-prop)
 
-  -- Characterization of minimizers in the projection on a subspace, in the real case. Let `u` be a
-  -- point in a real inner product space, and let `K` be a nonempty subspace. Then point `v`
-  -- minimizes the distance `‖ u - v ‖` over points in `K` if and only if for all `w ∈ K`,
-  -- `⟪ u - v ， w ⟫_⟨ ℝ ⟩ ≡ 𝟘` (i.e., `u - v` is orthogonal to the subspace `K`). This is superseded
-  -- by `Submodule.norm-eq-i_inf_iff_inner-eq-zero` that gives the same conclusion over any `RcLike`
-  -- field.
-  pub norm-eq-i_inf_iff_Real-inner-eq-zero {ℓ} :
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+    -- The reflection in `K` of an element of `K ᗮ` is its negation.
+    pub reflection-mem_subspace_orthogonal_complement-eq-neg :
+        {K : Submodule 𝕜 E} ⦃opK : HasOrthogonalProjection K⦄ {v : E} (hv : v ∈ K ᗮ)
+        → ⟦ reflection K ⟧ v ≡ - v
+    unfolding ContinuousLinearMap.comp DFunLike.coe LinearEquiv.of_involutive reflection
+        reflection_linear_equiv star_projection subtype_l
+    reflection-mem_subspace_orthogonal_complement-eq-neg {v} hv =
+        rw (orthogonal_projection_onto_apply_of_mem-orthogonal hv, nsmul-zero {M = E}, zero-sub v)
+
+    -- The reflection in `K ᗮ` of an element of `K` is its negation.
+    pub reflection-mem_subspace_orthogonal_precomplement_eq-neg :
+        {K : Submodule 𝕜 E} ⦃opK : HasOrthogonalProjection K⦄ {v : E} (hv : v ∈ K)
+        → ⟦ reflection (K ᗮ) ⟧ v ≡ - v
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    reflection-mem_subspace_orthogonal_precomplement_eq-neg {K} {v} hv =
+        reflection-mem_subspace_orthogonal_complement-eq-neg (le-orthogonal-orthogonal K ⬝ v ⬝ hv)
+
+    -- The reflection in `(𝕜 ∙ₛ v) ᗮ` of `v` is `- v`.
+    pub reflection-orthogonal_complement-singleton-eq-neg :
+        (v : E) → ⟦ reflection ((𝕜 ∙ₛ v) ᗮ) ⟧ v ≡ - v
+    reflection-orthogonal_complement-singleton-eq-neg v =
+        reflection-mem_subspace_orthogonal_precomplement_eq-neg (mem-span-singleton_self v)
+
+  pub reflection-sub {ℓ} :
       {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipF : InnerProductSpace ℝ F⦄
-      (K : Submodule ℝ F) {u v : F} (hv : v ∈ K)
-      → ‖ u - v ‖ ≡ ⨅ (λ (w : ↥ ⟦ K ⟧). ‖ u - w.0 ‖) ↔ ((w : F) → w ∈ K → ⟪ u - v ， w ⟫_⟨ ℝ ⟩ ≡ 𝟘)
-  unfolding ◌∈ᵖ◌
-  norm-eq-i_inf_iff_Real-inner-eq-zero ⦃ipF⦄ K {u} {v} hv =
-      (λ h w hw.
-          let h' = (norm-eq-i_inf_iff_Real-inner-le-zero (convex K) hv).0 h in
-          let e₁ : w + v - v ≡ w = by_abel (reify vectors) tt in
-          let e₂ : - w + v - v ≡ - w = by_abel (reify vectors) tt in
-          let le : ⟪ u - v ， w ⟫_⟨ ℝ ⟩ ≤ 𝟘 =
-            rw e₁ at (h' (w + v) (add-mem K {x = w} {y = v} hw hv)) in
-          let ge : 𝟘 ≤ ⟪ u - v ， w ⟫_⟨ ℝ ⟩ =
-            linarith
-              (over_field ℝ
-                ⨾ (rw (e₂, inner-neg_right ⦃ip𝕜E = ipF⦄ _) at
-                    (h' (- w + v) (add-mem K {x = - w} {y = v} (neg-mem K {x = w} hw) hv))))
-              (reify terms) found tt in
-          le_antisymm le ge,
-        λ h.
-          (norm-eq-i_inf_iff_Real-inner-le-zero (convex K) hv).1
-            λ w hw. le_of_eq (h (w - v) (sub-mem K {x = w} {y = v} hw hv)))
+      {v w : F} (h : ‖ v ‖ ≡ ‖ w ‖)
+      → ⟦ reflection ((ℝ ∙ₛ (v - w)) ᗮ) ⟧ v ≡ w
+  unfolding Injectiveᵖ
+  reflection-sub {F} ⦃cF⦄ {v} {w} h =
+      let refl_map = reflection ((ℝ ∙ₛ (v - w)) ᗮ) ⦃opK = _⦄ in
+      let h₁ : ⟦ refl_map ⟧ (v - w) ≡ - (v - w) =
+        reflection-orthogonal_complement-singleton-eq-neg (v - w) in
+      let h₂ : ⟦ refl_map ⟧ (v + w) ≡ v + w = reflection-mem_subspace_eq_self ⦃opK = _⦄ (
+        mem-orthogonal-singleton_iff_inner_left.1
+          ((Real.inner-add-sub-eq-zero_iff ⦃cF = cF⦄ _ _).1 h)) in
+      let e : ⟦ refl_map ⟧ v + ⟦ refl_map ⟧ v
+          ≡ ⟦ refl_map ⟧ v + ⟦ refl_map ⟧ w + (⟦ refl_map ⟧ v - ⟦ refl_map ⟧ w) =
+        by_abel (reify vectors) tt in
+      let k : v + w + - (v - w) ≡ w + w = by_abel (reify vectors) tt in
+      let hh : ⟦ refl_map ⟧ v + ⟦ refl_map ⟧ v ≡ w + w =
+        e ∙ ap₂ ◌+◌ (sym (map-add refl_map v w) ∙ h₂) (sym (map-sub refl_map v w) ∙ h₁) ∙ k in
+      Injective.unfold (smul_right_Injective {R = ℝ} F (OfNat.of_nat-ne-zero 2)) (⟦ refl_map ⟧ v) w
+        (two-smul ℝ (⟦ refl_map ⟧ v) ∙ hh ∙ sym (two-smul ℝ w))
 
-  -- Characterization of minimizers in the projection on a subspace.
-  -- Let `u` be a point in an inner product space, and let `K` be a nonempty subspace.
-  -- Then point `v` minimizes the distance `‖ u - v ‖` over points in `K` if and only if
-  -- for all `w ∈ K`, `⟪ u - v ， w ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` (i.e., `u - v` is orthogonal to the subspace `K`)
-  pub norm-eq-i_inf_iff_inner-eq-zero {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (K : Submodule 𝕜 E) {u v : E}
-      (hv : v ∈ K)
-      → ‖ u - v ‖ ≡ ⨅ (λ (w : ↥ K). ‖ u - w.0 ‖) ↔ ((w : E) → w ∈ K → ⟪ u - v ， w ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-  unfolding DFunLike.coe SetLike.coe restrict_scalars inner
-  norm-eq-i_inf_iff_inner-eq-zero {𝕜} {E} K hv =
-      let instance i = InnerProductSpace.rclike_to_real 𝕜 E in
-      let A = norm-eq-i_inf_iff_Real-inner-eq-zero (restrict_scalars ℝ K) hv in
-      (λ H w hw. (inner-eq-zero_symm {𝕜 = 𝕜} {E = E}).1 (
-          (inner-eq-zero_iff_forall_re-inner-smul_left {𝕜 = 𝕜} {E = E}).1
-            λ c. rw (inner-re_symm {𝕜 = 𝕜} {E = E}) (A.0 H _ (smul-mem K c hw))),
-        λ H. A.1 λ w hw. rw (Real.inner-eq-re-inner 𝕜, H w hw) (RcLike.zero-re {K = 𝕜}))
+pub mod Function where
+  pub mod IsRadial where
+    pub iff_comp-LinearIsometryEquiv {ℓ κ} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+        ⦃ipE : InnerProductSpace ℝ E⦄ (f : E → F)
+        → IsRadial f ↔ ((g : E ≃ₗᵢ⟨ ℝ ⟩ E) → f ∘ ⟦ g ⟧ ≡ f)
+    unfolding IsRadialᵖ
+    iff_comp-LinearIsometryEquiv f =
+        (λ hf g. comp-Isometry hf (LinearIsometryEquiv.isometry g) (simp map-zero),
+          λ h. FactorsThrough.fold λ x y hxy.
+            rw (← Submodule.reflection-sub {w = y} hxy)
+              (subst⁻¹ (λ x'. f x ≡ x' x) (h (Submodule.reflection ((ℝ ∙ₛ (x - y)) ᗮ))) refl))
+
+-- ── rulesets
+pub ruleset simps = (Submodule.reflection-reflection, Submodule.reflection_trans_reflection,
+    Submodule.reflection_symm, Submodule.reflection-inv, Submodule.reflection-bot,
+    Submodule.reflection-mul-reflection)

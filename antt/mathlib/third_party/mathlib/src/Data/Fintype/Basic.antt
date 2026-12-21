@@ -3,652 +3,547 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Instances for finite types
+-- # Big operators over a fintype
 --
--- This file is a collection of basic `Fintype` instances for types such as `Fin`, `Prod` and pi
--- types.
+-- Results about "big operations" over a `Fintype`, and consequent
+-- results about cardinalities of certain types.
 
-from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
 from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Base.Std.Lifts use PLift, ULift
-from mathlib.Base.Std.Pairs use PSigma
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Defs use Finite
-use mathlib.Basic.Finite.Defs.Finite
+    has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈, ∏◌, ∑◌
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid,
+    CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, one-mul
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-comm_monoid
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Exists
+from mathlib.Basic.Logic.Basic use eq-or-ne
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.Unique use Unique, Unique-inhabited, Unique-subsingleton
 use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use
-    InvImage, PUnit-subsingleton_punit, Pi-subsingleton, Quotient, Quotient-coded,
-    Quotient-decidable_eq, Setoid, has_equiv_of_setoid, ◌≈ᵖ◌
-use mathlib.Core.Core.Std
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.List.Perm use List-is_setoid
-use mathlib.Core.Data.Prod.Prod
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌
+from mathlib.Core.Core use Sigma, Subsingleton, dite-eq_left, ite-eq_left, ite-eq_right
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Data.Bool.Bool
 from mathlib.Core.Prelude use
-    Bool-decidable_eq, Decidable, DecidableEq, DecidablePred, DecidableRel, Empty-coded,
-    Fin-decidable_eq, PEmpty-coded, PLift-coded, PLift⁰, PLift⁰-coded, default, dite
-from mathlib.Core.PropLemmas use exists_const, exists_eq, exists_false, exists_prop_decidable
-from mathlib.Core.SimpLemmas use dite-eq_left_of_eq-true
-from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
-from mathlib.Data.Finset.Defs use Finset, Finset-coded, Finset-set_like
-from mathlib.Data.Finset.Empty use Finset-has_empty_collection
-from mathlib.Data.Finset.Insert use ｛◌，◌｝ᶠ, ｛◌｝ᶠ
+    DecidableEq, DecidablePred, Fin-decidable_eq, Nat-dec_lt, Nat-decidable_eq, dite, if◌then◌else◌
+from mathlib.Core.SimpLemmas use dite_congr
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use
+    Finset, Finset-coded, Finset-decidable_mem, Finset-set_like, Finset-set_like-sort
+use mathlib.Data.Finset.Insert
+from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
+from mathlib.Data.Fintype.Basic use Fin-fintype
 from mathlib.Data.Fintype.Defs use Bool-fintype, Fintype
-from mathlib.Data.Fintype.OfMap use Fintype-has_empty, Fintype-has_pempty
-from mathlib.Data.Fintype.Sets use Subtype-fintype
-from mathlib.Data.Multiset.Defs use Multiset, Multiset-has_membership
-from mathlib.Data.Quot use Trunc, Trunc-coded, Trunc-subsingleton
-use mathlib.Data.Quot.Trunc
-from mathlib.Data.Set.Defs use Set
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ, ◌on◌
-from mathlib.Logic.Pairwise use Pairwise
-use mathlib.Logic.Pairwise.Pairwise
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
-from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Data.Fintype.Option use Option-fintype
+from mathlib.Data.Fintype.Pi use Pi-fintype
+from mathlib.Data.Fintype.Prod use Prod-fintype
+from mathlib.Data.Fintype.Sets use Finset-Subtype-fintype, Subtype-fintype
+use mathlib.Data.Fintype.Sets.Set
+from mathlib.Data.Fintype.Sigma use Sigma-fintype
+from mathlib.Data.Fintype.Sum use Sum-fintype
+from mathlib.Data.Fintype.Vector use List-Vector-fintype
+use mathlib.Data.Option.Basic.Option
+from mathlib.Data.Set.Basic use Set-decidable_set_of
+from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
+from mathlib.Data.Vector.Defs use List-Vector-coded
+from mathlib.Instances.Parts.Algebra use basics, decidables, semirings
+use mathlib.Logic.Function.Basic.Function
 from mathlib.Prelude.Base use
-    #', Coded, El, Empty, Fin, List, Mere, Nonempty, PEmpty, PUnit, Subtype, ap, by_em, decode,
-    eq-true, eq_comm, false, fun_ext, iff_by, in_all, in_and, in_exists, in_refl, law, logic,
-    nonempty_elim, obtain, out_ex, out_not, prf, refl, subst, sym, true, unbox, Ω, ℕ, ↔-false,
-    ↔-true, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Solve.Omega use nat_arith
-from std.Equiv use ◌≃◌
-from std.List use [], ◌∷◌
-use std.Logic.Iff
+    Bool, Coded, El, Fin, List, Option, Subtype, ap, ap₂, by_em, eq-true, false, fun_ext, in_eq,
+    insert, none, or_elim, out_eq, out_false, refl, some, sym, true, Ω, ℕ, 𝟘, 𝟙, ¬ᵖ◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌<ᵖ◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⊎◌
+from std.Logic use ◌≢◌
 mod Equiv where
-  pub from mathlib.Logic.Embedding.Basic.Equiv use coe-to_embedding
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, plift, symm, ulift
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use prod-comp, sum-comp
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_right
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Option.Equiv use option_subtype, option_subtype_ne
 pub mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use is_lt'
   pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
   pub from mathlib.Core.Prelude.Fin use mk
-  pub from mathlib.Data.Fin.Embedding.Fin use succ_above_emb_apply
-  pub from mathlib.Data.Fin.SuccPred.Fin use
-      exists_succ_above-eq_iff, succ-Injective, succ_above, succ_above-last, succ_above-ne,
-      succ_above-zero
-  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
-  unfoldable pub from mathlib.Data.Fin.Embedding.Fin use
-      cast_add_emb, cast_le_emb, cast_succ_emb, succ_above_emb
-  pub from mathlib.Algebra.Arithmetic.FinLemmas.Fin use two-eq_of_eq-zero_iff
+  unfoldable pub from mathlib.Data.Fin.Basic.Fin use equiv_subtype
 pub mod Finset where
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use
-      insert-compl_self, map-univ-equiv, mem-compl
-  pub from mathlib.Data.Finset.Defs.Finset use ext, mk, nodup
-  pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
-  pub from mathlib.Data.Finset.Image.Finset use map-eq-image, map-val, mem-image, mem-map
-  pub from mathlib.Data.Finset.Insert.Finset use cons, cons-eq-insert, mem-singleton
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, mem-univ-val
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Image.Finset use image, map
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      card-eq-sum-ones, eq_of_card-le-one_of_prod-eq, eq_of_card-le-one_of_sum-eq, prod-Subtype,
+      prod-attach, prod-const, prod-disj_sum, prod-eq-mul, prod-eq-one, prod-eq-single, prod-filter,
+      prod-insert, prod-singleton, prod_congr, sum-Subtype, sum-attach, sum-disj_sum, sum-eq-add,
+      sum-eq-single, sum-eq-zero, sum-filter, sum-insert, sum-singleton, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
+      prod-dite, prod-update_of_mem
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use
+      card-sigma, prod-product, prod-product', prod-product_right, prod-product_right', prod-sigma,
+      sum-product, sum-product', sum-product_right, sum-product_right', sum-sigma
+  pub from mathlib.Algebra.BigOperators.Option.Finset use prod-insert_none, sum-insert_none
+  pub from mathlib.Data.Finset.Basic.Finset use erase-eq, filter-mem-eq-inter
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-inter
+  pub from mathlib.Data.Finset.Card.Finset use
+      card-empty, card-erase_of_mem, card-image_of_Injective, card-le-card,
+      card-le-one_of_Subsingleton, card-map, card-singleton
+  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
+  pub from mathlib.Data.Finset.Erase.Finset use erase
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  pub from mathlib.Data.Fintype.Card.Finset use card-univ
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+  pub from mathlib.Data.Fintype.Sets.Finset use attach-eq-univ
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Finset.Pi.Finset use pi
   unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
 pub mod Fintype where
-  pub from mathlib.Data.Fintype.Defs.Fintype use subtype
-  pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv, of_subsingleton, of_surjective
-
-pub mod List where
-  pub from mathlib.Core.Data.List.FinRange.List use fin_range, mem-fin_range
-  pub from mathlib.Core.Data.List.Lemmas.List use not-mem-nil
-  pub from mathlib.Core.Data.List.Perm.List use is_setoid
-  pub from mathlib.Core.Prelude.List use get, length, map
-  pub from mathlib.Data.Finset.Dedup.List use mem-to_finset
-  pub from mathlib.Data.List.FinRange.List use of_fn-eq-map
-  pub from mathlib.Data.List.OfFn.List use of_fn-get, of_fn-get_elem-eq-map
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype use prod-equiv, sum-equiv
+  pub from mathlib.Data.Fintype.Card.Fintype use card-Fin
+  pub from mathlib.Data.Fintype.Pi.Fintype use
+      filter-pi_finset_of_not_mem, pi_finset-update-singleton-eq-filter-pi_finset-eq
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+  unfoldable pub from mathlib.Data.Fintype.Pi.Fintype use pi_finset
+mod List where
+  pub from mathlib.Core.Data.List.Lemmas.List use ext_get
+  pub from mathlib.Core.Data.List.OfFn.List use get_elem-of_fn, length-of_fn, of_fn
+  pub from mathlib.Core.Prelude.List use get, length
+  pub from mathlib.Data.List.OfFn.List use of_fn-Injective
+  pub from mathlib.Data.Vector.Defs.List use Vector
   unfoldable pub from mathlib.Core.Data.List.Basic.List use elem, insert
-  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
-  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx
-  unfoldable pub from mathlib.Data.Finset.Dedup.List use to_finset
-
-  pub mod Nodup where
-    pub from mathlib.Core.Data.List.Nat.Pairwise.List.Nodup use fin_range
-    pub from mathlib.Data.List.FinRange.List.Nodup use of_fn
-
-pub mod Multiset where
-  pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
-  pub from mathlib.Data.Multiset.Count.Multiset use count, count-eq-one_of_mem
-  pub from mathlib.Data.Multiset.Defs.Multiset use Nodup
-  pub from mathlib.Data.Multiset.MapFold.Multiset use InjOn-of_Nodup-map, mem-map
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, Nodupᵖ, of_list
+mod Multiset where
+  pub from mathlib.Data.Multiset.Pi.Multiset use card-pi
   unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndinsert
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le_of_not-lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_of_le_of_ne
-  pub from mathlib.Data.Nat.Init.Nat use strong_induction_on
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatPrelude use Leᵖ
+pub mod Fintype where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub sum-Bool : ⦃mα : AddCommMonoid α⦄ (f : Bool → α) → ∑ f ≡ f true + f false
+    unfolding Finset.univ List.elem List.insert Multiset.cons Multiset.ndinsert Multiset.zero
+    sum-Bool f =
+        let nm : true ∉ ｛ false ｝ᶠ =
+          λ h. out_false (rw Bool.true-eq-false at (in_eq (Finset.mem-singleton.0 h))) in
+        let e : Finset.univ ≡ insert ⦃i = Insert.Finset.has_insert⦄ true ｛ false ｝ᶠ = refl in
+        rw (e, Finset.sum-insert nm, Finset.sum-singleton f false)
 
-pub mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+    pub prod-Bool : ⦃mα : CommMonoid α⦄ (f : Bool → α) → ∏ f ≡ f true * f false
+    unfolding Finset.univ List.elem List.insert Multiset.cons Multiset.ndinsert Multiset.zero
+    prod-Bool f =
+        let nm : true ∉ ｛ false ｝ᶠ =
+          λ h. out_false (rw Bool.true-eq-false at (in_eq (Finset.mem-singleton.0 h))) in
+        let e : Finset.univ ≡ insert ⦃i = Insert.Finset.has_insert⦄ true ｛ false ｝ᶠ = refl in
+        rw (e, Finset.prod-insert nm, Finset.prod-singleton f false)
 
-pub mod PLift where
-  pub from mathlib.Core.Prelude.PLift use up⁰
+    pub card-eq-sum-ones : ⦃ftα : Fintype α⦄ → card α ≡ ∑ λ (_ : α). 1
+    unfolding card
+    card-eq-sum-ones = simp Finset.card-eq-sum-ones
 
-pub mod PSigma where
-  pub from mathlib.Core.Core.PSigma use mk
+    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ where
+      pub prod-extend_by_one : ⦃mα : CommMonoid α⦄ (s : Finset ι) (f : ι → α)
+          → ∏ (λ (i : ι). if i ∈ᵖ s then f i else 𝟙) ≡ ∏∈ s f
+      prod-extend_by_one s f =
+          rw (← Finset.prod-filter (λ i. i ∈ᵖ s) f, Finset.filter-mem-eq-inter, Finset.univ-inter s)
 
-pub mod PUnit where
-  pub from mathlib.Core.Prelude.PUnit use unit
+      pub sum-extend_by_zero : ⦃mα : AddCommMonoid α⦄ (s : Finset ι) (f : ι → α)
+          → ∑ (λ (i : ι). if i ∈ᵖ s then f i else 𝟘) ≡ ∑∈ s f
+      sum-extend_by_zero s f =
+          rw (← Finset.sum-filter (λ i. i ∈ᵖ s) f, Finset.filter-mem-eq-inter, Finset.univ-inter s)
 
-pub mod Quotient where
-  pub from mathlib.Core.Core.Quotient use rec_on_subsingleton
-  pub from mathlib.Data.Quot.Quotient use mk'', mk''-Surjective
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃ftα : Fintype α⦄ where
+      pub sum-eq-zero : ⦃mM : AddCommMonoid M⦄ (f : α → M) (h : (a : α) → f a ≡ 𝟘) → ∑ f ≡ 𝟘
+      sum-eq-zero f h = simp Finset.sum-eq-zero
 
-mod WellFounded where
-  pub mod Nat where
-    pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
+      pub prod-eq-one : ⦃mM : CommMonoid M⦄ (f : α → M) (h : (a : α) → f a ≡ 𝟙) → ∏ f ≡ 𝟙
+      prod-eq-one f h = simp Finset.prod-eq-one
 
-pub mod Fin where
-  instance abbrev pub fintype : (n : ℕ) → Fintype (Fin n)
-  fintype n = record {
-    elems = record {
-      val = Multiset.of_list (List.fin_range n);
-      nodup' = unfold Multiset.Nodupᵖ Multiset.of_list in List.Nodup.fin_range n;
-    };
-    complete' = unfold Multiset.Memᵖ Multiset.of_list Set SetLike.coe ◌∈ᵖ◌ in List.mem-fin_range;
-  }
+      pub prod_congr : ⦃mM : CommMonoid M⦄ (f g : α → M) (h : (a : α) → f a ≡ g a) → ∏ f ≡ ∏ g
+      prod_congr f g h = search Finset.prod_congr
 
-  pub univ_def : (n : ℕ)
-      → Finset.univ ≡ Finset.mk
-          (Multiset.of_list (List.fin_range n))
-          unfold Multiset.Nodupᵖ Multiset.of_list in List.Nodup.fin_range n
-  unfolding Finset.univ
-  univ_def n = refl
+      pub sum_congr : ⦃mM : AddCommMonoid M⦄ (f g : α → M) (h : (a : α) → f a ≡ g a) → ∑ f ≡ ∑ g
+      sum_congr f g h = search Finset.sum_congr
 
-pub from Fin use fintype as Fin-fintype
+      pub sum-eq-single :
+          ⦃mM : AddCommMonoid M⦄ {f : α → M} (a : α) (h : (x : α) → x ≢ a → f x ≡ 𝟘) → ∑ f ≡ f a
+      sum-eq-single a h = Finset.sum-eq-single a (λ x _. h x) λ ha. absurd (ha (Finset.mem-univ a))
+
+      pub prod-eq-single :
+          ⦃mM : CommMonoid M⦄ {f : α → M} (a : α) (h : (x : α) → x ≢ a → f x ≡ 𝟙) → ∏ f ≡ f a
+      prod-eq-single a h =
+          Finset.prod-eq-single a (λ x _. h x) λ ha. absurd (ha (Finset.mem-univ a))
+
+      pub prod-eq-mul :
+          ⦃mM : CommMonoid M⦄ {f : α → M} (a b : α) (h₁ : a ≢ b)
+          (h₂ : (x : α) → x ≢ a × x ≢ b → f x ≡ 𝟙)
+          → ∏ f ≡ f a * f b
+      prod-eq-mul a b h₁ h₂ =
+          Finset.prod-eq-mul a b h₁ (λ x _. h₂ x) (λ hc. absurd (hc (Finset.mem-univ a)))
+            λ hc. absurd (hc (Finset.mem-univ b))
+
+      pub sum-eq-add :
+          ⦃mM : AddCommMonoid M⦄ {f : α → M} (a b : α) (h₁ : a ≢ b)
+          (h₂ : (x : α) → x ≢ a × x ≢ b → f x ≡ 𝟘)
+          → ∑ f ≡ f a + f b
+      sum-eq-add a b h₁ h₂ =
+          Finset.sum-eq-add a b h₁ (λ x _. h₂ x) (λ hc. absurd (hc (Finset.mem-univ a)))
+            λ hc. absurd (hc (Finset.mem-univ b))
+
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    -- If a product of a `Finset` of a subsingleton type has a given
+    -- value, so do the terms in that product.
+    pub eq_of_Subsingleton_of_prod-eq {κ} :
+        ⦃mM : CommMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃ssι : Subsingleton ι⦄ {s : Finset ι}
+        {f : ι → M} {b : M} (h : ∏∈ s f ≡ b) (i : ι)
+        → i ∈ s
+        → f i ≡ b
+    eq_of_Subsingleton_of_prod-eq {s} h i h' =
+        Finset.eq_of_card-le-one_of_prod-eq (Finset.card-le-one_of_Subsingleton s) h i h'
+
+    -- If a sum of a `Finset` of a subsingleton type has a given
+    -- value, so do the terms in that sum.
+    pub eq_of_Subsingleton_of_sum-eq {κ} :
+        ⦃mM : AddCommMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃ssι : Subsingleton ι⦄ {s : Finset ι}
+        {f : ι → M} {b : M} (h : ∑∈ s f ≡ b) (i : ι)
+        → i ∈ s
+        → f i ≡ b
+    eq_of_Subsingleton_of_sum-eq {s} h i h' =
+        Finset.eq_of_card-le-one_of_sum-eq (Finset.card-le-one_of_Subsingleton s) h i h'
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃ftα : Fintype α⦄ where
+    pub sum-Option :
+        ⦃mM : AddCommMonoid M⦄ (f : Option α → M) → ∑ f ≡ f none + ∑ λ (i : α). f (some i)
+    unfolding DFunLike.coe Finset.univ
+    sum-Option f = Finset.sum-insert_none f Finset.univ
+
+    pub prod-Option :
+        ⦃mM : CommMonoid M⦄ (f : Option α → M) → ∏ f ≡ f none * ∏ λ (i : α). f (some i)
+    unfolding Finset.univ
+    prod-Option f = simp Finset.prod-insert_none
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃ftα : Fintype α⦄ where
+    pub sum-eq-add-sum-Subtype-ne : ⦃mM : AddCommMonoid M⦄ ⦃dα : DecidableEq α⦄ (f : α → M) (a : α)
+        → ∑ f ≡ f a + ∑ λ (i : Subtype λ (i : α). i ≢ᵖ a). f i.0
+    unfolding DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Equiv.refl Option.cases_on'
+    sum-eq-add-sum-Subtype-ne f a =
+        sym (Equiv.sum-comp (Equiv.option_subtype_ne a) f) ∙ sum-Option _
+
+    pub prod-eq-mul-prod-Subtype-ne : ⦃mM : CommMonoid M⦄ ⦃dα : DecidableEq α⦄ (f : α → M) (a : α)
+        → ∏ f ≡ f a * ∏ λ (i : Subtype λ (i : α). i ≢ᵖ a). f i.0
+    unfolding DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Equiv.refl Option.cases_on'
+    prod-eq-mul-prod-Subtype-ne f a =
+        rw (← Equiv.prod-comp (Equiv.option_subtype_ne a) f, prod-Option) refl
 
 pub mod Finset where
-  pub univ-fin2 : univ {α = Fin 2} ≡ ｛ #' 0 ， #' 1 ｝ᶠ
-  unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero Fin.foldr Fin.foldr-loop univ List.elem
-      List.insert List.of_fn Multiset.cons Multiset.ndinsert
-  univ-fin2 = refl
+  pub card-pi {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃dι : DecidableEq ι⦄
+      (s : Finset ι) (t : (i : ι) → Finset (α i))
+      → ♯ (pi s t) ≡ ∏∈ s λ i. ♯ (t i)
+  unfolding card pi prod
+  card-pi s t = Multiset.card-pi ⦃dα = _⦄ s.val λ a. (t a).val
 
-  pub val-univ-Fin : (n : ℕ) → univ.val ≡ Multiset.of_list (List.fin_range n)
-  unfolding univ Multiset.of_list
-  val-univ-Fin n = refl
+pub mod Fintype where
+  pub card-pi_finset {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃dι : DecidableEq ι⦄
+      ⦃ftι : Fintype ι⦄ (s : (i : ι) → Finset (α i))
+      → ♯ (pi_finset s) ≡ ∏ λ (i : ι). ♯ (s i)
+  unfolding pi_finset
+  card-pi_finset s = simp (Finset.card-map, Finset.card-pi)
 
-pub mod Nonempty where
-  -- See also `Nonempty.encodable`, `Nonempty.denumerable`.
-  pub fintype {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ → Nonempty (Fintype α)
-  fintype α =
-      obtain (Finite.exists_equiv-Fin α)
-        λ n hn. nonempty_elim hn λ e. intro (Fintype.of_equiv (Fin n) (Equiv.symm e))
+  -- This lemma is specifically designed to be used backward, whence the specialization to `Fin n`
+  -- as the indexing type doesn't matter in practice. The more general forward direction lemma here
+  -- is `card-pi_finset`.
+  pub card-pi_finset-const {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Finset α) (n : ℕ) → ♯ (pi_finset λ (_ : Fin n). s) ≡ ♯ s ^ n
+  unfolding card
+  card-pi_finset-const s n = rw (card-pi_finset, Finset.prod-const) (ap (λ m. ♯ s ^ m) (card-Fin n))
 
-pub mod List where
-  pub to_finset-fin_range : (n : ℕ) → to_finset (fin_range n) ≡ Finset.univ
-  to_finset-fin_range n =
-      Finset.ext λ a. (λ _. Finset.mem-univ a, λ _. mem-to_finset.1 (mem-fin_range a))
+  pub card-pi {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃dι : DecidableEq ι⦄
+      ⦃ftι : Fintype ι⦄ ⦃ftα : (i : ι) → Fintype (α i)⦄
+      → card ((i : ι) → α i) ≡ ∏ λ (i : ι). card (α i)
+  unfolding Finset.univ card
+  card-pi = simp card-pi_finset
+
+  -- This lemma is specifically designed to be used backward, whence the specialization to `Fin n`
+  -- as the indexing type doesn't matter in practice. The more general forward direction lemma here
+  -- is `card-pi`.
+  pub card-pi-const {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ (n : ℕ) → card (Fin n → α) ≡ card α ^ n
+  unfolding Finset.univ card
+  card-pi-const α n = simp card-pi_finset-const
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃ftι : Fintype ι⦄ ⦃ftα : (i : ι) → Fintype (α i)⦄ where
+      -- Product over a sigma type equals the repeated product.
+      --
+      -- This is a version of `Finset.prod-sigma` specialized to the case
+      -- of multiplication over `Finset.univ`.
+      pub prod-sigma :
+          ⦃mM : CommMonoid M⦄ (f : Sigma α → M) → ∏ f ≡ ∏ λ (x : ι). ∏ λ (y : α x). f (Sigma.mk x y)
+      unfolding Finset.univ
+      prod-sigma f = simp Finset.prod-sigma
+
+      -- Sum over a sigma type equals the repeated sum.
+      --
+      -- This is a version of `Finset.sum-sigma` specialized to the case of summation over
+      -- `Finset.univ`.
+      pub sum-sigma : ⦃mM : AddCommMonoid M⦄ (f : Sigma α → M)
+          → ∑ f ≡ ∑ λ (x : ι). ∑ λ (y : α x). f (Sigma.mk x y)
+      unfolding Finset.univ
+      sum-sigma f = simp Finset.sum-sigma
+
+      -- Product over a sigma type equals the repeated product, curried version.
+      pub prod-sigma' : ⦃mM : CommMonoid M⦄ (f : (i : ι) → α i → M)
+          → ∏ (λ (x : Sigma α). f x.fst x.snd) ≡ ∏ λ (x : ι). ∏ (f x)
+      prod-sigma' f = prod-sigma _
+
+      -- Sum over a sigma type equals the repeated sum, curried version.
+      pub sum-sigma' : ⦃mM : AddCommMonoid M⦄ (f : (i : ι) → α i → M)
+          → ∑ (λ (x : Sigma α). f x.fst x.snd) ≡ ∑ λ (x : ι). ∑ (f x)
+      sum-sigma' f = sum-sigma _
+
+    pub card-sigma :
+        ⦃ftι : Fintype ι⦄ ⦃ftα : (i : ι) → Fintype (α i)⦄ → card (Sigma α) ≡ ∑ λ (i : ι). card (α i)
+    unfolding Finset.univ card
+    card-sigma = simp Finset.card-sigma
+
+    -- The number of dependent maps `f : (j : _) → s j` for which the `i` component is `a` is the
+    -- product over all `j ≢ i` of `♯ (s j)`.
+    --
+    -- Note that this is just a composition of easier lemmas.
+    pub card-filter-pi_finset-eq_of_mem :
+        ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ ⦃dα : (i : ι) → DecidableEq (α i)⦄
+        (s : (i : ι) → Finset (α i)) (i : ι) {a : α i} (ha : a ∈ s i)
+        → ♯ (Finset.filter (λ f. f i ≡ᵖ a) (pi_finset s))
+          ≡ ∏∈ (Finset.erase Finset.univ i) λ j. ♯ (s j)
+    card-filter-pi_finset-eq_of_mem s i ha =
+        rw (← pi_finset-update-singleton-eq-filter-pi_finset-eq s i ha, card-pi_finset)
+          (prod_congr _ (λ j. Function.update (λ j. ♯ (s j)) i 1 j)
+              (λ j.
+                or_elim (eq-or-ne j i)
+                  (λ p.
+                    rw (p, Function.update_self, Function.update_self, Finset.card-singleton) refl)
+                  λ h. rw (Function.update_of_ne h, Function.update_of_ne h) refl)
+            ∙ Finset.prod-update_of_mem (Finset.mem-univ i) _ 1
+            ∙ rw (one-mul, ← Finset.erase-eq) refl)
+
+  pub card-filter-pi_finset-const-eq_of_mem {ℓ₁ ℓ₂} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ ⦃dι : DecidableEq ι⦄
+      ⦃dκ : DecidableEq κ⦄ ⦃ftι : Fintype ι⦄ (s : Finset κ) (i : ι) {x : κ} (hx : x ∈ s)
+      → ♯ (Finset.filter (λ (f : ι → κ). f i ≡ᵖ x) (pi_finset λ _. s)) ≡ ♯ s ^ (card ι - 1)
+  card-filter-pi_finset-const-eq_of_mem s i hx =
+      card-filter-pi_finset-eq_of_mem (λ _. s) i hx
+      ∙ rw (Finset.prod-const (♯ s), Finset.card-erase_of_mem (Finset.mem-univ i), Finset.card-univ)
+
+  pub card-filter-pi_finset-eq {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃dι : DecidableEq ι⦄
+      ⦃ftι : Fintype ι⦄ ⦃dα : (i : ι) → DecidableEq (α i)⦄ (s : (i : ι) → Finset (α i)) (i : ι)
+      (a : α i)
+      → ♯ (Finset.filter (λ f. f i ≡ᵖ a) (pi_finset s))
+        ≡ (if a ∈ᵖ s i then ∏∈ (Finset.erase Finset.univ i) (λ b. ♯ (s b)) else 0)
+  card-filter-pi_finset-eq s i a =
+      by_em (El (a ∈ᵖ s i)) (λ hm. rw (ite-eq_left hm) (card-filter-pi_finset-eq_of_mem s i hm))
+        λ n. rw (ite-eq_right n, filter-pi_finset_of_not_mem s i a n, Finset.card-empty)
+
+  pub card-filter-pi_finset-const {ℓ₁ ℓ₂} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ ⦃dι : DecidableEq ι⦄
+      ⦃dκ : DecidableEq κ⦄ ⦃ftι : Fintype ι⦄ (s : Finset κ) (i : ι) (j : κ)
+      → ♯ (Finset.filter (λ (f : ι → κ). f i ≡ᵖ j) (pi_finset λ _. s))
+        ≡ (if j ∈ᵖ s then ♯ s ^ (card ι - 1) else 0)
+  card-filter-pi_finset-const s i j =
+      card-filter-pi_finset-eq (λ _. s) i j
+      ∙ rw (Finset.prod-const (♯ s), Finset.card-erase_of_mem (Finset.mem-univ i), Finset.card-univ)
+
+  pub card-fun {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄
+      ⦃ftβ : Fintype β⦄
+      → card (α → β) ≡ card β ^ card α
+  unfolding card
+  card-fun {β} = rw (card-pi, Finset.prod-const (card β))
+
+pub card-Vector {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ (n : ℕ)
+    → Fintype.card (List.Vector α n) ≡ Fintype.card α ^ n
+unfolding Finset.univ Fintype.card
+card-Vector {α} n =
+    Finset.card-map _ ∙ rw (Fintype.card-pi, Finset.prod-const (Fintype.card α), Fintype.card-Fin n)
+
+pub mod Finset where
+  -- The number of strings of length `s` in any finite set is at most `Fintype.card α ^ s`.
+  pub card-filter-length-eq-le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ {T : Finset (List α)} {s : ℕ}
+      → ♯ (filter (λ x. List.length x ≡ᵖ s) T) ≤ Fintype.card α ^ s
+  unfolding Fintype.card
+  card-filter-length-eq-le {α} {T} {s} = rw (← e) (card-le-card (subset_iff.1 mem))
+    where
+      dq : DecidableEq (List α)
+      dq a b = Classical.prop_decidable (a ≡ᵖ b)
+
+      hlen : (a : List α) → a ∈ filter (λ x. List.length x ≡ᵖ s) T → List.length a ≡ s
+      hlen a ha = out_eq (mem-filter.0 ha).1
+
+      g : (a : List α) → a ∈ filter (λ x. List.length x ≡ᵖ s) T → Fin s → α
+      g a ha j = List.get a (Fin.mk j.val (rw (hlen a ha) (Fin.is_lt j)))
+
+      mem : (a : List α)
+          → a ∈ filter (λ x. List.length x ≡ᵖ s) T
+          → a ∈ image ⦃dβ = dq⦄ List.of_fn (univ {α = Fin s → α})
+      mem a ha = (mem-image ⦃dβ = dq⦄).1 (
+          ∣ (g a ha, (mem-univ (g a ha),
+            List.ext_get (List.length-of_fn ∙ sym (hlen a ha))
+              λ n h₁ h₂. List.get_elem-of_fn h₁)) ∣₁)
+
+      e : ♯ (image ⦃dβ = dq⦄ List.of_fn (univ {α = Fin s → α})) ≡ Fintype.card α ^ s
+      e =
+          card-image_of_Injective ⦃dβ = dq⦄ univ List.of_fn-Injective
+          ∙ Fintype.card-pi
+          ∙ prod-const (Fintype.card α)
+          ∙ ap (Fintype.card α ^◌) (Fintype.card-Fin s)
 
 pub mod Fin where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub univ-val-map :
-        {n : ℕ} (f : Fin n → α) → Multiset.map f Finset.univ.val ≡ Multiset.of_list (List.of_fn f)
-    unfolding Finset.univ Multiset.map Multiset.of_list
-    univ-val-map f = grind List.of_fn-eq-map
+    -- It is equivalent to compute the product of a function over `Fin n` or `Finset.range n`.
+    pub prod-univ-eq-prod-range :
+        ⦃mα : CommMonoid α⦄ (f : ℕ → α) (n : ℕ) → ∏ (λ (i : Fin n). f i.val) ≡ ∏∈ (Finset.range n) f
+    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_right Equiv.trans
+        equiv_subtype
+    prod-univ-eq-prod-range f n =
+        Fintype.prod-equiv
+          (Equiv.trans equiv_subtype
+            (Equiv.subtype_equiv_right λ x. (Finset.mem-range.1, Finset.mem-range.0)))
+          (λ i. f i.val) (λ x. f x.0) (λ i. refl)
+        ∙ rw (← Finset.attach-eq-univ) (Finset.prod-attach (Finset.range n) f)
 
-    pub univ-image_def : ⦃dα : DecidableEq α⦄ {n : ℕ} (f : Fin n → α)
-        → Finset.image f Finset.univ ≡ List.to_finset (List.of_fn f)
-    unfolding Finset.image List.to_finset
-    univ-image_def f = ap Multiset.to_finset (univ-val-map f)
+    -- It is equivalent to sum a function over `Fin n` or `Finset.range n`.
+    pub sum-univ-eq-sum-range : ⦃mα : AddCommMonoid α⦄ (f : ℕ → α) (n : ℕ)
+        → ∑ (λ (i : Fin n). f i.val) ≡ ∑∈ (Finset.range n) f
+    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_right Equiv.trans
+        equiv_subtype
+    sum-univ-eq-sum-range f n =
+        Fintype.sum-equiv
+          (Equiv.trans equiv_subtype
+            (Equiv.subtype_equiv_right λ x. (Finset.mem-range.1, Finset.mem-range.0)))
+          (λ i. f i.val) (λ x. f x.0) (λ i. refl)
+        ∙ rw (← Finset.attach-eq-univ) (Finset.sum-attach (Finset.range n) f)
 
-    pub univ-map_def : {n : ℕ} (f : Fin n ↪ α)
-        → Finset.map f Finset.univ
-          ≡ Finset.mk
-              (Multiset.of_list (List.of_fn ⟦ f ⟧))
-              unfold Multiset.Nodupᵖ Multiset.of_list in
-                ↔_mpr List.Nodup.of_fn (Embedding.injective f)
-    unfolding Finset.map
-    univ-map_def f = mk (univ-val-map ⟦ f ⟧) _ _
-      where
-        mk : {s t : Multiset α} (p : s ≡ t) (a : Multiset.Nodup s) (b : Multiset.Nodup t)
-            → ◌≡◌ {A = Finset α} (record { val = s; nodup' = a }) (record { val = t; nodup' = b })
-        mk {s} p a b =
-            subst
-              (λ t.
-                (b : Multiset.Nodup t)
-                → (record { val = s; nodup' = a }) ≡ (record { val = t; nodup' = b }))
-              p (λ b. refl) b
-
-  pub image-succ_above-univ :
-      {n : ℕ} (i : Fin (n + 1)) → Finset.image (succ_above i) Finset.univ ≡ ｛ i ｝ᶠ ᶜ
-  image-succ_above-univ i = Finset.ext λ m. Iff.trans Finset.mem-image (
-      Iff.trans
-        (λ h. ∥∥₁_map h λ (a, (_, e)). (a, e), λ h. ∥∥₁_map h λ (a, e). (a, (Finset.mem-univ a, e)))
-        (Iff.trans exists_succ_above-eq_iff
-          (Iff.symm (Iff.trans Finset.mem-compl (Iff.not Finset.mem-singleton)))))
-
-  pub image-succ-univ : (n : ℕ) → Finset.image (succ {n = n}) Finset.univ ≡ ｛ #' 0 ｝ᶠ ᶜ
-  image-succ-univ n = rw (← succ_above-zero {n = n}) (image-succ_above-univ (#' 0))
-
-  pub image-cast_succ : (n : ℕ) → Finset.image cast_succ Finset.univ ≡ ｛ last n ｝ᶠ ᶜ
-  image-cast_succ n = rw (← succ_above-last {n = n}) (image-succ_above-univ (last n))
-
-  pub univ-succ-zero-not-mem-map : (n : ℕ)
-      → #' {α = Fin (n + 1)} 0 ∉ Finset.map (Embedding.mk succ (succ-Injective n)) Finset.univ
-  univ-succ-zero-not-mem-map n =
-      simp (Finset.map-eq-image, Embedding.coe_fn-mk, image-succ-univ, Finset.mem-compl,
-          Finset.mem-singleton, logic)
-        tt
-
-  -- Embed `Fin n` into `Fin (n + 1)` by prepending zero to the `univ`
-  pub univ-succ : (n : ℕ)
-      → Finset.univ ≡ Finset.cons
-          (#' 0)
-          (Finset.map (Embedding.mk succ (succ-Injective n)) Finset.univ)
-          (univ-succ-zero-not-mem-map n)
-  unfolding DFunLike.coe Finset.image Finset.univ Multiset.ndinsert Nat.Leᵖ
-  univ-succ n = sym (
-      Finset.cons-eq-insert _ _ (univ-succ-zero-not-mem-map n)
-      ∙ rw (Finset.map-eq-image, image-succ-univ n) (Finset.insert-compl_self _))
-
-  -- Embed `Fin n` into `Fin (n + 1)` by appending a new `Fin.last n` to the `univ`
-  pub univ-cast_succ_emb : (n : ℕ)
-      → Finset.univ ≡ Finset.cons
-          (last n)
-          (Finset.map cast_succ_emb Finset.univ)
-          unfold cast_add_emb cast_le_emb cast_succ_emb in
-            simp
-              (Finset.map-eq-image, Embedding.coe_fn-mk, image-cast_succ, Finset.mem-compl,
-                Finset.mem-singleton, logic)
-              tt
-  unfolding cast_le_emb
-  univ-cast_succ_emb n =
-      let e : ⟦ cast_succ_emb {n = n} ⟧ ≡ cast_succ =
-        unfold DFunLike.coe cast_add_emb cast_succ_emb in refl in
-      sym (
-        Finset.cons-eq-insert _ _ (
-          unfold cast_add_emb cast_succ_emb in
-          simp (Finset.map-eq-image, Embedding.coe_fn-mk, image-cast_succ,
-              Finset.mem-compl {α = Fin (n + 1)} {a = _}, Finset.mem-singleton, logic)
-            tt)
-        ∙ rw (Finset.map-eq-image, e, image-cast_succ n) (Finset.insert-compl_self _))
-
-  pub not_mem-map-succ_above_emb :
-      {n : ℕ} (p : Fin (n + 1)) → p ∉ Finset.map (succ_above_emb p) Finset.univ
-  not_mem-map-succ_above_emb {n} p =
-      unfold law in
-      simp (Finset.mem-map, Finset.mem-univ, succ_above_emb_apply,
-          λ (a : Fin n). ↔-false (succ_above-ne p a), ↔-false exists_false, logic)
-        tt
-
-  -- Embed `Fin n` into `Fin (n + 1)` by inserting
-  -- around a specified pivot `p : Fin (n + 1)` into the `univ`
-  pub univ-succ_above : (n : ℕ) (p : Fin (n + 1))
-      → Finset.univ ≡ Finset.cons p
-          (Finset.map (succ_above_emb p) Finset.univ)
-          (not_mem-map-succ_above_emb p)
-  unfolding DFunLike.coe succ_above_emb
-  univ-succ_above n p = sym (
-      Finset.cons-eq-insert p _ _
-      ∙ rw (Finset.map-eq-image, image-succ_above-univ p) (Finset.insert-compl_self p))
-
-  pub univ-image-get {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (l : List α)
-      → Finset.image (List.get l) Finset.univ ≡ List.to_finset l
-  univ-image-get l = rw (univ-image_def, List.of_fn-get) refl
-
-  pub univ-image-get_elem'-val-lt-length {ℓ} :
-      {α : Type ℓ} (l : List α) (i : Fin (List.length l)) → i.val < List.length l
-  univ-image-get_elem'-val-lt-length l i = omega only (nat_arith, is_lt i)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ where
-    pub univ-image-get_elem' : (l : List α) (f : α → β)
-        → Finset.image
-            (λ (i : Fin (List.length l)). f (l ⟬ i.val ⟭' univ-image-get_elem'-val-lt-length l i))
-            Finset.univ
-          ≡ List.to_finset (List.map f l)
-    univ-image-get_elem' l f = rw (univ-image_def, ← List.of_fn-get_elem-eq-map l f) refl
-
-    pub univ-image-get' : (l : List α) (f : α → β)
-        → Finset.image (λ (x : Fin (List.length l)). f (List.get l x)) Finset.univ
-          ≡ List.to_finset (List.map f l)
-    univ-image-get' l f = univ-image-get_elem' _ _
-
-  pub eq_iff_eq-zero_iff : (a b : Fin 2) → a ≡ b ↔ (a ≡ #' 0 ↔ b ≡ #' 0)
-  eq_iff_eq-zero_iff a b = grind (nat_arith, two-eq_of_eq-zero_iff)
-
-pub mod Unique where
-  instance abbrev pub fintype {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃uqα : Unique α⦄ → Fintype α
-  fintype = Fintype.of_subsingleton default
-
-pub from Unique use fintype as Unique-fintype
-
-pub mod Fintype where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub subtype_eq : (y : α) → Fintype (Subtype λ (x : α). x ≡ᵖ y)
-    subtype_eq y = subtype ｛ y ｝ᶠ λ _. simp Finset.mem-singleton (iff_by refl)
-
-    instance abbrev pub subtype_eq' : (y : α) → Fintype (Subtype λ (x : α). y ≡ᵖ x)
-    subtype_eq' y = subtype ｛ y ｝ᶠ λ x. simp (Finset.mem-singleton, eq_comm {a = x}) (iff_by refl)
-
-  pub univ-Empty : Finset.univ {α = Empty} ≡ ∅
-  unfolding Finset.empty Finset.univ
-  univ-Empty = refl
-
-  pub univ-PEmpty {ℓ} : Finset.univ {α = PEmpty {ℓ}} ≡ ∅
-  unfolding Finset.empty Finset.univ
-  univ-PEmpty = refl
-
-pub from Fintype use subtype_eq as Fintype-subtype_eq, subtype_eq' as Fintype-subtype_eq'
-
-pub mod Unit where
-  instance abbrev pub fintype : Fintype (Unit {0})
-  fintype = Fintype.of_subsingleton tt
-
-pub from Unit use fintype as Unit-fintype
-
-pub mod Fintype where
-  pub univ-unit : Finset.univ {α = Unit {0}} ≡ ｛ tt ｝ᶠ
-  unfolding Finset.univ
-  univ-unit = refl
-
-pub mod PUnit where
-  instance abbrev pub fintype {ℓ} : Fintype (PUnit {ℓ})
-  fintype = Fintype.of_subsingleton unit
-
-pub from PUnit use fintype as PUnit-fintype
-
-pub mod Fintype where
-  pub univ-PUnit {ℓ} : Finset.univ {α = PUnit {ℓ}} ≡ ｛ PUnit.unit ｝ᶠ
-  unfolding Finset.univ
-  univ-PUnit = refl
-
-  pub univ-Bool : Finset.univ ≡ ｛ true ， false ｝ᶠ
-  unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero Finset.univ List.elem List.insert
-      Multiset.cons Multiset.ndinsert
-  univ-Bool = refl
-
-  -- Given that `α × β` is a fintype, `α` is also a fintype.
-  abbrev pub prod_left {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄
-      ⦃ftαβ : Fintype (α × β)⦄ ⦃neβ : Nonempty β⦄
-      → Fintype α
-  prod_left {α} β = record {
-    elems = Finset.image (λ (a : α × β). a.0) Finset.univ;
-    complete' =
-        unfold law in
-        λ _. simp (Finset.mem-image, Finset.mem-univ, Prod.exists, exists_const, logic) exists_eq;
-  }
-
-  -- Given that `α × β` is a fintype, `β` is also a fintype.
-  abbrev pub prod_right {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-      ⦃ftαβ : Fintype (α × β)⦄ ⦃neα : Nonempty α⦄
-      → Fintype β
-  prod_right α {β} = record {
-    elems = Finset.image (λ (a : α × β). a.1) Finset.univ;
-    complete' =
-        unfold law in
-        λ _.
+pub mod Finset where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ where
+    pub prod-Fin-eq-prod-range : ⦃mβ : CommMonoid β⦄ {n : ℕ} (c : Fin n → β)
+        → ∏ c ≡ ∏∈ (range n) λ i. dite (i <ᵖ n) (λ h. c (Fin.mk i h)) λ _. 𝟙
+    prod-Fin-eq-prod-range c = rw (← Fin.prod-univ-eq-prod-range) (
+        prod_congr refl λ x _.
           simp
-            (Finset.mem-image, Finset.mem-univ, Prod.exists, ↔-true exists_eq, exists_const, logic)
-            tt;
-  }
+            (dite_congr {x = λ h. c (Fin.mk (Fin.mk x.val (Fin.is_lt x)).val h)} {y = λ _. 𝟙}
+              {v = λ _. 𝟙} (eq-true (Fin.is_lt x)) (λ _. refl) λ _. refl)
+            refl)
 
-pub mod ULift where
-  instance abbrev pub fintype {ℓ κ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → Fintype (ULift {κ, ℓ} α)
-  fintype α = Fintype.of_equiv α (Equiv.symm Equiv.ulift)
+    pub sum-Fin-eq-sum-range : ⦃mβ : AddCommMonoid β⦄ {n : ℕ} (c : Fin n → β)
+        → ∑ c ≡ ∑∈ (range n) λ i. dite (i <ᵖ n) (λ h. c (Fin.mk i h)) λ _. 𝟘
+    sum-Fin-eq-sum-range {n} c =
+        rw (← Fin.sum-univ-eq-sum-range (λ i. dite (i <ᵖ n) (λ h. c (Fin.mk i h)) λ _. 𝟘) n) (
+          ap (λ g. ∑ g)
+            (fun_ext
+              λ i. sym (dite-eq_left (Fin.is_lt i) {t = λ x. c (Fin.mk i.val x)} {e = λ x. 𝟘})))
 
-pub from ULift use fintype as ULift-fintype
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    pub prod-to_finset-eq-Subtype :
+        ⦃mM : CommMonoid M⦄ ⦃ftα : Fintype α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (f : α → M)
+        → ∏∈ (Set.to_finset (set_of p)) f ≡ ∏ λ (a : Subtype p). f a.0
+    unfolding Set ◌∈ᵖ◌
+    prod-to_finset-eq-Subtype p f =
+        prod-Subtype (Set.to_finset (set_of p) ⦃fts = _⦄) (λ x. Set.mem-to_finset ⦃fts = _⦄) f
 
-pub mod PLift where
-  instance abbrev pub fintype {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → Fintype (PLift α)
-  fintype α = Fintype.of_equiv α (Equiv.symm Equiv.plift)
+    pub sum-to_finset-eq-Subtype :
+        ⦃mM : AddCommMonoid M⦄ ⦃ftα : Fintype α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (f : α → M)
+        → ∑∈ (Set.to_finset (set_of p)) f ≡ ∑ λ (a : Subtype p). f a.0
+    unfolding Set ◌∈ᵖ◌
+    sum-to_finset-eq-Subtype p f =
+        sum-Subtype (Set.to_finset (set_of p) ⦃fts = _⦄) (λ x. Set.mem-to_finset ⦃fts = _⦄) f
 
-  instance abbrev pub fintype_prop : (p : Ω) ⦃dp : Decidable p⦄ → Fintype (PLift⁰ p)
-  fintype_prop p = record {
-    elems = dite p (λ h. ｛ up⁰ h ｝ᶠ) λ _. ∅;
-    complete' =
-        unfold law in
-        λ x. simp (dite-eq_left_of_eq-true (eq-true x.down), Finset.mem-singleton) refl;
-  }
+pub mod Fintype where
+  pub prod-dite {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃mβ : CommMonoid β⦄
+      {p : α → Ω} ⦃dp : DecidablePred p⦄ (f : (a : α) → El (p a) → β)
+      (g : (a : α) → El (¬ᵖ p a) → β)
+      → ∏ (λ (a : α). dite (p a) (f a) (g a))
+        ≡ ∏ (λ (a : Subtype p). f a.0 a.1) * ∏ λ (a : Subtype λ (a : α). ¬ᵖ p a). g a.0 a.1
+  unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_right
+  prod-dite f g = rw (Finset.prod-dite f g) (
+      ap₂ (λ x y. x * y)
+        (Equiv.prod-comp
+          (Equiv.subtype_equiv_right
+            λ x. (λ m. (Finset.mem-filter.0 m).1, λ h. Finset.mem-filter.1 (Finset.mem-univ x, h)))
+          λ x. f x.0 x.1)
+        (Equiv.prod-comp
+          (Equiv.subtype_equiv_right
+            λ x. (λ m. (Finset.mem-filter.0 m).1, λ h. Finset.mem-filter.1 (Finset.mem-univ x, h)))
+          λ x. g x.0 x.1))
 
-pub from PLift use fintype as PLift-fintype, fintype_prop as PLift-fintype_prop
+  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ ⦃ftα₁ : Fintype α₁⦄ ⦃ftα₂ : Fintype α₂⦄ where
+    pub prod-sum_elim : ⦃mM : CommMonoid M⦄ (f : α₁ → M) (g : α₂ → M)
+        → ∏ (λ (x : α₁ ⊎ α₂). Sum.elim f g x) ≡ ∏ f * ∏ g
+    unfolding Finset.univ Sum.elim
+    prod-sum_elim f g = simp Finset.prod-disj_sum
 
-pub mod Quotient where
-  instance abbrev pub fintype {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ (s : Setoid α)
-      ⦃dα : let instance is = s in DecidableRel λ (x₁ x₂ : α). x₁ ≈ᵖ x₂⦄
-      → Fintype (Quotient s)
-  fintype {α} s = let instance is = s in Fintype.of_surjective mk'' mk''-Surjective
+    pub sum-sum_elim : ⦃mM : AddCommMonoid M⦄ (f : α₁ → M) (g : α₂ → M)
+        → ∑ (λ (x : α₁ ⊎ α₂). Sum.elim f g x) ≡ ∑ f + ∑ g
+    unfolding Finset.univ Sum.elim
+    sum-sum_elim f g = simp Finset.sum-disj_sum
 
-pub from Quotient use fintype as Quotient-fintype
+    pub sum-sum-type : ⦃mM : AddCommMonoid M⦄ (f : α₁ ⊎ α₂ → M)
+        → ∑ f ≡ ∑ (λ (a₁ : α₁). f (Sum.inl a₁)) + ∑ λ (a₂ : α₂). f (Sum.inr a₂)
+    unfolding Finset.univ
+    sum-sum-type f = Finset.sum-disj_sum _ _ f
 
-pub mod PSigma where
-  instance abbrev pub fintype_prop_left {ℓ} :
-      {α : Ω} {β : El α → Type ℓ} ⦃cβ : (a : El α) → Coded (β a)⦄ ⦃dα : Decidable α⦄
-      ⦃ftβ : (a : El α) → Fintype (β a)⦄
-      → Fintype (PSigma β)
-  fintype_prop_left {α} {β} =
-      dite α
-        (λ h.
-          Fintype.of_equiv (β h)
-            (Equiv.mk (mk {β = β} h) (λ s. s.1) (in_all λ _. in_refl) (in_all λ _. in_refl)))
-        λ h. record { elems = ∅; complete' = λ x. absurd (out_not h x.0) }
+    pub prod-sum-type : ⦃mM : CommMonoid M⦄ (f : α₁ ⊎ α₂ → M)
+        → ∏ f ≡ ∏ (λ (a₁ : α₁). f (Sum.inl a₁)) * ∏ λ (a₂ : α₂). f (Sum.inr a₂)
+    unfolding Finset.univ
+    prod-sum-type f = simp Finset.prod-disj_sum
 
-  instance abbrev pub fintype_prop_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ {β : α → Ω} ⦃dβ : (a : α) → Decidable (β a)⦄
-      → Fintype (PSigma λ (a : α). El (β a))
-  fintype_prop_right {β} =
-      Fintype.of_equiv (Subtype β)
-        (Equiv.mk (λ x. (x.0, x.1)) (λ x. (x.0, x.1)) (in_all λ _. in_refl) (in_all λ _. in_refl))
+  mod _ {ℓ κ μ} {γ : Type ℓ} ⦃cγ : Coded γ⦄ {α₁ : Type κ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type μ}
+      ⦃cα₂ : Coded α₂⦄ ⦃ftα₁ : Fintype α₁⦄ ⦃ftα₂ : Fintype α₂⦄ where
+    -- The product over a product type equals the product of the fiberwise products.
+    pub prod-prod-type :
+        ⦃mγ : CommMonoid γ⦄ (f : α₁ × α₂ → γ) → ∏ f ≡ ∏ λ (x : α₁). ∏ λ (y : α₂). f (x, y)
+    unfolding Finset.univ
+    prod-prod-type f = simp Finset.prod-product
 
-  pub fintype_prop_prop-complete-empty :
-      {α : Ω} {β : El α → Ω} (h : ¬ ∃ λ (a : El α). El (β a)) (x : PSigma λ (a : El α). El (β a))
-      → x ∈ ∅ {α = Finset (PSigma λ (a : El α). El (β a))}
-  fintype_prop_prop-complete-empty h = λ (x', y). absurd (h (∣ (x', y) ∣₁))
+    -- The sum over a product type equals the sum of fiberwise sums.
+    pub sum-prod-type :
+        ⦃mγ : AddCommMonoid γ⦄ (f : α₁ × α₂ → γ) → ∑ f ≡ ∑ λ (x : α₁). ∑ λ (y : α₂). f (x, y)
+    unfolding Finset.univ
+    sum-prod-type f = simp Finset.sum-product
 
-  instance abbrev pub fintype_prop_prop :
-      {α : Ω} {β : El α → Ω} ⦃dα : Decidable α⦄ ⦃dβ : (a : El α) → Decidable (β a)⦄
-      → Fintype (PSigma λ (a : El α). El (β a))
-  fintype_prop_prop {α} {β} =
-      dite (∃ᵖ λ (a : El α). β a)
-        (λ h. record {
-          elems = ｛ (Exists.fst (out_ex h), Exists.snd (out_ex h)) ｝ᶠ;
-          complete' = λ (_, _). simp Finset.mem-singleton refl;
-        })
-        λ h. record {
-          elems = ∅;
-          complete' =
-              fintype_prop_prop-complete-empty
-                λ x. out_not {p = ∃ᵖ λ (a : El α). β a} h (in_exists x);
-        }
+    -- The product over a product type equals the product of the fiberwise products.
+    pub prod-prod-type' : ⦃mγ : CommMonoid γ⦄ (f : α₁ → α₂ → γ)
+        → ∏ (λ (x : α₁ × α₂). f x.0 x.1) ≡ ∏ λ (x : α₁). ∏ (f x)
+    unfolding Finset.univ
+    prod-prod-type' f = search Finset.prod-product'
 
-pub from PSigma use
-    fintype_prop_left as PSigma-fintype_prop_left, fintype_prop_right as PSigma-fintype_prop_right,
-    fintype_prop_prop as PSigma-fintype_prop_prop
+    -- The sum over a product type equals the sum of fiberwise sums.
+    pub sum-prod-type' : ⦃mγ : AddCommMonoid γ⦄ (f : α₁ → α₂ → γ)
+        → ∑ (λ (x : α₁ × α₂). f x.0 x.1) ≡ ∑ λ (x : α₁). ∑ (f x)
+    unfolding Finset.univ
+    sum-prod-type' f = search Finset.sum-product'
 
-instance abbrev pub pfun_fintype {ℓ} :
-    (p : Ω) ⦃dp : Decidable p⦄ (α : El p → Type ℓ) ⦃cα : (a : El p) → Coded (α a)⦄
-    ⦃ftα : (hp : El p) → Fintype (α hp)⦄
-    → Fintype ((hp : El p) → α hp)
-pfun_fintype p α =
-    dite p
-      (λ hp.
-        Fintype.of_equiv (α hp)
-          (Equiv.mk (λ a _. a) (λ f. f hp) (in_all λ _. in_refl) (in_all λ _. in_refl)))
-      λ hp. record {
-        elems = ｛ (λ h. False.elim (hp ⬝ h)) ｝ᶠ;
-        complete' = λ _. ↔_mpr Finset.mem-singleton (fun_ext λ x. absurd (out_not hp x));
-      }
+    pub prod-prod-type_right :
+        ⦃mγ : CommMonoid γ⦄ (f : α₁ × α₂ → γ) → ∏ f ≡ ∏ λ (y : α₂). ∏ λ (x : α₁). f (x, y)
+    unfolding Finset.univ
+    prod-prod-type_right f = simp Finset.prod-product_right
 
--- For `s : Multiset α`, we can lift the existential statement that `∃ λ x. x ∈ s` to a `Trunc α`.
-unfoldable pub trunc_of_multiset_exists_mem {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ (s : Multiset α) → El (∃ᵖ λ (x : α). x ∈ᵖ s) → Trunc α
-unfolding List.ctor_idx Multiset.Memᵖ Quotient.mk ◌∈ᵖ◌
-trunc_of_multiset_exists_mem {α} s h =
-    Quotient.rec_on_subsingleton {s = List.is_setoid α}
-      {motive = λ x. El (∃ᵖ λ (x' : α). x' ∈ᵖ x) → Trunc α} s
-      (λ (l : List α) h.
-        (elim l as (λ x. El (∃ᵖ λ (x' : α). x' ∈ᵖ Quotient.mk (List.is_setoid α) x) → Trunc α) [
-          | [] ↦ λ h''.
-              False.elim
-                (obtain (out_ex h) λ _ _. obtain (out_ex h'') λ w h. absurd (List.not-mem-nil h))
-          | a ∷ _ ↦ λ _. Trunc.mk a
-        ])
-          h)
-      h
+    pub sum-prod-type_right :
+        ⦃mγ : AddCommMonoid γ⦄ (f : α₁ × α₂ → γ) → ∑ f ≡ ∑ λ (y : α₂). ∑ λ (x : α₁). f (x, y)
+    unfolding Finset.univ
+    sum-prod-type_right f = simp Finset.sum-product_right
 
--- A `Nonempty` `Fintype` constructively contains an element.
-unfoldable pub trunc_of_nonempty_fintype {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ ⦃ftα : Fintype α⦄ → Trunc α
-unfolding Set SetLike.coe ◌∈ᵖ◌
-trunc_of_nonempty_fintype α =
-    trunc_of_multiset_exists_mem Finset.univ.val
-      (simp (Finset.mem-univ, exists_const, decode, logic) tt)
+    -- A curried version of `prod-prod-type_right`.
+    pub prod-prod-type_right' : ⦃mγ : CommMonoid γ⦄ (f : α₁ → α₂ → γ)
+        → ∏ (λ (x : α₁ × α₂). f x.0 x.1) ≡ ∏ λ (y : α₂). ∏ λ (x : α₁). f x y
+    unfolding Finset.univ
+    prod-prod-type_right' f = search Finset.prod-product_right'
 
--- By iterating over the elements of a fintype, we can lift an existential statement `∃ λ a. P a`
--- to `Trunc (PSigma λ a. P a)`, containing data.
-unfoldable pub trunc_sigma_of_exists {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ {P : α → Ω} ⦃dP : DecidablePred P⦄
-    (h : El (∃ᵖ λ (a : α). P a))
-    → Trunc (PSigma λ (a : α). El (P a))
-trunc_sigma_of_exists {α} {P} h =
-    trunc_of_nonempty_fintype (PSigma λ (a : α). El (P a))
-      ⦃neα = obtain (out_ex h) λ a ha. Nonempty.intro (a, ha)⦄ ⦃ftα = PSigma.fintype_prop_right⦄
-
-pub mod Multiset where
-  pub count-univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃dα : DecidableEq α⦄ (a : α)
-      → count a Finset.univ.val ≡ 1
-  unfolding Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  count-univ a = count-eq-one_of_mem (Finset.nodup Finset.univ) (Finset.mem-univ a)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄
-      ⦃ftβ : Fintype β⦄ where
-    pub map-univ-val-equiv : (e : α ≃ β) → map ⟦ e ⟧ Finset.univ.val ≡ Finset.univ.val
-    map-univ-val-equiv e =
-        rw (← ap Finset.val (Finset.map-univ-equiv e), Finset.map-val, Equiv.coe-to_embedding) refl
-
-    -- For functions on finite sets, they are bijections iff they map universes into universes.
-    pub Bijective-iff_map-univ-eq-univ :
-        (f : α → β) → Bijective f ↔ map f Finset.univ.val ≡ Finset.univ.val
-    unfolding Bijectiveᵖ DFunLike.coe Equiv.of_bijective Finset.map
-    Bijective-iff_map-univ-eq-univ f =
-        (λ bij. ap (λ s. s.val) (Finset.map-univ-equiv (Equiv.of_bijective f bij)),
-          λ eq.
-            in_and
-              (Injective.fold λ a₁ a₂.
-                InjOn-of_Nodup-map {f = f} (rw eq (Finset.nodup Finset.univ)) a₁
-                  (Finset.mem-univ-val a₁) a₂ (Finset.mem-univ-val a₂))
-              (Surjective.fold λ b.
-                let m : b ∈ map f Finset.univ.val = rw eq (Finset.mem-univ-val b) in
-                obtain (mem-map.0 m) λ a p. ∣ (a, p.1) ∣₁))
-
--- Auxiliary definition to show `exists_seq_of_forall_Finset_exists`.
-unfoldable pub seq_of_forall_finset_exists_aux {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (P : α → Ω) (r : α → α → Ω)
-    (h : (s : Finset α)
-      → El (∃ᵖ λ (y : α). ∀ᵖ (λ (x : α). x ∈ᵖ s →ᵖ P x) →ᵖ P y ∧ᵖ ∀ᵖ λ (x : α). x ∈ᵖ s →ᵖ r x y))
-    → ℕ
-    → α
-seq_of_forall_finset_exists_aux P r h n =
-    WellFounded.Nat.fix (λ x. x)
-      (λ a ih.
-        Classical.choose (h (Finset.image (λ (i : Fin a). ih i.val (Fin.is_lt' i)) Finset.univ)))
-      n
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ (P : α → Type κ) ⦃mP : (a : α) → Mere (P a)⦄ where
-  -- Induction principle to build a sequence, by adding one point at a time satisfying a given
-  -- relation with respect to all the previously chosen points.
-  --
-  -- More precisely, Assume that, for any finite set `s`, one can find another point satisfying
-  -- some relation `r` with respect to all the points in `s`. Then one may construct a
-  -- function `f : ℕ → α` such that `r (f m) (f n)` holds whenever `m < n`.
-  -- We also ensure that all constructed points satisfy a given predicate `P`.
-  pub exists_seq_of_forall_Finset_exists {μ} :
-      (r : α → α → Type μ) ⦃mr : (a a' : α) → Mere (r a a')⦄
-      (h : (s : Finset α) → ((x : α) → x ∈ s → P x) → ∃ λ (y : α). P y × ((x : α) → x ∈ s → r x y))
-      → ∃ λ (f : ℕ → α). ((n : ℕ) → P (f n)) × ((m n : ℕ) → m < n → r (f m) (f n))
-  exists_seq_of_forall_Finset_exists r h =
-      obtain (h ∅ λ x hx. absurd (Finset.not_mem-empty x hx)) λ y0 _. ∣ (f y0, (A y0, B y0)) ∣₁
-    where
-      dq : DecidableEq α
-      dq a b = Classical.prop_decidable (a ≡ᵖ b)
-
-      Q : Finset α → α → Ω
-      Q s y = (∀ᵖ λ x. x ∈ᵖ s →ᵖ ⟪ P x ⟫) →ᵖ ⟪ P y ⟫ ∧ᵖ ∀ᵖ λ x. x ∈ᵖ s →ᵖ ⟪ r x y ⟫
-
-      ex : α → (s : Finset α) → ∃ λ y. El (Q s y)
-      ex y0 s =
-          by_em ((x : α) → x ∈ s → P x)
-            (λ hs.
-              ∥∥₁_map (h s hs)
-                λ (y, hy). (y, in_all λ _. in_and (prf hy.0) (in_all₂ λ x hx. prf (hy.1 x hx))))
-            λ n. ∣ (y0, in_all λ hs. absurd (n λ x hx. unbox (hs ⬝ x ⬝ hx))) ∣₁
-
-      g : α → Finset α → α
-      g y0 s = Classical.choose (in_exists (ex y0 s))
-
-      spec : (y0 : α) (s : Finset α) → El (Q s (g y0 s))
-      spec y0 s = Classical.choose_spec (in_exists (ex y0 s))
-
-      F : α → (n : ℕ) → ((m : ℕ) → InvImage ◌<ᵖ◌ (λ k. k) m n → α) → α
-      F y0 n rec = g y0 (Finset.image ⦃dβ = dq⦄ (λ i. rec i.val (Fin.is_lt i)) Finset.univ)
-
-      f : α → ℕ → α
-      f y0 = WellFounded.Nat.fix (λ k. k) (F y0)
-
-      sn : α → ℕ → Finset α
-      sn y0 n = Finset.image ⦃dβ = dq⦄ (λ (i : Fin n). f y0 i.val) Finset.univ
-
-      allin :
-          (y0 : α) (n : ℕ) → ((m : ℕ) → m < n → P (f y0 m)) → El (∀ᵖ λ x. x ∈ᵖ sn y0 n →ᵖ ⟪ P x ⟫)
-      allin y0 n IH = in_all₂ λ x hx.
-          obtain ((Finset.mem-image ⦃dβ = dq⦄).0 hx)
-            λ i hi. prf (subst P hi.1 (IH i.val (Fin.is_lt i)))
-
-      A : (y0 : α) (n : ℕ) → P (f y0 n)
-      A y0 n = Nat.strong_induction_on {p = λ n. P (f y0 n)} n λ n IH.
-          rw (WellFounded.Nat.fix-eq (λ k. k) (F y0) n)
-            (unbox ((spec y0 (sn y0 n) ⬝ allin y0 n IH) ⬝₀))
-
-      B : (y0 : α) (m n : ℕ) → m < n → r (f y0 m) (f y0 n)
-      B y0 m n hmn = rw (WellFounded.Nat.fix-eq (λ k. k) (F y0) n) (
-          unbox (
-            (spec y0 (sn y0 n) ⬝ allin y0 n λ k _. A y0 k) ⬝₁
-            ⬝ f y0 m
-            ⬝ (Finset.mem-image ⦃dβ = dq⦄).1 (∣ (Fin.mk m hmn, (Finset.mem-univ _, refl)) ∣₁)))
-
-  -- Induction principle to build a sequence, by adding one point at a time satisfying a given
-  -- symmetric relation with respect to all the previously chosen points.
-  --
-  -- More precisely, Assume that, for any finite set `s`, one can find another point satisfying
-  -- some relation `r` with respect to all the points in `s`. Then one may construct a
-  -- function `f : ℕ → α` such that `r (f m) (f n)` holds whenever `m ≢ n`.
-  -- We also ensure that all constructed points satisfy a given predicate `P`.
-  pub exists_seq_of_forall_Finset_exists' :
-      (r : α → α → Ω) ⦃symmr : Std.Symm r⦄
-      (h : (s : Finset α)
-        → ((x : α) → x ∈ s → P x)
-        → ∃ λ (y : α). P y × ((x : α) → x ∈ s → El (r x y)))
-      → ∃ λ (f : ℕ → α). ((n : ℕ) → P (f n)) × Pairwise (r on f)
-  exists_seq_of_forall_Finset_exists' r ⦃symmr⦄ h =
-      obtain (exists_seq_of_forall_Finset_exists (λ a b. El (r a b)) h) λ f hf. ∣ (f, (hf.0,
-        Pairwise.fold λ m n ne. by_em (m < n) (hf.1 m n) λ nl.
-          symmr.symm' (f n) (f m)
-            (hf.1 n m (Nat.lt_of_le_of_ne (Nat.le_of_not-lt nl) λ e. ne (sym e))))) ∣₁
+    -- An uncurried version of `sum-prod-type_right`
+    pub sum-prod-type_right' : ⦃mγ : AddCommMonoid γ⦄ (f : α₁ → α₂ → γ)
+        → ∑ (λ (x : α₁ × α₂). f x.0 x.1) ≡ ∑ λ (y : α₂). ∑ λ (x : α₁). f x y
+    unfolding Finset.univ
+    sum-prod-type_right' f = search Finset.sum-product_right'
 
 -- ── rulesets
-pub ruleset simps = (Multiset.count-univ, Multiset.Bijective-iff_map-univ-eq-univ,
-    Fin.image-succ_above-univ, Fin.image-succ-univ, List.to_finset-fin_range,
-    Multiset.map-univ-val-equiv, Fin.univ-val-map, Fin.univ-image-get, Fin.univ-image-get_elem',
-    Fin.image-cast_succ, Fintype.univ-Bool)
+pub ruleset simps = (Fintype.sum-sum-type, Finset.card-pi, Fintype.card-pi_finset,
+    Fintype.prod-sum-type, Fintype.card-pi, card-Vector, Fintype.sum-Option, Fintype.prod-Option,
+    Fintype.card-sigma)

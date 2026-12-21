@@ -1,19 +1,26 @@
-error: this uses a type that is too large, nests too deeply or holds too many others
-  --> held_types.rt:27:1
-   |
-27 | struct Many(S14<()>, S13<((), ())>, u8);
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this uses a type that is too large, nests too deeply or holds too many others
-  --> held_types.rt:29:1
-   |
-29 | fn last<T>(_tag: &T, many: Many, out: *mut u8) {
-   | ^
+macro_rules! traits {
+    ($($name:ident)*) => {
+        $(
+            trait $name {
+                fn run(&self);
+            }
 
-error: this uses a type that is too large, nests too deeply or holds too many others
-  --> held_types.rt:33:1
-   |
-33 | fn main() -> u8 {
-   | ^
+            impl $name for u8 {
+                fn run(&self) {}
+            }
+        )*
+    };
+}
 
-found 3 errors
+traits!(A B C D E F G H I J K L M N O P Q);
+
+fn sixteen(byte: &u8) -> &(dyn A + B + C + D + E + F + G + H + I + J + K + L + M + N + O + P) {
+    byte
+}
+
+fn seventeen(byte: &u8) -> &(dyn A + B + C + D + E + F + G + H + I + J + K + L + M + N + O + P + Q) {
+    byte
+}

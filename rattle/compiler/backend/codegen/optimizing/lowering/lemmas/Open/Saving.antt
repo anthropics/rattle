@@ -1,186 +1,259 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The registers that bring a shared function's arguments are few, and the wrapper knows each.
+-- Words that a type's table gives.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.ids.types use At
-from Rattle.mid.types use Reg-Type as Reg
-from Rattle.mir.specs.Types.Items.ItemFunction use Function
-from Rattle.o3_graph.specs.Meaning use place_of
-from Rattle.o3_interface.specs.Names use Place, in_register, in_xmm, on_stack
-from Rattle.o3_tracking.specs.Arguments use next_place, places_for
-from Rattle.to_mid.specs.Internal.Calls use AreNumbered, ListsMore, taken_of
-from Rattle.to_mid.specs.Internal.Calls.Parameters use
-    HasAddress, TakesFirst, at_address, in_registers
-from Rattle.to_mid.specs.Internal.Shared.Entry use HasParts
-from Rattle.to_mid.specs.Internal.Shared.Wrapping use CanArrive, can_arrive, registers_in
-from Rattle.to_mid.specs.Lemmas.Building.Existing use greatest-append
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.assembler.specs.Machine use load
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.types use Addr, Operand as Word
+from Rattle.mir.specs.Meaning use place_of
+from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
+from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.o3_graph.types use Graph
+from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Arguments use is_declared
+from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Measures use measures_size
+from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Rvalues use
+    open_align_evaluates, open_size_evaluates
+use Rattle.o3_rules.specs.Lemmas.Open.Numbers as Rules
+from Rattle.o3_rules.specs.Lemmas.Open.Numbers use
+    address_number, evaluated_number, variant_at_number, variant_of_number
+from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
+from Rattle.o3_rules.specs.Lemmas.Runtime.Tables use load_le-load
+from Rattle.o3_rules.specs.Lemmas.Within use finds_less
+from Rattle.o3_tracking.specs.Builtins.Tables use its_align, its_size
+from Rattle.o3_tracking.specs.Known use Run, Scope
+from Rattle.o3_tracking.specs.Within use Lasts, Taken
+from Rattle.to_mid.specs.Internal.Builtins.Acting use Deed, taken_by
+from Rattle.to_mid.specs.Internal.Builtins.Finding use FindsAlign, LoadsSlot
+from Rattle.to_mid.specs.Internal.Moves use Nowhere, nothing
+from Rattle.to_mid.specs.Internal.Shared.Aggregates use FindsWhole
+from Rattle.to_mid.specs.Internal.Shared.Closing use ServesShared
+from Rattle.to_mid.specs.Internal.Shared.Lending use loan_of
+from Rattle.to_mid.specs.Internal.Shared.Steps use Steps
+from Rattle.to_mid.specs.Internal.Shared.Tables.Accesses use GivesWord, MeasuresTerm, is_by_table
+from Rattle.to_mid.specs.Internal.Shared.Tables.Places use IsValueAt, cache_in
+from Rattle.to_mid.specs.Internal.Shared.Tables.Terms use
+    FindsAddress, LaysOut, Locates, ReadsOpenVariant, ReadsVariant
+from Rattle.to_mid.specs.Internal.Statements use scope_of
+from Rattle.to_mid.specs.Internal.Temporaries use GivesIn, address_at, count, is_earlier
+from Rattle.to_mid.specs.Lemmas.Building.Acting use acts_by_moving
+from Rattle.to_mid.specs.Lemmas.Building.Finding.Passes use finds_by_acting, finds_so, ◌▸▸▸◌
+from Rattle.to_mid.specs.Lemmas.Building.Temporaries use when_of_in
+from Rattle.to_mid.specs.Lemmas.Control.Walking use arrive
+from Rattle.to_mid.specs.Lemmas.Moving.Rules use kept_word, moves_by_computing
+from Rattle.to_mid.specs.Lemmas.Moving.Tables.Parts use address_lasts
+from Rattle.to_mid.specs.Lemmas.Moving.Tables.Seeing use value_later
+from Rattle.to_mid.specs.Lemmas.Moving.Values use kept_address
+from Rattle.to_mid.specs.Lemmas.Open.Accessing use IsClosedPlace, keeping_loans
+from Rattle.to_mid.specs.Lemmas.Open.Frames.Stepping use
+    steps_by_acting, steps_by_declining, steps_so, steps_then
 from Rattle.to_mid.types use
-    call-arguments-Parameters as Parameters, call-convention-Slots as Slots,
-    function-Lowering as Lowering, shared-Shared as Shared
-from Rattle.x64_refinement.specs.Convention use
-    Passing, Taken, after_argument, by_address, in_float, in_many_words, in_two_words, in_word,
-    not_passed, take_next, word_register
-from RattleLanguage.Options use all
-from RattleLists.Cases use by_test
-from RattleLists.Members use in_at, in_map
-from RattleLists.Tests use all-append, passes_in
-from native.Bool use ltb, of_all_below
-from native.List use get_elem?-eq-get_or, get_or, length
-from std.Bool use Bool, true
-from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, subst, ◌≡◌
+    Declined, builder-Builder as Builder, function-Lowering as Lowering, loans-Loan as Loan,
+    shared-Shared as Shared, shared-place-Located as Located
+from Rattle.x64_refinement.specs.Internal.Shapes use tag_bytes, variant_with
+from Rattle.x64_refinement.specs.Lemmas.Places.Wholes use aggregate_type
+from RattleIntegers.Integer use negsuc
+from RattleLanguage.Options use is_some
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete
+from RattleTables.Stored use Tables
+from std.Bool use false, true
+from std.Logic use inl
+from std.Option use some as Some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub registers_in-append : (front back : List Place)
-    → registers_in (front ++ back) ≡ registers_in front + registers_in back
-registers_in-append [] _ = omega
-registers_in-append (in_register _ ∷ rest) back = omega (registers_in-append rest back)
-registers_in-append (in_xmm _ ∷ rest) back = omega (registers_in-append rest back)
-registers_in-append (on_stack _ ∷ rest) back = registers_in-append rest back
-
-pub arrives_at : (locations : List At) (index : ℕ) (default : At)
-    → CanArrive (map place_of locations)
-    → index < length locations
-    → can_arrive (place_of (get_or locations index default)) ≡ true
-arrives_at locations index default can inside =
-    passes_in can_arrive _ _ can.each
-      (in_map place_of locations _ (in_at locations index (get_elem?-eq-get_or _ default inside)))
-
--- These places took these slots.
-record Took (taken : Taken) (places : List Place) : Type 0 where
-  each : all can_arrive places ≡ true
-  counts : registers_in places ≡ taken.words + taken.floats
-  are_few : (taken.words ≤ 6) × (taken.floats ≤ 8)
-
-one_more : (old new : Taken) (places : List Place) (place : Place)
-    → Took old places
-    → can_arrive place ≡ true
-    → new.words + new.floats ≡ old.words + old.floats + registers_in [ place ]
-    → (new.words ≤ 6) × (new.floats ≤ 8)
-    → Took new (places ++ [ place ])
-one_more _ _ places place took can counts are_few = record {
-  each = rw (all-append can_arrive places [ place ], took.each, can) refl;
-  counts = omega only (registers_in-append places [ place ], took.counts, counts);
-  are_few = are_few;
+pub declined_word :
+    (pass : Lowering) (shared : Shared) (reason : Declined) (rvalue : Mir.Rvalue) (result : Word)
+    → is_by_table rvalue ≡ true
+    → GivesWord pass (record pass { out.declined = Some reason }) shared shared rvalue result
+declined_word pass shared reason _ _ is_known = record {
+  is_known = is_known;
+  steps = steps_by_declining shared pass reason;
 }
 
-takes_word : (taken : Taken) (places : List Place)
-    → Took taken places
-    → Took (take_next in_word taken) (places ++ [ next_place in_word taken ])
-takes_word taken places took =
-    by_test (ltb taken.words 6)
-      (λ is.
-        let inside : taken.words < 6 = grind_qf only is in
-        rw is (
-          one_more taken _ places _ took
-            (of_all_below 6 (λ n. can_arrive (in_register (word_register n))) refl _ inside)
-            (omega only) (omega only inside, took.are_few.1)))
-      λ is. rw is (one_more taken _ places _ took refl (omega only) took.are_few)
+-- ## Sizes and alignments
 
-takes_float : (taken : Taken) (places : List Place)
-    → Took taken places
-    → Took (take_next in_float taken) (places ++ [ next_place in_float taken ])
-takes_float taken places took =
-    by_test (ltb taken.floats 8)
-      (λ is.
-        let inside : taken.floats < 8 = grind_qf only is in
-        rw is
-          (one_more taken _ places _ took refl (omega only) (took.are_few.0, omega only inside)))
-      λ is. rw is (takes_word taken places took)
+mod _ (old new : Lowering) (shared : Shared) (term : ℕ) (result : Word) where
+  pub gives_size :
+      MeasuresTerm old new term its_size result
+      → GivesWord old new shared shared (Mir.size_of (Mir.generic term)) result
+  gives_size found = record {
+    is_known = refl;
+    steps = steps_so _ (keeping_loans shared found) λ _ _ _ _ _ _ (same, measured).
+        (same, λ _ _. evaluated_number (open_size_evaluates term measured));
+  }
 
-takes_argument : (passing : Passing) (taken : Taken) (places : List Place)
-    → Took taken places
-    → Took (after_argument passing taken) (places ++ places_for passing taken)
-takes_argument not_passed _ places took = rw (append-nil places) took
-takes_argument in_word taken places took = takes_word taken places took
-takes_argument (in_many_words _) taken places took = takes_word taken places took
-takes_argument by_address taken places took = takes_word taken places took
-takes_argument in_float taken places took = takes_float taken places took
-takes_argument in_two_words taken places took =
-    subst (Took _) (append_assoc places _ _) (takes_word _ _ (takes_word taken places took))
+  pub gives_align :
+      MeasuresTerm old new term its_align result
+      → GivesWord old new shared shared (Mir.align_of (Mir.generic term)) result
+  gives_align found = record {
+    is_known = refl;
+    steps = steps_so _ (keeping_loans shared found) λ _ _ _ _ _ _ (same, measured).
+        (same, λ _ _. evaluated_number (open_align_evaluates term measured));
+  }
 
-took_more : {old new : Slots} {locations more : List At} {passing : Passing}
-    → ListsMore old new locations more passing
-    → Took (taken_of old) (map place_of locations)
-    → Took (taken_of new) (map place_of more)
-took_more {passing} lists took = rw (lists.taken, lists.places) (takes_argument passing _ _ took)
+mod _ {old middle : Lowering} {out : Builder} {term : ℕ} {table result : Word}
+    (lays_out : LaysOut old middle term table) where
+  pub finds_size :
+      LoadsSlot middle.out out table (negsuc 7) result
+      → MeasuresTerm old (record middle { out = out }) term its_size result
+  finds_size loads =
+      finds_so _ (lays_out ▸▸▸ finds_by_acting middle loads)
+        λ _ _ _ _ _ (_, laying, loading, (grows, early, _)).
+          measures_size grows early laying (loading early)
 
-took_first : (is_lent : ℕ → Bool) (old : Lowering) (total : ℕ) (new : Lowering) (it : Parameters)
-    → TakesFirst is_lent old total new it
-    → Took (taken_of it.slots) (map place_of it.locations)
-took_first _ _ zero _ _ (_, listed, _) =
-    rw (listed.taken, listed.places)
-      (record { each = refl; counts = refl; are_few = (omega only, omega only) })
-took_first is_lent old (suc local) _ _ (middle, before, earlier, last) =
-    let took = took_first is_lent old local middle before earlier in
-    elim last [
-      | inl (_, receives) ↦ took_more receives.adds.lists took
-      | inr (_, lends) ↦ took_more lends.adds.lists took
-    ]
+  pub finds_align :
+      FindsAlign middle.out out table result
+      → MeasuresTerm old (record middle { out = out }) term its_align result
+  finds_align aligns =
+      finds_so _ (lays_out ▸▸▸ finds_by_acting middle aligns)
+        λ _ _ _ _ _ (_, laying, raising, (grows, early, _)).
+          raising _ _ _ (Mir.known term) (grows, early) laying
 
-arrive_with : (taken : Taken) (places last : List Place)
-    → Took taken places
-    → all can_arrive last ≡ true
-    → registers_in last ≤ 2
-    → CanArrive (places ++ last)
-arrive_with _ places last took each are_few = record {
-  each = rw (all-append can_arrive places last, took.each) each;
-  are_few = omega only (registers_in-append places last, took.counts, took.are_few, are_few);
+-- ## Addresses
+
+-- The claim, of a call that the pass serves.
+serving : {old new : Lowering} {before after : Shared} {Done : Deed} (Wanted : Deed)
+    → Steps old new before after Done
+    → ((it : Run) (graph : Graph) (from to : Code)
+        → ServesShared it old before
+        → Done it graph from to
+        → Wanted it graph from to)
+    → Steps old new before after Wanted
+serving _ steps implies = record {
+  walks = λ sharing.
+      arrive _ (steps.walks sharing) refl
+        λ it graph from to _ serves. implies it graph from to (serves, sharing.is_generic);
+  same_points = steps.same_points;
+  same_hints = steps.same_hints;
 }
 
-arrive_last :
-    {old new : Lowering} {passing : Passing} {registers : List Reg} (taken : Taken)
-    (first last : List At)
-    → Took taken (map place_of first)
-    → HasAddress old new passing last registers
-    → CanArrive (map place_of ((first ++ last) ++ [ At.Gpr 10 ]))
-arrive_last taken first _ took (in_registers _ _) =
-    rw (append-nil first, map-append) (arrive_with taken _ _ took refl (omega only))
-arrive_last taken first _ took (at_address _ _ _ _) =
-    rw (append_assoc first, map-append) (arrive_with taken _ _ took refl (omega only))
+pub gives_address :
+    (old middle : Lowering) (out : Builder) (shared : Shared) (place : Place) (address : Addr)
+    (result : Word)
+    → IsClosedPlace old shared (place_of place)
+    → FindsAddress old middle place false address
+    → GivesIn middle.out out result (λ _ _. true) (λ world regs. address_at world regs address)
+    → GivesWord old
+        (record middle { out = out })
+        shared shared
+        (Mir.address_of (place_of place))
+        result
+gives_address old middle _ shared place address _ closed finds gives = record {
+  is_known = refl;
+  steps =
+      serving _
+        (steps_then (keeping_loans shared finds.finds) (
+          steps_by_acting shared middle
+            (acts_by_moving (moves_by_computing (when_of_in _ _ gives) nothing Nowhere))))
+        λ it _ _ _ serves (_, (same, found), moved, (grows, _)). (same,
+          λ _ _.
+            let reached = found (closed.holds refl it serves) in
+            address_number grows (place_of place) _ (reached.aborts (scope_of old) omega)
+              (λ known now tree at settled locates _.
+                reached.finds (scope_of old) known now tree at settled locates
+                  λ never. absurd (cc only never))
+              (λ other _ at. address_lasts it other middle.out address _ finds.is_there)
+              λ known now tree _.
+                moved known now tree _ _ (λ _ _ _ _ _ _ _. refl)
+                  λ regs _ last _ _ is_at _ (_, keeps, gave).
+                    gave
+                    ∙ kept_address (count middle.out) _ regs last address finds.is_there
+                        (λ register early. keeps register (inl early))
+                    ∙ is_at);
+}
 
-pub parameters_can_arrive :
-    {old new : Lowering} {before after : Shared} {id : ℕ} {function : Function} {it : Parameters}
-    → HasParts old new before after id function it
-    → CanArrive (map place_of it.locations)
-parameters_can_arrive parts =
-    rw parts.declares.has_locations
-      (arrive_last _ _ _ (took_first _ _ _ _ _ parts.receives) parts.declares.has_address)
+-- ## Variants
 
--- ## Numbers
+abbrev IsHere : Run → (pointer table : Word) (address : ℕ) → Concrete → Tables → Regs → Type 0
+IsHere it pointer table address ty tables regs =
+    IsValueAt (cache_in it tables) regs pointer table address ty
 
-none_numbered : (locations : List At) → map place_of locations ≡ [] → AreNumbered locations
-none_numbered [] _ = omega only
-none_numbered (_ ∷ _) never = absurd (cc only never)
+stays_here : (it : Run) (builder : Builder) (pointer table : Word)
+    → (is_earlier (count builder) pointer ≡ true) × (is_earlier (count builder) table ≡ true)
+    → (scope : Scope) (address : ℕ) (ty : Concrete)
+    → Lasts it scope
+        (taken_by builder)
+        λ now regs _. IsHere it pointer table address ty now.tables regs
+stays_here it builder pointer table there _ _ _ now regs _ later last _ leaves at =
+    value_later it now.tables later.tables leaves.tables (record {
+      is_address =
+          kept_word (count builder) regs last pointer there.0 leaves.registers ∙ at.is_address;
+      is_laid_out =
+          rw (kept_word (count builder) regs last table there.1 leaves.registers) at.is_laid_out;
+    })
 
-first_numbered :
-    (is_lent : ℕ → Bool) (old : Lowering) (total : ℕ) (new : Lowering) (it : Parameters)
-    → TakesFirst is_lent old total new it
-    → AreNumbered it.locations
-first_numbered _ _ zero _ it (_, listed, _) = none_numbered it.locations listed.places
-first_numbered is_lent old (suc local) _ _ (middle, before, earlier, last) =
-    let are = first_numbered is_lent old local middle before earlier in
-    elim last [
-      | inl (_, receives) ↦ receives.adds.lists.numbered are
-      | inr (_, lends) ↦ lends.adds.lists.numbered are
-    ]
+reads_here : {it : Run} {taken : Taken} {from to : Code} {pointer table result : Word}
+    → ReadsVariant it taken from to pointer table result
+    → Rules.ReadsVariant it taken from to (IsHere it pointer table) result
+reads_here {it} code = record {
+  reads = λ known now tree ty address variant may.
+      let tag = ap (λ own. tag_bytes own ty) (is_declared it) in
+      finds_less (code.reads known now tree address ty variant).finds
+        (λ _ bytes shows (is_at, found). (is_at, rw tag may,
+          let place = tag_bytes it.context.declarations ty in
+            let number = load place.size (address + place.start) bytes in
+            rw (tag, load_le-load _ _ bytes shows.0.are_bytes)
+              (ap (λ own. variant_with own ty number) (is_declared it) ∙ found)))
+        λ _ _ _ _. (tt, refl, tt, λ _ _ _ has. has.0 ∙ has.2);
+}
 
-last_numbered :
-    {old new : Lowering} {passing : Passing} {registers : List Reg} (first last : List At)
-    → AreNumbered first
-    → HasAddress old new passing last registers
-    → AreNumbered ((first ++ last) ++ [ At.Gpr 10 ])
-last_numbered first _ are (in_registers _ _) =
-    rw (append-nil first, greatest-append) (omega only are)
-last_numbered first _ are (at_address _ _ _ _) =
-    rw (append_assoc first, greatest-append) (omega only are)
+mod _ (old middle : Lowering) (out : Builder) (before : Shared) (result : Word) where
+  pub gives_variant_at : (place : Place) (pointer table : Word)
+      → IsClosedPlace old before (place_of place)
+      → Locates old middle place pointer table
+      → ReadsOpenVariant middle.out out pointer table result
+      → GivesWord old
+          (record middle { out = out })
+          before before
+          (Mir.variant_at (place_of place))
+          result
+  gives_variant_at place pointer table closed finds reads = record {
+    is_known = refl;
+    steps =
+        serving _
+          (steps_then (keeping_loans before finds.finds) (steps_by_acting before middle reads.acts))
+          λ it _ _ _ serves (_, (same, found), reading, (grows, _)). (same,
+            λ _ _.
+              let reached = found true refl (closed.holds refl it serves) in
+              variant_at_number grows (IsHere it pointer table)
+                (stays_here it middle.out pointer table (finds.finds.is_there, finds.is_there))
+                (reads_here reading) (place_of place) (reached.aborts (scope_of old) omega refl)
+                λ known now tree at settled locates has.
+                  reached.finds (scope_of old) known now tree at settled locates λ _. has);
+  }
 
-pub parameters_are_numbered :
-    {old new : Lowering} {before after : Shared} {id : ℕ} {function : Function} {it : Parameters}
-    → HasParts old new before after id function it
-    → AreNumbered it.locations
-parameters_are_numbered parts =
-    rw parts.declares.has_locations
-      (last_numbered _ _ (first_numbered _ _ _ _ _ parts.receives) parts.declares.has_address)
+  pub gives_variant_of : (after : Shared) (local : ℕ) (value : Located) (loan : Loan)
+      → FindsWhole old middle before after (Operand.Copy local) value loan
+      → ReadsOpenVariant middle.out out value.pointer value.table result
+      → GivesWord old
+          (record middle { out = out })
+          before after
+          (Mir.variant_of (Mir.copy local))
+          result
+  gives_variant_of after local value loan finds reads = record {
+    is_known = refl;
+    steps =
+        steps_so _ (steps_then finds (steps_by_acting after middle reads.acts))
+          λ it _ _ _ _ _ (_, whole, reading, (grows, _)).
+            let (is_local, still, found) = whole local refl in
+            (still.same_loans,
+              λ _ _. rw (← is_local) (
+                variant_of_number grows (IsHere it value.pointer value.table)
+                  (stays_here it middle.out value.pointer value.table
+                    (still.is_there.pointer, still.is_there.table))
+                  (reads_here reading) (loan_of loan)
+                  (record {
+                    finds = λ known now tree ty variant fields settled is_whole.
+                        let has = settled.values loan.local _ is_whole in
+                        let (source, code) =
+                          found.finds known now tree has.ty ty
+                            (λ listed. rw settled.has_loans listed) (ap is_some is_whole) has.exists
+                            (aggregate_type it.context has.ty ty variant fields has.is_typed) in
+                        (found.start known, source,
+                          finds_less code (λ _ _ _ given. given)
+                            λ _ _ _ _. (tt, refl, tt, λ _ _ _ placed. placed.value));
+                  })));
+  }

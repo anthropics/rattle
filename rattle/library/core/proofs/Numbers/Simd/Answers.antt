@@ -1,219 +1,111 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `simd/mask.rt` that the tactic leaves.
+-- The goals of `simd/blocks.rt` and `simd/casts.rt` that the tactic leaves.
 from RattleGenerated.Prelude use ThisTarget
-mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+mod Blocks {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.crate.proofs.Numbers.Simd.Masks use
-    AllFit, FitsIn, first_fits, found_first, in_both, in_either, in_one, inverted
-from Rattle.core.specs.Lemmas.Numbers.Simd use test_bit-bitmask
-from Rattle.core.specs.Numbers.Simd use bitmask
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Syntax use IntTy
-from RattleLanguage.Target use PointerSize, address_space, bits32, bits64
-from RattleSep.Proofs.Operators use count_places-le
-from RattleSep.Statements.Scalars use of_size
-from native.Bits use test_bit_def
-from native.Bool use eqb
-from native.List use get_or, length
-from std.List use List
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.core.crate.proofs.Numbers.Integers.Types use as_signed, to_from
+from Rattle.core.specs.Lemmas.Numbers.Lanes use EachLane, block_before, map_back, same_map
+from Rattle.core.specs.Numbers.Int use signed, unsigned
+from Rattle.core.specs.Numbers.Lanes use SwizzlesBlocks, block
+from RattleIntegers.Integer use pos
+from RattleLanguage.Operators use wrap
+from RattleLanguage.Syntax use IntTy, i16, i32, i64, i8
+from RattleLanguage.Value use from_bits, is_signed, width
+from native.List use drop, get_or, length, take
+from native.Nat use mod-eq_of_lt
+from std.Bool use true
+from std.List use List, map
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub simd-mask-impl-Mask-T-N-test-returns : needs.simd-mask-impl-Mask-T-N-test-returns-goal
-simd-mask-impl-Mask-T-N-test-returns x known =
-    let lanes = x.T-MaskLanes.bools known.args.self.now in
-    let index = known.args.index in
-    ap (λ n. eqb (n / 2 ^ index % 2) 1) known.to_bitmask.ensures.bits
-    ∙ sym (test_bit_def (bitmask lanes) index)
-    ∙ test_bit-bitmask lanes index
+one_more : (size count : ℕ) (table indices old new : List ℕ)
+    → SwizzlesBlocks size count table indices old
+    → block size count new
+      ≡ map (λ index. get_or (block size count table) index 0) (block size count indices)
+    → ((at : ℕ) → at + size ≤ size * count → take size (drop at new) ≡ take size (drop at old))
+    → SwizzlesBlocks size (count + 1) table indices new
+one_more size count table indices _ new earlier own kept i below = elim (lt_or_eq i count below) [
+  | inl before ↦ kept (size * i) (block_before size i count before) ∙ earlier i before
+  | inr same ↦ rw same own
+]
+  where
+    lt_or_eq : (i count : ℕ) → i < count + 1 → i < count ⊎ (i ≡ count)
+    lt_or_eq _ _ below = omega only below
 
-has_room : (size : PointerSize) (n : ℕ) → n ≤ 64 → n < address_space (of_size size)
-has_room bits32 _ small = omega only small
-has_room bits64 _ small = omega only small
+pub simd-blocks-impl-Simd-u8-N-swizzle_dyn_within-loop-i-preserved :
+    needs.simd-blocks-impl-Simd-u8-N-swizzle_dyn_within-loop-i-preserved-goal
+simd-blocks-impl-Simd-u8-N-swizzle_dyn_within-loop-i-preserved g it =
+    let start = it.block_start-start.ensures.value.0 in
+    let is_old = it.as_mut_slice.ensures.before in
+    let is_new = it.as_mut_slice.ensures.after ∙ it.end-value in
+    let own = it.put.ensures.own ∙ it.to_array-3.ensures.value ∙ it.swizzle_dyn-own.ensures.value in
+    (omega only (it.i.is, it.loop-i-test.is),
+      rw (it.i.is, is_new)
+        (one_more g.K it.loop-i.i it.to_array.result it.to_array-2.result it.loop-i.picked
+          it.borrow.new it.loop-i.invariant.1
+          (rw (it.from_slice-block.ensures.value, it.from_slice.ensures.value,
+              it.split_at.ensures.rest, it.split_at-2.ensures.rest, it.as_slice.ensures.value,
+              it.as_slice-2.ensures.value, start)
+            at own)
+          (rw (is_old, start) at it.put.ensures.earlier)))
 
-pub simd-mask-impl-Mask-T-N-first_set-cast-result :
-    needs.simd-mask-impl-Mask-T-N-first_set-cast-result-goal
-simd-mask-impl-Mask-T-N-first_set-cast-result _ known =
-    has_room known.target.pointer_size _
-      (count_places-le 64 λ place. eqb (known.to_bitmask-word.result % 2 ^ (place + 1)) 0)
+-- ---- Casts that keep the bits
 
-pub simd-mask-impl-Mask-T-N-first_set-returns-clause-first :
-    needs.simd-mask-impl-Mask-T-N-first_set-returns-clause-first-goal
-simd-mask-impl-Mask-T-N-first_set-returns-clause-first x known =
-    let it = known.to_bitmask-word.ensures in
-    let mask = x.T-MaskLanes.bools known.args.self in
-    found_first mask known.to_bitmask-word.result it.bits known.if-word-eq0.is
-      (omega only (it.count.0, it.count.1))
+mod _ (t : IntTy) (lanes : List ℕ) {count : ℕ} (counted : length lanes ≡ count)
+    (small : EachLane (λ x. x < 2 ^ width t) 0 count lanes) where
+  are_signed : is_signed t ≡ true → map (λ x. wrap t (pos x)) lanes ≡ map (signed (width t)) lanes
+  are_signed is =
+      same_map _ _ 0 lanes counted
+        λ i below. ap (from_bits t) (mod-eq_of_lt (small i below)) ∙ as_signed t is _
 
-pub simd-mask-impl-Mask-T-N-first_set-returns-clause-fits :
-    needs.simd-mask-impl-Mask-T-N-first_set-returns-clause-fits-goal
-simd-mask-impl-Mask-T-N-first_set-returns-clause-fits x known _ is =
-    let it = known.to_bitmask-word.ensures in
-    let mask = x.T-MaskLanes.bools known.args.self in
-    let first =
-      found_first mask known.to_bitmask-word.result it.bits known.if-word-eq0.is
-        (omega only (it.count.0, it.count.1))
-    in
-    omega only (first_fits mask (sym first ∙ is), it.count.0)
+  go_back : map (unsigned (width t)) (map (λ x. wrap t (pos x)) lanes) ≡ lanes
+  go_back = map_back _ _ 0 lanes counted λ i below.
+      ap (λ n. unsigned (width t) (from_bits t n)) (mod-eq_of_lt (small i below))
+      ∙ to_from t _ (small i below)
 
--- ---- Operators
+pub simd-casts-impl-Simd-u8-N-cast_signed-returns-clause-lanes :
+    needs.simd-casts-impl-Simd-u8-N-cast_signed-returns-clause-lanes-goal
+simd-casts-impl-Simd-u8-N-cast_signed-returns-clause-lanes _ it =
+    it.cast.ensures.value ∙ are_signed i8 _ it.ranges.self!-length it.ranges.self!-lanes refl
 
-fit : (ty : IntTy) (lanes : List ℤ) {count : ℕ}
-    → length lanes ≡ count
-    → ((i : ℕ) → i < count → FitsIn ty (get_or lanes i (pos 0)))
-    → AllFit ty lanes
-fit _ _ counted each i below = each i (omega only (counted, below))
+pub simd-casts-impl-Simd-u8-N-cast_signed-returns-clause-back :
+    needs.simd-casts-impl-Simd-u8-N-cast_signed-returns-clause-back-goal
+simd-casts-impl-Simd-u8-N-cast_signed-returns-clause-back _ it =
+    ap (map (unsigned 8)) it.cast.ensures.value
+    ∙ go_back i8 _ it.ranges.self!-length it.ranges.self!-lanes
 
-pub simd-mask-impl-BitAnd-for-Mask-i8-N-bitand-returns :
-    needs.simd-mask-impl-BitAnd-for-Mask-i8-N-bitand-returns-goal
-simd-mask-impl-BitAnd-for-Mask-i8-N-bitand-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_both IntTy.i8 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i8 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i8 _ b.other!-lanes-length b.other!-lanes-lanes))
+pub simd-casts-impl-Simd-u16-N-cast_signed-returns-clause-lanes :
+    needs.simd-casts-impl-Simd-u16-N-cast_signed-returns-clause-lanes-goal
+simd-casts-impl-Simd-u16-N-cast_signed-returns-clause-lanes _ it =
+    it.cast.ensures.value ∙ are_signed i16 _ it.ranges.self!-length it.ranges.self!-lanes refl
 
-pub simd-mask-impl-BitOr-for-Mask-i8-N-bitor-returns :
-    needs.simd-mask-impl-BitOr-for-Mask-i8-N-bitor-returns-goal
-simd-mask-impl-BitOr-for-Mask-i8-N-bitor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_either IntTy.i8 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i8 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i8 _ b.other!-lanes-length b.other!-lanes-lanes))
+pub simd-casts-impl-Simd-u16-N-cast_signed-returns-clause-back :
+    needs.simd-casts-impl-Simd-u16-N-cast_signed-returns-clause-back-goal
+simd-casts-impl-Simd-u16-N-cast_signed-returns-clause-back _ it =
+    ap (map (unsigned 16)) it.cast.ensures.value
+    ∙ go_back i16 _ it.ranges.self!-length it.ranges.self!-lanes
 
-pub simd-mask-impl-BitXor-for-Mask-i8-N-bitxor-returns :
-    needs.simd-mask-impl-BitXor-for-Mask-i8-N-bitxor-returns-goal
-simd-mask-impl-BitXor-for-Mask-i8-N-bitxor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_one IntTy.i8 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i8 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i8 _ b.other!-lanes-length b.other!-lanes-lanes))
+pub simd-casts-impl-Simd-u32-N-cast_signed-returns-clause-lanes :
+    needs.simd-casts-impl-Simd-u32-N-cast_signed-returns-clause-lanes-goal
+simd-casts-impl-Simd-u32-N-cast_signed-returns-clause-lanes _ it =
+    it.cast.ensures.value ∙ are_signed i32 _ it.ranges.self!-length it.ranges.self!-lanes refl
 
-pub simd-mask-impl-Not-for-Mask-i8-N-not-returns :
-    needs.simd-mask-impl-Not-for-Mask-i8-N-not-returns-goal
-simd-mask-impl-Not-for-Mask-i8-N-not-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    grind_qf (
-      inverted IntTy.i8 refl known.fields_of-self!.lanes
-        (fit IntTy.i8 _ a.self!-lanes-length a.self!-lanes-lanes))
+pub simd-casts-impl-Simd-u32-N-cast_signed-returns-clause-back :
+    needs.simd-casts-impl-Simd-u32-N-cast_signed-returns-clause-back-goal
+simd-casts-impl-Simd-u32-N-cast_signed-returns-clause-back _ it =
+    ap (map (unsigned 32)) it.cast.ensures.value
+    ∙ go_back i32 _ it.ranges.self!-length it.ranges.self!-lanes
 
-pub simd-mask-impl-BitAnd-for-Mask-i16-N-bitand-returns :
-    needs.simd-mask-impl-BitAnd-for-Mask-i16-N-bitand-returns-goal
-simd-mask-impl-BitAnd-for-Mask-i16-N-bitand-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_both IntTy.i16 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i16 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i16 _ b.other!-lanes-length b.other!-lanes-lanes))
+pub simd-casts-impl-Simd-u64-N-cast_signed-returns-clause-lanes :
+    needs.simd-casts-impl-Simd-u64-N-cast_signed-returns-clause-lanes-goal
+simd-casts-impl-Simd-u64-N-cast_signed-returns-clause-lanes _ it =
+    it.cast.ensures.value ∙ are_signed i64 _ it.ranges.self!-length it.ranges.self!-lanes refl
 
-pub simd-mask-impl-BitOr-for-Mask-i16-N-bitor-returns :
-    needs.simd-mask-impl-BitOr-for-Mask-i16-N-bitor-returns-goal
-simd-mask-impl-BitOr-for-Mask-i16-N-bitor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_either IntTy.i16 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i16 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i16 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-BitXor-for-Mask-i16-N-bitxor-returns :
-    needs.simd-mask-impl-BitXor-for-Mask-i16-N-bitxor-returns-goal
-simd-mask-impl-BitXor-for-Mask-i16-N-bitxor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_one IntTy.i16 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i16 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i16 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-Not-for-Mask-i16-N-not-returns :
-    needs.simd-mask-impl-Not-for-Mask-i16-N-not-returns-goal
-simd-mask-impl-Not-for-Mask-i16-N-not-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    grind_qf (
-      inverted IntTy.i16 refl known.fields_of-self!.lanes
-        (fit IntTy.i16 _ a.self!-lanes-length a.self!-lanes-lanes))
-
-pub simd-mask-impl-BitAnd-for-Mask-i32-N-bitand-returns :
-    needs.simd-mask-impl-BitAnd-for-Mask-i32-N-bitand-returns-goal
-simd-mask-impl-BitAnd-for-Mask-i32-N-bitand-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_both IntTy.i32 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i32 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i32 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-BitOr-for-Mask-i32-N-bitor-returns :
-    needs.simd-mask-impl-BitOr-for-Mask-i32-N-bitor-returns-goal
-simd-mask-impl-BitOr-for-Mask-i32-N-bitor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_either IntTy.i32 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i32 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i32 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-BitXor-for-Mask-i32-N-bitxor-returns :
-    needs.simd-mask-impl-BitXor-for-Mask-i32-N-bitxor-returns-goal
-simd-mask-impl-BitXor-for-Mask-i32-N-bitxor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_one IntTy.i32 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i32 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i32 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-Not-for-Mask-i32-N-not-returns :
-    needs.simd-mask-impl-Not-for-Mask-i32-N-not-returns-goal
-simd-mask-impl-Not-for-Mask-i32-N-not-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    grind_qf (
-      inverted IntTy.i32 refl known.fields_of-self!.lanes
-        (fit IntTy.i32 _ a.self!-lanes-length a.self!-lanes-lanes))
-
-pub simd-mask-impl-BitAnd-for-Mask-i64-N-bitand-returns :
-    needs.simd-mask-impl-BitAnd-for-Mask-i64-N-bitand-returns-goal
-simd-mask-impl-BitAnd-for-Mask-i64-N-bitand-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_both IntTy.i64 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i64 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i64 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-BitOr-for-Mask-i64-N-bitor-returns :
-    needs.simd-mask-impl-BitOr-for-Mask-i64-N-bitor-returns-goal
-simd-mask-impl-BitOr-for-Mask-i64-N-bitor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_either IntTy.i64 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i64 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i64 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-BitXor-for-Mask-i64-N-bitxor-returns :
-    needs.simd-mask-impl-BitXor-for-Mask-i64-N-bitxor-returns-goal
-simd-mask-impl-BitXor-for-Mask-i64-N-bitxor-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    let b = known.ranges-fields_of-other! in
-    grind_qf (
-      in_one IntTy.i64 refl known.fields_of-self!.lanes known.fields_of-other!.lanes
-        (fit IntTy.i64 _ a.self!-lanes-length a.self!-lanes-lanes)
-        (fit IntTy.i64 _ b.other!-lanes-length b.other!-lanes-lanes))
-
-pub simd-mask-impl-Not-for-Mask-i64-N-not-returns :
-    needs.simd-mask-impl-Not-for-Mask-i64-N-not-returns-goal
-simd-mask-impl-Not-for-Mask-i64-N-not-returns _ known =
-    let a = known.ranges-fields_of-self! in
-    grind_qf (
-      inverted IntTy.i64 refl known.fields_of-self!.lanes
-        (fit IntTy.i64 _ a.self!-lanes-length a.self!-lanes-lanes))
+pub simd-casts-impl-Simd-u64-N-cast_signed-returns-clause-back :
+    needs.simd-casts-impl-Simd-u64-N-cast_signed-returns-clause-back-goal
+simd-casts-impl-Simd-u64-N-cast_signed-returns-clause-back _ it =
+    ap (map (unsigned 64)) it.cast.ensures.value
+    ∙ go_back i64 _ it.ranges.self!-length it.ranges.self!-lanes

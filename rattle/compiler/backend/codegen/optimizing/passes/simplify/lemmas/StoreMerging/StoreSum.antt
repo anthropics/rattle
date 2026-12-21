@@ -1,181 +1,93 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The sum that merge_rows compares: a displacement and a number of bytes, as words.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.specs.Tags.Width use the_tag
-from Rattle.machine.types use Width
-from Rattle.mid.types use Addr, Inst, Operand
-from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌
-from RattleLemmas.Integers use extent
-from RattleLemmas.Proofs.Integers use +ℤ_comm, extent-+ℤ, zero-+ℤ
-from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb, le_of_Passes-leb, lt_of_Passes-ltb
-from RattleLemmas.Proofs.Widths use to_ℤ-of_ℤ, to_ℤ-pos
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use FitsSigned, bits, bytes, of_ℤ, sign_place, to_ℤ, w32, w64
-from native.Bool use eqb, leb, ltb
-from std.Bool use not, true
+-- The table of writers as note_writers fills it.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.bits_theory.specs.Lemmas.Loops use either
+from Rattle.ids.types use Run
+from Rattle.mid.specs.TheConstants use REGS
+from Rattle.mid.types use Func, Inst
+from Rattle.simplify.specs.Merging use OneMerge, Writers, writer_of
+from Rattle.simplify.types use cleanup-stores-Tables as Tables, link-Link as Link
+from Rattle.simplify_theory.specs.Uses use output
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from native.List use get_or, get_or-set_same, length, set
+from std.Bool use Bool, false, true≢false
+from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mag_on : (z : ℤ) (b : ℕ) → extent (z +ℤ pos b) ≤ extent z + b
-mag_on z b = extent-+ℤ z (pos b)
+abbrev row_in : Link → ℕ
+row_in Link.End = 0
+row_in (Link.Row r) = r
 
-fits_on : (d : ℤ) (n : ℕ) → FitsSigned w32 d → n < 2 ^ 40 → FitsSigned w64 (d +ℤ pos n)
-fits_on d n f l = record { fits = omega (mag_on d n, f.fits) }
+pub row_of : {a b : ℕ} → Link.Row a ≡ Link.Row b → a ≡ b
+row_of e = ap row_in e
 
-pub wide_of : (d : ℤ) → FitsSigned w32 d → FitsSigned w64 (to_ℤ w32 (of_ℤ w32 d))
-wide_of d f = rw (to_ℤ-of_ℤ w32 d f) (record { fits = omega f.fits })
+abbrev pub noted : Tables → ℕ → ℕ → Tables
+noted t d row = record { writer = set t.writer d (Link.Row row); taken = t.taken }
 
-pub sum_fits : (d : ℤ) (by : ℕ)
-    → FitsSigned w32 d
-    → by < 2 ^ 32
-    → FitsSigned w64 (to_ℤ w64 (of_ℤ w64 (to_ℤ w32 (of_ℤ w32 d))) +ℤ to_ℤ w64 by)
-sum_fits d by f h =
-    let wide : FitsSigned w64 d = record { fits = omega f.fits } in
-    let low : by < 2 ^ sign_place w64 = omega in
-    rw (to_ℤ-of_ℤ w32 d f, to_ℤ-of_ℤ w64 d wide, to_ℤ-pos w64 by low) (fits_on d by f omega)
+-- one row noted: what holds of the table holds with it
+pub noted_step : (f : Func) (t₀ t : Tables) (d row : ℕ) (run : Run)
+    → f.nregs ≤ REGS
+    → length t.writer ≡ REGS
+    → Writers f t
+    → ((r x : ℕ)
+        → writer_of t r ≡ Link.Row x
+        → (writer_of t₀ r ≡ Link.Row x) ⊎ ((run.first ≤ x) × (x < row)))
+    → row < f.ninsts
+    → output (get_or f.insts row Inst.Nop) ≡ some d
+    → d < f.nregs
+    → run.first ≤ row
+    → row + 1 ≤ run.first + run.len
+    → t.taken ≡ t₀.taken
+    → (run.first ≤ row + 1)
+      × (row + 1 ≤ run.first + run.len)
+      × Writers f (noted t d row)
+      × ((r x : ℕ)
+          → writer_of (noted t d row) r ≡ Link.Row x
+          → (writer_of t₀ r ≡ Link.Row x) ⊎ ((run.first ≤ x) × (x < row + 1)))
+      × ((noted t d row).taken ≡ t₀.taken)
+noted_step f t₀ t d row run room len writers seen near out low first high taken =
+    let near_d : d < length t.writer = omega in
+    let at_d : writer_of (noted t d row) d ≡ Link.Row row =
+      get_or-set_same t.writer d (Link.Row row) Link.End near_d in
+    let away : (r : ℕ) → ¬ (r ≡ d) → writer_of (noted t d row) r ≡ writer_of t r =
+      λ r o. get_or-set_other t.writer d r (Link.Row row) Link.End o in
+    (omega, high,
+      λ r x n e.
+        either ((x < f.ninsts) × (output (get_or f.insts x Inst.Nop) ≡ some r)) r d
+          (λ l. writers r x n (sym (away r omega) ∙ e))
+          λ l.
+            either ((x < f.ninsts) × (output (get_or f.insts x Inst.Nop) ≡ some r)) d r
+              (λ l₂. writers r x n (sym (away r omega) ∙ e))
+              λ l₂.
+                let same : r ≡ d = omega in
+                let row_x : row ≡ x = row_of (sym at_d ∙ rw same at e) in
+                rw (same, ← row_x) (near, out),
+      λ r x e.
+        either ((writer_of t₀ r ≡ Link.Row x) ⊎ ((run.first ≤ x) × (x < row + 1))) r d
+          (λ l. ⊎_elim (λ u. inl u) (λ u. inr (u.0, omega u.1)) (seen r x (sym (away r omega) ∙ e)))
+          λ l.
+            either ((writer_of t₀ r ≡ Link.Row x) ⊎ ((run.first ≤ x) × (x < row + 1))) d r
+              (λ l₂.
+                ⊎_elim (λ u. inl u) (λ u. inr (u.0, omega u.1)) (seen r x (sym (away r omega) ∙ e)))
+              λ l₂.
+                let same : r ≡ d = omega in
+                let row_x : row ≡ x = row_of (sym at_d ∙ rw same at e) in
+                inr (rw (← row_x) first, rw (← row_x) omega),
+      taken)
 
-pub sum_is_lem : (d : ℤ) (by : ℕ)
-    → FitsSigned w32 d
-    → by < 2 ^ 32
-    → to_ℤ w64 (of_ℤ w64 (to_ℤ w64 (of_ℤ w64 (to_ℤ w32 (of_ℤ w32 d))) +ℤ to_ℤ w64 by))
-      ≡ d +ℤ to_ℤ w64 by
-sum_is_lem d by f h =
-    let wide : FitsSigned w64 d = record { fits = omega f.fits } in
-    to_ℤ-of_ℤ w64 _ (sum_fits d by f h) ∙ rw (to_ℤ-of_ℤ w32 d f, to_ℤ-of_ℤ w64 d wide)
+-- nothing changed
+pub one_none : (f : Func) (t : Tables) (first row : ℕ) → OneMerge f f t t first row false
+one_none f t first row = (λ e. (refl, refl), λ e. absurd (true≢false (sym e)))
 
--- the test that two widths are the same
-pub Width-tag : (a b : Width) → Passes (eqb (the_tag a) (the_tag b)) → a ≡ b
-Width-tag Width.W8 Width.W8 t = refl
-Width-tag Width.W8 Width.W16 t = absurd t
-Width-tag Width.W8 Width.W32 t = absurd t
-Width-tag Width.W8 Width.W64 t = absurd t
-Width-tag Width.W16 Width.W8 t = absurd t
-Width-tag Width.W16 Width.W16 t = refl
-Width-tag Width.W16 Width.W32 t = absurd t
-Width-tag Width.W16 Width.W64 t = absurd t
-Width-tag Width.W32 Width.W8 t = absurd t
-Width-tag Width.W32 Width.W16 t = absurd t
-Width-tag Width.W32 Width.W32 t = refl
-Width-tag Width.W32 Width.W64 t = absurd t
-Width-tag Width.W64 Width.W8 t = absurd t
-Width-tag Width.W64 Width.W16 t = absurd t
-Width-tag Width.W64 Width.W32 t = absurd t
-Width-tag Width.W64 Width.W64 t = refl
-
-abbrev is_wide : Width → ℕ
-is_wide Width.W64 = 1
-is_wide Width.W8 = 0
-is_wide Width.W16 = 0
-is_wide Width.W32 = 0
-
-tag_W8 : Width.W8 ≡ Width.W64 → ⊥
-tag_W8 e = omega (ap is_wide e)
-
-tag_w16 : Width.W16 ≡ Width.W64 → ⊥
-tag_w16 e = omega (ap is_wide e)
-
-tag_w32 : Width.W32 ≡ Width.W64 → ⊥
-tag_w32 e = omega (ap is_wide e)
-
-pub Width-not : (w : Width) → Passes (not (eqb (the_tag w) 3)) → ¬ (w ≡ Width.W64)
-Width-not Width.W8 t e = absurd (tag_W8 e)
-Width-not Width.W16 t e = absurd (tag_w16 e)
-Width-not Width.W32 t e = absurd (tag_w32 e)
-Width-not Width.W64 t e = absurd t
-
-pub bytes_small : (w : Width) → bytes (width w) < 2 ^ 32
-bytes_small Width.W8 = omega
-bytes_small Width.W16 = omega
-bytes_small Width.W32 = omega
-bytes_small Width.W64 = omega
-
-pub bits_small : (w : Width) → 0 < bits (width w)
-bits_small Width.W8 = omega
-bits_small Width.W16 = omega
-bits_small Width.W32 = omega
-bits_small Width.W64 = omega
-
-pub bits-le : (w : Width) → bits (width w) ≤ 64
-bits-le Width.W8 = omega
-bits-le Width.W16 = omega
-bits-le Width.W32 = omega
-bits-le Width.W64 = omega
-
-abbrev width_in : Inst → Width
-width_in (Inst.Store w a s) = w
-width_in Inst.Nop = Width.W8
-width_in (Inst.Move v1 v2) = Width.W8
-width_in (Inst.Bin v1 v2 v3 v4 v5) = Width.W8
-width_in (Inst.Div v1 v2 v3 v4 v5) = Width.W8
-width_in (Inst.Un v1 v2 v3 v4) = Width.W8
-width_in (Inst.Zext v1 v2 v3) = Width.W8
-width_in (Inst.Sext v1 v2 v3 v4) = Width.W8
-width_in (Inst.AssumeFits v1 v2 v3) = Width.W8
-width_in (Inst.AssumeIs v2 v3 v1) = Width.W8
-width_in (Inst.Set v1 v2) = Width.W8
-width_in (Inst.Select v1 v2 v3 v4) = Width.W8
-width_in (Inst.Lea v1 v2) = Width.W8
-width_in (Inst.Load v1 v2 v3) = Width.W8
-width_in (Inst.Copy v1 v2 v3 v4) = Width.W8
-width_in (Inst.Bulk v1 v2 v3 v4) = Width.W8
-width_in (Inst.FloatBin v1 v2 v3 v4 v5) = Width.W8
-width_in (Inst.Three v1 v3 v4 v5 v2) = Width.W8
-width_in (Inst.Block v1 hi v3 v4 v5 v2) = Width.W8
-width_in (Inst.Lanes v1 v2 v3 v4 v5) = Width.W8
-width_in (Inst.Address v3 v2) = Width.W8
-width_in (Inst.FloatNeg v1 v2 v3) = Width.W8
-width_in (Inst.IntToFloat v1 v2 v3 v4) = Width.W8
-width_in (Inst.FloatToInt v1 v2 v3 v4) = Width.W8
-width_in (Inst.FloatToFloat v1 v2 v3) = Width.W8
-width_in (Inst.Call v1 v2 v3) = Width.W8
-width_in (Inst.Havoc v1) = Width.W8
-
-abbrev addr_in : Addr → Inst → Addr
-addr_in d (Inst.Store w a s) = a
-addr_in d Inst.Nop = d
-addr_in d (Inst.Move v1 v2) = d
-addr_in d (Inst.Bin v1 v2 v3 v4 v5) = d
-addr_in d (Inst.Div v1 v2 v3 v4 v5) = d
-addr_in d (Inst.Un v1 v2 v3 v4) = d
-addr_in d (Inst.Zext v1 v2 v3) = d
-addr_in d (Inst.Sext v1 v2 v3 v4) = d
-addr_in d (Inst.AssumeFits v1 v2 v3) = d
-addr_in d (Inst.AssumeIs v2 v3 v1) = d
-addr_in d (Inst.Set v1 v2) = d
-addr_in d (Inst.Select v1 v2 v3 v4) = d
-addr_in d (Inst.Lea v1 v2) = d
-addr_in d (Inst.Load v1 v2 v3) = d
-addr_in d (Inst.Copy v1 v2 v3 v4) = d
-addr_in d (Inst.Bulk v1 v2 v3 v4) = d
-addr_in d (Inst.FloatBin v1 v2 v3 v4 v5) = d
-addr_in d (Inst.Three v1 v3 v4 v5 v2) = d
-addr_in d (Inst.Block v1 hi v3 v4 v5 v2) = d
-addr_in d (Inst.Lanes v1 v2 v3 v4 v5) = d
-addr_in d (Inst.Address v3 v2) = d
-addr_in d (Inst.FloatNeg v1 v2 v3) = d
-addr_in d (Inst.IntToFloat v1 v2 v3 v4) = d
-addr_in d (Inst.FloatToInt v1 v2 v3 v4) = d
-addr_in d (Inst.FloatToFloat v1 v2 v3) = d
-addr_in d (Inst.Call v1 v2 v3) = d
-addr_in d (Inst.Havoc v1) = d
-
--- a row read three times: one store
-pub store_of : {x : Inst} {w w₂ w₃ : Width} {a a₂ a₃ : Addr} {s s₂ s₃ : Operand}
-    → x ≡ Inst.Store w a s
-    → x ≡ Inst.Store w₂ a₂ s₂
-    → x ≡ Inst.Store w₃ a₃ s₃
-    → x ≡ Inst.Store w a₂ s₃
-store_of {x} {w} {w₂} {w₃} {a} {a₂} {a₃} {s} {s₂} {s₃} e₁ e₂ e₃ =
-    let on_w : w₃ ≡ w = ap width_in (sym e₃ ∙ e₁) in
-    let on_a : a₃ ≡ a₂ = ap (addr_in a₂) (sym e₃ ∙ e₂) in rw (← on_w, ← on_a) e₃
-
-pub eq_of : {a b : ℕ} → eqb a b ≡ true → a ≡ b
-eq_of {a} {b} e = eq_of_Passes-eqb a b (rw e tt)
-
-pub the_le : (a b : ℕ) → leb a b ≡ true → a ≤ b
-the_le a b e = le_of_Passes-leb a b (rw e tt)
-
-pub the_lt : (a b : ℕ) → ltb a b ≡ true → a < b
-the_lt a b e = lt_of_Passes-ltb a b (rw e tt)
+-- a merge of a later row is a merge above the first
+pub one_from : (f f' : Func) (t t' : Tables) (first last row : ℕ) (r : Bool)
+    → first ≤ last
+    → OneMerge f f' t t' last row r
+    → OneMerge f f' t t' first row r
+one_from f f' t t' first last row r low one = (one.0,
+    λ e.
+      let (last₂, w, ad, ad₂, s, s₂, word, shift, l, pr, rep, good, writers, moved) = one.1 e in
+      (last₂, w, ad, ad₂, s, s₂, word, shift, omega, pr, rep, good, writers, moved))

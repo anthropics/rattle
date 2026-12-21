@@ -1,179 +1,81 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
--- What operands put in the fields of an instruction.
-use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
-use X86.Base.Size.{Size16To32, Size16Up}
-use X86.Decode.Head.{Dialect, Dialect-apx, Head}
-use X86.Decode.Line.{When}
-use X86.Encode.Address.{baseOf, indexOf}
-use X86.Init.{
-  Bool, List, Nat, Option, [], addNat, divNat, false, modNat, mulNat, none, some, true, !◌, ◌%◌,
-  ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌==◌, ◌||◌,
-}
-use X86.State.Regs.{Gpr, Gpr-number, Seg}
+-- Bytes that decode alike on every processor with at least the features of a given one.
+use X86.Base.Bits.{Byte}
+use X86.Config.Config.{CpuModel-avx10Version, CpuModel-has}
+use X86.Config.Config.Vendor.{amd, intel}
+use X86.Config.Feature.{Feature, eqFeature}
+use X86.Config.Vmx.{VmxSupport-absent}
+use X86.Decode.Head.{Dialect}
+use X86.Encode.Encoder.{best, everyWidth, forms}
+use X86.Encode.Form
+use X86.Encode.Form.{Form}
+use X86.Encode.Operands.{Need}
+use X86.Init.{Bool, List, Nat, Option, [], eqBits, eqList, false, true, ◌#◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌}
+use X86.State.Mode
+use X86.State.Mode.{Mode}
 use X86.Std.List
 use X86.Std.Option
-use X86.Syntax.Operand.{AddrOrigin, Encoding, Length, Rep, Rounding, Scale, eqEncoding}
+use X86.Syntax.Instr.{Instr}
 
-pub data RegField : Type 0 where
-  gpr : (n : Nat) → RegField
-  -- SPL, BPL, SIL and DIL need REX; AH, CH, DH and BH exclude it.
-  withRex : (n : Nat) → RegField
-  noRex : (n : Nat) → RegField
-  vec : (n : Nat) → RegField
-  -- A number written as is, with no further rule.
-  plain : (n : Nat) → RegField
+-- `d` can do all that `base` can, with the same code size. Vendor and segments may differ.
+pub record Dialect-Extends (d base : Dialect) : Type 0 where
+  pub codeSize : Mode.codeSize d.mode ≡ Mode.codeSize base.mode
+  pub vex : Mode.hasVex base.mode ≡ true → Mode.hasVex d.mode ≡ true
+  pub features : (f : Feature) → CpuModel-has base.cpu f ≡ true → CpuModel-has d.cpu f ≡ true
+  pub avx10 : CpuModel-avx10Version base.cpu ≤ CpuModel-avx10Version d.cpu
+  pub apx : base.apxEnabled ≡ true → d.apxEnabled ≡ true
 
-pub data RmField : Type 0 where
-  inOpcode : (r : RegField) → RmField
-  reg : (r : RegField) → RmField
-  mem : (origin : AddrOrigin) (disp : Bits 64) (sib : Bool) → RmField
-  vsib : (base : Option Gpr) (index : Nat) (scale : Scale) (disp : Bits 64) → RmField
-
--- What an operand asks of the rest of the instruction.
-pub data Need : Type 0 where
-  holds : (c : When) → Need
-  fails : (c : When) → Need
-  either : (c d : When) → Need
-  encoding : (e : Encoding) → Need
-  notEncoding : (e : Encoding) → Need
-  -- The MMX form of an opcode that also has an SSE form. The MMX form has no prefix.
-  mmx notMmx : Need
-  noRounding tracked : Need
-  -- The operand cannot be written.
-  impossible : Need
-
-pub record Operands : Type 0 where
-  -- The size that prefix 66 selects.
-  pub size : Option Size16To32
-  pub addressSize : Option Size16Up
-  pub seg : Option Seg
-  pub rep : Option Rep
-  -- Added to the opcode.
-  pub low : Nat
-  pub reg : Option RegField
-  pub vvvv : Option RegField
-  pub rm : Option RmField
-  pub length : Option Length
-  pub rounding : Option Rounding
-  pub mask : Option (Bits 3)
-  pub w : Bool
-  pub lock : Bool
-  pub noTrack : Bool
-  pub zeroing : Bool
-  pub broadcast : Bool
-  pub nd : Bool
-  -- The bits of opcode and ModRM that an x87 instruction records.
-  pub recorded : Option (Bits 11)
-  pub imm : List Byte
-  pub needs : List Need
-
-unfoldable pub blank : Operands
-blank = record {
-  size = none;
-  addressSize = none;
-  seg = none;
-  rep = none;
-  low = 0;
-  reg = none;
-  vvvv = none;
-  rm = none;
-  length = none;
-  rounding = none;
-  mask = none;
-  w = false;
-  lock = false;
-  noTrack = false;
-  zeroing = false;
-  broadcast = false;
-  nd = false;
-  recorded = none;
-  imm = [];
-  needs = [];
+-- A processor with just these features.
+unfoldable pub baseline : (m : Mode) (features : List Feature) → Dialect
+baseline m features = record {
+  cpu = record {
+    vendor = intel;
+    cpuid = λ _ _. record { eax = 0 # 32; ebx = 0 # 32; ecx = 0 # 32; edx = 0 # 32 };
+    result = λ _ n _. 0 # n;
+    lacksMsr = λ _. true;
+    features = List.contains features;
+    vmx = VmxSupport-absent;
+  };
+  mode = m;
+  apxEnabled = false;
+  allSegments = false;
 }
 
--- If both set an optional field, the first wins.
-unfoldable pub merge : (a b : Operands) → Operands
-merge a b = record {
-  size = Option.or a.size b.size;
-  addressSize = Option.or a.addressSize b.addressSize;
-  seg = Option.or a.seg b.seg;
-  rep = Option.or a.rep b.rep;
-  low = a.low + b.low;
-  reg = Option.or a.reg b.reg;
-  vvvv = Option.or a.vvvv b.vvvv;
-  rm = Option.or a.rm b.rm;
-  length = Option.or a.length b.length;
-  rounding = Option.or a.rounding b.rounding;
-  mask = Option.or a.mask b.mask;
-  w = a.w || b.w;
-  lock = a.lock || b.lock;
-  noTrack = a.noTrack || b.noTrack;
-  zeroing = a.zeroing || b.zeroing;
-  broadcast = a.broadcast || b.broadcast;
-  nd = a.nd || b.nd;
-  recorded = Option.or a.recorded b.recorded;
-  imm = a.imm ++ b.imm;
-  needs = a.needs ++ b.needs;
-}
+-- The need still holds on a processor with more features. One that asks for a condition to fail
+-- may not.
+unfoldable pub Need-lasts : Need → Bool
+Need-lasts (Need.fails _) = false
+Need-lasts _ = true
 
-unfoldable pub join : (parts : List Operands) → Operands
-join parts = List.foldr merge blank parts
+-- The forms whose needs still hold on a processor with more features.
+unfoldable pub lastingForms : (i : Instr) → List Form
+lastingForms i = List.filter (λ x. List.all x.operands.needs Need-lasts) (forms i)
 
-unfoldable pub RegField-number : RegField → Nat
-RegField-number (gpr n) = n
-RegField-number (withRex n) = n
-RegField-number (noRex n) = n
-RegField-number (vec n) = n
-RegField-number (plain n) = n
+-- The dialect with each vendor and each treatment of segments.
+unfoldable pub variations : (base : Dialect) → List Dialect
+variations base =
+    List.flatMap
+      (λ v.
+        List.map (λ allSegments. record base { cpu.vendor = v; allSegments = allSegments })
+          [ false, true ])
+      [ intel, amd ]
 
-unfoldable pub RegField-needsRex : RegField → Bool
-RegField-needsRex (withRex _) = true
-RegField-needsRex _ = false
+-- The form's bytes, if every variation decodes them to the instruction: it allows the form, or
+-- another lasting form with the same bytes.
+unfoldable pub portableBytes :
+    (base : Dialect) (i : Instr) (least : Nat) (f : Form) → Option (List Byte)
+portableBytes base i least f =
+    Option.filter
+      (λ bytes. List.all (variations base) λ d.
+        Form.valid d f
+        || List.contains (List.filterMap (Form.bytes least d) (lastingForms i)) bytes)
+      (Form.bytes least base f)
 
-unfoldable pub RegField-fits : (d : Dialect) (h : Head) → RegField → Bool
-RegField-fits d h (gpr n) = n <ᵇ 16 || Dialect-apx d
-RegField-fits d h (withRex _) = h.rex
-RegField-fits d h (noRex _) = ! h.rex
-RegField-fits d h (vec n) = n <ᵇ 16 || h.encoding == Encoding.evex
-RegField-fits d h (plain _) = true
+-- The encodings that decode to the instruction on either vendor and with more features.
+unfoldable pub portableEncodings : (base : Dialect) (i : Instr) → List (List Byte)
+portableEncodings base i = everyWidth (portableBytes base i) (lastingForms i)
 
-unfoldable pub RmField-register : RmField → RegField
-RmField-register (inOpcode r) = r
-RmField-register (reg r) = r
-RmField-register _ = plain 0
-
-unfoldable pub RmField-isRegister : RmField → Bool
-RmField-isRegister (reg _) = true
-RmField-isRegister _ = false
-
-unfoldable pub RmField-isMemory : RmField → Bool
-RmField-isMemory (mem _ _ _) = true
-RmField-isMemory (vsib _ _ _ _) = true
-RmField-isMemory _ = false
-
-unfoldable pub RmField-base : RmField → Option Gpr
-RmField-base (mem origin _ _) = baseOf origin
-RmField-base (vsib base _ _ _) = base
-RmField-base _ = none
-
--- The number whose upper bits are B3 and B4.
-unfoldable pub RmField-baseNumber : RmField → Nat
-RmField-baseNumber (reg (vec n)) = n % 16
-RmField-baseNumber (inOpcode r) = RegField-number r
-RmField-baseNumber (reg r) = RegField-number r
-RmField-baseNumber rm = Option.getD (Option.map Gpr-number (RmField-base rm)) 0
-
--- The number whose upper bits are X3 and X4. X3 is the fifth bit of a vector register.
-unfoldable pub RmField-indexNumber : RmField → Nat
-RmField-indexNumber (reg (vec n)) = n / 16 * 8
-RmField-indexNumber (mem origin _ _) = Option.getD (Option.map Gpr-number (indexOf origin)) 0
-RmField-indexNumber (vsib _ index _ _) = index % 16
-RmField-indexNumber _ = 0
-
--- EVEX keeps the fifth bit of a VSIB index where it keeps that of `vvvv`.
-unfoldable pub RmField-vectorIndex : RmField → Option RegField
-RmField-vectorIndex (vsib _ index _ _) = some (vec (index / 16 * 16))
-RmField-vectorIndex _ = none
+-- One of the portable encodings, chosen as by `encode`.
+unfoldable pub encodePortably : (base : Dialect) (i : Instr) → Option (List Byte)
+encodePortably base i = best (portableBytes base i 0) (lastingForms i)

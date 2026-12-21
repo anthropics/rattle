@@ -2,193 +2,127 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Access
-public import X86.Sem.Stack
-public import X86.State.Descriptor
+public import X86.Machine.Walk
+public import X86.Machine.Prog
+public import X86.State.Mode
 
-/-! The ways a segment register changes. A load reads the 8-byte descriptor that its selector names,
-checks it, marks it accessed and keeps its fields. SDM 3A 3.4.5 and 6.6, APM 2 4.7 and 4.8. -/
+/-! Every memory operand is an offset into one of six segments. Segmentation checks the offset
+and adds the segment's base, giving a linear (virtual) address. In 64-bit mode all bases but
+those of FS and GS count as zero, and unused top address bits must repeat the sign ("canonical").
+A data address may first lose a tag kept in those bits, and the sign may separate user from kernel
+addresses. SDM 3A 3.4, 4.3, 4.4, 6.3 and 6.4, APM 2 4.5, 4.12 and 5.10. -/
 
 @[expose] public section
 namespace X86
-open Sem
 
-/-- Whether the fault for a table entry at a refused address usually names nothing. -/
-def Sem.namesNothing (startsCanonical : Bool) : Exception → Sem Bool
-  | .invalidTss _ => quirk .taskSlotUnnamed
-  | _ => do return startsCanonical && (← quirk .straddlingEntryUnnamed)
+def Segment.allows (s : Segment) : AccessKind → Bool
+  | .read | .shadowRead => s.readable
+  | .write | .shadowWrite => s.writable
+  | .execute => true
 
-/-- Bytes of a system table; `outside` is raised if they pass its limit. A refused address
-raises it too, or a protection fault that names nothing. -/
-def SystemTable.locate (t : SystemTable) (offset size : Nat) (kind : AccessKind)
-    (outside : Exception) : Sem Loc := do
-  let r ← regs
-  let width := r.systemWidth
-  let start := width.wrap (t.base + Bits.ofNat 64 offset)
-  let refused : Sem Unit := do
-    let unnamed ← usually .errorCodeFree (← namesNothing (Segmentation.canonical r start) outside)
-    raise (if unnamed then outside.withoutIndex else outside)
-  raiseIf (t.limit.toNat + 1 <ᵇ offset + size) outside
-  whenShownIf (baseCheck width) (!Segmentation.canonicalBase r t.base) refused
-  locateLinear r start size ⟨kind, .implicit, width⟩ refused
+namespace Segmentation
 
-def SystemTable.read (t : SystemTable) (n offset : Nat) (outside : Exception) :
-    Sem (Bits n) := do
-  load n (← t.locate offset (n / 8) .read outside)
+/-- The address fits the width that CR4.LA57 selects. -/
+def canonical (r : Regs) (la : Bits 64) : Bool := canonicalAt r.cr4.linearBits la
 
-namespace Sem
+abbrev lastByte (la : Bits 64) (size : Nat) : Bits 64 := la + Bits.ofNat 64 (size - 1)
 
-/-- The 8 bytes `k` entries after the one `s` names. After INIT the local table has a null
-selector but is not empty, and may be used. SDM 3A 12.1.1, APM 2 14.1.3. -/
-def readDescriptor (s : Selector) (k : Nat) (external : Bool) : Sem Descriptor := do
-  let r ← regs
-  let missing := Exception.generalProtection ⟨.segment s, external⟩
-  raiseIf s.isNull missing
-  whenShownIf .nullLdtrRefused (s.isLocal && r.ldtr.selector.isNull) (raise missing)
-  let index := s.index.toNat + k
-  let wraps ← showsIf .tableIndexWraps (index == 8192)
-  return ⟨← (s.table r).read 64 (if wraps then 0 else 8 * index) missing⟩
+def canonicalRange (r : Regs) (la : Bits 64) (size : Nat) : Bool :=
+  canonical r la && canonical r (lastByte la size)
 
-/-- `none` in place of a protection fault. One that names nothing may be raised. -/
-def findDescriptor (s : Selector) (k : Nat) : Sem (Option Descriptor) :=
-  onFault (do return some (← readDescriptor s k false)) fun e =>
-    match e.protectionIndex with
-    | none => raise e
-    | some .none => do
-      whenShown .refusedProbeFaults (raise e)
-      pure none
-    | some _ => pure none
+/-- CR4.LA57 widens a base only in long mode. -/
+def canonicalBase (r : Regs) (base : Bits 64) : Bool :=
+  if r.efer.lma then canonical r base else canonicalAt 48 base
 
-def markDescriptor {n : Nat} (loc : Loc) (f : Bits n → Bits n) : Sem (Bits n) := do
-  unlessShown .markKeepsBuffer (fence .drain)
-  implicitRmw loc f
+/-- The bit below the tag is copied over it. Intel keeps bit 63; AMD's tag is the top seven bits. -/
+def untag (r : Regs) (la : Bits 64) : Bits 64 :=
+  if r.efer.uaie then Bits.sext 64 (la.slice 0 57)
+  else (Bits.sext 64 (la.slice 0 (r.tagStart la))).setBit 63 la.msb
 
-/-- Mark one bit of the type unless the descriptor is `spared`, and return `known` with the bytes
-that the write replaced. The whole descriptor may be written, as one lock. SDM 3A 11.1.2.1. -/
-def markType (s : Selector) (external : Bool) (bit : Nat) (v : Bool) (known : Bits 64)
-    (spared : Bits 64 → Bool) : Sem (Bits 64) := do
-  let mark := fun (d : Bits 64) => if spared d then d else d.setBit (40 + bit) v
-  let outside := Exception.generalProtection ⟨.segment s, external⟩
-  let table := s.table (← regs)
-  let start := 8 * s.index.toNat
-  let split := crossesLine (table.base.toNat + start) 8
-  let place := fun offset size =>
-    let loc := table.locate (start + offset) size .write outside
-    if split then lockingBus loc else loc
-  let markByte : Sem (Bits 64) := do
-    let typeByte ← place 5 1
-    when split reportBusLock
-    let old ← markDescriptor typeByte fun (b : Byte) => (mark (known.splice 40 b)).slice 40 8
-    pure (known.splice 40 old)
-  let checked := if bit == 0 then shows .descriptorCheckedWhole else showsBare .taskCheckedWhole
-  if !(← checked) then markByte
-  else do
-    when split (maybe checkSplitLock)
-    let whole ← place 0 8
-    when (crossesLine (whole.headD 0) 8) do
-      checkSplitLock
-      whenShownIf .markLocksBus (← detectsBusLocks) (noteBusLock (whole.headD 0) 8)
-    if ← anyBool then markByte else markDescriptor whole mark
+def tagged (r : Regs) (la : Bits 64) : Bool := r.ignoresTags && untag r la != la
 
-/-- Returns whether the task was busy. -/
-def markBusy (s : Selector) (busy : Bool) : Sem Bool := do
-  pure ((← markType s false 1 busy 0#64 fun _ => false).bit 41)
+/-- CR4.LASS gives the lower half of the addresses to user code and the upper half to the kernel. -/
+def wrongHalf (r : Regs) (acc : Access) (la : Bits 64) : Bool :=
+  if acc.isUser then la.msb else !la.msb && (acc.isFetch || guardsUserPages r.paging acc)
 
-/-- Accept a segment that is `valid`; `absent` is raised if it is not present. A descriptor that
-changed before its mark may be used, and checked, as it was at the mark, and left unmarked if it
-is refused. -/
-def admitSegment (s : Selector) (external : Bool) (valid : Segment → Bool)
-    (absent : ErrorCode → Exception) (d : Descriptor) : Sem Segment := do
-  let code : ErrorCode := ⟨.segment s, external⟩
-  let checked := fun (x : Descriptor) => do
-    raiseIf (x.isSystem || !valid (x.segment s)) (.generalProtection code)
-    raiseIf (!x.present) (absent code)
-    pure (x.segment s)
-  let first ← checked d
-  let refused := fun (x : Descriptor) => x.isSystem || !valid (x.segment s) || !x.present
-  let spares ← showsIf .systemChecksReorder (!d.accessed)
-  let marked ← if d.accessed then pure d.bits
-    else markType s external 0 true d.bits fun x => spares && refused ⟨x⟩
-  if spares || (← showsIf .systemChecksReorder (marked != d.bits)) then checked ⟨marked⟩
-  else pure first
+def lassViolation (r : Regs) (acc : Access) (la : Bits 64) (size : Nat) : Bool :=
+  r.cr4.lass && r.efer.lma && [la, lastByte la size].any (wrongHalf r acc)
 
-def loadSegment (s : Selector) (external : Bool) (valid : Segment → Bool)
-    (absent : ErrorCode → Exception) : Sem Segment := do
-  admitSegment s external valid absent (← readDescriptor s 0 external)
+def fault : Seg → Exception
+  | .ss => .stackFault .zero
+  | _ => .generalProtection .zero
 
-/-- In the 8086 modes a selector is an address divided by 16. The limit and type stay.
-SDM 3B 23.1.1, APM 2 4.1. -/
-def realSegment (seg : Seg) (s : Selector) : Sem Segment := do
-  pure { (← regs).segment seg with selector := s, base := Bits.zext 64 (s.toBits ++ 0#4) }
+abbrev refuse (seg : Seg) : Prog (Bits 64) := .exit (.raise (fault seg))
 
-/-- For the current level and mode. Only privileged 64-bit code may have a null stack segment. -/
-def loadStack (s : Selector) : Sem Segment := do
-  let r ← regs
-  let nullAllowed := r.in64BitMode && !r.inUserMode
-  if s.isNull && nullAllowed && (s.rpl == r.cpl || (← quirk .nullStackIgnoresRpl)) then
-    pure { Segment.null r.cpl with selector := s }
-  else loadSegment s false (fun d => d.writable && d.dpl == r.cpl && s.rpl == r.cpl) .stackFault
+/-- Under `d` the fault is #GP even for SS. -/
+abbrev refuseUnder (d : Choice) (seg : Seg) : Prog (Bits 64) := do
+  refuse (if ← Prog.shows d then .ds else seg)
 
-/-- The base after a null selector is loaded over `old`: `usual`, or on AMD without
-`nullSelectorClearsBase`, `old` or 0 as `d` decides. APM 2 4.5.1 and 4.5.3. -/
-def nullBase (d : Choice) (old usual : Bits 64) : Sem (Bits 64) := do
-  let loose := (← quirk .nullSelectorBaseLoose) && !(← cpu).has .nullSelectorClearsBase
-  if loose then do pure (if ← shows d then old else 0#64) else pure usual
+def longModeBase (r : Regs) : Seg → Bits 64
+  | .fs => r.fs.base
+  | .gs => r.gs.base
+  | _ => 0#64
 
-def loadData (seg : Seg) (s : Selector) : Sem Segment := do
-  let cpl := (← regs).cpl
-  if s.isNull then do
-    let base ← nullBase .nullSelectorKeepsBase ((← regs).segment seg).base 0#64
-    pure { Segment.null s.rpl with base := base }
-  else loadSegment s false (fun d => d.readable && d.usableAt cpl) .segmentNotPresent
+/-- The linear address of `offset`, before any check. -/
+def start (r : Regs) (seg : Seg) (offset : Bits 64) : Bits 64 :=
+  r.addressWidth.wrap
+    ((if r.in64BitMode then longModeBase r seg else (r.segment seg).base) + offset)
 
-def setSegment (seg : Seg) (s : Segment) : Sem Unit := modifyRegs fun r => r.setSegment seg s
+abbrev instructionStart (r : Regs) : Bits 64 := start r .cs r.rip
 
-def swapGs : Sem Unit :=
-  modifyRegs fun r => { r with gs.base := r.kernelGsBase, kernelGsBase := r.gs.base }
+/-- Base and offset are negative, and the last byte is not. -/
+def wrapsUp (base offset : Bits 64) (size : Nat) : Bool :=
+  base.msb && offset.msb && !(lastByte (base + offset) size).msb
 
-/-- Make a segment null as a side effect of a transfer. It usually keeps its base. -/
-def dropSegment (seg : Seg) : Sem Unit := do
-  let s := (← regs).segment seg
-  let base ← nullBase .droppedSegmentKeepsBase s.base s.base
-  setSegment seg { s with selector := .null ring0, kind := .unusable, base := base }
+def checked (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) :=
+  if canonicalRange r la size then .ret la else refuse seg
 
-/-- A selector in a wider slot, with any bits above it. -/
-def padded (s : Selector) : Sem (Bits 64) := do return (← anyBits 48) ++ s.toBits
+/-- A data address under Intel's tags. The address of the last byte may be untagged and checked on
+its own. An access that wraps to address zero may fault (Intel erratum SRF41). -/
+def checkedData (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) := do
+  let first ← checked r seg (untag r la) size
+  let last := lastByte la size
+  let refused ← if canonical r (untag r last) && Bits.ule la last then pure false
+    else .shows .lastByteChecked
+  if refused then refuse seg else pure first
 
-def noteFarTransfer : Sem Unit := do when (← quirk .farTransferEndsMonitor) (setMonitored [])
+/-- A data address under AMD's tags, which only DS and ES accept. SS may raise #GP instead of #SS.
+APM 2 5.10.2, AMD erratum 1453. -/
+def checkedUpper (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) := do
+  let valid := [la, lastByte la size].all fun x => canonical r (untag r x)
+  if canonicalRange r la size || !valid then checked r seg la size
+  else if seg == .ds || seg == .es then do
+    let refused ← if canonicalRange r (untag r la) size then pure false else .shows .lastByteChecked
+    if refused then refuse seg else pure (untag r la)
+  else refuseUnder .taggedSsRaisesGp seg
 
-def jumpReal (cs : Selector) (rip : Bits 64) : Sem Unit := do
-  noteFarTransfer
-  setSegment .cs (← realSegment .cs cs)
-  jump rip
+/-- In 64-bit mode. -/
+def flat (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat) (kind : AccessKind) :
+    Prog (Bits 64) :=
+  let la := start r seg offset
+  if kind == .execute || !r.ignoresTags then checked r seg la size
+  else if r.efer.uaie then checkedUpper r seg la size
+  else checkedData r seg la size
 
-/-- An exit from narrower code may clear the upper half of RSP. -/
-def mayDropUpperRsp : Sem Unit := do
-  let r ← regs
-  whenShownIf .upperRspDropped (!r.in64BitMode && r.gpr.get .rsp >>> 32 != 0#64) clearUpperRsp
+/-- Outside 64-bit mode. The 8086 modes read any code segment, and write code through CS. -/
+def segmented (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat)
+    (kind : AccessKind) : Prog (Bits 64) := do
+  let s := r.segment seg
+  let inside := s.contains offset.toNat (offset.toNat + (size - 1))
+  let loose := !inside && s.contains 0 (2 ^ 32 - 1)
+  let based := s.base.field 0 32 != 0 && kind != .execute
+  let excused ← Prog.showsIf (if based then .basedLimitWraps else .largestLimitWraps) loose
+  let allowed := s.allows kind || (r.in8086Mode && s.isCode && (seg == .cs || kind == .read))
+  if allowed && (inside || excused) then pure (start r seg offset)
+  else if seg != .ss || s.readable then refuse seg
+  else refuseUnder .nullSsRaisesGp seg
 
-/-- Load CS, which selects the mode. Entering 64-bit code may clear the upper half of RSP.
-In a guest it need not, as an entry may have loaded that half. -/
-def selectCode (cs : Segment) (cpl : Bits 2) : Sem Unit := do
-  let old ← regs
-  let from32 := old.cs.codeSize == .code32 && stackBits old == 32
-  let clear := if old.virt.inGuest then maybe clearUpperRsp else clearUpperRsp
-  noteFarTransfer
-  modifyRegs fun r => { r with cs := { cs with selector.rpl := cpl }, cpl := cpl }
-  when (!old.in64BitMode && (← regs).in64BitMode && old.gpr.get .rsp >>> 32 != 0#64) do
-    if from32 || (← quirk .narrowEntryClearsRsp) then unlessShown .upperRspFree clear
-    else whenShown .upperRspDropped clearUpperRsp
+/-- The linear address of the `size` bytes at `offset` in `seg`. -/
+def linear (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat) (kind : AccessKind) :
+    Prog (Bits 64) :=
+  match r.mode with
+  | .long64 => flat r seg offset size kind
+  | _ => segmented r seg offset size kind
 
-/-- Entering 64-bit code from narrower code leaves the upper halves of RAX to RDI undefined,
-though processors keep them. SDM 1 3.4.1.1, APM 1 3.1.2.4. -/
-def widenFrom (old : Regs) : Sem Unit := do
-  when (!old.in64BitMode && (← regs).in64BitMode) (usuallyKeepUpperHalves .upperHalvesLost)
-
-def setCode (cs : Segment) (cpl : Bits 2) : Sem Unit := do
-  let old ← regs
-  selectCode cs cpl
-  widenFrom old
-
-end Sem
+end Segmentation
 end X86

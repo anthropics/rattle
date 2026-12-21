@@ -1,46 +1,57 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a borrowed value doesn't live long enough
+  --> downcasts.rs:12:1
+   |
+12 | }
+   | ^
+note: the borrow is at downcasts.rs:11:30
+   |
+11 |     let _erased: &dyn Any = &&byte;
+   |                              ^^^^^
 
-//! A downcast can't lengthen or shorten a lifetime.
+error: a lifetime may not live long enough
+  --> downcasts.rs:15:5
+   |
+15 |     value.downcast_ref()
+   |     ^^^^^^^^^^^^^^^^^^^^
 
-use std::any::{Any, TypeId};
-use std::cell::Cell;
+error: a lifetime may not live long enough
+  --> downcasts.rs:19:5
+   |
+19 |     value.downcast_ref::<Cell<&'a u8>>().unwrap().set(byte);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn hides_a_short_borrow() {
-    let byte = 1u8;
-    let _erased: &dyn Any = &&byte;
-}
+error: a lifetime may not live long enough
+  --> downcasts.rs:23:5
+   |
+23 |     TypeId::of::<Option<&'a u8>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn outlives_its_source(value: &dyn Any) -> Option<&'static u8> {
-    value.downcast_ref()
-}
+error: this is mutably borrowed while it is already borrowed
+  --> downcasts.rs:28:18
+   |
+28 |     let second = value.downcast_mut::<u8>().unwrap();
+   |                  ^^^^^
+note: the borrow is at downcasts.rs:27:17
+   |
+27 |     let first = value.downcast_mut::<u8>().unwrap();
+   |                 ^^^^^
 
-fn writes_a_short_borrow<'a>(value: &'a dyn Any, byte: &'a u8) {
-    value.downcast_ref::<Cell<&'a u8>>().unwrap().set(byte);
-}
+error: a lifetime may not live long enough
+  --> downcasts.rs:37:5
+   |
+37 |     TypeId::of::<Box<dyn Part + 'a>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn names_a_short_borrow<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Option<&'a u8>>()
-}
+error: a lifetime may not live long enough
+  --> downcasts.rs:41:5
+   |
+41 |     TypeId::of::<Box<dyn Holds<'a> + 'static>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn borrows_twice(value: &mut dyn Any) {
-    let first = value.downcast_mut::<u8>().unwrap();
-    let second = value.downcast_mut::<u8>().unwrap();
-    *first = *second;
-}
+error: a lifetime may not live long enough
+  --> downcasts.rs:45:5
+   |
+45 |     TypeId::of::<Box<dyn Iterator<Item = &'a u8> + 'static>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-trait Part {}
-
-trait Holds<'a> {}
-
-fn names_a_dyn_that_borrows<'a>(_part: &(dyn Part + 'a)) -> TypeId {
-    TypeId::of::<Box<dyn Part + 'a>>()
-}
-
-fn names_a_short_argument<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Box<dyn Holds<'a> + 'static>>()
-}
-
-fn names_a_short_item<'a>(_byte: &'a u8) -> TypeId {
-    TypeId::of::<Box<dyn Iterator<Item = &'a u8> + 'static>>()
-}
+found 8 errors

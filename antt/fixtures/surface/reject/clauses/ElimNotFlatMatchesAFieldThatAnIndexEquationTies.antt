@@ -1,64 +1,48 @@
--- expect: reject [TypeMismatch] f
+-- expect: reject [IndexEquationNotSolved] cast
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: a constructor pattern stands where the indices have already decided the value
--- also: [TypeMismatch] fx
--- also: [TypeMismatch] deeper
--- also: [TypeMismatch] beneath
--- also: [TypeMismatch] g
--- also: [DependsOnUnadmitted] use
--- code: match-constructor-pattern-at-a-decided-value f
--- code: match-constructor-pattern-at-a-decided-value fx
--- code: match-constructor-pattern-at-a-decided-value deeper
--- code: match-constructor-pattern-at-a-decided-value beneath
--- code: match-constructor-pattern-at-a-decided-value g
--- An `elim` expression at `Vec ℕ (suc m)` with a constructor pattern on the FIELD that the index equation ties to the context's `m`: `cons {n = zero}
--- x xs`. The equation solves the field, `n ≔ m`, and `m` has no constructor at its head, nor may it be split: it is bound outside the match (matches
--- §4.7, last row). Whether the field is implicit or explicit makes no difference.
--- The remedy, clauses: accept/clauses/ElimNotFlatMatchesAFieldThatAnIndexEquationTiesTwin.
+-- message: all that is in scope at an `elim` expression is bound outside the match, where nothing is solved
+-- also: [IndexEquationNotSolved] cast3
+-- also: [IndexEquationNotSolved] cast3'
+-- also: [IndexEquationNotSolved] cast4
+-- code: match-no-step-solves-the-equation cast
+-- code: match-no-step-solves-the-equation cast3
+-- code: match-no-step-solves-the-equation cast3'
+-- code: match-no-step-solves-the-equation cast4
+-- `yes refl` is a nested pattern that would make the context's `a` and `b` one. All that is in scope at an `elim` expression is bound outside the
+-- match, where nothing is solved, so `a ≗ b` has no step (matches §12.2). It is so wherever the form stands and whatever its cases take
+-- as arguments: `cast3`, `cast3'` and `cast4`, three ways round that the old refusal (`TypeMismatch`, at `v`) advised, are refused alike. The remedy
+-- is `cast2`, by clauses, which is admitted.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data Vec : ℕ → Type 0 where
+  vnil : Vec zero
+  vcons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
 
-data Vex (A : Type 0) : ℕ → Type 0 where
-  vnil : Vex A zero
-  vcons : (n : ℕ) → A → Vex A n → Vex A (suc n)
+data M (A : Type 0) : Type 0 where
+  no : M A
+  ju : A → M A
 
-data P : (m : ℕ) → Vec ℕ (suc m) → Type 0 where
-  p : (m : ℕ) → (v : Vec ℕ (suc m)) → P m v
+data D (A : Type 0) : Type 0 where
+  yes : A → D A
+  nope : (A → ⊥) → D A
 
-abbrev f : (m : ℕ) → Vec ℕ (suc m) → ℕ
-f m v = elim v [ cons {n = zero} x xs ↦ x | cons {n = suc k} x xs ↦ k ]
+abbrev cast : (a b : ℕ) → D (Id ℕ a b) → Vec a → M (Vec b)
+cast a b d v = elim d [ yes refl ↦ ju v | nope _ ↦ no ]
 
-abbrev fx : (m : ℕ) → Vex ℕ (suc m) → ℕ
-fx m v = elim v [ vcons zero x xs ↦ x | vcons (suc k) x xs ↦ k ]
+abbrev cast2 : (a b : ℕ) → D (Id ℕ a b) → Vec a → M (Vec b)
+cast2 a b (yes refl) v = ju v
+cast2 a b (nope _) v = no
 
--- two matches down the field
-abbrev deeper : (m : ℕ) → Vec ℕ (suc m) → ℕ
-deeper m v = elim v [ cons {n = zero} x xs ↦ x | cons {n = suc zero} x xs ↦ x | cons {n = suc (suc k)} x xs ↦ k ]
+abbrev cast3 : (a b : ℕ) → D (Id ℕ a b) → Vec a → M (Vec b)
+cast3 a b d = elim d [ yes refl ↦ λ v. ju v | nope _ ↦ λ v. no ]
 
--- a match by index equations BENEATH the match on the field: the unifier looks at the definitions from above after each of its steps, and
--- must move none of them
-abbrev beneath : (m : ℕ) → Vec ℕ (suc m) → ℕ
-beneath m v = elim v [ cons {n = zero} x xs ↦ x | cons {n = suc k} x (cons y ys) ↦ y ]
+abbrev cast3' : (a b : ℕ) → D (Id ℕ a b) → Vec a → M (Vec b)
+cast3' a b d v =
+  let g : Vec a → M (Vec b) = elim d [ yes refl ↦ λ w. ju w | nope _ ↦ λ w. no ]
+  in g v
 
--- a goal that depends on the variable and on the scrutinee
-abbrev g : (m : ℕ) → (v : Vec ℕ (suc m)) → P m v
-g m v = elim v [ cons {n = zero} x xs ↦ p zero (cons x xs) | cons {n = suc k} x xs ↦ p (suc k) (cons x xs) ]
-
-abbrev one : ℕ
-one = suc zero
-
-abbrev two : ℕ
-two = suc one
-
-abbrev v3 : Vec ℕ (suc two)
-v3 = cons zero (cons zero (cons zero nil))
-
--- 2 (the head), 0, 1, 0, 0, 2 (the head), 1 (the second)
-abbrev «use» : ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
-«use» = (f zero (cons two nil), f one (cons zero (cons zero nil)), f two v3, fx one (vcons one zero (vcons zero zero vnil)), deeper two v3, beneath zero (cons two nil), beneath one (cons zero (cons one nil)))
+abbrev cast4 : (a b : ℕ) → D (Id ℕ a b) → Vec a → M (Vec b)
+cast4 a b d v = elim d [ yes e ↦ elim e [ refl ↦ ju v ] | nope _ ↦ no ]

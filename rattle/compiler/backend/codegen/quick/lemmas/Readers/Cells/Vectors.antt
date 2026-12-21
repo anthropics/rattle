@@ -1,174 +1,134 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading and writing a variable that has a vector.
+-- The functions of `fold/bytes.rt`, as steps of a run that knows its variables.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Adding use Appends, Computes, Has, extracted, ideal, the_word
-from Rattle.flat.specs.Cells use ReadsCells, ReadsPart, ReadsVector, Works, WritesVector, vectors_of
-from Rattle.flat.specs.Lemmas.Readers.Cells.Layout use as_vectors, as_words, vector_is_inside
-from Rattle.flat.specs.Lemmas.Readers.Cells.Pairs use widened_covers
-from Rattle.flat.specs.Lemmas.Readers.Cells.Pieces use adds_more
-from Rattle.flat.specs.Lemmas.Readers.Cells.Spans use is_short
-from Rattle.flat.specs.Lemmas.Readers.Cells.Words use extracts
-from Rattle.flat.specs.Lemmas.Readers.Cells.Working use
-    scene, works_both, works_computing, works_getting, works_quietly, works_setting, works_so,
-    works_then
-from Rattle.flat.specs.Open use Gets, Sets, count
-from Rattle.flat.types use builder-Builder as Builder, cells-Cells as Table
-from Rattle.flat_ir.specs.Lemmas.Equations use get_lane_result
-from Rattle.flat_ir.specs.Meaning use is_as
-from Rattle.flat_ir.specs.Program use Placement, is_lane
-from Rattle.flat_ir.specs.Words use Word, moved_down
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Cells use Cells, ReadsIn, loaded
-from Rattle.flat_rules.specs.Lemmas.Bytes use covers_on, cut_more, moved_byte, widened_from
-from Rattle.flat_rules.specs.Lemmas.Cells use covers_of
-from Rattle.flat_rules.specs.Lemmas.Giving use has_any
-from Rattle.flat_rules.specs.Lemmas.Going use by_setting, goes_so, goes_then
-from Rattle.flat_rules.specs.Lemmas.Pointing use more_still
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Adding use Computes, Does, Finds, Has, extracted, ideal, the_word
+from Rattle.flat.specs.Lemmas.Readers.Cells.Working use yields
+from Rattle.flat.specs.Open use IsEnd, count
+from Rattle.flat.types use builder-Builder as Builder
+from Rattle.flat_ir.specs.Lemmas.Equations use from_float_result, insert_result
+from Rattle.flat_ir.specs.Meaning use State, is_as, value
+from Rattle.flat_ir.specs.Operators use is_wide
+from Rattle.flat_ir.specs.Words use
+    Word, inserted, low_part, moved_down, plain, unknown, unless_blank
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Cells use Cells
+from Rattle.flat_rules.specs.Lemmas.Bytes use
+    Covers, above_part, below_part, blank_at, blank_or_made, covers_same, covers_unknown, cut,
+    in_low_part, in_part, inserted_less, is_whole, low_part_less
+from Rattle.flat_rules.specs.Lemmas.Giving use Adds, HasMore, Scene, read, same_value
+from Rattle.flat_rules.specs.Lemmas.Going use Goes, Ready, goes_so
+from Rattle.flat_rules.specs.Lemmas.Pointing use more_still, same_word
+from Rattle.flat_stages.specs.Building use IsMore, the_value_as
 from RattleFunction.Proofs.Blocks use by_test
-from native.Bool use eqb, leb, ltb
-from native.List use length
-from std.Bool use Bool, false, true, ◌&&◌
-from std.Logic use ◌⊎◌
-from std.Path use refl, subst⁻¹, ◌∙◌, ◌≡◌
+from native.Bool use leb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Option use some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (it : Table) (old new : Builder) (offset : ℕ) where
-  abbrev variable : ℕ
-  variable = it.first + offset / 16
+pub low_part_is_less : (width : ℕ) (word : Word) → IsMore (low_part width word unknown) word
+low_part_is_less width word =
+    low_part_less width word unknown word (λ _ _ _. covers_same refl) λ _ _ _. covers_unknown _
 
-  pub reads_vector :
-      (result : ℕ) → Gets old new variable result false → ReadsVector old new it offset result
-  reads_vector result gets (cells, (_, aligned, fits), floats) =
-      let inside = vector_is_inside it offset (omega only fits) in
-      let exists : variable < length old.variables = omega only (inside, cells.are_listed) in
-      let suits = gets.suits cells.values in
-      let works = works_getting (vectors_of it) gets exists in
-      (suits.has,
-        works_so _ works λ whole ends claim placement symbol now bytes ready are_in.
-          let begun = works.builds.back whole ends in
-          let float = begun.begins.floats variable (floats variable (omega only, inside)) in
-          let side : is_as whole placement true result ≡ true =
-            rw float at (suits.side whole placement ends.is_shaped ends.begins) in
-          goes_so (scene ends placement symbol) (claim (scene ends placement symbol) refl now ready)
-            λ _ _ (adds, held). (adds, now.variables variable, rw side held,
-              λ index early.
-                let (same, byte) : ((offset + index) / 16 ≡ offset / 16)
-                    × ((offset + index) % 16 ≡ index) =
-                  omega only (aligned, early) in
-                rw (same, byte) at (are_in (offset + index) (omega only (early, fits)))))
+low_part_is_kept : (width : ℕ) (word above : Word)
+    → IsMore (low_part width word unknown) (unless_blank width word (low_part width word above))
+low_part_is_kept width word above =
+    low_part_less width word unknown _
+      (λ i inside _.
+        blank_or_made width i word _ (word i) (blank_at width i word inside)
+          (covers_same (sym (in_low_part width i word above inside))))
+      λ _ _ _. covers_unknown _
 
-  pub writes_vector :
-      (value : ℕ) → Sets old new variable value false → WritesVector old new it offset value
-  writes_vector value sets (cells, (_, aligned, fits)) _ =
-      let inside = vector_is_inside it offset (omega only fits) in
-      works_so _
-        (works_setting (vectors_of it) sets (omega only, inside)
-          (omega only (inside, cells.are_listed)))
-        λ _ ends (next, is_set) placement symbol now bytes less found ready are_in (held, whole).
-          let here = rw (← ready.is_at) at is_set in
-          let scene_here = scene ends placement symbol in
-          rw next (
-            goes_so scene_here
-              (by_setting scene_here now (count old) ready found (rw here refl) (rw here held))
-              λ _ _ (is_changed, adds).
-                let changed = rw here at is_changed in
-                (record {
-                  adds = adds;
-                  others = λ other beside.
-                      let differs : eqb other variable ≡ false = grind_qf only (beside, inside) in
-                      rw (changed, differs) refl;
-                },
-                  λ at small.
-                    by_test (leb offset at && ltb at (offset + 16))
-                      (λ is_new.
-                        let (same, byte, early) : (eqb (it.first + at / 16) variable ≡ true)
-                            × (at % 16 ≡ at - offset)
-                            × (at - offset < 16) =
-                          grind_qf only (is_new, aligned) in
-                        rw (is_new, changed, same, byte) (whole (at - offset) early))
-                      λ is_old.
-                        let differs : eqb (it.first + at / 16) variable ≡ false =
-                          grind_qf only (is_old, aligned) in
-                        rw (is_old, changed, differs) (are_in at small)))
+pub low_part_is_cut : (width : ℕ) (is_signed : Bool) (word : Word)
+    → IsMore (low_part width word unknown) (cut width is_signed word)
+low_part_is_cut width _ word =
+    by_test (is_whole width) (λ whole. rw whole (low_part_is_kept width word _))
+      λ other. rw other (same_word _)
 
-mod _ (it : Table) (offset width : ℕ) (is_signed : Bool) where
-  abbrev Loads : (old new : Builder) (result : ℕ) → Cells → Type 0
-  Loads old new result cells =
-      Has new result
-      × Works old new cells λ whole.
-        (placement : Placement) (symbol : ℕ → ℕ)
-        → ReadsIn whole placement symbol (count old) (count new) cells offset
-            (loaded width is_signed) (the_word result whole placement symbol)
+pub inserted_more : (start width : ℕ) (word other part above higher : Word)
+    → ((i : ℕ) → i < start → i < 8 → Covers (word i) (other i))
+    → ((i : ℕ) → start + width ≤ i → i < 8 → Covers (above i) (higher i))
+    → IsMore (inserted word start width part above) (inserted other start width part higher)
+inserted_more start width word other part above higher below over =
+    inserted_less word start width part above _
+      (λ i early inside.
+        rw (below_part other start width part higher i early) (below i early inside))
+      (λ i there _. covers_same (sym (in_part other start width part higher i there)))
+      λ i late inside. rw (above_part other start width part higher i late) (over i late inside)
 
-  pub reads_words : (old new : Builder) (result : ℕ)
-      → it.are_vectors ≡ false
-      → ReadsCells old new it offset width is_signed result
-      → ReadsPart old new it offset width is_signed result
-  reads_words old new result narrow reads (cells, access, _) =
-      subst⁻¹ (Loads old new result) (as_words it narrow) (reads (cells, access))
+mod _ (it : Scene) where
+  pub is_value : (is_float : Bool) (index : ℕ) (now : State) (found : Word)
+      → read it now (the_value_as is_float index) ≡ some found
+      → value it.whole it.placement now index ≡ some found
+  is_value is_float index _ _ is_found =
+      by_test (is_as it.whole it.placement is_float index) (λ is_so. rw is_so at is_found)
+        λ is_not. absurd (cc only (rw is_not at is_found))
 
-  pub peeks : (old one two new : Builder) (whole half result : ℕ)
-      → it.are_vectors ≡ true
-      → Gets old one (it.first + offset / 16) whole false
-      → Appends one two
-          (record (ideal Kind.GetLane 8 (offset / 8 % 2) whole 0 0) { class = 8 })
-          half
-      → (Has two half → Computes two new result (extracted half (offset % 8) width is_signed))
-      → ReadsPart old new it offset width is_signed result
-  peeks old _ _ new whole half result are gets takes computes (cells, access, may) =
-      let variable = it.first + offset / 16 in
-      let lane = offset / 8 % 2 in
-      let op : Op = record (ideal Kind.GetLane 8 lane whole 0 0) { class = 8 } in
-      let short = is_short it offset width access in
-      let in_half = (may are).0 in
-      let inside = vector_is_inside it offset (omega only (access.2, short)) in
-      let suits = gets.suits cells.values in
-      let first = works_getting (vectors_of it) gets (omega only (inside, cells.are_listed)) in
-      let (has_half, second) =
-        works_computing (vectors_of it) takes (has_any _ _ suits.has) (refl, refl, refl) refl in
-      let made = computes has_half in
-      let last = works_quietly (vectors_of it) made.0 λ _ _. tt in
-      let is_one : is_lane op ≡ true =
-        let few : (lane ≡ 0) ⊎ (lane ≡ 1) = omega only in grind_qf only few in
-      subst⁻¹ (Loads old new result) (as_vectors it are) (made.1,
-        works_then _ first (works_both _ second last)
-          λ program ends early (later, _) placement symbol now bytes ready are_in.
-            let here = scene ends placement symbol in
-            let (is_half, to_half) = later here refl in
-            let side : is_as program placement true whole ≡ true =
-              grind_qf only (rw is_half at (ends.is_shaped.sides_are_right half)) in
-            let word : is_as program placement false half ≡ true = rw is_half (grind_qf only) in
-            let part : Word = λ i. now.variables variable (lane * 8 + i) in
-            goes_then here (early here refl now ready) λ s1 ready1 (adds1, held).
-              goes_then here
-                (to_half s1 (widened_from 8 false part) ready1
-                  (get_lane_result program placement s1 symbol op refl
-                      ∙ rw (is_one, side, held) refl,
-                    refl))
-                λ s2 ready2 (adds2, found).
-                  goes_so here
-                    (extracts here (vectors_of it) ends s2 ready2 half (offset % 8) width result
-                      is_signed (widened_from 8 false part) made (rw word found) (short.0, in_half))
-                    λ _ _ (adds3, (value, is_value, more)).
-                      (adds_more here (ready, ready1, first.builds.follows.is_longer) adds1
-                          (adds_more here (ready1, ready2, second.builds.follows.is_longer) adds2
-                            adds3),
-                        value, is_value,
-                        more_still
-                          (rw short.2 at (
-                            cut_more width is_signed (λ index. bytes (offset + index))
-                              (moved_down (offset % 8) (widened_from 8 false part)) short.0
-                              λ i below.
-                                let (same, byte, low) : ((offset + i) / 16 ≡ offset / 16)
-                                    × ((offset + i) % 16 ≡ lane * 8 + (i + offset % 8))
-                                    × (i + offset % 8 < 8) =
-                                  omega only (below, in_half) in
-                                rw (moved_byte (offset % 8) i (widened_from 8 false part) low) (
-                                  covers_on
-                                    (covers_of (
-                                      rw (same, byte) at
-                                        (are_in (offset + i) (omega only (below, access.2)))))
-                                    (widened_covers part (i + offset % 8) low))))
-                          (rw short.2 at more)))
+  pub word_stays : {now later : State} (b : Builder) (index : ℕ)
+      → Has b index
+      → IsEnd b it.whole
+      → count b ≤ now.position
+      → Adds it now later
+      → read it later (the_word index) ≡ read it now (the_word index)
+  word_stays _ index has ends late adds =
+      let early = (has it.whole it.is_shaped ends.begins).0 in
+      rw (same_value it index adds (omega only (early, late))) refl
+
+  abbrev pub Gives : (new : Builder) → State → (result : ℕ) → Word → Type 0
+  Gives new now result less =
+      Goes it (count new) now
+        λ later. Adds it now later × HasMore less (read it later (the_word result))
+
+  pub gives_less : (new : Builder) (now : State) (result : ℕ) {less more : Word}
+      → IsMore less more
+      → Gives new now result more
+      → Gives new now result less
+  gives_less _ _ _ fewer gives =
+      goes_so it gives
+        λ _ _ (adds, (found, is_found, more)). (adds, (found, is_found, more_still fewer more))
+
+  mod _ (cells : Cells) {old new : Builder} (ends : IsEnd new it.whole) (now : State)
+      (ready : Ready it (count old) now) where
+    pub makes_word : (source width result : ℕ) (held : Word)
+        → Does old new result Kind.FromFloat width 0 source 0 0
+          × Finds old new (the_word result) (the_word source)
+        → value it.whole it.placement now source ≡ some held
+        → (is_as it.whole it.placement false source ≡ false → is_wide width ≡ true)
+        → Gives new now result (low_part width held unknown)
+    makes_word source width result held (does, finds) is_held wide =
+        by_test (is_as it.whole it.placement false source)
+          (λ is_word.
+            gives_less new now result (low_part_is_less width held)
+              (yields cells it finds ends now held ready (rw is_word is_held)))
+          λ is_float.
+            let float : is_as it.whole it.placement true source ≡ true = grind_qf only is_float in
+            gives_less new now result (low_part_is_kept width held (plain 0)) (
+              yields cells it does.0 ends now _ ready (
+                from_float_result it.whole it.placement now it.symbol
+                  (ideal Kind.FromFloat width 0 source 0 0) refl
+                ∙ rw (wide is_float, float, is_held) refl))
+
+    pub extracts : (source start width result : ℕ) (is_signed : Bool) (held : Word)
+        → Computes old new result (extracted source start width is_signed)
+        → read it now (the_word source) ≡ some held
+        → (0 < width) × (start + width ≤ 8)
+        → Gives new now result (cut width is_signed (moved_down start held))
+    extracts _ start width _ _ _ computes is_held fits =
+        let inside : (ltb 0 width && leb (start + width) 8) ≡ true = grind_qf only fits in
+        yields cells it computes.0 ends now _ ready (rw (is_held, inside) refl)
+
+    pub inserts : (word part start width result : ℕ) (is_top : Bool) (whole held : Word)
+        → Does old new result Kind.Insert width start word part (cond is_top 1 0)
+        → (read it now (the_word word) ≡ some whole) × (read it now (the_word part) ≡ some held)
+        → (0 < width) × (width < 8) × (start + width ≤ 8)
+        → Gives new now result (inserted whole start width held (cond is_top unknown whole))
+    inserts word part start width _ is_top _ _ does (is_whole_word, is_held) fits =
+        let inside : (ltb 0 width && ltb width 8 && leb (start + width) 8) ≡ true =
+          grind_qf only fits in
+        yields cells it does.0 ends now _ ready (
+          insert_result it.whole it.placement now it.symbol
+            (ideal Kind.Insert width start word part (cond is_top 1 0)) refl
+          ∙ rw (inside, is_whole_word, is_held)
+              (by_test is_top (λ top. rw top refl) λ other. rw other refl))

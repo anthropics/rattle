@@ -1,170 +1,163 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- How the interrupt controller takes in, offers and ends interrupts.
-use X86.Base.Bits
-use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
+-- Fairness is a premise on infinite runs; neither manual promises it.
 use X86.Base.Table
+use X86.Config.Profile
 use X86.Init.{
-  Bool, Nat, Option, eqBits, false, none, some, subBits, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌,
-  ◌-◌, ◌==◌, ◌||◌,
+  Bool, Fin, List, Nat, addNat, eqFin, false, true, !◌, if◌then◌else◌, ◌&&◌, ◌+◌, ◌==◌, ◌||◌, ◌∈◌,
+  ◌≡◌, ◌≤◌, ◌⊎◌,
 }
-use X86.State.Apic.{
-  Apic, ApicError, ApicError-bit, ApicSignal, Countdown, DeliveryMode, LvtSource, PreemptionTimer,
-  Timer, Trigger, VectorSet-highest, eqDeliveryMode, eqTrigger, idle as Apic-idle, legalVector,
-  priorityClass,
+use X86.Machine.Accept.{Accept, Accepted}
+use X86.Machine.Accept.Accepted.{deliver, diverted, ignoredInit, init, sipi, user}
+use X86.Machine.Guest.Arrival.Arrival.{
+  doorbell, init, interrupt, nmi, owed, preemption, sipi, user, virtualNmi,
 }
-use X86.State.Apic.ApicSignal.{doorbell, extInt, fixed, init, nmi, sipi, timer}
-use X86.State.Apic.Countdown.{counting, deadline}
-use X86.State.Apic.PreemptionTimer.{due, expired}
-use X86.State.Apic.Trigger.{edge, level}
-use X86.Std.Option
-
-unfoldable pub Countdown-hasDeadline : Countdown → Bool
-Countdown-hasDeadline (counting _ _ _) = false
-Countdown-hasDeadline (deadline time) = time != 0 # 64
-
-unfoldable pub Countdown-expires : (now : Nat) → Countdown → Bool
-Countdown-expires now (counting _ _ current) = current == 1 # 32
-Countdown-expires now (deadline time) = time != 0 # 64 && Bits.toNat time ≤ᵇ now
-
--- One step of the timer's own clock, whose rate is not specified.
-unfoldable pub Countdown-step : (c : Countdown) (now : Nat) → Countdown
-Countdown-step c now = elim c as (λ _. Countdown) [
-  | counting periodic initial current ↦
-      if current == 0 # 32
-      then c
-      else counting periodic initial
-          (if periodic && Countdown-expires now c then initial else current - 1 # 32)
-  | deadline _ ↦ if Countdown-expires now c then deadline (0 # 64) else c
-]
-
--- The timer will not interrupt.
-unfoldable pub Timer-silent : (t : Timer) → Bool
-Timer-silent t = elim t.countdown [
-  | counting _ _ current ↦ t.masked || current == 0 # 32
-  | deadline time ↦ t.masked || time == 0 # 64
-]
-
--- The highest requested vector, if its class beats the one in service.
-unfoldable pub Apic-deliverable : (a : Apic) → Option (Bits 8)
-Apic-deliverable a =
-    Option.filter
-      (λ vector.
-        Option.all (λ busy. Bits.ult (priorityClass busy) (priorityClass vector))
-          (VectorSet-highest a.isr))
-      (VectorSet-highest a.irr)
-
-unfoldable pub Apic-request : (a : Apic) (vector : Bits 8) (trigger : Trigger) → Apic
-Apic-request a vector trigger = record a {
-  irr = Bits.setBit a.irr (Bits.toNat vector) true;
-  tmr = Bits.setBit a.tmr (Bits.toNat vector) (trigger == level);
-  offered =
-      Option.getD (Option.map (λ v. Bits.setBit a.offered (Bits.toNat v) true) (Apic-deliverable a))
-        a.offered;
+use X86.Machine.Guest.Route.{Regs-waitsDeeply}
+use X86.Machine.Label.{Label}
+use X86.Machine.Label.Label.{processor, shootdown, tick, timer}
+use X86.Machine.Machine.{X86Machine}
+use X86.Machine.Memory.{Agent, BufferEntry, BufferEntry-isWrite, Memory, StoreKind}
+use X86.Machine.Platform.{PendingShootdown}
+use X86.Machine.Processor.{EntryPoint, Processor, ProcessorEvent, Status, Status-accepts}
+use X86.Machine.Processor.ProcessorEvent.{
+  commit, early, evict, interrupt, memory, platform, raise, receive, speculative, tau,
 }
-
--- Vectors below 16 name a source; any other counts as source 0.
-unfoldable pub Apic-requestNmi : (a : Apic) (vector : Bits 8) → Apic
-Apic-requestNmi a vector =
-    let source = if legalVector vector then 0 else Bits.toNat vector in
-    record a { nmiPending = true; nmiSources = Bits.setBit a.nmiSources source true }
-
-unfoldable pub Apic-note : (a : Apic) (e : ApicError) → Apic
-Apic-note a e = record a { newErrors = Bits.setBit a.newErrors (ApicError-bit e) true }
-
--- The first error since the error register was written raises an interrupt. An interrupt for a
--- later error is left to `Machine.Step.deviceInterrupt`.
-unfoldable pub Apic-fail : (a : Apic) (e : ApicError) → Apic
-Apic-fail a e =
-    let entry = Table.get a.lvt LvtSource.error in
-    let noted = Apic-note a e in
-    if entry.masked || a.newErrors != 0 # 8 then noted
-    else if entry.mode == DeliveryMode.nmi then Apic-requestNmi noted entry.vector
-    else if legalVector entry.vector then Apic-request noted entry.vector edge
-    else Apic-note noted ApicError.receivedIllegal
-
-unfoldable pub Apic-admit : (a : Apic) (vector : Bits 8) (trigger : Trigger) → Apic
-Apic-admit a vector trigger =
-    if legalVector vector
-    then Apic-request a vector trigger
-    else Apic-fail a ApicError.receivedIllegal
-
-unfoldable pub Apic-admitTimer : (a : Apic) → Apic
-Apic-admitTimer a = elim a.timerPending [
-  | some vector ↦ Apic-admit (record a { timerPending = none }) vector edge
-  | none ↦ a
-]
-
--- A disabled controller drops `fixed` interrupts. SDM 3B 25.27.1, APM 2 16.3.1.
-unfoldable pub Apic-receive : (a : Apic) → ApicSignal → Apic
-Apic-receive a (fixed vector trigger) = if a.enabled then Apic-admit a vector trigger else a
-Apic-receive a (extInt vector) = record a { extIntPending = some vector }
-Apic-receive a (nmi vector) = Apic-requestNmi a vector
-Apic-receive a init = record a { initPending = true; sipiVector = none }
-Apic-receive a (sipi page) = record a { sipiVector = some page }
-Apic-receive a timer = Apic-admitTimer a
-Apic-receive a doorbell = record a { doorbell = true }
-
--- After `priorityRaced` a spurious interrupt may come, unless the highest request waits for one in
--- service.
-unfoldable pub Apic-raced : (a : Apic) → Bool
-Apic-raced a = a.priorityRaced && (Option.isSome (Apic-deliverable a) || a.irr == 0 # 256)
-
--- A pending NMI or startup signal stays. SDM 3A 13.4.7.3 and 13.12.5.
-unfoldable pub Apic-afterInit : (a : Apic) → Apic
-Apic-afterInit a = record Apic-idle {
-  enabled = false;
-  nmiPending = a.nmiPending;
-  sipiVector = a.sipiVector;
-  nmiSources = a.nmiSources;
-  bsp = a.bsp;
-  x2Mode = a.x2Mode;
-  priorityReset = true;
-  priorityRaced = a.priorityRaced || Option.isSome (Apic-deliverable a);
+use X86.Machine.Processor.Status.{ready, running, stopped}
+use X86.Machine.Prog.Exit.{raise, stuck}
+use X86.Machine.Prog.Prog.{exit}
+use X86.Machine.Wake.{
+  Apic-promises, MonitorTriggered, Processor-maskedPending, Processor-wakeDue, Status-isWaiting,
 }
+use X86.State.Apic.{Apic, ApicSignal, TimerKind}
+use X86.State.Interrupt.{Interrupt, isNmi as Interrupt-isNmi}
+use X86.State.Regs.{InterruptShadow, eqInterruptShadow}
+use X86.State.Virt
+use X86.Std.List
 
-unfoldable pub Apic-dispatch : (a : Apic) (vector : Bits 8) → Apic
-Apic-dispatch a vector =
-    let rest = Bits.setBit a.irr (Bits.toNat vector) false in
-    record a {
-      irr = rest;
-      isr = Bits.setBit a.isr (Bits.toNat vector) true;
-      offered = 0 # 256;
-      priorityRaced = a.priorityRaced && rest != 0 # 256;
-    }
+-- ## Which processors owe a step
 
-unfoldable pub Apic-afterNmi : (a : Apic) → Apic
-Apic-afterNmi a = record a { nmiPending = false; nmiSources = 0 # 16 }
+unfoldable pub ProcessorEvent-executes : ProcessorEvent → Bool
+ProcessorEvent-executes (speculative _) = false
+ProcessorEvent-executes evict = false
+ProcessorEvent-executes (receive _) = false
+ProcessorEvent-executes tau = true
+ProcessorEvent-executes (memory _) = true
+ProcessorEvent-executes (platform _ _) = true
+ProcessorEvent-executes (commit _ _) = true
+ProcessorEvent-executes (raise _) = true
+ProcessorEvent-executes (interrupt _) = true
+ProcessorEvent-executes (early _) = true
 
-unfoldable pub Apic-eoi : (a : Apic) → Apic
-Apic-eoi a = elim (VectorSet-highest a.isr) [
-  | some vector ↦ record a { isr = Bits.setBit a.isr (Bits.toNat vector) false }
-  | none ↦ a
-]
+unfoldable pub Status-runnable : Status → Bool
+Status-runnable (running _ (exit (stuck _))) = false
+Status-runnable (stopped _) = false
+Status-runnable (running _ _) = true
+Status-runnable ready = true
 
--- What the timer signals at its next step. The error interrupt for an illegal vector is left to
--- `Machine.Step.deviceInterrupt`.
-unfoldable pub Apic-timerSignal : (a : Apic) (now : Nat) → Option ApicSignal
-Apic-timerSignal a now =
-    if Countdown-expires now a.timer.countdown && ! a.timer.masked && legalVector a.timer.vector
-    then some timer
-    else none
+-- Between two computations, or with no promise of getting there: stuck, or faulting while it
+-- delivers a fault.
+unfoldable pub Status-atRest : Status → Bool
+Status-atRest ready = true
+Status-atRest (stopped _) = true
+Status-atRest (running _ (exit (stuck _))) = true
+Status-atRest (running (EntryPoint.exception _) (exit (raise _))) = true
+Status-atRest (running _ _) = false
 
--- At most one timer interrupt is on its way: it has arrived once the next sets out. SDM 3A 13.5.1,
--- APM 2 16.4.
-unfoldable pub Apic-timerStep : (a : Apic) (now : Nat) → Apic
-Apic-timerStep a now =
-    let b = record a { timer.countdown = Countdown-step a.timer.countdown now } in
-    if Option.isSome (Apic-timerSignal a now)
-    then record (Apic-admitTimer b) { timerPending = some a.timer.vector }
-    else b
+-- The buffer without its non-temporal stores, which may stay until something waits for them.
+unfoldable pub Memory-ordered : {π : Type 0} (m : Memory π) (a : Agent π) → List BufferEntry
+Memory-ordered m a =
+    List.filter (λ e. ! BufferEntry-isWrite StoreKind.nonTemporal e) (Table.get m.buffer a)
 
-unfoldable pub PreemptionTimer-step : (now : Nat) → PreemptionTimer → PreemptionTimer
-PreemptionTimer-step now (due time) = if time ≤ᵇ now then expired else due time
-PreemptionTimer-step now p = p
+-- ## Which interrupt is owed
 
-unfoldable pub Apic-preemptionStep : (a : Apic) (time : Nat) → Apic
-Apic-preemptionStep a time = record a {
-  preemptionTimer = PreemptionTimer-step time a.preemptionTimer;
-}
+-- Fairness may demand that the event is taken.
+unfoldable pub Processor-promises : (c : Processor) → Accepted → Bool
+Processor-promises c (deliver (Interrupt.external vector)) = Apic-promises c.apic vector
+Processor-promises c (diverted interrupt) =
+    c.regs.interruptShadow == InterruptShadow.none && Processor-maskedPending c
+Processor-promises c (diverted nmi) = c.regs.interruptShadow == InterruptShadow.none
+Processor-promises c (diverted doorbell) =
+    Virt.inSvmGuest c.regs.virt
+    || (c.regs.interruptShadow == InterruptShadow.none && Processor-maskedPending c)
+Processor-promises c (diverted preemption) = ! Regs-waitsDeeply c.regs
+Processor-promises c _ = true
+
+-- A promised interrupt can be taken now, under every profile.
+abbrev pub Processor-CanAccept : (c : Processor) (e : Accepted) → Type 0
+Processor-CanAccept c e =
+    (Status-accepts c.status e ≡ true)
+    × (Processor-promises c e ≡ true)
+    × (a : Apic) × Accept Profile.strict c.regs c.apic e a
+
+-- The kinds of interrupt, most urgent first. Those that stay in a guest come after those that
+-- its host may wait for, and a notification still precedes user interrupts. An exit may leave its
+-- event pending, so it has a rank of its own. SDM 3A 7.9 and 9.4.2, 3C 28.2, APM 2 8.5.
+unfoldable pub Accepted-rank : Accepted → Nat
+Accepted-rank init = 0
+Accepted-rank ignoredInit = 0
+Accepted-rank (diverted init) = 1
+Accepted-rank (sipi _) = 2
+Accepted-rank (diverted sipi) = 2
+Accepted-rank (diverted preemption) = 3
+Accepted-rank (deliver e) = if Interrupt-isNmi e then 4 else 6
+Accepted-rank (diverted nmi) = 5
+Accepted-rank (diverted interrupt) = 7
+Accepted-rank (diverted virtualNmi) = 8
+Accepted-rank (diverted owed) = 9
+Accepted-rank (diverted doorbell) = 10
+Accepted-rank user = 11
+Accepted-rank (diverted user) = 11
+
+-- `e` can be taken now, and nothing more urgent can.
+abbrev pub Processor-MostUrgent : (c : Processor) (e : Accepted) → Type 0
+Processor-MostUrgent c e =
+    Processor-CanAccept c e
+    × ((other : Accepted) → Processor-CanAccept c other → Accepted-rank e ≤ Accepted-rank other)
+
+-- Some interrupt is most urgent, and all that are so are of this kind.
+abbrev pub Processor-MostUrgentIs : (c : Processor) (kind : Accepted → Bool) → Type 0
+Processor-MostUrgentIs c kind =
+    ((e : Accepted) × Processor-MostUrgent c e)
+    × ((e : Accepted) → Processor-MostUrgent c e → kind e ≡ true)
+
+-- Processor `i`, in state `c`, takes an interrupt of this kind in its turn.
+abbrev pub Processor-Takes :
+    {n : Nat} (c : Processor) (i : Fin n) (kind : Accepted → Bool) (l : Label n) → Type 0
+Processor-Takes c i kind l =
+    (e : Accepted) × (kind e ≡ true) × Processor-CanAccept c e × (l ≡ processor i (interrupt e))
+
+-- ## Fair runs
+
+-- `P` holds again and again.
+abbrev pub Often : (P : Nat → Type 0) → Type 0
+Often P = (t : Nat) → (u : Nat) × (t ≤ u) × P u
+
+-- Processors that can run do run; `ordered` stores, messages, shootdowns, clocks and timers
+-- advance; promised wake-ups and interrupts arrive. Stated for the machine states and labels of a
+-- run, which may be a run of a larger system.
+pub record Fair {n : Nat} (state : Nat → X86Machine n) (label : Nat → Label n) : Type 0 where
+  pub executes : (i : Fin n)
+      → Often λ u.
+        (Status-runnable (Table.get (state u).processors i).status ≡ false)
+        ⊎ ((e : ProcessorEvent) × (label u ≡ processor i e) × (ProcessorEvent-executes e ≡ true))
+  -- The oldest `ordered` entry leaves, or there is none.
+  pub drains : (a : Agent (Fin n))
+      → Often
+          λ u. Memory-ordered (state (u + 1)).mem a ≡ List.drop 1 (Memory-ordered (state u).mem a)
+  pub receives : (i : Fin n) (m : ApicSignal)
+      → Often λ u. ¬ ((i, m) ∈ (state u).platform.inFlight) ⊎ (label u ≡ processor i (receive m))
+  pub shootdowns : (x : PendingShootdown n)
+      → Often λ u. ¬ (x ∈ (state u).platform.shootdowns) ⊎ (label u ≡ shootdown x)
+  pub ticks : (i : Fin n) → Often λ u. label u ≡ tick i
+  pub timers : (i : Fin n) (which : TimerKind) → Often λ u. label u ≡ timer i which
+  pub wakesOnStore : (t : Nat) (i : Fin n)
+      → MonitorTriggered state label i t
+      → (u : Nat) × (t ≤ u) × (Status-isWaiting (Table.get (state u).processors i).status ≡ false)
+  pub wakesOnInterrupt :
+      (i : Fin n) → Often λ u. Processor-wakeDue (Table.get (state u).processors i) ≡ false
+  -- A kind is taken if from some time on it is most urgent whenever the processor rests.
+  pub interrupts : (i : Fin n) (kind : Accepted → Bool)
+      → Often λ u.
+        ((Status-atRest (Table.get (state u).processors i).status ≡ true)
+          × ¬ Processor-MostUrgentIs (Table.get (state u).processors i) kind)
+        ⊎ Processor-Takes (Table.get (state u).processors i) i kind (label u)

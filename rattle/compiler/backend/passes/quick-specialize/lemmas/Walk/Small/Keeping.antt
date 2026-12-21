@@ -1,234 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the store has gained, and the code that is kept.
+-- What a row's operation says of it.
 
-from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
-from Rattle.specializer.specs.Internal.Building use IsBrought
-from Rattle.specializer.specs.Internal.Codes use IsValuedIn, IsWalked
-from Rattle.specializer.specs.Internal.Compacting use
-    IsSwept, SameTables, Sweeps, WritesCode, written_by
-from Rattle.specializer.specs.Internal.Copying use
-    IsLeaf, IsWritten, Job, Source, Suits, declarations, start
-from Rattle.specializer.specs.Internal.Core use core, lasting_in, reading_in
-from Rattle.specializer.specs.Internal.Nested.Tails use IsFresh, IsSunk
-from Rattle.specializer.specs.Internal.Stock use IfFolds, NameTerms
-from Rattle.specializer.specs.Internal.Tables use code_of, instruction_of, op_of, tables_of
-from Rattle.specializer.specs.Internal.Terms.Steps use HasValue
-from Rattle.specializer.specs.Internal.Terms.Table use graph_of
-from Rattle.specializer.specs.Internal.Walking use Writes
-use Rattle.specializer.specs.Lemmas.Builder.Storing
-from Rattle.specializer.specs.Lemmas.Builder.Terms use folds_alike
-from Rattle.specializer.specs.Lemmas.Sweep.Sweeping use as_other
-from Rattle.specializer.specs.Lemmas.Walk.Small.Ending use HasEnded
-from Rattle.specializer.specs.Lemmas.Walk.Small.Tails use inside_again, still_named, still_rows
-from Rattle.specializer.specs.Types.Builder use Builder
-from Rattle.specializer.specs.Types.Graph use Graph
-from Rattle.specializer.specs.Types.WalkWalker use Walker
-from Rattle.specializer.types use code-Code as Code, code-Instruction as Row-Instruction
-from Rattle.specializer_passes.specs.Compacts use Plan, new_c, select
-from Rattle.specializer_passes.specs.Lemmas.Selecting use length-select, rank_is_less
-from Rattle.specializer_passes.specs.Lemmas.Sinking.Staying use still_listed, still_orderly
-from Rattle.specializer_passes.specs.Lemmas.Sinking.Theorem use sinking_rewrites
-from Rattle.specializer_rules.specs.Finished use KeepsTo, by_themselves
-from Rattle.specializer_rules.specs.Lemmas.Alike.Sleeping use row_is_listed
-from Rattle.specializer_rules.specs.Lemmas.Offering use
-    are_no_instances, no_instances, version_among_any
-from RattleLanguage.Value use Callee
-from RattleLists.Cases use is_there
-from RattleLists.Elements use at_front
-from RattleLists.Members use in_mapped
-from RattleMirOptimizer.Copying use Instances
-use RattleSpecializer.Code as Theory
-from RattleSpecializer.Code use Instruction, Op, listing_of
-from RattleSpecializer.Specialized use AreInstances, IsVersion
-from RattleTables.Table use IsIn
-from native.List use get_or, length, length-map
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, map
-from std.Logic use inl, inr
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.specializer.specs.Internal.Building use IsMeasure, may_be_brought
+from Rattle.specializer.specs.Internal.Copying use IsControl
+from Rattle.specializer.specs.Internal.Tables use op_of
+from Rattle.specializer.specs.Lemmas.Walk.Values use is_value
+from Rattle.specializer.types use code-Instruction as Instruction, code-Op as Kind
+from Rattle.specializer_rules.specs.Alike use has_place, reads_term
+from Rattle.specializer_rules.specs.Building use can_be_read, has_list, is_lasting, is_target
+from Rattle.specializer_rules.specs.Source use ActsBy
+from RattleLanguage.Syntax use Statement
+from RattleSpecializer.Code use Op, is_address
+from RattleSpecializer.Meaning use Frame
+from std.Bool use cond, false, false≢true, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, sym, ◌≡◌
 
-is_not_brought : (raw : Row-Instruction) → IsFresh raw → ¬ (IsBrought raw)
-is_not_brought _ (inl is) (inl other) = cc only (ap (λ (it : Row-Instruction). it.op) is, other)
-is_not_brought _ (inr is) (inl other) = cc only (ap (λ (it : Row-Instruction). it.op) is, other)
-is_not_brought _ (inl is) (inr folded) = false≢true (rw is at folded.0)
-is_not_brought _ (inr is) (inr folded) = false≢true (rw is at folded.0)
+abbrev pub IsLeaf : Op → Type 0
+IsLeaf op = ¬ (IsControl op) × (has_place op ≡ false)
 
-mod _ {g : Graph} (job : Job g) (old last : Builder) {w : Walker}
-    (is_old : (job.rest.store ≡ old.store) × (job.first ≡ old.terms))
-    (written : IsWritten job w last) where
-  writes_for :
-      (out : List Row-Instruction) → Writes (declarations job) old (record last { out = out })
-  writes_for out =
-      Storing.writes_tables old (record last { out = out })
-        ((written.sound.table, written.sound.stocked), rw (← is_old.1) written.terms)
-        (rw (job.is_whole, is_old.0) at written.store, rw is_old.0 at written.instructions)
-        (rw is_old.0 at job.holds.stock.rows, rw (is_old.0, is_old.1) at job.holds.stock.terms)
+pub plain_address : (op : Op) → has_place op ≡ false → is_address op ≡ false
+plain_address Op.field never = absurd (false≢true (sym never))
+plain_address Op.element never = absurd (false≢true (sym never))
+plain_address Op.further never = absurd (false≢true (sym never))
+plain_address _ _ = refl
 
-  pub writes_tables : Writes (declarations job) old last
-  writes_tables = writes_for last.out
+pub is_read : (op : Op) → cond (is_value op) (can_be_read op) true ≡ true
+is_read Op.nothing = refl
+is_read _ = refl
 
-  mod _ {source : Source job} {returned : ℕ} (out : List Row-Instruction)
-      (is_sunk : IsSunk last.out out) (walked : HasEnded job source last returned) where
-    pub still_ended : HasEnded job source (record last { out = out }) returned
-    still_ended =
-        let was = walked.can_sweep in
-        let (f, listing, rewrites) =
-          sinking_rewrites _ _ (written_by last source.code.parameter_count returned)
-            (map instruction_of out) job.program walked.f is_sunk.0 walked.listing in
-        record {
-          f = f;
-          listing = listing;
-          is_version = λ callee are version.
-              rewrites.is_version no_instances callee are (walked.is_version callee are version);
-          can_sweep = record {
-            orderly = still_orderly is_sunk.0 _ _ was.orderly;
-            rows = still_rows (tables_of last.store) last.out out is_sunk.1 was.rows;
-            inside = inside_again (tables_of last.store) last.out out is_sunk.0 was.inside;
-          };
-        }
+pub lasts : (op : Op) → cond (is_value op) (is_lasting op) true ≡ true
+lasts Op.nothing = refl
+lasts _ = refl
 
-  mod _ (source : Source job) {new : Builder} {returned : ℕ} (code : Code)
-      (out : List Row-Instruction) (is_sunk : IsSunk last.out out)
-      (walked : HasEnded job source last returned)
-      (sweeps : Sweeps (record last { out = out }) new source.code.parameter_count returned code)
-      (writes : WritesCode (record last { out = out }) new code)
-      (only : (new ≡ record last { out = out; store = new.store })
-        × SameTables last.store new.store)
-      (longer : length last.store.lists ≤ length new.store.lists) where
-    abbrev sunk : Builder
-    sunk = record last { out = out }
+pub is_no_target : (op : Op) → cond (is_value op) (is_target op) false ≡ false
+is_no_target Op.nothing = refl
+is_no_target _ = refl
 
-    ended : HasEnded job source sunk returned
-    ended = still_ended out is_sunk walked
+pub has_no_list : (op : Op) → is_value op ≡ true → ¬ (op ≡ Op.construct) → has_list op ≡ false
+has_no_list Op.construct _ other = absurd (other refl)
+has_no_list Op.call never _ = absurd (false≢true never)
+has_no_list Op.other never _ = absurd (false≢true never)
+has_no_list _ _ _ = refl
 
-    suits : (raw : Row-Instruction) → IsIn raw out → Suits job w last.terms raw
-    suits raw listed = elim (is_sunk.1 raw listed) [
-      | inl was ↦ written.rows raw was
-      | inr fresh ↦ λ brought. absurd (is_not_brought raw fresh brought)
-    ]
+pub value_is_own : (op : Op) → is_value op ≡ true → may_be_brought op ≡ false
+value_is_own Op.other never = absurd (false≢true never)
+value_is_own Op.field never = absurd (false≢true never)
+value_is_own Op.element never = absurd (false≢true never)
+value_is_own Op.further never = absurd (false≢true never)
+value_is_own _ _ = refl
 
-    swept :
-        IsSwept sunk new
-          (written_by sunk source.code.parameter_count returned)
-          code
-          (by_themselves (reading_in (core job.rest last.terms g)))
-          job.program ended.f
-    swept = sweeps ended.can_sweep _ job.program ended.f ended.listing
+pub only_construct : (op : Op) → is_value op ≡ true → has_list op ≡ true → op ≡ Op.construct
+only_construct Op.construct _ _ = refl
+only_construct Op.call never _ = absurd (false≢true never)
+only_construct Op.other never _ = absurd (false≢true never)
+only_construct _ _ never = absurd (false≢true never)
 
-    same_terms : new.terms ≡ last.terms
-    same_terms = rw only.0 refl
+pub gives_value : (it : Frame) (here : ℕ) (s : Statement) (op : Kind)
+    → IsLeaf (op_of op) × ActsBy it here s (op_of op)
+    → ¬ (op ≡ Kind.Get) × ¬ (op ≡ Kind.Set) × ¬ (op ≡ Kind.Other)
+    → is_value (op_of op) ≡ true
+gives_value _ _ _ Kind.Get _ (other, _, _) = absurd (other refl)
+gives_value _ _ _ Kind.Set _ (_, other, _) = absurd (other refl)
+gives_value _ _ _ Kind.Other _ (_, _, other) = absurd (other refl)
+gives_value _ _ _ Kind.Nothing (_, (_, _, never, _)) _ = absurd never
+gives_value _ _ _ Kind.Parameter (_, (_, _, never, _)) _ = absurd never
+gives_value _ _ _ Kind.EndStorage (_, (_, _, never, _)) _ = absurd never
+gives_value _ _ _ Kind.EndBlock (_, (_, _, never, _)) _ = absurd never
+gives_value _ _ _ Kind.EndLoop (_, (_, _, never, _)) _ = absurd never
+gives_value _ _ _ Kind.EndSwitch (_, (_, _, never, _)) _ = absurd never
+gives_value _ _ _ Kind.Field ((_, never), _) _ = sym never
+gives_value _ _ _ Kind.Element ((_, never), _) _ = sym never
+gives_value _ _ _ Kind.Further ((_, never), _) _ = sym never
+gives_value _ _ _ Kind.Load ((_, never), _) _ = sym never
+gives_value _ _ _ Kind.VariantAt ((_, never), _) _ = sym never
+gives_value _ _ _ Kind.Store ((_, never), _) _ = sym never
+gives_value _ _ _ Kind.Call ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Storage ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Block ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Loop ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Switch ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Case ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Exit ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Return ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ (Kind.Abort _) ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ Kind.Unreachable ((never, _), _) _ = absurd (never refl)
+gives_value _ _ _ _ _ _ = refl
 
-    same_others : (tables_of new.store).others ≡ (tables_of last.store).others
-    same_others = let (_, _, _, others) = only.1 in rw others refl
+-- Its `c` is a type, which is closed before the row is written.
+pub record IsOfType (op : Op) : Type 0 where
+  pub kind : is_value op ≡ true
+  pub term : reads_term op ≡ true
+  pub other : ¬ (op ≡ Op.construct) × ¬ (op ≡ Op.literal)
 
-    pub writes_code : NameTerms (graph_of last.terms) last.out → Writes (declarations job) old new
-    writes_code named =
-        Storing.writes_code old sunk new code
-          (writes_for out, rw (job.is_whole, is_old.0) at written.first_list)
-          (writes (still_listed is_sunk.0 _ _ written.sound.listed) ended.can_sweep.rows,
-            still_named _ last.out out is_sunk.1 named)
-          (only.0, only.1, longer)
+pub measures : (it : Instruction) → IsMeasure it → IsOfType (op_of it.op)
+measures _ is = elim is [
+  | inl p ↦ rw p (record { kind = refl; term = refl; other = (λ q. cc only q, λ q. cc only q) })
+  | inr (inl p) ↦
+      rw p (record { kind = refl; term = refl; other = (λ q. cc only q, λ q. cc only q) })
+  | inr (inr p) ↦
+      rw p (record { kind = refl; term = refl; other = (λ q. cc only q, λ q. cc only q) })
+]
 
-    leaf_at : (raw : Row-Instruction)
-        → IsIn raw out
-        → op_of raw.op ≡ Op.other
-        → IsLeaf job w.sleeps w.asks raw
-    leaf_at raw listed is = let other = as_other raw.op is in (suits raw listed (inl other)).0 other
+pub converts : (op : Kind)
+    → ((it : _) × (op ≡ Kind.Unary it))
+      ⊎ (((it : _) × (op ≡ Kind.Binary it)) ⊎ ((op ≡ Kind.Cast) ⊎ (op ≡ Kind.TruncatingCast)))
+    → IsOfType (op_of op)
+converts _ is = elim is [
+  | inl (_, p) ↦
+      rw p (record { kind = refl; term = refl; other = (λ q. cc only q, λ q. cc only q) })
+  | inr (inl (_, p)) ↦
+      rw p (record { kind = refl; term = refl; other = (λ q. cc only q, λ q. cc only q) })
+  | inr (inr (inl p)) ↦
+      rw p (record { kind = refl; term = refl; other = (λ q. cc only q, λ q. cc only q) })
+  | inr (inr (inr p)) ↦
+      rw p (record { kind = refl; term = refl; other = (λ q. cc only q, λ q. cc only q) })
+]
 
-    keeps_to : (may : Bool)
-        → ((raw : Row-Instruction)
-            → IsIn raw out
-            → op_of raw.op ≡ Op.other
-            → KeepsTo (lasting_in (start job)) may (instruction_of raw))
-        → (row : Instruction) → IsIn row (listing_of (tables_of new.store) (code_of code))
-        → KeepsTo (tables_of new.store) may row
-    keeps_to _ each row listed leaf is there =
-        let listing = map instruction_of out in
-        let (here, _, same) = in_mapped _ _ row (rw swept.compacts.listing at listed) in
-        let op : (get_or listing here Theory.blank).op ≡ Op.other =
-          sym (ap (λ (x : Instruction). x.op) same) ∙ is in
-        let (raw, is_raw, is_row) =
-          in_mapped instruction_of out _
-            (row_is_listed listing here λ never. cc only (never, op)) in
-        let other : op_of raw.op ≡ Op.other = sym (ap (λ (x : Instruction). x.op) is_row) ∙ op in
-        let c : row.c ≡ raw.c =
-          ap (λ (x : Instruction). x.c) same ∙ rw op (ap (λ (x : Instruction). x.c) is_row) in
-        let own = leaf_at raw is_raw other in
-        let more = written.store.others in
-        each raw is_raw other leaf other (
-          sym (at_front (lasting_in (start job)).others more.more raw.c own.is_there)
-          ∙ rw (c, same_others, more.is) at there)
-
-    are_valued : (row : Instruction)
-        → IsIn row (listing_of (tables_of new.store) (code_of code))
-        → IfFolds (IsValuedIn (reading_in (core job.rest new.terms g))) row
-    are_valued row listed =
-        let listing = map instruction_of out in
-        let (here, _, same) = in_mapped _ _ row (rw swept.compacts.listing at listed) in
-        let was = get_or listing here Theory.blank in
-        folds_alike (HasValue last.terms) (IsValuedIn (reading_in (core job.rest new.terms g))) was
-          row
-          (rw same (refl, refl, refl,
-            address_stays (tables_of last.store) listing swept.compacts.plan was.c was.op))
-          (λ _ has. inl (rw same_terms (is_there _ has)))
-          λ folded.
-            let (raw, is_raw, is_row) =
-              in_mapped instruction_of out _
-                (row_is_listed listing here λ never. false≢true (rw never at folded.0)) in
-            let is = rw is_row at folded in rw is_row ((suits raw is_raw (inr is)).1 is)
-      where
-        address_stays :
-            (store : Theory.Store) (rows : Theory.Listing) (plan : Plan) (c : ℕ) (op : Op)
-            → Theory.is_address op ≡ true
-            → new_c store rows plan op c ≡ c
-        address_stays _ _ _ _ Op.field _ = refl
-        address_stays _ _ _ _ Op.element _ = refl
-        address_stays _ _ _ _ Op.further _ = refl
-        address_stays _ _ _ _ _ never = absurd (false≢true never)
-
-    is_short :
-        length out ≤ 2 ^ 31 → length (listing_of (tables_of new.store) (code_of code)) ≤ 2 ^ 31
-    is_short small =
-        let count = length (map instruction_of out) in
-        rw swept.compacts.listing (
-          omega only (length-map (select _ count) _, length-select _ count, rank_is_less _ count,
-            length-map out instruction_of, small))
-
-    pub is_walked : (callee : Callee)
-        → length out ≤ 2 ^ 31
-        → ((instances : Instances)
-            → AreInstances job.program instances
-            → IsVersion job.program instances callee source.spelled.f)
-        → IsWalked
-            (tables_of new.store)
-            (reading_in (core job.rest new.terms g))
-            (record code { sleeps = w.sleeps; asks = w.asks })
-            job.program callee
-    is_walked callee small was_version = record {
-      spelled = record {
-        f = swept.g;
-        is_code =
-            rw same_terms (record {
-              is_inside = swept.is_code.is_inside;
-              is_listing = swept.is_code.is_listing;
-            });
-        tidy = swept.is_tidy;
-        returns = swept.returns_last;
-        awake = λ p. keeps_to false λ raw listed is. (leaf_at raw listed is).awake p;
-        content = λ p. keeps_to true λ raw listed is. (leaf_at raw listed is).content p;
-        apart = written.apart;
-        addresses = λ never. absurd (false≢true never);
-        valued = are_valued;
-        near = λ never. absurd (false≢true never);
-        based = λ never. absurd (false≢true never);
-        is_small = is_short small;
-      };
-      is_closed = refl;
-      is_version = λ instances are.
-          let none_yet = are_no_instances are in
-          swept.rewrites.is_version instances callee are (
-            version_among_any job.program instances
-              (ended.is_version callee none_yet (was_version no_instances none_yet)));
-    }
+pub reads_no_term : (op : Kind)
+    → ¬ (op ≡ Kind.SizeOf) × ¬ (op ≡ Kind.AlignOf) × ¬ (op ≡ Kind.ConstValue)
+    → ((it : _) → ¬ (op ≡ Kind.Unary it)) × ((it : _) → ¬ (op ≡ Kind.Binary it))
+    → ¬ (op ≡ Kind.Cast) × ¬ (op ≡ Kind.TruncatingCast)
+    → reads_term (op_of op) ≡ false
+reads_no_term Kind.SizeOf (other, _, _) _ _ = absurd (other refl)
+reads_no_term Kind.AlignOf (_, other, _) _ _ = absurd (other refl)
+reads_no_term Kind.ConstValue (_, _, other) _ _ = absurd (other refl)
+reads_no_term (Kind.Unary _) _ (other, _) _ = absurd (other _ refl)
+reads_no_term (Kind.Binary _) _ (_, other) _ = absurd (other _ refl)
+reads_no_term Kind.Cast _ _ (other, _) = absurd (other refl)
+reads_no_term Kind.TruncatingCast _ _ (_, other) = absurd (other refl)
+reads_no_term _ _ _ _ = refl

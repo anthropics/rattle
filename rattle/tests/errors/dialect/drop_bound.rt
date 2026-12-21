@@ -1,8 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: in this dialect every type is `Drop`, so an impl can't have this bound
+ --> drop_bound.rt:8:21
+  |
+8 | impl<T: Drop> A for T {}
+  |                     ^
 
-#![dialect(Rust)]
-
-trait A {}
-
-impl<T: Drop> A for T {}
+found 1 error

@@ -1,51 +1,48 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ContMDiffAt`.
+-- What the library has under `ContMDiffMap`.
 
-pub from mathlib.Geometry.Manifold.Algebra.LieGroup.ContMDiffAt use div, div₀, inv, inv₀, neg, sub
-pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffAt use
-    add, add_left, add_right, div-const, finprod, finset_prod, finset_prod', finset_sum,
-    finset_sum', finsum, mul, mul_left, mul_right, nsmul, pow, prod, sub-const, sum
-pub from mathlib.Geometry.Manifold.Algebra.SMul.ContMDiffAt use const-smul, const-vadd, smul, vadd
-pub from mathlib.Geometry.Manifold.ContMDiff.Atlas.ContMDiffAt use
-    ext_chart_at, ext_chart_at', of_mem-maximal_atlas, symm_of_mem-maximal_atlas
-pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use
-    Subtype_iff, comp, comp-ContMDiffWithinAt, comp-ContMDiffWithinAt_of_eq, comp_of_eq, const, id,
-    of_Subsingleton, of_not_mem, of_not_mem-mul_tsupport, one, subtype_val-comp_iff, zero
-pub from mathlib.Geometry.Manifold.ContMDiff.Constructions.ContMDiffAt use
-    along_fst, along_snd, apply, comp₂, comp₂_of_eq, curry_left, curry_right, fst, pi-module_iff,
-    pi_iff, prod-module_iff, prod_iff, prod_map, prod_map', prod_mk, prod_mk-space, snd
-pub from mathlib.Geometry.Manifold.ContMDiff.Defs use ContMDiffAt
-pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffAt use
-    congr_of_EventuallyEq, cont_mdiff_within_at, continuous_at, fold, iff, iff_ContMDiffAt-nhds,
-    iff_ContMDiffOn-nhds, iff_le-ne-infty, iff_nat, iff_of_mem-maximal_atlas, iff_of_mem-source,
-    iff_source, iff_source_of_mem-source, iff_target, iff_target_of_mem-source, infty, of_le,
-    of_succ, «unfold»
-pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContMDiffAt use
-    ContinuousAlternatingMap-apply, cle-arrow_congr, clm-comp, clm-postcomp, clm-precomp,
-    clm-prod_map, clm_apply, comp_continuous_alternating_map_clm, comp_continuous_linear_map_clm,
-    cont_diff_at, continuous_alternating_map_congr, iff_ContDiffAt
-pub from mathlib.Geometry.Manifold.ContMDiffMFDeriv.ContMDiffAt use
-    ContMDiffAt-tangent_map, ContinuousAt-tangent_map, mfderiv, mfderiv-const, mfderiv_apply
-pub from mathlib.Geometry.Manifold.GroupLieAlgebra.ContMDiffAt use
-    add_invariant_vector_field, mul_invariant_vector_field
-pub from mathlib.Geometry.Manifold.Immersion.ContMDiffAt use
-    iff_comp-IsImmersionAt, iff_comp-IsImmersionAtOfComplement
-pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiffAt use mdifferentiable_at
-pub from mathlib.Geometry.Manifold.VectorBundle.Basic.ContMDiffAt use coord_change, coord_change_l
-pub from mathlib.Geometry.Manifold.VectorBundle.ContMDiffSection.ContMDiffAt use
-    add_section, const-smul_section, finsum_section_of_LocallyFinite, neg_section, smul_section,
-    sub_section, sum_section, sum_section_of_LocallyFinite
-pub from mathlib.Geometry.Manifold.VectorBundle.Hom.ContMDiffAt use
-    clm_apply_of_in_coordinates, clm_bundle_apply, clm_bundle_apply₂, hom_bundle
-pub from mathlib.Geometry.Manifold.VectorBundle.LocalFrame.ContMDiffAt use
-    iff_local_frame_coeff, local_frame_coeff, local_frame_of_mem
-pub from mathlib.Geometry.Manifold.VectorBundle.Riemannian.ContMDiffAt use inner_bundle
-pub from mathlib.Geometry.Manifold.VectorBundle.Tangent.ContMDiffAt use vector_space_iff_ContDiffAt
-pub from mathlib.Geometry.Manifold.VectorField.LieBracket.ContMDiffAt use mlie_bracket-vector_field
-pub from mathlib.Geometry.Manifold.VectorField.Pullback.ContMDiffAt use
-    mpullback-vector_field-preimage
+pub from mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap use
+    add-comp, add_comm_group, add_comm_monoid, add_group, add_monoid, add_semigroup, algebra,
+    coe-add, coe-div, coe-inv, coe-mul, coe-neg, coe-nsmul, coe-one, coe-pow, coe-smul, coe-sub,
+    coe-zero, coe_fn_add_monoid_hom_apply, coe_fn_alg_hom_apply, coe_fn_linear_map_apply,
+    coe_fn_monoid_hom_apply, coe_fn_ring_hom_apply, comm_group, comm_monoid, comm_ring, group,
+    has_add, has_module, has_mul, has_nsmul, has_one, has_pow, has_smul', has_smul_scalar, has_zero,
+    module', monoid, mul-comp, ring, semigroup, semiring, smul-comp, smul-comp'
+unfoldable pub from mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap use
+    C, coe_fn_add_monoid_hom, coe_fn_alg_hom, coe_fn_linear_map, coe_fn_monoid_hom, coe_fn_ring_hom,
+    comp_left_add_monoid_hom, comp_left_monoid_hom, comp_left_ring_hom, eval_ring_hom,
+    restrict_add_monoid_hom, restrict_monoid_hom, restrict_ring_hom
+pub from mathlib.Geometry.Manifold.ContMDiffMFDeriv.ContMDiffMap use
+    mdifferentiable, mdifferentiable', mdifferentiable_at
+unfoldable pub from mathlib.Geometry.Manifold.ContMDiffMap use ContMDiffMap
+pub from mathlib.Geometry.Manifold.ContMDiffMap.ContMDiffMap use
+    coe_fn-mk, coe_injective, comp_apply, cont_mdiff, continuous_map_class, ext, ext_iff, fun_like,
+    inhabited
+unfoldable pub from mathlib.Geometry.Manifold.ContMDiffMap.ContMDiffMap use
+    coded, comp, const, fst, id, prod_mk, snd, unwrap, wrap
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt.subtype_val-comp_iff)
+pub ruleset simps = (mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.add-comp,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-add,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-div,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-inv,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-mul,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-neg,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-nsmul,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-one,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-pow,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-smul,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-sub,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe-zero,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe_fn_add_monoid_hom_apply,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe_fn_alg_hom_apply,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe_fn_linear_map_apply,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe_fn_monoid_hom_apply,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.coe_fn_ring_hom_apply,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.mul-comp,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.smul-comp,
+    mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap.smul-comp',
+    mathlib.Geometry.Manifold.ContMDiffMap.ContMDiffMap.coe_fn-mk,
+    mathlib.Geometry.Manifold.ContMDiffMap.ContMDiffMap.comp_apply)

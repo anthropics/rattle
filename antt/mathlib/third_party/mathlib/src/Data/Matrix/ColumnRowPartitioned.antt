@@ -1,515 +1,400 @@
--- Copyright (c) 2023 Mohanad ahmed. All rights reserved.
+-- Copyright (c) 2024 Yunzhou Xie. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mohanad Ahmed
+-- Authors: Kevin Buzzard, Yunzhou Xie, Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Block Matrices from Rows and Columns
+-- # Composition of matrices
 --
--- This file provides the basic definitions of matrices composed from columns and rows.
--- The concatenation of two matrices with the same row indices can be expressed as
--- `A ≡ Matrix.from_cols A₁ A₂` the concatenation of two matrices with the same column indices
--- can be expressed as `B ≡ Matrix.from_rows B₁ B₂`.
+-- This file shows that Mₙ(Mₘ(R)) ≃ Mₙₘ(R), that Mₙ(Rᵒᵖ) ≅ Mₙ(R)ᵒᵖ as K-algebras, and also different
+-- levels of equivalence when `R` is an `AddCommMonoid`, `Semiring`, and `Algebra` over a
+-- `CommSemiring K`.
 --
--- We then provide a few lemmas that deal with the products of these with each other and
--- with block matrices
+-- ## Main definitions
 --
--- ## Tags
--- column matrices, row matrices, column row block matrices
+-- * `Matrix.comp` is an equivalence between `Matrix I J (Matrix K L R)` and
+--   `I × K` by `J × L` matrices.
+-- * `Matrix.comp_add_equiv`: `Matrix.comp` as an `AddEquiv`
+-- * `Matrix.comp_ring_equiv`: `Matrix.comp` as a `RingEquiv`
+-- * `Matrix.comp_linear_equiv`: `Matrix.comp` as a `LinearEquiv`
+-- * `Matrix.comp_alg_equiv`: `Matrix.comp` as an `AlgEquiv`
 
+from mathlib.Algebra.Algebra.Basic use Semiring-to_nat_algebra
+from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
+from mathlib.Algebra.Algebra.Equiv use
+    AlgEquiv-alg_equiv_class, AlgEquiv-coded, AlgEquiv-equiv_like, AlgEquiv-fun_like,
+    AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, AlgEquivClass-to_ring_equiv_class, ◌≃ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.Group.Equiv.Defs use ◌≃+◌
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.IsDedekindFiniteMonoid
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+use mathlib.Algebra.Group.Hom.Defs.OneHom
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, MulOne, MulOne-to_mul,
+    MulOne-to_one
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.Group.Units.Defs use IsUnit
+from mathlib.Algebra.Group.Units.Equiv use is_local_hom_equiv
+use mathlib.Algebra.Group.Units.Hom.IsUnit
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_semiring, Distrib-to_mul,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring,
+    distrib_of_semiring
+use mathlib.Algebra.Ring.Defs.Semiring
+from mathlib.Algebra.Ring.Equiv use ◌≃+*◌
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
+from mathlib.Algebra.Ring.Pi use Pi-non_assoc_semiring
+use mathlib.Algebra.Ring.Pi.Pi
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Logic.Basic use ne-or-eq
+from mathlib.Core.Core use Prod-decidable_eq, True-inhabited, ite-eq_left, ite-eq_right
+from mathlib.Core.Prelude use And-decidable, DecidableEq, nonempty_of_inhabited
+use mathlib.Core.Prelude.Function
+from mathlib.Core.PropLemmas use ne_of_apply_ne
 use mathlib.Data.Fintype.BigOperators.Fintype
-from mathlib.Data.Fintype.Sum use Sum-fintype
-from mathlib.Data.Matrix.Mul use dot_product, sum_elim-dot_product-sum_elim, ◌*ᵥ◌, ◌*ₘ◌, ◌ᵥ*◌
-from mathlib.Instances.Parts.Ring use decidables, matrices, rings, subtypes
-from mathlib.LinearAlgebra.Matrix.ConjTranspose use ◌ᴴ
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix, ◌ᵀ
-from mathlib.LinearAlgebra.Matrix.SemiringInverse use Matrix-is_stably_finite_ring
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Prelude.Algebra use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    Pi-has_add, Semiring, Star
+from mathlib.Data.Fintype.Defs use Fintype
+use mathlib.Data.Fintype.Defs.Finset
+from mathlib.Data.Fintype.Prod use Prod-fintype
+from mathlib.Data.Matrix.Basic use Matrix-algebra
+from mathlib.Data.Matrix.Diagonal use Matrix-one
+from mathlib.Data.Matrix.Mul use
+    IsStablyFiniteRing, Matrix-has_mul, Matrix-has_mul_one, Matrix-is_dedekind_finite_monoid,
+    Matrix-non_assoc_semiring, Matrix-semiring, dot_product
+use mathlib.Data.Matrix.Mul.IsStablyFiniteRing
+from mathlib.Instances.Parts.Data use
+    add_monoids, basics, class_codes, fins, linear_maps, modules, monoid_homs
+from mathlib.LinearAlgebra.Matrix.Defs use
+    Matrix, Matrix-add, Matrix-add_comm_monoid, Matrix-coded, Matrix-has_module, Matrix-unwrap-cast,
+    Matrix-wrap-cast, Matrix-zero, ◌ᵀ
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-coded, Neg, Subtype, ap, ap₂, fun_ext, refl, sym, Π_coded, Σ_coded, Ω, ⇓, 𝟘, 𝟙, -◌,
-    ¬ᵖ◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌⊎◌
-from mathlib.Prelude.Basic use DecidableEq, DecidablePred, Fintype, Sum-coded, ◌∘◌
+    Add, Coded, Fin, Mul, One, Zero, ap₂, by_em, in_all, in_eq, in_refl, or_elim, out_eq, recode,
+    refl, sym, ℕ, ⇓, 𝟙, ◌*◌, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
 from std.Equiv use ◌≃◌
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  pub from mathlib.Logic.Equiv.Sum.Equiv use sum_compl
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
 pub mod Matrix where
-  pub from mathlib.Data.Matrix.Mul.Matrix use mul-eq-one_comm_of_equiv, mul_apply
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use add_apply, ext, of·, unwrap
-  unfoldable pub from mathlib.Data.Matrix.Block.Matrix use from_blocks
-  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use mul_vec, vec_mul
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use conj_transpose
+  pub from mathlib.Data.Matrix.Basic.Matrix use algebra, sum_apply
+  pub from mathlib.Data.Matrix.Basis.Matrix use
+      single, single_apply_of_col-ne, single_apply_of_row-ne, single_apply_same
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal_apply_eq, diagonal_apply_ne
+  pub from mathlib.Data.Matrix.Mul.Matrix use non_assoc_semiring
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, zero_apply
+  unfoldable pub from mathlib.Data.Matrix.Basic.Matrix use diagonal_ring_hom, scalar
+  unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, transpose
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inl-con, inr, inr-con
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use elim_comp-inl-inr
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+
+mod Root where
+  pub from mathlib.Algebra.Group.Units.Defs use IsUnit
+
+  pub mod IsUnit where
+    pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map_iff
 
 pub mod Matrix where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- Concatenate together two matrices A₁[m₁ × N] and A₂[m₂ × N] with the same columns (N) to get
-    -- a bigger matrix indexed by [(m₁ ⊕ m₂) × N]
-    unfoldable pub from_rows {κ μ ν} :
-        {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄
-        (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R)
-        → Matrix (m₁ ⊎ m₂) n R
-    unfolding Matrix
-    from_rows A₁ A₂ = of· (Sum.elim A₁ A₂)
-
-    mod _ {κ μ} {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} where
-      -- Concatenate together two matrices B₁[m × n₁] and B₂[m × n₂] with the same rows (M) to get a
-      -- bigger matrix indexed by [m × (n₁ ⊕ n₂)]
-      unfoldable pub from_cols {ν} :
-          ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν} ⦃cn₂ : Coded n₂⦄ (B₁ : Matrix m n₁ R) (B₂ : Matrix m n₂ R)
-          → Matrix m (n₁ ⊎ n₂) R
-      unfolding Matrix
-      from_cols B₁ B₂ = of· λ i. Sum.elim (B₁ i) (B₂ i)
-
-      -- Given a column partitioned matrix extract the first column
-      unfoldable pub to_cols₁ {ν} :
-          ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν} (A : Matrix m (n₁ ⊎ n₂) R) → Matrix m n₁ R
-      unfolding Matrix
-      to_cols₁ A = of· λ i j. A i (Sum.inl j)
-
-      -- Given a column partitioned matrix extract the second column
-      unfoldable pub to_cols₂ {ν} :
-          {n₂ : Type ν} ⦃cn₂ : Coded n₂⦄ (A : Matrix m (n₁ ⊎ n₂) R) → Matrix m n₂ R
-      unfolding Matrix
-      to_cols₂ A = of· λ i j. A i (Sum.inr j)
-
-    -- Given a row partitioned matrix extract the first row
-    unfoldable pub to_rows₁ {κ μ ν} :
-        {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} {n : Type ν} ⦃cn : Coded n⦄
-        (A : Matrix (m₁ ⊎ m₂) n R)
-        → Matrix m₁ n R
-    unfolding Matrix
-    to_rows₁ A = of· λ i j. A (Sum.inl i) j
-
-    -- Given a row partitioned matrix extract the second row
-    unfoldable pub to_rows₂ {κ μ ν} :
-        {m₁ : Type κ} {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄
-        (A : Matrix (m₁ ⊎ m₂) n R)
-        → Matrix m₂ n R
-    unfolding Matrix
-    to_rows₂ A = of· λ i j. A (Sum.inr i) j
-
-    mod _ {κ μ ν} {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν}
-        ⦃cn : Coded n⦄ (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) where
-      pub from_rows_apply_inl : (i : m₁) (j : n) → ⇓ (from_rows A₁ A₂) (Sum.inl i) j ≡ ⇓ A₁ i j
-      unfolding DFunLike.coe Equiv.refl from_rows of Sum.elim
-      from_rows_apply_inl i j = refl
-
-      pub from_rows_apply_inr : (i : m₂) (j : n) → ⇓ (from_rows A₁ A₂) (Sum.inr i) j ≡ ⇓ A₂ i j
-      unfolding DFunLike.coe Equiv.refl from_rows of Sum.elim
-      from_rows_apply_inr i j = refl
-
-    mod _ {κ μ ν} {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν}
-        ⦃cn₂ : Coded n₂⦄ (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R) (i : m) where
-      pub from_cols_apply_inl : (j : n₁) → ⇓ (from_cols A₁ A₂) i (Sum.inl j) ≡ ⇓ A₁ i j
-      unfolding DFunLike.coe Equiv.refl from_cols of Sum.elim
-      from_cols_apply_inl j = refl
-
-      pub from_cols_apply_inr : (j : n₂) → ⇓ (from_cols A₁ A₂) i (Sum.inr j) ≡ ⇓ A₂ i j
-      unfolding DFunLike.coe Equiv.refl from_cols of Sum.elim
-      from_cols_apply_inr j = refl
-
-    mod _ {κ μ ν} {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν}
-        ⦃cn : Coded n⦄ where
-      pub to_rows₁_apply :
-          (A : Matrix (m₁ ⊎ m₂) n R) (i : m₁) (j : n) → ⇓ (to_rows₁ A) i j ≡ ⇓ A (Sum.inl i) j
-      unfolding DFunLike.coe Equiv.refl to_rows₁ of
-      to_rows₁_apply A i j = refl
-
-      pub to_rows₂_apply :
-          (A : Matrix (m₁ ⊎ m₂) n R) (i : m₂) (j : n) → ⇓ (to_rows₂ A) i j ≡ ⇓ A (Sum.inr i) j
-      unfolding DFunLike.coe Equiv.refl to_rows₂ of
-      to_rows₂_apply A i j = refl
-
-      pub to_rows₁-from_rows :
-          (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) → to_rows₁ (from_rows A₁ A₂) ≡ A₁
-      unfolding DFunLike.coe Equiv.refl from_rows to_rows₁ of Sum.elim
-      to_rows₁-from_rows A₁ A₂ = refl
-
-      pub to_rows₂-from_rows :
-          (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) → to_rows₂ (from_rows A₁ A₂) ≡ A₂
-      unfolding DFunLike.coe Equiv.refl from_rows to_rows₂ of Sum.elim
-      to_rows₂-from_rows A₁ A₂ = refl
-
-    mod _ {κ μ ν} {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν}
-        ⦃cn₂ : Coded n₂⦄ where
-      pub to_cols₁_apply :
-          (A : Matrix m (n₁ ⊎ n₂) R) (i : m) (j : n₁) → ⇓ (to_cols₁ A) i j ≡ ⇓ A i (Sum.inl j)
-      unfolding DFunLike.coe Equiv.refl to_cols₁ of
-      to_cols₁_apply A i j = refl
-
-      pub to_cols₂_apply :
-          (A : Matrix m (n₁ ⊎ n₂) R) (i : m) (j : n₂) → ⇓ (to_cols₂ A) i j ≡ ⇓ A i (Sum.inr j)
-      unfolding DFunLike.coe Equiv.refl to_cols₂ of
-      to_cols₂_apply A i j = refl
-
-      pub to_cols₁-from_cols :
-          (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R) → to_cols₁ (from_cols A₁ A₂) ≡ A₁
-      unfolding DFunLike.coe Equiv.refl from_cols to_cols₁ of Sum.elim
-      to_cols₁-from_cols A₁ A₂ = refl
-
-      pub to_cols₂-from_cols :
-          (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R) → to_cols₂ (from_cols A₁ A₂) ≡ A₂
-      unfolding DFunLike.coe Equiv.refl from_cols to_cols₂ of Sum.elim
-      to_cols₂-from_cols A₁ A₂ = refl
-
-      pub from_cols-to_cols : (A : Matrix m (n₁ ⊎ n₂) R) → from_cols (to_cols₁ A) (to_cols₂ A) ≡ A
-      unfolding DFunLike.coe Equiv.refl from_cols to_cols₁ to_cols₂ of Sum.elim
-      from_cols-to_cols A = ext h
-        where
-          h : (i : m) (j : n₁ ⊎ n₂)
-              → unwrap (from_cols (to_cols₁ A) (to_cols₂ A)) i j ≡ unwrap A i j
-          h i (Sum.inl-con a) = refl
-          h i (Sum.inr-con b) = refl
-
-    mod _ {κ μ ν} {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν}
-        ⦃cn : Coded n⦄ where
-      pub from_rows-to_rows : (A : Matrix (m₁ ⊎ m₂) n R) → from_rows (to_rows₁ A) (to_rows₂ A) ≡ A
-      unfolding DFunLike.coe Equiv.refl from_rows to_rows₁ to_rows₂ of Sum.elim
-      from_rows-to_rows A = ext h
-        where
-          h : (i : m₁ ⊎ m₂) (j : n)
-              → unwrap (from_rows (to_rows₁ A) (to_rows₂ A)) i j ≡ unwrap A i j
-          h (Sum.inl-con a) j = refl
-          h (Sum.inr-con b) j = refl
-
-      pub from_rows_inj : Function.Injective2 (from_rows {m₁ = m₁} {m₂ = m₂} {n = n})
-      unfolding DFunLike.coe Equiv.refl from_rows of Sum.elim
-      from_rows_inj = Function.Injective2.fold λ a₁ a₂ b₁ b₂ e.
-          (ext λ i j. ap (λ M. unwrap M (Sum.inl i) j) e,
-            ext λ i j. ap (λ M. unwrap M (Sum.inr i) j) e)
-
-    mod _ {κ μ ν} {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν}
-        ⦃cn₂ : Coded n₂⦄ where
-      pub from_cols_inj : Function.Injective2 (from_cols {m = m} {n₁ = n₁} {n₂ = n₂})
-      unfolding DFunLike.coe Equiv.refl from_cols of Sum.elim
-      from_cols_inj = Function.Injective2.fold λ a₁ a₂ b₁ b₂ e.
-          (ext λ i j. ap (λ M. unwrap M i (Sum.inl j)) e,
-            ext λ i j. ap (λ M. unwrap M i (Sum.inr j)) e)
-
-      pub from_cols_ext_iff :
-          (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R) (B₁ : Matrix m n₁ R) (B₂ : Matrix m n₂ R)
-          → from_cols A₁ A₂ ≡ from_cols B₁ B₂ ↔ A₁ ≡ B₁ × A₂ ≡ B₂
-      from_cols_ext_iff A₁ A₂ B₁ B₂ = Function.Injective2.eq_iff from_cols_inj
-
-    pub from_rows_ext_iff {κ μ ν} :
-        {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄
-        (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) (B₁ : Matrix m₁ n R) (B₂ : Matrix m₂ n R)
-        → from_rows A₁ A₂ ≡ from_rows B₁ B₂ ↔ A₁ ≡ B₁ × A₂ ≡ B₂
-    from_rows_ext_iff A₁ A₂ B₁ B₂ = Function.Injective2.eq_iff from_rows_inj
-
-    -- A column partitioned matrix when transposed gives a row partitioned matrix with columns of
-    -- the initial matrix transposed to become rows.
-    pub transpose-from_cols {κ μ ν} :
-        {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν} ⦃cn₂ : Coded n₂⦄
-        (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R)
-        → (from_cols A₁ A₂) ᵀ ≡ from_rows (A₁ ᵀ) (A₂ ᵀ)
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows of transpose Sum.elim
-    transpose-from_cols {m} {n₁} {n₂} A₁ A₂ = ext h
-      where
-        h : (i : n₁ ⊎ n₂) (j : m)
-            → unwrap (from_cols A₁ A₂ ᵀ) i j ≡ unwrap (from_rows (A₁ ᵀ) (A₂ ᵀ)) i j
-        h (Sum.inl-con a) j = refl
-        h (Sum.inr-con a) j = refl
-
-    -- A row partitioned matrix when transposed gives a column partitioned matrix with rows of the
-    -- initial matrix transposed to become columns.
-    pub transpose-from_rows {κ μ ν} :
-        {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄
-        (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R)
-        → (from_rows A₁ A₂) ᵀ ≡ from_cols (A₁ ᵀ) (A₂ ᵀ)
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows of transpose Sum.elim
-    transpose-from_rows A₁ A₂ = ext λ i j.
-        elim j as (λ z. unwrap (from_rows A₁ A₂ ᵀ) i z ≡ unwrap (from_cols (A₁ ᵀ) (A₂ ᵀ)) i z) [
-          | Sum.inl-con a ↦ refl
-          | Sum.inr-con b ↦ refl
-        ]
-
-  mod _ {ℓ₁} {R : Type ℓ₁} ⦃cR : Coded R⦄ where
-    pub from_rows-map {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {m₁ : Type ℓ₂} ⦃cm₁ : Coded m₁⦄ {m₂ : Type ℓ₃} ⦃cm₂ : Coded m₂⦄ {n : Type ℓ₄} ⦃cn : Coded n⦄
-        (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) {R' : Type ℓ₅} ⦃cR' : Coded R'⦄ (f : R → R')
-        → map (from_rows A₁ A₂) f ≡ from_rows (map A₁ f) (map A₂ f)
-    unfolding DFunLike.coe Equiv.refl from_rows map of Sum.elim
-    from_rows-map A₁ A₂ f = ext λ i j.
-        elim i
-          as (λ z.
-            unwrap (map (from_rows A₁ A₂) f) z j ≡ unwrap (from_rows (map A₁ f) (map A₂ f)) z j) [
-              | Sum.inl-con a ↦ refl
-              | Sum.inr-con b ↦ refl
-            ]
-
-    pub from_cols-map {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {m : Type ℓ₂} ⦃cm : Coded m⦄ {n₁ : Type ℓ₃} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ℓ₄} ⦃cn₂ : Coded n₂⦄
-        (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R) {R' : Type ℓ₅} ⦃cR' : Coded R'⦄ (f : R → R')
-        → map (from_cols A₁ A₂) f ≡ from_cols (map A₁ f) (map A₂ f)
-    unfolding DFunLike.coe Equiv.refl from_cols map of Sum.elim
-    from_cols-map A₁ A₂ f = ext λ i j.
-        elim j
-          as (λ z.
-            unwrap (map (from_cols A₁ A₂) f) i z ≡ unwrap (from_cols (map A₁ f) (map A₂ f)) i z) [
-              | Sum.inl-con a ↦ refl
-              | Sum.inr-con b ↦ refl
-            ]
-
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ}
-      ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄ ⦃negR : Neg R⦄ where
-    -- Negating a matrix partitioned by rows is equivalent to negating each of the rows.
-    pub from_rows-neg :
-        (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) → - from_rows A₁ A₂ ≡ from_rows (- A₁) (- A₂)
-    unfolding DFunLike.coe Equiv.refl from_rows of Sum.elim
-    from_rows-neg A₁ A₂ = ext λ i j.
-        elim i as (λ z. unwrap (- from_rows A₁ A₂) z j ≡ unwrap (from_rows (- A₁) (- A₂)) z j) [
-          | Sum.inl-con a ↦ refl
-          | Sum.inr-con b ↦ refl
-        ]
-
-    -- Negating a matrix partitioned by columns is equivalent to negating each of the columns.
-    pub from_cols-neg :
-        (A₁ : Matrix n m₁ R) (A₂ : Matrix n m₂ R) → - from_cols A₁ A₂ ≡ from_cols (- A₁) (- A₂)
-    unfolding DFunLike.coe Equiv.refl from_cols of Sum.elim
-    from_cols-neg A₁ A₂ = ext λ i j.
-        elim j as (λ z. unwrap (- from_cols A₁ A₂) i z ≡ unwrap (from_cols (- A₁) (- A₂)) i z) [
-          | Sum.inl-con a ↦ refl
-          | Sum.inr-con b ↦ refl
-        ]
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {m₁ : Type ℓ₂} ⦃cm₁ : Coded m₁⦄ {m₂ : Type ℓ₃}
-      ⦃cm₂ : Coded m₂⦄ {n₁ : Type ℓ₄} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ℓ₅} ⦃cn₂ : Coded n₂⦄
-      (B₁₁ : Matrix m₁ n₁ R) (B₁₂ : Matrix m₁ n₂ R) (B₂₁ : Matrix m₂ n₁ R)
-      (B₂₂ : Matrix m₂ n₂ R) where
-    pub from_cols-from_rows-eq-from_blocks :
-        from_cols (from_rows B₁₁ B₂₁) (from_rows B₁₂ B₂₂) ≡ from_blocks B₁₁ B₁₂ B₂₁ B₂₂
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows from_blocks of Sum.elim
-    from_cols-from_rows-eq-from_blocks =
-        ext (elim [ Sum.inl _ ↦ λ _. refl | Sum.inr _ ↦ λ _. refl ])
-
-    pub from_rows-from_cols-eq-from_blocks :
-        from_rows (from_cols B₁₁ B₁₂) (from_cols B₂₁ B₂₂) ≡ from_blocks B₁₁ B₁₂ B₂₁ B₂₂
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows from_blocks of
-    from_rows-from_cols-eq-from_blocks = refl
-
-  mod _ {ℓ₁ ℓ₂} {R : Type ℓ₁} ⦃cR : Coded R⦄ {m : Type ℓ₂} ⦃cm : Coded m⦄ where
-    pub from_rows-mul {ℓ₃ ℓ₄ ℓ₅} :
-        {m₁ : Type ℓ₃} ⦃cm₁ : Coded m₁⦄ {m₂ : Type ℓ₄} ⦃cm₂ : Coded m₂⦄ {n : Type ℓ₅} ⦃cn : Coded n⦄
-        ⦃sR : Semiring R⦄ ⦃ftn : Fintype n⦄ (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R)
-        (B : Matrix n m R)
-        → from_rows A₁ A₂ *ₘ B ≡ from_rows (A₁ *ₘ B) (A₂ *ₘ B)
-    unfolding DFunLike.coe Equiv.refl from_rows of Sum.elim
-    from_rows-mul A₁ A₂ B = ext (elim [ Sum.inl _ ↦ λ _. refl | Sum.inr _ ↦ λ _. refl ])
-
-    pub mul-from_cols {ℓ₃ ℓ₄ ℓ₅} :
-        {n : Type ℓ₃} ⦃cn : Coded n⦄ {n₁ : Type ℓ₄} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ℓ₅} ⦃cn₂ : Coded n₂⦄
-        ⦃sR : Semiring R⦄ ⦃ftn : Fintype n⦄ (A : Matrix m n R) (B₁ : Matrix n n₁ R)
-        (B₂ : Matrix n n₂ R)
-        → A *ₘ from_cols B₁ B₂ ≡ from_cols (A *ₘ B₁) (A *ₘ B₂)
-    unfolding DFunLike.coe Equiv.refl from_cols of Sum.elim
-    mul-from_cols A B₁ B₂ = ext λ _. elim [ Sum.inl _ ↦ refl | Sum.inr _ ↦ refl ]
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub from_rows-mul_vec {κ μ ν} :
-        {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄
-        ⦃sR : Semiring R⦄ ⦃ftn : Fintype n⦄ (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) (v : n → R)
-        → from_rows A₁ A₂ *ᵥ v ≡ Sum.elim (A₁ *ᵥ v) (A₂ *ᵥ v)
-    unfolding DFunLike.coe Equiv.refl from_rows mul_vec of Sum.elim
-    from_rows-mul_vec {m₁} {m₂} A₁ A₂ v = fun_ext h
-      where
-        h : (i : m₁ ⊎ m₂) → (from_rows A₁ A₂ *ᵥ v) i ≡ Sum.elim (A₁ *ᵥ v) (A₂ *ᵥ v) i
-        h (Sum.inl-con a) = refl
-        h (Sum.inr-con a) = refl
-
-    pub vec_mul-from_cols {κ μ ν} :
-        {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν} ⦃cn₂ : Coded n₂⦄
-        ⦃sR : Semiring R⦄ ⦃ftm : Fintype m⦄ (B₁ : Matrix m n₁ R) (B₂ : Matrix m n₂ R) (v : m → R)
-        → v ᵥ* from_cols B₁ B₂ ≡ Sum.elim (v ᵥ* B₁) (v ᵥ* B₂)
-    unfolding DFunLike.coe Equiv.refl from_cols of vec_mul Sum.elim
-    vec_mul-from_cols {n₁} {n₂} B₁ B₂ v = fun_ext h
-      where
-        h : (i : n₁ ⊎ n₂) → (v ᵥ* from_cols B₁ B₂) i ≡ Sum.elim (v ᵥ* B₁) (v ᵥ* B₂) i
-        h (Sum.inl-con a) = refl
-        h (Sum.inr-con a) = refl
-
-    mod _ {κ μ ν} {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν}
-        ⦃cn : Coded n⦄ ⦃sR : Semiring R⦄ ⦃ftm₁ : Fintype m₁⦄ ⦃ftm₂ : Fintype m₂⦄
-        (B₁ : Matrix m₁ n R) (B₂ : Matrix m₂ n R) where
-      pub sum_elim-vec_mul-from_rows :
-          (v₁ : m₁ → R) (v₂ : m₂ → R) → Sum.elim v₁ v₂ ᵥ* from_rows B₁ B₂ ≡ v₁ ᵥ* B₁ + v₂ ᵥ* B₂
-      unfolding DFunLike.coe Equiv.refl from_rows of vec_mul Sum.elim dot_product
-      sum_elim-vec_mul-from_rows v₁ v₂ =
-          fun_ext λ j. Fintype.sum-sum-type λ i. Sum.elim v₁ v₂ i * unwrap (from_rows B₁ B₂) i j
-
-      pub vec_mul-from_rows :
-          (v : m₁ ⊎ m₂ → R) → v ᵥ* from_rows B₁ B₂ ≡ v ∘ Sum.inl ᵥ* B₁ + v ∘ Sum.inr ᵥ* B₂
-      vec_mul-from_rows v =
-          rw (← sum_elim-vec_mul-from_rows (v ∘ Sum.inl) (v ∘ Sum.inr), Sum.elim_comp-inl-inr v)
-
-    mod _ {κ μ ν} {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν}
-        ⦃cn₂ : Coded n₂⦄ ⦃sR : Semiring R⦄ ⦃ftn₁ : Fintype n₁⦄ ⦃ftn₂ : Fintype n₂⦄
-        (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R) where
-      pub from_cols-mul_vec-sum_elim :
-          (v₁ : n₁ → R) (v₂ : n₂ → R) → from_cols A₁ A₂ *ᵥ Sum.elim v₁ v₂ ≡ A₁ *ᵥ v₁ + A₂ *ᵥ v₂
-      unfolding DFunLike.coe Equiv.refl from_cols mul_vec of Sum.elim dot_product
-      from_cols-mul_vec-sum_elim v₁ v₂ =
-          fun_ext λ i. sum_elim-dot_product-sum_elim (A₁ i) v₁ (A₂ i) v₂
-
-      pub from_cols-mul_vec :
-          (v : n₁ ⊎ n₂ → R) → from_cols A₁ A₂ *ᵥ v ≡ A₁ *ᵥ v ∘ Sum.inl + A₂ *ᵥ v ∘ Sum.inr
-      from_cols-mul_vec v =
-          rw (← from_cols-mul_vec-sum_elim (v ∘ Sum.inl) (v ∘ Sum.inr), Sum.elim_comp-inl-inr v)
-
-    pub from_rows-zero {κ μ ν} :
-        {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄
-        ⦃sR : Semiring R⦄
-        → from_rows {m₂ = m₂} (𝟘 {α = Matrix m₁ n R}) 𝟘 ≡ 𝟘
-    unfolding DFunLike.coe Equiv.refl from_rows of Sum.elim
-    from_rows-zero = ext (elim [ Sum.inl _ ↦ λ _. refl | Sum.inr _ ↦ λ _. refl ])
-
-    pub from_cols-zero {κ μ ν} :
-        {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν} ⦃cn₂ : Coded n₂⦄
-        ⦃sR : Semiring R⦄
-        → from_cols {n₂ = n₂} (𝟘 {α = Matrix m n₁ R}) 𝟘 ≡ 𝟘
-    unfolding DFunLike.coe Equiv.refl from_cols of Sum.elim
-    from_cols-zero = ext λ _. elim [ Sum.inl _ ↦ refl | Sum.inr _ ↦ refl ]
-
-  mod _ {ℓ₁} {R : Type ℓ₁} ⦃cR : Coded R⦄ where
-    -- A row partitioned matrix multiplied by a column partitioned matrix gives a 2 by 2 block
-    -- matrix.
-    pub from_rows-mul-from_cols {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {m₁ : Type ℓ₂} ⦃cm₁ : Coded m₁⦄ {m₂ : Type ℓ₃} ⦃cm₂ : Coded m₂⦄ {n : Type ℓ₄} ⦃cn : Coded n⦄
-        {n₁ : Type ℓ₅} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ℓ₆} ⦃cn₂ : Coded n₂⦄ ⦃sR : Semiring R⦄
-        ⦃ftn : Fintype n⦄ (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R) (B₁ : Matrix n n₁ R)
-        (B₂ : Matrix n n₂ R)
-        → from_rows A₁ A₂ *ₘ from_cols B₁ B₂
-          ≡ from_blocks (A₁ *ₘ B₁) (A₁ *ₘ B₂) (A₂ *ₘ B₁) (A₂ *ₘ B₂)
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows from_blocks of
-    from_rows-mul-from_cols {m₁} {m₂} {n₁} {n₂} A₁ A₂ B₁ B₂ =
-        rw (from_rows-mul, mul-from_cols A₁, mul-from_cols A₂) (ext h)
-      where
-        h : (i : m₁ ⊎ m₂) (j : n₁ ⊎ n₂)
-            → unwrap
-                (from_rows (from_cols (A₁ *ₘ B₁) (A₁ *ₘ B₂)) (from_cols (A₂ *ₘ B₁) (A₂ *ₘ B₂)))
-                i j
-              ≡ unwrap (from_blocks (A₁ *ₘ B₁) (A₁ *ₘ B₂) (A₂ *ₘ B₁) (A₂ *ₘ B₂)) i j
-        h (Sum.inl-con a) (Sum.inl-con b) = refl
-        h (Sum.inl-con a) (Sum.inr-con b) = refl
-        h (Sum.inr-con a) (Sum.inl-con b) = refl
-        h (Sum.inr-con a) (Sum.inr-con b) = refl
-
-    -- A column partitioned matrix multiplied by a row partitioned matrix gives the sum of the
-    -- "outer" products of the block matrices.
-    pub from_cols-mul-from_rows {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {m : Type ℓ₂} ⦃cm : Coded m⦄ {n : Type ℓ₃} ⦃cn : Coded n⦄ {n₁ : Type ℓ₄} ⦃cn₁ : Coded n₁⦄
-        {n₂ : Type ℓ₅} ⦃cn₂ : Coded n₂⦄ ⦃sR : Semiring R⦄ ⦃ftn₁ : Fintype n₁⦄ ⦃ftn₂ : Fintype n₂⦄
-        (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R) (B₁ : Matrix n₁ n R) (B₂ : Matrix n₂ n R)
-        → from_cols A₁ A₂ *ₘ from_rows B₁ B₂ ≡ A₁ *ₘ B₁ + A₂ *ₘ B₂
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows of Sum.elim
-    from_cols-mul-from_rows A₁ A₂ B₁ B₂ = ext λ i j.
-        mul_apply {M = from_cols A₁ A₂} {N = from_rows B₁ B₂}
-        ∙ Fintype.sum-sum-type _
-        ∙ sym (
-            add_apply (A₁ *ₘ B₁) (A₂ *ₘ B₂) i j
-            ∙ ap₂ ◌+◌ (mul_apply {M = A₁} {N = B₁}) (mul_apply {M = A₂} {N = B₂}))
-
-    -- A column partitioned matrix multiplied by a block matrix results in a column partitioned
-    -- matrix.
-    pub from_cols-mul-from_blocks {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {m : Type ℓ₂} ⦃cm : Coded m⦄ {m₁ : Type ℓ₃} ⦃cm₁ : Coded m₁⦄ {m₂ : Type ℓ₄} ⦃cm₂ : Coded m₂⦄
-        {n₁ : Type ℓ₅} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ℓ₆} ⦃cn₂ : Coded n₂⦄ ⦃sR : Semiring R⦄
-        ⦃ftm₁ : Fintype m₁⦄ ⦃ftm₂ : Fintype m₂⦄ (A₁ : Matrix m m₁ R) (A₂ : Matrix m m₂ R)
-        (B₁₁ : Matrix m₁ n₁ R) (B₁₂ : Matrix m₁ n₂ R) (B₂₁ : Matrix m₂ n₁ R) (B₂₂ : Matrix m₂ n₂ R)
-        → from_cols A₁ A₂ *ₘ from_blocks B₁₁ B₁₂ B₂₁ B₂₂
-          ≡ from_cols (A₁ *ₘ B₁₁ + A₂ *ₘ B₂₁) (A₁ *ₘ B₁₂ + A₂ *ₘ B₂₂)
-    unfolding DFunLike.coe Equiv.refl from_cols from_blocks of Sum.elim dot_product
-    from_cols-mul-from_blocks A₁ A₂ B₁₁ B₁₂ B₂₁ B₂₂ =
-        ext λ _. elim [
-          | Sum.inl _ ↦ simp Fintype.sum-sum-type
-          | Sum.inr _ ↦ simp Fintype.sum-sum-type
-        ]
-
-    -- A block matrix multiplied by a row partitioned matrix gives a row partitioned matrix.
-    pub from_blocks-mul-from_rows {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {m₁ : Type ℓ₂} ⦃cm₁ : Coded m₁⦄ {m₂ : Type ℓ₃} ⦃cm₂ : Coded m₂⦄ {n : Type ℓ₄} ⦃cn : Coded n⦄
-        {n₁ : Type ℓ₅} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ℓ₆} ⦃cn₂ : Coded n₂⦄ ⦃sR : Semiring R⦄
-        ⦃ftn₁ : Fintype n₁⦄ ⦃ftn₂ : Fintype n₂⦄ (A₁ : Matrix n₁ n R) (A₂ : Matrix n₂ n R)
-        (B₁₁ : Matrix m₁ n₁ R) (B₁₂ : Matrix m₁ n₂ R) (B₂₁ : Matrix m₂ n₁ R) (B₂₂ : Matrix m₂ n₂ R)
-        → from_blocks B₁₁ B₁₂ B₂₁ B₂₂ *ₘ from_rows A₁ A₂
-          ≡ from_rows (B₁₁ *ₘ A₁ + B₁₂ *ₘ A₂) (B₂₁ *ₘ A₁ + B₂₂ *ₘ A₂)
-    unfolding DFunLike.coe Equiv.refl from_rows from_blocks of Sum.elim dot_product
-    from_blocks-mul-from_rows A₁ A₂ B₁₁ B₁₂ B₂₁ B₂₂ = ext (elim [
-      | Sum.inl _ ↦ λ _. simp Fintype.sum-sum-type
-      | Sum.inr _ ↦ λ _. simp Fintype.sum-sum-type
-    ])
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- Multiplication of a matrix by its inverse is commutative. This is the column and row
-    -- partitioned matrix form of the statement that A B = 1 if and only if B A = 1 for square
-    -- matrices A and B.
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (I : Type ℓ₁) ⦃cI : Coded I⦄ (J : Type ℓ₂) ⦃cJ : Coded J⦄ (K : Type ℓ₃)
+      ⦃cK : Coded K⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄ (R : Type ℓ₅) ⦃cR : Coded R⦄ where
+    -- An `I` by `J` matrix where each entry is a `K` by `L` matrix is equivalent to
+    -- an `I × K` by `J × L` matrix.
     --
-    -- The condition `e : n ≃ n₁ ⊎ n₂` states that `from_cols A₁ A₂` and
-    -- `from_rows B₁ B₂` are "square".
-    pub from_cols-mul-from_rows-eq-one_comm {κ μ ν} :
-        {n : Type κ} ⦃cn : Coded n⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν} ⦃cn₂ : Coded n₂⦄
-        ⦃rR : CommRing R⦄ ⦃ftn₁ : Fintype n₁⦄ ⦃ftn₂ : Fintype n₂⦄ ⦃ftn : Fintype n⦄
-        ⦃dn : DecidableEq n⦄ ⦃dn₁ : DecidableEq n₁⦄ ⦃dn₂ : DecidableEq n₂⦄ (e : n ≃ n₁ ⊎ n₂)
-        (A₁ : Matrix n n₁ R) (A₂ : Matrix n n₂ R) (B₁ : Matrix n₁ n R) (B₂ : Matrix n₂ n R)
-        → from_cols A₁ A₂ *ₘ from_rows B₁ B₂ ≡ 𝟙 ↔ from_rows B₁ B₂ *ₘ from_cols A₁ A₂ ≡ 𝟙
-    from_cols-mul-from_rows-eq-one_comm e A₁ A₂ B₁ B₂ = mul-eq-one_comm_of_equiv e
+    -- This is available in bundled forms as:
+    -- * `Matrix.comp_add_equiv`
+    -- * `Matrix.comp_linear_equiv`
+    -- * `Matrix.comp_ring_equiv`
+    -- * `Matrix.comp_alg_equiv`
+    unfoldable pub comp : Matrix I J (Matrix K L R) ≃ Matrix (I × K) (J × L) R
+    unfolding Matrix
+    comp =
+        Equiv.mk (λ m ik jl. m ik.0 jl.0 ik.1 jl.1) (λ n i j k l. n (i, k) (j, l))
+          (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-    -- The lemma `from_cols-mul-from_rows-eq-one_comm` specialized to the case where the index
-    -- sets `n₁` and `n₂`, are the result of subtyping by a predicate and its complement.
-    pub equiv-compl-from_cols-mul-from_rows-eq-one_comm {κ} :
-        {n : Type κ} ⦃cn : Coded n⦄ ⦃rR : CommRing R⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄
-        (p : n → Ω) ⦃dp : DecidablePred p⦄ (A₁ : Matrix n (Subtype p) R)
-        (A₂ : Matrix n (Subtype λ (i : n). ¬ᵖ p i) R) (B₁ : Matrix (Subtype p) n R)
-        (B₂ : Matrix (Subtype λ (i : n). ¬ᵖ p i) n R)
-        → from_cols A₁ A₂ *ₘ from_rows B₁ B₂ ≡ 𝟙 ↔ from_rows B₁ B₂ *ₘ from_cols A₁ A₂ ≡ 𝟙
-    equiv-compl-from_cols-mul-from_rows-eq-one_comm p A₁ A₂ B₁ B₂ =
-        from_cols-mul-from_rows-eq-one_comm (Equiv.symm (Equiv.sum_compl p)) A₁ A₂ B₁ B₂
+    pub comp_symm_apply : (n : Matrix (I × K) (J × L) R) (i : I) (j : J) (k : K) (l : L)
+        → ⇓ (⇓ (⟦ Equiv.symm comp ⟧ n) i j) k l ≡ ⇓ n (i, k) (j, l)
+    unfolding DFunLike.coe comp
+    comp_symm_apply n i j k l = refl
 
-    -- A column partitioned matrix in a Star ring when conjugate transposed gives a row partitioned
-    -- matrix with the columns of the initial matrix conjugate transposed to become rows.
-    pub conj_transpose-from_cols-eq-from_rows-conj_transpose {κ μ ν} :
-        {m : Type κ} ⦃cm : Coded m⦄ {n₁ : Type μ} ⦃cn₁ : Coded n₁⦄ {n₂ : Type ν} ⦃cn₂ : Coded n₂⦄
-        ⦃starR : Star R⦄ (A₁ : Matrix m n₁ R) (A₂ : Matrix m n₂ R)
-        → (from_cols A₁ A₂) ᴴ ≡ from_rows (A₁ ᴴ) (A₂ ᴴ)
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows conj_transpose map of transpose Sum.elim
-    conj_transpose-from_cols-eq-from_rows-conj_transpose {m} {n₁} {n₂} A₁ A₂ = ext h
-      where
-        h : (i : n₁ ⊎ n₂) (j : m)
-            → unwrap (from_cols A₁ A₂ ᴴ) i j ≡ unwrap (from_rows (A₁ ᴴ) (A₂ ᴴ)) i j
-        h (Sum.inl-con a) j = refl
-        h (Sum.inr-con a) j = refl
+    pub comp_apply : (m : Matrix I J (Matrix K L R)) (ik : I × K) (jl : J × L)
+        → ⇓ (⟦ comp ⟧ m) ik jl ≡ ⇓ (⇓ m ik.0 jl.0) ik.1 jl.1
+    unfolding DFunLike.coe comp
+    comp_apply m ik jl = refl
 
-    -- A row partitioned matrix in a Star ring when conjugate transposed gives a column partitioned
-    -- matrix with the rows of the initial matrix conjugate transposed to become columns.
-    pub conj_transpose-from_rows-eq-from_cols-conj_transpose {κ μ ν} :
-        {m₁ : Type κ} ⦃cm₁ : Coded m₁⦄ {m₂ : Type μ} ⦃cm₂ : Coded m₂⦄ {n : Type ν} ⦃cn : Coded n⦄
-        ⦃starR : Star R⦄ (A₁ : Matrix m₁ n R) (A₂ : Matrix m₂ n R)
-        → (from_rows A₁ A₂) ᴴ ≡ from_cols (A₁ ᴴ) (A₂ ᴴ)
-    unfolding DFunLike.coe Equiv.refl from_cols from_rows conj_transpose map of transpose Sum.elim
-    conj_transpose-from_rows-eq-from_cols-conj_transpose {m₁} {m₂} {n} A₁ A₂ = ext h
-      where
-        h : (i : n) (j : m₁ ⊎ m₂)
-            → unwrap (from_rows A₁ A₂ ᴴ) i j ≡ unwrap (from_cols (A₁ ᴴ) (A₂ ᴴ)) i j
-        h i (Sum.inl-con a) = refl
-        h i (Sum.inr-con a) = refl
+  mod _ {ℓ κ μ} {I : Type ℓ} ⦃cI : Coded I⦄ {J : Type κ} ⦃cJ : Coded J⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃dI : DecidableEq I⦄ ⦃dJ : DecidableEq J⦄ ⦃zeroR : Zero R⦄ where
+    pub comp-one : ⦃oneR : One R⦄ → ⟦ comp I I J J R ⟧ 𝟙 ≡ 𝟙
+    unfolding DFunLike.coe Equiv.refl comp diagonal of
+    comp-one = ext λ ik jl.
+        by_em (ik ≡ jl) (λ e. rw (e, ite-eq_left in_refl, ite-eq_left in_refl, ite-eq_left in_refl))
+          λ n.
+            by_em (ik.0 ≡ jl.0)
+              (λ e0.
+                rw (ite-eq_left (in_eq e0), ite-eq_right λ h. n (ap₂ (λ a b. (a, b)) e0 (out_eq h)),
+                    ite-eq_right λ h. n (out_eq h))
+                  refl)
+              λ n0. rw (ite-eq_right λ h. n0 (out_eq h), ite-eq_right λ h. n (out_eq h)) refl
+
+    pub comp-diagonal-diagonal : (d : I → J → R)
+        → ⟦ comp I I J J R ⟧ (diagonal λ i. diagonal (d i)) ≡ diagonal λ ij. d ij.0 ij.1
+    unfolding comp
+    comp-diagonal-diagonal d = ext λ (i₁, j₁) (i₂, j₂).
+        or_elim (ne-or-eq i₁ i₂)
+          (λ hi.
+            unfold DFunLike.coe in
+            rw (diagonal_apply_ne (λ i. diagonal (d i)) hi,
+              diagonal_apply_ne _ (ne_of_apply_ne (λ a. a.0) hi), zero_apply))
+          λ h.
+            unfold DFunLike.coe in
+            rw (← h, diagonal_apply_eq)
+              (or_elim (ne-or-eq j₁ j₂)
+                (λ hj.
+                  rw (diagonal_apply_ne (d i₁) hj,
+                    diagonal_apply_ne _ (ne_of_apply_ne (λ a. a.1) hj)))
+                λ h. rw (← h, diagonal_apply_eq (d i₁) j₁, diagonal_apply_eq))
+
+    pub comp_symm_diagonal : (d : I × J → R)
+        → ⟦ Equiv.symm (comp I I J J R) ⟧ (diagonal d) ≡ diagonal λ i. diagonal λ j. d (i, j)
+    comp_symm_diagonal d = simp (comp-diagonal-diagonal, Equiv.symm_apply_eq)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {I : Type ℓ₁} ⦃cI : Coded I⦄ {J : Type ℓ₂} ⦃cJ : Coded J⦄ {K : Type ℓ₃}
+      ⦃cK : Coded K⦄ {L : Type ℓ₄} ⦃cL : Coded L⦄ {R : Type ℓ₅} ⦃cR : Coded R⦄ where
+    pub comp-map-map {ℓ₆} :
+        (R' : Type ℓ₆) ⦃cR' : Coded R'⦄ (M : Matrix I J (Matrix K L R)) (f : R → R')
+        → ⟦ comp I J K L R' ⟧ (map M λ M'. map M' f) ≡ map (⟦ comp I J K L R ⟧ M) f
+    unfolding DFunLike.coe Equiv.refl comp map of
+    comp-map-map R' M f = refl
+
+    pub comp-single-single :
+        ⦃dI : DecidableEq I⦄ ⦃dJ : DecidableEq J⦄ ⦃dK : DecidableEq K⦄ ⦃dL : DecidableEq L⦄
+        ⦃zeroR : Zero R⦄ (i : I) (j : J) (k : K) (l : L) (r : R)
+        → ⟦ comp I J K L R ⟧ (single i j (single k l r)) ≡ single (i, k) (j, l) r
+    unfolding DFunLike.coe comp
+    comp-single-single i j k l r = ext λ (i', k') (j', l').
+        or_elim (ne-or-eq i i')
+          (λ hi. rw (single_apply_of_row-ne hi,
+            single_apply_of_row-ne (ne_of_apply_ne (λ p. p.0) hi), zero_apply))
+          λ ei. rw (← ei) (
+            or_elim (ne-or-eq j j')
+              (λ hj. rw (single_apply_of_col-ne _ _ hj,
+                single_apply_of_col-ne _ _ (ne_of_apply_ne (λ p. p.0) hj), zero_apply))
+              λ ej.
+                rw (← ej, single_apply_same)
+                  (or_elim (ne-or-eq k k')
+                    (λ hk. rw (single_apply_of_row-ne hk,
+                      single_apply_of_row-ne (ne_of_apply_ne (λ p. p.1) hk)))
+                    λ ek. rw (← ek) (
+                      or_elim (ne-or-eq l l')
+                        (λ hl. rw (single_apply_of_col-ne _ _ hl,
+                          single_apply_of_col-ne _ _ (ne_of_apply_ne (λ p. p.1) hl)))
+                        λ el. rw (← el, single_apply_same, single_apply_same))))
+
+    pub comp_symm_single :
+        ⦃dI : DecidableEq I⦄ ⦃dJ : DecidableEq J⦄ ⦃dK : DecidableEq K⦄ ⦃dL : DecidableEq L⦄
+        ⦃zeroR : Zero R⦄ (ii : I × K) (jj : J × L) (r : R)
+        → ⟦ Equiv.symm (comp I J K L R) ⟧ (single ii jj r) ≡ single ii.0 jj.0 (single ii.1 jj.1 r)
+    comp_symm_single ii jj r = simp (comp-single-single, Equiv.symm_apply_eq)
+
+    pub comp-transpose : (M : Matrix I J (Matrix K L R))
+        → ⟦ comp J I K L R ⟧ (M ᵀ) ≡ (⟦ comp I J L K R ⟧ (map M ◌ᵀ)) ᵀ
+    unfolding DFunLike.coe Equiv.refl comp map of transpose
+    comp-transpose M = refl
+
+    pub comp-map-transpose : (M : Matrix I J (Matrix K L R))
+        → ⟦ comp I J L K R ⟧ (map M ◌ᵀ) ≡ (⟦ comp J I K L R ⟧ (M ᵀ)) ᵀ
+    unfolding DFunLike.coe Equiv.refl comp map of transpose
+    comp-map-transpose M = refl
+
+    pub comp_symm_transpose : (M : Matrix (I × K) (J × L) R)
+        → ⟦ Equiv.symm (comp J I L K R) ⟧ (M ᵀ) ≡ (map (⟦ Equiv.symm (comp I J K L R) ⟧ M) ◌ᵀ) ᵀ
+    unfolding DFunLike.coe Equiv.refl comp map of transpose
+    comp_symm_transpose M = refl
+
+    pub transpose-comp : (M : Matrix I J (Matrix K L R))
+        → (⟦ comp I J K L R ⟧ M) ᵀ ≡ ⟦ comp J I L K R ⟧ (map (M ᵀ) ◌ᵀ)
+    unfolding DFunLike.coe Equiv.refl comp map of transpose
+    transpose-comp M = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (I : Type ℓ₁) ⦃cI : Coded I⦄ (J : Type ℓ₂) ⦃cJ : Coded J⦄ (K : Type ℓ₃)
+      ⦃cK : Coded K⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄ (R : Type ℓ₅) ⦃cR : Coded R⦄ ⦃addR : Add R⦄ where
+    -- `comp` as `AddEquiv`
+    unfoldable pub comp_add_equiv : Matrix I J (Matrix K L R) ≃+ Matrix (I × K) (J × L) R
+    unfolding comp
+    comp_add_equiv = record { to_equiv = comp I J K L R; map_add'' = λ _ _. in_refl }
+
+    pub comp_add_equiv_apply :
+        (M : Matrix I J (Matrix K L R)) → ⟦ comp_add_equiv ⟧ M ≡ ⟦ comp I J K L R ⟧ M
+    unfolding DFunLike.coe comp comp_add_equiv
+    comp_add_equiv_apply M = refl
+
+    pub comp_add_equiv_symm_apply : (M : Matrix (I × K) (J × L) R)
+        → ⟦ AddEquiv.symm comp_add_equiv ⟧ M ≡ ⟦ Equiv.symm (comp I J K L R) ⟧ M
+    unfolding AddEquiv.symm DFunLike.coe comp comp_add_equiv
+    comp_add_equiv_symm_apply M = refl
+
+  mod _ {ℓ κ μ} (I : Type ℓ) ⦃cI : Coded I⦄ (J : Type κ) ⦃cJ : Coded J⦄ (R : Type μ) ⦃cR : Coded R⦄
+      ⦃mR : AddCommMonoid R⦄ ⦃mulR : Mul R⦄ ⦃ftI : Fintype I⦄ ⦃ftJ : Fintype J⦄ where
+    -- `comp` as `RingEquiv`
+    unfoldable pub comp_ring_equiv : Matrix I I (Matrix J J R) ≃+* Matrix (I × J) (I × J) R
+    comp_ring_equiv =
+        let x : Matrix I I (Matrix J J R) ≃+ Matrix (I × J) (I × J) R = comp_add_equiv I I J J R in
+        record {
+          to_equiv = x.to_equiv;
+          map_mul'' =
+              unfold comp comp_add_equiv dot_product in
+              λ x x''. in_eq (
+                ext λ i j.
+                  sum_apply i.1 j.1 Finset.univ (λ (c : I). x i.0 c * x'' c j.0)
+                  ∙ sym (
+                      Fintype.sum-prod-type λ k.
+                        (comp_add_equiv I I J J R).to_equiv.0 x i k
+                        * (comp_add_equiv I I J J R).to_equiv.0 x'' k j));
+          map_add'' = recode (AddEquiv.map-add' (comp_add_equiv I I J J R));
+        }
+
+    pub comp_ring_equiv_apply :
+        (M : Matrix I I (Matrix J J R)) → ⟦ comp_ring_equiv ⟧ M ≡ ⟦ comp I I J J R ⟧ M
+    unfolding DFunLike.coe comp_add_equiv comp_ring_equiv
+    comp_ring_equiv_apply M = refl
+
+    pub comp_ring_equiv_symm_apply : (M : Matrix (I × J) (I × J) R)
+        → ⟦ RingEquiv.symm comp_ring_equiv ⟧ M ≡ ⟦ Equiv.symm (comp I I J J R) ⟧ M
+    unfolding DFunLike.coe comp_add_equiv comp_ring_equiv MulEquiv.symm RingEquiv.symm
+    comp_ring_equiv_symm_apply M = refl
+
+  instance pub is_stably_finite_ring_matrix {ℓ κ} :
+      (I : Type ℓ) ⦃cI : Coded I⦄ ⦃ftI : Fintype I⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃moR : MulOne R⦄
+      ⦃mR : AddCommMonoid R⦄ ⦃dI : DecidableEq I⦄ ⦃sfrR : IsStablyFiniteRing R⦄
+      → IsStablyFiniteRing (Matrix I I R)
+  unfolding DFunLike.coe comp_add_equiv comp_ring_equiv
+  is_stably_finite_ring_matrix I R = IsStablyFiniteRing.mk λ n.
+      IsDedekindFiniteMonoid.of_Injective
+        (MonoidHom.mk (OneHom.mk ⟦ comp_ring_equiv (Fin n) I R ⟧ (in_eq comp-one))
+          (recode (RingEquiv.map-mul (comp_ring_equiv (Fin n) I R))))
+        (RingEquiv.injective (comp_ring_equiv (Fin n) I R))
+
+  mod _ {ℓ₁} (I : Type ℓ₁) ⦃cI : Coded I⦄ where
+    -- `comp` as `LinearEquiv`
+    unfoldable pub comp_linear_equiv {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        (J : Type ℓ₂) ⦃cJ : Coded J⦄ (K : Type ℓ₃) ⦃cK : Coded K⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄
+        (R : Type ℓ₅) ⦃cR : Coded R⦄ (R₀ : Type ℓ₆) ⦃cR₀ : Coded R₀⦄ ⦃sR₀ : Semiring R₀⦄
+        ⦃mR : AddCommMonoid R⦄ ⦃modR₀R : Module R₀ R⦄
+        → Matrix I J (Matrix K L R) ≃ₗ⟨ R₀ ⟩ Matrix (I × K) (J × L) R
+    comp_linear_equiv J K L R R₀ = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = (comp_add_equiv I J K L R).to_equiv.0;
+          map_add'' = recode (AddEquiv.map-add' (comp_add_equiv I J K L R));
+        };
+        map_smul'' = unfold DFunLike.coe comp comp_add_equiv in in_all₂ λ _ _. in_refl;
+      };
+      inv_fun = Equiv.inv_fun (comp_add_equiv I J K L R).to_equiv;
+      left_inv' = equiv_left (comp_add_equiv I J K L R).to_equiv;
+      right_inv' = equiv_right (comp_add_equiv I J K L R).to_equiv;
+    }
+
+    pub comp_linear_equiv_symm_apply {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        (J : Type ℓ₂) ⦃cJ : Coded J⦄ (K : Type ℓ₃) ⦃cK : Coded K⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄
+        (R : Type ℓ₅) ⦃cR : Coded R⦄ (R₀ : Type ℓ₆) ⦃cR₀ : Coded R₀⦄ ⦃sR₀ : Semiring R₀⦄
+        ⦃mR : AddCommMonoid R⦄ ⦃modR₀R : Module R₀ R⦄ (a : Matrix (I × K) (J × L) R)
+        → ⟦ LinearEquiv.symm (comp_linear_equiv J K L R R₀) ⟧ a ≡ ⟦ Equiv.symm (comp I J K L R) ⟧ a
+    unfolding DFunLike.coe comp_add_equiv comp_linear_equiv
+    comp_linear_equiv_symm_apply J' K L R R₀ a = refl
+
+    pub comp_linear_equiv_apply {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        (J : Type ℓ₂) ⦃cJ : Coded J⦄ (K : Type ℓ₃) ⦃cK : Coded K⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄
+        (R : Type ℓ₅) ⦃cR : Coded R⦄ (R₀ : Type ℓ₆) ⦃cR₀ : Coded R₀⦄ ⦃sR₀ : Semiring R₀⦄
+        ⦃mR : AddCommMonoid R⦄ ⦃modR₀R : Module R₀ R⦄ (a : Matrix I J (Matrix K L R))
+        → ⟦ comp_linear_equiv J K L R R₀ ⟧ a ≡ ⟦ comp I J K L R ⟧ a
+    unfolding DFunLike.coe comp_add_equiv comp_linear_equiv
+    comp_linear_equiv_apply J' K L R R₀ a = refl
+
+  mod _ {ℓ κ μ ν} (I : Type ℓ) ⦃cI : Coded I⦄ (J : Type κ) ⦃cJ : Coded J⦄ (R : Type μ)
+      ⦃cR : Coded R⦄ (K : Type ν) ⦃cK : Coded K⦄ ⦃sK : CommSemiring K⦄ ⦃sR : Semiring R⦄
+      ⦃ftI : Fintype I⦄ ⦃ftJ : Fintype J⦄ ⦃algKR : Algebra K R⦄ ⦃dI : DecidableEq I⦄
+      ⦃dJ : DecidableEq J⦄ where
+    -- `comp` as `AlgEquiv`
+    unfoldable pub comp_alg_equiv : Matrix I I (Matrix J J R) ≃ₐ⟨ K ⟩ Matrix (I × J) (I × J) R
+    comp_alg_equiv = record {
+      to_equiv = (comp_ring_equiv I J R).to_equiv;
+      map_mul'' = recode (RingEquiv.map-mul' (comp_ring_equiv I J R));
+      map_add'' = recode (RingEquiv.map-add' (comp_ring_equiv I J R));
+      commutes'' =
+          unfold DFunLike.coe Function.const comp_add_equiv comp_ring_equiv diagonal_ring_hom scalar
+            Pi.const_ring_hom in
+          in_all λ x.
+            in_eq (comp-diagonal-diagonal λ _. ⟦ Pi.const_ring_hom J R ⟧ (⟦ algebra_map K R ⟧ x));
+    }
+
+    pub comp_alg_equiv_apply :
+        (M : Matrix I I (Matrix J J R)) → ⟦ comp_alg_equiv ⟧ M ≡ ⟦ comp I I J J R ⟧ M
+    unfolding DFunLike.coe comp_add_equiv comp_alg_equiv comp_ring_equiv
+    comp_alg_equiv_apply M = refl
+
+    pub comp_alg_equiv_symm_apply : (M : Matrix (I × J) (I × J) R)
+        → ⟦ AlgEquiv.symm comp_alg_equiv ⟧ M ≡ ⟦ Equiv.symm (comp I I J J R) ⟧ M
+    unfolding AlgEquiv.symm DFunLike.coe comp_add_equiv comp_alg_equiv comp_ring_equiv MulEquiv.symm
+        RingEquiv.symm
+    comp_alg_equiv_symm_apply M = refl
+
+  pub mod IsUnit where
+    pub comp_iff {ℓ κ μ} :
+        (I : Type ℓ) ⦃cI : Coded I⦄ (J : Type κ) ⦃cJ : Coded J⦄ (R : Type μ) ⦃cR : Coded R⦄
+        ⦃sR : Semiring R⦄ ⦃ftI : Fintype I⦄ ⦃ftJ : Fintype J⦄ ⦃dI : DecidableEq I⦄
+        ⦃dJ : DecidableEq J⦄ {M : Matrix I I (Matrix J J R)}
+        → Root.IsUnit (⟦ comp I I J J R ⟧ M) ↔ Root.IsUnit M
+    unfolding DFunLike.coe comp_add_equiv comp_alg_equiv comp_ring_equiv
+    comp_iff I J R {M} =
+        let l = algebra {n = J} {R = ℕ} {α = R} in
+        let a = algebra {n = I} {R = ℕ} {α = Matrix J J R} ⦃algRα = l⦄ in
+        let b = algebra {n = I × J} {R = ℕ} {α = R} in
+        let e = comp_alg_equiv I J R ℕ in
+        Root.IsUnit.map_iff
+          ⦃mhF = (RingHomClass.to_monoid_with_zero_hom_class
+            ⦃sα = non_assoc_semiring ⦃sα = non_assoc_semiring⦄⦄ ⦃sβ = _⦄
+            ⦃i = AlgEquiv.ring_hom_class ⦃algRA₁ = a⦄ ⦃algRA₂ = b⦄⦄).to_monoid_hom_class⦄
+          e
+          ⦃lhf = is_local_hom_equiv
+            ⦃meF = (AlgEquivClass-to_ring_equiv_class ⦃algRA = _⦄ ⦃algRB = _⦄
+              ⦃i = AlgEquiv.alg_equiv_class ⦃algRA₁ = a⦄ ⦃algRA₂ = b⦄⦄).to_mul_equiv_class⦄
+            e⦄
+          M
+
+    pub comp_symm_iff {ℓ κ μ} :
+        (I : Type ℓ) ⦃cI : Coded I⦄ (J : Type κ) ⦃cJ : Coded J⦄ (R : Type μ) ⦃cR : Coded R⦄
+        ⦃sR : Semiring R⦄ ⦃ftI : Fintype I⦄ ⦃ftJ : Fintype J⦄ ⦃dI : DecidableEq I⦄
+        ⦃dJ : DecidableEq J⦄ {M : Matrix (I × J) (I × J) R}
+        → Root.IsUnit (⟦ Equiv.symm (comp I I J J R) ⟧ M) ↔ Root.IsUnit M
+    unfolding AlgEquiv.symm DFunLike.coe comp_add_equiv comp_alg_equiv comp_ring_equiv MulEquiv.symm
+        RingEquiv.symm
+    comp_symm_iff I J R {M} =
+        let l = algebra {n = J} {R = ℕ} {α = R} in
+        let a = algebra {n = I} {R = ℕ} {α = Matrix J J R} ⦃algRα = l⦄ in
+        let b = algebra {n = I × J} {R = ℕ} {α = R} in
+        let f = AlgEquiv.symm ⦃algRA₁ = _⦄ ⦃algRA₂ = _⦄ (comp_alg_equiv I J R ℕ) in
+        Root.IsUnit.map_iff
+          ⦃mhF = (RingHomClass.to_monoid_with_zero_hom_class ⦃sα = Semiring.to_non_assoc_semiring⦄
+            ⦃sβ = Semiring.to_non_assoc_semiring⦄
+            ⦃i = AlgEquiv.ring_hom_class ⦃algRA₁ = b⦄ ⦃algRA₂ = a⦄⦄).to_monoid_hom_class⦄
+          f
+          ⦃lhf = is_local_hom_equiv
+            ⦃meF = (AlgEquivClass-to_ring_equiv_class ⦃algRA = b⦄ ⦃algRB = a⦄
+              ⦃i = AlgEquiv.alg_equiv_class ⦃algRA₁ = b⦄ ⦃algRA₂ = a⦄⦄).to_mul_equiv_class⦄
+            f⦄
+          M
+
+pub from Matrix use is_stably_finite_ring_matrix as Matrix-is_stably_finite_ring_matrix
 
 -- ── rulesets
-pub ruleset simps = (Matrix.from_rows-zero, Matrix.to_rows₂-from_rows, Matrix.from_cols-to_cols,
-    Matrix.mul-from_cols, Matrix.from_rows-mul, Matrix.to_cols₂-from_cols,
-    Matrix.to_cols₁-from_cols, Matrix.to_rows₁_apply, Matrix.to_cols₂_apply,
-    Matrix.from_rows_apply_inr, Matrix.from_cols_apply_inr, Matrix.from_rows-neg,
-    Matrix.from_rows-mul_vec, Matrix.vec_mul-from_cols, Matrix.to_rows₁-from_rows,
-    Matrix.from_cols-neg, Matrix.from_rows-to_rows, Matrix.from_rows_apply_inl,
-    Matrix.from_cols-mul_vec, Matrix.to_rows₂_apply, Matrix.from_cols-from_rows-eq-from_blocks,
-    Matrix.from_cols_apply_inl, Matrix.from_cols-zero, Matrix.vec_mul-from_rows,
-    Matrix.to_cols₁_apply, Matrix.from_rows-from_cols-eq-from_blocks)
+pub ruleset simps = (Matrix.comp_symm_apply, Matrix.comp_linear_equiv_symm_apply,
+    Matrix.comp_linear_equiv_apply, Matrix.comp_apply, Matrix.comp_ring_equiv_apply,
+    Matrix.comp-single-single, Matrix.comp-diagonal-diagonal, Matrix.IsUnit.comp_symm_iff,
+    Matrix.comp_alg_equiv_apply, Matrix.IsUnit.comp_iff, Matrix.comp_add_equiv_symm_apply,
+    Matrix.comp_add_equiv_apply, Matrix.comp_alg_equiv_symm_apply, Matrix.comp_symm_single,
+    Matrix.comp_symm_diagonal, Matrix.comp_ring_equiv_symm_apply)

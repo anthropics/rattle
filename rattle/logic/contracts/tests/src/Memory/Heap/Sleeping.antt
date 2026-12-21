@@ -1,472 +1,274 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The allocator. Its free list is behind `Fair`'s queue lock, which sleeps and has the lowest level.
--- Each function has a total contract, and one for a caller that claims only safety.
-mod Sleeping {𝓁} where
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use given
-from RattleAssertions.Shares use whole
-from RattleContracts.AtomicSteps {𝓁} use HasAtomicPointers, HasAtomics
-from RattleContracts.Crate {𝓁} use
-    Crate, Exports, Implements, Proved, Sees, crate, declares, known_from, no_exports
-from RattleContracts.Steps {0, 𝓁} use by_spec, implementing, invoking, leaving
-from RattleContracts.Theorem {𝓁} use Linkable, no_more, ◌&◌
-from RattleContracts.Threads.Start {𝓁} use HasStatic
-from RattleContracts.Threads.Statics {𝓁} use finding_static
-from RattleContracts.Witness {𝓁} use Covers
-from RattleContractsTests.Memory.Fair.Lock {𝓁} use dequeue_declared, enqueue_declared, queue_exports
-from RattleContractsTests.Memory.Fair.Queue {𝓁} use QueueLock, fqueue_lock, new_queue_lock
+-- That program, linked. It never faults or deadlocks, and every fair run ends.
+mod Whole {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from RattleAssertions.Quantifiers use exists
+from RattleContracts.AtomicSteps {𝓁} use HasAtomics
+from RattleContracts.Crate {𝓁} use Sees, declares, item_in
+from RattleContracts.Forms.RunsMain {0, 𝓁} use starting
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, IsAdequate, program_for, marked_correct
+from RattleContracts.Proofs.Loading {𝓁} use can_load, static_points, statics_load
+from RattleContracts.Theorem {𝓁} use Linkable, apart, no_more, ◌&◌
+from RattleContracts.Threads.Locals {𝓁} use by_layout
+from RattleContracts.Threads.Start {𝓁} use all_statics, static_begins
+from RattleContractsTests.Memory.Cells.Cell {𝓁} use cell_crate, cell_proved
+from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use cell_exports
+from RattleContractsTests.Memory.Fair.Lock {𝓁} use queue_crate, queue_linked
+from RattleContractsTests.Memory.Heap.App {𝓁} use
+    MaySend, OuterLock, app, app_exports, app_proved, empty_local, local_concrete, main_contract,
+    main_declared, outer_rank, slot_impls, the_local
+from RattleContractsTests.Memory.Heap.Box {𝓁} use box_crate, box_defined, box_proved, public_boxes
 use RattleContractsTests.Memory.Heap.Code {𝓁} as Mir
-from RattleContractsTests.Memory.Heap.FreeList {𝓁} use
-    Blocks, mend_block, null, room_for_link, unlinked
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use
-    HasAllocator, IsBlock, allocate_contract, free_contract, plain_callee, plain_heap
-from RattleContractsTests.Memory.Heap.Pages {𝓁} use
-    above_zero, first_block, mmap_declared, no_blocks, pages_exports, small_block, some_blocks,
-    unmapping
-from RattleContractsTests.Queue.Mir.Ids use allocate_id, free_id
-from RattleContractsTests.Support.Effects use unmaps_within
-from RattleContractsTests.Support.Hosted {𝓁} use IsHosted, hosted_with_statics
-from RattleContractsTests.Threads.Fifo.App {𝓁} use u32_room
-from RattleContractsTests.Threads.Levels.Lemmas {𝓁} use is_below
-from RattleContractsTests.Threads.Levels.Protocol {𝓁} use four_bytes
-from RattleIntegers.Integer use pos, positive_part
-from RattleLanguage.Layout.Scalars use int_layout
-from RattleLanguage.Syntax use u32, u64
-from RattleLanguage.Target use address_space
-from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args
-from RattleLanguage.Value use Callee, Pointer, Value, aggregate, next_value, no_values, ptr
-from RattleMachine.History use View
-from RattleOwnership.Atom {𝓁} use has_raw_bytes
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use Formula, Row, fatom, feither, fown, fpoints, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean
+from RattleContractsTests.Memory.Heap.Dependencies {𝓁} use allocator_seen, an_allocator
+from RattleContractsTests.Memory.Heap.Impls {𝓁} use leveled_impls, sync_statics
+from RattleContractsTests.Memory.Heap.IsSync {𝓁} use heap_impls
+from RattleContractsTests.Memory.Heap.Pages {𝓁} use pages_crate, pages_exports, pages_proved
+from RattleContractsTests.Memory.Heap.Sleeping {𝓁} use
+    Heap, empty_heap, heap_begins, heap_linked, heap_struct, locking, sleeping_allocator,
+    sleeping_crate, sleeping_exports, sleeping_heap
+from RattleContractsTests.Support.Harness {𝓁} use
+    HasARun, chip_has_atomic_pointers, chip_has_atomics, executable, may_call_below
+from RattleContractsTests.Support.Hosted {𝓁} use hosted, hosted_where, IsHosted, is_hosted
+from RattleContractsTests.Support.Impls {𝓁} use
+    rules_with, with_impls, Earned, apart_knowing, are_marked, marks_with
+from RattleContractsTests.Support.Targets use Chip, big64, little32, little64, target_of
+from RattleContractsTests.Threads.Levels.Interface {𝓁} use leveled_exports
+from RattleContractsTests.Threads.Levels.Lemmas {𝓁} use leveled_in
+from RattleContractsTests.Threads.Levels.Mutex {𝓁} use
+    leveled_locks, mutex_crate, mutex_proved, plain_locks
+from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use
+    NoInvariant, a_u32, lock_exports, mutex_value
+from RattleContractsTests.Threads.Sync.LockLemmas {𝓁} use no_invariant
+from RattleContractsTests.Together.JoinProof {𝓁} use sleeping_join_proved
+from RattleContractsTests.Together.JoinRows {𝓁} use join_public_part, sleeping_join_crate
+from RattleContractsTests.Types.Objects.Glue {𝓁} use glue, glue_proved
+from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use mutex_impls
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Value
+from RattleMachine.Statics use Placement
+from RattleOwnership.Builtin {𝓁} use Scalar
 from RattleOwnership.Model use nil
-from RattleOwnership.Name {𝓁} use Name, Subtype, item, nothing
-from RattleOwnership.Needs use Needs
-from RattleOwnership.Place {𝓁} use points, raw_bytes, room
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-use RattleOwnership.Stage
-from RattleOwnership.Stored.Meaning {𝓁} use no_type
-from RattleOwnership.Stored.Setting {𝓁} use Declared
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Values use IsPlace, field_pointer, int_type, layout_for, raw_pointer_type
-from RattleSep.Derived {𝓁} use anything, seen_twice
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use points_fields
-from RattleSep.Places.Laws {𝓁} use
-    points_place, points_room, raw_join, raw_room, raw_split, room_place, room_raw
-from RattleSep.Places.Typing use layout_is, place_non_null, unit_typed
-from RattleSep.Script {𝓁} use both_twice, ◌▸◌
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use addressing, known_variant, performing, unmaps_pages
-from RattleSep.Statements.Features use HasMapping
-from RattleSep.Statements.Scalars use as_raw
-from RattleSep.Statements.Steps {𝓁} use
-    Invariant, arriving, assigning, branching, calling, comparing, deciding, joining, receiving,
-    returning, retyping, rewriting
-from RattleSep.Statements.Symbolic use directly
-from RattleSpecs.Ambient {𝓁} use HasGlobals, fstatic, static_entry
+from RattleOwnership.Values use layout_for, layout_if_any, unit_type
+from RattleSep.Places.Laws {𝓁} use points_lent
+from RattleSep.State.Initial {𝓁} use statics_bytes
+from RattleSpecs.Ambient {𝓁} use Globals, HasGlobals, static_entry
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Needs use AllFrom
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, assoc', first, itself, mono, same, second, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleSpecs.Loading {𝓁} use first_value
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, first, forget, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, cases, entailed, finish, have, taken, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Fold use Fold, total_fold
-from RattleTriples.Locations use offset_by
-from RattleTriples.Measure use Measure, above, first_below, no_calls, ≺_trans, ◌≺◌
-from RattleTriples.Memory {𝓁} use static_at
-from RattleTypes.Builtin.Shared {𝓁} use some_twice
-from RattleTypes.Rules.Borrows {𝓁} use borrow_open
-from RattleTypes.Rules.Invariants {𝓁} use atomic_twice
-from RattleTypes.Rules.Ownership {𝓁} use Shares, look, pack_shared, unpack
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Threads {𝓁} use ZerosAre
+from RattleTriples.Memory {𝓁} use setbacks_at_most
+from RattleTypes.Builtin.Owned {𝓁} use scalar_in
+from RattleTypes.Lifetime use ⊑_refl
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, ◌≡◌
 
--- The queue lock's functions are at depth 0.
-abbrev pub depth : ℕ → Measure
-depth zero = above no_calls
-depth (suc n) = above (depth n)
-
-abbrev pub locking : ℕ → Fold
-locking n = total_fold (depth n)
-
--- It ends, and may be called under any lock but the allocator's.
-abbrev pub ending_at : ℕ → Needs
-ending_at n = record { fold = locking n; waits_below = 1; alive = Stage.below 0 }
-
-shallower : (n more : ℕ) → depth n ≺ depth (suc (n + more))
-shallower n zero = let e : n ≡ n + 0 = omega in subst (λ k. depth n ≺ depth (suc k)) e first_below
-shallower n (suc more) =
-    let e : suc (n + more) ≡ n + suc more = omega in
-    subst (λ k. depth n ≺ depth (suc k)) e (≺_trans (shallower n more) first_below)
-
-pub calls_down : (n more : ℕ) → Covers (ending_at (suc (n + more))) (ending_at n)
-calls_down n more = record { fold = (tt, shallower n more); offers = λ t h. h }
-
--- The same, with no panic.
-abbrev pub returning_at : ℕ → Needs
-returning_at n = record (ending_at n) { fold = record (locking n) { may_abort = false } }
-
-pub calls_returning : (n more : ℕ) → Covers (ending_at (suc (n + more))) (returning_at n)
-calls_returning n more = record { fold = (calls_down n more).fold; offers = λ t h. h }
-
-abbrev pub sleeping_heap : Needs
-sleeping_heap = returning_at 2
-
-abbrev heap_needs : (ends : Bool) → Needs
-heap_needs ends = cond ends sleeping_heap plain_heap
-
--- Both call `exchange` by its total contract, since it owes wake-ups while it holds the lock.
-may_exchange : (ends : Bool) → Covers (heap_needs ends) (returning_at 1)
-may_exchange true = record { fold = (tt, first_below); offers = λ t h. h }
-may_exchange false = record {
-  fold = (tt, tt);
-  offers = λ t h. (subst (AllFrom 1) (sym h.0) tt, tt);
+abbrev the_globals : Globals
+the_globals = record {
+  statics = [ (0, Heap, nil), (1, OuterLock, nil) ];
+  locals = item_in [ (0, the_local) ];
 }
 
-abbrev pub heap_struct : Concrete
-heap_struct = instance_of Mir.heap_type no_args
+abbrev pub impls : List Earned
+impls = heap_impls ++ mutex_impls ++ leveled_impls ++ slot_impls
 
-abbrev pub Heap : Name
-Heap = item heap_struct 903 nothing
+abbrev pub whole_program : Chip → Executable
+whole_program chip =
+    with_impls impls
+      (record (executable chip [ sleeping_crate, app, pages_crate, box_crate sleeping_heap,
+          cell_crate, mutex_crate, glue, sleeping_join_crate, queue_crate ]
+        0 unit_type (locking 8) λ _. Unit {0}) { globals = the_globals })
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub ffree_list : (heap : Pointer) → Formula
-  ffree_list heap = fsome Pointer λ p.
-      fpoints raw_pointer_type whole (field_pointer heap_struct 0 1 heap) (ptr p)
-      ⋆ fown Blocks nil (ptr p)
+-- ---- What the link checks by evaluation
 
-  abbrev pub heap_lock : (heap : Pointer) → View × ℕ → QueueLock
-  heap_lock heap z = record {
-    tail = field_pointer heap_struct 0 0 heap;
-    level = 0;
-    start = z.0;
-    last = z.1;
+abbrev unlocked : Value
+unlocked = mutex_value unit_type (a_u32 0) Value.unit
+
+abbrev Evaluated : (chip : Chip) → Placement (target_of chip) → Type 0
+Evaluated chip placement =
+    let program = program_for (whole_program chip) in
+    (can_load program placement ≡ true)
+    × (first_value program placement Mir.the_heap ≡ some (heap_struct, empty_heap))
+    × (first_value program placement Mir.outer_lock ≡ some (concrete_of OuterLock, unlocked))
+
+evaluated : (chip : Chip) (placement : Placement (target_of chip)) → Evaluated chip placement
+evaluated little32 placement = (refl, refl, refl)
+evaluated little64 placement = (refl, refl, refl)
+evaluated big64 placement = (refl, refl, refl)
+
+abbrev LocalChecks : Declarations → Type 0
+LocalChecks D = ZerosAre ⦃D = D⦄ local_concrete empty_local
+
+local_checks : (chip : Chip) → LocalChecks (program_for (whole_program chip)).declarations
+unfolding layout_for layout_if_any
+local_checks little32 = by_layout ⦃D = _⦄ refl refl refl
+local_checks little64 = by_layout ⦃D = _⦄ refl refl refl
+local_checks big64 = by_layout ⦃D = _⦄ refl refl refl
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip) (inside : InExecutable (whole_program chip))
+    (marks : marks_with impls ≡ S.mark) where
+  abbrev heap : Sees sleeping_exports
+  heap = inside.sees.0
+
+  abbrev me : Sees app_exports
+  me = inside.sees.1.0
+
+  abbrev paging : Sees pages_exports
+  paging = inside.sees.1.1.0
+
+  abbrev boxes : Sees (box_crate sleeping_heap).exports
+  boxes = inside.sees.1.1.1.0
+
+  abbrev cells : Sees cell_exports
+  cells = inside.sees.1.1.1.1.0
+
+  abbrev levels : Sees leveled_exports
+  levels = leveled_locks inside.sees.1.1.1.1.1.0
+
+  abbrev locks : Sees lock_exports
+  locks = plain_locks inside.sees.1.1.1.1.1.0
+
+  abbrev joins : Sees (sleeping_join_crate).exports
+  joins = inside.sees.1.1.1.1.1.1.1.0
+
+  abbrev has_globals : HasGlobals
+  has_globals = record {
+    globals = the_globals;
+    defines = inside.ambient;
+    are_sync = sync_statics marks the_globals.statics refl;
   }
 
-  abbrev pub fheap : Pointer → Formula
-  fheap heap =
-      fsome ((View × ℕ) × IsPlace heap_struct heap)
-        λ z. fqueue_lock (heap_lock heap z.0) (ffree_list heap)
+  statics_begin : (placement : Placement (target_of chip))
+      → statics_bytes (program_for (whole_program chip)) placement [ Mir.the_heap, Mir.outer_lock ]
+          ∗ exists setbacks_at_most
+        ⇛ all_statics ⦃G = has_globals⦄
+  statics_begin placement = by do
+    begin [ "statics", "_" ]
+    have [ "statics" ] [ "heap", "outer", "nothing" ] itself
+    let program = program_for (whole_program chip)
+    let m = scalar_model Value.unit
+    p ← obtain "heap" (
+        static_points program placement Mir.the_heap inside.declarations
+          (evaluated chip placement).1)
+    update [ "heap" ] [ "heap" ] (
+        heap_begins heap ⦃G = has_globals⦄ ⦃A = chip_has_atomic_pointers inside chip refl⦄ paging p)
+    q ← obtain "outer" (
+        static_points program placement Mir.outer_lock inside.declarations
+          (evaluated chip placement).2)
+    have [ "outer" ] [ "at", "outer" ] (mono itself (points_lent _ _ _))
+    have [] [ "value" ] (
+        add_emp
+        ⨾ mono (scalar_in ⦃B = inside.builtins⦄ Ty.unit Value.unit)
+            (no_invariant ⦃B = inside.builtins⦄ ⦃L = locks⦄ m)
+        ⨾ choosing _ (m, a_u32 0, Value.unit, refl, refl) itself
+        ⨾ leveled_in ⦃B = inside.builtins⦄ ⦃L = locks⦄ ⦃V = levels⦄ nil outer_rank NoInvariant
+            (Scalar Ty.unit) unlocked)
+    update [ "at", "outer", "value" ] [ "outer" ]
+        (static_begins ⦃G = has_globals⦄ 1 OuterLock nil q unlocked)
+    finish [ "heap", "outer", "nothing" ] itself
 
-  abbrev pub fspare : Pointer → Formula
-  fspare p = feither (ftruth (p.address ≡ 0)) (fgiven (IsBlock p 64) (fatom (has_raw_bytes p 64)))
+  app_linked : Linkable app
+  app_linked =
+      apart_knowing MaySend (subst MaySend marks refl)
+        (λ D globals.
+          (static_entry globals.statics 1 ≡ some (OuterLock, nil))
+          × (globals.locals 0 ≡ some the_local)
+          × LocalChecks D
+          × IsHosted D)
+        has_globals (refl, refl, subst LocalChecks inside.declarations (local_checks chip),
+          is_hosted inside refl)
+        (me & cells & boxes & locks & levels & join_public_part joins & no_more)
+        λ R S runtime sends met me cells boxes locks levels joins.
+          let os = met.3 in
+          let instance locals = os.locals in
+          app_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ ⦃G = runtime.globals⦄ (record {
+            me = me;
+            sends = sends;
+            cells = cells;
+            boxes = public_boxes ⦃R = R⦄ ⦃S = S⦄ sleeping_heap boxes;
+            in_core = box_defined ⦃R = R⦄ ⦃S = S⦄ sleeping_heap boxes;
+            locks = locks;
+            levels = levels;
+            outer = record { listed = met.0 };
+            local = met.1;
+            zeros = met.2;
+            joins = joins;
+          })
 
-  abbrev exchange_contract : Contract
-  exchange_contract =
-      contract [ raw_pointer_type ] raw_pointer_type Pointer (λ p. [ ptr p ]) (λ _. returning_at 1)
-        (λ _. []) fspare λ _ v. fsome ((p : Pointer) × (v ≡ ptr p)) λ z. fspare z.0
-
-  pub data SleepingDeclares : Callee → Row → Type (𝓁 + 1) where
-    exchange_declared : SleepingDeclares (plain_callee Mir.exchange_id) (row_of exchange_contract)
-    allocate_declared : (ends : Bool)
-        → SleepingDeclares (plain_callee allocate_id) (row_of (allocate_contract (heap_needs ends)))
-    free_declared : (ends : Bool)
-        → SleepingDeclares (plain_callee free_id) (row_of (free_contract (heap_needs ends)))
-
-abbrev pub sleeping_exports : Exports
-sleeping_exports = record no_exports {
-  types = [ (Mir.heap_type, Mir.heap_definition) ];
-  definitions = [ (903, λ _. record no_type { lent = λ _ _. fheap }) ];
-  specs = one_triple_each SleepingDeclares;
-}
-
-abbrev pub sleeping_crate : Crate
-sleeping_crate =
-    record (crate sleeping_exports
-      [ (Mir.exchange_id, Mir.exchange), (allocate_id, Mir.allocate), (free_id, Mir.free) ]) {
-        statics = [ Mir.the_heap ];
+  proof : ExecutableProof (whole_program chip)
+  proof =
+      let glues = inside.sees.1.1.1.1.1.1.0 in
+      let atomics = chip_has_atomics inside chip refl in
+      let queues = inside.sees.1.1.1.1.1.1.1.1.0 in
+      let of_queue =
+        queue_linked (is_hosted inside refl) atomics (chip_has_atomic_pointers inside chip refl)
+          queues in
+      let of_join =
+        hosted_where (is_hosted inside refl) (λ D. HasAtomics ⦃D = D⦄) atomics (joins & no_more)
+          λ R S os runtime met joins.
+            let instance threads = os.threads in
+            sleeping_join_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃A = met.0⦄ joins in
+      record {
+        each_crate =
+            (heap_linked (is_hosted inside refl) has_globals atomics refl queues paging heap,
+              (app_linked,
+              (hosted (is_hosted inside refl) no_more
+                λ R S os _. let instance mapping = os.mapping in pages_proved ⦃R = R⦄ ⦃S = S⦄,
+              (hosted (is_hosted inside refl)
+                (boxes & allocator_seen (sleeping_allocator heap) & no_more)
+                λ R S os runtime boxes allocator.
+                  let instance mapping = os.mapping in
+                  box_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ boxes
+                    (an_allocator allocator),
+              (apart (cells & no_more)
+                λ R S runtime cells. cell_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = cells⦄,
+              (hosted_where (is_hosted inside refl) (λ D. HasAtomics ⦃D = D⦄) atomics
+                (inside.sees.1.1.1.1.1.0 & glues & no_more)
+                λ R S os runtime met exports glues.
+                  let instance threads = os.threads in
+                  mutex_proved ⦃R = R⦄ ⦃S = S⦄ exports ⦃A = met.0⦄ runtime.builtins glues,
+              (apart (glues & no_more) λ R S runtime glues.
+                glue_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ runtime.fn_pointers glues,
+              (of_join, (of_queue, tt)))))))));
+        foreign = λ f s it. absurd it.lower;
+        globals = has_globals;
+        statics = statics_begin;
+        main = starting _ (record {
+          contract = main_contract;
+          declared = declares me main_declared;
+          picked = λ _ _. tt;
+          signature = refl;
+          credits = 1;
+          fits = λ _ _. (refl, ⊑_refl, refl, may_call_below (locking 8));
+          pre = λ _ _. entailed (first _ ⨾ first _ ⨾ choosing _ (0, omega) itself);
+          post = λ _ _ _.
+              forget ⨾ choosing _ ([], record { lower = tt }) (give (refl, refl) ⨾ on_right _);
+        });
       }
 
-abbrev pub empty_heap : Value
-empty_heap = aggregate heap_struct 0 (next_value (ptr null) (next_value (ptr null) no_values))
+pub always_ends : (chip : Chip) → IsAdequate (whole_program chip)
+always_ends chip = marked_correct (whole_program chip) {rules = rules_with impls} refl (record {
+  marked = are_marked (whole_program chip) impls (refl, refl);
+  no_clash = refl;
+  loads = statics_load (program_for (whole_program chip)) λ placement. (evaluated chip placement).0;
+  may_be_silent = tt;
+  proof = λ ⦃R⦄ ⦃S⦄. proof chip;
+})
 
-multiple_of_four : (exponent a : ℕ) → 4 ≤ 2 ^ exponent → a % min 8 (2 ^ exponent) ≡ 0 → a % 4 ≡ 0
-multiple_of_four zero a enough _ = absurd omega
-multiple_of_four (suc zero) a enough _ = absurd omega
-multiple_of_four (suc (suc zero)) a _ aligned = aligned
-multiple_of_four (suc (suc (suc k))) a enough aligned =
-    let doubled : 2 ^ suc (suc (suc k)) ≡ 8 * 2 ^ k = omega in
-    let eight : min 8 (2 ^ suc (suc (suc k))) ≡ 8 = omega only (enough, doubled) in
-    let by_eight = subst (λ n. a % n ≡ 0) eight aligned in omega only by_eight
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (me : Sees sleeping_exports) where
-  pub sleeping_allocator : HasAllocator sleeping_heap
-  sleeping_allocator = record {
-    allocate = declares me (allocate_declared true);
-    free = declares me (free_declared true);
-    listed = (me.lists (allocate_declared true), me.lists (free_declared true));
-  }
-
-  pub plain_allocator : HasAllocator plain_heap
-  plain_allocator = record {
-    allocate = declares me (allocate_declared false);
-    free = declares me (free_declared false);
-    listed = (me.lists (allocate_declared false), me.lists (free_declared false));
-  }
-
-  lock_twice :
-      (l : QueueLock) (guarded : Formula) → let it = mean (fqueue_lock l guarded) in it ⊢ it ∗ it
-  lock_twice l guarded = both_twice (seen_twice _) (atomic_twice _ _)
-
-  heap_shares : (ϝ : Lifetime) (p : Pointer) (b : Name) (β : Lifetime)
-      → Subtype b nothing
-      → Shares
-          (item heap_struct 903 b)
-          (record no_type { lent = λ _ _. fheap })
-          ϝ [] β nil p
-          (mean (fheap p))
-  heap_shares ϝ p b β _ = record {
-    begins = λ r G σ live _.
-        borrow_open G σ (flent_place (item heap_struct 903 b) r nil p) live
-        ▸ entailed (
-            second _
-            ⨾ for_each λ v. second _ ⨾ unpack _ _ _ (me.defines {id = 903} refl) b λ _ _. anything);
-    begins_pinned = tt;
-    twice = some_twice λ z. lock_twice (heap_lock p z.0) (ffree_list p);
-    shortens = second _;
-  }
-
-  pub heap_begins : ⦃G : HasGlobals⦄ ⦃A : HasAtomicPointers⦄
-      → Sees pages_exports
-      → (p : Pointer)
-      → static_at 0 p ∗ points heap_struct whole p empty_heap ⇛ mean (fstatic 0 Heap nil)
-  heap_begins P p = by do
-    begin [ "at", "heap" ]
-    is_place ← learn [ "heap" ] (points_place _ _ _ _)
-    have [ "heap" ] [ "tail", "head", "_" ] (
-        points_fields _ _ (known_variant (known_from me) heap_struct 0 refl)
-          (ptr null, (ptr null, tt)))
-    have [ "head" ] [ "list" ]
-        (choosing _ null (alone ⨾ mono itself (no_blocks P null refl)) ⨾ same (mean (ffree_list p)))
-    update [ "tail", "list" ] [ "lock" ]
-        (new_queue_lock (field_pointer heap_struct 0 0 p) 0 (ffree_list p))
-    z ← obtain "lock" itself
-    have [ "lock" ] [ "heap" ] (choosing _ (z, is_place) itself ⨾ same (mean (fheap p)))
-    update [ "heap" ] [ "heap" ]
-        (pack_shared _ (me.defines {id = 903} refl) heap_struct nothing [] nil p is_place)
-    finish [ "at", "heap" ] (choosing _ (p, place_non_null is_place) itself)
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  spare_block : (p : Pointer)
-      → ¬ (pos p.address ≡ pos 0)
-      → mean (fspare p) ⊢ given (IsBlock p 64) (raw_bytes p 64)
-  spare_block p not_null = either (for_each λ e. absurd (not_null (ap pos e))) itself
-
-  mod _ (P : Sees pages_exports) {outer : Needs} (covers : Covers outer (returning_at 1))
-      (exchange : Declared (plain_callee Mir.exchange_id) (row_of exchange_contract)) where
-    allocate_meets : Implements Mir.allocate [] (row_of (allocate_contract outer))
-    allocate_meets =
-        implementing Mir.allocate [] (allocate_contract outer) (known_from P) refl refl
-          λ size τ t _ caller. do
-            let may = covers.fold
-            let suits = covers.offers t caller
-            assigning refl
-            test ← branching refl λ test. do
-              let large : 64 < size = grind
-              v ←
-                  invoking _ _ (declares P (mmap_declared (returning_at 1))) size [] "pages" refl
-                    ⊑_static suits may itself
-              z ← obtain "pages" itself
-              rewriting 2 refl z.1
-              returning refl
-              leaving [ "pages" ] refl
-                  (choosing _ z.2 (mono itself (give (large, z.3) ⨾ on_left _)))
-            let small : size ≤ 64 = grind
-            v ←
-                invoking _ _ exchange null [] "block" refl ⊑_static suits may
-                  (give refl ⨾ on_left _)
-            spare ← obtain "block" itself
-            rewriting 2 refl spare.1
-            assigning refl
-            not_null ← comparing refl λ _. do
-              w ←
-                  invoking _ _ (declares P (mmap_declared (returning_at 1))) 64 [] "pages" refl
-                    ⊑_static suits may itself
-              z ← obtain "pages" itself
-              rewriting 2 refl z.1
-              returning refl
-              leaving [ "pages" ] refl (first _ ⨾ small_block z.0 size small z.2)
-            is_block ← obtain "block" (spare_block spare.0 not_null)
-            returning refl
-            leaving [ "block" ] refl (small_block spare.0 size small is_block)
-
-    free_meets : ⦃has_mapping : HasMapping⦄ → Implements Mir.free [] (row_of (free_contract outer))
-    free_meets =
-        implementing Mir.free [] (free_contract outer) (known_from P) refl refl λ g τ t _ suits. do
-          have [ "pre" ] [ "bytes", "block" ] itself
-          assigning refl
-          cases "block" itself do
-            mapping ← obtain "block" itself
-            let large = mapping.0
-            deciding true refl grind
-            let instance unmaps =
-                unmaps_within outer.fold (returning_at 1).fold covers.fold.0 λ _ _. tt
-            _ ← performing [ "bytes", "block" ] "_" refl unmaps_pages (unmapping g.0 g.1 mapping.1)
-            receiving refl refl unit_typed
-            returning refl
-            leaving [] refl itself
-          facts ← obtain "block" itself
-          let small = facts.0
-          deciding false refl grind
-          _ ←
-              invoking _ _ exchange g.0 [ "bytes", "block" ] "_" refl ⊑_static
-                (covers.offers t suits) covers.fold
-                (mend_block g.0 g.1 64 small ⨾ give facts.1 ⨾ on_right _)
-          returning refl
-          leaving [] refl itself
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃G : HasGlobals⦄ ⦃A : HasAtomics⦄
-    (Q : Sees queue_exports) (P : Sees pages_exports) (me : Sees sleeping_exports)
-    (the_heap : HasStatic 0 Heap nil) where
-  u64_layout : layout_for (int_type u64) ≡ int_layout S.declarations.target u64
-  u64_layout = layout_is _ _ refl
-
-  abbrev IsNodeAt : Pointer → Type 0
-  IsNodeAt p =
-      (p.address % 4 ≡ 0) × 0 < p.address × p.address + 8 < address_space S.declarations.target
-
-  node_at : (p : Pointer) → IsPlace (int_type u64) p → IsNodeAt p
-  node_at p is_place =
-      let (exponent, is) = S.valid_target.int_max_align in
-      (multiple_of_four exponent p.address (subst (λ n. 4 ≤ n) (sym is) A.aligned) (
-          subst (λ n. p.address % n ≡ 0) ((λ i. (u64_layout i).align) ∙ ap (min 8) (sym is))
-            is_place.aligned),
-        is_place.not_null,
-        subst (λ n. p.address + n < address_space S.declarations.target) (λ i. (u64_layout i).size)
-          is_place.in_space)
-
-  two_flags : (p : Pointer)
-      → IsNodeAt p
-      → room (int_type u64) p ⊢ room (int_type u32) p ∗ room (int_type u32) (offset_by p 4)
-  two_flags p (aligned, not_null, inside) =
-      room_raw _ _
-      ⨾ along (raw_bytes p) (λ i. (u64_layout i).size)
-      ⨾ raw_split _ 4 4
-      ⨾ mono (u32_room p aligned not_null (omega only inside))
-          (u32_room (offset_by p 4) (omega only aligned) (omega only not_null) (omega only inside))
-
-  one_node : (p : Pointer)
-      → IsPlace (int_type u64) p
-      → room (int_type u32) p ∗ room (int_type u32) (offset_by p 4) ⊢ room (int_type u64) p
-  one_node p is_place =
-      mono (room_raw _ _ ⨾ along (raw_bytes p) four_bytes)
-        (room_raw _ _ ⨾ along (raw_bytes (offset_by p 4)) four_bytes)
-      ⨾ raw_join p 4 4
-      ⨾ along (raw_bytes p) (λ i. (sym u64_layout i).size)
-      ⨾ raw_room is_place
-
-  exchange_meets : Implements Mir.exchange [] (row_of exchange_contract)
-  exchange_meets =
-      implementing Mir.exchange [] exchange_contract (known_from me) refl refl
-        λ given_block τ t _ suits. do
-          node ← reserving "node" "storage" refl
-          is_place ← learn [ "node" ] (room_place _ _)
-          let is_node = node_at node is_place
-          have [ "node" ] [ "flag", "spare" ] (two_flags node is_node)
-          heap ← finding_static t the_heap "heap" refl
-          update [ "heap", "alive" ] [ "heap", "alive" ] (
-              look _ _ _ _ _ (me.defines {id = 903} refl) nothing ⊑_static
-                (heap_shares me τ.lifetime heap))
-          z ← obtain "heap" itself
-          let l = heap_lock heap z.0
-          let list = ffree_list heap
-          let below = is_below 0 t.owes suits.0
-          have [ "heap" ] [ "lock", "same lock" ] (lock_twice me l list)
-          addressing refl z.1
-          retyping 3 refl as_raw
-          addressing refl z.1
-          have [ "thread" ] [ "ambient", "debts" ] itself
-          _ ← calling _ [ "lock", "flag", "debts" ] "locked" refl directly (
-              by_spec [ (raw_pointer_type, ptr l.tail), (raw_pointer_type, ptr node) ]
-                (declares Q (enqueue_declared t.id t.owes l list node (is_node.1, is_node.2) below))
-                tt ⦃calm = tt⦄ refl (tt, first_below) (give refl))
-          y ← obtain "locked" itself
-          have [ "locked" ] [ "debts", "held", "list" ] itself
-          old ← obtain "list" itself
-          have [ "list" ] [ "head", "blocks" ] itself
-          loading _ _ "head" refl itself
-          assigning refl
-          let afterwards : Invariant = record {
-            Ghost = Pointer;
-            locals = λ taken. [ (5, ptr taken) ];
-            holds = λ taken. mean list ∗ mean (fspare taken);
-            size = λ _. 0;
-          }
-          taken ← joining afterwards [ "head", "blocks", "pre" ] "list" do
-            not_null ← comparing refl λ _. do
-              assigning refl
-              has_one ← comparing refl λ is_null.
-                  arriving old [ "head", "blocks" ] refl
-                    (alone
-                      ⨾ mono (choosing _ old itself) (give (ap positive_part is_null) ⨾ on_left _))
-                    itself tt
-              next ← obtain "blocks" (first_block P old (above_zero old.address has_one))
-              have [ "blocks" ] [ "link", "rest", "blocks" ] itself
-              loading _ _ "link" refl itself
-              storing "head" refl (points_room _ _ _)
-              arriving old [ "head", "blocks", "link", "rest" ] refl
-                  (assoc' _ _ _
-                    ⨾ mono (choosing _ next.0 itself)
-                        (unlinked old (ptr next.0) ⨾ give next.1 ⨾ on_right _))
-                  itself tt
-            is_block ← obtain "pre" (spare_block given_block not_null)
-            have [ "pre" ] [ "link", "rest" ] (room_for_link given_block is_block)
-            storing "link" refl itself
-            storing "head" refl (points_room _ _ _)
-            assigning refl
-            have [ "link", "rest", "blocks" ] [ "blocks" ]
-                (choosing _ (old, is_block) itself ⨾ some_blocks P given_block)
-            arriving null [ "head", "blocks" ] refl
-                (alone ⨾ mono (choosing _ given_block itself) (give refl ⨾ on_left _)) itself tt
-          have [ "list" ] [ "list", "taken" ] itself
-          _ ← calling _ [ "same lock", "spare", "debts", "held", "list" ] "unlocked" refl directly (
-              by_spec [ (raw_pointer_type, ptr l.tail), (raw_pointer_type, ptr node) ]
-                (declares Q
-                  (dequeue_declared t.id t.owes l list node y.0 y.1 (is_node.1, is_node.2) below))
-                tt ⦃calm = tt⦄ refl (tt, first_below) (give refl))
-          have [ "ambient", "unlocked" ] [ "thread", "node" ]
-              (assoc' _ _ _ ⨾ mono itself (one_node node is_place))
-          returning refl
-          releasing "node" "storage" refl itself
-          leaving [ "taken" ] refl (choosing _ (taken, refl) itself)
-
-  pub sleeping_proved : ⦃has_mapping : HasMapping⦄ → Proved sleeping_crate
-  sleeping_proved _ _ exchange_declared = exchange_meets
-  sleeping_proved _ _ (allocate_declared ends) =
-      allocate_meets P (may_exchange ends) (declares me exchange_declared)
-  sleeping_proved _ _ (free_declared ends) =
-      free_meets P (may_exchange ends) (declares me exchange_declared)
-
--- The allocator asks only for pages and aligned atomics, and that its static be listed.
-pub heap_linked : ⦃R : Resources⦄ ⦃S : Setting⦄ (host : IsHosted S.declarations) (G : HasGlobals)
-    → HasAtomics ⦃D = S.declarations⦄
-    → static_entry G.globals.statics 0 ≡ some (Heap, nil)
-    → Sees queue_exports
-    → Sees pages_exports
-    → Sees sleeping_exports
-    → Linkable sleeping_crate
-heap_linked host G atomics listed queues paging this =
-    hosted_with_statics host
-      (λ D globals _ _. HasAtomics ⦃D = D⦄ × (static_entry globals.statics 0 ≡ some (Heap, nil))) G
-      (atomics, listed) (queues & paging & this & no_more)
-      λ R S os runtime met queues paging this.
-        let instance mapping = os.mapping in
-        sleeping_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ ⦃G = runtime.globals⦄
-          ⦃A = met.0.0⦄ queues paging this (record { listed = met.0.1 })
+it_runs : HasARun whole_program
+it_runs = refl

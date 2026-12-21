@@ -1,29 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Block
-pub mod Codes
-pub mod Header
-pub mod Lengths
-pub mod Plan
-pub mod Sink
-pub mod Spelling
-pub mod Tokens
-pub from Rattle.lean_blocks.crate.invariants.Block {𝓁} use block-write_parts, block-write_stored
-pub from Rattle.lean_blocks.crate.invariants.Codes {𝓁} use
-    codes-assign, codes-counted, codes-first_codes
-pub from Rattle.lean_blocks.crate.invariants.Header {𝓁} use
-    header-all_runs, header-cost_of, header-impl-Header-a-write, header-placed, header-same_run,
-    header-triples_for
-pub from Rattle.lean_blocks.crate.invariants.Lengths {𝓁} use
-    lengths-code_lengths, lengths-fit, lengths-found, lengths-join, lengths-ranked, lengths-sort,
-    lengths-ranked_short, lengths-spread
-pub from Rattle.lean_blocks.crate.invariants.Plan {𝓁} use
-    plan-count, plan-impl-Plan-at_changes, plan-impl-Plan-even, plan-is_change, plan-kinds,
-    plan-sum, plan-symbols, plan-weighed
-pub from Rattle.lean_blocks.crate.invariants.Sink {𝓁} use
-    sink-impl-Cursor-put_pairs, sink-impl-Sink-a-put_tokens
-pub from Rattle.lean_blocks.crate.invariants.Spelling {𝓁} use
-    spelling-spell_firsts, spelling-spell_seconds
-pub from Rattle.lean_blocks.crate.invariants.Tokens {𝓁} use impl-Tokens-a-literals
+from RattleGenerated.Prelude use ThisTarget
+mod Block {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.lean_blocks.crate.given {𝓁} use block-write_parts-given, block-write_stored-given
+from Rattle.lean_blocks.specs use AddsBlock, Decodes, deflate_bound
+from Rattle.lemmas.specs.Base use false, length, take, ◌+◌, ◌-◌, ◌/◌, ◌≡◌, ◌≤◌
+
+abbrev pub block-write_parts : block-write_parts-given
+block-write_parts = record {
+  parts = λ now.
+      (now.done ≤ length now.tokens.now)
+      × (now.sink.old.last ≡ now.args.sink.old.last)
+      × AddsBlock (take now.done now.tokens.now) false now.args.sink.old.bits now.sink.old.bits;
+  parts-measure = λ now. length now.parts - now.i;
+}
+
+abbrev pub block-write_stored : block-write_stored-given
+block-write_stored = record {
+  blocks = λ now.
+      (now.at ≤ now.to)
+      × (now.sink.old.last ≡ now.args.sink.old.last)
+      × Decodes false now.sink.old.bits (take now.at now.input.now)
+      × ((length now.sink.old.bits + 7) / 8 + deflate_bound (now.to - now.at)
+          ≤ (length now.args.sink.old.bits + 7) / 8 + deflate_bound (now.to - now.args.from));
+  blocks-measure = λ now. now.to - now.at;
+}

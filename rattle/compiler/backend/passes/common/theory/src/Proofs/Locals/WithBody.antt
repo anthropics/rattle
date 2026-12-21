@@ -1,207 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From a simulation between two bodies to a refinement between their functions.
+-- A pass may not give a program a new reason to call the platform.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleDenotation.Context use Context, has_type, have_types, type_layout
-from RattleDenotation.Denotation use Flow, or_fault, returned_value, returning, run_function
-from RattleDenotation.Expressions use Locals, update
-from RattleLanguage.Options use is_some, only_if
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Syntax use Body, Function, Local, Ty, local_types
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Value
-from RattleMirOptimizer.Copying use Starts
-from RattleMirOptimizer.Operands use have_layouts, with_body
-from RattleMirOptimizer.Proofs.Locals.Numbers use and_true
-from RattleMirOptimizer.Proofs.Locals.Partial use at_most_refl
-from RattleMirOptimizer.Proofs.Locals.Simulation use
-    Fits, Flows, Relation, Sides, Simulates, refines_at, refines_step
-from RattleMirOptimizer.Proofs.Refinement use refines_bind, refines_fault, refines_refl
-from RattleMirOptimizer.Proofs.Refinement.Relation use Refines, Same, Setting
-from native.Bool use eqb, eqb-eq-true_iff
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from RattleBehavior.Behavior use IsSafe, MayReach, Source, StartsIn, next_operation
+from RattleDenotation.Operations use
+    Builtin, on_world, plain, remap_pages, spawn, system_call, wait, wake
+from RattleDenotation.Program use Program
+from RattleLanguage.MemoryOp use map_pages, unmap_pages
+from RattleLanguage.Options use any, bind, without
+from RattleMachine.Machine use State, Step, Steps, first_step, halted, no_steps, running
+from RattleMachine.Thread use Thread
+from RattleMachine.World use Sleeper
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use refl, ◌≡◌
 
-pub record AreTyped (context : Context) (types : List Ty) (locals : Locals) : Type 0 where
-  pub each : (x : Local) (value : Value) → locals x ≡ some value → Fits context types x value
+abbrev pub calls_platform : Builtin → Bool
+calls_platform (on_world (plain (map_pages _))) = true
+calls_platform (on_world (plain (unmap_pages _ _))) = true
+calls_platform (on_world (remap_pages _ _ _)) = true
+calls_platform (on_world (wait _ _ _)) = true
+calls_platform (on_world (wake _ _)) = true
+calls_platform (spawn _ _) = true
+calls_platform (system_call _ _) = true
+calls_platform _ = false
 
--- The second list of types starts with the first.
-pub record StartsWith (new_types old_types : List Ty) : Type 0 where
-  pub each :
-      (x : Local) (ty : Ty) → get_elem? old_types x ≡ some ty → get_elem? new_types x ≡ some ty
+abbrev pub NeedsNoMore : (new old : Source) → Type 0
+NeedsNoMore new old =
+    IsSafe old
+    → (operation : Builtin) → calls_platform operation ≡ true
+    → MayReach new operation
+    → MayReach old operation
 
-pub still_fits : {context : Context} {old_types new_types : List Ty} {x : Local} {value : Value}
-    → StartsWith new_types old_types
-    → Fits context old_types x value
-    → Fits context new_types x value
-still_fits {x} starts fit = record {
-  ty = fit.ty;
-  found = starts.each x fit.ty fit.found;
-  typed = fit.typed;
+abbrev pub IsNext : State → (id : ℕ) → Builtin → Type 0
+IsNext (running threads _) id operation =
+    bind (get_elem? threads id) next_operation ≡ some operation
+IsNext (halted _ _) _ _ = ⊥
+
+abbrev pub GetsTo : Program → State → Builtin → Type 0
+GetsTo program from operation =
+    (last : State) × Steps program from last × (id : ℕ) × IsNext last id operation
+
+pub is_there : {program : Program} {state : State} {operation : Builtin} (id : ℕ)
+    → IsNext state id operation
+    → GetsTo program state operation
+is_there {state} id is_next = (state, no_steps state, id, is_next)
+
+pub after_step : {program : Program} {a b : State} {operation : Builtin}
+    → Step program a b
+    → GetsTo program b operation
+    → GetsTo program a operation
+after_step step (last, steps, id, is_next) = (last, first_step step steps, id, is_next)
+
+pub may_reach : (source : Source) (first : State) (operation : Builtin)
+    → StartsIn source first
+    → GetsTo source.program first operation
+    → MayReach source operation
+may_reach _ first _ starts (running threads world, steps, id, is_next) = record {
+  first = first;
+  starts = starts;
+  threads = threads;
+  world = world;
+  steps = steps;
+  id = id;
+  is_next = is_next;
 }
+may_reach _ _ _ _ (halted _ _, _, _, never) = absurd never
 
-pub typed_update :
-    {context : Context} {types : List Ty} {locals : Locals} {x : Local} {value : Value}
-    → AreTyped context types locals
-    → Fits context types x value
-    → AreTyped context types (update locals x value)
-typed_update {context} {types} {locals} {x} {value} typed fit = record {
-  each = λ y it. by_cases y it (eqb y x) refl;
-}
+pub next_thread : (found : Option Thread) (operation : Builtin)
+    → bind found next_operation ≡ some operation
+    → (thread : Thread) × (found ≡ some thread) × (next_operation thread ≡ some operation)
+next_thread none operation never = absurd (none-ne-some operation never)
+next_thread (some thread) _ is_next = (thread, refl, is_next)
+
+pub is_woken : (id : ℕ) (sleepers : List Sleeper)
+    → any
+        (λ (it : Sleeper). eqb it.thread id)
+        (without (λ (it : Sleeper). eqb it.thread id) sleepers)
+      ≡ false
+is_woken _ [] = refl
+is_woken id (first ∷ rest) = by_test _ refl (is_woken id rest)
   where
-    by_cases : (y : Local) (it : Value) (is_x : Bool)
-        → eqb y x ≡ is_x
-        → cond is_x (some value) (locals y) ≡ some it
-        → Fits context types y it
-    by_cases y it true same found =
-        subst₂ (Fits context types) (sym ((eqb-eq-true_iff y x).0 same))
-          (some-injective value it found) fit
-    by_cases y it false _ found = typed.each y it found
-
-before_more : (first second more : List Ty) (x : Local) (ty : Ty)
-    → get_elem? (first ++ second) x ≡ some ty
-    → get_elem? (first ++ (second ++ more)) x ≡ some ty
-before_more [] second more x ty found = in_first second x found
-  where
-    in_first : (list : List Ty) (y : Local)
-        → get_elem? list y ≡ some ty
-        → get_elem? (list ++ more) y ≡ some ty
-    in_first [] _ h = absurd (none-ne-some ty h)
-    in_first (_ ∷ _) zero h = h
-    in_first (_ ∷ rest) (suc y) h = in_first rest y h
-before_more (_ ∷ _) _ _ zero _ found = found
-before_more (_ ∷ rest) second more (suc x) ty found = before_more rest second more x ty found
-
-pub with_body_starts : (f : Function) (more : List Ty) (body : Body)
-    → StartsWith (local_types (with_body f more body)) (local_types f)
-with_body_starts f more _ = record { each = before_more f.parameters f.variables more }
-
-pub arguments_fit : (context : Context) (arguments : List Value) (parameters rest : List Ty)
-    → have_types context arguments parameters ≡ true
-    → (x : Local) (value : Value) → get_elem? arguments x ≡ some value
-    → Fits context (parameters ++ rest) x value × (x < length parameters)
-arguments_fit _ [] _ _ _ _ value found = absurd (none-ne-some value found)
-arguments_fit _ (_ ∷ _) [] _ typed _ _ _ = absurd (std.Bool.false≢true typed)
-arguments_fit context (first ∷ others) (ty ∷ types) _ typed zero value found =
-    (record {
-      ty = ty;
-      found = refl;
-      typed =
-          subst (λ it. has_type context it ty ≡ true) (some-injective first value found)
-            (and_true (has_type context first ty) (have_types context others types) typed).0;
-    },
-      omega)
-arguments_fit context (first ∷ others) (ty ∷ types) rest typed (suc x) value found =
-    let (fit, is_early) =
-      arguments_fit context others types rest
-        (and_true (has_type context first ty) (have_types context others types) typed).1 x value
-        found in
-    (record { ty = fit.ty; found = fit.found; typed = fit.typed }, omega only is_early)
-
-arguments_exist : (context : Context) (arguments : List Value) (parameters : List Ty)
-    → have_types context arguments parameters ≡ true
-    → (x : Local) → x < length parameters
-    → (value : Value) × (get_elem? arguments x ≡ some value)
-arguments_exist _ _ [] _ _ is_early = absurd (omega only is_early)
-arguments_exist _ [] (_ ∷ _) typed _ _ = absurd (std.Bool.false≢true typed)
-arguments_exist _ (first ∷ _) (_ ∷ _) _ zero _ = (first, refl)
-arguments_exist context (first ∷ others) (ty ∷ types) typed (suc x) is_early =
-    arguments_exist context others types
-      (and_true (has_type context first ty) (have_types context others types) typed).1 x
-      (omega only is_early)
-
--- The locals at a function's start.
-pub record AreArguments (context : Context) (f : Function) (locals : Locals) : Type 0 where
-  pub typed : AreTyped context (local_types f) locals
-  pub are_assigned :
-      (x : Local) → x < length f.parameters → (value : Value) × (locals x ≡ some value)
-  pub are_all : (x : Local) (value : Value) → locals x ≡ some value → x < length f.parameters
-
-all_with_more : (test : Ty → Bool) (more : List Ty)
-    → RattleLanguage.Options.all test more ≡ true
-    → (first second : List Ty)
-    → RattleLanguage.Options.all test (first ++ (second ++ more))
-      ≡ RattleLanguage.Options.all test (first ++ second)
-all_with_more test more passes [] second = in_first second
-  where
-    in_first : (list : List Ty)
-        → RattleLanguage.Options.all test (list ++ more) ≡ RattleLanguage.Options.all test list
-    in_first [] = passes
-    in_first (ty ∷ rest) = ap (λ it. test ty && it) (in_first rest)
-all_with_more test more passes (ty ∷ rest) second =
-    ap (λ it. test ty && it) (all_with_more test more passes rest second)
-
-pub still_starts :
-    (context : Context) {f : Function} {arguments : List Concrete} (more : List Ty) (body : Body)
-    → have_layouts context more ≡ true
-    → Starts context.declarations f arguments context.environment
-    → Starts context.declarations (with_body f more body) arguments context.environment
-still_starts context {f} more _ p starts =
-    let test = λ (ty : Ty). is_some (type_layout context ty) in
-    record {
-      has_terms = starts.has_terms;
-      has_layouts =
-          (λ i.
-            RattleLanguage.Options.all is_some context.environment
-            && (test f.result && all_with_more test more p f.parameters f.variables i))
-          ∙ starts.has_layouts;
-    }
-
-mod _ (setting : Setting) (f : Function) (more : List Ty) (body : Body) where
-  abbrev pub sides_of : Context → Sides
-  sides_of context = record {
-    setting = setting;
-    context = context;
-    old_types = local_types f;
-    new_types = local_types (with_body f more body);
-  }
-
-  -- The bodies simulate from any well-typed arguments.
-  pub record SimulatesFromStart (context : Context) : Type 1 where
-    pub before : Relation
-    pub after : Relation
-    pub exits : ℕ → Relation
-    pub starts : (locals : Locals) → AreArguments context f locals → before locals locals
-    pub simulates : Simulates (sides_of context) exits before f.body body after
-
-  pub with_body_refines : (context : Context)
-      → SimulatesFromStart context
-      → (arguments : List Value)
-      → Refines setting Same
-          (run_function context (with_body f more body) arguments)
-          (run_function context f arguments)
-  with_body_refines context it arguments =
-      refines_step
-        (at_most_refl
-          {it = only_if (have_types context arguments f.parameters) (get_elem? arguments)})
-        λ locals found.
-          let (typed, same) =
-            only_if_found (have_types context arguments f.parameters) (get_elem? arguments) found in
-          refines_bind
-            (it.simulates.runs locals locals (
-              subst (λ own. it.before own own) same
-                (it.starts (get_elem? arguments)
-                  let fit = arguments_fit context arguments f.parameters f.variables typed in
-                    record {
-                      typed = record { each = λ x value h. (fit x value h).0 };
-                      are_all = λ x value h. (fit x value h).1;
-                      are_assigned = arguments_exist context arguments f.parameters typed;
-                    })))
-            ends
-    where
-      ends : (new old : Flow)
-          → Flows it.after it.exits new old
-          → Refines setting Same
-              (or_fault (returned_value context f.result new))
-              (or_fault (returned_value context f.result old))
-      ends (returning _) (returning _) same =
-          refines_at
-            (ap (λ value. or_fault (returned_value context f.result (returning value))) same) refl
-            (refines_refl _)
-      ends _ (returning _) h = absurd h
-      ends _ _ _ = refines_fault
+    by_test : (test : Bool)
+        → eqb first.thread id ≡ test
+        → any
+            (λ (it : Sleeper). eqb it.thread id)
+            (without (λ (it : Sleeper). eqb it.thread id) rest)
+          ≡ false
+        → any
+            (λ (it : Sleeper). eqb it.thread id)
+            (cond test
+              (without (λ (it : Sleeper). eqb it.thread id) rest)
+              (first ∷ without (λ (it : Sleeper). eqb it.thread id) rest))
+          ≡ false
+    by_test true _ later = later
+    by_test false other later = rw (other, later)

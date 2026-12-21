@@ -2,13 +2,14 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Escapes {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Glance {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.syntax.crate.given {𝓁} as goal
 
-abbrev pub escapes-hexadecimal : goal.escapes-hexadecimal-given {0}
-escapes-hexadecimal = record {
-  loop-digit =
-      λ now. loops.Counted now.digit-iterator-initial now.digit-iterator λ digit-index. Unit;
+abbrev pub glance-impl-Words-a-next : goal.glance-impl-Words-a-next-given {0}
+glance-impl-Words-a-next = record {
+  loop-start = λ now.
+      loops.Ranged now.start-initial (λ at. now.start-initial ≤ now.start-end → at ≤ now.start-end)
+        now.start λ start-at. Unit;
 }

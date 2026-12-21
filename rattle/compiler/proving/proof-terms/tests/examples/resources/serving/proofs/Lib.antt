@@ -1,49 +1,82 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-use Rattle.serving.crate.needs as needs
-from Rattle.std.specs.Concurrency.Mutex use is_some
-from std.Path use ap, refl, ◌∙◌
+//! Locks in functions that don't claim to end. Only what runs under a leveled one has to.
 
-pub serve {𝓁} : needs.serve-needs {𝓁}
-serve = record { unlock-releases = λ _. refl }
+use std::sync::{Leveled, Mutex};
+use std::thread;
 
-pub with_a_level {𝓁} : needs.with_a_level-needs {𝓁}
-with_a_level = record {
-  loop-mutex-init = λ _. tt;
-  unlock-releases = λ _. refl;
-  loop-mutex-preserved = λ _. tt;
+#[total]
+fn work() {}
+
+fn wait() {
+    loop {}
 }
 
-pub with_no_level {𝓁} : needs.with_no_level-needs {𝓁}
-with_no_level = record {
-  loop-mutex-init = λ _. tt;
-  wait-owes_nothing =
-      λ known. known.lock-guard.ensures.value.is_owed ∙ ap is_some known.with_level-mutex.ensures.value;
-  unlock-releases = λ _. refl;
-  loop-mutex-preserved = λ _. tt;
+/// It says nothing of the level, so it is for a mutex with one or without.
+pub fn serve(mutex: &Mutex<bool, Leveled>) {
+    loop {
+        let guard = mutex.lock();
+        work();
+        guard.unlock();
+    }
 }
 
-pub count_down {𝓁} : needs.count_down-needs {𝓁}
-count_down = record {
-  loop-left-settled = λ _ _ _. refl;
-  overflow_sub-left = λ known. known.loop-left-test.is;
-  loop-left-smaller = λ known. omega only (known.left.is, known.loop-left-test.is);
-  unlock-releases = λ _. refl;
+pub fn with_a_level() {
+    let mutex = Mutex::with_level(false);
+    loop {
+        let guard = mutex.lock();
+        work();
+        guard.unlock();
+    }
 }
 
-pub again {𝓁} : needs.again-needs {𝓁}
-again = record { unlock-releases = λ known i. (known.deref_mut-guard.ensures.unnamed-2 i).debt }
+pub fn with_no_level() {
+    let mutex = Mutex::with_level(false);
+    loop {
+        let guard = mutex.lock();
+        wait();
+        guard.unlock();
+    }
+}
 
-pub on_two_threads-closure-1-FnOnce-call_once {𝓁} :
-    needs.on_two_threads-closure-1-FnOnce-call_once-needs {𝓁}
-on_two_threads-closure-1-FnOnce-call_once = record { unlock-releases = λ _. refl }
+pub fn count_down(mutex: &Mutex<bool, Leveled>, from: u8) {
+    loop {
+        let guard = mutex.lock();
+        let mut left = from;
+        while left > 0 {
+            work();
+            left -= 1;
+        }
+        guard.unlock();
+        wait();
+    }
+}
 
-pub on_two_threads-closure-2-FnOnce-call_once {𝓁} :
-    needs.on_two_threads-closure-2-FnOnce-call_once-needs {𝓁}
-on_two_threads-closure-2-FnOnce-call_once = record { unlock-releases = λ _. refl }
+pub fn again(mutex: &Mutex<bool, Leveled>) {
+    let mut guard = mutex.lock();
+    *guard = true;
+    guard.unlock();
+    again(mutex);
+}
 
-pub afterwards {𝓁} : (generics : _) → needs.afterwards-needs {𝓁} generics
-afterwards _ = record { unlock-releases = λ _. refl; job-requires = λ known. known.requires }
+/// Each closure takes its receiver in place.
+pub fn on_two_threads(mutex: &Mutex<bool, Leveled>) {
+    thread::join(
+        || loop {
+            let guard = mutex.lock();
+            work();
+            guard.unlock();
+        },
+        || mutex.lock().unlock(),
+    );
+}
+
+/// Neither the call nor the drop has to end.
+pub fn afterwards<T: Drop, F: FnOnce()>(mutex: Mutex<T, Leveled>, job: F)
+    requires { F-FnOnce.pre job tt }
+{
+    let guard = mutex.lock();
+    guard.unlock();
+    job();
+}

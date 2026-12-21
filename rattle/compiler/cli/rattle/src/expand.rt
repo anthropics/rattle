@@ -1,31 +1,36 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Shows what a crate's macros write outside its bodies.
+//! Foreign functions, for the steps that can't call them.
 
-use cli::arguments::Arguments;
-use cli::steps::{check_layouts, open_lazily};
-use cli::{disk, render};
-use pool::Pool;
+use base::Name;
+use cli::messages;
+use codegen::{BuildError, Unit};
+use std::collections::HashSet;
 
+/// Refuses an item that has a foreign function's id, since a call of that function would run it.
 #[never_panics]
-#[unconfined]
-pub fn run(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
-    let mut session = open_lazily(arguments, arguments.tests, pool)?;
-    let outcome = session.check_declarations(pool);
-    check_layouts(arguments, &session)?;
-    outcome.map_err(|errors| render::errors(&session, &errors))?;
-
-    let mut text = String::new();
-    for expansion in session.expansions() {
-        for module in session.modules() {
-            if module.id() == expansion.parent {
-                let line = module.source().line(0, expansion.span);
-                text.push_str(&format!("// {}:{line}\n", module.path()));
-            }
-        }
-        text.push_str(&expansion.origins.print(expansion.file.file().input()));
-        text.push_str("\n\n");
+pub fn check_ids(unit: &Unit, foreign: &[Name]) -> Result<(), String> {
+    if foreign.is_empty() {
+        return Ok(());
     }
-    disk::write(arguments.output, text.as_bytes())
+
+    let mut ids = HashSet::new();
+    'functions: for function in unit.functions() {
+        ids.insert(function.id());
+    }
+    'declarations: for declaration in unit.declarations() {
+        ids.insert(declaration.id());
+    }
+
+    'names: for name in foreign {
+        let id = object::foreign_id(name.as_str());
+        if ids.contains(&id) {
+            return Err(format!(
+                "error: {}",
+                messages::build_error(&BuildError::SameId(id), "main")
+            ));
+        }
+    }
+    Ok(())
 }

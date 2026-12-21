@@ -1,206 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loads, stores and words that go by a type's table.
+-- The locals that have buffers differ and are open, so they are no more than the open locals.
 
-from Prim.Native.Nat use ℕ
-from Rattle.mid.specs.Graph use Code
-from Rattle.mid.types use Addr, Inst, Operand as Word
-from Rattle.mir.specs.Meaning use operand_of, place_of
-from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
-from Rattle.mir.types use rvalue-Operand as Operand
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_rules.specs.Lemmas.Open.Accessing use from_memory, loading_rule, storing_rule
-from Rattle.o3_rules.specs.Lemmas.Open.Delivering use Delivers
-from Rattle.o3_rules.specs.Lemmas.Open.Lending.Borrowing use forgets_memory
-from Rattle.o3_rules.specs.Lemmas.Open.Numbers use number_rule
-from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Values.Giving use IsOneAction
-from Rattle.o3_tracking.specs.Admitting use place_is_closed
-from Rattle.o3_tracking.specs.Assigning use Takes
-from Rattle.o3_tracking.specs.Known use Run, Scope
-from Rattle.o3_tracking.specs.Shared.Borrowing use Forgets
-from Rattle.o3_tracking.specs.Shared.Loans use memory
-from Rattle.o3_tracking.specs.Statements use leaving
-from Rattle.o3_tracking.specs.Within use AreUsed
-from Rattle.to_mid.specs.Internal.Assigning use IsShort, SetsWord
-from Rattle.to_mid.specs.Internal.Builtins.Acting use Deed, taken_by
-from Rattle.to_mid.specs.Internal.Builtins.Finding use Finds
-from Rattle.to_mid.specs.Internal.Code use Instructions
-from Rattle.to_mid.specs.Internal.Control.Walking use IsClosed, PassesStatement, Serves, WalksLeaf
-from Rattle.to_mid.specs.Internal.Shared.Closing use Closes
-from Rattle.to_mid.specs.Internal.Shared.Copies use Delivering
-from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of, source_of
-from Rattle.to_mid.specs.Internal.Shared.Steps use Steps
-from Rattle.to_mid.specs.Internal.Shared.Tables.Accesses use GivesWord, is_by_table
-from Rattle.to_mid.specs.Internal.Shared.Tables.Terms use FindsAddress
-from Rattle.to_mid.specs.Internal.Statements use
-    Course, Fits, Fixed, MayWrite, Setting, fixed, loans_in, register_of, scope_of
-from Rattle.to_mid.specs.Lemmas.Building.Asking use same_slots
-from Rattle.to_mid.specs.Lemmas.Building.Finding.Passes use achieves_by_acting
-from Rattle.to_mid.specs.Lemmas.Control.Passing use keeps_loans
-from Rattle.to_mid.specs.Lemmas.Control.Walking use achieving, arrive
-from Rattle.to_mid.specs.Lemmas.Open.Frames.Stepping use
-    steps_by_finding, steps_then, steps_with_loans, walks_so
-from Rattle.to_mid.specs.Lemmas.Statements.Admitted use short_home
-from Rattle.to_mid.specs.Lemmas.Statements.Evaluated use acts_by_setting, word_keeps
-from Rattle.to_mid.types use
-    function-Lowering as Lowering, loans-Source as Source, shared-Shared as Shared
-from Rattle.x64_refinement.specs.Internal.Uses use statement_uses
-from RattleDenotation.Tables use late_method
-from RattleLanguage.Options use is_some
-use RattleLanguage.Syntax as Mir
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Option use none
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.limits.specs.TheConstants use MAX_SHARED_BUFFERS
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.to_mid.specs.Internal.Shared.Buffers use AreDifferent, AreOpenAt, IsOpenAt, count_open
+from Rattle.to_mid.specs.Internal.Shared.Frames use AreBuffers, ListsOpenTerms
+from Rattle.to_mid.types use shared-buffers-Buffers as Buffers
+from RattleLists.Members use in_front_or_last
+from RattleTables.Table use IsIn
+from native.List use get_or, length, set
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none as None, some as Some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Places
+-- ## Counting
 
-abbrev pub IsClosedPlace : Lowering → Shared → Mir.Place → Type 1
-IsClosedPlace pass shared place = Closes pass shared true λ is_open. place_is_closed is_open place
+one_fewer : (table : List (Option ℕ)) (local term : ℕ)
+    → IsOpenAt table local term
+    → suc (count_open (set table local None)) ≡ count_open table
+one_fewer [] _ _ never = absurd (cc only never)
+one_fewer (None ∷ _) zero _ never = absurd (cc only never)
+one_fewer (Some _ ∷ _) zero _ _ = refl
+one_fewer (None ∷ rest) (suc local) term is_open = one_fewer rest local term is_open
+one_fewer (Some _ ∷ rest) (suc local) term is_open = ap suc (one_fewer rest local term is_open)
 
--- ## Pieces of a walk
+same_elsewhere : (table : List (Option ℕ)) (local other : ℕ)
+    → ¬ (local ≡ other)
+    → get_or (set table local None) other None ≡ get_or table other None
+same_elsewhere [] _ _ _ = refl
+same_elsewhere (_ ∷ _) zero zero never = absurd (never refl)
+same_elsewhere (_ ∷ _) zero (suc _) _ = refl
+same_elsewhere (_ ∷ _) (suc _) zero _ = refl
+same_elsewhere (_ ∷ rest) (suc local) (suc other) differ =
+    same_elsewhere rest local other λ same. differ (ap suc same)
 
--- The steps are all of the statement's code.
-pub leaf_by_steps :
-    {old new : Lowering} {before after : Shared} {Done : Deed} (statement : Mir.Statement)
-    → before.is_generic ≡ true
-    → Steps old new before after Done
-    → ((it : Run) (graph : Graph) (from to : Code)
-        → MayWrite old statement
-        → Fits it graph old × Serves it (fixed old) before
-        → Done it graph from to
-        → AreUsed it (statement_uses statement)
-        → PassesStatement it (scope_of old) [] (leaving (loans_in new) []) statement from to)
-    → WalksLeaf old new before after statement
-leaf_by_steps _ is_generic steps passes may_write walking = (steps.same_points,
-    arrive _ (steps.walks (record { is_walking = walking; is_generic = is_generic })) refl
-      λ it graph from to fits serves. passes it graph from to may_write (fits, serves))
+still_open : (table : List (Option ℕ)) (local : ℕ) (others terms : List ℕ)
+    → ¬ (IsIn local others)
+    → AreOpenAt table others terms
+    → AreOpenAt (set table local None) others terms
+still_open _ _ [] [] _ _ = tt
+still_open _ _ [] (_ ∷ _) _ never = absurd never
+still_open _ _ (_ ∷ _) [] _ never = absurd never
+still_open table local (other ∷ others) (_ ∷ terms) absent (first, rest) =
+    (same_elsewhere table local other (λ same. absent (inl same)) ∙ first,
+      still_open table local others terms (λ later. absent (inr later)) rest)
 
--- ## Loads and stores
+at_most_open : (table : List (Option ℕ)) (locals terms : List ℕ)
+    → AreDifferent locals
+    → AreOpenAt table locals terms
+    → (length locals ≤ count_open table) × (length terms ≡ length locals)
+at_most_open _ [] [] _ _ = (omega only, refl)
+at_most_open _ [] (_ ∷ _) _ never = absurd never
+at_most_open _ (_ ∷ _) [] _ never = absurd never
+at_most_open table (local ∷ locals) (term ∷ terms) (absent, differ) (first, rest) =
+    let (few, same) =
+      at_most_open (set table local None) locals terms differ
+        (still_open table local locals terms absent rest) in
+    (omega only (few, one_fewer table local term first), ap suc same)
 
-pub keeping_loans : {old new : Lowering} {result : Word} {Done : Deed} (shared : Shared)
-    → Finds old new result Done
-    → Steps old new shared shared
-        λ it graph from to. (loans_in new ≡ loans_in old) × Done it graph from to
-keeping_loans shared finds = record {
-  walks = λ sharing.
-      let same = (finds.achieves sharing.is_walking.is_ready).keeps.same_course in
-      walks_so _ sharing ((steps_by_finding shared finds).walks sharing)
-        λ _ _ _ _ _ _ done. (ap (λ (own : Course). loans_of own.loans) same, done);
-  same_points = finds.same_points;
-  same_hints = refl;
-}
+pub are_few : {owners terms : List ℕ} {open_terms : List (Option ℕ)}
+    → AreDifferent owners
+    → AreOpenAt open_terms owners terms
+    → count_open open_terms ≤ MAX_SHARED_BUFFERS
+    → (length owners ≤ MAX_SHARED_BUFFERS) × (length terms ≤ MAX_SHARED_BUFFERS)
+are_few {owners} {terms} {open_terms} differ are_open is_few =
+    let (few, same) = at_most_open open_terms owners terms differ are_open in
+    (omega only (few, is_few), omega only (few, same, is_few))
 
-with_loans :
-    {old new : Lowering} {before after : Shared} {place : Addr} {within : Source} {source : Operand}
-    → Delivering old new before after place within source
-    → Steps old new before after λ it _ from to.
-      (loans_in new ≡ loans_in old)
-      × Delivers it
-          (taken_by old.out)
-          from to place
-          (source_of within)
-          (operand_of source)
-          (loans_in old)
-with_loans writes = record {
-  walks = λ sharing.
-      walks_so _ sharing (writes.steps.walks sharing)
-        λ _ _ _ _ _ _ done. (writes.same_loans sharing, done);
-  same_points = writes.steps.same_points;
-  same_hints = writes.steps.same_hints;
-}
+-- ## One more buffer
 
-mod _ (old middle : Lowering) (before after : Shared) (place : Place) (address : Addr)
-    (is_generic : before.is_generic ≡ true) (closed : IsClosedPlace old before (place_of place))
-    (finds : FindsAddress old middle place true address) where
-  pub loads : (new : Lowering) (local : ℕ)
-      → Steps middle new before after (λ it _ from to. (scope : Scope)
-          → scope.loans ≡ loans_in middle
-          → scope.owned local ≡ none
-          → Takes it scope (taken_by middle.out) from to (from_memory local) address (loans_in new))
-      → WalksLeaf old new before after (Mir.assign local (Mir.load (place_of place)))
-  loads new local reads =
-      leaf_by_steps (Mir.assign local (Mir.load (place_of place))) is_generic
-        (steps_then (keeping_loans before finds.finds) reads)
-        λ it _ _ _ may_write (_, serves) (_, (same, found), takes, (grows, _)) _.
-          let reached = found (closed.holds refl it (serves, is_generic)) in
-          loading_rule (place_of place) address (loans_in new) omega grows
-            (reached.aborts (scope_of old) omega refl)
-            (λ known now tree at settled locates has.
-              reached.finds (scope_of old) known now tree at settled locates λ _. has)
-            local (takes (scope_of old) (sym same) (may_write local refl))
+pub still_differ : (locals : List ℕ) (last : ℕ)
+    → AreDifferent locals
+    → ¬ (IsIn last locals)
+    → AreDifferent (locals ++ [ last ])
+still_differ [] _ _ _ = (λ never. never, tt)
+still_differ (first ∷ rest) last (absent, differ) is_new =
+    (λ later. elim (in_front_or_last rest last first later) [
+      | inl earlier ↦ absent earlier
+      | inr same ↦ is_new (inl (sym same))
+    ],
+      still_differ rest last differ λ later. is_new (inr later))
 
-  pub stores : (written other : Lowering) (source : Operand)
-      → Delivering middle written before after address Source.Memory source
-      → Forgets (loans_in written) (loans_in other) memory
-      → WalksLeaf old
-          (record written { loans = other.loans })
-          before after
-          (Mir.store (place_of place) (operand_of source))
-  stores written other source writes forgets =
-      leaf_by_steps (Mir.store (place_of place) (operand_of source)) is_generic
-        (steps_then (steps_then (keeping_loans before finds.finds) (with_loans writes))
-          (steps_with_loans written other after))
-        λ it _ _ _ _ (_, serves) (_, (_, (same, found), (kept, delivers), (grows, _)), (ends, _), _)
-            _.
-          let reached = found (closed.holds refl it (serves, is_generic)) in
-          rw (← ends) (
-            storing_rule (place_of place) address (loans_in other) omega grows
-              (reached.aborts (scope_of old) omega refl)
-              (λ known now tree at settled locates has.
-                reached.finds (scope_of old) known now tree at settled locates λ _. has)
-              (operand_of source) (rw (← kept ∙ same) forgets.are_among, forgets_memory forgets)
-              (rw (← same) delivers))
+pub one_more_open : (table : List (Option ℕ)) (locals terms : List ℕ) (local term : ℕ)
+    → AreOpenAt table locals terms
+    → IsOpenAt table local term
+    → AreOpenAt table (locals ++ [ local ]) (terms ++ [ term ])
+one_more_open _ [] [] _ _ _ is_open = (is_open, tt)
+one_more_open _ [] (_ ∷ _) _ _ never _ = absurd never
+one_more_open _ (_ ∷ _) [] _ _ never _ = absurd never
+one_more_open table (_ ∷ locals) (_ ∷ terms) local term (first, rest) is_open =
+    (first, one_more_open table locals terms local term rest is_open)
 
--- ## Words
+-- ## The table of open terms
 
-is_simple : (target : ℕ) (rvalue : Mir.Rvalue)
-    → is_by_table rvalue ≡ true
-    → IsOneAction rvalue × (is_some (late_method (Mir.assign target rvalue)) ≡ false)
-is_simple _ (Mir.intrinsic _ _) never = absurd (cc only never)
-is_simple _ (Mir.function_pointer _) never = absurd (cc only never)
-is_simple _ _ _ = (tt, refl)
+pub open_front_or_end : (table : List (Option ℕ)) (last : Option ℕ) (local term : ℕ)
+    → IsOpenAt (table ++ [ last ]) local term
+    → IsOpenAt table local term ⊎ ((local ≡ length table) × (last ≡ Some term))
+open_front_or_end [] _ zero _ found = inr (refl, found)
+open_front_or_end [] _ (suc _) _ never = absurd (cc only never)
+open_front_or_end (_ ∷ _) _ zero _ found = inl found
+open_front_or_end (_ ∷ rest) last (suc local) term found =
+    elim (open_front_or_end rest last local term found) [
+      | inl earlier ↦ inl earlier
+      | inr (is_last, same) ↦ inr (ap suc is_last, same)
+    ]
 
-steps_by_setting : (old new : Lowering) (shared : Shared) (local : ℕ) (word : Word)
-    → SetsWord old new local word
-    → Steps old new shared shared λ _ graph from to.
-      Instructions [ Inst.Move (register_of local) word ] graph from to
-      × IsShort old local
-      × Unit {1}
-steps_by_setting old new _ local word sets =
-    let same = word_keeps old new local word sets in
-    record {
-      walks = λ sharing. achieving sharing.is_walking (same_slots old new same) (
-          achieves_by_acting sharing.is_walking.is_ready same
-            (acts_by_setting old new local word sets));
-      same_points = ap (λ (own : Setting). own.course.resume_points) same;
-      same_hints = refl;
-    }
-
-pub assigns_word :
-    (old middle new : Lowering) (before after : Shared) (local : ℕ) (rvalue : Mir.Rvalue)
-    (word : Word)
-    → before.is_generic ≡ true
-    → IsClosed old before (Mir.copy local)
-    → GivesWord old middle before after rvalue word
-    → SetsWord middle new local word
-    → WalksLeaf old new before after (Mir.assign local rvalue)
-assigns_word old middle new _ after local rvalue word is_generic closed gives sets may_write
-      walking =
-    let same = word_keeps middle new local word sets in
-    let (is_one, is_early) = is_simple local rvalue gives.is_known in
-    let first = gives.steps.walks (record { is_walking = walking; is_generic = is_generic }) in
-    let homes = ap (λ (own : Fixed). own.homes) first.achieves.keeps.same_fixed in
-    leaf_by_steps (Mir.assign local rvalue) is_generic
-      (steps_then gives.steps (steps_by_setting middle new after local word sets))
-      (λ it _ _ _ _ (fits, serves)
-          (_, (kept, found), (moves, (home, is_home, is_short), _), (grows, _)) used.
-        rw (ap (λ (own : Setting). loans_of own.course.loans) same ∙ kept) (
-          keeps_loans [] (
-            number_rule local rvalue local word omega grows (may_write local refl) is_one is_early
-              (short_home fits local (home, rw (← homes) is_home, is_short)
-                (grind_qf only (closed it serves)))
-              (rw (← moves) (found local used)))))
-      may_write walking
+pub are_buffers :
+    (layouts : Layouts) (types : List Ty) (table : List (Option ℕ)) (locals terms : List ℕ)
+    → ListsOpenTerms layouts types table
+    → AreOpenAt table locals terms
+    → AreBuffers layouts types locals terms
+are_buffers _ _ _ [] [] _ _ = tt
+are_buffers _ _ _ [] (_ ∷ _) _ never = absurd never
+are_buffers _ _ _ (_ ∷ _) [] _ never = absurd never
+are_buffers layouts types table (local ∷ locals) (term ∷ terms) lists (first, rest) =
+    let (found, is_open) = lists local term first in
+    (found, is_open, are_buffers layouts types table locals terms lists rest)

@@ -1,36 +1,38 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use ◌≡◌, conn, conn', join, meet
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev, join, meet
+from cubical.Cubical.Foundations.Prelude use ◌∙◌
 
--- Agda's four faces at stage k, in the Cartesian rendering the compPath→Square override composes with:
--- i = 0: r (j ∧ k) as meet; i = 1: s (j ∨ ~ k), as s j pushed to d along join s j at k = 0 and held
--- at k = 1; j = 0 / j = 1: comp_path_filler p s (~ k) i and comp_path_filler' r q (~ k) i, rebuilt so
--- that their k = 0 ends are p ∙ s and r ∙ q on the nose and their i-ends agree with the i-faces.
--- This text and the compPath→Square override's tubes must stay identical (Agda defines one by the
--- other); anything built over compPath→Square under a filler meets these interiors.
-abbrev pub comp_path→Square_faces {ℓ} :
+-- Agda's shape exactly (cap p (j ∨ i); tubes p j, side j k, q (i ∧ k)), with the inner side
+-- rebuilt Cartesian: Agda's r (~ j ∧ m) there becomes -R j m, the filler of rev r itself
+-- (hcom 0 m c [ j = 0 ↦ r | j = 1 ↦ c ]), so the square's i = 1 side is rev (λ k. r k) j ON
+-- THE NOSE and its j = 0 side is p ∙ (q ∙ r) as Prelude._∙_ spells it (side 0 k reduces to the
+-- composite's tube).
+abbrev double_comp_path_filler∙-R {ℓ} :
+    {A : Type ℓ} → {c : A} → {d : A} → (r : ◌≡◌ {ℓ} {A = A} c d) → (j m : 𝕀) → A
+double_comp_path_filler∙-R {c = c} r = λ j m. hcom 0 m c [ j = 0 ↦ m. r m | j = 1 ↦ _. c ]
+
+abbrev double_comp_path_filler∙-side {ℓ} :
     {A : Type ℓ}
-    → {a : A} → {b : A} → {c : A} → {d : A} → (p : ◌≡◌ {ℓ} {A = A} a c) → (q : ◌≡◌ {ℓ} {A = A} b d)
-    → (r : ◌≡◌ {ℓ} {A = A} a b) → (s : ◌≡◌ {ℓ} {A = A} c d) → (i : 𝕀) → (j : 𝕀) → (k : 𝕀)
-    → [ i = 1 ∨ i = 0 ∨ j = 1 ∨ j = 0 ] → A
-comp_path→Square_faces {A = A} {a = a} {b = b} {c = c} {d = d} p q r s i j k =
-    let X : (i k : 𝕀) → A = λ i k. hcom 0 1 b [
-      | i = 0 ↦ n. conn' {A = A} (λ n'. r n') n k
-      | i = 1 ↦ n. conn {A = A} (λ n'. q n') n k
-      | k = 0 ↦ n. conn' {A = A} (λ n'. r n') n i
-      | k = 1 ↦ n. conn {A = A} (λ n'. q n') n i
-    ] in
-    [
-      | i = 0 ↦ meet {A = A} (λ n. r n) j k
-      | i = 1 ↦
-          hcom 0 1 (s j)
-            [ k = 0 ↦ n. join {A = A} (λ n'. s n') j n | k = 1 ↦ _. s j | j = 1 ↦ _. d ]
-      | j = 0 ↦ hcom 0 1 (p i) [
-        | i = 0 ↦ _. a
-        | i = 1 ↦ n. hcom 0 n c [ k = 0 ↦ n'. s n' | k = 1 ↦ _. c ]
-        | k = 1 ↦ _. p i
-      ]
-      | j = 1 ↦
-          hcom 0 1 (X i k)
-            [ i = 0 ↦ _. r k | i = 1 ↦ n. join {A = A} (λ n'. q n') k n | k = 1 ↦ _. q i ]
+    → {b : A} → {c : A} → {d : A} → (q : ◌≡◌ {ℓ} {A = A} b c) → (r : ◌≡◌ {ℓ} {A = A} c d)
+    → (j k : 𝕀) → A
+double_comp_path_filler∙-side {b = b} {c = c} {d = d} q r = λ j k. hcom 0 1 (q k) [
+  | j = 1 ↦ _. q k
+  | k = 0 ↦ _. b
+  | k = 1 ↦ m. double_comp_path_filler∙-R {ℓ} {c = c} {d = d} r j m
+]
+
+abbrev pub double_comp_path_filler∙ {ℓ} :
+    {A : Type ℓ}
+    → {a : A} → {b : A} → {c : A} → {d : A} → (p : ◌≡◌ {ℓ} {A = A} a b) → (q : ◌≡◌ {ℓ} {A = A} b c)
+    → (r : ◌≡◌ {ℓ} {A = A} c d)
+    → PathP {ℓ}
+        (λ i. ◌≡◌ {ℓ} {A = A} (p i) (rev {A = A} (λ k. r k) i))
+        (◌∙◌ {ℓ} {A = A} {x = a} {y = b} {z = d} p (◌∙◌ {ℓ} {A = A} {x = b} {y = c} {z = d} q r))
+        q
+double_comp_path_filler∙ {A = A} {a = a} {b = b} {c = c} {d = d} p q r = λ j i.
+    hcom 0 1 (join (λ m. p m) j i) [
+      | i = 0 ↦ _. p j
+      | i = 1 ↦ k. double_comp_path_filler∙-side {ℓ} {b = b} {c = c} {d = d} q r j k
+      | j = 1 ↦ k. meet (λ m. q m) i k
     ]

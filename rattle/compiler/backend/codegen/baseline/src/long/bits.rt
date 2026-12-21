@@ -1,110 +1,76 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Operators that move the bits of a 128-bit integer.
+//! Comparisons of 128-bit integers.
 
-ghost { from Rattle.mir.specs.Meaning use operand_of, unary_op_of };
-ghost { from Rattle.x64_backend.specs.Bounds use CanAdd };
-ghost { from Rattle.x64_backend.specs.Emits use Emits, EmitsUsing };
+ghost { from Rattle.mir.specs.Meaning use binary_op_of };
+ghost { from Rattle.x64_backend.specs.Emits use Adds };
+ghost { from Rattle.x64_backend.specs.Statements.Forms use compares };
 ghost { use Rattle.x64_refinement.specs.Internal.Long as spec };
-ghost { from RattleLemmas.Results use OnOk };
 
 use crate::codegen::Codegen;
-use crate::frame::{Scalar, plus};
-use crate::long::{Long, bit, rebased};
-use crate::refusal::Refusal;
+use crate::long::Long;
+use crate::number::integer::less;
+use assembler::Condition::*;
 use assembler::Instruction::*;
 use assembler::Register::*;
-use assembler::Source::{Imm, Mem, Reg};
-use assembler::{Address, AluOp, BitsOp, ShiftOp};
-use mir::{BinaryOp, IntTy, Mode, Operand, UnaryOp};
+use assembler::Source::{Imm, Reg};
+use assembler::{AluOp, Condition, Register};
+use mir::BinaryOp;
 
-pub fn reverse_pair(pass: &mut Codegen<'_>, op: UnaryOp, operand: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result (
-          Emits pass.old pass.new
-            (λ plan. spec.ReversePair plan (unary_op_of op) (operand_of operand)))
+impl<'a> Codegen<'a> {
+    pub fn long_comparison(&mut self, op: BinaryOp, long: Long)
+        requires { compares op ≡ true }
+        ensures { Adds self.old self.new (spec.LongComparison (binary_op_of op) long.signed) }
+    {
+        // Whether each is less than the other, as two numbers that are ordered as they are.
+        self.is_less(Rsi, (R8, R9), (Rax, Rdx), long);
+        self.is_less(Rdi, (Rax, Rdx), (R8, R9), long);
+        self.emit(Alu(AluOp::Cmp, Rsi, Reg(Rdi)));
+        self.use_comparison(op);
     }
-{
-    pass.load_long(Rdx, Rax, operand)?;
-    pass.reverse(op, Rax);
-    pass.reverse(op, Rdx);
-    Ok(())
-}
 
-pub fn long_unary(pass: &mut Codegen<'_>, op: UnaryOp, operand: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result (
-          EmitsUsing pass.old pass.new
-            (λ plan. spec.LongUnary plan pass.old.depth (unary_op_of op) (operand_of operand)))
+    fn use_comparison(&mut self, op: BinaryOp)
+        requires { compares op ≡ true }
+        ensures { Adds self.old self.new (spec.UseComparison (binary_op_of op)) }
+    {
+        match op {
+            BinaryOp::Eq => self.set(Equal),
+            BinaryOp::Ne => self.set(NotEqual),
+            BinaryOp::Lt => self.set(Below),
+            BinaryOp::Le => self.set(BelowOrEqual),
+            BinaryOp::Gt => self.set(Above),
+            BinaryOp::Ge => self.set(AboveOrEqual),
+            BinaryOp::ThreeWay => self.ordering(false),
+
+            BinaryOp::Min(_) => self.take_pair_if(Above),
+            BinaryOp::Max(_) => self.take_pair_if(Below),
+            _ => unreachable!(),
+        }
     }
-{
-    let signed = pass.load_long(Rax, Rdx, operand)?;
-    pass.pair_unary(op, Long { signed }, operand)?;
-    Ok(())
-}
 
-/// The mask's high word takes the bits that its low word left.
-pub fn long_deposit(pass: &mut Codegen<'_>, value: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result (
-          EmitsUsing pass.old pass.new
-            (λ plan. spec.LongDeposit plan pass.old.depth (operand_of value)))
+    pub fn take_pair_if(&mut self, condition: Condition)
+        ensures { Adds self.old self.new (spec.TakeRightIf condition) }
+    {
+        self.emit(Cmov(condition, Rax, R8));
+        self.emit(Cmov(condition, Rdx, R9));
     }
-{
-    pass.move_word_by(R8, true, R10);
 
-    pass.load_long(Rax, Rdx, value)?;
-    pass.emit(Bits(BitsOp::Popcnt, Rcx, R8));
-    pass.long_shift(BinaryOp::Shr(Mode::Strict), Long { signed: false })?;
-    pass.move_word_by(R9, true, Rdx);
-    pass.emit(Mov(Rax, Reg(R10)));
-    Ok(())
-}
-
-pub fn long_extract(pass: &mut Codegen<'_>, value: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result (
-          EmitsUsing pass.old pass.new
-            (λ plan. spec.LongExtract plan pass.old.depth (operand_of value)))
+    fn is_less(
+        &mut self,
+        to: Register,
+        left: (Register, Register),
+        right: (Register, Register),
+        long: Long,
+    )
+        ensures {
+            Adds self.old self.new (spec.IsLess to left.0 left.1 right.0 right.1 long.signed)
+        }
+    {
+        self.emit(Mov(to, Imm(0)));
+        self.emit(Mov(Rcx, Reg(left.1)));
+        self.emit(Alu(AluOp::Cmp, left.0, Reg(right.0)));
+        self.emit(Alu(AluOp::Sbb, Rcx, Reg(right.1)));
+        self.emit(Set(less(long.signed), to));
     }
-{
-    pass.move_word_by(R8, false, R10);
-
-    pass.word_of(Rax, value, 8)?;
-    pass.move_word_by(R9, false, Rax);
-    pass.emit(Mov(Rdx, Imm(0)));
-    pass.emit(Bits(BitsOp::Popcnt, Rcx, R8));
-    pass.long_shift(BinaryOp::Shl(Mode::Strict), Long { signed: false })?;
-    pass.emit(Alu(AluOp::Or, Rax, Reg(R10)));
-    Ok(())
-}
-
-/// Takes 128 bits from four words, after skipping `rcx` bits at the top or the bottom.
-pub fn long_funnel(pass: &mut Codegen<'_>, to_the_left: bool, both: Address) -> Result<(), Refusal>
-    requires { CanAdd both 16 }
-    ensures {
-        OnOk result (
-          EmitsUsing pass.old pass.new
-            (λ plan. spec.LongFunnel plan pass.old.depth to_the_left both))
-    }
-{
-    // `rsi` points to the three words that hold them.
-    pass.emit(Mov(Rsi, Reg(Rcx)));
-    pass.emit(ShiftImm(ShiftOp::Shr, Rsi, 6));
-    pass.emit(Alu(AluOp::Xor, Rsi, bit(to_the_left)));
-    pass.emit(ShiftImm(ShiftOp::Shl, Rsi, 3));
-    pass.emit(Alu(AluOp::Add, Rsi, Reg(Rbp)));
-
-    let three = rebased(both, Rsi);
-    let amount = pass.spill(Rcx)?;
-    pass.load_pair(plus(three, 8));
-    pass.funnel(to_the_left, Scalar::Int(IntTy::U64));
-    pass.emit(Mov(Rdi, Reg(Rax)));
-
-    pass.emit(Mov(Rcx, Mem(amount)));
-    pass.load_pair(three);
-    pass.funnel(to_the_left, Scalar::Int(IntTy::U64));
-    pass.emit(Mov(Rdx, Reg(Rdi)));
-    Ok(())
 }

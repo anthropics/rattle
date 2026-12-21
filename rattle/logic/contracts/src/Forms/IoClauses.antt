@@ -1,35 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Clauses about IO, as a triple.
-mod IoClauses {𝓁} where
-from RattleDenotation.Platform use Exchange
-from RattleOwnership.Atom {𝓁} use has_trace
-from RattleOwnership.Formula {𝓁} use fatom
-from RattleOwnership.Formula.Binders use fgiven, fsome
-from RattleOwnership.Needs use Needs
-from RattleSep.Memory {𝓁} use every_call
-from RattleSpecs.Forms.Header {0, 𝓁} use Conjunct, a_triple
-from std.List use List
+-- A drop that pays debts.
+mod PayingDrop {𝓁} where
+from RattleContracts.Witness {𝓁} use drop_contract
+from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Needs use Dropping
+from RattleSpecs.Forms.Debts use SameDebts
+from RattleSpecs.Owing {0, 𝓁} use Owing
+from RattleTriples.Obligations use Obligation
+from std.List use List, ◌++◌
 
--- Clauses about IO. They read the system calls so far, and `always` holds after each one in the call.
-pub record IoClauses (In Out : Type 0) : Type 1 where
-  pub requires : In → (old : List Exchange) → Type 0
-  pub always : In → (old now : List Exchange) → Type 0
-  pub ensures : In → (old : List Exchange) → Out → (new : List Exchange) → Type 0
-
--- A function has one of these for each predicate that the whole program might keep.
--- It is only for a confined function. With every permission, any body meets it.
-abbrev pub a_triple_with_io : {In Out : Type 0} (Allowed : List Exchange → Type 𝓁)
-    → Needs
-    → IoClauses In Out
-    → Conjunct In Out
-a_triple_with_io Allowed needs clauses =
-    let so_far = λ (events : List Exchange). fatom (has_trace (every_call Allowed) events) in
-    a_triple (List Exchange) (λ _ _. needs)
-      (λ a old.
-        fgiven
-          (clauses.requires a old
-            × ((now : List Exchange) → clauses.always a old now → Allowed now))
-          (so_far old))
-      λ a old o. fsome ((new : List Exchange) × clauses.ensures a old o new) λ z. so_far z.0
+-- The `Drop` of a type that stands for some debts. It pays them, and gives back the lifetime tokens
+-- that the value kept. The caller also picks the debts that remain.
+abbrev pub paying_drop :
+    Name → Lifetime → Dropping → (debts : List Obligation) (kept : Formula) → Owing
+paying_drop T β d debts kept =
+    let plain = drop_contract T β d in
+    record {
+      contract = record {
+        parameters = plain.parameters;
+        result = plain.result;
+        Ghost = plain.Ghost × List Obligation;
+        arguments = λ g. plain.arguments g.0;
+        fold = λ g. plain.fold g.0;
+        during = λ _. β;
+        Suits = λ g t. plain.Suits g.0 t × SameDebts t.owes (debts ++ g.1);
+        pre = λ g. plain.pre g.0;
+        post = λ g. plain.post g.0;
+      };
+      Outcome = Unit {0};
+      owes = λ g _ _. g.1;
+      post = λ _ _ _. kept;
+    }

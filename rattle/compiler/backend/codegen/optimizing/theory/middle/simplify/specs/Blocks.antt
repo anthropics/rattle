@@ -1,103 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two graphs of Mid side by side. An assertion is of the area's start, both sides' registers and
--- the memory. A step names an assertion for the pairs of blocks at which the two sides meet, and
--- shows that from each such pair the target matches the source.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
-from Rattle.mid.specs.Graph use Code, End, Graph, branch, jump, return, stuck, switch
-from Rattle.mid.specs.Meaning use
-    Effect, Regs, State, havoc, meaning, nothing, set, state, target, test, write
-from Rattle.simplify_theory.specs.Match use Begins, Match, Placed
-from Rattle.wide_run.specs.Run use AreBytes, AreWords, Junk, Mem
-from RattleLemmas.Memory use update
+-- A load near the start of a block moves to the blocks that jump there, which load into one new
+-- register, so that the load of a loop's head stands on the back edge, after what the turn stored.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.machine.types use Scale, Width
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, branch, call, jump, plain
+from Rattle.mid.specs.Shape use Successor
+from Rattle.mid.types use Addr, Base, Index, Inst, Operand, Reg-Type as Reg, Test-Type as Test
+from Rattle.simplify_theory.specs.Dropped use Clear
+from Rattle.simplify_theory.specs.Uses use All, OfReg, end_inputs, inputs, of_addr, output
+from RattleIntegers.Integer use pos
+from RattleLemmas.Widths use of_ℤ, w64
 from native.List use get_elem?
-from std.Bool use cond
-from std.List use List
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub Assert : Type 1
-Assert = ℕ → Regs → Regs → Mem → Type 0
+-- for each block that loses a load: the load's width and address, and the register of the target
+-- that holds what it gives
+abbrev pub Plan : Type 0
+Plan = ℕ → Option (Width × Addr × Reg)
 
--- the registers and the memory after an effect, where n is the junk that a havoc takes
-abbrev pub regs_after : Regs → ℕ → Effect → Regs
-regs_after ρ n nothing = ρ
-regs_after ρ n (set d v) = update ρ d v
-regs_after ρ n (havoc d) = update ρ d (n % 2 ^ 64)
-regs_after ρ n (write m') = ρ
+-- the registers are below n
+abbrev pub Reads : ℕ → List Operand → Type 0
+Reads n = All (OfReg λ r. r < n)
 
-abbrev pub mem_after : Mem → Effect → Mem
-mem_after m nothing = m
-mem_after m (set d v) = m
-mem_after m (havoc d) = m
-mem_after m (write m') = m'
+-- what a line of the source reads, and what it writes if it writes one register, are below n
+abbrev pub Low : ℕ → Line → Type 0
+Low n (plain i) = Reads n (inputs i) × ((d : ℕ) → output i ≡ some d → d < n)
+Low n (call g args results) = Reads n args
 
--- the block that an end goes to
-abbrev pub next : End → Regs → Option ℕ
-next (jump l) ρ = some l
-next (branch t a b) ρ = some (cond (test ρ t) a b)
-next (switch r cases o) ρ = target cases o (ρ r % 2 ^ 64)
-next (return values) ρ = none
-next stuck ρ = none
+-- A line that leaves the bytes at the address alone, and the address's registers too. The store is
+-- a plain one: an instruction that syncs with another thread, or that a device sees, must not be
+-- passed.
+abbrev pub Still : Width → Addr → Line → Type 0
+Still w a (plain i) =
+    (i ≡ Inst.Nop)
+    ⊎ ((d : ℕ) × (output i ≡ some d) × All (OfReg λ r. ¬ (r ≡ d)) (of_addr a []))
+    ⊎ ((x : Width) × (b : Addr) × (v : Operand) × (i ≡ Inst.Store x b v) × Clear x b w a)
+Still w a (call g args results) = ⊥
 
--- an end that is no return
-abbrev pub Leaves : End → Type 0
-Leaves (jump l) = Unit {0}
-Leaves (branch t a b) = Unit {0}
-Leaves (switch r cases o) = Unit {0}
-Leaves (return vs) = ⊥
-Leaves stuck = Unit {0}
+-- the address that a register's distance from the base gives
+abbrev pub distant : Base → Reg → Addr
+distant b r = record { base = b; index = Index.Scaled r Scale.X1; disp = pos 0 }
 
-mod _ (G G' : Graph) (At : ℕ → ℕ → Assert) where
-  pub record Arrived (s t : State) (m : Mem) : Type 0 where
-    pub b : ℕ
-    pub b' : ℕ
-    pub source : get_elem? G.blocks b ≡ some (s.lines, s.end)
-    pub target : get_elem? G'.blocks b' ≡ some (t.lines, t.end)
-    pub area : t.area ≡ s.area
-    pub holds : At b b' s.area s.regs t.regs m
+mod _ (n : ℕ) (plan : Plan) where
+  -- no edge of the end goes to a block that lost a load
+  abbrev pub Unplanned : End → Type 0
+  Unplanned e = (l : ℕ) → Successor e l → plan l ≡ none
 
-  abbrev pub From : Code → Code → Assert
-  From c c' area ρ ρ' m =
-      Match (meaning G) (meaning G') Arrived (state c ρ area) (state c' ρ' area) m
+  pub data Carries : ℕ → Code → Code → Type 0 where
+    stays :
+        {b : ℕ} (xs : List Line) (e : End) → plan b ≡ none → Unplanned e → Carries b (xs, e) (xs, e)
+    -- the block's load becomes a move from the register that the blocks before it loaded
+    head : {b : ℕ} (pre post : List Line) (e : End) (w : Width) (x : Reg) (a : Addr) (d : Reg)
+        → plan b ≡ some (w, a, d)
+        → n ≤ d.id
+        → All (Still w a) pre
+        → Unplanned e
+        → Carries b
+            (pre ++ plain (Inst.Load w x a) ∷ post, e)
+            (pre ++ plain (Inst.Move x (Operand.Reg d)) ∷ post, e)
+    -- an empty block that jumps to such a block loads in its place
+    fill : {b : ℕ} (h : ℕ) (w : Width) (a : Addr) (d : Reg)
+        → plan b ≡ none
+        → plan h ≡ some (w, a, d)
+        → Carries b ([], jump h) ([ plain (Inst.Load w d a) ], jump h)
+    -- a block loads for both arms of its branch, which lose their loads from one address
+    fork : {b : ℕ} (xs : List Line) (t : Test) (y z : ℕ) (w : Width) (a : Addr) (d : Reg)
+        → plan b ≡ none
+        → plan y ≡ some (w, a, d)
+        → plan z ≡ some (w, a, d)
+        → Carries b (xs, branch t y z) (xs ++ plain (Inst.Load w d a) ∷ [], branch t y z)
+    -- or from two distances from one base, of which a new register takes the one that the test
+    -- picks
+    choice : {b : ℕ} (xs : List Line) (t : Test) (y z : ℕ) (w : Width) (a a' : Addr) (d r : Reg)
+        → plan b ≡ none
+        → plan y ≡ some (w, a, d)
+        → plan z ≡ some (w, a', d)
+        → a.index ≡ Index.None
+        → a'.index ≡ Index.None
+        → a'.base ≡ a.base
+        → n ≤ r.id
+        → Carries b
+            (xs, branch t y z)
+            (xs
+                ++ plain (
+                    Inst.Select t r
+                      (Operand.Imm (of_ℤ w64 a.disp))
+                      (Operand.Imm (of_ℤ w64 a'.disp)))
+                  ∷ plain (Inst.Load w d (distant a.base r))
+                  ∷ [],
+              branch t y z)
 
-  -- from where P holds, the target's code matches the source's
-  pub record Codes (P : Assert) (c c' : Code) : Type 0 where
-    pub run : (area : ℕ) (ρ ρ' : Regs) (m : Mem) → P area ρ ρ' m → From c c' area ρ ρ' m
-
-  -- The same as below, for a target that may rest on where the area lies.
-  pub record SimulatesPlaced : Type 0 where
-    pub area : G'.area ≡ G.area
-    pub entry : (base : ℕ) (ws : List ℕ) (m : Mem) (z' : Junk)
-        → AreWords ws
-        → AreBytes m.at
-        → Placed base
-        → Begins
-            (meaning G)
-            (meaning G')
-            Arrived
-            ((meaning G).enter base ws)
-            ((meaning G').enter base ws z')
-            m
-    pub blocks : (b b' : ℕ) (c c' : Code)
-        → get_elem? G.blocks b ≡ some c
-        → get_elem? G'.blocks b' ≡ some c'
-        → Codes (At b b') c c'
-
-  pub record Simulates : Type 0 where
-    pub area : G'.area ≡ G.area
-    pub entry : (base : ℕ) (ws : List ℕ) (m : Mem) (z' : Junk)
-        → AreWords ws
-        → AreBytes m.at
-        → Begins
-            (meaning G)
-            (meaning G')
-            Arrived
-            ((meaning G).enter base ws)
-            ((meaning G').enter base ws z')
-            m
-    pub blocks : (b b' : ℕ) (c c' : Code)
-        → get_elem? G.blocks b ≡ some c
-        → get_elem? G'.blocks b' ≡ some c'
-        → Codes (At b b') c c'
+pub record Carried (G G' : Graph) : Type 0 where
+  pub n : ℕ
+  pub plan : Plan
+  pub area : G'.area ≡ G.area
+  pub params : G'.params ≡ G.params
+  pub first : plan 0 ≡ none
+  pub low : (b : ℕ) (c : Code)
+      → get_elem? G.blocks b ≡ some c
+      → All (Low n) c.0 × Reads n (end_inputs c.1)
+  pub blocks : (b : ℕ) (c : Code)
+      → get_elem? G.blocks b ≡ some c
+      → (c' : Code) × (get_elem? G'.blocks b ≡ some c') × Carries n plan b c c'

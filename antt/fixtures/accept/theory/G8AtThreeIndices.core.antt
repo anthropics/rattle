@@ -1,23 +1,13 @@
 -- expect: accept
--- theory: G8, M4
+-- theory: G8, G5, M4
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G8 at a point constructor of a family with three indices, each over the
--- earlier: the rebuilt constructor under fcoe s r along the line of the three indices carried on by M4.
+-- docs/kernel/theory-data.md, row G8 at a declaration with two level parameters, at their ⊔.
 
-data F3 (A : Type 0) (B : A → Type 0) (C : (x : A) → B x → Type 0) : (x : A) → (y : B x) → (w : C x y) → Type 0 where
-  mk : (a : A) (b : B a) (c : C a b) → F3 A B C a b c
+data Two {u v} (A : Type u) (B : A → Type v) : Type (u ⊔ v) where
+  two : (a : A) → B a → Two A B
 
-row : (A : 𝕀 → Type 0) (B : (z : 𝕀) → A z → Type 0) (C : (z : 𝕀) (x : A z) → B z x → Type 0) (r s : 𝕀) (a : A r) (b : B r a) (c : C r a b) → Path
-  (F3 (A s) (B s) (C s) (coe r s (w. A w) a) (coe r s (w. B w (coe r w (v. A v) a)) b)
-    (coe r s (w. C w (coe r w (v. A v) a) (coe r w (u. B u (coe r u (v. A v) a)) b)) c))
-  (tcoe r s (z. F3 (A z) (B z) (C z)) ⟨a, b, c⟩ (mk a b c))
-  (fcoe s r (z. F3 (A s) (B s) (C s)
-      (coe z s (w. A w) (coe r z (w. A w) a))
-      (coe z s (w. B w (coe z w (v. A v) (coe r z (w. A w) a))) (coe r z (w. B w (coe r w (v. A v) a)) b))
-      (coe z s (w. C w (coe z w (v. A v) (coe r z (w. A w) a))
-          (coe z w (u. B u (coe z u (v. A v) (coe r z (w. A w) a))) (coe r z (w. B w (coe r w (v. A v) a)) b)))
-        (coe r z (w. C w (coe r w (v. A v) a) (coe r w (u. B u (coe r u (v. A v) a)) b)) c)))
-    (mk (coe r s (w. A w) a) (coe r s (w. B w (coe r w (v. A v) a)) b)
-      (coe r s (w. C w (coe r w (v. A v) a) (coe r w (u. B u (coe r u (v. A v) a)) b)) c)))
-row = λ A B C (r s : 𝕀) a b c. ⟨_⟩ tcoe r s (z. F3 (A z) (B z) (C z)) ⟨a, b, c⟩ (mk a b c)
+row {u v} : (A : 𝕀 → Type u) (B : (z : 𝕀) → A z → Type v) (r s : 𝕀) (a : A r) (b : B r a) → Path
+  (Two {u, v} (A s) (B s)) (coe r s (z. Two {u, v} (A z) (B z)) (two a b))
+  (two (coe r s (z. A z) a) (coe r s (z. B z (coe r z (w. A w) a)) b))
+row = λ A B (r s : 𝕀) a b. ⟨_⟩ coe r s (z. Two {u, v} (A z) (B z)) (two a b)

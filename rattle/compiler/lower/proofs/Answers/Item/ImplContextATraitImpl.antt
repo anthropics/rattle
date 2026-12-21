@@ -2,835 +2,667 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplContextATraitImpl {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.body.specs.Lemmas.Built use is_some_and
+mod Openings {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Unopened
+pub mod Opening
+pub mod Numbering
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from Rattle.body.specs.Ranges use variables_of
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.lower.crate.needs {𝓁} as goal
-from Rattle.lower.specs.Internal.Declaring use CanDeclare, IsImplOf
 from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
-from Rattle.lower.specs.Internal.Members use member_for
-from Rattle.lower.specs.Internal.Ready use world_by
-from Rattle.lower.specs.Lemmas.Erasing.Acting use fails_after, fails_early, runs_make, runs_more
-from Rattle.lower.specs.Lemmas.Lists use without-append
-from Rattle.lower.specs.Lemmas.Lookups.OnItems.Implementing use
-    fails_in_arguments, fails_in_bounds, fails_in_constants, finds_members, is_for,
-    lacks_plain_part, parts_are, plain_is_declared
-from Rattle.lower.specs.Lemmas.Lookups.OnItems.Impls use
-    fails_at_constant, next_constant, next_method, picks_default, picks_member
-from Rattle.lower.specs.Lemmas.Lookups.OnItems.Parts use
-    arguments_have_terms, can_add, has_header, is_no_family, keeps_constant, of_trait_item,
-    starts_with_type, stays_started, trait_is_kinded
-from Rattle.lower.specs.Making use count_to, reach
-from Rattle.lower.specs.OfImpls use is_binding as binds_part, method_for
-from Rattle.lower.types use context-Context as Context, context-Error as Error
-from Rattle.mir.specs.Items use method_of
-from Rattle.types.specs.Checks.Kinds use trait_in
-from Rattle.types.specs.Items use find
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Lemmas.Closure.Closed use has_its_id
-from Rattle.types.specs.Table use node_at
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use
-    head-Head as Head, item-Impl as Impl, item-ItemKind as ItemKind, table-Ty as Ty
-from RattleLanguage.Options use without
-from RattleLemmas.Proofs.Lists.Appending use length-push
-from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
-from RattleLemmas.Proofs.Rules use bounds
-from native.Bool use ltb
-from native.List use drop, get_or, get_or_irrel, take, take-append-drop, take_of_length-le
-from std.Bool use false, true
-from std.List use [], append-nil, ◌++◌, ◌∷◌
+from Rattle.lower.specs.Internal.Ready use flags_in
+from Rattle.lower.specs.Internal.Renumbering use new_operand
+from Rattle.lower.specs.Internal.Rewriting use KeepsJob, job_of, job_with
+from Rattle.lower.specs.Known use known_of
+from Rattle.lower.specs.Lemmas.Enclosing.Entering use Call, opens_box, opens_reference
+from Rattle.lower.specs.Lemmas.Enclosing.Finding use fails_at, finds_one, has_tables, passes_by
+from Rattle.lower.specs.Lemmas.Enclosing.Finishing use finds_no_openings, is_finished_with
+from Rattle.lower.specs.Lemmas.Enclosing.Parameters use
+    counts_marker, counts_parameters, counts_term, is_a_parameter
+from Rattle.lower.specs.Lemmas.Enclosing.Rewriting use
+    arm_is_done, begins_by_opening, ends_switch, enters_block, enters_cond, enters_loop,
+    enters_storage, enters_switch, opening_in, writes_simple
+from Rattle.lower.specs.Lemmas.Enclosing.Walking use
+    HasStepped, arrives, continues, descends, fails_to_begin, has_begun, has_ended
+from Rattle.mir.specs.Bodies use body_of, statement_of
+from Rattle.mir.specs.Items use function_of, written_function_of
+from Rattle.mir.specs.Meaning use operand_of
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.types use item-Entry as Entry-variants
+from Rattle.types.specs.Lemmas.Options use IsSomeAnd-value
+from RattleLanguage.Options use traverse
+use RattleLanguage.Syntax as Mir
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from native.List use get_or, length-map, map-drop
+from std.Bool use Bool, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, none as None, some as Some
+from std.Option use none, none as None, some, some as Some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-impl_of :
-    {cx : Context} {item : Header} {it : Impl} {header : Ty} {trait : ℕ} (found : Option ℕ)
-    (error : Error)
-    → CanDeclare cx item
-    → item.kind ≡ ItemKind.Impl it
-    → Some header ≡ it.implements
-    → found ≡ trait_in item.table header
-    → found ≡ Some trait
-    → IsImplOf cx item it header trait
-impl_of {trait} (Some id) _ can kind implements shows gave =
-    let same : id ≡ trait = cc only gave in
-    record { declares = can; kind = kind; implements = sym implements; shows = rw (← shows, same) }
-impl_of None _ _ _ _ _ never = absurd (cc only never)
-
-binds_nothing : (table : Table) (header ty : Ty) (its : Head)
-    → (node_at table ty).head ≡ its
-    → ((part : ℕ) → its ≡ Head.Binding part → ⊥)
-    → binds_part table header ty ≡ false
-binds_nothing _ _ _ (Head.Binding part) _ other = absurd (other part refl)
-binds_nothing _ _ _ _ is _ = rw is
-
-pub item-impl-Context-a-trait_impl-returns-else-implements-clause-grows :
-    goal.item-impl-Context-a-trait_impl-returns-else-implements-clause-grows-goal
-item-impl-Context-a-trait_impl-returns-else-implements-clause-grows known = search bounds
-
-pub item-impl-Context-a-trait_impl-returns-else-implements-clause-lowers :
-    goal.item-impl-Context-a-trait_impl-returns-else-implements-clause-lowers-goal
-item-impl-Context-a-trait_impl-returns-else-implements-clause-lowers known = search bounds
-
-pub item-impl-Context-a-trait_impl-trait_item-of-requires :
-    goal.item-impl-Context-a-trait_impl-trait_item-of-requires-goal
-item-impl-Context-a-trait_impl-trait_item-of-requires known =
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    (of_trait_item _ _ _ _ _ is).0
-
-pub item-impl-Context-a-trait_impl-returns-then-is_marker-clause-grows :
-    goal.item-impl-Context-a-trait_impl-returns-then-is_marker-clause-grows-goal
-item-impl-Context-a-trait_impl-returns-then-is_marker-clause-grows known = search bounds
-
-pub item-impl-Context-a-trait_impl-returns-then-is_marker-clause-lowers :
-    goal.item-impl-Context-a-trait_impl-returns-then-is_marker-clause-lowers-goal
-item-impl-Context-a-trait_impl-returns-then-is_marker-clause-lowers known = search bounds
-
-pub item-impl-Context-a-trait_impl-as_family-requires :
-    goal.item-impl-Context-a-trait_impl-as_family-requires-goal
-item-impl-Context-a-trait_impl-as_family-requires known =
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    rw (known.view.ensures.items, known.view.ensures.local) (trait_is_kinded _ _ _ _ _ is)
-
-pub item-impl-Context-a-trait_impl-returns-in_err-start_declaration-clause-grows :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-start_declaration-clause-grows-goal
-item-impl-Context-a-trait_impl-returns-in_err-start_declaration-clause-grows known = search bounds
-
-pub item-impl-Context-a-trait_impl-returns-in_err-start_declaration-clause-lowers :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-start_declaration-clause-lowers-goal
-item-impl-Context-a-trait_impl-returns-in_err-start_declaration-clause-lowers known =
-    let cx = known.args.self.now in
-    let knowledge = known_by cx in
-    let item = known.args.item.now in
-    let trait = known.trait_item-of.result.0.now in
-    let its = known.trait_item-of.result.1.now in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let for =
-      is_for cx item _ _ _ is trait its known.trait_item-of.ensures.found
-        (rw known.trait_item-of.ensures.kind)
-        (sym known.is_marker.ensures.value ∙ known.if-is_marker.is) in
-    let parameters = rw known.generics-2.ensures.value at known.parameters.ensures.value in
-    bridge.but known.borrow-erasure.new (
-      simp (known.end-erasure, known.end-out, known.end-scratch)
-        (fails_in_bounds knowledge (find cx.items.now) (world_by cx) item known.args.it.now
-            known.in-Some.field-0 trait its for _
-            (rw (known.table-2.ensures.value, parameters) at
-              ((rw known.in_err-start_declaration.is at known.start_declaration.ensures).fills
-                item.generics (sym parameters))),
-          refl))
-
-pub item-impl-Context-a-trait_impl-returns-in_err-parts-clause-grows :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-parts-clause-grows-goal
-item-impl-Context-a-trait_impl-returns-in_err-parts-clause-grows known = search bounds
-
-pub item-impl-Context-a-trait_impl-returns-in_err-parts-clause-lowers :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-parts-clause-lowers-goal
-item-impl-Context-a-trait_impl-returns-in_err-parts-clause-lowers known =
-    let cx = known.args.self.now in
-    let knowledge = known_by cx in
-    let item = known.args.item.now in
-    let trait = known.trait_item-of.result.0.now in
-    let its = known.trait_item-of.result.1.now in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let seen = (of_trait_item _ _ _ _ _ is).1 ∙ known.trait_item-of.ensures.found in
-    let for =
-      is_for cx item _ _ _ is trait its known.trait_item-of.ensures.found
-        (rw known.trait_item-of.ensures.kind)
-        (sym known.is_marker.ensures.value ∙ known.if-is_marker.is) in
-    let parameters = rw known.generics-2.ensures.value at known.parameters.ensures.value in
-    let complete =
-      rw (known.view.ensures.items, known.view.ensures.local, seen, known.in-None-as_family.is) at
-        known.as_family.ensures.complete in
-    let inherits = rw seen at (
-      is_no_family _ _ _ _ _ is trait seen (rw known.trait_item-of.ensures.kind)
-        λ family. cc only (complete family)) in
-    let is_plain : ltb 0 trait.generics.inherited ≡ false = rw inherits in
-    bridge.but known.borrow-erasure.new (
-      simp (known.end-erasure, known.end-out, known.end-scratch)
-        (let starts = λ (spare : ℕ).
-              (rw known.in_ok-start_declaration.is at known.start_declaration.ensures).follows item
-                spare (sym known.table-2.ensures.value) (sym parameters) in
-            let parts =
-              rw (known.trait_item-of.ensures.found,
-                  parts_are trait its (rw known.trait_item-of.ensures.kind))
-                at (rw known.in_err-parts.is at known.impl_parts-parts.ensures).fills in
-            lacks_plain_part knowledge (find cx.items.now) (world_by cx) item known.args.it.now
-              known.in-Some.field-0 trait its for _ starts is_plain _ parts,
-          refl))
-
-pub item-impl-Context-a-trait_impl-loop-argument-init :
-    goal.item-impl-Context-a-trait_impl-loop-argument-init-goal
-item-impl-Context-a-trait_impl-loop-argument-init known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = grind usual;
-}
-
-pub item-impl-Context-a-trait_impl-matches!head_at-requires :
-    goal.item-impl-Context-a-trait_impl-matches!head_at-requires-goal
-item-impl-Context-a-trait_impl-matches!head_at-requires known =
-    let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps
-        known.in-Some-next.field-0.now in
-    grind usual
-
-pub item-impl-Context-a-trait_impl-add_term-requires-clause-ty :
-    goal.item-impl-Context-a-trait_impl-add_term-requires-clause-ty-goal
-item-impl-Context-a-trait_impl-add_term-requires-clause-ty known =
-    let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = rw argument-same at argument-loop.holds in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps
-        known.in-Some-next.field-0.now in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let found = (of_trait_item _ _ _ _ _ is).1 ∙ known.trait_item-of.ensures.found in
-    let of = known.trait_item-of.result.0.now in
-    let complete =
-      rw (known.view.ensures.items, known.view.ensures.local, found, known.in-None-as_family.is) at
-        known.as_family.ensures.complete in
-    let plain =
-      is_no_family _ _ _ _ _ is of found (rw known.trait_item-of.ensures.kind)
-        λ family. cc only (complete family) in
-    let inside = argument-test in
-    let terms =
-      rw (← known.table-2.ensures.value, ← known.children_at.ensures.value) at
-        (arguments_have_terms _ _ is.declares _ _ (has_header _ _ _ _ _ is) is.shows plain) in
-    rw known.table-2.ensures.value (
-      can_add _ _ _ _ _ argument-holds.started (
-        rw argument-item
-          (rw known.table-2.ensures.value at
-              (known.children_at.ensures.has _ known.in-Some-next.field-0.now inside),
-            rw known.table-2.ensures.value at (terms _ known.in-Some-next.field-0.now inside))))
-
-pub item-impl-Context-a-trait_impl-returns-in_err-add_term-clause-grows :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-add_term-clause-grows-goal
-item-impl-Context-a-trait_impl-returns-in_err-add_term-clause-grows known = search bounds
-
-pub item-impl-Context-a-trait_impl-returns-in_err-add_term-clause-lowers :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-add_term-clause-lowers-goal
-item-impl-Context-a-trait_impl-returns-in_err-add_term-clause-lowers known =
-    let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = rw argument-same at argument-loop.holds in
-    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-    let argument-item =
-      loops.counted_item argument-loop argument-same argument-steps
-        known.in-Some-next.field-0.now in
-    let cx = known.args.self.now in
-    let knowledge = known_by cx in
-    let item = known.args.item.now in
-    let trait = known.trait_item-of.result.0.now in
-    let its = known.trait_item-of.result.1.now in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let seen = (of_trait_item _ _ _ _ _ is).1 ∙ known.trait_item-of.ensures.found in
-    let for =
-      is_for cx item _ _ _ is trait its known.trait_item-of.ensures.found
-        (rw known.trait_item-of.ensures.kind)
-        (sym known.is_marker.ensures.value ∙ known.if-is_marker.is) in
-    let parameters = rw known.generics-2.ensures.value at known.parameters.ensures.value in
-    let complete =
-      rw (known.view.ensures.items, known.view.ensures.local, seen, known.in-None-as_family.is) at
-        known.as_family.ensures.complete in
-    let inherits = rw seen at (
-      is_no_family _ _ _ _ _ is trait seen (rw known.trait_item-of.ensures.kind)
-        λ family. cc only (complete family)) in
-    let is_plain : ltb 0 trait.generics.inherited ≡ false = rw inherits in
-    bridge.but known.borrow-erasure.new (
-      simp (known.end-erasure, known.end-out, known.end-scratch)
-        (let starts = λ (spare : ℕ).
-              (rw known.in_ok-start_declaration.is at known.start_declaration.ensures).follows item
-                spare (sym known.table-2.ensures.value) (sym parameters) in
-            let parts =
-              rw (known.trait_item-of.ensures.found,
-                  parts_are trait its (rw known.trait_item-of.ensures.kind))
-                at (rw known.in_ok-parts.is at known.impl_parts-parts.ensures).fills in
-            let all = known.children_at.result.now in
-            let index = argument-loop.index in
-            let argument = known.in-Some-next.field-0.now in
-            let test = binds_part item.table known.in-Some.field-0 in
-            let head : (node_at item.table argument).head ≡ known.matches!head_at.result =
-              sym (rw known.table-2.ensures.value at known.matches!head_at.ensures.value) in
-            let kept : test argument ≡ false = elim (known).matches!match-head_at.branch [
-              | inl v11 ↦ absurd grind_qf
-              | inr v11 ↦ binds_nothing item.table known.in-Some.field-0 argument _ head grind_qf
-            ] in
-            let split : (without test (take index all) ++ [ argument ])
-                  ++ without test (drop (index + 1) all)
-                ≡ without test all =
-              ap (λ early. early ++ without test (drop (index + 1) all))
-                (rw (take_next-get_or all index argument argument-test, ← argument-item,
-                  without-append, kept))
-              ∙ sym (without-append test (take (index + 1) all) (drop (index + 1) all))
-              ∙ ap (without test) (take-append-drop (index + 1) all) in
-            fails_in_arguments knowledge (find cx.items.now) (world_by cx) item known.args.it.now
-              known.in-Some.field-0 trait its for _ starts is_plain _ _ parts
-              (rw (← known.table-2.ensures.value, ← known.children_at.ensures.value,
-                  known.table-2.ensures.value)
-                (fails_early knowledge item _ (_, split)
-                  (fails_after knowledge item
-                    ((simp (known.end-erasure, known.end-out, known.end-scratch) at
-                        (bridge.beside known.borrow-erasure.new argument-holds)).0
-                      ).runs
-                    ((rw known.in_err-add_term.is at known.add_term.ensures).runs item
-                      (sym known.table-2.ensures.value))))),
-          refl))
-
-pub item-impl-Context-a-trait_impl-loop-argument-preserved :
-    goal.item-impl-Context-a-trait_impl-loop-argument-preserved-goal
-item-impl-Context-a-trait_impl-loop-argument-preserved known = elim known.if-not-matches.branch [
-  | inl way ↦
-      let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-      let argument-loop = known.loop-argument.invariant in
-      let argument-holds = rw argument-same at argument-loop.holds in
-      let argument-fits = loops.counted_fits argument-loop argument-same in
-      let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
-            ∷ known.borrow-next.new =
-        rw known.in-Some-next.is at known.next.ensures.value.lower in
-      let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-      let argument-item =
-        loops.counted_item argument-loop argument-same argument-steps
-          known.in-Some-next.field-0.now in
-      loops.counted_step argument-loop argument-steps (
-        rw argument-same
-          let is =
-              impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result
-                Error.IncompleteImpl known.requires.item known.requires.kind
-                (rw known.in-Some.is at known.implements-header.ensures.value)
-                (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-            let so_far =
-              (simp (way.for_default-is, way.erasure-is) at
-                (bridge.beside (way.for_default-is 0) argument-holds)).0 in
-            let knowledge = known_by known.args.self.now in
-            let item = known.args.item.now in
-            let all = known.children_at.result.now in
-            let argument = known.in-Some-next.field-0.now in
-            let head : (node_at item.table argument).head ≡ known.matches!head_at.result =
-              sym (rw known.table-2.ensures.value at known.matches!head_at.ensures.value) in
-            let more =
-              rw (← argument-item) at
-                (take_next-get_or all argument-loop.index argument argument-test) in
-            bridge.but (way.for_default-is 0) (
-              simp (way.for_default-is, way.erasure-is)
-                (record {
-                  started = stays_started _ _ _ so_far.started (
-                      rw known.table-2.ensures.value at
-                        (rw way.in_ok-add_term.is at way.add_term.ensures).ready);
-                  has_self = λ _. rw (way.push.ensures.value, length-push) (omega only);
-                  runs =
-                      let plain : binds_part item.table known.in-Some.field-0 argument ≡ false =
-                        elim (known).if-not-matches.branch [
-                          | inl v11 ↦
-                              binds_nothing item.table known.in-Some.field-0 argument _ head
-                                grind_qf
-                          | inr v11 ↦
-                              binds_nothing item.table known.in-Some.field-0 argument _ head
-                                grind_qf
-                        ] in
-                      rw (more, without-append, plain, way.push.ensures.value)
-                        (runs_more knowledge item (reach knowledge item) _ argument so_far.runs (
-                          (rw way.in_ok-add_term.is at way.add_term.ensures).runs item
-                            (sym known.table-2.ensures.value)));
-                },
-                  refl)))
-  | inr way ↦
-      let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-      let argument-loop = known.loop-argument.invariant in
-      let argument-holds = rw argument-same at argument-loop.holds in
-      let argument-fits = loops.counted_fits argument-loop argument-same in
-      let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
-            ∷ known.borrow-next.new =
-        rw known.in-Some-next.is at known.next.ensures.value.lower in
-      let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
-      let argument-item =
-        loops.counted_item argument-loop argument-same argument-steps
-          known.in-Some-next.field-0.now in
-      loops.counted_step argument-loop argument-steps (
-        rw argument-same
-          let is =
-              impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result
-                Error.IncompleteImpl known.requires.item known.requires.kind
-                (sym known.in-Some.is ∙ known.implements-header.ensures.value)
-                (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-            let item = known.args.item.now in
-            let all = known.children_at.result.now in
-            let argument = known.in-Some-next.field-0.now in
-            let head : (node_at item.table argument).head ≡ known.matches!head_at.result =
-              sym (rw known.table-2.ensures.value at known.matches!head_at.ensures.value) in
-            let more =
-              rw (← argument-item) at
-                (take_next-get_or all argument-loop.index argument argument-test) in
-            elim known.matches!match-head_at.branch [
-              | inl v ↦
-                  let binds : binds_part item.table known.in-Some.field-0 argument ≡ true =
-                    rw (head, v.matches!in-Binding.is) in
-                  let parts : all ≡ (node_at item.table known.in-Some.field-0).children =
-                    rw (← known.table-2.ensures.value) known.children_at.ensures.value in
-                  let later : ¬ (argument-loop.index ≡ 0) = λ first.
-                    let leads : argument ≡ get_or
-                          (node_at item.table known.in-Some.field-0).children 0 argument =
-                      rw (← parts, ← first) argument-item in
-                    let plain =
-                      rw (← leads, head, v.matches!in-Binding.is) at
-                        (starts_with_type _ _ _ _ _ is argument).1 in
-                    cc only plain in
-                  record {
-                    started = rw way.erasure-is argument-holds.started;
-                    has_self =
-                        λ _. rw way.for_default-is (argument-holds.has_self (omega only later));
-                    runs =
-                        rw (more, without-append, binds, append-nil, way.erasure-is,
-                            way.for_default-is)
-                          argument-holds.runs;
-                  }
-              | inr v ↦ absurd (cc only (v.value-is, way.if-not-matches.is))
-            ])
-]
-
-pub item-impl-Context-a-trait_impl-after-requires :
-    goal.item-impl-Context-a-trait_impl-after-requires-goal
-item-impl-Context-a-trait_impl-after-requires known =
-    let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = rw argument-same at argument-loop.holds in
-    let argument-steps : known.loop-argument.argument-iterator ≡ [] =
-      (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
-    let argument-test = loops.counted_ended argument-loop argument-same argument-steps in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let parts = known.children_at.ensures.value in
-    let some =
-      rw (← known.table-2.ensures.value, ← parts) at
-        (starts_with_type _ _ _ _ _ is known.in-Some.field-0).0 in
-    let passed : 0 < argument-loop.index = omega only (argument-test, some) in
-    rw known.as_slice.ensures.value (omega only (argument-holds.has_self passed))
-
-pub item-impl-Context-a-trait_impl-loop-declared-2-init :
-    goal.item-impl-Context-a-trait_impl-loop-declared-2-init-goal
-item-impl-Context-a-trait_impl-loop-declared-2-init known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = record { own = refl; for_default = refl; picks = rw known.clear.ensures.value refl };
-}
-
-pub item-impl-Context-a-trait_impl-loop-declared-init :
-    goal.item-impl-Context-a-trait_impl-loop-declared-init-goal
-item-impl-Context-a-trait_impl-loop-declared-init known = record {
-  index = 0;
-  fits = omega;
-  rest_is = refl;
-  holds = grind_qf;
-}
-
-pub item-impl-Context-a-trait_impl-impl_constant-requires-clause-keeps :
-    goal.item-impl-Context-a-trait_impl-impl_constant-requires-clause-keeps-goal
-item-impl-Context-a-trait_impl-impl_constant-requires-clause-keeps known =
-    let declared-same : known.into_iter-2.result ≡ known.constants.result.now = grind_qf in
-    let declared-loop = known.loop-declared.invariant in
-    let declared-steps : known.loop-declared.declared-iterator ≡ known.in-Some-next-2.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
-    let declared-test = loops.counted_inside declared-loop declared-same declared-steps in
-    let declared-item =
-      loops.counted_item declared-loop declared-same declared-steps
-        known.in-Some-next-2.field-0.now in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let found = (of_trait_item _ _ _ _ _ is).1 ∙ known.trait_item-of.ensures.found in
-    keeps_constant _ _ _ _ _ is _ _ found known.trait_item-of.ensures.kind _
-      (rw (← known.constants.ensures.value) (declared-loop.index, declared-test, sym declared-item))
-
-pub item-impl-Context-a-trait_impl-returns-in_err-impl_constant-clause-grows :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-impl_constant-clause-grows-goal
-item-impl-Context-a-trait_impl-returns-in_err-impl_constant-clause-grows known = search bounds
-
-pub item-impl-Context-a-trait_impl-returns-in_err-impl_constant-clause-lowers :
-    goal.item-impl-Context-a-trait_impl-returns-in_err-impl_constant-clause-lowers-goal
-item-impl-Context-a-trait_impl-returns-in_err-impl_constant-clause-lowers known =
-    let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = rw argument-same at argument-loop.holds in
-    let argument-steps : known.loop-argument.argument-iterator ≡ [] =
-      (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
-    let argument-test = loops.counted_ended argument-loop argument-same argument-steps in
-    let declared-same : known.into_iter-2.result ≡ known.constants.result.now = grind_qf in
-    let declared-loop = known.loop-declared.invariant in
-    let declared-holds = rw declared-same at declared-loop.holds in
-    let declared-steps : known.loop-declared.declared-iterator ≡ known.in-Some-next-2.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
-    let declared-test = loops.counted_inside declared-loop declared-same declared-steps in
-    let declared-item =
-      loops.counted_item declared-loop declared-same declared-steps
-        known.in-Some-next-2.field-0.now in
-    let cx = known.args.self.now in
-    let knowledge = known_by cx in
-    let item = known.args.item.now in
-    let trait = known.trait_item-of.result.0.now in
-    let its = known.trait_item-of.result.1.now in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let seen = (of_trait_item _ _ _ _ _ is).1 ∙ known.trait_item-of.ensures.found in
-    let for =
-      is_for cx item _ _ _ is trait its known.trait_item-of.ensures.found
-        (rw known.trait_item-of.ensures.kind)
-        (sym known.is_marker.ensures.value ∙ known.if-is_marker.is) in
-    let parameters = rw known.generics-2.ensures.value at known.parameters.ensures.value in
-    let complete =
-      rw (known.view.ensures.items, known.view.ensures.local, seen, known.in-None-as_family.is) at
-        known.as_family.ensures.complete in
-    let inherits = rw seen at (
-      is_no_family _ _ _ _ _ is trait seen (rw known.trait_item-of.ensures.kind)
-        λ family. cc only (complete family)) in
-    let is_plain : ltb 0 trait.generics.inherited ≡ false = rw inherits in
-    bridge.but known.borrow-erasure.new (
-      simp (known.end-erasure, known.end-out, known.end-scratch)
-        (let starts = λ (spare : ℕ).
-              (rw known.in_ok-start_declaration.is at known.start_declaration.ensures).follows item
-                spare (sym known.table-2.ensures.value) (sym parameters) in
-            let parts =
-              rw (known.trait_item-of.ensures.found,
-                  parts_are trait its (rw known.trait_item-of.ensures.kind))
-                at (rw known.in_ok-parts.is at known.impl_parts-parts.ensures).fills in
-            let arguments =
-              rw
-                (take_of_length-le known.children_at.result.now {i = argument-loop.index}
-                    argument-test,
-                  known.children_at.ensures.value, known.table-2.ensures.value)
-                at
-                ((simp (known.end-erasure, known.end-out, known.end-scratch) at
-                    (bridge.beside known.borrow-erasure.new argument-holds)).0
-                  ).runs in
-            let index = declared-loop.index in
-            let all = known.constants.result.now in
-            let same = declared-item ∙ get_or_irrel all _ 0 {n = index} declared-test in
-            let (constant, found, fails) =
-              is_some_and (world_by cx known.in-Some-next-2.field-0.now) _
-                (rw known.in_err-impl_constant.is at known.impl_constant.ensures).keeps in
-            fails_in_constants knowledge (find cx.items.now) (world_by cx) item known.args.it.now
-              known.in-Some.field-0 trait its for _ starts is_plain _ _ parts _ _ arguments
-              (rw (← known.constants.ensures.value) (
-                fails_at_constant knowledge (world_by cx) item all index declared-test constant
-                  (rw (← same) found) _ _ _
-                  ((simp (known.end-erasure, known.end-out, known.end-scratch) at
-                      (bridge.beside known.borrow-erasure.new declared-holds)).0
-                    ).keeps
-                  fails)),
-          refl))
-
-pub item-impl-Context-a-trait_impl-loop-declared-preserved :
-    goal.item-impl-Context-a-trait_impl-loop-declared-preserved-goal
-item-impl-Context-a-trait_impl-loop-declared-preserved known =
-    let declared-same : known.into_iter-2.result ≡ known.constants.result.now = grind_qf in
-    let declared-loop = known.loop-declared.invariant in
-    let declared-holds = rw declared-same at declared-loop.holds in
-    let declared-steps : known.loop-declared.declared-iterator ≡ known.in-Some-next-2.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
-    let declared-test = loops.counted_inside declared-loop declared-same declared-steps in
-    let declared-item =
-      loops.counted_item declared-loop declared-same declared-steps
-        known.in-Some-next-2.field-0.now in
-    loops.counted_step declared-loop declared-steps (
-      rw declared-same
-        let world = world_by known.args.self.now in
-          let index = declared-loop.index in
-          let all = known.constants.result.now in
-          let same = declared-item ∙ get_or_irrel all _ 0 {n = index} declared-test in
-          let (its, found, runs) =
-            is_some_and (world known.in-Some-next-2.field-0.now) _
-              (rw known.in_ok-impl_constant.is at known.impl_constant.ensures).keeps in
-          record {
-            started =
-                stays_started _ _ _ declared-holds.started
-                  (rw known.in_ok-impl_constant.is at known.impl_constant.ensures).ready;
-            keeps = rw known.push-2.ensures.value (
-                next_constant (known_by known.args.self.now) world known.args.item.now all index
-                  declared-test its (rw (← same) found) _ _ _ declared-holds.keeps _ runs);
-          })
-
-pub item-impl-Context-a-trait_impl-own_method-requires :
-    goal.item-impl-Context-a-trait_impl-own_method-requires-goal
-item-impl-Context-a-trait_impl-own_method-requires known =
-    let declared-2-same : known.into_iter-3.result ≡ known.methods.result.now = grind_qf in
-    let declared-2-loop = known.loop-declared-2.invariant in
-    let declared-2-steps : known.loop-declared-2.declared-iterator
-        ≡ known.in-Some-next-3.field-0.now ∷ known.borrow-next-3.new =
-      rw known.in-Some-next-3.is at known.next-3.ensures.value.lower in
-    let declared-2-test = loops.counted_inside declared-2-loop declared-2-same declared-2-steps in
-    let declared-2-item =
-      loops.counted_item declared-2-loop declared-2-same declared-2-steps
-        known.in-Some-next-3.field-0.now in
-    let methods =
-      rw (known.trait_item-of.ensures.kind, ← known.methods.ensures.value) at
-        known.trait_item-of.ensures.known.methods in
-    let sort = methods _ known.in-Some-next-3.field-0.now declared-2-test in
-    (known.requires.item.can.view.closed, rw (rw (← declared-2-item) at sort))
-
-pub item-impl-Context-a-trait_impl-loop-declared-2-preserved :
-    goal.item-impl-Context-a-trait_impl-loop-declared-2-preserved-goal
-item-impl-Context-a-trait_impl-loop-declared-2-preserved known =
-    elim known.match-own_method.branch [
-      | inl way ↦
-          let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-          let argument-loop = known.loop-argument.invariant in
-          let argument-holds = rw argument-same at argument-loop.holds in
-          let argument-fits = loops.counted_fits argument-loop argument-same in
-          let argument-steps : known.loop-argument.argument-iterator ≡ [] =
-            (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
-          let argument-test = loops.counted_ended argument-loop argument-same argument-steps in
-          let declared-same : known.into_iter-2.result ≡ known.constants.result.now = grind_qf in
-          let declared-loop = known.loop-declared.invariant in
-          let declared-holds = rw declared-same at declared-loop.holds in
-          let declared-fits = loops.counted_fits declared-loop declared-same in
-          let declared-steps : known.loop-declared.declared-iterator ≡ [] =
-            (rw known.in-None-next-2.is at known.next-2.ensures.value.lower).0 in
-          let declared-test = loops.counted_ended declared-loop declared-same declared-steps in
-          let declared-2-same : known.into_iter-3.result ≡ known.methods.result.now = grind_qf in
-          let declared-2-loop = known.loop-declared-2.invariant in
-          let declared-2-holds = rw declared-2-same at declared-2-loop.holds in
-          let declared-2-fits = loops.counted_fits declared-2-loop declared-2-same in
-          let declared-2-steps : known.loop-declared-2.declared-iterator
-              ≡ known.in-Some-next-3.field-0.now ∷ known.borrow-next-3.new =
-            rw known.in-Some-next-3.is at known.next-3.ensures.value.lower in
-          let declared-2-test =
-            loops.counted_inside declared-2-loop declared-2-same declared-2-steps in
-          let declared-2-item =
-            loops.counted_item declared-2-loop declared-2-same declared-2-steps
-              known.in-Some-next-3.field-0.now in
-          loops.counted_step declared-2-loop declared-2-steps (
-            rw declared-2-same
-              let global = find known.args.self.now.items.now in
-                let all = known.methods.result.now in
-                let declared = known.in-Some-next-3.field-0.now in
-                let same : declared ≡ get_or all declared-2-loop.index 0 =
-                  declared-2-item
-                  ∙ get_or_irrel all declared 0 {n = declared-2-loop.index} declared-2-test in
-                let (its, found, member) =
-                  is_some_and (global declared) _ known.own_method.ensures.value in
-                let item = known.args.item.now in
-                let it = known.args.it.now in
-                let looked_up : known.own_method.result ≡ member_for item.path.id it its =
-                  rw (← known.id-2.ensures.value) member in
-                let picked : method_of known.match-own_method.value
-                    ≡ method_for item it known.terms_in-own.result known.borrow-push-3.new its =
-                  rw (way.value-is, way.new.ensures.value, way.deref-in-Some.ensures.value)
-                    (picks_member item it _ _ its _ (sym looked_up ∙ way.in-Some-own_method.is)) in
-                record {
-                  own = refl;
-                  for_default = refl;
-                  picks = rw known.push-4.ensures.value (
-                      next_method global item it _ _ all declared-2-loop.index its _ _
-                        declared-2-test (rw (← same) found) declared-2-holds.picks picked);
-                })
-      | inr way ↦
-          let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-          let argument-loop = known.loop-argument.invariant in
-          let argument-holds = rw argument-same at argument-loop.holds in
-          let argument-fits = loops.counted_fits argument-loop argument-same in
-          let argument-steps : known.loop-argument.argument-iterator ≡ [] =
-            (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
-          let argument-test = loops.counted_ended argument-loop argument-same argument-steps in
-          let declared-same : known.into_iter-2.result ≡ known.constants.result.now = grind_qf in
-          let declared-loop = known.loop-declared.invariant in
-          let declared-holds = rw declared-same at declared-loop.holds in
-          let declared-fits = loops.counted_fits declared-loop declared-same in
-          let declared-steps : known.loop-declared.declared-iterator ≡ [] =
-            (rw known.in-None-next-2.is at known.next-2.ensures.value.lower).0 in
-          let declared-test = loops.counted_ended declared-loop declared-same declared-steps in
-          let declared-2-same : known.into_iter-3.result ≡ known.methods.result.now = grind_qf in
-          let declared-2-loop = known.loop-declared-2.invariant in
-          let declared-2-holds = rw declared-2-same at declared-2-loop.holds in
-          let declared-2-fits = loops.counted_fits declared-2-loop declared-2-same in
-          let declared-2-steps : known.loop-declared-2.declared-iterator
-              ≡ known.in-Some-next-3.field-0.now ∷ known.borrow-next-3.new =
-            rw known.in-Some-next-3.is at known.next-3.ensures.value.lower in
-          let declared-2-test =
-            loops.counted_inside declared-2-loop declared-2-same declared-2-steps in
-          let declared-2-item =
-            loops.counted_item declared-2-loop declared-2-same declared-2-steps
-              known.in-Some-next-3.field-0.now in
-          loops.counted_step declared-2-loop declared-2-steps (
-            rw declared-2-same
-              let global = find known.args.self.now.items.now in
-                let all = known.methods.result.now in
-                let declared = known.in-Some-next-3.field-0.now in
-                let same : declared ≡ get_or all declared-2-loop.index 0 =
-                  declared-2-item
-                  ∙ get_or_irrel all declared 0 {n = declared-2-loop.index} declared-2-test in
-                let (its, found, member) =
-                  is_some_and (global declared) _ known.own_method.ensures.value in
-                let item = known.args.item.now in
-                let it = known.args.it.now in
-                let looked_up : known.own_method.result ≡ member_for item.path.id it its =
-                  rw (← known.id-2.ensures.value) member in
-                let picked : method_of known.match-own_method.value
-                    ≡ method_for item it known.terms_in-own.result known.borrow-push-3.new its =
-                  rw (way.value-is, way.new-in-None.ensures.value,
-                      way.as_slice-in-None.ensures.value, ← has_its_id _ _ its found)
-                    (picks_default item it _ _ its (sym looked_up ∙ way.in-None-own_method.is)) in
-                record {
-                  own = refl;
-                  for_default = refl;
-                  picks = rw known.push-4.ensures.value (
-                      next_method global item it _ _ all declared-2-loop.index its _ _
-                        declared-2-test (rw (← same) found) declared-2-holds.picks picked);
-                })
+pub openings-enclose-returns-in_err-openings-clause-encloses :
+    goal.openings-enclose-returns-in_err-openings-clause-encloses-goal
+openings-enclose-returns-in_err-openings-clause-encloses known =
+    let world = known_by known.args.cx.now in
+    let f = known.args.function.function.now in
+    let generic = written_function_of known.args.generic.now in
+    elim (rw known.in_err-openings.is at known.openings_in-openings.ensures.value) [
+      | inl lacks ↦ inl lacks
+      | inr (is, fails) ↦ inr (is, finds_no_openings world f known.args.own generic fails)
     ]
 
-pub item-impl-Context-a-trait_impl-returns-clause-grows :
-    goal.item-impl-Context-a-trait_impl-returns-clause-grows-goal
-item-impl-Context-a-trait_impl-returns-clause-grows known = search bounds
+pub openings-enclose-returns-in_err-openings-clause-grows :
+    goal.openings-enclose-returns-in_err-openings-clause-grows-goal
+openings-enclose-returns-in_err-openings-clause-grows known = search bounds
 
-pub item-impl-Context-a-trait_impl-returns-clause-lowers :
-    goal.item-impl-Context-a-trait_impl-returns-clause-lowers-goal
-item-impl-Context-a-trait_impl-returns-clause-lowers known =
-    let argument-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let argument-loop = known.loop-argument.invariant in
-    let argument-holds = rw argument-same at argument-loop.holds in
-    let argument-steps : known.loop-argument.argument-iterator ≡ [] =
-      (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
-    let argument-test = loops.counted_ended argument-loop argument-same argument-steps in
-    let declared-same : known.into_iter-2.result ≡ known.constants.result.now = grind_qf in
-    let declared-loop = known.loop-declared.invariant in
-    let declared-holds = rw declared-same at declared-loop.holds in
-    let declared-steps : known.loop-declared.declared-iterator ≡ [] =
-      (rw known.in-None-next-2.is at known.next-2.ensures.value.lower).0 in
-    let declared-test = loops.counted_ended declared-loop declared-same declared-steps in
-    let declared-2-same : known.into_iter-3.result ≡ known.methods.result.now = grind_qf in
-    let declared-2-loop = known.loop-declared-2.invariant in
-    let declared-2-holds = rw declared-2-same at declared-2-loop.holds in
-    let declared-2-steps : known.loop-declared-2.declared-iterator ≡ [] =
-      (rw known.in-None-next-3.is at known.next-3.ensures.value.lower).0 in
-    let declared-2-test = loops.counted_ended declared-2-loop declared-2-same declared-2-steps in
-    let cx = known.args.self.now in
-    let knowledge = known_by cx in
-    let item = known.args.item.now in
-    let trait = known.trait_item-of.result.0.now in
-    let its = known.trait_item-of.result.1.now in
-    let is =
-      impl_of {trait = known.in_ok-trait_id.field-0} known.trait_in.result Error.IncompleteImpl
-        known.requires.item known.requires.kind
-        (rw known.in-Some.is at known.implements-header.ensures.value)
-        (rw known.table.ensures.value at known.trait_in.ensures.kinds) grind_qf in
-    let seen = (of_trait_item _ _ _ _ _ is).1 ∙ known.trait_item-of.ensures.found in
-    let for =
-      is_for cx item _ _ _ is trait its known.trait_item-of.ensures.found
-        (rw known.trait_item-of.ensures.kind)
-        (sym known.is_marker.ensures.value ∙ known.if-is_marker.is) in
-    let parameters = rw known.generics-2.ensures.value at known.parameters.ensures.value in
-    let complete =
-      rw (known.view.ensures.items, known.view.ensures.local, seen, known.in-None-as_family.is) at
-        known.as_family.ensures.complete in
-    let inherits = rw seen at (
-      is_no_family _ _ _ _ _ is trait seen (rw known.trait_item-of.ensures.kind)
-        λ family. cc only (complete family)) in
-    let is_plain : ltb 0 trait.generics.inherited ≡ false = rw inherits in
-    bridge.but known.borrow-methods.new (
-      simp (known.end-methods, known.end-erasure, known.end-scratch)
-        (let starts = λ (spare : ℕ).
-              (rw known.in_ok-start_declaration.is at known.start_declaration.ensures).follows item
-                spare (sym known.table-2.ensures.value) (sym parameters) in
-            let parts =
-              rw (known.trait_item-of.ensures.found,
-                  parts_are trait its (rw known.trait_item-of.ensures.kind))
-                at (rw known.in_ok-parts.is at known.impl_parts-parts.ensures).fills in
-            let arguments =
-              rw
-                (take_of_length-le known.children_at.result.now {i = argument-loop.index}
-                    argument-test,
-                  known.children_at.ensures.value, known.table-2.ensures.value)
-                at
-                ((simp (known.end-methods, known.end-erasure, known.end-scratch) at
-                    (bridge.beside known.borrow-methods.new argument-holds)).0
-                  ).runs in
-            let own =
-              known.terms_in-own.ensures.counted refl
-              ∙ ap count_to known.generics-2-2.ensures.count in
-            let methods =
-              (simp (known.end-methods, known.end-erasure, known.end-scratch) at
-                (bridge.beside known.borrow-methods.new declared-2-holds)).0 in
-            plain_is_declared knowledge (find cx.items.now) (world_by cx) item known.args.it.now
-              known.in-Some.field-0 trait its for _ starts is_plain _ _ parts _ _ arguments _ _ _ _
-              _ _
-              (rw (known.new-3.ensures.value, known.deref-2.ensures.value)
-                (rw
-                  (take_of_length-le known.constants.result.now {i = declared-loop.index}
-                      declared-test,
-                    known.constants.ensures.value)
-                  at
-                  ((simp (known.end-methods, known.end-erasure, known.end-scratch) at
-                      (bridge.beside known.borrow-methods.new declared-holds)).0
-                    ).keeps))
-              (runs_make knowledge item (Head.Impl item.path.id) _ _ tt (
-                rw (known.id.ensures.value, known.deref.ensures.value, own) at
-                  known.make_term.ensures.interns))
-              (rw known.as_list.ensures.value (
-                rw
-                  (take_of_length-le known.methods.result.now {i = declared-2-loop.index}
-                      declared-2-test,
-                    known.methods.ensures.value, own, known.push-3.ensures.value)
-                  at methods.picks))
-              grind_qf
-              (rw (known.table-2.ensures.value, parameters) at
-                ((rw known.in_ok-start_declaration.is at known.start_declaration.ensures).fills
-                  item.generics (sym parameters)))
-              (finds_members cx item _ _ _ is trait seen)
-              (sym (has_its_id _ _ _ known.trait_item-of.ensures.found))
-              known.generics-3.ensures.count known.generics-3.ensures.terms
-              (record {
-                functions = ap (λ those. those) known.declare.ensures.functions;
-                declarations = rw known.id-3.ensures.value at known.declare.ensures.declarations;
-              }),
-          refl))
+pub openings-enclose-returns-in_err-parameters-clause-encloses :
+    goal.openings-enclose-returns-in_err-parameters-clause-encloses-goal
+openings-enclose-returns-in_err-parameters-clause-encloses known =
+    let world = known_by known.args.cx.now in
+    let f = known.args.function.function.now in
+    let generic = written_function_of known.args.generic.now in
+    let found = rw known.in_ok-openings.is at known.openings_in-openings.ensures.value in
+    let own = known.terms_before.ensures.value world f known.requires.numbers known.requires.own in
+    let finished =
+      is_finished_with world f known.args.own generic _ _ _ found.value
+        (rw own at known.outermost-outside.ensures.declares) in
+    let types : known.types.result ≡ None = grind in
+    let parameters = rw (types, known.clone.ensures.value) at known.types.ensures.value in
+    inr (grind, finished ∙ rw parameters)
+
+pub openings-enclose-returns-in_err-parameters-clause-grows :
+    goal.openings-enclose-returns-in_err-parameters-clause-grows-goal
+openings-enclose-returns-in_err-parameters-clause-grows known = search bounds
+
+pub openings-enclose-returns-in_err-result-clause-encloses :
+    goal.openings-enclose-returns-in_err-result-clause-encloses-goal
+openings-enclose-returns-in_err-result-clause-encloses known =
+    let world = known_by known.args.cx.now in
+    let f = known.args.function.function.now in
+    let generic = written_function_of known.args.generic.now in
+    let found = rw known.in_ok-openings.is at known.openings_in-openings.ensures.value in
+    let own = known.terms_before.ensures.value world f known.requires.numbers known.requires.own in
+    let finished =
+      is_finished_with world f known.args.own generic _ _ _ found.value
+        (rw own at known.outermost-outside.ensures.declares) in
+    let types : known.types.result ≡ Some known.in_ok-parameters.field-0 = grind in
+    let parameters = rw (types, known.clone.ensures.value) at known.types.ensures.value in
+    let ty : known.ty.result ≡ None = grind in
+    let result = rw ty at known.ty.ensures.value in inr (grind, finished ∙ rw (parameters, result))
+
+pub openings-enclose-returns-in_err-result-clause-grows :
+    goal.openings-enclose-returns-in_err-result-clause-grows-goal
+openings-enclose-returns-in_err-result-clause-grows known = search bounds
+
+pub openings-enclose-returns-in_err-ok_or-clause-encloses :
+    goal.openings-enclose-returns-in_err-ok_or-clause-encloses-goal
+openings-enclose-returns-in_err-ok_or-clause-encloses known =
+    let world = known_by known.args.cx.now in
+    let f = known.args.function.function.now in
+    let generic = written_function_of known.args.generic.now in
+    let found = rw known.in_ok-openings.is at known.openings_in-openings.ensures.value in
+    let own = known.terms_before.ensures.value world f known.requires.numbers known.requires.own in
+    let finished =
+      is_finished_with world f known.args.own generic _ _ _ found.value
+        (rw own at known.outermost-outside.ensures.declares) in
+    let types : known.types.result ≡ Some known.in_ok-parameters.field-0 = grind in
+    let parameters = rw (types, known.clone.ensures.value) at known.types.ensures.value in
+    let ty : known.ty.result ≡ Some known.in_ok-result.field-0 = grind in
+    let result = rw ty at known.ty.ensures.value in
+    let ran : known.run.result ≡ None = grind in
+    let first_free : known.table_local_of.result - 1 ≡ variables_of f + flags_in f =
+      omega only known.table_local_of.ensures.value in
+    let body =
+      rw (ran, first_free, known.table_local_of-2.ensures.value) at known.run.ensures.value in
+    inr (grind, finished ∙ rw (parameters, result, body))
+
+pub openings-enclose-returns-in_err-ok_or-clause-grows :
+    goal.openings-enclose-returns-in_err-ok_or-clause-grows-goal
+openings-enclose-returns-in_err-ok_or-clause-grows known = search bounds
+
+pub openings-enclose-returns-clause-encloses : goal.openings-enclose-returns-clause-encloses-goal
+openings-enclose-returns-clause-encloses known =
+    let world = known_by known.args.cx.now in
+    let f = known.args.function.function.now in
+    let generic = written_function_of known.args.generic.now in
+    let found = rw known.in_ok-openings.is at known.openings_in-openings.ensures.value in
+    let own = known.terms_before.ensures.value world f known.requires.numbers known.requires.own in
+    let finished =
+      is_finished_with world f known.args.own generic _ _ _ found.value
+        (rw own at known.outermost-outside.ensures.declares) in
+    let types : known.types.result ≡ Some known.in_ok-parameters.field-0 = grind in
+    let parameters = rw (types, known.clone.ensures.value) at known.types.ensures.value in
+    let ty : known.ty.result ≡ Some known.in_ok-result.field-0 = grind in
+    let result = rw ty at known.ty.ensures.value in
+    let ran : known.run.result ≡ Some tt = grind in
+    let first_free : known.table_local_of.result - 1 ≡ variables_of f + flags_in f =
+      omega only known.table_local_of.ensures.value in
+    let body =
+      rw (ran, first_free, known.table_local_of-2.ensures.value) at known.run.ensures.value in
+    let made : Function = record {
+      generics = record {
+        parameter_count = known.terms_before-2.result;
+        terms = known.as_list.result;
+      };
+      parameters = known.new-3.result;
+      result = known.in_ok-result.field-0;
+      variables = known.new-4.result;
+      entry = Entry-variants.Start;
+      body = known.as_body.result;
+    } in
+    record {
+      function = function_of made;
+      is_enclosed =
+          finished
+          ∙ rw (parameters, result, body,
+              known.terms_before-2.ensures.value world f known.requires.numbers known.requires.own,
+              known.as_list.ensures.value, known.new-3.ensures.value, known.deref.ensures.value,
+              known.new-4.ensures.value, known.after.ensures.value, map-drop,
+              known.deref-2.ensures.value, known.len.ensures.value, length-map,
+              known.as_body.ensures.value);
+      defines = rw known.define.ensures.functions (map-append _ _ _);
+      declares = known.define.ensures.declarations;
+      has_tables = has_tables world f found.have_tables;
+    }
+
+pub openings-enclose-returns-clause-grows : goal.openings-enclose-returns-clause-grows-goal
+openings-enclose-returns-clause-grows known = search bounds
+
+pub openings-impl-Context-a-function_with_openings-returns-in_err-function_in-clause-grows :
+    goal.openings-impl-Context-a-function_with_openings-returns-in_err-function_in-clause-grows-goal
+openings-impl-Context-a-function_with_openings-returns-in_err-function_in-clause-grows known =
+    search bounds
+
+pub openings-impl-Context-a-function_with_openings-loop-caller-init :
+    goal.openings-impl-Context-a-function_with_openings-loop-caller-init-goal
+openings-impl-Context-a-function_with_openings-loop-caller-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = search bounds;
+}
+
+pub openings-impl-Context-a-function_with_openings-loop-caller-preserved :
+    goal.openings-impl-Context-a-function_with_openings-loop-caller-preserved-goal
+openings-impl-Context-a-function_with_openings-loop-caller-preserved known =
+    let caller-loop = known.loop-caller.invariant in
+    let caller-steps : known.loop-caller.caller-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some-next.is at known.next.ensures.value.lower in
+    loops.counted_step caller-loop caller-steps grind_qf
+
+pub openings-impl-Context-a-function_with_openings-enclose-requires-clause-count :
+    goal.openings-impl-Context-a-function_with_openings-enclose-requires-clause-count-goal
+openings-impl-Context-a-function_with_openings-enclose-requires-clause-count known =
+    let (made, added, starts) =
+      (rw known.in_ok-function_in.is at known.function_in.ensures).plain in
+    let lowers = (rw known.in_ok-function_in.is at known.function_in.ensures).lowers in
+    let only = rw known.new-generic.ensures.functions at added in
+    let defines = rw (only, known.new-generic.ensures.functions, starts) at lowers.defines in
+    let written : lowers.function ≡ written_function_of made =
+      ap (λ all. (get_or all 0 (known.args.id, lowers.function)).1) (sym defines) in
+    let count =
+      counts_parameters (known_by known.new.result) known.body.result.function.now _
+        (lowers.is_lowering ∙ ap some written) in
+    let same : known.get.result ≡ made = grind usual in rw same count
+
+pub openings-impl-Context-a-function_with_openings-returns-in_err-enclose-clause-grows :
+    goal.openings-impl-Context-a-function_with_openings-returns-in_err-enclose-clause-grows-goal
+openings-impl-Context-a-function_with_openings-returns-in_err-enclose-clause-grows known =
+    search bounds
+
+pub openings-impl-Context-a-function_with_openings-loop-packed-preserved :
+    goal.openings-impl-Context-a-function_with_openings-loop-packed-preserved-goal
+openings-impl-Context-a-function_with_openings-loop-packed-preserved known =
+    let packed-loop = known.loop-packed.invariant in
+    let packed-steps : known.loop-packed.packed-iterator ≡ known.in-Some-next-2.field-0.now
+          ∷ known.borrow-next-2.new =
+      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
+    loops.counted_step packed-loop packed-steps (search bounds)
+
+pub openings-impl-Rewriter-begin-returns-in_err-first_argument :
+    goal.openings-impl-Rewriter-begin-returns-in_err-first_argument-goal
+openings-impl-Rewriter-begin-returns-in_err-first_argument known = grind (usual, elements)
+
+pub openings-impl-Rewriter-begin-returns-in_err-around :
+    goal.openings-impl-Rewriter-begin-returns-in_err-around-goal
+openings-impl-Rewriter-begin-returns-in_err-around known =
+    let given-fact =
+      begins_by_opening known.args.cx.now known.args.generic.now known.args.self.old
+        known.args.self.new known.in-Call.field-0 known.in-Call.field-1 known.in-Call.field-2
+        known.in_ok-first_argument.field-0 known.in_ok-values.field-0 None known.args.rest.old
+        (sym known.if-is_opened_by.is ∙ known.is_opened_by.ensures.value)
+        (rw known.in_ok-first_argument.is at known.first_argument.ensures.value)
+        (rw known.in_ok-values.is at known.operands-values.ensures.value)
+        (rw known.deref.ensures.value at
+          (rw known.in_err-around.is at known.open-around.ensures.value)) in
+    grind_qf
+
+pub openings-impl-Rewriter-begin-returns : goal.openings-impl-Rewriter-begin-returns-goal
+openings-impl-Rewriter-begin-returns known = elim known.after-match-statement.branch [
+  | inl way ↦
+      let old = known.args.self.old in
+      let job = job_of known.args.cx.now old known.args.generic.now in
+      let rest = body_of known.args.rest.old in
+      let keeps : KeepsJob old old = record { openings = refl; cursor = refl; table = refl } in
+      bridge.but (way.statement-is 0) (
+        simp way.statement-is
+          (rw (way.value-is, way.replace.ensures.value, way.replace.ensures.unnamed-2,
+                way.empty.ensures.value, way.in-Call.is)
+              (begins_by_opening known.args.cx.now known.args.generic.now old known.args.self.new
+                way.in-Call.field-0 way.in-Call.field-1 way.in-Call.field-2
+                way.in_ok-first_argument.field-0 way.in_ok-values.field-0
+                (Some way.in_ok-around.field-0) known.args.rest.old
+                (sym way.if-is_opened_by.is ∙ way.is_opened_by.ensures.value)
+                (rw way.in_ok-first_argument.is at way.first_argument.ensures.value)
+                (rw way.in_ok-values.is at way.operands-values.ensures.value)
+                (rw way.deref.ensures.value at
+                  (rw way.in_ok-around.is at way.open-around.ensures.value))),
+            refl))
+  | inr (inl way) ↦
+      let old = known.args.self.old in
+      let job = job_of known.args.cx.now old known.args.generic.now in
+      let rest = body_of known.args.rest.old in
+      let keeps : KeepsJob old old = record { openings = refl; cursor = refl; table = refl } in
+      rw (way.end-self, way.end-rest, way.value-is, way.in-WithStorage.is)
+        (record {
+          resumes =
+              enters_storage job old rest known.requires.first _ _ _ _ _
+                (rw way.in_ok-local.is at way.local.ensures.value)
+                (rw way.in_ok-ty.is at way.ty.ensures.value);
+          keeps = keeps;
+          covers = known.requires.covers;
+          can_take = tt;
+        })
+  | inr (inr (inl way)) ↦
+      let old = known.args.self.old in
+      let job = job_of known.args.cx.now old known.args.generic.now in
+      let rest = body_of known.args.rest.old in
+      let keeps : KeepsJob old old = record { openings = refl; cursor = refl; table = refl } in
+      rw (way.end-self, way.end-rest, way.value-is, way.in-Cond.is)
+        (record {
+          resumes =
+              enters_cond job old rest known.requires.first _ _ _ _
+                (rw way.in_ok-operand.is at way.operand.ensures.value);
+          keeps = keeps;
+          covers = known.requires.covers;
+          can_take = tt;
+        })
+  | inr (inr (inr (inl way))) ↦
+      let old = known.args.self.old in
+      let job = job_of known.args.cx.now old known.args.generic.now in
+      let rest = body_of known.args.rest.old in
+      let keeps : KeepsJob old old = record { openings = refl; cursor = refl; table = refl } in
+      rw (way.end-self, way.end-rest, way.value-is, way.next_arm.ensures.value,
+          way.new.ensures.value, way.in-Switch.is)
+        (record {
+          resumes =
+              enters_switch job old rest known.requires.first _ _ _ _
+                (rw way.in_ok-operand-2.is at way.operand-in-Switch.ensures.value);
+          keeps = keeps;
+          covers = known.requires.covers;
+          can_take = grind;
+        })
+  | inr (inr (inr (inr (inl way)))) ↦
+      let old = known.args.self.old in
+      let job = job_of known.args.cx.now old known.args.generic.now in
+      let rest = body_of known.args.rest.old in
+      let keeps : KeepsJob old old = record { openings = refl; cursor = refl; table = refl } in
+      rw (way.end-self, way.end-rest, way.value-is, way.in-Block.is)
+        (record {
+          resumes = enters_block job old rest known.requires.first _;
+          keeps = keeps;
+          covers = known.requires.covers;
+          can_take = tt;
+        })
+  | inr (inr (inr (inr (inr (inl way))))) ↦
+      let old = known.args.self.old in
+      let job = job_of known.args.cx.now old known.args.generic.now in
+      let rest = body_of known.args.rest.old in
+      let keeps : KeepsJob old old = record { openings = refl; cursor = refl; table = refl } in
+      rw (way.end-self, way.end-rest, way.value-is, way.in-Loop.is)
+        (record {
+          resumes = enters_loop job old rest known.requires.first _;
+          keeps = keeps;
+          covers = known.requires.covers;
+          can_take = tt;
+        })
+  | inr (inr (inr (inr (inr (inr way))))) ↦ elim way.after-match-statement-2.branch [
+    | inl way_2 ↦
+        let old = known.args.self.old in
+        let job = job_of known.args.cx.now old known.args.generic.now in
+        let simple = statement_of known.args.statement in
+        let opens_nothing : opening_in job simple ≡ none = grind in
+        let (renamed, is, written) =
+          rw way.in_ok-add_statement.is at way.add_statement.ensures.value in
+        rw (way.end-self, way.end-rest, way.value-is)
+          (record {
+            resumes =
+                writes_simple job old.numbering (body_of old.out) _ simple renamed
+                  (body_of known.args.rest.old) opens_nothing is written;
+            keeps = record { openings = refl; cursor = refl; table = refl };
+            covers = known.requires.covers;
+            can_take = known.requires.first;
+          })
+    | inr way_2 ↦
+        let old = known.args.self.old in
+        let job = job_of known.args.cx.now old known.args.generic.now in
+        let simple = statement_of known.args.statement in
+        let opens_nothing : opening_in job simple ≡ none = grind in
+        let (renamed, is, written) =
+          rw way.in_ok-add_statement.is at way.add_statement.ensures.value in
+        rw (way.end-self, way.end-rest, way.value-is)
+          (record {
+            resumes =
+                writes_simple job old.numbering (body_of old.out) _ simple renamed
+                  (body_of known.args.rest.old) opens_nothing is written;
+            keeps = record { openings = refl; cursor = refl; table = refl };
+            covers = known.requires.covers;
+            can_take = known.requires.first;
+          })
+  ]
+]
+
+pub openings-impl-Rewriter-end-returns-in-Arm : goal.openings-impl-Rewriter-end-returns-in-Arm-goal
+openings-impl-Rewriter-end-returns-in-Arm known = bridge.but known.args.self.new (
+    simp known.end-self
+      (λ opens generic after ready _. record {
+        resumes =
+            rw (known.next_arm.ensures.value, known.in-Arm.is, known.push-in-Arm.ensures.value,
+                known.as_body-in-Arm.ensures.value)
+              (arm_is_done (job_with opens known.args.self.old generic) known.args.self.old
+                known.in-Arm.field-0 known.in-Arm.field-1 known.in-Arm.field-2 known.in-Arm.field-3
+                known.in-Arm.field-4 known.args.inside after ready.first);
+        keeps = record { openings = refl; cursor = refl; table = refl };
+        covers = ready.covers;
+        can_take = grind;
+      },
+        refl))
+
+pub openings-impl-Rewriter-end-returns : goal.openings-impl-Rewriter-end-returns-goal
+openings-impl-Rewriter-end-returns known = bridge.but known.args.self.new (
+    simp known.end-self
+      (λ opens generic after ready closes. elim (known).match-around.branch [
+        | inl v11 ↦ grind_qf
+        | inr (inl v11) ↦ grind_qf
+        | inr (inr (inl v11)) ↦ grind_qf
+        | inr (inr (inr (inl v11))) ↦
+            grind_qf (ends_switch v11.in-Otherwise.field-1 known.args.inside)
+        | inr (inr (inr (inr (inl v11)))) ↦ grind_qf
+        | inr (inr (inr (inr (inr v11)))) ↦ grind_qf
+      ],
+        refl))
+
+pub openings-impl-Rewriter-open-returns : goal.openings-impl-Rewriter-open-returns-goal
+openings-impl-Rewriter-open-returns known = elim known.if-is_empty.branch [
+  | inl way ↦
+      let old = known.args.self.old in
+      let call_of : (opens : ℕ → Bool) (id : ℕ) (others : List Mir.GenericArg)
+            (operands : List Mir.Operand)
+          → opens id ≡ true
+          → traverse (new_operand old.numbering) operands
+            ≡ some (map operand_of known.args.operands.now)
+          → Call (job_with opens old (written_function_of known.args.generic.now)) old.numbering =
+        λ opens id others operands is_opened renamed.
+          let words = known.in_ok-words.field-0 in
+          let split : known.args.operands.now ≡ words.0.now ∷ words.1.now = grind in
+          record {
+            to = known.args.pointer;
+            id = id;
+            hidden = known.args.hidden;
+            others = others;
+            operands = operands;
+            opening = known.in_ok-opening.field-0.now;
+            scope = known.enter.result.0;
+            inside = known.enter.result.1;
+            words = operand_of words.0.now;
+            more = map operand_of words.1.now;
+            opens = is_opened;
+            is_found =
+                rw known.deref.ensures.value at
+                  (rw known.in_ok-opening.is at known.opening_of-opening.ensures.value);
+            is_new = grind;
+            enters = known.enter.ensures.value;
+            renamed = rw split at renamed;
+          } in
+      λ opens id others operands rest is_opened renamed.
+        let call = call_of opens id others operands is_opened renamed in
+        rw known.end-self (record {
+          resumes =
+              rw (known.replace.ensures.value, known.replace.ensures.unnamed-2,
+                  known.push-2.ensures.value, known.push.ensures.value, way.data-is,
+                  way.self-first-is, known.requires.first)
+                (opens_reference call (body_of rest) _ (body_of old.out) grind
+                  (rw way.in_ok-data.is at way.local-data.ensures.value));
+          keeps = record { openings = refl; cursor = refl; table = refl };
+          covers = rw known.replace.ensures.unnamed-2 known.enter.ensures.value.covers;
+          can_take = rw known.replace.ensures.value known.requires.covers;
+        })
+  | inr way ↦
+      let old = known.args.self.old in
+      let call_of : (opens : ℕ → Bool) (id : ℕ) (others : List Mir.GenericArg)
+            (operands : List Mir.Operand)
+          → opens id ≡ true
+          → traverse (new_operand old.numbering) operands
+            ≡ some (map operand_of known.args.operands.now)
+          → Call (job_with opens old (written_function_of known.args.generic.now)) old.numbering =
+        λ opens id others operands is_opened renamed.
+          let words = known.in_ok-words.field-0 in
+          let split : known.args.operands.now ≡ words.0.now ∷ words.1.now = grind in
+          record {
+            to = known.args.pointer;
+            id = id;
+            hidden = known.args.hidden;
+            others = others;
+            operands = operands;
+            opening = known.in_ok-opening.field-0.now;
+            scope = known.enter.result.0;
+            inside = known.enter.result.1;
+            words = operand_of words.0.now;
+            more = map operand_of words.1.now;
+            opens = is_opened;
+            is_found =
+                rw known.deref.ensures.value at
+                  (rw known.in_ok-opening.is at known.opening_of-opening.ensures.value);
+            is_new = grind;
+            enters = known.enter.ensures.value;
+            renamed = rw split at renamed;
+          } in
+      λ opens id others operands rest is_opened renamed.
+        let call = call_of opens id others operands is_opened renamed in
+        let (first, is, written) = rw way.in_ok-add_owner.is at way.add_owner.ensures.value in
+        rw known.end-self (record {
+          resumes =
+              rw (known.replace.ensures.value, known.replace.ensures.unnamed-2,
+                  known.push-2.ensures.value, known.push.ensures.value, way.data-is,
+                  way.self-first-is, written, known.requires.first)
+                (opens_box call (body_of rest) first (body_of old.out) grind is);
+          keeps = record { openings = refl; cursor = refl; table = refl };
+          covers = rw known.replace.ensures.unnamed-2 known.enter.ensures.value.covers;
+          can_take = rw known.replace.ensures.value known.requires.covers;
+        })
+]
+
+pub openings-impl-Rewriter-run-returns-in_err-next :
+    goal.openings-impl-Rewriter-run-returns-in_err-next-goal
+openings-impl-Rewriter-run-returns-in_err-next known =
+    let job = job_of known.args.cx.now known.args.self.old known.args.generic.now in
+    let given-fact =
+      fails_to_begin job.opens job.generic known.args.self.old
+        (rw (rw known.in-Some.is at known.next.ensures.value.lower) at known.loop-rest.invariant)
+        (rw known.in_err-next.is at known.begin-next.ensures.value) in
+    grind_qf
+
+pub openings-impl-Rewriter-run-returns-else-pop :
+    goal.openings-impl-Rewriter-run-returns-else-pop-goal
+openings-impl-Rewriter-run-returns-else-pop known =
+    let start = known.args.self.old in
+    let job = job_of known.args.cx.now start known.args.generic.now in
+    let is_empty =
+      (bridge.popped_none _ (sym known.in-None-pop.is ∙ known.pop.ensures.last)
+        known.pop.ensures.rest).0 in
+    rw known.end-self (
+      arrives job.opens job.generic start (
+        rw (is_empty, (rw known.in-None.is at known.next.ensures.value.lower).0) at
+          known.loop-rest.invariant))
+
+pub openings-impl-Rewriter-run-loop-rest-preserved :
+    goal.openings-impl-Rewriter-run-loop-rest-preserved-goal
+openings-impl-Rewriter-run-loop-rest-preserved known = elim known.after-match-next-2.branch [
+  | inl way ↦
+      let start = known.args.self.old in
+      let job = job_of known.args.cx.now start known.args.generic.now in
+      let after = known.after-match-next in
+      let stepped : HasStepped job.opens job.generic start after.self after.open after.next
+          (body_of after.rest) =
+        elim after.branch [
+          | inl w ↦
+              rw (w.self-is, w.open-is, w.rest-is, w.next-is)
+                (has_begun job.opens job.generic start
+                  (rw (rw w.in-Some.is at known.next.ensures.value.lower) at
+                    known.loop-rest.invariant)
+                  (rw w.in_ok-next.is at w.begin-next.ensures.value))
+          | inr w ↦
+              let top = w.in-Some-pop.field-0 in
+              let popped : known.loop-rest.open ≡ w.borrow-pop.new ++ [ top ] =
+                rw w.in-Some-pop.is at (bridge.popped _ w.pop.ensures.last w.pop.ensures.rest) in
+              rw (w.self-is, w.open-is, w.rest-is, w.next-is)
+                (has_ended job.opens job.generic start top.0 top.1 top.2
+                  (rw (popped, (rw w.in-None.is at known.next.ensures.value.lower).0) at
+                    known.loop-rest.invariant)
+                  (rw (w.replace-inside.ensures.value, w.replace-inside.ensures.unnamed-2) at
+                    w.end-next.ensures.value))
+        ] in
+      rw (way.self-out-is, way.self-first-is, way.open-is, way.rest-is, way.push.ensures.value,
+          way.replace-in-Enter.ensures.value, way.replace-in-Enter.ensures.unnamed-2,
+          way.replace.ensures.value, way.replace.ensures.unnamed-2, way.replace-first.ensures.value,
+          way.replace-first.ensures.unnamed-2)
+        (descends job.opens job.generic start after.rest way.new.result known.requires.ready
+          (rw way.in-Enter.is at stepped) way.new.ensures.value)
+  | inr way ↦
+      let start = known.args.self.old in
+      let job = job_of known.args.cx.now start known.args.generic.now in
+      let after = known.after-match-next in
+      let stepped : HasStepped job.opens job.generic start after.self after.open after.next
+          (body_of after.rest) =
+        elim after.branch [
+          | inl w ↦
+              rw (w.self-is, w.open-is, w.rest-is, w.next-is)
+                (has_begun job.opens job.generic start
+                  (rw (rw w.in-Some.is at known.next.ensures.value.lower) at
+                    known.loop-rest.invariant)
+                  (rw w.in_ok-next.is at w.begin-next.ensures.value))
+          | inr w ↦
+              let top = w.in-Some-pop.field-0 in
+              let popped : known.loop-rest.open ≡ w.borrow-pop.new ++ [ top ] =
+                rw w.in-Some-pop.is at (bridge.popped _ w.pop.ensures.last w.pop.ensures.rest) in
+              rw (w.self-is, w.open-is, w.rest-is, w.next-is)
+                (has_ended job.opens job.generic start top.0 top.1 top.2
+                  (rw (popped, (rw w.in-None.is at known.next.ensures.value.lower).0) at
+                    known.loop-rest.invariant)
+                  (rw (w.replace-inside.ensures.value, w.replace-inside.ensures.unnamed-2) at
+                    w.end-next.ensures.value))
+        ] in
+      rw (way.self-out-is, way.self-first-is, way.open-is, way.rest-is)
+        (continues job.opens job.generic start known.requires.ready
+          (rw way.in-Continue.is at stepped))
+]
+
+pub openings-opening_of-returns-then-matches-clause-listed :
+    goal.openings-opening_of-returns-then-matches-clause-listed-goal
+openings-opening_of-returns-then-matches-clause-listed known =
+    let opening-same : known.into_iter.result ≡ known.args.openings.now = grind_qf in
+    let opening-loop = known.loop-opening.invariant in
+    let opening-steps : known.loop-opening.opening-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let opening-test = loops.counted_inside opening-loop opening-same opening-steps in
+    let opening-item =
+      loops.counted_item opening-loop opening-same opening-steps known.in-Some.field-0.now in
+    grind_qf
+
+pub openings-opening_of-loop-opening-preserved :
+    goal.openings-opening_of-loop-opening-preserved-goal
+openings-opening_of-loop-opening-preserved known =
+    let opening-same : known.into_iter.result ≡ known.args.openings.now = grind_qf in
+    let opening-loop = known.loop-opening.invariant in
+    let opening-steps : known.loop-opening.opening-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let opening-item =
+      loops.counted_item opening-loop opening-same opening-steps known.in-Some.field-0.now in
+    loops.counted_step opening-loop opening-steps (grind (usual, common_steps))
+
+pub openings-openings_in-returns-in_err-opening :
+    goal.openings-openings_in-returns-in_err-opening-goal
+openings-openings_in-returns-in_err-opening known =
+    let knowledge = known_by known.args.cx.now in
+    let f = known.args.function.function.now in
+    let point = known.loop-point.point in
+    let (node, found, opens) =
+      IsSomeAnd-value _ _ (rw known.from_index.ensures.value at known.opened_at.ensures.value) in
+    let given-fact =
+      fails_at knowledge f point node found _ _ grind (sym opens ∙ known.in-Some.is)
+        (rw known.in_err-opening.is at known.opening.ensures.value) in
+    grind_qf
+
+pub openings-openings_in-loop-point-preserved : goal.openings-openings_in-loop-point-preserved-goal
+openings-openings_in-loop-point-preserved known =
+    let point-loop = known.loop-point.invariant in
+    let point-holds = point-loop.holds in
+    loops.ranged_at (known.loop-point.point + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let knowledge = known_by known.args.cx.now in
+          let f = known.args.function.function.now in
+          let point = known.loop-point.point in
+          let (node, found, opens) =
+            IsSomeAnd-value _ _
+              (rw known.from_index.ensures.value at known.opened_at.ensures.value) in
+          elim (known).after-match-opened_at.branch [
+            | inl v11 ↦
+                rw (v11.openings-is, v11.push.ensures.value)
+                  (finds_one knowledge f point node found _ _ (sym opens ∙ v11.in-Some.is)
+                    point-holds (rw v11.in_ok-opening.is at v11.opening.ensures.value))
+            | inr v11 ↦
+                rw v11.openings-is
+                  (passes_by knowledge f point node found (sym opens ∙ v11.in-None.is) point-holds)
+          ];
+    })
+
+pub openings-opens-returns : goal.openings-opens-returns-goal
+unfolding known_of
+openings-opens-returns known = grind
+
+pub openings-terms_before-loop-parameter-preserved :
+    goal.openings-terms_before-loop-parameter-preserved-goal
+openings-terms_before-loop-parameter-preserved known =
+    let parameter-loop = known.loop-parameter.invariant in
+    let parameter-holds = parameter-loop.holds in
+    loops.ranged_at (known.loop-parameter.parameter + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = λ knowledge f numbers.
+          let parameter = known.loop-parameter.parameter in
+          let found = sym (known.term_of_parameter.ensures.value ∙ numbers parameter) in
+          let (bounded, exact) = parameter-holds knowledge f numbers in
+          elim (known).after-match-term_of_parameter.branch [
+            | inl v11 ↦
+                let is = found ∙ v11.in-Some.is in
+                let next = v11.terms-is ∙ v11.to_u32-terms.ensures.value in
+                (omega only (next, is_a_parameter knowledge f parameter v11.in-Some.field-0 is),
+                  λ _. next ∙ sym (counts_term knowledge f parameter v11.in-Some.field-0 is).0)
+            | inr v11 ↦ (rw v11.terms-is bounded,
+                λ inside.
+                  v11.terms-is
+                  ∙ exact inside
+                  ∙ sym (
+                      counts_marker knowledge f parameter
+                        (omega only (inside, known.loop-parameter-test.is))
+                        (found ∙ v11.in-None.is)))
+          ];
+    })

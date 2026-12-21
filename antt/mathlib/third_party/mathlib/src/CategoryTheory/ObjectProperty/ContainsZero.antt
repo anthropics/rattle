@@ -3,226 +3,325 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Properties of objects which hold for a zero object
+-- # Properties of objects that are closed under subobjects and quotients
 --
--- Given a category `C` and `P : ObjectProperty C`, we define a class
--- `ObjectProperty.ContainsZero P` expressing that there exists a zero object for which `P` holds.
--- (We do not require that `P` holds for all zero objects, as in some applications (e.g.
--- triangulated categories), `P` may not necessarily be closed under isomorphisms.)
+-- Given a category `C` and `P : ObjectProperty C`, we define classes
+-- `ObjectProperty.IsClosedUnderSubobjects P` and `ObjectProperty.IsClosedUnderQuotients P`
+-- expressing that `P` is closed under subobjects (resp. quotients).
+--
+-- We also relate these two classes to their analogs in the opposite category:
+-- `ObjectProperty.op P` is closed under quotients iff `P` is closed under subobjects, and dually.
 
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
-    HasZeroObject, IsZero, IsZero-encodes, IsZeroᵖ, 𝟘ᶜ
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
-use mathlib.CategoryTheory.ObjectProperty as Up
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty, ObjectProperty-Nonempty-mere
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
+use mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+from mathlib.CategoryTheory.EpiMono use
+    IsSplitMono-of_iso, op_epi_of_mono, op_mono_of_epi, unop_epi_of_mono, unop_mono_of_epi
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+use mathlib.CategoryTheory.Functor.EpiMono.Functor
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono
+use mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use IsZero-encodes, IsZeroᵖ
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+use mathlib.Combinatorics.Quiver.Basic.Quiver
 from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top, Prop-boolean_algebra
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, Enc, Mere, by_prf, dec, enc, in_and, in_ex, in_true, mere,
-    obtain, ×_encodes, Ω, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_mere, ◌∧ᵖ◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝◌, ⟪◌⟫
+    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, Enc, IntCast-coded, Inv-coded,
+    Le-coded, Lt-coded, Max-coded, Mere, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
+    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
+    Unit-mere, VAdd-coded, Zero-coded, by_prf, dec, enc, in_all₅, in_true, obtain, ×_encodes,
+    ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes,
+    ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ◌↔◌, ◌⬝◌, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_lattice, Lattice-to_semilattice_inf, Opposite-coded, Pi-has_min, Pi-has_top,
-    Prop-complete_lattice, SemilatticeInf-to_min, ⊤, ◌ᵒᵖ₀
+    CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeSup-to_sup_set, Opposite-coded,
+    Pi-has_top, Pi-sup_set, Prop-complete_lattice, ⊤, ⨆◌
 from mathlib.Prelude.Category use
     Category, Category-opposite, Category-to_category_struct, CategoryStruct-opposite,
-    FullSubcategoryᶜ, HasZeroMorphisms, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, ObjectProperty-faithful_ι, ObjectProperty-full_ι, ◌ˢᵗ,
-    ◌ᵒᵖˢ, ◌ᵒᵖᶜ, ◌⥤◌
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      PreservesZeroMorphisms, map-IsZero
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use
-      iso, of_Full_of_Faithful_of_IsZero, op, unop, zero
+    CategoryStruct-to_quiver, Epi, Epi-encodes, HasZeroMorphisms, Mono, Mono-encodes,
+    Quiver-Hom-coded, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖˢ, ◌ᵒᵖᶜ, ◌⟶⟨◌⟩◌, ◌⥤◌
+use std.Logic.Iff
 
 pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      Nonempty, map, prop_map-obj
   pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms, iso_closure, le-iso_closure, prop_of_iso
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
+      IsClosedUnderIsomorphisms
+  pub from mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty use prop_i_sup_iff
   unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use inverse_image
   unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty use op, unop
 
-  pub mod Nonempty where
-    pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Nonempty use of_prop
+  pub mod IsClosedUnderIsomorphisms where
+    pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
+        mk
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-
-  pub mod ObjectProperty where
-    pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-        IsClosedUnderIsomorphisms
 
 pub mod ObjectProperty where
-  -- Given `P : ObjectProperty C`, we say that `ContainsZero P` if there exists
-  -- a zero object for which `P` holds. When `P` is closed under isomorphisms,
-  -- this holds for any zero object.
-  pub record ContainsZero {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ))
-      : Type 0 where
-    pub exists_zero' : El (∃ᵖ λ (Z : C). IsZeroᵖ 𝒞 Z ∧ᵖ P Z)
+  -- Given `P : ObjectProperty C`, we say that `P` is closed under subobjects,
+  -- if for any monomorphism `X ⟶ Y`, `P Y` implies `P X`.
+  pub record IsClosedUnderSubobjects {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
+      (P : ObjectProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
+    pub prop_of_mono' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono ⦃𝒞 = 𝒞⦄ f → El (P Y) → El (P X)
 
-  abbrev pub ContainsZeroᵖ {ℓ κ} :
+  abbrev pub IsClosedUnderSubobjectsᵖ {ℓ κ} :
       {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
-  ContainsZeroᵖ 𝒞 P = ⟪ ContainsZero 𝒞 P ⟫
+  IsClosedUnderSubobjectsᵖ 𝒞 P = ⟪ IsClosedUnderSubobjects 𝒞 P ⟫
 
-  pub mod ContainsZero where
-    mod _ {ℓ κ} {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes : Enc (ContainsZero 𝒞 P)
-      encodes = by_prf λ x _ _. x
+  pub mod IsClosedUnderSubobjects where
+    instance abbrev pub encodes {ℓ κ} :
+        {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        → Enc (IsClosedUnderSubobjects 𝒞 P)
+    encodes = by_prf λ x _ _. x
 
-      instance pub mere : Mere (ContainsZero 𝒞 P)
-      mere = Root.mere λ x _ _. x
+    instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        → Mere (IsClosedUnderSubobjects 𝒞 P)
+    mere = Root.mere λ x _ _. x
 
     pub mk {ℓ κ} :
         {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        (exists_zero : El (∃ᵖ λ (Z : C). IsZeroᵖ 𝒞 Z ∧ᵖ P Z))
-        → ContainsZero 𝒞 P
-    mk exists_zero = record { exists_zero' = exists_zero }
+        (prop_of_mono : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Mono f → El (P Y) → El (P X))
+        → IsClosedUnderSubobjects 𝒞 P
+    mk prop_of_mono = record { prop_of_mono' = prop_of_mono }
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {P : ObjectProperty (𝒞 ˢᵗ)} where
-      pub intro : (exists_zero : ∃ λ (Z : C). IsZero 𝒞 Z × El (P Z)) → ContainsZero 𝒞 P
-      intro exists_zero = mk (enc exists_zero)
+    pub prop_of_Mono {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+        ⦃i : IsClosedUnderSubobjects 𝒞 P⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+        (hY : El (P Y))
+        → El (P X)
+    prop_of_Mono ⦃i⦄ {X} {Y} f ⦃monof⦄ hY = enc i.prop_of_mono' ⬝ X ⬝ Y ⬝ f ⬝ enc monof ⬝ hY
 
-      pub exists_zero : ⦃i : ContainsZero 𝒞 P⦄ → ∃ λ (Z : C). IsZero 𝒞 Z × El (P Z)
-      exists_zero ⦃i⦄ = dec i.exists_zero'
-
-  from ContainsZero use encodes as ContainsZero-encodes, mere as ContainsZero-mere
+  from IsClosedUnderSubobjects use
+      encodes as IsClosedUnderSubobjects-encodes, mere as IsClosedUnderSubobjects-mere
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub exists_prop_of_ContainsZero :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃czP : ContainsZero 𝒞 P⦄ → ∃ λ (Z : C). IsZero 𝒞 Z × El (P Z)
-    exists_prop_of_ContainsZero P = ContainsZero.exists_zero
+    pub prop_of_Mono :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cusP : IsClosedUnderSubobjects 𝒞 P⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        ⦃monof : Mono f⦄ (hY : El (P Y))
+        → El (P X)
+    prop_of_Mono P f hY = grind IsClosedUnderSubobjects.prop_of_Mono
 
-    instance pub nonempty_of_contains_zero :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃czP : ContainsZero 𝒞 P⦄ → Nonempty (𝒞 ˢᵗ) P
-    nonempty_of_contains_zero P = obtain (exists_prop_of_ContainsZero P) λ Z h. Nonempty.of_prop h.1
+    instance pub is_closed_under_isomorphisms_of_subobjects :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cusP : IsClosedUnderSubobjects 𝒞 P⦄
+        → IsClosedUnderIsomorphisms 𝒞 P
+    is_closed_under_isomorphisms_of_subobjects P = IsClosedUnderIsomorphisms.mk λ X Y e.
+        prop_of_Mono P e.inv
+          ⦃monof = StrongMono-mono
+            ⦃i = strong_mono_of_is_regular_mono _
+              ⦃rmf = is_regular_mono_of_is_split_mono _
+                ⦃smf = IsSplitMono.of_iso _ ⦃isof = Iso.is_iso_inv e⦄⦄⦄⦄⦄
 
-    pub prop_of_IsZero :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃czP : ContainsZero 𝒞 P⦄ ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
-        {Z : C} (hZ : IsZero 𝒞 Z)
-        → El (P Z)
-    prop_of_IsZero P hZ =
-        obtain (exists_prop_of_ContainsZero P) λ Z₀ h. prop_of_iso P (IsZero.iso h.0 hZ) h.1
+    pub prop_X₁_of_ShortExact :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃cusP : IsClosedUnderSubobjects 𝒞 P⦄
+        {S : ShortComplex 𝒞} (hS : ShortComplex.ShortExact S) (h₂ : El (P S.X₂))
+        → El (P S.X₁)
+    prop_X₁_of_ShortExact P {S} hS h₂ =
+        prop_of_Mono P S.f ⦃monof = ShortComplex.ShortExact.Mono-f hS⦄ h₂
 
-    pub prop_zero :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zoC : HasZeroObject 𝒞⦄ ⦃czP : ContainsZero 𝒞 P⦄
-        ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
-        → El (P (𝟘ᶜ 𝒞))
-    prop_zero P = prop_of_IsZero P (IsZero.zero C)
-
-    instance pub contains_zero_top : ⦃zoC : HasZeroObject 𝒞⦄ → ContainsZero 𝒞 ⊤
-    contains_zero_top = ContainsZero.mk (in_ex _ (in_and (enc (IsZero.zero {ℓ, κ} C)) in_true))
-
-    instance pub contains_zero_is_zero : ⦃zoC : HasZeroObject 𝒞⦄ → ContainsZero 𝒞 (IsZeroᵖ 𝒞)
-    contains_zero_is_zero =
-        ContainsZero.mk (in_ex _ (in_and (enc (IsZero.zero {ℓ, κ} C)) (enc (IsZero.zero {ℓ, κ} C))))
-
-    instance pub contains_zero_map {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ ⦃czP : ContainsZero 𝒞 P⦄ (F : 𝒞 ⥤ 𝒟)
-        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
-        → ContainsZero 𝒟 (map P F)
-    contains_zero_map P F = obtain (exists_prop_of_ContainsZero P) λ Z h.
-        ContainsZero.mk
-          (in_ex (F.obj Z) (in_and (enc (Functor.map-IsZero F h.0)) (prop_map-obj P F h.1)))
-
-    instance pub contains_zero_inverse_image {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ ⦃czP : ContainsZero 𝒞 P⦄
-        ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄ (F : 𝒟 ⥤ 𝒞) ⦃zoD : HasZeroObject 𝒟⦄
-        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
-        → ContainsZero 𝒟 (inverse_image P F)
+    instance pub is_closed_under_subobjects_inverse_image {μ ν} :
+        {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+        ⦃cusP : IsClosedUnderSubobjects 𝒞 P⦄ (F : 𝒟 ⥤ 𝒞) ⦃pmF : Functor.PreservesMonomorphisms F⦄
+        → IsClosedUnderSubobjects 𝒟 (inverse_image P F)
     unfolding inverse_image
-    contains_zero_inverse_image {D} P F = ContainsZero.mk (
-        in_ex _ (
-          in_and (enc (IsZero.zero {μ, ν} D))
-            (prop_of_IsZero P (Functor.map-IsZero F (IsZero.zero D)))))
+    is_closed_under_subobjects_inverse_image P F =
+        IsClosedUnderSubobjects.mk
+          λ X Y f hf. prop_of_Mono P (F $₁ f) ⦃monof = Functor.map_mono F f ⦃monof = hf⦄⦄
 
-    instance pub contains_zero_iso_closure :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃czP : ContainsZero 𝒞 P⦄ → ContainsZero 𝒞 (iso_closure 𝒞 P)
-    unfolding ◌≤ᵖ◌
-    contains_zero_iso_closure P = ContainsZero.mk (
-        obtain (exists_prop_of_ContainsZero P)
-          λ Z h. in_ex Z (in_and (enc h.0) (le-iso_closure P ⬝ Z ⬝ h.1)))
+    instance pub is_closed_under_subobjects_i_sup {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (P : ι → ObjectProperty (𝒞 ˢᵗ))
+        ⦃cusP : (i : ι) → IsClosedUnderSubobjects 𝒞 (P i)⦄
+        → IsClosedUnderSubobjects 𝒞 (⨆ P)
+    is_closed_under_subobjects_i_sup P = IsClosedUnderSubobjects.mk (dec (
+          in_all₅ λ X Y f hf h. (prop_i_sup_iff ⦃𝒞 = 𝒞⦄ P X).1 (
+            obtain ((prop_i_sup_iff ⦃𝒞 = 𝒞⦄ P Y).0 h)
+              λ i hi. ∣ (i, prop_of_Mono (P i) f ⦃monof = dec hf⦄ hi) ∣₁)))
 
-pub from ObjectProperty.ContainsZero use
-    encodes as ObjectProperty-ContainsZero-encodes, mere as ObjectProperty-ContainsZero-mere
-pub from ObjectProperty use
-    nonempty_of_contains_zero as ObjectProperty-nonempty_of_contains_zero,
-    contains_zero_top as ObjectProperty-contains_zero_top,
-    contains_zero_is_zero as ObjectProperty-contains_zero_is_zero,
-    contains_zero_map as ObjectProperty-contains_zero_map,
-    contains_zero_inverse_image as ObjectProperty-contains_zero_inverse_image,
-    contains_zero_iso_closure as ObjectProperty-contains_zero_iso_closure
+  -- Given `P : ObjectProperty C`, we say that `P` is closed under quotients,
+  -- if for any epimorphism `X ⟶ Y`, `P X` implies `P Y`.
+  pub record IsClosedUnderQuotients {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
+      (P : ObjectProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
+    pub prop_of_epi' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi ⦃𝒞 = 𝒞⦄ f → El (P X) → El (P Y)
 
-pub mod CategoryTheory where
-  pub mod ObjectProperty where
-    instance pub contains_zero_min_left {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : Root.ObjectProperty (𝒞 ˢᵗ))
-        ⦃czP : Up.ContainsZero.ObjectProperty.ContainsZero 𝒞 P⦄
-        ⦃cuiP : Root.ObjectProperty.IsClosedUnderIsomorphisms 𝒞 P⦄
-        ⦃czQ : Up.ContainsZero.ObjectProperty.ContainsZero 𝒞 Q⦄
-        → Up.ContainsZero.ObjectProperty.ContainsZero 𝒞 (P ⊓ Q)
-    contains_zero_min_left P Q =
-        obtain (Up.ContainsZero.ObjectProperty.exists_prop_of_ContainsZero {ℓ, κ} Q) λ Z h.
-          Up.ContainsZero.ObjectProperty.ContainsZero.mk (
-            in_ex Z
-              (in_and (enc h.0) (in_and (Up.ContainsZero.ObjectProperty.prop_of_IsZero P h.0) h.1)))
+  abbrev pub IsClosedUnderQuotientsᵖ {ℓ κ} :
+      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
+  IsClosedUnderQuotientsᵖ 𝒞 P = ⟪ IsClosedUnderQuotients 𝒞 P ⟫
 
-  from ObjectProperty use contains_zero_min_left as ObjectProperty-contains_zero_min_left
+  pub mod IsClosedUnderQuotients where
+    instance abbrev pub encodes {ℓ κ} :
+        {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        → Enc (IsClosedUnderQuotients 𝒞 P)
+    encodes = by_prf λ x _ _. x
 
-pub from CategoryTheory.ObjectProperty use
-    contains_zero_min_left as CategoryTheory-ObjectProperty-contains_zero_min_left
+    instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        → Mere (IsClosedUnderQuotients 𝒞 P)
+    mere = Root.mere λ x _ _. x
 
-pub mod ObjectProperty where
+    pub mk {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+        (prop_of_epi : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → Epi f → El (P X) → El (P Y))
+        → IsClosedUnderQuotients 𝒞 P
+    mk prop_of_epi = record { prop_of_epi' = prop_of_epi }
+
+    pub prop_of_Epi {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+        ⦃i : IsClosedUnderQuotients 𝒞 P⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃epif : Epi f⦄ (hX : El (P X))
+        → El (P Y)
+    prop_of_Epi ⦃i⦄ {X} {Y} f ⦃epif⦄ hX = enc i.prop_of_epi' ⬝ X ⬝ Y ⬝ f ⬝ enc epif ⬝ hX
+
+  from IsClosedUnderQuotients use
+      encodes as IsClosedUnderQuotients-encodes, mere as IsClosedUnderQuotients-mere
+
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    instance pub contains_zero_opposite_op :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃czP : ContainsZero 𝒞 P⦄ → ContainsZero (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)
-    unfolding op
-    contains_zero_opposite_op P =
-        obtain (exists_prop_of_ContainsZero {ℓ, κ} P)
-          λ Z h. ContainsZero.mk (in_ex (Z ᵒᵖ₀) (in_and (enc (IsZero.op h.0)) h.1))
+    pub prop_of_Epi :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuqP : IsClosedUnderQuotients 𝒞 P⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        ⦃epif : Epi f⦄ (hX : El (P X))
+        → El (P Y)
+    prop_of_Epi P f hX = grind IsClosedUnderQuotients.prop_of_Epi
 
-    instance pub contains_zero_unop :
-        (P : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ)) ⦃czP : ContainsZero (𝒞 ᵒᵖᶜ) P⦄
-        → ContainsZero 𝒞 (unop (𝒞 ˢᵗ) P)
-    unfolding unop
-    contains_zero_unop P = ContainsZero.mk (
-        obtain (exists_prop_of_ContainsZero {ℓ, κ} P)
-          λ Z h. in_ex Z.unop (in_and (enc (IsZero.unop h.0)) h.1))
+    instance pub is_closed_under_isomorphisms :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuqP : IsClosedUnderQuotients 𝒞 P⦄
+        → IsClosedUnderIsomorphisms 𝒞 P
+    is_closed_under_isomorphisms P = IsClosedUnderIsomorphisms.mk λ X Y e.
+        prop_of_Epi P e.hom
+          ⦃epif = epi_of_effective_epi _
+            ⦃eef = effective_epi_of_is_iso _ ⦃isof = Iso.is_iso_hom e⦄⦄⦄
 
-  pub mod FullSubcategory where
-    instance pub has_zero_object {ℓ κ} :
+    pub prop_X₃_of_ShortExact :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃cuqP : IsClosedUnderQuotients 𝒞 P⦄
+        {S : ShortComplex 𝒞} (hS : ShortComplex.ShortExact S) (h₂ : El (P S.X₂))
+        → El (P S.X₃)
+    prop_X₃_of_ShortExact P {S} hS h₂ =
+        prop_of_Epi P S.g ⦃epif = ShortComplex.ShortExact.Epi-g hS⦄ h₂
+
+    instance pub is_closed_under_quotients_inverse_image {μ ν} :
+        {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+        ⦃cuqP : IsClosedUnderQuotients 𝒞 P⦄ (F : 𝒟 ⥤ 𝒞) ⦃peF : Functor.PreservesEpimorphisms F⦄
+        → IsClosedUnderQuotients 𝒟 (inverse_image P F)
+    unfolding inverse_image
+    is_closed_under_quotients_inverse_image P F =
+        IsClosedUnderQuotients.mk λ _ _ f x. prop_of_Epi P _ ⦃epif = Functor.map_epi F f ⦃epif = x⦄⦄
+
+    instance pub is_closed_under_quotients_i_sup {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (P : ι → ObjectProperty (𝒞 ˢᵗ))
+        ⦃cuqP : (i : ι) → IsClosedUnderQuotients 𝒞 (P i)⦄
+        → IsClosedUnderQuotients 𝒞 (⨆ P)
+    is_closed_under_quotients_i_sup P = IsClosedUnderQuotients.mk λ X Y f hf h.
+        (prop_i_sup_iff ⦃𝒞 = 𝒞⦄ P Y).1 (
+          obtain ((prop_i_sup_iff ⦃𝒞 = 𝒞⦄ P X).0 h)
+            λ i hi. ∣ (i, prop_of_Epi (P i) f ⦃epif = hf⦄ hi) ∣₁)
+
+    instance pub is_closed_under_subobjects_top : IsClosedUnderSubobjects 𝒞 ⊤
+    is_closed_under_subobjects_top = IsClosedUnderSubobjects.mk λ X Y f hf h. in_true
+
+    instance pub is_closed_under_quotients_top : IsClosedUnderQuotients 𝒞 ⊤
+    is_closed_under_quotients_top = IsClosedUnderQuotients.mk λ X Y f hf h. in_true
+
+    instance pub is_closed_under_subobjects_is_zero :
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ → IsClosedUnderSubobjects 𝒞 (IsZeroᵖ 𝒞)
+    is_closed_under_subobjects_is_zero =
+        IsClosedUnderSubobjects.mk λ X Y f hf h. enc (IsZero.of_Mono f ⦃monof = hf⦄ (dec h))
+
+    instance pub is_closed_under_quotients_is_zero :
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ → IsClosedUnderQuotients 𝒞 (IsZeroᵖ 𝒞)
+    is_closed_under_quotients_is_zero =
+        IsClosedUnderQuotients.mk λ X Y f hf h. enc (IsZero.of_Epi f ⦃epif = hf⦄ (dec h))
+
+  pub mod IsClosedUnderQuotients where
+    -- A property of objects `ObjectProperty.op P` is closed under quotients iff `P` is closed under
+    -- subobjects, since epimorphisms in `C ᵒᵖ` correspond to monomorphisms in `C`.
+    pub op_iff {ℓ κ} :
         {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        ⦃czP : ContainsZero 𝒞 P⦄
-        → HasZeroObject (FullSubcategoryᶜ 𝒞 P)
-    has_zero_object ⦃𝒞⦄ P = HasZeroObject.intro (
-        obtain (exists_prop_of_ContainsZero P) λ X h. ∣ (record { obj = X; property' = h.1 },
-          IsZero.of_Full_of_Faithful_of_IsZero (ι 𝒞 P) _ h.0) ∣₁)
+        → IsClosedUnderQuotients (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P) ↔ IsClosedUnderSubobjects 𝒞 P
+    unfolding op
+    op_iff P =
+        (λ h. IsClosedUnderSubobjects.mk λ X Y i hi.
+            prop_of_Epi ⦃i = h⦄ (Quiver.Hom-op i) ⦃epif = op_epi_of_mono i ⦃monof = hi⦄⦄,
+          λ h. mk λ X Y f hf.
+            IsClosedUnderSubobjects.prop_of_Mono ⦃i = h⦄ (Quiver.Hom-unop f)
+              ⦃monof = unop_mono_of_epi f ⦃epif = hf⦄⦄)
 
-  from FullSubcategory use has_zero_object as FullSubcategory-has_zero_object
+  pub mod IsClosedUnderSubobjects where
+    -- A property of objects `ObjectProperty.op P` is closed under subobjects iff `P` is closed
+    -- under quotients, since monomorphisms in `C ᵒᵖ` correspond to epimorphisms in `C`.
+    pub op_iff {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+        → IsClosedUnderSubobjects (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P) ↔ IsClosedUnderQuotients 𝒞 P
+    unfolding op
+    op_iff P =
+        (λ h. IsClosedUnderQuotients.mk λ X Y f hf.
+            prop_of_Mono ⦃i = h⦄ (Quiver.Hom-op f) ⦃monof = op_mono_of_epi f ⦃epif = hf⦄⦄,
+          λ h. mk λ X Y i hi.
+            IsClosedUnderQuotients.prop_of_Epi ⦃i = h⦄ (Quiver.Hom-unop i)
+              ⦃epif = unop_epi_of_mono i ⦃monof = hi⦄⦄)
 
-  instance pub contains_zero_min_right {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P Q : ObjectProperty (𝒞 ˢᵗ))
-      ⦃czP : ContainsZero 𝒞 P⦄ ⦃czQ : ContainsZero 𝒞 Q⦄ ⦃cuiQ : IsClosedUnderIsomorphisms 𝒞 Q⦄
-      → ContainsZero 𝒞 (P ⊓ Q)
-  contains_zero_min_right P Q = ContainsZero.mk (
-      obtain (exists_prop_of_ContainsZero {ℓ, κ} P)
-        λ Z h. in_ex Z (in_and (enc h.0) (in_and h.1 (prop_of_IsZero Q h.0))))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub is_closed_under_quotients_opposite_op :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cusP : IsClosedUnderSubobjects 𝒞 P⦄
+        → IsClosedUnderQuotients (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)
+    is_closed_under_quotients_opposite_op P ⦃cusP⦄ = (IsClosedUnderQuotients.op_iff P).1 cusP
 
+    instance pub is_closed_under_subobjects_opposite_op :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuqP : IsClosedUnderQuotients 𝒞 P⦄
+        → IsClosedUnderSubobjects (𝒞 ᵒᵖᶜ) (op (𝒞 ˢᵗ) P)
+    is_closed_under_subobjects_opposite_op P ⦃cuqP⦄ = (IsClosedUnderSubobjects.op_iff P).1 cuqP
+
+  pub mod IsClosedUnderQuotients where
+    -- A property of objects `ObjectProperty.unop Q` is closed under quotients iff `Q` is closed
+    -- under subobjects.
+    pub unop_iff {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        (Q : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ))
+        → IsClosedUnderQuotients 𝒞 (unop (𝒞 ˢᵗ) Q) ↔ IsClosedUnderSubobjects (𝒞 ᵒᵖᶜ) Q
+    unfolding op unop
+    unop_iff ⦃𝒞⦄ Q = Iff.symm (IsClosedUnderSubobjects.op_iff (unop (𝒞 ˢᵗ) Q))
+
+  pub mod IsClosedUnderSubobjects where
+    -- A property of objects `ObjectProperty.unop Q` is closed under subobjects iff `Q` is closed
+    -- under quotients.
+    pub unop_iff {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        (Q : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ))
+        → IsClosedUnderSubobjects 𝒞 (unop (𝒞 ˢᵗ) Q) ↔ IsClosedUnderQuotients (𝒞 ᵒᵖᶜ) Q
+    unfolding op unop
+    unop_iff ⦃𝒞⦄ Q = Iff.symm (IsClosedUnderQuotients.op_iff (unop (𝒞 ˢᵗ) Q))
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub is_closed_under_quotients_unop :
+        (Q : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ)) ⦃cusQ : IsClosedUnderSubobjects (𝒞 ᵒᵖᶜ) Q⦄
+        → IsClosedUnderQuotients 𝒞 (unop (𝒞 ˢᵗ) Q)
+    is_closed_under_quotients_unop Q ⦃cusQ⦄ = (IsClosedUnderQuotients.unop_iff Q).1 cusQ
+
+    instance pub is_closed_under_subobjects_unop :
+        (Q : ObjectProperty (𝒞.to_category_struct ᵒᵖˢ)) ⦃cuqQ : IsClosedUnderQuotients (𝒞 ᵒᵖᶜ) Q⦄
+        → IsClosedUnderSubobjects 𝒞 (unop (𝒞 ˢᵗ) Q)
+    is_closed_under_subobjects_unop Q ⦃cuqQ⦄ = (IsClosedUnderSubobjects.unop_iff Q).1 cuqQ
+
+pub from ObjectProperty.IsClosedUnderSubobjects use
+    encodes as ObjectProperty-IsClosedUnderSubobjects-encodes,
+    mere as ObjectProperty-IsClosedUnderSubobjects-mere
 pub from ObjectProperty use
-    contains_zero_opposite_op as ObjectProperty-contains_zero_opposite_op,
-    contains_zero_unop as ObjectProperty-contains_zero_unop,
-    contains_zero_min_right as ObjectProperty-contains_zero_min_right
-pub from ObjectProperty.FullSubcategory use
-    has_zero_object as ObjectProperty-FullSubcategory-has_zero_object
-
-pub mod Functor where
-  -- Given a functor `F : 𝒞 ⥤ 𝒟`, this is the property of objects of `C`
-  -- satisfied by those `X : C` such that `IsZero (F.obj X)`.
-  abbrev pub kernel {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟)
-      → ObjectProperty (𝒞 ˢᵗ)
-  kernel ⦃𝒟⦄ F = ObjectProperty.inverse_image (IsZeroᵖ 𝒟) F
+    is_closed_under_isomorphisms_of_subobjects as ObjectProperty-is_closed_under_isomorphisms_of_subobjects,
+    is_closed_under_subobjects_inverse_image as ObjectProperty-is_closed_under_subobjects_inverse_image,
+    is_closed_under_subobjects_i_sup as ObjectProperty-is_closed_under_subobjects_i_sup,
+    is_closed_under_isomorphisms as ObjectProperty-is_closed_under_isomorphisms,
+    is_closed_under_quotients_inverse_image as ObjectProperty-is_closed_under_quotients_inverse_image,
+    is_closed_under_quotients_i_sup as ObjectProperty-is_closed_under_quotients_i_sup,
+    is_closed_under_subobjects_top as ObjectProperty-is_closed_under_subobjects_top,
+    is_closed_under_quotients_top as ObjectProperty-is_closed_under_quotients_top,
+    is_closed_under_subobjects_is_zero as ObjectProperty-is_closed_under_subobjects_is_zero,
+    is_closed_under_quotients_is_zero as ObjectProperty-is_closed_under_quotients_is_zero,
+    is_closed_under_quotients_opposite_op as ObjectProperty-is_closed_under_quotients_opposite_op,
+    is_closed_under_subobjects_opposite_op as ObjectProperty-is_closed_under_subobjects_opposite_op,
+    is_closed_under_quotients_unop as ObjectProperty-is_closed_under_quotients_unop,
+    is_closed_under_subobjects_unop as ObjectProperty-is_closed_under_subobjects_unop
+pub from ObjectProperty.IsClosedUnderQuotients use
+    encodes as ObjectProperty-IsClosedUnderQuotients-encodes,
+    mere as ObjectProperty-IsClosedUnderQuotients-mere

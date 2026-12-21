@@ -1,24 +1,38 @@
 -- expect: accept-with-axioms
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: thrice -> ◌+◌
--- message: to-the-left -> ◌+◌
--- message: addZero -> ◌+◌
--- An axiom's name may be an operator, and a fixity line speaks of it as of any other (docs/surface-syntax.md §2.2): `a + b + c` is read
--- to the left, which `to-the-left` holds by `refl`, since two calls of an axiom are equal when their arguments are. A section of it
--- is its λ.
+-- message: point -> Carrier
+-- message: Chain -> Carrier
+-- message: Pointed -> Carrier
+-- message: length -> Carrier
+-- message: one -> Carrier
+-- message: one -> point
+-- message: first -> point
+-- A `data` and a `record` whose fields lie in an axiom's type rest on the axiom, and so does what is defined over them:
+-- `length` matches on `Chain` and names no axiom itself. A projection from a record value computes as ever,
+-- and stops at the axiom: `first` holds by `refl`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-axiom ◌+◌ : ℕ → ℕ → ℕ
+axiom Carrier : Type 0
 
-abbrev thrice : ℕ → ℕ
-thrice n = n + n + n
+axiom point : Carrier
 
-abbrev to-the-left : (a b c : ℕ) → Id ℕ (a + b + c) ((a + b) + c)
-to-the-left a b c = refl
+data Chain : Type 0 where
+  end : Chain
+  link : Carrier → Chain → Chain
 
-abbrev addZero : ℕ → ℕ
-addZero = (◌+ zero)
+record Pointed : Type 0 where
+  here : Carrier
+  rest : Chain
+
+abbrev length : Chain → ℕ
+length end = zero
+length (link c cs) = suc (length cs)
+
+abbrev one : Pointed
+one = record { here = point ; rest = link point end }
+
+abbrev first : Id Carrier one.here point
+first = refl

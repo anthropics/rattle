@@ -1,84 +1,114 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A desk by a window. Lengths are in millimeters, and colors are from 0 to 1.
+//! A globe of the stars in brass rings.
 
-mod armillary;
-mod books;
-mod cloth;
-mod numerals;
-mod set;
-mod study;
-mod teapot;
-mod texture;
-mod trinkets;
-mod watch;
-
-use crate::desk::set::{Set, place};
-use crate::tools::props::rgb;
+use crate::desk::numerals::{hours, ticks};
+use crate::desk::set::{BRASS, GOLD, INK, Set, paint};
+use crate::desk::texture::cloud;
+use crate::tools::curves::spline;
 use crate::tools::random::Random;
-use crate::tools::ties::untie;
-use crate::tools::vector::{Frame, UP, V, v};
-use optics::{Camera, Color, Scene, Sun};
+use crate::tools::vector::{Frame, UP, V, circle, v};
 
-const SUN: V = v(-1000.0, 430.0, 330.0);
-const SUNLIGHT: Color = rgb(236, 184, 132);
-const SKY: Color = rgb(158, 174, 200);
+const GLOBE: f64 = 33.0;
 
-pub fn scene(width: u16, height: u16) -> Scene {
-    let mut set = Set {
-        things: Vec::new(),
-        random: Random(0),
-    };
-    arrange(&mut set);
+/// The outline of the turned foot, from the top.
+const FOOT: [V; 15] = [
+    v(3.0, 39.0, 0.0),
+    v(6.5, 37.0, 0.0),
+    v(3.6, 34.0, 0.0),
+    v(4.4, 29.0, 0.0),
+    v(8.5, 23.0, 0.0),
+    v(7.5, 19.0, 0.0),
+    v(4.6, 16.5, 0.0),
+    v(7.0, 13.0, 0.0),
+    v(14.0, 10.5, 0.0),
+    v(17.0, 10.0, 0.0),
+    v(21.0, 8.8, 0.0),
+    v(24.5, 6.0, 0.0),
+    v(26.0, 4.0, 0.0),
+    v(28.0, 3.4, 0.0),
+    v(30.0, 3.0, 0.0),
+];
 
-    let camera = camera(v(130.0, 305.0, 900.0), v(20.0, 53.0, 0.0));
-    let sun = Sun {
-        center: place(SUN),
-        radius: 470,
-        color: SUNLIGHT,
-    };
-    Scene {
-        things: untie(set.things),
-        sun,
-        sky: SKY,
-        camera,
-        width,
-        height,
-        noise: set.random.throws(),
+pub fn build(set: &mut Set, stand: Frame) {
+    set.skin(0.36, 2.0, |a, b| {
+        let outline = spline(&FOOT, b);
+        let p = stand.at(circle(a) * outline.x + UP * outline.y);
+        (p, BRASS.tarnished(p))
+    });
+    set.ring(stand.raised(2.0), 30.0, 2.2, BRASS);
+    set.beads(stand.raised(4.6), 26.7, 0.9, BRASS);
+    set.ring(stand.raised(16.3), 5.0, 1.2, BRASS);
+
+    let (center, facing) = (stand.at(UP * 92.0), circle(0.29));
+    let meridian = Frame::new(center, facing, 0.0);
+    let sky = Frame::new(center, UP - meridian.x * 0.55, 0.0);
+    band(set, meridian, 50.5, v(3.2, 0.0, 0.0));
+    band(set, stand.raised(92.0), 57.5, v(3.4, 0.0, 0.0));
+    let zodiac = Frame::new(center, facing * -0.3 - sky.y, 0.0);
+    band(set, zodiac, 45.0, v(0.0, -4.0, 0.0));
+    for turns in [0.1, 0.35] {
+        let hoop = Frame::new(center, sky.at(circle(turns)) - center, 0.0);
+        set.ring(hoop, 43.0, 0.9, BRASS);
+    }
+    for height in [-38.0, 38.0] {
+        set.ring(sky.raised(height), 20.1, 0.8, BRASS);
+    }
+    set.tube(400, BRASS, |t| (sky.at(UP * (120.0 * t - 56.0)), 1.3));
+    set.ball(sky.at(UP * 58.0), 3.2, BRASS);
+    set.ball(sky.at(UP * -56.5), 2.4, BRASS);
+    globe(set, sky);
+}
+
+/// An engraved hoop. `half` leads from its middle to an edge, outward and up.
+fn band(set: &mut Set, frame: Frame, reach: f64, half: V) {
+    let normal = v(-half.y, half.x, 0.0).unit();
+    set.skin(0.22, 0.8, |a, b| {
+        let q = half * (2.0 * b - 1.0) + normal * 0.8;
+        let p = frame.at(circle(a) * (reach + q.x) + UP * q.y);
+        let scale = b > 0.62 && ticks(a, 180.0, 0.25) || ticks(a + 1.0 / 24.0, 12.0, 0.02);
+        let cut = scale || (b - 0.62).abs() < 0.025 || hours(a, reach / 2.2, (b - 0.34) / 0.2);
+        (
+            p,
+            if cut {
+                INK
+            } else {
+                BRASS.gloss(0.93).tarnished(p)
+            },
+        )
+    });
+    for edge in [half, half * -1.0] {
+        set.ring(frame.raised(edge.y), reach + edge.x, 0.95, BRASS);
     }
 }
 
-fn arrange(set: &mut Set) {
-    let level = |x, y, z, turns| Frame::new(v(x, y, z), UP, turns);
-    let (green, brown) = (v(0.07, 0.085, 0.074), v(0.115, 0.058, 0.041));
-    study::build(set);
-    let lower = level(128.0, 0.0, 38.0, -0.075);
-    books::book(set, lower, v(185.0, 31.0, 125.0), green);
-    let upper = level(143.0, 31.0, 6.0, -0.025);
-    books::book(set, upper, v(160.0, 25.0, 105.0), brown);
-    teapot::build(set, level(22.0, 77.0, -70.0, 0.0));
-    let stand = level(-146.0, 2.5, 50.0, 0.0);
-    cloth::napkin(set, level(-272.0, 0.0, 308.0, -0.115), stand.origin);
-    armillary::build(set, stand);
-    cloth::purse(set, level(166.0, 0.0, 112.0, 0.04));
-    let propped = Frame::new(v(38.0, 25.6, 134.0), v(-0.2, 0.6, 0.77), -0.07);
-    watch::build(set, propped);
-    trinkets::coins(set);
-    let tilted = Frame::new(v(-84.0, 2.0, 224.0), v(-0.025, 1.0, 0.0), -0.055);
-    trinkets::key(set, tilted);
-    trinkets::inkpot(set, level(212.0, 56.0, -52.0, 0.0));
-}
-
-fn camera(eye: V, target: V) -> Camera {
-    let ahead = (target - eye).unit();
-    let side = ahead.cross(UP).unit();
-    let (right, down) = (side * 640.0, ahead.cross(side) * 360.0);
-    let corner = ahead * 1135.0 - (right + down) * 0.5;
-    Camera {
-        eye: place(eye),
-        corner: place(corner),
-        right: place(right),
-        down: place(down),
-    }
+fn globe(set: &mut Set, sky: Frame) {
+    set.random = Random(4000);
+    let stars: Vec<(Frame, f64)> = (0..260)
+        .map(|_| {
+            let way = set.direction();
+            let star = Frame::new(sky.origin + way * GLOBE, way, set.pick(0.0, 1.0));
+            (star, set.pick(0.0, 1.0))
+        })
+        .collect();
+    set.skin(0.22, 0.7, |a, b| {
+        let arc = circle(0.5 * b);
+        let p = sky.at((circle(a) * arc.z + UP * arc.x) * GLOBE);
+        let grid = ticks(a, 12.0, 0.014 / arc.z) || ticks(b, 6.0, 0.014);
+        let star = stars.iter().any(|&(star, size)| {
+            let d = p - star.origin;
+            let rays = || d.dot(star.x).abs().sqrt() + d.dot(star.z).abs().sqrt();
+            d.dot(d) < 9.0 && rays() < 0.85 + size.powi(3)
+        });
+        let blue = paint(v(0.034, 0.074, 0.165) * (1.0 + 0.6 * cloud(p * 0.12, 5))).gloss(0.68);
+        (
+            p,
+            if grid || star {
+                GOLD.gloss(0.7).tarnished(p)
+            } else {
+                blue
+            },
+        )
+    });
 }

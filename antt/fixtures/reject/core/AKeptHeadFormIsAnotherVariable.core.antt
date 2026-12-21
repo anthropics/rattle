@@ -1,17 +1,29 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `c` has kept its head form `x`. Past the decisions in place it meets `y`, and may not be replaced by it.
+-- `p.a` equals `q.a` where `i = 0`. The kept pair does not answer `p.u` against `q.u`, which η decides, and must not answer `p.b` against `q.b` after it.
+-- `id w` against `w` spends the decisions that a step makes in place, so the later pairs wait on the stack.
 
-data Nat : Type 0 where
-  zero : Nat
-  suc : Nat → Nat
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-id : (A : Type 0) → A → A
-id = λ A x. x
+W1 : Type 0
+W1 = {a : {}; b : {}; c : {}; d : {}}
 
-R : Type 0
-R = {u0 : {}; u1 : {}; u2 : {}; u3 : {}; u4 : {}; u5 : {}; u6 : {}; u7 : {}; u8 : {}; u9 : {}; u10 : {}; u11 : {}; u12 : {}; u13 : {}; u14 : {}; u15 : {}; u16 : {}; u17 : {}; u18 : {}; u19 : {}; u20 : {}; u21 : {}; u22 : {}; u23 : {}; u24 : {}; u25 : {}; u26 : {}; u27 : {}; u28 : {}; u29 : {}; u30 : {}; u31 : {}; u32 : {}; u33 : {}; u34 : {}; u35 : {}; u36 : {}; u37 : {}; u38 : {}; u39 : {}; u40 : {}; u41 : {}; u42 : {}; u43 : {}; u44 : {}; u45 : {}; u46 : {}; u47 : {}; u48 : {}; u49 : {}; u50 : {}; u51 : {}; u52 : {}; u53 : {}; u54 : {}; u55 : {}; u56 : {}; u57 : {}; u58 : {}; u59 : {}; u60 : {}; u61 : {}; u62 : {}; u63 : {}; u64 : {}; u65 : {}; u66 : {}; u67 : {}; u68 : {}; u69 : {}; n : Nat}
+W2 : Type 0
+W2 = {a : W1; b : W1; c : W1; d : W1}
 
-bad : (x y : R) → (P : R → R → Type 0) → let c : R = id R x in P c c → P x y
-bad = λ x y P h. h
+W : Type 0
+W = {a : W2; b : W2; c : W2; d : W2}
+
+id : W → W
+id = λ w. w
+
+T : Type 0
+T = {a : ℕ; b : ℕ}
+
+bad : (w : W) (m n : ℕ) (e : Path ℕ m n) (i : 𝕀) (line : Ext (l. ℕ → {a : ℕ; u : {}; b : ℕ}) []) (l : 𝕀) (P : W → {} → ℕ → Type 0) (Q : ℕ → Type 0)
+  → let y : ℕ → {a : ℕ; u : {}; b : ℕ} = line @ l in let p : {a : ℕ; u : {}; b : ℕ} = y (e @ i) in let q : {a : ℕ; u : {}; b : ℕ} = y m in
+    (([i = 0] → Q p.a) → P (id w) p.u p.b) → ([i = 0] → Q q.a) → P w q.u q.b
+bad = λ w m n e (i : 𝕀) line (l : 𝕀) P Q k. k

@@ -1,34 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The names that statements about opaque types cite.
+-- Members of the impls that the language gives, at the level of their bounds.
 
-mod Opaque {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleDescriptions.DataType {𝓁} use instance_id
-from RattleGenerated.Prelude use None, Option, Pending, Poll, Ready, Some
-from RattleLanguage.Types use Concrete, Declarations, instance_of, to_args
-from RattleOwnership.Builtin {𝓁} use field_names
-from RattleOwnership.Formula {𝓁} use Definition
-from RattleOwnership.Name {𝓁} use Name, args, fixed, item
-from std.List use List
+from RattleOwnership.Model use Model
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
--- The instance that is in scope.
-abbrev pub the : (A : Type (𝓁 + 1)) ⦃it : A⦄ → A
-the _ ⦃it⦄ = it
+-- ---- What dropping a tuple or an array shows
 
-abbrev pub Ownership : Type (𝓁 + 1)
-Ownership = Declarations → Name → Definition
+abbrev pub ShowsNothing {κ} : {A : Type 0} → A → Type κ
+ShowsNothing _ = Unit
 
--- It is invariant in everything. Its rule for `Send` reads the type parameters.
-abbrev pub opaque_name :
-    (id levels : ℕ) (generic_args : List Concrete) (parameters : List Name) (arguments : Name)
-    → Name
-opaque_name id levels generic_args parameters arguments =
-    item (instance_of id (to_args generic_args)) (instance_id id levels)
-      (fixed (args (field_names parameters) arguments))
+abbrev pub OfBoth {κ} : {A B : Type 0} → (A → Type κ) → (B → Type κ) → A × B → Type κ
+OfBoth First Second both = First both.0 × Second both.1
 
--- The logic doesn't know `Poll`, and sees one as an `Option`.
-abbrev pub output_of : {T : Type 0} → Poll T → Option T
-output_of Pending = None
-output_of (Ready output) = Some output
+abbrev pub SeenAs {κ} : {A B : Type 0} → (A → B) → (B → Type κ) → A → Type κ
+SeenAs view Holds it = Holds (view it)
+
+abbrev pub Each {κ} : {A : Type 0} → (A → Type κ) → List A → Type κ
+Each _ [] = Unit
+Each Holds (first ∷ rest) = Holds first × Each Holds rest
+
+-- ---- A function pointer's `post` as an `FnMut`
+
+abbrev pub leaving_it_alone {κ} : {Arguments Output : Type 0}
+    → (Model → Arguments → Output → Type κ)
+    → Model
+    → Arguments
+    → Output
+    → (after : Model) → Type κ
+leaving_it_alone post it arguments result after = post it arguments result × (after ≡ it)

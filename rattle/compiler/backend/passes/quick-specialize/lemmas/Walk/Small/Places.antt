@@ -1,555 +1,447 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each case of `copy_access`, from the contracts of what it calls.
+-- The template that `specialize` copies, at its arguments.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.specializer.specs.Internal.Building use
-    AddsNoLeaf, DoesIf, IsAccess, KeepsKnowledge, state_of
-from Rattle.specializer.specs.Internal.Codes use IsValuedIn
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.specializer.specs.Internal.Building use callee_at
+use Rattle.specializer.specs.Internal.Codes
+from Rattle.specializer.specs.Internal.Codes use
+    AreKnown, AreMeant, AreUsable, IsInstance, IsListed, IsSpelled, IsTemplate
 from Rattle.specializer.specs.Internal.Copying use
-    ClosesBase, ClosesTerm, CopiesRow, IsHeld, IsKnownAddress, Job, Means, ReachesPart, Source,
-    bound_in, declarations, frame_in, part_type
-from Rattle.specializer.specs.Internal.Stock use IfFolds, IsFoldedAddress, NamesTerm
-from Rattle.specializer.specs.Internal.Tables use
-    HasFlags, flags_of, has_folds, instruction_of, names_place, op_of
-from Rattle.specializer.specs.Internal.Terms.Steps use HasValue
-from Rattle.specializer.specs.Lemmas.Builder.Terms use
-    count_of, folds_alike, more_terms, names_alike, names_found, still_a_term, still_has_value,
-    still_names
-from Rattle.specializer.specs.Lemmas.Sweep.Rows use flags_tell
-from Rattle.specializer.specs.Lemmas.Sweep.Sweeping use as_store
-from Rattle.specializer.specs.Lemmas.Terms.Growing use still_value
-from Rattle.specializer.specs.Lemmas.Walk.Accesses use
-    IsPlaceRow, NamesType, by_address, by_load, by_store
-from Rattle.specializer.specs.Lemmas.Walk.Closing use closed_means, is_evaluated
-from Rattle.specializer.specs.Lemmas.Walk.Copies use
-    Copied, Given, IsPrepared, at_first, closing, copies_row, first_is, has_operands, mentions,
-    same_c, same_folds, same_op, same_ty, second_is, then
-from Rattle.specializer.specs.Lemmas.Walk.Keeping use still_means
-from Rattle.specializer.specs.Lemmas.Walk.Preparing use by_terms, does_step, is_prepared
-from Rattle.specializer.specs.Lemmas.Walk.Rows use is_listed, operand_is_earlier
-from Rattle.specializer.specs.Lemmas.Walk.Sources use row_in, row_is_listed
-from Rattle.specializer.specs.Lemmas.Walk.Stepping use no_step
+    CanClose, IsEvaluated, IsFrameOf, Job, Means, Source, declarations, start
+from Rattle.specializer.specs.Internal.Core use bodies_in, lasting_in, reading_in
+from Rattle.specializer.specs.Internal.Graph use HasValues
+use Rattle.specializer.specs.Internal.Terms.Meaning
+from Rattle.specializer.specs.Internal.Terms.Meaning use
+    Graph as Heads, Head, Meant, Scope, as_value, bound_by, built, closed, counted, is_type, meant,
+    of_value, scope_at, value_in, valued
+use Rattle.specializer.specs.Internal.Terms.Steps
+from Rattle.specializer.specs.Internal.Terms.Steps use Grows
+from Rattle.specializer.specs.Internal.Terms.Table use
+    AreFiled, HasKind, HasRecord, IsGraph, IsTable, graph_of, within
+from Rattle.specializer.specs.Internal.Walking use CanWalk
+from Rattle.specializer.specs.Lemmas.Sessions.Records use calls_records
+from Rattle.specializer.specs.Lemmas.Terms.Growing use long_graph, still_value
+from Rattle.specializer.specs.Lemmas.Terms.Kinds use function_means, kind_of_value, value_has_kind
+use Rattle.specializer.specs.Lemmas.Terms.Lists
+from Rattle.specializer.specs.Lemmas.Terms.Lists use at_within, span_long, traversed_at
+from Rattle.specializer.specs.Lemmas.Terms.Meanings use callee_means, meant_by_values, meant_inside
+from Rattle.specializer.specs.Lemmas.Terms.Recorded use is_recorded
+from Rattle.specializer.specs.Lemmas.Terms.Writing use can_write, scalar_form
+from Rattle.specializer.specs.Lemmas.Walk.Closing use scalar_means
 from Rattle.specializer.specs.Types.Builder use Builder
 from Rattle.specializer.specs.Types.Graph use Graph
 from Rattle.specializer.specs.Types.Terms use Terms
 from Rattle.specializer.specs.Types.WalkWalker use Walker
 from Rattle.specializer.types use
-    code-Instruction as Row-Instruction, code-Op as Kind, terms-Environment as Environment,
-    walk-Frame as Own-Frame
-from Rattle.specializer_rules.specs.Alike use IsFolded, has_place
-from Rattle.specializer_rules.specs.Building use can_be_read, has_list
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Operands use first_is_listed
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Reaching use stepped
-from Rattle.specializer_rules.specs.Moves use Assigned, Stored
-from Rattle.specializer_rules.specs.Open use row
-from RattleDenotation.Context use Context
+    code-Code as Code, table-Span as Span, terms-Environment as Environment, terms-Kind as Kind,
+    walk-Frame as Own-Frame, walk-Returns as Returns
+from Rattle.specializer_rules.specs.Writable use CanWrite
 from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use is_some, is_some as is_given
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete, array_of, simd_of
-from RattleLists.Cases use not_none, same_found
-from RattleSpecializer.Code use Instruction, Op, is_address, reached, reads_a
-from RattleSpecializer.Meaning use
-    Frame, PointsTo, Steps, at, by_folding, by_pointer, to_element, to_field, to_further
-from native.Bool use ltb
-from native.List use length
-from std.Bool use false, false≢true, true
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option as Maybe, none as None, some, some as Some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Options use is_some, traverse, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete, Declarations, array_of, as_const, concrete_type, simd_of
+from RattleLanguage.Value use Callee
+from RattleLemmas.Options use IfSome, MatchOption
+from RattleLists.Cases use is_there, not_none, same_found, same_some
+from RattleLists.Elements use at_below, is_below, or_is
+from RattleLists.Members use at_in, in_at
+from RattleMirOptimizer.Copying use Instances
+use RattleSpecializer.Code as Theory
+from RattleSpecializer.Code use Reading, by_itself, reached, slice
+from RattleSpecializer.Proofs.Spans use of_slice
+from RattleSpecializer.Specialized use AreInstances, IsVersion
+from RattleTables.Table use IsIn
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or, length
+from std.Bool use false, false≢true, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option as Maybe, none, none as None, some, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-plain_flags : (op : Op) → has_folds (flags_of op) ≡ false
-plain_flags Op.nothing = refl
-plain_flags _ = refl
+abbrev IsTypeIn : Meant → Type 0
+IsTypeIn it = (own : Concrete) × (it ≡ of_value own) × (is_type (kind_of_value own) ≡ true)
 
-only_addresses_fold : (it : Row-Instruction)
-    → HasFlags it
-    → (instruction_of it).folds ≡ true
-    → is_address (op_of it.op) ≡ true
-only_addresses_fold it (inl plain) folds =
-    absurd (false≢true (sym (plain_flags (op_of it.op)) ∙ rw plain at folds))
-only_addresses_fold _ (inr (inl (_, pure))) folds = absurd (false≢true (rw pure at folds))
-only_addresses_fold _ (inr (inr (address, _))) _ = address
+counts_a_type : (make : Concrete → ℕ → Concrete) (values : List Concrete) (it : Meant)
+    → ((first : Concrete) (count : ℕ) → is_type (kind_of_value (make first count)) ≡ true)
+    → valued (counted make values) ≡ some it
+    → IsTypeIn it
+counts_a_type make [ first, count ] _ typed p =
+    let (_, made, is) = bind_found (counted make [ first, count ]) _ p in
+    let (n, _, same) = bind_found (as_const count) _ made in
+    (make first n, rw (← same_some is, ← same_some same) refl, typed first n)
+counts_a_type _ [] _ _ never = absurd (not_none never)
+counts_a_type _ [ _ ] _ _ never = absurd (not_none never)
+counts_a_type _ (_ ∷ _ ∷ _ ∷ _) _ _ never = absurd (not_none never)
 
-pub place_kind : (op : Op) → has_place op ≡ true → (reads_a op ≡ true) × (has_list op ≡ false)
-place_kind Op.load _ = (refl, refl)
-place_kind Op.variant_at _ = (refl, refl)
-place_kind Op.store _ = (refl, refl)
-place_kind Op.field _ = (refl, refl)
-place_kind Op.element _ = (refl, refl)
-place_kind Op.further _ = (refl, refl)
-place_kind _ never = absurd (false≢true never)
+builds_a_type : (head : Head) (kind : Kind) (values : List Concrete) (it : Meant)
+    → is_type kind ≡ true
+    → built (record head { kind = kind }) values ≡ some it
+    → IsTypeIn it
+builds_a_type head Kind.Scalar _ _ _ p =
+    let (own, made, is) =
+      bind_found (get_elem? Meaning.scalars head.payload >>= concrete_type x86_64 [])
+        (λ x. some (of_value x)) p in
+    let (_, form, _) = scalar_form head.payload own (rw made refl) in
+    (own, sym (same_some is), rw form refl)
+builds_a_type _ Kind.MaybeUninit (inner ∷ _) _ _ p = (_, sym (same_some p), refl)
+builds_a_type _ Kind.MaybeUninit [] _ _ never = absurd (not_none never)
+builds_a_type _ Kind.Array values it _ p = counts_a_type array_of values it (λ _ _. refl) p
+builds_a_type _ Kind.Simd values it _ p = counts_a_type simd_of values it (λ _ _. refl) p
+builds_a_type _ Kind.Named _ _ _ p = (_, sym (same_some p), refl)
+builds_a_type _ _ _ _ never _ = absurd (false≢true never)
 
-is_access : (it : Row-Instruction) (op : Kind)
-    → it.op ≡ op
-    → (has_place (op_of op) ≡ true) × (is_address (op_of op) ≡ false)
-    → IsAccess it
-is_access _ Kind.Load is _ = inl is
-is_access _ Kind.VariantAt is _ = inr (inl is)
-is_access _ Kind.Store is _ = inr (inr is)
-is_access _ Kind.Field _ (_, never) = absurd (false≢true (sym never))
-is_access _ Kind.Element _ (_, never) = absurd (false≢true (sym never))
-is_access _ Kind.Further _ (_, never) = absurd (false≢true (sym never))
-is_access _ _ _ (never, _) = absurd (false≢true never)
+means_a_type : (scope : Scope) {graph : Heads} (term : ℕ) (it : Meant)
+    → IsGraph graph
+    → HasKind graph term (λ kind. is_type kind ≡ true)
+    → meant scope graph term ≡ some it
+    → IsTypeIn it
+means_a_type scope {graph} term it is_graph (head, there, typed) means =
+    let (values, _, made) = bind_found (traverse (value_in scope graph) head.arguments) _ (
+      sym (meant_by_values scope graph term head is_graph there λ p. false≢true (rw p at typed))
+      ∙ means) in
+    builds_a_type head head.kind values it typed (rw (unreduced head.kind typed) at made)
+  where
+    unreduced : (kind : Kind) → is_type kind ≡ true → Meaning.is_reduced kind ≡ false
+    unreduced Kind.Part never = absurd (false≢true never)
+    unreduced Kind.Method never = absurd (false≢true never)
+    unreduced Kind.Apply never = absurd (false≢true never)
+    unreduced _ _ = refl
 
-same_part : (context : Context) (step : Row-Instruction) (op : Kind) (whole : Concrete)
-    → step.op ≡ op
-    → stepped context (instruction_of step) whole ≡ part_type context.declarations step whole
-same_part _ _ Kind.Element (array_of _ _) is = rw is refl
-same_part _ _ Kind.Element (simd_of _ _) is = rw is refl
-same_part _ _ Kind.Element _ is = rw is refl
-same_part _ _ _ _ is = rw is refl
+pub arguments_are_written :
+    {all : Declarations} (terms : Terms) (term : ℕ) (arguments : List Concrete)
+    → IsTable all terms
+    → bound_by (graph_of terms) term ≡ some arguments
+    → (it : Concrete) → IsIn it arguments
+    → CanWrite all.target it
+arguments_are_written terms term arguments table bound it listed =
+    let (head, _, values) = bind_found (get_elem? (graph_of terms) term) _ bound in
+    let (index, there) = at_in arguments listed in
+    let (argument, _, value) =
+      bind_found (get_elem? head.arguments index) _ (
+        sym (traversed_at (value_in closed (graph_of terms)) head.arguments index values)
+        ∙ there) in
+    can_write terms table argument it value
 
-mod _ (it : Frame) where
-  starts_from : {value term : ℕ} {place : Mir.Place}
-      → PointsTo it value term place
-      → ((own : Concrete) × (it.reading.value term ≡ some own)
-          × (is_some (layout_of it.context.declarations own) ≡ true))
-        ⊎ (IsFolded it value
-            × (term ≡ (at it value).ty)
-            × (base : Mir.Place) × Steps it (at it value) base)
-  starts_from (by_pointer _ (own, has, _, _, laid)) = inl (own, has, laid)
-  starts_from (by_folding small folds steps _) = inr ((small, folds), refl, _, steps)
+pub usable_is_meant :
+    {all : Declarations} {graph : Heads} {instance count : ℕ} (store : Theory.Store) (code : Code)
+    (values : List ℕ)
+    → IsGraph graph
+    → (usable : AreUsable all graph instance store.lists code count values)
+    → AreMeant all (scope_at all all.limits.max_type_depth usable.arguments) graph store code
+usable_is_meant {all} {graph} store code values is_graph usable position term there =
+    let scope = scope_at all all.limits.max_type_depth usable.arguments in
+    let inside : position < code.terms.len =
+      omega only (is_below (within store.lists code.terms) position there,
+        span_long store.lists code.terms usable.are_inside.0) in
+    let is_term =
+      or_is store.lists (code.terms.start + position) 0
+        (sym (at_within store.lists code.terms position inside) ∙ there) in
+    let value = get_or values position 0 in
+    let (evaluates, can) = usable.each position inside in
+    let same : meant scope graph term ≡ meant closed graph value =
+      rw (← is_term) (evaluates usable.arguments usable.has_arguments).same in
+    let laid = λ (typed : HasKind graph value λ kind. is_type kind ≡ true).
+      let (own, has, layout) = can.as_type typed in
+      let found : value_in scope graph term ≡ some own = ap (λ x. x >>= as_value) same ∙ has in
+      let it : (x : Concrete) × (value_in scope graph term ≡ some x)
+          × (is_some (layout_of all x) ≡ true) =
+        (own, found, layout) in
+      it in
+    (rw same can.means,
+      elim [
+        | inl typed ↦
+            let (x, means) = is_there _ can.means in
+            let (own, is, kind) = means_a_type scope term x is_graph typed (same ∙ means) in
+            let (head, found) = at_below graph value (meant_inside closed graph value means) in
+            laid (head, found,
+              rw (value_has_kind value head own is_graph found (rw (means, is) refl)) kind)
+        | inr listed ↦
+            let (other, found, typed) = usable.types position listed in
+            laid (rw (or_is values position 0 found) typed)
+      ])
 
-  has_base : {step : Instruction} {place : Mir.Place}
-      → Steps it step place
-      → (base : Mir.Place) × PointsTo it step.a step.c base
-  has_base (to_field _ points) = (_, points)
-  has_base (to_element _ points _) = (_, points)
-  has_base (to_further _ points _) = (_, points)
+abbrev pub source_of : {g : Graph} (job : Job g) (code : Code) (reading : Reading)
+    → IsSpelled (lasting_in (start job)) reading code (declarations job)
+    → Source job
+source_of _ code reading spelled = record { reading = reading; code = code; spelled = spelled }
 
-pub is_there : (found : Maybe Environment)
-    → true ≡ is_given found
-    → (environment : Environment) × (found ≡ Some environment)
-is_there (Some environment) _ = (environment, refl)
-is_there None never = absurd (false≢true (sym never))
+pub record IsSetUp {g : Graph} (job : Job g) (w : Walker) (code : Code)
+    (environment : Maybe Environment) (callee : Callee) : Type 1 where
+  pub reading : Reading
+  pub spelled : IsSpelled (lasting_in (start job)) reading code (declarations job)
+  pub is_frame : (later : Walker) (own : Own-Frame)
+      → (own.code ≡ code.instructions.start)
+        × (own.environment ≡ environment)
+        × (own.returns ≡ Returns.Itself)
+      → (later.known ≡ w.known)
+        × (w.sleeps ≡ true → later.sleeps ≡ true)
+        × (w.asks ≡ true → later.asks ≡ true)
+      → IsFrameOf job (source_of job code reading spelled) later own
+  pub can_close : (own : Own-Frame)
+      → own.environment ≡ environment
+      → CanClose job (source_of job code reading spelled) own code.result
+        × ((term : ℕ)
+            → IsIn term
+                (slice (lasting_in (start job)).lists code.variables.start code.variables.len)
+            → CanClose job (source_of job code reading spelled) own term)
+  pub scalars : (terms : Terms)
+      → IsTable (declarations job) terms × Grows job.first terms
+      → (term : ℕ) → term < 20
+      → Means job (source_of job code reading spelled) terms term term
+  pub is_version : (instances : Instances)
+      → AreInstances job.program instances
+      → IsVersion job.program instances callee spelled.f
+  pub apart : w.sleeps && w.asks ≡ false
 
-is_missing : (found : Maybe Environment) → false ≡ is_given found → found ≡ None
-is_missing (Some _) never = absurd (false≢true never)
-is_missing None _ = refl
+mod _ {g : Graph} (job : Job g) (b : Builder) (w : Walker) (code : Code) (callee : Callee) where
+  abbrev graph : Heads
+  graph = graph_of job.first
 
-abbrev pub HasPlace : Op → Type 0
-HasPlace op = has_place op ≡ true
-
-mod _ (g : Graph) (own : Own-Frame) (old : Builder) (w : Walker) (it : Row-Instruction) where
-  mod _ (given : Given g own old w it HasPlace) where
-    abbrev job : Job g
-    job = given.job
-
+  mod _ (reading : Reading) (environment : Maybe Environment)
+      (it : IsInstance (lasting_in (start job)) reading code job.program callee)
+      (sleeps : (w.sleeps ≡ code.sleeps) × (w.asks ≡ code.asks)) where
     abbrev source : Source job
-    source = given.source
+    source = record { reading = reading; code = code; spelled = it.spelled }
 
-    abbrev frame : Frame
-    frame = frame_in job source
-
-    abbrev mine : Instruction
-    mine = at (frame_in job source) given.from.position
-
-    pub record IsReady (b : Builder) (copy : Row-Instruction) : Type 1 where
-      pub prepared : IsPrepared given old b
-      pub same : (copy.op ≡ it.op) × (copy.flags ≡ it.flags)
-      pub is_place : (new : Builder) (value : ℕ)
-          → IsPlaceRow job source own given.route b w given.from prepared.can_go given.is_row new
-              value
-              (instruction_of copy)
-      pub typed :
-          (is_address mine.op ≡ false) × (can_be_read mine.op ≡ true)
-          → Means job source b.terms copy.ty mine.ty
-      pub closed_type : source.reading.is_open ≡ false → copy.ty ≡ mine.ty
-      pub term : NamesTerm (count_of b.terms) (instruction_of copy)
-      pub valued : IfFolds (HasValue b.terms) (instruction_of copy)
-      pub names :
-          is_address mine.op ≡ true
-          → NamesType job source own given.route b w given.from prepared.can_go given.is_row b 0
-              (instruction_of copy)
-
-    pub is_address_row : names_place it ≡ is_address mine.op
-    is_address_row =
-        (flags_tell it given.is_for.is_row.0).address ∙ ap is_address (sym (same_op given))
-
-    same_key : mine.op ≡ Op.field → it.b ≡ mine.b
-    same_key p = second_is given false (rw p refl)
-
-    are_valued : IfFolds (IsValuedIn source.reading) mine
-    are_valued = source.spelled.valued mine (
-        row_is_listed job source given.from.position
-          (is_listed job source own given.route old w given.from given.can_go given.is_row))
-
-    ready_if_closed : own.environment ≡ None → IsReady old it
-    ready_if_closed is =
-        let is_frame = given.can_go.0.is_frame in
-        let is_closed : source.reading.is_open ≡ false = (rw is at is_frame.reads).0 in
-        let means =
-          λ (term : ℕ). closed_means job source is_frame term is given.can_go.0.written.terms in
-        record {
-          prepared = at_first given;
-          same = (refl, refl);
-          is_place = λ _ _. record {
-            op = sym (same_op given);
-            key = same_key;
-            alignment = λ _. same_ty given;
-            operands =
-                has_operands given (at_first given) _ (refl, refl, (place_kind _ given.kind).1);
-            folded_base = λ _ _. rw is_closed (same_c given);
-            plain_base = λ _. rw (same_c given) (means mine.c);
-          };
-          typed = λ _. rw (same_ty given) (means mine.ty);
-          closed_type = λ _. same_ty given;
-          term =
-              let written = given.can_go.0.written in
-              let (raw, there, _, is_mine) =
-                row_in job source own w old is_frame written given.from.position (
-                  is_listed job source own given.route old w given.from given.can_go
-                    given.is_row) in
-              names_alike mine _ (sym (same_op given), λ _. same_c given)
-                (still_names mine (more_terms written.terms) (
-                  rw (← is_mine)
-                    (job.holds.stock.terms raw (_, rw written.instructions at there))));
-          valued =
-              folds_alike (IsValuedIn source.reading) (HasValue old.terms) mine (instruction_of it)
-                (sym (same_op given), same_folds given, same_ty given, λ _. same_c given)
-                (λ term. elim [
-                  | inl (value, has) ↦ ap is_some ((means term).same_value value has)
-                  | inr (never, _) ↦ absurd (false≢true (sym is_closed ∙ never))
-                ])
-                are_valued;
-          names = λ _ never. absurd (false≢true (sym is_closed ∙ never));
-        }
-
-    mod _ {environment : Environment} (is_open : own.environment ≡ Some environment)
-        {middle : Builder} {base : ℕ} (closes : ClosesBase g own old middle w it base) where
-      has_open_terms : source.reading.is_open ≡ true
-      has_open_terms = (is_evaluated job source given.can_go.0.is_frame is_open).is_open.0
-
-      pub based : IsPrepared given old middle
-      based =
-          let written = given.can_go.0.written in
-          let (table, grows, _) =
-            closes.at job source environment (given.can_go.0.is_frame, is_open)
-              (written.sound.table, written.terms) in
-          by_terms job source own given.route w given.from given.is_row given.can_go middle
-            closes.only_terms (table, grows)
-
-      earlier : mine.a < 2 ^ 31 → mine.a < given.from.position
-      earlier =
-          operand_is_earlier job source own given.route old w given.from given.can_go given.is_row
-            mine.a (first_is_listed frame mine _ (place_kind _ given.kind).0)
-
-      is_unnamed : IsFolded frame mine.a → mine.c ≡ (at frame mine.a).ty → it.c ≡ reached
-      is_unnamed (small, folds) same =
-          let inside : mine.a < length frame.listing = omega only (earlier small,
-            is_listed job source own given.route old w given.from given.can_go given.is_row) in
-          let (raw, _, stored, is) =
-            row_in job source own w old given.can_go.0.is_frame given.can_go.0.written mine.a
-              inside in
-          same_c given
-          ∙ same
-          ∙ source.spelled.addresses has_open_terms _ (row_is_listed job source mine.a inside)
-              (rw (← is)
-                  (only_addresses_fold raw stored.0 (ap (λ (x : Instruction). x.folds) is ∙ folds)),
-                folds)
-
-      means_base : Means job source middle.terms base mine.c
-      means_base =
-          let written = given.can_go.0.written in
-          let (_, _, means) =
-            closes.at job source environment (given.can_go.0.is_frame, is_open)
-              (written.sound.table, written.terms) in
-          rw (← same_c given)
-            (means written.store
-              (rw (same_c given) ((mentions given).term (inr (inl given.kind))))).0
-
-      place_row :
-          {b : Builder} (later : IsPrepared given middle b) (both : IsPrepared given old b) (ty : ℕ)
-          (alignment : mine.op ≡ Op.store → ty ≡ mine.ty) (new : Builder) (value : ℕ)
-          → IsPlaceRow job source own given.route b w given.from both.can_go given.is_row new value
-              (instruction_of (record it { c = base; ty = ty }))
-      place_row later both _ alignment _ _ = record {
-        op = sym (same_op given);
-        key = same_key;
-        alignment = alignment;
-        operands = has_operands given both _ (refl, refl, (place_kind _ given.kind).1);
-        folded_base = λ folded same.
-            rw (has_open_terms, later.out, based.out) (closes.of_reached (is_unnamed folded same));
-        plain_base = λ _. still_means job source later.terms means_base;
-      }
-
-      -- The base is what an earlier address has reached.
-      base_is_known :
-          IsFolded frame mine.a
-          → it.c ≡ reached
-          → let address = bound_in w own mine.a in
-            (base ≡ (row (state_of middle).out address).ty)
-            × IsKnownAddress job middle address
-                ((place : Mir.Place) × Steps frame (at frame mine.a) place)
-      base_is_known folded unnamed =
-          let small : ltb mine.a (2 ^ 31) ≡ true = grind_qf only folded.0 in
-          let bound : it.a ≡ bound_in w own mine.a =
-            rw small at (first_is given true (place_kind _ given.kind).0) in
-          (rw (based.out, ← bound) (closes.of_reached unnamed),
-            based.can_go.0.reached mine.a (has_open_terms, given.is_row) (earlier folded.0,
-                given.can_go.0.is_frame.near given.from.position has_open_terms given.kind folded)
-              folded)
-
-      base_has_value : IsFoldedAddress mine → HasValue middle.terms base
-      base_has_value folded = elim (are_valued folded).0 [
-        | inl (value, has) ↦ ap is_some (means_base.same_value value has)
-        | inr (_, unnamed) ↦
-            let evaluated = is_evaluated job source given.can_go.0.is_frame is_open in
-            let (is, found) =
-              base_is_known
-                (source.spelled.based has_open_terms evaluated.is_open.1 given.from.position
-                  (given.kind, unnamed))
-                (same_c given ∙ unnamed) in
-            rw is found.has_value
-      ]
-
-      base_is_held :
-          is_address mine.op ≡ true
-          → (place : Mir.Place) → Steps frame mine place
-          → IsHeld (declarations job) middle.terms base
-      base_is_held address _ steps = elim (starts_from frame (has_base frame steps).1) [
-        | inl (whole, has, laid) ↦
-            let written = given.can_go.0.written in
-            let evaluated = is_evaluated job source given.can_go.0.is_frame is_open in
-            let value = means_base.same_value whole has in
-            let (_, _, means) =
-              closes.at job source environment (given.can_go.0.is_frame, is_open)
-                (written.sound.table, written.terms) in
-            record {
-              own = whole;
-              has_value = value;
-              is_laid = laid;
-              is_bounded =
-                  (means written.store
-                      (rw (same_c given) ((mentions given).term (inr (inl given.kind))))).1
-                    (λ p. not_none (sym evaluated.is_open.1 ∙ rw (sym (same_c given) ∙ p) at has))
-                    (is_address_row ∙ address) (whole, value, laid);
-            }
-        | inr (folded, same, place, steps_there) ↦
-            let (is, found) = base_is_known folded (is_unnamed folded same) in
-            let (whole, value, laid) = found.is_laid (place, steps_there) in
-            record {
-              own = whole;
-              has_value = rw is value;
-              is_laid = laid;
-              is_bounded = rw is (found.is_bounded (place, steps_there));
-            }
-      ]
-
-      ready_address : (terms : Terms) (ty : ℕ)
-          → true ≡ names_place it
-          → ReachesPart middle.terms terms (record it { c = base }) ty
-          → IsReady (record middle { terms = terms }) (record it { c = base; ty = ty })
-      ready_address terms ty flag reaches =
-          let address : is_address mine.op ≡ true = sym (flag ∙ is_address_row) in
-          let (table, grows, part) = reaches.steps.at _ based.can_go.0.written.sound.table in
-          let later =
-            by_terms job source own given.route w given.from given.is_row based.can_go
-              (record middle { terms = terms }) (refl, reaches.own) (table, grows) in
-          let both = then given based later in
-          record {
-            prepared = both;
-            same = (refl, refl);
-            is_place = place_row later both ty λ p. absurd (false≢true (rw p at address));
-            typed = λ (other, _). absurd (false≢true (sym other ∙ address));
-            closed_type = λ never. absurd (false≢true (sym never ∙ has_open_terms));
-            term = names_found terms _ (still_a_term base grows closes.is_term);
-            valued = λ (is, folds).
-                let has = base_has_value (address, sym (same_folds given) ∙ folds) in
-                (still_has_value base grows has,
-                  reaches.valued _ based.can_go.0.written.sound.table is has);
-            names = λ _ _ (place, steps).
-                let whole = base_is_held address place steps in
-                let (held, expected) = part (rw (← same_op given) address) whole in
-                let still = still_value grows.graph base whole.has_value in
-                ((held.own, held.has_value, held.is_laid), held.is_bounded,
-                  λ x y has_x has_y other is.
-                    expected other (
-                      sym (same_part frame.context (record it { c = base }) it.op whole.own refl)
-                      ∙ rw (same_found has_x still) at is)
-                    ∙ same_found held.has_value has_y,
-                  (whole.own, still, whole.is_laid));
-          }
-
-      ready_access : {closed : Builder} {ty : ℕ}
-          → false ≡ names_place it
-          → ¬ (it.op ≡ Kind.Store)
-          → ClosesTerm g own middle closed w it.ty ty
-          → IsReady closed (record it { c = base; ty = ty })
-      ready_access {closed} {ty} flag other typed =
-          let (later, _, _, means) = closing given based typed in
-          let both = then given based later in
-          let plain = λ (address : is_address (op_of it.op) ≡ true).
-            false≢true (flag ∙ is_address_row ∙ ap is_address (same_op given) ∙ address) in
-          record {
-            prepared = both;
-            same = (refl, refl);
-            is_place =
-                place_row later both ty
-                  λ p. absurd (other (as_store it.op (sym (same_op given) ∙ p)));
-            typed = λ (_, is_read).
-                rw (← same_ty given) (means (rw (same_ty given) ((mentions given).ty is_read)));
-            closed_type = λ never. absurd (false≢true (sym never ∙ has_open_terms));
-            term = names_found closed.terms _ (still_a_term base later.terms closes.is_term);
-            valued = λ (address, _). absurd (plain address);
-            names = λ address. absurd (false≢true (flag ∙ is_address_row ∙ address));
-          }
-
-      ready_store : it.op ≡ Kind.Store → IsReady middle (record it { c = base })
-      ready_store is =
-          let op : mine.op ≡ Op.store = same_op given ∙ ap op_of is in
-          record {
-            prepared = based;
-            same = (refl, refl);
-            is_place =
-                place_row
-                  (is_prepared job source own given.route w given.from given.is_row based.can_go)
-                  based it.ty λ _. same_ty given;
-            typed = λ (_, never). absurd (false≢true (rw op at never));
-            closed_type = λ _. same_ty given;
-            term = names_found middle.terms _ closes.is_term;
-            valued = λ (never, _). absurd (false≢true (rw is at never));
-            names = λ never. absurd (false≢true (rw op at never));
-          }
-
-    mod _ {b : Builder} {copy : Row-Instruction} (ready : IsReady b copy) where
-      pub copied_op : mine.op ≡ op_of copy.op
-      copied_op = same_op given ∙ ap op_of (sym ready.same.0)
-
-      pub flags : HasFlags copy
-      flags = rw (ready.same.0, ready.same.1) given.is_for.is_row.0
-
-      no_address : false ≡ names_place copy → is_address mine.op ≡ false
-      no_address flag = sym ((rw ready.same.0 at flag) ∙ is_address_row)
-
-      pub accesses : false ≡ names_place copy → IsAccess copy
-      accesses flag =
-          is_access copy copy.op refl
-            (rw (← copied_op) given.kind, rw (← copied_op) (no_address flag))
-
-      dropped : false ≡ names_place copy → copy.c ≡ 0 → Copied given old b (2 ^ 31)
-      dropped flag is_unit =
-          let can_go = ready.prepared.can_go in
-          let step = no_step b can_go.0.written.sound in
-          let loads =
-            λ (which : (mine.op ≡ Op.load) ⊎ (mine.op ≡ Op.variant_at))
-                (is_read : can_be_read mine.op ≡ true).
-              by_load job source own given.route b w given.from can_go given.is_row b (2 ^ 31)
-                (instruction_of copy) (ready.is_place b _) which
-                (ready.typed (no_address flag, is_read)) step (inl (is_unit, refl, refl, tt)) in
-          ready.prepared.back (elim (accesses flag) [
-            | inl is ↦ let op = copied_op ∙ ap op_of is in loads (inl op) (rw op refl)
-            | inr (inl is) ↦ let op = copied_op ∙ ap op_of is in loads (inr op) (rw op refl)
-            | inr (inr is) ↦
-                by_store job source own given.route b w given.from can_go given.is_row b (2 ^ 31)
-                  (instruction_of copy) (ready.is_place b _) (copied_op ∙ ap op_of is) step
-                  (inl (is_unit, refl, tt))
-          ])
-
-      accessed : {new : Builder} {value : ℕ}
-          → false ≡ names_place copy
-          → DoesIf (HasFlags copy × IsAccess copy) b new (2 ^ 32) (λ scene x y.
-            (copy.op ≡ Kind.Store → Stored scene x y (instruction_of copy))
-            × (¬ (copy.op ≡ Kind.Store) → Assigned scene x y (instruction_of copy) value))
-          → (IsAccess copy → AddsNoLeaf b new) × KeepsKnowledge b new
-          → Copied given old new value
-      accessed {new} {value} flag does (no_leaf, keeps) =
-          let can_go = ready.prepared.can_go in
-          let (step, _, each) =
-            does_step (can_go.0.written.sound, (flags, accesses flag)) does
-              (no_leaf (accesses flag), keeps) in
-          let loads =
-            λ (which : (mine.op ≡ Op.load) ⊎ (mine.op ≡ Op.variant_at))
-                (is_read : can_be_read mine.op ≡ true) (other : ¬ (copy.op ≡ Kind.Store)).
-              by_load job source own given.route b w given.from can_go given.is_row new value
-                (instruction_of copy) (ready.is_place new value) which
-                (ready.typed (no_address flag, is_read)) step
-                (inr λ scope scene sees. (each scope scene sees).1 other) in
-          ready.prepared.back (elim (accesses flag) [
-            | inl is ↦
-                let op = copied_op ∙ ap op_of is in loads (inl op) (rw op refl) λ p. cc only (p, is)
-            | inr (inl is) ↦
-                let op = copied_op ∙ ap op_of is in loads (inr op) (rw op refl) λ p. cc only (p, is)
-            | inr (inr is) ↦
-                by_store job source own given.route b w given.from can_go given.is_row new value
-                  (instruction_of copy) (ready.is_place new value) (copied_op ∙ ap op_of is) step
-                  (inr λ scope scene sees. (each scope scene sees).0 is)
-          ])
-
-      addressed : (value : ℕ)
-          → true ≡ names_place copy
-          → value ≡ length b.out
-          → Copied given old (record b { out = b.out ++ [ copy ] }) value
-      addressed value flag position =
-          let address : is_address mine.op ≡ true =
-            sym ((rw ready.same.0 at flag) ∙ is_address_row) in
-          ready.prepared.back (
-            by_address job source own given.route b w given.from ready.prepared.can_go given.is_row
-              _ value (instruction_of copy) copy
-              (ready.is_place _ value, address, ap (has_folds) ready.same.1 ∙ same_folds given)
-              (refl, flags, ready.valued) (refl, position) ready.closed_type (ready.names address))
-
-  pub record CanAccess (b : Builder) (copy : Row-Instruction) : Type 1 where
-    pub at : (given : Given g own old w it HasPlace) → IsReady given b copy
-
-  pub can_access_closed : false ≡ is_given own.environment → CanAccess old it
-  can_access_closed is = record {
-    at = λ given. ready_if_closed given (is_missing own.environment is);
-  }
-
-  mod _ (is_open : true ≡ is_given own.environment) {middle : Builder} {base : ℕ}
-      (closes : ClosesBase g own old middle w it base) where
-    pub can_access_part : (terms : Terms) (ty : ℕ)
-        → true ≡ names_place it
-        → ReachesPart middle.terms terms (record it { c = base }) ty
-        → CanAccess (record middle { terms = terms }) (record it { c = base; ty = ty })
-    can_access_part terms ty flag reaches = record {
-      at = λ given.
-          ready_address given (is_there own.environment is_open).1 closes terms ty flag reaches;
+    set_up :
+        MatchOption environment
+          ((reading.is_open ≡ false) × ((term : ℕ) → Means job source job.first term term))
+          (IsEvaluated job source w.known)
+        → ((term : ℕ)
+            → (reading.is_open ≡ true → IsListed (lasting_in (start job)) code term)
+            → MatchOption environment Unit λ _. IsListed (lasting_in (start job)) code term)
+        → ((terms : Terms)
+            → IsTable (declarations job) terms × Grows job.first terms
+            → (term : ℕ) → term < 20
+            → Means job source terms term term)
+        → IsSetUp job w code environment callee
+    set_up reads closes scalars = record {
+      reading = reading;
+      spelled = it.spelled;
+      is_frame = λ _ _ (first, is, returns) (known, still_sleeps, still_asks). record {
+        code = first;
+        reads = rw (is, known) reads;
+        listed = λ row listed.
+            let each = λ (p : reading.is_open ≡ true). (it.listed p).rows row listed in
+            rw is
+              (record {
+                ty = λ p. closes _ λ q. (each q).0.ty p;
+                term = λ p. closes _ λ q. (each q).0.term p;
+                leaf = λ leaf term p q r. closes term λ s. (each s).0.leaf leaf term p q r;
+              },
+                λ p. closes _ λ q. inr (inr ((each q).1 p)));
+        near = λ here is_open place folded. it.spelled.near is_open here place folded;
+        outermost = λ _. (it.scoped, returns);
+        ends_last = λ never. absurd (cc only (never, returns));
+        threads = rw returns tt;
+        sleeps = λ p. still_sleeps (sleeps.0 ∙ p);
+        asks = λ p. still_asks (sleeps.1 ∙ p);
+      };
+      can_close = λ _ is. rw is (closes _ λ p. (it.listed p).result,
+          λ term listed. closes term λ p.
+            let lists = (lasting_in (start job)).lists in
+            let span = code.variables in
+            let (index, low, high, same) = of_slice lists span.start span.len term listed in
+            let (item, there) =
+              at_below lists index (omega only (high, it.spelled.is_code.is_inside.1)) in
+            let back : span.start + (index - span.start) ≡ index = omega only low in
+            (it.listed p).variables term (
+              in_at (within lists span) (index - span.start) (
+                at_within lists span (index - span.start) (omega only (low, high))
+                ∙ rw (back, same, or_is lists index 0 there) there)));
+      scalars = scalars;
+      is_version = it.is_version;
+      apart = rw (sleeps.0, sleeps.1) it.spelled.apart;
     }
 
-    pub can_access_value : {closed : Builder} {ty : ℕ}
-        → false ≡ names_place it
-        → ¬ (it.op ≡ Kind.Store)
-        → ClosesTerm g own middle closed w it.ty ty
-        → CanAccess closed (record it { c = base; ty = ty })
-    can_access_value flag other typed = record {
-      at = λ given. ready_access given (is_there own.environment is_open).1 closes flag other typed;
-    }
+  mod _ {count id : ℕ}
+      (template : IsTemplate (lasting_in (start job)) graph code count job.program id)
+      (is_id : callee.id ≡ id) (sleeps : (w.sleeps ≡ code.sleeps) × (w.asks ≡ code.asks)) where
+    at_callee : {reading : Reading} (arguments : List Concrete)
+        → callee.generic_args ≡ arguments
+        → IsInstance
+            (lasting_in (start job))
+            reading code job.program
+            (record { id = id; generic_args = arguments })
+        → IsInstance (lasting_in (start job)) reading code job.program callee
+    at_callee {reading} _ same =
+        subst (IsInstance (lasting_in (start job)) reading code job.program)
+          λ i. record { id = sym is_id i; generic_args = sym same i }
 
-    pub can_access_store : it.op ≡ Kind.Store → CanAccess middle (record it { c = base })
-    can_access_store is = record {
-      at = λ given. ready_store given (is_there own.environment is_open).1 closes is;
-    }
+    with_no_arguments :
+        (count ≡ 0) × (callee.generic_args ≡ [])
+        → ((term : ℕ)
+            → IsIn term (within (lasting_in (start job)).lists code.terms)
+            → HasRecord job.first term)
+        → IsSetUp job w code None callee
+    with_no_arguments (none_at_all, empty) filed =
+        let reading = reading_in (start job) in
+        let (terms, starts) = template.starts_closed none_at_all in
+        set_up reading None
+          (at_callee [] empty (
+            template.at [] terms reading starts (λ _ never. absurd never)
+              (rw none_at_all (record {
+                values = λ _ _ p. p;
+                callees = λ term _ p. is_recorded job.first term (filed term p);
+                is_open = refl;
+              }))
+              (rw none_at_all (template.closed_terms none_at_all))))
+          sleeps (refl, λ _. record { same_value = λ _ p. p; same_callee = λ _ p. p }) (λ _ _. tt)
+          λ terms later term _. record {
+            same_value = λ _ p. still_value later.1.graph term p;
+            same_callee = λ _ p. p;
+          }
 
-  mod _ {b : Builder} {copy : Row-Instruction} (can : CanAccess b copy) where
-    pub drops_access :
-        false ≡ names_place copy
-        → copy.c ≡ 0
-        → CopiesRow g own old b w it (λ op. has_place op ≡ true) (2 ^ 31)
-    drops_access flag is_unit = copies_row λ given. dropped given (can.at given) flag is_unit
+    with_arguments :
+        (environment : Environment) (recorded : Span)
+        (usable : AreUsable
+          (declarations job)
+          graph environment.stamp
+          (lasting_in (start job)).lists
+          code count
+          (within g.evaluated recorded))
+        → (callee.generic_args ≡ usable.arguments) × ¬ (callee.generic_args ≡ [])
+        → AreKnown
+            (lasting_in (start job)).lists
+            code.terms g.evaluated recorded w.known code.terms.len
+          × ((value : ℕ)
+              → IsIn value (within g.evaluated recorded)
+              → Steps.IsBoundedType graph job.first.shapes value)
+          × AreFiled job.first (within g.evaluated recorded)
+        → (environment.stamp < length job.first.nodes) × (length job.first.nodes ≤ reached)
+        → IsSetUp job w code (Some environment) callee
+    with_arguments environment recorded usable (same, some_arguments) (known, bounded, filed)
+          (there, few) =
+        let scope =
+          scope_at (declarations job) (declarations job).limits.max_type_depth usable.arguments in
+        let reading : Reading = record {
+          value = value_in scope graph;
+          callee = callee_at scope graph;
+          name = λ _. some by_itself;
+          is_open = true;
+        } in
+        let many : 0 < count =
+          counted_some usable.arguments (rw same at some_arguments) usable.count in
+        let nonzero : eqb count 0 ≡ false = grind_qf only many in
+        let positive : ltb 0 count ≡ true = grind_qf only many in
+        let (terms, starts) =
+          template.starts graph environment.stamp _ usable (Lists.before_itself graph)
+            job.holds.table.is_graph in
+        let instance = at_callee usable.arguments same (
+          template.at usable.arguments terms reading starts
+            (arguments_are_written job.first environment.stamp _ job.holds.table
+              usable.has_arguments)
+            (record {
+              values = rw nonzero λ _ _ p. p;
+              callees = rw nonzero λ _ _ _ p. p;
+              is_open = sym positive;
+            })
+            (rw nonzero
+              (usable_is_meant (lasting_in (start job)) code _ job.holds.table.is_graph usable))) in
+        let beyond : meant scope graph reached ≡ none =
+          elim (Lists.by_cases (meant scope graph reached)) [
+            | inl missing ↦ missing
+            | inr (_, found) ↦
+                absurd
+                  (omega only (meant_inside scope graph reached found, long_graph job.first, few))
+          ] in
+        let unnamed : get_elem? graph reached ≡ none =
+          elim (Lists.by_cases (get_elem? graph reached)) [
+            | inl missing ↦ missing
+            | inr (_, found) ↦
+                absurd (omega only (is_below graph reached found, long_graph job.first, few))
+          ] in
+        let evaluated : IsEvaluated job
+            (record { reading = reading; code = code; spelled = instance.spelled }) w.known
+            environment =
+          record {
+            count = count;
+            recorded = recorded;
+            usable = usable;
+            are_known = known;
+            are_bounded = bounded;
+            are_filed = filed;
+            is_there = there;
+            is_open = (refl, rw beyond refl, rw unnamed refl);
+            values = λ _ _ p. p;
+            callees = λ term _ p plain.
+                let (head, found, is) = bind_found (get_elem? graph term) _ p in
+                callee_means _ (rw (plain head found) at is);
+          } in
+        set_up reading (Some environment) instance sleeps evaluated (λ _ p. p refl)
+          λ terms later. scalar_means job _ evaluated terms later
+      where
+        counted_some : (all : List Concrete) → ¬ (all ≡ []) → length all ≡ count → 0 < count
+        counted_some [] never _ = absurd (never refl)
+        counted_some (_ ∷ _) _ p = omega p
 
-    pub copies_access : {new : Builder} {value : ℕ}
-        → false ≡ names_place copy
-        → DoesIf (HasFlags copy × IsAccess copy) b new (2 ^ 32) (λ scene x y.
-          (copy.op ≡ Kind.Store → Stored scene x y (instruction_of copy))
-          × (¬ (copy.op ≡ Kind.Store) → Assigned scene x y (instruction_of copy) value))
-        → (IsAccess copy → AddsNoLeaf b new) × KeepsKnowledge b new
-        → CopiesRow g own old new w it (λ op. has_place op ≡ true) value
-    copies_access flag does quiet =
-        copies_row λ given. accessed given (can.at given) flag does quiet
+  pub is_set_up : (environment : Maybe Environment)
+      → length job.first.nodes ≤ reached
+      → CanWalk (record b { terms = job.first }) job.rest g w code environment job.program callee
+      → IsSetUp job w code environment callee
+  is_set_up environment few can = by_environment environment can.has_environment can.known
+    where
+      template_is :
+          (id : ℕ) × (callee.id ≡ id)
+          × Unit {1}
+          × IsTemplate
+              (lasting_in (start job))
+              graph code can.found.template.parameter_count job.program id
+      template_is =
+          let found = can.found in
+          let decoded =
+            job.holds.templates found.node.payload found.template found.has_template
+              found.is_decoded in
+          let (_, _, is_id) =
+            function_means job.first can.own.instance found.node job.holds.table found.has_node
+              can.has_callee in
+          (decoded.id, is_id ∙ or_is job.first.items found.node.payload 0 decoded.has_id, tt,
+            rw (← can.is_template, same_found found.has_code decoded.has_code)
+              (rw ((rw can.is_plain at decoded.stands) (bodies_in job.program)) at
+                (decoded.is_template (bodies_in job.program) job.has_bodies)))
 
-    pub copies_address : (value : ℕ)
-        → true ≡ names_place copy
-        → value ≡ length b.out
-        → CopiesRow g own old
-            (record b { out = b.out ++ [ copy ] })
-            w it
-            (λ op. has_place op ≡ true)
-            value
-    copies_address value flag position =
-        copies_row λ given. addressed given (can.at given) value flag position
+      is_bound : bound_by graph can.own.instance ≡ some callee.generic_args
+      is_bound =
+          (function_means job.first can.own.instance can.found.node job.holds.table
+            can.found.has_node can.has_callee).1
+
+      usable_from : (it : HasValues (start job) (declarations job) can.own)
+          → AreUsable
+              (declarations job)
+              graph can.own.instance
+              (lasting_in (start job)).lists
+              code can.found.template.parameter_count
+              (within g.evaluated can.own.values)
+      usable_from it =
+          let node = same_found can.found.has_node it.found.has_node in
+          let template = same_found (rw node at can.found.has_template) it.found.has_template in
+          let same = same_found (rw template at can.found.has_code) it.found.has_code in
+          rw (← can.is_template, same, template) it.are_usable
+
+      by_environment : (found : Maybe Environment)
+          → MatchOption found
+              (callee.generic_args ≡ [])
+              (λ it. (it.stamp ≡ can.own.instance) × ¬ (callee.generic_args ≡ []))
+          → IfSome found (λ _.
+            AreKnown
+              (lasting_in (start job)).lists
+              code.terms g.evaluated can.own.values w.known code.terms.len)
+          → IsSetUp job w code found callee
+      by_environment None empty _ =
+          let usable = usable_from can.values in
+          let count =
+            sym usable.count ∙ ap length (same_found usable.has_arguments is_bound ∙ empty) in
+          with_no_arguments template_is.3 template_is.1 can.sleeps (count, empty)
+            (rw (← can.is_template) (calls_records can.own can.found job.holds can.values count))
+      by_environment (Some it) (stamp, some_arguments) known =
+          let usable : AreUsable (declarations job) graph it.stamp (lasting_in (start job)).lists
+              code can.found.template.parameter_count (within g.evaluated can.own.values) =
+            rw stamp (usable_from can.values) in
+          with_arguments template_is.3 template_is.1 can.sleeps it can.own.values usable
+            (same_found (rw stamp is_bound) usable.has_arguments, some_arguments)
+            (known, λ value listed. (can.values.are_bounded value listed).1, can.values.are_filed)
+            (rw stamp (is_below job.first.nodes _ can.found.has_node), few)

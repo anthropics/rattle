@@ -1,365 +1,176 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where fields and tags lie.
-mod Offsets {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from RattleAssertions.Shares use Share, whole
-from RattleLanguage.Bytes use Bytes, Range, end_of, from_offset, in_range
-from RattleLanguage.Layout use Layout, extent_of, layout_within, shape_by
-from RattleLanguage.Layout.Rules use Plan, Slot, best_plan, case_of, place_fields
-from RattleLanguage.Layout.Scalars use Niche, no_niche
-from RattleLanguage.Layout.Shapes use
-    Field, Shape, array_shape, decode_fields, elements, field_niche, field_range, read_variant,
-    variant_of_tag
-from RattleLanguage.Options use any, bind, pair_up, repeat, traverse
-from RattleLanguage.Proofs.Bytes use same_number
-from RattleLanguage.Proofs.Layout use Apart, Covered, OfFields, both_true, range_found
-from RattleLanguage.Proofs.Options use all_at, bind_found
-from RattleLanguage.Proofs.Usable.Checks use holds_the_niche, niches_of, same_range
-from RattleLanguage.Proofs.Usable.Layouts use is_proper_within
-from RattleLanguage.Syntax use TypeDefinition, default_repr
-from RattleLanguage.Types use Concrete, Declarations, GenericArgs, array_of, instance_of
-from RattleLanguage.Value use Pointer, next_value
-from RattleOwnership.Place {𝓁} use covers, only_partly
+-- What proofs need about `ownership/src/Place/OwnTags.antt`.
+mod OwnTags {𝓁} where
+from Prim.Native.Nat use ℕ, ◌/◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
+from RattleAssertions.Shares use Share, half
+from RattleLanguage.Bytes use Range, end_of, from_offset, in_range, range, read_number
+from RattleLanguage.Layout use Layout, arrange, extent_of, is_supported, layout_within, shape_from
+from RattleLanguage.Layout.Rules use
+    Case, Plan, arrangement_of, best_plan, case_of, cases_from, with_tag_in_front
+from RattleLanguage.Layout.Shapes use Shape, read_variant, tags_differ, variant_of_tag
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use IntTy, Repr, TypeDefinition
+from RattleLanguage.Types use Concrete, Declarations, GenericArgs, instance_of
+from RattleLanguage.Value use Pointer, width
+from RattleOwnership.Place {𝓁} use covers, has_tag, out_of, remainder
+from RattleOwnership.Place.OwnTags {𝓁} use TagIsApart
 from RattleOwnership.Values use
-    HasLayout, HasVariants, IsValidTarget, field_pointer, layout_for, offset_in, or_else, shape_for,
-    type_size, variant_in
-from RattleSep.Places.Aggregates use HasFields, TagIsNiche, arranged
-from RattleSep.Places.Laws {𝓁} use field_layout_is_own
-from RattleSep.Places.Layouts use is_arranged
+    HasLayout, HasVariants, IsVariant, fields_for, or_else, shape_for, type_size
+from RattleSep.Place {𝓁} use tag_bytes
+from RattleSep.Places.Fields {𝓁} use tag_within
+from RattleSep.Places.Laws {𝓁} use run_join, run_split
+from RattleSep.Places.Niches {𝓁} use
+    TagInRemainder, out_of_same, range_read, tagged_in_remainder, without_bytes
 from RattleSep.Places.Plans use one_case
-from RattleSep.Places.Runs {𝓁} use ap_at
-from RattleSep.Places.Shapes use IfAny, either_way, if_found
-from RattleSep.Places.Typing use array_variants, layout_is, structure_of
-use RattleSep.Places.Variants
-from RattleSep.Places.Variants use Lawful, in_a_field, own_bytes
-from RattleTriples.Locations use offset_by
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true, ◌||◌
+from RattleSep.Places.Typing use structure_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use applied, assuming, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
+from RattleTriples.Memory {𝓁} use Machine
+from std.Bool use Bool, false, not, true, ◌&&◌
 from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some, some-injective
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-is_false : (b : Bool) → ¬ (b ≡ true) → b ≡ false
-is_false true h = absurd (h refl)
-is_false false _ = refl
-
-pub one_or_other : (a b : Bool) → a || b ≡ true → (a ≡ true) ⊎ (b ≡ true)
-one_or_other true _ _ = inl refl
-one_or_other false _ h = inr h
+abbrev pub asks_own_tag : (tag : Option IntTy) (variants : List (List Concrete)) → Bool
+asks_own_tag (some _) _ = true
+asks_own_tag none [ _ ] = true
+asks_own_tag none _ = false
 
 mod _ ⦃D : Declarations⦄ where
-  -- Lawful fields that don't overlap.
-  abbrev pub Spread : List Field → Type 0
-  Spread [] = Unit {0}
-  Spread (field ∷ fields) =
-      Lawful field.layout
-      × ((i : ℕ) → covers fields i ≡ true → in_range (field_range field) i ≡ false)
-      × Spread fields
+  abbrev IsItsOwn : Shape → Type 0
+  IsItsOwn shape = (shape.tag ≡ range 0 0) ⊎ (shape.untagged ≡ none)
 
-  covers_covered :
-      (fields : List Field) (i : ℕ) → covers fields i ≡ true → Covered D.target fields i
-  covers_covered [] _ h = absurd cc
-  covers_covered (field ∷ fields) i h =
-      elim (one_or_other (in_range (field_range field) i) (covers fields i) h) [
-        | inl here ↦ inl here
-        | inr later ↦ inr (covers_covered fields i later)
+  abbrev pub HasOwnTag : Concrete → Type 0
+  HasOwnTag c = HasLayout c → IsItsOwn (shape_for c)
+
+  abbrev planned : List Case → Option IntTy → Plan
+  planned cases tag = elim tag as (λ _. Plan) [
+    | some ty ↦ with_tag_in_front D.target cases (width ty / 8)
+    | none ↦ best_plan D.target cases
+  ]
+
+  as_arranged :
+      (layout : Concrete → Option Layout) (repr : Repr) (tag : Option IntTy)
+      (variants : List (List Concrete)) (layouts : List (List Layout))
+      → repr.tag ≡ tag
+      → asks_own_tag tag variants ≡ true
+      → traverse (traverse layout) variants ≡ some layouts
+      → IsItsOwn (shape_from (arrangement_of D.target repr (map (map extent_of) layouts)) layouts)
+  as_arranged _ repr (some _) _ layouts is_tag _ _ =
+      inr (
+        ap (λ tag. (planned (cases_from repr 0 (map (map extent_of) layouts)) tag).untagged) is_tag)
+  as_arranged layout repr none [ types ] layouts is_tag _ laid_out =
+      let (fields, _, is_one) =
+        bind_found {B = List (List Layout)} (traverse layout types) (λ one. some [ one ])
+          laid_out in
+      let case = case_of repr 0 (map extent_of fields) in
+      inl (
+        ap (λ all. (arrangement_of D.target repr (map (map extent_of) (or_else [] all))).tag)
+          (sym is_one)
+        ∙ ap (λ (it : Plan). it.tag) (ap (planned [ case ]) is_tag ∙ sym (one_case D.target case)))
+  as_arranged _ _ none _ _ _ clash _ = absurd (cc only clash)
+
+  pub has_own_tag :
+      {id : ℕ} {arguments : GenericArgs} {variants : List (List Concrete)} (mir : TypeDefinition)
+      → D.types id ≡ some mir
+      → asks_own_tag mir.repr.tag variants ≡ true
+      → HasVariants (instance_of id arguments) false variants
+      → HasOwnTag (instance_of id arguments)
+  has_own_tag {id} {arguments} {variants} mir is_declared asks declared h =
+      let layout = layout_within D D.limits.max_type_depth in
+      let finish = λ (definition : TypeDefinition) (all : List (List Concrete)).
+        bind (traverse (traverse layout) all) (arrange D definition.repr all) in
+      let found : finish mir variants ≡ some (shape_for (instance_of id arguments)) =
+        (λ i.
+          bind (sym is_declared i)
+            λ definition. bind (sym declared.variants_are i) (finish definition))
+        ∙ (structure_of h declared).has_shape in
+      let (layouts, laid_out, chosen) =
+        bind_found (traverse (traverse layout) variants) (arrange D mir.repr variants) found in
+      let shape =
+        shape_from (arrangement_of D.target mir.repr (map (map extent_of) layouts)) layouts in
+      subst IsItsOwn
+        (only_if_found (tags_differ shape.tags && is_supported D.target mir.repr variants shape)
+          shape chosen).1
+        (as_arranged layout mir.repr mir.repr.tag variants layouts refl asks laid_out)
+
+mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ ⦃D : Declarations⦄ where
+  mod _ {c : Concrete} {k : ℕ} {types : List Concrete} (h : HasLayout c)
+      (variant : IsVariant c false k types) where
+    in_the_remainder : (shape_for c).tag ≡ tag_bytes c → TagInRemainder c k → TagIsApart c k
+    in_the_remainder same source = record {
+      within = subst (λ r. end_of r ≤ type_size c) (sym same) (tag_within variant.has_variants h);
+      spare =
+          λ b known i in_tag. source.spare b known i (ap (λ r. in_range r i) (sym same) ∙ in_tag);
+      reads = λ b known.
+          ap (λ (r : Range). read_variant (shape_for c) D.target (from_offset r.start b)) same
+          ∙ (source.is_tag b known).reads;
+    }
+
+    in_no_bytes : (shape_for c).tag ≡ range 0 0 → TagIsApart c k
+    in_no_bytes empty =
+        let shape = shape_for c in
+        record {
+          within = subst (λ r. end_of r ≤ type_size c) (sym empty) omega;
+          spare = λ _ _ i in_tag.
+              let clash = ap (λ r. in_range r i) (sym empty) ∙ in_tag in
+              absurd (grind_qf only clash);
+          reads = λ b. elim [
+            | inr found ↦ found
+            | inl untagged ↦ elim (structure_of h variant.has_variants).shaped.tag_is [
+              | inl same ↦
+                  (in_the_remainder same (
+                      without_bytes h variant untagged
+                        (ap (λ (r : Range). r.size) (sym same ∙ empty)))).reads
+                    b (inl untagged)
+              | inr always ↦
+                  ap
+                    (λ (r : Range).
+                      bind (read_number D.target.endianness r.size (from_offset shape.tag.start b))
+                        (variant_of_tag shape))
+                    empty
+                  ∙ always.1 0
+                  ∙ untagged
+            ]
+          ];
+        }
+
+    pub tag_is_apart : HasOwnTag c → TagIsApart c k
+    tag_is_apart own = elim (own h) [
+      | inl empty ↦ in_no_bytes empty
+      | inr all_tagged ↦ elim (structure_of h variant.has_variants).shaped.tag_is [
+        | inl same ↦
+            in_the_remainder same (tagged_in_remainder h variant λ e. cc only (e, all_tagged))
+        | inr empty ↦ in_no_bytes empty.0
       ]
+    ]
 
-  spread_out :
-      (fields : List Field) → Apart D.target fields → OfFields Lawful fields → Spread fields
-  spread_out [] _ _ = tt
-  spread_out (_ ∷ fields) apart lawful =
-      (lawful.0, λ i h. apart.0 i (covers_covered fields i h), spread_out fields apart.1 lawful.1)
-
-  pub are_spread : {shape : Shape}
-      → HasFields shape
-      → (k : ℕ) (fields : List Field) → get_elem? shape.variants k ≡ some fields
-      → Spread fields
-  are_spread {shape} has k fields found =
-      spread_out fields (has.good.variant k fields found).apart
-        (all_at _ shape.variants k fields has.lawful found)
-
-  pub covered_covers :
-      (fields : List Field) (i : ℕ) → Covered D.target fields i → covers fields i ≡ true
-  covered_covers [] _ h = absurd h
-  covered_covers (field ∷ fields) i (inl here) = ap (λ t. t || covers fields i) here
-  covered_covers (field ∷ fields) i (inr later) = grind_qf only (covered_covers fields i later)
-
-  pub field_covered : (fields : List Field) (index : ℕ) (field : Field)
-      → get_elem? fields index ≡ some field
-      → (j : ℕ) → j < field.layout.size
-      → Covered D.target fields (field.offset + j)
-  field_covered [] _ _ e _ _ = absurd cc
-  field_covered (head ∷ _) zero field e j l = inl (
-      subst (λ it. in_range (field_range it) (field.offset + j) ≡ true)
-        (sym (some-injective head field e)) (grind_qf only l))
-  field_covered (_ ∷ fields) (suc index) field e j l = inr (field_covered fields index field e j l)
-
-  pub not_covered :
-      (fields : List Field) (i : ℕ) → ¬ Covered D.target fields i → covers fields i ≡ false
-  not_covered [] _ _ = refl
-  not_covered (field ∷ fields) i h =
-      (elim (in_range (field_range field) i)
-          as (λ t. ¬ (t ≡ true) → (t || covers fields i) ≡ false) [
-            | true ↦ λ never_here. absurd (never_here refl)
-            | false ↦ λ _. not_covered fields i λ later. h (inr later)
-          ])
-        λ here. h (inl here)
-
-  pub same_fields : (fields : List Field) (a b : Bytes)
-      → Spread fields
-      → ((i : ℕ) → Covered D.target fields i → a i ≡ b i)
-      → decode_fields fields a ≡ decode_fields fields b
-  same_fields [] _ _ _ _ = refl
-  same_fields (field ∷ fields) a b ordered alike =
-      let head =
-        ordered.0.is_local (from_offset field.offset a) (from_offset field.offset b)
-          λ i l. alike (field.offset + i) (inl (grind_qf only l)) in
-      let tail = same_fields fields a b ordered.2 λ i later. alike i (inr later) in
-      λ j. bind (head j) λ v. bind (tail j) λ vs. some (next_value v vs)
-
-  -- ---- A tag lies apart from a field, or is that field's niche.
-
-  abbrev pub ClearOf : Field → Range → Type 0
-  ClearOf field r = (j : ℕ) → j < field.layout.size → in_range r (field.offset + j) ≡ false
-
-  abbrev pub Sits : Field → Niche → Type 0
-  Sits field gap = ClearOf field gap.bytes ⊎ ((field_niche field).bytes ≡ gap.bytes)
-
-  -- The test passes only for a niche at r.
-  mod _ (test : Niche → Bool) (r : Range)
-      (at : (gap : Niche) → test gap ≡ true → gap.bytes ≡ r) where
-    in_its_host : (field : Field)
-        → Lawful field.layout
-        → test (field_niche field) ≡ true
-        → (i : ℕ) → in_range r i ≡ true
-        → in_range (field_range field) i ≡ true
-    in_its_host field lawful passes i inside =
-        let here = ap (λ it. in_range it i) (at (field_niche field) passes) ∙ inside in
-        grind_qf only (here, lawful.niche_inside)
-
-    in_some_host : (fields : List Field)
-        → Spread fields
-        → any test (map field_niche fields) ≡ true
-        → (i : ℕ) → in_range r i ≡ true
-        → covers fields i ≡ true
-    in_some_host [] _ h _ _ = h
-    in_some_host (field ∷ fields) spread h i inside =
-        elim (one_or_other (test (field_niche field)) (any test (map field_niche fields)) h) [
-          | inl here ↦ ap (λ b. b || covers fields i) (in_its_host field spread.0 here i inside)
-          | inr later ↦ grind_qf only (in_some_host fields spread.2 later i inside)
-        ]
-
-    among_fields : (fields : List Field)
-        → Spread fields
-        → any test (map field_niche fields) ≡ true
-        → (index : ℕ) (field : Field) → get_elem? fields index ≡ some field
-        → ClearOf field r ⊎ (test (field_niche field) ≡ true)
-    among_fields [] _ _ _ _ e = absurd cc
-    among_fields (head ∷ fields) spread h zero field e =
-        subst (λ it. ClearOf it r ⊎ (test (field_niche it) ≡ true)) (some-injective head field e)
-          (elim (one_or_other (test (field_niche head)) (any test (map field_niche fields)) h) [
-            | inl here ↦ inr here
-            | inr later ↦ inl λ j l. is_false (in_range r (head.offset + j)) λ inside.
-                grind_qf only (l,
-                  spread.1 (head.offset + j)
-                    (in_some_host fields spread.2 later (head.offset + j) inside))
-          ])
-    among_fields (head ∷ fields) spread h (suc index) field e =
-        elim (one_or_other (test (field_niche head)) (any test (map field_niche fields)) h) [
-          | inl here ↦ inl λ j l. is_false (in_range r (field.offset + j)) λ inside.
-              std.Bool.false≢true (
-                sym (
-                  spread.1 (field.offset + j) (
-                    covered_covers fields (field.offset + j)
-                      (field_covered fields index field e j l)))
-                ∙ in_its_host head spread.0 here (field.offset + j) inside)
-          | inr later ↦ among_fields fields spread.2 later index field e
-        ]
-
-    pub only_host : (fields : List Field)
-        → Spread fields
-        → any test (niches_of fields) ≡ true
-        → (index : ℕ) (field : Field) → get_elem? fields index ≡ some field
-        → ClearOf field r ⊎ (test (field_niche field) ≡ true)
-    only_host fields spread h index field e =
-        elim (one_or_other (test no_niche) (any test (map field_niche fields)) h) [
-          | inl empty ↦ inl (subst (ClearOf field) (at no_niche empty) λ _ _. grind_qf)
-          | inr some_field ↦ among_fields fields spread some_field index field e
-        ]
-
-  pub at_the_niche : (shape : Shape) (gap : Niche)
-      → holds_the_niche shape gap ≡ true
-      → gap.bytes ≡ shape.niche.bytes
-  at_the_niche shape gap h =
-      range_found D.target gap.bytes shape.niche.bytes
-        (both_true D.target (same_range gap.bytes shape.niche.bytes) _ h).0
-
-  -- Nothing is known of a variant that no bytes stand for.
-  pub niche_sits : (c : Concrete) {shape : Shape}
-      → HasFields shape
-      → (k : ℕ) (fields : List Field) → get_elem? shape.variants k ≡ some fields
-      → (b : Bytes) → variant_in shape b ≡ some k
-      → (index : ℕ) (field : Field) → get_elem? fields index ≡ some field
-      → Sits field shape.niche
-  niche_sits c {shape} has k fields found b reads index field e =
-      elim (Variants.tag_place c shape has.good has.lawful k fields found b reads) [
-        | own_bytes same apart _ ↦ inl (
-            subst (ClearOf field) same
-              λ j l. apart (field.offset + j) (field_covered fields index field e j l))
-        | in_a_field _ _ hosted ↦
-            elim (only_host (holds_the_niche shape) shape.niche.bytes (at_the_niche shape) fields
-              (are_spread has k fields found) hosted index field e) [
-                | inl clear ↦ inl clear
-                | inr holds ↦ inr (at_the_niche shape (field_niche field) holds)
-              ]
-      ]
-
-  pub any_bytes_read : (shape : Shape)
-      → shape.tag.size ≡ 0
-      → (a b : Bytes) → read_variant shape D.target a ≡ read_variant shape D.target b
-  any_bytes_read shape empty a b =
-      ap (λ o. bind o (variant_of_tag shape))
-        (same_number D.target.endianness shape.tag.size a b λ _ l. absurd (omega only (l, empty)))
-
-  pub read_at_niche : (shape : Shape)
-      → TagIsNiche shape
-      → (b : Bytes)
-      → read_variant shape D.target (from_offset shape.niche.bytes.start b) ≡ variant_in shape b
-  read_at_niche shape (inl same) b =
-      ap (λ (r : Range). read_variant shape D.target (from_offset r.start b)) (sym same)
-  read_at_niche shape (inr empty) b =
-      any_bytes_read shape (ap (λ (r : Range). r.size) empty.0)
-        (from_offset shape.niche.bytes.start b) (from_offset shape.tag.start b)
-
-  pub moved_back : (start : ℕ) (a : Bytes) → from_offset start (λ i. a (i - start)) ≡ a
-  moved_back start a = λ j i. ap_at {x = start + i - start} {y = i} a omega j
-
-  pub sitting_share : (field : Field) (gap : Niche) (r : Share)
-      → end_of field.layout.niche.bytes ≤ field.layout.size
-      → Sits field gap
-      → (j : ℕ) → j < field.layout.size
-      → only_partly gap.bytes r (field.offset + j)
-        ≡ only_partly field.layout.niche.bytes
-            (only_partly gap.bytes r (field.offset + field.layout.niche.bytes.start))
-            j
-  sitting_share field gap r inside sits j l =
-      let own = field.layout.niche.bytes in
-      let share = λ (t : Bool). cond t r whole in
-      either_way (λ q. share (in_range gap.bytes (field.offset + j)) ≡ q) (in_range own j)
-        (share (in_range gap.bytes (field.offset + own.start))) whole
-        (λ h.
-          ap share
-            (elim sits
-              as (λ _.
-                in_range gap.bytes (field.offset + j)
-                ≡ in_range gap.bytes (field.offset + own.start)) [
-                  | inl apart ↦ apart j l ∙ sym (apart own.start (grind_qf only (h, inside)))
-                  | inr e ↦
-                      subst
-                        (λ (g : Range).
-                          in_range g (field.offset + j) ≡ in_range g (field.offset + own.start))
-                        e (grind_qf only h)
-                ]))
-        λ h. ap share (elim sits as (λ _. in_range gap.bytes (field.offset + j) ≡ false) [
-          | inl apart ↦ apart j l
-          | inr e ↦ subst (λ (g : Range). in_range g (field.offset + j) ≡ false) e (grind_qf only h)
-        ])
-
-  pub element_found :
-      (c : Concrete) (count index : ℕ) → index < count → get_elem? (repeat count c) index ≡ some c
-  element_found c zero index l = absurd omega
-  element_found c (suc count) zero l = refl
-  element_found c (suc count) (suc index) l = element_found c count index omega
-
-  first_offset : (layouts : List Layout) (start : ℕ)
-      → 0 ≡ start
-      → offset_in
-          (pair_up {C = Field}
-            (λ offset layout. record { offset = offset; layout = layout })
-            (map (λ (slot : Slot). slot.offset) (place_fields start (map extent_of layouts)))
-            layouts)
-          0
-        ≡ 0
-  first_offset [] _ _ = refl
-  first_offset (layout ∷ _) _ e =
-      subst (λ n. RattleLanguage.Layout.Rules.round_up n layout.align ≡ 0) e
-        (rw (native.Nat.zero-mod layout.align, native.Nat.sub-zero layout.align,
-          native.Nat.mod_self layout.align))
-
-  -- With no `repr`, a struct starts with its first field.
-  pub first_field :
-      {id : ℕ} {arguments : GenericArgs} {definition : TypeDefinition} {T : Concrete} {hides : Bool}
-      {types : List Concrete}
-      → HasLayout (instance_of id arguments)
-      → HasVariants (instance_of id arguments) hides [ T ∷ types ]
-      → D.types id ≡ some definition
-      → definition.repr ≡ default_repr
-      → (p : Pointer) → field_pointer (instance_of id arguments) 0 0 p ≡ p
-  unfolding field_pointer
-  first_field {id} {arguments} {definition} {T} {types} h declared defined plain p =
-      let f = layout_within D D.limits.max_type_depth in
-      let it =
-        is_arranged f (is_proper_within D D.limits.max_type_depth) id arguments definition
-          (shape_for (instance_of id arguments)) defined (structure_of h declared).has_shape in
-      let Starts = λ (shape : Shape). offset_in (or_else [] (get_elem? shape.variants 0)) 0 ≡ 0 in
-      let P = λ (layouts : List (List Layout)). Starts (arranged default_repr layouts) in
-      let starts =
-        if_found P
-          (ap (traverse (traverse f))
-              (some-injective [ T ∷ types ] it.types (sym declared.variants_are ∙ it.are_types))
-            ∙ it.laid_out)
-          (elim (traverse f (T ∷ types)) as (λ o. IfAny P (bind o λ head. some [ head ])) [
-            | some layouts ↦
-                let case = case_of default_repr 0 (map extent_of layouts) in
-                first_offset layouts ((best_plan D.target [ case ]).start case)
-                  (ap (λ (plan : Plan). plan.start case) (one_case D.target case))
-            | none ↦ tt
-          ]) in
-      ap (offset_by p)
-        (subst Starts (ap (λ repr. arranged repr it.layouts) (sym plain) ∙ it.is) starts)
-      ∙ ap_at {x = p.address + 0} {y = p.address} (λ a. record p { address = a }) omega
-
-  element_within : (f : Concrete → Option Layout) (T : Concrete) (count : ℕ) (shape : Shape)
-      → shape_by D f (array_of T count) ≡ some shape
-      → (inner : Layout) × (f T ≡ some inner) × (array_shape inner count ≡ shape)
-  element_within f T count shape e =
-      let it = bind_found (f T) (λ l. some (array_shape l count)) e in
-      (it.0, it.1, some-injective (array_shape it.0 count) shape it.2)
-
-  pub array_is : {T : Concrete} {count : ℕ}
-      → HasLayout (array_of T count)
-      → (layout_within D D.limits.max_type_depth T ≡ some (layout_for T))
-        × (array_shape (layout_for T) count ≡ shape_for (array_of T count))
-  array_is {T} {count} h =
-      let f = layout_within D D.limits.max_type_depth in
-      let (inner, found, is) =
-        element_within f T count (shape_for (array_of T count))
-          (structure_of h (array_variants T count)).has_shape in
-      subst (λ l. (f T ≡ some l) × (array_shape l count ≡ shape_for (array_of T count)))
-        (sym (layout_is T inner (field_layout_is_own T inner found))) (found, is)
-
-  element_offset : (layout : Layout) (count start index : ℕ)
-      → index < count
-      → offset_in (elements layout start count) index ≡ start + index * layout.size
-  element_offset _ zero _ _ l = absurd (omega only l)
-  element_offset _ (suc _) _ zero _ = omega
-  element_offset layout (suc count) start (suc index) l =
-      omega only (element_offset layout count (start + layout.size) index (omega only l),
-        native.Nat.suc-mul index layout.size)
-
-  pub element_pointer : {T : Concrete} {count : ℕ}
-      → IsValidTarget D.target
-      → HasLayout (array_of T count)
-      → (index : ℕ) → index < count
-      → (p : Pointer)
-      → field_pointer (array_of T count) 0 index p ≡ offset_by p (index * type_size T)
-  unfolding field_pointer
-  element_pointer {T} {count} _ h index l p = ap (offset_by p) (
-      ap (λ (shape : Shape). offset_in (or_else [] (get_elem? shape.variants 0)) index)
-        (sym (array_is h).1)
-      ∙ element_offset (layout_for T) count 0 index l
-      ∙ native.Nat.zero-add (index * type_size T))
+  pub read_own_tag : {c : Concrete} {k : ℕ} (q : Share) (p : Pointer)
+      → TagIsApart c k
+      → remainder c q p k ⊢ out_of (has_tag c (half q) p k) (remainder c q p k)
+  unfolding remainder has_tag
+  read_own_tag {c} {k} q p it = for_each λ b. for_each λ facts.
+      let a = from_offset (shape_for c).tag.start b in
+      range_read (λ i. not (covers (fields_for c k) i)) q p (type_size c) b (shape_for c).tag
+        it.within (λ i in_tag. ap not (it.spare b facts.2 i in_tag))
+      ⨾ out_of_same {G = remainder c q p k} itself itself (choosing _ b (give facts))
+      ⨾ by do
+        from [ "tag", "back" ]
+        have [ "tag" ] [ "tag", "kept" ] (run_split _ _ _ _)
+        have [ "kept", "back" ] [ "back" ] (
+            assuming _ (has_tag c (half q) p k) (remainder c q p k) (
+              by do
+                from [ "both", "tag" ]
+                have [ "both" ] [ "kept", "back" ] itself
+                other ← obtain "tag" itself
+                _ ← obtain "tag" itself
+                have [ "kept", "tag" ] [ "tag" ] (run_join _ _ _ a other)
+                exact [ "back", "tag" ] (applied _)))
+        exact [ "tag", "back" ] (mono (choosing _ a (give (facts.0, it.reads b facts.2))) itself)

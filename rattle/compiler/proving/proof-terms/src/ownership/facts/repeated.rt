@@ -1,338 +1,239 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A type that several parts of a value have gets one law in a row of the table, and its facts get a name.
-//! Without them, a law would double at each depth of nested `Vec`s.
+//! A law of a type with no parameters is a lemma that the crate's functions share. It takes the type's
+//! lifetimes, and what it needs of a function's uses.
 
-use super::shared::{Lemma, replaced};
 use crate::Role;
 use crate::builder::Builder;
-use crate::terms::digests::{are_equal, has_parameters};
-use crate::terms::expr::{Binder, Expr, Node, sum};
-use crate::terms::instances::Type;
-use crate::terms::sizes::Counted;
-use std::slice::from_ref;
+use crate::certificate::rows::MOST_SHARED;
+use crate::terms::expr::{Binder, Expr, Exprs, Node};
+use crate::terms::findings::free_variables;
+use crate::terms::rewrite::Rewrite;
+use antt::{Fields, Subterms, Term};
+use base::{ItemId, ItemIndex, hash_with};
 
-/// Fewer facts or parts than these are written out.
-const FEWEST_FACTS: usize = 2;
+/// The facade checks the definitions with such names before the functions that cite them.
+const SHARED: &str = "crate-";
 
-const FEWEST_PARTS: u32 = 64;
-
-const FEWEST_PARTS_SHARED: u32 = 6;
-
-/// Who has the facts, by a law.
-#[derive(Clone, Copy, PartialEq)]
-#[total]
-pub(super) enum Holder {
-    Owner,
-    Reader,
-    /// The law is a type argument's `HasFacts`.
-    Either,
+/// Its lifetimes are `regions 0`, `regions 1` and so on.
+#[derive(Clone, Drop)]
+pub(super) struct Lemma<'a> {
+    name: Expr<'a>,
+    /// The findings that it takes.
+    needs: Vec<Expr<'a>>,
 }
 
-#[derive(Drop)]
-pub(super) struct About<'a> {
-    ty: Type<'a>,
-    /// If its law may be a lemma, the type at any lifetimes.
-    general: Option<Type<'a>>,
-    /// The laws from this one on could be cited before its law was begun.
-    first_cited: usize,
-    /// Which of its parts count.
-    counted: Counted,
-    holder: Holder,
-    /// The function's `declaration_count` before its law was made.
-    declared_before: usize,
+fn with_word(hash: u64, word: &str) -> u64 {
+    hash_with(hash, word.as_bytes())
 }
 
-#[derive(Drop)]
-struct Law<'a> {
-    about: About<'a>,
-    /// How much making it added to that count.
-    declared: usize,
-    facts: Expr<'a>,
-    binder: Binder<'a>,
-    proof: Expr<'a>,
-    /// The same, in a form whose type antt infers.
-    typed: Expr<'a>,
-    is_reused: bool,
+fn with_number(hash: u64, number: u64) -> u64 {
+    hash_with(hash, &number.to_le_bytes())
 }
 
-#[derive(Drop)]
-struct SharedLaw<'a> {
-    about: About<'a>,
-    declared: usize,
-    facts: Expr<'a>,
-    lemma: Lemma<'a>,
-}
-
-#[derive(Drop)]
-pub(crate) struct Repeated<'a> {
-    /// Those of the row that is being described.
-    laws: Vec<Law<'a>>,
-    /// A lemma can't cite those before this one.
-    first_cited: usize,
-    pub(crate) may_share: bool,
-    shared: Vec<SharedLaw<'a>>,
-    /// How many of the named are the function's own.
-    own_count: usize,
-    /// The type and the body of each definition, and how to cite it.
-    named: Vec<(Expr<'a>, Expr<'a>, Expr<'a>)>,
-    /// Whether `T-facts` go by their names. Goals have them written out.
-    pub(super) are_cited: bool,
-    /// What making each reused law again would have added to `declaration_count`.
-    not_declared: usize,
-}
-
-impl<'a> About<'a> {
-    /// The type that its law is made for.
-    pub(super) fn described(&self) -> &Type<'a> {
-        self.general.as_ref().unwrap_or(&self.ty)
+fn with_fields(mut hash: u64, mut fields: &Fields) -> u64 {
+    while let Fields::Field(name, _, rest) = fields {
+        hash = with_word(hash, name.as_str());
+        fields = &**rest;
     }
-
-    fn at(&self, ty: &Type<'a>) -> Self {
-        About {
-            ty: ty.clone(),
-            general: None,
-            first_cited: self.first_cited,
-            counted: self.counted,
-            holder: self.holder,
-            declared_before: self.declared_before,
-        }
-    }
-
-    fn is(&self, other: &About<'a>) -> bool {
-        self.counted == other.counted
-            && self.holder == other.holder
-            && are_equal(from_ref(&self.ty), from_ref(&other.ty))
-    }
+    hash
 }
 
-impl<'a> Repeated<'a> {
-    pub(crate) fn new() -> Self {
-        Repeated {
-            laws: Vec::new(),
-            first_cited: 0,
-            may_share: false,
-            shared: Vec::new(),
-            own_count: 0,
-            named: Vec::new(),
-            are_cited: false,
-            not_declared: 0,
-        }
-    }
-
-    /// How many definitions there would be if nothing were shared. Names that goals show have that number.
-    pub(crate) fn count_unshared(&self, declared: usize) -> usize {
-        sum(declared, self.not_declared).saturating_sub(self.own_count)
-    }
-
-    fn reuse(&mut self, about: &About<'a>) -> Option<(Expr<'a>, Binder<'a>)> {
-        for it in self.laws.iter_mut().skip(self.first_cited) {
-            if it.about.is(about) {
-                it.is_reused = true;
-                self.not_declared = sum(self.not_declared, it.declared);
-                return Some((it.facts, it.binder));
+/// There is none if it has a form that laws of facts lack.
+fn with_term(mut hash: u64, whole: &Term) -> Option<u64> {
+    for term in Subterms::of(whole) {
+        hash = match term {
+            Term::Global(module, name) => {
+                with_word(with_number(hash, module.id().to_bits()), name.as_str())
             }
+            Term::Local(position) => with_number(with_word(hash, "local"), *position as u64),
+            Term::Number(value) => with_number(with_word(hash, "number"), *value),
+            Term::Universe(level) => with_number(with_word(hash, "Type"), *level as u64),
+            Term::Apply(..) => with_word(hash, "apply"),
+            Term::Lambda(..) => with_word(hash, "λ"),
+            Term::Pi(..) => with_word(hash, "Π"),
+            Term::InstancePi(..) => with_word(hash, "instance"),
+            Term::Let(..) => with_word(hash, "let"),
+            Term::Pair(..) => with_word(hash, "pair"),
+            Term::Project(_, name) => with_word(with_word(hash, "field"), name.as_str()),
+            Term::Record(fields) => with_fields(with_word(hash, "record"), fields),
+            Term::RecordType(fields) => with_fields(with_word(hash, "product"), fields),
+            Term::Cases(_, fields) => with_fields(with_word(hash, "cases"), fields),
+            _ => return None,
+        };
+    }
+    Some(hash)
+}
+
+fn nth<'a>(x: &'a Exprs, name: &str, position: usize) -> Binder<'a> {
+    x.common(&format!("{name}-{position}"))
+}
+
+/// In every part of it. It binds no variable of what is replaced.
+pub(crate) fn replaced<'a>(
+    x: &'a Exprs,
+    term: Expr<'a>,
+    pairs: &[(Expr<'a>, Expr<'a>)],
+) -> Expr<'a> {
+    if pairs.is_empty() {
+        return term;
+    }
+    let mut rewrite = Rewrite::of(x, term);
+    while let Some(part) = rewrite.next() {
+        match pairs.iter().find(|it| it.0 == part) {
+            Some(pair) => rewrite.put(pair.1),
+            None => rewrite.enter(),
         }
-        None
     }
+    rewrite.result()
+}
 
-    /// With its facts.
-    fn lemma(&mut self, general: &About<'a>) -> Option<(Expr<'a>, Lemma<'a>)> {
-        let it = self.shared.iter().find(|it| it.about.is(general))?;
-        self.not_declared = sum(self.not_declared, it.declared);
-        Some((it.facts, it.lemma.clone()))
+/// The variable for `regions i` or `lasts i`.
+fn as_parameter<'a>(x: &'a Exprs, part: Expr<'a>) -> Option<Expr<'a>> {
+    if let Node::Apply(function, position) = x.node(part)
+        && let (Node::Bound(of), Node::Number(position)) = (x.node(function), x.node(position))
+        && (of == x.common("regions") || of == x.common("lasts"))
+    {
+        return Some(x.bound(nth(x, of.name.as_str(), position as usize)));
     }
-
-    fn name(&self, ty: Expr<'a>, body: Expr<'a>) -> Option<Expr<'a>> {
-        Some(self.named.iter().find(|it| it.0 == ty && it.1 == body)?.2)
-    }
+    None
 }
 
 impl<'a> Builder<'a> {
-    /// `shown` says which parts count toward its size.
-    pub(super) fn law_about(
+    pub(crate) fn can_share_laws(&self) -> bool {
+        self.has_one_entry()
+            && !self.has_openings()
+            && self.asked.reading.is_none()
+            && self.plan.opaque_below(self.planned.id()).is_empty()
+    }
+
+    /// Its name has a hash of all that it says. There is none if that depends on the function.
+    pub(crate) fn share_by_hash(
         &mut self,
-        ty: &Type<'a>,
-        (counted, shown): (Counted, Counted),
-        holder: Holder,
-    ) -> About<'a> {
-        let may_share = !has_parameters(ty)
-            && self.tables.repeated.may_share
-            && self.has_parts(ty, shown, FEWEST_PARTS_SHARED);
-        About {
-            ty: ty.clone(),
-            general: if may_share { self.general(ty) } else { None },
-            first_cited: self.tables.repeated.first_cited,
-            counted,
-            holder,
-            declared_before: self.declaration_count(),
-        }
+        kind: &str,
+        role: Role,
+        ty: Expr<'a>,
+        body: Expr<'a>,
+    ) -> Option<Expr<'a>> {
+        let (ty, body) = (
+            self.export_shared(self.with_builtins(ty))?,
+            self.export_shared(body)?,
+        );
+        self.share_terms(kind, role, ty, body)
     }
 
-    /// There is none unless its lifetimes give the type back.
-    fn general(&self, ty: &Type<'a>) -> Option<Type<'a>> {
-        let (general, lifetimes) = (self.numbered(ty, &mut 0), self.lifetimes_in(ty));
-        let again = self.with_lifetimes(&general, &self.changed_positions(&lifetimes));
-        are_equal(from_ref(&again), from_ref(ty)).then_some(general)
-    }
-
-    fn has_parts(&mut self, ty: &Type<'a>, counted: Counted, fewest: u32) -> bool {
-        matches!(self.size_of_value(ty, counted), Some(it) if it.parts >= fewest)
-    }
-
-    /// Whether a struct or an enum is large enough.
-    pub(super) fn is_worth_keeping(&mut self, about: &About<'a>, shown: Counted) -> bool {
-        about.general.is_some() || self.has_parts(&about.ty, shown, FEWEST_PARTS)
-    }
-
-    /// The facts, and what stands for the law. If there are none, its law is begun.
-    pub(super) fn earlier_law(&mut self, about: &About<'a>) -> Option<(Expr<'a>, Expr<'a>)> {
-        if let Some((facts, binder)) = self.tables.repeated.reuse(about) {
-            return Some((facts, self.exprs.bound(binder)));
-        }
-        let general = about.at(about.general.as_ref()?);
-        if let Some((facts, lemma)) = self.tables.repeated.lemma(&general) {
-            let proof = self.by_lemma(&lemma, &self.lifetimes_in(&about.ty));
-            let law = self.add_law(about.at(&about.ty), facts, proof, proof);
-            return Some((facts, law));
-        }
-        self.tables.repeated.first_cited = self.tables.repeated.laws.len();
-        None
-    }
-
-    /// Gives what stands for the law, which proves the claim of the type that is described.
-    pub(super) fn keep_law(
-        &mut self,
-        about: About<'a>,
-        facts: Expr<'a>,
-        mut claim: Expr<'a>,
-        mut proof: Expr<'a>,
-    ) -> Expr<'a> {
-        let x = self.exprs;
-        if let Some(general) = &about.general {
-            proof = self.with_kept_laws(proof);
-            self.tables.repeated.first_cited = about.first_cited;
-
-            let lifetimes = self.lifetimes_in(&about.ty);
-            if let Some(lemma) = self.share_law(claim, proof, lifetimes.len()) {
-                let proof = self.by_lemma(&lemma, &lifetimes);
-                let count = self.declaration_count();
-                self.tables.repeated.shared.push(SharedLaw {
-                    about: about.at(general),
-                    declared: count.saturating_sub(about.declared_before),
-                    facts,
-                    lemma,
-                });
-                return self.add_law(about, facts, proof, proof);
+    fn share_terms(&mut self, kind: &str, role: Role, ty: Term, body: Term) -> Option<Expr<'a>> {
+        for term in Subterms::of(&ty).chain(Subterms::of(&body)) {
+            if let Term::Global(module, name) = term
+                && *module == self.modules.needs
+                && !name.as_str().starts_with(SHARED)
+            {
+                return None;
             }
-            let pairs = self.changed_positions(&lifetimes);
-            (claim, proof) = (replaced(x, claim, &pairs), replaced(x, proof, &pairs));
         }
-        self.add_law(about, facts, proof, x.call("as_typed", &[claim, proof]))
+        let hash = with_term(with_term(ItemId::root(kind).to_bits(), &ty)?, &body)?;
+        let name = format!("{SHARED}{kind}-{hash}");
+        Some(self.add_shared(&name, role, ty, body))
     }
 
-    fn add_law(
+    /// Both are under `λ regions during lasts.`, and `regions` has `count` lifetimes.
+    pub(super) fn share_law(
         &mut self,
-        about: About<'a>,
-        facts: Expr<'a>,
+        claim: Expr<'a>,
         proof: Expr<'a>,
-        typed: Expr<'a>,
-    ) -> Expr<'a> {
-        let (binder, count) = (self.exprs.fresh("law"), self.declaration_count());
-        self.tables.repeated.laws.push(Law {
-            declared: count.saturating_sub(about.declared_before),
-            about,
-            facts,
-            binder,
-            proof,
-            typed,
-            is_reused: false,
-        });
-        self.exprs.bound(binder)
-    }
+        count: usize,
+    ) -> Option<Lemma<'a>> {
+        let (x, mut needs) = (self.exprs, Vec::new());
+        let mut body = self.over_parameters(proof, &mut needs)?;
+        let mut ty = self.over_parameters(claim, &mut Vec::new())?;
 
-    /// Ends a row's law or a lemma. Each of the others cites only earlier ones.
-    pub(super) fn with_kept_laws(&mut self, mut whole: Expr<'a>) -> Expr<'a> {
-        let repeated = &mut self.tables.repeated;
-        while repeated.laws.len() > repeated.first_cited
-            && let Some(it) = repeated.laws.pop()
-        {
-            whole = self.exprs.add(if it.is_reused {
-                Node::Let(it.binder, it.typed, whole)
-            } else {
-                Node::Given(it.binder, it.proof, whole)
-            });
+        let (module, during) = ("RattleOwnership.Lifetime", x.common("during"));
+        for position in (0..count).rev() {
+            let lifetime = x.bound(nth(x, "regions", position));
+            let lasts = self.logic(module, "◌⊑◌", &[x.bound(during), lifetime]);
+            ty = x.pi(nth(x, "lasts", position), lasts, ty);
+            body = x.lambda(nth(x, "lasts", position), body);
         }
-        whole
-    }
+        let lifetime = self.logic(module, "Lifetime", &[]);
+        ty = x.pi(during, lifetime, ty);
+        body = x.lambda(during, body);
 
-    /// A struct's or an enum's `Facts`, and what stands for its law.
-    pub(super) fn keep_data_law(
-        &mut self,
-        about: About<'a>,
-        (written, proof): (Expr<'a>, Expr<'a>),
-    ) -> (Expr<'a>, Expr<'a>) {
-        let (x, module) = (self.exprs, "RattleGenerated.Ranges");
-        let facts = self.named("facts", self.logic(module, "TypeFacts", &[]), written);
-        let form = if about.holder == Holder::Owner {
-            "OwnedIn"
+        for (position, finding) in needs.iter().enumerate().rev() {
+            let (needed, _) = x.as_finding(*finding)?;
+            let needed = self.over_parameters(needed, &mut Vec::new())?;
+            ty = x.pi(nth(x, "found", position), needed, ty);
+            body = x.lambda(nth(x, "found", position), body);
+        }
+        let inside = (ty, body);
+        for position in (0..count).rev() {
+            ty = x.pi(nth(x, "regions", position), lifetime, ty);
+            body = x.lambda(nth(x, "regions", position), body);
+        }
+        // A nested type's law takes a finding for each level, and each of those names the levels inside it.
+        let name = if x.has_more_nodes(ty, MOST_SHARED) {
+            let ty = self.export_shared_naming(self.with_builtins(ty), inside.0)?;
+            let body = self.export_shared_naming(body, inside.1)?;
+            self.share_terms("law", Role::Lemma, ty, body)?
         } else {
-            "SharedIn"
+            self.share_by_hash("law", Role::Lemma, ty, body)?
         };
-        let sides = [x.the("during"), self.type_name(about.described()), facts];
-        let claim = self.logic(module, form, &sides);
-        (facts, self.keep_law(about, facts, claim, proof))
+        Some(Lemma { name, needs })
     }
 
-    /// A type argument's `T-facts`, which join this many.
-    pub(super) fn name_holds(&mut self, ty: &Type<'a>, holds: Expr<'a>, count: usize) -> Expr<'a> {
-        if count < FEWEST_FACTS {
-            return holds;
-        }
-        self.named("holds", self.claims_about(ty), holds)
-    }
-
-    pub(super) fn name_of_holds(&self, ty: &Type<'a>, holds: Expr<'a>) -> Option<Expr<'a>> {
-        let repeated = &self.tables.repeated;
-        if repeated.are_cited {
-            repeated.name(self.claims_about(ty), holds)
-        } else {
-            None
-        }
-    }
-
-    fn claims_about(&self, ty: &Type<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        x.arrow(self.value_type(ty), x.add(Node::Universe(0)))
-    }
-
-    /// A definition can't name an opened type.
-    fn named(&mut self, kind: &str, ty: Expr<'a>, body: Expr<'a>) -> Expr<'a> {
-        if let Some(earlier) = self.tables.repeated.name(ty, body) {
-            return earlier;
-        }
-        if self.has_openings() {
-            return body;
-        }
-        let shared = if self.tables.repeated.may_share {
-            self.share_by_hash(kind, Role::Abbreviation, ty, body)
-        } else {
-            None
-        };
-        let name = match shared {
-            Some(it) => it,
-            None => {
-                let count = self.tables.repeated.own_count;
-                self.tables.repeated.own_count = sum(count, 1);
-                let suffix = format!("{kind}-{count}");
-                match self.future {
-                    Some(future) => self.declare_carried(future.items, &suffix, ty, body),
-                    None => self.declare_inner(&suffix, Role::Abbreviation, ty, body),
+    /// With a variable for each lifetime and each finding, which it adds to `needs`.
+    fn over_parameters(&self, term: Expr<'a>, needs: &mut Vec<Expr<'a>>) -> Option<Expr<'a>> {
+        let (x, mut positions) = (self.exprs, ItemIndex::new());
+        let mut rewrite = Rewrite::of(x, term);
+        while let Some(part) = rewrite.next() {
+            if let Some((claim, _)) = x.as_finding(part) {
+                let key = ItemId::from_bits(claim.number() as u64);
+                let position = positions.get(key).unwrap_or(needs.len());
+                if position == needs.len() {
+                    let outer = [x.common("regions"), x.common("declarations")];
+                    let free = free_variables(x, &[claim])?;
+                    if !free.iter().all(|it| outer.contains(it)) {
+                        return None;
+                    }
+                    positions.insert(key, position);
+                    needs.push(part);
                 }
+                rewrite.put(x.bound(nth(x, "found", position)));
+            } else if let Some(variable) = as_parameter(x, part) {
+                rewrite.put(variable);
+            } else {
+                rewrite.enter();
             }
-        };
-        self.tables.repeated.named.push((ty, body, name));
-        name
+        }
+        Some(rewrite.result())
+    }
+
+    /// Each `regions i` and `lasts i` that differs at these lifetimes, with what it is there.
+    pub(super) fn changed_positions(&self, lifetimes: &[Expr<'a>]) -> Vec<(Expr<'a>, Expr<'a>)> {
+        let mut pairs = Vec::new();
+        for (position, lifetime) in lifetimes.iter().enumerate() {
+            let general = self.at_position("regions", position);
+            if general != *lifetime {
+                pairs.push((general, *lifetime));
+                pairs.push((
+                    self.at_position("lasts", position),
+                    self.lasts_in_row(*lifetime),
+                ));
+            }
+        }
+        pairs
+    }
+
+    pub(super) fn by_lemma(&self, lemma: &Lemma<'a>, lifetimes: &[Expr<'a>]) -> Expr<'a> {
+        let (x, pairs) = (self.exprs, self.changed_positions(lifetimes));
+        let mut arguments = lifetimes.to_vec();
+        for finding in &lemma.needs {
+            arguments.push(replaced(x, *finding, &pairs));
+        }
+        arguments.push(x.the("during"));
+        for lifetime in lifetimes {
+            arguments.push(self.lasts_in_row(*lifetime));
+        }
+        x.apply(lemma.name, &arguments)
     }
 }

@@ -1,85 +1,66 @@
--- Copyright (c) 2020 Vedant Gupta. All rights reserved.
+-- Copyright (c) 2025 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Vedant Gupta, Thomas Browning, Eric Wieser
+-- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Norm of cross-products
+-- # Angles and orthogonal projection.
 --
--- This file proves a result relating the norm of the cross-product of two real vectors with their
--- individual norms.
+-- This file proves lemmas relating to angles involving orthogonal projections.
 
-use mathlib.Analysis.Complex.Trigonometric.Real
-use mathlib.Analysis.InnerProductSpace.Basic.RcLike
-from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace, PiLp-inner_product_space
-use mathlib.Analysis.InnerProductSpace.PiL2.PiLp
-from mathlib.Analysis.Normed.Lp.PiLp use PiLp-has_norm, PiLp-normed_add_comm_group
-from mathlib.Analysis.Normed.Lp.WithLp use WithLp-coded
-use mathlib.Analysis.Normed.Lp.WithLp.WithLp
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Matrix.Mul use dot_product, dot_product_comm
-from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic use
-    cos-angle-mul-norm-mul-norm, sin-angle_nonneg
-use mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.InnerProductGeometry
-from mathlib.Instances.Parts.Analysis use
-    basics, extended_reals, monoids, normed_rings, ordered_rings, orders, real_numbers
-from mathlib.LinearAlgebra.CrossProduct use cross-dot-cross, cross_product
+from mathlib.Analysis.Normed.Group.AddTorsor use NormedAddTorsor
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine use angle, angle_comm, ∠⟨◌⟩
+from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic use inner-eq-zero_iff_angle-eq-pi-div-two
+from mathlib.Geometry.Euclidean.Projection use
+    orthogonal_projection, orthogonal_projection-mem,
+    vsub-orthogonal_projection-mem-direction-orthogonal
+from mathlib.Instances.Parts.Analysis use coded_types, inner_product_spaces, set_like
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
+    AffineSubspace, AffineSubspace-set_like, AffineSubspace-set_like-sort
+use mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
-    CommRing-to_non_unital_comm_ring, DivisionRing-to_ring, Field-to_division_ring,
-    IsStrictOrderedRing-to_char_zero, MonoidWithZero-to_monoid,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_semiring, mul_nonneg,
-    mul_zero_class_of_semiring, sq-eq-sq₀, #◌, ⟦◌⟧₂
+    AddCommGroup-to_add_comm_monoid, DivInvMonoid-to_div, DivisionRing-to_ring,
+    Field-to_division_ring, Ring-to_semiring, Submodule-add_comm_group, Submodule-has_module,
+    Submodule-set_like-sort, #◌
 from mathlib.Prelude.Analysis use
-    InnerProductSpace, InnerProductSpace-to_inner,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, Real-field, Real-normed_add_comm_group,
-    inner, norm-sq-eq-re-inner, norm_nonneg, ℝ, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
-from mathlib.Prelude.Base use Fin, ap, dec, in_eq, -◌, ◌*◌, ◌-◌, ◌^ₙ◌, ◌∙◌, ◌≡◌
-from mathlib.Prelude.Basic use Fin-fintype
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
+    DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
+    NormedAddCommGroup, NormedField-to_field, Real-div_inv_monoid, Real-has_nat_cast, Real-rc_like,
+    ℝ
+from mathlib.Prelude.Base use Coded, Nonempty, ↥◌, ◌/◌, ◌∈◌, ◌∙◌, ◌≡◌
+from mathlib.Prelude.Topology use Subtype-topological_space
+from mathlib.Topology.Algebra.ContinuousAffineMap use ContinuousAffineMap-fun_like, ⟦◌⟧ᴬ
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Submodule where
+  pub from mathlib.Analysis.InnerProductSpace.Orthogonal.Submodule use inner_left_of_mem-orthogonal
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule use HasOrthogonalProjection
 
--- The L2 norm of the cross product of two real vectors (of type `EuclideanSpace ℝ (Fin 3)`)
--- equals the product of their individual norms times the sine of the angle between them.
-pub norm-of_lp-cross_product : (a b : EuclideanSpace ℝ (Fin 3))
-    → ‖ WithLp.to_lp (# 2) (⟦ cross_product ⟧₂ a.of_lp b.of_lp) ‖
-      ≡ ‖ a ‖ * ‖ b ‖ * Real.sin (InnerProductGeometry.angle a b)
-unfolding DFunLike.coe dot_product inner
-norm-of_lp-cross_product a b =
-    (sq-eq-sq₀ (norm_nonneg (WithLp.to_lp (# 2) (⟦ cross_product ⟧₂ a.of_lp b.of_lp))) (
-        mul_nonneg (mul_nonneg (norm_nonneg a) (norm_nonneg b)) (sin-angle_nonneg ⦃ipV = I⦄ a b))).0
-      (h₁ ∙ h₂)
-  where
-    I : InnerProductSpace ℝ (EuclideanSpace ℝ (Fin 3))
-    I = PiLp.inner_product_space (λ _. ℝ) ⦃ip𝕜f = λ _. RcLike.to_inner_product_space_real⦄
+pub angle_self_orthogonal_projection-nonempty {ℓ κ} :
+    {V : Type ℓ} {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {p' : P}
+    {s : AffineSubspace ℝ V P} (h : p' ∈ s)
+    → Nonempty (↥ s)
+angle_self_orthogonal_projection-nonempty {p'} h = Nonempty.intro (p', h)
 
-    h₁ :
-        ‖ WithLp.to_lp (# 2) (⟦ cross_product ⟧₂ a.of_lp b.of_lp) ‖ ^ₙ 2
-        ≡ ‖ a ‖ ^ₙ 2 * ‖ b ‖ ^ₙ 2 - ⟪◌，◌⟫_⟨◌⟩ a b ℝ ⦃inner𝕜E = I.to_inner⦄ ^ₙ 2
-    h₁ = dec (
-        simp (norm-sq-eq-re-inner ⦃i = I⦄ _, norm-sq-eq-re-inner ⦃i = I⦄ _)
-          (simp (cross-dot-cross a.of_lp b.of_lp a.of_lp b.of_lp)
-            (simp (dot_product_comm b.of_lp a.of_lp) (in_eq (by_ring (reify terms) tt)))))
+mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ (p : P)
+    {p' : P} {s : AffineSubspace ℝ V P}
+    ⦃ops : Submodule.HasOrthogonalProjection (AffineSubspace.direction s)⦄ (h : p' ∈ s) where
+  pub angle_self_orthogonal_projection :
+      let instance ih = angle_self_orthogonal_projection-nonempty h in
+      ∠⟨ V ⟩ p (⟦ orthogonal_projection s ⟧ᴬ p).0 p' ≡ π / # 2
+  unfolding angle
+  angle_self_orthogonal_projection = (inner-eq-zero_iff_angle-eq-pi-div-two _ _).0 (
+      Submodule.inner_left_of_mem-orthogonal
+        (AffineSubspace.vsub-mem-direction h
+          (orthogonal_projection-mem ⦃nePs = Nonempty.intro (p', h)⦄ p))
+        (vsub-orthogonal_projection-mem-direction-orthogonal s ⦃nePs = Nonempty.intro (p', h)⦄ p))
 
-    h₂ :
-        ‖ a ‖ ^ₙ 2 * ‖ b ‖ ^ₙ 2 - ⟪◌，◌⟫_⟨◌⟩ a b ℝ ⦃inner𝕜E = I.to_inner⦄ ^ₙ 2
-        ≡ (‖ a ‖ * ‖ b ‖ * Real.sin (InnerProductGeometry.angle ⦃ipV = I⦄ a b)) ^ₙ 2
-    h₂ =
-        field_simp
-          (in_field ℝ
-            ⨾ (ap (◌^ₙ 2) (cos-angle-mul-norm-mul-norm ⦃ipV = I⦄ a b))
-            ⨾ (Real.sin-sq-add-cos-sq (InnerProductGeometry.angle ⦃ipV = I⦄ a b)))
-          (reify terms) found tt
+  pub angle-orthogonal_projection_self :
+      let instance ih = angle_self_orthogonal_projection-nonempty h in
+      ∠⟨ V ⟩ p' (⟦ orthogonal_projection s ⟧ᴬ p).0 p ≡ π / # 2
+  angle-orthogonal_projection_self = angle_comm p' _ p ∙ angle_self_orthogonal_projection
 
--- The L2 norm of the cross product of two real vectors (of type `Fin 3 → ℝ`) equals the product of
--- their individual L2 norms times the sine of the angle between them.
-pub norm-to_lp_symm_cross_product : (a b : Fin 3 → ℝ)
-    → ‖ WithLp.to_lp (# 2) (⟦ cross_product ⟧₂ a b) ‖
-      ≡ ‖ WithLp.to_lp (# 2) a ‖
-        * ‖ WithLp.to_lp (# 2) b ‖
-        * Real.sin (InnerProductGeometry.angle (WithLp.to_lp (# 2) a) (WithLp.to_lp (# 2) b))
-norm-to_lp_symm_cross_product a b = norm-of_lp-cross_product _ _
+-- ── rulesets
+pub ruleset simps = (angle_self_orthogonal_projection, angle-orthogonal_projection_self)

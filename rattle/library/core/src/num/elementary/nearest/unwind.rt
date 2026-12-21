@@ -1,129 +1,145 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Compares multiples of two series, however near they are.
+//! Powers, as the exponential of a logarithm in two floats.
 //!
-//! The limbs hold the difference of the first k terms, over `t^k / k!`. That divisor falls to 0, so they overflow
-//! at last, with the sign of the whole difference.
+//! On the main path, the logarithm's high part picks the exponential's row, while its low part is still being found.
 
-use super::limbs::{add, complement, scale};
-use super::marks::digits_and_twos;
-use super::series::Series;
-use crate::intrinsics::{max, min};
+use super::common::{WHOLE, is_normal, odd};
+use super::double::{Double, bits_of_number, to_bits};
+use super::exact::{Real, sum};
+use super::exp::{PER_STEP, exp_of_large_product, growth};
+use super::log::{Reduced, ln, reduce};
+use super::tables::exp::power;
+use crate::intrinsics::{abs, choose_bits, trunc};
+use crate::num::MaybeNan;
 
-/// A series times a mark.
-type Side = (Series, u64);
-
-/// Digits, and the power of two that they are multiplied by.
-type Weight = (u64, u64);
-
-pub(super) fn exceeds(t: u64, left: Side, right: Side) -> bool
-    requires marks { specs.series.AreMarks t left.1 right.1 }
-    requires apart { specs.series.IsApart 16400 (specs.series.excess t left right) }
-    ensures { specs.series.HasSign result (specs.series.excess t left right) }
+/// It has 67 good bits, and the high part alone has 23.
+#[inline]
+pub(super) fn logarithm(x: Reduced) -> Double
+    ensures { (result.high, result.low) ≡ specs.power_model.logarithm (x.whole, x.small, x.rest) }
 {
-    if let Some(it) = compare::<7>(t, left, right) {
-        return it;
-    }
-    if let Some(it) = compare::<24>(t, left, right) {
-        return it;
-    }
-    if let Some(it) = compare::<48>(t, left, right) {
-        return it;
-    }
-    exceeds_at_last::<16400>(t, left, right)
+    let r = x.rest;
+    let square = r * r;
+    let (line, error) = sum(x.whole, r);
+    let high = square.mul_add(r.mul_add(0.3333333333333334, -0.5), line);
+
+    // The low part takes back all that `high` added to `line - r^2 / 2`, and adds the series from r^3 on.
+    let missed = (r * MaybeNan::new(-0.5)).mul_add(r, line - high);
+    let first = r.mul_add(-0.2500000000000004, 0.3333333333333334);
+    let second = r.mul_add(-0.1666666665764291, 0.19999999994846776);
+    let third = r.mul_add(-0.12500552410264368, 0.14286188772496453);
+    let series = square.mul_add(square.mul_add(third, second), first);
+    Double::new(
+        high,
+        (square * r).mul_add(series, missed + (x.small + error)),
+    )
 }
 
-fn compare<const LIMBS: usize>(t: u64, left: Side, right: Side) -> Option<bool>
-    requires { specs.series.AreMarks t left.1 right.1 × (LIMBS ≤ 250000) }
-    ensures { specs.series.MayHaveSign result (specs.series.excess t left right) }
+/// e^x, if x is finite and so large that all near it overflows or rounds to 0.
+#[inline]
+pub(super) fn out_of_range(x: Real) -> Option<Real>
+    ensures { result ≡ specs.power_model.out_of_range x }
 {
-    if surely_exceeds(&mut [0; LIMBS], t, left, right) {
-        return Some(true);
+    if abs(x) > 750.0 && abs(x) < 1e300 {
+        Some(if x < 0.0 {
+            0.0
+        } else {
+            MaybeNan::new(f64::INFINITY)
+        })
+    } else {
+        None
     }
-    if surely_exceeds(&mut [0; LIMBS], t, right, left) {
-        return Some(false);
-    }
-    None
 }
 
-/// The sides are so far apart that this many limbs decide. No argument is known to get here.
+/// e^(log * y), unless that exponent is from about 698 to 750 in size, or nearly infinite.
+#[inline]
+fn raised(log: Double, y: Real) -> Option<Real>
+    ensures { result ≡ specs.power_model.raised (log.high, log.low) y }
+{
+    let shifted = log.high.mul_add(y * PER_STEP, WHOLE);
+    let count = shifted - WHOLE;
+    if !(abs(count) < 129000.0) {
+        return out_of_range(log.high * y);
+    }
+
+    // The first part of a step has 35 bits, so `back` is exact. Its addend is `WHOLE` times that part.
+    let back = shifted.mul_add(-0.0054152123482253955, 36581922470400.0);
+    let r = y.mul_add(
+        log.low,
+        count.mul_add(1.0082281460997769e-13, y.mul_add(log.high, back)),
+    );
+    let (start, offset) = power(bits_of_number(shifted));
+    Some(start.mul_add(growth(offset, r, r), start))
+}
+
+/// The float that has these bits, to the power `y`, if it is normal and above 0.
+#[inline(always)]
+fn moderate_power(bits: u64, y: Real) -> Option<Real>
+    ensures { result ≡ specs.power_model.moderate_power bits y }
+{
+    if is_normal(bits) {
+        raised(logarithm(reduce(bits, 1023.0)), y)
+    } else {
+        None
+    }
+}
+
+#[inline]
+pub(super) fn is_whole(x: Real) -> bool
+    ensures { result ≡ specs.power_model.is_whole x }
+{
+    trunc(x) == x
+}
+
+/// `x` isn't negative.
+#[inline]
+fn size_power(x: Real, y: Real) -> Real
+    ensures { result ≡ specs.power_model.size_power x y }
+{
+    match moderate_power(to_bits(x), y) {
+        Some(power) => power,
+        None => exp_of_large_product(ln(x), y),
+    }
+}
+
 #[inline(never)]
-pub(super) fn exceeds_at_last<const LIMBS: usize>(t: u64, left: Side, right: Side) -> bool
-    requires count { (68 ≤ LIMBS) × (LIMBS ≤ 250000) }
-    requires marks { specs.series.AreMarks t left.1 right.1 }
-    requires apart { specs.series.IsApart LIMBS (specs.series.excess t left right) }
-    ensures { specs.series.HasSign result (specs.series.excess t left right) }
+fn any_power(base: f64, exponent: f64) -> f64
+    ensures { specs.f64.forget_nan_bits result ≡ specs.power_model.any_power base exponent }
 {
-    surely_exceeds(&mut [0; LIMBS], t, left, right)
+    if exponent == 0.0 || base == 1.0 {
+        return 1.0;
+    }
+    if base.to_bits() == 0 && exponent > 0.0 {
+        return 0.0;
+    }
+
+    let (x, y) = (MaybeNan::new(base), MaybeNan::new(exponent));
+    if !is_whole(y) && base < 0.0 && base >= f64::MIN {
+        return choose_bits(x.sqrt());
+    }
+
+    let size: Real = if base == -1.0 {
+        1.0
+    } else {
+        size_power(abs(x), y)
+    };
+    let is_odd = is_whole(y) && !is_whole(y * 0.5);
+    if is_odd {
+        odd(base, size)
+    } else {
+        choose_bits(size)
+    }
 }
 
-/// Each step rounds down, so it may miss an excess that is too small for the limbs. They start as 0.
-fn surely_exceeds(limbs: &mut [u64], t: u64, left: Side, right: Side) -> bool
-    requires marks { specs.series.AreMarks t left.1 right.1 }
-    requires room { specs.limbs.AreZeros limbs.old × (length limbs.old ≤ 250000) }
-    ensures { specs.series.IsSure result (length limbs.old) (specs.series.excess t left right) }
-{
-    let Some((gain, loss)) = weights(limbs.len(), t, left.1, right.1) else {
-        return false;
-    };
-    let (digits, twos) = digits_and_twos(t);
-
-    let (mut is_negative, mut k) = (false, 0);
-    while k < 0x100_0000 {
-        is_negative = add_term(limbs, is_negative, left.0, k, false, gain);
-        is_negative = add_term(limbs, is_negative, right.0, k, true, loss);
-        k += 1;
-        add(limbs, is_negative as u64, 0);
-        if !scale(limbs, 1075 - twos, k, digits) {
-            return !is_negative;
+impl f64 {
+    pub fn powf(self, exponent: f64) -> f64
+        ensures near { specs.elementary.Near64 (specs.elementary.powf self exponent) result }
+        ensures same { specs.f64.forget_nan_bits result ≡ specs.power_model.powf self exponent }
+    {
+        match moderate_power(self.to_bits(), MaybeNan::new(exponent)) {
+            Some(power) => choose_bits(power),
+            None => any_power(self, exponent),
         }
     }
-    false
-}
-
-/// The two marks' digits, and how far up the limbs they go. The greater leaves room for a factor of e^t, and
-/// another of the digits of `t`.
-fn weights(limbs: usize, t: u64, left: u64, right: u64) -> Option<(Weight, Weight)>
-    requires { specs.series.AreMarks t left right × (limbs ≤ 250000) }
-    ensures { specs.series.Weighs result limbs t left right }
-{
-    let ((gain, up), (loss, down)) = (digits_and_twos(left), digits_and_twos(right));
-    let growth: u64 = 1 << digits_and_twos(t).1.saturating_sub(1022);
-    let highest = max(up, down) + 3 * growth + 110;
-    let bits = limbs as u64 * 64;
-    if bits + min(up, down) < highest {
-        return None;
-    }
-    Some(((gain, bits + up - highest), (loss, bits + down - highest)))
-}
-
-/// Adds the weight with the sign of that term, or its opposite, and returns whether the sum is negative.
-/// The limbs of a negative number hold its size less 1.
-fn add_term(
-    limbs: &mut [u64],
-    is_negative: bool,
-    series: Series,
-    k: u64,
-    is_opposite: bool,
-    weight: Weight,
-) -> bool
-    requires { specs.series.HasRoom limbs.old weight }
-    ensures { specs.series.Adds limbs.old is_negative series k is_opposite weight limbs.new result }
-{
-    let (digits, twos) = weight;
-    if !series.has(k) {
-        return is_negative;
-    }
-    if (series.subtracts(k) != is_opposite) == is_negative {
-        add(limbs, digits, twos);
-        return is_negative;
-    }
-
-    complement(limbs);
-    if add(limbs, digits, twos) > 0 {
-        return !is_negative;
-    }
-    complement(limbs);
-    is_negative
 }

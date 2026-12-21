@@ -1,45 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsIntegral`.
+-- What the library has under `IsIntegralClosure`.
 
-pub from mathlib.FieldTheory.AbelRuffini.IsIntegral use of_mem-solvable_by_rad
-pub from mathlib.FieldTheory.SplittingField.IsSplittingField.IsIntegral use
-    mem-IntermediateField_of_minpoly-Splits
-pub from mathlib.RingTheory.Adjoin.Field.IsIntegral use
-    mem-range-AlgHom_of_minpoly-Splits, mem-range-algebra_map_of_minpoly-Splits,
-    minpoly-Splits_tower_top, minpoly-Splits_tower_top'
-pub from mathlib.RingTheory.Algebraic.Integral.IsIntegral use is_algebraic, trans_IsAlgebraic
-pub from mathlib.RingTheory.DedekindDomain.Different.IsIntegral use discr-mul_of_mem-trace_dual
-pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral use
-    add, int_cast, mul, nat_cast, neg, neg_iff, of_Finite, of_IsNoetherian,
-    of_Submodule-IsNoetherian, of_mem-closure, of_mem_of_Fg, of_neg, of_smul-mem-Submodule, smul,
-    sub, tmul
-pub from mathlib.RingTheory.IntegralClosure.IsIntegral.AlmostIntegral.IsIntegral use
-    IsAlmostIntegral-of_IsLocalization, IsAlmostIntegral-of_exists_smul-mem-range,
-    is_almost_integral
-pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use
-    AlgHom_iff, AlgHom_iffᵖ, Fg-adjoin-singleton, alg_equiv, algebra_map, algebra_map_iff,
-    iff_IsIntegral-closure-Finite, map, map_of_comp-eq, of_Subring, of_aeval-Monic, of_pow, one,
-    oneᵖ, pair, pair_iff, tower_top, zero, zeroᵖ
-pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
-pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.IsIntegral use fold, «unfold»
-pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral use
-    Multiset-prod, Multiset-sum, det, inv, inv-mem, inv-mem-adjoin, is_unit, leading_coeff-smul,
-    mem_of_inv-mem, nsmul, of_mem-closure', of_mem-closure'', of_mul-unit, pow, pow_iff, prod,
-    quotient_map_iff, sum, tower_bot, tower_bot_of_Field, trans, zpow, zpow-mem, zpow-mem-adjoin,
-    zsmul
-pub from mathlib.RingTheory.Localization.Integral.IsIntegral use
-    exists_multiple_integral_of_IsLocalization, localization, localization',
-    localization_at_leading_coeff, of_IsIntegral-adjoin_of_mul-eq-one
-pub from mathlib.RingTheory.Polynomial.IsIntegral.IsIntegral use
-    coeff, of_aeval-Monic_of_IsIntegral-coeff
-pub from mathlib.RingTheory.Polynomial.RationalRoot.IsIntegral use mem-range-rat_cast_iff
-pub from mathlib.RingTheory.PowerBasis.IsIntegral use mem-span-pow
-pub from mathlib.RingTheory.ZariskisMainTheorem.IsIntegral use
-    of_IsIntegralElem_of_Monic_of_nat_degree-lt
+pub from mathlib.RingTheory.DedekindDomain.IntegralClosure.IsIntegralClosure use
+    IsLocalization-of_IsSeparable, finite, is_dedekind_domain, is_localization, is_noetherian,
+    is_noetherian_ring, module-Free, range-le-span-dual_basis, rank
+pub from mathlib.RingTheory.IntegralClosure.IntegrallyClosed.IsIntegralClosure use
+    of_IsIntegralClosure_of_IsIntegrallyClosedIn, of_IsIntegrallyClosedIn, of_is_integrally_closed
+pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure use
+    IsIntegral-Algebra, algebra_map-equiv, algebra_map-lift, algebra_map-mk', is_field, is_integral,
+    is_torsion_free, mem-range-algebra_map, mk'-add, mk'-algebra_map, mk'-mul, mk'-one, mk'-zero,
+    of_AlgEquiv, tower_top
+unfoldable pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure use
+    equiv, lift, mk'
+pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
+pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs.IsIntegralClosure use
+    IsIntegral-iff, algebra_map-Injective, encodes, faithful_smul, intro, mere, mk
+pub from mathlib.RingTheory.Invariant.Galois.IsIntegralClosure use mul_semiring_action
+pub from mathlib.RingTheory.Localization.Integral.IsIntegralClosure use
+    IsFractionRing-of_IsAlgebraic, IsFractionRing-of_finite_extension
 
 -- ── rulesets
-pub ruleset simps = (mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral.neg_iff,
-    mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral.alg_equiv,
-    mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral.pow_iff)
+pub ruleset simps =
+    (mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.algebra_map-equiv,
+      mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.algebra_map-lift,
+      mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.algebra_map-mk',
+      mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.mk'-add,
+      mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.mk'-algebra_map,
+      mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.mk'-mul,
+      mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.mk'-one,
+      mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure.mk'-zero)

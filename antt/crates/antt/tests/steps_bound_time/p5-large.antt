@@ -49,7 +49,7 @@ abbrev Pth : Type 0
 Pth = (j : 𝕀) → (ℕ → ℕ) [ j = 0 ↦ suc | j = 1 ↦ suc ]
 
 abbrev Goal : ℕ → ℕ → ℕ → Type 0
-Goal a b c = Id ℕ a b × Id ℕ c b × Id Tree (tree (suc (suc (suc (suc zero)))) e a) (tree' (suc (suc (suc (suc zero)))) e c)
+Goal a b c = Id ℕ a b × Id ℕ c b × Id Tree (tree (suc (suc zero)) e a) (tree' (suc (suc zero)) e c)
 
-abbrev test : (x : T (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))) Pth) (j : 𝕀) → Goal (go (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))) Pth x j zero) (go' (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))) Pth x j zero) (go'' (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))) Pth x j zero)
+abbrev test : (x : T (suc (suc (suc (suc (suc (suc zero)))))) Pth) (j : 𝕀) → Goal (go (suc (suc (suc (suc (suc (suc zero)))))) Pth x j zero) (go' (suc (suc (suc (suc (suc (suc zero)))))) Pth x j zero) (go'' (suc (suc (suc (suc (suc (suc zero)))))) Pth x j zero)
 test x j = (refl, refl, refl)

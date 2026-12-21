@@ -1,174 +1,115 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An impl that calls itself through the library.
+-- A trait and a generic function.
 --
---     impl Score for bool {
---         ghost value = { λ _. 42 };
---
---         #[total]
---         fn score(self) -> u8 { if self { best(false) } else { 42 } }
+--     pub trait Score {
+--         ghost value: { Self → ℕ };
+--         fn score(self) -> u8 ensures { result ≡ value self };
 --     }
+--
+--     pub fn best<T: Score>(x: T) -> u8
+--         total_if { T.score.total_if x }
+--         ensures { result ≡ T.value x }
+--     { x.score() }
 
-mod App {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌<◌
+mod Library {𝓁} where
+from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Steps {𝓁, 𝓁} use implementing, invoking, leaving
-from RattleDescriptions.Callable {𝓁} use Regions, on_models
-from RattleDescriptions.Clauses {𝓁} use Arguments
-from RattleDescriptions.Function {𝓁} use FunctionContract, Size
-from RattleDescriptions.Mode {𝓁} use no_effects
-from RattleDescriptions.Use {𝓁} use Use, mir_impl
-from RattleIntegers.Integer use pos
+from RattleContracts.Steps {𝓁, 𝓁} use implementing, invoking_method, leaving
+from RattleDescriptions.Callable {𝓁} use Callable, callable
+from RattleDescriptions.Calls use as_a_value
+from RattleDescriptions.Function {𝓁} use FunctionContract, method_is
+from RattleDescriptions.Mode {𝓁} use Effects
 from RattleLanguage.Syntax use
-    Body, Function, Generics, Impl, Statement, Ty, call, constant, copy, function, impl_term, known,
-    return, skip, type_term, u8, ◌⨾◌ as ◌⨟◌
-from RattleLanguage.Types use no_args, witness_of
-from RattleLanguage.Value use Value, next_value, no_values
+    Function, Ty, call, copy, generic, known, method, return, skip, u8, ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Types use Concrete
 from RattleMachineTests.Build use generic_fn, over
-from RattleOwnership.Model use left_of, nil, number, number_of, pair
-from RattleOwnership.References use scalar_model
+from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use bool_source
-from RattleSep.Statements.Scalars use typed_bool
-from RattleSep.Statements.Steps {𝓁} use branching, returning, typing
+from RattleOwnership.Source {𝓁} use SourceType, unsigned_source
+from RattleSep.Statements.Known use nothing_known
+from RattleSep.Statements.Steps {𝓁} use returning
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use Goal, at_height, own_floor
-from RattleStatements.Proofs.Calls {𝓁} use
-    by_impl, called, called_again, declared_at, goal_contract, known_by
-from RattleStatements.Proofs.Floors {𝓁} use covers_height, may_enter_at
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleStatements.Goal {𝓁} use Goal, own_floor
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, met_above, method_found
+from RattleStatements.Proofs.Floors {𝓁} use covers_height, may_enter_at, to_height
 from RattleStatements.Proofs.Goals {𝓁} use by_goal
-from RattleStatements.Use {𝓁} use ProvedFunction, calls_function, recurs_to
-from RattleStatementsTests.Scores.Library {𝓁} use
-    Score, Score-score, best-Generics, best-contract, score_trait
-from RattleTypes.Builtin.Owned {𝓁} use scalar_in, scalar_out
-from RattleTypes.Observing use observed_always, observed_mono
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleStatements.Use {𝓁} use ProvedFunction
+from RattleTypes.Lifetime use ⊑_refl
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Logic use Lift
+from std.Option use none
+from std.Path use refl, ◌≡◌
 
--- A proof may use it where it is known to be total on only some arguments.
-abbrev pub bool-Score : (total_if : Bool → Type 𝓁) → Score bool_source
-bool-Score total_if = record {
-  value = λ _. 42;
-  score-total_if = total_if;
-  score-allows = λ _. no_effects;
-}
+abbrev pub byte_source : SourceType
+byte_source = unsigned_source u8
 
-abbrev pub score-contract : FunctionContract
-score-contract = record {
-  id = 201;
+abbrev pub score_trait : ℕ
+score_trait = 100
+
+-- Its ghost members, and when each method is total or may panic.
+pub record Score (Self : SourceType) : Type (𝓁 + 1) where
+  pub value : Self.Value → ℕ
+  pub score-total_if : Self.Value → Type 𝓁
+  pub score-allows : Self.Value → Effects
+
+abbrev pub Score-score : (Self : SourceType) → Score Self → Callable
+Score-score Self members =
+    callable as_a_value 0 (λ _. []) (λ _. [ Self ]) (λ _. byte_source) (Unit {𝓁})
+      λ _ _. record {
+        requires = λ _ _. Unit {𝓁};
+        ensures = λ _ self result. Lift {0, 𝓁} (result ≡ members.value self);
+        total_if = λ _. members.score-total_if;
+        allows = λ _. members.score-allows;
+      }
+
+pub record best-Generics : Type (𝓁 + 1) where
+  pub T : SourceType
+  pub witness : Concrete
+  pub members : Score T
+
+abbrev pub best-contract : FunctionContract
+best-contract = record {
+  id = 101;
   is_confined = true;
-  Generics = Unit {𝓁 + 1};
-  at_generics = λ _ _. record {
-    generic_args = [];
-    constraints = [];
-    callable = Score-score bool_source (bool-Score λ _. Unit {𝓁});
+  Generics = best-Generics;
+  at_generics = λ _ g. record {
+    generic_args = [ concrete_of g.T.name, g.witness ];
+    constraints = [ method_is g.witness score_trait 0 (Score-score g.T g.members) ];
+    callable =
+        callable as_a_value 0 (λ _. []) (λ _. [ g.T ]) (λ _. byte_source) (Unit {𝓁})
+          λ _ _. record {
+            requires = λ _ _. Unit {𝓁};
+            ensures = λ _ x result. Lift {0, 𝓁} (result ≡ g.members.value x);
+            total_if = λ _ x. g.members.score-total_if x;
+            allows = λ _ x. g.members.score-allows x;
+          };
   };
 }
 
-abbrev pub impl_id : ℕ
-impl_id = 200
-
-abbrev pub score_impl : Impl
-score_impl = record {
-  trait = score_trait;
-  generics = over 0 [ type_term Ty.bool ];
-  parts = [ 0 ];
-  constants = [];
-  methods = [ (score-contract.id, []) ];
-}
-
-abbrev pub with_the_impl : Generics
-with_the_impl = over 0 [ type_term Ty.bool, impl_term impl_id [] ]
-
-abbrev pub best_of : (x result : ℕ) → Body
-best_of x result =
-    call result (function best-contract.id [ known 0, known 1 ]) [ constant Ty.bool x ]
-    ⨟ return (copy result)
-    ⨟ skip
-
-abbrev pub score-mir : Function
-score-mir = generic_fn with_the_impl [ Ty.bool ] (Ty.int u8) [ Ty.int u8 ] λ self result.
-    Statement.cond (copy self) (best_of 0 result) (return (constant (Ty.int u8) 42) ⨟ skip) ⨟ skip
-
-abbrev pub score-size : Size score-contract
-score-size = record {
-  of = λ _. on_models [ bool_source ] ℕ λ self. cond self 1 0;
-  is_settled = λ _ _ _. refl;
-}
-
-abbrev pub score-uses : List Use
-score-uses = [ mir_impl impl_id score_impl, calls_function best-contract,
-    recurs_to score-contract score-size ]
-
-abbrev pub at_bool : (total_if : Bool → Type 𝓁) → best-Generics
-at_bool total_if = record {
-  T = bool_source;
-  witness = witness_of impl_id no_args;
-  members = bool-Score total_if;
-}
-
-abbrev pub one_bool : Bool → Arguments (Regions × Unit {𝓁}) × Unit {𝓁}
-one_bool b =
-    (record {
-      ghost = (λ _. [], tt);
-      models = pair (number (cond b 1 0)) nil;
-      values = next_value (Value.bool b) no_values;
-    },
-      tt)
+abbrev pub best-mir : Function
+best-mir = generic_fn (over 2 []) [ generic 0 ] (Ty.int u8) [ Ty.int u8 ] λ x result.
+    call result (method (known 1) score_trait 0 []) [ copy x ] ⨟ return (copy result) ⨟ skip
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub score-proof : Goal score-uses score-mir score-contract (some score-size)
-  score-proof G B g uses _ _ =
-      let K = known_by G B.callees score-uses uses in
-      implementing score-mir [] (goal_contract score-contract (some score-size) B g) K refl refl
+  pub best-proof : Goal [] best-mir best-contract none
+  best-proof G B g _ bounds _ =
+      implementing best-mir [ concrete_of g.T.name, g.witness ]
+        (goal_contract best-contract none B g) nothing_known refl refl
         λ a τ t lasts offers. do
-          have [ "pre" ] [ "self", "requires" ] (mono (first _) itself)
-          has_model ← obtain "self" (scalar_out ⦃B = G.runtime.builtins⦄ Ty.bool _ _)
-          typed ← typing 0 refl
-          _ ← branching refl λ is_true. do
-            let ϝ = B.witnesses.during
-            let smaller = at_bool λ self. Unit {𝓁} × cond self 1 0 < B.size
-            let again =
-                called_again {is_total = B.wanted.is_total} G score-contract score-size tt B ϝ
-                  ((uses.1).1).0 tt tt
-            let witness = by_impl G B.wanted.is_total K smaller.witness score_trait 0 again refl
-            let best =
-                called G best-contract smaller (at_height B ϝ B.witnesses.level 0) (uses.1).0 tt
-                  (witness, tt)
-            let may = covers_height B ϝ 1
-            let is_one : number 1 ≡ left_of a.0.models =
-                ap scalar_model (sym (typed_bool typed ∙ ap Value.bool is_true)) ∙ has_model
-            _ ←
-                invoking τ t (declared_at B.wanted best) (one_bool false)
-                  ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄ [ "requires" ] "post" refl
-                  lasts (may.offers t offers) may.fold
-                  (add_emp
-                    ⨾ mono (scalar_in ⦃B = G.runtime.builtins⦄ Ty.bool (Value.bool false) ⨾ alone) (
-                        observed_mono λ _ h. (tt,
-                          λ e. (tt,
-                            let size =
-                                subst (λ m. cond (eqb (number_of m) 1) 1 0 < suc B.size)
-                                  (sym is_one) (h.1 e).1 in
-                              omega only size),
-                          h.2, tt)))
-            returning refl
-            leaving [ "post" ] refl itself
+          let ϝ = B.witnesses.during
+          let score = method_found B.wanted (met_above G _ _ (to_height B ϝ 0 ⊑_refl) bounds.0)
+          let may = covers_height B ϝ 0
+          _ ←
+              invoking_method τ t score a ⦃calm = may_enter_at B.wanted (own_floor B) _ t offers⦄
+                [ "pre" ] "post" refl lasts (may.offers t offers) may.fold itself
           returning refl
-          leaving [] refl (
-              choosing _ (number 42) (
-                add_emp
-                ⨾ mono (scalar_in ⦃B = G.runtime.builtins⦄ (Ty.int u8) (Value.int u8 (pos 42)))
-                    (observed_always λ _. record { lower = refl })))
+          leaving [ "post" ] refl itself
 
-abbrev pub score-proved : ProvedFunction score-mir
-score-proved =
-    by_goal score-uses score-mir score-contract (some score-size) λ R S. score-proof ⦃R = R⦄ ⦃S = S⦄
+abbrev pub best-proved : ProvedFunction best-mir
+best-proved = by_goal [] best-mir best-contract none λ R S. best-proof ⦃R = R⦄ ⦃S = S⦄

@@ -1,135 +1,188 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The typed tree of a function, a constant or a static. Start with `infer`.
+-- Dereferences, borrows and coercions.
+--
+-- These rules see through a pointer to a slice or a `dyn`, so a place can be unsized.
+-- A call then goes back to the place's `owner`.
 
-use Rattle.syntax.specs.Ast
-from Rattle.syntax.specs.Ast use Ast
-use Rattle.syntax.specs.Grammar as Grammar
-from Rattle.syntax.specs.Input use from_source
-from RattleReference.Checks.Operands use check_operands
-from RattleReference.Names.Items use
-    Body, Id, Parameter, a_constant, a_function, a_static, block_of, item
+from Rattle.body.specs.Types use Access, pinned, shared, unique
+from RattleReference.Names.Items use held_fuel, is_lang, item, lang
+from RattleReference.Names.Queries use lang_bound
 from RattleReference.Prelude use
-    Bool, List, Result, [], any, attempt, done, expect, false, for_each, get, invalid, is_empty,
-    lift, list_of, map, modify, no_fuel, pure, require, some, starting_from, suc, true, try_map,
-    without, zero, ℕ, if◌then◌else◌, ◌++◌, ◌==◌, ◌>>=◌, ◌>>◌, ◌∷◌
-from RattleReference.Traits use ParamEnv, has_unknown, no_inference, normalize, solve_pending
-from RattleReference.Types use Ty
-from RattleReference.Typing.Expressions use expression
+    Bool, List, Option, String, [], attempt, done, expect, false, find, first_some, invalid,
+    is_some, map, no_fuel, none, not, only_if, pure, some, suc, take, true, undecided, zero, ℕ,
+    if◌then◌else◌, ◌&&◌, ◌>>=◌, ◌>>◌, ◌∷◌
+from RattleReference.Traits use ParamEnv, may_hold, with_subject
+from RattleReference.Types use
+    Bound, Head, Ty, array_ty, has_head, head, leaf, never, of_dyn, of_function, of_named, of_never,
+    of_pointer, of_reference, of_slice, of_str, parts, pointer_ty, reference_ty, shape, slice_ty
+from RattleReference.Typing.Literals use is_unsized
 from RattleReference.Typing.Tree use
-    Expr, Operation, Sort, Tree, TypedFunction, absent, apply, between, bind, binding, block, call,
-    case, closure, cons, declare, discard, do_finally, either, elements, equal_to, holds, if_else,
-    labeled, literal, local, loop, match, matches, nil, pointee, present, promoted, to_pointer,
-    variant, wild
-mod Bodies (env : ParamEnv) (here : Id) where
-from RattleReference.Typing.Coercions env use coerced
-from RattleReference.Typing.Control env here use Context
-from RattleReference.Typing.Operators env use finish_operation
-from RattleReference.Typing.Patterns env here use declare_all, pattern_of
-from RattleReference.Typing.Promotion env here use promote
-from RattleReference.Typing.Rules env use Checker, Rule, State, equate, instantiate, known, solver
+    Adjustment, Expr, Operation, adjusted, apply, autoref, cons, deref, local, never_to_any, nil,
+    operation, overloaded_deref, reborrow, to_const, to_dyn, to_raw, to_slice, type_of, unchanged
+mod Coercions (env : ParamEnv) where
+from RattleReference.Typing.Rules env use
+    Checker, Rule, associated, equate, evaluated, falls_back, has_type, known, known_type, needs,
+    solver
 
-abbrev final : Ty → Rule Ty
-final type = known type >>= λ τ. if has_unknown τ then invalid "a type isn't known" else pure τ
+abbrev pub is_core : (name : String) → Ty → Bool
+is_core name τ = elim (head τ) [ of_named id ↦ is_lang name (item env.items id) | _ ↦ false ]
 
--- From the leaves up.
-mod _ (type : Ty → Rule Ty) (step : Expr → Rule Expr) where
-  abbrev in_operation : Operation → Rule Operation
-  in_operation (call id arguments) = do pure (call id (← try_map arguments type))
-  in_operation (to_pointer id arguments) = do pure (to_pointer id (← try_map arguments type))
-  in_operation other = pure other
+-- The `dyn` that a pointer such as `BoxDyn` points to.
+abbrev pub dyn_behind : Ty → Option Ty
+dyn_behind τ = find (has_head of_dyn) (take 1 (parts τ))
 
-  abbrev walk : {s : Sort} → Tree s → Rule (Tree s)
-  walk absent = pure absent
-  walk (present a) = do pure (present (← walk a))
-  walk nil = pure nil
-  walk (cons a b) = do pure (cons (← walk a) (← walk b))
-  walk (local τ x) = do step (local (← type τ) x)
-  walk (literal τ it) = do step (literal (← type τ) it)
-  walk (apply τ how a) = do step (apply (← type τ) (← in_operation how) (← walk a))
-  walk (closure τ moves kind a b) = do step (closure (← type τ) moves kind (← walk a) (← walk b))
-  walk (block τ a b) = do step (block (← type τ) (← walk a) (← walk b))
-  walk (do_finally τ a b) = do step (do_finally (← type τ) (← walk a) (← walk b))
-  walk (if_else τ a b c) = do step (if_else (← type τ) (← walk a) (← walk b) (← walk c))
-  walk (match τ a b) = do step (match (← type τ) (← walk a) (← walk b))
-  walk (labeled τ label a) = do step (labeled (← type τ) label (← walk a))
-  walk (loop τ label a) = do step (loop (← type τ) label (← walk a))
-  walk (discard a) = do pure (discard (← walk a))
-  walk (declare a) = do pure (declare (← walk a))
-  walk (bind a b c) = do pure (bind (← walk a) (← walk b) (← walk c))
-  walk (holds a) = do pure (holds (← walk a))
-  walk (matches a b) = do pure (matches (← walk a) (← walk b))
-  walk (case a b c) = do pure (case (← walk a) (← walk b) (← walk c))
-  walk (wild τ) = do pure (wild (← type τ))
-  walk (binding τ x mode a) = do pure (binding (← type τ) x mode (← walk a))
-  walk (pointee τ a) = do pure (pointee (← type τ) (← walk a))
-  walk (between τ a inclusive b) = do pure (between (← type τ) (← walk a) inclusive (← walk b))
-  walk (equal_to τ a) = do pure (equal_to (← type τ) (← walk a))
-  walk (elements τ a b c) = do pure (elements (← type τ) (← walk a) (← walk b) (← walk c))
-  walk (either τ a b) = do pure (either (← type τ) (← walk a) (← walk b))
-  walk (variant τ which fields a) = do pure (variant (← type τ) which fields (← walk a))
+-- `&τ`, which is one of core's structs if `τ` is unsized.
+abbrev pub reference : Access → Ty → Ty
+reference access τ =
+    let core = λ (for_shared for_unique : String).
+      of_named (lang env.items (elim access [ shared ↦ for_shared | _ ↦ for_unique ])) in
+    if has_head of_slice τ then shape (core "ref_slice" "mut_slice") (parts τ)
+    else if has_head of_dyn τ then shape (core "ref_dyn" "mut_dyn") [ τ ]
+    else if has_head of_str τ then leaf (of_named (lang env.items "ref_str"))
+    else reference_ty access τ
 
-abbrev take_fallbacks : Rule Unit
-take_fallbacks = do for_each (← get).fallbacks λ (τ, default). attempt (equate τ default) >> done
+-- The inverse of `reference`.
+abbrev pub as_reference : Ty → Option (Access × Ty)
+as_reference τ = elim (parts τ) [
+  | [ σ ] ↦
+      if is_core "ref_slice" τ then some (shared, slice_ty σ)
+      else if is_core "mut_slice" τ then some (unique, slice_ty σ)
+      else if is_core "ref_dyn" τ && has_head of_dyn σ then some (shared, σ)
+      else if is_core "mut_dyn" τ && has_head of_dyn σ then some (unique, σ)
+      else elim (head τ) [ of_reference access ↦ some (access, σ) | _ ↦ none ]
+  | _ ↦ only_if (is_core "ref_str" τ) (shared, leaf of_str)
+]
 
--- Fills in every unknown.
-abbrev write_back : {s : Sort} → Tree s → Rule (Tree s)
-write_back = walk final λ value. do
-  lift (check_operands env.items value)
-  let own : List (ℕ × Expr) = elim value [ apply _ (promoted n) (cons it _) ↦ [ (n, it) ] | _ ↦ [] ]
-  modify (λ it. record it { promoted = own ++ it.promoted }) >> pure value
+abbrev pub owner : Expr → Expr
+owner (apply τ how (cons pointer nil)) =
+    if has_head of_dyn τ then pointer else apply τ how (cons pointer nil)
+owner other = other
 
-abbrev with_macros : (depth : ℕ) → Context → Ast Ast.expr → Checker
-with_macros zero _ _ = λ _. no_fuel
-with_macros (suc depth) Γ e = expression env here (λ Δ it. with_macros depth Δ it) Γ e
+abbrev pub adjust : Ty → Adjustment → Expr → Expr
+adjust τ how value = operation τ (adjusted how) [ value ]
 
--- The body is checked once. That goes in written order, except that closures come after a call's
--- other arguments, and a `match`'s patterns before its arms. Fallbacks follow, and casts and overloaded operators are last.
-abbrev infer : List Parameter → (result : Ty) (is_async : Bool) → Ast Ast.expr → Rule TypedFunction
-infer parameters result is_async body = do
-  names ← declare_all (map (λ it. it.pattern) parameters)
-  patterns ← try_map parameters λ it. solver (normalize env it.type) >>= pattern_of names it.pattern
-  τ ← instantiate result
-  let Γ : Context = record { names = names; exits = []; result = some τ; is_async = is_async }
-  draft ← coerced τ (with_macros (suc env.items.effort.max_macro_depth) Γ body)
-  solver (solve_pending env)
-  take_fallbacks
-  value ← walk known (λ it. promote it >>= finish_operation) draft
-  solver (solve_pending env)
-  require (is_empty (← get).inference.pending) "a bound is ambiguous"
-  pure (record {
-    parameters = (← try_map patterns write_back);
-    body = (← write_back value);
-    promoted = (← get).promoted;
-  })
+abbrev pub borrow : (mark : Adjustment → Operation) → Access → (place : Expr) → Expr
+borrow mark access place =
+    let how : Adjustment = if is_unsized (type_of place) then reborrow else autoref access in
+    operation (reference access (type_of place)) (mark how) [ owner place ]
 
--- `add_body` has dealt with these. Any other item in a body is refused.
-abbrev without_items : Ast (Ast.many Ast.statement) → Ast (Ast.many Ast.statement)
-without_items body =
-    if any (block_of here ==◌) (item env.items here).blocks
-    then Ast.to_many (without (elim [ Ast.item_statement _ ↦ true | _ ↦ false ]) (list_of body))
-    else body
+abbrev pub borrow_as_slice : Access → (element : Ty) (array : Expr) → Expr
+borrow_as_slice access element array =
+    adjust (reference access (slice_ty element)) to_slice (borrow adjusted access array)
 
-abbrev pub type_body : Result TypedFunction
-type_body = do
-  let start : State = record {
-    inference = no_inference;
-    fallbacks = [];
-    count = 0;
-    broken = [];
-    diverges = false;
-    promoted = [];
-  }
-  (source, _) ← starting_from start (elim (item env.items here).kind [
-    | a_function f ↦ elim f.body [
-      | Body.written source ↦ do
-        body ← expect "a syntax error" (Grammar.body (from_source source))
-        infer f.parameters f.result f.is_async (Ast.block (without_items body))
-      | _ ↦ invalid "no body"
+abbrev built_in_target : Ty → Option Ty
+built_in_target τ = elim (as_reference τ) [
+  | some (_, σ) ↦ some σ
+  | none ↦ if is_core "box_dyn" τ then dyn_behind τ else none
+]
+
+abbrev deref_traits : List (String × (Bound → Rule Ty))
+deref_traits = [
+  ("deref", associated "Target"),
+  ("deref_slice", λ bound. do pure (slice_ty (← associated "Elem" bound))),
+  ("deref_str", λ bound. needs [ bound ] >> pure (leaf of_str)),
+]
+
+-- One step, which never goes through a raw pointer.
+abbrev pub dereference : (mark : Adjustment → Operation) → Expr → Rule (Option Expr)
+dereference mark value = known_type value >>= λ τ. elim (built_in_target τ) [
+  | some σ ↦ pure (some (operation σ (mark deref) [ value ]))
+  | none ↦ first_some deref_traits λ (trait, target). do
+    let bound = lang_bound env.items trait [ τ ]
+    if not (← solver (may_hold env bound))
+        then pure none
+        else do pure (some (operation (← target bound) (mark overloaded_deref) [ value ]))
+]
+
+abbrev search : {A : Type 0} (steps : ℕ) → Expr → (Expr → Rule (Option A)) → Rule (Option A)
+search zero _ _ = no_fuel
+search (suc steps) value step = step value >>= elim [
+  | some found ↦ pure (some found)
+  | none ↦ dereference adjusted value >>= elim [ some it ↦ search steps it step | none ↦ pure none ]
+]
+
+-- Dereferences a value as few times as it takes for a step to succeed.
+abbrev pub autoderef : {A : Type 0} → Expr → (Expr → Rule (Option A)) → Rule (Option A)
+autoderef = search (held_fuel env.items)
+
+abbrev weakens : (has wanted : Access) → Rule Unit
+weakens _ shared = done
+weakens unique unique = done
+weakens pinned pinned = done
+weakens _ _ = invalid "mismatched references"
+
+abbrev unsize : (to object : Ty) → Expr → Rule Expr
+unsize to object value = do
+  let conversion = lang_bound env.items "from_sized" [ to, type_of value ]
+  needs (map (with_subject (← associated "Value" conversion)) (parts object))
+  pure (adjust to to_dyn value)
+
+abbrev deref_to : Access → (target : Ty) (place : Expr) → Rule Expr
+deref_to access target place = do
+  found ← autoderef place λ inner. attempt do
+    equate (reference access (type_of inner)) (reference access target)
+    pure (borrow adjusted access inner)
+  expect "mismatched types" found
+
+-- Unsizing comes before dereferencing.
+abbrev borrow_as : Access → (target : Ty) (place : Expr) → Rule Expr
+borrow_as access target place =
+    if has_head of_dyn target && not (is_unsized (type_of place))
+    then unsize (reference access target) target (borrow adjusted access place)
+    else elim (type_of place) [
+      | array_ty element _ ↦
+          if has_head of_slice target
+          then pure (borrow_as_slice access element place)
+          else deref_to access target place
+      | _ ↦ deref_to access target place
     ]
-    | a_constant τ (some value) ↦ infer [] τ false value
-    | a_static τ (some value) ↦ infer [] τ false value
-    | _ ↦ invalid {A = TypedFunction} "no body"
-  ])
-  pure source
+
+abbrev from_reference : (has : Access) (place : Expr) (to : Ty) (value : Expr) → Rule Expr
+from_reference has place to value = elim (as_reference to) [
+  | some (wanted, target) ↦ weakens has wanted >> borrow_as wanted target place
+  | none ↦ elim (head to) [
+    | of_pointer is_mutable ↦ do
+      weakens has (if is_mutable then unique else shared)
+      pure (adjust (pointer_ty is_mutable (type_of place)) to_raw place)
+    | _ ↦ pure value
+  ]
+]
+
+abbrev from_other : Head → Head → (from to : Ty) → Expr → Rule Expr
+from_other of_never _ _ to value = falls_back to never >> pure (adjust to never_to_any value)
+from_other (of_pointer true) (of_pointer false) from _ value =
+    pure (adjust (shape (of_pointer false) (parts from)) to_const value)
+from_other (of_function false) (of_function true) from _ value =
+    pure (adjust (shape (of_function true) (parts from)) unchanged value)
+from_other (of_named _) (of_named _) from to value = elim (dyn_behind to) [
+  | some object ↦
+      if is_some (dyn_behind from)
+      then pure (adjust from unchanged value)
+      else unsize to object value
+  | none ↦ pure value
+]
+from_other _ _ _ _ value = pure value
+
+-- It goes by what is known of both types so far, so nothing converts to or from an unknown but `!`.
+abbrev pub coerce : Ty → Expr → Rule Expr
+coerce target value = do
+  from ← known (type_of (← evaluated value))
+  to ← known target
+  let converted : Rule Expr = elim (as_reference from) [
+    | some (has, τ) ↦ from_reference has (adjust τ deref value) to value
+    | none ↦ from_other (head from) (head to) from to value
+  ]
+  result ← converted
+  equate (type_of result) to >> pure result
+
+abbrev pub coerced : Ty → Checker → Rule Expr
+coerced τ operand = operand (has_type τ) >>= coerce τ
+
+-- For a later branch or element. There is no verdict if the earlier ones would need coercing.
+abbrev pub join : Ty → Expr → Rule Expr
+join τ value = attempt (coerce τ value) >>= elim [
+  | some it ↦ pure it
+  | none ↦ coerce (type_of value) (local τ 0) >> undecided "earlier branches need a coercion"
+]

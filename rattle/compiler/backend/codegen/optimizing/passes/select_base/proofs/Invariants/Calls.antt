@@ -2,71 +2,80 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Calls {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Defs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.mid.specs.Graph as Mid
+from Rattle.mid.specs.Shape use line_writes
+from Rattle.mid.types use Inst as MidInst
 use Rattle.select_base.crate.given {𝓁} as goal
-from Rattle.select_base.specs.Lemmas.BlockRows.Leaving use Keeping, Restoring
-from Rattle.select_base.specs.Lemmas.LineForms.Calling use TakesTo
-from Rattle.select_base.specs.Lemmas.LineForms.Sending use SendsTo
-from Rattle.select_base.specs.Views use Emitted, Fine, Ready, SameFrame
-from Rattle.wide_low.types use Inst as LowInst
-from std.List use List
+from Rattle.select_base.specs.Lemmas.Places.Listing use ids_in
+from Rattle.select_base.specs.Views use Did, RowsKeepMemory, source
+from RattleLemmas.Tests use Passes, is_one_of
+from native.List use get_or, take
+from std.Bool use false, not
+from std.List use [], ◌∷◌
 from std.Path use ◌≡◌
 
-abbrev pub calls-enter : (generics : _) → goal.calls-enter-given {0} generics
-calls-enter generics = record {
+abbrev pub defs-listed : goal.defs-listed-given {0}
+defs-listed = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Keeping generics.S-Chip.chip now.cx-initial.old now.cx.old k-at;
+        λ k-at.
+          (k-at ≤ now.list.now.len)
+          × (is_one_of (ids_in (take k-at now.list.now.regs)) now.r.id ≡ false);
 }
 
-abbrev pub calls-leave : (generics : _) → goal.calls-leave-given {0} generics
-calls-leave generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Restoring generics.S-Chip.chip now.cx-initial.old now.cx.old k-at;
-}
-
-abbrev pub calls-outgoing : (generics : _) → goal.calls-outgoing-given {0} generics
-calls-outgoing generics = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. (now.most ≤ 65536) × (b-at ≤ now.f.now.nblocks) × (now.b-end ≡ now.f.now.nblocks);
+abbrev pub defs-memory_unchanged_since : goal.defs-memory_unchanged_since-given {0}
+defs-memory_unchanged_since = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. (now.most ≤ 65536) × (0 ≤ row-at) × (0 ≤ now.f.now.ninsts);
+        λ row-at. (now.from ≤ row-at) × RowsKeepMemory now.f.now now.from row-at;
 }
 
-abbrev pub calls-receive_all : (generics : _) → goal.calls-receive_all-given {0} generics
-calls-receive_all generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          Ready generics.S-Chip.chip now.cx.old
-          × SameFrame now.cx-initial.old now.cx.old
-          × (k-at ≤ now.ats.len)
-          × (now.ats.len ≡ now.regs.len)
-          × (Fine now.cx.old
-              → Fine now.cx-initial.old
-                × (code : List (LowInst generics.S-Op.Value)) × Emitted now.cx-initial.old
-                    now.cx.old code
-                × TakesTo generics.S-Chip.chip now.sigs.now now.cx-initial.old now.cx.old code
-                    now.ats now.regs k-at);
+abbrev pub defs-sole_def_among : (generics : _) → goal.defs-sole_def_among-given {0} generics
+defs-sole_def_among generics = record {
+  loop-row = λ now.
+      Did generics.S-Chip.chip now.cx-initial.old now.cx.old []
+      × (now.cx-initial.old.at ≡ now.cx.old.at);
+  loop-row-measure = λ now. now.cx.at - now.row;
 }
 
-abbrev pub calls-send_all : (generics : _) → goal.calls-send_all-given {0} generics
-calls-send_all generics = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          Ready generics.S-Chip.chip now.cx.old
-          × SameFrame now.cx-initial.old now.cx.old
-          × (k-at ≤ now.ats.len)
-          × (Fine now.cx.old
-              → Fine now.cx-initial.old
-                × (code : List (LowInst generics.S-Op.Value)) × Emitted now.cx-initial.old
-                    now.cx.old code
-                × SendsTo generics.S-Chip.chip now.sigs.now now.cx-initial.old now.cx.old code
-                    now.ats now.words k-at);
+abbrev pub defs-unchanged_since : (generics : _) → goal.defs-unchanged_since-given {0} generics
+defs-unchanged_since generics = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at.
+          Did generics.S-Chip.chip now.cx-initial.old now.cx.old []
+          × (now.from ≤ row-at)
+          × (now.cx-initial.old.at ≡ now.cx.old.at)
+          × ((x : ℕ)
+              → now.from ≤ x
+              → x < row-at
+              → Passes (not (
+                  is_one_of
+                    (line_writes (
+                      Mid.line_of (source now.cx-initial.old)
+                        (get_or (source now.cx-initial.old).insts x MidInst.Nop)))
+                    now.r.id)))
+          × (now.row-end ≡ now.cx-initial.old.at);
+}
+
+abbrev pub defs-writer : (generics : _) → goal.defs-writer-given {0} generics
+defs-writer generics = record {
+  loop-at = λ now.
+      Did generics.S-Chip.chip now.cx-initial.old now.cx.old []
+      × (now.at ≤ now.point)
+      × (now.cx-initial.old.at ≡ now.cx.old.at)
+      × (now.cx-initial.old.first ≡ now.cx.old.first)
+      × ((x : ℕ)
+          → now.at ≤ x
+          → x < now.point
+          → Passes (not (
+              is_one_of
+                (line_writes (
+                  Mid.line_of (source now.cx-initial.old)
+                    (get_or (source now.cx-initial.old).insts x MidInst.Nop)))
+                now.r.id)));
+  loop-at-measure = λ now. now.at;
 }

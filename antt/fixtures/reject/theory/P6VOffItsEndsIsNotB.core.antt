@@ -1,10 +1,10 @@
--- expect: reject [BoundaryMismatch] claim
--- theory: P6.2
--- twin: accept/theory/P6VLandsInItsExtent.core.antt; broken: r = 1 is not assumed (A and e are total, which restricts to partial ones)
+-- expect: reject [TypeMismatch] claim
+-- theory: P6.f, J9.q
+-- twin: accept/theory/P6CongruenceAtTheDimensionOfV.core.antt; broken: on the right the dimension is another variable m
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P6: V(r, A, B, e) is B under r = 1. At a generic r it is a type of
--- its own.
+-- docs/kernel/theory.md, row P6: the dimension is part of the type.
 
-claim {α} : (r : 𝕀) (A B : Type α) (e : Prim.Equiv {α} A B) → Path (Type α) (V r A B e) B
-claim = λ (r : 𝕀) A B e. ⟨_⟩ B
+claim {α} : (Q : Type α → Type α) (A B : Type α) (e : Prim.Equiv {α} A B) (i j m : 𝕀) → [i = j] →
+  Q (V i A B e) → Q (V m A B e)
+claim = λ Q A B e (i j m : 𝕀). λ [i = j]. λ t. t

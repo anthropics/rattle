@@ -1,475 +1,504 @@
--- Copyright (c) 2024 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2022 Paul A. Reichert. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Paul A. Reichert
 -- Modified by Anthropic, 2026-12-13
 --
--- # Birkhoff's theorem
+-- # Convex bodies
 --
--- ## Main statements
+-- This file contains the definition of the type `ConvexBody V`
+-- consisting of
+-- convex, compact, nonempty subsets of a real topological vector space `V`.
 --
--- * `exists_eq-sum-Perm_of_mem-doubly_stochastic`: If `M` is a doubly stochastic matrix, then it is
---   a convex combination of permutation matrices.
--- * `doubly_stochastic-eq-convex_hull-perm_matrix`: The set of doubly stochastic matrices is the
---   convex hull of the permutation matrices.
--- * `extreme_points-doubly_stochastic`: The set of extreme points of the doubly stochastic matrices
---   is the set of permutation matrices.
+-- `ConvexBody V` is a module over the nonnegative reals (`ℝ≥0`) and a pseudo-metric space.
+-- If `V` is a normed space, `ConvexBody V` is a metric space.
 --
 -- ## Tags
 --
--- Doubly stochastic, Birkhoff's theorem, Birkhoff-von Neumann theorem
+-- convex, convex body
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
-from mathlib.Algebra.Order.Module.Defs use IsStrictOrderedRing-to_is_strict_ordered_module
-from mathlib.Analysis.CStarAlgebra.Matrix use Matrix-l2_op_normed_ring, Matrix-l2_op_normed_space
-from mathlib.Analysis.Convex.Combination use mem-convex_hull_of_exists_Fintype
-from mathlib.Analysis.Convex.DoublyStochasticMatrix use
-    doubly_stochastic, exists_mem-doubly_stochastic-eq-smul_iff, le-one_of_mem-doubly_stochastic,
-    nonneg_of_mem-doubly_stochastic, perm_matrix-mem-doubly_stochastic,
-    sum_col_of_mem-doubly_stochastic, sum_row_of_mem-doubly_stochastic
-from mathlib.Analysis.Convex.Extreme use extreme_points-convex_hull-subset
-from mathlib.Analysis.Convex.Hull use convex_hull, convex_hull-min
-from mathlib.Analysis.Convex.Segment use
-    image-open_segment, open_segment, open_segment-eq-Ioo', open_segment_same
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real.Cut use Real-coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-from mathlib.Basic.PEquiv use PEquiv-fun_like-coe
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-mul_action_set
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+use mathlib.Algebra.Group.Hom.Defs.ZeroHom
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add_comm_monoid, Set-has_nsmul, Set-zero
+from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set use Set-distrib_mul_action_set
+from mathlib.Analysis.Convex.Basic use Convex
+use mathlib.Analysis.Convex.Basic.Convex
+use mathlib.Analysis.Normed.Group.Continuity.SeminormedAddCommGroup
+use mathlib.Analysis.Normed.Group.Real.Real
+from mathlib.Analysis.Normed.MulAction use norm-smul
+use mathlib.Analysis.Normed.Ring.Basic.NormedAddCommGroup
+use mathlib.Basic.EnnReal.Basic.EnnReal
+use mathlib.Basic.SetLike.Basic.PartialOrder
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.Option.Instances use Option-decidable_mem, Option-has_membership
-use mathlib.Core.Data.Option.Instances.Option
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Data.Zero.One
-use mathlib.Data.Fintype.Card.Finite
-from mathlib.Data.Fintype.Perm use Equiv-fintype
-from mathlib.Data.Fintype.Prod use Prod-fintype
-from mathlib.Data.Matrix.Mul use Matrix-semiring
-use mathlib.Data.Matrix.PEquiv.PEquiv
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap
-from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add_comm_group, Matrix-add_group, Matrix-coded, Matrix-has_module,
-    Matrix-mul_action, Matrix-unwrap-cast
-from mathlib.Order.Closure use ClosureOperator-fun_like-coe
+from mathlib.Core.Data.Zero use nsmul_rec
+from mathlib.Instances.Parts.Analysis use
+    basics, fields, lattices, modules, naturals, nonneg_reals, normed_rings, ordered_rings,
+    real_numbers, sets
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommSemiring-to_semiring,
-    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_division_ring,
-    Field-to_semifield, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
-    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class,
-    LinearOrderedSemiField-to_densely_ordered, Module-to_distrib_mul_action,
-    Module-to_mul_action_with_zero, Monoid-to_mul_action, MulActionWithZero-to_smul_with_zero,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, Nat-has_le, Nat-has_lt, NegZeroClass-to_zero,
-    NonAssocSemiring-to_add_comm_monoid_with_one, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, SMulZeroClass-to_smul, Semifield, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    Submonoid-coded, Submonoid-set_like, Submonoid-set_like-coe,
-    SubtractionCommMonoid-to_add_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-smul, add_nonneg, distrib_of_semiring,
-    is_domain_of_semifield, ite-smul, le_of_mul-le-mul_right, mul-one, mul-zero,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, nsmul-eq-mul, one-ne-zero, one-smul,
-    smul-eq-mul, sub-add_cancel, sub-zero, sub_nonneg, sub_self, zero-le-one, zero-smul, ℕ↑, ∑∈, ∑◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add,
+    AddMonoidHom-fun_like-coe, AddZero-to_add, AddZero-to_zero, DistribMulAction,
+    DivisionRing-to_ring, InvOneClass-to_inv, Module, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MulOne-to_mul, MulZeroClass-to_mul, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    SMulZeroClass-to_smul, SemigroupAction-to_smul, Semiring-to_monoid_with_zero,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, ZeroHom, abs_nonneg, add-neg_cancel, add-smul,
+    add-sub_cancel_left, div-pos, le-add_of_nonneg_right, le-inv-mul_iff₀, lt-div_iff₀',
+    mul-le-mul_of_nonneg_left, mul-one, mul_comm, one-smul, smul-neg, smul-smul, smul-zero,
+    sub-zero, #◌, ∣◌∣, ◌→+◌
 from mathlib.Prelude.Analysis use
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedRing-to_non_unital_normed_ring,
-    NormedSpace-to_module, Real-field, Real-has_le, Real-has_one, Real-is_strict_ordered_ring,
-    Real-linear_order, Real-normed_field, Real-partial_order, Real-preorder, Real-rc_like,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm, ℝ, ‖◌‖
+    NnReal-distrib_mul_action, NonUnitalSeminormedRing-to_seminormed_add_comm_group,
+    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedSpace, NormedSpace-to_module,
+    NormedSpace-to_norm_smul_class, Real-add_comm_group, Real-comm_semiring, Real-div_inv_monoid,
+    Real-field, Real-has_nat_cast, Real-normed_field, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ, ℝ≥0, ∞, ‖◌‖,
+    ↑ℝ◌, ◌•ℝ◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, ap, ap₂, by_em, dec, enc, in_and, in_ex, in_refl,
-    nonempty_elim, obtain, or_elim, out_eq, out_ex, refl, subst, suppose_not, sym, Π_coded,
-    Π_encodes, Σ_coded, Ω, Ω_coded, ℚ_coded, →_encodes, ⇓, ∃, ∃ᵖ, ∥∥₁_mere, ≡_encodes, ≡_mere,
-    ⊥_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Add, Coded, CoeFun, SMul, Zero, ap, back, by_em, codes, dec, fun_ext⁻, in_eq, in_refl, law,
+    obtain, recode, refl, subst, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌⁻¹,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, Decidable, DecidableEq, DistribLattice-to_lattice,
-    Equiv-coded, Equiv-equiv_like-coe, Finite-of_fintype, Finset, Finset-decidable_mem,
-    Finset-set_like, Fintype, Fintype-decidable_eq_equiv_fintype, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, Le-le-refl, LinearOrder, PartialOrder-to_preorder, Preorder-to_le,
-    Preorder-to_lt, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
-    Set, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership,
-    SetLike-has_membership, distrib_lattice_of_linear_order, eq-or-lt_of_le, ge_antisymm, ite,
-    ite-eq_left, ite-eq_right, le-inf_iff, le_of_lt, le_trans, lt_of_le_of_ne', lt_self_iff_false,
-    ne_of_gt, set_of, smul_of_mul, subset_antisymm, sup-le_iff, if◌then◌else◌, ♯◌
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-mod Convex where
-  pub from mathlib.Analysis.Convex.DoublyStochasticMatrix.Convex use doubly_stochastic
-mod ConvexOn where
-  pub from mathlib.Analysis.Convex.Jensen.ConvexOn use exists_ge_of_mem-convex_hull
-  pub from mathlib.Analysis.Normed.Module.Convex.ConvexOn use univ-norm
+    Inhabited, Injective, LinearOrder-to_partial_order, PartialOrder,
+    SemilatticeInf-to_partial_order, Set, SetLike, le_rfl, lt_of_le_of_lt, lt_of_le_of_ne, ne_of_gt,
+    nonempty_of_inhabited, ⋂◌, ◌•⟨◌⟩◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use
+    ContinuousAdd, IsClosed, IsCompact, PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace,
+    T2Space, Tendsto, TopologicalSpace, at_top, dist, edist, edist-dist, 𝓝◌
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.Linarith use by_numbers
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+from mathlib.Topology.MetricSpace.Defs use MetricSpace
+use mathlib.Topology.MetricSpace.HausdorffDistance.Metric
+use mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace
+from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
+from std.Logic use ◌≢◌
 
-mod Equiv where
-  pub from mathlib.Basic.PEquiv.Equiv use to_pequiv_apply
-  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, of_bijective, of_bijective_apply
-  unfoldable pub from mathlib.Basic.PEquiv.Equiv use to_pequiv
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
 
-  pub mod Perm where
-    pub from mathlib.LinearAlgebra.Matrix.Permutation.Equiv.Perm use perm_matrix
+  pub mod IsBounded where
+    pub from mathlib.Analysis.Normed.Group.Bounded.Bornology.IsBounded use exists_pos-norm-le
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-const, sum-subset, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero, sum-sub_distrib
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq'
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      single-le-sum, sum-le-sum, sum-le-sum_of_subset_of_nonneg, sum_nonneg
-  pub from mathlib.Combinatorics.Hall.Basic.Finset use
-      all_card-le-bi_union-card_iff_exists_Injective
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
-  pub from mathlib.Data.Finset.Card.Finset use card-lt-card
-  pub from mathlib.Data.Finset.Defs.Finset use ssubset_iff_of_subset
-  pub from mathlib.Data.Finset.Filter.Finset use
-      filter, filter-subset, mem-filter, monotone_filter_right
-  pub from mathlib.Data.Finset.Max.Finset use exists_min-image
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, subset-bi_union_of_mem
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, subset-univ, univ
+mod Injective where
+  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_monoid, add_monoid
+  pub from mathlib.Algebra.GroupWithZero.Action.Defs.Injective use distrib_mul_action
+  pub from mathlib.Core.Data.Function.Injective use fold
 
-pub mod Matrix where
-  pub from mathlib.Data.Matrix.Basic.Matrix use sum_apply
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, ext_iff, smul_apply, sub_apply, unwrap
-  pub from mathlib.LinearAlgebra.Matrix.Permutation.Matrix use perm_matrix-l2-op_norm-le
-  unfoldable pub from mathlib.Data.Matrix.Basic.Matrix use entry_linear_map
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of
+mod IsClosed where
+  pub from mathlib.Topology.Closure.IsClosed use closure-eq
+  pub from mathlib.Topology.MetricSpace.HausdorffDistance.IsClosed use hausdorff_dist-zero_iff_eq
 
-mod Nat where
-  pub from mathlib.Core.Wf.Nat use strong_rec_on
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+mod IsCompact where
+  pub from mathlib.Topology.Algebra.ConstMulAction.IsCompact use smul
+  pub from mathlib.Topology.Algebra.Monoid.IsCompact use add
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use singleton
+  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+
+mod NnReal where
+  pub from mathlib.Basic.NnReal.Defs.NnReal use
+      coe-le-coe, coe-zero, coe_nonneg, distrib_mul_action, has_smul, smul_def
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.NnReal use Tendsto-coe
+  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use subset-univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
-  unfoldable pub from mathlib.Analysis.Convex.Extreme.Set use extreme_points
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use zero-subset
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use mem-smul-Set
+  pub from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set use
+      mem-inv-smul-Set_iff₀, zero-smul-Set
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, Subset, coded, ext, has_le
+  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter
 
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Ioo
+  pub mod Nonempty where
+    pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set.Nonempty use add
+    pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set.Nonempty use smul-Set
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄
-    ⦃dn : DecidableEq n⦄ where
-  -- If M is a positive scalar multiple of a doubly stochastic matrix, then there is a permutation
-  -- matrix whose support is contained in the support of M.
-  exists_perm-eq-zero_implies_eq-zero :
-      ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ {M : Matrix n n R}
-      {s : R} (hs : 𝟘 < s) (hM : ∃ λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × M ≡ s • M')
-      → ∃ λ (σ : Equiv.Perm n). (i j : n) → ⇓ M i j ≡ 𝟘 → ⇓ (Equiv.Perm.perm_matrix R σ) i j ≡ 𝟘
-  exists_perm-eq-zero_implies_eq-zero {M} {s} hs hM =
-      obtain ((Finset.all_card-le-bi_union-card_iff_exists_Injective f).0 hf) λ g hg.
-        ∣ (Equiv.of_bijective g (Finite.Injective-iff_Bijective.0 hg.0),
-          λ i j hij.
-            rw (PEquiv.to_matrix_apply, Equiv.to_pequiv_apply, Equiv.of_bijective_apply)
-              (ite-eq_right
-                (λ e.
-                  dec {P = ⇓ M i (g i) ≢ 𝟘} ((Finset.mem-filter ⦃dp = _⦄).0 (hg.1 i)).1
-                    (ap (λ k. ⇓ M i k) (Option.some_inj.0 (Option.mem_def.0 (dec e))) ∙ hij))
-                {t = (One.to_of_nat1 {α = R}).of_nat})) ∣₁
-    where
-      f : n → Finset n
-      f i = Finset.filter (λ j. ⇓ M i j ≢ᵖ 𝟘) ⦃dp = λ a. Classical.prop_decidable _⦄ Finset.univ
+-- Let `V` be a real topological vector space. A subset of `V` is a convex body if and only if
+-- it is convex, compact, and nonempty.
+pub record ConvexBody {ℓ} (V : Type ℓ) ⦃tV : TopologicalSpace V⦄ ⦃mV : AddCommMonoid V⦄
+    ⦃smulV : SMul ℝ V⦄ : Type ℓ where
+  -- The **carrier set** underlying a convex body: the set of points contained in it
+  pub carrier : Set V
+  -- A convex body has convex carrier set
+  pub convex'' : Convex ℝ carrier
+  -- A convex body has compact carrier set
+  pub is_compact'' : IsCompact carrier
+  -- A convex body has non-empty carrier set
+  pub nonempty'' : Set.Nonempty carrier
 
-      hf : (A : Finset n) → ♯ A ≤ ♯ Finset.bi_union A f
-      hf A =
-          let h = (exists_mem-doubly_stochastic-eq-smul_iff (le_of_lt hs)).0 hM in
-          let B = Finset.bi_union A f in
-          let h1 : ∑∈ A (λ i. ∑∈ (f i) λ j. ⇓ M i j) ≡ ℕ↑ (♯ A) * s =
-            Finset.sum_congr refl (λ i _.
-              Finset.sum-subset (Finset.filter-subset _ ⦃dp = _⦄ Finset.univ) (λ x _ hx.
-                suppose_not λ ne. hx ((Finset.mem-filter ⦃dp = _⦄).1 (Finset.mem-univ x, enc ne)))
-              ∙ h.1.0 i)
-            ∙ Finset.sum-const s
-            ∙ nsmul-eq-mul _ _ in
-          let h2 : ∑ (λ i. ∑∈ B λ j. ⇓ M i j) ≡ ℕ↑ (♯ B) * s =
-            Finset.sum_comm
-            ∙ Finset.sum_congr refl (λ j _. h.1.1 j)
-            ∙ Finset.sum-const s
-            ∙ nsmul-eq-mul _ _ in
-          (Nat.cast-le {α = R}).0 (
-            le_of_mul-le-mul_right
-              (rw (← h1, ← h2)
-                (le_trans
-                  (Finset.sum-le-sum λ i hi.
-                    Finset.sum-le-sum_of_subset_of_nonneg (Finset.subset-bi_union_of_mem f hi)
-                      λ j _ _. h.0 i j)
-                  (Finset.sum-le-sum_of_subset_of_nonneg (Finset.subset-univ A)
-                    λ i _ _. Finset.sum_nonneg λ j _. h.0 i j)))
-              hs)
+pub mod ConvexBody where
+  instance pub coded {ℓ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃tV : TopologicalSpace V⦄ ⦃mV : AddCommMonoid V⦄
+      ⦃smulV : SMul ℝ V⦄
+      → Coded (ConvexBody V)
+  coded = hlevel (codes, Set.coded)
 
-  mod _ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ where
-    -- If M is a scalar multiple of a doubly stochastic matrix, then it is a conical combination of
-    -- permutation matrices. This is most useful when M is a doubly stochastic matrix, in which case
-    -- the combination is convex.
-    --
-    -- This particular formulation is chosen to make the inductive step easier: we no longer need to
-    -- rescale each time a permutation matrix is subtracted.
-    doubly_stochastic-sum-perm_aux :
-        (M : Matrix n n R) (s : R) (hs : 𝟘 ≤ s)
-        (hM : ∃ λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × M ≡ s • M')
-        → ∃ λ (w : Equiv.Perm n → R).
-          ((σ : Equiv.Perm n) → 𝟘 ≤ w σ)
-          × ∑ (λ (σ : Equiv.Perm n). w σ • Equiv.Perm.perm_matrix R σ) ≡ M
-    doubly_stochastic-sum-perm_aux M s hs hM =
-        or_elim (IsEmpty.or-Nonempty n)
-          (λ he. ∣ (λ _. 𝟙, (λ _. zero-le-one, Matrix.ext λ i j. elim (he.false' i) [ ])) ∣₁)
-          λ hne.
-            let supp : Matrix n n R → Finset (n × n) = λ A.
-              Finset.filter (λ p. ⇓ A p.0 p.1 ≢ᵖ 𝟘) ⦃dp = λ a. Classical.prop_decidable _⦄
-                Finset.univ in
-            Nat.strong_rec_on
-              {motive = λ d.
-                (A : Matrix n n R) (t : R)
-                → 𝟘 ≤ t
-                → (∃ λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × A ≡ t • M')
-                → ♯ (supp A) ≡ d
-                → ∃ λ (w : Equiv.Perm n → R).
-                  ((σ : Equiv.Perm n) → 𝟘 ≤ w σ)
-                  × ∑ (λ (σ : Equiv.Perm n). w σ • Equiv.Perm.perm_matrix R σ) ≡ A}
-              (♯ (supp M))
-              (λ d ih A t ht hA hd.
-                or_elim (eq-or-lt_of_le ht)
-                  (λ h0. obtain hA λ M' hM'. ∣ (λ _. 𝟘, (λ _. Std.le_refl 𝟘,
-                    Finset.sum_congr refl (λ σ _. zero-smul R _)
-                      ∙ Finset.sum-const-zero
-                      ∙ sym (hM'.1 ∙ rw (← h0) (zero-smul R M')))) ∣₁)
-                  λ ht'. obtain (exists_perm-eq-zero_implies_eq-zero ht' hA) λ σ hσ.
-                    obtain
-                      (Finset.exists_min-image Finset.univ (λ i. ⇓ A i (⟦ σ ⟧ i))
-                        (Finset.univ-Nonempty ⦃neα = hne⦄))
-                      λ i hi.
-                        let c : R = ⇓ A i (⟦ σ ⟧ i) in
-                        let P : Matrix n n R = Equiv.Perm.perm_matrix R σ in
-                        let N : Matrix n n R = A - c • P in
-                        let hA2 = (exists_mem-doubly_stochastic-eq-smul_iff ht).0 hA in
-                        let hP = perm_matrix-mem-doubly_stochastic {R = R} {σ = σ} in
-                        let c1 : c • 𝟙 {α = R} ≡ c = smul-eq-mul c 𝟙 ∙ mul-one c in
-                        let c0 : c • 𝟘 {α = R} ≡ 𝟘 = smul-eq-mul c 𝟘 ∙ mul-zero c in
-                        let pdiag : (i' : n) → ⇓ P i' (⟦ σ ⟧ i') ≡ 𝟙 = λ i'.
-                          PEquiv.to_matrix_apply (Equiv.to_pequiv σ) i' _
-                          ∙ ite-eq_left {h = _} (Option.mem_def.1 (Equiv.to_pequiv_apply σ i'))
-                              {e = 𝟘} in
-                        let poff : (i' j : n) → ⟦ σ ⟧ i' ≢ j → ⇓ P i' j ≡ 𝟘 = λ i' j ne.
-                          PEquiv.to_matrix_apply (Equiv.to_pequiv σ) i' j
-                          ∙ ite-eq_right {h = _}
-                              (λ e. ne (Option.some_inj.0
-                                  (sym (Equiv.to_pequiv_apply σ i') ∙ Option.mem_def.0 (dec e))))
-                              {t = 𝟙} in
-                        let hc : 𝟘 < c = lt_of_le_of_ne' (hA2.0 i (⟦ σ ⟧ i)) λ h.
-                          one-ne-zero ⦃h = NeZero.char_zero_one⦄
-                            (sym (pdiag i) ∙ hσ i (⟦ σ ⟧ i) h) in
-                        let dg : (i' : n) → c • ⇓ P i' (⟦ σ ⟧ i') ≡ c =
-                          λ i'. ap (c •◌) (pdiag i') ∙ c1 in
-                        let Napp : (i' j : n) → ⇓ N i' j ≡ ⇓ A i' j - c • ⇓ P i' j =
-                          λ i' j. rw (Matrix.sub_apply, Matrix.smul_apply) refl in
-                        let ht2 : 𝟘 ≤ t - c = sub_nonneg.1 (
-                          rw (← hA2.1.0 i) (
-                            Finset.single-le-sum (λ j _. hA2.0 i j) (Finset.mem-univ (⟦ σ ⟧ i)))) in
-                        let hN : ∃
-                            λ (M' : Matrix n n R). M' ∈ doubly_stochastic R n × N ≡ (t - c) • M' =
-                          (exists_mem-doubly_stochastic-eq-smul_iff ht2).1
-                            (λ i' j. rw (Napp i' j) (
-                                by_em (⟦ σ ⟧ i' ≡ j)
-                                  (λ e.
-                                    rw (← e, dg i') (sub_nonneg.1 (hi.1 i' (Finset.mem-univ i'))))
-                                  λ ne. rw (poff i' j ne, c0, sub-zero) (hA2.0 i' j)),
-                              (λ i'.
-                                Finset.sum_congr refl (λ j _. Napp i' j)
-                                ∙ Finset.sum-sub_distrib _ _
-                                ∙ ap₂ (◌-◌) (hA2.1.0 i') (
-                                    sym (Finset.smul-sum {M = R} {N = R})
-                                    ∙ ap (c •◌) (sum_row_of_mem-doubly_stochastic hP i')
-                                    ∙ c1),
-                              λ j.
-                                Finset.sum_congr refl (λ i' _. Napp i' j)
-                                ∙ Finset.sum-sub_distrib _ _
-                                ∙ ap₂ (◌-◌) (hA2.1.1 j) (
-                                    sym (Finset.smul-sum {M = R} {N = R})
-                                    ∙ ap (c •◌) (sum_col_of_mem-doubly_stochastic hP j)
-                                    ∙ c1))) in
-                        let sub =
-                          Finset.monotone_filter_right Finset.univ {p = λ x. ⇓ N x.0 x.1 ≢ᵖ 𝟘}
-                            {q = λ x. ⇓ A x.0 x.1 ≢ᵖ 𝟘} ⦃dp = λ a. Classical.prop_decidable _⦄
-                            ⦃dq = λ a. Classical.prop_decidable _⦄
-                            λ p _ hp.
-                              let k : ⇓ A p.0 p.1 ≢ 𝟘 = λ h0.
-                                dec {P = ⇓ N p.0 p.1 ≢ 𝟘} hp
-                                  (rw (Napp p.0 p.1, h0, hσ p.0 p.1 h0, c0, sub_self) refl) in
-                              enc k in
-                        let strict = (Finset.ssubset_iff_of_subset sub).1 (
-                          ∣ ((i, ⟦ σ ⟧ i),
-                            ((Finset.mem-filter ⦃dp = _⦄).1 (Finset.mem-univ _, enc (ne_of_gt hc)),
-                            λ hm.
-                              dec {P = ⇓ N i (⟦ σ ⟧ i) ≢ 𝟘} ((Finset.mem-filter ⦃dp = _⦄).0 hm).1
-                                (rw (Napp i _, dg i, sub_self) refl))) ∣₁) in
-                        obtain
-                          (ih (♯ (supp N)) (rw (← hd) (Finset.card-lt-card strict)) N (t - c) ht2 hN
-                            refl)
-                          λ w hw.
-                            let ITE : ∑ (λ (σ' : Equiv.Perm n).
-                              (if σ' ≡ᵖ σ then c else 𝟘) • Equiv.Perm.perm_matrix R σ')
-                                ≡ c • P =
-                              Finset.sum_congr refl (λ σ' _.
-                                ite-smul (σ' ≡ᵖ σ) (Equiv.Perm.perm_matrix R σ') c 𝟘
-                                ∙ ap (λ x. if σ' ≡ᵖ σ then c • Equiv.Perm.perm_matrix R σ' else x)
-                                    (zero-smul R _))
-                              ∙ Finset.sum-ite-eq' Finset.univ σ
-                                  (λ σ'. c • Equiv.Perm.perm_matrix R σ')
-                              ∙ ite-eq_left {h = _} (Finset.mem-univ σ) {e = 𝟘} in
-                            ∣ (λ σ'. w σ' + (if σ' ≡ᵖ σ then c else 𝟘),
-                              (λ σ'. add_nonneg (hw.0 σ') (
-                                by_em (σ' ≡ σ)
-                                  (λ e. rw (ite-eq_left {h = _} (enc e) {e = 𝟘}) (le_of_lt hc))
-                                  λ ne.
-                                    rw (ite-eq_right {h = _} (λ e. ne (dec e)) {t = c} {e = 𝟘})
-                                      (Std.le_refl 𝟘)),
-                              Finset.sum_congr refl
-                                  (λ σ' _. add-smul {R = R} {M = Matrix n n R} _ _ _)
-                                ∙ Finset.sum-add_distrib
-                                ∙ ap₂ (◌+◌) hw.1 ITE
-                                ∙ sub-add_cancel A (c • P))) ∣₁)
-              M s hs hM refl
+  abbrev pub mk {ℓ} :
+      {V : Type ℓ} ⦃tV : TopologicalSpace V⦄ ⦃mV : AddCommMonoid V⦄ ⦃smulV : SMul ℝ V⦄
+      (carrier : Set V) (convex' : Convex ℝ carrier) (is_compact' : IsCompact carrier)
+      (nonempty' : Set.Nonempty carrier)
+      → ConvexBody V
+  mk carrier convex' is_compact' nonempty' = record {
+    carrier = carrier;
+    convex'' = convex';
+    is_compact'' = is_compact';
+    nonempty'' = nonempty';
+  }
 
-    -- If M is a doubly stochastic matrix, then it is a convex combination of permutation matrices.
-    -- Note `doubly_stochastic-eq-convex_hull-perm_matrix` shows `doubly_stochastic R n` is exactly
-    -- the convex hull of the permutation matrices, and this lemma is instead most useful for
-    -- accessing the coefficients of each permutation matrices directly.
-    pub exists_eq-sum-Perm_of_mem-doubly_stochastic :
-        {M : Matrix n n R} (hM : M ∈ doubly_stochastic R n)
-        → ∃ λ (w : Equiv.Perm n → R).
-          ((σ : Equiv.Perm n) → 𝟘 ≤ w σ)
-          × (∑ w ≡ 𝟙 × ∑ (λ (σ : Equiv.Perm n). w σ • Equiv.Perm.perm_matrix R σ) ≡ M)
-    exists_eq-sum-Perm_of_mem-doubly_stochastic {M} hM =
-        or_elim (IsEmpty.or-Nonempty n)
-          (λ he. ∣ (λ σ. if σ ≡ᵖ Equiv.refl n then 𝟙 else 𝟘,
-            (λ σ.
-              by_em (σ ≡ Equiv.refl n) (λ h. rw (ite-eq_left (enc h)) zero-le-one)
-                λ h. rw (ite-eq_right λ e. h (dec e)) (Std.le_refl 𝟘),
-            (rw (Finset.sum-ite-eq' Finset.univ (Equiv.refl n) λ _. 𝟙,
-                ite-eq_left (Finset.mem-univ (Equiv.refl n)))
-              refl,
-            Matrix.ext λ i j. absurd (he.false' i)))) ∣₁)
-          λ hne.
-            obtain
-              (doubly_stochastic-sum-perm_aux M 𝟙 zero-le-one (∣ (M, (hM, sym (one-smul R M))) ∣₁))
-              λ w hw. nonempty_elim hne λ i. ∣ (w, (hw.0,
-                (Finset.sum_congr refl (λ σ _.
-                    sym (smul-eq-mul (w σ) 𝟙 ∙ mul-one (w σ))
-                    ∙ ap (λ x. w σ • x)
-                        (sym (sum_row_of_mem-doubly_stochastic perm_matrix-mem-doubly_stochastic i))
-                    ∙ Finset.smul-sum {M = R})
-                  ∙ Finset.sum_comm
-                  ∙ simp (Matrix.sum_apply, Matrix.smul_apply) at
-                      (rw (← hw.1) at (sum_row_of_mem-doubly_stochastic hM i)),
-                hw.1))) ∣₁
+  mod _ {ℓ} {V : Type ℓ} ⦃tV : TopologicalSpace V⦄ ⦃mV : AddCommMonoid V⦄ ⦃smulV : SMul ℝ V⦄
+      (s : ConvexBody V) where
+    pub convex' : Convex ℝ s.carrier
+    convex' = s.convex''
 
-    -- **Birkhoff's theorem** The set of doubly stochastic matrices is the convex hull of the
-    -- permutation matrices. Note `exists_eq-sum-Perm_of_mem-doubly_stochastic` gives a convex
-    -- weighting of each permutation matrix directly. To show `doubly_stochastic R n` is convex, use
-    -- `Convex.doubly_stochastic`.
-    pub doubly_stochastic-eq-convex_hull-perm_matrix :
-        ⟦ doubly_stochastic R n ⟧
-        ≡ ⟦ convex_hull R {E = Matrix n n R} ⟧
-            (set_of λ x. ∃ᵖ λ (σ : Equiv.Perm n). Equiv.Perm.perm_matrix R σ ≡ᵖ x)
-    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    doubly_stochastic-eq-convex_hull-perm_matrix =
-        ge_antisymm
-          (convex_hull-min
-            (dec (
-              Set.Subset.fold λ x hx.
-                obtain (out_ex hx)
-                  λ σ e. rw (← out_eq e) (SetLike.mem-coe.1 perm_matrix-mem-doubly_stochastic)))
-            Convex.doubly_stochastic)
+    pub is_compact' : IsCompact s.carrier
+    is_compact' = s.is_compact''
+
+    pub nonempty' : Set.Nonempty s.carrier
+    nonempty' = s.nonempty''
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modV : Module ℝ V⦄ where
+    pub set_like-coe-Injective : Injective λ (a : ConvexBody V). a.carrier
+    set_like-coe-Injective = Injective.fold λ K _ h i. record {
+      carrier = h i;
+      convex'' = rw (back h i) K.convex'';
+      is_compact'' = rw (back h i) K.is_compact'';
+      nonempty'' = rw (back h i) K.nonempty'';
+    }
+
+    instance abbrev pub set_like : SetLike (ConvexBody V) V
+    set_like = record { coe' = λ a. a.carrier; coe_injective' = set_like-coe-Injective }
+
+    instance abbrev pub partial_order : PartialOrder (ConvexBody V)
+    partial_order = PartialOrder.of_set_like (ConvexBody V) V
+
+    instance abbrev pub set_like-coe : CoeFun (ConvexBody V)
+    set_like-coe = record { Arrow = Set V; fn = SetLike.coe }
+
+    pub convex : (K : ConvexBody V) → Convex ℝ ⟦ K ⟧
+    unfolding SetLike.coe
+    convex K = K.convex''
+
+    pub is_compact : (K : ConvexBody V) → IsCompact ⟦ K ⟧
+    unfolding SetLike.coe
+    is_compact K = K.is_compact''
+
+    pub is_closed : ⦃t2V : T2Space V⦄ (K : ConvexBody V) → IsClosed ⟦ K ⟧
+    is_closed K = IsCompact.is_closed (is_compact K)
+
+    pub nonempty : (K : ConvexBody V) → Set.Nonempty ⟦ K ⟧
+    unfolding SetLike.coe
+    nonempty K = K.nonempty''
+
+    pub ext : {K L : ConvexBody V} (h : ⟦ K ⟧ ≡ ⟦ L ⟧) → K ≡ L
+    ext h = SetLike.ext' h
+
+    pub ext_iff : {K L : ConvexBody V} → K ≡ L ↔ ⟦ K ⟧ ≡ ⟦ L ⟧
+    ext_iff = (ap λ k. ⟦ k ⟧, ext)
+
+    pub coe-mk : (s : Set V) (h₁ : Convex ℝ s) (h₂ : IsCompact s) (h₃ : Set.Nonempty s)
+        → ⟦ mk s h₁ h₂ h₃ ⟧ ≡ s
+    unfolding SetLike.coe
+    coe-mk s h₁ h₂ h₃ = refl
+
+    -- A convex body that is symmetric contains `𝟘`.
+    pub zero-mem_of_symmetric :
+        (K : ConvexBody V) (h_symm : (x : V) → x ∈ K → - x ∈ K) → 𝟘 {α = V} ∈ K
+    unfolding ◌∈ᵖ◌
+    zero-mem_of_symmetric K h_symm = obtain (Set.Nonempty.unfold (nonempty K)) λ x hx.
+        let p : 𝟘 {α = ℝ} < 𝟙 / # 2 = by_numbers (over_field ℝ) (reify terms) tt in
+        let e : (𝟙 / # 2) •ℝ x + (𝟙 / # 2) •ℝ - x ≡ 𝟘 =
+          ap (λ y. (𝟙 / # 2) •ℝ x + y) (smul-neg {M = ℝ} {A = V} (𝟙 / # 2) x)
+          ∙ add-neg_cancel ((𝟙 / # 2) •ℝ x) in
+        subst (λ z. z ∈ K) e
           (dec (
-            Set.Subset.fold λ M hM.
-              obtain (exists_eq-sum-Perm_of_mem-doubly_stochastic (SetLike.mem-coe.0 hM))
-                λ w (hw1, (hw2, hw3)).
-                  mem-convex_hull_of_exists_Fintype w (λ σ. Equiv.Perm.perm_matrix R σ) hw1 hw2
-                    (λ σ. in_ex σ in_refl) hw3))
+            (Convex.iff_forall_pos ⦃mod𝕜E = modV⦄ {s = ⟦ K ⟧}).0 (convex K) x hx (- x)
+              (dec (h_symm x (dec hx))) _ _ p p (by_field (reify terms) tt)))
 
-    -- The set of extreme points of the doubly stochastic matrices is the set of permutation
-    -- matrices.
-    pub extreme_points-doubly_stochastic :
-        Set.extreme_points R ⟦ doubly_stochastic R n ⟧
-        ≡ set_of λ x. ∃ᵖ λ (σ : Equiv.Perm n). Equiv.Perm.perm_matrix R σ ≡ᵖ x
-    unfolding DFunLike.coe Equiv.refl Equiv.to_pequiv LinearMap.to_affine_map Matrix
-        Matrix.entry_linear_map Matrix.of PEquiv.to_matrix Set Set.Ioo Set.Subsetᵖ
-        Set.extreme_points Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-    extreme_points-doubly_stochastic =
-        subset_antisymm
-          (rw doubly_stochastic-eq-convex_hull-perm_matrix extreme_points-convex_hull-subset)
-          (Set.Subset.fold λ x hx. obtain (out_ex hx) λ σ e.
-            subst (λ y. y ∈ Set.extreme_points R ⟦ doubly_stochastic R n ⟧) (out_eq e)
-              (in_and (perm_matrix-mem-doubly_stochastic {σ = σ}) (enc (key σ))))
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
+    pub has_zero-convex' : ⦃gV : AddCommGroup V⦄ ⦃modV : Module ℝ V⦄ → Convex ℝ {E = V} ｛ 𝟘 ｝ˢ
+    has_zero-convex' = Convex.singleton 𝟘
+
+    pub has_zero-is_compact' :
+        ⦃tV : TopologicalSpace V⦄ ⦃gV : AddCommGroup V⦄ → IsCompact {X = V} ｛ 𝟘 ｝ˢ
+    has_zero-is_compact' = IsCompact.singleton
+
+    pub has_zero-nonempty' : ⦃gV : AddCommGroup V⦄ → Set.Nonempty ｛ 𝟘 {α = V} ｝ˢ
+    has_zero-nonempty' = Set.singleton-Nonempty 𝟘
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃tV : TopologicalSpace V⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modV : Module ℝ V⦄ where
+    instance abbrev pub has_zero : Zero (ConvexBody V)
+    has_zero = record {
+      zero = record {
+        carrier = 𝟘;
+        convex'' = has_zero-convex';
+        is_compact'' = has_zero-is_compact';
+        nonempty'' = has_zero-nonempty';
+      };
+    }
+
+    pub coe-zero : ⟦ 𝟘 {α = ConvexBody V} ⟧ ≡ 𝟘
+    unfolding SetLike.coe
+    coe-zero = refl
+
+    instance abbrev pub inhabited : Inhabited (ConvexBody V)
+    inhabited = record { default = 𝟘 }
+
+    pub has_add-nonempty' : (K L : ConvexBody V) → Set.Nonempty (⟦ K ⟧ + ⟦ L ⟧)
+    has_add-nonempty' K L = Set.Nonempty.add (nonempty K) (nonempty L)
+
+    pub has_add-convex' : (K L : ConvexBody V) → Convex ℝ (⟦ K ⟧ + ⟦ L ⟧)
+    has_add-convex' K L = Convex.add (convex K) (convex L)
+
+    instance abbrev pub has_add : ⦃caV : ContinuousAdd V⦄ → Add (ConvexBody V)
+    has_add = record {
+      add = λ K L. record {
+        carrier = ⟦ K ⟧ + ⟦ L ⟧;
+        convex'' = has_add-convex' K L;
+        is_compact'' = unfold law in IsCompact.add (is_compact K) (is_compact L);
+        nonempty'' = has_add-nonempty' K L;
+      };
+    }
+
+    instance abbrev pub has_smul_nat : ⦃caV : ContinuousAdd V⦄ → SMul ℕ (ConvexBody V)
+    has_smul_nat = record { smul = nsmul_rec }
+
+    pub coe-nsmul : ⦃caV : ContinuousAdd V⦄ (n : ℕ) (K : ConvexBody V) → ⟦ n • K ⟧ ≡ n • ⟦ K ⟧
+    unfolding SetLike.coe nsmul_rec
+    coe-nsmul zero _ = refl
+    coe-nsmul (suc n') x = λ i. coe-nsmul n' x i + ⟦ x ⟧
+
+    pub add_monoid-coe-Injective : Injective (⟦◌⟧ {F = ConvexBody V})
+    unfolding SetLike.coe
+    add_monoid-coe-Injective = set_like.coe_injective'
+
+    pub add_monoid-zero : ⟦ 𝟘 {α = ConvexBody V} ⟧ ≐ 𝟘
+    unfolding SetLike.coe
+    add_monoid-zero = in_refl
+
+    pub add_monoid-add : ⦃caV : ContinuousAdd V⦄ (x y : ConvexBody V) → ⟦ x + y ⟧ ≐ ⟦ x ⟧ + ⟦ y ⟧
+    unfolding SetLike.coe
+    add_monoid-add _ _ = in_refl
+
+    instance abbrev pub add_monoid : ⦃caV : ContinuousAdd V⦄ → AddMonoid (ConvexBody V)
+    add_monoid =
+        Injective.add_monoid ⟦◌⟧ add_monoid-coe-Injective add_monoid-zero add_monoid-add
+          λ x x'. in_eq (coe-nsmul x' x)
+
+    pub coe-add : ⦃caV : ContinuousAdd V⦄ (K L : ConvexBody V) → ⟦ K + L ⟧ ≡ ⟦ K ⟧ + ⟦ L ⟧
+    unfolding SetLike.coe
+    coe-add K L = refl
+
+    instance abbrev pub add_comm_monoid : ⦃caV : ContinuousAdd V⦄ → AddCommMonoid (ConvexBody V)
+    add_comm_monoid = record {
+      to_add_monoid = add_monoid;
+      add_comm' =
+          unfold SetLike.coe in
+          (Injective.add_comm_monoid ⟦◌⟧ set_like.coe_injective' in_refl (λ _ _. in_refl)
+            λ x x'. in_eq (coe-nsmul x' x)).add_comm';
+    }
+
+    instance abbrev pub has_smul_real : ⦃csmV : ContinuousSMul ℝ V⦄ → SMul ℝ (ConvexBody V)
+    has_smul_real = record {
+      smul = λ c K. record {
+        carrier = c • ⟦ K ⟧;
+        convex'' = unfold law in Convex.smul (convex K) c;
+        is_compact'' = unfold law in IsCompact.smul c (is_compact K);
+        nonempty'' = unfold law in Set.Nonempty.smul-Set {a = c} (nonempty K);
+      };
+    }
+
+    pub coe-smul : ⦃csmV : ContinuousSMul ℝ V⦄ (c : ℝ) (K : ConvexBody V) → ⟦ c • K ⟧ ≡ c • ⟦ K ⟧
+    unfolding SetLike.coe
+    coe-smul c K = refl
+
+    pub coe-smul' : ⦃csmV : ContinuousSMul ℝ V⦄ (c : ℝ≥0) (K : ConvexBody V)
+        → ⟦ c • K ⟧ ≡ c •⟨ NnReal.has_smul ⟩ ⟦ K ⟧
+    unfolding SetLike.coe
+    coe-smul' c K = refl
+
+    pub smul-le_of_le :
+        ⦃csmV : ContinuousSMul ℝ V⦄ (K : ConvexBody V) (h_zero : 𝟘 {α = V} ∈ K) {a b : ℝ≥0}
+        (h : a ≤ b)
+        → a • K ≤ b • K
+    smul-le_of_le K h_zero {a} {b} h =
+        (SetLike.coe-subset-coe
+            ⦃clAB = mathlib.Basic.SetLike.Basic.is_concrete_le (ConvexBody V)⦄).0
+          main1
       where
-        bad : (c : Ω) (d : Decidable c)
-            → 𝟘 < ite {α = R} c ⦃h = d⦄ 𝟙 𝟘
-            → ite {α = R} c ⦃h = d⦄ 𝟙 𝟘 < 𝟙
-            → ⊥
-        bad c d a b =
-            by_em (El c) (λ hc. (lt_self_iff_false 𝟙).0 (rw (ite-eq_left {h = d} hc) at b))
-              λ hc. (lt_self_iff_false 𝟘).0 (rw (ite-eq_right {h = d} hc) at a)
+        z : ◌∈◌ {α = V} 𝟘 ⟦ K ⟧
+        z = SetLike.mem-coe.1 h_zero
 
-        key : (σ : Equiv.Perm n) (x₁ : Matrix n n R)
-            → x₁ ∈ ⟦ doubly_stochastic R n ⟧
-            → (x₂ : Matrix n n R) → x₂ ∈ ⟦ doubly_stochastic R n ⟧
-            → Equiv.Perm.perm_matrix R σ ∈ open_segment R x₁ x₂
-            → x₁ ≡ Equiv.Perm.perm_matrix R σ
-        key σ x₁ a x₂ b s =
-            let P = Equiv.Perm.perm_matrix R σ in
-            let ex : x₁ ≡ x₂ = Matrix.ext_iff.0 λ i j. suppose_not λ h.
-              let p = Matrix.unwrap P i j in
-              let m = Set.mem-Ioo.0 (
-                Set.Subset.unfold
-                  (Set.Ioo.subset-Ioo
-                    ((le-inf_iff {α = R}).1 (nonneg_of_mem-doubly_stochastic a {j = j},
-                      nonneg_of_mem-doubly_stochastic b {j = j}))
-                    ((sup-le_iff {α = R}).1 (le-one_of_mem-doubly_stochastic a {i = i} {j = j},
-                      le-one_of_mem-doubly_stochastic b {i = i} {j = j})))
-                  p
-                  (subst (λ T. p ∈ T)
-                    (image-open_segment R
-                        (LinearMap.to_affine_map (Matrix.entry_linear_map R R i j)) x₁ x₂
-                      ∙ open_segment-eq-Ioo' h)
-                    (in_ex P (in_and s in_refl)))) in
-              bad _ _ m.0 m.1 in
-            ex
-            ∙ sym (Set.mem-singleton_iff.0
-                (subst (λ T. P ∈ T) (ap (λ t. open_segment R t x₂) ex ∙ open_segment_same R x₂) s))
+        hab : ↑ℝ a ≤ ↑ℝ b
+        hab = NnReal.coe-le-coe.1 h
 
-pub mod Matrix where
-  pub l2-op_norm-le-one_of_mem-doubly_stochastic {ℓ} :
-      {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ {M : Matrix n n ℝ}
-      (hM : M ∈ doubly_stochastic ℝ n)
-      → ‖ M ‖ ≤ 𝟙
-  unfolding Set ◌∈ᵖ◌
-  l2-op_norm-le-one_of_mem-doubly_stochastic {n} hM =
-      obtain (exists_eq-sum-Perm_of_mem-doubly_stochastic hM) λ w (hw1, (hw2, hw3)).
-        obtain
-          (ConvexOn.exists_ge_of_mem-convex_hull
-            {t = set_of λ x. ∃ᵖ λ (σ : Equiv.Perm n). Equiv.Perm.perm_matrix ℝ σ ≡ᵖ x}
-            ConvexOn.univ-norm (Set.subset-univ _)
-            (mem-convex_hull_of_exists_Fintype w (λ σ. Equiv.Perm.perm_matrix ℝ σ) hw1 hw2
-              (λ σ. in_ex σ in_refl) hw3))
-          λ y (hy, hσ).
-            obtain (out_ex hy)
-              λ σ e. le_trans hσ (subst (λ m. ‖ m ‖ ≤ 𝟙) (out_eq e) (perm_matrix-l2-op_norm-le σ))
+        key : 𝟘 < ↑ℝ a → (y : V) → y ∈ ⟦ K ⟧ → y ∈ ((↑ℝ a) ⁻¹ * ↑ℝ b) • ⟦ K ⟧
+        key ha y hy =
+            Convex.mem-smul_of_zero-mem (convex K) z hy
+              ((le-inv-mul_iff₀ ha).1 (rw (mul-one (↑ℝ a)) hab))
+
+        step : 𝟘 < ↑ℝ a → (y : V) → y ∈ ⟦ K ⟧ → ↑ℝ a • y ∈ ↑ℝ b • ⟦ K ⟧
+        step ha y hy =
+            (Set.mem-inv-smul-Set_iff₀ (ne_of_gt ha) (↑ℝ b • ⟦ K ⟧) y).0
+              (rw (smul-smul ((↑ℝ a) ⁻¹) (↑ℝ b) ⟦ K ⟧) (key ha y hy))
+
+        casepos : 𝟘 < ↑ℝ a → Set.Subset (↑ℝ a • ⟦ K ⟧) (↑ℝ b • ⟦ K ⟧)
+        casepos ha =
+            Set.Subset.fold
+              λ x hx. obtain ((Set.mem-smul-Set {α = ℝ}).0 hx) λ y p. rw (← p.1) (step ha y p.0)
+
+        w : 𝟘 {α = V} ∈ ↑ℝ b • ⟦ K ⟧
+        w = (Set.mem-smul-Set {α = ℝ}).1 (∣ (𝟘, (z, smul-zero (↑ℝ b))) ∣₁)
+
+        s0 : ◌≤◌ ⦃i = Set.has_le⦄ 𝟘 (↑ℝ b • ⟦ K ⟧)
+        s0 = Set.zero-subset.1 w
+
+        case0 : ↑ℝ a ≡ 𝟘 → Set.Subset (↑ℝ a • ⟦ K ⟧) (↑ℝ b • ⟦ K ⟧)
+        case0 e = rw (e, Set.zero-smul-Set {α = ℝ} {β = V} (nonempty K)) unfold ◌≤ᵖ◌ in s0
+
+        main : Set.Subset (↑ℝ a • ⟦ K ⟧) (↑ℝ b • ⟦ K ⟧)
+        main =
+            by_em (↑ℝ a ≡ 𝟘) case0
+              λ n. casepos (lt_of_le_of_ne (NnReal.coe_nonneg a) λ e. n (sym e))
+
+        main0 : Set.Subset ⟦ a • K ⟧ ⟦ b • K ⟧
+        main0 =
+            rw (coe-smul' a K, coe-smul' b K, NnReal.smul_def a ⟦ K ⟧, NnReal.smul_def b ⟦ K ⟧) main
+
+        main1 : ◌≤◌ ⦃i = Set.has_le⦄ ⟦ a • K ⟧ ⟦ b • K ⟧
+        main1 = unfold ◌≤ᵖ◌ in main0
+
+    instance abbrev pub distrib_mul_action :
+        ⦃csmV : ContinuousSMul ℝ V⦄ ⦃caV : ContinuousAdd V⦄ → DistribMulAction ℝ (ConvexBody V)
+    distrib_mul_action =
+        Injective.distrib_mul_action f (subst (λ g. Injective g) (sym e) SetLike.coe-Injective)
+          λ c x. in_eq (fun_ext⁻ e (c • x) ∙ coe-smul c x ∙ ap (c •◌) (sym (fun_ext⁻ e x)))
+      where
+        z : ZeroHom (ConvexBody V) (Set V)
+        z = ZeroHom.mk ⟦◌⟧ (in_eq coe-zero)
+
+        f : ConvexBody V →+ Set V
+        f = AddMonoidHom.mk z (recode coe-add)
+
+        e : ⟦ f ⟧ ≡ ⟦◌⟧
+        e = AddMonoidHom.coe-mk z (recode coe-add) ∙ ZeroHom.coe-mk ⟦◌⟧ (in_eq coe-zero)
+
+    -- The convex bodies in a fixed space `V` form a module over the nonnegative reals.
+    instance abbrev pub has_module :
+        ⦃csmV : ContinuousSMul ℝ V⦄ ⦃caV : ContinuousAdd V⦄ → Module ℝ≥0 (ConvexBody V)
+    has_module = record {
+      to_distrib_mul_action = NnReal.distrib_mul_action;
+      add_smul' =
+          unfold NnReal.to_real SetLike.coe in
+          λ c d K. in_eq (SetLike.ext' (Convex.add-smul (convex K) c.1 d.1));
+      zero_smul' =
+          unfold NnReal.mk NnReal.to_real SetLike.coe in
+          λ K. in_eq (SetLike.ext' (Set.zero-smul-Set {α = ℝ} (nonempty K)));
+    }
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ where
+    pub is_bounded : (K : ConvexBody V) → Bornology.IsBounded ⟦ K ⟧
+    is_bounded K = IsCompact.is_bounded (is_compact K)
+
+    pub hausdorff_edist-ne-top : {K L : ConvexBody V} → Metric.hausdorff_edist ⟦ K ⟧ ⟦ L ⟧ ≢ ∞
+    hausdorff_edist-ne-top {K} {L} =
+        Metric.hausdorff_edist-ne-top_of_Nonempty_of_IsBounded (nonempty K) (nonempty L)
+          (is_bounded K) (is_bounded L)
+
+    -- Convex bodies in a fixed seminormed space `V` form a pseudo-metric space under the Hausdorff
+    -- metric.
+    instance abbrev pub pseudo_metric_space : PseudoMetricSpace (ConvexBody V)
+    pseudo_metric_space =
+        PseudoMetricSpace.of_defaults
+          ⦃distα = record { dist = λ K L. Metric.hausdorff_dist ⟦ K ⟧ ⟦ L ⟧ }⦄
+          (λ _. in_eq Metric.hausdorff_dist_self_zero) (λ _ _. in_eq Metric.hausdorff_dist_comm)
+          λ _ x _. Metric.hausdorff_dist_triangle {t = ⟦ x ⟧} hausdorff_edist-ne-top
+
+    pub hausdorff_dist-coe : (K L : ConvexBody V) → Metric.hausdorff_dist ⟦ K ⟧ ⟦ L ⟧ ≡ dist K L
+    unfolding dist
+    hausdorff_dist-coe K L = refl
+
+    pub hausdorff_edist-coe : (K L : ConvexBody V) → Metric.hausdorff_edist ⟦ K ⟧ ⟦ L ⟧ ≡ edist K L
+    unfolding Metric.hausdorff_dist dist
+    hausdorff_edist-coe K L =
+        rw (edist-dist K L) (sym (EnnReal.of_real-to_real hausdorff_edist-ne-top))
+
+    -- Let `K` be a convex body that contains `𝟘` and let `u n` be a sequence of nonnegative real
+    -- numbers that tends to `𝟘`. Then the intersection of the dilated bodies `(𝟙 + u n) • K` is
+    -- equal to `K`.
+    pub i_inter-smul-eq_self :
+        ⦃t2V : T2Space V⦄ {u : ℕ → ℝ≥0} (K : ConvexBody V) (h_zero : 𝟘 {α = V} ∈ K)
+        (hu : Tendsto u at_top (𝓝 𝟘))
+        → ⋂ (λ (n : ℕ). (𝟙 + ↑ℝ (u n)) • ⟦ K ⟧) ≡ ⟦ K ⟧
+    i_inter-smul-eq_self {u} K h_zero hu = Set.ext λ x.
+        (λ h.
+            subst (λ s. x ∈ s) (IsClosed.closure-eq (is_closed K))
+              (SeminormedAddCommGroup.mem-closure_iff.1 λ ε hε.
+                obtain (Bornology.IsBounded.exists_pos-norm-le (is_bounded K)) λ C (hC, hCb).
+                  obtain
+                    (NormedAddCommGroup.Tendsto-at_top.0 (NnReal.Tendsto-coe.1 hu) (ε / C)
+                      (div-pos hε hC))
+                    λ n hn.
+                      obtain
+                        ((Set.mem-smul-Set {t = ⟦ K ⟧} {a = 𝟙 + ↑ℝ (u n)}).0
+                          (Set.mem-i_inter.0 h n))
+                        λ y (hyK, e). ∣ (y, (hyK,
+                          subst (λ z. ‖ z - y ‖ < ε) e
+                            let q : ‖ (𝟙 + ↑ℝ (u n)) • y - y ‖ ≡ ∣ ↑ℝ (u n) ∣ * ‖ y ‖ =
+                                ap (λ z. ‖ z ‖)
+                                  (ap (λ z. z - y)
+                                      (add-smul 𝟙 (↑ℝ (u n)) y
+                                        ∙ ap (λ w. w + ↑ℝ (u n) • y) (one-smul ℝ y))
+                                    ∙ add-sub_cancel_left y (↑ℝ (u n) • y))
+                                ∙ norm-smul (↑ℝ (u n)) y
+                                ∙ ap (◌* ‖ y ‖) (Real.norm-eq-abs (↑ℝ (u n))) in
+                              subst (λ z. z < ε) (sym q)
+                                (lt_of_le_of_lt
+                                  (mul-le-mul_of_nonneg_left (hCb y hyK) (abs_nonneg _))
+                                  (subst (λ z. z < ε) (mul_comm C (∣ ↑ℝ (u n) ∣))
+                                    ((lt-div_iff₀' hC).0 (
+                                      subst (λ z. z < ε / C)
+                                        (ap (λ z. ‖ ↑ℝ (u n) - z ‖) NnReal.coe-zero
+                                          ∙ ap (λ z. ‖ z ‖) (sub-zero (↑ℝ (u n)))
+                                          ∙ Real.norm-eq-abs (↑ℝ (u n)))
+                                        (hn n le_rfl))))))) ∣₁),
+          λ h. Set.mem-i_inter.1 λ n.
+            Convex.mem-smul_of_zero-mem (convex K) (SetLike.mem-coe.1 h_zero) h
+              (le-add_of_nonneg_right (NnReal.coe_nonneg (u n))))
+
+  -- Convex bodies in a fixed normed space `V` form a metric space under the Hausdorff metric.
+  instance abbrev pub metric_space {ℓ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
+      → MetricSpace (ConvexBody V)
+  metric_space = record {
+    to_pseudo_metric_space = pseudo_metric_space;
+    eq_of_dist_eq_zero' =
+        unfold dist in
+        λ K L hd. in_eq (ext (
+            (IsClosed.hausdorff_dist-zero_iff_eq (is_closed K) (is_closed L)
+                hausdorff_edist-ne-top).0
+              hd));
+  }
+
+pub from ConvexBody use
+    coded as ConvexBody-coded, set_like as ConvexBody-set_like,
+    partial_order as ConvexBody-partial_order, set_like-coe as ConvexBody-set_like-coe,
+    has_zero as ConvexBody-has_zero, inhabited as ConvexBody-inhabited,
+    has_add as ConvexBody-has_add, has_smul_nat as ConvexBody-has_smul_nat,
+    add_monoid as ConvexBody-add_monoid, add_comm_monoid as ConvexBody-add_comm_monoid,
+    has_smul_real as ConvexBody-has_smul_real, distrib_mul_action as ConvexBody-distrib_mul_action,
+    has_module as ConvexBody-has_module, pseudo_metric_space as ConvexBody-pseudo_metric_space,
+    metric_space as ConvexBody-metric_space
+
+-- ── rulesets
+pub ruleset simps = (ConvexBody.coe-add, ConvexBody.coe-smul', ConvexBody.coe-nsmul,
+    ConvexBody.coe-smul, ConvexBody.hausdorff_edist-coe, ConvexBody.coe-zero, ConvexBody.coe-mk,
+    ConvexBody.hausdorff_dist-coe)

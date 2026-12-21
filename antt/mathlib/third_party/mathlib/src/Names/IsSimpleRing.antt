@@ -1,23 +1,24 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsSimpleRing`.
+-- What the library has under `IsSquare`.
 
-pub from mathlib.Instances.Mere.Ring.IsSimpleRing use mere
-pub from mathlib.RingTheory.SimpleModule.IsAlgClosed.IsSimpleRing use
-    exists_AlgEquiv-Matrix_of_IsAlgClosed
-pub from mathlib.RingTheory.SimpleModule.WedderburnArtin.IsSimpleRing use
-    IsArtinianRing_iff, IsSemisimpleRing-iff_IsArtinianRing, exists_AlgEquiv-Matrix-DivisionRing,
-    exists_AlgEquiv-Matrix-DivisionRing-Finite, exists_AlgEquiv-Matrix-End-MulOpposite,
-    exists_RingEquiv-Matrix-DivisionRing, exists_RingEquiv-Matrix-End-MulOpposite, is_isotypic,
-    is_semisimple_ring, tfae
-pub from mathlib.RingTheory.SimpleRing.Basic.IsSimpleRing use
-    Injective-RingHom-or-Subsingleton_codomain, iff_Injective-RingHom,
-    iff_Injective-RingHom-or-Subsingleton_codomain, mul_opposite, nontrivial, of_eq-bot-or-eq-top,
-    one-mem_of_ne-bot, one-mem_of_ne-zero-mem
-pub from mathlib.RingTheory.SimpleRing.Congr.IsSimpleRing use
-    iff_IsTwoSided_imp, of_RingEquiv, of_Surjective
-pub from mathlib.RingTheory.SimpleRing.Defs use IsSimpleRing
-pub from mathlib.RingTheory.SimpleRing.Defs.IsSimpleRing use encodes, iff, mk
-pub from mathlib.RingTheory.SimpleRing.Field.IsSimpleRing use IsField-center, iff_IsField
-pub from mathlib.RingTheory.SimpleRing.Matrix.IsSimpleRing use matrix
+pub from mathlib.Algebra.CharP.Reduced.IsSquare use of_char_two'
+pub from mathlib.Algebra.Group.Even use IsSquare
+pub from mathlib.Algebra.Group.Even.IsSquare use
+    decidable_pred, div, exists_mul_self, exists_sq, fold, iff_exists_mul_self, iff_exists_sq, inv,
+    map, mul, mul_self, of_add_iff, one, op_iff, pow, sq, subset-image-IsSquare, to_mul_iff,
+    «unfold», unop_iff, zpow
+pub from mathlib.Algebra.Group.Irreducible.Lemmas.IsSquare use not-Irreducible
+pub from mathlib.Algebra.Order.Group.Unbundled.Abs.IsSquare use mabs
+pub from mathlib.Algebra.Order.Ring.Basic.IsSquare use nonneg
+pub from mathlib.Algebra.Prime.Lemmas.IsSquare use not-Prime
+pub from mathlib.Algebra.Ring.Parity.IsSquare use zero
+pub from mathlib.Algebra.Ring.SumsOfSquares.IsSquare use is_sum_sq
+pub from mathlib.FieldTheory.IsRealClosed.Basic.IsSquare use of_nonneg, of_not-IsSquare-neg
+pub from mathlib.Instances.Decidable.Listed.IsSquare use decidable'
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Algebra.Group.Even.IsSquare.mul_self,
+    mathlib.Algebra.Group.Even.IsSquare.of_add_iff, mathlib.Algebra.Group.Even.IsSquare.one,
+    mathlib.Algebra.Group.Even.IsSquare.to_mul_iff, mathlib.Algebra.Ring.Parity.IsSquare.zero)

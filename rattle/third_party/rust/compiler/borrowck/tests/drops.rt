@@ -1,76 +1,60 @@
 // Modified by Anthropic, 2026-12-14
 // See NOTICE for its origin and license.
 
-use std::sync::Mutex;
+#[derive(Clone, Copy)]
+struct Pair { a: u8, b: u8 }
 
-struct Guard<'a>(&'a mut u8);
+fn fields_apart(p: &mut Pair) { let a = &mut p.a; p.b = 1; *a = 2; }
+fn bad_field_and_whole(p: &mut Pair) { let a = &mut p.a; let _q = *p; *a = 2; }
 
-impl Drop for Guard<'_> {
-    fn drop(&mut self) { *self.0 = 0; }
+fn columns(s: &mut [Pair; 2], i: usize, j: usize) { let a = &mut s[i].a; s[j].b = 1; *a = 2; }
+fn bad_two_elements(s: &mut [u8], i: usize, j: usize) { let a = &mut s[i]; s[j] = 1; *a = 2; }
+
+fn behind_shared(x: &u8, y: &u8) { let mut s = x; let p = &mut s; let r = &**p; s = y; read(r); read(s); }
+fn bad_stored_local(out: &mut &u8) { let x = 1; *out = &x; }
+fn bad_dangles() { let r; { let x = 1; r = &x; } read(r); }
+fn bad_next_turn(c: bool, k: &u8) { let mut r = k; while c { let x = 1; read(r); r = &x; } }
+
+impl Pair {
+    fn set(&mut self, a: u8) { self.a = a; }
+    fn get(&self) -> u8 { self.a }
+    fn copy_from(&mut self, a: &u8) { self.a = *a; }
 }
 
-fn declared_after() { let mut x = 1; let _g = Guard(&mut x); }
-fn bad_declared_before() { let _g; let mut x = 1; _g = Guard(&mut x); }
-fn bad_declared_before_return() { let _g; let mut x = 1; _g = Guard(&mut x); return; }
+fn two_phases(mut p: Pair) { p.set(p.get()); }
+fn bad_activation(mut p: Pair) { p.copy_from(&p.b); }
+fn bad_write_while_reserved(mut p: Pair) { p.set({ p.b = 1; 2 }); }
 
-fn moved_away(c: bool) { let mut x = 1; let g = Guard(&mut x); if c { drop(g); x = 2; } }
-fn bad_maybe_moved_away(c: bool) { let mut x = 1; let g = Guard(&mut x); if c { drop(g); } x = 2; }
+fn bad_immutable(p: Pair) { p.set(1); }
+fn bad_behind_shared(p: &&mut Pair) { p.a = 1; }
+fn bad_guard(mut o: Option<u8>) { match o { None => {} _ if { o = None; false } => {} _ => {} } }
 
-fn bad_outlives_drop<'a>(g: Guard<'a>) -> &'a mut u8 { &mut *g.0 }
-fn outlives_derived_drop<'a>(t: (Box<u8>, &'a mut u8)) -> &'a mut u8 { &mut *t.1 }
+// In these, a loan has to be followed path by path.
 
-fn reference_may_dangle(b: Box<u8>) { let _o; let x = 1u8; _o = Some((b, &x)); }
-// A `Box` lets its content dangle, unless dropping that uses the loan.
-fn boxed_reference_may_dangle() { let _b; let x = 1u8; _b = Box::new(&x); }
-fn bad_boxed_guard() { let _b; let m = Mutex::new(0u8); _b = Box::new(m.lock()); }
+fn returned_on_one_path(p: &mut Pair, c: bool) -> &mut u8 {
+    let a = &mut p.a;
+    if c { return a; }
+    p.a = 1;
+    &mut p.b
+}
 
-fn bad_outlives_lock(m: &Mutex<u8>) -> &mut u8 { let mut g = m.lock(); &mut *g }
+fn bad_returned_on_both(p: &mut Pair, c: bool) -> &mut u8 {
+    let a = &mut p.a;
+    if c { p.a = 1; }
+    a
+}
 
-struct Both<'a, 'b>(&'a u8, &'b u8);
-unsafe impl<'b, #[may_dangle] 'a> Drop for Both<'a, 'b> { fn drop(&mut self) {} }
-fn lifetime_may_dangle(k: &u8) { let _b; let x = 1u8; _b = Both(&x, k); }
-fn bad_other_lifetime(k: &u8) { let _b; let x = 1u8; _b = Both(k, &x); }
+fn reused<'a>(k: &'a u8) -> &'a u8 { let x = 1; let mut r = &x; read(r); r = k; r }
+fn bad_through_alias(k: &u8) { let mut x = 1; let mut s = k; let p = &mut s; *p = &x; x = 2; read(s); }
 
-// A destructor may read what a binding names, so a mark on that doesn't count.
-trait Visit { type Item; }
-impl Visit for u8 { type Item = u8; }
-impl<'a> Visit for &'a u8 { type Item = &'a u8; }
+fn read(_: &u8) {}
 
-struct Visited<T, U, V>(T, U, V);
-unsafe impl<#[may_dangle] T: Drop, #[may_dangle] U: Drop, V: Visit<Item = T> + Drop> Drop for Visited<T, U, V> { fn drop(&mut self) {} }
-fn beside_a_binding() { let _v; let x = 1u8; _v = Visited(1u8, &x, 1u8); }
-fn bad_type_in_a_binding() { let _v; let x = 1u8; _v = Visited(&x, 1u8, &1u8); }
-
-struct Lent<'a, V>(&'a u8, V);
-unsafe impl<#[may_dangle] 'a, V: Visit<Item = &'a u8> + Drop> Drop for Lent<'a, V> { fn drop(&mut self) {} }
-fn bad_lifetime_in_a_binding() { let _v; let x = 1u8; _v = Lent(&x, &1u8); }
-
-struct Passed<S, V>(S, V);
-unsafe impl<#[may_dangle] S: Visit + Drop, V: Visit<Item = S::Item> + Drop> Drop for Passed<S, V> { fn drop(&mut self) {} }
-fn bad_item_in_a_binding() { let _v; let x = 1u8; _v = Passed(&x, &1u8); }
-
-trait Inherits<T>: Visit<Item = T> {}
-impl<'a> Inherits<&'a u8> for &'a u8 {}
-
-struct Hidden<T, V>(T, V);
-unsafe impl<#[may_dangle] T: Drop, V: Inherits<T> + Drop> Drop for Hidden<T, V> { fn drop(&mut self) {} }
-fn bad_supertraits_binding() { let _v; let x = 1u8; _v = Hidden(&x, &1u8); }
-
-// A field's drop may keep a marked parameter alive, so a bound on one counts too.
-struct Live<V>(V);
-impl<V: Drop> Drop for Live<V> { fn drop(&mut self) {} }
-
-struct Marked<T, V>(T, Live<V>);
-unsafe impl<#[may_dangle] T: Drop, #[may_dangle] V: Visit<Item = T> + Drop> Drop for Marked<T, V> { fn drop(&mut self) {} }
-fn bad_marked_subject() { let _v; let x = 1u8; _v = Marked(&x, Live(&1u8)); }
-
-struct Subject<V>(V);
-unsafe impl<#[may_dangle] V: Visit + Drop> Drop for Subject<V> { fn drop(&mut self) {} }
-fn subject_may_dangle() { let _v; let x = 1u8; _v = Subject(&x); }
-
-// A drop with no body does to a marked parameter only what its fields' drops do.
-struct Lender<'a, T, U>(&'a mut T, U);
-unsafe impl<#[may_dangle] 'a, #[may_dangle] T, #[may_dangle] U: Drop> Drop for Lender<'a, T, U> { fn drop(&mut self); }
-fn only_lent() { let mut x = 1; let mut g = Guard(&mut x); let _l = Lender(&mut g, 1u8); drop(g); x = 2; }
-fn spent_iterator() { let mut x = 1; let mut all = vec![Guard(&mut x)]; let _each = all.iter_mut(); drop(all); x = 2; }
-fn bad_owned() { let (mut x, mut y) = (1, 1u8); let _l = Lender(&mut y, Guard(&mut x)); x = 2; }
+fn truth() -> bool { true }
+fn same(o: &Option<u8>) -> &Option<u8> { o }
+fn copied(o: &Option<u8>) -> Option<u8> { *o }
+fn bad_guard_on_a_temporary() { match truth() { false => {} mut x if { x = false; false } => {} true => {} } }
+fn match_in_a_guard(o: &Option<u8>) { match same(o) { Some(_) if match copied(o) { Some(_) => true, None => false } => {} _ => {} } }
+fn bad_guard_that_leaves(mut o: Option<&u8>) -> u8 { match o { Some(r) if { o = None; return *r } => 1, _ => 2 } }
+fn bad_guard_that_only_fails(mut c: bool) -> u8 { match c { false => 1, _ if { c = false; false } && return 0 => 2, true => 3 } }
+fn guard_returns(o: Option<Box<u8>>, c: bool) -> u8 { match o { Some(_) if c || return 0 => 1, _ => 2 } }
+fn bad_guard_moves_pointer<'a>(mut p: &'a u8, q: &'a u8) -> u8 { match *p { ref r if { p = q; true } => *r, _ => 2 } }

@@ -3,130 +3,267 @@
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # ℤ-modules are equivalent to additive commutative groups
+-- # The category of (commutative) (additive) groups has a zero object.
 --
--- The forgetful functor from ℤ-modules to additive commutative groups is
--- an equivalence of categories.
+-- `AddCommGroup` also has zero morphisms. We obtain them from preadditivity rather than from the
+-- existence of a zero object.
 
 from mathlib.Algebra.Category.Grp.Basic use
-    AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-carrier-type,
-    AddCommGrpCat-category, AddCommGrpCat-coded, AddCommGrpCat-concrete_category, AddCommGrpCat-str
-use mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
-    ModuleCat-concrete_category, ModuleCat-has_forget_to_add_comm_group,
-    ModuleCat-is_add_comm_group, ModuleCat-is_module, ModuleCat-module_category, ↥ᴹ◌
+    AddCommGrpCat, AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-carrier-type,
+    AddCommGrpCat-category, AddCommGrpCat-coded, AddCommGrpCat-has_zero_hom', AddCommGrpCat-str,
+    AddGrpCat, AddGrpCat-carrier, AddGrpCat-carrier-coded, AddGrpCat-carrier-type,
+    AddGrpCat-category, AddGrpCat-coded, AddGrpCat-has_zero_hom, AddGrpCat-str, CommGrpCat,
+    CommGrpCat-carrier, CommGrpCat-carrier-coded, CommGrpCat-carrier-type, CommGrpCat-category,
+    CommGrpCat-coded, CommGrpCat-has_one_hom, CommGrpCat-str, GrpCat, GrpCat-carrier,
+    GrpCat-carrier-coded, GrpCat-carrier-type, GrpCat-category, GrpCat-coded, GrpCat-has_one_hom,
+    GrpCat-str
+use mathlib.Algebra.Category.Grp.Basic.Iso
+from mathlib.Algebra.Group.Basic use
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
-use mathlib.Algebra.Group.Defs.AddGroup
+    AddCommGroup, AddCommGroup-to_add_group, AddGroup, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_group, Group, Group-to_div_inv_monoid,
+    Group-to_division_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul, ZSMul-to_smul
+    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, InvOneClass-to_one,
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class
+from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-to_equiv, MulEquiv-to_equiv
 from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-coded, AddMonoidHom-fun_like, AddMonoidHom-fun_like-coe, ◌→+◌
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_zero_hom_class, MonoidHom-coded,
+    MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
+    MonoidHomClass-to_one_hom_class, map-one, map-zero, ◌→*◌, ◌→+◌
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add_zero_class, AddZero-to_add, AddZeroClass-to_add_zero
-from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module
-use mathlib.Algebra.Module.NatInt.Int
-from mathlib.Algebra.Ring.Defs use
-    Ring-to_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-from mathlib.Algebra.Ring.Int.Defs use Int-ring
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂_faithful, forget₂⟨◌⟩
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Core.Data.Function use Surjectiveᵖ
-from mathlib.Prelude.Base use
-    ap, in_all, in_eq, in_ex, in_refl, refl, sym, ℤ, ℤ_coded, ⇑, ⇓, ↥₁◌, ◌∙◌
-from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, Quiver-Hom-wrap-cast, 𝟙ˡ, ◌⟶⟨◌⟩◌
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-zsmul, to_add_hom
-  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddMonoidHom use cast_of_add_comm_grp
+    AddMonoid-to_add_zero_class, AddZeroClass-to_add_zero, Monoid-to_mul_one_class,
+    MulOneClass-to_mul_one
+from mathlib.Algebra.Group.PUnit use PUnit-add_comm_group, PUnit-comm_group
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, IsZero
+use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
+use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero
+use mathlib.Core.Core.PUnit
+use mathlib.Core.Core.Subsingleton
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Base use Coded, PUnit, in_eq, ⇓, 𝟘, 𝟙, ↥₁◌, ◌↔◌
+from mathlib.Prelude.Basic use PUnit-coded, PUnit-subsingleton_punit, Subsingleton
+from mathlib.Prelude.Category use Quiver-Hom-unwrap-cast, ⌜◌⌝
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Full
-  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
-
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-  pub mod IsEquivalence where
-    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use mk
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
-
-pub mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      has_forget_to_add_comm_group, module_category, of
+pub mod AddCommGrpCat where
+  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use hom_ext, of
 
   pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use mk_internal
+    pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat.Hom use hom
+
+pub mod AddGrpCat where
+  pub from mathlib.Algebra.Category.Grp.Basic.AddGrpCat use hom_ext, of
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.Grp.Basic.AddGrpCat.Hom use hom
+
+pub mod CommGrpCat where
+  pub from mathlib.Algebra.Category.Grp.Basic.CommGrpCat use hom_ext, of
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.Grp.Basic.CommGrpCat.Hom use hom
+
+pub mod GrpCat where
+  pub from mathlib.Algebra.Category.Grp.Basic.GrpCat use hom_ext, of
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.Grp.Basic.GrpCat.Hom use hom
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod ModuleCat where
-  -- The forgetful functor from `ℤ` modules to `AddCommGrpCat` is full.
-  instance pub forget₂_add_comm_group_full {ℓ} :
-      Functor.Full forget₂⟨ has_forget_to_add_comm_group {0, ℓ} ℤ ⟩
-  unfolding DFunLike.coe LinearMap.to_add_monoid_hom Surjectiveᵖ
-  forget₂_add_comm_group_full = Functor.Full.mk λ A B. in_all λ f.
-      in_ex (w A B (gh A B (⇓ ⦃d = Quiver.Hom-unwrap-cast⦄ f))) (
-        in_eq (
-          AddCommGrpCat.hom_ext
-            unfold AddMonoidHom.cast_of_add_comm_grp LinearMap.cast_to_module_cat_of in refl))
-    where
-      gh :
-          (A B : ModuleCat ℤ)
-          (h : AddCommGrpCat.Hom
-            ((forget₂⟨ has_forget_to_add_comm_group ℤ ⦃cR = ℤ_coded⦄ ⟩).obj A)
-            ((forget₂⟨ has_forget_to_add_comm_group {0, ℓ} ℤ ⦃cR = ℤ_coded⦄ ⟩).obj B))
-          → ↥ᴹ A →+ ↥ᴹ B
-      gh A B h = unfold AddCommGrpCat-carrier ModuleCat-carrier in AddCommGrpCat.Hom.hom h
+pub mod AddGrpCat where
+  pub IsZero-of_Subsingleton {ℓ} :
+      (G : AddGrpCat {ℓ}) ⦃ssG : Subsingleton (↥₁ G)⦄ → IsZero ⌜ AddGrpCat ⌝ G
+  IsZero-of_Subsingleton G =
+      IsZero.mk
+        (λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟘 };
+          uniq' = λ f. in_eq (hom_ext (
+                AddMonoidHom.ext λ x. rw (Subsingleton.elim x 𝟘,
+                  map-zero {M = ↥₁ G} {N = ↥₁ X} (Hom.hom (⇓ f)),
+                  map-zero {M = ↥₁ G} {N = ↥₁ X} {F = ↥₁ G →+ ↥₁ X} _)));
+        }))
+        λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟘 };
+          uniq' = λ f. in_eq (hom_ext (AddMonoidHom.ext λ x. Subsingleton.elim _ _));
+        })
 
-      w : (A B : ModuleCat {0, ℓ} ℤ) (g : ↥ᴹ A →+ ↥ᴹ B) → A ⟶⟨ module_category ℤ ⟩ B
-      w A B g = ⇑ (Hom.mk_internal (
-            LinearMap.mk ⦃modRM = ModuleCat-is_module A⦄ ⦃modSM₂ = ModuleCat-is_module B⦄
-              (AddMonoidHom.to_add_hom g)
-              (in_all₂ λ m x. in_eq (
-                ap (AddMonoidHom.to_add_hom g).to_fun
-                  (Int.smul-eq-zsmul (ModuleCat-is_module A) m x)
-                ∙ AddMonoidHom.map-zsmul ⦃mβ = AddGroup.to_subtraction_monoid⦄ g m x
-                ∙ sym (
-                    Int.smul-eq-zsmul (ModuleCat-is_module B) m
-                      ((AddMonoidHom.to_add_hom g).to_fun x))))))
+pub mod GrpCat where
+  pub IsZero-of_Subsingleton {ℓ} :
+      (G : GrpCat {ℓ}) ⦃ssG : Subsingleton (↥₁ G)⦄ → IsZero ⌜ GrpCat ⌝ G
+  IsZero-of_Subsingleton G =
+      IsZero.mk
+        (λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟙 };
+          uniq' = λ f. in_eq (hom_ext (
+                MonoidHom.ext λ x. rw (Subsingleton.elim x 𝟙,
+                  map-one {M = ↥₁ G} {N = ↥₁ X} (Hom.hom (⇓ f)),
+                  map-one {M = ↥₁ G} {N = ↥₁ X} {F = ↥₁ G →* ↥₁ X} _)));
+        }))
+        λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟙 };
+          uniq' = λ f. in_eq (hom_ext (MonoidHom.ext λ x. Subsingleton.elim _ _));
+        })
 
-  -- The forgetful functor from `ℤ` modules to `AddCommGrpCat` is essentially surjective.
-  instance pub forget₂_add_comm_grp_ess_surj {ℓ} :
-      Functor.EssSurj forget₂⟨ has_forget_to_add_comm_group {0, ℓ} ℤ ⟩
-  unfolding Functor.ess_image
-  forget₂_add_comm_grp_ess_surj = Functor.EssSurj.mk λ A.
-      in_ex (of ℤ (↥₁ A))
-        unfold AddCommGrpCat-carrier ModuleCat-carrier in
-          Nonempty.intro (record {
-            hom = 𝟙ˡ A;
-            inv = 𝟙ˡ A;
-            hom_inv_id' = unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe in in_refl;
-            inv_hom_id' = unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe in in_refl;
-          })
+  instance pub has_zero_object {ℓ} : HasZeroObject ⌜ GrpCat {ℓ} ⌝
+  has_zero_object = HasZeroObject.intro (
+      ∣ (of PUnit,
+        IsZero-of_Subsingleton (of PUnit)
+          ⦃ssG = unfold GrpCat-carrier in PUnit.subsingleton_punit⦄) ∣₁)
 
-  instance pub forget₂_add_comm_group_is_equivalence {ℓ} :
-      Functor.IsEquivalence forget₂⟨ has_forget_to_add_comm_group {0, ℓ} ℤ ⟩
-  forget₂_add_comm_group_is_equivalence =
-      Functor.IsEquivalence.mk
-        (forget₂_faithful ⦃cFC = _⦄ ⦃flFC = _⦄ ⦃forCD = has_forget_to_add_comm_group ℤ⦄)
-        forget₂_add_comm_group_full forget₂_add_comm_grp_ess_surj
+pub from GrpCat use has_zero_object as GrpCat-has_zero_object
 
-pub from ModuleCat use
-    forget₂_add_comm_group_full as ModuleCat-forget₂_add_comm_group_full,
-    forget₂_add_comm_grp_ess_surj as ModuleCat-forget₂_add_comm_grp_ess_surj,
-    forget₂_add_comm_group_is_equivalence as ModuleCat-forget₂_add_comm_group_is_equivalence
+pub mod AddGrpCat where
+  instance pub has_zero_object {ℓ} : HasZeroObject ⌜ AddGrpCat {ℓ} ⌝
+  has_zero_object = HasZeroObject.intro (
+      ∣ (of PUnit,
+        IsZero-of_Subsingleton (of PUnit)
+          ⦃ssG = unfold AddGrpCat-carrier in PUnit.subsingleton_punit⦄) ∣₁)
+
+  pub Subsingleton-of_IsZero {ℓ} :
+      {G : AddGrpCat {ℓ}} (h : IsZero ⌜ AddGrpCat ⌝ G) → Subsingleton (↥₁ G)
+  Subsingleton-of_IsZero h =
+      Equiv.subsingleton
+        (AddEquiv-to_equiv ⦃addA = _⦄ ⦃addB = _⦄ (
+          Iso.add_group_iso_to_add_equiv (
+            IsZero.iso h (
+              IsZero-of_Subsingleton (of PUnit)
+                ⦃ssG = unfold AddGrpCat-carrier in PUnit.subsingleton_punit⦄))))
+        ⦃ssβ = unfold AddGrpCat-carrier in PUnit.subsingleton_punit⦄
+
+pub from AddGrpCat use has_zero_object as AddGrpCat-has_zero_object
+
+pub mod GrpCat where
+  pub Subsingleton-of_IsZero {ℓ} : {G : GrpCat {ℓ}} (h : IsZero ⌜ GrpCat ⌝ G) → Subsingleton (↥₁ G)
+  Subsingleton-of_IsZero h =
+      Equiv.subsingleton
+        (MulEquiv-to_equiv ⦃mulM = _⦄ ⦃mulN = _⦄ (
+          Iso.group_iso_to_mul_equiv (
+            IsZero.iso h (
+              IsZero-of_Subsingleton (of PUnit)
+                ⦃ssG = unfold GrpCat-carrier in PUnit.subsingleton_punit⦄))))
+        ⦃ssβ = unfold GrpCat-carrier in PUnit.subsingleton_punit⦄
+
+pub mod AddGrpCat where
+  pub IsZero-iff_Subsingleton {ℓ} :
+      {G : AddGrpCat {ℓ}} → IsZero ⌜ AddGrpCat ⌝ G ↔ Subsingleton (↥₁ G)
+  IsZero-iff_Subsingleton = search (Subsingleton-of_IsZero, IsZero-of_Subsingleton)
+
+pub mod GrpCat where
+  pub IsZero-iff_Subsingleton {ℓ} : {G : GrpCat {ℓ}} → IsZero ⌜ GrpCat ⌝ G ↔ Subsingleton (↥₁ G)
+  IsZero-iff_Subsingleton = search (Subsingleton-of_IsZero, IsZero-of_Subsingleton)
+
+pub mod AddGrpCat where
+  pub IsZero-of_iff_Subsingleton {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → IsZero ⌜ AddGrpCat ⌝ (of G) ↔ Subsingleton G
+  unfolding AddGrpCat-carrier
+  IsZero-of_iff_Subsingleton = IsZero-iff_Subsingleton
+
+pub mod GrpCat where
+  pub IsZero-of_iff_Subsingleton {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → IsZero ⌜ GrpCat ⌝ (of G) ↔ Subsingleton G
+  unfolding GrpCat-carrier
+  IsZero-of_iff_Subsingleton = IsZero-iff_Subsingleton
+
+pub mod AddCommGrpCat where
+  pub IsZero-of_Subsingleton {ℓ} :
+      (G : AddCommGrpCat {ℓ}) ⦃ssG : Subsingleton (↥₁ G)⦄ → IsZero ⌜ AddCommGrpCat ⌝ G
+  IsZero-of_Subsingleton G =
+      IsZero.mk
+        (λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟘 };
+          uniq' = λ f. in_eq (hom_ext (
+                AddMonoidHom.ext λ x. rw (Subsingleton.elim x 𝟘,
+                  map-zero {M = ↥₁ G} {N = ↥₁ X} (Hom.hom (⇓ f)),
+                  map-zero {M = ↥₁ G} {N = ↥₁ X} {F = ↥₁ G →+ ↥₁ X} _)));
+        }))
+        λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟘 };
+          uniq' = λ f. in_eq (hom_ext (AddMonoidHom.ext λ x. Subsingleton.elim _ _));
+        })
+
+pub mod CommGrpCat where
+  pub IsZero-of_Subsingleton {ℓ} :
+      (G : CommGrpCat {ℓ}) ⦃ssG : Subsingleton (↥₁ G)⦄ → IsZero ⌜ CommGrpCat ⌝ G
+  IsZero-of_Subsingleton G =
+      IsZero.mk
+        (λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟙 };
+          uniq' = λ f. in_eq (hom_ext (
+                MonoidHom.ext λ x. rw (Subsingleton.elim x 𝟙,
+                  map-one {M = ↥₁ G} {N = ↥₁ X} (Hom.hom (⇓ f)),
+                  map-one {M = ↥₁ G} {N = ↥₁ X} {F = ↥₁ G →* ↥₁ X} _)));
+        }))
+        λ X. Nonempty.intro (record {
+          to_inhabited = record { default = 𝟙 };
+          uniq' = λ f. in_eq (hom_ext (MonoidHom.ext λ x. Subsingleton.elim _ _));
+        })
+
+pub mod AddCommGrpCat where
+  instance pub has_zero_object {ℓ} : HasZeroObject ⌜ AddCommGrpCat {ℓ} ⌝
+  has_zero_object = HasZeroObject.intro (
+      ∣ (of PUnit,
+        IsZero-of_Subsingleton (of PUnit)
+          ⦃ssG = unfold AddCommGrpCat-carrier in PUnit.subsingleton_punit⦄) ∣₁)
+
+pub from AddCommGrpCat use has_zero_object as AddCommGrpCat-has_zero_object
+
+pub mod CommGrpCat where
+  instance pub has_zero_object {ℓ} : HasZeroObject ⌜ CommGrpCat {ℓ} ⌝
+  has_zero_object = HasZeroObject.intro (
+      ∣ (of PUnit,
+        IsZero-of_Subsingleton (of PUnit)
+          ⦃ssG = unfold CommGrpCat-carrier in PUnit.subsingleton_punit⦄) ∣₁)
+
+pub from CommGrpCat use has_zero_object as CommGrpCat-has_zero_object
+
+pub mod AddCommGrpCat where
+  pub Subsingleton-of_IsZero {ℓ} :
+      {G : AddCommGrpCat {ℓ}} (h : IsZero ⌜ AddCommGrpCat ⌝ G) → Subsingleton (↥₁ G)
+  Subsingleton-of_IsZero h =
+      Equiv.subsingleton
+        (AddEquiv-to_equiv ⦃addA = _⦄ ⦃addB = _⦄ (
+          Iso.add_comm_group_iso_to_add_equiv (
+            IsZero.iso h (
+              IsZero-of_Subsingleton (of PUnit)
+                ⦃ssG = unfold AddCommGrpCat-carrier in PUnit.subsingleton_punit⦄))))
+        ⦃ssβ = unfold AddCommGrpCat-carrier in PUnit.subsingleton_punit⦄
+
+pub mod CommGrpCat where
+  pub Subsingleton-of_IsZero {ℓ} :
+      {G : CommGrpCat {ℓ}} (h : IsZero ⌜ CommGrpCat ⌝ G) → Subsingleton (↥₁ G)
+  Subsingleton-of_IsZero h =
+      Equiv.subsingleton
+        (MulEquiv-to_equiv ⦃mulM = _⦄ ⦃mulN = _⦄ (
+          Iso.comm_group_iso_to_mul_equiv (
+            IsZero.iso h (
+              IsZero-of_Subsingleton (of PUnit)
+                ⦃ssG = unfold CommGrpCat-carrier in PUnit.subsingleton_punit⦄))))
+        ⦃ssβ = unfold CommGrpCat-carrier in PUnit.subsingleton_punit⦄
+
+pub mod AddCommGrpCat where
+  pub IsZero-iff_Subsingleton {ℓ} :
+      {G : AddCommGrpCat {ℓ}} → IsZero ⌜ AddCommGrpCat ⌝ G ↔ Subsingleton (↥₁ G)
+  IsZero-iff_Subsingleton = search (IsZero-of_Subsingleton, Subsingleton-of_IsZero)
+
+pub mod CommGrpCat where
+  pub IsZero-iff_Subsingleton {ℓ} :
+      {G : CommGrpCat {ℓ}} → IsZero ⌜ CommGrpCat ⌝ G ↔ Subsingleton (↥₁ G)
+  IsZero-iff_Subsingleton = search (IsZero-of_Subsingleton, Subsingleton-of_IsZero)
+
+pub mod AddCommGrpCat where
+  pub IsZero-of_iff_Subsingleton {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄
+      → IsZero ⌜ AddCommGrpCat ⌝ (of G) ↔ Subsingleton G
+  unfolding AddCommGrpCat-carrier
+  IsZero-of_iff_Subsingleton = IsZero-iff_Subsingleton
+
+pub mod CommGrpCat where
+  pub IsZero-of_iff_Subsingleton {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ → IsZero ⌜ CommGrpCat ⌝ (of G) ↔ Subsingleton G
+  unfolding CommGrpCat-carrier
+  IsZero-of_iff_Subsingleton = IsZero-iff_Subsingleton

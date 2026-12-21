@@ -1,49 +1,57 @@
 -- Modified by Anthropic, 2026-12-13
 
 from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
-from cubical.Cubical.Foundations.GroupoidLaws use sym_invo
+from cubical.Cubical.Foundations.Path use flip_square
 from cubical.Cubical.Foundations.Pointed.Base use Pointed, ◌→∙◌
-from cubical.Cubical.Foundations.Prelude use ◌∙∙◌∙∙◌, double_comp_path_filler, fun_ext⁻, sym
+from cubical.Cubical.Foundations.Prelude use ◌∙∙◌∙∙◌, fun_ext⁻, refl, subst, sym
 
--- The second component is double_comp_path_filler (sym f₀) …, whose i = 0 side is sym (sym f₀) — f₀ in
--- Agda, a double rev here. Corrected on that side by sym_invo read backward — rev taken in the
--- PATH type, so the corrected side keeps its endpoints on the nose — the other three sides constant.
-abbrev pub bad_path {ℓ ℓ'} :
-    (fst : Type ℓ)
-    → (a₀ : fst) → (B : Type ℓ') → (snd : B) → (fst' : fst → B)
-    → (f₀ : ◌≡◌ {ℓ'} {A = B} (fst' a₀) snd) → (fst'' : fst → B)
-    → (g₀ : ◌≡◌ {ℓ'} {A = B} (fst'' a₀) snd) → (h : IsHomogeneous {ℓ'} (B, snd))
-    → (p : ◌≡◌ {ℓ ⊔ ℓ'} {A = fst → B} fst' fst'')
-    → PathP {ℓ ⊔ ℓ'}
-        (λ i.
-          ◌→∙◌ {ℓ, ℓ'}
-            (fst, a₀)
-            (
-              B,
-              ◌∙∙◌∙∙◌ {ℓ'} {A = B} {x = snd} {y = fst' a₀} {z = fst'' a₀} {w = snd}
-                  (sym {ℓ'} {A = B} {x = fst' a₀} {y = snd} f₀)
-                  (fun_ext⁻ {ℓ, ℓ'} {A = fst} {B = λ x x'. B} {f = fst'} {g = fst''} p a₀)
-                  g₀
-                  i,
-            ))
-        (fst', f₀)
-        (fst'', g₀)
-bad_path fst a₀ B snd fst' f₀ fst'' g₀ h p = λ i. (
-  p i,
-  λ j.
-      hcom 0 1
-        (double_comp_path_filler {ℓ'} {A = B} {x = snd} {y = fst' a₀} {z = fst'' a₀} {w = snd}
-          (λ i'. rev {A = B} (λ k. f₀ k) i')
-          (fun_ext⁻ {ℓ, ℓ'} {A = fst} {B = λ x x'. B} {f = fst'} {g = fst''} p a₀) g₀ j i)
-        [
-          | i = 0 ↦ m.
-              rev {A = ◌≡◌ {ℓ'} {A = B} (fst' a₀) snd}
-                (λ n. sym_invo {ℓ'} {A = B} {x = fst' a₀} {y = snd} f₀ n) m j
-          | i = 1 ↦ _. g₀ j
-          | j = 0 ↦ _. p i a₀
-          | j = 1 ↦ _.
-              ◌∙∙◌∙∙◌ {ℓ'} {A = B} {x = snd} {y = fst' a₀} {z = fst'' a₀} {w = snd}
-                (sym {ℓ'} {A = B} {x = fst' a₀} {y = snd} f₀)
-                (fun_ext⁻ {ℓ, ℓ'} {A = fst} {B = λ x x'. B} {f = fst'} {g = fst''} p a₀) g₀ i
-        ],
-)
+-- Same term as Agda's; only the clause's Σ patterns for the pointed types and maps are replaced by
+-- variables and projections. With the patterns, the clause's confirmation goes through typed
+-- conversion at a type with a formal-composite component and exceeds the elaboration step limit
+-- (typed conversion computing a Kan normal form at such a type — an antt question, not this
+-- proof's); with projections it is a few hundred steps.
+abbrev pub →∙_homogeneous≡ {ℓ ℓ'} :
+    (A∙ : Pointed {ℓ})
+    → (B∙ : Pointed {ℓ'}) → {f∙ : ◌→∙◌ {ℓ, ℓ'} A∙ B∙} → {g∙ : ◌→∙◌ {ℓ, ℓ'} A∙ B∙}
+    → (h : IsHomogeneous {ℓ'} B∙) → (x : ◌≡◌ {ℓ ⊔ ℓ'} {A = A∙.0 → B∙.0} f∙.0 g∙.0)
+    → ◌≡◌ {ℓ ⊔ ℓ'} {A = (f : A∙.0 → B∙.0) × ◌≡◌ {ℓ'} {A = B∙.0} (f A∙.1) B∙.1} f∙ g∙
+→∙_homogeneous≡ A∙ B∙ {f∙ = f∙} {g∙ = g∙} h p =
+    subst {ℓ' + 1, ℓ ⊔ ℓ'} {A = ◌≡◌ {ℓ' + 1} {A = (x : Type ℓ') × x} (B∙.0, B∙.1) (B∙.0, B∙.1)}
+      {x = λ i. (
+        B∙.0,
+        ◌∙∙◌∙∙◌ {ℓ'} {A = B∙.0} {x = B∙.1} {y = f∙.0 A∙.1} {z = g∙.0 A∙.1} {w = B∙.1}
+            (sym {ℓ'} {A = B∙.0} {x = f∙.0 A∙.1} {y = B∙.1} f∙.1)
+            (fun_ext⁻ {ℓ, ℓ'} {A = A∙.0} {B = λ x x'. B∙.0} {f = f∙.0} {g = g∙.0} p A∙.1) g∙.1 i,
+      )}
+      {y = λ i. (B∙.0, B∙.1)}
+      (λ Q∙. PathP {ℓ ⊔ ℓ'} (λ i. ◌→∙◌ {ℓ, ℓ'} (A∙.0, A∙.1) (Q∙ i)) (f∙.0, f∙.1) (g∙.0, g∙.1))
+      (λ i.
+        rev
+          (λ k.
+            flip_square {ℓ' + 1} ((x : Type ℓ') × x) (B∙.0, B∙.1)
+              (
+                B∙.0,
+                ◌∙∙◌∙∙◌ {ℓ'} {A = B∙.0} {x = B∙.1} {y = f∙.0 A∙.1} {z = g∙.0 A∙.1} {w = B∙.1}
+                    (sym {ℓ'} {A = B∙.0} {x = f∙.0 A∙.1} {y = B∙.1} f∙.1)
+                    (fun_ext⁻ {ℓ, ℓ'} {A = A∙.0} {B = λ x x'. B∙.0} {f = f∙.0} {g = g∙.0} p A∙.1)
+                    g∙.1 0,
+              )
+              (refl {ℓ' + 1} {A = (x : Type ℓ') × x} {x = (B∙.0, B∙.1)}) (B∙.0, B∙.1)
+              (
+                B∙.0,
+                ◌∙∙◌∙∙◌ {ℓ'} {A = B∙.0} {x = B∙.1} {y = f∙.0 A∙.1} {z = g∙.0 A∙.1} {w = B∙.1}
+                    (sym {ℓ'} {A = B∙.0} {x = f∙.0 A∙.1} {y = B∙.1} f∙.1)
+                    (fun_ext⁻ {ℓ, ℓ'} {A = A∙.0} {B = λ x x'. B∙.0} {f = f∙.0} {g = g∙.0} p A∙.1)
+                    g∙.1 1,
+              )
+              (refl {ℓ' + 1} {A = (x : Type ℓ') × x} {x = (B∙.0, B∙.1)}) (λ i'. (B∙.0, B∙.1))
+              (λ i'. (
+                B∙.0,
+                ◌∙∙◌∙∙◌ {ℓ'} {A = B∙.0} {x = B∙.1} {y = f∙.0 A∙.1} {z = g∙.0 A∙.1} {w = B∙.1}
+                    (sym {ℓ'} {A = B∙.0} {x = f∙.0 A∙.1} {y = B∙.1} f∙.1)
+                    (fun_ext⁻ {ℓ, ℓ'} {A = A∙.0} {B = λ x x'. B∙.0} {f = f∙.0} {g = g∙.0} p A∙.1)
+                    g∙.1 i',
+              ))
+              (fix {ℓ, ℓ'} A∙.0 A∙.1 B∙.0 B∙.1 f∙.0 f∙.1 g∙.0 g∙.1 h p) k)
+          i)
+      (bad_path {ℓ, ℓ'} A∙.0 A∙.1 B∙.0 B∙.1 f∙.0 f∙.1 g∙.0 g∙.1 h p)

@@ -1,325 +1,471 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Readers of constants.
+-- Readers of general-purpose operands, built from the rules.
 use X86.Base.Bits
-use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
-use X86.Base.Size.{Size, Size16Down, bits as Size-bits}
-use X86.Config.Choice.{Choice}
+use X86.Base.Bits.{Bits}
+use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
+use X86.Base.Size.{
+  Size, Size16To32, Size16Up, Size16Up-bits as Size-Size16Up-bits,
+  Size16Up-size as Size-Size16Up-size, Size32Down, bits as Size-bits,
+}
 use X86.Decode.DecodeM
-use X86.Decode.DecodeM.{DecodeM, byTwoBits}
+use X86.Decode.DecodeM.{DecodeM, PrefixField}
 use X86.Decode.Field as DecField
-use X86.Decode.Head.{Dialect, Head}
-use X86.Decode.Line.{When}
-use X86.Decode.Parser
-use X86.Decode.Parser.{Parser}
+use X86.Decode.GeneralField as DecGeneralField
 use X86.Decode.SimdField as DecSimdField
+use X86.Decode.SystemField as DecSystemField
 use X86.Encode.Field as EncField
-use X86.Encode.Form
-use X86.Encode.Form.{Form}
-use X86.Encode.Operands.{
-  Need, Operands, blank as Operands-blank, join as Operands-join, merge as Operands-merge,
-}
-use X86.Encode.Prefixes.{byte, flag}
+use X86.Encode.GeneralField as EncGeneralField
+use X86.Encode.Operands.{Operands, join as Operands-join}
 use X86.Encode.SimdField as EncSimdField
-use X86.Encode.SimdField.{aggregationBits, charBit, outputBit, polarityBits}
-use X86.Init.{
-  Bool, List, Nat, Option, [], addBits, addNat, divNat, eqBits, eqNat, false, id, min, modNat,
-  mulNat, none, refl, some, true, if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌,
-  ◌==◌, ◌>>>◌, ◌||◌, ◌∈◌, ◌∷◌, ◌≡◌,
+use X86.Encode.SystemField as EncSystemField
+use X86.Init.{Nat, [], eqBits, eqNat, id, modNat, none, refl, true, ◌%◌, ◌&&◌, ◌==◌, ◌∷◌, ◌≡◌}
+use X86.Proofs.Basics.{eq_of_beq}
+use X86.Proofs.Encode.PutsAddress.{Puts-mem, Puts-skipOperand_at, Puts-skipOperand_memory}
+use X86.Proofs.Encode.PutsConstant.{
+  Puts-imm, Puts-offset, Puts-signedImm8, Puts-unsigned, size_bytes,
 }
-use X86.Proofs.Basics.{and_left, by_cases, eq_of_beq}
-use X86.Proofs.Encode.Address.{
-  Width, monad, run_parse, signed_sound, unsigned_sound, zext_self, zext_zext,
+use X86.Proofs.Encode.PutsOperand.{
+  Puts-reg, Puts-regGpr, Puts-rmBits, Puts-rmGpr, Puts-rmReg, Puts-skipOperand_register,
+  Puts-vectorGpr, Puts-vvvvGpr,
 }
-use X86.Proofs.Encode.Feed.{Parser-feed, bits}
-use X86.Proofs.Encode.PutsRule.{Finds-of, Puts-of, Puts-then, Steps-doneIf, rules, sides}
-use X86.Proofs.Encode.Reads.{
-  Ctx-stateWith, Finds, Finds-bind, Finds-map, Finds-mono, Pos-uses, Puts, Puts-bind,
-  Puts-impossible, Puts-last, Puts-map, Puts-to, Reads-head, Reads-long, Reads-map, Reads-to, ready,
+use X86.Proofs.Encode.PutsPrefix.{
+  Puts-addressSize, Puts-cond, Puts-consume, Puts-dataSeg, Puts-lock, Puts-nd_off, Puts-nd_on,
+  Puts-nf_off, Puts-nf_on, Puts-opSize, Puts-opSizeOrByte, Twin-opSize,
 }
-use X86.Proofs.Encode.Slots.{Only, Only-both, immSlots}
-use X86.State.Mxcsr.{RoundMode, RoundMode-ofBits, RoundMode-toBits}
-use X86.State.Regs.{VReg}
-use X86.Std.BitVec
-use X86.Syntax.General.{Sign}
-use X86.Syntax.Operand.{Encoding, eqEncoding}
-use X86.Syntax.Simd.{
-  Aggregation, FloatBinaryOp, FloatPredicate, FloatUnaryOp, Inexact, IntPredicate, Interval,
-  NanRule, Negatives, Polarity, Precision, RangeOp, RangeSign, RoundGrid, Sha1Stage, SignKept,
-  StrLength, StrOutput,
+use X86.Proofs.Encode.PutsRule.{
+  Puts-next, Puts-one, Puts-over, Puts-still, Steps-done, Steps-doneIf, Steps-ifMem, Steps-ifReg,
+  Steps-peek, Steps-to, Twin-next, Twin-one, Twins-done, Twins-ifMem, Twins-ifReg, fit, fitMem,
+  fitReg, rules,
 }
-use X86.Syntax.Simd.Aggregation.{equalAny, equalEach, equalOrdered, ranges}
-use X86.Syntax.Simd.Polarity.{maskedNegative, negative, positive}
-use std.Path.{sym, ◌∙◌}
+use X86.Proofs.Encode.Reads.{Puts, Puts-bind, Puts-impossible, Puts-last, Puts-map, Twin, Twin-same}
+use X86.Proofs.Encode.Slots.{
+  Slot, Slots, apart, immSlots, inRmSlots, memSlots, regSlots, rmSlots, seq, sizeSlots, wellFormed,
+}
+use X86.State.Regs.{Gpr}
+use X86.State.X87.{StackPos}
+use X86.Syntax.General.{Arithmetic, BitOps, CfcmovOperands, FarPointer, FlagEffect, Move, RegMem16}
+use X86.Syntax.Operand.{
+  AddrOrigin, Address, Cond, GprMem, Ndd, Reg, RegImm, RegMem, RegMemImm, RmwDest, RmwOperands,
+  TwoOperands,
+}
+use X86.Syntax.X87Instr.{X87Layout}
+use std.Path.{ap}
 
-abbrev written : Option (List Byte) → Operands
-written = elim [ some xs ↦ record (Operands-blank) { imm = xs } | none ↦ EncField.impossible ]
+pub Puts-opSize16or32 :
+    {s : Size16To32} → Puts sizeSlots DecField.opSize16or32 s (EncField.opSize16or32 s)
+unfolding rules DecField.opSize16or32 EncField.opSize16or32 EncField.opSize
+Puts-opSize16or32 {s = Size16To32.b16} = Puts-map _ (Puts-opSize {s = Size16Up.b16})
+Puts-opSize16or32 {s = Size16To32.b32} = Puts-map _ (Puts-opSize {s = Size16Up.b32})
 
-parsed : {α : Type 0} (p : Parser α) (P : α → Type 0) (o : Option (List Byte))
-    → ((bs xs : List Byte)
-        → o ≡ some xs
-        → (y : α) × ((Parser-feed p (xs ++ bs) ≡ some (y, bs)) × P y))
-    → Only immSlots (written o) × Finds immSlots (DecodeM.parse p) P (written o)
-unfolding sides Pos-uses Ctx-stateWith EncField.impossible Form.grants
-parsed p P none h = (search, λ f c q r x. absurd (cc (x.needs _ ◌∈◌.head)))
-parsed p P (some xs) h = (search,
-    λ f c q r x e i.
-      let (y, (k, a)) = h r xs refl in
-      let q' = record q { imm = r } in
-      (y, (q', (a, (record { out = rw (ready c q (e refl), ready c q' (e refl), i, run_parse, k) },
-        record { imm = refl; uses = grind_qf; phase = grind_qf })))))
+pub Puts-x87Layout :
+    {s : X87Layout} → Puts sizeSlots DecSystemField.x87Layout s (EncSystemField.x87Layout s)
+unfolding rules DecSystemField.x87Layout EncSystemField.x87Layout
+Puts-x87Layout {s = X87Layout.b16} = Puts-map _ Puts-opSize
+Puts-x87Layout {s = X87Layout.b32} = Puts-map _ Puts-opSize
 
-width : (sz : Size) → Width (min (Size-bits sz) 32)
-width = grind_qf
+pub Puts-portSize : {s : Size32Down}
+    → Puts
+        [ Slot.size, Slot.w, Slot.low, Slot.low2 ]
+        DecGeneralField.portSize s
+        (EncGeneralField.portSize s)
+unfolding rules DecGeneralField.portSize EncGeneralField.portSize
+Puts-portSize {s = Size32Down.b8} = Puts-map _ Puts-opSizeOrByte
+Puts-portSize {s = Size32Down.b16} = Puts-map _ Puts-opSizeOrByte
+Puts-portSize {s = Size32Down.b32} = Puts-map _ Puts-opSizeOrByte
 
-signed : {n k : Nat} {v : Bits n}
-    → Width k
-    → Puts immSlots
-        (DecodeM.◌>>=◌ (DecodeM.parse (Parser.signed k)) λ x. DecodeM.pure (Bits.zext n x))
-        v
-        (EncField.signed k v)
-unfolding EncField.signed
-signed {n} {k} {v} w =
-    let r = parsed _ _ _ λ bs xs. signed_sound bs n k v xs w in
-    record { only = r.0; finds = Finds-map _ (◌≡ v) r.1 }
-
-pub Puts-bytes : {n : Nat} (v : Bits n) (k : n % 8 == 0 ≡ true)
-    → Puts immSlots (DecodeM.parse (Parser.unsigned n)) (Bits.zext 0x40 v) (EncField.unsigned v)
-unfolding EncField.unsigned
-Puts-bytes {n} v k =
-    let r =
-      parsed _ (◌≡ Bits.zext 64 v) (some (Bits.toBytes v))
-        λ bs xs e. (_, (cc (unsigned_sound bs n (eq_of_beq _ _ k) v), refl)) in
-    record { only = r.0; finds = r.1 }
-
-pub Puts-unsigned : {n : Nat} {v : Bits n} (k : n % 8 == 0 && n ≤ᵇ 0x40 ≡ true)
-    → Puts immSlots (DecField.unsigned n) v (EncField.unsigned v)
-unfolding DecField.unsigned
-Puts-unsigned {n} {v} k =
-    Puts-to (Puts-map _ (Puts-bytes v (and_left _ _ k))) (zext_zext n grind_qf v)
-
-pub Puts-imm8 : {v : Bits 8} → Puts immSlots DecField.imm8 v (EncField.imm8 v)
-unfolding DecField.imm8 EncField.imm8
-Puts-imm8 = Puts-unsigned refl
-
-pub Puts-offset : (k : Nat) {v : Bits 64}
-    → Width k
-    → Puts immSlots (DecodeM.parse (Parser.signed k)) v (EncField.signed k v)
-unfolding EncField.signed
-Puts-offset k {v} w =
-    let r = parsed _ _ _ λ bs xs. signed_sound bs 64 _ v xs w in
-    record { only = r.0; finds = Finds-mono _ _ r.1 λ y e. sym (zext_self 64 y) ∙ e }
-
-pub Puts-signedFor :
-    (sz : Size) {v : Bits 0x40} → Puts immSlots (DecField.signedFor sz) v (EncField.signedFor sz v)
-unfolding DecField.signedFor EncField.signedFor
-Puts-signedFor sz = Puts-offset _ (width sz)
-
-pub Puts-imm :
-    (sz : Size) {v : Bits (Size-bits sz)} → Puts immSlots (DecField.imm sz) v (EncField.imm sz v)
-unfolding DecField.imm DecField.signedFor EncField.imm
-Puts-imm sz = signed (width sz)
-
-pub Puts-signedImm8 : (sz : Size) {v : Bits (Size-bits sz)}
-    → Puts immSlots (DecField.signedImm8 sz) v (EncField.signedImm8 sz v)
-unfolding DecField.signedImm8 DecField.signedFor EncField.signedImm8
-Puts-signedImm8 sz = signed (width Size.b8)
-
-reach : (n r : Nat) (a b : Bool)
-    → (a ≡ true → n ≡ r)
-    → (b ≡ true → n % 8 ≡ n)
-    → Puts [] (DecField.reachable n) r (
-        Operands-join [ EncField.require a,
-          if b then Operands-blank else EncField.needing (Need.holds When.only64) ])
-unfolding rules sides Operands-merge DecField.reachable EncField.require EncField.impossible
-    Form.grants Form.meets
-reach n r true true x y =
-    Puts-of id [] search refl λ f c p k. Reads-to (Reads-map _ Reads-long) grind_qf
-reach n r _ _ x y =
-    Puts-of id [] grind_qf grind_qf
-      λ f c p k. Reads-to (Reads-map _ Reads-long) (grind_qf (k.needs _ ◌∈◌.head))
-
-pub Puts-is4 : {v : VReg} → Puts immSlots DecField.is4 v (EncField.is4 v)
-unfolding rules bits DecField.is4 DecField.vec EncField.is4
-Puts-is4 {v} =
-    Puts-to (Puts-map _ (Puts-bind _ Puts-imm8 (reach _ (Bits.toNat v) _ _ grind_qf grind_qf) refl))
-      (zext_self 5 v)
-
-pub Puts-imm6 : {v : Bits 6} → Puts immSlots DecSimdField.imm6 v (EncSimdField.imm6 v)
-unfolding bits DecSimdField.imm6 EncSimdField.imm6
-Puts-imm6 {v} = Puts-to (Puts-map _ Puts-imm8) (BitVec.ext _ _ (omega (BitVec.toNat_lt v)))
-
-control : {α : Type 0} (d : Choice) (used : Nat) (v : Byte) (g : Byte → α) {a : α}
-    → (v >>> used != 0 # 8 ≡ false) × (g v ≡ a)
-    → Puts immSlots
-        (DecodeM.◌>>=◌ (DecField.controlByte d used) λ x. DecodeM.pure (g x))
-        a
-        (EncField.imm8 v)
-unfolding rules monad DecField.controlByte DecodeM.reservedIf
-control d used v g k =
-    Puts-to (Puts-map g (Puts-then _ Puts-imm8 λ f c q _. record { out = rw k.0 })) k.1
-
-pub Puts-signedPredicate : {v : IntPredicate}
-    → Puts immSlots DecSimdField.signedPredicate v (EncSimdField.signedPredicate v)
-unfolding rules bits DecSimdField.signedPredicate DecSimdField.intPredicate
-    EncSimdField.signedPredicate
-Puts-signedPredicate {v = IntPredicate.below} = Puts-impossible refl
-Puts-signedPredicate {v = IntPredicate.belowOrEqual} = Puts-impossible refl
-Puts-signedPredicate {v = IntPredicate.above} = Puts-impossible refl
-Puts-signedPredicate {v = IntPredicate.aboveOrEqual} = Puts-impossible refl
-Puts-signedPredicate {v = IntPredicate.overlap} = Puts-impossible refl
-Puts-signedPredicate {v = IntPredicate.disjoint} = Puts-impossible refl
-Puts-signedPredicate {v = _} = control _ _ _ _ (refl, refl)
-
-pub Puts-unsignedPredicate : {v : IntPredicate}
-    → Puts immSlots DecSimdField.unsignedPredicate v (EncSimdField.unsignedPredicate v)
-unfolding rules bits DecSimdField.unsignedPredicate DecSimdField.intPredicate
-    EncSimdField.unsignedPredicate
-Puts-unsignedPredicate {v = IntPredicate.less} = Puts-impossible refl
-Puts-unsignedPredicate {v = IntPredicate.lessOrEqual} = Puts-impossible refl
-Puts-unsignedPredicate {v = IntPredicate.greater} = Puts-impossible refl
-Puts-unsignedPredicate {v = IntPredicate.greaterOrEqual} = Puts-impossible refl
-Puts-unsignedPredicate {v = IntPredicate.overlap} = Puts-impossible refl
-Puts-unsignedPredicate {v = IntPredicate.disjoint} = Puts-impossible refl
-Puts-unsignedPredicate {v = _} = control _ _ _ _ (refl, refl)
-
-str_bits : (c : Size16Down) (a : Aggregation) (p : Polarity) (out : StrOutput)
-    → (charBit c / 2 ≡ 0)
-      × (aggregationBits a ≡ aggregationBits a / 2 % 8 * 2)
-      × (polarityBits p ≡ polarityBits p / 16 % 4 * 16)
-      × (outputBit out ≡ outputBit out / 64 % 2 * 64)
-unfolding charBit aggregationBits polarityBits outputBit
-str_bits c a p out = (grind_qf, grind_qf, grind_qf, grind_qf)
-
-pub Puts-strControl :
-    {c : Size16Down} {l : StrLength} {a : Aggregation} {p : Polarity} (x y : StrOutput)
-    {out : StrOutput} (k : out ≡ (if outputBit out == 0 then x else y))
-    → Puts immSlots
-        (DecSimdField.strControl l x y)
-        (record { char = c; length = l; aggregation = a; polarity = p; output = out })
-        (EncSimdField.strControl
-          (record { char = c; length = l; aggregation = a; polarity = p; output = out }))
-unfolding bits DecSimdField.strControl EncSimdField.strControl
-Puts-strControl {c} {l} {a} {p} x y {out} k =
-    let (b₀, b₁, b₂, b₃) = str_bits c a p out in
-    let b = byte (charBit c + aggregationBits a + polarityBits p + outputBit out) in
-    let e₃ : (if Bits.bit b 6 then y else x) ≡ out = grind_qf in
-    let sign = if Bits.bit b 1 then Sign.signed else Sign.unsigned in
-    let e₀ : (if Bits.bit b 0 then Size16Down.b16 else Size16Down.b8) ≡ c =
-      unfold charBit in grind_qf in
-    let e₁ : byTwoBits b 2 equalAny (ranges sign) equalEach equalOrdered ≡ a =
-      unfold aggregationBits in grind_qf in
-    let e₂ : byTwoBits b 4 positive negative positive maskedNegative ≡ p =
-      unfold polarityBits in grind_qf in
-    Puts-to (Puts-map _ Puts-imm8)
-      λ i. record { char = e₀ i; length = l; aggregation = e₁ i; polarity = e₂ i; output = e₃ i }
-
--- The reader may count on the encoding that is asked for unless `b`.
-look :
-    {α : Type 0} {a : α} (v : Byte) (k : Head → DecodeM α) (b : Bool) (n : Need)
-    (ok : Encoding → Bool)
-    → Only [] (EncField.needing n)
-    → ((d : Dialect) (f : Form) → Form.grants d f n ≡ ok f.variant.encoding)
-    → ((h : Head) → b || ok h.encoding ≡ true → Puts immSlots (k h) a (EncField.imm8 v))
-    → Puts immSlots
-        (DecodeM.◌>>=◌ DecodeM.head k)
-        a
-        (Operands-join [ if b then Operands-blank else EncField.needing n, EncField.imm8 v ])
-unfolding rules sides Ctx-stateWith Form.head
-look v k b n ok l g h =
-    let (x, y) = seen b in
-    let r = (Puts-last (Puts-imm8 {v = v})).only in
-    record {
-      only = Only-both x r refl;
-      finds = Finds-bind k _ _ y (λ a e. (Puts-last (h a e)).finds) x r refl;
-    }
+pub Puts-moffs :
+    {a : Address} → Puts (Slot.addr ∷ Slot.seg ∷ immSlots) DecodeM.moffs a (EncField.moffs a)
+unfolding rules DecodeM.moffs EncField.moffs
+Puts-moffs {a} = go a.origin
   where
-    seen : (b : Bool)
-        → let o = if b then Operands-blank else EncField.needing n in
-          Only [] o × Finds [] DecodeM.head (λ h. b || ok h.encoding ≡ true) o
-    seen true =
-        (search, Finds-of _ [] refl λ f c p x. (_, (p.phase, (refl, (Reads-head, grind_qf)))))
-    seen false = (l,
-        Finds-of _ [] refl
-          λ f c p x. (_, (p.phase, (sym (g c.d f) ∙ x.needs _ ◌∈◌.head, (Reads-head, grind_qf)))))
+    go : (x : AddrOrigin)
+        → let b = record a { origin = x } in
+          Puts (Slot.addr ∷ Slot.seg ∷ immSlots) DecodeM.moffs b (EncField.moffs b)
+    go (AddrOrigin.regs none none) =
+        Steps-to
+          (Puts-next _ Puts-addressSize (
+            Puts-next _ Puts-dataSeg
+              (Puts-next _ (Puts-offset (Size-Size16Up-bits a.addressSize) grind_qf) Steps-done)))
+          refl
+    go _ = Puts-impossible refl
 
-predicate_back : (q : FloatPredicate)
-    → let b = byte (EncSimdField.predicateCode q) in
-      ((b >>> 5 != 0 # 8 ≡ false) × (DecSimdField.FloatPredicate-ofByte b ≡ q))
-      × (EncSimdField.predicateCode q <ᵇ 8 ≡ true
-          → (b >>> 3 != 0 # 8 ≡ false) × (DecSimdField.FloatPredicate-ofByte (b &&& 7 # 8) ≡ q))
-unfolding bits BitVec.◌&&&◌ flag EncSimdField.predicateCode EncSimdField.signals
-    DecSimdField.FloatPredicate-ofByte
-predicate_back q = ((grind_qf, grind_qf), grind_qf)
+pub Puts-narrowed :
+    {α : Type 0} {n : Nat} (bits : Nat) (v : Bits n) (g : Bits n → α)
+    (k : bits % 8 == 0 && bits ≤ᵇ 0x40 ≡ true)
+    → Puts immSlots
+        (DecodeM.◌>>=◌ (DecField.unsigned bits) λ x. DecodeM.pure (g (Bits.zext n x)))
+        (g v)
+        (EncField.narrowed bits v)
+unfolding rules EncField.narrowed
+Puts-narrowed bits v g k =
+    Steps-to (Puts-next _ (Puts-unsigned k) (Steps-doneIf λ e. ap g (eq_of_beq _ v e))) refl
 
-pub Puts-floatPredicate : {v : FloatPredicate}
-    → Puts immSlots DecSimdField.floatPredicate v (EncSimdField.floatPredicate v)
-unfolding sides Form.grants DecSimdField.floatPredicate EncSimdField.floatPredicate
-Puts-floatPredicate {v} =
-    look _ _ _ _ (◌!= Encoding.legacy) search (λ _ _. refl)
-      λ h e.
-        by_cases (h.encoding == Encoding.legacy)
-          (λ y. rw y (control _ _ _ _ ((predicate_back v).1 grind_qf)))
-          λ y. rw y (control _ _ _ _ (predicate_back v).0)
+pub Puts-ignoringOperand_register :
+    {α : Type 0} {x : α} → Puts inRmSlots (DecField.ignoringOperand x) x EncField.anyRegister
+unfolding rules DecField.ignoringOperand
+Puts-ignoringOperand_register {x} = Puts-map _ Puts-skipOperand_register
 
-grid_back : (g : RoundGrid) (scales : Bool)
-    → g.places == 0 # 4 || scales ≡ true
-    → let b =
-        byte (16 * Bits.toNat g.places + 8 * flag (EncSimdField.suppresses g.inexact))
-        + EncField.modeByte g.mode in
-      (b >>> (if scales then 8 else 4) != 0 # 8 ≡ false)
-      × ((if scales then Bits.slice b 4 4 else 0 # 4) ≡ g.places)
-      × (DecField.modeIn b ≡ g.mode)
-      × ((if Bits.bit b 3 then Inexact.suppressed else Inexact.reported) ≡ g.inexact)
-unfolding bits BitVec.add flag EncSimdField.suppresses DecField.modeIn EncField.modeByte
-    RoundMode-toBits RoundMode-ofBits
-grid_back g s k =
-    (grind_qf, BitVec.ext _ _ (grind_qf (BitVec.toNat_lt g.places)), grind_qf, grind_qf)
+pub Puts-ignoringOperand_at : {α : Type 0} {x : α} (y : AddrOrigin)
+    → Puts memSlots (DecField.ignoringOperand x) x (EncField.memoryAt y)
+unfolding rules DecField.ignoringOperand
+Puts-ignoringOperand_at {x} y = Puts-map _ (Puts-skipOperand_at y)
 
-pub Puts-grid :
-    (p : Precision) {g : RoundGrid} → Puts immSlots (DecSimdField.grid p) g (EncSimdField.grid p g)
-unfolding rules sides bits Form.grants DecSimdField.grid EncSimdField.grid EncField.encoding
-    EncSimdField.suppresses
-Puts-grid Precision.bfloat16 {g} =
-    let e : Bits.slice (byte (16 * Bits.toNat g.places)) 4 4 ≡ g.places =
-      BitVec.ext _ _ (omega (BitVec.toNat_lt g.places)) in
-    Puts-bind _ Puts-imm8 ((Steps-doneIf grind_qf).out refl) refl
-Puts-grid _ {g} =
-    look _ _ _ _ (◌== Encoding.evex) search (λ _ _. refl)
-      λ h e.
-        let (x, y, z, w) = grid_back g _ e in
-        control _ _ _ _ (x, λ i. record { places = y i; mode = z i; inexact = w i })
+pub Puts-ignoringOperand_memory :
+    {α : Type 0} {x : α} → Puts memSlots (DecField.ignoringOperand x) x EncField.anyMemory
+unfolding rules DecField.ignoringOperand
+Puts-ignoringOperand_memory {x} = Puts-map _ Puts-skipOperand_memory
 
-pub Puts-getmantOp : {i : Interval} {s : SignKept} {n : Negatives}
-    → Puts immSlots DecSimdField.getmantOp
-        (FloatUnaryOp.getmant i s n)
-        (EncSimdField.getmantOp i s n)
-unfolding bits DecSimdField.getmantOp EncSimdField.getmantOp EncSimdField.intervalBits
-    EncSimdField.signBit EncSimdField.negativesBit
-Puts-getmantOp = control _ _ _ _ grind_qf
+pub Puts-rm :
+    {sz : Size} {x : RegMem sz} → Puts rmSlots (DecField.rm {sz = sz}) x (EncField.rm {sz = sz} x)
+unfolding rules DecField.rm EncField.rm
+Puts-rm {x = RegMem.reg _} = Steps-ifReg _ (Puts-one (Puts-map RegMem.reg Puts-rmReg)) refl
+Puts-rm {sz} {x = RegMem.mem _} = Steps-ifMem _ (Puts-one (Puts-map RegMem.mem Puts-mem)) refl
 
-pub Puts-rangeOp : {o : RangeOp} {s : RangeSign}
-    → Puts immSlots DecSimdField.rangeOp (FloatBinaryOp.range o s) (EncSimdField.rangeOp o s)
-unfolding bits DecSimdField.rangeOp DecSimdField.selection EncSimdField.rangeOp
-    EncSimdField.minmaxOp EncSimdField.rangeBits EncSimdField.rangeSignBits EncSimdField.nanBit
-Puts-rangeOp = control _ _ _ _ grind_qf
+pub Puts-rmSource : {sz : Size} {x : RegMemImm sz}
+    → Puts rmSlots (DecField.rmSource {sz = sz}) x (EncField.rmSource {sz = sz} x)
+unfolding rules DecField.rmSource EncField.rmSource
+Puts-rmSource {x = RegMemImm.reg _} =
+    Steps-ifReg _ (Puts-one (Puts-map RegMemImm.reg Puts-rmReg)) refl
+Puts-rmSource {sz} {x = RegMemImm.mem _} =
+    Steps-ifMem _ (Puts-one (Puts-map RegMemImm.mem Puts-mem)) refl
+Puts-rmSource {x = RegMemImm.imm _} = Puts-impossible refl
 
-pub Puts-minmaxOp : {o : RangeOp} {s : RangeSign} {r : NanRule}
-    → Puts immSlots DecSimdField.minmaxOp (FloatBinaryOp.minmax o s r) (EncSimdField.minmaxOp o s r)
-unfolding bits DecSimdField.minmaxOp DecSimdField.selection EncSimdField.minmaxOp
-    EncSimdField.rangeBits EncSimdField.rangeSignBits EncSimdField.nanBit
-Puts-minmaxOp = control _ _ _ _ grind_qf
+pub Puts-regMem16 :
+    {x : RegMem16} → Puts (Slot.size ∷ Slot.w ∷ rmSlots) DecField.regMem16 x (EncField.regMem16 x)
+unfolding rules DecField.regMem16 EncField.regMem16
+Puts-regMem16 {x = RegMem16.reg size _} =
+    Steps-ifReg _ (Puts-next _ Puts-opSize (Puts-next _ Puts-rmGpr Steps-done)) refl
+Puts-regMem16 {x = RegMem16.mem _} = Steps-ifMem _ (Puts-one (Puts-map RegMem16.mem Puts-mem)) refl
 
-pub Puts-sha1Stage :
-    {v : Sha1Stage} → Puts immSlots DecSimdField.sha1Stage v (EncSimdField.sha1Stage v)
-unfolding bits DecSimdField.sha1Stage EncSimdField.sha1Stage
-Puts-sha1Stage {v = Sha1Stage.first} = Puts-map _ Puts-imm8
-Puts-sha1Stage {v = _} = Puts-map _ Puts-imm8
+pub Twin-regMem16 :
+    (x : RegMem16) → Twin (Slot.size ∷ Slot.w ∷ rmSlots) DecField.regMem16 (EncField.regMem16 x)
+unfolding rules DecField.regMem16 EncField.regMem16
+Twin-regMem16 (RegMem16.reg size _) =
+    Twins-ifReg _
+      (Twin-next _ (Twin-opSize size) size
+        λ x1. Puts-still _ Puts-rmGpr refl λ x2. Twins-done (RegMem16.reg x1 x2))
+      refl
+Twin-regMem16 (RegMem16.mem _) =
+    Twins-ifMem _ (Twin-one (Twin-same (Puts-map RegMem16.mem Puts-mem) refl)) refl
 
-pub modeIn_modeByte : (mode : Option RoundMode) → DecField.modeIn (EncField.modeByte mode) ≡ mode
-unfolding bits DecField.modeIn EncField.modeByte RoundMode-toBits RoundMode-ofBits
-modeIn_modeByte = grind_qf
+pub Puts-gprMem : {x : GprMem} → Puts rmSlots DecField.gprMem x (EncField.gprMem x)
+unfolding rules DecField.gprMem EncField.gprMem
+Puts-gprMem {x = GprMem.reg _} = Steps-ifReg _ (Puts-one Puts-vectorGpr) refl
+Puts-gprMem {x = GprMem.mem _} =
+    Steps-ifMem DecField.vectorGpr (Puts-one (Puts-map GprMem.mem Puts-mem)) refl
+Puts-gprMem {x = GprMem.anyRsp} = Steps-ifReg _ (Puts-one Puts-vectorGpr) refl
 
-pub size_bytes : (sz : Size) → Size-bits sz % 8 == 0 && Size-bits sz ≤ᵇ 0x40 ≡ true
-size_bytes = grind_qf
+pub Puts-regSource : {sz : Size} {x : RegImm sz}
+    → Puts regSlots (DecField.regSource {sz = sz}) x (EncField.regSource {sz = sz} x)
+unfolding rules DecField.regSource EncField.regSource
+Puts-regSource {x = RegImm.reg _} = Puts-map RegImm.reg Puts-reg
+Puts-regSource {x = RegImm.imm _} = Puts-impossible refl
+
+pub Puts-immSource :
+    {sz : Size} {m : DecodeM (Bits (Size-bits sz))} (w : Bits (Size-bits sz) → Operands)
+    (last : (a : Bits (Size-bits sz)) → Puts immSlots m a (w a)) {x : RegImm sz}
+    → Puts immSlots (DecField.immSource {sz = sz} m) x (EncField.immSource {sz = sz} w x)
+unfolding rules DecField.immSource EncField.immSource
+Puts-immSource _ _ {x = RegImm.reg _} = Puts-impossible refl
+Puts-immSource _ last {x = RegImm.imm v} = Puts-map RegImm.imm (last v)
+
+pub Puts-fullImm : {sz : Size} {x : RegImm sz}
+    → Puts immSlots (DecField.fullImm {sz = sz}) x (EncField.fullImm {sz = sz} x)
+unfolding rules DecField.fullImm EncField.fullImm
+Puts-fullImm {sz} = Puts-immSource (EncField.imm sz) λ _. Puts-imm sz
+
+pub Puts-byteImm : {sz : Size} {x : RegImm sz}
+    → Puts immSlots (DecField.byteImm {sz = sz}) x (EncField.byteImm {sz = sz} x)
+unfolding rules DecField.byteImm EncField.byteImm
+Puts-byteImm {sz} = Puts-immSource (EncField.signedImm8 sz) λ _. Puts-signedImm8 sz
+
+pub Puts-bitIndex : {sz : Size} {x : RegImm sz}
+    → Puts immSlots (DecGeneralField.bitIndex {sz = sz}) x (EncGeneralField.bitIndex {sz = sz} x)
+unfolding rules DecGeneralField.bitIndex EncGeneralField.bitIndex DecField.imm8
+Puts-bitIndex {sz} =
+    Puts-immSource (EncField.narrowed 8)
+      λ x1. Puts-narrowed 8 x1 (id {A = Bits (Size-bits sz)}) refl
+
+pub Puts-rowInImm :
+    {x : RegImm Size.b32} → Puts immSlots DecSimdField.rowInImm x (EncSimdField.rowInImm x)
+unfolding rules DecSimdField.rowInImm EncSimdField.rowInImm DecField.imm8
+Puts-rowInImm =
+    Puts-immSource (EncField.narrowed 8)
+      λ x1. Puts-narrowed 8 x1 (id {A = Bits (Size-bits Size.b32)}) refl
+
+pub Puts-rmwDest : {sz : Size} {x : RmwDest sz}
+    → Puts (Slot.lock ∷ rmSlots) (DecField.rmwDest {sz = sz}) x (EncField.rmwDest {sz = sz} x)
+unfolding rules DecField.rmwDest EncField.rmwDest
+Puts-rmwDest {x = RmwDest.reg _} = Steps-ifReg _ (Puts-one (Puts-map RmwDest.reg Puts-rmReg)) refl
+Puts-rmwDest {sz} {x = RmwDest.mem lock _} =
+    Steps-ifMem _ (Puts-next _ Puts-lock (Puts-next _ Puts-mem Steps-done)) refl
+
+pub Puts-rmOperands :
+    {sz : Size} {T : Slots} {m : DecodeM (RegImm sz)} (w : RegImm sz → Operands)
+    (last : (a : RegImm sz) → Puts T m a (w a))
+    (k₁ : fitReg [ inRmSlots, T ] (seq rmSlots T) ≡ true)
+    (k₂ : fitMem [ memSlots, T ] (seq rmSlots T) ≡ true) (k₃ : wellFormed (seq rmSlots T) ≡ true)
+    {x : TwoOperands sz}
+    → Puts (seq rmSlots T) (DecField.rmOperands {sz = sz} m) x (EncField.rmOperands {sz = sz} w x)
+unfolding rules DecField.rmOperands EncField.rmOperands DecField.asSource
+Puts-rmOperands {sz} {m} _ last k₁ _ _ {x = TwoOperands.reg left (RegMemImm.reg r)} =
+    Steps-ifReg _ (Puts-next _ Puts-rmReg (Puts-next _ (last (RegImm.reg r)) Steps-done)) k₁
+Puts-rmOperands _ _ _ _ k₃ {x = TwoOperands.reg _ (RegMemImm.mem _)} = Puts-impossible k₃
+Puts-rmOperands {sz} {m} _ last k₁ _ _ {x = TwoOperands.reg left (RegMemImm.imm v)} =
+    Steps-ifReg _ (Puts-next _ Puts-rmReg (Puts-next _ (last (RegImm.imm v)) Steps-done)) k₁
+Puts-rmOperands {sz} {m} _ last _ k₂ _ {x = TwoOperands.mem left1 right} =
+    Steps-ifMem _ (Puts-next _ Puts-mem (Puts-next _ (last right) Steps-done)) k₂
+
+pub Puts-inPlace : {sz : Size} {x : RmwOperands sz}
+    → Puts
+        [ Slot.lock ]
+        (DecField.inPlace {sz = sz} (EncField.unlocked {sz = sz} x))
+        x
+        (EncField.inPlace {sz = sz} x)
+unfolding rules DecField.inPlace EncField.unlocked EncField.inPlace
+Puts-inPlace {x = RmwOperands.reg _ _} = Steps-to Steps-done refl
+Puts-inPlace {x = RmwOperands.mem _ dst src} = Puts-map _ Puts-lock
+
+pub Puts-rmwOperands :
+    {sz : Size} {T : Slots} {m : DecodeM (RegImm sz)} (w : RegImm sz → Operands)
+    {x : RmwOperands sz} (last : (a : RegImm sz) → Puts T m a (w a))
+    (k₁ : fitReg [ inRmSlots, T ] (seq rmSlots T) ≡ true)
+    (k₂ : fitMem [ memSlots, T ] (seq rmSlots T) ≡ true) (k₃ : wellFormed (seq rmSlots T) ≡ true)
+    (k₄ : apart (seq rmSlots T) [ Slot.lock ] ≡ true)
+    → Puts
+        (seq (seq rmSlots T) [ Slot.lock ])
+        (DecField.rmwOperands {sz = sz} m)
+        x
+        (EncField.rmwOperands {sz = sz} w x)
+unfolding rules DecField.rmwOperands EncField.rmwOperands
+Puts-rmwOperands {sz} w last k₁ k₂ k₃ k₄ =
+    Puts-bind _ (Puts-rmOperands w last k₁ k₂ k₃) (Puts-last Puts-inPlace) k₄
+
+pub Puts-nddOperands : {sz : Size} {x : Ndd (RmwOperands sz) (TwoOperands sz)}
+    → Puts
+        [ Slot.nd, Slot.vvvv, Slot.lock ]
+        (DecField.nddOperands {sz = sz} (EncField.sources {sz = sz} x))
+        x
+        (EncField.nddOperands {sz = sz} x)
+unfolding rules DecField.nddOperands EncField.sources EncField.nddOperands
+Puts-nddOperands {sz} {x = Ndd.inPlace operands} =
+    Steps-to (Puts-over _ Puts-nd_off (Puts-one (Puts-map Ndd.inPlace Puts-inPlace))) refl
+Puts-nddOperands {sz} {x = Ndd.into dst operands1} =
+    Steps-to (Puts-next _ Puts-nd_on (Puts-next _ Puts-vvvvGpr Steps-done)) refl
+
+pub Puts-flagEffect :
+    {e : FlagEffect} → Puts [ Slot.mask ] DecField.flagEffect e (EncField.flagEffect e)
+unfolding rules DecField.flagEffect EncField.flagEffect
+Puts-flagEffect {e = FlagEffect.set} = Puts-map _ Puts-nf_off
+Puts-flagEffect {e = FlagEffect.keep} = Puts-map _ Puts-nf_on
+
+pub Puts-ndd :
+    {α : Type 0} {sz : Size} {T : Slots} {m : DecodeM α} (w : α → Operands)
+    (last : (a : α) → Puts T m a (w a))
+    (k₁ : fit none [ [ Slot.nd ], T ] (Slot.nd ∷ Slot.vvvv ∷ T) ≡ true)
+    (k₂ : fit none [ [ Slot.nd ], [ Slot.vvvv ], rmSlots ] (Slot.nd ∷ Slot.vvvv ∷ T) ≡ true)
+    {x : Ndd α (RegMem sz)}
+    → Puts (Slot.nd ∷ Slot.vvvv ∷ T) (DecField.ndd {sz = sz} m) x (EncField.ndd {sz = sz} w x)
+unfolding rules DecField.ndd EncField.ndd
+Puts-ndd {sz} {m} _ last k₁ _ {x = Ndd.inPlace operands} =
+    Steps-to (Puts-over _ Puts-nd_off (Puts-one (Puts-map Ndd.inPlace (last operands)))) k₁
+Puts-ndd {sz} {m} _ _ _ k₂ {x = Ndd.into dst _} =
+    Steps-to (Puts-next _ Puts-nd_on (Puts-next _ Puts-vvvvGpr (Puts-next _ Puts-rm Steps-done))) k₂
+
+pub Puts-gprDest : {x : Ndd Gpr Gpr}
+    → Puts (Slot.nd ∷ Slot.vvvv ∷ regSlots) DecField.gprDest x (EncField.gprDest x)
+unfolding rules DecField.gprDest EncField.gprDest
+Puts-gprDest {x = Ndd.inPlace _} =
+    Steps-to (Puts-over _ Puts-nd_off (Puts-one (Puts-map Ndd.inPlace Puts-regGpr))) refl
+Puts-gprDest {x = Ndd.into dst _} =
+    Steps-to
+      (Puts-next _ Puts-nd_on (Puts-next _ Puts-vvvvGpr (Puts-next _ Puts-regGpr Steps-done))) refl
+
+pub Puts-orReg :
+    {α : Type 0} {o : Operands} {m : DecodeM α} (g : Address → α) {a : α} (h : Puts inRmSlots m a o)
+    → Puts inRmSlots (DecodeM.regOrMem m g) a o
+unfolding rules
+Puts-orReg g h = Steps-ifReg _ (Puts-one h) refl
+
+pub Puts-orMem : {α : Type 0} (m : DecodeM α) (g : Address → α) (a : Address)
+    → Puts memSlots (DecodeM.regOrMem m g) (g a) (EncField.mem a)
+unfolding rules
+Puts-orMem m g _ = Steps-ifMem m (Puts-one (Puts-map g Puts-mem)) refl
+
+pub Puts-movbeStore_reg : {s : Size16Up} {dst src : Gpr}
+    → Puts
+        (Slot.reg ∷ inRmSlots)
+        (DecGeneralField.movbeStore s)
+        (Move.movbeLoad s dst (RegMem.reg (Reg.low src)))
+        (Operands-join [ EncField.regGpr src, EncField.rmGpr dst ])
+unfolding rules DecGeneralField.movbeStore
+Puts-movbeStore_reg {s} {src} =
+    Steps-to (Puts-next _ Puts-regGpr (Puts-one (Puts-last (Puts-orReg _ (Puts-map _ Puts-rmGpr)))))
+      refl
+
+pub Puts-movbeStore_mem : {s : Size16Up} {dst : Address} {src : Gpr}
+    → Puts
+        (Slot.reg ∷ memSlots)
+        (DecGeneralField.movbeStore s)
+        (Move.movbeStore s dst src)
+        (Operands-join [ EncField.regGpr src, EncField.mem dst ])
+unfolding rules DecGeneralField.movbeStore
+Puts-movbeStore_mem {s} {dst} {src} =
+    Steps-to (Puts-next _ Puts-regGpr (Puts-one (Puts-last (Puts-orMem _ _ dst)))) refl
+
+pub Puts-promotedMove_load :
+    {c : Cond} {s : Size16Up} {dst : Gpr} {src : RegMem (Size-Size16Up-size s)}
+    → Puts
+        (Slot.reg ∷ Slot.nd ∷ Slot.mask ∷ rmSlots)
+        (DecGeneralField.promotedMove c s)
+        (Move.cfcmovcc c s (CfcmovOperands.toReg dst src))
+        (Operands-join [ EncField.regGpr dst, EncField.rm {sz = Size-Size16Up-size s} src ])
+unfolding rules DecGeneralField.promotedMove
+Puts-promotedMove_load {c} {s} {dst} =
+    Steps-to
+      (Puts-next _ Puts-regGpr
+        (Puts-over _ Puts-nd_off (Puts-over _ Puts-nf_off (Puts-next _ Puts-rm Steps-done))))
+      refl
+
+pub Puts-promotedMove_copy : {c : Cond} {s : Size16Up} {dst other : Gpr}
+    → Puts
+        (Slot.reg ∷ Slot.nd ∷ Slot.mask ∷ inRmSlots)
+        (DecGeneralField.promotedMove c s)
+        (Move.cfcmovcc c s (CfcmovOperands.toReg dst (RegMem.reg (Reg.low other))))
+        (Operands-join [ EncField.regGpr other, EncField.nf, EncField.rmGpr dst ])
+unfolding rules DecGeneralField.promotedMove
+Puts-promotedMove_copy {c} {s} {other} =
+    Steps-to
+      (Puts-next _ Puts-regGpr (
+        Puts-over _ Puts-nd_off
+          (Puts-next _ Puts-nf_on (Puts-next _ (Puts-orReg _ (Puts-map _ Puts-rmGpr)) Steps-done))))
+      refl
+
+pub Puts-promotedMove_store : {c : Cond} {s : Size16Up} {other : Gpr} {a : Address}
+    → Puts
+        (Slot.reg ∷ Slot.nd ∷ Slot.mask ∷ memSlots)
+        (DecGeneralField.promotedMove c s)
+        (Move.cfcmovcc c s (CfcmovOperands.toMem a other))
+        (Operands-join [ EncField.regGpr other, EncField.nf, EncField.mem a ])
+unfolding rules DecGeneralField.promotedMove
+Puts-promotedMove_store {c} {s} {other} {a} =
+    Steps-to
+      (Puts-next _ Puts-regGpr (
+        Puts-over _ Puts-nd_off
+          (Puts-next _ Puts-nf_on (Puts-next _ (Puts-orMem _ _ a) Steps-done))))
+      refl
+
+pub Puts-promotedMove_into :
+    {c : Cond} {s : Size16Up} {dst other : Gpr} {src : RegMem (Size-Size16Up-size s)}
+    → Puts
+        (Slot.reg ∷ Slot.nd ∷ Slot.mask ∷ Slot.vvvv ∷ rmSlots)
+        (DecGeneralField.promotedMove c s)
+        (Move.cmovcc c s (Ndd.into dst other) src)
+        (Operands-join [ EncField.regGpr other, EncField.nd, EncField.vvvvGpr dst,
+          EncField.rm {sz = Size-Size16Up-size s} src ])
+unfolding rules DecGeneralField.promotedMove
+Puts-promotedMove_into {c} {s} {dst} {other} =
+    Steps-to
+      (Puts-next _ Puts-regGpr (
+        Puts-next _ Puts-nd_on
+          (Puts-over _ Puts-nf_off (Puts-next _ Puts-vvvvGpr (Puts-next _ Puts-rm Steps-done)))))
+      refl
+
+pub Puts-promotedMove_select :
+    {c : Cond} {s : Size16Up} {dst other : Gpr} {src : RegMem (Size-Size16Up-size s)}
+    → Puts
+        (Slot.reg ∷ Slot.nd ∷ Slot.mask ∷ Slot.vvvv ∷ rmSlots)
+        (DecGeneralField.promotedMove c s)
+        (Move.cfcmovcc c s (CfcmovOperands.select dst other src))
+        (Operands-join [ EncField.regGpr other, EncField.nd, EncField.nf, EncField.vvvvGpr dst,
+          EncField.rm {sz = Size-Size16Up-size s} src ])
+unfolding rules DecGeneralField.promotedMove
+Puts-promotedMove_select {c} {s} {dst} {other} =
+    Steps-to
+      (Puts-next _ Puts-regGpr (
+        Puts-next _ Puts-nd_on
+          (Puts-next _ Puts-nf_on (Puts-next _ Puts-vvvvGpr (Puts-next _ Puts-rm Steps-done)))))
+      refl
+
+pub Puts-multiplyBy_plain :
+    {o : Operands} {s : Size16Up} {dst : Gpr} (m : (sz : Size) → DecodeM (Bits (Size-bits sz)))
+    {src : RegMem (Size-Size16Up-size s)} {v : Bits (Size-Size16Up-bits s)} {e : FlagEffect}
+    (h : Puts immSlots (m (Size-Size16Up-size s)) v o)
+    → Puts
+        (Slot.nd ∷ Slot.reg ∷ Slot.imm ∷ Slot.mask ∷ rmSlots)
+        (DecGeneralField.multiplyBy m s)
+        (Arithmetic.imulImm s dst src v e)
+        (Operands-join [ EncField.regGpr dst, EncField.rm {sz = Size-Size16Up-size s} src, o,
+          EncField.flagEffect e ])
+unfolding rules DecGeneralField.multiplyBy
+Puts-multiplyBy_plain {s} {dst} m {src} {v} h =
+    Steps-to
+      (Puts-over _ Puts-nd_off (
+        Puts-next _ Puts-regGpr
+          (Puts-next _ Puts-rm (Puts-next _ h (Puts-next _ Puts-flagEffect Steps-done)))))
+      refl
+
+pub Puts-multiplyBy_zu :
+    {o : Operands} {dst : Gpr} (m : (sz : Size) → DecodeM (Bits (Size-bits sz)))
+    {src : RegMem Size.b16} {v : Bits 16} {e : FlagEffect} (h : Puts immSlots (m Size.b16) v o)
+    → Puts
+        (Slot.nd ∷ Slot.reg ∷ Slot.imm ∷ Slot.mask ∷ rmSlots)
+        (DecGeneralField.multiplyBy m Size16Up.b16)
+        (Arithmetic.imulzu dst src v e)
+        (Operands-join [ EncField.nd, EncField.regGpr dst, EncField.rm {sz = Size.b16} src, o,
+          EncField.flagEffect e ])
+unfolding rules DecGeneralField.multiplyBy
+Puts-multiplyBy_zu {dst} m {src} {v} h =
+    Steps-to
+      (Puts-next _ Puts-nd_on (
+        Puts-next _ Puts-regGpr
+          (Puts-next _ Puts-rm (Puts-next _ h (Puts-next _ Puts-flagEffect Steps-done)))))
+      refl
+
+pub Puts-setOrSetzu_set : {c : Cond} {x : RegMem Size.b8}
+    → Puts
+        (Slot.nd ∷ Slot.low ∷ Slot.low16 ∷ rmSlots)
+        DecGeneralField.setOrSetzu
+        (BitOps.setcc c x)
+        (Operands-join [ EncField.cond c, EncField.rm {sz = Size.b8} x ])
+unfolding rules DecGeneralField.setOrSetzu
+Puts-setOrSetzu_set {c} =
+    Steps-to
+      (Puts-over _ Puts-nd_off
+        (Steps-peek _ λ _. Puts-next _ Puts-cond (Puts-next _ Puts-rm Steps-done)))
+      refl
+
+pub Puts-setOrSetzu_zu : {c : Cond} {dst : Gpr}
+    → Puts
+        (Slot.nd ∷ Slot.low ∷ Slot.low16 ∷ inRmSlots)
+        DecGeneralField.setOrSetzu
+        (BitOps.setzucc c dst)
+        (Operands-join [ EncField.nd, EncField.cond c, EncField.rmGpr dst ])
+unfolding rules DecGeneralField.setOrSetzu
+Puts-setOrSetzu_zu {c} =
+    Puts-bind _ Puts-nd_on
+      (Steps-ifReg _ (Puts-next _ Puts-cond (Puts-next _ Puts-rmGpr Steps-done)) refl) refl
+
+pub Puts-exchanged : {sz : Size} {x : RegMem sz}
+    → Puts rmSlots (DecGeneralField.exchanged {sz = sz}) x (EncGeneralField.exchanged {sz = sz} x)
+unfolding rules DecGeneralField.exchanged EncGeneralField.exchanged EncField.rm DecField.rm
+Puts-exchanged {sz} {x = RegMem.reg _} =
+    Steps-ifReg _ (Puts-one (Puts-orReg RegMem.mem (Puts-map RegMem.reg Puts-rmReg))) refl
+Puts-exchanged {sz} {x = RegMem.mem a} =
+    Steps-ifMem (DecField.rm {sz = sz})
+      (Puts-over _ (Puts-consume PrefixField.lock) (Puts-one (Puts-orMem _ RegMem.mem a))) refl
+
+pub Puts-farConstant : {sz : Size} {x : FarPointer sz}
+    → Puts immSlots (DecGeneralField.farConstant sz) x (EncGeneralField.farConstant {sz = sz} x)
+unfolding rules DecGeneralField.farConstant EncGeneralField.farConstant
+Puts-farConstant {sz} {x = FarPointer.imm _ offset} =
+    Steps-to
+      (Puts-next _ (Puts-unsigned (size_bytes sz)) (Puts-next _ (Puts-unsigned refl) Steps-done))
+      refl
+Puts-farConstant {x = FarPointer.mem _} = Puts-impossible refl
+
+pub Puts-stackPos :
+    {i : StackPos} → Puts inRmSlots DecSystemField.stackPos i (EncSystemField.stackPos i)
+unfolding rules DecSystemField.stackPos EncSystemField.stackPos
+Puts-stackPos = Puts-map _ Puts-rmBits

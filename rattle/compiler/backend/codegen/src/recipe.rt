@@ -1,292 +1,188 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The definitions that hold recipes.
+//! The verdict looks only for what an item's MIR names, so its recipe must name nothing else.
 
-ghost {
-  from Rattle.codegen.specs.Internal.Definitions use
-    Adds, HasImplRecipe, HasRecipe, HasStaticRecipe, HasTables, HasTypeRecipe, MakesTables,
-    with_globals
-};
 ghost { from Rattle.codegen.specs.Internal.Index use Every };
-ghost { from Rattle.codegen.specs.Internal.Names use IsNamedOrUsed, NamesOwn };
-ghost { from Rattle.mir.specs.Items use impl_of, static_of, type_definition_of };
+ghost {
+  from Rattle.codegen.specs.Internal.Names use
+    IsHeadOf, IsListed, IsNamedOrUsed, IsUsed, NamesOnly, StartsAtLabel, StartsWith, heads_of
+};
+ghost { from Rattle.mir.specs.Bodies use body_of };
+ghost { from Rattle.mir.specs.Meaning use term_of };
+ghost { from Rattle.mir.types use body-Statement as Statement_variants_ };
 ghost { from RattleLemmas.Results use IfOk };
+ghost { from RattleTables.Table use IsIn };
+ghost { from std.List use map };
 
-use crate::define::define;
-use crate::{fills, pointed, references};
 use base::ItemId;
-use layout::Layouts;
-use mir::{Function, Generics, Impl, List, Static, TypeDefinition};
-use object::{Contents, Declaration, Definition, Pointer, Symbol};
-use recipes::{Reference, Slots, Use, Written};
+use mir::{Body, Entry, List, Statement, Term};
+use recipes::{Reference, Use};
 use x64_backend::Refusal;
 
-/// Adds a function's recipe, its scopes' and a plain function's slots, for an unproved build. Without
-/// `has_thunk`, no descriptor can be made for it.
+/// `own` is the function whose thunk or descriptor it may name.
 #[never_panics]
-pub fn define_tables(
-    declared: &Declaration,
-    id: ItemId,
-    generics: &Generics<'_>,
-    slots: &Slots,
-    has_thunk: bool,
-    scratch: &mut recipes::Scratch,
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal> {
-    for index in 0..slots.scope_count() {
-        let scope = recipes::scope_recipe(generics, slots, index)?;
-        define_recipe(declared, slots.scope_id(index)?, scope, false, out)?;
-    }
-
-    if !has_thunk && !slots.has_steps() {
-        return Ok(());
-    }
-
-    let recipe = recipes::function_recipe(id, generics, slots, has_thunk, &[], scratch)?;
-    define_recipe(declared, id, recipe, has_globals(generics, slots), out)
-}
-
-/// The same, for a proved build.
-#[never_panics]
-pub(crate) fn define_proved_tables(
-    declared: &Declaration,
-    id: ItemId,
-    function: &Function<'_>,
-    slots: &Slots,
-    has_thunk: bool,
-    uses: &[Use],
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    ensures {
-        IfOk result
-          λ _. Adds out.old out.new (HasTables id function.now slots.now has_thunk uses.now)
-    }
-{
-    let mut scratch = recipes::Scratch::new();
-    let generics = &function.generics;
-    let recipe = recipes::function_recipe(id, generics, slots, has_thunk, uses, &mut scratch)?;
-    check_names_using(
-        recipe.references.as_slice(),
-        uses,
-        function,
-        slots.has_steps(),
-        own(has_thunk, id),
-    )?;
-
-    let is_global = has_globals(&function.generics, slots);
-    define_recipe(declared, id, recipe, is_global, out)?;
-    Ok(())
-}
-
-#[never_panics]
-fn has_globals(generics: &Generics<'_>, slots: &Slots) -> bool
-    ensures { result ≡ with_globals generics.now.parameter_count slots.now }
-{
-    both(generics.parameter_count == 0, slots.has_steps())
-}
-
-#[never_panics]
-fn both(first: bool, second: bool) -> bool
-    ensures { result ≡ first && second }
-{
-    first && second
-}
-
-#[never_panics]
-fn own(has_thunk: bool, id: ItemId) -> Option<ItemId>
-    ensures { result ≡ cond has_thunk (Some id) None }
-{
-    if has_thunk { Some(id) } else { None }
-}
-
-#[never_panics]
-fn check_names_using(
-    all: &[Reference],
-    uses: &[Use],
-    function: &Function<'_>,
-    has_steps: bool,
+pub(crate) fn check<'a>(
+    references: &[Reference],
+    terms: &List<'a, Term<'a>>,
+    functions: &[ItemId],
     own: Option<ItemId>,
 ) -> Result<(), Refusal>
-    ensures {
-        IfOk result λ _.
-          (named : _) × NamesOwn function.now own named has_steps
-          × Every (IsNamedOrUsed named uses.now) all.now
-    }
+    ensures { IfOk result λ _. NamesOnly (map term_of terms.now) functions.now own references.now }
 {
-    if uses.len() == 0 {
-        check_names(all, function, has_steps, own)?;
-        return Ok(());
-    }
-    let named = references::without_copies(all, uses);
-    check_names(named.as_slice(), function, has_steps, own)?;
-    Ok(())
-}
+    let types = heads(terms.clone(), false);
+    let impls = heads(terms.clone(), true);
 
-#[never_panics]
-fn check_names(
-    named: &[Reference],
-    function: &Function<'_>,
-    has_steps: bool,
-    own: Option<ItemId>,
-) -> Result<(), Refusal>
-    ensures { IfOk result λ _. NamesOwn function.now own named.now has_steps }
-{
-    if !has_steps {
-        let (terms, functions) = (List::empty(), Vec::new());
-        references::check(named, &terms, functions.as_slice(), own)?;
-        return Ok(());
-    }
-
-    references::check_entry(&function.entry, function.body.clone())?;
-
-    let mut callees = Vec::new();
-    pointed::add_body(function.body.clone(), &mut callees);
-    references::check(named, &function.generics.terms, callees.as_slice(), own)?;
-    Ok(())
-}
-
-/// The recipe that makes a static's tables, if it holds any.
-#[never_panics]
-pub(crate) fn define_startup(
-    declared: &Declaration,
-    item: &Static<'_>,
-    slots: &Slots,
-    pointers: &[Pointer],
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    ensures {
-        IfOk result λ _.
-          Adds out.old out.new (MakesTables (static_of item.now) slots.now pointers.now)
-    }
-{
-    if pointed::holds_table(&item.initial) {
-        define_static_recipe(declared, item, slots, out)?;
-        return Ok(());
-    }
-    if !fills::has_none(item.id, declared.name(), pointers) {
-        return Err(Refusal::IllTyped);
+    for it in references {
+        if !may_name(*it, types.as_slice(), impls.as_slice(), functions, own) {
+            return Err(Refusal::Unproved);
+        }
     }
     Ok(())
 }
 
+/// All but the thunks of the copies that it uses.
 #[never_panics]
-fn define_static_recipe(
-    declared: &Declaration,
-    item: &Static<'_>,
-    slots: &Slots,
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    ensures {
-        IfOk result
-          λ _. Adds out.old out.new (HasStaticRecipe (static_of item.now) slots.now)
-    }
+pub(crate) fn without_copies(references: &[Reference], uses: &[Use]) -> Vec<Reference>
+    ensures { Every (IsNamedOrUsed result uses.now) references.now }
 {
-    let generics = Generics {
-        parameter_count: 0,
-        terms: item.terms.clone(),
-    };
-    let recipe = recipes::startup_recipe(&generics, slots)?;
-
-    let mut callees = Vec::new();
-    pointed::add_constant(&item.initial, &mut callees);
-    references::check(
-        recipe.references.as_slice(),
-        &item.terms,
-        callees.as_slice(),
-        None,
-    )?;
-    define_recipe(declared, item.id, recipe, true, out)?;
-    Ok(())
+    let mut named = Vec::with_capacity(references.len());
+    for it in references {
+        add_unless_used(*it, uses, &mut named);
+    }
+    named
 }
 
 #[never_panics]
-pub(crate) fn define_type(
-    declared: &Declaration,
-    id: ItemId,
-    item: &TypeDefinition<'_>,
-    layouts: &Layouts<'_>,
-    scratch: &mut recipes::Scratch,
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    ensures {
-        IfOk result λ _.
-          Adds out.old out.new
-            (HasTypeRecipe id (type_definition_of item.now) layouts.now)
-    }
+fn add_unless_used(it: Reference, uses: &[Use], named: &mut Vec<Reference>)
+    ensures keeps { (other : _) → IsIn other named.old → IsIn other named.new }
+    ensures adds { IsNamedOrUsed named.new uses.now it }
 {
-    let recipe = recipes::type_recipe(item, layouts, scratch)?;
-    let functions = Vec::new();
-    references::check(
-        recipe.references.as_slice(),
-        &item.generics.terms,
-        functions.as_slice(),
-        None,
-    )?;
-
-    define_recipe(declared, id, recipe, false, out)?;
-    Ok(())
+    if !is_used(it, uses) {
+        named.push(it);
+    }
 }
 
 #[never_panics]
-pub(crate) fn define_impl(
-    declared: &Declaration,
-    id: ItemId,
-    item: &Impl<'_>,
-    scratch: &mut recipes::Scratch,
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    ensures {
-        IfOk result λ _. Adds out.old out.new (HasImplRecipe id (impl_of item.now))
-    }
+fn is_used(reference: Reference, uses: &[Use]) -> bool
+    ensures { result ≡ true → IsUsed uses.now reference }
 {
-    let recipe = recipes::impl_recipe(item, scratch)?;
-    let mut methods = Vec::new();
-    pointed::add_methods(item.methods.clone(), &mut methods);
-    references::check(
-        recipe.references.as_slice(),
-        &item.generics.terms,
-        methods.as_slice(),
-        None,
-    )?;
-
-    define_recipe(declared, id, recipe, false, out)?;
-    Ok(())
-}
-
-#[never_panics]
-pub fn define_recipe(
-    declared: &Declaration,
-    id: ItemId,
-    recipe: Written,
-    has_globals: bool,
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    ensures { IfOk result λ _. Adds out.old out.new (HasRecipe id recipe has_globals) }
-{
-    let Written { code, globals, .. } = recipe;
-    define(declared, Symbol::Recipe(id), Contents::Code(code), out);
-    if !has_globals {
-        return Ok(());
-    }
-
-    if globals == 0 || globals > u32::MAX as usize {
-        return Err(Refusal::LargeTable);
-    }
-    define(
-        declared,
-        Symbol::Shortcut(id),
-        Contents::Cache(8 * globals as u64, 8),
-        out,
-    );
-    Ok(())
-}
-
-/// Whether this recipe is a scope's, which is no item's.
-#[never_panics]
-pub fn is_scope(recipe: &Definition) -> bool {
-    let Contents::Code(code) = recipe.contents() else {
+    let Reference::Thunk(id) = reference else {
         return false;
     };
-    matches!(code.bytes().get(0), Some(kind) if *kind as u16 == recipes::format::SCOPE_KIND)
+    for it in uses {
+        if it.copy().to_bits() == id.to_bits() {
+            return true;
+        }
+    }
+    false
+}
+
+#[never_panics]
+fn may_name(
+    reference: Reference,
+    types: &[ItemId],
+    impls: &[ItemId],
+    functions: &[ItemId],
+    own: Option<ItemId>,
+) -> bool
+    ensures { result ≡ true → IsListed types.now impls.now functions.now own reference }
+{
+    match reference {
+        Reference::Named(id) => has(types, id),
+        Reference::Impl(id) => has(impls, id),
+        Reference::Function(id) => has(functions, id),
+        Reference::Thunk(id) => is_own(own, id),
+        Reference::Descriptor(id) => is_own(own, id),
+        Reference::Static(_) => true,
+    }
+}
+
+#[never_panics]
+fn has(all: &[ItemId], id: ItemId) -> bool
+    ensures { result ≡ true → IsIn id all.now }
+{
+    for it in all {
+        if it.to_bits() == id.to_bits() {
+            return true;
+        }
+    }
+    false
+}
+
+#[never_panics]
+fn is_own(own: Option<ItemId>, id: ItemId) -> bool
+    ensures { result ≡ true → own ≡ Some id }
+{
+    match own {
+        Some(it) => it.to_bits() == id.to_bits(),
+        None => false,
+    }
+}
+
+#[never_panics]
+fn heads<'a>(mut terms: List<'a, Term<'a>>, of_impls: bool) -> Vec<ItemId>
+    ensures { Every (IsHeadOf (map term_of terms) of_impls) result }
+{
+    let mut ids = Vec::new();
+    while let Some(term) = terms.next() {
+        add_head(term, of_impls, &mut ids);
+    }
+    ids
+}
+
+#[never_panics]
+fn add_head(term: Term<'_>, of_impls: bool, out: &mut Vec<ItemId>)
+    ensures { out.new ≡ out.old ++ heads_of of_impls (term_of term) }
+{
+    match term {
+        Term::Named(id, _) => push_if(!of_impls, id, out),
+        Term::Impl(id, _) => push_if(of_impls, id, out),
+        _ => {}
+    }
+}
+
+#[never_panics]
+fn push_if(test: bool, id: ItemId, out: &mut Vec<ItemId>)
+    ensures { out.new ≡ out.old ++ cond test [ id ] [] }
+{
+    if test {
+        out.push(id);
+    }
+}
+
+/// MIR drops the part of a coroutine that no label reaches, so there must be none.
+#[never_panics]
+pub(crate) fn check_entry(start: &Entry<'_>, body: Body<'_>) -> Result<(), Refusal>
+    ensures { IfOk result λ _. StartsAtLabel start.now (body_of body) }
+{
+    match start {
+        Entry::Start => Ok(()),
+        Entry::Resume(_, _, label_count) => {
+            if first_label(body)? >= *label_count {
+                return Err(Refusal::IllTyped);
+            }
+            Ok(())
+        }
+    }
+}
+
+#[never_panics]
+fn first_label(mut body: Body<'_>) -> Result<u32, Refusal>
+    ensures { IfOk result (StartsWith (body_of body)) }
+{
+    let Some(first) = body.next() else {
+        return Err(Refusal::IllTyped);
+    };
+    label_of(first)
+}
+
+#[never_panics]
+fn label_of(statement: Statement<'_>) -> Result<u32, Refusal>
+    ensures { IfOk result λ it. statement ≡ Statement_variants_.Label it }
+{
+    let Statement::Label(number) = statement else {
+        return Err(Refusal::IllTyped);
+    };
+    Ok(number)
 }

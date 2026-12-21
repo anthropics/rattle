@@ -1,252 +1,286 @@
--- Copyright (c) 2025 David Loeffler. All rights reserved.
+-- Copyright (c) 2022 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Loeffler
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas on integer matrices
---
--- Here we collect some results about matrices over `ℚ` and `ℤ`.
---
--- ## Main definitions and results
---
--- * `Matrix.num`, `Matrix.den`: express a rational matrix `A` as the quotient of an integer matrix
---   by a (non-zero) natural.
+-- # Invertible matrices over a ring with invariant basis number are square.
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.GcdMonoid.Basic use normalized_gcd_monoid_of_strong
-from mathlib.Algebra.GcdMonoid.Nat use Nat-strong_normalized_gcd_monoid
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
-from mathlib.Algebra.GroupWithZero.Divisibility use eq_of_forall_dvd
-from mathlib.Algebra.Ring.Rat use Rat-is_domain
+from mathlib.Algebra.Group.Action.Defs use Monoid-to_mul_action, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Action.Pi use Function-smul_comm_class
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, Monoid-to_semigroup
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.GroupWithZero.Defs use
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.Pi use Pi-Function-has_module
+from mathlib.Algebra.Module.Projective use Module-Projective-of_free
+use mathlib.Algebra.Opposites
+from mathlib.Algebra.Opposites use MulOpposite, ◌ᵐᵒᵖ
+use mathlib.Algebra.Opposites.PreOpposite
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+from mathlib.Base.Notation use ⟦◌⟧
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Data.Fintype.Prod use Prod-fintype
-from mathlib.Data.Matrix.Diagonal use Matrix-has_int_cast, Matrix-has_nat_cast, Matrix-one
-from mathlib.Data.Matrix.Mul use Matrix-has_mul, ◌*ₘ◌
-from mathlib.Data.Rat.Defs use Rat-add_monoid, Rat-semigroup
-from mathlib.Instances.Parts.Data use
-    basics, groups_with_zero, integers, modules, naturals, rationals, ring_homs
-from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add_group, Matrix-add_monoid, Matrix-coded, Matrix-distrib_mul_action,
-    Matrix-mul_action, Matrix-neg, Matrix-smul, Matrix-unwrap-cast, Matrix-zero, ◌ᵀ
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Matrix.Mul use IsStablyFiniteRing, dot_product, ◌*ₘ◌
+from mathlib.Instances.Parts.Ring use
+    basics, fins, linear_maps, matrices, modules, naturals, opposites, orders, semirings
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
+from mathlib.LinearAlgebra.InvariantBasisNumber use
+    InvariantBasisNumber, RankCondition, card-eq_of_LinearEquiv
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, ◌ᵀ
+from mathlib.LinearAlgebra.Matrix.SemiringInverse use Matrix-is_stably_finite_ring
+use mathlib.LinearAlgebra.Matrix.ToLin.IsStablyFiniteRing
+from mathlib.LinearAlgebra.StdBasis use Module-Free-function
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    AddCommGroupWithOne-to_add_group_with_one, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, CharZero,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing-to_non_assoc_comm_ring,
-    CommRing-to_non_unital_comm_ring, Distrib-to_mul, DivisionRing, DivisionRing-to_rat_cast,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_semifield, Int-has_int_cast,
-    IsDomain-to_no_zero_divisors, Monoid-to_mul_action, Nat-comm_monoid_with_zero, Nat-has_nat_cast,
-    Nat-is_cancel_mul_zero, Nat-non_assoc_semiring, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing, NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_assoc_semiring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_group_with_one, Ring-to_semiring, Semifield-to_division_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring, Units-coded,
-    distrib_of_semiring, div-eq-inv-mul, div-eq_iff, dvd_refl, mul-eq-zeroᵖ, mul_assoc, mul_comm,
-    mul_zero_class_of_semiring, one-smul, smul-neg, ℕ↑, ℤ↑, ↑ℤ◌
+use mathlib.Logic.Function.Basic.Injective
 from mathlib.Prelude.Base use
-    Coded, ap, fun_ext, iff_by, is_false, obtain, out_eq, out_ex, refl, ℕ, ℤ, ⇓, 𝟘, 𝟙, -◌, ◌*◌, ◌/◌,
-    ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌
+    Coded, Fin, ap, enc, in_eq, obtain, refl, suppose_not, sym, ℕ, ↔_trans, 𝟙, ◌*◌, ◌↔◌, ◌∙◌, ◌≡◌,
+    ◌≤◌
 from mathlib.Prelude.Basic use
-    AtLeastTwo, DecidableEq, Fintype, Nat-nontrivial, Unique-subsingleton, false-or
-from std.Logic use ◌≢◌
+    DecidableEq, Finite-of_fintype, Fintype, LinearOrder-to_partial_order, Nontrivial, le_of_lt,
+    ne_of_lt, not-le
+from mathlib.RingTheory.Finiteness.Basic use Module-Finite-pi, Module-Finite-self
+from mathlib.RingTheory.OrzechProperty use OrzechProperty
+use mathlib.RingTheory.OrzechProperty.OrzechProperty
 use std.Logic.Iff
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_le
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt, val
+  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Data.Fin.SuccPred.Fin use cast_le-Injective
 mod Finset where
-  pub from mathlib.Algebra.GcdMonoid.Finset.Finset use lcm, lcm-dvd_iff, lcm-eq-zero_iff
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Int where
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use op-sum, unop-sum
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+pub mod InvariantBasisNumber where
+  pub from mathlib.LinearAlgebra.InvariantBasisNumber.InvariantBasisNumber use iff
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use fun_left-Surjective_of_Injective
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use Surjective-of_comp-eq-id, comp, id
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use
+      to_matrix_right', to_matrix_right'-comp, to_matrix_right'-id
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use fun_left
 pub mod Matrix where
-  pub from mathlib.Data.Matrix.Diagonal.Matrix use
-      diagonal-int_cast, diagonal-map, diagonal-nat_cast
-  pub from mathlib.Data.Matrix.Mul.Matrix use map-mul
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use
-      ext, ext_iffᵖ, map-id', map-map, map_apply, smul_apply, unwrap
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use map-one, transpose-one
+  pub from mathlib.Data.Matrix.Mul.Matrix use mul_apply
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, unwrap
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use
+      to_linear_equiv_right'_of_inv, to_linear_map_right', to_linear_map_right'-mul,
+      to_linear_map_right'-one
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, transpose
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-one
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zeroᵖ, cast-ne-zero
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast_ring_hom
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
-mod Rat where
-  pub from mathlib.Algebra.Arithmetic.RatLemmas use
-      den-int_cast, den-nat_cast, num-eq-zeroᵖ, num-int_cast, num-nat_cast
-  pub from mathlib.Algebra.Ring.Rat.Rat use mul-den-eq-num
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast_hom
-  pub from mathlib.Data.Rat.Defs.Rat use den-ne-zero, den-neg-eq-den, num-neg-eq-neg-num
+
+mod Module where
+  pub mod End where
+    pub from mathlib.LinearAlgebra.Matrix.ToLin.Module.End use Injective-of_Surjective-Fin
+
+  pub mod Projective where
+    pub from mathlib.Algebra.Module.Projective.Module.Projective use lifting_property
+
+pub mod MulOpposite where
+  pub from mathlib.Algebra.Opposites.MulOpposite use
+      op, op-mul, op-one, op-zero, unop, unop-mul, unop-one, unop-zero
+
+pub mod RankCondition where
+  pub from mathlib.LinearAlgebra.InvariantBasisNumber.RankCondition use iff, mk
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+  instance pub is_stably_finite_ring_of_orzech_property :
+      ⦃opR : OrzechProperty R⦄ → IsStablyFiniteRing R
+  is_stably_finite_ring_of_orzech_property =
+      IsStablyFiniteRing.iff_Injective_of_Surjective.1
+        λ n. OrzechProperty.Injective-of_Surjective_endomorphism
+
+  instance pub rank_condition_of_is_stably_finite_ring :
+      ⦃sfrR : IsStablyFiniteRing R⦄ ⦃ntR : Nontrivial R⦄ → RankCondition R
+  unfolding DFunLike.coe LinearMap.fun_left
+  rank_condition_of_is_stably_finite_ring = RankCondition.mk λ n m f hf. suppose_not λ nle.
+      let lt = not-le.0 nle in
+      let inj =
+        Injective.of_comp_right
+          (Module.End.Injective-of_Surjective-Fin
+            {f = LinearMap.comp ⦃rhctσ₁₂ = RingHomCompTriple.ids⦄
+              (LinearMap.fun_left R R (Fin.cast_le (le_of_lt lt))) f}
+            (Surjective.comp
+              (LinearMap.fun_left-Surjective_of_Injective R R _
+                (Fin.cast_le-Injective (le_of_lt lt)))
+              hf))
+          hf in
+      obtain (Surjective.unfold (Injective.comp_right_iff_Surjective.0 inj) (Fin.mk n lt))
+        λ a eq. ne_of_lt (Fin.is_lt a) (ap Fin.val eq)
+
+pub mod RankCondition where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    pub iff_le_of_comp-eq-one : RankCondition R ↔ (
+        (n m : ℕ) (f : (Fin n → R) →ₗ⟨ R ⟩ (Fin m → R)) (g : (Fin m → R) →ₗ⟨ R ⟩ (Fin n → R))
+        → f ∘ₗ g ≡ 𝟙
+        → m ≤ n)
+    iff_le_of_comp-eq-one =
+        Iff.trans (iff R) (λ h n m f g e. h n m f (LinearMap.Surjective-of_comp-eq-id g f e),
+          λ h n m f hf. obtain (Module.Projective.lifting_property f LinearMap.id hf) (h n m f))
+
+    pub iff_Matrix : RankCondition R ↔ (
+        (n m : ℕ) (f : Matrix (Fin n) (Fin m) R) (g : Matrix (Fin m) (Fin n) R)
+        → g *ₘ f ≡ 𝟙
+        → m ≤ n)
+    iff_Matrix =
+        Iff.trans iff_le_of_comp-eq-one
+          (λ h n m f g e.
+              h n m (⟦ Matrix.to_linear_map_right' {R = R} {m = Fin n} {n = Fin m} ⟧ f)
+                (⟦ Matrix.to_linear_map_right' {R = R} {m = Fin m} {n = Fin n} ⟧ g)
+                (sym (Matrix.to_linear_map_right'-mul g f)
+                  ∙ ap (λ x. ⟦ Matrix.to_linear_map_right' {R = R} {m = Fin m} {n = Fin m} ⟧ x) e
+                  ∙ Matrix.to_linear_map_right'-one),
+            λ h n m f g e.
+              h n m (⟦ LinearMap.to_matrix_right' {R = R} {m = Fin n} {n = Fin m} ⟧ f)
+                (⟦ LinearMap.to_matrix_right' {R = R} {m = Fin m} {n = Fin n} ⟧ g)
+                (sym (LinearMap.to_matrix_right'-comp g f)
+                  ∙ ap (λ x. ⟦ LinearMap.to_matrix_right' {R = R} {m = Fin m} {n = Fin m} ⟧ x) e
+                  ∙ LinearMap.to_matrix_right'-id))
+
+pub mod InvariantBasisNumber where
+  pub iff_Matrix {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      → InvariantBasisNumber R ↔ (
+          (n m : ℕ) (f : Matrix (Fin n) (Fin m) R) (g : Matrix (Fin m) (Fin n) R)
+          → f *ₘ g ≡ 𝟙
+          → g *ₘ f ≡ 𝟙
+          → n ≡ m)
+  unfolding LinearEquiv.refl LinearEquiv.trans
+  iff_Matrix {R} =
+      ↔_trans (iff R)
+        (λ h n m f g hfg hgf. h n m (
+            LinearEquiv.symm
+              (Matrix.to_linear_equiv_right'_of_inv {M = f} {M' = g} (in_eq hfg) (in_eq hgf))),
+          λ h n m e.
+            h n m (⟦ LinearMap.to_matrix_right' {R = R} {m = Fin n} {n = Fin m} ⟧ e.to_linear_map)
+              (⟦ LinearMap.to_matrix_right' {R = R} {m = Fin m} {n = Fin n} ⟧
+                (LinearEquiv.symm e).to_linear_map)
+              (sym (
+                  LinearMap.to_matrix_right'-comp e.to_linear_map
+                    (LinearEquiv.symm e).to_linear_map)
+                ∙ (λ i.
+                    ⟦ LinearMap.to_matrix_right' {R = R} {m = Fin n} {n = Fin n} ⟧
+                      (LinearEquiv.self_trans_symm e i).to_linear_map)
+                ∙ LinearMap.to_matrix_right'-id {R = R} {m = Fin n})
+              (sym (
+                  LinearMap.to_matrix_right'-comp (LinearEquiv.symm e).to_linear_map
+                    e.to_linear_map)
+                ∙ (λ i.
+                    ⟦ LinearMap.to_matrix_right' {R = R} {m = Fin m} {n = Fin m} ⟧
+                      (LinearEquiv.symm_trans_self e i).to_linear_map)
+                ∙ LinearMap.to_matrix_right'-id {R = R} {m = Fin m}))
+
+pub mod MulOpposite where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    -- The rank condition is left-right symmetric. Note that the strong rank condition
+    -- is not left-right symmetric, see Remark (1.32) in §1.1D of [lam_1999].
+    pub RankCondition-iff : RankCondition (R ᵐᵒᵖ) ↔ RankCondition R
+    unfolding DFunLike.coe Equiv.refl Matrix.map Matrix.of Matrix.transpose
+    RankCondition-iff =
+        (λ h.
+            RankCondition.iff_Matrix.1 λ n m f g e. RankCondition.iff_Matrix.0 h n m _ _ (o f g e),
+          λ h.
+            RankCondition.iff_Matrix.1 λ n m f g e. RankCondition.iff_Matrix.0 h n m _ _ (u f g e))
+      where
+        o : {n m : ℕ} (f : Matrix (Fin n) (Fin m) R) (g : Matrix (Fin m) (Fin n) R)
+            → g *ₘ f ≡ 𝟙
+            → (Matrix.map f op) ᵀ *ₘ (Matrix.map g op) ᵀ ≡ 𝟙
+        o f g e =
+            Matrix.ext (λ i k.
+              Matrix.mul_apply
+                {M = λ x x'. Opposites.MulOpposite.wrap (PreOpposite.op' (Matrix.unwrap f x' i))}
+                {N = λ x x'. Opposites.MulOpposite.wrap (PreOpposite.op' (Matrix.unwrap g k x))}
+                {i = i} {k = k}
+              ∙ Finset.sum_congr refl
+                  (λ j _. sym (op-mul (Matrix.unwrap g k j) (Matrix.unwrap f j i)))
+              ∙ sym (Finset.op-sum Finset.univ λ j. Matrix.unwrap g k j * Matrix.unwrap f j i)
+              ∙ ap op (sym (Matrix.mul_apply {M = g} {N = f} {i = k} {k = i})))
+            ∙ ap (λ M. (Matrix.map M op) ᵀ) e
+            ∙ ap Matrix.transpose (Matrix.map-one op op-zero op-one)
+            ∙ Matrix.transpose-one
+
+        u : {n m : ℕ} (f : Matrix (Fin n) (Fin m) (R ᵐᵒᵖ)) (g : Matrix (Fin m) (Fin n) (R ᵐᵒᵖ))
+            → g *ₘ f ≡ 𝟙
+            → (Matrix.map f unop) ᵀ *ₘ (Matrix.map g unop) ᵀ ≡ 𝟙
+        u f g e =
+            Matrix.ext (λ i k.
+              Matrix.mul_apply
+                {M = λ x x'. (Opposites.MulOpposite.unwrap (Matrix.unwrap f x' i)).unop'}
+                {N = λ x x'. (Opposites.MulOpposite.unwrap (Matrix.unwrap g k x)).unop'} {i = i}
+                {k = k}
+              ∙ Finset.sum_congr refl
+                  (λ j _. sym (unop-mul (Matrix.unwrap g k j) (Matrix.unwrap f j i)))
+              ∙ sym (Finset.unop-sum Finset.univ λ j. Matrix.unwrap g k j * Matrix.unwrap f j i)
+              ∙ ap unop (sym (Matrix.mul_apply {M = g} {N = f} {i = k} {k = i})))
+            ∙ ap (λ M. (Matrix.map M unop) ᵀ) e
+            ∙ ap Matrix.transpose (Matrix.map-one unop unop-zero unop-one)
+            ∙ Matrix.transpose-one
+
+    -- Invariant basis number is left-right symmetric.
+    pub InvariantBasisNumber-iff : InvariantBasisNumber (R ᵐᵒᵖ) ↔ InvariantBasisNumber R
+    unfolding DFunLike.coe Equiv.refl Matrix.map Matrix.of Matrix.transpose MulOpposite dot_product
+    InvariantBasisNumber-iff =
+        (λ x. InvariantBasisNumber.iff_Matrix.1 λ n m f g p q.
+            InvariantBasisNumber.iff_Matrix.0 x n m ((Matrix.map g op) ᵀ) ((Matrix.map f op) ᵀ)
+              (hc f g
+                ∙ ap (λ M. (Matrix.map M op) ᵀ) p
+                ∙ ap ◌ᵀ (Matrix.map-one op refl refl)
+                ∙ Matrix.transpose-one)
+              (hc g f
+                ∙ ap (λ M. (Matrix.map M op) ᵀ) q
+                ∙ ap ◌ᵀ (Matrix.map-one op refl refl)
+                ∙ Matrix.transpose-one),
+          λ x. InvariantBasisNumber.iff_Matrix.1 λ n m f g p q.
+            InvariantBasisNumber.iff_Matrix.0 x n m ((Matrix.map g unop) ᵀ) ((Matrix.map f unop) ᵀ)
+              (hd f g
+                ∙ ap (λ M. (Matrix.map M unop) ᵀ) p
+                ∙ ap ◌ᵀ (Matrix.map-one unop refl refl)
+                ∙ Matrix.transpose-one)
+              (hd g f
+                ∙ ap (λ M. (Matrix.map M unop) ᵀ) q
+                ∙ ap ◌ᵀ (Matrix.map-one unop refl refl)
+                ∙ Matrix.transpose-one))
+      where
+        hc : {k l o : ℕ} (f : Matrix (Fin k) (Fin l) R) (g : Matrix (Fin l) (Fin o) R)
+            → (Matrix.map g op) ᵀ *ₘ (Matrix.map f op) ᵀ ≡ (Matrix.map (f *ₘ g) op) ᵀ
+        hc f g = Matrix.ext λ i j.
+            ap op (Finset.unop-sum Finset.univ λ x. op (Matrix.unwrap f j x * Matrix.unwrap g x i))
+
+        hd : {k l o : ℕ} (f : Matrix (Fin k) (Fin l) (R ᵐᵒᵖ)) (g : Matrix (Fin l) (Fin o) (R ᵐᵒᵖ))
+            → (Matrix.map g unop) ᵀ *ₘ (Matrix.map f unop) ᵀ ≡ (Matrix.map (f *ₘ g) unop) ᵀ
+        hd f g =
+            Matrix.ext λ i j.
+              sym (Finset.unop-sum Finset.univ λ x. Matrix.unwrap f j x * Matrix.unwrap g x i)
+
+    instance pub rank_condition : ⦃rcR : RankCondition R⦄ → RankCondition (R ᵐᵒᵖ)
+    rank_condition = grind RankCondition-iff
+
+    instance pub invariant_basis_number :
+        ⦃ibnR : InvariantBasisNumber R⦄ → InvariantBasisNumber (R ᵐᵒᵖ)
+    invariant_basis_number = grind InvariantBasisNumber-iff
+
+pub from MulOpposite use
+    rank_condition as MulOpposite-rank_condition,
+    invariant_basis_number as MulOpposite-invariant_basis_number
 
 pub mod Matrix where
-  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    -- ## Casts
-    --
-    -- These results are useful shortcuts because the canonical casting maps out of `ℕ`, `ℤ`, and
-    -- `ℚ` to suitable types are bare functions, not ring homs, so we cannot apply `Matrix.map-mul`
-    -- directly to them.
+  pub square_of_invertible {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {m : Type κ} ⦃cm : Coded m⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄
+      ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      ⦃ibnR : InvariantBasisNumber R⦄ (M : Matrix n m R) (N : Matrix m n R) (h : M *ₘ N ≡ 𝟙)
+      (h' : N *ₘ M ≡ 𝟙)
+      → Fintype.card n ≡ Fintype.card m
+  square_of_invertible {R} M N h h' =
+      card-eq_of_LinearEquiv R (to_linear_equiv_right'_of_inv (enc h') (enc h))
 
-    pub map-mul-nat_cast : ⦃sα : NonAssocSemiring α⦄ (A B : Matrix n n ℕ)
-        → map (A *ₘ B) (ℕ↑ {R = α}) ≡ map A ℕ↑ * map B ℕ↑
-    unfolding DFunLike.coe
-    map-mul-nat_cast A B = map-mul {f = Nat.cast_ring_hom α}
-
-    pub map-mul-int_cast :
-        ⦃rα : NonAssocRing α⦄ (A B : Matrix n n ℤ) → map (A *ₘ B) (ℤ↑ {R = α}) ≡ map A ℤ↑ * map B ℤ↑
-    unfolding DFunLike.coe
-    map-mul-int_cast A B = map-mul {f = Int.cast_ring_hom α}
-
-    pub map-mul-rat_cast : ⦃rα : DivisionRing α⦄ ⦃czα : CharZero α⦄ (A B : Matrix n n ℚ)
-        → map (A *ₘ B) (ℚ↑ {R = α}) ≡ map A ℚ↑ * map B ℚ↑
-    unfolding DFunLike.coe
-    map-mul-rat_cast A B = map-mul {f = Rat.cast_hom α}
-
-  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃ftm : Fintype m⦄
-      ⦃ftn : Fintype n⦄ where
-    -- ## Denominator of a rational matrix
-
-    -- The denominator of a matrix of rationals (as a `ℕ`, defined as the LCM of the denominators of
-    -- the entries).
-    unfoldable pub den : (A : Matrix m n ℚ) → ℕ
-    unfolding Matrix
-    den A = Finset.lcm Finset.univ λ (P : m × n). Rat.den (A P.0 P.1)
-
-    -- The numerator of a matrix of rationals (a matrix of integers, defined so that
-    -- `num A / den A ≡ A`).
-    unfoldable pub num : (A : Matrix m n ℚ) → Matrix m n ℤ
-    num A = map (ℕ↑ {R = ℚ} (den A) • A) Rat.num
-
-    pub den-ne-zero : (A : Matrix m n ℚ) → den A ≢ 0
-    unfolding den
-    den-ne-zero A h = obtain (Finset.lcm-eq-zero_iff.0 h) λ x hx. Rat.den-ne-zero (A x.0 x.1) hx.1
-
-    pub num-eq-zero_iff : (A : Matrix m n ℚ) → num A ≡ 𝟘 ↔ A ≡ 𝟘
-    unfolding DFunLike.coe Equiv.refl num map of
-    num-eq-zero_iff A = iff_by (
-        simp (← ext_iffᵖ, Rat.num-eq-zeroᵖ, mul-eq-zeroᵖ, Nat.cast-eq-zeroᵖ,
-          is_false (den-ne-zero A), false-or))
-
-    pub den-dvd_iff :
-        {A : Matrix m n ℚ} {r : ℕ} → den A ∣ r ↔ ((i : m) (j : n) → Rat.den (⇓ A i j) ∣ r)
-    unfolding den
-    den-dvd_iff = (λ h i j. Finset.lcm-dvd_iff.0 h (i, j) (Finset.mem-univ _),
-        λ h. Finset.lcm-dvd_iff.1 λ b _. h b.0 b.1)
-
-    pub num-div-den : (A : Matrix m n ℚ) (i : m) (j : n) → ℤ↑ (⇓ (num A) i j) / ℕ↑ (den A) ≡ ⇓ A i j
-    unfolding num ◌∣ᵖ◌
-    num-div-den A i j = obtain (out_ex ((den-dvd_iff {A = A}).0 (dvd_refl _) i j)) λ k hk.
-        rw (map_apply, smul_apply {m = m} {n = n} {α = ℚ} {β = ℚ},
-            mul_comm {G = native.Rat.ℚ} (ℕ↑ (den A)))
-          ((div-eq_iff (Nat.cast-ne-zero.1 (den-ne-zero A))).1 (
-            rw (out_eq hk, Nat.cast-mul, ← mul_assoc, Rat.mul-den-eq-num, ← Int.cast-nat_cast k,
-              ← Int.cast-mul, Rat.num-int_cast)))
-
-    pub inv-denom-smul-num : (A : Matrix m n ℚ) → (ℕ↑ {R = ℚ} (den A)) ⁻¹ • map (num A) ℤ↑ ≡ A
-    unfolding DFunLike.coe Equiv.refl map of
-    inv-denom-smul-num A = ext λ i j. simp (← num-div-den A i j, div-eq-inv-mul {α = ℚ})
-
-    pub den-neg : (A : Matrix m n ℚ) → den (- A) ≡ den A
-    unfolding Matrix
-    den-neg A = eq_of_forall_dvd λ c. Iff.trans den-dvd_iff (
-        Iff.trans
-          (λ h i j. rw Rat.den-neg-eq-den at (h i j), λ h i j. rw Rat.den-neg-eq-den (h i j))
-          (Iff.symm den-dvd_iff))
-
-    pub num-neg : (A : Matrix m n ℚ) → num (- A) ≡ - num A
-    unfolding num
-    num-neg A =
-        rw (den-neg A, smul-neg (ℕ↑ {R = ℚ} (den A)) A)
-          (ext λ i j. unfold DFunLike.coe Equiv.refl map of in Rat.num-neg-eq-neg-num _)
-
-  mod _ {ℓ} {m : Type ℓ} ⦃cm : Coded m⦄ where
-    mod _ {κ} {n : Type κ} ⦃cn : Coded n⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ where
-      pub den-transpose : (A : Matrix m n ℚ) → den (A ᵀ) ≡ den A
-      unfolding DFunLike.coe Equiv.refl of transpose
-      den-transpose A = eq_of_forall_dvd λ c.
-          Iff.trans den-dvd_iff (Iff.trans (λ h j i. h i j, λ h i j. h j i) (Iff.symm den-dvd_iff))
-
-      pub num-transpose : (A : Matrix m n ℚ) → num (A ᵀ) ≡ (num A) ᵀ
-      unfolding DFunLike.coe Equiv.refl Matrix num map of transpose
-      num-transpose A = rw (den-transpose A) refl
-
-      -- ### Compatibility with `map`
-
-      pub den-map-int_cast : (A : Matrix m n ℤ) → den (map A ℤ↑) ≡ 1
-      unfolding DFunLike.coe Equiv.refl map of
-      den-map-int_cast A =
-          Nat.dvd-one.0 (den-dvd_iff.1 λ i j. rw (Rat.den-int_cast (unwrap A i j)) (dvd_refl 1))
-
-      pub num-map-int_cast : (A : Matrix m n ℤ) → num (map A ℤ↑) ≡ A
-      unfolding num
-      num-map-int_cast A =
-          rw (den-map-int_cast A, Nat.cast-one {R = ℚ},
-              one-smul ℚ (map {m = m} {n = n} A (ℤ↑ {R = ℚ})), map-map)
-            (ap (map A) (fun_ext Rat.num-int_cast) ∙ map-id' A)
-
-      pub den-map-nat_cast : (A : Matrix m n ℕ) → den (map A (ℕ↑ {R = ℚ})) ≡ 1
-      unfolding DFunLike.coe Equiv.refl map of
-      den-map-nat_cast A =
-          Nat.dvd-one.0 (den-dvd_iff.1 λ i j. rw (Rat.den-nat_cast (unwrap A i j)) (dvd_refl 1))
-
-      pub num-map-nat_cast : (A : Matrix m n ℕ) → num (map A ℕ↑) ≡ map A ↑ℤ◌
-      unfolding num
-      num-map-nat_cast A =
-          rw (den-map-nat_cast A, Nat.cast-one {R = ℚ},
-              one-smul ℚ (map {ℓ, κ, 0, 0} {m = m} {n = n} A (ℕ↑ {R = ℚ})), map-map)
-            (ap (map A) (fun_ext Rat.num-nat_cast))
-
-    mod _ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ where
-      -- ### Casts from scalar types
-
-      pub den-nat_cast : (a : ℕ) → den {m = m} {n = m} (ℕ↑ a) ≡ 1
-      den-nat_cast a =
-          rw (← diagonal-nat_cast a, ← diagonal-map {f = ℕ↑} Nat.cast-zero) (den-map-nat_cast _)
-
-      pub num-nat_cast : (a : ℕ) → num {m = m} {n = m} (ℕ↑ a) ≡ ℕ↑ a
-      num-nat_cast a =
-          simp (diagonal-map {f = ℕ↑ {R = ℚ}} refl, diagonal-map {f = ℕ↑ {R = ℤ}} refl) at
-            (num-map-nat_cast {n = m} (ℕ↑ a))
-
-      pub den-of_nat : (a : ℕ) ⦃alta : AtLeastTwo a⦄ → den (ℕ↑ {R = Matrix m m ℚ} a) ≡ 1
-      den-of_nat a = den-nat_cast _
-
-      pub num-of_nat : (a : ℕ) ⦃alta : AtLeastTwo a⦄ → num (ℕ↑ {R = Matrix m m ℚ} a) ≡ ℕ↑ a
-      num-of_nat a = num-nat_cast _
-
-      pub den-int_cast : (a : ℤ) → den {m = m} {n = m} (ℤ↑ a) ≡ 1
-      den-int_cast a =
-          rw (← diagonal-int_cast a, ← diagonal-map {f = ℤ↑} Int.cast-zero) (den-map-int_cast _)
-
-      pub num-int_cast : (a : ℤ) → num {m = m} {n = m} (ℤ↑ a) ≡ ℤ↑ a
-      num-int_cast a =
-          simp (diagonal-map {f = ℤ↑ {R = ℚ}} Int.cast-zero) at (num-map-int_cast {n = m} (ℤ↑ a))
-
-    mod _ {κ} {n : Type κ} ⦃cn : Coded n⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ where
-      pub den-zero : den {m = m} {n = n} 𝟘 ≡ 1
-      unfolding DFunLike.coe Equiv.refl map of
-      den-zero = den-map-nat_cast 𝟘
-
-      pub num-zero : num {m = m} {n = n} 𝟘 ≡ 𝟘
-      unfolding DFunLike.coe Equiv.refl map of
-      num-zero = num-map-nat_cast 𝟘
-
-    mod _ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ where
-      pub den-one : den {m = m} {n = m} 𝟙 ≡ 1
-      den-one = den-nat_cast _
-
-      pub num-one : num {m = m} {n = m} 𝟙 ≡ 𝟙
-      num-one = num-nat_cast _
-
--- ── rulesets
-pub ruleset simps = (Matrix.den-transpose, Matrix.num-transpose, Matrix.den-neg, Matrix.num-neg,
-    Matrix.den-map-nat_cast, Matrix.den-map-int_cast, Matrix.num-map-int_cast, Matrix.num-int_cast,
-    Matrix.num-map-nat_cast, Matrix.num-nat_cast, Matrix.num-zero, Matrix.num-of_nat,
-    Matrix.den-nat_cast, Matrix.den-of_nat, Matrix.num-one, Matrix.den-int_cast, Matrix.den-zero,
-    Matrix.den-one)
+-- Nontrivial commutative semirings `R` satisfy the rank condition.
+--
+-- If `R` is moreover a ring, then it satisfies the strong rank condition, see
+-- `comm_ring_strong_rank_condition`. It is unclear whether this generalizes to semirings.
+instance pub rank_condition_of_nontrivial_of_comm_semiring {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ → RankCondition R
+rank_condition_of_nontrivial_of_comm_semiring = rank_condition_of_is_stably_finite_ring

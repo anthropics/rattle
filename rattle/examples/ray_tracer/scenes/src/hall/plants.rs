@@ -1,96 +1,149 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The garden, and what has crept or blown in from it.
+//! What eight centuries have done to each stone.
 
-use crate::hall::building::BAY;
-use crate::hall::grains::{View, away, ball, block, slope};
-use crate::hall::texture::{jitter, noise, wobble};
-use crate::tools::vector::{UP, V, v};
-use optics::Thing;
+use crate::hall::building::{Kind, Part};
+use crate::hall::texture::{cloud, jitter, noise, wobble};
+use crate::tools::curves::{floor, offset, ramp};
+use crate::tools::vector::{V, v};
 
-fn leaf(things: &mut Vec<Thing>, at: V, normal: V, size: f64, color: V, seed: i64) {
-    let length = normal.cross(jitter(seed)).unit();
-    let width = normal.cross(length).unit();
-    for i in -7..8 {
-        for j in -5..6 {
-            let (a, b) = (i as f64 / 7.0, j as f64 / 7.0);
-            if b.abs() <= 0.68 * (1.0 - a * a) * (1.0 - 0.4 * a) {
-                let curl = 0.3 * b * b + 0.25 * wobble(seed).abs() * a * a;
-                let spot = at + (length * a + width * b + normal * curl) * size;
-                let shade = color * (1.0 + 0.3 * noise(spot * 60.0));
-                things.push(ball(spot, 0.115 * size, shade, 0.01));
-            }
-        }
-    }
+/// `face` is 0 in the mortar and 1 on the stone. `joint` is how far off the mortar is.
+#[derive(Clone, Copy)]
+pub struct Stone {
+    pub away: f64,
+    pub kind: Kind,
+    id: i64,
+    joint: f64,
+    face: f64,
+    scar: f64,
+    lime: f64,
 }
 
-fn ivy(things: &mut Vec<Thing>, mut p: V, seed: i64) {
-    let mut heading = UP;
-    for n in 1000 * seed..1000 * seed + 260 + (170.0 * wobble(seed)) as i64 {
-        let normal = slope(p, 0.02).unit();
-        heading = (heading + jitter(n) * 0.25 + v(0.0, 0.04, 0.0)).unit();
-        p = p + heading * 0.008 - normal * (0.5 * (away(p) - 0.005));
-        things.push(ball(p, 0.005, v(0.16, 0.13, 0.1), 0.0));
-        if n % 5 == 0 {
-            let green = v(0.13, 0.2, 0.11).mix(v(0.3, 0.4, 0.18), wobble(n).abs());
-            let facing = (normal + jitter(n + 1) * 0.6 + v(0.0, 0.5, 0.0)).unit();
-            let at = p + normal * 0.05 + jitter(n + 2) * 0.06;
-            leaf(things, at, facing, 0.036 + 0.013 * wobble(n + 3), green, n);
-        }
-    }
-}
-
-fn bough(things: &mut Vec<Thing>, view: View, from: V, reach: V, forks: i64, green: V, seed: i64) {
-    let (tip, radius) = (from + reach, 0.004 + 0.03 * reach.dot(reach));
-    if tip.z < 28.5 && (forks > 2 || view.sees(tip) || view.sees(tip.by(1.0, -1.0, 1.0))) {
-        let bark = v(0.14, 0.12, 0.1);
-        things.extend((0..30).map(|i| ball(from.mix(tip, i as f64 / 30.0), radius, bark, 0.0)));
-        for n in 99 * seed..99 * seed + if forks < 3 { 22 } else { 0 } {
-            let at = from.mix(tip, wobble(n).abs()) + jitter(n) * 0.13;
-            let (blade, shade) = (jitter(-n).unit() * 0.013, green * (1.0 + 0.6 * wobble(-n)));
-            for (i, width) in [(0.0, 0.008), (1.0, 0.011), (2.0, 0.009), (3.0, 0.005)] {
-                things.push(ball(at + blade * i, width, shade, 0.0));
-            }
-        }
-    }
-    for n in 3 * seed..3 * seed + if forks > 0 { 3 } else { 0 } {
-        let next = (reach.unit() + jitter(n) * 0.95).unit() * (0.8 * reach.length());
-        let fork = from.mix(tip, 1.0 - 0.2 * (n % 3) as f64);
-        bough(things, view, fork, next, forks - 1, green, n);
-    }
-}
-
-pub fn plant(things: &mut Vec<Thing>, view: View) {
-    let lawn = v(0.3, 0.32, 0.22);
-    things.push(block(v(-14.0, -1.0, -0.5), v(14.0, -0.06, 28.5), lawn, 0.0));
-    for n in 0..40 {
-        let root = match n {
-            0..=4 => v(2.6 + 0.9 * n as f64, -0.3, 27.3),
-            _ => v(-8.0 + 2.5 * wobble(n), -0.3, 10.5 + 0.35 * n as f64),
-        };
-        let green = v(0.28, 0.36, 0.2).mix(v(0.52, 0.54, 0.26), wobble(n + 50).abs());
-        let size = if n % 5 == 0 {
-            1.45
+pub fn weather(part: Part, p: V) -> Stone {
+    let (long, high, uneven) = match part.kind {
+        Kind::Paving => (0.62, 0.55, 0.009),
+        Kind::Wall => (0.5, 0.25, 0.007),
+        Kind::Brick => (0.27, 0.075, 0.005),
+        _ => (1.0, 0.27, 0.003),
+    };
+    let vary = |x: f64, seed: i64| {
+        if x == 0.0 {
+            0.5
         } else {
-            0.62 + 0.2 * wobble(n + 99)
-        };
-        bough(things, view, root, v(0.0, size, 0.0), 6, green, n + 1);
-    }
-    for n in 0..50 {
-        let root = v(0.15, 0.3, BAY * (3 + n % 3) as f64 + 0.6 * wobble(n + 70));
-        ivy(things, root, n);
-    }
-    // Fallen leaves gather by the windows and in corners.
-    for n in 0..9000 {
-        let p = v(5.0, 0.03, 12.0) + jitter(n).by(5.0, 0.0, 9.0);
-        let sheltered = away(p + v(0.0, 0.3, 0.0)) < 0.27;
-        let chance = 0.02 + 0.25 * noise(p).max(0.0) / p.x + if sheltered { 0.4 } else { 0.0 };
-        if wobble(n + 7).abs() < chance {
-            let at = v(p.x, (p.y - away(p) + 0.006).max(0.0), p.z);
-            let brown = v(0.22, 0.16, 0.12).mix(v(0.55, 0.42, 0.24), wobble(n + 9).abs());
-            let normal = UP + jitter(n + 1) * 0.1;
-            leaf(things, at, normal, 0.033 + 0.012 * wobble(n), brown, n + 2);
+            x + wobble(seed) + 0.3 * noise(v(x, 99.0 * wobble(seed), 0.0))
         }
+    };
+    let row = vary(part.across / high, part.seed) + 0.007 / high * noise(p * 2.5);
+    let course = 1009 * part.seed + floor(row);
+    let place = vary(part.along / long, course);
+    let id = 8 * (1009 * course + floor(place));
+    let joint = (offset(row, 1.0).abs() * high).min(offset(place, 1.0).abs() * long);
+
+    // No two stones come from the same spot in the quarry.
+    let own = p + jitter(id) * 9.0;
+    let chip = 5.0 * uneven * ramp(0.0, 0.9, cloud(own * 11.0, 3));
+    let face = ramp(0.7 * uneven + 0.4 * chip, 0.006 + uneven + chip, joint);
+    let soft = 0.3 * wobble(id + 1) + 0.25 * ramp(1.0, 0.2, p.y);
+    let scar = ramp(0.25, 0.5, cloud(own.by(4.0, 8.0, 4.0), 5) + soft);
+    let tilt = wobble(id + 2) * offset(row + 0.5, 1.0) + wobble(id + 3) * offset(place + 0.5, 1.0);
+    let pits = (0.001 + 0.003 * scar) * cloud(own * 40.0, 2);
+    let relief = uneven * (0.7 * wobble(id + 4) + tilt + 0.5 * noise(own * 7.0))
+        + 0.004 * scar
+        + pits;
+    let lime = if part.kind == Kind::Brick {
+        ramp(0.1, 0.17, cloud(p * 0.8, 6))
+    } else {
+        0.0
+    };
+    let depth = (face * relief + (1.0 - face) * 1.6 * uneven) * (1.0 - 0.8 * lime) - 0.007 * lime;
+    let away = part.away
+        + if part.kind == Kind::Clay {
+            0.2 * depth
+        } else {
+            depth
+        };
+    Stone {
+        away,
+        kind: part.kind,
+        id,
+        joint,
+        face,
+        scar,
+        lime,
+    }
+}
+
+impl Stone {
+    pub fn color(self, p: V) -> V {
+        let (one, other, mortar, spread) = match self.kind {
+            Kind::Paving => (
+                v(0.54, 0.55, 0.54),
+                v(0.64, 0.61, 0.54),
+                v(0.08, 0.1, 0.06),
+                0.3,
+            ),
+            Kind::Brick => (
+                v(0.56, 0.42, 0.35),
+                v(0.66, 0.56, 0.47),
+                v(0.7, 0.68, 0.64),
+                0.27,
+            ),
+            Kind::Clay => (
+                v(0.42, 0.28, 0.22),
+                v(0.47, 0.36, 0.29),
+                v(0.3, 0.2, 0.1),
+                0.1,
+            ),
+            _ => (
+                v(0.70, 0.68, 0.65),
+                v(0.76, 0.69, 0.60),
+                v(0.36, 0.35, 0.33),
+                0.19,
+            ),
+        };
+        let own = p + jitter(self.id) * 9.0;
+        let mottle = 0.17 * cloud(own.by(4.0, 9.0, 4.0), 6) + 0.1 * noise(p * 130.0);
+        let pores = ramp(
+            0.5,
+            0.8,
+            cloud(own.by(40.0, 70.0, 40.0), 2) + 0.25 * noise(own * 5.0),
+        );
+        let grime = 0.1 * self.scar + 0.55 * pores + 0.08 * ramp(0.05, 0.0, self.joint);
+        let body = one.mix(
+            other,
+            0.5 + 0.5 * wobble(self.id + 5) + 0.4 * noise(own * 5.0),
+        );
+        let body = body * (1.0 + spread * wobble(self.id + 6) + mottle - grime);
+        let fresh = (mortar * (1.0 + 0.5 * cloud(p * 2.0, 3))).mix(body, self.face);
+        let washed = fresh.mix(
+            v(0.84, 0.82, 0.78) * (1.0 + 0.2 * cloud(p * 3.0, 5)),
+            0.85 * self.lime,
+        );
+
+        // Rain streaks down from the roof, and damp climbs up from the floor.
+        let blotch = cloud(p * 1.3, 7);
+        let upright = if self.kind == Kind::Paving { 0.0 } else { 1.0 };
+        let streak = ramp(
+            0.0,
+            1.0,
+            0.8 * upright * cloud(p.by(9.0, 0.7, 9.0), 4) + 0.8 * blotch,
+        );
+        let damp = upright * ramp(0.75, 0.05, p.y - 0.5 * blotch);
+        let stained = washed.mix(washed.by(0.48, 0.49, 0.49), streak);
+        let dank = stained.mix(stained.by(0.5, 0.51, 0.46), damp);
+
+        // Lichen and moss follow the damp, and the water leaves a black line.
+        let speckle = cloud(p * 22.0, 5);
+        let lichen = ramp(
+            0.3,
+            0.75,
+            0.7 * speckle + 0.55 * cloud(own * 3.0, 3) + 0.35 * damp,
+        );
+        let moss = upright * ramp(0.17, 0.02, p.y - 0.25 * cloud(p * 4.0, 3) - 0.12 * speckle);
+        let tide = upright * ramp(0.085, 0.035, p.y - 0.03 * blotch - 0.025 * speckle);
+        let spotted = dank * (1.0 - (0.35 + 0.33 * ramp(2.4, 1.0, p.y)) * lichen);
+        let grown = spotted.mix(v(0.05, 0.068, 0.034), 0.9 * moss);
+        grown.mix(v(0.022, 0.024, 0.02) * (1.0 + speckle), 0.97 * tide)
     }
 }

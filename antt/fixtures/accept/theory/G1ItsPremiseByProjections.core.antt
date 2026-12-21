@@ -1,21 +1,16 @@
 -- expect: accept
--- theory: G1, E1
+-- theory: G1, R13, S10
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, "On G1", its premise: field-by-field agreement of tube and cap
--- follows from hcom's own premise, by projections defined with elim and the cap's fields as
--- defaults. Here the second, dependent, projection.
+-- docs/kernel/theory-data.md, row R13, "Marks": the mark is com exactly when the field's raw type
+-- AS WRITTEN mentions an earlier field, also where it does so only inside a redex that discards it.
+-- S10 allows that. (The com's line is written _. B, the β-reduct of the field's type at the
+-- filler.)
 
-data D (A : Type 0) (P : A → Type 0) : Type 0 where
-  nil : D A P
-  mk : (a : A) → (p : P a) → D A P
+data D (A : Type 0) (B : Type 0) : Type 0 where
+  mk : (a : A) → (b : (the (A → Type 0) (λ _. B)) a) → D A B
 
-p1 : (A : Type 0) (P : A → Type 0) (a0 : A) → D A P → A
-p1 = λ A P a0 d. elim D {0} A P (λ _. A) a0 (λ a p. a) d
-
-p2 : (A : Type 0) (P : A → Type 0) (a0 : A) (q0 : P a0) (d : D A P) → P (p1 A P a0 d)
-p2 = λ A P a0 q0 d. elim D {0} A P (λ x. P (p1 A P a0 x)) q0 (λ a p. p) d
-
-row : (A : Type 0) (P : A → Type 0) (a0 : A) (q0 : P a0) (a : A) (p : P a) → Path (P a)
-  (p2 A P a0 q0 (mk a p)) p
-row = λ A P a0 q0 a p. ⟨_⟩ p
+row : (A B : Type 0) (r s : 𝕀) (φ : 𝔽) (a : 𝕀 → A) (b : 𝕀 → B) → Path (D A B)
+  (hcom r s (D A B) [φ ↦ y. mk (a y) (b y)] (mk (a r) (b r)))
+  (mk (hcom r s A [φ ↦ y. a y] (a r)) (hcom r s B [φ ↦ y. coe y s (_. B) (b y)] (coe r s (_. B) (b r))))
+row = λ A B (r s : 𝕀) (φ : 𝔽) a b. ⟨_⟩ hcom r s (D A B) [φ ↦ y. mk (a y) (b y)] (mk (a r) (b r))

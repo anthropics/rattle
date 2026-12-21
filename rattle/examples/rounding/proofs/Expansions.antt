@@ -1,279 +1,543 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Polynomials in a variable s from 0 to 1, whose coefficients are balls. The reals in those may vary with s.
+-- A result that is near its value, and agrees with core's model, is the nearest float once its misses are mended.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
-from Rattle.core.specs.Numbers.Elementary use signed
-from Rattle.rounding.crate.proofs.Balls use
-    Ball, Holds, add, ball, center, counts, embedding, exact, floored, holds_add, holds_mul,
-    holds_opposite, holds_over, holds_zero, lifted, mul, opposite, over, real-add, real-mul, size,
-    unit, with_sign, within_size
-from RattleFloats.Proofs.Real use rat-mul
-from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, to_≡, ◌&◌, ◌✕◌
-from reals.Analysis.Series use
-    Past, divided, divided-suc, divided-zero, partial, partial-suc, partial-zero
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.core.specs.Lemmas.Numbers.Elementary.ArcLaws use
+    In-asin_total, In-atan, sin-asin_total, tan-mul-cos_rat
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use is_true, size_pos, size_val
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use
+    atanh_is_log, exp-acosh, exp-asinh, root_above, root_below, tanh-mul-cosh
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp2-neg-whole
+from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use two_parts
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Powers use cbrt_cubed, log10-mul, log2-mul
+use Rattle.core.specs.Numbers.Elementary as It
+from Rattle.core.specs.Numbers.Elementary use Near32, Outcome, signed
+from Rattle.core.specs.Numbers.Elementary.Angles use acos, asin, tan
+use Rattle.core.specs.Numbers.Elementary.Functions as Functions
+from Rattle.core.specs.Numbers.Elementary.Functions use
+    acosh, asinh, atanh, cbrt, cosh, exp2, ln, sinh
+use Rattle.core.specs.Numbers.Elementary.Models.Arc as Arc
+use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
+use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
+use Rattle.core.specs.Numbers.Elementary.Models.Power as Power
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
+from Rattle.rounding.crate.proofs.Balls use cases, counts, lifted, of_leb, of_not_leb, rat-neg
+from Rattle.rounding.crate.proofs.Cube use no_tie
+from Rattle.rounding.crate.proofs.Curves use
+    Curve, IsOn, Rate, binary, decimal, natural, of_cos, of_cosh, of_exp_m1, of_power, of_sin,
+    of_sinh, of_tan, of_tanh, rate
+from Rattle.rounding.crate.proofs.Ends use IsInReach
+from Rattle.rounding.crate.proofs.Lines use both, never, order
+from Rattle.rounding.crate.proofs.Misses use
+    acos_misses, acosh_misses, asinh_misses, atan_misses, exp2_misses, ln_1p_misses, ln_misses,
+    log10_misses, mended, sinh_misses
+from Rattle.rounding.crate.proofs.Parts use
+    all_mended, direct, inverse, is_lowest, of_angles, runs, test
+from Rattle.rounding.crate.proofs.Runs.Cos use cos_swept
+from Rattle.rounding.crate.proofs.Runs.Cosh use cosh_swept
+from Rattle.rounding.crate.proofs.Runs.Exp use exp_swept
+from Rattle.rounding.crate.proofs.Runs.Exp10 use exp10_swept
+from Rattle.rounding.crate.proofs.Runs.Exp2 use exp2_swept
+from Rattle.rounding.crate.proofs.Runs.ExpM1 use exp_m1_swept
+from Rattle.rounding.crate.proofs.Runs.Sin use sin_swept
+from Rattle.rounding.crate.proofs.Runs.Sinh use sinh_swept
+from Rattle.rounding.crate.proofs.Runs.Tan use tan_swept
+from Rattle.rounding.crate.proofs.Runs.Tanh use tanh_swept
+from Rattle.rounding.crate.proofs.Search use IsNear, signed_twice, signed_within
+from Rattle.rounding.crate.proofs.Settle use
+    IsSwept, Mends, Method, all_pass, mends_argument, mends_value, method, once_mended, size_is
+from Rattle.rounding.crate.proofs.Ties use
+    place, place-is, rounds_between, rounds_but_for_doubt, same_rat, size_of
+from Rattle.rounding.specs use IsSmallAngle, Nearest
+use RattleFloats.Ieee as F
+from RattleFloats.Proofs.Held use abs_cases
+from RattleFloats.Proofs.Real use rat-add, rat_mono, rat_pos
+from RattleFloats.Proofs.Rounds use Rounds-underflow
+from RattleFloats.Rounds use Rounds, real, round_rat
+use RattleFloats.Solve.Rat as S
+from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, to_≡, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from RattleIeee.Float use Float, binary32, canonicalize, fin, inf, is_nan, nan
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from reals.Analysis.Atan use atan, sin-atan
+from reals.Analysis.Exp use exp, exp-add, exp-neg, exp_nonneg
+from reals.Analysis.Pi use In-π/2, cos-π/2-sub, π, π/2
+from reals.Analysis.Sqrt use sqrt
+from reals.Analysis.Trig use cos
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 from reals.Field.CompleteField use
     In, neg, rat, whole, 𝟘, 𝟙, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌-◌ as ◌-ℝ◌, ◌≤±◌, ◌≤◌ as ◌≤ℝ◌
-from reals.Field.Size use mul_cancel, whole-mul, whole-pos, whole-suc, ≤±-mul
-from reals.Rational.Rat use ℚ, ◌//◌
-from reals.Rational.RatLaws use //-mul
-from reals.Solver.Linear use ◌▸◌
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from reals.Rational.Dec use T
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use nat, ℚ, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌//◌, ◌<◌ as ◌<ℚ◌, ◌≤◌ as ◌≤ℚ◌
+from reals.Rational.RatLaws use ≤→leb
+from std.Bool use Bool, cond, false, not, true
+from std.List use []
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Expansion : Type 0
-Expansion = List Ball
+abbrev pub OfValue : (ℝ → Type 0) → Outcome → Type 0
+OfValue P (It.near v) = P v
+OfValue _ _ = Unit
 
-abbrev pub Expands : (s : ℝ) → Expansion → ℝ → Type 1
-Expands _ [] y = y ≡ 𝟘
-Expands s (b ∷ rest) y = (x : ℝ) × (z : ℝ) × Holds b x × Expands s rest z × (y ≡ x +ℝ s *ℝ z)
+abbrev pub Fits : Float → Type 0
+Fits x = T (F.fits binary32 x)
 
-abbrev pub sum : Expansion → Expansion → Expansion
-sum [] q = q
-sum (a ∷ p) [] = a ∷ p
-sum (a ∷ p) (b ∷ q) = add a b ∷ sum p q
+abbrev AtEach : (Float → Outcome) → Method → Type 0
+AtEach outcome f =
+    (x : Float) → Fits x → OfValue (λ v. (is_nan x ≡ false) × Mends f x v) (outcome x)
 
-abbrev pub scaled : Ball → Expansion → Expansion
-scaled _ [] = []
-scaled c (a ∷ p) = mul c a ∷ scaled c p
+pub record Sharpens (outcome : Float → Outcome) (f : Method) : Type 0 where
+  at_each : AtEach outcome f
 
-abbrev pub turned : (is_negative : Bool) → Expansion → Expansion
-turned _ [] = []
-turned n (a ∷ p) = with_sign n a ∷ turned n p
+abbrev pub has_value : Outcome → Bool
+has_value (It.near _) = true
+has_value _ = false
 
-abbrev pub added : Expansion → Ball
-added [] = exact 0
-added (a ∷ p) = add a (added p)
+pub is_nearest : (outcome : Float → Outcome) (f : Method) (x r : Float)
+    → Sharpens outcome f
+    → all_pass (λ x _. has_value (outcome x)) f.misses ≡ true
+    → Fits x
+    → f.is_left_out x ≡ false
+    → Near32 (outcome x) r
+    → (is_nan x ≡ false → canonicalize r ≡ F.rounded binary32 (f.model x))
+    → Nearest (outcome x) (mended f.misses x r)
+is_nearest outcome f x r sharp ordinary own asked close same =
+    go (outcome x) refl (sharp.at_each x own) close
+  where
+    is_special : (o : Outcome)
+        → has_value (outcome x) ≡ false
+        → Nearest o r
+        → Nearest o (mended f.misses x r)
+    is_special o lacks h =
+        once_mended (Nearest o) (λ x _. has_value (outcome x)) x own
+          (λ _ it. absurd (never (sym lacks ∙ it))) f.misses r ordinary λ _. h
 
--- All that is between 0 and the ball.
-unfoldable pub from_zero : Ball → Ball
-from_zero b =
-    let up = b.plus + b.error - b.minus in
-    let down = b.minus + b.error - b.plus in over (ball up down (up + down)) 2
+    go : (o : Outcome)
+        → outcome x ≡ o
+        → OfValue (λ v. (is_nan x ≡ false) × Mends f x v) o
+        → Near32 o r
+        → Nearest o (mended f.misses x r)
+    go It.a_nan e _ = is_special It.a_nan (ap has_value e)
+    go (It.exactly y) e _ = is_special (It.exactly y) (ap has_value e)
+    go (It.near _) _ (number, mends) = mends r asked (same number)
 
-abbrev pub hull : Expansion → Ball
-hull [] = exact 0
-hull (a ∷ p) = add a (from_zero (hull p))
+mod _ (curve : Curve) (swept : IsSwept curve (test curve)) (s : Bool) (m : ℕ) (e : ℤ)
+    (own : Fits (fin s m e)) {v : ℝ} where
+  by_curve :
+      IsOn curve (real (fin s m e)) v
+      → IsInReach curve (real (fin s m e))
+      → Mends (direct curve) (fin s m e) v
+  by_curve =
+      mends_value {curve = curve} {direct = direct curve} {inverse = inverse curve} swept s m e own
+        (all_mended curve)
 
--- Long division, where w holds the divisor's inverse, and guess is near that of its first term.
-abbrev pub quotient : (guess w first : Ball) (rest : Expansion) (terms : ℕ) → Expansion → Expansion
-quotient _ _ _ _ _ [] = []
-quotient _ w _ _ zero (a ∷ p) = [ mul (hull (a ∷ p)) w ]
-quotient guess w first rest (suc n) (a ∷ p) =
-    let near = mul a guess in
-    let q = ball near.minus near.plus 0 in
-    add (opposite q) (mul (add a (mul q first)) w)
-    ∷ quotient guess w first rest n (sum p (scaled q rest))
+  by_inverse :
+      IsOn curve v (real (fin s m e)) → IsInReach curve v → Mends (inverse curve) (fin s m e) v
+  by_inverse =
+      mends_argument {curve = curve} {direct = direct curve} {inverse = inverse curve} swept s m e
+        own (all_mended curve)
 
-mod _ {s : ℝ} where
-  pub same_value : {p : Expansion} {y z : ℝ} → Expands s p y → y ≡ z → Expands s p z
-  same_value {p} h e = subst (Expands s p) e h
+of_number : (P : ℝ → Type 0) (o : Outcome) → OfValue P o → OfValue (λ v. (false ≡ false) × P v) o
+of_number _ It.a_nan _ = tt
+of_number _ (It.exactly _) _ = tt
+of_number _ (It.near _) h = (refl, h)
 
-  pub expands_constant : {b : Ball} {x : ℝ} → Holds b x → Expands s [ b ] x
-  expands_constant {x = x} h = (x, 𝟘, h, refl, ring (reify atom) unfold alike in tt)
+sharpens : (outcome : Float → Outcome) (f : Method)
+    → ((s q : Bool) (p : ℕ) → outcome (nan s q p) ≡ It.a_nan)
+    → OfValue (Mends f (inf false)) (outcome (inf false))
+      × OfValue (Mends f (inf true)) (outcome (inf true))
+    → ((s : Bool) (m : ℕ) (e : ℤ)
+        → Fits (fin s m e)
+        → OfValue (Mends f (fin s m e)) (outcome (fin s m e)))
+    → Sharpens outcome f
+sharpens outcome f at_nan at_infinity at_number = record { at_each = go }
+  where
+    go : AtEach outcome f
+    go (nan s q p) _ =
+        subst (OfValue λ v. (true ≡ false) × Mends f (nan s q p) v) (sym (at_nan s q p)) tt
+    go (inf false) _ = of_number _ _ at_infinity.0
+    go (inf true) _ = of_number _ _ at_infinity.1
+    go (fin s m e) own = of_number _ _ (at_number s m e own)
 
-  pub expands_sum :
-      (p q : Expansion) {y z : ℝ} → Expands s p y → Expands s q z → Expands s (sum p q) (y +ℝ z)
-  expands_sum [] q e k = same_value k (to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt))
-  expands_sum (a ∷ p) [] h e =
-      same_value {p = a ∷ p} h (to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt))
-  expands_sum (_ ∷ p) (_ ∷ q) (x, y, a, h, e) (u, v, b, k, f) = (x +ℝ u, y +ℝ v, holds_add a b,
-      expands_sum p q h k, to_≡ (lin (of_≡ e & of_≡ f) (reify atom) unfold follows in tt))
+-- The first outcome where a is below b.
+if_below : (P : ℝ → Type 0) (a b : ℚ) (first second : Outcome)
+    → (a <ℚ b → OfValue P first)
+    → (rat {R = ℝ} b ≤ℝ rat a → OfValue P second)
+    → OfValue P (cond (Q.ltb a b) first second)
+if_below P a b first second h k = go (Q.leb b a) refl
+  where
+    go : (c : Bool) → Q.leb b a ≡ c → OfValue P (cond (not c) first second)
+    go true e = k (of_leb e)
+    go false e = h λ it. of_not_leb e (rat_mono _ _ it)
 
-  pub expands_scaled : {b : Ball} (p : Expansion) {c y : ℝ}
-      → Holds b c
-      → Expands s p y
-      → Expands s (scaled b p) (c *ℝ y)
-  expands_scaled [] {c} _ e = to_≡ (lin (multiple c (of_≡ e)) (reify atom) unfold follows in tt)
-  expands_scaled (_ ∷ p) {c} k (x, z, a, h, e) = (c *ℝ x, c *ℝ z, holds_mul k a,
-      expands_scaled p k h, to_≡ (lin (multiple c (of_≡ e)) (reify atom) unfold follows in tt))
+before_pole : (P : ℝ → Type 0) (a b : ℚ) (pole : Float) (v : ℝ)
+    → (a <ℚ b → P v)
+    → OfValue P (It.up_to a b pole (It.near v))
+before_pole P a b pole v h =
+    if_below P a b (It.near v) _ h λ _. if_below P b a It.a_nan (It.exactly pole) (λ _. tt) λ _. tt
 
-  pub expands_turned :
-      (n : Bool) (p : Expansion) {y : ℝ} → Expands s p y → Expands s (turned n p) (signed n y)
-  expands_turned false [] e = e
-  expands_turned true [] {y} e =
-      let it : neg y ≡ 𝟘 = to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt) in it
-  expands_turned false (_ ∷ p) (x, z, a, h, e) = (x, z, a, expands_turned false p h, e)
-  expands_turned true (_ ∷ p) {y} (x, z, a, h, e) =
-      let it : neg y ≡ neg x +ℝ s *ℝ neg z =
-        to_≡ (lin (of_≡ e) (reify atom) unfold follows in tt) in
-      (neg x, neg z, holds_opposite a, expands_turned true p h, it)
+at_most : (q : ℚ) (most : ℝ) → rat (Q.abs q) ≤ℝ most → rat q ≤± most
+at_most q most h = elim (abs_cases q) [
+  | inl it ↦
+      lin (h & rat_mono _ _ it.0 & of_≡ (ap (rat {R = ℝ}) it.1)) (reify atom) unfold follows in tt
+  | inr it ↦
+      lin (h & rat_mono _ _ it.0 & of_≡ (ap rat it.1 ∙ rat-neg q)) (reify atom) unfold follows in tt
+]
 
-  holds_share : {b : Ball} {y : ℝ} → In 𝟘 𝟙 s → Holds b y → Holds (from_zero b) (s *ℝ y)
-  unfolding from_zero
-  holds_share {b} {y} inside h =
-      let up = b.plus + b.error - b.minus in
-      let down = b.minus + b.error - b.plus in
-      let between : In (neg (whole down)) (whole up) (whole unit *ℝ y) =
-        lin
-          (h
-            & lifted (b.plus + b.error) (up + b.minus) omega
-            & lifted (b.minus + b.error) (down + b.plus) omega
-            & of_≡ (real-add b.plus b.error)
-            & of_≡ (real-add up b.minus)
-            & of_≡ (real-add b.minus b.error)
-            & of_≡ (real-add down b.plus))
-          (reify atom) unfold follows in tt in
-      holds_over {b = ball up down (up + down)} 2 _ omega (
-        lin
-          (inside.0 ✕ between.0
-            & inside.0 ✕ between.1
-            & inside.1 ✕ counts up
-            & inside.1 ✕ counts down
-            & of_≡ (real-add up down))
-          (reify atom) unfold follows in tt)
+keeps_zero : (outcome : Float → Outcome) (f : Method)
+    → ((s q : Bool) (p : ℕ) → outcome (nan s q p) ≡ It.a_nan)
+    → ((s : Bool) (e : ℤ) → outcome (fin s 0 e) ≡ It.zero_of s)
+    → OfValue (Mends f (inf false)) (outcome (inf false))
+      × OfValue (Mends f (inf true)) (outcome (inf true))
+    → ((s : Bool) (m : ℕ) (e : ℤ)
+        → Fits (fin s (suc m) e)
+        → OfValue (Mends f (fin s (suc m) e)) (outcome (fin s (suc m) e)))
+    → Sharpens outcome f
+keeps_zero outcome f at_nan at_zero at_infinity at_number = sharpens outcome f at_nan at_infinity go
+  where
+    go : (s : Bool) (m : ℕ) (e : ℤ)
+        → Fits (fin s m e)
+        → OfValue (Mends f (fin s m e)) (outcome (fin s m e))
+    go s zero e _ = subst (OfValue (Mends f (fin s 0 e))) (sym (at_zero s e)) tt
+    go s (suc m) e own = at_number s m e own
 
-  pub holds_hull : (p : Expansion) {y : ℝ} → In 𝟘 𝟙 s → Expands s p y → Holds (hull p) y
-  holds_hull [] _ e = subst (Holds (exact 0)) (sym e) holds_zero
-  holds_hull (c ∷ p) inside (_, _, a, h, e) =
-      subst (Holds (hull (c ∷ p))) (sym e)
-        (holds_add a (holds_share inside (holds_hull p inside h)))
+is_number : (r : Float) (s : Bool) (m : ℕ) (e : ℤ) → canonicalize r ≡ fin s m e → r ≡ fin s m e
+is_number (nan _ _ _) _ _ _ h = absurd (subst IsFinite (sym h) tt)
+is_number (inf _) _ _ _ h = h
+is_number (fin _ _ _) _ _ _ h = h
 
-  pub expands_quotient :
-      (guess bound first : Ball) (rest : Expansion) (n : ℕ) (p : Expansion) {b w y : ℝ}
-      → In 𝟘 𝟙 s × Expands s (first ∷ rest) b × Holds bound w × (w *ℝ b ≡ 𝟙)
-      → Expands s p y
-      → Expands s (quotient guess bound first rest n p) (y *ℝ w)
-  expands_quotient _ _ _ _ _ [] {w = w} _ e =
-      to_≡ (lin (multiple w (of_≡ e)) (reify atom) unfold follows in tt)
-  expands_quotient _ _ _ _ zero (a ∷ p) (inside, _, k, _) h =
-      expands_constant (holds_mul (holds_hull (a ∷ p) inside h) k)
-  expands_quotient guess bound first rest (suc n) (a ∷ p) {w = w} known (x, z, own, h, e) =
-      let (_, (u, v, leading, later, split), k, inverse) = known in
-      let it = ball (mul a guess).minus (mul a guess).plus 0 in
-      let q = rat (1 // unit) *ℝ center it in
-      let holds : Holds it q = lin tt (reify atom) unfold follows in tt in
-      (neg q +ℝ (x +ℝ q *ℝ u) *ℝ w, (z +ℝ q *ℝ v) *ℝ w,
-        holds_add (holds_opposite holds) (holds_mul (holds_add own (holds_mul holds leading)) k),
-        expands_quotient guess bound first rest n _ known
-          (expands_sum p (scaled it rest) h (expands_scaled rest holds later)),
-        to_≡ (
-          lin (multiple w (of_≡ e) & multiple (q *ℝ w) (of_≡ split) & multiple q (of_≡ inverse))
-            (reify atom) unfold follows in tt))
+-- ---- Exponentials and logarithms
 
-pub holds_added : (p : Expansion) {y : ℝ} → Expands 𝟙 p y → Holds (added p) y
-holds_added [] e = subst (Holds (exact 0)) (sym e) holds_zero
-holds_added (c ∷ p) {y} (_, _, a, h, e) =
-    let it : Holds (add c (added p)) y =
-      lin (holds_add a (holds_added p h) & of_≡ e) (reify atom) unfold follows in tt in
-    it
+at_lowest :
+    F.rounded binary32 (Exp.exp2 (round_rat binary32 (Q.neg (nat 150)))) ≡ fin false 0 (pos 0)
+at_lowest = unfold runs in refl
 
--- ---- Power series
+grows : (value : ℝ → ℝ) (f : Method)
+    → ((s : Bool) (m : ℕ) (e : ℤ)
+        → Fits (fin s m e)
+        → Mends f (fin s m e) (value (real (fin s m e))))
+    → Sharpens (It.growing value) f
+grows value f = sharpens (It.growing value) f (λ _ _ _. refl) (tt, tt)
 
--- It multiplies by each coefficient, which is 0, 1 or -1.
-abbrev pub Picks : (ℕ → Ball → Ball) → (ℕ → ℚ) → Type 1
-Picks pick c = (k : ℕ) (b : Ball) (x : ℝ) → Holds b x → Holds (pick k b) (rat (c k) *ℝ x)
+logarithm : (r : Rate) (value : ℚ → ℝ)
+    → IsSwept (of_power r) (test (of_power r))
+    → ((q : ℚ) → value q *ℝ rate r ≡ ln q)
+    → Sharpens (It.logarithm value) (inverse (of_power r))
+logarithm r value swept is = sharpens (It.logarithm value) _ (λ _ _ _. refl) (tt, tt) go
+  where
+    go : (s : Bool) (m : ℕ) (e : ℤ)
+        → Fits (fin s m e)
+        → OfValue (Mends (inverse (of_power r)) (fin s m e)) (It.logarithm value (fin s m e))
+    go false zero _ _ = tt
+    go true zero _ _ = tt
+    go true (suc _) _ _ = tt
+    go false (suc m) e own =
+        by_inverse (of_power r) swept false (suc m) e own (ap exp (is _) ∙ exp-ln _ (size_pos m e))
+          tt
 
-abbrev terms : (ℕ → Ball → Ball) → (h : Ball) (count k : ℕ) (term : Ball) → Expansion
-terms _ _ zero _ _ = []
-terms pick h (suc n) k term = pick k term ∷ terms pick h n (suc k) (over (mul term h) (suc k))
+pub exp_is_nearest : Sharpens It.exp (method Exp.exp64 [])
+exp_is_nearest = grows exp _ λ s m e own.
+    by_curve (of_power natural) exp_swept s m e own
+      (ap exp {x = real (fin s m e) *ℝ 𝟙} (ring (reify atom) unfold alike in tt)) tt
 
-abbrev last_term : (size k : ℕ) → ℕ
-last_term _ zero = unit
-last_term m (suc k) = suc (last_term m k * m / (unit * suc k))
+pub exp2_is_nearest : Sharpens It.exp2 (method Exp.exp2 exp2_misses)
+exp2_is_nearest = grows exp2 _ λ s m e own r _ same within.
+    let x = fin s m e in
+    elim (cases (is_lowest x)) [
+      | inr it ↦ by_curve (of_power binary) exp2_swept s m e own refl tt r it same within
+      | inl it ↦
+          let is : val x ≡ Q.neg (nat 150) = same_rat (of_leb (both it).0, of_leb (both it).1) in
+          let (n, size) = size_of s m e own in
+          let positive : 0 < n = elim (order n 0) [
+            | inr more ↦ more
+            | inl least ↦ absurd (
+                lin
+                  (of_≡ (size_is size ∙ ap rat is ∙ rat-neg (nat 150))
+                    & signed_within s (rat (place n)) 𝟘 (
+                        lin (of_≡ (place-is n) & counts n & lifted n 0 least) (reify atom)
+                          unfold follows in tt))
+                  (reify atom) unfold follows in tt)
+          ] in
+          let is_one =
+            sym (size.is_rounded positive) ∙ ap (round_rat binary32) (sym size.is ∙ is) in
+          let value = of_≡ (ap exp2 (ap rat is ∙ rat-neg (nat 150))) & of_≡ (exp2-neg-whole 150) in
+          subst (Rounds binary32 (exp2 (real x)))
+            (sym (
+              ap₂ (mended exp2_misses) is_one (
+                is_number r _ _ _
+                  (same ∙ ap (λ y. F.rounded binary32 (Exp.exp2 y)) is_one ∙ at_lowest))
+              ∙ unfold runs in refl))
+            (Rounds-underflow binary32 _ (lin value (reify atom) unfold follows in tt)
+              (lin value (reify atom) unfold follows in tt))
+    ]
 
-abbrev of_count : (ℕ → Ball → Ball) → (count : ℕ) (factor h : Ball) → Expansion
-of_count pick n factor h =
-    sum [ mul factor (ball 0 0 (2 * last_term (size h) n)) ] (terms pick h n 0 factor)
+pub ln_is_nearest : Sharpens It.ln (method Log.ln64 ln_misses)
+ln_is_nearest =
+    logarithm natural ln exp_swept
+      λ q. let it : ln q *ℝ 𝟙 ≡ ln q = ring (reify atom) unfold alike in tt in it
 
--- The factor times the series of h * s. A large h gets more terms, until they fall.
-unfoldable pub taylor : (ℕ → Ball → Ball) → (degree : ℕ) (factor h : Ball) → Expansion
-taylor pick degree factor h = of_count pick (suc degree + 5 * (size h / unit)) factor h
+pub log2_is_nearest : Sharpens It.log2 (method Log.log2 [])
+log2_is_nearest = logarithm binary Functions.log2 exp2_swept log2-mul
 
-pub shared : (n : ℕ) → whole {R = ℝ} (suc n) *ℝ rat (1 // suc n) ≡ 𝟙
-shared n = to_≡ (
-    lin (of_≡ (sym (rat-mul _ _) ∙ ap rat (//-mul 1 (suc n) omega))) (reify atom)
+pub log10_is_nearest : Sharpens It.log10 (method Log.log10 log10_misses)
+log10_is_nearest = logarithm decimal Functions.log10 exp10_swept log10-mul
+
+pub exp_m1_is_nearest : Sharpens It.exp_m1 (method Exp.exp_m1 [])
+exp_m1_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own. by_curve of_exp_m1 exp_m1_swept s (suc m) e own refl tt
+
+pub ln_1p_is_nearest : Sharpens It.ln_1p (method Log.ln_1p ln_1p_misses)
+ln_1p_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own.
+        let q = val (fin s (suc m) e) in
+        before_pole (Mends (inverse of_exp_m1) (fin s (suc m) e)) (Q.neg Q.𝟙) q (inf true)
+          (Functions.ln_1p q)
+          λ inside.
+            let on : exp (Functions.ln_1p q) -ℝ 𝟙 ≡ rat q = to_≡ (
+              lin
+                (of_≡ (
+                  exp-ln (Q.𝟙 +ℚ q) (λ it. inside (S.lin it (reify atom) unfold follows in tt))
+                  ∙ rat-add Q.𝟙 q))
+                (reify atom) unfold follows in tt) in
+            by_inverse of_exp_m1 exp_m1_swept s (suc m) e own on tt
+
+-- ---- Hyperbolic functions
+
+pub sinh_is_nearest : Sharpens It.sinh (method Exp.sinh sinh_misses)
+sinh_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own. by_curve of_sinh sinh_swept s (suc m) e own refl tt
+
+pub cosh_is_nearest : Sharpens It.cosh (method Exp.cosh [])
+cosh_is_nearest =
+    sharpens It.cosh _ (λ _ _ _. refl) (tt, tt)
+      λ s m e own. by_curve of_cosh cosh_swept s m e own refl tt
+
+pub tanh_is_nearest : Sharpens It.tanh (method Exp.tanh [])
+tanh_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own.
+        by_curve of_tanh tanh_swept s (suc m) e own (tanh-mul-cosh (real (fin s (suc m) e))) tt
+
+-- The inverse of x + root is x - root, or its opposite.
+undone : (u w : ℝ) → exp u *ℝ w ≡ 𝟙 → exp (neg u) ≡ w
+undone u w e = to_≡ (
+    lin (multiple (exp (neg u)) (of_≡ e) & multiple w (of_≡ (exp-neg u))) (reify atom)
       unfold follows in tt)
 
-expands_terms : {pick : ℕ → Ball → Ball} {c : ℕ → ℚ} {by : Ball} {h : ℝ} (factor s : ℝ)
-    → Picks pick c
-    → Holds by h
-    → (n k : ℕ) (term : Ball) (power x : ℝ) → Holds term x
-    → power *ℝ x ≡ factor *ℝ divided k (h *ℝ s)
-    → (y : ℝ) × Expands s (terms pick by n k term) y
-      × (factor *ℝ partial c (k + n) (h *ℝ s) ≡ factor *ℝ partial c k (h *ℝ s) +ℝ power *ℝ y)
-expands_terms {c = c} {h = h} factor s _ _ zero k _ _ _ _ _ =
-    let same = ap (λ j. partial c j (h *ℝ s)) {x = k + 0} {y = k} omega in
-    (𝟘, refl, to_≡ (lin (multiple factor (of_≡ same)) (reify atom) unfold follows in tt))
-expands_terms {c = c} {by} {h} factor s picks step (suc n) k term power x holds is =
-    let share = rat (1 // suc k) in
-    let whole_share = of_≡ (shared k) in
-    let next : Holds (over (mul term by) (suc k)) (share *ℝ x *ℝ h) = holds_over (suc k) _ omega (
-      lin (holds_mul holds step & multiple (x *ℝ h) whole_share) (reify atom)
-        unfold follows in tt) in
-    let (z, rest, e) = expands_terms factor s picks step n (suc k) _ (power *ℝ s) _ next (
-      to_≡ (
-        lin
-          (multiple (share *ℝ h *ℝ s) (of_≡ is)
-            & multiple (factor *ℝ share) (of_≡ (divided-suc k (h *ℝ s)))
-            & multiple (factor *ℝ divided (suc k) (h *ℝ s)) whole_share)
-          (reify atom) unfold follows in tt)) in
-    let same = ap (λ j. partial c j (h *ℝ s)) {x = k + suc n} {y = suc k + n} omega in
-    (rat (c k) *ℝ x +ℝ s *ℝ z, (_, z, picks k term x holds, rest, refl),
-      to_≡ (
-        lin
-          (of_≡ e
-            & multiple factor (of_≡ same)
-            & multiple factor (of_≡ (partial-suc c k (h *ℝ s)))
-            & multiple (rat (c k)) (of_≡ is))
-          (reify atom) unfold follows in tt))
+pub asinh_is_nearest : Sharpens It.asinh (method Log.asinh asinh_misses)
+asinh_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own.
+        let x = real (fin s (suc m) e) in
+        let w = sqrt (x *ℝ x +ℝ 𝟙) -ℝ x in
+        let back = undone (asinh x) w (
+          to_≡ (
+            lin (multiple w (of_≡ (exp-asinh x)) & of_≡ (root_above x)) (reify atom)
+              unfold follows in tt)) in
+        let on : sinh (asinh x) ≡ x =
+          to_≡ (lin (of_≡ back & of_≡ (exp-asinh x)) (reify atom) unfold follows in tt) in
+        by_inverse of_sinh sinh_swept s (suc m) e own on tt
 
-below_last_term : (m k : ℕ)
-    → whole unit *ℝ divided k (rat {R = ℝ} (1 // unit) *ℝ whole m) ≤ℝ whole (last_term m k)
-below_last_term m zero =
-    lin (of_≡ (divided-zero (rat (1 // unit) *ℝ whole m))) (reify atom) unfold follows in tt
-below_last_term m (suc k) =
-    go (last_term m k) (suc k) _ _ omega (below_last_term m k) (divided-suc k _)
+pub acosh_is_nearest : Sharpens It.acosh (method Log.acosh acosh_misses)
+acosh_is_nearest =
+    sharpens It.acosh _ (λ _ _ _. refl) (tt, tt)
+      λ s m e own.
+        let x = real (fin s m e) in
+        if_below (Mends (inverse of_cosh) (fin s m e)) (val (fin s m e)) Q.𝟙 It.a_nan
+          (It.near (acosh x)) (λ _. tt)
+          λ inside.
+            let w = x -ℝ sqrt (x *ℝ x -ℝ 𝟙) in
+            let back = undone (acosh x) w (
+              to_≡ (
+                lin (multiple w (of_≡ (exp-acosh x inside)) & of_≡ (root_below x inside))
+                  (reify atom) unfold follows in tt)) in
+            let on : cosh (acosh x) ≡ x =
+              to_≡
+                (lin (of_≡ back & of_≡ (exp-acosh x inside)) (reify atom) unfold follows in tt) in
+            by_inverse of_cosh cosh_swept s m e own on tt
+
+pub atanh_is_nearest : Sharpens It.atanh (method Log.atanh [])
+atanh_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own.
+        let q = val (fin s (suc m) e) in
+        before_pole (Mends (inverse of_tanh) (fin s (suc m) e)) (Q.abs q) Q.𝟙 (inf (Q.ltb q Q.𝟘))
+          (atanh q)
+          λ inside.
+            let u = atanh q in
+            let is =
+              atanh_is_log q (λ it. inside (at_edge q (inl it)))
+                λ it. inside (at_edge q (inr it)) in
+            let twice =
+              ap exp {x = whole 2 *ℝ u} {y = u +ℝ u} (ring (reify atom) unfold alike in tt)
+              ∙ exp-add u u in
+            let on : rat q *ℝ cosh u ≡ sinh u = to_≡ (
+              lin
+                (multiple (exp (neg u)) (of_≡ is)
+                  & multiple (exp (neg u) *ℝ (𝟙 -ℝ rat q)) (of_≡ twice)
+                  & multiple (exp u *ℝ (𝟙 -ℝ rat q)) (of_≡ (exp-neg u)))
+                (reify atom) unfold follows in tt) in
+            by_inverse of_tanh tanh_swept s (suc m) e own on tt
   where
-    go : (t n : ℕ) (x y : ℝ)
-        → 0 < n
-        → whole unit *ℝ x ≤ℝ whole t
-        → whole n *ℝ y ≡ rat (1 // unit) *ℝ whole m *ℝ x
-        → whole unit *ℝ y ≤ℝ whole (suc (t * m / (unit * n)))
-    go t n x y positive h e = mul_cancel (whole n) _ _ (whole-pos ℝ n positive) (
-        (floored (t * m) (unit * n) (omega only positive)
-          & multiple (whole n) (of_≡ (whole-suc (t * m / (unit * n)))))
-        ▸ simp embedding λ it. lin (it & h ✕ counts m & of_≡ e) (reify atom) unfold follows in tt)
+    at_edge : (q : ℚ) → (Q.𝟙 +ℚ q ≤ℚ Q.𝟘) ⊎ (Q.𝟙 -ℚ q ≤ℚ Q.𝟘) → Q.𝟙 ≤ℚ Q.abs q
+    at_edge q (inl h) = elim (abs_cases q) [
+      | inl it ↦ S.lin (h & it.0 & it.1) (reify atom) unfold follows in tt
+      | inr it ↦ S.lin (h & it.1) (reify atom) unfold follows in tt
+    ]
+    at_edge q (inr h) = elim (abs_cases q) [
+      | inl it ↦ S.lin (h & it.1) (reify atom) unfold follows in tt
+      | inr it ↦ S.lin (h & it.0 & it.1) (reify atom) unfold follows in tt
+    ]
 
-pub expands_taylor :
-    {pick : ℕ → Ball → Ball} {c : ℕ → ℚ} (f : ℝ → ℝ) (degree : ℕ) {a b : Ball} {factor h s : ℝ}
-    → Picks pick c
-    → ((n : ℕ) (x m : ℝ) → x ≤± m → Past m n → f x -ℝ partial c n x ≤± whole 2 *ℝ divided n m)
-    → Holds a factor
-    → Holds b h
-    → In 𝟘 𝟙 s
-    → Expands s (taylor pick degree a b) (factor *ℝ f (h *ℝ s))
-unfolding taylor
-expands_taylor {pick} {c} f degree {a} {b} {factor} {h} {s} picks remains own step inside =
-    let most = size b in
-    let n = suc degree + 5 * (most / unit) in
-    let m = rat (1 // unit) *ℝ whole most in
-    let wide : h ≤± m = lin (within_size step) (reify atom) unfold follows in tt in
-    let past : Past m n =
-      lin
-        (lifted (2 * most) (unit * suc n) omega
-          & of_≡ (real-mul 2 most)
-          & of_≡ (real-mul unit (suc n)))
-        (reify atom) unfold follows in tt in
-    let near =
-      remains n (h *ℝ s) m
-        (lin (≤±-mul h m s 𝟙 wide (lin inside (reify atom) unfold follows in tt)) (reify atom)
-          unfold follows in tt)
-        past in
-    let rest : Holds (ball 0 0 (2 * last_term most n)) (f (h *ℝ s) -ℝ partial c n (h *ℝ s)) =
-      lin (near & below_last_term most n & of_≡ (whole-mul 2 (last_term most n))) (reify atom)
-        unfold follows in tt in
-    let (y, first, e) = expands_terms factor s picks step n 0 a 𝟙 factor own (
-      to_≡
-        (lin (multiple factor (of_≡ (divided-zero (h *ℝ s)))) (reify atom) unfold follows in tt)) in
-    let same = ap (λ j. partial c j (h *ℝ s)) {x = 0 + n} {y = n} omega in
-    same_value
-      (expands_sum [ _ ] (terms pick b n 0 a) (expands_constant (holds_mul own rest)) first)
-      (to_≡ (
-        lin
-          (of_≡ e & multiple factor (of_≡ same) & multiple factor (of_≡ (partial-zero c (h *ℝ s))))
-          (reify atom) unfold follows in tt))
+-- ---- Angles
+
+pub is_small : (x : Float) → IsSmallAngle x → Q.ltb (13 // 2) (Q.abs (val x)) ≡ false
+is_small x h = ap not (is_true _ (≤→leb _ _ h))
+
+in_reach : (f : Float → Float) (x : Float) (v : ℝ)
+    → (real x ≤± rat (13 // 2) → Mends (of_angles f) x v)
+    → Mends (of_angles f) x v
+in_reach f x v h r asked = h (at_most (val x) _ (of_leb (affirmed _ asked))) r asked
+  where
+    affirmed : (b : Bool) → not b ≡ false → b ≡ true
+    affirmed b e = grind_qf
+
+pub sin_is_nearest : Sharpens It.sin (of_angles Trig.sin)
+sin_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own.
+        in_reach Trig.sin (fin s (suc m) e) _ (by_curve of_sin sin_swept s (suc m) e own refl)
+
+pub cos_is_nearest : Sharpens It.cos (of_angles Trig.cos)
+cos_is_nearest =
+    sharpens It.cos _ (λ _ _ _. refl) (tt, tt)
+      λ s m e own. in_reach Trig.cos (fin s m e) _ (by_curve of_cos cos_swept s m e own refl)
+
+pub tan_is_nearest : Sharpens It.tan (of_angles Trig.tan)
+tan_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own.
+        in_reach Trig.tan (fin s (suc m) e) (tan (val (fin s (suc m) e)))
+          (by_curve of_tan tan_swept s (suc m) e own (tan-mul-cos_rat (val (fin s (suc m) e))))
+
+on_unit : (P : ℝ → Type 0) (f : ℝ → ℝ) (q : ℚ)
+    → (In (neg 𝟙) 𝟙 (rat {R = ℝ} q) → P (f (rat q)))
+    → OfValue P (It.on_unit f q)
+on_unit P f q h =
+    if_below P Q.𝟙 (Q.abs q) It.a_nan (It.near (f (rat q))) (λ _. tt) λ it. h (at_most q 𝟙 it)
+
+pub asin_is_nearest : Sharpens It.asin (method Arc.asin [])
+asin_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own.
+        let x = real (fin s (suc m) e) in
+        on_unit (Mends (inverse of_sin) (fin s (suc m) e)) asin (val (fin s (suc m) e)) λ inside.
+          let small : asin x ≤± rat (13 // 2) =
+            lin (In-asin_total x inside & In-π/2) (reify atom) unfold follows in tt in
+          by_inverse of_sin sin_swept s (suc m) e own (sin-asin_total x inside) small
+
+pub acos_is_nearest : Sharpens It.acos (method Arc.acos acos_misses)
+acos_is_nearest =
+    sharpens It.acos _ (λ _ _ _. refl) (tt, tt)
+      λ s m e own.
+        let x = real (fin s m e) in
+        on_unit (Mends (inverse of_cos) (fin s m e)) acos (val (fin s m e)) λ inside.
+          let is : acos x ≡ π/2 -ℝ asin x = unfold acos in refl in
+          let small : acos x ≤± rat (13 // 2) =
+            lin (of_≡ is & In-asin_total x inside & In-π/2) (reify atom) unfold follows in tt in
+          by_inverse of_cos cos_swept s m e own
+            (ap cos is ∙ cos-π/2-sub _ ∙ sin-asin_total x inside) small
+
+quarter_turn :
+    (s : Bool) → Mends (method Arc.atan atan_misses) (inf s) (signed s (rat (2 // 4) *ℝ π))
+quarter_turn false r _ same _ =
+    let it : In (rat (157079632 // 100000000)) (rat (157079633 // 100000000)) (rat (2 // 4) *ℝ π) =
+      lin two_parts (reify atom) unfold follows in tt in
+    subst (Rounds binary32 _)
+      (sym (is_number r false 13176795 (negsuc 22) (same ∙ unfold runs in refl)))
+      (rounds_between _ _ (unfold runs in (refl, refl)) it)
+quarter_turn true r _ same _ =
+    let it : In (rat (Q.neg (157079633 // 100000000))) (rat (Q.neg (157079632 // 100000000)))
+        (neg (rat (2 // 4) *ℝ π)) =
+      lin two_parts (reify atom) unfold follows in tt in
+    subst (Rounds binary32 _)
+      (sym (is_number r true 13176795 (negsuc 22) (same ∙ unfold runs in refl)))
+      (rounds_between _ _ (unfold runs in (refl, refl)) it)
+
+pub atan_is_nearest : Sharpens It.atan (method Arc.atan atan_misses)
+atan_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (quarter_turn false, quarter_turn true)
+      λ s m e own.
+        let x = real (fin s (suc m) e) in
+        let small : atan x ≤± rat (13 // 2) =
+          lin (In-atan x & In-π/2) (reify atom) unfold follows in tt in
+        by_inverse of_tan tan_swept s (suc m) e own (sym (sin-atan x)) small
+
+-- ---- The cube root
+
+pub cbrt_is_nearest : Sharpens It.cbrt (method Power.cbrt [])
+cbrt_is_nearest =
+    keeps_zero _ _ (λ _ _ _. refl) (λ _ _. refl) (tt, tt)
+      λ s m e own r _ _ within.
+        let q = val (fin s (suc m) e) in
+        let u = cbrt (Q.abs q) in
+        rounds_but_for_doubt (signed (Q.ltb q Q.𝟘) u) r within λ doubt.
+          let (n, size) = size_of false (suc m) e unfold F.fits in own in
+          let is = size_val s (suc m) e in
+          let value = of_≡ (ap (rat {R = ℝ}) size.is) & of_≡ (place-is n) in
+          let cubed =
+            cbrt_cubed (Q.abs q) (subst (λ a. Q.𝟘 <ℚ a) (sym is) (size_pos m e)) ∙ ap rat is in
+          let positive : 0 < n = elim (order n 0) [
+            | inr it ↦ it
+            | inl it ↦ absurd (
+                rat_pos _ (size_pos m e)
+                  (lin (value & lifted n 0 it) (reify atom) unfold follows in tt))
+          ] in
+          absurd (
+            no_tie doubt.tie n u doubt.is_tie size.is_float
+              (to_≡ (lin (value & of_≡ cubed) (reify atom) unfold follows in tt)) positive
+              (unsigned _ u doubt.tie (exp_nonneg _) (
+                subst (λ x. IsNear x doubt.tie) (signed_twice doubt.is_negative (Q.ltb q Q.𝟘) u)
+                  doubt.are_near.0)))
+  where
+    unsigned : (s : Bool) (u : ℝ) (t : ℕ) → 𝟘 ≤ℝ u → IsNear (signed s u) t → IsNear u t
+    unsigned false _ _ _ h = h
+    unsigned true u t sign h =
+        let h : IsNear (neg u) t = h in lin (h & sign & counts t) (reify atom) unfold follows in tt
+
+-- ---- No miss is a special case
+
+pub exp2_has_values : all_pass (λ x _. has_value (It.exp2 x)) exp2_misses ≡ true
+exp2_has_values = unfold runs in refl
+
+pub sinh_has_values : all_pass (λ x _. has_value (It.sinh x)) sinh_misses ≡ true
+sinh_has_values = unfold runs in refl
+
+pub ln_has_values : all_pass (λ x _. has_value (It.ln x)) ln_misses ≡ true
+ln_has_values = unfold runs in refl
+
+pub log10_has_values : all_pass (λ x _. has_value (It.log10 x)) log10_misses ≡ true
+log10_has_values = unfold runs in refl
+
+pub ln_1p_has_values : all_pass (λ x _. has_value (It.ln_1p x)) ln_1p_misses ≡ true
+ln_1p_has_values = unfold runs in refl
+
+pub asinh_has_values : all_pass (λ x _. has_value (It.asinh x)) asinh_misses ≡ true
+asinh_has_values = unfold runs in refl
+
+pub acosh_has_values : all_pass (λ x _. has_value (It.acosh x)) acosh_misses ≡ true
+acosh_has_values = unfold runs in refl
+
+pub acos_has_values : all_pass (λ x _. has_value (It.acos x)) acos_misses ≡ true
+acos_has_values = unfold runs in refl
+
+pub atan_has_values : all_pass (λ x _. has_value (It.atan x)) atan_misses ≡ true
+atan_has_values = unfold runs in refl

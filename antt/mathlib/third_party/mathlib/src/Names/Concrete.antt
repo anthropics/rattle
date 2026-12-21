@@ -1,39 +1,39 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Concrete`.
+-- What the library has under `ConcreteCategory`.
 
-pub from mathlib.CategoryTheory.Limits.ConcreteCategory.Basic.Concrete use
-    IsColimit-exists_of_rep_eq, IsColimit-exists_rep, IsColimit-rep_eq_iff_exists,
-    IsColimit-rep_eq_of_exists, IsLimit-ext, Small-sections_of_HasLimit,
-    Surjective-π-app-zero_of_Surjective-map, colimit_exists_of_rep_eq, colimit_exists_rep,
-    colimit_rep_eq_iff_exists, colimit_rep_eq_of_exists, exists_hom-ι-eq_of_IsColimit,
-    from_union-Surjective_of_IsColimit, limit_ext, to_product-Injective_of_IsLimit
-pub from mathlib.CategoryTheory.Limits.ConcreteCategory.WithAlgebraicStructures.Concrete use
-    colimit_no_zero-smul-divisor, colimit_rep_eq-zero
-pub from mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete use
-    IsInitial-iff_empty_of_preserves_of_reflects, IsInitial-of_empty_of_reflects, Pi-map_ext,
-    cokernel_funext, empty_of_IsInitial_of_preserves, multiequalizer_equiv_apply,
-    multiequalizer_ext, prod_equiv_apply_fst, prod_equiv_apply_snd, prod_equiv_symm_apply_fst,
-    prod_equiv_symm_apply_snd, product_equiv_apply_apply, product_equiv_symm_apply_π,
-    pullback_mk-fst, pullback_mk-snd, pullback_mk_surjective, unique_of_terminal_of_preserves,
-    unique_to_type_terminal, wide_pullback_ext, wide_pullback_ext', wide_pushout_exists_rep,
-    wide_pushout_exists_rep'
-unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete use
-    multiequalizer_equiv, multiequalizer_equiv_aux, prod_equiv, product_equiv, pullback_equiv,
-    pullback_mk, terminal_equiv, terminal_iff_unique, terminal_of_unique_of_reflects
+pub from mathlib.CategoryTheory.ConcreteCategory.Basic use ConcreteCategory
+pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory use
+    coded, coe-comp, coe-id, coe_ext, comp_apply, congr_arg, congr_hom, ext, ext_apply, ext_iff,
+    hom-Bijective, hom-Injective, hom-Surjective, hom-of_hom, hom_ext, hom_ext_iff, id_apply,
+    of_hom-hom
+unfoldable pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory use hom_equiv
+pub from mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory use
+    Bijective-of_IsIso, Epi-iff_Surjective_of_preserves_pushout, Epi-of_Surjective,
+    Injective-of_Mono_of_preserves_pullback, IsIso-iff_Bijective,
+    Mono-iff_Injective_of_preserves_pullback, Mono-of_Injective,
+    Surjective-of_Epi_of_preserves_pushout, epi, forget₂_preserves_epimorphisms,
+    forget₂_preserves_monomorphisms, has_functorial_surjective_injective_factorization,
+    injective-eq-monomorphisms, injective-eq-monomorphisms_iff, injective-le-monomorphisms, mono,
+    surjective-eq-epimorphisms, surjective-eq-epimorphisms_iff, surjective-le-epimorphisms
+unfoldable pub from mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory use
+    functorial_surjective_injective_factorization_data
+pub from mathlib.CategoryTheory.ConcreteCategory.Forget.ConcreteCategory use
+    forget-map-eq-of_hom, forget₂-comp_apply
+pub from mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory use
+    FunctorialSurjectiveInjectiveFactorizationData, HasFunctorialSurjectiveInjectiveFactorization,
+    HasFunctorialSurjectiveInjectiveFactorizationᵖ, HasSurjectiveInjectiveFactorization,
+    HasSurjectiveInjectiveFactorizationᵖ
+pub mod FunctorialSurjectiveInjectiveFactorizationData where
+  pub from mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory.FunctorialSurjectiveInjectiveFactorizationData use
+      coded
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.multiequalizer_equiv_apply,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.prod_equiv_apply_fst,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.prod_equiv_apply_snd,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.prod_equiv_symm_apply_fst,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.prod_equiv_symm_apply_snd,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.product_equiv_apply_apply,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.product_equiv_symm_apply_π,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.pullback_mk-fst,
-      mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.pullback_mk-snd)
+pub ruleset simps = (mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory.hom-of_hom,
+    mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory.of_hom-hom)
 
-pub ruleset unmarked =
-    (mathlib.CategoryTheory.Limits.Shapes.ConcreteCategory.Concrete.unique_to_type_terminal)
+pub ruleset unmarked = (mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.epi,
+    mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.forget₂_preserves_epimorphisms,
+    mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.forget₂_preserves_monomorphisms,
+    mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory.mono)

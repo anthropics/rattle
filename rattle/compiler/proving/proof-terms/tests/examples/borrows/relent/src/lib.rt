@@ -1,126 +1,101 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-fn touch(_: &mut [u8]) {}
+//! References, joins and loops, over scalars only.
 
-#[partial]
-fn lent_anew(all: &mut [u8], again: bool)
-    ensures { length all.new ≡ length all.old }
+fn set(target: &mut u8, value: u8)
+    ensures { target.new ≡ value }
 {
-    let mut part = &mut *all;
-    while again {
-        touch(part);
-        part = &mut *all;
-    }
-    touch(part);
+    *target = value;
 }
 
-fn lent_on_one_path(all: &mut [u8], again: bool) -> usize
-    ensures { result ≡ length all.old }
+fn swap(left: &mut u8, right: &mut u8)
+    ensures first { left.new ≡ right.old }
+    ensures second { right.new ≡ left.old }
 {
-    let mut part = &mut *all;
-    if again {
-        touch(part);
-        part = &mut *all;
-    }
-    touch(part);
-    all.len()
+    let kept = *left;
+    *left = *right;
+    *right = kept;
 }
 
-/// `part` is in memory, so the other path and the loop have it too, with no value and no length.
-#[partial]
-fn set_on_one_path<'a>(mut all: &'a mut [u8], other: &'a mut [u8], again: bool) {
-    let part;
-    if again {
-        part = other;
-        let _address = &part;
-        all = part;
-    }
-    while again {
-        touch(all);
-    }
-}
-
-fn passed_on(all: &mut [u8])
-    ensures { length all.new ≡ length all.old }
+fn through_a_local(start: u8, value: u8) -> u8
+    ensures { result ≡ value }
 {
-    touch(all);
+    let mut place = start;
+    let reference = &mut place;
+    *reference = value;
+    place
 }
 
-fn written_and_lent(all: &mut [u8]) {
-    let (mut index, count) = (0, all.len());
-    while index < count {
-        if index == 0 {
-            touch(all);
-        } else {
-            all[index] = 0;
+fn pick<'a>(is_left: bool, left: &'a mut u8, right: &'a mut u8) -> &'a mut u8
+    ensures { result.old ≡ cond is_left left.old right.old }
+{
+    if is_left { left } else { right }
+}
+
+fn clear_one(is_left: bool, start: u8) -> u8
+    ensures { result ≡ cond is_left 0 start }
+{
+    let mut left = start;
+    let mut right = start;
+    let chosen = if is_left { &mut left } else { &mut right };
+    *chosen = 0;
+    left
+}
+
+fn redirect<'a, 'b>(outer: &'a mut &'b mut u8, other: &'b mut u8) -> &'a mut u8
+    ensures written { outer.old.new ≡ 1 }
+    ensures found { result.old ≡ other.old }
+{
+    let earlier = &mut **outer;
+    *outer = other;
+    *earlier = 1;
+    &mut **outer
+}
+
+fn out_of_order(start: u8) -> u8
+    ensures { result ≡ 2 }
+{
+    let mut first = start;
+    let mut second = start;
+    let one = &mut first;
+    let two = &mut second;
+    set(one, 2);
+    let seen = first;
+    set(two, seen);
+    second
+}
+
+#[total]
+fn drain(count: &mut u8)
+    ensures { count.new ≡ 0 }
+{
+    while *count > 0 {
+        *count -= 1;
+    }
+}
+
+fn alternate(turns: u8) -> u8 {
+    let mut left = 0;
+    let mut right = 0;
+    let mut current = &mut left;
+    let mut turn = 0;
+    while turn < turns {
+        *current = turn;
+        if turn == 3 {
+            current = &mut right;
         }
-        index += 1;
+        turn += 1;
     }
+    left
 }
 
-fn back_on_one_way(first: &mut [u8], second: &mut [u8], again: bool) -> usize
-    ensures { result ≡ length first.old }
+/// A variable has the same entry whether or not it is ever borrowed.
+fn borrowed_later(start: u8) -> u8
+    requires { start < 9 }
+    ensures { result ≡ start + 1 }
 {
-    while again {
-        let mut part = &mut *first;
-        if part.len() == 0 {
-            first.len();
-            part = &mut *second;
-        }
-        touch(part);
-    }
-    first.len()
-}
-
-fn either<'a>(_: &'a mut [u8], one: &'a mut u8) -> &'a mut u8 {
-    one
-}
-
-fn back_in_a_loop(all: &mut [u8], one: &mut u8, other: &mut u8, again: bool) {
-    let mut chosen = either(all, one);
-    while again {
-        chosen = &mut *other;
-    }
-    *chosen = 1;
-}
-
-/// The loop needs no invariant, since neither it nor the branch changes the last value.
-fn touched(all: &mut [u8], again: bool) -> &mut [u8]
-    ensures { result.new ≡ all.new }
-{
-    while again {
-        if again {
-            touch(all);
-        }
-    }
-    all
-}
-
-// A loan that reaches the caller keeps its length too.
-
-fn front(all: &mut [u8], count: usize) -> &mut [u8]
-    requires { count ≤ length all.old }
-    ensures { length result.new ≡ length result.old }
-{
-    all.split_at_mut(count).0
-}
-
-#[derive(Drop)]
-struct Cursor<'a> {
-    bytes: &'a mut [u8],
-    at: usize,
-    ghost inside: { at ≤ length bytes.old },
-}
-
-fn rest<'a>(cursor: &'a mut Cursor<'_>) -> &'a mut [u8] {
-    cursor.bytes.split_at_mut(cursor.at).1
-}
-
-fn marked(cursor: Cursor<'_>) -> Cursor<'_>
-    requires { cursor.at < length cursor.bytes.old }
-    ensures { result.bytes.new ≡ cursor.bytes.new }
-{
-    cursor.bytes[cursor.at] = 1;
-    cursor
+    let next = start + 1;
+    let seen = &next;
+    *seen
 }

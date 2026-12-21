@@ -1,8 +1,9 @@
--- expect: reject [NoProofFound] claim
+-- expect: reject [RewriteNeedsPath] claim
+-- message: `←` turns an equation round, and the type of this entry ends in no path `a ≡ b`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `search` rewrites goals and not hypotheses: the goal holds nothing to rewrite.
--- twin: accept/core/SearchRewrites.antt; its `no-path`; broken: what wants rewriting stands in a hypothesis
+-- In `search`'s list `←` counts for the rewriting alone, so it stands only on an entry that ends in a path.
+-- twin: accept/core/SearchRewrites.antt; its `turned`; broken: the marked entry ends in no path
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -29,5 +30,5 @@ back-if : (s : St) → Ok s → Path St (back s) s
 unfolding back
 back-if s o = λ _. s
 
-claim : (P : ℕ → Type 0) (m : ℕ) → P (back (record { x = zero; k = m })).x → P zero
-claim P m h = search back-is
+claim : (n : ℕ) → Le n n
+claim n = search (← le-refl)

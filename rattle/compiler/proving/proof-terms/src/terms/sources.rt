@@ -1,101 +1,153 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The types that have been stated in the function's scope, so that each is stated once.
+//! The terms that `statements` has written in the function's scope, so that each is written once.
 
-use crate::terms::expr::Expr;
+use crate::builder::Builder;
+use crate::callees::generic::Picking;
+use crate::terms::digests::are_equal;
+use crate::terms::expr::{Expr, Word};
 use crate::terms::instances::Type;
 use crate::terms::rows::{Key, Rows, mix};
-use std::sync::Arc;
-use types::{Head, HeadRef, LangItem, Scalar};
+use base::ItemId;
+use std::slice::from_ref;
+use types::Level;
+
+/// What is said of some arguments.
+#[derive(Clone, Copy, PartialEq)]
+#[total]
+pub(crate) enum About<'a> {
+    ValueType,
+    Concrete,
+    Members,
+    GoalMembers,
+    /// Of this function.
+    Generics(ItemId),
+    /// Of this function, a definition of it or of its impl.
+    Definition(ItemId, ItemId, Word<'a>),
+}
+
+/// What decides a term.
+#[derive(Clone, Copy)]
+pub(crate) struct Wanted<'w, 'a> {
+    about: About<'a>,
+    levels: &'w [Level],
+    lifetimes: &'w [Expr<'a>],
+    types: &'w [Type<'a>],
+    picking: &'w [Picking<'a>],
+}
 
 #[derive(Clone, Drop)]
-struct Source<'a> {
-    ty: Type<'a>,
+struct Written<'a> {
+    about: About<'a>,
+    levels: Vec<Level>,
+    lifetimes: Vec<Expr<'a>>,
+    types: Vec<Type<'a>>,
+    /// Of each picking.
+    members: Vec<ItemId>,
+    witnesses: Vec<Type<'a>>,
     term: Expr<'a>,
 }
 
-/// A body has the library's impl for a header's built-in `Drop`. A name that keeps invariants spells those
-/// two differently, though they compute to the same.
-fn is_same_drop(built_in: &Type<'_>, other: &Type<'_>) -> bool {
-    matches!(other.head, Head::Impl(_))
-        && matches!(built_in.named, HeadRef::BuiltIn(of) if of.item().lang() == Some(LangItem::Drop))
-}
-
-fn mix_level(hash: u64, ty: &Type<'_>) -> u64 {
-    if matches!(ty.head, Head::Impl(_) | Head::BuiltIn(_)) {
-        return hash;
-    }
-
-    let mut hash = mix(
-        hash,
-        match ty.head {
-            Head::Named(id) => id.to_bits(),
-            Head::Scalar(Scalar::Int(int)) => int as u64,
-            Head::Parameter(index) => 16 + index as u64,
-            Head::Number(value) => value,
-            _ => ty.parts.len() as u64,
-        },
-    );
-    for lifetime in &ty.lifetimes {
-        hash = mix(hash, lifetime.number as u64);
-    }
-    hash
-}
-
-impl<'a> Key<Source<'a>> for Type<'a> {
-    /// Of two levels.
+impl<'a> Key<Written<'a>> for Wanted<'_, 'a> {
     fn hash(&self) -> u64 {
-        let mut hash = mix_level(1, self);
-        for part in &self.parts {
-            hash = mix_level(hash, part);
+        let mut hash = match self.about {
+            About::ValueType => 1,
+            About::Concrete => 2,
+            About::Members => 3,
+            About::GoalMembers => 4,
+            About::Generics(function) => function.to_bits(),
+            About::Definition(_, item, part) => mix(item.to_bits(), part.number() as u64),
+        };
+        for ty in self.types {
+            hash = mix(hash.rotate_left(5), ty.digest.hash);
         }
-        hash
+        mix(hash, 1)
     }
 
-    fn is_of(&self, row: &Source<'a>) -> bool {
-        share_a_source(self, &row.ty)
+    fn is_of(&self, row: &Written<'a>) -> bool {
+        self.about == row.about
+            && self.levels == row.levels.as_slice()
+            && self.lifetimes == row.lifetimes.as_slice()
+            && are_equal(self.types, &row.types)
+            && self.picks_as(row)
     }
 }
 
-pub(super) fn share_a_source<'a>(one: &Type<'a>, other: &Type<'a>) -> bool {
-    let (mut pending, mut next) = (Vec::new(), Some((one, other)));
-    while let Some((left, right)) = next {
-        if !Arc::ptr_eq(left, right) && !is_same_drop(left, right) && !is_same_drop(right, left) {
-            if left.head != right.head
-                || left.lifetimes != right.lifetimes
-                || left.fixed != right.fixed
-                || left.levels != right.levels
-                || left.parts.len() != right.parts.len()
-            {
+impl<'a> Wanted<'_, 'a> {
+    fn row(&self, term: Expr<'a>) -> Written<'a> {
+        let (mut members, mut witnesses) = (Vec::new(), Vec::new());
+        for it in self.picking {
+            members.push(it.member.id());
+            witnesses.push(it.witness.clone());
+        }
+        Written {
+            about: self.about,
+            levels: self.levels.to_vec(),
+            lifetimes: self.lifetimes.to_vec(),
+            types: self.types.to_vec(),
+            members,
+            witnesses,
+            term,
+        }
+    }
+
+    fn picks_as(&self, row: &Written<'a>) -> bool {
+        for (it, member) in self.picking.iter().zip(row.members.iter()) {
+            if it.member.id() != *member {
                 return false;
             }
-            for pair in left.parts.iter().zip(right.parts.iter()) {
-                pending.push(pair);
+        }
+        for (it, witness) in self.picking.iter().zip(row.witnesses.iter()) {
+            if !are_equal(from_ref(&it.witness), from_ref(witness)) {
+                return false;
             }
         }
-        next = pending.pop();
+        self.picking.len() == row.members.len()
     }
-    true
 }
 
 #[derive(Drop)]
-pub(crate) struct Sources<'a>(Rows<Source<'a>>);
+pub(crate) struct Stated<'a>(Rows<Written<'a>>);
 
-impl<'a> Sources<'a> {
+impl<'a> Stated<'a> {
     pub(crate) fn new() -> Self {
-        Sources(Rows::new())
+        Stated(Rows::new())
+    }
+}
+
+impl<'a> Builder<'a> {
+    /// There is none while a `dyn` is open, or if writing a term again has to number its variables again.
+    pub(crate) fn wanted<'w>(
+        &'w self,
+        about: About<'a>,
+        levels: &'w [Level],
+        lifetimes: &'w [Expr<'a>],
+        types: &'w [Type<'a>],
+    ) -> Option<Wanted<'w, 'a>> {
+        if self.openings.current().is_some() || self.keeps_numbers {
+            return None;
+        }
+        Some(Wanted {
+            about,
+            levels,
+            lifetimes,
+            types,
+            picking: &self.calling.picking,
+        })
     }
 
-    pub(crate) fn find(&self, ty: &Type<'a>) -> Option<Expr<'a>> {
-        Some(self.0.find(ty)?.term)
+    pub(crate) fn already_stated(&self, wanted: Option<Wanted<'_, 'a>>) -> Option<Expr<'a>> {
+        Some(self.recalled.stated.0.find(&wanted?)?.term)
     }
 
-    pub(crate) fn add(&self, ty: &Type<'a>, term: Expr<'a>) {
-        let row = Source {
-            ty: ty.clone(),
-            term,
-        };
-        self.0.add(ty, row);
+    /// Gives the term back.
+    pub(crate) fn keep_stated(&self, wanted: Option<Wanted<'_, 'a>>, term: Expr<'a>) -> Expr<'a> {
+        if let Some(it) = wanted
+            && self.check_stated().is_ok()
+        {
+            self.recalled.stated.0.add(&it, it.row(term));
+        }
+        term
     }
 }

@@ -2,197 +2,215 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Proofs.Encode.PutsVector
+public import X86.Proofs.Encode.Reads
 
-/-! Ends of lines that read in their own way. -/
+/-! Rules for readers that choose between branches. -/
 
 @[expose] public section
 namespace X86.Encode
 open Insn Decode DecodeM
-open Field
-variable {α : Type} {U : Slots} {o : Operands} {m : DecodeM α} {a : α}
+variable {α β : Type}
 
-/-- Checks that pass, and read at most ModRM, change nothing. -/
-theorem Finds.before {m' P} (h : Finds U m P o) (k : ∀ f (c : Ctx f) p, Carries c U o →
-    ∃ q, (q = p ∨ q = p.sawModrm) ∧
-      run m' (c.state p) (c.bytes p) = run m (c.state q) (c.bytes q)) :
-    Finds U m' P o := by
-  intro f c p rest car r i
-  obtain ⟨_, rfl | rfl, e⟩ := k f c p car
-  · exact let ⟨a, q, x, y, z⟩ := h f c _ rest car r i; ⟨a, q, x, e.trans y, z⟩
-  · obtain ⟨ph, u, xs⟩ := p
-    obtain ⟨a, q, x, y, z⟩ := h f c (Pos.sawModrm ⟨ph, u, xs⟩) rest car (by cases ph <;> exact r) i
-    exact ⟨a, q, x, e.trans y, by cases ph <;> exact ⟨z.1, z.2, z.3⟩⟩
+def seqs (Ts : List Slots) : Slots := Ts.foldr seq []
 
-theorem Finds.noRounding {P} (h : Finds U m P o) (l : Only U o) :
-    Finds U (do DecodeM.require (!(← hasEmbeddedRounding)); m) P ((needing .noRounding).merge o) :=
-  Puts.noRounding.finds.bind (fun _ e => e ▸ h) Puts.noRounding.only l rfl
+def chain : List Slots → Bool
+  | [] => true
+  | T :: Ts => apart T (seqs Ts) && chain Ts
 
-theorem Finds.anyLength {P} (h : Finds U m P o) (l : Only U o) :
-    Finds U (DecodeM.length >>= fun _ => m) P o :=
-  blank_merge (a := o) ▸ Finds.bind (T := []) (P := fun _ => True) (.of [] rfl fun _ _ _ =>
-    ⟨_, _, trivial, Reads.lengthCode.map, afterLength_keeps⟩) (fun _ _ => h) .blank l rfl
+def fit (e : Option Encoding) (Ts : List Slots) (U : Slots) : Bool :=
+  chain Ts && widens e (seqs Ts) U
+def fitReg (Ts : List Slots) (U : Slots) : Bool :=
+  (seqs Ts).contains .operand && !(seqs Ts).contains .memory && fit none Ts U
+def fitMem (Ts : List Slots) (U : Slots) : Bool := (seqs Ts).contains .notReg && fit none Ts U
 
-def scalarOperands (last : DecodeM α) : DecodeM (MaskOperands α) := do
-  pure ⟨.v128, ← Field.mergeMask, ← Field.maskReg, ← Field.vvvvVec, ← last⟩
+/-- Readers in a row, if their fields differ. -/
+structure Steps (Ts : List Slots) (m : DecodeM α) (a : α) (o : Operands) : Prop where
+  out : chain Ts → Puts (seqs Ts) m a o
 
-theorem Finds.scalarCompare {β} {last : DecodeM β} {k : _ → _ → _ → β → DecodeM α} {P}
-    (h : Finds U (scalarOperands last >>= fun v => k v.mask v.dst v.left v.right) P o)
-    (l : Only U o) :
-    Finds U (Field.maskOperands last >>= fun v => k v.mask v.dst v.left v.right) P o :=
-  (h.anyLength l).before fun _ _ _ _ => ⟨_, .inl rfl, by
-    simp only [Field.maskOperands, scalarOperands, run_bind, run_pure, Option.bind_assoc,
-      Option.bind_some]⟩
+structure Twins (Ts : List Slots) (m : DecodeM α) (o : Operands) : Prop where
+  out : chain Ts → Twin (seqs Ts) m o
 
-theorem Carries.modrmByte {f} {c : Ctx f} {T} (car : Carries c T o) (k : T.contains .rm)
-    (e : o.rm = some (.reg (.plain 0))) : c.m.field 6 2 = 3 ∧ c.m.field 0 3 = 0 := by
-  have : f.operands.rm = o.rm := by
-    simpa only [fields, keep, k, if_true] using congrArg (·.rm) car.same
-  have : f.rm = .reg (.plain 0) := by rw [Form.rm, this, e]; rfl
-  have k := c.notMem (by rw [this]; rfl)
-  exact ⟨k.1, by rw [k.2.1, this]; rfl⟩
+variable {T U : Slots} {Ts : List Slots} {m x y z : DecodeM α} {a : α} {o o' : Operands}
 
-namespace Puts.Row
+theorem Reads.isRegister {f} {c : Ctx f} {p} (e : f.rm.bare = false) :
+    Reads c isRegister p (!f.rm.isMemory) p.sawModrm := by
+  refine (map (modrm e)).to ?_
+  cases h : f.rm.isMemory
+  · simp [c.notMem h]
+  · simp [c.notReg h]
 
-theorem bfloat16 (h : Puts U m a o) :
-    Puts U (do DecodeM.require (!(← hasEmbeddedRounding)); m) a ((needing .noRounding).merge o) :=
-  ⟨h.only.need rfl, h.finds.noRounding h.only⟩
+theorem Reads.isMmx {f} {c : Ctx f} {p} : Reads c Field.isMmx p (isMmx c.h) p :=
+  head.bind (head.bind pure)
 
-theorem _root_.X86.Encode.Twin.Row.bfloat16 (h : Twin U m o) :
-    Twin U (do DecodeM.require (!(← hasEmbeddedRounding)); m) ((needing .noRounding).merge o) :=
-  ⟨h.only.need rfl, h.finds.noRounding h.only⟩
+/-- The operands set only these head fields and hold no constant. -/
+def setsOnly (o : Operands) (gs : List PrefixField) : Bool :=
+  o.imm.isEmpty && [.lock, .vvvv, .v4, .aaa, .z, .evexB, .nd].all fun g =>
+    gs.contains g || !setBy o g
 
-theorem jmpabs (h : Puts U m a o) (k : apart [.addr] U) :
-    Puts (seq [.addr] U) (do DecodeM.require (!(← head).prefix67); m) a o := by
-  have b : Puts [.addr] (Pure.pure ()) () blank := (Puts.pure rfl).widen rfl
-  have x := b.skip (k := fun _ => m) h k
-  refine ⟨x.only, x.finds.before fun f c p car => ⟨_, .inl rfl, ?_⟩⟩
-  have : f.operands.addressSize = none :=
-    congrArg (·.addressSize) (Carries.split (by rwa [blank_merge]) b.only h.only k).1.same
-  rw [run_bind, run_head]
-  simp only [Ctx.stateWith, Form.head, this]; rfl
+theorem Finds.of {P} (gs) (k : setsOnly o gs)
+    (h : ∀ {f} (c : Ctx f) p, Carries c T o → ∃ a ph, P a ∧
+    Reads c m p a ⟨ph, gs ++ p.used, p.imm⟩ ∧
+      (p.phase == .address || T.contains .operand → ph = .address)) : Finds T m P o := by
+  intro f c p rest car _ i
+  obtain ⟨a, ph, pa, r, e⟩ := h c p car
+  simp only [setsOnly, Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true] at k
+  refine ⟨a, _, pa, r, by simpa [k.1] using i, fun g u => ?_, e⟩
+  have := k.2 g
+  cases g <;> simp [Pos.uses, setBy] at u this e ⊢ <;> grind
 
-theorem ptwrite {k : Size32Up → DecodeM α} {s} (h : Puts U (k s) a o) (e : apart sizeSlots U) :
-    Puts (seq sizeSlots U) (do DecodeM.require (!(← head).prefix66); DecodeM.opSize32or64 >>= k) a
-      ((Encode.opSize32or64 s).merge o) := by
-  have b : Puts sizeSlots _ s _ := Puts.opSize32or64.widen rfl
-  refine ⟨(b.bind h e).only, (b.bind h e).finds.before fun f c p car => ⟨_, .inl rfl, ?_⟩⟩
-  have car := (car.split b.only h.only e).1
-  have : f.operands.size = none := (congrArg (·.size) car.same).trans (by cases s <;> rfl)
-  have : (c.state p).head.prefix66 = false := by
-    have := car.size rfl
-    simp_all [Ctx.stateWith, Form.head, plainSize]
-  rw [run_bind, run_head, Option.bind_some, this]; rfl
+def afterModrm (ph : Phase) : Phase := if ph = .address then .address else .modrm
 
-theorem tilezero (h : Puts U m a o) (k : apart inRmSlots U) :
-    Puts (seq inRmSlots U) (do DecodeM.require ((← modrm).field 0 3 == 0); m) a
-      (anyRegister.merge o) := by
-  have b := skipOperand_register.bind (k := fun _ => m) h k
-  refine ⟨b.only, b.finds.before fun f c p car => ⟨_, .inr rfl, ?_⟩⟩
-  have := car.modrmByte rfl rfl
-  have x := fun p => Reads.modrm (c := c) (p := p) (car.modrm rfl)
-  simp only [skipOperand, regOrMem, isRegister, run_bind, show ∀ p, run _ _ _ = _ from x, this,
-    Option.bind_some, run_pure]
-  obtain ⟨ph, _⟩ := p
-  cases ph <;> rfl
+theorem Puts.of (ph : Phase → Phase) (gs) (l : Only T o)
+    (k : setsOnly o gs && ph .address == .address &&
+      (!T.contains .operand || ph .start == .address && ph .modrm == .address))
+    (h : ∀ {f} (c : Ctx f) p, Carries c T o → Reads c m p a ⟨ph p.phase, gs ++ p.used, p.imm⟩) :
+    Puts T m a o :=
+  ⟨l, .of gs (by simp_all) fun c p car => ⟨a, _, rfl, h c p car, by cases p.phase <;> grind⟩⟩
 
-theorem hreset (h : Puts U m a o) (k : apart (.reg :: inRmSlots) U) :
-    Puts (seq (.reg :: inRmSlots) U)
-      (do mayRejectUnless .hresetOperand ((← modrm) == 0xC0#8); skipOperand; m) a
-      ((inReg (.plain 0)).merge (anyRegister.merge o)) := by
-  have r : Puts [.reg] (Pure.pure ()) () (inReg (.plain 0)) :=
-    ⟨⟨rfl, rfl, rfl⟩, fun _ _ p _ _ _ i =>
-    ⟨(), p, rfl, .pure, i, fun g e => by cases g <;> simpa [setBy, inReg, blank] using e, by simp⟩⟩
-  have b := (r.bind (k := fun _ => skipOperand) skipOperand_register rfl).bind (k := fun _ => m) h k
-  rw [show Operands.merge _ o = (inReg (.plain 0)).merge (anyRegister.merge o) by
-    simp [Operands.merge, inReg, anyRegister, blank]] at b
-  refine ⟨b.only, b.finds.before fun f c p car => ⟨_, .inr rfl, ?_⟩⟩
-  have := car.modrmByte rfl rfl
-  have d : c.m.field 3 3 = 0 := by
-    rw [c.digit, Form.reg, show f.operands.reg = _ from congrArg (·.reg) car.same]; rfl
-  have : c.m = 0xC0#8 := BitVec.eq_of_toNat_eq (by
-    have := c.m.isLt; simp only [field_eq, Bits.toNat] at *; show _ = 192; omega)
-  rw [run_bind, Reads.modrm (car.modrm rfl), this]; rfl
+theorem Finds.test {k : Bool → DecodeM α} {P} (l : Only T o) (e : T.contains .modrm)
+    (h : ∀ b, marked T o → (T.contains .operand → b = !o.rm.any (·.isMemory)) → Finds T (k b) P o) :
+    Finds T (isRegister >>= k) P o := by
+  intro f c ⟨ph, u, i⟩ rest car ready im
+  have n := granted l car.needs
+  obtain ⟨a, q, pa, ra, s⟩ := h (!f.rm.isMemory) n (fun e => by
+      have := keep_same.1 (congrArg (·.rm) car.same) (formed_at l.formed e)
+      cases r : o.rm <;> simp_all [marked, Form.rm]) f c (Pos.sawModrm ⟨ph, u, i⟩) rest car
+    (by cases ph <;> exact ready) im
+  exact ⟨a, q, pa, (Reads.isRegister (car.modrm e)).bind ra, by cases ph <;> exact ⟨s.1, s.2, s.3⟩⟩
 
-theorem uwrmsr {v src} : Puts immSlots
-    (do return Instr.system (.uwrmsr (.imm (Bits.zext 64 (← Field.unsigned 32))) src))
-    (.system (.uwrmsr (.imm v) src)) (join [Encode.narrowed 32 v]) :=
-  (narrowed (g := fun v => Instr.system (.uwrmsr (.imm v) src)) rfl).last
+theorem Finds.ifReg {P} (h : Finds T x P o) (l : Only T o)
+    (k : T.contains .operand && !T.contains .memory) :
+    Finds T (do if ← isRegister then x else y) P o :=
+  have e := (Bool.and_eq_true_iff.1 k).1
+  .test l (formed_at l.formed e) fun b n r => by
+    obtain rfl : b = true := by simp_all [marked]
+    exact h
 
-theorem urdmsr {v dst} : Puts immSlots
-    (do return Instr.system (.urdmsr dst (.imm (Bits.zext 64 (← Field.unsigned 32)))))
-    (.system (.urdmsr dst (.imm v))) (join [Encode.narrowed 32 v]) :=
-  (narrowed (g := fun v => Instr.system (.urdmsr dst (.imm v))) rfl).last
+theorem Finds.ifMem {P} (h : Finds T y P o) (l : Only T o) (k : T.contains .notReg) :
+    Finds T (do if ← isRegister then x else y) P o :=
+  have e : T.contains .operand := formed_at l.formed (formed_at (r := .memory) l.formed k)
+  .test l (formed_at l.formed e) fun b n r => by
+    obtain rfl : b = false := by simp_all [marked]
+    exact h
 
-theorem insertps {x src dst zeroed} : Puts immSlots
-    (do let c ← Field.imm8
-        return Instr.simdMove (.insertps x (c.slice 6 2) (c.slice 4 2) (c.slice 0 4)))
-    (.simdMove (.insertps x src dst zeroed)) (join [Encode.imm8 (src ++ dst ++ zeroed)]) :=
-  have : ∀ (a b : Bits 2) (c : Bits 4), let v : Byte := a ++ b ++ c
-      v.slice 6 2 = a ∧ v.slice 4 2 = b ∧ v.slice 0 4 = c := by decide
-  (imm8.map.to (by simp only [this])).last
+def encoded (x y z : α) : Encoding → α
+  | .legacy => x
+  | .vex => y
+  | .evex => z
 
-theorem dpp {p x a b} : Puts immSlots
-    (do let c ← Field.imm8
-        return Instr.simdFloat (.dpp p x (c.slice 4 4) (c.slice 0 4)))
-    (.simdFloat (.dpp p x a b)) (join [Encode.imm8 (a ++ b)]) :=
-  have : ∀ a b : Bits 4, let v : Byte := a ++ b; v.slice 4 4 = a ∧ v.slice 0 4 = b := by decide
-  (imm8.map.to (by simp only [this])).last
+theorem Finds.encoded {P e} (h : Finds T (encoded x y z e) P o) :
+    Finds T (Field.byEncoding x y z) P ((encoding e).merge o) :=
+  h.need fun _ _ _ _ _ g r => Reads.head.bind (by cases eq_of_beq g; exact r)
 
-theorem pclmulqdq {x l r} : Puts immSlots
-    (do let c ← Field.imm8
-        return Instr.crypto (.pclmulqdq x (halfAt c 0) (halfAt c 4)))
-    (.crypto (.pclmulqdq x l r)) (join [Encode.imm8 (byte (l.index + 16 * r.index))]) := by
-  cases l <;> cases r <;> exact .last (.to (.map imm8) rfl)
+theorem legacy_need {e} (h : some e = some .legacy) :
+    ((encoding e).merge o).needs.any Need.legacy := by cases h; rfl
 
-theorem sm3 {n dst left src} : Puts (.vvvv :: regSlots ++ immSlots)
-    (do return Instr.crypto
-          (.sm3 (.rnds2 ((← Field.imm8).slice 1 5)) (← Field.vecReg) (← Field.vvvvVec) src))
-    (.crypto (.sm3 (.rnds2 n) dst left src))
-    (join [Encode.imm8 (byte (2 * n.toNat)), Encode.vecReg dst, Encode.vvvvVec left]) :=
-  .to (Steps.to (imm8.next <| vecReg.next <| vvvvVec.next .done) rfl)
-    (by rw [(by decide : ∀ n : Bits 5, (byte (2 * n.toNat)).slice 1 5 = n)])
+theorem fit_left {e} (k : fit e Ts U) : chain Ts := (Bool.and_eq_true_iff.1 k).1
+theorem fit_right {e} (k : fit e Ts U) : widens e (seqs Ts) U := (Bool.and_eq_true_iff.1 k).2
+theorem seq_nil : seqs [T] = T := by simp [seqs, seq]
 
-theorem cmpScalarToMask {q p k dst left right} :
-    Puts (.imm :: scalarSlots (.rounding :: rmSlots))
-      (do let v ← Field.maskOperands (Field.floatScalar Field.sae)
-          return Instr.simdFloat
-            (.cmpScalarToMask (← Decode.floatPredicate) p v.mask v.dst v.left v.right))
-      (.simdFloat (.cmpScalarToMask q p k dst left right))
-      (join [Encode.mergeMask k, Encode.maskReg dst, Encode.vvvvVec left,
-        Encode.floatScalar Encode.sae right, Encode.floatPredicate q]) := by
-  rw [show join [_, _, _, _, _] = _ from merge_join [_, _, _, _]]
-  have x : Puts (scalarSlots (.rounding :: rmSlots)) (scalarOperands
-    (Field.floatScalar Field.sae)) _ _ :=
-    Steps.to (mergeMask (k := k).next <| (@maskReg dst).next <| (vvvvVec (v := left)).next <|
-      (Puts.floatScalar (x := right) @Puts.sae rfl rfl).next .done) rfl
-  have b := (x.next (k := fun v => Decode.floatPredicate >>= fun q =>
-    Pure.pure (Instr.simdFloat (.cmpScalarToMask q p v.mask v.dst v.left v.right))) <|
-      (floatPredicate (v := q)).next .done).to
-      (U := .imm :: scalarSlots (.rounding :: rmSlots)) rfl
-  exact ⟨b.only, b.finds.scalarCompare (k := fun a b c d => do
-    return Instr.simdFloat (.cmpScalarToMask (← Decode.floatPredicate) p a b c d)) b.only⟩
+theorem Steps.done : Steps [] (pure a) a blank := ⟨fun _ => .pure rfl⟩
 
-theorem _root_.X86.Encode.Twin.Row.cmpScalarToMask {q p k dst left right} :
-    Twin (.imm :: scalarSlots (.rounding :: rmSlots))
-      (do let v ← Field.maskOperands (Field.floatScalar Field.sae)
-          return Instr.simdFloat
-            (.cmpScalarToMask (← Decode.floatPredicate) p v.mask v.dst v.left v.right))
-      (join [Encode.mergeMask k, Encode.maskReg dst, Encode.vvvvVec left,
-        Encode.floatScalar Encode.sae right, Encode.floatPredicate q]) := by
-  rw [show join [_, _, _, _, _] = _ from merge_join [_, _, _, _]]
-  have x : Twin (scalarSlots (.rounding :: rmSlots)) (scalarOperands
-    (Field.floatScalar Field.sae)) _ :=
-    ((mergeMask (k := k)).still rfl fun _ => (@maskReg dst).still rfl fun _ =>
-      (vvvvVec (v := left)).still rfl fun _ =>
-      (Twin.floatScalar (x := right) @Twin.sae rfl rfl).next right fun _ => .done).to rfl
-  have b := (x.next (k := fun v => Decode.floatPredicate >>= fun q =>
-    Pure.pure (Instr.simdFloat (.cmpScalarToMask q p v.mask v.dst v.left v.right))) ⟨.v128, k, dst,
-      left, right⟩ fun _ =>
-      (floatPredicate (v := q)).still rfl fun _ => .done).to
-      (U := .imm :: scalarSlots (.rounding :: rmSlots)) rfl
-  exact ⟨b.only, b.finds.scalarCompare (k := fun a b c d => do
-    return Instr.simdFloat (.cmpScalarToMask (← Decode.floatPredicate) p a b c d)) b.only⟩
+theorem Steps.doneIf {b ok} (e : ok = true → a = b) :
+    Steps [] (pure a) b ((require ok).merge blank) := by
+  cases ok
+  · exact ⟨fun _ => .impossible rfl⟩
+  · exact ⟨fun _ => .pure (e rfl)⟩
 
-end Puts.Row
+theorem Puts.next {k : α → DecodeM β} {b} (h : Puts T m a o) (r : Steps Ts (k a) b o') :
+    Steps (T :: Ts) (m >>= k) b (o.merge o') :=
+  ⟨fun k => let ⟨k, k'⟩ := Bool.and_eq_true_iff.1 k; h.bind (r.out k') k⟩
+
+theorem Puts.over {k : α → DecodeM β} {b} (h : Puts T m a blank) (r : Steps Ts (k a) b o) :
+    Steps (T :: Ts) (m >>= k) b o := blank_merge (a := o) ▸ h.next r
+
+theorem Puts.one (h : Puts T m a o) : Steps [T] m a o := ⟨fun _ => seq_nil ▸ h⟩
+
+namespace Steps
+
+theorem to (h : Steps Ts m a o) (k : fit none Ts U) : Puts U m a o :=
+  let h := h.out (fit_left k); ⟨h.only.widen (fit_right k) nofun, h.finds.widen (fit_right k)⟩
+
+theorem encoded {e} (h : Steps Ts (encoded x y z e) a o) (k : fit (some e) Ts U) :
+    Puts U (Field.byEncoding x y z) a ((encoding e).merge o) :=
+  let h := h.out (fit_left k)
+  ⟨(h.only.need rfl).widen (fit_right k) legacy_need, h.finds.encoded.widen (fit_right k)⟩
+
+theorem legacy (h : Steps Ts x a o) (k : fit (some .legacy) Ts U) :
+    Puts U (Field.byEncoding x y z) a ((encoding .legacy).merge o) := encoded h k
+theorem vex (h : Steps Ts y a o) (k : fit (some .vex) Ts U) :
+    Puts U (Field.byEncoding x y z) a ((encoding .vex).merge o) := encoded h k
+theorem evex (h : Steps Ts z a o) (k : fit (some .evex) Ts U) :
+    Puts U (Field.byEncoding x y z) a ((encoding .evex).merge o) := encoded h k
+
+theorem ifReg (h : Steps Ts x a o) (k : fitReg Ts U) :
+    Puts U (do if ← isRegister then x else y) a o :=
+  let ⟨e, k⟩ := Bool.and_eq_true_iff.1 k
+  to ⟨fun ok => let h := h.out ok; ⟨h.only, h.finds.ifReg h.only e⟩⟩ k
+theorem ifMem (h : Steps Ts y a o) (k : fitMem Ts U) :
+    Puts U (do if ← isRegister then x else y) a o :=
+  let ⟨e, k⟩ := Bool.and_eq_true_iff.1 k
+  to ⟨fun ok => let h := h.out ok; ⟨h.only, h.finds.ifMem h.only e⟩⟩ k
+
+theorem mmx (h : Steps Ts x a o) (k : fit (some .legacy) Ts U) :
+    Puts U (do if ← Field.isMmx then x else y) a ((needing .mmx).merge o) :=
+  let h := h.out (fit_left k)
+  ⟨(h.only.need rfl).widen (fit_right k) fun _ => rfl, .widen (h.finds.need fun _ _ _ _ _ g r =>
+    Reads.isMmx.bind (.yes g r)) (fit_right k)⟩
+
+end Steps
+
+theorem Puts.notMmx (h : Puts T y a o) :
+    Puts (.split :: T) (do if ← Field.isMmx then x else y) a ((needing .notMmx).merge o) :=
+  (of id [] (T := [.split]) (a := false) (o := needing .notMmx) ⟨rfl, rfl, rfl⟩ rfl fun _ _ k =>
+    Reads.isMmx.to (Bool.not_eq_true' _ ▸ k.needs _ (.head _))).bind h rfl
+
+theorem Steps.peek {k : Bool → DecodeM α} (h : ∀ b, Steps Ts (k b) a o) :
+    Steps ([.modrm] :: Ts) (isRegister >>= k) a o := by
+  refine ⟨fun ok => ?_⟩
+  have x := fun b => blank_merge (a := o) ▸
+    ((Puts.widen (U := [.modrm]) (.pure (Eq.refl b)) rfl).next (k := k) (h b)).out ok
+  exact ⟨(x true).only, .test (x true).only rfl fun b _ _ => (x b).finds⟩
+
+theorem Twins.done : Twins [] (pure a) blank := ⟨fun _ => .pure⟩
+
+theorem Twin.next {k : α → DecodeM β} (h : Twin T m o) (a : α) (r : ∀ a, Twins Ts (k a) o') :
+    Twins (T :: Ts) (m >>= k) (o.merge o') :=
+  ⟨fun k => let ⟨k, k'⟩ := Bool.and_eq_true_iff.1 k; h.bind (fun a => (r a).out k') a k⟩
+
+/-- A reader that uses neither rounding control nor byte 66. -/
+theorem Puts.still {k : α → DecodeM β} (h : Puts T m a o)
+    (e : !T.contains .rounding && !T.contains .size && !T.contains .length)
+    (r : ∀ a, Twins Ts (k a) o') :
+    Twins (T :: Ts) (m >>= k) (o.merge o') := (Twin.same h e).next a r
+
+theorem Twin.one (h : Twin T m o) : Twins [T] m o := ⟨fun _ => seq_nil ▸ h⟩
+
+namespace Twins
+
+theorem to (h : Twins Ts m o) (k : fit none Ts U) : Twin U m o :=
+  let h := h.out (fit_left k); ⟨h.only.widen (fit_right k) nofun, h.finds.widen (fit_right k)⟩
+
+theorem encoded {e} (h : Twins Ts (encoded x y z e) o) (k : fit (some e) Ts U) :
+    Twin U (Field.byEncoding x y z) ((encoding e).merge o) :=
+  let h := h.out (fit_left k)
+  ⟨(h.only.need rfl).widen (fit_right k) legacy_need, h.finds.encoded.widen (fit_right k)⟩
+
+theorem legacy (h : Twins Ts x o) (k : fit (some .legacy) Ts U) :
+    Twin U (Field.byEncoding x y z) ((encoding .legacy).merge o) := encoded h k
+theorem vex (h : Twins Ts y o) (k : fit (some .vex) Ts U) :
+    Twin U (Field.byEncoding x y z) ((encoding .vex).merge o) := encoded h k
+theorem evex (h : Twins Ts z o) (k : fit (some .evex) Ts U) :
+    Twin U (Field.byEncoding x y z) ((encoding .evex).merge o) := encoded h k
+
+theorem ifReg (h : Twins Ts x o) (k : fitReg Ts U) :
+    Twin U (do if ← isRegister then x else y) o :=
+  let ⟨e, k⟩ := Bool.and_eq_true_iff.1 k
+  to ⟨fun ok => let h := h.out ok; ⟨h.only, h.finds.ifReg h.only e⟩⟩ k
+theorem ifMem (h : Twins Ts y o) (k : fitMem Ts U) :
+    Twin U (do if ← isRegister then x else y) o :=
+  let ⟨e, k⟩ := Bool.and_eq_true_iff.1 k
+  to ⟨fun ok => let h := h.out ok; ⟨h.only, h.finds.ifMem h.only e⟩⟩ k
+
+end Twins
 end X86.Encode

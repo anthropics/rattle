@@ -1,56 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Imports that fail, names that are taken, and cycles of supertraits.
+-- What literals and built-in operations need, once every type is known.
 
-from RattleReference.Names.Bindings use clashes, same_namespace, the_one
-from RattleReference.Names.Declarations use Import, glob_import, named_import, self_import
-from RattleReference.Names.Items use
-    Id, Item, Items, NameBinding, is_module_or_enum, is_trait, is_within, item, macros, types
-from RattleReference.Names.Outlines use traits_on
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use BinaryOp
+from RattleReference.Names.Items use Id, Items, item, lang
 from RattleReference.Prelude use
-    Bool, List, Result, [], any, are_distinct, filter, for_each, is_empty, length, no_fuel, not,
-    require, same_text, suc, text, when, without, zero, ℕ, ◌==◌, ◌>>=◌, ◌>>◌, ◌||◌, ◌∷◌, ◌≤◌
-mod Names (items : Items) where
-from RattleReference.Names.Scopes items use item_of, names_in, trait_named
+    Bool, Result, all, done, false, is_some, map, none, not, require, some, take, true, ◌==◌, ◌>>◌,
+    ◌||◌
+from RattleReference.Types use Ty, bool, char, same
+from RattleReference.Typing.Literals use is_float, is_integer, is_signed, literal_bits
+from RattleReference.Typing.Tree use
+    Expr, apply, assign, binary, bytes, call, deref, field, from_many, index, literal, local,
+    overloaded_deref, overloaded_index, static, subslice, to_pointer, to_raw, type_of, unary,
+    written
 
-abbrev pub check_import : Import × List NameBinding → Result Unit
-check_import (import, brought) = do
-  require (not (is_empty brought)) "an import names nothing that is visible"
-  require (are_distinct share_namespace brought) "a name is ambiguous"
-  elim import.kind [
-    | named_import _ ↦ check_visibility
-    | self_import _ ↦ do
-      let source = item_of (← the_one brought)
-      require (is_module_or_enum source || is_trait source) "not a module"
-      check_visibility
-    | glob_import ↦ do
-      let source = item_of (← the_one brought)
-      require (is_module_or_enum source) "not a module"
-      require (not (source.id == import.into)) "a module imports itself"
+abbrev is_place : Expr → Bool
+is_place (local _ _) = true
+is_place (apply _ how _) = elim how [
+  | written deref ↦ true
+  | written overloaded_deref ↦ true
+  | field _ ↦ true
+  | static _ ↦ true
+  | index ↦ true
+  | subslice ↦ true
+  | overloaded_index ↦ true
+  | _ ↦ false
+]
+is_place _ = false
+
+abbrev takes : BinaryOp → Ty → Bool
+takes op τ = is_integer τ || elim op [
+  | Mir.add _ ↦ is_float τ
+  | Mir.sub _ ↦ is_float τ
+  | Mir.mul _ ↦ is_float τ
+  | Mir.div _ ↦ is_float τ
+  | Mir.bit_and ↦ same τ bool
+  | Mir.bit_or ↦ same τ bool
+  | Mir.bit_xor ↦ same τ bool
+  | Mir.rem _ ↦ is_float τ
+  | Mir.shl _ ↦ false
+  | Mir.shr _ ↦ false
+  | _ ↦ is_float τ || same τ bool || same τ char
+]
+
+abbrev pub check_operands : Items → Expr → Result Unit
+check_operands _ (literal _ (bytes _)) = done
+check_operands _ (literal τ value) =
+    require (is_some (literal_bits τ value)) "a literal doesn't fit"
+check_operands items (apply τ how operands) = do
+  let all_are = λ (is_allowed : Ty → Bool).
+      require {S = Unit} (all is_allowed (map type_of (from_many operands))) "no such operator"
+  let first_is_place : Result Unit =
+      require (all is_place (take 1 (from_many operands))) "not a place"
+  let is_not_drop = λ (id : Id).
+      require {S = Unit}
+        ((item items id).is_final || not ((item items id).parent == lang items "drop"))
+        "`drop` is named"
+  elim how [
+    | unary Mir.neg ↦ all_are is_signed
+    | unary _ ↦ all_are λ σ. is_integer σ || same σ bool
+    | binary op ↦ all_are (takes op)
+    | assign (some op) ↦ first_is_place >> all_are (takes op)
+    | assign none ↦ first_is_place
+    | written to_raw ↦ first_is_place
+    | call id _ ↦ is_not_drop id
+    | to_pointer id _ ↦ is_not_drop id
+    | _ ↦ done
   ]
-  where
-    share_namespace : NameBinding → NameBinding → Bool
-    share_namespace a b = same_namespace a.namespace b.namespace
-
-    check_visibility : Result Unit
-    check_visibility =
-        require (any (λ it. is_within import.visibility it.visibility) brought)
-          "an import is more visible than what it names"
-
-abbrev check_supertraits : (fuel : ℕ) (subtraits : List Id) (trait : Item) → Result Unit
-check_supertraits zero _ _ = no_fuel
-check_supertraits (suc fuel) subtraits trait = do
-  require (not (any (◌== trait.id) subtraits)) "a trait is its own supertrait"
-  for_each (← traits_on (text "Self") trait.syntax)
-      λ path. do check_supertraits fuel (trait.id ∷ subtraits) (← trait_named trait path).0
-
-abbrev pub check_names : Item → Result Unit
-check_names here = do
-  require (are_distinct clashes (without (λ it. same_namespace it.namespace macros) here.bindings))
-      "a name is taken"
-  require (are_distinct (λ a b. same_text a.name b.name) here.generics.parameters) "a name is taken"
-  let names = names_in here here λ it. same_namespace it.namespace types
-  for_each (filter (λ it. is_trait (item_of it)) names) λ trait.
-      require (length (filter (clashes trait) names) ≤ 1) "globs make a trait's name ambiguous"
-  when (is_trait here) (check_supertraits items.count [] here)
+check_operands _ _ = done

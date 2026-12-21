@@ -1,11 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The two parameters are equal once the identity function is applied.
+-- A recursive field with two infinitary domains (docs/kernel/theory-data.md, S4).
 
-data List (A : Type 0) : Type 0 where
-  nil  : List A
-  cons : A → List A → List A
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-ok : (A : Type 0) → List A → List ((the (Type 0 → Type 0) (λ X. X)) A)
-ok = λ A l. l
+data Empty : Type 0 where
+
+data D : Type 0 where
+  c : (ℕ → ℕ → D) → D

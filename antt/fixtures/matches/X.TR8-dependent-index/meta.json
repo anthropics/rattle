@@ -1,17 +1,7 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "rules": [
-  "5.1",
-  "5.2",
-  "3.6 bare place",
-  "7.5 case 2",
-  "7.9 J'",
-  "9.2 a position that is not plain",
-  "9.4"
- ],
- "derivation": "Plain split of x : P n i (Δ₁ = n , i; Δ₂ empty); q₁ : Id ℕ y₁ n, q₂ : Id (Fin n) (y₂ carried along q₁) i, x̂ = car₂ with the first equation outermost. Case p m j: q₁ at (1): Field case 2, m ≔ n by J', Ξ = j , q₂; q₂ at (2), at the indexed family Fin n: Field case 2, j ≔ i by J', Ξ empty; rest = r n i.",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Fin, fz, fs, P, p, Xh
+mod _ (G : (n : ℕ) (i : Fin n) → P n i → Type 0) (r : (m : ℕ) (j : Fin m) → G m j (p m j)) where
+  abbrev pub f : (n : ℕ) (i : Fin n) (x : P n i) → G n i x
+  f _ _ (p m j) = r m j

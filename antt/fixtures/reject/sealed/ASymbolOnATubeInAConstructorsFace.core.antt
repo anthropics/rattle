@@ -1,14 +1,18 @@
--- expect: reject [InvalidSignature] S
+-- expect: reject [IllSorted] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, B5: the face of a tube inside a constructor's face is built from ⊤, ⊥, ∧, ∨ and equations of dimensions.
--- A symbol is a closed cofibration, so scoping does not keep it out (docs/kernel/theory-data.md, difference 11).
+-- docs/kernel/sealed.md, "The symbol": as a term it is refused like any cofibration.
 
-symbol υa
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-δa : Type 1
-δa = Type 0
+symbol υf
 
-data S : Type 0 where
-  base : S
-  loop : (i : 𝕀) → S [i = 0 ↦ hcom 0 1 S [Υ υa ↦ z. base] base | i = 1 ↦ base]
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
+
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+
+claim : ℕ
+claim = Υ υf

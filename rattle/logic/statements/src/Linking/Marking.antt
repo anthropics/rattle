@@ -1,169 +1,129 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `descriptions/src/Linking/Marking.antt`.
+-- What proofs need about `descriptions/src/Linking/Parts.antt`.
 
-mod Marking {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleContracts.Proofs.Marking {𝓁} use
-    EachFits, RuleFits, as_linked, data_earns, fn_pointer_earns, follows, known, mut_earns,
-    ref_earns, rule_fits, scalar_earns
-from RattleDescriptions.Calls use Calling
-from RattleDescriptions.Crate {𝓁} use Every, RuleIsEarned, TypeRule
-from RattleDescriptions.Generics.Hiding {𝓁} use promises_for
-from RattleDescriptions.Linking.Constant {𝓁} use Witnesses as StaticTerms, witnesses_of
-from RattleDescriptions.Linking.Marking {𝓁} use builtin_rules, type_rule
-from RattleDescriptions.Linking.ReadOnly {𝓁} use fall_denote, fdenotes, read_only_type
-from RattleDescriptions.Pointers {𝓁} use Witnesses, fmethods, fpromises, named_traits
-from RattleDescriptions.Prototype {𝓁} use calling_in
-from RattleLanguage.Syntax use
-    Constant, Constants, Static, aggregate_constant, next_constant, no_constants, repeat_constant,
-    static_constant
+mod Parts {𝓁} where
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleContracts.Proofs.Program {𝓁} use both_true
+from RattleDenotation.Program use Program
+from RattleDescriptions.Linking.Parts {𝓁} use all_seen, as_seen
+from RattleGuarantees.Crates use CrateCode
+from RattleGuarantees.Typed use CrateHeaders, CrateIsTyped, declarations_seen, headers_seen
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Options use all
+from RattleLanguage.Syntax use Function, Impl, Static, StaticId, ThreadLocal, TypeDefinition
 from RattleLanguage.Target use Target
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Value, Values
-from RattleOwnership.Builtin {𝓁} use only_fixed
-from RattleOwnership.Formula {𝓁} use Definition, Formula, Interface, WithName, fsome_name
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Marking {𝓁} use
-    Follows, IsEarned, IsSync, Known, Rule, Rules, Threadless, mark_by
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, arg_0, arg_1, args, item, region_of
-from RattleOwnership.Needs use Mark
-from RattleOwnership.Shift {𝓁} use Alike
-from RattleOwnership.Stored.Meaning {𝓁} use or_no_type
-from RattleOwnership.Values use first_value, other_values, values_in
-from RattleSpecs.Ambient {𝓁} use fstatics
-from RattleSpecs.Marking {𝓁} use always
-from RattleSpecs.Objects {𝓁} use dyn_rule, dyn_type
-from RattleTypes.Rules.Threadless {𝓁} use alike, by_shape
-from std.Bool use Bool, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym, ◌≡◌
+from RattleMachine.Statics use Placement
+from RattleSpecs.Crate {𝓁} use Items
+from RattleStatements.Linking.Loading {𝓁} use has_a_value
+from RattleStatements.Linking.Splitting use UpTo, at_most, in_all_parts, in_part
+from RattleStatements.Linking.Staged.Locals use functions_alike, quick_function_ok
+from RattleStatements.Linking.Statics {𝓁} use has_static
+from RattleStatements.Linking.Variants use checks_alike, quick_type_ok
+from RattleTypeCheck.Headers use Trait
+from RattleTypeCheck.Items use function_ok, impl_ok, static_ok, thread_local_ok, trait_ok, type_ok
+from native.Bool use leb, ltb
+from std.Bool use Bool, not, true, ◌&&◌, ◌||◌
+from std.List use List, []
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {relied_on : Rules} {K : Known relied_on} ⦃D : Declarations⦄ where
-  in_some : (A : Name → Type 0) (P : WithName A → Formula)
-      → ((z : WithName A) → Threadless K (P z))
-      → Threadless K (fsome_name A P)
-  in_some _ _ each = hlevel (by_shape, each)
+all_parts_pass : {X : Type 0} (id : X → ℕ) (last : ℕ) (test : X → Bool) (items : List X)
+    → ((index : ℕ) → index ≤ last → all test (in_part id last index items) ≡ true)
+    → all test items ≡ true
+all_parts_pass id last test =
+    in_all_parts (λ one. test one ≡ true) (λ items. all test items ≡ true) refl
+      (λ one rest. both_true (test one) (all test rest)) (λ _ _ first later i. first i && later i)
+      id last
 
-  in_promises : (witnesses : ℕ → Concrete) (it : Calling) (tag : Model) (all : Name)
-      → Threadless K (fpromises witnesses it tag all)
-  in_promises witnesses it tag (args _ rest) = hlevel (by_shape, in_promises witnesses it tag rest)
-  in_promises _ _ _ _ = hlevel by_shape
+all_six : (a b c d e f : Bool)
+    → (a && (b && c && d && e && f)) ≡ true
+    → (a ≡ true) × (b ≡ true) × (c ≡ true) × (d ≡ true) × (e ≡ true) × (f ≡ true)
+all_six _ _ _ _ _ _ each = grind_qf only each
 
-  in_methods : (methods hidden : Name) (it : Calling) (tag : Model) (table : Concrete)
-      → Threadless K (fmethods methods hidden it tag table)
-  in_methods (args _ rest) hidden it tag table =
-      hlevel (by_shape, in_methods rest hidden it tag table)
-  in_methods (item _ _ hiding) hidden it tag table =
-      let promises = promises_for hiding hidden in
-      in_some (λ _. Witnesses hiding table) (λ z. fpromises z.1.each it tag (promises z.0))
-        λ z. in_promises z.1.each it tag (promises z.0)
-  in_methods _ _ _ _ _ = hlevel by_shape
+-- A loader's exports have these ids. So a crate's own step can check that no static points to one.
+abbrev pub is_for_loader : StaticId → Bool
+is_for_loader id = leb 2000 id && ltb id 3000
 
-  in_traits : (a hidden : Name) (table : Concrete) (β : Lifetime) (tag : Model)
-      → Threadless K (named_traits a hidden table β tag)
-  in_traits a hidden table β tag =
-      hlevel (by_shape, in_methods (arg_1 a) hidden (calling_in (arg_0 a) β) tag table)
+mod _ (target : Target) (limits : CompilationConfig) (code : CrateCode)
+    (headers : CrateHeaders) where
+  abbrev pub loads_in : Program → Placement target → Static → Bool
+  loads_in P placement =
+      let seen = headers_seen (all_seen target limits code headers) in
+      has_a_value ((as_seen target limits code headers) P) placement
+        λ (id : StaticId). (not (is_for_loader id) && seen.is_static id) || has_static P id
 
-dyns_earn : (D : Declarations) → IsEarned [] (dyn_type (named_traits ⦃D = D⦄)) dyn_rule
-dyns_earn D K a =
-    let at =
-      in_traits {K = K} ⦃D = D⦄ (arg_1 (only_fixed (arg_1 (arg_0 a))))
-        (only_fixed (arg_0 (arg_1 a))) in
-    (hlevel by_shape, λ _ _ tag _. at _ (region_of (arg_0 (arg_0 a))) tag, hlevel by_shape)
+  abbrev pub StaticsLoad : Type 0
+  StaticsLoad =
+      (P : Program) (placement : Placement target) → all (loads_in P placement) code.statics ≡ true
 
-pub builtins_earn : Every RuleIsEarned builtin_rules
-builtins_earn = (λ _. scalar_earns, (λ _. mut_earns, (λ _. ref_earns, (λ D. data_earns ⦃D = D⦄,
-    (λ _. fn_pointer_earns, (λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-    (λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-    (λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-    (λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-    (λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-    (λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape), (dyns_earn, tt))))))))))))
+  mod _ (last index : ℕ) where
+    abbrev pub part_of : {X : Type 0} → Items X → Items X
+    part_of {X} = in_part (λ (one : ℕ × X). one.0) last index
 
-mod _ {relied_on : Rules} {K : Known relied_on} (target : Target) (E : StaticTerms) where
-  mutual
-    in_denotes : (k : Constant) (v : Value) → Threadless K (fdenotes target E k v)
-    in_denotes (aggregate_constant _ _ ks) v = hlevel (by_shape, in_each ks (values_in v))
-    in_denotes (repeat_constant _ _ k) _ = hlevel (by_shape, λ (w : Value). in_denotes k w)
-    in_denotes (static_constant _ ℕ.zero) _ = hlevel by_shape
-    in_denotes _ _ = hlevel by_shape
+    abbrev pub the_part : CrateCode
+    the_part = record {
+      types = part_of code.types;
+      impls = part_of code.impls;
+      functions = part_of code.functions;
+      statics = in_part (λ (one : Static). one.id) last index code.statics;
+      thread_locals = part_of code.thread_locals;
+    }
 
-    in_each : (ks : Constants) (values : Values) → Threadless K (fall_denote target E ks values)
-    in_each no_constants _ = hlevel by_shape
-    in_each (next_constant k ks) values =
-        hlevel (by_shape, in_denotes k (first_value values), in_each ks (other_values values))
+    abbrev pub part_is_typed : Bool
+    part_is_typed =
+        let seen = (all_seen target limits code headers) in
+        let D = declarations_seen target limits seen in
+        let H = headers_seen seen in
+        all (λ (one : ℕ × TypeDefinition). quick_type_ok D H one.0 one.1) the_part.types
+        && (all (λ (one : ℕ × Impl). impl_ok D H one.0 one.1) the_part.impls
+          && all (λ (one : ℕ × Trait). trait_ok D H one.0 one.1) (part_of headers.traits)
+          && all (static_ok D H) the_part.statics
+          && all (λ (one : ℕ × ThreadLocal). thread_local_ok D H one.1) the_part.thread_locals
+          && all (λ (one : ℕ × Function). quick_function_ok D H one.0 one.1) the_part.functions)
 
--- A static that nobody describes.
-pub read_only_earns : (s : Static) → RuleIsEarned (type_rule s.id (read_only_type s) always [])
-read_only_earns s D K _ =
-    let in_value = in_denotes {K = K} D.target (witnesses_of D s) s.initial in
-    (hlevel by_shape, hlevel (by_shape, in_value), hlevel by_shape)
+    -- `refl` proves it.
+    abbrev pub PartPasses : Type 0
+    PartPasses =
+        ◌≡◌ {A = Bool × (Program → Placement target → Bool)}
+          (part_is_typed, λ P placement. all (loads_in P placement) the_part.statics)
+          (true, λ _ _. true)
 
--- A built-in rule may be for a type that only some platforms define.
-abbrev pub if_defined :
-    Option (Name → Definition) → (Name → Definition) → Option (Name → Definition)
-if_defined none _ = none
-if_defined (some _) own = some own
+  mod _ (last : ℕ) (parts : UpTo (PartPasses last) last) where
+    pub parts_load : StaticsLoad
+    parts_load P placement =
+        all_parts_pass (λ (one : Static). one.id) last (loads_in P placement) code.statics
+          λ index low i. (at_most (PartPasses last) last parts index low i).1 P placement
 
-mod _ (rules : ℕ → Rule) (types : ℕ → Option (Name → Definition)) (D : Declarations) where
-  abbrev pub Answer : Type (𝓁 + 1)
-  Answer = Option (Name → Definition) × Rule × Rules
-
-  abbrev pub as_the_program_has : TypeRule → Answer
-  as_the_program_has it = (types it.id, rules it.id, as_linked rules it.relied_on)
-
-  abbrev pub as_the_crate_has : TypeRule → Answer
-  as_the_crate_has it = (if_defined (types it.id) (it.definition D), it.rule, it.relied_on)
-
-  abbrev pub Agrees : TypeRule → Type (𝓁 + 1)
-  Agrees it = as_the_program_has it ≡ as_the_crate_has it
-
-  pub each_followed : (all : List TypeRule)
-      → Every Agrees all
-      → Every (λ (it : TypeRule). Follows (mark_by rules) it.id it.rule) all
-  each_followed [] _ = tt
-  each_followed (it ∷ rest) each =
-      (subst (Follows (mark_by rules) it.id) (λ i. (each.0 i).1) (follows rules it.id),
-        each_followed rest each.1)
-
-fits_if_defined : (rules : ℕ → Rule) (own : Name → Definition) (rule : Rule)
-    → RuleFits rules own rule
-    → (found : Option (Name → Definition))
-    → RuleFits rules (λ a. or_no_type a (if_defined found own)) rule
-fits_if_defined _ _ _ fits (some _) = fits
-fits_if_defined _ _ _ _ none =
-    λ _. record { owned = λ _ _ _ _. refl; pinned = λ _ _ _ _. refl; lent = λ _ _ _ _ _. refl }
-
-pub each_fits : (rules : ℕ → Rule) (program : Interface) (D : Declarations) (all : List TypeRule)
-    → Every (Agrees rules program.types D) all
-    → Every RuleIsEarned all
-    → EachFits rules program (map (λ (it : TypeRule). (it.id, it.rule)) all)
-each_fits _ _ _ [] _ _ = tt
-each_fits rules program D (it ∷ rest) agree earned =
-    (subst (λ found. RuleFits rules (λ a. or_no_type a found) it.rule) (sym λ i. (agree.0 i).0)
-        (fits_if_defined rules (it.definition D) it.rule
-          (rule_fits rules it.relied_on (it.definition D) it.rule (λ i. (agree.0 i).2) (earned.0 D))
-          (program.types it.id)),
-      each_fits rules program D rest agree.1 earned.1)
-
-abbrev pub are_sync : (Name → Mark) → List (ℕ × Name × Model) → Bool
-are_sync _ [] = true
-are_sync mark (first ∷ rest) = (mark first.1).is_sync && are_sync mark rest
-
-statics_threadless : ⦃D : Declarations⦄ (rules : ℕ → Rule) (all : List (ℕ × Name × Model))
-    → are_sync (mark_by rules) all ≡ true
-    → Threadless (known rules [] refl) (fstatics all)
-statics_threadless _ [] _ = hlevel by_shape
-statics_threadless rules (first ∷ rest) are =
-    let both : (mark_by rules first.1).is_sync && are_sync (mark_by rules) rest ≡ true = are in
-    let this : IsSync (known rules [] refl) first.1 = record { is = grind only both } in
-    let others = statics_threadless rules rest (grind only both) in hlevel (by_shape, this, others)
-
-pub statics_alike : ⦃D : Declarations⦄ (rules : ℕ → Rule) (all : List (ℕ × Name × Model))
-    → are_sync (mark_by rules) all ≡ true
-    → Alike (mark_by rules) (fstatics all)
-statics_alike rules all are = alike (statics_threadless rules all are)
+    pub parts_are_typed : CrateIsTyped target limits code headers
+    parts_are_typed =
+        let D = declarations_seen target limits (all_seen target limits code headers) in
+        let H = headers_seen (all_seen target limits code headers) in
+        let type_test = λ (one : ℕ × TypeDefinition). quick_type_ok D H one.0 one.1 in
+        let impl_test = λ (one : ℕ × Impl). impl_ok D H one.0 one.1 in
+        let trait_test = λ (one : ℕ × Trait). trait_ok D H one.0 one.1 in
+        let local_test = λ (one : ℕ × ThreadLocal). thread_local_ok D H one.1 in
+        let function_test = λ (one : ℕ × Function). quick_function_ok D H one.0 one.1 in
+        let at = λ (index : ℕ) (low : index ≤ last).
+          let part = the_part last index in
+          all_six (all type_test part.types) (all impl_test part.impls)
+            (all trait_test (part_of last index headers.traits)) (all (static_ok D H) part.statics)
+            (all local_test part.thread_locals) (all function_test part.functions)
+            λ i. (at_most (PartPasses last) last parts index low i).0 in
+        let types_pass : all (λ (one : ℕ × TypeDefinition). type_ok D H one.0 one.1) code.types
+            ≡ true =
+          sym (λ i. all (λ (one : ℕ × TypeDefinition). checks_alike D H one.0 one.1 i) code.types)
+          ∙ all_parts_pass (λ one. one.0) last type_test code.types λ n low. (at n low).0 in
+        let functions_pass :
+            all (λ (one : ℕ × Function). function_ok D H one.0 one.1) code.functions ≡ true =
+          sym (λ i. all (λ (one : ℕ × Function). functions_alike D H one.0 one.1 i) code.functions)
+          ∙ all_parts_pass (λ one. one.0) last function_test code.functions λ n low. (at n low).5 in
+        λ i.
+          types_pass i
+          && all_parts_pass (λ one. one.0) last impl_test code.impls (λ n low. (at n low).1) i
+          && all_parts_pass (λ one. one.0) last trait_test headers.traits (λ n low. (at n low).2) i
+          && all_parts_pass (λ one. one.id) last (static_ok D H) code.statics
+              (λ n low. (at n low).3) i
+          && all_parts_pass (λ one. one.0) last local_test code.thread_locals
+              (λ n low. (at n low).4) i
+          && functions_pass i

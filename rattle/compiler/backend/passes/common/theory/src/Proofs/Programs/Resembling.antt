@@ -1,134 +1,146 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An aligned source thread asks for all that the target's does, and rests or runs out where that does.
+-- Facts about runs and what they show.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from RattleBehavior.Behavior use all_asks, status_for
-from RattleBehavior.Budget use Resource, RuntimeConfig, Usage
-from RattleDenotation.Operations use Builtin, BuiltinAnswer, call, for_frame, for_tables, reserve
-from RattleLanguage.Syntax use AbortKind, stack_overflow, table_overflow
-from RattleLanguage.Value use Value
-from RattleMachine.Machine use is_asleep
-from RattleMachine.Thread use Caller, Thread, at_node
-from RattleMachine.World use World
-from RattleMirOptimizer.Proofs.Declaring use Change, ProgramSetting, after_change
-from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
-from RattleMirOptimizer.Proofs.Programs.Asking use
-    AsksLess, Resembles, all_ask_less, same_asks, same_rest
-from RattleMirOptimizer.Proofs.Programs.Basics use IsAsleep
-from RattleMirOptimizer.Proofs.Programs.States use Matched
-from RattleMirOptimizer.Proofs.Programs.Threads use
-    Aligned, BothPerform, IsEntering, Settled, at_its_frame, at_its_pick
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code
-from RattleTrees.Node use Arity, Choice, choose, fault, op, ret
-from std.Bool use false≢true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+use RattleBehavior.Behavior as Given
+from RattleBehavior.Behavior use
+    MayAsk, Shows, Snapshot, Status, at_most, refusals_in, takes_at_most
+from RattleBehavior.Budget use RuntimeConfig, Usage
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Platform use Event
+use RattleDenotation.Program as Mir
+from RattleInstances.Behavior use Source
+from RattleInstances.Fairness use missed_writes
+from RattleInstances.Machine use Step, Steps, first_step, pauses
+from RattleInstances.Program use Program
+from RattleLanguage.Options use all
+from RattleMachine.Fairness use access_count
+from RattleMachine.History use Message
+from RattleMachine.Machine use State, faulted, halted, running, trace_of
+from RattleMirOptimizer.Proofs.Programs.Quiet use HasAccesses, Quiet, as_steps, quietly, still
+from RattleMirOptimizer.Proofs.Programs.Splicing use EachStep, Sees, usage_along
+from native.Bool use leb
+from std.Bool use Bool, false
+from std.List use List, []
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, ◌≡◌
 
-mod _ (setting : ProgramSetting) (change : Change) (config : RuntimeConfig) where
-  abbrev Alike : (t s : Thread) → Type 0
-  Alike = Resembles config
+pub has_its_own : (state : State) → HasAccesses (access_count state) state
+has_its_own (running _ _) = omega
+has_its_own (halted _ _) = tt
 
-  same_kind : {found : Option AbortKind} (kind : AbortKind)
-      → found ≡ some kind
-      → (other : AbortKind) × (found ≡ some other) × (status_for kind ≡ status_for other)
-  same_kind kind is = (kind, is, refl)
+abbrev pub HasHalted : State → Type 0
+HasHalted (halted _ _) = Unit
+HasHalted _ = ⊥
 
-  same_op :
-      {Excused : Type 0} {all : Secrets} (o : Builtin) (a : BuiltinAnswer o → Code Value)
-      (tc : List Caller) (s : Thread)
-      → BothPerform setting Excused (after_change setting.source change) all o a tc s
-      → Alike (at_node (op (inl o) a) tc) s
-  same_op o a tc _ (b, sc, is, _, _) =
-      let it = same_rest o a b tc sc in
-      subst (Alike (at_node (op (inl o) a) tc)) is (record {
-        asked = same_asks config o a b tc sc;
-        ended = refl;
-        hangs = it.1;
-        runs = λ kind p. (kind, sym it.0 ∙ p, refl);
-      })
+pub counted_or_halted : (count : ℕ) (state : State)
+    → HasAccesses count state
+    → count ≤ access_count state ⊎ HasHalted state
+counted_or_halted _ (running _ _) p = inl p
+counted_or_halted _ (halted _ _) _ = inr tt
 
-  while_entering :
-      (arity : Arity) (next : Choice arity → Code Value) (tc : List Caller) {s : Thread}
-      → IsEntering s
-      → Alike (at_node (choose arity next) tc) s
-  while_entering _ _ _ (at_its_frame _ _) = record {
-    asked = λ _. refl;
-    ended = refl;
-    hangs = λ _. refl;
-    runs = λ kind never. absurd (none-ne-some kind never);
-  }
-  while_entering _ _ _ (at_its_pick _ _ _) = record {
-    asked = λ _. refl;
-    ended = refl;
-    hangs = λ _. refl;
-    runs = same_kind;
-  }
+pub halted_step : {program : Program} {a b : State} (step : Step program a b)
+    → HasHalted a
+    → HasHalted b × (missed_writes step ≡ [])
+halted_step (pauses _) it = (it, refl)
+halted_step _ never = absurd never
 
-  pub resembles : (Excused : Type 0) (all : Secrets) (t s : Thread)
-      → Aligned setting Excused (after_change setting.source change) all t s
-      → Alike t s
-  resembles _ _ (at_node (ret value) []) _ it =
-      subst (Alike (at_node (ret value) [])) it.0
-        (record { asked = λ _. refl; ended = refl; hangs = λ _. refl; runs = same_kind })
-  resembles _ _ (at_node (ret value) (next ∷ tc)) _ it =
-      subst (Alike (at_node (ret value) (next ∷ tc))) it.2
-        (record { asked = λ _. refl; ended = refl; hangs = λ _. refl; runs = same_kind })
-  resembles _ _ (at_node fault _) _ never = absurd never.0
-  resembles _ _ (at_node (choose arity next) tc) _ (inl it) =
-      subst (Alike (at_node (choose arity next) tc)) it.3
-        (record { asked = λ _. refl; ended = refl; hangs = λ _. refl; runs = same_kind })
-  resembles _ _ (at_node (choose arity next) tc) _ (inr (inl (call _ _ _, _, _, is, _))) =
-      subst (Alike (at_node (choose arity next) tc)) is
-        (record { asked = λ _. refl; ended = refl; hangs = λ _. refl; runs = same_kind })
-  resembles _ _ (at_node (choose arity next) tc) _ (inr (inr (inr it))) =
-      while_entering arity next tc it.0
-  resembles _ _ (at_node (choose arity next) tc) _ (inr (inr (inl it))) =
-      subst (Alike (at_node (choose arity next) tc)) it.3
-        (record { asked = λ _. refl; ended = refl; hangs = λ _. refl; runs = same_kind })
-  resembles _ _ (at_node (op (inl (reserve for_frame)) next) tc) s (inl it) =
-      same_op (reserve for_frame) next tc s it
-  resembles _ _ (at_node (op (inl (reserve for_frame)) next) tc) _ (inr (_, _, (_, _, is, _, _))) =
-      subst (Alike (at_node (op (inl (reserve for_frame)) next) tc)) is
-        (record { asked = λ _. refl; ended = refl; hangs = λ _. refl; runs = same_kind })
-  resembles _ _ (at_node (op (inl (reserve for_tables)) next) tc) s (inl it) =
-      same_op (reserve for_tables) next tc s it
-  resembles _ _ (at_node (op (inl (reserve for_tables)) next) tc) _ (inr (_, _, is, _, _)) =
-      subst (Alike (at_node (op (inl (reserve for_tables)) next) tc)) is (record {
-        asked = λ _. refl;
-        ended = refl;
-        hangs = λ _. refl;
-        runs = λ kind p.
-            (stack_overflow, refl, ap status_for (sym (some-injective table_overflow kind p)));
-      })
-  resembles _ _ (at_node (op (inl o) next) tc) s it = same_op o next tc s it
-  resembles _ _ (at_node (op (inr (call a values result)) next) tc) _ (call _ _ _, _, _, is, _, _) =
-      subst (Alike (at_node (op (inr (call a values result)) next) tc)) is
-        (record { asked = λ _. refl; ended = refl; hangs = λ _. refl; runs = same_kind })
+mod _ {program : Program} {config : RuntimeConfig} where
+  pub quiet_grows : {a b : State} {u v : Usage}
+      → Quiet program config a u b v
+      → (count : ℕ) → HasAccesses count a
+      → HasAccesses count b
+  quiet_grows (still _ _) _ p = p
+  quiet_grows (quietly _ _ grows more) count p = quiet_grows more count (grows count p)
 
-  if_settled : {Excused : Type 0} {all : Secrets} {t s : Thread}
-      → Settled setting Excused (after_change setting.source change) all t s
-      → AsksLess config t s
-  if_settled {Excused} {all} {t} {s} it =
-      let own = resembles Excused all t s it.aligned in λ resource. omega only (own.asked resource)
+  pub quiet_counts :
+      (P : ℕ → Type 0) {a b : State} {u v : Usage} (steps : Quiet program config a u b v)
+      → ((count : ℕ) → HasAccesses count b → P count)
+      → EachStep (λ state _ _. P (access_count state)) (as_steps steps)
+  quiet_counts _ (still _ _) _ = tt
+  quiet_counts P (quietly {a} _ _ grows more) holds =
+      (holds _ (quiet_grows more _ (grows _ (has_its_own a))), quiet_counts P more holds)
 
-  -- Sleepers haven't caught up, but they ask for nothing.
-  pub next_steps :
-      {Excused : Type 0} {secrets : ℕ → Secrets} {ts ss : List Thread} {ut us : Usage} (w : World)
-      → Matched setting Excused
-          (after_change setting.source change)
-          secrets
-          (IsAsleep w)
-          (is_asleep w)
-          ts ss ut us
-      → (resource : Resource)
-      → all_asks config (is_asleep w) ts resource ≤ all_asks config (is_asleep w) ss resource
-  next_steps {ts} {ss} w matched =
-      all_ask_less config (is_asleep w) ts ss matched.same_count λ id t s p q awake.
-        elim (matched.paired id t s p q) [
-          | inl it ↦ if_settled it
-          | inr it ↦ absurd (false≢true (sym awake ∙ it.0))
-        ]
+  pub quiet_halted :
+      {a b : State} {u v : Usage} → Quiet program config a u b v → HasHalted a → HasHalted b
+  quiet_halted (still _ _) it = it
+  quiet_halted (quietly step _ _ more) it = quiet_halted more (halted_step step it).0
+
+  pub quiet_sees : (count : ℕ) {a b : State} {u v : Usage} (steps : Quiet program config a u b v)
+      → EachStep (Sees count) (as_steps steps)
+  quiet_sees _ (still _ _) = tt
+  quiet_sees count (quietly _ sees _ more) =
+      (ap (all λ (write : Message). leb count write.access) sees, quiet_sees count more)
+
+  pub quiet_uses : {a b : State} {u v : Usage} (steps : Quiet program config a u b v)
+      → usage_along config (as_steps steps) u ≡ v
+  quiet_uses (still _ _) = refl
+  quiet_uses (quietly _ _ _ more) = quiet_uses more
+
+  pub quiet_then : {a b c : State} {u v : Usage}
+      → Quiet program config a u b v
+      → Steps program b c
+      → Steps program a c
+  quiet_then (still _ _) rest = rest
+  quiet_then (quietly step _ _ more) rest = first_step step (quiet_then more rest)
+
+pub ≤_itself : (n : ℕ) → n ≤ n
+≤_itself n = omega
+
+pub ≤_twice : (a b c : ℕ) → a ≤ b → b ≤ c → a ≤ c
+≤_twice a b c first second = omega
+
+pub from_now_on : (P : ℕ → Type 0) (now : ℕ)
+    → P now
+    → ((time : ℕ) → P time → P (suc time))
+    → (time : ℕ) → now ≤ time
+    → P time
+from_now_on P now first _ zero late = let same : now ≡ 0 = omega only late in subst P same first
+from_now_on P now first next (suc time) late =
+    let which : now ≤ time ⊎ (now ≡ suc time) = omega only late in
+    let earlier = from_now_on P now first next time in
+    elim which [ inl before ↦ next time (earlier before) | inr same ↦ subst P same first ]
+
+abbrev pub source_of : Mir.Program → Invocation → RuntimeConfig → Given.Source
+source_of program main config = record { program = program; main = main; config = config }
+
+abbrev pub running_of : Program → Invocation → RuntimeConfig → Source
+running_of program main config = record { program = program; main = main; config = config }
+
+abbrev pub Refusals : RuntimeConfig → List Event → Snapshot → Type 0
+Refusals config trace seen =
+    ((has_size : ℕ → Bool)
+      → refusals_in has_size (λ _. false) trace ≤ seen.ledger.refused_maps has_size)
+    × ((most : ℕ)
+        → refusals_in (at_most most) (takes_at_most config most) trace
+          ≤ seen.ledger.refused_maps (at_most most) + seen.ledger.refused_threads)
+
+-- `Explains`, of a state and what has been used.
+abbrev pub Accounts : Source → State → Usage → Snapshot → Type 0
+Accounts source state used seen =
+    Shows state seen.status seen.trace
+    × MayAsk source.config state used seen.ledger.asked
+    × ((has_size : ℕ → Bool)
+        → refusals_in has_size (λ _. false) (trace_of state) ≤ seen.ledger.refused_maps has_size)
+    × ((most : ℕ)
+        → refusals_in (at_most most) (takes_at_most source.config most) (trace_of state)
+          ≤ seen.ledger.refused_maps (at_most most) + seen.ledger.refused_threads)
+
+pub from_parts : (source : Source) (state : State) (used : Usage) (seen : Snapshot)
+    → Shows state seen.status seen.trace
+    → MayAsk source.config state used seen.ledger.asked
+    → Refusals source.config (trace_of state) seen
+    → Accounts source state used seen
+from_parts _ _ _ _ a b c = (a, b, c.0, c.1)
+
+abbrev pub IsNoFault : State → Type 0
+IsNoFault (halted faulted _) = ⊥
+IsNoFault _ = Unit
+
+pub shown_is_no_fault : {state : State} {status : Status} {shown : List Event}
+    → Shows state status shown
+    → IsNoFault state
+shown_is_no_fault (Shows.is_deadlocked {state = halted _ _} never) = absurd never
+shown_is_no_fault _ = tt

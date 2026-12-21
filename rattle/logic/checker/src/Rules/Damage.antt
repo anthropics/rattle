@@ -1,70 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The moves and broken invariants in a tree of loans, which are all that a drop flag rules out.
-mod Damage {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleChecker.Steps {𝓁} use
-    Projection, Tie, behind_mut, extracted, in_field, index_of_field, indexed, loaded,
-    variant_of_field
-from RattleTyping.Loans {𝓁} use
-    Loans, Marks, Side, a_move, behind, below, has, left, marks, node, only, right, with_below,
-    with_marks
-from std.Bool use Bool, cond, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
+-- The rules for the steps that reborrow a reference to a `dyn`. Its loans are laid out as a slice's.
+mod Dyns {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleChecker.Lowering {𝓁} use Location, at_place, held_in, may_use, place_of, seen_location
+from RattleChecker.Places {𝓁} use
+    Spot, accessed, binding_of, forgetting, is_alive, is_spare, root_spot
+from RattleChecker.Rules {𝓁} use
+    Rule, access_rule, and_then, argument_rule, behind_slice, define_rule, ends_with,
+    lending_access, own_region, passing_slice, rule, seen_kind, seen_rule
+from RattleChecker.Steps {𝓁} use Seen, State, Variable, Where
+from RattleChecker.Tables {𝓁} use
+    Kind, Region, Tables, entered_region, holds_address, info, is_a_dyn_reference, is_data,
+    is_subtype, is_within, kind, pins_its_dyn, referent_kind
+from RattleChecker.Tests use Test, always, is, isn't, nth, ◌&◌
+from RattleTyping.Loans {𝓁} use Key
+from native.Bool use eqb
+from std.Bool use Bool, false, true
+from std.List use []
 
-abbrev pub narrowed_marks : Marks → (damage : Marks) → Marks
-narrowed_marks m n = record m {
-  may_be_moved = m.may_be_moved && has a_move n;
-  may_be_broken = m.may_be_broken && n.may_be_broken;
-  exact = record m.exact { is_empty = m.exact.is_empty && has a_move n };
-}
+abbrev pub pins_alike : (is_mut lender_is_pinned is_pinned : Bool) → Test
+pins_alike false _ _ = always
+pins_alike true true is_pinned = is is_pinned
+pins_alike true false is_pinned = isn't is_pinned
 
--- The loans, less any damage that the second tree lacks.
-abbrev pub narrowed : Loans → (damage : Loans) → Loans
-narrowed (only readers) _ = only readers
-narrowed (node m a b c) K =
-    node (narrowed_marks m (marks K)) (narrowed a (below left K)) (narrowed b (below right K))
-      (narrowed c (below behind K))
+mod _ (P : Tables) where
+  abbrev pub is_pinned_dyn : Kind → Bool
+  is_pinned_dyn it = pins_its_dyn (info P it.type).sequence
 
-abbrev pub damage_fits : (actual stated : Loans) → Bool
-damage_fits (only _) _ = true
-damage_fits (node m a b c) K =
-    (cond (has a_move m) (has a_move (marks K)) true
-      && cond m.may_be_broken (marks K).may_be_broken true)
-    && (damage_fits a (below left K)
-        && (damage_fits b (below right K) && damage_fits c (below behind K)))
+  abbrev pub is_dyn_reference : (is_mut : Bool) → Kind → Test
+  is_dyn_reference is_mut it = is (is_a_dyn_reference is_mut (info P it.type).sequence)
 
--- ---- Footprints. A tie keeps what it knows outside the footprint of a step.
+  -- The place has a `&mut dyn` that the function goes behind.
+  abbrev pub is_open_dyn : State → Where → Spot → Test
+  is_open_dyn s w t =
+      let it = info P t.kind.type in
+      (isn't (is_data it) & isn't it.is_mut & is_dyn_reference true t.kind)
+      & is_within P (entered_region P (root_spot P s w).kind) (nth [] t.kind.regions 0)
 
-pub data Footprint : Type 0 where
-  no_marks own_marks all_marks : Footprint
-  -- Its own marks, and some on one side.
-  through : Side → Footprint → Footprint
+  -- A reborrow may shorten the `dyn`'s own lifetime too.
+  abbrev pub is_reborrow_of : (is_mut : Bool) (it from : Kind) (within : Region) → Test
+  is_reborrow_of is_mut it from within =
+      let region = nth [] it.regions 0 in
+      is_dyn_reference is_mut it
+      & is_subtype P (referent_kind P from) (referent_kind P it)
+      & is_within P region within
+      & is_within P region (nth [] from.regions 0)
 
-abbrev pub through_variant : ℕ → Footprint → Footprint
-through_variant zero it = through left it
-through_variant (suc k) it = through right (through_variant k it)
+  abbrev pub may_read_dyn : (it from : Kind) → Test
+  may_read_dyn it from =
+      (is_dyn_reference false from & is_dyn_reference false it) & is_subtype P from it
 
-abbrev pub footprint_past : Projection → Footprint → Footprint
-footprint_past (in_field f) it =
-    through_variant (variant_of_field f) (through_variant (index_of_field f) it)
-footprint_past (extracted f _) it =
-    through_variant (variant_of_field f) (through_variant (index_of_field f) it)
-footprint_past (loaded _) it = through left it
-footprint_past (behind_mut _) it = through behind it
-footprint_past (indexed _ _ _ _) _ = all_marks  -- no element has a flag
+  abbrev pub may_follow_dyn : State → (reference : Variable) (it from : Kind) → Test
+  may_follow_dyn s y it from =
+      (is_dyn_reference true from & isn't (is_pinned_dyn from))
+      & is_alive P s (nth [] from.regions 0)
+      & is_reborrow_of false it from (own_region P s y)
 
-abbrev pub footprint_along : List Projection → Footprint → Footprint
-footprint_along [] it = it
-footprint_along (p ∷ path) it = footprint_past p (footprint_along path it)
+  abbrev pub may_take_table : State → (table cursor : ℕ) → Location → Test
+  may_take_table s table cursor l =
+      (isn't (may_use table l) & isn't (eqb table cursor))
+      & (holds_address P table & holds_address P cursor)
+      & is_spare P s table
+      & is_spare P s cursor
 
-abbrev pub grafted : Footprint → (inside outside : Loans) → Loans
-grafted no_marks _ K = K
-grafted own_marks L K = with_marks (marks L) K
-grafted all_marks L _ = L
-grafted (through side it) L K =
-    with_marks (marks L) (with_below side (grafted it (below side L) (below side K)) K)
+  mod _ (x : Variable) (it : Kind) (table cursor : ℕ) where
+    abbrev pub copy_dyn_rule : (is_mut : Bool) (object : Variable) → State → Rule
+    copy_dyn_rule is_mut y s =
+        let from = kind it.type (binding_of s.variables y).kind.regions in
+        and_then (argument_rule P (passing_slice is_mut y) from s) λ now.
+          and_then
+            (rule (is_reborrow_of is_mut it from [] & may_take_table now table cursor (held_in y))
+              now)
+            (define_rule P x it)
 
-abbrev pub with_each_damage : (Loans → Loans) → List Tie → List Tie
-with_each_damage change = map {B = Tie} λ (t : Tie). record t { damage = change t.damage }
+    abbrev pub lend_dyn_rule : (is_mut : Bool) → Key → Where → State → Rule
+    lend_dyn_rule is_mut key w s =
+        let access = behind_slice (lending_access is_mut key) in
+        let region = nth [] it.regions 0 in
+        let test = λ (t : Spot).
+          (is_open_dyn s w t & pins_alike is_mut (is_pinned_dyn t.kind) (is_pinned_dyn it))
+          & is_reborrow_of is_mut it t.kind t.behind
+          & (is_alive P s region & ends_with P s key region)
+          & may_take_table (accessed access w s) table cursor t.location in
+        and_then (access_rule P access w test s) (define_rule P x it)
+
+    -- The cursor may have the reference that the place is behind, and then loses it.
+    abbrev pub seen_dyn_rule : Seen → (Kind → Test) → State → Rule
+    seen_dyn_rule seen test s =
+        let first = seen_rule P seen s in
+        let now = forgetting cursor first.after in
+        let source = at_place (place_of (seen_location P seen)) in
+        and_then
+          (rule (first.test & test (seen_kind P s seen) & may_take_table now table cursor source)
+            now)
+          (define_rule P x it)

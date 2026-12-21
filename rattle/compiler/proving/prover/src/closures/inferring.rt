@@ -1,93 +1,83 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Infers the levels in each function's bodies.
+//! Finds the captures that a closure's body only reads. A wrong answer could only fail a proof.
 
-use crate::{Crate, Error, error};
-use antt::Location;
-use base::ItemId;
-use elaborate::Elaborated;
-use goals::Asked;
-use levels::{Inferred, OwnItems, Solution, Source};
-use std::collections::BTreeMap;
-use types::{ClosedItems, Items};
+ghost { from Rattle.body.specs.Ranges use HasPlace };
+ghost { from Rattle.body.specs.Reading use read };
 
-/// One function's.
-#[derive(Drop)]
-pub struct BodyLevels {
-    pub own: OwnItems,
-    solutions: BTreeMap<ItemId, Solution>,
-    bare: Solution,
-    /// They matter only if the function is to be proved.
-    pub errors: Vec<Error>,
-}
+use crate::generated::SolvedItem;
+use body::{Place, Point, Ranged, Rvalue, Statement, Step};
+use statements::Summaries;
+use types::{Access, Head, ItemKind, Items, LangItem};
 
-impl BodyLevels {
-    #[never_panics]
-    pub fn of(&self, body: ItemId) -> &Solution {
-        self.solutions.get(&body).unwrap_or(&self.bare)
-    }
-
-    #[never_panics]
-    pub fn asked_by(&self, body: ItemId) -> Vec<Asked> {
-        let mut asked = Vec::new();
-        for (item, levels) in self.of(body).instances() {
-            asked.push(Asked {
-                item: *item,
-                levels: levels.clone(),
-            });
+#[never_panics]
+pub(super) fn note_changed_captures(
+    items: &Items,
+    solved: &SolvedItem<'_>,
+    summaries: &mut Summaries,
+) {
+    for ((id, _), &body) in solved.item.bodies().iter().zip(solved.ranged.iter()) {
+        for closure in solved.item.items() {
+            if let ItemKind::Type(definition) = closure.kind()
+                && definition.body() == Some(*id)
+            {
+                summaries.insert_changed_captures(closure.id(), changed_in(items, body));
+            }
         }
-        asked
     }
 }
 
 #[never_panics]
-pub fn with_unknowns(items: &Items, own: &[types::Item]) -> Result<OwnItems, Vec<Error>> {
-    OwnItems::with_unknowns(items, own).ok_or_else(error::ill_formed)
+fn changed_in(items: &Items, body: Ranged<'_>) -> Vec<u32> {
+    let mut changed = Vec::new();
+    for index in 0..body.body().end().index() {
+        let place = match *body.statement(Point::from_index(index)) {
+            Statement::Assign(_, Rvalue::Borrow(Access::Shared, _)) => continue,
+            Statement::Assign(_, Rvalue::Reborrow(place)) if is_unique(items, body, place) => place,
+            Statement::Assign(
+                _,
+                Rvalue::Take(place) | Rvalue::Borrow(_, place) | Rvalue::Address(place),
+            )
+            | Statement::Write(place, _)
+            | Statement::Replace(place, _, _) => place,
+            _ => continue,
+        };
+        if let Some(capture) = capture_in(body, place) {
+            changed.push(capture);
+        }
+    }
+    changed
 }
 
-/// `items` has the closures of `own`, and `header` is where the function is.
 #[never_panics]
-pub fn infer(
-    source: &Crate<'_>,
-    items: ClosedItems<'_>,
-    elaborated: &Elaborated,
-    own: levels::Own<'_>,
-    header: Option<Location>,
-) -> BodyLevels {
-    let mut bodies = Vec::new();
-    for (id, body) in elaborated.bodies() {
-        bodies.push(Source {
-            id: *id,
-            function: body.ranged(),
-            coroutine: body.coroutine(),
-        });
-    }
-
-    let mut leveled = BodyLevels {
-        own: OwnItems::unchanged(own.unchanged),
-        solutions: BTreeMap::new(),
-        bare: Solution::bare(),
-        errors: Vec::new(),
+fn is_unique(items: &Items, body: Ranged<'_>, place: Place) -> bool
+    requires { HasPlace (read body) place }
+{
+    let Head::Named(id) = body.table().head_at(body.places().ty(place)) else {
+        return true;
     };
-    match levels::infer(items, &bodies, own) {
-        Ok(Inferred { solutions, own }) => {
-            leveled.own = own;
-            for (body, solution) in bodies.iter().zip(solutions) {
-                leveled.solutions.insert(body.id, solution);
-            }
-        }
-        Err(errors) => {
-            if let (Some(function), Some(header)) = (bodies.first(), header) {
-                let file = source.file_of_body(function.id, header);
-                for (span, error) in &errors {
-                    let text = error.message(function.function.generics());
-                    leveled
-                        .errors
-                        .push(Error::Levels(Location::new(file, *span), text));
-                }
-            }
-        }
+    !matches!(
+        items.find(id).and_then(|it| it.lang()),
+        Some(LangItem::RefSlice | LangItem::RefStr | LangItem::RefDyn)
+    )
+}
+
+/// The captures are the fields of the first variable.
+#[never_panics]
+fn capture_in(body: Ranged<'_>, mut place: Place) -> Option<u32>
+    requires { HasPlace (read body) place }
+{
+    let (places, mut outermost) = (body.places(), None);
+    if places.root(place).index() != 0 {
+        return None;
     }
-    leveled
+
+    while let Some((parent, step)) = places.split(place) {
+        if let Step::Field(index) | Step::Payload { index, .. } = step {
+            outermost = Some(index);
+        }
+        place = parent;
+    }
+    outermost
 }

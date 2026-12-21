@@ -1,495 +1,319 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a system call does to its buffers.
-mod Buffers {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
-from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, never
-from RattleAssertions.Quantifiers use given
+-- The machine's side of the bytes and their history, and how one access changes it.
+mod Bytes {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use given, truth
 from RattleAssertions.Shares use Share, whole
-from RattleDenotation.Operations use await_reply
-from RattleDenotation.Platform use
-    Buffer, Event, Exchange, Footprint, OpenCall, SystemCall, SystemRequest, replied, requested
-from RattleIntegers.Integer use ℤ
-from RattleLanguage.Bytes use Bytes, byte_number, from_list, overwrite, range
-from RattleLanguage.Layout.Scalars use is_byte
-from RattleLanguage.MemoryOp use load, store
-from RattleLanguage.Options use all
-from RattleLanguage.Target use signed_word
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Byte, Value, byte, fits as value_fits, no_provenance, uninit
-from RattleMachine.World use
-    World, fill_buffers, perform, perform_plain, send_buffers, sent_numbers, start_call
-from RattleMemory.Memory use ThreadId, load_bytes
-from RattleMemory.Result use
-    Result, assume, done, impossible, require, required, undefined, ◌>>=◌ as and_with,
-    ◌>>◌ as and_next
+from RattleAssertions.Views use ◌⊆◌
+from RattleLanguage.Bytes use in_range
+from RattleLanguage.Proofs.Options use All, index_in_bounds
+from RattleLanguage.Value use Byte
+from RattleMachine.History use
+    Access, History, Location, Message, View, after_wake, collide, conflict, join,
+    learn as acquiring, record_access
+from RattleMachine.Proofs.History use sees_conflicts_iff
+from RattleMemory.Memory use ThreadId
+from RattleMemory.Result use done, require, ◌>>◌ as and_next
 from RattleSep.Obtaining use learn
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.State.Accessing {𝓁} use trimmed, trimmed_at
-from RattleSep.State.Steps {𝓁} use
-    Runs, beside, ends_with, from_earlier, goes_on, heap_load, heap_reads, heap_step, heap_store,
-    holding_in
+from RattleSep.State.Log {𝓁} use
+    Sees, accessed, accessed_extends, get_earlier, length_snoc, log_add, log_objective, log_sees,
+    snapshots_add, snapshots_extend, snapshots_later, snapshots_objective
+from RattleSep.State.Values {𝓁} use Contains, replaced, values_contain
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, applied, assoc, assoc', at_mono, comm, first, forget, itself, mono, rotate, ◌⨾◌
+    along, both_objective, first, forget, itself, mono, second, ⊆_refl, ⊆_right, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
 from RattleSpecs.Proofs.SepQuantifiers use
-    at_exists, choosing, for_each, for_each_beside, give, there_is
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Memory {𝓁} use Machine, bytes_at
-from RattleTriples.State {𝓁} use heap_state
-from native.Bool use eqb, leb, ltb
-from native.List use drop, get_or, length
-from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
+    choosing, exists_objective, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use covers
+from RattleTriples.Memory {𝓁} use Machine, snapshot, untouched, values_at
+from RattleTriples.State.Bytes {𝓁} use
+    Bounded, Coherent, Contents, Extends, IsLatest, Stored, bytes_state, log_state, stored,
+    values_state
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- The bytes start with these numbers.
-abbrev pub Spells : List ℕ → Bytes → Type 0
-Spells [] _ = Unit {0}
-Spells (n ∷ rest) xs = (byte_number (xs 0) ≡ some n) × Spells rest λ i. xs (suc i)
+-- d has each writable byte of c, except those that were changed.
+abbrev pub Keeps : (changed : ℕ → ℕ → Bool) (c d : Contents) → Type 0
+Keeps changed c d =
+    (b a : ℕ) (x : Byte) → changed b a ≡ false → c b a ≡ stored x true → d b a ≡ stored x true
 
-pub spells_alike : (numbers : List ℕ) (xs ys : Bytes)
-    → ((i : ℕ) → i < length numbers → ys i ≡ xs i)
-    → Spells numbers xs
-    → Spells numbers ys
-spells_alike [] xs ys e h = tt
-spells_alike (n ∷ rest) xs ys e h = (ap byte_number (e 0 omega) ∙ h.0,
-    spells_alike rest (λ i. xs (suc i)) (λ i. ys (suc i)) (λ i below. e (suc i) omega) h.1)
+pub replaced_keeps :
+    (l : Location) (new : ℕ → Stored) (c : Contents) → Keeps (covers l) c (replaced l new c)
+replaced_keeps l new c b a x outside e = ap (λ t. cond t (new a) (c b a)) outside ∙ e
 
--- A share of a buffer that is sent, and what it spells.
-pub record Sent : Type 0 where
-  pub share : Share
-  pub bytes : Bytes
-  pub numbers : List ℕ
+pub not_yet : (V : View) (n : ℕ) → Bounded V n → V n ≡ false
+not_yet V n bounded = let h = bounded n in grind only h
 
-abbrev pub AllSpelled : List Buffer → (ℕ → Sent) → Type 0
-AllSpelled [] _ = Unit {0}
-AllSpelled (b ∷ rest) f =
-    (length (f 0).numbers ≡ b.size)
-    × Spells (f 0).numbers (f 0).bytes
-    × AllSpelled rest λ i. f (suc i)
+pub all_weaker :
+    {A : Type 0} (P Q : A → Type 0) → ((a : A) → P a → Q a) → (xs : List A) → All P xs → All Q xs
+all_weaker P Q f [] h = tt
+all_weaker P Q f (x ∷ xs) h = (f x h.0, all_weaker P Q f xs h.1)
 
-abbrev pub all_sent : List Buffer → (ℕ → Sent) → List (List ℕ)
-all_sent [] _ = []
-all_sent (_ ∷ rest) f = (f 0).numbers ∷ all_sent rest λ i. f (suc i)
+pub my_view :
+    (me : ThreadId) (V : View) (h : History) → (acquiring me V h).views me ≡ join V (h.views me)
+my_view me V h =
+    let here : eqb me me ≡ true = grind in
+    ap {B = View} (λ t. cond t (join V (h.views me)) (h.views me)) here
 
-spelled_in : (numbers : List ℕ) (xs : Bytes) (junk : ℕ → ℕ)
-    → Spells numbers xs
-    → sent_numbers (length numbers) xs junk ≡ numbers
-spelled_in [] _ _ _ = refl
-spelled_in (n ∷ rest) xs junk h =
-    λ j. is_sent (xs 0) h.0 j ∷ spelled_in rest (λ i. xs (suc i)) (λ i. junk (suc i)) h.1 j
-  where
-    is_sent : (x : Byte)
-        → byte_number x ≡ some n
-        → elim x as (λ _. ℕ) [ byte k _ ↦ k | uninit ↦ junk 0 % 256 ] ≡ n
-    is_sent (byte k _) e = cc
-    is_sent uninit e = cc
+pub acquiring_grows :
+    (me : ThreadId) (V : View) (h : History) (t : ThreadId) → h.views t ⊆ (acquiring me V h).views t
+acquiring_grows me V h t =
+    elim (eqb t me) as (λ b. h.views t ⊆ cond b (join V (h.views t)) (h.views t)) [
+      | true ↦ ⊆_right V (h.views t)
+      | false ↦ ⊆_refl
+    ]
 
-loaded_in : (s : Sent) (size : ℕ) (junk : ℕ → ℕ)
-    → length s.numbers ≡ size
-    → Spells s.numbers s.bytes
-    → sent_numbers size (trimmed size s.bytes) junk ≡ s.numbers
-loaded_in s size junk e h =
-    let n = length s.numbers in
-    subst (λ k. sent_numbers k (trimmed k s.bytes) junk ≡ s.numbers) e
-      (spelled_in s.numbers (trimmed n s.bytes) junk
-        (spells_alike s.numbers s.bytes (trimmed n s.bytes) (trimmed_at n s.bytes) h))
+either_bounded :
+    (V W : View) (n : ℕ) → Bounded V n → Bounded W n → (b : Bool) → Bounded (cond b (join V W) W) n
+either_bounded V W n p q false = q
+either_bounded V W n p q true = λ k e. let a = p k in let b = q k in grind only (a, b, e)
 
-abbrev pub overwrite_start : List ℕ → Bytes → Bytes
-overwrite_start numbers =
-    overwrite (range 0 (length numbers))
-      (from_list (map (λ n. byte (n % 256) no_provenance) numbers))
-
--- What each buffer received is bytes, and fits.
-abbrev pub AllFit : List Buffer → (received : List (List ℕ)) → Type 0
-AllFit [] _ = Unit {0}
-AllFit (b ∷ rest) received =
-    length (get_or received 0 []) ≤ b.size
-    × (all (λ n. ltb n 256) (get_or received 0 []) ≡ true)
-    × AllFit rest (drop 1 received)
-
-both_true : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
-both_true a b h = grind only h
-
-at_most : (a b : ℕ) → leb a b ≡ true → a ≤ b
-at_most a b h = grind_qf only h
-
-abbrev as_bytes : List ℕ → List Byte
-as_bytes = map λ n. byte n no_provenance
-
-are_small : (numbers : List ℕ)
-    → all is_byte (as_bytes numbers) ≡ true
-    → (all (λ n. ltb n 256) numbers ≡ true)
-      × (length (as_bytes numbers) ≡ length numbers)
-      × (as_bytes numbers ≡ map (λ n. byte (n % 256) no_provenance) numbers)
-are_small [] _ = (refl, refl, refl)
-are_small (n ∷ rest) h =
-    let parts = both_true (ltb n 256) (all is_byte (as_bytes rest)) h in
-    let later = are_small rest parts.1 in
-    let low = parts.0 in
-    let below : n < 256 = grind_qf only low in
-    let same : n ≡ n % 256 = omega only below in
-    (λ i. parts.0 i && later.0 i, λ i. suc (later.1 i),
-      λ i. byte (same i) no_provenance ∷ later.2 i)
-
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  abbrev pub Includes : (P Part : Assertion) → Type (𝓁 + 1)
-  Includes P Part = P ⊢ Part ∗ (Part -∗ P)
-
-  -- P includes a share of what a call loads.
-  pub record Held (P : Assertion) (place : Buffer) : Type (𝓁 + 1) where
-    pub share : Share
-    pub bytes : Bytes
-    pub includes : Includes P (bytes_at share place.start place.size bytes)
-
-  abbrev pub outgoing : List Buffer → (ℕ → Sent) → Assertion
-  outgoing [] _ = emp
-  outgoing (b ∷ rest) f =
-      bytes_at (f 0).share b.start b.size (f 0).bytes ∗ outgoing rest λ i. f (suc i)
-
-  abbrev pub incoming : List Buffer → (old : ℕ → Bytes) → Assertion
-  incoming [] _ = emp
-  incoming (b ∷ rest) old = bytes_at whole b.start b.size (old 0) ∗ incoming rest λ i. old (suc i)
-
-  abbrev pub filled_in : List Buffer → (old : ℕ → Bytes) (received : List (List ℕ)) → Assertion
-  filled_in [] _ _ = emp
-  filled_in (b ∷ rest) old received =
-      bytes_at whole b.start b.size
-        (overwrite_start (get_or received 0 []) (trimmed b.size (old 0)))
-      ∗ filled_in rest (λ i. old (suc i)) (drop 1 received)
-
-  -- The call is defined. If the machine makes it, it was logged, and the fact and B hold.
-  abbrev pub call_step : {A : Type 0}
-      → ThreadId
-      → World
-      → Event
-      → (Fact : A → Type 0) (B : Assertion) → Result (A × World)
-      → Assertion
-  call_step _ _ _ _ _ undefined = never
-  call_step _ _ _ _ _ impossible = emp
-  call_step me w entry Fact B (done (answer, after)) =
-      given
-        ((w.sleepers ≡ after.sleepers)
-          × (w.history.woken ≡ after.history.woken)
-          × (w.trace ++ [ entry ] ≡ after.trace)
-          × Fact answer)
-        (heap_state after.memory after.history ∗ B at after.history.views me)
-
-abbrev pub request_for : (name : String) → Footprint → (sent : List (List ℕ)) → SystemRequest
-request_for name it sent = record { name = name; arguments = it.arguments; sent = sent }
-
-abbrev pub completed : OpenCall → (received : List (List ℕ)) (result : ℤ) → Exchange
-completed call received result = record {
-  request = call.request;
-  received = received;
-  result = result;
+pub coherent_acquiring : {c : Contents} {h : History} (me : ThreadId) (V : View)
+    → Bounded V (length h.accesses)
+    → Coherent c h
+    → Coherent c (acquiring me V h)
+coherent_acquiring {h} me V bounded p = record {
+  views = λ t. either_bounded V (h.views t) _ bounded (p.views t) (eqb t me);
+  fenced = p.fenced;
+  released = p.released;
+  latest = p.latest;
 }
 
--- After this trace, the platform may give this reply.
-abbrev pub MayAnswer : ⦃D : Declarations⦄
-    → OpenCall
-    → (trace : List Event) (received : List (List ℕ)) (result : ℤ) → Type 0
-MayAnswer ⦃D⦄ call trace received result =
-    AllFit call.filled received
-    × (value_fits (signed_word D.target) result ≡ true)
-    × (call.row.allows trace (completed call received result) ≡ true)
+still_latest : (c d : Contents) (old new : List Access) (l : Location)
+    → ((a : ℕ) (x : Byte)
+        → in_range l.addresses a ≡ true
+        → c l.block a ≡ stored x true
+        → d l.block a ≡ stored x true)
+    → ((k : ℕ) → k < length old → get_elem? new k ≡ get_elem? old k)
+    → (ms : List Message) → IsLatest c old l ms
+    → IsLatest d new l ms
+still_latest c d old new l kept logged [] h = tt
+still_latest c d old new l kept logged (m ∷ _) h = (λ a inside. kept a _ inside (h.0 a inside), h.1,
+    logged m.access (index_in_bounds old m.access h.1 h.2) ∙ h.2, h.3, h.4)
 
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ ⦃D : Declarations⦄ (me : ThreadId) where
-  sends : (junk : ℕ → ℕ) (buffers : List Buffer) (f : ℕ → Sent) (F : Assertion) (w : World)
-      → AllSpelled buffers f
-      → Runs me w
-          (outgoing buffers f ∗ F)
-          (λ all. given (all_sent buffers f ≡ all) (outgoing buffers f ∗ F))
-          (send_buffers D.target me junk buffers w)
-  sends _ [] f F w _ =
-      ends_with me w (λ (all : List (List ℕ)). given ([] ≡ all) (emp ∗ F)) [] (give refl)
-  sends junk (b ∷ rest) f F w h =
-      let s = f 0 in
-      let later = λ (i : ℕ). f (suc i) in
-      let B = bytes_at s.share b.start b.size s.bytes in
-      let O = outgoing rest later in
-      let own_junk = λ (i : ℕ). junk (b.start.address + i) in
-      let Loaded = λ (xs : Bytes). given (trimmed b.size s.bytes ≡ xs) B in
-      let Ψ = λ (all : List (List ℕ)). given (all_sent (b ∷ rest) f ≡ all) ((B ∗ O) ∗ F) in
-      let others = λ (v : World) (numbers : List ℕ).
-        and_with {B = List (List ℕ) × World} (send_buffers D.target me junk rest v)
-          λ it. done (numbers ∷ it.0, it.1) in
-      entailed (mono itself (at_mono _ (assoc _ _ _)))
-      ▸ beside me w (load b.start b.size 1) tt B (O ∗ F) Loaded
-          (heap_load me w s.share b.start b.size 1 s.bytes omega)
-      ▸ goes_on me w (λ xs. Loaded xs ∗ O ∗ F) Ψ
-          (perform_plain D.target me (load b.start b.size 1) tt w)
-          (λ it. others it.1 (sent_numbers b.size it.0 own_junk))
-          λ it. by do
-            begin [ "heap", "mine" ]
-            e ← obtain "mine" (
-                at_mono _
-                  (for_each_beside _ _ (there_is λ (_ : trimmed b.size s.bytes ≡ it.0). B ∗ O ∗ F))
-                ⨾ at_exists _ _ _)
-            have [ "mine" ] [ "mine" ] (at_mono _ (rotate _ _ _))
-            update [ "heap", "mine" ] [ "after" ] (
-                sends junk rest later (B ∗ F) it.1 h.2
-                ▸ goes_on me it.1 (λ all. given (all_sent rest later ≡ all) (O ∗ B ∗ F)) Ψ
-                    (send_buffers D.target me junk rest it.1)
-                    (λ last. done (s.numbers ∷ last.0, last.1))
-                    λ last. ends_with me last.1 Ψ (s.numbers ∷ last.0) (
-                      for_each
-                        λ is. choosing _ (λ i. s.numbers ∷ is i) (rotate _ _ _ ⨾ assoc' _ _ _)))
-            finish [ "after" ] (
-                along (λ numbers. heap_step me it.1 Ψ (others it.1 numbers))
-                  (sym (loaded_in s b.size own_junk h.0 h.1)
-                    ∙ ap (λ xs. sent_numbers b.size xs own_junk) e))
+pub coherent_keeps : {c : Contents} {h : History} (d : Contents)
+    → Keeps (λ _ _. false) c d
+    → Coherent c h
+    → Coherent d h
+coherent_keeps {c} {h} d kept p = record {
+  views = p.views;
+  fenced = p.fenced;
+  released = p.released;
+  latest = λ l.
+      still_latest c d h.accesses h.accesses l (λ a x _. kept l.block a x refl) (λ _ _. refl)
+        (h.messages l) (p.latest l);
+}
 
-  abbrev world_step : World → Assertion → Result World → Assertion
-  world_step w P undefined = never
-  world_step w P impossible = emp
-  world_step w P (done after) = heap_step me w (λ (_ : Unit {0}). P) (done (tt, after))
+pub coherent_accessed : {c : Contents} {h : History} (d : Contents) (me : ThreadId) (new : Access)
+    → Keeps (λ b a. new.writes && covers new.location b a) c d
+    → Coherent c h
+    → Coherent d (accessed me new h)
+coherent_accessed {c} {h} d me new kept p = record {
+  views = λ t.
+      either_bounded (eqb (length h.accesses)) (h.views t) _
+        (λ k e. let size = length_snoc new h.accesses in grind only (e, size)) (later _ (p.views t))
+        (eqb t me);
+  fenced = later _ p.fenced;
+  released = λ l. released l (new.writes && collide l new.location);
+  latest = λ l. latest l (new.writes && collide l new.location) refl;
+}
+  where
+    later : (V : View) → Bounded V (length h.accesses) → Bounded V (length (h.accesses ++ [ new ]))
+    later V bounded k e = let size = length_snoc new h.accesses in let early = bounded k e in omega
 
-  ends_in :
-      {A : Type 0} (w : World) (Φ : A → Assertion) (P : Assertion) (r : Result (A × World))
-      (next : A × World → Result World)
-      → ((it : A × World) → Update emp (holding_in me it.1 (Φ it.0)) (world_step it.1 P (next it)))
-      → Update emp (heap_step me w Φ r) (world_step w P (and_with r next))
-  ends_in w Φ P (done it) next rest = by do
-    begin [ "after" ]
-    a ← obtain "after" itself
-    update [ "after" ] [ "after" ] (rest it)
-    finish [ "after" ] (elim (next it) as (λ r. world_step it.1 P r ⊢ world_step w P r) [
-      | done _ ↦ for_each λ b. give (a.0 ∙ b.0, a.1 ∙ b.1, a.2 ∙ b.2)
-      | undefined ↦ itself
-      | impossible ↦ itself
-    ])
-  ends_in _ _ _ _ _ _ = entailed itself
+    released : (l : Location) (b : Bool)
+        → All
+            (λ (m : Message). Bounded m.view (length (h.accesses ++ [ new ])))
+            (cond b [] (h.messages l))
+    released l true = tt
+    released l false =
+        all_weaker (λ (m : Message). Bounded m.view (length h.accesses)) _ (λ m. later m.view)
+          (h.messages l) (p.released l)
 
-  afterwards : {P Q : Assertion} (w : World)
-      → P ⊢ Q
-      → (r : Result World) → world_step w P r ⊢ world_step w Q r
-  afterwards w e (done _) = for_each λ kept. choosing _ kept (mono itself (at_mono _ e))
-  afterwards _ _ _ = itself
+    latest : (l : Location) (b : Bool)
+        → (new.writes && collide l new.location) ≡ b
+        → IsLatest d (h.accesses ++ [ new ]) l (cond b [] (h.messages l))
+    latest l true _ = tt
+    latest l false far =
+        still_latest c d h.accesses (h.accesses ++ [ new ]) l
+          (λ a x inside. kept l.block a x (grind only (far, inside))) (get_earlier new h.accesses)
+          (h.messages l) (p.latest l)
 
-  if_assumed : (w : World) (P Q : Assertion) (r : Result World) (b : Bool)
-      → (b ≡ true → Update emp P (world_step w Q r))
-      → Update emp P (world_step w Q (and_next (assume b) r))
-  if_assumed w P Q r true step = step refl
-  if_assumed w P Q r false _ = entailed forget
+-- An access by a thread that has seen all that it conflicts with.
+pub no_race : (me : ThreadId) (new : Access) (h : History)
+    → ((k : ℕ) (old : Access)
+        → get_elem? h.accesses k ≡ some old
+        → conflict old new ≡ true
+        → h.views me k ≡ true)
+    → record_access me new h ≡ done (accessed me new h)
+no_race me new h sees =
+    ap (λ t. and_next (require t) (done (accessed me new h)))
+      ((sees_conflicts_iff (h.views me) new 0 h.accesses).1 λ k old found clash.
+        let e : 0 + k ≡ k = omega in ap (h.views me) e ∙ sees k old found clash)
 
-  fills :
-      (buffers : List Buffer) (old : ℕ → Bytes) (received : List (List ℕ)) (F : Assertion)
-      (w : World)
-      → Update emp (holding_in me w (incoming buffers old ∗ F)) (
-          world_step w
-            (given (AllFit buffers received) (filled_in buffers old received ∗ F))
-            (fill_buffers D.target me buffers received w))
-  fills [] _ received F w =
-      if_assumed w _ _ (done w) (eqb (length received) 0)
-        λ _. entailed (choosing _ (refl, refl, refl) (mono itself (at_mono _ (give tt))))
-  fills (b ∷ rest) old received F w =
-      let numbers = get_or received 0 [] in
-      let new = as_bytes numbers in
-      let storing = λ (xs : Bytes).
-        store b.start b.size 1 (overwrite (range 0 (length new)) (from_list new) xs) in
-      let others =
-        λ (it : Unit {0} × World). fill_buffers D.target me rest (drop 1 received) it.1 in
-      let from_load = λ (r : Result Bytes).
-        and_with r λ xs. and_with (perform_plain D.target me (storing xs) tt w) others in
-      let before = trimmed b.size (old 0) in
-      let stored = overwrite (range 0 (length new)) (from_list new) before in
-      let B = bytes_at whole b.start b.size stored in
-      let I = incoming rest λ i. old (suc i) in
-      let Q = given (AllFit (b ∷ rest) received) (filled_in (b ∷ rest) old received ∗ F) in
-      if_assumed w _ Q (from_load (load_bytes w.memory b.start b.size 1))
-        (leb (length new) b.size && all is_byte new)
-        λ valid. by do
-          begin [ "heap", "mine" ]
-          let parts = both_true (leb (length new) b.size) (all is_byte new) valid
-          let small = are_small numbers parts.1
-          let short = subst (λ k. leb k b.size ≡ true) small.1 parts.0
-          let fits : length numbers ≤ b.size = at_most (length numbers) b.size short
-          let same : stored ≡ overwrite_start numbers before =
-              λ i. overwrite (range 0 (small.1 i)) (from_list (small.2 i)) before
-          loaded ← learn [ "heap", "mine" ] (
-              mono itself (at_mono _ (first _ ⨾ first _))
-              ⨾ heap_reads w (w.history.views me) whole b.start b.size 1 (old 0) omega)
-          have [ "mine" ] [ "mine" ] (at_mono _ (assoc _ _ _))
-          update [ "heap", "mine" ] [ "after" ] (
-              beside me w (storing before) tt _ (I ∗ F) (λ _. B)
-                (heap_store me w b.start b.size 1 (old 0) stored omega)
-              ▸ ends_in w (λ _. B ∗ I ∗ F) Q (perform_plain D.target me (storing before) tt w)
-                  others
-                  λ it.
-                    entailed (mono itself (at_mono _ (rotate _ _ _)))
-                    ▸ fills rest (λ i. old (suc i)) (drop 1 received) (B ∗ F) it.1
-                    ▸ entailed (
-                        afterwards {Q = Q} it.1
-                          (for_each λ later.
-                            choosing _ (fits, small.0, later)
-                              (rotate _ _ _
-                                ⨾ mono (along (bytes_at whole b.start b.size) same) itself
-                                ⨾ assoc' _ _ _))
-                          (others it)))
-          finish [ "after" ] (along (λ r. world_step w Q (from_load r)) (sym loaded))
+pub sees_no_race : (me : ThreadId) (new : Access) (h : History) (q : Share)
+    → (new.writes ≡ true → q ≡ whole)
+    → Sees h q new.location (h.views me)
+    → record_access me new h ≡ done (accessed me new h)
+sees_no_race me new h q may sees = no_race me new h λ k old found clash.
+    let parts = conflict_parts (collide old.location new.location) old.writes new.writes _ clash in
+    sees k old found parts.0 (elim parts.1 [ inl e ↦ inl e | inr e ↦ inr (may e) ])
+  where
+    conflict_parts :
+        (a b c d : Bool) → (a && (b || c) && d) ≡ true → (a ≡ true) × ((b ≡ true) ⊎ (c ≡ true))
+    conflict_parts false b c d e = absurd cc
+    conflict_parts true true c d e = (refl, inl refl)
+    conflict_parts true false true d e = (refl, inr refl)
+    conflict_parts true false false d e = absurd cc
 
-  mod _ (w : World) (row : SystemCall) (name : String) (junk : ℕ → ℕ) where
-    abbrev pub opened : Footprint → (sent : List (List ℕ)) → OpenCall
-    opened it sent = record { row = row; request = request_for name it sent; filled = it.filled }
+mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
+  pub bytes_state_objective : (c : Contents) (h : History) → Objective (bytes_state c h)
+  unfolding bytes_state
+  bytes_state_objective c h = exists_objective λ _.
+      both_objective (M.bytes.objective _)
+        (both_objective (log_objective _) (snapshots_objective _))
 
-    abbrev once_sent :
-        Footprint → (accepted : Bool) (sent : List (List ℕ)) → World → Result (OpenCall × World)
-    once_sent it accepted sent v = and_next (require accepted) (
-        done (opened it sent,
-          record v { trace = w.trace ++ [ requested me (request_for name it sent) ] }))
+  pub state_coherent : (c : Contents) (h : History) → bytes_state c h ⊢ truth (Coherent c h)
+  unfolding bytes_state
+  state_coherent c h = for_each λ p. forget ⨾ give p
 
-    abbrev with_footprint : World → Footprint → Result (OpenCall × World)
-    with_footprint v it =
-        and_with (send_buffers D.target me junk it.sent v)
-          λ sent. once_sent it (row.accepts sent.0) sent.0 sent.1
+  pub state_contains : (c : Contents) (h : History) (q : Share) (l : Location) (f : ℕ → Byte)
+      → bytes_state c h ∗ values_at q l f ⊢ truth (Contains c q l f)
+  unfolding bytes_state
+  state_contains c h q l f = for_each_beside _ _ λ _. mono (first _) itself ⨾ values_contain c q l f
 
-    abbrev OnlyRead : World → Type 0
-    OnlyRead v =
-        (w.sleepers ≡ v.sleepers) × (w.history.woken ≡ v.history.woken) × (w.trace ≡ v.trace)
+  pub state_sees : (c : Contents) (h : History) (q : Share) (l : Location) (V : View)
+      → bytes_state c h ∗ untouched q l V ⊢ truth (Sees h q l V)
+  unfolding bytes_state
+  state_sees c h q l V =
+      for_each_beside _ _ λ _. mono (second _ ⨾ first _) itself ⨾ log_sees h q l V
 
-    loading :
-        {A : Type 0} (entry : Event) (Fact : A → Type 0) (B : Assertion) (place : Buffer)
-        (held : Held B place) (next : Bytes × World → Result (A × World))
-        → let goal = call_step me w entry Fact B in
-          ((v : World)
-            → OnlyRead v
-            → Update emp (holding_in me v B) (goal (next (trimmed place.size held.bytes, v))))
-          → (v : World) → OnlyRead v
-          → Update emp (holding_in me v B) (
-              goal (and_with (perform_plain D.target me (load place.start place.size 1) tt v) next))
-    loading entry Fact B place held next rest v so_far =
-        let goal = call_step me w entry Fact B in
-        let Part = bytes_at held.share place.start place.size held.bytes in
-        let Loaded = λ (ys : Bytes). given (trimmed place.size held.bytes ≡ ys) Part in
-        let After = λ (ys : Bytes). Loaded ys ∗ (Part -∗ B) in
-        let outcome = perform_plain D.target me (load place.start place.size 1) tt v in
-        let after_loading : (r : Result (Bytes × World))
-            → Update emp (heap_step me w After r) (goal (and_with r next)) =
-          elim [
-            | undefined ↦ entailed itself
-            | impossible ↦ entailed itself
-            | done loaded ↦ by do
-              begin [ "after" ]
-              kept ← obtain "after" itself
-              have [ "after" ] [ "heap", "mine" ] itself
-              e ← obtain "mine" (
-                  at_mono _ (
-                    for_each_beside _ _ (
-                      there_is
-                        λ (_ : trimmed place.size held.bytes ≡ loaded.0). Part ∗ (Part -∗ B)))
-                  ⨾ at_exists _ _ _)
-              have [ "mine" ] [ "mine" ] (at_mono _ (comm _ _ ⨾ applied _))
-              update [ "heap", "mine" ] [ "after" ] (rest loaded.1 kept)
-              finish [ "after" ] (along (λ (ys : Bytes). goal (next (ys, loaded.1))) e)
-          ] in
-        entailed (mono itself (at_mono _ held.includes))
-        ▸ beside me v (load place.start place.size 1) tt Part (Part -∗ B) Loaded
-            (heap_load me v held.share place.start place.size 1 held.bytes omega)
-        ▸ entailed (from_earlier me w v After so_far outcome)
-        ▸ after_loading outcome
+  pub state_extends :
+      (c : Contents) (h old : History) → bytes_state c h ∗ snapshot old ⊢ truth (Extends old h)
+  unfolding bytes_state
+  state_extends c h old =
+      for_each_beside _ _ λ _. mono (second _ ⨾ second _) itself ⨾ snapshots_extend old h
 
-    pub heap_request :
-        (operands : List Value) (it : Footprint) (f : ℕ → Sent) (F : Assertion)
-        (header : Held (outgoing it.sent f ∗ F) (row.header operands))
-        → let first = trimmed (row.header operands).size header.bytes in
-          (list : Held (outgoing it.sent f ∗ F) (row.list first operands))
-          → row.footprint first (trimmed (row.list first operands).size list.bytes) operands
-            ≡ some it
-          → AllSpelled it.sent f
-          → row.accepts (all_sent it.sent f) ≡ true
-          → let call = opened it (all_sent it.sent f) in
-            Update emp
-              (heap_state w.memory w.history ∗ (outgoing it.sent f ∗ F) at w.history.views me)
-              (call_step me w
-                (requested me call.request)
-                (λ (found : OpenCall). call ≡ found)
-                (outgoing it.sent f ∗ F)
-                (start_call D.target me (some row) name operands junk w))
-    heap_request operands it f F header list has_footprint spelled accepted =
-        let all = all_sent it.sent f in
-        let call = opened it all in
-        let B = outgoing it.sent f ∗ F in
-        let goal =
-          call_step me w (requested me call.request) (λ (found : OpenCall). call ≡ found) B in
-        let after_sending : (r : Result (List (List ℕ) × World))
-            → heap_step me w (λ (sent : List (List ℕ)). given (all ≡ sent) B) r
-              ⊢ goal (and_with r λ sent. once_sent it (row.accepts sent.0) sent.0 sent.1) =
-          elim [
-            | undefined ↦ itself
-            | impossible ↦ itself
-            | done sent ↦ for_each λ kept. by do
-              from [ "heap", "mine" ]
-              e ← obtain "mine" (at_exists _ _ _)
-              let logged : heap_state sent.1.memory sent.1.history ∗ B at sent.1.history.views me
-                    ⊢ goal (once_sent it true all sent.1) =
-                  give (kept.0, kept.1, refl, refl)
-              exact [ "heap", "mine" ] (
-                  logged
-                  ⨾ along (λ b. goal (once_sent it b all sent.1)) (sym accepted)
-                  ⨾ along (λ s. goal (once_sent it (row.accepts s) s sent.1)) e)
-          ] in
-        let first = trimmed (row.header operands).size header.bytes in
-        let with_list = λ (early : Bytes) (loaded : Bytes × World).
-          and_with (required (row.footprint early loaded.0 operands)) (with_footprint loaded.1) in
-        let with_header = λ (early : Bytes × World).
-          let place = row.list early.0 operands in
-          and_with (perform_plain D.target me (load place.start place.size 1) tt early.1)
-            (with_list early.0) in
-        let step = loading (requested me call.request) (λ (found : OpenCall). call ≡ found) B in
-        step (row.header operands) header with_header
-          (step (row.list first operands) list (with_list first) λ v kept.
-            let sending = send_buffers D.target me junk it.sent v in
-            sends junk it.sent f F v spelled
-            ▸ entailed (
-                from_earlier me w v (λ (sent : List (List ℕ)). given (all ≡ sent) B) kept sending
-                ⨾ after_sending sending
-                ⨾ along (λ o. goal (and_with (required o) (with_footprint v))) (sym has_footprint)))
-          w (refl, refl, refl)
+  pub take_snapshot :
+      (c : Contents) (h : History) → Update emp (bytes_state c h) (bytes_state c h ∗ snapshot h)
+  unfolding bytes_state
+  take_snapshot c h = by do
+    begin [ "state" ]
+    p ← obtain "state" itself
+    have [ "state" ] [ "values", "log", "snapshots" ] itself
+    update [ "snapshots" ] [ "snapshots", "new" ] (snapshots_add h)
+    have [ "values", "log", "snapshots" ] [ "state" ] (give p)
+    finish [ "state", "new" ] itself
 
-  mod _ (w : World) (call : OpenCall) (received : List (List ℕ)) (result : ℤ) where
-    abbrev pub reply_step : (B : Assertion) → Result (ℤ × World) → Assertion
-    reply_step =
-        call_step me w (replied me (completed call received result))
-          λ (answer : ℤ). (result ≡ answer) × MayAnswer call w.trace received result
+  -- The history changes with no access.
+  pub change_history : (c : Contents) (g h : History)
+      → Extends g h
+      → g.accesses ≡ h.accesses
+      → (Coherent c g → Coherent c h)
+      → bytes_state c g ⊢ bytes_state c h
+  unfolding bytes_state
+  change_history c g h extends e still =
+      for_each
+        λ p. choosing _ (still p) (mono itself (mono (along log_state e) (snapshots_later extends)))
 
-    then_logged : (B : Assertion) (r : Result World) (passes : Bool)
-        → (value_fits (signed_word D.target) result
-            && call.row.allows w.trace (completed call received result))
-          ≡ passes
-        → world_step w (given (AllFit call.filled received) B) r
-          ⊢ reply_step B (
-              and_with r λ filled. and_next (assume passes) (
-                done (result,
-                  record filled {
-                    trace = w.trace ++ [ replied me (completed call received result) ];
-                  })))
-    then_logged _ (done _) true e = for_each λ kept. by do
-      from [ "heap", "buffers" ]
-      holds ← obtain "buffers" (at_exists _ _ _)
-      let tests =
-          both_true (value_fits (signed_word D.target) result)
-            (call.row.allows w.trace (completed call received result)) e
-      exact [ "heap", "buffers" ] (give (kept.0, kept.1, refl, (refl, (holds, tests.0, tests.1))))
-    then_logged _ (done _) false _ = forget
-    then_logged _ _ _ _ = itself
+  pub state_acquiring : (c : Contents) (h : History) (me : ThreadId) (V : View)
+      → (Coherent c h → Bounded V (length h.accesses))
+      → bytes_state c h ⊢ bytes_state c (acquiring me V h)
+  state_acquiring c h me V bounded =
+      change_history _ h (acquiring me V h)
+        (record {
+          longer = omega;
+          accesses = λ _ _. refl;
+          messages = λ _ _ _. refl;
+          fenced = ⊆_refl;
+          woken = λ _. ⊆_refl;
+        })
+        refl λ p. coherent_acquiring me V (bounded p) p
 
-    pub heap_reply : (old : ℕ → Bytes) (F : Assertion)
-        → Update emp
-            (heap_state w.memory w.history ∗ (incoming call.filled old ∗ F) at w.history.views me)
-            (reply_step
-              (filled_in call.filled old received ∗ F)
-              (perform D.target me (await_reply call) (received, result) w))
-    heap_reply old F =
-        fills call.filled old received F w
-        ▸ entailed (
-            then_logged _ (fill_buffers D.target me call.filled received w)
-              (value_fits (signed_word D.target) result
-                && call.row.allows w.trace (completed call received result))
-              refl)
+  pub state_after_wake : (c : Contents) (h : History) (me : ThreadId) (address : ℕ)
+      → bytes_state c h ⊢ bytes_state c (after_wake me address h)
+  state_after_wake c h me address =
+      change_history _ h (after_wake me address h)
+        (record {
+          longer = omega;
+          accesses = λ _ _. refl;
+          messages = λ _ _ _. refl;
+          fenced = ⊆_refl;
+          woken = λ a.
+              elim (eqb a address)
+                as (λ b. h.woken a ⊆ cond b (join (h.views me) (h.woken a)) (h.woken a)) [
+                  | true ↦ ⊆_right (h.views me) (h.woken a)
+                  | false ↦ ⊆_refl
+                ];
+        })
+        refl
+        λ p. record { views = p.views; fenced = p.fenced; released = p.released; latest = p.latest }
+
+  -- Bytes appear with no access.
+  pub change_values : (c d : Contents) (h : History) (Q : Assertion)
+      → Keeps (λ _ _. false) c d
+      → Update emp (values_state c) (values_state d ∗ Q)
+      → Update emp (bytes_state c h) (bytes_state d h ∗ Q)
+  unfolding bytes_state
+  change_values c d h Q kept e = by do
+    begin [ "state" ]
+    p ← obtain "state" itself
+    have [ "state" ] [ "values", "rest" ] itself
+    update [ "values" ] [ "values", "q" ] e
+    have [ "values", "rest" ] [ "state" ] (give (coherent_keeps d kept p))
+    finish [ "state", "q" ] itself
+
+  -- One access, by an owner whose rights are at the view V.
+  pub make_access :
+      (c d : Contents) (h : History) (me : ThreadId) (new : Access) (q : Share) (V : View)
+      (P Q : Assertion)
+      → (new.writes ≡ true → q ≡ whole)
+      → Bounded V (length h.accesses)
+      → Keeps (λ b a. new.writes && covers new.location b a) c d
+      → Update emp (values_state c ∗ P) (values_state d ∗ Q)
+      → Update emp (bytes_state c h ∗ P ∗ untouched q new.location V) (
+          bytes_state d (accessed me new h)
+          ∗ Q
+          ∗ untouched q new.location (join (eqb (length h.accesses)) V))
+  unfolding bytes_state
+  make_access c d h me new q V P Q may bounded kept e = by do
+    begin [ "state", "p", "rights" ]
+    p ← obtain "state" itself
+    have [ "state" ] [ "values", "log", "snapshots" ]
+        (mono itself (mono itself (snapshots_later (accessed_extends me new h))))
+    update [ "values", "p" ] [ "values", "q" ] e
+    update [ "log", "rights" ] [ "log", "rights" ]
+        (log_add h.accesses new q V may (not_yet V _ bounded))
+    have [ "values", "log", "snapshots" ] [ "state" ] (give (coherent_accessed d me new kept p))
+    finish [ "state", "q", "rights" ] itself
+
+  -- The same for an owner at its own view, which then has no race.
+  pub own_access :
+      (c d : Contents) (h : History) (me : ThreadId) (new : Access) (q : Share) (P Q : Assertion)
+      → (new.writes ≡ true → q ≡ whole)
+      → Keeps (λ b a. new.writes && covers new.location b a) c d
+      → Update emp (values_state c ∗ P) (values_state d ∗ Q)
+      → Update emp (bytes_state c h ∗ P ∗ untouched q new.location (h.views me)) (
+          given (record_access me new h ≡ done (accessed me new h)) (
+            bytes_state d (accessed me new h)
+            ∗ Q
+            ∗ untouched q new.location ((accessed me new h).views me)))
+  own_access c d h me new q P Q may kept e = by do
+    begin [ "state", "p", "rights" ]
+    p ← learn [ "state" ] (state_coherent _ _)
+    sees ← learn [ "state", "rights" ] (state_sees _ _ q new.location (h.views me))
+    update [ "state", "p", "rights" ] [ "state", "q", "rights" ]
+        (make_access c d h me new q (h.views me) P Q may (p.views me) kept e)
+    have [ "rights" ] [ "rights" ]
+        (along (untouched q new.location) (sym (my_view me (eqb (length h.accesses)) h)))
+    finish [ "state", "q", "rights" ] (give (sees_no_race me new h q may sees))

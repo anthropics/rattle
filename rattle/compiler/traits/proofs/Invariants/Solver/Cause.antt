@@ -2,49 +2,45 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Cause {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Deducing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.traits.crate.given {𝓁} as goal
+from Rattle.traits.specs.Assumptions use HasAssumed
 from Rattle.types.specs.Known use Keeps
-from Rattle.types.specs.Ranges use HasAll
-from Rattle.types.specs.Table use Has
+from Rattle.types.specs.Ranges use HasGoals
 
-abbrev pub solver-cause-impl-Solver-a-cause : goal.solver-cause-impl-Solver-a-cause-given {0}
-solver-cause-impl-Solver-a-cause = record {
-  loop-inference = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ inference-at.
-          Keeps now.self.now.items.now now.inference-initial.old now.inference.old
-          × Has now.inference.old.table now.innermost;
+abbrev pub solver-deducing-impl-Solver-fitting_assumptions :
+    goal.solver-deducing-impl-Solver-fitting_assumptions-given {0}
+solver-deducing-impl-Solver-fitting_assumptions = record {
+  loop-it = λ now.
+      loops.Counted now.it-iterator-initial now.it-iterator
+        λ it-index. HasAssumed now.inference.old.table now.found;
 }
 
-abbrev pub solver-cause-impl-Solver-a-failed_field :
-    goal.solver-cause-impl-Solver-a-failed_field-given {0}
-solver-cause-impl-Solver-a-failed_field = record {
-  loop-variant = λ now.
-      loops.Ranged now.variant-initial
-        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
-        λ variant-at. Keeps now.self.now.items.now now.inference-initial.old now.inference.old;
-  loop-field = λ now.
-      loops.Ranged now.field-initial (λ at. now.field-initial ≤ now.field-end → at ≤ now.field-end)
-        now.field
-        λ field-at. Keeps now.self.now.items.now now.inference-initial.old now.inference.old;
+abbrev pub solver-deducing-impl-Solver-has_one_way :
+    goal.solver-deducing-impl-Solver-has_one_way-given {0}
+solver-deducing-impl-Solver-has_one_way = record {
+  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
 }
 
-abbrev pub solver-cause-impl-Solver-a-first_failed :
-    goal.solver-cause-impl-Solver-a-first_failed-given {0}
-solver-cause-impl-Solver-a-first_failed = record {
+abbrev pub solver-deducing-impl-Solver-possible_impls :
+    goal.solver-deducing-impl-Solver-possible_impls-given {0}
+solver-deducing-impl-Solver-possible_impls = record {
+  loop-id = λ now. Keeps now.self.now.items.now now.inference-initial.old now.inference.old;
+}
+
+abbrev pub solver-deducing-impl-Solver-sole_deciding_trait :
+    goal.solver-deducing-impl-Solver-sole_deciding_trait-given {0}
+solver-deducing-impl-Solver-sole_deciding_trait = record {
+  loop-parameter = λ now.
+      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
+  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
+}
+
+abbrev pub solver-deducing-without_held : goal.solver-deducing-without_held-given {0}
+solver-deducing-without_held = record {
   loop-goal = λ now.
       loops.Counted now.goal-iterator-initial now.goal-iterator
-        λ goal-index. Keeps now.self.now.items.now now.inference-initial.old now.inference.old;
-}
-
-abbrev pub solver-cause-impl-Solver-a-near_miss :
-    goal.solver-cause-impl-Solver-a-near_miss-given {0}
-solver-cause-impl-Solver-a-near_miss = record {
-  loop-arguments = λ now.
-      Keeps now.self.now.items.now now.inference-initial.old now.inference.old
-      × HasAll now.inference.old.table now.arguments;
+        λ goal-index. HasGoals now.inference.now.table now.others;
 }

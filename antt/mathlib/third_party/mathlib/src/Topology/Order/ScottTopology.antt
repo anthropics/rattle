@@ -1,772 +1,408 @@
--- Copyright (c) 2023 Christopher Hoskin. All rights reserved.
+-- Copyright (c) 2025 Jireh Loreaux. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christopher Hoskin
+-- Authors: Jireh Loreaux, Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # Scott topology
+-- # Order topologies of successor or predecessor orders
 --
--- This file introduces the Scott topology on a preorder.
---
--- ## Main definitions
---
--- - `scott_hausdorff`: the Scott-Hausdorff topology is the topology whose closed sets are
---   `DirSupClosed`, i.e. closed under directed suprema.
--- - `Topology.scott` - the Scott topology is defined as the join of the topology of upper sets and
---   the Scott-Hausdorff topology (the topological space where a set `u` is open if, when the least
---   upper bound of a directed set `d` lies in `u` then there is a tail of `d` which is a subset of
---   `u`).
---
--- ## Main statements
---
--- - `IsScott.IsUpperSet-of_IsOpen`: Scott open sets are upper.
--- - `IsScott.IsLowerSet-of_IsClosed`: Scott closed sets are lower.
--- - `IsScott.Monotone-of_Continuous`: Functions continuous w.r.t. the Scott topology are
---   monotone.
--- - `IsScott.ScottContinuousOn-iff_Continuous` - a function is Scott continuous (preserves
---   least upper bounds of directed sets) if and only if it is continuous w.r.t. the Scott topology.
--- - `IsScott.t0_space` - the Scott topology on a partial order is T₀.
---
--- ## Implementation notes
---
--- A type synonym `WithScott` is introduced and for a preorder `α`, `WithScott α` is equipped with
--- the `Topology.scott` topology.
---
--- We define a mixin class `IsScott` for the class of types which are both a preorder and a topology
--- and where the topology is the `Topology.scott` topology. It is shown that `WithScott α` is an
--- instance of `IsScott`.
---
--- A class `Scott` is defined in `mathlib.Topology.OmegaCompletePartialOrder` and made a topological
--- space by defining the open sets to be those which have characteristic functions which are
--- monotone and preserve limits of countable chains. A Scott continuous function between
--- `OmegaCompletePartialOrder`s is always monotone and preserves limits of countable chains. The
--- converse is true in some special cases, but not in general ([Domain Theory,
--- 2.2.4][abramsky_gabbay_maibaum_1994]).
---
--- ## References
---
--- * [Abramsky and Jung, *Domain Theory*][abramsky_gabbay_maibaum_1994]
--- * [Gierz et al, *A Compendium of Continuous Lattices*][GierzEtAl1980]
--- * [Karner, *Continuous monoids and semirings*][Karner2004]
---
--- ## Tags
---
--- Scott topology, preorder
+-- This file proves miscellaneous results under the assumption of `OrderTopology` plus either of
+-- `SuccOrder` or `PredOrder`.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Topology use
-    basics, class_codes, complete_lattices, order_topologies, sets, topological_spaces
-use mathlib.Order.Basic.Order
-use mathlib.Order.CompleteLattice.Basic.Prop
-from mathlib.Order.DirSupClosed use
-    DirSupClosed, DirSupClosedOn, DirSupInacc, DirSupInaccOn, dir_sup_closed_on-univ,
-    dir_sup_inacc-compl, dir_sup_inacc_on-compl, dir_sup_inacc_on-univ
-use mathlib.Order.DirSupClosed.DirSupClosed
-use mathlib.Order.DirSupClosed.DirSupClosedOn
-use mathlib.Order.DirSupClosed.DirSupInaccOn
-from mathlib.Order.Directed use DirectedOn, DirectedOnᵖ
-use mathlib.Order.Directed.DirectedOn
-use mathlib.Order.Preorder.Chain.IsChain
-from mathlib.Order.ScottContinuity use ScottContinuous, ScottContinuousOn
-use mathlib.Order.ScottContinuity.ScottContinuousOn
-from mathlib.Order.UpperLower.Basic use is_upper_set-compl
-from mathlib.Order.UpperLower.Closure use lower_closure, lower_closure-singleton
-from mathlib.Order.UpperLower.CompleteLattice use LowerSet-set_like-coe
-use mathlib.Order.UpperLower.Principal.LowerSet
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Instances.Parts.Topology use basics, filters, lattices, order_topologies, sets
+use mathlib.Order.Cover.CovBy
+use mathlib.Order.Filter.Map.Frequently
+from mathlib.Order.Max use
+    IsMax, IsMin, NoMaxOrder, NoMinOrder, not-IsMax, not-IsMax_iff, not-IsMin, not-IsMin_iff
+from mathlib.Order.SuccPred.Basic use PredOrder, SuccOrder
+from mathlib.Order.SuccPred.Limit use Order-IsPredLimit-mere, Order-IsSuccLimit-mere
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, Unwrap, Wrap, by_prf, dec, dec_iff, enc, fun_ext, in_all,
-    in_and, in_eq, in_ex, in_iff, in_not, in_refl, in_true, law, obtain, or_elim, or_inl, or_inr,
-    out_and, out_ex, out_false, propext, recode, refl, suppose_not, sym, Π_encodes, Ω, →_encodes, ⇑,
-    ⇓, ∀ᵖ, ∃, ∃ᵖ, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁,
-    ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, by_em, dec, enc, in_and, obtain, obtain₂, or_elim, refl, ∃, ∥∥₁_map, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌,
+    ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    CompleteLinearOrder, CompleteSemilatticeInf-to_partial_order,
-    ConditionallyCompleteLinearOrder-to_linear_order,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe, Inhabited,
-    IsLeastᵖ, IsLowerSet, IsLub, IsLubᵖ, IsUpperSet, Le-le-trichotomous, Monotone, Monotoneᵖ,
-    PartialOrder, Preorder, Prop-partial_order, Set, Set-Unwrap-cast, Set-wrap-cast, and_congr,
-    and_congr_right, and_impᵖ, compl-eq_comm, default, forall_apply_eq_imp_iff₂ᵖ,
-    forall_exists_indexᵖ, le-s_sup, le-sup_left, le-sup_right, le_antisymm, le_antisymm_iff,
-    le_refl, le_rfl, le_trans, lower_bounds, s_sup, upper_bounds, ⋃₀◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌,
-    ｛◌，◌｝ˢ, ｛◌｝ˢ
+    LinearOrder, OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top,
+    SemilatticeInf-to_partial_order, Set, is_partial_order, is_preorder, le_of_lt, lt_of_le_of_lt,
+    lt_of_le_of_lt', lt_of_le_of_ne, lt_of_le_of_ne', ne_of_gt, ne_of_lt, ⊤, ⊥ₒ, pure⟨◌⟩, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    ClosedIicTopology, Continuous, IsClosed, IsInducing, IsOpen, IsOpenᵖ, T0Space, TopologicalSpace,
-    TopologicalSpace-IsOpen, closure, closure-mono, closure_minimal, induced-id, sierpinski_space,
-    IsOpen⟬◌⟭
-use mathlib.Topology.Continuous.Continuous
-use mathlib.Topology.Defs.Induced.IsInducing
-from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-use mathlib.Topology.Inseparable.Inseparable
-from mathlib.Topology.Order.LowerUpperTopology use
-    IsLower, IsUpper, Prop-is_upper, WithLower, WithLower-coded, WithLower-is_lower,
-    WithLower-preorder, WithLower-topological_space
-use mathlib.Topology.Order.LowerUpperTopology.IsUpper
-use mathlib.Topology.Order.OrderClosed.ClosedIicTopology
-from mathlib.Topology.Order.UpperLowerSetTopology use Topology-is_upper_set, upper_set
-use mathlib.Topology.Separation.Basic.T0Space
-from std.Equiv use ◌≃◌
+    AccPt, IsOpen, OrderTopology, TopologicalSpace, frontier, frontier-eq-closure-inter-closure,
+    mem-closure_iff, mem-nhds_iff_exists_Ioo-subset', mem-nhds_iff_exists_Ioo-subset'-dual_Ioo, 𝓝◌,
+    𝓟◌
 use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-mod IsClosed where
-  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use iic
-pub mod IsLower where
-  pub from mathlib.Topology.Order.LowerUpperTopology.IsLower use IsLowerSet-of_IsOpen, topology-eq
-mod IsLowerSet where
-  pub from mathlib.Order.DirSupClosed.IsLowerSet use dir_sup_inacc_on
-  pub from mathlib.Order.UpperLower.Basic.IsLowerSet use Iic-subset, iic, univ
+pub mod AccPt where
+  pub from mathlib.Topology.ClusterPt.AccPt use iff_Frequently
+
+mod Filter where
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
+  pub from mathlib.Order.Filter.Defs.Filter use has_pure, mem-pure
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Frequently-iff, mem_iff
+
+mod Grind where
+  pub mod Order where
+    pub from mathlib.Core.Grind.Order.Grind.Order use eq_of_le_of_le, le_of_eq_1, le_of_eq_2
+
+mod IsMax where
+  pub from mathlib.Order.BoundedOrder.Basic.IsMax use top
+  pub from mathlib.Order.Interval.Set.Basic.IsMax use Ici-eq
+  pub from mathlib.Order.Max.IsMax use «unfold»
+
+mod IsMin where
+  pub from mathlib.Order.BoundedOrder.Basic.IsMin use bot
+  pub from mathlib.Order.Interval.Set.Basic.IsMin use Iic-eq
+  pub from mathlib.Order.Max.IsMin use «unfold»
+
 mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use IsClosed-compl, compl_iff
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
-  pub from mathlib.Topology.Order.Defs.IsOpen use iff_Continuous-mem
-mod IsUpperSet where
-  pub from mathlib.Order.Defs.Unbundled.IsUpperSet use «unfold»
-  pub from mathlib.Order.DirSupClosed.IsUpperSet use dir_sup_closed_on
-  pub from mathlib.Order.UpperLower.Basic.IsUpperSet use Ici-subset, preimage
-mod Monotone where
-  pub from mathlib.Order.Bounds.Image.Monotone use mem-upper_bounds-image
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
+  pub from mathlib.Topology.Neighborhoods.IsOpen use
+      iff_mem-nhds, mem-nhds, singleton_iff_nhds-eq-pure
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use iio, ioi, ioo
+
+mod Order where
+  pub from mathlib.Order.SuccPred.Basic.Order use
+      CovBy-succ_of_not-IsMax, Iio-succ, Ioi-pred, le-pred_of_lt, lt-succ, pred,
+      pred-CovBy_of_not-IsMin, pred-eq_iff_CovBy, pred-lt, succ, succ-eq_iff_CovBy, succ-le_of_lt
+  pub from mathlib.Order.SuccPred.Limit.Order use
+      IsPredLimit, IsPredPrelimit, IsSuccLimit, IsSuccPrelimit, not-IsPredLimit_iff,
+      not-IsPredPrelimit_iff, not-IsSuccLimit_iff, not-IsSuccPrelimit_iff
+
+  pub mod IsPredLimit where
+    pub from mathlib.Order.SuccPred.Limit.Order.IsPredLimit use iff
+
+  pub mod IsPredPrelimit where
+    pub from mathlib.Order.SuccPred.Limit.Order.IsPredPrelimit use fold, «unfold»
+
+  pub mod IsSuccLimit where
+    pub from mathlib.Order.SuccPred.Limit.Order.IsSuccLimit use iff
+
+  pub mod IsSuccPrelimit where
+    pub from mathlib.Order.SuccPred.Limit.Order.IsSuccPrelimit use fold, «unfold»
+
+pub mod PredOrder where
+  pub from mathlib.Topology.Order.Basic.PredOrder use HasBasis-nhds-Ico_of_exists_gt
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, inter-subset_left, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Image.Set use image-inter-Nonempty_iff
-  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use subset-s_union_of_subset
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-imageᵖ, mem-preimage
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-empty_iff
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, inter, univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
-  unfoldable pub from mathlib.Order.SetNotation.Set use s_union
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Insert.Set use
+      insert-subset_iff, mem-singleton, mem-singleton_iff, subset-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use
+      Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo, mem-Ici, mem-Ico, mem-Iic, mem-Ioc, mem-Ioo,
+      mem-Ioo-to_dual
 
-  pub mod Iic where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use injective
+  pub mod Ioo where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use
+        insert_left, insert_right, subset-Ico_self, subset-Ioc_self
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod TopologicalSpace where
-  pub from mathlib.Topology.Basic.TopologicalSpace use ext
-  unfoldable pub from mathlib.Topology.Order.Defs.TopologicalSpace use gci_generate_from
-
-pub mod Topology where
-  pub from mathlib.Topology.Order.LowerUpperTopology.Topology use lower, upper
-
-  pub mod IsUpperSet where
-    pub from mathlib.Topology.Order.UpperLowerSetTopology.Topology.IsUpperSet use
-        closure-eq-lower_closure, intro
+pub mod SuccOrder where
+  pub from mathlib.Topology.Order.Basic.SuccOrder use HasBasis-nhds-Ioc_of_exists_lt
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use not_left
 
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄ where
-  -- ### Scott-Hausdorff topology
+pub mod SuccOrder where
+  pub IsOpen-singleton_of_not-IsSuccPrelimit {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : SuccOrder α⦄ {a : α} (ha : ¬ Order.IsSuccPrelimit a)
+      → IsOpen ｛ a ｝ˢ
+  IsOpen-singleton_of_not-IsSuccPrelimit {a} ha = obtain (Order.not-IsSuccPrelimit_iff.0 ha) λ b hb.
+      by_em (IsMax a)
+        (λ ha'.
+          let e : ｛ a ｝ˢ ≡ Set.Ici a = Set.ext λ x.
+            (λ h. Set.mem-Ici.1 (Grind.Order.le_of_eq_2 (Set.mem-singleton_iff.0 h)),
+              λ h.
+                let h' = Set.mem-Ici.0 h in
+                Set.mem-singleton_iff.1 (Grind.Order.eq_of_le_of_le (IsMax.unfold ha' x h') h')) in
+          rw (e, ← CovBy.Ioi-eq hb) IsOpen.ioi)
+        λ ha'.
+          rw (← CovBy.Ioc-eq hb, ← CovBy.Ioo-eq-Ioc (Order.CovBy-succ_of_not-IsMax ha') b)
+            IsOpen.ioo
 
-  pub scott_hausdorff-IsOpen-univ : (d : Set α)
-      → d ∈ D
-      → Set.Nonempty d
-      → DirectedOn ◌≤ᵖ◌ d
-      → (x : α) → IsLub d x
-      → x ∈ Set.univ {α = α}
-      → El (∃ᵖ λ (b : α). b ∈ᵖ d ∧ᵖ Set.Ici b ∩ d ⊆ᵖ Set.univ)
-  unfolding Set.Nonemptyᵖ
-  scott_hausdorff-IsOpen-univ _ _ x _ _ _ _ =
-      obtain (out_ex x) λ b hb. in_ex b (in_and hb (Set.subset-univ _))
+pub mod PredOrder where
+  pub IsOpen-singleton_of_not-IsPredPrelimit {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : PredOrder α⦄ {a : α} (ha : ¬ Order.IsPredPrelimit a)
+      → IsOpen ｛ a ｝ˢ
+  IsOpen-singleton_of_not-IsPredPrelimit {a} ha = obtain (Order.not-IsPredPrelimit_iff.0 ha) λ b hb.
+      by_em (IsMin a)
+        (λ ha'.
+          let e : ｛ a ｝ˢ ≡ Set.Iic a = Set.ext λ x.
+            (λ h. Set.mem-Iic.1 (Grind.Order.le_of_eq_1 (Set.mem-singleton_iff.0 h)),
+              λ h.
+                let h' = Set.mem-Iic.0 h in
+                Set.mem-singleton_iff.1 (Grind.Order.eq_of_le_of_le h' (IsMin.unfold ha' x h'))) in
+          rw (e, ← CovBy.Iio-eq hb) IsOpen.iio)
+        λ ha'.
+          rw (← CovBy.Ico-eq hb, ← CovBy.Ioo-eq-Ico (Order.pred-CovBy_of_not-IsMin ha') b)
+            IsOpen.ioo
 
-  pub scott_hausdorff-IsOpen-inter : (s t : Set α)
-      → ((d : Set α)
-          → d ∈ D
-          → Set.Nonempty d
-          → DirectedOn ◌≤ᵖ◌ d
-          → (a : α) → IsLub d a
-          → a ∈ s
-          → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ s)
-      → ((d : Set α)
-          → d ∈ D
-          → Set.Nonempty d
-          → DirectedOn ◌≤ᵖ◌ d
-          → (a : α) → IsLub d a
-          → a ∈ t
-          → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ t)
-      → (d : Set α) → d ∈ D
-      → Set.Nonempty d
-      → DirectedOn ◌≤ᵖ◌ d
-      → (a : α) → IsLub d a
-      → a ∈ s ∩ t
-      → El (∃ᵖ λ (b : α). b ∈ᵖ d ∧ᵖ Set.Ici b ∩ d ⊆ᵖ s ∩ t)
-  unfolding Set Set.Ici Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  scott_hausdorff-IsOpen-inter _ _ S T d p q r a l h =
-      obtain (S d p q r a l (dec (h ⬝₀))) λ b (hb, B).
-        obtain (T d p q r a l (dec (h ⬝₁))) λ c (hc, C).
-          obtain (DirectedOn.unfold r b hb c hc) λ z (hz, k). in_ex z (
-            in_and hz (
-              Set.Subset.fold λ e x.
-                let (m, n) = out_and x in
-                dec (
-                  in_and
-                    (Set.Subset.unfold B e (dec (in_and (le_trans {b = z} (dec k.0) (dec m)) n)))
-                    (Set.Subset.unfold C e (dec (in_and (le_trans {b = z} (dec k.1) (dec m)) n))))))
+pub mod SuccOrder where
+  pub IsOpen-singleton_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α}
+      → IsOpen ｛ a ｝ˢ ↔ ¬ Order.IsSuccLimit a
+  IsOpen-singleton_iff {a} =
+      (λ h ha.
+          obtain₂
+            ((mem-nhds_iff_exists_Ioo-subset' (simp not-IsMin_iff at ha.not_is_min')
+                (simp not-IsMax_iff at (not-IsMax a))).0
+              (IsOpen.mem-nhds h (Set.mem-singleton a)))
+            λ l _ (h₁, h₂). Order.IsSuccPrelimit.unfold ha.is_succ_prelimit' l (
+              simp (← Order.succ-eq_iff_CovBy) (
+                (simp (Set.subset-singleton_iff, Set.mem-Ioo) at h₂) (Order.succ l)
+                  (Order.lt-succ l,
+                    lt_of_le_of_lt (Order.succ-le_of_lt (simp Set.mem-Ioo at h₁).0)
+                      (simp Set.mem-Ioo at h₁).1))),
+        λ ha.
+          or_elim (Order.not-IsSuccLimit_iff.0 ha)
+            (λ ha.
+              rw
+                (let a' : ｛ a ｝ˢ ≡ Set.Iio (Order.succ a) =
+                    simp (Order.Iio-succ, IsMin.Iic-eq ha) in
+                  a')
+                IsOpen.iio)
+            IsOpen-singleton_of_not-IsSuccPrelimit)
 
-  pub scott_hausdorff-IsOpen-s_union : (s : Set (Set α))
-      → ((t : Set α)
-          → t ∈ s
-          → (d : Set α) → d ∈ D
-          → Set.Nonempty d
-          → DirectedOn ◌≤ᵖ◌ d
-          → (a : α) → IsLub d a
-          → a ∈ t
-          → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ t)
-      → (d : Set α) → d ∈ D
-      → Set.Nonempty d
-      → DirectedOn ◌≤ᵖ◌ d
-      → (a : α) → IsLub d a
-      → a ∈ ⋃₀ s
-      → El (∃ᵖ λ (b : α). b ∈ᵖ d ∧ᵖ Set.Ici b ∩ d ⊆ᵖ ⋃₀ s)
-  unfolding Set Set.s_union ◌∈ᵖ◌
-  scott_hausdorff-IsOpen-s_union s h d hd₀ hd₁ hd₂ a hd₃ x =
-      obtain {P = λ s₀. s₀ ∈ s × a ∈ s₀} (dec x) λ (s₀ : Set α) (hs₀s, has₀).
-        obtain (h s₀ hs₀s d hd₀ hd₁ hd₂ a hd₃ has₀)
-          λ b (hbd, hbds₀). in_ex b (in_and hbd (Set.subset-s_union_of_subset s s₀ hbds₀ hs₀s))
+pub mod PredOrder where
+  pub IsOpen-singleton_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α}
+      → IsOpen ｛ a ｝ˢ ↔ ¬ Order.IsPredLimit a
+  IsOpen-singleton_iff {a} =
+      (λ h ha.
+          obtain₂
+            ((mem-nhds_iff_exists_Ioo-subset'-dual_Ioo (simp not-IsMax_iff at ha.not_is_max')
+                (simp not-IsMin_iff at (not-IsMin a))).0
+              (IsOpen.mem-nhds h (Set.mem-singleton a)))
+            λ l _ (h₁, h₂). Order.IsPredPrelimit.unfold ha.is_pred_prelimit' l (
+              simp (← Order.pred-eq_iff_CovBy) (
+                (simp (Set.subset-singleton_iff, Set.mem-Ioo-to_dual) at h₂) (Order.pred l)
+                  (Order.pred-lt l,
+                    lt_of_le_of_lt' (Order.le-pred_of_lt (simp Set.mem-Ioo-to_dual at h₁).0)
+                      (simp Set.mem-Ioo-to_dual at h₁).1))),
+        λ ha.
+          or_elim (Order.not-IsPredLimit_iff.0 ha)
+            (λ ha.
+              rw
+                (let a' : ｛ a ｝ˢ ≡ Set.Ioi (Order.pred a) =
+                    simp (Order.Ioi-pred, IsMax.Ici-eq ha) in
+                  a')
+                IsOpen.ioi)
+            IsOpen-singleton_of_not-IsPredPrelimit)
 
-  -- The Scott-Hausdorff topology.
-  --
-  -- A set `u` is open in the Scott-Hausdorff topology iff when the least upper bound of a directed
-  -- set `d` lies in `u` then there is a tail of `d` which is a subset of `u`.
-  --
-  -- For mild conditions on `D`, this is equivalent to saying that open sets are `DirSupInaccOn D`,
-  -- and closed sets are `DirSupClosedOn D`.
-  abbrev pub scott_hausdorff : TopologicalSpace α
-  scott_hausdorff = record {
-    IsOpen = λ u. ∀ᵖ λ (d : Set α).
-        d ∈ᵖ D
-        →ᵖ Set.Nonemptyᵖ d
-        →ᵖ DirectedOnᵖ ◌≤ᵖ◌ d
-        →ᵖ ∀ᵖ λ (a : α). IsLubᵖ d a →ᵖ a ∈ᵖ u →ᵖ ∃ᵖ λ (b : α). b ∈ᵖ d ∧ᵖ Set.Ici b ∩ d ⊆ᵖ u;
-    is_open_univ' = unfold law in enc scott_hausdorff-IsOpen-univ;
-    is_open_inter' = unfold law in recode scott_hausdorff-IsOpen-inter;
-    is_open_s_union' =
-        unfold law in recode ⦃b = Π_encodes ⦃a = λ _. →_encodes⦄⦄ scott_hausdorff-IsOpen-s_union;
-  }
+pub mod SuccOrder where
+  pub nhds-eq-pure {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α}
+      → 𝓝 a ≡ pure⟨ Filter.has_pure ⟩ a ↔ ¬ Order.IsSuccLimit a
+  nhds-eq-pure {a} = Iff.trans (Iff.symm (IsOpen.singleton_iff_nhds-eq-pure a)) IsOpen-singleton_iff
 
--- Predicate for an ordered topological space to be equipped with its Scott-Hausdorff topology.
---
--- A set `u` is open in the Scott-Hausdorff topology iff when the least upper bound of a directed
--- set `d` lies in `u` then there is a tail of `d` which is a subset of `u`.
---
--- For mild conditions on `D`, this is equivalent to saying that open sets are `DirSupInaccOn D`,
--- and closed sets are `DirSupClosedOn D`.
-pub record IsScottHausdorff {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄
-    ⦃tα : TopologicalSpace α⦄ : Type 0 where
-  pub topology_eq_scott_hausdorff' : tα ≐ scott_hausdorff α D
+pub mod PredOrder where
+  pub nhds-eq-pure {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α}
+      → 𝓝 a ≡ pure⟨ Filter.has_pure ⟩ a ↔ ¬ Order.IsPredLimit a
+  nhds-eq-pure {a} = Iff.trans (Iff.symm (IsOpen.singleton_iff_nhds-eq-pure a)) IsOpen-singleton_iff
 
-abbrev pub IsScottHausdorffᵖ {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ → Ω
-IsScottHausdorffᵖ α D = ⟪ IsScottHausdorff α D ⟫
+pub mod SuccOrder where
+  pub nhds_of_IsMin {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} (h : IsMin a)
+      → 𝓝 a ≡ pure⟨ Filter.has_pure ⟩ a
+  nhds_of_IsMin h = nhds-eq-pure.1 (simp Order.IsSuccLimit.iff λ (left, _). left h)
 
-pub mod IsScottHausdorff where
-  instance abbrev pub encodes {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {D : Set (Set α)} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      → Enc (IsScottHausdorff α D)
-  encodes = by_prf λ x _ _. x
+pub mod PredOrder where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ where
+    pub nhds_of_IsMax : {a : α} (h : IsMax a) → 𝓝 a ≡ pure⟨ Filter.has_pure ⟩ a
+    nhds_of_IsMax h = nhds-eq-pure.1 (simp Order.IsPredLimit.iff λ (left, _). left h)
 
-  instance pub mere {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {D : Set (Set α)} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      → Mere (IsScottHausdorff α D)
-  mere = Root.mere λ x _ _. x
+    pub nhds-top : ⦃oα'' : OrderTop α⦄ → 𝓝 ⊤ ≡ pure⟨ Filter.has_pure ⟩ (⊤ {α = α})
+    nhds-top = nhds_of_IsMax IsMax.top
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      {D : Set (Set α)} where
-    pub mk : (topology_eq_scott_hausdorff : tα ≐ scott_hausdorff α D) → IsScottHausdorff α D
-    mk topology_eq_scott_hausdorff = record {
-      topology_eq_scott_hausdorff' = topology_eq_scott_hausdorff;
-    }
+pub mod SuccOrder where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ where
+    pub nhds-bot : ⦃oα'' : OrderBot α⦄ → 𝓝 ⊥ₒ ≡ pure⟨ Filter.has_pure ⟩ (⊥ₒ {α = α})
+    nhds-bot = nhds_of_IsMin IsMin.bot
 
-    pub topology-eq-scott_hausdorff : ⦃i : IsScottHausdorff α D⦄ → tα ≡ scott_hausdorff α D
-    topology-eq-scott_hausdorff ⦃i⦄ = dec i.topology_eq_scott_hausdorff'
-
-  pub intro {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {D : Set (Set α)} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      (topology_eq_scott_hausdorff : tα ≡ scott_hausdorff α D)
-      → IsScottHausdorff α D
-  intro topology_eq_scott_hausdorff = record {
-    topology_eq_scott_hausdorff' = in_eq topology_eq_scott_hausdorff;
-  }
-
-pub from IsScottHausdorff use encodes as IsScottHausdorff-encodes, mere as IsScottHausdorff-mere
-
-instance pub is_scott_hausdorff {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄
-    → IsScottHausdorff α D ⦃tα = scott_hausdorff α D⦄
-is_scott_hausdorff α D = IsScottHausdorff.mk ⦃tα = scott_hausdorff α D⦄ in_refl
-
-pub mod IsScottHausdorff where
-  pub topology-eq {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄ ⦃t : TopologicalSpace α⦄
-      ⦃shαD : IsScottHausdorff α D⦄
-      → t ≡ scott_hausdorff α D
-  topology-eq α D = topology-eq-scott_hausdorff
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃t : TopologicalSpace α⦄ where
-    pub IsOpen-iff : {s : Set α} {D : Set (Set α)} ⦃shαD : IsScottHausdorff α D⦄
-        → IsOpen s ↔ (
-            (d : Set α)
-            → d ∈ D
-            → Set.Nonempty d
-            → DirectedOn ◌≤ᵖ◌ d
-            → (a : α) → IsLub d a
-            → a ∈ s
-            → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ s)
-    unfolding IsOpenᵖ
-    IsOpen-iff {D} = rw (topology-eq-scott_hausdorff {D = D}) (dec_iff (in_iff (λ h. h) λ h. h))
-
-    pub DirSupInaccOn-of_IsOpen :
-        {s : Set α} {D : Set (Set α)} ⦃shαD : IsScottHausdorff α D⦄ (h : IsOpen s)
-        → DirSupInaccOn D s
-    DirSupInaccOn-of_IsOpen h = DirSupInaccOn.of_inter-subset (IsOpen-iff.0 h)
-
-    pub DirSupClosedOn-of_IsClosed :
-        {s : Set α} {D : Set (Set α)} ⦃shαD : IsScottHausdorff α D⦄ (h : IsClosed s)
-        → DirSupClosedOn D s
-    DirSupClosedOn-of_IsClosed h =
-        DirSupClosedOn.of_compl (DirSupInaccOn-of_IsOpen h.is_open_compl')
-
-    pub IsOpen-iff_DirSupInaccOn :
-        {s : Set α} {D : Set (Set α)} ⦃shαD : IsScottHausdorff α D⦄ (hDL : IsLowerSet D)
-        → IsOpen s ↔ DirSupInaccOn D s
-    IsOpen-iff_DirSupInaccOn hDL =
-        Iff.trans IsOpen-iff (Iff.symm (DirSupInaccOn.iff_inter-subset hDL))
-
-    pub IsClosed-iff_DirSupClosedOn :
-        {s : Set α} {D : Set (Set α)} ⦃shαD : IsScottHausdorff α D⦄ (hDL : IsLowerSet D)
-        → IsClosed s ↔ DirSupClosedOn D s
-    IsClosed-iff_DirSupClosedOn hDL =
-        Iff.trans (Iff.symm IsOpen.compl_iff)
-          (Iff.trans (IsOpen-iff_DirSupInaccOn hDL) dir_sup_inacc_on-compl)
-
-    pub IsOpen-of_IsLowerSet :
-        {s : Set α} {D : Set (Set α)} ⦃shαD : IsScottHausdorff α D⦄ (hDL : IsLowerSet D)
-        (h : IsLowerSet s)
-        → IsOpen s
-    IsOpen-of_IsLowerSet hDL h = (IsOpen-iff_DirSupInaccOn hDL).1 (IsLowerSet.dir_sup_inacc_on h)
-
-    pub IsClosed-of_IsUpperSet :
-        {s : Set α} {D : Set (Set α)} ⦃shαD : IsScottHausdorff α D⦄ (hDL : IsLowerSet D)
-        (h : IsUpperSet s)
-        → IsClosed s
-    IsClosed-of_IsUpperSet hDL h =
-        (IsClosed-iff_DirSupClosedOn hDL).1 (IsUpperSet.dir_sup_closed_on h)
-
-    pub IsOpen-iff_DirSupInacc :
-        ⦃shα : IsScottHausdorff α Set.univ⦄ {s : Set α} → IsOpen s ↔ DirSupInacc s
-    IsOpen-iff_DirSupInacc =
-        Iff.trans (IsOpen-iff_DirSupInaccOn IsLowerSet.univ) dir_sup_inacc_on-univ
-
-    pub IsClosed-iff_DirSupClosed :
-        ⦃shα : IsScottHausdorff α Set.univ⦄ {s : Set α} → IsClosed s ↔ DirSupClosed s
-    IsClosed-iff_DirSupClosed =
-        Iff.trans (IsClosed-iff_DirSupClosedOn IsLowerSet.univ) dir_sup_closed_on-univ
-
--- ### Scott topology
-
-pub mod Topology where
-  -- The Scott topology.
-  --
-  -- It is defined as the join of the topology of upper sets and the Scott-Hausdorff topology.
-  abbrev pub scott {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄ → TopologicalSpace α
-  scott α D = upper_set α ⊔ scott_hausdorff α D
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  pub upper_set-le-scott : upper_set α ≤ Topology.scott α Set.univ
-  upper_set-le-scott = le-sup_left
-
-  pub scott_hausdorff-le-scott : scott_hausdorff α Set.univ ≤ Topology.scott α Set.univ
-  scott_hausdorff-le-scott = le-sup_right
-
--- Predicate for an ordered topological space to be equipped with its Scott topology.
---
--- The Scott topology is defined as the join of the topology of upper sets and the Scott Hausdorff
--- topology.
-pub record IsScott {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄
-    ⦃tα : TopologicalSpace α⦄ : Type 0 where
-  pub topology_eq_scott' : tα ≐ Topology.scott α D
-
-abbrev pub IsScottᵖ {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ → Ω
-IsScottᵖ α D = ⟪ IsScott α D ⟫
-
-pub mod IsScott where
-  instance abbrev pub encodes {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {D : Set (Set α)} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      → Enc (IsScott α D)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {D : Set (Set α)} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      → Mere (IsScott α D)
-  mere = Root.mere λ x _ _. x
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      {D : Set (Set α)} where
-    pub mk : (topology_eq_scott : tα ≐ Topology.scott α D) → IsScott α D
-    mk topology_eq_scott = record { topology_eq_scott' = topology_eq_scott }
-
-    pub topology-eq-scott : ⦃i : IsScott α D⦄ → tα ≡ Topology.scott α D
-    topology-eq-scott ⦃i⦄ = dec i.topology_eq_scott'
-
-  pub intro {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {D : Set (Set α)} ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      (topology_eq_scott : tα ≡ Topology.scott α D)
-      → IsScott α D
-  intro topology_eq_scott = record { topology_eq_scott' = in_eq topology_eq_scott }
-
-  pub topology-eq {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ (D : Set (Set α)) ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃scottαD : IsScott α D⦄
-      → tα ≡ Topology.scott α D
-  topology-eq α D = topology-eq-scott
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ where
-    pub IsOpen-iff_IsUpperSet-and-scott_hausdorff-IsOpen :
-        {D : Set (Set α)} {s : Set α} ⦃scottαD : IsScott α D⦄
-        → IsOpen s ↔ IsUpperSet s × IsOpen⟬ scott_hausdorff α D ⟭ s
-    unfolding IsOpenᵖ Set.inter TopologicalSpace.gci_generate_from
-    IsOpen-iff_IsUpperSet-and-scott_hausdorff-IsOpen {D} =
-        rw (topology-eq α D) (λ h. (h ⬝₀, h ⬝₁), λ p. in_and p.0 p.1)
-
-    pub IsOpen-iff_IsUpperSet-and-DirSupInaccOn :
-        {D : Set (Set α)} {s : Set α} ⦃scottαD : IsScott α D⦄
-        → IsOpen s ↔ IsUpperSet s × DirSupInaccOn D s
-    unfolding IsOpenᵖ Set Set.inter ◌∈ᵖ◌
-    IsOpen-iff_IsUpperSet-and-DirSupInaccOn {D} =
-        Iff.trans IsOpen-iff_IsUpperSet-and-scott_hausdorff-IsOpen (
-          and_congr_right λ h. (IsScottHausdorff.DirSupInaccOn-of_IsOpen ⦃t = scott_hausdorff α D⦄,
-            λ h'. in_all λ d. in_all λ d₀. in_all λ d₁. in_all λ d₂. in_all λ a. in_all λ d₃.
-              in_all λ ha.
-                obtain (Set.Nonempty.unfold (DirSupInaccOn.unfold h' d d₀ d₁ d₂ a d₃ ha)) λ b hb.
-                  in_ex b (
-                    in_and (hb ⬝₀)
-                      (Set.Subset.trans Set.inter-subset_left (IsUpperSet.Ici-subset h (hb ⬝₁))))))
-
-    pub IsClosed-iff_IsLowerSet-and-DirSupClosed :
-        ⦃scottα : IsScott α Set.univ⦄ {s : Set α} → IsClosed s ↔ IsLowerSet s × DirSupClosed s
-    IsClosed-iff_IsLowerSet-and-DirSupClosed = Iff.trans (Iff.symm IsOpen.compl_iff) (
-        Iff.trans IsOpen-iff_IsUpperSet-and-DirSupInaccOn
-          (and_congr is_upper_set-compl (Iff.trans dir_sup_inacc_on-univ dir_sup_inacc-compl)))
-
-    pub IsUpperSet-of_IsOpen :
-        {D : Set (Set α)} {s : Set α} ⦃scottαD : IsScott α D⦄ → IsOpen s → IsUpperSet s
-    IsUpperSet-of_IsOpen {D} h = ((IsOpen-iff_IsUpperSet-and-scott_hausdorff-IsOpen {D = D}).0 h).0
-
-    pub IsLowerSet-of_IsClosed :
-        ⦃scottα : IsScott α Set.univ⦄ {s : Set α} → IsClosed s → IsLowerSet s
-    IsLowerSet-of_IsClosed h = (IsClosed-iff_IsLowerSet-and-DirSupClosed.0 h).0
-
-    pub DirSupClosed-of_IsClosed :
-        ⦃scottα : IsScott α Set.univ⦄ {s : Set α} → IsClosed s → DirSupClosed s
-    DirSupClosed-of_IsClosed h = (IsClosed-iff_IsLowerSet-and-DirSupClosed.0 h).1
-
-    pub lower_closure-subset-closure :
-        ⦃scottα : IsScott α Set.univ⦄ {s : Set α} → ⟦ lower_closure s ⟧ ⊆ closure s
-    lower_closure-subset-closure {s} =
-        rw (topology-eq α Set.univ,
-            ← Topology.IsUpperSet.closure-eq-lower_closure ⦃tα = upper_set α⦄
-              ⦃upperα = Topology.IsUpperSet.intro ⦃t = _⦄ refl⦄ {s = s})
-          (closure-mono {t₂ = _} upper_set-le-scott)
-
-    instance pub closed_iic_topology : ⦃scottα : IsScott α Set.univ⦄ → ClosedIicTopology α
-    closed_iic_topology =
-        ClosedIicTopology.mk
-          λ a. IsClosed-iff_IsLowerSet-and-DirSupClosed.1 (IsLowerSet.iic a, DirSupClosed.iic a)
-
-    -- The closure of a singleton `｛ a ｝` in the Scott topology is the right-closed left-infinite
-    -- interval (-∞,a].
-    pub closure-singleton : ⦃scottα : IsScott α Set.univ⦄ {a : α} → closure ｛ a ｝ˢ ≡ Set.Iic a
-    closure-singleton {a} =
-        le_antisymm
-          (closure_minimal (Set.singleton-subset_iff.1 (Set.mem-Iic.1 (le_refl a))) IsClosed.iic) h
+    pub IsOpen-iff : {s : Set α}
+        → IsOpen s ↔ ((o : α) → o ∈ s → Order.IsSuccLimit o → ∃ λ (a : α). a < o × Set.Ioo a o ⊆ s)
+    unfolding ◌≤ᵖ◌
+    IsOpen-iff =
+        Iff.trans IsOpen.iff_mem-nhds
+          (λ h o ho hl. ∥∥₁_map ((Filter.HasBasis.mem_iff (hb' hl)).0 (h o ho)) λ (i, (hi, hs)). (i,
+              (hi,
+              dec (
+                Set.Subset.fold λ x hx.
+                  Set.Subset.unfold hs x (Set.Subset.unfold Set.Ioo.subset-Ioc_self x hx)))),
+            λ h o ho.
+              by_em (Order.IsSuccLimit o)
+                (λ hl. (Filter.HasBasis.mem_iff (hb' hl)).1 (
+                  obtain (h o ho hl) λ b p. ∣ (b, (p.0,
+                    rw (← Set.Ioo.insert_right p.0) (Set.insert-subset_iff.1 (ho, p.1)))) ∣₁))
+                λ hn. rw (nhds-eq-pure.1 hn) (Filter.mem-pure.1 ho))
       where
-        h0 : ⟦ lower_closure ｛ a ｝ˢ ⟧ ⊆ closure ｛ a ｝ˢ
-        h0 = lower_closure-subset-closure
+        hb' : {o : α}
+            → Order.IsSuccLimit o
+            → Filter.HasBasis (𝓝 o) (λ (l : α). l <ᵖ o) λ x. Set.Ioc x o
+        hb' hl = HasBasis-nhds-Ioc_of_exists_lt (not-IsMin_iff.0 hl.not_is_min')
 
-        h : Set.Iic a ⊆ closure ｛ a ｝ˢ
-        h = rw (lower_closure-singleton a, LowerSet.coe-Iic a) at h0
+pub mod PredOrder where
+  pub IsOpen-iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {s : Set α}
+      → IsOpen s ↔ ((o : α) → o ∈ s → Order.IsPredLimit o → ∃ λ (a : α). o < a × Set.Ioo o a ⊆ s)
+  unfolding ◌≤ᵖ◌
+  IsOpen-iff {α} =
+      Iff.trans IsOpen.iff_mem-nhds
+        (λ h o ho hl. ∥∥₁_map ((Filter.HasBasis.mem_iff (hb' hl)).0 (h o ho)) λ (i, (hi, hs)). (i,
+            (hi,
+            dec (
+              Set.Subset.fold
+                λ x hx. Set.Subset.unfold hs x (Set.Subset.unfold Set.Ioo.subset-Ico_self x hx)))),
+          λ h o ho.
+            by_em (Order.IsPredLimit o)
+              (λ hl. (Filter.HasBasis.mem_iff (hb' hl)).1 (
+                obtain (h o ho hl) λ b p. ∣ (b, (p.0,
+                  rw (← Set.Ioo.insert_left p.0) (Set.insert-subset_iff.1 (ho, p.1)))) ∣₁))
+              λ hn. rw (nhds-eq-pure.1 hn) (Filter.mem-pure.1 ho))
+    where
+      hb' :
+          {o : α} → Order.IsPredLimit o → Filter.HasBasis (𝓝 o) (λ (l : α). o <ᵖ l) λ x. Set.Ico o x
+      hb' hl = HasBasis-nhds-Ico_of_exists_gt (not-IsMax_iff.0 hl.not_is_max')
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-        ⦃oβ : Preorder β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃scottβ : IsScott β Set.univ⦄ where
-      pub Monotone-of_Continuous :
-          {D : Set (Set α)} {f : α → β} ⦃scottαD : IsScott α D⦄ (hf : Continuous f) → Monotone f
-      Monotone-of_Continuous {D} {f} hf = Monotone.fold λ a b hab. suppose_not λ h.
-          (Set.mem-compl_iff _ _).0
-            (Set.mem-preimage.0 (
-              IsUpperSet.unfold
-                (IsUpperSet-of_IsOpen {D = D}
-                  (IsOpen.preimage hf (IsOpen.compl_iff.1 IsClosed.iic)))
-                a b hab (Set.mem-preimage.1 ((Set.mem-compl_iff _ _).1 λ m. h (Set.mem-Iic.0 m)))))
-            (Set.mem-Iic.1 (le_refl (f b)))
+pub mod SuccOrder where
+  pub AccPt-principal {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} {s : Set α}
+      → AccPt a (𝓟 s) ↔ ¬ IsMin a × ((b : α) → b < a → Set.Nonempty (s ∩ Set.Ioo b a))
+  AccPt-principal {α} {a} {s} =
+      Iff.trans AccPt.iff_Frequently
+        (λ h.
+            let n : ¬ IsMin a =
+              λ m. dec {P = a ≢ a} (Frequently.pure.0 (rw (nhds_of_IsMin m) at h) ⬝₀) refl in
+            (n,
+              λ b hb. obtain ((Filter.HasBasis.Frequently-iff (hb' n)).0 h b hb) λ x p.
+                Set.Nonempty.fold (
+                  ∣ (x,
+                    (Set.mem-inter_iff x s (Set.Ioo b a)).1 (p.1 ⬝₁,
+                      Set.mem-Ioo.1 ((Set.mem-Ioc.0 p.0).0,
+                        lt_of_le_of_ne (Set.mem-Ioc.0 p.0).1 (dec {P = x ≢ a} (p.1 ⬝₀))))) ∣₁)),
+          λ p. (Filter.HasBasis.Frequently-iff (hb' p.0)).1 λ i hi.
+            obtain (Set.Nonempty.unfold (p.1 i hi)) λ x hx.
+              let q : x ∈ s × x ∈ Set.Ioo i a = (Set.mem-inter_iff x s (Set.Ioo i a)).0 hx in
+              let r : i < x × x < a = Set.mem-Ioo.0 q.1 in
+              ∣ (x, (Set.mem-Ioc.1 (r.0, le_of_lt r.1), in_and (enc (ne_of_lt r.1)) q.0)) ∣₁)
+    where
+      hb' : ¬ IsMin a → Filter.HasBasis (𝓝 a) (λ (l : α). l <ᵖ a) λ x. Set.Ioc x a
+      hb' n = HasBasis-nhds-Ioc_of_exists_lt (not-IsMin_iff.0 n)
 
-      pub ScottContinuousOn-iff_Continuous :
-          {f : α → β} {D : Set (Set α)} ⦃scottαD : IsScott α D⦄
-          (hD : (a b : α) → a ≤ b → ｛ a ， b ｝ˢ ∈ D)
-          → ScottContinuousOn D f ↔ Continuous f
-      unfolding IsLeastᵖ IsLubᵖ Monotoneᵖ Order.Preimageᵖ Set Set.Iic Set.Nonemptyᵖ Set.inter
-          Set.univ lower_bounds upper_bounds ◌∈ᵖ◌
-      ScottContinuousOn-iff_Continuous {f} {D} ⦃scottαD⦄ hD =
-          (λ h. Continuous.def.1 λ _ hu.
-              IsOpen-iff_IsUpperSet-and-DirSupInaccOn.1
-                (IsUpperSet.preimage (IsUpperSet-of_IsOpen ⦃scottαD = scottβ⦄ hu)
-                    (ScottContinuousOn.monotone D hD h),
-                  DirSupInaccOn.fold λ t h₀ hd₁ hd₂ a hd₃ ha. Set.image-inter-Nonempty_iff.0 (
-                    DirSupInaccOn.unfold
-                      ((IsOpen-iff_IsUpperSet-and-DirSupInaccOn ⦃scottαD = scottβ⦄).0 hu).1 (f '' t)
-                      in_true (Set.Nonempty.image f hd₁)
-                      (DirectedOn.image.1
-                        (DirectedOn.mono hd₂ (dec (ScottContinuousOn.monotone D hD h))))
-                      (f a) (ScottContinuousOn.unfold h t h₀ hd₁ hd₂ a hd₃) ha)),
-            λ hf. ScottContinuousOn.fold λ t h₀ d₁ d₂ a d₃.
-              in_and (Monotone.mem-upper_bounds-image (Monotone-of_Continuous {D = D} hf) (d₃ ⬝₀)) (
-                in_all₂ λ b hb. Classical.by_contradiction λ h.
-                  obtain
-                    (out_ex (
-                      DirSupInaccOn.unfold
-                        ((IsOpen-iff_IsUpperSet-and-DirSupInaccOn {D = D}).0
-                          (IsOpen.preimage hf IsClosed.iic.is_open_compl')).1
-                        t h₀ d₁ d₂ a d₃ (in_not h)))
-                    λ c h.
-                      let (hcd, hfcb) = out_and h in
-                      out_false (
-                        hfcb
-                        ⬝ ((simp (Set.mem-imageᵖ, forall_exists_indexᵖ, and_impᵖ,
-                                forall_apply_eq_imp_iff₂ᵖ)
-                              at hb)
-                            ⬝ c
-                            ⬝ hcd))))
+pub mod PredOrder where
+  pub AccPt-principal {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α} {s : Set α}
+      → AccPt a (𝓟 s) ↔ ¬ IsMax a × ((b : α) → a < b → Set.Nonempty (s ∩ Set.Ioo a b))
+  AccPt-principal {a} {s} =
+      Iff.trans AccPt.iff_Frequently
+        (λ h. (λ m. dec {P = a ≢ a} (Frequently.pure.0 (rw (nhds_of_IsMax m) at h) ⬝₀) refl,
+            λ b hb.
+              obtain
+                ((Filter.HasBasis.Frequently-iff (HasBasis-nhds-Ico_of_exists_gt (∣ (b, hb) ∣₁))).0
+                  h b hb)
+                λ x p.
+                  let i : a ≤ x × x < b = Set.mem-Ico.0 p.0 in
+                  Set.Nonempty.fold (
+                    ∣ (x,
+                      (Set.mem-inter_iff x s (Set.Ioo a b)).1 (p.1 ⬝₁,
+                        Set.mem-Ioo.1 (lt_of_le_of_ne' i.0 (dec {P = x ≢ a} (p.1 ⬝₀)), i.1))) ∣₁)),
+          λ p.
+            (Filter.HasBasis.Frequently-iff (HasBasis-nhds-Ico_of_exists_gt
+                  (not-IsMax_iff.0 p.0))).1
+              λ i hi. obtain (Set.Nonempty.unfold (p.1 i hi)) λ x hx.
+                let q : x ∈ s × x ∈ Set.Ioo a i = (Set.mem-inter_iff x s (Set.Ioo a i)).0 hx in
+                let r : a < x × x < i = Set.mem-Ioo.0 q.1 in
+                ∣ (x, (Set.mem-Ico.1 (le_of_lt r.0, r.1), in_and (enc (ne_of_gt r.0)) q.0)) ∣₁)
 
-    -- The Scott topology on a partial order is T₀.
-    instance pub t0_space :
-        ⦃oα : PartialOrder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃scottα : IsScott α Set.univ⦄ → T0Space α
-    t0_space = (T0Space.iff_Inseparable α).1 λ x y h.
-        Injective.unfold Set.Iic.injective x y
-          (sym closure-singleton ∙ Inseparable.iff_closure-eq.0 h ∙ closure-singleton)
+pub mod AccPt where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ where
+    pub not-IsMax :
+        ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α} {s : Set α} (h : AccPt a (𝓟 s))
+        → ¬ IsMax a
+    not-IsMax h = (PredOrder.AccPt-principal.0 h).0
 
-    mod _ ⦃oα : CompleteLinearOrder α⦄ where
-      pub IsOpen-iff_Iic-compl-or-univ :
-          ⦃tα : TopologicalSpace α⦄ ⦃scottα : IsScott α Set.univ⦄ (U : Set α)
-          → IsOpen U ↔ U ≡ Set.univ ∨₁ ∃ λ (a : α). (Set.Iic a) ᶜ ≡ U
-      IsOpen-iff_Iic-compl-or-univ U =
-          (λ hU.
-              let c = IsOpen.IsClosed-compl hU in
-              or_elim (Set.eq-empty-or-Nonempty (U ᶜ)) (λ e. or_inl (Set.compl-empty_iff.0 e))
-                λ ne.
-                  let s1 = Set.Subset.fold {s₁ = U ᶜ} λ x hx. Set.mem-Iic.1 (le-s_sup hx) in
-                  let s2 : Set.Iic (s_sup (U ᶜ)) ⊆ U ᶜ =
-                    IsLowerSet.Iic-subset (IsLowerSet-of_IsClosed c) (
-                      DirSupClosed.iff_forall_s_sup.0 (DirSupClosed-of_IsClosed c) (U ᶜ) le_rfl ne
-                        (IsChain.directed_on (IsChain.of_Trichotomous (U ᶜ)))) in
-                  let l1 : U ᶜ ≤ Set.Iic (s_sup (U ᶜ)) = unfold ◌≤ᵖ◌ in recode s1 in
-                  let l2 : Set.Iic (s_sup (U ᶜ)) ≤ U ᶜ = recode s2 in
-                  let e : U ᶜ ≡ Set.Iic (s_sup (U ᶜ)) = le_antisymm_iff.1 (l1, l2) in
-                  or_inr (∣ (s_sup (U ᶜ), compl-eq_comm.0 e) ∣₁),
-            λ h.
-              or_elim h (λ e. rw e IsOpen.univ)
-                λ ex. obtain ex λ a e. rw (← e) (IsClosed.IsOpen-compl ⦃i = IsClosed.iic⦄))
+    pub not-IsMin :
+        ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} {s : Set α} (h : AccPt a (𝓟 s))
+        → ¬ IsMin a
+    not-IsMin h = (SuccOrder.AccPt-principal.0 h).0
 
-      pub scott-eq-upper_of_CompleteLinearOrder : Topology.scott α Set.univ ≡ Topology.upper α
-      scott-eq-upper_of_CompleteLinearOrder = TopologicalSpace.ext (
-          fun_ext λ U. propext (
-            Iff.trans
-              (IsOpen-iff_Iic-compl-or-univ ⦃tα = Topology.scott α Set.univ⦄
-                ⦃scottα = mk ⦃tα = _⦄ in_refl⦄ U)
-              (Iff.symm (
-                IsUpper.is_topological_space-basis ⦃t = Topology.upper α⦄
-                  ⦃upperα = IsUpper.mk ⦃t = _⦄ in_refl⦄ U))))
+    pub is_succ_limit :
+        ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} {s : Set α} (h : AccPt a (𝓟 s))
+        → Order.IsSuccLimit a
+    is_succ_limit {a} {s} h =
+        let p = SuccOrder.AccPt-principal.0 h in
+        record {
+          not_is_min' = p.0;
+          is_succ_prelimit' = Order.IsSuccPrelimit.fold λ b hb.
+              let q = CovBy.iff_Ioo-eq.0 hb in
+              obtain (Set.Nonempty.unfold (p.1 b q.0)) λ x hx.
+                (Set.mem-empty_iff_false x).0
+                  (rw q.1 at ((Set.mem-inter_iff x s (Set.Ioo b a)).0 hx).1);
+        }
 
-      -- The upper topology on a complete linear order is the Scott topology
-      instance pub univ_set_of_is_upper :
-          ⦃tα : TopologicalSpace α⦄ ⦃upperα : IsUpper α⦄ → IsScott α Set.univ
-      univ_set_of_is_upper =
-          mk (in_eq (IsUpper.topology-eq α ∙ sym scott-eq-upper_of_CompleteLinearOrder))
+    pub is_pred_limit :
+        ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α} {s : Set α} (h : AccPt a (𝓟 s))
+        → Order.IsPredLimit a
+    is_pred_limit {a} {s} h =
+        let p = PredOrder.AccPt-principal.0 h in
+        record {
+          not_is_max' = p.0;
+          is_pred_prelimit' = Order.IsPredPrelimit.fold λ b hb.
+              let q = CovBy.iff_Ioo-eq.0 hb in
+              obtain (Set.Nonempty.unfold (p.1 b q.0)) λ x hx.
+                (Set.mem-empty_iff_false x).0
+                  (rw q.1 at ((Set.mem-inter_iff x s (Set.Ioo a b)).0 hx).1);
+        }
 
-  instance pub prop_univ_set : IsScott Ω Set.univ
-  prop_univ_set = univ_set_of_is_upper ⦃oα = Prop.complete_linear_order⦄
+pub mod SuccOrder where
+  pub IsSuccLimit-of_mem-frontier {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ {a : α} {s : Set α}
+      (ha : a ∈ frontier s)
+      → Order.IsSuccLimit a
+  IsSuccLimit-of_mem-frontier {a} {s} ha = (Root.Iff.not_left IsOpen-singleton_iff).0 λ o.
+      let h = (Set.mem-inter_iff a _ _).0 (rw frontier-eq-closure-inter-closure at ha) in
+      let m : a ∈ ｛ a ｝ˢ = Set.mem-singleton_iff.1 refl in
+      obtain (Set.Nonempty.unfold (mem-closure_iff.0 h.0 _ o m)) λ x p.
+        obtain (Set.Nonempty.unfold (mem-closure_iff.0 h.1 _ o m)) λ y q.
+          let p' = (Set.mem-inter_iff x _ _).0 p in
+          let q' = (Set.mem-inter_iff y _ _).0 q in
+          (Set.mem-compl_iff s y).0 q'.1
+            (rw (Set.mem-singleton_iff.0 q'.0, ← Set.mem-singleton_iff.0 p'.0) p'.1)
 
-  pub IsOpen-iff_ScottContinuous-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃scottα : IsScott α Set.univ⦄ {s : Set α}
-      → IsOpen s ↔ ScottContinuous λ (x : α). x ∈ᵖ s
-  unfolding Set Set.univ ◌∈ᵖ◌
-  IsOpen-iff_ScottContinuous-mem = Iff.trans IsOpen.iff_Continuous-mem (
-      Iff.trans (Iff.symm (ScottContinuousOn-iff_Continuous λ _ _ _. in_true))
-        ScottContinuousOn.univ)
-
-pub from IsScott use
-    encodes as IsScott-encodes, closed_iic_topology as IsScott-closed_iic_topology,
-    t0_space as IsScott-t0_space, univ_set_of_is_upper as IsScott-univ_set_of_is_upper,
-    prop_univ_set as IsScott-prop_univ_set, mere as IsScott-mere
-
--- Type synonym for a preorder equipped with the Scott topology
-unfoldable pub WithScott {ℓ} : (α : Type ℓ) → Type ℓ
-WithScott α = α
-
-pub mod WithScott where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance unfoldable abbrev pub coded : Coded (WithScott α)
-    unfolding WithScott
-    coded = cα
-
-    -- `to_scott` is the identity function to the `WithScott` of a type.
-    unfoldable pub to_scott : α ≃ WithScott α
-    unfolding WithScott
-    to_scott = Equiv.refl α
-
-    -- `of_scott` is the identity function from the `WithScott` of a type.
-    unfoldable pub of_scott : WithScott α ≃ α
-    unfolding WithScott
-    of_scott = Equiv.refl (WithScott α)
-
-    pub to_scott_symm_eq : Equiv.symm to_scott ≡ of_scott
-    unfolding Equiv.refl of_scott to_scott
-    to_scott_symm_eq = refl
-
-    pub of_scott_symm_eq : Equiv.symm of_scott ≡ to_scott
-    unfolding Equiv.refl of_scott to_scott
-    of_scott_symm_eq = refl
-
-    pub to_scott-of_scott : (a : WithScott α) → ⟦ to_scott ⟧ (⟦ of_scott ⟧ a) ≡ a
-    unfolding DFunLike.coe Equiv.refl of_scott to_scott
-    to_scott-of_scott a = refl
-
-    pub of_scott-to_scott : (a : α) → ⟦ of_scott ⟧ (⟦ to_scott ⟧ a) ≡ a
-    unfolding DFunLike.coe Equiv.refl of_scott to_scott
-    of_scott-to_scott a = refl
-
-    pub to_scott_inj : {a b : α} → ⟦ to_scott ⟧ a ≡ ⟦ to_scott ⟧ b ↔ a ≡ b
-    unfolding DFunLike.coe Equiv.refl WithScott to_scott
-    to_scott_inj = Iff.rfl
-
-    pub of_scott_inj : {a b : WithScott α} → ⟦ of_scott ⟧ a ≡ ⟦ of_scott ⟧ b ↔ a ≡ b
-    unfolding DFunLike.coe Equiv.refl WithScott of_scott
-    of_scott_inj = Iff.rfl
-
-unfoldable pub from WithScott use coded as WithScott-coded
-
-pub mod WithScott where
-  -- A recursor for `WithScott`.
-  unfoldable pub rec {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : WithScott α → Type κ}
-      (h : (a : α) → β (⟦ WithScott.to_scott {α = α} ⟧ a)) (a : WithScott α)
-      → β a
-  unfolding DFunLike.coe Equiv.refl WithScott.of_scott WithScott.to_scott
-  rec {α} h a = h (⟦ WithScott.of_scott {α = α} ⟧ a)
-
-  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃neα : Nonempty α⦄ → Nonempty (WithScott α)
-  unfolding WithScott
-  nonempty ⦃neα⦄ = neα
-
-  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : α) → WithScott α
-  unfolding WithScott
-  wrap x = x
-
-  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithScott α)
-  wrap-cast {α} = record { Inner = α; fn = wrap }
-
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃inhα : Inhabited α⦄ → Inhabited (WithScott α)
-  inhabited ⦃inhα⦄ = record { default = ⇑ (default ⦃i = inhα⦄) }
-
-  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithScott α) → α
-  unfolding WithScott
-  unwrap x = x
-
-  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithScott α)
-  unwrap-cast {α} = record { Inner = α; fn = unwrap }
-
-  instance abbrev pub preorder {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Preorder (WithScott α)
-  preorder ⦃oα⦄ = record {
-    to_le = record { le = λ a a'. oα.to_le.le (⇓ a) (⇓ a') };
-    to_lt = record { lt = λ a a'. oα.to_lt.lt (⇓ a) (⇓ a') };
-    le_refl' = unfold WithScott in oα.le_refl';
-    le_trans' = unfold WithScott in oα.le_trans';
-    lt_iff_le_not_ge' = unfold WithScott in oα.lt_iff_le_not_ge';
-  }
-
-pub from WithScott use
-    nonempty as WithScott-nonempty, wrap-cast as WithScott-wrap-cast,
-    inhabited as WithScott-inhabited, unwrap-cast as WithScott-unwrap-cast,
-    preorder as WithScott-preorder
-
-pub mod TopologicalSpace where
-  abbrev pub via_with_scott {ℓ} :
-      {α : Type ℓ} (x : TopologicalSpace α) → TopologicalSpace (WithScott α)
-  via_with_scott x = record {
-    IsOpen = λ s. x.IsOpen (⇑ λ a. ⇓ s (⇑ a));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set WithScott in x.is_open_inter';
-    is_open_s_union' = unfold Set WithScott in x.is_open_s_union';
-  }
-
-pub mod WithScott where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    instance abbrev pub topological_space : TopologicalSpace (WithScott α)
-    topological_space = TopologicalSpace.via_with_scott (Topology.scott α Set.univ)
-
-    instance pub is_scott : IsScott (WithScott α) Set.univ
-    unfolding Set WithScott
-    is_scott = IsScott.mk in_refl
-
-    pub IsOpen-iff_IsUpperSet-and-scott_hausdorff-IsOpen' : {u : Set α}
-        → IsOpen (⟦ of_scott {α = α} ⟧ ⁻¹' u)
-          ↔ IsUpperSet u × TopologicalSpace-IsOpen ⦃i = scott_hausdorff α Set.univ⦄ u
-    unfolding IsOpenᵖ Set.inter TopologicalSpace.gci_generate_from of_scott
-    IsOpen-iff_IsUpperSet-and-scott_hausdorff-IsOpen' = (λ h. (h ⬝₀, h ⬝₁), λ p. in_and p.0 p.1)
-
-pub from WithScott use
-    topological_space as WithScott-topological_space, is_scott as WithScott-is_scott
-
-pub scott_hausdorff-le-lower {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → scott_hausdorff α Set.univ ≤ Topology.lower α
-unfolding WithLower ◌≤ᵖ◌
-scott_hausdorff-le-lower {α} = in_all₂ λ s h.
-    IsScottHausdorff.IsOpen-of_IsLowerSet ⦃t = scott_hausdorff α Set.univ⦄ IsLowerSet.univ
-      (IsLower.IsLowerSet-of_IsOpen h)
-
-pub mod IsScott where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃scottα : IsScott α Set.univ⦄ where
-    pub with_scott_homeomorph-of_scott-IsInducing : IsInducing ⟦ WithScott.of_scott {α = α} ⟧
-    unfolding DFunLike.coe Equiv.refl Set WithScott.of_scott
-    with_scott_homeomorph-of_scott-IsInducing =
-        IsInducing.mk ⦃tX = _⦄ ⦃tY = _⦄
-          (rw (topology-eq α Set.univ ⦃tα = tα⦄) (in_eq (sym (induced-id ⦃t = _⦄))))
-
-    -- If `α` is equipped with the Scott topology, then it is homeomorphic to `WithScott α`.
-    unfoldable pub with_scott_homeomorph : WithScott α ≃ₜ α
-    with_scott_homeomorph =
-        Equiv.to_homeomorph_of_is_inducing WithScott.of_scott
-          with_scott_homeomorph-of_scott-IsInducing
-
-    pub scott_hausdorff-le : scott_hausdorff α Set.univ ≤ tα
-    scott_hausdorff-le = rw (topology-eq α Set.univ) le-sup_right
-
-pub mod IsLower where
-  pub scott_hausdorff-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ ⦃lowerα : IsLower α⦄
-      → scott_hausdorff α Set.univ ≤ tα
-  scott_hausdorff-le {α} = rw (topology-eq α) scott_hausdorff-le-lower
+pub mod PredOrder where
+  pub IsPredLimit-of_mem-frontier {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃otα : OrderTopology α⦄ ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ {a : α} {s : Set α}
+      (ha : a ∈ frontier s)
+      → Order.IsPredLimit a
+  IsPredLimit-of_mem-frontier {a} {s} ha = (Root.Iff.not_left IsOpen-singleton_iff).0 λ o.
+      let h = (Set.mem-inter_iff a _ _).0 (rw frontier-eq-closure-inter-closure at ha) in
+      let m : a ∈ ｛ a ｝ˢ = Set.mem-singleton_iff.1 refl in
+      obtain (Set.Nonempty.unfold (mem-closure_iff.0 h.0 _ o m)) λ x p.
+        obtain (Set.Nonempty.unfold (mem-closure_iff.0 h.1 _ o m)) λ y q.
+          let p' = (Set.mem-inter_iff x _ _).0 p in
+          let q' = (Set.mem-inter_iff y _ _).0 q in
+          (Set.mem-compl_iff s y).0 q'.1
+            (rw (Set.mem-singleton_iff.0 q'.0, ← Set.mem-singleton_iff.0 p'.0) p'.1)
 
 -- ── rulesets
-pub ruleset simps = (WithScott.to_scott-of_scott, WithScott.to_scott_symm_eq,
-    WithScott.of_scott_symm_eq, IsScott.ScottContinuousOn-iff_Continuous,
-    WithScott.of_scott-to_scott, IsScott.closure-singleton)
+pub ruleset simps = (PredOrder.nhds-top, SuccOrder.nhds-bot)

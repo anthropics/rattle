@@ -1,44 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: an item that is only for tests changes `captures::by_method`, by taking a name that it uses or by coming before it
+  --> captures.rt:21:1
+   |
+21 | pub fn by_method(meter: &Meter) -> u8 { meter.limit() }
+   | ^
 
-// Each item for tests would change the code that the tests run.
+error: an item that is only for tests changes `captures::by_glob`, by taking a name that it uses or by coming before it
+  --> captures.rt:34:1
+   |
+34 | pub fn by_glob() -> u8 { now() }
+   | ^
 
-pub trait Limit {
-    fn limit(&self) -> u8;
-}
+error: an item that is only for tests changes `captures::ByLayout`, by taking a name that it uses or by coming before it
+  --> captures.rt:39:1
+   |
+39 | pub struct ByLayout(Count);
+   | ^
 
-pub struct Meter;
+error: an item that is only for tests changes `captures::by_prelude`, by taking a name that it uses or by coming before it
+  --> captures.rt:44:1
+   |
+44 | pub fn by_prelude() { abort(); }
+   | ^
 
-impl Limit for Meter {
-    fn limit(&self) -> u8 { 1 }
-}
-
-#[cfg(test)]
-impl Meter {
-    fn limit(&self) -> u8 { 2 }
-}
-
-pub fn by_method(meter: &Meter) -> u8 { meter.limit() }
-
-mod real {
-    pub type Count = u8;
-
-    pub fn now() -> u8 { 1 }
-}
-
-use real::*;
-
-#[cfg(test)]
-fn now() -> u8 { 2 }
-
-pub fn by_glob() -> u8 { now() }
-
-#[cfg(test)]
-type Count = u64;
-
-pub struct ByLayout(Count);
-
-#[cfg(test)]
-fn abort() {}
-
-pub fn by_prelude() { abort(); }
+found 4 errors

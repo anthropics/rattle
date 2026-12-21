@@ -1,18 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a Hoare triple says of a function's tree. This library is trusted.
+-- Ranges of bytes, and pointers into them.
 
-pub mod Measure
-pub mod Fold
-pub mod Obligations
-pub mod Permissions
-pub mod Locations
-pub mod Triple
-pub mod Leading
-pub mod Rule
-pub mod Memory
-pub mod Outside
-pub mod Milestones
-pub mod State
-pub mod Tests
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use Location
+from native.Bool use eqb
+from std.Bool use Bool, ◌&&◌
+
+abbrev pub covers : Location → (block address : ℕ) → Bool
+covers l b a = eqb b l.block && in_range l.addresses a
+
+abbrev pub located : (block start size : ℕ) → Location
+located b start size = record { block = b; addresses = range start size }
+
+abbrev pub offset_by : Pointer → ℕ → Pointer
+offset_by p n = record { address = p.address + n; provenance = p.provenance }

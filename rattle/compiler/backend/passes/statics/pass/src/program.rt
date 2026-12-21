@@ -1,171 +1,151 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The pass over a whole program.
+//! The statics that are read-only, and the scalars among them.
 
-ghost { from Rattle.folded.specs.Folded use AreFolded, IsReplaced };
-ghost { from Rattle.folded.specs.Listed use IsAmong };
-ghost {
-  from Rattle.static_loads.specs.Scalars use AreReplacedWith, IsFunctionFoldedWith, IsReplacedWith
-};
+ghost { from Rattle.folded.specs.Folded use statics_of };
+ghost { from Rattle.folded.specs.Listed use AreAmong, IsAmong };
+ghost { from Rattle.mir.specs.Items use static_of };
+ghost { from Rattle.mir.specs.Meaning use ty_of };
+ghost { from Rattle.static_loads.specs.Scalars use AreListed };
 ghost { use RattleLanguage.Syntax };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleMirOptimizer.Operands use EachBy };
+ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from RattleMirOptimizer.Constants use HoldsConstant, is_plain };
 ghost { from RattleTables.Table use IsIn };
 
-use crate::bodies::fold_body;
-use crate::pointers::Own;
-use crate::scalars::{Statics, statics, statics_among};
-use crate::steady::{spares_first, steady_in};
-use crate::whole::Uses;
-use base::ItemId;
 use codegen::{Named, Unit};
-use mir::{Body, Entry, Function, PackedDeclaration, PackedFunction, Preorder, Rvalue, Statement};
-use pool::Pool;
-use std::collections::HashSet;
+use mir::{Constant, Declaration, PackedDeclaration, Static, Ty};
+use std::collections::HashMap;
 
-pub fn fold_loads(units: &[Unit], pool: &Pool) -> Vec<Unit>
-    ensures { AreFolded units.now result }
-{
-    fold_with(units, &Uses::at_last(), pool)
+#[derive(Clone, Copy)]
+pub struct Scalar {
+    pub ty: Ty,
+    pub bits: u128,
 }
 
-/// `inlined` has the ids of the functions that are yet to be inlined. It may be any set.
-pub fn fold_loads_before(units: &[Unit], inlined: HashSet<u64>, pool: &Pool) -> Vec<Unit>
-    ensures { AreFolded units.now result }
-{
-    fold_with(units, &Uses::of(units, inlined), pool)
+/// By the static's id.
+#[derive(Drop)]
+pub(crate) struct Statics<'a> {
+    pub(crate) scalars: HashMap<u64, Scalar>,
+    pub(crate) read_only: HashMap<u64, &'a PackedDeclaration>,
 }
 
-fn fold_with(units: &[Unit], uses: &Uses, pool: &Pool) -> Vec<Unit>
-    ensures { AreFolded units.now result }
+pub(crate) fn statics<'a>(units: &'a [Unit]) -> Statics<'a>
+    ensures { AreListed result (statics_of units.now) }
 {
-    let statics = statics(units);
-    let mut folded = Vec::with_capacity(units.len());
+    let mut found = Statics {
+        scalars: HashMap::new(),
+        read_only: HashMap::new(),
+    };
     for unit in units {
-        folded.push(Unit::new(
-            fold_in_pool(unit.functions(), &statics, uses, pool),
-            copy_declarations(unit.declarations()),
-        ));
+        add_all(&mut found, unit.declarations());
     }
-    folded
+    found
 }
 
-fn fold_in_pool(
-    functions: &[Named<PackedFunction>],
-    statics: &Statics<'_>,
-    uses: &Uses,
-    pool: &Pool,
-) -> Vec<Named<PackedFunction>>
-    ensures { AreReplacedWith statics.now functions.now result }
-{
-    pool.map(
-        functions,
-        |named: &Named<PackedFunction>| -> Named<PackedFunction>
-            ensures { IsReplacedWith statics.now named.now result }
-        { fold_item(named, statics, uses) },
-    )
-}
-
-/// The same for one crate's functions, which see these declarations.
-pub fn fold_loads_beside(
-    functions: &[Named<PackedFunction>],
-    seen: &[&PackedDeclaration],
-) -> Vec<Named<PackedFunction>>
+pub(crate) fn statics_among<'a>(declarations: &[&'a PackedDeclaration]) -> Statics<'a>
     ensures {
         (statics : List Syntax.Static)
-        → ((it : _) → IsIn it seen.now → IsAmong it.now statics)
-        → EachBy (IsReplaced statics) functions.now result
+        → ((it : _) → IsIn it declarations.now → IsAmong it.now statics)
+        → AreListed result statics
     }
 {
-    fold_functions(functions, &statics_among(seen), &Uses::at_last())
-}
-
-fn fold_functions(
-    functions: &[Named<PackedFunction>],
-    statics: &Statics<'_>,
-    uses: &Uses,
-) -> Vec<Named<PackedFunction>>
-    ensures { AreReplacedWith statics.now functions.now result }
-{
-    let mut folded = Vec::with_capacity(functions.len());
-    for named in functions {
-        folded.push(fold_item(named, statics, uses));
+    let mut found = Statics {
+        scalars: HashMap::new(),
+        read_only: HashMap::new(),
+    };
+    for declaration in declarations {
+        add(&mut found, declaration);
     }
-    folded
+    found
 }
 
-fn fold_item(
-    named: &Named<PackedFunction>,
-    statics: &Statics<'_>,
-    uses: &Uses,
-) -> Named<PackedFunction>
-    ensures { IsReplacedWith statics.now named.now result }
+fn add_all<'a>(found: &mut Statics<'a>, declarations: &'a [Named<PackedDeclaration>])
+    ensures {
+        (statics : List Syntax.Static)
+        → AreAmong declarations.now statics
+        → AreListed found.old statics
+        → AreListed found.new statics
+    }
 {
-    let (id, name) = (named.id(), named.name().clone());
-    match fold_function(id, named.item().get(), statics, uses) {
-        Some(folded) => Named::new(id, name, folded),
-        None => Named::new(id, name, named.item().clone()),
+    for named in declarations {
+        add(found, named.item());
     }
 }
 
-/// `None` for a function that stays as it is.
-fn fold_function(
-    id: ItemId,
-    function: Function<'_>,
-    statics: &Statics<'_>,
-    uses: &Uses,
-) -> Option<PackedFunction>
-    ensures { IfSome result (IsFunctionFoldedWith statics.now function) }
+fn add<'a>(found: &mut Statics<'a>, declaration: &'a PackedDeclaration)
+    ensures {
+        (statics : List Syntax.Static)
+        → IsAmong declaration.now statics
+        → AreListed found.old statics
+        → AreListed found.new statics
+    }
 {
-    let Entry::Start = &function.entry else {
+    add_read_only(found, declaration);
+    add_scalar(found, declaration);
+}
+
+fn add_read_only<'a>(found: &mut Statics<'a>, declaration: &'a PackedDeclaration)
+    ensures {
+        (statics : List Syntax.Static)
+        → IsAmong declaration.now statics
+        → AreListed found.old statics
+        → AreListed found.new statics
+    }
+{
+    let Declaration::Static(item) = declaration.get() else {
+        return;
+    };
+    if !item.writable {
+        found.read_only.insert(item.id.to_bits(), declaration);
+    }
+}
+
+fn add_scalar(found: &mut Statics<'_>, declaration: &PackedDeclaration)
+    ensures {
+        (statics : List Syntax.Static)
+        → IsAmong declaration.now statics
+        → AreListed found.old statics
+        → AreListed found.new statics
+    }
+{
+    let Declaration::Static(item) = declaration.get() else {
+        return;
+    };
+    let Some(scalar) = scalar_in(&item) else {
+        return;
+    };
+    found.scalars.insert(item.id.to_bits(), scalar);
+}
+
+pub fn scalar_in(item: &Static<'_>) -> Option<Scalar>
+    ensures { IfSome result λ it. HoldsConstant (static_of item.now) (ty_of it.ty) it.bits }
+{
+    let Constant::Scalar(ty, bits) = &item.initial else {
         return None;
     };
-    if !names_one(function.body.clone(), statics) {
+    if item.writable || item.terms.len() != 0 || !is_same_scalar(item.ty, *ty) {
         return None;
     }
-
-    let parameters = function.parameters.len();
-    let steady = steady_in(function.body.clone(), parameters, statics);
-    if !spares_first(&steady, parameters) {
-        return None;
-    }
-    let own = Own {
-        generics: function.generics,
-        steady,
-        whole: uses.kept_whole(id.to_bits(), function.body.clone()),
-    };
-    let body = fold_body(function.body, statics, &own)?;
-    let folded = Function {
-        generics: own.generics,
-        parameters: function.parameters,
-        result: function.result,
-        variables: function.variables,
-        entry: Entry::Start,
-        body: body.as_body(),
-    };
-    Some(PackedFunction::new(&folded))
+    Some(Scalar {
+        ty: *ty,
+        bits: *bits,
+    })
 }
 
-fn names_one(body: Body<'_>, statics: &Statics<'_>) -> bool {
-    let mut walk = Preorder::new(body, ());
-    while let Some(statement) = &walk.next_untagged() {
-        if let Statement::Assign(_, Rvalue::StaticPointer(id)) = statement
-            && statics.read_only.contains_key(&id.to_bits())
-        {
-            return true;
-        }
-        walk.enter(statement, ());
-    }
-    false
-}
-
-fn copy_declarations(items: &[Named<PackedDeclaration>]) -> Vec<Named<PackedDeclaration>>
-    ensures { result ≡ items.now }
+/// Leaves out the types that a term names, which differ from one item to the next.
+pub fn is_same_scalar(a: Ty, b: Ty) -> bool
+    ensures { IsTrue result → (a ≡ b) × (is_plain (ty_of b) ≡ true) }
 {
-    let mut copies = Vec::with_capacity(items.len());
-    for it in items {
-        copies.push(Named::new(it.id(), it.name().clone(), it.item().clone()));
+    match (a, b) {
+        (Ty::Int(first), Ty::Int(second)) => first == second,
+        (Ty::Float(first), Ty::Float(second)) => first == second,
+        (Ty::MaybeNan(first), Ty::MaybeNan(second)) => first == second,
+        (Ty::Bool, Ty::Bool) => true,
+        (Ty::Usize, Ty::Usize) => true,
+        (Ty::Isize, Ty::Isize) => true,
+        (Ty::RawPointer, Ty::RawPointer) => true,
+        _ => false,
     }
-    copies
 }

@@ -1,7 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Both faces are built from the two bound dimensions (docs/kernel/theory.md, row P4).
+-- What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): two stuck applications are made first, bound by lets, and compared under i = 0, where both fire and are a.
+-- Twin of reject/cubical/ExtStuckFirstBoundByALetUsedUnderAFace.core.antt.
 
-good : (A : Type 0) (u : A) (k : 𝕀) → Type 0
-good = λ A u (k : 𝕀). Ext (i j. A) [i = 0 ↦ u | j = i ↦ u]
+row : (A : Type 0) (a b : A) (p : Path A a b) (i : 𝕀) → [i = 0] → Path A a a
+row = λ A a b p (i : 𝕀).
+  let v : A = p @ i in let w : A = p @ i in
+  λ [i = 0]. the (Path A v w) (⟨_⟩ a)

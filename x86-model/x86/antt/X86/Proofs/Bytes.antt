@@ -1,409 +1,1177 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What a byte of memory holds after a sequence of writes.
+-- Going back through a run, the events of a processor up to its last use of bytes that it already
+-- holds are set aside. The reference makes them when the bytes are read.
 use X86.Base.Address.{
-  Bytes, Bytes-loc, Contents, Contents-holds, Contents-read, Contents-write, Loc, Loc-change,
-  Loc-place, PAddr, byteAfter, newBytes, oldBytes, overlap,
+  ByteUpdate, Bytes, Bytes-loc, Contents, Loc, Loc-place, PAddr, byteAfter, newBytes,
 }
 use X86.Base.Bits
 use X86.Base.Bits.{Bits, Byte}
+use X86.Base.Lts
+use X86.Base.Prelude.{compareNat}
 use X86.Base.Table
-use X86.Config.Profile.{Policy, Policy-admits, Policy-pick, Profile}
-use X86.Config.Profile.Policy.{always, may, never}
+use X86.Base.Table.{Table}
+use X86.Config.Config.{Config, CpuModel}
+use X86.Config.Profile.{Profile}
 use X86.Init.{
-  Bool, DecidableEq, List, Nat, Option, [], addNat, divNat, eqBits, eqNat, false, modNat, mulNat,
-  refl, some, suc, true, !◌, if◌then◌else◌, ◌!=◌, ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌==◌, ◌^◌, ◌↔◌,
-  ◌∈◌, ◌∷◌, ◌≡◌, ◌≤◌,
+  Bool, DecidableEq, Fin, List, Nat, Option, [], addNat, eqBits, eqBool, eqFin, eqList, eqNat,
+  eqPair, false, inl, inr, modNat, mulNat, ne_of_beq_false, none, refl, some, true, !◌, ◌!=◌, ◌&&◌,
+  ◌*◌, ◌++◌, ◌==◌, ◌∈◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌,
 }
+use X86.Machine.Label
+use X86.Machine.Label.{Label}
+use X86.Machine.Machine.{X86Machine}
 use X86.Machine.Memory
 use X86.Machine.Memory.{
-  Agent, BufferEntry, BufferEntry-bytes, BufferEntry-snooped, MemEvent, Memory, Prefetched,
-  Prefetched-bytes, Prefetched-miss, RmwKind, eqAgent, forwardsWhole,
+  Agent, BufferEntry, BufferEntry-bytes, BufferEntry-isFence, Fence, MemEvent, Memory, eqAgent,
+  eqBufferedFence, x86Memory,
 }
+use X86.Machine.Memory.BufferEntry.{write}
+use X86.Machine.Memory.BufferedFence.{mfence}
+use X86.Machine.Memory.Fence.{buffered, discardPrefetch, discardRewritten, drain, lfence}
+use X86.Machine.Memory.MemEvent.{rmw, walkRead, walkUpdate}
+use X86.Machine.Memory.RmwKind.{implicit, lock}
+use X86.Machine.Mmu.{Mmu}
+use X86.Machine.PageEntry.{PageEntry}
+use X86.Machine.Processor
+use X86.Machine.Processor.{
+  Isa, Processor, ProcessorEvent, ProcessorEvent-access, ProcessorEvent-isLocal,
+  ProcessorEvent-isWalkUpdate, ProcessorEvent-ofTranslation,
+}
+use X86.Machine.ReadAhead
+use X86.Machine.ReadAhead.{Bytes-unmark, EarlyRead, EarlyRead-claim, EarlyRead-forward, ReadAhead}
+use X86.Machine.Request.{PlatformReq, PlatformReq-Ans, Req, Req-Ans, VirtReq}
+use X86.Machine.Request.PlatformReq.{clock, eoi, invlpgb, ipi, random, readMsr, writeMsr}
+use X86.Machine.Shootdown.{Machine-ShootdownPrefetch, Machine-shootdown, Machine-splitShootdown}
+use X86.Machine.Step.{Machine-Serve, Machine-Step, Processor-Answer, Processor-Step, machine}
+use X86.Machine.Step.Machine-Step.{memory, shootdown, timer}
+use X86.Machine.Step.Processor-Answer.{
+  any, changeTlb, choice, persist, readApic, translatePhysical, virt, writeApic,
+}
+use X86.Machine.Step.Processor-Step.{
+  answer, answerEarly, interrupt, lease, raise, readAhead, resume, setDirty, walk,
+}
+use X86.Machine.Timers.{Machine-timerStep}
+use X86.Machine.Tlb
 use X86.Proofs.Basics.{
-  and_left, and_right, beq_false_of_ne, beq_self, by_cases, eq_of_beq, filter_nil, flatMap_nil,
-  get_set_same, map_congr, map_congr_left, map_mem, map_same, mem_append_mono, mem_of_filter,
-  mem_of_take, mem_split, or_true, set_same,
+  all_mono, and_left, and_right, beq_false_of_ne, beq_self, by_cases, eq_of_beq, foldl_append,
+  get_set_other, get_set_same, map_same, mem_of_take, or_true,
 }
-use X86.Std.BitVec
+use X86.Proofs.Bytes.{Contents-get_writes, place_values}
+use X86.Proofs.Ex86.{
+  History, Queues, Rest, Rest-enqueue, Rest-follows, Rest-internal, Rest-lfence, Rest-load,
+  Rest-nil, Rest-serve, Rest-skip, Sees, Sees-served, by_agent, cut, set_get, set_set,
+}
+use X86.Proofs.GuestPaging.{
+  MemEvent-paging, Mmu-Fill-table, Mmu-SetDirty-table, Mmu-Translate-table, Tabled,
+}
+use X86.State.Mode.{Regs-paging}
+use X86.State.Paging.{Paging}
+use X86.State.Translation.{Access}
 use X86.Std.List
-use native.Nat.{div-div-eq-div-mul, div-eq_of_lt, div-le_self, min-eq_left, mod-eq_of_lt}
+use X86.Std.Option
+use X86.Theory.Ex86.{BufferEntry-event, Bytes-outside, MemEvent-foreign, MemEvent-within}
+use X86.Theory.Runs.{
+  Label-dataAccess, Label-passes, MemEvent-isData, ProcessorEvent-blocks, ProcessorEvent-moves,
+  ReadAhead-unused, Reordered,
+}
+use X86.Theory.Theorems
 use std.Bool.{false≢true}
-use std.List.{map-map}
+use std.List.{append-nil, append_assoc, map-append}
 use std.Path.{ap, subst, sym, ◌∙◌}
 
-pub Policy-admits_pick : (x : Policy) (wish : Bool) → Policy-admits x (Policy-pick x wish) ≡ true
-unfolding Policy-admits Policy-pick
-Policy-admits_pick never true = refl
-Policy-admits_pick never false = refl
-Policy-admits_pick may _ = refl
-Policy-admits_pick always true = refl
-Policy-admits_pick always false = refl
+abbrev pub EarlyRead-entries : MemEvent → List BufferEntry
+EarlyRead-entries (MemEvent.store kind bytes) = [ write kind bytes ]
+EarlyRead-entries (MemEvent.fence (buffered m)) = [ BufferEntry.fence m ]
+EarlyRead-entries _ = []
 
-pub Contents-get_write : (t : Contents) (bytes : Bytes) (a : PAddr)
-    → Table.get (Contents-write t bytes) a ≡ byteAfter a (Table.get t a) bytes
-unfolding Contents-write byteAfter
-Contents-get_write t [] a = refl
-Contents-get_write t (x ∷ bytes) a =
-    Contents-get_write (Table.set t x.0 x.1) bytes a
-    ∙ ap (λ b. byteAfter a b bytes) (Table.get_set t x.0 a x.1)
+abbrev EarlyRead-passed : MemEvent → Bool
+EarlyRead-passed (MemEvent.fence drain) = false
+EarlyRead-passed (MemEvent.fence (buffered mfence)) = false
+EarlyRead-passed (MemEvent.store _ _) = true
+EarlyRead-passed (MemEvent.fence _) = true
+EarlyRead-passed _ = false
 
-pub Contents-get_writes : (t : Contents) (l : List Bytes) (a : PAddr)
-    → List.foldl (byteAfter a) (Table.get t a) l ≡ Table.get (List.foldl Contents-write t l) a
-Contents-get_writes t [] a = refl
-Contents-get_writes t (x ∷ l) a =
-    ap (λ b. List.foldl (byteAfter a) b l) (sym (Contents-get_write t x a))
-    ∙ Contents-get_writes (Contents-write t x) l a
+EarlyRead-after : MemEvent → Bytes → Bytes
+EarlyRead-after e bytes =
+    List.map
+      (λ y.
+        (y.0, List.foldl (byteAfter y.0) y.1 (List.map BufferEntry-bytes (EarlyRead-entries e))))
+      bytes
 
-pub written_outside : (bytes : Bytes) (a : PAddr) (b : Byte)
-    → List.contains (Bytes-loc bytes) a ≡ false
-    → byteAfter a b bytes ≡ b
-unfolding Bytes-loc byteAfter
-written_outside [] a b h = refl
-written_outside (x ∷ bytes) a b h =
-    let other : (a == x.0) ≡ false = grind_qf in rw other (written_outside bytes a b grind_qf)
+data EarlyRead-Takes (bytes : Bytes) : MemEvent → Type 0 where
+  loads : EarlyRead-Takes bytes (MemEvent.load bytes)
+  fetches : {loc : Loc} {v : Option (List Byte)} → EarlyRead-Takes bytes (MemEvent.fetch loc v)
 
-module _ {π : Type 0} (m : Memory π) (i : Agent π) where
-  pub drained_empty : Memory.drained m i ≡ true → Table.get m.buffer i ≡ []
-  unfolding Memory.drained
-  drained_empty = go (Table.get m.buffer i)
-    where
-      go : (q : List BufferEntry) → List.isEmpty q ≡ true → q ≡ []
-      go [] h = refl
-      go (_ ∷ _) h = absurd (false≢true h)
+-- Events to come, while some of these bytes are held.
+data EarlyRead-Uses : List Bytes → List MemEvent → Type 0 where
+  nil : {rs : List Bytes} → EarlyRead-Uses rs []
+  take :
+      {r : Bytes} {rs : List Bytes} {e : MemEvent} {es : List MemEvent}
+      (takes : EarlyRead-Takes r e) (rest : EarlyRead-Uses rs es)
+      → EarlyRead-Uses (r ∷ rs) (e ∷ es)
+  pass :
+      {r : Bytes} {rs : List Bytes} {e : MemEvent} {es : List MemEvent}
+      (ok : EarlyRead-passed e ≡ true)
+      (rest : EarlyRead-Uses (List.map (EarlyRead-after e) (r ∷ rs)) es)
+      → EarlyRead-Uses (r ∷ rs) (e ∷ es)
+  skip :
+      {r : Bytes} {rs : List Bytes} {loc : Loc} {v : Option (List Byte)} {es : List MemEvent}
+      (rest : EarlyRead-Uses (r ∷ rs) es)
+      → EarlyRead-Uses (r ∷ rs) (MemEvent.fetch loc v ∷ es)
 
-  pub empty_drained : Table.get m.buffer i ≡ [] → Memory.drained m i ≡ true
-  unfolding Memory.drained
-  empty_drained h = rw h
+-- ## What one step of a processor does to the bytes it holds
 
-  pub seenBy_eq : Memory.view m i ≡ List.foldl Contents-write m.contents (Memory.pending m i)
-  unfolding Memory.view
-  seenBy_eq =
-      Table.ext _ _ λ a. Table.get_ofFn _ a ∙ Contents-get_writes m.contents (Memory.pending m i) a
+abbrev EarlyRead-loaded : List EarlyRead → List Bytes
+EarlyRead-loaded rs = List.map (λ r. r.bytes) (List.filter (λ r. ! r.code) rs)
 
-  pub seenBy_drained : Memory.drained m i ≡ true → Memory.view m i ≡ m.contents
-  unfolding Memory.pending
-  seenBy_drained h = rw (seenBy_eq, drained_empty h)
+loaded_map : (f : EarlyRead → EarlyRead) (g : Bytes → Bytes)
+    → ((r : EarlyRead) → ((f r).code ≡ r.code) × ((f r).bytes ≡ g r.bytes))
+    → (rs : List EarlyRead) → List.map g (EarlyRead-loaded rs) ≡ EarlyRead-loaded (List.map f rs)
+loaded_map f g h [] = refl
+loaded_map f g h (r ∷ rs) =
+    by_cases r.code (λ c. rw ((h r).0, c) (loaded_map f g h rs))
+      λ c. rw ((h r).0 ∙ c, (h r).1, c) (ap (g r.bytes ∷◌) (loaded_map f g h rs))
 
-  pub drained_fenced : Memory.drained m i ≡ true → Memory.fenced m i ≡ false
-  unfolding Memory.fenced
-  drained_fenced h = rw (drained_empty h)
+loaded_append : (xs ys : List EarlyRead)
+    → EarlyRead-loaded (xs ++ ys) ≡ EarlyRead-loaded xs ++ EarlyRead-loaded ys
+loaded_append [] ys = refl
+loaded_append (r ∷ xs) ys =
+    by_cases r.code (λ c. rw c (loaded_append xs ys))
+      λ c. rw c (ap (r.bytes ∷◌) (loaded_append xs ys))
 
-  pub drained_canLoad :
-      (p : Profile) (loc : Loc) → Memory.drained m i ≡ true → Memory.canLoad p m i loc ≡ true
-  unfolding Memory.canLoad Memory.pending forwardsWhole
-  drained_canLoad p loc h = rw (drained_fenced h, drained_empty h) (or_true _)
+abbrev EarlyRead-reads : Option ReadAhead → List Bytes
+EarlyRead-reads none = []
+EarlyRead-reads (some x) = EarlyRead-loaded x.reads
 
-  pub drained_canUpdate : (p : Profile) (loc : Loc) (who : RmwKind)
-      → Memory.drained m i ≡ true
-      → Memory.canRmw p m i loc who ≡ true
-  unfolding Memory.canRmw
-  drained_canUpdate p loc RmwKind.lock h = h
-  drained_canUpdate p loc _ h = rw h
+abbrev EarlyRead-Clean : (PAddr → Bool) → Option ReadAhead → Type 0
+EarlyRead-Clean shared none = Unit
+EarlyRead-Clean shared (some y) = (a : ByteUpdate) → a ∈ y.marked → shared a.addr ≡ false
 
-abbrev placeFrom : {w : Nat} (loc : Loc) (v : Bits w) (k : Nat) → Bytes
-placeFrom loc v k = List.map (λ x. (x.0, Bits.lane v 8 x.1)) (List.zipIdxFrom loc k)
+-- The step asks nothing and leaves the buffers alone.
+abbrev EarlyRead-quiet : ProcessorEvent → Bool
+EarlyRead-quiet (ProcessorEvent.speculative (MemEvent.load _)) = true
+EarlyRead-quiet (ProcessorEvent.speculative (rmw implicit _)) = true
+EarlyRead-quiet (ProcessorEvent.memory e) = ! MemEvent-isData e
+EarlyRead-quiet (ProcessorEvent.speculative e) = ! MemEvent-isData e
+EarlyRead-quiet (ProcessorEvent.early e) = ! MemEvent-isData e
+EarlyRead-quiet _ = true
 
-pub Loc-place_loc : {w : Nat} (loc : Loc) (v : Bits w) → Bytes-loc (Loc-place loc v) ≡ loc
-unfolding Loc-place Bytes-loc
-Loc-place_loc loc v = go loc 0
-  where
-    go : (l : Loc) (k : Nat) → Bytes-loc (placeFrom l v k) ≡ l
-    go [] k = refl
-    go (a ∷ l) k = ap (a ∷◌) (go l (suc k))
+data EarlyRead-Effect (shared : PAddr → Bool)
+    : List Bytes → ProcessorEvent → List Bytes → Type 0 where
+  drop : {rs : List Bytes} {e : ProcessorEvent} (ok : EarlyRead-quiet e ≡ true)
+      → EarlyRead-Effect shared rs e []
+  keep :
+      {rs : List Bytes} {e : ProcessorEvent} (ok : EarlyRead-quiet e ≡ true)
+      (free : ProcessorEvent-blocks e ≡ false)
+      → EarlyRead-Effect shared rs e rs
+  asks : {rs : List Bytes} {e : MemEvent} → EarlyRead-Effect shared rs (ProcessorEvent.memory e) []
+  pass : {r : Bytes} {rs : List Bytes} {e : MemEvent} (ok : EarlyRead-passed e ≡ true)
+      → EarlyRead-Effect shared
+          (r ∷ rs)
+          (ProcessorEvent.memory e)
+          (List.map (EarlyRead-after e) (r ∷ rs))
+  take : {r : Bytes} {rs : List Bytes} {e : MemEvent} (takes : EarlyRead-Takes r e)
+      → EarlyRead-Effect shared (r ∷ rs) (ProcessorEvent.early e) rs
+  skip : {r : Bytes} {rs : List Bytes} {loc : Loc} {v : Option (List Byte)}
+      → EarlyRead-Effect shared (r ∷ rs) (ProcessorEvent.early (MemEvent.fetch loc v)) (r ∷ rs)
+  read :
+      {rs : List Bytes} {b y : Bytes}
+      (same : (z : PAddr × Byte) → z ∈ y → shared z.0 ≡ true → z ∈ b)
+      → EarlyRead-Effect shared rs (ProcessorEvent.speculative (MemEvent.load b)) (rs ++ [ y ])
 
-pub Loc-oldBytes_change :
-    {w : Nat} (loc : Loc) (old new : Bits w) → oldBytes (Loc-change loc old new) ≡ Loc-place loc old
-unfolding oldBytes Loc-change Loc-place
-Loc-oldBytes_change loc old new = map-map _ _ (List.zipIdx loc)
+unfenced : (q : List BufferEntry) (e : MemEvent)
+    → EarlyRead-passed e ≡ true
+    → List.any q (BufferEntry-isFence mfence) ≡ false
+    → List.any (q ++ EarlyRead-entries e) (BufferEntry-isFence mfence) ≡ false
+unfolding BufferEntry-isFence
+unfenced [] (MemEvent.fence (buffered mfence)) ok h = absurd (false≢true ok)
+unfenced [] _ ok h = refl
+unfenced (x ∷ q) e ok h = let rest = unfenced q e ok grind_qf in grind_qf
 
-pub Loc-newBytes_change :
-    {w : Nat} (loc : Loc) (old new : Bits w) → newBytes (Loc-change loc old new) ≡ Loc-place loc new
-unfolding newBytes Loc-change Loc-place
-Loc-newBytes_change loc old new = map-map _ _ (List.zipIdx loc)
+all_map : {α β : Type 0} (P : β → Type 0) (f : α → β) (xs : List α)
+    → ((x : α) → x ∈ xs → P (f x))
+    → (y : β) → y ∈ List.map f xs
+    → P y
+all_map P f [] h y m = elim m [ ]
+all_map P f (x ∷ xs) h _ ◌∈◌.head = h x ◌∈◌.head
+all_map P f (x ∷ xs) h y (◌∈◌.tail m) = all_map P f xs (λ z k. h z (◌∈◌.tail k)) y m
 
-pow_byte : (k : Nat) → 2 ^ (8 * suc k) ≡ 2 ^ (8 * k) * 256
-pow_byte k =
-    let e : 8 * suc k ≡ suc (suc (suc (suc (suc (suc (suc (suc (8 * k)))))))) = omega in rw e omega
+Takes-entries : {r : Bytes} {e : MemEvent} → EarlyRead-Takes r e → EarlyRead-entries e ≡ []
+Takes-entries loads = refl
+Takes-entries fetches = refl
 
-pub Bits-toNat_lane : {w : Nat} (v : Bits w) (i : Nat)
-    → 8 * i ≤ w
-    → Bits.toNat (Bits.lane v 8 i) ≡ Bits.toNat v / 2 ^ (8 * i) % 256
-unfolding Bits.lane Bits.slice Bits.zext BitVec.setWidth BitVec.◌>>>◌
-Bits-toNat_lane {w} v i h =
-    let small : Bits.toNat v / 2 ^ (8 * i) < 2 ^ w =
-      omega (div-le_self (Bits.toNat v) (2 ^ (8 * i)), BitVec.toNat_lt v) in
-    rw (BitVec.toNat_ofNat 8, BitVec.toNat_ofNat w, min-eq_left h, mod-eq_of_lt small)
+module _ {shared : PAddr → Bool} {c : Contents} where
+  sees : {q : List BufferEntry} {y : Bytes} (e : MemEvent)
+      → Sees shared c q y
+      → EarlyRead-passed e ≡ true
+      → Sees shared c (q ++ EarlyRead-entries e) (EarlyRead-after e y)
+  unfolding EarlyRead-after
+  sees {q} {y} e h ok = record {
+    free = unfenced q e ok h.free;
+    get = all_map _ _ y λ z m s. rw (map-append, foldl_append, ← Contents-get_writes, h.get z m s);
+  }
 
-abbrev value : List Byte → Nat
-value bs = List.foldr (λ b v. Bits.toNat b + 2 ^ 8 * v) 0 bs
+  Uses-split : (es : List MemEvent) (rs : List Bytes) {q : List BufferEntry} {y : Bytes}
+      → EarlyRead-Uses (rs ++ [ y ]) es
+      → Sees shared c q y
+      → (a : List MemEvent) × (b : List MemEvent) × (z : Bytes) × (es ≡ a ++ b)
+        × EarlyRead-Uses rs a
+        × EarlyRead-Uses [ z ] b
+        × Sees shared c (q ++ List.flatMap EarlyRead-entries a) z
+  Uses-split [] rs {y} h k = ([], [], y, refl, nil, nil, rw append-nil k)
+  Uses-split (e ∷ es) [] {y} h k = ([], e ∷ es, y, refl, nil, h, rw append-nil k)
+  Uses-split (e ∷ es) (r ∷ rs) (take t h) k =
+      let x = Uses-split es rs h k in
+      (e ∷ x.0, x.1, x.2, ap (e ∷◌) x.3, take t x.4, x.5, rw (Takes-entries t) x.6)
+  Uses-split (e ∷ es) (r ∷ rs) (pass ok h) k =
+      let x =
+        Uses-split es (List.map (EarlyRead-after e) (r ∷ rs)) (rw map-append at h) (sees e k ok) in
+      (e ∷ x.0, x.1, x.2, ap (e ∷◌) x.3, pass ok x.4, x.5, rw (← append_assoc) x.6)
+  Uses-split (_ ∷ es) (r ∷ rs) (skip h) k =
+      let x = Uses-split es (r ∷ rs) h k in (_ ∷ x.0, x.1, x.2, ap (_ ∷◌) x.3, skip x.4, x.5, x.6)
 
-value_lt :
-    {α : Type 0} (f : α → Byte) (loc : List α) → value (List.map f loc) < 2 ^ (8 * List.length loc)
-value_lt f [] = omega
-value_lt f (a ∷ loc) = omega (value_lt f loc, BitVec.toNat_lt (f a), pow_byte (List.length loc))
+abbrev EarlyRead-event : MemEvent → ProcessorEvent
+EarlyRead-event (MemEvent.store kind bytes) = ProcessorEvent.memory (MemEvent.store kind bytes)
+EarlyRead-event (MemEvent.fence f) = ProcessorEvent.memory (MemEvent.fence f)
+EarlyRead-event e = ProcessorEvent.early e
 
-module _ (t : Contents) {w : Nat} (v : Bits w) where
-  abbrev upper : Nat → Nat
-  upper k = Bits.toNat v / 2 ^ (8 * k)
+abbrev EarlyRead-label : {n : Nat} → Fin n × MemEvent → Label n
+EarlyRead-label x = Label.processor x.0 (EarlyRead-event x.1)
 
-  upper_suc : (k : Nat) → upper (suc k) ≡ upper k / 256
-  upper_suc k = rw (pow_byte k, div-div-eq-div-mul (Bits.toNat v) (2 ^ (8 * k)) 256)
+abbrev EarlyRead-seen : {n : Nat} → (PAddr → Bool) → List (Label n) → History (Fin n)
+EarlyRead-seen shared ks = cut shared (List.filterMap Label-dataAccess ks)
 
-  value_of_holds : (loc : Loc) (k : Nat)
-      → w ≡ 8 * (k + List.length loc)
-      → Contents-holds t (placeFrom loc v k) ≡ true
-      → upper k ≡ value (List.map (Table.get t) loc)
-  unfolding Contents-holds
-  value_of_holds [] k hw h = let e : 8 * k ≡ w = omega in rw e (div-eq_of_lt (BitVec.toNat_lt v))
-  value_of_holds (a ∷ loc) k hw h = omega (upper_suc k,
-      value_of_holds loc (suc k) omega (and_right _ _ h), Bits-toNat_lane v k omega,
-      ap Bits.toNat (eq_of_beq (Table.get t a) (Bits.lane v 8 k) (and_left _ _ h)))
+EarlyRead-seen_cons : {n : Nat} (shared : PAddr → Bool) (l : Label n) (ks : List (Label n))
+    → EarlyRead-seen shared (l ∷ ks)
+      ≡ cut shared (List.ofOption (Label-dataAccess l)) ++ EarlyRead-seen shared ks
+EarlyRead-seen_cons shared l ks = grind_qf
 
-  holds_of_value : (loc : Loc) (k : Nat)
-      → w ≡ 8 * (k + List.length loc)
-      → upper k ≡ value (List.map (Table.get t) loc)
-      → Contents-holds t (placeFrom loc v k) ≡ true
-  unfolding Contents-holds
-  holds_of_value [] k hw h = refl
-  holds_of_value (a ∷ loc) k hw h =
-      let byte = BitVec.toNat_lt (Table.get t a) in
-      let first : Table.get t a ≡ Bits.lane v 8 k =
-        BitVec.ext _ _ (omega (byte, Bits-toNat_lane v k omega)) in
-      rw (first, beq_self (Bits.lane v 8 k))
-        (holds_of_value loc (suc k) omega (omega (byte, upper_suc k)))
+abbrev tag : {n : Nat} → Fin n → List MemEvent → List (Fin n × MemEvent)
+tag i = List.map λ e. (i, e)
 
-toNat_read : (t : Contents) (loc : Loc) {w : Nat}
-    → w ≡ 8 * List.length loc
-    → Bits.toNat (Contents-read t w loc) ≡ value (List.map (Table.get t) loc)
-unfolding Contents-read Bits.ofBytes Bits.ofList
-toNat_read t loc {w} hw = rw (BitVec.toNat_ofNat w, hw) (mod-eq_of_lt (value_lt (Table.get t) loc))
+Rest-pass :
+    {n : Nat} {p : Profile} {shared : PAddr → Bool} {final : Memory (Fin n)} {c : Contents}
+    (i : Fin n) (Q : Queues (Fin n)) {h : History (Fin n)} (e : MemEvent)
+    → EarlyRead-passed e ≡ true
+    → List.any (Table.get Q (Agent.processor i)) (BufferEntry-isFence mfence) ≡ false
+    → Rest p shared final c
+        (Table.set Q (Agent.processor i) (Table.get Q (Agent.processor i) ++ EarlyRead-entries e))
+        h
+    → Rest p shared final c Q
+        (cut shared (List.ofOption (Label-dataAccess (EarlyRead-label (i, e)))) ++ h)
+unfolding Label-dataAccess MemEvent-isData MemEvent-within BufferEntry-event
+Rest-pass i Q (MemEvent.store kind bytes) ok free rest =
+    Rest-enqueue _ _ _ _ (write kind bytes) rest
+Rest-pass i Q (MemEvent.fence (buffered m)) ok free rest =
+    Rest-enqueue _ _ _ _ (BufferEntry.fence m) rest
+Rest-pass i Q (MemEvent.fence lfence) ok free rest =
+    Rest-lfence _ _ _ _ free (rw (append-nil, set_get Q) at rest)
+Rest-pass i Q (MemEvent.fence discardPrefetch) ok free rest = rw (append-nil, set_get Q) at rest
+Rest-pass i Q (MemEvent.fence discardRewritten) ok free rest = rw (append-nil, set_get Q) at rest
+Rest-pass i Q _ ok free rest = absurd (false≢true ok)
 
-pub Contents-holds_place : (t : Contents) (loc : Loc) {w : Nat}
-    → w ≡ 8 * List.length loc
-    → (v : Bits w) → Contents-holds t (Loc-place loc v) ≡ true ↔ v ≡ Contents-read t w loc
-unfolding Loc-place
-Contents-holds_place t loc hw v =
-    (λ h. BitVec.ext _ _ (omega (value_of_holds t v loc 0 omega h, toNat_read t loc hw)),
-      λ h. holds_of_value t v loc 0 omega (omega (ap Bits.toNat h, toNat_read t loc hw)))
+EarlyRead-Uses-serve :
+    {n : Nat} {p : Profile} {shared : PAddr → Bool} {final : Memory (Fin n)} {c : Contents}
+    (i : Fin n) (ks : List (Label n)) (es : List MemEvent) (Q : Queues (Fin n)) {y : Bytes}
+    → EarlyRead-Uses [ y ] es
+    → Sees shared c (Table.get Q (Agent.processor i)) y
+    → Rest p shared final c
+        (Table.set Q
+          (Agent.processor i)
+          (Table.get Q (Agent.processor i) ++ List.flatMap EarlyRead-entries es))
+        (EarlyRead-seen shared ks)
+    → Rest p shared final c Q (EarlyRead-seen shared (List.map EarlyRead-label (tag i es) ++ ks))
+unfolding Label-dataAccess MemEvent-isData
+EarlyRead-Uses-serve i ks [] Q h k rest = rw (append-nil, set_get Q) at rest
+EarlyRead-Uses-serve i ks (e ∷ _) Q (take loads nil) k rest =
+    unfold MemEvent-within in Rest-load _ _ _ _ k (rw (append-nil, set_get Q) at rest)
+EarlyRead-Uses-serve i ks (e ∷ _) Q (take fetches nil) k rest = rw (append-nil, set_get Q) at rest
+EarlyRead-Uses-serve {shared} i ks (e ∷ es) Q (pass ok h) k rest =
+    let later = List.map EarlyRead-label (tag i es) ++ ks in
+    subst (Rest _ _ _ _ Q) (sym (EarlyRead-seen_cons shared (EarlyRead-label (i, e)) later)) (
+      Rest-pass i Q e ok k.free (
+        EarlyRead-Uses-serve i ks es _ h (rw (get_set_same Q) (sees e k ok))
+          (rw (get_set_same Q, set_set Q, append_assoc) rest)))
+EarlyRead-Uses-serve i ks (_ ∷ es) Q (skip h) k rest = EarlyRead-Uses-serve i ks es Q h k rest
 
-place_of_value : {w : Nat} (v : Bits w) (b : Bytes) (k : Nat)
-    → w ≡ 8 * (k + List.length b)
-    → Bits.toNat v / 2 ^ (8 * k) ≡ value (List.map (λ x. x.1) b)
-    → placeFrom (Bytes-loc b) v k ≡ b
-unfolding Bytes-loc
-place_of_value v [] k hw h = refl
-place_of_value v (x ∷ b) k hw h =
-    let byte = BitVec.toNat_lt x.1 in
-    let first : Bits.lane v 8 k ≡ x.1 = BitVec.ext _ _ (omega (byte, Bits-toNat_lane v k omega)) in
-    let next = upper_suc (Table.const x.1) v k in
-    rw first (ap (x ∷◌) (place_of_value v b (suc k) omega (omega (byte, next))))
+abbrev Outside : (PAddr → Bool) → ProcessorEvent → Type 0
+Outside shared e =
+    (x : MemEvent)
+    → ProcessorEvent-access e ≡ some x
+    → Bytes-outside shared (MemEvent-foreign x) ≡ true
 
-pub length_loc : (b : Bytes) → List.length (Bytes-loc b) ≡ List.length b
-unfolding Bytes-loc
-length_loc [] = refl
-length_loc (x ∷ b) = ap suc (length_loc b)
+EarlyRead-Effect-passes : {shared : PAddr → Bool} (rs : List Bytes) (e : MemEvent)
+    → EarlyRead-passed e ≡ true
+    → EarlyRead-Effect shared rs (ProcessorEvent.memory e) (List.map (EarlyRead-after e) rs)
+EarlyRead-Effect-passes [] e ok = asks
+EarlyRead-Effect-passes (r ∷ rs) e ok = pass ok
 
-pub place_values : (b : Bytes)
-    → Loc-place (Bytes-loc b) (Bits.ofBytes (8 * List.length (Bytes-loc b)) (List.map (λ x. x.1) b))
-      ≡ b
-unfolding Loc-place Bits.ofBytes Bits.ofList
-place_values b =
-    let w = 8 * List.length (Bytes-loc b) in
-    let all : Bits.toNat (Bits.ofBytes w (List.map (λ x. x.1) b)) ≡ value (List.map (λ x. x.1) b) =
-      rw (BitVec.toNat_ofNat w, length_loc b) (mod-eq_of_lt (value_lt (λ x. x.1) b)) in
-    place_of_value _ b 0 (omega (length_loc b)) (omega all)
+EarlyRead-Effect-skips :
+    {shared : PAddr → Bool} (rs : List Bytes) {loc : Loc} {v : Option (List Byte)}
+    → EarlyRead-Effect shared rs (ProcessorEvent.early (MemEvent.fetch loc v)) rs
+unfolding MemEvent-isData
+EarlyRead-Effect-skips [] = drop refl
+EarlyRead-Effect-skips (r ∷ rs) = skip
 
--- Lean's `List.Nodup`, as a test.
-abbrev pub nodup : Loc → Bool
-nodup [] = true
-nodup (a ∷ loc) = ! List.contains loc a && nodup loc
+after_fence : (f : Fence) (b : Bytes) → EarlyRead-after (MemEvent.fence f) b ≡ b
+unfolding EarlyRead-after BufferEntry-bytes byteAfter
+after_fence (buffered _) b = map_same _ b λ _. refl
+after_fence _ b = map_same _ b λ _. refl
 
-pub Contents-holds_write : (t : Contents) (bytes : Bytes)
-    → nodup (Bytes-loc bytes) ≡ true
-    → Contents-holds (Contents-write t bytes) bytes ≡ true
-unfolding Contents-holds Contents-write Bytes-loc
-Contents-holds_write t [] d = refl
-Contents-holds_write t (x ∷ bytes) d =
-    let u = Table.set t x.0 x.1 in
-    let first : Table.get (Contents-write u bytes) x.0 ≡ x.1 =
-      Contents-get_write u bytes x.0
-      ∙ written_outside bytes x.0 _ grind_qf
-      ∙ get_set_same t x.0 x.1 in
-    rw (first, beq_self x.1) (Contents-holds_write u bytes (and_right _ _ d))
+EarlyRead-Effect-fence : {shared : PAddr → Bool} (rs : List Bytes) (f : Fence)
+    → EarlyRead-passed (MemEvent.fence f) ≡ true
+    → EarlyRead-Effect shared rs (ProcessorEvent.memory (MemEvent.fence f)) rs
+EarlyRead-Effect-fence {shared} rs f ok =
+    subst (EarlyRead-Effect shared rs _) (map_same _ rs (after_fence f))
+      (EarlyRead-Effect-passes rs _ ok)
 
-pub Contents-read_write_place : (t : Contents) (loc : Loc) {w : Nat}
-    → w ≡ 8 * List.length loc
-    → nodup loc ≡ true
-    → (v : Bits w) → Contents-read (Contents-write t (Loc-place loc v)) w loc ≡ v
-Contents-read_write_place t loc hw d v = sym (
-    (Contents-holds_place _ loc hw v).0
-      (Contents-holds_write t (Loc-place loc v) (rw (Loc-place_loc loc v) d)))
+forall_cons : {α : Type 0} (P : α → Type 0) {y : α} {xs : List α}
+    → P y
+    → ((x : α) → x ∈ xs → P x)
+    → (x : α) → x ∈ y ∷ xs
+    → P x
+forall_cons P here there x ◌∈◌.head = here
+forall_cons P here there x (◌∈◌.tail m) = there x m
 
-pub Contents-read_congr : (t u : Contents) (loc : Loc) (w : Nat)
-    → ((a : PAddr) → List.contains loc a ≡ true → Table.get t a ≡ Table.get u a)
-    → Contents-read t w loc ≡ Contents-read u w loc
-unfolding Contents-read
-Contents-read_congr t u loc w h = ap (Bits.ofBytes w) (map_congr _ _ loc h)
+forall_filter : {α : Type 0} (P : α → Type 0) (f : α → Bool) (xs : List α)
+    → ((x : α) → x ∈ xs → P x)
+    → (x : α) → x ∈ List.filter f xs
+    → P x
+forall_filter P f [] h = h
+forall_filter P f (y ∷ xs) h =
+    let rest = forall_filter P f xs λ x m. h x (◌∈◌.tail m) in
+    by_cases (f y) (λ c. rw c (forall_cons P (h y ◌∈◌.head) rest)) λ c. rw c rest
 
-any_false : {α : Type 0} (f : α → Bool) (xs : List α)
-    → ((x : α) → x ∈ xs → f x ≡ false)
-    → List.any xs f ≡ false
-any_false f [] h = refl
-any_false f (x ∷ xs) h = rw (h x ◌∈◌.head) (any_false f xs λ y k. h y (◌∈◌.tail k))
+second : {α β : Type 0} {x y : α × β} → some x ≡ some y → x.1 ≡ y.1
+second {y} h = ap (λ o. (Option.getD o y).1) h
 
-absent : (loc : Loc) (a : PAddr) → ¬ (a ∈ loc) → List.contains loc a ≡ false
-absent loc a h = any_false (λ b. a == b) loc λ b y. beq_false_of_ne a b λ same. h (rw same y)
+mapped : {α β γ : Type 0} (g : γ → α) (f : γ → β) (o : Option γ) (a : α) (b : β)
+    → Option.map {B = α × β} (λ x. (g x, f x)) o ≡ some (a, b)
+    → (x : γ) × (b ≡ f x)
+mapped g f none a b h = absurd cc
+mapped g f (some x) a b h = (x, sym (second h))
 
-unwritten : (q : List BufferEntry) (a : PAddr) (b : Byte)
-    → ((e : BufferEntry) → e ∈ q → ¬ (a ∈ Bytes-loc (BufferEntry-bytes e)))
-    → List.foldl (byteAfter a) b (List.map BufferEntry-bytes q) ≡ b
-unwritten [] a b h = refl
-unwritten (e ∷ q) a b h =
-    unwritten q a _ (λ f k. h f (◌∈◌.tail k))
-    ∙ written_outside (BufferEntry-bytes e) a b (absent _ a (h e ◌∈◌.head))
+module _ (shared : PAddr → Bool) where
+  abbrev Private : List ByteUpdate → Type 0
+  Private loc = (a : ByteUpdate) → a ∈ loc → shared a.addr ≡ false
 
-module _ {π : Type 0} ⦃eqπ : DecidableEq π⦄ (m : Memory π) (i : Agent π) where
-  -- No buffered entry of agent `i` writes this byte.
-  abbrev pub Unqueued : (a : PAddr) → Type 0
-  Unqueued a =
-      (e : BufferEntry) → e ∈ Table.get m.buffer i → ¬ (a ∈ Bytes-loc (BufferEntry-bytes e))
+  abbrev Result : Option ReadAhead → ProcessorEvent → Option ReadAhead → Type 0
+  Result old e new =
+      EarlyRead-Effect shared (EarlyRead-reads old) e (EarlyRead-reads new)
+      × EarlyRead-Clean shared new
 
-  settled : (loc : Loc) → ((a : PAddr) → a ∈ loc → Unqueued a) → Memory.unsettled m i loc ≡ false
-  unfolding Memory.unsettled overlap
-  settled loc free = any_false _ _ λ e held.
-      let written = Bytes-loc (BufferEntry-bytes e) in
-      let apart = any_false (List.contains written) loc λ a x. absent written a (free a x e held) in
-      by_cases (BufferEntry-snooped e) (λ c. rw c) λ c. rw c apart
+  private_marks : (f : ByteUpdate → Bool) (changes marked : List ByteUpdate)
+      → Bytes-outside shared (newBytes changes) ≡ true
+      → Private marked
+      → Private (List.filter f changes ++ marked)
+  unfolding Bytes-outside newBytes Bytes-loc
+  private_marks f [] marked out h = h
+  private_marks f (y ∷ changes) marked out h =
+      let rest = private_marks f changes marked grind_qf h in
+      let here : shared y.addr ≡ false = grind_qf in
+      by_cases (f y) (λ c. rw c (forall_cons _ here rest)) λ c. rw c rest
 
-  pub codeView_free :
-      (a : PAddr) → Unqueued a → Table.get (Memory.codeView m i) a ≡ Table.get (Memory.view m i) a
-  unfolding Memory.codeView Memory.view Memory.pending Table.get Table.ofFn
-  codeView_free a free =
-      let plain = BufferEntry-snooped in
-      let q = Table.get m.buffer i in
-      unwritten (List.filter plain q) a _ (λ e k. free e (mem_of_filter plain q k))
-      ∙ sym (unwritten q a _ free)
+  none_missed : (missed : List ByteUpdate)
+      → Private missed
+      → (a : PAddr) → shared a ≡ true
+      → List.filter (λ z. z.addr == a) missed ≡ []
+  none_missed [] h a s = refl
+  none_missed (z ∷ missed) h a s =
+      by_cases (z.addr == a)
+        (λ c. absurd (false≢true (sym (h z ◌∈◌.head) ∙ ap shared (eq_of_beq z.addr a c) ∙ s)))
+        λ c. rw c (none_missed missed (λ x m. h x (◌∈◌.tail m)) a s)
 
-  pub fetched_fresh : (loc : Loc)
-      → ((a : PAddr) → a ∈ loc → Memory.stale m i a ≡ [])
-      → Memory.fetched m i loc ≡ some (List.map (Table.get (Memory.view m i)) loc)
-  unfolding Memory.fetched
-  fetched_fresh loc h = rw (flatMap_nil (Memory.stale m i) loc h)
+  unmark_same : (missed : List ByteUpdate)
+      → Private missed
+      → (b : Bytes) (z : PAddr × Byte) → z ∈ Bytes-unmark b missed
+      → shared z.0 ≡ true
+      → z ∈ b
+  unfolding Bytes-unmark
+  unmark_same missed h [] = λ z m s. m
+  unmark_same missed h (y ∷ b) =
+      forall_cons (λ z. shared z.0 ≡ true → z ∈ y ∷ b)
+        (λ s. rw (none_missed missed h y.0 s) ◌∈◌.head)
+        λ z m s. ◌∈◌.tail (unmark_same missed h b z m s)
 
-  pub stale_nil : (a : PAddr)
-      → ((c : Prefetched)
-          → c ∈ Table.get m.prefetched i
-          → c.addr ≡ a
-          → c.val ≡ Table.get (Memory.view m i) a)
-      → Memory.stale m i a ≡ []
-  unfolding Memory.stale
-  stale_nil a h = filter_nil _ _ λ c held.
-      by_cases (c.addr == a)
-        (λ here. rw (here, ← h c held (eq_of_beq c.addr a here), beq_self c.val)) λ other. rw other
+  platform_effect : (q : PlatformReq) (a : PlatformReq-Ans q) (r : Paging) (old : Option ReadAhead)
+      → EarlyRead-Clean shared old
+      → Result old
+          (ProcessorEvent.platform q a)
+          (Option.bind old λ x. ReadAhead.after x r false (Req.platform q))
+  unfolding ReadAhead.after ProcessorEvent-blocks
+  platform_effect _ a r none clean = (drop refl, tt)
+  platform_effect clock a r (some x) clean = (keep refl refl, clean)
+  platform_effect random a r (some x) clean = (keep refl refl, clean)
+  platform_effect (invlpgb _) a r (some x) clean = (keep refl refl, clean)
+  platform_effect (readMsr _) a r (some x) clean = (keep refl refl, clean)
+  platform_effect (writeMsr _ _) a r (some x) clean = (keep refl refl, clean)
+  platform_effect (ipi _) a r (some x) clean = (keep refl refl, clean)
+  platform_effect (eoi _) a r (some x) clean = (keep refl refl, clean)
+  platform_effect _ a r (some x) clean = (drop refl, tt)
 
-  pub setPrefetched_self : Memory.setPrefetched m i (Table.get m.prefetched i) ≡ m
-  unfolding Memory.setPrefetched
-  setPrefetched_self = rw (set_same m.prefetched i)
+  fence_effect : (f : Fence) (r : Paging) (x : ReadAhead)
+      → Private x.marked
+      → Result
+          (some x)
+          (ProcessorEvent.memory (MemEvent.fence f))
+          (ReadAhead.after x r false (Req.fence f))
+  unfolding ReadAhead.after
+  fence_effect drain r x clean = (asks, tt)
+  fence_effect (buffered mfence) r x clean = (asks, tt)
+  fence_effect f r x clean = (EarlyRead-Effect-fence _ f refl, clean)
 
-  -- `m'` is `m` without some copies of agent `i`.
-  abbrev pub Kept : (m' : Memory π) → Type 0
-  Kept m' =
-      (kept : List Prefetched) × ((c : Prefetched) → c ∈ kept → c ∈ Table.get m.prefetched i)
-      × (m' ≡ Memory.setPrefetched m i kept)
+  early_effect : (x : ReadAhead) (rs : List EarlyRead) (q : Req) (a : Req-Ans q) (e : MemEvent)
+      → ReadAhead.answer (record x { reads = rs }) q ≡ some (a, e)
+      → EarlyRead-Effect shared
+          (EarlyRead-loaded rs)
+          (ProcessorEvent.early e)
+          (EarlyRead-loaded (List.drop 1 rs))
+  unfolding ReadAhead.answer ReadAhead.oldest MemEvent-isData
+  early_effect x [] (Req.fetch loc) a e h =
+      rw (mapped (λ y. y) (MemEvent.fetch loc) none a e h).1 (drop refl)
+  early_effect x (r ∷ rs) (Req.fetch loc) a e h =
+      rw (mapped _ _ _ a e h).1
+        (by_cases r.code (λ c. rw c (EarlyRead-Effect-skips _)) λ c. rw c (take fetches))
+  early_effect x (r ∷ rs) (Req.load loc) a e h =
+      let ready = ReadAhead.changed (record x { reads = r ∷ rs }) && r.claimed && r.code == false in
+      let value = λ (l : Loc). Bits.ofBytes (8 * List.length l) (List.map (λ z. z.1) r.bytes) in
+      by_cases (ready && Bytes-loc r.bytes == loc)
+        (λ c.
+          let is : MemEvent.load (Loc-place loc (value loc)) ≡ e = second (rw c at h) in
+          let same = eq_of_beq (Bytes-loc r.bytes) loc (and_right ready _ c) in
+          let found = sym (place_values r.bytes) ∙ ap (λ l. Loc-place l (value l)) same in
+          let loaded = eq_of_beq r.code false (and_right _ _ (and_left ready _ c)) in
+          rw loaded (take (subst (EarlyRead-Takes r.bytes) (ap MemEvent.load found ∙ is) loads)))
+        λ c. absurd (cc (rw c at h))
+  early_effect x rs _ a e h = absurd cc
 
-  -- A fetch only drops copies.
-  pub fetch_kept : {p : Profile} {loc : Loc} {b : Option (List Byte)} {m' : Memory π}
-      → Memory.Serve p m i (MemEvent.fetch loc b) m'
-      → Kept m'
-  fetch_kept (Memory.Serve.fetch _) = (_, λ c. mem_of_filter _ _, refl)
-  fetch_kept (Memory.Serve.fetchEarly newer x older _ held _ _) =
-      (_, λ c k. rw held (mem_append_mono newer (λ y. ◌∈◌.tail (mem_of_filter _ older y)) k), refl)
-  fetch_kept (Memory.Serve.fetchKeeping _ _) = (_, λ c k. k, sym setPrefetched_self)
-  fetch_kept (Memory.Serve.fetchPatched _ _ _) = (_, λ c k. k, sym setPrefetched_self)
-  fetch_kept (Memory.Serve.fetchRewritten _ _ _) = (_, λ c k. k, sym setPrefetched_self)
-  fetch_kept (Memory.Serve.fetchUnsettled _ _ _) = (_, λ c k. k, sym setPrefetched_self)
+  watch_effect :
+      (entry : PAddr) (v : PageEntry) (faults : Bool) (bytes : Bytes) (old : Option ReadAhead)
+      → EarlyRead-Clean shared old
+      → Result old
+          (ProcessorEvent.speculative (walkRead faults bytes))
+          (some (ReadAhead.see entry v old))
+  unfolding ReadAhead.see MemEvent-isData ProcessorEvent-blocks
+  watch_effect entry v faults bytes none clean = (drop refl, λ a m. elim m [ ])
+  watch_effect entry v faults bytes (some x) clean =
+      by_cases (x.entry == entry) (λ c. rw c (keep refl refl, clean))
+        λ c. rw c (drop refl, λ a m. elim m [ ])
 
-  -- Every copied byte in `loc` is current.
-  abbrev pub Current : (loc : Loc) → Type 0
-  Current loc =
-      (c : Prefetched)
-      → c ∈ Table.get m.prefetched i
-      → (y : PAddr × Byte) → y ∈ Prefetched-bytes c
-      → y.0 ∈ loc
-      → y.1 ≡ Table.get (Memory.view m i) y.0
+  held : {old : Option ReadAhead} {x : ReadAhead} (e : ProcessorEvent) (new : Option ReadAhead)
+      → old ≡ some x
+      → EarlyRead-Clean shared old
+      → (Private x.marked → Result (some x) e new)
+      → Result old e new
+  held e new h clean k =
+      subst (λ o. Result o e new) (sym h) (k (subst (EarlyRead-Clean shared) h clean))
 
-  current_stale : {loc : Loc} → Current loc → (a : PAddr) → a ∈ loc → Memory.stale m i a ≡ []
-  unfolding Prefetched-bytes
-  current_stale h a x =
-      stale_nil a λ c held e. rw (← e) (h c held (c.addr, c.val) ◌∈◌.head (rw e x))
+  translate_effect : (r : Paging) (la : Bits 64) (acc : Access) (m : Option MemEvent)
+      → Tabled m
+      → (old : Option ReadAhead) → EarlyRead-Clean shared old
+      → let e = ProcessorEvent-ofTranslation m in
+        Result old e (
+          Option.bind old
+            λ x. ReadAhead.after x r (ProcessorEvent-isWalkUpdate e) (Req.translate la acc))
+  unfolding ReadAhead.after ProcessorEvent-ofTranslation ProcessorEvent-isWalkUpdate
+      ProcessorEvent-blocks MemEvent-paging MemEvent-isData EarlyRead-claim
+  translate_effect r la acc none _ none clean = (drop refl, tt)
+  translate_effect r la acc (some _) _ none clean = (asks, tt)
+  translate_effect r la acc none _ (some x) clean =
+      (subst (EarlyRead-Effect shared _ _)
+          (sym (map_same _ _ λ _. refl) ∙ loaded_map _ (λ b. b) (λ _. (refl, refl)) x.reads)
+          (keep refl refl),
+        clean)
+  translate_effect r la acc (some (walkRead _ _)) _ (some x) clean =
+      (subst (EarlyRead-Effect shared _ _)
+          (sym (map_same _ _ λ _. refl) ∙ loaded_map _ (λ b. b) (λ _. (refl, refl)) x.reads)
+          (keep refl refl),
+        clean)
+  translate_effect r la acc (some (walkUpdate _)) _ (some x) clean = (asks, tt)
+  translate_effect r la acc (some _) h (some x) clean = absurd (false≢true h)
 
-  fetch_current : {p : Profile} {loc : Loc} {b : Option (List Byte)} {m' : Memory π}
-      → Memory.Serve p m i (MemEvent.fetch loc b) m'
-      → Current loc
-      → ((a : PAddr) → a ∈ loc → Unqueued a)
-      → b ≡ some (List.map (Table.get (Memory.view m i)) loc)
-  unfolding Bytes-loc
-  fetch_current (Memory.Serve.fetch loc) h _ = fetched_fresh loc (current_stale h)
-  fetch_current (Memory.Serve.fetchKeeping loc _) h _ = fetched_fresh loc (current_stale h)
-  fetch_current (Memory.Serve.fetchEarly newer x older bytes held _ first) h _ = ap some (
-      map_congr_left _ _ bytes (λ y k.
-        h x (rw held (mem_split newer older)) y (mem_of_take _ _ (subst (y ∈◌) first k))
-          (map_mem (λ z. z.0) k))
-      ∙ sym (map-map _ _ bytes))
-  fetch_current (Memory.Serve.fetchPatched loc _ kept) h _ =
-      absurd (false≢true (rw (flatMap_nil (Memory.stale m i) loc (current_stale h)) at kept))
-  fetch_current (Memory.Serve.fetchRewritten loc _ kept) h _ =
-      absurd (false≢true (rw (flatMap_nil (Memory.stale m i) loc (current_stale h)) at kept))
-  fetch_current (Memory.Serve.fetchUnsettled loc _ kept) h free = absurd (false≢true
-        (rw (flatMap_nil (Memory.stale m i) loc (current_stale h), settled loc free) at kept))
+  note_effect : (x : ReadAhead) (e : MemEvent)
+      → Tabled (some e)
+      → Bytes-outside shared (MemEvent-foreign e) ≡ true
+      → Private x.marked
+      → Result (some x) (ProcessorEvent.speculative e) (some (ReadAhead.note x e))
+  unfolding ReadAhead.note MemEvent-foreign MemEvent-isData MemEvent-paging ProcessorEvent-blocks
+  note_effect x (walkRead _ _) h out k = (keep refl refl, k)
+  note_effect x (walkUpdate _) h out k = (keep refl refl, private_marks _ _ x.marked out k)
+  note_effect x _ h out k = absurd (false≢true h)
 
-  pub fetch_fresh : {p : Profile} {loc : Loc} {b : Option (List Byte)} {m' : Memory π}
-      → Memory.Serve p m i (MemEvent.fetch loc b) m'
-      → Current loc
-      → ((a : PAddr) → a ∈ loc → Unqueued a)
-      → (b ≡ some (List.map (Table.get (Memory.view m i)) loc)) × Kept m'
-  fetch_fresh served h free = (fetch_current served h free, fetch_kept served)
+  module _ {p : Profile} {cpu : CpuModel} {ram : PAddr → Bool} where
+    answer_effect : {c : Processor} {q : Req} {a : Req-Ans q} {e : ProcessorEvent} {d : Processor}
+        → Processor-Answer p cpu ram c q a e d
+        → (old : Option ReadAhead) → EarlyRead-Clean shared old
+        → Result old e (
+            Option.bind old
+              λ x. ReadAhead.after x (Regs-paging c.regs) (ProcessorEvent-isWalkUpdate e) q)
+    unfolding ReadAhead.after ProcessorEvent-isWalkUpdate ProcessorEvent-blocks EarlyRead-forward
+        EarlyRead-after BufferEntry-bytes ProcessorEvent-ofTranslation
+        ReadAhead.EarlyRead-claimControl
+    answer_effect (Processor-Answer.translate a) old clean =
+        translate_effect _ _ _ _ (Mmu-Translate-table a) old clean
+    answer_effect (translatePhysical {e = none} _) none clean = (drop refl, tt)
+    answer_effect (translatePhysical {e = none} _) (some x) clean = (drop refl, tt)
+    answer_effect virt none clean = (drop refl, tt)
+    answer_effect (virt {q = VirtReq.isRam _}) (some x) clean =
+        (subst (EarlyRead-Effect shared _ _)
+            (sym (map_same _ _ λ _. refl) ∙ loaded_map _ (λ b. b) (λ _. (refl, refl)) x.reads)
+            (keep refl refl),
+          clean)
+    answer_effect virt (some x) clean = (keep refl refl, clean)
+    answer_effect {c} (Processor-Answer.platform {q} {a}) old clean =
+        platform_effect q a (Regs-paging c.regs) old clean
+    answer_effect {c} (Processor-Answer.fence {f}) (some x) clean =
+        fence_effect f (Regs-paging c.regs) x clean
+    answer_effect (Processor-Answer.store {kind} {bytes}) (some x) clean =
+        (subst (EarlyRead-Effect shared _ _) (loaded_map _ _ (λ _. (refl, refl)) x.reads)
+            (EarlyRead-Effect-passes _ (MemEvent.store kind bytes) refl),
+          forall_filter _ _ x.marked clean)
+    answer_effect (Processor-Answer.rmw {who = lock}) (some x) clean =
+        (asks, forall_filter _ _ x.marked clean)
+    answer_effect (any _) none clean = (drop refl, tt)
+    answer_effect (any _) (some x) clean = (keep refl refl, clean)
+    answer_effect (choice _) none clean = (drop refl, tt)
+    answer_effect (choice _) (some x) clean = (keep refl refl, clean)
+    answer_effect persist none clean = (drop refl, tt)
+    answer_effect persist (some x) clean = (keep refl refl, clean)
+    answer_effect changeTlb none clean = (drop refl, tt)
+    answer_effect changeTlb (some x) clean = (keep refl refl, clean)
+    answer_effect readApic none clean = (drop refl, tt)
+    answer_effect readApic (some x) clean = (keep refl refl, clean)
+    answer_effect writeApic none clean = (drop refl, tt)
+    answer_effect writeApic (some x) clean = (keep refl refl, clean)
+    answer_effect (Processor-Answer.load {loc = _ ∷ _}) (some x) clean = (asks, clean)
+    answer_effect _ none clean = (asks, tt)
+    answer_effect _ (some x) clean = (asks, tt)
 
-pub miss_nil : (x : Prefetched) → Prefetched-miss x [] ≡ x
-unfolding Prefetched-miss
-miss_nil x = ap (λ b. record x { missed = b }) grind_qf
+    ahead_effect :
+        {r : Paging} {la : Bits 64} {acc : Access} {t : Mmu} {old : Option ReadAhead} {e : MemEvent}
+        {u : Mmu} {y : ReadAhead}
+        → ReadAhead.Step p cpu ram r la acc t old e u y
+        → EarlyRead-Clean shared old
+        → Bytes-outside shared (MemEvent-foreign e) ≡ true
+        → Result old (ProcessorEvent.speculative e) (some y)
+    unfolding Tlb.read Tlb.markEvent ReadAhead.note ReadAhead.push MemEvent-foreign MemEvent-isData
+        ProcessorEvent-blocks ReadAhead.Bytes-read
+    ahead_effect {old} (ReadAhead.Step.watch _ _ _ _) clean out = watch_effect _ _ _ _ old clean
+    ahead_effect {y} (ReadAhead.Step.fill x e _ h f) clean out =
+        held _ (some y) h clean (note_effect x e (Mmu-Fill-table f) out)
+    ahead_effect {y} (ReadAhead.Step.dirty x e _ h f) clean out =
+        held _ (some y) h clean (note_effect x e (Mmu-SetDirty-table f) out)
+    ahead_effect {y} (ReadAhead.Step.read x _ _ _ _ missed true h _ _) clean out =
+        held _ (some y) h clean λ k. (rw (loaded_append, append-nil) (keep refl refl), k)
+    ahead_effect {y} (ReadAhead.Step.read x _ _ _ _ missed false h _ _) clean out =
+        held _ (some y) h clean λ k.
+          (rw loaded_append (read (unmark_same _ (λ a m. k a (mem_of_take missed x.marked m)) _)),
+            k)
 
-module _ {π : Type 0} (m : Memory π) where
-  -- The addresses whose value `bytes` change.
-  abbrev pub changedBy : (bytes : Bytes) → Loc
-  changedBy bytes = Bytes-loc (List.filter (λ y. y.1 != Table.get m.contents y.0) bytes)
+quiet_table :
+    (e : MemEvent) → Tabled (some e) → EarlyRead-quiet (ProcessorEvent.speculative e) ≡ true
+unfolding MemEvent-paging MemEvent-isData
+quiet_table (walkRead _ _) h = refl
+quiet_table (walkUpdate _) h = refl
+quiet_table _ h = absurd (false≢true h)
 
-  pub get_missing : (bytes : Bytes) (a : Agent π)
-      → Table.get (Memory.markMissed m bytes) a
-        ≡ List.map (λ x. Prefetched-miss x (changedBy bytes)) (Table.get m.prefetched a)
-  unfolding Memory.markMissed
-  get_missing bytes a = Table.get_map m.prefetched _ a
+quiet_lease : (c d : Processor) (e : MemEvent)
+    → Processor.useLease c e ≡ some d
+    → (EarlyRead-quiet (ProcessorEvent.speculative e) ≡ true) × (d.readAhead ≡ c.readAhead)
+unfolding Processor.useLease
+quiet_lease c d (rmw implicit [ _ ]) h = (refl, grind_qf)
+quiet_lease c d (MemEvent.load _) h = (refl, grind_qf)
+quiet_lease c d _ h = absurd cc
 
-  pub land_contents : (b : Bool) (bytes : Bytes)
-      → (Memory.land m b bytes).contents ≡ Contents-write m.contents bytes
-  unfolding Memory.land Memory.overwrite
-  land_contents b bytes = refl
+EarlyRead-effect :
+    (shared : PAddr → Bool) {isa : Isa} {p : Profile} {cpu : CpuModel} {ram : PAddr → Bool}
+    {c : Processor} {e : ProcessorEvent} {d : Processor}
+    → Processor-Step isa p cpu ram c e d
+    → EarlyRead-Clean shared c.readAhead
+    → Outside shared e
+    → EarlyRead-Effect shared (EarlyRead-reads c.readAhead) e (EarlyRead-reads d.readAhead)
+      × EarlyRead-Clean shared d.readAhead
+unfolding Tlb.read Tlb.markEvent ReadAhead.pop MemEvent-isData ProcessorEvent-blocks
+    ProcessorEvent-access Processor.enter
+EarlyRead-effect shared {c} (answer _ a) clean out = answer_effect shared a c.readAhead clean
+EarlyRead-effect shared (answerEarly {q} {x} _ h a) clean out =
+    held shared _ (some (ReadAhead.pop x)) h clean λ k. (early_effect shared x x.reads q _ _ a, k)
+EarlyRead-effect shared (raise _) clean out = (drop refl, tt)
+EarlyRead-effect shared (interrupt _ _) clean out = (drop refl, tt)
+EarlyRead-effect shared (resume _) clean out = (drop refl, tt)
+EarlyRead-effect shared (walk f) clean out = (keep (quiet_table _ (Mmu-Fill-table f)) refl, clean)
+EarlyRead-effect shared (setDirty {nested = true} _ f _) clean out =
+    (keep (quiet_table _ (Mmu-SetDirty-table f)) refl, clean)
+EarlyRead-effect shared (setDirty {nested = false} _ f _) clean out =
+    (drop (quiet_table _ (Mmu-SetDirty-table f)), tt)
+EarlyRead-effect shared {c} (lease u) clean out =
+    let z = quiet_lease c _ _ u in rw z.1 (keep z.0 refl, clean)
+EarlyRead-effect shared (readAhead _ _ step) clean out = ahead_effect shared step clean (out _ refl)
+EarlyRead-effect shared _ clean out = (keep refl refl, clean)
 
-  pub land_buffer : (b : Bool) (bytes : Bytes) → (Memory.land m b bytes).buffer ≡ m.buffer
-  unfolding Memory.land Memory.overwrite
-  land_buffer b bytes = refl
+-- ## The whole run
 
-  pub land_true : (bytes : Bytes) → Memory.land m true bytes ≡ Memory.overwrite m bytes
-  unfolding Memory.land Memory.overwrite
-  land_true bytes = refl
+abbrev EarlyRead-Aside : Nat → Type 0
+EarlyRead-Aside n = List (Fin n × MemEvent)
 
-  pub land_view : (b : Bool) (bytes : Bytes) (i : Agent π)
-      → Memory.view (Memory.land m b bytes) i ≡ Memory.view (Memory.overwrite m bytes) i
-  unfolding Memory.land Memory.view Memory.pending
-  land_view b bytes i = refl
+EarlyRead-mine : {n : Nat} → EarlyRead-Aside n → Fin n → List MemEvent
+EarlyRead-mine P i = List.map (λ x. x.1) (List.filter (λ x. x.0 == i) P)
 
-  -- A write that lands changes only the `missed` flags of copies.
-  pub land_prefetched : (b : Bool) (bytes : Bytes) (a : Agent π)
-      → Table.get (Memory.land m b bytes).prefetched a
-        ≡ List.map
-            (λ x. Prefetched-miss x (if b then [] else changedBy bytes))
-            (Table.get m.prefetched a)
-  unfolding Memory.land
-  land_prefetched true bytes a = sym (map_same _ _ miss_nil)
-  land_prefetched false bytes a = get_missing bytes a
+abbrev EarlyRead-future : {n : Nat} → EarlyRead-Aside n → Agent (Fin n) → List BufferEntry
+EarlyRead-future P (Agent.processor i) = List.flatMap EarlyRead-entries (EarlyRead-mine P i)
+EarlyRead-future P (Agent.device _) = []
+
+pub EarlyRead-queue_serve :
+    {π : Type 0} ⦃eqπ : DecidableEq π⦄ {p : Profile} {m : Memory π} {a : Agent π} {e : MemEvent}
+    {t : Memory π}
+    → Memory.Serve p m a e t
+    → t.buffer ≡ Table.set m.buffer a (Table.get m.buffer a ++ EarlyRead-entries e)
+unfolding Memory.noteWrites Memory.setPrefetched Memory.enqueue Memory.setBuffer Memory.land
+    Memory.overwrite Memory.addPrefetched
+EarlyRead-queue_serve (Memory.Serve.store _ _) = refl
+EarlyRead-queue_serve (Memory.Serve.buffered _) = refl
+EarlyRead-queue_serve {m} _ = rw (append-nil, set_get m.buffer)
+
+pub queue_internal :
+    {π : Type 0} ⦃eqπ : DecidableEq π⦄ {p : Profile} {m : Memory π} {a : Agent π} {t : Memory π}
+    → Memory.Internal p m a t
+    → (b : Agent π) → (b == a) ≡ false
+    → Table.get t.buffer b ≡ Table.get m.buffer b
+unfolding Memory.setBuffer Memory.land Memory.overwrite
+queue_internal {m} {a} (Memory.Internal.propagate _ _ _ _ _) b c = get_set_other m.buffer a b _ c
+queue_internal _ b c = refl
+
+module _ {n : Nat} (p : Profile) (shared : PAddr → Bool) (final : Memory (Fin n)) where
+  -- `Rest`, with the stores and fences of `P` already buffered.
+  record EarlyRead-Ext (P : EarlyRead-Aside n) (m : Memory (Fin n)) (h : History (Fin n))
+      : Type 0 where
+    run : (Q : Queues (Fin n))
+        → ((a : Agent (Fin n)) → Table.get Q a ≡ Table.get m.buffer a ++ EarlyRead-future P a)
+        → Rest p shared final m.contents Q h
+
+  module _ {P : EarlyRead-Aside n} {m : Memory (Fin n)} {a : Agent (Fin n)}
+      {h : History (Fin n)} where
+    Ext-serve : {e : MemEvent} {t : Memory (Fin n)}
+        → Memory.Serve p m a e t
+        → Bytes-outside shared (MemEvent-foreign e) ≡ true
+        → EarlyRead-future P a ≡ []
+        → EarlyRead-Ext P t h
+        → EarlyRead-Ext P m (cut shared [ (a, e) ] ++ h)
+    Ext-serve step out empty rest = record {
+      run = λ Q k. Rest-serve p shared final Q m a (rw (k a, empty, append-nil)) step out (
+          rest.run _ (
+            by_agent a (rw (get_set_same Q a, empty, append-nil)) λ b c.
+              rw (get_set_other Q a b _ c, EarlyRead-queue_serve step,
+                  get_set_other m.buffer a b _ c)
+                (k b)));
+    }
+
+    Ext-quiet : {e : MemEvent} {t : Memory (Fin n)}
+        → Memory.Serve p m a e t
+        → Bytes-outside shared (MemEvent-foreign e) ≡ true
+        → (EarlyRead-quiet (ProcessorEvent.speculative e) ≡ true)
+          ⊎ (e ≡ MemEvent.fence discardPrefetch)
+        → EarlyRead-Ext P t h
+        → EarlyRead-Ext P m h
+    unfolding MemEvent-isData MemEvent-foreign Memory.setPrefetched Memory.land Memory.overwrite
+        Memory.addPrefetched Memory.noteWrites
+    Ext-quiet (Memory.Serve.walkUpdate _ _ _) out ok rest = record {
+      run = λ Q k. Rest-skip p shared final _ out (rest.run Q k);
+    }
+    Ext-quiet (Memory.Serve.rmw implicit _ _ _) out ok rest = record {
+      run = λ Q k. Rest-skip p shared final _ out (rest.run Q k);
+    }
+    Ext-quiet (Memory.Serve.store _ _) out ok rest = absurd (elim ok [ inl x ↦ cc | inr x ↦ cc ])
+    Ext-quiet (Memory.Serve.rmw _ _ _ _) out ok rest = absurd (elim ok [ inl x ↦ cc | inr x ↦ cc ])
+    Ext-quiet (Memory.Serve.buffered _) out ok rest = absurd (elim ok [ inl x ↦ cc | inr x ↦ cc ])
+    Ext-quiet _ out ok rest = record { run = rest.run }
+
+    Ext-internal :
+        {t : Memory (Fin n)} → Memory.Internal p m a t → EarlyRead-Ext P t h → EarlyRead-Ext P m h
+    Ext-internal step rest = record {
+      run = λ Q k. Rest-internal p shared final Q m a _ step (k a) (
+          rest.run _ (
+            by_agent a (get_set_same Q a _)
+              λ b c. rw (get_set_other Q a b _ c, queue_internal step b c) (k b)));
+    }
+
+-- ## Reordering
+
+module _ {α : Type 0} {ok : α → α → Bool} where
+  Reordered-cons : {x : α} {xs ys : List α} → Reordered ok xs ys → Reordered ok (x ∷ xs) (x ∷ ys)
+  Reordered-cons Reordered.same = Reordered.same
+  Reordered-cons {x} (Reordered.swap a y z b h k) =
+      Reordered.swap (x ∷ a) y z b (Reordered-cons h) k
+
+  Reordered-trans :
+      {xs ys zs : List α} → Reordered ok xs ys → Reordered ok ys zs → Reordered ok xs zs
+  Reordered-trans h Reordered.same = h
+  Reordered-trans h (Reordered.swap a y z b g k) = Reordered.swap a y z b (Reordered-trans h g) k
+
+  Reordered-move : {β : Type 0} (f : β → α) (x : α) (ys : List β) (b : List α)
+      → List.all ys (λ y. ok (f y) x) ≡ true
+      → Reordered ok (x ∷ List.map f ys ++ b) (List.map f ys ++ x ∷ b)
+  Reordered-move f x [] b k = Reordered.same
+  Reordered-move f x (y ∷ ys) b k =
+      Reordered-trans (Reordered.swap [] x (f y) _ Reordered.same (and_left _ _ k))
+        (Reordered-cons (Reordered-move f x ys b (and_right _ _ k)))
+
+passed_event :
+    (e : MemEvent) → EarlyRead-passed e ≡ true → ProcessorEvent.memory e ≡ EarlyRead-event e
+passed_event e ok = grind_qf
+
+EarlyRead-Uses-moves : {rs : List Bytes} {es : List MemEvent}
+    → EarlyRead-Uses rs es
+    → List.all es (λ e. ProcessorEvent-moves (EarlyRead-event e)) ≡ true
+unfolding ProcessorEvent-moves
+EarlyRead-Uses-moves nil = refl
+EarlyRead-Uses-moves (take loads h) = EarlyRead-Uses-moves h
+EarlyRead-Uses-moves (take fetches h) = EarlyRead-Uses-moves h
+EarlyRead-Uses-moves (skip h) = EarlyRead-Uses-moves h
+EarlyRead-Uses-moves (pass ok h) = rw (EarlyRead-Uses-moves h) grind_qf
+
+Uses-none : {es : List MemEvent} → EarlyRead-Uses [] es → es ≡ []
+Uses-none nil = refl
+
+module _ {n : Nat} where
+  abbrev Moves : EarlyRead-Aside n → Type 0
+  Moves P = List.all P (λ x. ProcessorEvent-moves (EarlyRead-event x.1)) ≡ true
+
+  abbrev Passes : EarlyRead-Aside n → Label n → Type 0
+  Passes P l = List.all P (λ x. Label-passes (EarlyRead-label x) l) ≡ true
+
+  all_mine : (g : MemEvent → Bool) (P : EarlyRead-Aside n)
+      → ((i : Fin n) → List.all (EarlyRead-mine P i) g ≡ true)
+      → List.all P (λ x. g x.1) ≡ true
+  unfolding EarlyRead-mine
+  all_mine g [] h = refl
+  all_mine g (x ∷ P) h = rw (all_mine g P λ i. grind_qf (h i)) (grind_qf (h x.0, beq_self x.0))
+
+  module _ (j : Fin n) where
+    abbrev others : EarlyRead-Aside n → EarlyRead-Aside n
+    others = List.filter λ x. x.0 != j
+
+    mine_same : (e : MemEvent) (P : EarlyRead-Aside n)
+        → EarlyRead-mine ((j, e) ∷ P) j ≡ e ∷ EarlyRead-mine P j
+    unfolding EarlyRead-mine
+    mine_same e P = rw (beq_self j)
+
+    mine_other : (e : MemEvent) (P : EarlyRead-Aside n) (i : Fin n)
+        → j ≢ i
+        → EarlyRead-mine ((j, e) ∷ P) i ≡ EarlyRead-mine P i
+    unfolding EarlyRead-mine
+    mine_other e P i h = rw (beq_false_of_ne j i h)
+
+    parts_same :
+        (P : EarlyRead-Aside n) (a : List MemEvent) → EarlyRead-mine (others P ++ tag j a) j ≡ a
+    unfolding EarlyRead-mine
+    parts_same [] = elim [ [] ↦ refl | e ∷ (a → ih) ↦ mine_same e (tag j a) ∙ ap (e ∷◌) ih ]
+    parts_same (x ∷ P) = λ a. grind_qf (parts_same P a)
+
+    parts_other : (P : EarlyRead-Aside n) (a : List MemEvent) (i : Fin n)
+        → j ≢ i
+        → EarlyRead-mine (others P ++ tag j a) i ≡ EarlyRead-mine P i
+    unfolding EarlyRead-mine
+    parts_other [] = elim [
+      | [] ↦ λ i h. refl
+      | e ∷ (a → ih) ↦ λ i h. mine_other e (tag j a) i h ∙ ih i h
+    ]
+    parts_other (x ∷ P) = λ a i h. grind_qf (parts_other P a i h, eq_of_beq x.0 i, eq_of_beq x.0 j)
+
+    future_other : (P R : EarlyRead-Aside n)
+        → ((i : Fin n) → j ≢ i → EarlyRead-mine R i ≡ EarlyRead-mine P i)
+        → (a : Agent (Fin n)) → (a == Agent.processor j) ≡ false
+        → EarlyRead-future R a ≡ EarlyRead-future P a
+    future_other P R same (Agent.processor i) h =
+        rw (same i λ e. ne_of_beq_false _ _ h (ap {B = Agent (Fin n)} Agent.processor (sym e)))
+    future_other P R same (Agent.device _) h = refl
+
+    none_pass : (e : ProcessorEvent) (P : EarlyRead-Aside n)
+        → Moves P
+        → EarlyRead-mine P j ≡ []
+        → Passes P (Label.processor j e)
+    unfolding EarlyRead-mine Label-passes
+    none_pass e [] h k = refl
+    none_pass e (x ∷ P) h k = grind_qf (none_pass e P)
+
+    others_pass : (e : ProcessorEvent) (P : EarlyRead-Aside n)
+        → Moves P
+        → Passes (others P) (Label.processor j e)
+    unfolding Label-passes
+    others_pass e [] h = refl
+    others_pass e (x ∷ P) h = grind_qf (others_pass e P)
+
+    free_pass : (e : ProcessorEvent) (P : EarlyRead-Aside n)
+        → Moves P
+        → ProcessorEvent-blocks e ≡ false
+        → Passes P (Label.processor j e)
+    unfolding Label-passes
+    free_pass e P h k = all_mono P _ _ (λ x z. rw (z, k) (or_true _)) h
+
+    sort : (P : EarlyRead-Aside n) (ks : List (Label n))
+        → Moves P
+        → Reordered Label-passes (List.map EarlyRead-label P ++ ks) (
+            List.map EarlyRead-label (others P)
+            ++ (List.map EarlyRead-label (tag j (EarlyRead-mine P j)) ++ ks))
+    unfolding EarlyRead-mine
+    sort [] ks h = Reordered.same
+    sort (x ∷ P) ks h =
+        let k = and_right _ _ h in
+        by_cases (x.0 == j)
+          (λ c.
+            rw (c, eq_of_beq x.0 j c)
+              (Reordered-trans (Reordered-cons (sort P ks k))
+                (Reordered-move EarlyRead-label _ (others P) _ (others_pass _ P k))))
+          λ c. rw c (Reordered-cons (sort P ks k))
+
+-- ## The plan
+
+flatMap_append : (a b : List MemEvent)
+    → List.flatMap EarlyRead-entries (a ++ b)
+      ≡ List.flatMap EarlyRead-entries a ++ List.flatMap EarlyRead-entries b
+flatMap_append [] b = refl
+flatMap_append (e ∷ a) b = rw (append_assoc, flatMap_append a b)
+
+abbrev Served :
+    {n : Nat} → Profile → Memory (Fin n) → Fin n → Option MemEvent → Memory (Fin n) → Type 0
+Served p m j none t = t ≡ m
+Served p m j (some y) t = Memory.Serve p m (Agent.processor j) y t
+
+alone : (e : ProcessorEvent) → ProcessorEvent-isLocal e ≡ true → ProcessorEvent-access e ≡ none
+unfolding ProcessorEvent-isLocal ProcessorEvent-access
+alone e h = grind_qf
+
+served :
+    {n : Nat} {cfg : Config n} {p : Profile} {s : X86Machine n} {j : Fin n} {e : ProcessorEvent}
+    {u : X86Machine n}
+    → Machine-Serve cfg (x86Memory p) s j e u
+    → Served p s.mem j (ProcessorEvent-access e) u.mem
+served {e} (Machine-Serve.alone h) = rw (alone e h)
+served (Machine-Serve.memory h step) = rw h step
+served _ = unfold ProcessorEvent-access in refl
+
+module _ {n : Nat} {p : Profile} {m : Memory (Fin n)} {a : Agent (Fin n)} where
+  load_same : {b : Bytes} {t : Memory (Fin n)} → Memory.Serve p m a (MemEvent.load b) t → t ≡ m
+  load_same (Memory.Serve.load _ _ _) = refl
+
+  passed_contents : {e : MemEvent} {t : Memory (Fin n)}
+      → Memory.Serve p m a e t
+      → EarlyRead-passed e ≡ true
+      → t.contents ≡ m.contents
+  unfolding Memory.noteWrites Memory.enqueue Memory.setBuffer Memory.setPrefetched
+      Memory.addPrefetched
+  passed_contents (Memory.Serve.rmw _ _ _ _) ok = absurd (false≢true ok)
+  passed_contents (Memory.Serve.walkUpdate _ _ _) ok = absurd (false≢true ok)
+  passed_contents _ ok = refl
+
+unasked : (y : MemEvent)
+    → (! MemEvent-isData y) ≡ true
+    → (MemEvent-isData y ≡ false) × (EarlyRead-quiet (ProcessorEvent.speculative y) ≡ true)
+unasked y ok = grind_qf
+
+module _ {n : Nat} (p : Profile) (shared : PAddr → Bool) (final : Memory (Fin n)) where
+  -- The events set aside, and the others in their new order.
+  record Planned (held : Fin n → List Bytes) (m : Memory (Fin n)) (ls : List (Label n))
+      : Type 0 where
+    aside : EarlyRead-Aside n
+    order : List (Label n)
+    sorted : Reordered Label-passes ls (List.map EarlyRead-label aside ++ order)
+    uses : (i : Fin n) → EarlyRead-Uses (held i) (EarlyRead-mine aside i)
+    rest : EarlyRead-Ext p shared final aside m (EarlyRead-seen shared order)
+
+  module _ {next : Fin n → List Bytes} {t : Memory (Fin n)} {ls : List (Label n)}
+      (x : Planned next t ls) where
+    Planned-moves : Moves x.aside
+    Planned-moves =
+        all_mine (λ e. ProcessorEvent-moves (EarlyRead-event e)) x.aside
+          λ i. EarlyRead-Uses-moves (x.uses i)
+
+    behind : {held : Fin n → List Bytes} {m : Memory (Fin n)} (l : Label n)
+        → Passes x.aside l
+        → ((i : Fin n) → EarlyRead-Uses (held i) (EarlyRead-mine x.aside i))
+        → EarlyRead-Ext p shared final x.aside m (EarlyRead-seen shared (l ∷ x.order))
+        → Planned held m (l ∷ ls)
+    behind l ok uses rest = record {
+      aside = x.aside;
+      order = l ∷ x.order;
+      sorted =
+          Reordered-trans (Reordered-cons x.sorted) (Reordered-move EarlyRead-label l x.aside _ ok);
+      uses = uses;
+      rest = rest;
+    }
+
+  module _ {next : Fin n → List Bytes} {t : Memory (Fin n)} {ls : List (Label n)}
+      (x : Planned next t ls) (held : Fin n → List Bytes) (m : Memory (Fin n)) (j : Fin n)
+      (same : (i : Fin n) → j ≢ i → held i ≡ next i) where
+    uses : (P : EarlyRead-Aside n) {rs : List Bytes}
+        → held j ≡ rs
+        → EarlyRead-Uses rs (EarlyRead-mine P j)
+        → ((i : Fin n) → j ≢ i → EarlyRead-mine P i ≡ EarlyRead-mine x.aside i)
+        → (i : Fin n) → EarlyRead-Uses (held i) (EarlyRead-mine P i)
+    uses P is own other i =
+        by_cases (j == i) (λ c. rw (← eq_of_beq j i c, is) own)
+          λ c. let ne = ne_of_beq_false j i c in rw (same i ne, other i ne) (x.uses i)
+
+    silent : (e : ProcessorEvent)
+        → EarlyRead-quiet e ≡ true
+        → Served p m j (ProcessorEvent-access e) t
+        → Outside shared e
+        → EarlyRead-Ext p shared final x.aside m
+            (EarlyRead-seen shared (Label.processor j e ∷ x.order))
+    unfolding ProcessorEvent-access Label-dataAccess
+    silent (ProcessorEvent.memory y) ok step out =
+        rw (unasked y ok).0
+          (Ext-quiet p shared final step (out y refl) (inl (unasked y ok).1) x.rest)
+    silent (ProcessorEvent.speculative y) ok step out =
+        Ext-quiet p shared final step (out y refl) (inl ok) x.rest
+    silent (ProcessorEvent.early y) ok step out = rw ((unasked y ok).0, ← step) x.rest
+    silent _ ok step out = rw (← step) x.rest
+
+    stays : (e : ProcessorEvent)
+        → EarlyRead-Uses [] (EarlyRead-mine x.aside j)
+        → EarlyRead-Ext p shared final x.aside m
+            (EarlyRead-seen shared (Label.processor j e ∷ x.order))
+        → Planned held m (Label.processor j e ∷ ls)
+    stays e own =
+        behind x _ (none_pass j e x.aside (Planned-moves x) (Uses-none own))
+          (uses x.aside refl (rw (Uses-none own) nil) λ _ _. refl)
+
+    aside : (y : MemEvent) {rs : List Bytes}
+        → held j ≡ rs
+        → EarlyRead-Uses rs (y ∷ EarlyRead-mine x.aside j)
+        → t.contents ≡ m.contents
+        → t.buffer ≡ Table.set m.buffer
+            (Agent.processor j)
+            (Table.get m.buffer (Agent.processor j) ++ EarlyRead-entries y)
+        → Planned held m (Label.processor j (EarlyRead-event y) ∷ ls)
+    aside y is own mem queue = record {
+      aside = (j, y) ∷ x.aside;
+      order = x.order;
+      sorted = Reordered-cons x.sorted;
+      uses = uses _ is (rw (mine_same j y x.aside) own) (mine_other j y x.aside);
+      rest = record {
+        run = λ Q k. rw (← mem) (
+            x.rest.run Q (
+              by_agent (Agent.processor j)
+                (rw (k, queue, get_set_same m.buffer (Agent.processor j), mine_same j y x.aside,
+                  append_assoc))
+                λ a c. rw (k, queue, get_set_other m.buffer _ a _ c,
+                  future_other j x.aside _ (mine_other j y x.aside) a c)));
+      };
+    }
+
+    early : {rs : List Bytes} {y : Bytes}
+        → held j ≡ rs
+        → EarlyRead-Uses (rs ++ [ y ]) (EarlyRead-mine x.aside j)
+        → Sees shared t.contents (Table.get t.buffer (Agent.processor j)) y
+        → Planned held t ls
+    early {rs} is own k =
+        let (a, b, z, split, first, last, view) = Uses-split _ rs own k in
+        record {
+          aside = others j x.aside ++ tag j a;
+          order = List.map EarlyRead-label (tag j b) ++ x.order;
+          sorted =
+              simp (map-append, append_assoc)
+                (simp (split, map-append, append_assoc) at
+                  (Reordered-trans x.sorted (sort j x.aside x.order (Planned-moves x))));
+          uses = uses _ is (rw (parts_same j x.aside a) first) (parts_other j x.aside a);
+          rest = record {
+            run = λ Q h.
+                EarlyRead-Uses-serve j x.order b Q last (rw (h, parts_same j x.aside a) view) (
+                  x.rest.run _ (
+                    by_agent (Agent.processor j)
+                      (rw (get_set_same Q (Agent.processor j), h, parts_same j x.aside a, split,
+                        flatMap_append, append_assoc))
+                      λ d c. rw (get_set_other Q _ d _ c, h,
+                        future_other j x.aside _ (parts_other j x.aside a) d c)));
+          };
+        }
+
+    Planned-core : {rs : List Bytes} {e : ProcessorEvent} {rs' : List Bytes}
+        → EarlyRead-Effect shared rs e rs'
+        → held j ≡ rs
+        → EarlyRead-Uses rs' (EarlyRead-mine x.aside j)
+        → Served p m j (ProcessorEvent-access e) t
+        → Outside shared e
+        → Planned held m (Label.processor j e ∷ ls)
+    unfolding ProcessorEvent-access ProcessorEvent-blocks Label-dataAccess
+    Planned-core {e} (drop ok) is own step out = stays e own (silent e ok step out)
+    Planned-core {e} (keep ok free) is own step out =
+        behind x _ (free_pass j e x.aside (Planned-moves x) free) (uses x.aside is own λ _ _. refl)
+          (silent e ok step out)
+    Planned-core (asks {e = y}) is own step out = stays _ own (
+        by_cases (MemEvent-isData y)
+          (λ c.
+            rw (EarlyRead-seen_cons shared (Label.processor j (ProcessorEvent.memory y)) x.order, c)
+              (Ext-serve p shared final step (out y refl) (rw (Uses-none own)) x.rest))
+          λ c. silent (ProcessorEvent.memory y) (rw c) step out)
+    Planned-core (pass {e = y} ok) is own step out =
+        rw (passed_event y ok)
+          (aside y is (pass ok own) (passed_contents step ok) (EarlyRead-queue_serve step))
+    Planned-core (take loads) is own step out =
+        aside _ is (take loads own) (rw step) (rw (step, append-nil, set_get))
+    Planned-core (take fetches) is own step out =
+        aside _ is (take fetches own) (rw step) (rw (step, append-nil, set_get))
+    Planned-core skip is own step out =
+        aside _ is (skip own) (rw step) (rw (step, append-nil, set_get))
+    Planned-core (read {b} known) is own step out =
+        let k = rw (← load_same step) at (Sees-served shared step) in
+        let y = early is own (record { free = k.free; get = λ z h s. k.get z (known z h s) s }) in
+        rw (← load_same step) (
+          behind y _
+            (free_pass j (ProcessorEvent.speculative (MemEvent.load b)) y.aside (Planned-moves y)
+              refl)
+            y.uses y.rest)
+
+Uses-dropped : (rs : List Bytes) {es : List MemEvent} → EarlyRead-Uses [] es → EarlyRead-Uses rs es
+Uses-dropped rs nil = nil
+
+module _ {n : Nat} (isa : Isa) (cfg : Config n) (shared : PAddr → Bool) where
+  abbrev holds : X86Machine n → Fin n → List Bytes
+  holds s i = EarlyRead-reads (Table.get s.processors i).readAhead
+
+  abbrev AllClean : Table (Fin n) Processor → Type 0
+  AllClean cores = (i : Fin n) → EarlyRead-Clean shared (Table.get cores i).readAhead
+
+  abbrev outside : Agent (Fin n) × MemEvent → Bool
+  outside x = Bytes-outside shared (MemEvent-foreign x.1)
+
+  clean_set : (cores : Table (Fin n) Processor) (j : Fin n) (c : Processor)
+      → AllClean cores
+      → EarlyRead-Clean shared c.readAhead
+      → AllClean (Table.set cores j c)
+  clean_set cores j c clean now i =
+      by_cases (i == j) (λ h. rw (Table.get_set cores j i c, h) now)
+        λ h. rw (get_set_other cores j i c h) (clean i)
+
+  outside_core : (j : Fin n) (e : ProcessorEvent)
+      → Option.all outside (Label.access (Label.processor j e)) ≡ true
+      → Outside shared e
+  unfolding Label.access
+  outside_core j e out y h = rw h at out
+
+  refetched :
+      {final m : Memory (Fin n)} {i : Fin n} {P : EarlyRead-Aside n} {h : History (Fin n)}
+      {t : Memory (Fin n)}
+      → Machine-ShootdownPrefetch cfg (x86Memory cfg.profile) m i t
+      → EarlyRead-Ext cfg.profile shared final P t h
+      → EarlyRead-Ext cfg.profile shared final P m h
+  unfolding Bytes-outside Bytes-loc MemEvent-foreign
+  refetched (Machine-ShootdownPrefetch.dropped step) rest =
+      Ext-quiet _ _ _ step refl (inr refl) rest
+  refetched (Machine-ShootdownPrefetch.kept _) rest = rest
+
+  module _ {s : X86Machine n} (clean : AllClean s.processors) where
+    step_clean : {l : Label n} {u : X86Machine n}
+        → machine isa cfg s l u
+        → Option.all outside (Label.access l) ≡ true
+        → AllClean u.processors
+    unfolding Machine-timerStep Machine-shootdown Machine-splitShootdown
+    step_clean (Machine-Step.processor {i} {e} {c} step _) out =
+        clean_set s.processors i c clean
+          (EarlyRead-effect shared step (clean i) (outside_core i e out)).1
+    step_clean (timer {i}) out = clean_set s.processors i _ clean (clean i)
+    step_clean (shootdown _ _ {x} _ _ _ _ _) out = clean_set s.processors x.target _ clean tt
+    step_clean (Machine-Step.splitShootdown _ _ {x} _ _ _ _) out =
+        clean_set s.processors x.target _ clean (clean x.target)
+    step_clean _ out = clean
+
+    module _ {final : Memory (Fin n)} {ls : List (Label n)} where
+      step_plan : {l : Label n} {u : X86Machine n}
+          → machine isa cfg s l u
+          → Option.all outside (Label.access l) ≡ true
+          → Planned cfg.profile shared final (holds u) u.mem ls
+          → Planned cfg.profile shared final (holds s) s.mem (l ∷ ls)
+      unfolding Machine-timerStep Machine-shootdown Machine-splitShootdown Label.access
+          Label-dataAccess Label-passes
+      step_plan (Machine-Step.processor {i} {e} {c} step serve) out x =
+          Planned-core _ _ _ x (holds s) s.mem i
+            (λ k ne. rw (get_set_other s.processors i k c (beq_false_of_ne k i λ z. ne (sym z))))
+            (EarlyRead-effect shared step (clean i) (outside_core i e out)).0 refl
+            (rw (get_set_same s.processors i c) at (x.uses i)) (served serve) (outside_core i e out)
+      step_plan (memory step) out x =
+          behind _ _ _ x _ (Planned-moves _ _ _ x) x.uses (Ext-internal _ _ _ step x.rest)
+      step_plan (Machine-Step.device {d} {e} step) out x =
+          behind _ _ _ x _ (Planned-moves _ _ _ x) x.uses (
+            rw (EarlyRead-seen_cons shared (Label.device d e) x.order)
+              (Ext-serve _ _ _ step out refl x.rest))
+      step_plan (timer {i}) out x =
+          behind _ _ _ x _ (Planned-moves _ _ _ x)
+            (λ k.
+              by_cases (k == i)
+                (λ h. rw (eq_of_beq k i h) (rw (get_set_same s.processors i) at (x.uses i)))
+                λ h. rw (get_set_other s.processors i k _ h) at (x.uses k))
+            x.rest
+      step_plan (shootdown _ _ {x = f} _ _ _ _ code) out x =
+          let i = f.target in
+          behind _ _ _ x _ (Planned-moves _ _ _ x)
+            (λ k.
+              by_cases (k == i)
+                (λ h.
+                  rw (eq_of_beq k i h)
+                    (Uses-dropped _ (rw (get_set_same s.processors i) at (x.uses i))))
+                λ h. rw (get_set_other s.processors i k _ h) at (x.uses k))
+            (refetched code x.rest)
+      step_plan (Machine-Step.splitShootdown _ _ {x = f} _ _ _ _) out x =
+          let i = f.target in
+          behind _ _ _ x _ (Planned-moves _ _ _ x)
+            (λ k.
+              by_cases (k == i)
+                (λ h. rw (eq_of_beq k i h) (rw (get_set_same s.processors i) at (x.uses i)))
+                λ h. rw (get_set_other s.processors i k _ h) at (x.uses k))
+            x.rest
+      step_plan _ out x = behind _ _ _ x _ (Planned-moves _ _ _ x) x.uses x.rest
+
+  nothing : (m : Memory (Fin n)) (a : Agent (Fin n))
+      → Table.get m.buffer a ++ EarlyRead-future [] a ≡ Table.get m.buffer a
+  unfolding EarlyRead-mine
+  nothing m (Agent.processor _) = append-nil _
+  nothing m _ = append-nil _
+
+  plan : {s : X86Machine n} {ls : List (Label n)} {t : X86Machine n}
+      → Lts.Steps (machine isa cfg) s ls t
+      → AllClean s.processors
+      → List.all (List.filterMap Label.access ls) outside ≡ true
+      → Planned cfg.profile shared t.mem (holds s) s.mem ls
+  unfolding EarlyRead-mine
+  plan {s} Lts.Steps.nil clean out = record {
+    aside = [];
+    order = [];
+    sorted = Reordered.same;
+    uses = λ _. nil;
+    rest = record {
+      run = λ Q k. rw (Table.ext Q s.mem.buffer λ a. k a ∙ nothing s.mem a) (Rest-nil _ _ _);
+    };
+  }
+  plan (Lts.Steps.cons {l} step run) clean out =
+      let first : Option.all outside (Label.access l) ≡ true = grind_qf in
+      step_plan clean step first (plan run (step_clean clean step first) grind_qf)
+
+unmarked : (shared : PAddr → Bool) {a : ByteUpdate} {loc : List ByteUpdate}
+    → a ∈ loc
+    → List.any loc (λ y. shared y.addr) ≡ false
+    → shared a.addr ≡ false
+unmarked shared ◌∈◌.head h = grind_qf
+unmarked shared (◌∈◌.tail k) h = unmarked shared k grind_qf
+
+unused : (shared : PAddr → Bool) (x : Option ReadAhead)
+    → Option.all (λ y. ReadAhead-unused shared y) x ≡ true
+    → (EarlyRead-reads x ≡ []) × EarlyRead-Clean shared x
+unfolding ReadAhead-unused
+unused shared none h = (refl, tt)
+unused shared (some y) h = (grind_qf, λ a k. unmarked shared k grind_qf)
+
+none_aside : {n : Nat} (P : EarlyRead-Aside n)
+    → ((i : Fin n) → EarlyRead-Uses [] (EarlyRead-mine P i))
+    → P ≡ []
+none_aside [] h = refl
+none_aside (x ∷ P) h = absurd (cc (Uses-none (h x.0), mine_same x.0 x.1 P))
+
+pub runsAreEx86 : Theorems.RunsAreEx86
+runsAreEx86 n isa cfg s t ls shared start run out =
+    let free = λ (i : Fin n). unused shared (Table.get s.processors i).readAhead (start i) in
+    let x = plan isa cfg shared run (λ i. (free i).1) out in
+    let empty = none_aside x.aside λ i. rw (free i).0 at (x.uses i) in
+    (x.order, rw empty at x.sorted,
+      Rest-follows cfg.profile shared t.mem s.mem _
+        (x.rest.run s.mem.buffer λ a. rw empty (sym (nothing isa cfg shared s.mem a))))

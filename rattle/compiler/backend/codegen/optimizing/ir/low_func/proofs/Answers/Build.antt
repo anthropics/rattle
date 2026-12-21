@@ -2,183 +2,95 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Build {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
+mod Regs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.ids.types as ids-types
 use Rattle.low_func.crate.needs {𝓁} as goal
-from Rattle.wide_low.specs.Lemmas.Tables use get_set, row-set, take-set
-from Rattle.wide_low.specs.TheConstants use CASES, INSTS
+from Rattle.low_func.specs.Lemmas.Lists use Grew-none, Grew-then, length-words, take_put
 use Rattle.wide_low.types as wide_low-types
-from native.List use drop, get_elem?, get_or, get_or-set_same, length, length-set, set, take
-from std.List use List, [], ◌∷◌
-from std.Option use none-ne-some, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Rules use common_steps
+from native.List use length
+from std.Path use refl, sym, ◌≡◌
 
-found_at : {A : Type 0} (l : List A) (k : ℕ) (d x : A) → get_elem? l k ≡ some x → get_or l k d ≡ x
-found_at [] k d x e = absurd (none-ne-some _ e)
-found_at (y ∷ ys) zero d x e = some-injective _ _ e
-found_at (y ∷ ys) (suc k) d x e = found_at ys k d x e
-
-pub build-end-returns : goal.build-end-returns-goal
-build-end-returns generics known =
-    let same_1 = sym (
-      bridge.element_is known.args.f.old.blocks known.args.block.id known.element-f-blocks.value
+pub regs-impl-Locs-put-returns-clause-grew : goal.regs-impl-Locs-put-returns-clause-grew-goal
+regs-impl-Locs-put-returns-clause-grew known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.old.locs known.args.self.old.len
+        known.element-self-locs.value (wide_low-types.Gpr (record { n = 0 }))
+        known.element-self-locs.is) in
+    let o = known.args.self.old in
+    let long : length o.locs ≡ 272 = grind_qf in
+    bridge.but known.element-self-locs.value (
+      simp (same_0, known.end-self)
         (record {
-          insts = record { first = 0; len = 0 };
-          term = wide_low-types.Jmp (record { id = 0 });
-          depth = 0;
-        })
-        known.element-f-blocks.is) in
-    let same_3 = known.end-f in
-    let s = known.requires.0 in
-    let f = known.args.f.old in
-    let b = known.args.block.id in
-    bridge.but known.rows.result (
-      simp (known.rows.is, same_1, known.end-row, same_3)
-        ((record {
-          insts = s.insts;
-          blocks = length-set f.blocks b _ ∙ s.blocks;
-          cases = s.cases;
-          ninsts = s.ninsts;
-          nblocks = s.nblocks;
-          ncases = s.ncases;
+          len = omega;
+          list = take_put o.locs o.len known.args.loc (omega (known.requires, long));
         },
-            λ e. record {
-              sealed = (_, get_set f.blocks b _ (omega s.blocks), refl, λ o q. grind_qf, grind_qf);
-              id = refl;
-              count = refl;
-              closed = take-set f.blocks b _;
-              sized = length-set f.blocks b _;
-              insts = refl;
-              ninsts = refl;
-              cases = refl;
-              ncases = refl;
-              nregs = refl;
-              nxmms = refl;
-              outgoing = refl;
-              area = refl;
-              full = refl;
-            },
-            refl),
           refl))
 
-pub build-push-returns : goal.build-push-returns-goal
-build-push-returns generics known =
+pub regs-in_line_result-returns : goal.regs-in_line_result-returns-goal
+regs-in_line_result-returns known =
     let same_0 = sym (
-      bridge.element_is known.args.f.old.insts known.args.f.old.ninsts known.element-f-insts.value
-        wide_low-types.Nop known.element-f-insts.is) in
-    let s = known.requires in
-    let f = known.args.f.old in
-    let x = known.args.inst in
-    let n = f.ninsts in
-    let sized : length (set f.insts n x) ≡ INSTS = length-set f.insts n x ∙ s.insts in
-    let one : n + 1 - n ≡ 1 = omega in
-    bridge.but known.element-f-insts.value (
-      simp (same_0, known.end-f)
-        ((record {
-          insts = sized;
-          blocks = s.blocks;
-          cases = s.cases;
-          ninsts = omega;
-          nblocks = s.nblocks;
-          ncases = s.ncases;
-        },
-            λ e. record {
-              id = refl;
-              full = refl;
-              count = refl;
-              blocks = refl;
-              cases = refl;
-              ncases = refl;
-              nregs = omega;
-              nxmms = omega;
-              outgoing = refl;
-              area = refl;
-              rows = refl;
-              new =
-                  ap (λ (k : ℕ). take k (drop n (set f.insts n x))) one
-                  ∙ row-set f.insts n x (omega s.insts);
-              old = take-set f.insts n x;
-            },
-            refl, omega, omega, refl),
+      bridge.element_is known.args.sigs.now.ats known.args.results.first
+        known.element-sigs-ats.value (ids-types.Gpr 0) known.element-sigs-ats.is) in
+    bridge.but known.element-sigs-ats.value (simp same_0 (grind (usual, common_steps), refl))
+
+pub regs-words-loop-k-init : goal.regs-words-loop-k-init-goal
+regs-words-loop-k-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = (omega, Grew-none _);
+}
+
+pub regs-words-word-requires : goal.regs-words-word-requires-goal
+regs-words-word-requires known =
+    let k-loop = known.loop-k.invariant in
+    let k-holds = k-loop.holds in
+    let same_0 = sym (
+      bridge.element_is known.args.sigs.now.ats (known.args.run.first + known.loop-k.k)
+        known.element-sigs-ats.value (ids-types.Gpr 0) known.element-sigs-ats.is) in
+    bridge.but known.element-sigs-ats.value (
+      simp same_0
+        (omega (known.requires.1,
+            ((simp same_0 at (bridge.beside known.element-sigs-ats.value k-holds)).0).1.len,
+            length-words known.args.sigs.now known.args.run known.loop-k.k, known.loop-k-test.is),
           refl))
 
-pub build-push_case-returns : goal.build-push_case-returns-goal
-build-push_case-returns generics known =
-    let same_0 = sym (
-      bridge.element_is known.args.f.old.cases known.args.f.old.ncases known.element-f-cases.value
-        (record { key = 0; to = record { id = 0 } }) known.element-f-cases.is) in
-    let s = known.requires in
-    let f = known.args.f.old in
-    let x = known.args.case in
-    let n = f.ncases in
-    let sized : length (set f.cases n x) ≡ CASES = length-set f.cases n x ∙ s.cases in
-    bridge.but known.element-f-cases.value (
-      simp (same_0, known.end-f)
-        ((record {
-          insts = s.insts;
-          blocks = s.blocks;
-          cases = sized;
-          ninsts = s.ninsts;
-          nblocks = s.nblocks;
-          ncases = omega;
-        },
-            λ e. record {
-              id = refl;
-              full = refl;
-              count = refl;
-              blocks = refl;
-              insts = refl;
-              ninsts = refl;
-              nregs = refl;
-              nxmms = refl;
-              outgoing = refl;
-              area = refl;
-              ncases = refl;
-              new = row-set f.cases n x (omega s.cases);
-              old = take-set f.cases n x;
-            },
-            refl, omega, omega, refl),
-          refl))
+pub regs-words-loop-k-preserved : goal.regs-words-loop-k-preserved-goal
+regs-words-loop-k-preserved known =
+    let k-loop = known.loop-k.invariant in
+    let k-holds = k-loop.holds in
+    loops.ranged_at (known.loop-k.k + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let same_0 = sym (
+            bridge.element_is known.args.sigs.now.ats (known.args.run.first + known.loop-k.k)
+              known.element-sigs-ats.value (ids-types.Gpr 0) known.element-sigs-ats.is) in
+          let e : known.loop-k.k + 1 ≡ suc known.loop-k.k = omega in
+          bridge.but known.element-sigs-ats.value (
+            simp same_0
+              ((omega (((simp same_0 at (bridge.beside known.element-sigs-ats.value k-holds)).0).0,
+                    known.loop-k-test.is),
+                  rw e (
+                    Grew-then
+                      ((simp same_0 at (bridge.beside known.element-sigs-ats.value k-holds)).0).1
+                      ((simp same_0 at
+                        (bridge.beside known.element-sigs-ats.value known.word.ensures.grew)).0))),
+                refl));
+    })
 
-pub build-start-returns : goal.build-start-returns-goal
-build-start-returns generics known =
-    let same_0 = sym (
-      bridge.element_is known.args.f.old.blocks known.args.block.id known.element-f-blocks.value
-        (record {
-          insts = record { first = 0; len = 0 };
-          term = wide_low-types.Jmp (record { id = 0 });
-          depth = 0;
-        })
-        known.element-f-blocks.is) in
-    let s = known.requires.0 in
-    let f = known.args.f.old in
-    let b = known.args.block.id in
-    bridge.but known.element-f-blocks.value (
-      simp (same_0, known.end-f)
-        ((record {
-          insts = s.insts;
-          blocks = length-set f.blocks b _ ∙ s.blocks;
-          cases = s.cases;
-          ninsts = s.ninsts;
-          nblocks = s.nblocks;
-          ncases = s.ncases;
-        },
-            record {
-              opened = (_, get_set f.blocks b _ (omega s.blocks), refl);
-              id = refl;
-              count = refl;
-              closed = take-set f.blocks b _;
-              sized = length-set f.blocks b _;
-              insts = refl;
-              ninsts = refl;
-              cases = refl;
-              ncases = refl;
-              nregs = refl;
-              nxmms = refl;
-              outgoing = refl;
-              area = refl;
-              full = refl;
-            },
-            rw (get_or-set_same f.blocks b _ _ (omega s.blocks)) omega),
-          refl))
+pub regs-words-returns-clause-len : goal.regs-words-returns-clause-len-goal
+regs-words-returns-clause-len known =
+    let k-loop = known.loop-k.invariant in
+    let k-holds = k-loop.holds in
+    let e : known.loop-k.k ≡ known.args.run.len =
+      omega (((simp known.end-out at (bridge.beside known.args.out.new k-holds)).0).0,
+        known.loop-k-test.is) in
+    let d = rw e at ((simp known.end-out at (bridge.beside known.args.out.new k-holds)).0).1 in
+    bridge.but known.args.out.new (
+      simp known.end-out
+        (omega (d.len, length-words known.args.sigs.now known.args.run known.args.run.len), refl))

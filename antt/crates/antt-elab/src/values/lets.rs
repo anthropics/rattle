@@ -1,408 +1,164 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The `let`s of a context that a reading writes by their variables.
+//! A stuck eliminator is known by the node of its motive in a definition's body, and by all that was in scope there
+//! (`elab/shown_calls.rs`). The machine has one node for equal texts, and a closure holds only what its text names. So the bodies
+//! that it gets for what is shown have a mark under such a λ, `λ x. the MARK b`, which evaluation drops. The mark is a record:
+//! its first labels spell a number, which stands for the node `b` and the eliminator, over the definition itself, so that the closure keeps its
+//! levels and symbols; its other fields are the variables around the λ.
 
-use super::calls::Asked;
-use super::read::{At, Frame, How, Q, Reader, Spine, Unfolding};
-use super::simplified::{STATEMENT_STEPS, words};
+use crate::appended::Appended;
+use crate::elab::shown_calls::{Eliminator, eliminator};
 use crate::hash::Map;
-use antt_terms::syntax::{Ix, Name, Tm, TmId};
-use antt_text::readback::Stands;
-use antt_values::{Kind, Scope, Tag, Val, View};
-use std::cell::RefCell;
+use antt_terms::Globals;
+use antt_terms::level::{Level, LevelParam};
+use antt_terms::syntax::{ConRef, DefId, Ix, Tm, TmId};
+use antt_values::{Machine, Node, Val};
 
-/// About a line.
-const LONG_VALUE: usize = 32;
-const FIELDS_DEEP: usize = 3;
-const MOST_PARTS: usize = 4096;
+const DIGITS: [&str; 8] = ["_", "*", "0", "j", "w", "x", "y", "z"];
+const PLACES: usize = 10;
+/// Under more binders than these an eliminator gets no mark, and is shown as it is.
+const MOST_AROUND: u32 = 256;
 
-/// The level of a `let`, and the fields that lead to a part of its value.
-type PartOfALet = (u32, Vec<Name>);
+/// One node in several cases gets a mark in each, until so many nodes have been met; from then on an eliminator gets none.
+const MOST_APART: usize = 1 << 16;
+const LOST: usize = usize::MAX;
+
+/// The marked nodes, by their numbers, each with the constructors of the cases in which it stands.
+pub(crate) type Marked = Appended<(Eliminator, Box<[ConRef]>)>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Listed {
-    Value(Val),
-    /// a digest of the spine that a `let`'s value is: what begins with it is written from the variable, `p.n` for `(f x).n`
-    Spine(u64),
+enum Role {
+    Other,
+    /// with the eliminator's digest
+    Motive(u64),
+    /// what is handed to a data type's `rec_below`
+    Step,
 }
 
-/// A mention of a `let` is the cell that it put into the environment, or what that came to. A value that is listed stands only where the variable could, at its type.
-#[derive(Default)]
-pub(crate) struct Lets {
-    listed: Map<Listed, Vec<PartOfALet>>,
-    by_level: Vec<Vec<Listed>>,
-    spines: usize,
-    fields_met: Vec<usize>,
-    /// the cells that are named under no binder of the form, if at all
-    at_the_root: Map<Val, bool>,
-    /// of a value that can stand at several types, that of its variable
-    types: Map<Val, Val>,
-}
-
-impl Lets {
-    fn add(&mut self, key: Listed, part: PartOfALet) {
-        let level = part.0 as usize;
-        if self.by_level.len() <= level {
-            self.by_level.resize_with(level + 1, Vec::new);
-        }
-        self.spines += usize::from(matches!(key, Listed::Spine(_)));
-        self.by_level[level].push(key);
-        self.listed.entry(key).or_default().push(part);
-    }
-
-    fn list(&mut self, v: Val, part: PartOfALet) {
-        if v.tag() > Tag::Lit {
-            self.add(Listed::Value(v), part);
-        }
-    }
-
-    pub(super) fn list_at(&mut self, v: Val, ty: Option<Val>, part: PartOfALet) {
-        ty.inspect(|&ty| _ = self.types.entry(v).or_insert(ty));
-        self.list(v, part);
-    }
-
-    /// Drops the `let`s at this level and above.
-    pub(crate) fn leave_from(&mut self, level: u32) {
-        let from = self.by_level.len().min(level as usize);
-        self.fields_met.truncate(level as usize);
-        for key in self.by_level.drain(from..).flatten() {
-            self.spines -= usize::from(matches!(key, Listed::Spine(_)));
-            if let Some(parts) = self.listed.get_mut(&key) {
-                parts.retain(|part| part.0 < level);
-                if parts.is_empty() {
-                    self.listed.remove(&key);
-                }
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it reads what the body in hand names; whoever unfolds the body has read that"
+)]
+pub(super) fn marked(g: &Globals, (d, body): (DefId, TmId), all: &Marked) -> TmId {
+    let ts = g.terms();
+    let levels = 0..g.def(d).expect("it is held").level_params;
+    let levels = Vec::from_iter(levels.map(|k| ts.level(Level::param(LevelParam(k), 0))));
+    let itself = ts.add(Tm::Def(d, ts.level_args(&levels)));
+    let digits = DIGITS.map(|it| ts.name(it));
+    let (mut work, mut done) = (vec![(body, (0, 0), Role::Other, None)], Vec::new());
+    let (mut ways, mut next) = (vec![Vec::new()], Map::<_, usize>::default());
+    let mut known: Map<_, TmId> = Map::default();
+    while let Some((t, at @ (depth, way), role, kids)) = work.pop() {
+        let Some(kids): Option<Vec<TmId>> = kids else {
+            if let Some(&it) = known.get(&(t, at, role)) {
+                done.push(it);
+                continue;
             }
-        }
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.listed.is_empty()
-    }
-}
-
-/// The `let`s that one reading names: those of whose levels `fit` says yes.
-#[derive(Clone, Copy)]
-pub(crate) struct LetsHere<'a> {
-    pub(crate) lets: &'a Lets,
-    pub(crate) fit: &'a dyn Fn(u32) -> bool,
-}
-
-impl<'a> LetsHere<'a> {
-    fn all(lets: &'a Lets) -> Self {
-        LetsHere {
-            lets,
-            fit: &|_| true,
-        }
-    }
-
-    /// A name goes before a projection, and an outer `let` before an inner one.
-    fn under(&self, key: Listed) -> Option<&'a PartOfALet> {
-        let fitting = (self.lets.listed.get(&key)?.iter()).filter(|part| (self.fit)(part.0));
-        fitting.min_by_key(|(x, fields)| (fields.len(), *x))
-    }
-}
-
-/// The variables whose mentions a reading leaves to its caller.
-pub(crate) struct ByPlaces<'a> {
-    pub(crate) levels: std::ops::Range<u32>,
-    /// whether two types are one, each a graph over the given number of variables
-    pub(crate) alike: &'a dyn Fn([TmId; 2], u32) -> bool,
-    /// What is written for a mention, given the variable's level, the number of variables around the mention, and whether its place asks for the variable's own type. That is not found
-    /// where the place tells no type, or the variable is applied, projected from or matched on.
-    pub(crate) written: &'a dyn Fn(u32, u32, bool) -> TmId,
-}
-
-/// What a reading knows of its context's variables beyond their levels.
-#[derive(Clone, Copy)]
-pub(crate) enum Variables<'a> {
-    OfLets(LetsHere<'a>),
-    ByPlaces(&'a ByPlaces<'a>),
-}
-
-/// The written `let`s that a computed form may show by name.
-pub(crate) struct LetsShown<'a> {
-    lets: &'a Lets,
-    /// for a line or a field, in which a `let` that computes to more than [`LONG_VALUE`] words keeps its name
-    in_a_list: bool,
-    /// Whether the name is shown. `None` while that value is read.
-    named: RefCell<Map<PartOfALet, Option<bool>>>,
-}
-
-impl<'a> LetsShown<'a> {
-    pub(crate) fn new(lets: &'a Lets, in_a_list: bool) -> Self {
-        let named = Default::default();
-        LetsShown {
-            lets,
-            in_a_list,
-            named,
-        }
-    }
-}
-
-type Reads<'a, 'r, 'h> = dyn Fn(&mut Reader<'r, 'h>, Q, How<'_>) -> TmId + 'a;
-
-impl<'r, 'h> Reader<'r, 'h> {
-    /// One digest for each beginning of a spine. Values with one digest are taken for one.
-    fn digests(&self, s: &Spine) -> Vec<u64> {
-        use std::hash::{Hash, Hasher};
-        let mut so_far = antt_terms::store::FixedHasher::default();
-        match self.reference(s.head) {
-            Some((d, lv)) => (d, lv.levels()).hash(&mut so_far),
-            None => s.head.hash(&mut so_far),
-        }
-        let with = |frame: &Frame| {
-            match *frame {
-                Frame::App(x) => x.hash(&mut so_far),
-                Frame::Proj(f) => (1u8, f).hash(&mut so_far),
-                Frame::ExtApp(it) | Frame::Elim(it) => {
-                    (2u8, self.m.aux(it), self.m.parts(it).from(1).to_vec()).hash(&mut so_far);
+            let mut kids = ts.children_under(t);
+            let (mut roles, mut cases) = (vec![Role::Other; kids.len()], None);
+            if let Tm::App(..) = ts.get(t) {
+                let mut head = t;
+                kids.clear();
+                while let Tm::App(f, x) = ts.get(head) {
+                    kids.push((x, 0));
+                    head = f;
                 }
-            }
-            so_far.finish()
-        };
-        s.frames.iter().map(with).collect()
-    }
-
-    /// The `let`s at these levels, each brought to a head form, with their parts.
-    pub(crate) fn lets_at(&mut self, env: Scope, levels: &[u32]) -> Option<Lets> {
-        let mut lets = Lets::default();
-        for &level in levels {
-            let v = self.m.at_level(env, level);
-            let early = self.as_computed(v, drop) == v;
-            self.list_a_let(&mut lets, (level, v), [true; 3]);
-            // (what can stand for something else is named only where it was read before it was computed)
-            let head_form = Listed::Value(self.force(v).v);
-            if !lets.listed.contains_key(&head_form) && self.m.kind_of(v) == Some(Kind::Thunk) {
-                lets.at_the_root.insert(v, early);
-            }
-        }
-        (!lets.is_empty()).then_some(lets)
-    }
-
-    /// Lists the entry `v` of the `let` at `level` as far as it has been computed; with `computes`, up to its head form. With `parts`, the fields of its record and what begins with its
-    /// value are written from the variable too; with `data`, the constructor that it comes to.
-    pub(crate) fn list_a_let(
-        &mut self,
-        lets: &mut Lets,
-        (level, v): (u32, Val),
-        [computes, parts, data]: [bool; 3],
-    ) {
-        let mut todo = std::collections::VecDeque::from([(v, Vec::new())]);
-        lets.fields_met.resize(
-            level as usize + 1,
-            lets.fields_met.last().copied().unwrap_or(0),
-        );
-        while let Some((v, fields)) = todo.pop_front() {
-            self.step();
-            let head_form = (computes && fields.is_empty()).then(|| self.force(v).v);
-            let so_far = self.as_computed(v, |it| lets.list(it, (level, fields.clone())));
-            let v = head_form.unwrap_or(so_far);
-            let spine = (v.neutral() && v.tag() != Tag::Cell).then(|| self.spine(v));
-            // (not what can stand for something else, or at another type)
-            let its_own = match (self.m.view(v), &spine) {
-                (_, Some(s)) => {
-                    let a_path = s.frames.iter().all(|it| matches!(it, Frame::Proj(_)));
-                    !(s.frames.is_empty() || a_path && s.head.tag() == Tag::Var)
-                }
-                (View::Data(.., args) | View::Record(.., args), _) => !args.is_empty(),
-                (View::Con(c, args), _) => {
-                    data && self.m.con_of(c).1.params.is_empty()
-                        && (args.iter()).any(|x| x.tag() > Tag::Con && x.tag() != Tag::Rec)
-                }
-                _ => !matches!(v.tag(), Tag::Rec | Tag::Lam),
-            };
-            if its_own {
-                lets.list(v, (level, fields.clone()));
-            }
-            let met = &mut lets.fields_met[level as usize];
-            match (self.m.view(v), spine) {
-                _ if !parts => {}
-                (View::Rec(labels, all), _) if fields.len() < FIELDS_DEEP && *met < MOST_PARTS => {
-                    *met += all.len();
-                    for (&label, x) in self.m.terms.labels(labels).iter().zip(all.iter()) {
-                        todo.push_back((x, [&fields[..], &[self.name(label)]].concat()));
+                kids.push((head, 0));
+                kids.reverse();
+                roles = vec![Role::Other; kids.len()];
+                match ts.get(head) {
+                    Tm::Elim(sort, _) if let Some(data) = g.data(sort.data) => {
+                        let own = kids.iter().skip(1).take(data.elim_shared()).map(|it| it.0);
+                        let motives = roles.iter_mut().skip(1 + data.nparams());
+                        for (it, k) in motives.zip(0..data.nsorts() as u32) {
+                            *it = Role::Motive(eliminator(head, k, own.clone()).1);
+                        }
+                        let first = 1 + data.nparams() + data.nsorts();
+                        cases = Some((sort.data, first..1 + data.elim_shared()));
                     }
+                    Tm::Def(d, _) if g.def(d).is_some_and(|d| d.name.ends_with("rec_below")) => {
+                        roles.fill(Role::Step);
+                    }
+                    _ => {}
                 }
-                (_, Some(s)) if fields.is_empty() => {
-                    let digest = self.digests(&s).pop();
-                    digest.inspect(|&it| lets.add(Listed::Spine(it), (level, Vec::new())));
+            } else if let (Tm::Let(..), Role::Step) = (ts.get(t), role) {
+                roles[2] = role;
+            }
+            work.push((t, at, role, Some(kids.iter().map(|it| it.0).collect())));
+            let mut way = |k: usize| match &cases {
+                _ if known.len() >= MOST_APART || way == LOST => LOST,
+                Some((data, cases)) if cases.contains(&k) => {
+                    let con = ConRef {
+                        data: *data,
+                        con: (k - cases.start) as u32,
+                    };
+                    *next.entry((way, con)).or_insert_with(|| {
+                        ways.push([&ways[way][..], &[con]].concat());
+                        ways.len() - 1
+                    })
                 }
-                _ => {}
-            }
-        }
-    }
-
-    /// What is listed for `v`, or for what the cell `v` has come to.
-    fn listed<'l>(&self, lets: LetsHere<'l>, v: Val) -> Option<&'l PartOfALet> {
-        let mut found = None;
-        let last = self.as_computed(v, |it| found = found.or(lets.under(Listed::Value(it))));
-        found.or_else(|| lets.under(Listed::Value(last)))
-    }
-
-    /// What `by` writes for the variable `x`; `at`: where it stands, if it stands alone.
-    #[inline(never)]
-    #[expect(clippy::disallowed_methods, reason = "the type holds them")]
-    pub(super) fn written_by_its_caller(
-        &mut self,
-        q: Q,
-        at: &At<'_>,
-        x: Val,
-        by: &ByPlaces<'_>,
-    ) -> TmId {
-        let (ts, g) = (self.ts, self.g);
-        let states_a_type = |d| {
-            let mut ty = g.def(d).map(|def| ts.get(def.ty));
-            while let Some(Tm::Pi(_, _, then)) = ty {
-                ty = Some(ts.get(then));
-            }
-            matches!(ty, Some(Tm::Type(_)))
+                _ => way,
+            };
+            let each = kids.into_iter().zip(roles).enumerate().rev();
+            work.extend(
+                each.map(|(k, ((kid, under), role))| (kid, (depth + under, way(k)), role, None)),
+            );
+            continue;
         };
-        let types = (self.m.part(x, 0).some()).and_then(|own| Some([own, self.type_at(at)?]));
-        // (first as they are stated, then with the definitions of types unfolded)
-        let unfolded: [Option<&dyn Fn(_) -> bool>; 2] = [None, Some(&states_a_type)];
-        let fits = types.is_some_and(|both| {
-            unfolded.into_iter().any(|through| {
-                let read = both.map(|ty| {
-                    let ty = self.head_form(ty);
-                    self.quote_to_the_letter(q, ty, &[], (through, None))
-                });
-                (by.alike)(read, q.lvl)
-            })
-        });
-        (by.written)(self.m.aux(x), q.lvl, fits)
-    }
-
-    fn path_from(&self, q: Q, (x, fields): &PartOfALet) -> TmId {
-        let variable = self.ts.add(Tm::Var(Ix(q.lvl - 1 - x)));
-        (fields.iter()).fold(variable, |of, field| self.ts.add(Tm::Proj(of, *field)))
-    }
-
-    /// The answer is known, or `v` is one of the call's own arguments.
-    pub(super) fn tells_nothing(&mut self, v: Val, asked: &Asked<'_>) -> bool {
-        asked.fired.get() || asked.own.contains(&v) || asked.own.contains(&self.force(v).v)
-    }
-
-    pub(super) fn variable_of_a_let(
-        &mut self,
-        q: Q,
-        at: &At<'_>,
-        v: Val,
-        how: How<'_>,
-    ) -> Option<TmId> {
-        let names = match how.variables {
-            Some(Variables::OfLets(lets)) => lets,
-            _ => LetsHere::all(how.written_calls?.names?),
-        };
-        let part = self.listed(names, v)?;
-        let own = names.lets.types.get(&self.as_computed(v, drop));
-        let both = own.and_then(|&own| Some((own, self.type_at(at)?)));
-        both.is_none_or(|(own, here)| self.m.conv_ty(q.lvl as usize, own, here))
-            .then(|| self.path_from(q, part))
-    }
-
-    /// If `v` is the value of a `let` that may be shown, or a field of it: the variable with the fields that lead to `v`, or else what `v` computes to, if that has been read to decide.
-    /// Only [`Stands::Inside`], since elsewhere the type tells how a proof begins.
-    #[inline(never)]
-    pub(super) fn a_let(&mut self, q: Q, at: &At<'_>, v: Val, &how: &How<'_>) -> Option<TmId> {
-        let (shown, depth) = (
-            how.written_calls?.lets.as_ref()?,
-            how.written_calls?.spec.depth,
-        );
-        if how.calls.is_some_and(|stands| stands != Stands::Inside)
-            || (shown.lets.at_the_root.get(&v)).is_some_and(|early| !early || q.lvl > depth)
+        let mut new = done.split_off(done.len() - kids.len());
+        if let (Tm::Lam(_, b), Role::Motive(_) | Role::Step) = (ts.get(t), role)
+            && (depth <= MOST_AROUND && way != LOST || role == Role::Step)
         {
-            return None;
+            let (own, around) = if let Role::Motive(own) = role {
+                (own, depth)
+            } else {
+                (0, 0)
+            };
+            let cases = ways.get(way).map_or(&[][..], |it| it);
+            let n = all.numbered(((b, own), cases.into()));
+            let number = (0..PLACES).map(|k| (digits[n >> (3 * k) & 7], itself));
+            let around = (1..=around).map(|i| (digits[0], ts.add(Tm::Var(Ix(i)))));
+            let mark = Vec::from_iter(number.chain(around));
+            new[0] = ts.add(Tm::The(ts.add(Tm::Rec(ts.fields(&mark))), new[0]));
         }
-        let (now, lets) = (self.force(v).v, LetsHere::all(shown.lets));
-        let part = self.listed(lets, v).or_else(|| self.listed(lets, now))?;
-        let read = |r: &mut Self, q: Q, how: How<'_>| r.quote_at_how(q, at, v, how);
-        match self.keeps_its_name(q, part, how, (&read, true)) {
-            Ok(()) => Some(self.path_from(q, part)),
-            Err(computed) => computed,
-        }
+        let it = match ts.get(t) {
+            _ if new == kids => t,
+            Tm::App(..) => (new[1..].iter()).fold(new[0], |f, &x| ts.add(Tm::App(f, x))),
+            _ => ts.rebuild(t, &new),
+        };
+        known.insert((t, at, role), it);
+        done.push(it);
     }
+    done[0]
+}
 
-    /// Whether a part of a `let` is shown by its name; `read` reads its value. Yes where the value would be read as written. Where it would be computed: yes if nothing computes in it,
-    /// if computing takes more than [`STATEMENT_STEPS`], or if the result is long. `Err`: the computed form, if one was read and the caller `takes` it.
-    fn keeps_its_name(
-        &mut self,
-        q: Q,
-        part: &PartOfALet,
-        how: How<'_>,
-        (read, takes): (&Reads<'_, 'r, 'h>, bool),
-    ) -> Result<(), Option<TmId>> {
-        let calls = how.written_calls.ok_or(None)?;
-        let shown = calls.lets.as_ref().ok_or(None)?;
-        let known = |k: usize| {
-            shown
-                .named
-                .borrow()
-                .get(&(part.0, part.1[..k].to_vec()))
-                .copied()
-        };
-        // (a record is not written from its own fields while it is read)
-        if (0..part.1.len()).any(|k| known(k) == Some(None)) {
-            return Err(None);
-        }
-        match (known(part.1.len()), how.calls) {
-            (Some(None), _) | (Some(Some(false)), Some(_)) => return Err(None),
-            (_, None) | (Some(Some(true)), _) => return Ok(()),
-            (None, Some(_)) => {}
-        }
-        let note = |named| shown.named.borrow_mut().insert(part.clone(), named);
-        note(None);
-        let before = (calls.kept.borrow().len(), calls.patterns.get());
-        let drop_what_was_kept = || {
-            calls.kept.borrow_mut().truncate(before.0);
-            calls.patterns.set(before.1);
-        };
-        let as_written = How {
-            eliminators_as_written: how.eliminators_as_written,
-            written_calls: how.written_calls,
-            ..Unfolding::Nothing.into()
-        };
-        let written = read(self, q, as_written);
-        drop_what_was_kept();
-        let within = q.within(self.steps() + STATEMENT_STEPS);
-        let computed = read(self, within, How { asked: None, ..how });
-        let uncounted = &mut crate::elab::termmap::Uncounted::in_a_task(calls.seen.stack());
-        let named = self.steps() > within.until
-            || crate::elab::termmap::alike_where_read(self.ts, uncounted, computed, written)
-            || shown.in_a_list && words((computed, q.lvl), calls, false).0 > LONG_VALUE;
-        note(Some(named));
-        if !named && takes && how.asked.is_none() {
-            return Err(Some(computed));
-        }
-        drop_what_was_kept();
-        named.then_some(()).ok_or(None)
+/// Of a text: its mark's fields and what stands under the mark.
+pub(super) fn under<'h>(
+    m: &Machine<'h>,
+    t: antt_values::Tm,
+) -> Option<(&'h [antt_values::Name], antt_values::Tm)> {
+    let Node::The(mark, body) = m.node(t) else {
+        return None;
+    };
+    match m.node(mark) {
+        Node::Rec(labels, _) => Some((m.terms.labels(labels), body)),
+        _ => None,
     }
+}
 
-    /// A spine written from the variable of a `let` whose value it begins with, the longest that keeps its name. `how`: for the whole, and for its parts.
-    #[inline(never)]
-    pub(super) fn begun_by_a_let(
-        &mut self,
-        q: Q,
-        s: &Spine,
-        (this, parts): (&How<'_>, &How<'_>),
-    ) -> Option<TmId> {
-        let shown = this.written_calls.and_then(|calls| calls.lets.as_ref());
-        let lets = match this.variables {
-            Some(Variables::OfLets(lets)) => lets,
-            _ => LetsHere::all(shown?.lets),
-        };
-        let begins_a_proof = this.calls.is_some_and(|it| it != Stands::Inside);
-        let digests = (lets.lets.spines > 0).then(|| self.digests(s))?;
-        let (from, part) = (digests.iter().enumerate().rev()).find_map(|(k, &digest)| {
-            let (from, part) = (k + 1, lets.under(Listed::Spine(digest))?);
-            let read = |r: &mut Self, q: Q, how: How<'_>| r.quote_spine(q, s, from, how);
-            (shown.is_none()
-                || !(begins_a_proof && from == s.frames.len())
-                    && self.keeps_its_name(q, part, *parts, (&read, false)).is_ok())
-            .then_some((from, part))
-        })?;
-        let variable = self.path_from(q, part);
-        Some(self.quote_frames(q, variable, 0, s, from..usize::MAX, *parts))
-    }
+/// Of the closure of a marked λ: what it marks, how many variables are around it, and in which cases it stands.
+pub(super) fn of<'a>(
+    m: &Machine<'_>,
+    all: &'a Marked,
+    f: Val,
+) -> Option<(Eliminator, u32, &'a [ConRef])> {
+    let antt_values::View::Lam(_, body) = m.view(f) else {
+        return None;
+    };
+    let (labels, _) = under(m, body)?;
+    let digit = |x| DIGITS.iter().position(|it| *it == m.text_of(x));
+    let n = (labels[..PLACES].iter().rev()).try_fold(0, |n, &x| Some(n << 3 | digit(x)?))?;
+    let (marked, cases) = all.get(n)?;
+    Some((*marked, (labels.len() - PLACES) as u32, cases))
 }

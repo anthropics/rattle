@@ -1,79 +1,90 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The passes' theorems, in the order of a build.
+-- The link reads a description as the optimizer does.
 
-from Prim.Native.Nat use ℕ
-from Rattle.backend.specs.Internal use IsSourceFor, StandsFor, SuitsMain
-from Rattle.backend.specs.Lemmas.Linking use has_signature
-from Rattle.beside.specs.Beside use LacksAll
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.backend.specs.Internal use StandsWith, ids_of
 from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.specs.Internal.Index use Every
-from Rattle.codegen.specs.Lemmas.Joining use every_both, every_none
-from Rattle.codegen.specs.Program use code_of
-from Rattle.folded.specs.Folded use AreFolded
-from Rattle.folded.specs.Lemmas.Theorem use keeps_alone
-from Rattle.object.specs.Object use Definition
-from Rattle.pruned.specs.Lemmas.Theorem use rooted_build
-from Rattle.pruning.specs.Lemmas.Roots use keeps_roots
-from Rattle.pruning.specs.Roots use PrunesFrom
-from Rattle.recurred.specs.Lemmas.Outcomes use outcomes_suffice
-from Rattle.recurred.specs.Lemmas.Theorem use keeps_build
-from Rattle.recurred.specs.Recurred use IsPassedOver
-from Rattle.rewrite.specs.Internal.Applied use Applies, all_changed
-from Rattle.rewrite.specs.Internal.Rewrite use IsRewrite
-from Rattle.rewrite.specs.Rewrite use Rewrite
-from Rattle.rewrite_theory.specs.Lemmas.Joining use rewritten_build
+from Rattle.codegen.specs.Internal.Copies use AreListed, CallsLast, last_name
+from Rattle.codegen.specs.Lemmas.Lists use in_mapped, not_some, same_value
+from Rattle.mir.specs.Items use function_of
+from Rattle.rewrite.specs.Internal.Applied use all_exposed
+from Rattle.rewrite.specs.Internal.Rewrite use Describes, Item
+from Rattle.rewrite_theory.specs.Lemmas.Declaring use CanDeclare, Passes, declaring_build
+from Rattle.rewrite_theory.specs.Lemmas.Joining use is_described, nothing
+from RattleDenotation.Context use Context
+from RattleDenotation.Denotation use context_of
+from RattleDenotation.Expressions use read_known
+from RattleInstances.Program use Instances
 from RattleLanguage.Limits use CompilationConfig
-from RattleLemmas.Quantifiers use AllZip
-from RattleMirOptimizer.Operands use EachBy, both_empty, both_next
-from std.List use List, [], map, ◌++◌, ◌∷◌
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Syntax use Function, function, known
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Declarations, lookup
+from RattleLanguage.Value use Callee
+from RattleMirOptimizer.Renaming use known_callee
+from RattleTables.Table use IsIn
+from native.List use get_elem?
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub and_last : {A B : Type 0} {R : A → B → Type 0} {old : List A} {new : List B} (a : A) (b : B)
-    → EachBy R old new
-    → R a b
-    → EachBy R (old ++ [ a ]) (new ++ [ b ])
-and_last _ _ both_empty last = both_next last both_empty
-and_last a b (both_next first rest) last = both_next first (and_last a b rest last)
+reads_terms : (context : Context) (terms : List ℕ)
+    → traverse (read_known context λ _. none) (map known terms)
+      ≡ traverse (lookup context.environment) terms
+reads_terms _ [] = refl
+reads_terms context (_ ∷ rest) = rw (reads_terms context rest)
 
-pub each_of_zip : {A B : Type 0} {R : A → B → Type 0} (old : List A) (new : List B)
-    → AllZip R old new
-    → EachBy R old new
-each_of_zip [] [] _ = both_empty
-each_of_zip [] (_ ∷ _) never = absurd never
-each_of_zip (_ ∷ _) [] never = absurd never
-each_of_zip (_ ∷ old) (_ ∷ new) (first, rest) = both_next first (each_of_zip old new rest)
-
-pub stands_for :
-    {limits : CompilationConfig} {original source applied recurred folded new : List Crate}
-    {rewrites : List Rewrite} {others : List ℕ} (main : ℕ)
-    → IsSourceFor original source
-    → Every (λ (it : Crate). Every (SuitsMain main) it.functions) original
-    → Applies limits source rewrites applied
-    → EachBy IsPassedOver applied recurred
-    → AreFolded recurred folded
-    → PrunesFrom folded main others new
-    → Every IsRewrite rewrites
-    → StandsFor limits original main new
-stands_for {limits} {original} {source} {applied} {recurred} {folded} {new} {rewrites} main
-      is_source suit applies recurs folds prunes are_rewrites =
+describes : {program : Declarations} {callee named : Callee} {f : Function}
+    → program.target ≡ x86_64
+    → CallsLast f callee
+    → {other : Declarations} → Describes other f named
+    → Describes program f callee
+describes {program} {callee} {f = f} is_x86 it written =
+    let name : function written.id (map known written.terms)
+        ≡ function callee.id (map known it.terms) =
+      same_value (sym (ap last_name written.is_call) ∙ it.is_last) in
     record {
-      builds = λ config bytes built.
-          rewritten_build limits config original source applied rewrites main bytes is_source
-            are_rewrites applies (has_signature limits original main suit)
-            (keeps_build limits config (map code_of applied) (map code_of recurred) main bytes
-              (outcomes_suffice limits applied recurred recurs)
-              (keeps_alone limits config recurred folded main bytes folds (
-                rooted_build limits config (map code_of folded) (map code_of new) main bytes
-                  (keeps_roots limits prunes) built)));
+      id = written.id;
+      terms = written.terms;
+      is_call = written.is_call;
+      names =
+          (λ i. bind (context_of program f []) λ context. known_callee context (name i))
+          ∙ (rw (it.values.are_these program is_x86,
+              reads_terms (record { declarations = program; environment = it.values.environment })
+                  it.terms
+                ∙ it.has_arguments));
     }
 
-pub lacks_changed : (more : List Definition) (rewrites : List Rewrite)
-    → Every (λ (it : Rewrite). LacksAll more it.changed) rewrites
-    → LacksAll more (all_changed rewrites)
-lacks_changed _ [] _ = every_none
-lacks_changed more (first ∷ rest) all =
-    every_both (all.each first (inl refl))
-      (lacks_changed more rest (record { each = λ it later. all.each it (inr later) }))
+is_in : {id : ℕ} (all : List ℕ) (index : ℕ) → get_elem? all index ≡ some id → IsIn id all
+is_in [] _ never = absurd (not_some never)
+is_in (_ ∷ _) zero found = inl (cc only (same_value found))
+is_in (_ ∷ rest) (suc index) found = inr (is_in rest index found)
+
+mod _ {limits : CompilationConfig} {original new : List Crate} {main : ℕ}
+    (it : Passes limits original main new)
+    (are_roots : it.others ≡ ids_of (all_exposed it.rewrites)) where
+  can_declare : (instances : Instances)
+      → AreListed (all_exposed it.rewrites) instances
+      → CanDeclare it instances
+  can_declare _ are_listed callee id is_copy =
+      let (own, listed, has_id, calls) = are_listed callee id (is_in _ is_copy.0 is_copy.1) in
+      let (_, _, _, written) = is_described nothing it.are_rewrites it.applies own listed in
+      record {
+        own = own;
+        is_exposed = listed;
+        has_id = has_id;
+        is_kept =
+            coe 0 1 (i. IsIn (has_id i) (sym are_roots i))
+              (in_mapped (λ (item : Item). item.id) own _ listed);
+        describes = describes refl calls written;
+      }
+
+  pub stands_with : StandsWith limits original main it.rewrites new
+  stands_with = record {
+    builds = λ rest config bytes built.
+        declaring_build it rest config _ (can_declare built.instances built.are_listed) bytes
+          built.if_closed;
+  }

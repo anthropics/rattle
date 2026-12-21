@@ -20,9 +20,9 @@
 -- Modified by Anthropic, 2026-12-13
 module
 
-public import X86.Encode.SimdField
+public import X86.Encode.GeneralField
 
-/-! Forms of cryptographic instructions.
+/-! Forms of exchanges and atomic updates.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,59 +30,31 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-/-- `narrow` is the feature for 128 bits, and `wide` for 256-bit VEX and for EVEX. -/
-def blockwise (narrow wide : Feature) : List Encodings :=
-  [sse [narrow], vex128 [narrow, .avx] .wig, vex256 [wide] .wig, evex [wide] .wig .fullMem]
+/-- Opcode 90 is NOP unless a prefix extends its register. -/
+def exchangeWithRax : (sz : Size) → RegMem sz → Reg sz → List Form
+  | sz, .reg left, .low right =>
+    let conditions := if (register left).number % 8 == 0 then [When.noRep, .rexB] else []
+    onlyIf (right == .rax) (wide (fun s => op 0x90 conditions [opSize s, opcodeReg left]) sz)
+  | _, _, _ => []
 
-def galois (w : WBit) (t : TupleType) : List Encodings :=
-  [sse [.gfni], vex [.gfni, .avx] w, evex [.gfni] w t]
+def raoPrefix : RaoOp → MandatoryPrefix
+  | .aadd => .np
+  | .aand => .p66
+  | .aor => .pF2
+  | .axor => .pF3
 
-def cryptoForms : Crypto → List Form
-  | .aes .aesenc x => vector .p66 0x0F38DC (blockwise .aes .vaes) [unmasked x]
-  | .aes .aesenclast x => vector .p66 0x0F38DD (blockwise .aes .vaes) [unmasked x]
-  | .aes .aesdec x => vector .p66 0x0F38DE (blockwise .aes .vaes) [unmasked x]
-  | .aes .aesdeclast x => vector .p66 0x0F38DF (blockwise .aes .vaes) [unmasked x]
-  | .aesimc e dst src =>
-    vector .p66 0x0F38DB [sse [.aes], vex128 [.aes, .avx] .wig] [encoding e, vecReg dst, vecMem src]
-  | .aeskeygenassist e dst src roundConstant =>
-    vector .p66 0x0F3ADF [sse [.aes], vex128 [.aes, .avx] .wig]
-      [encoding e, vecReg dst, vecMem src, imm8 roundConstant]
-  | .sha (.sha1msg .msg1) dst src =>  -- SHA1MSG1
-    vector .np 0x0F38C9 [sse [.sha]] [vecMem src, vecReg dst]
-  | .sha (.sha1msg .msg2) dst src =>  -- SHA1MSG2
-    vector .np 0x0F38CA [sse [.sha]] [vecMem src, vecReg dst]
-  | .sha .sha1nexte dst src => vector .np 0x0F38C8 [sse [.sha]] [vecMem src, vecReg dst]
-  | .sha (.sha256msg .msg1) dst src =>  -- SHA256MSG1
-    vector .np 0x0F38CC [sse [.sha]] [vecMem src, vecReg dst]
-  | .sha (.sha256msg .msg2) dst src =>  -- SHA256MSG2
-    vector .np 0x0F38CD [sse [.sha]] [vecMem src, vecReg dst]
-  | .sha .sha256rnds2 dst src => vector .np 0x0F38CB [sse [.sha]] [vecMem src, vecReg dst]
-  | .sha (.sha1rnds4 stage) dst src =>
-    vector .np 0x0F3ACC [sse [.sha]] [vecMem src, sha1Stage stage, vecReg dst]
-  | .sha512msg .msg1 dst src =>  -- VSHA512MSG1
-    vector .pF2 0x0F38CC [vex256 [.sha512, .avx] .w0] [vecReg dst, vecRm src]
-  | .sha512msg .msg2 dst src =>  -- VSHA512MSG2
-    vector .pF2 0x0F38CD [vex256 [.sha512, .avx] .w0] [vecReg dst, vecRm src]
-  | .sha512rnds2 dst left right =>  -- VSHA512RNDS2
-    vector .pF2 0x0F38CB [vex256 [.sha512, .avx] .w0] [vecReg dst, vvvvVec left, vecRm right]
-  | .sm3 (.msg .msg1) dst left right =>  -- VSM3MSG1
-    vector .np 0x0F38DA [vex128 [.sm3, .avx] .w0] [vecMem right, vecReg dst, vvvvVec left]
-  | .sm3 (.msg .msg2) dst left right =>  -- VSM3MSG2
-    vector .p66 0x0F38DA [vex128 [.sm3, .avx] .w0] [vecMem right, vecReg dst, vvvvVec left]
-  | .sm3 (.rnds2 pair) dst left right =>  -- VSM3RNDS2
-    vector .p66 0x0F3ADE [vex128 [.sm3, .avx] .w0]
-      [vecMem right, imm8 (byte (2 * pair.toNat)), vecReg dst, vvvvVec left]
-  | .sm4 .key4 x =>  -- VSM4KEY4
-    vector .pF3 0x0F38DA [vex [.sm4, .avx] .w0, evex [.sm4, .avx10] .w0 .fullMem] [unmasked x]
-  | .sm4 .rnds4 x =>  -- VSM4RNDS4
-    vector .pF2 0x0F38DA [vex [.sm4, .avx] .w0, evex [.sm4, .avx10] .w0 .fullMem] [unmasked x]
-  | .pclmulqdq x left right =>
-    vector .p66 0x0F3A44 (blockwise .pclmulqdq .vpclmulqdq)
-      [unmasked x, imm8 (byte (left.index + 16 * right.index))]
-  | .gf2p8mulb x => vector .p66 0x0F38CF (galois .w0 .fullMem) [packed vecMem x]
-  | .gf2p8affine .plain x constant =>  -- GF2P8AFFINEQB
-    vector .p66 0x0F3ACE (galois .w1 (.full 8)) [packed vecSource x, imm8 constant]
-  | .gf2p8affine .fieldInverse x constant =>  -- GF2P8AFFINEINVQB
-    vector .p66 0x0F3ACF (galois .w1 (.full 8)) [packed vecSource x, imm8 constant]
+def exchangeForms : Exchange → List Form
+  | .xchg sz left right =>
+    exchangeWithRax sz left right ++ op 0x86 [] [opSizeOrByte sz, exchanged left, reg right]
+  | .xadd sz dst src => op 0x0FC0 [] [opSizeOrByte sz, rmwDest dst, reg src]
+  | .cmpxchg sz dst src => op 0x0FB0 [] [opSizeOrByte sz, rmwDest dst, reg src]
+  | .cmpxchg8b16b .b32 l dst => op 0x0FC7 [.w .size32, .digit 1] [lock l, mem dst]  -- CMPXCHG8B
+  | .cmpxchg8b16b .b64 l dst => op 0x0FC7 [.w .size64, .digit 1] [lock l, mem dst]  -- CMPXCHG16B
+  | .cmpccxadd c sz dst compared addend =>
+    vectorIf [.only64] .p66 0x0F38E0 [vexOrApx [.cmpccxadd] .wig]
+      [cond c, opSize32or64 sz, mem dst, regGpr compared, vvvvGpr addend]
+  | .rao o sz dst src =>
+    withApx 0x0F38FC 0x04FC [.mandatory (raoPrefix o), .has .raoInt]
+      [opSize32or64 sz, mem dst, regGpr src]
 
 end X86.Encode

@@ -1,104 +1,100 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- What a graph means: a function of Mid, and what its numbers stand for.
+//! What lowering gives the optimizer.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌^◌
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.types use At, Atomic as Step-Atomic, Run
-from Rattle.machine.types use Width
-use Rattle.mid.specs.Graph as Mid
-from Rattle.mid.specs.Meaning use meaning
-from Rattle.mid.types use Func
-from Rattle.o3_graph.types use Callee as Row-Callee, Graph, Target
-from Rattle.o3_interface.specs.Names use
-    Action, Atomic, Callee, Names, Place, atomic, atomic_load, barrier, compare_swap, fetch_add,
-    in_register, in_xmm, on_stack, release_store, swap, thread_offset, to_descriptor, to_pointer,
-    to_symbol
-from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
-from Rattle.wide_run.specs.Run use Fun
-from Rattle.x64_refinement.specs.Instructions use
-    R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Rsi, Rsp, Xmm0, Xmm1, Xmm2,
-    Xmm3, Xmm4, Xmm5, Xmm6, Xmm7
-from native.List use get_elem?, get_or, length
-from std.Bool use false
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
+#![targets("x86_64-linux")]
+#![total(derives)]
+#![never_panics]
 
-abbrev pub func_of : Graph → Func
-func_of graph = record {
-  blocks = graph.blocks;
-  nblocks = length graph.blocks;
-  insts = graph.instructions;
-  ninsts = length graph.instructions;
-  operands = graph.operands;
-  noperands = length graph.operands;
-  results = graph.results;
-  nresults = length graph.results;
-  cases = graph.cases;
-  ncases = length graph.cases;
-  classes = graph.classes;
-  nregs = length graph.classes;
-  params = graph.parameters;
-  area = graph.area;
-  full = false;
+use ids::{At, Atomic, Case, Class, Run};
+use machine::Width;
+use mid::{Block, Inst, Operand, Reg};
+use object::Symbol;
+
+/// What a call in Mid stands for. No pass moves a memory access across one.
+#[derive(Clone, Copy)]
+pub enum Target {
+    Symbol(Symbol),
+    /// The function whose descriptor is the last argument.
+    Descriptor,
+    /// The code whose address is the last argument.
+    Code,
+    Atomic(Atomic),
+    ReleaseStore(Width),
+    /// Gives the distance from a thread local's symbol to this thread's copy.
+    ThreadOffset,
+    /// Does nothing, though the optimizer can't tell.
+    Opaque,
+    /// The same, and tells the processor that the thread is spinning.
+    Pause,
 }
 
-abbrev pub mid_of : Graph → Fun
-mid_of graph = meaning (Mid.graph (func_of graph))
+/// Both runs are of `Graph::locations`.
+#[derive(Clone, Copy)]
+pub struct Callee {
+    pub target: Target,
+    pub parameters: Run,
+    pub results: Run,
+    /// Whether nothing in the caller's area is needed once the call starts.
+    pub leaves: bool,
+}
 
--- A number that is out of range means something arbitrary, so the back end has to refuse it.
-abbrev pub place_of : At → Place
-place_of (At.Gpr n) =
-    in_register (
-      get_or [ Rax, Rcx, Rdx, Rbx, Rsp, Rbp, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15 ] n Rsp)
-place_of (At.Xmm n) = in_xmm (get_or [ Xmm0, Xmm1, Xmm2, Xmm3, Xmm4, Xmm5, Xmm6 ] n Xmm7)
-place_of (At.Stack index) = on_stack index
+/// A function in Mid, with the tables of `mid::Func`, and what its numbers stand for.
+#[derive(Drop)]
+pub struct Graph {
+    pub blocks: Vec<Block>,
+    pub instructions: Vec<Inst>,
+    pub operands: Vec<Operand>,
+    pub results: Vec<Reg>,
+    pub cases: Vec<Case>,
+    pub classes: Vec<Class>,
+    pub parameters: Run,
+    pub area: u32,
 
-abbrev pub size_of : Width → ℕ
-size_of Width.W8 = 1
-size_of Width.W16 = 2
-size_of Width.W32 = 4
-size_of Width.W64 = 8
+    /// By `FnId`. The first says where the function's own words travel.
+    pub callees: Vec<Callee>,
+    pub locations: Vec<At>,
+    /// `Inst::Address` counts these from 1, since 0 is the function's constant pool.
+    pub symbols: Vec<Symbol>,
+}
 
-abbrev pub step_action : Step-Atomic → Action
-step_action Step-Atomic.Load = atomic atomic_load 8
-step_action (Step-Atomic.LoadAt w) = atomic atomic_load (size_of w)
-step_action (Step-Atomic.AddAt w) = atomic fetch_add (size_of w)
-step_action (Step-Atomic.SwapAt w) = atomic swap (size_of w)
-step_action (Step-Atomic.CompareSwapAt w) = atomic compare_swap (size_of w)
-step_action Step-Atomic.None = barrier  -- no code, so the back end has to refuse it
+pub const EMPTY: Run = Run { first: 0, len: 0 };
 
-abbrev pub action_of : Target → Action
-action_of (Target.Symbol symbol) = to_symbol symbol
-action_of Target.Descriptor = to_descriptor
-action_of Target.Code = to_pointer
-action_of (Target.Atomic step) = step_action step
-action_of (Target.ReleaseStore w) = atomic release_store (size_of w)
-action_of Target.ThreadOffset = thread_offset
-action_of Target.Opaque = barrier
-action_of Target.Pause = barrier
+impl Graph {
+    pub fn new() -> Graph
+        ensures {
+            (result.blocks ≡ []) × (result.callees ≡ []) × (result.classes ≡ [])
+        }
+    {
+        Graph {
+            blocks: Vec::new(),
+            instructions: Vec::new(),
+            operands: Vec::new(),
+            results: Vec::new(),
+            cases: Vec::new(),
+            classes: Vec::new(),
+            parameters: EMPTY,
+            area: 0,
+            callees: Vec::new(),
+            locations: Vec::new(),
+            symbols: Vec::new(),
+        }
+    }
+}
 
-mod _ (graph : Graph) where
-  abbrev pub places : Run → List Place
-  places run = map place_of (rows graph.locations run)
+pub fn small(number: usize) -> u32
+    ensures { result ≡ number }
+{
+    base::checked::to_u32(number)
+}
 
-  abbrev pub callee_in : Option Row-Callee → Callee
-  callee_in (some row) = record {
-    action = action_of row.target;
-    parameters = places row.parameters;
-    results = places row.results;
-    leaves = row.leaves;
-  }
-  callee_in none = record { action = barrier; parameters = []; results = []; leaves = false }
-
-  abbrev pub callee_of : ℕ → Callee
-  callee_of number = callee_in (get_elem? graph.callees number)
-
-  abbrev pub names_of : Names
-  names_of = record {
-    parameters = (callee_of 0).parameters;
-    results = (callee_of 0).results;
-    callee = callee_of;
-    symbol = λ number. get_or graph.symbols number (Symbol.Runtime Runtime.Panic);
-  }
+pub fn between(start: usize, end: usize) -> Run
+    requires { start ≤ end }
+    ensures { (result.first ≡ start) × (result.len ≡ end - start) }
+{
+    Run {
+        first: small(start),
+        len: small(end - start),
+    }
+}

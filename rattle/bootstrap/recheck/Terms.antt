@@ -1,12 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
--- A list's constructors, with the type written out as a listing has it.
+# caches.sh FOLDER: lists, in order, the caches that `bazel build //FOLDER` left as it proved that program.
 
-from std.List use List, [], ◌∷◌
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source bootstrap/steps.sh
+bin=$(realpath "${BIN:-bazel-bin}")
 
-abbrev pub nil : (A : Type 0) → List A
-nil _ = []
-
-abbrev pub cons : (A : Type 0) → A → List A → List A
-cons _ first rest = first ∷ rest
+ls -d "$bin"/bazel/checked_linux_logic "$bin"/compiler/*logic 2> /dev/null
+for crate in $(crates "$1"); do
+  own=$bin/${crate%:*}/$(name "$crate")
+  # A verdict type checks its own part of each crate of the library.
+  for step in contracts theorem $([[ $crate = library/* ]] || echo typing) verdict; do
+    [ ! -d "$own.$step.cache" ] || echo "$own.$step.cache"
+  done
+done

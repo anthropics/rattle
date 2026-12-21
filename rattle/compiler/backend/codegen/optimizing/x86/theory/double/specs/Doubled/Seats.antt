@@ -1,72 +1,71 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where each register sits, and what is known where a block starts.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.x64_double_theory.specs.Table use entry, nothing, unknown, zero
-from Rattle.x64_halves.types use Fact, Halves, Seat, Value
-from native.Bool use ltb
-from std.Bool use Bool, cond, false, ◌&&◌
-from std.Path use ◌≡◌
+-- The table, and the names of each register.
+from Prim.Native.Nat use ℕ
+from Rattle.x64_double_theory.specs.Doubled.Seats use Plan, old_value, seat_start
+from Rattle.x64_double_theory.specs.Table use Table, nothing, unknown
+from Rattle.x64_halves.types use Halves, Seat, Value
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true
+from std.List use []
 
--- ---- where each register sits, and what is known where a block starts
-pub record Plan : Type 0 where
-  pub old : ℕ  -- the registers of the function before are below this
-  pub new : ℕ  -- the registers of the function after are below this
-  pub of : ℕ → Seat
-  pub facts : ℕ → Fact
-  pub nfacts : ℕ
-  pub numbers : ℕ → ℕ  -- the fact that says what number the register holds, or 512
-  pub known : ℕ → ℕ → Bool  -- whether the fact holds where the block starts
-  -- an old register that is unknown where each block starts, and need not sit where it ends
-  pub local : ℕ → Bool
+-- ---- the table, and the names of each register
+pub record View : Type 0 where
+  pub table : Table
+  pub before : ℕ → Halves
+  pub after : ℕ → Halves
 
--- an old register sits alone, or in a pair that names each other; a pair is of virtual registers
-abbrev pub SeatFits : Plan → ℕ → Seat → Type 0
-SeatFits P n Seat.Alone = Unit {0}
-SeatFits P n (Seat.Low h) = (32 ≤ n) × (h < P.old) × (P.of h ≡ Seat.High n)
-SeatFits P n (Seat.High l) = (32 ≤ n) × (l < P.old) × (P.of l ≡ Seat.Low n)
-SeatFits P n (Seat.Twice a k) = ⊥
-SeatFits P n Seat.New = ⊥
+unfoldable pub at : {A : Type 0} → (ℕ → A) → ℕ → A → ℕ → A
+at f x v = λ y. cond (eqb y x) v (f y)
 
-abbrev pub SeatNew : Plan → ℕ → Seat → Type 0
-SeatNew P n Seat.Alone = ⊥
-SeatNew P n (Seat.Low h) = ⊥
-SeatNew P n (Seat.High l) = ⊥
-SeatNew P n (Seat.Twice a k) =
-    (a < P.old) × (k < P.nfacts) × (P.facts k ≡ Fact.Twice (record { n = a }) (record { n = n }))
-SeatNew P n Seat.New = Unit {0}
+-- what a vector register holds, in the function before or the one after
+abbrev pub read_of : View → Bool → ℕ → Value
+read_of σ true x = (σ.before x).low
+read_of σ false x = (σ.after x).low
 
--- the fact says that the register holds 0
-abbrev pub Says : Fact → ℕ → Type 0
-Says (Fact.Twice a w) n = ⊥
-Says (Fact.Zero a) n = a ≡ record { n = n }
+abbrev pub with_table : View → Table → View
+with_table σ t = record { table = t; before = σ.before; after = σ.after }
 
-pub record Seated (P : Plan) : Type 0 where
-  pub real : 32 ≤ P.old
-  pub within : P.old ≤ P.new
-  pub apart : (n : ℕ) → n < P.old → SeatFits P n (P.of n)
-  pub added : (n : ℕ) → P.old ≤ n → n < P.new → SeatNew P n (P.of n)
-  pub numbers : (n : ℕ)
-      → n < P.old
-      → P.numbers n < 512
-      → (P.numbers n < P.nfacts) × Says (P.facts (P.numbers n)) n
-  pub few : P.nfacts ≤ 512
-  pub kept : (n : ℕ) → n < 32 → P.local n ≡ false
+abbrev pub set_both_before : View → ℕ → Value → Value → View
+set_both_before σ x l h = record {
+  table = σ.table;
+  before = at σ.before x (record { low = l; high = h });
+  after = σ.after;
+}
 
-abbrev pub is_known : Plan → ℕ → ℕ → Bool
-is_known P b k = P.known b k
+abbrev pub set_before : View → ℕ → Value → View
+set_before σ x v = set_both_before σ x v unknown
 
--- what the register of the function before holds where the block starts
-abbrev pub old_value : Plan → ℕ → ℕ → Value
-old_value P b x =
-    cond (P.local x) unknown
-      (cond (ltb (P.numbers x) 512 && is_known P b (P.numbers x)) zero (entry x))
+abbrev pub set_after : View → ℕ → Value → Value → View
+set_after σ x l h = record {
+  table = σ.table;
+  before = σ.before;
+  after = at σ.after x (record { low = l; high = h });
+}
 
-abbrev pub seat_start : Plan → ℕ → ℕ → Seat → Halves
-seat_start P b x Seat.Alone = record { low = old_value P b x; high = unknown }
-seat_start P b x (Seat.Low h) = record { low = old_value P b x; high = old_value P b h }
-seat_start P b x (Seat.High l) = nothing
-seat_start P b x (Seat.Twice a k) =
-    cond (is_known P b k) (record { low = old_value P b a; high = old_value P b a }) nothing
-seat_start P b x Seat.New = nothing
+abbrev pub start : Plan → ℕ → View
+start P b = record {
+  table = record { rows = []; fresh = 0 };
+  before = λ x. cond (ltb x P.old) (record { low = old_value P b x; high = unknown }) nothing;
+  after = λ x. cond (ltb x P.new) (seat_start P b x (P.of x)) nothing;
+}
+
+-- what stands in the register's seat in the function after
+abbrev pub seat_value : View → ℕ → Seat → Value
+seat_value σ x (Seat.High l) = (σ.after l).high
+seat_value σ x Seat.Alone = (σ.after x).low
+seat_value σ x (Seat.Low h) = (σ.after x).low
+seat_value σ x (Seat.Twice a k) = (σ.after x).low
+seat_value σ x Seat.New = (σ.after x).low
+
+abbrev pub seated : Plan → View → ℕ → Value
+seated P σ x = seat_value σ x (P.of x)
+
+-- the seat takes a new name
+abbrev pub set_seat : View → ℕ → Seat → Value → View
+set_seat σ x (Seat.High l) v = set_after σ l (σ.after l).low v
+set_seat σ x Seat.Alone v = set_after σ x v (σ.after x).high
+set_seat σ x (Seat.Low h) v = set_after σ x v (σ.after x).high
+set_seat σ x (Seat.Twice a k) v = set_after σ x v (σ.after x).high
+set_seat σ x Seat.New v = set_after σ x v (σ.after x).high

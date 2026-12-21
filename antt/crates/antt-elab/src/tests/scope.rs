@@ -1,3869 +1,4259 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Scope-checking tests (spec §3): names to binders and globals, operators and
-//! left-hand sides through their declared fixities, patterns, the resolution table — driven by
-//! a fake session that admits every group by handing out fresh global ids.
+//! `search L` (spec §4.13), end to end.
 
-use crate::ast::*;
-use crate::parse_file;
-use crate::scope::*;
-use crate::token::TokIx;
-use antt_text::atoms::Unmarked;
+use crate::elab::error::ElabErrorKind as EK;
+use crate::session::{Checked, Status, check_file};
 
-/// Admits everything: a function becomes a `Def`, a data declaration a `Sort` and its
-/// constructors, a record a `Record` and its fields. The same walk as `session.rs`'s syntactic
-/// admitter, kept separate as the scope checker's own oracle (these tests also import names,
-/// which the session does not do yet). The clause compiler's tests drive it too.
-pub(super) struct FakeSession {
-    pub(super) file: FileId,
+fn with<R: Send + 'static>(src: &str, f: impl FnOnce(&Checked) -> R + Send + 'static) -> R {
+    let src = src.to_string();
+    antt_terms::with_large_stack(move |_| f(&check_file(&src, antt_terms::StackBudget::UNLIMITED)))
 }
 
-thread_local! {
-    /// What [`FakeSession`] says of the `open` line that it was offered last: for each name the last field so labeled.
-    static FIELDS_OPENED: std::cell::RefCell<Option<FieldsOpened>> = const { std::cell::RefCell::new(None) };
-    /// The tokens of the text that was scoped last, with those that the scope check made: the labels of `r.f`.
-    static LAST_SCOPED: std::cell::RefCell<Option<crate::token::Tokens>> = const { std::cell::RefCell::new(None) };
+/// (status, first error kind, first error message: what was found and then the advice, as antt prints them) of declaration `n`.
+fn verdict(c: &Checked, n: &str) -> (Status, Option<EK>, String) {
+    let d = (c.decls.iter().find(|d| d.name == n)).unwrap_or_else(|| panic!("no report for {n}"));
+    let first = d.errors.first();
+    (
+        d.status,
+        first.map(|e| e.kind.clone()),
+        first
+            .map(|e| crate::message::antt_syntax::message(&e.message))
+            .unwrap_or_default(),
+    )
 }
 
-impl Admit for FakeSession {
-    fn fields_of_the_open(&mut self) -> Option<FieldsOpened> {
-        FIELDS_OPENED.take()
+/// The matter of declaration `n`'s first error, as the report writes it.
+fn data(c: &Checked, n: &str) -> String {
+    let d = (c.decls.iter().find(|d| d.name == n)).unwrap_or_else(|| panic!("no report for {n}"));
+    let mut o = serde_json::json!({});
+    crate::report::matter_json(&mut o, &d.errors[0].message, &|_| serde_json::Value::Null);
+    o.to_string()
+}
+
+/// The steps of the own work of `d`'s dearest call, in which its bounds are stated; 0 if the declaration is cheap.
+pub(super) fn own_steps(d: &crate::session::DeclReport) -> u64 {
+    d.spent
+        .as_ref()
+        .and_then(|it| it.tactic_calls.first())
+        .map_or(0, |it| it.steps)
+}
+
+/// How many searches of the kind `form` the refusal of `d` lists as made.
+pub(super) fn passes_told(d: &crate::session::DeclReport, form: &str) -> usize {
+    let mut o = serde_json::json!({});
+    for e in d.errors.iter().take(1) {
+        crate::report::matter_json(&mut o, &e.message, &|_| serde_json::Value::Null);
     }
-
-    fn admit(
-        &mut self,
-        s: Toks<'_>,
-        globals: &mut GlobalTable,
-        g: &Scoped,
-    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
-        if let ScopedKind::Open { names, .. } = &g.kind {
-            let field = |n: &OpenedName| {
-                let at = (globals.entries.iter()).rposition(|e| {
-                    matches!(e.kind, GlobalKind::Field { .. }) && e.name == s.text(n.field)
-                });
-                let row = at.map(|at| GlobalId(at as u32));
-                let labels = Vec::new();
-                FieldOpened {
-                    row,
-                    labels,
-                    fixity: None,
-                }
-            };
-            FIELDS_OPENED.set(Some(names.iter().map(field).collect()));
-        }
-        let mut out = Vec::new();
-        let file = self.file;
-        let mut add = |tok: TokIx, kind: GlobalKind, globals: &mut GlobalTable| {
-            let e = GlobalEntry {
-                name: s.text(tok).to_string(),
-                kind,
-                site: Site {
-                    file,
-                    span: s.span(tok),
-                },
-            };
-            let id = globals.push(e);
-            out.push((tok, id));
-            id
-        };
-        fn walk(
-            g: &Scoped,
-            add: &mut dyn FnMut(TokIx, GlobalKind, &mut GlobalTable) -> GlobalId,
-            globals: &mut GlobalTable,
-        ) {
-            match &g.kind {
-                ScopedKind::Function { name, .. } => {
-                    add(*name, GlobalKind::Def, globals);
-                }
-                ScopedKind::Data(d) => {
-                    let sort = add(d.name, GlobalKind::Sort, globals);
-                    for c in &d.cons {
-                        for &n in &c.names {
-                            add(n, GlobalKind::Con { sort }, globals);
-                        }
-                    }
-                }
-                ScopedKind::Record(r) => {
-                    let rec = add(r.name, GlobalKind::Record, globals);
-                    for (k, (f, _)) in r.fields.iter().enumerate() {
-                        add(
-                            *f,
-                            GlobalKind::Field {
-                                record: rec,
-                                index: k as u32,
-                                fixity: r.field_fixities[k],
-                                public: r.field_public[k],
-                                opened: r.opened(k),
-                            },
-                            globals,
-                        );
-                    }
-                }
-                ScopedKind::Mutual(ms) => {
-                    for m in ms {
-                        walk(m, add, globals);
-                    }
-                }
-                ScopedKind::Ruleset { name, .. } => {
-                    add(*name, GlobalKind::Set, globals);
-                }
-                ScopedKind::Open { defines, .. } => {
-                    if let Some(name) = defines {
-                        add(*name, GlobalKind::Def, globals);
-                    }
-                }
-            }
-        }
-        walk(g, &mut add, globals);
-        Ok(out)
-    }
+    let passes = o["matter"]["found"]["searched"]["passes"].as_array();
+    let made = |it: &&serde_json::Value| it["form"] == form && !it["ended"].is_null();
+    passes.into_iter().flatten().filter(made).count()
 }
 
-pub(super) fn scope(src: &str) -> Result<(Vec<Scoped>, Vec<Resolution>, GlobalTable), String> {
-    let (toks, cst) =
-        parse_file(src, antt_terms::StackBudget::UNLIMITED).map_err(|e| e.render(src))?;
-    let mut globals = GlobalTable::default();
-    let mut s = Scoper::new(
-        src,
-        &toks,
-        &cst,
-        FileId(0),
-        &mut globals,
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    let mut sess = FakeSession { file: FileId(0) };
-    let groups = s
-        .file(&cst.file, &mut sess)
-        .map_err(|e| format!("{}: {}", e.span.start, e.message.finding()))?;
-    // a group's scope error no longer stops the file; for these tests the first one recorded is
-    // the file's error all the same
-    if let Some(e) = s.errors.first() {
-        return Err(format!("{}: {}", e.span.start, e.message.finding()));
-    }
-    let res = s.finish();
-    LAST_SCOPED.set(Some(toks));
-    Ok((groups, res, globals))
-}
+const PRE: &str = r#"data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-fn scope_err(src: &str) -> String {
-    match scope(src) {
-        Err(e) => e,
-        Ok(_) => panic!("expected a scope error for:\n{src}"),
-    }
-}
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-/// Every scope error the file's groups recorded, in order (the file goes on after each).
-fn scope_errs(src: &str) -> Vec<String> {
-    let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-    let mut globals = GlobalTable::default();
-    let mut s = Scoper::new(
-        src,
-        &toks,
-        &cst,
-        FileId(0),
-        &mut globals,
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    let mut sess = FakeSession { file: FileId(0) };
-    if let Err(e) = s.file(&cst.file, &mut sess) {
-        return vec![e.message.finding()];
-    }
-    s.errors.iter().map(|e| e.message.finding()).collect()
-}
+infix 4 ◌≤◌
+data ◌≤◌ : ℕ → ℕ → Type 0 where
+  z≤ : (n : ℕ) → zero ≤ n
+  s≤ : (m n : ℕ) → m ≤ n → suc m ≤ suc n
 
-/// What a dotted name is told that may be meant for a module's whole path and leads nowhere. In a text that the loader has looked through
-/// ([`Scoper::with_mentioned`]): that no module is found by the path, and how such a path is made; of the file's own module, that no such name is declared
-/// above. In any other text, the older advice: a `use` line has to name the module; and there the own module's path is not read.
-/// After `unfold` and on an `unfolding` line the first kind of text gets the same advice, and the other kind none: nothing was fetched for it.
+≤-zero : (n : ℕ) → zero ≤ n
+≤-zero n = z≤ n
+
+≤-suc : (m n : ℕ) → m ≤ n → suc m ≤ suc n
+≤-suc m n h = s≤ m n h
+
+≤-refl : (n : ℕ) → n ≤ n
+≤-refl zero = z≤ zero
+≤-refl (suc n) = s≤ n n (≤-refl n)
+
+≤-step : (m n : ℕ) → m ≤ n → m ≤ suc n
+≤-step zero n h = z≤ (suc n)
+≤-step (suc m) zero h = elim h [ ]
+≤-step (suc m) (suc n) (s≤ _ _ h) = s≤ m (suc n) (≤-step m n h)
+
+≤-trans : (a b c : ℕ) → a ≤ b → b ≤ c → a ≤ c
+≤-trans zero b c p q = z≤ c
+≤-trans (suc a) zero c p q = elim p [ ]
+≤-trans (suc a) (suc b) zero p q = elim q [ ]
+≤-trans (suc a) (suc b) (suc c) (s≤ _ _ p) (s≤ _ _ q) = s≤ a c (≤-trans a b c p q)
+
+suc-path : (m n : ℕ) → m ≡ n → suc m ≡ suc n
+suc-path m n p = λ i. suc (p i)
+"#;
+
+/// What `search` proves: by a hypothesis, by a listed term, by `refl`, by lemmas applied backward (abstract ones too), their
+/// premises proved in turn; a function type is entered; a lemma that ends in a path is applied whole; a set's members are rules.
+/// A hypothesis counts whether or not it is listed.
 #[test]
-fn a_path_that_leads_nowhere_is_told_by_whether_the_loader_has_looked() {
-    let told = |scanned: bool, src: &str| {
-        let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-        let mut globals = GlobalTable::default();
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        let mut s = Scoper::new(src, &toks, &cst, FileId(0), &mut globals, stack).named("lib.Own");
-        if scanned {
-            s = s.with_mentioned(Vec::new());
-        }
-        let mut sess = FakeSession { file: FileId(0) };
-        s.file(&cst.file, &mut sess).expect("the file goes on");
-        s.errors[0].message.clone()
-    };
-    // (the clause on a whole path, as data: in the finding of a term's name, or as an entry behind the refusal of a name on a line)
-    use crate::matter::scope::{Finding, FurtherOfADottedName, WholePath};
-    use crate::matter::{Added, Matter};
-    let clause = |message: &crate::message::Message| -> Option<WholePath> {
-        let Some(Matter::Scope(finding)) = message.matter() else {
-            panic!("no matter: {message}")
-        };
-        match (&**finding, message.added()) {
-            (Finding::NothingBeforeTheDotIsInScope { what }, []) => match &what.further {
-                FurtherOfADottedName::MayBeAWholePath { path } => Some((**path).clone()),
-                other => panic!("{other:?}"),
-            },
-            (Finding::NotInScope { .. }, [Added::OfAWholePath { path }]) => Some((**path).clone()),
-            (Finding::NotInScope { .. }, []) => None,
-            other => panic!("{other:?}"),
-        }
-    };
-    let spelled = |item: &crate::matter::NamedItem| item.spelled().to_string();
-    match clause(&told(true, "t : Type 1\nt = lib.Nope.x\n")) {
-        Some(WholePath::OfNoModule { path }) => assert_eq!(spelled(&path), "lib.Nope"),
-        other => panic!("{other:?}"),
-    }
-    for (src, is_hidden) in [
-        (
-            "it : Type 1\nit = Type 0\n\nt : Type 1\nt = lib.Own.it\n",
-            false,
-        ),
-        (
-            "it : Type 1\nit = Type 0\n\nt : Type 1 → Type 1\nt it = lib.Own.it\n",
-            true,
-        ),
-    ] {
-        match clause(&told(false, src)) {
-            Some(WholePath::OfTheModuleAtHand { item, hidden }) => {
-                assert_eq!((&*spelled(&item), hidden), ("it", is_hidden), "{src}")
-            }
-            other => panic!("{src}: {other:?}"),
-        }
-    }
-    // (the branch where something else of that name hides the item: no other test spells it whole)
-    assert!(
-        told(false, "it : Type 1\nit = Type 0\n\nt : Type 1 → Type 1\nt it = lib.Own.it\n")
-            .to_string()
-            .ends_with("this module's own path cannot stand in a term: `it` is declared in this module, but here another `it` hides it (a variable, a `where`-bound function or a name that an `open` line brings): give that one another name, and write `it`"),
-    );
-    // (the line's own name is free; it is taken; it is also the path's first name)
-    for (src, whole, line_as, last, taken, first_is_last) in [
-        (
-            "t : Type 1\nt = lib.Nope.x\n",
-            "lib.Nope",
-            None,
-            "Nope",
-            false,
-            false,
-        ),
-        (
-            "Nope : Type 1\nNope = Type 0\n\nt : Type 1\nt = lib.Nope.x\n",
-            "lib.Nope",
-            Some("X"),
-            "Nope",
-            true,
-            false,
-        ),
-        (
-            "t : Type 1\nt = lib.lib.x\n",
-            "lib.lib",
-            None,
-            "lib",
-            false,
-            true,
-        ),
-    ] {
-        match clause(&told(false, src)) {
-            Some(WholePath::WantsALine {
-                path,
-                item,
-                add,
-                last_name,
-                last_name_is_taken,
-                first_name_is_the_last,
-            }) => {
-                assert_eq!(
-                    (&*spelled(&path), &*spelled(&item), &*spelled(&last_name)),
-                    (whole, "x", last),
-                    "{src}"
-                );
-                assert_eq!(
-                    (&*add.module, add.renamed.as_deref()),
-                    (whole, line_as),
-                    "{src}"
-                );
-                assert_eq!(
-                    (last_name_is_taken, first_name_is_the_last),
-                    (taken, first_is_last),
-                    "{src}"
-                );
-            }
-            other => panic!("{src}: {other:?}"),
-        }
-    }
-    assert!(
-        told(false, "Nope : Type 1\nNope = Type 0\n\nt : Type 1\nt = lib.Nope.x\n")
-            .to_string()
-            .ends_with("names the module; `Nope` means something else here, so choose a name that is free here, say `X`: add `use lib.Nope as X`, and write `X.x` or the path as it stands"),
-    );
-    assert!(
-        told(false, "t : Type 1\nt = lib.lib.x\n")
-            .to_string()
-            .ends_with("names the module: add `use lib.lib`, and write `lib.x`"),
-    );
-    for src in [
-        "t : Type 1\nt = unfold lib.Nope.x in Type 0\n",
-        "t : Type 1\nunfolding lib.Nope.x\nt = Type 0\n",
-    ] {
-        match clause(&told(true, src)) {
-            Some(WholePath::OfNoModule { path }) => assert_eq!(spelled(&path), "lib.Nope", "{src}"),
-            other => panic!("{src}: {other:?}"),
-        }
-        assert_eq!(clause(&told(false, src)), None, "{src}");
-    }
-    let told = |scanned: bool, src: &str| told(scanned, src).to_string();
-    let found = "`lib.Nope.x`: no module, record or data type `lib.Nope` is in scope; ";
-    assert_eq!(
-        told(true, "t : Type 1\nt = lib.Nope.x\n"),
-        format!(
-            "{found}no module is found by the path `lib.Nope`: a path begins with a `mod` child of this module, with a module that a `use` line brings, or with the name of this file's library or of a library that it declares as a dependency, and goes down by `mod` lines"
-        )
-    );
-    assert!(
-        told(
-            true,
-            "t : Type 1\nt = lib.Own.later\n\nlater : Type 1\nlater = Type 0\n"
-        )
-        .starts_with("`lib.Own.later`: no `later` is declared above this line in this module"),
-    );
-    assert!(
-        told(
-            false,
-            "it : Type 1\nit = Type 0\n\nt : Type 1\nt = lib.Own.it\n"
-        )
-        .ends_with("this module's own path cannot stand in a term: `it` is declared in this module: write `it`"),
-    );
-    assert!(
-        told(false, "t : Type 1\nt = lib.Nope.x\n")
-            .ends_with("only if a `use` line of this file names the module: add `use lib.Nope`, and write `Nope.x` or the path as it stands"),
-    );
-    for src in [
-        "t : Type 1\nt = unfold lib.Nope.x in Type 0\n",
-        "t : Type 1\nunfolding lib.Nope.x\nt = Type 0\n",
-    ] {
-        assert!(
-            told(true, src).starts_with(
-                "`lib.Nope.x` is not in scope; no module is found by the path `lib.Nope`: "
-            ),
-            "{src}"
-        );
-        assert_eq!(told(false, src), "`lib.Nope.x` is not in scope", "{src}");
-    }
-}
-
-/// Which tree a file's own whole path makes. Where a `mod _` block that is still open declares the item, it is the head that means the
-/// item as other modules see it, shown `^f` here. Anywhere else the place shares no block with the item, and the tree is the bare name's, `f`. A `ruleset` takes
-/// nothing of its blocks. A projection function or a derived definition goes by the block of its record or data type; a point constructor takes nothing of the blocks.
-#[test]
-fn an_own_path_makes_the_bare_names_tree_where_no_open_block_declares_the_item() {
-    let src = "top : Type 1\ntop = Type 0\n\n\
-               at-the-top : Type 1\nat-the-top = lib.Own.top\n\n\
-               mod _ (A : Type 0) where\n\
-               \x20 f : Type 1\n  f = Type 0\n\n\
-               \x20 ruleset S = (f)\n\n\
-               \x20 of-the-file : Type 1\n  of-the-file = lib.Own.top\n\n\
-               \x20 in-its-block : Type 0 → Type 1\n  in-its-block = lib.Own.f\n\n\
-               \x20 ruleset T = (lib.Own.S)\n\n\
-               \x20 data N : Type 0 where\n    z : N\n\n\
-               \x20 record R : Type 0 where\n    p : A\n\n\
-               \x20 derived-in-its-block : Type 1\n  derived-in-its-block = lib.Own.N.no_confusion\n\n\
-               \x20 projection-in-its-block : Type 1\n  projection-in-its-block = lib.Own.R.p\n\n\
-               \x20 constructor-in-its-block : Type 1\n  constructor-in-its-block = lib.Own.N.z\n\n\
-               \x20 mod _ (B : Type 0) where\n    g : Type 1\n    g = Type 0\n\n\
-               \x20   of-the-outer : Type 0 → Type 1\n    of-the-outer = lib.Own.f\n\n\
-               \x20 of-the-closed-inner : Type 0 → Type 0 → Type 1\n  of-the-closed-inner = lib.Own.g\n\n\
-               after-its-block : Type 0 → Type 1\nafter-its-block = lib.Own.f\n\n\
-               derived-after-its-block : Type 1\nderived-after-its-block = lib.Own.N.no_confusion\n\n\
-               projection-after-its-block : Type 1\nprojection-after-its-block = lib.Own.R.p\n\n\
-               mod _ (C : Type 0) where\n  in-another-block : Type 0 → Type 1\n  in-another-block = lib.Own.f\n";
-    let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-    let mut globals = GlobalTable::default();
-    let stack = antt_terms::StackBudget::UNLIMITED;
-    let mut s = Scoper::new(src, &toks, &cst, FileId(0), &mut globals, stack)
-        .named("lib.Own")
-        .with_mentioned(Vec::new());
-    let mut sess = FakeSession { file: FileId(0) };
-    let groups = s.file(&cst.file, &mut sess).expect("the file goes on");
-    let errors: Vec<String> = s.errors.iter().map(|e| e.message.to_string()).collect();
-    assert_eq!(errors, Vec::<String>::new());
-    drop(s);
-    let txt = |t: TokIx| toks.text(src, t).to_string();
-    let body = |name: &str| {
-        let g = fun(&groups, name, &txt);
-        show(&globals, src, &g.ast, clauses_of(g)[0].body)
-    };
-    for (name, tree) in [
-        ("at-the-top", "top"),
-        ("of-the-file", "top"),
-        ("in-its-block", "^f"),
-        ("of-the-outer", "^f"),
-        ("of-the-closed-inner", "^g"),
-        ("after-its-block", "f"),
-        ("in-another-block", "f"),
-        ("derived-in-its-block", "^N.NoConfusionFn"),
-        ("projection-in-its-block", "^p"),
-        ("constructor-in-its-block", "z"),
-        ("derived-after-its-block", "N.NoConfusionFn"),
-        ("projection-after-its-block", "p"),
-    ] {
-        assert_eq!(body(name), tree, "{name}");
-    }
-    // (the entry of the set `T`, inside the block that declares `S`)
-    let set = (groups.iter())
-        .find(|g| matches!(&g.kind, ScopedKind::Ruleset { name, .. } if txt(*name) == "T"))
-        .expect("the set");
-    let heads: Vec<&Head> = (0..set.ast.len() as u32)
-        .filter_map(|k| match set.ast.get(TmRef(k)) {
-            Tm::Head(h) => Some(h),
-            _ => None,
-        })
-        .collect();
-    assert!(matches!(heads[..], [Head::Global(..)]), "{heads:?}");
-}
-
-/// A reading that goes on ([`Scoper::reading_on`]) lists every dotted name that it reads as a path ([`Scoper::paths`]) with no module's table at
-/// hand. So a path whose module is still to be fetched hides none of the paths behind it, wherever it stands: in a term, on an
-/// `unfolding` line, at the head of a pattern, on an `open` line. What is no path is not listed. The one exception here: a probe's contents are
-/// left at the first refusal, as the check that elaborates leaves them.
-#[test]
-fn a_reading_that_goes_on_lists_every_path_with_no_table_at_hand() {
-    let paths = |src: &str| -> Vec<String> {
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        let (toks, cst) = parse_file(src, stack).expect("parses");
-        let mut globals = GlobalTable::default();
-        let mut s = Scoper::new(src, &toks, &cst, FileId(0), &mut globals, stack)
-            .named("lib.Own")
-            .with_mentioned(Vec::new())
-            .reading_on();
-        s.file(&cst.file, &mut NamesOnly::new(FileId(0)))
-            .expect("the file goes on");
-        let written = |p: PathRead| match p.rooted {
-            true => format!("package.{}", p.names),
-            false => p.names,
-        };
-        // (each once, at its first reading: an `open` line that is refused is walked once more when its names are entered)
-        let mut listed: Vec<String> = Vec::new();
-        for path in s.paths().into_iter().map(written) {
-            if !listed.contains(&path) {
-                listed.push(path);
-            }
-        }
-        listed
-    };
-    for (what, src, listed) in [
-        (
-            "a term",
-            "t : lib.A.T\nt = lib.B.f lib.C.x (lib.D.g nope lib.E.y)\n",
-            &["lib.A.T", "lib.B.f", "lib.C.x", "lib.D.g", "lib.E.y"][..],
-        ),
-        (
-            "binders, a let and a where block",
-            "t : (x : lib.A.T) → lib.B.U\nt = λ x. let y = lib.C.c in g lib.D.d\n  where\n    g : lib.E.V\n    g = lib.F.e\n",
-            &[
-                "lib.A.T", "lib.B.U", "lib.E.V", "lib.F.e", "lib.C.c", "lib.D.d",
-            ],
-        ),
-        (
-            "an unfolding line, and the body below it",
-            "h : Type 1\nunfolding lib.X.DD.p lib.Y.q\nh = unfold lib.Z.r in lib.D.y\n",
-            &["lib.X.DD.p", "lib.Y.q", "lib.Z.r", "lib.D.y"],
-        ),
-        (
-            "the head of a pattern, and the clauses below it",
-            "f : lib.A.T → Type 1\nf (lib.B.c x) = lib.C.g x\nf lib.B.d = lib.E.y\n",
-            &["lib.A.T", "lib.B.c", "lib.C.g", "lib.B.d", "lib.E.y"],
-        ),
-        (
-            "an open line, and what uses its names",
-            "open lib.P.r use f\n\nt : Type 1\nt = lib.Q.g f\n",
-            &["lib.P.r", "lib.Q.g"],
-        ),
-        (
-            "a data type, a record and a mutual block",
-            "data D : lib.A.T where\n  c : lib.B.U → D\n\nrecord R : Type 1 where\n  f : lib.C.V\n\nmutual\n  a : lib.E.W\n  a = b lib.F.x\n  b : Type 1\n  b = lib.G.y\n",
-            &[
-                "lib.A.T", "lib.B.U", "lib.C.V", "lib.E.W", "lib.F.x", "lib.G.y",
-            ],
-        ),
-        (
-            "what is refused in a pattern is a plain name",
-            "f : Type 1 → Type 1\nf a__b = lib.A.x\n",
-            &["lib.A.x"],
-        ),
-        (
-            "the cases of an elim",
-            "f : lib.A.T → Type 1\nf = λ x. elim x [ lib.B.c y ↦ lib.C.g y | lib.B.d ↦ lib.E.z ]\n",
-            &["lib.A.T", "lib.B.c", "lib.C.g", "lib.B.d", "lib.E.z"],
-        ),
-        (
-            "a mutual block with a line of its own, of which nothing is resolved",
-            "unfoldable abbrev mutual\n  unfolding lib.Y.q\n  a : lib.A.T\n  a = lib.B.x\n",
-            &["lib.Y.q", "lib.A.T", "lib.B.x"],
-        ),
-        (
-            "behind the keyword",
-            "t : Type 1 → Type 1\nt lib = package.lib.A.x\n",
-            &["package.lib.A.x"],
-        ),
-        (
-            "under a nearer binding of its first name a dotted name is no path",
-            "data own : Type 0 where\n  c : own\n\nt : Type 1 → Type 1\nt lib = lib.f own.c\n",
-            &[],
-        ),
-        (
-            "a probe's contents, up to the first refusal, which here is that of the first path: the second is listed once the first has its table",
-            "t : Type 1\nt = {! lib.A.x lib.B.y !}\n\nu : Type 1\nu = lib.C.z\n",
-            &["lib.A.x", "lib.C.z"],
-        ),
-    ] {
-        assert_eq!(paths(src), listed, "{what}:\n{src}");
-    }
-}
-
-/// Over a whole file the walks over the operator index are charged a bounded number of steps per byte,
-/// and there are walks besides the first and the last, but far fewer than sequences. Each text makes
-/// one thing that a walk visits many or long, so a charge that is lost shows as too many walks.
-#[test]
-fn the_walks_over_the_operator_index_are_paid_for_by_what_is_read() {
-    let n = 2_000;
-    let head = "data N : Type 0 where\n  z : N\n\n";
-    let each = |f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<String>();
-    let declared = each(&|k| {
-        format!(
-            "infixl 20 ◌o{k}◌\nabbrev ◌o{k}◌ : N → N → N\n◌o{k}◌ = λ x y. x\n\nabbrev u{k} : N\nu{k} = z o{k} z\n\n"
-        )
-    });
-    let sharing = each(&|k| format!("abbrev ◌o◌a{k}_ : N → N → N → N\n◌o◌a{k}_ = λ x y w. x\n\n"));
-    let nested = each(&|k| format!("λ ◌a{k}_. z ("));
-    let records = each(&|k| format!("record R{k} : Type 1 where\n  f : Type 0\n\n"));
-    let group = each(&|k| format!("  g{k} : N\n  g{k} = z\n"));
-    let sequences = each(&|_| "(λ ◌b◌. z) ".to_string());
-    let uses = format!("abbrev f : N\nf = z {sequences}\n");
-    let (long, many) = ("a".repeat(10 * n), "◌a".repeat(n / 10));
-    for (what, src) in [
-        ("operators declared", format!("{head}{declared}")),
-        ("operators that share a part", format!("{head}{sharing}")),
-        (
-            "operator-named binders nested",
-            format!("{head}abbrev f : N\nf = {nested}z{}\n", ")".repeat(n)),
-        ),
-        ("names of a block", records),
-        ("members of a group", format!("{head}mutual\n{group}")),
-        ("imports", format!("{head}{uses}")),
-        (
-            "binders with no name",
-            format!(
-                "{head}abbrev f : N\nf = λ {}. z {sequences}\n",
-                "_ ".repeat(10 * n)
-            ),
-        ),
-        (
-            "a long name part",
-            format!("{head}abbrev _{long}_ : N\n_{long}_ = z\n\n{uses}"),
-        ),
-        (
-            "many name parts",
-            format!("{head}{many}_ : N\n{many}_ = z\n\n{uses}"),
-        ),
-    ] {
-        antt_terms::with_large_stack(move |_| {
-            let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-            let mut globals = GlobalTable::default();
-            let site = Site {
-                file: FileId(9),
-                span: crate::span::Span::at(0),
-            };
-            let imported = globals.push(GlobalEntry {
-                name: "i".into(),
-                kind: GlobalKind::Def,
-                site,
-            });
-            let mut s = Scoper::new(
-                &src,
-                &toks,
-                &cst,
-                FileId(0),
-                &mut globals,
-                antt_terms::StackBudget::UNLIMITED,
-            );
-            for k in 0..if what == "imports" { 10 * n } else { 0 } {
-                s.import(Import {
-                    own: Default::default(),
-                    passes: Default::default(),
-                    spelling: format!("i{k}"),
-                    global: imported,
-                    fixity: None,
-                    public: true,
-                    unfold: true,
-                });
-            }
-            s.file(&cst.file, &mut FakeSession { file: FileId(0) })
-                .expect("scopes");
-            assert!(s.errors.is_empty(), "{what}: {:?}", s.errors.first());
-            // (Each walk except the last two is paid for by the items read after it, and an item is at
-            // least a byte. A walk costs a few steps per byte of the names in scope, except the name
-            // of many parts, charged its length once per part, and the imports, which are no text.)
-            let unpaid = match what {
-                "many name parts" => (n as u64 / 10 + 8) * (n as u64 / 40 + 8),
-                "imports" => 4 * 10 * n as u64,
-                _ => 4 * src.len() as u64,
-            };
-            let bound = OPS_CHECK_SHARE * src.len() as u64 + 2 * unpaid;
-            let walks = 3..=toks.len() as u64 / 32;
-            assert!(
-                s.ops_walked_in_all <= bound && walks.contains(&s.ops_walks),
-                "{what}: {} walks were charged {} steps, over a text of {} tokens and {} bytes",
-                s.ops_walks,
-                s.ops_walked_in_all,
-                toks.len(),
-                src.len()
-            );
-        });
-    }
-}
-
-/// Scope a small text, whose end runs a walk. Then plant each round of `rounds` and run the check as
-/// where a sequence of no items begins: nothing was read since the walk, so only the per-spelling
-/// check runs. If `to_the_end`, then scope an empty file, which ends with a walk.
-fn after_a_file(rounds: &[&[OpsFault]], to_the_end: bool) {
-    let src = "abbrev a : Type 1\na = Type 0\n";
-    let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-    let mut globals = GlobalTable::default();
-    let mut s = Scoper::new(
-        src,
-        &toks,
-        &cst,
-        FileId(0),
-        &mut globals,
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    let mut sess = FakeSession { file: FileId(0) };
-    s.file(&cst.file, &mut sess).expect("scopes");
-    let walks = s.ops_walks;
-    for round in rounds {
-        round.iter().for_each(|what| s.plant(*what));
-        s.check_ops_as_at_a_sequence(0);
-        assert_eq!(
-            s.ops_walks, walks,
-            "nothing was read since the walk at the file's end"
-        );
-    }
-    if to_the_end {
-        s.file(&[], &mut sess).expect("scopes");
-    }
-}
-
-/// What `look` panics with.
-fn the_panic_of(look: impl FnOnce() + std::panic::UnwindSafe) -> String {
-    let caught = std::panic::catch_unwind(look).expect_err("a panic");
-    *caught.downcast::<String>().expect("a message")
-}
-
-const AT_ITS_SPELLING: &str = "antt's list of operators in scope disagrees with the names in scope about `◌⊕◌⊖◌`, after `◌⊕◌⊖◌` was bound or went out of scope";
-const BY_THE_LAST_WALK: &str = "antt's list of operators in scope disagrees with the names in scope about `◌⊕◌⊖◌`; found by the full check at the end of the file";
-
-/// Reported bindings pass the checks, whether they come, go, shadow or are shadowed.
-#[test]
-fn reported_operators_pass_the_checks() {
-    use OpsFault::*;
-    after_a_file(
-        &[
-            &[LocalBinds],
-            &[LocalBinds, LocalBinds],
-            &[LocalLeaves],
-            &[BlockBinds],
-            &[LocalLeaves, LocalLeaves],
-        ],
-        true,
-    );
-}
-
-/// The per-spelling check catches an index that wrongly says the operator is bound or unbound, also
-/// after the spelling has passed one check.
-#[test]
-fn an_operator_that_the_index_forgets_or_invents_is_caught_at_its_spelling() {
-    use OpsFault::*;
-    for rounds in [
-        &[&[BlockBinds][..], &[IndexForgets]][..],
-        &[&[IndexInvents]],
-    ] {
-        let words = the_panic_of(|| after_a_file(rounds, false));
-        assert_eq!(words, AT_ITS_SPELLING);
-    }
-}
-
-/// The per-spelling check catches an index that has the operator's innermost local in the wrong slot.
-#[test]
-fn an_operator_whose_local_the_index_has_in_another_slot_is_caught_at_its_spelling() {
-    use OpsFault::*;
-    let words = the_panic_of(|| after_a_file(&[&[LocalBinds, LocalBinds, AnotherSlot]], false));
-    assert_eq!(words, AT_ITS_SPELLING);
-}
-
-/// After an event that enters the spelling into the part maps, the per-spelling check looks into each
-/// list that should hold it, and the one that should not; after one that takes it out, into each again.
-#[test]
-fn an_operator_that_the_part_maps_have_wrong_is_caught_at_its_spelling() {
-    use OpsFault::*;
-    use OpsKey::*;
-    for key in [FirstPart, LastPart, Role, Skeleton] {
-        let words = the_panic_of(|| after_a_file(&[&[BlockBinds, Unlisted(key)]], false));
-        assert_eq!(words, AT_ITS_SPELLING, "bound and not listed, {key:?}");
-        let words =
-            the_panic_of(|| after_a_file(&[&[LocalBinds], &[LocalLeaves, Listed(key)]], false));
-        assert_eq!(words, AT_ITS_SPELLING, "listed and not bound, {key:?}");
-    }
-    let words = the_panic_of(|| after_a_file(&[&[BlockBinds, Listed(OtherRole)]], false));
-    assert_eq!(words, AT_ITS_SPELLING);
-}
-
-/// A drift that no event reports is missed by the per-spelling check and caught by the walk at the
-/// file's end: a lost binding, a list that lacks the spelling, and a list that holds it and should not.
-#[test]
-fn a_drift_that_no_event_tells_of_is_caught_at_the_end_of_the_file() {
-    use OpsFault::*;
-    for fault in [
-        IndexForgetsUntold,
-        Unlisted(OpsKey::LastPart),
-        Listed(OpsKey::OtherRole),
-    ] {
-        let words = the_panic_of(|| after_a_file(&[&[BlockBinds], &[fault]], true));
-        assert_eq!(words, BY_THE_LAST_WALK);
-    }
-}
-
-/// A drift that no event reports is also caught by the next walk that the items read pay for, where a
-/// sequence begins.
-#[test]
-fn a_drift_that_no_event_tells_of_is_caught_by_the_next_walk_that_is_paid_for() {
-    let src = "abbrev a : Type 1\na = Type 0\n";
-    let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-    let mut globals = GlobalTable::default();
-    let mut s = Scoper::new(
-        src,
-        &toks,
-        &cst,
-        FileId(0),
-        &mut globals,
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    s.plant(OpsFault::BlockBinds);
-    s.file(&cst.file, &mut FakeSession { file: FileId(0) })
-        .expect("scopes");
-    let walks = s.ops_walks;
-    s.plant(OpsFault::IndexForgetsUntold);
-    s.check_ops_as_at_a_sequence(0);
-    assert_eq!(
-        s.ops_walks, walks,
-        "nothing was read since the walk at the file's end"
-    );
-    let words = the_panic_of(std::panic::AssertUnwindSafe(|| {
-        s.check_ops_as_at_a_sequence(1_000)
-    }));
-    assert_eq!(
-        words,
-        "antt's list of operators in scope disagrees with the names in scope about `◌⊕◌⊖◌`; found by the full check before an expression"
-    );
-}
-
-/// A scope checker's first walk waits until the items read cover a step for each imported name: a short
-/// term under many imports, such as one another front end hands in, is read without a walk.
-#[test]
-fn the_first_walk_waits_until_what_is_read_covers_the_imports() {
-    let src = "abbrev a : Type 1\na = Type 0\n";
-    let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-    let mut globals = GlobalTable::default();
-    let site = Site {
-        file: FileId(9),
-        span: crate::span::Span::at(0),
-    };
-    let imported = globals.push(GlobalEntry {
-        name: "i".into(),
-        kind: GlobalKind::Def,
-        site,
-    });
-    let mut s = Scoper::new(
-        src,
-        &toks,
-        &cst,
-        FileId(0),
-        &mut globals,
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    let imports = 1_000 * OPS_CHECK_SHARE as usize;
-    for k in 0..imports {
-        s.import(Import {
-            own: Default::default(),
-            passes: Default::default(),
-            spelling: format!("i{k}"),
-            global: imported,
-            fixity: None,
-            public: true,
-            unfold: true,
-        });
-    }
-    s.check_ops_as_at_a_sequence(999);
-    assert_eq!(s.ops_walks, 0, "too little was read");
-    s.check_ops_as_at_a_sequence(1);
-    assert_eq!(s.ops_walks, 1);
-}
-
-/// An operator that a layer binds and never reported is caught by a walk.
-#[test]
-fn an_operator_that_a_layer_does_not_report_is_caught_at_the_end_of_the_file() {
-    let words = the_panic_of(|| after_a_file(&[&[OpsFault::LayerDoesNotReport]], true));
-    assert_eq!(
-        words,
-        "antt's list of operators in scope is missing `◌⊗◌`, which is in scope; found by the full check at the end of the file"
-    );
-}
-
-/// Two imports of one spelling that are not both constructors leave it ambiguous: it is no operator,
-/// by the index and by the scope alike, so its name part is read as a name, which nothing binds.
-#[test]
-fn an_ambiguous_import_is_no_operator() {
-    let src = format!("{NAT}abbrev f : ℕ → ℕ\nf x = x ⊕ x\n");
-    let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-    let mut globals = GlobalTable::default();
-    let site = Site {
-        file: FileId(9),
-        span: crate::span::Span::at(0),
-    };
-    let two = [(); 2].map(|()| {
-        globals.push(GlobalEntry {
-            name: "◌⊕◌".into(),
-            kind: GlobalKind::Def,
-            site,
-        })
-    });
-    let mut s = Scoper::new(
-        &src,
-        &toks,
-        &cst,
-        FileId(0),
-        &mut globals,
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    for global in two {
-        s.import(Import {
-            own: Default::default(),
-            passes: Default::default(),
-            spelling: "◌⊕◌".into(),
-            global,
-            fixity: None,
-            public: true,
-            unfold: true,
-        });
-    }
-    s.file(&cst.file, &mut FakeSession { file: FileId(0) })
-        .expect("scopes");
-    let errors: Vec<String> = s.errors.iter().map(|e| e.message.finding()).collect();
-    assert!(
-        matches!(&errors[..], [one] if one.contains("`⊕`")),
-        "{errors:?}"
-    );
-}
-
-/// An operator applied resolves to the binding that its name has written plainly at the same place,
-/// whichever layer binds it, and in the pairs below when one binding shadows another. Each text puts
-/// `x ⊕ x` beside `◌⊕◌ x x`; an imported `◌⊕◌` is in scope in all, and only the first uses it.
-#[test]
-fn an_operator_applied_denotes_what_its_spelling_denotes_as_a_name() {
-    use crate::span::Span;
-    let both = "x ⊕ x + ◌⊕◌ x x";
-    let declared = "infixl 7 ◌⊕◌\nabbrev ◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ = λ a b. a\n";
-    let record = "record R : Type 0 where\n  infixl 7 ◌⊕◌\n  ◌⊕◌ : ℕ → ℕ → ℕ\n";
-    let in_block = format!("  infixl 7 ◌⊕◌\n  abbrev f : ℕ → ℕ\n  f x = {both}\n");
-    for (what, text) in [
-        ("an import", format!("abbrev f : ℕ → ℕ\nf x = {both}\n")),
-        (
-            "a block's",
-            format!("{declared}abbrev f : ℕ → ℕ\nf x = {both}\n"),
-        ),
-        (
-            "a pending member",
-            format!("infixl 7 ◌⊕◌\nabbrev ◌⊕◌ : ℕ → ℕ → ℕ\nzero ⊕ x = x\nsuc y ⊕ x = {both}\n"),
-        ),
-        (
-            "a module parameter",
-            format!("mod _ (◌⊕◌ : ℕ → ℕ → ℕ) where\n{in_block}"),
-        ),
-        (
-            "a parameter over a block's",
-            format!("{declared}mod _ (◌⊕◌ : ℕ → ℕ → ℕ) where\n{in_block}"),
-        ),
-        (
-            "a where block's over a block's",
-            format!(
-                "{declared}abbrev f : ℕ → ℕ\nf x = {both} where\n  infixl 7 ◌⊕◌\n  ◌⊕◌ : ℕ → ℕ → ℕ\n  ◌⊕◌ = λ a b. b\n"
-            ),
-        ),
-        (
-            "a where block's pending member over a block's",
-            format!(
-                "{declared}abbrev f : ℕ → ℕ\nf x = x where\n  infixl 7 ◌⊕◌\n  ◌⊕◌ : ℕ → ℕ → ℕ\n  zero ⊕ x = x\n  suc y ⊕ x = {both}\n"
-            ),
-        ),
-        (
-            "an opened field",
-            format!(
-                "{record}mod _ (M : R) where\n  open M use ◌⊕◌\n  abbrev f : ℕ → ℕ\n  f x = {both}\n"
-            ),
-        ),
-    ] {
-        let src = format!("{NAT}{text}");
-        let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-        let mut globals = GlobalTable::default();
-        let imported = globals.push(GlobalEntry {
-            name: "◌⊕◌".into(),
-            kind: GlobalKind::Def,
-            site: Site {
-                file: FileId(9),
-                span: Span::at(0),
-            },
-        });
-        let mut s = Scoper::new(
-            &src,
-            &toks,
-            &cst,
-            FileId(0),
-            &mut globals,
-            antt_terms::StackBudget::UNLIMITED,
-        );
-        s.import(Import {
-            own: Default::default(),
-            passes: Default::default(),
-            spelling: "◌⊕◌".into(),
-            global: imported,
-            fixity: Some(Fixity {
-                assoc: crate::cst::Assoc::Left,
-                level: 7,
-            }),
-            public: true,
-            unfold: true,
-        });
-        (s.file(&cst.file, &mut FakeSession { file: FileId(0) }))
-            .unwrap_or_else(|e| panic!("{what}: {}", e.message.finding()));
-        assert!(s.errors.is_empty(), "{what}: {:?}", s.errors.first());
-        let res = s.finish();
-        let at = src.rfind(both).expect("the two uses");
-        let sites = |from: usize, len: usize| -> Vec<Site> {
-            (res.iter()
-                .filter(|r| r.occurrence == Span::new(from, from + len)))
-            .map(|r| r.site)
-            .collect()
-        };
-        let part = sites(at + "x ".len(), "⊕".len());
-        let name = sites(at + "x ⊕ x + ".len(), "◌⊕◌".len());
-        assert!(
-            !part.is_empty() && part == name,
-            "{what}: the part {part:?}, the name {name:?}"
-        );
-        assert_eq!(part[0].file == FileId(9), what == "an import", "{what}");
-    }
-}
-
-/// A local comes before a pending member: inside the definition of `◌⊕◌`, a λ binder of that name is
-/// what `x ⊕ x` under it means, and such a binder can have no fixity.
-#[test]
-fn a_local_operator_shadows_the_pending_member_of_its_name() {
-    let e = scope_err(&format!(
-        "{NAT}infixl 7 ◌⊕◌\nabbrev ◌⊕◌ : ℕ → ℕ → ℕ\nzero ⊕ x = x\nsuc y ⊕ x = (λ ◌⊕◌. (x ⊕ x)) y\n"
-    ));
-    assert!(
-        e.contains("`◌⊕◌` is used as an operator but no fixity for it is in scope"),
-        "{e}"
-    );
-}
-
-/// A word that is a name and a part of an operator is refused where the text could be read either way, and only there (spec §2.4, R1).
-#[test]
-fn a_part_that_is_a_name_too_is_refused_where_either_could_be_meant() {
-    let ite = "abbrev then : ℕ\nthen = zero\ninfix 0 if◌then◌else◌\nabbrev if◌then◌else◌ : ℕ → ℕ → ℕ → ℕ\nif◌then◌else◌ = λ a b c. a\n";
-    let used = "abbrev t : ℕ\nt = if zero then zero else zero\n";
-    let op = |name: &str| format!("infix 0 {name}\nabbrev {name} : ℕ → ℕ → ℕ\n{name} = λ a b. a\n");
-    let cons = "infix 9 big◌\ninfixr 5 ◌⊕◌\ndata D : Type 0 where\n  big◌ : ℕ → D\n  big : ℕ → D\n  ◌⊕◌ : ℕ → D → D\n  ⊕ : D\nabbrev f : D → ℕ\n";
-    for (text, refused) in [
-        (format!("{ite}{used}"), false),
-        (format!("{ite}{}{used}", op("if◌else◌")), true),
-        (format!("{ite}{}{used}", op("◌else◌")), false),
-        (
-            format!(
-                "{ite}{}infix 0 if◌\nabbrev if◌ : ℕ → ℕ\nif◌ = λ a. a\n{used}",
-                op("◌else◌")
-            ),
-            true,
-        ),
-        (format!("{cons}f (big n) = n\n"), true),
-        (format!("{cons}f (n ⊕ d) = n\n"), false),
-        (format!("{cons}f (n ⊕ big m) = n\n"), true),
-        (format!("{cons}f (zero ⊕ d) = zero\n"), true),
-        // (the prelude's `tr`)
-        (
-            "infix 9 tr◌\nabbrev tr◌ : ℕ → ℕ\ntr◌ n = n\nabbrev t : ℕ\nt = tr zero\n".to_string(),
-            false,
-        ),
-    ] {
-        let said = scope(&format!("{NAT}{text}")).err();
-        let so = (said.as_ref()).is_some_and(|e| e.contains("is both a name and a part"));
-        assert_eq!((said.is_some(), so), (refused, refused), "{text}{said:?}");
-    }
-}
-
-/// A Σ binder that is named like an operator binds the operator behind it, as it binds the plain name. Before it the declared one is meant.
-#[test]
-fn a_sigma_binder_rebinds_an_operator_applied_behind_it() {
-    use crate::span::Span;
-    let declared = "abbrev ⌈◌⌉ : ℕ → ℕ\n⌈◌⌉ = λ a. a\n";
+fn search_proves_by_hypotheses_and_listed_lemmas() {
     let src = format!(
-        "{NAT}{declared}abbrev T : ℕ → Type 0\nT x = ⌈ x ⌉ × (⌈◌⌉ : ℕ → ℕ) × ⌈ x ⌉ + ⌈◌⌉ x\n"
+        "{PRE}
+by-a-hypothesis : (m n : ℕ) → m ≤ n → m ≤ n
+by-a-hypothesis m n h = search m
+
+by-refl : (n : ℕ) → suc n ≡ suc n
+by-refl n = search n
+
+one-lemma : (n : ℕ) → n ≤ n
+one-lemma n = search ≤-refl
+
+three-deep : (k : ℕ) → k ≤ suc (suc k)
+three-deep k = search (≤-step, ≤-refl)
+
+on-a-hypothesis : (m n : ℕ) → m ≤ n → suc m ≤ suc (suc n)
+on-a-hypothesis m n h = search (≤-step, ≤-suc)
+
+entered : (m n : ℕ) → m ≤ n → m ≤ suc n
+entered = search ≤-step
+
+a-hypothesis-that-is-a-function : (P : ℕ → Type 0) (step : (n : ℕ) → P n → P (suc n)) (base : P zero) → P (suc (suc zero))
+a-hypothesis-that-is-a-function P step base = search base
+
+a-path-whole : (m n : ℕ) → m ≡ n → suc (suc m) ≡ suc (suc n)
+a-path-whole m n p = search suc-path
+
+a-listed-term : (m n : ℕ) → suc m ≤ suc (suc m)
+a-listed-term m n = search (≤-suc, ≤-step m m (≤-refl m))
+
+twice : ℕ → ℕ
+twice n = suc n
+
+twice-zero : twice zero ≡ suc zero
+unfolding twice
+twice-zero = λ _. suc zero
+
+ruleset Twice = (twice-zero, ≤-refl)
+
+a-constant : twice zero ≡ suc zero
+a-constant = search twice-zero
+
+a-constant-of-a-set : twice zero ≡ suc zero
+a-constant-of-a-set = search Twice
+
+-- a term that is a function is a given and a rule at once: here the given closes the goal, and no note calls the entry idle
+a-function-given : (m n : ℕ) → m ≤ n → m ≤ suc n
+a-function-given m = search (≤-step m)
+
+ruleset Order = (≤-step, ≤-refl, ≤-suc)
+
+by-a-set : (k : ℕ) → suc k ≤ suc (suc k)
+by-a-set k = search Order
+"
     );
-    let (_, res, _) = scope(&src).unwrap();
-    let site_of = |from: usize, len: usize| -> Vec<usize> {
-        (res.iter()
-            .filter(|r| r.occurrence == Span::new(from, from + len)))
-        .map(|r| r.site.span.start as usize)
-        .collect()
-    };
-    let binder = src.rfind("(⌈◌⌉ :").expect("the binder") + 1;
-    let signature = src.find(" ⌈◌⌉ :").expect("the declaration") + 1;
-    let before = src.rfind("⌈ x ⌉ ×").expect("the use before the binder");
-    let behind = src.rfind("⌈ x ⌉ +").expect("the use behind it");
-    let plain = src.rfind("⌈◌⌉ x").expect("the plain name");
-    assert_eq!(site_of(before, "⌈".len()), [signature]);
-    assert_eq!(site_of(behind, "⌈".len()), [binder]);
-    assert_eq!(site_of(plain, "⌈◌⌉".len()), [binder]);
-}
-
-/// A module's exports are in the order of their spellings however they are given, those of one
-/// spelling as they were given; and `named` finds all of a spelling and nothing else: also the first
-/// and the last, a spelling that is a prefix of another, and none.
-#[test]
-fn exports_are_found_by_their_spelling_however_they_were_given() {
-    let import = |(spelling, id): &(&str, u32)| Import {
-        own: Default::default(),
-        passes: Default::default(),
-        spelling: spelling.to_string(),
-        global: GlobalId(*id),
-        fixity: None,
-        public: true,
-        unfold: true,
-    };
-    let given = [
-        ("m", 4),
-        ("a", 9),
-        ("z", 0),
-        ("mm", 2),
-        ("m", 1),
-        ("b", 7),
-        ("m", 3),
-    ];
-    let mut set = Exports::new(given[..5].iter().map(import).collect());
-    given[5..].iter().for_each(|i| set.insert(import(i)));
-    let all: Vec<(&str, u32)> = (set.iter().map(|i| (i.spelling.as_str(), i.global.0))).collect();
-    let in_order = [
-        ("a", 9),
-        ("b", 7),
-        ("m", 4),
-        ("m", 1),
-        ("m", 3),
-        ("mm", 2),
-        ("z", 0),
-    ];
-    assert_eq!(all, in_order);
-    for spelling in ["a", "b", "m", "mm", "z", "", "l", "n", "zz"] {
-        let found: Vec<u32> = set.named(spelling).iter().map(|i| i.global.0).collect();
-        let filtered: Vec<u32> = (in_order.iter().filter(|(s, _)| *s == spelling))
-            .map(|(_, id)| *id)
-            .collect();
-        assert_eq!(found, filtered, "{spelling}");
-    }
-}
-
-/// Written escaped, a name is declared, bound and used whatever it spells (§2.1): a reserved word, the
-/// start of a comment, a name with a part that is none. It is the name it spells: the bare spelling, where the
-/// lexer reads that as a name, means the same.
-#[test]
-fn an_escaped_name_is_declared_bound_and_used() {
-    for name in ["in", "λ", "--x", "count_0", "kind_held_as", "a__b", "open_"] {
-        let n = format!("«{name}»");
-        // (the forms of the test below, which refuses the last four written bare)
-        for src in [
-            format!(
-                "abbrev pub {n} : Type 1\n{n} = Type 0\nabbrev pub «use» : Type 1\n«use» = {n}\n"
-            ),
-            format!("pub data {n} : Type 0 where\nabbrev pub «use» : Type 1\n«use» = {n} → {n}\n"),
-            format!("pub data D : Type 0 where\n  {n} : D\nabbrev pub «use» : D\n«use» = {n}\n"),
-            format!("record {n} : Type 0 where\n"),
-            format!(
-                "pub record R : Type 1 where\n  pub {n} : Type 0\nabbrev pub «use» : R → Type 0\n«use» r = r.{n}\n"
-            ),
-            format!("abbrev f : Type 1\nf = {n} where\n  {n} : Type 1\n  {n} = Type 0\n"),
-            format!("abbrev f {{{n}}} : Type ({n} + 1)\nf = Type {n}\n"),
-            format!("abbrev f : Type 0 → Type 0\nf = λ {n}. {n}\n"),
-            format!("abbrev f : ({n} : Type 0) → {n} → {n}\nf a b = b\n"),
-            format!("abbrev f : Type 1\nf = let {n} = Type 0 in {n}\n"),
-            format!("abbrev f : Type 0 → Type 0\nf {n} = {n}\n"),
-            format!("data D ({n} : Type 0) : Type 0 where\n  c : {n} → D {n}\n"),
-            format!("mod _ ({n} : Type 0) where\n  abbrev f : Type 0\n  f = {n}\n"),
-            format!(
-                "abbrev f : {{{n} : Type 0}} → {n} → {n}\nf x = x\nabbrev g : Type 0 → Type 0\ng A = f {{{n} = Type 0}} A\n"
-            ),
+    with(&src, |c| {
+        for n in [
+            "by-a-hypothesis",
+            "by-refl",
+            "one-lemma",
+            "three-deep",
+            "on-a-hypothesis",
+            "entered",
+            "a-hypothesis-that-is-a-function",
+            "a-path-whole",
+            "a-listed-term",
+            // (a declared constant is a rule with no premise, a set's member like an entry)
+            "a-constant",
+            "a-constant-of-a-set",
+            "a-function-given",
+            "by-a-set",
         ] {
-            assert_eq!(scope_errs(&src), [""; 0], "{src}");
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
         }
-    }
-    // one atom, two ways to write it
-    // (a bare word with a hole that is no operator's name is read as the atom of its characters)
-    for (declared, used) in [("count_0", "count_0"), ("«x»", "x"), ("x", "«x»")] {
-        let src = format!(
-            "abbrev pub {declared} : Type 1\n{declared} = Type 0\nabbrev pub «use» : Type 1\n«use» = {used}\n"
-        );
-        assert_eq!(scope_errs(&src), [""; 0], "{src}");
-    }
-    assert!(
-        scope_err("abbrev «x» : Type 1\n«x» = Type 0\nabbrev x : Type 1\nx = Type 0\n")
-            .contains("already declared")
-    );
+        let d = (c.decls.iter().find(|d| d.name == "a-function-given")).expect("declared");
+        assert!(d.notes.is_empty(), "{:?}", d.notes);
+    });
 }
 
-/// A name is a sequence of atoms and holes, and `« »` makes one atom of what stands inside.
+/// `search` with no list proves what the hypotheses prove: by one of the goal's type, by `refl`, by one that is a function, its
+/// premises proved in turn, and through a function type, whose argument becomes a hypothesis. The bare name is a call at the end
+/// of a clause (before a `where` too), before `in`, as the last of a function's arguments and in parentheses. Where a lemma is
+/// wanted it is refused, and the refusal says that this call has no list, and how to give it one.
 #[test]
-fn an_escape_makes_one_atom() {
-    let n = "data N : Type 0 where\n  z : N\n";
-    // `max_len` is one atom. It has no parts, so the words `max` and `len` stay free, under every kind of binder and under a declaration.
-    // The control: `max◌len`, two atoms around a hole, takes them.
-    let taken = "`max` is a name part of an operator in scope and cannot be bound here; rename it";
-    for text in [
-        "abbrev f : N → N → N\nf = λ B. λ max. max\n",
-        "abbrev f : N → N → N\nf B max = max\n",
-        "abbrev f : (B : N) → (max : N) → N\nf a b = b\n",
-        "abbrev f : {B : N} → {max : N} → N\nf = z\n",
-        "abbrev f : N\nf = let B = z in let max = z in max\n",
-        "abbrev f : Type 0\nf = (B : N) × (max : N) × N\n",
-        "data D (B : N) (max : N) : Type 0 where\n",
-        "record R (B : N) (max : N) : Type 0 where\n",
-        "mod _ (B : N) (max : N) where\n  abbrev f : N\n  f = max\n",
-        "abbrev B : N → N\nB = λ a. a\nabbrev f : N → N\nf = λ max. max\n",
-    ] {
-        let with = |binder: &str| format!("{n}{}", text.replace('B', binder));
-        assert_eq!(scope_errs(&with("max_len")), [""; 0], "{text}");
-        assert_eq!(scope_errs(&with("max◌len")), [taken], "{text}");
-    }
-    // It is another name than `max◌len`: each is written as it was bound, and both can be declared.
-    let used = |binder: &str, body: &str| format!("{n}abbrev f : N → N\nf = λ {binder}. {body}\n");
-    assert_eq!(scope_errs(&used("max_len", "max_len")), [""; 0]);
-    assert_eq!(scope_errs(&used("max◌len", "max◌len")), [""; 0]);
-    // (what each is then asked: `a_name_that_is_not_in_scope_is_asked_whether_a_near_one_was_meant`)
-    assert_eq!(
-        scope_errs(&used("max_len", "max◌len")),
-        ["`max◌len` is not in scope"]
-    );
-    assert_eq!(
-        scope_errs(&used("max◌len", "max_len")),
-        ["`max_len` is not in scope"]
-    );
-    let both = format!("{n}abbrev a_b : N\na_b = z\nabbrev a◌b : N → N\na◌b x = x\n");
-    assert_eq!(scope_errs(&both), [""; 0]);
-    // `a + b` is `◌+◌ a b`, and is not `_+_ a b`.
-    let plus = format!("{n}infixl 6 ◌+◌\nabbrev ◌+◌ : N → N → N\na + b = a\n");
-    let under = |body: &str| format!("{plus}abbrev u : N\nu = {body}\n");
-    assert_eq!(scope_errs(&under("◌+◌ z z")), [""; 0]);
-    let old = "is not in scope: an operator's argument places are written `◌`, as in";
-    assert_eq!(
-        scope_errs(&under("_+_ z z")),
-        [format!("`_+_` {old} `◌+◌`")]
-    );
-    assert_eq!(scope_errs(&under("(_+ z) z")), [format!("`_+` {old} `◌+`")]);
-    assert_eq!(
-        scope_errs(&under("(λ _⊕_. z ⊕ z) z")),
-        [format!("`⊕` {old} `◌⊕◌`")]
-    );
-    assert_eq!(
-        scope_errs(&under("(λ max_len_. len) z")),
-        ["`len` is not in scope"]
-    );
-    let list = format!("{n}data L : Type 0 where\n  _::_ : N → L → L\nabbrev u : L → N\n");
-    for pattern in ["x :: xs", "_ :: xs", "x :: y :: xs"] {
-        let said = scope_errs(&format!("{list}u ({pattern}) = z\n"));
-        assert_eq!(said, [format!("`::` {old} `◌::◌`")], "{pattern}");
-    }
-    for (sides, why) in [
-        (":: (one x)", "no constructor `one`"),
-        (":: x x", "bound twice"),
-    ] {
-        let said = scope_err(&format!("{list}u {sides} = z\n"));
-        assert!(said.contains(why), "{said}");
-    }
-    let field = format!("{n}record M : Type 0 where\n  _·_ : N → N → Type 0\n  law : z · z\n");
-    assert_eq!(scope_errs(&field), [format!("`·` {old} `◌·◌`")]);
-    let clause = scope_err(&format!("{n}abbrev _⊕_ : N → N → N\na ⊕ b = a\n"));
-    assert!(clause.contains("written `◌`: `◌⊕◌`"), "{clause}");
-    assert_eq!(scope_errs(&under("(λ _+_. z + z) z")), [""; 0]);
-    assert_eq!(scope_errs(&under("(λ _+. _+) z")), [""; 0]);
-    // An atom is a part of an operator's name like any other: `◌_+_◌ a b` and `a _+_ b` are one thing.
-    let odd = format!("{n}infixl 6 ◌_+_◌\nabbrev ◌_+_◌ : N → N → N\na _+_ b = a\n");
-    for body in ["z _+_ z", "◌_+_◌ z z", "z _+_ z _+_ z", "(◌_+_ z) z"] {
-        let src = format!("{odd}abbrev u : N\nu = {body}\n");
-        assert_eq!(scope_errs(&src), [""; 0], "{src}");
-    }
-    assert_eq!(
-        scope_errs(&format!("{odd}abbrev u : N → N\nu = λ _+_. z\n")),
-        ["`_+_` is a name part of an operator in scope and cannot be bound here; rename it"]
-    );
-    // Not a reserved word: its marks are dropped, as of any atom, and `◌in◌` is no operator's name.
-    assert!(
-        scope_err(&format!("{n}abbrev ◌«in»◌ : N → N → N\n◌«in»◌ a b = a\n"))
-            .contains("has the part `in`, which is a reserved word")
-    );
-    // The marks are a way of writing: `«+»` and `+` are one atom, as a part, in the operator's name and at a binder.
-    assert_eq!(scope_errs(&under("z «+» z")), [""; 0]);
-    assert_eq!(scope_errs(&under("◌«+»◌ z z")), [""; 0]);
-    assert!(
-        scope_err(&format!("{plus}abbrev u : N → N\nu = λ «+». z\n"))
-            .contains("is a name part of an operator in scope")
-    );
-    // A name that is spelled like a part and was declared before the operator is written in parentheses, and the refusal says so.
-    let hidden = |used: &str| {
-        format!("abbrev + : Type 1\n+ = Type 0\n{plus}abbrev u : Type 1\nu = {used}\n")
-    };
-    let hint = "an operand is missing before `+` (here `+` is read as part of an operator; to use the name `+` that is in scope, write `(+)`)";
-    assert_eq!(scope_errs(&hidden("(+)")), [""; 0]);
-    assert_eq!(scope_errs(&hidden("+")), [hint]);
-    assert_eq!(scope_errs(&hidden("«+»")), [hint]);
-    let at_the_end = hint.replace("before `+`", "at the end");
-    assert_eq!(scope_errs(&hidden("z +")), [at_the_end]);
-    // (likewise a name that an `open` line gave)
-    let opened = |used: &str| {
-        format!(
-            "{plus}record R : Type 0 where\n  one : N\nmod _ (r : R) where\n  open r use one as +\n  abbrev u : N\n  u = {used}\n"
-        )
-    };
-    assert_eq!(scope_errs(&opened("+")), [hint]);
-    assert_eq!(scope_errs(&opened("(+)")), [""; 0]);
-    // (nothing else in scope has that spelling: no note)
-    assert_eq!(
-        scope_errs(&under("+")),
-        ["an operand is missing before `+`"]
-    );
-    // An atom that is written bare is a name, in a name with an escape too.
-    for (name, why) in [
-        ("«x»◌0", "has the part `0`, which is a numeral"),
-        ("«x»◌in", "has the part `in`, which is a reserved word"),
-    ] {
-        let e = scope_err(&format!("abbrev {name} : Type 1\n{name} = Type 0\n"));
-        assert!(e.contains(why), "{name}: {e}");
-    }
-    // A module's name has no hole.
-    let report = crate::session::check_file(
-        "use Prim.Axiom as ◌+◌\n",
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    let said = report.stopped.expect("it is refused");
-    assert!(said.words().contains("cannot stand in a module's name"));
-    // A fixity line names an operator, and an atom is none.
-    assert!(
-        scope_err(&format!("{n}infixl 6 _+_\nabbrev _+_ : N\n_+_ = z\n"))
-            .contains("is not an operator name")
-    );
-}
+fn search_with_no_list_proves_by_the_hypotheses() {
+    let src = format!(
+        "{PRE}
+by-a-hypothesis : (m n : ℕ) → m ≤ n → m ≤ n
+by-a-hypothesis m n h = search
 
-/// In a name antt's own text declares or binds, each part between `_` places is itself a name. The
-/// refusal is the scope checker's, at the part, for the declaration it stands in; the file goes on.
-#[test]
-fn every_part_of_a_declared_or_bound_name_is_itself_a_name() {
-    const RULE: &str = "in a name `◌` marks an argument place and each part between those places \
-                        must itself be a name";
-    let e = scope_err("abbrev ◌do◌ : Type 0 → Type 0 → Type 0\n◌do◌ a b = a\n");
-    assert_eq!(
-        e,
-        format!(
-            "10: the name `◌do◌` has the part `do`, which is a reserved word (it opens a `do` block); \
-             {RULE}: rename it"
-        )
+by-refl : (n : ℕ) → suc n ≡ suc n
+by-refl n = search
+
+by-a-function : (P : ℕ → Type 0) (step : (n : ℕ) → P n → P (suc n)) (base : P zero) → P (suc (suc zero))
+by-a-function P step base = search
+
+entered : (P Q : Type 0) → (P → Q) → P → Q
+entered P Q = search
+
+the-last-argument : (f : (m n : ℕ) → m ≤ n → ℕ) (m n : ℕ) → m ≤ n → ℕ
+the-last-argument f m n h = f m n search
+
+in-parentheses : (f : (m n : ℕ) → m ≤ n → ℕ → ℕ) (m n : ℕ) → m ≤ n → ℕ
+in-parentheses f m n h = f m n (search) zero
+
+before-a-where : (m n : ℕ) → m ≤ n → m ≤ n
+before-a-where m n h = search
+  where
+    k : ℕ
+    k = zero
+
+in-a-let : (m n : ℕ) → m ≤ n → m ≤ n
+in-a-let m n h = let p : m ≤ n = search in p
+
+wants-a-lemma : (n : ℕ) → n ≤ n
+wants-a-lemma n = search
+"
     );
-    // the place is the part's, in bytes, also after multi-byte characters
-    assert!(scope_err("abbrev ∷∷◌do : Type 1\n∷∷◌do = Type 0\n").starts_with("16: "));
-    for (name, part, what) in [
-        ("◌↦◌", "↦", "a reserved word"),
-        ("[◌]", "[", "a reserved word"),
-        ("◌≃[◌]◌", "]", "a reserved word"),
-        ("open◌", "open", "a reserved word"),
-        ("x◌1", "1", "a numeral"),
-        ("◌?a◌", "?a", "a hole"),
-        ("and◌elim◌left", "elim", "a reserved word"),
-    ] {
-        let refusal = format!("the name `{name}` has the part `{part}`, which is {what}; {RULE}: ");
-        // every place that declares or binds: a function, a data type, a constructor, a record, a
-        // field, a `where` function, a level parameter; a λ's, a Π's, a `let`'s and a pattern's
-        // variable, a data and a module parameter
-        for src in [
-            format!("abbrev {name} : Type 1\n{name} = Type 0\n"),
-            format!("data {name} : Type 0 where\n"),
-            format!("data D : Type 0 where\n  {name} : D\n"),
-            format!("record {name} : Type 0 where\n"),
-            format!("record R : Type 1 where\n  {name} : Type 0\n"),
-            format!("abbrev f : Type 1\nf = g where\n  {name} : Type 1\n  {name} = Type 0\n"),
-            format!("abbrev f {{{name}}} : Type 1\nf = Type 0\n"),
-            format!("abbrev f : Type 0 → Type 0\nf = λ {name}. {name}\n"),
-            format!("abbrev f : ({name} : Type 0) → Type 0\nf a = a\n"),
-            format!("abbrev f : Type 1\nf = let {name} = Type 0 in {name}\n"),
-            format!("abbrev f : Type 0 → Type 0\nf {name} = {name}\n"),
-            format!("data D ({name} : Type 0) : Type 0 where\n"),
-            format!("mod _ ({name} : Type 0) where\n  abbrev f : Type 1\n  f = Type 0\n"),
+    with(&src, |c| {
+        for n in [
+            "by-a-hypothesis",
+            "by-refl",
+            "by-a-function",
+            "entered",
+            "the-last-argument",
+            "in-parentheses",
+            "before-a-where",
+            "in-a-let",
         ] {
-            let errs = scope_errs(&src);
-            assert!(
-                errs.first().is_some_and(|e| e.starts_with(&refusal)),
-                "{src}\n{errs:?}"
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        let (s, k, m) = verdict(c, "wants-a-lemma");
+        assert_eq!((s, k), (Status::Rejected, Some(EK::NoProofFound)), "{m}");
+        assert!(
+            m.contains("No hypothesis fits the goal as it stands")
+                && m.contains("this `search` has no list")
+                && !m.contains("of the list")
+                && !m.contains("listed term"),
+            "{m}"
+        );
+    });
+}
+
+/// An UNKNOWN (spec §4.13, "`search`"): an argument of a rule that the goal does not show, and on which a premise depends, is settled by the
+/// hypothesis or the listed term that closes that premise. If a later premise then fails, the next one that closes it is taken. The premises
+/// that are left, which then hold no unknown, are searched for like any goal. No lemma is applied to a premise that holds an unknown. The
+/// search with unknowns is made only where the search without them has found nothing.
+#[test]
+fn search_settles_an_unknown_by_what_closes_a_premise() {
+    let src = format!(
+        "{PRE}
+abbrev middle-term : (a b c : ℕ) → a ≤ b → b ≤ c → a ≤ c
+middle-term a b c p q = search ≤-trans
+
+what-was-found : (a b c : ℕ) (p : a ≤ b) (q : b ≤ c) → middle-term a b c p q ≡ ≤-trans a b c p q
+what-was-found a b c p q = λ _. ≤-trans a b c p q
+
+-- the innermost hypothesis that closes the first premise, `r`, leaves the second unproved: `p` is taken next
+abbrev goes-back : (a b d c : ℕ) → a ≤ b → b ≤ c → a ≤ d → a ≤ c
+goes-back a b d c p q r = search ≤-trans
+
+by-the-second : (a b d c : ℕ) (p : a ≤ b) (q : b ≤ c) (r : a ≤ d) → goes-back a b d c p q r ≡ ≤-trans a b c p q
+by-the-second a b d c p q r = λ _. ≤-trans a b c p q
+
+a-listed-term : (a b c : ℕ) → ((x : ℕ) → x ≤ b) → b ≤ c → a ≤ c
+a-listed-term a b c f q = search (≤-trans, f a)
+
+≤-two : (n : ℕ) → n ≤ suc (suc n)
+≤-two n = ≤-step n (suc n) (≤-step n n (≤-refl n))
+
+then-by-a-lemma : (a b : ℕ) → a ≤ b → a ≤ suc (suc b)
+then-by-a-lemma a b p = search (≤-trans, ≤-two)
+
+a-hypothesis-is-the-rule : (P : ℕ → Type 0) (Q : Type 0) (f : (n : ℕ) → P n → Q) (k : ℕ) → P k → Q
+a-hypothesis-is-the-rule P Q f k h = search
+
+two-at-once : (R : ℕ → ℕ → Type 0) (Q : Type 0) (f : (m n : ℕ) → R m n → Q) (a b : ℕ) → R a b → Q
+two-at-once R Q f a b h = search
+
+one-after-the-other : (P S : ℕ → Type 0) (Q : Type 0) (f : (m n : ℕ) → P m → S n → Q) (a b : ℕ) → P a → S b → Q
+one-after-the-other P S Q f a b h g = search
+
+-- the later of two is settled first
+out-of-order : (P S : ℕ → Type 0) (Q : Type 0) (f : (m n : ℕ) → S n → P m → Q) (a b : ℕ) → P a → S b → Q
+out-of-order P S Q f a b h g = search
+
+-- `Bound b a` does not depend on `b`, by computing, though it mentions it: it is proved, by a lemma, once `p` has settled `b`
+abbrev Bound : ℕ → ℕ → Type 0
+Bound limit m = m ≤ m
+
+bound-by : (limit m : ℕ) → Bound limit m
+bound-by limit m = ≤-refl m
+
+bounded-trans : (a b c : ℕ) → Bound b a → a ≤ b → b ≤ c → a ≤ c
+bounded-trans a b c _ p q = ≤-trans a b c p q
+
+a-premise-that-drops-it : (a b c : ℕ) → a ≤ b → b ≤ c → a ≤ c
+a-premise-that-drops-it a b c p q = search (bound-by, bounded-trans)
+
+-- what is proved without an unknown keeps its proof, though one through `≤-trans` is shallower
+abbrev as-before : (a b c : ℕ) → a ≤ b → b ≤ suc (suc c) → a ≤ c → a ≤ suc (suc c)
+as-before a b c p q r = search (≤-step, ≤-trans)
+
+by-the-steps : (a b c : ℕ) (p : a ≤ b) (q : b ≤ suc (suc c)) (r : a ≤ c) → as-before a b c p q r ≡ ≤-step a (suc c) (≤-step a c r)
+by-the-steps a b c p q r = λ _. ≤-step a (suc c) (≤-step a c r)
+
+≤-next : (n : ℕ) → n ≤ suc n
+≤-next n = ≤-step n n (≤-refl n)
+
+-- nothing closes `a ≤ ?`; `h` closes `? ≤ c`, and `a ≤ suc a` is then a goal like any other
+the-second-premise-settles-it : (a c : ℕ) → suc a ≤ c → a ≤ c
+the-second-premise-settles-it a c h = search (≤-trans, ≤-next)
+
+-- a listed constant closes a premise as any listed term does
+one≤two : suc zero ≤ suc (suc zero)
+one≤two = ≤-next (suc zero)
+
+two≤three : suc (suc zero) ≤ suc (suc (suc zero))
+two≤three = ≤-next (suc (suc zero))
+
+by-constants : suc zero ≤ suc (suc (suc zero))
+by-constants = search (≤-trans, one≤two, two≤three)
+
+-- a hypothesis comes before a listed constant, as at a goal
+abbrev the-hypothesis-first : suc zero ≤ suc (suc zero) → suc (suc zero) ≤ suc (suc (suc zero)) → suc zero ≤ suc (suc (suc zero))
+the-hypothesis-first h q = search (≤-trans, one≤two)
+
+by-the-hypothesis : (h : suc zero ≤ suc (suc zero)) (q : suc (suc zero) ≤ suc (suc (suc zero))) → the-hypothesis-first h q ≡ ≤-trans (suc zero) (suc (suc zero)) (suc (suc (suc zero))) h q
+by-the-hypothesis h q = λ _. ≤-trans (suc zero) (suc (suc zero)) (suc (suc (suc zero))) h q
+
+-- it would be proved if `≤-next` were applied at `a ≤ ?`
+no-lemma-at-an-unknown : (a : ℕ) → a ≤ suc (suc a)
+no-lemma-at-an-unknown a = search (≤-trans, ≤-next)
+
+-- a premise that is the unknown itself would be closed by anything
+nothing-is-guessed : (Q : Type 0) (f : (A : Type 0) → A → Q) → ℕ → Q
+nothing-is-guessed Q f n = search
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "middle-term",
+            "what-was-found",
+            "goes-back",
+            "by-the-second",
+            "a-listed-term",
+            "then-by-a-lemma",
+            "a-hypothesis-is-the-rule",
+            "two-at-once",
+            "one-after-the-other",
+            "out-of-order",
+            "the-second-premise-settles-it",
+            "by-constants",
+            "the-hypothesis-first",
+            "by-the-hypothesis",
+            "a-premise-that-drops-it",
+            "as-before",
+            "by-the-steps",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        // (the constant closed a premise in no proof: a note says that it was of no use)
+        let d = (c.decls.iter().find(|d| d.name == "the-hypothesis-first")).expect("declared");
+        assert!(
+            (d.notes.iter()).any(|(_, m)| m.contains("`search` made no use of `one≤two`")),
+            "{:?}",
+            d.notes
+        );
+        for n in ["no-lemma-at-an-unknown", "nothing-is-guessed"] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{n}: {m}"
             );
         }
-    }
-    // one declaration is refused, not the file: what stands below is read
-    let errs = scope_errs("abbrev h◌1 : Type 1\nh◌1 = Type 0\nabbrev ok : Type 1\nok = nope\n");
-    assert_eq!(errs.len(), 2, "{errs:?}");
-    assert!(errs[1].contains("`nope` is not in scope"), "{errs:?}");
-    // a use of such a name that nothing declares is not in scope, like any other
-    assert_eq!(
-        scope_errs("abbrev f : Type 1\nf = count◌0\n"),
-        ["`count◌0` is not in scope"]
+    });
+}
+
+#[test]
+fn a_level_that_only_a_premise_shows_is_settled_by_what_closes_it() {
+    let src = format!(
+        "{PRE}
+axiom As {{κ}} : Type (κ + 1)
+
+axiom Ent {{α β}} : As {{α}} → As {{β}} → Type (α ⊔ β)
+
+axiom via {{α β γ}} : (P : As {{α}}) (Q : As {{β}}) (R : As {{γ}}) → Ent P Q → Ent Q R → Ent P R
+
+the-middle {{κ}} : (P R : As {{0}}) (Q : As {{κ}}) → Ent P Q → Ent Q R → Ent P R
+the-middle P R Q h k = search via
+
+goes-back {{κ}} : (P R : As {{0}}) (Q : As {{1}}) (S : As {{κ}}) → Ent P Q → Ent Q R → Ent P S → Ent P R
+goes-back P R Q S h k j = search via
+
+twice {{κ}} : (P S : As {{0}}) (Q : As {{1}}) (R : As {{κ}}) → Ent P Q → Ent Q R → Ent R S → Ent P S
+twice P S Q R h k j = search via
+
+by-grw {{κ}} : (P Q R : As {{κ}}) → Ent P Q → Ent Q R → Ent P R
+by-grw P Q R h k = grw (h, via) k
+
+axiom and {{α β}} : As {{α}} → As {{β}} → As {{α ⊔ β}}
+
+axiom and-mono {{α β γ δ}} : (P : As {{α}}) (P' : As {{β}}) (Q : As {{γ}}) (Q' : As {{δ}}) → Ent P P' → Ent Q Q' → Ent (and P Q) (and P' Q')
+
+axiom same {{α}} : (P : As {{α}}) → Ent P P
+
+under-a-congruence {{κ}} : (P Q : As {{κ}}) (R : As {{1}}) → Ent P Q → Ent (and P R) (and Q R)
+under-a-congruence P Q R h = grw (h, via, and-mono, same)
+
+axiom top {{κ}} : As {{κ}}
+
+axiom Good : ℕ → Type 0
+
+axiom good {{κ}} : (n : ℕ) → Ent (top {{κ}}) (top {{κ}}) → Good n
+
+no-term-is-open {{κ}} : Ent (top {{κ}}) (top {{κ}}) → Good zero
+no-term-is-open h = search good
+
+axiom Fixes {{κ}} : (ℕ → ℕ) → Type 0
+
+axiom fixes {{μ ν}} : Fixes {{μ ⊔ ν}} (λ y. y)
+
+in-a-join {{κ}} : Fixes {{κ}} (λ y. y)
+in-a-join = search fixes
+
+axiom equal {{α}} : (A : Type α) (x y : A) → x ≡ y → Good (suc zero) → Good zero
+
+by-a-type {{κ}} : (P Q : As {{κ}}) → P ≡ Q → Good (suc zero) → Good zero
+by-a-type P Q e g = search equal
+
+data Box {{κ}} : Type κ where
+  box : ℕ → Box
+
+axiom boxed {{κ}} : (x : ℕ) → ◌≡◌ {{A = Box {{κ}}}} (box zero) (box x) → Good zero
+
+refl-tells-no-level : Good zero
+refl-tells-no-level = search boxed
+
+nothing-closes-it {{κ}} : Ent (top {{κ}}) (top {{0}}) → Good zero
+nothing-closes-it h = search good
+"
     );
-    // punctuation glued to a placeholder is more often a missing space
-    assert_eq!(
-        scope_errs("abbrev f : Type 1\nf = _]\n"),
-        [
-            "`_]` is not in scope: it was read as one name; to write `]` itself beside a `_`, put a space between them"
-        ]
+    with(&src, |c| {
+        for n in "the-middle goes-back twice by-grw under-a-congruence in-a-join by-a-type no-term-is-open"
+            .split(' ')
+        {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        let (status, kind, said) = verdict(c, "refl-tells-no-level");
+        assert!(
+            status == Status::Admitted || kind == Some(EK::NoProofFound),
+            "{said}"
+        );
+        let (_, kind, said) = verdict(c, "nothing-closes-it");
+        assert_eq!(kind, Some(EK::NoProofFound));
+        assert!(said.contains("left unproved: `good`"), "{said}");
+    });
+}
+
+/// The hypotheses are what the author could write where `search` stands, the last bound in the text first. The
+/// right-hand side of a clause that matches is read twice, in two kernel contexts, and both readings find one proof.
+#[test]
+fn the_hypotheses_are_what_the_author_could_write() {
+    let src = format!(
+        "{PRE}
+data One (A : Type 0) : Type 0 where
+  one : A → One A
+
+data T : ℕ → Type 0 where
+  tz : T zero
+  ts : (n : ℕ) → T n → T (suc n)
+
+-- at the compiler's leaf `q` is bound again after the field `p`
+abbrev the-last-in-the-text : (a b : ℕ) → a ≤ b → One (a ≤ b) → a ≤ b
+the-last-in-the-text a b q (one p) = search
+
+it-is-p : (a b : ℕ) (q p : a ≤ b) → the-last-in-the-text a b q (one p) ≡ p
+it-is-p a b q p = λ _. p
+
+abbrev the-last-again : (a b : ℕ) → One (a ≤ b) → a ≤ b → a ≤ b
+the-last-again a b (one p) q = search
+
+it-is-q : (a b : ℕ) (p q : a ≤ b) → the-last-again a b (one p) q ≡ q
+it-is-q a b p q = λ _. q
+
+-- the induction hypothesis has no name here
+abbrev not-the-hypothesis : ℕ → ℕ
+not-the-hypothesis zero = zero
+not-the-hypothesis (suc n) = search
+
+it-is-n : (n : ℕ) → not-the-hypothesis (suc n) ≡ n
+it-is-n n = λ _. n
+
+-- here it has one
+named : (n : ℕ) → T n
+named = elim [ zero ↦ tz | suc (n → ih) ↦ ts n (search) ]
+
+-- `search` writes no recursive call
+no-recursive-call : (n : ℕ) → T n
+no-recursive-call zero = tz
+no-recursive-call (suc n) = ts n (search)
+
+-- a variable that is bound as `_`, and one that another of its name hides
+blank : (a b : ℕ) → a ≤ b → a ≤ b
+blank a b _ = search
+
+hidden : (a b : ℕ) → a ≤ b → ℕ → a ≤ b
+hidden a b p = λ p. search
+
+-- an implicit argument that the text does not bind, and one that it binds
+unbound : {{n : ℕ}} → T n → ℕ
+unbound t = search
+
+bound : {{n : ℕ}} → T n → ℕ
+bound {{n = n}} t = search
+
+-- the scrutinee of an `elim` may not be written in its cases
+scrutinee : ℕ → ℕ
+scrutinee b = elim b [ zero ↦ search | suc _ ↦ zero ]
+
+-- a `where`-bound function is no variable
+helper : (a : ℕ) → ℕ → a ≤ a
+helper a zero = ≤-refl a
+helper a (suc n) = search
+  where
+    r : a ≤ a
+    r = ≤-refl a
+
+-- what `search` has entered counts, whatever it is called
+entered : (a b : ℕ) → a ≤ b → a ≤ b
+entered a b = search
+"
     );
-    // but beside a word it is part of a name
-    assert_eq!(
-        scope_errs("abbrev f : Type 1\nf = ×_prop\n"),
-        ["`×_prop` is not in scope"]
+    with(&src, |c| {
+        for n in [
+            "the-last-in-the-text",
+            "it-is-p",
+            "the-last-again",
+            "it-is-q",
+            "not-the-hypothesis",
+            "it-is-n",
+            "named",
+            "bound",
+            "entered",
+        ] {
+            let (s, _, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {m}");
+        }
+        for n in [
+            "no-recursive-call",
+            "blank",
+            "hidden",
+            "unbound",
+            "scrutinee",
+            "helper",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{n}: {m}"
+            );
+            // (the refusal says what counts)
+            assert!(
+                m.contains("the hypotheses, which are the variables that can be written where the call stands"),
+                "{n}: {m}"
+            );
+        }
+    });
+}
+
+/// A hypothesis whose match with a premise settles no unknown is not compared with it. The matcher's first reading takes two Πs for a fit
+/// unread, so every function-typed hypothesis would be compared with every premise that shows its unknown under a binder, at each rule
+/// that fits, and no count bounds that. Here a call that fails: three such premises, twelve such hypotheses, and three rules
+/// `Q → Q` on which the count is spent. (It takes 142,980 steps; compared, it took 347,577; the search without unknowns alone takes 58,629.)
+#[test]
+fn a_closer_that_settles_no_unknown_is_not_compared() {
+    let hyps = |of: &dyn Fn(usize) -> String| (0..12).map(of).collect::<Vec<_>>().join(" ");
+    let src = format!(
+        "{PRE}
+data Holds (A : Type 0) : A → Type 0 where
+  mk : (a : A) → Holds A a
+
+dear : (Q : Type 0) (f0 f1 f2 : ℕ → ℕ → ℕ) (t : (b : ℕ) → ((x : ℕ) → Holds ℕ (f0 x b)) → ((x : ℕ) → Holds ℕ (f1 x b)) → ((x : ℕ) → Holds ℕ (f2 x b)) → Q) (g0 g1 g2 : Q → Q) {} → Q
+dear Q f0 f1 f2 t g0 g1 g2 {} = search
+",
+        hyps(&|n| format!("(h{n} : (x : ℕ) → Holds ℕ (f{} x x))", n % 3)),
+        hyps(&|n| format!("h{n}")),
     );
-    // a name that is no constructor, applied in a pattern
-    let data = "data N : Type 0 where\n  z : N\n  s : N → N\n\nabbrev d : N → N\nd n = n\n\n";
-    for (clause, why) in [
-        ("f (succ m) = z", "no constructor `succ` is in scope"),
-        (
-            "f (d m) = z",
-            "`d` is not a constructor, nor declared `pattern abbrev`",
-        ),
-        (
-            "f n = elim n [ z ↦ z | succ m ↦ z ]",
-            "no constructor `succ` is in scope",
-        ),
-        (
-            "f n = elim n [ z ↦ z | d m ↦ z ]",
-            "`d` is not a constructor, nor declared `pattern abbrev`",
-        ),
-    ] {
-        let (head, more) = match why.contains("succ") {
-            true => ("succ", ""),
-            false => ("d", "; a constructor that it hides is written `T.c`"),
+    with(&src, |c| {
+        let (s, k, m) = verdict(c, "dear");
+        assert_eq!((s, k), (Status::Rejected, Some(EK::NoProofFound)), "{m}");
+        let d = (c.decls.iter().find(|d| d.name == "dear")).expect("declared");
+        assert!(d.steps.elaboration < 200_000, "{}", d.steps.elaboration);
+    });
+}
+
+/// What it refuses, and what the refusal tells: that every way was tried, or the bound that was met; and the rules that fit the
+/// goal. A lemma with an argument that its conclusion does not show (transitivity's middle term) fits, and fails if nothing at hand shows that argument. `←` stands
+/// only on an entry that ends in a path. The name is `Prim`'s, and a file's own `search` shadows it.
+#[test]
+fn what_search_refuses() {
+    let src = format!(
+        "{PRE}
+nothing-fits : (m n : ℕ) → m ≤ n
+nothing-fits m n = search ≤-refl
+
+a-premise-fails : (m n : ℕ) → m ≤ suc n
+a-premise-fails m n = search ≤-step
+
+too-deep : (k : ℕ) → k ≤ suc (suc (suc (suc (suc k))))
+too-deep k = search (≤-step, ≤-refl)
+
+nothing-shows-the-middle-term : (a c : ℕ) → a ≤ c
+nothing-shows-the-middle-term a c = search ≤-trans
+
+many : (P : ℕ → Type 0) (f : ℕ → ℕ → ℕ → ℕ) (a b c d e : ℕ) (s : (n : ℕ) → P (f a n n) → P n) (t : (n : ℕ) → P (f b n n) → P n)
+    (u : (n : ℕ) → P (f c n n) → P n) (v : (n : ℕ) → P (f d n n) → P n) (w : (n : ℕ) → P (f e n n) → P n) → P a
+many P f a b c d e s t u v w = search s
+
+-- six points, each `≤` each other, none `≤ c`: every field that closes `… ≤ ?` leads on to five more
+many-ways : (a b d e f g c : ℕ) → (a ≤ b) × (a ≤ d) × (a ≤ e) × (a ≤ f) × (a ≤ g) × (b ≤ a) × (b ≤ d) × (b ≤ e) × (b ≤ f) × (b ≤ g) × (d ≤ a) × (d ≤ b) × (d ≤ e) × (d ≤ f) × (d ≤ g) × (e ≤ a) × (e ≤ b) × (e ≤ d) × (e ≤ f) × (e ≤ g) × (f ≤ a) × (f ≤ b) × (f ≤ d) × (f ≤ e) × (f ≤ g) × (g ≤ a) × (g ≤ b) × (g ≤ d) × (g ≤ e) × (g ≤ f) → a ≤ c
+many-ways a b d e f g c h = search ≤-trans
+
+turned : (n : ℕ) → n ≤ n
+turned n = search (← ≤-refl)
+
+-- the two ends convert at the start of the line of types, and the constant path is still ill typed
+over-a-line : (n : ℕ) (p : n ≡ n) (P : ℕ → Type 0) (x : P n) → (i : 𝕀) → P (p i) [ i = 0 ↦ x | i = 1 ↦ x ]
+over-a-line n p P x = search x
+
+-- there is no `Prop`: a goal that is data is proved like any other, and a note tells of the entry that was of no use
+data-too : (m n : ℕ) → ℕ
+data-too m n = search ≤-refl
+
+-- in a signature the term found is part of what others read: a note shows it
+abbrev Fam : (n : ℕ) → n ≤ suc n → Type 0
+Fam n _ = ℕ
+
+in-a-signature : (n : ℕ) → Fam n (search (≤-step, ≤-refl))
+in-a-signature n = n
+
+data Box : Type 0 where
+  box : (n : ℕ) → Fam n (search (≤-step, ≤-refl)) → Box
+
+record Rec : Type 0 where
+  size : ℕ
+  held : Fam size (search (≤-step, ≤-refl))
+
+in-a-body : (n : ℕ) → n ≤ suc n
+in-a-body n = search (≤-step, ≤-refl)
+
+-- others compute with the body of an `abbrev`, its `where`-bound functions included: there too a note shows the term found
+abbrev in-an-abbrev : (n : ℕ) → n ≤ suc n
+in-an-abbrev n = search (≤-step, ≤-refl)
+
+abbrev under-an-abbrev : (n : ℕ) → n ≤ suc n
+under-an-abbrev n = go
+  where
+    go : n ≤ suc n
+    go = search (≤-step, ≤-refl)
+
+-- (a call in the signature of an `abbrev` gets the note for signatures)
+abbrev an-abbrevs-signature : (n : ℕ) → Fam n (search (≤-step, ≤-refl))
+an-abbrevs-signature n = n
+
+-- the mark of a `mutual` block stands on the block
+mutual
+  data E : Type 0 where
+    ez : E
+    es : O → E
+  data O : Type 0 where
+    os : E → O
+
+abbrev mutual
+  in-an-abbrev-block : E → zero ≤ suc zero
+  in-an-abbrev-block ez = search (≤-step, ≤-refl)
+  in-an-abbrev-block (es o) = its-twin o
+  its-twin : O → zero ≤ suc zero
+  its-twin (os e) = in-an-abbrev-block e
+
+mutual
+  in-an-abstract-block : E → zero ≤ suc zero
+  in-an-abstract-block ez = search (≤-step, ≤-refl)
+  in-an-abstract-block (es o) = the-other o
+  the-other : O → zero ≤ suc zero
+  the-other (os e) = in-an-abstract-block e
+
+by-its-full-name : (n : ℕ) → n ≤ n
+by-its-full-name n = Prim.search ≤-refl
+"
+    );
+    with(&src, |c| {
+        let refused = |n: &str| {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{n}: {m}"
+            );
+            m
         };
-        assert_eq!(
-            scope_errs(&format!("{data}abbrev f : N → N\n{clause}\n")),
-            [format!(
-                "`{head}` is applied to arguments in a pattern, but {why} (a pattern is made of constructors, variables and `_`){more}"
-            )],
-            "{clause}"
+        let m = refused("nothing-fits");
+        assert!(
+            m.contains("A deeper search would find nothing either")
+                && m.contains("No hypothesis and no lemma of the list was found to fit the goal"),
+            "{m}"
         );
-    }
-    // (an operator nothing is known of: the head is what the refusal speaks of)
-    assert_eq!(
-        scope_errs(&format!("{data}abbrev f : N → N\nf (x ∷ xs) = z\n")),
-        [
-            "`x` is applied to arguments in a pattern, but no constructor `x` is in scope (a pattern is made of constructors, variables and `_`)"
-        ]
+        let m = refused("a-premise-fails");
+        assert!(
+            m.contains("A deeper search would find nothing either")
+                && m.contains("a premise of each was left unproved: `≤-step`"),
+            "{m}"
+        );
+        assert!(
+            refused("too-deep").contains("stopped 5 lemmas deep"),
+            "{}",
+            refused("too-deep")
+        );
+        let m = refused("nothing-shows-the-middle-term");
+        assert!(
+            m.contains("A deeper search would find nothing either")
+                && m.contains("a premise of each was left unproved: `≤-trans`")
+                && m.contains("list the lemma for that premise with its arguments"),
+            "{m}"
+        );
+        refused("over-a-line");
+        let (s, k, m) = verdict(c, "data-too");
+        assert_eq!(s, Status::Admitted, "{k:?} {m}");
+        let d = (c.decls.iter().find(|d| d.name == "data-too")).expect("declared");
+        assert!(
+            (d.notes.iter()).any(|(_, m)| m.contains("`search` made no use of `≤-refl`")),
+            "{:?}",
+            d.notes
+        );
+        assert!(
+            refused("many").contains("stopped after 1000 lemmas had fitted"),
+            "{}",
+            refused("many")
+        );
+        let m = refused("many-ways");
+        assert!(
+            m.contains("its count of 1000 was spent: each lemma that fits takes 1")
+                && m.contains("takes 10"),
+            "{m}"
+        );
+        const SIGNATURE: &str = "`search` stands in a signature";
+        const ABBREV: &str = "`search` stands in the body of an `abbrev`";
+        for (n, found) in [
+            ("in-a-signature", Some((SIGNATURE, "≤-step n n (≤-refl n)"))),
+            ("Box", Some((SIGNATURE, "≤-step n n (≤-refl n)"))),
+            ("Rec", Some((SIGNATURE, "≤-step size size (≤-refl size)"))),
+            ("in-a-body", None),
+            ("in-an-abbrev", Some((ABBREV, "≤-step n n (≤-refl n)"))),
+            ("under-an-abbrev", Some((ABBREV, "≤-step n n (≤-refl n)"))),
+            (
+                "an-abbrevs-signature",
+                Some((SIGNATURE, "≤-step n n (≤-refl n)")),
+            ),
+            ("in-an-abbrev-block", Some((ABBREV, "≤-step"))),
+            ("its-twin", None),
+            ("in-an-abstract-block", None),
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("declared");
+            let told: Vec<&str> = (d.notes.iter().map(|(_, m)| m.as_str()))
+                .filter(|m| m.contains("`search` stands in"))
+                .collect();
+            match (found, &told[..]) {
+                (Some((place, found)), [m]) => {
+                    assert!(m.contains(place) && m.contains(found), "{n}: {m}")
+                }
+                (None, []) => {}
+                _ => panic!("{n}: {told:?}"),
+            }
+        }
+        let (s, k, m) = verdict(c, "turned");
+        assert_eq!(
+            (s, k),
+            (Status::Rejected, Some(EK::RewriteNeedsPath)),
+            "{m}"
+        );
+        let (s, k, m) = verdict(c, "by-its-full-name");
+        assert_eq!(s, Status::Admitted, "{k:?} {m}");
+    });
+}
+
+/// A hypothesis or a listed term that is a record or a pair is read by its fields, and theirs, where nothing else proves the goal:
+/// a field closes a goal and proves a lemma's premise. One that is a function closes a goal of its own type, and is no
+/// rule unless it is listed. What is proved without the fields keeps its proof.
+#[test]
+fn a_records_fields_are_hypotheses_in_a_last_pass() {
+    let src = format!(
+        "{PRE}
+record Earlier : Type 0 where
+  i : ℕ
+  low : zero ≤ i
+  up : (n : ℕ) → i ≤ n → i ≤ suc n
+
+record Later : Type 0 where
+  before : Earlier
+  j : ℕ
+  grew : before.i ≤ j
+
+a-field : (c : Later) → c.before.i ≤ c.j
+a-field c = search
+
+a-field-of-a-field : (c : Later) → zero ≤ c.before.i
+a-field-of-a-field c = search
+
+a-premise : (c : Later) → suc c.before.i ≤ suc c.j
+a-premise c = search ≤-suc
+
+-- a field that is a function: no rule by itself; a rule where it is listed; and it closes a goal of its own type
+no-rule-by-itself : (c : Later) → c.before.i ≤ suc c.j
+no-rule-by-itself c = search
+
+a-rule-where-it-is-listed : (c : Later) → c.before.i ≤ suc c.j
+a-rule-where-it-is-listed c = search c.before.up
+
+a-function-field-closes : (c : Later) → (n : ℕ) → c.before.i ≤ n → c.before.i ≤ suc n
+a-function-field-closes c = search
+
+a-pair : (m n : ℕ) → (m ≤ n) × (n ≤ m) → n ≤ m
+a-pair m n h = search
+
+a-listed-record : (c : Later) (f : Later → Earlier) → zero ≤ (f c).i
+a-listed-record c f = search (f c)
+
+-- the hypothesis, and not the field of the same type
+abbrev kept : (c : Later) → c.before.i ≤ c.j → c.before.i ≤ c.j
+kept c h = search
+
+it-is-h : (c : Later) (h : c.before.i ≤ c.j) → kept c h ≡ h
+it-is-h c h = λ _. h
+
+-- the first search's lemma, and not the field `low`, which is shallower
+abbrev by-the-lemma : (c : Later) → zero ≤ c.before.i
+by-the-lemma c = search ≤-zero
+
+it-is-the-lemma : (c : Later) → by-the-lemma c ≡ ≤-zero c.before.i
+it-is-the-lemma c = λ _. ≤-zero c.before.i
+
+-- a clause that matches is read twice: one proof, the last bound in the text first
+data One (A : Type 0) : Type 0 where
+  one : A → One A
+
+abbrev twice : (a b : ℕ) → ℕ × (a ≤ b) → One (ℕ × (a ≤ b)) → a ≤ b
+twice a b q (one p) = search
+
+it-is-p : (a b : ℕ) (q p : ℕ × (a ≤ b)) → twice a b q (one p) ≡ p.1
+it-is-p a b q p = λ _. p.1
+
+-- `refl` closes a premise before a field does
+record Loop : Type 0 where
+  x : ℕ
+  round : x ≡ x
+  low : zero ≤ x
+
+data Done : ℕ → Type 0 where
+  done : (a : ℕ) → Done a
+
+needs : (a : ℕ) → a ≡ a → zero ≤ a → Done a
+needs a _ _ = done a
+
+abbrev by-the-loop : (c : Loop) → Done c.x
+by-the-loop c = search needs
+
+it-is-refl : (c : Loop) → by-the-loop c ≡ needs c.x (λ _. c.x) c.low
+it-is-refl c = λ _. needs c.x (λ _. c.x) c.low
+
+-- a record that is listed and is a hypothesis too is walked once
+listed-and-in-reach : (c : Later) → c.j ≤ c.before.i
+listed-and-in-reach c = search c
+
+none : (c : Later) → c.j ≤ c.before.i
+none c = search
+"
     );
-    // an operator in scope run together with names in scope: what to write
-    let run_together = |body: &str| {
-        scope_errs(&format!(
-            "infixl 6 ◌+◌\nabbrev ◌+◌ : Type 0 → Type 0 → Type 0\n◌+◌ a b = a\n\nabbrev f : Type 0 → Type 0\nf n = {body}\n"
-        ))
-        .join(" / ")
+    with(&src, |c| {
+        for n in [
+            "a-field",
+            "a-field-of-a-field",
+            "a-premise",
+            "a-rule-where-it-is-listed",
+            "a-function-field-closes",
+            "a-pair",
+            "a-listed-record",
+            "kept",
+            "it-is-h",
+            "by-the-lemma",
+            "it-is-the-lemma",
+            "twice",
+            "it-is-p",
+            "by-the-loop",
+            "it-is-refl",
+        ] {
+            assert_eq!(
+                verdict(c, n).0,
+                Status::Admitted,
+                "{n}: {:?}",
+                verdict(c, n)
+            );
+        }
+        let (status, kind, said) = verdict(c, "none");
+        assert_eq!(
+            (status, kind),
+            (Status::Rejected, Some(EK::NoProofFound)),
+            "{said}"
+        );
+        assert!(data(c, "none").contains(r#""tried":6}"#));
+        let (status, kind, _) = verdict(c, "no-rule-by-itself");
+        assert_eq!((status, kind), (Status::Rejected, Some(EK::NoProofFound)));
+        assert!(data(c, "listed-and-in-reach").contains(r#""tried":6}"#));
+        // (no note says that the listed record was of no use)
+        let notes: Vec<String> = (c.decls.iter().filter(|d| d.name == "a-listed-record"))
+            .flat_map(|d| d.notes.iter().map(|(_, m)| m.to_string()))
+            .collect();
+        assert!(
+            notes.iter().all(|n| !n.contains("made no use of")),
+            "{notes:?}"
+        );
+    });
+}
+
+/// What the walk could not look into is told: a definition that does not unfold where the call stands.
+#[test]
+fn a_seal_that_stops_the_walk_is_named() {
+    let src = format!(
+        "{PRE}
+Both : ℕ → ℕ → Type 0
+Both m n = (m ≤ n) × (n ≤ m)
+
+sealed : (m n : ℕ) → Both m n → n ≤ m
+sealed m n h = search
+
+opened : (m n : ℕ) → Both m n → n ≤ m
+unfolding Both
+opened m n h = search
+"
+    );
+    with(&src, |c| {
+        assert_eq!(
+            verdict(c, "opened").0,
+            Status::Admitted,
+            "{:?}",
+            verdict(c, "opened")
+        );
+        let (status, _, said) = verdict(c, "sealed");
+        assert_eq!(status, Status::Rejected, "{said}");
+        assert!(
+            said.contains(
+                "It could not look into what is stated by `Both`, which does not unfold here; what is tried: "
+            ),
+            "{said}"
+        );
+    });
+}
+
+/// Where to see what the fields say, or to hold them against the goal, takes much computing, the last search breaks off in words, and not at
+/// the task's step limit. The size of the bound is held: a call takes no more than a few times its count. What is proved
+/// without the fields is not touched. Fields that are functions, and end in what is dear to compute, cost nothing: no field is a rule, so
+/// what they end in is never asked for.
+#[test]
+fn the_search_with_the_fields_breaks_off() {
+    let dear = |n: usize, ty: &dyn Fn(String) -> String| -> String {
+        (0..n)
+            .map(|i| {
+                format!(
+                    "  f{i} : {}\n",
+                    ty(format!("{}many{}", "(suc ".repeat(i), ")".repeat(i)))
+                )
+            })
+            .collect()
     };
-    for (body, name, write) in [
-        ("n+n", "n+n", "n + n"),
-        ("n +n", "+n", "+ n"),
-        ("n+ n", "n+", "n +"),
+    let src = format!(
+        "{PRE}
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
+
+-- 2 ^ 20
+abbrev many : ℕ
+many = dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))
+
+-- a type that is seen only after `n` steps of computing
+abbrev After : ℕ → ℕ → Type 0
+After zero m = zero ≤ m
+After (suc n) m = After n m
+
+record Dear : Type 0 where
+  a : ℕ
+{}  last : suc zero ≤ suc a
+
+in-the-walk : (c : Dear) → suc zero ≤ suc c.a
+in-the-walk c = search
+
+untouched : (c : Dear) → suc zero ≤ suc c.a → suc zero ≤ suc c.a
+untouched c h = search
+
+record DearFunctions : Type 0 where
+  a : ℕ
+{}  last : suc zero ≤ suc a
+
+dear-functions : (c : DearFunctions) → suc (suc zero) ≤ suc c.a
+dear-functions c = search
+
+-- The one field is cheap to see and dear to hold against the goal: two numerals that differ at the far end. That one comparison overruns
+-- the count, and the search breaks off at the next look. (That is the look before the listed lemma is tried. Were it not there, the one
+-- before the field is held against the lemma's premise would do the same: no test tells the two apart.)
+data Wrap : ℕ → Type 0 where
+  wrap : (n : ℕ) → Wrap n
+
+data Never : ℕ → Type 0 where
+
+by-never : (n : ℕ) → Never n → Wrap n
+by-never n _ = wrap n
+
+record DearToCompare : Type 0 where
+  w : Wrap (suc many)
+
+before-a-rule : (c : DearToCompare) → Wrap many
+before-a-rule c = search by-never
+",
+        dear(64, &|n| format!("After {n} (suc a)")),
+        dear(64, &|n| format!("(m : ℕ) → After {n} (suc m)")),
+    );
+    with(&src, |c| {
+        assert_eq!(
+            verdict(c, "untouched").0,
+            Status::Admitted,
+            "{:?}",
+            verdict(c, "untouched")
+        );
+        {
+            let (status, kind, said) = verdict(c, "dear-functions");
+            assert_eq!(
+                (status, kind),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{said}"
+            );
+            assert!(data(c, "dear-functions").contains(r#""tried":66}"#));
+            let d = (c.decls.iter().find(|d| d.name == "dear-functions")).expect("a report");
+            assert!(
+                d.steps.elaboration < 100_000,
+                "{} steps",
+                d.steps.elaboration
+            );
+        }
+        for n in ["in-the-walk", "before-a-rule"] {
+            let (status, kind, said) = verdict(c, n);
+            assert_eq!(
+                (status, kind),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{n}: {said}"
+            );
+            assert!(
+                said.contains("The search with them broke off: it may take 1000000 steps"),
+                "{n}: {said}"
+            );
+            assert!(
+                !said.contains("lemmas had fitted") && !said.contains("steps of computing"),
+                "{n}: {said}"
+            );
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("a report");
+            assert!(own_steps(d) < 6_000_000, "{n}: {} steps", own_steps(d));
+        }
+    });
+}
+
+/// The work of one call of a tactic has a ceiling in steps. A trial that computes without end in sight ends the call in
+/// words, and not the declaration at the task's step limit: the refusal is the call's, names it and its place, and is no "could not
+/// tell". The terms that the user wrote inside a call are not the call's work.
+#[test]
+fn a_call_whose_work_runs_away_breaks_off_in_words() {
+    let src = format!(
+        "{PRE}
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
+
+-- 2 ^ 21
+abbrev big : ℕ
+big = dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))))
+
+-- 2 ^ 27
+abbrev many : ℕ
+many = dbl (dbl (dbl (dbl (dbl (dbl big)))))
+
+-- its head form takes as many turns as its argument is large
+abbrev spin : ℕ → ℕ
+spin zero = suc zero
+spin (suc n) = spin n
+
+data Q : ℕ → Type 0 where
+  q : (n : ℕ) → Q (suc n)
+
+data Rm : ℕ → Type 0 where
+  rm : (m : ℕ) → Rm m
+
+q-suc : (n : ℕ) → Q (suc n)
+q-suc n = q n
+
+-- two premises: only a field closes the first, and the second's goal holds what is dear to compute
+step : (m : ℕ) → zero ≤ zero → Q (spin m) → Rm m
+step m _ _ = rm m
+
+record Facts : Type 0 where
+  low : zero ≤ zero
+
+-- a listed lemma is matched against a goal that computes: reached through a field, and with the field listed
+through-a-field : (c : Facts) → Rm many
+through-a-field c = search (step, q-suc)
+
+with-the-field-listed : (c : Facts) → Rm many
+with-the-field-listed c = search (step, q-suc, c.low)
+
+of-type : (A : Type 0) → A → A
+of-type A a = a
+
+-- a call inside a call's text: the inner one breaks off (that it is the one named: `crates/antt/tests/cli_a_call_breaks_off.rs`)
+the-inner-call : Q (spin many)
+the-inner-call = search (of-type (Q (spin many)) (search q-suc))
+
+-- by clauses, which are read before they are compiled
+by-clauses : ℕ → Q (spin many)
+by-clauses zero = search q-suc
+by-clauses (suc n) = by-clauses n
+
+-- in a block of functions, whose task is another
+mutual
+  data Ev : Type 0 where
+    ez : Ev
+    es : Od → Ev
+  data Od : Type 0 where
+    os : Ev → Od
+
+mutual
+  in-a-block : Ev → Q (spin many)
+  in-a-block ez = search q-suc
+  in-a-block (es o) = the-other o
+  the-other : Od → Q (spin many)
+  the-other (os e) = in-a-block e
+
+data Ok : ℕ → Type 0 where
+  ok : Ok (suc zero)
+
+second : (A : Type 0) → A → Ok (suc zero)
+second A a = ok
+
+-- the entry takes many steps to elaborate: it is the user's text, and is not counted
+a-dear-entry : Ok (suc zero)
+a-dear-entry = search (second (Ok (spin big)) ok)
+
+-- computes to `suc zero`, dearly, and only once its argument is known
+abbrev dear : ℕ → ℕ
+dear zero = zero
+dear (suc n) = spin big
+
+g : ℕ → ℕ
+g n = n
+
+-- `ok`'s type waits for the `_`. `rw`'s match settles that, and the comparison is run again in the middle of `rw`'s work: it is the user's text
+a-comparison-that-waited : (h : (k : ℕ) → Ok (dear k) → g k ≡ zero) → Rm zero → Rm (g (suc zero))
+a-comparison-that-waited h t = rw (h _ ok) t
+
+data Same : ℕ → ℕ → Type 0 where
+  same : (n : ℕ) → Same n n
+
+-- stuck on its argument, and cheap once that is known
+abbrev cheap : ℕ → ℕ
+cheap zero = suc zero
+cheap (suc n) = suc zero
+
+both : (k : ℕ) → Ok (cheap k) → Same k zero → (A : Type 0) → A → Ok (suc zero)
+both k a s A x = ok
+
+-- The two nest. Inside the entry the first `ok` waits for the `_`; `same zero` settles that, and the comparison is run again and ends. The rest of the
+-- entry is still the user's text: the last `ok` computes `spin big`.
+a-comparison-that-waited-inside-an-entry : Ok (suc zero)
+a-comparison-that-waited-inside-an-entry = search (both _ ok (same zero) (Ok (spin big)) ok)
+"
+    );
+    with(&src, |c| {
+        let of = |n: &str| (c.decls.iter().find(|d| d.name == n)).expect("a report");
+        for n in [
+            "through-a-field",
+            "with-the-field-listed",
+            "the-inner-call",
+            "by-clauses",
+            "in-a-block",
+        ] {
+            let d = of(n);
+            let e = d.errors.first().unwrap_or_else(|| panic!("{n}: no error"));
+            let said = e.message.finding();
+            assert_eq!(
+                (d.status, &e.kind),
+                (Status::Rejected, &EK::TacticRefused),
+                "{n}: {said}"
+            );
+            assert!(!e.at_a_limit(), "{n}: a refusal, and no \"could not tell\"");
+            assert!(
+                said.contains("`search` broke off: the call's work took more than 10000000 steps"),
+                "{n}: {said}"
+            );
+            assert!(
+                d.steps.elaboration < 40_000_000,
+                "{n}: {} steps",
+                d.steps.elaboration
+            );
+            // the report tells the call that broke off, at the bound
+            let calls = &d.spent.as_ref().expect("a dear task").tactic_calls;
+            let it = calls.first().expect("a row");
+            assert_eq!((&*it.tactic, it.steps), ("search", 10_000_000), "{n}");
+        }
+        // (a call inside a call's text has a row of its own; the outer call is not made)
+        let calls = &of("the-inner-call")
+            .spent
+            .as_ref()
+            .expect("as above")
+            .tactic_calls;
+        let steps: Vec<u64> = calls.iter().map(|c| c.steps).collect();
+        assert_eq!(steps, [10_000_000]);
+        for n in [
+            "a-dear-entry",
+            "a-comparison-that-waited",
+            "a-comparison-that-waited-inside-an-entry",
+        ] {
+            let d = of(n);
+            assert_eq!(
+                d.status,
+                Status::Admitted,
+                "{n}: {:?}",
+                d.errors.first().map(|e| e.message.finding())
+            );
+            let (all, own) = (d.steps.elaboration + d.steps.kernel, own_steps(d));
+            assert!(all > 1_000_000 && own < 10_000, "{n}: {own} of {all} steps");
+        }
+    });
+}
+
+/// A probe whose contents are the call itself fits where the call would. At the compiler's leaf `q` is bound again after the field `p`, so an order by the context's
+/// levels would give the two readings of the clause two proofs. (The run that judges a probe reads a copy of the tree in which such
+/// contents stand at the probe's own node, which has an entry of its own in the table of orders. In a text the order
+/// that a call with no entry falls back on is the same one, so this test does not tell the two apart.)
+#[test]
+fn a_probe_that_is_a_call_fits_where_the_call_would() {
+    let src = format!(
+        "{PRE}
+data One (A : Type 0) : Type 0 where
+  one : A → One A
+
+abbrev probed : (a b : ℕ) → a ≤ b → One (a ≤ b) → a ≤ b
+probed a b q (one p) = {{! search !}}
+"
+    );
+    with(&src, |c| {
+        let d = (c.decls.iter().find(|d| d.name == "probed")).expect("reported");
+        let probes: Vec<_> = d.goals.iter().filter_map(|g| g.probe.clone()).collect();
+        let [probe] = &probes[..] else {
+            panic!("one probe: {:?}", d.goals)
+        };
+        assert!(probe.fits && probe.error.is_none(), "{probe:?}");
+    });
+}
+
+const WORDS: &str = "
+data W : Type 0 where
+  nil : W
+  p : ℕ → W → W
+
+data Good : (W → W) → Type 0 where
+  base : Good (λ w. w)
+  step : (n : ℕ) (f : W → W) → Good f → Good (λ w. p n (f w))
+";
+
+/// Whether a refusal of `it` tells of the pass with the matcher's second reading, the verdict on `it`, and its call's own steps.
+fn read_beneath(text: &str) -> (usize, (Status, Option<EK>, String), u64) {
+    let src = format!("{PRE}{WORDS}\n{text}\n");
+    antt_terms::with_large_stack(move |_| {
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
+        (
+            passes_told(d, "under-binders"),
+            verdict(&c, "it"),
+            own_steps(d),
+        )
+    })
+}
+
+/// The matcher's first reading goes under no binder, so a lemma whose arguments stand only under one is left: `n` and `f` of `step`. Where the
+/// other searches find nothing and have left such a lemma, a last one reads under binders too. Lemmas of the list,
+/// constructors and hypotheses are all read so, and the premises in their turn.
+#[test]
+fn what_stands_under_a_binder_is_read_in_a_last_pass() {
+    for text in [
+        "it : (x y : ℕ) → Good (λ w. p x (p y w))\nit x y = search (base, step)",
+        "it : (x y : ℕ) → Good (λ w. p x (p y (p x (p y w))))\nit x y = search (base, step)",
+        "it : (G : (W → W) → Type 0) (b : G (λ w. w)) (st : (n : ℕ) (f : W → W) → G f → G (λ w. p n (f w))) (x y : ℕ) → G (λ w. p x (p y w))\nit G b st x y = search",
+        // (under a Π)
+        "it : (Q : Type 0 → Type 0) (q : (n : ℕ) → Q ((m : ℕ) → n ≤ m)) (x : ℕ) → Q ((m : ℕ) → x ≤ m)\nit Q q x = search",
+        // (an argument after a premise is read where a listed term of exactly the premise's type fills that premise)
+        "it : (G : (W → W) → Type 0) (B : Type 0) (b : B) (r : B → (n : ℕ) → G (λ w. p n w)) (x : ℕ) → G (λ w. p x w)\nit G B b r x = search (b, r)",
+        // (the pass takes no field of a record, but a field that is listed is a listed term)
+        "record Kit (B : Type 0) : Type 0 where\n  b : B\n\nit : (G : (W → W) → Type 0) (B : Type 0) (k : Kit B) (r : B → (n : ℕ) → G (λ w. p n w)) (x : ℕ) → G (λ w. p x w)\nit G B k r x = search (k.b, r)",
+        // (nothing stands under a binder, or a search before it finds the proof)
+        "it : (Q : W → Type 0) (b : Q nil) (st : (n : ℕ) (w : W) → Q w → Q (p n w)) (x y : ℕ) → Q (p x (p y nil))\nit Q b st x y = search",
+        "it : (x y : ℕ) → Good (λ w. p x (p y w)) → Good (λ w. p x (p y w))\nit x y h = search (base, step)",
     ] {
-        assert_eq!(
-            run_together(body),
-            format!(
-                "`{name}` is not in scope: it was read as one name; if the `+` in it belongs to the operator in scope, write `{write}`"
-            )
-        );
+        let (_, (status, kind, said), _) = read_beneath(text);
+        assert_eq!(status, Status::Admitted, "{text}: {kind:?} {said}");
     }
-    assert!(
-        run_together("n+n+1")
-            .ends_with("if the signs in it are the operators in scope, write `n + n + 1`")
+}
+
+/// The proof that the pass finds is the one that one would write, and it is shown where others read it.
+#[test]
+fn the_proof_found_under_a_binder_is_shown() {
+    let src = format!(
+        "{PRE}{WORDS}
+abbrev shown : (x y : ℕ) → Good (λ w. p x (p y w))
+shown x y = search (base, step)
+
+by-hand : (x y : ℕ) → shown x y ≡ step x (λ w. p y w) (step y (λ w. w) base)
+by-hand x y = λ i. shown x y
+"
     );
-    // (a near name is advised instead)
-    let near = run_together("let n+n+0 = n in n+n+1");
-    assert_eq!(near, "`n+n+1` is not in scope");
-    assert_eq!(run_together("n++n"), "`n++n` is not in scope");
-    // (a dash between two declared names is a lemma's name; beside a variable it may be the operator)
-    let dashed = |body: &str| {
-        scope_errs(&format!(
-            "infixl 6 ◌-◌\nabbrev ◌-◌ : Type 0 → Type 0 → Type 0\n◌-◌ a b = a\n\nabbrev one : Type 1\none = Type 0\n\nabbrev f : Type 0 → Type 0\nf n = {body}\n"
-        ))
-        .join(" / ")
-    };
-    assert_eq!(dashed("one-one"), "`one-one` is not in scope");
-    assert!(!dashed("f-one").contains("f - one"));
-    assert!(dashed("n-one").ends_with("write `n - one`"));
-    // the core text format's notation for an abstraction over dimensions, pasted into a source file: what to write
-    assert_eq!(
-        run_together("⟨i⟩ n"),
-        "`⟨i⟩` is not in scope: `⟨i⟩ t` and `⟨i j⟩ t` are how antt's core text format writes an abstraction over dimensions; in a source file they are `λ i. t` and `λ i j. t`"
-    );
-    assert!(
-        run_together("⟨i j⟩ n").starts_with(
-            "`⟨i` is not in scope: `⟨i⟩ t` and `⟨i j⟩ t` are how antt's core text format writes"
-        ),
-        "{}",
-        run_together("⟨i j⟩ n")
-    );
-    // (an operator in scope that begins so comes first)
-    assert_eq!(
-        scope_errs("infix 4 ⟨◌⟩◌\nabbrev ⟨◌⟩◌ : Type 0 → Type 0 → Type 0\n⟨ a ⟩ b = a\n\nabbrev f : Type 0 → Type 0\nf n = ⟨n ⟩ n\n")
-            .join(" / "),
-        "`⟨n` is not in scope: it was read as one name; if the `⟨` in it belongs to the operator in scope, write `⟨ n`"
-    );
-    // the printer's name for a `where`-bound function, pasted back from a goal
-    let lifted = |body: &str| {
-        let src = format!(
-            "abbrev f : Type 0 → Type 0\nf n = go n where\n  go : Type 0 → Type 0\n  go m = m\n\nabbrev g : Type 0 → Type 0\ng n = {body}\n"
+    with(&src, |c| {
+        for n in ["shown", "by-hand"] {
+            assert_eq!(verdict(c, n).0, Status::Admitted, "{:?}", verdict(c, n));
+        }
+        let d = (c.decls.iter().find(|d| d.name == "shown")).expect("a report");
+        let notes: Vec<String> = d.notes.iter().map(|(_, m)| m.to_string()).collect();
+        assert!(
+            notes.iter().any(|n| {
+                n.contains("`step x (λ x'. p y x') (step y (λ x'. x') base)`")
+                    && n.contains("write that term in place of the call of `search`")
+            }),
+            "{notes:?}"
         );
-        let report = crate::session::check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let errors = (report.decls.iter().flat_map(|d| d.errors.iter())).chain(&report.stopped);
-        errors.map(|e| e.words()).collect::<Vec<_>>().join(" / ")
-    };
-    let said = lifted("f.@where.go.@where.h n");
-    assert!(
-        said.starts_with("a name such as `f.@where.g` is how antt shows `g` of the `where` block"),
+    });
+}
+
+/// What the pass refuses, and what it says. A call that fails pays for the search only if a lemma was left for want of an argument under a
+/// binder. The bounds are the other searches': five deep.
+#[test]
+fn what_the_pass_under_binders_refuses() {
+    // (no base: every way is tried, by this reading too, and the lemma that fits by it is named)
+    let (made, (status, kind, said), _) =
+        read_beneath("it : (x y : ℕ) → Good (λ w. p x (p y w))\nit x y = search step");
+    assert_eq!(
+        (made, status, kind),
+        (1, Status::Rejected, Some(EK::NoProofFound)),
         "{said}"
     );
-    // (`where` behind a dot is a name like `in`)
-    assert_eq!(
-        lifted("n.where.go").replace("where", "in"),
-        lifted("n.in.go")
-    );
-    // (not where what stands beside the operator is itself unknown)
-    assert_eq!(run_together("n+m"), "`n+m` is not in scope");
-    assert_eq!(run_together("add-comm"), "`add-comm` is not in scope");
-    // a file that does not parse never reaches the scope checker: the syntax error names the
-    // nearest such name before it, a likely cause, in the refusal's words
-    for (src, at, name) in [
-        ("k = λ_. zero\n", "1:5", "`λ_` is one name"),
-        (
-            "k n = elim n [ z ↦ z | s m ↦ _]\nj = z\n",
-            "1:30",
-            "`_]` is one name",
-        ),
-        (
-            "k n = elim n [ z ↦ z | s m ↦ _]\n",
-            "1:30",
-            "`_]` is one name",
-        ),
-        (
-            "infixr 2 ◌↦◌\n◌↦◌ : Type 0 → Type 0 → Type 0\nA ↦ B = A\n",
-            "2:1",
-            "the name `◌↦◌` has the part",
-        ),
-    ] {
-        let e = parse_file(src, antt_terms::StackBudget::UNLIMITED).expect_err("does not parse");
-        assert!(
-            e.message
-                .finding()
-                .contains(&format!(" (note: at {at}, {name}")),
-            "{src}\n{}",
-            e.message.finding()
-        );
-    }
-    let e = parse_file("k = λ. zero\n", antt_terms::StackBudget::UNLIMITED).expect_err("no parse");
     assert!(
-        !e.message.finding().contains("has the part"),
-        "{}",
-        e.message.finding()
+        said.contains("A deeper search would find nothing either")
+            && said.contains("a premise of each was left unproved: `step`"),
+        "{said}"
     );
-    // a fixity line (an import's bare names: tests/modules.rs)
-    assert!(scope_err("infixl 5 ◌0◌\n").contains("has the part `0`, which is a numeral"));
-    // the refused name is no operator, so its parts stay ordinary words: one error
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev h◌1 : ℕ\nh◌1 = zero\nabbrev k : ℕ → ℕ\nk h = suc h\n"
-    ));
-    assert_eq!(errs.len(), 1, "{errs:?}");
+    // (six words want six lemmas and the base)
+    let (made, (status, _, said), _) = read_beneath(
+        "it : (x : ℕ) → Good (λ w. p x (p x (p x (p x (p x (p x w))))))\nit x = search (base, step)",
+    );
+    assert_eq!((made, status), (1, Status::Rejected), "{said}");
+    assert!(said.contains("It stopped 5 lemmas deep"), "{said}");
+    // (no binder anywhere: no pass, and no word of one)
+    let (made, (status, _, said), _) = read_beneath(
+        "it : (Q : W → Type 0) (st : (n : ℕ) (w : W) → Q w → Q (p n w)) (x : ℕ) → Q (p x nil)\nit Q st x = search",
+    );
+    assert_eq!((made, status), (0, Status::Rejected), "{said}");
+    assert!(!said.contains("under binders"), "{said}");
+    // (A proof that needs a field and a reading under a binder is not found, and the refusal says what to do.)
+    let (made, (status, _, said), _) = read_beneath(
+        "record Kit (B : Type 0) : Type 0 where\n  b : B\n\nit : (G : (W → W) → Type 0) (B : Type 0) (k : Kit B) (r : B → (n : ℕ) → G (λ w. p n w)) (x : ℕ) → G (λ w. p x w)\nit G B k r x = search (k, r)",
+    );
+    assert_eq!((made, status), (1, Status::Rejected), "{said}");
+    assert!(
+        said.contains(
+            "under binders takes no field: list the field that is meant; what is tried: "
+        ),
+        "{said}"
+    );
+    // (What the reading notes is only proposed. Here it notes `f := λ w. w` for a lemma that says something else of `f`, and conversion refuses it.)
+    let (made, (status, _, said), _) = read_beneath(
+        "it : (G : (W → W) → Type 0) (st : (n : ℕ) (f : W → W) → G (λ w. p n (f (f w)))) (x y : ℕ) → G (λ w. p x (p y w))\nit G st x y = search",
+    );
+    assert_eq!((made, status), (1, Status::Rejected), "{said}");
 }
 
-/// A signature's level parameters are in scope in its clauses; writing one again on the left of
-/// `=` is refused, and the refusal says that they need not be written there.
+/// A lemma's level may show only in the type of something under a binder: `ℓ'` of `→-prop`. Its conclusion stands at `ℓ ⊔ ℓ'`, which the matcher does not read, and
+/// `B : Type ℓ'` stands under the binder of `A → B`. The search under binders finds `B` and reads the level from its type. Without that the lemma is not fitted,
+/// though its copy at `Type 0` is. A level that a listed law record has settled stands against one that is read so: `with-a-law`'s `ℓ` is that of `M₀`, so the lemma does
+/// not fit `B : Type 1`, and the next lemma, or the next record, is taken.
 #[test]
-fn a_level_parameter_repeated_on_a_clauses_left_is_told_it_is_in_scope_already() {
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev idL {{ℓ}} : {{A : Type ℓ}} → A → A\nidL {{ℓ}} x = x\n"
-    ));
-    assert_eq!(
-        errs,
-        vec![
-            "`ℓ` is a level parameter here, in scope already: nothing binds it again (a clause does not repeat its signature's level parameters on the left of `=`), and a term variable needs another name"
-                .to_string()
-        ]
-    );
-    // (in scope in the clause's body, with nothing written on the left)
-    assert!(
-        scope_errs(&format!(
-            "{NAT}abbrev idL {{ℓ}} : {{A : Type ℓ}} → A → A\nidL x = x\nabbrev useL {{ℓ}} : {{A : Type ℓ}} → A → A\nuseL x = idL {{ℓ}} x\n"
-        ))
-        .is_empty()
-    );
-}
-
-/// A name that the signature binds and the clause does not: the message says that a signature's names do not
-/// reach the clauses, and what to write.
-#[test]
-fn a_name_the_signature_binds_is_said_to_be_that() {
-    let braces = "`A` is not in scope: `idw`'s signature binds it, but a signature's names do not reach the clauses; bind it on the left of the clause, `idw {A = A} … = …`";
-    // in a `where` helper's signature, and in the body
-    for text in [
-        "abbrev idw {ℓ} : {A : Type ℓ} → A → A\nidw a = go a\n  where\n    go : A → A\n    go x = x\n",
-        "abbrev idw {ℓ} : {A : Type ℓ} → A → Type ℓ\nidw a = A\n",
-    ] {
-        assert_eq!(scope_errs(text), [braces], "{text}");
-    }
-    // an explicit argument; one behind an arrow; the nearest function's signature is the one named
-    assert_eq!(
-        scope_errs(&format!("{NAT}abbrev ex : ℕ → (n : ℕ) → ℕ\nex k m = n\n")),
-        [
-            "`n` is not in scope: `ex`'s signature binds it, but a signature's names do not reach the clauses; use what the left of the clause writes for that argument"
-        ]
-    );
-    // an implicit behind an explicit argument is bound at its place (before it, it is refused later)
-    for signature in [
-        "(n : ℕ) → {B : Type 0} → B → Type 0",
-        "ℕ → {B : Type 0} → B → Type 0",
-    ] {
-        assert_eq!(
-            scope_errs(&format!("{NAT}abbrev ar : {signature}\nar n b = B\n")),
-            [
-                "`B` is not in scope: `ar`'s signature binds it, but a signature's names do not reach the clauses; bind it on the left of the clause, at its place among the arguments, `ar … {B = B} … = …`"
-            ]
-        );
-        assert!(
-            scope_errs(&format!(
-                "{NAT}abbrev ar : {signature}\nar n {{B = B}} b = B\n"
-            ))
-            .is_empty()
-        );
-    }
-    // of two binders of one name the later, which shadows the other
-    let twice = scope_errs(&format!(
-        "{NAT}abbrev tw : (A : ℕ) → {{A : Type 0}} → A → Type 0\ntw n a = A\n"
-    ));
-    assert!(twice[0].ends_with("`tw … {A = A} … = …`"), "{twice:?}");
-    // an operator is shown by its whole name, as its clause then has to be written
-    let operator = "infixl 6 ◌⊕◌\nabbrev ◌⊕◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n";
-    let between = scope_errs(&format!("{operator}a ⊕ b = A\n"));
-    assert!(between[0].ends_with("`◌⊕◌ {A = A} … = …`"), "{between:?}");
-    assert!(scope_errs(&format!("{operator}◌⊕◌ {{A = A}} a b = A\n")).is_empty());
-    let nested = scope_errs(&format!(
-        "{NAT}abbrev out : (n : ℕ) → ℕ\nout k = go k\n  where\n    go : (n : ℕ) → ℕ\n    go m = n\n"
-    ));
-    assert!(
-        nested[0].starts_with("`n` is not in scope: `go`'s signature binds it"),
-        "{nested:?}"
-    );
-    // bound on the left it is in scope; another name keeps the plain message; so does a name that only
-    // a binder further in binds
-    assert!(
-        scope_errs("abbrev ok {ℓ} : {A : Type ℓ} → A → A\nok {A = A} a = go a\n  where\n    go : A → A\n    go x = x\n")
-            .is_empty()
-    );
-    assert_eq!(
-        scope_errs(&format!("{NAT}abbrev no : (n : ℕ) → ℕ\nno k = zzz\n")),
-        ["`zzz` is not in scope"]
-    );
-    assert_eq!(
-        scope_errs(&format!("{NAT}abbrev in' : ((n : ℕ) → ℕ) → ℕ\nin' f = n\n")),
-        ["`n` is not in scope"]
-    );
-    // after the function's clauses its signature is forgotten
-    assert_eq!(
-        scope_errs(&format!(
-            "{NAT}abbrev one : (n : ℕ) → ℕ\none k = k\nabbrev two : ℕ\ntwo = n\n"
-        )),
-        ["`n` is not in scope"]
-    );
-}
-
-#[test]
-fn a_where_helper_naming_its_own_function_says_why_it_is_out_of_scope() {
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev tF : ℕ → ℕ\ntF zero = zero\ntF (suc n) = h zero\n  where\n    h : ℕ → ℕ\n    h m = suc (tF n)\n"
-    ));
-    assert!(
-        errs[0].starts_with("`tF` is not in scope inside its own `where` block: a `where`-bound function is lifted out of the clause as a definition of its own over the clause's variables, so it cannot use `tF`"),
-        "{errs:?}"
-    );
-    // an operator used infix in its own where block is named by the operator; a nested where
-    // block still names the outer function; any other unbound name there keeps the plain message
-    let errs = scope_errs(&format!(
-        "{NAT}infixl 6 ◌⊕◌\nabbrev ◌⊕◌ : ℕ → ℕ → ℕ\nzero ⊕ m = m\nsuc n ⊕ m = h zero\n  where\n    h : ℕ → ℕ\n    h k = suc (n ⊕ k)\n"
-    ));
-    assert!(
-        errs[0].starts_with(
-            "`⊕` is a name part of `◌⊕◌`, which is not in scope inside its own `where` block"
-        ),
-        "{errs:?}"
-    );
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev tF : ℕ → ℕ\ntF zero = zero\ntF (suc n) = h zero\n  where\n    h : ℕ → ℕ\n    h m = k m\n      where\n        k : ℕ → ℕ\n        k j = suc (tF n)\n"
-    ));
-    assert!(
-        errs[0].starts_with("`tF` is not in scope inside its own `where` block"),
-        "{errs:?}"
-    );
-    // the other functions of a `mutual` block are hidden with it
-    let errs = scope_errs(&format!(
-        "{NAT}mutual\n  data T : Type 0 where\n    t : F → T\n  data F : Type 0 where\n    nil : F\n    cons : T → F → F\nabbrev mutual\n  sT : T → ℕ\n  sT (t f) = h zero\n    where\n      h : ℕ → ℕ\n      h m = sF f\n  sF : F → ℕ\n  sF nil = zero\n  sF (cons x f) = sT x\n"
-    ));
-    assert!(
-        errs[0].starts_with(
-            "`sF` is not in scope inside a `where` block of a function of its `mutual` block"
-        ),
-        "{errs:?}"
-    );
-    // … and, hidden, are members all the same: a helper does not take the name of one
-    let errs = scope_errs(&format!(
-        "{NAT}mutual\n  data T : Type 0 where\n    t : F → T\n  data F : Type 0 where\n    nil : F\n    cons : T → F → F\nabbrev mutual\n  sT : T → ℕ\n  sT (t f) = sF f\n    where\n      sF : F → ℕ\n      sF x = zero\n  sF : F → ℕ\n  sF nil = zero\n  sF (cons x f) = sT x\n"
-    ));
-    assert!(
-        errs[0].starts_with("`sF` is already a member of the group being defined"),
-        "{errs:?}"
-    );
-    // … nor, however deep, the name of a function it stands under
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev f : ℕ → ℕ\nf zero = zero\nf (suc n) = go n\n  where\n    go : ℕ → ℕ\n    go x = f x\n      where\n        f : ℕ → ℕ\n        f y = y\n"
-    ));
-    assert!(
-        errs[0].starts_with("`f` is a function this `where` block stands under"),
-        "{errs:?}"
-    );
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev tF : ℕ → ℕ\ntF zero = zero\ntF (suc n) = h zero\n  where\n    h : ℕ → ℕ\n    h m = suc (tG n)\n"
-    ));
-    assert_eq!(errs[0], "`tG` is not in scope", "{errs:?}");
-}
-
-#[test]
-fn a_clause_apart_from_its_signature_is_named_at_both_ends() {
-    // `f`'s signature, then `g`'s whole declaration, then `f`'s clause: `f`'s error says where
-    // its clauses went and `g`'s says whose clause it took in (the stray clause is grouped with
-    // `g`, so `g` is rejected too)
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev f : ℕ → ℕ\nabbrev g : ℕ → ℕ\ng x = suc x\nf x = g (g x)\n"
-    ));
-    assert_eq!(errs.len(), 2, "{errs:?}");
-    assert!(
-        errs[0].starts_with("`f`'s clauses stand apart from this signature, after `g`'s declaration: a definition's clauses go directly below its signature — move those declarations above it"),
-        "{}",
-        errs[0]
-    );
-    assert!(
-        errs[1].starts_with("this is a clause of `f`, standing among `g`'s"),
-        "{}",
-        errs[1]
-    );
-    // an operator-form clause taken in by `g`'s group: the resolved head is named
-    let errs = scope_errs(&format!(
-        "{NAT}infixl 7 ◌⊛◌\nabbrev ◌⊛◌ : ℕ → ℕ → ℕ\nabbrev g : ℕ → ℕ\ng x = suc x\nx ⊛ y = y\n"
-    ));
-    assert!(
-        errs[1].starts_with("this is a clause of `◌⊛◌`, standing among `g`'s"),
-        "{errs:?}"
-    );
-    // operator form at both ends, and a data declaration in between (no group takes the clause in)
-    let errs = scope_errs(&format!(
-        "{NAT}infixl 7 ◌⊛◌\nabbrev ◌⊛◌ : ℕ → ℕ → ℕ\ndata D : Type 0 where\n  d : D\nx ⊛ y = y\n"
-    ));
-    assert!(
-        errs[0].starts_with(
-            "`◌⊛◌`'s clauses stand apart from this signature, after `D`'s declaration"
-        ),
-        "{errs:?}"
-    );
-    assert!(
-        errs[1].starts_with("this is a clause of `◌⊛◌`, whose signature stands further up"),
-        "{errs:?}"
-    );
-    // the function's own name stands first and the side reads as another operator's application: it may be that operator's clause, or
-    // one of its name parts was meant as a variable. The refusal says both
-    const IF_A_VARIABLE: &str = " was meant as a variable, rename it: a name part of ";
-    for (clause, part) in [
-        ("u ! = zero", "`!`"),
-        ("u x ! = x", "`!`"),
-        ("u ! + x = x", "`+`"),
-    ] {
-        let errs = scope_errs(&format!(
-            "{NAT}infixl 20 ◌!\nabbrev ◌! : ℕ → ℕ\nn ! = n\nabbrev u : ℕ → ℕ → ℕ\n{clause}\n"
-        ));
-        let operator = if part == "`+`" { "`◌+◌`" } else { "`◌!`" };
-        assert!(
-            errs.iter().any(|e| {
-                e.starts_with(&format!(
-                    "this is a clause of {operator}, standing among `u`'s"
-                )) && e.ends_with(&format!(
-                    ". If {part}{IF_A_VARIABLE}{operator} cannot be bound here"
-                ))
-            }),
-            "{clause}: {errs:?}"
-        );
-    }
-    // (an operator that is no finished definition of the file: a sibling of a `mutual` block)
-    let errs = scope_errs(&format!(
-        "{NAT}infixl 20 ◌!\nmutual\n  ◌! : ℕ → ℕ\n  n ! = n\n  u : ℕ → ℕ → ℕ\n  u ! = zero\n"
-    ));
-    assert!(
-        errs.iter().any(|e| {
-            e.starts_with("this clause follows the signature of `u` but does not define it")
-                && e.ends_with(&format!(
-                    ": the left side reads as an operator's application. If `!`{IF_A_VARIABLE}an operator in scope cannot be bound here"
-                ))
-        }),
-        "{errs:?}"
-    );
-    // (each part of a mixfix operator is named)
-    let errs = scope_errs(&format!(
-        "{NAT}infixl 20 ◌⁇◌‼\nabbrev ◌⁇◌‼ : ℕ → ℕ → ℕ\nn ⁇ m ‼ = n\nabbrev u : ℕ → ℕ\nu ⁇ x ‼ = x\n"
-    ));
-    assert!(
-        errs.iter()
-            .any(|e| e.contains(&format!(". If `⁇` or `‼`{IF_A_VARIABLE}`◌⁇◌‼`"))),
-        "{errs:?}"
-    );
-    // (and each spelling once)
-    let errs = scope_errs(&format!(
-        "{NAT}infixl 20 ◌⁇◌‼◌⁇◌\nabbrev ◌⁇◌‼◌⁇◌ : ℕ → ℕ → ℕ → ℕ → ℕ\nn ⁇ m ‼ k ⁇ l = n\nabbrev u : ℕ → ℕ\nu ⁇ x ‼ y ⁇ z = x\n"
-    ));
-    assert!(
-        errs.iter()
-            .any(|e| e.contains(&format!(". If `⁇` or `‼`{IF_A_VARIABLE}`◌⁇◌‼◌⁇◌`"))),
-        "{errs:?}"
-    );
-    // where the part that is read is the function's own name, no variable is in question
-    let errs = scope_errs(&format!(
-        "{NAT}infixl 20 u◌\nabbrev u◌ : ℕ → ℕ\nu n = n\nabbrev u : ℕ → ℕ\nu x = x\n"
-    ));
-    assert!(
-        !errs.is_empty() && !errs.iter().any(|e| e.contains(IF_A_VARIABLE)),
-        "{errs:?}"
-    );
-    // nor is the sentence added where the operator is a constructor: most often such a side is a pattern that lacks its parentheses
-    let errs = scope_errs(&format!(
-        "{NAT}{LIST}abbrev len : List ℕ → ℕ\nlen x ∷ xs = zero\n"
-    ));
-    assert!(
-        !errs.is_empty() && !errs.iter().any(|e| e.contains(IF_A_VARIABLE)),
-        "{errs:?}"
-    );
-    // with nothing of `f`'s further down, the plain message stands — also when a later operator's
-    // clause merely uses `f` as a pattern variable, and when a second signature of `f` follows
-    assert!(
-        scope_err(&format!("{NAT}abbrev f : ℕ → ℕ\nabbrev g : ℕ\ng = zero\n"))
-            .contains("`f` is declared but not defined")
-    );
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev f : ℕ\ninfixl 7 ◌⊛◌\nabbrev ◌⊛◌ : ℕ → ℕ → ℕ\nf ⊛ y = y\n"
-    ));
-    assert_eq!(errs.len(), 1, "{errs:?}");
-    assert!(
-        errs[0].contains("`f` is declared but not defined"),
-        "{errs:?}"
-    );
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev f : ℕ\nabbrev g : ℕ\ng = zero\nabbrev f : ℕ\nf = zero\n"
-    ));
-    assert!(
-        errs[0].contains("`f` is declared but not defined"),
-        "{errs:?}"
-    );
-    // a first item that is a constructor names no function: the plain message
-    let errs = scope_errs(&format!("{NAT}abbrev g : ℕ → ℕ\ng x = suc x\nzero y = y\n"));
-    assert!(
-        errs[0].contains("this clause follows the signature of `g` but does not define it"),
-        "{errs:?}"
-    );
-}
-
-/// For every use of a local in `src`'s groups, the span of the node that holds it and its de
-/// Bruijn index, counted by the cache key's walk (`incr/key.rs`). A use holds its binder's id and
-/// no index; these tests' hand-written `#k` say which binder each variable must resolve to, and go
-/// on saying it. They now check the walk's count too (with the ten pinned keys of
-/// `tests/entry.rs`): a string passes only if the scope checker chose the right binder and the
-/// walk has the right binders in force, in the right order, between the use and it.
-pub(super) fn indices_of(src: &str) -> crate::hash::Map<(u32, u32, u32), u32> {
-    let Ok((groups, _, g)) = scope(src) else {
-        return Default::default();
-    };
-    indices_of_groups(src, &groups, &g)
-}
-
-/// [`indices_of`] for groups already scoped (a text that needs imports to scope), whose tokens are [`LAST_SCOPED`].
-fn indices_of_groups(
-    src: &str,
-    groups: &[Scoped],
-    g: &GlobalTable,
-) -> crate::hash::Map<(u32, u32, u32), u32> {
-    let toks = LAST_SCOPED.take().expect("a text was scoped");
-    let name_of = |id: GlobalId| -> std::sync::Arc<str> { g.get(id).name.as_str().into() };
-    let mut out = crate::hash::Map::new();
-    for gr in groups {
-        for (at, id, k) in crate::incr::key::GroupKey::indices(Toks::new(src, &toks), &name_of, gr)
-        {
-            if let Some(old) =
-                out.insert((at.start, at.end, id.place().expect("a written binder")), k)
-            {
-                assert_eq!(
-                    old, k,
-                    "two uses of one binder in one node at different distances"
-                );
-            }
-        }
-    }
-    out
-}
-
-/// Print a term: locals as `#k`, globals and siblings by name, operator applications bracketed.
-fn show(g: &GlobalTable, src: &str, ast: &Ast, t: TmRef) -> String {
-    show_with(g, src, ast, t, &indices_of(src))
-}
-
-fn show_with(
-    g: &GlobalTable,
-    src: &str,
-    ast: &Ast,
-    t: TmRef,
-    ix: &crate::hash::Map<(u32, u32, u32), u32>,
-) -> String {
-    let show = |g: &GlobalTable, src: &str, ast: &Ast, t: TmRef| show_with(g, src, ast, t, ix);
-    let (toks, _) = parse_file(src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let at = ast.span(t);
-    let head = |h: &Head| match h {
-        Head::Local(id) => ix
-            .get(&(at.start, at.end, id.place().expect("a written binder")))
-            .map_or("#?".to_string(), |k| format!("#{k}")),
-        Head::Global(id, _) => g.get(*id).name.clone(),
-        Head::FromOutside(id) => format!("^{}", g.get(*id).name),
-        Head::Con(cs) => g.get(cs[0]).name.to_string(),
-        Head::Sibling(t) => format!("~{}", toks.text(src, *t)),
-        Head::Where(t) => format!("W{}", toks.text(src, *t)),
-        Head::Hole {
-            contents: Some(_), ..
-        } => "{!…!}".into(),
-        Head::Hole { .. } => "?".into(),
-        Head::Placeholder => "_".into(),
-        Head::Derived(it) => {
-            let mark = if it.from_outside { "^" } else { "" };
-            format!("{mark}{}.{:?}", g.get(it.sort).name, it.which)
-        }
-        Head::Opened { k } => format!("opened#{k}"),
-        Head::ProjOf { of, field } => {
-            format!("({} {})", show(g, src, ast, *of), toks.text(src, *field))
-        }
-    };
-    match ast.get(t) {
-        Tm::Head(h) => head(h),
-        Tm::App(f, Arg::Explicit(a)) => {
-            format!("({} {})", show(g, src, ast, *f), show(g, src, ast, *a))
-        }
-        Tm::App(f, Arg::Named(_, a)) => {
-            format!("({} {{={}}})", show(g, src, ast, *f), show(g, src, ast, *a))
-        }
-        Tm::App(f, Arg::Levels(ls)) => format!("({} {{{}}})", show(g, src, ast, *f), ls.len()),
-        Tm::OpApp { op, args, .. } => {
-            let args: Vec<String> = args
-                .iter()
-                .map(|a| a.map_or("□".into(), |a| show(g, src, ast, a)))
-                .collect();
-            format!("[{} {}]", head(op), args.join(" "))
-        }
-        Tm::Proj(e, _) => format!("{}.f", show(g, src, ast, *e)),
-        Tm::ProjN(e, k, _) => format!("{}.{k}", show(g, src, ast, *e)),
-        Tm::Lam(bs, b) => format!("(λ{} {})", bs.len(), show(g, src, ast, *b)),
-        Tm::Pi(bs, c) => {
-            let ds: Vec<String> = bs.iter().map(|b| show(g, src, ast, b.ty)).collect();
-            format!("(Π {} {})", ds.join(" "), show(g, src, ast, *c))
-        }
-        Tm::Ext(dims, a, fs) => format!(
-            "(Ext {} {} {}faces)",
-            dims.len(),
-            show(g, src, ast, *a),
-            fs.len()
-        ),
-        Tm::Sub(a, fs) => format!("(Sub {} {}faces)", show(g, src, ast, *a), fs.len()),
-        Tm::Times(bs) => {
-            let cs: Vec<String> = bs.iter().map(|b| show(g, src, ast, b.ty)).collect();
-            format!("(× {})", cs.join(" "))
-        }
-        Tm::Type(Level::Num(n)) => format!("Type{n}"),
-        Tm::Type(Level::Param(k)) => format!("Typeℓ{k}"),
-        Tm::Type(_) => "Type…".into(),
-        Tm::I => "𝕀".into(),
-        Tm::Dim(Dim::Zero) => "0".into(),
-        Tm::Dim(Dim::One) => "1".into(),
-        Tm::Elim { cases, .. } => format!("(elim {}cases)", cases.len()),
-        Tm::Hcom { .. } => "(hcom…)".into(),
-        Tm::Coe { .. } => "(coe…)".into(),
-        other => format!("{other:?}"),
-    }
-}
-
-fn fun<'g>(groups: &'g [Scoped], name: &str, txt: &dyn Fn(TokIx) -> String) -> &'g Scoped {
-    fn find<'g>(gs: &'g [Scoped], name: &str, txt: &dyn Fn(TokIx) -> String) -> Option<&'g Scoped> {
-        for g in gs {
-            match &g.kind {
-                ScopedKind::Function { name: n, .. } if txt(*n) == name => return Some(g),
-                ScopedKind::Mutual(ms) => {
-                    if let Some(g) = find(ms, name, txt) {
-                        return Some(g);
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
-    }
-    find(groups, name, txt).unwrap_or_else(|| panic!("no function {name}"))
-}
-
-fn clauses_of(g: &Scoped) -> &[Clause] {
-    let ScopedKind::Function { clauses, .. } = &g.kind else {
-        panic!("not a function")
-    };
-    clauses
-}
-
-fn npats(c: &Clause) -> usize {
-    match &c.lhs {
-        ClauseLhs::Alias => 0,
-        ClauseLhs::Patterns { pats, .. } => pats.len(),
-    }
-}
-
-const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev ◌+◌ : ℕ → ℕ → ℕ\nzero + n = n\nsuc m + n = suc (m + n)\n";
-const LIST: &str = "infixr 5 ◌∷◌ ◌++◌\ndata List (A : Type 0) : Type 0 where\n  [] : List A\n  ◌∷◌ : A → List A → List A\n\nabbrev ◌++◌ : {A : Type 0} → List A → List A → List A\n[] ++ ys = ys\n(x ∷ xs) ++ ys = x ∷ (xs ++ ys)\n";
-
-#[test]
-fn locals_globals_and_operators() {
+fn a_level_that_only_what_stands_under_a_binder_tells_is_found() {
     let src = format!(
-        "{NAT}\nabbrev double : ℕ → ℕ\ndouble x = x + x\n\nabbrev twice : (ℕ → ℕ) → ℕ → ℕ\ntwice f = λ x. f (f x)\n"
-    );
-    let (groups, res, g) = scope(&src).unwrap();
-    let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(&src, t).to_string();
-    let plus = fun(&groups, "◌+◌", &txt);
-    let ScopedKind::Function { clauses, ty, .. } = &plus.kind else {
-        unreachable!()
-    };
-    assert_eq!(show(&g, &src, &plus.ast, *ty), "(Π ℕ (Π ℕ ℕ))");
-    // operator-form left sides: one pattern per hole, constructor patterns recognized
-    assert_eq!((npats(&clauses[0]), npats(&clauses[1])), (2, 2));
-    let ClauseLhs::Patterns { pats, .. } = &clauses[1].lhs else {
-        panic!()
-    };
-    assert!(
-        matches!(&pats[0], ArgPat::Explicit(Pat::Con { pats, .. }) if pats.len() == 1),
-        "{:?}",
-        pats[0]
-    );
-    assert_eq!(show(&g, &src, &plus.ast, clauses[0].body), "#0"); // n
-    assert_eq!(
-        show(&g, &src, &plus.ast, clauses[1].body),
-        "(suc [~◌+◌ #1 #0])"
-    );
-    assert_eq!(plus.fixities.len(), 1);
-    let double = fun(&groups, "double", &txt);
-    assert_eq!(
-        show(&g, &src, &double.ast, clauses_of(double)[0].body),
-        "[◌+◌ #0 #0]"
-    );
-    let twice = fun(&groups, "twice", &txt);
-    assert_eq!(
-        show(&g, &src, &twice.ast, clauses_of(twice)[0].body),
-        "(λ1 (#1 (#1 #0)))"
-    );
-    // resolution table: sorted, every `+` part recorded against _+_'s signature name
-    assert!(
-        res.windows(2)
-            .all(|w| w[0].occurrence.start <= w[1].occurrence.start)
-    );
-    let plus_site = g
-        .entries
-        .iter()
-        .find(|e| e.name == "◌+◌")
-        .unwrap()
-        .site
-        .span;
-    let parts = res
-        .iter()
-        .filter(|r| r.kind == ResKind::OperatorPart && r.site.span == plus_site)
-        .count();
-    assert_eq!(parts, 4); // two clause heads, two uses (clause 2's body, double's body)
-    // declaration sites are rows too
-    assert!(
-        res.iter()
-            .any(|r| r.kind == ResKind::Sort && r.occurrence == r.site.span)
-    );
-    assert!(res.iter().any(
-        |r| r.kind == ResKind::Def && r.occurrence.start == src.find("double").unwrap() as u32
-    ));
-}
+        "{PRE}
+abbrev IsProp {{ℓ}} : Type ℓ → Type ℓ
+IsProp A = (x y : A) → x ≡ y
 
-#[test]
-fn infix_constructor_patterns() {
-    let src = format!(
-        "{NAT}{LIST}\nabbrev length : {{A : Type 0}} → List A → ℕ\nlength = elim [ [] ↦ zero | _ ∷ (_ → n) ↦ suc n ]\n\nabbrev heads : {{A : Type 0}} → List (List A) → List A\nheads ((x ∷ _) ∷ (xs → r)) = x ∷ r\nheads _ = []\n"
-    );
-    let (groups, _, g) = scope(&src).unwrap();
-    let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(&src, t).to_string();
-    let app = fun(&groups, "◌++◌", &txt);
-    let cl = clauses_of(app);
-    assert_eq!((npats(&cl[0]), npats(&cl[1])), (2, 2));
-    let ClauseLhs::Patterns { pats, .. } = &cl[1].lhs else {
-        panic!()
-    };
-    assert!(
-        matches!(&pats[0], ArgPat::Explicit(Pat::Con { con: PatHead::Con(_), pats, .. }) if pats.len() == 2),
-        "{:?}",
-        pats[0]
-    );
-    assert_eq!(
-        show(&g, &src, &app.ast, cl[1].body),
-        "[◌∷◌ #2 [~◌++◌ #1 #0]]"
-    );
-    let length = fun(&groups, "length", &txt);
-    let Tm::Elim { cases, .. } = length.ast.get(clauses_of(length)[0].body) else {
-        panic!()
-    };
-    assert_eq!(cases.len(), 2);
-    assert!(
-        matches!(
-            cases[1].pats.as_slice(),
-            [
-                ArgPat::Explicit(Pat::Anon(_)),
-                ArgPat::Explicit(Pat::Hyp(..))
-            ]
-        ),
-        "{:?}",
-        cases[1].pats
-    );
-    let heads = fun(&groups, "heads", &txt);
-    let ClauseLhs::Patterns { pats, .. } = &clauses_of(heads)[0].lhs else {
-        panic!()
-    };
-    let ArgPat::Explicit(Pat::Con { pats: inner, .. }) = &pats[0] else {
-        panic!("{:?}", pats[0])
-    };
-    assert!(matches!(
-        inner.as_slice(),
-        [
-            ArgPat::Explicit(Pat::Con { .. }),
-            ArgPat::Explicit(Pat::Hyp(..))
-        ]
-    ));
-    assert_eq!(
-        show(&g, &src, &heads.ast, clauses_of(heads)[0].body),
-        "[◌∷◌ #3 #0]"
-    ); // x _ xs r
-}
+→-prop {{ℓ ℓ'}} : {{A : Type ℓ}} {{B : Type ℓ'}} → IsProp B → IsProp (A → B)
+→-prop p f g = λ i x. p (f x) (g x) i
 
-#[test]
-fn pi_sigma_and_cubical_binders() {
-    let src = "abbrev A : Type 0\nA = ?\nabbrev B : A → Type 0\nB = ?\nabbrev P : (i j : 𝕀) → A [ i = 0 ↦ ? | j = 1 ↦ ? ]\nP = ?\nabbrev S : (a : A) × (b : A) × B a\nS = ?\nabbrev T : (y : A) → (x : (a : A) × B a) → B y\nT = ?\nabbrev N : A × (A × A)\nN = ?\nabbrev h : (i : 𝕀) → A\nh = λ i. hcom 0 1 ? [ i = 0 ↦ j. ? | ∀ k. k = i ↦ j. ? ]\n";
-    let (groups, _, g) = scope(src).unwrap();
-    let (toks, _) = parse_file(src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(src, t).to_string();
-    let ty = |name: &str| {
-        let f = fun(&groups, name, &txt);
-        let ScopedKind::Function { ty, .. } = &f.kind else {
-            unreachable!()
-        };
-        show(&g, src, &f.ast, *ty)
-    };
-    assert_eq!(ty("P"), "(Ext 2 A 2faces)");
-    assert_eq!(ty("S"), "(× A A (B #1))");
-    // a Σ binder's name is gone after the binder's type: B y is #1, not #2
-    assert_eq!(ty("T"), "(Π A (Π (× A (B #0)) (B #1)))");
-    // × does not flatten through parentheses
-    assert_eq!(ty("N"), "(× A (× A A))");
-    // …and is an error where something of the sequence follows its body
-    let e = scope_err(
-        "abbrev A : Type 0\nA = ?\nabbrev B : A → Type 0\nB = ?\ninfixr 1 ◌⊎◌\nabbrev ◌⊎◌ : Type 0 → Type 0 → Type 0\n◌⊎◌ = ?\nabbrev k : (x : A) × B x ⊎ B x\nk = ?\n",
-    );
-    assert!(e.contains("parenthesize the Σ type"), "{e}");
-    let e = scope_err(
-        "abbrev A : Type 0\nA = ?\nabbrev B : A → Type 0\nB = ?\nabbrev f : (p : (x : A) × B x) → B x\nf = ?\n",
-    );
-    assert!(e.contains("`x` is not in scope"), "{e}");
-}
+Π-prop {{ℓ ℓ'}} : {{A : Type ℓ}} {{B : A → Type ℓ'}} → ((x : A) → IsProp (B x)) → IsProp ((x : A) → B x)
+Π-prop p f g = λ i x. p x (f x) (g x) i
 
-#[test]
-fn mutual_blocks_and_path_constructors() {
-    let src = format!(
-        "{NAT}\nmutual\n  data Even : Type 0 where\n    ezero : Even\n    esuc : Odd → Even\n  data Odd : Type 0 where\n    osuc : Even → Odd\n\nabbrev mutual\n  ev : ℕ → ℕ\n  ev zero = zero\n  ev (suc n) = od n\n  od : ℕ → ℕ\n  od zero = zero\n  od (suc n) = ev n\n\ndata S¹ : Type 0 where\n  base : S¹\n  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]\n"
-    );
-    let (groups, _, g) = scope(&src).unwrap();
-    let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(&src, t).to_string();
-    let ev = fun(&groups, "ev", &txt);
-    assert_eq!(show(&g, &src, &ev.ast, clauses_of(ev)[1].body), "(~od #0)");
-    let od = fun(&groups, "od", &txt);
-    assert_eq!(show(&g, &src, &od.ast, clauses_of(od)[1].body), "(~ev #0)");
-    // Odd's constructor sees Even as a sibling; loop's boundary sees base
-    let ScopedKind::Mutual(ms) = &groups[2].kind else {
-        panic!("{:?}", groups[2].kind)
-    };
-    let ScopedKind::Data(odd) = &ms[1].kind else {
-        panic!()
-    };
-    assert_eq!(show(&g, &src, &ms[1].ast, odd.cons[0].ty), "(Π ~Even ~Odd)");
-    let ScopedKind::Data(s1) = &groups[4].kind else {
-        panic!("{:?}", groups[4].kind)
-    };
-    assert_eq!(
-        show(&g, &src, &groups[4].ast, s1.cons[1].ty),
-        "(Ext 1 ~S¹ 2faces)"
-    );
-}
+×-prop {{ℓ ℓ'}} : {{A : Type ℓ}} {{B : Type ℓ'}} → IsProp A → IsProp B → IsProp (A × B)
+×-prop p q x y = λ i. (p x.0 y.0 i, q x.1 y.1 i)
 
-/// `open t use …` at the scope checker (docs/surface-syntax.md §2.2 "record", open): an
-/// opened atom is the projection from the opened value rebuilt at the use's depth, an opened
-/// operator application heads `Head::ProjOf` over the same — also when a `×` binder earlier in
-/// the sequence makes the application's depth smaller than the sequence's final one —, and
-/// `open` in `mutual` is refused without stopping the file. A value that is more than a name is scoped before the `open`'s own names
-/// are bound, so it cannot mention them. (`pub open` is the parser's to refuse: tests/parse.rs,
-/// `open_declarations`.)
-#[test]
-fn open_of_a_record_value() {
-    let src = format!(
-        "{NAT}\nrecord R : Type 0 where\n  infixl 7 ◌·◌\n  u : ℕ\n  ◌·◌ : ℕ → ℕ → ℕ\n\nmod _ (M N : R) where\n  open N use ◌·◌, u as e\n  abbrev f : ℕ → ℕ\n  f x = x · e\n  abbrev T : Type 0\n  T = e · e × (b : ℕ) × ℕ\n"
+arrow : (A B : Type 0) → IsProp B → IsProp (A → B)
+arrow A B p = search →-prop
+
+pi : (A : Type 0) (B : A → Type 0) → ((x : A) → IsProp (B x)) → IsProp ((x : A) → B x)
+pi A B p = search Π-prop
+
+times : (A B : Type 0) → IsProp A → IsProp B → IsProp (A × B)
+times A B p q = search ×-prop
+
+at-two-levels : (A : Type 0) (B : Type 1) → IsProp B → IsProp (A → B)
+at-two-levels A B p = search →-prop
+
+at-open-levels {{ℓ ℓ'}} : (A : Type ℓ) (B : Type ℓ') → IsProp B → IsProp (A → B)
+at-open-levels A B p = search →-prop
+
+nested : (A B C : Type 0) → IsProp C → IsProp (A → B → C)
+nested A B C p = search →-prop
+
+no-premise : (A B : Type 0) → IsProp (A → B)
+no-premise A B = search →-prop
+
+data One : Type 0 where
+  one : One
+
+record Mag {{ℓ}} (A : Type ℓ) : Type ℓ where
+  op : A → A → A
+
+with-a-law {{ℓ ℓ'}} : {{A : Type ℓ}} {{B : Type ℓ}} {{C : Type ℓ'}} → (M : Mag A) → IsProp C → IsProp (ℕ → B → C)
+with-a-law M p f g = λ i n b. p (f n b) (g n b) i
+
+other : {{B : Type 1}} {{C : Type 0}} → One → IsProp C → IsProp (ℕ → B → C)
+other _ p f g = λ i n b. p (f n b) (g n b) i
+
+the-law-is-at-another-level : (M₀ : Mag ℕ) (B : Type 1) (C : Type 0) → IsProp C → IsProp (ℕ → B → C)
+the-law-is-at-another-level M₀ B C p = search (with-a-law, M₀)
+
+the-second-law-fits : (X : Type 1) (M₀ : Mag ℕ) (M₁ : Mag X) (B : Type 1) (C : Type 0) → IsProp C → IsProp (ℕ → B → C)
+the-second-law-fits X M₀ M₁ B C p = search (with-a-law, M₀, M₁)
+
+the-next-lemma-is-taken : (M₀ : Mag ℕ) (B : Type 1) (C : Type 0) → IsProp C → One → IsProp (ℕ → B → C)
+the-next-lemma-is-taken M₀ B C p u = search (with-a-law, other, M₀)
+"
     );
-    let (groups, _, g) = scope(&src).unwrap();
-    let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(&src, t).to_string();
-    // the group holds the whole list: each field's name, and the name that the field gets
-    let listed = groups.iter().find_map(|g| match &g.kind {
-        ScopedKind::Open { names, .. } => {
-            Some((names.iter().map(|n| (txt(n.field), txt(n.name)))).collect::<Vec<_>>())
+    with(&src, |c| {
+        for n in [
+            "arrow",
+            "pi",
+            "times",
+            "at-two-levels",
+            "at-open-levels",
+            "nested",
+            "the-second-law-fits",
+            "the-next-lemma-is-taken",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
         }
-        _ => None,
-    });
-    let pair = |field: &str, name: &str| (field.to_string(), name.to_string());
-    assert_eq!(listed, Some(vec![pair("◌·◌", "◌·◌"), pair("u", "e")]));
-    // under x (index 0) the value N is #1; the atom `e` is N .u
-    let f = fun(&groups, "f", &txt);
-    assert_eq!(
-        show(&g, &src, &f.ast, clauses_of(f)[0].body),
-        "[(#1 ◌·◌) #0 #1.f]"
-    );
-    // before the binder b the value N is #0 (M is #1): the application's own depth, not the end's
-    let t = fun(&groups, "T", &txt);
-    assert!(
-        show(&g, &src, &t.ast, clauses_of(t)[0].body).starts_with("(× [(#0 ◌·◌) #0.f #0.f]"),
-        "{}",
-        show(&g, &src, &t.ast, clauses_of(t)[0].body)
-    );
-    let errs = scope_errs(&format!(
-        "{NAT}\npub record R : Type 0 where\n  pub u : ℕ\n\nmutual\n  open M use u as v\n  w : ℕ\n  w = zero\n\nlast : ℕ\nlast = nowhere\n"
-    ));
-    assert!(
-        errs.iter()
-            .any(|e| e.contains("an `open` cannot stand in a `mutual` block")),
-        "{errs:?}"
-    );
-    assert!(
-        errs.iter().any(|e| e.contains("`nowhere` is not in scope")),
-        "{errs:?}"
-    );
-    let errs = scope_errs(&format!(
-        "{NAT}\nrecord Ops : Type 0 where\n  op : ℕ → ℕ → ℕ\n\nabbrev mk : (ℕ → ℕ → ℕ) → Ops\nmk f = record {{ op = f }}\n\nmod _ (m : ℕ → ℕ → ℕ) where\n  open mk ◌⋆◌ use op as ◌⋆◌\n\n  abbrev keep : ℕ → ℕ → ℕ\n  keep = m\n\nlast : ℕ\nlast = nowhere\n"
-    ));
-    assert!(
-        errs.iter().any(|e| e.contains("`◌⋆◌` is not in scope")),
-        "{errs:?}"
-    );
-    assert!(
-        errs.iter().any(|e| e.contains("`nowhere` is not in scope")),
-        "{errs:?}"
-    );
-}
-
-#[test]
-fn where_blocks_modules_records() {
-    let src = format!(
-        "{NAT}\nmod _ (A : Type 0) (a : A) where\n  infixl 7 ◌·◌\n  abbrev pub ◌·◌ : A → A → A\n  x · y = a\n  abbrev pub const : ℕ → A\n  const n = go n where\n    go : ℕ → A\n    go zero = a · a\n    go (suc k) = go k\n\ntwice : (A : Type 0) → A → A\ntwice A v = v · v\n\npub record R : Type 0 where\n  infix 4 ◌≈◌\n  pub fst : ℕ\n  pub ◌≈◌ : ℕ → ℕ → Type 0\n  pub law : fst ≈ fst\n\nabbrev pub proj : R → ℕ\nproj r = r.fst + R.fst r\n"
-    );
-    let (groups, res, g) = scope(&src).unwrap();
-    let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(&src, t).to_string();
-    let c = fun(&groups, "const", &txt);
-    assert_eq!(c.modules.len(), 1);
-    assert_eq!(c.modules[0].1.len(), 2);
-    let cl = clauses_of(c);
-    assert_eq!(show(&g, &src, &c.ast, cl[0].body), "(Wgo #0)");
-    assert_eq!(cl[0].where_.len(), 1);
-    let go = &cl[0].where_[0];
-    let gcl = clauses_of(go);
-    assert_eq!(show(&g, &src, &go.ast, gcl[0].body), "[◌·◌ #1 #1]"); // a under n
-    assert_eq!(show(&g, &src, &go.ast, gcl[1].body), "(~go #0)");
-    // the module's fixity travels out with _·_
-    let u = fun(&groups, "twice", &txt);
-    assert_eq!(show(&g, &src, &u.ast, clauses_of(u)[0].body), "[◌·◌ #0 #0]");
-    // a field-block fixity is in force for the later fields
-    let ScopedKind::Record(r) = &groups[5].kind else {
-        panic!("{:?}", groups[5].kind)
-    };
-    assert_eq!(show(&g, &src, &groups[5].ast, r.fields[2].1), "[#0 #1 #1]");
-    let p = fun(&groups, "proj", &txt);
-    assert_eq!(
-        show(&g, &src, &p.ast, clauses_of(p)[0].body),
-        "[◌+◌ #0.f (fst #0)]"
-    );
-    assert!(res.iter().any(|r| r.kind == ResKind::Field));
-}
-
-/// `Tm::for_each_ref` and `Tm::map_refs` name the same references in the same order, node by
-/// node, and as many as the node holds (counted off its `Debug` text) — `Ast::children` walks
-/// by the first and `Ast::graft` shifts by the second.
-fn assert_ref_tables_agree(ast: &Ast) {
-    for i in 0..ast.len() {
-        let tm = ast.get(TmRef(i as u32));
-        let mut seen = Vec::new();
-        tm.for_each_ref(&mut |r| seen.push(r));
-        let mut rebuilt = Vec::new();
-        tm.clone().map_refs(&mut |r| rebuilt.push(*r));
-        assert_eq!(seen, rebuilt, "node {i}: {tm:?}");
-        // and both against the node itself: every reference it holds, however nested
-        assert_eq!(
-            seen.len(),
-            format!("{tm:?}").matches("TmRef(").count(),
-            "node {i}: {tm:?}"
-        );
-    }
-}
-
-/// A `mod _` telescope is scoped once, at the header, and every group of the block gets a
-/// copy: a declaration inside the block spelled like a name the telescope used (here the block's
-/// own constructor `zero`, which shares the name with ℕ's from there on; an imported or Prim name
-/// shadowed by a definition works the same) leaves the telescope of later groups as the header
-/// read it.
-#[test]
-fn module_telescope_is_scoped_at_its_header() {
-    let src = format!(
-        "{NAT}\nabbrev IsZ : ℕ → Type 0\nIsZ n = ℕ\n\nmod _ (p : IsZ zero) (q : IsZ (suc zero)) where\n  abbrev early : ℕ\n  early = zero\n  data D : Type 0 where\n    zero : D\n  abbrev late : D\n  late = zero\n  mod _ (r : D) where\n    abbrev inner : D\n    inner = zero\n"
-    );
-    let (groups, _, g) = scope(&src).unwrap();
-    let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(&src, t).to_string();
-    // the constructor set `zero` resolves to in a telescope type `IsZ zero` / `IsZ (suc zero)`
-    let zeros = |gr: &Scoped, k: usize| -> Vec<GlobalId> {
-        let ty = gr.modules[0].1[k].ty;
-        let Tm::App(_, Arg::Explicit(z)) = gr.ast.get(ty) else {
-            panic!("{}", show(&g, &src, &gr.ast, ty))
-        };
-        let mut z = *z;
-        // (suc zero): one application deeper
-        if let Tm::App(_, Arg::Explicit(zz)) = gr.ast.get(z) {
-            z = *zz;
-        }
-        let Tm::Head(Head::Con(cs)) = gr.ast.get(z) else {
-            panic!("{}", show(&g, &src, &gr.ast, z))
-        };
-        cs.clone()
-    };
-    let (early, late, inner) = (
-        fun(&groups, "early", &txt),
-        fun(&groups, "late", &txt),
-        fun(&groups, "inner", &txt),
-    );
-    let nat_zero = zeros(early, 0);
-    assert_eq!(nat_zero.len(), 1);
-    for gr in [early, late, inner] {
-        assert_eq!(gr.modules[0].1.len(), 2);
-        assert_eq!(show(&g, &src, &gr.ast, gr.modules[0].1[0].ty), "(IsZ zero)");
-        // ℕ's `zero` alone — before and after `data D` declared its own
-        assert_eq!(
-            zeros(gr, 0),
-            nat_zero,
-            "p's type in {:?}",
-            gr.declared_names()
-        );
-        assert_eq!(
-            zeros(gr, 1),
-            nat_zero,
-            "q's type in {:?}",
-            gr.declared_names()
-        );
-        assert_ref_tables_agree(&gr.ast);
-    }
-    // whereas a USE after the declaration resolves as the body goes: `late = zero` names both
-    let ScopedKind::Function { clauses, .. } = &late.kind else {
-        unreachable!()
-    };
-    let Tm::Head(Head::Con(cs)) = late.ast.get(clauses[0].body) else {
-        panic!("{}", show(&g, &src, &late.ast, clauses[0].body))
-    };
-    assert!(cs.len() == 2 && cs.starts_with(&nat_zero), "{cs:?}");
-    // the inner block's telescope is read at ITS header, after `data D`: `D` resolves
-    assert_eq!(inner.modules.len(), 2);
-    assert_eq!(show(&g, &src, &inner.ast, inner.modules[1].1[0].ty), "D");
-}
-
-/// To list the operators for a group of a `mod _` block ([`Scoped::opened`]), the scope checker searches the block's parameters once for each one that
-/// it lists, and never for another: a search for every parameter would cost the square of their number for each group. The comparisons are
-/// counted (`Scoper::places_compared`), not timed, so every machine gives the same verdict. Nothing else that is done with the block is counted.
-#[test]
-fn a_group_searches_for_the_place_of_a_parameter_only_if_it_lists_it() {
-    const GROUPS: usize = 20;
-    const PARAMS: usize = 100;
-    /// How many parameters the groups compared in their searches, in a block of `PARAMS` parameters and, if `and_an_operator`, one more that is an operator.
-    fn compared(and_an_operator: bool) -> u64 {
-        let names: Vec<String> = (0..PARAMS).map(|k| format!("a{k}")).collect();
-        let (operator, fixity) = match and_an_operator {
-            true => (" (◌·◌ : Type 0)", "  infixl 7 ◌·◌\n"),
-            false => ("", ""),
-        };
-        let names = names.join(" ");
-        let mut src = format!("mod _ ({names} : Type 0){operator} where\n{fixity}");
-        for g in 0..GROUPS {
-            src += &format!("  g{g} : Type 1\n  g{g} = Type 0\n");
-        }
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        let (toks, cst) = parse_file(&src, stack).expect("parses");
-        let mut globals = GlobalTable::default();
-        // (without this the file's operators are never gathered, and no parameter is listed)
-        let mut s =
-            Scoper::new(&src, &toks, &cst, FileId(0), &mut globals, stack).telling_what_it_brings();
-        let groups = s
-            .file(&cst.file, &mut FakeSession { file: FileId(0) })
-            .expect("scopes");
-        assert!(s.errors.is_empty(), "{:?}", s.errors.first());
-        assert_eq!(groups.len(), GROUPS);
-        let listed = match and_an_operator {
-            true => vec![OpenedFrom::Parameter(PARAMS as u32)],
-            false => Vec::new(),
-        };
-        for g in &groups {
-            let heads: Vec<OpenedFrom> = g.opened.iter().map(|o| o.head.clone()).collect();
-            assert_eq!(heads, listed);
-        }
-        s.places_compared.get()
-    }
-    assert_eq!(
-        compared(false),
-        0,
-        "{GROUPS} groups in a block of {PARAMS} parameters, none of them an operator, list no parameter, so they should compare none"
-    );
-    let (found, a_search_each) = (compared(true), (GROUPS * (PARAMS + 1)) as u64);
-    assert!(
-        (1..=a_search_each).contains(&found),
-        "{GROUPS} groups in a block of {PARAMS} parameters and then an operator compared {found} parameters in all to find the operator's place: \
-         0 means the search is not counted, and over {a_search_each} means more than one full search for each group"
-    );
-}
-
-/// Inside `mod _ (Γ)`, a binder that will share a kernel telescope with Γ — an inner block's
-/// parameter, a data or record declaration's parameter, a record field — may not repeat one of
-/// Γ's names, as a declaration of the block may not (s3 (4)); ordinary Π/λ/pattern binders may.
-#[test]
-fn binders_beside_module_parameters_are_fresh() {
-    let pre = format!(
-        "{NAT}\nmod _ (A : Type 0) (op : A → A → A) where\n  abbrev twice : A → A\n  twice x = op x x\n"
-    );
-    for (tail, what) in [
-        (
-            "  mod _ (op : A → A) where\n    abbrev thrice : A → A\n    thrice x = op x\n",
-            "this inner block's parameter",
-        ),
-        (
-            "  mod _ {A : Type 0} (y : A) where\n    abbrev k : A\n    k = y\n",
-            "this inner block's parameter",
-        ),
-        (
-            "  data D (op : ℕ) : Type 0 where\n    d : D\n",
-            "this data declaration's parameter",
-        ),
-        (
-            "  record R (A : Type 0) : Type 1 where\n    el : A\n",
-            "this record's parameter",
-        ),
-        (
-            "  record M : Type 0 where\n    op : A → A → A\n",
-            "this record's field",
-        ),
-    ] {
-        let e = scope_err(&format!("{pre}{tail}"));
-        assert!(
-            e.contains("is a parameter of an enclosing `mod _` block") && e.contains(what),
-            "{tail}: {e}"
-        );
-    }
-    // re-binding an OPERATOR parameter with a fixity line for it in the inner block (plain, private,
-    // among a data declaration's constructors) is refused at the inner header — never with the
-    // fixity line's "a parameter's fixity is declared in the block that binds it"
-    let opre = format!(
-        "{NAT}\nmod _ (A : Type 0) (◌·◌ : A → A → A) where\n  infixl 7 ◌·◌\n  abbrev sq : A → A\n  sq x = x · x\n  mod _ (◌·◌ : A → A → A) where\n"
-    );
-    for fx in [
-        "    infixr 6 ◌·◌\n",
-        "    infixr 6 ◌·◌\n",
-        "    data T : Type 0 where\n      infixr 6 ◌·◌\n      t : T\n",
-    ] {
-        let e = scope_err(&format!(
-            "{opre}{fx}    cube : A → A\n    cube x = x · x · x\n"
-        ));
-        assert!(
-            e.contains("is a parameter of an enclosing `mod _` block")
-                && !e.contains("this fixity names"),
-            "{fx}: {e}"
-        );
-    }
-    // a `where`-bound helper named like an operator parameter, with a fixity line for it: the
-    // name is refused, not the fixity
-    let e = scope_err(&format!(
-        "{NAT}\nmod _ (A : Type 0) (◌·◌ : A → A → A) where\n  infixl 7 ◌·◌\n  abbrev f : A → A\n  f x = x · x where\n    infixr 6 ◌·◌\n    ◌·◌ : A → A → A\n    a · b = b\n"
-    ));
-    assert!(
-        e.contains("a `where`-bound function needs a fresh name")
-            && !e.contains("this fixity names"),
-        "{e}"
-    );
-    // a record field named like the record's OWN parameter: refused likewise (one telescope)
-    let e = scope_err(&format!(
-        "{NAT}\nrecord R (x : ℕ) : Type 0 where\n  x : ℕ\n"
-    ));
-    assert!(e.contains("is a parameter of this record"), "{e}");
-    // a Π binder, a λ binder and a pattern variable of that name are fine (they stand in no
-    // declared telescope beside Γ), as is the same name in a SIBLING block after this one
-    let ok = format!(
-        "{pre}  f : (op : A → A) → A → A\n  f g x = g x\n  h : A → A\n  h = λ op. op\n  p : A → A\n  p A = A\n\nmod _ (op : ℕ) where\n  q : ℕ\n  q = op\n"
-    );
-    scope(&ok).unwrap_or_else(|e| panic!("{e}"));
-}
-
-#[test]
-fn operator_named_binders() {
-    let src = "abbrev A : Type 0\nA = ?\nmod _ (◌·◌ : A → A → A) where\n  infixl 7 ◌·◌\n  abbrev sq : (x : A) → A → A\n  sq x = λ y. x · y\n";
-    let (groups, _, g) = scope(src).unwrap();
-    let (toks, _) = parse_file(src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(src, t).to_string();
-    let sq = fun(&groups, "sq", &txt);
-    // _·_ is #2 under x and y
-    assert_eq!(
-        show(&g, src, &sq.ast, clauses_of(sq)[0].body),
-        "(λ1 [#2 #1 #0])"
-    );
-}
-
-/// §2.4: the λ or `let` that ends a sequence is an operand like a parenthesized one, whatever the
-/// level of the operator before it; what follows it in the text is its own body's.
-#[test]
-fn a_lambda_that_ends_a_sequence_is_an_operand() {
-    let pre = format!(
-        "{NAT}\ninfixl 1 ◌>>=◌\nabbrev ◌>>=◌ : ℕ → (ℕ → ℕ) → ℕ\nm >>= f = f m\n\ninfix 0 if◌then◌else◌\nabbrev if◌then◌else◌ : ℕ → ℕ → (ℕ → ℕ) → ℕ\nif◌then◌else◌ c t e = t\n\ninfix 8 -◌\nabbrev -◌ : (ℕ → ℕ) → ℕ\n-◌ f = zero\n"
-    );
-    let body = |line: &str| {
-        let src = format!("{pre}\nabbrev t : ℕ → ℕ\nt m = {line}\n");
-        let (groups, _, g) = scope(&src).unwrap_or_else(|e| panic!("{e}\n--- in: {line}"));
-        let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-        let txt = |t: TokIx| toks.text(&src, t).to_string();
-        let t = fun(&groups, "t", &txt);
-        show(&g, &src, &t.ast, clauses_of(t)[0].body)
-    };
-    // with and without the parentheses: one tree
-    for (bare, parenthesized, tree) in [
-        (
-            "m >>= λ a. a + a >>= λ b. b",
-            "m >>= (λ a. a + a >>= (λ b. b))",
-            "[◌>>=◌ #0 (λ1 [◌>>=◌ [◌+◌ #0 #0] (λ1 #0)])]",
-        ),
-        ("suc λ a. a", "suc (λ a. a)", "(suc (λ1 #0))"),
-        ("◌>>=◌ m λ a. a", "◌>>=◌ m (λ a. a)", "((◌>>=◌ #0) (λ1 #0))"),
-        // a tighter operator before it, which a looser PREFIX operator there could not follow
-        ("m + λ a. a", "m + (λ a. a)", "[◌+◌ #0 (λ1 #0)]"),
-        (
-            "m + m >>= λ a. a",
-            "m + m >>= (λ a. a)",
-            "[◌>>=◌ [◌+◌ #0 #0] (λ1 #0)]",
-        ),
-        ("- λ a. a", "- (λ a. a)", "[-◌ (λ1 #0)]"),
-        (
-            "λ a (b : ℕ) c. a",
-            "λ a. (λ (b : ℕ). λ c. a)",
-            "(λ1 (λ1 (λ1 #2)))",
-        ),
-        (
-            "if m then m else λ a. a",
-            "if m then m else (λ a. a)",
-            "[if◌then◌else◌ #0 #0 (λ1 #0)]",
-        ),
-    ] {
-        assert_eq!(body(bare), body(parenthesized), "{bare}");
-        assert_eq!(body(bare), tree, "{bare}");
-    }
-    // (a `let` is shown with its token numbers, which the parentheses shift)
-    let t = body("m >>= let k = m in λ a. k");
-    assert!(t.starts_with("[◌>>=◌ #0 Let {"), "{t}");
-    // a later name part is the body's, where no operator is open: refused, as R1 has it
-    let e = scope_err(&format!(
-        "{pre}\nabbrev t : ℕ → ℕ\nt m = if λ a. a then m else m\n"
-    ));
-    assert!(
-        e.contains("name part")
-            && e.contains("reaches as far right as it can, so parenthesize the λ"),
-        "{e}"
-    );
-    // inside a pattern's parentheses it is no pattern
-    let e = scope_err(&format!("{pre}\nabbrev t : ℕ → ℕ\nt (suc λ a. a) = zero\n"));
-    assert!(e.contains("this is not a pattern"), "{e}");
-}
-
-/// §2.3 "`do`": a nested action is lifted through what binds and assumes nothing, and is refused everywhere else, at its own brackets. (What it stands for where
-/// it is lifted: fixtures/surface/accept/core/DoNestedAction.antt, by `refl`. This file's `show` knows written binders alone.)
-#[test]
-fn a_nested_action_is_refused_wherever_it_cannot_be_lifted_from() {
-    const OPS: &str = "abbrev ◌>>=◌ : ℕ → (ℕ → ℕ) → ℕ\n◌>>=◌ m f = f m\nabbrev ◌>>◌ : ℕ → ℕ → ℕ\n◌>>◌ m n = n\nshut : ℕ\nshut = zero\n";
-    for body in [
-        // outside any block
-        "suc (← m)",
-        "(← m)",
-        // under what binds
-        "do suc (λ a. (← m))",
-        "do suc λ a. (← m)",
-        "do suc (let a = m in (← m))",
-        "do suc ((a : ℕ) → (← m))",
-        "do suc ({a : ℕ} → (← m))",
-        "do suc ((a : ℕ) × (← m))",
-        "do suc (record { a : (← m) })",
-        "do suc (elim m [ zero ↦ (← m) | suc a ↦ a ])",
-        "do suc (elim m as (λ a. (← m)) [ zero ↦ m | suc a ↦ a ])",
-        "do suc (coe 0 1 (i. (← m)) m)",
-        "do suc (hcom 0 1 m [ i = 0 ↦ j. (← m) ])",
-        // under what assumes
-        "do suc [ i = 0 ↦ (← m) ]",
-        "do suc ([ i = 0 ] → (← m))",
-        "do suc (unfold shut in (← m))",
-        // under an arrow that binds nothing, and then under something that binds or assumes
-        "do suc (ℕ → λ a. (← m))",
-        "do suc (ℕ → (a : ℕ) → (← m))",
-        "do suc (ℕ → [ i = 0 ] → (← m))",
-        "do suc ((a : ℕ) → ℕ → (← m))",
-        "do suc (ℕ → {a : ℕ} → (← m))",
-        "do suc ([ i = 0 ] → ℕ → (← m))",
-        "do suc (([ i = 0 ]) → (← m))",
-        "do suc ((a : ℕ) × (ℕ → (← m)))",
-        // in a case or a motive of an `elim` whose scrutinee holds one too
-        "do suc (elim (← m) [ zero ↦ (← m) | suc a ↦ a ])",
-        "do suc (elim (← m) as (λ a. (← m)) [ zero ↦ m | suc a ↦ a ])",
-        "do suc (elim [ zero ↦ (← m) | suc a ↦ a ])",
-        // as another keyword's argument
-        "do suc (coe 0 1 (j. ℕ) (← m))",
-        // (Also refused in a hole `{! … !}`, where the refusal is the probe's and stops nothing, and in a tactic's call: tests/rw_list.rs.)
-        // in the type of a `let` statement
-        "do\n    let a : (← m) = m\n    a",
-    ] {
-        let src = format!("{NAT}\n{OPS}\nabbrev t : ℕ → 𝕀 → ℕ\nt m i = {body}\n");
-        let e = scope_err(&src);
-        let told = match body.starts_with("do") {
-            true => "a nested action `(← t)` runs just before the statement",
-            false => "`(← e)` is no term here",
-        };
-        assert!(e.contains(told), "{body}: {e}");
-        let at = src.rfind("(← m)").unwrap();
-        assert!(e.starts_with(&format!("{at}:")), "{body}: {e}");
-    }
-    // An arrow that binds nothing is lifted through, from both sides. A block right of one lifts its own.
-    for body in [
-        "do suc (ℕ → (← m))",
-        "do suc ((← m) → ℕ)",
-        "do suc ((← m) → ℕ → suc (← m))",
-        "do suc ((ℕ → (← m)) → (← m))",
-        "do ℕ → (← m)",
-        "do suc (ℕ → do suc (← m))",
-        // so is the scrutinee of an `elim`
-        "do suc (elim (← m) [ zero ↦ m | suc a ↦ a ])",
-        "do elim (suc (← m)) as (λ a. ℕ) [ zero ↦ m | suc a ↦ a ]",
-        "do suc (ℕ → elim (← m) [ zero ↦ m | suc a ↦ a ])",
-        // … and an action after an `elim` in one sequence is lifted as one before it is
-        "do elim (← m) as (λ a. ℕ → ℕ) [ zero ↦ suc | suc a ↦ suc ] (← m)",
-    ] {
-        let src = format!("{NAT}\n{OPS}\nabbrev t : ℕ → 𝕀 → ℕ\nt m i = {body}\n");
-        scope(&src).unwrap_or_else(|e| panic!("{body}: {e}"));
-    }
-    // in a pattern, in words that say how a name `←` is written there
-    let e = scope_err(&format!("{NAT}\n{OPS}\nabbrev t : ℕ → ℕ\nt (← m) = zero\n"));
-    assert!(
-        e.contains("this is not a pattern") && e.contains("`«←»`"),
-        "{e}"
-    );
-    // `(← m)` can also be read as applying the name `←`. Where that names anything, the text is refused as ambiguous, in a statement and outside one, so
-    // that nothing changes its meaning in silence; escaped it is the name.
-    for (named, body) in [
-        ("abbrev ← : ℕ → ℕ\n← n = n\n", "do suc (← m)"),
-        ("abbrev ← : ℕ → ℕ\n← n = n\n", "suc (← m)"),
-        (
-            "infix 4 ◌←◌\nabbrev ◌←◌ : ℕ → ℕ → ℕ\na ← b = a\n",
-            "do suc (← m)",
-        ),
-        ("", "(λ «←». do suc (← m)) suc"),
-    ] {
-        let text =
-            |body: &str| format!("{NAT}\n{OPS}{named}\nabbrev t : ℕ → 𝕀 → ℕ\nt m i = {body}\n");
-        let e = scope_err(&text(body));
-        assert!(
-            e.contains("`←` is also a name in scope here"),
-            "{body}: {e}"
-        );
-        if !named.contains("◌←◌") {
-            let escaped = body.replace("(← m)", "(«←» m)");
-            scope(&text(&escaped)).unwrap_or_else(|e| panic!("{escaped}: {e}"));
-        }
-    }
-    // what could only be the name stays the name: alone in brackets, in a formula, before a projection
-    for body in [
-        "(λ «←». (←)) m",
-        "(λ («←» : 𝕀). [ (← = 0) ↦ m ]) i",
-        "(λ («←» : 𝕀). [ (← = 0 ∧ i = 1) ↦ m ]) i",
-        "(λ «←». ←.0) (m, m)",
-    ] {
-        let src = format!("{NAT}\n{OPS}\nabbrev t : ℕ → 𝕀 → ℕ\nt m i = {body}\n");
-        scope(&src).unwrap_or_else(|e| panic!("{body}: {e}"));
-    }
-    // it asks for `◌>>=◌`, at its own brackets
-    let src = format!("{NAT}\nabbrev t : ℕ → ℕ\nt m = do suc (← m)\n");
-    let e = scope_err(&src);
-    assert!(
-        e.contains("a nested action `(← e)` stands for `e >>= λ x. …` before its statement, and no `◌>>=◌` is in scope where this block stands"),
-        "{e}"
-    );
-    assert!(
-        e.starts_with(&format!("{}:", src.find("(← m)").unwrap())),
-        "{e}"
-    );
-}
-
-/// §2.3 "`do`": the sugar is gone after scope checking, and what it leaves is the tree of the text that
-/// it stands for.
-#[test]
-fn do_is_sugar_for_the_two_names_in_scope_where_the_block_stands() {
-    // (no fixity: the sugar applies the names, it writes no operator)
-    const BIND: &str = "abbrev ◌>>=◌ : ℕ → (ℕ → ℕ) → ℕ\n◌>>=◌ m f = f m\n";
-    const THEN: &str = "abbrev ◌>>◌ : ℕ → ℕ → ℕ\n◌>>◌ m n = n\n";
-    let text = |pre: &str, body: &str| format!("{NAT}\n{pre}\nabbrev t : ℕ → ℕ\nt m = {body}\n");
-    let body = |pre: &str, body: &str| {
-        let src = text(pre, body);
-        let (groups, _, g) = scope(&src).unwrap_or_else(|e| panic!("{e}\n--- in: {body}"));
-        let (toks, _) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-        let txt = |t: TokIx| toks.text(&src, t).to_string();
-        let t = fun(&groups, "t", &txt);
-        show(&g, &src, &t.ast, clauses_of(t)[0].body)
-    };
-    let both = format!("{BIND}{THEN}");
-    for (sugar, plain, tree) in [
-        (
-            "do\n    x ← m\n    suc x\n    y ← x + m\n    y + x",
-            "◌>>=◌ m (λ x. ◌>>◌ (suc x) (◌>>=◌ (x + m) (λ y. y + x)))",
-            "((◌>>=◌ #0) (λ1 ((◌>>◌ (suc #0)) ((◌>>=◌ [◌+◌ #0 #1]) (λ1 [◌+◌ #0 #1])))))",
-        ),
-        ("do m", "m", "#0"),
-        (
-            "do\n    _ ← m\n    m",
-            "◌>>=◌ m (λ _. m)",
-            "((◌>>=◌ #0) (λ1 #1))",
-        ),
-        (
-            "suc do\n    (x : ℕ) ← m\n    x",
-            "suc (◌>>=◌ m (λ (x : ℕ). x))",
-            "(suc ((◌>>=◌ #0) (λ1 #0)))",
-        ),
-        // a right side does not see what its own statement binds
-        (
-            "do\n    m ← suc m\n    m",
-            "◌>>=◌ (suc m) (λ m. m)",
-            "((◌>>=◌ (suc #0)) (λ1 #0))",
-        ),
-        // a block inside a block
-        (
-            "do\n    x ← do\n      y ← m\n      y\n    x",
-            "◌>>=◌ (◌>>=◌ m (λ y. y)) (λ x. x)",
-            "((◌>>=◌ ((◌>>=◌ #0) (λ1 #0))) (λ1 #0))",
-        ),
-        // on one line: a `;` is a new line, and an inner block takes the rest
-        (
-            "do x ← m ; suc x ; y ← x + m ; y + x",
-            "◌>>=◌ m (λ x. ◌>>◌ (suc x) (◌>>=◌ (x + m) (λ y. y + x)))",
-            "((◌>>=◌ #0) (λ1 ((◌>>◌ (suc #0)) ((◌>>=◌ [◌+◌ #0 #1]) (λ1 [◌+◌ #0 #1])))))",
-        ),
-        (
-            "do x ← m ; suc do y ← x ; y + x",
-            "◌>>=◌ m (λ x. suc (◌>>=◌ x (λ y. y + x)))",
-            "((◌>>=◌ #0) (λ1 (suc ((◌>>=◌ #0) (λ1 [◌+◌ #0 #1])))))",
-        ),
-    ] {
-        assert_eq!(body(&both, sugar), tree, "{sugar}");
-        assert_eq!(body(&both, plain), tree, "{plain}");
-    }
-    let t = body(&both, "do\n    let k = suc m\n    x ← k\n    x");
-    assert!(t.starts_with("Let {"), "{t}");
-    // whatever is in scope WHERE THE BLOCK STANDS: a variable around it…
-    assert_eq!(
-        body(&both, "(λ ◌>>=◌. do\n    x ← m\n    x) m"),
-        "((λ1 ((#0 #1) (λ1 #0))) #0)"
-    );
-    // …and no binder of a statement of its own
-    assert_eq!(
-        body(&both, "do\n    ◌>>=◌ ← m\n    y ← m\n    y"),
-        "((◌>>=◌ #0) (λ1 ((◌>>=◌ #1) (λ1 #0))))"
-    );
-    // a name is asked for only by a statement that needs it, and the refusal stands at that statement
-    assert_eq!(body(BIND, "do\n    x ← m\n    x"), "((◌>>=◌ #0) (λ1 #0))");
-    assert_eq!(body(THEN, "do\n    m\n    m"), "((◌>>◌ #0) #0)");
-    assert_eq!(body("", "do m"), "#0");
-    let src = text(BIND, "do\n    x ← m\n    suc x\n    x");
-    let e = scope_err(&src);
-    assert!(
-        e.contains("no `◌>>◌` is in scope where this block stands"),
-        "{e}"
-    );
-    assert!(
-        e.starts_with(&format!("{}:", src.find("suc x\n").unwrap())),
-        "{e}"
-    );
-    let src = text(THEN, "do\n    m\n    x ← m\n    x");
-    let e = scope_err(&src);
-    assert!(
-        e.contains("no `◌>>=◌` is in scope where this block stands"),
-        "{e}"
-    );
-    assert!(
-        e.starts_with(&format!("{}:", src.find("x ← m").unwrap())),
-        "{e}"
-    );
-    // the editor's table: `←` stands for `◌>>=◌`; `◌>>◌` has no token and no row
-    let src = text(&both, "do\n    x ← m\n    suc x\n    x");
-    let (_, res, g) = scope(&src).unwrap();
-    let site = |name: &str| g.entries.iter().find(|e| e.name == name).unwrap().site.span;
-    let arrow = src.find('←').unwrap() as u32;
-    assert!(
-        (res.iter()).any(|r| r.occurrence.start == arrow && r.site.span == site("◌>>=◌")),
-        "{res:?}"
-    );
-    assert_eq!(
-        (res.iter())
-            .filter(|r| r.site.span == site("◌>>◌") && r.occurrence != r.site.span)
-            .count(),
-        1, // its own clause's head
-        "{res:?}"
-    );
-    // a pattern holds none
-    let e = scope_err(&text(&both, "m").replace("t m =", "t (suc do m) ="));
-    assert!(e.contains("this is not a pattern"), "{e}");
-    // a constructor's name on the left would read as a match, which it is not
-    let e = scope_err(&text(&both, "do\n    zero ← m\n    m"));
-    assert!(e.contains("the left side of `←` only binds names"), "{e}");
-    // one `←` binds a name once
-    let e = scope_err(&text(&both, "do\n    (x , x) ← m\n    x"));
-    assert!(e.contains("bound twice in one `←`"), "{e}");
-}
-
-#[test]
-fn errors() {
-    assert!(scope_err("abbrev f : A\nf = ?").contains("`A` is not in scope"));
-    let nat = |more: &str| scope_err(&format!("{NAT}\n{more}"));
-    // R1 and its escape
-    assert!(
-        nat("abbrev if◌then◌else◌ : ℕ → ℕ → ℕ → ℕ\nif◌then◌else◌ c t e = t\nabbrev g : ℕ → ℕ\ng then = zero\n")
-            .contains("name part")
-    );
-    // …a parenthesized single name is the identifier even when an operator makes it a name part
-    let ok = scope(&format!(
-        "{NAT}\nabbrev if◌then◌else◌ : ℕ → ℕ → ℕ → ℕ\nif◌then◌else◌ c t e = t\nabbrev then : ℕ\nthen = zero\nabbrev g : ℕ\ng = (then)\n"
-    ));
-    assert!(ok.is_ok(), "{}", ok.err().unwrap_or_default());
-    // linearity in clauses and cases
-    let e = nat("abbrev k : ℕ → ℕ → ℕ\nk x x = x\n");
-    assert!(e.contains("bound twice"), "{e}");
-    assert!(
-        nat(
-            "data P : Type 0 where\n  pair : ℕ → ℕ → P\nabbrev fst : P → ℕ\nfst = elim [ pair x x ↦ x ]\n"
-        )
-        .contains("bound twice")
-    );
-    // an operator used infix with no fixity: the message says where one could be declared — a
-    // declared name by a declaration, a module parameter in its block, a λ-bound name nowhere
-    let e = nat("abbrev ◌⊕◌ : ℕ → ℕ → ℕ\n◌⊕◌ a b = a\nabbrev q : ℕ\nq = zero ⊕ zero\n");
-    assert!(
-        e.contains("no fixity") && e.contains("declare one where it is declared (`infixl 20 ◌⊕◌`"),
-        "{e}"
-    );
-    let e = nat("mod _ (◌⊕◌ : ℕ → ℕ → ℕ) where\n  abbrev q : ℕ\n  q = zero ⊕ zero\n");
-    assert!(e.contains("declare one in its `mod _` block"), "{e}");
-    // (a name that an `open` line brought: in that line's block; with such a line the text is accepted)
-    let opened = |fixity: &str| {
-        format!(
-            "mod _ (m : record {{ ◌⊕◌ : ℕ → ℕ → ℕ }}) where\n{fixity}  open m use ◌⊕◌\n\n  abbrev q : ℕ\n  q = zero ⊕ zero\n"
-        )
-    };
-    let e = nat(&opened(""));
-    assert!(
-        e.contains("an `open` or `use` line brought it without one: declare one among the declarations of that line's block (`infixl 20 ◌⊕◌`"),
-        "{e}"
-    );
-    let ok = scope(&format!("{NAT}\n{}", opened("  infixl 20 ◌⊕◌\n")));
-    assert!(ok.is_ok(), "{}", ok.err().unwrap_or_default());
-    let e = nat("abbrev q : (ℕ → ℕ → ℕ) → ℕ\nq = λ ◌⊕◌. zero ⊕ zero\n");
-    assert!(e.contains("this name is bound by another binder"), "{e}");
-    let e =
-        nat("record M (◌⊗◌ : ℕ → ℕ → ℕ) : Type 1 where\n  P : ℕ → Type 0\n  e : P (zero ⊗ zero)\n");
-    assert!(e.contains("this name is bound by another binder"), "{e}");
-    let e = nat(
-        "record S : Type 1 where\n  P : ℕ → Type 0\n  ◌⊗◌ : ℕ → ℕ → ℕ\n  e : P (zero ⊗ zero)\n",
-    );
-    assert!(e.contains("declare one among the record's fields"), "{e}");
-    // a clause that does not define the signature's function
-    let e = nat("abbrev foo : ℕ\nbar = zero\n");
-    assert!(e.contains("does not define it"), "{e}");
-    // a signature with no definition
-    assert!(nat("abbrev foo : ℕ\ndata Q : Type 0 where\n").contains("declared but not defined"));
-    // where: forward reference and self reference in own signature are not in scope
-    assert!(
-        nat(
-            "abbrev f : ℕ → ℕ\nf n = p n where\n  p : ℕ → ℕ\n  p k = q k\n  q : ℕ → ℕ\n  q k = k\n"
-        )
-        .contains("`q` is not in scope")
-    );
-    // the enclosing function is hidden from its where block (D10)
-    assert!(
-        nat("abbrev f : ℕ → ℕ\nf n = g n where\n  g : ℕ → ℕ\n  g k = f k\n")
-            .contains("`f` is not in scope")
-    );
-    // module names clash with the enclosing block
-    assert!(
-        nat("mod _ (A : Type 0) where\n  abbrev zero : A → A\n  zero v = v\n")
-            .contains("already declared")
-    );
-    // level parameters: duplicates and shadowing
-    assert!(scope_err("abbrev f {ℓ ℓ} : Type ℓ\nf = ?\n").contains("already in scope"));
-    // a level that nothing binds
-    assert!(
-        scope_err("abbrev f : Type κ\nf = ?\n").contains("`κ` is not a level parameter in scope")
-    );
-    // an operator with no operand after it
-    assert!(
-        scope_err("data N : Type 0 where\n  z : N\ninfixl 6 ◌+◌\nabbrev ◌+◌ : N → N → N\na + b = a\nabbrev u : N → N\nu = (z +)\n")
-            .contains("an operand is missing at the end")
-    );
-    // a fixity naming nothing
-    assert!(nat("infixl 6 ◌⊛◌\n").contains("not declared in this block"));
-    // a loose prefix operator under a tighter one
-    assert!(
-        nat("infix 5 ¬◌\nabbrev ¬◌ : ℕ → ℕ\n¬◌ n = n\nabbrev t : ℕ\nt = zero + ¬ zero\n")
-            .contains("parenthesize")
-    );
-    // a numeral in a pattern
-    for n in ["0", "1", "2"] {
-        let src = format!("abbrev f : ℕ → ℕ\nf {n} = zero\n");
-        assert!(nat(&src).contains("cannot stand in a pattern"), "{n}");
-    }
-    // implicit by position reads as a level
-    assert!(scope_err("abbrev idn : {A : Type 0} → A → A\nidn {A} a = a\nabbrev z : {B : Type 0} → B → B\nz {B} b = idn {B} b\n").contains("given by name"));
-}
-
-/// The surface page's §1.1–1.6 examples (committed as `tests/fmt/page-*.antt`) scope-check when
-/// run in dependency order with the few library names they assume imported. Missing names are
-/// discovered from the "not in scope" errors and imported as plain definitions (operator names
-/// with a fixity from the table below), so that an edit to the page cannot silently fall out of
-/// the scope checker's language.
-#[test]
-fn the_surface_page_scopes() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fmt");
-    let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
-    // the page's order; §1.1–1.5 use §1.6's path vocabulary, which is imported until it is met
-    let src = [
-        read("page-1-1-nat.antt"),
-        read("page-1-2-list.antt"),
-        read("page-1-3-vec.antt"),
-        read("page-1-4-hits.antt"),
-        read("page-1-5-records.antt"),
-        read("page-1-6-cubical.antt"),
-    ]
-    .join("\n");
-    let fixities: crate::hash::TextMap<&str, Fixity> = [
-        (
-            "◌≡◌",
-            Fixity {
-                assoc: crate::cst::Assoc::Non,
-                level: 4,
-            },
-        ),
-        (
-            "◌∙◌",
-            Fixity {
-                assoc: crate::cst::Assoc::Right,
-                level: 30,
-            },
-        ),
-        (
-            "◌⊎◌",
-            Fixity {
-                assoc: crate::cst::Assoc::Right,
-                level: 1,
-            },
-        ),
-        (
-            "◌≃◌",
-            Fixity {
-                assoc: crate::cst::Assoc::Non,
-                level: 1,
-            },
-        ),
-    ]
-    .into_iter()
-    .collect();
-    let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED)
-        .unwrap_or_else(|e| panic!("{}", e.render(&src)));
-    let mut imported: Vec<String> = Vec::new();
-    for _ in 0..40 {
-        let mut globals = GlobalTable::default();
-        let prelude: Vec<GlobalId> = imported
-            .iter()
-            .map(|n| {
-                globals.push(GlobalEntry {
-                    name: n.clone(),
-                    kind: GlobalKind::Def,
-                    site: Site {
-                        file: FileId(9),
-                        span: crate::span::Span::at(0),
-                    },
-                })
-            })
-            .collect();
-        let mut s = Scoper::new(
-            &src,
-            &toks,
-            &cst,
-            FileId(0),
-            &mut globals,
-            antt_terms::StackBudget::UNLIMITED,
-        );
-        for (n, g) in imported.iter().zip(&prelude) {
-            s.import(Import {
-                own: Default::default(),
-                passes: Default::default(),
-                spelling: n.clone(),
-                global: *g,
-                fixity: fixities.get(n.as_str()).copied(),
-                public: true,
-                unfold: true,
-            });
-        }
-        let mut sess = FakeSession { file: FileId(0) };
-        let result = s.file(&cst.file, &mut sess);
-        // a group's scope error no longer stops the file; for this loop the first recorded one is
-        // the file's error (it names the next missing library name)
-        let result = match (result, s.errors.first().cloned()) {
-            (Ok(_), Some(e)) => Err(e),
-            (r, _) => r,
-        };
-        drop(s);
-        match result {
-            Ok(groups) => {
-                assert!(groups.len() > 40, "{} groups", groups.len());
-                // every arena of the page: `Tm::map_refs` visits exactly what `for_each_ref`
-                // does, in order (the two tables `Ast::children` and `Ast::graft` rely on)
-                for gr in &groups {
-                    assert_ref_tables_agree(&gr.ast);
-                }
-                // pin a few trees from the page: a field operator under binders, a Σ body
-                let txt = |t: TokIx| toks.text(&src, t).to_string();
-                let monoid = groups
-                    .iter()
-                    .find(|g| matches!(&g.kind, ScopedKind::Record(r) if txt(r.name) == "Monoid"))
-                    .unwrap();
-                let ScopedKind::Record(r) = &monoid.kind else {
-                    unreachable!()
-                };
-                let assoc = r.fields.iter().find(|(n, _)| txt(*n) == "assoc").unwrap().1;
-                // under A, ε, _·_, x, y, z: _·_ is #3, x y z are #2 #1 #0
-                LAST_SCOPED.set(Some(toks.clone()));
-                let ix = indices_of_groups(&src, &groups, &globals);
-                assert_eq!(
-                    show_with(&globals, &src, &monoid.ast, assoc, &ix),
-                    "(Π #2 #2 #2 [◌≡◌ [#3 [#3 #2 #1] #0] [#3 #2 [#3 #1 #0]]])"
-                );
-                let fiber = fun(&groups, "Fiber", &txt);
-                assert_eq!(
-                    show_with(&globals, &src, &fiber.ast, clauses_of(fiber)[0].body, &ix),
-                    "(× #2 [◌≡◌ (#2 #0) #1])"
-                );
-                // the names the page assumes: a short, known list
-                imported.sort();
-                assert_eq!(
-                    imported,
-                    [
-                        "+-assoc",
-                        "IsSet",
-                        "V",
-                        "ap",
-                        "inl",
-                        "inr",
-                        "isoToEquiv",
-                        "refl",
-                        "set-spoke",
-                        "sym",
-                        "◌∙◌",
-                        "◌≡◌",
-                        "◌⊎◌"
-                    ]
-                    .map(String::from),
-                    "{imported:?}"
-                );
-                return;
-            }
-            Err(e) => {
-                let msg = e.message.finding();
-                let name = msg
-                    .strip_prefix("`")
-                    .and_then(|m| m.split_once("` is not in scope"))
-                    .map(|(n, _)| n.to_string());
-                // a bare part of a known library operator means the operator is what is missing
-                let name = name.map(|n| {
-                    if fixities.contains_key(format!("◌{n}◌").as_str()) {
-                        format!("◌{n}◌")
-                    } else {
-                        n
-                    }
-                });
-                match name {
-                    Some(n) if !imported.contains(&n) => imported.push(n),
-                    _ => {
-                        let lm = crate::span::LineMap::new(&src);
-                        let (l, c) = lm.line_col(&src, e.span.start);
-                        panic!("{l}:{c}: {msg}\n(imported so far: {imported:?})");
-                    }
-                }
-            }
-        }
-    }
-    panic!("too many missing names: {imported:?}");
-}
-
-#[test]
-fn review_regressions_scope() {
-    // a local operator (module parameter) used after a Σ binder in the same sequence
-    let src = "abbrev A : Type 0\nA = ?\nmod _ (◌·◌ : A → A → A) (e : A) where\n  infixl 7 ◌·◌\n  infix 4 ◌≈◌\n  abbrev ◌≈◌ : A → A → Type 0\n  ◌≈◌ = ?\n  abbrev T : Type 0\n  T = (x : A) × x · e ≈ x\n";
-    let (groups, _, g) = scope(src).unwrap();
-    let (toks, _) = parse_file(src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(src, t).to_string();
-    let t = fun(&groups, "T", &txt);
-    assert_eq!(
-        show(&g, src, &t.ast, clauses_of(t)[0].body),
-        "(× A [◌≈◌ [#2 #0 #1] #0])"
-    );
-    // `_` in a binder group takes a slot and has a name token
-    let src2 = "abbrev A : Type 0\nA = ?\nabbrev B : A → Type 0\nB = ?\nabbrev k : (a : A) (_ : A) → B a\nk = ?\n";
-    let (groups, _, g) = scope(src2).unwrap();
-    let (toks, _) = parse_file(src2, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(src2, t).to_string();
-    let k = fun(&groups, "k", &txt);
-    let ScopedKind::Function { ty, .. } = &k.kind else {
-        unreachable!()
-    };
-    assert_eq!(show(&g, src2, &k.ast, *ty), "(Π A A (B #1))");
-    let Tm::Pi(bs, _) = k.ast.get(*ty) else {
-        panic!()
-    };
-    assert!(bs[1].name.is_some());
-    // a where block inside a mutual member sees the block's sorts and constructors, not its other functions (D10)
-    let member = |body: &str| {
-        format!(
-            "{NAT}\nabbrev mutual\n  data T : Type 0 where\n    c : T\n    d : T → T\n  f : T → ℕ\n  f x = go x where\n    go : T → ℕ\n    go c = zero\n    go (d t) = {body}\n  h : T → ℕ\n  h t = zero\n"
-        )
-    };
-    assert!(scope(&member("go (d t)")).is_ok());
-    let refused = scope(&member("h t")).expect_err("hidden");
-    assert!(
-        refused.contains(
-            "`h` is not in scope inside a `where` block of a function of its `mutual` block"
-        ),
-        "{refused}"
-    );
-    // imported constructors are pattern heads
-    let nat = |more: &str| scope_err(&format!("{NAT}\n{more}"));
-    // where names that a local or the enclosing function would shadow
-    assert!(nat("abbrev f : ℕ → ℕ\nf x = x where\n  x : ℕ\n  x = zero\n").contains("fresh name"));
-    assert!(
-        nat("mod _ (p : ℕ) where\n  abbrev f : ℕ → ℕ\n  f x = p where\n    p : ℕ\n    p = zero\n")
-            .contains("fresh name")
-    );
-    assert!(
-        nat("abbrev f : ℕ → ℕ\nf x = f zero where\n  f : ℕ → ℕ\n  f y = y\n")
-            .contains("stands under")
-    );
-    // a hypothesis pattern as a function argument
-    assert!(nat("abbrev f : ℕ → ℕ\nf (n → h) = h\n").contains("directly under a constructor"));
-    // a `use` line inside mutual (the parser's refusal)
-    assert!(
-        nat("abbrev mutual\n  use Foo\n  pub g : ℕ\n  g = zero\n")
-            .contains("a `use` line stands at the top of its file")
-    );
-    // a later data's constructors are visible to an earlier member of the mutual block
-    assert!(
-        scope(&format!(
-            "{NAT}\nabbrev mutual\n  f : T → T\n  f c = c\n  data T : Type 0 where\n    c : T\n"
-        ))
-        .is_ok()
-    );
-    // a module body may not redeclare an enclosing block's name (checked at the declaration)
-    assert!(
-        nat("abbrev F : Type 0\nF = ℕ\nmod _ (A : Type 0) where\n  abbrev F : Type 0\n  F = A\n")
-            .contains("already declared")
-    );
-    // a fixity naming a module parameter is fine and dies with the module
-    assert!(scope("abbrev A : Type 0\nA = ?\nmod _ (◌·◌ : A → A → A) where\n  infixl 7 ◌·◌\n  abbrev sq : A → A\n  sq x = x · x\nabbrev z : A\nz = ?\n").is_ok());
-    // …declared in the block that binds the parameter, not in one inside it (from where it
-    // would neither reach the rest of the outer block consistently nor die with the inner one)
-    let e = scope("abbrev A : Type 0\nA = ?\nmod _ (◌·◌ : A → A → A) where\n  mod _ (u : A) where\n    infixl 7 ◌·◌\n    abbrev sq : A\n    sq = u · u\n").err().unwrap_or_default();
-    assert!(
-        e.contains("a parameter of an enclosing `mod _` block"),
-        "{e}"
-    );
-    assert!(scope("abbrev A : Type 0\nA = ?\nmod _ (◌·◌ : A → A → A) where\n  infixl 7 ◌·◌\n  mod _ (u : A) where\n    abbrev sq : A\n    sq = u · u\n").is_ok());
-    // (i : 𝕀) → (A [sys]) parenthesized stays a Π over a subtype
-    let src4 = "abbrev A : Type 0\nA = ?\nabbrev P : (i : 𝕀) → (A [ i = 0 ↦ ? ])\nP = ?\n";
-    let (groups, _, g) = scope(src4).unwrap();
-    let (toks, _) = parse_file(src4, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let txt = |t: TokIx| toks.text(src4, t).to_string();
-    let p = fun(&groups, "P", &txt);
-    let ScopedKind::Function { ty, .. } = &p.kind else {
-        unreachable!()
-    };
-    assert_eq!(show(&g, src4, &p.ast, *ty), "(Π 𝕀 (Sub A 1faces))");
-}
-
-/// A spelling that a session's imports leave ambiguous, one of them a constructor, is an error in a
-/// pattern as in a term. With no constructor among them the pattern binds a variable in every
-/// reading. No `use` line can bring this about: two different things under one
-/// name are refused there.
-#[test]
-fn an_ambiguous_spelling_that_may_be_a_constructor_binds_no_pattern_variable() {
-    let scoped = |a_constructor: bool, src: &str| -> Result<(), String> {
-        let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED).unwrap();
-        let mut globals = GlobalTable::default();
-        let mut push = |name: &str, kind: GlobalKind| {
-            globals.push(GlobalEntry {
-                name: name.into(),
-                kind,
-                site: Site {
-                    file: FileId(9),
-                    span: crate::span::Span::at(0),
-                },
-            })
-        };
-        let sort = push("M", GlobalKind::Sort);
-        let one = push(
-            "c",
-            match a_constructor {
-                true => GlobalKind::Con { sort },
-                false => GlobalKind::Def,
-            },
-        );
-        let mut s = Scoper::new(
-            src,
-            &toks,
-            &cst,
-            FileId(0),
-            &mut globals,
-            antt_terms::StackBudget::UNLIMITED,
-        );
-        for global in [one, sort] {
-            s.import(Import {
-                own: Default::default(),
-                passes: Default::default(),
-                spelling: "t".into(),
-                global,
-                fixity: None,
-                public: true,
-                unfold: true,
-            });
-        }
-        let filed = s.file(&cst.file, &mut FakeSession { file: FileId(0) });
-        // (a group's scope error does not stop the file: it is recorded)
-        match (filed, s.errors.first()) {
-            (Err(e), _) => Err(e.message.finding()),
-            (Ok(_), Some(e)) => Err(e.message.finding()),
-            (Ok(_), None) => Ok(()),
-        }
-    };
-    let clause = "abbrev f : Type 0 → Type 0\nf t = t\n";
-    // (so too where a name can only be bound; the text is only scoped, with no prelude, so no `×`)
-    let tuple = "abbrev f : Type 0\nf = λ (t , y). y\n";
-    for src in [clause, tuple] {
-        let m = scoped(true, src).expect_err(src);
-        assert!(m.contains("`t` is ambiguous"), "{src}: {m}");
-    }
-    assert_eq!(scoped(false, clause), Ok(()));
-}
-
-#[test]
-fn imported_constructors() {
-    let src = format!("{NAT}\nabbrev f : ℕ → ℕ\nf z = z\nf (s n) = n\n");
-    let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).unwrap();
-    let mut globals = GlobalTable::default();
-    let sort = globals.push(GlobalEntry {
-        name: "M".into(),
-        kind: GlobalKind::Sort,
-        site: Site {
-            file: FileId(9),
-            span: crate::span::Span::at(0),
-        },
-    });
-    let z = globals.push(GlobalEntry {
-        name: "z".into(),
-        kind: GlobalKind::Con { sort },
-        site: Site {
-            file: FileId(9),
-            span: crate::span::Span::at(0),
-        },
-    });
-    let s_ = globals.push(GlobalEntry {
-        name: "s".into(),
-        kind: GlobalKind::Con { sort },
-        site: Site {
-            file: FileId(9),
-            span: crate::span::Span::at(0),
-        },
-    });
-    let mut s = Scoper::new(
-        &src,
-        &toks,
-        &cst,
-        FileId(0),
-        &mut globals,
-        antt_terms::StackBudget::UNLIMITED,
-    );
-    s.import(Import {
-        own: Default::default(),
-        passes: Default::default(),
-        spelling: "z".into(),
-        global: z,
-        fixity: None,
-        public: true,
-        unfold: true,
-    });
-    s.import(Import {
-        own: Default::default(),
-        passes: Default::default(),
-        spelling: "s".into(),
-        global: s_,
-        fixity: None,
-        public: true,
-        unfold: true,
-    });
-    let mut sess = FakeSession { file: FileId(0) };
-    let groups = s
-        .file(&cst.file, &mut sess)
-        .unwrap_or_else(|e| panic!("{}", e.message.finding()));
-    let f = groups.iter().find(|g| matches!(&g.kind, ScopedKind::Function { name, .. } if toks.text(&src, *name) == "f")).unwrap();
-    let cl = clauses_of(f);
-    let ClauseLhs::Patterns { pats, .. } = &cl[0].lhs else {
-        panic!()
-    };
-    assert!(
-        matches!(&pats[0], ArgPat::Explicit(Pat::Con { .. })),
-        "{:?}",
-        pats[0]
-    );
-    let ClauseLhs::Patterns { pats, .. } = &cl[1].lhs else {
-        panic!()
-    };
-    assert!(
-        matches!(&pats[0], ArgPat::Explicit(Pat::Con { pats, .. }) if pats.len() == 1),
-        "{:?}",
-        pats[0]
-    );
-}
-
-/// A tactic's name in a clause's PATTERN binds afresh, like any name that is no constructor's, also with patterns after it.
-#[test]
-fn a_tactics_name_is_a_pattern_variable() {
-    let src = "data ℕ : Type 0 where\n  zero : ℕ\n\nabbrev f : ℕ → ℕ → ℕ → ℕ\nf rw x y = rw\n";
-    assert_eq!(scope_errs(src), [""; 0]);
-}
-
-/// The first name part of a closed operator, written where a variable was meant — in a clause
-/// pattern or as an argument — leaves that operator's argument place empty, or the operator unfinished.
-#[test]
-fn a_variable_spelled_like_a_first_name_part_is_told_how_to_be_written() {
-    let errs = scope_errs(&format!(
-        "{NAT}abbrev σ◌run : ℕ\nσ◌run = zero\nabbrev k : ℕ → ℕ\nk σ = suc zero\nabbrev u : ℕ\nu = suc σ\n\
-         abbrev k2 : ℕ → ℕ → ℕ\nk2 σ n = n\nabbrev u2 : ℕ\nu2 = suc σ + zero\n"
-    ));
-    assert_eq!(
-        errs,
-        [
-            "an operand is missing here: `σ` is the first name part of `σ◌run`, which wants one \
-             before `run`; if a variable `σ` was meant, write `(σ)` for an existing one, or give a new one another name",
-            "an operand is missing here: `σ` is the first name part of `σ◌run`, which wants one \
-             before `run`; if a variable `σ` was meant, write `(σ)` for an existing one, or give a new one another name",
-            "expected `run` to continue `σ◌run` begun here; if a variable `σ` was meant, write `(σ)` for an existing one, or give a new one another name",
-            "an operand is missing before `+`: `σ` is the first name part of `σ◌run`, which wants \
-             one before `run`; if a variable `σ` was meant, write `(σ)` for an existing one, or give a new one another name",
-        ]
-    );
-}
-
-/// An arrow inside a closed operator's hole: the parser cuts the text at the arrow before the operators are resolved, so the operator never meets its
-/// closing part. The refusal says that the operator cannot hold a bare arrow, and what to write; in parentheses the function type is read. Where the
-/// text just ends, or something else follows, the refusal is as ever.
-#[test]
-fn an_arrow_that_cuts_a_closed_operator_short_is_named() {
-    let pre = format!("{NAT}abbrev ⌜◌⌝ : Type 0 → Type 0\n⌜ A ⌝ = A\n");
-    let arrow = " (`⌜◌⌝` cannot hold a bare `→`: put the arrow and its two sides in parentheses)";
-    let errs = scope_errs(&format!("{pre}abbrev t : Type 0\nt = ⌜ ℕ → ℕ ⌝\n"));
-    assert_eq!(errs.len(), 1, "{errs:?}");
-    assert!(
-        errs[0].starts_with("expected `⌝` to continue `⌜◌⌝` begun here")
-            && errs[0].ends_with(arrow),
-        "{errs:?}"
-    );
-    assert_eq!(
-        scope_errs(&format!("{pre}abbrev t : Type 0\nt = ⌜ (ℕ → ℕ) ⌝\n")),
-        [""; 0]
-    );
-    // (the text just ends; and a parenthesis ends it, with an arrow only after that)
-    for body in ["⌜ ℕ", "(⌜ ℕ) → ℕ"] {
-        let errs = scope_errs(&format!("{pre}abbrev t : Type 0\nt = {body}\n"));
-        assert_eq!(errs.len(), 1, "{body}: {errs:?}");
-        assert!(
-            errs[0].starts_with("expected `⌝` to continue `⌜◌⌝` begun here")
-                && !errs[0].contains("→"),
-            "{body}: {errs:?}"
-        );
-    }
-}
-
-/// A name that is not in scope is asked whether the one name at hand that is near was meant. The guess is advice: what was found is
-/// the same with it and without. The rows: a binder; a definition of the file's, otherwise joined; a constructor; a sibling, one edit away; an atom that holds a
-/// `_`, otherwise joined. And what gets nothing: two that are as near as each other; nothing near; a short name; an operator; and a spelling of which
-/// antt has something surer to say (a habit from another language; a declaration further down). A name of the same characters, otherwise cut into
-/// atoms and holes, is offered however short it is, with a word on the marks.
-#[test]
-fn a_name_that_is_not_in_scope_is_asked_whether_a_near_one_was_meant() {
-    let pre = format!(
-        "{NAT}abbrev le-trans : ℕ\nle-trans = zero\nabbrev cast-left : ℕ\ncast-left = zero\nabbrev cost-left : ℕ\ncost-left = zero\n\
-         abbrev if◌then : ℕ → ℕ\nif n then = n\nabbrev suc-le : ℕ\nsuc-le = zero\n"
-    );
-    let said = |declaration: &str| {
-        let src = format!("{pre}{declaration}");
-        let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).expect("parses");
-        let mut globals = GlobalTable::default();
-        let stack = antt_terms::StackBudget::UNLIMITED;
-        let mut s = Scoper::new(&src, &toks, &cst, FileId(0), &mut globals, stack);
-        let mut sess = FakeSession { file: FileId(0) };
-        s.file(&cst.file, &mut sess).expect("the file goes on");
-        assert_eq!(s.errors.len(), 1, "{declaration}");
-        (
-            s.errors[0].message.finding(),
-            s.errors[0].message.to_string(),
-        )
-    };
-    for (declaration, name, guess) in [
-        (
-            "abbrev t : ℕ → ℕ\nt counter = countre\n",
-            "countre",
-            Some("counter"),
-        ),
-        ("abbrev t : ℕ\nt = leTrans\n", "leTrans", Some("le-trans")),
-        ("abbrev t : ℕ\nt = zreo\n", "zreo", Some("zero")),
-        ("abbrev t : ℕ\nt = cist-left\n", "cist-left", None),
-        (
-            "abbrev t : ℕ\nt = nothing-like-it\n",
-            "nothing-like-it",
-            None,
-        ),
-        ("abbrev t : ℕ → ℕ\nt xs = xz\n", "xz", None),
-        ("abbrev t : ℕ\nt = ifThen\n", "ifThen", None),
-        ("abbrev t : ℕ\nt = suc-lt\n", "suc-lt", Some("suc-le")),
-        (
-            "abbrev t : ℕ → ℕ\nt pick_k = pickK\n",
-            "pickK",
-            Some("pick_k"),
-        ),
-        // (antt's display tells a variable by a suffix from the very name that means something else at the place: the name without the suffix is no guess)
-        ("abbrev t : ℕ\nt = zero'\n", "zero'", None),
-        ("abbrev t : ℕ\nt = le-trans3\n", "le-trans3", None),
-        // (the other way round it is one)
-        (
-            "abbrev t : ℕ → ℕ\nt counter' = counter\n",
-            "counter",
-            Some("counter'"),
-        ),
-        // (a base that itself ends in a digit: `suc-le103` may be the display's `suc-le10` with the suffix 3)
-        (
-            "abbrev suc-le10 : ℕ\nsuc-le10 = zero\nabbrev t : ℕ\nt = suc-le103\n",
-            "suc-le103",
-            None,
-        ),
-        // (an explicit argument of the signature is written by the clause: nothing is said of a goal)
-        ("abbrev t : (n : ℕ) → ℕ\nt m = n'\n", "n'", None),
-        ("abbrev t : (n : ℕ) → ℕ\nt n = n'\n", "n'", None),
-        ("abbrev t : ℕ → ℕ\nt n' = n''\n", "n''", None),
-        ("abbrev t : ℕ → ℕ\nt pick_k = pick_k'\n", "pick_k'", None),
-    ] {
-        let found = format!("`{name}` is not in scope");
-        let whole = match guess {
-            Some(guess) => format!("{found}; did you mean `{guess}`?"),
-            None => found.clone(),
-        };
-        assert_eq!(said(declaration), (found, whole), "{declaration}");
-    }
-    // A name that a goal may have shown: the signature binds it in braces, without the display's suffix. It is said with an "if", in each of the
-    // suffix's forms. (That the group to write is read: `tests::modules`, `a_variable_out_of_scope_keeps_off_whatever_its_spelling_means_at_the_hole`.)
-    for (binder, written) in [
-        ("n", "n'"),
-        ("n", "n''"),
-        ("n", "n3"),
-        ("n10", "n103"),
-        ("pick_k", "pick_k'"),
-    ] {
-        let found = format!("`{written}` is not in scope");
-        let whole = format!(
-            "{found}; if it is from a goal, it may be the `{binder}` that `t`'s signature binds, shown so because `{binder}` means something else there: bind it on the left of the clause, `t {{{binder} = {written}}} … = …`; or it is one that a pattern or a λ passes over: name it there"
-        );
-        let declaration = format!("abbrev t : {{{binder} : ℕ}} → ℕ\nt = λ {binder}. {written}\n");
-        assert_eq!(said(&declaration), (found, whole), "{written}");
-    }
-    // Where the plain name means nothing else, or the clause writes the argument, a goal's suffix tells another variable from it. An outer function's argument gives way to an
-    // inner one's. Of two variables so named the nearer is to get another name. Of two binders of one signature nothing is said.
-    let another = "; if it is from a goal, it is not the `n` that `t`'s signature binds, but one that a pattern or a λ passes over; name it there, in place of its `_` or by its label, as in `{n = n'}`";
-    let outer = "; if it is from a goal, it may be the `n` that `t`'s signature binds, shown so because `n` means something else there: bind it on the left of the clause, `t {n = n'} … = …`; or it is one that a pattern or a λ passes over: name it there";
-    for (declaration, advice) in [
-        ("{n : ℕ} → ℕ\nt = n'", another),
-        (
-            "{n : ℕ} → ℕ → ℕ\nt zero = n\n  where\n    n : ℕ\n    n = zero\nt (suc m) = n'",
-            outer,
-        ),
-        ("{n : ℕ} → ℕ\nt {n} = n'", another),
-        (
-            "{n : ℕ} → ℕ\nt = u\n  where\n    u : {n : ℕ} → ℕ\n    u = n'",
-            outer,
-        ),
-        (
-            "{n : ℕ} → ℕ\nt {n} = λ n. n'",
-            "; if it is from a goal, it may be an outer `n` that a nearer one hides: bind the one at 20:11 under another name, then read the goal again",
-        ),
-        ("{n : ℕ} → ℕ → {n : ℕ} → ℕ\nt m = n'", ""),
-        ("{n : ℕ} → ℕ → ((n : ℕ) → ℕ)\nt m _ = n'", ""),
-    ] {
-        let (found, whole) = said(&format!("abbrev t : {declaration}\n"));
-        assert_eq!(whole, format!("{found}{advice}"), "{declaration}");
-    }
-    let (_, whole) = said("abbrev t : {n : ℕ} → ℕ\nt {n = m} = n\n");
-    let writes = "use what the left of the clause writes for that argument";
-    assert!(whole.ends_with(writes), "{whole}");
-    let (_, whole) = said("abbrev t : {n : ℕ} → ℕ\nt {n = _} = n\n");
-    assert!(whole.ends_with("`t {n = n} … = …`"), "{whole}");
-    // (what is surer comes first: the file declares the name further down)
-    let (found, whole) = said("abbrev t : {h : ℕ} → ℕ\nt = h3\nabbrev h3 : ℕ\nh3 = zero\n");
-    assert!(
-        found.contains("the file declares it further down"),
-        "{found}"
-    );
-    assert_eq!(found, whole);
-    // (written bare, with Lean's joint)
-    let (_, whole) = said("abbrev t : ℕ\nt = le_trans\n");
-    assert!(whole.ends_with("; did you mean `le-trans`?"), "{whole}");
-    // (the same characters, with a hole for a `_` or the other way round)
-    for (binder, written, guess) in [
-        (
-            "pick_k",
-            "pick◌k",
-            "`pick_k`? A `◌` marks an argument place, so `pick◌k` is another name",
-        ),
-        (
-            "max◌len",
-            "max_len",
-            "`max◌len`? An argument place is written `◌`: a `_` in a name marks nothing",
-        ),
-    ] {
-        let found = format!("`{written}` is not in scope");
-        let whole = format!("{found}; did you mean {guess}");
-        let declaration = format!("abbrev t : ℕ → ℕ\nt = λ {binder}. {written}\n");
-        assert_eq!(said(&declaration), (found, whole), "{written}");
-    }
-    // (each has a near name at hand, which would be offered if nothing surer were said: `prop`, `latter`)
-    for declaration in [
-        "abbrev prop : ℕ\nprop = zero\nabbrev t : ℕ\nt = Prop\n",
-        "abbrev latter : ℕ\nlatter = zero\nabbrev t : ℕ\nt = later\nabbrev later : ℕ\nlater = zero\n",
-    ] {
-        assert!(
-            !said(declaration).1.contains("did you mean"),
-            "{declaration}"
-        );
-    }
-}
-
-/// `Ast::mentions` walks a term shared between two places once. A chain of sixty tuples, each
-/// holding the one before it twice, has two to the power of sixty paths over sixty-one nodes: the
-/// walk must report the pending sibling at the bottom of the chain once, and must finish.
-#[test]
-fn mentions_walks_a_shared_term_once() {
-    use crate::span::Span;
-    let mut ast = Ast::default();
-    let sibling = TokIx(7);
-    let mut prev = ast.push(Span::new(3, 4), Tm::Head(Head::Sibling(sibling)));
-    for k in 0..60 {
-        prev = ast.push(Span::new(0, 5 + k), Tm::Tuple(vec![prev, prev]));
-    }
-    // (this one first: it collects nothing, so a walk that takes every path spins at constant
-    // memory and the test is seen to hang, where the next call would exhaust memory)
-    assert!(
-        ast.mentions(&[prev], &[TokIx(8)]).is_empty(),
-        "another name is not mentioned"
-    );
-    assert_eq!(
-        ast.mentions(&[prev], &[sibling]),
-        [(Span::new(3, 4), sibling)]
-    );
-}
-
-/// Each way of asking a table leaves its own mark on the list ([`Asked`]), under the table's module and view, and no other.
-#[test]
-fn each_way_of_asking_a_table_leaves_its_mark() {
-    let table = |module: &str, whole: bool| ModuleExports {
-        taken_at: Default::default(),
-        block_in: 0,
-        takes: Default::default(),
-        module: module.into(),
-        whole,
-        file: FileId(0),
-        names: Default::default(),
-        modules: Default::default(),
-        hidden: Default::default(),
-        sealed: Default::default(),
-        namespaces: Default::default(),
-        beside_a_child: Vec::new(),
-        syntax: Vec::new(),
-        identity: String::new(),
-        reach: Default::default(),
-    };
-    // what `ask` leaves of the `pub` view of a module `M`. (`None`: nothing at all of `M`.)
-    let left_by = |ask: &dyn Fn(&Asked, &ModuleExports)| {
-        let (asked, t) = (Asked::default(), table("M", false));
-        ask(&asked, &t);
-        let mut all = asked.taken();
-        assert!(all.keys().all(|module| module == "M"), "{all:?}");
-        all.remove("M").map(|[public, whole]| {
-            assert_eq!(whole, AskedOfView::default());
-            public
-        })
-    };
-    let spelling = |s: &str| AskedOfView {
-        spellings: [s.to_string()].into(),
-        ..Default::default()
-    };
-    assert_eq!(left_by(&|a, t| _ = a.named(t, "x")), Some(spelling("x")));
-    assert_eq!(
-        left_by(&|a, t| _ = a.module_named(t, &Unmarked::of("x"))),
-        Some(spelling("x"))
-    );
-    assert_eq!(
-        left_by(&|a, t| _ = a.if_hidden(t, "x")),
-        Some(AskedOfView {
-            asked_if_left_out: ["x".to_string()].into(),
-            ..spelling("x")
-        })
-    );
-    let row = Import::lent(&super::nm("x"), GlobalId(0), None);
-    assert_eq!(
-        left_by(&|a, t| _ = a.is_namespace(t, &row)),
-        Some(spelling("x"))
-    );
-    let alone = AskedOfView {
-        walked: true,
-        ..Default::default()
-    };
-    let walked = AskedOfView {
-        went_on: true,
-        ..alone.clone()
-    };
-    assert_eq!(left_by(&|a, t| _ = a.all_of(t)), Some(walked.clone()));
-    assert_eq!(left_by(&|a, t| _ = a.has_names(t, false)), Some(alone));
-    let dropped = left_by(&|a, t| _ = a.has_syntax(t, "x", true));
-    assert_eq!(dropped, Some(walked.clone()));
-    let qualifies = AskedOfView {
-        qualifies: true,
-        ..Default::default()
-    };
-    assert_eq!(
-        left_by(&|a, t| _ = a.behind_a_qualifier(t)),
-        Some(qualifies)
-    );
-    // what is asked for the unfolding help's lists is not written down, and what is asked afterward is
-    let for_the_help = |a: &Asked, t: &ModuleExports| {
-        a.for_what_only_a_refusal_tells(|| {
-            a.named(t, "x");
-            a.all_of(t);
-        })
-    };
-    assert_eq!(left_by(&for_the_help), None);
-    let then_asked = |a: &Asked, t: &ModuleExports| {
-        for_the_help(a, t);
-        a.named(t, "y");
-    };
-    assert_eq!(left_by(&then_asked), Some(spelling("y")));
-    // the two views of one module are kept apart
-    let asked = Asked::default();
-    asked.named(&table("M", false), "x");
-    asked.named(&table("M", true), "y");
-    assert_eq!(
-        asked.taken().remove("M"),
-        Some([spelling("x"), spelling("y")])
-    );
-    // any question put to a table that has syntax counts as going through it
-    let asked = Asked::default();
-    asked.named(
-        &ModuleExports {
-            syntax: vec!["⟦◌⟧".into()],
-            ..table("P", false)
-        },
-        "x",
-    );
-    let [public, _] = asked.taken().remove("P").expect("it was asked");
-    assert!(public.walked);
-    // the list is empty once it has been taken
-    assert!(asked.taken().is_empty());
-}
-
-/// Every way of looking at the session's table of globals through [`Looks`] leaves its mark, found or not, and the three doors that are to leave
-/// none leave none. A marking that is dropped fails here.
-#[test]
-fn each_way_of_looking_at_the_table_of_globals_leaves_its_mark() {
-    let mut table = GlobalTable::default();
-    let mut row = |name: &str, kind: GlobalKind| {
-        table.push(GlobalEntry {
-            name: name.into(),
-            kind,
-            site: Site {
-                file: FileId(7),
-                span: crate::span::Span::new(0, 1),
-            },
-        })
-    };
-    let field = |record, index| GlobalKind::Field {
-        record,
-        index,
-        fixity: None,
-        public: true,
-        opened: None,
-    };
-    let r = row("R", GlobalKind::Record);
-    let (a, b) = (row("a", field(r, 0)), row("b", field(r, 1)));
-    let other = row("S", GlobalKind::Record);
-    let others = row("a", field(other, 0));
-    let t = row("T", GlobalKind::Sort);
-    let c = row("c", GlobalKind::Con { sort: t });
-    let plain = row("d", GlobalKind::Def);
-    // the rows that `look` marks
-    let left_by = |look: &dyn Fn(Looks<'_>)| {
-        let marks = LookedAt::default();
-        look(Looks::new(&table, &marks));
-        marks.rows()
-    };
-    let rows = |rows: &[GlobalId]| rows.to_vec();
-    assert_eq!(left_by(&|l| assert_eq!(l.get(c).name, "c")), rows(&[c]));
-    assert_eq!(left_by(&|l| assert!(l.row(c).is_some())), rows(&[c]));
-    assert_eq!(left_by(&|l| assert!(l.whole_row(c).is_some())), rows(&[c]));
-    // (what is no row leaves nothing: there is nothing that a read could be of)
-    let none = GlobalId(1000);
-    assert_eq!(left_by(&|l| assert!(l.row(none).is_none())), rows(&[]));
-    assert_eq!(
-        left_by(&|l| assert!(l.whole_row(none).is_none())),
-        rows(&[])
-    );
-    // a question about what lies inside an item marks what it finds, or else the item
-    assert_eq!(
-        left_by(&|l| assert_eq!(l.field_of(r, "b"), Some(b))),
-        rows(&[b])
-    );
-    assert_eq!(
-        left_by(&|l| assert_eq!(l.field_of(r, "z"), None)),
-        rows(&[r])
-    );
-    assert_eq!(
-        left_by(&|l| assert_eq!(l.field_of(other, "a"), Some(others))),
-        rows(&[others])
-    );
-    assert_eq!(
-        left_by(&|l| assert_eq!(l.fields_of(r), [a, b])),
-        rows(&[r, a, b])
-    );
-    assert_eq!(
-        left_by(&|l| assert_eq!(l.con_of(t, "c"), Some(c))),
-        rows(&[c])
-    );
-    assert_eq!(left_by(&|l| assert_eq!(l.con_of(t, "z"), None)), rows(&[t]));
-    // (an id that is no row has nothing inside it, and leaves nothing)
-    assert_eq!(
-        left_by(&|l| assert_eq!(l.field_of(none, "a"), None)),
-        rows(&[])
-    );
-    assert_eq!(left_by(&|l| assert_eq!(l.fields_of(none), [])), rows(&[]));
-    assert_eq!(
-        left_by(&|l| assert_eq!(l.con_of(none, "c"), None)),
-        rows(&[])
-    );
-    assert_eq!(left_by(&|l| assert!(!l.is_namespace(none))), rows(&[]));
-    for (g, is_one) in [(r, true), (t, true), (plain, false)] {
-        assert_eq!(
-            left_by(&|l| assert_eq!(l.is_namespace(g), is_one)),
-            rows(&[g])
-        );
-    }
-    // the three doors that leave no mark
-    assert_eq!(left_by(&|l| assert_eq!(l.file_of(c), FileId(7))), rows(&[]));
-    let said = |l: Looks<'_>| {
-        let said = l.as_its_table_says();
-        assert_eq!((said.name(c), said.data_type_of(c)), ("c", Some(t)));
-        assert_eq!(said.data_type_of(plain), None);
-        assert!(said.has_members(t) && !said.has_members(plain));
-    };
-    assert_eq!(left_by(&said), rows(&[]));
-    assert_eq!(
-        left_by(&|l| _ = l.for_words_and_the_editor().get(c)),
-        rows(&[])
-    );
-    // marks come out in the order of the ids, whatever the order of the looks, and each once
-    let twice = |l: Looks<'_>| {
-        for g in [plain, r, c, r] {
-            l.get(g);
-        }
-    };
-    assert_eq!(left_by(&twice), rows(&[r, c, plain]));
-    // looks for what may be printed count once something is, also in a list that took them in; and they stand in for no other look
-    let (marks, above) = (LookedAt::default(), LookedAt::default());
-    let looks = Looks::new(&table, &marks);
-    marks.for_what_is_printed(|| looks.again(r, &[a, b]));
-    marks.for_what_is_printed(|| looks.again(t, &[c]));
-    assert_eq!(marks.rows(), []);
-    looks.again(t, &[c]);
-    assert_eq!(marks.rows(), [t, c]);
-    above.absorb(&marks);
-    above.something_is_printed();
-    assert_eq!(above.rows(), [r, a, b, t, c]);
-    // (an id past the first word of bits)
-    let mut long = GlobalTable::default();
-    for k in 0..130 {
-        long.push(GlobalEntry {
-            name: format!("x{k}"),
-            kind: GlobalKind::Def,
-            site: Site {
-                file: FileId(7),
-                span: crate::span::Span::new(0, 1),
-            },
-        });
-    }
-    let marks = LookedAt::default();
-    for k in [129, 0, 64, 63] {
-        Looks::new(&long, &marks).get(GlobalId(k));
-    }
-    assert_eq!(marks.rows(), [0, 63, 64, 129].map(GlobalId));
-    // one list takes in another's
-    let more = LookedAt::default();
-    Looks::new(&long, &more).get(GlobalId(5));
-    marks.absorb(&more);
-    assert_eq!(marks.rows(), [0, 5, 63, 64, 129].map(GlobalId));
-}
-
-/// What a plug-in asks the scope checker of a row ([`crate::plugin::Scope::global`]) is marked.
-#[test]
-fn what_a_plugin_asks_of_a_row_is_marked() {
-    let (toks, cst) = parse_file("", antt_terms::StackBudget::UNLIMITED).expect("parses");
-    let mut globals = GlobalTable::default();
-    let row = globals.push(GlobalEntry {
-        name: "d".into(),
-        kind: GlobalKind::Def,
-        site: Site {
-            file: FileId(7),
-            span: crate::span::Span::new(0, 1),
-        },
-    });
-    let stack = antt_terms::StackBudget::UNLIMITED;
-    let s = Scoper::new("", &toks, &cst, FileId(0), &mut globals, stack);
-    assert_eq!(s.looked_at().rows(), []);
-    assert!(s.syntax_global(GlobalId(1000)).is_none());
-    assert_eq!(s.looked_at().rows(), []);
-    assert_eq!(s.syntax_global(row).map(|e| e.name.as_str()), Some("d"));
-    assert_eq!(s.looked_at().rows(), [row]);
-}
-
-/// After each of many `enter` calls, [`NamedTables`]'s lookup by module answers as a walk of the whole map does. The names
-/// are few enough that they recur, for the same module and for another.
-#[test]
-fn what_named_tables_keep_is_what_a_walk_of_the_map_finds() {
-    let table = |module: &str| {
-        std::sync::Arc::new(ModuleExports {
-            taken_at: Default::default(),
-            block_in: 0,
-            takes: Default::default(),
-            module: module.into(),
-            whole: false,
-            file: FileId(0),
-            names: Default::default(),
-            modules: Default::default(),
-            hidden: Default::default(),
-            sealed: Default::default(),
-            namespaces: Default::default(),
-            beside_a_child: Vec::new(),
-            syntax: Vec::new(),
-            identity: String::new(),
-            reach: Default::default(),
-        })
-    };
-    let mut state = 1u32;
-    let mut below = |n: u32| {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (state >> 16) % n
-    };
-    let segments = ["a", "b", "ab"];
-    let name = |below: &mut dyn FnMut(u32) -> u32| {
-        let n = 1 + below(3);
-        let parts: Vec<&str> = (0..n).map(|_| segments[below(3) as usize]).collect();
-        parts.join(".")
-    };
-    let modules = ["M0", "M1", "M2", "M3", "M4", "M5"];
-    let mut named = NamedTables::default();
-    let (mut again, mut moved) = (0, 0);
-    for _ in 0..2_000 {
-        let (key, module) = (name(&mut below), modules[below(6) as usize]);
-        let key = Unmarked::of(&key);
-        match named.get(&key) {
-            Some(was) if was.module == module => again += 1,
-            Some(_) => moved += 1,
-            None => {}
-        }
-        named.enter(&key, table(module));
-        for module in modules {
-            let walked = named.sorted().find(|(_, e)| e.module == module);
-            let kept = named.of_module(module);
+        for n in ["no-premise", "the-law-is-at-another-level"] {
+            let (s, k, m) = verdict(c, n);
             assert_eq!(
-                kept.map(|(k, e)| (k, e.module.as_str())),
-                walked.map(|(k, e)| (k, e.module.as_str())),
-                "{module}"
+                (s, k),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{n}: {m}"
             );
         }
+    });
+}
+
+/// A goal that computes to a record type with no field is closed before the list's names are read; a term in the list is still elaborated.
+#[test]
+fn a_goal_with_one_element_needs_no_list() {
+    let src = format!(
+        "{PRE}
+abbrev Is : ℕ → Type 0\nIs zero = Unit\nIs (suc n) = zero ≤ n
+
+bare : Is zero\nbare = search
+
+listed : Is zero\nlisted = search (≤-step, ≤-refl, ≤-trans, s≤)
+
+a-term : Is zero\na-term = search (≤-step ≤-step)
+
+at-0 : Is zero\nat-0 = search depth 0
+"
+    );
+    with(&src, |c| {
+        let row = |n: &str| (c.decls.iter().find(|d| d.name == n)).expect("a report");
+        assert_eq!(row("listed").status, Status::Admitted);
+        assert_eq!(
+            row("listed").steps.elaboration,
+            row("bare").steps.elaboration
+        );
+        assert_eq!(row("a-term").status, Status::Rejected);
+        assert_eq!(row("at-0").status, Status::Rejected);
+    });
+}
+
+/// A call gives `search`'s two bounds after its list, each by a word and a numeral, in any order. One that it does not give has its default:
+/// five lemmas deep, 1,000 lemmas that fit. The words are names everywhere else.
+#[test]
+fn a_call_gives_its_bounds() {
+    let src = format!(
+        "{PRE}
+six-deep : (k : ℕ) → k ≤ suc (suc (suc (suc (suc k))))
+six-deep k = search (≤-step, ≤-refl)
+
+with-depth : (k : ℕ) → k ≤ suc (suc (suc (suc (suc k))))
+with-depth k = search (≤-step, ≤-refl) depth 6
+
+both : (k : ℕ) → k ≤ suc (suc (suc (suc (suc k))))
+both k = search (≤-step, ≤-refl) fits 50 depth 6
+
+too-shallow : (k : ℕ) → k ≤ suc (suc k)
+too-shallow k = search (≤-step, ≤-refl) depth 2
+
+too-few-fits : (k : ℕ) → k ≤ suc (suc k)
+too-few-fits k = search (≤-step, ≤-refl) fits 1
+
+one-deep : (k : ℕ) → k ≤ suc (suc k)
+one-deep k = search (≤-step, ≤-refl) depth 1
+
+none-applied : (k : ℕ) → k ≤ k
+none-applied k = search ≤-refl depth 0
+
+by-a-hypothesis-alone : (m n : ℕ) → m ≤ n → m ≤ n
+by-a-hypothesis-alone m n h = search ≤-refl depth 0
+
+no-list : (m n : ℕ) → m ≤ n → m ≤ n
+no-list m n h = search depth 1
+
+a-lemma-of-that-name : (depth : (n : ℕ) → n ≤ n) (k : ℕ) → k ≤ k
+a-lemma-of-that-name depth k = search depth
+
+and-the-option : (depth : (n : ℕ) → n ≤ n) (k : ℕ) → k ≤ k
+and-the-option depth k = search depth depth 1
+
+an-argument : (f : zero ≤ zero → ℕ) → ℕ
+an-argument f = f (search ≤-refl depth 1)
+
+twice : (k : ℕ) → k ≤ k
+twice k = search ≤-refl depth 1 depth 2
+
+loops : (P Q : Type 0) → (P → Q) → (Q → P) → P
+loops P Q f g = search depth 100000000 fits 100000000
+
+options-first : (k : ℕ) → k ≤ k
+options-first k = search depth 1 fits 2 ≤-refl
+
+under-an-untyped-let : (k : ℕ) → k ≤ k
+under-an-untyped-let k = let x = search depth 1 in x
+
+under-a-projection : (k : ℕ) → ℕ
+under-a-projection k = (search depth 1).0
+
+no-numeral : (k n : ℕ) → k ≤ k
+no-numeral k n = search ≤-refl depth n
+
+no-numeral-and-no-list : (k n : ℕ) → k ≤ k
+no-numeral-and-no-list k n = search depth n
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "with-depth",
+            "both",
+            "by-a-hypothesis-alone",
+            "no-list",
+            "a-lemma-of-that-name",
+            "and-the-option",
+            "an-argument",
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(s, Status::Admitted, "{n}: {k:?} {m}");
+        }
+        for (n, says) in [
+            ("six-deep", "It stopped 5 lemmas deep"),
+            ("too-shallow", "It stopped 2 lemmas deep"),
+            ("too-few-fits", "It stopped after 1 lemma had fitted"),
+            ("one-deep", "It stopped 1 lemma deep"),
+            (
+                "none-applied",
+                "These fit the goal, and were not applied: `≤-refl`",
+            ),
+        ] {
+            let (s, k, m) = verdict(c, n);
+            assert_eq!(
+                (s, k),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{n}: {m}"
+            );
+            assert!(m.contains(says), "{n}: {m}");
+        }
+        let (s, _, m) = verdict(c, "twice");
+        assert_eq!(s, Status::Rejected, "{m}");
+        assert!(m.contains("is given its option `depth` twice"), "{m}");
+        // Two slips, each told what an option wants.
+        let whole = |n: &str| {
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("reported");
+            assert_eq!(d.status, Status::Rejected, "{n}");
+            d.errors[0].message.to_string()
+        };
+        let m = whole("options-first");
+        assert!(
+            m.contains(
+                "An option ends its call: nothing after `depth 1 fits 2` belongs to the call"
+            ) && m.contains("write it before them, `search L depth 1 fits 2`"),
+            "{m}"
+        );
+        for n in ["under-an-untyped-let", "under-a-projection"] {
+            let m = whole(n);
+            assert!(
+                m.contains("bind the call with a typed `let x : T = search depth 1 in …`"),
+                "{n}: {m}"
+            );
+        }
+        let remark = "`depth` is not in scope. (As an option of `search`, `depth` wants a numeral after it: `depth 7`.)";
+        for n in ["no-numeral", "no-numeral-and-no-list"] {
+            let (s, _, m) = verdict(c, n);
+            assert_eq!(s, Status::Rejected, "{m}");
+            assert!(m.contains(remark), "{n}: {m}");
+        }
+        // (no bound of its own is left: the call's count of steps ends it, with a refusal)
+        let (s, k, m) = verdict(c, "loops");
+        assert_eq!((s, k), (Status::Rejected, Some(EK::TacticRefused)), "{m}");
+    });
+}
+
+#[test]
+fn a_nest_of_function_types_is_searched_once_more_with_each_lemma_fitted_once() {
+    let arrows = "W → ".repeat(12);
+    let text = format!(
+        "abbrev IsProp : Type 0 → Type 0
+IsProp A = (x y : A) → x ≡ y
+
+Π-prop : {{A : Type 0}} {{B : A → Type 0}} → ((x : A) → IsProp (B x)) → IsProp ((x : A) → B x)
+Π-prop h f g = λ i x. h x (f x) (g x) i
+
+it : (B : Type 0) → IsProp (B × B) → IsProp ({arrows}B × B)
+it B b = search Π-prop depth 16"
+    );
+    // (An element of a function type that ends in `B` serves no goal that ends in a path. So too with a pair type, a variable that
+    // the search has entered, a field of a variable, and an axiom.)
+    let more = "record S : Type 1 where\n  T : Type 0\n\naxiom Ax : Type 0\n\n";
+    for text in [
+        text.replace("B × B", "B"),
+        text.clone(),
+        text.replace("B × B", "B").replace("it B b =", "it ="),
+        (text.replace("(B : Type 0)", "(B : S)")).replace("B × B", "B.T"),
+        text.replace("B × B", "Ax"),
+        text.replace("B × B", "W"),
+        (text.replace("0) → IsProp (B", "0) → (B × B → W) → IsProp (B"))
+            .replace("it B b", "it B k b"),
+    ] {
+        let (_, (status, _, said), steps) = read_beneath(&format!("{more}{text}"));
+        assert!(
+            status == Status::Admitted && steps < 50_000,
+            "{steps} steps: {said}\n{text}"
+        );
     }
-    assert!(again > 0 && moved > 0, "again={again} moved={moved}");
+    // (what was entered does serve a premise that ends as it does)
+    for ty in ["(W × W)", "(Type 0)", "Ax"] {
+        let (_, (status, _, said), _) = read_beneath(&format!(
+            "{more}data D : {ty} → Type 1 where\n  d : (x : {ty}) → D x
+
+by : {ty} → (x : {ty}) → D x
+by _ x = d x
+
+it : (x : {ty}) → D x
+it = search by"
+        ));
+        assert_eq!(status, Status::Admitted, "{ty}: {said}");
+    }
+    // (or one of a hypothesis that is entered later)
+    let (_, (status, _, said), _) = read_beneath(
+        "it : (B : Type 0) → (((W → B) → B) → (x y : W) → x ≡ y) → (x y : W) → x ≡ y
+it B k = search",
+    );
+    assert_eq!(status, Status::Admitted, "{said}");
+    // (an element of `W` does, by `from`)
+    let (_, (status, _, said), _) = read_beneath(
+        "data C : Type 0 where\n  c : W → C
+
+data D : W → Type 0 where\n  d : (x : W) → D x
+
+by : C → (x : W) → D x
+by _ x = d x
+
+from : W → C
+from w = c w
+
+it : (x : W) → D x
+it = search (by, from)",
+    );
+    assert_eq!(status, Status::Admitted, "{said}");
+    // (a face is not entered to see what a type ends in)
+    let (_, (_, kind, said), _) = read_beneath(
+        "data C : Type 0 where\n\nby : ([ 0 = 1 ] → ℕ) → C → W → C\nby _ c _ = c\n\nit : W → C\nit = search by",
+    );
+    assert_eq!(kind, Some(EK::NoProofFound), "{said}");
+    // (a type along a path may come to anything, so the first pass meets its bound, and the second try proves it)
+    let text = (text.replace("(B : Type 0)", "(B : W ≡ W) (i : 𝕀)")).replace("B × B", "B i");
+    let text = text.replace("it B b", "it B i b");
+    let (_, (status, _, said), steps) = read_beneath(&text);
+    assert_eq!(status, Status::Admitted, "{said}");
+    assert!((50_000..1_500_000).contains(&steps), "{steps} steps");
+    // (the call's ceiling falls inside the second try: the refusal stands)
+    let (_, (_, kind, said), _) = read_beneath(&format!("{text} steps {}", steps - 100));
+    assert_eq!(kind, Some(EK::NoProofFound), "{said}");
+}
+
+/// The pass takes at most 1,000,000 steps, a count that is looked at before each lemma is tried. Here the first lemma's trial
+/// counts down from 2 ^ 20 under the binder, which overruns the count, and the search breaks off at the next look. The refusal says so, and
+/// does not read under binders again to say which lemmas fit.
+#[test]
+fn the_pass_under_binders_breaks_off() {
+    let (made, (status, kind, said), steps) = read_beneath(
+        "abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
+
+abbrev many : ℕ
+many = dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))
+
+abbrev slow : ℕ → ℕ → ℕ
+slow zero m = m
+slow (suc n) m = slow n m
+
+it : (G : (W → W) → Type 0) (s1 : (f : W → W) → G f → G (λ w. p (slow many zero) (f w)))
+  (s2 : (f : W → W) → G f → G (λ w. p (slow many (suc (suc zero))) (f w))) → G (λ w. p (suc zero) w)
+it G s1 s2 = search",
+    );
+    assert_eq!(
+        (made, status, kind),
+        (1, Status::Rejected, Some(EK::NoProofFound)),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "which reads what stands under binders too, broke off: it may take 1000000 steps"
+        ) && said.contains("No hypothesis fits the goal as it stands"),
+        "{said}"
+    );
+    assert!(steps < 8_000_000, "{steps} steps");
+}
+
+/// The refusal after the pass says which lemmas fit by the second reading too. It holds no premise against a field of a record: here each of 64
+/// fields is dear to compare with the lemma's premise, and the refusal stays cheap.
+#[test]
+fn the_refusal_after_the_pass_under_binders_asks_nothing_of_the_fields() {
+    let fields: String = (0..64)
+        .map(|i| {
+            format!(
+                "  f{i} : Wr2 (suc {}many{})\n",
+                "(suc ".repeat(i),
+                ")".repeat(i)
+            )
+        })
+        .collect();
+    let (made, (status, kind, said), steps) = read_beneath(&format!(
+        "abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
+
+abbrev many : ℕ
+many = dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))
+
+data Wr : ℕ → (W → W) → Type 0 where
+  wr : (n : ℕ) (f : W → W) → Wr n f
+
+data Wr2 : ℕ → Type 0 where
+  wr2 : (n : ℕ) → Wr2 n
+
+record Many : Type 0 where
+{fields}
+by-wr2 : (n m : ℕ) (f : W → W) → Wr2 n → Wr n (λ w. p m (f w))
+by-wr2 n m f _ = wr n (λ w. p m (f w))
+
+it : (c : Many) → Wr many (λ w. p zero w)
+it c = search by-wr2"
+    ));
+    assert_eq!(
+        (made, status, kind),
+        (1, Status::Rejected, Some(EK::NoProofFound)),
+        "{said}"
+    );
+    assert!(steps < 100_000, "{steps} steps");
+}
+
+/// A listed term that fills a lemma's premise as the lemma is fitted, which for `search` happens only in the pass under binders, is shown as it is written in the
+/// list, like one that closes a premise later. Here it is a recursive call, which reads back to an induction hypothesis that no
+/// text can name. The second text is the same with nothing under a binder.
+#[test]
+fn a_listed_term_that_fills_a_premise_at_once_is_shown_as_it_is_written() {
+    let src = format!(
+        "{PRE}{WORDS}
+data Gd : ℕ → (W → W) → Type 0 where
+  g0 : Gd zero (λ w. p zero w)
+  gr : (k : ℕ) → Gd k (λ w. p k w) → (n : ℕ) → Gd (suc k) (λ w. p n w)
+
+abbrev under : (k : ℕ) → Gd k (λ w. p k w)
+under zero = g0
+under (suc k) = search (under k, gr)
+
+data Gf : ℕ → ℕ → Type 0 where
+  f0 : Gf zero zero
+  fr : (k : ℕ) → Gf k k → (n : ℕ) → Gf (suc k) n
+
+abbrev plain : (k : ℕ) → Gf k k
+plain zero = f0
+plain (suc k) = search (plain k, fr)
+
+-- what the first note shows, in the call's place
+abbrev by-hand : (k : ℕ) → Gd k (λ w. p k w)
+by-hand zero = g0
+by-hand (suc k) = gr k (by-hand k) (suc k)
+"
+    );
+    with(&src, |c| {
+        for (n, shown) in [
+            ("under", "`gr k (under k) (suc k)`"),
+            ("plain", "`fr k (plain k) (suc k)`"),
+        ] {
+            assert_eq!(verdict(c, n).0, Status::Admitted, "{:?}", verdict(c, n));
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("a report");
+            let notes: Vec<String> = d.notes.iter().map(|(_, m)| m.to_string()).collect();
+            assert!(
+                notes.iter().any(|m| {
+                    m.contains(shown)
+                        && m.contains("write that term in place of the call of `search`")
+                }),
+                "{n}: {notes:?}"
+            );
+        }
+        assert_eq!(
+            verdict(c, "by-hand").0,
+            Status::Admitted,
+            "{:?}",
+            verdict(c, "by-hand")
+        );
+    });
+}
+
+#[test]
+fn no_written_form_is_kept_of_a_side_conditions_proof() {
+    let lets: String = (1..=20)
+        .map(|i| format!("  let b{i} : T = node b{} b{} in\n", i - 1, i - 1))
+        .collect();
+    let src = format!(
+        "{PRE}
+data T : Type 0 where
+  leaf : T
+  node : T → T → T
+
+grow : T → T
+grow t = node t t
+
+data Gu : ℕ → ℕ → Type 0 where
+  ur : (k : ℕ) → T → (n : ℕ) → Gu (suc k) n
+
+by-a-variable : (c d : ℕ → ℕ → ℕ) (e : (k n : ℕ) → Gu (suc k) n → c k n ≡ d k n) (K N : ℕ) → c K N ≡ d K N
+by-a-variable c d e K N =
+  let b0 : T = leaf in
+{lets}  simp (e, ur, b20)
+
+by-a-call : (c d : ℕ → ℕ → ℕ) (e : (k n : ℕ) → Gu (suc k) n → c k n ≡ d k n) (K N : ℕ) → c K N ≡ d K N
+by-a-call c d e K N =
+  let b0 : T = leaf in
+{lets}  simp (e, ur, grow b20)
+
+-- the rule is a hypothesis: each given is then asked whether it is that hypothesis
+by-a-hypothesis : (c d : ℕ → ℕ → ℕ) (e : (k n : ℕ) → Gu (suc k) n → c k n ≡ d k n) (ur' : (k : ℕ) → T → (n : ℕ) → Gu (suc k) n) (K N : ℕ) → c K N ≡ d K N
+by-a-hypothesis c d e ur' K N =
+  let b0 : T = leaf in
+{lets}  simp (e, ur', grow b20)
+"
+    );
+    with(&src, |c| {
+        for n in ["by-a-variable", "by-a-call", "by-a-hypothesis"] {
+            assert_eq!(verdict(c, n).0, Status::Admitted, "{:?}", verdict(c, n));
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("a report");
+            assert!(
+                d.steps.elaboration < 50_000,
+                "{n}: {} steps",
+                d.steps.elaboration
+            );
+        }
+    });
+}
+
+/// A hypothesis that a `let` bound is tried as a rule by its variable, and its value is not read back to see that it is no variable: here the value is a λ
+/// over a graph of some twenty nodes, a tree of 2 ^ 20 leaves. The hypothesis is only tried: the proof is `h zero x`.
+#[test]
+fn a_hypothesis_that_is_tried_as_a_rule_is_not_read_back() {
+    let lets: String = (1..=20)
+        .map(|i| format!("  let b{i} : T = node b{} b{} in\n", i - 1, i - 1))
+        .collect();
+    let src = format!(
+        "{PRE}
+data T : Type 0 where
+  leaf : T
+  node : T → T → T
+
+data P : ℕ → Type 0 where
+  mkP : (n : ℕ) → P n
+
+data Q : ℕ → Type 0 where
+  mkQ : (n : ℕ) → Q n
+
+data U : ℕ → Type 0 where
+  mkU : (n : ℕ) → U n
+
+use-it : T → (n : ℕ) → U n
+use-it _ n = mkU n
+
+it : (h : (n : ℕ) → P n → Q n) (x : P zero) → Q zero
+it h x =
+  let b0 : T = leaf in
+{lets}  let g : (n : ℕ) → P n → U n = λ n p. use-it b20 n in
+  search
+"
+    );
+    with(&src, |c| {
+        assert_eq!(
+            verdict(c, "it").0,
+            Status::Admitted,
+            "{:?}",
+            verdict(c, "it")
+        );
+        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
+        assert!(
+            d.steps.elaboration < 50_000,
+            "{} steps",
+            d.steps.elaboration
+        );
+    });
+}
+
+/// `search` writes no tree of a goal whose parts are shared, nor of its proof: the goal that it asks whether it is determined, the proof of a goal that it
+/// entered, and the proof that it hands back are written with their sharing kept. Here the goal is a `Π` over a graph of some twenty
+/// nodes, a tree of 2 ^ 20 leaves, shared through a variable's calls and through a constructor's. The kernel gets `let`s, so its steps stay small too.
+#[test]
+fn a_goal_whose_parts_are_shared_is_proved_with_no_tree() {
+    let lets: String = (1..=20)
+        .map(|i| format!("  let b{i} : T = nd b{} b{} in\n", i - 1, i - 1))
+        .collect();
+    let src = format!(
+        "{PRE}
+data T : Type 0 where
+  leaf : T
+  node : T → T → T
+
+data Of : T → Type 0 where
+  mkOf : (t : T) → Of t
+
+through-calls : (nd : T → T → T) (h : (t : T) → Of t) → ℕ → ℕ
+through-calls nd h =
+  let b0 : T = leaf in
+{lets}  let q : ℕ → Of b20 = search in
+  λ x. x
+
+through-constructors : (h : (t : T) → Of t) → ℕ → ℕ
+through-constructors h =
+  let nd : T → T → T = node in
+  let b0 : T = leaf in
+{lets}  let q : ℕ → Of b20 = search in
+  λ x. x
+"
+    );
+    with(&src, |c| {
+        for n in ["through-calls", "through-constructors"] {
+            assert_eq!(
+                verdict(c, n).0,
+                Status::Admitted,
+                "{n}: {:?}",
+                verdict(c, n)
+            );
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("a report");
+            assert!(
+                d.steps.elaboration < 50_000 && d.steps.kernel < 50_000,
+                "{n}: {} and {} steps",
+                d.steps.elaboration,
+                d.steps.kernel
+            );
+        }
+    });
+}
+
+/// A level and a blank are open in the goal, and what follows the call settles both. The goal as it is read with its sharing kept shows the level first, whose
+/// refusal would be final; its tree shows the blank first, and that refusal waits. So the tree is asked after all, and the call waits.
+#[test]
+fn a_goal_that_holds_a_level_and_a_blank_waits() {
+    let lets: String = (1..=12)
+        .map(|i| format!("  let b{i} : T = node b{} b{} in\n", i - 1, i - 1))
+        .collect();
+    let src = format!(
+        "{PRE}
+data T : Type 0 where
+  leaf : T
+  node : T → T → T
+
+data Of : T → Type 0 where
+  mkOf : (t : T) → Of t
+
+data Same (x : T) : T → Type 0 where
+  same : Same x x
+
+lv {{ℓ}} : T
+lv = leaf
+
+decided : (v w g : T) → Of g → Same v (lv {{0}}) → Same w leaf → ℕ
+decided v w g x e1 e2 = zero
+
+it : (h : (t : T) → Of t) → ℕ
+it h =
+  let p : T = _ in
+  let v : T = lv in
+  let b0 : T = p in
+{lets}  let g : T = node (node v leaf) (node b12 b12) in
+  decided v p g (search) same same
+"
+    );
+    with(&src, |c| {
+        assert_eq!(
+            verdict(c, "it").0,
+            Status::Admitted,
+            "{:?}",
+            verdict(c, "it")
+        );
+    });
+}
+
+/// An argument of a lemma that the goal does not show is taken from a field of a record, or a component of a tuple, as it is from a hypothesis
+/// (the goals are those that were asked for). Here `lt-length`'s `n` is shown by its premise `length xs ≡ n` alone. A field that is a function is
+/// still no rule, and the refusal says how to list it. The two false goals stay refused.
+#[test]
+fn an_unknown_is_taken_from_a_field() {
+    let src = format!(
+        "{PRE}
+data List (X : Type 0) : Type 0 where
+  nil : List X
+  cons : X → List X → List X
+
+length : {{X : Type 0}} → List X → ℕ
+length nil = zero
+length (cons _ xs) = suc (length xs)
+
+infix 4 ◌<◌
+data ◌<◌ : ℕ → ℕ → Type 0 where
+  z<s : (n : ℕ) → zero < suc n
+  s<s : (m n : ℕ) → m < n → suc m < suc n
+
+abbrev one : ℕ
+one = suc zero
+
+abbrev two : ℕ
+two = suc (suc zero)
+
+lt-length : {{X : Type 0}} (xs : List X) (i n : ℕ) → length xs ≡ n → i < n → i < length xs
+lt-length xs i n e h = coe 1 0 (j. i < e j) h
+
+a-hypothesis : (xs : List ℕ) → length xs ≡ two → zero < length xs
+a-hypothesis xs h = search (z<s, s<s, lt-length)
+
+false-by-a-hypothesis : (xs : List ℕ) → length xs ≡ two → two < length xs
+false-by-a-hypothesis xs h = search (z<s, s<s, lt-length)
+
+record Len (xs : List ℕ) : Type 0 where
+  len : length xs ≡ two
+
+a-field : (xs : List ℕ) → Len xs → one < length xs
+a-field xs c = search (z<s, s<s, lt-length)
+
+record Deep (xs : List ℕ) : Type 0 where
+  given : Len xs
+
+two-records-deep : (xs : List ℕ) → Deep xs → one < length xs
+two-records-deep xs c = search (z<s, s<s, lt-length)
+
+a-component : (xs : List ℕ) → ℕ × (length xs ≡ two) → one < length xs
+a-component xs g = search (z<s, s<s, lt-length)
+
+two-pairs-deep : (xs : List ℕ) → (ℕ × (length xs ≡ two)) × (ℕ × ℕ) → one < length xs
+two-pairs-deep xs g = search (z<s, s<s, lt-length)
+
+record Lent (xs : List ℕ) : Type 0 where
+  lent : (ℕ × (length xs ≡ two)) × (ℕ × ℕ)
+
+a-tuple-in-a-field : (xs : List ℕ) → Lent xs → one < length xs
+a-tuple-in-a-field xs c = search (z<s, s<s, lt-length)
+
+false-by-a-field : (xs : List ℕ) → Len xs → two < length xs
+false-by-a-field xs c = search (z<s, s<s, lt-length)
+
+record Within (xs : List ℕ) : Type 0 where
+  within : (i : ℕ) → i < two → i < length xs
+
+a-function : (xs : List ℕ) → Within xs → one < length xs
+a-function xs c = search (z<s, s<s, lt-length)
+
+a-function-listed : (xs : List ℕ) → Within xs → one < length xs
+a-function-listed xs c = search (z<s, s<s, c.within)
+
+listed-and-still-refused : (xs : List ℕ) → Within xs → two < length xs
+listed-and-still-refused xs c = search (z<s, s<s, c.within)
+
+record Two (xs : List ℕ) : Type 0 where
+  within : (i : ℕ) → i < two → i < length xs
+  beyond : (i : ℕ) → two < i → length xs < i
+
+one-of-two-listed : (xs : List ℕ) → Two xs → two < length xs
+one-of-two-listed xs c = search (z<s, s<s, c.within)
+
+data Pp : Type 0 where
+  pp : Pp
+
+data Goal : List ℕ → Type 0 where
+  goal : (xs : List ℕ) → Goal xs
+
+record Both (xs : List ℕ) : Type 0 where
+  kp : Pp
+  klen : length xs ≡ two
+
+first : (xs : List ℕ) → Pp → one < length xs → Goal xs
+first xs _ _ = goal xs
+
+only-the-fields-reach-the-lemma : (xs : List ℕ) → Both xs → Goal xs
+only-the-fields-reach-the-lemma xs c = search (z<s, s<s, lt-length, first)
+"
+    );
+    with(&src, |c| {
+        for n in [
+            "a-hypothesis",
+            "a-field",
+            "two-records-deep",
+            "a-component",
+            "two-pairs-deep",
+            "a-tuple-in-a-field",
+            "a-function-listed",
+            // (`first`'s premise `Pp` is closed by a field alone, so no search before the one with the fields comes to `lt-length`)
+            "only-the-fields-reach-the-lemma",
+        ] {
+            assert_eq!(
+                verdict(c, n).0,
+                Status::Admitted,
+                "{n}: {:?}",
+                verdict(c, n)
+            );
+        }
+        for n in [
+            "false-by-a-hypothesis",
+            "false-by-a-field",
+            "a-function",
+            "listed-and-still-refused",
+            "one-of-two-listed",
+        ] {
+            let (status, kind, _) = verdict(c, n);
+            assert_eq!(
+                (status, kind),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{n}"
+            );
+        }
+        let told = verdict(c, "a-function").2;
+        assert!(
+            told.contains(
+                "A field that is a function, such as `c.within`, is a lemma only where it is listed; what is tried: "
+            ),
+            "{told}"
+        );
+        // A field that IS listed is not advised to be listed. The next that is not listed is.
+        let told = verdict(c, "listed-and-still-refused").2;
+        assert!(!told.contains("A field that is a function"), "{told}");
+        let told = verdict(c, "one-of-two-listed").2;
+        assert!(
+            told.contains(
+                "A field that is a function, such as `c.beyond`, is a lemma only where it is listed"
+            ),
+            "{told}"
+        );
+    });
+}
+
+/// The last search, with the fields and with unknowns, does not read under binders. So where it has tried every way, a bound that the search under binders met
+/// is still the one told.
+#[test]
+fn the_last_search_does_not_hide_a_bound_met_under_binders() {
+    let src = format!(
+        "{PRE}
+data W : Type 0 where
+  nil : W
+  p : ℕ → W → W
+
+data Good : (W → W) → Type 0 where
+  base : Good (λ w. w)
+  step : (n : ℕ) (f : W → W) → Good f → Good (λ w. p n (f w))
+
+c0 : ℕ
+c0 = zero
+
+data Bad : ℕ → Type 0 where
+  bad : Bad (suc (suc zero))
+
+record H : Type 0 where
+  f : c0 ≡ suc zero
+
+deep : H → (via : (f : W → W) (n : ℕ) → c0 ≡ n → Bad n → Good f) (x : ℕ)
+     → Good (λ w. p x (p x (p x (p x (p x (p x (p x (p x w))))))))
+deep c via x = search step
+"
+    );
+    with(&src, |c| {
+        let (status, kind, told) = verdict(c, "deep");
+        assert_eq!((status, kind), (Status::Rejected, Some(EK::NoProofFound)));
+        assert!(told.contains("It stopped 5 lemmas deep"), "{told}");
+    });
+}
+
+/// The last search comes after all the others, tries a hypothesis before a field, and looks at its count of steps before each field that it holds against a
+/// premise.
+#[test]
+fn the_last_search_keeps_its_place_its_order_and_its_count() {
+    let dear: String = (0..30)
+        .map(|i| {
+            format!(
+                "  f{i} : slow many {}two{} ≡ two\n",
+                "(suc ".repeat(i),
+                ")".repeat(i)
+            )
+        })
+        .collect();
+    let src = format!(
+        "{PRE}
+data List (X : Type 0) : Type 0 where
+  nil : List X
+  cons : X → List X → List X
+
+length : {{X : Type 0}} → List X → ℕ
+length nil = zero
+length (cons _ xs) = suc (length xs)
+
+infix 4 ◌<◌
+data ◌<◌ : ℕ → ℕ → Type 0 where
+  z<s : (n : ℕ) → zero < suc n
+  s<s : (m n : ℕ) → m < n → suc m < suc n
+
+abbrev two : ℕ
+two = suc (suc zero)
+
+lt-length : {{X : Type 0}} (xs : List X) (i n : ℕ) → length xs ≡ n → i < n → i < length xs
+lt-length xs i n e h = coe 1 0 (j. i < e j) h
+
+data W : Type 0 where
+  end : W
+  p : ℕ → W → W
+
+data Good : (W → W) → Type 0 where
+  base : Good (λ w. w)
+  step : (n : ℕ) (f : W → W) → Good f → Good (λ w. p n (f w))
+
+c0 : ℕ
+c0 = zero
+
+data Bad : ℕ → Type 0 where
+  bad : Bad two
+
+record H : Type 0 where
+  f : c0 ≡ two
+
+abbrev under-binders-first : H → (via : (f : W → W) (n : ℕ) → c0 ≡ n → Bad n → Good f) (x y : ℕ) → Good (λ w. p x (p y w))
+under-binders-first c via x y = search (base, step, bad)
+
+data Q : ℕ → Type 0 where
+  q2 : Q two
+  q3 : Q (suc two)
+
+lem : (xs : List ℕ) (n : ℕ) → length xs ≡ n → Q n → Q (length xs)
+lem xs n e b = coe 1 0 (j. Q (e j)) b
+
+record R (xs : List ℕ) : Type 0 where
+  e3 : length xs ≡ suc two
+  r3 : Q (suc two)
+  r2 : Q two
+
+abbrev a-hypothesis-first : (xs : List ℕ) (h : length xs ≡ two) (c : R xs) → Q (length xs)
+a-hypothesis-first xs h c = search lem
+
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
+
+abbrev slow : ℕ → ℕ → ℕ
+slow zero m = m
+slow (suc n) m = slow n m
+
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
+
+abbrev many : ℕ
+many = dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))
+
+record Dear (xs : List ℕ) : Type 0 where
+{dear}
+dear-fields : (xs : List ℕ) → Dear xs → two < length xs
+dear-fields xs c = search (z<s, s<s, lt-length)
+"
+    );
+    with(&src, |c| {
+        let shown = |n: &str| -> String {
+            assert_eq!(
+                verdict(c, n).0,
+                Status::Admitted,
+                "{n}: {:?}",
+                verdict(c, n)
+            );
+            let d = (c.decls.iter().find(|d| d.name == n)).expect("a report");
+            d.notes.iter().map(|(_, m)| m.to_string()).collect()
+        };
+        // (the search under binders proves it, as ever: the field and `via` would too)
+        let note = shown("under-binders-first");
+        assert!(note.contains("step x") && !note.contains("via"), "{note}");
+        let note = shown("a-hypothesis-first");
+        assert!(note.contains("lem xs two h c.r2"), "{note}");
+        let (status, kind, told) = verdict(c, "dear-fields");
+        assert_eq!(
+            (status, kind),
+            (Status::Rejected, Some(EK::NoProofFound)),
+            "{told}"
+        );
+        assert!(told.contains("The search with them broke off"), "{told}");
+        let d = (c.decls.iter().find(|d| d.name == "dear-fields")).expect("a report");
+        assert!(own_steps(d) < 3_000_000, "{} steps", own_steps(d));
+    });
+}
+
+/// What a law record settled when the list was opened is held to its argument's type at the place. `M₀ : Mag ℕ` settles `A := ℕ` at `ℓ := 0`, and the goal
+/// shows `ℓ := 1`. The conclusion names neither `A` nor `M`, so it converts all the same. Guards against an ill-typed proof sent to the kernel, whose bare `TypeMismatch` came
+/// back.
+#[test]
+fn what_a_law_record_settled_is_held_to_its_type_at_the_place() {
+    let src = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev IsProp {ℓ} : Type ℓ → Type ℓ
+IsProp A = (x y : A) → x ≡ y
+
+record Mag {ℓ} (A : Type ℓ) : Type ℓ where
+  op : A → A → A
+
+lem {ℓ} : {A : Type ℓ} {B : Type ℓ} → (M : Mag A) → IsProp ℕ → IsProp (B → ℕ)
+lem M p f g = λ i b. p (f b) (g b) i
+
+at-two-levels : (M₀ : Mag ℕ) (B : Type 1) → IsProp ℕ → IsProp (B → ℕ)
+at-two-levels M₀ B p = search (lem, M₀)
+
+at-one-level : (M₀ : Mag ℕ) (B : Type 0) → IsProp ℕ → IsProp (B → ℕ)
+at-one-level M₀ B p = search (lem, M₀)
+";
+    with(src, |c| {
+        let (s, k, m) = verdict(c, "at-two-levels");
+        assert_eq!((s, k), (Status::Rejected, Some(EK::NoProofFound)), "{m}");
+        let (s, _, m) = verdict(c, "at-one-level");
+        assert_eq!(s, Status::Admitted, "{m}");
+    });
+}
+
+const RECORDS: &str = r#"
+record Small (n : ℕ) : Type 0 where
+  small : n ≤ suc zero
+
+record Both (a b : ℕ) : Type 0 where
+  lo : a ≤ b
+  hi : b ≤ a
+
+data Ok : ℕ → Type 0 where
+  ok : (n : ℕ) → Ok n
+
+use-small : (n : ℕ) → Small n → Ok n
+use-small n s = ok n
+"#;
+
+/// Whether a refusal of `it`, which `text` declares, tells of the pass with a record's constructor; `it`'s verdict; its steps.
+fn built(text: &str) -> (usize, (Status, Option<EK>, String), u64) {
+    built_within(None, text)
+}
+
+/// [`built`], where that pass may take `most` steps, so that a small text meets its count.
+fn built_within(most: Option<u64>, text: &str) -> (usize, (Status, Option<EK>, String), u64) {
+    let src = format!("{PRE}{RECORDS}\n{text}\n");
+    antt_terms::with_large_stack(move |_| {
+        crate::session::hooks::COUNTS_OF_SEARCH.set([most, None]);
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        crate::session::hooks::COUNTS_OF_SEARCH.set([None; 2]);
+        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
+        (
+            passes_told(d, "building-records"),
+            verdict(&c, "it"),
+            own_steps(d),
+        )
+    })
+}
+
+/// A goal or a premise that is a record or a pair is proved by its fields: its constructor is one more rule, in a search that is made
+/// when the others have found nothing. A field is proved as any goal is: by a hypothesis, by a lemma, by a field of a hypothesis, by its own fields.
+/// A field on which a later field's type depends is taken from what proves the later one, as a lemma's middle term is.
+#[test]
+fn a_goal_that_is_a_record_is_proved_by_its_fields() {
+    for text in [
+        // (a premise of a listed lemma; the goal itself; a pair; three parts; a record in a pair in a pair)
+        "it : (n : ℕ) → n ≤ suc zero → Ok n\nit n h = search use-small",
+        "it : (n : ℕ) → n ≤ suc zero → Small n\nit n h = search",
+        "it : (a b : ℕ) → a ≤ b → b ≤ a → (a ≤ b) × (b ≤ a)\nit a b p q = search",
+        "it : (a b : ℕ) → a ≤ b → b ≤ a → (a ≤ b) × (b ≤ a) × (a ≤ b)\nit a b p q = search",
+        "it : (a b : ℕ) → a ≤ b → Small a → ((a ≤ b) × Small a) × (a ≤ b)\nit a b p s = search",
+        // (fields by lemmas; out of one record into another; a function into a pair; a pair of functions)
+        "it : (a b : ℕ) → a ≤ b → (a ≤ suc b) × (suc a ≤ suc b)\nit a b h = search (≤-step, ≤-suc)",
+        "it : (a b : ℕ) → Both a b → Both b a\nit a b c = search",
+        "it : (a b : ℕ) → a ≤ b → (c : ℕ) → b ≤ c → (a ≤ b) × (b ≤ c)\nit a b h = search",
+        "it : (a b : ℕ) → (a ≤ b → a ≤ b) × (b ≤ a → b ≤ a)\nit a b = search",
+        // (the first field is shown by the hypothesis that proves the second)
+        "it : (P : ℕ → Type 0) (k : ℕ) → P k → (n : ℕ) × P n\nit P k h = search",
+    ] {
+        let (_, (status, kind, message), _) = built(text);
+        assert_eq!(
+            (status, kind),
+            (Status::Admitted, None),
+            "{text}: {message}"
+        );
+    }
+}
+
+/// What an earlier search proves keeps its proof, at the steps that it took: the pass with the constructor is not made. A hypothesis or a lemma that proves the
+/// record whole is such a proof.
+#[test]
+fn the_pass_with_the_constructor_is_made_last_and_only_at_need() {
+    for text in [
+        "it : (a b : ℕ) → (a ≤ b) × (b ≤ a) → a ≤ b → b ≤ a → (a ≤ b) × (b ≤ a)\nit a b w p q = search",
+        "it : (mk : (n : ℕ) → n ≤ suc zero → Small n) (n : ℕ) → n ≤ suc zero → Ok n\nit mk n h = search use-small",
+        "it : (m n : ℕ) → m ≤ n → suc m ≤ suc n\nit m n h = search ≤-suc",
+    ] {
+        let (_, (status, kind, message), _) = built(text);
+        assert_eq!(
+            (status, kind),
+            (Status::Admitted, None),
+            "{text}: {message}"
+        );
+    }
+    // (nor where no goal that was met is a record: a failing call then costs what it did)
+    let (passes, (status, kind, _), _) = built("it : (m n : ℕ) → m ≤ n\nit m n = search ≤-suc");
+    assert_eq!((status, kind), (Status::Rejected, Some(EK::NoProofFound)));
+    assert_eq!(passes, 0);
+}
+
+/// What the pass refuses, and what the refusal tells: the constructor among the rules that fit, and the goal's own fields of which no proof was found.
+#[test]
+fn what_the_pass_with_the_constructor_refuses() {
+    let refused = |text: &str| {
+        let (passes, (status, kind, message), _) = built(text);
+        assert_eq!(
+            (status, kind),
+            (Status::Rejected, Some(EK::NoProofFound)),
+            "{text}: {message}"
+        );
+        assert_eq!(passes, 1, "{text}");
+        message
+    };
+    let one = refused("it : (a b : ℕ) → a ≤ b → (a ≤ b) × (b ≤ a)\nit a b p = search");
+    assert!(one.contains("no proof was found of `.1`. Searched for by itself, the first part that is left is `.1`, `b ≤ a`; what is tried: "), "{one}");
+    let two = refused("it : (a b : ℕ) → Both a b\nit a b = search");
+    assert!(
+        two.contains("no proof was found of `.lo`, `.hi`. Searched for by itself"),
+        "{two}"
+    );
+    // (no hypothesis shows the first field: nothing is guessed for it)
+    let none = refused("it : (P : ℕ → Type 0) (k : ℕ) → (n : ℕ) × P n\nit P k = search");
+    assert!(!none.contains("Of the goal's own fields"), "{none}");
+    // (five lemmas deep, the constructor counted as one: here the hypothesis `f`, and five pairs in its premise)
+    let deep = "((((a ≤ b × a ≤ b) × a ≤ b) × a ≤ b) × a ≤ b) × a ≤ b";
+    let text =
+        format!("it : (G : Type 0) (a b : ℕ) → a ≤ b → ({deep} → G) → G\nit G a b p f = search");
+    let met = refused(&text);
+    assert!(met.contains("It stopped 5 lemmas deep"), "{met}");
+    let (_, (status, ..), _) = built(&format!("{text} depth 6"));
+    assert_eq!(status, Status::Admitted);
+    // (Six pairs as the call's own goal meet that bound too. Such a goal goes on to its parts, and each part has the call's depth to itself.)
+    let (_, (status, ..), _) = built(&format!(
+        "it : (a b : ℕ) → a ≤ b → ({deep}) × a ≤ b\nit a b p = search"
+    ));
+    assert_eq!(status, Status::Admitted);
+}
+
+/// A field that is left unproved may be named by a later field's type though nothing depends on it: the later field is still looked for, and what names the first is
+/// read back. (A variable of no context stood in for it once, and the kernel panicked at the read-back.)
+#[test]
+fn a_field_that_is_left_may_be_named_by_a_later_fields_type() {
+    let (_, (status, kind, message), _) = built(
+        "abbrev Ig : {A : Type 0} → A → Type 0\nIg _ = ℕ\n\nit : (P : Type 0) → (a : P) × (Ig a ≡ Ig a)\nit P = search",
+    );
+    assert_eq!(
+        (status, kind),
+        (Status::Rejected, Some(EK::NoProofFound)),
+        "{message}"
+    );
+    assert!(
+        message.contains("no proof was found of `.0`. Searched for by itself"),
+        "{message}"
+    );
+}
+
+/// The constructor's type is written with the sharing of the goal's parts kept: a goal that is a small graph and a large tree is proved in few steps.
+#[test]
+fn a_record_whose_parts_are_shared_is_built_with_no_tree() {
+    let lets: String = (1..=24)
+        .map(|n| format!("let x{n} : T = nd x{} x{} in ", n - 1, n - 1))
+        .collect();
+    let (_, (status, kind, message), steps) = built(&format!(
+        "data T : Type 0 where\n  lf : T\n  nd : T → T → T\n\ndata Pr : T → Type 0 where\n  pr : (t : T) → Pr t\n\n\
+         record Rc (t : T) : Type 0 where\n  f : Pr t\n\nit : (x0 : T) → Rc ({lets}x24)\nit x0 = search pr"
+    ));
+    assert_eq!((status, kind), (Status::Admitted, None), "{message}");
+    assert!(steps < 100_000, "{steps} steps");
+}
+
+/// Where the pass with the constructor breaks off, the refusal says so. It does not say of that pass that every way was tried, nor that the search with the
+/// fields broke off, and it lists no constructor among the rules that fit.
+#[test]
+fn the_pass_with_the_constructor_breaks_off_in_words() {
+    let (passes, (status, kind, message), steps) = built_within(
+        Some(300),
+        "Inf : ℕ → ℕ → Type 0\nInf zero m = ℕ\nInf (suc n) m = (zero ≤ m) × Inf n (suc m)\n\n\
+         ten : ℕ\nten = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))\n\n\
+         add : ℕ → ℕ → ℕ\nadd zero m = m\nadd (suc n) m = suc (add n m)\n\n\
+         it : Inf (add ten (add ten ten)) zero\nunfolding Inf add ten\nit = search ≤-zero depth 40",
+    );
+    assert_eq!(
+        (status, kind),
+        (Status::Rejected, Some(EK::NoProofFound)),
+        "{message}"
+    );
+    assert!(passes >= 1);
+    assert!(steps < 3_000_000, "{steps} steps");
+    assert!(
+        message.contains("The last search, which proves a record or a pair by its fields, broke off: it may take 1000000 steps."),
+        "{message}"
+    );
+    assert!(
+        !message.contains("record { … }") && !message.contains("The search with them broke off"),
+        "{message}"
+    );
+}
+
+/// Where that pass breaks off, the goal's parts are searched for all the same. Only congruence closure proves the last part of this one.
+#[test]
+fn the_parts_are_searched_for_after_that_pass_broke_off() {
+    let (_, (status, kind, message), steps) = built_within(
+        Some(300),
+        "Inf : ℕ → ℕ → ℕ → ℕ → Type 0\nInf x z zero m = x ≡ z\nInf x z (suc n) m = (zero ≤ m) × Inf x z n (suc m)\n\n\
+         ten : ℕ\nten = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))\n\n\
+         add : ℕ → ℕ → ℕ\nadd zero m = m\nadd (suc n) m = suc (add n m)\n\n\
+         it : (x y z : ℕ) → x ≡ y → y ≡ z → Inf x z (add ten (add ten ten)) zero\nunfolding Inf add ten\nit x y z e f = search ≤-zero depth 40",
+    );
+    assert_eq!((status, kind), (Status::Admitted, None), "{message}");
+    assert!(steps < 2_000_000, "{steps} steps");
+}
+
+/// `simp`'s side conditions build none: what `simp` rewrites does not move.
+#[test]
+fn a_side_condition_that_is_a_record_is_not_built() {
+    let (_, (status, kind, _), _) = built(
+        "it : (same : (a b : ℕ) → Both a b → suc a ≡ suc b) (a b : ℕ) → a ≤ b → b ≤ a → suc a ≡ suc b\nit same a b p q = simp (same a b) (λ _. suc b)",
+    );
+    assert_eq!(
+        (status, kind),
+        (Status::Rejected, Some(EK::RewriteNoOccurrence))
+    );
+}
+
+/// A tactic's comparisons solve nothing, so a hypothesis whose type is still open fits no goal. Passed over, it left the call another proof than the same text has
+/// with antt's own solution written in: `left-open x` computed to `x`, and `written x` to `suc zero`. The call waits while it can, until a
+/// later argument has decided the type (spec §4.5), and the two are one term. The other texts are each of a kind of its own:
+/// the open part under a computation that is stuck on it, a hypothesis that is listed, and one that would settle a lemma's middle term.
+#[test]
+fn a_call_waits_for_the_types_of_its_hypotheses() {
+    let src = format!(
+        "{PRE}
+abbrev k9 : {{B : Type 0}} → (B → ℕ) → B → ℕ
+k9 f x = f x
+
+abbrev left-open : ℕ → ℕ
+left-open x = k9 (λ h. search) (suc zero)
+
+abbrev written : ℕ → ℕ
+written x = k9 {{B = ℕ}} (λ h. search) (suc zero)
+
+the-innermost : (x : ℕ) → left-open x ≡ suc zero
+the-innermost x = λ _. suc zero
+
+as-written : (x : ℕ) → left-open x ≡ written x
+as-written x = λ _. left-open x
+
+abbrev by_first_of : ℕ → ℕ
+by_first_of x = k9 (λ h. first_of (first_of (search, assumption), assumption)) (suc zero)
+
+waits_for_its_calls : (x : ℕ) → by_first_of x ≡ suc zero
+waits_for_its_calls x = λ _. suc zero
+
+abbrev same : ℕ → ℕ
+same a = a
+
+unfoldable same_suc : (a b : ℕ) → same (suc a) ≡ suc a
+same_suc a b = λ _. suc a
+
+abbrev after_a_blank : ℕ → ℕ
+after_a_blank x = k9 (λ h. first_of (simp (same_suc _ _), search)) (suc zero)
+
+waits_after_a_blank : (x : ℕ) → after_a_blank x ≡ suc zero
+waits_after_a_blank x = λ _. suc zero
+
+abbrev id : {{A : Type 0}} → A → A
+id a = a
+
+abbrev under-an-inner-call : ℕ → ℕ
+under-an-inner-call x = k9 (id (λ h. search)) (suc zero)
+
+waits-past-the-inner-call : (x : ℕ) → under-an-inner-call x ≡ suc zero
+waits-past-the-inner-call x = λ _. suc zero
+
+k8 : {{B : Type 0}} → (a b : ℕ) → (B → a ≤ b) → B → ℕ
+k8 a b f x = zero
+
+only-the-open-one-proves-it : (a b : ℕ) → a ≤ b → ℕ
+only-the-open-one-proves-it a b p = k8 a b (λ h. search) p
+
+abbrev add : ℕ → ℕ → ℕ
+add zero m = m
+add (suc n) m = suc (add n m)
+
+data W : ℕ → Type 0 where
+  w : (n : ℕ) → ℕ → W n
+
+abbrev unw : {{n : ℕ}} → W n → ℕ
+unw (w _ k) = k
+
+abbrev k18 : {{n : ℕ}} → (W (add n (suc zero)) → W (suc (suc zero))) → W n → ℕ
+k18 {{n}} f u = unw (f (w (add n (suc zero)) zero))
+
+abbrev stuck-on-what-is-open : W (suc (suc zero)) → W (suc zero) → ℕ
+stuck-on-what-is-open v u = k18 (λ h. search) u
+
+takes-the-innermost : stuck-on-what-is-open (w _ (suc zero)) (w _ zero) ≡ zero
+takes-the-innermost = λ _. zero
+
+abbrev k9b : {{B : Type 0}} → (B → ℕ → ℕ) → B → ℕ → ℕ
+k9b f b n = f b n
+
+abbrev listed-and-open : ℕ → ℕ → ℕ
+listed-and-open y u = k9b (λ h x. search h) u y
+
+takes-what-is-listed : (y u : ℕ) → listed-and-open y u ≡ u
+takes-what-is-listed y u = λ _. u
+
+abbrev mkW : (n : ℕ) → W n
+mkW n = w n zero
+
+abbrev k110 : (n : ℕ) → W n → n ≡ suc zero → ℕ
+k110 n u e = unw u
+
+abbrev a-listed-term-of-an-open-type : W (suc zero) → ℕ
+a-listed-term-of-an-open-type v = let m : ℕ = _ in k110 m (search (mkW m)) (λ _. suc zero)
+
+takes-the-listed-term : a-listed-term-of-an-open-type (w _ (suc zero)) ≡ zero
+takes-the-listed-term = λ _. zero
+"
+    );
+    with(&src, |c| {
+        for d in &c.decls {
+            let (status, kind, message) = verdict(c, &d.name);
+            assert_eq!(
+                (status, kind),
+                (Status::Admitted, None),
+                "{}: {message}",
+                d.name
+            );
+            assert!(
+                !d.notes.iter().any(|(_, m)| m.contains("was called while")),
+                "{}: {:?}",
+                d.name,
+                d.notes
+            );
+        }
+    });
+}
+
+/// A large proof that a `let` binds while nothing is open is not read back to see whether it is determined.
+#[test]
+fn what_stood_while_nothing_was_open_is_not_read_back() {
+    let src = format!(
+        "{PRE}
+data L : Type 0 where
+  nil : L
+  cons : ℕ → L → L
+
+abbrev many : ℕ → L → L
+many zero xs = xs
+many (suc n) xs = cons zero (many n xs)
+
+abbrev twice : ℕ → ℕ
+twice zero = zero
+twice (suc n) = suc (suc (twice n))
+
+abbrev long : L → L
+long xs = many (twice (twice (twice (twice (twice (twice (twice (twice (suc zero))))))))) xs
+
+k : {{B : Type 0}} → (B → ℕ) → B → ℕ
+k f x = f x
+
+left_open : (xs ys : L) → xs ≡ ys → ℕ → ℕ
+left_open xs ys p n = let e : long xs ≡ long ys = rw p (λ _. long ys) in k (λ h. search) xs
+
+written : (xs ys : L) → xs ≡ ys → ℕ → ℕ
+written xs ys p n = let e : long xs ≡ long ys = rw p (λ _. long ys) in k {{B = L}} (λ h. search) xs
+"
+    );
+    with(&src, |c| {
+        let steps = |name: &str| {
+            assert_eq!(verdict(c, name).0, Status::Admitted, "{name}");
+            let d = c.decls.iter().find(|d| d.name == name).expect("reported");
+            d.steps.elaboration
+        };
+        let (left_open, written) = (steps("left_open"), steps("written"));
+        assert!(
+            left_open < written + 3_000,
+            "left open: {left_open} steps; written: {written}"
+        );
+    });
+}
+
+/// So too in a case of a local `elim`. A case is closed before the tree goes on, and what its body has postponed is tried once more at its end (the matches specification, 9.7); but a call that
+/// waits for a metavariable that is OLDER than the case, here the `{B}` of `k9`, which the next argument decides, gets no last try there: the case is refused on that wait, the form's check
+/// waits with it (16.3), and the form is read again. Tried at the case's end, `search` passed `h` over and took `x`.
+#[test]
+fn a_call_in_a_case_of_a_local_elim_waits_for_the_types_of_its_hypotheses() {
+    let src = format!(
+        "{PRE}
+abbrev k9 : {{B : Type 0}} → (B → ℕ) → B → ℕ
+k9 f x = f x
+
+data Two : Type 0 where
+  one two : Two
+
+abbrev in-a-case : Two → ℕ → ℕ
+in-a-case t x = k9 (λ h. elim t [ one ↦ search | two ↦ search ]) (suc zero)
+
+takes-the-innermost : (x : ℕ) → in-a-case one x ≡ suc zero
+takes-the-innermost x = λ _. suc zero
+
+abbrev in-a-case-of-a-case : Two → Two → ℕ → ℕ
+in-a-case-of-a-case t u x = k9 (λ h. elim t [ one ↦ elim u [ one ↦ search | two ↦ x ] | two ↦ x ]) (suc zero)
+
+takes-the-innermost-there-too : (x : ℕ) → in-a-case-of-a-case one one x ≡ suc zero
+takes-the-innermost-there-too x = λ _. suc zero
+"
+    );
+    with(&src, |c| {
+        for d in &c.decls {
+            let (status, kind, message) = verdict(c, &d.name);
+            assert_eq!(
+                (status, kind),
+                (Status::Admitted, None),
+                "{}: {message}",
+                d.name
+            );
+            assert!(
+                !d.notes.iter().any(|(_, m)| m.contains("was called while")),
+                "{}: {:?}",
+                d.name,
+                d.notes
+            );
+        }
+    });
+}
+
+/// A call waits until its text ends. Where nothing has decided the type by then, it is refused; beside a hole it goes by what is known, and says so in a note.
+#[test]
+fn a_call_that_can_wait_no_longer_says_what_it_passed_over() {
+    let src = format!(
+        "{PRE}
+k10 : {{B : Type 0}} → (B → ℕ) → ℕ
+k10 f = zero
+
+at-the-end : ℕ → ℕ
+at-the-end x = let c : ℕ = _ in let y : ℕ = k10 {{B = x ≤ c}} (λ h. search) in let e : c ≡ zero = λ _. zero in y
+
+in-no-application : (x : ℕ) → x ≤ zero → ℕ
+in-no-application x = let c : ℕ = _ in let f : x ≤ c → ℕ = λ g. search in let e : c ≡ zero = λ _. zero in f
+
+never : ℕ → ℕ
+never x = let c : ℕ = _ in let f : x ≤ c → ℕ = λ g. search in x
+
+sketch : ℕ → ℕ
+sketch x = let c : ℕ = _ in let f : x ≤ c → ℕ = λ g. search in ?
+"
+    );
+    with(&src, |c| {
+        let said = "`search` was called while this was not yet determined: the value of the hypothesis `c`, the type of the hypothesis `g`. It went by what is known";
+        for (n, status) in [
+            ("at-the-end", Status::Admitted),
+            ("in-no-application", Status::Admitted),
+            ("never", Status::Rejected),
+            ("sketch", Status::HasHoles),
+        ] {
+            let d = c.decls.iter().find(|d| d.name == n).expect("a report");
+            assert_eq!(d.status, status, "{n}: {:?}", d.errors);
+            let told = |words| d.notes.iter().any(|(_, m)| m.contains(words));
+            assert_eq!(
+                [told("was called while"), told(said)],
+                [n == "sketch"; 2],
+                "{n}: {:?}",
+                d.notes
+            );
+        }
+    });
+}
+
+/// Each call that passes over an open hypothesis has a note, and only one of the notes says what follows from that.
+#[test]
+fn what_follows_from_passing_over_a_hypothesis_is_said_once() {
+    let src = format!(
+        "{PRE}
+three : ℕ → ℕ
+three x = let c : ℕ = _ in let f : x ≤ c → ℕ = λ g. let a : ℕ = search in let b : ℕ = search in search in ?
+"
+    );
+    with(&src, |c| {
+        let d = (c.decls.iter().find(|d| d.name == "three")).expect("a report");
+        let told = (d.notes.iter()).filter(|(_, m)| m.contains("was called while"));
+        let whole: Vec<bool> = told.map(|(_, m)| m.contains("It went by")).collect();
+        assert_eq!(whole, [true, false, false], "{:?}", d.notes);
+    });
+}
+
+/// The refusal by which a call waits for what it goes by, as data. It is shown where nothing can put the call off: an entry of a list is
+/// read by itself. Of each row's text: the place of the refusal and its whole matter, as `antt report` writes it.
+#[test]
+fn the_refusal_by_which_a_call_waits_is_data() {
+    use super::matter_decl::{bare, hold, hold_words};
+    use serde_json::{Value, json};
+    let waits = |tactic: &str, name: &str, open_in: &str| {
+        json!({
+            "code": "tactic-waits-for-what-it-goes-by", "class": "not-determined-yet", "tactic": bare(tactic),
+            "found": {
+                "tactic": bare(tactic), "goes_by": { "form": "hypothesis", "name": bare(name) }, "open_in": { "form": open_in },
+                "refusal": { "kind": "CannotInfer", "matter": "…" },
+            },
+        })
+    };
+    const OPEN: &str = "over : {B : Type 0} → (B → ℕ) → ℕ\nover f = zero\n";
+    let rows: Vec<(String, &str, Value)> = vec![
+        (
+            format!("{OPEN}t : ℕ → ℕ\nt x = search (over (λ h. search))"),
+            "search",
+            waits("search", "h", "type"),
+        ),
+        (
+            format!("{OPEN}t : ℕ → ℕ\nt x = search (over (λ h. cc))"),
+            "cc",
+            waits("cc", "h", "type"),
+        ),
+        (
+            format!("{OPEN}t : ℕ → ℕ\nt x = search (over (λ h. omega))"),
+            "omega",
+            waits("omega", "h", "type"),
+        ),
+        // (the value that a `let` has bound, where the type is known)
+        (
+            format!(
+                "{OPEN}t : ℕ → ℕ\nt x = search (let c : ℕ = _ in over {{B = ℕ}} (λ h. search))"
+            ),
+            "search",
+            waits("search", "c", "value"),
+        ),
+        // (where others read the term, whatever the tactic)
+        (
+            format!("{OPEN}abbrev t : ℕ → ℕ\nt x = over (λ h. search)"),
+            "search",
+            json!({
+                "code": "tactic-waits-where-its-term-is-read", "class": "not-determined-yet", "tactic": bare("search"),
+                "found": { "tactic": bare("search"), "refusal": { "kind": "CannotInfer", "matter": "…" } },
+            }),
+        ),
+    ];
+    let texts: Vec<String> = rows
+        .iter()
+        .map(|(text, ..)| format!("{PRE}\n{text}\n"))
+        .collect();
+    let rows: Vec<(&str, &str, Value)> = (texts.iter().zip(&rows))
+        .map(|(text, (_, at, matter))| (&**text, *at, matter.clone()))
+        .collect();
+    hold(&rows);
+    hold_words(
+        &rows,
+        &[
+            "`search`: the type of the hypothesis `h` is not yet determined — it mentions ?0 (the implicit argument {B} of `over`). `search` goes by that, and waits until it is known",
+            "`cc`: the type of the hypothesis `h` is not yet determined — it mentions ?0 (the implicit argument {B} of `over`). `cc` goes by that, and waits until it is known",
+            "`omega`: the type of the hypothesis `h` is not yet determined — it mentions ?0 (the implicit argument {B} of `over`). `omega` goes by that, and waits until it is known",
+            "`search`: the value of the hypothesis `c` is not yet determined — it mentions ?0 (`_`). `search` goes by that, and waits until it is known",
+            "`search`: the type of `h` is not yet determined — it mentions ?0 (the implicit argument {B} of `over`). In a signature, a `data` or `record` declaration, a `mod` or `open` line, or the body of an `abbrev` or `unfoldable` definition, a tactic is called only when its goal and every variable around it are determined",
+        ],
+    );
+}
+
+/// What `search` finds, as data: of each row's text the place of the refusal and its whole matter, as `antt report` writes it, so that every field is held, printed or not.
+#[test]
+fn refusals_as_data() {
+    use super::matter_decl::{admitted, bare, hold, hold_words};
+    use serde_json::{Value, json};
+    let by = |tactic: &str, code: &str, class: &str, found: Value| json!({ "code": code, "class": class, "tactic": bare(tactic), "found": found });
+    let of = |code: &str, class: &str, found: Value| by("search", code, class, found);
+    let entry = |written: &str, item: Value, set: Value| json!({ "written": written, "item": item, "brought_by": set });
+    let named = |name: &str| entry(name, admitted(name), Value::Null);
+    let lemma = |name: &str| json!({ "form": "lemma", "entry": named(name), "shown": name });
+    // Three things are tried at every call that fails, and in most rows they find nothing to go by: the walk over the fields of records, the walk that runs lemmas forward, the closure.
+    let fields = |tried: usize, a_function: Value| {
+        json!({
+            "form": "with-fields", "tried": tried, "broke_off_after": null, "a_function": a_function,
+            "not_looked_into": { "bound": null, "above_type_0": null, "sealed": [], "and_more_sealed": false },
+        })
+    };
+    let forward =
+        || json!({ "form": "forward", "yielded": 0, "ended": null, "walk_stopped_at": null });
+    let closure = || json!({ "form": "closure", "came_to": { "form": "nothing-to-go-by" } });
+    let found_nothing = |form: &str| json!({ "form": form, "ended": { "form": "found-nothing" } });
+    // `told`, with every other field as the plainest refusal of a call with a list of bare names has it
+    let searched = |goal: &str, told: Value| {
+        let mut all = json!({
+            "goal": goal, "depth": 5, "fits": 1000, "has_a_list": true, "fitting": [], "sought_what_fits": true, "end_alike": [], "at_listed_terms": [], "fields_left_unproved": [], "shows_a_call_that_was_read": false,
+            "lists_a_bare_name": true, "entered_the_goal": false, "shut": null, "passes": [fields(0, Value::Null), forward(), closure()],
+        });
+        for (key, value) in told.as_object().expect("an object") {
+            all[key] = value.clone();
+        }
+        all
+    };
+    // (the first part of the goal of which no proof was found)
+    let left = |field: &str, part: &str| {
+        json!({ "form": "its-parts", "came_to": {
+            "form": "left", "path": [bare(field)], "part": part, "met": null, "by_omega": null, "by_the_closure": { "form": "nothing-to-go-by" },
+        } })
+    };
+    let no_proof = |goal: &str, told: Value| {
+        of(
+            "search-no-proof",
+            "nothing-found",
+            json!({ "searched": searched(goal, told) }),
+        )
+    };
+    let within = |met: Value, goal: &str, told: Value| {
+        of(
+            "search-no-proof-within-its-bounds",
+            "bound-met",
+            json!({ "met": met, "searched": searched(goal, told) }),
+        )
+    };
+    let no_list = json!({ "has_a_list": false, "lists_a_bare_name": false });
+    let with = |mut more: Value, base: &Value| {
+        for (key, value) in base.as_object().expect("an object") {
+            more[key] = value.clone();
+        }
+        more
+    };
+    let rows: Vec<(String, &str, Value)> = vec![
+        // every way was tried, and nothing fits
+        ("t : (m n : ℕ) → m ≤ n\nt m n = search".into(), "search", no_proof("m ≤ n", no_list.clone())),
+        // THE ENTRY AT FAULT: a lemma that fits, with the item that it names, its whole name and its module
+        ("t : (m n : ℕ) → suc m ≤ suc n\nt m n = search ≤-suc".into(), "search ≤-suc", no_proof("suc m ≤ suc n", json!({ "fitting": [lemma("≤-suc")] }))),
+        // (a constructor is told as the list writes it)
+        (
+            "t : (m n : ℕ) → suc m ≤ suc n\nt m n = search s≤".into(),
+            "search s≤",
+            no_proof("suc m ≤ suc n", json!({ "fitting": [{ "form": "lemma", "entry": named("s≤"), "shown": null }] })),
+        ),
+        // (an entry that is a term names no item)
+        (
+            "t : (n : ℕ) → zero ≤ suc n\nt n = search (≤-step zero)".into(),
+            "search (≤-step zero)",
+            no_proof(
+                "0 ≤ suc n",
+                json!({ "lists_a_bare_name": false, "fitting": [{ "form": "lemma", "entry": entry("≤-step zero", Value::Null, Value::Null), "shown": "≤-step 0" }] }),
+            ),
+        ),
+        // (a set's members, each with the set that brought it)
+        (
+            "ruleset Order = (≤-step, ≤-suc)\nt : (m n : ℕ) → suc m ≤ suc n\nt m n = search Order".into(),
+            "search Order",
+            no_proof(
+                "suc m ≤ suc n",
+                json!({ "fitting": [
+                    { "form": "lemma", "entry": entry("≤-step", admitted("≤-step"), json!("Order")), "shown": "≤-step" },
+                    { "form": "lemma", "entry": entry("≤-suc", admitted("≤-suc"), json!("Order")), "shown": "≤-suc" },
+                ] }),
+            ),
+        ),
+        // (an entry that the list writes itself counts as written there, though a set has brought it first)
+        (
+            "ruleset Order = (≤-step, ≤-suc)\nt : (m n : ℕ) → suc m ≤ suc n\nt m n = search (Order, ≤-suc)".into(),
+            "search (Order, ≤-suc)",
+            no_proof(
+                "suc m ≤ suc n",
+                json!({ "fitting": [
+                    { "form": "lemma", "entry": entry("≤-step", admitted("≤-step"), json!("Order")), "shown": "≤-step" },
+                    lemma("≤-suc"),
+                ] }),
+            ),
+        ),
+        (
+            "t : (P : ℕ → Type 0) (step : (n : ℕ) → P n → P (suc n)) → P (suc zero)\nt P step = search".into(),
+            "search",
+            no_proof("P 1", with(json!({ "fitting": [{ "form": "hypothesis", "shown": "step" }] }), &no_list)),
+        ),
+        // the call's two bounds
+        (
+            "t : (k : ℕ) → k ≤ suc (suc k)\nt k = search (≤-step, ≤-refl) depth 1".into(),
+            "search (≤-step, ≤-refl) depth 1",
+            within(json!({ "form": "depth" }), "k ≤ suc (suc k)", json!({ "depth": 1, "fitting": [lemma("≤-step")] })),
+        ),
+        (
+            "t : (k : ℕ) → k ≤ suc (suc k)\nt k = search (≤-step, ≤-refl) fits 1".into(),
+            "search (≤-step, ≤-refl) fits 1",
+            within(json!({ "form": "count", "a_way_takes": null }), "k ≤ suc (suc k)", json!({ "fits": 1, "fitting": [lemma("≤-step")] })),
+        ),
+        // (a bound of 0: nothing is run forward either)
+        (
+            "t : (k : ℕ) → k ≤ k\nt k = search ≤-refl depth 0".into(),
+            "search ≤-refl depth 0",
+            within(json!({ "form": "depth" }), "k ≤ k", json!({ "depth": 0, "fitting": [lemma("≤-refl")], "passes": [fields(0, Value::Null), closure()] })),
+        ),
+        // what was tried besides
+        (
+            "t : (a c : ℕ) → a ≤ c\nt a c = search ≤-trans".into(),
+            "search ≤-trans",
+            no_proof("a ≤ c", json!({ "fitting": [lemma("≤-trans")], "passes": [{ "form": "with-unknowns" }, fields(0, Value::Null), forward(), closure()] })),
+        ),
+        (
+            format!("{WORDS}t : (x y : ℕ) → Good (λ w. p x (p y w))\nt x y = search step"),
+            "search step",
+            no_proof(
+                "Good (λ w. p x (p y w))",
+                json!({
+                    "fitting": [{ "form": "lemma", "entry": named("step"), "shown": null }],
+                    "passes": [{ "form": "with-unknowns" }, fields(0, Value::Null), found_nothing("under-binders"), forward(), closure()],
+                }),
+            ),
+        ),
+        // (the count, where unknowns were kept: a way of closing a premise that holds one takes 10 of it)
+        (
+            "t : (a b d e f g c : ℕ) → (a ≤ b) × (a ≤ d) × (a ≤ e) × (a ≤ f) × (a ≤ g) × (b ≤ a) × (b ≤ d) × (b ≤ e) × (b ≤ f) × (b ≤ g) × (d ≤ a) × (d ≤ b) × (d ≤ e) × (d ≤ f) × (d ≤ g) × (e ≤ a) × (e ≤ b) × (e ≤ d) × (e ≤ f) × (e ≤ g) × (f ≤ a) × (f ≤ b) × (f ≤ d) × (f ≤ e) × (f ≤ g) × (g ≤ a) × (g ≤ b) × (g ≤ d) × (g ≤ e) × (g ≤ f) → a ≤ c\nt a b d e f g c h = search ≤-trans".into(),
+            "search ≤-trans",
+            within(
+                json!({ "form": "count", "a_way_takes": 10 }),
+                "a ≤ c",
+                json!({
+                    "fitting": [lemma("≤-trans")],
+                    "passes": [
+                        { "form": "with-unknowns" },
+                        fields(30, Value::Null),
+                        { "form": "with-fields-and-unknowns" },
+                        forward(),
+                        found_nothing("every-premise"),
+                        closure(),
+                    ],
+                }),
+            ),
+        ),
+        (
+            "t : (a b : ℕ) → a ≤ b → (a ≤ b) × (b ≤ a)\nt a b p = search".into(),
+            "search",
+            no_proof(
+                "a ≤ b × b ≤ a",
+                with(
+                    json!({
+                        "fitting": [{ "form": "the-goals-constructor" }], "fields_left_unproved": [bare("1")],
+                        "passes": [
+                            fields(0, Value::Null),
+                            found_nothing("building-records"),
+                            forward(),
+                            closure(),
+                            left("1", "b ≤ a"),
+                        ],
+                    }),
+                    &no_list,
+                ),
+            ),
+        ),
+        // What a field that stands after one left unproved wanted is told.
+        (
+            "axiom Q : Type 0\naxiom Q2 : ℕ → Type 0\naxiom cnd2 : ℕ → ℕ\naxiom cnd2-is : (a : ℕ) → Q2 a → cnd2 a ≡ zero\n\nrecord R (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : cnd2 a ≤ zero\n\nt : (a : ℕ) → R a\nt a = search (cnd2-is, ≤-refl)".into(),
+            "search (cnd2-is, ≤-refl)",
+            no_proof(
+                "R a",
+                json!({
+                    "fitting": [{ "form": "the-goals-constructor" }], "fields_left_unproved": [bare("f0"), bare("f1")],
+                    "passes": [
+                        fields(0, Value::Null),
+                        found_nothing("building-records"),
+                        forward(),
+                        {
+                            "form": "rewriting", "ended": { "form": "found-nothing" }, "equations": [named("cnd2-is")], "more_equations": 0, "stopped": [],
+                            "wanted": [{ "equation": named("cnd2-is"), "fits_a_part_of": "cnd2 a ≤ 0", "premise": "Q2 a" }], "more_wanted": 0, "rewritten_to": null,
+                        },
+                        closure(),
+                        left("f0", "Q"),
+                    ],
+                }),
+            ),
+        ),
+        (
+            "t : (a b c : ℕ) → (a ≤ b) × ((n : ℕ) → n ≤ c) → c ≤ a\nt a b c h = search".into(),
+            "search",
+            no_proof("c ≤ a", with(json!({ "passes": [fields(2, json!("h.1")), forward(), closure()] }), &no_list)),
+        ),
+        (
+            "t : (a b : ℕ) → a ≤ b → b ≤ a\nt a b h = search ≤-step".into(),
+            "search ≤-step",
+            within(
+                json!({ "form": "depth" }),
+                "b ≤ a",
+                json!({ "end_alike": [named("≤-step")], "passes": [
+                    fields(0, Value::Null),
+                    { "form": "forward", "yielded": 5, "ended": { "form": "found-nothing" }, "walk_stopped_at": { "form": "depth" } },
+                    closure(),
+                ] }),
+            ),
+        ),
+        (
+            "t : (a b c : ℕ) → a ≡ b → a ≡ c\nt a b c p = search".into(),
+            "search",
+            no_proof(
+                "a ≡ c",
+                with(
+                    json!({ "passes": [
+                        fields(0, Value::Null),
+                        forward(),
+                        found_nothing("congruence"),
+                        { "form": "closure", "came_to": { "form": "does-not-join-the-sides", "cut_short": false } },
+                    ] }),
+                    &no_list,
+                ),
+            ),
+        ),
+        (
+            "t : (a b : ℕ) → a ≡ b → suc a ≤ zero\nt a b p = search p".into(),
+            "search p",
+            no_proof(
+                "suc a ≤ 0",
+                json!({
+                    "lists_a_bare_name": false, "fitting": [{ "form": "rewriting" }],
+                    "passes": [
+                        fields(0, Value::Null),
+                        forward(),
+                        {
+                            "form": "rewriting", "ended": { "form": "found-nothing" }, "equations": [entry("p", Value::Null, Value::Null)], "more_equations": 0, "stopped": [],
+                            "wanted": [], "more_wanted": 0, "rewritten_to": "suc b ≤ 0",
+                        },
+                        closure(),
+                    ],
+                }),
+            ),
+        ),
+        // (an equation that fits a part of the goal, and the premise for want of which it was not applied)
+        (
+            "axiom cond : (a : ℕ) → a ≤ zero → suc a ≡ zero\nt : (a : ℕ) → suc a ≤ zero\nt a = search cond".into(),
+            "search cond",
+            no_proof(
+                "suc a ≤ 0",
+                json!({ "passes": [
+                    fields(0, Value::Null),
+                    forward(),
+                    {
+                        "form": "rewriting", "ended": { "form": "found-nothing" }, "equations": [named("cond")], "more_equations": 0, "stopped": [],
+                        "wanted": [{ "equation": named("cond"), "fits_a_part_of": null, "premise": "a ≤ 0" }], "more_wanted": 0, "rewritten_to": null,
+                    },
+                    closure(),
+                ] }),
+            ),
+        ),
+        // a hypothesis ends in an empty type, and nothing proves its premise: the search for a proof of that type is listed, last, and no word says so
+        (
+            "t : (m n : ℕ) → (m ≤ n → ⊥) → n ≤ m\nt m n never = search".into(),
+            "search",
+            no_proof(
+                "n ≤ m",
+                with(json!({ "passes": [fields(0, Value::Null), forward(), closure(), found_nothing("an-empty-type")] }), &no_list),
+            ),
+        ),
+        // the refusals of one entry, each at the entry
+        (
+            "t : (k : ℕ) → k ≤ k\nt k = search (← ≤-refl)".into(),
+            "≤-refl",
+            of("search-mark-on-what-ends-in-no-path", "entry-unusable", json!({ "entry": entry("← ≤-refl", admitted("≤-refl"), Value::Null) })),
+        ),
+        (
+            "t : (k : ℕ) → k ≤ k → k ≤ k\nt k h = search (← h)".into(),
+            "h",
+            of("search-mark-on-what-ends-in-no-path", "entry-unusable", json!({ "entry": entry("← h", Value::Null, Value::Null) })),
+        ),
+        // the goal is open: the elaborator's refusal is held, whole. (That place of the elaborator's is not converted, so what is held has no matter yet.)
+        (
+            "any : {A : Type 0} → A → ℕ\nany x = zero\nt : ℕ\nt = any (search ≤-refl)".into(),
+            "search ≤-refl",
+            of("search-goal-is-not-determined", "not-determined-yet", json!({ "refusal": { "kind": "CannotInfer", "matter": "…" } })),
+        ),
+    ];
+    let texts: Vec<String> = rows
+        .iter()
+        .map(|(text, ..)| format!("{PRE}\n{text}\n"))
+        .collect();
+    let rows: Vec<(&str, &str, Value)> = (texts.iter().zip(&rows))
+        .map(|(text, (_, at, matter))| (&**text, *at, matter.clone()))
+        .collect();
+    hold(&rows);
+    hold_words(
+        &rows,
+        &[
+            "`search`: no proof of `m ≤ n` was found. A deeper search would find nothing either. No hypothesis fits the goal as it stands",
+            "`search`: no proof of `suc m ≤ suc n` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `≤-suc`",
+            "`search`: no proof of `suc m ≤ suc n` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `s≤`",
+            "`search`: no proof of `0 ≤ suc n` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `≤-step 0`",
+            "`search`: no proof of `suc m ≤ suc n` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `≤-step`, `≤-suc`",
+            "`search`: no proof of `suc m ≤ suc n` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `≤-step`, `≤-suc`",
+            "`search`: no proof of `P 1` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `step`",
+            "`search`: no proof of `k ≤ suc (suc k)` was found. It stopped 1 lemma deep, with lemmas still to try (`depth n` at the end of the call sets that bound). These fit the goal, but a premise of each was left unproved: `≤-step`",
+            "`search`: no proof of `k ≤ suc (suc k)` was found. It stopped after 1 lemma had fitted (`fits n` at the end of the call sets that bound). These fit the goal, but a premise of each was left unproved: `≤-step`",
+            "`search`: no proof of `k ≤ k` was found. It stopped 0 lemmas deep, with lemmas still to try (`depth n` at the end of the call sets that bound). These fit the goal, and were not applied: `≤-refl`",
+            "`search`: no proof of `a ≤ c` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `≤-trans`. An argument that a lemma's conclusion does not show, such as the middle term of a transitivity, is taken only from a hypothesis or a listed term that proves a premise: list the lemma for that premise with its arguments",
+            "`search`: no proof of `Good (λ w. p x (p y w))` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `step`",
+            "`search`: no proof of `a ≤ c` was found. It stopped when its count of 1000 was spent: each lemma that fits takes 1, and each hypothesis, listed term or field that is taken to close a premise which holds an argument that the goal does not show takes 10 (`fits n` at the end of the call sets that count). These fit the goal, but a premise of each was left unproved: `≤-trans`",
+            "`search`: no proof of `a ≤ b × b ≤ a` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `record { … }`. Of the goal's own fields, no proof was found of `.1`. Searched for by itself, the first part that is left is `.1`, `b ≤ a`",
+            "`search`: no proof of `R a` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `record { … }`. Of the goal's own fields, no proof was found of `.f0`, `.f1`. `cnd2-is` fits a part of `cnd2 a ≤ 0`, which the search came to, and was not applied there: no proof was found of its premise `Q2 a`. Searched for by itself, the first part that is left is `.f0`, `Q`",
+            "`search`: no proof of `c ≤ a` was found. A deeper search would find nothing either. No hypothesis fits the goal as it stands. A field that is a function, such as `h.1`, is a lemma only where it is listed",
+            "`search`: no proof of `b ≤ a` was found. It stopped 5 lemmas deep, with lemmas still to try (`depth n` at the end of the call sets that bound). No hypothesis and no lemma of the list was found to fit the goal as it stands. These lemmas end in the goal's relation, but no arguments were found that make them prove it. If you meant one, give it its arguments in the list: `≤-step`",
+            "`search`: no proof of `a ≡ c` was found. A deeper search would find nothing either. No hypothesis fits the goal as it stands. Congruence closure does not join the two sides: `cc` in place of `search` goes further, and says which equations it took",
+            "`search`: no proof of `suc a ≤ 0` was found. A deeper search would find nothing either. These fit the goal, but a premise of each was left unproved: `rewriting by the list's equations`. Rewritten, the goal is `suc b ≤ 0`",
+            "`search`: no proof of `suc a ≤ 0` was found. A deeper search would find nothing either. No hypothesis and no lemma of the list was found to fit the goal as it stands. `cond` fits a part of the goal, and was not applied there: no proof was found of its premise `a ≤ 0`",
+            "`search`: no proof of `n ≤ m` was found. A deeper search would find nothing either. No hypothesis fits the goal as it stands",
+            "`←` turns an equation round, and the type of this entry ends in no path `a ≡ b`. `search` applies a lemma as it is stated; the mark counts only where it rewrites a goal by the list's equations",
+            "`←` turns an equation round, and the type of this entry ends in no path `a ≡ b`. `search` applies a lemma as it is stated; the mark counts only where it rewrites a goal by the list's equations",
+            "`search`: the goal is not yet determined — it mentions ?0 (the implicit argument {A} of `any`). `search` needs the goal fully determined before it looks for a proof",
+        ],
+    );
+}
+
+/// A lemma or a constructor is found at its level parameters, however many it has.
+#[test]
+fn an_entry_may_have_any_number_of_level_parameters() {
+    let each = |of: &dyn Fn(u32) -> String, between: &str| {
+        (0..40).map(of).collect::<Vec<_>>().join(between)
+    };
+    let levels = each(&|i| format!("l{i}"), " ");
+    let types = each(&|i| format!("(A{i} : Type l{i})"), " ");
+    let names = each(&|i| format!("A{i}"), " ");
+    let at = each(&|i| ["ℕ", "(Type 0)"][i as usize % 2].into(), " ");
+    let top = each(&|i| format!("l{i}"), " ⊔ ");
+    let src = format!(
+        "{PRE}
+data Many {{{levels}}} {types} : Type ({top}) where
+  one : Many {names}
+
+made {{{levels}}} : {types} → Many {names}
+made {names} = one
+
+same {{{levels}}} : {types} → made {names} ≡ one
+unfolding made
+same {names} i = made {names}
+
+by-a-lemma : Many {at}
+by-a-lemma = search made
+
+by-a-constructor : Many {at}
+by-a-constructor = search one
+
+by-an-equation : (P : Many {at} → Type 0) → P one → P (made {at})
+by-an-equation P p = simp same p
+"
+    );
+    with(&src, |c| {
+        for name in ["by-a-lemma", "by-a-constructor", "by-an-equation"] {
+            let (status, _, said) = verdict(c, name);
+            assert_eq!(status, Status::Admitted, "{name}: {said}");
+        }
+    });
+}
+
+/// What the refusal itself searches for, the fields of a goal that is a record, may meet a rewriting that is stopped. That stop is not told, in words or in data: the searches had ended
+/// when it was met. (Here the second field's rewriting would never end; the first has no proof, so no search comes to the second.)
+#[test]
+fn a_stop_that_the_refusal_itself_meets_is_not_told() {
+    let src = format!(
+        "{PRE}
+data Le : ℕ → ℕ → Type 0 where
+  le-refl : (n : ℕ) → Le n n
+
+axiom Q : Type 0
+
+grow : ℕ → ℕ
+grow n = zero
+
+grow-more : (n : ℕ) → grow n ≡ grow (suc n)
+unfolding grow
+grow-more n = λ _. zero
+
+record R (a : ℕ) : Type 0 where
+  f1 : Q
+  f2 : Le (grow a) zero
+
+it : (a : ℕ) → R a
+it a = search (grow-more, le-refl)
+"
+    );
+    with(&src, |c| {
+        use crate::elab::forms::simp::{Finding, Pass};
+        let (status, kind, said) = verdict(c, "it");
+        assert_eq!(
+            (status, kind),
+            (Status::Rejected, Some(EK::NoProofFound)),
+            "{said}"
+        );
+        assert!(
+            said.contains("A deeper search would find nothing either")
+                && !said.contains("would never end"),
+            "{said}"
+        );
+        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
+        let by = (d.errors[0].message.matter()).and_then(crate::matter::Matter::by_a_tactic);
+        let Some(Finding::NoProof { searched }) = by.and_then(|by| by.as_a()) else {
+            panic!("{by:?}")
+        };
+        let stopped = (searched.passes.iter()).find_map(|pass| match pass {
+            Pass::Rewriting { stopped, .. } => Some(stopped),
+            _ => None,
+        });
+        assert_eq!(stopped.map(Vec::len), Some(0), "{searched:?}");
+    });
+}
+
+/// What two tests declare beside [`PRE`].
+const LATER_FIELDS: &str = r#"
+data Le : ℕ → ℕ → Type 0 where
+  le-refl : (n : ℕ) → Le n n
+
+data Em : Type 0 where
+
+axiom Q : Type 0
+axiom L : Type 0
+axiom Q2 : ℕ → Type 0
+axiom cnd2 : ℕ → ℕ
+axiom cnd2-is : (a : ℕ) → Q2 a → cnd2 a ≡ zero
+axiom Q3 : L → Type 0
+axiom cnd3 : L → ℕ
+axiom cnd3-is : (l : L) → Q3 l → cnd3 l ≡ zero
+axiom P2 : ℕ → (ℕ → ℕ) → Type 0
+axiom P3 : ℕ → Type 0
+axiom cnd : ℕ → ℕ
+axiom cnd-is : (a : ℕ) → Q → cnd a ≡ zero
+axiom W2 : Type 0
+axiom mk : Q → W2
+
+abbrev K1 : Q → ℕ
+K1 q = suc zero
+
+abbrev K0 : Q → ℕ
+K0 q = zero
+
+ruleset conds = (cnd2-is, cnd3-is)
+
+record Has (l : L) : Type 0 where
+  some : Q3 l → Q
+"#;
+
+#[test]
+fn a_circle_stays_cheap() {
+    let parts = (0..12).fold("nil".to_string(), |rest, n| {
+        format!("({} ++ {rest})", ["b", "c"][n % 2])
+    });
+    let twelve = (0..12).fold("zero".to_string(), |n, _| format!("(suc {n})"));
+    let src = format!(
+        "{PRE}
+data L : Type 0 where
+  nil : L
+  cons : ℕ → L → L
+
+infixr 5 ◌++◌
+abbrev ◌++◌ : L → L → L
+nil ++ ys = ys
+cons x xs ++ ys = cons x (xs ++ ys)
+
+axiom In : ℕ → L → Type 0
+
+infix 4 ◌⊑◌
+abbrev ◌⊑◌ : L → L → Type 0
+a ⊑ b = (x : ℕ) → In x b → In x a
+
+axiom ⊑-refl : (a : L) → a ⊑ a
+axiom ⊑-static : (a : L) → a ⊑ nil
+axiom ⊑-meet : (a b c : L) → a ⊑ b → a ⊑ c → a ⊑ b ++ c
+
+many : (a b c : L) → a ⊑ b → a ⊑ c → a ⊑ {parts}
+many a b c p q = search (⊑-refl, ⊑-static, ⊑-meet) depth 40 fits 20000
+
+none : (a : L) (x : ℕ) → In x a
+none a x = search (⊑-refl, ⊑-static) depth 40 fits 20000
+
+-- `far` forces high passes, and the way down `round` comes to `cheap` before `dear` is tried at their height
+low : (A T U : Type 0) (B D : ℕ → Type 0) (far : A → B zero → T) (cheap : U → U → A) (dear : D zero → A) (round : A → A)
+    (d e : (n : ℕ) → D (suc n) → D n) (b : (n : ℕ) → B (suc n) → B n) → B {twelve} → U → T
+low A T U B D far cheap dear round d e b end u = search depth 30
+"
+    );
+    antt_terms::with_large_stack(move |_| {
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        let steps = |n: &str| {
+            let d = c.decls.iter().find(|d| d.name == n);
+            d.expect("declared").steps.elaboration
+        };
+        assert_eq!(verdict(&c, "low").0, Status::Admitted);
+        assert_eq!(verdict(&c, "many").0, Status::Admitted);
+        assert!(steps("many") < 250_000, "{}", steps("many"));
+        let said = verdict(&c, "none").2;
+        assert!(
+            said.contains("A deeper search would find nothing either"),
+            "{said}"
+        );
+        assert!(steps("none") < 20_000, "{}", steps("none"));
+    });
+}
+
+#[test]
+fn a_goal_that_fails_often_stays_cheap() {
+    let src = format!(
+        "{PRE}
+axiom A : Type 0
+axiom B : Type 0
+axiom C : Type 0
+axiom D : Type 0
+axiom G : Type 0
+axiom from-a : A → B
+axiom from-b : B → C
+axiom early : B → D → A → G
+axiom whole : C → C → A → G
+
+-- `B` fails under `early`, is remembered under `whole`, and `C` is proved inside
+inside : A → G
+inside = search (from-a, from-b, early, whole) depth 9
+
+twice : (P : ℕ → Type 0) (l r : (n : ℕ) → P n → P (suc n)) → P {}
+twice P l r = search depth 30 fits 100000
+",
+        (0..20).fold("zero".to_string(), |n, _| format!("(suc {n})"))
+    );
+    antt_terms::with_large_stack(move |_| {
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        assert_eq!(verdict(&c, "inside").0, Status::Admitted);
+        // (the count is spent as before, at few steps)
+        let said = verdict(&c, "twice").2;
+        assert!(said.contains("stopped after 100000 lemmas"), "{said}");
+        let twice = c.decls.last().expect("declared").steps.elaboration;
+        assert!(twice < 100_000, "{twice}");
+    });
+}
+
+#[test]
+fn what_a_later_field_wanted_is_told_as_it_was_wanted() {
+    // (the text; the fields that are named as left unproved; the premises that are told, all of them)
+    type Row = (
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static str],
+    );
+    let rows: [Row; 14] = [
+        // two earlier fields
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Q\n  f2 : Le (cnd2 a) (suc zero)\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd2-is, le-refl)",
+            &["f0", "f1", "f2"],
+            &["Q2 a"],
+        ),
+        // one, and the premise names the outermost variable: this was the panic
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd3 l) (suc zero)\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd3-is, le-refl)",
+            &["f0", "f1"],
+            &["Q3 l"],
+        ),
+        // the same of a pair
+        (
+            "it : (l : L) (a : ℕ) → Q × Le (cnd3 l) (suc zero)\nit l a = search (cnd3-is, le-refl)",
+            &["0", "1"],
+            &["Q3 l"],
+        ),
+        // one, and the premise names an inner variable: `Q2 l` was told
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd2 a) (suc zero)\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd2-is, le-refl)",
+            &["f0", "f1"],
+            &["Q2 a"],
+        ),
+        // a set brings the equations, and a hypothesis is a record
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  fits : Q\n  f1 : Le (cnd3 l) (suc zero)\n  f2 : Le (cnd2 a) (suc zero)\n\nit : (l : L) (a : ℕ) → Has l → R l a\nit l a h = search (conds, le-refl)",
+            &["fits", "f1", "f2"],
+            &["Q3 l", "Q2 a"],
+        ),
+        // no field before it is left unproved: it stands in the call's own context, and its premise was told all along
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Le (cnd3 l) (suc zero)\n  f1 : Q\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd3-is, le-refl)",
+            &["f0", "f1"],
+            &["Q3 l"],
+        ),
+        // an equation: as one writes it, it comes as the call of `≡`, whose arguments the memory goes into
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : cnd2 a ≡ suc zero\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd2-is)",
+            &["f0", "f1"],
+            &["Q2 a"],
+        ),
+        // THE FIELD'S TYPE NAMES THE EARLIER FIELD (nothing depends on it, by conversion): it cannot be shown in the call's context, and nothing is told. So of an equation,
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : K1 f0 ≡ cnd2 a\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd2-is)",
+            &["f0", "f1"],
+            &[],
+        ),
+        // and of a data type.
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd2 a) (K1 f0)\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd2-is, le-refl)",
+            &["f0", "f1"],
+            &[],
+        ),
+        // a type that holds a λ, which names no earlier field
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : P2 (cnd2 a) (λ z. z)\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd2-is, le-refl)",
+            &["f0", "f1"],
+            &["Q2 a"],
+        ),
+        // (the same without the λ)
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : P3 (cnd2 a)\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd2-is, le-refl)",
+            &["f0", "f1"],
+            &["Q2 a"],
+        ),
+        // The premise that a later field wants is the very type of the earlier one: under the binder the variable that stands for `f0` proves it, so `f1` is not left, and nothing is noted.
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd a) zero\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd-is, le-refl)",
+            &["f0"],
+            &[],
+        ),
+        // (so too where the type names `f0`)
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd a) (K0 f0)\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (cnd-is, le-refl)",
+            &["f0"],
+            &[],
+        ),
+        // With no equation in the list there is no memory: nothing is noted.
+        (
+            "record R (l : L) (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : W2\n\nit : (l : L) (a : ℕ) → R l a\nit l a = search (mk)",
+            &["f0", "f1"],
+            &[],
+        ),
+    ];
+    for (text, left, premises) in rows {
+        let src = format!("{PRE}{LATER_FIELDS}\n{text}\n");
+        antt_terms::with_large_stack(move |_| {
+            let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+            let (status, kind, said) = verdict(&c, "it");
+            assert_eq!(
+                (status, kind),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{text}: {said}"
+            );
+            // (the list of names ends at the first word after which no comma stands)
+            let mut named = Vec::new();
+            if let Some((_, rest)) =
+                said.split_once("Of the goal's own fields, no proof was found of ")
+            {
+                for word in rest.split(' ') {
+                    named.push(word.trim_matches(['`', ',', '.', ';']));
+                    if !word.ends_with(',') {
+                        break;
+                    }
+                }
+            }
+            assert_eq!(named, left, "{text}: {said}");
+            assert_eq!(
+                said.matches("of its premise").count(),
+                premises.len(),
+                "{text}: {said}"
+            );
+            for premise in premises {
+                let told = format!("no proof was found of its premise `{premise}`");
+                assert!(said.contains(&told), "{text}: {said}");
+            }
+        });
+    }
+}
+
+/// The refusing end may still prove the goal, after the loop over its fields.
+#[test]
+fn a_goal_may_be_proved_after_the_loop_over_its_fields() {
+    for text in [
+        "record R (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd2 a) (suc zero)\n\nit : (a : ℕ) → Em → R a\nit a h = search (cnd2-is, le-refl)",
+        "it : (a : ℕ) → Em → Q × Le (cnd2 a) (suc zero)\nit a h = search (cnd2-is, le-refl)",
+    ] {
+        let src = format!("{PRE}{LATER_FIELDS}\n{text}\n");
+        antt_terms::with_large_stack(move |_| {
+            let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+            let (status, _, said) = verdict(&c, "it");
+            assert_eq!(status, Status::Admitted, "{text}: {said}");
+        });
+    }
+}
+
+/// Of what later fields wanted, with what the call's own context wanted, three premises are told in all, in the fields' order, each once; the rest are counted.
+#[test]
+fn what_later_fields_wanted_is_told_once_and_three_at_the_most() {
+    // (the text; the premises that are told, in order; how many more are counted)
+    let rows: [(&str, &[&str], usize); 4] = [
+        // five later fields
+        (
+            "record R (a b c d e : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd2 a) (suc zero)\n  f2 : Le (cnd2 b) (suc zero)\n  f3 : Le (cnd2 c) (suc zero)\n  f4 : Le (cnd2 d) (suc zero)\n  f5 : Le (cnd2 e) (suc zero)\n\nit : (a b c d e : ℕ) → R a b c d e\nit a b c d e = search (cnd2-is, le-refl)",
+            &["Q2 a", "Q2 b", "Q2 c"],
+            2,
+        ),
+        // the first field stands in the call's own context: what it wanted comes first, and counts
+        (
+            "record R (a b c d : ℕ) : Type 0 where\n  f0 : Le (cnd2 a) (suc zero)\n  f1 : Le (cnd2 b) (suc zero)\n  f2 : Le (cnd2 c) (suc zero)\n  f3 : Le (cnd2 d) (suc zero)\n\nit : (a b c d : ℕ) → R a b c d\nit a b c d = search (cnd2-is, le-refl)",
+            &["Q2 a", "Q2 b", "Q2 c"],
+            1,
+        ),
+        // two later fields want one premise
+        (
+            "record R (a : ℕ) : Type 0 where\n  f0 : Q\n  f1 : Le (cnd2 a) (suc zero)\n  f2 : Le (cnd2 a) (suc (suc zero))\n\nit : (a : ℕ) → R a\nit a = search (cnd2-is, le-refl)",
+            &["Q2 a"],
+            0,
+        ),
+        // a later field wants what the first one wanted
+        (
+            "record R (a : ℕ) : Type 0 where\n  f0 : Le (cnd2 a) (suc zero)\n  f1 : Le (cnd2 a) (suc (suc zero))\n\nit : (a : ℕ) → R a\nit a = search (cnd2-is, le-refl)",
+            &["Q2 a"],
+            0,
+        ),
+    ];
+    for (text, premises, more) in rows {
+        let src = format!("{PRE}{LATER_FIELDS}\n{text}\n");
+        with(&src, move |c| {
+            let (status, kind, said) = verdict(c, "it");
+            assert_eq!(
+                (status, kind),
+                (Status::Rejected, Some(EK::NoProofFound)),
+                "{text}: {said}"
+            );
+            let told: Vec<&str> = (said.split("no proof was found of its premise `").skip(1))
+                .map(|rest| rest.split('`').next().expect("a split has a first part"))
+                .collect();
+            assert_eq!(told, premises, "{text}: {said}");
+            let counted = format!(". So it is with {more} more premises");
+            assert_eq!(
+                (said.contains(&counted), said.contains("So it is with")),
+                (more > 0, more > 0),
+                "{text}: {said}"
+            );
+        });
+    }
+}
+
+/// The note on chosen data is made also where a host's option puts a mark into the print.
+#[test]
+fn a_note_on_chosen_data_may_hold_a_mark() {
+    let made = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub record G : Type 0 where\n  pub a : N\n  pub b : N\n  pub c : N\n\npub of : N → N → N → N\nof a b c = a\n";
+    let app = "from lib.Made use N, G, of\n\nt : G → N × N\nt g = search (of g.a g.b g.c)\n";
+    antt_terms::with_large_stack(move |stack| {
+        use crate::session::{CheckOptions, MemoryModules, check_with};
+        let mut below = MemoryModules([("lib.Made".into(), made.into())].into_iter().collect());
+        let options = CheckOptions {
+            folds: Some(|name| name.starts_with("lib.Made.")),
+            ..CheckOptions::on(stack)
+        };
+        let c = check_with(app, "lib.App", &mut below, options);
+        let t = c.decls.last().expect("t");
+        assert_eq!(t.status, Status::Admitted, "{:?}", t.errors);
+        let marked = |it: &(_, String)| it.1.contains("that is data") && it.1.contains("‹g..›");
+        assert!(t.notes.iter().any(marked), "{:?}", t.notes);
+    });
+}
+
+#[test]
+fn a_note_tells_that_data_was_chosen() {
+    use crate::report::NoteKind::{TacticChoseData, TacticReadByOthers};
+    let dear = (0..40).fold("suc zero".to_string(), |n, _| format!("twice ({n})"));
+    let dups = (0..30).fold("zero".to_string(), |n, _| format!("dup ({n})"));
+    let src = format!(
+        "{PRE}
+data Or (A B : Type 0) : Type 0 where\n  l : A → Or A B\n  r : B → Or A B
+
+in-a-type : (i : ℕ) → (P : ℕ → Type 0) → P search → ℕ\nin-a-type i P p = i
+
+shut : ℕ → ℕ × ℕ\nshut n = search
+
+a-sum : (A B : Type 0) → A → Or A B\na-sum A B a = search (l, r)
+
+with-a-proof : (n : ℕ) → ℕ × (n ≡ n)\nwith-a-proof n = search
+
+abbrev Dear : ℕ → Type 0\nDear zero = ℕ\nDear (suc n) = Dear n
+
+abbrev twice : ℕ → ℕ\ntwice zero = zero\ntwice (suc n) = suc (suc (twice n))
+
+dear : (x : ℕ × Dear ({dear})) → ℕ × Dear ({dear})\ndear x = search
+
+unfoldable larger : (A : Type 0) → A → A → A\nlarger A a b = search
+
+abbrev a-path : (n : ℕ) → n ≡ n\na-path n = search
+
+dup : {{A : Type 0}} → A → A × A\ndup a = (a, a)
+
+kk : {{A : Type 0}} → A → ℕ\nkk a = zero
+
+big : ℕ\nbig = search (kk ({dups}))
+"
+    );
+    antt_terms::with_large_stack(move |_| {
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        for (name, kinds) in [
+            ("in-a-type", &[TacticReadByOthers, TacticChoseData][..]),
+            ("shut", &[TacticChoseData]),
+            ("a-sum", &[]),
+            ("with-a-proof", &[]),
+            ("dear", &[]),
+            ("larger", &[TacticReadByOthers]),
+            ("a-path", &[TacticReadByOthers]),
+            ("big", &[TacticChoseData]),
+        ] {
+            let d = (c.decls.iter().find(|d| d.name == name)).expect("a report");
+            assert_eq!(d.status, Status::Admitted, "{name}");
+            let told = d.noted.iter().map(|n| n.kind);
+            let told: Vec<_> = told.filter(|kind| kind.name().is_some()).collect();
+            assert_eq!(told, kinds, "{name}");
+        }
+        let shut = (c.decls.iter().find(|d| d.name == "shut")).expect("a report");
+        let said = &shut.notes[0].1;
+        assert!(said.contains("that is data, `(n, n)`, where"), "{said}");
+    });
+}
+
+/// A bundle that unfolds may be met in the type of an argument, too.
+#[test]
+fn a_bundle_that_unfolds_is_read_in_an_arguments_type() {
+    let src = format!(
+        "{PRE}
+record Ty : Type 1 where\n  D : Type 0
+
+abbrev nat : Ty\nnat = record {{ D = ℕ }}
+
+axiom Q : (T : Ty) → T.D → Type 0
+axiom lem : (T : Ty) (x : T.D) → Q T x
+
+it : (n : ℕ) → Q nat n\nit n = search lem
+
+axiom P : (T : Ty) → {{A : Type 0}} → A → Type 0
+axiom at-its-type : (T : Ty) (x : T.D) → P T x
+
+no : (p : ℕ × ℕ) → P nat p\nno p = search at-its-type
+"
+    );
+    antt_terms::with_large_stack(move |_| {
+        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
+        assert_eq!(verdict(&c, "it").0, Status::Admitted);
+        assert_eq!(verdict(&c, "no").1, Some(EK::NoProofFound));
+    });
+}
+
+/// What one call does at many goals, or for many lemmas, it does once. Each search here finds nothing.
+#[test]
+fn three_kinds_of_refusal_stay_cheap() {
+    let each = |n: u32, f: &dyn Fn(u32) -> String| (1..=n).map(f).collect::<String>();
+    let src = format!(
+        "{PRE}
+abbrev g : ℕ → ℕ
+g n = n
+
+abbrev w0 : ℕ → ℕ
+w0 n = n
+
+{}data A : ℕ → Type 0 where
+
+data B : ℕ → Type 0 where
+
+data D : ℕ → Type 0 where
+
+abbrev Named : ℕ → Type 0
+Named n = A n
+
+abbrev W0 : ℕ → Type 0
+W0 n = D n
+
+{}record Far (y : ℕ) : Type 0 where
+{}
+record Other (y : ℕ) : Type 0 where
+{}
+{}-- each lemma looks for its own call on the way from `w200 x` down to `x`
+ways : (x : ℕ) → A (w200 x)
+ways x = search ({}a1)
+
+-- the goal comes again at each depth, and each field is dear to tell from it
+fields : (x y : ℕ) → Far y → ((n : ℕ) → B n → Named n) → ((n : ℕ) → Named n → B n) → Named (g x)
+fields x y c ab ba = search
+
+-- each lemma's premise is held against each field
+forward : (x y : ℕ) → Other y → B x
+forward x y c = search ({}c1)
+",
+        each(200, &|k| format!(
+            "abbrev w{k} : ℕ → ℕ\nw{k} n = w{} n\n\n",
+            k - 1
+        )),
+        each(50, &|k| format!(
+            "abbrev W{k} : ℕ → Type 0\nW{k} n = W{} n\n\n",
+            k - 1
+        )),
+        each(40, &|k| format!("  f{k} : A (w200 (suc (w{k} y)))\n")),
+        each(60, &|k| format!("  o{k} : B y\n")),
+        each(30, &|k| format!(
+            "abbrev h{k} : ℕ → ℕ\nh{k} n = suc n\n\naxiom a{k} : (n : ℕ) → D n → A (h{k} n)\n\naxiom c{k} : (n : ℕ) → W50 n → A n\n\n"
+        )),
+        each(30, &|k| format!("a{k}, ")),
+        each(30, &|k| format!("c{k}, ")),
+    );
+    with(&src, |c| {
+        // (done anew each time, they took 14,353, 116,877 and 314,313 steps)
+        for (n, most) in [("ways", 5_000), ("fields", 50_000), ("forward", 170_000)] {
+            assert_eq!(verdict(c, n).1, Some(EK::NoProofFound), "{n}");
+            let d = c.decls.iter().find(|d| d.name == n).expect("declared");
+            assert!(
+                d.steps.elaboration < most,
+                "{n}: {} steps",
+                d.steps.elaboration
+            );
+        }
+    });
+}
+
+/// The look at the formers costs nothing where they agree: this proof is found with a tenth of the search's steps left.
+#[test]
+fn fields_that_begin_like_the_goal_cost_one_comparison_each() {
+    let each = |f: &dyn Fn(u32) -> String| (1..=580).map(f).collect::<String>();
+    let src = format!(
+        "{PRE}
+data A : ℕ → Type 0 where
+
+{}
+record Far (x : ℕ) : Type 0 where
+{}  last : A ({}x{})
+
+axiom up : (n : ℕ) → A (suc n) → A n
+
+it : (x : ℕ) → Far x → A x
+it x r = search (up) depth 32
+",
+        each(&|k| format!("axiom c{k} : ℕ\n")),
+        each(&|k| format!("  f{k} : A c{k}\n")),
+        "suc (".repeat(30),
+        ")".repeat(30)
+    );
+    with(&src, |c| assert_eq!(verdict(c, "it").0, Status::Admitted));
+}
+
+/// The walk over a goal that is rewritten ends soon after its search's count. This goal doubles with each `let`, since a part under a binder is walked again.
+#[test]
+fn a_walk_that_runs_on_is_broken_off() {
+    let lets: String = (0..24)
+        .map(|n| format!("let a{} : T = sep (λ _. a{n}) a{n} in ", n + 1))
+        .collect();
+    let src = format!(
+        "{PRE}
+axiom back : ℕ → ℕ
+axiom back-is : (n : ℕ) → back n ≡ n
+
+data W : ℕ → Type 0 where
+  w : (n : ℕ) → W n
+
+data T : Type 0 where
+  leaf : (n : ℕ) → W n → T
+  sep : (ℕ → T) → T → T
+
+t : (n : ℕ) (v : W (back n)) (P : T → Type 0) → (let a0 : T = leaf (back n) v in {lets}P a24)
+t n v P = search back-is
+"
+    );
+    with(&src, |c| {
+        let (_, kind, said) = verdict(c, "t");
+        assert_eq!(kind, Some(EK::NoProofFound), "{said}");
+        assert!(said.contains("Not every way was tried"), "{said}");
+    });
+}
+
+/// At a goal that takes arguments, a lemma whose end has another former is not tried. One whose end is stuck is.
+#[test]
+fn a_goal_that_takes_arguments_passes_over_other_ends() {
+    let each = |f: &dyn Fn(u32) -> String| (1..=40).map(f).collect::<String>();
+    let src = format!(
+        "{PRE}
+data A : ℕ → Type 0 where
+
+axiom S : ℕ → Type 0
+
+abbrev Waits : ℕ → Type 0
+Waits zero = S zero
+Waits (suc n) = A n
+
+axiom waits : (n : ℕ) → A n → Waits n
+
+{}found : (n : ℕ) → A n → Waits n
+found = search ({}waits) depth 1
+",
+        each(&|k| format!(
+            "axiom l{k} : (a b c : ℕ) → a ≤ b → b ≤ c → A a → {}\n\n",
+            ["A c", "S c", "a ≡ c", "a ≤ c"][k as usize % 4]
+        )),
+        each(&|k| format!("l{k}, ")),
+    );
+    with(&src, |c| {
+        assert_eq!(verdict(c, "found").0, Status::Admitted);
+        // (with every lemma tried: 6,313)
+        let steps = c.decls.last().expect("declared").steps.elaboration;
+        assert!(steps < 4_000, "{steps}");
+    });
+}
+
+/// A lemma of which a listed term settles an argument is taken at such terms alone, and the refusal says so.
+#[test]
+fn a_lemma_that_a_listed_term_settles_is_told() {
+    let src = format!(
+        "{PRE}
+axiom Hd : ℕ → Type 0
+
+record R (n : ℕ) : Type 0 where
+  it : Hd n
+
+axiom f : ℕ → ℕ → ℕ
+axiom by : (x : ℕ) → x ≤ x → R x
+axiom join : (x y : ℕ) → R x → R y → R (f x y)
+
+listed : (a b : ℕ) → a ≤ a → b ≤ b → R (f (f a b) a)
+listed a b p q = search (join, by a p, by b q)
+
+bound : (a b : ℕ) → a ≤ a → b ≤ b → R (f (f a b) a)
+bound a b p q = let r = by a p in let s = by b q in search join
+"
+    );
+    with(&src, |c| {
+        let said = verdict(c, "listed").2;
+        assert!(said.contains("Not every way was tried"), "{said}");
+        assert!(said.contains("of a record type: `join`."), "{said}");
+        assert_eq!(verdict(c, "bound").0, Status::Admitted);
+    });
+}
+
+/// An argument that nothing at hand settles is settled by `refl`, between two applications of constructors or in a record that is built.
+#[test]
+fn refl_settles_an_argument() {
+    let src = format!(
+        "{PRE}
+data Node : Type 0 where
+  key : ℕ → Node
+  obj : ℕ → Node
+
+mod _ (s : ℕ) (f : ℕ → ℕ) (Q : Type 0) (R : ℕ → Type 0) where
+  a-premise : ((x : ℕ) → key s ≡ key x → Q) → Q
+  a-premise = search
+
+  turned : ((x : ℕ) → key x ≡ key s → ⊥) → Q
+  turned never = search
+
+  a-field : (x : ℕ) × (y : ℕ) × (key s ≡ key x) × (f s ≡ y)
+  a-field = search
+
+  another : ((x : ℕ) → obj s ≡ key x → Q) → Q
+  another = search
+
+  bare : ((x y : ℕ) → x ≡ y → R y) → R s
+  bare = search
+
+  last : ((x : ℕ) → key s ≡ key x → Q) → ((x : ℕ) → R x → Q) → R s → Q
+  last by-refl by-a-fact r = search
+"
+    );
+    with(&src, |c| {
+        for (name, admitted) in [
+            ("a-premise", true),
+            ("turned", true),
+            ("a-field", true),
+            ("another", false),
+            ("bare", false),
+            ("last", true),
+        ] {
+            assert_eq!(verdict(c, name).0 == Status::Admitted, admitted, "{name}");
+        }
+    });
+}
+
+#[test]
+fn a_table_stays_cheap_and_a_listed_hypothesis_is_one_rule() {
+    let rows = (0..80).fold("none".to_string(), |it, _| {
+        format!("(row (λ _. zero) {it})")
+    });
+    let nine = (0..9).fold("zero".to_string(), |it, _| format!("(suc {it})"));
+    let src = format!(
+        "{PRE}
+data Rows : Type 0 where\n  none : Rows\n  row : (ℕ → ℕ) → Rows → Rows
+
+data Each : Rows → Type 0 where
+  end : Each none
+  more : (r : ℕ → ℕ) (rs : Rows) → ((x : ℕ) → r x ≤ x) → Each rs → Each (row r rs)
+
+table : Each {rows}\ntable = search (end, more, ≤-zero) depth 90 fits 10000
+
+listed : (P R : ℕ → Type 0) → ((n : ℕ) → P n → R n → P (suc n)) → ((n : ℕ) → R n) → P zero → P {nine}
+listed P R st r b = search (st, r) depth 10
+"
+    );
+    with(&src, |c| {
+        for d in &c.decls {
+            let steps = d.steps.elaboration;
+            let right = d.status == Status::Admitted
+                && (d.notes.is_empty() || d.name != "listed")
+                && steps < 2_000_000;
+            assert!(right, "{}: {steps} {:?}", d.name, d.notes);
+        }
+    });
+}
+
+/// The type of a shared term holds a stuck eliminator, whose cases are written as a tree. That reading is broken off.
+#[test]
+fn a_type_that_cannot_be_shared_is_given_up() {
+    let lets: String = (1..=24)
+        .map(|n| format!("let y{n} : ℕ = op y{m} y{m} in ", m = n - 1))
+        .collect();
+    let long = (1..=26).fold("zero".to_string(), |it, n| {
+        format!("(op {}zero{} {it})", "(suc ".repeat(n), ")".repeat(n))
+    });
+    let w = "W (elim b as (λ _. ℕ) [ zero ↦ x | suc _ ↦ x ])";
+    let src = format!(
+        "{PRE}
+axiom op : ℕ → ℕ → ℕ\naxiom W : ℕ → Type 0\naxiom C : ℕ → Type 0
+axiom c : (b x t : ℕ) → {w}\naxiom one : (b x : ℕ) → {w} → C zero\naxiom other : (b x : ℕ) → {w} → C (suc zero)
+axiom both : C zero → C (suc zero) → W zero
+
+it : (b y0 : ℕ) → W zero\nit b y0 = {lets}search (both, one b y24, other b y24, c b y24 {long}) depth 4
+"
+    );
+    with(&src, |c| {
+        let d = c.decls.last().expect("declared");
+        let steps = d.steps.elaboration;
+        assert!(d.status == Status::Admitted && steps < 200_000, "{steps}");
+    });
+}
+
+/// A listed constructor that is no rule is named among the lemmas that end in the goal's relation.
+#[test]
+fn a_constructor_that_is_no_rule_is_named() {
+    let src = "data N : Type 0 where\n  z : N\n  s : N → N\n
+data V : N → Type 0 where\n  vn : V z\n  vc : {n : N} → V n → V (s n)\n
+t : V (s z)\nt = search (vc {n = z}, vn)\n";
+    with(src, |c| {
+        let said = verdict(c, "t").2;
+        assert!(said.contains("its arguments in the list: `vc"), "{said}");
+    });
+}
+
+/// A lemma whose instance the goal reaches by another road is not taken; the fixture runs the way out.
+#[test]
+fn a_lemma_by_another_road_is_not_taken() {
+    let fixture =
+        include_str!("../../../../fixtures/surface/accept/core/AnInstanceComesByAnotherRoad.antt");
+    let src = format!(
+        "{fixture}\nit : (a : N) → Path N (double ⦃p = own⦄ a) (sum a a)\nit a = search built\n"
+    );
+    with(&src, |c| {
+        assert_eq!(verdict(c, "by-search").0, Status::Admitted);
+        let (status, _, said) = verdict(c, "it");
+        assert_eq!(status, Status::Rejected);
+        assert!(
+            said.contains("no lemma of the list was found to fit"),
+            "{said}"
+        );
+    });
+}
+
+/// A premise that something at hand or `refl` settles is put into the types after it, and the rule's end is still held against the goal.
+#[test]
+fn a_settled_premise_leaves_nothing_unchecked() {
+    let src = format!(
+        "{PRE}
+abbrev K : (X : Type 0) → X → Type 0
+K X v = ℕ
+
+record C (A : Type 0) : Type 0 where
+  c : A
+
+axiom D : (A : Type 0) → C A → Type 0
+axiom G : Type 0
+axiom g : (n : ℕ) (h : suc n ≡ suc zero) ⦃i : C (K (suc n ≡ suc zero) h)⦄ (q : D ℕ i) → G
+
+by-refl : G
+by-refl = search g
+
+axiom V : ℕ → Type 0
+axiom v : V zero
+
+abbrev First : Type 0 → ℕ → Type 0
+First A n = A
+
+abbrev Drops : (X : Type 0) → X → ℕ
+Drops X x = zero
+
+waits : (R : ℕ → Type 0 → Type 0) (P : ℕ → Type 0)
+    (f : (n m : ℕ) (x : First (ℕ → V n) m) (y : P m) → R (Drops (ℕ → V n) x) (ℕ → V n))
+    → (ℕ → V (suc zero)) → P zero → R (Drops (ℕ → V zero) (λ z. v)) (ℕ → V zero)
+waits R P f h p = search
+"
+    );
+    with(&src, |c| {
+        for n in ["by-refl", "waits"] {
+            assert_eq!(verdict(c, n).1, Some(EK::NoProofFound), "{n}");
+        }
+    });
+}
+
+/// Where a rule is not fitted a second time inside a function type, it still serves the same goal as a premise.
+#[test]
+fn a_rule_that_is_off_inside_serves_a_premise() {
+    let src = format!(
+        "{PRE}
+axiom T : Type 0
+axiom S : ℕ → Type 0
+axiom V : T → Type 0
+axiom by-refl : (a b : ℕ) → suc a ≡ suc b → T → S a
+axiom whole : S zero → (u : T) → V u
+axiom again : (u : T) → V u → V u
+
+it : (u : T) → V u
+it = search (by-refl, whole, again)
+"
+    );
+    with(&src, |c| assert_eq!(verdict(c, "it").0, Status::Admitted));
+}
+
+/// A lemma that ends in its own family, applied, fits a function type whole.
+#[test]
+fn a_lemma_on_any_family_fits_a_function_type_whole() {
+    let src = format!(
+        "{PRE}
+axiom next : ℕ → ℕ
+
+abbrev From : (ℕ → Type 0) → ℕ → Type 0
+From P n = (k : ℕ) → n ≤ k → P k
+
+axiom later : {{P : ℕ → Type 0}} (n : ℕ) → From P n → From P (next n)
+
+it : (n : ℕ) → From (λ k. n ≤ k) n × ℕ → From (λ k. n ≤ k) (next n)
+it n c = search later
+"
+    );
+    with(&src, |c| assert_eq!(verdict(c, "it").0, Status::Admitted));
+}
+
+/// What depends on an argument outside a face keeps it from being a premise inside.
+#[test]
+fn a_listed_lemma_has_its_premises_under_a_face() {
+    let src = format!(
+        "{PRE}
+it : (c d : ℕ) (k g : ℕ → ℕ) (F : (x : ℕ) → c ≡ k x) (G S : ℕ → Type 0) (e : (n : ℕ) → G n → g n ≡ n)
+    (h : (i : 𝕀) (n x : ℕ) → S (F x i) → G n) (mk : (j : 𝕀) (w : ℕ) → S w)
+    (i : 𝕀) (P : ([ i = 0 ] → ℕ) → Type 0) → P ([ i = 0 ↦ d ]) → P ([ i = 0 ↦ g d ])
+it c d k g F G S e h mk i P t = search (e, h i, mk i)
+"
+    );
+    with(&src, |c| {
+        assert_eq!(verdict(c, "it").1, Some(EK::NoProofFound));
+    });
+}
+
+/// A premise tells a level that stands in a join alone, and `refl` settles a field behind one that its type names in vain.
+#[test]
+fn a_join_and_a_field_are_settled_by_what_they_come_to() {
+    let src = format!(
+        "{PRE}
+axiom L {{κ}} : Type 0
+axiom lower {{κ μ}} : L {{κ ⊔ μ}} → L {{κ}}
+
+a-join {{κ μ}} : L {{κ ⊔ μ}} → L {{κ}}
+a-join h = search lower
+
+abbrev K : {{A : Type 0}} → A → Type 0 → Type 0
+K a B = B
+
+a-field : (a b : ℕ) → (p : ℕ) × (q : ℕ) × K p (q ≡ b)
+a-field a b = search
+"
+    );
+    with(&src, |c| {
+        for n in ["a-join", "a-field"] {
+            assert_eq!(verdict(c, n).0, Status::Admitted, "{n}");
+        }
+    });
+}
+
+/// The type of what the goal shows tells an argument, also one on which nothing depends.
+#[test]
+fn an_index_that_a_type_drops_is_read_off_the_type() {
+    let src = format!(
+        "{PRE}
+axiom B : Type 0
+
+abbrev Word : ℕ → Type 0
+Word w = B
+
+axiom Ok : B → Type 0
+axiom ok : {{w : ℕ}} (x : Word w) → Ok x
+axiom f : B → B
+axiom f-is : (b : B) → Ok b → f b ≡ b
+
+abbrev by-search : (n : ℕ) (x : Word zero) → Ok x
+by-search n x = search ok
+
+at-zero : (n : ℕ) (x : Word zero) → by-search n x ≡ ok {{w = zero}} x
+at-zero n x = λ _. ok {{w = zero}} x
+
+by-simp : (x : Word zero) → f x ≡ x
+by-simp x = simp (f-is, ok)
+
+by-rw : (x : Word zero) → f x ≡ x
+by-rw x = rw (f-is, ok)
+"
+    );
+    with(&src, |c| {
+        for n in ["by-search", "at-zero", "by-simp", "by-rw"] {
+            assert_eq!(verdict(c, n).0, Status::Admitted, "{n}");
+        }
+    });
 }

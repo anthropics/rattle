@@ -1,45 +1,27 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A 3-field dependent telescope through the STRUCTURAL record former: coe and hcom against the
--- hand-written right-hand side of docs/kernel/cubical.md's record rule (the first field by
--- coe/hcom at its type, every later field by coe/com along the earlier fields' fillers —
--- kan-data.md "Records"). The same telescope as a declared record takes the same rule
--- (core.md "Nominal records").
+-- A later field's type binds a dimension (a tube u. a) over an earlier field. Its line z. B[fill z] has to be
+-- evaluated UNDER z: an evaluator one dimension short gives u the level of z, and the tube becomes u. fill u.
+-- No other core fixture's verdict sees that slip, at coe or at hcom.
+K : (ψ : 𝔽) (A : Type 0) (P : A → Type 0) → Type 0
+K = λ (ψ : 𝔽) A P. {a : A; b : P (hcom 0 1 A [ψ ↦ u. a] a)}
 
-T : (A : Type 0) (B : A → Type 0) (C : (a : A) → B a → Type 0) → Type 0
-T = λ A B C. {a : A; b : B a; c : C a b}
+fa : (A : Type 0) → A → 𝕀 → A
+fa = λ A x (w : 𝕀). hcom 0 w A [] x
 
-lhs : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) (C : (i : 𝕀) (a : A i) → B i a → Type 0)
-    → T (A 0) (B 0) (C 0) → T (A 1) (B 1) (C 1)
-lhs = λ A B C t. coe 0 1 (z. T (A z) (B z) (C z)) t
+second : (ψ : 𝔽) (A : Type 0) (P : A → Type 0) (t : K ψ A P) (Q : P (hcom 0 1 A [ψ ↦ u. fa A t.a 1] (fa A t.a 1)) → Type 0)
+  → Q (hcom 0 1 (K ψ A P) [] t).b
+  → Q (hcom 0 1 (P (hcom 0 1 A [ψ ↦ u. fa A t.a 1] (fa A t.a 1))) [] (coe 0 1 (v. P (hcom 0 1 A [ψ ↦ u. fa A t.a v] (fa A t.a v))) t.b))
+second = λ (ψ : 𝔽) A P t Q x. x
 
-rhs : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) (C : (i : 𝕀) (a : A i) → B i a → Type 0)
-    → T (A 0) (B 0) (C 0) → T (A 1) (B 1) (C 1)
-rhs = λ A B C t.
-  let fa : (z : 𝕀) → A z = λ (z : 𝕀). coe 0 z (z. A z) t.a in
-  let fb : (z : 𝕀) → B z (fa z) = λ (z : 𝕀). coe 0 z (z. B z (fa z)) t.b in
-  record { a = fa 1; b = fb 1; c = coe 0 1 (z. C z (fa z) (fb z)) t.c }
+KI : (ψ : 𝔽) (A : 𝕀 → Type 0) (P : (i : 𝕀) → A i → Type 0) (i : 𝕀) → Type 0
+KI = λ (ψ : 𝔽) A P (i : 𝕀). {a : A i; b : P i (hcom 0 1 (A i) [ψ ↦ u. a] a)}
 
-same : (A : 𝕀 → Type 0) (B : (i : 𝕀) → A i → Type 0) (C : (i : 𝕀) (a : A i) → B i a → Type 0)
-       (t : T (A 0) (B 0) (C 0)) → Path (T (A 1) (B 1) (C 1)) (lhs A B C t) (rhs A B C t)
-same = λ A B C t. ⟨_⟩ lhs A B C t
+ga : (A : 𝕀 → Type 0) → A 0 → (w : 𝕀) → A w
+ga = λ A x (w : 𝕀). coe 0 w (v. A v) x
 
-lhsH : (A : Type 0) (B : A → Type 0) (C : (a : A) → B a → Type 0) (i : 𝕀)
-       (u : 𝕀 → T A B C) (t : Sub (T A B C) [i = 0 ↦ u 0]) → T A B C
-lhsH = λ A B C (i : 𝕀) u t. hcom 0 1 (T A B C) [i = 0 ↦ z. u z] (out_s t)
-
-rhsH : (A : Type 0) (B : A → Type 0) (C : (a : A) → B a → Type 0) (i : 𝕀)
-       (u : 𝕀 → T A B C) (t : Sub (T A B C) [i = 0 ↦ u 0]) → T A B C
-rhsH = λ A B C (i : 𝕀) u t.
-  let t0 : T A B C = out_s t in
-  let fa : 𝕀 → A = λ (z : 𝕀). hcom 0 z A [i = 0 ↦ z. (u z).a] t0.a in
-  let fb : (z : 𝕀) → B (fa z) = λ (z : 𝕀).
-        hcom 0 z (B (fa z)) [i = 0 ↦ y. coe y z (y. B (fa y)) (u y).b] (coe 0 z (y. B (fa y)) t0.b) in
-  record { a = fa 1; b = fb 1
-         ; c = hcom 0 1 (C (fa 1) (fb 1)) [i = 0 ↦ y. coe y 1 (y. C (fa y) (fb y)) (u y).c]
-                 (coe 0 1 (y. C (fa y) (fb y)) t0.c) }
-
-sameH : (A : Type 0) (B : A → Type 0) (C : (a : A) → B a → Type 0) (i : 𝕀)
-        (u : 𝕀 → T A B C) (t : Sub (T A B C) [i = 0 ↦ u 0]) → Path (T A B C) (lhsH A B C i u t) (rhsH A B C i u t)
-sameH = λ A B C (i : 𝕀) u t. ⟨_⟩ lhsH A B C i u t
+secondCoe : (ψ : 𝔽) (A : 𝕀 → Type 0) (P : (i : 𝕀) → A i → Type 0) (t : KI ψ A P 0) (Q : P 1 (hcom 0 1 (A 1) [ψ ↦ u. ga A t.a 1] (ga A t.a 1)) → Type 0)
+  → Q (coe 0 1 (i. KI ψ A P i) t).b
+  → Q (coe 0 1 (v. P v (hcom 0 1 (A v) [ψ ↦ u. ga A t.a v] (ga A t.a v))) t.b)
+secondCoe = λ (ψ : 𝔽) A P t Q x. x

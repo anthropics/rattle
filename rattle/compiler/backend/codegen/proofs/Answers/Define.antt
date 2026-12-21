@@ -2,20 +2,45 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Define {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Draft {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.codegen.crate.needs {𝓁} as goal
-from Rattle.codegen.specs.Lemmas.Parts.Items.Adding use adds_label, adds_one
+from Rattle.codegen.specs.Lemmas.Parts.Settling use defines, is_within, leaves_out
+use Rattle.goal_lemmas.specs.Loops as loops
+from RattleLemmas.Proofs.Rules use bounds, elements
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
 
-pub define-define-returns : goal.define-define-returns-goal
-define-define-returns known =
-    adds_one known.definition.result known.push.ensures.value known.definition.ensures.symbol
-      known.definition.ensures.contents
+pub draft-impl-Draft-finish-returns : goal.draft-impl-Draft-finish-returns-goal
+draft-impl-Draft-finish-returns known = λ is_draft.
+    rw (known.new.ensures.value, known.new-origin.ensures.value,
+        known.settle-definitions.ensures.used)
+      (record {
+        within = λ whole part. record {
+          items = is_draft.within _ (
+              is_within known.args.self.output known.settle-definitions.ensures.settles whole part);
+        };
+      })
 
-pub define-define_shared_entry-returns : goal.define-define_shared_entry-returns-goal
-define-define_shared_entry-returns known =
-    let label = known.definition-label.ensures in
-    let entry = known.definition-entry.ensures in
-    adds_label known.definition-label.result known.definition-entry.result
-      (rw (known.push-2.ensures.value, known.push.ensures.value)) label.symbol label.contents
-      known.empty_code.ensures.value entry.symbol entry.contents
+pub draft-settle-loop-extra-preserved : goal.draft-settle-loop-extra-preserved-goal
+draft-settle-loop-extra-preserved known =
+    let extra-loop = known.loop-extra.invariant in
+    let extra-holds = extra-loop.holds in
+    let extra-steps : known.loop-extra.extra-iterator ≡ known.in-Some.field-0
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.yielded_step extra-loop extra-steps
+      (rw known.push.ensures.value (leaves_out _ extra-holds known.in-Some.field-0))
+
+pub draft-settle-loop-extra-preserved-2 : goal.draft-settle-loop-extra-preserved-2-goal
+draft-settle-loop-extra-preserved-2 known =
+    let extra-loop = known.loop-extra.invariant in
+    let extra-holds = extra-loop.holds in
+    let extra-steps : known.loop-extra.extra-iterator ≡ known.in-Some.field-0
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.yielded_step extra-loop extra-steps
+      (rw known.append.ensures.elements (defines _ extra-holds known.in-Some.field-0))
+
+pub draft-settle-returns-clause-settles : goal.draft-settle-returns-clause-settles-goal
+draft-settle-returns-clause-settles known = search bounds

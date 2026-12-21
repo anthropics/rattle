@@ -3,393 +3,692 @@
 -- Authors: Antoine Chambert-Loir
 -- Modified by Anthropic, 2026-12-13
 --
--- # Monomial orders
+-- # Homogeneous lexicographic monomial ordering
 --
--- ## Monomial orders
---
--- A *monomial order* is a well ordering relation on a type of the form `σ →₀ ℕ` which is compatible
--- with addition and for which `𝟘` is the smallest element. Since several monomial orders may have
--- to be used simultaneously, one cannot get them as instances.
---
--- In this formalization, they are presented as a structure `MonomialOrder` which encapsulates
--- `to_syn`, an additive and monotone isomorphism to a linearly ordered cancellative
--- additive commutative monoid.
--- The entry `MonomialOrder-well_founded_lt_syn` asserts that `syn` is well founded.
---
--- The terminology comes from commutative algebra and algebraic geometry, especially Gröbner bases,
--- where `c : σ →₀ ℕ` are exponents of monomials.
---
--- ## Examples
---
--- Commutative algebra defines many monomial orders, with different usefulness ranges.
--- In this file, we provide the basic example of lexicographic ordering.
--- For the graded lexicographic ordering, see `mathlib.Data.Finsupp.MonomialOrder.DegLex`
---
--- * `MonomialOrder.lex` : the lexicographic ordering on `σ →₀ ℕ`.
+-- * `MonomialOrder.deg_lex`: a variant of the lexicographic ordering that first compares degrees.
 --   For this, `σ` needs to be embedded with an ordering relation which satisfies `WellFoundedGt σ`.
 --   (This last property is automatic when `σ` is finite).
 --
--- The type synonym is `Lex (σ →₀ ℕ)` and the two lemmas `MonomialOrder.lex-le_iff` and
--- `MonomialOrder.lex-lt_iff` express the ordering as comparisons in the type `Lex (σ →₀ ℕ)`.
+-- The type synonym is `DegLex (σ →₀ ℕ)` and the two lemmas `MonomialOrder.deg_lex-le_iff` and
+-- `MonomialOrder.deg_lex-lt_iff` express the ordering as comparisons in the type `Lex (σ →₀ ℕ)`.
 --
 -- ## References
 --
 -- * [Cox, Little and O'Shea, *Ideals, varieties, and algorithms*][coxlittleoshea1997]
 -- * [Becker and Weispfenning, *Gröbner bases*][Becker-Weispfenning1993]
---
--- ## Note
---
--- In algebraic geometry, when the finitely many variables are indexed by integers, it is customary
--- to order them using the opposite order : X_0 > X_1 > …
 
-pub mod DegLex
-use mathlib.Algebra.Group.InjSurj.Injective
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-use mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Order.Group.Synonym use Lex-add_comm_monoid, Lex-has_add, to_lex-add
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-add
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Order.Group.Synonym use
+    Lex-has_add, Lex-has_zero, Lex-is_left_cancel_add, Lex-is_right_cancel_add
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+from mathlib.Base.Notation use Unwrap, Wrap
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+use mathlib.Core.Core.Std
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.Ord.Basic use Ordering-coded, compare_lex, compare_of_less_and_eq, compare_on
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.Decidable
+from mathlib.Core.Wf use Prod-Lex-encodes, WellFounded
 from mathlib.Data.Finsupp.Lex use
-    Finsupp-Lex-is_ordered_cancel_add_monoid, Finsupp-Lex-linear_order, Finsupp-Lex-partial_order,
-    Finsupp-has_lt_lex
-from mathlib.Data.Finsupp.Order use Finsupp-canonically_ordered_add
-from mathlib.Data.Finsupp.WellFounded use Finsupp-Lex-well_founded_lt
+    Finsupp-Lex-add_left_mono, Finsupp-Lex-add_right_mono, Finsupp-Lex-is_bot_zero_class,
+    Finsupp-Lex-linear_order, Finsupp-Lex-order_bot, Finsupp-Lex-partial_order, Finsupp-has_lt_lex
+from mathlib.Data.Finsupp.MonomialOrder use MonomialOrder
+from mathlib.Data.Finsupp.Order use
+    Finsupp-canonically_ordered_add, Finsupp-is_ordered_add_monoid, Finsupp-ordered_sub,
+    Finsupp-tsub
 from mathlib.Instances.Parts.Data use
-    add_monoids, basics, finsupps, lattices, monoid_homs, naturals, ordered_monoids
+    add_monoids, basics, cancel_orders, class_codes, equivs, lattices, monoid_homs, ordered_monoids
+use mathlib.Logic.Function.Defs.Function
 use mathlib.Order.Defs.LinearOrder.LinearOrder
-from mathlib.Order.Lex use Lex, Lex-coded, of_lex, to_lex, to_lex·
+use mathlib.Order.Defs.Unbundled.IsStrictOrder
+use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Order.Lex use
+    Lex, Lex-coded, Lex-unwrap-cast, of_lex, of_lex-to_lex, of_lex·, to_lex, to_lex_inj, to_lex·
+use mathlib.Order.Lex.Lex
 use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
+from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder, Finsupp-preorder
+from mathlib.Order.Prod.Lex.Basic use Prod-Lex-has_lt, Prod-Lex-linear_order, Prod-Lex-preorder
+use mathlib.Order.RelClasses.WellFounded
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid, AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-coded,
-    AddCommMonoid-to_add_monoid, AddEquivClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, AddZero-to_add, AddZero-to_zero, Finsupp-add_zero_class,
-    Finsupp-is_left_cancel_add, IsLeftCancelAdd, IsOrderedAddMonoid, IsOrderedCancelAddMonoid,
-    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, is_left_cancel_add_of_add_left_reflect_le,
-    le_self_add, map-add, map-zero, zero-add, ◌≃+◌
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
+    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, Finsupp-add_comm_monoid, Finsupp-add_zero_class,
+    Finsupp-has_add, Finsupp-is_left_cancel_add, Finsupp-is_right_cancel_add,
+    IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid,
+    MulZeroClass-to_zero, Nat-add_cancel_comm_monoid, Nat-add_comm_monoid, Nat-add_comm_semigroup,
+    Nat-add_monoid, Nat-canonically_ordered_add, Nat-has_add, Nat-has_lt, Nat-has_sub,
+    Nat-is_ordered_add_monoid, Nat-is_ordered_cancel_add_monoid, Nat-mul_zero_class,
+    Nat-ordered_sub, add_comm, eq-zero-or-pos, is_right_cancel_add_of_add_right_reflect_le, map-add,
+    map-zero, ◌→+◌
 from mathlib.Prelude.Base use
-    Coded, U, codes, law, recode, refl, subst, ℕ, 𝟘, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
+    Bool, Coded, El, Lt, ap, by_em, dec, enc, eqv, false, iff_by, in_eq, in_left, in_refl, in_right,
+    in_true, lt_of_eq_of_lt, lt_of_lt_of_eq, or_elim, or_inl, or_inr, propext, recode, refl, subst,
+    sym, true, Ω, ℕ, ℕ#, ⇓, ∃, 𝟘, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finite-of_fintype, Finite-to_well_founded_gt, LinearOrder, LinearOrder-coded,
-    Lt-lt-trichotomous, Monotone, Nat-well_founded_lt, OrderBot, OrderBot-to_bot, PartialOrder,
-    SemilatticeInf-to_partial_order, StrictMono, Unique, Unique-fintype, Unique-inhabited,
-    WellFoundedGt, WellFoundedLt, WithBot, WithBot-bot, WithBot-coded, WithBot-order_bot,
-    WithBot-partial_order, bot-le, bot-lt_iff_ne-bot, default, eq-bot_iff, le-bot_iff, ⊥ₒ, ↑⊥◌, ◌→₀◌
-from std.Logic use ◌≢◌
+    And-decidable, Antitone, Decidable, DecidableEq, Finsupp-coded, Finsupp-has_zero, Injective,
+    Injectiveᵖ, IsStrictOrder, LinearOrder, LinearOrder-to_decidable_eq,
+    LinearOrder-to_decidable_le, LinearOrder-to_decidable_lt, LinearOrder-to_ord,
+    LinearOrder-to_partial_order, Lt-lt-trichotomous, Monotone, Nat-linear_order, Nat-partial_order,
+    Nat-preorder, Nat-well_founded_lt, Or-decidable, OrderBot, PartialOrder-to_preorder,
+    Pi-preorder, Prop-partial_order, SemilatticeInf-to_partial_order, Set, StrictAnti,
+    WellFoundedGt, WellFoundedLt, bot-le, decide, ite_congr, le_antisymm, le_iff_eq-or-lt, le_of_eq,
+    le_of_lt, le_refl, le_total, le_trans, lt_iff_le-not-ge, lt_self_iff_false, lt_trans, not-lt,
+    if◌then◌else◌, ◌on◌, ◌→₀◌, （◌，◌）
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
-mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use
-      apply_symm_apply, coded, injective, map-eq-zero_iff
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.AddEquiv use
-      with_bot_congr_apply, with_bot_congr_symm
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
-  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.AddEquiv use with_bot_congr
+use std.Logic.Or
 mod Equiv where
+  pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_comm_monoid
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
   unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-  unfoldable pub from mathlib.Order.WithBot.Equiv use with_bot_congr
 
-mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded
-  pub from mathlib.Data.Finsupp.Lex.Finsupp use to_lex-Monotone
+pub mod Finsupp where
+  pub from mathlib.Data.Finsupp.Lex.Finsupp use Lexᵖ, has_lt_lex, to_lex-Monotone
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single
+  pub from mathlib.Data.Finsupp.Weight.Finsupp use degree, degree-single, degree_mono, degree·
 
   pub mod Lex where
-    pub from mathlib.Data.Finsupp.Lex.Finsupp.Lex use
-        is_ordered_cancel_add_monoid, le_iff_of_Unique, linear_order, lt_iff_of_Unique
-    pub from mathlib.Data.Finsupp.WellFounded.Finsupp.Lex use well_founded_lt
+    pub from mathlib.Data.Finsupp.Lex.Finsupp.Lex use single-lt_iff
+    pub from mathlib.Data.Finsupp.WellFounded.Finsupp.Lex use well_founded'
 
-pub mod Lex where
-  pub from mathlib.Algebra.Order.Group.Synonym.Lex use add_comm_monoid
-
-mod WithBot where
-  pub from mathlib.Order.WithBot.WithBot use map-eq-bot_iff
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
-  unfoldable pub from mathlib.Order.WithBot.WithBot use map
-
--- Monomial orders : equivalence of `σ →₀ ℕ` with a well-ordered type
-pub record MonomialOrder {ℓ κ} (σ : Type ℓ) ⦃cσ : Coded σ⦄ : Type (ℓ ⊔ (κ + 1)) where
-  -- The synonym type
-  pub syn : U {κ}
-  -- `syn` is an additive commutative monoid
-  pub add_comm_monoid_syn : AddCommMonoid syn.carrier
-  -- `syn` is linearly ordered
-  pub linear_order_syn : LinearOrder syn.carrier
-  -- `syn` is a linearly ordered cancellative additive commutative monoid
-  pub is_ordered_add_monoid_syn :
-      let instance i = add_comm_monoid_syn in
-      let instance j = linear_order_syn in
-      let instance csyn = syn.coded in IsOrderedAddMonoid syn.carrier
-  -- the additive equivalence from `σ →₀ ℕ` to `syn`
-  pub to_syn : let instance i = add_comm_monoid_syn in (σ →₀ ℕ) ≃+ syn.carrier
-  -- `to_syn` is monotone
-  pub to_syn_monotone' :
-      let instance i = linear_order_syn in let instance csyn = syn.coded in Monotone ⟦ to_syn ⟧
-  -- `syn` is a well ordering
-  pub well_founded_lt_syn :
-      let instance i = linear_order_syn in
-      let instance csyn = syn.coded in WellFoundedLt syn.carrier
+mod Le where
+  pub from mathlib.Base.Notation.Classes.Le use mk
 
 pub mod MonomialOrder where
-  instance pub coded {ℓ κ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ → Coded (MonomialOrder {ℓ, κ} σ)
-  coded = hlevel (codes, AddCommMonoid.coded, LinearOrder.coded, Finsupp.coded, AddEquiv.coded)
+  pub from mathlib.Data.Finsupp.MonomialOrder.MonomialOrder use of_defaults
 
-  pub to_syn-Monotone {ℓ κ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ (s : MonomialOrder {ℓ, κ} σ)
-      → let instance i = s.linear_order_syn in
-        let instance csyn = s.syn.coded in Monotone ⟦ s.to_syn ⟧
-  to_syn-Monotone s = s.to_syn_monotone'
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use add_left_cancel
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-lt-add_iff_left
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-lt-zero
 
-pub from MonomialOrder use coded as MonomialOrder-coded
+mod Prod where
+  pub from mathlib.Core.Ext.Prod use ext_iff
+  pub from mathlib.Core.Wf.Prod use Lex, Lexᵖ
 
-mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (o : MonomialOrder {ℓ, κ} σ) where
-  pub MonomialOrder-is_ordered_add_monoid_syn :
-      let instance io = o.add_comm_monoid_syn in
-      let instance co = o.syn.coded in
-      let instance io' = o.linear_order_syn in IsOrderedAddMonoid o.syn.carrier
-  MonomialOrder-is_ordered_add_monoid_syn = o.is_ordered_add_monoid_syn
+  pub mod Lex where
+    pub from mathlib.Order.Prod.Lex.Basic.Prod.Lex use
+        le_iff, linear_order, lt_iff, to_lex-lt-to_lex
 
-  pub MonomialOrder-well_founded_lt_syn :
-      let instance co = o.syn.coded in
-      let instance io = o.linear_order_syn in WellFoundedLt o.syn.carrier
-  MonomialOrder-well_founded_lt_syn = o.well_founded_lt_syn
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
 
-pub mod MonomialOrder where
-  abbrev pub of_defaults {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ (syn : Type κ) ⦃c_syn : Coded syn⦄
-      (add_comm_monoid_syn : AddCommMonoid syn) (linear_order_syn : LinearOrder syn)
-      (is_ordered_add_monoid_syn : let instance iadd_comm_monoid_syn = add_comm_monoid_syn in
-        let instance ilinear_order_syn = linear_order_syn in IsOrderedAddMonoid syn)
-      (to_syn : let instance iadd_comm_monoid_syn = add_comm_monoid_syn in (σ →₀ ℕ) ≃+ syn)
-      (to_syn_monotone : let instance ilinear_order_syn = linear_order_syn in Monotone ⟦ to_syn ⟧)
-      (well_founded_lt_syn : let instance ilinear_order_syn = linear_order_syn in WellFoundedLt syn)
-      → MonomialOrder {ℓ, κ} σ
-  of_defaults syn add_comm_monoid_syn linear_order_syn is_ordered_add_monoid_syn to_syn
-        to_syn_monotone well_founded_lt_syn =
-      record {
-        syn = ⟨ syn ⟩;
-        add_comm_monoid_syn = add_comm_monoid_syn;
-        linear_order_syn = linear_order_syn;
-        is_ordered_add_monoid_syn = is_ordered_add_monoid_syn;
-        to_syn = to_syn;
-        to_syn_monotone' = to_syn_monotone;
-        well_founded_lt_syn = well_founded_lt_syn;
-      }
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (m : MonomialOrder {ℓ, κ} σ) where
-    pub syn-add_cancel_comm_monoid-to_is_left_cancel_add :
-        let instance im = m.add_comm_monoid_syn in IsLeftCancelAdd m.syn.carrier
-    syn-add_cancel_comm_monoid-to_is_left_cancel_add =
-        let instance im = m.add_comm_monoid_syn in
-        let instance cm = m.syn.coded in
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
-        Injective.is_left_cancel_add ⟦ AddEquiv.symm m.to_syn ⟧
-          (AddEquiv.injective (AddEquiv.symm m.to_syn)) (map-add (AddEquiv.symm m.to_syn))
+  pub mod WellFoundedOn where
+    pub from mathlib.Order.WellFoundedSet.Set.WellFoundedOn use mono, range, univ
 
-    abbrev pub syn-add_cancel_comm_monoid : AddCancelCommMonoid m.syn.carrier
-    syn-add_cancel_comm_monoid = record {
-      to_add_comm_monoid = m.add_comm_monoid_syn;
-      to_is_left_cancel_add' =
-          unfold law in
-          let instance im = m.add_comm_monoid_syn in
-          let instance cm = m.syn.coded in
-          let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
-          Injective.is_left_cancel_add ⟦ AddEquiv.symm m.to_syn ⟧
-            (AddEquiv.injective (AddEquiv.symm m.to_syn)) (map-add (AddEquiv.symm m.to_syn));
-    }
+mod StrictAnti where
+  pub from mathlib.Order.Monotone.Basic.StrictAnti use le_iff_ge, lt_iff_gt
+  pub from mathlib.Order.Monotone.Defs.StrictAnti use antitone, fold
 
-    pub is_ordered_cancel_add_monoid_syn :
-        let instance im = m.add_comm_monoid_syn in
-        let instance cm = m.syn.coded in
-        let instance im' = m.linear_order_syn in IsOrderedCancelAddMonoid m.syn.carrier
-    is_ordered_cancel_add_monoid_syn =
-        let instance code₁ = m.syn.coded in
-        IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid' ⦃mα = syn-add_cancel_comm_monoid⦄
-          ⦃oα = m.linear_order_syn⦄ ⦃oamα = m.is_ordered_add_monoid_syn⦄
+mod Root where
+  pub from mathlib.Order.Lex use Lex
 
-    -- A `WithBot m.syn.carrier` version of `m.to_syn`.
-    unfoldable pub to_with_bot_syn :
-        let instance im = m.add_comm_monoid_syn in WithBot (σ →₀ ℕ) ≃+ WithBot m.syn.carrier
-    to_with_bot_syn = AddEquiv.with_bot_congr ⦃cβ = m.syn.coded⦄ ⦃addβ = _⦄ m.to_syn
+  pub mod Lex where
+    pub from mathlib.Order.Lex.Lex use coded
 
-    pub le-add_right : (a b : σ →₀ ℕ)
-        → let instance cm = m.syn.coded in
-          let instance im = m.linear_order_syn in
-          let instance im' = m.add_comm_monoid_syn in
-          ⟦ m.to_syn ⟧ a ≤ ⟦ m.to_syn ⟧ a + ⟦ m.to_syn ⟧ b
-    le-add_right a b =
-        let instance cm = m.syn.coded in
-        let instance im = m.linear_order_syn in
-        let instance im' = m.add_comm_monoid_syn in
-        subst (λ x. ⟦ m.to_syn ⟧ a ≤ x) (map-add m.to_syn a b)
-          (Monotone.unfold ⦃oβ = _⦄ m.to_syn_monotone' a _ le_self_add)
+-- A type synonym to equip a type with its lexicographic order sorted by degrees.
+unfoldable pub DegLex {ℓ} : (α : Type ℓ) → Type ℓ
+DegLex α = α
 
-    abbrev pub order_bot :
-        let instance cm = m.syn.coded in
-        let instance im = m.linear_order_syn in OrderBot m.syn.carrier
-    order_bot =
-        let instance im = m.add_comm_monoid_syn in
+pub mod DegLex where
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (DegLex α)
+  unfolding DegLex
+  coded ⦃cα⦄ = cα
+
+  mod _ {ℓ} {α : Type ℓ} where
+    unfoldable abbrev pub wrap : (x : α) → DegLex α
+    unfolding DegLex
+    wrap x = x
+
+    unfoldable abbrev pub unwrap : (x : DegLex α) → α
+    unfolding DegLex
+    unwrap x = x
+
+    instance abbrev pub wrap-cast : Wrap (DegLex α)
+    wrap-cast = record { Inner = α; fn = wrap }
+
+    instance abbrev pub unwrap-cast : Unwrap (DegLex α)
+    unwrap-cast = record { Inner = α; fn = unwrap }
+
+pub from DegLex use wrap-cast as DegLex-wrap-cast, unwrap-cast as DegLex-unwrap-cast
+unfoldable pub from DegLex use coded as DegLex-coded
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  -- `to_deg_lex` is the identity function to the `DegLex` of a type.
+  unfoldable pub to_deg_lex : α ≃ DegLex α
+  unfolding DegLex
+  to_deg_lex = Equiv.refl α
+
+  abbrev pub to_deg_lex· : α → DegLex α
+  to_deg_lex· a = ⟦ to_deg_lex ⟧ a
+
+  pub to_deg_lex-Injective : Injective to_deg_lex·
+  unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
+  to_deg_lex-Injective = Injective.fold λ _ _ e. e
+
+  pub to_deg_lex_inj : {a b : α} → to_deg_lex· a ≡ to_deg_lex· b ↔ a ≡ b
+  unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
+  to_deg_lex_inj = Iff.rfl
+
+  -- `of_deg_lex` is the identity function from the `DegLex` of a type.
+  unfoldable pub of_deg_lex : DegLex α ≃ α
+  unfolding DegLex
+  of_deg_lex = Equiv.refl (DegLex α)
+
+  abbrev pub of_deg_lex· : DegLex α → α
+  of_deg_lex· a = ⟦ of_deg_lex ⟧ a
+
+  pub of_deg_lex-Injective : Injective of_deg_lex·
+  unfolding DFunLike.coe DegLex Equiv.refl of_deg_lex
+  of_deg_lex-Injective = Injective.fold λ _ _ e. e
+
+  pub of_deg_lex_inj : {a b : DegLex α} → of_deg_lex· a ≡ of_deg_lex· b ↔ a ≡ b
+  unfolding DFunLike.coe DegLex Equiv.refl of_deg_lex
+  of_deg_lex_inj = Iff.rfl
+
+  pub of_deg_lex_symm_eq : Equiv.symm of_deg_lex ≡ to_deg_lex
+  unfolding Equiv.refl of_deg_lex to_deg_lex
+  of_deg_lex_symm_eq = refl
+
+  pub to_deg_lex_symm_eq : Equiv.symm to_deg_lex ≡ of_deg_lex
+  unfolding Equiv.refl of_deg_lex to_deg_lex
+  to_deg_lex_symm_eq = refl
+
+  pub of_deg_lex-to_deg_lex : (a : α) → of_deg_lex· (to_deg_lex· a) ≡ a
+  unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
+  of_deg_lex-to_deg_lex a = refl
+
+  pub to_deg_lex-of_deg_lex : (a : DegLex α) → to_deg_lex· (of_deg_lex· a) ≡ a
+  unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
+  to_deg_lex-of_deg_lex a = refl
+
+pub mod DegLex where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- A recursor for `DegLex`.
+    unfoldable pub rec {κ} :
+        {β : DegLex α → Type κ} (h : (a : α) → β (to_deg_lex· a)) (a : DegLex α) → β a
+    unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
+    rec h a = h (of_deg_lex· a)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {p : DegLex α → Type κ} where
+    pub forall_iff : ((a : DegLex α) → p a) ↔ ((a : α) → p (to_deg_lex· a))
+    unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
+    forall_iff = Iff.rfl
+
+    pub exists_iff : ∃ (λ (a : DegLex α). p a) ↔ ∃ λ (a : α). p (to_deg_lex· a)
+    unfolding DFunLike.coe DegLex Equiv.refl to_deg_lex
+    exists_iff = Iff.rfl
+
+  instance abbrev pub add_comm_monoid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → AddCommMonoid (DegLex α)
+  add_comm_monoid = Equiv.add_comm_monoid of_deg_lex
+
+pub from DegLex use add_comm_monoid as DegLex-add_comm_monoid
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ where
+  pub to_deg_lex-add : (a b : α) → to_deg_lex· (a + b) ≡ to_deg_lex· a + to_deg_lex· b
+  unfolding DFunLike.coe Equiv.refl of_deg_lex to_deg_lex
+  to_deg_lex-add a b = refl
+
+  pub of_deg_lex-add : (a b : DegLex α) → of_deg_lex· (a + b) ≡ of_deg_lex· a + of_deg_lex· b
+  unfolding DFunLike.coe Equiv.refl of_deg_lex
+  of_deg_lex-add a b = refl
+
+pub mod Finsupp where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) (s : ℕ → ℕ → Ω) where
+    unfoldable pub DegLexᵖ : (α →₀ ℕ) → (α →₀ ℕ) → Ω
+    DegLexᵖ a b = (Prod.Lexᵖ s (Lexᵖ r s) on λ x. (degree· x, x)) a b
+
+    -- `DegLex r s` is the homogeneous lexicographic order on `α →₀ M`, where `α` is ordered
+    -- by `r` and `M` is ordered by `s`. The type synonym `DegLex (α →₀ M)` has an order given by
+    -- `DegLex (λ a b. a <ᵖ b) (λ a b. a <ᵖ b)`.
+    abbrev pub DegLex : (α →₀ ℕ) → (α →₀ ℕ) → Type 0
+    DegLex a b = El (DegLexᵖ a b)
+
+  pub mod DegLex where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} {s : ℕ → ℕ → Ω} {a b : α →₀ ℕ} where
+      pub fold : (h : El ((Prod.Lexᵖ s (Lexᵖ r s) on λ x. (degree· x, x)) a b)) → DegLex r s a b
+      unfolding DegLexᵖ
+      fold h = h
+
+      pub «unfold» : (h : DegLex r s a b) → El ((Prod.Lexᵖ s (Lexᵖ r s) on λ x. (degree· x, x)) a b)
+      unfolding DegLexᵖ
+      «unfold» h = h
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub def : {r : α → α → Ω} {s : ℕ → ℕ → Ω} {a b : α →₀ ℕ}
+          → DegLex r s a b ↔ Prod.Lex s (Lexᵖ r s) (degree· a, a) (degree· b, b)
+      unfolding DegLexᵖ
+      def = iff_by refl
+
+      pub well_founded :
+          {r : α → α → Ω} ⦃trir : Std.Trichotomous r⦄ (hr : WellFounded (Function.swap r))
+          {s : ℕ → ℕ → Ω} (hs : WellFounded s) (hs0 : (n : ℕ) → ¬ El (s n 0))
+          → WellFounded (DegLexᵖ r s)
+      unfolding DegLexᵖ Set.univ ◌≤ᵖ◌
+      well_founded hr hs hs0 =
+          let wft = WellFounded.prod-Lex hs (Lex.well_founded' hs0 hs hr) in
+          simp (← Set.WellFoundedOn.range) (
+            Set.WellFoundedOn.mono (simp (← Set.WellFoundedOn.univ) at wft)
+              (le_refl {α = ℕ × (α →₀ ℕ) → ℕ × (α →₀ ℕ) → Ω} _)
+              (Set.Subset.fold λ _ _. unfold Set ◌∈ᵖ◌ in in_true))
+
+      instance abbrev pub has_lt :
+          ⦃ltα : Lt α⦄ → Lt (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+      has_lt = record { lt = λ f g. DegLexᵖ ◌<ᵖ◌ ◌<ᵖ◌ (of_deg_lex· f) (of_deg_lex· g) }
+
+      pub lt_def : ⦃ltα : Lt α⦄ {a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
+          → a < b
+            ↔ to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）
+              < to_lex· (degree· (of_deg_lex· b), to_lex· (of_deg_lex· b))
+      unfolding DFunLike.coe Equiv.refl DegLexᵖ of_lex to_lex ◌<ᵖ◌
+      lt_def = Iff.rfl
+
+      pub lt_iff : ⦃ltα : Lt α⦄ {a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
+          → a < b
+            ↔ degree· (of_deg_lex· a) < degree· (of_deg_lex· b)
+              ∨₁ degree· (of_deg_lex· a) ≡ degree· (of_deg_lex· b)
+                × to_lex· (of_deg_lex· a) < to_lex· (of_deg_lex· b)
+      lt_iff = Iff.trans lt_def Prod.Lex.to_lex-lt-to_lex
+
+      mod _ ⦃oα : LinearOrder α⦄ where
+        instance pub is_strict_order :
+            IsStrictOrder (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)) ◌<ᵖ◌
+        is_strict_order =
+            IsStrictOrder.mk
+              ⦃to_irrefl = Std.Irrefl.mk λ a h.
+                or_elim (lt_iff.0 h) (lt_self_iff_false _).0 λ p. (lt_self_iff_false _).0 p.1⦄
+              ⦃to_is_trans = IsTrans.mk λ a b c h1 h2.
+                or_elim (lt_iff.0 h1)
+                  (λ p.
+                    or_elim (lt_iff.0 h2) (λ q. lt_iff.1 (or_inl (lt_trans p q)))
+                      λ q. lt_iff.1 (or_inl (lt_of_lt_of_eq p q.0)))
+                  λ p.
+                    or_elim (lt_iff.0 h2) (λ q. lt_iff.1 (or_inl (lt_of_eq_of_lt p.0 q)))
+                      λ q. lt_iff.1 (or_inr (p.0 ∙ q.0, lt_trans p.1 q.1))⦄
+
+        pub linear_order-compare-eq-compare_of_less_and_eq-reflects_decide :
+            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+            → Bool.Reflects
+                (decide (
+                  (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
+                    <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
+                  ∨ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
+                      ≡ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
+                    ∧ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).1
+                      <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).1))
+                (a <ᵖ b)
+        unfolding DFunLike.coe Equiv.refl to_lex
+        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide a b =
+            R (λ h. lt_iff.1 (dec h)) λ h. enc ((lt_iff {a = a} {b = b}).0 h)
+          where
+            R : {q p : Ω} ⦃d : Decidable q⦄
+                → (El q → El p)
+                → (El p → El q)
+                → Bool.Reflects (decide q) p
+            R {q} f g =
+                subst (Bool.Reflects (decide q)) (propext (f, g)) (Decidable.reflects_decide q)
+
+        pub linear_order-compare-eq-compare_of_less_and_eq-reflects_decide-eq :
+            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+            → Bool.Reflects
+                (decide (
+                  to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）
+                  ≡ᵖ to_lex· (degree· (of_deg_lex· b), to_lex· (of_deg_lex· b))))
+                (a ≡ᵖ b)
+        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide-eq a b =
+            R
+              (λ h.
+                let e : F a ≡ F b = dec h in
+                enc (of_deg_lex_inj.0 (to_lex_inj.0 (Prod.ext_iff.0 (to_lex_inj.0 e)).1)))
+              λ h. let e : a ≡ b = dec h in enc (ap F e)
+          where
+            F :
+                mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)
+                → Root.Lex (ℕ × Root.Lex (α →₀ ℕ))
+            F x = to_lex· （ degree· (of_deg_lex· x) ， to_lex· (of_deg_lex· x) ）
+
+            R : {q p : Ω} ⦃d : Decidable q⦄
+                → (El q → El p)
+                → (El p → El q)
+                → Bool.Reflects (decide q) p
+            R {q} f g =
+                subst (Bool.Reflects (decide q)) (propext (f, g)) (Decidable.reflects_decide q)
+
+        pub linear_order-compare-eq-compare_of_less_and_eq :
+            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+            → compare_lex
+                (compare_on λ x. x.0)
+                (compare_on λ x. x.1)
+                (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）))
+                (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）))
+              ≐ compare_of_less_and_eq a b
+                  ⦃dα = λ a b. record {
+                    decide = decide (
+                        to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）
+                        ≡ᵖ to_lex· (degree· (of_deg_lex· b), to_lex· (of_deg_lex· b)));
+                    reflects_decide' =
+                        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide-eq a b;
+                  }⦄
+                  ⦃dxy = record {
+                    decide = decide (
+                        (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
+                          <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
+                        ∨ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
+                            ≡ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
+                          ∧ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).1
+                            <ᵖ (⇓
+                                (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).1);
+                    reflects_decide' =
+                        linear_order-compare-eq-compare_of_less_and_eq-reflects_decide a b;
+                  }⦄
+        unfolding DFunLike.coe Equiv.refl DegLexᵖ Injectiveᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌
+        linear_order-compare-eq-compare_of_less_and_eq a b =
+            let s : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)
+                → mathlib.Order.Lex.Lex (ℕ × mathlib.Order.Lex.Lex (α →₀ ℕ)) =
+              λ f. to_lex· （ degree· (of_deg_lex· f) ， to_lex· (of_deg_lex· f) ） in
+            let e = LinearOrder.compare-eq-compare_of_less_and_eq (s a) (s b) in
+            in_eq (
+              e
+              ∙ cmp ⦃lβ = _⦄ (s a) (s b) a b ⦃d₁ = _⦄ ⦃e₁ = _⦄ ⦃d₂ = _⦄ ⦃e₂ = _⦄
+                  (Injective.eq_iff {f = s} (
+                    Injective.fold λ x y e.
+                      (EmbeddingLike.apply_eq_iff_eq {β = α →₀ ℕ} (of_deg_lex {α = α →₀ ℕ})).0 (
+                        (EmbeddingLike.apply_eq_iff_eq (to_lex {α = α →₀ ℕ})).0 (
+                          ap (λ (p : ℕ × mathlib.Order.Lex.Lex (α →₀ ℕ)). p.1)
+                            ((EmbeddingLike.apply_eq_iff_eq
+                                (to_lex {α = ℕ × mathlib.Order.Lex.Lex (α →₀ ℕ)})).0
+                              e)))))
+                  Iff.rfl)
+          where
+            cmp :
+                {β γ : Type ℓ} ⦃cβ : Coded β⦄ ⦃cγ : Coded γ⦄ ⦃lβ : Lt β⦄ ⦃lγ : Lt γ⦄ (x y : β)
+                (x' y' : γ) ⦃d₁ : Decidable (x <ᵖ y)⦄ ⦃e₁ : DecidableEq β⦄
+                ⦃d₂ : Decidable (x' <ᵖ y')⦄ ⦃e₂ : DecidableEq γ⦄ (h₂ : x ≡ y ↔ x' ≡ y')
+                (h₁ : El (x <ᵖ y) ↔ El (x' <ᵖ y'))
+                → compare_of_less_and_eq x y ⦃dα = e₁⦄ ⦃dxy = d₁⦄
+                  ≡ compare_of_less_and_eq x' y' ⦃dα = e₂⦄ ⦃dxy = d₂⦄
+            cmp x y x' y' ⦃e₁⦄ ⦃d₂⦄ ⦃e₂⦄ h₂ h₁ =
+                unfold compare_of_less_and_eq in
+                ite_congr ⦃dc = d₂⦄ (propext h₁) (λ _. refl)
+                  λ _. ite_congr {s = e₁ x y} ⦃dc = e₂ x' y'⦄ (eqv h₂) (λ _. refl) λ _. refl
+
+        pub linear_order-reflects_decide :
+            (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+            → Bool.Reflects
+                (decide (
+                  (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
+                    <ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
+                  ∨ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).0
+                      ≡ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).0
+                    ∧ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）)).1
+                      ≤ᵖ (⇓ (to_lex· （ degree· (of_deg_lex· b) ， to_lex· (of_deg_lex· b) ）)).1))
+                (a
+                  ≤ᵖ⟬ Le.mk (λ (a a'' : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)).
+                    Prod.Lexᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+                      (⇓ (to_lex· （ degree· (of_deg_lex· a) ， to_lex· (of_deg_lex· a) ）))
+                      (⇓ (to_lex· （ degree· (of_deg_lex· a'') ， to_lex· (of_deg_lex· a'') ）))) ⟭
+                    b)
+        linear_order-reflects_decide a b =
+            RI
+              (Decidable.reflects_decide (
+                (⇓ (F a)).0 <ᵖ (⇓ (F b)).0
+                ∨ᵖ (⇓ (F a)).0 ≡ᵖ (⇓ (F b)).0 ∧ᵖ (⇓ (F a)).1 ≤ᵖ (⇓ (F b)).1))
+              (λ h. unfold ◌≤ᵖ◌ in G.1 (dec h), λ h. enc (G.0 unfold ◌≤ᵖ◌ in h))
+          where
+            F :
+                mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)
+                → Root.Lex (ℕ × Root.Lex (α →₀ ℕ))
+            F x = to_lex· （ degree· (of_deg_lex· x) ， to_lex· (of_deg_lex· x) ）
+
+            H : (x : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+                → of_lex· (F x) ≡ ⇓ (F x)
+            H x =
+                of_lex-to_lex （ degree· (of_deg_lex· x) ， to_lex· (of_deg_lex· x) ）
+                ∙ sym unfold DFunLike.coe Equiv.refl to_lex in refl
+
+            G : F a ≤ F b ↔ (
+                (⇓ (F a)).0 < (⇓ (F b)).0 ∨₁ (⇓ (F a)).0 ≡ (⇓ (F b)).0 × (⇓ (F a)).1 ≤ (⇓ (F b)).1)
+            G = rw (H a, H b) at (Prod.Lex.le_iff {x = F a} {y = F b})
+
+            RI : {c : Bool} {p q : Ω}
+                → El (Bool.Reflectsᵖ c p)
+                → (El p ↔ El q)
+                → El (Bool.Reflectsᵖ c q)
+            RI {c = false} {p} {q} h e =
+                let n : ¬ El p = dec h in let m : ¬ El q = λ x. n (e.1 x) in enc m
+            RI {c = true} h e = e.0 h
+
+    -- The linear order on `Finsupp`s obtained by the homogeneous lexicographic ordering.
+    instance abbrev pub linear_order {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
+        → LinearOrder (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+    linear_order {α} =
+        let T = Root.Lex (ℕ × Root.Lex (α →₀ ℕ)) in
+        let k : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ) → T =
+          λ f. to_lex· （ degree· (of_deg_lex· f) ， to_lex· (of_deg_lex· f) ） in
+        let inj : Injective k = Injective.fold λ f g e. of_deg_lex_inj.0 (to_lex_inj.0
+            (ap (λ (p : ℕ × Root.Lex (α →₀ ℕ)). p.1) (to_lex_inj.0 e))) in
         record {
-          to_bot = record { bot = 𝟘 };
-          bot_le' =
-              unfold law in
-              let instance cm = m.syn.coded in
-              let instance im = m.add_comm_monoid_syn in
-              λ a.
-                let this = le-add_right 𝟘 (⟦ AddEquiv.symm m.to_syn ⟧ a) in
-                simp (map-zero {M = σ →₀ ℕ} {N = m.syn.carrier} {F = (σ →₀ ℕ) ≃+ m.syn.carrier} _,
-                    AddEquiv.apply_symm_apply, zero-add {M = m.syn.carrier} _)
-                  at this;
+          to_partial_order = record {
+            to_preorder = record {
+              to_le = record { le = λ a b. Prod.Lexᵖ ◌<ᵖ◌ ◌≤ᵖ◌ (⇓ (k a)) (⇓ (k b)) };
+              to_lt = has_lt;
+              le_refl' = unfold ◌≤ᵖ◌ in λ x. le_refl {α = T} _;
+              le_trans' = unfold ◌≤ᵖ◌ in λ a b c h₁ h₂. le_trans {α = T} h₁ h₂;
+              lt_iff_le_not_ge' =
+                  unfold DFunLike.coe Equiv.refl DegLexᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
+                  λ a b. iff_by (eqv (
+                      lt_iff_le-not-ge {α = T} ⦃oα = PartialOrder-to_preorder⦄ {a = k a}
+                        {b = k b}));
+            };
+            le_antisymm' =
+                unfold ◌<ᵖ◌ ◌≤ᵖ◌ in
+                λ x y h₁ h₂. in_eq (Injective.unfold inj x y (le_antisymm {α = T} h₁ h₂));
+          };
+          to_min = record { min = λ a b. if k a ≤ᵖ k b then a else b };
+          to_max = record { max = λ a b. if k a ≤ᵖ k b then b else a };
+          to_ord = record {
+            compare =
+                λ a b. compare_lex (compare_on λ x. x.0) (compare_on λ x. x.1) (⇓ (k a)) (⇓ (k b));
+          };
+          le_total' =
+              unfold ◌≤ᵖ◌ in λ x y. or_elim (le_total {α = T} _ _) (λ h. in_left h) λ h. in_right h;
+          to_decidable_le = λ a b.
+              let p = ⇓ (k a) in
+              let q = ⇓ (k b) in
+              record {
+                decide = decide (p.0 <ᵖ q.0 ∨ᵖ p.0 ≡ᵖ q.0 ∧ᵖ p.1 ≤ᵖ q.1);
+                reflects_decide' = linear_order-reflects_decide a b;
+              };
+          to_decidable_eq = λ a b. record {
+            decide = decide (k a ≡ᵖ k b);
+            reflects_decide' = rw (← eqv (Injective.eq_iff inj {a = a} {b = b})) (
+                Decidable.reflects_decide _
+                  ⦃i = (Prod.Lex.linear_order ℕ (Root.Lex (α →₀ ℕ))).to_decidable_eq _ _⦄);
+          };
+          to_decidable_lt = λ a b.
+              let p = ⇓ (k a) in
+              let q = ⇓ (k b) in
+              record {
+                decide = decide (p.0 <ᵖ q.0 ∨ᵖ p.0 ≡ᵖ q.0 ∧ᵖ p.1 <ᵖ q.1);
+                reflects_decide' =
+                    unfold DFunLike.coe Equiv.refl of_lex to_lex in
+                    let lt =
+                      Iff.trans (lt_def {a = a} {b = b}) (Prod.Lex.lt_iff ⦃ltβ = has_lt_lex⦄) in
+                    let X : Ω = p.0 <ᵖ q.0 ∨ᵖ p.0 ≡ᵖ q.0 ∧ᵖ ◌<ᵖ◌ ⦃i = has_lt_lex⦄ p.1 q.1 in
+                    let h : El (◌<ᵖ◌ ⦃i = has_lt⦄ a b) ↔ El X =
+                      (λ t. enc (lt.0 t), λ t. lt.1 (dec t)) in
+                    rw (propext h) (Decidable.reflects_decide X);
+              };
+          min_def' = unfold ◌≤ᵖ◌ in λ _ _. in_refl;
+          max_def' = unfold ◌≤ᵖ◌ in λ _ _. in_refl;
+          compare_eq_compare_of_less_and_eq' = linear_order-compare-eq-compare_of_less_and_eq;
         }
 
-    pub bot-eq-zero :
-        ⊥ₒ ⦃botα = order_bot.to_bot⦄
-        ≡ 𝟘
-            ⦃i = (AddZeroClass.to_add_zero
-              ⦃i = AddMonoid.to_add_zero_class ⦃i = m.add_comm_monoid_syn.to_add_monoid⦄⦄).to_zero⦄
-    bot-eq-zero = refl
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+      pub le_iff : {x y : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
+          → x ≤ y
+            ↔ degree· (of_deg_lex· x) < degree· (of_deg_lex· y)
+              ∨₁ degree· (of_deg_lex· x) ≡ degree· (of_deg_lex· y)
+                × to_lex· (of_deg_lex· x) ≤ to_lex· (of_deg_lex· y)
+      le_iff =
+          (λ h.
+              or_elim (le_iff_eq-or-lt.0 h) (λ e. rw e (or_inr (refl, le_refl _)))
+                λ l. Or.imp (λ q. q) (λ p. (p.0, le_of_lt p.1)) (lt_iff.0 l),
+            λ h.
+              or_elim h (λ l. le_of_lt (lt_iff.1 (or_inl l)))
+                λ p.
+                  or_elim (le_iff_eq-or-lt.0 p.1)
+                    (λ e. le_of_eq (
+                      (EmbeddingLike.apply_eq_iff_eq of_deg_lex).0
+                        ((EmbeddingLike.apply_eq_iff_eq to_lex).0 e)))
+                    λ l. le_of_lt (lt_iff.1 (or_inr (p.0, l))))
 
-    pub zero-le : (a : m.syn.carrier)
-        → let instance cm = m.syn.coded in
-          let instance im = m.linear_order_syn in let instance im' = m.add_comm_monoid_syn in 𝟘 ≤ a
-    zero-le a = bot-le ⦃cα = m.syn.coded⦄ ⦃leα = _⦄ ⦃oα = order_bot⦄
+      instance pub is_ordered_cancel_add_monoid :
+          IsOrderedCancelAddMonoid (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+      is_ordered_cancel_add_monoid =
+          IsOrderedCancelAddMonoid.mk
+            ⦃to_is_ordered_add_monoid = IsOrderedAddMonoid.mk
+              (λ a b h c. rw (add_comm a c, add_comm b c) (m a b h c)) m⦄
+            k λ a b c h. k a b c (rw (add_comm b a, add_comm c a) at h)
+        where
+          dg : (x y : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+              → degree· (of_deg_lex· (x + y)) ≡ degree· (of_deg_lex· x) + degree· (of_deg_lex· y)
+          dg x y =
+              unfold DFunLike.coe Equiv.refl of_deg_lex in
+              map-add (degree {σ = α} {R = ℕ}) (of_deg_lex· x) (of_deg_lex· y)
 
-    pub eq-zero_iff : {a : m.syn.carrier}
-        → let instance im = m.add_comm_monoid_syn in
-          let instance cm = m.syn.coded in let instance im' = m.linear_order_syn in a ≡ 𝟘 ↔ a ≤ 𝟘
-    eq-zero_iff =
-        let instance c = m.syn.coded in
-        let instance l = m.linear_order_syn in let instance o = order_bot in eq-bot_iff
+          lx : (x y : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+              → to_lex· (of_deg_lex· (x + y)) ≡ to_lex· (of_deg_lex· x) + to_lex· (of_deg_lex· y)
+          lx x y = unfold DFunLike.coe Equiv.refl of_deg_lex to_lex in refl
 
-    pub to_syn-eq-zero_iff : (a : σ →₀ ℕ)
-        → let instance im = m.add_comm_monoid_syn in
-          let instance cm = m.syn.coded in ⟦ m.to_syn ⟧ a ≡ 𝟘 ↔ a ≡ 𝟘
-    to_syn-eq-zero_iff a =
-        let instance code₁ = m.syn.coded in
-        let instance iσ = MonomialOrder.add_comm_monoid_syn m in AddEquiv.map-eq-zero_iff m.to_syn
+          m : (a b : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+              → a ≤ b
+              → (c : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)) → c + a ≤ c + b
+          m a b h c = le_iff.1 (
+              or_elim (le_iff.0 h) (λ l. or_inl (rw (dg c a, dg c b) (Nat.add-lt-add_iff_left.1 l)))
+                λ (e, l). or_inr (rw (dg c a, dg c b, e) refl,
+                  rw (lx c a, lx c b)
+                    (mathlib.Data.Finsupp.Lex.Finsupp.Lex.is_ordered_cancel_add_monoid.to_is_ordered_add_monoid.add_le_add_right'
+                      _ _ l _)))
 
-    pub to_syn-lt_iff_ne-zero : {a : m.syn.carrier}
-        → let instance cm = m.syn.coded in
-          let instance im = m.linear_order_syn in
-          let instance im' = m.add_comm_monoid_syn in 𝟘 < a ↔ a ≢ 𝟘
-    to_syn-lt_iff_ne-zero =
-        bot-lt_iff_ne-bot ⦃cα = m.syn.coded⦄
-          ⦃oα = (MonomialOrder.linear_order_syn m).to_partial_order⦄ ⦃oα' = order_bot⦄
+          k : (a b c : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+              → a + b ≤ a + c
+              → b ≤ c
+          k a b c h = le_iff.1 (
+              or_elim (le_iff.0 h)
+                (λ l. or_inl (Nat.add-lt-add_iff_left.0 (rw (dg a b, dg a c) at l)))
+                λ (e, l). or_inr (Nat.add_left_cancel (rw (dg a b, dg a c) at e),
+                  mathlib.Data.Finsupp.Lex.Finsupp.Lex.is_ordered_cancel_add_monoid.le_of_add_le_add_left'
+                    _ _ _ (rw (lx a b, lx a c) at l)))
 
-    pub to_syn-StrictMono :
-        let instance cm = m.syn.coded in
-        let instance im = m.linear_order_syn in StrictMono ⟦ m.to_syn ⟧
-    to_syn-StrictMono =
-        let instance cm = m.syn.coded in
-        let instance iσ = MonomialOrder.linear_order_syn m in
-        Monotone.StrictMono-of_Injective m.to_syn_monotone' (AddEquiv.injective ⦃addN = _⦄ m.to_syn)
+      pub single-StrictAnti :
+          StrictAnti {β = mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
+            λ (a : α). to_deg_lex· (single a 1)
+      single-StrictAnti = StrictAnti.fold λ a b h. lt_iff.1 (
+          rw (of_deg_lex-to_deg_lex (single {M = ℕ} a 1),
+              of_deg_lex-to_deg_lex (single {M = ℕ} b 1), degree-single {R = ℕ} a 1,
+              degree-single {R = ℕ} b 1)
+            (or_inr (refl, Lex.single-lt_iff.1 h)))
 
-    pub to_with_bot_syn_apply_bot : let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ ⊥ₒ ≡ ⊥ₒ
-    unfolding AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr to_with_bot_syn WithBot.map
-    to_with_bot_syn_apply_bot = refl
+      pub single-Antitone :
+          Antitone {β = mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)}
+            λ (a : α). to_deg_lex· (single a 1)
+      single-Antitone = search (single-StrictAnti, StrictAnti.antitone)
 
-    pub to_with_bot_syn_symm_apply_bot :
-        let instance im = m.add_comm_monoid_syn in
-        let instance cm = m.syn.coded in ⟦ AddEquiv.symm to_with_bot_syn ⟧ ⊥ₒ ≡ ⊥ₒ
-    unfolding AddEquiv.symm AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr
-        to_with_bot_syn WithBot.map
-    to_with_bot_syn_symm_apply_bot = refl
+      pub single-lt_iff :
+          {a b : α} → to_deg_lex· (single b (ℕ# 1)) < to_deg_lex· (single a 1) ↔ a < b
+      single-lt_iff = StrictAnti.lt_iff_gt single-StrictAnti
 
-    pub to_with_bot_syn_apply_eq-bot_iff : (a : WithBot (σ →₀ ℕ))
-        → let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ a ≡ ⊥ₒ ↔ a ≡ ⊥ₒ
-    unfolding to_with_bot_syn
-    to_with_bot_syn_apply_eq-bot_iff a =
-        rw AddEquiv.with_bot_congr_apply (WithBot.map-eq-bot_iff ⦃cβ = m.syn.coded⦄)
+      pub single-le_iff :
+          {a b : α} → to_deg_lex· (single b (ℕ# 1)) ≤ to_deg_lex· (single a 1) ↔ a ≤ b
+      single-le_iff = StrictAnti.le_iff_ge single-StrictAnti
 
-    pub to_with_bot_syn_apply_le-bot_iff : (a : WithBot (σ →₀ ℕ))
-        → let instance cm = m.syn.coded in
-          let instance im = m.linear_order_syn in ⟦ to_with_bot_syn ⟧ a ≤ ⊥ₒ ↔ a ≡ ⊥ₒ
-    to_with_bot_syn_apply_le-bot_iff a =
-        let instance cm = m.syn.coded in
-        let instance iσ = MonomialOrder.linear_order_syn m in
-        Iff.trans le-bot_iff (to_with_bot_syn_apply_eq-bot_iff a)
+      pub Monotone-degree :
+          Monotone λ (x : mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ)).
+            degree· (of_deg_lex· x)
+      Monotone-degree = Monotone.fold λ a b h. or_elim (le_iff.0 h) le_of_lt λ h2. le_of_eq h2.0
 
-    pub to_with_bot_syn_apply_coe : (a : σ →₀ ℕ)
-        → let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ (↑⊥ a) ≡ ↑⊥ (⟦ m.to_syn ⟧ a)
-    unfolding AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr to_with_bot_syn WithBot.map
-        WithBot.some
-    to_with_bot_syn_apply_coe a = refl
+      instance abbrev pub order_bot :
+          OrderBot (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+      order_bot = record {
+        to_bot = record { bot = to_deg_lex· 𝟘 };
+        bot_le' =
+            unfold DFunLike.coe Equiv.refl of_deg_lex to_deg_lex to_lex in
+            λ x. le_iff.1 (
+              or_elim (eq-zero-or-pos (degree· (of_deg_lex· x)))
+                (λ h. or_inr (map-zero {M = α →₀ ℕ} {N = ℕ} {F = (α →₀ ℕ) →+ ℕ} degree ∙ sym h,
+                  bot-le ⦃cα = Root.Lex.coded {α = α →₀ ℕ}⦄ ⦃leα = _⦄))
+                λ h. or_inl (rw (map-zero {M = α →₀ ℕ} {N = ℕ} {F = (α →₀ ℕ) →+ ℕ} degree) h));
+      }
 
-    pub bot-lt-to_with_bot_syn_apply_iff : (a : WithBot (σ →₀ ℕ))
-        → let instance cm = m.syn.coded in
-          let instance im = m.linear_order_syn in ⊥ₒ < ⟦ to_with_bot_syn ⟧ a ↔ ⊥ₒ < a
-    bot-lt-to_with_bot_syn_apply_iff a =
-        let instance cm = m.syn.coded in
-        let instance iσ = MonomialOrder.linear_order_syn m in
-        Iff.trans bot-lt_iff_ne-bot
-          (Iff.trans (Iff.not (to_with_bot_syn_apply_eq-bot_iff a)) (Iff.symm bot-lt_iff_ne-bot))
+      instance pub well_founded_lt : ⦃wfgα : WellFoundedGt α⦄
+          → WellFoundedLt (mathlib.Data.Finsupp.MonomialOrder.DegLex.DegLex (α →₀ ℕ))
+      unfolding DFunLike.coe Equiv.refl of_deg_lex ◌<ᵖ◌
+      well_founded_lt = well_founded WellFounded.gt WellFounded.lt Nat.not-lt-zero
 
-    pub to_with_bot_syn_symm_apply_eq-bot : (a : WithBot m.syn.carrier)
-        → let instance im = m.add_comm_monoid_syn in
-          let instance cm = m.syn.coded in ⟦ AddEquiv.symm to_with_bot_syn ⟧ a ≡ ⊥ₒ ↔ a ≡ ⊥ₒ
-    unfolding to_with_bot_syn
-    to_with_bot_syn_symm_apply_eq-bot a =
-        rw (AddEquiv.with_bot_congr_symm, AddEquiv.with_bot_congr_apply)
-          (WithBot.map-eq-bot_iff ⦃cα = m.syn.coded⦄)
+  from DegLex use
+      has_lt as DegLex-has_lt, is_strict_order as DegLex-is_strict_order,
+      linear_order as DegLex-linear_order,
+      is_ordered_cancel_add_monoid as DegLex-is_ordered_cancel_add_monoid,
+      order_bot as DegLex-order_bot, well_founded_lt as DegLex-well_founded_lt
 
-    pub to_with_bot_syn_apply : (a : WithBot (σ →₀ ℕ))
-        → let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ a ≡ WithBot.map ⟦ m.to_syn ⟧ a
-    unfolding AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr to_with_bot_syn WithBot.map
-    to_with_bot_syn_apply a = refl
-
-pub mod Lex where
-  instance pub is_ordered_cancel_add_monoid {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-      ⦃mN : AddCommMonoid N⦄ ⦃oN : PartialOrder N⦄ ⦃ocamN : IsOrderedCancelAddMonoid N⦄
-      → IsOrderedCancelAddMonoid (Lex (α →₀ N))
-  is_ordered_cancel_add_monoid = Finsupp.Lex.is_ordered_cancel_add_monoid
-
-pub from Lex use is_ordered_cancel_add_monoid as Lex-is_ordered_cancel_add_monoid
+pub from Finsupp.DegLex use
+    has_lt as Finsupp-DegLex-has_lt, is_strict_order as Finsupp-DegLex-is_strict_order,
+    linear_order as Finsupp-DegLex-linear_order,
+    is_ordered_cancel_add_monoid as Finsupp-DegLex-is_ordered_cancel_add_monoid,
+    order_bot as Finsupp-DegLex-order_bot, well_founded_lt as Finsupp-DegLex-well_founded_lt
 
 pub mod MonomialOrder where
-  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ ⦃oσ : LinearOrder σ⦄ where
-    -- The lexicographic order on `σ →₀ ℕ`, as a `MonomialOrder`
-    unfoldable pub lex : ⦃wfgσ : WellFoundedGt σ⦄ → MonomialOrder {ℓ, ℓ} σ
+  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ ⦃oσ : LinearOrder σ⦄ ⦃wfgσ : WellFoundedGt σ⦄ where
+    -- The deg-lexicographic order on `σ →₀ ℕ`, as a `MonomialOrder`
+    unfoldable pub deg_lex : MonomialOrder {ℓ, ℓ} σ
     unfolding DFunLike.coe
-    lex =
-        of_defaults (Lex (σ →₀ ℕ)) Lex.add_comm_monoid Finsupp.Lex.linear_order
+    deg_lex =
+        of_defaults (DegLex (σ →₀ ℕ)) DegLex.add_comm_monoid Finsupp.DegLex.linear_order
           IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
-          (record { to_equiv = to_lex; map_add'' = recode (to_lex-add {α = σ →₀ ℕ}) })
-          Finsupp.to_lex-Monotone Finsupp.Lex.well_founded_lt
+          (record { to_equiv = to_deg_lex; map_add'' = recode (to_deg_lex-add {α = σ →₀ ℕ}) })
+          (Monotone.fold λ a b h.
+            (Finsupp.DegLex.le_iff {x = to_deg_lex· a} {y = to_deg_lex· b}).1 (
+              simp of_deg_lex-to_deg_lex (
+                by_em (Finsupp.degree· a < Finsupp.degree· b) or_inl λ n.
+                  or_inr
+                    (le_antisymm (Monotone.unfold (Finsupp.degree_mono {R = ℕ}) a b h) (not-lt.0 n),
+                      Monotone.unfold Finsupp.to_lex-Monotone a b h))))
+          Finsupp.DegLex.well_founded_lt
 
-    pub lex-le_iff : ⦃wfgσ : WellFoundedGt σ⦄ {c d : σ →₀ ℕ}
-        → let instance cwfgσ = lex.syn.coded in
-          let instance i = lex.linear_order_syn in
-          ⟦ lex.to_syn ⟧ c ≤ ⟦ lex.to_syn ⟧ d ↔ to_lex· c ≤ to_lex· d
-    unfolding DFunLike.coe lex to_lex
-    lex-le_iff = Iff.rfl
+    pub deg_lex-le_iff : {a b : σ →₀ ℕ}
+        → let instance cwfgσ = deg_lex.syn.coded in
+          let instance i = deg_lex.linear_order_syn in
+          ⟦ deg_lex.to_syn ⟧ a ≤ ⟦ deg_lex.to_syn ⟧ b ↔ to_deg_lex· a ≤ to_deg_lex· b
+    unfolding DFunLike.coe DegLex DegLex.coded deg_lex to_deg_lex
+    deg_lex-le_iff = Iff.rfl
 
-    pub lex-lt_iff : ⦃wfgσ : WellFoundedGt σ⦄ {c d : σ →₀ ℕ}
-        → let instance cwfgσ = lex.syn.coded in
-          let instance i = lex.linear_order_syn in
-          ⟦ lex.to_syn ⟧ c < ⟦ lex.to_syn ⟧ d ↔ to_lex· c < to_lex· d
-    unfolding DFunLike.coe lex to_lex
-    lex-lt_iff = Iff.rfl
+    pub deg_lex-lt_iff : {a b : σ →₀ ℕ}
+        → let instance cwfgσ = deg_lex.syn.coded in
+          let instance i = deg_lex.linear_order_syn in
+          ⟦ deg_lex.to_syn ⟧ a < ⟦ deg_lex.to_syn ⟧ b ↔ to_deg_lex· a < to_deg_lex· b
+    unfolding DFunLike.coe deg_lex
+    deg_lex-lt_iff = Iff.rfl
 
-    pub lex-lt_iff_of_Unique : ⦃uqσ : Unique σ⦄ {c d : σ →₀ ℕ}
-        → let instance cuqσ = lex.syn.coded in
-          let instance i = lex.linear_order_syn in
-          ⟦ lex.to_syn ⟧ c < ⟦ lex.to_syn ⟧ d ↔ ⟦ c ⟧ default < ⟦ d ⟧ default
-    unfolding DFunLike.coe Equiv.refl of_lex to_lex
-    lex-lt_iff_of_Unique = Iff.trans lex-lt_iff Finsupp.Lex.lt_iff_of_Unique
+    pub deg_lex-single-le_iff : {a b : σ}
+        → let instance cwfgσ = deg_lex.syn.coded in
+          let instance i = deg_lex.linear_order_syn in
+          ⟦ deg_lex.to_syn ⟧ (Finsupp.single a 1) ≤ ⟦ deg_lex.to_syn ⟧ (Finsupp.single b 1) ↔ b ≤ a
+    deg_lex-single-le_iff = Iff.trans deg_lex-le_iff Finsupp.DegLex.single-le_iff
 
-    pub lex-le_iff_of_Unique : ⦃uqσ : Unique σ⦄ {c d : σ →₀ ℕ}
-        → let instance cuqσ = lex.syn.coded in
-          let instance i = lex.linear_order_syn in
-          ⟦ lex.to_syn ⟧ c ≤ ⟦ lex.to_syn ⟧ d ↔ ⟦ c ⟧ default ≤ ⟦ d ⟧ default
-    unfolding DFunLike.coe Equiv.refl of_lex to_lex
-    lex-le_iff_of_Unique = Iff.trans lex-le_iff Finsupp.Lex.le_iff_of_Unique
+    pub deg_lex-single-lt_iff : {a b : σ}
+        → let instance cwfgσ = deg_lex.syn.coded in
+          let instance i = deg_lex.linear_order_syn in
+          ⟦ deg_lex.to_syn ⟧ (Finsupp.single a 1) < ⟦ deg_lex.to_syn ⟧ (Finsupp.single b 1) ↔ b < a
+    deg_lex-single-lt_iff = Iff.trans deg_lex-lt_iff Finsupp.DegLex.single-lt_iff
 
 -- ── rulesets
-pub ruleset simps = (MonomialOrder.to_with_bot_syn_apply_bot,
-    MonomialOrder.to_with_bot_syn_apply_eq-bot_iff, MonomialOrder.bot-lt-to_with_bot_syn_apply_iff,
-    MonomialOrder.to_with_bot_syn_symm_apply_bot, MonomialOrder.to_with_bot_syn_apply_coe,
-    MonomialOrder.zero-le, MonomialOrder.to_with_bot_syn_symm_apply_eq-bot)
-
-pub ruleset unmarked = (MonomialOrder-well_founded_lt_syn, MonomialOrder.order_bot,
-    MonomialOrder-is_ordered_add_monoid_syn, MonomialOrder.syn-add_cancel_comm_monoid,
-    MonomialOrder.is_ordered_cancel_add_monoid_syn)
+pub ruleset simps = (DegLex.exists_iff, DegLex.forall_iff, of_deg_lex_symm_eq, to_deg_lex_symm_eq,
+    of_deg_lex-to_deg_lex, to_deg_lex-of_deg_lex)

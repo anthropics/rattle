@@ -1,296 +1,122 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A crate's text, as it was compiled. What its macros wrote counts as more files, after the modules' own.
+//! Contracts and goals take the target as an instance. What is checked for just the build's target gives that one.
 
-ghost { from Rattle.std.specs.Collections.BTree use entries, values };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.antt.specs.Term use term_of };
+ghost { from Rattle.prover.specs.Verdict use for_the_build };
 
-use crate::Computed;
-use antt::Location;
-use base::{ItemId, Name, SourceFile, Span, checked};
-use expansion::Binding;
-use resolve::Expansion;
-use std::collections::BTreeMap;
-use std::sync::Arc;
-use syntax::{KeptItem, ParsedFile};
+use crate::contracts::owed::is_declaration;
+use crate::headers::crate_attribute;
+use crate::{Crate, Error};
+use antt::{Location, Module, Signature, SubtermsMut, Term};
+use base::{ItemPath, Name};
+use quote::cite;
+use std::collections::BTreeSet;
+use std::mem::replace;
 
-/// A location's file is an index into `files`.
-#[derive(Drop)]
-pub struct Crate<'a> {
-    pub(crate) name: &'a str,
-    pub(crate) computed: Computed,
-    files: Vec<File>,
-    /// The file of each module, and of each expansion outside a body.
-    numbers: BTreeMap<ItemId, u32>,
-    /// A function whose body calls a macro has a second file, in which those calls are replaced.
-    bodies: BTreeMap<ItemId, u32>,
-    ghost has_bodies: { All (λ number. number < length files) (values (entries bodies)) },
+const IN_SOURCE: &str =
+    "the type of a ghost member or of a model's values can't name `usize_bits`, or cite a spec whose file takes the target; a trait can have a member for the width";
+
+const IN_A_FILE: &str =
+    "this needs the target, so start the file with these lines, keeping its own levels. NAME is the last name of its module, such as `specs` for specs/Lib.antt or `invariants` for proofs/Invariants.antt:\n    from RattleGenerated.Prelude use ThisTarget\n    mod NAME ⦃this_target : ThisTarget⦄ where";
+
+/// Every target that a crate can list so far has 64 bits, and the link checks that.
+#[never_panics]
+pub fn are_listed(source: &Crate<'_>) -> bool {
+    matches!(source.file(0), Some(root) if crate_attribute(root.parsed().file(), "targets").is_some())
 }
 
-#[derive(Drop)]
-pub(crate) struct File {
-    id: ItemId,
-    parsed: Arc<ParsedFile>,
-    items: Vec<(ItemId, KeptItem)>,
-    expansion: Option<Expansion>,
-    /// For each line of an expansion, the line of a module that led to it.
-    lines: Vec<usize>,
+/// The term may have no `Term::Local`, since this adds a binder around it.
+#[never_panics]
+pub fn for_the_build<level l>(term: Term) -> Term
+    logic l
+    ensures { term_of result ≡ (for_the_build {l}) (term_of term) }
+{
+    let target = cite("RattleLanguage", "Target", "x86_64");
+    let instance = cite("RattleGlue", "Linking", "targeting").apply(target);
+    Term::LetInstance(Box::new(instance), Box::new(term))
 }
 
-impl<'a> Crate<'a> {
-    ghost { from Rattle.prover.specs.Internal.Files use AreIn, IsIn };
-
-    #[never_panics]
-    pub fn new(name: &'a str, computed: Computed) -> Self {
-        Crate {
-            name,
-            computed,
-            files: Vec::new(),
-            numbers: BTreeMap::new(),
-            bodies: BTreeMap::new(),
-        }
+#[never_panics]
+pub fn all_for_the_build(module: &mut Module) {
+    for mut it in module.take_definitions() {
+        it.ty = for_the_build(replace(&mut it.ty, Term::Number(0)));
+        it.body = for_the_build(replace(&mut it.body, Term::Number(0)));
+        module.add(it);
     }
+}
 
-    /// The root comes first.
-    #[never_panics]
-    pub fn add_module(
-        &mut self,
-        id: ItemId,
-        parsed: Arc<ParsedFile>,
-        items: Vec<(ItemId, KeptItem)>,
-    ) {
-        self.numbers.insert(id, self.file_count());
-        self.files.push(File {
-            id,
-            parsed,
-            items,
-            expansion: None,
-            lines: Vec::new(),
-        });
-    }
+/// For MIR, since a program's code is gathered with no target.
+#[never_panics]
+pub fn define_without(module: &mut Module, name: &str, ty: Term, body: Term, at: Option<Location>) {
+    let mut signature = Signature::plain();
+    signature.leave_out_instance();
+    module.set_signature(signature);
+    module.define(name, ty, body, at);
+    module.set_signature(Signature::plain());
+}
 
-    /// It comes after the file that led to it.
-    #[never_panics]
-    pub fn add_expansion(&mut self, expansion: Expansion, items: Vec<(ItemId, KeptItem)>) {
-        self.numbers.insert(expansion.id, self.file_count());
-        self.push(expansion, items);
-    }
-
-    /// Its id is its function's.
-    #[never_panics]
-    pub fn add_body(&mut self, expansion: Expansion) {
-        let (id, number) = (expansion.id, self.file_count());
-        self.push(expansion, Vec::new());
-        self.bodies.insert(id, number);
-    }
-
-    #[never_panics]
-    fn push(&mut self, expansion: Expansion, items: Vec<(ItemId, KeptItem)>)
-        ensures files { length self.new.files ≡ length self.old.files + 1 }
-        ensures bodies { self.new.bodies ≡ self.old.bodies }
-    {
-        let (parsed, lines) = (expansion.file.clone(), self.lines_of(&expansion));
-        self.files.push(File {
-            id: expansion.id,
-            parsed,
-            items,
-            expansion: Some(expansion),
-            lines,
-        });
-    }
-
-    #[never_panics]
-    pub fn file_count(&self) -> u32
-        ensures { result ≡ length self.now.files }
-    {
-        checked::to_u32(self.files.len())
-    }
-
-    #[never_panics]
-    pub(crate) fn file(&self, number: u32) -> Option<&File> {
-        self.files.get(number as usize)
-    }
-
-    #[never_panics]
-    pub(crate) fn file_at(&self, number: u32) -> &File
-        requires { number < length self.now.files }
-    {
-        &self.files[number as usize]
-    }
-
-    #[never_panics]
-    pub(crate) fn no_locations(&self) -> BTreeMap<ItemId, Location>
-        ensures { AreIn self.now result }
-    {
-        BTreeMap::new()
-    }
-
-    #[never_panics]
-    pub(crate) fn find_in(
-        &self,
-        locations: &BTreeMap<ItemId, Location>,
-        id: ItemId,
-    ) -> Option<Location>
-        requires { AreIn self.now locations.now }
-        ensures { IfSome result (IsIn self.now) }
-    {
-        Some(*locations.get(&id)?)
-    }
-
-    #[never_panics]
-    pub(crate) fn add_to(
-        &self,
-        locations: &mut BTreeMap<ItemId, Location>,
-        id: ItemId,
-        location: Location,
-    )
-        requires all { AreIn self.now locations.old }
-        requires location { IsIn self.now location }
-        ensures { AreIn self.now locations.new }
-    {
-        locations.insert(id, location);
-    }
-
-    /// The file that the spans of a function's body are in.
-    #[never_panics]
-    pub(crate) fn file_of_body(&self, function: ItemId, header: Location) -> u32
-        ensures { header.file < length self.now.files → result < length self.now.files }
-    {
-        match self.bodies.get(&function) {
-            Some(number) => *number,
-            None => header.file(),
-        }
-    }
-
-    #[never_panics]
-    pub(crate) fn items(&self) -> Vec<resolve::Location<'_>>
-        ensures { All (λ it. it.file < length self.now.files) result }
-    {
-        let mut all = Vec::new();
-        for file in 0..self.files.len() {
-            for (id, written) in &self.files[file].items {
-                let (id, item) = (*id, written.item());
-                all.push(resolve::Location {
-                    id,
-                    file,
-                    source: self.files[file].id,
-                    item,
-                    origin: written.borrowed(),
-                });
+/// Specs cite a crate's `types`, so a definition there takes the target only if it cites one that does. That is
+/// the head and the name of a type with a public field of another crate's type.
+#[never_panics]
+pub fn where_needed(krate: &str, mut types: Module) -> Module {
+    let own = statements::Library::Values.path(krate);
+    let (mut definitions, mut taking) = (types.take_definitions(), BTreeSet::new());
+    loop {
+        let before = taking.len();
+        for it in &mut definitions {
+            if needs_it(&mut it.body, &own, &taking) {
+                taking.insert(it.name.clone());
             }
         }
-        all
+        if taking.len() == before {
+            break;
+        }
     }
 
-    #[never_panics]
-    pub(crate) fn has_bindings(&self) -> bool {
-        self.files.iter().any(
-            |file| matches!(&file.expansion, Some(it) if !it.origins.bindings().is_empty()),
-        )
+    statements::take_target(&mut types);
+    for mut it in definitions {
+        if !taking.contains(&it.name) {
+            it.signature.leave_out_instance();
+        }
+        types.add(it);
     }
+    types
+}
 
-    /// Those of the antt text that this location starts in. A later expansion may have copied that text.
-    #[never_panics]
-    pub(crate) fn bindings_at(&self, mut location: Location) -> Vec<Binding> {
-        let mut found = Vec::new();
-        while found.is_empty()
-            && let Some(file) = self.file(location.file())
-            && let Some(expansion) = &file.expansion
-            && let Some(outer) = self.place_in_parent(expansion, location.span())
+#[never_panics]
+fn needs_it(term: &mut Term, own: &ItemPath, taking: &BTreeSet<Name>) -> bool {
+    let mut subterms = SubtermsMut::of(term);
+    while let Some(subterm) = subterms.next() {
+        if let Term::Global(path, name) | Term::GlobalAt(path, name, _) = &*subterm {
+            let is_contract = matches!(path.names().last(), Some(it) if it.as_str() == "contracts");
+            if is_contract && !is_declaration(name) || *path == *own && taking.contains(name) {
+                return true;
+            }
+        }
+        subterms.enter(subterm);
+    }
+    false
+}
+
+/// Says once for each file what to add. Its other errors of this kind have the same cause.
+#[never_panics]
+pub fn explain(errors: Vec<Error>, source: &Crate<'_>) -> Vec<Error> {
+    let (mut explained, mut told) = (Vec::new(), Vec::new());
+    for error in errors {
+        if let Error::Antt(antt::Error::Rejected { location, message }) = &error
+            && message.contains("ThisTarget`, is left out, and no instance in scope fits")
         {
-            for binding in expansion.origins.bindings() {
-                if matches!(location.span().start().checked_sub(binding.span.start()), Some(offset) if offset < binding.span.len())
-                {
-                    found.push(binding.clone());
-                }
+            if location.file() < source.file_count() {
+                explained.push(Error::NoRule(*location, String::from(IN_SOURCE)));
+            } else if !told.contains(&location.file()) {
+                told.push(location.file());
+                explained.push(Error::NoRule(*location, String::from(IN_A_FILE)));
             }
-            location = outer;
-        }
-        found
-    }
-
-    /// The item that led to this file, if it is an expansion.
-    #[never_panics]
-    pub(crate) fn origin_of(&self, number: u32) -> Option<Location> {
-        let expansion = self.file(number)?.expansion.as_ref()?;
-        let parent = *self.numbers.get(&expansion.parent)?;
-        Some(Location::new(parent, expansion.span))
-    }
-
-    #[never_panics]
-    fn place_in_parent(&self, expansion: &Expansion, span: Span) -> Option<Location> {
-        let parent = *self.numbers.get(&expansion.parent)?;
-        Some(Location::new(parent, expansion.place(span)))
-    }
-
-    // The rest is only for messages.
-
-    /// Moves a location in an expansion to the module that led to it.
-    #[never_panics]
-    pub fn place(&self, mut location: Location) -> Location {
-        while let Some(file) = self.file(location.file())
-            && let Some(expansion) = &file.expansion
-            && let Some(outer) = self.place_in_parent(expansion, location.span())
-        {
-            location = outer;
-        }
-        location
-    }
-
-    #[never_panics]
-    fn lines_of(&self, expansion: &Expansion) -> Vec<usize> {
-        let text = expansion.file.source().as_str().as_bytes();
-        let (mut lines, mut last, mut line) = (Vec::new(), None, 0);
-        for end in 0..=text.len() {
-            if end < text.len() && text[end] != b'\n' {
-                continue;
-            }
-            let outer = self.place_in_parent(expansion, Span::new(end as u32, 0));
-            if outer != last {
-                last = outer;
-                line = outer.and_then(|it| self.line_at(it)).unwrap_or(0);
-            }
-            lines.push(line);
-        }
-        lines
-    }
-
-    #[never_panics]
-    fn line_at(&self, location: Location) -> Option<usize> {
-        let placed = self.place(location);
-        Some(self.file(placed.file())?.source().line(0, placed.span()))
-    }
-}
-
-impl File {
-    #[never_panics]
-    pub(crate) fn parsed(&self) -> &ParsedFile {
-        &self.parsed
-    }
-
-    #[never_panics]
-    pub(crate) fn source(&self) -> &SourceFile {
-        self.parsed.source()
-    }
-
-    #[never_panics]
-    pub fn input(&self) -> syntax::Input<'_> {
-        self.parsed.file().input()
-    }
-
-    #[never_panics]
-    pub(crate) fn lines(&self) -> &[usize] {
-        &self.lines
-    }
-
-    /// Each macro that a body calls, and what it wrote. A body's file is one with no items.
-    #[never_panics]
-    pub(crate) fn macros(&self) -> &[(Name, Span)] {
-        match &self.expansion {
-            Some(expansion) if self.items.is_empty() => expansion.origins.macros(),
-            _ => &[],
+        } else {
+            explained.push(error);
         }
     }
+    explained
 }

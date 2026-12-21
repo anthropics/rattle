@@ -1,24 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds of each result of a closure holds of the vector that collects them.
-from Rattle.core.specs.Lemmas.Traits.Iterator use collects_all
-from Rattle.core.specs.Traits.Iterator use Collects, Drains, Mapping, Maps, Pushes, Steps
-from RattleLemmas.Proofs.Quantifiers use All-cons, All-nil
+-- Removing a vector's repeats adds no element.
+from Rattle.alloc.specs.Lists use dedup_onto
+from RattleLemmas.Proofs.Quantifiers use All-head, All-push, All-tail
 from RattleLemmas.Quantifiers use All
-from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use ◌≡◌
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
 
-mod _ {ℓ} {S A B F : Type 0} (steps : Steps {ℓ} S A) (post : F → A → B → F → Type ℓ)
-    (P : B → Type 0) (each : (f : F) (x : A) (y : B) (next : F) → post f x y next → P y) where
-  All-drained : (source : Mapping S F) (ys : List B) → Drains (Maps steps post) source ys → All P ys
-  All-drained _ [] _ = All-nil P
-  All-drained source (y ∷ ys) (next, (x, _, gave), rest) =
-      All-cons P y ys (each source.function x y next.function gave) (All-drained next ys rest)
+mod _ {A : Type 0} (eq : A → A → Bool) (P : A → Type 0) where
+  All-pushed_unless : (is_repeat : Bool) (kept : List A) (x : A)
+      → All P kept
+      → P x
+      → All P (cond is_repeat kept (kept ++ x ∷ []))
+  All-pushed_unless true _ _ all _ = all
+  All-pushed_unless false kept x all holds = All-push P kept x all holds
 
-  pub All-collected : (source : Mapping S F) (ys : List B)
-      → Collects Pushes (Maps steps post) (λ it. it ≡ some []) source ys
-      → All P ys
-  All-collected source ys collects =
-      All-drained source ys (collects_all (Maps steps post) source ys collects)
+  pub All-dedup_onto : (xs kept : List A) → All P kept → All P xs → All P (dedup_onto eq kept xs)
+  All-dedup_onto [] _ so_far _ = so_far
+  All-dedup_onto (x ∷ rest) kept so_far all =
+      All-dedup_onto rest _ (All-pushed_unless _ kept x so_far (All-head P x rest all))
+        (All-tail P x rest all)

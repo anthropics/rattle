@@ -1,73 +1,278 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which operand of an operation can be a spill slot.
+//! What the passes over Low ask of x86-64.
 
-use low_func::target::Fold;
-use machine::{Size, Width};
-use support::word;
-use wide_low::Loc;
-use x64::{AluOp, Op, Rm, UnaryOp, Xm};
-use x64_support::imm_width;
+#![targets("x86_64-linux")]
+#![total]
 
-fn read(rm: Rm) -> Fold {
-    if let Rm::Reg { reg } = rm {
-        let loc = Loc::Gpr { reg };
-        return Fold::Read { loc };
+mod bit_ops;
+mod fold;
+mod long;
+mod operands;
+mod ops;
+mod regs;
+mod rename;
+
+ghost { from Rattle.wide_x64_low.specs.Low use x64 };
+ghost { use Rattle.x64_machine.specs.Named };
+
+use low_func::regs::Locs;
+use low_func::rename::Renaming;
+use low_func::target::{Asks, Constant, Fold, Machine, Odds};
+use low_pairs::{Paired, Pairs};
+use machine::{Reg, Width};
+use wide_x64_low::FIRST_VIRTUAL;
+use x64::{AluOp, Cond, Imm, Mem, Op, RSP, Rm, Xm};
+use x64_convention::KEPT;
+
+pub struct X64;
+
+impl Machine for X64 {
+    type Op = Op;
+
+    type Cond = Cond;
+
+    ghost target = { x64 };
+
+    ghost op_reads = { Named.op_reads };
+
+    ghost op_writes = { Named.op_writes };
+
+    fn first_virtual() -> u32 {
+        FIRST_VIRTUAL
     }
-    Fold::None
+
+    fn stack_pointer() -> Reg {
+        RSP
+    }
+
+    fn kept() -> &'static [u32] {
+        &KEPT
+    }
+
+    fn is_kept(n: u32) -> bool {
+        x64_convention::is_kept(n)
+    }
+
+    /// With the stack pointer, the numbers from 16 to 31, which name no register.
+    fn reserved() -> u64 {
+        0xffff_0000_ffff_0000 | 1 << RSP.n
+    }
+
+    fn reads(op: Op, out: &mut Locs) {
+        regs::op_reads(op, out);
+    }
+
+    fn writes(op: Op, out: &mut Locs) {
+        regs::op_writes(op, out);
+    }
+
+    fn renamed(op: Op, names: &Renaming) -> Op {
+        rename::op(names, op)
+    }
+
+    fn constant(op: Op) -> Option<Constant> {
+        if let Op::Const { dst, value } = op {
+            Some(Constant { dst, value })
+        } else {
+            None
+        }
+    }
+
+    fn frame_address(op: Op) -> Option<Reg> {
+        match op {
+            Op::Lea {
+                dst,
+                src: Mem::Base { base, .. },
+                ..
+            } if base.n == RSP.n => Some(dst),
+            _ => None,
+        }
+    }
+
+    fn answer(op: Op) -> Option<Reg> {
+        match op {
+            Op::Set {
+                dst: Rm::Reg { reg },
+                ..
+            } => Some(reg),
+            _ => None,
+        }
+    }
+
+    fn setting(constant: Constant) -> Option<Op> {
+        let Constant { dst, value } = constant;
+        Some(Op::Const { dst, value })
+    }
+
+    fn fold(op: Op) -> Fold {
+        fold::fold_of(op)
+    }
+
+    fn asks_nonzero(last: Option<Op>, cond: Cond) -> Option<bool> {
+        match cond {
+            Cond::Ne if compares_with_zero(last) => Some(true),
+            Cond::E if compares_with_zero(last) => Some(false),
+            _ => None,
+        }
+    }
+
+    fn asks_one(last: Option<Op>, cond: Cond) -> Option<bool> {
+        match cond {
+            Cond::E if compares_with_one(last) => Some(true),
+            Cond::Ne if compares_with_one(last) => Some(false),
+            _ => None,
+        }
+    }
 }
 
-fn read_xm(xm: Xm) -> Fold {
-    if let Xm::Xmm { xmm } = xm {
-        let loc = Loc::Xmm { xmm };
-        return Fold::Read { loc };
-    }
-    Fold::None
+fn compares_with_one(last: Option<Op>) -> bool {
+    let Some(
+        Op::AluImm {
+            op: AluOp::Cmp,
+            dst: Rm::Mem { .. },
+            imm,
+        },
+    ) = last
+    else {
+        return false;
+    };
+    matches!(
+        imm,
+        Imm::I8 { bits: 1 } | Imm::I16 { bits: 1 } | Imm::I32 { bits: 1 } | Imm::I64 { value: 1 }
+    )
 }
 
-/// A spill slot is only written at its full width.
-fn written_if(rm: Rm, whole: bool) -> Fold {
-    match read(rm) {
-        Fold::Read { loc } if whole => Fold::Written { loc },
-        _ => Fold::None,
+fn compares_with_zero(last: Option<Op>) -> bool {
+    match last {
+        Some(
+            Op::Test {
+                w: Width::W64,
+                a: Rm::Reg { reg },
+                b,
+            },
+        ) => reg.n == b.n,
+        Some(
+            Op::AluImm {
+                op: AluOp::Cmp,
+                imm: Imm::I64 { value },
+                ..
+            },
+        ) => value == 0,
+        _ => false,
     }
 }
 
-fn alu(op: AluOp, rm: Rm, whole: bool) -> Fold {
-    if op == AluOp::Cmp {
-        read(rm)
-    } else {
-        written_if(rm, whole)
+impl Paired for X64 {
+    fn pair(p: &mut Pairs, before: Op, after: Op) {
+        ops::pair(p, before, after);
+    }
+
+    fn pair_conds(p: &mut Pairs, before: Cond, after: Cond) {
+        p.alike = before == after;
+        p.nreads = 0;
     }
 }
 
-/// `placed` in `layout` must take the same operands.
-pub fn fold_of(op: Op) -> Fold {
-    match op {
-        Op::Const { dst, value } => written_if(Rm::Reg { reg: dst }, word::fits_i32(value)),
-        Op::Mov { src, .. }
-        | Op::Movzx { src, .. }
-        | Op::Movsx { src, .. }
-        | Op::Movsxd { src, .. }
-        | Op::Alu { src, .. } => read(src),
-        Op::AluTo { op, w, dst, .. } => alu(op, dst, w == Width::W64),
-        Op::AluImm { op, dst, imm } => alu(op, dst, imm_width(imm) == Width::W64),
-        Op::Test { a, .. } | Op::TestImm { a, .. } => read(a),
-        Op::Unary { op, w, dst } => written_if(dst, w == Width::W64 && op != UnaryOp::Swap),
-        Op::Shift { s, dst, .. } | Op::ShiftCl { s, dst, .. } => written_if(dst, s == Size::S64),
-        Op::Imul { src, .. }
-        | Op::ImulImm { src, .. }
-        | Op::Wide { src, .. }
-        | Op::Bits { src, .. }
-        | Op::Three { src, .. }
-        | Op::Rorx { src, .. }
-        | Op::Mulx { src, .. }
-        | Op::Cmov { src, .. } => read(src),
-        Op::FloatArith { src, .. } | Op::Fma { src, .. } => read_xm(src),
-        Op::Ucomis { b, .. } => read_xm(b),
-        Op::IntToFloat { src, .. } => read(src),
-        Op::FloatToInt { src, .. } | Op::FloatToFloat { src, .. } => read_xm(src),
-        _ => Fold::None,
+/// Sizes and counts are mostly below this, or any greater number that they are compared with.
+const SMALL_WORD: u32 = 16;
+
+/// The same for narrower numbers, which may be characters.
+const LAST_ASCII: u32 = 127;
+
+/// What a comparison with the number asks.
+fn asks_of(imm: Imm, cond: Cond) -> Asks {
+    let is_limit = match imm {
+        Imm::I8 { bits } => bits as u32 >= LAST_ASCII,
+        Imm::I16 { bits } => bits as u32 >= LAST_ASCII,
+        Imm::I32 { bits } => bits >= LAST_ASCII,
+        Imm::I64 { value } => value < 0 || value as u32 >= SMALL_WORD,
+    };
+    match cond {
+        Cond::E => Asks::Equal,
+        Cond::Ne => Asks::Unequal,
+        Cond::B | Cond::Be if is_limit => Asks::Usual,
+        Cond::Ae | Cond::A if is_limit => Asks::Unusual,
+        _ => Asks::Other,
+    }
+}
+
+/// What a comparison of two values asks.
+fn asks_between(w: Width, cond: Cond) -> Asks {
+    match (w, cond) {
+        (Width::W64, Cond::E) => Asks::Same,
+        (Width::W64, Cond::Ne) => Asks::Different,
+        (_, Cond::E) => Asks::Equal,
+        (_, Cond::Ne) => Asks::Unequal,
+        _ => Asks::Other,
+    }
+}
+
+impl Odds for X64 {
+    fn asks(last: Op, cond: Cond) -> Asks {
+        match last {
+            Op::AluImm {
+                op: AluOp::Cmp,
+                imm,
+                ..
+            } => asks_of(imm, cond),
+            Op::Alu {
+                op: AluOp::Cmp,
+                w,
+                ..
+            }
+            | Op::AluTo {
+                op: AluOp::Cmp,
+                w,
+                ..
+            } => asks_between(w, cond),
+            // A float is compared with itself to find a NaN.
+            Op::Ucomis {
+                a,
+                b: Xm::Xmm { xmm },
+                ..
+            } if a.n == xmm.n => match cond {
+                Cond::Ae | Cond::Np => Asks::Usual,
+                Cond::B | Cond::P => Asks::Unusual,
+                _ => Asks::Other,
+            },
+            _ => Asks::Other,
+        }
+    }
+
+    fn offsets(op: Op, last: Op) -> bool {
+        let Op::AluImm {
+            dst: Rm::Reg { reg },
+            ..
+        } = last
+        else {
+            return false;
+        };
+        match op {
+            Op::Lea {
+                dst,
+                src: Mem::Base { .. },
+                ..
+            }
+            | Op::AluImm {
+                op: AluOp::Add | AluOp::Sub,
+                dst: Rm::Reg { reg: dst },
+                ..
+            } => dst.n == reg.n,
+            _ => false,
+        }
+    }
+
+    fn clears(op: Op) -> bool {
+        match op {
+            Op::Alu {
+                op: AluOp::Xor,
+                dst,
+                src: Rm::Reg { reg },
+                ..
+            } => dst.n == reg.n,
+            _ => false,
+        }
     }
 }

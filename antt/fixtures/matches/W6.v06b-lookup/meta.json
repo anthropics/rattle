@@ -1,19 +1,9 @@
-{
- "functions": [
-  "lookup"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "7.5 case 2",
-  "7.4 conflict",
-  "7.7",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "4.8 absurd clause",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/v06b-lookup/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub lookup : {A : Type 0} {n : ℕ} → Vec A n → Fin n → A
+lookup nil i = elim i [ ]
+lookup (cons x xs) fz = x
+lookup (cons x xs) (fs i) = lookup xs i

@@ -1,179 +1,258 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the steps of a walk share: small facts of registers, and how a new number or a whole
--- operation leaves the relation.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.alloc_theory.specs.Allocated use sent
-from Rattle.alloc_theory.specs.Lemmas.Locs use first, rest
-from Rattle.alloc_theory.specs.Names use All
-from Rattle.wide_low.specs.Meaning use State, from_core, get, holds_bits, word_in
+-- A function that passes the check does what the function before it did.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.alloc_theory.specs.Lemmas.Calls use
+    SameOn, receive-unnamed, receive_inside, receive_outside
+from Rattle.alloc_theory.specs.Lemmas.Locs use parts, same_flags, same_low, unnamed
+from Rattle.alloc_theory.specs.Names use reg, vreg
+from Rattle.wide_low.specs.Graph use jmp
+from Rattle.wide_low.specs.Lemmas.Pauses use at_lines
+from Rattle.wide_low.specs.Meaning use
+    State, any_flags, any_masks, any_regs, initial, meaning, put, receive_all, state
 from Rattle.wide_low.types use Loc
-from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
-from Rattle.wide_run.specs.Run use Act, AreBytes, Junk, Mem as Memory, call, go, refill, ret, stuck
-from Rattle.wide_x64_low.specs.Low use Regs, x64
-from Rattle.x64.specs.State use isa
-from Rattle.x64_double_theory.specs.Doubled.Lines use Plain
-from Rattle.x64_double_theory.specs.Doubled.Views use View, set_after, set_before, with_table
-from Rattle.x64_double_theory.specs.Lemmas.Holds use
-    Rel, Small, Tied, grown-vecs, keep_vecs, on_vec, rel-after, rel-before
-from Rattle.x64_double_theory.specs.Lemmas.Numbers use Env, Valid, ValueIs
-from Rattle.x64_double_theory.specs.Lemmas.Numbers.Growing use Extends, forgot-valid
-from Rattle.x64_double_theory.specs.Lemmas.Pairing use After
-from Rattle.x64_double_theory.specs.Lemmas.Values.Wide use Parts
-from Rattle.x64_double_theory.specs.Table use Table, forgot, unknown
-from Rattle.x64_halves.types use Value
-from RattleLemmas.Memory use load_bytes, update
-from RattleLemmas.Options use IfSome
-from RattleLemmas.Processor use Core, IsWellFormed
-from RattleLemmas.Proofs.Memory use load_bytes-lt, update-lt
+from Rattle.wide_run.specs.Calls use Calls
+from Rattle.wide_run.specs.Lemmas.Lagging use Goal, Lags, Lags-refines, has_lines, only_at_lines
+from Rattle.wide_run.specs.Places use Places, Where
+from Rattle.wide_run.specs.Run use AreWords, Bytes, Fresh, Junk, Mem as Memory, grant, ◌⊑◌
+from Rattle.wide_x64_low.specs.Low use Graph, Regs, x64
+from Rattle.x64_double_theory.specs.Doubled use Doubled, Ends, Walk
+from Rattle.x64_double_theory.specs.Doubled.Seats use
+    Plan, SeatFits, is_known, old_value, seat_start
+from Rattle.x64_double_theory.specs.Doubled.Views use seat_value, start
+from Rattle.x64_double_theory.specs.Lemmas.AsIf use IsAsIf, is_itself
+from Rattle.x64_double_theory.specs.Lemmas.Blocks use
+    Sits, real-seat, seat-small, seat_number, sits-rel, start_env
+from Rattle.x64_double_theory.specs.Lemmas.Calling use Small-all, is_real, real-received
+from Rattle.x64_double_theory.specs.Lemmas.Holds use Small, Tied, small_plain
+from Rattle.x64_double_theory.specs.Lemmas.Related use Answers, Lined, Related, Runs
+from Rattle.x64_double_theory.specs.Lemmas.Walks use answers
+from Rattle.x64_double_theory.specs.Table use KnownValue, entry, unknown, zero
+from Rattle.x64_halves.types use Halves, Seat
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Tests use
+    Passes-leb, Passes-ltb, eq_of_Passes-eqb, false_unless_Passes, le_of_Passes-leb,
+    le_of_Passes-not-ltb, lt_of_Passes-ltb, true_of_Passes
+from RattleLemmas.Tests use Passes
 from native.Bits use two-pow-pos
-from native.Bool use eqb
-from native.List use get_elem?
-from native.Nat use mod-lt
-from std.Bool use cond
-from std.List use List, [], map, ◌∷◌
-from std.Path use ap, ap₂, refl, subst, sym, ◌≡◌
+from native.Bool use eqb, leb, ltb
+from native.Nat use mod-eq_of_lt, mod-lt
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, []
+from std.Logic use inl
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub map_same :
-    {A : Type 0} (f g : A → ℕ) (xs : List A) → All (λ x. f x ≡ g x) xs → map f xs ≡ map g xs
-map_same f g [] h = refl
-map_same f g (x ∷ xs) h = ap₂ ◌∷◌ (first h) (map_same f g xs (rest h))
+mod _ (π : ℕ → Places) (G G' : Graph) (H : Doubled π G G') where
+  abbrev Trailing : State x64 → Memory → State x64 → Memory → Type 0
+  Trailing s m t n = Related π G G' H s t m × IsAsIf (meaning π G') t n m
 
-pub same_sent : (ρ ρ' : Regs) (p : Where)
-    → get ρ (sent p) ≡ get ρ' (sent p)
-    → word_in ρ ρ.outs p ≡ word_in ρ' ρ'.outs p
-same_sent ρ ρ' (gpr r) e = e
-same_sent ρ ρ' (vec x) e = ap (λ a. a % 2 ^ 64) e
-same_sent ρ ρ' (stack k) e = e
+  follows : (X : Calls) (Q : Goal (State x64))
+      → Lags (meaning π G) (meaning π G') (at_lines π G) Trailing X Q
+  follows X Q =
+      let at =
+        λ (s t : State x64) (m : Memory) (a : _) (r : Related π G G' H s t m)
+            (e : (meaning π G).act s m ≡ a).
+          subst
+            (λ it.
+              Answers π G G' H X Q (has_lines s.lines) it m
+                (Runs π G G' H X Q (has_lines s.lines) t m))
+            e (answers π G G' H X Q _ s t ⦃pause = only_at_lines⦄ m r) in
+      record {
+        on_go = λ s m _ t n _ r e next _.
+            (at s t m _ r.0 e λ z t' h. record { really = λ n' it. next z t' n' (h, it) }).really n
+              r.1;
+        on_call = λ s m t n _ _ _ r e need next.
+            (at s t m _ r.0 e need λ rs new w z t' words bytes gives h. record {
+              really = λ n' it. next rs new w z t' n' words bytes gives (h, it);
+            }).really
+              n r.1;
+        on_ret = λ s m t n _ r e q. (at s t m _ r.0 e q).really n r.1;
+      }
 
-pub Every-element : (A : ℕ → Type 0) (xs : List ℕ) (k : ℕ) → All A xs → IfSome (get_elem? xs k) A
-Every-element A [] k h = tt
-Every-element A (x ∷ xs) zero h = first h
-Every-element A (x ∷ xs) (suc k) h = Every-element A xs k (rest h)
+  abbrev P : Plan
+  P = H.plan
 
--- two general registers take new numbers and the flags any others
-pub small-two : (ρ : Regs) (x y u v : ℕ)
-    → u < 2 ^ 64
-    → v < 2 ^ 64
-    → (f : _) → Small ρ
-    → Small (record {
-      gpr = update (update ρ.gpr x u) y v;
-      vec = ρ.vec;
-      high = ρ.high;
-      mask = ρ.mask;
-      flags = f;
-      ins = ρ.ins;
-      outs = ρ.outs;
-    })
-small-two ρ x y u v a b f s (Loc.Gpr q) =
-    update-lt _ y v _ (update-lt ρ.gpr x u _ (λ i. s (Loc.Gpr (record { n = i }))) a) b q.n
-small-two ρ x y u v a b f s (Loc.Xmm q) = s (Loc.Xmm q)
-small-two ρ x y u v a b f s (Loc.In q) = s (Loc.In q)
-small-two ρ x y u v a b f s (Loc.Out q) = s (Loc.Out q)
+  -- no fact holds where a call starts
+  no-fact : (k : ℕ) → ¬ (Passes (is_known P 0 k))
+  no-fact k t = rw (H.entered k) at t
 
-abbrev pub tag : Act (State x64) → ℕ
-tag stuck = 0
-tag (go k m) = 1
-tag (call g ws k) = 2
-tag (ret rs) = 3
+  start-after : (y : ℕ) → y < P.new → (start P 0).after y ≡ seat_start P 0 y (P.of y)
+  start-after y l = rw (true_of_Passes (ltb y P.new) (Passes-ltb y P.new l))
 
-abbrev pub no_junk : Junk
-no_junk n = 0
+  seat-same : (x : ℕ)
+      → x < P.old
+      → (s : Seat) → P.of x ≡ s
+      → SeatFits P x s
+      → seat_value (start P 0) x s ≡ old_value P 0 x
+  seat-same x l Seat.Alone e f =
+      ap (λ (h : Halves). h.low) (start-after x (omega H.seated.within) ∙ ap (seat_start P 0 x) e)
+  seat-same x l (Seat.Low u) e f =
+      ap (λ (h : Halves). h.low) (start-after x (omega H.seated.within) ∙ ap (seat_start P 0 x) e)
+  seat-same x l (Seat.High u) e f =
+      ap (λ (h : Halves). h.high)
+        (start-after u (omega (H.seated.within, f.1)) ∙ ap (seat_start P 0 u) f.2)
+  seat-same x l (Seat.Twice a k) e f = absurd f
+  seat-same x l Seat.New e f = absurd f
 
-pub loaded-fits : (b : ℕ → ℕ) → AreBytes b → (a : ℕ) → load_bytes b 16 a < 2 ^ 128
-loaded-fits b h a = load_bytes-lt b h 16 a
+  old-known : (x : ℕ) → P.local x ≡ false → KnownValue (old_value P 0 x)
+  old-known x q =
+      rw q
+        (elim (ltb (P.numbers x) 512 && is_known P 0 (P.numbers x))
+          as (λ (c : Bool). KnownValue (cond c zero (entry x))) [
+            | true ↦ (tt, tt)
+            | false ↦ (tt, tt)
+          ])
 
--- the junk of a havoc that makes this number
-abbrev pub junk_of : ℕ → Junk
-junk_of n i = cond (eqb i 1) (n / 2 ^ 128) n
+  start-ends : Ends P π (jmp 0) (start P 0)
+  start-ends = record {
+    sit = λ x l q.
+        let before : (start P 0).before x ≡ record { low = old_value P 0 x; high = unknown } =
+          rw (true_of_Passes (ltb x P.old) (Passes-ltb x P.old l)) in
+        (ap (λ (h : Halves). h.low) before ∙ sym (seat-same x l (P.of x) refl (H.seated.apart x l)),
+          rw before (old-known x q));
+    facts = λ b n k l t. absurd (no-fact k (rw (← n) t));
+  }
 
--- the function before has a new number of a half in the register d
-pub half-rel :
-    {σ : View} {t : Table} {E E' : Env} {ρ ρ' : Regs} {m : Memory} (k : Extends E E') (v : Value)
-    (d n : ℕ)
-    → Rel E σ ρ ρ' m
-    → Valid E' t ρ'.gpr m
-    → ValueIs E' v n
-    → n < 2 ^ 128
-    → Rel E' (set_before (with_table σ t) d v) (on_vec ρ d n 0) ρ' m
-half-rel {E = E} {E' = E'} k v d n = rel-before E E' k v d n 0
+  mod _ (top : ℕ) (ws : List ℕ) (words : AreWords ws) (z' : Junk) where
+    abbrev stacked : Junk → Regs
+    stacked z = put (any_regs x64 z) (Loc.Gpr (record { n = 4 })) (top % 2 ^ 64)
 
-pub after-long : {σ : View} {t : Table} {E E' : Env} {ρ ρ' : Regs} {m : Memory}
-    → Extends E E'
-    → (l u : Value) (d R lo hi : ℕ) → Parts R lo hi
-    → Rel E σ ρ ρ' m
-    → Valid E' t ρ'.gpr m
-    → ValueIs E' l lo
-    → ValueIs E' u hi
-    → Rel E' (set_after (with_table σ t) d l u) ρ (on_vec ρ' d (R % 2 ^ 128) (R / 2 ^ 128)) m
-after-long {E = E} {E' = E'} k l u d R lo hi p r a q s =
-    rel-after E E' k l u d _ _ r a (subst (ValueIs E' l) (sym p.low) q)
-      (subst (ValueIs E' u) (sym p.high) s) (mod-lt _ (two-pow-pos 128))
+    abbrev ps : List Where
+    ps = (π G.id).params
 
--- the function after has a new number of a half in the register d
-pub half-after :
-    {σ : View} {t : Table} {E E' : Env} {ρ ρ' : Regs} {m : Memory} (k : Extends E E') (l : Value)
-    (d n : ℕ)
-    → Rel E σ ρ ρ' m
-    → Valid E' t ρ'.gpr m
-    → ValueIs E' l n
-    → n < 2 ^ 128
-    → Rel E' (set_after (with_table σ t) d l unknown) ρ (on_vec ρ' d n 0) m
-half-after {E = E} {E' = E'} k l d n r a p f = rel-after E E' k l unknown d n 0 r a p (tt, tt) f
+    abbrev ρ' : Regs
+    ρ' = receive_all (stacked z') ps ws
 
-pub small_of :
-    (ρ : Regs) (c : Core isa) → IsWellFormed {I = isa} c → Small ρ → Small (from_core ρ c)
-small_of ρ c k s (Loc.Gpr q) = k.0 q.n
-small_of ρ c k s (Loc.Xmm q) = k.1 q.n
-small_of ρ c k s (Loc.In q) = s (Loc.In q)
-small_of ρ c k s (Loc.Out q) = s (Loc.Out q)
+    abbrev pick : Junk
+    pick n = cond (eqb (n % 4) 1 && leb 32 (n / 4)) (seat_number ρ' (n / 4) (P.of (n / 4))) (z' n)
 
-pub op-rel :
-    {σ τ : View} {E : Env} {m : Memory} (ρ ρ' : Regs) (c c' : Core isa)
-    (A : After E τ ρ'.gpr m c c')
-    → IsWellFormed {I = isa} c
-    → IsWellFormed {I = isa} c'
-    → Rel E σ ρ ρ' m
-    → Rel A.env
-        (with_table τ (forgot τ.table))
-        (from_core ρ c)
-        (from_core ρ' c')
-        (refill m c.mem m.world)
-op-rel {τ = τ} {m = m} ρ ρ' c c' A k k' r = record {
-  vecs = keep_vecs (forgot τ.table) A.vecs;
-  valid = forgot-valid A.env τ.table ρ'.gpr _ m _ A.valid;
-  tied = record { gpr = A.level.gpr; flags = A.level.flags; ins = r.tied.ins; outs = r.tied.outs };
-  small = small_of ρ c k r.small;
-  small' = small_of ρ' c' k' r.small';
-  bytes = k.2;
-}
+    abbrev ρ : Regs
+    ρ = receive_all (stacked pick) ps ws
 
--- the table has a new row, and the names stand
-pub rel-grown : {σ : View} {t : Table} {ρ ρ' : Regs} {m : Memory} (E E' : Env)
-    → Extends E E'
-    → Rel E σ ρ ρ' m
-    → Valid E' t ρ'.gpr m
-    → Rel E' (with_table σ t) ρ ρ' m
-rel-grown {σ = σ} {t = t} E E' h r a =
-    let g = grown-vecs E E' h σ t _ _ _ _ r.vecs in
-    record {
-      vecs = record { before = g.before; above = g.above; low = g.low; high = g.high };
-      valid = a;
-      tied = r.tied;
-      small = r.small;
-      small' = r.small';
-      bytes = r.bytes;
+    pick_other : (n : ℕ) → (eqb (n % 4) 1 && leb 32 (n / 4)) ≡ false → pick n ≡ z' n
+    pick_other n e = rw e
+
+    gpr_same : (r : ℕ) → pick (4 * r) ≡ z' (4 * r)
+    gpr_same r = let k : 4 * r % 4 ≡ 0 = omega in pick_other (4 * r) (rw k)
+
+    even-same : (n : ℕ) → n % 4 ≡ 2 → pick n ≡ z' n
+    even-same n k = pick_other n (rw k)
+
+    odd-same : (n : ℕ) → n % 4 ≡ 3 → pick n ≡ z' n
+    odd-same n k = pick_other n (rw k)
+
+    vec-low : (x : ℕ) → x < 32 → pick (4 * x + 1) ≡ z' (4 * x + 1)
+    vec-low x l =
+        let k : (4 * x + 1) % 4 ≡ 1 = omega in
+        let d : (4 * x + 1) / 4 ≡ x = omega in
+        pick_other _
+          (rw (k, d, false_unless_Passes (leb 32 x) λ t. absurd (omega (le_of_Passes-leb 32 x t))))
+
+    vec-high : (x : ℕ) → 32 ≤ x → pick (4 * x + 1) ≡ seat_number ρ' x (P.of x)
+    vec-high x l =
+        let k : (4 * x + 1) % 4 ≡ 1 = omega in
+        let d : (4 * x + 1) / 4 ≡ x = omega in
+        rw (k, d, true_of_Passes (leb 32 x) (Passes-leb 32 x l))
+
+    start-same : SameOn is_real (stacked pick) (stacked z')
+    start-same (Loc.Gpr r) u =
+        ap (λ (f : ℕ → ℕ). parts (update f 4 (top % 2 ^ 64) r.n) 0)
+          (fun_ext λ q. ap (λ (n : ℕ). n % 2 ^ 64) (gpr_same q))
+    start-same (Loc.Xmm x) u =
+        ap (λ (n : ℕ). parts (n % 2 ^ 128) (n / 2 ^ 128)) (vec-low x.n (lt_of_Passes-ltb x.n 32 u))
+    start-same (Loc.In k) u = ap (λ (n : ℕ). parts (n % 2 ^ 64) 0) (even-same (8 * k + 2) omega)
+    start-same (Loc.Out k) u = ap (λ (n : ℕ). parts (n % 2 ^ 64) 0) (even-same (8 * k + 6) omega)
+
+    inside : SameOn is_real ρ ρ'
+    inside =
+        receive_inside is_real (stacked pick) (stacked z') ps ws
+          (λ p i. real-received p (H.params p i)) start-same
+
+    start-level : unnamed (stacked pick) ≡ unnamed (stacked z')
+    start-level =
+        let flags : any_flags x64 pick ≡ any_flags x64 z' =
+          ap x64.any_flags (fun_ext λ k. odd-same (4 * k + 3) omega) in
+        let masks : any_masks pick ≡ any_masks z' =
+          fun_ext λ k. ap (λ (n : ℕ). n / 2 ^ 64) (even-same (8 * k + 2) omega) in
+        λ i. (flags i, masks i)
+
+    level : unnamed ρ ≡ unnamed ρ'
+    level =
+        receive-unnamed (stacked pick) ps ws
+        ∙ start-level
+        ∙ sym (receive-unnamed (stacked z') ps ws)
+
+    Small-any : (z : Junk) → Small (any_regs x64 z)
+    Small-any z (Loc.Gpr r) = mod-lt _ (two-pow-pos 64)
+    Small-any z (Loc.Xmm x) = mod-lt _ (two-pow-pos 128)
+    Small-any z (Loc.In k) = mod-lt _ (two-pow-pos 64)
+    Small-any z (Loc.Out k) = mod-lt _ (two-pow-pos 64)
+
+    small-start : (z : Junk) → Small (receive_all (stacked z) ps ws)
+    small-start z =
+        Small-all (stacked z) ps ws
+          (small_plain (any_regs x64 z) (Loc.Gpr (record { n = 4 })) (top % 2 ^ 64) 0 tt
+            (mod-lt _ (two-pow-pos 64)) (Small-any z))
+          words
+
+    sits : Sits P 0 ρ ρ'
+    sits = record { seats = λ x l q. go x l (ltb x 32) refl; facts = λ k l t. absurd (no-fact k t) }
+      where
+        go : (x : ℕ) → x < P.old → (b : Bool) → ltb x 32 ≡ b → ρ.vec x ≡ seat_number ρ' x (P.of x)
+        go x l true e =
+            same_low (inside (vreg x) (rw e tt))
+            ∙ sym (real-seat P ρ' x (P.of x) (H.seated.apart x l) (lt_of_Passes-ltb x 32 (rw e tt)))
+        go x l false e =
+            let high = le_of_Passes-not-ltb x 32 (rw e tt) in
+            let out =
+              receive_outside is_real (stacked pick) ps ws (λ p i. real-received p (H.params p i))
+                (vreg x) λ t. rw e at t in
+            same_low out
+            ∙ ap (λ (k : ℕ). k % 2 ^ 128) (vec-high x high)
+            ∙ mod-eq_of_lt (seat-small ρ' x (P.of x) (small-start z'))
+
+    tied : Tied ρ ρ'
+    tied = record {
+      gpr = fun_ext λ q. same_low (inside (reg q) tt);
+      flags = same_flags ρ ρ' level;
+      ins = fun_ext λ k. same_low (inside (Loc.In k) tt);
+      outs = fun_ext λ k. same_low (inside (Loc.Out k) tt);
     }
 
-pub plain-same : (ρ ρ' : Regs) (a : Loc) → Plain a → Tied ρ ρ' → get ρ a ≡ get ρ' a
-plain-same ρ ρ' (Loc.Gpr q) p t = ap (λ (f : ℕ → ℕ). f q.n) t.gpr
-plain-same ρ ρ' (Loc.Xmm q) p t = absurd p
-plain-same ρ ρ' (Loc.In q) p t = ap (λ (f : ℕ → ℕ). f q) t.ins
-plain-same ρ ρ' (Loc.Out q) p t = ap (λ (f : ℕ → ℕ). f q) t.outs
+  starts : (base : ℕ) (ws : List ℕ) (m : Memory) (at : Bytes) (z' : Junk)
+      → AreWords ws
+      → Fresh m base G.area at
+      → (z : Junk) × Related π G G' H
+          ((meaning π G).enter base ws z)
+          ((meaning π G').enter base ws z')
+          (grant m base G.area at)
+  unfolding initial
+  starts base ws m at z' words fresh =
+      let top = base + 2 ^ 64 - 8 * G.outgoing in
+      let alike : initial π G' base ws z' ≡ initial π G base ws z' = rw (H.id, H.outgoing) in
+      let lined : Lined π G G' H ((meaning π G).enter base ws (pick top ws words z'))
+          (state ([], jmp 0) (initial π G base ws z') (initial π G base ws z').gpr)
+          (grant m base G.area at) =
+        record {
+          env = start_env (ρ top ws words z');
+          view = start P 0;
+          walk = Walk.end start-ends;
+          ends = refl;
+          first = sym (tied top ws words z').gpr;
+          rel =
+              sits-rel P H.seated 0 _ _ (grant m base G.area at) (sits top ws words z')
+                (tied top ws words z') (small-start top ws words z' (pick top ws words z'))
+                (small-start top ws words z' z') fresh.bytes;
+        } in
+      (pick top ws words z',
+        subst
+          (λ (r : Regs).
+            Related π G G' H ((meaning π G).enter base ws (pick top ws words z'))
+              (state ([], jmp 0) r r.gpr) (grant m base G.area at))
+          (sym alike) (inl lined))
 
-pub plain-bits : (a : Loc) → Plain a → holds_bits a ≡ 64
-plain-bits (Loc.Gpr q) p = refl
-plain-bits (Loc.Xmm q) p = absurd p
-plain-bits (Loc.In q) p = refl
-plain-bits (Loc.Out q) p = refl
+  pub doubled-refines : meaning π G ⊑ meaning π G'
+  doubled-refines =
+      Lags-refines _ _ (at_lines π G) Trailing H.area follows λ base ws m at z' words fresh.
+        let p = starts base ws m at z' words fresh in (p.0, (p.1, is_itself))

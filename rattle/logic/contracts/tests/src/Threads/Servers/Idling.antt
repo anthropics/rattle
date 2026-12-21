@@ -1,222 +1,221 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What these programs share: a buffer of one byte, and filling it.
-mod Idling {𝓁} where
+-- A program that does IO terminates, if its reads and writes return and only finitely many need a
+-- retry. It can't retry on any error, since that may last.
+--
+--     fn main() { let byte = read(0); while write(1, byte) == 0 {} exit(0) }
+mod Once {𝓁} where
 from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌
-from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, for_any, given
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
 from RattleAssertions.Shares use whole
-from RattleContractsTests.Io.Buffers {𝓁} use was_read, write_counts
-from RattleContractsTests.Support.CallNames use are_same
-from RattleContractsTests.Support.Files use file_for, input, input_ends, is_on, no_file, with_files
+from RattleContracts.Ambient {𝓁} use with_no_statics
+from RattleContracts.Bounds {𝓁} use meets_permitted
+from RattleContracts.Crate {𝓁} use Crate, Proved, crate, declares, no_exports
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, is_granted, main_call, program_for
+from RattleContracts.Steps {0, 𝓁} use implementing
+from RattleContracts.Theorem {𝓁} use no_more
+from RattleContractsTests.Io.Buffers {𝓁} use was_read
+from RattleContractsTests.Support.Files use has_file, idles_at, input, output
+from RattleContractsTests.Support.Harness {𝓁} use
+    call_as_on_linux, executable, may_call_below, passes, plain_proof
+from RattleContractsTests.Support.Hosted {𝓁} use hosted_on, is_hosted
 from RattleContractsTests.Support.Io {𝓁} use
-    Answers, KernelReply, MayAnswerWrite, MayLog, Permit, Spells, answered_then, bytes_moved,
-    exit_rule, exits_freely, failed, file_permissions, fits_buffer, is_valid_reply, overwrite_start,
-    permit, permit_after, read_event, read_request, read_sets_back, reads, reply_code,
-    setback_bound, setback_bound_after, transferred, transferring
-from RattleContractsTests.Support.Platform {𝓁} use AsOnLinux, CallsLinux, linux_exits, linux_reads
-from RattleDenotation.Operations use system_call
-from RattleDenotation.Platform use SystemCall, SystemRequest
-from RattleGuarantees.Calls use is_named
-from RattleIntegers.Integer use magnitude, pos, positive_part, ℤ
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Layout use Layout
-from RattleLanguage.Layout.Scalars use int_layout
+    KernelReply, Spells, bytes_moved, exit_rule, exits_freely, failed, file_permissions,
+    fits_buffer, is_free_file, overwrite_start, read_rule, reads_freely, reply_code, transferred,
+    with_no_spec, write_rule, write_setback, writes_freely
+from RattleContractsTests.Support.Platform {𝓁} use linux_exits, linux_reads, linux_writes
+from RattleContractsTests.Support.Running use shows_on
+from RattleContractsTests.Support.Targets use Chip, little64
+from RattleContractsTests.Support.Twins use MayShow
+from RattleContractsTests.Threads.Levels.CallbackInterface {𝓁} use waiting_below
+from RattleContractsTests.Threads.Servers.Idling {𝓁} use
+    HasFiles, UsesFiles, as_buffer, count_typed, exit_unless_one, has_files, one_byte, one_moved,
+    or_exiting, plain_callee, written_typed
+from RattleIntegers.Integer use pos, positive_part
 from RattleLanguage.Syntax use
-    IntTy, Intrinsic, Statement, Ty, arm, constant, copy, intrinsic, otherwise, skip, switch, u32,
-    u8, usize, ◌⨾◌ as ◌⨟◌
-from RattleLanguage.Target use signed_word
-from RattleLanguage.Value use Callee, Pointer, Value, int
-from RattleMachineTests.Build use ◌≔◌
-from RattleOwnership.Place {𝓁} use raw_bytes, room
+    Function, Intrinsic, Ty, arm, constant, copy, intrinsic, isize, loop, otherwise, raw_pointer,
+    skip, switch, u8, with_storage, ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Value use Callee
+from RattleMachine.Machine use Starts, State, stopped
+from RattleMachineTests.Build use generic_fn, over, ◌≔◌
+from RattleOwnership.Atom {𝓁} use has_setbacks
+from RattleOwnership.Formula {𝓁} use Row, fatom, permitted
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Formula.Forms {𝓁} use ffalse
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use HasType, int_type, integer_of
-from RattleSep.Conclusion use Guarantee
+from RattleOwnership.Stored.Setting {𝓁} use by_permission
+from RattleOwnership.Values use unit_type
+from RattleSep.Conclusion use EndsFairly, Guarantee
+from RattleSep.Derived {𝓁} use anything
 from RattleSep.Operations.Plain {𝓁} use trimmed
-from RattleSep.Places.Laws {𝓁} use room_raw
-from RattleSep.Places.Typing use int_typed, layout_is
 from RattleSep.Script {𝓁} use refute
-from RattleSep.Statements.Control {𝓁} use Activation, Stack, before_body
+from RattleSep.Statements.Accesses {𝓁} use reserving
 from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
 from RattleSep.Statements.Features use HasSystemCalls
-from RattleSep.Statements.Scalars use signed_fits
-from RattleSep.Statements.Steps {𝓁} use After, At, comparing
-from RattleSep.Statements.Symbolic use Assigned, operand_in
+from RattleSep.Statements.Known use nothing_known
+from RattleSep.Statements.Steps {𝓁} use Invariant, comparing, looping, receiving, repeating
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_all, for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, ◌>>=◌
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use entailed, have, ◌>>=◌, ◌>>◌
 from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
-from RattleTriples.Fold use Allows
-from RattleTriples.Memory {𝓁} use Granted, bytes_at
-from RattleTriples.Outside use Outside
+from RattleSpecs.Termination use returns
+from RattleTriples.Fold use Fold
+from RattleTriples.Measure use no_calls
+from RattleTriples.Memory {𝓁} use bytes_at, setbacks_at_most
 from RattleTriples.Permissions use Permissions
-from RattleTriples.Rule {𝓁} use Claim
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use Option, some
+from RattleTypes.Lifetime use ⊑_refl
+from std.Bool use cond, false, true
+from std.List use [], ◌∷◌
+from std.Option use none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub one_byte : (name : String) (file buffer : ℕ) → RattleLanguage.Syntax.Rvalue
-one_byte name file buffer =
-    intrinsic (Intrinsic.system_call name)
-      [ constant (Ty.int u32) file, copy buffer, constant usize 1 ]
+abbrev copier : Function
+copier = generic_fn (over 0 []) [] Ty.unit [ raw_pointer, isize, Ty.unit ] λ slot count done.
+    with_storage slot (Ty.int u8) (
+      count ≔ one_byte "read" 0 slot
+      ⨟ exit_unless_one count done
+      ⨟ loop (
+          count ≔ one_byte "write" 1 slot
+          ⨟ switch (copy count) (
+              arm [ 0 ] skip (
+                otherwise (
+                  done ≔ intrinsic (Intrinsic.system_call "exit_group") [ constant (Ty.int u8) 0 ]
+                  ⨟ skip)))
+          ⨟ skip)
+      ⨟ skip)
+    ⨟ skip
 
---     if count != 1 { exit(0) }
-abbrev pub exit_unless_one : (count done : ℕ) → Statement
-exit_unless_one count done = switch (copy count) (
-    arm [ 1 ] skip (
-      otherwise
-        (done ≔ intrinsic (Intrinsic.system_call "exit_group") [ constant (Ty.int u8) 0 ] ⨟ skip)))
+abbrev copier_fold : Fold
+copier_fold = returns no_calls
 
-pub one_moved : (reply : KernelReply)
-    → positive_part (reply_code reply) ≡ 1
-    → (b : ℕ) × (reply ≡ transferred [ b ])
-one_moved (transferred [ b ]) e = (b, refl)
-one_moved (transferred []) e = absurd (omega only e)
-one_moved (transferred (_ ∷ _ ∷ _)) e = absurd (omega only e)
-one_moved (failed zero) e = absurd (omega only e)
-one_moved (failed (suc _)) e = absurd (omega only e)
+abbrev copying : Permissions
+copying = file_permissions true (has_file [ 0, 1 ])
 
-pub one_written : (b : ℕ) (reply : KernelReply)
-    → MayAnswerWrite [ b ] reply
-    → reply_code reply ≡ pos 1
-    → reply ≡ transferred [ b ]
-one_written b reply may e =
-    let (_, is) = one_moved reply (ap positive_part e) in
-    is ∙ ap transferred (sym (subst (MayAnswerWrite [ b ]) is may).1)
+abbrev copier_contract : Contract
+copier_contract =
+    contract [] unit_type (Unit {0}) (λ _. []) (λ _. waiting_below 0 copier_fold) (λ _. [])
+      (λ _. fsome ℕ λ n. fatom (has_setbacks n)) λ _ _. ffalse
 
-abbrev pub plain_callee : ℕ → Callee
-plain_callee id = record { id = id; generic_args = [] }
+pub data CopierDeclares : Callee → Row → Type (𝓁 + 1) where
+  copier_declared : CopierDeclares (plain_callee 0) (permitted copying (row_of copier_contract))
 
-abbrev pub idle_at : (files : List ℕ) → Outside
-idle_at files = with_files files []
+abbrev copier_crate : Crate
+copier_crate = crate (record no_exports { specs = one_triple_each CopierDeclares }) [ (0, copier) ]
 
--- What each of these crates asks of the platform.
-abbrev pub UsesFiles : Guarantee {𝓁} → (String → Option SystemCall) → Type 0
-UsesFiles g table =
-    CallsLinux "read" g table × CallsLinux "write" g table × CallsLinux "exit_group" g table
+wrote_nothing : (reply : KernelReply)
+    → fits_buffer 1 reply ≡ true
+    → reply_code reply ≡ pos 0
+    → write_setback 1 reply ≡ true
+wrote_nothing (failed zero) never _ = absurd (cc only never)
+wrote_nothing (failed (suc _)) _ never = absurd (cc only never)
+wrote_nothing (transferred []) _ _ = refl
+wrote_nothing (transferred (_ ∷ _)) _ never =
+    let count = ap positive_part never in absurd (omega only count)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub record HasFiles : Type 0 where
-    pub reads : AsOnLinux "read"
-    pub writes : AsOnLinux "write"
-    pub exits : AsOnLinux "exit_group"
+copier_proved : ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃has_calls : HasSystemCalls⦄
+    → HasFiles
+    → ((file : ℕ) → idles_at S.machine.outside file ≡ false)
+    → Proved copier_crate
+copier_proved files prompt _ _ copier_declared =
+    meets_permitted copier [] copying (row_of copier_contract) λ granted.
+      implementing copier [] copier_contract nothing_known refl refl λ _ τ t _ _. do
+        p ← reserving "buffer" "block" refl
+        old ← obtain "buffer" (as_buffer p)
+        have [] [ "no spec", "no bound" ] add_emp
+        code ← performing [ "buffer", "no spec", "no bound" ] "after" refl (by_intrinsic refl) (
+            read_rule (linux_reads files.reads) with_no_spec none 0 ⦃returns = prompt 0⦄ p 1 old
+              omega
+              λ reply _.
+                reads_freely 0 (is_free_file true (has_file [ 0, 1 ]) 0 granted refl) reply)
+        z ← obtain "after" itself
+        receiving refl refl (count_typed z.0 code z.2 z.3)
+        one ← or_exiting files.exits refl granted refl
+        let got = one_moved z.0 (ap positive_part (z.3 ∙ one))
+        let junk = overwrite_start z.1 (trimmed 1 old)
+        let xs = overwrite_start (bytes_moved z.0) junk
+        let spells = subst (λ r. Spells (bytes_moved r) xs) got.1 (was_read 1 z.0 junk z.2)
+        let tries : Invariant = record {
+          Ghost = ℕ;
+          locals = λ _. [];
+          holds = λ n. bytes_at whole p 1 xs ∗ setbacks_at_most n;
+          size = λ n. n;
+        }
+        most ← obtain "pre" itself
+        have [ "after" ] [ "buffer" ] (first _)
+        n ← looping tries most [ "buffer", "pre" ] "loop" refl itself
+        have [ "loop" ] [ "loop" ] (mono itself add_emp)
+        count ← performing [ "loop" ] "after" refl (by_intrinsic refl) (
+            write_rule (linux_writes files.writes) with_no_spec (some n) 1 ⦃returns = prompt 1⦄
+              whole p [ got.0 ] xs omega spells
+              λ reply _.
+                writes_freely 1 (is_free_file true (has_file [ 0, 1 ]) 1 granted refl) reply)
+        y ← obtain "after" itself
+        receiving refl refl (written_typed y.0 count y.1.0 y.2)
+        have [ "after" ] [ "buffer", "_", "bound" ] itself
+        left ← obtain "bound" itself
+        less ← obtain "bound" itself
+        _ ← comparing refl λ nothing.
+            repeating left [ "buffer", "bound" ] refl itself itself (
+              subst (λ b. cond b (suc left) left ≤ n) (wrote_nothing y.0 y.1.0 (y.2 ∙ nothing))
+                less)
+        _ ← performing [] "gone" refl (by_intrinsic refl) (
+            strengthen (exits_freely 0 granted refl)
+              (exit_rule (linux_exits files.exits λ _. granted.calls _ refl) 0))
+        refute [ "gone" ] itself
 
-  pub has_files : AsOnLinux "read" × AsOnLinux "write" × AsOnLinux "exit_group" → HasFiles
-  has_files (r, w, e) = record { reads = r; writes = w; exits = e }
+abbrev copy_once : Chip → Executable
+copy_once chip = record (executable chip [ copier_crate ] 0 unit_type copier_fold λ _. ⊥) {
+  permissions = copying;
+}
 
-  abbrev pub buffer : Pointer → Assertion
-  buffer p = exists (bytes_at whole p 1)
+proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip)
+    → InExecutable (copy_once chip)
+    → ExecutableProof (copy_once chip)
+proof chip inside =
+    plain_proof inside refl
+      (hosted_on (is_hosted inside refl)
+          (λ _ _ g table. ((file : ℕ) → idles_at g.outside file ≡ false) × UsesFiles g table)
+          (with_no_statics inside.ambient)
+          (λ file. ap (λ (g : Guarantee {𝓁}). idles_at g.outside file) (sym inside.claims),
+            (call_as_on_linux inside "read" refl, call_as_on_linux inside "write" refl,
+            call_as_on_linux inside "exit_group" refl))
+          no_more
+          λ R S os _ met.
+            let instance calls = os.calls in
+            let (prompt, calls) = met.0 in
+            copier_proved ⦃R = R⦄ ⦃S = S⦄ (has_files ⦃R = R⦄ ⦃S = S⦄ calls) prompt,
+        tt)
+      (record {
+        contract = copier_contract;
+        declared =
+            by_permission copying (row_of copier_contract) (declares inside.sees.0 copier_declared)
+              (is_granted (copy_once chip) inside λ _ _. refl);
+        picked = λ _ _. tt;
+        signature = refl;
+        credits = 0;
+        fits = λ _ _. (refl, ⊑_refl, (tt, tt), may_call_below copier_fold);
+        pre = λ _ n. entailed (second _ ⨾ choosing _ n itself);
+        post = λ _ _ _. anything;
+      })
 
-  pub as_buffer : (p : Pointer) → room (int_type u8) p ⊢ buffer p
-  unfolding raw_bytes
-  as_buffer p =
-      room_raw _ _
-      ⨾ along (λ (l : Layout). raw_bytes p l.size)
-          (layout_is (int_type u8) (int_layout S.declarations.target u8) refl)
-      ⨾ for_each λ xs. for_each λ _. choosing _ xs itself
-
-  abbrev pub IsCount : ℤ → Type 0
-  IsCount code =
-      HasType (int_type (signed_word S.declarations.target))
-        (Value.int (signed_word S.declarations.target) code)
-
-  pub written_typed : (reply : KernelReply) (code : ℤ)
-      → fits_buffer 1 reply ≡ true
-      → reply_code reply ≡ code
-      → IsCount code
-  written_typed reply code valid e =
-      let bounded =
-        subst (λ n. magnitude n ≤ 4096) e
-          let most = (write_counts 1 reply valid).bounded in omega only most in
-      int_typed _ code (signed_fits S.declarations.target code (omega only bounded))
-
-  pub count_typed : (reply : KernelReply) (code : ℤ)
-      → is_valid_reply 1 reply ≡ true
-      → reply_code reply ≡ code
-      → IsCount code
-  count_typed (transferred numbers) code valid =
-      written_typed (transferred numbers) code (grind_qf only valid)
-  count_typed (failed error) code valid = written_typed (failed error) code valid
-
-  -- A byte from a finite input is a setback.
-  abbrev pub arrived : Permit → (bound : Option ℕ) (file : ℕ) → Pointer → Assertion
-  arrived why bound file p = exists λ (z : (b : ℕ) × (xs : Bytes) × Spells [ b ] xs).
-      bytes_at whole p 1 z.1
-      ∗ permit_after why (input file [ z.0 ])
-      ∗ setback_bound_after bound (input_ends S.machine.outside file)
-
-  pub reads_one :
-      AsOnLinux "read"
-      → (c : Claim) (why : Permit) (bound : Option ℕ) (file : ℕ) (p : Pointer)
-        ⦃allowed : Allows c.fold (system_call "read" (transferring file p 1))⦄ (old : Bytes)
-      → ((reply : KernelReply) → is_valid_reply 1 reply ≡ true → MayLog why (read_event file reply))
-      → Answers c "read"
-          (transferring file p 1)
-          (read_request file 1)
-          (bytes_at whole p 1 old ∗ permit why ∗ setback_bound bound)
-          (permit why)
-          λ code. given (IsCount code) (for_any λ (_ : code ≡ pos 1). arrived why bound file p)
-  reads_one can c why bound file p old may =
-      answered_then (reads (linux_reads can) c why bound file p 1 old omega may) itself λ code.
-        for_each λ z. choosing _ (count_typed z.0 code z.2 z.3) (
-          for_all λ one.
-            let (b, is) = one_moved z.0 (ap positive_part (z.3 ∙ one)) in
-            along (after z.1) is
-            ⨾ choosing _ (b, filled z.1 (transferred [ b ]),
-                  was_read 1 (transferred [ b ]) (overwrite_start z.1 (trimmed 1 old))
-                    (subst (λ r. is_valid_reply 1 r ≡ true) is z.2))
-                itself)
-    where
-      filled : List ℕ → KernelReply → Bytes
-      filled junk reply = overwrite_start (bytes_moved reply) (overwrite_start junk (trimmed 1 old))
-
-      after : List ℕ → KernelReply → Assertion
-      after junk reply =
-          bytes_at whole p 1 (filled junk reply)
-          ∗ permit_after why (read_event file reply)
-          ∗ setback_bound_after bound (read_sets_back file reply)
-
-  pub or_exiting :
-      ⦃has_calls : HasSystemCalls⦄ {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack}
-      {count done : ℕ} {t : IntTy} {v : Value} {p : Permissions}
-      ⦃allowed : Allows X.claim.fold (system_call "exit_group" [ int u8 (pos 0) ])⦄
-      → AsOnLinux "exit_group"
-      → operand_in A (copy count) ≡ some (int_type t, v)
-      → Granted p
-      → ◌≡◌ {A = Bool × (ℕ → Bool)}
-          (p.exits,
-            λ status. p.calls (record { name = "exit_group"; arguments = [ status ]; sent = [] }))
-          (true, λ _. true)
-      → (integer_of v ≡ pos 1 → After X Γ A (before_body skip s))
-      → At X Γ A (exit_unless_one count done) s
-  or_exiting can is granted may rest =
-      comparing (λ i. (is i, true)) rest
-        λ _. do
-          _ ← performing [] "gone" refl (by_intrinsic refl) (
-              strengthen (exits_freely 0 granted λ i. (may i).0)
-                (exit_rule (linux_exits can λ status. granted.calls _ λ i. (may i).1 status) 0))
-          refute [ "gone" ] itself
-
--- An exit is on no file, so a protocol covers none of these free calls.
-pub are_apart : (free covered : ℕ → Bool)
-    → ((file : ℕ) → free file ≡ true → covered file ≡ false)
-    → covered no_file ≡ false
-    → (it : SystemRequest) → (file_permissions true free).calls it ≡ true
-    → is_on covered it ≡ false
-are_apart free covered apart no_exit it =
-    (elim (is_on free it)
-        as (λ b.
-          is_on free it ≡ b
-          → (b || is_named "exit_group" it.name) ≡ true
-          → is_on covered it ≡ false) [
-            | true ↦ λ is_free _. apart (file_for it) is_free
-            | false ↦ λ _ is_exit.
-                subst (λ name. is_on covered (record it { name = name }) ≡ false)
-                  (are_same "exit_group" it.name is_exit) no_exit
-          ])
+pub copying_ends : (chip : Chip) (initial : State)
+    → let e = copy_once chip in
+      Starts (program_for e) (main_call e) initial → EndsFairly (program_for e) e.outside initial
+copying_ends chip initial starts =
+    ((passes (copy_once chip) (record { checks = refl; proof = proof chip })).keeps initial
+        starts).ends_fairly
       refl
+
+it_runs :
+    let e = copy_once little64 in
+    MayShow (program_for e) (main_call e) stopped [ input 0 [ 65 ], output 1 [ 65 ] ]
+it_runs =
+    shows_on (program_for (copy_once little64)) (main_call (copy_once little64)) false [ 65 ]
+      stopped [ input 0 [ 65 ], output 1 [ 65 ] ] refl

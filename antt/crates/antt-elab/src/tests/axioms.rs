@@ -1,468 +1,40 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `axiom f : T`: a name with a checked type and no body. It has a status and a verdict of its own, with no flag; to
-//! its users it is an abstract definition that nobody can unfold; every run lists the axioms of the modules that it reports and those that
-//! each rests on, also where it took the module from the cache and opened nothing; and a check accepts only those that are named.
+//! Checked files that a check reads where they lie and never writes ([`crate::session::CheckOptions::cache_below`]):
+//! what is taken from below and what is not, which of two files is a module's, that a stale, a
+//! foreign or a bad file below is not believed, and that no run changes a byte, a name or a date below.
 
-use crate::artifact::Validity;
 use crate::hash::Map;
 use crate::session::{
-    AcceptedAxioms, Below, Cache, CheckOptions, Checked, CheckedFile, DeclReport, LibraryChecked,
-    MemoryModules, Status, Verdict, check_file_with, check_modules, check_with,
+    Below, Cache, CheckOptions, CheckedFile, LibraryChecked, MemoryModules, ModuleOrigin,
+    ModuleReport, SessionRefused, Status, check_modules,
 };
+use std::path::{Path, PathBuf};
 
-const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
+pub(super) mod archive;
+mod both;
+mod lent;
 
-fn check_under(src: &str, allow_holes: bool) -> Checked {
-    let src = format!("{NAT}{src}");
-    let mut checked = antt_terms::with_large_stack(move |stack| {
-        check_file_with(
-            &src,
-            CheckOptions {
-                allow_holes,
-                ..CheckOptions::on(stack)
-            },
-        )
-    });
-    // (as if each were accepted: which are is the matter of the last part of this file)
-    checked.not_accepted.clear();
-    checked
-}
+const A: &str = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\nabbrev pub x : N\nx = z\n";
+const B: &str = "from A use N, x\n\nabbrev pub y : N\ny = x\n";
 
-fn check(src: &str) -> Checked {
-    check_under(src, false)
-}
-
-fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
-    (c.decls.iter().find(|d| d.name == name)).unwrap_or_else(|| panic!("no declaration `{name}`"))
-}
-
-fn listed(c: &Checked) -> Vec<String> {
-    c.axioms().iter().map(|a| a.whole_name()).collect()
-}
-
-/// What a refused text says: its first error, wherever it stands.
-fn refusal(src: &str) -> String {
-    let c = check(src);
-    assert!(!c.verdict().builds(), "it is accepted: {src}");
-    assert!(listed(&c).is_empty(), "a refused axiom is listed: {src}");
-    (c.stopped.iter())
-        .chain(c.decls.iter().flat_map(|d| &d.errors))
-        .map(|e| e.words().into_owned())
-        .next()
-        .unwrap_or_else(|| panic!("no error: {src}"))
-}
-
-/// With no flag: the axiom has its own status and no goal, its users are admitted, the verdict is its own, and the run lists it. What
-/// rests on it says so at every remove, through an abstract definition's body too; what rests on none says none.
-#[test]
-fn an_axiom_has_a_status_a_verdict_and_a_place_on_the_list() {
-    let c = check(
-        "axiom a : ℕ\n\nb : ℕ\nb = a\n\nc : ℕ\nc = suc b\n\nfree : ℕ\nfree = zero\n\naxiom later : Id ℕ c c\n",
-    );
-    let a = decl(&c, "a");
-    assert_eq!((a.status, a.status.name()), (Status::Axiom, "axiom"));
-    assert!(a.assumed && a.goals.is_empty() && a.errors.is_empty() && !a.stands_in_with_holes());
-    assert!(a.depends_on_axioms.is_empty(), "it does not list itself");
-    for (name, rests_on) in [("b", vec!["a"]), ("c", vec!["a"]), ("free", vec![])] {
-        let d = decl(&c, name);
-        assert_eq!(d.status, Status::Admitted, "{name}: {:?}", d.errors);
-        assert_eq!(d.depends_on_axioms, rests_on, "{name}");
-        assert!(d.depends_on_holes.is_empty(), "{name}");
-    }
-    // (an axiom's type may rest on another)
-    assert_eq!(decl(&c, "later").depends_on_axioms, ["a"]);
-    assert_eq!(c.verdict(), Verdict::AcceptedWithAxioms);
-    assert_eq!(c.verdict().name(), "accepted:with-axioms");
-    assert!(c.verdict().builds() && !c.accepted());
-    assert_eq!(c.hole_counts(), Default::default());
-    assert_eq!(listed(&c).len(), 2);
-    assert!(
-        listed(&c)[0].ends_with("a") && listed(&c)[1].ends_with("later"),
-        "{:?}",
-        listed(&c)
-    );
-    // the kernel's own list says the same
-    let trust = crate::session::trust_but_for_idle_axioms(&c.globals);
-    assert_eq!(trust.assumed.len(), 2);
-    assert!(!crate::session::kernel::is_clean(&trust));
-}
-
-/// A hole beside an axiom is refused as ever, and outranks it. Under the flag the verdict is the holes', and the two lists stay apart.
-#[test]
-fn a_hole_in_the_same_run_is_still_a_hole() {
-    let src = "axiom a : ℕ\n\nh : ℕ\nh = ?\n\nboth : Id ℕ a h → ℕ\nboth p = a\n";
-    let c = check(src);
-    assert_eq!(decl(&c, "h").status, Status::HasHoles);
-    assert_eq!(decl(&c, "both").status, Status::Skipped);
-    assert_eq!(c.verdict(), Verdict::RejectedUser);
-    assert_eq!(
-        listed(&c).len(),
-        1,
-        "the list is whole whatever the verdict"
-    );
-    let c = check_under(src, true);
-    assert_eq!(c.verdict(), Verdict::AcceptedWithHoles);
-    assert!(decl(&c, "h").stands_in_with_holes() && !decl(&c, "a").stands_in_with_holes());
-    assert_eq!(decl(&c, "both").depends_on_axioms, ["a"]);
-    assert_eq!(decl(&c, "both").depends_on_holes, ["h"]);
-    assert_eq!(listed(&c).len(), 1);
-}
-
-/// `accepted()` is the bare verdict, on each of the three types that have it: true exactly where the verdict is [`Verdict::Accepted`]. So a module with an
-/// axiom, and under the flag one with a hole, build and are not `accepted()`.
-#[test]
-fn accepted_is_the_bare_verdict() {
-    // (each module, its text, how a file uses it, and the verdict: the module's own, that of a library that holds it, and that of the file)
-    let cases = [
-        (
-            "Plain",
-            "pub data Two : Type 0 where\n  ff : Two\n  tt : Two\n",
-            "from Plain use Two, ff\n\nt : Two\nt = ff\n",
-            Verdict::Accepted,
-        ),
-        (
-            "Axiom",
-            "from Plain use Two\n\naxiom pub a : Two\n",
-            "from Plain use Two\nfrom Axiom use a\n\nt : Two\nt = a\n",
-            Verdict::AcceptedWithAxioms,
-        ),
-        (
-            "Holed",
-            "from Plain use Two\n\npub h : Two\nh = ?\n",
-            "from Plain use Two\nfrom Holed use h\n\nt : Two\nt = h\n",
-            Verdict::AcceptedWithHoles,
-        ),
-        (
-            "Refused",
-            "from Plain use Two\n\npub w : Two\nw = Two\n",
-            "from Plain use Two\nfrom Refused use w\n\nt : Two\nt = w\n",
-            Verdict::RejectedUser,
-        ),
-        // (items at column 5, and then a line at column 3)
-        (
-            "Stopped",
-            "pub data T : Type 0 where\n    x : T\n  y : T\n",
-            "from Stopped use T\n\nt : Type 0\nt = T\n",
-            Verdict::RejectedUser,
-        ),
-    ];
-    let texts = cases.map(|(name, text, ..)| (name, text));
-    let with_holes = |opts: CheckOptions| CheckOptions {
-        allow_holes: true,
-        ..opts
-    };
-    for (name, _, file, verdict) in cases {
-        let library = run_over(&texts, &[name], with_holes);
-        let m = library.module(name).expect("reported");
-        assert_eq!(m.verdict(), verdict, "{name}");
-        assert_eq!(m.stopped.is_some(), name == "Stopped", "{name}");
-        assert_eq!(m.accepted(), verdict == Verdict::Accepted, "{name}");
-        assert_eq!(
-            Verdict::of_file(&[], None, &library.modules),
-            verdict,
-            "{name}"
-        );
-        assert!(library.unusable.is_empty(), "{name}");
-        assert_eq!(library.accepted(), verdict == Verdict::Accepted, "{name}");
-        let map = Map::from_iter(texts.map(|(n, s)| (n.to_string(), s.to_string())));
-        let c = antt_terms::with_large_stack(move |stack| {
-            let opts = CheckOptions {
-                axioms: AcceptedAxioms::Only(vec!["Axiom.a".to_string()]),
-                ..with_holes(CheckOptions::on(stack))
-            };
-            check_with(file, "File", &mut MemoryModules(map), opts)
-        });
-        assert_eq!(c.verdict(), verdict, "a file over {name}");
-        assert_eq!(c.accepted(), verdict == Verdict::Accepted, "{name}");
-    }
-}
-
-/// The type stands on its own: with a hole or an open blank in it the declaration is no axiom, with the flag or without.
-#[test]
-fn a_hole_or_a_blank_in_the_type_makes_no_axiom() {
-    for allow_holes in [false, true] {
-        let c = check_under("axiom h : Id ℕ ? zero\n\naxiom u : ℕ → _\n", allow_holes);
-        assert_eq!(decl(&c, "h").status, Status::HasHoles);
-        assert_eq!(decl(&c, "u").status, Status::Unsolved);
-        assert!(!decl(&c, "h").assumed && !decl(&c, "u").assumed);
-        assert!(
-            listed(&c).is_empty()
-                && crate::session::trust_but_for_idle_axioms(&c.globals)
-                    .assumed
-                    .is_empty()
-        );
-        assert!(!c.verdict().builds());
-    }
-    let c = check("axiom u : (A : Type 0) → Id _ zero zero\n");
-    assert_eq!(
-        decl(&c, "u").status,
-        Status::Axiom,
-        "a blank that is determined is no open blank"
-    );
-}
-
-/// Nothing unfolds it: it is equal to itself, at equal arguments, and to nothing else.
-#[test]
-fn an_axiom_is_a_rigid_head() {
-    let c = check(
-        "axiom f : ℕ → ℕ\n\nsame : Id ℕ (f zero) (f zero)\nsame = refl\n\nother : Id ℕ (f zero) (f (suc zero))\nother = refl\n\nvalue : Id ℕ (f zero) zero\nvalue = refl\n",
-    );
-    assert_eq!(decl(&c, "same").status, Status::Admitted);
-    assert_eq!(decl(&c, "other").status, Status::Rejected);
-    assert_eq!(decl(&c, "value").status, Status::Rejected);
-    // on a line its name is idle, and a note says so
-    let c = check("axiom f : ℕ → ℕ\n\ng : ℕ\nunfolding f\ng = f zero\n");
-    assert_eq!(decl(&c, "g").status, Status::Admitted);
-    let notes: Vec<&str> = decl(&c, "g")
-        .notes
-        .iter()
-        .map(|(_, n)| n.as_str())
-        .collect();
-    assert!(
-        notes
-            .iter()
-            .any(|n| n.contains("`f` is an axiom, which has no body")),
-        "{notes:?}"
-    );
-}
-
-/// Schematic levels, used at two levels; and the parameters of a `mod _` block, which lead its type.
-#[test]
-fn levels_and_blocks_are_a_definitions() {
-    let c = check(
-        "axiom pick {ℓ} : (A : Type ℓ) → A → A\n\nlow : ℕ\nlow = pick ℕ zero\n\nhigh : Type 0\nhigh = pick (Type 0) ℕ\n\nmod _ (n : ℕ) where\n  axiom inside : Id ℕ n n\n\n  uses : Id ℕ n n\n  uses = inside\n\nout : Id ℕ zero zero\nout = inside zero\n",
-    );
-    for name in ["low", "high", "uses", "out"] {
-        assert_eq!(
-            decl(&c, name).status,
-            Status::Admitted,
-            "{name}: {:?}",
-            decl(&c, name).errors
-        );
-    }
-    assert_eq!(decl(&c, "inside").status, Status::Axiom);
-    assert_eq!(decl(&c, "out").depends_on_axioms, ["inside"]);
-    assert_eq!(listed(&c).len(), 2);
-}
-
-/// To its users an axiom is an abstract definition that nobody unfolds: put a definition in its place, and each of them fares as before.
-#[test]
-fn a_definition_in_its_place_changes_no_user() {
-    let users = "\nuse₁ : ℕ\nuse₁ = f (f zero)\n\nsame : Id ℕ (f zero) (f zero)\nsame = refl\n\napart : Id ℕ (f zero) zero\napart = refl\n\nsolved : Id ℕ (f _) (f zero)\nsolved = refl\n\nunder : {n : ℕ} → Id ℕ (f n) (f n) → ℕ\nunder p = zero\n";
-    let statuses = |c: &Checked| -> Vec<(String, Status)> {
-        (c.decls.iter().filter(|d| d.name != "f"))
-            .map(|d| (d.name.clone(), d.status))
-            .collect()
-    };
-    let axiom = check(&format!("axiom f : ℕ → ℕ\n{users}"));
-    let defined = check(&format!("f : ℕ → ℕ\nf n = zero\n{users}"));
-    assert_eq!(statuses(&axiom), statuses(&defined));
-    assert_eq!(decl(&axiom, "same").status, Status::Admitted, "PREMISE");
-    assert_eq!(decl(&axiom, "apart").status, Status::Rejected, "PREMISE");
-}
-
-/// In the list of `rw` or `simp` the bare name of a function that is no equation means "open its calls". An axiom has no body to open them by, so
-/// it fares as an abstract definition does where that does not unfold: a note tells of it, unless the search for a side condition has made use of it. Where nothing was rewritten, that is the refusal.
-#[test]
-fn in_a_list_an_axioms_calls_cannot_be_opened() {
-    let said = |c: &Checked, name: &str| -> (Status, String) {
-        let d = decl(c, name);
-        let words = d.errors.first().map(|e| e.words().into_owned());
-        let note = || d.notes.first().map(|(_, note)| note.clone());
-        (d.status, words.or_else(note).unwrap_or_default())
-    };
-    let users = "by-rw : Path ℕ (f zero) zero\nby-rw = rw (e, f) (λ _. zero)\n\nby-simp : Path ℕ (f zero) zero\nby-simp = simp (e, f) (λ _. zero)\n\nidle : Path ℕ zero zero\nidle = simp (e, f) (λ _. zero)\n";
-    let axiom = check(&format!(
-        "axiom f : ℕ → ℕ\n\naxiom e : Path ℕ (f zero) zero\n\n{users}"
-    ));
-    let defined = check(&format!(
-        "f : ℕ → ℕ\nf n = zero\n\ne : Path ℕ (f zero) zero\nunfolding f\ne = λ _. zero\n\n{users}"
-    ));
-    for (name, verdict) in [
-        ("by-rw", Status::Admitted),
-        ("by-simp", Status::Admitted),
-        ("idle", Status::Rejected),
-    ] {
-        let (status, told) = said(&axiom, name);
-        assert_eq!(status, verdict, "{name}");
-        assert!(
-            told.contains("`f` is an axiom, which has no body, so its calls cannot be opened"),
-            "{name}: {told}"
-        );
-        let (status, told) = said(&defined, name);
-        assert_eq!(status, verdict, "PREMISE: {name}");
-        assert!(
-            told.contains("`f` does not unfold here, so its calls cannot be opened"),
-            "PREMISE: {name}: {told}"
-        );
-    }
-    // An axiom that proves a side condition is of use: one that takes no argument, as a given, and a function, as a rule for the search.
-    let c = check(
-        "axiom f : ℕ → ℕ\n\naxiom Pos : ℕ → Type 0\n\naxiom pos : Pos zero\n\naxiom all-pos : (n : ℕ) → Pos n\n\naxiom cond : (n : ℕ) → Pos n → Path ℕ (f n) n\n\ngiven-rw : Path ℕ (f zero) zero\ngiven-rw = rw (cond, pos) (λ _. zero)\n\ngiven-simp : Path ℕ (f zero) zero\ngiven-simp = simp (cond, pos) (λ _. zero)\n\nrule-rw : Path ℕ (f zero) zero\nrule-rw = rw (cond, all-pos) (λ _. zero)\n\nrule-simp : Path ℕ (f zero) zero\nrule-simp = simp (cond, all-pos) (λ _. zero)\n",
-    );
-    for (name, proof) in [
-        ("given-rw", "pos"),
-        ("given-simp", "pos"),
-        ("rule-rw", "all-pos"),
-        ("rule-simp", "all-pos"),
-    ] {
-        let d = decl(&c, name);
-        assert_eq!(d.status, Status::Admitted, "{name}: {:?}", d.errors);
-        for axiom in ["cond", proof] {
-            assert!(
-                d.depends_on_axioms.iter().any(|a| a == axiom),
-                "{name} rests on {:?}, not on {axiom}",
-                d.depends_on_axioms
-            );
-        }
-    }
-}
-
-/// What has no meaning beside "no body", and where an axiom would hide in another declaration's report.
-#[test]
-fn what_an_axiom_does_not_take() {
-    for (src, said) in [
-        (
-            "axiom f : ℕ\nf = zero\n",
-            "`f` is an axiom: it has a type and no clauses",
-        ),
-        (
-            "abbrev axiom f : ℕ\n",
-            "an axiom has no body, so `abbrev` has nothing to speak of",
-        ),
-        (
-            "unfoldable axiom f : ℕ\n",
-            "an axiom has no body, so `unfoldable` has nothing to speak of",
-        ),
-        ("pub axiom f : ℕ\n", "the marks are written in the order"),
-        ("axiom axiom f : ℕ\n", "`axiom` is written once"),
-        (
-            "g : ℕ\ng = zero\n\naxiom f : ℕ\nunfolding g\n",
-            "there is nothing for an `unfolding` line to unfold in",
-        ),
-        (
-            "axiom data D : Type 0 where\n  d : D\n",
-            "`axiom` stands in front of a signature",
-        ),
-        (
-            "axiom mutual\n  f : ℕ\n  f = zero\n",
-            "`axiom` stands in front of a signature",
-        ),
-        (
-            "mutual\n  axiom f : ℕ\n\n  g : ℕ\n  g = zero\n",
-            "is no member of a `mutual` block",
-        ),
-        (
-            "g : ℕ\ng = h\n  where\n    axiom h : ℕ\n",
-            "`axiom` cannot appear in a `where` block",
-        ),
-        (
-            "axiom l : (i : 𝕀) → ℕ\n",
-            "is a pretype, which is in no universe",
-        ),
-        ("axiom s : ℕ [ ]\n", "is a pretype, which is in no universe"),
-        (
-            "mod _ (i : 𝕀) where\n  axiom l : ℕ\n",
-            "is a pretype, which is in no universe",
-        ),
-        ("axiom i : 𝕀\n", "a signature must be a type"),
-        ("f : ℕ\n", "`f` is declared but not defined"),
-    ] {
-        let told = refusal(src);
-        assert!(
-            told.contains(said),
-            "{src}\n  said: {told}\n  wanted: {said}"
-        );
-    }
-    // (a path is a type)
-    let c = check("axiom p : (i : 𝕀) → ℕ [ i = 0 ↦ zero | i = 1 ↦ zero ]\n");
-    assert_eq!(
-        decl(&c, "p").status,
-        Status::Axiom,
-        "{:?}",
-        decl(&c, "p").errors
-    );
-}
-
-/// Built again through the surface builder, group by group, with records and without, a text with axioms gets the reports that the text gets.
-#[test]
-fn the_builder_says_what_the_text_says() {
-    let src = format!(
-        "{NAT}axiom pub a : ℕ\n\nmod _ (n : ℕ) where\n  axiom c : Id ℕ n a\n\nuses : ℕ\nuses = suc a\n"
-    );
-    let stack = antt_terms::StackBudget::UNLIMITED;
-    let path = std::path::Path::new("Main.antt");
-    let (rebuilt, driven) = super::entry::replayed_through_the_builder(path, &src, stack, None);
-    assert!(driven && rebuilt == 4, "{rebuilt} groups were built again");
-}
-
-/// The word is reserved, and is escaped as any reserved word is.
-#[test]
-fn the_word_is_reserved() {
-    // (where a finished text uses the word as a name, each place is told how to write it)
-    for src in [
-        "axiom : ℕ\naxiom = zero\n",
-        "data D : Type 0 where\n  axiom : D\n",
-        "record R : Type 0 where\n  axiom : ℕ\n",
-        "f : ℕ → ℕ\nf axiom = zero\n",
-        "g : ℕ\ng = axiom\n",
-        "g : ℕ\ng = suc axiom\n",
-        "h : (axiom : ℕ) → ℕ\nh x = x\n",
-        "l : ℕ\nl = let axiom = zero in zero\n",
-    ] {
-        let told = refusal(src);
-        assert!(
-            told.contains("reserved word") && told.contains("`«axiom»`"),
-            "{src}\n  {told}"
-        );
-    }
-    // escaped, it is the name that it was
-    let c = check(
-        "«axiom» : ℕ\n«axiom» = zero\n\ndata D : Type 0 where\n  d : D\n\nrecord R : Type 0 where\n  «axiom» : D\n\nk : ℕ → ℕ\nk «axiom» = «axiom»\n\nu : ℕ\nu = «axiom»\n",
-    );
-    assert_eq!(c.verdict(), Verdict::Accepted, "{:?}", c.stopped);
-    assert!(c.globals.lookup(&c.kernel_name("axiom")).is_some());
-}
-
-/// A run ends by holding its rows to the kernel: an entry with no body of which no row tells is a panic, in every build.
-#[test]
-fn a_row_that_does_not_tell_is_a_panic() {
-    let mut c = check("axiom a : ℕ\n");
-    let rows = |c: &Checked| vec![(c.kernel_name(""), c.decls.clone())];
-    let held = |rows: &[(String, Vec<DeclReport>)], c: &Checked| {
-        let rows = rows.iter().map(|(p, d)| (p.clone(), d.as_slice()));
-        crate::session::hold_the_rows_to_the_kernel(&c.globals, 0, rows);
-    };
-    held(&rows(&c), &c);
-    c.decls.iter_mut().for_each(|d| d.assumed = false);
-    let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| held(&rows(&c), &c)));
-    let said = *said
-        .expect_err("it panics")
-        .downcast::<String>()
-        .expect("words");
-    assert!(
-        said.contains("with no body, and no report of this run says"),
-        "{said}"
-    );
-}
-
-// ------------------------------------------------------------------------------------------------ the cache
-
-const LOW: &str = "pub data Two : Type 0 where\n  ff : Two\n  tt : Two\n\naxiom pub a : Two\n\npub proved : Two\nproved = tt\n\nmod _ (t : Two) where\n  axiom pub within : Id Two t t\n";
-const MID: &str = "from Low use Two, a\n\npub b : Two\nb = a\n";
-const BY_A_PATH: &str = "pub c : Low.Two\nc = Low.a\n";
-const TOP: &str = "from Mid use b\nfrom Low use Two\n\npub d : Two\nd = b\n";
-const ALL: [&str; 4] = ["Low", "Mid", "ByAPath", "Top"];
-
-pub(super) struct Room(pub(super) std::path::PathBuf);
+/// A folder for one test's directories, removed at the end.
+struct Room(PathBuf);
 
 impl Room {
-    pub(super) fn new(tag: &str) -> Room {
-        let root = std::env::temp_dir().join(format!("antt-axioms-{tag}-{}", std::process::id()));
+    fn new(tag: &str) -> Room {
+        let root = std::env::temp_dir().join(format!(
+            "antt-below-{tag}{}-{}",
+            archive::tag(),
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("a folder");
         Room(root)
+    }
+    fn dir(&self, name: &str) -> PathBuf {
+        self.0.join(name)
     }
 }
 
@@ -472,802 +44,869 @@ impl Drop for Room {
     }
 }
 
-pub(super) fn run_over(
+/// `dir`, holding every module.
+pub(super) fn all_of(dir: PathBuf) -> Below {
+    holding(dir, &[""])
+}
+
+/// `dir`, holding what `entries` say: one that is empty or ends in a dot is the beginning of names, any other a module's name.
+fn holding(dir: PathBuf, entries: &[&str]) -> Below {
+    let (under, modules): (Vec<&str>, Vec<&str>) =
+        (entries.iter()).partition(|e| e.is_empty() || e.ends_with('.'));
+    archive::as_this_test_has_it(Below {
+        dir,
+        modules: modules.into_iter().map(str::to_string).collect(),
+        under: under.into_iter().map(str::to_string).collect(),
+        archive: None,
+    })
+}
+
+/// Check the module `B` of `texts` over the cache directory `own` and the directories `below`.
+fn check(texts: &[(&str, &str)], own: Option<PathBuf>, below: Vec<Below>) -> LibraryChecked {
+    check_under(texts, own, below, |o| o)
+}
+
+fn check_under(
     texts: &[(&str, &str)],
-    roots: &[&str],
+    own: Option<PathBuf>,
+    below: Vec<Below>,
     under: impl FnOnce(CheckOptions) -> CheckOptions + Send + 'static,
 ) -> LibraryChecked {
+    try_check(texts, own, below, under).expect("the session opens")
+}
+
+fn try_check(
+    texts: &[(&str, &str)],
+    own: Option<PathBuf>,
+    below: Vec<Below>,
+    under: impl FnOnce(CheckOptions) -> CheckOptions + Send + 'static,
+) -> Result<LibraryChecked, SessionRefused> {
     let map: Map<String, String> = (texts.iter())
         .map(|(n, s)| (n.to_string(), s.to_string()))
         .collect();
-    let roots: Vec<String> = roots.iter().map(|r| r.to_string()).collect();
-    // (every axiom of the texts is accepted, unless `under` says otherwise)
-    let axioms = (texts.iter()).flat_map(|(module, text)| {
-        let declared = text.lines().filter_map(|line| {
-            let rest = line.trim_start().strip_prefix("axiom ")?;
-            rest.split(' ').find(|word| *word != "pub")
-        });
-        declared.map(move |name| format!("{module}.{name}"))
-    });
-    let axioms = AcceptedAxioms::Only(axioms.collect());
+    let root = texts.last().expect("a module").0.to_string();
     antt_terms::with_large_stack(move |stack| {
-        let opts = CheckOptions {
-            axioms,
+        let opts = under(CheckOptions {
+            cache: own.map(|dir| Cache { dir, threads: 0 }),
+            cache_below: below,
             ..CheckOptions::on(stack)
-        };
-        check_modules(&roots, &mut MemoryModules(map), under(opts)).expect("the session opens")
+        });
+        check_modules(&[root], &mut MemoryModules(map), opts)
     })
 }
 
-fn texts() -> [(&'static str, &'static str); 4] {
-    [
-        ("Low", LOW),
-        ("Mid", MID),
-        ("ByAPath", BY_A_PATH),
-        ("Top", TOP),
-    ]
+fn of<'a>(c: &'a LibraryChecked, m: &str) -> &'a ModuleReport {
+    (c.modules.iter().find(|r| r.name == m)).unwrap_or_else(|| panic!("{m} is not reported"))
 }
 
-pub(super) fn over(
-    dir: std::path::PathBuf,
-    session_wanted: bool,
-) -> impl FnOnce(CheckOptions) -> CheckOptions + Send {
-    move |opts| CheckOptions {
-        cache: Some(Cache { dir, threads: 0 }),
-        session_wanted,
-        ..opts
-    }
+fn loaded(r: &ModuleReport) -> bool {
+    matches!(r.origin, ModuleOrigin::Artifact { .. })
 }
 
-/// What a caller goes by: the run's verdict, each module's, and the list.
-fn said(c: &LibraryChecked) -> (Verdict, Vec<(String, Verdict)>, Vec<String>) {
-    (
-        Verdict::of_file(&[], None, &c.modules),
-        (c.modules.iter().map(|m| (m.name.clone(), m.verdict()))).collect(),
-        c.axioms().iter().map(|a| a.whole_name()).collect(),
-    )
+/// Whether `r`'s checked file was read in `dir`.
+fn read_in(r: &ModuleReport, dir: &Path) -> bool {
+    r.checked_file_at
+        .as_ref()
+        .is_some_and(|at| at.starts_with(dir))
 }
 
-/// How many modules the run took from the cache and did not open: it left their files unopened, or did not visit them at all, because they stand as judged (`crate::judged`).
-fn unopened(c: &LibraryChecked) -> usize {
+fn all_admitted(c: &LibraryChecked) -> bool {
     (c.modules.iter())
-        .filter(|m| matches!(m.checked_file, CheckedFile::Held(how) if how.unopened()))
-        .count()
+        .all(|r| r.stopped.is_none() && r.decls.iter().all(|d| d.status == Status::Admitted))
 }
 
-/// THE test of the list. A second run elaborates nothing and opens nothing, and its verdict and its list are the first run's; so are those of a run
-/// that loads everything, of a run with no cache, and of a run that finds the files in a directory below. A module that reaches the axiom by
-/// a path alone is among them.
-#[test]
-fn a_warm_run_that_opens_nothing_has_the_cold_runs_verdict_and_list() {
-    let room = Room::new("warm");
-    let cold = run_over(&texts(), &ALL, over(room.0.join("c"), false));
-    let first = said(&cold);
-    assert_eq!(first.0, Verdict::AcceptedWithAxioms);
-    assert_eq!(first.2, ["Low.a", "Low.within"]);
-    let of = |m: &str| first.1.iter().find(|(n, _)| n == m).expect("reported").1;
-    assert_eq!(of("Low"), Verdict::AcceptedWithAxioms);
-    // (each rests on `Low.a`)
-    assert_eq!(
-        [of("Mid"), of("ByAPath"), of("Top")],
-        [Verdict::AcceptedWithAxioms; 3]
-    );
-    let rests = |c: &LibraryChecked, m: &str, d: &str| {
-        let m = c.module(m).expect("reported");
-        (m.decls.iter().find(|r| r.name == d)).map(|r| r.depends_on_axioms.clone())
-    };
-    for (m, d) in [("Mid", "b"), ("ByAPath", "c"), ("Top", "d")] {
-        assert_eq!(rests(&cold, m, d), Some(vec!["Low.a".to_string()]), "{m}");
-    }
-    // (with the record of what was judged, by which all stand, `Low` with its axioms too; and without it, where each file is judged and left unopened)
-    for with_the_record in [true, false] {
-        if !with_the_record {
-            super::without_the_record(&room.0.join("c"));
+/// All that lies in `dir`: each file's and folder's path, bytes and date of last change; of a link, where it points. (A
+/// directory that is not there holds nothing.)
+pub(super) fn holds(dir: &Path) -> Vec<(PathBuf, Vec<u8>, std::time::SystemTime)> {
+    let (mut all, mut folders) = (Vec::new(), vec![dir.to_path_buf()]);
+    while let Some(folder) = folders.pop() {
+        for e in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let (path, meta) = (e.path(), e.metadata().expect("metadata"));
+            let bytes = if meta.is_dir() {
+                folders.push(path.clone());
+                Vec::new()
+            } else if meta.is_symlink() {
+                let to = std::fs::read_link(&path).expect("a link");
+                to.as_os_str().as_encoded_bytes().to_vec()
+            } else {
+                std::fs::read(&path).expect("read")
+            };
+            all.push((path, bytes, meta.modified().expect("a date")));
         }
-        let warm = run_over(&texts(), &ALL, over(room.0.join("c"), false));
-        assert_eq!(unopened(&warm), 4, "PREMISE: nothing is opened");
-        let stand = |m: &&crate::session::ModuleReport| {
-            m.checked_file == CheckedFile::Held(Validity::StandsAsJudged)
-        };
-        let standing = warm.modules.iter().filter(stand).count();
-        assert_eq!(standing, if with_the_record { 4 } else { 0 }, "PREMISE");
-        assert!(
-            warm.globals.lookup("Low.a").is_none()
-                && crate::session::trust_but_for_idle_axioms(&warm.globals)
-                    .assumed
-                    .is_empty()
-        );
-        assert_eq!(said(&warm), first);
     }
-    let loaded = run_over(&texts(), &ALL, over(room.0.join("c"), true));
+    all.sort();
+    all
+}
+
+/// A directory filled by a check of `texts` of its own.
+fn filled(room: &Room, name: &str, texts: &[(&str, &str)]) -> PathBuf {
+    let dir = room.dir(name);
+    assert!(all_admitted(&check(texts, Some(dir.clone()), Vec::new())));
+    assert!(!holds(&dir).is_empty());
+    dir
+}
+
+/// Files below are taken where they lie: the modules are loaded from them, the report says where each was read,
+/// nothing is written into the cache's own directory (there is nothing to save), and nothing below changes. So too where
+/// the caller wants no session, and the modules are left unopened on the word of their files' heads.
+#[test]
+fn a_file_below_is_taken_where_it_lies_and_nothing_is_written() {
+    let room = Room::new("taken");
+    let texts = [("A", A), ("B", B)];
+    let x = filled(&room, "x", &texts);
+    let before = holds(&x);
+    for session_wanted in [true, false] {
+        let own = room.dir(&format!("own-{session_wanted}"));
+        let c = check_under(
+            &texts,
+            Some(own.clone()),
+            vec![all_of(x.clone())],
+            move |o| CheckOptions {
+                session_wanted,
+                ..o
+            },
+        );
+        for m in ["A", "B"] {
+            let r = of(&c, m);
+            assert!(
+                loaded(r) && read_in(r, &x),
+                "{m}: {:?} {:?}",
+                r.origin,
+                r.checked_file_at
+            );
+            assert!(
+                matches!(r.checked_file, CheckedFile::Held(_)),
+                "{m}: {:?}",
+                r.checked_file
+            );
+        }
+        assert_eq!(holds(&own), Vec::new());
+        assert_eq!(holds(&x), before);
+    }
+}
+
+/// A directory is looked into only for the modules whose names it holds. What it does not hold is elaborated from
+/// source, as if the file were not there, and saved in the cache's own directory.
+#[test]
+fn a_module_is_taken_only_from_a_directory_that_holds_its_name() {
+    let room = Room::new("scope");
+    let texts = [("A", A), ("B", B)];
+    let x = filled(&room, "x", &texts);
+    let before = holds(&x);
+    for (tag, scope, from_below) in [
+        ("b", &["B"][..], &["B"][..]),
+        ("none", &[], &[]),
+        ("other", &["C", "AA", "a"], &[]),
+        ("both", &["C", "B", "A"], &["A", "B"]),
+    ] {
+        let own = room.dir(tag);
+        let c = check(&texts, Some(own.clone()), vec![holding(x.clone(), scope)]);
+        assert!(all_admitted(&c), "{tag}");
+        for m in ["A", "B"] {
+            let r = of(&c, m);
+            match from_below.contains(&m) {
+                true => assert!(loaded(r) && read_in(r, &x), "{tag}, {m}: {:?}", r.origin),
+                false => {
+                    assert_eq!(r.origin, ModuleOrigin::SourceCached, "{tag}, {m}");
+                    assert_eq!(r.checked_file_at, None, "{tag}, {m}");
+                    assert!(
+                        Cache {
+                            dir: own.clone(),
+                            threads: 0
+                        }
+                        .path_of(m)
+                        .is_file(),
+                        "{tag}, {m}"
+                    );
+                }
+            }
+        }
+        assert_eq!(holds(&x), before, "{tag}");
+    }
+}
+
+/// The built-in modules are loaded from the first directory that may hold `Prim` and has their file. A damaged file costs only its time, and none is written.
+#[test]
+fn a_directory_that_may_hold_prim_lends_the_built_in_modules() {
+    let room = Room::new("built-in");
+    let texts = [("A", A), ("B", B)];
+    let (x, bare) = (filled(&room, "x", &texts), room.dir("bare"));
+    let run = |tag: &str, scope: &[&str]| {
+        let (own, before) = (room.dir(tag), holds(&x));
+        let below = vec![all_of(bare.clone()), holding(x.clone(), scope)];
+        let c = check(&texts, Some(own.clone()), below);
+        assert!(all_admitted(&c) && holds(&own).is_empty() && holds(&x) == before);
+        c.elaboration_from_cache().join(" ")
+    };
+    assert_eq!(run("not-named", &["A", "B"]), "A B");
+    assert_eq!(run("named", &["A", "B", "Prim"]), "Prim.Derive A B");
+    let file = x.join(crate::artifact::BuiltIn::FILE);
+    let whole = std::fs::read(&file).expect("written");
+    std::fs::write(&file, &whole[..whole.len() / 2]).expect("damaged");
+    assert_eq!(run("damaged", &["A", "B", "Prim"]), "A B");
+}
+
+/// Where a module's file lies in two places, the first is the module's: the cache's own directory before any below,
+/// and those below in the list's order. Whatever is met first counts, usable or not: no later place is looked at.
+#[test]
+fn of_two_files_the_first_that_is_met_is_the_modules() {
+    let room = Room::new("order");
+    let texts = [("A", A), ("B", B)];
+    let (x1, x2) = (filled(&room, "x1", &texts), filled(&room, "x2", &texts));
+    let own = filled(&room, "own", &texts);
+    let (before1, before2) = (holds(&x1), holds(&x2));
+    let both =
+        |first: &PathBuf, second: &PathBuf| vec![all_of(first.clone()), all_of(second.clone())];
+    // the cache's own
+    let c = check(&texts, Some(own.clone()), both(&x1, &x2));
+    assert!(loaded(of(&c, "A")) && read_in(of(&c, "A"), &own));
+    // the list's order
+    for (first, second) in [(&x1, &x2), (&x2, &x1)] {
+        let c = check(&texts, Some(room.dir("empty")), both(first, second));
+        assert!(loaded(of(&c, "A")) && read_in(of(&c, "A"), first));
+    }
+    // a file that is no checked file, met first, hides a good one
+    let junk = room.dir("junk");
+    std::fs::create_dir_all(&junk).expect("a folder");
+    std::fs::write(junk.join("A.oantt"), b"no checked file").expect("written");
+    let over = room.dir("over-junk");
+    let c = check(&texts, Some(over.clone()), both(&junk, &x1));
+    let a = of(&c, "A");
     assert!(
-        unopened(&loaded) == 0 && loaded.globals.lookup("Low.a").is_some(),
+        !loaded(a) && read_in(a, &junk) && all_admitted(&c),
+        "{:?}",
+        a.origin
+    );
+    assert!(
+        matches!(a.checked_file, CheckedFile::PassedOver(_)),
+        "{:?}",
+        a.checked_file
+    );
+    assert_eq!(
+        std::fs::read(junk.join("A.oantt")).expect("read"),
+        b"no checked file"
+    );
+    // (and what that run saved in the cache's own directory is met first from now on)
+    let c = check(&texts, Some(over.clone()), both(&junk, &x1));
+    assert!(loaded(of(&c, "A")) && read_in(of(&c, "A"), &over));
+    assert_eq!((holds(&x1), holds(&x2)), (before1, before2));
+}
+
+/// A file below that was made for another text of its module is not believed, nor is the file of a module above it that
+/// read what has changed: the check answers as one without any cache.
+#[test]
+fn a_stale_file_below_is_not_believed() {
+    let room = Room::new("stale");
+    let x = filled(&room, "x", &[("A", A), ("B", B)]);
+    let before = holds(&x);
+    // `x` is now of another type, at which `B`'s `y = x` is ill typed
+    let edited = A.replace("abbrev pub x : N\nx = z", "abbrev pub x : N → N\nx = s");
+    assert_ne!(edited, A);
+    let texts = [("A", &edited[..]), ("B", B)];
+    let own = room.dir("own");
+    let c = check(&texts, Some(own), vec![all_of(x.clone())]);
+    let fresh = check(&texts, None, Vec::new());
+    for m in ["A", "B"] {
+        assert!(!loaded(of(&c, m)) && read_in(of(&c, m), &x), "{m}");
+        let verdicts = |c: &LibraryChecked| -> Vec<(String, Status)> {
+            (of(c, m).decls.iter().map(|d| (d.name.clone(), d.status))).collect()
+        };
+        assert_eq!(verdicts(&c), verdicts(&fresh), "{m}");
+    }
+    assert!(
+        of(&c, "B")
+            .decls
+            .iter()
+            .any(|d| d.status != Status::Admitted)
+    );
+    assert_eq!(holds(&x), before);
+}
+
+/// `C` reads `A` through `B` alone, so what `A` shows has been let go by `C`'s turn. It is read again: `C`'s file is left unopened where it was
+/// written over this `A`, and is not believed where it was written over another.
+#[test]
+fn what_a_file_below_shows_is_read_again_for_a_later_reader() {
+    let room = Room::new("read-again");
+    let (b, c) = ("pub from A use N, x\n", B.replace("from A ", "from B "));
+    let other = A.replace("abbrev pub x : N\nx = z", "abbrev pub x : N → N\nx = s");
+    let x = filled(&room, "x", &[("A", A), ("B", b), ("C", &c)]);
+    let y = filled(&room, "y", &[("A", &other), ("B", b)]);
+    for (a, lower, holds) in [(A, &x, true), (&other[..], &y, false)] {
+        let below = vec![holding(lower.clone(), &["A", "B"]), all_of(x.clone())];
+        let own = room.dir(&format!("own-{holds}"));
+        let texts = [("A", a), ("B", b), ("C", &c)];
+        let checked = check_under(&texts, Some(own), below, |o| CheckOptions {
+            session_wanted: false,
+            ..o
+        });
+        assert!(loaded(of(&checked, "A")) && loaded(of(&checked, "B")));
+        assert_eq!(loaded(of(&checked, "C")), holds);
+        assert_eq!(all_admitted(&checked), holds);
+    }
+}
+
+/// A file below that still holds after an edit to a module that it looked at is taken where it lies, in every run. No copy
+/// of it is made: it states nothing of that module but what it read.
+#[test]
+fn a_file_below_that_still_holds_is_taken_where_it_lies() {
+    let room = Room::new("still-holds");
+    let x = filled(&room, "x", &[("A", A), ("B", B)]);
+    let before = holds(&x);
+    // (a private definition more: `A`'s file is another, and nothing that `B` read has changed)
+    let edited = format!("{A}\nhelper : N\nhelper = z\n");
+    let texts = [("A", &edited[..]), ("B", B)];
+    let own = room.dir("own");
+    for run in 0..2 {
+        let c = check(&texts, Some(own.clone()), vec![all_of(x.clone())]);
+        assert!(all_admitted(&c) && loaded(of(&c, "A")) == (run == 1));
+        assert!(
+            loaded(of(&c, "B")) && read_in(of(&c, "B"), &x),
+            "{:?}",
+            of(&c, "B").checked_file
+        );
+        assert!(!own.join("B.oantt").exists());
+        assert_eq!(holds(&x), before);
+    }
+}
+
+/// A file below that holds, and says that its module reaches other libraries than it does, is taken where it lies. Its
+/// copy with that line brought up to date goes into the cache's own directory, and is met first from then on.
+#[test]
+fn the_refreshed_copy_of_a_file_below_goes_into_the_caches_own_directory() {
+    let room = Room::new("refreshed");
+    let x = filled(&room, "x", &[("A", A), ("B", B)]);
+    let file = std::fs::read(x.join("B.oantt")).expect("read");
+    let line = b"--@ reaches ";
+    let at = (file.windows(line.len()).position(|w| w == line)).expect("the line");
+    let forged = [
+        &file[..at + line.len()],
+        b"Elsewhere ",
+        &file[at + line.len()..],
+    ]
+    .concat();
+    let forged = crate::artifact::resealed(&forged).expect("a body line");
+    std::fs::write(x.join("B.oantt"), forged).expect("written");
+    let before = holds(&x);
+    let texts = [("A", A), ("B", B)];
+    let own = room.dir("own");
+    let c = check(&texts, Some(own.clone()), vec![all_of(x.clone())]);
+    assert!(all_admitted(&c));
+    assert!(
+        loaded(of(&c, "B")) && read_in(of(&c, "B"), &x),
+        "{:?}",
+        of(&c, "B").checked_file
+    );
+    assert!(own.join("B.oantt").is_file());
+    assert_ne!(
+        std::fs::read(own.join("B.oantt")).expect("read"),
+        std::fs::read(x.join("B.oantt")).expect("read")
+    );
+    // (the report tells of the copy, and of nothing for the module that was only read below)
+    assert!(of(&c, "B").file_written && !of(&c, "A").file_written);
+    assert_eq!(holds(&x), before);
+    let c = check(&texts, Some(own.clone()), vec![all_of(x.clone())]);
+    assert!(loaded(of(&c, "B")) && read_in(of(&c, "B"), &own));
+    assert!(!of(&c, "B").file_written);
+    assert_eq!(holds(&x), before);
+}
+
+/// A file that lies below under one module's name and is another module's is not believed: whose file it is goes by
+/// what it says inside.
+#[test]
+fn a_foreign_file_below_is_not_believed() {
+    let room = Room::new("foreign");
+    // (`A2` has `A`'s text, so that nothing but the name tells the two files apart)
+    let x = filled(&room, "x", &[("A", A), ("A2", A)]);
+    let z = room.dir("z");
+    std::fs::create_dir_all(&z).expect("a folder");
+    std::fs::copy(x.join("A2.oantt"), z.join("A.oantt")).expect("copied");
+    let before = holds(&z);
+    let c = check(
+        &[("A", A), ("B", B)],
+        Some(room.dir("own")),
+        vec![all_of(z.clone())],
+    );
+    let a = of(&c, "A");
+    assert!(
+        !loaded(a) && read_in(a, &z) && all_admitted(&c),
+        "{:?}",
+        a.origin
+    );
+    assert!(
+        matches!(a.checked_file, CheckedFile::PassedOver(_)),
+        "{:?}",
+        a.checked_file
+    );
+    assert_eq!(holds(&z), before);
+}
+
+/// A file below is held to the options of the run that made it as a file of the cache's own directory is: one made
+/// under a larger step limit is passed over by a run with a smaller.
+#[test]
+fn a_file_below_that_was_made_under_a_larger_step_limit_is_passed_over() {
+    use antt_terms::store::Limits;
+    let room = Room::new("limits");
+    let texts = [("A", A), ("B", B)];
+    let x = room.dir("x");
+    let more = |o: CheckOptions| CheckOptions {
+        limits: o.limits.with_max_steps(2 * Limits::DEFAULT_MAX_STEPS),
+        ..o
+    };
+    assert!(all_admitted(&check_under(
+        &texts,
+        Some(x.clone()),
+        Vec::new(),
+        more
+    )));
+    let before = holds(&x);
+    let c = check(&texts, Some(room.dir("own")), vec![all_of(x.clone())]);
+    for m in ["A", "B"] {
+        assert!(
+            !loaded(of(&c, m)) && read_in(of(&c, m), &x),
+            "{m}: {:?}",
+            of(&c, m).origin
+        );
+    }
+    // (and is taken by a run that has as much)
+    let c = check_under(
+        &texts,
+        Some(room.dir("own-more")),
+        vec![all_of(x.clone())],
+        more,
+    );
+    assert!(loaded(of(&c, "A")) && loaded(of(&c, "B")));
+    assert_eq!(holds(&x), before);
+}
+
+/// A file below that fails to load part-way stays as it is. The marker that takes a bad file's place is put in the cache's
+/// own directory, where it hides the file below: the next run over that directory elaborates the module. The
+/// message names the file that was read.
+#[test]
+fn a_bad_file_below_is_hidden_by_a_marker_in_the_caches_own_directory() {
+    let room = Room::new("bad");
+    let texts = [("A", A), ("B", B)];
+    let x = filled(&room, "x", &texts);
+    // every `"A.x"` of the file's interface line rewritten, its digest recomputed
+    let a_below = x.join("A.oantt");
+    let bytes = std::fs::read(&a_below).expect("read");
+    let body_start = (crate::artifact::Header::parse(&bytes).expect("a header")).body_start;
+    let header = std::str::from_utf8(&bytes[..body_start]).expect("a text header");
+    let line =
+        (header.lines().find(|l| l.starts_with("--@ interface "))).expect("an interface line");
+    let edited = header.replace(line, &line.replace("\"A.x\"", "\"A.absent\""));
+    assert_ne!(edited, header);
+    let old = (edited.lines().find(|l| l.starts_with("--@ digest ")))
+        .expect("a digest")
+        .to_string();
+    let with_body = |header: String| [header.as_bytes(), &bytes[body_start..]].concat();
+    let digest = crate::artifact::digest_of(&with_body(edited.clone()));
+    std::fs::write(
+        &a_below,
+        with_body(edited.replace(&old, &format!("--@ digest {digest}"))),
+    )
+    .expect("written");
+    let before = holds(&x);
+    let a_below = all_of(x.clone()).dir.join("A.oantt");
+    // (where no marker can be put in the cache's own directory, here a plain file, that is said, and not "removed")
+    let no_folder = room.dir("a-file");
+    std::fs::write(&no_folder, b"").expect("written");
+    let c = check(&texts, Some(no_folder), vec![all_of(x.clone())]);
+    let said = (of(&c, "A").stopped.as_ref().expect("A in error"))
+        .message
+        .finding();
+    assert!(
+        said.contains(
+            "it lies in a directory that this check only reads, and it could NOT be recorded"
+        ),
+        "{said}"
+    );
+    let as_data = |c: &LibraryChecked, retired: &str| {
+        assert_eq!(
+            super::matter_session::matter_of(of(c, "A").stopped.as_ref().expect("A in error")),
+            format!(
+                r#"{{"artifact":{},"code":"checked-artifact-failed-to-load-part-way","lies_below":true,"module":{{"spelled":"A","whole":"A"}},"retired":{retired},"why":{{"not_yet_data":"why-of-the-loader"}}}}"#,
+                serde_json::json!(a_below.display().to_string())
+            )
+        );
+    };
+    as_data(
+        &c,
+        r#"{"form":"stays-below","on":{"not_yet_data":"what-the-system-said"}}"#,
+    );
+    assert_eq!(holds(&x), before);
+    let own = room.dir("own");
+    let c = check(&texts, Some(own.clone()), vec![all_of(x.clone())]);
+    let said = (of(&c, "A").stopped.as_ref().expect("A in error this run"))
+        .message
+        .finding();
+    assert!(
+        said.contains("failed to load part-way") && said.contains(&a_below.display().to_string()),
+        "{said}"
+    );
+    as_data(&c, r#"{"form":"marked"}"#);
+    let marker = std::fs::read_to_string(own.join("A.oantt")).expect("a marker");
+    assert!(
+        marker.starts_with(crate::artifact::SOURCE_ONLY_MARK),
+        "{marker}"
+    );
+    assert_eq!(holds(&x), before);
+    let c = check(&texts, Some(own.clone()), vec![all_of(x.clone())]);
+    assert!(all_admitted(&c) && !loaded(of(&c, "A")) && read_in(of(&c, "A"), &own));
+    assert_eq!(holds(&x), before);
+}
+
+/// Without a cache nothing is read from below; and a long name's file lies under `long/` below as in a cache.
+#[test]
+fn no_cache_no_reading_below_and_a_long_name_is_found() {
+    let room = Room::new("rest");
+    let texts = [("A", A), ("B", B)];
+    let x = filled(&room, "x", &texts);
+    let before = holds(&x);
+    let c = check(&texts, None, vec![all_of(x.clone())]);
+    for m in ["A", "B"] {
+        assert_eq!(
+            (&of(&c, m).origin, &of(&c, m).checked_file_at),
+            (&ModuleOrigin::Source, &None)
+        );
+    }
+    // (a cache's own directory that is no directory holds no file, and hides none below)
+    let file = room.dir("a-file");
+    std::fs::write(&file, b"").expect("written");
+    let c = check(&texts, Some(file), vec![all_of(x.clone())]);
+    assert!(loaded(of(&c, "A")) && read_in(of(&c, "A"), &x));
+    assert_eq!(holds(&x), before);
+    let long = "L".repeat(Cache::LONGEST_NAME_SPELLED + 1);
+    let texts = [(&long[..], A)];
+    let y = filled(&room, "y", &texts);
+    let before = holds(&y);
+    let below = holding(y.clone(), &[&long]);
+    let long_names = below.dir.join("long");
+    let c = check(&texts, Some(room.dir("own")), vec![below]);
+    assert!(loaded(of(&c, &long)) && read_in(of(&c, &long), &long_names));
+    assert_eq!(holds(&y), before);
+}
+
+/// A directory below that is the cache's own, lies inside it or holds it, through whatever link or `..`: the session is refused before
+/// it reads a checked file or writes anything, for it writes the one and must never write the other. It is the session's one refusal,
+/// and no report comes of which a verdict could be made.
+#[test]
+fn a_directory_below_that_does_not_lie_apart_from_the_cache_is_refused() {
+    let room = Room::new("apart");
+    let texts = [("A", A), ("B", B)];
+    let x = filled(&room, "x", &texts);
+    let link = room.dir("link-to-x");
+    std::os::unix::fs::symlink(&x, &link).expect("a link");
+    // (a cache whose folder `records` is a link to `x`; a directory whose folder `long` is one)
+    let (linked, links_back) = (room.dir("linked"), room.dir("links-back"));
+    for (dir, folder) in [(&linked, "records"), (&links_back, "long")] {
+        std::fs::create_dir_all(dir).expect("a folder");
+        std::os::unix::fs::symlink(&x, dir.join(folder)).expect("a link");
+    }
+    let before = holds(&room.0);
+    // (`A` is edited, so that a session that went on would have something to save)
+    let edited = format!("{A}\nhelper : N\nhelper = z\n");
+    let texts = [("A", &edited[..]), ("B", B)];
+    for (tag, own, below) in [
+        ("the same", x.clone(), x.clone()),
+        ("by a link", x.clone(), link.clone()),
+        ("the cache by a link", link.clone(), x.clone()),
+        ("by dots", x.clone(), x.join("long").join("..")),
+        ("inside", x.clone(), x.join("long")),
+        (
+            "inside, and not there yet",
+            x.clone(),
+            x.join("not").join("there"),
+        ),
+        ("a folder of the cache is a link", linked.clone(), x.clone()),
+        ("a folder below is a link", x.clone(), links_back.clone()),
+        (
+            "by dots through what is not there",
+            x.clone(),
+            room.dir("no").join("..").join("x"),
+        ),
+        ("records", x.clone(), x.join("records")),
+        ("holds it", x.join("own"), x.clone()),
+        (
+            "holds it, by a link",
+            link.join("deep").join("own"),
+            x.clone(),
+        ),
+    ] {
+        let list = vec![all_of(room.dir("elsewhere")), all_of(below)];
+        match try_check(&texts, Some(own), list, |o| o) {
+            Err(SessionRefused::NotApart(said)) => {
+                assert!(
+                    said.contains("list directories outside the cache directory"),
+                    "{tag}: {said}"
+                );
+            }
+            other => panic!("{tag}: {:?}", other.map(|c| c.modules.len())),
+        }
+        assert_eq!(holds(&room.0), before, "{tag}");
+    }
+    // a link that leads nowhere, on the path of a folder that is read or written: what the session made there would lie
+    // where the link points, which may be the other's folder. It cannot be told, so that is refused too
+    let (to_be, dangling) = (room.dir("to-be-made"), room.dir("dangling"));
+    std::os::unix::fs::symlink(&to_be, &dangling).expect("a link");
+    let half = room.dir("half");
+    std::fs::create_dir_all(&half).expect("a folder");
+    std::os::unix::fs::symlink(to_be.join("long"), half.join("long")).expect("a link");
+    let before = holds(&room.0);
+    for (tag, own, below) in [
+        (
+            "below leads to a cache that is not made yet",
+            to_be.clone(),
+            dangling.clone(),
+        ),
+        ("its long does", to_be.clone(), half.clone()),
+        ("the cache leads nowhere", dangling.clone(), x.clone()),
+        ("the cache's long does", half.clone(), x.clone()),
+    ] {
+        match try_check(&texts, Some(own), vec![all_of(below)], |o| o) {
+            Err(SessionRefused::NotApart(said)) => {
+                assert!(said.contains("leads nowhere"), "{tag}: {said}");
+            }
+            other => panic!("{tag}: {:?}", other.map(|c| c.modules.len())),
+        }
+        assert_eq!(holds(&room.0), before, "{tag}");
+    }
+    // (side by side is apart, also where one name begins with the other's; and the empty path is the working directory)
+    let c = check(
+        &texts,
+        Some(room.dir("xx")),
+        vec![all_of(x.clone()), all_of(PathBuf::new())],
+    );
+    assert!(all_admitted(&c));
+}
+
+/// Every road into a session takes the list: a file check's imports, a front end's entry.
+#[test]
+fn every_road_into_a_session_reads_below() {
+    use crate::session::entry::{Entry, ImportLine};
+    let room = Room::new("roads");
+    let texts = [("A", A), ("B", B)];
+    let x = filled(&room, "x", &texts);
+    let before = holds(&x);
+    let modules = || -> MemoryModules {
+        MemoryModules((texts.iter().map(|(n, s)| (n.to_string(), s.to_string()))).collect())
+    };
+    let over = |own: PathBuf, below: Below, stack| CheckOptions {
+        cache: Some(Cache {
+            dir: own,
+            threads: 0,
+        }),
+        cache_below: vec![below],
+        ..CheckOptions::on(stack)
+    };
+    // a file check
+    let (own, below, mut lib) = (room.dir("file"), all_of(x.clone()), modules());
+    let c = antt_terms::with_large_stack(move |stack| {
+        crate::session::check_with("from B use y\n", "M", &mut lib, over(own, below, stack))
+    });
+    for m in ["A", "B"] {
+        let r = (c.modules.iter().find(|r| r.name == m)).expect("reported");
+        assert!(
+            loaded(r) && read_in(r, &x),
+            "a file check, {m}: {:?}",
+            r.origin
+        );
+    }
+    // a front end's entry: nothing had to be elaborated, so nothing is saved
+    let (own, below, mut lib) = (room.dir("entry"), all_of(x.clone()), modules());
+    let saved = own.clone();
+    antt_terms::with_large_stack(move |stack| {
+        let line = ImportLine {
+            module: "B".into(),
+            at: crate::span::Span::new(0, 0),
+        };
+        let entry = Entry::open("M", &[line], &mut lib, over(own, below, stack)).expect("opens");
+        assert!(entry.imports().iter().all(|(_, found)| found.is_ok()));
+    });
+    assert_eq!(holds(&saved), Vec::new());
+    assert_eq!(holds(&x), before);
+    // (the control: with no directory below, the entry's imports are elaborated and saved)
+    let (own, mut lib) = (room.dir("entry-alone"), modules());
+    let saved = own.clone();
+    antt_terms::with_large_stack(move |stack| {
+        let line = ImportLine {
+            module: "B".into(),
+            at: crate::span::Span::new(0, 0),
+        };
+        let opts = CheckOptions {
+            cache_below: Vec::new(),
+            ..over(own, all_of(PathBuf::new()), stack)
+        };
+        Entry::open("M", &[line], &mut lib, opts).expect("opens");
+    });
+    assert!(saved.join("A.oantt").is_file() && saved.join("B.oantt").is_file());
+    // (and it refuses directories that do not lie apart)
+    let (own, mut lib) = (x.clone(), modules());
+    antt_terms::with_large_stack(move |stack| {
+        use crate::session::entry::OpenError;
+        let refused = Entry::open("M", &[], &mut lib, over(own.clone(), all_of(own), stack)).err();
+        assert!(
+            matches!(
+                refused,
+                Some(OpenError::Refused(SessionRefused::NotApart(_)))
+            ),
+            "{:?}",
+            refused.map(|e| e.to_string())
+        );
+    });
+}
+
+/// A CHECKED FILE IN PART that lies below is not taken: not for its module, which is made from its text though all that is amiss in it is a skip, and has its file in the
+/// cache's own directory from then on; and so not for what reads the module either, which goes by that file. What lies below is for handing on, and nobody may take such a file for an admitted
+/// module's. The run says what a run over no cache says, row by row, and nothing below changes. So too where the caller wants no session.
+#[test]
+fn a_checked_file_in_part_is_not_taken_from_below() {
+    let fails =
+        "abbrev pub good : Type 1\ngood = Type 0\n\nabbrev pub bad : Type 0\nbad = Type 0\n";
+    let waits = "from A use good, bad\n\nabbrev pub fine : Type 1\nfine = good\n\nabbrev pub waits : Type 1\nwaits = bad\n";
+    let top = "from A use good\nfrom S use fine\n\nabbrev pub b : Type 1\nb = fine\n";
+    let texts = [("A", fails), ("S", waits), ("B", top)];
+    let room = Room::new("in-part");
+    let low = room.dir("low");
+    check(&texts, Some(low.clone()), Vec::new());
+    let head = |dir: &Path, module: &str| {
+        let bytes = std::fs::read(dir.join(format!("{module}.oantt"))).expect("a file");
+        crate::artifact::Header::parse(&bytes).expect("a head")
+    };
+    assert_eq!(head(&low, "A").refused, ["bad"], "PREMISE");
+    assert!(
+        head(&low, "S").skipped.is_some() && head(&low, "S").refused.is_empty(),
         "PREMISE"
     );
-    assert_eq!(said(&loaded), first);
-    assert_eq!(
-        crate::session::trust_but_for_idle_axioms(&loaded.globals)
-            .assumed
-            .len(),
-        2
-    );
-    assert_eq!(said(&run_over(&texts(), &ALL, |o| o)), first);
-    // from below, as a host's copied files are
-    let below = Below {
-        dir: room.0.join("c"),
-        modules: Default::default(),
-        under: vec![String::new()],
-        archive: None,
-    };
-    let own = room.0.join("own");
-    let lower = run_over(&texts(), &ALL, move |opts| CheckOptions {
-        cache_below: vec![below],
-        ..over(own, false)(opts)
-    });
-    assert_eq!(unopened(&lower), 4, "PREMISE: nothing is opened");
-    assert_eq!(said(&lower), first);
-    // a run that is asked for the top alone reports what it reaches, and lists the same
-    let top = run_over(&texts(), &["Top"], over(room.0.join("c"), false));
-    assert_eq!((said(&top).0, said(&top).2), (first.0, first.2.clone()));
-    assert_eq!(rested_on(&top), ["Low.a"]);
-}
-
-fn rested_on(c: &LibraryChecked) -> Vec<String> {
-    (c.axioms_rested_on().iter().map(|a| a.whole_name())).collect()
-}
-
-/// What each module rests on, and what each of its axioms rests on, is the same on every road: made from source, left unopened, standing as judged, opened
-/// late, loaded, with `--allow-holes` and without. A check counts what the modules that it was asked for rest on: `Free` imports `Mid` and rests on nothing.
-#[test]
-fn what_a_module_rests_on_is_the_same_on_every_road() {
-    let texts = |top| {
-        [
-            ("Low", "axiom pub T : Type 0\n\naxiom pub idle : Type 0\n"),
-            (
-                "Mid",
-                "axiom pub t : Low.T\n\npub data One : Type 0 where\n  it : One\n\npub n : One\nn = it\n\npub data D : Type 0 where\n  d : Low.T → D\n",
-            ),
-            ("Free", "pub m : Mid.One\nm = Mid.n\n"),
-            ("Top", top),
-        ]
-    };
-    let top = "pub u : Low.T\nu = Mid.t\n";
-    let edited = "pub u : Low.T\nu = Mid.t\n\npub v : Low.T\nv = u\n";
-    let told = |c: &LibraryChecked| -> Vec<String> {
-        let of = |m: &crate::session::ModuleReport| {
-            let rows = m.decls.iter().filter(|d| d.status == Status::Axiom);
-            let rows: Vec<_> = rows.map(|d| (&d.name, &d.depends_on_axioms)).collect();
-            let rests_on: Vec<_> = m.rests_on.iter().map(|a| a.whole_name()).collect();
-            format!("{} {rests_on:?} {rows:?}", m.name)
-        };
-        c.modules.iter().map(of).collect()
-    };
-    let wanted = [
-        r#"Low [] [("T", []), ("idle", [])]"#,
-        r#"Mid ["Low.T"] [("t", ["Low.T"])]"#,
-        r#"Free [] []"#,
-        r#"Top ["Low.T", "Mid.t"] []"#,
-    ];
-    for allow_holes in [false, true] {
-        let room = Room::new(&format!("roads-{allow_holes}"));
-        let run = |top, roots: &[&str], session_wanted| {
-            let over = over(room.0.join("c"), session_wanted);
-            run_over(&texts(top), roots, move |opts| CheckOptions {
-                allow_holes,
-                ..over(opts)
-            })
-        };
-        let all = ["Low", "Mid", "Free", "Top"];
-        assert_eq!(told(&run(top, &all, false)), wanted, "from source");
-        let again = run(top, &all, false);
-        let how: Vec<_> = (again.modules.iter())
-            .map(|m| (&m.origin, &m.checked_file))
-            .collect();
-        assert_eq!(unopened(&again), 4, "PREMISE: nothing is opened: {how:?}");
-        let stands = CheckedFile::Held(Validity::StandsAsJudged);
-        assert!(
-            allow_holes || again.modules.iter().all(|m| m.checked_file == stands),
-            "PREMISE: without the flag all stand"
-        );
-        assert_eq!(told(&again), wanted, "standing, or left unopened");
-        super::without_the_record(&room.0.join("c"));
-        assert_eq!(told(&run(top, &all, false)), wanted, "left unopened");
-        let late = run(edited, &all, false);
-        assert!(late.globals.lookup("Mid.t").is_some(), "PREMISE");
-        assert_eq!(told(&late), wanted, "opened late");
-        assert_eq!(told(&run(edited, &all, true)), wanted, "loaded");
-        assert_eq!(rested_on(&late), ["Low.T", "Low.idle", "Mid.t"]);
-        for session_wanted in [false, true] {
-            let free = run(edited, &["Free"], session_wanted);
-            assert!(free.accepted() && rested_on(&free).is_empty());
-            assert_eq!(free.axioms().len(), 3);
-            let top = run(edited, &["Top"], session_wanted);
-            assert!(!top.accepted());
-            assert_eq!(rested_on(&top), ["Low.T", "Mid.t"]);
-        }
-    }
-}
-
-/// A body two modules down takes up an axiom and drops it again. The files above follow, where they are judged apart from the session and where they are
-/// judged in it (for a caller that wants the session).
-#[test]
-fn a_file_follows_a_body_below_it_however_it_is_judged() {
-    for session_wanted in [false, true] {
-        let room = Room::new(&format!("follows-{session_wanted}"));
-        for (body, rests_on) in [("proved", &[][..]), ("a", &["Low.a"]), ("proved", &[])] {
-            let mid = format!("from Low use Two\n\npub b : Two\nb = Low.{body}\n");
-            let above = "pub e : Low.Two\ne = Top.d\n";
-            let texts = [("Low", LOW), ("Mid", &mid), ("Top", TOP), ("Above", above)];
-            let c = run_over(&texts, &["Above"], over(room.0.join("c"), session_wanted));
-            assert_eq!(rested_on(&c), rests_on, "{body}, {session_wanted}");
-        }
-    }
-}
-
-/// An edit above the axiom's module: its file, left unopened at its turn, is opened when the edited module needs it, the check does not start
-/// over, and what is elaborated names the axiom that it rests on.
-#[test]
-fn a_file_that_is_opened_late_brings_its_axioms() {
-    let room = Room::new("late");
-    let first = said(&run_over(&texts(), &ALL, over(room.0.join("c"), false)));
-    let mut edited = texts();
-    edited[3].1 = "from Mid use b\nfrom Low use Two\n\npub d : Two\nd = b\n\npub e : Two\ne = d\n";
-    let c = run_over(&edited, &ALL, over(room.0.join("c"), false));
-    assert!(c.first_attempt.is_none(), "it started over");
     assert!(
-        c.globals.lookup("Low.a").is_some(),
-        "PREMISE: Low is opened"
+        !head(&low, "B").in_part() && !head(&low, "B").source_only,
+        "PREMISE"
     );
-    assert_eq!((said(&c).0, said(&c).2), (first.0, first.2));
-    let top = c.module("Top").expect("reported");
-    let e = top
-        .decls
-        .iter()
-        .find(|d| d.name == "e")
-        .expect("elaborated");
-    assert_eq!(
-        (e.status, &e.depends_on_axioms[..]),
-        (Status::Admitted, &["Low.a".to_string()][..])
-    );
-}
-
-/// An edit beside the axiom, in its own module: the axiom comes from its record, as an axiom.
-#[test]
-fn an_axioms_record_brings_an_axiom() {
-    let room = Room::new("record");
-    run_over(&texts(), &ALL, over(room.0.join("c"), false));
-    let low = LOW.replace("proved = tt", "proved = ff");
-    let mut edited = texts();
-    edited[0].1 = &low;
-    let c = run_over(&edited, &ALL, over(room.0.join("c"), false));
-    let a = c.module("Low").expect("reported");
-    let a = a.decls.iter().find(|d| d.name == "a").expect("a row");
-    assert!(a.reused, "PREMISE: installed from its record");
-    assert!(a.status == Status::Axiom && a.assumed);
-    assert_eq!(said(&c).2, ["Low.a", "Low.within"]);
-}
-
-/// A definition turns into an axiom at the same type, and back. The axiom's own module is elaborated anew, so the list follows, whatever of
-/// the files above is kept.
-#[test]
-fn a_definition_that_turns_into_an_axiom_is_listed() {
-    let room = Room::new("turns");
-    let proved = LOW.replace("axiom pub a : Two\n", "pub a : Two\na = ff\n");
-    let mut before = texts();
-    before[0].1 = &proved;
-    let c = run_over(&before, &ALL, over(room.0.join("c"), false));
-    assert_eq!(said(&c).2, ["Low.within"]);
-    let c = run_over(&texts(), &ALL, over(room.0.join("c"), false));
-    assert_eq!(said(&c).2, ["Low.a", "Low.within"]);
-    assert_eq!(said(&c), said(&run_over(&texts(), &ALL, |o| o)));
-    let c = run_over(&before, &ALL, over(room.0.join("c"), false));
-    assert_eq!(said(&c).2, ["Low.within"]);
-}
-
-/// A file whose line tells of fewer axioms than its body holds. Whoever opens it refuses the whole body, elaborates the module, and lists all.
-#[test]
-fn a_line_that_tells_too_little_is_refused_by_whoever_opens_the_file() {
-    let room = Room::new("line");
-    let dir = room.0.join("c");
-    let first = said(&run_over(&texts(), &ALL, over(dir.clone(), true)));
-    let path = (Cache {
-        dir: dir.clone(),
-        threads: 0,
-    })
-    .path_of("Low");
-    let bytes = std::fs::read(&path).expect("Low's file");
-    let at = (bytes.windows(11).position(|w| w == b"--@ axioms ")).expect("the line");
-    let end = at
-        + bytes[at..]
+    // (PREMISE: in the cache's own directory the skip's file is taken)
+    let own_again = check(&texts, Some(low.clone()), Vec::new());
+    assert!(matches!(
+        of(&own_again, "S").origin,
+        ModuleOrigin::ArtifactInPart { .. }
+    ));
+    let before = holds(&low);
+    let rows = |c: &LibraryChecked| -> Vec<_> {
+        (c.modules
             .iter()
-            .position(|&b| b == b'\n')
-            .expect("its end");
-    let spoiled = [&bytes[..at], &b"--@ axioms []"[..], &bytes[end..]].concat();
-    let spoiled = crate::artifact::resealed(&spoiled).expect("sealed again");
-    std::fs::write(&path, spoiled).expect("written");
-    let c = run_over(&texts(), &ALL, over(dir, true));
-    let low = c.module("Low").expect("reported");
-    assert!(
-        low.origin.kernel_checked(),
-        "it was taken: {:?}",
-        low.checked_file
-    );
-    assert_eq!(said(&c), first);
-}
-
-/// A file in which a row of something else than a definition with no body says that it is an axiom. The load is refused part-way, as for any
-/// other fault in a row: that run accepts nothing of the module and calls it a bug in antt, a marker takes the file's place, and the next run
-/// elaborates the module and says what the first said.
-#[test]
-fn a_row_that_wrongly_says_that_it_is_an_axiom_is_refused() {
-    let room = Room::new("row");
-    let dir = room.0.join("c");
-    let first = said(&run_over(&texts(), &ALL, over(dir.clone(), true)));
-    let path = (Cache {
-        dir: dir.clone(),
-        threads: 0,
-    })
-    .path_of("Low");
-    let bytes = std::fs::read(&path).expect("Low's file");
-    let (was, now) = (&b"\"axiom\":false"[..], &b"\"axiom\":true "[..]);
-    let at = (bytes.windows(was.len()).position(|w| w == was)).expect("a row that is no axiom");
-    let spoiled = [&bytes[..at], now, &bytes[at + was.len()..]].concat();
-    let spoiled = crate::artifact::resealed(&spoiled).expect("sealed again");
-    std::fs::write(&path, spoiled).expect("written");
-    let c = run_over(&texts(), &ALL, over(dir.clone(), true));
-    let low = c.module("Low").expect("reported");
-    assert_eq!(low.verdict(), Verdict::RejectedElaboratorBug);
-    assert!(
-        format!("{:?}", low.checked_file).contains("says that it is an axiom"),
-        "{:?}",
-        low.checked_file
-    );
-    assert_eq!(said(&run_over(&texts(), &ALL, over(dir, true))), first);
-}
-
-/// A planted fault: the writer is handed an empty axioms line. It reads its bytes back, finds an entry with no body that no line states, and
-/// returns nothing: no such file is ever written, so no later run can leave it unopened and list too little.
-#[test]
-fn a_writer_that_drops_the_line_writes_no_file() {
-    let room = Room::new("writer");
-    let dir = room.0.join("c");
-    let first = said(&run_over(&texts(), &ALL, |o| o));
-    let planted = over(dir.clone(), false);
-    let c = run_over(&texts(), &ALL, move |opts| {
-        crate::session::THE_AXIOMS_LINE_IS_DROPPED.set(true);
-        planted(opts)
-    });
-    assert_eq!(said(&c), first);
-    let told: Vec<String> = (c.all_caught().iter())
-        .map(|(m, caught)| format!("{m}: {}", caught.what))
-        .collect();
-    assert!(
-        told.iter()
-            .any(|t| t.starts_with("Low: ") && t.contains("definition(s) with no body")),
-        "{told:?}"
-    );
-    let warm = run_over(&texts(), &ALL, over(dir, false));
-    let low = warm.module("Low").expect("reported");
-    assert!(
-        low.origin.kernel_checked(),
-        "a file of Low was taken: {:?}",
-        low.checked_file
-    );
-    assert_eq!(said(&warm), first);
-}
-
-/// An axiom with a note has one row from the cache, as it has from its text: its notes stand on the axioms line, and not on the notes line too.
-#[test]
-fn an_axiom_with_a_note_comes_back_once() {
-    let room = Room::new("note");
-    let low = "pub data Two : Type 0 where\n  ff : Two\n\nabbrev s : Type 0\ns = Two\n\naxiom pub t : unfold s in Two\n";
-    let rows = |c: &LibraryChecked| {
-        let m = c.module("Low").expect("reported");
-        let noted: Vec<String> = match &m.origin {
-            crate::session::ModuleOrigin::Artifact { notes, .. } => {
-                notes.iter().map(|n| n.name.clone()).collect()
-            }
-            _ => Vec::new(),
-        };
-        let t = m.decls.iter().filter(|d| d.name == "t");
-        (
-            t.map(|d| (d.status, d.notes.clone())).collect::<Vec<_>>(),
-            noted,
-        )
+            .flat_map(|m| m.decls.iter().map(|d| (m.name.clone(), d))))
+        .filter(|(_, d)| d.status != Status::Admitted)
+        .map(|(m, d)| {
+            let words: Vec<_> = d.errors.iter().map(|e| e.words().into_owned()).collect();
+            (m, d.name.clone(), d.status, words)
+        })
+        .collect()
     };
-    let cold = rows(&run_over(
-        &[("Low", low)],
-        &["Low"],
-        over(room.0.join("c"), true),
-    ));
-    assert!(
-        cold.0.len() == 1 && !cold.0[0].1.is_empty(),
-        "PREMISE: it has a note: {cold:?}"
-    );
-    let warm = rows(&run_over(
-        &[("Low", low)],
-        &["Low"],
-        over(room.0.join("c"), true),
-    ));
-    assert_eq!(warm.0, cold.0);
-    assert!(!warm.1.contains(&"t".to_string()), "{warm:?}");
-}
-
-// ------------------------------------------------------------------------------------------------ a plug-in's module
-
-/// A plug-in whose module `G.Given` is filled with one axiom, `given : Type 1`, by [`crate::build::Group::axiom`].
-struct Assumes;
-
-impl crate::plugin::Plugin for Assumes {
-    fn root(&self) -> &str {
-        "G"
-    }
-    fn describe(&self) -> String {
-        "a plug-in that fills a module with an axiom".into()
-    }
-    fn children(&self, name: &str) -> Option<Vec<crate::session::Child>> {
-        let given = crate::session::Child {
-            name: "Given".into(),
-            public: true,
-        };
-        Some(if name == "G" { vec![given] } else { Vec::new() })
-    }
-    fn module(&self, name: &str) -> Result<crate::plugin::PluginModule, String> {
-        if name != "G.Given" {
-            return Err(format!("no module `{name}`"));
-        }
-        let text = crate::plugin::Stretch::at_the_margin("given", crate::span::Handle(0));
-        Ok(crate::plugin::PluginModule {
-            built: Some(crate::plugin::BuiltModule {
-                stretches: vec![text],
-                uses: Vec::new(),
-                imports: Vec::new(),
-                ..crate::plugin::BuiltModule::default()
-            }),
-            syntax: Vec::new(),
-            identity: String::new(),
-            keeps_its_imports: false,
-        })
-    }
-    fn build(
-        &self,
-        _: &crate::plugin::Bracket<'_>,
-        _: &mut crate::plugin::Scope<'_, '_, '_>,
-    ) -> Result<crate::build::Node, crate::plugin::Refusal> {
-        unreachable!("no module has syntax")
-    }
-    fn format(
-        &self,
-        _: &crate::plugin::Bracket<'_>,
-        _: &mut crate::fmt::FmtScope<'_>,
-    ) -> Result<String, crate::plugin::Refusal> {
-        unreachable!("no module has syntax")
-    }
-    fn fill<'t>(
-        &self,
-        _: &str,
-        mut m: crate::plugin::Filling<'_, 't>,
-        mut names: crate::names::NameTable<'_, 't>,
-    ) -> Result<(), crate::plugin::Refusal> {
-        let at = crate::span::Span::new(0, 5);
-        let mut g = m.builder().group(&[], &[]);
-        let ty = g.universe(crate::build::Level::num(1), at);
-        let given = names.name(&super::nm(m.written(0)), at)?;
-        m.submit(&names, &g.axiom(given, ty).expect("closes"));
-        Ok(())
-    }
-}
-
-/// The road that a host takes: a plug-in fills a module with an axiom, and a text reaches it by a path alone. The axiom is listed by its whole name, cold,
-/// and warm where nothing is opened.
-#[test]
-fn an_axiom_that_a_plug_in_submits_is_listed_cold_and_warm() {
-    let room = Room::new("fill");
-    let run = |dir: std::path::PathBuf| {
-        antt_terms::with_large_stack(move |stack| {
-            let texts = [("User", "pub u : Type 1\nu = G.Given.given\n")];
-            let texts = texts.map(|(n, s)| (n.to_string(), s.to_string()));
-            let plugins =
-                crate::plugin::Plugins::new(vec![std::sync::Arc::new(Assumes)]).expect("one");
-            let inner = Box::new(MemoryModules(Map::from_iter(texts)));
-            let mut resolve =
-                crate::plugin::WithPlugins::new(inner, plugins).expect("each root is a library");
-            let opts = CheckOptions {
-                axioms: AcceptedAxioms::Only(vec!["G.Given.given".to_string()]),
-                ..over(dir, false)(CheckOptions::on(stack))
-            };
-            check_modules(&["User".to_string()], &mut resolve, opts).expect("the session opens")
-        })
-    };
-    let cold = run(room.0.join("c"));
-    assert_eq!(
-        said(&cold).0,
-        Verdict::AcceptedWithAxioms,
-        "{:?}",
-        said(&cold)
-    );
-    assert_eq!(said(&cold).2, ["G.Given.given"]);
-    let user = cold.module("User").expect("reported");
-    assert_eq!(user.decls[0].depends_on_axioms, ["G.Given.given"]);
-    // (with the record of what was judged, and without it)
-    for with_the_record in [true, false] {
-        if !with_the_record {
-            super::without_the_record(&room.0.join("c"));
-        }
-        let warm = run(room.0.join("c"));
-        assert_eq!(
-            unopened(&warm),
-            warm.modules.len(),
-            "PREMISE: nothing is opened"
-        );
-        assert!(
-            crate::session::trust_but_for_idle_axioms(&warm.globals)
-                .assumed
-                .is_empty(),
-            "PREMISE"
-        );
-        assert_eq!(said(&warm), said(&cold));
-    }
-}
-
-/// A plug-in whose module `G.Given` is filled with an axiom, then `n` definitions `dK : Type 1 = Type 0`, then `user : Type 1 = given`, each a group of its
-/// own, all at one place: as a host fills a generated module.
-struct Many {
-    n: usize,
-}
-
-impl crate::plugin::Plugin for Many {
-    fn root(&self) -> &str {
-        "G"
-    }
-    fn describe(&self) -> String {
-        "a plug-in that fills a module with many definitions at one place".into()
-    }
-    fn children(&self, name: &str) -> Option<Vec<crate::session::Child>> {
-        let given = crate::session::Child {
-            name: "Given".into(),
-            public: true,
-        };
-        Some(if name == "G" { vec![given] } else { Vec::new() })
-    }
-    fn module(&self, name: &str) -> Result<crate::plugin::PluginModule, String> {
-        if name != "G.Given" {
-            return Err(format!("no module `{name}`"));
-        }
-        let text = crate::plugin::Stretch::at_the_margin("given", crate::span::Handle(0));
-        Ok(crate::plugin::PluginModule {
-            built: Some(crate::plugin::BuiltModule {
-                stretches: vec![text],
-                uses: Vec::new(),
-                imports: Vec::new(),
-                ..crate::plugin::BuiltModule::default()
-            }),
-            syntax: Vec::new(),
-            identity: String::new(),
-            keeps_its_imports: false,
-        })
-    }
-    fn build(
-        &self,
-        _: &crate::plugin::Bracket<'_>,
-        _: &mut crate::plugin::Scope<'_, '_, '_>,
-    ) -> Result<crate::build::Node, crate::plugin::Refusal> {
-        unreachable!("no module has syntax")
-    }
-    fn format(
-        &self,
-        _: &crate::plugin::Bracket<'_>,
-        _: &mut crate::fmt::FmtScope<'_>,
-    ) -> Result<String, crate::plugin::Refusal> {
-        unreachable!("no module has syntax")
-    }
-    fn fill<'t>(
-        &self,
-        _: &str,
-        mut m: crate::plugin::Filling<'_, 't>,
-        mut names: crate::names::NameTable<'_, 't>,
-    ) -> Result<(), crate::plugin::Refusal> {
-        let at = crate::span::Span::new(0, 5);
-        let mut g = m.builder().group(&[], &[]);
-        let ty = g.universe(crate::build::Level::num(1), at);
-        let given = names.name(&super::nm(m.written(0)), at)?;
-        let given = m
-            .submit(&names, &g.axiom(given, ty).expect("closes"))
-            .minted[0]
-            .1;
-        for k in 0..self.n {
-            let mut g = m.builder().group(&[], &[]);
-            let ty = g.universe(crate::build::Level::num(1), at);
-            let body = g.universe(crate::build::Level::num(0), at);
-            g.clause(crate::build::Lhs::Alias, body, Vec::new(), at);
-            let name = names.given(&super::nm(&format!("d{k}")), "a test's plug-in", at)?;
-            m.submit(&names, &g.function(name, ty).expect("closes"));
-        }
-        let mut g = m.builder().group(&[], &[]);
-        let ty = g.universe(crate::build::Level::num(1), at);
-        let body = g.global(given, at);
-        g.clause(crate::build::Lhs::Alias, body, Vec::new(), at);
-        let name = names.given(&super::nm("user"), "a test's plug-in", at)?;
-        m.submit(&names, &g.function(name, ty).expect("closes"));
-        Ok(())
-    }
-}
-
-/// A host's session settles after every group what the group's declarations rest on, once it holds a definition with no body. That costs what the group
-/// entered, and no walk over the session's rows: else a module of n groups costs n times the table.
-#[test]
-fn what_a_filled_module_rests_on_is_settled_from_each_groups_own_rows() {
-    const N: usize = 300;
-    let c = antt_terms::with_large_stack(move |stack| {
-        let plugins =
-            crate::plugin::Plugins::new(vec![std::sync::Arc::new(Many { n: N })]).expect("one");
-        let inner = Box::new(MemoryModules(Map::default()));
-        let mut resolve =
-            crate::plugin::WithPlugins::new(inner, plugins).expect("each root is a library");
-        check_modules(
-            &["G.Given".to_string()],
-            &mut resolve,
-            CheckOptions::on(stack),
-        )
-        .expect("the session opens")
-    });
-    let m = c.module("G.Given").expect("reported");
-    assert!(m.stopped.is_none());
-    let admitted = |d: &&DeclReport| d.status == Status::Admitted && d.depends_on_axioms.is_empty();
-    assert_eq!(
-        (m.decls.len(), m.decls.iter().filter(admitted).count()),
-        (N + 2, N)
-    );
-    let user = m.decls.last().expect("the last group's");
-    assert_eq!(
-        (&*user.name, user.status, &user.depends_on_axioms[..]),
-        ("user", Status::Admitted, &["given".to_string()][..])
-    );
-    // (room for a few walks over the whole table)
-    let (walked, rows) = (c.table.rows_walked_by_place.get(), c.table.len() as u64);
-    assert!(
-        rows > N as u64 && walked < 10 * rows,
-        "{walked} rows walked, of {rows}"
-    );
-}
-
-/// Every session holds the built-in axioms, so every module's report is asked what it rests on. That costs the module's own rows, and not the table's.
-#[test]
-fn a_modules_report_is_settled_by_its_own_rows() {
-    const N: usize = 60;
-    let names: Vec<String> = (0..N).map(|k| format!("M{k}")).collect();
-    let texts = (names.iter()).map(|m| (m.clone(), "pub t : Type 1\nt = Type 0\n".to_string()));
-    let mut resolve = MemoryModules(texts.collect());
-    let c = antt_terms::with_large_stack(move |stack| {
-        check_modules(&names, &mut resolve, CheckOptions::on(stack)).expect("the session opens")
-    });
-    assert!(c.accepted());
-    let (walked, rows) = (c.table.rows_walked_by_place.get(), c.table.len() as u64);
-    assert!(walked < 10 * rows, "{walked} rows walked, of {rows}");
-}
-
-// ------------------------------------------------------------------------------------------------ which axioms a check accepts
-
-/// Every way of checking over a project accepts what its file names and what the host names; a host that says "only these" takes nothing from the file. A
-/// module that is refused so keeps its rows, does not count as waiting on another, and outranks a limit that another module met.
-#[test]
-fn a_host_accepts_with_the_project_file_or_without_it() {
-    let room = Room::new("accepts");
-    let project = r#"{"name":"l","axioms":["l.Low.a"]}"#;
-    for (file, text) in [
-        ("antt-project.json", project),
-        ("src/Lib.antt", "pub mod Low\npub mod Top\n"),
-        (
-            "src/Low.antt",
-            "axiom pub a : Type 1\n\naxiom pub b : Type 1\n",
-        ),
-        ("src/Top.antt", "pub t : Type 1\nt = l.Low.a\n"),
-    ] {
-        let path = room.0.join(file);
-        std::fs::create_dir_all(path.parent().expect("a folder")).expect("folders");
-        std::fs::write(path, text).expect("written");
-    }
-    let dir = room.0.clone();
-    antt_terms::with_large_stack(move |stack| {
-        let project = crate::project::Project::read(&dir.join("antt-project.json")).expect("read");
-        let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
-        let lacking = |list: &[crate::session::RestedOn]| -> Vec<String> {
-            list.iter().map(|a| a.name.clone()).collect()
-        };
-        for (axioms, low, top) in [
-            (AcceptedAxioms::default(), &["b"][..], &[][..]),
-            (
-                AcceptedAxioms::TheProjectsAnd(names(&["l.Low.b"])),
-                &[],
-                &[],
-            ),
-            (AcceptedAxioms::Only(names(&["l.Low.b"])), &["a"], &["a"]),
-            (AcceptedAxioms::Only(Vec::new()), &["a", "b"], &["a"]),
-        ] {
-            let opts = CheckOptions {
-                axioms,
-                ..CheckOptions::on(stack)
-            };
-            let verdict = |lacks: &[&str]| match lacks {
-                [] => Verdict::AcceptedWithAxioms,
-                _ => Verdict::RejectedUser,
-            };
-            let c = crate::session::check_library(&project, 0, opts.clone()).expect("opens");
-            for (name, lacks) in [("l.Low", low), ("l.Top", top)] {
-                let m = c.module(name).expect("reported");
-                assert_eq!(lacking(&m.not_accepted), lacks, "{name}");
-                assert_eq!(m.verdict(), verdict(lacks), "{name}");
-                assert!(!m.only_waiting(), "{name}");
+    let uncached = check(&texts, None, Vec::new());
+    assert_eq!(rows(&uncached).len(), 2, "PREMISE");
+    for session_wanted in [true, false] {
+        let own = room.dir(&format!("own-{session_wanted}"));
+        for run in 1..=2 {
+            let c = check_under(
+                &texts,
+                Some(own.clone()),
+                vec![all_of(low.clone())],
+                move |o| CheckOptions {
+                    session_wanted,
+                    ..o
+                },
+            );
+            assert_eq!(rows(&c), rows(&uncached), "run {run}");
+            assert!(!c.accepted());
+            for module in ["A", "S"] {
+                assert!(
+                    !read_in(of(&c, module), &low) || run == 1,
+                    "{module}, run {run}"
+                );
+                assert!(head(&own, module).in_part(), "{module}, run {run}");
             }
-            assert!(c.module("l.Top").expect("reported").all_admitted());
-            assert_eq!(Verdict::of_file(&[], None, &c.modules), verdict(low));
-            let path = dir.join("src/Top.antt");
-            let src = std::fs::read_to_string(&path).expect("read");
-            let file = crate::session::check_path(&path, &src, opts);
-            assert_eq!(lacking(&file.not_accepted), top);
-            assert_eq!(file.verdict(), verdict(top));
+            assert_eq!(
+                of(&c, "A").origin,
+                ModuleOrigin::SourceCachedInPart,
+                "run {run}"
+            );
+            match run {
+                1 => {
+                    assert_eq!(of(&c, "S").origin, ModuleOrigin::SourceCachedInPart);
+                    let CheckedFile::PassedOver(why) = &of(&c, "S").checked_file else {
+                        panic!("{:?}", of(&c, "S").checked_file)
+                    };
+                    assert!(why.contains("lies in a directory below"), "{why}");
+                }
+                // (its own directory's file)
+                _ => assert!(
+                    matches!(of(&c, "S").origin, ModuleOrigin::ArtifactInPart { .. })
+                        && read_in(of(&c, "S"), &own),
+                    "{:?}",
+                    of(&c, "S").origin
+                ),
+            }
+            assert!(of(&c, "B").accepted(), "run {run}");
+            assert_eq!(holds(&low), before, "run {run}");
         }
-    });
-    let texts = [
-        ("Given", "axiom pub a : Type 1\n"),
-        ("Long", "pub f : Type 1 → Type 1\nf x = x\n"),
+    }
+}
+
+/// The one door by which the place of a file that was read leaves `session/below.rs` as a path is `ReadFrom::told`, and
+/// two lines call it, each for a report: of a module that was visited, and of a root that stands as judged. (What that file's head says of writes rests on this.)
+#[test]
+fn the_place_of_a_file_that_was_read_goes_out_to_the_report_alone() {
+    let sources = [
+        include_str!("../session.rs"),
+        include_str!("../session/admit.rs"),
+        include_str!("../session/checked.rs"),
+        include_str!("../session/checking.rs"),
+        include_str!("../session/checks.rs"),
+        include_str!("../session/declarations.rs"),
+        include_str!("../session/entry.rs"),
+        include_str!("../session/fetched.rs"),
+        include_str!("../session/files.rs"),
+        include_str!("../session/functions.rs"),
+        include_str!("../session/graph.rs"),
+        include_str!("../session/groups.rs"),
+        include_str!("../session/options.rs"),
+        include_str!("../session/prelude.rs"),
+        include_str!("../session/recorded.rs"),
+        include_str!("../session/reports.rs"),
+        include_str!("../session/rests.rs"),
+        include_str!("../session/words/runs.rs"),
+        include_str!("../session/words/shown.rs"),
+        include_str!("../session/standing.rs"),
+        include_str!("../session/words/stops.rs"),
+        include_str!("../session/texts.rs"),
+        include_str!("../session/standing/source.rs"),
+        include_str!("../artifact.rs"),
+        include_str!("../records.rs"),
     ];
-    let starved = |accepted: &[&str]| {
-        let axioms = AcceptedAxioms::Only(accepted.iter().map(|a| a.to_string()).collect());
-        let mut c = run_over(&texts, &["Given", "Long"], |opts| CheckOptions {
-            axioms,
-            ..opts
-        });
-        let long = (c.modules.iter_mut().find(|m| m.name == "Long")).expect("reported");
-        let at_a_limit = crate::elab::error::ElabError::new(
-            crate::elab::error::ElabErrorKind::ResourceLimit,
-            Default::default(),
-            "a limit",
-        );
-        long.stopped = Some(at_a_limit.limited_by(Some(crate::elab::error::Limit::Steps)));
-        Verdict::of_file(&[], None, &c.modules)
-    };
-    assert_eq!(starved(&["Given.a"]), Verdict::StepLimit);
-    assert_eq!(starved(&[]), Verdict::RejectedUser);
+    let calls: usize = (sources.iter())
+        .map(|s| s.matches("ReadFrom::told").count() + s.matches(".told()").count())
+        .sum();
+    assert_eq!(calls, 2);
 }
 
-/// An editor shows an error at the first declaration that rests on an axiom which is not accepted, and none once its host accepts the axiom.
+/// What is fetched ahead of a module's turn is held to the file's checksum, as what is read at the turn is: a file whose head holds and whose body does not is not taken.
 #[test]
-fn an_editor_shows_an_axiom_that_is_not_accepted() {
-    use antt_ide::FrontEnd as _;
-    let text = "u : Type 1\nu = Low.a\n";
-    for (accepted, shown) in [(&[][..], &["u"][..]), (&["Low.a".to_string()], &[])] {
-        let surface = crate::ide::Surface::on_stack(antt_terms::StackBudget::UNLIMITED)
-            .with_resolver(Box::new(|_, _| {
-                let low = ("Low".to_string(), "axiom pub a : Type 1\n".to_string());
-                let texts = MemoryModules(Map::from_iter([low]));
-                Ok(("File".to_string(), Box::new(texts)))
-            }))
-            .with_axioms(AcceptedAxioms::Only(accepted.to_vec()));
-        let analysis = surface.analyze("File.antt", text);
-        let refused: Vec<&str> = (analysis.diagnostics().into_iter())
-            .filter(|d| d.kind == crate::report::AXIOM_NOT_ACCEPTED)
-            .map(|d| &text[d.span.start as usize..d.span.end as usize])
-            .collect();
-        assert_eq!(refused, shown);
-    }
-}
-
-/// One list of axioms has other names in the module that declares them, and a list with a hole in it is told each time.
-#[test]
-fn a_list_is_named_for_each_module() {
-    let low = "pub data Two : Type 0 where\n  tt : Two\n\naxiom pub a : Two\n\npub p : Two\np = a\n\npub hole : Two\nhole = ?\n\npub q : Two\nq = hole\n\npub r : Two\nr = hole\n";
-    let top = "from Low use Two, a, p\n\npub b : Two\nb = a\n\npub c : Two\nc = p\n";
-    let opts = |opts| CheckOptions {
-        allow_holes: true,
-        ..opts
-    };
-    let c = run_over(&[("Low", low), ("Top", top)], &["Low", "Top"], opts);
-    let on = |m: &str, d: &str| {
-        let all = &c.module(m).expect("reported").decls;
-        let d = all.iter().find(|it| it.name == d).expect("declared");
-        [&d.depends_on_axioms, &d.depends_on_holes].map(|it| it.join(" "))
-    };
-    assert_eq!([on("Low", "p"), on("Top", "b")], [["a", ""], ["Low.a", ""]]);
-    assert_eq!([on("Low", "q"), on("Low", "r")], [["", "hole"]; 2]);
+fn a_damaged_file_below_that_is_fetched_ahead_is_not_taken() {
+    let room = Room::new("fetched-sum");
+    let c_text = "from A use N\nfrom B use y\n\npub c : N\nc = y\n";
+    let texts = [("A", A), ("B", B), ("C", c_text)];
+    let x = filled(&room, "x", &texts);
+    let file = x.join(crate::session::FileBelow::Checked("B").place_in(Path::new("")));
+    let mut bytes = std::fs::read(&file).expect("read");
+    let body = crate::artifact::Header::parse(&bytes)
+        .expect("it parses")
+        .body_start;
+    bytes[body + 1] ^= 1;
+    std::fs::write(&file, bytes).expect("written");
+    let c = check_under(&texts, Some(room.dir("own")), vec![all_of(x)], |o| {
+        CheckOptions {
+            session_wanted: false,
+            places: Some(std::sync::Arc::new(crate::session::Drawn(2, 1))),
+            ..o
+        }
+    });
+    assert!(all_admitted(&c));
+    assert!(of(&c, "B").origin.taken_from_its_file().is_none());
 }

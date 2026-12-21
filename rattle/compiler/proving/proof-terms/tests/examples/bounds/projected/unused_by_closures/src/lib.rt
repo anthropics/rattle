@@ -1,24 +1,14 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! A closure never uses an associated type, whose lifetime still narrows what its caller picks.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
 
-use core::marker::Unconditional;
+from Rattle.bounds.crate.needs use best-needs, best-subject, impl-Score-for-bool-score-needs
+from std.Path use refl
 
-pub trait Peek {
-    fn peek(&self) -> &u8;
-}
+pub impl-Score-for-bool-score {𝓁} : impl-Score-for-bool-score-needs {𝓁}
+impl-Score-for-bool-score = record { returns = λ _. refl }
 
-pub trait Source {
-    type Memory: Peek;
-}
-
-pub struct Chunk<S: Source>(S::Memory);
-
-fn test<T, F: FnOnce(&T) -> bool + Unconditional>(it: &T, f: F) -> bool {
-    f(it)
-}
-
-pub fn always<S: Source>(chunk: &Chunk<S>) -> bool {
-    test(chunk, |_| true)
-}
+pub best {𝓁} : (generics : (best-subject {𝓁}).contract.Generics) → best-needs {𝓁} generics
+best _ = record { returns = λ known. known.score.ensures.value }

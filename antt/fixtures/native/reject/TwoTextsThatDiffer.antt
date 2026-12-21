@@ -1,8 +1,8 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [TypeMismatch] sum
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two literals are equal exactly when they are one text.
-from Prim.Native.String use String
+-- The native answer is compared like any value: 2 + 3 is not 6.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌*◌, ◌-◌, ◌/◌, ◌%◌, compare, Ordering, divmod
 
-claim : Id String "ab" "ac"
-claim = refl
+abbrev sum : Id ℕ (2 + 3) 6
+sum = refl

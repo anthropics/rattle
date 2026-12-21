@@ -1,7 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- With nothing open: the pattern has `mk p0 y`, the call `mk (seg 0) zero`. The second attempt admits the function.
+-- The text before with the descending argument first.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -28,8 +28,8 @@ abbrev D : (p : P) → VV p → Type 0
 D (mk p0 y) m = Vw y m
 D (mk (seg i) y) m = ℕ
 
-abbrev f : (p : P) → (m : VV p) → D p m → ℕ → ℕ
-f (mk (seg i) y) m d zero = zero
-f (mk (seg i) y) m d (suc k) = zero
-f (mk p0 y) m (vw y2) zero = zero
-f (mk p0 y) m (vw y2) (suc k) = f (mk (seg 0) zero) (λ x. x) zero k
+abbrev f : ℕ → (p : P) → (m : VV p) → D p m → ℕ
+f zero (mk (seg i) y) m d = zero
+f (suc k) (mk (seg i) y) m d = zero
+f zero (mk p0 y) m (vw y2) = zero
+f (suc k) (mk p0 y) m (vw y2) = f k (mk (seg 0) zero) (λ x. x) zero

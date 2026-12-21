@@ -2,275 +2,163 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplRolesRow {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Kept {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.expand_theory.specs.Lemmas.Running use Emits-line, Into-fresh
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.mid.types use Inst, Operand
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.ids.types as ids-types
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Lemmas.Planning.Rowing use
-    Calm-Marked, Moved-row, accessed_row, assumed_row, at_row, lea_ready, none_row
-from Rattle.vector.specs.Turns.Roles use CarriedRow
-from Rattle.vector.specs.View use carried_of, row_at, row_of, written_by
-from Rattle.vector.types use roles-Role as Role
-from RattleLemmas.Proofs.Rules use bounds as rules
-from RattleLemmas.Proofs.Widths use signed_integers
-from RattleLemmas.Widths use of_ℤ, w64
+from Rattle.vector.specs.Lemmas.Planning.Early use keeps_load, keeps_none, keeps_on
+from Rattle.vector.specs.Lemmas.Source.Rows use true-false
+from Rattle.vector.specs.Lemmas.Source.Viewing use Unwritten-at
+from RattleLemmas.Proofs.Rules use bounds, common_steps
+from native.List use length-set, set
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, sym, ◌∙◌
 
-pub roles-impl-Roles-row-returns : goal.roles-impl-Roles-row-returns-goal
-roles-impl-Roles-row-returns known = elim known.after-match-inst.branch [
-  | inl way ↦ elim way.match-carried.branch [
+pub roles-kept-clear_held-loop-row-preserved : goal.roles-kept-clear_held-loop-row-preserved-goal
+roles-kept-clear_held-loop-row-preserved known =
+    loops.ranged_at (known.loop-row.row + 1) (grind usual)
+      (record { starts = omega; stays = grind_qf; holds = search bounds })
+
+pub roles-kept-clear_held-returns : goal.roles-kept-clear_held-returns-goal
+roles-kept-clear_held-returns known = grind (usual, common_steps)
+
+pub roles-kept-keep_loads-returns-then-holds : goal.roles-kept-keep_loads-returns-then-holds-goal
+roles-kept-keep_loads-returns-then-holds known =
+    let empty =
+      (simp (known.end-out, known.end-r) at
+        (bridge.beside known.args.out.new known.clear_held.ensures.value.1)).0 in
+    let K =
+      keeps_none known.args.f.now known.args.t.now _ known.borrow-clear_held.new known.args.out.old
+        refl known.requires.1
+        ((simp (known.end-out, known.end-r) at
+          (bridge.beside known.args.out.new known.clear_held.ensures.value.0)).0)
+        empty known.requires.3 in
+    bridge.but known.args.out.new
+      (simp (known.end-out, known.end-r) ((K.2, K.3, K.4, K.5, λ _. empty), refl))
+
+pub roles-kept-keep_loads-loop-row-init : goal.roles-kept-keep_loads-loop-row-init-goal
+roles-kept-keep_loads-loop-row-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds =
+      keeps_none known.args.f.now known.args.t.now _ known.borrow-clear_held.new known.args.out.old
+        known.len-row_end.ensures.value known.requires.1 known.clear_held.ensures.value.0
+        known.clear_held.ensures.value.1 known.requires.3;
+}
+
+pub roles-kept-keep_loads-loop-row-preserved : goal.roles-kept-keep_loads-loop-row-preserved-goal
+roles-kept-keep_loads-loop-row-preserved known = elim known.after-match-row.branch [
+  | inl way ↦ elim way.if-stays.branch [
     | inl way_2 ↦
-        let e = way_2.carried-in-Some.ensures.value in
-        let at : row_at known.args.f.now known.args.t.now known.args.row
-            ≡ Inst.Move way.in-Move.dst way.in-Move.src =
-          sym known.row-inst.ensures.value ∙ way.in-Move.is in
-        let carried : carried_of (row_of known.args.f.now known.args.t.now known.args.row)
-            ≡ Option.some way_2.in-Some.field-0 =
-          sym way.carried.ensures.value ∙ way_2.in-Some.is in
-        let row : CarriedRow known.args.f.now known.args.t.now way.in-Move.dst way_2.in-Some.field-0
-            known.args.row =
-          (known.requires.3, carried, ap written_by at) in
-        bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is) ((e.0,
-                at_row known.args.f.now known.args.t.now _ _ known.args.row _ _ e.1
-                  λ area ρ ρ' p. p row,
-                e.2 known.args.row row, e.3),
-              refl))
+        let row-loop = known.loop-row.invariant in
+        let row-holds = row-loop.holds in
+        let row-starts = row-loop.starts in
+        let row-stays = row-loop.stays in
+        loops.ranged_at (known.loop-row.row + 1) grind_qf (record {
+          starts = omega;
+          stays = grind_qf;
+          holds =
+              let same_4 = sym (
+                bridge.element_is known.args.f.now.classes way.in-Load.dst.id
+                  way_2.element-f-classes.value ids-types.Int way_2.element-f-classes.is) in
+              let inv =
+                (simp (way.r-held-is, way_2.r-held-is, way.out-is, way_2.out-is, same_4) at
+                  (bridge.beside way_2.element-f-classes.value row-holds)).0 in
+              let low = known.loop-row-test.is in
+              let old = inv.3 in
+              let into =
+                Into-fresh _ _ _ _ _ _
+                  ((simp (way.r-held-is, way_2.r-held-is, way.out-is, way_2.out-is, same_4) at
+                    (bridge.beside way_2.element-f-classes.value
+                      way_2.fresh-held.ensures.value.1)).0)
+                  (Emits-line _ _ _
+                    ((simp (way.r-held-is, way_2.r-held-is, way.out-is, way_2.out-is, same_4) at
+                      (bridge.beside way_2.element-f-classes.value
+                        way_2.fresh-held.ensures.value.0.0.insts)).0)
+                    way_2.push.ensures.value.1 tt refl) in
+              bridge.but way_2.element-f-classes.value (
+                simp (way.r-held-is, way_2.r-held-is, way.out-is, way_2.out-is, same_4)
+                  (keeps_load known.args.f.now known.args.t.now _
+                      (record known.args.r.old {
+                        of = known.borrow-clear_held.new.of;
+                        is_guarded = known.borrow-clear_held.new.is_guarded;
+                        sums = known.borrow-clear_held.new.sums;
+                        nsums = known.borrow-clear_held.new.nsums;
+                        narrow_start = known.borrow-clear_held.new.narrow_start;
+                        held = known.loop-row.r-held;
+                        ok = known.borrow-clear_held.new.ok;
+                      })
+                      (record ((record known.args.r.old {
+                        of = known.borrow-clear_held.new.of;
+                        is_guarded = known.borrow-clear_held.new.is_guarded;
+                        sums = known.borrow-clear_held.new.sums;
+                        nsums = known.borrow-clear_held.new.nsums;
+                        narrow_start = known.borrow-clear_held.new.narrow_start;
+                        held = known.loop-row.r-held;
+                        ok = known.borrow-clear_held.new.ok;
+                      })) {
+                        held =
+                            set known.loop-row.r-held known.loop-row.row
+                              (bridge.some way_2.fresh-held.result);
+                      })
+                      known.args.out.old known.loop-row.out way_2.borrow-push.new known.loop-row.row
+                      _ way.in-Load.dst way_2.fresh-held.result _ known.requires.0 inv low
+                      (omega known.requires.0.table.2)
+                      (sym known.row.ensures.value ∙ way.in-Load.is)
+                      (way.stays.ensures.value.0 way_2.if-stays.is) into way_2.push.ensures.value.0
+                      (old.0, old.1, old.2, old.3, length-set _ _ _ ∙ old.4, old.5) refl,
+                    refl));
+        })
     | inr way_2 ↦
-        let o = known.args.out.old in
-        let at : row_at known.args.f.now known.args.t.now known.args.row
-            ≡ Inst.Move way.in-Move.dst way.in-Move.src =
-          sym known.row-inst.ensures.value ∙ way.in-Move.is in
-        let plainly : carried_of (row_of known.args.f.now known.args.t.now known.args.row)
-            ≡ Option.none =
-          sym way.carried.ensures.value ∙ way_2.in-None.is in
-        bridge.but known.args.self.new (
-          simp (way.value-is, way_2.value-is, way_2.end-self, way_2.end-out)
-            (elim ((simp (way.value-is, way_2.value-is, way_2.end-self, way_2.end-out) at
-                (bridge.beside known.args.self.new way_2.moved.ensures.value)).0) [
-                  | inl role ↦
-                      let m =
-                        Moved-row known.args.f.now known.args.t.now known.args.self.old o
-                          known.args.row way.in-Move.dst way.in-Move.src way_2.moved.result
-                          known.requires.0 known.requires.3 at plainly role known.requires.4 in
-                      (known.requires.1, m.0, (refl, known.requires.2, omega, inl refl, refl), m.1)
-                  | inr (nth, few, is) ↦
-                      let m =
-                        none_row known.args.f.now known.args.t.now known.args.self.old
-                          known.args.self.old o known.args.row way_2.moved.result (rw is tt) in
-                      (known.requires.1, m.0, (refl, known.requires.2, omega, inl refl, refl), m.1)
-                ],
-              refl))
+        let row-loop = known.loop-row.invariant in
+        let row-holds = row-loop.holds in
+        let row-starts = row-loop.starts in
+        let row-stays = row-loop.stays in
+        loops.ranged_at (known.loop-row.row + 1) grind_qf
+          (record { starts = omega; stays = grind_qf; holds = grind_qf })
   ]
-  | inr (inl way) ↦
-      let o = known.args.out.old in
-      let at : row_at known.args.f.now known.args.t.now known.args.row
-          ≡ Inst.AssumeFits way.in-AssumeFits.w way.in-AssumeFits.dst way.in-AssumeFits.src =
-        sym known.row-inst.ensures.value ∙ way.in-AssumeFits.is in
-      let role = rw way.reg.ensures.value at (
-        (simp (way.end-self, way.end-out, way.value-is) at
-          (bridge.beside known.args.self.new way.role.ensures.value)).0) in
-      let m =
-        assumed_row known.args.f.now known.args.t.now known.args.self.old o known.args.row
-          way.in-AssumeFits.w way.in-AssumeFits.dst way.in-AssumeFits.src way.role.result
-          known.requires.0 known.requires.3 at role known.requires.4 in
-      bridge.but known.args.self.new (
-        simp (way.end-self, way.end-out, way.value-is)
-          ((known.requires.1, m.0, (refl, known.requires.2, omega, inl refl, refl), m.1), refl))
-  | inr (inr (inl way)) ↦
-      let e = way.bin.ensures.value in
-      let at : row_at known.args.f.now known.args.t.now known.args.row ≡ known.row-inst.result =
-        sym known.row-inst.ensures.value in
+  | inr way ↦
+      let row-loop = known.loop-row.invariant in
+      let row-holds = row-loop.holds in
+      let row-starts = row-loop.starts in
+      let row-stays = row-loop.stays in
+      loops.ranged_at (known.loop-row.row + 1) grind_qf (record {
+        starts = omega;
+        stays = grind_qf;
+        holds =
+            let inv = (simp way.out-is at (bridge.beside (way.out-is 0) row-holds)).0 in
+            let low = known.loop-row-test.is in
+            bridge.but (way.out-is 0) (
+              simp way.out-is
+                (rw way.r-held-is (
+                    keeps_on known.args.f.now known.args.t.now _
+                      (record known.args.r.old {
+                        of = known.borrow-clear_held.new.of;
+                        is_guarded = known.borrow-clear_held.new.is_guarded;
+                        sums = known.borrow-clear_held.new.sums;
+                        nsums = known.borrow-clear_held.new.nsums;
+                        narrow_start = known.borrow-clear_held.new.narrow_start;
+                        held = known.loop-row.r-held;
+                        ok = known.borrow-clear_held.new.ok;
+                      })
+                      _ known.loop-row.out known.loop-row.row inv low),
+                  refl));
+      })
+]
+
+pub roles-kept-reg_stays-returns : goal.roles-kept-reg_stays-returns-goal
+roles-kept-reg_stays-returns known = elim known.match-writer.branch [
+  | inl way ↦
+      let w = rw way.in-Some.is at known.writer.ensures.value in
       bridge.but (way.value-is 0) (
-        simp way.value-is ((e.0,
-            at_row known.args.f.now known.args.t.now _ _ known.args.row _ _ e.1
-              λ area ρ ρ' p. p known.requires.3 at,
-            Calm-Marked known.args.f.now known.args.t.now known.args.self.old known.args.self.new
-              known.args.row way.bin.result e.2,
-            e.3),
+        simp way.value-is ((λ no. absurd (true-false _ no refl),
+            λ un.
+              absurd (Unwritten-at known.args.f.now known.args.t.now known.args.r.id _ un w.0 w.2)),
           refl))
-  | inr (inr (inr (inl way))) ↦ elim way.match-address.branch [
-    | inl way_2 ↦
-        let ad = rw way_2.in-Step.is at (
-          (simp (way.end-self, way.value-is, way_2.value-is) at
-            (bridge.beside known.args.self.new way.address.ensures.value)).0) in
-        let st = way_2.started.ensures.value in
-        let disp : way_2.imm-disp.result ≡ Operand.Imm (of_ℤ w64 way.in-Lea.addr.disp) =
-          way_2.imm-disp.ensures.value
-          ∙ ap Operand.Imm (way_2.unsigned.ensures.value ∙ search (signed_integers, rules)) in
-        let at : row_at known.args.f.now known.args.t.now known.args.row ≡ known.row-inst.result =
-          sym known.row-inst.ensures.value in
-        let ready =
-          lea_ready known.args.f.now known.args.t.now known.args.self.old known.args.self.old _ _ _
-            _ way.in-Lea.dst st.1.0 way.in-Lea.addr way_2.in-Step.start way_2.in-Step.by _ _
-            way.in-Lea.is st.1.1 ad.1 st.1.2 disp in
-        bridge.but known.args.self.new (
-          simp (way.end-self, way.value-is, way_2.value-is) ((st.0,
-                at_row known.args.f.now known.args.t.now _ _ known.args.row _ _ ready.0
-                  λ area ρ ρ' p. p known.requires.3 at,
-                (refl, known.requires.2, omega, inl refl, refl), ready.1),
-              refl))
-    | inr way_2 ↦ grind_qf
-  ]
-  | inr (inr (inr (inr (inl way)))) ↦
-      let o = known.args.out.old in
-      let n =
-        accessed_row known.args.f.now known.args.t.now known.args.self.old o known.args.row
-          way.accessed.result known.requires.5
-          ((simp (way.end-self, way.end-out, way.value-is) at
-            (bridge.beside known.args.self.new way.accessed.ensures.value)).0) in
-      bridge.but known.args.self.new (
-        simp (way.end-self, way.end-out, way.value-is)
-          ((known.requires.1, n.0, (refl, known.requires.2, omega, inl refl, refl), n.1), refl))
-  | inr (inr (inr (inr (inr (inl way))))) ↦
-      let o = known.args.out.old in
-      let n =
-        none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-          known.args.row way.tested.result way.tested.ensures.value in
-      bridge.but known.args.self.new (
-        simp (way.end-self, way.end-out, way.value-is)
-          ((known.requires.1, n.0, (refl, known.requires.2, omega, inl refl, refl), n.1), refl))
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
-      let o = known.args.out.old in
-      let n =
-        none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.new o
-          known.args.row way.select.result way.select.ensures.value.0 in
-      bridge.but known.args.out.new (
-        simp (way.end-out, way.value-is) ((known.requires.1, n.0,
-              Calm-Marked known.args.f.now known.args.t.now known.args.self.old known.args.self.new
-                known.args.row way.select.result way.select.ensures.value.1,
-              n.1),
-            refl))
-  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ elim way.after-match-inst-in-Div-2.branch [
-    | inl way_2 ↦
-        let o = known.args.out.old in
-        let n =
-          none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-            known.args.row way.lane_of.result way.lane_of.ensures.value in
-        bridge.but known.args.self.new (
-          simp (way.end-self, way.end-out, way.value-is, way_2.lhs-is, way_2.rhs-is)
-            ((known.requires.1, n.0, (refl, known.requires.2, omega, inl refl, refl), n.1), refl))
-    | inr way_2 ↦
-        let o = known.args.out.old in
-        let n =
-          none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-            known.args.row way.lane_of.result way.lane_of.ensures.value in
-        bridge.but known.args.self.new (
-          simp (way.end-self, way.end-out, way.value-is, way_2.lhs-is, way_2.rhs-is)
-            ((known.requires.1, n.0, (refl, known.requires.2, omega, inl refl, refl), n.1), refl))
-  ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦
-      let o = known.args.out.old in
-      let n =
-        none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-          known.args.row way.lane_of-in-FloatBin.result way.lane_of-in-FloatBin.ensures.value in
-      bridge.but known.args.self.new (
-        simp (way.end-self, way.end-out, way.value-is)
-          ((known.requires.1, n.0, (refl, known.requires.2, omega, inl refl, refl), n.1), refl))
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦
-      let o = known.args.out.old in
-      let n =
-        none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-          known.args.row way.lane_of-then-is_value.result way.lane_of-then-is_value.ensures.value in
-      bridge.but known.args.self.new (
-        simp (way.end-self, way.end-out, way.value-is)
-          ((known.requires.1, n.0, (refl, known.requires.2, omega, inl refl, refl), n.1), refl))
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
-      elim way.after-match-inst-3.branch [
-        | inl way_2 ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row way.lane_of-2.result way.lane_of-2.ensures.value in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is, way_2.src-is) ((known.requires.1, n.0,
-                    (refl, known.requires.2, omega, inl refl, refl), n.1),
-                  refl))
-        | inr (inl way_2) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is, way_2.src-is) ((known.requires.1,
-                    let said = n.0 in grind_qf, (refl, known.requires.2, omega, inl refl, refl),
-                    let said = n.1 in grind_qf),
-                  refl))
-        | inr (inr (inl way_2)) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is, way_2.src-is) ((known.requires.1,
-                    let said = n.0 in grind_qf, (refl, known.requires.2, omega, inl refl, refl),
-                    let said = n.1 in grind_qf),
-                  refl))
-        | inr (inr (inr (inl way_2))) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is, way_2.src-is) ((known.requires.1,
-                    let said = n.0 in grind_qf, (refl, known.requires.2, omega, inl refl, refl),
-                    let said = n.1 in grind_qf),
-                  refl))
-        | inr (inr (inr (inr (inl way_2)))) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is, way_2.src-is) ((known.requires.1,
-                    let said = n.0 in grind_qf, (refl, known.requires.2, omega, inl refl, refl),
-                    let said = n.1 in grind_qf),
-                  refl))
-        | inr (inr (inr (inr (inr (inl way_2))))) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is, way_2.src-is) ((known.requires.1,
-                    let said = n.0 in grind_qf, (refl, known.requires.2, omega, inl refl, refl),
-                    let said = n.1 in grind_qf),
-                  refl))
-        | inr (inr (inr (inr (inr (inr way_2))))) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is, way_2.src-is) ((known.requires.1,
-                    let said = n.0 in grind_qf, (refl, known.requires.2, omega, inl refl, refl),
-                    let said = n.1 in grind_qf),
-                  refl))
-      ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way)))))))))) ↦
-      elim way.match-inst.branch [
-        | inl way_2 ↦ grind_qf
-        | inr (inl way_2) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is) ((known.requires.1, n.0,
-                    (refl, known.requires.2, omega, inl refl, refl), n.1),
-                  refl))
-        | inr (inr way_2) ↦
-            let o = known.args.out.old in
-            let n =
-              none_row known.args.f.now known.args.t.now known.args.self.old known.args.self.old o
-                known.args.row Role.Other tt in
-            bridge.but known.args.self.new (
-              simp (way.end-self, way.end-out, way.value-is) ((known.requires.1, n.0,
-                    (refl, known.requires.2, omega, inl refl, refl), n.1),
-                  refl))
-      ]
+  | inr way ↦ grind_qf
 ]

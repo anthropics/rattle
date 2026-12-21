@@ -1,524 +1,531 @@
--- Copyright (c) 2024 Oliver Nash. All rights reserved.
+-- Copyright (c) 2025 Violeta Hernández Palacios. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # Complete Sublattices
+-- # Dedekind-MacNeille completion
 --
--- This file defines complete sublattices. These are subsets of complete lattices which are closed
--- under arbitrary suprema and infima. As a standard example one could take the complete sublattice
--- of invariant submodules of some module with respect to a linear map.
+-- The Dedekind-MacNeille completion of a partial order is the smallest complete lattice into which
+-- it embeds.
 --
--- ## Main definitions:
--- * `CompleteSublattice`: the definition of a complete sublattice
--- * `CompleteSublattice.mk'`: an alternate constructor for a complete sublattice, demanding fewer
---   hypotheses
--- * `CompleteSublattice.complete_lattice`: a complete sublattice is a complete lattice
--- * `CompleteSublattice.map`: complete sublattices push forward under complete lattice morphisms.
--- * `CompleteSublattice.comap`: complete sublattices pull back under complete lattice morphisms.
+-- The theory of concept lattices allows for a simple construction. In fact, `DedekindCut α` is by
+-- definition `Concept α α ◌≤ᵖ◌`. This means we don't need to reprove that this is a complete
+-- lattice; instead, the file simply proves that any order embedding into another complete lattice
+-- factors through it.
+--
+-- ## Tags
+--
+-- Dedekind completion, Dedekind cut
 
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.PartialOrder
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le, Subtype-has_lt
-use mathlib.Data.Set.Function.MapsTo
+from mathlib.Batteries.Logic use congr_fun₂
+use mathlib.Core.Core.Std
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.Ord.Basic use compare_of_less_and_eq
 from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Set.Equiv
-use mathlib.Order as Up
-from mathlib.Order.Bounds.Basic use s_inf-empty, s_inf-singleton, s_sup-empty, s_sup-singleton
-use mathlib.Order.Defs.Lattice.Lattice
-use mathlib.Order.Disjoint.Codisjoint
-use mathlib.Order.Disjoint.ComplementedLattice
-use mathlib.Order.Disjoint.Disjoint
-use mathlib.Order.Disjoint.IsCompl
-from mathlib.Order.Hom.BoundedLattice use
-    InfTopHomClass-to_inf_hom_class, SupBotHomClass-to_sup_hom_class
-from mathlib.Order.Hom.CompleteLattice use
-    CompleteLatticeHom, CompleteLatticeHom-coded, CompleteLatticeHom-complete_lattice_hom_class,
-    CompleteLatticeHom-fun_like, CompleteLatticeHom-fun_like-coe,
-    CompleteLatticeHomClass-tos_inf_hom_class, CompleteLatticeHomClass-tos_sup_hom_class,
-    SInfHomClass-to_inf_top_hom_class, SSupHomClass-to_sup_bot_hom_class, map-s_inf, map-s_sup
-from mathlib.Order.Hom.Lattice use order_embedding_of_injective
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Bounds.Basic use
+    lower_bounds-singleton, mem-lower_bounds, mem-upper_bounds, upper_bounds-singleton
+from mathlib.Order.Concept use
+    Concept, Concept-bounded_order, Concept-coded, Concept-complete_lattice, Concept-has_max,
+    Concept-has_min, Concept-partial_order, Concept-semilattice_inf, Concept-semilattice_sup,
+    lower_polar, upper_polar, upper_polar-le
+use mathlib.Order.Concept.Concept
+use mathlib.Order.Defs.Unbundled.IsLowerSet
+use mathlib.Order.Defs.Unbundled.IsUpperSet
+use mathlib.Order.Defs.Unbundled.LowerSet
+use mathlib.Order.Heyting.Basic.LinearOrder
+use mathlib.Order.Hom.Basic.OrderEmbedding
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Monotone.Defs.Monotone
 use mathlib.Order.RelIso.Basic.RelEmbedding
-from mathlib.Order.Sublattice use
-    Sublattice, Sublattice-coded, Sublattice-inf_coe, Sublattice-set_like, Sublattice-set_like-coe,
-    Sublattice-set_like-sort, Sublattice-sup_coe
-use mathlib.Order.Sublattice.Sublattice
-use mathlib.Order.SupClosed.InfClosed
-use mathlib.Order.SupClosed.SupClosed
+use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.UpperLower.CompleteLattice use LowerSet-linear_order
 from mathlib.Prelude.Base use
-    Coded, CoeFun, CoeSort, Max, Min, Subtype, back, codes, dec, enc, in_eq, in_ex, in_refl, obtain,
-    or_elim, out_eq, recode, refl, sym, ∃, ∃ᵖ, ∅, ∨_congr, ↥◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊓⟬◌⟭◌, ◌⊔◌, ◌⊔⟬◌⟭◌, ⟦◌⟧
+    Coded, ap, dec, enc, eqv, iff_by, in_all, in_and, in_eq, in_ex, in_refl, law, obtain, out_eq,
+    out_ex, recode, refl, subst, sym, ↔_refl, ∃, ∃ᵖ, ∥∥₁_congr, ∥∥₁_map, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bot, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Codisjoint, ComplementedLattice,
-    CompleteLattice, CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
-    CompleteLattice-to_partial_order', CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeInf-to_order_inf_set, CompleteSemilatticeInf-to_partial_order,
-    CompleteSemilatticeSup-to_order_sup_set, CompleteSemilatticeSup-to_sup_set, Disjoint, InfSet,
-    Injective, IsCompl, IsCompl-encodes, MapsToᵖ, OrderBot-to_bot, OrderTop-to_top, PartialOrder,
-    RelEmbedding-fun_like-coe, RelIso-fun_like-coe, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, Set-has_empty_collection, Set-has_le, Set-has_membership,
-    SetLike, SetLike-has_membership, Subtype-partial_order, SupSet, Top, i_inf, i_inf-range, i_sup,
-    i_sup-range, s_inf, s_inf-image, s_inf-insert, s_sup, s_sup-image, s_sup-insert, set_of, ⊤, ⊥ₒ,
-    ⨅∈, ⨆∈, ◌''◌, ◌⁻¹'◌, ◌≃o◌, ◌⊆◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯, ⨅◌, ⨆◌, ｛◌，◌｝ˢ
+    BiheytingAlgebra, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice,
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
+    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_sup_set,
+    CompleteLinearOrder, CompleteSemilatticeInf-to_partial_order,
+    CompleteSemilatticeSup-to_partial_order, DecidableLe, DenselyOrdered, Embedding-fun_like-coe,
+    Equiv-equiv_like-coe, GeneralizedHeytingAlgebra-to_himp, GeneralizedHeytingAlgebra-to_lattice,
+    HeytingAlgebra-to_generalized_heyting_algebra, IsLowerSet, IsUpperSet, Lattice-inf, LeftInverse,
+    LinearOrder, LinearOrder-to_decidable_eq, LinearOrder-to_lattice, LinearOrder-to_partial_order,
+    LowerSet-coded, Monotone, OrderBot-to_bot, OrderEmbedding-fun_like-coe, OrderIso-fun_like-coe,
+    OrderTop-to_top, PartialOrder, Preorder, RelEmbedding-fun_like-coe, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup-sup, Set, Set-complete_atomic_boolean_algebra,
+    Set-has_le, Set-has_membership, and_congr, classical_rel, decidable_eq_of_decidable_le,
+    decidable_lt_of_decidable_le, forall_ge_iff_le, inf-eq-min_default, le-s_inf_iff, le-s_sup_iff,
+    le_antisymm, le_antisymm_iff, le_total, lower_bounds, lt_iff_le-not-ge, lt_of_le_of_lt,
+    lt_of_le_of_lt', lt_of_lt_of_le, max_default, min_default, not-and, not-le, not-not, not_exists,
+    s_inf, s_sup, s_sup-le-s_sup, s_sup-le_iff, sup-eq-max_default, total_of, upper_bounds, ◌''◌,
+    ◌↪o◌, ◌≃o◌, ◌⊂◌, ◌⊆◌, ｛◌｝ˢ
 use std.Logic.Iff
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
-  pub from mathlib.Order.CompleteLattice.Basic.Injective use complete_lattice
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-mod OrderEmbedding where
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderEmbedding use of_map_le_iff
-  unfoldable pub from mathlib.Order.Hom.Set.OrderEmbedding use order_iso
+mod DenselyOrdered where
+  pub from mathlib.Order.Basic.DenselyOrdered use dense, mk
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use empty-subset
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Functor.Set use image-val-subset
-  pub from mathlib.Data.Set.Image.Set use image-univ, subset-image_iff
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-preimage, mem-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Basic.Set use ssubset_iff_exists
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use forall_mem-imageᵖ, image-id', image_congr, image_mono
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem
+  pub from mathlib.Order.Interval.Set.Basic.Set use self_mem-Ici, self_mem-Iic
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iic
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use property
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.Order.Basic.Subtype use partial_order
+-- The **Dedekind-MacNeille completion** of a partial order is the smallest complete lattice that
+-- contains it. We define here the type of Dedekind cuts of `α` as the `Concept` lattice of the `≤`
+-- relation of `α`.
+--
+-- For `A : DedekindCut α`, the sets `DedekindCut.left A` and `DedekindCut.right A` are related by
+-- `upper_bounds (DedekindCut.left A) ≡ DedekindCut.right A` and
+-- `lower_bounds (DedekindCut.right A) ≡ DedekindCut.left A`.
+--
+-- The theorem `DedekindCut.principal_embedding_trans_factor_embedding` proves that if `α` is a
+-- partial order and `β` is a complete lattice, any embedding `α ↪o β` factors through
+-- `DedekindCut α`.
+abbrev pub DedekindCut {ℓ} : (α : Type ℓ) ⦃oα : Preorder α⦄ → Type ℓ
+DedekindCut α = Concept α α ◌≤ᵖ◌
 
--- A complete sublattice is a subset of a complete lattice that is closed under arbitrary suprema
--- and infima.
-pub record CompleteSublattice {ℓ} (α : Type ℓ) ⦃lα : CompleteLattice α⦄ : Type ℓ where
-  pub to_sublattice : Sublattice α
-  pub open to_sublattice use *
-  pub s_sup_closed'' : (s : Set α) → s ⊆ to_sublattice.carrier → s_sup s ∈ to_sublattice.carrier
-  pub s_inf_closed'' : (s : Set α) → s ⊆ to_sublattice.carrier → s_inf s ∈ to_sublattice.carrier
+pub mod DedekindCut where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    abbrev pub coded : Coded (DedekindCut α)
+    coded = Concept.coded
 
-pub mod CompleteSublattice where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ where
-    instance pub coded : Coded (CompleteSublattice α)
-    coded = hlevel (codes, Sublattice.coded)
+    instance abbrev pub partial_order : PartialOrder (DedekindCut α)
+    partial_order = Concept.partial_order
 
-    -- To check that a subset is a complete sublattice, one does not need to check that it is closed
-    -- under binary `⊔` since this follows from the stronger `s_sup` condition. Likewise for infima.
-    unfoldable pub mk' :
-        (carrier : Set α) (s_sup_closed' : (s : Set α) → s ⊆ carrier → s_sup s ∈ carrier)
-        (s_inf_closed' : (s : Set α) → s ⊆ carrier → s_inf s ∈ carrier)
-        → CompleteSublattice α
-    mk' carrier s_sup_closed' s_inf_closed' = record {
-      to_sublattice = record {
-        carrier = carrier;
-        sup_closed'' =
-            unfold ◌≤ᵖ◌ in
-            SupClosed.fold λ x hx y hy.
-              let this : x ⊔ y ≡ s_sup ｛ x ， y ｝ˢ = simp (s_sup-insert, s_sup-singleton) in
-              rw this (
-                s_sup_closed' ｛ x ， y ｝ˢ (
-                  Set.Subset.fold λ _ hz.
-                    or_elim (simp (Set.mem-insert_iff, Set.mem-singleton_iff, ∨_congr) at hz)
-                      (λ h. rw (← h) at hx) λ h. rw (← h) at hy));
-        inf_closed'' =
-            unfold ◌≤ᵖ◌ in
-            InfClosed.fold λ x hx y hy.
-              let this : x ⊓ y ≡ s_inf ｛ x ， y ｝ˢ = simp (s_inf-insert, s_inf-singleton) in
-              rw this (
-                s_inf_closed' ｛ x ， y ｝ˢ (
-                  Set.Subset.fold λ _ hz.
-                    or_elim (simp (Set.mem-insert_iff, Set.mem-singleton_iff, ∨_congr) at hz)
-                      (λ h. rw (← h) at hx) λ h. rw (← h) at hy));
-      };
-      s_sup_closed'' = s_sup_closed';
-      s_inf_closed'' = s_inf_closed';
-    }
+  mod _ {ℓ} {α : Type ℓ} ⦃oα : Preorder α⦄ (A : DedekindCut α) where
+    -- The left set of a Dedekind cut. This is an alias for `extent`.
+    abbrev pub left : Set α
+    left = A.extent
 
-    pub mk'-carrier :
-        (carrier : Set α) (s_sup_closed' : (s : Set α) → s ⊆ carrier → s_sup s ∈ carrier)
-        (s_inf_closed' : (s : Set α) → s ⊆ carrier → s_inf s ∈ carrier)
-        → (mk' carrier s_sup_closed' s_inf_closed').carrier ≡ carrier
-    unfolding mk'
-    mk'-carrier carrier s_sup_closed' s_inf_closed' = refl
+    -- The right set of a Dedekind cut. This is an alias for `intent`.
+    abbrev pub right : Set α
+    right = A.intent
 
-    pub set_like-coe-Injective : Injective λ (L : CompleteSublattice α). L.carrier
-    set_like-coe-Injective = Injective.fold λ L M h.
-        let e : L.to_sublattice ≡ M.to_sublattice =
-          Injective.unfold Sublattice.set_like.coe_injective' L.to_sublattice M.to_sublattice h in
-        λ i. record {
-          to_sublattice = e i;
-          s_sup_closed'' = rw (back e i) L.s_sup_closed'';
-          s_inf_closed'' = rw (back e i) L.s_inf_closed'';
-        }
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ ⦃oα : Preorder α⦄ {A B : DedekindCut α} where
+      -- See `DedekindCut.ext'` for a version using the right set instead.
+      pub ext : (h : left A ≡ left B) → A ≡ B
+      ext h = Concept.ext h
 
-    instance abbrev pub set_like : SetLike (CompleteSublattice α) α
-    set_like = record { coe' = λ L. L.carrier; coe_injective' = set_like-coe-Injective }
+      pub ext_iff : A ≡ B ↔ left A ≡ left B
+      ext_iff = (ap left, ext)
 
-    instance abbrev pub partial_order : PartialOrder (CompleteSublattice α)
-    partial_order = PartialOrder.of_set_like (CompleteSublattice α) α
+      -- See `ext` for a version using the left set instead.
+      pub ext' : (h : right A ≡ right B) → A ≡ B
+      ext' h = Concept.ext' h
 
-    pub top-mem : {L : CompleteSublattice α} → ⊤ {α = α} ∈ L
-    unfolding SetLike.coe ◌∈ᵖ◌
-    top-mem {L} =
-        dec (rw (s_inf-empty {α = α}) at (L.s_inf_closed'' ∅ (Set.empty-subset L.carrier)))
+      pub left_subset_left_iff : left A ⊆ left B ↔ A ≤ B
+      left_subset_left_iff = Concept.extent-subset-extent_iff
 
-    pub bot-mem : {L : CompleteSublattice α} → ⊥ₒ {α = α} ∈ L
-    unfolding SetLike.coe ◌∈ᵖ◌
-    bot-mem {L} =
-        dec (rw (s_sup-empty {α = α}) at (L.s_sup_closed'' ∅ (Set.empty-subset L.carrier)))
+      pub left_ssubset_left_iff : left A ⊂ left B ↔ A < B
+      left_ssubset_left_iff = Concept.extent-ssubset-extent_iff
 
-    instance abbrev pub set_like-sort : CoeSort (CompleteSublattice α)
-    set_like-sort = record { sort = λ x. Subtype λ (x' : α). x' ∈ᵖ x }
+      pub right_subset_right_iff : right A ⊆ right B ↔ B ≤ A
+      right_subset_right_iff = Concept.intent-subset-intent_iff
 
-    instance abbrev pub has_bot : {L : CompleteSublattice α} → Bot (↥ L)
-    has_bot = record { bot = (⊥ₒ, bot-mem) }
+      pub right_ssubset_right_iff : right A ⊂ right B ↔ B < A
+      right_ssubset_right_iff = Concept.intent-ssubset-intent_iff
 
-    instance abbrev pub has_top : {L : CompleteSublattice α} → Top (↥ L)
-    has_top = record { top = (⊤, top-mem) }
+    mod _ ⦃oα : Preorder α⦄ (A : DedekindCut α) where
+      pub IsLowerSet-left : IsLowerSet (left A)
+      IsLowerSet-left = Concept.IsLowerSet-extent-le A
 
-    instance abbrev pub sup_set : {L : CompleteSublattice α} → SupSet (↥ L)
-    sup_set {L} = record {
-      s_sup = λ s. (s_sup ((λ a. a.0) '' s),
-          unfold SetLike.coe ◌∈ᵖ◌ in L.s_sup_closed'' ((λ a. a.0) '' s) Set.image-val-subset);
-    }
+      pub IsUpperSet-right : IsUpperSet (right A)
+      IsUpperSet-right = Concept.IsUpperSet-intent-le A
 
-    instance abbrev pub inf_set : {L : CompleteSublattice α} → InfSet (↥ L)
-    inf_set {L} = record {
-      s_inf = λ s. (s_inf ((λ a. a.0) '' s),
-          unfold SetLike.coe ◌∈ᵖ◌ in L.s_inf_closed'' ((λ a. a.0) '' s) Set.image-val-subset);
-    }
+      pub upper_bounds_left : upper_bounds (left A) ≡ right A
+      unfolding upper_bounds upper_polar
+      upper_bounds_left = Concept.upper_polar-extent A
 
-    instance abbrev pub set_like-coe : CoeFun (CompleteSublattice α)
-    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
+      pub lower_bounds_right : lower_bounds (right A) ≡ left A
+      unfolding lower_bounds lower_polar
+      lower_bounds_right = Concept.lower_polar-intent A
 
-    mod _ {L : CompleteSublattice α} where
-      pub s_sup_closed : {s : Set α} (h : s ⊆ ⟦ L ⟧) → s_sup s ∈ L
-      unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      s_sup_closed {s} h = L.s_sup_closed'' s h
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+        (hf : Monotone f) (A : DedekindCut α) where
+      pub image_left_subset-lower_bounds : f '' left A ⊆ lower_bounds (f '' right A)
+      unfolding Set Set.Subsetᵖ Set.image lower_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+      image_left_subset-lower_bounds = in_all₂ λ y hy. in_all₂ λ z hz. obtain (out_ex hy) λ x hx.
+          obtain (out_ex hz) λ w hw.
+            rw (← out_eq (hx ⬝₁), ← out_eq (hw ⬝₁))
+              (Monotone.unfold hf x w (Concept.rel-extent-intent {c = A} (hx ⬝₀) (hw ⬝₀)))
 
-      pub s_inf_closed : {s : Set α} (h : s ⊆ ⟦ L ⟧) → s_inf s ∈ L
-      unfolding SetLike.coe ◌∈ᵖ◌
-      s_inf_closed {s} h = L.s_inf_closed'' s h
+      pub image_right_subset-upper_bounds : f '' right A ⊆ upper_bounds (f '' left A)
+      unfolding Set Set.Subsetᵖ Set.image upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+      image_right_subset-upper_bounds = in_all₂ λ y hy. in_all₂ λ z hz. obtain (out_ex hy) λ x hx.
+          obtain (out_ex hz) λ w hw.
+            rw (← out_eq (hx ⬝₁), ← out_eq (hw ⬝₁))
+              (Monotone.unfold hf w x (Concept.rel-extent-intent {c = A} (hw ⬝₀) (hx ⬝₀)))
 
-      pub coe-bot : (⊥ₒ {α = Subtype (Membership.memᵖ {α = α} L)}).0 ≡ ⊥ₒ
-      coe-bot = refl
+    mod _ ⦃oα : Preorder α⦄ where
+      pub principal-Iic-eq-extent :
+          (a : α) → Set.Iic a ≐ (Concept.of_object (λ (x₁ x₂ : α). x₁ ≤ᵖ x₂) a).extent
+      unfolding Set Set.Ici lower_polar upper_bounds upper_polar ◌∈ᵖ◌
+      principal-Iic-eq-extent a = in_eq (
+          Set.ext λ x. Iff.trans Set.mem-Iic (
+            rw Concept.extent-of_objects (
+              subst (λ s. x ≤ a ↔ x ∈ lower_polar (λ (x₁ x₂ : α). x₁ ≤ᵖ x₂) s)
+                (sym upper_bounds-singleton)
+                (Iff.symm (iff_by (eqv (forall_ge_iff_le {a = a} {b = x})))))))
 
-      pub coe-top : (⊤ {α = Subtype (Membership.memᵖ {α = α} L)}).0 ≡ ⊤
-      coe-top = refl
+      -- Convert an element into its Dedekind cut (`Set.Iic a`, `Set.Ici a`). This map is
+      -- order-preserving, though it is injective only on partial orders.
+      unfoldable pub principal : α → DedekindCut α
+      principal a =
+          Concept.copy (Concept.of_object ◌≤ᵖ◌ a) (Set.Iic a) (Set.Ici a)
+            (principal-Iic-eq-extent a)
+            (in_eq (
+              Set.ext λ _.
+                simp
+                  (Set.mem-Ici, Concept.intent-of_objects, upper_polar-le, upper_bounds-singleton)
+                  ↔_refl))
 
-      pub coe-s_sup :
-          (S : Set (↥ L)) → (s_sup S).0 ≡ s_sup (set_of λ x. ∃ᵖ λ (s : ↥ L). s ∈ᵖ S ∧ᵖ s.0 ≡ᵖ x)
-      unfolding Set.image
-      coe-s_sup S = refl
+      pub right_principal : (a : α) → right (principal a) ≡ Set.Ici a
+      unfolding Concept.copy principal
+      right_principal a = refl
 
-      pub coe-s_sup' : (S : Set (↥ L)) → (s_sup S).0 ≡ ⨆∈ S λ (N : ↥ L). N.0
-      unfolding Set.image
-      coe-s_sup' S = rw (coe-s_sup S, ← s_sup-image)
+      pub left_principal : (a : α) → left (principal a) ≡ Set.Iic a
+      unfolding Concept.copy principal
+      left_principal a = refl
 
-      pub coe-s_inf :
-          (S : Set (↥ L)) → (s_inf S).0 ≡ s_inf (set_of λ x. ∃ᵖ λ (s : ↥ L). s ∈ᵖ S ∧ᵖ s.0 ≡ᵖ x)
-      unfolding Set.image
-      coe-s_inf S = refl
+      pub of_object-eq-principal : (a : α) → Concept.of_object ◌≤ᵖ◌ a ≡ principal a
+      unfolding principal
+      of_object-eq-principal a = sym (
+          Concept.copy-eq _ _ _ (principal-Iic-eq-extent a) (
+            in_eq (
+              Set.ext λ _.
+                simp
+                  (Set.mem-Ici, Concept.intent-of_objects, upper_polar-le, upper_bounds-singleton)
+                  ↔_refl)))
 
-      pub coe-s_inf' : (S : Set (↥ L)) → (s_inf S).0 ≡ ⨅∈ S λ (N : ↥ L). N.0
-      unfolding Set.image
-      coe-s_inf' S = rw (coe-s_inf S, ← s_inf-image)
+      pub of_attribute-eq-principal : (a : α) → Concept.of_attribute ◌≤ᵖ◌ a ≡ principal a
+      unfolding Concept.copy principal lower_bounds lower_polar
+      of_attribute-eq-principal a =
+          ext (Concept.extent-of_attributes ◌≤ᵖ◌ ｛ a ｝ˢ ∙ lower_bounds-singleton)
 
-    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ {L : CompleteSublattice α} (f : ι → ↥ L) where
-      pub coe-i_sup : (⨆ f).0 ≡ ⨆ λ (i : ι). (f i).0
-      unfolding i_sup
-      coe-i_sup = rw (coe-s_sup' (Set.range f), i_sup-range)
+      pub principal-le-principal : {a b : α} → principal a ≤ principal b ↔ a ≤ b
+      principal-le-principal {a} {b} =
+          rw (← of_object-eq-principal a, ← of_attribute-eq-principal b)
+            (Concept.of_object-le-of_attribute_iff {r = λ x₁ x₂. x₁ ≤ᵖ x₂} {a = a} {b = b})
 
-      pub coe-i_inf : (⨅ f).0 ≡ ⨅ λ (i : ι). (f i).0
-      unfolding i_inf
-      coe-i_inf = coe-s_inf' (Set.range f) ∙ i_inf-range
+      pub principal-le-principal-gcongr : {a₁ b : α} (a₂ : a₁ ≤ b) → principal a₁ ≤ principal b
+      principal-le-principal-gcongr a₂ = principal-le-principal.1 a₂
 
-  mod _ {ℓ} {α : Type ℓ} ⦃lα : CompleteLattice α⦄ (e : CompleteSublattice α) where
-    pub s_sup_closed' :
-        {s : Set α} → s ⊆ e.to_sublattice.carrier → s_sup s ∈ e.to_sublattice.carrier
-    s_sup_closed' {s} h = e.s_sup_closed'' s h
+      pub principal-lt-principal : {a b : α} → principal a < principal b ↔ a < b
+      principal-lt-principal = Iff.trans lt_iff_le-not-ge (
+          Iff.trans (and_congr principal-le-principal (Iff.not principal-le-principal))
+            (Iff.symm lt_iff_le-not-ge))
 
-    pub s_inf_closed' :
-        {s : Set α} → s ⊆ e.to_sublattice.carrier → s_inf s ∈ e.to_sublattice.carrier
-    s_inf_closed' {s} h = e.s_inf_closed'' s h
+      pub principal-lt-principal-gcongr : {a₁ b : α} (a₂ : a₁ < b) → principal a₁ < principal b
+      principal-lt-principal-gcongr a₂ = principal-lt-principal.1 a₂
 
-pub from CompleteSublattice use
-    coded as CompleteSublattice-coded, set_like as CompleteSublattice-set_like,
-    partial_order as CompleteSublattice-partial_order,
-    set_like-sort as CompleteSublattice-set_like-sort, has_bot as CompleteSublattice-has_bot,
-    has_top as CompleteSublattice-has_top, sup_set as CompleteSublattice-sup_set,
-    inf_set as CompleteSublattice-inf_set, set_like-coe as CompleteSublattice-set_like-coe
+      pub le-principal_iff : {a : α} {c : DedekindCut α} → c ≤ principal a ↔ a ∈ right c
+      unfolding Concept.copy principal Set Set.Ici ◌∈ᵖ◌ ◌≤ᵖ◌
+      le-principal_iff {a} {c} =
+          simp (← right_subset_right_iff) (λ h. Set.Subset.unfold h a (Set.self_mem-Ici {a = a}),
+            λ h. Set.Subset.fold λ y hy. IsUpperSet.unfold (IsUpperSet-right c) a y hy h)
 
-pub mod Max {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-    {a : CompleteSublattice α} where
-  pub via_complete_sublattice-coe-mem : (a' : ↥ a) → a'.0 ∈ a.to_sublattice
-  unfolding SetLike.coe ◌∈ᵖ◌
-  via_complete_sublattice-coe-mem a' = a'.1
+      pub principal-le_iff : {a : α} {c : DedekindCut α} → principal a ≤ c ↔ a ∈ left c
+      unfolding Concept.copy principal Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌
+      principal-le_iff {a} {c} = (λ h. Set.Subset.unfold h a (Set.self_mem-Iic {a = a}),
+          λ h. Set.Subset.fold λ y hy. IsLowerSet.unfold (IsLowerSet-left c) a y hy h)
 
-  abbrev pub via_complete_sublattice : (x : Max (↥ a.to_sublattice)) → Max (↥ a)
-  via_complete_sublattice x = record {
-    max = λ a a''.
-        (((a.0, via_complete_sublattice-coe-mem a)
-            ⊔⟬ x ⟭ (a''.0, via_complete_sublattice-coe-mem a'')).0,
-          unfold SetLike.coe ◌∈ᵖ◌ in ((a.0, a.1) ⊔⟬ x ⟭ (a''.0, a''.1)).1);
-  }
+      instance abbrev pub decidable_le : DecidableLe (DedekindCut α)
+      decidable_le = classical_rel
 
-pub mod CompleteSublattice where
-  instance abbrev pub has_max_subtype_mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {L : CompleteSublattice α} → Max (↥ L)
-  has_max_subtype_mem = Max.via_complete_sublattice Sublattice.sup_coe
+    mod _ ⦃oα : PartialOrder α⦄ where
+      pub principal_inj : {a b : α} → principal a ≡ principal b ↔ a ≡ b
+      principal_inj = Iff.trans le_antisymm_iff (
+          Iff.trans (and_congr principal-le-principal principal-le-principal)
+            (Iff.symm le_antisymm_iff))
 
-pub from CompleteSublattice use has_max_subtype_mem as CompleteSublattice-has_max_subtype_mem
-
-pub mod Min where
-  abbrev pub via_complete_sublattice {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {a : CompleteSublattice α}
-      (x : Min (↥ a.to_sublattice))
-      → Min (↥ a)
-  via_complete_sublattice x = record {
-    min = λ a a''.
-        (((a.0, Max.via_complete_sublattice-coe-mem a)
-            ⊓⟬ x ⟭ (a''.0, Max.via_complete_sublattice-coe-mem a'')).0,
-          unfold SetLike.coe ◌∈ᵖ◌ in ((a.0, a.1) ⊓⟬ x ⟭ (a''.0, a''.1)).1);
-  }
-
-pub mod CompleteSublattice where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ where
-    mod _ {L : CompleteSublattice α} where
-      instance abbrev pub has_min_subtype_mem : Min (↥ L)
-      has_min_subtype_mem = Min.via_complete_sublattice Sublattice.inf_coe
-
-      pub complete_lattice-coe-le-coe : (x y : ↥ L) → x.0 ≤ y.0 ↔ x ≤ y
-      unfolding ◌≤ᵖ◌
-      complete_lattice-coe-le-coe _ _ = Iff.rfl
-
-      pub complete_lattice-coe-lt-coe : (x y : ↥ L) → x.0 < y.0 ↔ x < y
-      unfolding ◌<ᵖ◌
-      complete_lattice-coe-lt-coe _ _ = Iff.rfl
-
-      pub complete_lattice-map-sup :
-          (a b : ↥ L) → (a ⊔⟬ Max.via_complete_sublattice Sublattice.sup_coe ⟭ b).0 ≐ a.0 ⊔ b.0
-      unfolding SetLike.coe ◌∈ᵖ◌
-      complete_lattice-map-sup = recode (Sublattice.coe-sup {L = L.to_sublattice})
-
-      pub complete_lattice-map-inf :
-          (a b : ↥ L) → (a ⊓⟬ Min.via_complete_sublattice Sublattice.inf_coe ⟭ b).0 ≐ a.0 ⊓ b.0
-      unfolding SetLike.coe ◌∈ᵖ◌
-      complete_lattice-map-inf = recode (Sublattice.coe-inf {L = L.to_sublattice})
-
-      instance abbrev pub complete_lattice : CompleteLattice (↥ L)
-      complete_lattice =
-          let instance iL = Max.via_complete_sublattice {a = L} Sublattice.sup_coe in
-          let instance iL' = Min.via_complete_sublattice {a = L} Sublattice.inf_coe in
-          let lat =
-            Injective.complete_lattice (λ (a : ↥ L). a.0) Subtype.coe-Injective
-              complete_lattice-coe-le-coe complete_lattice-coe-lt-coe complete_lattice-map-sup
-              complete_lattice-map-inf (recode (coe-s_sup' {L = L})) (recode (coe-s_inf' {L = L}))
-              (in_eq (coe-top {L = L})) (in_eq (coe-bot {L = L})) in
-          record lat {
-            to_lattice = record lat.to_lattice {
-              to_semilattice_sup = record lat.to_semilattice_sup {
-                to_partial_order = Subtype.partial_order (◌∈ᵖ L);
-              };
-            };
-          }
-
-    mod _ (L : CompleteSublattice α) where
-      -- The natural complete lattice hom from a complete sublattice to the original lattice.
-      unfoldable pub subtype : CompleteLatticeHom (↥ L) α
-      subtype = record {
-        tos_inf_hom = record { to_fun = λ a. a.0; map_s_inf'' = λ _. in_refl };
-        map_s_sup'' = λ _. in_refl;
+      -- `principal` as an `OrderEmbedding`.
+      unfoldable pub principal_embedding : α ↪o DedekindCut α
+      principal_embedding = record {
+        to_embedding = record {
+          to_fun = principal;
+          inj'' = Injective.fold λ x x'. principal_inj.0;
+        };
+        map_rel_iff'' = unfold DFunLike.coe in λ _ _. principal-le-principal;
       }
 
-      pub coe-subtype : ⟦ subtype ⟧ ≡ λ a. a.0
-      unfolding subtype DFunLike.coe
-      coe-subtype = refl
+      pub principal_embedding_apply : (a : α) → ⟦ principal_embedding ⟧ a ≡ principal a
+      unfolding DFunLike.coe principal_embedding
+      principal_embedding_apply a = refl
 
-      pub subtype_apply : (a : ↥ L) → ⟦ subtype ⟧ a ≡ a.0
-      unfolding subtype DFunLike.coe
-      subtype_apply a = refl
+      pub coe-principal_embedding : ⟦ principal_embedding ⟧ ≡ principal
+      unfolding DFunLike.coe principal_embedding
+      coe-principal_embedding = refl
 
-      pub subtype-Injective : Injective ⟦ subtype ⟧
-      unfolding subtype DFunLike.coe
-      subtype-Injective = Subtype.coe-Injective
+    mod _ ⦃lα : CompleteLattice α⦄ (A : DedekindCut α) where
+      pub principal-s_sup_left : principal (s_sup (left A)) ≡ A
+      principal-s_sup_left = ext' (
+          right_principal (s_sup (left A))
+          ∙ Set.ext
+              (λ x. Iff.trans Set.mem-Ici (Iff.trans s_sup-le_iff (Iff.symm mem-upper_bounds)))
+          ∙ upper_bounds_left A)
+
+      pub principal-s_inf_right : principal (s_inf (right A)) ≡ A
+      principal-s_inf_right = ext (
+          left_principal (s_inf (right A))
+          ∙ Set.ext
+              (λ x. Iff.trans Set.mem-Iic (Iff.trans le-s_inf_iff (Iff.symm mem-lower_bounds)))
+          ∙ lower_bounds_right A)
 
   mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : CompleteLattice α⦄
-      ⦃lβ : CompleteLattice β⦄ (f : CompleteLatticeHom α β) where
-    -- The push forward of a complete sublattice under a complete lattice hom is a complete
-    -- sublattice.
-    unfoldable pub map : (L : CompleteSublattice α) → CompleteSublattice β
-    map L = record {
-      to_sublattice = record {
-        carrier = ⟦ f ⟧ '' ⟦ L ⟧;
-        sup_closed'' =
-            unfold SetLike.coe in SupClosed.image (Sublattice.sup_closed L.to_sublattice) f;
-        inf_closed'' =
-            unfold SetLike.coe in InfClosed.image (Sublattice.inf_closed L.to_sublattice) f;
-      };
-      s_sup_closed'' =
-          unfold SetLike.coe ◌∈ᵖ◌ in
-          λ _ hs. obtain (Set.subset-image_iff.0 hs) λ t (ht, right).
-            rw (← right, ← map-s_sup {F = CompleteLatticeHom α β} {α = α} {β = β})
-              (Set.mem-image_of_mem ⟦ f ⟧ {x = s_sup t} {a = ⟦ L ⟧} (s_sup_closed {L = L} ht));
-      s_inf_closed'' =
-          unfold SetLike.coe ◌∈ᵖ◌ in
-          λ _ hs. obtain (Set.subset-image_iff.0 hs) λ t (ht, right).
-            rw (← right, ← map-s_inf {F = CompleteLatticeHom α β} {α = α} {β = β})
-              (Set.mem-image_of_mem ⟦ f ⟧ {x = s_inf t} {a = ⟦ L ⟧} (s_inf_closed {L = L} ht));
-    }
+      ⦃oβ : PartialOrder β⦄ (f : β ↪o α) where
+    pub factor_embedding-s_sup-le_iff :
+        (a b : DedekindCut β) → s_sup (⟦ f ⟧ '' left a) ≤ s_sup (⟦ f ⟧ '' left b) ↔ a ≤ b
+    unfolding Set lower_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+    factor_embedding-s_sup-le_iff A B =
+        (λ h. dec (
+            Set.Subset.fold λ x hx. simp (← lower_bounds_right) (
+              dec (
+                in_all₂ λ y hy. rw (← OrderEmbedding.le_iff_leᵖ f) (
+                  dec {P = (x : β) → x ∈ left A → ⟦ f ⟧ x ≤ ⟦ f ⟧ y}
+                    (rw Set.forall_mem-imageᵖ at (
+                      enc (
+                        (s_sup-le_iff {α = α}).0 (
+                          le-s_sup_iff.0 h (⟦ f ⟧ y) (
+                            Set.Subset.unfold
+                              (image_right_subset-upper_bounds (OrderEmbedding.monotone f) B)
+                              (⟦ f ⟧ y) (Set.mem-image_of_mem ⟦ f ⟧ (dec hy)))))))
+                    x hx)))),
+          λ h. s_sup-le-s_sup {α = α} (Set.image_mono (dec h)))
 
-    pub map-carrier : (L : CompleteSublattice α) → (map L).carrier ≡ ⟦ f ⟧ '' ⟦ L ⟧
-    unfolding map
-    map-carrier L = refl
+    -- Any order embedding `β ↪o α` into a complete lattice `α` factors through `DedekindCut β`.
+    --
+    -- This map is defined so that
+    -- `factor_embedding f A ≡ s_sup (f '' left A)`. Although the construction
+    -- `factor_embedding f A ≡ s_inf (f '' right A)` would also work, these do
+    -- **not** in general give equal embeddings.
+    unfoldable pub factor_embedding : DedekindCut β ↪o α
+    factor_embedding =
+        OrderEmbedding.of_map_le_iff (λ A. s_sup (⟦ f ⟧ '' left A)) factor_embedding-s_sup-le_iff
 
-    pub mem-map : {L : CompleteSublattice α} {b : β} → b ∈ map L ↔ ∃ λ (a : α). a ∈ L × ⟦ f ⟧ a ≡ b
-    unfolding map Set Set.image SetLike.coe ◌∈ᵖ◌
-    mem-map = (dec, enc)
+    pub factor_embedding_apply :
+        (A : DedekindCut β) → ⟦ factor_embedding ⟧ A ≡ s_sup (⟦ f ⟧ '' left A)
+    unfolding DFunLike.coe factor_embedding OrderEmbedding.of_map_le_iff RelEmbedding.of_map_rel_iff
+    factor_embedding_apply A = refl
 
-    -- The pull back of a complete sublattice under a complete lattice hom is a complete sublattice.
-    unfoldable pub comap : (L : CompleteSublattice β) → CompleteSublattice α
-    comap L = record {
-      to_sublattice = record {
-        carrier = ⟦ f ⟧ ⁻¹' ⟦ L ⟧;
-        sup_closed'' =
-            unfold SetLike.coe in SupClosed.preimage (Sublattice.sup_closed L.to_sublattice) f;
-        inf_closed'' =
-            unfold SetLike.coe in InfClosed.preimage (Sublattice.inf_closed L.to_sublattice) f;
-      };
-      s_sup_closed'' =
-          unfold MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ s hs.
-            simp (Set.mem-preimage, map-s_sup, SetLike.mem-coe)
-              (s_sup_closed (MapsTo.iff_image-subset.0 hs));
-      s_inf_closed'' =
-          unfold MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          λ s hs.
-            simp (Set.mem-preimage, map-s_inf, SetLike.mem-coe)
-              (s_inf_closed (MapsTo.iff_image-subset.0 hs));
-    }
+    pub factor_embedding-principal : (x : β) → ⟦ factor_embedding ⟧ (principal x) ≡ ⟦ f ⟧ x
+    factor_embedding-principal x = rw (factor_embedding_apply (principal x)) (
+        le_antisymm
+          (s_sup-le_iff.1 λ b hb. obtain ((Set.mem-image _ _ b).0 hb) λ y (hy, e).
+            rw (← e)
+              ((OrderEmbedding.le_iff_le f).1 (Set.mem-Iic.0 unfold Concept.copy principal in hy)))
+          (le-s_sup_iff.1 λ y hy. mem-upper_bounds.0 hy (⟦ f ⟧ x) (
+            (Set.mem-image _ _ _).1
+              (∣ (x, (unfold Concept.copy principal in Set.self_mem-Iic, refl)) ∣₁))))
 
-    pub comap-carrier : (L : CompleteSublattice β) → (comap L).carrier ≡ ⟦ f ⟧ ⁻¹' ⟦ L ⟧
-    unfolding comap
-    comap-carrier L = refl
-
-    pub mem-comap : {L : CompleteSublattice β} {a : α} → a ∈ comap L ↔ ⟦ f ⟧ a ∈ L
-    unfolding comap Set SetLike.coe ◌∈ᵖ◌
-    mem-comap = Iff.rfl
+    -- The Dedekind-MacNeille completion of a partial order is the smallest complete lattice
+    -- containing it, in the sense that any embedding into any complete lattice factors through it.
+    pub principal_embedding_trans_factor_embedding :
+        RelEmbedding.trans principal_embedding factor_embedding ≡ f
+    unfolding DFunLike.coe principal_embedding Embedding.trans RelEmbedding.trans
+    principal_embedding_trans_factor_embedding = RelEmbedding.ext factor_embedding-principal
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ where
-    mod _ {L : CompleteSublattice α} where
-      pub Disjoint-iff : {a b : ↥ L} → Disjoint a b ↔ Disjoint a.0 b.0
-      unfolding SetLike.coe ◌∈ᵖ◌
-      Disjoint-iff {a} {b} =
-          Iff.trans
-            (Disjoint.iff
-              ⦃lα = Lattice.to_semilattice_inf
-                ⦃i = CompleteLattice-to_lattice ⦃i = complete_lattice {L = L}⦄⦄⦄
-              ⦃oα = _⦄)
-            (Iff.trans (Iff.symm (Injective.eq_iff Subtype.coe-Injective)) (
-              simp (← Sublattice.coe-inf {L = L.to_sublattice} a b, ← coe-bot {L = L}) at
-                (Iff.symm (Disjoint.iff {a = a.0} {b = b.0}))))
+    pub principal_iso-right_inv : (x : DedekindCut α)
+        → principal_embedding.to_fun
+            (⟦ factor_embedding (RelIso.to_rel_embedding (OrderIso.refl α)) ⟧ x)
+          ≐ x
+    unfolding DFunLike.coe factor_embedding Equiv.refl OrderEmbedding.of_map_le_iff OrderIso.refl
+        RelEmbedding.of_map_rel_iff RelIso.refl
+    principal_iso-right_inv x =
+        in_eq (rw (principal_embedding_apply, Set.image-id', principal-s_sup_left))
 
-      pub Codisjoint-iff : {a b : ↥ L} → Codisjoint a b ↔ Codisjoint a.0 b.0
-      unfolding SetLike.coe ◌∈ᵖ◌
-      Codisjoint-iff {a} {b} =
-          Iff.trans
-            (Codisjoint.iff ⦃lα = (complete_lattice {L = L}).to_semilattice_sup⦄
-              ⦃oα = (complete_lattice {L = L}).to_order_top⦄)
-            (Iff.trans (Iff.symm (Injective.eq_iff Subtype.coe-Injective)) (
-              simp (← Sublattice.coe-sup {L = L.to_sublattice} a b, ← coe-top {L = L}) at
-                (Iff.symm (Codisjoint.iff {a = a.0} {b = b.0}))))
+    pub principal_iso-left_inv :
+        LeftInverse
+          ⟦ factor_embedding (RelIso.to_rel_embedding (OrderIso.refl α)) ⟧
+          principal_embedding.to_fun
+    unfolding DFunLike.coe principal_embedding Equiv.refl OrderIso.refl RelIso.refl
+    principal_iso-left_inv =
+        in_all λ x. in_eq (factor_embedding-principal (RelIso.to_rel_embedding (OrderIso.refl α)) x)
 
-      pub IsCompl-iff : {a b : ↥ L} → IsCompl a b ↔ IsCompl a.0 b.0
-      IsCompl-iff =
-          Iff.trans IsCompl.iff
-            (Iff.trans (Iff.and Disjoint-iff Codisjoint-iff) (Iff.symm IsCompl.iff))
-
-      pub IsComplemented-iff :
-          ComplementedLattice (↥ L) ↔ ((a : α) → a ∈ L → ∃ λ (b : α). b ∈ L × IsCompl a b)
-      IsComplemented-iff =
-          (λ h a ha.
-              let e : ∃ λ (b : ↥ L). IsCompl (a, ha) b = dec (h.exists_is_compl' (a, ha)) in
-              obtain e λ b hb. ∣ (b.0, (Subtype.property b, IsCompl-iff.0 hb)) ∣₁,
-            λ h.
-              ComplementedLattice.intro
-                λ a. obtain (h a.0 a.1) λ b hb. ∣ ((b, hb.0), IsCompl-iff.1 hb.1) ∣₁)
-
-    instance abbrev pub has_top_sublattice : Top (CompleteSublattice α)
-    has_top_sublattice = record {
-      top = mk' Set.univ (λ x _. Set.mem-univ (s_sup x)) λ x _. Set.mem-univ (s_inf x);
+    -- `principal` as an `OrderIso`.
+    --
+    -- This provides the second half of the **fundamental theorem of concept lattices**: every
+    -- complete lattice is isomorphic to a concept lattice (its own Dedekind completion).
+    --
+    -- See `Concept.complete_lattice` for the first half.
+    unfoldable pub principal_iso : α ≃o DedekindCut α
+    principal_iso = record {
+      to_equiv =
+          Equiv.mk principal_embedding.to_fun
+            ⟦ factor_embedding (RelIso.to_rel_embedding (OrderIso.refl α)) ⟧ principal_iso-left_inv
+            (in_all principal_iso-right_inv);
+      map_rel_iff'' = unfold DFunLike.coe in principal_embedding.map_rel_iff'';
     }
 
-    mod _ (L : CompleteSublattice α) (s : Set α) (hs : s ≐ ⟦ L ⟧) where
-      pub copy-s_sup_closed' : (s' : Set α) → s' ⊆ s → s_sup s' ∈ s
-      unfolding SetLike.coe
-      copy-s_sup_closed' = rw (out_eq hs) L.s_sup_closed''
+    pub principal_iso_apply : (a : α) → ⟦ principal_iso ⟧ a ≡ principal a
+    unfolding DFunLike.coe principal_embedding principal_iso
+    principal_iso_apply a = refl
 
-      pub copy-s_inf_closed' : (s' : Set α) → s' ⊆ s → s_inf s' ∈ s
-      unfolding SetLike.coe
-      copy-s_inf_closed' = rw (out_eq hs) L.s_inf_closed''
+  pub principal_iso_symm_apply {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ (A : DedekindCut α)
+      → ⟦ OrderIso.symm (principal_iso {α = α}) ⟧ A ≡ s_sup (left A)
+  unfolding DFunLike.coe principal_iso Embedding.refl Equiv.refl OrderIso.refl OrderIso.symm
+      RelIso.refl RelIso.symm
+  principal_iso_symm_apply A =
+      factor_embedding_apply _ A
+      ∙ ap s_sup (Set.image_congr (λ a _. Embedding.refl_apply _ a) ∙ Set.image-id' _)
 
-      -- Copy of a complete sublattice with a new `carrier` equal to the old one.
-      unfoldable pub copy : CompleteSublattice α
-      copy = mk' s copy-s_sup_closed' copy-s_inf_closed'
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    instance pub total_le : Std.Total λ (x₁ x₂ : DedekindCut α). x₁ ≤ᵖ x₂
+    unfolding SetLike.coe ◌≤ᵖ◌
+    total_le = Std.Total.mk λ x y. enc (
+        le_total (LowerSet.mk _ (Concept.IsLowerSet-extent-le x))
+          (LowerSet.mk _ (Concept.IsLowerSet-extent-le y)))
 
-      pub coe-copy : ⟦ copy ⟧ ≡ s
-      unfolding copy mk' SetLike.coe
-      coe-copy = refl
+    instance abbrev pub linear_order : LinearOrder (DedekindCut α)
+    linear_order = record {
+      to_partial_order = partial_order;
+      to_min = Concept.has_min;
+      to_max = Concept.has_max;
+      to_ord = record {
+        compare = λ a b.
+            compare_of_less_and_eq a b ⦃dα = decidable_eq_of_decidable_le⦄
+              ⦃dxy = decidable_lt_of_decidable_le a b⦄;
+      };
+      le_total' = unfold law in recode (total_of (◌≤ᵖ◌ {α = DedekindCut α}));
+      to_decidable_le = decidable_le;
+      to_decidable_eq = decidable_eq_of_decidable_le;
+      to_decidable_lt = decidable_lt_of_decidable_le;
+      min_def' = unfold min_default in λ x y. in_eq (congr_fun₂ inf-eq-min_default x y);
+      max_def' = unfold max_default in λ x y. in_eq (congr_fun₂ sup-eq-max_default x y);
+      compare_eq_compare_of_less_and_eq' = unfold law in λ _ _. in_refl;
+    }
 
-      pub copy-eq : copy ≡ L
-      copy-eq =
-          Injective.unfold (SetLike.coe-Injective {B = α}) _ _
-            unfold mk' SetLike.coe Up.CompleteSublattice.CompleteSublattice.copy in out_eq hs
+    -- Use `DedekindCut.lt_iff_exists'` for a version with `<` and `≤` swapped
+    pub lt_iff_exists :
+        {a b : DedekindCut α} → a < b ↔ ∃ λ (c : α). a < principal c × principal c ≤ b
+    lt_iff_exists =
+        (λ h.
+            ∥∥₁_map (Set.ssubset_iff_exists.0 (Concept.extent-ssubset-extent_iff.1 h)).1
+              λ (x, (hx, hn)).
+                (x, (not-le.0 λ q. hn (principal-le_iff.0 q), principal-le_iff.1 hx)),
+          λ p. obtain p λ c hc. lt_of_lt_of_le hc.0 hc.1)
 
-pub from CompleteSublattice use
-    has_min_subtype_mem as CompleteSublattice-has_min_subtype_mem,
-    complete_lattice as CompleteSublattice-complete_lattice,
-    has_top_sublattice as CompleteSublattice-has_top_sublattice
+    -- Variant of `lt_iff_exists` with `<` and `≤` swapped
+    pub lt_iff_exists' :
+        {a b : DedekindCut α} → a < b ↔ ∃ λ (c : α). a ≤ principal c × principal c < b
+    lt_iff_exists' =
+        (λ h.
+            simp (le-principal_iff, ← not-le {a = _}, ∥∥₁_congr)
+              (Set.ssubset_iff_exists.0 (Concept.intent-ssubset-intent_iff.1 h)).1,
+          λ x. obtain x λ _ (hca, hcb). lt_of_le_of_lt hca hcb)
 
-pub mod CompleteLatticeHom {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-    ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ (f : CompleteLatticeHom α β) where
-  -- The range of a `CompleteLatticeHom` is a `CompleteSublattice`.
-  unfoldable pub range : CompleteSublattice β
-  unfolding CompleteSublattice.map CompleteSublattice.mk' SetLike.coe
-  range =
-      CompleteSublattice.copy (CompleteSublattice.map f ⊤) (Set.range ⟦ f ⟧)
-        (in_eq (sym Set.image-univ))
+    instance abbrev pub complete_linear_order : CompleteLinearOrder (DedekindCut α)
+    complete_linear_order = record {
+      to_complete_lattice = record C {
+        to_lattice = record {
+          to_semilattice_sup = record {
+            to_partial_order = L.to_partial_order;
+            sup = SemilatticeSup-sup;
+            le_sup_left' = unfold law in C.le_sup_left';
+            le_sup_right' = unfold law in C.le_sup_right';
+            sup_le' = unfold law in C.sup_le';
+          };
+          inf = Lattice-inf;
+          inf_le_left' = unfold law in C.inf_le_left';
+          inf_le_right' = unfold law in C.inf_le_right';
+          le_inf' = unfold law in C.le_inf';
+        };
+        is_lub_s_sup' = unfold law in C.is_lub_s_sup';
+        is_glb_s_inf' = unfold law in C.is_glb_s_inf';
+      };
+      to_himp = B.to_himp;
+      le_himp_iff' = unfold law in B.le_himp_iff';
+      to_compl = B.to_compl;
+      himp_bot' = unfold law in B.himp_bot';
+      to_sdiff = B.to_sdiff;
+      sdiff_le_iff' = unfold law in B.sdiff_le_iff';
+      to_hnot = B.to_hnot;
+      top_sdiff' = unfold law in B.top_sdiff';
+      to_ord = L.to_ord;
+      le_total' = unfold law in L.le_total';
+      to_decidable_le = L.to_decidable_le;
+      to_decidable_eq = L.to_decidable_eq;
+      to_decidable_lt = L.to_decidable_lt;
+      compare_eq_compare_of_less_and_eq' = unfold law in L.compare_eq_compare_of_less_and_eq';
+    }
+      where
+        C : CompleteLattice (DedekindCut α)
+        C = Concept.complete_lattice
 
-  pub range-coe : ⟦ range ⟧ ≡ Set.range ⟦ f ⟧
-  unfolding range CompleteSublattice.copy SetLike.coe
-  range-coe = refl
+        B : BiheytingAlgebra (DedekindCut α)
+        B = LinearOrder.to_biheyting_algebra (DedekindCut α)
 
-  -- We can regard a complete lattice homomorphism as an order equivalence to its range.
-  unfoldable pub to_order_iso_range_of_injective : (hf : Injective ⟦ f ⟧) → α ≃o ↥ range
-  unfolding range CompleteSublattice.copy CompleteSublattice.mk' DFunLike.coe
-      OrderEmbedding.of_map_le_iff RelEmbedding.of_map_rel_iff SetLike.coe
-      order_embedding_of_injective ◌∈ᵖ◌
-  to_order_iso_range_of_injective hf =
-      OrderEmbedding.order_iso {f = order_embedding_of_injective f hf}
+        L : LinearOrder (DedekindCut α)
+        L = linear_order
 
-  pub to_order_iso_range_of_injective_apply : (hf : Injective ⟦ f ⟧) (a : α)
-      → ⟮ (⟦ to_order_iso_range_of_injective hf ⟧ a).0 ∶ (◌∈ᵖ Set.range
-          ⟦ order_embedding_of_injective f hf ⟧) ， (unfold CompleteSublattice.copy
-              CompleteSublattice.mk' DFunLike.coe OrderEmbedding.of_map_le_iff
-              RelEmbedding.of_map_rel_iff SetLike.coe Up.CompleteSublattice.CompleteLatticeHom.range
-              order_embedding_of_injective ◌∈ᵖ◌ in
-            (⟦ to_order_iso_range_of_injective hf ⟧ a).1) ⟯
-        ≡ (⟦ f ⟧ a,
-            unfold DFunLike.coe OrderEmbedding.of_map_le_iff RelEmbedding.of_map_rel_iff Set
-                Set.range order_embedding_of_injective ◌∈ᵖ◌ in
-              in_ex a in_refl)
-  unfolding to_order_iso_range_of_injective Equiv.of_injective Equiv.of_left_inverse
-      OrderEmbedding.order_iso RelEmbedding.of_map_rel_iff SetLike.coe order_embedding_of_injective
-      ◌∈ᵖ◌
-  to_order_iso_range_of_injective_apply hf a = refl
+    instance pub densely_ordered : ⦃doα : DenselyOrdered α⦄ → DenselyOrdered (DedekindCut α)
+    densely_ordered = DenselyOrdered.mk λ a b h. obtain (lt_iff_exists.0 h) λ c p.
+        obtain (lt_iff_exists'.0 p.0) λ d q.
+          obtain (DenselyOrdered.dense d c (principal-lt-principal.0 q.1)) λ u' s.
+            in_ex (principal u') (
+              in_and (enc (lt_of_le_of_lt q.0 (principal-lt-principal.1 s.0)))
+                (enc (lt_of_le_of_lt' p.1 (principal-lt-principal.1 s.1))))
+
+    pub principal-lt_iff :
+        {a : α} {c : DedekindCut α} → principal a < c ↔ ∃ λ (b : α). b ∈ left c × a < b
+    unfolding Concept.copy principal Set Set.Iic Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    principal-lt_iff {a} {c} = Iff.trans (Iff.symm not-le) (Iff.trans (Iff.not Z) not-not)
+      where
+        Z : c ≤ principal a ↔ ¬ ∃ λ (b : α). b ∈ left c × a < b
+        Z = simp (not_exists, ← not-le, not-and, not-not) (iff_by refl)
+
+    pub principal-lt_iffᵖ :
+        {a : α} {c : DedekindCut α} → principal a <ᵖ c ≡ ∃ᵖ λ (b : α). b ∈ᵖ left c ∧ᵖ a <ᵖ b
+    principal-lt_iffᵖ {a} {c} = eqv (principal-lt_iff {a = a} {c = c})
+
+    pub lt-principal_iff :
+        {a : α} {c : DedekindCut α} → c < principal a ↔ ∃ λ (b : α). b ∈ right c × b < a
+    unfolding Concept.copy principal Set Set.Ici Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    lt-principal_iff {a} {c} = Iff.trans (Iff.symm not-le) (
+        Iff.trans
+          (Iff.not
+            (Iff.trans (Iff.symm (Concept.intent-subset-intent_iff {c = c} {d = principal a})) Z))
+          not-not)
+      where
+        Z : c.intent ⊆ (principal a).intent ↔ ¬ ∃ λ (b : α). b ∈ right c × b < a
+        Z = simp (not_exists, ← not-le, not-and, not-not) (iff_by refl)
+
+    pub lt-principal_iffᵖ :
+        {a : α} {c : DedekindCut α} → c <ᵖ principal a ≡ ∃ᵖ λ (b : α). b ∈ᵖ right c ∧ᵖ b <ᵖ a
+    lt-principal_iffᵖ {a} {c} = eqv (lt-principal_iff {a = a} {c = c})
+
+pub from DedekindCut use
+    partial_order as DedekindCut-partial_order, decidable_le as DedekindCut-decidable_le,
+    total_le as DedekindCut-total_le, linear_order as DedekindCut-linear_order,
+    complete_linear_order as DedekindCut-complete_linear_order,
+    densely_ordered as DedekindCut-densely_ordered
 
 -- ── rulesets
-pub ruleset simps = (CompleteSublattice.coe-copy, CompleteSublattice.coe-s_sup,
-    CompleteSublattice.coe-s_inf, CompleteSublattice.comap-carrier, CompleteSublattice.mem-comap,
-    CompleteSublattice.map-carrier, CompleteSublattice.coe-i_sup, CompleteSublattice.coe-i_inf,
-    CompleteSublattice.mem-map, CompleteSublattice.coe-subtype,
-    CompleteLatticeHom.to_order_iso_range_of_injective_apply)
+pub ruleset simps = (DedekindCut.of_object-eq-principal, DedekindCut.of_attribute-eq-principal,
+    DedekindCut.principal-le-principal, DedekindCut.principal_inj,
+    DedekindCut.principal-lt-principal, DedekindCut.coe-principal_embedding,
+    DedekindCut.lower_bounds_right, DedekindCut.principal_embedding_apply,
+    DedekindCut.right_principal, DedekindCut.upper_bounds_left, DedekindCut.principal-s_sup_left,
+    DedekindCut.factor_embedding-principal, DedekindCut.principal_iso_apply,
+    DedekindCut.left_principal, DedekindCut.principal-s_inf_right)
+
+pub ruleset gcongr =
+    (DedekindCut.principal-le-principal-gcongr, DedekindCut.principal-lt-principal-gcongr)
+
+pub ruleset grw_rules = (DedekindCut.principal-le-principal-gcongr)

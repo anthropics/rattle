@@ -1,140 +1,165 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `Known` says of traits and impls, from the items that were looked up.
+-- A function's types are visited in the order of `function_uses`.
 
-from Prim.Native.Nat use ℕ
-from Rattle.lower.specs.Internal.Erasures.Erasable use IsTraitItem
-from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
-from Rattle.lower.specs.Internal.Ready use world_by
-from Rattle.lower.specs.Known use Known, as_impl, bind, find_item, known_of, trait_in
-from Rattle.lower.specs.Lemmas.Erasing.Terms use by_option
-from Rattle.lower.specs.Terms use is_marker_trait
-from Rattle.lower.types use context-Context as Context
-use Rattle.types.specs.Checks.Settled as settled
-from Rattle.types.specs.Items use find, lang_id
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use
-    item-Impl as Impl, item-ItemKind as ItemKind, item-Part as Part, item-Trait as Trait,
-    lang-LangItem as LangItem
-from RattleLemmas.Options use IfSome, IsSomeAnd
-from native.List use get_elem?
-from std.Bool use false
-from std.List use List, [], ◌++◌, ◌∷◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.body.specs.Storage use stored
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.types use
+    function-Node as Node, place-Entry as Entry, statement-Statement as Statement
+from Rattle.lower.specs.Internal.Erasures.Erasing use Advances, Stops
+from Rattle.lower.specs.Known use Known
+from Rattle.lower.specs.Lemmas.Erasing.Filling use PointsToBodies
+from Rattle.lower.specs.Lemmas.Erasing.Visiting use
+    advances_more, advances_then, stays, stops_after, stops_at, stops_early, stops_for_terms
+from Rattle.lower.specs.Lemmas.Lists use without-append
+from Rattle.lower.specs.Order use function_uses, is_scalar, statement_uses, values_use
+from Rattle.lower.specs.Refusals use HasNoBody, PointsTo, PointsToIntrinsic
+from Rattle.lower.types use context-Error as Error, erasure-Erasure as Erasure
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.types use table-Ty as Ty
+from RattleLemmas.Lists use flat_map
+from RattleLemmas.Options use IsSomeAnd
+from RattleLemmas.Proofs.Lists.Maps use flat_map-append
+from RattleLemmas.Proofs.Quantifiers use All-take_next
+from RattleLemmas.Quantifiers use All
+from RattleLists.Elements use is_below, or_is
+from native.List use get_elem?, get_or, length, take
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
 from std.Option use Option, none as None, some as Some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-some_and : {A Goal : Type 0} (option : Option A) (Holds : A → Type 0)
-    → IsSomeAnd option Holds
-    → ((a : A) → option ≡ Some a → Holds a → Goal)
-    → Goal
-some_and (Some a) _ holds then = then a refl holds
-some_and None _ impossible _ = absurd impossible
+pub record IsAt {A : Type 0} (list : List A) (index : ℕ) (Holds : A → Type 0) : Type 0 where
+  pub it : A
+  pub inside : index < length list
+  pub is_there : it ≡ get_or list index it
+  pub holds : Holds it
 
-is_no_impl :
-    (item : Header) → ((it : Impl) → item.kind ≡ ItemKind.Impl it → ⊥) → as_impl item ≡ None
-is_no_impl item other = by_kind item.kind refl
+pub found_at : {A : Type 0} (list : List A) (index : ℕ) (Holds : A → Type 0)
+    → IsSomeAnd (get_elem? list index) Holds
+    → IsAt list index Holds
+found_at {A} list index Holds = by_entry (get_elem? list index) refl
   where
-    by_kind : (kind : ItemKind) → item.kind ≡ kind → as_impl item ≡ None
-    by_kind (ItemKind.Impl it) is = absurd (other it is)
-    by_kind _ is = rw is
+    by_entry : (entry : Option A)
+        → get_elem? list index ≡ entry
+        → IsSomeAnd entry Holds
+        → IsAt list index Holds
+    by_entry (Some it) found holds = record {
+      it = it;
+      inside = is_below list index {a = it} found;
+      is_there = sym (or_is list index it {a = it} found);
+      holds = holds;
+    }
+    by_entry None _ impossible = absurd impossible
 
-mod _ (cx : Context) where
-  abbrev pub IsTrait : (id : ℕ) → Trait → Type 0
-  IsTrait id it = IsSomeAnd (find cx.items.now id) λ item. item.kind ≡ ItemKind.Trait it
+pub values_split : {A : Type 0} (table : Table) (type_of : A → Ty) (left right : List A)
+    → values_use table (map type_of (left ++ right))
+      ≡ values_use table (map type_of left) ++ values_use table (map type_of right)
+values_split table type_of left right =
+    ap (values_use table) (map-append type_of left right)
+    ∙ without-append (is_scalar table) (map type_of left) (map type_of right)
 
-  abbrev pub found : (id : ℕ) → Option Header
-  found = find_item (find cx.items.now) cx.local.now
+mod _ (known : Known) (f : Function) where
+  abbrev pub place_uses : List Entry → List Ty
+  place_uses places = values_use f.table (map (λ (place : Entry). place.ty) places)
 
-  pub lang_by_item : (item : LangItem) → (known_by cx).lang item ≡ lang_id cx.items.now item
-  unfolding known_of
-  lang_by_item _ = refl
+  abbrev pub node_uses : List Node → List Ty
+  node_uses = flat_map λ (node : Node). statement_uses (stored f.tables) node.statement
 
-  pub marker_by_item :
-      (id : ℕ) (it : Trait) → IsTrait id it → it.is_marker ≡ (known_by cx).is_marker id
-  unfolding known_of
-  marker_by_item id it is_trait =
-      some_and (find cx.items.now id) _ is_trait λ item is kind. rw (is, kind)
+  abbrev pub places : List Entry
+  places = f.tables.places.entries
 
-  pub markers_alike : (shown : Option ℕ)
-      → IfSome shown (IsTraitItem cx)
-      → is_marker_trait (known_by cx) shown ≡ settled.is_marker_trait (world_by cx) shown
-  unfolding known_of
-  markers_alike None _ = refl
-  markers_alike (Some id) is =
-      by_option (find cx.items.now id) (λ item there. by_kind item there item.kind refl)
-        λ missing. rw (is.1, missing)
-    where
-      by_kind : (item : Header)
-          → find cx.items.now id ≡ Some item
-          → (kind : ItemKind) → item.kind ≡ kind
-          → is_marker_trait (known_by cx) (Some id)
-            ≡ settled.is_marker_trait (world_by cx) (Some id)
-      by_kind _ there (ItemKind.Trait _) its = rw (is.1, there, its)
-      by_kind _ there _ its = rw (is.1, there, its)
+  abbrev pub nodes : List Node
+  nodes = f.tables.nodes
 
-  pub part_by_item : (id index : ℕ) (it : Trait) (item : Header)
-      → IsTrait id it
-      → find cx.items.now id ≡ Some item
-      → (known_by cx).part_shows id index ≡ elim (get_elem? it.parts index) [
-        | Some (Part.Witness bound) ↦ trait_in item.table bound
-        | Some (Part.Family family) ↦ Some family
-        | _ ↦ None
-      ]
-  unfolding known_of
-  part_by_item id index it item is_trait is = let kind = rw is at is_trait in rw (is, kind)
+  pub in_three_parts :
+      function_uses f ≡ values_use f.table [ f.result ] ++ place_uses places ++ node_uses nodes
+  in_three_parts =
+      ap (λ it. it ++ node_uses nodes)
+        (without-append (is_scalar f.table) [ f.result ] (map (λ (place : Entry). place.ty) places))
 
-  pub part_is_no_witness : {shown : Option ℕ} (id index : ℕ) (it : Trait)
-      → IsTrait id it
-      → ((item : Header)
-          → elim (get_elem? it.parts index) [
-            | Some (Part.Witness bound) ↦ trait_in item.table bound
-            | Some (Part.Family family) ↦ Some family
-            | _ ↦ None
-          ]
-            ≡ shown)
-      → (known_by cx).part_shows id index ≡ shown
-  part_is_no_witness id index it is_trait nothing =
-      some_and (find cx.items.now id) _ is_trait
-        λ item is _. part_by_item id index it item is_trait is ∙ nothing item
+  abbrev pub HasValues : (old new : Erasure) → Type 0
+  HasValues = Advances known f.table (values_use f.table [ f.result ] ++ place_uses places)
 
-  pub missing_shows_nothing : (id : ℕ) → found id ≡ None → (known_by cx).impl_shows id ≡ None
-  unfolding known_of
-  missing_shows_nothing id missing = rw missing
+  mod _ {old : Erasure} where
+    pub stops_at_result : {error : Error}
+        → Stops known f.table (values_use f.table [ f.result ]) old (λ _. ⊥) error
+        → Stops known f.table (function_uses f) old (PointsToIntrinsic known f) error
+    stops_at_result stops =
+        rw in_three_parts
+          (stops_early _ (_, refl) (stops_early _ (_, refl) (stops_for_terms stops)))
 
-  pub missing_is_no_item : (id : ℕ) → found id ≡ None → (known_by cx).has_item id ≡ false
-  unfolding known_of
-  missing_is_no_item id missing = grind only missing
+    mod _ (index : ℕ) (ty : Ty) (is_at : IsSomeAnd (get_elem? places index) λ it. ty ≡ it.ty)
+        {middle : Erasure}
+        (before : Advances known f.table (place_uses (take index places)) old middle) where
+      pub next_place : {new : Erasure}
+          → Advances known f.table (values_use f.table [ ty ]) middle new
+          → Advances known f.table (place_uses (take (index + 1) places)) old new
+      next_place next =
+          let at = found_at places index (λ it. ty ≡ it.ty) is_at in
+          advances_more place_uses (values_split f.table _) places index at.it at.it at.inside
+            at.is_there before (rw at.holds at next)
 
-  pub other_shows_nothing : (id : ℕ) (item : Header)
-      → found id ≡ Some item
-      → ((it : Impl) → item.kind ≡ ItemKind.Impl it → ⊥)
-      → (known_by cx).impl_shows id ≡ None
-  unfolding known_of
-  other_shows_nothing id item is other = rw (is, is_no_impl item other)
+      pub stops_at_place : {first : Erasure} {error : Error}
+          → Advances known f.table (values_use f.table [ f.result ]) first old
+          → Stops known f.table (values_use f.table [ ty ]) middle (λ _. ⊥) error
+          → Stops known f.table (function_uses f) first (PointsToIntrinsic known f) error
+      stops_at_place result stops =
+          let at = found_at places index (λ it. ty ≡ it.ty) is_at in
+          let among =
+            stops_at place_uses (values_split f.table _) places index at.it at.it at.inside
+              at.is_there before (rw at.holds at stops) in
+          rw in_three_parts (stops_early _ (_, refl) (stops_after result (stops_for_terms among)))
 
-  pub impl_by_item : (id : ℕ) (item : Header) (it : Impl)
-      → found id ≡ Some item
-      → item.kind ≡ ItemKind.Impl it
-      → (known_by cx).impl_shows id ≡ bind it.implements (trait_in item.table)
-  unfolding known_of
-  impl_by_item id item it is kind = rw (is, kind)
+    pub visits_all : {middle new : Erasure}
+        → HasValues old middle
+        → Advances known f.table (node_uses nodes) middle new
+        → Advances known f.table (function_uses f) old new
+    visits_all values rest = rw in_three_parts (advances_then values rest)
 
-mod _ (known : Known) where
-  -- What a part of a part of a witness shows. The outermost index comes first.
-  abbrev pub through_parts : (indices : List ℕ) (whole : Option ℕ) → Option ℕ
-  through_parts [] whole = whole
-  through_parts (index ∷ inner) whole =
-      bind (through_parts inner whole) λ trait. known.part_shows trait index
+  mod _ (index : ℕ) (statement : Statement)
+      (is_at : IsSomeAnd (get_elem? nodes index) λ it. statement ≡ it.statement) where
+    pub still_points :
+        All (PointsToBodies known f) (take index nodes)
+        → ((id : ℕ)
+            → PointsTo known f id statement
+            → ¬ IsSomeAnd (known.implementation id) HasNoBody)
+        → All (PointsToBodies known f) (take (index + 1) nodes)
+    still_points before here =
+        let at = found_at nodes index (λ it. statement ≡ it.statement) is_at in
+        All-take_next (PointsToBodies known f) nodes index at.it at.inside before
+          (rw (← at.is_there, ← at.holds) here)
 
-  pub innermost_first : (outer : List ℕ) (index : ℕ) (whole : Option ℕ)
-      → through_parts (outer ++ [ index ]) whole
-        ≡ through_parts outer (bind whole λ trait. known.part_shows trait index)
-  innermost_first [] _ _ = refl
-  innermost_first (first ∷ outer) index whole =
-      ap (λ it. bind it λ trait. known.part_shows trait first) (innermost_first outer index whole)
+    pub points_here : (id : ℕ)
+        → PointsTo known f id statement
+        → IsSomeAnd (known.implementation id) HasNoBody
+        → PointsToIntrinsic known f (Error.PointerToIntrinsic id)
+    points_here id points has_none =
+        let at = found_at nodes index (λ it. statement ≡ it.statement) is_at in
+        (has_none, (index, at.it, at.inside, sym at.is_there, rw (← at.holds) points))
 
-  pub nothing_has_parts : (indices : List ℕ) → through_parts indices None ≡ None
-  nothing_has_parts [] = refl
-  nothing_has_parts (index ∷ inner) =
-      ap (λ it. bind it λ trait. known.part_shows trait index) (nothing_has_parts inner)
+    mod _ {old middle : Erasure}
+        (before : Advances known f.table (node_uses (take index nodes)) old middle) where
+      pub next_statement : {new : Erasure}
+          → Advances known f.table (statement_uses (stored f.tables) statement) middle new
+          → Advances known f.table (node_uses (take (index + 1) nodes)) old new
+      next_statement next =
+          let at = found_at nodes index (λ it. statement ≡ it.statement) is_at in
+          advances_more node_uses (flat_map-append _) nodes index at.it at.it at.inside at.is_there
+            before (advances_then (rw at.holds at next) stays)
+
+      pub stops_at_statement : {first : Erasure} {error : Error}
+          → HasValues first old
+          → Stops known f.table
+              (statement_uses (stored f.tables) statement)
+              middle
+              (PointsToIntrinsic known f)
+              error
+          → Stops known f.table (function_uses f) first (PointsToIntrinsic known f) error
+      stops_at_statement values stops =
+          let at = found_at nodes index (λ it. statement ≡ it.statement) is_at in
+          rw in_three_parts (
+            stops_after values (
+              stops_at node_uses (flat_map-append _) nodes index at.it at.it at.inside at.is_there
+                before (stops_early _ ([], refl) (rw at.holds at stops))))

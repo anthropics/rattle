@@ -1,842 +1,764 @@
 -- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou, Andrew Yang
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Relative simplicial homology
+-- # Simplicial homotopies
 --
--- In this file, given a pair `P : SSetPair` of simplicial sets,
--- we define the chain complex `SSetPair.chain_complex P R` of `P` with coefficients
--- in `R` (where `R` is an object in a preadditive category with
--- coproducts). The homology in degree `n` of this complex is denoted `SSetPair.homology P R n`:
--- this is the relative homology of the pair, which is related to the homology
--- of simplicial sets `P.left` and `P.right` via a long homology sequence
--- (see the lemmas `SSetPair.homology-Exact₁`, `SSetPair.homology-Exact₂` and
--- `SSetPair.homology-Exact₃`),
+-- In this file, we define the notion of homotopy (`SSet.Homotopy`) between morphisms `f : X ⟶ Y`
+-- and `g : X ⟶ Y` of simplicial sets: it involves a morphism `X ⊗ Δ⟨ 1 ⟩ ⟶ Y` inducing both `f` and
+-- `g`. (This definition is a particular case of `SSet.RelativeMorphism.Homotopy` that is defined in
+-- the file `mathlib.AlgebraicTopology.SimplicialSet.RelativeMorphism`). We show that from
+-- `H : SSet.Homotopy f g`, we can obtain a combinatorial homotopy `SimplicialObject.Homotopy f g`
+-- (where the data involve a family of maps from the `n`-simplices of `X` to the `(n + 1)`-simplices
+-- of `Y` for all `n : ℕ` and `i : Fin (n + 1)`.)
 
-use mathlib.Algebra.Arithmetic.NatLemmas as Nat
-from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_zero_hom
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplex, ChainComplexᶜ, HomologicalComplexᶜ
-from mathlib.Algebra.Homology.HomologicalComplexAbelian use HomologicalComplex-abelian
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use HomologicalComplex-HasHomology-of
-from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology, CategoryWithHomology-has_homology
-use mathlib.AlgebraicTopology.AlternatingFaceMapComplex.AlternatingFaceMapComplex
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use SimplexCategory, ⦋◌⦌
-from mathlib.AlgebraicTopology.SimplicialSet.SSetPair use SSetPair
-from mathlib.Base.Encode use the
-from mathlib.CategoryTheory.Abelian.Basic use Abelian
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet, SSetᶜ
+from mathlib.AlgebraicTopology.SimplicialSet.RelativeMorphism use
+    SSet-RelativeMorphism-Homotopy-coded, SSet-RelativeMorphism-coded
+from mathlib.AlgebraicTopology.SimplicialSet.StdSimplex use
+    SSet-std_simplex-fun_like_obj_opposite, Δ⟨◌⟩
+from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex use
+    SSet-Subcomplex-subsingleton_hom_to_sset_bot
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Opposite.Opposite
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Arrow use Arrow-category
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
 use mathlib.CategoryTheory.Functor.Category.NatTrans
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono use mono_app_of_functor
-from mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Kernels use
-    evaluation-PreservesColimit_of_HasCokernel-app
-use mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Kernels.HasCokernel
-from mathlib.CategoryTheory.Limits.MonoCoprod use
-    mono_coprod_of_has_zero_morphisms, preserves_monomorphisms_sigma_const
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
-from mathlib.CategoryTheory.Limits.Preserves.SigmaConst use has_cokernel_map'_id
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    coequalizer-π_epi, parallel_pair, parallel_pair-ext
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    CokernelCofork, HasCokernel, cokernel, cokernel-condition, cokernel-π, cokernel_is_cokernel
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct, HasCoproducts, sigma_const
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use IsZero
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty-complete_boolean_algebra
-from mathlib.CategoryTheory.MorphismProperty.Comma use
-    MorphismProperty-Comma-category, MorphismProperty-Comma-coded
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-has_top
-from mathlib.CategoryTheory.Products.Basic use evaluation
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
+    evaluation_jointly_reflects_limits, evaluation_jointly_reflects_limits-cast
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
+use mathlib.CategoryTheory.Limits.Types.Products.Types
+from mathlib.CategoryTheory.Monoidal.Category use ◌▷◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.FunctorCategory use Monoidal-functor_category_monoidal_struct
+from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor-complete_lattice
+use mathlib.CategoryTheory.Types.Basic.TypeCat
+from mathlib.CategoryTheory.Yoneda use ulift_yoneda_equiv
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Ext.Prod
 from mathlib.Instances.Parts.Limits use
-    add_monoids, additive_categories, basics, limits, naturals, type_categories
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_cancel_monoid, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, MulZeroClass-to_zero,
-    Nat-add_cancel_comm_monoid, one-ne-zeroᵖ
+    basics, categories, fins, monoidal_categories, orders, type_categories
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Hom.Basic.OrderHom
+from mathlib.Prelude.Algebra use Nat-has_add, Nat-ne_zero_succ
 from mathlib.Prelude.Base use
-    Coded, U, ap, dec, in_eq, law, logic, recode, refl, sym, ℕ, ⇓, 𝟘, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
+    #', Coded, Fin, U, ap, fun_ext, in_all, in_eq, in_refl, refl, suc, sym, ℕ, ⇑, ⇓, ◌+◌, ◌<◌, ◌∙◌,
+    ◌≐◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    CompleteBooleanAlgebra-to_boolean_algebra, Finite-of_fintype, Opposite-coded, Set-Elem-sort,
-    Set-has_compl, and-false, ◌ᵒᵖ₀
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
+    Equiv-equiv_like-coe, Lattice-to_semilattice_sup, OrderBot-to_bot,
+    SemilatticeSup-to_partial_order, Set-Elem-sort, le_trans, ⊥ₒ, ◌ᵒᵖ, ◌ᵒᵖ₀, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp, Comma-coded,
-    Discrete-coded, Epi, Functor-category, Functor-coded, IsColimit, IsIso, Mono, Preadditive,
-    PreservesColimit, Quiver-Hom-unwrap-cast, WalkingPair-coded, cancel_Epi, comp-zero,
-    comp_preserves_colimit, discrete_category, has_colimit_of_has_colimits_of_shape,
-    is_colimit_of_preserves, 𝟙ˡ, 𝟭, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌,
-    𝟙⟨◌⟩
+    CategoryStruct-comp, CategoryStruct-id, map_pair_iso, types-comp_apply, types-id_apply,
+    types_congr_hom, hom⟨◌⟩, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⟶ₛ◌, ◌⟶◌, ◌⟹◌, ◌⥤ᶜ◌
+from mathlib.Solve.Omega use nat_arith
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from std.Equiv use ◌≃◌
 
-mod Cofork where
-  pub mod IsColimit where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork.IsColimit use epi
+mod BinaryFan where
+  pub mod IsLimit where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan.IsLimit use
+        lift'
 
-mod CokernelCofork where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork use
-      is_colimit_map_cocone_equiv, map_is_colimit
-  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork use of_π
-
-  pub mod IsColimit where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.IsColimit use IsIso-π
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use
+      cast_succ-lt-cast_succ_iff, cast_succ-lt-last, cast_succ-lt-succ, cast_succ-succ, ext,
+      le_of_lt, pred-succ, succ-le-succ_iff, succ-lt-succ_iff
+  pub from mathlib.Core.Prelude.Fin use coded
+  pub from mathlib.Data.Fin.Basic.Fin use le_iff_val-le-val
+  pub from mathlib.Data.Fin.SuccPred.Fin use
+      cast_succ-le-cast_succ_iff, cast_succ-le-succ, cast_succ-lt-succ_iff
+  unfoldable pub from mathlib.Data.Fin.SuccPred.Fin use cast_pred
 
 mod Functor where
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, category
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_mono
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      preserves_zero_morphisms_comp, preserves_zero_morphisms_evaluation_obj
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left, whiskering_left
-
-mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      Mono-of_Mono-f, comp-f, eval, preserves_zero_morphisms_eval
-  pub from mathlib.Algebra.Homology.HomologicalComplexKernels.HomologicalComplex use
-      HasCokernel-of_HasCokernel-f, eval-PreservesColimit_of_HasCokernel-f
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      Epi-homology_map_of_Epi_of_not-Rel, HasHomology, homology, homology_map, homology_map-comp,
-      homology_map-id, homology_map-zero, sc
-
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero use iff_id-eq-zero
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_src
-
-mod SSet where
-  pub from mathlib.AlgebraicTopology.SimplicialSet.Dimension.SSet use HasDimensionLt
-  pub from mathlib.AlgebraicTopology.SimplicialSet.Homology.Basic.SSet use
-      IsZero-chain_complex, chain_complex, chain_complex_functor, chain_complex_map, homology,
-      homology_map
-
-pub mod SSetPair where
-  pub from mathlib.AlgebraicTopology.SimplicialSet.SSetPair.SSetPair use forget, mono_sset_hom
-
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use mk
-  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
-
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use of_g_is_cokernel
-
-  pub mod HasHomology where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HasHomology use enc
-
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.HomologySequence.ShortComplex.ShortExact use
-        comp-δ, homology-Exact₁, homology-Exact₂, homology-Exact₃, δ, δ-comp
-
-pub mod SSetPair where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ where
-    -- The bifunctor which sends `R : C` and a pair of simplicial sets `i : X ⟶ Y` (with `i` a
-    -- monomorphism) to `SSet.chain_complex 𝒞 X R`, which is the chain complex of `X` with
-    -- coefficients in `R` (the usual one is for `C = Ab` and `R = ℤ`.).
-    abbrev pub chain_complex_functor_left : 𝒞 ⥤ ⌜ SSetPair {μ} ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ
-    chain_complex_functor_left =
-        SSet.chain_complex_functor 𝒞
-        ⋙ (Functor.whiskering_left ⌜ SSetPair {μ} ⌝ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {μ} ⌝)
-              (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj
-            (forget ⋙ Arrow.left_func (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {μ} ⌝))
-
-    -- The bifunctor which sends `R : C` and a pair of simplicial sets `i : X ⟶ Y` (with `i` a
-    -- monomorphism) to `SSet.chain_complex 𝒞 Y R`, which is the chain complex of `Y` with
-    -- coefficients in `R` (the usual one is for `C = Ab` and `R = ℤ`.).
-    abbrev pub chain_complex_functor_right : 𝒞 ⥤ ⌜ SSetPair {μ} ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ
-    chain_complex_functor_right =
-        SSet.chain_complex_functor 𝒞
-        ⋙ (Functor.whiskering_left ⌜ SSetPair {μ} ⌝ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {μ} ⌝)
-              (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj
-            (forget ⋙ Arrow.right_func (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {μ} ⌝))
-
-  -- The map `SSet.chain_complex 𝒞 X R ⟶ SSet.chain_complex 𝒞 Y R` for each pair of simplicial sets
-  -- `i : X ⟶ Y` (with `i` a monomorphism), and `R : C`, as a natural transformation of bifunctors
-  -- `𝒞 ⥤ SSetPair ⥤ ChainComplex C ℕ`.
-  abbrev pub chain_complex_functor_left_to_right {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → chain_complex_functor_left {ℓ, κ, μ} 𝒞 ⟹ chain_complex_functor_right {ℓ, κ, μ} 𝒞
-  chain_complex_functor_left_to_right 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      Functor.whisker_left (SSet.chain_complex_functor 𝒞) (
-        Functor.whiskering_left ⌜ SSetPair {μ} ⌝ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {μ} ⌝)
-          (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))
-        $₁ Functor.whisker_left forget
-            (Arrow.left_to_right (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {μ} ⌝)))
-
-  pub mono_f_nat_chain_complex_map_hom_sset {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ}) (n : ℕ)
-      → Mono ((⇓ (SSet.chain_complex_map 𝒞 P.hom R)).f n)
-  unfolding AlternatingFaceMapComplex.map
-  mono_f_nat_chain_complex_map_hom_sset C ⦃𝒞⦄ R P n =
-      Functor.map_mono ((sigma_const 𝒞).obj R) ((⇓ P.hom).app (⦋ n ⦌ ᵒᵖ₀))
-        ⦃monof = mono_app_of_functor P.hom ⦃monof = mono_sset_hom P⦄ (⦋ n ⦌ ᵒᵖ₀)⦄
-
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ}) where
-    pub mono_chain_complex_map : Mono (SSet.chain_complex_map 𝒞 P.hom R)
-    mono_chain_complex_map =
-        HomologicalComplex.Mono-of_Mono-f _ (mono_f_nat_chain_complex_map_hom_sset C R P)
-
-    pub mono_f_app_left_to_right : (n : ℕ)
-        → Mono ((⇓ ((⇓ ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R)).app P)).f n)
-    mono_f_app_left_to_right n = mono_f_nat_chain_complex_map_hom_sset C R P n
-
-  pub mono_app_left_to_right {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ})
-      → Mono ((⇓ ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R)).app P)
-  mono_app_left_to_right C R P = mono_chain_complex_map C R P
-
-  instance pub mono_functor_chain {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (R : C)
-      → Mono ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R)
-  mono_functor_chain C R = NatTrans.Mono-of_Mono-app _ ⦃monoα = mono_app_left_to_right C R⦄
-
-  instance pub mono_chain_complex_functor {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → Mono (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)
-  mono_chain_complex_functor C = NatTrans.Mono-of_Mono-app _
-
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ})
-      (n : ℕ) where
-    pub has_cokernel_f_app_left_to_right :
-        HasCokernel
-          ((⇓ ((⇓ ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R)).app P)).f n)
-    unfolding AlternatingFaceMapComplex.map
-    has_cokernel_f_app_left_to_right =
-        has_cokernel_map'_id R ⦃cα = _⦄ ⦃cβ = _⦄ _ ⦃copαR = h ⦃cI = _⦄⦄ ⦃copβR = h ⦃cI = _⦄⦄
-          ⦃copfR = h ⦃cI = _⦄⦄
-      where
-        h : {I : Type μ} ⦃cI : Coded I⦄ → HasCoproduct 𝒞 λ (_ : I). R
-        h {I} = recode (
-            has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨◌⟩ I)⦄
-              (Discrete.functor 𝒞 {I = I} λ _. R))
-
-    pub has_cokernel_f_chain_complex_map : HasCokernel ((⇓ (SSet.chain_complex_map 𝒞 P.hom R)).f n)
-    has_cokernel_f_chain_complex_map = has_cokernel_f_app_left_to_right
-
-  pub has_cokernel_chain_complex {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ})
-      → HasCokernel ((⇓ ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R)).app P)
-  has_cokernel_chain_complex C R P =
-      HomologicalComplex.HasCokernel-of_HasCokernel-f _
-        ⦃cokf = has_cokernel_f_app_left_to_right C R P⦄
-
-  instance pub has_cokernel_app_left_to_right {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (R : C)
-      → HasCokernel ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R)
-  has_cokernel_app_left_to_right C R =
-      HasCokernel.of_HasCokernel-app _ ⦃cokf = has_cokernel_chain_complex C R⦄
-
-  instance pub has_cokernel_left_to_right {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → HasCokernel (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)
-  has_cokernel_left_to_right C = HasCokernel.of_HasCokernel-app _
-
-  -- The relative chain complex associated to a *pair* of simplicial sets, with
-  -- coefficients in `R : C`, as a bifunctor `𝒞 ⥤ SSetPair {μ} ⥤ ChainComplex C ℕ`.
-  -- It computes the simplicial homology of a pair of simplicial sets with coefficients
-  -- in `R`. One can recover the ordinary relative simplicial chain complex when `C = Ab`
-  -- and `R = ℤ`.
-  unfoldable pub chain_complex_functor {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → 𝒞 ⥤ ⌜ SSetPair {μ} ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ
-  chain_complex_functor 𝒞 = cokernel (chain_complex_functor_left_to_right 𝒞)
-
-  -- For any pair of simplicial sets `i : X ⟶ Y` (with `i` a monomorphism)
-  -- and any `R : C`, this is the map from the chain complex of `Y`
-  -- (with coefficients in `R`) to the chain complex of the pair,
-  -- as a natural transformation of bifunctors `𝒞 ⥤ SSetPair ⥤ ChainComplex C ℕ`.
-  unfoldable pub chain_complex_functor_π {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → chain_complex_functor_right {ℓ, κ, μ} 𝒞 ⟹ chain_complex_functor {ℓ, κ, μ} 𝒞
-  unfolding chain_complex_functor
-  chain_complex_functor_π 𝒞 = cokernel-π (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)
-
-  instance pub epi_functor_chain {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → Epi (chain_complex_functor_π {ℓ, κ, μ} 𝒞)
-  unfolding chain_complex_functor chain_complex_functor_π
-  epi_functor_chain C = coequalizer-π_epi ⦃coefg = _⦄
-
-  pub chain_complex_functor_condition {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞 ≫ chain_complex_functor_π 𝒞 ≡ 𝟘
-  unfolding chain_complex_functor_π
-  chain_complex_functor_condition C ⦃𝒞⦄ ⦃copC⦄ =
-      cokernel-condition (chain_complex_functor_left_to_right 𝒞 ⦃copC = copC⦄)
-
-  pub chain_complex_functor_condition_assoc {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ {Z : 𝒞 ⥤ ⌜ SSetPair {μ} ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ}
-      (h : chain_complex_functor 𝒞 ⟹ Z)
-      → chain_complex_functor_left_to_right 𝒞 ≫ chain_complex_functor_π 𝒞 ≫ h ≡ 𝟘 ≫ h
-  chain_complex_functor_condition_assoc C h =
-      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (chain_complex_functor_condition C) h
-
-  -- The (colimit) cokernel cofork expressing the bifunctor
-  -- `chain_complex_functor 𝒞 : 𝒞 ⥤ SSetPair ⥤ ChainComplex C ℕ` as a cokernel of
-  -- `chain_complex_functor_left_to_right 𝒞`.
-  abbrev pub cokernel_cofork_chain_complex_functor_left_to_right {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → CokernelCofork (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)
-  cokernel_cofork_chain_complex_functor_left_to_right {C} 𝒞 =
-      CokernelCofork.of_π (chain_complex_functor_π {ℓ, κ, μ} 𝒞)
-        (in_eq (chain_complex_functor_condition {ℓ, κ, μ} C ⦃𝒞 = 𝒞⦄))
-
-  -- The bifunctor `chain_complex_functor 𝒞 : 𝒞 ⥤ SSetPair ⥤ ChainComplex C ℕ` is a cokernel
-  -- of `chain_complex_functor_left_to_right 𝒞`.
-  unfoldable pub is_colimit_cokernel_cofork_chain_complex_functor_left_to_right {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄
-      → IsColimit (cokernel_cofork_chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)
-  unfolding chain_complex_functor_π
-  is_colimit_cokernel_cofork_chain_complex_functor_left_to_right 𝒞 =
-      cokernel_is_cokernel (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)
-
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ (R : C) where
-    pub preserves_colimit_evaluation :
-        PreservesColimit
-          (parallel_pair (chain_complex_functor_left_to_right 𝒞) 𝟘)
-          ((evaluation 𝒞 (⌜ SSetPair {μ} ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ)).obj R)
-    preserves_colimit_evaluation = evaluation-PreservesColimit_of_HasCokernel-app _ R
-
-    pub preserves_colimit_evaluation_app : (P : SSetPair {μ})
-        → PreservesColimit
-            (parallel_pair ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R) 𝟘)
-            ((evaluation ⌜ SSetPair ⌝ (ChainComplexᶜ 𝒞 ℕ)).obj P)
-    preserves_colimit_evaluation_app P =
-        evaluation-PreservesColimit_of_HasCokernel-app _ ⦃cokf = has_cokernel_chain_complex C R⦄ P
-
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ}) where
-    pub preserves_colimit_parallel_pair_eval_obj :
-        PreservesColimit
-          (parallel_pair (chain_complex_functor_left_to_right 𝒞) 𝟘
-            ⋙ (evaluation 𝒞 (⌜ SSetPair ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ)).obj R)
-          ((evaluation ⌜ SSetPair ⌝ (ChainComplexᶜ 𝒞 ℕ)).obj P)
-    preserves_colimit_parallel_pair_eval_obj =
-        PreservesColimit.of_iso_diagram
-          ((evaluation ⌜ SSetPair ⌝ (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj P)
-          (parallel_pair-ext (Iso.refl _ _) (Iso.refl _ _)
-            (in_eq (Category.comp-id _ ∙ sym (Category.id-comp _)))
-            (in_eq (Category.comp-id _ ∙ sym (Category.id-comp _))))
-          ⦃pcK₁F = preserves_colimit_evaluation_app C R P⦄
-
-    pub preserves_colimit_parallel_pair_app_eval : (n : ℕ)
-        → PreservesColimit
-            (parallel_pair
-              ((⇓ ((⇓ (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞)).app R)).app P)
-              𝟘)
-            (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
-    preserves_colimit_parallel_pair_app_eval n =
-        HomologicalComplex.eval-PreservesColimit_of_HasCokernel-f _
-          ⦃cokf = has_cokernel_f_app_left_to_right C R P⦄ n
-
-  instance pub preserves_colimit_parallel_pair_comp_eval {ℓ κ μ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ}) (n : ℕ)
-      → PreservesColimit
-          (parallel_pair (chain_complex_functor_left_to_right {ℓ, κ, μ} 𝒞) 𝟘
-            ⋙ (evaluation 𝒞 (⌜ SSetPair {μ} ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ)).obj R
-            ⋙ (evaluation ⌜ SSetPair {μ} ⌝ (ChainComplexᶜ 𝒞 ℕ)).obj P)
-          (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
-  preserves_colimit_parallel_pair_comp_eval C ⦃𝒞⦄ R P n =
-      PreservesColimit.of_iso_diagram (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
-        (parallel_pair-ext (Iso.refl _ _) (Iso.refl _ _)
-          (in_eq (Category.comp-id _ ∙ sym (Category.id-comp _)))
-          (in_eq (Category.comp-id _ ∙ sym (Category.id-comp _))))
-        ⦃pcK₁F = preserves_colimit_parallel_pair_app_eval C R P n⦄
-
-  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ (R : C) (P : SSetPair {μ})
-      (n : ℕ) where
-    pub preserves_colimit_parallel_pair_eval_comp :
-        PreservesColimit (parallel_pair (chain_complex_functor_left_to_right 𝒞) 𝟘) (
-          (evaluation 𝒞 (⌜ SSetPair ⌝ ⥤ᶜ ChainComplexᶜ 𝒞 ℕ)).obj R
-          ⋙ (evaluation ⌜ SSetPair ⌝ (ChainComplexᶜ 𝒞 ℕ)).obj P
-          ⋙ HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
-    preserves_colimit_parallel_pair_eval_comp =
-        PreservesColimit.of_nat_iso _
-          (Functor.associator
-            ((evaluation 𝒞 (⌜ SSetPair ⌝ ⥤ᶜ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj R)
-            ((evaluation ⌜ SSetPair ⌝ (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj P)
-            (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n))
-          ⦃pcKF = comp_preserves_colimit _ _
-            ⦃pcKF = comp_preserves_colimit _ _ ⦃pcKF = preserves_colimit_evaluation C R⦄
-              ⦃pcKF' = preserves_colimit_parallel_pair_eval_obj C R P⦄⦄
-            ⦃pcKF' = preserves_colimit_parallel_pair_comp_eval C R P n⦄⦄
-
-    pub preserves_colimit_chain_complex_map_eval :
-        PreservesColimit
-          (parallel_pair (SSet.chain_complex_map 𝒞 P.hom R) 𝟘)
-          (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
-    preserves_colimit_chain_complex_map_eval =
-        HomologicalComplex.eval-PreservesColimit_of_HasCokernel-f (SSet.chain_complex_map 𝒞 P.hom R)
-          ⦃cokf = has_cokernel_f_chain_complex_map C R P⦄ n
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ where
-    -- The relative chain complex of a pair `P` of simplicial sets with coefficients in `R : C`
-    -- (e.g. `C = Ab` and `R = ℤ`.) This identifies to the cokernel of the morphism from the
-    -- simplicial chain complex of `P.left` with coefficients in `R` to that of `P.right`.
-    abbrev pub chain_complex : (P : SSetPair {μ}) (R : C) → ChainComplex 𝒞 ℕ
-    chain_complex P R = ((chain_complex_functor 𝒞).obj R).obj P
-
-    -- The morphism of relative simplicial chain complexes induced by a morphism of pairs of
-    -- simplicial sets.
-    abbrev pub chain_complex_map : {P P' : SSetPair {μ}} (f : P ⟶ P') (R : C)
-        → chain_complex P R ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ chain_complex P' R
-    chain_complex_map f R = (chain_complex_functor 𝒞).obj R $₁ f
-
-    -- Given a pair of simplicial sets `i : X ⟶ Y` (with `i` a monomorphism),
-    -- this is the morphism from the chain complex of `Y` to the
-    -- chain complex of the pair.
-    unfoldable pub chain_complex_π : (P : SSetPair {μ}) (R : C)
-        → SSet.chain_complex 𝒞 P.right R ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ chain_complex P R
-    chain_complex_π P R = (⇓ ((⇓ (chain_complex_functor_π {ℓ, κ, μ} 𝒞)).app R)).app P
-
-  pub chain_complex_condition {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C)
-      → SSet.chain_complex_map 𝒞 P.hom R ≫ chain_complex_π 𝒞 P R ≡ 𝟘
-  unfolding CategoryStruct-comp chain_complex_π
-  chain_complex_condition {C} ⦃𝒞⦄ P R = ap g (chain_complex_functor_condition C)
-    where
-      g :
-          chain_complex_functor_left 𝒞 ⟹ chain_complex_functor {ℓ, κ, μ} 𝒞
-          → SSet.chain_complex 𝒞 P.left R
-            ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩ chain_complex 𝒞 P R
-      g α = (⇓ ((⇓ α).app R)).app P
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C) where
-    pub chain_complex_condition_assoc :
-        {Z : ChainComplex 𝒞 ℕ} (h : chain_complex 𝒞 P R ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ Z)
-        → SSet.chain_complex_map 𝒞 P.hom R ≫ chain_complex_π 𝒞 P R ≫ h ≡ 𝟘 ≫ h
-    chain_complex_condition_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (chain_complex_condition P R) h
-
-    pub chain_complex_condition_f :
-        (n : ℕ) → (⇓ (SSet.chain_complex_map 𝒞 P.hom R)).f n ≫ (⇓ (chain_complex_π 𝒞 P R)).f n ≡ 𝟘
-    chain_complex_condition_f n = simp (← HomologicalComplex.comp-f, chain_complex_condition)
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub chain_complex_condition_f_assoc {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        (P : SSetPair {μ}) (R : C) (n : ℕ) {Z : C} (h : (chain_complex 𝒞 P R).X n ⟶⟨ 𝒞 ⟩ Z)
-        → (⇓ (SSet.chain_complex_map 𝒞 P.hom R)).f n ≫ (⇓ (chain_complex_π 𝒞 P R)).f n ≫ h ≡ 𝟘 ≫ h
-    chain_complex_condition_f_assoc P R n h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (chain_complex_condition_f P R n) h
-
-    -- Given a pair of simplicial sets `i : X ⟶ Y` (with `i` a monomorphism) and `R : C` (e.g.
-    -- `C = Ab` and `R = ℤ`), this is the cokernel cofork expressing the chain complex
-    -- `chain_complex` of the pair as a cokernel of the map
-    -- `SSet.chain_complex 𝒞 X R ⟶ SSet.chain_complex 𝒞 Y R`.
-    unfoldable pub cokernel_cofork_chain_complex {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        (P : SSetPair {μ}) (R : C)
-        → CokernelCofork (SSet.chain_complex_map 𝒞 P.hom R)
-    cokernel_cofork_chain_complex 𝒞 P R =
-        let instance i𝒞 = 𝒞 in
-        CokernelCofork.of_π (chain_complex_π 𝒞 P R) (in_eq (chain_complex_condition P R))
-
-  -- Given a pair of simplicial sets `i : X ⟶ Y` (with `i` a monomorphism) and `R : C` (e.g.
-  -- `C = Ab` and `R = ℤ`), the chain complex `chain_complex` of the pair is a cokernel of the map
-  -- `SSet.chain_complex 𝒞 X R ⟶ SSet.chain_complex 𝒞 Y R`.
-  unfoldable pub is_colimit_cokernel_cofork_chain_complex {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C)
-      → IsColimit (cokernel_cofork_chain_complex 𝒞 P R)
-  unfolding chain_complex_π cokernel_cofork_chain_complex
-  is_colimit_cokernel_cofork_chain_complex {C} 𝒞 P R =
-      let instance i𝒞 = 𝒞 in
-      let obj₁ =
-        (evaluation 𝒞 (⌜ SSetPair ⌝ ⥤ᶜ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj R in
-      let obj₂ = (evaluation ⌜ SSetPair ⌝ (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj P in
-      (CokernelCofork.is_colimit_map_cocone_equiv
-          (cokernel_cofork_chain_complex_functor_left_to_right 𝒞) (obj₁ ⋙ obj₂)
-          ⦃pzmG = Functor.preserves_zero_morphisms_comp obj₁ obj₂
-            ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj R⦄
-            ⦃pzmG = Functor.preserves_zero_morphisms_evaluation_obj P⦄⦄).0
-        (is_colimit_of_preserves (obj₁ ⋙ obj₂)
-          (is_colimit_cokernel_cofork_chain_complex_functor_left_to_right 𝒞)
-          ⦃pcKF = comp_preserves_colimit obj₁ obj₂ ⦃pcKF = preserves_colimit_evaluation C R⦄
-            ⦃pcKF' = preserves_colimit_parallel_pair_eval_obj C R P⦄⦄)
-
-  instance pub epi_chain_complex_nat_chain_complex_π {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C)
-      → Epi (chain_complex_π 𝒞 P R)
-  unfolding cokernel_cofork_chain_complex
-  epi_chain_complex_nat_chain_complex_π ⦃𝒞⦄ P R =
-      Cofork.IsColimit.epi (is_colimit_cokernel_cofork_chain_complex 𝒞 P R)
-
-  instance pub is_iso_chain_complex_π {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C) ⦃dlP : SSet.HasDimensionLt P.left 0⦄
-      → IsIso (chain_complex_π 𝒞 P R)
-  unfolding cokernel_cofork_chain_complex
-  is_iso_chain_complex_π ⦃𝒞⦄ P R =
-      CokernelCofork.IsColimit.IsIso-π (cokernel_cofork_chain_complex 𝒞 P R)
-        (is_colimit_cokernel_cofork_chain_complex 𝒞 P R)
-        (IsZero.eq_of_src (SSet.IsZero-chain_complex P.left R) _ _)
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub IsZero-chain_complex {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        (P : SSetPair {μ}) (R : C) ⦃isoP : IsIso P.hom⦄
-        → IsZero (ChainComplexᶜ 𝒞 ℕ) (chain_complex 𝒞 P R)
-    IsZero-chain_complex ⦃𝒞⦄ P R =
-        let p = chain_complex_π 𝒞 P R in
-        let M = SSet.chain_complex_map 𝒞 P.hom R in
-        let e : p ≡ 𝟘 =
-          (cancel_Epi M
-              ⦃epif = epi_of_effective_epi M
-                ⦃eef = effective_epi_of_is_iso M
-                  ⦃isof = Functor.map_is_iso ((SSet.chain_complex_functor 𝒞).obj R) P.hom⦄⦄⦄).0
-            (chain_complex_condition P R ∙ sym comp-zero) in
-        (IsZero.iff_id-eq-zero _).1 ((cancel_Epi p).0 (Category.comp-id p ∙ e ∙ sym comp-zero))
-
-    -- Given a pair of simplicial sets `i : X ⟶ Y` (with `i` a monomorphism), `R : C` (e.g. `C = Ab`
-    -- and `R = ℤ`) and `n : ℕ`, this is the cokernel cofork expressing the chain complex
-    -- `chain_complex` of the pair in degree `n` as a cokernel of the map
-    -- `(SSet.chain_complex 𝒞 X R).X n ⟶ (SSet.chain_complex 𝒞 Y R).X n`.
-    unfoldable pub cokernel_cofork_chain_complex_x {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        (P : SSetPair {μ}) (R : C) (n : ℕ)
-        → let instance i𝒞 = 𝒞 in CokernelCofork ((⇓ (SSet.chain_complex_map 𝒞 P.hom R)).f n)
-    cokernel_cofork_chain_complex_x 𝒞 P R n =
-        let instance i𝒞 = 𝒞 in
-        CokernelCofork.of_π ((⇓ (chain_complex_π 𝒞 P R)).f n)
-          (in_eq (chain_complex_condition_f P R n))
-
-  -- Given a pair of simplicial sets `i : X ⟶ Y` (with `i` a monomorphism), `R : C` (e.g. `C = Ab`
-  -- and `R = ℤ`) and `n : ℕ`, the chain complex `chain_complex` of the pair in degree `n` is a
-  -- cokernel of the map `(SSet.chain_complex 𝒞 X R).X n ⟶ (SSet.chain_complex 𝒞 Y R).X n`.
-  unfoldable pub is_colimit_cokernel_cofork_chain_complex_x {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C) (n : ℕ)
-      → let instance i𝒞 = 𝒞 in IsColimit (cokernel_cofork_chain_complex_x 𝒞 P R n)
-  unfolding cokernel_cofork_chain_complex cokernel_cofork_chain_complex_x
-  is_colimit_cokernel_cofork_chain_complex_x {C} 𝒞 P R n =
-      let instance i𝒞 = 𝒞 in
-      CokernelCofork.map_is_colimit (cokernel_cofork_chain_complex 𝒞 P R)
-        (is_colimit_cokernel_cofork_chain_complex 𝒞 P R)
-        (HomologicalComplex.eval 𝒞 (ComplexShape.down ℕ) n)
-        ⦃pzmG = HomologicalComplex.preserves_zero_morphisms_eval C (ComplexShape.down ℕ) n⦄
-        ⦃pcfG = preserves_colimit_chain_complex_map_eval C R P n⦄
-
-  instance pub epi_f_nat_chain_complex_π {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C) (n : ℕ)
-      → Epi ((⇓ (chain_complex_π 𝒞 P R)).f n)
-  unfolding cokernel_cofork_chain_complex_x
-  epi_f_nat_chain_complex_π ⦃𝒞⦄ P R n =
-      Cofork.IsColimit.epi (is_colimit_cokernel_cofork_chain_complex_x 𝒞 P R n)
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ where
-    -- Given a pair of simplicial sets corresponding to a monomorphism `i : X ⟶ Y`,
-    -- this is the (short exact) short complex which relates
-    -- the chain complex of `X`, of `Y` and of the pair.
-    abbrev pub chain_complex_short_complex :
-        (P : SSetPair {μ}) (R : C) → ShortComplex (ChainComplexᶜ 𝒞 ℕ)
-    chain_complex_short_complex P R = record {
-      X₁ = SSet.chain_complex 𝒞 ((𝟭 (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝)).obj P.left) R;
-      X₂ = SSet.chain_complex 𝒞 ((𝟭 (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝)).obj P.right) R;
-      X₃ = chain_complex 𝒞 P R;
-      f = SSet.chain_complex_map 𝒞 P.hom R;
-      g = chain_complex_π 𝒞 P R;
-      zero' = unfold law in let instance i𝒞 = 𝒞 in in_eq (chain_complex_condition P R);
-    }
-
-    -- The relative simplicial homology with coefficients in `R : C` in degree `n`
-    -- of a pair of simplicial sets.
-    abbrev pub homology : (P : SSetPair {μ}) (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ) → C
-    homology P R n =
-        let instance i𝒞 = 𝒞 in
-        HomologicalComplex.homology (chain_complex 𝒞 P R) n
-          ⦃homKi = record {
-            out =
-                ShortComplex.HasHomology.enc (HomologicalComplex.sc (chain_complex 𝒞 P R) n) (
-                  CategoryWithHomology-has_homology
-                    (HomologicalComplex.sc (chain_complex 𝒞 P R) n));
-          }⦄
-
-    -- The morphism in relative simplicial homology that is induced by a morphism
-    -- of pairs of simplicial sets.
-    abbrev pub homology_map :
-        {P P' : SSetPair {μ}} (f : P ⟶ P') (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ)
-        → homology P R n ⟶⟨ 𝒞 ⟩ homology P' R n
-    homology_map {P} {P'} f R n =
-        let instance i𝒞 = 𝒞 in
-        HomologicalComplex.homology_map (chain_complex_map 𝒞 f R) n
-          ⦃homKi = record {
-            out =
-                ShortComplex.HasHomology.enc (HomologicalComplex.sc (chain_complex 𝒞 P R) n) (
-                  CategoryWithHomology-has_homology
-                    (HomologicalComplex.sc (chain_complex 𝒞 P R) n));
-          }⦄
-          ⦃homLi = record {
-            out = ShortComplex.HasHomology.enc (HomologicalComplex.sc (chain_complex 𝒞 P' R) n) (
-                CategoryWithHomology-has_homology (HomologicalComplex.sc (chain_complex 𝒞 P' R) n));
-          }⦄
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub homology_map-id : (P : SSetPair {μ}) (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ)
-        → homology_map 𝒞 (𝟙ˡ P) R n ≡ 𝟙⟨ 𝒞 ⟩ (homology 𝒞 P R n)
-    homology_map-id P R n =
-        let F = (chain_complex_functor 𝒞).obj R in
-        ap (λ φ. HomologicalComplex.homology_map φ n) (Functor.map-id F P)
-        ∙ HomologicalComplex.homology_map-id (F.obj P) n
-
-    pub homology_map-comp :
-        {P P' P'' : SSetPair {μ}} (f : P ⟶ P') (g : P' ⟶ P'') (R : C)
-        ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ)
-        → homology_map 𝒞 (f ≫ g) R n ≡ homology_map 𝒞 f R n ≫ homology_map 𝒞 g R n
-    homology_map-comp f g R n =
-        let F = (chain_complex_functor 𝒞).obj R in
-        ap (λ φ. HomologicalComplex.homology_map φ n) (Functor.map-comp F f g)
-        ∙ HomologicalComplex.homology_map-comp (F $₁ f) (F $₁ g) n
-
-    pub homology_map-comp_assoc :
-        {P P' P'' : SSetPair {μ}} (f : P ⟶ P') (g : P' ⟶ P'') (R : C)
-        ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ) {Z : C} (h : homology 𝒞 P'' R n ⟶⟨ 𝒞 ⟩ Z)
-        → homology_map 𝒞 (f ≫ g) R n ≫ h ≡ homology_map 𝒞 f R n ≫ homology_map 𝒞 g R n ≫ h
-    homology_map-comp_assoc f g R n h =
-        rw (Category.assoc (homology_map 𝒞 f R n) (homology_map 𝒞 g R n) h) at
-          (Reassoc.eq-whisker' (homology_map-comp f g R n) h)
-
-    pub homology_functor-map-id : (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ) (X : SSetPair {μ})
-        → homology_map 𝒞 (𝟙ˡ X) R n ≐ 𝟙⟨ 𝒞 ⟩ (homology 𝒞 X R n)
-    homology_functor-map-id R n X = in_eq (homology_map-id X R n)
-
-    pub homology_functor-map-comp :
-        (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ) (X Y Z : SSetPair {μ}) (f : X ⟶ Y)
-        (g : Y ⟶ Z)
-        → homology_map 𝒞 (f ≫ g) R n ≐ homology_map 𝒞 f R n ≫ homology_map 𝒞 g R n
-    homology_functor-map-comp R n _ _ _ f g = in_eq (homology_map-comp f g R n)
-
-  -- The relative simplicial homology functor in degree `n` with coefficients in `R : C`.
-  abbrev pub homology_functor {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ)
-      → ⌜ SSetPair {μ} ⌝ ⥤ 𝒞
-  homology_functor 𝒞 R n = record {
-    obj = λ P. homology 𝒞 P R n;
-    map = λ _ _ f. homology_map 𝒞 f R n;
-    map_id' = homology_functor-map-id ⦃𝒞 = 𝒞⦄ R n;
-    map_comp' = homology_functor-map-comp ⦃𝒞 = 𝒞⦄ R n;
-  }
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ) where
-      pub homology_functor-map :
-          {X Y : SSetPair {μ}} (f : X ⟶ Y) → homology_functor 𝒞 R n $₁ f ≡ homology_map 𝒞 f R n
-      homology_functor-map f = refl
-
-      pub homology_functor-obj :
-          (P : SSetPair {μ}) → (homology_functor 𝒞 R n).obj P ≡ homology 𝒞 P R n
-      homology_functor-obj P = refl
-
-    -- Given a pair of simplicial sets corresponding to a monomorphism `i : X ⟶ Y`,
-    -- this is the morphism from the homology of `Y` to the relative homology of the pair.
-    abbrev pub homology_π {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        (P : SSetPair {μ}) (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ)
-        → SSet.homology 𝒞 P.right R n ⟶⟨ 𝒞 ⟩ homology 𝒞 P R n
-    homology_π 𝒞 P R n =
-        let instance i𝒞 = 𝒞 in
-        HomologicalComplex.homology_map (chain_complex_π 𝒞 P R) n
-          ⦃homKi = record {
-            out =
-                ShortComplex.HasHomology.enc
-                  (HomologicalComplex.sc (SSet.chain_complex 𝒞 P.right R) n)
-                  (CategoryWithHomology-has_homology
-                    (HomologicalComplex.sc (SSet.chain_complex 𝒞 P.right R) n));
-          }⦄
-          ⦃homLi = record {
-            out =
-                ShortComplex.HasHomology.enc (HomologicalComplex.sc (chain_complex 𝒞 P R) n) (
-                  CategoryWithHomology-has_homology
-                    (HomologicalComplex.sc (chain_complex 𝒞 P R) n));
-          }⦄
-
-    pub homology_map-hom-homology_π {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃paC : Preadditive 𝒞⦄
-        (P : SSetPair {μ}) (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ)
-        → SSet.homology_map 𝒞 P.hom R n ≫ homology_π 𝒞 P R n ≡ 𝟘
-    homology_map-hom-homology_π ⦃𝒞⦄ ⦃copC⦄ ⦃paC⦄ P R n =
-        sym (
-          HomologicalComplex.homology_map-comp (SSet.chain_complex_map 𝒞 P.hom R)
-            (chain_complex_π 𝒞 P R) n ⦃homKi = _⦄ ⦃homLi = _⦄ ⦃homMi = _⦄)
-        ∙ ap (λ f. HomologicalComplex.homology_map f n ⦃homLi = hh _⦄) (chain_complex_condition P R)
-        ∙ HomologicalComplex.homology_map-zero _ _ n
-            ⦃homKi = hh (
-              SSet.chain_complex ⦃cC = cC⦄ 𝒞 ⦃copC = copC⦄ ⦃paC = paC⦄
-                ((mathlib.CategoryTheory.Functor.Basic.𝟭 (Functor.category {0, 0, μ + 1, μ})).obj
-                  P.left)
-                R)⦄
-            ⦃homLi = hh (chain_complex ⦃cC = cC⦄ 𝒞 ⦃copC = copC⦄ ⦃paC = paC⦄ P R)⦄
-      where
-        hh : (K : ChainComplex 𝒞 ℕ) → HomologicalComplex.HasHomology K n
-        hh K = record {
-          out =
-              ShortComplex.HasHomology.enc (HomologicalComplex.sc K n)
-                (CategoryWithHomology-has_homology (HomologicalComplex.sc K n));
-        }
-
-  pub homology_map-hom-homology_π_assoc {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ (P : SSetPair {μ}) (R : C) ⦃catC : CategoryWithHomology 𝒞⦄ (n : ℕ)
-      {Z : C} (h : homology 𝒞 P R n ⟶⟨ 𝒞 ⟩ Z)
-      → SSet.homology_map 𝒞 P.hom R n ≫ homology_π 𝒞 P R n ≫ h ≡ 𝟘 ≫ h
-  homology_map-hom-homology_π_assoc P R n h =
-      sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (homology_map-hom-homology_π P R n) h
-
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ where
-    pub ShortExact-chain_complex_short_complex {κ μ} :
-        ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃copA : HasCoproducts {ℓ, κ, μ} 𝒜⦄ ⦃abA : Abelian 𝒜⦄
-        (P : SSetPair {μ}) (R : A)
-        → ShortComplex.ShortExact (chain_complex_short_complex 𝒜 P R)
-    unfolding cokernel_cofork_chain_complex
-    ShortExact-chain_complex_short_complex ⦃𝒜⦄ P R = record {
-      exact' =
-          ShortComplex.Exact.of_g_is_cokernel _ (is_colimit_cokernel_cofork_chain_complex 𝒜 P R);
-      mono_f' = mono_chain_complex_map A R P;
-      epi_g' = epi_chain_complex_nat_chain_complex_π P R;
-    }
-
-    -- Given a pair of simplicial sets corresponding to a monomorphism `i : X ⟶ Y`,
-    -- this is the connecting morphism from the homology of the pair to the homology of `X`.
-    unfoldable pub homology_δ {κ μ} :
-        (𝒜 : Category {ℓ, κ} A) ⦃copA : HasCoproducts {ℓ, κ, μ} 𝒜⦄ ⦃abA : Abelian 𝒜⦄
-        (P : SSetPair {μ}) (R : A) (n m : ℕ) (h : m + 1 ≐ n)
-        → homology 𝒜 P R n ⟶⟨ 𝒜 ⟩ SSet.homology 𝒜 P.left R m
-    homology_δ 𝒜 P R n m h =
-        let instance i𝒜 = 𝒜 in
-        ShortComplex.ShortExact.δ (ShortExact-chain_complex_short_complex P R) n m h
-
-  pub homology_δ-comp {ℓ κ μ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄ ⦃copA : HasCoproducts {ℓ, κ, μ} 𝒜⦄
-      ⦃abA : Abelian 𝒜⦄ (P : SSetPair {μ}) (R : A) (n m : ℕ) (h : m + 1 ≐ n)
-      → homology_δ 𝒜 P R n m h ≫ SSet.homology_map 𝒜 P.hom R m ≡ 𝟘
-  unfolding homology_δ
-  homology_δ-comp P R n m h =
-      ShortComplex.ShortExact.δ-comp (ShortExact-chain_complex_short_complex P R) n m h
-
-  mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄
-      ⦃copA : HasCoproducts {ℓ, κ, μ} 𝒜⦄ ⦃abA : Abelian 𝒜⦄ (P : SSetPair {μ}) (R : A)
-      (n m : ℕ) where
-    pub homology_δ-comp_assoc : (h₁ : m + 1 ≐ n) {Z : A} (h₂ : SSet.homology 𝒜 P.right R m ⟶⟨ 𝒜 ⟩ Z)
-        → homology_δ 𝒜 P R n m h₁ ≫ SSet.homology_map 𝒜 P.hom R m ≫ h₂ ≡ 𝟘 ≫ h₂
-    homology_δ-comp_assoc h₁ h₂ =
-        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (homology_δ-comp P R n m h₁) h₂
-
-    pub comp-homology_δ : (h : m + 1 ≐ n) → homology_π 𝒜 P R n ≫ homology_δ 𝒜 P R n m h ≡ 𝟘
-    unfolding homology_δ
-    comp-homology_δ h =
-        ShortComplex.ShortExact.comp-δ (ShortExact-chain_complex_short_complex P R) n m h
-
-  mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄
-      ⦃copA : HasCoproducts {ℓ, κ, μ} 𝒜⦄ ⦃abA : Abelian 𝒜⦄ (P : SSetPair {μ}) (R : A) where
-    pub comp-homology_δ_assoc :
-        (n m : ℕ) (h₁ : m + 1 ≐ n) {Z : A} (h₂ : SSet.homology 𝒜 P.left R m ⟶⟨ 𝒜 ⟩ Z)
-        → homology_π 𝒜 P R n ≫ homology_δ 𝒜 P R n m h₁ ≫ h₂ ≡ 𝟘 ≫ h₂
-    comp-homology_δ_assoc n m h₁ h₂ =
-        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (comp-homology_δ P R n m h₁) h₂
-
-    -- Given `P : SSetPair` corresponding to a monomorphism `i : Y ⟶ X`,
-    -- the sequence Hₘ₊₁(X;Y) ⟶ Hₘ(Y) ⟶ Hₘ(X) is exact.
-    pub homology-Exact₁ : (n m : ℕ) (h : m + 1 ≐ n)
-        → ShortComplex.Exact (
-            ShortComplex.mk
-              (homology_δ 𝒜 P R n m h)
-              (SSet.homology_map 𝒜 P.hom R m)
-              (in_eq (homology_δ-comp P R n m h)))
-    unfolding homology_δ
-    homology-Exact₁ n m h =
-        ShortComplex.ShortExact.homology-Exact₁ (ShortExact-chain_complex_short_complex P R) n m h
-
-    -- Given `P : SSetPair` corresponding to a monomorphism `i : Y ⟶ X`,
-    -- the sequence Hₙ(Y) ⟶ Hₙ(X) ⟶ Hₙ(X;Y) is exact.
-    pub homology-Exact₂ : (n : ℕ)
-        → ShortComplex.Exact (
-            ShortComplex.mk
-              (SSet.homology_map 𝒜 P.hom R n)
-              (homology_π 𝒜 P R n)
-              (in_eq (homology_map-hom-homology_π P R n)))
-    homology-Exact₂ n =
-        ShortComplex.ShortExact.homology-Exact₂ (ShortExact-chain_complex_short_complex P R) n
-
-    -- Given `P : SSetPair` corresponding to a monomorphism `i : Y ⟶ X`,
-    -- the sequence Hₘ₊₁(X) ⟶ Hₘ₊₁(X;Y) ⟶ Hₘ(Y) is exact.
-    pub homology-Exact₃ : (n m : ℕ) (h : m + 1 ≐ n)
-        → ShortComplex.Exact (
-            ShortComplex.mk
-              (homology_π 𝒜 P R n)
-              (homology_δ 𝒜 P R n m h)
-              (in_eq (comp-homology_δ P R n m h)))
-    unfolding homology_δ
-    homology-Exact₃ n m h =
-        ShortComplex.ShortExact.homology-Exact₃ (ShortExact-chain_complex_short_complex P R) n m h
-
-    pub epi_homology_π : Epi (homology_π 𝒜 P R 0)
-    epi_homology_π =
-        HomologicalComplex.Epi-homology_map_of_Epi_of_not-Rel (chain_complex_π 𝒜 P R) 0
-          ⦃epiφi = epi_f_nat_chain_complex_π P R 0⦄
-          λ j. simp (Nat.add-eq-zero_iffᵖ, the one-ne-zeroᵖ, and-false, logic) tt
-
-pub from SSetPair use
-    mono_functor_chain as SSetPair-mono_functor_chain,
-    mono_chain_complex_functor as SSetPair-mono_chain_complex_functor,
-    has_cokernel_app_left_to_right as SSetPair-has_cokernel_app_left_to_right,
-    has_cokernel_left_to_right as SSetPair-has_cokernel_left_to_right,
-    epi_functor_chain as SSetPair-epi_functor_chain,
-    preserves_colimit_parallel_pair_comp_eval as SSetPair-preserves_colimit_parallel_pair_comp_eval,
-    epi_chain_complex_nat_chain_complex_π as SSetPair-epi_chain_complex_nat_chain_complex_π,
-    is_iso_chain_complex_π as SSetPair-is_iso_chain_complex_π,
-    epi_f_nat_chain_complex_π as SSetPair-epi_f_nat_chain_complex_π
+  pub from mathlib.CategoryTheory.Types.Basic.Functor use map-comp_apply
+
+mod Monoidal where
+  pub mod FunctorCategory where
+    pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
+        whisker_right-app
+    unfoldable pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
+        whisker_right
+
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+
+pub mod SSet where
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Basic.SSet use
+      δ_naturality_apply, σ_naturality_apply
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Monoidal.SSet use
+      prod-δ-fst, prod-δ-snd, whisker_right-app_apply, ι₀, ι₀-app-fst, ι₀-app-snd_apply, ι₁,
+      ι₁-app-fst, ι₁-app-snd_apply
+  pub from mathlib.AlgebraicTopology.SimplicialSet.RelativeMorphism.SSet use RelativeMorphism
+  pub from mathlib.AlgebraicTopology.SimplicialSet.RelativeMorphism.SSet.RelativeMorphism use
+      Homotopy as RelativeMorphism-Homotopy
+  pub from mathlib.AlgebraicTopology.SimplicialSet.StdSimplex.SSet use
+      std_simplex-ext, std_simplex-δ-obj_equiv_symm_apply, yoneda_equiv_symm_app-obj_equiv_symm
+  pub from mathlib.AlgebraicTopology.SimplicialSet.StdSimplexOne.SSet use
+      std_simplex-obj_mk₁, std_simplex-obj_mk₁_apply_eq-one_iff,
+      std_simplex-obj_mk₁_apply_eq-zero_iff, std_simplex-δ-obj_mk₁_of_le,
+      std_simplex-δ-obj_mk₁_of_lt, std_simplex-σ-obj_mk₁_of_le, std_simplex-σ-obj_mk₁_of_lt
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.ProdStdSimplexOne.SSet use
+      prod_std_simplex₁-non_degenerate_equiv
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.StdSimplex.SSet use
+      std_simplex-obj_equiv, std_simplex-obj₀_equiv, yoneda_equiv
+
+  pub mod RelativeMorphism where
+    pub mod Homotopy where
+      pub from mathlib.AlgebraicTopology.SimplicialSet.RelativeMorphism.SSet.RelativeMorphism.Homotopy use
+          coded, h₀, h₁
+
+  pub mod Subcomplex where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet.Subcomplex use
+        is_initial_bot, subsingleton_hom_to_sset_bot, to_sset, ι
+
+mod SimplexCategory where
+  pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory use
+      δ, δ-comp-σ-succ, δ-comp-σ_of_gt, δ-comp-σ_self, σ-comp-σ
+  pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory use mk
+  unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory use mk_hom, σ
+
+  pub mod Hom where
+    unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use
+        comp, mk, to_order_hom
+
+mod SimplicialObject where
+  pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use
+      δ-comp-σ_of_le, δ-comp-σ_self
+  pub from mathlib.AlgebraicTopology.SimplicialObject.Homotopy.SimplicialObject use Homotopy
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use δ, σ
+
+pub mod SSet where
+  pub mod RelativeMorphism where
+    mod _ {ℓ} {X Y : SSet {ℓ}} where
+      -- Morphisms relatively to the `⊥ₒ` subcomplexes of `X` and `Y`
+      -- identify to morphisms `X ⟶ Y`.
+      unfoldable pub bot_equiv :
+          RelativeMorphism {X = X} {Y = Y} ⊥ₒ ⊥ₒ
+            (IsInitial.to Subcomplex.is_initial_bot (Subcomplex.to_sset {X = Y} ⊥ₒ))
+          ≃ X ⟹ Y
+      bot_equiv =
+          Equiv.mk (λ f. f.map)
+            (λ f. record {
+              map = f;
+              comm' = rw IsInitial.to_comp (
+                  in_eq (
+                    Subsingleton.elim ⦃h = Subcomplex.subsingleton_hom_to_sset_bot {X = X}⦄
+                      (Subcomplex.ι ⊥ₒ ≫ f) (IsInitial.to (Subcomplex.is_initial_bot {X = X}) Y)));
+            })
+            (in_all λ _. in_refl) (in_all λ _. in_refl)
+
+      pub bot_equiv_symm_apply_map : (f : X ⟹ Y) → (⟦ Equiv.symm bot_equiv ⟧ f).map ≡ f
+      unfolding DFunLike.coe bot_equiv
+      bot_equiv_symm_apply_map f = refl
+
+      pub bot_equiv_apply :
+          (f : RelativeMorphism ⊥ₒ ⊥ₒ
+            (IsInitial.to (Subcomplex.is_initial_bot {X = X}) (Subcomplex.to_sset {X = Y} ⊥ₒ)))
+          → ⟦ bot_equiv ⟧ f ≡ f.map
+      unfolding DFunLike.coe bot_equiv
+      bot_equiv_apply f = refl
+
+  -- The type of homotopies between morphisms `X ⟶ Y` of simplicial sets.
+  -- The data consists of a morphism `h : X ⊗ Δ⟨ 1 ⟩ ⟶ Y` which induces
+  -- both `f` and `g`, see the lemmas `SSet.Homotopy.h₀` and `SSet.Homotopy.h₁`.
+  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+  abbrev pub Homotopy {ℓ} : {X Y : SSet {ℓ}} (f g : X ⟹ Y) → Type ℓ
+  Homotopy {X} {Y} f g =
+      RelativeMorphism-Homotopy (⟦ Equiv.symm (RelativeMorphism.bot_equiv {X = X} {Y = Y}) ⟧ f)
+        (⟦ Equiv.symm (RelativeMorphism.bot_equiv {X = X} {Y = Y}) ⟧ g)
+
+  pub mod Homotopy where
+    abbrev pub coded {ℓ} : {X Y : SSet {ℓ}} {f g : X ⟹ Y} → Coded (Homotopy f g)
+    coded = RelativeMorphism.Homotopy.coded
+
+    mod _ {ℓ} {X Y : SSet {ℓ}} {f g : X ⟹ Y} (H : Homotopy f g) where
+      pub h₀ : ι₀ ≫ H.h ≡ f
+      unfolding DFunLike.coe RelativeMorphism.bot_equiv
+      h₀ = RelativeMorphism.Homotopy.h₀ H
+
+      pub h₀_assoc : {Z : SSet {ℓ}} (h : Y ⟹ Z) → ι₀ ≫ H.h ≫ h ≡ f ≫ h
+      h₀_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' h₀ h
+
+      pub h₁ : ι₁ ≫ H.h ≡ g
+      unfolding DFunLike.coe RelativeMorphism.bot_equiv
+      h₁ = RelativeMorphism.Homotopy.h₁ H
+
+      pub h₁_assoc : {Z : SSet {ℓ}} (h : Y ⟹ Z) → ι₁ ≫ H.h ≫ h ≡ g ≫ h
+      h₁_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' h₁ h
+
+      pub to_simplicial_object_homotopy-h-comp-σ-cast_succ_of_le : (n : ℕ)
+          → let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+            let instance cn' = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn'' =
+              ((MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ n ⟩ Δ⟨ 1 ⟩).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn₃ = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn₄ = (Y.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn₅ =
+              ((MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ n + 1 ⟩ Δ⟨ 1 ⟩).obj
+                (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+            (i j : Fin (n + 1))
+            → i ≤ j
+            → ↾ (λ (x : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier).
+              ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                  (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ j).0)
+                ≫ SimplicialObject.σ Y {n = n + 1} (Fin.cast_succ i)
+              ≐ SimplicialObject.σ X {n = n} i
+                ≫ ↾ λ x.
+                  ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                      (⦋ n + 1 + 1 ⦌ ᵒᵖ₀) ⟧
+                    (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n + 1} ⟧ (Fin.succ j)).0
+      unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+          Equiv.of_bijective Equiv.ulift Monoidal.FunctorCategory.whisker_right
+          prod_std_simplex₁-non_degenerate_equiv std_simplex-obj_equiv yoneda_equiv
+          SimplicialObject.σ Types.binary_product_limit ulift_yoneda_equiv
+      to_simplicial_object_homotopy-h-comp-σ-cast_succ_of_le n =
+          let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+          let instance cn₄ = (Y.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+          λ i j hij. in_eq (
+            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+              ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
+              (TypeCat.Fun.ext (
+                fun_ext λ x.
+                  sym (σ_naturality_apply H.h (Fin.cast_succ i) _)
+                  ∙ ap (λ z. ⟦ (⇓ H.h).app (⦋ n + 1 + 1 ⦌ ᵒᵖ₀) ⟧ z)
+                      (Prod.ext ⦃cα = (X.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded⦄ (hf n i j hij x) (
+                        std_simplex-σ-obj_mk₁_of_lt (Fin.cast_succ (Fin.succ j)) (Fin.cast_succ i)
+                          (Fin.cast_succ-lt-cast_succ_iff.1 (Fin.cast_succ-lt-succ_iff.1 hij)))))))
+        where
+          hf : (n : ℕ) (i j : Fin (n + 1))
+              → i ≤ j
+              → (x : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier)
+              → ⟦ SimplicialObject.σ X (Fin.cast_succ i) ⟧ (⟦ X $₁ (SimplexCategory.σ j ᵒᵖ₁) ⟧ x)
+                ≡ ⟦ X $₁ (SimplexCategory.σ (Fin.succ j) ᵒᵖ₁) ⟧ (⟦ SimplicialObject.σ X i ⟧ x)
+          hf n i j hij x =
+              let instance code₂ = (X.obj (⦋ ◌+◌ (◌+◌ n 1) 1 ⦌ ᵒᵖ₀)).coded in
+              let instance code₁ = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+              types_congr_hom
+                (sym (
+                    Functor.map-comp X (SimplexCategory.σ j ᵒᵖ₁)
+                      (SimplexCategory.σ (Fin.cast_succ i) ᵒᵖ₁))
+                  ∙ ap (λ m. X $₁ (m ᵒᵖ₁)) (SimplexCategory.σ-comp-σ hij)
+                  ∙ Functor.map-comp X (SimplexCategory.σ i ᵒᵖ₁)
+                      (SimplexCategory.σ (Fin.succ j) ᵒᵖ₁))
+                x
+
+      pub to_simplicial_object_homotopy-h-comp-σ-succ_of_lt : (n : ℕ)
+          → let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+            let instance cn' = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn'' =
+              ((MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ n ⟩ Δ⟨ 1 ⟩).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn₃ = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn₄ = (Y.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn₅ =
+              ((MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ n + 1 ⟩ Δ⟨ 1 ⟩).obj
+                (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+            (i j : Fin (n + 1))
+            → j ≤ i
+            → ↾ (λ (x : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier).
+              ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                  (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ j).0)
+                ≫ SimplicialObject.σ Y {n = n + 1} (Fin.succ i)
+              ≐ SimplicialObject.σ X {n = n} i
+                ≫ ↾ λ x.
+                  ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                      (⦋ n + 1 + 1 ⦌ ᵒᵖ₀) ⟧
+                    (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n + 1} ⟧ (Fin.cast_succ j)).0
+      unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+          Equiv.of_bijective Equiv.ulift Monoidal.FunctorCategory.whisker_right
+          prod_std_simplex₁-non_degenerate_equiv std_simplex-obj_equiv yoneda_equiv
+          SimplexCategory.mk_hom SimplexCategory.σ SimplicialObject.σ Types.binary_product_limit
+          ulift_yoneda_equiv
+      to_simplicial_object_homotopy-h-comp-σ-succ_of_lt n =
+          let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+          let instance cn₄ = (Y.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+          λ i j hij. in_eq (
+            ap (⇑ ⦃d = Quiver.Hom-wrap-cast⦄) (
+              TypeCat.Hom.ext (TypeCat.Fun.ext (
+                fun_ext λ x.
+                  sym (σ_naturality_apply H.h (Fin.succ i) _)
+                  ∙ ap (λ z. ⟦ (⇓ H.h).app (⦋ n + 1 + 1 ⦌ ᵒᵖ₀) ⟧ z)
+                      (Prod.ext ⦃cα = (X.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded⦄
+                        (sym (
+                            types_congr_hom
+                              ⦃cY = (X.obj (SimplexCategory.mk (suc (suc n)) ᵒᵖ₀)).coded⦄
+                              (Functor.map-comp X _ _) x)
+                          ∙ ap (λ φ. ⟦ X $₁ φ ᵒᵖ₁ ⟧ x) (sym (SimplexCategory.σ-comp-σ hij))
+                          ∙ types_congr_hom
+                              ⦃cY = (X.obj (SimplexCategory.mk (suc (suc n)) ᵒᵖ₀)).coded⦄
+                              (Functor.map-comp X _ _) x)
+                        (std_simplex-σ-obj_mk₁_of_le _ (Fin.succ i)
+                            (Fin.cast_succ-le-cast_succ_iff.1 (Fin.succ-le-succ_iff.1 hij))
+                          ∙ ap (λ k. std_simplex-obj_mk₁ (Fin.cast_succ k))
+                              (Fin.cast_succ-succ j)))))))
+
+      pub to_simplicial_object_homotopy-h-last-comp-δ-last : (n : ℕ)
+          → let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+            let instance cn' = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn'' =
+              ((MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ n ⟩ Δ⟨ 1 ⟩).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            ↾ (λ x.
+              ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                  (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ (Fin.last n)).0)
+              ≫ SimplicialObject.δ Y (Fin.last (n + 1))
+            ≐ (⇓ f).app (⦋ n ⦌ ᵒᵖ₀)
+      unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp DFunLike.coe Equiv.of_bijective
+          Equiv.ulift Fin.cast_pred Monoidal.FunctorCategory.whisker_right OrderHom.comp
+          prod_std_simplex₁-non_degenerate_equiv std_simplex-obj_equiv std_simplex-obj₀_equiv
+          yoneda_equiv SimplexCategory.Hom.comp SimplexCategory.Hom.mk
+          SimplexCategory.Hom.to_order_hom SimplicialObject.δ Types.binary_product_limit
+          evaluation_jointly_reflects_limits evaluation_jointly_reflects_limits-cast map_pair_iso
+          ulift_yoneda_equiv
+      to_simplicial_object_homotopy-h-last-comp-δ-last n =
+          let instance c : (a : U) → Coded a.carrier = λ a. a.coded in
+          let k = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+          let k' = (Y.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+          let T = TypeCat.Fun.concrete_category in
+          let T' = TypeCat.Fun.concrete_category-hom_coded in
+          in_eq (
+            ConcreteCategory.ext ⦃cFC = T'⦄ ⦃cCC = c⦄ ⦃flFC = _⦄ ⦃conCFC = T⦄ (
+              TypeCat.Fun.ext ⦃cX = k⦄ ⦃cY = k'⦄ (
+                fun_ext λ x.
+                  sym (δ_naturality_apply H.h _ _)
+                  ∙ ap (λ y. ⟦ (⇓ H.h).app (⦋ n ⦌ ᵒᵖ₀) ⟧ y)
+                      (Prod.ext ⦃cα = k⦄ ⦃cβ = ((Δ⟨◌⟩ 1).obj (⦋ n ⦌ ᵒᵖ₀)).coded⦄
+                        (sym (
+                            Functor.map-comp_apply X _ _ ⦃cF = T'⦄ ⦃c_carrier = c⦄ ⦃a = _⦄
+                              ⦃conDF = T⦄ x)
+                          ∙ ap (λ φ. ⟦ X $₁ Quiver.Hom-op ⦃quiV = _⦄ φ ⟧ x)
+                              (SimplexCategory.δ-comp-σ-succ {i = Fin.last n})
+                          ∙ types_congr_hom ⦃cX = k⦄ ⦃cY = k⦄ (Functor.map-id X _) x
+                          ∙ sym (ι₀-app-fst {X = X} x))
+                        (std_simplex-δ-obj_mk₁_of_le _ _ (Std.le_refl _)
+                          ∙ std_simplex-ext _ _ λ i.
+                            (std_simplex-obj_mk₁_apply_eq-zero_iff _ i).1 (Fin.cast_succ-lt-last i)
+                            ∙ sym (ι₀-app-snd_apply x i)))
+                  ∙ types_congr_hom ⦃cX = k⦄ ⦃cY = k'⦄ (ap (λ φ. (⇓ φ).app (⦋ n ⦌ ᵒᵖ₀)) h₀) x)))
+
+      pub to_simplicial_object_homotopy-h-zero-comp-δ-zero : (n : ℕ)
+          → let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+            let instance cn' = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn'' =
+              ((MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ n ⟩ Δ⟨ 1 ⟩).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            ↾ (λ x.
+              ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                  (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ (#' 0)).0)
+              ≫ SimplicialObject.δ Y (#' 0)
+            ≐ (⇓ g).app (⦋ n ⦌ ᵒᵖ₀)
+      to_simplicial_object_homotopy-h-zero-comp-δ-zero n = in_eq (hext _ _ λ x. ofh _ _ x ∙ core x)
+        where
+          hext : {A B : U {ℓ}} (p q : A ⟶ B)
+              → ((x : A.carrier)
+                  → ⟦ hom⟨ TypeCat.Fun.concrete_category ⟩
+                        p ⟧⟨ mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.fun_like ⦃cX = A.coded⦄
+                          ⦃cY = B.coded⦄ ⟩
+                      x
+                    ≡ ⟦ hom⟨ TypeCat.Fun.concrete_category ⟩
+                          q ⟧⟨ mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.fun_like
+                            ⦃cX = A.coded⦄ ⦃cY = B.coded⦄ ⟩
+                        x)
+              → p ≡ q
+          hext p q h =
+              ConcreteCategory.ext_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄ h
+
+          ofh : {A B C : U {ℓ}} (φ : A.carrier → B.carrier) (d : B ⟶ C) (a : A.carrier)
+              → ⟦ hom⟨ TypeCat.Fun.concrete_category ⟩ (
+                    TypeCat.of_hom ⦃cX = A.coded⦄ ⦃cY = B.coded⦄ φ
+                    ≫ d) ⟧⟨ mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.fun_like ⦃cX = A.coded⦄
+                        ⦃cY = C.coded⦄ ⟩
+                  a
+                ≡ ⟦ hom⟨ TypeCat.Fun.concrete_category ⟩
+                      d ⟧⟨ mathlib.CategoryTheory.Types.Basic.TypeCat.Fun.fun_like ⦃cX = B.coded⦄
+                        ⦃cY = C.coded⦄ ⟩
+                    (φ a)
+          ofh φ d a = unfold CategoryStruct-comp DFunLike.coe in refl
+
+          zd : (i : Fin (n + 1))
+              → let instance c1 = ((Δ⟨◌⟩ {ℓ} n).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c2 = ((Δ⟨◌⟩ {ℓ} 1).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ i).0
+                ≡ (⟦ Equiv.symm (std_simplex-obj_equiv {ℓ} {n = ⦋ n ⦌} {m = ⦋ n + 1 ⦌ ᵒᵖ₀}) ⟧
+                      (SimplexCategory.σ i),
+                    std_simplex-obj_mk₁ {ℓ} (Fin.cast_succ (Fin.succ i)))
+          zd i =
+              unfold DFunLike.coe Equiv.of_bijective prod_std_simplex₁-non_degenerate_equiv in refl
+
+          ds : (x : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier)
+              → let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+                let instance cn1 = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                ⟦ SimplicialObject.δ X {n = n} (#' 0) ⟧
+                  (⟦ X $₁ SimplexCategory.σ {n = n} (#' 0) ᵒᵖ₁ ⟧ x)
+                ≡ x
+          ds x =
+              let instance code₂ = (X.obj (Opposite.op (SimplexCategory.mk n))).coded in
+              let e = types_congr_hom (SimplicialObject.δ-comp-σ_self X {i = #' 0}) x in
+              unfold SimplicialObject.σ in rw (types-comp_apply, types-id_apply) at e
+
+          wa :
+              (x : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier)
+              (z : ((MonoidalCategory.tensor_obj
+                  (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                  Δ⟨ n ⟩
+                  Δ⟨ 1 ⟩).obj
+                (⦋ n + 1 ⦌ ᵒᵖ₀)).carrier)
+              → let instance c1 =
+                  ((MonoidalCategory.tensor_obj
+                      (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                      Δ⟨ n ⟩
+                      Δ⟨ 1 ⟩).obj
+                    (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c2 =
+                  ((MonoidalCategory.tensor_obj
+                      (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                      X
+                      Δ⟨ 1 ⟩).obj
+                    (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c3 = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+                let instance c4 = ((Δ⟨◌⟩ {ℓ} n).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c5 = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩)).app
+                    (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                  z
+                ≡ (⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x)).app (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                      z.0,
+                    z.1)
+          wa x z =
+              let instance c3 = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+              ap (λ φ. ⟦ φ ⟧ z)
+                (Monoidal.FunctorCategory.whisker_right-app
+                  (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x) Δ⟨ 1 ⟩ (⦋ n + 1 ⦌ ᵒᵖ₀))
+              ∙ whisker_right-app_apply (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x) Δ⟨ 1 ⟩
+                  z
+
+          apf : {A B : U {ℓ}} (φ : A ⟶ B) (a b : A.carrier) (e : a ≡ b)
+              → let instance c1 = A.coded in let instance c2 = B.coded in ⟦ φ ⟧ a ≡ ⟦ φ ⟧ b
+          apf φ a b e = rw e
+
+          key : (x : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier)
+              → let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+                let instance cn'' =
+                  ((MonoidalCategory.tensor_obj
+                      (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                      Δ⟨ n ⟩
+                      Δ⟨ 1 ⟩).obj
+                    (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance cx1 =
+                  ((MonoidalCategory.tensor_obj
+                      (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                      X
+                      Δ⟨ 1 ⟩).obj
+                    (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance cx0 =
+                  ((MonoidalCategory.tensor_obj
+                      (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                      X
+                      Δ⟨ 1 ⟩).obj
+                    (⦋ n ⦌ ᵒᵖ₀)).coded in
+                ⟦ SimplicialObject.δ
+                    (MonoidalCategory.tensor_obj (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) X Δ⟨ 1 ⟩)
+                    {n = n}
+                    (#' 0) ⟧
+                  (⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩)).app
+                      (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                    (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ (#' 0)).0)
+                ≡ ⟦ (⇓ (ι₁ {X = X})).app (⦋ n ⦌ ᵒᵖ₀) ⟧ x
+          key x =
+              let instance code₁ = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+              let instance code₂ = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+              let instance code₃ = ((Δ⟨◌⟩ {ℓ} 1).obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+              let instance code₄ = ((Δ⟨◌⟩ {ℓ} 1).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+              let instance code₅ = ((Δ⟨◌⟩ {ℓ} n).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+              let z = (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ (#' 0)).0 in
+              Prod.ext
+                (prod-δ-fst X Δ⟨ 1 ⟩ (#' 0) _
+                  ∙ apf (SimplicialObject.δ X {n = n} (#' 0)) _ _ (
+                      ap
+                        (λ (p : ((MonoidalCategory.tensor_obj
+                              (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) X Δ⟨ 1 ⟩).obj
+                            (⦋ n + 1 ⦌ ᵒᵖ₀)).carrier).
+                          p.0)
+                        (wa x z)
+                      ∙ apf
+                          ((⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x)).app
+                            (⦋ n + 1 ⦌ ᵒᵖ₀))
+                          _ _
+                          (ap
+                            (λ (w : ((MonoidalCategory.tensor_obj
+                                  (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) Δ⟨ n ⟩ Δ⟨ 1 ⟩).obj
+                                (⦋ n + 1 ⦌ ᵒᵖ₀)).carrier).
+                              w.0)
+                            (zd (#' 0)))
+                      ∙ yoneda_equiv_symm_app-obj_equiv_symm {X = X} x (SimplexCategory.σ (#' 0)))
+                  ∙ ds x
+                  ∙ sym (ι₁-app-fst {X = X} x))
+                (prod-δ-snd X Δ⟨ 1 ⟩ (#' 0) _
+                  ∙ apf (SimplicialObject.δ Δ⟨ 1 ⟩ {n = n} (#' 0)) _ _ (
+                      ap
+                        (λ (p : ((MonoidalCategory.tensor_obj
+                              (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) X Δ⟨ 1 ⟩).obj
+                            (⦋ n + 1 ⦌ ᵒᵖ₀)).carrier).
+                          p.1)
+                        (wa x z)
+                      ∙ ap
+                          (λ (w : ((MonoidalCategory.tensor_obj
+                                (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) Δ⟨ n ⟩ Δ⟨ 1 ⟩).obj
+                              (⦋ n + 1 ⦌ ᵒᵖ₀)).carrier).
+                            w.1)
+                          (zd (#' 0)))
+                  ∙ std_simplex-δ-obj_mk₁_of_lt {ℓ} (Fin.cast_succ (Fin.succ (#' 0))) (#' 0)
+                      (Fin.cast_succ-lt-cast_succ_iff.1 (Fin.cast_succ-lt-succ {i = #' 0}))
+                  ∙ std_simplex-ext _ _ λ k.
+                    (std_simplex-obj_mk₁_apply_eq-one_iff _ k).1
+                      (Fin.le_iff_val-le-val.1 (omega nat_arith))
+                    ∙ sym (ι₁-app-snd_apply {X = X} x k))
+
+          nc :
+              {F G K : SSet {ℓ}} (α : F ⟹ G) (β : G ⟹ K) (m : SimplexCategory ᵒᵖ)
+              (y : (F.obj m).carrier)
+              → let instance c1 = (F.obj m).coded in
+                let instance c2 = (G.obj m).coded in
+                let instance c3 = (K.obj m).coded in
+                ⟦ (⇓ (α ≫ β)).app m ⟧ y ≡ ⟦ (⇓ β).app m ⟧ (⟦ (⇓ α).app m ⟧ y)
+          nc α β m y = rw (NatTrans.comp-app, types-comp_apply)
+
+          core : (x : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier)
+              → let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+                let instance cn' = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance cn'' =
+                  ((MonoidalCategory.tensor_obj
+                      (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                      Δ⟨ n ⟩
+                      Δ⟨ 1 ⟩).obj
+                    (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                ⟦ SimplicialObject.δ Y {n = n} (#' 0) ⟧ (
+                  ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                      (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                    (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ (#' 0)).0)
+                ≡ ⟦ (⇓ g).app (⦋ n ⦌ ᵒᵖ₀) ⟧ x
+          core x =
+              let instance code₃ = (Y.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+              let instance code₄ = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+              let instance code₅ =
+                ((MonoidalCategory.tensor_obj (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) X Δ⟨ 1 ⟩).obj
+                  (⦋ n ⦌ ᵒᵖ₀)).coded in
+              ap (λ y. ⟦ SimplicialObject.δ Y {n = n} (#' 0) ⟧ y)
+                (nc (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩) H.h
+                  (⦋ n + 1 ⦌ ᵒᵖ₀) _)
+              ∙ sym (δ_naturality_apply H.h (#' 0) _)
+              ∙ ap (λ y. ⟦ (⇓ H.h).app (⦋ n ⦌ ᵒᵖ₀) ⟧ y) (key x)
+              ∙ sym (nc (ι₁ {X = X}) H.h (⦋ n ⦌ ᵒᵖ₀) x)
+              ∙ ap (λ φ. ⟦ (⇓ φ).app (⦋ n ⦌ ᵒᵖ₀) ⟧ x) h₁
+
+      -- If `H : Homotopy f g` is a homotopy between morphisms of simplicial sets
+      -- `f : X ⟶ Y` and `g : X ⟶ Y` (i.e. `H.h` is a morphism `X ⊗ Δ⟨ 1 ⟩ ⟶ Y` inducing
+      -- `f` and `g`), then this is the corresponding (combinatorial) homotopy of
+      -- morphisms of simplicial objects between `f` and `g`.
+      unfoldable pub to_simplicial_object_homotopy : SimplicialObject.Homotopy f g
+      unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+          Equiv.of_bijective Equiv.ulift Fin.cast_pred Monoidal.FunctorCategory.whisker_right
+          Nat.sub prod_std_simplex₁-non_degenerate_equiv std_simplex-obj_equiv yoneda_equiv
+          SimplicialObject.δ SimplicialObject.σ Types.binary_product_limit ulift_yoneda_equiv
+      to_simplicial_object_homotopy = record {
+        h = λ n.
+            let instance cn = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+            let instance cn' = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cn'' =
+              ((MonoidalCategory.tensor_obj (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) Δ⟨ n ⟩
+                  Δ⟨ 1 ⟩).obj
+                (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            λ i. ↾ λ x.
+              ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)).app
+                  (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                (⟦ prod_std_simplex₁-non_degenerate_equiv {ℓ} {p = n} ⟧ i).0;
+        h_zero_comp_δ_zero' = to_simplicial_object_homotopy-h-zero-comp-δ-zero;
+        h_last_comp_δ_last' = to_simplicial_object_homotopy-h-last-comp-δ-last;
+        h_succ_comp_δ_cast_succ_of_lt' = λ n i j hij.
+            let instance ca = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cb = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let lt : Fin.cast_succ (Fin.cast_succ i) < Fin.cast_succ (Fin.succ (Fin.succ j)) =
+              rw (Fin.cast_succ-succ (Fin.succ j)) (
+                Fin.cast_succ-lt-succ_iff.1 (Fin.cast_succ-le-cast_succ_iff.1
+                  (le_trans hij (Fin.cast_succ-le-succ j)))) in
+            in_eq (
+              ap ⇑ (
+                TypeCat.Hom.ext (TypeCat.Fun.ext (
+                  fun_ext λ x.
+                    sym (
+                      δ_naturality_apply
+                        (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)
+                        (Fin.cast_succ i) _)
+                    ∙ ap ((⇓ H.h).app (⦋ n + 1 ⦌ ᵒᵖ₀)).out.hom'.to_fun (
+                        Prod.ext
+                          (types_congr_hom
+                            (Functor.map-comp X (SimplexCategory.σ (Fin.succ j) ᵒᵖ₁)
+                                (SimplexCategory.δ (Fin.cast_succ i) ᵒᵖ₁)
+                              ∙ SimplicialObject.δ-comp-σ_of_le X hij)
+                            x)
+                          (std_simplex-δ-obj_mk₁_of_lt _ _ lt
+                            ∙ ap std_simplex-obj_mk₁
+                                (Fin.pred-succ (Fin.cast_succ (Fin.succ j)))))))));
+        h_succ_comp_δ_cast_succ_succ' = λ n i.
+            let instance ca = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cb = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            in_eq (
+              ap ⇑ (
+                TypeCat.Hom.ext (TypeCat.Fun.ext (
+                  fun_ext λ x.
+                    key n _ _
+                      (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h) _ _
+                      (Prod.ext (c1 n i) (c2 n i))))));
+        h_cast_succ_comp_δ_succ_of_lt' = λ n i j hij.
+            let instance ca = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            let instance cb = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+            in_eq (
+              ap ⇑ (
+                TypeCat.Hom.ext (TypeCat.Fun.ext (
+                  fun_ext λ x.
+                    sym (
+                      δ_naturality_apply
+                        (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x ▷ Δ⟨ 1 ⟩ ≫ H.h)
+                        (Fin.succ i) _)
+                    ∙ ap ((⇓ H.h).app (⦋ n + 1 ⦌ ᵒᵖ₀)).out.hom'.to_fun
+                        (Prod.ext (hr n i j hij x) (hs n i j hij))))));
+        h_comp_σ_cast_succ_of_le' = to_simplicial_object_homotopy-h-comp-σ-cast_succ_of_le;
+        h_comp_σ_succ_of_lt' = to_simplicial_object_homotopy-h-comp-σ-succ_of_lt;
+      }
+        where
+          mid : (n : ℕ) (i : Fin (n + 1))
+              → ◌≫◌
+                  (SimplexCategory.δ (Fin.succ (Fin.cast_succ i)))
+                  (SimplexCategory.σ (Fin.succ i))
+                ≡ ◌≫◌
+                    (SimplexCategory.δ (Fin.succ (Fin.cast_succ i)))
+                    (SimplexCategory.σ (Fin.cast_succ i))
+          mid n i =
+              ap (λ j. ◌≫◌ (SimplexCategory.δ j) (SimplexCategory.σ (Fin.succ i)))
+                (sym (Fin.cast_succ-succ i))
+              ∙ SimplexCategory.δ-comp-σ_self
+              ∙ sym SimplexCategory.δ-comp-σ-succ
+
+          c1 : (n : ℕ) (i : Fin (n + 1))
+              → let instance e₁ = ((Δ⟨◌⟩ {ℓ} (n + 1)).obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance e₂ = ((Δ⟨◌⟩ {ℓ} (n + 1)).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                ⟦ SimplicialObject.δ (Δ⟨◌⟩ {ℓ} (n + 1)) {n = n + 1} (Fin.succ (Fin.cast_succ i)) ⟧ (
+                  ⟦ Equiv.symm (std_simplex-obj_equiv {ℓ} {n = ⦋ n + 1 ⦌} {m = ⦋ n + 1 + 1 ⦌ ᵒᵖ₀}) ⟧
+                    (SimplexCategory.σ (Fin.succ i)))
+                ≡ ⟦ SimplicialObject.δ (Δ⟨◌⟩ {ℓ} (n + 1)) {n = n + 1} (Fin.succ (Fin.cast_succ i)) ⟧
+                    (⟦ Equiv.symm
+                        (std_simplex-obj_equiv {ℓ} {n = ⦋ n + 1 ⦌} {m = ⦋ n + 1 + 1 ⦌ ᵒᵖ₀}) ⟧
+                      (SimplexCategory.σ (Fin.cast_succ i)))
+          c1 n i =
+              std_simplex-δ-obj_equiv_symm_apply _ _
+              ∙ ap
+                  (λ z.
+                    ⟦ Equiv.symm (std_simplex-obj_equiv {ℓ} {n = ⦋ n + 1 ⦌} {m = ⦋ n + 1 ⦌ ᵒᵖ₀}) ⟧
+                      z)
+                  (mid n i)
+              ∙ sym (std_simplex-δ-obj_equiv_symm_apply _ _)
+
+          c2 : (n : ℕ) (i : Fin (n + 1))
+              → let instance e₁ = ((Δ⟨◌⟩ {ℓ} 1).obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance e₂ = ((Δ⟨◌⟩ {ℓ} 1).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                ⟦ SimplicialObject.δ (Δ⟨◌⟩ {ℓ} 1) {n = n + 1} (Fin.succ (Fin.cast_succ i)) ⟧
+                  (std_simplex-obj_mk₁ {ℓ} {n = n + 1 + 1} (Fin.cast_succ (Fin.succ (Fin.succ i))))
+                ≡ ⟦ SimplicialObject.δ (Δ⟨◌⟩ {ℓ} 1) {n = n + 1} (Fin.succ (Fin.cast_succ i)) ⟧ (
+                    std_simplex-obj_mk₁ {ℓ} {n = n + 1 + 1}
+                      (Fin.cast_succ (Fin.succ (Fin.cast_succ i))))
+          c2 n i =
+              std_simplex-δ-obj_mk₁_of_lt {ℓ} {n = n + 1} (Fin.cast_succ (Fin.succ (Fin.succ i)))
+                (Fin.succ (Fin.cast_succ i))
+                (Fin.cast_succ-lt-cast_succ_iff.1 (Fin.succ-lt-succ_iff.1
+                    (Fin.cast_succ-lt-succ {i = i})))
+              ∙ ap (std_simplex-obj_mk₁ {ℓ}) (Fin.ext refl)
+              ∙ sym (
+                  std_simplex-δ-obj_mk₁_of_le {ℓ} {n = n + 1}
+                    (Fin.cast_succ (Fin.succ (Fin.cast_succ i))) (Fin.succ (Fin.cast_succ i))
+                    (Std.le_refl _))
+
+          key : (n : ℕ) (k : Fin (n + 1 + 2)) (P : SSet {ℓ}) (G : P ⟹ Y)
+              → let instance c₁ = (P.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c₂ = (P.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c₃ = (Y.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c₄ = (Y.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                (a b : (P.obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).carrier)
+                → ⟦ SimplicialObject.δ P {n = n + 1} k ⟧ a
+                  ≡ ⟦ SimplicialObject.δ P {n = n + 1} k ⟧ b
+                → ⟦ SimplicialObject.δ Y {n = n + 1} k ⟧ (⟦ (⇓ G).app (⦋ n + 1 + 1 ⦌ ᵒᵖ₀) ⟧ a)
+                  ≡ ⟦ SimplicialObject.δ Y {n = n + 1} k ⟧ (⟦ (⇓ G).app (⦋ n + 1 + 1 ⦌ ᵒᵖ₀) ⟧ b)
+          key n k P G a b h =
+              sym (δ_naturality_apply G _ a)
+              ∙ ap (λ z. ⟦ (⇓ G).app (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧ z) h
+              ∙ δ_naturality_apply G _ b
+
+          hr : (n : ℕ) (i : Fin (n + 2)) (j : Fin (n + 1))
+              → Fin.cast_succ j < i
+              → (x : (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).carrier)
+              → let instance c1 = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c2 = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+                let instance c3 = ((Δ⟨◌⟩ {ℓ} (n + 1)).obj (⦋ n + 1 + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c4 = ((Δ⟨◌⟩ {ℓ} n).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                let instance c5 = ((Δ⟨◌⟩ {ℓ} (n + 1)).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+                ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x)).app
+                    (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                  (⟦ SimplicialObject.δ (Δ⟨◌⟩ {ℓ} (n + 1)) (Fin.succ i) ⟧ (
+                    ⟦ Equiv.symm
+                        (std_simplex-obj_equiv {ℓ} {n = ⦋ n + 1 ⦌} {m = ⦋ n + 1 + 1 ⦌ ᵒᵖ₀}) ⟧
+                      (SimplexCategory.σ (Fin.cast_succ j))))
+                ≡ ⟦ (⇓ (
+                        ⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n ⦌}) ⟧
+                          (⟦ SimplicialObject.δ X i ⟧ x))).app
+                      (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                    (⟦ Equiv.symm (std_simplex-obj_equiv {ℓ} {n = ⦋ n ⦌} {m = ⦋ n + 1 ⦌ ᵒᵖ₀}) ⟧
+                      (SimplexCategory.σ j))
+          hr n i j hij x =
+              let instance c1 = (X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+              let instance c2 = (X.obj (⦋ n ⦌ ᵒᵖ₀)).coded in
+              let instance c5 = ((Δ⟨◌⟩ {ℓ} (n + 1)).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).coded in
+              ap
+                (λ (w : ((Δ⟨◌⟩ {ℓ} (n + 1)).obj (⦋ n + 1 ⦌ ᵒᵖ₀)).carrier).
+                  ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x)).app
+                      (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                    w)
+                (std_simplex-δ-obj_equiv_symm_apply {ℓ} (SimplexCategory.σ (Fin.cast_succ j))
+                  (Fin.succ i))
+              ∙ ap
+                  (λ (z : ⦋ n + 1 ⦌ ⟶ₛ ⦋ n + 1 ⦌).
+                    ⟦ (⇓ (⟦ Equiv.symm (yoneda_equiv {X = X} {n = ⦋ n + 1 ⦌}) ⟧ x)).app
+                        (⦋ n + 1 ⦌ ᵒᵖ₀) ⟧
+                      (⟦ Equiv.symm
+                          (std_simplex-obj_equiv {ℓ} {n = ⦋ n + 1 ⦌} {m = ⦋ n + 1 ⦌ ᵒᵖ₀}) ⟧
+                        z))
+                  (SimplexCategory.δ-comp-σ_of_gt hij)
+              ∙ yoneda_equiv_symm_app-obj_equiv_symm {ℓ} {X = X} {n = ⦋ n + 1 ⦌} x
+                  {m = ⦋ n + 1 ⦌ ᵒᵖ₀} (SimplexCategory.σ j ≫ SimplexCategory.δ i)
+              ∙ types_congr_hom
+                  (Functor.map-comp X (SimplexCategory.δ i ᵒᵖ₁) (SimplexCategory.σ j ᵒᵖ₁)) x
+              ∙ sym (
+                  yoneda_equiv_symm_app-obj_equiv_symm {ℓ} {X = X} {n = ⦋ n ⦌}
+                    (⟦ SimplicialObject.δ X i ⟧ x) {m = ⦋ n + 1 ⦌ ᵒᵖ₀} (SimplexCategory.σ j))
+
+          hs : (n : ℕ) (i : Fin (n + 2)) (j : Fin (n + 1))
+              → Fin.cast_succ j < i
+              → ⟦ SimplicialObject.δ (Δ⟨◌⟩ {ℓ} 1) (Fin.succ i) ⟧ (
+                  std_simplex-obj_mk₁ {ℓ} {n = n + 1 + 1}
+                    (Fin.cast_succ (Fin.succ (Fin.cast_succ j))))
+                ≡ std_simplex-obj_mk₁ {ℓ} {n = n + 1} (Fin.cast_succ (Fin.succ j))
+          hs n i j hij =
+              std_simplex-δ-obj_mk₁_of_le _ _
+                (Fin.cast_succ-le-cast_succ_iff.1 (Fin.succ-le-succ_iff.1 (Fin.le_of_lt hij)))
 
 -- ── rulesets
-pub ruleset unmarked = (SSetPair.has_cokernel_f_app_left_to_right,
-    SSetPair.has_cokernel_chain_complex, SSetPair.preserves_colimit_evaluation,
-    SSetPair.preserves_colimit_evaluation_app, SSetPair.preserves_colimit_parallel_pair_eval_obj,
-    SSetPair.mono_f_nat_chain_complex_map_hom_sset, SSetPair.mono_chain_complex_map,
-    SSetPair.has_cokernel_f_chain_complex_map, SSetPair.preserves_colimit_chain_complex_map_eval,
-    SSetPair.mono_f_app_left_to_right, SSetPair.mono_app_left_to_right, SSetPair.epi_homology_π,
-    SSetPair.preserves_colimit_parallel_pair_app_eval,
-    SSetPair.preserves_colimit_parallel_pair_eval_comp)
-
-pub ruleset simps = (SSetPair.chain_complex_functor_condition, SSetPair.chain_complex_condition,
-    SSetPair.chain_complex_condition_assoc, SSetPair.homology_map-id, SSetPair.homology_δ-comp,
-    SSetPair.chain_complex_condition_f, SSetPair.chain_complex_functor_condition_assoc,
-    SSetPair.comp-homology_δ, SSetPair.comp-homology_δ_assoc, SSetPair.homology_map-hom-homology_π,
-    SSetPair.homology_δ-comp_assoc, SSetPair.chain_complex_condition_f_assoc,
-    SSetPair.homology_map-hom-homology_π_assoc)
+pub ruleset simps = (SSet.Homotopy.h₁, SSet.Homotopy.h₁_assoc, SSet.Homotopy.h₀,
+    SSet.Homotopy.h₀_assoc, SSet.RelativeMorphism.bot_equiv_apply)

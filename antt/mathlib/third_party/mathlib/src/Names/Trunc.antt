@@ -1,23 +1,30 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Trunc`.
+-- What the library has under `TruncatedWittVector`.
 
-pub from mathlib.Data.Fintype.Quotient.Trunc use
-    fin_choice-eq, fin_choice_equiv_apply, fin_choice_equiv_symm_apply, fin_lift_on-empty,
-    fin_lift_on-mk, fin_rec_on-mk
-unfoldable pub from mathlib.Data.Fintype.Quotient.Trunc use
-    fin_choice, fin_choice_equiv, fin_lift_on, fin_rec_on
-unfoldable pub from mathlib.Data.Quot use Trunc
-pub from mathlib.Data.Quot.Trunc use
-    bindˢ⁰, bind⁰⁰, eq, exists_rep, exists_rep⁰, ind, induction_on, induction_on₂, ind⁰, inhabited,
-    lawful_monad, lift-mk, mapˢ⁰, map⁰⁰, mk⁰, monad, nonempty, out-eq, subsingleton
-unfoldable pub from mathlib.Data.Quot.Trunc use
-    bind, coded, lift, lift_on, map, mk, out, rec, rec_on, rec_on_subsingleton, unwrap, wrap
+pub from mathlib.RingTheory.WittVector.Compare.TruncatedWittVector use
+    CharP-ZMod, ZMod-Equiv-Trunc_apply, card-ZMod, commutes, commutes', commutes_symm,
+    commutes_symm', eq_of_le_of_cast-pow-eq-zero
+unfoldable pub from mathlib.RingTheory.WittVector.Compare.TruncatedWittVector use ZMod-Equiv-Trunc
+unfoldable pub from mathlib.RingTheory.WittVector.Truncated use TruncatedWittVector
+pub from mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector use
+    card, coeff-mk, coeff-out, coeff-truncate, coeff-zero, comm_ring, ext, ext_iff, fintype,
+    has_add, has_int_cast, has_int_scalar, has_mul, has_nat_cast, has_nat_pow, has_nat_scalar,
+    has_neg, has_one, has_sub, has_zero, i_inf-ker-truncate, inhabited, mk-coeff, out-Injective,
+    truncate-Surjective, truncate-WittVector-truncate, truncate-comp,
+    truncate-comp-WittVector-truncate, truncate-truncate, truncate_fun-out
+unfoldable pub from mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector use
+    coded, coeff, mk, out, truncate, unwrap, wrap
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Data.Fintype.Quotient.Trunc.fin_choice_equiv_apply,
-    mathlib.Data.Fintype.Quotient.Trunc.fin_choice_equiv_symm_apply,
-    mathlib.Data.Fintype.Quotient.Trunc.fin_lift_on-empty,
-    mathlib.Data.Fintype.Quotient.Trunc.fin_lift_on-mk,
-    mathlib.Data.Fintype.Quotient.Trunc.fin_rec_on-mk, mathlib.Data.Quot.Trunc.out-eq)
+pub ruleset simps = (mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.coeff-mk,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.coeff-out,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.coeff-truncate,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.coeff-zero,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.mk-coeff,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.truncate-WittVector-truncate,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.truncate-comp,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.truncate-comp-WittVector-truncate,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.truncate-truncate,
+    mathlib.RingTheory.WittVector.Truncated.TruncatedWittVector.truncate_fun-out)

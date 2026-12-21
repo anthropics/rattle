@@ -1,19 +1,44 @@
-error: expected `A::Item`, found `B::Item`
-  --> supertraits.rt:21:5
-   |
-21 |     back.last()
-   |     ^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a lifetime may not live long enough
-  --> supertraits.rt:25:5
-   |
-25 |     queue.first()
-   |     ^^^^^^^^^^^^^
+// If this impl were allowed, a `Hidden` could turn any borrow into a `'static` one.
 
-error: a lifetime may not live long enough
-  --> supertraits.rt:29:5
-   |
-29 |     queue.last()
-   |     ^^^^^^^^^^^^
+trait Family {
+    type Member;
+}
 
-found 3 errors
+struct Hidden<T: Family>(T::Member);
+
+impl<'a> Family for u8 {
+    type Member = &'a u8;
+}
+
+trait Lends<'a> {
+    type Item;
+}
+
+struct AtOne<T>(T);
+
+impl<'a, T: Lends<'a>, U> Family for AtOne<T>
+where
+    T::Item: Family<Member = U>,
+{
+    type Member = U;
+}
+
+struct AtAny<T>(T);
+
+impl<'a, T: for<'b> Lends<'b>, U> Family for AtAny<T>
+where
+    <T as Lends<'a>>::Item: Family<Member = U>,
+{
+    type Member = U;
+}
+
+// This one is fine.
+impl<'a, T: for<'b> Lends<'b>, U> Family for &'a AtAny<T>
+where
+    <T as Lends<'a>>::Item: Family<Member = U>,
+{
+    type Member = U;
+}

@@ -2,320 +2,137 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Abi.Commands
-public import X86User.Abi.Errno
-public import X86User.Abi.Flags
-public import X86User.Abi.Sysno
+public import X86User.Linux.External.Marshal
 
-/-! How a row of the table in `Rows` describes a system call about the outside world.
-
-The claim: in a call that a row covers, the kernel uses the caller's memory and returns only as the
-row says. Mapped files, buffers that fault, bytes read past the row and reads of that memory by
-`process_vm_readv` or `/proc/self/mem` are the exceptions. It assumes that no such file is open for
-writing, that no device treats data as addresses, and that descriptors are of the kinds that
-`CLAIM.md` lists. -/
+/-! Calls on sockets that need more than a row of the table. -/
 
 @[expose] public section
 namespace X86.User.Linux
 
-/-- The length in bytes of a buffer. Arguments are numbered from 0. -/
-inductive Extent
-  | fixed (bytes : Nat)
-  /-- As many items as an argument says. -/
-  | items (arg itemBytes : Nat)
-  /-- One bit fewer than an argument says, in whole 64-bit words. -/
-  | nodes (arg : Nat)
+/-- Linux reads how much room there is for the sender's address after it has stored the data. -/
+def recvfrom (args : List U64) (world : M U64) : M U64 := do
+  let buffer : Buffer := ⟨args.getD 1 0#64, argNat args 2, .write⟩
+  let apart := disjointFrom (args.getD 5 0#64) 4 buffer && !(← get).sharedAt (argNat args 5) 4
+  demand (argNat args 4 == 0 || apart)
+  world
 
-/-- What a call that succeeds has written. -/
-inductive Shape
-  /-- The last byte, if any, is zero. -/
-  | string
-  /-- Entries of a directory, end to end. Each has its length at byte 16, a multiple of 8, and a
-  zero after byte 18, so its name ends within it. -/
-  | dirents
+/-- `a` holds the length of a buffer, then its address. -/
+def listInterfaces (i : Nat) (fd command a : U64) : M U64 := do
+  external i .ioctl [fd, command, u64At (← pinRead a 16) 8, a]
 
-/-- What a call needs of the file behind a descriptor. All but `entry`, `start` and `any` refuse
-`O_PATH`. -/
-inductive FdNeed
-  /-- Only what Linux keeps for every descriptor. -/
-  | entry
-  /-- Nothing if it is `AT_FDCWD` or the string after it starts with a slash. -/
-  | start
-  | any | file | readable | writable
-  /-- It has a position, unlike pipes and sockets. -/
-  | seekable
-  | ofKind (kind : FileKind)
-  deriving DecidableEq
+/-- The size of the buffer, which starts with the question. -/
+def ethtoolBytes (buffer : U64) : M Nat := do
+  let question ← pinReadU32 buffer
+  if question == ETHTOOL_GLINKSETTINGS then
+    return 48 + 12 * (Bits.ofBytes 8 (← pinRead (buffer + 15#64) 1)).toNat
+  else if question == ETHTOOL_GPERMADDR then
+    return 8 + min (← pinReadU32 (buffer + 4#64)) 32
+  else
+    orUnmodelled ([(ETHTOOL_GSET, 44), (ETHTOOL_GDRVINFO, 196), (ETHTOOL_GWOL, 20),
+      (ETHTOOL_GLINK, 8), (ETHTOOL_GRINGPARAM, 36), (ETHTOOL_GTSO, 8), (ETHTOOL_GUFO, 8),
+      (ETHTOOL_GGSO, 8), (ETHTOOL_GFLAGS, 8), (ETHTOOL_GGRO, 8), (ETHTOOL_GRXRINGS, 192),
+      (ETHTOOL_GCHANNELS, 36), (ETHTOOL_GET_TS_INFO, 44)].lookup question)
 
-/-- A test of a number, or of bytes that Linux reads or writes. Numbers have no sign. -/
-inductive Check
-  /-- No bits but these. -/
-  | bits (mask : Nat)
-  | range (least most : Nat)
-  | multipleOf (unit : Nat)
-  | part (offset bytes : Nat) (check : Check)
-  | both (one other : Check)
+def ethtool (i : Nat) (fd command a : U64) : M U64 := do
+  let buffer := u64At (← pinRead a 40) 16
+  external i .ioctl [fd, command, buffer, a, Bits.ofNat 64 (← ethtoolBytes buffer)]
 
-/-- How the kernel uses one argument. A call other than `ioctl` fails if a buffer that it `needs` is
-null or faults. -/
-inductive Param
-  /-- A number in the low 32 bits. -/
-  | int
-  | long
-  /-- A `long`, and the result is at most this. -/
-  | maxCount
-  /-- An `int`, and the row covers only this value. -/
-  | const (value : Nat)
-  /-- An `int`, and the row covers only values with no bits but these. -/
-  | flags (mask : Nat)
-  /-- A `long` or an address, and the row covers only zero. -/
-  | null
-  /-- An `int` that must be open, for such a file. If `early`, Linux tests that first. -/
-  | descriptor (needs : FdNeed) (early : Bool)
-  /-- Read up to the first zero byte, and no further than `PATH_MAX`. -/
-  | cString
-  /-- Read up to the first zero byte, and no further than 15 bytes. -/
-  | taskName
-  | inStruct (bytes : Nat)
-  /-- Written in full if the call succeeds, and not at all if it fails. -/
-  | outStruct (bytes : Nat)
-  /-- As `outStruct`, and the bytes pass the check. -/
-  | outChecked (bytes : Nat) (check : Check)
-  /-- As `outStruct`: strings of one size that end in zero. -/
-  | outStrings (count size : Nat)
-  /-- As `outStruct`, but perhaps written before the call fails. -/
-  | outEvenOnError (bytes : Nat)
-  /-- Perhaps written in part, and not read. -/
-  | outPartial (bytes : Nat)
-  /-- Only read. -/
-  | inArray (extent : Extent)
-  /-- Read, and perhaps written in part. -/
-  | inout (extent : Extent)
-  /-- As many items as an argument says. The last two of their eight bytes are the output, written
-  in full if the call succeeds. The result is at most their number. -/
-  | pollfds (arg : Nat)
-  /-- As many bits as an argument says, in whole 64-bit words. They may be cleared. Null
-  stands for none. -/
-  | fdSet (arg : Nat)
-  /-- Read, as many bytes as an argument says. -/
-  | inSized (arg : Nat)
-  /-- Perhaps written in part. An argument points to the number of bytes, an `int`. -/
-  | outSizedBy (arg : Nat)
-  /-- Perhaps written in part, as many bytes as an argument says. -/
-  | outPartialSized (arg : Nat)
-  /-- As many bytes as an argument says. The result is at most their number. -/
-  | inCounted (arg : Nat)
-  /-- Room for as many items as an argument says. The result is the number written. -/
-  | outCounted (arg itemBytes : Nat)
-  /-- As `outCounted`, but if there is no room at all, the result is the number needed. -/
-  | outOrCount (arg itemBytes : Nat)
-  /-- As `outCounted` for bytes, which have this shape unless some are in a shared mapping. -/
-  | outShaped (arg : Nat) (shape : Shape)
-  /-- As `outCounted` for bytes, but more may be written, as by a packet that proves to be bad. -/
-  | outReceived (arg : Nat)
-  /-- As many (address, length) pairs (`iovec`) as an argument says, naming bytes to send. -/
-  | inIovec (arg : Nat)
-  /-- Such pairs, naming room elsewhere filled in order, as for `outReceived`. -/
-  | outIovec (arg : Nat)
-  /-- As `outIovec`, but the result says nothing of what is written. -/
-  | outIovecPartial (arg : Nat)
-  /-- The number of pairs at an argument. The request shows their lengths, or the number if it is
-  too large. -/
-  | iovcnt (arg : Nat)
-  /-- Null stands for no buffer. -/
-  | optional (p : Param)
-  /-- Linux may have no use for it. -/
-  | perhaps (p : Param)
-  /-- Linux may refuse it with EINVAL unless the check passes. -/
-  | checked (check : Check) (p : Param)
+/-- The number of instructions at `a` is followed by their address. -/
+def attachFilter (i : Nat) (a : U64) (args : List U64) : M U64 := do
+  let header ← pinRead a 16
+  external i .setsockopt ((args.set 3 (u64At header 8)).set 5 ((Bits.ofBytes 16 header).zext 64))
 
-/-- What a call returns if it succeeds, and how it can fail if Linux refuses no argument. -/
-inductive Result
-  | zero
-  /-- Below 2 ^ 31, such as a descriptor. -/
-  | small
-  /-- As `small`, and no less than an argument. -/
-  | atLeast (arg : Nat)
-  | passing (check : Check)
-  /-- Below 2 ^ 32. -/
-  | unsigned
-  /-- Only the arguments limit it. -/
-  | wide
-  /-- The value of an argument. -/
-  | same (arg : Nat)
-  /-- The value of an argument, up to `MAX_RW_COUNT`, or a smaller multiple of the page size other
-  than zero. -/
-  | sameOrPages (arg : Nat)
-  /-- The call does not wait, and only its arguments make it fail, not `Launch.refusals`. -/
-  | infallible (r : Result)
-  | failsWith (errors : List Errno) (r : Result)
-  /-- A signal ends the call with these errors only. In other rows a driver, file system
-  or socket decides. -/
-  | cutWith (errors : List Errno) (r : Result)
-  /-- As `prompt`, and the world is not asked to cut it short. -/
-  | noWait (r : Result)
+structure Msghdr where
+  (name nameSize iov iovlen control controlSize flags : U64)
+  buffers : List Buffer
 
-/-- A signal brings no error. -/
-def Result.prompt (r : Result) : Result := .cutWith [] r
+def pinMsghdr (a : U64) : M Msghdr := do
+  let header ← pinRead a 56
+  let word := fun n => u64At header (8 * n)
+  let buffers ← importIovec (word 2) (word 3).toNat .read
+  pure ⟨word 0, word 1, word 2, word 3, word 4, word 5, word 6, buffers⟩
 
-def Result.cutErrors : Result → Option (List Errno)
-  | .cutWith errors _ => some errors
-  | .infallible _ | .failsWith _ _ | .noWait _ => some []
-  | _ => none
+def Msghdr.worldArgs (m : Msghdr) (fd flags : U64) : List U64 :=
+  let length := if m.name == 0#64 then 0#64 else m.nameSize
+  [fd, m.iov, m.iovlen, flags, m.name, length, m.control, m.controlSize]
 
-/-- Whether the call runs a locked instruction before it acts, which makes earlier stores of the
-caller reach memory. -/
-inductive Locking
-  /-- With several threads it does so before it acts or succeeds, mostly to count a reference to a
-  file or directory entry, or to lock the table of descriptors. -/
-  | always
-  | never
-  /-- As `always` if it sends its signal. It may succeed without sending. -/
-  | ifSent
-  /-- As `always`, unless the signal in argument 1 is zero. -/
-  | unlessProbe
-  /-- As `always`, also when the caller is the only thread (see `drainThenSend`). -/
-  | evenAlone
-  deriving DecidableEq
+def sendmsg (i : Nat) (fd a flags : U64) : M U64 := do
+  external i .sendmsg ((← pinMsghdr a).worldArgs fd flags)
 
-/-- A signal that a call may bring on its caller. -/
-inductive Raise
-  /-- No one is there to receive. -/
-  | sigpipe
-  /-- The same, unless argument 3 has `MSG_NOSIGNAL`. -/
-  | sigpipeUnlessQuiet
-  /-- A file would pass its limit. -/
-  | sigxfsz
-  /-- The signal in argument 1 may reach the caller's own process. -/
-  | sent
-  deriving DecidableEq
+/-- The model stores the time left after each message, and Linux after the last. So the time limit
+must lie outside the message and outside shared memory. -/
+def demandLimitApart (m : Msghdr) (a limit : U64) : M Unit := do
+  let parts : List Buffer := [⟨a, 64, .write⟩, ⟨m.iov, 16 * m.buffers.length, .read⟩,
+    ⟨m.name, m.nameSize.field 0 32, .write⟩, ⟨m.control, m.controlSize.toNat, .write⟩]
+  demand ((parts ++ m.buffers).all (disjointFrom limit 16) && !(← get).sharedAt limit.toNat 16)
 
-/-- Whether `execve` is to close a descriptor. -/
-inductive Mark
-  | no | yes
-  /-- If an argument, or the first word that it points to, has this flag. -/
-  | ifFlag (arg mask : Nat)
+/-- A call that starts again reads the header and the pairs again. -/
+def receiveOne (i : Nat) (call : Sysno) (fd a flags received limit : U64) : M U64 := do
+  let m ← pinMsghdr a
+  let nameSizeAt := if m.name == 0#64 then 0#64 else a + 8#64
+  let control : Buffer := ⟨m.control, m.controlSize.toNat, .write⟩
+  let apart := (control :: m.buffers).all (disjointFrom a 56)
+    && disjointFrom m.iov (16 * m.buffers.length) control
+  demand (apart && !(← get).sharedAt a.toNat 56)
+  when (limit != 0#64) (demandLimitApart m a limit)
+  external i call [fd, m.iov, m.iovlen, flags, m.name, nameSizeAt, m.control, m.controlSize,
+    a + 40#64, a + 48#64, received, limit]
 
-/-- The file behind a new descriptor. -/
-inductive NewFile
-  | other
-  | made (kind : FileKind) (access : Nat)
-  /-- An argument has the flags of `open`. -/
-  | opened (arg : Nat)
-  | pipeEnds
-  /-- That of argument 0. -/
-  | copy
-  /-- One that some process has. -/
-  | taken
+def recvmsg (i : Nat) (fd a flags : U64) : M U64 := receiveOne i .recvmsg fd a flags 0#64 0#64
 
-/-- What a call does with descriptors. -/
-inductive FdUse
-  /-- The row records no change. -/
-  | keeps
-  /-- As `keeps`, and it looks up no descriptors but its arguments. -/
-  | uses
-  /-- It moves bytes with one buffer. -/
-  | reads | writes
-  /-- As `reads`, with several buffers. -/
-  | scatters
-  /-- The result is a new descriptor. An argument may say where the search starts. -/
-  | returns (lowest : Option Nat) (file : NewFile) (mark : Mark)
-  /-- The buffer of an argument gets new ones. -/
-  | fills (arg count : Nat) (file : NewFile) (mark : Mark)
-  /-- New ones come in the control data at an argument. Its length is written two further on. -/
-  | receives (arg : Nat)
-  /-- The argument becomes a copy of argument 0, in place of any other with the number. -/
-  | replaces (arg : Nat) (mark : Mark)
-  /-- Those from one argument to another go. A single argument goes even on an error, but for a
-  refusal. -/
-  | closes (first last : Nat)
-  | marks (first last : Nat) (mark : Mark)
-  /-- The result shows the mark of argument 0, or how it was opened. -/
-  | getsMark | getsAccess
-  /-- The buffer of an argument gets the limit on new ones. -/
-  | getsLimit (arg : Nat)
-  /-- The input starts with a new limit. -/
-  | setsLimit
+/-- An error ends the call, which fails with it only if `done` is zero. -/
+abbrev endBatch (done : U64) (error : Errno) : M U64 :=
+  if done == 0#64 then fail error else pure done
 
-/-- One row of the table. The kernel ignores arguments after the listed ones. -/
-structure Signature where
-  call : Sysno
-  result : Result
-  params : List Param
-  locks : Locking
-  raises : List Raise
-  fds : FdUse
+/-- The number done in a batch of no messages. -/
+abbrev noMessages : U64 := ~~~0#64
 
-/-- How the argument is passed. -/
-def Param.core : Param → Param
-  | .optional p | .perhaps p | .checked _ p => p.core
-  | p => p
+/-- It has nulls for a header. `last` are the arguments after the control data. -/
+def emptyBatch (i : Nat) (call : Sysno) (fd flags : U64) (last : List U64) : M U64 :=
+  returnZero (void (external i call ([fd, 0#64, 0#64, flags, 0#64, 0#64, 0#64, 0#64] ++ last)))
 
-/-- The part of a register that the kernel looks at. -/
-def Param.truncate (word : U64) : Param → U64
-  | .int | .const _ | .flags _ | .descriptor _ _ => (word.zext 32).zext 64
-  | .checked _ p => p.truncate word
-  | _ => word
+def noTimeLeft (limit : U64) : M Bool :=
+  if limit == 0#64 then pure false else do return (← pinRead limit 16).all (· == 0#8)
 
-def Param.accepts (word : U64) : Param → Bool
-  | .const value => word.field 0 32 == value
-  | .flags mask => word.slice 0 32 &&& ~~~Bits.ofNat 32 mask == 0#32
-  | .null => word == 0#64
-  | .checked _ p => p.accepts word
-  | _ => true
+/-- Each header is followed by the number of bytes received. -/
+def receiveEach (i : Nat) (fd limit later flags a received : U64) : (left : Nat) → M U64
+  | .zero => pure received
+  | .succ left => do
+    pin (a + 56#64) 4
+    match ← (receiveOne i .recvmmsg fd a flags received limit).attempt with
+    | .error error => endBatch received error
+    | .ok result => do
+      store (a + 56#64) (result.slice 0 32).toBytes
+      match ← noTimeLeft limit with
+      | true => pure (received + 1#64)
+      | false => receiveEach i fd limit later later (a + 64#64) (received + 1#64) left
 
-namespace Signature
-open Param Extent Raise
+def recvmmsg (i : Nat) (fd a : U64) (count : Nat) (flags limit : U64) : M U64 := do
+  let first := flags &&& ~~~Bits.ofNat 64 MSG_WAITFORONE
+  let later := if first == flags then flags else first ||| Bits.ofNat 64 MSG_DONTWAIT
+  failIf (count == 0 && fd.bit 31 && flags == 0#64 && limit == 0#64) EBADF
+  if count == 0 then emptyBatch i .recvmmsg fd first [0#64, 0#64, noMessages, limit]
+  else receiveEach i fd limit later first a 0#64 count
 
-def locking (call : Sysno) (result : Result) (params : List Param) : Signature :=
-  ⟨call, result, params, .always, [], .keeps⟩
+/-- Each header is followed by the number of bytes sent. A short message usually ends the call. -/
+def sendEach (i : Nat) (fd flags a sent : U64) : (left : Nat) → M U64
+  | .zero => pure sent
+  | .succ left => do
+    let m ← pinMsghdr a
+    pin (a + 56#64) 4
+    let args := m.worldArgs fd (flags ||| (m.flags &&& Bits.ofNat 64 MSG_EOR))
+    match ← (external i .sendmmsg (args ++ [sent])).attempt with
+    | .error error => endBatch sent error
+    | .ok result => do
+      store (a + 56#64) (result.slice 0 32).toBytes
+      unpinReads
+      match (result.toNat == totalSize m.buffers) != (← chance .batchIrregular) with
+      | true => sendEach i fd flags (a + 64#64) (sent + 1#64) left
+      | false => pure (sent + 1#64)
 
-def lockingAlone (call : Sysno) (result : Result) (params : List Param) : Signature :=
-  ⟨call, result, params, .evenAlone, [], .keeps⟩
+def sendmmsg (i : Nat) (fd a : U64) (count : Nat) (flags : U64) : M U64 := do
+  failIf (count == 0 && fd.bit 31 && flags == 0#64) EBADF
+  if count == 0 then emptyBatch i .sendmmsg fd flags [noMessages]
+  else sendEach i fd flags a 0#64 (min count UIO_MAXIOV)
 
-def lockless (call : Sysno) (result : Result) (params : List Param) : Signature :=
-  ⟨call, result, params, .never, [], .keeps⟩
-
-def raising (c : Signature) (signals : List Raise) : Signature := { c with raises := signals }
-
-def onFds (c : Signature) (fds : FdUse) : Signature := { c with fds := fds }
-
-/-- It returns a new descriptor. -/
-def opening (call : Sysno) (new : NewFile) (mark : Mark) (params : List Param) : Signature :=
-  (lockingAlone call .small params).onFds (.returns none new mark)
-
-/-- The same for a file that Linux makes by itself. -/
-def making (call : Sysno) (new : NewFile) (mark : Mark) (params : List Param) : Signature :=
-  { opening call new mark params with result := .prompt .small }
-
-/-- Rows that do not say how a signal ends them are `prompt`. -/
-def prompts (rows : List Signature) : List Signature :=
-  rows.map fun c => if c.result.cutErrors.isSome then c else { c with result := c.result.prompt }
-
-def ifCloexec (arg : Nat) : Mark := .ifFlag arg O_CLOEXEC
-
-/-- It may extend a file, or copy one as an overlay file system does before a change. -/
-def mayGrowFile (call : Sysno) (result : Result) (params : List Param) : Signature :=
-  (locking call result params).raising [sigxfsz]
-
-/-- Linux finds and tests it before anything else. -/
-def fd (needs : FdNeed) : Param := descriptor needs true
-
-/-- Other errors may come first. -/
-def lateFd (needs : FdNeed) : Param := descriptor needs false
-
-def dirFd : Param := lateFd .start
-
-def socketFd : Param := fd (.ofKind .socket)
-
-/-- The number that `outSizedBy` reads. The kernel may replace it. -/
-def socklen : Param := inout (fixed 4)
-
-/-- `doSyscall` lets `socket` and `socketpair` of other families only fail. -/
-def socketFamilies : List Nat := [AF_UNIX, AF_INET, AF_INET6, AF_NETLINK, AF_PACKET, AF_VSOCK]
-
-def accepts (c : Signature) (number : Sysno) (words : List U64) : Bool :=
-  c.call == number && (c.params.zip words).all fun x => x.1.accepts x.2
-
-end Signature
 end X86.User.Linux

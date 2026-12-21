@@ -1,1 +1,10 @@
-λ A P. (n : ℕ) → (q : Path ℕ n n) → (a : A) → (x : E A n) → (hx : P n x) → PathP (i. P n (glue A n q a x i)) hx (coe 0 1 (w. P (q @ w) (fcoe 0 w (z. E A (q @ z)) x)) hx)
+-- expect: accept
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- An element of the line's start.
+
+data Id (A : Type 0) (a : A) : (b : A) → Type 0 where
+  refl : Id A a a
+
+ok : (A : Type 0) (a : A) → Id A a a
+ok = λ A a. fcoe 0 1 (z. Id A a a) refl

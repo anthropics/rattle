@@ -1,20 +1,22 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+//! Functions that call each other. Only the total ones have goals.
 
-from Prim.Native.Nat use ◌<◌
-from Rattle.mutual.crate.invariants use left-size
-from Rattle.mutual.crate.needs use left-needs, right-needs
-from std.Bool use Bool, true
-from std.Path use subst, sym, ◌≡◌
+pub fn ping(again: bool) -> bool {
+    if again { pong(false) } else { true }
+}
 
-is_larger : {again : Bool} → again ≡ true → 0 < left-size again
-is_larger is_true = subst (λ again. 0 < left-size again) (sym is_true) omega
+pub fn pong(again: bool) -> bool {
+    if again { ping(false) } else { false }
+}
 
-pub left {𝓁} : left-needs {𝓁}
-left = record { right-smaller = λ known _. is_larger known.if-again.is }
+#[total]
+pub fn left(again: bool) -> bool {
+    if again { right(false) } else { true }
+}
 
-pub right {𝓁} : right-needs {𝓁}
-right = record { left-smaller = λ known _. is_larger known.if-again.is }
+#[total]
+pub fn right(again: bool) -> bool {
+    if again { left(false) } else { false }
+}

@@ -2,141 +2,102 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Arith.Extended
+public import X86.Arith.Packed
+public import X86.Syntax.LaneSize
+public import X86.Syntax.VecShape
 
-/-! Transcendental functions, to a relative error near 2 ^ -120. Sums are in fixed point. -/
+/-! Results of shuffles, blends and packs. -/
 
 @[expose] public section
 namespace X86.Insn
-namespace Series
-open Extended (one)
+variable {n m : Nat}
 
-/-- The number one, in fixed point. -/
-def unit : Nat := 2 ^ 160
+def packBlock (sign : Sign) (size : PackSize) (a b : Bits n) : Bits n :=
+  Bits.ofLanes n size.narrow.bits fun i =>
+    sign.saturate size.narrow.bits (Bits.toInt (Bits.lane (b ++ a) size.wide.bits i))
 
-/-- The series that starts at one and whose term `k + 1` is term `k` times `± x * p k / q k`. -/
-def sum (negative : Bool) (x : Nat) (p q : Nat → Nat) : Nat :=
-  let step := fun k rest =>
-    let term := x * rest * p k / (unit * q k)
-    if negative then unit - term else unit + term
-  (List.range 128).foldr step unit
+def unpackBlock (half : Half) (w : Nat) (a b : Bits n) : Bits n :=
+  Bits.ofLanes n w fun i =>
+    Bits.lane (if i % 2 == 0 then a else b) w ((half.index * (n / w) + i) / 2)
 
-/-- `artanh z / z`, for `z = a / b` up to a third. -/
-def artanhOver (a b : Nat) : Nat :=
-  sum false (a * a * unit / (b * b)) (fun k => 2 * k + 1) (fun k => 2 * k + 3)
+/-- In each group of two or four lanes, the low half comes from `a` and the high half from `b`.
+Successive fields of `control` number the lanes taken. -/
+def shuffleGroups (w group : Nat) (control : Byte) (a b : Bits n) : Bits n :=
+  let half := group / 2
+  Bits.ofLanes n w fun i =>
+    Bits.lane (if i % group <ᵇ half then a else b) w
+      (i / group * group + control.field (half * i % 8) half)
 
-/-- `arctan z * (1 + z ^ 2) / z`, for `z = a / b` up to one. -/
-def arctanOver (a b : Nat) : Nat :=
-  sum false (a * a * unit / (a * a + b * b)) (fun k => 2 * k + 2) (fun k => 2 * k + 3)
+def shuffleWords (half : Half) (control : Byte) (x : Bits n) : Bits n :=
+  let words := x.lane 64 half.index
+  setLanes x [(half.index, shuffleGroups 16 4 control words words)]
 
-def ln2 : Nat := 2 * artanhOver 1 3 / 3
+def ShuffleOp.apply (control : Byte) (x : Bits n) : ShuffleOp → Bits n
+  | .pshuflw => mapLanes (blockBits n) (shuffleWords .low control) x
+  | .pshufhw => mapLanes (blockBits n) (shuffleWords .high control) x
+  | .pshufd | .vpermilps => shuffleGroups 32 4 control x x
+  | .vpermilpd => shuffleGroups 64 2 control x x
+  | .vpermq | .vpermpd => shuffleGroups 64 4 control x x
 
-def ln10 : Nat := 3 * ln2 + 2 * artanhOver 1 9 / 9
+/-- Four bits of `control` per block: a block of either source, or zero. -/
+def chooseBlocks (control : Byte) (a b : Bits 256) : Bits 256 :=
+  Bits.ofLanes 256 128 fun i =>
+    if control.bit (4 * i + 3) then 0#128 else Bits.lane (b ++ a) 128 (control.field (4 * i) 2)
 
-def pi : Nat := 2 * arctanOver 1 1
+def blendLanes (w : Nat) (takeRight : Nat → Bool) (a b : Bits n) : Bits n :=
+  Bits.ofLanes n w fun i => Bits.lane (if takeRight i then b else a) w i
 
-/-- `y * log2 (a / b)`. -/
-def timesLog2 (y : FloatValue) (a b : Nat) : ExactResult :=
-  let high := max a b
-  let whole := Nat.log2 (high / min a b)
-  let low := min a b * 2 ^ whole
-  let top := whole * ln2 * (high + low) + 2 * (high - low) * artanhOver (high - low) (high + low)
-  Ieee.scale one (ln2 * (high + low)) (Ieee.mul Extended.format y (.finite (a <ᵇ b) top))
+def laneSign (w : Nat) (x : Bits n) (i : Nat) : Bool := Bits.msb (x.lane w i)
 
-def fyl2x : (x y : FloatValue) → ExactResult
-  | .finite s u, y =>
-    if u == 0 then Ieee.div Extended.format y (.finite true 0)
-    else if s then .invalid
-    else timesLog2 y u one
-  | .infinity false, y => Ieee.mul Extended.format y (.infinity false)
-  | _, _ => .invalid
+/-- Indices wrap at the size of the table. -/
+def pickLanes (w : Nat) (table : Bits m) (indices : Bits n) : Bits n :=
+  mapLanes w (fun k => table.lane w (k.toNat % (m / w))) indices
 
-def fyl2xp1 : (x y : FloatValue) → ExactResult
-  | .finite s u, y =>
-    if u == 0 then Ieee.mul Extended.format y (.finite s 0)
-    else timesLog2 y (if s then one - u else one + u) one
-  | _, _ => .invalid
+def VpermOp.apply (w : Nat) (old a b : Bits n) : VpermOp → Bits n
+  | .vperm => pickLanes w b a
+  | .vpermi2 => pickLanes w (b ++ a) old
+  | .vpermt2 => pickLanes w (b ++ old) a
 
-def f2xm1 : FloatValue → ExactResult
-  | .finite s u =>
-    if u == one then .ratio s one (1 + s.toNat)
-    else .ratio s (u * ln2 * sum s (u * ln2 / one) (fun _ => 1) (fun k => k + 2)) (unit * unit)
-  | _ => .invalid
+/-- A negative index gives zero. -/
+def shuffleBytes (table indices : Bits n) : Bits n :=
+  blendLanes 8 (laneSign 8 indices) (zipLanes (blockBits n) (pickLanes 8) table indices) 0#n
 
-/-- The angle of the point with coordinates `± x` and `± y`. -/
-def angle (left below : Bool) (x y : Nat) : ExactResult :=
-  let norm := max 1 (x * x + y * y)
-  let small := x * y * arctanOver (min x y) (max x y)
-  let acute := if y ≤ᵇ x then small else pi * norm / 2 - small
-  .ratio below ((if left then pi * norm - acute else acute) * one) (norm * unit)
+/-- A 64-bit index starts at bit 1. -/
+def pickInBlocks (table indices : Bits n) : Size32Up → Bits n
+  | .b32 => zipLanes 128 (pickLanes 32) table indices
+  | .b64 => zipLanes 128 (pickLanes 64) table (indices >>> 1)
 
-def fpatan : (x y : FloatValue) → ExactResult
-  | .finite s x, .finite t y => angle s t x y
-  | .infinity s, .finite t _ => angle s t 1 0
-  | .finite s _, .infinity t => angle s t 0 1
-  | .infinity s, .infinity t => angle s t 1 1
-  | _, _ => .invalid
+/-- The bytes of `x` that start at the given bit positions, wrapping at the top. -/
+def bytesAt (positions x : Bits 64) : Bits 64 :=
+  mapLanes 8 (fun k => Bits.slice (x ++ x) (k.toNat % 64) 8) positions
 
-/-- A right angle as argument reduction has it: π is cut to 66 bits. SDM 1 8.3.8. -/
-def rightAngle : Nat := pi * 2 ^ 64 / unit * one / 2 ^ 65
+def alignRight (start : Nat) (high low : Bits n) : Bits n := Bits.slice (high ++ low) start n
 
-/-- The sine of `x / one` plus `turns` right angles, multiplied by `unit`. A tiny square is kept
-above zero, so that the result falls on the right side of `x` or of one. -/
-def sine (turns x : Nat) : FloatValue :=
-  let q := Ieee.roundDiv .nearest false x rightAngle
-  let r := Extended.distance x (q * rightAngle)
-  let square := r * r * unit / (one * one) + 24 * min r 1
-  let flipped := 2 ≤ᵇ (q + turns) % 4
-  if (q + turns) % 2 == 1 then
-    .finite flipped (one * sum true square (fun _ => 1) fun k => (2 * k + 1) * (2 * k + 2))
-  else
-    .finite (flipped != (x <ᵇ q * rightAngle))
-      (r * sum true square (fun _ => 1) fun k => (2 * k + 2) * (2 * k + 3))
+def Direction.shift (x : Bits n) (k : Nat) : Direction → Bits n
+  | .left => x <<< k
+  | .right => x >>> k
 
-def signed (negative : Bool) (v : FloatValue) : FloatValue := if negative then Ieee.negate v else v
+def replicate (n : Nat) (x : Bits m) : Bits n := Bits.ofLanes n m fun _ => x
 
-def sin : FloatValue → ExactResult
-  | .finite s u => Ieee.scale 1 unit (Ieee.exactly (signed s (sine 0 u)))
-  | _ => .invalid
+/-- The given lanes of `x`, written over the lowest lanes of `rest`. -/
+def compressLanes (w : Nat) (lanes : List Nat) (rest x : Bits n) : Bits n :=
+  setLanes rest (lanes.zipIdx.map fun l => (l.2, x.lane w l.1))
 
-def cos : FloatValue → ExactResult
-  | .finite _ u => Ieee.scale 1 unit (Ieee.exactly (sine 1 u))
-  | _ => .invalid
+/-- The lowest lanes of `x`, moved to the given lanes. -/
+def expandLanes (w : Nat) (lanes : List Nat) (x : Bits n) : Bits n :=
+  setLanes 0#n (lanes.zipIdx.map fun l => (l.1, x.lane w l.2))
 
-def tan : FloatValue → ExactResult
-  | .finite s u => Ieee.div Extended.format (signed s (sine 0 u)) (sine 1 u)
-  | _ => .invalid
+/-- One lane of each pair, copied to both. -/
+def duplicate (w : Nat) (half : Half) (x : Bits n) : Bits n :=
+  Bits.ofLanes n w fun i => x.lane w (i / 2 * 2 + half.index)
 
-/-! Below, `x` is the exact magnitude and `eighth` an eighth of a unit in its last place. -/
+/-- In each 128 bits, the even or odd lanes of `x` followed by those of `y`. -/
+def alternateLanes (w parity : Nat) (x y : Bits n) : Bits n :=
+  Bits.ofLanes n 128 fun b =>
+    Bits.ofLanes 128 w fun i => Bits.lane (y.lane 128 b ++ x.lane 128 b) w (2 * i + parity)
 
-/-- Rounded to a full significand, `n` eighths are within `bound / 20` units of `x`, except where a
-small error crosses a power of two. -/
-def bounded (mode : RoundMode) (negative : Bool) (bound x eighth n : Nat) : Bool :=
-  let grid := 2 ^ Ieee.excess Extended.format n 1
-  let rounded := Extended.distance (Ieee.roundDiv mode negative n grid * grid * eighth) x
-  20 * min rounded (Extended.distance (n * eighth) x + 7 * eighth) <ᵇ bound * 8 * eighth
+/-- Zero the lanes of each 128 bits that are not selected. -/
+def keepLanes (w : Nat) (selected : Bits 4) (x : Bits n) : Bits n :=
+  Bits.ofLanes n w fun i => if Bits.bit selected (i % (128 / w)) then x.lane w i else 0#w
 
-/-- The quarter around `n` eighths is within `slack / 2 ^ 68` of `x`, relatively. If `x` fits a
-significand, the quarter touches it and is not above the `best` one. -/
-def close (x eighth best n slack : Nat) : Bool :=
-  let gap := Extended.distance (n * eighth) x - eighth
-  if x % (8 * eighth) == 0 then gap == 0 && n ≤ᵇ best else 2 ^ 68 * gap <ᵇ slack * x
-
-/-- What a processor may compute in place of a number other than zero, before it rounds: the middle
-of a quarter of a unit in the last place, `step` quarters away. -/
-def near (mode : RoundMode) (bound : Nat) (slack : Option Nat) (step : Int) :
-    ExactResult → Option ExactResult
-  | .ratio s a b =>
-    let shift := 2 ^ (Nat.log2 b + 64)
-    let place := 2 ^ Ieee.excess Extended.format (a * shift) b
-    let quarter := (4 * a * shift - (Ieee.away s mode).toNat) / (b * place)
-    let n := 2 * Int.toNat (Int.ofNat quarter + step) + 1
-    let x := 8 * a * shift
-    let tight := slack.all (close x (b * place) (2 * quarter + 1) n)
-    if a != 0 && bounded mode s bound x (b * place) n && tight then
-      some (.ratio s (n * place) (8 * shift))
-    else none
-  | _ => none
-
-end Series
 end X86.Insn

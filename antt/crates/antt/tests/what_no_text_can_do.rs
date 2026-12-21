@@ -1,69 +1,57 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A caller of the Rust API (`docs/kernel/interface.md`) can do what no text can: hand a door (an entry point that
-//! admits a declaration) a level that no text spells. The door has to refuse.
+//! Cost guard: a scrutinee, a motive and an argument of a recursive call that name a chain of `let`s, each used twice. The compiler of matches puts what the author wrote into its term as it was
+//! elaborated, and writes the value of a `let` around the match as the `let`'s variable. Read back as a tree, each text doubles with each `let`.
+//!
+//! The text at twenty-four `let`s is made here from the fixture's, which has ten: a program that sweeps the fixtures may read a text as a tree.
 
-use antt_elab::session::kernel::judged;
-use antt_terms::data::{DataSig, SortSig};
-use antt_terms::level::{Level, LevelParam};
-use antt_terms::record::RecordSig;
-use antt_terms::syntax::Tm;
-use antt_terms::{Error, ErrorKind, Globals};
+use std::path::Path;
 
-/// `u ⊔ v` in a declaration over `u` alone: in `t : Type ((u ⊔ v) + 1) = Type (u ⊔ v)`, and as the
-/// universe that a record and a data declaration state for themselves. Every level is to be in scope
-/// (`docs/kernel/interface.md`, "The scope pass"). A text cannot say it, since its reader knows no
-/// level name that is not declared. Over both `u` and `v` each is admitted.
+const IN_THE_FIXTURE: usize = 10;
+const HERE: usize = 24;
+
+/// The fixture's text with each chain of `let`s continued to [`HERE`].
+fn longer(fixture: &str) -> String {
+    let name = |k: usize| format!("a{k}");
+    let (last, before) = (name(IN_THE_FIXTURE), name(IN_THE_FIXTURE - 1));
+    let mut text = String::new();
+    for line in fixture.lines() {
+        if line.starts_with(&format!("  let {last} :")) {
+            for k in IN_THE_FIXTURE..=HERE {
+                let renamed = line.replace(&before, "BEFORE").replace(&last, &name(k));
+                text.push_str(&renamed.replace("BEFORE", &name(k - 1)));
+                text.push('\n');
+            }
+        } else {
+            text.push_str(&line.replace(&last, &name(HERE)));
+            text.push('\n');
+        }
+    }
+    text
+}
+
 #[test]
-fn a_level_over_a_parameter_that_the_declaration_lacks_is_refused() {
-    let u_or_v = || Level::param(LevelParam(0), 0).max(&Level::param(LevelParam(1), 0));
-    let names = |over: &[&str]| over.iter().map(|&name| name.to_string()).collect();
-    let definition = |over: &[&str]| {
-        let mut g = judged(Globals::on(antt_terms::StackBudget::UNLIMITED));
-        let ts = g.terms();
-        let above = ts.add(Tm::Type(ts.level(u_or_v().plus(1).expect("a small level"))));
-        let universe = ts.add(Tm::Type(ts.level(u_or_v())));
-        g.add_definition("t", over, above, universe).map(drop)
-    };
-    let record = |over: &[&str]| {
-        let sig = RecordSig {
-            name: "R".into(),
-            level_names: names(over),
-            level: u_or_v(),
-            params: vec![],
-            fields: vec![],
-        };
-        judged(Globals::on(antt_terms::StackBudget::UNLIMITED))
-            .add_record(&sig)
-            .map(drop)
-    };
-    let data = |over: &[&str]| {
-        let sort = SortSig {
-            name: "D".into(),
-            indices: vec![],
-        };
-        let sig = DataSig {
-            level_names: names(over),
-            level: u_or_v(),
-            params: vec![],
-            sorts: vec![sort],
-            cons: vec![],
-        };
-        judged(Globals::on(antt_terms::StackBudget::UNLIMITED))
-            .add_data(&sig)
-            .map(drop)
-    };
-    let hold = |what: &str, over_u: Result<(), Error>, over_both: Result<(), Error>| {
-        match over_u {
-            Ok(()) => panic!("{what} over u alone was admitted"),
-            Err(e) => assert_eq!(e.kind, ErrorKind::LevelScope, "{what} over u alone: {e}"),
+fn a_chain_of_lets_is_not_written_out_by_the_compiler_of_matches() {
+    antt_terms::with_large_stack(|stack| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/surface/accept/clauses/WhatTheAuthorWroteKeepsItsLets.antt")
+            .canonicalize()
+            .expect("the fixture beside crates/");
+        let src = longer(&std::fs::read_to_string(&path).expect("readable"));
+        let opts = antt_elab::session::CheckOptions::on(stack);
+        let checked = antt_elab::session::check_path(&path, &src, opts);
+        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+        assert_eq!(checked.decls.len(), 14, "four data types and ten functions");
+        for d in &checked.decls {
+            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
+            let (name, elaboration, kernel) = (&d.name, d.steps.elaboration, d.steps.kernel);
+            eprintln!("`{name}`: {elaboration} elaboration steps, {kernel} kernel steps");
+            // (2²⁴ is some 16 million)
+            assert!(
+                elaboration <= 100_000 && kernel <= 100_000,
+                "`{name}` took {elaboration} elaboration steps and {kernel} kernel steps (bound 100,000 for each): a chain of `let`s was probably written out as a tree"
+            );
         }
-        if let Err(e) = over_both {
-            panic!("{what} over u and v was refused: {e}");
-        }
-    };
-    hold("a definition", definition(&["u"]), definition(&["u", "v"]));
-    hold("a record", record(&["u"]), record(&["u", "v"]));
-    hold("a data declaration", data(&["u"]), data(&["u", "v"]));
+    });
 }

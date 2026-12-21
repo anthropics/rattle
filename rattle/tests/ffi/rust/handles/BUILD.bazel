@@ -1,19 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("@rules_rust//rust:defs.bzl", "rust_library")
-load("//tests:defs.bzl", "program_test")
+#[derive(Default)]
+pub struct Text(String);
 
-rust_library(
-    name = "code",
-    srcs = ["code.rs"],
-    edition = "2024",
-)
+impl Text {
+    pub fn push(&mut self, more: &str) {
+        self.0.push_str(more)
+    }
 
-program_test(
-    name = "handles",
-    axioms = ["handles"],
-    interpret = False,
-    rust_deps = [":code"],
-    status = 42,
-)
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}

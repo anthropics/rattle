@@ -1,504 +1,345 @@
--- Copyright (c) 2019 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2022 Henrik Böving. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Simon Hudon, Edward Ayers, Eric Wieser
+-- Authors: Henrik Böving
 -- Modified by Anthropic, 2026-12-13
 --
--- # Writer monads
+-- # Rand Monad and Random Class
 --
--- This file introduces monads for managing immutable, appendable state.
--- Common applications are logging monads where the monad logs messages as the
--- computation progresses.
+-- This module provides tools for formulating computations guided by randomness and for
+-- defining objects that can be created randomly.
+--
+-- ## Main definitions
+--
+-- * `RandT` and `RandGt` monad transformers for computations guided by randomness;
+-- * `Rand` and `RandG` monads as special cases of the above
+-- * `Random` class for objects that can be generated randomly;
+--   * `random` to generate one object;
+-- * `BoundedRandom` class for objects that can be generated randomly inside a range;
+--   * `random_r` to generate one object inside a range;
 --
 -- ## References
--- - https://hackage.haskell.org/package/mtl-2.2.1/docs/Control-Monad-Writer-Class.html
--- - [Original Mark P Jones article introducing
---   `Writer`](https://web.cecs.pdx.edu/~mpj/pubs/springschool.html)
+--
+-- * Similar library in Haskell: https://hackage.haskell.org/package/MonadRandom
 
-from mathlib.Base.Notation use Unwrap, Wrap
-from mathlib.Base.Std.Equivs use equiv_inv, equiv_left, equiv_right
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Control.Basic use MonadControl
+from mathlib.Algebra.Arithmetic.FinPackage use linear_order_package
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use
+    Std-LinearOrderPackage-to_linear_preorder_package, Std-LinearPreorderPackage-to_preorder_package
+from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
+from mathlib.Base.Std.Lifts use ULift
+from mathlib.Control.ULiftable use ULiftable
+use mathlib.Control.ULiftable.ULiftable
 from mathlib.Core.Control.Id use Id'
-from mathlib.Core.Control.Lawful.Basic use
-    LawfulApplicative-to_lawful_functor, LawfulMonad, LawfulMonad-to_lawful_applicative,
-    bind-map_left, id-map', map-bind
-use mathlib.Core.Control.Lawful.Basic.LawfulApplicative
-use mathlib.Core.Control.Lawful.Basic.LawfulMonad
-from mathlib.Core.Control.State use StateT, StateT-monad_lift
-from mathlib.Core.Prelude use
-    Applicative-to_functor, Monad, Monad-to_applicative, MonadExcept-throw, MonadExcept-try_catch,
-    MonadExceptOf, MonadFunctor, MonadLift, MonadLiftT, PUnit-coded, ReaderT, ReaderT-monad_lift,
-    id, lift_m, monad_except_of_monad_except_of, monad_functor_refl,
-    monad_functor_t_of_monad_functor, monad_lift_t, monad_lift_t_of_monad_lift, monad_map, pure⟨◌⟩,
-    ◌<$>⟨◌⟩◌, ◌>>=⟨◌⟩◌, （◌，◌）
-use mathlib.Core.Prelude.PUnit
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, mul-one, mul_assoc, one-mul
+from mathlib.Core.Control.State use StateT
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Core.Data.Order.PackageFactories use Std-PreorderPackage-to_beq
+from mathlib.Core.Data.Random use
+    RandomGen, RandomGen-coded, RandomGen-next, RandomGen-range, RandomGen-split, StdGen,
+    StdGen-coded, rand_nat
+use mathlib.Core.Data.Random.RandomGen
+use mathlib.Core.Prelude.And
+use mathlib.Core.Prelude.Subtype
+from mathlib.Data.Int.Order.Basic use Int-preorder
+from mathlib.Instances.Parts.Data use basics, naturals, orders
+from mathlib.Order.Fin.Basic use Fin-partial_order
+from mathlib.Order.ULift use ULift-preorder
+from mathlib.Prelude.Algebra use Fin-has_of_nat, Int-has_add, Int-has_sub, ↑ℤ◌
 from mathlib.Prelude.Base use
-    Append, Coded, EmptyCollection, PUnit, U, U-coded, ap, codes, in_all, in_eq, out_eq, refl,
-    Π_coded, Σ_coded, ∅, 𝟙, ◌*◌, ◌++◌, ◌↔◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-
-mod Lean where
-  pub mod Functor where
-    pub from mathlib.Core.Control.Lawful.Basic.Lean.Functor use map-map
-    pub from mathlib.Core.Prelude.Lean.Functor use of_defaults
-
+    #', Bool, Coded, Fin, Subtype, U, codes, enc, in_and, out_and, ℕ, ℤ, ↔_mpr, ◌+◌, ◌-◌, ◌∧ᵖ◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    Monad, MonadLift, MonadLiftT, MonadState-get, MonadStateOf-set, Preorder, le_of_eq, lift_m,
+    monad_lift_t, monad_lift_t_of_monad_lift, monad_state_of_monad_state_of, pure⟨◌⟩, ◌==◌,
+    ◌>>=⟨◌⟩◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use of_nat
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use le_def
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntOrder use
+      add-le_of_le-sub_right, le-add_of_nonneg_left, le_trans, nat_abs_of_nonneg, nat_cast_nonneg,
+      of_nat-le, sub_nonneg_of_le
+  pub from mathlib.Base.Int.Int use nat_abs
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right, le_of_lt-add-one
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-le_of_le-sub'
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_of_le_of_lt, zero-le
 mod Prod where
   pub from mathlib.Core.Core.Prod use map
   pub from mathlib.Base.Data.Prod use coded
+mod StateT where
+  pub from mathlib.Control.ULiftable.StateT use uliftable
+  pub from mathlib.Core.Control.State.StateT use coded, monad, monad_state_of
+mod ULift where
+  pub from mathlib.Core.Prelude.ULift use coded, up
+  pub from mathlib.Order.ULift.ULift use down-le, up-le
 
--- Adds a writable output of type `ω` to a monad.
---
--- The instances on this type assume that either `Monoid ω` or
--- `⦃_ : EmptyCollection ω⦄ ⦃_ : Append ω⦄`.
---
--- Use `WriterT.run` to obtain the final value of this output.
-unfoldable pub WriterT {ℓ κ} :
-    (ω : Type ℓ) ⦃cω : Coded ω⦄ (M : U {ℓ} → Type κ) (α : Type ℓ) ⦃cα : Coded α⦄ → Type κ
-WriterT ω M α = M ⟨ α × ω ⟩
+-- A monad transformer to generate random objects using the generic generator type `g`
+abbrev pub RandGt {ℓ κ} :
+    (g : Type 0) ⦃cg : Coded g⦄ (m : U {ℓ} → Type κ) (α : Type ℓ) ⦃cα : Coded α⦄ → Type (ℓ ⊔ κ)
+RandGt g m α = StateT (ULift g) m α
 
-pub mod WriterT where
-  instance unfoldable abbrev pub coded {ℓ κ} :
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {α : Type ℓ}
+pub mod RandGt where
+  abbrev pub coded {ℓ κ} :
+      {g : Type 0} ⦃cg : Coded g⦄ {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type ℓ}
       ⦃cα : Coded α⦄
-      → Coded (WriterT ω M α)
-  unfolding WriterT
-  coded {ω} ⦃cM⦄ {α} = cM ⟨ α × ω ⟩
+      → Coded (RandGt g m α)
+  coded {m} = StateT.coded {m = m}
 
-unfoldable pub from WriterT use coded as WriterT-coded
+-- A monad to generate random objects using the generator type `g`.
+abbrev pub RandG {ℓ} : (g : Type 0) ⦃cg : Coded g⦄ (α : Type ℓ) ⦃cα : Coded α⦄ → Type ℓ
+RandG g α = RandGt g (λ α. Id' α.carrier) α
 
-abbrev pub Writer {ℓ} : (ω : Type ℓ) ⦃cω : Coded ω⦄ (α : Type ℓ) ⦃cα : Coded α⦄ → Type ℓ
-Writer ω α = WriterT ω (λ α. Id' α.carrier) α
+pub mod RandG where
+  abbrev pub coded {ℓ} : {g : Type 0} ⦃cg : Coded g⦄ {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (RandG g α)
+  coded {α} = RandGt.coded {m = λ α. Id' α.carrier} ⦃cm = λ α. α.coded⦄
 
-pub mod Writer where
-  abbrev pub coded {ℓ} :
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Writer ω α)
-  coded = WriterT.coded ⦃cM = λ α. α.coded⦄
+-- A monad transformer to generate random objects using the generator type `StdGen`. `RandT m α`
+-- should be thought of a random value in `m α`.
+abbrev pub RandT {ℓ κ} : (m : U {ℓ} → Type κ) (α : Type ℓ) ⦃cα : Coded α⦄ → Type (ℓ ⊔ κ)
+RandT m α = RandGt StdGen m α
 
-pub record MonadWriter {ℓ κ} (ω : Type ℓ) ⦃cω : Coded ω⦄ (M : U {ℓ} → Type κ)
-    : Type ((ℓ + 1) ⊔ κ) where
-  -- Emit an output `w`.
-  pub tell : ω → M ⟨ PUnit {ℓ} ⟩
-  -- Capture the output produced by `f`, without intercepting.
-  pub listen : (α : U {ℓ}) → let instance cα = α.coded in M α → M ⟨ α.carrier × ω ⟩
-  -- Buffer the output produced by `f` as `w`, then emit the second component of the result of `f`,
-  -- applied to `w`, in its place.
-  pub pass : (α : U {ℓ}) → let instance cα = α.coded in M ⟨ α.carrier × (ω → ω) ⟩ → M α
+pub mod RandT where
+  abbrev pub coded {ℓ κ} :
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      → Coded (RandT m α)
+  coded {m} = RandGt.coded {m = m}
 
-pub mod MonadWriter where
+-- A monad to generate random objects using the generator type `StdGen`.
+abbrev pub Rand {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Type ℓ
+Rand α = RandG StdGen α
+
+pub mod Rand where
+  abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Rand α)
+  coded = RandG.coded
+
+pub mod RandGt where
+  abbrev pub monad_lift_t {ℓ κ μ} :
+      {m : U {ℓ} → Type κ} {n : U {ℓ} → Type μ} {g : Type 0} ⦃cg : Coded g⦄ ⦃mlmn : MonadLift m n⦄
+      → MonadLiftT
+          (λ a. RandGt g m a.carrier ⦃cα = a.coded⦄)
+          λ a. RandGt g n a.carrier ⦃cα = a.coded⦄
+  monad_lift_t {m} {n} {g} = record {
+    monad_lift = λ α x s.
+        lift_m ⦃i = monad_lift_t_of_monad_lift m m n⦄
+          ⦃cα = Prod.coded α.carrier ⦃cα = α.coded⦄ (ULift g)⦄ (x s);
+  }
+
+-- `Random m α` gives us machinery to generate values of type `α` in the monad `m`.
+--
+-- Note that `m` is a parameter as some types may only be sampleable with access to a certain monad.
+pub record Random {ℓ κ} (m : U {ℓ} → Type κ) (α : Type ℓ) ⦃cα : Coded α⦄ : Type (ℓ ⊔ κ ⊔ 1) where
+  -- Sample an element of this type from the provided generator.
+  pub random : (g : U {0}) → RandomGen g.carrier → RandGt g.carrier ⦃cg = g.coded⦄ m α
+
+pub mod Random where
   instance pub coded {ℓ κ} :
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄
-      → Coded (MonadWriter ω M)
-  coded = hlevel (codes, PUnit.coded)
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      → Coded (Random m α)
+  coded = hlevel (codes, ULift.coded, RandomGen.coded)
 
-pub from MonadWriter use coded as MonadWriter-coded
+pub from Random use coded as Random-coded
 
-mod _ {ℓ κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ {M : U {ℓ} → Type κ} ⦃i : MonadWriter ω M⦄ where
-  abbrev pub MonadWriter-tell : (w : ω) → M ⟨ PUnit ⟩
-  MonadWriter-tell w = i.tell w
+abbrev pub Random-random {ℓ κ} :
+    {m : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Random m α⦄ {g : Type 0} ⦃cg : Coded g⦄
+    ⦃rgg : RandomGen g⦄
+    → RandGt g m α
+Random-random ⦃i⦄ {g} ⦃rgg⦄ = i.random ⟨ g ⟩ rgg
 
-  abbrev pub MonadWriter-listen : {α : Type ℓ} ⦃cα : Coded α⦄ (f : M ⟨ α ⟩) → M ⟨ α × ω ⟩
-  MonadWriter-listen {α} f = i.listen ⟨ α ⟩ f
+-- `BoundedRandom m α` gives us machinery to generate values of type `α` between certain bounds in
+-- the monad `m`.
+pub record BoundedRandom {ℓ κ} (m : U {ℓ} → Type κ) (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+    : Type (ℓ ⊔ κ ⊔ 1) where
+  -- Sample a bounded element of this type from the provided generator.
+  pub random_r : (g : U {0}) (lo hi : α)
+      → lo ≤ hi
+      → RandomGen g.carrier
+      → RandGt g.carrier ⦃cg = g.coded⦄ m (Subtype λ (a : α). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi)
 
-  abbrev pub MonadWriter-pass : {α : Type ℓ} ⦃cα : Coded α⦄ (f : M ⟨ α × (ω → ω) ⟩) → M ⟨ α ⟩
-  MonadWriter-pass {α} f = i.pass ⟨ α ⟩ f
+pub mod BoundedRandom where
+  instance pub coded {ℓ κ} :
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
+      ⦃oα : Preorder α⦄
+      → Coded (BoundedRandom m α)
+  coded = hlevel (codes, Subtype.coded, ULift.coded, RandomGen.coded)
 
-pub mod ReaderT where
-  abbrev pub monad_writer {ℓ κ} :
-      {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ {ρ : Type ℓ} ⦃mwωM : MonadWriter ω M⦄
-      → MonadWriter ω λ a. ReaderT ρ M a.carrier ⦃cα = a.coded⦄
-  monad_writer {M} {ρ} ⦃mwωM⦄ = record {
-    tell = λ w.
-        lift_m ⦃i = monad_lift_t_of_monad_lift M M λ a. ReaderT ρ M a.carrier ⦃cα = a.coded⦄⦄
-          (MonadWriter-tell {M = M} w);
-    listen = λ α x r. MonadWriter-listen ⦃i = mwωM⦄ ⦃cα = α.coded⦄ (x r);
-    pass = λ α x r. MonadWriter-pass ⦃i = mwωM⦄ ⦃cα = α.coded⦄ (x r);
+pub from BoundedRandom use coded as BoundedRandom-coded
+
+abbrev pub BoundedRandom-random_r {ℓ κ} :
+    {m : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃i : BoundedRandom m α⦄
+    {g : Type 0} ⦃cg : Coded g⦄ (lo hi : α) (h : lo ≤ hi) ⦃rgg : RandomGen g⦄
+    → RandGt g m (Subtype λ (a : α). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi)
+BoundedRandom-random_r ⦃i⦄ {g} lo hi h ⦃rgg⦄ = i.random_r ⟨ g ⟩ lo hi h rgg
+
+pub mod Rand where
+  -- Generate a random `ℕ`.
+  unfoldable pub next {ℓ} :
+      {g : Type 0} ⦃cg : Coded g⦄ {m : U {0} → Type ℓ} ⦃rgg : RandomGen g⦄ ⦃monadm : Monad m⦄
+      → RandGt g m ℕ
+  next {g} {m} =
+      let instance imonadm = StateT.monad_state_of {σ = ULift g} {m = m} in
+      ◌>>=⟨◌⟩◌ (MonadState-get {m = λ a. let instance ca = a.coded in RandGt g m a.carrier})
+        (StateT.monad {m = m}).to_bind
+        λ (x : ULift g).
+          let rng : g = x.lower in
+          ◌>>=⟨◌⟩◌
+            (MonadStateOf-set {m = λ a. let instance ca = a.coded in RandGt g m a.carrier}
+              (ULift.up (RandomGen-next rng).1))
+            (StateT.monad {m = m}).to_bind
+            λ (_ : Unit). pure⟨ (StateT.monad {m = m}).to_pure ⟩ (RandomGen-next rng).0
+
+  -- Create a new random number generator distinct from the one stored in the state.
+  unfoldable pub split {ℓ} :
+      {m : U {0} → Type ℓ} {g : Type 0} ⦃cg : Coded g⦄ ⦃rgg : RandomGen g⦄ ⦃monadm : Monad m⦄
+      → RandGt g m g
+  split {m} {g} =
+      let instance imonadm = StateT.monad_state_of {σ = ULift g} {m = m} in
+      ◌>>=⟨◌⟩◌ (MonadState-get {m = λ a. let instance ca = a.coded in RandGt g m a.carrier})
+        (StateT.monad {m = m}).to_bind
+        λ (x : ULift g).
+          let rng : g = x.lower in
+          ◌>>=⟨◌⟩◌
+            (MonadStateOf-set {m = λ a. let instance ca = a.coded in RandGt g m a.carrier}
+              (ULift.up (RandomGen-split rng).0))
+            (StateT.monad {m = m}).to_bind
+            λ (_ : Unit). pure⟨ (StateT.monad {m = m}).to_pure ⟩ (RandomGen-split rng).1
+
+  -- Get the range of `ℕ` that can be generated by the generator `g`.
+  unfoldable pub range {ℓ} :
+      {m : U {0} → Type ℓ} {g : Type 0} ⦃cg : Coded g⦄ ⦃rgg : RandomGen g⦄ ⦃monadm : Monad m⦄
+      → RandGt g m (ℕ × ℕ)
+  range {m} {g} =
+      ◌>>=⟨◌⟩◌
+        (monad_state_of_monad_state_of (ULift g)
+          (λ a. let instance ca = a.coded in RandGt g m a.carrier)
+          ⦃msσm = StateT.monad_state_of {m = m}⦄).get
+        (StateT.monad {m = m}).to_bind
+        λ (x : ULift g).
+          let rng : g = x.lower in pure⟨ (StateT.monad {m = m}).to_pure ⟩ (RandomGen-range rng)
+
+pub mod Random where
+  mod _ {ℓ κ} {m : U {ℓ} → Type κ} {g : Type 0} ⦃cg : Coded g⦄ (α : Type ℓ) ⦃cα : Coded α⦄ where
+    -- Generate a random value of type `α`.
+    unfoldable pub rand : ⦃ranmα : Random m α⦄ ⦃rgg : RandomGen g⦄ → RandGt g m α
+    rand = Random-random {m = m}
+
+    -- Generate a random value of type `α` between `x` and `y` inclusive.
+    unfoldable pub rand_bound :
+        ⦃oα : Preorder α⦄ ⦃brmα : BoundedRandom m α⦄ (lo hi : α) (h : lo ≤ hi) ⦃rgg : RandomGen g⦄
+        → RandGt g m (Subtype λ (a : α). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi)
+    rand_bound lo hi h = BoundedRandom-random_r {m = m} lo hi h
+
+  mod _ {ℓ} {m : U {0} → Type ℓ} ⦃monadm : Monad m⦄ where
+    -- Generate a random `Fin`.
+    unfoldable pub rand_fin :
+        {g : Type 0} ⦃cg : Coded g⦄ ⦃rgg : RandomGen g⦄ {n : ℕ} ⦃nzn : NeZero n⦄
+        → RandGt g m (Fin n)
+    rand_fin {n} x =
+        pure⟨ monadm.to_pure ⟩ (Prod.map (Fin.of_nat n) ULift.up (rand_nat x.lower 0 (n - 1)))
+
+    instance abbrev pub fin_of_ne_zero_nat : {n : ℕ} ⦃nzn : NeZero n⦄ → Random m (Fin n)
+    fin_of_ne_zero_nat = record { random = λ g i. rand_fin ⦃cg = g.coded⦄ ⦃rgg = i⦄ }
+
+    -- Generate a random `Bool`.
+    unfoldable pub rand_bool : {g : Type 0} ⦃cg : Coded g⦄ ⦃rgg : RandomGen g⦄ → RandGt g m Bool
+    rand_bool =
+        ◌>>=⟨◌⟩◌ (rand {m = m} (Fin 2)) (StateT.monad {m = m}).to_bind
+          λ (x : Fin 2). pure⟨ (StateT.monad {m = m}).to_pure ⟩ (x == #' 1)
+
+    instance abbrev pub has_bool : Random m Bool
+    has_bool = record { random = λ g i. rand_bool ⦃cg = g.coded⦄ ⦃rgg = i⦄ }
+
+  abbrev pub ulift_of_uliftable {ℓ κ μ ν} :
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {m' : U {ℓ ⊔ μ} → Type ν}
+      ⦃cm' : (a : U {ℓ ⊔ μ}) → Coded (m' a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ulmm' : ULiftable m m'⦄
+      ⦃ranmα : Random m α⦄
+      → Random m' (ULift {μ, ℓ} α)
+  ulift_of_uliftable {m} {m'} {α} = record {
+    random = λ g.
+        let instance cg = g.coded in
+        λ i.
+          ULiftable.up ⦃ulfg = StateT.uliftable {m = m} {m' = m'}⦄
+            (Random-random {m = m} {α = α} ⦃rgg = i⦄);
   }
 
-pub mod StateT where
-  abbrev pub monad_writer {ℓ κ} :
-      {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ {σ : Type ℓ} ⦃cσ : Coded σ⦄
-      ⦃monadM : Monad M⦄ ⦃mwωM : MonadWriter ω M⦄
-      → MonadWriter ω λ a. StateT σ M a.carrier ⦃cα = a.coded⦄
-  monad_writer {M} {ω} {σ} ⦃monadM⦄ ⦃mwωM⦄ = record {
-    tell = λ w.
-        lift_m {n = λ a. StateT σ M a.carrier ⦃cα = a.coded⦄}
-          ⦃i = monad_lift_t_of_monad_lift M M λ a. StateT σ M a.carrier ⦃cα = a.coded⦄⦄
-          (MonadWriter-tell {M = M} w);
-    listen = λ α.
-        let instance cα = α.coded in
-        λ x s.
-          ◌<$>⟨◌⟩◌ {β = (α.carrier × ω) × σ} (λ x. ((x.0.0, x.1), x.0.1)) monadM.to_functor
-            (MonadWriter-listen ⦃i = mwωM⦄ (x s));
-    pass = λ α.
-        let instance cα = α.coded in
-        λ x s.
-          MonadWriter-pass ⦃i = mwωM⦄
-            (◌<$>⟨◌⟩◌ (λ x. ((x.0.0, x.1), x.0.1)) monadM.to_functor (x s));
-  }
-
-pub mod WriterT where
-  mod _ {ℓ κ} {M : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    unfoldable pub mk : {ω : Type ℓ} ⦃cω : Coded ω⦄ (cmd : M ⟨ α × ω ⟩) → WriterT ω M α
-    unfolding WriterT
-    mk cmd = cmd
-
-    unfoldable pub run : {ω : Type ℓ} ⦃cω : Coded ω⦄ (cmd : WriterT ω M α) → M ⟨ α × ω ⟩
-    unfolding WriterT
-    run cmd = cmd
-
-    abbrev pub run_the : (ω : Type ℓ) ⦃cω : Coded ω⦄ (cmd : WriterT ω M α) → M ⟨ α × ω ⟩
-    run_the ω cmd = run cmd
-
-  mod _ {ℓ κ} {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ where
-    pub run-mk : (cmd : M ⟨ α × ω ⟩) → run (mk {M = M} cmd) ≡ cmd
-    unfolding mk run
-    run-mk cmd = refl
-
-    pub ext : (x x' : WriterT ω M α) (h : run x ≡ run x') → x ≡ x'
-    unfolding WriterT run
-    ext x x' h = h
-
-    pub ext_iff : {x x' : WriterT ω M α} → x ≡ x' ↔ run x ≡ run x'
-    unfolding WriterT run
-    ext_iff = Iff.rfl
-
-  unfoldable abbrev pub wrap {ℓ κ} :
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ {M : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ (x : M ⟨ α × ω ⟩)
-      → WriterT ω M α
-  unfolding WriterT
-  wrap x = x
-
-  -- Creates an instance of `Monad`, with explicitly given `empty` and `append` operations.
-  --
-  -- In practice, `WriterT` is used for logging and creating lists, so restricting to monoids with
-  -- `Mul` and `One` can make `WriterT` cumbersome to use.
-  --
-  -- This is used to derive instances for both `⦃_ : EmptyCollection ω⦄ ⦃_ : Append ω⦄` and
-  -- `Monoid ω`.
-  abbrev pub monad {ℓ κ} :
-      {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ (empty : ω)
-      (append : ω → ω → ω)
-      → Monad λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-  monad {M} {ω} ⦃monadM⦄ empty append = record {
-    to_applicative = record {
-      to_functor = Lean.Functor.of_defaults λ α β. mp;
-      to_pure = record { pure = λ α. pu };
-      to_seq = record { seq = λ α β f x. bd f λ g. mp g (x tt) };
-      to_seq_left = record { seq_left = λ α β x y. bd x λ a. bd (y tt) λ _. pu a };
-      to_seq_right = record { seq_right = λ α β x y. bd x λ _. y tt };
-    };
-    to_bind = record { bind = λ α β. bd };
-  }
-    where
-      mp : {α β : U}
-          → (α.carrier → β.carrier)
-          → WriterT ω M α.carrier ⦃cα = α.coded⦄
-          → WriterT ω M β.carrier ⦃cα = β.coded⦄
-      mp {α} {β} f cmd =
-          let instance cα = α.coded in
-          let instance cβ = β.coded in mk ((λ x. (f x.0, x.1)) <$>⟨ monadM.to_functor ⟩ run cmd)
-
-      pu : {α : U} → α.carrier → WriterT ω M α.carrier ⦃cα = α.coded⦄
-      pu {α} a = let instance cα = α.coded in wrap (pure⟨ monadM.to_pure ⟩ （ a ， empty ）)
-
-      bd : {α β : U}
-          → WriterT ω M α.carrier ⦃cα = α.coded⦄
-          → (α.carrier → WriterT ω M β.carrier ⦃cα = β.coded⦄)
-          → WriterT ω M β.carrier ⦃cα = β.coded⦄
-      bd {α} {β} cmd f =
-          let instance cα = α.coded in
-          let instance cβ = β.coded in
-          mk (
-            ◌>>=⟨◌⟩◌ (run cmd) monadM.to_bind
-              λ x. (λ x'. (x'.0, append x.1 x'.1)) <$>⟨ monadM.to_functor ⟩ run (f x.0))
-
-  pub run-pure {ℓ κ} :
-      {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {ω : Type ℓ}
-      ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ (empty : ω) (append : ω → ω → ω) (a : α)
-      → run (pure⟨ (monad {M = M} empty append).to_pure ⟩ a) ≡ pure⟨ monadM.to_pure ⟩ （ a ， empty ）
-  unfolding run
-  run-pure empty append a = refl
-
-  abbrev pub run-map-cases_pair {ℓ κ} :
-      {α ω : Type ℓ} (motive : α × ω → Type κ) (x : α × ω) (h₁ : (a : α) (w : ω) → motive (a, w))
-      → motive x
-  run-map-cases_pair motive x h₁ = h₁ x.0 x.1
-
-  mod _ {ℓ κ} {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄
-      {β : Type ℓ} ⦃cβ : Coded β⦄ {ω : Type ℓ} ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ (empty : ω)
-      (append : ω → ω → ω) where
-    pub run-map : (f : α → β) (cmd : WriterT ω M α)
-        → run (f <$>⟨ (monad empty append).to_functor ⟩ cmd)
-          ≡ (λ (x : α × ω). run-map-cases_pair (λ _. β × ω) x λ a. （◌，◌） (f a))
-            <$>⟨ monadM.to_functor ⟩ run cmd
-    unfolding mk run
-    run-map f cmd = refl
-
-    pub run-bind : (cmd : WriterT ω M α) (f : α → WriterT ω M β)
-        → run (cmd >>=⟨ (monad empty append).to_bind ⟩ f)
-          ≡ run cmd >>=⟨ monadM.to_bind ⟩ λ (x : α × ω).
-              run-map-cases_pair
-                (λ _. M ⟨ β × ω ⟩)
-                x
-                λ a w₁.
-                  (λ (x : β × ω). run-map-cases_pair (λ _. β × ω) x λ b w₂. (b, append w₁ w₂))
-                  <$>⟨ monadM.to_functor ⟩ run (f a)
-    unfolding mk run
-    run-bind cmd f = refl
-
-  -- Lift an `M` to a `WriterT ω M`, using the given `empty` as the monoid unit.
-  abbrev pub lift_tell {ℓ κ} :
-      {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ (empty : ω)
-      → MonadLift M λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-  lift_tell {ω} ⦃monadM⦄ empty = record {
-    monad_lift = λ α.
-        let instance cα = α.coded in
-        λ cmd. mk (◌<$>⟨◌⟩◌ (λ (a : α.carrier). (a, empty)) monadM.to_functor cmd);
-  }
-
-  pub run-lift_m {ℓ κ} :
-      {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {ω : Type ℓ}
-      ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ (empty : ω) (cmd : M ⟨ α ⟩)
-      → run (
-          lift_m
-            ⦃i = monad_lift_t_of_monad_lift M M
-              (λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄)
-              ⦃mlno = lift_tell empty⦄⦄
-            cmd)
-        ≡ (λ (a : α). (a, empty)) <$>⟨ monadM.to_functor ⟩ cmd
-  unfolding mk run
-  run-lift_m empty cmd = refl
-
-  mod _ {ℓ κ} {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ where
-    instance abbrev pub monad_of_empty_collection : ⦃ecω : EmptyCollection ω⦄ ⦃appω : Append ω⦄
-        → Monad λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-    monad_of_empty_collection = monad ∅ ◌++◌
-
-    instance abbrev pub monad_lift_of_empty_collection :
-        ⦃ecω : EmptyCollection ω⦄ → MonadLift M λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-    monad_lift_of_empty_collection = lift_tell ∅
-
-    instance abbrev pub monad_by_monoid :
-        ⦃mω : Monoid ω⦄ → Monad λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-    monad_by_monoid = monad 𝟙 ◌*◌
-
-    instance abbrev pub monad_lift_of_monoid :
-        ⦃mω : Monoid ω⦄ → MonadLift M λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-    monad_lift_of_monoid = lift_tell 𝟙
-
-  instance pub lawful_monad {ℓ κ} :
-      {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {ω : Type ℓ} ⦃cω : Coded ω⦄
-      ⦃monadM : Monad M⦄ ⦃mω : Monoid ω⦄ ⦃lmM : LawfulMonad M⦄
-      → LawfulMonad λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-  unfolding mk run
-  lawful_monad {M} ⦃cM⦄ {ω} ⦃cω⦄ ⦃lmM⦄ =
-      let instance la = lmM.to_lawful_applicative in
-      let instance lf = la.to_lawful_functor in
-      let e = λ (a : U). ext {M = M} ⦃cM = cM⦄ ⦃cα = a.coded⦄ {ω = ω} ⦃cω = cω⦄ in
-      LawfulMonad.mk' _ ⦃cm = λ a. coded {ω = ω} ⦃cω = cω⦄ {M = M} ⦃cM = cM⦄ ⦃cα = a.coded⦄⦄
-        ⦃monadm = _⦄ (λ a _. e a _ _ (id-map' ⦃cf = cM⦄ ⦃cα = _⦄ ⦃funf = _⦄ ⦃lff = lf⦄ _))
-        (λ _ b _ _. e b _ _ (
-          simp (LawfulMonad.pure-bind {m = M}, one-mul {M = ω})
-            (id-map' ⦃cf = cM⦄ ⦃cα = _⦄ ⦃funf = _⦄ ⦃lff = lf⦄ _)))
-        (λ _ _ c _ _ _. e c _ _ (
-          simp (LawfulMonad.bind_assoc {m = M}, bind-map_left {m = M}, map-bind {m = M},
-            Lean.Functor.map-map ⦃cf = cM⦄ ⦃funf = _⦄ ⦃lff = lf⦄, mul_assoc {G = ω})))
-        (λ _ _ _ _. refl)
-        (λ a _ _ _. e a _ _ (
-          simp (map-bind {m = M}, LawfulApplicative.map-pure ⦃cf = cM⦄ ⦃appf = _⦄ ⦃i = la⦄,
-            LawfulMonad.bind-pure-comp {m = M}, mul-one {M = ω})))
-        (λ _ _ _ _. refl)
-        (λ _ b _ _. e b _ _ (
-          simp (LawfulApplicative.map-pure ⦃cf = cM⦄ ⦃appf = _⦄ ⦃i = la⦄, mul-one {M = ω},
-            LawfulMonad.bind-pure-comp {m = M})))
-        λ _ _ _ _. refl
-
-  instance abbrev pub monad_writer {ℓ κ} :
-      {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄
-      → MonadWriter ω λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-  monad_writer {ω} ⦃monadM⦄ = record {
-    tell = λ w. mk (pure⟨ monadM.to_pure ⟩ （ PUnit.unit {ℓ} ， w ）);
-    listen = λ α.
-        let instance cα = α.coded in
-        λ cmd. mk (
-          ◌<$>⟨◌⟩◌ {β = (α.carrier × ω) × ω} (λ (x : α.carrier × ω). ((x.0, x.1), x.1))
-            monadM.to_functor (run cmd));
-    pass = λ α.
-        let instance cα = α.coded in
-        λ cmd. mk (
-          ◌<$>⟨◌⟩◌ (λ (x : (α.carrier × (ω → ω)) × ω). (x.0.0, x.0.1 x.1)) monadM.to_functor
-            (run cmd));
-  }
-
-  mod _ {ℓ κ} {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ where
-    pub run-tell : {ω : Type ℓ} ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ (w : ω)
-        → run (MonadWriter-tell ⦃i = monad_writer {M = M}⦄ w)
-          ≡ pure⟨ monadM.to_pure ⟩ （ PUnit.unit ， w ）
-    unfolding mk run
-    run-tell w = refl
-
-    pub run-listen :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {ω : Type ℓ} ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄
-        (cmd : WriterT ω M α)
-        → run (MonadWriter-listen ⦃i = monad_writer⦄ cmd)
-          ≡ (λ (x : α × ω). run-map-cases_pair (λ _. (α × ω) × ω) x λ a w. ((a, w), w))
-            <$>⟨ monadM.to_functor ⟩ run cmd
-    unfolding mk run
-    run-listen cmd = refl
-
-  abbrev pub run-pass-cases_triple {ℓ κ} :
-      {α ω : Type ℓ} (motive : (α × (ω → ω)) × ω → Type κ) (x : (α × (ω → ω)) × ω)
-      (h₁ : (a : α) (f : ω → ω) (w : ω) → motive ((a, f), w))
-      → motive x
-  run-pass-cases_triple motive x h₁ = h₁ x.0.0 x.0.1 x.1
-
-  pub run-pass {ℓ κ} :
-      {M : U {ℓ} → Type κ} ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄ {ω : Type ℓ}
-      ⦃cω : Coded ω⦄ ⦃monadM : Monad M⦄ (cmd : WriterT ω M (α × (ω → ω)))
-      → run (MonadWriter-pass ⦃i = monad_writer⦄ cmd)
-        ≡ (λ (x : (α × (ω → ω)) × ω). run-pass-cases_triple (λ _. α × ω) x λ a f w. (a, f w))
-          <$>⟨ monadM.to_functor ⟩ run cmd
-  unfolding mk run
-  run-pass cmd = refl
-
-  instance abbrev pub monad_except_of {ℓ κ μ} :
-      {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ {ε : Type μ} ⦃meεM : MonadExceptOf ε M⦄
-      → MonadExceptOf ε λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-  monad_except_of {M} {ε} = record {
-    throw = λ α. let instance cα = α.coded in λ e. mk (MonadExcept-throw {m = M} e);
-    try_catch = λ α.
-        let instance cα = α.coded in
-        λ cmd c. mk (MonadExcept-try_catch {m = M} (run cmd) λ (e : ε). run (c e));
-  }
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {ω : Type ℓ} ⦃cω : Coded ω⦄ {M : U {ℓ} → Type κ}
-      ⦃cM : (a : U {ℓ}) → Coded (M a)⦄ {ε : Type μ} ⦃cε : Coded ε⦄ ⦃meεM : MonadExceptOf ε M⦄ where
-    pub run-throw : (e : ε)
-        → run (MonadExcept-throw {m = λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄} e)
-          ≡ MonadExcept-throw {m = M} {α = α × ω} e
-    unfolding mk run
-    run-throw e = refl
-
-    pub run-try_catch : (cmd : WriterT ω M α) (c : ε → WriterT ω M α)
-        → run (MonadExcept-try_catch {m = λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄} cmd c)
-          ≡ MonadExcept-try_catch {m = M} (run cmd) λ (e : ε). run (c e)
-    unfolding mk run
-    run-try_catch cmd c = refl
-
-  instance abbrev pub monad_control {ℓ κ} :
-      {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄
-      ⦃mltMω : MonadLiftT M λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄⦄
-      → MonadControl M λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-  monad_control {ω} ⦃mltMω⦄ = record {
-    st_m = λ α. ⟨◌⟩ (α.carrier × ω) ⦃c = Prod.coded α.carrier ⦃cα = α.coded⦄ ω⦄;
-    lift_with = λ α f. lift_m ⦃i = mltMω⦄ ⦃cα = α.coded⦄ (f λ β x. run ⦃cα = β.coded⦄ x);
-    restore_m = λ α. mk ⦃cα = α.coded⦄;
-  }
-
-  unfoldable abbrev pub unwrap {ℓ κ} :
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ {M : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄
-      (x : WriterT ω M α)
-      → M ⟨ α × ω ⟩
-  unfolding WriterT
-  unwrap x = x
-
-  mod _ {ℓ κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ {M : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub wrap-cast : Wrap (WriterT ω M α)
-    wrap-cast = record { Inner = M ⟨ α × ω ⟩; fn = wrap }
-
-    instance abbrev pub unwrap-cast : Unwrap (WriterT ω M α)
-    unwrap-cast = record { Inner = M ⟨ α × ω ⟩; fn = unwrap }
-
-  mod _ {ℓ κ} {M : U {ℓ} → Type κ} {ω : Type ℓ} ⦃cω : Coded ω⦄ where
-    instance abbrev pub monad_functor : MonadFunctor M λ a. WriterT ω M a.carrier ⦃cα = a.coded⦄
-    monad_functor = record {
-      monad_map = λ α. let instance cα = α.coded in λ k w. mk (k ⟨ α.carrier × ω ⟩ (unwrap w));
+  mod _ {ℓ} {m : U {0} → Type ℓ} ⦃monadm : Monad m⦄ where
+    instance abbrev pub bounded_random_nat : BoundedRandom m ℕ
+    bounded_random_nat = record {
+      random_r = λ g.
+          let instance cg = g.coded in
+          λ lo hi h x.
+            ◌>>=⟨◌⟩◌ {β = Subtype λ (a : ℕ). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi}
+              (rand {m = m} (Fin (hi - lo + 1)) ⦃rgg = x⦄) (StateT.monad {m = m}).to_bind
+              λ (z : Fin (hi - lo + 1)).
+                pure⟨ (StateT.monad {m = m}).to_pure ⟩
+                  ⟮ lo + z.val ∶ (λ a. lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi) ， in_and (Nat.le-add_right lo z.val)
+                    (Nat.add-le_of_le-sub' h (Nat.le_of_lt-add-one (Fin.is_lt z))) ⟯;
     }
 
-    unfoldable pub adapt :
-        ⦃monadM : Monad M⦄ {ω' : Type ℓ} ⦃cω' : Coded ω'⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (f : ω → ω')
-        → WriterT ω M α
-        → WriterT ω' M α
-    unfolding WriterT
-    adapt ⦃monadM⦄ {ω'} ⦃cω'⦄ {α} ⦃cα⦄ f a = mk {M = M} ⦃cα = cα⦄ ⦃cω = cω'⦄ (
-        ◌<$>⟨◌⟩◌ ⦃cα = Prod.coded α ⦃cα = cα⦄ ω ⦃cβ = cω⦄⦄
-          ⦃cβ = Prod.coded α ⦃cα = cα⦄ ω' ⦃cβ = cω'⦄⦄ (Prod.map id f) monadM.to_functor a)
+    instance abbrev pub bounded_random_int : BoundedRandom m ℤ
+    bounded_random_int = record {
+      random_r = λ g.
+          let instance cg = g.coded in
+          λ lo hi h x.
+            ◌>>=⟨◌⟩◌ {β = Subtype λ (a : ℤ). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi}
+              (rand_bound {m = m} ℕ 0 (Int.nat_abs (hi - lo)) (Nat.zero-le _) ⦃rgg = x⦄)
+              (StateT.monad {m = m}).to_bind
+              λ (x : Subtype λ (a : ℕ). 0 ≤ᵖ a ∧ᵖ a ≤ᵖ Int.nat_abs (hi - lo)).
+                And.cases_on
+                  {motive = λ _. RandGt g.carrier m (Subtype λ (a : ℤ). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi)}
+                  (out_and x.1)
+                  λ _ right.
+                    pure⟨ (StateT.monad {m = m}).to_pure ⟩
+                      ⟮ ↑ℤ x.0 + lo ∶ (λ a. lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi) ， enc
+                        {P = lo ≤ ↑ℤ x.0 + lo × ↑ℤ x.0 + lo ≤ hi}
+                        (Int.le-add_of_nonneg_left (Int.nat_cast_nonneg x.0),
+                          Int.add-le_of_le-sub_right (
+                            Int.le_trans (↔_mpr Int.of_nat-le right)
+                              (le_of_eq (Int.nat_abs_of_nonneg (Int.sub_nonneg_of_le h))))) ⟯;
+    }
 
-pub from WriterT use wrap-cast as WriterT-wrap-cast, unwrap-cast as WriterT-unwrap-cast
-pub from WriterT use
-    monad_of_empty_collection as WriterT-monad_of_empty_collection,
-    monad_lift_of_empty_collection as WriterT-monad_lift_of_empty_collection,
-    monad_by_monoid as WriterT-monad_by_monoid,
-    monad_lift_of_monoid as WriterT-monad_lift_of_monoid, lawful_monad as WriterT-lawful_monad,
-    monad_writer as WriterT-monad_writer, monad_except_of as WriterT-monad_except_of,
-    monad_control as WriterT-monad_control, monad_functor as WriterT-monad_functor
+    instance abbrev pub bounded_random_fin : {n : ℕ} → BoundedRandom m (Fin n)
+    bounded_random_fin {n} = record {
+      random_r = λ g.
+          let instance cg = g.coded in
+          λ lo hi h x.
+            ◌>>=⟨◌⟩◌ {β = Subtype λ (a : Fin n). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi}
+              (rand_bound {m = m} ℕ lo.val hi.val (Fin.le_def.0 h) ⦃rgg = x⦄)
+              (StateT.monad {m = m}).to_bind
+              λ (x : Subtype λ (a : ℕ). lo.val ≤ᵖ a ∧ᵖ a ≤ᵖ hi.val).
+                And.cases_on
+                  {motive = λ _. RandGt g.carrier m (Subtype λ (a : Fin n). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi)}
+                  (out_and x.1)
+                  λ left right. pure⟨ (StateT.monad {m = m}).to_pure ⟩ (
+                    ⟮◌，◌⟯ {p = λ a. lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi}
+                      (Fin.mk x.0 (Nat.lt_of_le_of_lt right (Fin.is_lt hi)))
+                      (in_and (Fin.le_def.1 left) (Fin.le_def.1 right)));
+    }
 
--- Adapt a monad stack, changing the type of its top-most environment.
---
--- This class is comparable to
--- [Control.Lens.Magnify](https://hackage.haskell.org/package/lens-4.15.4/docs/Control-Lens-Zoom.html#t:Magnify),
--- but does not use lenses (why would it).
-pub record MonadWriterAdapter {ℓ κ} (ω : Type ℓ) (m : U {ℓ} → Type κ) : Type ((ℓ + 1) ⊔ κ) where
-  pub adapt_writer : (α : U {ℓ}) → (ω → ω) → m α → m α
-
-pub mod MonadWriterAdapter where
-  instance pub coded {ℓ κ} :
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄
-      → Coded (MonadWriterAdapter ω m)
-  coded = hlevel codes
-
-pub from MonadWriterAdapter use coded as MonadWriterAdapter-coded
-
-mod _ {ℓ κ} {ω : Type ℓ} {m : U {ℓ} → Type κ} where
-  abbrev pub MonadWriterAdapter-adapt_writer :
-      ⦃i : MonadWriterAdapter ω m⦄ {α : Type ℓ} ⦃cα : Coded α⦄ → (ω → ω) → m ⟨ α ⟩ → m ⟨ α ⟩
-  MonadWriterAdapter-adapt_writer ⦃i⦄ {α} f a = i.adapt_writer ⟨ α ⟩ f a
-
-  -- Transitivity.
-  abbrev pub monad_writer_adapter_trans {μ} :
-      {n : U {ℓ} → Type μ} ⦃mwaωm : MonadWriterAdapter ω m⦄ ⦃mfmn : MonadFunctor m n⦄
-      → MonadWriterAdapter ω n
-  monad_writer_adapter_trans {n} = record {
-    adapt_writer = λ α f.
-        monad_map ⦃i = monad_functor_t_of_monad_functor m m n⦄ ⦃cα = α.coded⦄
-          λ α. MonadWriterAdapter-adapt_writer ⦃cα = α.coded⦄ f;
+  abbrev pub bounded_random_ulift {ℓ κ μ ν} :
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {m' : U {ℓ ⊔ μ} → Type ν}
+      ⦃cm' : (a : U {ℓ ⊔ μ}) → Coded (m' a)⦄ {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      ⦃ulmm' : ULiftable m m'⦄ ⦃brmα : BoundedRandom m α⦄ ⦃monadm' : Monad m'⦄
+      → BoundedRandom m' (ULift {μ, ℓ} α)
+  bounded_random_ulift {m} {m'} {α} ⦃ulmm'⦄ = record {
+    random_r = λ g.
+        let instance cg = g.coded in
+        λ lo hi h i.
+          ◌>>=⟨◌⟩◌ {β = Subtype λ (a : ULift {μ, ℓ} α). lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi}
+            (ULiftable.up ⦃ulfg = StateT.uliftable ⦃ulmm' = ulmm'⦄⦄
+              {α = Subtype λ (a : α). lo.lower ≤ᵖ a ∧ᵖ a ≤ᵖ hi.lower}
+              (BoundedRandom-random_r {m = m} lo.lower hi.lower (ULift.down-le.1 h) ⦃rgg = i⦄))
+            (StateT.monad {m = m'}).to_bind
+            λ (x : ULift {μ, ℓ} (Subtype λ (a : α). lo.lower ≤ᵖ a ∧ᵖ a ≤ᵖ hi.lower)).
+              pure⟨ (StateT.monad {m = m'}).to_pure ⟩ (
+                ⟮◌，◌⟯ {p = λ a. lo ≤ᵖ a ∧ᵖ a ≤ᵖ hi} (ULift.up x.lower.0)
+                  (in_and (ULift.up-le.1 (x.lower.1 ⬝₀)) (ULift.up-le.1 (x.lower.1 ⬝₁))));
   }
 
-pub mod WriterT where
-  instance abbrev pub monad_writer_adapter {ℓ κ} :
-      {ω : Type ℓ} ⦃cω : Coded ω⦄ {m : U {ℓ} → Type κ} ⦃monadm : Monad m⦄
-      → MonadWriterAdapter ω λ a. WriterT ω m a.carrier ⦃cα = a.coded⦄
-  monad_writer_adapter = record { adapt_writer = λ α. adapt ⦃cα = α.coded⦄ }
-
-  -- reduce the equivalence between two writer monads to the equivalence between
-  -- their underlying monad
-  unfoldable pub equiv {ℓ κ μ ν} :
-      {m₁ : U {ℓ} → Type κ} ⦃cm₁ : (a : U {ℓ}) → Coded (m₁ a)⦄ {m₂ : U {μ} → Type ν}
-      ⦃cm₂ : (a : U {μ}) → Coded (m₂ a)⦄ {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {ω₁ : Type ℓ}
-      ⦃cω₁ : Coded ω₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ {ω₂ : Type μ} ⦃cω₂ : Coded ω₂⦄
-      (F : m₁ ⟨ α₁ × ω₁ ⟩ ≃ m₂ ⟨ α₂ × ω₂ ⟩)
-      → WriterT ω₁ m₁ α₁ ≃ WriterT ω₂ m₂ α₂
-  unfolding DFunLike.coe mk
-  equiv {m₁} ⦃cm₁⦄ {m₂} ⦃cm₂⦄ {α₁} ⦃cα₁⦄ {ω₁} ⦃cω₁⦄ {α₂} ⦃cα₂⦄ {ω₂} ⦃cω₂⦄ F =
-      let code_left = cm₁ (⟨◌⟩ (α₁ × ω₁) ⦃c = Prod.coded α₁ ⦃cα = cα₁⦄ ω₁ ⦃cβ = cω₁⦄⦄) in
-      let code_right = cm₂ (⟨◌⟩ (α₂ × ω₂) ⦃c = Prod.coded α₂ ⦃cα = cα₂⦄ ω₂ ⦃cβ = cω₂⦄⦄) in
-      let w₁ = mk {M = m₁} ⦃cα = cα₁⦄ ⦃cω = cω₁⦄ in
-      let w₂ = mk {M = m₂} ⦃cα = cα₂⦄ ⦃cω = cω₂⦄ in
-      Equiv.mk ⦃cα = code_left⦄ ⦃cβ = code_right⦄ (λ f. w₂ (F.0 f)) (λ f. w₁ (equiv_inv F f))
-        (in_all λ f. in_eq (ap w₁ (out_eq ⦃c = code_left⦄ (equiv_left F ⬝ f))))
-        (in_all λ f. in_eq (ap w₂ (out_eq ⦃c = code_right⦄ (equiv_right F ⬝ f))))
-
-pub from WriterT use monad_writer_adapter as WriterT-monad_writer_adapter
+pub from Random use
+    fin_of_ne_zero_nat as Random-fin_of_ne_zero_nat, has_bool as Random-has_bool,
+    bounded_random_nat as Random-bounded_random_nat,
+    bounded_random_int as Random-bounded_random_int, bounded_random_fin as Random-bounded_random_fin
 
 -- ── rulesets
-pub ruleset simps = (WriterT.run-throw, WriterT.run-try_catch, WriterT.run-mk, WriterT.run-map,
-    WriterT.run-pass, WriterT.run-pure, WriterT.run-listen, WriterT.run-bind, WriterT.run-lift_m,
-    WriterT.run-tell)
-
-pub ruleset unmarked = (monad_writer_adapter_trans, ReaderT.monad_writer, StateT.monad_writer)
+pub ruleset unmarked = (Random.ulift_of_uliftable, Random.bounded_random_ulift, RandGt.monad_lift_t)

@@ -1,343 +1,356 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Sébastien Gouëzel, Yourong Zang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Closure, interior, and frontier of preimages under `re` and `im`
+-- # Real differentiability of complex-differentiable functions
 --
--- In this fact we use the fact that `ℂ` is naturally homeomorphic to `ℝ × ℝ` to deduce some
--- topological properties of `Complex-re` and `Complex-im`.
---
--- ## Main statements
---
--- Each statement about `Complex-re` listed below has a counterpart about `Complex-im`.
---
--- * `Complex.IsHomeomorphicTrivialFiberBundle-re`: `Complex-re` turns `ℂ` into a trivial
---   topological fiber bundle over `ℝ`;
--- * `Complex.IsOpenMap-re`, `Complex.IsQuotientMap-re`: in particular, `Complex-re` is an open map
---   and is a quotient map;
--- * `Complex.interior-preimage-re`, `Complex.closure-preimage-re`, `Complex.frontier-preimage-re`:
---   formulas for `interior (Complex-re ⁻¹' s)` etc;
--- * `Complex.interior-set_of_pred-re-le` etc: particular cases of the above formulas in the cases
---   when `s` is one of the infinite intervals `Set.Ioi a`, `Set.Ici a`, `Set.Iio a`, and
---   `Set.Iic a`, formulated as `interior (set_of λ (z : ℂ). z.re ≤ᵖ a) ≡ set_of λ z. z.re <ᵖ a`
---   etc.
---
--- ## Tags
---
--- complex, real part, imaginary part, closure, interior, frontier
+-- `HasDerivAt.Real-of_Complex` expresses that, if a function on `ℂ` is differentiable (over `ℂ`),
+-- then its restriction to `ℝ` is differentiable over `ℝ`, with derivative the real part of the
+-- complex derivative.
 
-from mathlib.Analysis.Complex.Basic use Complex-normed_field, NormedSpace-complex_to_real
-use mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff, ContDiffAt
+from mathlib.Analysis.Calculus.Deriv.Basic use
+    HasDerivAt, HasDerivAtᵖ, HasDerivWithinAt, HasStrictDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use
+    Differentiable, DifferentiableAt, DifferentiableOn, DifferentiableWithinAt, HasFDerivAt,
+    HasFDerivWithinAt, HasStrictFDerivAt
+use mathlib.Analysis.Calculus.FDeriv.Equiv.ContinuousLinearEquiv
+use mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasFDerivWithinAt
+from mathlib.Analysis.Complex.Basic use NormedSpace-complex_to_real
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Base.Real use Real
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, normed_spaces, order_topologies, ordered_rings, pairs, real_line
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Instances.Parts.Analysis use basics, complex_numbers
+from mathlib.LinearAlgebra.Complex.Module use
+    IsScalarTower-complex_to_real, SMulCommClass-complex_to_real
 from mathlib.Prelude.Algebra use
-    Field-to_semifield, MulZeroClass-to_mul, MulZeroClass-to_zero, RingHomInvPair-ids,
-    Semiring-to_module, mul_zero_class_of_semiring
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Algebra-to_smul_comm_class, CommMonoid-to_monoid,
+    CommRing-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, Field-to_semifield, IsScalarTower-left, IsScalarTower-right,
+    LinearMap-IsScalarTower-compatible_smul', Module-to_distrib_mul_action,
+    MulZeroOneClass-to_mul_one_class, NegZeroClass-to_zero,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_semiring, RingHom-fun_like-coe, SMulCommClass, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, conj,
+    mul-one, mul_zero_one_class_of_semiring, one-mul, smul_comm_class_self
 from mathlib.Prelude.Analysis use
-    Complex-add_comm_monoid, Complex-coded, NnReal-coded,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedField-to_metric_space, Real-field,
-    Real-normed_field, SeminormedRing-to_pseudo_metric_space, ℂ, ℝ, ◌×ℂ◌
-from mathlib.Prelude.Base use Coded, refl, sym, ◌<ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use Set, Set-has_union, nonempty_of_inhabited, set_of, ◌⁻¹'◌
+    DenselyNormedField-to_nontrivially_normed_field,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
+    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedField-to_normed_space, NormedRing-to_non_unital_normed_ring, NormedSpace,
+    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, PolynormableSpace-continuous_smul,
+    RcLike-to_normed_algebra, Real-add_comm_group, Real-densely_normed_field,
+    Real-normed_add_comm_group, Real-rc_like, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, is_normable_space,
+    polynormable_space_of_is_normable_space, ℂ, ℝ, ↑ℂ◌
+from mathlib.Prelude.Base use Coded, ap, subst, 𝟙, ◌+◌, ◌•◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Set, WithTop, ◌•⟨◌⟩◌, ◌∘◌
 from mathlib.Prelude.Topology use
-    Filter, IsClosed, IsOpen, IsOpenMap, IsOpenᵖ, IsQuotientMap, Prod-topological_space, closure,
-    closure-Ici, closure-Iic, closure-prod-eq, frontier, frontier-prod-eq, interior, interior-inter
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.FiberBundle.IsHomeomorphicTrivialBundle use IsHomeomorphicTrivialFiberBundle
-use mathlib.Topology.FiberBundle.IsHomeomorphicTrivialBundle.IsHomeomorphicTrivialFiberBundle
-from mathlib.Topology.Homeomorph.Defs use Homeomorph
-use mathlib.Topology.Maps.Basic.IsOpenMap
-use mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Pseudo.Constructions use Prod-pseudo_metric_space_max
-from mathlib.Topology.Order.DenselyOrdered use
-    closure-Iio, closure-Ioi, frontier-Ici, frontier-Iic, frontier-Iio, frontier-Ioi, interior-Ici,
-    interior-Iic
-from mathlib.Topology.UniformSpace.UniformConvergence use TendstoUniformly, TendstoUniformlyOn
-use mathlib.Topology.UniformSpace.UniformConvergence.UniformContinuous
-
-pub mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
-
-  pub mod IsBounded where
-    pub from mathlib.Topology.Bornology.Constructions.Bornology.IsBounded use prod
-
+    ContinuousLinearMap-add, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_smul,
+    ContinuousLinearMap-one, IsTopologicalAddGroup-to_continuous_add,
+    PseudoMetricSpace-to_uniform_space, SeparatelyContinuousMul-to_continuous_smul,
+    UniformSpace-to_topological_space, separately_continuous_mul_of_continuous_mul
+use mathlib.Topology.Algebra.Algebra.Equiv.ContinuousAlgEquiv
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
 pub mod Complex where
   pub from mathlib.Analysis.Complex.Basic.Complex use
-      Continuous-im, Continuous-re, UniformContinuous-im, UniformContinuous-re,
-      antilipschitz_equiv_real_prod
-  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use equiv_real_prod_clm
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use
-      equiv_real_prod, equiv_real_prod_add_hom, re_prod_im
-  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use equiv_real_prod_lm
+      conj_cle, restrict_scalars-to_span_singleton, restrict_scalars-to_span_singleton'
+  pub from mathlib.Basic.Complex.Basic.Complex use I
+  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use
+      conj_cae, im_clm, of_real_clm, of_real_li, re_clm
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
+  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use
+      conj_ae, im_lm, of_real_am, re_lm
+pub mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use cont_diff_at, iff_ContDiffAt
+pub mod ContDiffAt where
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt use comp
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt use restrict_scalars
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContinuousLinearMap use cont_diff
+  pub from mathlib.Analysis.Calculus.Deriv.Linear.ContinuousLinearMap use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use
+      differentiable, has_fderiv_at, has_strict_fderiv_at
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      has_smul
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp, id, smul_right, to_span_singleton
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.RestrictScalars.ContinuousLinearMap use
+      restrict_scalars
+pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.Differentiable use restrict_scalars
+pub mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableAt use restrict_scalars
+pub mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableOn use restrict_scalars
+pub mod DifferentiableWithinAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableWithinAt use
+      restrict_scalars
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mp⁰
+pub mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use has_fderiv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp, scomp
+pub mod HasDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use has_fderiv_within_at
+mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasFDerivAt use comp-HasDerivWithinAt
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasFDerivAt use restrict_scalars
+pub mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictDerivAt use has_strict_fderiv_at
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasStrictFDerivAt use has_strict_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasStrictFDerivAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasStrictFDerivAt use restrict_scalars
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
+      mk_continuous
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
 
-mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
+-- ### Differentiability of the restriction to `ℝ` of complex functions
 
-mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use
-      preimage-closure, preimage-frontier, surjective
-  unfoldable pub from mathlib.Topology.Constructions.SumProd.Homeomorph use prod_comm
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use trans
+pub mod HasStrictDerivAt where
+  -- If a complex function is differentiable at a real point, then the induced real function is also
+  -- differentiable at this point, with a derivative equal to the real part of the complex
+  -- derivative.
+  pub Real-of_Complex : {e : ℂ → ℂ} {e' : ℂ} {z : ℝ} (h : HasStrictDerivAt e e' (↑ℂ z))
+      → HasStrictDerivAt (λ x. (e (↑ℂ x)).re) e'.re z
+  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
+      Complex.of_real_li Complex.re_clm Complex.re_lm ContinuousLinearMap.comp
+      ContinuousLinearMap.id ContinuousLinearMap.restrict_scalars ContinuousLinearMap.smul_right
+      ContinuousLinearMap.to_span_singleton DFunLike.coe LinearIsometry.to_continuous_linear_map
+      LinearMap.mk_continuous LinearMap.restrict_scalars LinearMap.smul_right
+      LinearMap.to_span_singleton
+  Real-of_Complex {e} {e'} {z} h =
+      subst (λ w. HasStrictDerivAt (λ x. (e (↑ℂ x)).re) w.re z) (one-mul e')
+        (HasStrictFDerivAt.has_strict_deriv_at (
+          HasStrictFDerivAt.comp z (ContinuousLinearMap.has_strict_fderiv_at Complex.re_clm) (
+            HasStrictFDerivAt.comp z (HasStrictFDerivAt.restrict_scalars ℝ (has_strict_fderiv_at h))
+              (ContinuousLinearMap.has_strict_fderiv_at Complex.of_real_clm))))
 
-pub mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use inter
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
+pub mod HasDerivAt where
+  -- If a complex function `e` is differentiable at a real point, then the function `ℝ → ℝ` given by
+  -- the real part of `e` is also differentiable at this point, with a derivative equal to the real
+  -- part of the complex derivative.
+  pub Real-of_Complex : {e : ℂ → ℂ} {e' : ℂ} {z : ℝ} (h : HasDerivAt e e' (↑ℂ z))
+      → HasDerivAt (λ x. (e (↑ℂ x)).re) e'.re z
+  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
+      Complex.of_real_li Complex.re_clm Complex.re_lm ContinuousLinearMap.comp
+      ContinuousLinearMap.id ContinuousLinearMap.restrict_scalars ContinuousLinearMap.smul_right
+      ContinuousLinearMap.to_span_singleton DFunLike.coe LinearIsometry.to_continuous_linear_map
+      LinearMap.mk_continuous LinearMap.restrict_scalars LinearMap.smul_right
+      LinearMap.to_span_singleton
+  Real-of_Complex {e} {e'} {z} h =
+      subst (λ w. HasDerivAt (λ x. (e (↑ℂ x)).re) w.re z) (one-mul e')
+        (HasFDerivAt.has_deriv_at (
+          HasFDerivAt.comp z (ContinuousLinearMap.has_fderiv_at Complex.re_clm) (
+            HasFDerivAt.comp z (HasFDerivAt.restrict_scalars ℝ (has_fderiv_at h))
+              (ContinuousLinearMap.has_fderiv_at Complex.of_real_clm))))
 
-pub mod IsOpen where
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+pub mod ContDiffAt where
+  pub Real-of_Complex : {e : ℂ → ℂ} {z : ℝ} {n : WithTop ℕ∞} (h : ContDiffAt ℂ n e (↑ℂ z))
+      → ContDiffAt ℝ n (λ x. (e (↑ℂ x)).re) z
+  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
+      Complex.of_real_li Complex.re_clm Complex.re_lm DFunLike.coe
+      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
+  Real-of_Complex {z} h =
+      comp z (ContDiff.cont_diff_at (ContinuousLinearMap.cont_diff Complex.re_clm)) (
+        comp z (restrict_scalars ℝ h)
+          (ContDiff.cont_diff_at (ContinuousLinearMap.cont_diff Complex.of_real_clm)))
 
-mod Set where
-  pub from mathlib.Data.Set.Image.Set use preimage-eq-preimage
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter, singleton, union
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, Iio, Ioi
+pub mod ContDiff where
+  pub Real-of_Complex :
+      {e : ℂ → ℂ} {n : WithTop ℕ∞} (h : ContDiff ℂ n e) → ContDiff ℝ n λ (x : ℝ). (e (↑ℂ x)).re
+  Real-of_Complex h = iff_ContDiffAt.1 λ x. ContDiffAt.Real-of_Complex (cont_diff_at h)
+
+pub mod HasStrictDerivAt where
+  pub complex_to_real-fderiv' {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {x : ℂ} {f' : E} (h : HasStrictDerivAt f f' x)
+      → HasStrictFDerivAt f
+          (ContinuousLinearMap.smul_right Complex.re_clm f'
+            + Complex.I • ContinuousLinearMap.smul_right Complex.im_clm f')
+          x
+  unfolding Complex.mul DFunLike.coe
+  complex_to_real-fderiv' {f} {x} {f'} h =
+      subst (λ g. HasStrictFDerivAt f g x) (Complex.restrict_scalars-to_span_singleton' f')
+        (HasStrictFDerivAt.restrict_scalars Real (has_strict_fderiv_at h))
+
+pub mod HasDerivAt where
+  pub complex_to_real-fderiv' {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {x : ℂ} {f' : E} (h : HasDerivAt f f' x)
+      → HasFDerivAt f
+          (ContinuousLinearMap.smul_right Complex.re_clm f'
+            + Complex.I • ContinuousLinearMap.smul_right Complex.im_clm f')
+          x
+  unfolding Complex.mul DFunLike.coe
+  complex_to_real-fderiv' {f} {x} {f'} h =
+      subst (λ g. HasFDerivAt f g x) (Complex.restrict_scalars-to_span_singleton' f')
+        (HasFDerivAt.restrict_scalars Real (has_fderiv_at h))
+
+pub mod HasDerivWithinAt where
+  pub complex_to_real-fderiv' {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {s : Set ℂ} {x : ℂ} {f' : E} (h : HasDerivWithinAt f f' s x)
+      → HasFDerivWithinAt f
+          (ContinuousLinearMap.smul_right Complex.re_clm f'
+            + Complex.I • ContinuousLinearMap.smul_right Complex.im_clm f')
+          s x
+  unfolding Complex.mul DFunLike.coe
+  complex_to_real-fderiv' {f} {s} {x} {f'} h =
+      subst (λ g. HasFDerivWithinAt f g s x) (Complex.restrict_scalars-to_span_singleton' f')
+        (HasFDerivWithinAt.restrict_scalars Real (has_fderiv_within_at h))
+
+pub mod HasStrictDerivAt where
+  pub complex_to_real-fderiv : {f : ℂ → ℂ} {f' x : ℂ} (h : HasStrictDerivAt f f' x)
+      → HasStrictFDerivAt {𝕜 = ℝ} f
+          (f'
+            •⟨ ContinuousLinearMap.has_smul
+                ⦃scR₂ = unfold Complex.mul DFunLike.coe in Algebra.to_smul_comm_class⦄ ⟩
+              𝟙)
+          x
+  unfolding Complex.mul DFunLike.coe
+  complex_to_real-fderiv {f} {f'} {x} h =
+      subst (λ g. HasStrictFDerivAt f g x) (Complex.restrict_scalars-to_span_singleton f')
+        (HasStrictFDerivAt.restrict_scalars Real (has_strict_fderiv_at h))
+
+pub mod HasDerivAt where
+  pub complex_to_real-fderiv-smul_comm_class : SMulCommClass ℝ ℂ ℂ
+  unfolding Complex.mul DFunLike.coe
+  complex_to_real-fderiv-smul_comm_class = Algebra.to_smul_comm_class
+
+  pub complex_to_real-fderiv : {f : ℂ → ℂ} {f' x : ℂ} (h : HasDerivAt f f' x)
+      → HasFDerivAt {𝕜 = ℝ} f
+          (f'
+            •⟨ ContinuousLinearMap.has_smul
+                ⦃scR₂ = unfold Complex.mul DFunLike.coe in Algebra.to_smul_comm_class⦄ ⟩
+              𝟙)
+          x
+  unfolding Complex.mul DFunLike.coe
+  complex_to_real-fderiv {f} {f'} {x} h =
+      subst (λ g. HasFDerivAt f g x) (Complex.restrict_scalars-to_span_singleton f')
+        (HasFDerivAt.restrict_scalars Real (has_fderiv_at h))
+
+pub mod HasDerivWithinAt where
+  pub complex_to_real-fderiv : {f : ℂ → ℂ} {s : Set ℂ} {f' x : ℂ} (h : HasDerivWithinAt f f' s x)
+      → HasFDerivWithinAt {𝕜 = ℝ} f
+          (f'
+            •⟨ ContinuousLinearMap.has_smul
+                ⦃scR₂ = unfold Complex.mul DFunLike.coe in Algebra.to_smul_comm_class⦄ ⟩
+              𝟙)
+          s x
+  unfolding Complex.mul DFunLike.coe
+  complex_to_real-fderiv {f} {s} {f'} {x} h =
+      subst (λ g. HasFDerivWithinAt f g s x) (Complex.restrict_scalars-to_span_singleton f')
+        (HasFDerivWithinAt.restrict_scalars Real (has_fderiv_within_at h))
+
+pub mod HasDerivAt where
+  -- If a complex function `e` is differentiable at a real point, then its restriction to `ℝ` is
+  -- differentiable there as a function `ℝ → ℂ`, with the same derivative.
+  pub comp-of_real :
+      {e : ℂ → ℂ} {e' : ℂ} {z : ℝ} (hf : HasDerivAt e e' (↑ℂ z)) → HasDerivAt (λ y. e (↑ℂ y)) e' z
+  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
+      Complex.of_real_li DFunLike.coe LinearIsometry.to_continuous_linear_map
+  comp-of_real {e} {e'} {z} hf =
+      subst (λ c. HasDerivAt (λ y. e (↑ℂ y)) c z) (mul-one e')
+        (comp z hf (ContinuousLinearMap.has_deriv_at Complex.of_real_clm))
+
+  -- If a function `f : ℝ → ℝ` is differentiable at a (real) point `x`, then it is also
+  -- differentiable as a function `ℝ → ℂ`.
+  pub of_real-comp :
+      {z : ℝ} {f : ℝ → ℝ} {u : ℝ} (hf : HasDerivAt f u z) → HasDerivAt (λ y. ↑ℂ (f y)) (↑ℂ u) z
+  unfolding AlgHom.to_linear_map Algebra.of_id Complex.of_real_am Complex.of_real_clm
+      Complex.of_real_li DFunLike.coe LinearIsometry.to_continuous_linear_map
+  of_real-comp {z} {f} {u} hf =
+      Eq.mp⁰ (ap (λ x. HasDerivAtᵖ (⟦ Complex.of_real_clm ⟧ ∘ f) x z) (mul-one (↑ℂ u)))
+        (scomp z (ContinuousLinearMap.has_deriv_at Complex.of_real_clm) hf)
+
+pub mod HasDerivWithinAt where
+  pub of_real-comp : {z : ℝ} {f : ℝ → ℝ} {s : Set ℝ} {u : ℝ} (hf : HasDerivWithinAt f u s z)
+      → HasDerivWithinAt (λ y. ↑ℂ (f y)) (↑ℂ u) s z
+  unfolding AlgHom.to_linear_map Algebra.of_id Complex.of_real_am Complex.of_real_clm
+      Complex.of_real_li DFunLike.coe LinearIsometry.to_continuous_linear_map
+  of_real-comp {z} hf =
+      HasFDerivAt.comp-HasDerivWithinAt z (ContinuousLinearMap.has_fderiv_at Complex.of_real_clm) hf
 
 pub mod Complex where
-  -- `Complex-re` turns `ℂ` into a trivial topological fiber bundle over `ℝ`.
-  pub IsHomeomorphicTrivialFiberBundle-re : IsHomeomorphicTrivialFiberBundle ℝ λ (a : ℂ). a.re
-  unfolding equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm equiv_real_prod_lm
-      ContinuousLinearEquiv.to_homeomorph DFunLike.coe
-      LinearEquiv.to_continuous_linear_equiv_of_bounds
-  IsHomeomorphicTrivialFiberBundle-re =
-      IsHomeomorphicTrivialFiberBundle.fold
-        (∣ (ContinuousLinearEquiv.to_homeomorph equiv_real_prod_clm, λ x. refl) ∣₁)
+  pub Differentiable-re : Differentiable ℝ λ (a : ℂ). a.re
+  unfolding re_clm re_lm DFunLike.coe LinearMap.mk_continuous
+  Differentiable-re = ContinuousLinearMap.differentiable re_clm
 
-  -- `Complex-im` turns `ℂ` into a trivial topological fiber bundle over `ℝ`.
-  pub IsHomeomorphicTrivialFiberBundle-im : IsHomeomorphicTrivialFiberBundle ℝ λ (a : ℂ). a.im
-  unfolding equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm equiv_real_prod_lm
-      ContinuousLinearEquiv.to_homeomorph DFunLike.coe Equiv.prod_comm Equiv.trans
-      Homeomorph.prod_comm Homeomorph.trans LinearEquiv.to_continuous_linear_equiv_of_bounds
-  IsHomeomorphicTrivialFiberBundle-im = IsHomeomorphicTrivialFiberBundle.fold (
-      ∣ (Homeomorph.trans (ContinuousLinearEquiv.to_homeomorph equiv_real_prod_clm)
-          (Homeomorph.prod_comm ℝ ℝ),
-        λ x. refl) ∣₁)
+  pub Differentiable-im : Differentiable ℝ λ (a : ℂ). a.im
+  unfolding im_clm im_lm DFunLike.coe LinearMap.mk_continuous
+  Differentiable-im = ContinuousLinearMap.differentiable im_clm
 
-  pub IsOpenMap-re : IsOpenMap λ (a : ℂ). a.re
-  IsOpenMap-re =
-      search (IsHomeomorphicTrivialFiberBundle-re, IsHomeomorphicTrivialFiberBundle.IsOpenMap-proj)
+  pub Differentiable-of_real : Differentiable ℝ ↑ℂ◌
+  unfolding AlgHom.to_linear_map Algebra.of_id of_real_am of_real_clm of_real_li DFunLike.coe
+      LinearIsometry.to_continuous_linear_map
+  Differentiable-of_real = ContinuousLinearMap.differentiable of_real_clm
 
-  pub IsOpenMap-im : IsOpenMap λ (a : ℂ). a.im
-  IsOpenMap-im =
-      search (IsHomeomorphicTrivialFiberBundle-im, IsHomeomorphicTrivialFiberBundle.IsOpenMap-proj)
+  pub Differentiable-conj : Differentiable ℝ ⟦ conj ℂ ⟧
+  unfolding conj_ae conj_cae ContinuousAlgEquiv.to_continuous_linear_equiv
+  Differentiable-conj = ContinuousLinearEquiv.differentiable conj_cle
 
-  pub IsQuotientMap-re : IsQuotientMap λ (a : ℂ). a.re
-  IsQuotientMap-re =
-      search
-        (IsHomeomorphicTrivialFiberBundle-re, IsHomeomorphicTrivialFiberBundle.IsQuotientMap-proj)
+pub mod Differentiable where
+  pub Real-of_Complex {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      (hf : Differentiable ℂ f)
+      → Differentiable ℝ f
+  unfolding Complex.mul DFunLike.coe
+  Real-of_Complex hf = restrict_scalars ℝ hf
 
-  pub IsQuotientMap-im : IsQuotientMap λ (a : ℂ). a.im
-  IsQuotientMap-im =
-      search
-        (IsHomeomorphicTrivialFiberBundle-im, IsHomeomorphicTrivialFiberBundle.IsQuotientMap-proj)
+pub mod DifferentiableAt where
+  pub Real-of_Complex {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {z : ℂ} (hf : DifferentiableAt ℂ f z)
+      → DifferentiableAt ℝ f z
+  unfolding Complex.mul DFunLike.coe
+  Real-of_Complex hf = restrict_scalars ℝ hf
 
-  pub interior-preimage-re :
-      (s : Set ℝ) → interior ((λ (a : ℂ). a.re) ⁻¹' s) ≡ (λ a. a.re) ⁻¹' interior s
-  interior-preimage-re s =
-      sym (IsOpenMap.preimage-interior-eq-interior-preimage IsOpenMap-re Continuous-re s)
+pub mod DifferentiableWithinAt where
+  pub Real-of_Complex {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {s : Set ℂ} {z : ℂ} (hf : DifferentiableWithinAt ℂ f s z)
+      → DifferentiableWithinAt ℝ f s z
+  unfolding Complex.mul DFunLike.coe
+  Real-of_Complex hf = restrict_scalars ℝ hf
 
-  pub interior-preimage-im :
-      (s : Set ℝ) → interior ((λ (a : ℂ). a.im) ⁻¹' s) ≡ (λ a. a.im) ⁻¹' interior s
-  interior-preimage-im s =
-      sym (IsOpenMap.preimage-interior-eq-interior-preimage IsOpenMap-im Continuous-im s)
-
-  pub closure-preimage-re :
-      (s : Set ℝ) → closure ((λ (a : ℂ). a.re) ⁻¹' s) ≡ (λ a. a.re) ⁻¹' closure s
-  closure-preimage-re s =
-      sym (IsOpenMap.preimage-closure-eq-closure-preimage IsOpenMap-re Continuous-re s)
-
-  pub closure-preimage-im :
-      (s : Set ℝ) → closure ((λ (a : ℂ). a.im) ⁻¹' s) ≡ (λ a. a.im) ⁻¹' closure s
-  closure-preimage-im s =
-      sym (IsOpenMap.preimage-closure-eq-closure-preimage IsOpenMap-im Continuous-im s)
-
-  pub frontier-preimage-re :
-      (s : Set ℝ) → frontier ((λ (a : ℂ). a.re) ⁻¹' s) ≡ (λ a. a.re) ⁻¹' frontier s
-  frontier-preimage-re s =
-      sym (IsOpenMap.preimage-frontier-eq-frontier-preimage IsOpenMap-re Continuous-re s)
-
-  pub frontier-preimage-im :
-      (s : Set ℝ) → frontier ((λ (a : ℂ). a.im) ⁻¹' s) ≡ (λ a. a.im) ⁻¹' frontier s
-  frontier-preimage-im s =
-      sym (IsOpenMap.preimage-frontier-eq-frontier-preimage IsOpenMap-im Continuous-im s)
-
-  pub interior-set_of_pred-re-le :
-      (a : ℝ) → interior (set_of λ (z : ℂ). z.re ≤ᵖ a) ≡ set_of λ z. z.re <ᵖ a
-  unfolding Set.Iic Set.Iio Set.Unwrapᵖ ◌∈ᵖ◌
-  interior-set_of_pred-re-le a = rw (interior-Iic {a = a}) at (interior-preimage-re (Set.Iic a))
-
-  pub interior-set_of_pred-im-le :
-      (a : ℝ) → interior (set_of λ (z : ℂ). z.im ≤ᵖ a) ≡ set_of λ z. z.im <ᵖ a
-  unfolding Set.Iic Set.Iio Set.Unwrapᵖ ◌∈ᵖ◌
-  interior-set_of_pred-im-le a = rw (interior-Iic {a = a}) at (interior-preimage-im (Set.Iic a))
-
-  pub interior-set_of_pred-le-re :
-      (a : ℝ) → interior (set_of λ (z : ℂ). a ≤ᵖ z.re) ≡ set_of λ z. a <ᵖ z.re
-  unfolding Set.Ici Set.Ioi Set.Unwrapᵖ ◌∈ᵖ◌
-  interior-set_of_pred-le-re a = rw (interior-Ici {a = a}) at (interior-preimage-re (Set.Ici a))
-
-  pub interior-set_of_pred-le-im :
-      (a : ℝ) → interior (set_of λ (z : ℂ). a ≤ᵖ z.im) ≡ set_of λ z. a <ᵖ z.im
-  unfolding Set.Ici Set.Ioi Set.Unwrapᵖ ◌∈ᵖ◌
-  interior-set_of_pred-le-im a = rw (interior-Ici {a = a}) at (interior-preimage-im (Set.Ici a))
-
-  pub closure-set_of_pred-re-lt :
-      (a : ℝ) → closure (set_of λ (z : ℂ). z.re <ᵖ a) ≡ set_of λ z. z.re ≤ᵖ a
-  unfolding Set.Iic Set.Iio Set.Unwrapᵖ ◌∈ᵖ◌
-  closure-set_of_pred-re-lt a = rw (closure-Iio a) at (closure-preimage-re (Set.Iio a))
-
-  pub closure-set_of_pred-im-lt :
-      (a : ℝ) → closure (set_of λ (z : ℂ). z.im <ᵖ a) ≡ set_of λ z. z.im ≤ᵖ a
-  unfolding Set.Iic Set.Iio Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure-set_of_pred-im-lt a = rw (closure-Iio a) at (closure-preimage-im (Set.Iio a))
-
-  pub closure-set_of_pred-lt-re :
-      (a : ℝ) → closure (set_of λ (z : ℂ). a <ᵖ z.re) ≡ set_of λ z. a ≤ᵖ z.re
-  unfolding Set.Ici Set.Ioi Set.Unwrapᵖ ◌∈ᵖ◌
-  closure-set_of_pred-lt-re a = rw (closure-Ioi a) at (closure-preimage-re (Set.Ioi a))
-
-  pub closure-set_of_pred-lt-im :
-      (a : ℝ) → closure (set_of λ (z : ℂ). a <ᵖ z.im) ≡ set_of λ z. a ≤ᵖ z.im
-  unfolding Set.Ici Set.Ioi Set.Unwrapᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure-set_of_pred-lt-im a = rw (closure-Ioi a) at (closure-preimage-im (Set.Ioi a))
-
-  pub frontier-set_of_pred-re-le :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). z.re ≤ᵖ a) ≡ set_of λ z. z.re ≡ᵖ a
-  unfolding Set Set.Iic Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-re-le a = rw (frontier-Iic {α = ℝ}) at (frontier-preimage-re (Set.Iic a))
-
-  pub frontier-set_of_pred-im-le :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). z.im ≤ᵖ a) ≡ set_of λ z. z.im ≡ᵖ a
-  unfolding Set Set.Iic Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-im-le a = rw (frontier-Iic {α = ℝ}) at (frontier-preimage-im (Set.Iic a))
-
-  pub frontier-set_of_pred-le-re :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). a ≤ᵖ z.re) ≡ set_of λ z. z.re ≡ᵖ a
-  unfolding Set Set.Ici Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-le-re a = rw (frontier-Ici {α = ℝ}) at (frontier-preimage-re (Set.Ici a))
-
-  pub frontier-set_of_pred-le-im :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). a ≤ᵖ z.im) ≡ set_of λ z. z.im ≡ᵖ a
-  unfolding Set Set.Ici Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-le-im a = rw (frontier-Ici {α = ℝ}) at (frontier-preimage-im (Set.Ici a))
-
-  pub frontier-set_of_pred-re-lt :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). z.re <ᵖ a) ≡ set_of λ z. z.re ≡ᵖ a
-  unfolding Set Set.Iio Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-re-lt a = rw (frontier-Iio {α = ℝ}) at (frontier-preimage-re (Set.Iio a))
-
-  pub frontier-set_of_pred-im-lt :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). z.im <ᵖ a) ≡ set_of λ z. z.im ≡ᵖ a
-  unfolding Set Set.Iio Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-im-lt a = rw (frontier-Iio {α = ℝ}) at (frontier-preimage-im (Set.Iio a))
-
-  pub frontier-set_of_pred-lt-re :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). a <ᵖ z.re) ≡ set_of λ z. z.re ≡ᵖ a
-  unfolding Set Set.Ioi Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-lt-re a = rw (frontier-Ioi {α = ℝ}) at (frontier-preimage-re (Set.Ioi a))
-
-  pub frontier-set_of_pred-lt-im :
-      (a : ℝ) → frontier (set_of λ (z : ℂ). a <ᵖ z.im) ≡ set_of λ z. z.im ≡ᵖ a
-  unfolding Set Set.Ioi Set.singleton ◌∈ᵖ◌
-  frontier-set_of_pred-lt-im a = rw (frontier-Ioi {α = ℝ}) at (frontier-preimage-im (Set.Ioi a))
-
-  pub closure-re_prod_im : (s t : Set ℝ) → closure (s ×ℂ t) ≡ closure s ×ℂ closure t
-  unfolding equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm equiv_real_prod_lm
-      re_prod_im ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_homeomorph DFunLike.coe
-      LinearEquiv.to_continuous_linear_equiv_of_bounds Set Set.Unwrapᵖ Set.inter Set.prod ◌∈ᵖ◌
-  closure-re_prod_im s t =
-      (Set.preimage-eq-preimage (Homeomorph.surjective hm)).0
-        (Homeomorph.preimage-closure hm _ ∙ closure-prod-eq)
-    where
-      hm : Homeomorph (ℝ × ℝ) ℂ
-      hm = ContinuousLinearEquiv.to_homeomorph (ContinuousLinearEquiv.symm equiv_real_prod_clm)
-
-  pub interior-re_prod_im : (s t : Set ℝ) → interior (s ×ℂ t) ≡ interior s ×ℂ interior t
-  unfolding re_prod_im
-  interior-re_prod_im s t = rw (interior-inter, interior-preimage-re, interior-preimage-im)
-
-  pub frontier-re_prod_im :
-      (s t : Set ℝ) → frontier (s ×ℂ t) ≡ closure s ×ℂ frontier t ∪ frontier s ×ℂ closure t
-  unfolding equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm equiv_real_prod_lm
-      re_prod_im ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_homeomorph DFunLike.coe
-      LinearEquiv.to_continuous_linear_equiv_of_bounds Set Set.inter Set.prod Set.union ◌∈ᵖ◌
-  frontier-re_prod_im s t =
-      let h =
-        ContinuousLinearEquiv.to_homeomorph (ContinuousLinearEquiv.symm equiv_real_prod_clm) in
-      (Set.preimage-eq-preimage (Homeomorph.surjective h)).0
-        (Homeomorph.preimage-frontier h (s ×ℂ t) ∙ frontier-prod-eq s t)
-
-  pub frontier-set_of_pred-le-re-and-le-im : (a b : ℝ)
-      → frontier (set_of λ (z : ℂ). a ≤ᵖ z.re ∧ᵖ b ≤ᵖ z.im)
-        ≡ set_of λ z. a ≤ᵖ z.re ∧ᵖ z.im ≡ᵖ b ∨ᵖ z.re ≡ᵖ a ∧ᵖ b ≤ᵖ z.im
-  unfolding re_prod_im Set Set.Ici Set.inter Set.singleton Set.union ◌∈ᵖ◌
-  frontier-set_of_pred-le-re-and-le-im a b =
-      simp (closure-Ici a, closure-Ici b, frontier-Ici {a = a}, frontier-Ici {a = b}) at
-        (frontier-re_prod_im (Set.Ici a) (Set.Ici b))
-
-  pub frontier-set_of_pred-le-re-and-im-le : (a b : ℝ)
-      → frontier (set_of λ (z : ℂ). a ≤ᵖ z.re ∧ᵖ z.im ≤ᵖ b)
-        ≡ set_of λ z. a ≤ᵖ z.re ∧ᵖ z.im ≡ᵖ b ∨ᵖ z.re ≡ᵖ a ∧ᵖ z.im ≤ᵖ b
-  unfolding re_prod_im Set Set.Ici Set.Iic Set.inter Set.singleton Set.union ◌∈ᵖ◌
-  frontier-set_of_pred-le-re-and-im-le a b =
-      simp (closure-Ici a, closure-Iic b, frontier-Ici {a = a}, frontier-Iic {a = b}) at
-        (frontier-re_prod_im (Set.Ici a) (Set.Iic b))
-
-pub mod IsOpen where
-  pub re_prod_im : {s t : Set ℝ} (hs : IsOpen s) (ht : IsOpen t) → IsOpen (s ×ℂ t)
-  unfolding Complex.re_prod_im IsOpenᵖ
-  re_prod_im hs ht = search (Complex.Continuous-im, Complex.Continuous-re, preimage, inter)
-
-pub mod IsClosed where
-  pub re_prod_im : {s t : Set ℝ} (hs : IsClosed s) (ht : IsClosed t) → IsClosed (s ×ℂ t)
-  unfolding Complex.re_prod_im
-  re_prod_im hs ht = search (Complex.Continuous-im, Complex.Continuous-re, preimage, inter)
-
-pub mod Bornology where
-  pub mod IsBounded where
-    pub re_prod_im : {s t : Set ℝ} (hs : IsBounded s) (ht : IsBounded t) → IsBounded (s ×ℂ t)
-    unfolding Complex.equiv_real_prod Complex.re_prod_im DFunLike.coe Set Set.inter Set.prod ◌∈ᵖ◌
-    re_prod_im hs ht =
-        AntilipschitzWith.IsBounded-preimage Complex.antilipschitz_equiv_real_prod (prod hs ht)
-
-pub mod TendstoUniformlyOn where
-  pub re {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α → ℂ} {p : Filter ι}
-      {g : α → ℂ} {K : Set α} (hf : TendstoUniformlyOn f g p K)
-      → TendstoUniformlyOn (λ n x. (f n x).re) (λ y. (g y).re) p K
-  re hf = UniformContinuous.comp-TendstoUniformlyOn Complex.UniformContinuous-re hf
-
-pub mod TendstoUniformly where
-  pub re {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α → ℂ} {p : Filter ι}
-      {g : α → ℂ} (hf : TendstoUniformly f g p)
-      → TendstoUniformly (λ (n : ι) (x : α). (f n x).re) (λ y. (g y).re) p
-  re hf = UniformContinuous.comp-TendstoUniformly Complex.UniformContinuous-re hf
-
-pub mod TendstoUniformlyOn where
-  pub im {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α → ℂ} {p : Filter ι}
-      {g : α → ℂ} {K : Set α} (hf : TendstoUniformlyOn f g p K)
-      → TendstoUniformlyOn (λ n x. (f n x).im) (λ y. (g y).im) p K
-  im hf = UniformContinuous.comp-TendstoUniformlyOn Complex.UniformContinuous-im hf
-
-pub mod TendstoUniformly where
-  pub im {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α → ℂ} {p : Filter ι}
-      {g : α → ℂ} (hf : TendstoUniformly f g p)
-      → TendstoUniformly (λ (n : ι) (x : α). (f n x).im) (λ y. (g y).im) p
-  im hf = UniformContinuous.comp-TendstoUniformly Complex.UniformContinuous-im hf
+pub mod DifferentiableOn where
+  pub Real-of_Complex {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {s : Set ℂ} (hf : DifferentiableOn ℂ f s)
+      → DifferentiableOn ℝ f s
+  unfolding Complex.mul DFunLike.coe
+  Real-of_Complex hf = restrict_scalars ℝ hf
 
 -- ── rulesets
-pub ruleset simps = (Complex.frontier-set_of_pred-lt-re, Complex.closure-set_of_pred-lt-im,
-    Complex.frontier-set_of_pred-im-lt, Complex.interior-set_of_pred-re-le,
-    Complex.frontier-set_of_pred-im-le, Complex.interior-set_of_pred-im-le,
-    Complex.frontier-set_of_pred-le-im, Complex.frontier-set_of_pred-le-re,
-    Complex.closure-set_of_pred-lt-re, Complex.frontier-set_of_pred-re-le,
-    Complex.interior-set_of_pred-le-im, Complex.interior-set_of_pred-le-re,
-    Complex.frontier-set_of_pred-lt-im, Complex.closure-set_of_pred-im-lt,
-    Complex.frontier-set_of_pred-re-lt, Complex.closure-set_of_pred-re-lt)
+pub ruleset fun_prop = (DifferentiableOn.Real-of_Complex, Differentiable.Real-of_Complex,
+    Complex.Differentiable-conj, DifferentiableAt.Real-of_Complex, Complex.Differentiable-re,
+    DifferentiableWithinAt.Real-of_Complex, Complex.Differentiable-of_real,
+    Complex.Differentiable-im)

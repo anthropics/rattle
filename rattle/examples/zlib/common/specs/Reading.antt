@@ -1,28 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where a reader is in the input.
-from Prim.Native.Nat use max, ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.common.types use bits-Bits as Bits
-from Rattle.lemmas.specs.Buffer use Buffered
-from Rattle.lemmas.specs.Num use ahead, num
-from native.List use length
-from std.List use List
+-- The code length alphabet as numbers: the least length of each symbol's run, and its extra bits.
 
--- how many bits were taken
-abbrev pub position : Bits → ℕ
-position b = b.next * 8 - b.count
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌∷◌
 
-abbrev pub unread : List ℕ → Bits → List ℕ
-unread input b = ahead input (position b)
+unfoldable pub run_bases : List ℕ
+run_bases = [ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 11 ]
 
--- the same as a number
-abbrev pub next : List ℕ → Bits → ℕ
-next input b = num input (position b)
-
--- The word holds the bits that are counted, and at least n.
-pub record Reads (input : List ℕ) (b : Bits) (n : ℕ) : Type 0 where
-  pub inside : b.next ≤ length input
-  pub few : b.count < 64
-  pub counted : b.count ≤ b.next * 8
-  pub buffered : Buffered input (position b) b.word (max b.count n)
+unfoldable pub run_extras : List ℕ
+run_extras = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7 ]

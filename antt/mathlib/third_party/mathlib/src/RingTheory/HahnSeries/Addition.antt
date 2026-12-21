@@ -3,979 +3,907 @@
 -- Authors: Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Additive properties of Hahn series
+-- # Hahn Series
 --
--- If `Γ` is ordered and `R` has zero, then `HahnSeries Γ R` consists of formal series over `Γ` with
--- coefficients in `R`, whose supports are partially well-ordered. With further structure on `R` and
--- `Γ`, we can add further structure on `HahnSeries Γ R`. When `R` has an addition operation,
--- `HahnSeries Γ R` also has addition by adding coefficients.
+-- If `Γ` is ordered and `R` has zero, then the type `HahnSeries Γ R`, which we denote as R⟦Γ⟧ in
+-- comments, consists of formal series over `Γ` with coefficients in `R`, whose supports are
+-- partially well-ordered. With further structure on `R` and `Γ`, we can add further structure on
+-- R⟦Γ⟧, with the most studied case being when `Γ` is a linearly ordered abelian group and `R` is a
+-- field, in which case R⟦Γ⟧ is a valued field, with value group `Γ`.
+--
+-- These generalize Laurent series (with value group `ℤ`), and Laurent series are implemented that
+-- way in the file `mathlib.RingTheory.LaurentSeries`.
 --
 -- ## Main Definitions
--- * If `R` is a (commutative) additive monoid or group, then so is `HahnSeries Γ R`.
+--
+-- * If `Γ` is ordered and `R` has zero, then `HahnSeries Γ R` consists of formal series over `Γ`
+--   with coefficients in `R`, whose supports are partially well-ordered.
+-- * `support x` is the subset of `Γ` whose coefficients are nonzero.
+-- * `single a r` is the Hahn series which has coefficient `r` at `a` and zero otherwise.
+-- * `HahnSeries.order_top x` is a minimal element of `WithTop Γ` where `x` has a nonzero
+--   coefficient if `x ≢ 𝟘`, and is `⊤` when `x ≡ 𝟘`.
+-- * `order x` is a minimal element of `Γ` where `x` has a nonzero coefficient if `x ≢ 𝟘`, and is
+--   zero when `x ≡ 𝟘`.
+-- * `map` takes each coefficient of a Hahn series to its target under a zero-preserving map.
+-- * `HahnSeries.emb_domain` preserves coefficients, but embeds the index set `Γ` in a larger poset.
 --
 -- ## References
+--
 -- - [J. van der Hoeven, *Operators on Generalized Power Series*][van_der_hoeven]
 
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-use mathlib.Algebra.Group.DivInvMonoid.ZSMul
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
-from mathlib.Algebra.Group.Hom.Basic use ZeroHom-has_neg
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupportᵖ
 use mathlib.Algebra.Group.Hom.Defs.ZeroHom
-from mathlib.Algebra.Group.Opposite use AddOpposite-add_monoid
-use mathlib.Algebra.Opposites.AddOpposite
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Steps use in_all₂
+use mathlib.Algebra.Group.Hom.Defs.ZeroHomClass
+use mathlib.Algebra.Notation.Support.Function
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.List.Basic.List
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.And
+use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Order.Lemmas.Std
 use mathlib.Data.Finsupp.Defs.Finsupp
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Data use
-    basics, equivs, finsupps, lattices, linear_maps, modules, monoid_homs, number_modules, rings,
-    sets, with_ends
+from mathlib.Instances.Parts.Data use basics, equivs, finsupps, lattices, sets, with_ends
 use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Hom.Basic.OrderEmbedding
+from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder
+from mathlib.Order.Lex use Lex-coded, of_lex, to_lex, ◌×ₗ◌
+from mathlib.Order.Prod.Lex.Basic use Prod-Lex-partial_order
+use mathlib.Order.RelIso.Basic.RelEmbedding
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid, AddCancelCommMonoid-to_add_cancel_monoid,
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommGroup, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddEquivClass-to_add_hom_class, AddGroup, AddGroup-to_subtraction_monoid, AddMonoid,
-    AddMonoid-to_add, AddMonoid-to_zero, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, AddOpposite-coded, AddOpposite-has_zero,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, AddZero-to_add,
-    AddZero-to_zero, DistribMulAction, Function-has_smul, Int-has_nat_cast, Int-semiring,
-    IsScalarTower, Module, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one,
-    NSMul-to_smul, Nat-has_add, Nat-mul_zero_class, NegZeroClass, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Pi-add_group, Pi-add_monoid, Pi-has_neg,
-    Pi-has_zero, SMulCommClass, SMulWithZero-to_smul_zero_class, SMulZeroClass,
-    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_sub_neg_monoid, ZeroHom-coded, ZeroHom-fun_like, ZeroHom-zero_hom_class,
-    add-smul, add-zero, add_comm, map-add, map-neg, map-sub, map-zero, mul-smul, mul-zero,
-    nat_cast-zsmul, neg-add_cancel, neg-eq-zero, neg-zero, neg_succ-zsmul, one-smul, right_eq-add,
-    right_ne-zero_of_smul, smul-add, smul-zero, smul_assoc, smul_comm, sub-eq-add-neg, sub-eq-zero,
-    succ-nsmul, zero-add, zero-smul, zero-zsmul, ∑∈, #◌, -⟨◌+1⟩, ↑ℤ◌, ◌ᵃᵒᵖ, ◌•ℤ◌, ◌→+◌, ◌→ₗ⟨◌⟩◌,
-    ◌≃+◌
+    Pi-has_zero, ZeroHom, ZeroHom-coded, ZeroHom-fun_like, ZeroHom-fun_like-coe,
+    ZeroHom-zero_hom_class, ZeroHomClass, map-eq-zero_iff, map-zero
 from mathlib.Prelude.Base use
-    Add, Coded, El, Neg, SMul, Sub, Zero, ap, ap_proof₂, ap₂, by_em, dec, enc, fun_ext, in_all,
-    in_eq, in_refl, is_false, law, le_of_eq_of_le, lt_of_eq_of_lt, none, obtain, or_elim, or_inl,
-    or_inr, out_eq, out_ex, recode, refl, some, subst, suc, sym, ℕ, ↔_refl, ∃ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+    Coded, Nonempty, Zero, ap, ap_proof, back, by_em, codes, congr_fun, dec, enc, eqv, fun_ext,
+    in_eq, in_ex, in_not, in_refl, in_true, law, logic, none, nonempty_elim, obtain, obtain₂,
+    or_elim, out_eq, propext, refl, some, subst, suppose_not, sym, via, ↔_mp, ↔_mpr, ∃, ∅, 𝟘, ¬ᵖ◌,
+    ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableLt, Finset, Injectiveᵖ, LinearOrder, LinearOrder-to_partial_order, PartialOrder,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, WithTop, WithTop-partial_order,
-    classical, classical_eq, dite-eq_left, dite-eq_right, dite-eq_right_of_eq-false, eq-or-ne,
-    inf-le_left, inf-le_right, inf_idem, ite-eq_left, ite-eq_right, le-top, le_antisymm,
-    le_of_not-gt, lt_of_le_of_ne, min-eq_left_of_lt, min-le_iff, ne-top_of_lt, not-top-lt, ⊤, ↑⊤◌,
-    ◌→₀◌, ◌↪o◌, ◌⊆◌
-from mathlib.RingTheory.HahnSeries.Basic use HahnSeries, HahnSeries-coded, HahnSeries-has_zero
+    BddBelow, DecidableLt, FunLike, Inhabited, Injective, LinearOrder, LinearOrder-to_decidable_lt,
+    Nontrivial, OrderTop-to_top, PartialOrder, SemilatticeInf-to_partial_order, Set, Subsingleton,
+    WithTop, WithTop-partial_order, and_imp, classical_eq, dite-eq_left, dite-eq_right, diteᶜ,
+    eq-or-ne, exists_pair-ne, infer_instance, ite-eq_left, ite-eq_left_of_eq-true, ite-eq_right,
+    ite-eq_right_iff, ite-eq_right_iffᵖ, ite_self, le-top, le_of_eq, le_refl, le_trans,
+    lt-top_iff_ne-top, lt_of_lt_of_le, lt_self_iff_false, mt, not-le, not-lt, not-not, not_imp,
+    not_impᵖ, set_of, ⊤, ifᶜ◌then◌else◌, if◌then◌else◌, ↑⊤◌, ◌''◌, ◌→₀◌, ◌↪o◌, ◌⊆◌, ⟦◌⟧⟨◌⟩, ｛◌｝ˢ
+use mathlib.Tactic.Contrapose.Contrapose
+from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-cons
-  pub from mathlib.Data.Finset.Insert.Finset use cons_induction
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-mod Function where
-  pub from mathlib.Algebra.Group.Support.Function use support-add, support-sub
-  pub from mathlib.Algebra.Module.Basic.Function use
-      support-const-smul-subset, support-smul-subset_right
-  pub from mathlib.Algebra.Notation.Support.Function use mem-support, support
-  unfoldable pub from mathlib.Logic.Function.Basic.Function use update
-pub mod HahnSeries where
-  pub from mathlib.RingTheory.HahnSeries.Basic.HahnSeries use mk
-  pub from mathlib.RingTheory.HahnSeries.Basic.HahnSeries use
-      IsPwo-support, IsWf-support, coeff-Injective, coeff-eq-zero_of_lt-order_top,
-      coeff-order-eq-zero, coeff-order_top-ne, coeff-single_of_ne, coeff-single_same, coeff-zero,
-      coeff-zero', emb_domain-coeff, emb_domain_of_not_mem-range, ext, leading_coeff-eq,
-      leading_coeff-ne-zero, leading_coeff-zero, leading_coeff_of_ne-zero, map-coeff, mem-support,
-      order-zero, order_of_ne, order_top-eq-top, order_top-le_of_coeff-ne-zero, order_top-ne-top,
-      order_top-ne_of_coeff-eq-zero, order_top-support-Nonempty, order_top-zero,
-      order_top_of_ne-zero, single-eq-zero, single-ne-zero, support-Nonempty_iff, support-map-subset
-  unfoldable pub from mathlib.RingTheory.HahnSeries.Basic.HahnSeries use
-      emb_domain, leading_coeff, map, of_finsupp, order, order_top, single, support, trunc_lt
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use add_monoid
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+mod BddBelow where
+  pub from mathlib.Order.Bounds.Basic.BddBelow use empty
+  pub from mathlib.Order.WellFoundedSet.BddBelow use is_wf
 mod Pi where
-  pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use single-add
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single-eq_of_ne, single-eq_same, single₁
-  unfoldable pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use
+      single-eq_of_ne, single-eq_same, single-zero, single₁
+  pub from mathlib.Algebra.Notation.Support.Pi use support-single-subset, support-single_of_ne
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Order.WellFoundedSet.Set use IsWf
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, mem_of_subset_of_mem, sep-subset
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Image.Set use
+      image-empty, image-singleton, image-subset-range, image-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-preimage, range
+  pub from mathlib.Order.WellFoundedSet.Set use IsPwo, IsWf
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, singleton
+  unfoldable pub from mathlib.Order.WellFoundedSet.Set use IsPwoᵖ
+
+  pub mod Finite where
+    pub from mathlib.Order.WellFoundedSet.Set.Finite use is_pwo
 
   pub mod IsPwo where
-    pub from mathlib.Order.WellFoundedSet.Set.IsPwo use mono, union
+    pub from mathlib.Order.WellFoundedSet.Set.IsPwo use
+        empty, image_of_Monotone, is_wf, mono, singleton
 
   pub mod IsWf where
     pub from mathlib.Order.WellFoundedSet.Set.IsWf use
-        min, min-le-min_of_subset, min-union, min_of_subset-not-lt-min
+        is_pwo, min, min-eq_of_le, min-le, min-mem, not-lt-min
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
+
+  pub mod PartiallyWellOrderedOn where
+    pub from mathlib.Order.WellFoundedSet.Set.PartiallyWellOrderedOn use
+        fiber_prod_lex, image_prod_lex, subset_prod_lex
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Subsingleton where
+  pub from mathlib.Algebra.Notation.Defs.Subsingleton use eq-zero
+  pub from mathlib.Core.Core.Subsingleton use intro
 
 mod WithTop where
-  pub from mathlib.Order.TypeTags.WithTop use some
-  pub from mathlib.Order.WithBot.WithTop use coe-le-coe, coe-lt-coe, coe-min, coe-untop, untop
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use coe-pos, coe_nonneg
+  pub from mathlib.Order.WithBot.WithTop use
+      coe-le-coe, coe-lt-coe, coe-ne-top, coe-untop, coe_inj, map-coe, untop-eq_iff, untop-le_iff
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map, untop
 
 mod Root where
-  pub from mathlib.Prelude.Algebra use map-add
+  pub from mathlib.Prelude.Algebra use map-zero
+
+-- If `Γ` is linearly ordered and `R` has zero, then `HahnSeries Γ R` consists of formal series over
+-- `Γ` with coefficients in `R`, whose supports are well-founded.
+pub record HahnSeries {ℓ κ} (Γ : Type ℓ) (R : Type κ) ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄
+    : Type (ℓ ⊔ κ) where
+  -- The coefficient function of a Hahn Series.
+  pub coeff : Γ → R
+  pub is_pwo_support'' : Set.IsPwo (Function.support coeff)
 
 pub mod HahnSeries where
-  mod _ {ℓ κ μ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
-      {V : Type μ} ⦃cV : Coded V⦄ ⦃zeroV : Zero V⦄ ⦃smzRV : SMulZeroClass R V⦄ where
-    instance abbrev pub has_smul : SMul R (HahnSeries Γ V)
-    has_smul = record {
-      smul = λ r x. record {
-        coeff = r • x.coeff;
+  instance pub coded {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄
+      → Coded (HahnSeries Γ R)
+  coded = hlevel codes
+
+  abbrev pub mk {ℓ κ} :
+      {Γ : Type ℓ} {R : Type κ} ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄ (coeff : Γ → R)
+      (is_pwo_support' : Set.IsPwo (Function.support coeff))
+      → HahnSeries Γ R
+  mk coeff is_pwo_support' = record { coeff = coeff; is_pwo_support'' = is_pwo_support' }
+
+  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
+      ⦃zeroR : Zero R⦄ {x y : HahnSeries Γ R} where
+    pub ext : (coeff : x.coeff ≡ y.coeff) → x ≡ y
+    ext coeff i = record {
+      coeff = coeff i;
+      is_pwo_support'' = rw (back coeff i) x.is_pwo_support'';
+    }
+
+    pub ext_iff : x ≡ y ↔ x.coeff ≡ y.coeff
+    ext_iff = (ap λ z. z.coeff, ext)
+
+pub from HahnSeries use coded as HahnSeries-coded
+
+abbrev pub HahnSeries-coeff {ℓ κ} :
+    {Γ : Type ℓ} {R : Type κ} ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄ (s : HahnSeries Γ R) → Γ → R
+HahnSeries-coeff s a = s.coeff a
+
+pub mod HahnSeries where
+  -- The support of a Hahn series is just the set of indices whose coefficients are nonzero.
+  -- Notably, it is well-founded.
+  unfoldable pub support {ℓ κ} :
+      {Γ : Type ℓ} {R : Type κ} ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄ (x : HahnSeries Γ R) → Set Γ
+  support x = Function.support x.coeff
+
+  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
+      ⦃zeroR : Zero R⦄ where
+    pub IsPwo-support' : (s : HahnSeries Γ R) → Set.IsPwo (Function.support s.coeff)
+    IsPwo-support' s = s.is_pwo_support''
+
+    pub coeff-Injective : Injective λ (a : HahnSeries Γ R). a.coeff
+    coeff-Injective = Injective.fold λ a b. ext
+
+    pub coeff_inj : {x y : HahnSeries Γ R} → x.coeff ≡ y.coeff ↔ x ≡ y
+    coeff_inj = Injective.eq_iff coeff-Injective
+
+    pub support-mk :
+        (f : Γ → R) (h : Set.IsPwo (Function.support f)) → support (mk f h) ≡ Function.support f
+    unfolding Function.support support
+    support-mk f h = refl
+
+    pub IsPwo-support : (x : HahnSeries Γ R) → Set.IsPwo (support x)
+    unfolding support Set.IsPwoᵖ
+    IsPwo-support x = search IsPwo-support'
+
+    pub IsWf-support : (x : HahnSeries Γ R) → Set.IsWf (support x)
+    IsWf-support x = search (IsPwo-support, Set.IsPwo.is_wf)
+
+    pub mem-support : (x : HahnSeries Γ R) (a : Γ) → a ∈ support x ↔ x.coeff a ≢ 𝟘
+    unfolding Function.support support Set ◌∈ᵖ◌
+    mem-support x a = (dec, enc)
+
+    pub has_zero-IsPwo-support' : Set.IsPwo (Function.support (𝟘 {α = Γ → R}))
+    has_zero-IsPwo-support' = rw Function.support-zero Set.IsPwo.empty
+
+    instance abbrev pub has_zero : Zero (HahnSeries Γ R)
+    has_zero = record { zero = record { coeff = 𝟘; is_pwo_support'' = has_zero-IsPwo-support' } }
+
+    instance abbrev pub inhabited : Inhabited (HahnSeries Γ R)
+    inhabited = record { default = 𝟘 }
+
+    instance pub subsingleton : ⦃ssR : Subsingleton R⦄ → Subsingleton (HahnSeries Γ R)
+    subsingleton ⦃ssR⦄ =
+        Subsingleton.intro
+          λ a b. in_eq (ext (fun_ext λ g. out_eq (ssR.all_eq' (a.coeff g) (b.coeff g))))
+
+    pub coeff-zero' : (𝟘 {α = HahnSeries Γ R}).coeff ≡ 𝟘
+    coeff-zero' = refl
+
+    pub coeff-zero : {a : Γ} → (𝟘 {α = HahnSeries Γ R}).coeff a ≡ 𝟘
+    coeff-zero = refl
+
+    pub coeff-fun-eq-zero_iff : {x : HahnSeries Γ R} → x.coeff ≡ 𝟘 ↔ x ≡ 𝟘
+    coeff-fun-eq-zero_iff = Injective.eq_iff' coeff-Injective refl
+
+    pub ne-zero_of_coeff-ne-zero : {x : HahnSeries Γ R} {g : Γ} (h : x.coeff g ≢ 𝟘) → x ≢ 𝟘
+    ne-zero_of_coeff-ne-zero h = grind (mt, coeff-zero)
+
+    pub support-zero : support {Γ = Γ} {R = R} 𝟘 ≡ ∅
+    unfolding support
+    support-zero = simp Function.support-zero
+
+    pub support-Nonempty_iff : {x : HahnSeries Γ R} → Set.Nonempty (support x) ↔ x ≢ 𝟘
+    unfolding Function.support support
+    support-Nonempty_iff = Iff.trans Function.support-Nonempty_iff (Iff.not coeff-fun-eq-zero_iff)
+
+    pub support-eq-empty_iff : {x : HahnSeries Γ R} → support x ≡ ∅ ↔ x ≡ 𝟘
+    unfolding support Set
+    support-eq-empty_iff = simp (coeff-fun-eq-zero_iff, Function.support-eq-empty_iff) Iff.rfl
+
+  mod _ {ℓ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ where
+    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃oΓ : PartialOrder Γ⦄
+        ⦃zeroR : Zero R⦄ ⦃zeroS : Zero S⦄ where
+      -- The map of Hahn series induced by applying a zero-preserving map to each coefficient.
+      unfoldable pub map {ν} :
+          (x : HahnSeries Γ R) {F : Type ν} ⦃flF : FunLike F R S⦄ ⦃zhF : ZeroHomClass F R S⦄ (f : F)
+          → HahnSeries Γ S
+      map x ⦃flF⦄ ⦃zhF⦄ f = record {
+        coeff = λ g. ⟦ f ⟧⟨ flF ⟩ (x.coeff g);
         is_pwo_support'' =
             unfold support in
-            Set.IsPwo.mono x.is_pwo_support'' (Function.support-const-smul-subset r x.coeff);
+            Set.IsPwo.mono (IsPwo-support x)
+              (Function.support-comp-subset {g = ⟦ f ⟧⟨ flF ⟩} (dec (zhF.map_zero' f)) x.coeff);
+      }
+
+      pub map-coeff {ν} :
+          (x : HahnSeries Γ R) {F : Type ν} ⦃cF : Coded F⦄ ⦃flF : FunLike F R S⦄
+          ⦃zhF : ZeroHomClass F R S⦄ (f : F) (g : Γ)
+          → (map x f).coeff g ≡ ⟦ f ⟧⟨ flF ⟩ (x.coeff g)
+      unfolding DFunLike.coe map
+      map-coeff x f g = refl
+
+      pub map-zero : (f : ZeroHom R S) → map 𝟘 f ≡ 𝟘
+      map-zero f = ext (fun_ext λ g. map-coeff 𝟘 f g ∙ Root.map-zero f)
+
+      pub support-map-subset :
+          (x : HahnSeries Γ R) (f : ZeroHom R S) → support (map x f) ⊆ support x
+      unfolding map support
+      support-map-subset x f =
+          Function.support-comp-subset {g = DFunLike.coe f} (ZeroHomClass.map-zero f) x.coeff
+
+    -- Change a `HahnSeries` with coefficients in a `HahnSeries` to a `HahnSeries` on a Lex product.
+    unfoldable pub of_iterate {κ μ} :
+        {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
+        ⦃zeroR : Zero R⦄ ⦃oΓ' : PartialOrder Γ'⦄ (x : HahnSeries Γ (HahnSeries Γ' R))
+        → HahnSeries (Γ ×ₗ Γ') R
+    unfolding DFunLike.coe Equiv.refl Function.support of_lex to_lex
+    of_iterate x = record {
+      coeff = λ g. (x.coeff g.0).coeff g.1;
+      is_pwo_support'' =
+          Set.PartiallyWellOrderedOn.subset_prod_lex
+            (Set.IsPwo.mono x.is_pwo_support'' (
+              Set.image-subset_iff.1 (
+                Function.support-subset_iff.1
+                  λ g h. Set.mem-preimage.1 (Function.mem-support.1 (ne-zero_of_coeff-ne-zero h)))))
+            λ a. simp Function.mem-supportᵖ (x.coeff a).is_pwo_support'';
+    }
+
+    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄ (f : Γ → R)
+        (h : Set.IsPwo (Function.support f)) where
+      pub mk-eq-zero : mk f h ≡ 𝟘 ↔ f ≡ 𝟘
+      mk-eq-zero = ext_iff
+
+      pub mk-eq-zero-prop_ext : mk f h ≡ᵖ 𝟘 ≡ f ≡ᵖ 𝟘
+      mk-eq-zero-prop_ext = eqv mk-eq-zero
+
+  mod _ {ℓ κ μ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄ {R : Type μ}
+      ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄ ⦃oΓ' : PartialOrder Γ'⦄ where
+    -- Change a `HahnSeries` on a Lex product to a `HahnSeries` with coefficients in a `HahnSeries`.
+    unfoldable pub to_iterate : (x : HahnSeries (Γ ×ₗ Γ') R) → HahnSeries Γ (HahnSeries Γ' R)
+    unfolding DFunLike.coe Equiv.refl Function.support Set of_lex to_lex ◌∈ᵖ◌
+    to_iterate x = record {
+      coeff = λ g. record {
+        coeff = λ g'. x.coeff (g, g');
+        is_pwo_support'' = Set.PartiallyWellOrderedOn.fiber_prod_lex x.is_pwo_support'' g;
       };
+      is_pwo_support'' =
+          let h₁ : Function.support (λ (g : Γ). record {
+            coeff = λ g'. x.coeff (g, g');
+            is_pwo_support'' = Set.PartiallyWellOrderedOn.fiber_prod_lex x.is_pwo_support'' g;
+          })
+              ≡ Function.support λ g g'. x.coeff (g, g') =
+            coe 1 0
+              (i.
+                set_of (λ (x' : Γ).
+                  ¬ᵖ mk-eq-zero-prop_ext (λ g'. x.coeff (x', g'))
+                    (Set.PartiallyWellOrderedOn.fiber_prod_lex x.is_pwo_support'' x') i)
+                ≡ set_of λ x'. (λ g'. x.coeff (x', g')) ≢ᵖ 𝟘 {α = Γ' → R})
+              λ _. set_of λ x'. (λ g'. x.coeff (x', g')) ≢ᵖ 𝟘 {α = Γ' → R} in
+          coe 1 0 (i. Set.IsPwo (h₁ i)) (
+            coe 1 0 (i. Set.IsPwo (Function.support-fun-curry x.coeff i))
+              (Set.PartiallyWellOrderedOn.image_prod_lex x.is_pwo_support''));
     }
 
-    pub support-smul-subset : (r : R) (x : HahnSeries Γ V) → support (r • x) ⊆ support x
-    unfolding support
-    support-smul-subset r x = search Function.support-const-smul-subset
+    -- The equivalence between iterated Hahn series and Hahn series on the lex product.
+    unfoldable pub iterate_equiv : HahnSeries Γ (HahnSeries Γ' R) ≃ HahnSeries (Γ ×ₗ Γ') R
+    unfolding of_iterate to_iterate
+    iterate_equiv =
+        Equiv.mk of_iterate to_iterate
+          (enc (congr_fun (
+              refl {A = HahnSeries Γ (HahnSeries Γ' R) → HahnSeries Γ (HahnSeries Γ' R)}
+                {a = λ x. to_iterate (of_iterate x)})))
+          (enc (congr_fun (
+              refl {A = HahnSeries (Γ ×ₗ Γ') R → HahnSeries (Γ ×ₗ Γ') R}
+                {a = λ x. of_iterate (to_iterate x)})))
 
-    pub coeff-smul' : (r : R) (x : HahnSeries Γ V) → (r • x).coeff ≡ r • x.coeff
-    coeff-smul' r x = refl
+    pub iterate_equiv_symm_apply :
+        (x : HahnSeries (Γ ×ₗ Γ') R) → ⟦ Equiv.symm iterate_equiv ⟧ x ≡ to_iterate x
+    unfolding DFunLike.coe iterate_equiv to_iterate
+    iterate_equiv_symm_apply x = refl
 
-    pub coeff-smul : {r : R} {x : HahnSeries Γ V} {a : Γ} → (r • x).coeff a ≡ r • x.coeff a
-    coeff-smul = refl
-
-    pub smul_zero_class-smul-zero : (x : R) → x • 𝟘 {α = HahnSeries Γ V} ≐ 𝟘
-    smul_zero_class-smul-zero _ = in_eq (ext (fun_ext λ _. simp smul-zero))
-
-    instance abbrev pub smul_zero_class : SMulZeroClass R (HahnSeries Γ V)
-    smul_zero_class = record { to_smul = has_smul; smul_zero' = smul_zero_class-smul-zero }
-
-    pub order_top-smul-not-lt : (r : R) (x : HahnSeries Γ V) → ¬ order_top (r • x) < order_top x
-    unfolding support
-    order_top-smul-not-lt r x =
-        by_em (r • x ≡ 𝟘) (λ hrx. rw (hrx, order_top-zero) not-top-lt)
-          λ hrx.
-            simp (order_top_of_ne-zero hrx,
-                order_top_of_ne-zero (right_ne-zero_of_smul {a = r} hrx), WithTop.coe-lt-coe)
-              (Set.IsWf.min_of_subset-not-lt-min
-                (Function.support-smul-subset_right (λ _. r) x.coeff))
-
-  pub order_top-le-order_top-smul {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃zeroV : Zero V⦄
-      ⦃smzRV : SMulZeroClass R V⦄ {Γ : Type μ} ⦃cΓ : Coded Γ⦄ ⦃oΓ : LinearOrder Γ⦄ (r : R)
-      (x : HahnSeries Γ V)
-      → order_top x ≤ order_top (r • x)
-  order_top-le-order_top-smul r x = search (order_top-smul-not-lt, le_of_not-gt)
-
-  pub order-smul-not-lt {ℓ κ μ} :
-      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ {V : Type μ}
-      ⦃cV : Coded V⦄ ⦃zeroV : Zero V⦄ ⦃smzRV : SMulZeroClass R V⦄ ⦃zeroΓ : Zero Γ⦄ (r : R)
-      (x : HahnSeries Γ V) (h : r • x ≢ 𝟘)
-      → ¬ order (r • x) < order x
-  unfolding order support
-  order-smul-not-lt {Γ} {R} {V} r x h =
-      rw (o (r • x) h, o x (right_ne-zero_of_smul {M = R} h))
-        (Set.IsWf.min_of_subset-not-lt-min (Function.support-smul-subset_right (λ _. r) x.coeff))
-    where
-      o : (y : HahnSeries Γ V) (hy : y ≢ 𝟘)
-          → order y ≡ Set.IsWf.min (IsWf-support y) (support-Nonempty_iff.1 hy)
-      o y hy =
-          dite-eq_right (λ e. hy (out_eq e)) {t = λ _. 𝟘}
-            {e = λ n. Set.IsWf.min (IsWf-support y) (order_top-support-Nonempty y (dec n))}
-
-  pub le-order-smul {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃zeroV : Zero V⦄
-      ⦃smzRV : SMulZeroClass R V⦄ {Γ : Type μ} ⦃cΓ : Coded Γ⦄ ⦃zeroΓ : Zero Γ⦄ ⦃oΓ : LinearOrder Γ⦄
-      (r : R) (x : HahnSeries Γ V) (h : r • x ≢ 𝟘)
-      → order x ≤ order (r • x)
-  le-order-smul r x h = search (order-smul-not-lt, le_of_not-gt)
-
-  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ where
-    pub trunc_lt-smul {μ} :
-        {V : Type μ} ⦃cV : Coded V⦄ ⦃zeroV : Zero V⦄ ⦃smzRV : SMulZeroClass R V⦄
-        ⦃dΓ : DecidableLt Γ⦄ (c : Γ) (r : R) (x : HahnSeries Γ V)
-        → ⟦ trunc_lt {R = V} c ⟧ (r • x) ≡ r • ⟦ trunc_lt {R = V} c ⟧ x
-    unfolding DFunLike.coe trunc_lt
-    trunc_lt-smul c r x = ext (
-        fun_ext λ i.
-          by_em (El (i <ᵖ c)) (λ h. rw (ite-eq_left h, ite-eq_left h) refl)
-            λ n. rw (ite-eq_right n, ite-eq_right n, smul-zero) refl)
-
-    mod _ ⦃mR : AddMonoid R⦄ where
-      instance abbrev pub has_add : Add (HahnSeries Γ R)
-      has_add = record {
-        add = λ x y. record {
-          coeff = x.coeff + y.coeff;
-          is_pwo_support'' =
-              unfold support in
-              Set.IsPwo.mono (Set.IsPwo.union x.is_pwo_support'' y.is_pwo_support'')
-                (Function.support-add x.coeff y.coeff);
-        };
-      }
-
-      pub support-add-subset : (x y : HahnSeries Γ R) → support (x + y) ⊆ support x ∪ support y
-      unfolding support
-      support-add-subset x y = search Function.support-add
-
-      pub coeff-add' : (x y : HahnSeries Γ R) → (x + y).coeff ≡ x.coeff + y.coeff
-      coeff-add' x y = refl
-
-      pub coeff-add : {x y : HahnSeries Γ R} {a : Γ} → (x + y).coeff a ≡ x.coeff a + y.coeff a
-      coeff-add = refl
-
-      pub single-add : (a : Γ) (r s : R)
-          → ⟦ single {R = R} a ⟧ (r + s) ≡ ⟦ single {R = R} a ⟧ r + ⟦ single {R = R} a ⟧ s
-      unfolding DFunLike.coe single
-      single-add a r s = ext (Pi.single-add ⦃dI = _⦄ a r s)
-
-      instance abbrev pub add_monoid : AddMonoid (HahnSeries Γ R)
-      add_monoid =
-          Injective.add_monoid (λ s. s.coeff) coeff-Injective (in_eq coeff-zero')
-            (recode coeff-add') λ x x'. in_eq (coeff-smul' x' x)
-
-      pub coeff-nsmul : {x : HahnSeries Γ R} {n : ℕ} → (n • x).coeff ≡ n • x.coeff
-      coeff-nsmul {x} {n} = coeff-smul' n x
-
-  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-    pub map-add {μ} :
-        {S : Type μ} ⦃cS : Coded S⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddMonoid R⦄ ⦃mS : AddMonoid S⦄
-        (f : R →+ S) {x y : HahnSeries Γ R}
-        → map {S = S} (x + y) f ≡ map x f + map y f
-    unfolding map
-    map-add f {x} {y} = ext (fun_ext λ g. mathlib.Prelude.Algebra.map-add f (x.coeff g) (y.coeff g))
-
-    -- `add_opposite_equiv` is an additive monoid isomorphism between
-    -- Hahn series over `Γ` with coefficients in the opposite additive monoid `R ᵃᵒᵖ`
-    -- and the additive opposite of Hahn series over `Γ` with coefficients `R`.
-    unfoldable pub add_opposite_equiv :
-        ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddMonoid R⦄ → HahnSeries Γ (R ᵃᵒᵖ) ≃+ (HahnSeries Γ R) ᵃᵒᵖ
-    unfolding AddOpposite.op AddOpposite.unop
-    add_opposite_equiv = record {
-      to_equiv =
-          Equiv.mk
-            (λ x. AddOpposite.op (record {
-              coeff = λ a. AddOpposite.unop (x.coeff a);
-              is_pwo_support'' =
-                  rw
-                    (Set.ext {a = Function.support λ a. AddOpposite.unop (x.coeff a)}
-                      {b = support x}
-                      λ (_ : Γ).
-                        simp (Function.mem-support, AddOpposite.unop-eq-zero_iff, mem-support)
-                          ↔_refl)
-                    (IsPwo-support x);
-            }))
-            (λ x. record {
-              coeff = λ a. AddOpposite.op ((AddOpposite.unop x).coeff a);
-              is_pwo_support'' =
-                  rw
-                    (Set.ext
-                      {a = Function.support λ a. AddOpposite.op ((AddOpposite.unop x).coeff a)}
-                      {b = support (AddOpposite.unop x)}
-                      λ (_ : Γ).
-                        simp (Function.mem-support, AddOpposite.op-eq-zero_iff, mem-support) ↔_refl)
-                    (IsPwo-support (AddOpposite.unop x));
-            })
-            (in_all λ _. in_refl) (in_all λ _. in_refl);
-      map_add'' = λ _ _. in_refl;
-    }
-
-    pub add_opposite_equiv_apply :
-        ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddMonoid R⦄ (x : HahnSeries Γ (R ᵃᵒᵖ))
-        → ⟦ add_opposite_equiv ⟧ x
-          ≡ AddOpposite.op (
-              HahnSeries.mk
-                (λ a. AddOpposite.unop (x.coeff a))
-                unfold law in
-                  rw
-                    (Set.ext {a = Function.support λ a. AddOpposite.unop (x.coeff a)}
-                      {b = support x}
-                      λ (_ : Γ).
-                        simp
-                          (Function.mem-support, AddOpposite.unop-eq-zero_iff, mem-support)
-                          ↔_refl)
-                    (IsPwo-support x))
-    unfolding DFunLike.coe add_opposite_equiv
-    add_opposite_equiv_apply x = refl
+    pub iterate_equiv_apply :
+        (x : HahnSeries Γ (HahnSeries Γ' R)) → ⟦ iterate_equiv ⟧ x ≡ of_iterate x
+    unfolding DFunLike.coe iterate_equiv of_iterate
+    iterate_equiv_apply x = refl
 
   mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
-      ⦃mR : AddMonoid R⦄ where
-    pub add_opposite_equiv_symm_apply_coeff : (x : (HahnSeries Γ R) ᵃᵒᵖ) (a : Γ)
-        → (⟦ AddEquiv.symm (add_opposite_equiv {Γ = Γ} {R = R}) ⟧ x).coeff a
-          ≡ AddOpposite.op ((AddOpposite.unop x).coeff a)
-    unfolding AddEquiv.symm AddOpposite.op DFunLike.coe add_opposite_equiv
-    add_opposite_equiv_symm_apply_coeff x a = refl
-
-    pub add_opposite_equiv-support : (x : HahnSeries Γ (R ᵃᵒᵖ))
-        → support (AddOpposite.unop (⟦ add_opposite_equiv {Γ = Γ} {R = R} ⟧ x)) ≡ support x
-    unfolding AddOpposite.op AddOpposite.unop support
-    add_opposite_equiv-support x = rw (add_opposite_equiv_apply x) (
-        Set.ext λ a. Iff.trans Function.mem-support (
-          Iff.trans (Iff.not (AddOpposite.unop-eq-zero_iff (x.coeff a)))
-            (Iff.symm (mem-support x a))))
-
-    pub add_opposite_equiv_symm_support : (x : (HahnSeries Γ R) ᵃᵒᵖ)
-        → support (⟦ AddEquiv.symm (add_opposite_equiv {Γ = Γ} {R = R}) ⟧ x)
-          ≡ support (AddOpposite.unop x)
-    add_opposite_equiv_symm_support x =
-        sym (add_opposite_equiv-support _)
-        ∙ ap (λ z. support (AddOpposite.unop z)) (AddEquiv.apply_symm_apply add_opposite_equiv x)
-
-    pub add_opposite_equiv-order_top : (x : HahnSeries Γ (R ᵃᵒᵖ))
-        → order_top (AddOpposite.unop (⟦ add_opposite_equiv {Γ = Γ} {R = R} ⟧ x)) ≡ order_top x
-    unfolding order_top
-    add_opposite_equiv-order_top x =
-        by_em (x ≡ 𝟘)
-          (λ hx. rw (dite-eq_left (enc (hy.1 hx)) {α = WithTop Γ}, dite-eq_left (enc hx)))
-          λ hx.
-            rw (dite-eq_right (λ e. hx (hy.0 (out_eq e))) {α = WithTop Γ},
-                dite-eq_right (λ e. hx (out_eq e)) {α = WithTop Γ})
-              (ap_proof₂ {Q = Set.Nonempty {α = Γ}} (λ _ a b. ↑⊤ (Set.IsWf.min a b))
-                (add_opposite_equiv-support x) _ _)
-      where
-        hy : AddOpposite.unop (⟦ add_opposite_equiv {Γ = Γ} {R = R} ⟧ x) ≡ 𝟘 ↔ x ≡ 𝟘
-        hy = Iff.trans (AddOpposite.unop-eq-zero_iff _) (
-            EmbeddingLike.map-eq-zero_iff {F = HahnSeries Γ (R ᵃᵒᵖ) ≃+ HahnSeries Γ R ᵃᵒᵖ}
-              {M = HahnSeries Γ (R ᵃᵒᵖ)} {N = HahnSeries Γ R ᵃᵒᵖ})
-
-    pub add_opposite_equiv_symm_order_top : (x : (HahnSeries Γ R) ᵃᵒᵖ)
-        → order_top (⟦ AddEquiv.symm (add_opposite_equiv {Γ = Γ} {R = R}) ⟧ x)
-          ≡ order_top (AddOpposite.unop x)
-    add_opposite_equiv_symm_order_top x =
-        sym (add_opposite_equiv-order_top _)
-        ∙ ap (λ z. order_top (AddOpposite.unop z)) (AddEquiv.apply_symm_apply add_opposite_equiv x)
-
-    pub add_opposite_equiv-leading_coeff : (x : HahnSeries Γ (R ᵃᵒᵖ))
-        → leading_coeff (AddOpposite.unop (⟦ add_opposite_equiv {Γ = Γ} {R = R} ⟧ x))
-          ≡ AddOpposite.unop (leading_coeff x)
-    unfolding AddOpposite.op AddOpposite.unop DFunLike.coe add_opposite_equiv leading_coeff WithTop
-        WithTop.rec_top_coe
-    add_opposite_equiv-leading_coeff x = rw (add_opposite_equiv-order_top x) (go (order_top x))
-      where
-        go : (o : WithTop Γ)
-            → WithTop.rec_top_coe {C = λ _. R} 𝟘 (λ g. AddOpposite.unop (x.coeff g)) o
-              ≡ AddOpposite.unop (WithTop.rec_top_coe {C = λ _. R ᵃᵒᵖ} 𝟘 x.coeff o)
-        go none = refl
-        go (some g) = refl
-
-    pub add_opposite_equiv_symm_leading_coeff : (x : (HahnSeries Γ R) ᵃᵒᵖ)
-        → leading_coeff (⟦ AddEquiv.symm (add_opposite_equiv {Γ = Γ} {R = R}) ⟧ x)
-          ≡ AddOpposite.op (leading_coeff (AddOpposite.unop x))
-    unfolding Injectiveᵖ
-    add_opposite_equiv_symm_leading_coeff x = out_eq (
-        AddOpposite.unop-Injective
-        ⬝ _
-        ⬝ _
-        ⬝ in_eq (
-            rw
-              (← add_opposite_equiv-leading_coeff, AddEquiv.apply_symm_apply, AddOpposite.unop-op)))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddMonoid R⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ where
-    pub min-le-min-add :
-        ⦃oΓ : LinearOrder Γ⦄ {x y : HahnSeries Γ R} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hxy : x + y ≢ 𝟘)
-        → Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 hx)
-            ⊓ Set.IsWf.min (IsWf-support y) (support-Nonempty_iff.1 hy)
-          ≤ Set.IsWf.min (IsWf-support (x + y)) (support-Nonempty_iff.1 hxy)
-    min-le-min-add {x} {y} hx hy hxy =
-        rw (← Set.IsWf.min-union {α = Γ}) (Set.IsWf.min-le-min_of_subset (support-add-subset x y))
-
-    pub min-order_top-le-order_top-add :
-        ⦃oΓ : LinearOrder Γ⦄ {x y : HahnSeries Γ R} → order_top x ⊓ order_top y ≤ order_top (x + y)
-    min-order_top-le-order_top-add {x} {y} =
-        by_em (x ≡ 𝟘) (λ h. rw (h, order_top-zero, zero-add y) inf-le_right)
-          λ hx.
-            by_em (y ≡ 𝟘) (λ h. rw (h, order_top-zero, add-zero x) inf-le_left)
-              λ hy.
-                by_em (x + y ≡ 𝟘) (λ h. rw (h, order_top-zero) le-top)
-                  λ h.
-                    rw (order_top_of_ne-zero hx, order_top_of_ne-zero hy, order_top_of_ne-zero h,
-                        ← WithTop.coe-min)
-                      (WithTop.coe-le-coe.1 (min-le-min-add hx hy h))
-
-    pub min-order-le-order-add :
-        ⦃zeroΓ : Zero Γ⦄ ⦃oΓ : LinearOrder Γ⦄ {x y : HahnSeries Γ R} (hxy : x + y ≢ 𝟘)
-        → order x ⊓ order y ≤ order (x + y)
-    min-order-le-order-add {x} {y} hxy =
-        by_em (x ≡ 𝟘) (λ hx. min-le_iff.1 (or_inr (rw (hx, zero-add y) (Std.le_refl _))))
-          λ hx.
-            by_em (y ≡ 𝟘) (λ hy. min-le_iff.1 (or_inl (rw (hy, add-zero x) (Std.le_refl _))))
-              λ hy. rw (order_of_ne hx, order_of_ne hy, order_of_ne hxy) (min-le-min-add hx hy hxy)
-
-    pub order_top-add-eq_left :
-        ⦃oΓ : LinearOrder Γ⦄ {x y : HahnSeries Γ R} (hxy : order_top x < order_top y)
-        → order_top (x + y) ≡ order_top x
-    order_top-add-eq_left {x} {y} hxy =
-        le_antisymm (rw (order_top_of_ne-zero hx) (order_top-le_of_coeff-ne-zero hc))
-          (le_of_eq_of_le (sym (min-eq_left_of_lt hxy)) min-order_top-le-order_top-add)
-      where
-        hx : x ≢ 𝟘
-        hx = order_top-ne-top.0 (ne-top_of_lt hxy)
-
-        g : Γ
-        g = Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 hx)
-
-        hc : (x + y).coeff g ≢ 𝟘
-        hc e = coeff-order_top-ne (order_top_of_ne-zero hx) (
-            sym (add-zero _)
-            ∙ ap (◌+◌ (x.coeff g)) (
-                sym (coeff-eq-zero_of_lt-order_top
-                  (lt_of_eq_of_lt (sym (order_top_of_ne-zero hx)) hxy)))
-            ∙ sym (coeff-add {x = x} {y = y})
-            ∙ e)
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddMonoid R⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄
-      ⦃oΓ : LinearOrder Γ⦄ {x y : HahnSeries Γ R} where
-    pub order_top-add-eq_right : (hxy : order_top y < order_top x) → order_top (x + y) ≡ order_top y
-    unfolding AddOpposite.op AddOpposite.unop
-    order_top-add-eq_right hxy =
-        let e = AddEquiv.symm (add_opposite_equiv {Γ = Γ} {R = R}) in
-        sym (add_opposite_equiv_symm_order_top (AddOpposite.op y + AddOpposite.op x))
-        ∙ ap order_top (mathlib.Prelude.Algebra.map-add e (AddOpposite.op y) (AddOpposite.op x))
-        ∙ order_top-add-eq_left {y = ⟦ e ⟧ (AddOpposite.op x)}
-            (rw (add_opposite_equiv_symm_order_top, add_opposite_equiv_symm_order_top) hxy)
-        ∙ add_opposite_equiv_symm_order_top (AddOpposite.op y)
-
-    pub leading_coeff-add-eq_left :
-        (hxy : order_top x < order_top y) → leading_coeff (x + y) ≡ leading_coeff x
-    leading_coeff-add-eq_left hxy =
-        let hx = order_top-ne-top.0 (ne-top_of_lt hxy) in
-        let ho = order_top-add-eq_left hxy in
-        by_em (x + y ≡ 𝟘)
-          (λ h. absurd (hx (order_top-eq-top.0 (sym ho ∙ ap order_top h ∙ order_top-zero))))
-          λ n.
-            let hi : ↑⊤ (WithTop.untop (order_top (x + y)) (order_top-ne-top.1 n)) < order_top y =
-              rw (WithTop.coe-untop _ _, ho) hxy in
-            leading_coeff_of_ne-zero n
-            ∙ coeff-add {x = x} {y = y}
-            ∙ ap₂ ◌+◌ (ap x.coeff (U _ _ ho _ _)) (coeff-eq-zero_of_lt-order_top hi)
-            ∙ add-zero _
-            ∙ sym (leading_coeff_of_ne-zero hx)
-      where
-        U : (t s : WithTop Γ) (e : t ≡ s) (p : t ≢ ⊤) (q : s ≢ ⊤)
-            → WithTop.untop t p ≡ WithTop.untop s q
-        U t s e p q =
-            subst (λ s. (q : s ≢ ⊤) → WithTop.untop t p ≡ WithTop.untop s q) e
-              (λ q. ap (WithTop.untop t) (fun_ext λ z. absurd (p z))) q
-
-  pub leading_coeff-add-eq_right {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddMonoid R⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄
-      ⦃oΓ : LinearOrder Γ⦄ {x y : HahnSeries Γ R} (hxy : order_top y < order_top x)
-      → leading_coeff (x + y) ≡ leading_coeff y
-  unfolding AddOpposite.op AddOpposite.unop
-  leading_coeff-add-eq_right {x} {y} hxy =
-      let e = AddEquiv.symm add_opposite_equiv in
-      let h =
-        leading_coeff-add-eq_left {y = ⟦ e ⟧ (AddOpposite.op x)}
-          (rw (add_opposite_equiv_symm_order_top, add_opposite_equiv_symm_order_top) hxy) in
-      ap AddOpposite.unop (
-        sym (add_opposite_equiv_symm_leading_coeff (AddOpposite.op (x + y)))
-        ∙ ap leading_coeff (Root.map-add e (AddOpposite.op y) (AddOpposite.op x))
-        ∙ h
-        ∙ add_opposite_equiv_symm_leading_coeff (AddOpposite.op y))
-
-  mod _ {ℓ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ where
-    pub ne-zero_of_eq-add-single {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddMonoid R⦄ ⦃zeroΓ : Zero Γ⦄
-        {x y : HahnSeries Γ R} (hxy : x ≡ y + ⟦ single {R = R} (order x) ⟧ (leading_coeff x))
-        (hy : y ≢ 𝟘)
-        → x ≢ 𝟘
-    ne-zero_of_eq-add-single hxy hy h =
-        hy (sym (rw (h, order-zero, leading_coeff-zero, map-zero (single 𝟘), add-zero) at hxy))
-
-    pub coeff-order_of_eq-add-single {κ} :
-        ⦃oΓ : PartialOrder Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : AddCancelCommMonoid R⦄
-        ⦃zeroΓ : Zero Γ⦄ {x y : HahnSeries Γ R}
-        (hxy : x ≡ y + ⟦ single {R = R} (order x) ⟧ (leading_coeff x))
-        → y.coeff (order x) ≡ 𝟘
-    coeff-order_of_eq-add-single {x} hxy =
-        let e = ap (λ z. z.coeff (order x)) hxy in
-        right_eq-add.0 (rw (← leading_coeff-eq) at (rw coeff-single_same at e))
-
-  pub order-lt-order_of_eq-add-single {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃oΓ : LinearOrder Γ⦄ ⦃zeroΓ : Zero Γ⦄
-      ⦃mR : AddCancelCommMonoid R⦄ {x y : HahnSeries Γ R}
-      (hxy : x ≡ y + ⟦ single {R = R} (order x) ⟧ (leading_coeff x)) (hy : y ≢ 𝟘)
-      → order x < order y
-  unfolding order ◌≤ᵖ◌
-  order-lt-order_of_eq-add-single {R} {Γ} {x} {y} hxy hy =
-      lt_of_le_of_ne
-        (rw
-          (dite-eq_right_of_eq-false {dc = classical} (is_false (ne-zero_of_eq-add-single hxy hy)),
-            dite-eq_right_of_eq-false {dc = classical} (is_false hy))
-          (Set.IsWf.min-le-min_of_subset {α = Γ} (
-            dec (
-              Set.Subset.fold λ g hg.
-                or_elim (eq-or-ne g (order x))
-                  (λ h. rw h (
-                    (mem-support x _).1
-                      λ e. ne-zero_of_eq-add-single hxy hy (coeff-order-eq-zero.0 e)))
-                  λ hgx. (mem-support x g).1 λ e'. (mem-support y g).0 hg (
-                    sym (
-                      ap (λ z. z.coeff g) hxy
-                      ∙ coeff-add {x = y} {y = ⟦ single {R = R} (order x) ⟧ (leading_coeff x)}
-                      ∙ ap (λ r. y.coeff g + r) (coeff-single_of_ne hgx)
-                      ∙ add-zero _)
-                    ∙ e')))))
-        λ h.
-          single-ne-zero {a = order y} (leading_coeff-ne-zero.1 hy)
-            (rw (leading_coeff-eq, ← h, coeff-order_of_eq-add-single hxy, single-eq-zero))
-
-  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
-      ⦃mR : AddMonoid R⦄ where
-    -- `single` as an additive monoid/group homomorphism
-    unfoldable pub single-add_monoid_hom : Γ → R →+ HahnSeries Γ R
-    single-add_monoid_hom a = record {
-      to_zero_hom = single a;
-      map_add'' = unfold DFunLike.coe in recode (single-add {R = R} a);
-    }
-
-    pub single-add_monoid_hom_apply_coeff : (a : Γ) (r : R) (j : Γ)
-        → (⟦ single-add_monoid_hom a ⟧ r).coeff j ≡ Pi.single₁ ⦃dι = classical_eq⦄ a r j
-    unfolding DFunLike.coe Function.update single-add_monoid_hom single Pi.single
-    single-add_monoid_hom_apply_coeff a r j = refl
-
-    -- `coeff g` as an additive monoid/group homomorphism
-    unfoldable pub coeff-add_monoid_hom : (g : Γ) → HahnSeries Γ R →+ R
-    coeff-add_monoid_hom g = record {
-      to_zero_hom = record { to_fun = λ f. f.coeff g; map_zero'' = in_eq (coeff-zero {a = g}) };
-      map_add'' = λ x x'. in_eq (coeff-add {x = x} {y = x'});
-    }
-
-    pub coeff-add_monoid_hom_apply :
-        (g : Γ) (f : HahnSeries Γ R) → ⟦ coeff-add_monoid_hom g ⟧ f ≡ f.coeff g
-    unfolding DFunLike.coe coeff-add_monoid_hom
-    coeff-add_monoid_hom_apply g f = refl
-
-  pub emb_domain-add {ℓ κ μ} :
-      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddMonoid R⦄ ⦃oΓ' : PartialOrder Γ'⦄ (f : Γ ↪o Γ')
-      (x y : HahnSeries Γ R)
-      → emb_domain f (x + y) ≡ emb_domain f x + emb_domain f y
-  unfolding Set Set.range ◌∈ᵖ◌
-  emb_domain-add {R} f x y = ext (
-      fun_ext λ g.
-        by_em (g ∈ Set.range ⟦ f ⟧)
-          (λ hg. obtain (out_ex hg) λ a h. rw (← out_eq h) (simp emb_domain-coeff))
-          λ hg. simp (emb_domain_of_not_mem-range hg, add-zero {M = R} _))
-
-  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-    pub trunc_lt-add :
-        ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddMonoid R⦄ ⦃dΓ : DecidableLt Γ⦄ (c : Γ) (x y : HahnSeries Γ R)
-        → ⟦ trunc_lt {R = R} c ⟧ (x + y) ≡ ⟦ trunc_lt {R = R} c ⟧ x + ⟦ trunc_lt {R = R} c ⟧ y
-    unfolding DFunLike.coe trunc_lt
-    trunc_lt-add c x y = ext (
-        fun_ext λ i.
-          by_em (El (i <ᵖ c)) (λ h. rw (ite-eq_left h, ite-eq_left h, ite-eq_left h) refl)
-            λ n. rw (ite-eq_right n, ite-eq_right n, ite-eq_right n, add-zero {M = R}) refl)
-
-    instance abbrev pub add_comm_monoid :
-        ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddCommMonoid R⦄ → AddCommMonoid (HahnSeries Γ R)
-    add_comm_monoid = record {
-      to_add_monoid = add_monoid;
-      add_comm' =
-          unfold law in λ x y. in_eq (ext (fun_ext λ x'. add_comm (x.coeff x') (y.coeff x')));
-    }
-
-    pub coeff-sum {μ} :
-        {α : Type μ} ⦃cα : Coded α⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃mR : AddCommMonoid R⦄ {s : Finset α}
-        {x : α → HahnSeries Γ R} (g : Γ)
-        → (∑∈ s x).coeff g ≡ ∑∈ s λ i. (x i).coeff g
-    unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
-        Multiset.zero
-    coeff-sum {s} {x} g =
-        Finset.cons_induction {motive = λ x'. (∑∈ x' x).coeff g ≡ ∑∈ x' λ i. (x i).coeff g} refl
-          (λ _ _ his hsum. rw (Finset.sum-cons {f = x} his, Finset.sum-cons, hsum)) s
-
-    mod _ ⦃oΓ : PartialOrder Γ⦄ ⦃nzR : NegZeroClass R⦄ where
-      instance abbrev pub has_neg : Neg (HahnSeries Γ R)
-      has_neg = record { neg = λ x. map x (- ZeroHom.id R) }
-
-      pub support-neg-subset : (x : HahnSeries Γ R) → support (- x) ⊆ support x
-      support-neg-subset x = support-map-subset _ _
-
-      pub coeff-neg' : (x : HahnSeries Γ R) → (- x).coeff ≡ - x.coeff
-      unfolding DFunLike.coe map
-      coeff-neg' x = refl
-
-      pub coeff-neg : {x : HahnSeries Γ R} {a : Γ} → (- x).coeff a ≡ - x.coeff a
-      unfolding DFunLike.coe map
-      coeff-neg = refl
-
-    mod _ ⦃oΓ : PartialOrder Γ⦄ ⦃gR : AddGroup R⦄ where
-      instance abbrev pub has_sub : Sub (HahnSeries Γ R)
-      has_sub = record {
-        sub = λ x y. record {
-          coeff = x.coeff - y.coeff;
-          is_pwo_support'' =
-              unfold support in
-              Set.IsPwo.mono (Set.IsPwo.union x.is_pwo_support'' y.is_pwo_support'')
-                (Function.support-sub x.coeff y.coeff);
-        };
-      }
-
-      pub support-sub-subset : (x y : HahnSeries Γ R) → support (x - y) ⊆ support x ∪ support y
-      unfolding support
-      support-sub-subset x y = search Function.support-sub
-
-      pub coeff-sub' : (x y : HahnSeries Γ R) → (x - y).coeff ≡ x.coeff - y.coeff
-      coeff-sub' x y = refl
-
-      pub coeff-sub : {x y : HahnSeries Γ R} {a : Γ} → (x - y).coeff a ≡ x.coeff a - y.coeff a
-      coeff-sub = refl
-
-      pub add_group-zsmul-succ' : (n : ℕ) (a : HahnSeries Γ R) → ↑ℤ (suc n) • a ≐ ↑ℤ n • a + a
-      add_group-zsmul-succ' n x = in_eq (
-          Injective.unfold (coeff-Injective {Γ = Γ} {R = R}) _ _ (
-            rw (coeff-add', nat_cast-zsmul x.coeff (suc n), succ-nsmul x.coeff n,
-              nat_cast-zsmul {G = Γ → R} _)))
-
-      pub add_group-zsmul-zero' : (a : HahnSeries Γ R) → # 0 •ℤ a ≐ 𝟘
-      add_group-zsmul-zero' x =
-          in_eq (Injective.unfold coeff-Injective _ 𝟘 (rw (zero-zsmul x.coeff) refl))
-
-      pub add_group-sub-eq-add-neg : (a b : HahnSeries Γ R) → a - b ≐ a + - b
-      add_group-sub-eq-add-neg _ y = in_eq (
-          Injective.unfold (coeff-Injective {Γ = Γ} {R = R}) _ _
-            (rw (coeff-sub', coeff-add', coeff-neg' y, sub-eq-add-neg {G = Γ → R} _)))
-
-      pub add_group-zsmul-neg' : (n : ℕ) (a : HahnSeries Γ R) → -⟨ n +1⟩ • a ≐ - (↑ℤ (suc n) • a)
-      add_group-zsmul-neg' _ _ = in_eq (
-          Injective.unfold (coeff-Injective {Γ = Γ} {R = R}) _ _
-            (rw (neg_succ-zsmul {G = Γ → R} _, coeff-neg' _, nat_cast-zsmul {G = Γ → R} _)))
-
-      pub add_group-neg-add_cancel : (a : HahnSeries Γ R) → - a + a ≐ 𝟘
-      add_group-neg-add_cancel x = in_eq (
-          Injective.unfold coeff-Injective _ 𝟘
-            (rw (coeff-add', coeff-neg' x, neg-add_cancel x.coeff) refl))
-
-      instance abbrev pub add_group : AddGroup (HahnSeries Γ R)
-      add_group = record {
-        to_sub_neg_monoid = record {
-          to_add_monoid = add_monoid;
-          to_neg = has_neg;
-          to_sub = has_sub;
-          to_zsmul = ZSMul.of_smul;
-          sub_eq_add_neg' = add_group-sub-eq-add-neg;
-          zsmul_zero'' = add_group-zsmul-zero';
-          zsmul_succ'' = add_group-zsmul-succ';
-          zsmul_neg'' = add_group-zsmul-neg';
-        };
-        neg_add_cancel' = add_group-neg-add_cancel;
-      }
-
-      pub single-sub : (a : Γ) (r s : R)
-          → ⟦ single {R = R} a ⟧ (r - s) ≡ ⟦ single {R = R} a ⟧ r - ⟦ single {R = R} a ⟧ s
-      unfolding DFunLike.coe single-add_monoid_hom
-      single-sub a r s = mathlib.Prelude.Algebra.map-sub (single-add_monoid_hom {R = R} a) r s
-
-      pub single-neg : (a : Γ) (r : R) → ⟦ single {R = R} a ⟧ (- r) ≡ - ⟦ single {R = R} a ⟧ r
-      unfolding DFunLike.coe single-add_monoid_hom
-      single-neg a r = mathlib.Prelude.Algebra.map-neg (single-add_monoid_hom {R = R} a) r
-
-      pub support-neg : {x : HahnSeries Γ R} → support (- x) ≡ support x
-      unfolding DFunLike.coe map
-      support-neg = Set.ext λ a. simp (mem-support, neg-eq-zero) Iff.rfl
-
-  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-    pub map-neg {μ} :
-        {S : Type μ} ⦃cS : Coded S⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃gR : AddGroup R⦄ ⦃gS : AddGroup S⦄
-        (f : R →+ S) {x : HahnSeries Γ R}
-        → map {S = S} (- x) f ≡ - map x f
-    unfolding DFunLike.coe map
-    map-neg f {x} = ext (fun_ext λ g. mathlib.Prelude.Algebra.map-neg f (x.coeff g))
-
-    pub order_top-neg :
-        ⦃oΓ : PartialOrder Γ⦄ ⦃gR : AddGroup R⦄ {x : HahnSeries Γ R} → order_top (- x) ≡ order_top x
-    order_top-neg {x} =
-        by_em (x ≡ 𝟘) (λ h. rw (h, neg-zero {G = HahnSeries Γ R}))
-          λ h.
-            let n : - x ≢ 𝟘 = λ e. h (neg-eq-zero.0 e) in
-            rw (order_top_of_ne-zero n, order_top_of_ne-zero h)
-              (ap WithTop.some (
-                ap_proof₂ {P = Set.IsWf} (λ (_ : Set Γ). Set.IsWf.min) support-neg
-                  (IsWf-support (- x)) (support-Nonempty_iff.1 n)))
-
-    pub order-neg : ⦃oΓ : PartialOrder Γ⦄ ⦃gR : AddGroup R⦄ ⦃zeroΓ : Zero Γ⦄ {f : HahnSeries Γ R}
-        → order (- f) ≡ order f
-    unfolding order
-    order-neg {f} =
-        by_em (f ≡ 𝟘) (λ hf. ap (λ z. order (- z)) hf ∙ ap order neg-zero ∙ ap order (sym hf))
-          λ hf.
-            rw (dite-eq_right λ e. hf (neg-eq-zero.0 (out_eq e)), dite-eq_right λ e. hf (out_eq e))
-              (ap_proof₂ {Q = Set.Nonempty} (λ (_ : Set Γ). Set.IsWf.min) support-neg _ _)
-
-    pub leading_coeff-neg : ⦃oΓ : PartialOrder Γ⦄ ⦃gR : AddGroup R⦄ {x : HahnSeries Γ R}
-        → leading_coeff (- x) ≡ - leading_coeff x
-    unfolding DFunLike.coe leading_coeff map WithTop.rec_top_coe
-    leading_coeff-neg {x} = rw order_top-neg (g (order_top x))
-      where
-        g : (o : WithTop Γ)
-            → WithTop.rec_top_coe {C = λ _. R} 𝟘 (λ a. - x.coeff a) o
-              ≡ - WithTop.rec_top_coe {C = λ _. R} 𝟘 x.coeff o
-        g none = sym neg-zero
-        g (some a) = refl
-
-    pub map-sub {μ} :
-        {S : Type μ} ⦃cS : Coded S⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃gR : AddGroup R⦄ ⦃gS : AddGroup S⦄
-        (f : R →+ S) {x y : HahnSeries Γ R}
-        → map {S = S} (x - y) f ≡ map x f - map y f
-    unfolding map
-    map-sub f {x} {y} = ext (fun_ext λ g. mathlib.Prelude.Algebra.map-sub f (x.coeff g) (y.coeff g))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄
-      ⦃oΓ : LinearOrder Γ⦄ {x y : HahnSeries Γ R} where
-    pub min-order_top-le-order_top-sub : order_top x ⊓ order_top y ≤ order_top (x - y)
-    min-order_top-le-order_top-sub =
-        rw (sub-eq-add-neg x y, ← order_top-neg {x = y}) min-order_top-le-order_top-add
-
-    pub order_top-sub : (hxy : order_top x < order_top y) → order_top (x - y) ≡ order_top x
-    order_top-sub hxy =
-        rw (sub-eq-add-neg x y) (order_top-add-eq_left (rw (← order_top-neg {x = y}) at hxy))
-
-    pub leading_coeff-sub :
-        (hxy : order_top x < order_top y) → leading_coeff (x - y) ≡ leading_coeff x
-    leading_coeff-sub hxy =
-        rw (sub-eq-add-neg x y) (leading_coeff-add-eq_left (rw (← order_top-neg {x = y}) at hxy))
-
-  pub order_top-sub-ne {ℓ κ} :
-      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
-      ⦃gR : AddGroup R⦄ {x y : HahnSeries Γ R} {g : Γ} (hxg : order_top x ≡ ↑⊤ g)
-      (hyg : order_top y ≡ ↑⊤ g) (hxyc : leading_coeff x ≡ leading_coeff y)
-      → order_top (x - y) ≢ ↑⊤ g
-  unfolding leading_coeff WithTop.rec_top_coe
-  order_top-sub-ne hxg hyg hxyc =
-      order_top-ne_of_coeff-eq-zero (rw coeff-sub (sub-eq-zero.1 (rw (hxg, hyg) at hxyc)))
-
-  pub le-order_top_of_leading_coeff-eq {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ ⦃oΓ : LinearOrder Γ⦄
-      {x y : HahnSeries Γ R} {g : Γ} (hxg : order_top x ≡ ↑⊤ g) (hyg : order_top y ≡ ↑⊤ g)
-      (hxyc : leading_coeff x ≡ leading_coeff y)
-      → ↑⊤ g < order_top (x - y)
-  le-order_top_of_leading_coeff-eq {g} hxg hyg hxyc =
-      lt_of_le_of_ne
-        (le_of_eq_of_le (rw (hxg, hyg, inf_idem (↑⊤ g))) min-order_top-le-order_top-sub)
-        (Ne.symm (order_top-sub-ne hxg hyg hxyc))
-
-  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ where
-    instance abbrev pub add_comm_group :
-        ⦃oΓ : PartialOrder Γ⦄ ⦃gR : AddCommGroup R⦄ → AddCommGroup (HahnSeries Γ R)
-    add_comm_group = record { to_add_group = add_group; add_comm' = add_comm_monoid.add_comm' }
-
-    mod _ {μ} ⦃oΓ : PartialOrder Γ⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃mR : Monoid R⦄ ⦃mV : AddMonoid V⦄
-        ⦃actRV : DistribMulAction R V⦄ where
-      pub distrib_mul_action-mul-smul :
-          (x x' : R) (x'' : HahnSeries Γ V) → (x * x') • x'' ≐ x • x' • x''
-      distrib_mul_action-mul-smul _ _ _ =
-          in_eq (ext (fun_ext λ _. simp (mul-smul {α = R} {β = V} _)))
-
-      pub distrib_mul_action-one-smul : (x : HahnSeries Γ V) → 𝟙 {α = R} • x ≐ x
-      distrib_mul_action-one-smul _ = in_eq (ext (fun_ext λ _. simp (one-smul _)))
-
-      pub distrib_mul_action-smul-add :
-          (x : R) (x' x'' : HahnSeries Γ V) → x • (x' + x'') ≐ x • x' + x • x''
-      distrib_mul_action-smul-add _ _ _ =
-          in_eq (ext (fun_ext λ _. simp (smul-add {M = R} {A = V} _)))
-
-      instance abbrev pub distrib_mul_action : DistribMulAction R (HahnSeries Γ V)
-      distrib_mul_action = record {
-        to_mul_action = record {
-          to_semigroup_action = record {
-            to_smul = has_smul;
-            mul_smul' = distrib_mul_action-mul-smul;
+      ⦃zeroR : Zero R⦄ where
+    -- `single a r` is the Hahn series which has coefficient `r` at `a` and zero otherwise.
+    unfoldable pub single : Γ → ZeroHom R (HahnSeries Γ R)
+    single a =
+        let instance iΓ = classical_eq {α = Γ} in
+        record {
+          to_fun = λ r. record {
+            coeff = Pi.single₁ a r;
+            is_pwo_support'' = Set.IsPwo.mono (Set.IsPwo.singleton a) Pi.support-single-subset;
           };
-          one_smul' = distrib_mul_action-one-smul;
+          map_zero'' = in_eq (ext (Pi.single-zero a));
+        }
+
+    pub coeff-single_same : (a : Γ) (r : R) → (⟦ single a ⟧ r).coeff a ≡ r
+    unfolding DFunLike.coe single
+    coeff-single_same a r = Pi.single-eq_same ⦃dι = classical_eq⦄ a r
+
+    pub coeff-single_of_ne : {a b : Γ} {r : R} (h : b ≢ a) → (⟦ single a ⟧ r).coeff b ≡ 𝟘
+    unfolding DFunLike.coe single
+    coeff-single_of_ne {r} h = Pi.single-eq_of_ne ⦃dι = classical_eq⦄ h r
+
+    pub coeff-single : {a b : Γ} {r : R} → (⟦ single a ⟧ r).coeff b ≡ (ifᶜ b ≡ᵖ a then r else 𝟘)
+    coeff-single {a} {b} {r} =
+        by_em (b ≡ a) (λ e. rw (ite-eq_left (enc e)) (rw e (coeff-single_same a r)))
+          λ n. rw (ite-eq_right λ e. n (dec e)) (coeff-single_of_ne n)
+
+    pub support-single_of_ne : {a : Γ} {r : R} (h : r ≢ 𝟘) → support (⟦ single a ⟧ r) ≡ ｛ a ｝ˢ
+    unfolding DFunLike.coe single support
+    support-single_of_ne h = Pi.support-single_of_ne ⦃dι = classical_eq⦄ h
+
+    pub support-single-subset : {a : Γ} {r : R} → support (⟦ single a ⟧ r) ⊆ ｛ a ｝ˢ
+    unfolding DFunLike.coe single support
+    support-single-subset = Pi.support-single-subset ⦃dι = classical_eq⦄
+
+    pub eq_of_mem-support-single :
+        {a : Γ} {r : R} {b : Γ} (h : b ∈ support (⟦ single a ⟧ r)) → b ≡ a
+    unfolding Set Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+    eq_of_mem-support-single {b} h = dec (Set.Subset.unfold support-single-subset b h)
+
+    pub single-eq-zero : {a : Γ} → ⟦ single a ⟧ 𝟘 ≡ 𝟘
+    single-eq-zero = ZeroHom.map-zero _
+
+    pub single-Injective : (a : Γ) → Injective ⟦ single a ⟧
+    single-Injective a =
+        Injective.fold
+          λ r s rs. sym (coeff-single_same a r) ∙ ap (λ x. x.coeff a) rs ∙ coeff-single_same a s
+
+    pub single-ne-zero : {a : Γ} {r : R} (h : r ≢ 𝟘) → ⟦ single a ⟧ r ≢ 𝟘
+    single-ne-zero {a} {r} h con =
+        h (Injective.unfold (single-Injective a) r 𝟘 (con ∙ sym single-eq-zero))
+
+    pub single-eq-zero_iff : {a : Γ} {r : R} → ⟦ single a ⟧ r ≡ 𝟘 ↔ r ≡ 𝟘
+    single-eq-zero_iff {a} = map-eq-zero_iff (single a) (single-Injective a)
+
+  pub map-single {ℓ κ μ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄ ⦃zeroS : Zero S⦄ {a : Γ} {r : R} (f : ZeroHom R S)
+      → map (⟦ single {R = R} a ⟧ r) f ≡ ⟦ single {R = S} a ⟧ (⟦ f ⟧ r)
+  map-single {a} f = ext (
+      fun_ext λ g.
+        by_em (g ≡ a) (λ e. rw (map-coeff, e, coeff-single_same, coeff-single_same))
+          λ n. rw (map-coeff, coeff-single_of_ne n, coeff-single_of_ne n, Root.map-zero))
+
+  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
+      ⦃zeroR : Zero R⦄ where
+    instance pub nontrivial : ⦃neΓ : Nonempty Γ⦄ ⦃ntR : Nontrivial R⦄ → Nontrivial (HahnSeries Γ R)
+    nontrivial ⦃neΓ⦄ = Nontrivial.mk (
+        obtain₂ (exists_pair-ne R) λ r s rs. nonempty_elim neΓ λ g. in_ex (⟦ single {R = R} g ⟧ r) (
+          in_ex (⟦ single {R = R} g ⟧ s) (
+            in_not λ con. rs (
+              sym (coeff-single_same g r)
+              ∙ ap (λ x. x.coeff g) (out_eq con)
+              ∙ coeff-single_same g s))))
+
+    pub order_top-support-Nonempty : (x : HahnSeries Γ R) (h : x ≢ 𝟘) → Set.Nonempty (support x)
+    order_top-support-Nonempty x h = support-Nonempty_iff.1 h
+
+    -- The `order_top` of a Hahn series `x` is a minimal element of `WithTop Γ` where `x`
+    -- has a nonzero coefficient if `x ≢ 𝟘`, and is `⊤` when `x ≡ 𝟘`.
+    unfoldable pub order_top : (x : HahnSeries Γ R) → WithTop Γ
+    order_top x =
+        diteᶜ (x ≡ᵖ 𝟘) (λ _. ⊤)
+          λ h. ↑⊤ (Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 (dec h)))
+
+    pub order_top-zero : order_top 𝟘 ≡ ⊤
+    unfolding order_top
+    order_top-zero =
+        dite-eq_left in_refl {t = λ _. ⊤}
+          {e = λ h. ↑⊤ (Set.IsWf.min (IsWf-support 𝟘) (support-Nonempty_iff.1 (dec h)))}
+
+    pub order_top_of_Subsingleton : ⦃ssR : Subsingleton R⦄ {x : HahnSeries Γ R} → order_top x ≡ ⊤
+    order_top_of_Subsingleton {x} = rw (Subsingleton.eq-zero x) order_top-zero
+
+    pub order_top_of_ne-zero : {x : HahnSeries Γ R} (hx : x ≢ 𝟘)
+        → order_top x ≡ ↑⊤ (Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 hx))
+    unfolding order_top
+    order_top_of_ne-zero {x} hx =
+        dite-eq_right (λ e. hx (out_eq e)) {t = λ _. ⊤}
+          {e = λ h. ↑⊤ (Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 (dec h)))}
+
+    pub order_top-eq-top : {x : HahnSeries Γ R} → order_top x ≡ ⊤ ↔ x ≡ 𝟘
+    order_top-eq-top = (λ e. suppose_not λ n. WithTop.coe-ne-top (sym (order_top_of_ne-zero n) ∙ e),
+        λ e. rw e order_top-zero)
+
+    pub order_top-lt-top : {x : HahnSeries Γ R} → order_top x < ⊤ ↔ x ≢ 𝟘
+    order_top-lt-top = simp (order_top-eq-top, lt-top_iff_ne-top) Iff.rfl
+
+    pub order_top-ne-top : {x : HahnSeries Γ R} → order_top x ≢ ⊤ ↔ x ≢ 𝟘
+    order_top-ne-top = simp order_top-eq-top Iff.rfl
+
+    pub order_top-eq_of_le :
+        {x : HahnSeries Γ R} {g : Γ} (hg : g ∈ support x) (hx : (g' : Γ) → g' ∈ support x → g ≤ g')
+        → order_top x ≡ ↑⊤ g
+    order_top-eq_of_le {x} hg hx =
+        order_top_of_ne-zero (support-Nonempty_iff.0 (Set.Nonempty.of_mem hg))
+        ∙ ap WithTop.some (Set.IsWf.min-eq_of_le (IsWf-support x) hg hx)
+
+    pub untop-order_top_of_ne-zero : {x : HahnSeries Γ R} (hx : x ≢ 𝟘)
+        → WithTop.untop (order_top x) (order_top-ne-top.1 hx)
+          ≡ Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 hx)
+    untop-order_top_of_ne-zero {x} hx =
+        WithTop.coe_inj.0
+          (WithTop.coe-untop (order_top x) (order_top-ne-top.1 hx) ∙ order_top_of_ne-zero hx)
+
+    pub coeff-order_top-ne : {x : HahnSeries Γ R} {g : Γ} (hg : order_top x ≡ ↑⊤ g) → x.coeff g ≢ 𝟘
+    coeff-order_top-ne {x} hg =
+        let hx : x ≢ 𝟘 = order_top-ne-top.0 λ e. WithTop.coe-ne-top (sym hg ∙ e) in
+        let hg' = WithTop.coe_inj.0 (sym (order_top_of_ne-zero hx) ∙ hg) in
+        rw (← hg')
+          ((mem-support x _).0 (Set.IsWf.min-mem (IsWf-support x) (support-Nonempty_iff.1 hx)))
+
+    pub order_top-ne_of_coeff-eq-zero :
+        {x : HahnSeries Γ R} {i : Γ} (hx : x.coeff i ≡ 𝟘) → order_top x ≢ ↑⊤ i
+    order_top-ne_of_coeff-eq-zero hx = search coeff-order_top-ne
+
+    pub order_top-single : {a : Γ} {r : R} (h : r ≢ 𝟘) → order_top (⟦ single {R = R} a ⟧ r) ≡ ↑⊤ a
+    unfolding Set Set.Subsetᵖ Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+    order_top-single h =
+        order_top_of_ne-zero (single-ne-zero h)
+        ∙ WithTop.coe_inj.1 (dec (
+            support-single-subset
+            ⬝ _
+            ⬝ Set.IsWf.min-mem (IsWf-support _) (support-Nonempty_iff.1 (single-ne-zero h))))
+
+    pub order_top-single-le : {a : Γ} {r : R} → ↑⊤ a ≤ order_top (⟦ single {R = R} a ⟧ r)
+    order_top-single-le {a} {r} =
+        by_em (r ≡ 𝟘) (λ hr. rw (hr, Root.map-zero (single a), order_top-zero) le-top)
+          λ n. rw (order_top-single n) (le_refl _)
+
+    pub lt-order_top-single :
+        {r : R} {g g' : Γ} (hgg' : g < g') → ↑⊤ g < order_top (⟦ single {R = R} g' ⟧ r)
+    lt-order_top-single hgg' = lt_of_lt_of_le (WithTop.coe-lt-coe.1 hgg') order_top-single-le
+
+    pub coeff-eq-zero_of_lt-order_top :
+        {x : HahnSeries Γ R} {i : Γ} (hi : ↑⊤ i < order_top x) → x.coeff i ≡ 𝟘
+    coeff-eq-zero_of_lt-order_top {x} {i} hi =
+        or_elim (eq-or-ne x 𝟘) (λ e. rw (e, coeff-zero))
+          λ hx. suppose_not λ n. absurd (
+            Set.IsWf.not-lt-min (IsWf-support x) (support-Nonempty_iff.1 hx) ((mem-support x i).1 n)
+              (WithTop.coe-lt-coe.0 (rw (order_top_of_ne-zero hx) at hi)))
+
+    -- A leading coefficient of a Hahn series is the coefficient of a lowest-order nonzero term, or
+    -- zero if the series vanishes.
+    unfoldable pub leading_coeff : (x : HahnSeries Γ R) → R
+    leading_coeff x = WithTop.rec_top_coe {C = λ _. R} 𝟘 x.coeff (order_top x)
+
+    pub leading_coeff-zero : leading_coeff 𝟘 ≡ 𝟘
+    unfolding leading_coeff WithTop.rec_top_coe
+    leading_coeff-zero = simp order_top-zero
+
+    pub leading_coeff_of_ne-zero : {x : HahnSeries Γ R} (hx : x ≢ 𝟘)
+        → leading_coeff x ≡ x.coeff (WithTop.untop (order_top x) (order_top-ne-top.1 hx))
+    unfolding leading_coeff WithTop WithTop.rec_top_coe WithTop.untop
+    leading_coeff_of_ne-zero {x} hx = k (order_top x) (order_top-ne-top.1 hx)
+      where
+        k : (w : WithTop Γ) (p : w ≢ ⊤)
+            → WithTop.rec_top_coe {C = λ _. R} 𝟘 x.coeff w ≡ x.coeff (WithTop.untop w p)
+        k none p = absurd (p refl)
+        k (some a) p = refl
+
+    pub leading_coeff-eq-zero : {x : HahnSeries Γ R} → leading_coeff x ≡ 𝟘 ↔ x ≡ 𝟘
+    leading_coeff-eq-zero {x} =
+        (λ h. suppose_not λ n.
+            coeff-order_top-ne {x = x} (sym (WithTop.coe-untop _ _))
+              (sym (leading_coeff_of_ne-zero n) ∙ h),
+          λ h. rw h leading_coeff-zero)
+
+    pub leading_coeff-ne-zero : {x : HahnSeries Γ R} → leading_coeff x ≢ 𝟘 ↔ x ≢ 𝟘
+    leading_coeff-ne-zero = simp leading_coeff-eq-zero Iff.rfl
+
+    pub leading_coeff_of_single : {a : Γ} {r : R} → leading_coeff (⟦ single {R = R} a ⟧ r) ≡ r
+    unfolding leading_coeff WithTop.rec_top_coe
+    leading_coeff_of_single {a} {r} =
+        by_em (r ≡ 𝟘) (λ h. rw (h, mathlib.Prelude.Algebra.map-zero (single a), leading_coeff-zero))
+          λ n. rw (order_top-single n) (coeff-single_same a r)
+
+    pub coeff-untop-eq-leading_coeff : {x : HahnSeries Γ R} (hx : order_top x ≢ ⊤)
+        → x.coeff (WithTop.untop (order_top x) hx) ≡ leading_coeff x
+    coeff-untop-eq-leading_coeff {x} hx =
+        let n = order_top-ne-top.0 hx in
+        ap x.coeff ((WithTop.untop-eq_iff hx).1 (order_top_of_ne-zero n))
+        ∙ sym (
+            leading_coeff_of_ne-zero n
+            ∙ ap x.coeff ((WithTop.untop-eq_iff _).1 (order_top_of_ne-zero n)))
+
+    -- The order of a nonzero Hahn series `x` is a minimal element of `Γ` where `x` has a
+    -- nonzero coefficient, the order of 0 is 0.
+    unfoldable pub order : ⦃zeroΓ : Zero Γ⦄ (x : HahnSeries Γ R) → Γ
+    order x =
+        diteᶜ (x ≡ᵖ 𝟘) (λ _. 𝟘) λ h. Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 (dec h))
+
+    pub order-zero : ⦃zeroΓ : Zero Γ⦄ → order 𝟘 ≡ 𝟘
+    unfolding order
+    order-zero = dite-eq_left {h = Classical.prop_decidable _} in_refl
+
+    pub order_of_ne : ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} (hx : x ≢ 𝟘)
+        → order x ≡ Set.IsWf.min (IsWf-support x) (support-Nonempty_iff.1 hx)
+    unfolding order
+    order_of_ne hx = dite-eq_right {h = Classical.prop_decidable _} λ e. hx (out_eq e)
+
+    pub order-eq-order_top_of_ne-zero :
+        ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} (hx : x ≢ 𝟘) → ↑⊤ (order x) ≡ order_top x
+    order-eq-order_top_of_ne-zero hx = rw (order_of_ne hx, order_top_of_ne-zero hx)
+
+    pub coeff-order-eq-zero : ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} → x.coeff (order x) ≡ 𝟘 ↔ x ≡ 𝟘
+    coeff-order-eq-zero {x} =
+        (λ h. suppose_not λ n. (mem-support x _).0 (Set.IsWf.min-mem _ _) (rw (order_of_ne n) at h),
+          λ h. rw h)
+
+    pub order-single :
+        ⦃zeroΓ : Zero Γ⦄ {a : Γ} {r : R} (h : r ≢ 𝟘) → order (⟦ single {R = R} a ⟧ r) ≡ a
+    unfolding Set Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+    order-single {a} {r} h =
+        order_of_ne (single-ne-zero h)
+        ∙ dec (
+            Set.Subset.unfold support-single-subset
+              (Set.IsWf.min (IsWf-support (⟦ single {R = R} a ⟧ r))
+                (support-Nonempty_iff.1 (single-ne-zero h)))
+              (Set.IsWf.min-mem (IsWf-support (⟦ single {R = R} a ⟧ r))
+                (support-Nonempty_iff.1 (single-ne-zero h))))
+
+    pub coeff-eq-zero_of_lt-order :
+        ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} {i : Γ} (hi : i < order x) → x.coeff i ≡ 𝟘
+    coeff-eq-zero_of_lt-order {x} {i} hi =
+        or_elim (eq-or-ne x 𝟘) (λ e. rw e)
+          λ n.
+            suppose_not
+              λ c. Set.IsWf.not-lt-min _ _ ((mem-support x i).1 c) (rw (order_of_ne n) at hi)
+
+    pub zero-lt-order_top_iff :
+        ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} (hx : x ≢ 𝟘) → 𝟘 < order_top x ↔ 𝟘 < order x
+    zero-lt-order_top_iff hx = rw (order_top_of_ne-zero hx, order_of_ne hx) WithTop.coe-pos
+
+    pub zero-lt-order_top_of_order :
+        ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} (hx : 𝟘 < order x) → 𝟘 < order_top x
+    zero-lt-order_top_of_order {x} hx =
+        by_em (x ≡ 𝟘) (λ h. absurd ((lt_self_iff_false 𝟘).0 (rw (h, order-zero) at hx)))
+          λ h. (zero-lt-order_top_iff h).1 hx
+
+    pub zero-le-order_top_iff :
+        ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} → 𝟘 ≤ order_top x ↔ 𝟘 ≤ order x
+    zero-le-order_top_iff {x} =
+        by_em (x ≡ 𝟘) (λ h. rw (h, order_top-zero, order-zero) (λ _. Std.le_refl 𝟘, λ _. le-top))
+          λ h. rw (order_top_of_ne-zero h, order_of_ne h) WithTop.coe_nonneg
+
+    pub leading_coeff-eq :
+        ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} → leading_coeff x ≡ x.coeff (order x)
+    unfolding WithTop.some WithTop.untop
+    leading_coeff-eq {x} =
+        by_em (x ≡ 𝟘) (λ h. rw (h, leading_coeff-zero))
+          λ h. grind only (leading_coeff_of_ne-zero h,
+            ap_proof WithTop.untop (order_top_of_ne-zero h) (order_top-ne-top.1 h), order_of_ne h)
+
+    -- Create a `HahnSeries` with a `Finsupp` as coefficients.
+    unfoldable pub of_finsupp : ZeroHom (Γ →₀ R) (HahnSeries Γ R)
+    of_finsupp = record {
+      to_fun = λ f. record {
+        coeff = ⟦ f ⟧;
+        is_pwo_support'' =
+            unfold HasFiniteSupportᵖ in Set.Finite.is_pwo (Finsupp.has_finite_support f);
+      };
+      map_zero'' = unfold DFunLike.coe HasFiniteSupportᵖ in in_eq (simp mk-eq-zero);
+    }
+
+    pub coeff-of_finsupp : (f : Γ →₀ R) (a : Γ) → (⟦ of_finsupp ⟧ f).coeff a ≡ ⟦ f ⟧ a
+    unfolding DFunLike.coe of_finsupp
+    coeff-of_finsupp f a = refl
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ where
+    pub order_top-le_of_coeff-ne-zero :
+        ⦃oΓ : LinearOrder Γ⦄ {x : HahnSeries Γ R} {g : Γ} (h : x.coeff g ≢ 𝟘) → order_top x ≤ ↑⊤ g
+    order_top-le_of_coeff-ne-zero {x} {g} h =
+        rw (order_top_of_ne-zero (ne-zero_of_coeff-ne-zero h))
+          (WithTop.coe-le-coe.1 (Set.IsWf.min-le _ _ ((mem-support x g).1 h)))
+
+    pub order-le_of_coeff-ne-zero :
+        ⦃zeroΓ : Zero Γ⦄ ⦃oΓ : LinearOrder Γ⦄ {x : HahnSeries Γ R} {g : Γ} (h : x.coeff g ≢ 𝟘)
+        → order x ≤ g
+    order-le_of_coeff-ne-zero h =
+        le_trans (le_of_eq (order_of_ne (ne-zero_of_coeff-ne-zero h)))
+          (Set.IsWf.min-le _ _ ((mem-support _ _).1 h))
+
+  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄ where
+    mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄
+        ⦃oΓ' : PartialOrder Γ'⦄ where
+      -- Extends the domain of a `HahnSeries` by an `OrderEmbedding`.
+      unfoldable pub emb_domain : (f : Γ ↪o Γ') → HahnSeries Γ R → HahnSeries Γ' R
+      unfolding Set Set.image ◌∈ᵖ◌
+      emb_domain f a = record {
+        coeff = λ b. diteᶜ (b ∈ᵖ ⟦ f ⟧ '' support a) (λ h. a.coeff (Classical.choose h)) λ _. 𝟘;
+        is_pwo_support'' =
+            unfold ◌≤ᵖ◌ in
+            Set.IsPwo.mono
+              (Set.IsPwo.image_of_Monotone (IsPwo-support a) (OrderEmbedding.monotone f))
+              (Set.Subset.fold λ _.
+                Contrapose.contrapose₁
+                  λ hb. simp Function.mem-support (rw (dite-eq_right hb) (not-not.1 refl)));
+      }
+
+      pub emb_domain-coeff :
+          {f : Γ ↪o Γ'} {x : HahnSeries Γ R} {a : Γ} → (emb_domain f x).coeff (⟦ f ⟧ a) ≡ x.coeff a
+      unfolding emb_domain Set.image ◌∈ᵖ◌
+      emb_domain-coeff {f} {x} {a} =
+          by_em (a ∈ support x)
+            (λ ha. rw (dite-eq_left (Set.mem-image_of_mem ⟦ f ⟧ ha) {α = R},
+              Injective.unfold (RelEmbedding.injective f)
+                (Classical.choose (Set.mem-image_of_mem ⟦ f ⟧ ha)) a
+                (dec (Classical.choose_spec (Set.mem-image_of_mem ⟦ f ⟧ ha) ⬝₁))))
+            λ ha.
+              rw
+                (dite-eq_right
+                    (Contrapose.contrapose₄
+                      (λ ha.
+                        obtain {P = λ b. b ∈ support x × ⟦ f ⟧ b ≡ ⟦ f ⟧ a}
+                          (dec ((Iff.rfl {A = ⟦ f ⟧ a ∈ ⟦ f ⟧ '' support x}).0 (dec ha)))
+                          λ (b : Γ) (hb1, hb2).
+                            rw (Injective.unfold (RelEmbedding.injective f) b a hb2) at hb1)
+                      ha)
+                    {α = R},
+                  (not-not {a = x.coeff a ≡ 𝟘}).0 λ c. ha ((mem-support x a).1 c))
+
+      pub emb_domain-mk-coeff :
+          {f : Γ → Γ'} (hfi : Injective f) (hf : (g g' : Γ) → f g ≤ f g' ↔ g ≤ g')
+          {x : HahnSeries Γ R} {a : Γ}
+          → (emb_domain
+                (record {
+                  to_embedding = record { to_fun = f; inj'' = hfi };
+                  map_rel_iff'' = unfold DFunLike.coe in hf;
+                })
+                x).coeff
+              (f a)
+            ≡ x.coeff a
+      unfolding DFunLike.coe
+      emb_domain-mk-coeff hfi hf = emb_domain-coeff
+
+      pub emb_domain-notin-image-support :
+          {f : Γ ↪o Γ'} {x : HahnSeries Γ R} {b : Γ'} (hb : b ∉ ⟦ f ⟧ '' support x)
+          → (emb_domain f x).coeff b ≡ 𝟘
+      unfolding emb_domain
+      emb_domain-notin-image-support {x} hb =
+          dite-eq_right hb {t = λ h. x.coeff (Classical.choose h)} {e = λ _. 𝟘}
+
+    mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄
+        ⦃oΓ' : PartialOrder Γ'⦄ {f : Γ ↪o Γ'} where
+      pub support-emb_domain-subset :
+          {x : HahnSeries Γ R} → support (emb_domain f x) ⊆ ⟦ f ⟧ '' support x
+      unfolding ◌≤ᵖ◌
+      support-emb_domain-subset = dec (
+          Set.Subset.fold
+            λ g hg. suppose_not λ n. (mem-support _ g).0 hg (emb_domain-notin-image-support n))
+
+      pub emb_domain_of_not_mem-range :
+          {x : HahnSeries Γ R} {b : Γ'} (hb : b ∉ Set.range ⟦ f ⟧) → (emb_domain f x).coeff b ≡ 𝟘
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      emb_domain_of_not_mem-range hb =
+          emb_domain-notin-image-support
+            λ c. hb (Set.Subset.unfold (Set.image-subset-range _ _) _ c)
+
+      pub emb_domain-zero : emb_domain {R = R} f 𝟘 ≡ 𝟘
+      emb_domain-zero = ext (
+          fun_ext λ b. rw (coeff-zero {Γ = Γ'} {R = R} {a = b}) (
+            emb_domain-notin-image-support λ m.
+              (Set.mem-empty_iff_false b).0
+                (rw (support-zero {Γ = Γ} {R = R}, Set.image-empty) at m)))
+
+      pub emb_domain-single :
+          {g : Γ} {r : R} → emb_domain f (⟦ single {R = R} g ⟧ r) ≡ ⟦ single {R = R} (⟦ f ⟧ g) ⟧ r
+      emb_domain-single {g} {r} = ext (
+          fun_ext λ g'.
+            by_em (g' ≡ ⟦ f ⟧ g)
+              (λ h. rw (h, emb_domain-coeff, coeff-single_same g r, coeff-single_same))
+              λ h.
+                rw
+                  (emb_domain-notin-image-support (
+                      by_em (r ≡ 𝟘)
+                        (λ hr.
+                          simp (hr, Root.map-zero, support-zero, Set.image-empty,
+                              Set.mem-empty_iff_false, logic)
+                            tt)
+                        λ hr.
+                          rw (support-single_of_ne hr, Set.image-singleton)
+                            (simp Set.mem-singleton_iff h)),
+                    coeff-single_of_ne h))
+
+      pub emb_domain-Injective : Injective (emb_domain {R = R} f)
+      emb_domain-Injective = Injective.fold λ x y xy.
+          ext
+            (fun_ext λ g. sym emb_domain-coeff ∙ ap (λ z. z.coeff (⟦ f ⟧ g)) xy ∙ emb_domain-coeff)
+
+  pub mem-supportᵖ {ℓ κ} :
+      {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃zeroR : Zero R⦄
+      (x : HahnSeries Γ R) (a : Γ)
+      → a ∈ᵖ support x ≡ x.coeff a ≢ᵖ 𝟘
+  mem-supportᵖ x a = eqv (mem-support x a)
+
+  pub order_top-emb_domain {ℓ κ μ} :
+      {Γ' : Type ℓ} ⦃cΓ' : Coded Γ'⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄
+      ⦃oΓ' : PartialOrder Γ'⦄ {Γ : Type μ} ⦃cΓ : Coded Γ⦄ ⦃oΓ : LinearOrder Γ⦄ {f : Γ ↪o Γ'}
+      {x : HahnSeries Γ R}
+      → order_top (emb_domain f x) ≡ WithTop.map ⟦ f ⟧ (order_top x)
+  unfolding WithTop.map
+  order_top-emb_domain {f} {x} =
+      or_elim (eq-or-ne x 𝟘) (λ h. rw h (simp (emb_domain-zero, order_top-zero)))
+        λ hx.
+          rw (← WithTop.coe-untop (order_top x) (simp order_top-eq-top hx), WithTop.map-coe)
+            (order_top-eq_of_le
+              (via
+                (coeff-order_top-ne (sym
+                    (WithTop.coe-untop (order_top x) (simp order_top-eq-top hx))))
+                (simp (mem-supportᵖ, emb_domain-coeff)))
+              λ _ hy.
+                obtain
+                  (↔_mp (Set.mem-image _ _ _)
+                    (Set.mem_of_subset_of_mem (support-emb_domain-subset {f = f} {x = x}) hy))
+                  λ z (hz, right).
+                    subst (⟦ f ⟧ (WithTop.untop (order_top x) (simp order_top-eq-top hx)) ≤◌) right
+                      (↔_mpr (OrderEmbedding.le_iff_le _) (
+                        ↔_mpr (WithTop.untop-le_iff {x = order_top x} (simp order_top-eq-top hx)) (
+                          order_top-le_of_coeff-ne-zero {x = x} {g = z} (simp mem-support at hz)))))
+
+  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} where
+    mod _ ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃oΓ : LinearOrder Γ⦄ where
+      pub le-order_top_iff_forall : {x : HahnSeries Γ R} {i : WithTop Γ}
+          → i ≤ order_top x ↔ ((j : Γ) → ↑⊤ j < i → x.coeff j ≡ 𝟘)
+      le-order_top_iff_forall {x} =
+          (λ hi j hj. coeff-eq-zero_of_lt-order_top (lt_of_lt_of_le hj hi),
+            λ H.
+              by_em (x ≡ 𝟘) (λ e. rw (e, order_top-zero) le-top)
+                λ hne. rw (order_top_of_ne-zero hne) (
+                  suppose_not λ hi. absurd (
+                    (mem-support x _).0
+                      (Set.IsWf.min-mem (IsWf-support x) (support-Nonempty_iff.1 hne))
+                      (H _ (not-le.0 hi)))))
+
+      pub order_top-lt_iff_exists : {x : HahnSeries Γ R} {i : WithTop Γ}
+          → order_top x < i ↔ ∃ λ (j : Γ). ↑⊤ j < i × x.coeff j ≢ 𝟘
+      order_top-lt_iff_exists =
+          (λ lt. suppose_not λ n.
+              not-le.1 lt
+                (le-order_top_iff_forall.1 λ j hj. suppose_not λ c. n (∣ (j, (hj, c)) ∣₁)),
+            λ e. obtain e λ j hj. not-le.0 λ hle. hj.1 (le-order_top_iff_forall.0 hle j hj.0))
+
+      pub le-order_iff_forall : ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} {i : Γ} (h : x ≢ 𝟘)
+          → i ≤ order x ↔ ((j : Γ) → j < i → x.coeff j ≡ 𝟘)
+      le-order_iff_forall h = (λ hi j hj. coeff-eq-zero_of_lt-order (lt_of_lt_of_le hj hi),
+          λ H. suppose_not λ n. h (coeff-order-eq-zero.0 (H _ (not-le.0 n))))
+
+      pub order-lt_iff_exists : ⦃zeroΓ : Zero Γ⦄ {x : HahnSeries Γ R} {i : Γ} (h : x ≢ 𝟘)
+          → order x < i ↔ ∃ λ (j : Γ). j < i × x.coeff j ≢ 𝟘
+      order-lt_iff_exists h =
+          (λ lt. suppose_not λ n.
+              not-le.1 lt
+                ((le-order_iff_forall h).1 λ j hj. suppose_not λ c. n (∣ (j, (hj, c)) ∣₁)),
+            λ e. obtain e λ j hj. not-le.0 λ hle. hj.1 ((le-order_iff_forall h).0 hle j hj.0))
+
+    -- Construct a Hahn series from any function whose support is bounded below.
+    unfoldable pub of_supp_bdd_below :
+        ⦃zeroR : Zero R⦄ ⦃oΓ : LinearOrder Γ⦄ ⦃oΓ' : LocallyFiniteOrder Γ⦄ (f : Γ → R)
+        (hf : BddBelow (Function.support f))
+        → HahnSeries Γ R
+    of_supp_bdd_below f hf = record {
+      coeff = f;
+      is_pwo_support'' = Set.IsWf.is_pwo (BddBelow.is_wf hf);
+    }
+
+  mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ where
+    mod _ ⦃oΓ : LinearOrder Γ⦄ ⦃oΓ' : LocallyFiniteOrder Γ⦄ where
+      pub of_supp_bdd_below-coeff : (f : Γ → R) (hf : BddBelow (Function.support f)) (a : Γ)
+          → (of_supp_bdd_below f hf).coeff a ≡ f a
+      unfolding of_supp_bdd_below
+      of_supp_bdd_below-coeff f hf a = refl
+
+      pub of_supp_bdd_below-zero : ⦃neΓ : Nonempty Γ⦄
+          → of_supp_bdd_below
+              (𝟘 {α = Γ → R})
+              (unfold law in simp Function.support-zero BddBelow.empty)
+            ≡ 𝟘
+      unfolding of_supp_bdd_below
+      of_supp_bdd_below-zero = refl
+
+      pub of_supp_bdd_below-eq-zero :
+          {f : Γ → R} {hf : BddBelow (Function.support f)} → of_supp_bdd_below f hf ≡ 𝟘 ↔ f ≡ 𝟘
+      unfolding of_supp_bdd_below
+      of_supp_bdd_below-eq-zero = simp ext_iff Iff.rfl
+
+      pub coeff-of_supp_bdd_below :
+          {f : Γ → R} {hf : BddBelow (Function.support f)} → (of_supp_bdd_below f hf).coeff ≡ f
+      unfolding of_supp_bdd_below
+      coeff-of_supp_bdd_below = refl
+
+    mod _ ⦃oΓ : PartialOrder Γ⦄ ⦃dΓ : DecidableLt Γ⦄ where
+      -- Zeroes out coefficients of a `HahnSeries` at indices not less than `c`.
+      unfoldable pub trunc_lt : (c : Γ) → ZeroHom (HahnSeries Γ R) (HahnSeries Γ R)
+      trunc_lt c = record {
+        to_fun = λ x. record {
+          coeff = λ i. if i <ᵖ c then x.coeff i else 𝟘;
+          is_pwo_support'' = Set.IsPwo.mono (IsPwo-support x) (
+              simp (Function.support-subset_iff, ite-eq_right_iff, not_imp, mem-support, and_imp,
+                  logic)
+                tt);
         };
-        smul_zero' = smul_zero_class.smul_zero';
-        smul_add' = distrib_mul_action-smul-add;
+        map_zero'' = in_eq (ext (fun_ext λ _. simp ite_self));
       }
 
-      instance pub is_scalar_tower {ν} :
-          {S : Type ν} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSV : DistribMulAction S V⦄
-          ⦃smulRS : SMul R S⦄ ⦃stR : IsScalarTower R S V⦄
-          → IsScalarTower R S (HahnSeries Γ V)
-      is_scalar_tower =
-          IsScalarTower.mk λ r s a. in_eq (ext (fun_ext λ g. smul_assoc r s (a.coeff g)))
+      pub support-trunc_lt : (c : Γ) (x : HahnSeries Γ R)
+          → support (⟦ trunc_lt c ⟧ x) ≡ set_of λ y. y ∈ᵖ support x ∧ᵖ y <ᵖ c
+      unfolding DFunLike.coe Function.support support trunc_lt
+      support-trunc_lt c x = simp (ite-eq_right_iffᵖ, not_impᵖ, mem-supportᵖ, And.commᵖ)
 
-      instance pub smul_comm_class {ν} :
-          {S : Type ν} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSV : DistribMulAction S V⦄
-          ⦃scR : SMulCommClass R S V⦄
-          → SMulCommClass R S (HahnSeries Γ V)
-      smul_comm_class =
-          SMulCommClass.mk λ r s a. in_eq (ext (fun_ext λ g. smul_comm r s (a.coeff g)))
+      pub support-trunc_lt-subset :
+          (c : Γ) (x : HahnSeries Γ R) → support (⟦ trunc_lt c ⟧ x) ⊆ support x
+      support-trunc_lt-subset c x = rw (support-trunc_lt c x) (Set.sep-subset _ _)
 
-    mod _ {μ} {V : Type μ} ⦃cV : Coded V⦄ ⦃oΓ : PartialOrder Γ⦄ ⦃sR : Semiring R⦄
-        ⦃mV : AddCommMonoid V⦄ ⦃modRV : Module R V⦄ where
-      pub has_module-add-smul :
-          (x x' : R) (x'' : HahnSeries Γ V) → (x + x') • x'' ≐ x • x'' + x' • x''
-      has_module-add-smul _ _ _ = in_eq (ext (fun_ext λ _. simp add-smul))
+      pub coeff-trunc_lt : (c : Γ) (x : HahnSeries Γ R) (i : Γ)
+          → (⟦ trunc_lt c ⟧ x).coeff i ≡ (if i <ᵖ c then x.coeff i else 𝟘)
+      unfolding DFunLike.coe trunc_lt
+      coeff-trunc_lt c x i = refl
 
-      pub has_module-zero-smul : (x : HahnSeries Γ V) → 𝟘 {α = R} • x ≐ 𝟘
-      has_module-zero-smul _ = in_eq (ext (fun_ext λ _. simp (zero-smul R _)))
+      pub coeff-trunc_lt_of_lt :
+          {c i : Γ} (h : i < c) (x : HahnSeries Γ R) → (⟦ trunc_lt c ⟧ x).coeff i ≡ x.coeff i
+      unfolding DFunLike.coe trunc_lt
+      coeff-trunc_lt_of_lt h x =
+          ite-eq_left_of_eq-true {dc = infer_instance} _ _ (propext (λ _. in_true, λ _. h))
 
-      instance abbrev pub has_module : Module R (HahnSeries Γ V)
-      has_module = record {
-        to_distrib_mul_action = distrib_mul_action;
-        add_smul' = has_module-add-smul;
-        zero_smul' = has_module-zero-smul;
-      }
-
-      -- `single` as a linear map
-      unfoldable pub single-linear_map : Γ → V →ₗ⟨ R ⟩ HahnSeries Γ V
-      single-linear_map a =
-          let x : V →+ HahnSeries Γ V = single-add_monoid_hom a in
-          record {
-            to_add_hom = record {
-              to_fun = x.to_fun;
-              map_add'' = recode (AddMonoidHom.map-add' (single-add_monoid_hom {R = V} a));
-            };
-            map_smul'' =
-                unfold single-add_monoid_hom single in
-                enc
-                  {P = (r : R) (s : V)
-                    → (single-add_monoid_hom {R = V} a).to_fun (r • s)
-                      ≐ ⟦ RingHom.id R ⟧ r • (single-add_monoid_hom {R = V} a).to_fun s}
-                  λ r s. in_eq (ext (
-                      fun_ext λ b. simp RingHom.id_apply (
-                        by_em (b ≡ a) (λ h. simp (h, Pi.single-eq_same))
-                          λ h. simp (Pi.single-eq_of_ne {M = λ _. V} ⦃dι = classical_eq⦄ h,
-                            smul-zero {M = R} {A = V} _))));
-          }
-
-      pub single-linear_map_apply :
-          (a : Γ) (b : V) → ⟦ single-linear_map a ⟧ b ≡ (single-add_monoid_hom a).to_fun b
-      unfolding DFunLike.coe single-add_monoid_hom single-linear_map single
-      single-linear_map_apply a b = refl
-
-      -- `coeff g` as a linear map
-      unfoldable pub coeff-linear_map : (g : Γ) → HahnSeries Γ V →ₗ⟨ R ⟩ V
-      coeff-linear_map g = record {
-        to_add_hom = record {
-          to_fun = (coeff-add_monoid_hom g).to_fun;
-          map_add'' = recode (AddMonoidHom.map-add' (coeff-add_monoid_hom {R = V} g));
-        };
-        map_smul'' = unfold DFunLike.coe coeff-add_monoid_hom in in_all₂ λ _ _. in_refl;
-      }
-
-      pub coeff-linear_map_apply : (g : Γ) (a : HahnSeries Γ V)
-          → ⟦ coeff-linear_map g ⟧ a ≡ (coeff-add_monoid_hom g).to_fun a
-      unfolding DFunLike.coe coeff-add_monoid_hom coeff-linear_map
-      coeff-linear_map_apply g a = refl
-
-    pub map-smul {μ ν} :
-        {U : Type μ} ⦃cU : Coded U⦄ {V : Type ν} ⦃cV : Coded V⦄ ⦃oΓ : PartialOrder Γ⦄
-        ⦃sR : Semiring R⦄ ⦃mV : AddCommMonoid V⦄ ⦃modRV : Module R V⦄ ⦃mU : AddCommMonoid U⦄
-        ⦃modRU : Module R U⦄ (f : U →ₗ⟨ R ⟩ V) {r : R} {x : HahnSeries Γ U}
-        → map {S = V} (r • x) f ≡ r • map x f
-    unfolding DFunLike.coe
-    map-smul f {r} {x} = ext (
-        fun_ext λ g.
-          map-coeff (r • x) f g
-          ∙ mathlib.GroupTheory.GroupAction.Hom.map-smul
-              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f r
-              (x.coeff g)
-          ∙ ap (r •◌) (sym (map-coeff x f g)))
-
-  mod _ {ℓ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ where
-    mod _ {κ μ} (R : Type κ) ⦃cR : Coded R⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃oΓ : PartialOrder Γ⦄
-        ⦃sR : Semiring R⦄ ⦃mV : AddCommMonoid V⦄ ⦃modRV : Module R V⦄ where
-      -- `HahnSeries.of_finsupp` as a linear map.
-      unfoldable pub of_finsupp_linear_map : (Γ →₀ V) →ₗ⟨ R ⟩ HahnSeries Γ V
-      of_finsupp_linear_map = record {
-        to_add_hom = record {
-          to_fun = ⟦ of_finsupp {Γ = Γ} {R = V} ⟧;
-          map_add'' =
-              unfold DFunLike.coe Finsupp.on_finset Finsupp.zip_with of_finsupp in λ _ _. in_refl;
-        };
-        map_smul'' =
-            unfold DFunLike.coe Finsupp.map_range Finsupp.on_finset of_finsupp in
-            enc
-              {P = (x : R) (x' : Γ →₀ V)
-                → ⟦ of_finsupp {Γ = Γ} {R = V} ⟧ (x • x')
-                  ≐ ⟦ RingHom.id R ⟧ x • ⟦ of_finsupp {Γ = Γ} {R = V} ⟧ x'}
-              λ _ _. in_refl;
-      }
-
-      pub coeff-of_finsupp_linear_map :
-          (f : Γ →₀ V) (a : Γ) → (⟦ of_finsupp_linear_map ⟧ f).coeff a ≡ ⟦ f ⟧ a
-      unfolding DFunLike.coe of_finsupp_linear_map of_finsupp
-      coeff-of_finsupp_linear_map f a = refl
-
-    mod _ {κ μ} {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃oΓ : PartialOrder Γ⦄
-        ⦃sR : Semiring R⦄ ⦃oΓ' : PartialOrder Γ'⦄ (f : Γ ↪o Γ') where
-      pub emb_domain-smul : (r : R) (x : HahnSeries Γ R) → emb_domain f (r • x) ≡ r • emb_domain f x
-      unfolding Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
-      emb_domain-smul r x = ext (
-          fun_ext λ g.
-            by_em (g ∈ Set.range ⟦ f ⟧)
-              (λ h.
-                obtain (out_ex h) λ a ha. rw (← out_eq ha, emb_domain-coeff, emb_domain-coeff) refl)
-              λ n. rw (emb_domain_of_not_mem-range n, emb_domain_of_not_mem-range n, mul-zero) refl)
-
-      -- Extending the domain of Hahn series is a linear map.
-      unfoldable pub emb_domain_linear_map : HahnSeries Γ R →ₗ⟨ R ⟩ HahnSeries Γ' R
-      emb_domain_linear_map = record {
-        to_add_hom = record {
-          to_fun = emb_domain f;
-          map_add'' = recode (emb_domain-add {R = R} f);
-        };
-        map_smul'' = unfold DFunLike.coe in enc emb_domain-smul;
-      }
-
-      pub emb_domain_linear_map_apply :
-          (a : HahnSeries Γ R) → ⟦ emb_domain_linear_map ⟧ a ≡ emb_domain f a
-      unfolding DFunLike.coe emb_domain_linear_map emb_domain
-      emb_domain_linear_map_apply a = refl
-
-    mod _ {κ μ} (R : Type κ) ⦃cR : Coded R⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃oΓ : PartialOrder Γ⦄
-        ⦃sR : Semiring R⦄ ⦃mV : AddCommMonoid V⦄ ⦃modRV : Module R V⦄ ⦃dΓ : DecidableLt Γ⦄
-        (c : Γ) where
-      -- `HahnSeries.trunc_lt` as a linear map.
-      unfoldable pub trunc_lt_linear_map : HahnSeries Γ V →ₗ⟨ R ⟩ HahnSeries Γ V
-      trunc_lt_linear_map = record {
-        to_add_hom = record {
-          to_fun = ⟦ trunc_lt {R = V} c ⟧;
-          map_add'' = recode (trunc_lt-add {R = V} c);
-        };
-        map_smul'' = unfold DFunLike.coe in enc (trunc_lt-smul {R = R} {V = V} c);
-      }
-
-      pub coe-trunc_lt_linear_map : ⟦ trunc_lt_linear_map ⟧ ≡ ⟦ trunc_lt {R = V} c ⟧
-      unfolding DFunLike.coe trunc_lt_linear_map
-      coe-trunc_lt_linear_map = refl
+    pub coeff-trunc_lt_of_le : ⦃oΓ : LinearOrder Γ⦄ {c i : Γ} (h : c ≤ i) (x : HahnSeries Γ R)
+        → (⟦ trunc_lt c ⟧ x).coeff i ≡ 𝟘
+    unfolding DFunLike.coe trunc_lt
+    coeff-trunc_lt_of_le h x = ite-eq_right_iff.1 λ hl. absurd (not-lt.1 h hl)
 
 pub from HahnSeries use
-    has_smul as HahnSeries-has_smul, smul_zero_class as HahnSeries-smul_zero_class,
-    has_add as HahnSeries-has_add, add_monoid as HahnSeries-add_monoid,
-    add_comm_monoid as HahnSeries-add_comm_monoid, has_neg as HahnSeries-has_neg,
-    has_sub as HahnSeries-has_sub, add_group as HahnSeries-add_group,
-    add_comm_group as HahnSeries-add_comm_group,
-    distrib_mul_action as HahnSeries-distrib_mul_action,
-    is_scalar_tower as HahnSeries-is_scalar_tower, smul_comm_class as HahnSeries-smul_comm_class,
-    has_module as HahnSeries-has_module
+    has_zero as HahnSeries-has_zero, inhabited as HahnSeries-inhabited,
+    subsingleton as HahnSeries-subsingleton, nontrivial as HahnSeries-nontrivial
 
 -- ── rulesets
-pub ruleset simps = (HahnSeries.add_opposite_equiv-support, HahnSeries.add_opposite_equiv-order_top,
-    HahnSeries.add_opposite_equiv_symm_order_top, HahnSeries.add_opposite_equiv-leading_coeff,
-    HahnSeries.add_opposite_equiv_symm_leading_coeff, HahnSeries.map-add,
-    HahnSeries.coeff-of_finsupp_linear_map, HahnSeries.coeff-sum, HahnSeries.single-add,
-    HahnSeries.map-neg, HahnSeries.coeff-neg', HahnSeries.support-neg, HahnSeries.order_top-neg,
-    HahnSeries.order-neg, HahnSeries.emb_domain_linear_map_apply,
-    HahnSeries.single-add_monoid_hom_apply_coeff, HahnSeries.map-sub,
-    HahnSeries.coeff-add_monoid_hom_apply, HahnSeries.add_opposite_equiv_symm_support,
-    HahnSeries.single-linear_map_apply, HahnSeries.coeff-linear_map_apply, HahnSeries.map-smul,
-    HahnSeries.single-neg, HahnSeries.single-sub, HahnSeries.coe-trunc_lt_linear_map)
+pub ruleset simps = (HahnSeries.IsPwo-support, HahnSeries.mem-support, HahnSeries.mem-supportᵖ,
+    HahnSeries.coeff-trunc_lt, HahnSeries.IsWf-support, HahnSeries.coeff-fun-eq-zero_iff,
+    HahnSeries.support-Nonempty_iff, HahnSeries.mk-eq-zero, HahnSeries.coeff_inj,
+    HahnSeries.order_top-zero, HahnSeries.order-zero, HahnSeries.coeff-single_same,
+    HahnSeries.single-eq-zero_iff, HahnSeries.leading_coeff-zero, HahnSeries.emb_domain-coeff,
+    HahnSeries.support-eq-empty_iff, HahnSeries.of_supp_bdd_below-zero, HahnSeries.support-zero,
+    HahnSeries.emb_domain-zero, HahnSeries.support-single_of_ne, HahnSeries.coeff-single_of_ne,
+    HahnSeries.emb_domain-single, HahnSeries.order_top-eq-top, HahnSeries.order_top-lt-top,
+    HahnSeries.order_top-single, HahnSeries.coeff-of_finsupp, HahnSeries.map-coeff,
+    HahnSeries.emb_domain-mk-coeff, HahnSeries.of_supp_bdd_below-eq-zero,
+    HahnSeries.coeff-order-eq-zero, HahnSeries.leading_coeff-eq-zero, HahnSeries.order-single,
+    HahnSeries.iterate_equiv_symm_apply, HahnSeries.map-zero, HahnSeries.of_supp_bdd_below-coeff,
+    HahnSeries.support-mk, HahnSeries.iterate_equiv_apply, HahnSeries.order_top_of_Subsingleton,
+    HahnSeries.order_top-emb_domain, HahnSeries.map-single, HahnSeries.leading_coeff_of_single)

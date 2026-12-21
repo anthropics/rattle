@@ -1,162 +1,126 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Transcendental functions, to a relative error near 2 ^ -120. Sums are in fixed point.
-use X86.Arith.Extended
-use X86.Arith.Extended.{one}
-use X86.Arith.Ieee
-use X86.Arith.Ieee.{ExactResult, FloatValue}
-use X86.Arith.Ieee.ExactResult.{invalid, ratio}
-use X86.Arith.Ieee.FloatValue.{finite, infinity}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+-- Results of shuffles, blends and packs.
+use X86.Arith.Lanes.{blockBits, mapLanes, setLanes, zipLanes}
+use X86.Arith.Packed.{Sign-saturate}
+use X86.Base.Bits
+use X86.Base.Bits.{Bits, Byte}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Base.Size
+use X86.Base.Size.{Size32Up}
 use X86.Init.{
-  Bool, Int, Nat, Option, addInt, addNat, divNat, eqBool, eqNat, false, max, min, modNat, mulNat,
-  none, some, subNat, true, if◌then◌else◌, ◌!=◌, ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌^◌,
+  Bool, List, Nat, [], addNat, divNat, eqNat, modNat, mulNat, if◌then◌else◌, ◌#◌, ◌%◌, ◌*◌, ◌+++◌,
+  ◌+◌, ◌/◌, ◌<<<◌, ◌==◌, ◌>>>◌, ◌∷◌,
 }
-use X86.State.Mxcsr.{RoundMode}
-use X86.Std.Bool
-use X86.Std.Int
 use X86.Std.List
-use X86.Std.Nat
-use X86.Std.Option
+use X86.Syntax.General.{Direction, Sign}
+use X86.Syntax.LaneSize.{PackSize-narrow, PackSize-wide}
+use X86.Syntax.Operand.{Half}
+use X86.Syntax.Simd.{PackSize, ShuffleOp, VpermOp}
+use X86.Syntax.Simd.ShuffleOp.{pshufd, pshufhw, pshuflw, vpermilpd, vpermilps, vpermpd, vpermq}
+use X86.Syntax.Simd.VpermOp.{vperm, vpermi2, vpermt2}
+use X86.Syntax.VecShape.{Half-index}
 
--- The number one, in fixed point.
-unfoldable pub unit : Nat
-unit = 2 ^ 160
+unfoldable pub packBlock : {n : Nat} (sign : Sign) (size : PackSize) (a b : Bits n) → Bits n
+packBlock {n} sign size a b = Bits.ofLanes n (Size.bits (PackSize-narrow size)) λ i.
+    Sign-saturate (Size.bits (PackSize-narrow size))
+      (Bits.toInt (Bits.lane (b +++ a) (Size.bits (PackSize-wide size)) i)) sign
 
--- The series that starts at one and whose term `k + 1` is term `k` times `± x * p k / q k`.
-unfoldable pub sum : (negative : Bool) (x : Nat) (p q : Nat → Nat) → Nat
-sum negative x p q =
-    let step : Nat → Nat → Nat = λ k rest.
-      let term = x * rest * p k / (unit * q k) in if negative then unit - term else unit + term in
-    List.foldr step unit (List.range 128)
+unfoldable pub unpackBlock : {n : Nat} (half : Half) (w : Nat) (a b : Bits n) → Bits n
+unpackBlock {n} half w a b =
+    Bits.ofLanes n w
+      λ i. Bits.lane (if i % 2 == 0 then a else b) w ((Half-index half * (n / w) + i) / 2)
 
--- `artanh z / z`, for `z = a / b` up to a third.
-unfoldable pub artanhOver : (a b : Nat) → Nat
-artanhOver a b = sum false (a * a * unit / (b * b)) (λ k. 2 * k + 1) λ k. 2 * k + 3
+-- In each group of two or four lanes, the low half comes from `a` and the high half from `b`.
+-- Successive fields of `control` number the lanes taken.
+unfoldable pub shuffleGroups : {n : Nat} (w group : Nat) (control : Byte) (a b : Bits n) → Bits n
+shuffleGroups {n} w group control a b =
+    let half = group / 2 in
+    Bits.ofLanes n w λ i.
+      Bits.lane (if i % group <ᵇ half then a else b) w
+        (i / group * group + Bits.field control (half * i % 8) half)
 
--- `arctan z * (1 + z ^ 2) / z`, for `z = a / b` up to one.
-unfoldable pub arctanOver : (a b : Nat) → Nat
-arctanOver a b = sum false (a * a * unit / (a * a + b * b)) (λ k. 2 * k + 2) λ k. 2 * k + 3
+unfoldable pub shuffleWords : {n : Nat} (half : Half) (control : Byte) (x : Bits n) → Bits n
+shuffleWords half control x =
+    let words = Bits.lane x 64 (Half-index half) in
+    setLanes x [ (Half-index half, shuffleGroups 16 4 control words words) ]
 
-unfoldable pub ln2 : Nat
-ln2 = 2 * artanhOver 1 3 / 3
+unfoldable pub ShuffleOp-apply : {n : Nat} (control : Byte) (x : Bits n) → ShuffleOp → Bits n
+ShuffleOp-apply {n} control x pshuflw = mapLanes (blockBits n) (shuffleWords Half.low control) x
+ShuffleOp-apply {n} control x pshufhw = mapLanes (blockBits n) (shuffleWords Half.high control) x
+ShuffleOp-apply control x pshufd = shuffleGroups 32 4 control x x
+ShuffleOp-apply control x vpermilps = shuffleGroups 32 4 control x x
+ShuffleOp-apply control x vpermilpd = shuffleGroups 64 2 control x x
+ShuffleOp-apply control x vpermq = shuffleGroups 64 4 control x x
+ShuffleOp-apply control x vpermpd = shuffleGroups 64 4 control x x
 
-unfoldable pub ln10 : Nat
-ln10 = 3 * ln2 + 2 * artanhOver 1 9 / 9
+-- Four bits of `control` per block: a block of either source, or zero.
+unfoldable pub chooseBlocks : (control : Byte) (a b : Bits 256) → Bits 256
+chooseBlocks control a b = Bits.ofLanes 256 128 λ i.
+    if Bits.bit control (4 * i + 3)
+    then 0 # 128
+    else Bits.lane (b +++ a) 128 (Bits.field control (4 * i) 2)
 
-unfoldable pub pi : Nat
-pi = 2 * arctanOver 1 1
+unfoldable pub blendLanes : {n : Nat} (w : Nat) (takeRight : Nat → Bool) (a b : Bits n) → Bits n
+blendLanes {n} w takeRight a b = Bits.ofLanes n w λ i. Bits.lane (if takeRight i then b else a) w i
 
--- `y * log2 (a / b)`.
-unfoldable pub timesLog2 : (y : FloatValue) (a b : Nat) → ExactResult
-timesLog2 y a b =
-    let high = max a b in
-    let whole = Nat.log2 (high / min a b) in
-    let low = min a b * 2 ^ whole in
-    let top =
-      whole * ln2 * (high + low) + 2 * (high - low) * artanhOver (high - low) (high + low) in
-    Ieee.scale one (ln2 * (high + low)) (Ieee.mul Extended.format y (finite (a <ᵇ b) top))
+unfoldable pub laneSign : {n : Nat} (w : Nat) (x : Bits n) (i : Nat) → Bool
+laneSign w x i = Bits.msb (Bits.lane x w i)
 
-unfoldable pub fyl2x : (x y : FloatValue) → ExactResult
-fyl2x (finite s u) y =
-    if u == 0 then Ieee.div Extended.format y (finite true 0)
-    else if s then invalid
-    else timesLog2 y u one
-fyl2x (infinity false) y = Ieee.mul Extended.format y (infinity false)
-fyl2x _ _ = invalid
+-- Indices wrap at the size of the table.
+unfoldable pub pickLanes : {n m : Nat} (w : Nat) (table : Bits m) (indices : Bits n) → Bits n
+pickLanes {m} w table indices = mapLanes w (λ k. Bits.lane table w (Bits.toNat k % (m / w))) indices
 
-unfoldable pub fyl2xp1 : (x y : FloatValue) → ExactResult
-fyl2xp1 (finite s u) y =
-    if u == 0
-    then Ieee.mul Extended.format y (finite s 0)
-    else timesLog2 y (if s then one - u else one + u) one
-fyl2xp1 _ _ = invalid
+unfoldable pub VpermOp-apply : {n : Nat} (w : Nat) (old a b : Bits n) → VpermOp → Bits n
+VpermOp-apply w old a b vperm = pickLanes w b a
+VpermOp-apply w old a b vpermi2 = pickLanes w (b +++ a) old
+VpermOp-apply w old a b vpermt2 = pickLanes w (b +++ old) a
 
-unfoldable pub f2xm1 : FloatValue → ExactResult
-f2xm1 (finite s u) =
-    if u == one
-    then ratio s one (1 + Bool.toNat s)
-    else ratio s (u * ln2 * sum s (u * ln2 / one) (λ _. 1) λ k. k + 2) (unit * unit)
-f2xm1 _ = invalid
+-- A negative index gives zero.
+unfoldable pub shuffleBytes : {n : Nat} (table indices : Bits n) → Bits n
+shuffleBytes {n} table indices =
+    blendLanes 8 (laneSign 8 indices) (zipLanes (blockBits n) (pickLanes 8) table indices) (0 # n)
 
--- The angle of the point with coordinates `± x` and `± y`.
-unfoldable pub angle : (left below : Bool) (x y : Nat) → ExactResult
-angle left below x y =
-    let norm = max 1 (x * x + y * y) in
-    let small = x * y * arctanOver (min x y) (max x y) in
-    let acute = if y ≤ᵇ x then small else pi * norm / 2 - small in
-    ratio below ((if left then pi * norm - acute else acute) * one) (norm * unit)
+-- A 64-bit index starts at bit 1.
+unfoldable pub pickInBlocks : {n : Nat} (table indices : Bits n) → Size32Up → Bits n
+pickInBlocks table indices Size32Up.b32 = zipLanes 128 (pickLanes 32) table indices
+pickInBlocks table indices Size32Up.b64 = zipLanes 128 (pickLanes 64) table (indices >>> 1)
 
-unfoldable pub fpatan : (x y : FloatValue) → ExactResult
-fpatan (finite s x) (finite t y) = angle s t x y
-fpatan (infinity s) (finite t _) = angle s t 1 0
-fpatan (finite s _) (infinity t) = angle s t 0 1
-fpatan (infinity s) (infinity t) = angle s t 1 1
-fpatan _ _ = invalid
+-- The bytes of `x` that start at the given bit positions, wrapping at the top.
+unfoldable pub bytesAt : (positions x : Bits 64) → Bits 64
+bytesAt positions x = mapLanes 8 (λ k. Bits.slice (x +++ x) (Bits.toNat k % 64) 8) positions
 
--- A right angle as argument reduction has it: π is cut to 66 bits. SDM 1 8.3.8.
-unfoldable pub rightAngle : Nat
-rightAngle = pi * 2 ^ 64 / unit * one / 2 ^ 65
+unfoldable pub alignRight : {n : Nat} (start : Nat) (high low : Bits n) → Bits n
+alignRight {n} start high low = Bits.slice (high +++ low) start n
 
--- The sine of `x / one` plus `turns` right angles, multiplied by `unit`. A tiny square is kept
--- above zero, so that the result falls on the right side of `x` or of one.
-unfoldable pub sine : (turns x : Nat) → FloatValue
-sine turns x =
-    let q = Ieee.roundDiv RoundMode.nearest false x rightAngle in
-    let r = Extended.distance x (q * rightAngle) in
-    let square = r * r * unit / (one * one) + 24 * min r 1 in
-    let flipped = 2 ≤ᵇ (q + turns) % 4 in
-    if (q + turns) % 2 == 1
-    then finite flipped (one * sum true square (λ _. 1) λ k. (2 * k + 1) * (2 * k + 2))
-    else finite (flipped != (x <ᵇ q * rightAngle))
-        (r * sum true square (λ _. 1) λ k. (2 * k + 2) * (2 * k + 3))
+unfoldable pub Direction-shift : {n : Nat} (x : Bits n) (k : Nat) → Direction → Bits n
+Direction-shift x k Direction.left = x <<< k
+Direction-shift x k Direction.right = x >>> k
 
-unfoldable pub signed : (negative : Bool) (v : FloatValue) → FloatValue
-signed negative v = if negative then Ieee.negate v else v
+unfoldable pub replicate : {m : Nat} (n : Nat) (x : Bits m) → Bits n
+replicate {m} n x = Bits.ofLanes n m λ _. x
 
-unfoldable pub sin : FloatValue → ExactResult
-sin (finite s u) = Ieee.scale 1 unit (Ieee.exactly (signed s (sine 0 u)))
-sin _ = invalid
+-- The given lanes of `x`, written over the lowest lanes of `rest`.
+unfoldable pub compressLanes : {n : Nat} (w : Nat) (lanes : List Nat) (rest x : Bits n) → Bits n
+compressLanes w lanes rest x =
+    setLanes rest (List.map (λ l. (l.1, Bits.lane x w l.0)) (List.zipIdx lanes))
 
-unfoldable pub cos : FloatValue → ExactResult
-cos (finite _ u) = Ieee.scale 1 unit (Ieee.exactly (sine 1 u))
-cos _ = invalid
+-- The lowest lanes of `x`, moved to the given lanes.
+unfoldable pub expandLanes : {n : Nat} (w : Nat) (lanes : List Nat) (x : Bits n) → Bits n
+expandLanes {n} w lanes x =
+    setLanes (0 # n) (List.map (λ l. (l.0, Bits.lane x w l.1)) (List.zipIdx lanes))
 
-unfoldable pub tan : FloatValue → ExactResult
-tan (finite s u) = Ieee.div Extended.format (signed s (sine 0 u)) (sine 1 u)
-tan _ = invalid
+-- One lane of each pair, copied to both.
+unfoldable pub duplicate : {n : Nat} (w : Nat) (half : Half) (x : Bits n) → Bits n
+duplicate {n} w half x = Bits.ofLanes n w λ i. Bits.lane x w (i / 2 * 2 + Half-index half)
 
--- Below, `x` is the exact magnitude and `eighth` an eighth of a unit in its last place.
+-- In each 128 bits, the even or odd lanes of `x` followed by those of `y`.
+unfoldable pub alternateLanes : {n : Nat} (w parity : Nat) (x y : Bits n) → Bits n
+alternateLanes {n} w parity x y = Bits.ofLanes n 128 λ b.
+    Bits.ofLanes 128 w λ i. Bits.lane (Bits.lane y 128 b +++ Bits.lane x 128 b) w (2 * i + parity)
 
--- Rounded to a full significand, `n` eighths are within `bound / 20` units of `x`, except where a
--- small error crosses a power of two.
-unfoldable pub bounded : (mode : RoundMode) (negative : Bool) (bound x eighth n : Nat) → Bool
-bounded mode negative bound x eighth n =
-    let grid = 2 ^ Ieee.excess Extended.format n 1 in
-    let rounded = Extended.distance (Ieee.roundDiv mode negative n grid * grid * eighth) x in
-    20 * min rounded (Extended.distance (n * eighth) x + 7 * eighth) <ᵇ bound * 8 * eighth
-
--- The quarter around `n` eighths is within `slack / 2 ^ 68` of `x`, relatively. If `x` fits a
--- significand, the quarter touches it and is not above the `best` one.
-unfoldable pub close : (x eighth best n slack : Nat) → Bool
-close x eighth best n slack =
-    let gap = Extended.distance (n * eighth) x - eighth in
-    if x % (8 * eighth) == 0 then gap == 0 && n ≤ᵇ best else 2 ^ 68 * gap <ᵇ slack * x
-
--- What a processor may compute in place of a number other than zero, before it rounds: the middle
--- of a quarter of a unit in the last place, `step` quarters away.
-unfoldable pub near : (mode : RoundMode) (bound : Nat) (slack : Option Nat) (step : Int)
-    → ExactResult
-    → Option ExactResult
-near mode bound slack step (ratio s a b) =
-    let shift = 2 ^ (Nat.log2 b + 64) in
-    let place = 2 ^ Ieee.excess Extended.format (a * shift) b in
-    let quarter = (4 * a * shift - Bool.toNat (Ieee.away s mode)) / (b * place) in
-    let n = 2 * Int.toNat (Int.ofNat quarter + step) + 1 in
-    let x = 8 * a * shift in
-    let tight = Option.all (close x (b * place) (2 * quarter + 1) n) slack in
-    if a != 0 && bounded mode s bound x (b * place) n && tight
-    then some (ratio s (n * place) (8 * shift))
-    else none
-near mode bound slack step _ = none
+-- Zero the lanes of each 128 bits that are not selected.
+unfoldable pub keepLanes : {n : Nat} (w : Nat) (selected : Bits 4) (x : Bits n) → Bits n
+keepLanes {n} w selected x =
+    Bits.ofLanes n w λ i. if Bits.bit selected (i % (128 / w)) then Bits.lane x w i else 0 # w

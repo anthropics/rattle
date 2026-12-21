@@ -1,444 +1,601 @@
-# The theory of AnTT: the Kan operations at V types and at composites
+# The theory of AnTT, after Sterling's thesis
 
-*Sections 15 and 16 of AnTT's theory. `theory.md` has sections 0 to 13 and says how the tables are read; `theory-data.md` has sections 14 and 17 to 23. Pointed at from `theory.md`: section 0, rows C5, P6 and P7, departures D11 and D13.*
+*Version 4.0. What AnTT's type theory is; where it departs from Jonathan Sterling's thesis; and how the kernel's un-annotated terms are read as terms of that theory. Pointed at from `core.md` and `cubical.md`.*
 
-*What this file is.* `coe` and `hcom` at V types and at formal composites, as equations between annotated terms. It says in `theory.md`'s own terms what `universe.md` says on raw terms. Rows: EQ1 to EQ3, HV1 to HV3, HU1, HU2. After the two sections come four appendices: the tests, rows P5 to P7 against both checkers, the differences found, and what could not be tested.
+**The files.** The theory is five files in this folder.
 
-*How it was checked.* Every cited page of Angiuli's thesis was opened as an image, every display type-checked on paper, and 16.2 attacked with programs: no display was found wrong. (`theory.md`, section 0, says what "both checkers" are.)
-
-*Tags. [RUN]: a program gave it on both checkers: the kernel and the reference checker. [READ]: the code or document named was read. [ARGUED]: reasoning that no program checked. About a source: [IMAGE] the page image was opened; [SECOND-HAND] taken from a note of ours without opening the source. "App. B" and "Fig. 4.2" are in Angiuli's thesis (CMU-CS-19-127); its PDF page is the printed page plus 8.*
-
-## 15. V types: the equivalence structure and the Kan operations
-
-### 15.0 How the displays of 15 and 16 are read
-
-**One level.** Every type, `coe` and `hcom` in 15 and 16 is at one level ℓ. There is one exception: the composite former is `hcom_{ℓ+1}` at `Type ℓ` (P7). So the displays leave ℓ out.
-
-*Where the kernel forgets the level*. A value of V knows no level, and neither conversion nor the evaluator can infer one (R6 is the checker's). Two things follow. Both are of one kind: what the operational implementation may forget that is truly there.
-- **Conversion compares two V types' equivalences at `Equiv{0} A B`, whatever ℓ** (the kernel's map, at this row). The congruence of V asks `e = e′ : tm(Equiv{ℓ}(A)(B))`, and the checker typed both there. For ℓ ≠ 0 the type that DIRECTS the comparison is the value of no accepted form. It answers as the rule does all the same [ARGUED; READ by two readers, the second through every step of conversion that uses a directing type]:
-  1. In the RAW text of the three definitions the level parameter stands in the bodies only as the level argument of the two references inside `Equiv`'s. (The annotated rows EQ2 and EQ3 print ℓ at their Π as well. Raw text has no such place: R6.) So the raw `Equiv{ℓ} A B` with its three definitions unfolded is one and the same raw record for every ℓ. (The references themselves stay folded, at level 0, in the value.)
-  2. By EQ1 to EQ3 and the η rules of P1, P3 and P4, `e = e′ : Equiv{ℓ}(A)(B)` holds exactly when finitely many equations hold at A and at B, under fresh variables of A, of B, of the fiber and of 𝕀. No level is written in them but A's and B's own, which the two values bring with them.
-  3. The kernel's conversion unfolds a directing type at the head, takes its rule from the former, hands the parts on, and reads no level off it. (A fresh variable keeps the part that is its type, and the evaluator takes a path's ends from there. It reads no level either.) (It does read one at a data former or a declared record's. None here is made from `Equiv`'s own level.) No field's type is a universe or a Π into one.
-  4. So, directed by `Equiv{0} A B`, it decides those same equations.
-
-  *What holds it:* one test of acceptances (five definitions at levels 1 and 2), a refused fixture at a level parameter (`fixtures/reject/theory/P6VTypesWithOtherEquivalences`), and two more with an accepted twin at level 1 (`fixtures/reject/universe/VTypesAtLevelOne…`). There is also a run: a mutant that picks another level in the CHECKER, in a shortcut since deleted, passed 84 test programs, and no verdict sees which level is picked. *What leans on it:* K10's omission at `vproj` ("Injectivity in e is essential"). *Owed:* (V1) of K6 has to allow a directing value at a wrong level, or a proof of K5 has to be rid of it.
-- **The Kan rules at V and at composites are evaluated under the EMPTY level environment** (the kernel's map, at this row). HV1 to HV3 and HU1 are bodies of the built-in prelude. Their value is what ℓ would give [ARGUED, READ]:
-  1. Evaluation reads the level environment at six raw forms only (`Type ℓ`, and a reference, a data former, an eliminator, a path constructor or a record former at level arguments), and never enters the type of a `let` or a `the`.
-  2. Outside such types the four bodies hold none of the six.
-  3. So their value is the same under every level environment.
-  4. Had one been missed, reading a level parameter in the empty environment is a panic in every build: no answer, never a wrong one.
-
-  *What holds it:* a unit test of `prelude.rs` over the four bodies, whose text is a constant. It looks for all six, the path constructor too. A second test holds its function to them.
-
-**Under a face.** "t under φ" means `Γ, [φ] ⊢ t`. A letter that is defined under φ is used only in a position that stands under φ: inside `[φ] ↦`, or in a tube whose face entails φ.
-
-**Partial elements.** An element a of `{φ}J` is used as `a(*)`, under φ. A term t under φ is made into one as `[φ] ↦ t` (J5).
-
-**Abbreviations.** Each expands to the middle column. The parameters of an `in_s` or `out_s` (ℓ, A, φ, a: section 6) are those of the extent in the last column. That extent is printed up to equality of forms ("One term, two spellings of its extent", below).
-
-| written | stands for | lies in; the extent gone through |
-|---|---|---|
-| `f(a)`, where f is an element of `tm(Π …)` | `app(f)(a)` (section 8). Where the head is an element of a framework product (`A(*)`, `B(z)`, `e(z)(*)`) the brackets are the framework's own application (section 2). Where it is a letter that a display defines with a parameter (`O(w)`, `N(w, z)`, `σ(x)`) they put the argument for that parameter | |
-| `t.0`, `t.1` | P3's projections at the labels `0` and `1` | |
-| `(a, b)` | `rec(0 = a, 1 = b)` (P3) | |
-| `A → B` | `Π_{ℓ,ℓ}(A, _ ↦ B)` | `tp_ℓ` |
-| `(x : A) × B` | `Rec_{ℓ,ℓ}(0 : A, 1 : x ↦ B)`, where x stands for the field `0` in B | `tp_ℓ` |
-| `Path(A; a, b)` | `Ext^1_ℓ(A′; φ′ ↦ u′)` with `A′(i) = A`, `φ′(i) = ∂i`, `u′(i) = [∂i] ↦ [i = 0 ↦ a ∣ i = 1 ↦ b]` (P4) | `tp_ℓ` |
-| `⟨i⟩ t` | `elam(i ↦ in_s(t))` | P4's extent |
-| `p @ r` | `out_s(eapp(p)(r))` (section 8) | P4's extent |
-| `{J ∣ φ₁ ↪ a₁, …, φₙ ↪ aₙ}` | `{J ∣ φ ↪ [φ] ↦ [φ₁ ↦ a₁ ∣ … ∣ φₙ ↦ aₙ]}` with `φ = φ₁ ∨ … ∨ φₙ`. It presupposes `aₖ = aₗ` under `φₖ ∧ φₗ`. P6 and P7 already write extents so. Where ONE face is printed there is no split: `{J ∣ φ ↪ a}` is J6's own form at `[φ] ↦ a`, or at a itself where a is a partial element (H1's `a(s)`). The row at n = 1, a split of one branch, gives an equal form: `[φ ↦ a] = a` under φ (L2), so the partial elements are equal (F6), and the extents (J8 (d)). So where the number of faces is a parameter (P4's `u = [φₕ ↦ uₕ]`; 19.4's case for a path constructor) the split may stand at every number, one among them | a form (J6) |
-| `coe^{r⇝s}_{z.A} t` | `out_s(coe_ℓ(z ↦ A)(r)(s)(t))` | `tm(A[s/z])`; `{tm(A[s/z]) ∣ r = s ↪ t}` (H2) |
-| `hcom^{r⇝s}_A ⟨φ₁ ↦ z.t₁ ∣ … ∣ φₙ ↦ z.tₙ⟩ t₀` | `out_s(hcom_ℓ(A)(r)(s)(φ)(a))` with `φ = φ₁ ∨ … ∨ φₙ` (⊥ when n = 0) and `a = z ↦ [z = r ∨ φ] ↦ [z = r ↦ t₀ ∣ φ₁ ↦ t₁ ∣ … ∣ φₙ ↦ tₙ]` (H1) | `tm(A)`; `{tm(A) ∣ r = s ∨ φ ↪ a(s)}` (H1) |
-| `com^{r⇝s}_{z.A} ⟨φₖ ↦ z.tₖ⟩ t₀` | `hcom^{r⇝s}_{A[s/z]} ⟨φₖ ↦ z. coe^{z⇝s}_{z.A} tₖ⟩ (coe^{r⇝s}_{z.A} t₀)` (H3) | `tm(A[s/z])` |
-
-**V data.** `𝐕 = (x, A, B, e)` is *V data* over Γ when `x : 𝕀`, `A : {x = 0}tp_ℓ`, `B : tp_ℓ` and `e : {x = 0}tm(Equiv{ℓ}(A(*))(B))`. These are P6's premises, with P6's r written x, so that r and s are free for the operation's own ends.
-
-**Composite data.** `𝐅 = (s, s′, φ, A, B)` is *composite data* over Γ when `s, s′ : 𝕀`, `φ : 𝔽`, `A : tp_ℓ`, `B : (z : 𝕀) ⇒ {φ}tp_ℓ`, and `B(s)(*) = A : tp_ℓ` under φ. These are P7's premises, with P7's r, s, i written s, s′, z, as the two Kan rules of App. B p. 164 write them [IMAGE]. So r and r′ are free for the operation's own ends. *As a closed telescope,* A and B are ONE partial element `a : (z : 𝕀) ⇒ {z = s ∨ φ}tp_ℓ`, as in H1: `A = a(s)(*)`, and `B(z)(*) = a(z)(*)` under φ. So no telescope of `box`, `cap`, HU1 or HU2 holds the equation `B(s)(*) = A`. (20.1 does the same for data.)
-
-| written | stands for | lies in; the extents gone through |
-|---|---|---|
-| `∣𝐕∣` | `out_s(V_ℓ(x, A, B, e))` | `tp_ℓ`; `{tp_ℓ ∣ x = 0 ↪ A(*), x = 1 ↪ B}`, where `tp_ℓ` is `tm_{ℓ+1}(Type ℓ)` (T4) |
-| `vin_𝐕(u, v)`, for `u : tm(A(*))` under x = 0, `v : tm(B)`, and `v = e(*).0(u)` under x = 0 | `out_s(vin_ℓ(x, A, B, e, [x = 0] ↦ u, in_s(v)))` | `tm∣𝐕∣`; in_s at `{tm(B) ∣ x = 0 ↪ e(*).0(u)}`, out_s at `{tm∣𝐕∣ ∣ x = 0 ↪ u, x = 1 ↪ v}` |
-| `vproj_𝐕(t)`, for `t : tm∣𝐕∣` | `out_s(vproj_ℓ(x, A, B, e, t))` | `tm(B)`; `{tm(B) ∣ x = 0 ↪ e(*).0(t), x = 1 ↪ t}` |
-| `∣𝐅∣` | `out_s(hcom_{ℓ+1}(Type ℓ)(s)(s′)(φ)(z ↦ [z = s ∨ φ] ↦ [z = s ↦ A ∣ φ ↦ B(z)(*)]))` | `tp_ℓ`; `{tp_ℓ ∣ s = s′ ↪ A, φ ↪ B(s′)(*)}` |
-| `box_𝐅(u, u₀)`, for `u : tm(B(s′)(*))` under φ, `u₀ : tm(A)`, and `u₀ = coe^{s′⇝s}_{z.B(z)(*)} u` under φ | `out_s(box_ℓ(s, s′, φ, A, B, [φ] ↦ u, in_s(u₀)))` | `tm∣𝐅∣`; in_s at `{tm(A) ∣ φ ↪ coe^{s′⇝s}_{z.B(z)(*)} u}`, out_s at `{tm∣𝐅∣ ∣ s = s′ ↪ u₀, φ ↪ u}` |
-| `cap_𝐅(t)`, for `t : tm∣𝐅∣` | `out_s(cap_ℓ(s, s′, φ, A, B, t))` | `tm(A)`; `{tm(A) ∣ s = s′ ↪ t, φ ↪ coe^{s′⇝s}_{z.B(z)(*)} t}` |
-
-**`vin` and `box` at any element of the extent.** The last argument of the constant `vin_ℓ` is any element w of `{tm(B) ∣ x = 0 ↪ e(*).0(u(*))}`, where u is the partial element. Then `vin_ℓ(x, A, B, e, u, w)` lies in `{tm∣𝐕∣ ∣ x = 0 ↪ u(*), x = 1 ↪ out_s(w)}`. The last argument of `box_ℓ` is any element w₀ of `{tm(A) ∣ φ ↪ coe^{s′⇝s}_{z.B(z)(*)} u(*)}`. Then `box_ℓ(s, s′, φ, A, B, u, w₀)` lies in `{tm∣𝐅∣ ∣ s = s′ ↪ out_s(w₀), φ ↪ u(*)}`. P6 and P7 print the bare v and u₀ at those faces. Only the `out_s` types there. The face asks for an element of `tm(B)`, or of `tm(A)`, and J8 has no rule between an extent and a `tm`. So the two are not equal forms, except under ⊥ [ARGUED]. The rows of `vin_𝐕` and `box_𝐅` are these at the partial elements `[x = 0] ↦ u` and `[φ] ↦ u` and at `w = in_s(v)`, `w₀ = in_s(u₀)`, with `([x = 0] ↦ u)(*) = u` (J5) and `out_s(in_s(v)) = v` (J6). They lose nothing: every partial element is `[φ] ↦` of its `(*)` (J5), and `w = in_s(out_s(w))` (J6).
-
-**P6's and P7's four equations in this notation.** As printed, the two sides of P6's β lie in two different extents. The equations are between the elements that `out_s` gives.
-
-| P6, P7 write | in full |
+| file | holds |
 |---|---|
-| `vproj(vin(u, v)) = v` | `vproj_𝐕(vin_𝐕(u, v)) = v : tm(B)` |
-| `t = vin(t, vproj(t))` | `t = vin_𝐕(t, vproj_𝐕(t)) : tm∣𝐕∣` |
-| `cap(box(u, u₀)) = u₀` | `cap_𝐅(box_𝐅(u, u₀)) = u₀ : tm(A)` |
-| `t = box(t, cap(t))` | `t = box_𝐅(t, cap_𝐅(t)) : tm∣𝐅∣` |
+| `theory.md` (this file) | sections 0 to 13: the framework, the interval and cofibrations, locality, levels, the judgment forms, the Kan operations, the type formers and declarations, how raw terms are read, what that rests on, what is proved and tested, the departures from the thesis |
+| `theory-data.md` | sections 14 and 17 to 23: telescopes; the annotated form of a data declaration; its constants, eliminators and Kan operations; how raw data terms are read |
+| `theory-universe.md` | sections 15 and 16: `coe` and `hcom` at V types and at composites |
+| `theory-index.md` | names for the rules that stand inside a row (J0.1, L2.3, H5.2, …) |
 
-**Conversion is silent.** Under x = 0, `∣𝐕∣ = A(*)`, so `tm∣𝐕∣ = tm(A(*))` (J8 (b)), and an element of one is an element of the other. Likewise `∣𝐕∣ = B` under x = 1, `∣𝐅∣ = A` under s = s′, and `∣𝐅∣ = B(s′)(*)` under φ. The displays use this without saying so.
+**Where to start.** New here: section 0, then 6, then 12. To check a rule: sections 2 to 8, with 14 before the records' Kan equations. V types and composites: 15.0 first. Data: 17 to 20, and 21 to 23 on need.
 
-**One term, two spellings of its extent.** `∣𝐅∣` is an instance of the row of `hcom`: at ℓ + 1, with `Type ℓ`, s, s′ for that row's A, r, s, one tube `φ ↦ z.B(z)(*)`, and 𝐅's A for its t₀. That row gives it the extent `{tm_{ℓ+1}(Type ℓ) ∣ s = s′ ∨ φ ↪ a(s′)}` (H1). Its own row prints `{tp_ℓ ∣ s = s′ ↪ A, φ ↪ B(s′)(*)}` (P7). They are equal forms. `tp_ℓ` stands for `tm_{ℓ+1}(Type ℓ)`, as at `∣𝐕∣`. `a(s′) = [s′ = s ∨ φ] ↦ [s′ = s ↦ A ∣ φ ↦ B(s′)(*)]` (β of J3). `(s′ = s) = (s = s′) : 𝔽` (C4, C3). H1's own extent leans on that already: `a(s)` is an element of `{s = r ∨ φ}tm(A)`. Under `s = s′ ∨ φ` the two splits are equal under each face, so they are equal (L2). So are the two partial elements, by F6 twice: under the binder, and in the cofibration that `[…] ↦` carries (J9, equals for equals at 𝔽). Then J8 (d). A, φ and a are ARGUMENTS of `in_s` and `out_s`, and only ℓ is an index. So the `out_s` at the one extent is the `out_s` at the other (J9, equals for equals), and either may be taken. The same holds wherever the last column prints an extent more shortly than the constant's own form gives it: at `vin_𝐕`, u for `([x = 0] ↦ u)(*)` (β of J5) and v for `out_s(in_s(v))` (β of J6); likewise at `box_𝐅`.
+**For readers of version 3.4.** Version 3.4 of this file is frozen. That copy is never edited. Version 4.0 is the tree's living text. It is not frozen. **Identifiers are stable:** no row, form or table of version 3.4 has been renamed or renumbered, and none will be. New rows get new letters or the next number. Two changes since 3.4 mend what a row said wrongly: Δ2 (the variable of a `let` is defined, not opaque), and C5 with D13 and P7 (what `∀x` is). A third mends a cross-reference in the sentence after J0's seven rules. Three state what the text lacked and AnTT already does: the constants of an extension type at equal cofibrations are one (P4.q), the constants at equal levels are one (T5.2), and the field names of a record type differ (P3). Two more mend when a data declaration is admitted: a face's term is typed node by node (S8, 17.4), and the stages at which faces are judged hold none of the declaration's Kan equations (18.1). The others add pointers, sentences, and the sections that 3.4 called "owed". Later faults are mended forward, as numbered amendments.
 
-**Erasure.** Each display erases (9.3) to a raw term in this way. Write an argument that is a partial element a as `[φ] ↦ a(*)` (η of J5). Drop ℓ, `tm`, `app`, `lam`, and the `in_s` and `out_s` of the two tables. Drop `[x = 0] ↦` and `[φ] ↦` at the arguments of `V`, `vin`, `vproj`, `box`, `cap` and at tubes. Write `[]` in each dead position. The tests below compare that raw term with the raw left side.
+## 0. Before the tables
 
-### 15.1 The equivalence structure
+**What AnTT is.** A predicative Cartesian cubical type theory. Its types are Π, records, extension types (paths and lines among them), V types and formal composites (for univalent universes), a hierarchy of universes, and data types declared by a schema (indexed and higher inductive types included). Every type has coercion and homogeneous composition.
 
-Three definitions (Δ1), each with one level parameter. They are the first three of every table. The kernel's names are `Prim.Fiber`, `Prim.IsContr`, `Prim.Equiv`.
+**What this file is.** The theory is given the way the thesis gives its own: as *judgment forms*, *constants* and *equations* over a logical framework. It is not one signature over the thesis's framework. It is schematic in levels and in data declarations, and the framework itself is extended by one principle (X1, section 4). Section 12 lists the differences from the thesis that we know of.
 
-| # | constant | its form | its body |
-|---|---|---|---|
-| EQ1 | `Fiber{ℓ}` | `tm_{ℓ+1}(Π_{ℓ+1,ℓ+1}(Type ℓ, A ↦ Π_{ℓ+1,ℓ+1}(Type ℓ, B ↦ Π_{ℓ,ℓ+1}(A → B, f ↦ Π_{ℓ,ℓ+1}(B, b ↦ Type ℓ)))))` | `lam(A ↦ lam(B ↦ lam(f ↦ lam(b ↦ (a : A) × Path(B; f(a), b)))))` |
-| EQ2 | `IsContr{ℓ}` | `tm_{ℓ+1}(Π_{ℓ+1,ℓ+1}(Type ℓ, C ↦ Type ℓ))` | `lam(C ↦ (c : C) × Π_{ℓ,ℓ}(C, c′ ↦ Path(C; c′, c)))` |
-| EQ3 | `Equiv{ℓ}` | `tm_{ℓ+1}(Π_{ℓ+1,ℓ+1}(Type ℓ, A ↦ Π_{ℓ+1,ℓ+1}(Type ℓ, B ↦ Type ℓ)))` | `lam(A ↦ lam(B ↦ (f : A → B) × Π_{ℓ,ℓ}(B, b ↦ IsContr{ℓ}(Fiber{ℓ}(A)(B)(f)(b)))))` |
+**The source.** Jonathan Sterling, *First Steps in Synthetic Tait Computability: The Objective Metatheory of Cubical Type Theory*, doctoral thesis, Carnegie Mellon University; the copy read is dated 16 October 2021. `(6.4∗3), p. 139` is the thesis's own paragraph number and its printed page (the PDF page is the printed page plus 12). The other abbreviations (ABCFHL, CH, AFH, cooltt, redtt, cctt) are expanded in `docs/sources.md`. "App. B" is Appendix B of Carlo Angiuli's thesis (CMU-CS-19-127). "Angiuli §3.5" and "chapter 4" are in the same thesis. "Sterling–Angiuli" is Sterling and Angiuli, *Normalization for Cubical Type Theory* (LICS 2021; arXiv 2101.11479).
 
-- **Levels.** `Type ℓ : tp_{ℓ+1}` (T4), and `ℓ ⊔ (ℓ + 1) = ℓ + 1`. A variable `A : tm_{ℓ+1}(Type ℓ)` is an element of `tp_ℓ` (T4), so it stands as a type with nothing written. Every record, Π and `Path` in the three bodies is at ℓ. So A, B, the fiber and the equivalence all sit at the one level ℓ.
-- **By δ and β:** `Fiber{ℓ}(A)(B)(f)(b) = (a : A) × Path(B; f(a), b) : tp_ℓ`, and likewise for the other two. So an element of `tm(Equiv{ℓ}(A)(B))` has projections `.0` and `.1` (J8 (b)).
-- **The records are structural** (P3), with the labels `0` and `1`. So an equivalence built from any record of that shape is an element of `tm(Equiv{ℓ}(A)(B))`.
-- **The contraction goes to the center:** `Path(C; c′, c)` (D17).
-- *Source.* App. B p. 163 prints `isContr(C) := (c:C) × ((c′:C) → Path_{_.C}(c′, c))` and `Equiv(A, B) := (f:A → B) × ((b:B) → isContr((a:A) × Path_{_.B}(f a, b)))` [IMAGE]. It has no name for the fiber. Its V rule has A and B at one level i [IMAGE]. App. B is cumulative: from `A type_i` and i < j it gives `A type_j` (p. 159 [IMAGE]). AnTT is not (D5).
-- *Test.* `EQ/`, 10 texts [RUN]. The three constants have the forms above. Each applied constant equals its body. The labels are `0` and `1`. Both checkers refuse: the contraction turned round; A and B at two levels; `Equiv{ℓ}(A)(B)` at ℓ + 1.
+**The programs behind [run].** Where sections 15 to 23 say that a program gave something, the program is not in the tree: 631 small core texts, most of them generated. Fixtures were made of a part of them. They are in the area `theory` of `fixtures/`, which holds fixtures for the rows of all sections, named by the rows they hold: `theory-index.md` has the tables from row to fixture. The older fixtures hold the same rules, mostly at constant dimensions. The other runs cannot be repeated from the tree alone.
 
-### 15.2 `hcom` at V
+**How to read the tables.** Rows are numbered by section: F (framework), I and C (interval, cofibrations), L and X (locality), T (types and levels), J (the judgment forms AnTT uses), H (Kan operations), P (type formers), R (reading raw terms), K (what the reading rests on), D (departures), and Δ (declarations, in section 8). In the two files beside this one: M (telescopes), S, B, BT, N, E, G (data), EQ, HV, HU (V types and composites). In a three-column table the middle column is the thesis, with its declaration as printed, and the right column is AnTT. "As in the thesis" means that the thesis's declaration is AnTT's. `Dn` in the right column points at the departure.
 
-**HV1.** Given V data `𝐕 = (x, A, B, e)`; `r, s : 𝕀`; `φ : 𝔽`; `t₀ : tm∣𝐕∣`; and `Γ, z : 𝕀, [φ] ⊢ t : tm∣𝐕∣` with `t[r/z] = t₀` under φ.
+**Which rows are schemas.** Most rows state one constant, with one closed telescope. These state a family of them.
+- *Over levels:* every constant that bears a level. `tp`, `tm`, `Type`, Π with `lam` and `app`, `Rec`, `Ext` with `elam` and `eapp`, `V`, `vin`, `vproj`, `box`, `cap`, `coe`, `hcom`. ℓ ranges over the level expressions of section 5, up to their equality: the constants at equal level expressions are one (T5.2).
+- *Over a number, or names:* `Rec`, `rec` and the projections (n and the field names); splits, at L2, X1 and J7 (the number of components); `Ext` (the number of dimensions).
+- *Over a piece of syntax:* `Ext`, one constant for each closed cofibration expression over its bound dimensions (P4, where P4.q equates the constants at equal cofibrations; P4's two equations and the Kan equations HE are families over the same φ); HU2, one equation for each choice of the composite's ends and faces (16.3).
+- *Over a declaration:* Δ1 (one constant and one equation for each definition), Δ7 with C9 and C10 (one constant of 𝔽 and one proof constant for each symbol declaration), Δ6 (one constant for each sealed constant), Δ3, Δ4, and with them every row of sections 17 to 20, Δ3a and Δ4a (20.1 says over what). M6 is over a telescope.
 
-```
-O(w) := hcom^{r⇝w}_{A(*)} ⟨φ ↦ z.t⟩ t₀                                          : tm(A(*))      under x = 0,  for w : 𝕀
+**Words, each in one sense.**
 
-HV1     hcom^{r⇝s}_{∣𝐕∣} ⟨φ ↦ z.t⟩ t₀
-      = vin_𝐕( O(s),
-               hcom^{r⇝s}_B ⟨ φ     ↦ z. vproj_𝐕(t)
-                            ∣ x = 0 ↦ w. e(*).0(O(w))
-                            ∣ x = 1 ↦ w. hcom^{r⇝w}_B ⟨φ ↦ z.t⟩ t₀ ⟩
-                            (vproj_𝐕(t₀)) )                                      : tm∣𝐕∣
-```
-
-*Why it is typed.*
-- Under x = 0, t and t₀ are elements of `tm(A(*))`. Under x = 1 they are elements of `tm(B)`.
-- Each tube of the outer `hcom` is the cap at its start. On φ: `vproj_𝐕(t[r/z]) = vproj_𝐕(t₀)`. On x = 0: `e(*).0(O(r)) = e(*).0(t₀) = vproj_𝐕(t₀)` (H5; P6's boundary of `vproj`). On x = 1: `hcom^{r⇝r} … = t₀ = vproj_𝐕(t₀)`.
-- The tubes agree where two faces hold. Under φ, `O(w) = t[w/z]` and the x = 1 tube is `t[w/z]` (H5), and `vproj_𝐕` of that is `e(*).0` of it, or it.
-- `vin`'s premise: under x = 0 the second argument is its own x = 0 tube at s, which is `e(*).0(O(s))`.
-
-*What the right side is on each face.*
-
-| on | it is | by |
-|---|---|---|
-| r = s | `t₀` | H5 twice, then P6's η |
-| φ | `t[s/z]` | H5 twice, then P6's η |
-| x = 0 | `hcom^{r⇝s}_{A(*)} ⟨φ ↦ z.t⟩ t₀` | `vin`'s boundary |
-| x = 1 | `hcom^{r⇝s}_B ⟨φ ↦ z.t⟩ t₀` | `vin`'s boundary, then the x = 1 tube (H5) |
-
-The first two are what H1's extent asks. The last two are owed to P6: where `∣𝐕∣` equals `A(*)` or B, the left side IS the `hcom` there.
-
-*Side condition.* None. x is any dimension over Γ, 0 and 1 included.
-*Several faces.* A raw `hcom` with faces `φ₁, …, φₙ` is H1's reading: `φ = φ₁ ∨ … ∨ φₙ`, `t = [φₖ ↦ tₖ]`.
-*Source.* App. B p. 163, the last rule of the V group: `Õ[y]`, `T̃`, `H̃`. Every end, face, cap and binder is the print's; its letters r′, M, Nᵢ, ξᵢ, y are s, t₀, t, φ, z or w here [IMAGE]. Fig. 4.2 p. 80 has the same, with `Vproj` taking `fst(E)` [IMAGE]. No departure.
-*Test.* `HV1/`, 21 texts; `OWES/HV1-*`, 4 texts. All accepted by both [RUN].
-
-### 15.3 `coe` at V
-
-There are two rows, by the shape of the line.
-
-**HV2. Across: the V type's dimension does not vary along the line.** Given `x, r, s : 𝕀` over Γ; `A : (z : 𝕀) ⇒ {x = 0}tp_ℓ`; `B : (z : 𝕀) ⇒ tp_ℓ`; `e : (z : 𝕀) ⇒ {x = 0}tm(Equiv{ℓ}(A(z)(*))(B(z)))`. Write `𝐕(z) = (x, A(z), B(z), e(z))`. Given `u : tm∣𝐕(r)∣`.
-
-```
-HV2     coe^{r⇝s}_{z.∣𝐕(z)∣} u
-      = vin_{𝐕(s)}( coe^{r⇝s}_{z.A(z)(*)} u,
-                    com^{r⇝s}_{z.B(z)} ⟨ x = 0 ↦ z. e(z)(*).0(coe^{r⇝z}_{z.A(z)(*)} u)
-                                       ∣ x = 1 ↦ z. coe^{r⇝z}_{z.B(z)} u ⟩
-                                       (vproj_{𝐕(r)}(u)) )                       : tm∣𝐕(s)∣
-```
-
-(In `coe^{r⇝z}_{z.A(z)(*)}` the subscript's z is the line's own binder. The superscript's z is the tube's.)
-
-*Why it is typed.* Under x = 0, `u : tm(A(r)(*))`. Under x = 1, `u : tm(B(r))`. At z = r the tubes are `e(r)(*).0(u)` and u, which is what `vproj_{𝐕(r)}(u)` is there. `vin`'s premise: under x = 0 the `com` is its x = 0 tube at s.
-
-| on | the right side is | by |
-|---|---|---|
-| r = s | u | H5, then P6's η |
-| x = 0 | `coe^{r⇝s}_{z.A(z)(*)} u` | `vin`'s boundary |
-| x = 1 | `coe^{r⇝s}_{z.B(z)} u` | `vin`'s boundary, then the x = 1 tube |
-
-*Source.* App. B p. 163: `T̃`, `C̃`, with every end, face, cap and binder as printed [IMAGE]. (App. B prints the rule with no premise `x ≠ y`: it omits the premises of its equational rules, p. 158.) Fig. 4.2 p. 80 has the same, with the premise `x ≠ y` [IMAGE]. `com` is App. B p. 159's equation [IMAGE], which is H3. No departure.
-*Test.* `HV2/`, 14 texts; `OWES/HV2-*`, 3 texts. All accepted by both [RUN].
-
-**HV3. Along: the V type's dimension is the line's variable.** Given `r, s : 𝕀`; `A : (x : 𝕀) ⇒ {x = 0}tp_ℓ`; `B : (x : 𝕀) ⇒ tp_ℓ`; `e : (x : 𝕀) ⇒ {x = 0}tm(Equiv{ℓ}(A(x)(*))(B(x)))`. Write `𝐕(x) = (x, A(x), B(x), e(x))`. Given `u : tm∣𝐕(r)∣`.
-
-```
-N  := coe^{r⇝s}_{x.B(x)} (vproj_{𝐕(r)}(u))                                       : tm(B(s))
-Fb := Fiber{ℓ}(A(s)(*))(B(s))(e(s)(*).0)(N)                                      : tp_ℓ               under s = 0
-C  := e(s)(*).1(N)                                                               : tm(IsContr{ℓ}(Fb)) under s = 0
-q  := (u, ⟨_⟩ N)                                                                 : tm(Fb)             under s = 0 ∧ r = 0
-O  := hcom^{1⇝0}_{Fb} ⟨ r = 0 ↦ y. C.1(q) @ y ∣ r = 1 ↦ _. C.0 ⟩ (C.0)           : tm(Fb)             under s = 0
-P  := hcom^{1⇝s}_{B(s)} ⟨ r = 0 ↦ _. N ∣ r = s ↦ _. N ∣ s = 0 ↦ y. O.1 @ y ⟩ N   : tm(B(s))
-
-HV3     coe^{r⇝s}_{x.∣𝐕(x)∣} u  =  vin_{𝐕(s)}(O.0, P)                            : tm∣𝐕(s)∣
-```
-
-*Why it is typed.*
-- `q`. Under s = 0 ∧ r = 0, r and s are one dimension (C4). So `u : tm(A(s)(*))`, and `N = vproj_{𝐕(r)}(u) = e(s)(*).0(u)` (H5; P6). So `⟨_⟩ N : tm(Path(B(s); e(s)(*).0(u), N))`.
-- `O`. `C.1(q) : tm(Path(Fb; q, C.0))` by EQ2. At y = 1 it is `C.0`, the cap. The faces r = 0 and r = 1 never hold together.
-- `P`. `O.1 : tm(Path(B(s); e(s)(*).0(O.0), N))` by EQ1. At y = 1 it is N, the cap. Under s = 0 ∧ r = 0, `O = C.1(q) @ 0 = q` (H5), so `O.1 @ y = N`, which is what the other two tubes are.
-- `vin`'s premise. Under s = 0, P is its s = 0 tube at 0: `O.1 @ 0 = e(s)(*).0(O.0)`.
-- Only `A(0)(*)` and `e(0)(*)` matter. `A(r)`, `e(r)` are used under r = 0, and `A(s)`, `e(s)` under s = 0.
-
-| on | the right side is | by |
-|---|---|---|
-| r = s | u | `P = N = vproj_{𝐕(r)}(u)` (the r = s tube; H5). Under s = 0, `O.0 = q.0 = u`. Then P6's η |
-| s = 1 | `N` | `vin`'s boundary; `P = hcom^{1⇝1} … = N` |
-| s = 0 | `O.0` | `vin`'s boundary |
-| r = 0 ∧ s = 1 | `coe^{0⇝1}_{x.B(x)} (e(0)(*).0(u))` | the row s = 1, and `vproj`'s boundary |
-| r = 1 ∧ s = 0 | `(e(0)(*).1(coe^{1⇝0}_{x.B(x)} u)).0.0` | the row s = 0, and O's r = 1 tube |
-| r = 0 | its `vproj_{𝐕(s)}` is N | P's r = 0 tube |
-
-Only the first is asked by H2's extent. The line `x ↦ ∣𝐕(x)∣` is a V type at every x, so nothing is owed to P6's boundary here. The row r = 0 ∧ s = 1 is the form of uaβ that AnTT has. Even where B is constant it is not `e(0)(*).0(u)` itself: `coe` along a constant line is not the identity (`NOREG/`, 2 texts, refused by both [RUN]).
-
-*Source, and where antt leaves the print.* The letters are App. B's.
-
-| | O | P | the point of the fiber |
-|---|---|---|---|
-| App. B p. 163 [IMAGE] | `hcom^{1⇝0}_F̃(fst(C̃); r = 0 ↪ z.(…)@z)`: the face r = 0 alone | `hcom^{1⇝0}_{B⟨r′/x⟩}(Ñ; r′ = 0 ↪ z.snd(Õ)@z, r = r′ ↪ _.Vproj_r(M, E⟨r/x⟩))` | `⟨M, ⟨_⟩(fst(E⟨0/x⟩) M)⟩` |
-| Fig. 4.2 p. 80 [IMAGE] | adds `r = 1 ↪ _.fst(C)` | adds `r′ = 1 ↪ _.N` | the same |
-| AnTT (HV3) = redtt, `Val.ml:794-804`, `:814-817` [READ by two] | Fig. 4.2's | from 1 to **s**, with the faces r = 0, r = s, s = 0 | `(u, ⟨_⟩ N)`, equal to the print's where it is used |
-| Mörtberg, "Investigations into Cartesian cubical type theory" (2018), §5.1.2 p. 10 [IMAGE] | App. B's | Fig. 4.2's | `(u, ⟨_⟩ P)`, his P being N |
-| cooltt, `TermBuilder.ml:530-597` [READ by two] | App. B's one face (written r = r′, under r′ = 0), from 0 to 1: its contraction runs from the center | from 1 to **s**, with the faces r = s, s = 0 | |
-
-- *Why AnTT leaves the prints.* `universe.md` ("Coercion at V") records the reason. Composing from 1 to **s** makes P equal to N at s = 1 with no face for it (`hcom^{1⇝1}`). So `coe^{0⇝1}` along the line `x ↦ ∣(x, A, B, e)∣` (`universe.md`'s `ua e`) computes to `coe^{0⇝1}_{_.B}(e.0(u))`, the row r = 0 ∧ s = 1 above, and Angiuli's `uaβ` (Thm 4.105, a path) typechecks as written. App. B's print wraps one more, empty, composition around that. Fig. 4.2 reaches the same at those ends by its added face `r′ = 1`. Between Fig. 4.2's P and this one no reason is recorded. It is redtt's, letter for letter. It is not cooltt's: cooltt has ONE rule for every V line, with `∀k. σ(k) = 0` as a cofibration, and along the V's own dimension it comes to the row above. Whose word: ours. `universe.md` records it as a deviation from print.
-- *The older texts go by cases on r, and each uniform rule keeps one of their end clauses.* CHTT III (arXiv 1712.01800) p. 8 has three stepping rules, for 0⇝r′, 1⇝r′ and y⇝r′. AFH (CSL 2018) p. 6:13 prints the first: "ua_β relies on coercion across an equivalence", `coe^{0⇝r′}_{x.V_x(A,B,E)}(M) ⟼ Vin_{r′}(M, coe^{0⇝r′}_{x.B}(app(fst(E⟨0/x⟩), M)))` [IMAGE, both]. HV3 at r = 0 is that clause: P's face r = 0 gives N, and there is no composition (the last row of the table of ends above). Fig. 4.2's and App. B's at r = 0 are not. Fig. 4.2's at r = 1 is CHTT III's clause for 1⇝r′, and HV3 at r = 1 is not [RUN, 8 texts, both checkers alike]. redtt says of CHTT III's rules: "the algorithm in Part III cannot be used here because we are working with open terms" (`Val.ml:718`). It cites nothing for its P.
-- *All are path-equal inside AnTT.* For a right side `rhs(r, s)` that is u where r = s, `coe^{r⇝s}` of `⟨_⟩ u` along `z ↦ Path(∣𝐕(z)∣; coe^{r⇝z} u, rhs(r, z))` is a path from AnTT's `coe` to it, at generic ends [RUN for the two prints, both checkers].
-- [RUN, `PRINT/`, 15 texts, both checkers alike.] All three right sides are typed at `tm∣𝐕(s)∣` and are u on r = s. At generic r and s neither print's is equal to AnTT's `coe`. Fig. 4.2's is equal to it wherever s is 0 or 1, for any r; it differs from 0 to s and from 1 to s at a variable s. App. B's is equal to it at none of those ends [RUN, `hv3/`, 37 texts]. What a change of filler would cost, by scratch builds, and how this one was taken: not given here.
-
-*Test.* `HV3/`, 19 texts; `OWES/HV3-*`, 6 texts. All accepted by both [RUN].
-
-### 15.4 Which of HV2 and HV3 applies
-
-- **In the theory there is no condition on syntax.** HV2 and HV3 are equations with parameters, like every equation of section 8. HV2 speaks of the line `z ↦ ∣(x, A(z), B(z), e(z))∣`, where x is a parameter, so it is a dimension over Γ and cannot be the bound z. HV3 speaks of the line `x ↦ ∣(x, A(x), B(x), e(x))∣`. A line `L : 𝕀 → tp_ℓ` falls under a row when it EQUALS (F6) a line of that row's shape.
-- **The two shapes are all there are** [ARGUED]. A dimension over `Γ, z : 𝕀` is z, 0, 1 or a variable of Γ: AnTT has no other dimension terms, and no split of dimensions (L4, D3). So every line `z ↦ ∣(ρ, …)∣` has ρ = z (HV3) or ρ over Γ (HV2).
-- **At x = 0 and x = 1, HV2 says nothing new.** The line is then `z ↦ A(z)(*)` or `z ↦ B(z)`, and HV2's right side is `coe` along that line (the table under HV2). So HV2 cannot disagree there with the row for whatever type A or B is, HV3 included.
-- **Can one line have both shapes otherwise?** Only if `∣(z, …)∣ = ∣(x, …)∣ : tp_ℓ` over `Γ, z : 𝕀` with x over Γ. If V is injective in its dimension, that needs `z = x`, which no consistent Γ gives. Injectivity of V is (I) of K0, which is not proved. If such a line existed, both equations would hold of it and the two right sides would be equal. That would be one more equation of the theory, not an ambiguity.
-- **What the checkers do** [READ: `coe_v`; the reference checker]. They bring the line's body to a head form at a fresh variable. If it is a V type they compare its dimension with that variable. At an end the V type has already computed to A or B, so neither row is reached.
-- *Test.* x identified with r or with s, by a hypothesis and by substitution: `HV2/under-x_r`, `under-x_s`, `at-xr`, `at-xs`. x at 0 and 1: `HV2/under-x_0`, `under-x_1`, `at-x0`, `at-x1`. All accepted by both [RUN]. That no line has both shapes cannot be tested.
-
-## 16. Composites: the Kan operations
-
-The notation is 15.0's.
-
-### 16.1 `hcom` at a composite
-
-**HU1.** Given composite data `𝐅 = (s, s′, φ, A, B)`; `r, r′ : 𝕀`; `ψ : 𝔽`; `t₀ : tm∣𝐅∣`; and `Γ, y : 𝕀, [ψ] ⊢ t : tm∣𝐅∣` with `t[r/y] = t₀` under ψ.
-
-```
-P(w) := hcom^{r⇝w}_{B(s′)(*)} ⟨ψ ↦ y.t⟩ t₀                                       : tm(B(s′)(*))   under φ,  for w : 𝕀
-Q    := hcom^{r⇝r′}_A ⟨ ψ      ↦ y. cap_𝐅(t)
-                      ∣ φ      ↦ w. coe^{s′⇝s}_{z.B(z)(*)} P(w)
-                      ∣ s = s′ ↦ w. hcom^{r⇝w}_A ⟨ψ ↦ y.t⟩ t₀ ⟩
-                      (cap_𝐅(t₀))                                                : tm(A)
-
-HU1     hcom^{r⇝r′}_{∣𝐅∣} ⟨ψ ↦ y.t⟩ t₀  =  box_𝐅(P(r′), Q)                       : tm∣𝐅∣
-```
-
-*Why it is typed.*
-- Under φ, t and t₀ are elements of `tm(B(s′)(*))`. Under s = s′ they are elements of `tm(A)`. `coe^{s′⇝s}_{z.B(z)(*)}` lands in `tm(B(s)(*))`, which is `tm(A)`.
-- Each tube of Q is the cap at w = r (or y = r). On φ: `coe^{s′⇝s} P(r) = coe^{s′⇝s} t₀ = cap_𝐅(t₀)` (H5; P7's boundary of `cap`). On s = s′: `t₀ = cap_𝐅(t₀)`.
-- The tubes agree where two faces hold. Under ψ, `P(w) = t[w/y]`, and `cap_𝐅` of it is `coe^{s′⇝s}` of it under φ, and is it under s = s′. Under φ ∧ s = s′, `coe^{s⇝s}` is the identity and `B(s′)(*) = A`.
-- `box`'s premise: under φ, Q is its own φ tube at r′.
-
-| on | the right side is | by |
-|---|---|---|
-| r = r′ | `t₀` | H5 twice, then P7's η |
-| ψ | `t[r′/y]` | H5 twice, then P7's η |
-| φ | `hcom^{r⇝r′}_{B(s′)(*)} ⟨ψ ↦ y.t⟩ t₀` | `box`'s boundary |
-| s = s′ | `hcom^{r⇝r′}_A ⟨ψ ↦ y.t⟩ t₀` | `box`'s boundary, then Q's s = s′ tube |
-
-The last two are owed to P7: there `∣𝐅∣` equals `B(s′)(*)` or A, and the left side IS that `hcom`.
-
-*Side condition.* None.
-*Source.* App. B p. 164, the last rule: `Õᵢ`, `P̃ⱼ[y]`, `T̃`, `Q̃`, `H̃` [IMAGE]. It writes families of faces `ξⱼ` and `rᵢ = r′ᵢ` where HU1 has one φ and one ψ. Fig. 4.2 p. 79 has the same, with the premises `s ≠ s′` and `sⱼ ≠ s′ⱼ` for all j [IMAGE]. No departure.
-*Test.* `HU1/`, 20 texts; `OWES/HU1-*`, 4 texts. All accepted by both [RUN].
-
-### 16.2 What `∀x.φ` means
-
-HU2 needs, for a cofibration φ over `Γ, x : 𝕀`, the cofibration over Γ that says "φ holds at every x". The thesis has a constant for it (C5). AnTT has none (D13). Here it is an operation on expressions.
-
-**Definition,** by recursion on the expression. No normal form and no context enter it.
-
-```
-∀x.⊤ = ⊤        ∀x.⊥ = ⊥        ∀x.α = α   (α a cofibration variable)
-∀x.(φ ∧ ψ) = ∀x.φ ∧ ∀x.ψ        ∀x.(φ ∨ ψ) = ∀x.φ ∨ ∀x.ψ
-∀x.(σ = σ′) =  ⊤         if σ and σ′ are one and the same dimension, x included
-               σ = σ′    if x occurs in neither
-               ⊥         if just one of them is x
-```
-
-On a conjunction it gives ⊥ as soon as one equation has x on just one side. Otherwise it gives the conjunction less its `x = x`. So, up to equality of cofibrations (C3), `∀x.φ` is the disjunction of those disjuncts of φ (section 0) in which x does not occur, an equation `ρ = ρ` never counting as an occurrence. That is C5's reading, and what both checkers compute.
-
-**What holds of it.**
-- (a) `Γ, [∀x.φ], x : 𝕀 ⊢ φ true`, by induction on φ. This is derivable, and it is all that the typing of HU2 uses.
-- (b) It is the largest such. If ψ is over Γ and `Γ, [ψ], x : 𝕀 ⊢ φ true`, then `Γ, [ψ] ⊢ ∀x.φ true` [ARGUED]. First let Γ be conjunctive. Take a disjunct c of ψ that is consistent with Γ. By K4, Γ with c entails one disjunct d of φ. If x occurred in d, then d would contain `x = ρ` with ρ another dimension. But x is fresh for Γ and c, so they cannot entail that. For a disjunctive Γ, argue disjunct by disjunct and join by J0's last rule (J0.7a).
-- (c) It commutes with substitution for the variables of Γ, up to equality of cofibrations (C3), by induction on φ [ARGUED]. Three cases matter. A substitution over Γ never yields x, so an equation with x on just one side stays one. An equation `y = z` between two variables of Γ may become `z = z`: the one side is then `z = z` and the other ⊤, which are equal by C3 though not as expressions. And a cofibration ψ over Γ put for α needs `∀x.ψ = ψ`, which holds up to C3 by the same induction, since x does not occur in ψ. **This carries weight:** HU2 is a schema, and F6 wants its instances closed under substitution. (It does not follow from (a) and (b) alone.)
-- (d) (a) and (b) are the two directions of C5's isomorphism `(∏_{i:𝕀} [φ(i)]) ≅ [∀_𝕀(φ)]`, read on the cofibrations that can be written. So `∀x.φ` depends on φ only up to equality of cofibrations (C3) [ARGUED: it rests on (b), and so on K4].
-- **(b) is a fact about AnTT's syntax, not about every model** [ARGUED]. `∀x.(x = 0 ∨ x = 1) = ⊥` is right because no rule of J0 makes `x = 0 ∨ x = 1` true of a fresh x. In a model whose interval has two points only, it IS true at every x. The line then equals `x ↦ B(x)(σ′(x))(*)`, and HU2's right side, which has no `∀x.φ` tube there, has to be shown equal to the `coe` along that line. A proof about a model should look for this.
-
-*What the checkers do* [READ]. The kernel's `Clause::with_eq` drops a reflexive equation, `Clause::mentions` ignores one, and `Clause::forall` keeps the clauses that do not mention the variable (`interval.rs`). But only tests call the last of the three (by search in every crate). Where HU2 runs, the same filter is written out by hand, once for P's tubes and once for Q's. So the test against brute force holds the function, not the rule's code (the kernel's map, at this row). That filter keeps a symbol `Υ_p` (C9) as it keeps α; the recursion above has no clause for it [RUN, the kernel]. The reference's `Cof::eq(r, r)` is ⊤, and `coe_composite` takes the consistent clauses (`cof.rs`, `kan.rs`). Neither ever forms `∀x.(σ = σ′)` at σ = σ′: a composite whose two ends are one dimension has computed to its cap before the rule is chosen (the `assert` in `coe_fcom`; `kan.rs`, `hcom_at_once` at the head of `hcom`).
-
-### 16.3 `coe` at a composite
-
-**HU2.** Given `r, r′ : 𝕀` over Γ. Given, over `Γ, x : 𝕀`, composite data `𝐅(x) = (σ(x), σ′(x), φ(x), A(x), B(x))`. Given `M : tm∣𝐅(r)∣`.
-- `σ(x)` and `σ′(x)` are dimensions over `Γ, x : 𝕀`: each is x, 0, 1 or a variable of Γ. `φ(x)` is a cofibration expression over `Γ, x : 𝕀`.
-- `A : (x : 𝕀) ⇒ tp_ℓ` and `B : (x : 𝕀) ⇒ (z : 𝕀) ⇒ {φ(x)}tp_ℓ`, with `B(x)(σ(x))(*) = A(x)` under φ(x).
-- **HU2 is a schema:** one equation for each choice of σ, σ′ and φ, as P4's `Ext` is one constant for each φ. The thesis's framework could bind `σ, σ′ : 𝕀 → 𝕀` and `φ : 𝕀 → 𝔽` and use `∀_𝕀`. AnTT's terms have no such variables (D3) and no `∀_𝕀` (D13).
-- Write `B_w` for the line `z.B(w)(z)(*)`.
-
-```
-N(w, z) := coe^{σ′(w)⇝z}_{B_w} (coe^{r⇝w}_{x.B(x)(σ′(x))(*)} M)                   : tm(B(w)(z)(*))   under ∀x.φ,  for w, z : 𝕀
-O(z)    := hcom^{σ′(r)⇝z}_{A(r)} ⟨ φ(r) ↦ v. coe^{v⇝σ(r)}_{B_r} (coe^{σ′(r)⇝v}_{B_r} M) ⟩
-                                 (cap_{𝐅(r)}(M))                                  : tm(A(r))         for z : 𝕀
-P       := com^{r⇝r′}_{x.A(x)} ⟨ ∀x.φ        ↦ x. N(x, σ(x))
-                               ∣ ∀x.(σ = σ′) ↦ x. coe^{r⇝x}_{x.A(x)} M ⟩
-                               (O(σ(r)))                                          : tm(A(r′))
-Q(z)    := com^{σ(r′)⇝z}_{B_{r′}} ⟨ ∀x.φ   ↦ v. N(r′, v)
-                                  ∣ r = r′ ↦ v. coe^{σ′(r′)⇝v}_{B_{r′}} M ⟩ P      : tm(B(r′)(z)(*))  under φ(r′),  for z : 𝕀
-H       := hcom^{σ(r′)⇝σ′(r′)}_{A(r′)} ⟨ φ(r′)  ↦ v. coe^{v⇝σ(r′)}_{B_{r′}} Q(v)
-                                       ∣ r = r′ ↦ v. O(v) ⟩ P                     : tm(A(r′))
-
-HU2     coe^{r⇝r′}_{x.∣𝐅(x)∣} M  =  box_{𝐅(r′)}(Q(σ′(r′)), H)                      : tm∣𝐅(r′)∣
-```
-
-(A tube's binder scopes over that tube alone. In P's tubes the bound x is the tube's. In a subscript `x.…` it is the line's own.)
-
-*Why it is typed.* By (a) of 16.2, `∀x.φ` entails φ(w) for every w, φ(r) and φ(r′) among them.
-
-| letter | its parts |
+| word | means here |
 |---|---|
-| N | Under φ(r), `M : tm(B(r)(σ′(r))(*))` (P7). The inner `coe` takes it to `tm(B(w)(σ′(w))(*))`, and the outer one to `tm(B(w)(z)(*))` |
-| O | The tube lands in `tm(B(r)(σ(r))(*)) = tm(A(r))`. At v = σ′(r) it is `coe^{σ′(r)⇝σ(r)}_{B_r} M`, which is `cap_{𝐅(r)}(M)` under φ(r) (P7) |
-| P, first tube | `N(x, σ(x)) : tm(A(x))`. At x = r it is `coe^{σ′(r)⇝σ(r)}_{B_r} M`, and so is `O(σ(r))` under φ(r): its tube at σ(r) |
-| P, second tube | Under `∀x.(σ = σ′)`, `∣𝐅(x)∣ = A(x)` at every x, so `M : tm(A(r))`. At x = r the tube is M, and `O(σ(r)) = cap_{𝐅(r)}(M) = M` (H5; P7) |
-| P, both | `N(x, σ(x)) = coe^{r⇝x}_{x.B(x)(σ′(x))(*)} M`, and `B(x)(σ′(x))(*) = A(x)` |
-| Q | `P : tm(A(r′)) = tm(B(r′)(σ(r′))(*))`. First tube at v = σ(r′): `N(r′, σ(r′))`, which P is under `∀x.φ`. Second tube at v = σ(r′): `coe^{σ′(r)⇝σ(r)}_{B_r} M`. Under r = r′, `P = O(σ(r))` (H5), which is that under φ(r). Both tubes: `N(r, v) = coe^{σ′(r)⇝v}_{B_r} M` |
-| H | First tube at v = σ(r′): `Q(σ(r′)) = P`. Second tube at v = σ(r′): `O(σ(r)) = P` under r = r′. Both: `Q(v) = coe^{σ′(r)⇝v}_{B_r} M` by its r = r′ tube, so the first tube is O's own tube at v |
-| `box`'s premise | Under φ(r′), H is its first tube at σ′(r′): `coe^{σ′(r′)⇝σ(r′)}_{B_{r′}} Q(σ′(r′))` |
+| **judgment** | the thesis's word for the technical notion: an implementation of `□`, written `J : □` (F1). 𝕀, 𝔽, `[φ]`, `tp_ℓ`, `1`, `𝕀 → 𝔽` and every ∑, ∏ and `=` of judgments are judgments |
+| **form** | one of the judgments J1 to J7 of section 6, written `J form`, or `tp_ℓ`, which T4 equates with J1 at `Type ℓ`. These are the judgments at which AnTT has term variables, definitions and terms. (Dimensions, cofibrations and proofs are elements of the judgments 𝕀, 𝔽 and `[φ]`, which are not forms.) The thesis has no word for this narrower class: its "sort" ((6.3∗1), p. 138) and its "form of judgment" ((6.2∗11), p. 138) both mean any `J : □`. (A "sort" in `signatures.md` is one family of a data declaration. `check_sort` in the kernel answers which kind of form a raw term is.) |
+| **element** | an element of a judgment. Terms, types, dimensions, cofibrations and proofs are all elements |
+| **type** | an element of `tp_ℓ`. Every type has `coe` and `hcom` (T6) |
+| **annotated term** | a term of the theory, as a syntax tree in which every constant has all its arguments. The thesis's word ((0.7∗3), p. 33) |
+| **raw term** | what the kernel checks (`core.md`'s grammar). It is un-annotated |
+| **"Kan"** | the kernel's and the older documents' word for "is `tm(A)` for a type A". It is a legacy word: other forms admit the operations pointwise too |
+| **the reference checker**, "both checkers" | not published: a second, slow and plain implementation of AnTT's core theory, written from the documents. "Both checkers" are it and the kernel. Where these pages cite the kernel's files or a run of it, that is the old kernel, which is not published; `judge-rules.md` maps the rules to the main kernel's code |
+| **"pretype"** | their word for a form of section 6 that is not `tm(A)` |
+| **disjunct** | one conjunction in the disjunctive normal form of a cofibration, taken relative to the context (`cubical.md`, "Entailment and the shape of the context", which says "clause") |
+| **conjunctive context** | a context whose cofibration hypotheses amount to one consistent conjunction |
+| **visit** | one run of the checker over a raw body, under one disjunct of a hypothesis (R3) |
+| **live, dead** | a face, or the text under it, is live on a visit if it is consistent with the context, and dead if not |
+| **⊥** | the false cofibration, `0 = 1`. The thesis prints a bent ⊥ for it, on purpose: "it is not the case that ⊥ is the initial object of our syntactic category" ((6.2∗9), p. 137). That is why locality (section 4) is an axiom |
+| **ours** | chosen here, not ruled on |
 
-| on | the right side is | by |
+**In four sentences.** Only elements of `tp_ℓ` are types, and each has `coe` and `hcom`. What the older documents call a pretype is a judgment form, and has no level. There are two function spaces, the type former Π and the framework's product ∏, joined by an isomorphism. The kernel writes both as one `(x : A) → B`, and section 9 says how each occurrence is read.
+
+**Status.** Sections 2 to 8, 14 to 20 and 21.3 are definitions. That the rows of 14 to 20 are well formed and cohere is a claim (K7, K8 in 21.2: argued). Sections 9, 10, 21.1 and 21.2 make claims about the kernel, which are argued and tested, not proved. Section 11 sorts them.
+
+## 1. Three layers
+
+| layer | what it is | where specified |
 |---|---|---|
-| r = r′ | M | Under φ(r), `Q(σ′(r)) = M` (its r = r′ tube). `H = O(σ′(r)) = cap_{𝐅(r)}(M)` (its r = r′ tube; H5). Then P7's η |
-| `∀x.φ` | `coe^{r⇝r′}_{x.B(x)(σ′(x))(*)} M` | `box`'s boundary, then Q's first tube: `N(r′, σ′(r′))` |
-| `∀x.(σ = σ′)` | `coe^{r⇝r′}_{x.A(x)} M` | `box`'s boundary; `H = P` (H5); P's second tube |
-| φ(r′) | `Q(σ′(r′))` | `box`'s boundary |
-| σ(r′) = σ′(r′) | P | `box`'s boundary; `H = P` (H5) |
+| the annotated theory | forms, constants, equations | sections 2 to 8, and 14 to 20 and 21.3 in the two files beside this one |
+| the kernel's raw terms | what `antt-terms` checks | `core.md` (grammar); section 9 (how they are read) |
+| the surface language | what a person or an agent writes: implicit arguments, pattern clauses, `rw` | `docs/elaborator/` |
 
-The first is what H2's extent asks. **The second and third are owed to P7.** Where φ(x) holds at every x, the line `x ↦ ∣𝐅(x)∣` EQUALS `x ↦ B(x)(σ′(x))(*)`. Where the two ends are equal at every x, it equals `x ↦ A(x)`. Then the left side IS the `coe` along that line.
+The thesis draws the same line, and in the same direction as section 9. Abstract syntax is "the elements of judgments that can be written down" over a signature ((1.3∗1), p. 37). A proof assistant's concrete trees are translated into it by *elaboration*, which "must also fill in bureaucratic details" ((1.3∗2), p. 38). It speaks of an "un-annotated formalism which derives its equational theory directly from the annotated internal language via elaboration" ((0.7∗3), p. 33).
 
-**A trap for whoever copies the printed rule: "x does not occur in s, s′" is not enough.**
-- *What is printed.* App. B p. 164 prints P̃'s second face as `s = s′ ↪ x.coe^{r⇝x}_{x.A}(M)∣(x # s, s′)`, and the ξ faces of P̃ and Q̃ₖ with `∣(x # ξᵢ)` [IMAGE]. `universe.md` keeps both, and says beside them that `ρ = ρ` is no occurrence. The rule has no premise `s ≠ s′` [IMAGE].
-- *That is no fault of the source.* App. B says of itself, p. 158: "In the following rules, we omit premises to equational rules, most type and term annotations …, and all congruence rules" [IMAGE]. The rule of evaluation, Fig. 4.2 p. 78, has the premises `s ≠ s′` and `¬ξᵢ` for all i [IMAGE].
-- *What goes wrong.* Take the printed rule as an unconditional equation, and read `x # s, s′` as "x does not occur". Take σ = σ′ = x. The face is then left out. But `x ↦ ∣𝐅(x)∣` equals `x ↦ A(x)` (P7), and the right side comes to `com^{r⇝r′}_{x.A(x)} ⟨∀x.φ ↦ …⟩ M`. With no faces the equation reads `coe^{r⇝r′}_{x.A(x)} M = hcom^{r⇝r′}_{A(r′)} ⟨⟩ (coe^{r⇝r′}_{x.A(x)} M)`, for every line A [ARGUED; re-derived].
-- *AnTT does not have that equation.* Both checkers refuse it, stated outright (`NOREG/coe-is-not-hcom-of-coe`) and as the row so read (`HU2-to-the-letter/`, 3 texts) [RUN]. With `∀x.(x = x) = ⊤` the row is accepted (`HU2/xx--*`, 3 texts [RUN]).
-- *The same for a face.* App. B's `ξ` is one equation `r = r′` (Fig. B.1, p. 158 [IMAGE]), so `ξᵢ` may be `x = x`, and `(x # ξᵢ)` read as non-occurrence leaves it out. 16.2 covers it.
-- *Who meets it.* A checker never does: a composite whose two ends are one dimension has computed to its cap before the rule is chosen. An equational theory, or a proof about one, does.
+## 2. The framework
 
-*Several faces.* The raw former's faces `ξ₁ ↦ z.B₁ ∣ … ∣ ξₙ ↦ z.Bₙ` give `φ = ξ₁ ∨ … ∨ ξₙ` and `B(x)(z) = [φ(x)] ↦ [ξᵢ ↦ Bᵢ]`, with the premise `Bᵢ = Bⱼ` under `ξᵢ ∧ ξⱼ` (as at H1 and P4). App. B states the rule face by face: `Ñᵢ`, `Q̃ₖ`, a tube for each i. That form follows from HU2 by L2: a tube on `ξ₁ ∨ ξ₂` equals the two tubes on ξ₁ and ξ₂ with the same body, and under ξᵢ, `B(x)(z)(*) = Bᵢ`. Both forms were run.
+| # | the thesis | AnTT |
+|---|---|---|
+| F1 | There are *signatures* and, among them, *judgments*. `□` is the signature whose implementations are the judgments ((1.2.1∗1), (1.2.1∗6), p. 37). That `□` is not itself a judgment is our inference: nothing there makes it one | as in the thesis. `J : □` is used in the statements of constants. `J form` (section 6) is narrower |
+| F2 | `1` is a judgment. `∑_{x:S} T(x)` is a signature, and a judgment when both parts are. `∏_{x:J} T(x)`, for J a judgment, is a signature, and a judgment when T(x) is. `U =_S V` is a signature, and a judgment when S is ((1.2.1∗2) to (1.2.1∗5), p. 37) | as in the thesis, in the statements of constants. **The forms that may be assumed or written in a term are fewer:** those of section 6, which has ∏ but no bare `1`, ∑ or `=` (D3) |
+| F3 | `{φ}J`, partial elements: `∏_{z:[φ]} J`, with abstraction and application silent. Defined for a logos at (3.5∗3), (3.5∗4), p. 79; used on judgments from (6.2∗8), p. 137. (That it unfolds so in the framework is our reading. Sterling–Angiuli write `[φ] → J`) | as in the thesis, with abstraction and application written (J5, D21) |
+| F4 | `{J ∣ φ ↪ a}`, extents: `∑_{x:J} ∏_{z:[φ]} x =_J a`, with the projection to J silent. Defined for a logos at (3.5∗5), p. 79, after Riehl–Shulman's extension types ((3.5∗6)); used on judgments from (6.3∗1), p. 138. (That it unfolds so in the framework is our reading. Sterling–Angiuli's Fig. 1 defines it so) | at any J (J6; D4) |
+| F5 | A judgment has no level. An algebra sends `□` to one universe ((3.7∗2), pp. 82-84), which lies above every `V_α` ((4.5.2∗1-2), pp. 104-105, for Martin-Löf type theory) | as in the thesis |
+| F6 | Equality of elements is the framework's `=`. So it is an equivalence and a congruence, and it is stable under substitution, by construction ((1.2.1∗5), p. 37) | as in the thesis |
+| F7 | Which judgments may be assumed is a choice: "by carefully choosing which judgments are contexts, we may obtain a decision procedure" ((1.3∗4), p. 38) | J0 says which (D2) |
 
-*Source.* App. B p. 164: `Ñᵢ[w,z]`, `T̃`, `Õ[z]`, `P̃`, `Q̃ₖ[z]`, `H̃`, `C̃` [IMAGE]. Every end, direction, face and cap of HU2 is the print's. What differs:
-- one φ for the faces ξᵢ (above);
-- `∀x` for the print's `∣(x # ξᵢ)` and `∣(x # s, s′)`, taken as 16.2 defines it;
-- O's tube is the print's `T̃`, inlined;
-- a tube's variable is v where the print uses z again;
-- `box`'s two arguments stand in P7's order, the other way round from the print's.
+**Two syntactic classes.** Forms are one class. Elements are the other, and it is a single class: a type is an element (of `tp_ℓ`), and `tm` takes it to a form. A form is an element of no form. The framework's own abstraction and application are written `x ↦ t` and `f(a)` in this file, at every product. A type former's λ and application are constants over them (P1). In the statement of a constant, `J → J′` is the framework's ∏ (F2): `𝕀 → 𝔽`, `tm(A) → tp_ℓ`. Forms are written with `⇒`. The raw `(x : A) → B` is read by R1.
 
-The print's conclusion has `Type_j` where its other rules have `Type_k` [IMAGE]. Fig. 4.2 p. 78 has the same algorithm with `gcom` for the two `com` [IMAGE]. On what `coe` at a composite leaves behind, the printed rule is kept.
+## 3. The interval and the cofibrations
 
-*Test* [RUN; all as expected, on both]. `HU2-one-phi/`, 128 texts: the display above, at 8 shapes of φ and 4 of the ends. `HU2/`, 197 texts: the face-by-face form, at 13 shapes of faces and 7 of the ends (8 with σ = σ′ = x), under hypotheses and at constant ends. `OWES/HU2-*`, 6 texts: the table above. `HU2-wrong-forall/`, 3 texts, and `SLIPS/`, 8 texts: refused.
+| # | the thesis | AnTT |
+|---|---|---|
+| I1 | `𝕀 : □`, `0, 1 : 𝕀`. "It is important for our results that the interval is not a type but a judgment" ((6.1∗1), p. 135) | as in the thesis |
+| C1 | `𝔽 : □`, `[−] : 𝔽 → □` ((6.2∗1), p. 136) | as in the thesis |
+| C2 | `∏_{φ:𝔽} ∏_{p,q:[φ]} p =_{[φ]} q` ((6.2∗1), p. 136) | as in the thesis. The raw language writes every proof `*` |
+| C3 | `∏_{φ,ψ:𝔽} ([φ] ≅ [ψ]) → φ =_𝔽 ψ`, "propositional univalence" ((6.2∗1), p. 137) | as in the thesis. So equality of cofibrations is entailment both ways |
+| C4 | `(=) : 𝕀 × 𝕀 → 𝔽` with `∏_{r,s:𝕀} (r =_𝕀 s) ≅ [r = s]`, "an equality reflection principle for dimension equality" ((6.2∗4), p. 137) | as in the thesis |
+| C5 | `(∀_𝕀) : (𝕀 → 𝔽) → 𝔽` with `(∏_{i:𝕀} [φ(i)]) ≅ [∀_𝕀(φ)]` ((6.2∗5), p. 137) | **not a constant of AnTT's annotated terms,** as no raw term writes it (D13). The one equation that needs it, `coe` at a composite (HU2), uses `∀x.φ` and `∀x.(s = s′)` as an operation on cofibration expressions, defined by recursion in 16.2. Up to C3 it keeps the disjuncts of φ in which x does not occur, an equation `ρ = ρ` never counting as an occurrence. (The kernel's code that runs does not count it either. One function beside it does, and is compiled for tests alone [read] (the kernel's map, at this row)) |
+| C6 | `(⊓) : 𝔽 × 𝔽 → 𝔽` with `([φ] × [ψ]) ≅ [φ ⊓ ψ]` ((6.2∗6), p. 137) | as in the thesis, written `∧` |
+| C7 | `(⊔) : 𝔽 × 𝔽 → 𝔽` with the two injections `{φ}[φ ⊔ ψ]` and `{ψ}[φ ⊔ ψ]`. It has no elimination constant, because "disjunction is however a kind of colimit, which takes us outside the logical framework" ((6.2∗7), (6.2∗8), p. 137) | as in the thesis, written `∨` |
+| C8 | `⊥ := (0 = 1)`, `⊤ := (0 = 0)`, `∂r := (r = 0 ⊔ r = 1)` ((6.2∗9), p. 137; (6.2∗10), p. 138) | `⊥` and `⊤` are raw constants. They are equal to the thesis's by C3 |
+| C9 | none: the signature has no constant of 𝔽 but the connectives | **proposition symbols** (D25). For each symbol declaration `p` of the table (Δ7) a constant `Υ_p : 𝔽`, with no equation and no proof constant. So `Υ_p true` is derivable only from hypotheses (J0.1 and the rules after it), and, but for the order of C10, the symbols are independent of one another and of 𝕀. It bears no level. After Gratzer, Sterling, Angiuli, Coquand and Birkedal, "Controlling unfolding in type theory", §3.1: their `p ∈ P`, with P the bounded meet semilattice that the symbols generate under C10's order, which lies in 𝔽 as the closure of the symbols under `∧` and `⊤`. |
+| C10 | none | **the order on proposition symbols** (D25). For each symbol declaration `p ≤ ψ` of the table (Δ7) a proof constant `{Υ_p}[ψ]`: whatever makes `Υ_p` true makes ψ true. No symbol gets a proof in the empty context by it, so C9's "only from hypotheses" stands, and no set of symbols becomes inconsistent. The steps generate a partial order, well founded because a bound names only earlier rows of the table. It is the same paper's `prop p ≤ q` |
 
----
+## 4. Locality: case splits and the empty system
 
-# Appendices
+| # | the thesis | AnTT |
+|---|---|---|
+| L1 | X is *⊥-connected* when `{⊥}X ≅ 1`. "Assuming ⊥, we will write [] for the unique element of X" ((6.2∗11), p. 138) | as in the thesis, with the same notation |
+| L2 | X is *𝔽-local* when it is ⊥-connected and, for all φ and ψ, `{φ ⊔ ψ}X` is isomorphic to the matching families `{x₀ : {φ}X, x₁ : {ψ}X ∣ {φ ⊓ ψ} x₀ =_X x₁}`. The element is written `[φ ↪ x₀, ψ ↪ x₁]` ((6.2∗12), p. 138) | as in the thesis, written n-ary: `[φ₁ ↦ t₁ ∣ … ∣ φₙ ↦ tₙ]`, formed where `φ₁ ∨ … ∨ φₙ` holds and `tₖ = tₗ` under `φₖ ∧ φₗ`. The isomorphism gives three equations: the split equals `tₖ` where `φₖ` holds; `t = [φ₁ ↦ t ∣ … ∣ φₙ ↦ t]` (η); and two splits are equal when they are equal under each `φₖ` |
+| L3 | `isLocal : □ → □` ((6.2∗13), p. 138; its body is not printed) | as in the thesis |
+| L4 | `isLocal(𝕀)`, `isLocal(𝔽)`, `∏_{φ:𝔽} isLocal([φ])` ((6.2∗14), p. 138) | true of the judgments, but **AnTT's annotated terms have no split of dimensions, cofibrations or proofs**, as its raw language means to have none (D3; 9.4, the second difference). Nothing is lost: by η, a term that contains a split of dimensions equals a split of terms, each with an ordinary dimension in that place |
+| L5 | `isLocal(tp_α)`, `∏_{A:tp} isLocal(tm(A))` ((6.4∗1), p. 139) | as in the thesis. So a split of types is an element of one `tp_ℓ`: all its components are at that ℓ |
+| L6 | nothing is said of compound judgments | every form of section 6 is local (X1-elem, below) |
 
-## The tests
+**X1. A form may be given by cases. (Not in the thesis: D1.)** The thesis cannot state it: `isLocal` takes a judgment, and `□` is not one (F1). It is an extension of the framework, with these rules.
 
-The programs are not in the tree. One script builds each right side from the display and prunes dead positions. Others write one core text per test. `run.sh` runs both checkers. A table has every verdict. Fixtures were made of a few of them (`fixtures/accept/theory/` and `reject/theory/`, names beginning EQ, HV, HU: `theory-index.md` has the table). `README.md` lists them by directory.
+```
+Γ ⊢ φ₁ ∨ … ∨ φₙ true     Γ, [φₖ] ⊢ Jₖ form  (each k)     Γ, [φₖ ∧ φₗ] ⊢ Jₖ = Jₗ form  (each k, l)
+──────────────────────────────────────────────────────────────────────────────────────────  X1-form   (n ≥ 0)
+Γ ⊢ [φ₁ ↦ J₁ ∣ … ∣ φₙ ↦ Jₙ] form
 
-**How an equation is asked.** The parameters are bound as variables: dimensions, `φ : 𝔽`, partial elements, a level parameter α. The text is a definition `t : … → Path T lhs rhs` with body `⟨_⟩ lhs`. It is accepted exactly when rhs is typed at T and the checker's conversion takes lhs and rhs for equal. "under h" adds a hypothesis `[h] →` after the parameters. "at" puts a constant or another variable for a dimension in the text.
+Γ ⊢ φₖ true  gives  Γ ⊢ [φ₁ ↦ J₁ ∣ …] = Jₖ form                                                X1-face
+Γ ⊢ φ₁ ∨ … ∨ φₙ true  and  Γ ⊢ J form  give  Γ ⊢ J = [φ₁ ↦ J ∣ … ∣ φₙ ↦ J] form                 X1-η
+Γ ⊢ φ₁ ∨ … ∨ φₙ true  and  Γ, [φₖ] ⊢ J = J′ form  (each k)  give  Γ ⊢ J = J′ form               X1-ext
 
-**Result: 507 texts written for this file, every verdict as expected, with the error kind, on both checkers. The two differ on none.** [RUN]
+Γ ⊢ φ₁ ∨ … ∨ φₙ true     Γ ⊢ J form     Γ, [φₖ] ⊢ tₖ : J  (each k)     Γ, [φₖ ∧ φₗ] ⊢ tₖ = tₗ : J  (each k, l)
+──────────────────────────────────────────────────────────────────────────────────────────  X1-elem   (n ≥ 0)
+Γ ⊢ [φ₁ ↦ t₁ ∣ … ∣ φₙ ↦ tₙ] : J          with L2's three equations
+```
 
-| directory | texts | accepted | refused | what |
+- `J form` here means J1 to J7. X1 does not split 𝕀, 𝔽 or `[φ]` against anything, and says nothing of `1`, ∑ or `=`.
+- With n = 0 the premise is `Γ ⊢ ⊥ true`. Then `[]` is a form, and by X1-ext any two forms are equal.
+- X1-elem says that every form is local. At `tm(A)` it is L5. At products and the extent it follows from L5 pointwise. At a split form it is an axiom: it cannot be glued from locality of the components.
+- `J = J′ form` is equality of forms (J8). It is a judgment of the framework's own and not a form, so it cannot be assumed.
+- *What supports it.*
+  - cooltt's core has it: `TpCofSplit`, `tp_abort` (core/SyntaxData.ml:73, Syntax.ml:17), and `equate_tp` opens with `abort_if_inconsistent` (core/Conversion.ml:80-81).
+  - In a topos where `φ ∨ ψ` is the union of subobjects and ⊥ is the empty one, every object is local, the universe that interprets `□` included. That last sentence is argued, not checked against the thesis's models.
+
+**The theory has no primitive rule "to judge something under φ ∨ ψ, judge it under φ and again under ψ".** That principle is derived: from L2 for elements and their equations, and from X1 for forms. The kernel applies it wholesale (R3).
+
+## 5. Types, levels, universes
+
+| # | the thesis | AnTT |
+|---|---|---|
+| T1 | forms `tp_α` and `tm_α(A)` for each level α (Fig. 1.2, p. 47) | `tp_ℓ`, and `tm_ℓ(A)` for `A : tp_ℓ`. This file writes `tm(A)` |
+| T2 | α ranges over `ℕ ∪ {⋄}`. `tp` is `tp_⋄`, a top level with no universe (Fig. 1.2, p. 47) | no ⋄ (D5). "A is a type" means `A : tp_ℓ` for some ℓ. In a consistent context that ℓ is unique (a claim about raw terms: K1). Under ⊥ it is not: all forms are equal there |
+| T3 | lifts `⟨↑^β_α⟩ : tp_α → tp_β` for α ≤ β: functorial, injective, with `tm_α(A) =_□ tm(⟨↑^⋄_α⟩A)`, and commuting with Π, Σ, the circle, path and glue (Fig. 1.2, p. 47; (6.4∗6), (6.4∗7), p. 140; (6.4∗11), p. 141) | no lifts (D5). A type is placed higher by a declared record such as `Lift` (`core.md`, "Universes"): a new type, with a bijection on elements |
+| T4 | `U_n : tp_{n+1}` with `tm_{n+1}(U_n) =_□ tp_n`, an equality of judgments (Fig. 1.2, p. 47, which prints m for n twice) | as in the thesis: `Type ℓ : tp_{ℓ+1}` and `tm(Type ℓ) = tp_ℓ form`. So an element of `Type ℓ` is a type, and nothing is written to decode it |
+| T5 | levels are external numerals. There is no judgment of levels (Fig. 1.2's caption) | level expressions (below), with prenex level parameters on declarations (D6) |
+| T6 | every `A : tp` has `coe` and `hcom` ((6.4∗3), p. 139) | as in the thesis, at each `tp_ℓ` |
+
+**Levels.** `ℓ ::= n ∣ u + n ∣ ℓ ⊔ ℓ`, where u is a level parameter of the enclosing declaration. (This file keeps α for the thesis's level index and for cofibration variables.)
+- Two expressions are equal when they agree under every assignment of natural numbers to the parameters. The max-plus normal form `max(n, u₁ + n₁, …)`, kept *saturated* (the constant is at least every parameter's offset), decides this (`core.md`, "Universes"). So `1 ⊔ (u + 1) = u + 1`. **Whatever bears a level bears it up to this equality:** if `ℓ = ℓ′` then `tp_ℓ` is `tp_ℓ′`, and each constant at ℓ is that at ℓ′. It has to be said, because a level is an index, in no context, and equals for equals (J9) reaches only arguments.
+- `ℓ + 1` adds one to every summand.
+- `ℓ ≤ ℓ′` means `ℓ ⊔ ℓ′ = ℓ′`.
+- Substitution: `(u + n)[ℓ/u] = ℓ + n`, and it goes through `⊔`.
+- A level parameter is in no context. The parameters ū of one declaration are pairwise distinct names. (AnTT's text front end and the reference both refuse a repeated one, `t {u u} : …`, as `Parse` [run; `fixtures/reject/core/ALevelParameterDeclaredTwice`, `fixtures/reject/signatures/ADataTypesLevelParameterDeclaredTwice`]. `signatures.md`, "Record declarations", had it in a parenthesis: "a level parameter declared twice is refused by the two front ends … and not by the kernel". The kernel does not compare the names: in an item a parameter is a number below the arity, with the names kept beside (`export-format.md`), so a repeated name confuses the text alone [read].) **A declaration with parameters ū is admitted symbolically:** its judgments are derived with ū as symbols, under the equality above. That is what the kernel does, and what a formalization should take. Each instance, at closed levels or at level expressions of another declaration, is then derivable by substitution [argued].
+- The implementation writes numerals up to 2²⁴ only: `Type 2²⁴` is accepted and its own level cannot be written. That is a limit of the kernel, not a top level of the theory. **The bound reaches a level that no text writes** [run on both checkers]: AnTT applies it also to the universe of the type that a `box` or a `cap` carries, a level that AnTT works out and the text does not write. So `cap 0 1 (Type 2²⁴) [] (box 0 1 (Type 2²⁴) [] A)` is refused as `LevelTooLarge`, though it writes no larger numeral; with 5 for 2²⁴ the same text is accepted. The reference accepts both. The same holds of any `box` or `cap` whose carried type's universe passes 2²⁴, which level arithmetic through definitions can reach [argued]. No other such place is known: it is the one at which the checker types a level that it wrote itself [read]. This too is a limit of the kernel and no rule of the theory. Nothing unsound follows. To lift it is estimated at 8 to 15 lines of the kernel; that has not been done.
+
+## 6. The judgment forms AnTT uses
+
+This section is the dictionary for "pretype". Contexts, forms and elements are given by rules. Γ ranges over contexts.
+
+**J0. Contexts.** `Γ ::= · ∣ Γ, x : J ∣ Γ, i : 𝕀 ∣ Γ, α : 𝔽 ∣ Γ, [φ]`, where `Γ ⊢ J form` and `Γ ⊢ φ : 𝔽`.
+- **Proofs are written `*`,** in annotated terms as in raw ones: `Γ ⊢ * : [φ]` exactly when `Γ ⊢ φ true`. By C2 nothing is lost, and a hypothesis needs no name. This file writes `Γ, [φ]`.
+- `Γ ⊢ φ true` is generated by these rules:
+  - a hypothesis `[φ]` in Γ;
+  - `r = r`, and `⊤`;
+  - if φ is true and `φ = ψ : 𝔽`, then ψ is true;
+  - from `r = s` true, r and s are equal dimensions, and conversely (C4);
+  - `φ ∧ ψ` exactly when both (C6);
+  - `φ ∨ ψ` from either (C7);
+  - from `φ ∨ ψ` true, χ true under `[φ]` and χ true under `[ψ]`, χ is true; and from ⊥, anything (L4, locality of `[χ]`).
+
+  It is mutual with equality of dimensions (the fourth rule) and with equality of cofibrations (the third rule, and C3). `⊤` and `⊥` are constants of AnTT's annotated terms, equal to `0 = 0` and `0 = 1` (C8). `cubical.md`, "The interval and the cofibration language", decides it.
+- Which forms may be assumed is wider than in the thesis's theorems (D2).
+
+**Forms.**
+
+| # | form | formed when | raw | elements and equations |
 |---|---|---|---|---|
-| `t/HV1` | 21 | 21 | | generic; under r = s, x = 0, x = 1, φ, x = r, x = s, and two pairs; at x 0, 1, r, s; ends 0 1, 1 0, r r; φ := ⊥, ⊤, x = 0, x = 1, r = 0 |
-| `t/HV2` | 14 | 14 | | generic; under r = s, x = 0, x = 1, x = r, x = s, x = 0 ∧ r = s; at the same |
-| `t/HV3`, `t5/HV3-fiber-named` | 19 + 11 | 30 | | generic; under and at every end of r and of s, alone and in pairs. Once with EQ1's body for Fb, once with `Prim.Fiber` as displayed |
-| `t/HU1` | 20 | 20 | | generic; under r = r′, s = s′, φ, ψ, pairs; ends constant or equal; φ, ψ := ⊥, ⊤, an equation |
-| `t/HU2` | 197 | 197 | | face by face. Ends: (j,k) (0,1) (1,0) (x,k) (j,x) (0,x) (x,1) (x,x). Faces: none; φ; i = 0; x = 0; x = 1; x = i; φ + x = 0; φ + ψ; x = 0 + x = 1; one face x = 0 ∨ i = 0; x = 0 ∧ i = 0; φ ∧ i = 0; i = 0 + i = 1. Eight of these also under r = r′, r = 0, r′ = 0, r′ = 1, j = k, an end = r or r′, a face true; and at constant r, r′ |
-| `t4/HU2-one-phi` | 128 | 128 | | the display of 16.3. φ(x): φ ∨ x = 0; x = 0 ∨ x = 1; φ ∨ ψ; x = x ∧ φ; φ ∨ (φ ∧ x = 0); i = 0 ∨ x = i; φ ∧ (x = 0 ∨ ψ); x = i ∧ x = l. Ends (j,k) (0,1) (x,k) (j,x). Each generic, under r = r′, from 0 to 1, from 1 to 0 |
-| `t2/OWES`, `t5/OWES2` | 23 + 2 | 25 | | every row of the five "on … it is" tables: the RIGHT side under the face against the term stated |
-| `t2/EQ` | 10 | 7 | 3 | 15.1 |
-| `t2/P5`, `P6`, `P7` | 1 + 14 + 13 | 16 | 12 | the next list |
-| `t/HU2-to-the-letter` | 3 | | 3 | σ = σ′ = x with the face s = s′ left out |
-| `t4/HU2-wrong-forall` | 3 | | 3 | `∀x.φ` too small (twice) or too large |
-| `t3/SLIPS` | 8 | | 8 | HU2 with one thing wrong: H or Q without its r = r′ tube; P or Q without its `∀x.φ` tube; P's cap taken at the far end; a face or the ends put in the wrong class |
-| `t3/PRINT` | 15 | 10 | 5 | HV3 with App. B's and Fig. 4.2's fillers |
-| `t6/NOREG` | 5 | 1 | 4 | refused: `coe` along a constant line is the identity; `hcom` with no faces is; `coe = hcom⟨⟩(coe)`; uaβ without the `coe`. Accepted: the composite with both ends x is its cap |
+| J1 | `tm_ℓ(A)` | `Γ ⊢ A : tp_ℓ` | `A` | by the type's own constants (section 8) |
+| J2 | `(x : J) ⇒ J′` | `Γ ⊢ J form`, `Γ, x : J ⊢ J′ form` | `(x : K) → K′` | `x ↦ t`, `f(a)`; β, η |
+| J3 | `(i : 𝕀) ⇒ J` | `Γ, i : 𝕀 ⊢ J form` | `(i : 𝕀) → K` | `i ↦ t`, `f(r)`; β, η |
+| J4 | `(α : 𝔽) ⇒ J` | `Γ, α : 𝔽 ⊢ J form` | `(α : 𝔽) → K` | `α ↦ t`, `f(φ)`; β, η |
+| J5 | `{φ}J` | `Γ ⊢ φ : 𝔽`, `Γ, [φ] ⊢ J form` | `[φ] → K` | `[φ] ↦ t`, and `f(*)` where φ is true; β, η |
+| J6 | `{J ∣ φ ↪ a}` | `Γ ⊢ J form`, `Γ ⊢ φ : 𝔽`, `Γ ⊢ a : {φ}J` | `K [φ ↦ a]` | `in_s(t)` for `t : J` with `Γ, [φ] ⊢ t = a(*)`; `out_s(u) : J`. `out_s(in_s(t)) = t`; `in_s(out_s(u)) = u`; `Γ, [φ] ⊢ out_s(u) = a(*)`. (D4) |
+| J7 | `[φ₁ ↦ J₁ ∣ … ∣ φₙ ↦ Jₙ]` | X1-form | `[φ₁ ↦ K₁ ∣ …]` | X1 |
 
-Also run: the tree's 52 + 69 fixtures under `fixtures/accept/universe` and `fixtures/reject/universe`, and `accept/cubical/TheReferenceCheckersFixedRules`. Both checkers give the pinned verdict on all.
+- J2 to J5 are the framework's ∏ (F2) at its four kinds of domain. This file calls them **the four products**.
+- **Parameters.** In an annotated term the abstraction and the application of a product carry its domain and codomain, a split carries its form, and `in_s` and `out_s` carry J, φ and a (D4). The raw term keeps only the φ of `λ [φ].`. The rest are recovered by R4. *(The φ and a of `out_s` are among the rest.)*
+- **Presuppositions.** `Γ ⊢ t : J` presupposes `Γ ⊢ J form`. `Γ ⊢ J form` presupposes that Γ is a context. `Γ ⊢ r : 𝕀` and `Γ ⊢ φ : 𝔽` presuppose the same. `Γ ⊢ φ true` presupposes `Γ ⊢ φ : 𝔽`. An equation presupposes both of its sides. A rule may be used only where what its conclusion presupposes holds. In a family of derivations over raw syntax that is one more PREMISE wherever the conclusion names something that no premise names: of J0's rules, at J0.2a (`r : 𝕀`), J0.6a and J0.6b (the other disjunct is a cofibration) and J0.7b (`χ : 𝔽`).
+- 𝕀, 𝔽 and `[φ]` are judgments but not forms. They stand only as the domain of a product or in a context, and nothing maps into them (D3). (cooltt says the same of its `Dim`, `Cof`, `Prf`: 'A "virtual type" is one that is only permitted to appear as the domain of a pi type', core/Tactic.mli:23.) `tp_ℓ` is a primitive judgment (T1), and `tp_ℓ form` is a formation rule of its own, with no premise (T1.f in the index). T4 then equates it with J1 at `Type ℓ`, that is, with `tm_{ℓ+1}(Type ℓ)`.
+- `(x : tm(A)) ⇒ tm(B)` IS a form: P1 needs it to state its isomorphism. No raw term is ever read as it standing alone (R1).
+- **The dictionary.**
+  - "K is Kan" means that K is read as J1.
+  - "K is a pretype" means that K is read as one of J2 to J7.
+  - "K is a type or a pretype" means either.
+  - "Binder sort" means 𝕀, 𝔽 or `[φ]`.
+- A form has no level, and no variable ranges over forms.
 
-## Rows P5, P6 and P7 against both checkers
+**J8. Equality of forms,** `Γ ⊢ J = J′ form`, is the least relation closed under these rules:
+- (a) reflexivity, symmetry, transitivity;
+- (b) `tm_ℓ(A) = tm_ℓ(B)` when `A = B : tp_ℓ`;
+- (c) a congruence for each of J2 to J5 and J7, the parts being compared under the binder or the face, and `{φ}J = {ψ}J′` asking `φ = ψ : 𝔽`;
+- (d) `{J ∣ φ ↪ a} = {J′ ∣ ψ ↪ b}` when `J = J′`, `φ = ψ` and `a = b`;
+- (e) T4;
+- (f) X1-face, X1-η, X1-ext.
 
-**No fault found in what they assert.** Each clause was put to both checkers with generic parameters [RUN].
+An element of J is an element of J′ when `J = J′`. **It is not asserted that `tm` is injective,** nor any other former.
 
-| clause | text | verdict |
+**J9. The kinds of judgment, variables, substitution.** 𝒥 ranges over `J form`, `J = J′ form`, `t : J`, `t = t′ : J`, `r : 𝕀`, `r = s : 𝕀`, `φ : 𝔽`, `φ = ψ : 𝔽` and `φ true`, and over "Γ is a context", so that substitution in the middle of a context also concludes that `Γ, Γ′[a/x]` is one. A variable has what the context gives it: `Γ, x : J, Γ′ ⊢ x : J`, and likewise for `i : 𝕀` and `α : 𝔽`. Substitution and equals for equals are the framework's (F6). If `Γ, x : J, Γ′ ⊢ 𝒥` and `Γ ⊢ a : J` then `Γ, Γ′[a/x] ⊢ 𝒥[a/x]`, and likewise for `i : 𝕀` and `α : 𝔽`. A hypothesis `[φ]` is discharged when φ is true. If moreover `a = a′ : J`, the two instances are equal, over `Γ, Γ′[a/x]`. (That context and `Γ, Γ′[a′/x]` are equal entry by entry, and a judgment passes from the one to the other by J8's conversion, weakening by a variable and substitution [argued, by induction on Γ′]. So the side does not matter, and no judgment "two contexts are equal" is needed.) Equals for equals holds likewise at `i : 𝕀`, for `r = s : 𝕀`, and at `α : 𝔽`, for `φ = ψ : 𝔽`: dimensions and cofibrations are elements (section 0), and F6 speaks of every element. (There the two contexts may differ at a hypothesis `[χ]` too. The two instances of χ are equal cofibrations, so each is true under the other (J0.1, J0.3), and a judgment passes by adding the one hypothesis (J9.w) and discharging the other (J9.s4) [argued].) H2's own extent leans on it at 𝕀: `a : A(r)` stands at `A(s)` under `r = s` (C4). What it does not reach is an index, for which no variable stands: a level (T5.2), the φ of `Ext` (P4.q). Adding a hypothesis `[φ]`, for `Γ ⊢ φ : 𝔽` (restriction), is weakening. Weakening by a variable is the framework's too: if `Γ, Γ′ ⊢ 𝒥` and `Γ ⊢ J form` then `Γ, x : J, Γ′ ⊢ 𝒥`, and likewise for `i : 𝕀` and `α : 𝔽`.
+
+## 7. The Kan operations
+
+| # | the thesis | AnTT |
 |---|---|---|
-| `coe` at `Type ℓ` is the identity | `P5/coe-at-Type` | accepted |
-| V is formed from a partial A, a total B, a partial e, all at ℓ | `P6/formation`, `no-A-total-needed` | accepted |
-| V lies in `{tp_ℓ ∣ r = 0 ↪ A, r = 1 ↪ B}` | `P6/V-in-its-extent`, `V-at-0`, `V-at-1` | accepted |
-| A at another level; e a mere function | `P6/no-A-at-another-level`, `no-e-a-mere-function` | refused, TypeMismatch |
-| `vin`'s premises and its extent | `P6/vin` | accepted |
-| v off its boundary; u not in A | `P6/no-v-off-the-boundary`; `no-u-in-B` | refused, BoundaryMismatch; TypeMismatch |
-| `vproj`'s extent; its principal must be in V | `P6/vproj`; `no-vproj-of-an-element-of-B` | accepted; refused |
-| β, η | `P6/beta`, `eta` | accepted |
-| the composite is formed, at ℓ, and lies in `{tp_ℓ ∣ r = s ↪ A, φ ↪ B(s)}` | `P7/formation`, `F-in-its-extent` | accepted |
-| it does not reduce | `P7/does-not-reduce` | `F = A` refused |
-| a tube off the cap at r; a tube at another level | `P7/no-tube-off-the-cap`; `no-tube-at-another-level` | refused |
-| `box`'s premises and extent | `P7/box` | accepted |
-| u₀ off its boundary; u at the near end | `P7/no-cap-element-off-the-boundary`; `no-side-at-the-near-end` | refused |
-| `cap`'s extent, with `coe^{s⇝r}`; the other direction; its principal | `P7/cap`; `no-cap-boundary-the-other-way`; `no-cap-of-an-element-of-A` | accepted; refused; refused |
-| β, η | `P7/beta`, `eta` | accepted |
+| H1 | `HCom(A) = ∏_{r,s:𝕀} ∏_{φ:𝔽} ∏_{a : ∏_{i:𝕀} {i = r ⊔ φ}A} {A ∣ r = s ⊔ φ ↪ a(s)}`, for A a judgment ((6.3∗1), p. 138) | as in the thesis. The raw `hcom r s A ⟨φ₁ ↦ j.t₁ ∣ …⟩ t` gives `φ = φ₁ ∨ … ∨ φₙ` and `a(i) = [i = r ↦ t ∣ φ₁ ↦ t₁[i/j] ∣ …]`. That this is a matching family is the rule's premises: `tₖ[r/j] = t` under `φₖ`, and `tₖ = tₗ` under `φₖ ∧ φₗ` (D20) |
+| H2 | `Coe(A) = ∏_{r,s:𝕀} ∏_{a:A(r)} {A(s) ∣ r = s ↪ a}`, for A a line of judgments ((6.3∗2), p. 138) | as in the thesis |
+| H3 | `Com(A)`, and `mk-com(c, h)^{r⇝s;φ} a = h_s^{r⇝s;φ} (λi. c^{i⇝s} a(i))` ((6.3∗3), (6.3∗4), pp. 138-139) | as in the thesis: `com` is defined so. It is not a raw term. The elaborator lowers the written form, so the kernel checks the lowered premise only, which is weaker than ABCFHL §2.7's for a primitive `com` |
+| H4 | `coe : ∏_{A:𝕀→tp} Coe(A)`, `hcom : ∏_{A:tp} HCom(A)`, at `tp = tp_⋄` ((6.4∗3), p. 139) | `coe_ℓ : ∏_{A:𝕀→tp_ℓ} Coe(i ↦ tm_ℓ(A i))` and `hcom_ℓ : ∏_{A:tp_ℓ} HCom(tm_ℓ(A))`, at each ℓ (D5) |
+| H5 | the results lie in extents, whose projection is silent (F4) | the raw `coe …` and `hcom …` are read as `out_s` of the constant's result (R5). So `coe r r (i.A) t = t`, `hcom r r … = t`, and `hcom` equals its tube where a face holds |
+| H6 | φ ranges over all of 𝔽: there is no validity condition ((6.3∗1)) | as in the thesis |
 
-**Where a transcriber who takes P6 and P7 to the letter will stumble.** These are shorthand, not errors. 15.0 spells each out.
-1. `vproj(vin(u, v)) = v`: the two sides lie in different extents. So do `vproj(t)` and `vin`'s second argument in η. The equations are between the `out_s`.
-2. A, e, u and B are partial elements but are written as if total: `Equiv A B` for `Equiv{ℓ}(A(*))(B)`; `tm A` for `tm(A(*))`; `r = 0 ↪ A` for `A(*)`; `e.0(u)` for `e(*).0(u(*))`; `B(s)` for `B(s)(*)`; `coe^{s⇝r}_{i.B} u` for `coe^{s⇝r}_{i.B(i)(*)} u(*)`.
-3. An extent with two faces is not J6's form. It abbreviates one face and a split. One with one face is J6's own form, with no split.
-4. P7 does not state the premise `B(r)(*) = A` under φ. It is H1's matching condition for `hcom_{ℓ+1}`'s argument.
-5. v and u₀ are elements of extents, but are printed bare at the faces `r = 1 ↪ v` and `r = s ↪ u₀` and on the right of the two β. `out_s(v)` and `out_s(u₀)` are meant.
-6. P7 prints F's extent with two faces. The form of `hcom_{ℓ+1}` gives `{tm(Type ℓ) ∣ r = s ∨ φ ↪ a(s)}` (H1). They are equal forms (15.0, "One term, two spellings of its extent").
+## 8. The type formers, and the declarations
 
-## Differences found
+Each former is a constant into some `tp_ℓ`, together with an isomorphism between `tm` of it and a judgment of the framework. The isomorphism's two directions are the introduction and the elimination, and its two round trips are β and η. **They are isomorphisms, not equations, at every former.** The "parameters" column lists every argument of the annotated constants. **Bold** marks the ones that the raw form keeps.
 
-**Between the kernel and the reference: none in any verdict on the 507 texts written for this file and the 122 fixtures; one outside them** (row xii: a fault of the reference).
+| # | former | the thesis | AnTT: constant and isomorphism | parameters (bold: kept in the raw form) | `coe`, `hcom` |
+|---|---|---|---|---|---|
+| P1 | Π | `Π : tp` over a family, `λ : (∏_{x:tm(base)} tm(fib(x))) ≅ tm(Π)` (Fig. 1.1, p. 46). `Π_n : fam(tp_n, tm_n) → tp_n`: both sides at one level (Fig. 1.2, p. 47) | `Π_{ℓ₁,ℓ₂}(A, B) : tp_{ℓ₁⊔ℓ₂}` for `A : tp_{ℓ₁}`, `B : tm(A) → tp_{ℓ₂}`. `lam : ((x : tm A) ⇒ tm(B x)) ≅ tm(Π(A, B))`, with inverse `app` (D5) | former: ℓ₁, ℓ₂, **A**, **B**. `lam`: ℓ₁, ℓ₂, A, B, **the function**. `app`: ℓ₁, ℓ₂, A, B, **f** (then the framework's application to **a**) | (6.4∗4), p. 139 (its `coe` rule drops an `f(…)` in print); `cubical.md`, "The Kan operations" |
+| P2 | line | `∏_{i:𝕀} A(i)` is the framework's product ((6.1∗4), p. 136). No constant of the signature makes a type of it | as in the thesis: `(i : 𝕀) → A` is the form J3. The type of lines is P4 with no faces, `Ext (i). A []`. (D8) | | none |
+| P3 | records | binary Σ, `pair : (∑_{x:tm(base)} tm(fib(x))) ≅ tm(Σ)` (Fig. 1.1, p. 46) | `Rec_{ℓ̄}(f₁ : A₁, …, fₙ : Aₙ) : tp_{ℓ₁⊔…⊔ℓₙ}` (`tp_0` when n = 0), each `Aₖ` over the earlier fields, the names `f₁, …, fₙ` pairwise distinct. (That is a condition on which constants there are, not a discipline on raw terms: a projection takes the NAME, so at `Rec(a : A, a : A)` the first equation below would give `rec(x, y).a = x` and `= y`.) As arguments of the constant the `Aₖ` are framework families, curried: `A₁ : tp_{ℓ₁}`, `A₂ : (x₁ : tm A₁) ⇒ tp_{ℓ₂}`, `A₃ : (x₁ : tm A₁) ⇒ (x₂ : tm(A₂(x₁))) ⇒ tp_{ℓ₃}`, and so on (J2 iterated, as P1's B is; M3). Below, `tm(Aₙ)` in the ∑ is `tm(Aₙ(x₁)…(x_{n−1}))`, and `Aₖ[t̄_{<k}]` is the family at `t₁, …, t_{k−1}`. The `Aₖ` are not functions from the ∑ of the earlier fields: no variable ranges over a ∑ (D3). `rec` and the projections take the same n families. `Rec(Θ)`, for a telescope Θ (M1), is `Rec` at the families `x̄_{<k} ↦ Aₖ`. `rec : (∑_{x₁:tm A₁} … tm(Aₙ)) ≅ tm(Rec(…))`, the left side being the framework's iterated ∑ (`1` when n = 0). `rec` takes n elements, `tₖ : tm(Aₖ[t̄_{<k}])`, and there are n projections. The equations are `rec(t̄).fₖ = tₖ` and `t = rec(t.f₁, …, t.fₙ)`. The ∑ is only how the isomorphism is stated: an annotated term never holds an element of a ∑ or of `1` (D3). The field names and their order are part of the former. A declared record `R{ℓ̄} p̄` is a constant with the same isomorphism and its own identity (D10) | former: ℓ̄, **names**, **Aₖ**. `rec`: the telescope, **names**, **tₖ**. Projection: the telescope, **t**, **f** | (6.4∗4) for Σ. Componentwise, every later field by `com` (`cubical.md`; `kan-data.md`) |
+| P4 | extension types | `path_α : (∑_{A:𝕀→tp_α} ∏_{i:𝕀} {∂i}A(i)) → tp_α`, `(∏_{i:𝕀} {A(i) ∣ ∂i ↪ a}) ≅ path(A, a)` ((6.4∗7), p. 140) | `Ext^n_ℓ(A; φ ↦ u) : tp_ℓ`, n ≥ 1, for `A : 𝕀ⁿ → tp_ℓ`, `φ : 𝕀ⁿ → 𝔽` built from the n bound dimensions alone, and `u(ī) : {φ(ī)}tm(A ī)`. `elam : ((ī : 𝕀ⁿ) ⇒ {tm(A ī) ∣ φ(ī) ↪ u(ī)}) ≅ tm(Ext(…))`, with inverse `eapp`. `(ī : 𝕀ⁿ) ⇒` is J3 iterated n times. "Built from the bound dimensions alone" is a condition on syntax, so `Ext` is a family of constants, one for each closed cofibration expression φ over ī. **The family respects equality of cofibrations (P4.q):** if `ī : 𝕀ⁿ ⊢ φ = ψ : 𝔽` then the constants `Ext`, `elam` and `eapp` at φ are those at ψ. It has to be said, because φ is an index and equals for equals (J9) reaches only arguments. Fully applied, it is three equations: `Ext_φ(A; u) = Ext_ψ(A; u) : tp_ℓ`, `elam_φ(f) = elam_ψ(f) : tm(Ext(A; φ ↦ u))` and `eapp_φ(e) = eapp_ψ(e) : (ī : 𝕀ⁿ) ⇒ {tm(A ī) ∣ φ(ī) ↪ u(ī)}`. (The forms of the constants at φ and at ψ are equal by J8's congruences.) With F6 in A and u it gives `Ext(A; φ ↦ u) = Ext(A′; ψ ↦ u′) : tp_ℓ` when `A = A′` over `Γ, ī`, `φ = ψ` over ī alone, and `u(ī)(*) = u′(ī)(*) : tm(A ī)` over `Γ, ī, [φ]`. The raw former's several faces `φₕ ↦ uₕ` give `φ = φ₁ ∨ … ∨ φₖ` and `u = [φₕ ↦ uₕ]`, with the premise `uₕ = uₗ` under `φₕ ∧ φₗ`. `PathP (i.A) a₀ a₁` is n = 1, `φ = ∂i` (D9) | former: ℓ, **n**, **A**, **φ**, **u**. `elam`: ℓ, n, A, φ, u, **the function** (the raw `⟨ī⟩` layers give n back). `eapp`: ℓ, n, A, φ, u, **e**, **r̄** (the length of r̄ gives n back; φ and u are not kept) | (6.4∗7) for path (its `hcom` rule is misprinted); `extension-types.md` §4 |
+| P5 | universes | T4. §6.4 prints no `coe` at `U_n`; the model has the identity ((7.3.5∗2), p. 162) | T4. `coe` at `Type ℓ` is the identity | **ℓ** | P7 |
+| P6 | V | `glue_α : ∏_{D:Desc_α} {tp_α ∣ D.φ ↪ D.A}`, with an isomorphism from pairs, named `englue` and `unglue` ((6.4∗9) to (6.4∗12), pp. 140-141). For its Kan operations "we refer the reader to their definition by" ABCFHL ((6.4∗13)) | `V_ℓ(r, A, B, e) : {tp_ℓ ∣ r = 0 ↪ A, r = 1 ↪ B}` for `B : tp_ℓ`, `A : {r = 0}tp_ℓ`, `e : {r = 0}tm(Equiv A B)`. `vin(u, v) : {tm(V) ∣ r = 0 ↪ u, r = 1 ↪ v}` for `u : {r = 0}tm A` and `v : {tm B ∣ r = 0 ↪ e.0(u)}`. `vproj(t) : {tm B ∣ r = 0 ↪ e.0(t), r = 1 ↪ t}`. `vproj(vin(u, v)) = v`; `t = vin(t, vproj(t))` (`universe.md`, "V types") (D11) | all of ℓ, **r**, **A**, **B**, **e** at the former, at `vin` (with **u**, **v**) and at `vproj` (with **t**). Only ℓ is dropped | HV1 to HV3 (section 15) |
+| P7 | composites | `hcom` at `U_n` is DEFINED as a glue type ((6.4∗14), p. 141) | `F := hcom_{ℓ+1}(r, s, Type ℓ; φ ↦ i.B; A) : {tp_ℓ ∣ r = s ↪ A, φ ↪ B(s)}` does not reduce: it is a type former. `box(u, u₀) : {tm F ∣ r = s ↪ u₀, φ ↪ u}` for `u : {φ}tm(B s)` and `u₀ : {tm A ∣ φ ↪ coe^{s⇝r}_{i.B} u}`. `cap(t) : {tm A ∣ r = s ↪ t, φ ↪ coe^{s⇝r}_{i.B} t}`. `cap(box(u, u₀)) = u₀`; `t = box(t, cap(t))` (`universe.md`, "Formal composite types") (D11) | **ℓ**, **r**, **s**, **A**, **the tubes** at the former. At `box` and `cap` the same but for ℓ, which is dropped | HU1, HU2 (section 16). `coe` uses `∀x` (C5, 16.2) |
+| P8 | data | weak booleans (Fig. 1.1, p. 46; (6.4∗5), pp. 139-140) and the circle, "a single higher inductive type" ((6.4∗6), p. 140) | a schema of declarations (Δ3 below; sections 17 to 21) (D12, D14) | N1 to N7 (section 18) | G1 to G8 (section 20) |
 
-| # | between | what | weight |
+*P6 and P7 are written in shorthand.* 15.0 spells it out. The two sides of their β and η lie in different extents, and the equations are between the `out_s`. A, e, u and B are partial elements written as if total. v and u₀ are elements of extents, used as `out_s(v)` and `out_s(u₀)`: at the faces `r = 1 ↪ v` and `r = s ↪ u₀`, and on the right of the two β. An extent with two faces abbreviates one face and a split. One with one face is J6's own form, with no split. P7's premise `B(r)(*) = A` under φ is H1's matching condition. F's extent is H1's, spelled with two faces.
+
+*Not in AnTT:* the extensional equality type `eq` of `ML_ext` (Fig. 1.2). The cubical theory does not include it either ((6.4∗1), p. 139, includes `ML_base`).
+
+**The Kan equations at Π, records, extension types and universes.** `f(a)` abbreviates `app(f)(a)`, and `e @ ī` abbreviates `out_s(eapp(e)(ī))`. The results are taken through `out_s` (H5).
+
+```
+Π       coe^{r⇝s}_{z.Π(A,B)} f            = lam(x′ ↦ coe^{r⇝s}_{z. B(z, coe^{s⇝z}_{z.A} x′)} (f(coe^{s⇝r}_{z.A} x′)))
+        hcom^{r⇝s}_{Π(A,B)} ⟨φ ↦ z.t⟩ f   = lam(x ↦ hcom^{r⇝s}_{B(x)} ⟨φ ↦ z. t(x)⟩ (f(x)))
+records coe^{r⇝s}_{z.Rec(Θ)} t               = rec(mcoe^{r⇝s}_{z.Θ}(t.f̄))                                       each field along its type at the earlier fields' fillers (M4, M6)
+        hcom^{r⇝s}_{Rec(Θ)} ⟨φ ↦ z.t⟩ b        = rec(fill^{r⇝s}_{Θ;(hcom,com,…,com)}(φ; (z ↦ [φ] ↦ t.f̄); b.f̄))   the first field by hcom, every later one by com (M5, M6)
+Ext     coe^{r⇝s}_{z.Ext(A; φ ↦ u)} e          = elam(ī ↦ in_s(com^{r⇝s}_{z.A ī} ⟨φ ↦ z.u⟩ (e @ ī)))    where φ is not false for fresh ī
+                                               = elam(ī ↦ in_s(coe^{r⇝s}_{z.A ī} (e @ ī)))                where it is
+        hcom^{r⇝s}_{Ext(A; φ ↦ u)} ⟨ψ ↦ z.t⟩ e = elam(ī ↦ in_s(hcom^{r⇝s}_{A ī} ⟨φ ↦ _.u ∣ ψ ↦ z. t @ ī⟩ (e @ ī)))
+Type ℓ  coe^{r⇝s}_{z.Type ℓ} A = A;    hcom at Type ℓ is P7's former
+```
+
+The first two are (6.4∗4) as meant: the thesis's print drops `f(…)` in the first. The `Ext` rules at n = 1 and `φ = ∂i` are (6.4∗7) as meant.
+
+**At P6 and P7 the raw terms carry everything but levels.** At P8 it is otherwise: a point constructor drops its parameters too (R4), and the formers, path constructors and eliminators KEEP their level arguments. The rules of all three, in this file's own terms, are in the two files beside it. `coe` and `hcom` at V types and at composites: sections 15 and 16 (`theory-universe.md`). Telescopes, the annotated form of a declaration, constructors with boundaries, eliminators, `hcom` under constructors and indexed families: sections 14 and 17 to 21 (`theory-data.md`). `universe.md`, `signatures.md`, `eliminators.md`, `hits.md`, `indexed-families.md` and `kan-data.md` state the same rules on raw terms, with the reasons for them.
+
+**Declarations.** (Δ3 and Δ4 are dense. Δ3a and Δ4a, in 21.3, say the same in full and are easier to read first.) The theory is relative to a *table* of declarations, each admitted over the earlier ones (`interface.md`). The kernel can also take the LAST declarations of the table away again, all those admitted since a point that the caller marked beforehand (`Globals::end_group`). That needs no rule: each declaration's premises speak of the earlier ones alone, so a table cut off at any point is a table. The kernel can also check a definition's body later than its statement, while other bodies are checked against the statement alone (`Globals::promise`). The table is then what has been installed, in the order of installation. That needs no rule either, by two facts [argued]: a derivation that never unfolds `d` stays one when `d` gets its equation, and a derivation holds over any table that has the entries it names.
+
+| # | declaration | admitted when | adds |
 |---|---|---|---|
-| i | the printed rule of App. B p. 164, COPIED as an unconditional equation, against what an equation needs | `∀x.(s = s′)` read as "x does not occur in s, s′" leaves the face out at s = s′ = x. The equation then forces `coe = hcom⟨⟩(coe)` (16.3, "A trap"). [IMAGE] [ARGUED] [RUN: refused by both] | **for this file's wording, for `universe.md` (mended), and for whoever transcribes the rule.** Not a fault of the source, which omits the premises of its equational rules by its own word (p. 158). Not a fault of either checker: they never reach the case [READ] |
-| ii | C5 and D13 as version 3.4 of `theory.md` had them | An AMBIGUITY, and a gap. C5 says "the disjuncts of φ that are free of x", and section 0 makes a disjunct the kernel's clause, which never holds `x = x` (`Clause::with_eq`, `interval.rs` [READ]): so read, C5 is right. But C5 also says "as written", and `x = x ∧ α` as written is not free of x, yet equals α. `HU2-wrong-forall/xx-and-phi--forall-bot` is refused, `HU2-one-phi/*--xx-and-phi` accepted [RUN]. The gap: C5, D13 and P7 never mention `∀x.(s = s′)`, which the rule needs too | mended in `theory.md`; 16.2 defines both. |
-| iii | App. B p. 163 and Fig. 4.2 p. 80, against AnTT | HV3's fillers O and P (15.3's table) | known; recorded in `universe.md`. Now run: not equal at generic ends |
-| iv | kernel, against reference and `universe.md` | `coe:V/along` takes a total `A : Type α` and `e : Equiv A (B 0)`, and `coe_v` hands it the line at 0. The reference takes lines of partial elements. `universe.md` writes `A[0]`, `e[0]`, `e[r]`. Equal wherever they are used (under r = 0 or s = 0) [READ] | presentation |
-| iv′ | kernel, against HV2 | `coe:V/across` takes `A : {x = 0} ⇒ (z : 𝕀) ⇒ …`, the proof first (`prelude.rs`, `DEFS` [READ]); HV2 has `(z : 𝕀) ⇒ {x = 0}…` | presentation |
-| v | kernel, against reference | the kernel's rules take cap and tubes as one partial element on `y = r ∨ φ`, which is H1. The reference takes φ, the tubes and the cap apart [READ] | presentation |
-| vi | reference | where the ends are not constant, `coe_composite` writes a tube `⊥ ↦ x. M`: text in a dead position. The rule's text goes to the evaluator and not through the checker [READ] | none |
-| vii | kernel | `coe_fcom` returns a true tube of O, or a true side of the box, without building the rest [READ]. These are rows of the tables in 16.3 applied early | none |
-| viii | App. B | cumulative levels (p. 159); `Type_j` in the conclusion of `coe` at a composite where the other rules have `Type_k` (p. 164); chapter 4's `Vproj` takes the function, App. B's the equivalence (pp. 80, 163) [IMAGE] | D5; notation |
-| ix | kernel, against the congruence of V | two V types' equivalences are compared at `Equiv{0}`, whatever ℓ (15.0, "Where the kernel forgets the level") [READ] | none in verdicts [ARGUED]; one test of acceptances, three refused fixtures |
-| x | kernel, against HV1 to HV3 and HU1 | their bodies are evaluated under the empty level environment (15.0, "Where the kernel forgets the level") [READ] | none [ARGUED]; a unit test on all six forms, its function tested |
-| xi | kernel | what types its Kan rules. HV1 to HV3 and HU1 are raw terms, admitted through the ordinary door at each start-up, each at a type that states H1's or H2's extent. Their faces "owed to P6" and "owed to P7" are NOT in those types: tests and fixtures pin them. HU2, the longest display of the two sections, and HΠ, HR, HE are functions on values that nothing types; fixtures hold them from outside. While the four are being admitted the operations stay stuck, so in that window, at start-up only, HV1 to HU1 do not hold [READ] (the kernel's map, at this row) | for whoever proves K5 |
-| xii | reference, against `core.md` and the kernel | **A third difference in a verdict** (the first two: `theory.md`, 9.4, "Where the raw language and section 6 differed"), and the first that a reader foretold. An application whose head is a bare `vin` or `box`: `(vin 0 (X → Y) B e f (e.0 f)) a`, `(box 0 0 (X → Y) [] f) a`. The kernel refuses both (`CannotInfer`); the reference accepted both. With the head ascribed by `the`, or bound by a `let` with its type, both checkers accept both. The two parted in the same way at the head of a projection and of an `@`, and where a type is asked [RUN, both checkers, two runs]. `core.md` rules: "introductions are checked and eliminations inferred". It did not name the two, which carry all of their type but the level | a verdict. **A fault of the reference,** which inferred them. Mended, with eight shared fixtures (`universe.md`). `universe.md` and `core.md` name the two. The kernel is as it was |
+| Δ1 | definition `d {ū} : J := t` | `· ⊢ J form` and `· ⊢ t : J`, with ū as symbols | a constant `d{ℓ̄} : J[ℓ̄]` with `d{ℓ̄} = t[ℓ̄]` (δ). J may be any form (J1 to J7). The body is an element: no definition's body is a form |
+| Δ2 | `let x : J = t in u`; `the J t` | these are syntax of annotated terms, not declarations. From `t : J` and `u[t/x] : J″`, `let x : J = t in u : J″`. So the body is typed with x DEFINED as t, not opaque, as the kernel types it. What is still asked of u itself: x is a term variable (J0's entry `x : J`), and stands in u only where a term stands, not where a dimension, a cofibration or a proof does. `[t/x]` is the operation on syntax that J9 writes so. (The condition follows from the premise wherever x occurs, since the only elements of 𝕀 are 0, 1 and the variables `i : 𝕀`, and likewise for 𝔽 and `[φ]` [argued]. It is said for a reading with one space of variables.) 𝕀, 𝔽 and `[φ]` are not forms (section 0, "form"), so no `let` binds a dimension. (The opaque rule is a special case: if `x : J ⊢ u : J′` then `u[t/x] : J′[t/x]`, by J9.) From `t : J`, `the J t : J`. J is any form | the equations `let x : J = t in u = u[t/x]` and `the J t = t`. A `let` may also stand where a form stands: from `t : J` and `J′[t/x] form`, `let x : J = t in J′` is a form, equal to `J′[t/x]`, with the same asked of x in J′ |
+| Δ3 | data `X {ū} (p̄ : Γ_P) : (ē : Δ) → Type ℓ`, with several families, constructors and path constructors | S1 to S10 (section 17; on raw terms, `signatures.md` R1 to R6). Every parameter, index, field and infinitary domain is a type, so every function space in the derived types below is Π, except over a dimension. The level of every index, field and infinitary domain is ≤ ℓ (D7) | `X{ℓ̄} : tm(Π …(Type ℓ))`. Point constructors `c`, with parameters ℓ̄ and p̄ and **the fields**, always fully applied. Path constructors `c{ℓ̄} : (p̄ : Γ_P) ⇒ (x̄ : fields) ⇒ (ī : 𝕀) ⇒ tm(X p̄ ē)`: constants at a FORM, with the equations `c(p̄, x̄, r̄) = mₖ` where `φₖ[r̄]` holds, and with **ℓ̄**, **p̄**, **x̄** and **r̄** kept. (The thesis puts the boundary in the sort, `loop : ∏_{i:𝕀} {S¹ ∣ ∂i ↪ base}`, with a silent projection. The content is the same: D21.) Eliminators `elim_X{ℓ̄, κ}`: constants at a TYPE, an iterated Π, where κ is the motives' level (D16). A partly applied head of either is an ordinary application (J2, J3, P1). The ι-equations and Kan operations. In full: N1 to N7, E1 to E4, G1 to G8 (Δ3a, 21.3) |
+| Δ4 | record `R {ū} (p̄ : Γ_P) : Type ℓ` | `signatures.md`, "Record declarations". Every parameter and field is a type. The level of every field is ≤ ℓ (D7) | P3. In full: Δ4a (21.3) |
+| Δ5 | outside the theory: an assumed definition (a constant with no equation, that is, an axiom; both languages can declare one, the core format as `axiom f {ū} : J`, `interface.md`); admission on trust (also of a definition by its form alone, whose body comes later, once and on trust); a native extension's literals (abbreviations of closed constructor terms) and operations (equations taken on trust: the answer is not compared with the checked body; an operation bound to a sealed constant of Δ6 has these equations at literals also where ψ is not true, and there they stand for no derivation of the theory: `sealed.md`, "A sealed native operation") | each an explicit opt-in | `trust_report` names what came in so (D19) |
+| Δ6 | sealed constant `f {ū} : {J ∣ ψ ↪ a}` (D25; at any form J) | `· ⊢ {J ∣ ψ ↪ a} form` (J6 in the empty context: `· ⊢ J form`, `· ⊢ ψ : 𝔽`, `· ⊢ a : {ψ}J`), with ū as symbols; and **the shape rule:** ψ is a conjunction of proposition symbols, that is, an expression built from the `Υ_p` (C9), `⊤` and `∧` alone. The shape rule is a condition on syntax, as P4's on φ is | a constant `f{ℓ̄} : {J ∣ ψ ↪ a}[ℓ̄]` with **no equation of its own**. J6 gives `[ψ] ⊢ out_s(f{ℓ̄}) = a(*)`, and gives nothing where ψ is not true. It is inside the theory, where Δ5's assumed definition is not, because it adds nothing that is not already there: "Unsealing", below the table |
+| Δ7 | symbol declaration `p ≤ ψ` (D25) | **the shape rule** of Δ6 for ψ: an expression built from the `Υ_q` of EARLIER symbol declarations, `⊤` and `∧` alone. It has no levels and no form | the constant `Υ_p : 𝔽` of C9 and the proof constant of C10. It is inside the theory for the reason that Δ6 is: "Unsealing", below the table |
 
-## What could not be tested
+**Unsealing (Δ6, Δ7, C9, C10).** *[argued; ours. The half about symbols is the paper's Remark 5: judgments are functorial in P.]* Write `t°` for t with `⊤` for every `Υ_p`. For a table T let T° be T with every symbol declaration (Δ7) left out, ° applied to every other entry, and with every sealed constant `f {ū} : {J ∣ ψ ↪ a}` replaced by the definition (Δ1) `f {ū} : {J° ∣ ψ° ↪ a°} := in_s(a°(*))`. Then T° is a table, and `Γ ⊢ 𝒥` over T gives `Γ° ⊢ 𝒥°` over T°. It is a replacement of constants through the whole table, proved entry by entry (Δ1, Δ3, Δ4 and Δ6 alike) and, for each, by induction on the derivations that its admission asks for.
+- A rule uses a constant only through its row. C9 says of `Υ_p` that it is an element of 𝔽, and `⊤` is one (C8). C10's constant becomes a proof of `{⊤}[ψ°]` with ψ° a conjunction of `⊤`s, which is there already. Δ6.1 says of f its form, and over T° Δ1.1 gives f that form under °.
+- ° puts a closed element of 𝔽 for a constant of 𝔽. So it commutes with substitution, and every instance of a rule stays one. That is J9's substitution at `α : 𝔽`, read at a constant; in particular `φ true` gives `φ° true` (J0).
+- The conditions on syntax hold after ° as before: P4's on φ, S7's on a constructor's faces and B5's on ψ admit no symbol, so ° leaves those texts as they are. Which raw positions are dead (R3, "No visit") does not change either: cofibrations are positive, so a set of hypotheses can hold together exactly if it can with every symbol true.
+- By the shape rule each ψ° is true (J0.2, C6). So `a°(*) : J°` (J5), and `in_s(a°(*)) : {J° ∣ ψ° ↪ a°}` (J6, its side condition by reflexivity): the new entry is admitted by Δ1.
+- T has no equation for f. T° has one more, Δ1.2.
 
-- **Anything that erasure drops:** ℓ, `tm`, `in_s`, `out_s`, which extent, `lam` and `app`. The raw tests cannot see them. That all parts sit at one level is held only by the four refusals about levels (`EQ`, `P6`, `P7`). Every test has one level parameter α. None has a numeral or a `⊔`.
-- **HU2 as a schema.** No variable ranges over `𝕀 → 𝔽`, so φ(x) is always one of the 21 shapes listed, with at most two disjuncts.
-- **16.2 (b), (c) and (d):** argued. Run on three respellings (`x = x ∧ φ`; `φ ∨ (φ ∧ x = 0)`; `φ ∧ (x = 0 ∨ ψ)`) and on ten more shapes, 26 texts accepted and 2 controls refused by both checkers: inconsistent disjuncts with and without x; a conjunction of disjunctions; `x = i ∧ x = l`, also under `i = l`; a disjunctive hypothesis; constants and a disjunction put for variables.
-- **15.4:** that the two shapes are all, and that no line has both.
-- **That the letter's reading FORCES `coe = hcom⟨⟩(coe)`:** argued. What is run: both checkers refuse that equation for a generic line, and refuse the row so read at three shapes of faces.
-- **Nesting.** A, B and the tubes are variables. No test has a V type inside a V type, or a composite of composites. Some of the tree's fixtures do.
-- **"Equal" means that the checker's conversion accepts.** That this is the theory's equality is K5.
-- **Sources not opened:** ABCFHL. For 15.3, "Source, and where antt leaves the print", redtt, cooltt, Mörtberg's note, CHTT III and AFH were opened at the places that its table and bullets name. They are cited nowhere else in this file.
-- **The kernel binary** is of another commit than the tree that was read, and from which the reference was built. Within AnTT the two commits differ only in the old kernel's tests and in four fixtures under `cubical/`: nothing under `crates/antt-terms`, `antt-text` or the reference checker [RUN: a diff, `--stat`].
+So a table with seals derives nothing at a form without seals that the unsealed table does not derive. In particular it is consistent if AnTT without C9 and Δ6 is. What is lost is canonicity: `out_s(f)` is a closed element that no equation reduces. What no theorem covers is in section 11.
+
+## 9. How a raw term is read
+
+The kernel does not build annotated terms. But a raw term is accepted by a run of the checker, and that run determines an annotated term. This section defines that **reading**. It is the thesis's direction: elaboration, from concrete trees to abstract syntax ((1.3∗2), p. 38).
+
+### 9.1 The reading
+
+The reading is a partial function. It takes a conjunctive context Γ (already read), a raw term, and a mode. The modes are the checker's own.
+
+| mode | kernel | gives |
+|---|---|---|
+| `K form` | `check_sort` | a form J, or one of 𝕀, 𝔽, `[φ]` |
+| `t ⇐ J` | `check` | an element of J |
+| `t ⇒` | `infer_or_sort` | an element and its form. (In the kernel this mode also answers for a raw Π or extent that is no type, with a mark that is the form of no element: 9.4, the third difference) |
+| `r : 𝕀`, `φ : 𝔽` | `check_dim`, `check_cof` | themselves: dimensions and cofibrations are read as written |
+
+- **R1. Which function space.** A raw `(x : A) → B` is read by the reading of its two sides.
+  - If both sides are read as `tm` of a type, it is `tm(Π(A, B))` (P1).
+  - Otherwise it is the product J2, J3, J4 or J5 that its domain calls for.
+  - A raw λ or application is read as the constant (`lam`, `app`) or as the framework's own, according to the form it is checked at or infers.
+  - cooltt's elaborator makes the same choice. For a surface `(x : A) → B` it gives the code when both sides are codes and the framework's `Pi` otherwise (frontend/Elaborator.ml:67-86). It wraps checked introductions and inferred heads at `El` of a stable code in `ElIn` and `ElOut` (frontend/Tactics.ml:83-95, 118-126).
+  - So no raw term is read as `(x : tm A) ⇒ tm B` standing alone. The theory never has to ask that the isomorphism P1 be an identity, which is what rules equating a "Kan Π" with a "pretype Π" would amount to.
+- **R2. `tm`.** A raw term in a position where a form is asked, and which is no form former by its shape, is inferred. Its form must be `tp_ℓ` (that is, `tm(Type ℓ)`), and it is read as `tm_ℓ` of itself.
+- **R3. Hypotheses: one visit per disjunct.** At a binder of `[φ]` the checker takes the disjuncts c₁, …, cₙ of φ relative to Γ and reads the raw body M once in each `Γ, [cₖ]`. (Which disjuncts the kernel takes, and where it makes a visit in another way, is under *Fewer visits, and others* below.) (The thesis does not treat hypotheses `[φ]` in contexts. Sterling–Angiuli do, in their Remark 48, by "left inversion".)
+  - The binders are the nine rows of `cubical.md`'s table under "Dead positions":
+    - `λ [φ].`;
+    - the codomain of `[φ] →`;
+    - a component of a system;
+    - a tube of `hcom`;
+    - the boundary of a subtype (`out_s` carries none of its own);
+    - `A`, `e` and `u` of `V`, `vin`, `vproj` under `r = 0`;
+    - the sides of `box`, and the tubes that `box` and `cap` carry;
+    - the faces of an extension type (`@` carries no boundary);
+    - a constructor's face.
+  - At all but the first two the abstraction over the proof is silent in the raw term, as in the thesis (D21).
+  - The reading is the split `[c₁ ↦ M₁ ∣ … ∣ cₙ ↦ Mₙ]`: of elements (L2), of types in one `tp_ℓ` (L5), or of forms (X1).
+  - *Fewer visits, and others* [read] (the kernel's map, at this row). At every binder the kernel's list of the visits that TYPE the body is irredundant. If Γ entails one of φ's disjuncts there is ONE visit, in Γ itself, with nothing added. Otherwise a disjunct that entails another by the atoms written is dropped (not one that does so only by a symbol's bound, C10). At an extension type the premises that COMPARE (two faces where they meet, an abstraction against a face) keep every disjunct that can hold under Γ, one that entails another too. And there a face whose one live disjunct pins dimensions to ends is visited with the ends put for those dimensions, not under the hypothesis. Each such run is a derivation all the same [argued, also by two comments in the code; not run; nobody has pressed it]: the kept disjuncts have φ's join under Γ, so the split covers; what is read in Γ weakens to `Γ, [φ]` (J9.w); under `i = ε` the instance is the term (C4.2). Nothing holds it but those comments and one generator of tests (searched, not read). That it gives the SAME reading as a visit for every disjunct needs K3. By its map the reference visits subsumed disjuncts again; disjuncts that have the same solution (`φ ∨ φ`, `i = 0 ∨ 0 = i`) it visits once.
+  - *No visit.* If φ has no disjunct on the present visit, the premise holds: the raw body is passed over and read as `[]`, the one element under ⊥ ((6.2∗11)). Another visit of an enclosing hypothesis may read it. If none does (a *dead position*: `cubical.md`), no rule ever reads it. It is then held only to what the walk holds all raw text to: it is a raw term of the class that its place asks for (`raw-terms.md`). So the reading is a function of the context, the raw term and the mode, and on terms it is many-to-one: raw terms that differ only in dead positions have one reading. This is App. B's rule, `Ψ ∣ 0 = 1 : 𝕀 / Ψ ∣ Γ ⊢ J` (Angiuli's thesis, p. 159).
+  - *Which split.* If every component reads as `tm_ℓ(Aₖ)` at one ℓ, the reading is `tm_ℓ([cₖ ↦ Aₖ])`, a split of types (L5). Otherwise it is the split of forms J7. The two agree where both apply: `tm_ℓ([φₖ ↦ Aₖ]) = [φₖ ↦ tm_ℓ(Aₖ)] form`, by X1-face and X1-ext. With n = 1 the reading is `M₁` itself, which the one-component split equals by η.
+  - *A system that is WRITTEN where a form is asked* is held to more by the kernel: all its components that are live on one visit must have one answer, one Kan level or all pretypes (`sort_of_sys`).
+  - Two visits of one raw text may give different annotated terms: other levels, another function space.
+  - Where two disjuncts overlap, the two readings agree. Each, restricted to the overlap, is the reading that a visit under the overlap would give (K3).
+- **R4. Dropped parameters.** The parameters not in bold in section 8 are taken from the form the term is checked at (introductions: `lam`, `rec`, `elam`, `in_s`, a point constructor's levels and parameters, a split's form) or from the inferred form of the head (eliminations: `app`, projection, and `eapp` and `out_s`). This needs the form, brought to a head former, to determine them (K0). At `eapp` and `out_s` the typing rule needs only A of that form. φ and u are first wanted where the term is evaluated, and there the kernel's evaluator gets them back, from the form that it works out for a stuck head (K0, *The evaluator reads them too*). These introductions are read in the mode `t ⇐ J` alone (`core.md`: "introductions are checked and eliminations inferred"), and `vin` and `box` too, though they drop nothing but the level (`universe.md`, "`vin` and `box` are checked, never inferred"). A path constructor is a constant, and infers (`core.md`; R5). So the reading takes in less than the rows derive, `(λ x. x) a` for one [run, both checkers: `CannotInfer`]; under `the` nothing is lost [argued].
+- **R5. Extents at constants.** `coe`, `hcom`, `eapp`, `V`, `vin`, `vproj`, the composite, `box` and `cap` land in extents (H5, P4, P6, P7). Each is always fully applied in a raw term, and the raw term is read as `out_s` of the constant's result. Likewise, where a constant TAKES an element of an extent (the body of `elam`, `vin`'s `v`, `box`'s cap element), the raw term writes the plain element, and it is read as `in_s` of it. (A path constructor may stand partly applied, or bare. It lands in `tm(X p̄ ē)`, and its boundary is a set of equations: Δ3.) Their boundary equations then hold of the raw term definitionally (`cubical.md`: `hcom`'s inferred type is `A` itself, "rather than a subtype"). A DECLARED constant that lands in an extent is read so too: the raw reference `f{ℓ̄}` to a sealed constant is `out_s(f{ℓ̄})` of Δ6's constant, an element of `J[ℓ̄]`, and J6's equation `[ψ] ⊢ out_s(f{ℓ̄}) = a(*)` holds of the raw reference. No raw term is read as the constant itself; by J6's η it is `in_s` of the raw reference (`sealed.md`, "A reference to a sealed constant").
+- **R6. Levels.** They are recomputed by inference wherever a rule compares them. The raw term keeps them only in `Type ℓ` and in the level arguments of declared constants.
+- **R7. `let`, `the`, a defined constant** are kept in the reading, as Δ1's and Δ2's forms. The theory equates them with what they abbreviate.
+
+### 9.2 Every raw form
+
+The kernel's term type has 52 variants (`syntax.rs`, `enum Tm`). At which places each may stand, and the class of each of its own places: `raw-terms.md`.
+
+| raw form(s) | read as |
+|---|---|
+| `Var` | a variable (J0). `core.md`'s grammar has no proof variable. Core text can name one in two ways (9.4). Every door's walk refuses it wherever it stands (`raw-terms.md`, section 2) |
+| `Def`, `Let`, `The` | Δ1 (a reference to a sealed constant: `out_s` of Δ6's constant, R5), Δ2 |
+| `Type` | T4 |
+| `Pi` | R1 |
+| `Lam`, `ILam`, `CLam`, `LamP` | abstraction at J2 or `lam`; at J3; at J4; at J5 (`LamP` keeps its φ) |
+| `App` | the framework's application at J2 to J5, after `app` at a type |
+| `RecTy`, `Rec`, `Proj`, `RecordTy` | P3, Δ4 |
+| `DataTy`, `Con`, `PathCon`, `Elim` | Δ3; R8, R9 (21.1) |
+| `Lit` | Δ5 |
+| `Meta` | not in the theory. Every door of the kernel refuses it (`MetaInKernel`; in a face of a data declaration, outside its external subterms, `InvalidSignature`, which the grammar of faces says first): by the scope pass alone (9.4, the fifth difference) |
+| `IType`, `I0`, `I1` | I1 |
+| `CofType`, `CofEq`, `CofAnd`, `CofOr`, `CofTop`, `CofBot` | C1, C4, C6, C7, C8 |
+| `CofSym` | C9 |
+| `PrfType`, `Prf` | C1; `*` (J0) |
+| `Bind` | the binder of a line or a tube: the framework's abstraction over 𝕀. (An `ExtApp` carries no boundary) |
+| `Ext`, `ExtBody`, `ExtLam`, `ExtApp` | P4, R5 |
+| `SubTy`, `InS`, `OutS` | J6. `InS` drops A, φ and a, and so does `OutS` |
+| `Sys` | a split: of elements (L2), of types (L5), of forms (X1) |
+| `Coe`, `HCom` | H4, R5. `HCom` at `Type ℓ` is also P7's former |
+| `FCoe`, `TCoe`, `Spec` | N5, N6 (section 18); R11, R12 (21.1) |
+| `V`, `VIn`, `VProj`, `Box`, `Cap` | P6, P7 |
+
+### 9.3 The erasure, as a relation
+
+An annotated term *erases to* a raw term in a context Γ, written `Γ ⊢ t ⤳ M`, when the raw term is got from it by the steps below. The first four do not look at Γ. The fifth and the sixth do: the disjuncts of φ are relative to the context. Under a binder the context grows as in J0. (21.1 continues the list for data.)
+- dropping `tm`, `lam`, `app`;
+- dropping every parameter not in bold;
+- dropping the `out_s` and the `in_s` of R5;
+- writing the framework's abstractions and applications as the raw λs and application, and dropping the abstraction over a proof at the seven binders where the raw term has none (R3);
+- replacing a split that stands directly under a binder of `[φ]`, over the disjuncts c₁, …, cₙ (n ≥ 1) of φ, by any raw M such that each component erases to M in `Γ, [cₖ]`;
+- replacing the split of no components that stands directly under a binder of `[φ]`, where φ has no disjunct, by any raw term of the class that the place asks for (`raw-terms.md`).
+
+The relation is many-to-many. It is not a function on elements, which the thesis takes "only … up to judgmental equality" ((6.5.1∗17), p. 145), and one raw term may have several readings in different contexts. **The claim is that the reading of an accepted raw term erases to it** (section 11).
+
+### 9.4 What the kernel stores, recomputes, forgets
+
+| what the annotated theory carries | in raw terms | how the checker gets it back |
+|---|---|---|
+| which function space; `tm`; `lam`, `app` | forgotten | R1, R2 |
+| the splits that a disjunctive hypothesis forces | forgotten where the disjuncts share one raw text | R3. Read-back writes them out (`quote_under`) |
+| whether a form is `tm` of a type ("Kan") | forgotten | `check_sort` recomputes it from the raw term whenever a rule asks. 𝕀, 𝔽, `[φ]` and a written system are read off their shape, and a `let` answers as its body does. Every other raw term is put to inference, Π and the extent among them, and is Kan exactly when the answer is `Type ℓ`. The answer goes back to the caller and is stored in no term. There IS a value that says "not Kan" (the third difference below) |
+| the level of a type | kept only in `Type ℓ` and level arguments | R6, in the checker. Conversion and the evaluator cannot infer: at a V type the one puts level 0 and the other runs with no level (15.0, "Where the kernel forgets the level") |
+| the parameters of introductions and eliminations | forgotten where not in bold (section 8) | R4. The φ and u of `@`, and the φ and a of `out_s`, are got back by the evaluator and not by the checker, where the principal is stuck (K0) |
+| whether two raw forms are compared as types (elements of `tp_ℓ`) or as forms | not passed: the kernel's conversion of forms takes no such argument | K1 |
+| the type data of `vin`, `vproj`, `box`, `cap` | stored | never forgotten. The rule that introductions carry their type's data (`universe.md`), applied to these eliminations (the application is ours). The data of `out_s` and `@` are forgotten and got back from the principal's form (the row of parameters above): an extent and an extension type never compute away, as a V type and a composite do on a face |
+
+*Where the raw language and section 6 differed.* (Both are closed. They keep their places, since other files name them by number.)
+- *Closed.* A `let` whose body is a bare system of forms was refused by the kernel (`CannotInfer`): `check_sort` read a system only at the top, and handed a `let` to inference. With a Kan type, a partial type or a line for its body a `let` that stands as a form was accepted. The reference accepted the system too, and the theory derives it (Δ2 with X1) [run, both checkers, and the kernel alone]. Now `check_sort` has a case for `let`: the premises on the annotation and on the bound term are those of the two term rules, and the body is asked for as a form (`cubical.md`, "The judgmental layer"). Both checkers accept `fixtures/accept/cubical/SystemOfTypesUnderALet`.
+- *Closed.* The kernel's `check_sort` took 𝕀, 𝔽 or `[φ]` as the annotation of a `let` or a `the`. What it then asked of the bound term let little through. At 𝕀 and 𝔽, nothing that core text can write. At `[φ]` the proof `*` was refused too, but a proof VARIABLE infers its judgment. Core text writes one in two ways: `(p : [φ]) → …` binds p, and under `λ [φ].` the quoted name `"*"` means the proof. So `let q : [φ] = p in u` was accepted, though `core.md` says that it cannot be written. What passed at an annotation `[φ]` was the closure of the proof variables under `the`, `let` and split, so also `[⊤ ↦ p]`: a split of proofs, which L4 and D3 say AnTT has not [read; run, six texts, the kernel alone; the reference refused each]. No harm was known: any two proofs of φ are equal (C2), and each evaluates to `*`. The cause was an omission: at these two annotations the kernel did not ask that the annotation be other than 𝕀, 𝔽 or `[φ]`, as it did at a Π's codomain, at a component of a system of forms and at a definition's form. Now one test stands at all five places, and at the body of a `let` that stands as a form (the kernel's map, at this row). Both checkers refuse the annotation, as `IllSorted`, by the walk (`fixtures/reject/cubical/`: `ProofVariableLetBound` and the seven beside it, `SplitOfProofsLetBound`; for the kernel alone, every written dimension, cofibration and proof at each of the three, `crates/antt/tests/an_annotation_that_is_no_type.rs`). Refusals at 𝕀 and 𝔽 change their kind, from `ExpectedDimension`, `ExpectedCofibration` or `CannotInfer`. Both differences were a known fault. The kernel follows the written rules on both `let`s.
+
+*Where the kernel's code and the rules differ besides* (counted on from the two above).
+
+- **Inference answers for forms too, and "not Kan" is a value** [read] (the kernel's map, at this row). Section 2 has it that a form is an element of no form, and 9.1 makes `K form` a mode of its own. In the kernel that mode reads 𝕀, 𝔽, `[φ]` and a system off their shape, asks the same of the body of a `let`, and puts every other raw term to inference. At a Π or an extent that is no type inference answers with a mark. The mark is a value, and the form of no element. Conversion has two cases for it: two such marks are equal, and at the mark two values are compared as forms. If a checked term could reach them, a form would be an element. None does [argued; the makers and the calls found by search, each looked at; not run]. Two cases of inference alone make the mark, and no raw term evaluates to it. Of the thirteen places that ask inference for an answer, in the checker and in the passes on a data declaration, five match the answer on its head, four drop it, one hands it up (a `let`), one compares it with the expected form, which came from raw text, and two, in S11, pass it on as an expected form: for an eliminator's head and the left side of an ι rule, which are no formers of forms. (A fourteenth, the public call for front ends, hides the mark; the two in S11 run with debug assertions alone.) The walk holds it at the doors [argued; read]: a pretype by shape stands only at a place for K or D, so no text at a place for a term infers the mark. Read-back panics on the mark. Whoever proves K6 has to say what the mark stands for, or show this.
+- **R3's visits** are fewer than one for each disjunct, and at extension types some are made by substitution: R3, *Fewer visits, and others*.
+- **Metavariables** [read]. They are no raw form of the theory (9.2). The kernel's code has them all the same, chiefly in three arms: inference gives a SOLVED metavariable its recorded type, the evaluator unfolds a solved one, and conversion asks a front end's handler. (Since then also: the form of a stuck value reads what was declared for an open one, and conversion reads through solved ones and counts solutions.) No door meets one. The scope pass refuses a metavariable in every term that a door is handed (followed through definitions, records, data declarations, faces, and the three admissions on trust; also through a question, a kept body and a given body; the two native doors take no term), and each door opens a fresh store, in which nothing is solved (`docs/soundness-ledger.md`, I2). So "every door refuses it" rests on the scope pass alone. The rule is (f): no metavariables in the kernel. Point (j), solutions in the kernel's store, is kept for now. It names the store and the evaluator's arm, and says "The kernel's checker refuses any term containing a metavariable". Conversion's handler, point (n), one more in (j)'s family, is kept too. Inference's arm for a solved metavariable is named in neither point; whether it was ruled on was not looked up further. That no door meets a metavariable is how (f) is kept, and the scope pass alone holds it. The store holds one thing more of (j)'s family: which metavariables' solutions are not kept folded (`Ev::forward_meta`, which an elaborator calls in place of `solve_meta`; `Ev::glued_meta` reads the record). The evaluator's arm then hands the chosen arguments on at once, where it made a glued node. It may also ask the elaborator for a metavariable's type (`Store::asks`). No door meets either, for the reason above: a fresh store has no such record and asks nobody. In an elaborator's task it could move an answer of the kernel's own entries from yes to no while the metavariable that the solution hands on to was open (run). So the call stops unless that one is solved already. Evaluating through is a choice of evaluation strategy, which is free as long as the kernel stays stable under conversion and substitution. It stands among the kernel code that no person has reviewed.
+- **A limit that is no refusal** [read]. K5 and K6 say "short of the kernel's resource limits", and once checking has begun a limit is a refusal. A limit met before checking begins (the store of raw terms fills while the item is prepared) leaves the single-item doors as a panic, with nothing admitted: no answer, and not a refusal. Never a yes.
+- **`coe` and `hcom` where the theory has none:** 10.1, the row for D8.
+
+## 10. What the reading rests on
+
+These are statements about the kernel. None is proved (section 11). The same can be asked of the reference checker, and has been: an unreviewed draft restates each for it and says which arguments carry over. What this section says of the kernel's code was read for this file only where it is marked [read]. Some sentences come from holding every rule against the kernel's code. "Accepts" means `check_sort`, `check` or `infer` succeeding. Γ and Δ are conjunctive contexts.
+
+- **K0. Determinacy.** The form at which a raw term is checked or inferred determines the dropped parameters. This is the classical debt of an un-annotated calculus: raw `f a` forgets A and B. It comes to four things:
+  - a neutral's form is unique up to conversion;
+  - the formers are injective up to conversion (Π, records, Ext, V, composites, the extent, the four products);
+  - evaluation preserves typing;
+  - the decided relation is an equivalence, stable under restriction.
+
+  They are (U), (I), (S) and (E) of `docs/soundness-ledger.md`, I6. It says of (U) and (I) that they "are metatheorems that nobody has proved for this theory", and its (I) names only V, the composite, the subtype and the extension type. Injectivity of Π, records and the four products is owed as well, and that of the data formers and the declared records' (K9). The thesis shows injectivity only of Π's normal-form constructor, in a modal form, for its own theory ((7.2.2∗3), p. 156).
+
+  *A second program computes the forms* [read]. Typed conversion works out the form of a neutral again as it crosses it, and does not ask the checker. So the conclusion of each elimination rule is written twice in the kernel (but for a definition's, one function, and a projection's, one loop). There are eight such forms: that of a definition; of a former, eliminator or path constructor; of an application; of a projection; of an `@`; of an elimination; of a constructor's fields; and `Equiv A B` (the kernel's map, at this row). An error in conversion's copy changes which η rule a comparison is decided by. The ledger names the agreement as an obligation (I6: "the types conversion COMPUTES along a spine must agree, up to conversion, with the types the checker assigned") and says that it is (S) with (U). One of the eight pairs is known to differ, harmlessly [argued]: `Equiv`, at level 0 (15.0, "Where the kernel forgets the level").
+
+  *The evaluator reads them too* [read]. Where `e @ r̄` or `out_s t` meets a stuck principal, the kernel's evaluator works out the principal's form, from its head's form along its eliminations, and takes φ and u from it (`extension-types.md`, section 12). It compares nothing. It shares with conversion the functions for the form past a projection (`Ev::proj_frame_type`), for the form past an `@` (`Ev::ext_family_at`), for the form of a definition with no body (`Ev::assumed_type`) and for the value under its first k eliminations (`Ev::left_upto`), and from `conv.rs` those for the declared form of an eliminator (`Ev::cst_type`) and for the form of a solved metavariable (`Ev::glued_type`). It shares with the checker and with conversion the function for the form of a reference to a definition (`Ev::def_type_kept`). Two functions are its own: `Ev::past_args`, which serves a run of applications and an eliminator's frame, and `Ev::head_type`, which gives the form of what the eliminations stand on. Its own too is where the walk starts: at the last frame that tells its form alone, an eliminator's or an `@` that holds a boundary (`Ev::stuck_type_under`). An error in any of these changes which boundary fires on a stuck term. No premise stands behind the evaluator's answer at these two forms. It leans on the same four statements.
+- **K1. Conversion preserves the answer of `check_sort`.** If `check_sort` accepts K and K′ in Γ, and conversion accepts K and K′ in Γ, then `check_sort` calls both Kan, at the same level, or neither. Otherwise R1 would read one raw Π as the type former and a convertible one as the framework's product.
+  *Argument,* by induction on the two raw forms.
+  - `[φ] →`, `(α : 𝔽) →`, `(i : 𝕀) →` and the extent convert only to their own shape, and none of them is ever Kan.
+  - Π against Π: by induction on the sides.
+  - A system computes to a live component, and on one visit all live components have one answer (the kernel's rule, `sort_of_sys`).
+  - A raw term that is a type by its own form stays one under evaluation, by (S).
+
+  *Owed beyond these four*.
+  - That the answer does not change when the type of a context's entry is replaced by a convertible one: at Π against Π, B is judged under `x : A` and B′ under `x : A′`.
+  - A step for each of records, extension types, V types, composites, data types, declared records and universes: conversion compares the parts, and the level is a function of the parts' levels.
+  - The mixed pair: a definition or a redex whose value is a Π, against a written Π. T2 sends the uniqueness of the level back to K1. As written that is a circle. An induction on values would break it ((V3), at K6).
+  - A `let` in a form's place, which answers as its body does.
+
+  *Silent between two pretypes.* K1 says nothing of two forms neither of which is Kan. What the reading needs there is K0's injectivity of the four products and the extent.
+- **K2. The answer is stable.** If `check_sort` gives an answer for K in Γ, and σ : Δ → Γ is a substitution or a restriction under which K[σ] is still accepted, then it gives the same answer, with the level instantiated, for K[σ] in Δ.
+  *Argument.* In a conjunctive context a system's answer is that of its entailed component, which stays entailed. Every other former's answer is read off its parts. Where K is no former (a variable, a definition, an application, a projection, an elimination), the answer is read off the form that `infer` gives. What is wanted there is that the form inferred in Δ converts with the one inferred in Γ, restricted: K11 with K0.
+  *In the form the committed test asks it:* for Δ a restriction of Γ, `check_sort` gives one answer for K in Γ, for the same raw K in Δ where it is still accepted, and for the read-back in Δ of K's value.
+  *Not covered:* a substitution of a disjunction for a variable `α : 𝔽` that a hypothesis mentions. It makes Δ disjunctive, and R3 then applies.
+- **K3. The reading commutes with restriction and with substitution.** The reading of M in `Γ, [c]`, restricted to `Γ, [c ∧ c′]`, equals the reading of M in `Γ, [c ∧ c′]`. R3's overlaps need that. Likewise, for σ : Δ → Γ, the reading of M[σ] in Δ equals the reading of M in Γ, substituted. (Earlier: "of M[σ], pruned".) (That half is a claim about an operation of which no verdict of the kernel makes use [read; "no substitution" by search] (the kernel's map, at this row). The checker substitutes no term for a variable in raw text. One producer of raw text IS on a door's path: the derivation of a data declaration, which renumbers and instantiates the declaration's own text.) K3 speaks of the reading of M in a context where no visit was made. So it presupposes that what is accepted in Γ would be accepted, short of limits, at the same place, on a visit under a stronger conjunction (the kernel's "branch"), with the hypotheses stated on the way there left as they are. (It is so with the restriction written as a hypothesis too: a body under a hypothesis that cannot hold together with it is passed over. R3, "No visit".) That is stated nowhere else. It would follow from (E)'s second half with K11 [argued for the reference; the kernel's premises have not been gone through one by one].
+- **K4. The disjunction property.** A consistent conjunction that entails `φ ∨ ψ` entails φ or entails ψ (`cubical.md`: "our argument, checked, not a published theorem about this exact logic"). Covers, and the evaluation of splits, rest on it. At a split's cover a failure of K4 would cost completeness, not soundness. The checker decides `Γ ⊢ φ₁ ∨ … ∨ φₙ` as "Γ entails some φₖ" (`check.rs`, `sys_covers`) [read]. So if a consistent conjunction entailed a disjunction and neither side, the kernel would refuse a split that the theory types ("does not cover the context"): a wrong no. Every split that it admits has a face that is entailed outright and stays so under a restriction. So the evaluator's panic at `Sys` ("a split none of whose clauses holds under the branch it is evaluated in", `eval.rs`) is not reached that way. *The checker's test of a cover and the evaluator's choice of a face are decided by different code, which has to agree* [argued, by distributivity; each of the deciding procedures is tested against truth at all points, and one of the tests was seen, not read] (the kernel's map, at this row). "Every split that it admits has a face that is entailed outright" needs that agreement. A disagreement is the panic above. Where a system that a value carries is forced, it is a face taken or missed on a value. *The kernel's other uses of K4,* as far as found: wherever it asks whether a disjunction is entailed (a failure is a wrong no); and "a disjunct of ψ entails φ₁ ∨ … ∨ φₙ, so some component holds" where conversion compares two systems ("not equal"), but not in the typing rules of `out_s` and `@`. Two panics lean on the agreement above and not on K4. None of these is a yes [read; found by reading the checker and by search, so one may be missing]. For the reference, that page argues that none leads to a yes.
+- **K5. Conversion is the theory's equality.** If the kernel's conversion accepts two accepted raw terms at a form, their readings are equal in the theory (soundness), and conversely (completeness), short of the kernel's resource limits. At one place the type that directs the comparison is the value of no accepted form: two V types' equivalences, at `Equiv{0}` whatever ℓ (15.0, "Where the kernel forgets the level"). A proof has to allow that or be rid of it.
+- **K6. The checker is sound for the reading.** If the kernel accepts `t ⇐ K` in Γ, then the reading of t is defined and is a derivable element of the reading of K, and it erases to t (9.3). Likewise for `K form` and for `t ⇒`. This is the theorem the reading exists for. K0 to K5 and K11 are what a proof of it would use. It is meant over a table every item of which the kernel has admitted by typing it (K12). What came in by Δ5 is a hypothesis.
+
+  *As worded, no induction proves it*. `check` is called at VALUES, and `infer` gives values [read]. Many are the value of no raw form that was accepted in the present context: a codomain at an argument, a telescope's entry in the telescope's own environment, a line or a family at given dimensions, a type restricted. And no value says whether a Π is the type former or the framework's product (9.4). So a proof wants three things that are stated nowhere:
+  - (V1) a relation "the value v stands for the form J in Γ", and the like for elements. It has to say what the mark "not Kan" stands for (9.4, the third difference), and, unless K5's proof is rid of it, to allow a directing value at a wrong level (K5);
+  - (V2) the value of M in an environment ρ stands for the reading of M, substituted by what ρ stands for;
+  - (V3) if v stands for J and for J′, then `J = J′ form`, and both are `tm` of a type, at one level, or neither is.
+
+  K6 is then: for every v that stands for J in Γ, if the kernel accepts `t ⇐ v`, the reading of t is defined, is a derivable element of J, and erases to t.
+- **K11. Evaluation commutes with restriction, up to conversion.** For an accepted term, restricting its value from Γ to Δ gives a value that conversion equates, in Δ, with the value of the same term evaluated in Δ (`docs/soundness-ledger.md`, I9: "evaluate-then-restrict = restrict-then-evaluate"). It is not the same value. A split evaluates to its FIRST face that holds [read]. `[i = 0 ↦ a ∣ ⊤ ↦ b]` has b's value in Γ, and that value restricted by `i = 0` is still b's, while the split evaluated afresh under `i = 0` has a's. The two are equal only in the decided relation. They are so because the overlap was compared when the split was typed (L2), because the restriction factors through a disjunct of that overlap, and because a yes of conversion survives restriction ((E)'s second half, K0). The same holds wherever the kernel takes a first face. Besides a written split there are nine such places, of six kinds: a system or tubes when forced (one), the tubes of `hcom` and `cap` at evaluation (one), a `box`'s sides (one), the boundary at an `@` (four), a path constructor's faces (one), and the tubes of a composite along which `coe` runs (one) [read. The list comes from a search for three spellings of the choice in five files: one written another way would have been missed] (the kernel's map, at this row). And a rule of computation is chosen by a test over the faces that are live: G1's, for a shared constructor. The kernel has a property test of it (I9). Its two generators each write a system of ONE component, so the example above is not generated; one split with overlapping faces is written by hand [by search; the test was not read through]. K3 says the same of the reading.
+- **K12. Admission is sound for the reading.** If the kernel admits a raw definition, data declaration or record declaration over Σ by typing it (`add_definition`, `add_data`, `add_record` and their split forms; not by one of Δ5's doors), then its reading satisfies the premises of its row: Δ1's, Δ3a's (S1 to S10) or Δ4a's. R13 says how a raw data declaration is read. No row says it of a raw definition (its K as a form and its t at that form, in the empty context, ū as symbols) or of a raw record declaration (its two telescopes, entry by entry, levels as in R13): owed. K7 begins "If Σ is well formed and 𝒟 satisfies S1 to S10". That a definition cannot mention itself or a later one is held by the order of installation (`docs/soundness-ledger.md`, I1, I3). A body that is kept for a promise is admitted when it is installed, over what was installed before; K6 is read there at a view in which promised definitions have no equation yet.
+- **K14. Two values that stand for one term are equal, by plain conversion**. It needs a reading of values, which (V1) to (V3) presuppose.
+  - *The term that a value stands for.* A canonical node stands for its former over what its parts stand for. A stuck value, and a call of a definition that is still folded, stand for the head applied along the eliminations. A closure, and a postponed evaluation whether or not it has been run, stand for their code with, for each FREE variable of the code, what the environment's entry stands for. A value under a delayed substitution of dimensions, and an entry of an environment under a shift, stand for what they stand for without it, substituted. A literal stands for the closed constructor term that it abbreviates. This is a raw term: no type enters.
+  - *The premise: evaluation is a function* of the code, the environment at the code's free variables, the levels, and the faces assumed. It reads nothing else: not an entry that is not free in the code, not the environment's length, not what has been evaluated before [read; not proved]. *And the faces are local:* it asks them only about dimensions and cofibrations that come from the code, from the environment at the code's free variables, or from binders that the evaluation itself opens. So under two sets of faces that agree on those it takes the same turn at every face [read once, at all 66 places where the evaluator asks]. The kernel leans on it where it keeps a definition's body for a whole task, made under no faces (`Ev::def_body`).
+  - *(a) What the kernel takes for one value stands for one term.* Some devices answer "equal", or hand out one value for two evaluations, with nothing compared: one handle; two calls or two stuck values over the same handles; a constructor or a record over the same handles in one row; a call's remembered answer; a definition's one node, body and type in a task. For each, the two values stand for one term: an induction on how the device tells, with no types.
+  - *(b) The claim*. PLAIN conversion is conversion with all of those devices off. If two values stand for one term, accepted at a form in Γ under faces that entail those under which each value was made, then plain conversion says yes to them at that form's value, short of the resource limits.
+  - *Its core case is reflexivity:* one term evaluated twice in one environment under one set of faces. That is part of the first of the three laws (section 11), so a failure there would be a fault whatever is built on (b). *The wider cases are not reflexivity:* two environments that agree at the free variables; a substitution made in the text on one side and in the value on the other; two sets of faces, where (b) is K11 and leans on transitivity.
+  - *Who leans on it.* With (a), (b) says that the devices leave the decided relation as plain conversion decides it. Any device that would see more copies as one leans on the wider cases too. If (b) failed at a pair, such a device would add the pair to the decided relation, and transitivity could fail there.
+  - *(c) Eight short roads to a yes that (a) does not cover*. The switch also turns off devices whose two values do not stand for one term. Each claim below is about a task with no handler, and says that the yes is an equality of the theory, given K5's soundness half for the comparisons that the road makes. None is proved. That plain conversion says yes too is a second matter, (b) and K15, which the laws' families COPY and ROAD test each night.
+    1. *The record*. If the task has decided a judgment to hold, a later judgment with an equal key (branch, directing type, the two forced rows) holds. *Rests on:* a row never changes and stands for one term (K14 (a)); a variable's row holds its type, so the context is no part of the judgment; an entry is written only when its step has answered and every goal that it staged is met, and a failed attempt drops what it parked (asserted in every build); or when claim 7 has answered at a record type, under the goal's own branch. Two neutrals at a neutral type are keyed with no type: their comparison reads none, and a neutral has one form (K0, first point). *Status:* argued; tested (a key without the branch or the right side flips a fixture).
+    2. *Recursive calls*. (1) Two hypotheses F s and G s at one closed s are equal if F and G are. (2) A note (F, s x̄, n) on a row says that the value under its first n frames equals F s x̄ under every branch where the row is met, and that whoever holds the row has the variables of F and x̄ in scope; so two noted values are equal if eliminators, arguments and later frames are. *Rests on:* congruence; evaluation keeps equality ((S), K11); for (2) the invariant. *Status:* (1) is congruence; the invariant is argued and tested (five planted faults, each seen).
+    3. *The first leaf*. Let P and Q be head forms under the branch, on a variable or a stuck coercion, under no extension frame, at a record type. Let ē be projections and applications to fresh term variables that end at a universe, a data type or a type stuck on a variable. If P·ē and Q·ē were found equal by head and spine, then P and Q are equal. *Rests on:* congruence; that the fresh variables play no part (conversion reads only the depth of a context, and no binder on the way assumes a face); and that every road to a yes at the leaf is by head and spine. The roads: one row twice; the rule for neutrals; claim 2 (2), where n is at most the length of P's own spine (a note is taken where the last frame but for applications is an eliminator, and ē's is a projection); claim 7, whose equal prefixes hold P's and Q's spines (ē begins and ends with a projection there); the record, if the entry came by one of these. One other road writes the record at a leaf's type: claim 2 (1), which reads neither answer. A leaf's two rows are older than the walk only if both are fields of inert neutrals (`Ev::proj` keeps one row for those alone), and for two such rows that yes is not recorded (so the leaf does not lean there on K15's lemma, that the rule for neutrals would say yes too). *Status:* argued; tested (15,574 probes, 22,000 twins and scenes, 6,300 texts). It does not need injectivity of stuck spines.
+    4. *A closure taken for its function*. At a function type, λ x̄. f x̄ equals f if f names none of x̄. *Rests on:* η for Π; `Ev::may_name` says no only where no occurrence is free (it says yes past 32 nodes); no binder that is taken off assumes a face, since `λ*` is another form. *Status:* an instance of a rule; the test of occurrence is read and tested.
+    5. *The end of two spines* (but for eliminators). Two spines over equal prefixes that end in projections of the same names, extension applications at dimensions equal under the branch and eliminators that are one handle are equal, at whatever type. *Rests on:* congruence, and K14 (a) for the handle. That the typed walk would refuse nothing there rests on the spines being well typed (K0). *Status:* argued; tested.
+    6. *A call's kept head form*. A folded call equals the head form that its row has kept, wherever it is read. So it may be replaced by the other side if that is the same neutral in other rows, and a field of a kept record that is the very handle on the other side is equal to it. *Rests on:* the contract of cells (a cell holds the value of its own computation under the branch of its making); K11 for a stronger branch; δ, β and reflexivity (K14 (a) for two rows of one value). *Status:* argued; tested.
+    7. *A field that waits*. Let two neutrals have been found equal by head and spine under θ′, and let P and Q be their heads under their first k frames. Then P.f equals Q.f under θ, if both are in θ's scope, θ′ has θ's dimensions and its projection on them is θ. *Rests on:* congruence; that the pair is kept only when every comparison of its walk has held (its mark lies below them on the stack; it goes with them if they are dropped, or waits for the alternative that takes their place); K14 (a) for handles; a variable is its binder's row, which holds its type, in scope where the variable is; that a row of a table lies at one place of one run's chain; claim 6 for a call; and, where θ′ has more dimensions, that equality is stable under the substitution that sends them to their representatives. At a record type the answer is recorded (claim 1). *Status:* argued; tested (4,900 core texts beside the reference checker and 5.4 million answers against tasks without the rule; over another form of the goal stack 5,400 texts and 246,000 answers; on forms before it 19,000 texts; 21 fixtures that planted faults flip).
+    8. *Two fields as functions.* Let f x̄ and g ȳ be folded calls. If the types of f and g are equal, f and g are equal at that type, and x̄ and ȳ are equal along it, the calls are equal. Then the answer on f and g is recorded (claim 1) with no type. *Rests on:* congruence; a folded call's type is a function of its row; where f and g are compared with the branch's dimensions forgotten, that their arguments are calls made with none in scope, that typing and equality are stable under a substitution of endpoints that satisfies the branch, which leaves symbols and cofibration variables assumed, and K11. *Status:* argued; tested.
+  - *Where it does not reach:* a value that is the value of no accepted raw form (K6, "As worded"); a type that never passed formation, where "a yes can become a no"; a Rust caller's question at a type that is not the values' own; an elaborator's unifier, where a yes can skip a wait, a hole's report or a solution.
+- **K15. The verdict does not turn on the road**. Where conversion meets two calls of one definition it may compare their arguments first, or their fields as functions (K14 (c), claim 8), or unfold both. Which it does follows budgets and what it has met before. In a task with no handler, short of the limits, the answer is the same whichever it takes: "decide(m,J) = decide(Lazy(0),J) as yes or no". That is congruence of the decided relation. It is known to fail only under a native extension that breaks its contract. K14 (b) is meant by either road.
+
+**K7 to K10 and K13 are in 21.2** (`theory-data.md`): the data schema is well formed; its equations cohere; determinacy at data types; what the kernel's conversion and evaluation do not read; the declaration that the rules read is the one that was judged.
+
+**X1 is a rule of the theory, not a claim.** What it owes is a model (section 4).
+
+### 10.1 If AnTT is to change
+
+The reading above is argued to need no change to the kernel. If necessary, AnTT should be changed. So for each thing that the reading leans on, here is the change that would remove it, and what is known of its cost.
+
+| what is leaned on | the change that would remove it | cost, as far as known |
+|---|---|---|
+| R1, K1, K2: which function space a raw Π, λ or application is, recomputed each time | mark them: two raw function types with the passage written, as cooltt's core has (`Pi`, `CodePi`, `ElIn`, `ElOut`), or one bit on Π | it touches syntax, checker, conversion, evaluator, read-back, the text and cache formats and the reference checker, and the elaborator has to choose the mark. Not sized. (`ElIn` and `ElOut` are `lam` and `app`, not a passage between `t : A` and `t : tm(A)`.) A count (one program, by shape alone, measured once), over the logs of two library cones (45 and 205 definitions; made before 'lines as forms'): "of 28,799 Π nodes 28,157 would still be the type former, 206 have the domain 𝕀 (J3: the domain tells, no bit is needed), and 436 would be J2 because one side is such a line. No J4, J5 or J6 occurs." |
+| R3, K3: the splits a disjunctive hypothesis forces are forgotten, and two visits of one raw text may be read differently | have them written: under a hypothesis with two or more disjuncts the raw body must be a system over them | for TERMS the elaborator complies already: it elaborates such a body once per branch, and what it hands over is the written split (`antt-refiner`, `face.rs`, `under`). Only TYPES under a hypothesis may be joined into one text (`type_under`), and writing those as splits needs X1. Hand-written core text would have to follow. Not sized. A count, measured once, before 'lines as forms': seven different places in 27,158 different definitions (the four libraries 27,096, the prelude 7, the surface language's own 55) stand under a hypothesis with two or more disjuncts |
+| X1 (D1): a form given by cases | systems of types have Kan components only, at one level | a scratch build that refuses a non-Kan component, and a partial type whose codomain is Kan on one disjunct and not on another, leaves `lib` and the three ports untouched [run]. But AnTT then prints terms that the kernel refuses. For `u : [i=0 ∨ i=1] → [j=0] → A` read-back writes the codomain as a split of two pretypes, and a surface `let v = u in …` is refused, because the elaborator takes the `let`'s annotation from read-back. So read-back would have to push the split inside the pretype's formers, down to the types at its leaves (a first draft of that read-back came to +147 kernel lines, beside +15 for the refusal; the guess before building had been 50 to 70). What stands in a dead codomain is still to be designed |
+| (done) D8: the line type | a Π over 𝕀 is never a type | Lines as forms: one kernel line fewer, and the evaluator untouched. (So the evaluator still computes `coe` at 𝕀 and 𝔽 as the identity, and `coe` and `hcom` at a Π over them. The checker asks that the line of a `coe` be a line of types, and every part of a Kan type is Kan, so no checked term gets there [argued from the checker's rule, not from a search of the call graph; what is admitted on trust is outside it]. The walk holds it by shape, on trust too: a line's body and the type of an `hcom` are places for a term (`raw-terms.md`). A comment in the code keeps the arms for a front end's unifier.) `lib`, a math library and `port/seplogic` untouched; one edit in `port/cubical` |
+| K0: dropped parameters of λ, application, projection | annotate them | speed and size, which are AnTT's first goals. Not sized. We know of no kernel that does it. A first figure, for FULL annotation (levels and every former, so more than this row asks): 4.0 times the nodes, counted as DAGs (54,849 against 13,541 over 429 items; 0.8 to 4.5 by log), on logs made before 'lines as forms'. |
+| K5: conversion is the theory's equality | no change to AnTT removes this. It is a theorem to prove or a property to test | section 11 |
+
+## 11. What is proved, what is argued, what is tested
+
+- **Proved, in the thesis, for the thesis's theory.** That theory is chapter 6's signature: Π, Σ, weak booleans, the circle, path, glue, a cumulative hierarchy of universes with lifts ((7.0∗1), p. 149; (7.0∗3), p. 150). The theorems are about atomic contexts, generated by `𝟙`, `Γ.A` and `Γ.𝕀` only ((7.5.1∗1), p. 168).
+  - A sound and complete normalization function for types and terms ((7.6.1∗4), p. 172, by the argument of (5.6.3∗2), p. 127).
+  - Normalization is an isomorphism ((7.6.2∗14), p. 176).
+  - "… judgmental equality for cubical type theory is hence decidable" ((7.7∗1), p. 176). It is stated for types, by a search through an enumeration of normal forms ((7.7∗2), (7.7∗3), p. 176).
+  - The standing assumptions of (7.0∗3) and (7.0∗5) are discharged at (7.5.2∗6) to (7.5.2∗8), p. 171, so the theorems are unconditional.
+  - Not proved there for the cubical theory: canonicity ((4.1.1∗2), (4.1.1∗5), pp. 88-89), consistency, and anything about a reduction relation. The thesis has none: "computation in cubical type theory is inherently typed" ((6.5.1∗13), pp. 144-145).
+- **None of that is claimed for AnTT.** Groups A to C of section 12 take AnTT outside the theory those theorems are about.
+- **Proved, in "Controlling unfolding in type theory", for its TT_P.** That is Martin-Löf type theory with proposition symbols, `{p}A` and `{A ∣ p ↪ a}`: a sound and complete normalization function (Theorem 46) and decidable equality (Corollary 49). It is not a cubical theory, so **nothing of it is claimed for C9, C10, Δ6 and Δ7 in AnTT.** Unsealing (section 8) is argued. That equality stays decidable with symbols is the question that AnTT already owes for variables of 𝔽 (D2), since a symbol is one that stands at the head of every context.
+- **True of the annotated theory by construction.** Three laws bind AnTT.
+  - The decided equality "does have to be an equivalence relation (unlike in Lean) and things need to satisfy subject reduction".
+  - "the appropriate things need to be stable under conversion".
+  - The kernel is to stay "stable under conversion and substitution".
+
+  In the theory, equality is the framework's (F6), so it is an equivalence and a congruence, and it is stable under substitution. X1's rules are stated so as to keep that. There is no reduction relation, so subject reduction has nothing to say. **The kernel does not get the laws for free.** They hold of the kernel's relation if that relation is the theory's equality (K5). That is not proved, so the laws are tested directly (`docs/soundness-ledger.md`, I6).
+- **No published theorem says that this text is consistent.** Agents of ours have proved, in Agda and in Lean, that transcriptions of most of these rules are consistent. The proofs are unpublished, leave out declared records, general data and sealing, and don't speak of the kernel's code.
+- **Argued.** Concluding a judgment from a cover `φ ∨ ψ`, or under ⊥, is admissible and not primitive, for well-formed annotated terms: such a term fixes the form at every node, so a derivation takes from the context only equations and truths of cofibrations, and both pass from the disjuncts to the disjunction (L2 and L4 for elements and proofs, X1-ext for forms).
+- **Argued.** K1 (four steps owed), K2 (section 10), K4 (`cubical.md`), K11 (section 10; it leans on (E)), K7, K8 and what K10 rests on (21.2).
+- **Stated, with no argument yet.** K0, K3, K5, K6 (to be restated over values: (V1) to (V3)), K9, K12, K14 and K15 (tested: below), K13 (checked at each admission, with debug assertions alone, for what its pass compares: 21.2). That the kernel accepts no raw term without a reading is K6. That it accepts every raw term that has one, short of its resource limits and the bound on levels (section 5: on those written, and on the universe of what a `box` or a `cap` carries), is completeness of the checker. The like claim for declarations failed at one case, made up to find it, which S1 to S10 admit and both checkers refused earlier (17.2; 22.3, row 7). Of K5's soundness half no proof is even sketched. That conversion decides one relation whatever its mode or memo holds is "argued and property-tested, not proved" (it failed once).
+- **Tested.** K1 and K2, by three generated families.
+  - *First family.* 112 raw forms of every former, under eight conjunctive hypotheses, all at level 0. Of 99,456 ordered pairs put to conversion 3,456 convert, none of them a Kan form with a pretype. Of 619 comparisons of a form's answer before and after a restriction or a textual instantiation, none differs. Kernel and reference checker differ on no verdict in 101,622 texts.
+  - *Second family.* Each of the 112 under nine wrappers, and every pair of a Kan form and a pretype under one hypothesis: 869,456 pairs, both ways round. None is accepted.
+  - *Third family.* 730 forms at levels 0, 1, 2 and a parameter, and every pair of Kan forms at different levels: 309,302 pairs, both ways round. None is accepted.
+  - *All three were run again under "lines as forms"*. No Kan form converts with a pretype, no two Kan forms at different levels convert, and K2 holds on all 619. The pair counts change, because lines have changed sides.
+  - *Holes found in the three families:*
+    - V at its end 1 was never put to conversion, because its rows were refused as dead positions;
+    - no data type, declared record or definition at level arguments was among the rows;
+    - K2 compared only what is still accepted after the step, and started only from the bare context.
+  - *The committed test* was built to close those holes. It is a test of the old kernel. What it holds and what it does not cover, in short: K1 on every ordered pair of a table's accepted types, under each hypothesis; K2 by restriction and by substitution; and, since K1 and K2 only compare `check_sort`'s answers with one another, the kinds and levels themselves, worked out by the test's own arithmetic. Lean on that comment, not on the three families. Before it landed it was run 57 times under faults planted in the kernel, and 55 runs turned it red. The two that it does not see are conversion's record forgetting the branch, and calls remembered with dimensions in scope: both are faults in what conversion remembers of earlier comparisons [not run again for this file].
+  - *Not covered.* Deeper nesting than one wrapper, and a disjunction put for a cofibration variable.
+  - *K11:* the property test of `docs/soundness-ledger.md`, I9. Its two generators write no split whose faces overlap; one is written by hand (K11) [by search; the test was not read through]. The laws are also asked of a library of splits, tubes, boundaries and V types whose faces overlap; K11 is there FACE's rows and COPY.face.
+  - *K14 and K15:* by the laws' driver, nightly, of every definition of our libraries, through a switch that only a build for tests has. K14's premise: COPY.env; that the faces are local: COPY.scope; and FACE.anew and FACE.idle for what a task keeps of a definition's body, of a sealed constant and of a call. ROAD.door asks at the kernel's own door; ROAD.dim asks of two substitutions in one value. K14 (a): ROAD, where it asks the plain way what was asked the usual way. K14 (b): COPY.refl (the core case), COPY.sub and COPY.env (two environments), COPY.dim (a substitution in the value), COPY.face (two sets of faces). K15: ROAD, where it asks by unfolding; and each row of COPY is asked by both roads. Faults planted in a copy of the kernel turn each of those rows red. A stop at a limit decides nothing, and the plain way stops more often than the usual one.
+  - *K12:* by the fixtures at Δ1, S1 to S10 and Δ4a (`theory-index.md`). Where an item names itself or a later item the text front end answers those fixtures before the kernel is asked; there, by a test at the kernel's own calls (`crates/antt-text/tests/doors/an_own_item_is_not_in_view.rs`).
+  - *K13:* seeded faults and the tests of the pass. None was run or read for this file (21.2).
+  - *What K1 and K2 cannot see.* They compare `check_sort`'s answers with one another, so a uniform relabeling (every partial type called Kan, say) satisfies both. Named controls in the test hold the answers themselves.
+
+## 12. The departures from the thesis
+
+These are all the ones we know of: 25, in four groups. (D4 and D22 keep their rows and are no departures now, so 23 stand.) They were found by going through the thesis's signature constant by constant, and through the kernel form by form. "Whose word" names the ruling where there is one. *Ours* is defined in section 0.
+
+### Group A. The framework (4)
+
+| # | the thesis | AnTT | whose word |
+|---|---|---|---|
+| **D1** | only elements of 𝕀, 𝔽, `[φ]`, `tp_α`, `tm(A)` are given by cases ((6.2∗14), (6.4∗1)) | a form may be (X1) | the overlap rule for systems of types: ruled (the overlap is considered, as cooltt does). The extension to forms: ours |
+| **D2** | its theorems are about atomic contexts: `𝟙`, `Γ.A`, `Γ.𝕀` ((7.5.1∗1), p. 168). "… in the syntax of cubical type theory, all cofibrations are built up from dimension equality, conjunction, disjunction, and universal quantification over the interval" ((7.1∗1), p. 150) | a variable may have any form of section 6, or be a cofibration or a proof (J0) | ruled: cooltt's full logic, with `Partial`, `Sub` and ∨. That its binders may stand in any context is our reading of that |
+| **D3** | `□` has `1`, ∑, `=`, and products into any judgment, for example `𝕀 → 𝔽` ((1.2.1∗2) to (1.2.1∗5); (6.2∗5)). 𝕀, 𝔽 and `[φ]` are local ((6.2∗14)) | the forms of section 6 have no bare `1`, ∑ or `=`. Nothing maps into 𝕀, 𝔽 or `[φ]`. No term is a split of dimensions, cofibrations or proofs. (See 9.4, the second difference) | ours, after cooltt's "virtual types" |
+| **D4** | extents at any judgment (F4) | *no departure:* J6 forms an extent at any form, another extent too | ruled: `A [φ ↦ u]` may be formed over any pretype, anywhere, not for sealed entries alone |
+
+- **D1.**
+  - *Why.* The kernel needs it in three places. Raw text under hypotheses that cannot hold together is read as `[]` (R3, "No visit"), and read-back writes `[]` there, and such text can stand where a form is expected. When AnTT reads back `{φ ∨ ψ}J` where J differs between φ and ψ, it writes the codomain as a split. And one raw text visited under two disjuncts may be a type on one and not on the other, or at two levels (R3), so the split that joins them is of forms, not of types.
+  - *After whom.* cooltt's core (section 4).
+  - *To follow the thesis:* sized in 10.1. In what we hold, only our own fixtures write a system where a form is asked. Even after the work, the case with no components would still be leaned on, for the dead codomain of a partial type.
+- **D2.**
+  - *Why.* "`(u : [φ] → A) → B` is how a lemma takes a partial element as an argument" (`cubical.md`).
+  - *After whom.* cooltt allows such binders. Sterling–Angiuli name `(_ : [φ])` among "the standard notion of context" and restrict to atomic ones for their proof (§II-B).
+  - *To follow the thesis:* lemmas about partial elements and tubes could not be stated.
+- **D3**.
+  - *Why.* Nothing has asked for more. (For D4 something did: a sealed constant at a pretype, and one closed over dimensions and proofs, as the paper's and cooltt's are.)
+  - *To follow the thesis:* forms would have to be added. Nothing would be removed.
+
+### Group B. Levels (3)
+
+| # | the thesis | AnTT | whose word |
+|---|---|---|---|
+| **D5** | levels `ℕ ∪ {⋄}`. All parts of a former are at one level. Lifts are explicit and injective, and commute with the formers. `coe` and `hcom` are at ⋄ (Fig. 1.2; (6.4∗3)) | no ⋄ and no lift. Π and structural records sit at the `⊔` of their parts. In a consistent context each type is at exactly one level (T2: a claim). `coe` and `hcom` are at each ℓ | ruled: AnTT's universes stay non-cumulative |
+| **D6** | levels are external numerals | level expressions, and prenex level parameters on declarations | ruled: level parameters |
+| **D7** | its two parameterless types sit at every level, by lifts (`bool_α`, `S¹_α`) | a data type's or a declared record's level is any upper bound of its parts' levels, and the type lives in that one universe. All families of one declaration share a universe. No large indices | ours, not ruled on (`signatures.md`) |
+
+- **D5.**
+  - *Why.* cctt, cooltt and smalltt are type-in-type, so "the hierarchy is ours to add" (`core.md`). ⊔ without cumulativity is Agda's discipline.
+  - *To follow the thesis:* a lift former that commutes strictly with Π. Those who modeled the earlier leveled design reported that such a lift is hard to model [their word]. A lift with only a bijection on elements is what the declared record `Lift` already gives.
+- **D6.** Schematic: each instance is an ordinary judgment.
+
+### Group C. The formers and their equations (10, D8 having been withdrawn)
+
+| # | the thesis | AnTT | whose word |
+|---|---|---|---|
+| ~~D8~~ | `∏_{i:𝕀} A(i)` is the framework's only ((6.1∗4)) | **withdrawn.** `(i : 𝕀) → A` is the form J3, as in the thesis (P2) | ruled: lines are forms |
+| **D9** | `path_α`: one dimension, boundary `∂i` ((6.4∗7)) | extension types (P4): n ≥ 1 dimensions. Faces are written over the bound dimensions alone. A face that can never hold is refused by the kernel (a discipline on raw terms, not a rule of the theory). Application is to all dimensions at once. One equation of its own: where the faces' disjunction is false, `coe` is plain `coe`, not `com` with no tube | ruled: the n-ary extension type |
+| **D10** | binary Σ (Fig. 1.1) | records (P3): n-ary, with named fields, possibly none (a unit type with η); structural and declared (nominal, non-recursive) | ruled (`core.md`, "Π and records") |
+| **D11** | `glue`, and `hcom` at `U_n` defined from it ((6.4∗9) to (6.4∗14)) | V types and formal composites (P6, P7) | ruled: V types |
+| **D12** | two inductive types: the booleans (Fig. 1.1, p. 46; made weak by (6.4∗5)) and the circle ((6.4∗6)). No identity type with J, and no extensional equality type: its one type of identifications is `path_α` ((6.4∗7)) | a schema (Δ3): parameters, indices, recursive and infinitary fields, path constructors, several families per declaration; an identity family with exact J | ruled. Several families: ours |
+| **D13** | `∀_𝕀` is a constant ((6.2∗5)) | not a constant. The one rule that needs it, `coe` at a composite (HU2), uses the operation that 16.2 defines, on the faces and on the equation of the two ends | ours |
+| **D14** | `hcom` at `bool` and at the circle has no equation beyond the boundary in `HCom`'s type ((6.3∗1)), and the eliminator computes on it ((6.4∗5), (6.4∗6)). The model lists the one at `bool` among the values of boolean type ((7.4.5∗1), p. 166) | at a declaration with no path constructors and no indices, `hcom` goes under a shared constructor, field by field, by `hcom` or by `com` as the declaration says. Stuck, it is a normal form of its own, and the eliminator BLOCKS on it: the second equation of (6.4∗5) is not AnTT's there. `fcoe` and `tcoe` exist at indexed families | under a shared constructor: ruled. `hcom` going under constructors allows a lot of "obvious" definitional equalities, and, naively, is a natural extension. But, if it turns out to block the proof, requiring an innovation that cannot be found, it seems removable. Per-field `hcom` or `com`: ours (`kan-data.md`) |
+| **D15** | `loop` has boundary `∂i` | a constructor's boundary is any set of faces that agree where they overlap. Each face is one equation over the constructor's own dimensions | ruled (`extension-types.md` §10 (d)) |
+| **D16** | an eliminator's motive is a framework family `C : tm(bool) → tp`. `loop` and its method are framework lines into extents | type formers and eliminators are constants at types (iterated Π). A motive is an element of `… → Type κ`, with κ one more level argument. A path constructor's method is an element of an extension type. (Path constructors themselves are constants at framework products, as in the thesis: Δ3) | ours |
+| **D17** | `isContr(A) = Σ(A, λx. Π(A, λy. x ∼ y))`: the contraction goes from the center ((6.4∗9)) | `Prim.IsContr C = (c : C) × ((c′ : C) → Path C c′ c)`: to the center, as App. B prints it | ours (`universe.md`, "The equivalence structure") |
+| **D26** | no η at an inductive type | η at a declaration with no constructor and no index (E5) | ruled |
+
+- **D8.** What it was after: Angiuli §3.5, pp. 66-67 (informal); redtt (`Ext` with an empty system); Agda (`funSort`: `(IntervalUniv, Univ u b) ↦ Univ u b`, Substitute.hs:1650). Not cooltt, and not the thesis. The number is kept so that the others do not move.
+- **D9.** *After whom.* Riehl–Shulman; cooltt's `CodeExt`; redtt's `Ext`. `PathP` is the thesis's instance.
+- **D11.**
+  - *After whom.* AFH, CHTT III, Angiuli App. B. ABCFHL §2.12: V with a universe-composition former "factors Glue into two smaller type formers".
+  - *What it costs.* The thesis's normalization theorem covers glue, not V.
+  - *The thesis's one remark on V types* is a warning ((6.5.1∗11), p. 144). Of two papers of Angiuli, Hou (Favonia) and Harper (its [AHH17; AHH18], which we take to be CHTT III and AFH) it says: "… the algorithm for coercion in V-types presented in op. cit. is only well-typed in purely cubical contexts …", and "This can be fixed by adopting a different algorithm for coercion, e.g. that of Angiuli [Ang19]." AnTT's rule is not CHTT III's three clauses by cases on r, but one uniform rule, typed over any Γ (15.3, *Why it is typed*). Nor is it [Ang19]'s as printed: that is Angiuli's thesis, of the next bullet.
+  - *Where AnTT leaves the printed rules.* The fillers of `coe` along a V type's own dimension (HV3) are not those of Angiuli's App. B, p. 163, nor of Fig. 4.2, p. 80. At generic ends neither print's right side equals AnTT's `coe` [run]. AnTT's are redtt's. 15.3 sets the texts side by side and says what each keeps of the clauses that AFH and CHTT III print.
+- **D14.** *To remove it:* strike G1, and the condition that the declaration is not plain from G2, G6 and E3. Section 20 lists what then falls idle.
+- **D12, D14, D15.** *After whom.* Cavallo–Harper's schema, which Cavallo's thesis states with no validity condition on faces or tubes (pp. 58, 114) and widens: recursive fields of path type, fields and indices under a constructor's dimensions, constant faces; Kaposi–Kovács for the eliminators' types; App. B's rule for `nat` and `bool`, generalized as cctt and cubical Agda do.
+- **D17.** A different type from the thesis's, equivalent to it.
+- **D26.** *After whom.* The strict empty type of Gilbert, Cockx, Sozeau and Tabareau (§3.3). Theirs goes by a sort, and E5 by what the type computes to, so their proofs don't apply as they stand. *To remove it:* strike E5.
+
+### Group D. Presentation, the algorithm, and what lies outside the theory (8)
+
+| # | the thesis | AnTT | whose word |
+|---|---|---|---|
+| **D18** | definitions are the author's abbreviations in the framework (`:=` in Fig. 1.2; "a defined notion", (6.4∗3)). No constant of the signature forms a definition, a `let` or an ascription | Δ1, Δ2. A definition may stand at any form of section 6 | |
+| **D19** | | Δ5: assumed definitions and holes, admission on trust (a body withheld and given later too: ours), native extensions | ruled: holes, native extensions, and no cache flag (either one checks with cache or without) |
+| **D20** | one partial element for cap and tube ((6.3∗1)) | cap and tubes apart; several faces (H1) | ours |
+| **D21** | abstraction over a proof, application to one, and the projection from an extent are silent, by a notation stated for the internal language of a logos ((3.5∗3), (3.5∗5), p. 79), which chapter 6 uses in the signature without restating it | at a partial element and a user's subtype they are written: `λ [φ].`, `*`, `in_s`, `out_s`. cooltt writes them too (`SubIn`, `SubOut`). At the other seven binders of R3 and at the constants of R5 they are silent, as in the thesis. The projection is silent at one user's subtype too: a reference to a sealed constant (R5) | ours |
+| **D22** | under ⊥ every element equals `[]` ((6.2∗11)) | *no departure:* raw text under hypotheses that cannot hold together is any raw term of its place's class, and is read as `[]` (R3, "No visit"). The thesis has no raw terms; on them this is App. B's rule | ruled |
+| **D23** | `⊤` and `⊥` are defined ((6.2∗9)) | they are raw constants. The atoms are equations of dimensions and cofibration variables (D2) | ours |
+| **D24** | equality is the framework's | the kernel decides a relation that is meant to be it (K5), up to its eight limits: steps; work that steps do not count; the bytes of values held; the entries of any one table of values; the stack; the ids that a list can give out; the store of raw terms; an allocation that the system refuses. It also stops, with no answer, at a body that is withheld or owing | |
+| **D25** | no constant of 𝔽 but the connectives. No means to keep a definition from unfolding | C9, C10, Δ6 and Δ7: proposition symbols, declared with their order, and sealed constants at an extent whose face is a conjunction of them. After Gratzer, Sterling, Angiuli, Coquand and Birkedal; `sealed.md` lists where AnTT departs from THAT paper | the approach: ruled. How it is cut to AnTT: ours |
+
+**Not departures, though they may look like it.**
+- *Introductions and eliminations that carry their type's data* (`vin`, `vproj`, `box`, `cap`; `@` and `out_s` carry nothing, as cooltt's `SubOut` does: `sealed.md`). The thesis's constants take all their parameters ("using curly braces to indicate an implicit parameter in our notation": (1.6∗2), p. 44).
+- *The product `(α : 𝔽) →`.* 𝔽 is a judgment, so F2 gives it, and `HCom` itself is such a product ((6.3∗1)). A variable of 𝔽 in a context is D2.
+- *No validity condition on tubes* (H6). *User-visible partial elements and subtypes* (F3, F4). *Disjunction* (C7).
+- *Visiting a body once per disjunct, the unfolding strategy, what conversion does not read.* These are the algorithm (section 9; `docs/soundness-ledger.md`, I6).
+- *A separate raw λ for terms, dimensions, cofibrations and proofs, and one numbering of all bound variables.* Raw syntax.
+
+## 13. Where the rest is
+
+- The rest of the theory: `theory-data.md` (sections 14, 17 to 23), `theory-universe.md` (15, 16), `theory-index.md`.
+- The raw grammar, records, universes, what is definitional: `core.md`.
+- The cofibration solver, the shape of the context, dead positions, `coe` and `hcom` at Π and records: `cubical.md`. The grammar of raw terms, with the class of every place: `raw-terms.md`.
+- V, composites, `box`, `cap`, the equivalence structure: `universe.md`. Extension types: `extension-types.md`.
+- Data: `signatures.md`, `eliminators.md`, `hits.md`, `indexed-families.md`, `kan-data.md`.
+- Proposition symbols and sealed constants on raw terms, and where AnTT departs from the paper that they are after: `sealed.md`.
+- The kernel's doors and what each admits: `interface.md`. What is unproved, in one place: `docs/soundness-ledger.md`.

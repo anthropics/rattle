@@ -1,1788 +1,1515 @@
--- Copyright (c) 2020 Aaron Anderson. All rights reserved.
+-- Copyright (c) 2024 David Kurniadi Angdinata. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson
+-- Authors: David Kurniadi Angdinata
 -- Modified by Anthropic, 2026-12-13
 --
--- # Divisor Finsets
+-- # Elliptic divisibility sequences
 --
--- This file defines sets of divisors of a natural number. This is particularly useful as background
--- for defining Dirichlet convolution.
+-- This file defines the predicates for a sequence to be an elliptic net or an elliptic divisibility
+-- sequence, as well as the canonical example of a normalized elliptic divisibility sequence.
 --
--- ## Main Definitions
--- Let `n : ℕ`.
--- * `Nat.divisors n` is the `Finset` of natural numbers that divide `n`.
--- * `Nat.proper_divisors n` is the `Finset` of natural numbers that divide `n`, other than `n`.
--- * `Nat.divisors_antidiagonal n` is the `Finset` of pairs `(x, y)` such that `x * y ≡ n`.
--- * `Perfect n` is true when `n` is positive and the sum of `Nat.proper_divisors n` is `n`.
+-- ## Mathematical background
 --
--- ## Conventions
+-- Let `R` be a commutative ring, and let `W` be a sequence of elements in `R` indexed by `ℤ`. The
+-- *elliptic relator* ER(p, q, r, s) ∈ R associated to `W` is given for all p, q, r, s ∈ ℤ by ER(p,
+-- q, r, s) = W(p+q+s)W(p-q)W(r+s)W(r) - W(p+r+s)W(p-r)W(q+s)W(q) + W(q+r+s)W(q-r)W(p+s)W(p). Call
+-- `W` an *elliptic net* if it satisfies the *elliptic relation* ER(p, q, r, s) = 0 for all p, q, r,
+-- s ∈ ℤ. By a change of variables, ER is related to the symmetric relation ERₐ (see
+-- `IsEllipticNet.rel-eq` and `IsEllipticNet.atom_rel-eq`), where ERₐ(a, b, c, d) ∈ R is given for
+-- all a, b, c, d ∈ ℤ by ERₐ(a, b, c, d) = Wₐ(a, b)Wₐ(c, d) - Wₐ(a, c)Wₐ(b, d) + Wₐ(a, d)Wₐ(b, c)
+-- defined in terms of *elliptic atoms* Wₐ(a, b) = W((a + b) / 2)W((a - b) / 2).
 --
--- Since `0` has infinitely many divisors, none of the definitions in this file make sense for it.
--- Therefore we adopt the convention that `Nat.divisors 0`, `Nat.proper_divisors 0`,
--- `Nat.divisors_antidiagonal 0` and `Int.divisors_antidiag 𝟘` are all `∅`.
+-- As a special case, `W` is an *elliptic sequence* if it satisfies ER(p, q, r, 0) = 0 for all p, q,
+-- r ∈ ℤ. It is a *divisibility sequence* if it satisfies W(k) ∣ W(nk) for all k, n ∈ ℤ, and an
+-- *elliptic divisibility sequence* (EDS) if it is a divisibility sequence that is elliptic. If `W`
+-- is an EDS, then `x • W` is also an EDS for any `x ∈ R`. It turns out that any EDS `W` can be
+-- normalized such that W(1) = 1, in which case it can be characterized completely by
+--
+-- * the *even relations* ER(m + 1, m - 1, 1, 0) = 0 for all m ∈ ℤ, or in other words that W(2m)W(2)
+--   = W(m - 1)²W(m)W(m + 2) - W(m - 2)W(m)W(m + 1)² for all m ∈ ℤ, and
+-- * the *odd relations* ER(m + 1, m, 1, 0) = 0 for all m ∈ ℤ, or in other words that W(2m + 1) =
+--   W(m + 2)W(m)³ - W(m - 1)W(m + 1)³ for all m ∈ ℤ,
+--
+-- with initial values W(0) = 0, W(1) = 1, W(2) = b, W(3) = c, and W(4) = db for some b, c, d ∈ R.
+-- This will be called the *canonical example of a normalized EDS* in this file.
+--
+-- Some examples of EDSs include
+-- * the identity sequence,
+-- * certain terms of Lucas sequences, and
+-- * division polynomials of elliptic curves.
+--
+-- ## Main definitions
+--
+-- * `IsEllipticNet.atom`: the elliptic atom Wₐ(a, b) indexed by `ℤ`.
+-- * `IsEllipticNet.atom_rel`: the elliptic relator ERₐ(a, b, c, d) indexed by `ℤ`.
+-- * `IsEllipticNet.rel`: the elliptic relator ER(p, q, r, s) indexed by `ℤ`.
+-- * `IsEllipticNet`: a sequence indexed by `ℤ` is an elliptic net.
+-- * `IsEllipticSequence`: a sequence indexed by `ℤ` is an elliptic sequence.
+-- * `IsEllipticDvdSequence`: a sequence indexed by `ℤ` is an EDS.
+-- * `pre_norm_eds'`: the auxiliary sequence for a normalized EDS indexed by `ℕ`.
+-- * `pre_norm_eds`: the auxiliary sequence for a normalized EDS indexed by `ℤ`.
+-- * `compl_eds₂`: the 2-complement sequence for a normalized EDS indexed by `ℤ`.
+-- * `norm_eds`: the canonical example of a normalized EDS indexed by `ℤ`.
+-- * `compl_eds'`: the complement sequence for a normalized EDS indexed by `ℕ`.
+-- * `compl_eds`: the complement sequence for a normalized EDS indexed by `ℤ`.
+--
+-- ## Implementation notes
+--
+-- The elliptic relator is identical to the elliptic net recurrence defined by Stange, except that
+-- the final term in the latter is negated. This unifies the definitions of Stange's elliptic nets
+-- and Ward's elliptic sequences without requiring the sequence to be an odd function.
+--
+-- The normalized EDS `norm_eds b c d n` is defined in terms of the auxiliary sequence
+-- `pre_norm_eds (b ^ₙ 4) c d n`, which are equal when `n` is odd, and which differ by a factor of
+-- `b` when `n` is even. This coincides with the definition in the references since both agree for
+-- `norm_eds b c d (# 2)` and for `norm_eds b c d (# 4)`, and the correct factors of `b` are removed
+-- in `norm_eds b c d (2 * (m + 2) + 1)` and in `norm_eds b c d (2 * (m + 3))`.
+--
+-- One reason is to avoid the necessity for ring division by `b` in the inductive definition of
+-- `norm_eds b c d (2 * (m + 3))`. The idea is that it can be shown that
+-- `norm_eds b c d (2 * (m + 3))` always contains a factor of `b`, so it is possible to remove a
+-- factor of `b` *a posteriori*, but stating this lemma requires first defining
+-- `norm_eds b c d (2 * (m + 3))`, which requires having this factor of `b` *a priori*. Another
+-- reason is to allow the definition of univariate `n`-division polynomials of elliptic curves,
+-- omitting a factor of the bivariate `2`-division polynomial.
+--
+-- ## References
+--
+-- * K Stange, *Elliptic Nets and Elliptic Curves*
+-- * M Ward, *Memoir on Elliptic Divisibility Sequences*
 --
 -- ## Tags
--- divisors, perfect numbers
+--
+-- elliptic net, elliptic divisibility sequence
 
-from mathlib.Algebra.Arithmetic.Int use
-    decidable_eq as Int-decidable_eq, has_dvd as Int-has_dvd, has_mul as Int-has_mul,
-    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, ℤ#, -⟨◌+1⟩, ↑ℤ◌
 from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, -#◌
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
-    has_mul as Nat-has_mul, has_sub as Nat-has_sub
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_right, dvd_def, dvd_refl, dvd_rfl, one-dvd
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.Group.Basic use neg-eq-zero
-from mathlib.Algebra.Group.DivInvMonoid use InvolutiveNeg-to_neg, neg-neg, neg-zero
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-add_group, Int-monoid, Int-semigroup
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid,
-    CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, add-zero,
-    is_dedekind_finite_monoid, mul-one, pow-add, zero-nsmul
-use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
-from mathlib.Algebra.Group.Nat.Defs use
-    Nat-add_cancel_comm_monoid, Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-comm_monoid,
-    Nat-comm_semigroup, Nat-monoid, Nat-semigroup
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
-from mathlib.Algebra.Group.Prod use Prod-involutive_neg
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, Semigroup-to_mul, add_comm, add_right_cancel, mul_comm
-from mathlib.Algebra.Group.Units.Basic use mul-eq-one
-from mathlib.Algebra.Group.Units.Defs use Units-coded
-from mathlib.Algebra.GroupWithZero.Defs use
-    SemigroupWithZero-to_mul_zero_class, mul-div_cancel_left₀, mul-eq-zero, mul-ne-zero_iff
-from mathlib.Algebra.GroupWithZero.Divisibility use ne-zero_of_dvd-ne-zero, zero-dvd_iff
-from mathlib.Algebra.GroupWithZero.Nat use
-    Nat-comm_monoid_with_zero, Nat-monoid_with_zero, Nat-mul_div_cancel_class,
-    Nat-semigroup_with_zero
-from mathlib.Algebra.IsPrimePow use IsPrimePow-decidable, IsPrimePowᵖ
-use mathlib.Algebra.IsPrimePow.IsPrimePow
-from mathlib.Algebra.NeZero use one-ne-zero, zero-ne-one
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Group.Nat use
-    Nat-canonically_ordered_add, Nat-is_ordered_add_monoid, Nat-is_ordered_cancel_add_monoid,
-    Nat-ordered_sub
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Algebra.Order.GroupWithZero.Basic use lt-mul_of_one-lt_right, pow-pos
-from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono
-from mathlib.Algebra.Order.IsBotOne use ne-zero_of_lt, not-lt-zero
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd-to_exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedCancelAddMonoid-to_add_left_reflect_le
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-no_zero_divisors
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.Nat use
-    Nat-is_strict_ordered_ring, Nat-linear_ordered_comm_monoid_with_zero
-from mathlib.Algebra.Order.Sub.Defs use add-tsub_cancel_right
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring-to_non_unital_comm_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, mul-neg, neg-mul, neg-mul-neg, two-mul
-from mathlib.Algebra.Ring.Divisibility.Basic use dvd-neg
-from mathlib.Algebra.Ring.Int.Defs use Int-char_zero, Int-comm_ring, Int-ring, Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring, Nat-non_assoc_semiring, Nat-semiring
+from mathlib.Algebra.Divisibility.Hom use map-dvd
+from mathlib.Algebra.Group.Even use Even, Evenᵖ, even-neg, even-negᵖ
+use mathlib.Algebra.Group.EvenFunction.Function
+from mathlib.Algebra.Group.Int.Even use Int-decidable_pred_even
+from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_even
+from mathlib.Algebra.Order.Monoid.NatCast use two-pos
+from mathlib.Base.Encode use the
 from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Solve use atomₛ, by_cases_on, ◌&◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Decidable
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Basic.Unique use Unique-subsingleton
-from mathlib.Core.Core use Prod-decidable_eq, Quotient, ite-eq_left
-from mathlib.Core.Data.Function use Injective
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.LeftInverse
-from mathlib.Core.Data.List.Basic use List-has_membership
-from mathlib.Core.Data.Option.Instances use Option-has_membership
-use mathlib.Core.Grind.Norm.Grind
-from mathlib.Core.Prelude use Nat-decidable_eq, id, infer_instance, ite, if◌then◌else◌, ◌⊆◌, （◌，◌）
-from mathlib.Core.PropLemmas use and_congr
-from mathlib.Core.SimpLemmas use and-false, not-false-eq-true
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-has_subset_sign, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe
-from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
-from mathlib.Data.Finset.Insert use
-    Finset-has_insert, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order
-from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-partial_order, Nat-preorder
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.Nat.Init use Nat-at_least_two_hadd
-from mathlib.Data.Nat.Prime.Defs use Nat-decidable_prime
-from mathlib.Data.Set.Defs use
-    Set, Set-has_insert, Set-has_membership, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ,
-    ｛◌，◌｝ˢ, ｛◌｝ˢ
-use mathlib.Data.Set.Operations.InjOn
-from mathlib.Instances.Parts.Algebra use basics, lattices, readings, rings
-from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Equiv.Basic.Involutive
+from mathlib.Core.ByCases use apply_ite
+from mathlib.Data.Int.Cast.Lemmas use map-int_cast
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Nat.DvdSequence use IsDvdSequence
+use mathlib.Data.Nat.DvdSequence.IsDvdSequence
+from mathlib.Instances.Parts.Data use
+    actions, basics, hom_classes, integers, naturals, orders, readings, rings
 use mathlib.NumberTheory as Up
-from mathlib.Order.Basic use lt_self_iff_false, lt_self_iff_falseᵖ
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use not-le
-from mathlib.Order.Defs.PartialOrder use
-    le_antisymm, le_of_lt, le_trans, lt_asymm, lt_of_le_of_lt, lt_of_le_of_ne, ne_of_gt
-from mathlib.Order.Disjoint use Disjoint
-from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
-from mathlib.Order.Lattice use Nat-distrib_lattice
-from mathlib.Order.Nat use Nat-no_max_order, Nat-order_bot
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_group, AddCommMagma-to_add, AddGroupWithOne-to_add_group,
+    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    Function-has_smul, Int-add_comm_group, Int-comm_ring, Int-has_add, Int-has_of_nat,
+    IsOrderedAddMonoid-to_add_left_mono, Monoid-to_mul_action, NegZeroClass-to_neg,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocSemiring-to_distrib, RingHomClass, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubtractionMonoid-to_sub_neg_monoid, abs-choice, add-sub_cancel_right,
+    add-zero, add_comm, map-add, map-mul, map-one, map-pow, map-sub, map-zero, mul-add, mul-neg,
+    mul-one, mul-sub, mul-zero, mul_assoc, mul_comm, mul_right_comm, neg-add, neg-add',
+    neg-add-eq-sub, neg-add_cancel, neg-mul, neg-mul-neg, neg-sub, neg-sub', one-add-one-eq-two,
+    one-mul, one-pow, smul-eq-mul, smul_comm_class_of_is_scalar_tower, sub-add_cancel,
+    sub-eq-add-neg, sub-mul, sub-neg-eq-add, sub-sub_cancel_left, sub-zero, sub_self, two-mul,
+    two-ne-zero, zero-add, zero-mul, zero-sub, ℕ↑, ℤ#, ℤ↑, #◌, ↑ℤ◌, ∣◌∣
 from mathlib.Prelude.Base use
-    Coded, El, List, Mere, Option, ap, ap₂, by_em, code_of, congr_arg, dec, enc, eq_comm, eqv,
-    fun_ext⁻, iff_by, in_all, in_eq, in_ex, in_refl, insert, logic, logicᵖ, none, obtain, obtain₂,
-    of_true, or_elim, or_inl, or_inr, out_eq, out_ex, recode, refl, some, subst, suc, suppose_not,
-    sym, witness₂, zero, Ω, ℕ, ℕ#, ℤ, ↔-false, ∀ᵖ, ∃, ∃₂, ∅, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
-    ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌>◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, ap₂, by_em, code_of, dec, enc, enc_iff, in_eq, in_ex, in_not, or_elim, out_and,
+    out_eq, out_false, out_not, propext, refl, subst, suc, sym, zero, Ω, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    Decidable, FunLike, InvImage, dite, dite-eq_left, dite-eq_right, id, ite-cond_congr,
+    ite-eq_left, ite-eq_right, ite-eq_right_of_eq-false, ite_congr, not-not, not-not_intro,
+    if◌then◌else◌, ◌∘◌, ⟦◌⟧⟨◌⟩
 from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Logic use by_tauto, prop
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
 from std.List use [], ◌∷◌
 use std.Logic.Iff
-mod Equiv where
-  pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use neg_apply
-  pub from mathlib.Logic.Embedding.Basic.Equiv use coe-to_embedding, to_embedding
-  pub from mathlib.Logic.Equiv.Prod.Equiv use coe-prod_comm
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use neg
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-cons, prod-image, prod-singleton, prod_congr, sum-cons, sum-const, sum-image, sum-sdiff,
-      sum-singleton, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      prod-map, sum-const-zero, sum-empty, sum-map
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-lt-sum_of_Nonempty
-  pub from mathlib.Algebra.Order.Interval.Finset.SuccPred.Finset use insert-Ico_right_eq-Ico-add-one
-  pub from mathlib.Data.Finset.Basic.Finset use disj_union-eq-union, erase-insert, filter-insert
-  pub from mathlib.Data.Finset.Card.Finset use card, card-empty, card-le-card
-  pub from mathlib.Data.Finset.Defs.Finset use coe_inj, ext, mem-coe, subset_iff
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left, mem-disj_union
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, not_mem-empty
-  pub from mathlib.Data.Finset.Filter.Finset use
-      filter-empty, filter-subset, filter-subset-filter, filter_comm, mem-filter, mem-filterᵖ
-  pub from mathlib.Data.Finset.Image.Finset use
-      coe-map, image, image-image, map-Injective, map-eq-image, map-map, mem-filter_map, mem-image,
-      mem-map, mem-map-equiv
-  pub from mathlib.Data.Finset.Insert.Finset use
-      cons, cons-eq-insert, mem-insert, mem-singleton, pair_comm, singleton-subset_iff
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup, sup-le
-  pub from mathlib.Data.Finset.Prod.Finset use mem-product
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff, sdiff-eq-empty_iff_subset
-  pub from mathlib.Order.Interval.Finset.Basic.Finset use Ico-subset-Ico_right, Ico_self
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ioc, mem-Icc, mem-Ico, mem-Icoᵖ, mem-Ioc
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Disjoint.Finset use disj_union
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
-  unfoldable pub from mathlib.Data.Finset.Image.Finset use filter_map, map
-  unfoldable pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, Ico
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, iff_ne-empty, «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Finset.Defs.Finset.Subset use antisymm
-
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use neg-of_nat-eq-neg_succ_iff, neg_succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-eq, nat_abs-eq-zero
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use nat_abs-dvd-nat_abs
-  unfoldable pub from mathlib.Algebra.Arithmetic.Int use ctor_idx
+mod Even where
+  pub from mathlib.Algebra.Group.Even.Even use zero
+  pub from mathlib.Algebra.Ring.Parity.Even use neg-pow, two, two-mul
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivMod use tdiv
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use
+      mul-tdiv_cancel, mul-tdiv_cancel_left, neg-tdiv, zero-tdiv
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use nat_cast-add
+  pub from mathlib.Algebra.Arithmetic.IntOrder use sign-nat_cast_of_ne-zero, sign-neg
+  pub from mathlib.Algebra.Group.Int.Even.Int use
+      Even-add, Even-add-one, Even-coe_nat, Even-sub, Even-sub-one, not-Even-one
+  pub from mathlib.Algebra.Ring.Int.Parity.Int use not-Even-two-mul-add-one
+  pub from mathlib.Base.Int.Int use nat_abs, sign
+  pub from mathlib.Base.Int.Laws.Int use nat_abs-neg
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one
+  pub from mathlib.Data.Int.Init.Int use neg_induction
+  unfoldable pub from mathlib.Algebra.Arithmetic.Int use sub
   unfoldable pub from mathlib.Base.Int.Int use computes
 
-mod IsUnit where
-  pub from mathlib.Algebra.Divisibility.Units.IsUnit use dvd
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use iff_eq-one, one
-  pub from mathlib.Algebra.Ring.Units.IsUnit use neg_iff
-
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use Nodup, Pairwise, reverse
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-map
-  pub from mathlib.Core.Data.List.Pairwise.List use pairwise_map
-  pub from mathlib.Core.Data.List.Perm.List use perm_ext_iff_of_Nodup
-  pub from mathlib.Core.Prelude.List use map
-  pub from mathlib.Data.Finset.Dedup.List use mem-to_finset, to_finset
-  pub from mathlib.Data.Finset.Image.List use to_finset-filter_map
-  pub from mathlib.Data.List.Basic.List use reverse-perm'
-  pub from mathlib.Data.List.Sort.List use SortedGt, SortedLt
-  pub from mathlib.Order.Interval.Finset.Nat.List use to_finset-range'_1_1
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      elem, filter, filter_map, foldr, insert, range'_by
-
-  pub mod Nodup where
-    pub from mathlib.Data.List.Nodup.List.Nodup use map
+  pub from mathlib.Core.Data.List.Basic.List use Pairwise
 
   pub mod Pairwise where
-    pub from mathlib.Core.Data.List.Basic.List.Pairwise use nil
-    pub from mathlib.Core.Data.List.Pairwise.List.Pairwise use filter_map, map
-    pub from mathlib.Data.List.Nodup.List.Pairwise use nodup
-    pub from mathlib.Data.List.Pairwise.List.Pairwise use reverse
-    pub from mathlib.Data.List.Sort.List.Pairwise use sorted_gt, sorted_lt
+    pub from mathlib.Batteries.Data.List.Lemmas.List.Pairwise use cons-cons
 
-  pub mod Perm where
-    pub from mathlib.Data.List.Sort.List.Perm use eq_of_Pairwise'
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use cases_aux_on
+  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-div_cancel_left
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul-add-div
+  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even-two-mul-add-one
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-succ
+  pub from mathlib.Data.Nat.EvenOddRec.Nat use even_odd_strong_rec
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, shift_left, shift_right, sub
 
-  pub mod SortedLt where
-    pub from mathlib.Data.List.Sort.List.SortedLt use pairwise, range'
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
 
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use add
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
-  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter, filter_map
-  unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndinsert
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      ne_of_lt, one-ne-zero, pos_of_ne-zero, succ-le_iff, succ-lt-succ, succ-ne-zero, zero-mul
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-div_cancel_left, zero-div
-  pub from mathlib.Algebra.Arithmetic.NatDvd use
-      dvd-one, le_of_dvd, mul-div_cancel', pos_of_dvd_of_pos
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      div-eq_iff_eq_of_dvd-dvd, div-lt-div_left, le-mul_of_pos_right, lt-div_iff_mul-lt',
-      mul-div-eq_iff_dvd, one-le_iff_ne-zero, pow-eq-zero, pow-lt-pow_iff_right, pow-lt-pow_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, succ-pos, zero-le
-  pub from mathlib.Algebra.Ring.CharZero.Nat use cast_embedding_apply
-  pub from mathlib.Data.Nat.Basic.Nat use pow_right_Injective
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-eq-neg-cast
-  pub from mathlib.Data.Nat.Gcd.Basic.Nat use eq-one_of_dvd-coprimes
-  pub from mathlib.Data.Nat.Prime.Basic.Nat use dvd-Prime-pow
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use
-      Prime, Primeᵖ, dvd-Prime, not-Prime-one, not-Prime-zero
-  pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use pos as Prime-pos
-  pub from mathlib.Data.Nat.PrimeFin.Nat use mem-prime_factors, prime_factors
-  pub from mathlib.Order.Interval.Finset.Nat.Nat use card-Ico
-  unfoldable pub from mathlib.Algebra.Ring.CharZero.Nat use cast_embedding
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use def_lt, ne-one, ne-zero, one-lt, two-le
-
-  pub mod ToInt where
-    pub from mathlib.Core.Data.Int.OfNat.Nat.ToInt use mul_congr
-
-mod Option where
-  pub from mathlib.Core.Data.Option.Instances.Option use mem_def
-  pub from mathlib.Core.Data.Option.Lemmas.Option use ite-none_right_eq-some
-
-mod Prod where
-  pub from mathlib.Core.Data.Prod.Prod use swap
-  pub from mathlib.Core.Ext.Prod use ext_iff
-  pub from mathlib.Data.Prod.Basic.Prod use swap-Injective
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-swap-eq-preimage-swap
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-
-mod Std where
-  pub mod Antisymm where
-    pub from mathlib.Core.Core.Std.Antisymm use intro
-
-  pub mod Irrefl where
-    pub from mathlib.Core.Core.Std.Irrefl use mk
+mod WellFounded where
+  pub mod Nat where
+    pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
 
 mod Root where
-  pub from mathlib.Algebra.NeZero use one-ne-zero
-
-pub mod Nat where
-  -- `divisors n` is the `Finset` of divisors of `n`. By convention, we set `divisors 0 ≡ ∅`.
-  unfoldable pub divisors : (n : ℕ) → Finset ℕ
-  divisors n = Finset.filter (◌∣ᵖ n) (Finset.Ico 1 (n + 1))
-
-  -- `proper_divisors n` is the `Finset` of divisors of `n`, other than `n`.
-  -- By convention, we set `proper_divisors 0 ≡ ∅`.
-  unfoldable pub proper_divisors : (n : ℕ) → Finset ℕ
-  proper_divisors n = Finset.filter (◌∣ᵖ n) (Finset.Ico 1 n)
-
-  -- Pairs of divisors of a natural number as a finset.
-  --
-  -- `divisors_antidiagonal n` is the finset of pairs `(a, b) : ℕ × ℕ` such that `a * b ≡ n`.
-  -- By convention, we set `divisors_antidiagonal 0 ≡ ∅`.
-  unfoldable pub divisors_antidiagonal : (n : ℕ) → Finset (ℕ × ℕ)
-  divisors_antidiagonal n =
-      Finset.filter_map (λ x. let y : ℕ = n / x in if x * y ≡ᵖ n then some (x, y) else none)
-        (Finset.Icc 1 n)
-        λ x₁ x₂ x h₁ h₂.
-          let k : (a : ℕ)
-              → x ∈ (if a * (n / a) ≡ᵖ n then some (a, n / a) else none)
-              → some (a, n / a) ≡ some x =
-            λ a h. (Option.ite-none_right_eq-some.0 (Option.mem_def.0 h)).1 in
-          let g : Option (ℕ × ℕ) → ℕ = λ o. elim o [ none ↦ x₁ | some p ↦ p.0 ] in
-          in_eq (ap g (k x₁ h₁ ∙ sym (k x₂ h₂)))
-
-  -- Pairs of divisors of a natural number, as a list.
-  --
-  -- `divisors_antidiagonal_list n` is the list of pairs `(a, b) : ℕ × ℕ` such that `a * b ≡ n`,
-  -- ordered by increasing `a`. By convention, we set `divisors_antidiagonal_list 0 ≡ []`.
-  unfoldable pub divisors_antidiagonal_list : (n : ℕ) → List (ℕ × ℕ)
-  divisors_antidiagonal_list n =
-      List.filter_map (λ x. let y : ℕ = n / x in if x * y ≡ᵖ n then some (x, y) else none)
-        (List.range'_by 1 n 1)
-
-  pub filter-dvd-eq-divisors :
-      {n : ℕ} (h : n ≢ 0) → Finset.filter (◌∣ᵖ n) (Finset.range (suc n)) ≡ divisors n
-  unfolding divisors
-  filter-dvd-eq-divisors {n} h = Finset.ext λ d.
-      (λ h'.
-          let hf = Finset.mem-filter.0 h' in
-          Finset.mem-filter.1
-            (Finset.mem-Ico.1
-                (succ-le_iff.1 (pos_of_dvd_of_pos hf.1 npos), Finset.mem-range.0 hf.0),
-              hf.1),
-        λ h'.
-          let hf = Finset.mem-filter.0 h' in
-          Finset.mem-filter.1 (Finset.mem-range.1 (Finset.mem-Ico.0 hf.0).1, hf.1))
-    where
-      npos : 0 < n
-      npos = omega (nat_arith, h)
-
-  pub filter-dvd-eq-proper_divisors :
-      {n : ℕ} (h : n ≢ 0) → Finset.filter (◌∣ᵖ n) (Finset.range n) ≡ proper_divisors n
-  unfolding proper_divisors
-  filter-dvd-eq-proper_divisors {n} h = Finset.ext λ d.
-      (λ h'.
-          let hf = Finset.mem-filter.0 h' in
-          Finset.mem-filter.1
-            (Finset.mem-Ico.1
-                (succ-le_iff.1 (pos_of_dvd_of_pos hf.1 npos), Finset.mem-range.0 hf.0),
-              hf.1),
-        λ h'.
-          let hf = Finset.mem-filter.0 h' in
-          Finset.mem-filter.1 (Finset.mem-range.1 (Finset.mem-Ico.0 hf.0).1, hf.1))
-    where
-      npos : 0 < n
-      npos = omega (nat_arith, h)
-
-  pub self_not_mem-proper_divisors : {n : ℕ} → n ∉ proper_divisors n
-  unfolding proper_divisors
-  self_not_mem-proper_divisors = of_true (
-      simp (Finset.mem-Icoᵖ, Finset.mem-filterᵖ, lt_self_iff_falseᵖ, not-false-eq-true, and-false,
-        logicᵖ))
-
-  pub mem-proper_divisors : {n m : ℕ} → n ∈ proper_divisors m ↔ n ∣ m × n < m
-  unfolding proper_divisors
-  mem-proper_divisors {m} =
-      (λ h. let hf = Finset.mem-filter.0 h in (hf.1, (Finset.mem-Ico.0 hf.0).1),
-        λ (hd, hl).
-          let mpos : 0 < m = omega nat_arith in
-          Finset.mem-filter.1
-            (Finset.mem-Ico.1 (succ-le_iff.1 (pos_of_dvd_of_pos hd mpos), hl), hd))
-
-  pub insert_self_proper_divisors : {n : ℕ} (h : n ≢ 0) → insert n (proper_divisors n) ≡ divisors n
-  unfolding divisors proper_divisors
-  insert_self_proper_divisors {n} h =
-      rw (← Finset.insert-Ico_right_eq-Ico-add-one (one-le_iff_ne-zero.1 h),
-          Finset.filter-insert (λ d. d ∣ᵖ n) n (Finset.Ico 1 n), ite-eq_left (dvd_refl n))
-        refl
-
-  pub cons_self_proper_divisors : {n : ℕ} (h : n ≢ 0)
-      → Finset.cons n (proper_divisors n) self_not_mem-proper_divisors ≡ divisors n
-  cons_self_proper_divisors {n} h =
-      Finset.cons-eq-insert n (proper_divisors n) self_not_mem-proper_divisors
-      ∙ insert_self_proper_divisors h
-
-  pub mem-divisors : {n m : ℕ} → n ∈ divisors m ↔ n ∣ m × m ≢ 0
-  unfolding divisors
-  mem-divisors {n} {m} =
-      (λ h.
-          let hf = Finset.mem-filter.0 h in
-          let a0 = (Finset.mem-Ico.0 hf.0).0 in
-          let a1 = (Finset.mem-Ico.0 hf.0).1 in (hf.1, λ e. omega nat_arith),
-        λ (hd, hne).
-          let mpos : 0 < m = omega nat_arith in
-          let le = le_of_dvd mpos hd in
-          let lt : n < m + 1 = omega nat_arith in
-          Finset.mem-filter.1
-            (Finset.mem-Ico.1 (succ-le_iff.1 (pos_of_dvd_of_pos hd mpos), lt), hd))
-
-  mod _ {n m : ℕ} (h : n ∈ divisors m) where
-    pub dvd_of_mem-divisors : n ∣ m
-    dvd_of_mem-divisors = grind (nat_arith, mem-divisors)
-
-    pub ne-zero_of_mem-divisors : m ≢ 0
-    ne-zero_of_mem-divisors = grind (nat_arith, mem-divisors)
-
-  pub one-mem-divisors : {n : ℕ} → ℕ# 1 ∈ divisors n ↔ n ≢ 0
-  one-mem-divisors = grind (nat_arith, mem-divisors, IsUnit.dvd, IsUnit.iff_eq-one)
-
-  pub mem-divisors_self : (n : ℕ) (h : n ≢ 0) → n ∈ divisors n
-  mem-divisors_self n h = grind (nat_arith, mem-divisors, dvd_rfl)
-
-  pub mem-divisors_antidiagonal :
-      {n : ℕ} {x : ℕ × ℕ} → x ∈ divisors_antidiagonal n ↔ x.0 * x.1 ≡ n × n ≢ 0
-  unfolding divisors_antidiagonal
-  mem-divisors_antidiagonal {n} {x} =
-      (λ hx. obtain ((Finset.mem-filter_map _ {f_inj = recode finj}).0 hx) λ a p.
-          let hs = (Option.ite-none_right_eq-some {dp = infer_instance}).0 p.1 in
-          let hd : a * (n / a) ≡ n = out_eq hs.0 in
-          let e : (a, n / a) ≡ x = ap getp hs.1 in
-          let h12 = Finset.mem-Icc.0 p.0 in
-          (subst (λ y. y.0 * y.1 ≡ n) e hd, one-le_iff_ne-zero.0 (le_trans h12.0 h12.1)),
-        λ hp.
-          let hm = hp.0 in
-          let hmn : x.0 * x.1 ≢ 0 = rw hm hp.1 in
-          let nz = mul-ne-zero_iff.0 hmn in
-          let h0 : x.0 ≢ 0 = nz.0 in
-          let h1 : x.1 ≢ 0 = nz.1 in
-          let pos : 0 < x.1 = rw (Grind.Nat-lt-eq 0 x.1) (one-le_iff_ne-zero.1 h1) in
-          let q : n / x.0 ≡ x.1 = sym (ap (λ m. m / x.0) hm) ∙ mul-div_cancel_left₀ x.1 h0 in
-          let hq : x.0 * (n / x.0) ≡ n = ap (x.0 *◌) q ∙ hm in
-          (Finset.mem-filter_map _ {f_inj = recode finj}).1 (
-            ∣ (x.0,
-              (Finset.mem-Icc.1 (one-le_iff_ne-zero.1 h0, rw hm at (le-mul_of_pos_right x.0 pos)),
-              Option.ite-none_right_eq-some.1 (enc hq, ap (λ y. some (x.0, y)) q))) ∣₁))
-    where
-      fst1 : Option (ℕ × ℕ) → ℕ
-      fst1 none = 0
-      fst1 (some p) = p.0
-
-      getp : Option (ℕ × ℕ) → ℕ × ℕ
-      getp none = x
-      getp (some p) = p
-
-      finj : (a a' : ℕ) (b : ℕ × ℕ)
-          → b ∈ ite {α = Option (ℕ × ℕ)} (a * (n / a) ≡ᵖ n) (some (a, n / a)) none
-          → b ∈ ite {α = Option (ℕ × ℕ)} (a' * (n / a') ≡ᵖ n) (some (a', n / a')) none
-          → a ≡ a'
-      finj a a' b h1 h2 =
-          ap fst1
-            ((Option.ite-none_right_eq-some {p = ◌*◌ a (◌/◌ n a) ≡ᵖ n} {dp = infer_instance}).0
-              (Option.mem_def.0 h1)).1
-          ∙ sym (
-              ap fst1
-                ((Option.ite-none_right_eq-some {p = ◌*◌ a' (◌/◌ n a') ≡ᵖ n}
-                    {dp = infer_instance}).0
-                  (Option.mem_def.0 h2)).1)
-
-  pub divisors_antidiagonal_list-zero : divisors_antidiagonal_list 0 ≡ []
-  unfolding List.filter_map List.range'_by divisors_antidiagonal_list
-  divisors_antidiagonal_list-zero = refl
-
-  pub divisors_antidiagonal_list-one : divisors_antidiagonal_list 1 ≡ (1, 1) ∷ []
-  unfolding List.filter_map List.range'_by divisors_antidiagonal_list
-  divisors_antidiagonal_list-one = refl
-
-  pub to_finset-divisors_antidiagonal_list :
-      {n : ℕ} → List.to_finset (divisors_antidiagonal_list n) ≡ divisors_antidiagonal n
-  unfolding divisors_antidiagonal divisors_antidiagonal_list
-  to_finset-divisors_antidiagonal_list {n} =
-      List.to_finset-filter_map f (recode fi) (List.range'_by 1 n 1)
-      ∙ rw (List.to_finset-range'_1_1 n) refl
-    where
-      unsome : {p q : ℕ × ℕ} → some p ≡ some q → p ≡ q
-      unsome {p} e = ap (λ o. elim o [ none ↦ p | some z ↦ z ]) e
-
-      f : ℕ → Option (ℕ × ℕ)
-      f x = if x * (n / x) ≡ᵖ n then some (x, n / x) else none
-
-      fi : (a a' : ℕ) (b : ℕ × ℕ) → f a ≡ some b → f a' ≡ some b → a ≡ a'
-      fi a a' b h1 h2 =
-          ap (λ z. z.0)
-            (unsome (Option.ite-none_right_eq-some.0 h1).1
-              ∙ sym (unsome (Option.ite-none_right_eq-some.0 h2).1))
-
-  pub Pairwise-divisors_antidiagonal_list-fst :
-      {n : ℕ} → List.Pairwise (λ x₁ x₂. x₁.0 <ᵖ x₂.0) (divisors_antidiagonal_list n)
-  unfolding divisors_antidiagonal_list
-  Pairwise-divisors_antidiagonal_list-fst {n} =
-      List.Pairwise.filter_map (λ x. let y = n / x in if x * y ≡ᵖ n then some (x, y) else none)
-        (λ a a' hr b hb b' hb'.
-          let e1 : a ≡ b.0 =
-            ap (λ o. elim o [ none ↦ 0 | some q ↦ q.0 ])
-              ((Option.ite-none_right_eq-some {p = (a * (n / a)) ≡ᵖ n} {dp = infer_instance}).0
-                hb).1 in
-          let e2 : a' ≡ b'.0 =
-            ap (λ o. elim o [ none ↦ 0 | some q ↦ q.0 ])
-              ((Option.ite-none_right_eq-some {p = (a' * (n / a')) ≡ᵖ n} {dp = infer_instance}).0
-                hb').1 in
-          rw (← e1, ← e2) hr)
-        (List.SortedLt.pairwise (List.SortedLt.range' 1 n one-ne-zero))
-
-  pub Pairwise-divisors_antidiagonal_list-snd :
-      {n : ℕ} → List.Pairwise (λ x₁ x₂. x₁.1 >ᵖ x₂.1) (divisors_antidiagonal_list n)
-  unfolding List.filter_map List.range'_by divisors_antidiagonal_list ◌∣ᵖ◌
-  Pairwise-divisors_antidiagonal_list-snd {n = zero} = List.Pairwise.nil
-  Pairwise-divisors_antidiagonal_list-snd {n = suc m} =
-      List.Pairwise.filter_map _
-        (λ a a' hab b hb b' hb'.
-          let (d1, e1) = (Option.ite-none_right_eq-some {dp = infer_instance}).0 hb in
-          let (d2, e2) = Option.ite-none_right_eq-some.0 hb' in
-          let x1 : a * (suc m / a) ≡ suc m = dec d1 in
-          let x2 : a' * (suc m / a') ≡ suc m = dec d2 in
-          let hn : suc m ≢ 0 = λ e. omega in
-          rw (← unsome e1, ← unsome {p = (a', suc m / a')} e2)
-            ((div-lt-div_left hn (in_ex (suc m / a') (in_eq (sym x2)))
-                (in_ex (suc m / a) (in_eq (sym x1)))).1
-              hab))
-        (List.SortedLt.pairwise (List.SortedLt.range' 1 (suc m) one-ne-zero))
-    where
-      unsome : {p q : ℕ × ℕ} → some p ≡ some q → p ≡ q
-      unsome {p} e = ap (λ o. elim o [ none ↦ p | some z ↦ z ]) e
-
-  pub SortedLt-map-fst-divisors_antidiagonal_list :
-      {n : ℕ} → List.SortedLt (List.map (λ a. a.0) (divisors_antidiagonal_list n))
-  SortedLt-map-fst-divisors_antidiagonal_list = grind (nat_arith, List.pairwise_map,
-      Pairwise-divisors_antidiagonal_list-fst, List.Pairwise.sorted_lt)
-
-  pub SortedGt-map-snd-divisors_antidiagonal_list :
-      {n : ℕ} → List.SortedGt (List.map (λ a. a.1) (divisors_antidiagonal_list n))
-  SortedGt-map-snd-divisors_antidiagonal_list = grind (nat_arith, List.pairwise_map,
-      Pairwise-divisors_antidiagonal_list-snd, List.Pairwise.sorted_gt)
-
-  pub Nodup-divisors_antidiagonal_list : {n : ℕ} → List.Nodup (divisors_antidiagonal_list n)
-  Nodup-divisors_antidiagonal_list =
-      List.Pairwise.nodup ⦃irrr = Std.Irrefl.mk λ a. (lt_self_iff_false a.0).0⦄
-        Pairwise-divisors_antidiagonal_list-fst
-
-  -- The `Finset` and `List` versions agree by definition.
-  pub val-divisors_antidiagonal :
-      (n : ℕ) → (divisors_antidiagonal n).val ≡ Multiset.of_list (divisors_antidiagonal_list n)
-  unfolding Finset.Icc Finset.filter_map List.filter_map Multiset.filter_map Multiset.of_list
-      divisors_antidiagonal divisors_antidiagonal_list sub
-  val-divisors_antidiagonal n = refl
-
-  pub mem-divisors_antidiagonal_list :
-      {n : ℕ} {a : ℕ × ℕ} → a ∈ divisors_antidiagonal_list n ↔ a.0 * a.1 ≡ n × n ≢ 0
-  mem-divisors_antidiagonal_list {n} {a} =
-      Iff.trans (Iff.symm List.mem-to_finset)
-        (rw (← to_finset-divisors_antidiagonal_list) at (mem-divisors_antidiagonal {n = n} {x = a}))
-
-  mem-divisors_antidiagonal_listᵖ :
-      {n : ℕ} {a : ℕ × ℕ} → a ∈ᵖ divisors_antidiagonal_list n ≡ a.0 * a.1 ≡ᵖ n ∧ᵖ n ≢ᵖ 0
-  mem-divisors_antidiagonal_listᵖ {n} {a} = eqv (mem-divisors_antidiagonal_list {n = n} {a = a})
-
-  pub swap-mem-divisors_antidiagonal_list : {n : ℕ} {a : ℕ × ℕ}
-      → Prod.swap a ∈ divisors_antidiagonal_list n ↔ a ∈ divisors_antidiagonal_list n
-  swap-mem-divisors_antidiagonal_list =
-      iff_by (simp (mem-divisors_antidiagonal_listᵖ, mul_comm {G = ℕ}))
-
-  pub reverse-divisors_antidiagonal_list : (n : ℕ)
-      → List.reverse (divisors_antidiagonal_list n)
-        ≡ List.map Prod.swap (divisors_antidiagonal_list n)
-  reverse-divisors_antidiagonal_list n =
-      List.Perm.eq_of_Pairwise' ⦃antr = Std.Antisymm.intro λ a b h h'. absurd (lt_asymm h h')⦄
-        (List.Pairwise.reverse Pairwise-divisors_antidiagonal_list-snd)
-        (List.Pairwise.map Prod.swap (λ a b h. h) Pairwise-divisors_antidiagonal_list-fst)
-        (List.reverse-perm'.1 (
-          (List.perm_ext_iff_of_Nodup Nodup-divisors_antidiagonal_list
-              (List.Nodup.map Prod.swap-Injective Nodup-divisors_antidiagonal_list)).1
-            λ a.
-              (λ ha.
-                  let (m, nz) = mem-divisors_antidiagonal_list.0 ha in
-                  List.mem-map.1 (
-                    ∣ ((a.1, a.0), (mem-divisors_antidiagonal_list.1 (mul_comm a.1 a.0 ∙ m, nz),
-                      refl)) ∣₁),
-                λ ha. obtain (List.mem-map.0 ha) λ b (hb, e).
-                  let (m, nz) = mem-divisors_antidiagonal_list.0 hb in
-                  mem-divisors_antidiagonal_list.1 (rw (← e) (mul_comm b.1 b.0 ∙ m), nz))))
-
-  mod _ {n : ℕ} {p : ℕ × ℕ} (hp : p ∈ divisors_antidiagonal n) where
-    pub ne-zero_of_mem-divisors_antidiagonal : p.0 ≢ 0 × p.1 ≢ 0
-    ne-zero_of_mem-divisors_antidiagonal =
-        let h = mem-divisors_antidiagonal.0 hp in mul-ne-zero_iff.0 (rw h.0 h.1)
-
-    pub left_ne-zero_of_mem-divisors_antidiagonal : p.0 ≢ 0
-    left_ne-zero_of_mem-divisors_antidiagonal =
-        grind (nat_arith, Up.Divisors.Nat.ne-zero_of_mem-divisors_antidiagonal)
-
-    pub right_ne-zero_of_mem-divisors_antidiagonal : p.1 ≢ 0
-    right_ne-zero_of_mem-divisors_antidiagonal =
-        grind (nat_arith, Up.Divisors.Nat.ne-zero_of_mem-divisors_antidiagonal)
-
-  pub divisor-le : {n m : ℕ} → n ∈ divisors m → n ≤ m
-  divisor-le {m} h =
-      let h2 = mem-divisors.0 h in
-      by_em (m ≡ 0) (λ e. absurd (h2.1 e)) λ ne. le_of_dvd (omega nat_arith) h2.0
-
-  pub divisors-subset_of_dvd : {n m : ℕ} (hzero : n ≢ 0) (h : m ∣ n) → divisors m ⊆ divisors n
-  divisors-subset_of_dvd hzero h =
-      Finset.subset_iff.1 λ x hx. mem-divisors.1 (Dvd.dvd-trans (mem-divisors.0 hx).0 h, hzero)
-
-  pub card-divisors-le_self : (n : ℕ) → ♯ (divisors n) ≤ n
-  unfolding divisors
-  card-divisors-le_self n =
-      let h : Finset.card (divisors n) ≤ Finset.card (Finset.Ico 1 (n + 1)) =
-        Finset.card-le-card (Finset.filter-subset (λ d. d ∣ᵖ n) (Finset.Ico 1 (n + 1))) in
-      rw (card-Ico, add-tsub_cancel_right n 1) at h
-
-  pub divisors-subset-proper_divisors :
-      {n m : ℕ} (hzero : n ≢ 0) (h : m ∣ n) (hdiff : m ≢ n) → divisors m ⊆ proper_divisors n
-  divisors-subset-proper_divisors hzero h hdiff = Finset.subset_iff.1 λ x hx.
-      mem-proper_divisors.1 (Dvd.dvd-trans (mem-divisors.0 hx).0 h,
-        lt_of_le_of_lt (divisor-le hx)
-          (lt_of_le_of_ne (divisor-le (mem-divisors.1 (h, hzero))) hdiff))
-
-  pub divisors-filter-dvd_of_dvd :
-      {n m : ℕ} (hn : n ≢ 0) (hm : m ∣ n) → Finset.filter (◌∣ᵖ m) (divisors n) ≡ divisors m
-  divisors-filter-dvd_of_dvd hn hm = Finset.ext λ k.
-      (λ hk.
-          let a = Finset.mem-filter.0 hk in mem-divisors.1 (dec a.1, ne-zero_of_dvd-ne-zero hn hm),
-        λ hk.
-          let b = mem-divisors.0 hk in
-          Finset.mem-filter.1 (mem-divisors.1 (Dvd.dvd-trans b.0 hm, hn), enc b.0))
-
-  pub divisors-zero : divisors 0 ≡ ∅
-  divisors-zero =
-      Finset.ext
-        λ a. (λ h. absurd ((mem-divisors.0 h).1 refl), λ h. absurd (Finset.not_mem-empty a h))
-
-  pub proper_divisors-zero : proper_divisors 0 ≡ ∅
-  proper_divisors-zero = Finset.ext λ k. (λ hk. absurd (not-lt-zero (mem-proper_divisors.0 hk).1),
-      λ hk. absurd (Finset.not_mem-empty k hk))
-
-  pub Nonempty-divisors : {n : ℕ} → Finset.Nonempty (divisors n) ↔ n ≢ 0
-  Nonempty-divisors =
-      (λ h hn.
-          obtain (Finset.Nonempty.unfold h)
-            λ m hm. Finset.not_mem-empty m (rw divisors-zero at (rw hn at hm)),
-        λ hn. Finset.Nonempty.fold (∣ (1, one-mem-divisors.1 hn) ∣₁))
-
-  pub divisors-eq-empty : {n : ℕ} → divisors n ≡ ∅ ↔ n ≡ 0
-  divisors-eq-empty =
-      (λ e. suppose_not λ ne. Finset.Nonempty.iff_ne-empty.0 (Nonempty-divisors.1 ne) e,
-        λ e. suppose_not λ ne. Nonempty-divisors.0 (Finset.Nonempty.iff_ne-empty.1 ne) e)
-
-  pub proper_divisors-subset-divisors : {n : ℕ} → proper_divisors n ⊆ divisors n
-  unfolding divisors proper_divisors
-  proper_divisors-subset-divisors =
-      search (Finset.Ico-subset-Ico_right, Finset.filter-subset-filter, le-succ)
-
-  pub divisors-one : divisors 1 ≡ ｛ 1 ｝ᶠ
-  divisors-one = Finset.ext λ a. (λ h. Finset.mem-singleton.1 (dvd-one.0 (mem-divisors.0 h).0),
-      λ h. mem-divisors.1 (dvd-one.1 (Finset.mem-singleton.0 h), succ-ne-zero 0))
-
-  pub proper_divisors-one : proper_divisors 1 ≡ ∅
-  unfolding proper_divisors
-  proper_divisors-one = rw (Finset.Ico_self {α = ℕ} 1, Finset.filter-empty {α = ℕ} λ d. d ∣ᵖ 1)
-
-  pub pos_of_mem-divisors : {n m : ℕ} (h : m ∈ divisors n) → 0 < m
-  pos_of_mem-divisors {m} h =
-      let h2 = mem-divisors.0 h in
-      by_em (m ≡ 0) (λ e. absurd (h2.1 (zero-dvd_iff.0 (rw (← e) h2.0)))) λ ne. omega nat_arith
-
-  pub pos_of_mem-proper_divisors : {n m : ℕ} (h : m ∈ proper_divisors n) → 0 < m
-  unfolding ∀ᵖ ◌≤ᵖ◌
-  pos_of_mem-proper_divisors {n} {m} h =
-      let h2 : m ∈ divisors n = dec (proper_divisors-subset-divisors ⬝ m ⬝ enc h) in
-      pos_of_mem-divisors h2
-
-  pub one-mem-proper_divisors_iff_one-lt : {n : ℕ} → ℕ# 1 ∈ proper_divisors n ↔ 1 < n
-  one-mem-proper_divisors_iff_one-lt {n} =
-      (λ h. (mem-proper_divisors.0 h).1, λ h. mem-proper_divisors.1 (one-dvd n, h))
-
-  pub sup-divisors-id : (n : ℕ) → Finset.sup (divisors n) id ≡ n
-  sup-divisors-id n = le_antisymm (Finset.sup-le λ _. divisor-le) (
-      or_elim (Decidable.eq-or-ne n 0) (λ e. rw e (zero-le _))
-        λ hn. Finset.le-sup (mem-divisors_self n hn))
-
-  mod _ {m n : ℕ} (h : m ∈ proper_divisors n) where
-    pub one-lt_of_mem-proper_divisors : 1 < n
-    one-lt_of_mem-proper_divisors =
-        grind (nat_arith, pos_of_mem-proper_divisors, mem-proper_divisors, lt_of_le_of_lt)
-
-    pub one-lt-div_of_mem-proper_divisors : 1 < n / m
-    one-lt-div_of_mem-proper_divisors =
-        let (hd, hl) = mem-proper_divisors.0 h in (lt-div_iff_mul-lt' hd 1).1 (rw (mul-one m) hl)
-
-  -- See also `mem-proper_divisors`.
-  pub mem-proper_divisors_iff_exists :
-      {m n : ℕ} (hn : n ≢ 0) → m ∈ proper_divisors n ↔ ∃ λ (k : ℕ). k > 1 × n ≡ m * k
-  unfolding ◌∣ᵖ◌
-  mem-proper_divisors_iff_exists {m} {n} hn =
-      (λ h. ∣ (n / m, (one-lt-div_of_mem-proper_divisors h,
-          sym (mul-div_cancel' (mem-proper_divisors.0 h).0))) ∣₁,
-        λ a. obtain a λ k (hk, right).
-          rw right
-            let hn' = rw right at hn in
-              mem-proper_divisors.1 (in_ex k in_refl,
-                lt-mul_of_one-lt_right
-                  (pos_of_ne-zero (simp (mul-ne-zero_iff {M₀ = ℕ} {a = _}) at hn').0) hk))
-
-  pub Nonempty-proper_divisors : {n : ℕ} → Finset.Nonempty (proper_divisors n) ↔ 1 < n
-  Nonempty-proper_divisors =
-      (λ h. obtain (Finset.Nonempty.unfold h) λ m. one-lt_of_mem-proper_divisors,
-        λ hn. Finset.Nonempty.fold (∣ (1, one-mem-proper_divisors_iff_one-lt.1 hn) ∣₁))
-
-  pub proper_divisors-eq-empty : {n : ℕ} → proper_divisors n ≡ ∅ ↔ n ≤ 1
-  proper_divisors-eq-empty =
-      (λ e.
-          suppose_not
-            λ k. Finset.Nonempty.iff_ne-empty.0 (Nonempty-proper_divisors.1 (not-le.0 k)) e,
-        λ hle.
-          suppose_not
-            λ ne. not-le.1 (Nonempty-proper_divisors.0 (Finset.Nonempty.iff_ne-empty.1 ne)) hle)
-
-  pub mem-divisors_antidiagonalᵖ :
-      {n : ℕ} {x : ℕ × ℕ} → x ∈ᵖ divisors_antidiagonal n ≡ x.0 * x.1 ≡ᵖ n ∧ᵖ n ≢ᵖ 0
-  mem-divisors_antidiagonalᵖ {n} {x} = eqv (mem-divisors_antidiagonal {n = n} {x = x})
-
-  pub divisors_antidiagonal-zero : divisors_antidiagonal 0 ≡ ∅
-  divisors_antidiagonal-zero = Finset.ext λ a.
-      (λ h. absurd ((mem-divisors_antidiagonal.0 h).1 refl), λ h. absurd (Finset.not_mem-empty a h))
-
-  pub divisors_antidiagonal-one : divisors_antidiagonal 1 ≡ ｛ (1, 1) ｝ᶠ
-  divisors_antidiagonal-one = Finset.ext λ a.
-      (λ h.
-          let e = mul-eq-one.0 (mem-divisors_antidiagonal.0 h).0 in
-          Finset.mem-singleton.1 (Prod.ext_iff.1 (e.0, e.1)),
-        λ h.
-          let e = Prod.ext_iff.0 (Finset.mem-singleton.0 h) in
-          mem-divisors_antidiagonal.1 (rw (e.0, e.1) refl, succ-ne-zero 0))
-
-  pub swap-mem-divisors_antidiagonal :
-      {n : ℕ} {x : ℕ × ℕ} → Prod.swap x ∈ divisors_antidiagonal n ↔ x ∈ divisors_antidiagonal n
-  swap-mem-divisors_antidiagonal {x} =
-      (λ h.
-          let h' = mem-divisors_antidiagonal.0 h in
-          mem-divisors_antidiagonal.1 (mul_comm x.0 x.1 ∙ h'.0, h'.1),
-        λ h.
-          let h' = mem-divisors_antidiagonal.0 h in
-          mem-divisors_antidiagonal.1 (mul_comm x.1 x.0 ∙ h'.0, h'.1))
-
-  pub prod_mk-mem-divisors_antidiag :
-      {n x y : ℕ} (hn : n ≢ 0) → （ x ， y ） ∈ divisors_antidiagonal n ↔ x * y ≡ n
-  prod_mk-mem-divisors_antidiag hn = grind (nat_arith, not-false-eq-true, mem-divisors_antidiagonal)
-
-  mod _ {n : ℕ} {x : ℕ × ℕ} (h : x ∈ divisors_antidiagonal n) where
-    pub fst-mem-divisors_of_mem-antidiagonal : x.0 ∈ divisors n
-    fst-mem-divisors_of_mem-antidiagonal =
-        let h' = mem-divisors_antidiagonal.0 h in mem-divisors.1 (Dvd.intro x.1 h'.0, h'.1)
-
-    pub snd-mem-divisors_of_mem-antidiagonal : x.1 ∈ divisors n
-    snd-mem-divisors_of_mem-antidiagonal =
-        let h' = mem-divisors_antidiagonal.0 h in mem-divisors.1 (Dvd.intro_left x.0 h'.0, h'.1)
-
-  pub map-swap-divisors_antidiagonal : {n : ℕ}
-      → Finset.map (Equiv.to_embedding (Equiv.prod_comm ℕ ℕ)) (divisors_antidiagonal n)
-        ≡ divisors_antidiagonal n
-  unfolding Set ◌∈ᵖ◌
-  map-swap-divisors_antidiagonal = Finset.coe_inj.0 (
-      rw (Finset.coe-map, Equiv.coe-to_embedding, Equiv.coe-prod_comm,
-          Set.image-swap-eq-preimage-swap)
-        (Set.ext λ x. swap-mem-divisors_antidiagonal))
-
-  pub image-fst-divisors_antidiagonal :
-      {n : ℕ} → Finset.image (λ a. a.0) (divisors_antidiagonal n) ≡ divisors n
-  unfolding ◌∣ᵖ◌
-  image-fst-divisors_antidiagonal {n} = Finset.ext λ a.
-      (λ h.
-          obtain (Finset.mem-image.0 h)
-            λ b hb. subst (λ z. z ∈ divisors n) hb.1 (fst-mem-divisors_of_mem-antidiagonal hb.0),
-        λ h.
-          let h' = mem-divisors.0 h in
-          obtain (out_ex h'.0) λ c hc.
-            Finset.mem-image.1
-              (∣ ((a, c), (mem-divisors_antidiagonal.1 (sym (out_eq hc), h'.1), refl)) ∣₁))
-
-  pub image-snd-divisors_antidiagonal :
-      {n : ℕ} → Finset.image (λ a. a.1) (divisors_antidiagonal n) ≡ divisors n
-  unfolding DFunLike.coe Equiv.prod_comm
-  image-snd-divisors_antidiagonal =
-      rw (← map-swap-divisors_antidiagonal, Finset.map-eq-image, Finset.image-image)
-        image-fst-divisors_antidiagonal
-
-  pub map-div_right_divisors : {n : ℕ}
-      → Finset.map
-          (Embedding.mk (λ d. (d, n / d)) (Injective.fold λ _ _. congr_arg λ a. a.0))
-          (divisors n)
-        ≡ divisors_antidiagonal n
-  unfolding DFunLike.coe
-  map-div_right_divisors {n} = Finset.ext λ y.
-      (λ h. obtain (Finset.mem-map.0 h) λ a p.
-          let (hd, hn) = mem-divisors.0 p.0 in
-          mem-divisors_antidiagonal.1
-            (subst (λ z. z.0 * z.1 ≡ n × n ≢ 0) p.1 (mul-div-eq_iff_dvd.1 hd, hn)),
-        λ h.
-          let (hm, hn) = mem-divisors_antidiagonal.0 h in
-          let hz : y.0 * y.1 ≢ 0 = λ e. hn (sym hm ∙ e) in
-          let (h0, h1) = (mul-ne-zero_iff {b = y.1}).0 hz in
-          let p0 : 0 < y.0 = omega nat_arith in
-          let e3 : n / y.0 ≡ y.1 = rw (← hm) (mul-div_cancel_left y.1 p0) in
-          Finset.mem-map.1 (
-            ∣ (y.0, (mem-divisors.1 (subst (λ m. y.0 ∣ m) hm (dvd-mul_right y.0 y.1), hn),
-              ap (λ m. (y.0, m)) e3)) ∣₁))
-
-  pub map-div_left_divisors : {n : ℕ}
-      → Finset.map
-          (Embedding.mk (λ d. (n / d, d)) (Injective.fold λ _ _. congr_arg λ a. a.1))
-          (divisors n)
-        ≡ divisors_antidiagonal n
-  unfolding DFunLike.coe Embedding.trans Equiv.prod_comm
-  map-div_left_divisors =
-      Injective.unfold (Finset.map-Injective (Equiv.to_embedding (Equiv.prod_comm ℕ ℕ))) _ _ (
-        Finset.ext λ _.
-          rw (map-swap-divisors_antidiagonal, ← map-div_right_divisors, Finset.map-map) Iff.rfl)
-
-  pub sum-divisors-eq-sum-proper_divisors-add_self :
-      {n : ℕ} → ∑∈ (divisors n) (λ i. i) ≡ ∑∈ (proper_divisors n) (λ i. i) + n
-  sum-divisors-eq-sum-proper_divisors-add_self {n} =
-      or_elim (Decidable.eq-or-ne n 0) (λ e. rw (e, divisors-zero, proper_divisors-zero, add-zero))
-        λ hn.
-          rw
-            (← cons_self_proper_divisors hn, Finset.sum-cons self_not_mem-proper_divisors, add_comm)
-
-  unfoldable pub Perfectᵖ : (n : ℕ) → Ω
-  Perfectᵖ n = code_of (∑∈ (proper_divisors n) (λ i. i) ≡ n × 0 < n)
-
-  -- `n : ℕ` is perfect if and only if the sum of the proper divisors of `n` is `n` and `n` is
-  -- positive.
-  abbrev pub Perfect : (n : ℕ) → Type 0
-  Perfect n = El (Perfectᵖ n)
-
-  pub mod Perfect where
-    pub fold : {n : ℕ} (h : ∑∈ (proper_divisors n) (λ i. i) ≡ n × 0 < n) → Perfect n
-    unfolding Perfectᵖ
+  pub from mathlib.Prelude.Basic use id
+
+pub mod IsEllipticNet where
+  -- The elliptic atom Wₐ(a, b) that defines an elliptic net. Note that this is defined in terms of
+  -- truncated integer division, and hence should only be used when `a` and `b` have the same
+  -- parity.
+  unfoldable pub atom {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : ℤ → R) → ℤ → (b : ℤ) → R
+  atom W n b = W (Int.tdiv (n + b) (# 2)) * W (Int.tdiv (n - b) (# 2))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub atom_same : (W : ℤ → R) (a : ℤ) → atom W a a ≡ W a * W 𝟘
+    unfolding atom
+    atom_same W a =
+        rw (atom, ← two-mul a, Int.mul-tdiv_cancel_left a two-ne-zero, sub_self a, Int.zero-tdiv)
+
+    pub neg-atom : {W : ℤ → R} (neg : Function.Odd W) (a b : ℤ) → - atom W a b ≡ atom W b a
+    unfolding atom
+    neg-atom neg a b =
+        rw (add_comm a b, ← neg-sub a b, Int.neg-tdiv, Function.Odd.unfold neg) (sym (mul-neg _ _))
+
+    pub atom-mul-atom : {W : ℤ → R} (neg : Function.Odd W) (a b c d : ℤ)
+        → atom W a b * atom W c d ≡ atom W b a * atom W d c
+    atom-mul-atom neg a b c d = rw (← neg-atom neg a b, ← neg-atom neg c d) (sym (neg-mul-neg _ _))
+
+    pub atom-neg_left : {W : ℤ → R} (neg : Function.Odd W) (a b : ℤ) → atom W (- a) b ≡ atom W a b
+    unfolding atom
+    atom-neg_left neg a b =
+        rw (neg-add-eq-sub a b, ← neg-sub a b, ← neg-add' a b, Int.neg-tdiv,
+            Function.Odd.unfold neg, Int.neg-tdiv, Function.Odd.unfold neg)
+          (neg-mul-neg _ _ ∙ mul_comm _ _)
+
+    pub atom-neg_right : (W : ℤ → R) (a b : ℤ) → atom W a (- b) ≡ atom W a b
+    unfolding atom
+    atom-neg_right W a b = rw (← sub-eq-add-neg a b, sub-neg-eq-add a b, mul_comm {G = R})
+
+    pub atom-abs_left : {W : ℤ → R} (neg : Function.Odd W) (a b : ℤ) → atom W (∣ a ∣) b ≡ atom W a b
+    atom-abs_left neg a b =
+        or_elim (abs-choice a) (λ h. rw h refl) λ h. rw (h, atom-neg_left neg a b)
+
+    pub atom-abs_right : (W : ℤ → R) (a b : ℤ) → atom W a (∣ b ∣) ≡ atom W a b
+    atom-abs_right W a b = or_elim (abs-choice b) (λ h. rw h refl) λ h. rw (h, atom-neg_right W a b)
+
+    pub atom_even : (W : ℤ → R) (a b : ℤ) → atom W (# 2 * a) (# 2 * b) ≡ W (a + b) * W (a - b)
+    unfolding atom
+    atom_even W a b = rw (← mul-add (# 2) a b, ← mul-sub (# 2) a b,
+        Int.mul-tdiv_cancel_left (a + b) two-ne-zero, Int.mul-tdiv_cancel_left (a - b) two-ne-zero)
+
+    pub atom_odd :
+        (W : ℤ → R) (a b : ℤ) → atom W (# 2 * a + 𝟙) (# 2 * b + 𝟙) ≡ W (a + b + 𝟙) * W (a - b)
+    unfolding atom
+    atom_odd W a b = rw (p, q, Int.mul-tdiv_cancel_left (a + b + # 1) two-ne-zero,
+        Int.mul-tdiv_cancel_left (a - b) two-ne-zero)
+      where
+        p : # 2 * a + # 1 + (# 2 * b + # 1) ≡ # 2 * (a + b + # 1)
+        p = omega (nat_arith, int_arith)
+
+        q : # 2 * a + # 1 - (# 2 * b + # 1) ≡ # 2 * (a - b)
+        q = omega (nat_arith, int_arith)
+
+  pub map-atom {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      (W : ℤ → R) {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+      (f : F) (a b : ℤ)
+      → ⟦ f ⟧⟨ flF ⟩ (atom W a b) ≡ atom (⟦ f ⟧⟨ flF ⟩ ∘ W) a b
+  unfolding atom
+  map-atom W f a b = map-mul f _ _
+
+  -- The elliptic relator ERₐ(a, b, c, d) obtained by a change of variables in ER(p, q, r, s) (see
+  -- `IsEllipticNet.rel-eq` and `IsEllipticNet.atom_rel-eq`). Note that this is defined in terms of
+  -- elliptic atoms, and hence should only be used when `a`, `b`, `c`, and `d` have the same parity.
+  unfoldable pub atom_rel {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : ℤ → R) → ℤ → (b c d : ℤ) → R
+  atom_rel W n b c d = atom W n b * atom W c d - atom W n c * atom W b d + atom W n d * atom W b c
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub atom_rel_same₁₂ : (W : ℤ → R) (a b c : ℤ) → atom_rel W a a b c ≡ W a * W 𝟘 * atom W b c
+    unfolding atom_rel
+    atom_rel_same₁₂ W a b c = rw (atom_same W a, mul_comm (atom W a c), sub-add_cancel)
+
+    pub atom_rel_same₁₃ :
+        {W : ℤ → R} (neg : Function.Odd W) (a b c : ℤ) → atom_rel W a b a c ≡ W a * W 𝟘 * atom W c b
+    unfolding atom_rel
+    atom_rel_same₁₃ {W} neg a b c =
+        rw (atom_same W a, ← neg-atom neg a b, ← neg-atom neg c b) (by_ring (reify terms) tt)
+
+    pub atom_rel_same₁₄ :
+        {W : ℤ → R} (neg : Function.Odd W) (a b c : ℤ) → atom_rel W a b c a ≡ W a * W 𝟘 * atom W b c
+    unfolding atom_rel
+    atom_rel_same₁₄ {W} neg a b c =
+        rw (← neg-atom neg a c, ← neg-atom neg a b, atom_same W a) (by_ring (reify terms) tt)
+
+    pub atom_rel_same₂₃ : (W : ℤ → R) (a b c : ℤ) → atom_rel W a b b c ≡ W b * W 𝟘 * atom W a c
+    unfolding atom_rel
+    atom_rel_same₂₃ W a b c =
+        rw (atom_same W b, sub_self {G = R}, zero-add {M = R}, mul_comm {G = R} (atom W a c))
+
+    pub atom_rel_same₂₄ :
+        {W : ℤ → R} (neg : Function.Odd W) (a b c : ℤ) → atom_rel W a b c b ≡ W b * W 𝟘 * atom W c a
+    unfolding atom_rel
+    atom_rel_same₂₄ {W} neg a b c =
+        rw (← neg-atom neg b c, atom_same W b, ← neg-atom neg a c) (by_ring (reify terms) tt)
+
+    pub atom_rel_same₃₄ : (W : ℤ → R) (a b c : ℤ) → atom_rel W a b c c ≡ W c * W 𝟘 * atom W a b
+    unfolding atom_rel
+    atom_rel_same₃₄ W a b c = rw (sub-add_cancel {G = R}, atom_same W c, mul_comm {G = R})
+
+    mod _ {W : ℤ → R} (neg : Function.Odd W) (a b c d : ℤ) where
+      pub neg-atom_rel₁₂ : - atom_rel W a b c d ≡ atom_rel W b a c d
+      unfolding atom_rel
+      neg-atom_rel₁₂ = h _ _ _ _ _ _ _ (neg-atom neg a b)
+        where
+          h : (x y z t p q r : R) → - x ≡ r → - (x * y - z * t + p * q) ≡ r * y - q * p + t * z
+          h x y z t p q r e = rw (← e) (by_ring (reify terms) tt)
+
+      pub neg-atom_rel₂₃ : - atom_rel W a b c d ≡ atom_rel W a c b d
+      unfolding atom_rel
+      neg-atom_rel₂₃ = h _ _ _ _ _ _ _ (neg-atom neg b c)
+        where
+          h : (x y z t p q r : R) → - q ≡ r → - (x * y - z * t + p * q) ≡ z * t - x * y + p * r
+          h x y z t p q r e = rw (← e) (by_ring (reify terms) tt)
+
+      pub neg-atom_rel₃₄ : - atom_rel W a b c d ≡ atom_rel W a b d c
+      unfolding atom_rel
+      neg-atom_rel₃₄ = h _ _ _ _ _ _ _ (neg-atom neg c d)
+        where
+          h : (x y z t p q r : R) → - y ≡ r → - (x * y - z * t + p * q) ≡ x * r - p * q + z * t
+          h x y z t p q r e = rw (← e) (by_ring (reify terms) tt)
+
+      pub atom_rel-neg₁ : atom_rel W (- a) b c d ≡ atom_rel W a b c d
+      unfolding atom_rel
+      atom_rel-neg₁ = simp (atom-neg_left neg) refl
+
+      pub atom_rel-neg₂ : atom_rel W a (- b) c d ≡ atom_rel W a b c d
+      unfolding atom_rel
+      atom_rel-neg₂ = simp (atom-neg_left neg, atom-neg_right W) refl
+
+      pub atom_rel-neg₃ : atom_rel W a b (- c) d ≡ atom_rel W a b c d
+      unfolding atom_rel
+      atom_rel-neg₃ = simp (atom-neg_left neg, atom-neg_right W) refl
+
+    pub atom_rel-neg₄ : (W : ℤ → R) (a b c d : ℤ) → atom_rel W a b c (- d) ≡ atom_rel W a b c d
+    unfolding atom_rel
+    atom_rel-neg₄ W a b c d = simp (atom-neg_right W) refl
+
+    mod _ {W : ℤ → R} (neg : Function.Odd W) (a b c d : ℤ) where
+      pub atom_rel-neg : atom_rel W (- a) (- b) (- c) (- d) ≡ atom_rel W a b c d
+      atom_rel-neg = rw (atom_rel-neg₁ neg, atom_rel-neg₂ neg, atom_rel-neg₃ neg, atom_rel-neg₄ W)
+
+      pub atom_rel-abs₁ : atom_rel W (∣ a ∣) b c d ≡ atom_rel W a b c d
+      unfolding atom_rel
+      atom_rel-abs₁ = simp (atom-abs_left neg) refl
+
+      pub atom_rel-abs₂ : atom_rel W a (∣ b ∣) c d ≡ atom_rel W a b c d
+      unfolding atom_rel
+      atom_rel-abs₂ = rw (atom-abs_right W a b, atom-abs_left neg b d, atom-abs_left neg b c)
+
+      pub atom_rel-abs₃ : atom_rel W a b (∣ c ∣) d ≡ atom_rel W a b c d
+      unfolding atom_rel
+      atom_rel-abs₃ = rw (atom-abs_right W a c, atom-abs_left neg c d, atom-abs_right W b c)
+
+    pub atom_rel-abs₄ : (W : ℤ → R) (a b c d : ℤ) → atom_rel W a b c (∣ d ∣) ≡ atom_rel W a b c d
+    unfolding atom_rel
+    atom_rel-abs₄ W a b c d = rw (atom-abs_right W c d, atom-abs_right W b d, atom-abs_right W a d)
+
+    pub atom_rel-abs : {W : ℤ → R} (neg : Function.Odd W) (a b c d : ℤ)
+        → atom_rel W (∣ a ∣) (∣ b ∣) (∣ c ∣) (∣ d ∣) ≡ atom_rel W a b c d
+    atom_rel-abs {W} neg a b c d = rw (atom_rel-abs₁ neg a (∣ b ∣) (∣ c ∣) (∣ d ∣),
+        atom_rel-abs₂ neg a b (∣ c ∣) (∣ d ∣), atom_rel-abs₃ neg a b c (∣ d ∣),
+        atom_rel-abs₄ W a b c d)
+
+    pub atom_rel-avg-sub :
+        (W : ℤ → R) {a b c d : ℤ}
+        (parity : List.Pairwise (λ x₁ x₂. x₁ % # 2 ≡ᵖ x₂ % # 2) [ a, b, c, d ])
+        → atom_rel W
+            ((a + b + c + d) / # 2 - d)
+            ((a + b + c + d) / # 2 - c)
+            ((a + b + c + d) / # 2 - b)
+            ((a + b + c + d) / # 2 - a)
+          ≡ atom_rel W a b c d
+    unfolding atom atom_rel
+    atom_rel-avg-sub W {a} {b} {c} {d} parity =
+        let p1 = List.Pairwise.cons-cons.0 parity in
+        let p2 = List.Pairwise.cons-cons.0 p1.1.0 in
+        let p3 = List.Pairwise.cons-cons.0 p2.1.0 in
+        let hab : a % # 2 ≡ b % # 2 = out_eq p1.0 in
+        let hac : a % # 2 ≡ c % # 2 = out_eq p2.0 in
+        let had : a % # 2 ≡ d % # 2 = out_eq p3.0 in
+        main ((a + b + c + d) / # 2) (omega (nat_arith, int_arith)) (by_ring (reify terms) tt)
+          (omega (nat_arith, int_arith)) (by_ring (reify terms) tt) (omega (nat_arith, int_arith))
+          (by_ring (reify terms) tt) (omega (nat_arith, int_arith)) (by_ring (reify terms) tt)
+          (omega (nat_arith, int_arith)) (by_ring (reify terms) tt) (omega (nat_arith, int_arith))
+          (by_ring (reify terms) tt)
+      where
+        atm : {x y p q : ℤ}
+            → x + y ≡ p
+            → x - y ≡ q
+            → atom W x y ≡ W (Int.tdiv p (# 2)) * W (Int.tdiv q (# 2))
+        atm h1 h2 = ap₂ (λ u' v. W (Int.tdiv u' (# 2)) * W (Int.tdiv v (# 2))) h1 h2
+
+        main : (s : ℤ)
+            → s - d + (s - c) ≡ a + b
+            → s - d - (s - c) ≡ c - d
+            → s - b + (s - a) ≡ c + d
+            → s - b - (s - a) ≡ a - b
+            → s - d + (s - b) ≡ a + c
+            → s - d - (s - b) ≡ b - d
+            → s - c + (s - a) ≡ b + d
+            → s - c - (s - a) ≡ a - c
+            → s - d + (s - a) ≡ b + c
+            → s - d - (s - a) ≡ a - d
+            → s - c + (s - b) ≡ a + d
+            → s - c - (s - b) ≡ b - c
+            → atom_rel W (s - d) (s - c) (s - b) (s - a) ≡ atom_rel W a b c d
+        main s e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 =
+            let h : atom W (s - d) (s - c) * atom W (s - b) (s - a)
+                  - atom W (s - d) (s - b) * atom W (s - c) (s - a)
+                  + atom W (s - d) (s - a) * atom W (s - c) (s - b)
+                ≡ atom W a b * atom W c d - atom W a c * atom W b d + atom W a d * atom W b c =
+              rw (atm e1 e2, atm e3 e4, atm e5 e6, atm e7 e8, atm e9 e10, atm e11 e12,
+                  atm {x = a} {y = b} refl refl, atm {x = c} {y = d} refl refl,
+                  atm {x = a} {y = c} refl refl, atm {x = b} {y = d} refl refl,
+                  atm {x = a} {y = d} refl refl, atm {x = b} {y = c} refl refl)
+                (by_ring (reify terms) tt) in
+            h
+
+    -- The even elliptic relator ERₐ(2 * m + 2, 2 * m - 2, 2, 0) for all `m ∈ ℤ`.
+    pub atom_rel_even : (W : ℤ → R) (m : ℤ)
+        → atom_rel W (# 2 * m + # 2) (# 2 * m - # 2) (# 2) 𝟘
+          ≡ W (# 2 * m) * W (# 2) * W 𝟙 ^ₙ 2
+            - W (m - 𝟙) ^ₙ 2 * W m * W (m + # 2)
+            + W (m - # 2) * W m * W (m + 𝟙) ^ₙ 2
+    atom_rel_even W m =
+        unfold atom_rel in
+        rw (a (# 2 * m) (# 2) (omega int_arith), a (# 1) (# 1) (omega int_arith),
+            a (m + # 2) m (omega int_arith), a (m - # 1) (m - # 1) (omega int_arith),
+            a (m + # 1) (m + # 1) (omega int_arith), a m (m - # 2) (omega int_arith))
+          (by_ring (reify terms) tt)
+      where
+        a : (p q : ℤ) {n b : ℤ} → n + b ≡ # 2 * p × n - b ≡ # 2 * q → atom W n b ≡ W p * W q
+        a p q h =
+            unfold atom in
+            rw (h.0, h.1, Int.mul-tdiv_cancel_left p (omega int_arith),
+              Int.mul-tdiv_cancel_left q (omega int_arith))
+
+    -- The odd elliptic relator ERₐ(2 * m + 2, 2 * m, 2, 0) for all `m ∈ ℤ`.
+    pub atom_rel_odd : (W : ℤ → R) (m : ℤ)
+        → atom_rel W (# 2 * m + # 2) (# 2 * m) (# 2) 𝟘
+          ≡ W (# 2 * m + 𝟙) * W 𝟙 ^ₙ 3 - W (m + # 2) * W m ^ₙ 3 + W (m - 𝟙) * W (m + 𝟙) ^ₙ 3
+    atom_rel_odd W m =
+        unfold atom_rel in
+        rw (a (# 2 * m + # 1) (# 1) (omega int_arith), a (# 1) (# 1) (omega int_arith),
+            a (m + # 2) m (omega int_arith), a m m (omega int_arith),
+            a (m + # 1) (m + # 1) (omega int_arith), a (m + # 1) (m - # 1) (omega int_arith))
+          (by_ring (reify terms) tt)
+      where
+        a : (p q : ℤ) {n b : ℤ}
+            → n + b ≡ p * # 2 × n - b ≡ q * # 2 × ¬ Path ℤ (# 2) (# 0)
+            → atom W n b ≡ W p * W q
+        a p q h = unfold atom in rw (h.0, h.1, Int.mul-tdiv_cancel p h.2, Int.mul-tdiv_cancel q h.2)
+
+  pub map-atom_rel {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      (W : ℤ → R) {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+      (f : F) (a b c d : ℤ)
+      → ⟦ f ⟧⟨ flF ⟩ (atom_rel W a b c d) ≡ atom_rel (⟦ f ⟧⟨ flF ⟩ ∘ W) a b c d
+  unfolding atom_rel
+  map-atom_rel W f a b c d = simp (map-add f, map-sub f, map-mul f, map-atom W f) refl
+
+  -- The elliptic relator ER(p, q, r, s) that defines an elliptic net.
+  unfoldable pub rel {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (W : ℤ → R) (p q r s : ℤ) → R
+  rel W p q r s =
+      W (p + q + s) * W (p - q) * W (r + s) * W r
+      - W (p + r + s) * W (p - r) * W (q + s) * W q
+      + W (q + r + s) * W (q - r) * W (p + s) * W p
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub rel-eq : (W : ℤ → R) (p q r s : ℤ)
+        → rel W p q r s ≡ atom_rel W (# 2 * p + s) (# 2 * q + s) (# 2 * r + s) s
+    unfolding atom_rel rel
+    rel-eq W p q r s = rw (k₁ p q, k₂ r, k₁ p r, k₂ q, k₂ p, k₁ q r) (by_ring (reify terms) tt)
+      where
+        h : (z y : ℤ) → z ≡ # 2 * y → W (Int.tdiv z (# 2)) ≡ W y
+        h z y e = ap W (rw e (Int.mul-tdiv_cancel_left y two-ne-zero))
+
+        k₁ : (x y : ℤ) → atom W (# 2 * x + s) (# 2 * y + s) ≡ W (x + y + s) * W (x - y)
+        k₁ x y =
+            unfold atom in
+            ap₂ ◌*◌ (h (# 2 * x + s + (# 2 * y + s)) (x + y + s) (by_ring (reify terms) tt))
+              (h (# 2 * x + s - (# 2 * y + s)) (x - y) (by_ring (reify terms) tt))
+
+        k₂ : (x : ℤ) → atom W (# 2 * x + s) s ≡ W (x + s) * W x
+        k₂ x =
+            unfold atom in
+            ap₂ ◌*◌ (h (# 2 * x + s + s) (x + s) (by_ring (reify terms) tt))
+              (h (# 2 * x + s - s) x (by_ring (reify terms) tt))
+
+    pub atom_rel-two-mul : (W : ℤ → R) (a b c d : ℤ)
+        → atom_rel W (# 2 * a) (# 2 * b) (# 2 * c) (# 2 * d)
+          ≡ rel W (a - d) (b - d) (c - d) (# 2 * d)
+    atom_rel-two-mul W a b c d = simp (rel-eq W, mul-sub {α = ℤ}, sub-add_cancel {G = ℤ}) refl
+
+    pub atom_rel-eq :
+        (W : ℤ → R) {a b c d : ℤ}
+        (parity : List.Pairwise (λ x₁ x₂. x₁ % # 2 ≡ᵖ x₂ % # 2) [ a, b, c, d ])
+        → atom_rel W a b c d ≡ rel W ((a - d) / # 2) ((b - d) / # 2) ((c - d) / # 2) d
+    atom_rel-eq W {a} {b} {c} {d} p =
+        let q = (List.Pairwise.cons-cons.0 p).1 in
+        rw (rel-eq, h a (List.Pairwise.cons-cons.0 q.0).1.0,
+          h b (List.Pairwise.cons-cons.0 q.1).1.0, h c (List.Pairwise.cons-cons.0 q.1).1.1)
+      where
+        h : (x : ℤ)
+            → List.Pairwise (λ s t. s % # 2 ≡ᵖ t % # 2) [ x, d ]
+            → # 2 * ((x - d) / # 2) + d ≡ x
+        h x e = let f = out_eq (List.Pairwise.cons-cons.0 e).0 in omega (nat_arith, int_arith)
+
+    pub rel-neg : {W : ℤ → R} (neg : Function.Odd W) (p q r s : ℤ)
+        → rel W (- p) (- q) (- r) (- s) ≡ rel W p q r s
+    rel-neg {W} neg p q r s =
+        simp (rel-eq W, mul-neg {α = ℤ}, ← neg-add {α = ℤ}, atom_rel-neg {R = R} neg) refl
+
+    -- The even elliptic relator ER(m + 1, m - 1, 1, 0) for all `m ∈ ℤ`.
+    pub rel_even : (W : ℤ → R) (m : ℤ)
+        → rel W (m + 𝟙) (m - 𝟙) 𝟙 𝟘
+          ≡ W (# 2 * m) * W (# 2) * W 𝟙 ^ₙ 2
+            - W (m - 𝟙) ^ₙ 2 * W m * W (m + # 2)
+            + W (m - # 2) * W m * W (m + 𝟙) ^ₙ 2
+    unfolding rel
+    rel_even W m =
+        let h : m + # 1 + (m - # 1) ≡ # 2 * m
+            × m + # 1 - (m - # 1) ≡ # 2
+            × m + # 1 + # 1 ≡ m + # 2
+            × m - # 1 - # 1 ≡ m - # 2 =
+          omega (nat_arith, int_arith) in
+        simp (add-zero {M = ℤ}, add-sub_cancel_right {G = ℤ}, sub-add_cancel {G = ℤ}, h.0, h.1, h.2,
+            h.3)
+          (by_ring (reify terms) tt)
+
+    -- The odd elliptic relator ER(m + 1, m, 1, 0) for all `m ∈ ℤ`.
+    pub rel_odd : (W : ℤ → R) (m : ℤ)
+        → rel W (m + 𝟙) m 𝟙 𝟘
+          ≡ W (# 2 * m + 𝟙) * W 𝟙 ^ₙ 3 - W (m + # 2) * W m ^ₙ 3 + W (m - 𝟙) * W (m + 𝟙) ^ₙ 3
+    unfolding rel
+    rel_odd W m =
+        let h : m + # 1 + m ≡ # 2 * m + # 1 × m + # 1 - m ≡ # 1 × m + # 1 + # 1 ≡ m + # 2 =
+          omega (nat_arith, int_arith) in
+        simp (add-zero {M = ℤ}, add-sub_cancel_right {G = ℤ}, h.0, h.1, h.2)
+          (by_ring (reify terms) tt)
+
+  pub map-rel {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      (W : ℤ → R) {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+      (f : F) (p q r s : ℤ)
+      → ⟦ f ⟧⟨ flF ⟩ (rel W p q r s) ≡ rel (⟦ f ⟧⟨ flF ⟩ ∘ W) p q r s
+  unfolding rel
+  map-rel W f p q r s = simp (map-add f, map-sub f, map-mul f) refl
+
+mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : ℤ → R) where
+  unfoldable pub IsEllipticNetᵖ : Ω
+  IsEllipticNetᵖ = code_of ((p q r s : ℤ) → IsEllipticNet.rel W p q r s ≡ 𝟘)
+
+  -- The proposition that a sequence indexed by `ℤ` is an elliptic net.
+  abbrev pub IsEllipticNet : Type 0
+  IsEllipticNet = El IsEllipticNetᵖ
+
+  unfoldable pub IsEllipticSequenceᵖ : Ω
+  IsEllipticSequenceᵖ = code_of ((p q r : ℤ) → IsEllipticNet.rel W p q r (# 0) ≡ 𝟘)
+
+  -- The proposition that a sequence indexed by `ℤ` is an elliptic sequence.
+  abbrev pub IsEllipticSequence : Type 0
+  IsEllipticSequence = El IsEllipticSequenceᵖ
+
+  unfoldable pub IsEllipticDvdSequenceᵖ : Ω
+  IsEllipticDvdSequenceᵖ = code_of (IsEllipticSequence × IsDvdSequence W)
+
+  -- The proposition that a sequence indexed by `ℤ` is an EDS.
+  abbrev pub IsEllipticDvdSequence : Type 0
+  IsEllipticDvdSequence = El IsEllipticDvdSequenceᵖ
+
+pub mod IsEllipticSequence where
+  pub fold {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : ℤ → R}
+      (h : (p q r : ℤ) → IsEllipticNet.rel W p q r 𝟘 ≡ 𝟘)
+      → IsEllipticSequence W
+  unfolding IsEllipticSequenceᵖ
+  fold h = enc h
+
+pub mod IsEllipticDvdSequence where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : ℤ → R} where
+    pub fold : (h : IsEllipticSequence W × IsDvdSequence W) → IsEllipticDvdSequence W
+    unfolding IsEllipticDvdSequenceᵖ
     fold h = enc h
 
-    pub «unfold» : {n : ℕ} (h : Perfect n) → ∑∈ (proper_divisors n) (λ i. i) ≡ n × 0 < n
-    unfolding Perfectᵖ
+    pub «unfold» : (h : IsEllipticDvdSequence W) → IsEllipticSequence W × IsDvdSequence W
+    unfolding IsEllipticDvdSequenceᵖ
+    «unfold» h = out_and h
+
+pub mod IsEllipticNet where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : ℤ → R} where
+    pub «unfold» : (h : IsEllipticNet W) (p q r s : ℤ) → rel W p q r s ≡ 𝟘
+    unfolding IsEllipticNetᵖ
     «unfold» h = dec h
 
-    pub iff_sum-proper_divisors :
-        {n : ℕ} (h : 0 < n) → Perfect n ↔ ∑∈ (proper_divisors n) (λ i. i) ≡ n
-    iff_sum-proper_divisors h = (λ p. («unfold» p).0, λ e. fold (e, h))
+    pub is_elliptic_sequence : (h : IsEllipticNet W) → IsEllipticSequence W
+    is_elliptic_sequence h = IsEllipticSequence.fold λ p q r. «unfold» h p q r (# 0)
 
-    pub iff_sum-divisors-eq-two-mul :
-        {n : ℕ} (h : 0 < n) → Perfect n ↔ ∑∈ (divisors n) (λ i. i) ≡ 2 * n
-    iff_sum-divisors-eq-two-mul {n} h = Iff.trans (iff_sum-proper_divisors h) (
-        rw (sum-divisors-eq-sum-proper_divisors-add_self, two-mul n) (ap (◌+ n),
-            add_right_cancel
-              ⦃rcaG = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
-                ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄))
+    pub fold : (h : (p q r s : ℤ) → rel W p q r s ≡ 𝟘) → IsEllipticNet W
+    unfolding IsEllipticNetᵖ
+    fold h = enc h
 
-  pub mem-divisors-Prime-pow :
-      {p : ℕ} (pp : Prime p) (k : ℕ) {x : ℕ} → x ∈ divisors (p ^ k) ↔ ∃ λ (j : ℕ). j ≤ k × x ≡ p ^ j
-  mem-divisors-Prime-pow pp k = (λ h. (dvd-Prime-pow pp).0 (mem-divisors.0 h).0,
-      λ h. mem-divisors.1 ((dvd-Prime-pow pp).1 h, ne_of_gt (pow-pos (Prime-pos pp) k)))
+  pub id : IsEllipticNet Root.id
+  id = fold λ p q r s. unfold rel in by_ring (reify terms) tt
 
-  pub mod Prime where
-    pub divisors : {p : ℕ} (pp : Prime p) → Nat.divisors p ≡ ｛ 1 ， p ｝ᶠ
-    divisors pp = Finset.ext λ a.
-        (λ h.
-            or_elim ((dvd-Prime pp).0 (mem-divisors.0 h).0) (λ e. Finset.mem-insert.1 (or_inl e))
-              λ e. Finset.mem-insert.1 (or_inr (Finset.mem-singleton.1 e)),
-          λ h.
-            mem-divisors.1
-              ((dvd-Prime pp).1
-                  (or_elim (Finset.mem-insert.0 h) or_inl λ m. or_inr (Finset.mem-singleton.0 m)),
-                ne-zero pp))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub smul : ⦃rR : CommRing R⦄ {W : ℤ → R} (h : IsEllipticNet W) (x : R) → IsEllipticNet (x • W)
+    unfolding rel
+    smul {W} h x = fold λ p q r s.
+        let g : rel (x • W) p q r s ≡ x ^ₙ 4 * rel W p q r s =
+          simp (smul-eq-mul {α = R}) (by_ring (reify terms) tt) in
+        g ∙ rw («unfold» h p q r s) (mul-zero _)
 
-    pub proper_divisors : {p : ℕ} (pp : Prime p) → Nat.proper_divisors p ≡ ｛ 1 ｝ᶠ
-    proper_divisors {p} pp = rw (← Finset.erase-insert self_not_mem-proper_divisors,
-        insert_self_proper_divisors (ne-zero pp), divisors pp, Finset.pair_comm 1 p,
-        Finset.erase-insert λ c. ne-one pp (Finset.mem-singleton.0 c))
+    pub comp {κ μ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ {F : Type μ} ⦃cF : Coded F⦄
+        ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄ {W : ℤ → R} (h : IsEllipticNet W) (f : F)
+        → IsEllipticNet (⟦ f ⟧⟨ flF ⟩ ∘ W)
+    comp ⦃flF⦄ {W} h f = fold λ p q r s.
+        sym (map-rel W f p q r s) ∙ ap (λ t. ⟦ f ⟧⟨ flF ⟩ t) («unfold» h p q r s) ∙ map-zero f
 
-  pub divisors-Prime-pow : {p : ℕ} (pp : Prime p) (k : ℕ)
-      → divisors (p ^ k)
-        ≡ Finset.map
-            (Embedding.mk (p ^◌) (pow_right_Injective (Prime.two-le pp)))
-            (Finset.range (k + 1))
-  unfolding DFunLike.coe
-  divisors-Prime-pow pp k = Finset.ext λ a.
-      (λ h. Finset.mem-map.1 (
-          ∥∥₁_map ((mem-divisors-Prime-pow pp k).0 h)
-            λ q. (q.0, (Finset.mem-range.1 (omega nat_arith), sym q.1.1))),
-        λ h. (mem-divisors-Prime-pow pp k).1 (
-          ∥∥₁_map (Finset.mem-map.0 h)
-            λ q. (q.0, (let r = Finset.mem-range.0 q.1.0 in omega nat_arith, sym q.1.1))))
+pub mod IsEllipticSequence where
+  pub id : IsEllipticSequence Root.id
+  id = search (IsEllipticNet.id, IsEllipticNet.is_elliptic_sequence)
 
-  pub divisors-Injective : Injective divisors
-  divisors-Injective =
-      LeftInverse.injective {g = λ s. Finset.sup s id} (in_all λ n. in_eq (sup-divisors-id n))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : ℤ → R}
+      (h : IsEllipticSequence W) where
+    pub «unfold» : (p q r : ℤ) → IsEllipticNet.rel W p q r 𝟘 ≡ 𝟘
+    unfolding IsEllipticSequenceᵖ
+    «unfold» = dec h
 
-  pub divisors_inj : {a b : ℕ} → divisors a ≡ divisors b ↔ a ≡ b
-  divisors_inj = Injective.eq_iff divisors-Injective
+    pub smul : (x : R) → IsEllipticSequence (x • W)
+    unfolding IsEllipticNet.rel
+    smul x = fold λ p q r.
+        let g : IsEllipticNet.rel (x • W) p q r (# 0) ≡ x ^ₙ 4 * IsEllipticNet.rel W p q r (# 0) =
+          simp (smul-eq-mul {α = R}) (by_ring (reify terms) tt) in
+        g ∙ rw («unfold» p q r) (mul-zero _)
 
-  pub eq-proper_divisors_of_subset_of_sum-eq-sum :
-      {n : ℕ} {s : Finset ℕ} (hsub : s ⊆ proper_divisors n)
-      → ∑∈ s (λ x. x) ≡ ∑∈ (proper_divisors n) (λ x. x)
-      → s ≡ proper_divisors n
-  eq-proper_divisors_of_subset_of_sum-eq-sum {s} hsub h = Finset.Subset.antisymm hsub (
-      Finset.sdiff-eq-empty_iff_subset.0 (
-        suppose_not λ ne.
-          hlp _ _
-            (ne_of_lt (
-              rw Finset.sum-const-zero at (
-                Finset.sum-lt-sum_of_Nonempty
-                  ⦃alsmM = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℕ
-                    ⦃lcaN = AddLeftCancelMonoid.to_is_left_cancel_add⦄⦄
-                  (Finset.Nonempty.iff_ne-empty.1 ne)
-                  λ x hx. pos_of_mem-proper_divisors ((Finset.mem-sdiff {t = s}).0 hx).0)))
-            (Finset.sum-sdiff hsub ∙ sym h)))
-    where
-      hlp : (a b : ℕ) → 0 ≢ a → a + b ≡ b → ⊥
-      hlp a b l e = omega (nat_arith, l, e)
+  pub comp {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+      {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄ {W : ℤ → R}
+      (h : IsEllipticSequence W) (f : F)
+      → IsEllipticSequence (⟦ f ⟧⟨ flF ⟩ ∘ W)
+  comp {W} h f = fold λ p q r. rw (← IsEllipticNet.map-rel W f, «unfold» h p q r, map-zero f)
 
-  pub sum-proper_divisors-dvd : {n : ℕ} (h : ∑∈ (proper_divisors n) (λ x. x) ∣ n)
-      → ∑∈ (proper_divisors n) (λ x. x) ≡ 1 ∨₁ ∑∈ (proper_divisors n) (λ x. x) ≡ n
-  unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
-      Multiset.zero
-  sum-proper_divisors-dvd {n = zero} h = or_inr (rw proper_divisors-zero refl)
-  sum-proper_divisors-dvd {n = suc zero} h =
-      absurd (Root.one-ne-zero (zero-dvd_iff.0 (rw proper_divisors-one at h)))
-  sum-proper_divisors-dvd {n = suc (suc m)} h =
-      by_em (∑∈ (proper_divisors (suc (suc m))) (λ x. x) ≡ suc (suc m)) or_inr λ ne. or_inl (sym (
-        Finset.mem-singleton.0 (
-          subst (◌∈◌ {α = ℕ} 1)
-            (sym (
-              eq-proper_divisors_of_subset_of_sum-eq-sum
-                (Finset.singleton-subset_iff.1
-                  (mem-proper_divisors.1 (h, lt_of_le_of_ne (le_of_dvd (succ-pos _) h) ne)))
-                (Finset.sum-singleton (λ x. x) _)))
-            (mem-proper_divisors.1 (one-dvd (suc (suc m)), succ-lt-succ (succ-pos m))))))
+pub mod IsEllipticDvdSequence where
+  -- The identity sequence is an EDS.
+  pub id : IsEllipticDvdSequence Root.id
+  id = fold (IsEllipticSequence.id, IsDvdSequence.id ℤ)
 
-  pub mod Prime where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub sum-proper_divisors : ⦃mα : AddCommMonoid α⦄ {p : ℕ} {f : ℕ → α} (h : Prime p)
-          → ∑∈ (Nat.proper_divisors p) f ≡ f 1
-      sum-proper_divisors {f} h = rw (proper_divisors h) (Finset.sum-singleton f 1)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub smul : ⦃rR : CommRing R⦄ {W : ℤ → R} (h : IsEllipticDvdSequence W) (x : R)
+        → IsEllipticDvdSequence (x • W)
+    smul h x = fold (IsEllipticSequence.smul («unfold» h).0 x, IsDvdSequence.smul x («unfold» h).1)
 
-      pub prod-proper_divisors :
-          ⦃mα : CommMonoid α⦄ {p : ℕ} {f : ℕ → α} (h : Prime p) → ∏∈ (Nat.proper_divisors p) f ≡ f 1
-      prod-proper_divisors h = simp (proper_divisors, Finset.prod-singleton)
+    pub comp {κ μ} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ {F : Type μ} ⦃cF : Coded F⦄
+        ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄ {W : ℤ → R} (h : IsEllipticDvdSequence W)
+        (f : F)
+        → IsEllipticDvdSequence (⟦ f ⟧⟨ flF ⟩ ∘ W)
+    comp h f = fold (IsEllipticSequence.comp («unfold» h).0 f,
+        IsDvdSequence.comp («unfold» h).1 (IsDvdSequence.fold λ a b. map-dvd f))
 
-      pub sum-divisors : ⦃mα : AddCommMonoid α⦄ {p : ℕ} {f : ℕ → α} (h : Prime p)
-          → ∑∈ (Nat.divisors p) f ≡ f p + f 1
-      sum-divisors h = rw (← cons_self_proper_divisors (ne-zero h),
-          Finset.sum-cons self_not_mem-proper_divisors, sum-proper_divisors h)
+pub pre_norm_eds'-decreasing_add-four :
+    (n : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 4) (suc (suc (suc (suc (suc n)))))
+pre_norm_eds'-decreasing_add-four n = omega nat_arith
 
-      pub prod-divisors :
-          ⦃mα : CommMonoid α⦄ {p : ℕ} {f : ℕ → α} (h : Prime p) → ∏∈ (Nat.divisors p) f ≡ f p * f 1
-      prod-divisors h = rw (← cons_self_proper_divisors (ne-zero h),
-          Finset.prod-cons self_not_mem-proper_divisors, prod-proper_divisors h)
+pub pre_norm_eds'-decreasing_add-two :
+    (n : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 2) (suc (suc (suc (suc (suc n)))))
+pre_norm_eds'-decreasing_add-two n = omega nat_arith
 
-  pub proper_divisors-eq-singleton-one_iff_Prime : {n : ℕ} → proper_divisors n ≡ ｛ 1 ｝ᶠ ↔ Prime n
-  proper_divisors-eq-singleton-one_iff_Prime =
-      (λ h.
-          Prime.def_lt.1
-            (succ-le_iff.1 (one-mem-proper_divisors_iff_one-lt.0
-                  (rw h (Finset.mem-singleton.1 refl))),
-              λ m hm hd. Finset.mem-singleton.0 (rw h at (mem-proper_divisors.1 (hd, hm)))),
-        Prime.proper_divisors)
+pub pre_norm_eds'-decreasing_add-one :
+    (n : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 1) (suc (suc (suc (suc (suc n)))))
+pre_norm_eds'-decreasing_add-one n = omega nat_arith
 
-  pub sum-proper_divisors-eq-one_iff_Prime : {n : ℕ} → ∑∈ (proper_divisors n) (λ x. x) ≡ 1 ↔ Prime n
-  sum-proper_divisors-eq-one_iff_Prime {n = zero} =
-      simp (proper_divisors-zero, Finset.sum-empty, ↔-false zero-ne-one, ↔-false not-Prime-zero)
-        Iff.rfl
-  sum-proper_divisors-eq-one_iff_Prime {n = suc zero} =
-      simp (proper_divisors-one, Finset.sum-empty, ↔-false zero-ne-one, ↔-false not-Prime-one)
-        Iff.rfl
-  sum-proper_divisors-eq-one_iff_Prime {n = suc (suc n')} =
-      simp (← proper_divisors-eq-singleton-one_iff_Prime)
-        (λ h. eq_comm.1 (
-            eq-proper_divisors_of_subset_of_sum-eq-sum
-              (Finset.singleton-subset_iff.1 (one-mem-proper_divisors_iff_one-lt.1 (succ-lt-succ
-                  (succ-pos n'))))
-              (Finset.sum-singleton _ 1 ∙ sym h)),
-          λ h. rw h (Finset.sum-singleton (λ x. x) 1))
+pub pre_norm_eds'-decreasing_add-three :
+    (n : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 3) (suc (suc (suc (suc (suc n)))))
+pre_norm_eds'-decreasing_add-three n = omega nat_arith
 
-  mod _ {p : ℕ} (pp : Prime p) (k : ℕ) where
-    pub mem-proper_divisors-Prime-pow :
-        {x : ℕ} → x ∈ proper_divisors (p ^ k) ↔ ∃₂ λ (j : ℕ) (_ : j < k). x ≡ p ^ j
-    mem-proper_divisors-Prime-pow = Iff.trans mem-proper_divisors (
-        simp (dvd-Prime-pow pp)
-          (λ (left, hlt). obtain left λ j (_, right).
-              rw right
-                let hlt' = rw right at hlt in
-                  witness₂ j ((pow-lt-pow_iff_right (Prime.one-lt pp)).0 hlt') refl,
-            λ a. obtain₂ a λ j hjk h.
-              rw h (∣ (j, (le_of_lt hjk, refl)) ∣₁, pow-lt-pow_of_lt (Prime.one-lt pp) hjk)))
+pub pre_norm_eds'-div-two-add-five-lt : (n : ℕ) (hn : ¬ Even n) → n / 2 + 5 < n + 5
+pre_norm_eds'-div-two-add-five-lt n hn =
+    by_cases_on (in_not hn & enc_iff (Nat.Even.iff {n = n})) (reify atomₛ) (omega only nat_arith)
 
-    pub proper_divisors-Prime-pow :
-        proper_divisors (p ^ k)
-        ≡ Finset.map (Embedding.mk (p ^◌) (pow_right_Injective (Prime.two-le pp))) (Finset.range k)
-    unfolding DFunLike.coe
-    proper_divisors-Prime-pow = Finset.ext λ a.
-        (λ h. obtain ((mem-proper_divisors-Prime-pow).0 h) λ j hj.
-            obtain hj λ hjk hx. Finset.mem-map.1 (∣ (j, (Finset.mem-range.1 hjk, sym hx)) ∣₁),
-          λ h. obtain (Finset.mem-map.0 h) λ j hj.
-            (mem-proper_divisors-Prime-pow).1 (∣ (j, ∣ (Finset.mem-range.0 hj.0, sym hj.1) ∣₁) ∣₁))
+mod _ (n : ℕ) (this : n / 2 + 5 < n + 5) where
+  pub pre_norm_eds'-decreasing_add-two-Odd :
+      InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 2) (suc (suc (suc (suc (suc n)))))
+  pre_norm_eds'-decreasing_add-two-Odd = omega nat_arith
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub prod-proper_divisors-Prime-pow : ⦃mα : CommMonoid α⦄ {k p : ℕ} {f : ℕ → α} (h : Prime p)
-        → ∏∈ (proper_divisors (p ^ k)) f ≡ ∏∈ (Finset.range k) λ x. f (p ^ x)
-    unfolding DFunLike.coe
-    prod-proper_divisors-Prime-pow {k} {f} h =
-        Finset.prod_congr (proper_divisors-Prime-pow h k) (λ x _. refl)
-        ∙ Finset.prod-map (Finset.range k) _ f
+  pub pre_norm_eds'-decreasing_add-three-Odd :
+      InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 3) (suc (suc (suc (suc (suc n)))))
+  pre_norm_eds'-decreasing_add-three-Odd = omega nat_arith
 
-    mod _ ⦃mα : AddCommMonoid α⦄ {k p : ℕ} {f : ℕ → α} (h : Prime p) where
-      pub sum-proper_divisors-Prime-nsmul :
-          ∑∈ (proper_divisors (p ^ k)) f ≡ ∑∈ (Finset.range k) λ x. f (p ^ x)
-      unfolding DFunLike.coe
-      sum-proper_divisors-Prime-nsmul =
-          Finset.sum_congr (proper_divisors-Prime-pow h k) (λ x _. refl)
-          ∙ Finset.sum-map (Finset.range k) _ f
+  pub pre_norm_eds'-decreasing_add-five-Odd :
+      InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 5) (suc (suc (suc (suc (suc n)))))
+  pre_norm_eds'-decreasing_add-five-Odd = this
 
-      pub sum-divisors-Prime-pow :
-          ∑∈ (divisors (p ^ k)) f ≡ ∑∈ (Finset.range (k + 1)) λ x. f (p ^ x)
-      unfolding DFunLike.coe
-      sum-divisors-Prime-pow = rw (divisors-Prime-pow h k, Finset.sum-map)
+  pub pre_norm_eds'-decreasing_add-one-Odd :
+      InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 1) (suc (suc (suc (suc (suc n)))))
+  pre_norm_eds'-decreasing_add-one-Odd = omega nat_arith
 
-    pub prod-divisors-Prime-pow : ⦃mα : CommMonoid α⦄ {k p : ℕ} {f : ℕ → α} (h : Prime p)
-        → ∏∈ (divisors (p ^ k)) f ≡ ∏∈ (Finset.range (k + 1)) λ x. f (p ^ x)
-    unfolding DFunLike.coe
-    prod-divisors-Prime-pow {k} h = rw (divisors-Prime-pow h k, Finset.prod-map)
+  pub pre_norm_eds'-decreasing_add-four-Odd :
+      InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 4) (suc (suc (suc (suc (suc n)))))
+  pre_norm_eds'-decreasing_add-four-Odd = omega nat_arith
 
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub sum-divisors_antidiagonal : ⦃mM : AddCommMonoid M⦄ (f : ℕ → ℕ → M) {n : ℕ}
-        → ∑∈ (divisors_antidiagonal n) (λ i. f i.0 i.1) ≡ ∑∈ (divisors n) λ i. f i (n / i)
-    unfolding DFunLike.coe
-    sum-divisors_antidiagonal f = rw (← map-div_right_divisors, Finset.sum-map)
+mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (b c d : R) where
+  abbrev pub pre_norm_eds'-step : (a : ℕ) → ((y : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) y a → R) → R
+  pre_norm_eds'-step zero _ = 𝟘
+  pre_norm_eds'-step (suc zero) _ = 𝟙
+  pre_norm_eds'-step (suc (suc zero)) _ = 𝟙
+  pre_norm_eds'-step (suc (suc (suc zero))) _ = c
+  pre_norm_eds'-step (suc (suc (suc (suc zero)))) _ = d
+  pre_norm_eds'-step (suc (suc (suc (suc (suc n))))) ih =
+      let m : ℕ = n / 2 in
+      dite (Evenᵖ n)
+        (λ _.
+          ih (m + 4) (pre_norm_eds'-decreasing_add-four n)
+            * ih (m + 2) (pre_norm_eds'-decreasing_add-two n) ^ₙ 3
+            * dite (Evenᵖ m) (λ _. b) (λ _. 𝟙)
+          - ih (m + 1) (pre_norm_eds'-decreasing_add-one n)
+            * ih (m + 3) (pre_norm_eds'-decreasing_add-three n) ^ₙ 3
+            * dite (Evenᵖ m) (λ _. 𝟙) λ _. b)
+        λ hn.
+          let this : m + 5 < n + 5 = pre_norm_eds'-div-two-add-five-lt n (out_not hn) in
+          ih (m + 2) (pre_norm_eds'-decreasing_add-two-Odd n this) ^ₙ 2
+            * ih (m + 3) (pre_norm_eds'-decreasing_add-three-Odd n this)
+            * ih (m + 5) (pre_norm_eds'-decreasing_add-five-Odd n this)
+          - ih (m + 1) (pre_norm_eds'-decreasing_add-one-Odd n this)
+            * ih (m + 3) (pre_norm_eds'-decreasing_add-three-Odd n this)
+            * ih (m + 4) (pre_norm_eds'-decreasing_add-four-Odd n this) ^ₙ 2
 
-    pub prod-divisors_antidiagonal : ⦃mM : CommMonoid M⦄ (f : ℕ → ℕ → M) {n : ℕ}
-        → ∏∈ (divisors_antidiagonal n) (λ i. f i.0 i.1) ≡ ∏∈ (divisors n) λ i. f i (n / i)
-    unfolding DFunLike.coe
-    prod-divisors_antidiagonal f = rw (← map-div_right_divisors, Finset.prod-map) refl
+  -- The auxiliary sequence for a normalized EDS `W : ℕ → R`, with initial values
+  -- W(0) = 0, W(1) = 1, W(2) = 1, W(3) = c, and W(4) = d and extra parameter `b`.
+  unfoldable pub pre_norm_eds' : ℕ → R
+  pre_norm_eds' n = WellFounded.Nat.fix (λ x. x) pre_norm_eds'-step n
 
-    pub sum-divisors_antidiagonal' : ⦃mM : AddCommMonoid M⦄ (f : ℕ → ℕ → M) {n : ℕ}
-        → ∑∈ (divisors_antidiagonal n) (λ i. f i.0 i.1) ≡ ∑∈ (divisors n) λ i. f (n / i) i
-    unfolding DFunLike.coe Equiv.prod_comm
-    sum-divisors_antidiagonal' f =
-        rw (← map-swap-divisors_antidiagonal, Finset.sum-map)
-          (sum-divisors_antidiagonal λ i j. f j i)
-
-    pub prod-divisors_antidiagonal' : ⦃mM : CommMonoid M⦄ (f : ℕ → ℕ → M) {n : ℕ}
-        → ∏∈ (divisors_antidiagonal n) (λ i. f i.0 i.1) ≡ ∏∈ (divisors n) λ i. f (n / i) i
-    unfolding DFunLike.coe Equiv.prod_comm
-    prod-divisors_antidiagonal' f =
-        rw (← map-swap-divisors_antidiagonal, Finset.prod-map)
-          (prod-divisors_antidiagonal λ i j. f j i)
-
-  -- The factors of `n` are the prime divisors
-  pub prime_factors-eq_to_filter-divisors-Prime :
-      (n : ℕ) → prime_factors n ≡ Finset.filter (λ p. Primeᵖ p) (divisors n)
-  prime_factors-eq_to_filter-divisors-Prime n = Finset.ext λ p.
-      (λ h. let (a, b) = mem-prime_factors.0 h in Finset.mem-filter.1 (mem-divisors.1 b, a),
-        λ h. let (a, b) = Finset.mem-filter.0 h in mem-prime_factors.1 (b, mem-divisors.0 a))
-
-  pub prime_factors-filter-dvd_of_dvd : {m n : ℕ} (hn : n ≢ 0) (hmn : m ∣ n)
-      → Finset.filter (◌∣ᵖ m) (prime_factors n) ≡ prime_factors m
-  prime_factors-filter-dvd_of_dvd {m} {n} hn hmn = rw (prime_factors-eq_to_filter-divisors-Prime n,
-      Finset.filter_comm, divisors-filter-dvd_of_dvd hn hmn,
-      ← prime_factors-eq_to_filter-divisors-Prime m)
-
-  pub image-div-divisors-eq-divisors : (n : ℕ) → Finset.image (n /◌) (divisors n) ≡ divisors n
-  unfolding DFunLike.coe
-  image-div-divisors-eq-divisors n = sym (
-      sym image-fst-divisors_antidiagonal
-      ∙ ap (Finset.image λ a. a.0) (sym map-div_left_divisors ∙ Finset.map-eq-image _ _)
-      ∙ Finset.image-image)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sum-div-divisors : ⦃mα : AddCommMonoid α⦄ (n : ℕ) (f : ℕ → α)
-        → ∑∈ (divisors n) (λ d. f (n / d)) ≡ ∑∈ (divisors n) f
-    sum-div-divisors n f =
-        by_em (n ≡ 0)
-          (λ hn. simp (hn, divisors-zero, zero-div, Finset.sum-const (f 0), Finset.card-empty,
-            zero-nsmul, Finset.sum-empty))
-          λ hn.
-            rw
-              (← Finset.sum-image {f = f} (
-                InjOn.fold λ (_ : ℕ) hx (_ : ℕ) hy h.
-                  (div-eq_iff_eq_of_dvd-dvd hn (mem-divisors.0 (Finset.mem-coe.0 hx)).0
-                      (mem-divisors.0 (Finset.mem-coe.0 hy)).0).0
-                    h))
-              (Finset.sum_congr (image-div-divisors-eq-divisors n)
-                λ _. simp (mem-divisors, logic) tt)
-
-    pub prod-div-divisors : ⦃mα : CommMonoid α⦄ (n : ℕ) (f : ℕ → α)
-        → ∏∈ (divisors n) (λ d. f (n / d)) ≡ ∏∈ (divisors n) f
-    prod-div-divisors n f =
-        by_em (n ≡ 0)
-          (λ hn. rw hn (Finset.prod_congr refl λ x hx. absurd ((mem-divisors.0 hx).1 refl)))
-          λ hn.
-            let e : ∏∈ (Finset.image (λ x. n / x) (divisors n)) f
-                ≡ ∏∈ (divisors n) (λ x. f (n / x)) =
-              Finset.prod-image (
-                InjOn.fold λ x hx y hy.
-                  (div-eq_iff_eq_of_dvd-dvd hn (mem-divisors.0 (Finset.mem-coe.0 hx)).0
-                    (mem-divisors.0 (Finset.mem-coe.0 hy)).0).0) in
-            sym (rw (image-div-divisors-eq-divisors n) at e)
-
-  pub Disjoint-divisors-filter-IsPrimePow : {a b : ℕ} (hab : Coprime a b)
-      → Disjoint (Finset.filter IsPrimePowᵖ (divisors a)) (Finset.filter IsPrimePowᵖ (divisors b))
-  Disjoint-divisors-filter-IsPrimePow hab = Finset.Disjoint-left.1 λ x hx hy.
-      let ha = Finset.mem-filter.0 hx in
-      let hb = Finset.mem-filter.0 hy in
-      IsPrimePow.ne-one ha.1
-        (eq-one_of_dvd-coprimes hab (mem-divisors.0 ha.0).0 (mem-divisors.0 hb.0).0)
-
-  -- Useful lemma for reordering sums.
-  pub divisors_antidiagonal-eq-prod-filter_of_le : {n N : ℕ} (n_ne_zero : n ≢ 0) (hn : n ≤ N)
-      → divisors_antidiagonal n
-        ≡ Finset.filter (λ x. x.0 * x.1 ≡ᵖ n) (Finset.Ioc 0 N ×ˢᶠ Finset.Ioc 0 N)
-  divisors_antidiagonal-eq-prod-filter_of_le {n} n_ne_zero hn = Finset.ext λ y.
-      (λ h.
-          let (hm, hn') = mem-divisors_antidiagonal.0 h in
-          let hz : y.0 * y.1 ≢ 0 = λ e. hn' (sym hm ∙ e) in
-          let (h0, h1) = (mul-ne-zero_iff).0 hz in
-          let p0 : 0 < y.0 = omega nat_arith in
-          let p1 : 0 < y.1 = omega nat_arith in
-          let l0 : y.0 ≤ n = subst (λ m. y.0 ≤ m) hm (le-mul_of_pos_right y.0 p1) in
-          let l1 : y.1 ≤ n =
-            subst (λ m. y.1 ≤ m) (mul_comm y.1 y.0 ∙ hm) (le-mul_of_pos_right y.1 p0) in
-          Finset.mem-filter.1
-            (Finset.mem-product.1
-                (Finset.mem-Ioc.1 (p0, omega nat_arith), Finset.mem-Ioc.1 (p1, omega nat_arith)),
-              in_eq hm),
-        λ h.
-          let (hp, he) = Finset.mem-filter.0 h in
-          mem-divisors_antidiagonal.1 (out_eq he, n_ne_zero))
-
-  -- `Finset.antidiagonal k` embeds as a subset of `divisors_antidiagonal (q ^ k)`.
-  pub antidiagonal-map-subset-divisors_antidiagonal-pow : {q : ℕ} (hq : 1 < q) (k : ℕ)
-      → Finset.map
-          (Embedding.prod_map
-            (Embedding.mk (q ^◌) unfold ◌<ᵖ◌ ◌≤ᵖ◌ in pow_right_Injective hq)
-            (Embedding.mk (q ^◌) unfold ◌<ᵖ◌ ◌≤ᵖ◌ in pow_right_Injective hq))
-          (antidiagonal k)
-        ⊆ divisors_antidiagonal (q ^ k)
-  unfolding DFunLike.coe Embedding.prod_map
-  antidiagonal-map-subset-divisors_antidiagonal-pow {q} hq k = Finset.subset_iff.1 λ x hx.
-      obtain (Finset.mem-map.0 hx) λ a (ha, e).
-        subst (λ y. y ∈ divisors_antidiagonal (q ^ k)) e
-          (mem-divisors_antidiagonal.1
-            (sym (pow-add q a.0 a.1) ∙ ap (q ^◌) (HasAntidiagonal.mem-antidiagonal.0 ha),
-              λ z. ne-zero_of_lt hq (pow-eq-zero.0 z).0))
-
-pub mod Int where
-  -- `divisors z` is the `Finset` of divisors of `z`. By convention, we set `divisors 𝟘 ≡ ∅`.
-  unfoldable pub divisors : (z : ℤ) → Finset ℤ
-  unfolding DFunLike.coe
-  divisors z =
-      Finset.disj_union (Finset.map Nat.cast_embedding (Nat.divisors (nat_abs z)))
-        (Finset.map (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)))
-          (Nat.divisors (nat_abs z)))
-        (Finset.Disjoint-left.1 λ a ha hb. obtain (Finset.mem-map.0 ha) λ m p.
-          obtain (Finset.mem-map.0 hb) λ k q.
-            let h : ℕ↑ m ≡ - ℕ↑ k =
-              sym (Nat.cast_embedding_apply m)
-              ∙ p.1
-              ∙ sym q.1
-              ∙ Embedding.trans_apply _ _ k
-              ∙ ap (λ y. ⟦ Equiv.to_embedding (Equiv.neg ℤ) ⟧ y) (Nat.cast_embedding_apply k)
-              ∙ fun_ext⁻ (Equiv.neg_apply ℤ) (ℕ↑ k) in
-            let hm = Nat.mem-divisors.0 p.0 in
-            hm.1 (zero-dvd_iff.0 (subst (λ j. j ∣ nat_abs z) (Nat.cast-eq-neg-cast.0 h).0 hm.0)))
-
-  pub divisors_antidiag-Disjoint-of_nat : (n : ℕ)
-      → Disjoint
-          (Finset.map
-            (Embedding.prod_map Nat.cast_embedding Nat.cast_embedding)
-            (Nat.divisors_antidiagonal n))
-          (Finset.map
-            (Embedding.prod_map
-              (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)))
-              (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ))))
-            (Nat.divisors_antidiagonal n))
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans
-  divisors_antidiag-Disjoint-of_nat n = Finset.Disjoint-left.1 λ a ha hb.
-      obtain (Finset.mem-map.0 ha) λ x hx. obtain (Finset.mem-map.0 hb) λ y hy.
-        let hx1 = Nat.mem-divisors_antidiagonal.0 hx.0 in
-        let e' : ℕ↑ x.0 ≡ - (ℕ↑ {R = ℤ} y.0) =
-          rw (← Nat.cast_embedding_apply {R = ℤ} x.0, ← Nat.cast_embedding_apply {R = ℤ} y.0,
-              ← fun_ext⁻ (Equiv.neg_apply ℤ) (⟦ Nat.cast_embedding {R = ℤ} ⟧ y.0))
-            (ap (λ p. p.0) (hx.1 ∙ sym hy.1)) in
-        let z : x.0 ≡ 0 = omega (nat_arith, int_arith) in
-        hx1.1 (sym (rw z at hx1.0) ∙ Nat.zero-mul x.1)
-
-  -- Pairs of divisors of an integer as a finset.
+  -- The auxiliary sequence for a normalized EDS `W : ℤ → R`, with initial values
+  -- W(0) = 0, W(1) = 1, W(2) = 1, W(3) = c, and W(4) = d and extra parameter `b`.
   --
-  -- `divisors_antidiag z` is the finset of pairs `(a, b) : ℤ × ℤ` such that `a * b ≡ z`.
-  -- By convention, we set `divisors_antidiag 𝟘 ≡ ∅`.
-  --
-  -- Computed from `Nat.divisors_antidiagonal`.
-  unfoldable pub divisors_antidiag : (z : ℤ) → Finset (ℤ × ℤ)
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans
-  divisors_antidiag z =
-      cases_on {motive = λ _. Finset (ℤ × ℤ)} z
-        (λ a.
-          let s : Finset (ℕ × ℕ) = Nat.divisors_antidiagonal a in
-          Finset.disj_union
-            (Finset.map (Embedding.prod_map Nat.cast_embedding Nat.cast_embedding) s)
-            (Finset.map (Embedding.prod_map m m) s) (d a Nat.cast_embedding m))
-        λ a.
-          let s : Finset (ℕ × ℕ) = Nat.divisors_antidiagonal (a + 1) in
-          Finset.disj_union (Finset.map (Embedding.prod_map Nat.cast_embedding m) s)
-            (Finset.map (Embedding.prod_map m Nat.cast_embedding) s)
-            (d (a + 1) m Nat.cast_embedding)
+  -- This extends `pre_norm_eds'` by defining its values at negative integers.
+  unfoldable pub pre_norm_eds : (n : ℤ) → R
+  pre_norm_eds n = ℤ↑ (Int.sign n) * pre_norm_eds' (Int.nat_abs n)
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (b c d : R) where
+  pub pre_norm_eds'-zero : pre_norm_eds' b c d 0 ≡ 𝟘
+  unfolding pre_norm_eds'
+  pre_norm_eds'-zero = refl
+
+  pub pre_norm_eds'-one : pre_norm_eds' b c d 1 ≡ 𝟙
+  unfolding pre_norm_eds'
+  pre_norm_eds'-one = refl
+
+  pub pre_norm_eds'-two : pre_norm_eds' b c d 2 ≡ 𝟙
+  unfolding pre_norm_eds'
+  pre_norm_eds'-two = refl
+
+  pub pre_norm_eds'-three : pre_norm_eds' b c d 3 ≡ c
+  unfolding pre_norm_eds'
+  pre_norm_eds'-three = refl
+
+  pub pre_norm_eds'-four : pre_norm_eds' b c d 4 ≡ d
+  unfolding pre_norm_eds'
+  pre_norm_eds'-four = refl
+
+  pub pre_norm_eds'_even : (m : ℕ)
+      → pre_norm_eds' b c d (2 * (m + 3))
+        ≡ pre_norm_eds' b c d (m + 2) ^ₙ 2
+            * pre_norm_eds' b c d (m + 3)
+            * pre_norm_eds' b c d (m + 5)
+          - pre_norm_eds' b c d (m + 1)
+            * pre_norm_eds' b c d (m + 3)
+            * pre_norm_eds' b c d (m + 4) ^ₙ 2
+  unfolding Nat.Subtype.denumerable Nat.pred Nat.shift_left Nat.shift_right Nat.sub pre_norm_eds'
+  pre_norm_eds'_even m =
+      let e : 2 * (m + 3) ≡ 2 * m + 1 + 5 = omega nat_arith in
+      rw (e, WellFounded.Nat.fix-eq _ _ _, dite-eq_right (Nat.not-Even-two-mul-add-one m))
+        (simp (Nat.mul-add-div two-pos m 1))
+
+  pub pre_norm_eds'_odd : (m : ℕ)
+      → pre_norm_eds' b c d (2 * (m + 2) + 1)
+        ≡ pre_norm_eds' b c d (m + 4)
+            * pre_norm_eds' b c d (m + 2) ^ₙ 3
+            * (if Evenᵖ m then b else 𝟙)
+          - pre_norm_eds' b c d (m + 1)
+            * pre_norm_eds' b c d (m + 3) ^ₙ 3
+            * (if Evenᵖ m then 𝟙 else b)
+  unfolding Nat.Subtype.denumerable Nat.pred Nat.shift_left Nat.shift_right Nat.sub pre_norm_eds'
+  pre_norm_eds'_odd m =
+      let e : 2 * (m + 2) + 1 ≡ 2 * m + 5 = omega nat_arith in
+      rw (e, WellFounded.Nat.fix-eq _ _ _, dite-eq_left (Even.two-mul m),
+        Nat.mul-div_cancel_left _ two-pos)
+
+  pub pre_norm_eds-of_nat : (n : ℕ) → pre_norm_eds b c d (↑ℤ n) ≡ pre_norm_eds' b c d n
+  unfolding Int.computes pre_norm_eds
+  pre_norm_eds-of_nat zero = rw (pre_norm_eds'-zero, mul-zero) refl
+  pre_norm_eds-of_nat (suc n) =
+      let h : suc n ≢ 0 = omega nat_arith in
+      rw (Int.sign-nat_cast_of_ne-zero h, Int.cast-one {R = R}, one-mul {M = R}) refl
+
+  pub pre_norm_eds-zero : pre_norm_eds b c d 𝟘 ≡ 𝟘
+  unfolding Int.computes pre_norm_eds
+  pre_norm_eds-zero = rw (pre_norm_eds'-zero, mul-zero) refl
+
+  pub pre_norm_eds-one : pre_norm_eds b c d 𝟙 ≡ 𝟙
+  unfolding Int.computes pre_norm_eds
+  pre_norm_eds-one = ap₂ ◌*◌ Int.cast-one pre_norm_eds'-one ∙ mul-one 𝟙
+
+  pub pre_norm_eds-two : pre_norm_eds b c d (# 2) ≡ 𝟙
+  unfolding Int.computes pre_norm_eds
+  pre_norm_eds-two = ap₂ ◌*◌ Int.cast-one pre_norm_eds'-two ∙ mul-one 𝟙
+
+  pub pre_norm_eds-three : pre_norm_eds b c d (# 3) ≡ c
+  unfolding Int.computes pre_norm_eds
+  pre_norm_eds-three = ap₂ ◌*◌ Int.cast-one pre_norm_eds'-three ∙ one-mul c
+
+  pub pre_norm_eds-four : pre_norm_eds b c d (# 4) ≡ d
+  unfolding Int.computes pre_norm_eds
+  pre_norm_eds-four = ap₂ ◌*◌ Int.cast-one pre_norm_eds'-four ∙ one-mul d
+
+  pub pre_norm_eds-neg : (n : ℤ) → pre_norm_eds b c d (- n) ≡ - pre_norm_eds b c d n
+  unfolding pre_norm_eds
+  pre_norm_eds-neg n =
+      simp (Int.sign-neg n, Int.cast-neg {R = R} (Int.sign n), Int.nat_abs-neg n)
+        (neg-mul (ℤ↑ {R = R} (Int.sign n)) (pre_norm_eds' b c d (Int.nat_abs n)))
+
+  pub pre_norm_eds_even : (m : ℤ)
+      → pre_norm_eds b c d (# 2 * m)
+        ≡ pre_norm_eds b c d (m - 𝟙) ^ₙ 2 * pre_norm_eds b c d m * pre_norm_eds b c d (m + # 2)
+          - pre_norm_eds b c d (m - # 2) * pre_norm_eds b c d m * pre_norm_eds b c d (m + 𝟙) ^ₙ 2
+  pre_norm_eds_even m =
+      Int.neg_induction
+        {motive = λ x.
+          pre_norm_eds b c d (# 2 * x)
+          ≡ pre_norm_eds b c d (x - # 1) ^ₙ 2 * pre_norm_eds b c d x * pre_norm_eds b c d (x + # 2)
+            - pre_norm_eds b c d (x - # 2)
+              * pre_norm_eds b c d x
+              * pre_norm_eds b c d (x + # 1) ^ₙ 2}
+        go (λ _. ng) m
     where
-      m : ℕ ↪ ℤ
-      m = Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ))
+      go : (n : ℕ)
+          → pre_norm_eds b c d (# 2 * ℕ↑ n)
+            ≡ pre_norm_eds b c d (ℕ↑ n - # 1) ^ₙ 2
+                * pre_norm_eds b c d (ℕ↑ n)
+                * pre_norm_eds b c d (ℕ↑ n + # 2)
+              - pre_norm_eds b c d (ℕ↑ n - # 2)
+                * pre_norm_eds b c d (ℕ↑ n)
+                * pre_norm_eds b c d (ℕ↑ n + # 1) ^ₙ 2
+      go zero =
+          let a : # 2 * ℕ↑ {R = ℤ} 0 ≡ # 0 = omega (nat_arith, int_arith) in
+          simp (a, pre_norm_eds-zero) (by_ring (reify terms) tt)
+      go (suc zero) =
+          let h1 : # 2 * ℕ↑ {R = ℤ} 1 ≡ # 2 = omega (nat_arith, int_arith) in
+          let h2 : ℕ↑ {R = ℤ} 1 - # 1 ≡ # 0 = omega (nat_arith, int_arith) in
+          let h3 : ℕ↑ {R = ℤ} 1 + # 2 ≡ # 3 = omega (nat_arith, int_arith) in
+          let h4 : ℕ↑ {R = ℤ} 1 - # 2 ≡ - # 1 = omega (nat_arith, int_arith) in
+          let h5 : ℕ↑ {R = ℤ} 1 + # 1 ≡ # 2 = omega (nat_arith, int_arith) in
+          simp (h1, h2, h3, h4, h5, pre_norm_eds-zero, pre_norm_eds-one, pre_norm_eds-two,
+              pre_norm_eds-three, pre_norm_eds-neg)
+            (by_ring (reify terms) tt)
+      go (suc (suc zero)) =
+          let h1 : # 2 * ℕ↑ {R = ℤ} 2 ≡ # 4 = omega (nat_arith, int_arith) in
+          let h2 : ℕ↑ {R = ℤ} 2 - # 1 ≡ # 1 = omega (nat_arith, int_arith) in
+          let h3 : ℕ↑ {R = ℤ} 2 + # 2 ≡ # 4 = omega (nat_arith, int_arith) in
+          let h4 : ℕ↑ {R = ℤ} 2 - # 2 ≡ # 0 = omega (nat_arith, int_arith) in
+          let h5 : ℕ↑ {R = ℤ} 2 + # 1 ≡ # 3 = omega (nat_arith, int_arith) in
+          simp (h1, h2, h3, h4, h5, pre_norm_eds-zero, pre_norm_eds-one, pre_norm_eds-two,
+              pre_norm_eds-three, pre_norm_eds-four)
+            (by_ring (reify terms) tt)
+      go (suc (suc (suc n))) =
+          let g1 : # 2 * ℕ↑ (n + 3) ≡ ℕ↑ {R = ℤ} (2 * (n + 3)) =
+            sym (Nat.cast-mul {α = ℤ} 2 (n + 3)) in
+          let g2 : ℕ↑ (n + 3) - # 1 ≡ ℕ↑ {R = ℤ} (n + 2) = omega (nat_arith, int_arith) in
+          let g3 : ℕ↑ (n + 3) + # 2 ≡ ℕ↑ {R = ℤ} (n + 5) = sym (Nat.cast-add {R = ℤ} (n + 3) 2) in
+          let g4 : ℕ↑ (n + 3) - # 2 ≡ ℕ↑ {R = ℤ} (n + 1) = omega (nat_arith, int_arith) in
+          let g5 : ℕ↑ (n + 3) + # 1 ≡ ℕ↑ {R = ℤ} (n + 4) = sym (Nat.cast-add {R = ℤ} (n + 3) 1) in
+          simp (g1, g2, g3, g4, g5, pre_norm_eds-of_nat) (pre_norm_eds'_even n)
 
-      d : (n : ℕ) (f g : ℕ ↪ ℤ)
-          → Disjoint
-              (Finset.map {β = ℤ × ℤ}
-                (Embedding.prod_map Nat.cast_embedding f)
-                (Nat.divisors_antidiagonal n))
-              (Finset.map
-                (Embedding.prod_map
-                  (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)))
-                  g)
-                (Nat.divisors_antidiagonal n))
-      d n f g = Finset.Disjoint-left.1 λ a ha hb. obtain (Finset.mem-map.0 ha) λ x hx.
-          obtain (Finset.mem-map.0 hb) λ y hy.
-            let hx1 = Nat.mem-divisors_antidiagonal.0 hx.0 in
-            let e' : ℕ↑ {R = ℤ} x.0 ≡ - (ℕ↑ {R = ℤ} y.0) =
-              rw (← Nat.cast_embedding_apply {R = ℤ} x.0, ← Nat.cast_embedding_apply {R = ℤ} y.0,
-                  ← fun_ext⁻ (Equiv.neg_apply ℤ) (⟦ Nat.cast_embedding {R = ℤ} ⟧ y.0))
-                (ap (λ p. p.0) (hx.1 ∙ sym hy.1)) in
-            let z : x.0 ≡ 0 = omega (nat_arith, int_arith) in
-            hx1.1 (sym (rw z at hx1.0) ∙ Nat.zero-mul x.1)
+      ng : (n : ℕ)
+          → pre_norm_eds b c d (# 2 * - ℕ↑ n)
+            ≡ pre_norm_eds b c d (- ℕ↑ n - # 1) ^ₙ 2
+                * pre_norm_eds b c d (- ℕ↑ n)
+                * pre_norm_eds b c d (- ℕ↑ n + # 2)
+              - pre_norm_eds b c d (- ℕ↑ n - # 2)
+                * pre_norm_eds b c d (- ℕ↑ n)
+                * pre_norm_eds b c d (- ℕ↑ n + # 1) ^ₙ 2
+      ng n =
+          let f1 : - ℕ↑ n + # 1 ≡ - (ℕ↑ {R = ℤ} n - # 1) =
+            sym (neg-sub' (ℕ↑ n) (# 1) ∙ sub-neg-eq-add (- ℕ↑ n) (# 1)) in
+          let f2 : - ℕ↑ n + # 2 ≡ - (ℕ↑ {R = ℤ} n - # 2) =
+            sym (neg-sub' (ℕ↑ n) (# 2) ∙ sub-neg-eq-add (- ℕ↑ n) (# 2)) in
+          simp (mul-neg {α = ℤ}, sym (neg-add' {α = ℤ} (ℕ↑ n) (# 1)),
+              sym (neg-add' {α = ℤ} (ℕ↑ n) (# 2)), f1, f2, pre_norm_eds-neg, go n)
+            (by_ring (reify terms) tt)
 
-  pub mem-divisors_iff_nat_abs-mem-divisors-nat_abs :
-      {x z : ℤ} → x ∈ divisors z ↔ nat_abs x ∈ Nat.divisors (nat_abs z)
-  unfolding DFunLike.coe Embedding.trans Equiv.neg divisors Involutive.to_perm Nat.cast_embedding
-  mem-divisors_iff_nat_abs-mem-divisors-nat_abs {x} {z} =
-      Iff.trans Finset.mem-disj_union
+  pub pre_norm_eds_odd : (m : ℤ)
+      → pre_norm_eds b c d (# 2 * m + 𝟙)
+        ≡ pre_norm_eds b c d (m + # 2) * pre_norm_eds b c d m ^ₙ 3 * (if Evenᵖ m then b else 𝟙)
+          - pre_norm_eds b c d (m - 𝟙)
+            * pre_norm_eds b c d (m + 𝟙) ^ₙ 3
+            * (if Evenᵖ m then 𝟙 else b)
+  pre_norm_eds_odd m = Int.neg_induction {motive = OddFormula} nat (λ _. neg) m
+    where
+      OddFormula : ℤ → Type ℓ
+      OddFormula x =
+          pre_norm_eds b c d (# 2 * x + 𝟙)
+          ≡ pre_norm_eds b c d (x + # 2) * pre_norm_eds b c d x ^ₙ 3 * (if Evenᵖ x then b else 𝟙)
+            - pre_norm_eds b c d (x - 𝟙)
+              * pre_norm_eds b c d (x + 𝟙) ^ₙ 3
+              * (if Evenᵖ x then 𝟙 else b)
+
+      ite_iff : {p q : Ω} ⦃dp : Decidable p⦄ ⦃dq : Decidable q⦄
+          → (El p ↔ El q)
+          → (x y : R) → (if p then x else y) ≡ (if q then x else y)
+      ite_iff {q} h x y =
+          by_em (El q) (λ hq. rw (ite-eq_left (h.1 hq) {α = R}, ite-eq_left hq))
+            λ hq. rw (ite-eq_right (λ hp. hq (h.0 hp)) {α = R}, ite-eq_right hq)
+
+      ite_flip : {p q : Ω} ⦃dp : Decidable p⦄ ⦃dq : Decidable q⦄
+          → (El p ↔ ¬ El q)
+          → (x y : R) → (if p then x else y) ≡ (if q then y else x)
+      ite_flip {q} h x y =
+          by_em (El q) (λ hq. rw (ite-eq_right (λ hp. h.0 hp hq) {α = R}, ite-eq_left hq))
+            λ hq. rw (ite-eq_left (h.1 hq) {α = R}, ite-eq_right hq)
+
+      neg_step : (x : ℤ) → OddFormula x → OddFormula (- (x + 𝟙))
+      neg_step x h =
+          let ev : Even (- (x + 𝟙)) ↔ ¬ Even x = Iff.trans even-neg Int.Even-add-one in
+          let e1 : # 2 * (- (x + 𝟙)) + 𝟙 ≡ - (# 2 * x + 𝟙) = omega int_arith in
+          let e2 : - (x + 𝟙) + # 2 ≡ - (x - 𝟙) = omega int_arith in
+          let e3 : - (x + 𝟙) - 𝟙 ≡ - (x + # 2) = omega int_arith in
+          let e4 : - (x + 𝟙) + 𝟙 ≡ - x = omega int_arith in
+          rw (e1, e2, e3, e4, ite_flip ev b 𝟙, ite_flip ev 𝟙 b)
+            (simp pre_norm_eds-neg (rw h (by_ring (reify terms) tt)))
+
+      base0 : OddFormula 𝟘
+      base0 =
+          rw (mul-zero (ℤ# 2), zero-add (𝟙 {α = ℤ}), zero-add (ℤ# 2), zero-sub (𝟙 {α = ℤ}),
+              pre_norm_eds-neg, pre_norm_eds-zero, pre_norm_eds-one, pre_norm_eds-two,
+              ite-eq_left (Even.zero {α = ℤ}) {e = 𝟙}, ite-eq_left (Even.zero {α = ℤ}) {e = b})
+            (by_ring (reify terms) tt)
+
+      base1 : OddFormula 𝟙
+      base1 =
+          let e : ℤ# 2 * 𝟙 + 𝟙 ≡ ℤ# 3 = omega int_arith in
+          let f : 𝟙 + ℤ# 2 ≡ ℤ# 3 = omega int_arith in
+          let g : 𝟙 + 𝟙 ≡ ℤ# 2 = omega int_arith in
+          rw (e, f, g, sub_self (𝟙 {α = ℤ}), pre_norm_eds-three, pre_norm_eds-one,
+              pre_norm_eds-zero, pre_norm_eds-two, ite-eq_right Int.not-Even-one {t = b},
+              ite-eq_right Int.not-Even-one {t = 𝟙})
+            (by_ring (reify terms) tt)
+
+      nat : (n : ℕ) → OddFormula (↑ℤ n)
+      nat zero = unfold Int.computes in base0
+      nat (suc zero) = unfold Int.computes in base1
+      nat (suc (suc k)) =
+          let e : ↑ℤ (suc (suc k)) ≡ ↑ℤ k + # 1 + # 1 =
+            Nat.cast-add (k + 1) 1 ∙ ap (◌+ # 1) (Nat.cast-add k 1) in
+          let ev : Even (↑ℤ (suc (suc k))) ↔ Even k = rw e (
+            Iff.trans Int.Even-add-one
+              (Iff.trans (Iff.not Int.Even-add-one) (Iff.trans not-not (Int.Even-coe_nat k)))) in
+          let a1 : # 2 * ↑ℤ (k + 2) + 𝟙 ≡ ↑ℤ (2 * (k + 2) + 1) = omega (nat_arith, int_arith) in
+          let a2 : ↑ℤ (k + 2) + # 2 ≡ ↑ℤ (k + 4) = omega (nat_arith, int_arith) in
+          let a3 : ↑ℤ (k + 2) - 𝟙 ≡ ↑ℤ (k + 1) = omega (nat_arith, int_arith) in
+          let a4 : ↑ℤ (k + 2) + 𝟙 ≡ ↑ℤ (k + 3) = omega (nat_arith, int_arith) in
+          rw (a1, a2, a3, a4, ite_iff ev b 𝟙, ite_iff ev 𝟙 b)
+            (simp pre_norm_eds-of_nat (pre_norm_eds'_odd k))
+
+      neg : (n : ℕ) → OddFormula (- ↑ℤ n)
+      neg zero = unfold Int.computes in base0
+      neg (suc j) =
+          unfold Int.computes in
+          subst (λ x. OddFormula (- x)) (sym (Nat.cast-add j 1)) (neg_step (↑ℤ j) (nat j))
+
+mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (b c d : R) where
+  -- The 2-complement sequence `Wᶜ₂ : ℤ → R` for a normalized EDS `W : ℤ → R` that witnesses
+  -- W(k) ∣ W(2 * k). In other words, W(k) * Wᶜ₂(k) = W(2 * k) for all `k ∈ ℤ`.
+  --
+  -- This is defined in terms of `pre_norm_eds`.
+  unfoldable pub compl_eds₂ : (k : ℤ) → R
+  compl_eds₂ k =
+      (pre_norm_eds (b ^ₙ 4) c d (k - # 1) ^ₙ 2 * pre_norm_eds (b ^ₙ 4) c d (k + # 2)
+        - pre_norm_eds (b ^ₙ 4) c d (k - # 2) * pre_norm_eds (b ^ₙ 4) c d (k + # 1) ^ₙ 2)
+      * (if Evenᵖ k then 𝟙 else b)
+
+  -- The canonical example of a normalized EDS `W : ℤ → R`, with initial values
+  -- W(0) = 0, W(1) = 1, W(2) = b, W(3) = c, and W(4) = d * b.
+  --
+  -- This is defined in terms of `pre_norm_eds` whose even terms differ by a factor of `b`.
+  unfoldable pub norm_eds : (n : ℤ) → R
+  norm_eds n = pre_norm_eds (b ^ₙ 4) c d n * (if Evenᵖ n then b else 𝟙)
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (b c d : R) where
+  pub compl_eds₂-zero : compl_eds₂ b c d 𝟘 ≡ # 2
+  unfolding compl_eds₂
+  compl_eds₂-zero = simp (zero-sub {G = ℤ} _, pre_norm_eds-neg, pre_norm_eds-one,
+      Even.neg-pow {α = R} {n = _} Even.two, one-pow {M = R}, zero-add {M = ℤ} _,
+      pre_norm_eds-two {R = R}, mul-one {M = R} _, sub-neg-eq-add {α = R} _,
+      the (one-add-one-eq-two {R = R}), ite-eq_left Even.zero {α = R})
+
+  pub compl_eds₂-one : compl_eds₂ b c d 𝟙 ≡ b
+  unfolding Int.computes Int.sub compl_eds₂
+  compl_eds₂-one =
+      let e0 : ℤ# 1 - # 1 ≡ # 0 = refl in
+      let e1 : ℤ# 1 - # 2 ≡ - # 1 = refl in
+      let e2 : ℤ# 1 + # 2 ≡ # 3 = refl in
+      let e3 : ℤ# 1 + # 1 ≡ # 2 = refl in
+      rw (e0, e1, e2, e3, pre_norm_eds-zero, pre_norm_eds-three, pre_norm_eds-neg, pre_norm_eds-one,
+          pre_norm_eds-two,
+          ite-eq_right_of_eq-false 𝟙 b
+            (propext (λ h. absurd (Int.not-Even-one h), λ h. absurd (out_false h))))
+        (by_ring (reify terms) tt)
+
+  pub compl_eds₂-two : compl_eds₂ b c d (# 2) ≡ d
+  unfolding Int.computes Int.sub compl_eds₂
+  compl_eds₂-two = rw (pre_norm_eds-zero, pre_norm_eds-four, pre_norm_eds-one {R = R},
+      pre_norm_eds-three {R = R}, one-pow {M = R}, one-mul {M = R}, zero-mul {M₀ = R},
+      sub-zero {G = R}, mul-one {M = R})
+
+  pub compl_eds₂-three : compl_eds₂ b c d (# 3) ≡ pre_norm_eds (b ^ₙ 4) c d (# 5) * b - d ^ₙ 2 * b
+  unfolding Int.sub compl_eds₂
+  compl_eds₂-three =
+      unfold Int.computes in
+      simp (pre_norm_eds-two, one-pow {M = R}, one-mul {M = R} _, pre_norm_eds-one,
+        pre_norm_eds-four {R = R}, sub-mul {α = R} _)
+
+  pub compl_eds₂-four :
+      compl_eds₂ b c d (# 4)
+      ≡ c ^ₙ 2 * pre_norm_eds (b ^ₙ 4) c d (# 6) - pre_norm_eds (b ^ₙ 4) c d (# 5) ^ₙ 2
+  unfolding Int.computes Int.sub compl_eds₂
+  compl_eds₂-four = rw (pre_norm_eds-two, pre_norm_eds-three, mul-one {M = R}, one-mul {M = R})
+
+  pub compl_eds₂-neg : (k : ℤ) → compl_eds₂ b c d (- k) ≡ compl_eds₂ b c d k
+  unfolding compl_eds₂
+  compl_eds₂-neg k = simp (← neg-add' {α = ℤ} _) (
+      simp (← sub-neg-eq-add {α = ℤ} _) (
+        simp (← neg-sub' {α = ℤ} _) (
+          simp pre_norm_eds-neg
+            (rw (ite-cond_congr {x = 𝟙} {y = b} (even-negᵖ {a = k})) (by_ring (reify terms) tt)))))
+
+  pub pre_norm_eds-mul-compl_eds₂ : (k : ℤ)
+      → pre_norm_eds (b ^ₙ 4) c d k * compl_eds₂ b c d k
+        ≡ pre_norm_eds (b ^ₙ 4) c d (# 2 * k) * (if Evenᵖ k then 𝟙 else b)
+  unfolding compl_eds₂
+  pre_norm_eds-mul-compl_eds₂ k = rw pre_norm_eds_even (h _ _ _ _ _ _)
+    where
+      h : (x y z p q r : R)
+          → x * ((y ^ₙ 2 * p - q * r ^ₙ 2) * z) ≡ (y ^ₙ 2 * x * p - q * x * r ^ₙ 2) * z
+      h x y z p q r = by_ring (reify terms) tt
+
+  pub norm_eds-of_nat :
+      (n : ℕ) → norm_eds b c d (↑ℤ n) ≡ pre_norm_eds' (b ^ₙ 4) c d n * (if Evenᵖ n then b else 𝟙)
+  unfolding norm_eds
+  norm_eds-of_nat n =
+      rw (pre_norm_eds-of_nat,
+        ite_congr {α = R} (propext (Int.Even-coe_nat n)) (λ _. refl) λ _. refl)
+
+  pub norm_eds-zero : norm_eds b c d 𝟘 ≡ 𝟘
+  unfolding norm_eds
+  norm_eds-zero = rw (pre_norm_eds-zero, zero-mul {M₀ = R})
+
+  pub norm_eds-one : norm_eds b c d 𝟙 ≡ 𝟙
+  unfolding norm_eds
+  norm_eds-one = rw (pre_norm_eds-one, ite-eq_right Int.not-Even-one, mul-one {M = R})
+
+  pub norm_eds-two : norm_eds b c d (# 2) ≡ b
+  unfolding norm_eds
+  norm_eds-two = rw (pre_norm_eds-two, ite-eq_left (Even.two {α = ℤ}) {α = R}, one-mul {M = R})
+
+  pub norm_eds-three : norm_eds b c d (# 3) ≡ c
+  unfolding Int.computes norm_eds
+  norm_eds-three =
+      rw (pre_norm_eds-three, ite-eq_right (Int.not-Even-two-mul-add-one (# 1)), mul-one)
+
+  pub norm_eds-four : norm_eds b c d (# 4) ≡ d * b
+  unfolding Int.computes norm_eds
+  norm_eds-four = rw (pre_norm_eds-four, ite-eq_left (Even.two-mul {α = ℤ} (# 2)))
+
+  pub norm_eds-neg : (n : ℤ) → norm_eds b c d (- n) ≡ - norm_eds b c d n
+  unfolding norm_eds
+  norm_eds-neg n = rw pre_norm_eds-neg (
+      ap (- pre_norm_eds (b ^ₙ 4) c d n *◌)
+        (ite_congr (propext (even-neg {a = n})) (λ _. refl) λ _. refl)
+      ∙ neg-mul _ _)
+
+  pub norm_eds-mul-compl_eds₂ :
+      (k : ℤ) → norm_eds b c d k * compl_eds₂ b c d k ≡ norm_eds b c d (# 2 * k)
+  unfolding norm_eds
+  norm_eds-mul-compl_eds₂ k =
+      rw (mul_right_comm {G = R},
+          Up.EllipticDivisibilitySequence.pre_norm_eds-mul-compl_eds₂ {R = R},
+          ite-eq_left (Even.two-mul k), mul_assoc {G = R})
+        (ap (pre_norm_eds (b ^ₙ 4) c d (# 2 * k) *◌) (
+          by_em (Even k) (λ h. rw (ite-eq_left h, ite-eq_left h, one-mul {M = R}))
+            λ h. rw (ite-eq_right h, ite-eq_right h, mul-one {M = R})))
+
+  pub norm_eds-dvd-norm_eds-two-mul : (k : ℤ) → norm_eds b c d k ∣ norm_eds b c d (# 2 * k)
+  unfolding ◌∣ᵖ◌
+  norm_eds-dvd-norm_eds-two-mul k =
+      in_ex (compl_eds₂ b c d k) (in_eq (sym (norm_eds-mul-compl_eds₂ k)))
+
+  pub compl_eds₂-mul-b : (k : ℤ)
+      → compl_eds₂ b c d k * b
+        ≡ norm_eds b c d (k - 𝟙) ^ₙ 2 * norm_eds b c d (k + # 2)
+          - norm_eds b c d (k - # 2) * norm_eds b c d (k + 𝟙) ^ₙ 2
+  unfolding compl_eds₂ norm_eds
+  compl_eds₂-mul-b k =
+      by_em (Even k)
         (λ h.
-            or_elim h
-              (λ h1. obtain (Finset.mem-map.0 h1) λ y (hy, e).
-                let u : nat_abs (ℕ↑ y) ≡ y = omega (nat_arith, int_arith) in
-                subst (λ t. nat_abs t ∈ Nat.divisors (nat_abs z)) e (rw u hy))
-              λ h2. obtain (Finset.mem-map.0 h2) λ y (hy, e).
-                let u : nat_abs (- ℕ↑ y) ≡ y = omega (nat_arith, int_arith) in
-                subst (λ t. nat_abs t ∈ Nat.divisors (nat_abs z)) e (rw u hy),
-          λ h.
-            by_em (ℕ↑ (nat_abs x) ≡ x) (λ e. or_inl (Finset.mem-map.1 (∣ (nat_abs x, (h, e)) ∣₁)))
-              λ ne.
-                let e2 : - ℕ↑ (nat_abs x) ≡ x = omega (nat_arith, int_arith) in
-                or_inr (Finset.mem-map.1 (∣ (nat_abs x, (h, e2)) ∣₁)))
+          simp (ite-eq_left h, ite-eq_left ((ev2 Int.Even-add).1 h),
+              ite-eq_left ((ev2 Int.Even-sub).1 h), ite-eq_right λ e. Int.Even-add-one.0 e h,
+              ite-eq_right λ e. Int.Even-sub-one.0 e h)
+            (by_ring (reify terms) tt))
+        λ g.
+          simp (ite-eq_right g, ite-eq_right λ e. g ((ev2 Int.Even-add).0 e),
+              ite-eq_right λ e. g ((ev2 Int.Even-sub).0 e), ite-eq_left (Int.Even-add-one.1 g),
+              ite-eq_left (Int.Even-sub-one.1 g))
+            (by_ring (reify terms) tt)
+    where
+      ev2 : {P : Ω} → El P ↔ (Even k ↔ Even (ℤ# 2)) → El P ↔ Even k
+      ev2 e = (λ x. (e.0 x).1 Even.two, λ h. e.1 (λ _. Even.two, λ _. h))
 
-  pub mem-divisors : {x z : ℤ} → x ∈ divisors z ↔ x ∣ z × z ≢ 𝟘
-  mem-divisors =
-      Iff.trans mem-divisors_iff_nat_abs-mem-divisors-nat_abs
-        (Iff.trans Nat.mem-divisors (Iff.and nat_abs-dvd-nat_abs (Iff.not nat_abs-eq-zero)))
+  pub norm_eds_even : (m : ℤ)
+      → norm_eds b c d (# 2 * m) * b
+        ≡ norm_eds b c d (m - 𝟙) ^ₙ 2 * norm_eds b c d m * norm_eds b c d (m + # 2)
+          - norm_eds b c d (m - # 2) * norm_eds b c d m * norm_eds b c d (m + 𝟙) ^ₙ 2
+  norm_eds_even m =
+      rw (← Up.EllipticDivisibilitySequence.norm_eds-mul-compl_eds₂ {R = R}, mul_assoc {G = R},
+          Up.EllipticDivisibilitySequence.compl_eds₂-mul-b {R = R})
+        (by_ring (reify terms) tt)
 
-  mod _ {x z : ℤ} (h : x ∈ divisors z) where
-    pub dvd_of_mem-divisors : x ∣ z
-    dvd_of_mem-divisors = grind (nat_arith, int_arith, mem-divisors)
+  pub norm_eds_odd : (m : ℤ)
+      → norm_eds b c d (# 2 * m + 𝟙)
+        ≡ norm_eds b c d (m + # 2) * norm_eds b c d m ^ₙ 3
+          - norm_eds b c d (m - 𝟙) * norm_eds b c d (m + 𝟙) ^ₙ 3
+  unfolding norm_eds
+  norm_eds_odd m =
+      rw (pre_norm_eds_odd, ite-eq_right (Int.not-Even-two-mul-add-one m) {t = b} {e = 𝟙})
+        (by_em (Even m)
+          (λ h.
+            simp (ite-eq_left h {α = R}, ite-eq_right (λ a. not-not_intro h (out_not a)) {α = R},
+                ite-eq_left ((Int.Even-add {m = m} {n = # 2}).1 (λ _. Even.two, λ _. h)) {α = R},
+                ite-eq_right (λ e. Int.not-Even-one (((Int.Even-add {m = m} {n = # 1}).0 e).0 h))
+                  {α = R},
+                ite-eq_right (λ e. Int.not-Even-one (((Int.Even-sub {m = m} {n = # 1}).0 e).0 h))
+                  {α = R})
+              (by_ring (reify terms) tt))
+          λ g.
+            simp (ite-eq_right g {α = R}, ite-eq_left (in_not g) {α = R},
+                ite-eq_right (λ e. g (((Int.Even-add {m = m} {n = # 2}).0 e).1 Even.two)) {α = R},
+                ite-eq_left
+                  ((Int.Even-add {m = m} {n = # 1}).1
+                    (λ e. absurd (g e), λ o. absurd (Int.not-Even-one o)))
+                  {α = R},
+                ite-eq_left
+                  ((Int.Even-sub {m = m} {n = # 1}).1
+                    (λ e. absurd (g e), λ o. absurd (Int.not-Even-one o)))
+                  {α = R})
+              (by_ring (reify terms) tt))
 
-    pub ne-zero_of_mem-divisors : z ≢ 𝟘
-    ne-zero_of_mem-divisors = grind (nat_arith, int_arith, mem-divisors)
+  pub norm_eds-atom_rel_even :
+      (m : ℤ) → IsEllipticNet.atom_rel (norm_eds b c d) (# 2 * m + # 2) (# 2 * m - # 2) (# 2) 𝟘 ≡ 𝟘
+  norm_eds-atom_rel_even m = rw (IsEllipticNet.atom_rel_even,
+      Up.EllipticDivisibilitySequence.norm_eds-two, Up.EllipticDivisibilitySequence.norm_eds-one,
+      one-pow {M = R}, mul-one {M = R}, Up.EllipticDivisibilitySequence.norm_eds_even {R = R},
+      sub-sub_cancel_left {G = R}, neg-add_cancel {G = R})
 
-  pub one-mem-divisors : {z : ℤ} → ℤ# 1 ∈ divisors z ↔ z ≢ 𝟘
-  one-mem-divisors {z} = Iff.trans mem-divisors (λ h. h.1, λ n. (one-dvd z, n))
+  pub norm_eds-atom_rel_odd :
+      (m : ℤ) → IsEllipticNet.atom_rel (norm_eds b c d) (# 2 * m + # 2) (# 2 * m) (# 2) 𝟘 ≡ 𝟘
+  norm_eds-atom_rel_odd m = rw (IsEllipticNet.atom_rel_odd,
+      Up.EllipticDivisibilitySequence.norm_eds-one, one-pow {M = R}, mul-one {M = R},
+      Up.EllipticDivisibilitySequence.norm_eds_odd {R = R}, sub-sub_cancel_left {G = R},
+      neg-add_cancel {G = R})
 
-  pub neg-one-mem-divisors : {z : ℤ} → - ℤ# 1 ∈ divisors z ↔ z ≢ 𝟘
-  neg-one-mem-divisors =
-      Iff.trans mem-divisors (λ h. h.1, λ h. (IsUnit.dvd ((IsUnit.neg_iff 𝟙).1 IsUnit.one), h))
-
-  pub divisors-zero : divisors 𝟘 ≡ ∅
-  divisors-zero =
-      Finset.ext
-        λ a. (λ h. absurd ((mem-divisors.0 h).1 refl), λ h. absurd (Finset.not_mem-empty a h))
-
-  pub Nonempty-divisors : {z : ℤ} → Finset.Nonempty (divisors z) ↔ z ≢ 𝟘
-  Nonempty-divisors =
-      (λ hn hz.
-          obtain (Finset.Nonempty.unfold hn)
-            λ x hx. Finset.not_mem-empty x (rw (hz, divisors-zero) at hx),
-        λ hz. Finset.Nonempty.fold (∣ (ℤ# 1, one-mem-divisors.1 hz) ∣₁))
-
-  pub divisors-eq-empty : {z : ℤ} → divisors z ≡ ∅ ↔ z ≡ 𝟘
-  divisors-eq-empty =
-      (λ e. suppose_not λ n. Finset.Nonempty.iff_ne-empty.0 (Nonempty-divisors.1 n) e,
-        λ e. rw e divisors-zero)
-
-  pub divisors-one : divisors 𝟙 ≡ ｛ 𝟙 ， -# 1 ｝ᶠ
-  unfolding DFunLike.coe Embedding.trans Equiv.neg Finset.Ico Finset.disj_union Finset.filter
-      Finset.map divisors computes Involutive.to_perm List.elem List.filter List.insert
-      List.range'_by Multiset.add Multiset.cons Multiset.filter Multiset.map Multiset.ndinsert
-      Multiset.of_list Multiset.zero Nat.divisors Nat.cast_embedding Nat.sub Quotient
-  divisors-one = refl
-
-  pub mem-divisors_self : {z : ℤ} (hz : z ≢ 𝟘) → z ∈ divisors z
-  mem-divisors_self hz = mem-divisors.1 (dvd_rfl, hz)
-
-  pub divisors-neg : {z : ℤ} → divisors (- z) ≡ divisors z
-  divisors-neg = Finset.ext λ x.
-      Iff.trans mem-divisors
-        (Iff.trans (and_congr dvd-neg (Iff.not neg-eq-zero)) (Iff.symm mem-divisors))
-
-  pub mem-divisors_antidiag :
-      {xy : ℤ × ℤ} {z : ℤ} → xy ∈ divisors_antidiag z ↔ xy.0 * xy.1 ≡ z × z ≢ # 0
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans divisors_antidiag computes
-  mem-divisors_antidiag {xy} {z} =
-      cases_on {motive = λ z. xy ∈ divisors_antidiag z ↔ xy.0 * xy.1 ≡ z × z ≢ # 0} z
+mod _ {ℓ} {P : ℕ → Type ℓ} (zero' : P 0) (one : P 1) (two : P 2) (three : P 3) (four : P 4) where
+  -- Strong recursion principle for a normalized EDS: if we have
+  -- * `P 0`, `P 1`, `P 2`, `P 3`, and `P 4`,
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 3))` from `P k` for all `k < 2 * (m + 3)`, and
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 2) + 1)` from `P k` for all `k < 2 * (m + 2) + 1`,
+  --
+  -- then we have `P n` for all `n : ℕ`.
+  unfoldable pub norm_eds_rec' :
+      (even : (m : ℕ) → ((k : ℕ) → k < 2 * (m + 3) → P k) → P (2 * (m + 3)))
+      (odd : (m : ℕ) → ((k : ℕ) → k < 2 * (m + 2) + 1 → P k) → P (2 * (m + 2) + 1)) (n : ℕ)
+      → P n
+  norm_eds_rec' even odd n =
+      Nat.even_odd_strong_rec {P = P}
         (λ n.
-          (λ h.
-              or_elim (mem_d.0 h) (λ q. fwd n ℕ↑ ℕ↑ nE nE q (pp n))
-                λ q. fwd n (λ a. - ℕ↑ a) (λ a. - ℕ↑ a) mE mE q (mm n),
-            λ h. bP n h.0 h.1))
-        λ n.
-          (λ h.
-              or_elim (mem_d.0 h) (λ q. fwd (n + 1) ℕ↑ (λ a. - ℕ↑ a) nE mE q (pm n))
-                λ q. fwd (n + 1) (λ a. - ℕ↑ a) ℕ↑ mE nE q (mp n),
-            λ h. bN n h.0)
+          Nat.cases_aux_on {motive = λ x. ((k : ℕ) → k < 2 * x → P k) → P (2 * x)} n (λ _. zero')
+            λ n.
+              Nat.cases_aux_on {motive = λ x. ((k : ℕ) → k < 2 * (x + 1) → P k) → P (2 * (x + 1))} n
+                (λ _. two)
+                λ n.
+                  Nat.cases_aux_on
+                    {motive = λ x. ((k : ℕ) → k < 2 * (x + 1 + 1) → P k) → P (2 * (x + 1 + 1))} n
+                    (λ _. four) even)
+        (λ n.
+          Nat.cases_aux_on {motive = λ x. ((k : ℕ) → k < 2 * x + 1 → P k) → P (2 * x + 1)} n
+            (λ _. one)
+            λ n.
+              Nat.cases_aux_on
+                {motive = λ x. ((k : ℕ) → k < 2 * (x + 1) + 1 → P k) → P (2 * (x + 1) + 1)} n
+                (λ _. three) odd)
+        n
+
+  -- Recursion principle for a normalized EDS: if we have
+  -- * `P 0`, `P 1`, `P 2`, `P 3`, and `P 4`,
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 3))` from `P (m + 1)`, `P (m + 2)`, `P (m + 3)`,
+  --   `P (m + 4)`, and `P (m + 5)`, and
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 2) + 1)` from `P (m + 1)`, `P (m + 2)`,
+  --   `P (m + 3)`, and `P (m + 4)`,
+  --
+  -- then we have `P n` for all `n : ℕ`.
+  unfoldable pub norm_eds_rec :
+      (even : (m : ℕ) → P (m + 1) → P (m + 2) → P (m + 3) → P (m + 4) → P (m + 5) → P (2 * (m + 3)))
+      (odd : (m : ℕ) → P (m + 1) → P (m + 2) → P (m + 3) → P (m + 4) → P (2 * (m + 2) + 1)) (n : ℕ)
+      → P n
+  norm_eds_rec even odd n =
+      norm_eds_rec'
+        (λ x ih.
+          even x (ih (x + 1) (omega only nat_arith)) (ih (x + 2) (omega only nat_arith))
+            (ih (x + 3) (omega only nat_arith)) (ih (x + 4) (omega only nat_arith))
+            (ih (x + 5) (omega only nat_arith)))
+        (λ x ih.
+          odd x (ih (x + 1) (omega only nat_arith)) (ih (x + 2) (omega only nat_arith))
+            (ih (x + 3) (omega only nat_arith)) (ih (x + 4) (omega only nat_arith)))
+        n
+
+pub compl_eds'-decreasing_Even : (n : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 1) (suc (suc n))
+compl_eds'-decreasing_Even n = omega nat_arith
+
+pub compl_eds'-succ-half-lt : (n : ℕ) (hn : ¬ Even n) → n / 2 + 1 + 1 < n + 2
+compl_eds'-succ-half-lt n hn =
+    by_cases_on (in_not hn & enc_iff (Nat.Even.iff {n = n})) (reify atomₛ) (omega only nat_arith)
+
+mod _ (n : ℕ) (this : n / 2 + 1 + 1 < n + 2) where
+  pub compl_eds'-decreasing_Odd : InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 1) (suc (suc n))
+  compl_eds'-decreasing_Odd = omega nat_arith
+
+  pub compl_eds'-decreasing_Odd-succ : InvImage ◌<ᵖ◌ (λ x. x) (n / 2 + 1 + 1) (suc (suc n))
+  compl_eds'-decreasing_Odd-succ = this
+
+mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (b c d : R) (k : ℤ) where
+  abbrev pub compl_eds'-step : (a : ℕ) → ((y : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) y a → R) → R
+  compl_eds'-step zero _ = 𝟘
+  compl_eds'-step (suc zero) _ = 𝟙
+  compl_eds'-step (suc (suc n)) ih =
+      let m : ℕ = n / 2 + 1 in
+      dite (Evenᵖ n) (λ _. ih m (compl_eds'-decreasing_Even n) * compl_eds₂ b c d (↑ℤ m * k))
+        λ hn.
+          let this : m + 1 < n + 2 = compl_eds'-succ-half-lt n (out_not hn) in
+          ih m (compl_eds'-decreasing_Odd n this) ^ₙ 2
+            * norm_eds b c d ((↑ℤ m + # 1) * k + # 1)
+            * norm_eds b c d ((↑ℤ m + # 1) * k - # 1)
+          - ih (m + 1) (compl_eds'-decreasing_Odd-succ n this) ^ₙ 2
+            * norm_eds b c d (↑ℤ m * k + # 1)
+            * norm_eds b c d (↑ℤ m * k - # 1)
+
+  -- The complement sequence `W ᶜ : ℤ × ℕ → R` for a normalized EDS `W : ℤ → R` that witnesses
+  -- W(k) ∣ W(n * k). In other words, W(k) * Wᶜ(k, n) = W(n * k) for all k, n ∈ ℤ.
+  --
+  -- This is defined in terms of `norm_eds` and agrees with `compl_eds₂` when `n ≡ 2`.
+  unfoldable pub compl_eds' : ℕ → R
+  compl_eds' n = WellFounded.Nat.fix (λ x. x) compl_eds'-step n
+
+  -- The complement sequence `W ᶜ : ℤ × ℤ → R` for a normalized EDS `W : ℤ → R` that witnesses
+  -- W(k) ∣ W(n * k). In other words, W(k) * Wᶜ(k, n) = W(n * k) for all k, n ∈ ℤ.
+  --
+  -- This extends `compl_eds'` by defining its values at negative integers.
+  unfoldable pub compl_eds : (n : ℤ) → R
+  compl_eds n = ℤ↑ (Int.sign n) * compl_eds' (Int.nat_abs n)
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (b c d : R) (k : ℤ) where
+  pub compl_eds'-zero : compl_eds' b c d k 0 ≡ 𝟘
+  unfolding compl_eds'
+  compl_eds'-zero = refl
+
+  pub compl_eds'-one : compl_eds' b c d k 1 ≡ 𝟙
+  unfolding compl_eds'
+  compl_eds'-one = refl
+
+  pub compl_eds'_even : (m : ℕ)
+      → compl_eds' b c d k (2 * (m + 1))
+        ≡ compl_eds' b c d k (m + 1) * compl_eds₂ b c d ((↑ℤ m + 𝟙) * k)
+  unfolding Nat.Subtype.denumerable Nat.pred Nat.shift_left Nat.shift_right Nat.sub compl_eds'
+  compl_eds'_even m =
+      let e : 2 * (m + 1) ≡ 2 * m + 2 = omega nat_arith in
+      rw (e, WellFounded.Nat.fix-eq _ _ _, dite-eq_left (Even.two-mul m),
+        Nat.mul-div_cancel_left _ two-pos, Nat.cast-succ {R = ℤ} m)
+
+  pub compl_eds'_odd : (m : ℕ)
+      → compl_eds' b c d k (2 * (m + 1) + 1)
+        ≡ compl_eds' b c d k (m + 1) ^ₙ 2
+            * norm_eds b c d ((↑ℤ m + # 2) * k + 𝟙)
+            * norm_eds b c d ((↑ℤ m + # 2) * k - 𝟙)
+          - compl_eds' b c d k (m + 2) ^ₙ 2
+            * norm_eds b c d ((↑ℤ m + 𝟙) * k + 𝟙)
+            * norm_eds b c d ((↑ℤ m + 𝟙) * k - 𝟙)
+  unfolding Nat.Subtype.denumerable Nat.pred Nat.shift_left Nat.shift_right Nat.sub compl_eds'
+  compl_eds'_odd m =
+      let P : ℕ → ℤ → ℤ → R = λ s u' v.
+        compl_eds' b c d k s ^ₙ 2 * norm_eds b c d (v * k + # 1) * norm_eds b c d (v * k - # 1)
+        - compl_eds' b c d k (s + 1) ^ₙ 2
+          * norm_eds b c d (u' * k + # 1)
+          * norm_eds b c d (u' * k - # 1) in
+      let Q : ℕ → ℤ → R = λ s u'. P s u' (u' + # 1) in
+      let e : (2 * m + 1) / 2 + 1 ≡ m + 1 = omega nat_arith in
+      let g : ℕ↑ (m + 1) ≡ ℕ↑ m + # 1 = omega (nat_arith, int_arith) in
+      let g2 : ℕ↑ m + # 1 + # 1 ≡ ℕ↑ m + # 2 = omega (nat_arith, int_arith) in
+      let gu : ℕ↑ ((2 * m + 1) / 2 + 1) ≡ ℕ↑ m + # 1 = ap (λ (x : ℕ). ℕ↑ x) e ∙ g in
+      let st : compl_eds' b c d k (2 * (m + 1) + 1)
+          ≡ Q ((2 * m + 1) / 2 + 1) (ℕ↑ ((2 * m + 1) / 2 + 1)) =
+        let n3 : 2 * (m + 1) + 1 ≡ suc (suc (2 * m + 1)) = omega nat_arith in
+        rw (n3, WellFounded.Nat.fix-eq (λ x. x) _ (suc (suc (2 * m + 1))),
+          dite-eq_right (Nat.not-Even-two-mul-add-one m)) in
+      st ∙ ap₂ Q e gu ∙ ap (P (m + 1) (ℕ↑ m + # 1)) g2
+
+  pub compl_eds-of_nat : (n : ℕ) → compl_eds b c d k (↑ℤ n) ≡ compl_eds' b c d k n
+  unfolding Int.computes compl_eds
+  compl_eds-of_nat zero =
+      ap (ℤ↑ (Int.sign (ℕ↑ 0)) *◌) compl_eds'-zero ∙ mul-zero _ ∙ sym compl_eds'-zero
+  compl_eds-of_nat (suc n) = rw (Int.sign-nat_cast_of_ne-zero (omega nat_arith), Int.cast-one,
+      one-mul (compl_eds' b c d k (suc n)))
+
+  pub compl_eds-zero : compl_eds b c d k 𝟘 ≡ 𝟘
+  compl_eds-zero = compl_eds-of_nat 0 ∙ compl_eds'-zero
+
+  pub compl_eds-one : compl_eds b c d k 𝟙 ≡ 𝟙
+  compl_eds-one = compl_eds-of_nat 1 ∙ compl_eds'-one
+
+  pub compl_eds-neg : (n : ℤ) → compl_eds b c d k (- n) ≡ - compl_eds b c d k n
+  unfolding compl_eds
+  compl_eds-neg n = simp (Int.sign-neg, Int.cast-neg {R = R} _, Int.nat_abs-neg, neg-mul {α = R} _)
+
+  pub compl_eds_even :
+      (m : ℤ) → compl_eds b c d k (# 2 * m) ≡ compl_eds b c d k m * compl_eds₂ b c d (m * k)
+  compl_eds_even m =
+      Int.neg_induction
+        {motive = λ m. compl_eds b c d k (# 2 * m) ≡ compl_eds b c d k m * compl_eds₂ b c d (m * k)}
+        (elim [
+          | zero ↦ simp (mul-zero {M₀ = ℤ} _, Up.EllipticDivisibilitySequence.compl_eds-zero,
+              zero-mul {M₀ = ℤ} _, compl_eds₂-zero, zero-mul {M₀ = R} _)
+          | suc n ↦ simp (← Nat.cast-mul {α = ℤ} _) (
+              simp Up.EllipticDivisibilitySequence.compl_eds-of_nat
+                (dec (simp (Int.nat_cast-add n 1) (in_eq (compl_eds'_even n)))))
+        ])
+        (λ ih _. simp (mul-neg {α = ℤ} _) (
+          simp Up.EllipticDivisibilitySequence.compl_eds-neg
+            (simp ih (simp (neg-mul {α = ℤ} _, neg-mul {α = R} _) (simp compl_eds₂-neg)))))
+        m
+
+  pub compl_eds_odd : (m : ℤ)
+      → compl_eds b c d k (# 2 * m + 𝟙)
+        ≡ compl_eds b c d k m ^ₙ 2
+            * norm_eds b c d ((m + 𝟙) * k + 𝟙)
+            * norm_eds b c d ((m + 𝟙) * k - 𝟙)
+          - compl_eds b c d k (m + 𝟙) ^ₙ 2 * norm_eds b c d (m * k + 𝟙) * norm_eds b c d (m * k - 𝟙)
+  compl_eds_odd m = Int.neg_induction {motive = P} ℕ# (λ _. neg) m
     where
-      nE : (a : ℕ) → ⟦ Nat.cast_embedding {R = ℤ} ⟧ a ≡ ℕ↑ a
-      nE a = Nat.cast_embedding_apply a
+      P : ℤ → Type ℓ
+      P m =
+          compl_eds b c d k (# 2 * m + # 1)
+          ≡ compl_eds b c d k m ^ₙ 2
+              * norm_eds b c d ((m + # 1) * k + # 1)
+              * norm_eds b c d ((m + # 1) * k - # 1)
+            - compl_eds b c d k (m + # 1) ^ₙ 2
+              * norm_eds b c d (m * k + # 1)
+              * norm_eds b c d (m * k - # 1)
 
-      mE : (a : ℕ)
-          → ⟦ Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)) ⟧ a
-            ≡ - ℕ↑ {R = ℤ} a
-      mE a = fun_ext⁻ (Equiv.neg_apply ℤ) (⟦ Nat.cast_embedding {R = ℤ} ⟧ a) ∙ ap -◌ (nE a)
+      s : (n : ℕ) → ℕ↑ {R = ℤ} (suc n) ≡ ℕ↑ n + # 1
+      s n = omega (nat_arith, int_arith)
 
-      mem_d : {s t : Finset (ℤ × ℤ)} {h : Disjoint s t} {w : ℤ × ℤ}
-          → w ∈ Finset.disj_union s t h ↔ w ∈ s ∨₁ w ∈ t
-      mem_d {s} {t} {h} = rw (Finset.disj_union-eq-union s t h) Finset.mem-union
+      ng : (a : ℤ) → ((- a) * k + # 1 ≡ - (a * k - # 1)) × ((- a) * k - # 1 ≡ - (a * k + # 1))
+      ng a = (by_ring (reify terms) tt, by_ring (reify terms) tt)
 
-      pr : {u v : ℤ} → xy.0 ≡ u → xy.1 ≡ v → xy ≡ (u, v)
-      pr hp hq = ap₂ (λ (s t : ℤ). (s, t)) hp hq
+      ℕ# : (n : ℕ) → P (ℕ↑ n)
+      ℕ# zero =
+          let a1 : # 2 * ℕ↑ {R = ℤ} 0 + # 1 ≡ # 1 = omega (nat_arith, int_arith) in
+          let a2 : ℕ↑ {R = ℤ} 0 + # 1 ≡ # 1 = omega (nat_arith, int_arith) in
+          let a3 : ℕ↑ 0 * k + # 1 ≡ # 1 = by_ring (reify terms) tt in
+          let a4 : ℕ↑ 0 * k - # 1 ≡ - # 1 = by_ring (reify terms) tt in
+          let a5 : ℕ↑ {R = ℤ} 0 ≡ # 0 = omega (nat_arith, int_arith) in
+          rw (a1, a2, a3, a4, a5, compl_eds-zero, compl_eds-one, norm_eds-neg b c d,
+              norm_eds-one b c d)
+            (by_ring (reify terms) tt)
+      ℕ# (suc n) =
+          let i1 : # 2 * ℕ↑ {R = ℤ} (suc n) + # 1 ≡ ℕ↑ (2 * (n + 1) + 1) =
+            omega (nat_arith, int_arith) in
+          let i5 : ℕ↑ {R = ℤ} (suc (suc n)) ≡ ℕ↑ n + # 2 = omega (nat_arith, int_arith) in
+          rw (i1, sym (s (suc n))) (simp compl_eds-of_nat (rw (i5, s n) (compl_eds'_odd n)))
 
-      fwd : (k : ℕ) {f g : ℕ ↪ ℤ} (F G : ℕ → ℤ) {z : ℤ}
-          → ((a : ℕ) → ⟦ f ⟧ a ≡ F a)
-          → ((a : ℕ) → ⟦ g ⟧ a ≡ G a)
-          → xy ∈ Finset.map (Embedding.prod_map f g) (Nat.divisors_antidiagonal k)
-          → ((a b : ℕ) → a * b ≡ k → k ≢ 0 → F a * G b ≡ z × z ≢ # 0)
-          → xy.0 * xy.1 ≡ z × z ≢ # 0
-      fwd k F G hf hg h c = obtain (Finset.mem-map.0 h) λ a ha.
-          let hd = Nat.mem-divisors_antidiagonal.0 ha.0 in
-          let r = c a.0 a.1 hd.0 hd.1 in
-          let p0 : xy.0 ≡ F a.0 = ap (λ (v : ℤ × ℤ). v.0) (sym ha.1) ∙ hf a.0 in
-          let p1 : xy.1 ≡ G a.1 = ap (λ (v : ℤ × ℤ). v.1) (sym ha.1) ∙ hg a.1 in
-          (ap₂ ◌*◌ p0 p1 ∙ r.0, r.1)
+      neg : (n : ℕ) → P (- ℕ↑ n)
+      neg zero = let z0 : ℕ↑ 0 ≡ - ℕ↑ 0 = omega (nat_arith, int_arith) in subst P z0 (ℕ# 0)
+      neg (suc n) =
+          let j1 : # 2 * - (ℕ↑ {R = ℤ} n + # 1) + # 1 ≡ - (# 2 * ℕ↑ n + # 1) =
+            omega (nat_arith, int_arith) in
+          let j4 : - (ℕ↑ {R = ℤ} n + # 1) + # 1 ≡ - ℕ↑ n = omega (nat_arith, int_arith) in
+          rw (s n, j1, j4, (ng (ℕ↑ n)).0, (ng (ℕ↑ n)).1, (ng (ℕ↑ n + # 1)).0, (ng (ℕ↑ n + # 1)).1)
+            (simp (compl_eds-neg, norm_eds-neg b c d) (rw (ℕ# n) (by_ring (reify terms) tt)))
 
-      in_m : {k : ℕ} {f g : ℕ ↪ ℤ} {u v : ℤ} (a b : ℕ)
-          → a * b ≡ k
-          → k ≢ 0
-          → ⟦ f ⟧ a ≡ u
-          → ⟦ g ⟧ b ≡ v
-          → xy ≡ (u, v)
-          → xy ∈ Finset.map (Embedding.prod_map f g) (Nat.divisors_antidiagonal k)
-      in_m a b e nz p q w = Finset.mem-map.1 (
-          ∣ ((a, b), (Nat.mem-divisors_antidiagonal.1 (e, nz),
-            ap₂ (λ (s t : ℤ). (s, t)) p q ∙ sym w)) ∣₁)
+mod _ {ℓ} {P : ℕ → Type ℓ} (zero' : P 0) (one : P 1) where
+  -- Strong recursion principle for the complement sequence for a normalized EDS: if we have
+  -- * `P 0`, `P 1`,
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 1))` from `P k` for all `k < 2 * (m + 1)`, and
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 1) + 1)` from `P k` for all `k < 2 * (m + 1) + 1`,
+  --
+  -- then we have `P n` for all `n : ℕ`.
+  unfoldable pub compl_eds_rec' :
+      (even : (m : ℕ) → ((k : ℕ) → k < 2 * (m + 1) → P k) → P (2 * (m + 1)))
+      (odd : (m : ℕ) → ((k : ℕ) → k < 2 * (m + 1) + 1 → P k) → P (2 * (m + 1) + 1)) (n : ℕ)
+      → P n
+  compl_eds_rec' even odd n =
+      Nat.even_odd_strong_rec {P = P}
+        (λ n.
+          Nat.cases_aux_on {motive = λ x. ((k : ℕ) → k < 2 * x → P k) → P (2 * x)} n (λ _. zero')
+            even)
+        (λ n.
+          Nat.cases_aux_on {motive = λ x. ((k : ℕ) → k < 2 * x + 1 → P k) → P (2 * x + 1)} n
+            (λ _. one) odd)
+        n
 
-      cm : (a b : ℕ) → ℕ↑ {R = ℤ} (a * b) ≡ ℕ↑ a * ℕ↑ b
-      cm a b = Nat.ToInt.mul_congr refl refl
+  -- Recursion principle for the complement sequence for a normalized EDS: if we have
+  -- * `P 0`, `P 1`,
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 1))` from `P (m + 1)`, and
+  -- * for all `m : ℕ` we can prove `P (2 * (m + 1) + 1)` from `P (m + 1)` and `P (m + 2)`,
+  --
+  -- then we have `P n` for all `n : ℕ`.
+  unfoldable pub compl_eds_rec :
+      (even : (m : ℕ) → P (m + 1) → P (2 * (m + 1)))
+      (odd : (m : ℕ) → P (m + 1) → P (m + 2) → P (2 * (m + 1) + 1)) (n : ℕ)
+      → P n
+  compl_eds_rec even odd n =
+      compl_eds_rec' (λ x ih. even x (ih (x + 1) (omega only nat_arith)))
+        (λ x ih. odd x (ih (x + 1) (omega only nat_arith)) (ih (x + 2) (omega only nat_arith))) n
 
-      ci : (m k : ℕ) → ℕ↑ {R = ℤ} m ≡ ↑ℤ k → m ≡ k
-      ci m k h = omega (nat_arith, int_arith)
+mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+    (f : F) (b c d : R) where
+  pub map-pre_norm_eds' : (n : ℕ)
+      → ⟦ f ⟧⟨ flF ⟩ (pre_norm_eds' b c d n)
+        ≡ pre_norm_eds' (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) n
+  map-pre_norm_eds' n =
+      norm_eds_rec'
+        {P = λ n.
+          ⟦ f ⟧⟨ flF ⟩ (pre_norm_eds' b c d n)
+          ≡ pre_norm_eds' (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) n}
+        (rw (pre_norm_eds'-zero b c d, map-zero, pre_norm_eds'-zero))
+        (rw (pre_norm_eds'-one b c d, map-one, pre_norm_eds'-one))
+        (rw (pre_norm_eds'-two b c d, map-one, pre_norm_eds'-two))
+        (rw (pre_norm_eds'-three b c d, pre_norm_eds'-three))
+        (rw (pre_norm_eds'-four b c d, pre_norm_eds'-four))
+        (λ m ih.
+          simp (pre_norm_eds'_even, map-sub ⦃flF = flF⦄ _, map-mul, map-pow)
+            (rw (ih (m + 2) (omega only nat_arith), ih (m + 3) (omega only nat_arith),
+              ih (m + 5) (omega only nat_arith), ih (m + 1) (omega only nat_arith),
+              ih (m + 4) (omega only nat_arith))))
+        (λ m ih.
+          simp (pre_norm_eds'_odd, map-sub ⦃flF = flF⦄ _, map-mul, map-pow,
+              apply_ite ⟦ f ⟧⟨ flF ⟩ (Evenᵖ m) b 𝟙, map-one, apply_ite ⟦ f ⟧⟨ flF ⟩ (Evenᵖ m) 𝟙 b)
+            (rw (ih (m + 4) (omega only nat_arith), ih (m + 2) (omega only nat_arith),
+              ih (m + 1) (omega only nat_arith), ih (m + 3) (omega only nat_arith))))
+        n
 
-      pp : (n a b : ℕ) → a * b ≡ n → n ≢ 0 → ℕ↑ {R = ℤ} a * ℕ↑ b ≡ ↑ℤ n × ↑ℤ n ≢ # 0
-      pp n a b e nz = (sym (cm a b) ∙ ap Nat.cast e, λ k. nz (nat_cast-eq-zero.0 k))
+  pub map-pre_norm_eds : (n : ℤ)
+      → ⟦ f ⟧⟨ flF ⟩ (pre_norm_eds b c d n)
+        ≡ pre_norm_eds (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) n
+  unfolding pre_norm_eds
+  map-pre_norm_eds n =
+      rw (map-mul f, map-int_cast f, Up.EllipticDivisibilitySequence.map-pre_norm_eds' f)
 
-      mm : (n a b : ℕ) → a * b ≡ n → n ≢ 0 → (- ℕ↑ {R = ℤ} a) * (- ℕ↑ b) ≡ ↑ℤ n × ↑ℤ n ≢ # 0
-      mm n a b e nz = let p = pp n a b e nz in (neg-mul-neg (ℕ↑ a) (ℕ↑ b) ∙ p.0, p.1)
+mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+    (f : F) (b c d : R) where
+  pub map-compl_eds₂ : (n : ℤ)
+      → ⟦ f ⟧⟨ flF ⟩ (compl_eds₂ b c d n)
+        ≡ compl_eds₂ (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) n
+  unfolding compl_eds₂
+  map-compl_eds₂ n =
+      simp
+        (map-sub f, map-mul f, map-pow f, map-pre_norm_eds f, apply_ite (DFunLike.coe f), map-one f)
+        refl
 
-      tl : (n a b : ℕ) → a * b ≡ n + 1 → - (ℕ↑ a * ℕ↑ b) ≡ -⟨ n +1⟩
-      tl n a b e = ap -◌ (sym (cm a b)) ∙ neg-of_nat-eq-neg_succ_iff.1 e
+  pub map-norm_eds : (n : ℤ)
+      → ⟦ f ⟧⟨ flF ⟩ (norm_eds b c d n)
+        ≡ norm_eds (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) n
+  unfolding norm_eds
+  map-norm_eds n =
+      rw (map-mul f, map-pre_norm_eds f, map-pow f, apply_ite (DFunLike.coe f), map-one f)
 
-      pm : (n a b : ℕ) → a * b ≡ n + 1 → n + 1 ≢ 0 → ℕ↑ a * (- ℕ↑ b) ≡ -⟨ n +1⟩ × -⟨ n +1⟩ ≢ # 0
-      pm n a b e q = (mul-neg (ℕ↑ a) (ℕ↑ b) ∙ tl n a b e, neg_succ-ne-zero n)
+  pub map-compl_eds' : (k : ℤ) (n : ℕ)
+      → ⟦ f ⟧⟨ flF ⟩ (compl_eds' b c d k n)
+        ≡ compl_eds' (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) k n
+  map-compl_eds' k n =
+      compl_eds_rec'
+        {P = λ n.
+          ⟦ f ⟧⟨ flF ⟩ (compl_eds' b c d k n)
+          ≡ compl_eds' (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) k n}
+        (rw (compl_eds'-zero b c d k, map-zero, compl_eds'-zero))
+        (rw (compl_eds'-one b c d k, map-one, compl_eds'-one))
+        (λ m ih. rw (compl_eds'_even b c d k m, map-mul,
+          Up.EllipticDivisibilitySequence.map-compl_eds₂, compl_eds'_even,
+          ih (m + 1) (omega nat_arith)))
+        (λ m ih.
+          simp (compl_eds'_odd, map-sub _, map-mul, map-pow,
+              Up.EllipticDivisibilitySequence.map-norm_eds)
+            (rw (ih (m + 1) (omega nat_arith), ih (m + 2) (omega nat_arith))))
+        n
 
-      mp : (n a b : ℕ) → a * b ≡ n + 1 → n + 1 ≢ 0 → (- ℕ↑ a) * ℕ↑ b ≡ -⟨ n +1⟩ × -⟨ n +1⟩ ≢ # 0
-      mp n a b e q = (neg-mul (ℕ↑ a) (ℕ↑ b) ∙ tl n a b e, neg_succ-ne-zero n)
-
-      cz : (k n : ℕ) → - ℕ↑ k ≡ ↑ℤ n → ↑ℤ n ≢ # 0 → ⊥
-      cz k n c nz = omega (nat_arith, int_arith)
-
-      cn : (k n : ℕ) → ℕ↑ k ≡ -⟨ n +1⟩ → ⊥
-      cn k n c = omega (nat_arith, int_arith)
-
-      sg : {G : Type 0} ⦃mG : Mere G⦄ {z : ℤ}
-          → xy.0 * xy.1 ≡ z
-          → ((a b : ℕ) → xy ≡ (ℕ↑ a, ℕ↑ b) → ℕ↑ (a * b) ≡ z → G)
-          → ((a b : ℕ) → xy ≡ (ℕ↑ a, - ℕ↑ b) → - ℕ↑ (a * b) ≡ z → G)
-          → ((a b : ℕ) → xy ≡ (- ℕ↑ a, ℕ↑ b) → - ℕ↑ {R = ℤ} (a * b) ≡ z → G)
-          → ((a b : ℕ) → xy ≡ (- ℕ↑ a, - ℕ↑ b) → ℕ↑ {R = ℤ} (a * b) ≡ z → G)
-          → G
-      sg e c1 c2 c3 c4 =
-          let a = nat_abs xy.0 in
-          let b = nat_abs xy.1 in
-          or_elim (nat_abs-eq xy.0)
-            (λ hp.
-              or_elim (nat_abs-eq xy.1) (λ hq. c1 a b (pr hp hq) (cm a b ∙ sym (ap₂ ◌*◌ hp hq) ∙ e))
-                λ hq.
-                  c2 a b (pr hp hq) (
-                    ap -◌ (cm a b) ∙ sym (mul-neg (ℕ↑ {R = ℤ} a) (ℕ↑ b)) ∙ sym (ap₂ ◌*◌ hp hq) ∙ e))
-            λ hp.
-              or_elim (nat_abs-eq xy.1)
-                (λ hq.
-                  c3 a b (pr hp hq) (
-                    ap -◌ (cm a b) ∙ sym (neg-mul (ℕ↑ {R = ℤ} a) (ℕ↑ b)) ∙ sym (ap₂ ◌*◌ hp hq) ∙ e))
-                λ hq.
-                  c4 a b (pr hp hq)
-                    (cm a b ∙ sym (neg-mul-neg (ℕ↑ {R = ℤ} a) (ℕ↑ b)) ∙ sym (ap₂ ◌*◌ hp hq) ∙ e)
-
-      bP : (n : ℕ) → xy.0 * xy.1 ≡ ↑ℤ n → ↑ℤ n ≢ # 0 → xy ∈ divisors_antidiag (↑ℤ n)
-      bP n e nz =
-          sg e
-            (λ a b w c. mem_d.1 (or_inl
-                (in_m a b (ci (a * b) n c) (λ k. nz (nat_cast-eq-zero.1 k)) (nE a) (nE b) w)))
-            (λ a b w c. absurd (cz (a * b) n c nz)) (λ a b w c. absurd (cz (a * b) n c nz))
-            λ a b w c. mem_d.1 (or_inr
-                (in_m a b (ci (a * b) n c) (λ k. nz (nat_cast-eq-zero.1 k)) (mE a) (mE b) w))
-
-      bN : (n : ℕ) → xy.0 * xy.1 ≡ -⟨ n +1⟩ → xy ∈ divisors_antidiag (-⟨ n +1⟩)
-      bN n e =
-          sg e (λ a b w c. absurd (cn (a * b) n c))
-            (λ a b w c. mem_d.1 (or_inl
-                (in_m a b (neg-of_nat-eq-neg_succ_iff.0 c) (Nat.succ-ne-zero n) (nE a) (mE b) w)))
-            (λ a b w c. mem_d.1 (or_inr
-                (in_m a b (neg-of_nat-eq-neg_succ_iff.0 c) (Nat.succ-ne-zero n) (mE a) (nE b) w)))
-            λ a b w c. absurd (cn (a * b) n c)
-
-  pub image-fst-divisors_antidiag :
-      {z : ℤ} → Finset.image (λ a. a.0) (divisors_antidiag z) ≡ divisors z
-  image-fst-divisors_antidiag = Finset.ext λ b. Iff.trans Finset.mem-image (
-      Iff.trans
-        (λ h. obtain h λ p hp.
-            let q = mem-divisors_antidiag.0 hp.0 in
-            rw (← hp.1) (dvd_def.1 (∣ (p.1, sym q.0) ∣₁), q.1),
-          λ (d, nz).
-            obtain (dvd_def.0 d)
-              λ c hc. ∣ ((b, c), (mem-divisors_antidiag.1 (sym hc, nz), refl)) ∣₁)
-        (Iff.symm mem-divisors))
-
-  pub image-snd-divisors_antidiag :
-      {z : ℤ} → Finset.image (λ a. a.1) (divisors_antidiag z) ≡ divisors z
-  image-snd-divisors_antidiag = Finset.ext λ b. Iff.trans Finset.mem-image (
-      Iff.trans
-        (λ h. obtain h λ p hp.
-            let q = mem-divisors_antidiag.0 hp.0 in
-            rw (← hp.1) (dvd_def.1 (∣ (p.0, sym q.0 ∙ mul_comm p.0 p.1) ∣₁), q.1),
-          λ (d, nz).
-            obtain (dvd_def.0 d)
-              λ c hc. ∣ ((c, b), (mem-divisors_antidiag.1 (mul_comm c b ∙ sym hc, nz), refl)) ∣₁)
-        (Iff.symm mem-divisors))
-
-  pub divisors_antidiag-zero : divisors_antidiag 𝟘 ≡ ∅
-  unfolding Finset.Icc Finset.disj_union Finset.empty Finset.filter_map Finset.map divisors_antidiag
-      computes List.filter_map List.range'_by Multiset.add Multiset.filter_map Multiset.map
-      Multiset.zero Nat.divisors_antidiagonal Nat.sub
-  divisors_antidiag-zero = refl
-
-  pub divisors_antidiagonal-one : divisors_antidiag 𝟙 ≡ ｛ (𝟙, 𝟙) ， (-# 1, -# 1) ｝ᶠ
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc Finset.disj_union
-      Finset.filter_map Finset.map divisors_antidiag computes Involutive.to_perm List.elem
-      List.filter_map List.insert List.range'_by Multiset.add Multiset.cons Multiset.filter_map
-      Multiset.map Multiset.ndinsert Multiset.of_list Multiset.zero Nat.divisors_antidiagonal
-      Nat.cast_embedding Nat.sub Quotient
-  divisors_antidiagonal-one = refl
-
-  pub divisors_antidiagonal-two :
-      divisors_antidiag (# 2) ≡ ｛ (𝟙, # 2) ， (# 2, 𝟙) ， (-# 1, -# 2) ， (-# 2, -# 1) ｝ᶠ
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc Finset.disj_union
-      Finset.filter_map Finset.map divisors_antidiag computes Involutive.to_perm List.elem
-      List.filter_map List.insert List.range'_by Multiset.add Multiset.cons Multiset.filter_map
-      Multiset.map Multiset.ndinsert Multiset.of_list Multiset.zero Nat.divisors_antidiagonal
-      Nat.cast_embedding Nat.sub Quotient
-  divisors_antidiagonal-two = refl
-
-  pub divisors_antidiagonal-three :
-      divisors_antidiag (# 3) ≡ ｛ (𝟙, # 3) ， (# 3, 𝟙) ， (-# 1, -# 3) ， (-# 3, -# 1) ｝ᶠ
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc Finset.disj_union
-      Finset.filter_map Finset.map divisors_antidiag computes Involutive.to_perm List.elem
-      List.filter_map List.insert List.range'_by Multiset.add Multiset.cons Multiset.filter_map
-      Multiset.map Multiset.ndinsert Multiset.of_list Multiset.zero Nat.divisors_antidiagonal
-      Nat.cast_embedding Nat.sub Quotient
-  divisors_antidiagonal-three = refl
-
-  pub divisors_antidiagonal-four :
-      divisors_antidiag (# 4)
-      ≡ ｛ (𝟙, # 4) ， (# 2, # 2) ， (# 4, 𝟙) ， (-# 1, -# 4) ， (-# 2, -# 2) ， (-# 4, -# 1) ｝ᶠ
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc Finset.disj_union
-      Finset.filter_map Finset.map divisors_antidiag computes Involutive.to_perm List.elem
-      List.filter_map List.insert List.range'_by Multiset.add Multiset.cons Multiset.filter_map
-      Multiset.map Multiset.ndinsert Multiset.of_list Multiset.zero Nat.divisors_antidiagonal
-      Nat.cast_embedding Nat.sub Quotient
-  divisors_antidiagonal-four = refl
-
-  pub prod_mk-mem-divisors_antidiag :
-      {x y z : ℤ} (hz : z ≢ 𝟘) → （ x ， y ） ∈ divisors_antidiag z ↔ x * y ≡ z
-  prod_mk-mem-divisors_antidiag hz = Iff.trans mem-divisors_antidiag (λ h. h.0, λ h. (h, hz))
-
-  pub swap-mem-divisors_antidiag :
-      {xy : ℤ × ℤ} {z : ℤ} → Prod.swap xy ∈ divisors_antidiag z ↔ xy ∈ divisors_antidiag z
-  swap-mem-divisors_antidiag {xy} =
-      Iff.trans mem-divisors_antidiag
-        (Iff.trans (rw (mul_comm xy.1 xy.0) Iff.rfl) (Iff.symm mem-divisors_antidiag))
-
-  pub neg-mem-divisors_antidiag :
-      {xy : ℤ × ℤ} {z : ℤ} → - xy ∈ divisors_antidiag z ↔ xy ∈ divisors_antidiag z
-  neg-mem-divisors_antidiag {xy} =
-      let e : (- xy).0 * (- xy).1 ≡ xy.0 * xy.1 =
-        rw (neg-mul xy.0 (- xy.1), mul-neg xy.0 xy.1, neg-neg (xy.0 * xy.1)) in
-      Iff.trans mem-divisors_antidiag (rw e (Iff.symm mem-divisors_antidiag))
-
-  pub map-prod_comm-divisors_antidiag : {z : ℤ}
-      → Finset.map (Equiv.to_embedding (Equiv.prod_comm ℤ ℤ)) (divisors_antidiag z)
-        ≡ divisors_antidiag z
-  map-prod_comm-divisors_antidiag = Finset.ext λ a.
-      Iff.trans Finset.mem-map-equiv
-        unfold DFunLike.coe Equiv.prod_comm in swap-mem-divisors_antidiag
-
-  pub map-neg-divisors_antidiag : {z : ℤ}
-      → Finset.map (Equiv.to_embedding (Equiv.neg (ℤ × ℤ))) (divisors_antidiag z)
-        ≡ divisors_antidiag z
-  unfolding DFunLike.coe Equiv.neg Involutive.to_perm
-  map-neg-divisors_antidiag {z} = Finset.ext λ a.
-      let k : (- a.0 * - a.1 ≡ z × z ≢ # 0) ↔ (a.0 * a.1 ≡ z × z ≢ # 0) =
-        rw (mul-neg (- a.0) a.1, mul_comm (- a.0) a.1, mul-neg a.1 a.0, neg-neg (a.1 * a.0),
-            mul_comm a.1 a.0)
-          Iff.rfl in
-      let m : (a ∈ Finset.map (Equiv.to_embedding (Equiv.neg (ℤ × ℤ))) (divisors_antidiag z))
-          ↔ ((- a.0, - a.1) ∈ divisors_antidiag z) =
-        Finset.mem-map-equiv {f = Equiv.neg (ℤ × ℤ)} in
-      Iff.trans m (Iff.trans mem-divisors_antidiag (Iff.trans k (Iff.symm mem-divisors_antidiag)))
-
-  pub divisors_antidiag-neg : {z : ℤ}
-      → divisors_antidiag (- z)
-        ≡ Finset.map
-            (Embedding.prod_map (Embedding.refl ℤ) (Equiv.to_embedding (Equiv.neg ℤ)))
-            (divisors_antidiag z)
-  unfolding DFunLike.coe Embedding.prod_map Embedding.refl Equiv.neg Involutive.to_perm
-  divisors_antidiag-neg {z} = Finset.ext λ a.
-      (λ h.
-          let h' = mem-divisors_antidiag.0 h in
-          Finset.mem-map.1 (
-            ∣ ((a.0, - a.1),
-              (mem-divisors_antidiag.1
-                (mul-neg a.0 a.1 ∙ ap -◌ h'.0 ∙ neg-neg z, λ e. h'.1 (ap -◌ e ∙ neg-zero)),
-              Prod.ext_iff.1 (refl, neg-neg a.1))) ∣₁),
-        λ h. obtain (Finset.mem-map.0 h) λ b (hb, e).
-          let hb' = mem-divisors_antidiag.0 hb in
-          subst (λ t. t ∈ divisors_antidiag (- z)) e
-            (mem-divisors_antidiag.1
-              (mul-neg b.0 b.1 ∙ ap -◌ hb'.0, λ e'. hb'.1 (sym (neg-neg z) ∙ ap -◌ e' ∙ neg-zero))))
-
-  pub divisors_antidiag-nat_cast : (n : ℕ)
-      → divisors_antidiag (↑ℤ n)
-        ≡ Finset.disj_union
-            (Finset.map
-              (Embedding.prod_map Nat.cast_embedding Nat.cast_embedding)
-              (Nat.divisors_antidiagonal n))
-            (Finset.map
-              (Embedding.prod_map
-                (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)))
-                (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ))))
-              (Nat.divisors_antidiagonal n))
-            (divisors_antidiag-Disjoint-of_nat n)
-  unfolding divisors_antidiag computes
-  divisors_antidiag-nat_cast n = refl
-
-  pub divisors_antidiag-neg-nat_cast-disjoint : (n : ℕ)
-      → Disjoint
-          (Finset.map
-            (Embedding.prod_map Nat.cast_embedding
-              (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ))))
-            (Nat.divisors_antidiagonal n))
-          (Finset.map
-            (Embedding.prod_map
-              (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)))
-              Nat.cast_embedding)
-            (Nat.divisors_antidiagonal n))
-  unfolding DFunLike.coe Embedding.prod_map Embedding.trans
-  divisors_antidiag-neg-nat_cast-disjoint n = Finset.Disjoint-left.1 λ a ha hb.
-      obtain (Finset.mem-map.0 ha) λ x (hx, e1). obtain (Finset.mem-map.0 hb) λ y (hy, e2).
-        let k0 = ap (λ p. p.0) (e1 ∙ sym e2) in
-        let k =
-          sym (Nat.cast_embedding_apply x.0)
-          ∙ k0
-          ∙ fun_ext⁻ (Equiv.neg_apply ℤ) _
-          ∙ ap (λ w. - w) (Nat.cast_embedding_apply y.0) in
-        let z : x.0 ≡ 0 = omega (nat_arith, int_arith) in
-        let hx' = Nat.mem-divisors_antidiagonal.0 hx in hx'.1 (sym (rw (z, Nat.zero-mul) at hx'.0))
-
-  pub divisors_antidiag-neg-nat_cast : (n : ℕ)
-      → divisors_antidiag (- ↑ℤ n)
-        ≡ Finset.disj_union
-            (Finset.map
-              (Embedding.prod_map Nat.cast_embedding
-                (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ))))
-              (Nat.divisors_antidiagonal n))
-            (Finset.map
-              (Embedding.prod_map
-                (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)))
-                Nat.cast_embedding)
-              (Nat.divisors_antidiagonal n))
-            (divisors_antidiag-neg-nat_cast-disjoint n)
-  unfolding Finset.Icc Finset.filter_map Finset.map divisors_antidiag computes List.filter_map
-      List.range'_by Multiset.filter_map Multiset.map Multiset.of_list Nat.divisors_antidiagonal
-      Nat.sub
-  divisors_antidiag-neg-nat_cast zero = refl
-  divisors_antidiag-neg-nat_cast (suc m) = refl
-
-  pub divisors_antidiag-of_nat : (n : ℕ)
-      → divisors_antidiag (ℕ↑ n)
-        ≡ Finset.disj_union
-            (Finset.map
-              (Embedding.prod_map Nat.cast_embedding Nat.cast_embedding)
-              (Nat.divisors_antidiagonal n))
-            (Finset.map
-              (Embedding.prod_map
-                (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ)))
-                (Embedding.trans Nat.cast_embedding (Equiv.to_embedding (Equiv.neg ℤ))))
-              (Nat.divisors_antidiagonal n))
-            (divisors_antidiag-Disjoint-of_nat n)
-  unfolding divisors_antidiag computes
-  divisors_antidiag-of_nat n = refl
-
-  -- This lemma justifies its existence from its utility in crystallographic root system theory.
-  pub mul-mem-one-two-three_iff : {a b : ℤ}
-      → a * b ∈ ｛ ℤ# 1 ， # 2 ， # 3 ｝ˢ
-        ↔ （ a ， b ）
-          ∈ insert （ ℤ# 1 ， ℤ# 1 ） (
-              insert （ - ℤ# 1 ， - ℤ# 1 ） (
-                insert （ ℤ# 1 ， ℤ# 2 ） (
-                  insert
-                    （ ℤ# 2 ， ℤ# 1 ）
-                    ｛ （ - ℤ# 1 ， - ℤ# 2 ） ， (-# 2, -# 1) ， (𝟙, # 3) ， (# 3, 𝟙) ， (-# 1,
-                      -# 3) ， (-# 3, -# 1) ｝ˢ)))
-  unfolding Nat.sub
-  mul-mem-one-two-three_iff =
-      simp (Set.mem-insert_iff, Set.mem-singleton_iff, ← prod_mk-mem-divisors_antidiag h₁,
-          ← prod_mk-mem-divisors_antidiag h₂, ← prod_mk-mem-divisors_antidiag h₃, d₁, d₂, d₃,
-          Finset.mem-insert, Finset.mem-singleton, Iff.or)
-        (dec (by_tauto (reify prop) tt))
-    where
-      h₁ : ℤ# 1 ≢ # 0
-      h₁ = one-ne-zero
-
-      h₂ : ℤ# 2 ≢ # 0
-      h₂ = OfNat.of_nat-ne-zero 2
-
-      h₃ : ℤ# 3 ≢ # 0
-      h₃ = OfNat.of_nat-ne-zero 3
-
-      d₁ : divisors_antidiag (ℤ# 1) ≡ ｛ （ ℤ# 1 ， ℤ# 1 ） ， （ - ℤ# 1 ， - ℤ# 1 ） ｝ᶠ
-      d₁ =
-          unfold DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc
-            Finset.disj_union Finset.filter_map Finset.map divisors_antidiag computes ctor_idx
-            Involutive.to_perm List.elem List.filter_map List.insert List.range'_by Multiset.add
-            Multiset.cons Multiset.filter_map Multiset.map Multiset.ndinsert Multiset.of_list
-            Multiset.zero Nat.divisors_antidiagonal Nat.cast_embedding Quotient in
-          refl
-
-      d₂ :
-          divisors_antidiag (ℤ# 2)
-          ≡ ｛ （ ℤ# 1 ， ℤ# 2 ） ， （ ℤ# 2 ， ℤ# 1 ） ， （ - ℤ# 1 ， - ℤ# 2 ） ， （ - ℤ# 2 ， - ℤ# 1 ） ｝ᶠ
-      d₂ =
-          unfold DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc
-            Finset.disj_union Finset.filter_map Finset.map divisors_antidiag computes ctor_idx
-            Involutive.to_perm List.elem List.filter_map List.insert List.range'_by Multiset.add
-            Multiset.cons Multiset.filter_map Multiset.map Multiset.ndinsert Multiset.of_list
-            Multiset.zero Nat.divisors_antidiagonal Nat.cast_embedding Quotient in
-          refl
-
-      d₃ :
-          divisors_antidiag (ℤ# 3)
-          ≡ ｛ （ ℤ# 1 ， ℤ# 3 ） ， （ ℤ# 3 ， ℤ# 1 ） ， （ - ℤ# 1 ， - ℤ# 3 ） ， （ - ℤ# 3 ， - ℤ# 1 ） ｝ᶠ
-      d₃ =
-          unfold DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc
-            Finset.disj_union Finset.filter_map Finset.map divisors_antidiag computes ctor_idx
-            Involutive.to_perm List.elem List.filter_map List.insert List.range'_by Multiset.add
-            Multiset.cons Multiset.filter_map Multiset.map Multiset.ndinsert Multiset.of_list
-            Multiset.zero Nat.divisors_antidiagonal Nat.cast_embedding Quotient in
-          refl
-
-  -- This lemma justifies its existence from its utility in crystallographic root system theory.
-  pub mul-mem-zero-one-two-three-four_iff : {a b : ℤ} (h₀ : a ≡ 𝟘 ↔ b ≡ 𝟘)
-      → a * b ∈ ｛ ℤ# 0 ， 𝟙 ， # 2 ， # 3 ， # 4 ｝ˢ
-        ↔ （ a ， b ）
-          ∈ insert （ ℤ# 0 ， ℤ# 0 ） (
-              insert （ ℤ# 1 ， ℤ# 1 ） (
-                insert （ - ℤ# 1 ， - ℤ# 1 ） (
-                  insert （ ℤ# 1 ， ℤ# 2 ） (
-                    insert （ ℤ# 2 ， ℤ# 1 ） (
-                      insert （ - ℤ# 1 ， - ℤ# 2 ） (
-                        insert （ - ℤ# 2 ， - ℤ# 1 ） (
-                          insert （ ℤ# 1 ， ℤ# 3 ） (
-                            insert （ ℤ# 3 ， ℤ# 1 ） (
-                              insert （ - ℤ# 1 ， - ℤ# 3 ） (
-                                insert
-                                  （ - ℤ# 3 ， - ℤ# 1 ）
-                                  ｛ （ ℤ# 4 ， ℤ# 1 ） ， (𝟙, # 4) ， (-# 4, -# 1) ， (-# 1, -# 4) ， (# 2,
-                                    # 2) ， (-# 2, -# 2) ｝ˢ))))))))))
-  unfolding Nat.sub
-  mul-mem-zero-one-two-three-four_iff {a} {b} h₀ =
-      simp (Set.mem-insert_iff, Set.mem-singleton_iff, z,
-          ← prod_mk-mem-divisors_antidiag one-ne-zero,
-          ← prod_mk-mem-divisors_antidiag (OfNat.of_nat-ne-zero 2),
-          ← prod_mk-mem-divisors_antidiag (OfNat.of_nat-ne-zero 3),
-          ← prod_mk-mem-divisors_antidiag (OfNat.of_nat-ne-zero 4), d.0, d.1, d.2, d.3,
-          Finset.mem-insert, Finset.mem-singleton, Iff.or)
-        (dec (by_tauto (reify prop) tt))
-    where
-      z : a * b ≡ ℤ# 0 ↔ （ a ， b ） ≡ （ ℤ# 0 ， ℤ# 0 ）
-      z =
-          (λ e.
-              or_elim (mul-eq-zero.0 e) (λ ha. ap₂ (λ x y. (x, y)) ha (h₀.0 ha))
-                λ hb. ap₂ (λ x y. (x, y)) (h₀.1 hb) hb,
-            λ e. mul-eq-zero.1 (or_inl (ap (λ p. p.0) e)))
-
-      d :
-          divisors_antidiag (ℤ# 1) ≡ ｛ （ ℤ# 1 ， ℤ# 1 ） ， （ - ℤ# 1 ， - ℤ# 1 ） ｝ᶠ
-          × divisors_antidiag (ℤ# 2)
-            ≡ ｛ （ ℤ# 1 ， ℤ# 2 ） ， （ ℤ# 2 ， ℤ# 1 ） ， （ - ℤ# 1 ， - ℤ# 2 ） ， （ - ℤ# 2 ， - ℤ# 1 ） ｝ᶠ
-          × divisors_antidiag (ℤ# 3)
-            ≡ ｛ （ ℤ# 1 ， ℤ# 3 ） ， （ ℤ# 3 ， ℤ# 1 ） ， （ - ℤ# 1 ， - ℤ# 3 ） ， （ - ℤ# 3 ， - ℤ# 1 ） ｝ᶠ
-          × divisors_antidiag (ℤ# 4)
-            ≡ insert （ ℤ# 1 ， ℤ# 4 ） (
-                insert
-                  （ ℤ# 2 ， ℤ# 2 ）
-                  ｛ （ ℤ# 4 ， ℤ# 1 ） ， （ - ℤ# 1 ， - ℤ# 4 ） ， （ - ℤ# 2 ， - ℤ# 2 ） ， （ - ℤ# 4 ， - ℤ#
-                    1 ） ｝ᶠ)
-      d =
-          unfold DFunLike.coe Embedding.prod_map Embedding.trans Equiv.neg Finset.Icc
-            Finset.disj_union Finset.filter_map Finset.map divisors_antidiag computes
-            Involutive.to_perm List.elem List.filter_map List.insert List.range'_by Multiset.add
-            Multiset.cons Multiset.filter_map Multiset.map Multiset.ndinsert Multiset.of_list
-            Multiset.zero Nat.divisors_antidiagonal Nat.cast_embedding Quotient in
-          (refl, refl, refl, refl)
+  pub map-compl_eds : (k n : ℤ)
+      → ⟦ f ⟧⟨ flF ⟩ (compl_eds b c d k n)
+        ≡ compl_eds (⟦ f ⟧⟨ flF ⟩ b) (⟦ f ⟧⟨ flF ⟩ c) (⟦ f ⟧⟨ flF ⟩ d) k n
+  unfolding compl_eds
+  map-compl_eds k n =
+      rw (map-mul f, map-int_cast f, Up.EllipticDivisibilitySequence.map-compl_eds' f)
 
 -- ── rulesets
-pub ruleset simps = (Nat.mem-divisors_antidiagonal, Nat.mem-divisors_antidiagonalᵖ,
-    Nat.filter-dvd-eq-divisors, Nat.mem-divisors, Nat.filter-dvd-eq-proper_divisors,
-    Nat.mem-proper_divisors, Nat.Nonempty-proper_divisors, Nat.proper_divisors-eq-empty,
-    Int.mem-divisors, Nat.Prime.sum-proper_divisors, Nat.divisors_antidiagonal_list-zero,
-    Nat.to_finset-divisors_antidiagonal_list, Nat.mem-divisors_antidiagonal_list,
-    Nat.swap-mem-divisors_antidiagonal, Int.mem-divisors_antidiag, Int.swap-mem-divisors_antidiag,
-    Nat.divisors-zero, Nat.image-fst-divisors_antidiagonal, Nat.map-swap-divisors_antidiagonal,
-    Nat.image-div-divisors-eq-divisors, Nat.sum-div-divisors, Nat.Prime.sum-divisors,
-    Int.divisors_antidiagonal-one, Nat.divisors-one, Nat.image-snd-divisors_antidiagonal,
-    Nat.proper_divisors-zero, Nat.proper_divisors-one, Int.divisors-zero, Int.Nonempty-divisors,
-    Int.divisors-eq-empty, Nat.prod-proper_divisors-Prime-pow, Nat.sum-divisors-Prime-pow,
-    Int.divisors_antidiagonal-three, Nat.Prime.prod-proper_divisors, Nat.Prime.prod-divisors,
-    Nat.val-divisors_antidiagonal, Nat.divisors_antidiagonal-one, Int.divisors-one,
-    Nat.Nonempty-divisors, Nat.divisors-eq-empty, Nat.prod-div-divisors,
-    Nat.divisors_antidiagonal-zero, Int.map-prod_comm-divisors_antidiag, Nat.sup-divisors-id,
-    Nat.divisors_inj, Nat.sum-proper_divisors-Prime-nsmul, Int.divisors-neg,
-    Int.map-neg-divisors_antidiag, Nat.swap-mem-divisors_antidiagonal_list,
-    Int.divisors_antidiag-zero, Int.divisors_antidiagonal-two, Int.divisors_antidiagonal-four,
-    Nat.divisors_antidiagonal_list-one, Nat.prod-divisors-Prime-pow)
-
-pub ruleset gcongr = (Nat.divisors-subset_of_dvd)
+pub ruleset simps = (pre_norm_eds'-one, pre_norm_eds-one, pre_norm_eds'-two, pre_norm_eds-two,
+    pre_norm_eds'-zero, pre_norm_eds-zero, pre_norm_eds-neg, pre_norm_eds'-three,
+    pre_norm_eds-three, pre_norm_eds-of_nat, norm_eds-one, compl_eds'-zero, compl_eds'-one,
+    pre_norm_eds'-four, map-pre_norm_eds', map-pre_norm_eds, map-compl_eds₂, map-norm_eds,
+    map-compl_eds', map-compl_eds, pre_norm_eds-four, norm_eds-four, IsEllipticNet.atom_same,
+    norm_eds-three, compl_eds-one, IsEllipticNet.neg-atom, IsEllipticNet.atom_rel_same₁₃,
+    IsEllipticNet.atom-neg_right, IsEllipticNet.atom-neg_left, IsEllipticNet.atom-abs_left,
+    IsEllipticNet.atom_rel-abs₁, IsEllipticNet.atom-abs_right, IsEllipticNet.atom_rel-abs₂,
+    IsEllipticNet.atom_rel-abs₃, IsEllipticNet.atom_rel-abs₄, IsEllipticNet.atom_rel_same₁₂,
+    compl_eds-zero, norm_eds-neg, compl_eds₂-two, IsEllipticNet.atom_rel_same₂₃, compl_eds-of_nat,
+    norm_eds-two, IsEllipticNet.atom_rel_same₂₄, IsEllipticNet.atom_rel-neg₁, compl_eds₂-three,
+    IsEllipticNet.atom_rel-neg₂, IsEllipticNet.atom_rel-neg₃, IsEllipticNet.atom_rel-neg₄,
+    IsEllipticNet.rel-neg, compl_eds₂-neg, compl_eds₂-one, compl_eds₂-zero, compl_eds-neg,
+    compl_eds₂-four, IsEllipticNet.atom_rel_same₁₄, norm_eds-zero, norm_eds-of_nat,
+    IsEllipticNet.atom_rel_same₃₄)

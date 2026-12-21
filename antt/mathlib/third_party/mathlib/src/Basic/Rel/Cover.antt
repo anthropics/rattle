@@ -3,170 +3,157 @@
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Covers in a uniform space
+-- # Uniform separation
 --
--- This file defines covers, aka nets, which are a quantitative notion of compactness given an
--- entourage.
+-- This file defines a notion of separation of a set relative to a relation.
 --
--- A `U`-cover of a set `s` is a set `N` such that every element of `s` is `U`-close to some element
--- of `N`.
+-- For a relation `R`, an `R`-separated set `s` is a set such that every pair of elements of `s` is
+-- `R`-unrelated.
 --
--- The concept of uniform covers is used to define two further notions of covering:
--- * Metric covers: `Metric.IsCover`, defined using the distance entourage.
--- * Dynamical covers: `IsDynCoverOf`, defined using the dynamical entourage.
---
--- ## References
---
--- [R. Vershynin, *High Dimensional Probability*][vershynin2018high], Section 4.2.
+-- The concept of uniformly separated sets is used to define two further notions of separation:
+-- * Metric separation: `Metric.IsSeparated`, defined using the small distance relation.
+-- * Dynamical nets: `IsDynNetIn`, defined using the dynamical relation.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Basic.Rel use SetRel
-from mathlib.Instances.Parts.Base use basics, readings
-use mathlib.Order.Defs.Unbundled.Maximal
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El, code_of, dec, enc, eq-true, in_and, insert, logicᵖ, obtain, of_true, or_elim, or_inl,
-    or_inr, out_and, out_ex, refl, subst, suppose_not, sym, Ω, ∃, ∅, ∥∥₁_map, ⊤ᵖ, ◌↔◌, ◌∈◌, ◌∧ᵖ◌,
-    ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, dec, enc, eq-true, in_all₄, insert, of_true, suppose_not, Ω, ∅, ⊤ᵖ, ◌↔◌, ◌∈◌, ◌∉ᵖ◌,
+    ◌∉◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    False-is_empty, Maximal, Set, Set-has_empty_collection, Set-has_insert, Set-has_le,
-    Set-has_membership, Set-has_union, ◌⊆ᵖ◌, ◌⊆◌, （◌，◌）
+    Set, Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership, ◌⊆◌, （◌，◌）, ｛◌｝ˢ
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-empty_iff_forall_not_mem, mem-empty_iff_false, mem-union, mem_of_subset_of_mem,
-      not_mem-emptyᵖ, subset_def
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
-  pub from mathlib.Data.Set.Insert.Set use insert-subset_iff, mem-insert, subset-insert
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
+pub mod Set where
+  pub from mathlib.Data.Set.Pairwise.Basic.Set use pairwise_insert
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  pub from mathlib.Logic.Pairwise.Set use Pairwise, Pairwiseᵖ
+  unfoldable pub from mathlib.Data.Set.Subsingleton.Set use Subsingletonᵖ
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+  pub mod Pairwise where
+    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use
+        emptyᵖ, insert_of_symm_of_not_mem, mono, mono', singletonᵖ
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-pub mod SetRel where
-  pub from mathlib.Basic.Rel.SetRel use IsRefl, IsSymm, id, mem-id, rfl
-  pub from mathlib.Basic.Rel.Separated.SetRel use IsSeparatedᵖ
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Pairwise.Basic.Set.Subsingleton use pairwise
 
-  pub mod IsSeparated where
-    pub from mathlib.Basic.Rel.Separated.SetRel.IsSeparated use insert
+pub mod SetRel where
+  pub from mathlib.Basic.Rel.SetRel use IsSymm, symm
+
+mod Std where
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
 
 mod Root where
-  pub from mathlib.Prelude.Base use refl
+  pub from mathlib.Prelude.Base use insert
 
 pub mod SetRel where
-  mod _ {ℓ} {X : Type ℓ} (U : SetRel X X) (s N : Set X) where
-    unfoldable pub IsCoverᵖ : Ω
-    IsCoverᵖ = code_of ((x : X) → x ∈ s → ∃ λ (y : X). y ∈ N × （ x ， y ） ∈ U)
+  mod _ {ℓ} {X : Type ℓ} (R : SetRel X X) (s : Set X) where
+    unfoldable pub IsSeparatedᵖ : Ω
+    IsSeparatedᵖ = Set.Pairwiseᵖ s λ x y. （ x ， y ） ∉ᵖ R
 
-    -- For an entourage `U`, a set `N` is a *`U`-cover* of a set `s` if every point of `s` is
-    -- `U`-close to some point of `N`.
-    --
-    -- This is also called a *`U`-net* in the literature.
-    --
-    -- [R. Vershynin, *High Dimensional Probability*][vershynin2018high], 4.2.1.
-    abbrev pub IsCover : Type 0
-    IsCover = El IsCoverᵖ
+    -- Given a relation `R`, a set `s` is `R`-separated if its elements are pairwise `R`-unrelated
+    -- from each other.
+    abbrev pub IsSeparated : Type 0
+    IsSeparated = El IsSeparatedᵖ
 
-  pub mod IsCover where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-      mod _ {U : SetRel X X} where
-        pub empty : {N : Set X} → IsCover U ∅ N
-        unfolding IsCoverᵖ
-        empty = of_true (simp (Set.not_mem-emptyᵖ, IsEmpty.forall_iffᵖ, logicᵖ))
+  pub mod IsSeparated where
+    mod _ {ℓ} {X : Type ℓ} {R : SetRel X X} {s : Set X} where
+      pub fold : (h : Set.Pairwise s λ x y. （ x ， y ） ∉ᵖ R) → IsSeparated R s
+      unfolding IsSeparatedᵖ
+      fold h = h
 
-        pub emptyᵖ : {N : Set X} → IsCoverᵖ U ∅ N ≡ ⊤ᵖ
-        emptyᵖ = eq-true empty
+      pub «unfold» : (h : IsSeparated R s) → Set.Pairwise s λ x y. （ x ， y ） ∉ᵖ R
+      unfolding IsSeparatedᵖ
+      «unfold» h = h
 
-        pub empty_right : {s : Set X} → IsCover U s ∅ ↔ s ≡ ∅
-        unfolding IsCoverᵖ
-        empty_right =
-            (λ h. Set.eq-empty_iff_forall_not_mem.1 λ x hx.
-                obtain (out_ex (h ⬝ x ⬝ hx)) λ y hyp. (Set.mem-empty_iff_false y).0 (out_and hyp).0,
-              λ e. in_all₂ λ x hx. absurd (Set.eq-empty_iff_forall_not_mem.0 e x hx))
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : SetRel X X} where
+      pub empty : IsSeparated R ∅
+      unfolding IsSeparatedᵖ
+      empty = of_true (simp Set.Pairwise.emptyᵖ)
 
-        pub «unfold» :
-            {s N : Set X} (h : IsCover U s N) (x : X) → x ∈ s → ∃ λ (y : X). y ∈ N × （ x ， y ） ∈ U
-        unfolding IsCoverᵖ
-        «unfold» h = dec h
+      pub singleton : {x : X} → IsSeparated R ｛ x ｝ˢ
+      unfolding IsSeparatedᵖ
+      singleton = of_true (simp Set.Pairwise.singletonᵖ)
 
-        pub nonempty : {s N : Set X} (hsN : IsCover U s N) (hs : Set.Nonempty s) → Set.Nonempty N
-        nonempty hsN hs = Set.Nonempty.fold (
-            obtain (Set.Nonempty.unfold hs) λ x hx. obtain («unfold» hsN x hx) λ y p. ∣ (y, p.0) ∣₁)
+      pub of_Subsingleton : {s : Set X} (hs : Set.Subsingleton s) → IsSeparated R s
+      unfolding Set.Subsingletonᵖ IsSeparatedᵖ
+      of_Subsingleton hs = grind Set.Subsingleton.pairwise
 
-        pub fold :
-            {s N : Set X} (h : (x : X) → x ∈ s → ∃ λ (y : X). y ∈ N × （ x ， y ） ∈ U) → IsCover U s N
-        unfolding IsCoverᵖ
-        fold h = enc h
+      pub of_Subsingletonᵖ : {s : Set X} (hs : Set.Subsingleton s) → IsSeparatedᵖ R s ≡ ⊤ᵖ
+      of_Subsingletonᵖ hs = eq-true (of_Subsingleton hs)
 
-      pub refl : (U : SetRel X X) ⦃reflU : IsRefl U⦄ (s : Set X) → IsCover U s s
-      refl U s = fold λ a ha. ∣ (a, (ha, SetRel.rfl U)) ∣₁
+      pub mono_left :
+          {S : SetRel X X} {s : Set X} (hUV : R ≤ S) (hs : IsSeparated S s) → IsSeparated R s
+      unfolding IsSeparatedᵖ ◌≤ᵖ◌
+      mono_left hUV hs =
+          Set.Pairwise.mono' (in_all₄ λ x x' hxy h. hxy ⬝ Set.Subset.unfold hUV (x, x') h) hs
 
-      pub rfl : {U : SetRel X X} ⦃reflU : IsRefl U⦄ {s : Set X} → IsCover U s s
-      rfl = refl _ _
+      pub mono_right : {s t : Set X} (hst : s ⊆ t) (ht : IsSeparated R t) → IsSeparated R s
+      unfolding Set IsSeparatedᵖ
+      mono_right hst ht = grind Set.Pairwise.mono
 
-      pub univ : {s N : Set X} → IsCover Set.univ s N ↔ (Set.Nonempty s → Set.Nonempty N)
-      univ =
-          (λ h ne. Set.Nonempty.fold (
-              obtain (Set.Nonempty.unfold ne)
-                λ x hx. ∥∥₁_map («unfold» h x hx) λ (y, (hy, _)). (y, hy)),
-            λ f. fold λ x hx.
-              obtain (Set.Nonempty.unfold (f (Set.Nonempty.fold (∣ (x, hx) ∣₁))))
-                λ y hy. ∣ (y, (hy, Set.mem-univ _)) ∣₁)
+pub mod Set where
+  pub mod Subsingleton where
+    pub rel_is_separated {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ {R : SetRel X X} {s : Set X} (hs : Subsingleton s)
+        → SetRel.IsSeparated R s
+    rel_is_separated hs = of_true (simp SetRel.IsSeparated.of_Subsingletonᵖ)
 
-      mod _ {U : SetRel X X} where
-        pub mono : {s N₁ N₂ : Set X} (hN : N₁ ⊆ N₂) (h₁ : IsCover U s N₁) → IsCover U s N₂
-        mono hN h₁ = fold λ x hx.
-            ∥∥₁_map («unfold» h₁ x hx) λ (y, (hy, hxy)). (y, (Set.mem_of_subset_of_mem hN hy, hxy))
+pub mod SetRel where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : SetRel X X} {s : Set X} {x : X} where
+    pub is_separated-insert' :
+        IsSeparated R (insert x s)
+        ↔ IsSeparated R s
+          × (((y : X) → y ∈ s → （ x ， y ） ∈ R → x ≡ y) × ((y : X) → y ∈ s → （ y ， x ） ∈ R → x ≡ y))
+    unfolding IsSeparatedᵖ
+    is_separated-insert' =
+        (λ h.
+            let p = e.0 h in
+            (p.0, (λ y hy hr. suppose_not λ n. dec {P = ¬ (（ x ， y ） ∈ R)} (p.1 y hy n).0 hr,
+              λ y hy hr. suppose_not λ n. dec {P = ¬ (（ y ， x ） ∈ R)} (p.1 y hy n).1 hr)),
+          λ (hs, (h1, h2)). e.1 (hs,
+            λ b hb n.
+              let a : ¬ (（ x ， b ） ∈ R) = λ hr. n (h1 b hb hr) in
+              let c : ¬ (（ b ， x ） ∈ R) = λ hr. n (h2 b hb hr) in (enc a, enc c)))
+      where
+        e :
+            Set.Pairwise (insert x s) (λ a b. （ a ， b ） ∉ᵖ R)
+            ↔ Set.Pairwise s (λ a b. （ a ， b ） ∉ᵖ R)
+              × ((b : X) → b ∈ s → x ≢ b → El (（ x ， b ） ∉ᵖ R) × El (（ b ， x ） ∉ᵖ R))
+        e = Set.pairwise_insert
 
-        pub anti : {s t N : Set X} (hst : s ⊆ t) (ht : IsCover U t N) → IsCover U s N
-        anti hst ht = fold λ x hx. «unfold» ht x (Set.mem_of_subset_of_mem hst hx)
+    pub is_separated-insert : ⦃symmR : IsSymm R⦄
+        → IsSeparated R (insert x s) ↔ IsSeparated R s × ((y : X) → y ∈ s → （ x ， y ） ∈ R → x ≡ y)
+    is_separated-insert = (λ h. let p = is_separated-insert'.0 h in (p.0, p.1.0),
+        λ (hs, h1). is_separated-insert'.1 (hs, (h1, λ y hy hr. h1 y hy (symm R hr))))
 
-        pub mono_entourage :
-            {V : SetRel X X} {s N : Set X} (hUV : U ≤ V) (hU : IsCover U s N) → IsCover V s N
-        mono_entourage hUV hU = fold λ x hx.
-            ∥∥₁_map («unfold» hU x hx) λ (y, (hy, hxy)). (y, (hy, Set.mem_of_subset_of_mem hUV hxy))
+  pub mod IsSeparated where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {R : SetRel X X} {s : Set X} {x : X} where
+      pub insert_of_not_mem : ⦃symmR : IsSymm R⦄ (hx : x ∉ s)
+          → IsSeparated R (Root.insert x s) ↔ IsSeparated R s × ((y : X) → y ∈ s → （ x ， y ） ∉ R)
+      unfolding IsSeparatedᵖ
+      insert_of_not_mem hx =
+          let e =
+            Set.Pairwise.insert_of_symm_of_not_mem
+              ⦃symmr = Std.Symm.mk
+                λ a b h. enc {P = （ b ， a ） ∉ R} λ k. dec {P = （ a ， b ） ∉ R} h (symm R k)⦄
+              hx in
+          (λ h. let q = e.0 h in (q.0, λ y ys. dec {P = （ x ， y ） ∉ R} (q.1 y ys)),
+            λ p. e.1 (p.0, λ y ys. enc (p.1 y ys)))
 
-        pub union : {s t N₁ N₂ : Set X} (hs : IsCover U s N₁) (ht : IsCover U t N₂)
-            → IsCover U (s ∪ t) (N₁ ∪ N₂)
-        union {s} {t} {N₁} {N₂} hs ht = fold λ x hx.
-            or_elim ((Set.mem-union x s t).0 hx)
-              (λ h.
-                ∥∥₁_map («unfold» hs x h)
-                  λ (y, (hy, hxy)). (y, ((Set.mem-union y N₁ N₂).1 (or_inl hy), hxy)))
-              λ h.
-                ∥∥₁_map («unfold» ht x h)
-                  λ (y, (hy, hxy)). (y, ((Set.mem-union y N₁ N₂).1 (or_inr hy), hxy))
+      pub insert' :
+          (hs : IsSeparated R s) (h : (y : X) → y ∈ s → （ x ， y ） ∈ R → x ≡ y)
+          (h' : (y : X) → y ∈ s → （ y ， x ） ∈ R → x ≡ y)
+          → IsSeparated R (Root.insert x s)
+      insert' hs h h' = grind is_separated-insert'
 
-        -- A maximal `U`-separated subset of a set `s` is a `U`-cover of `s`.
-        --
-        -- [R. Vershynin, *High Dimensional Probability*][vershynin2018high], 4.2.6.
-        pub of_Maximal-IsSeparated :
-            {s N : Set X} ⦃reflU : IsRefl U⦄ ⦃symmU : IsSymm U⦄
-            (hN : Maximal (λ N. N ⊆ᵖ s ∧ᵖ IsSeparatedᵖ U N) N)
-            → IsCover U s N
-        unfolding ◌≤ᵖ◌
-        of_Maximal-IsSeparated {N} hN =
-            let m = Maximal.unfold hN in
-            fold λ x hx. suppose_not λ h. h (
-              ∣ (x,
-                (Set.Subset.unfold
-                  (m.1 (insert x N)
-                    (in_and (Set.insert-subset_iff.1 (hx, m.0 ⬝₀))
-                      (IsSeparated.insert (m.0 ⬝₁) λ y hy hxy. absurd (h (∣ (y, (hy, hxy)) ∣₁))))
-                    (Set.subset-insert x N))
-                  x (Set.mem-insert x N),
-                SetRel.rfl U)) ∣₁)
-
-      pub id : {s N : Set X} → IsCover SetRel.id s N ↔ s ⊆ N
-      id {N} =
-          (λ h. rw Set.subset_def (
-              in_all₂ λ x hx.
-                obtain («unfold» h x hx) λ y p. subst (λ z. z ∈ N) (sym (mem-id.0 p.1)) p.0),
-            λ h. fold λ x hx. ∣ (x, (Set.mem_of_subset_of_mem h hx, mem-id.1 Root.refl)) ∣₁)
+      pub insert :
+          ⦃symmR : IsSymm R⦄ (hs : IsSeparated R s) (h : (y : X) → y ∈ s → （ x ， y ） ∈ R → x ≡ y)
+          → IsSeparated R (Root.insert x s)
+      insert hs h = grind is_separated-insert
 
 -- ── rulesets
-pub ruleset simps = (SetRel.IsCover.empty, SetRel.IsCover.emptyᵖ, SetRel.IsCover.refl,
-    SetRel.IsCover.empty_right, SetRel.IsCover.id, SetRel.IsCover.univ)
+pub ruleset simps = (SetRel.IsSeparated.of_Subsingleton, SetRel.IsSeparated.of_Subsingletonᵖ)

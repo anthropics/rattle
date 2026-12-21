@@ -3,1029 +3,375 @@
 -- Authors: Robin Carlier
 -- Modified by Anthropic, 2026-12-13
 --
--- # Presentation of the simplex category by generators and relations.
+-- # Epi-mono factorization in the simplex category presented by generators and relations
 --
--- We introduce `SimplexCategoryGenRel` as the category presented by generating
--- morphisms δ i : [n] ⟶ [n + 1] and σ i : [n + 1] ⟶ [n] and subject to the
--- simplicial identities, and we provide induction principles for reasoning about
--- objects and morphisms in this category.
+-- This file aims to establish that there is a nice epi-mono factorization in
+-- `SimplexCategoryGenRel`. More precisely, we introduce two morphism properties
+-- `SimplexCategoryGenRel.P_δ` and `SimplexCategoryGenRel.P_σ` that single out morphisms that are
+-- compositions of `δ i` (resp. `σ i`).
 --
--- This category admits a canonical functor `SimplexCategoryGenRel.to_simplex_category` to the usual
--- simplex category. The fact that this functor is an equivalence will be recorded in a separate
--- file.
+-- The main result of this file is `SimplexCategoryGenRel.exists_P-σ-P-δ-factorization`, which
+-- asserts that every morphism as a decomposition of a `SimplexCategoryGenRel.P_σ` followed by a
+-- `SimplexCategoryGenRel.P_δ`.
 
-from mathlib.Algebra.Arithmetic.FinPrelude use has_le, has_lt
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-small_category, ⦋◌⦌
-from mathlib.Base.Codes.Inductive use ind_field, ind_tag, leaf_inj, same_refit, tags_apart, untag
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use SimplexCategory-small_category
+from mathlib.AlgebraicTopology.SimplexCategory.GeneratorsRelations.Basic use
+    FreeSimplexQuiver, FreeSimplexQuiver-coded, FreeSimplexQuiver-quiv, SimplexCategoryGenRel,
+    SimplexCategoryGenRel-category, SimplexCategoryGenRel-coded
 from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.MorphismProperty.Basic use
-    MorphismProperty, MorphismProperty-complete_boolean_algebra
+from mathlib.CategoryTheory.EpiMono use
+    IsSplitEpi, IsSplitEpi-encodes, IsSplitEpi-of_iso, IsSplitEpiᵖ, IsSplitMono,
+    IsSplitMono-encodes, IsSplitMono-of_iso, IsSplitMonoᵖ, SplitEpi, SplitEpi-coded, SplitMono,
+    SplitMono-coded, is_split_epi_comp, is_split_mono_comp
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+use mathlib.CategoryTheory.EpiMono.SplitEpi
+use mathlib.CategoryTheory.EpiMono.SplitMono
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
 from mathlib.CategoryTheory.MorphismProperty.Composition use
     MorphismProperty-IsMultiplicative-to_contains_identities,
     MorphismProperty-IsMultiplicative-to_is_stable_under_composition,
     MorphismProperty-is_multiplicative_multiplicative_closure
-from mathlib.CategoryTheory.PathCategory.Basic use Paths, Paths-coded, Paths-unwrap-cast, Pathsᶜ
+from mathlib.CategoryTheory.PathCategory.Basic use Paths
 use mathlib.CategoryTheory.PathCategory.Basic.Paths
-from mathlib.CategoryTheory.Quotient use
-    CategoryTheory-Quotient-category, CategoryTheory-Quotient-coded, HomRel
-use mathlib.CategoryTheory.Quotient.CategoryTheory
-from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-use mathlib.Order.Hom.Basic.OrderHom
+from mathlib.Order.Fin.Basic use Fin-linear_order, Fin-partial_order
+from mathlib.Prelude.Algebra use
+    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_zero_class, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedCancelAddMonoid-to_add_left_reflect_le, Nat-add_comm_monoid, Nat-add_monoid,
+    Nat-has_add, Nat-has_lt, Nat-has_one, Nat-is_ordered_add_monoid,
+    Nat-is_ordered_cancel_add_monoid, Nat-ne_zero_succ, Nat-zero_le_one_class,
+    is_left_cancel_add_of_add_left_reflect_le, lt-add_iff_pos_right, zero-lt-one
 from mathlib.Prelude.Base use
-    Coded, El, Fin, Mere, Prf, Unwrap, V⁰, Wrap, ap, in_all, in_all₃, in_eq, or_elim, out_or, prf,
-    refl, subst, sym, unbox, Σ_coded, ℕ, ⇑, ⇓, ◌+◌, ◌<◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌,
-    ◌⬝◌, ⟨◌⟩, ⟪◌⟫
+    El, El-coded, El-encodes, El-mere, Fin, ap, dec, enc, in_all, in_eq, in_refl, obtain, obtain₂,
+    or_elim, or_inl, or_inr, suc, sym, witness₂, witness₃, zero, Π_mere, ℕ, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ,
+    ∃₂, ∃₄, ∥∥₁_mere, ≡_encodes, ◌+◌, ◌<◌, ◌→ᵖ◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    CoheytingAlgebra-to_order_top, CompleteBooleanAlgebra-to_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_coframe, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Order-Coframe-to_coheyting_algebra,
-    le-sup_left, le-sup_right, le-top, le_antisymm, ⊤
+    Fin-coded, Nat-linear_order, Nat-partial_order, Nat-preorder, Preorder-to_lt, lt-or-eq_of_le,
+    lt_trichotomy
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Quiver,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟙ₛ, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌≫◌,
-    ◌≫⟨◌⟩◌, ◌⟶q⟨◌⟩◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category-to_category_struct, IsIso-id, Quiver-Hom-coded, 𝟙ᶜ, 𝟙ₛ, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⟶ₛ◌
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use mk-le-mk
-  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, elim0, last
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use
+      cast_succ-lt-cast_succ_iff, cast_succ-lt_iff_succ-le, eq-succ_of_ne-zero, last_cases,
+      last_cases-cast_succ, last_cases-last, le-cast_succ_iff, succ-lt-succ_iff
+  pub from mathlib.Data.Fin.Basic.Fin use ne-last_of_lt, ne-zero_of_lt
+  pub from mathlib.Data.Fin.SuccPred.Fin use eq-cast_succ_of_ne-last
+
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use top_apply
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      comp-mem, id-mem, multiplicative_closure, multiplicative_closure',
-      multiplicative_closure'-rec, multiplicative_closure-eq-multiplicative_closure',
-      multiplicative_closure-of, multiplicative_closure-rec
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
+      comp-mem, id-mem, multiplicative_closure, multiplicative_closure-comp_of,
+      multiplicative_closure-id, multiplicative_closure-of, multiplicative_closure-rec
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+      HasFactorization
 
-pub mod Quiver where
-  unfoldable pub from mathlib.Combinatorics.Quiver.Path.Quiver use Hom-to_path
+  pub mod HasFactorization where
+    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.HasFactorization use
+        mk
 
-  pub mod Path where
-    unfoldable pub from mathlib.Combinatorics.Quiver.Path.Quiver.Path use comp
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-succ_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-add-one
 
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use mk
-
-mod SimplexCategory where
-  pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory use
-      δ, δ-comp-δ, δ-comp-σ-succ, δ-comp-σ_of_gt, δ-comp-σ_of_le, δ-comp-σ_self, σ, σ-comp-σ
-  pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory use mk, small_category
-
-  pub mod Hom where
-    unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use
-        comp, id, mk, to_order_hom
-
--- The objects of the free simplex quiver are the natural numbers.
-unfoldable pub FreeSimplexQuiver : Type 0
-FreeSimplexQuiver = ℕ
-
-pub mod FreeSimplexQuiver where
-  instance unfoldable abbrev pub coded : Coded FreeSimplexQuiver
-  unfolding FreeSimplexQuiver
-  coded = ℕ_coded
-
-  unfoldable abbrev pub wrap : (x : ℕ) → FreeSimplexQuiver
-  unfolding FreeSimplexQuiver
-  wrap x = x
-
-  -- Making an object of `FreeSimplexQuiver` out of a natural number.
-  abbrev pub mk : (n : ℕ) → FreeSimplexQuiver
-  mk n = wrap n
-
-  unfoldable abbrev pub unwrap : (x : FreeSimplexQuiver) → ℕ
-  unfolding FreeSimplexQuiver
-  unwrap x = x
-
-  -- Getting back the natural number from the objects.
-  unfoldable pub len : (x : FreeSimplexQuiver) → ℕ
-  len x = unwrap x
-
-  -- A morphism in `FreeSimplexQuiver` is either a face map (`δ`) or a degeneracy map (`σ`).
-  pub data Hom : FreeSimplexQuiver → FreeSimplexQuiver → Type 0 where
-    δ : {n : ℕ} → Fin (n + 2) → Hom (mk n) (mk (n + 1))
-    σ : {n : ℕ} → Fin (n + 1) → Hom (mk (n + 1)) (mk n)
-
-  pub mod Hom where
-    abbrev pub code : (a a' : FreeSimplexQuiver) → Hom a a' → V⁰ {0}
-    code _ _ (Hom.δ {n} i) = ind_tag 0 (ind_field {0, 0} ((n : ℕ) × Fin (n + 2)) Σ_coded (n, i))
-    code _ _ (Hom.σ {n} i) = ind_tag 1 (ind_field {0, 0} ((n : ℕ) × Fin (n + 1)) Σ_coded (n, i))
-
-    abbrev pub code_inj :
-        (a a' : FreeSimplexQuiver) (x : Hom a a') (a'' a₃ : FreeSimplexQuiver) (x' : Hom a'' a₃)
-        → Prf (code a a' x ≡ code a'' a₃ x')
-        → Id {0}
-            ((w : FreeSimplexQuiver × FreeSimplexQuiver) × Hom w.0 w.1)
-            ((a, a'), x)
-            ((a'', a₃), x')
-    code_inj _ _ (Hom.δ {n} i) _ _ (Hom.δ {n = n'} j) p =
-        let p' = untag p in
-        J {0, 0} ((n : ℕ) × Fin (n + 2)) (n, i)
-          (λ w _.
-            Id {0} ((w : FreeSimplexQuiver × FreeSimplexQuiver) × Hom w.0 w.1)
-              ((mk n, mk (n + 1)), Hom.δ {n = n} i) ((mk w.0, mk (w.0 + 1)), Hom.δ {n = w.0} w.1))
-          Id.refl (n', j) (leaf_inj p')
-    code_inj _ _ (Hom.σ {n} i) _ _ (Hom.σ {n = n'} j) p =
-        let p' = untag p in
-        J {0, 0} ((n : ℕ) × Fin (n + 1)) (n, i)
-          (λ w _.
-            Id {0} ((w : FreeSimplexQuiver × FreeSimplexQuiver) × Hom w.0 w.1)
-              ((mk (n + 1), mk n), Hom.σ {n = n} i) ((mk (w.0 + 1), mk w.0), Hom.σ {n = w.0} w.1))
-          Id.refl (n', j) (leaf_inj p')
-    code_inj _ _ _ _ _ _ p = tags_apart p tt
-
-    instance abbrev pub coded : {a b : FreeSimplexQuiver} → Coded (Hom a b)
-    coded {a} {b} = record {
-      code = code a b;
-      inj = λ x y p.
-          same_refit (FreeSimplexQuiver × FreeSimplexQuiver) Σ_coded (λ w. Hom w.0 w.1) (a, b) x y
-            (code_inj a b x a b y p);
-    }
-
-    abbrev pub δ-at : {n : ℕ} (i : Fin (n + 2)) → Hom (mk n) (mk (n + 1))
-    δ-at {n} i = Hom.δ {n = n} i
-
-    abbrev pub σ-at : {n : ℕ} (i : Fin (n + 1)) → Hom (mk (n + 1)) (mk n)
-    σ-at {n} i = Hom.σ {n = n} i
-
-  from Hom use coded as Hom-coded
-
-  instance abbrev pub quiv : Quiver {0, 0} FreeSimplexQuiver
-  quiv = record { Hom = λ a a'. ⟨ Hom a a' ⟩ }
-
-unfoldable pub from FreeSimplexQuiver use coded as FreeSimplexQuiver-coded
-pub from FreeSimplexQuiver.Hom use coded as FreeSimplexQuiver-Hom-coded
-pub from FreeSimplexQuiver use quiv as FreeSimplexQuiver-quiv
-
--- `FreeSimplexQuiver-δ i` represents the `i`-th face map
--- `FreeSimplexQuiver.mk n ⟶q⟨ FreeSimplexQuiver.quiv ⟩ FreeSimplexQuiver.mk (n + 1)`.
-abbrev pub FreeSimplexQuiver-δ : {n : ℕ} (i : Fin (n + 2))
-    → FreeSimplexQuiver.mk n ⟶q⟨ FreeSimplexQuiver.quiv ⟩ FreeSimplexQuiver.mk (n + 1)
-FreeSimplexQuiver-δ i = ⇑ (FreeSimplexQuiver.Hom.δ-at i)
-
--- `FreeSimplexQuiver-σ i` represents `i`-th degeneracy map
--- `FreeSimplexQuiver.mk (n + 1) ⟶q⟨ FreeSimplexQuiver.quiv ⟩ FreeSimplexQuiver.mk n`.
-abbrev pub FreeSimplexQuiver-σ : {n : ℕ} (i : Fin (n + 1))
-    → FreeSimplexQuiver.mk (n + 1) ⟶q⟨ FreeSimplexQuiver.quiv ⟩ FreeSimplexQuiver.mk n
-FreeSimplexQuiver-σ i = ⇑ (FreeSimplexQuiver.Hom.σ-at i)
-
-pub mod FreeSimplexQuiver where
-  pub data HomRelᴰ
-      : (X Y : Paths FreeSimplexQuiver)
-        → (X ⟶⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩ Y)
-        → (X ⟶⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩ Y)
-        → Type 0 where
-    hom_rel-δ_comp_δᴰ : (n : ℕ) (i j : Fin (n + 2))
-        → i ≤ j
-        → HomRelᴰ
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n))
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk (n + 1 + 1)))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n} i
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n + 1} (Fin.succ j))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n} j
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv
-                $q FreeSimplexQuiver-δ {n = n + 1} (Fin.cast_succ i))
-    hom_rel-δ_comp_σ_of_leᴰ : (n : ℕ) (i : Fin (n + 2)) (j : Fin (n + 1))
-        → i ≤ Fin.cast_succ j
-        → HomRelᴰ
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk (n + 1)))
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk (n + 1)))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n + 1} (Fin.cast_succ i)
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n + 1} (Fin.succ j))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n} j
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n} i)
-    hom_rel-δ_comp_σ_selfᴰ : (n : ℕ) (i : Fin (n + 1))
-        → HomRelᴰ
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n))
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n} (Fin.cast_succ i)
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n} i)
-            (𝟙⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-              ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n)))
-    hom_rel-δ_comp_σ_succᴰ : (n : ℕ) (i : Fin (n + 1))
-        → HomRelᴰ
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n))
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n} (Fin.succ i)
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n} i)
-            (𝟙⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-              ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n)))
-    hom_rel-δ_comp_σ_of_gtᴰ : (n : ℕ) (i : Fin (n + 2)) (j : Fin (n + 1))
-        → Fin.cast_succ j < i
-        → HomRelᴰ
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk (n + 1)))
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk (n + 1)))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n + 1} (Fin.succ i)
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv
-                $q FreeSimplexQuiver-σ {n = n + 1} (Fin.cast_succ j))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n} j
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-δ {n = n} i)
-    hom_rel-σ_comp_σᴰ : (n : ℕ) (i j : Fin (n + 1))
-        → i ≤ j
-        → HomRelᴰ
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk (n + 1 + 1)))
-            ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.mk n))
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n + 1} (Fin.cast_succ i)
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n} j)
-            (Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n + 1} (Fin.succ j)
-              ≫⟨ Pathsᶜ FreeSimplexQuiver.quiv ⟩
-                Paths.of FreeSimplexQuiver.quiv $q FreeSimplexQuiver-σ {n = n} i)
-
-  -- `hom_rel` is the relation on morphisms freely generated on the
-  -- five simplicial identities.
-  unfoldable pub hom_rel : HomRel ((Pathsᶜ quiv) ᵠ)
-  hom_rel X Y a a' = ⟪ HomRelᴰ X Y a a' ⟫
-
-  pub hom_rel-δ_comp_δ : {n : ℕ} {i j : Fin (n + 2)} (H : i ≤ j)
-      → let instance k = Pathsᶜ quiv in
-        El (
-          hom_rel
-            ((Paths.of quiv).obj (mk n))
-            ((Paths.of quiv).obj (mk (n + 1 + 1)))
-            (Paths.of quiv $q FreeSimplexQuiver-δ i
-              ≫ Paths.of quiv $q FreeSimplexQuiver-δ (Fin.succ j))
-            (Paths.of quiv $q FreeSimplexQuiver-δ j
-              ≫ Paths.of quiv $q FreeSimplexQuiver-δ (Fin.cast_succ i)))
-  unfolding hom_rel
-  hom_rel-δ_comp_δ {n} {i} {j} H = prf (hom_rel-δ_comp_δᴰ n i j H)
-
-  pub hom_rel-δ_comp_σ_of_le : {n : ℕ} {i : Fin (n + 2)} {j : Fin (n + 1)} (H : i ≤ Fin.cast_succ j)
-      → let instance k = Pathsᶜ quiv in
-        El (
-          hom_rel
-            ((Paths.of quiv).obj (mk (n + 1)))
-            ((Paths.of quiv).obj (mk (n + 1)))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.cast_succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ (Fin.succ j))
-            (Paths.of quiv $q FreeSimplexQuiver-σ j ≫ Paths.of quiv $q FreeSimplexQuiver-δ i))
-  unfolding hom_rel
-  hom_rel-δ_comp_σ_of_le {n} {i} {j} H = prf (hom_rel-δ_comp_σ_of_leᴰ n i j H)
-
-  pub hom_rel-δ_comp_σ_self : {n : ℕ} {i : Fin (n + 1)}
-      → let instance j = Pathsᶜ quiv in
-        El (
-          hom_rel
-            ((Paths.of quiv).obj (mk n))
-            ((Paths.of quiv).obj (mk n))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.cast_succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ i)
-            (𝟙ₛ ((Paths.of quiv).obj (mk n))))
-  unfolding hom_rel
-  hom_rel-δ_comp_σ_self {n} {i} = prf (hom_rel-δ_comp_σ_selfᴰ n i)
-
-  pub hom_rel-δ_comp_σ_succ : {n : ℕ} {i : Fin (n + 1)}
-      → let instance j = Pathsᶜ quiv in
-        El (
-          hom_rel
-            ((Paths.of quiv).obj (mk n))
-            ((Paths.of quiv).obj (mk n))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ i)
-            (𝟙ₛ ((Paths.of quiv).obj (mk n))))
-  unfolding hom_rel
-  hom_rel-δ_comp_σ_succ {n} {i} = prf (hom_rel-δ_comp_σ_succᴰ n i)
-
-  pub hom_rel-δ_comp_σ_of_gt : {n : ℕ} {i : Fin (n + 2)} {j : Fin (n + 1)} (H : Fin.cast_succ j < i)
-      → let instance k = Pathsᶜ quiv in
-        El (
-          hom_rel
-            ((Paths.of quiv).obj (mk (n + 1)))
-            ((Paths.of quiv).obj (mk (n + 1)))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ (Fin.cast_succ j))
-            (Paths.of quiv $q FreeSimplexQuiver-σ j ≫ Paths.of quiv $q FreeSimplexQuiver-δ i))
-  unfolding hom_rel
-  hom_rel-δ_comp_σ_of_gt {n} {i} {j} H = prf (hom_rel-δ_comp_σ_of_gtᴰ n i j H)
-
-  pub hom_rel-σ_comp_σ : {n : ℕ} {i j : Fin (n + 1)} (H : i ≤ j)
-      → let instance k = Pathsᶜ quiv in
-        El (
-          hom_rel
-            ((Paths.of quiv).obj (mk (n + 1 + 1)))
-            ((Paths.of quiv).obj (mk n))
-            (Paths.of quiv $q FreeSimplexQuiver-σ (Fin.cast_succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ j)
-            (Paths.of quiv $q FreeSimplexQuiver-σ (Fin.succ j)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ i))
-  unfolding hom_rel
-  hom_rel-σ_comp_σ {n} {i} {j} H = prf (hom_rel-σ_comp_σᴰ n i j H)
-
-  pub hom_rel-rec {ℓ} :
-      {motive : let instance i = Pathsᶜ quiv in
-        (X Y : Paths FreeSimplexQuiver) (a a' : X ⟶ₛ Y) → El (hom_rel X Y a a') → Type ℓ}
-      ⦃m_motive : let instance i = Pathsᶜ quiv in
-        (X Y : Paths FreeSimplexQuiver) (a a' : X ⟶ₛ Y) (t : El (hom_rel X Y a a'))
-        → Mere (motive X Y a a' t)⦄
-      (δ_comp_δ : let instance i = Pathsᶜ quiv in
-        (n : ℕ) (i j : Fin (n + 2)) (H : i ≤ j)
-        → motive
-            ((Paths.of quiv).obj (mk n))
-            ((Paths.of quiv).obj (mk (n + 1 + 1)))
-            (Paths.of quiv $q FreeSimplexQuiver-δ i
-              ≫ Paths.of quiv $q FreeSimplexQuiver-δ (Fin.succ j))
-            (Paths.of quiv $q FreeSimplexQuiver-δ j
-              ≫ Paths.of quiv $q FreeSimplexQuiver-δ (Fin.cast_succ i))
-            (hom_rel-δ_comp_δ H))
-      (δ_comp_σ_of_le : let instance i = Pathsᶜ quiv in
-        (n : ℕ) (i : Fin (n + 2)) (j : Fin (n + 1)) (H : i ≤ Fin.cast_succ j)
-        → motive
-            ((Paths.of quiv).obj (mk (n + 1)))
-            ((Paths.of quiv).obj (mk (n + 1)))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.cast_succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ (Fin.succ j))
-            (Paths.of quiv $q FreeSimplexQuiver-σ j ≫ Paths.of quiv $q FreeSimplexQuiver-δ i)
-            (hom_rel-δ_comp_σ_of_le H))
-      (δ_comp_σ_self : let instance i = Pathsᶜ quiv in
-        (n : ℕ) (i : Fin (n + 1))
-        → motive
-            ((Paths.of quiv).obj (mk n))
-            ((Paths.of quiv).obj (mk n))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.cast_succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ i)
-            (𝟙ₛ ((Paths.of quiv).obj (mk n)))
-            hom_rel-δ_comp_σ_self)
-      (δ_comp_σ_succ : let instance i = Pathsᶜ quiv in
-        (n : ℕ) (i : Fin (n + 1))
-        → motive
-            ((Paths.of quiv).obj (mk n))
-            ((Paths.of quiv).obj (mk n))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ i)
-            (𝟙ₛ ((Paths.of quiv).obj (mk n)))
-            hom_rel-δ_comp_σ_succ)
-      (δ_comp_σ_of_gt : let instance i = Pathsᶜ quiv in
-        (n : ℕ) (i : Fin (n + 2)) (j : Fin (n + 1)) (H : Fin.cast_succ j < i)
-        → motive
-            ((Paths.of quiv).obj (mk (n + 1)))
-            ((Paths.of quiv).obj (mk (n + 1)))
-            (Paths.of quiv $q FreeSimplexQuiver-δ (Fin.succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ (Fin.cast_succ j))
-            (Paths.of quiv $q FreeSimplexQuiver-σ j ≫ Paths.of quiv $q FreeSimplexQuiver-δ i)
-            (hom_rel-δ_comp_σ_of_gt H))
-      (σ_comp_σ : let instance i = Pathsᶜ quiv in
-        (n : ℕ) (i j : Fin (n + 1)) (H : i ≤ j)
-        → motive
-            ((Paths.of quiv).obj (mk (n + 1 + 1)))
-            ((Paths.of quiv).obj (mk n))
-            (Paths.of quiv $q FreeSimplexQuiver-σ (Fin.cast_succ i)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ j)
-            (Paths.of quiv $q FreeSimplexQuiver-σ (Fin.succ j)
-              ≫ Paths.of quiv $q FreeSimplexQuiver-σ i)
-            (hom_rel-σ_comp_σ H))
-      {X Y : Paths FreeSimplexQuiver} {a b : X ⟶⟨ Pathsᶜ quiv ⟩ Y} (t : El (hom_rel X Y a b))
-      → motive X Y a b t
-  unfolding hom_rel
-  hom_rel-rec {motive} δ_comp_δ δ_comp_σ_of_le δ_comp_σ_self δ_comp_σ_succ δ_comp_σ_of_gt σ_comp_σ
-        {X} {Y} {a} {b} t =
-      unbox (
-        Prf.ind
-          (λ (t : HomRelᴰ X Y a b). elim t as (λ X Y a a'' t. El ⟪ motive X Y a a'' (prf t) ⟫) [
-            | hom_rel-δ_comp_δᴰ n i j H ↦ prf (δ_comp_δ n i j H)
-            | hom_rel-δ_comp_σ_of_leᴰ n i j H ↦ prf (δ_comp_σ_of_le n i j H)
-            | hom_rel-δ_comp_σ_selfᴰ n i ↦ prf (δ_comp_σ_self n i)
-            | hom_rel-δ_comp_σ_succᴰ n i ↦ prf (δ_comp_σ_succ n i)
-            | hom_rel-δ_comp_σ_of_gtᴰ n i j H ↦ prf (δ_comp_σ_of_gt n i j H)
-            | hom_rel-σ_comp_σᴰ n i j H ↦ prf (σ_comp_σ n i j H)
-          ])
-          t)
-
--- SimplexCategory is the category presented by generators and relation by the simplicial
--- identities.
-unfoldable pub SimplexCategoryGenRel : Type 0
-SimplexCategoryGenRel =
-    CategoryTheory.Quotient ⦃𝒞 = Pathsᶜ FreeSimplexQuiver.quiv⦄ FreeSimplexQuiver.hom_rel
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
 
 pub mod SimplexCategoryGenRel where
-  instance unfoldable abbrev pub coded : Coded SimplexCategoryGenRel
-  unfolding SimplexCategoryGenRel
-  coded = CategoryTheory.Quotient.coded ⦃𝒞 = Pathsᶜ FreeSimplexQuiver.quiv⦄
+  pub from mathlib.AlgebraicTopology.SimplexCategory.GeneratorsRelations.Basic.SimplexCategoryGenRel use
+      category, degeneracies, degeneracies-rec, degeneracies-σ, faces, faces-cases_on, faces-rec,
+      faces-δ, hom_induction, mk, mk-len, to_simplex_category, δ, δ-comp-σ-succ, δ-comp-σ_of_gt,
+      δ-comp-σ_of_le, δ-comp-σ_self, σ
+  unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.GeneratorsRelations.Basic.SimplexCategoryGenRel use
+      len
 
-  unfoldable abbrev pub unwrap : (x : SimplexCategoryGenRel)
-      → CategoryTheory.Quotient ⦃𝒞 = Pathsᶜ FreeSimplexQuiver.quiv⦄ FreeSimplexQuiver.hom_rel
-  unfolding SimplexCategoryGenRel
-  unwrap x = x
-
-  instance abbrev pub category : Category {0, 0} SimplexCategoryGenRel
-  category = record {
-    to_category_struct = record {
-      to_quiver = record {
-        Hom = λ a a'.
-            let instance i = Paths.category_paths {0, 0} FreeSimplexQuiver in
-            ⟨ CategoryTheory.Quotient.Hom FreeSimplexQuiver.hom_rel (unwrap a) (unwrap a') ⟩;
-      };
-      id = λ a.
-          let instance i = Paths.category_paths {0, 0} FreeSimplexQuiver in
-          ⇑ (
-            Quot.mk
-              (CategoryTheory.HomRel.CompClosure FreeSimplexQuiver.hom_rel (unwrap a).as'
-                (unwrap a).as')
-              (𝟙ₛ (unwrap a).as'));
-      comp = λ X Y Z a a'.
-          let instance i = Paths.category_paths {0, 0} FreeSimplexQuiver in
-          ⇑ (CategoryTheory.Quotient.comp FreeSimplexQuiver.hom_rel (⇓ a) (⇓ a'));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id SimplexCategoryGenRel in
-        λ X Y f.
-          let instance q =
-            CategoryTheory.Quotient.category ⦃𝒞 = Paths.category_paths FreeSimplexQuiver⦄
-              FreeSimplexQuiver.hom_rel in
-          in_eq (Category.id-comp f);
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id SimplexCategoryGenRel in
-        λ X Y f.
-          let instance q =
-            CategoryTheory.Quotient.category ⦃𝒞 = Paths.category_paths FreeSimplexQuiver⦄
-              FreeSimplexQuiver.hom_rel in
-          in_eq (Category.comp-id f);
-    assoc' =
-        unfold CategoryStruct-comp SimplexCategoryGenRel in
-        λ W X Y Z f g h.
-          let instance q =
-            CategoryTheory.Quotient.category ⦃𝒞 = Paths.category_paths FreeSimplexQuiver⦄
-              FreeSimplexQuiver.hom_rel in
-          in_eq (Category.assoc f g h);
+pub mod SimplexCategoryGenRel where
+  -- `δ i` is a split monomorphism thanks to the simplicial identities.
+  unfoldable pub split_mono_δ : {n : ℕ} (i : Fin (n + 2)) → SplitMono (δ i)
+  split_mono_δ {n} i = record {
+    retraction =
+        Fin.last_cases {motive = λ _. mk (n + 1) ⟶ₛ mk n} (σ {n = n} (Fin.last n)) (σ {n = n}) i;
+    id' =
+        Fin.last_cases {n = n + 1}
+          {motive = λ i.
+            δ {n = n} i ≫ Fin.last_cases (σ {n = n} (Fin.last n)) (σ {n = n}) i ≐ 𝟙ᶜ (mk n)}
+          (rw Fin.last_cases-last (in_eq (δ-comp-σ-succ {n = n} {i = Fin.last n})))
+          (λ i. rw (Fin.last_cases-cast_succ i) (in_eq (δ-comp-σ_self {n = n} {i = i}))) i;
   }
 
-  unfoldable abbrev pub wrap :
-      (x : CategoryTheory.Quotient ⦃𝒞 = Pathsᶜ FreeSimplexQuiver.quiv⦄ FreeSimplexQuiver.hom_rel)
-      → SimplexCategoryGenRel
-  unfolding SimplexCategoryGenRel
-  wrap x = x
+  instance pub is_split_mono_δ : {n : ℕ} {i : Fin (n + 2)} → IsSplitMono (δ i)
+  is_split_mono_δ {i} = IsSplitMono.mk' (split_mono_δ i)
 
-  -- `mk` is the main constructor for objects of `SimplexCategoryGenRel`.
-  abbrev pub mk : (n : ℕ) → SimplexCategoryGenRel
-  mk n = wrap (
-      CategoryTheory.Quotient.mk ⦃𝒞 = Pathsᶜ FreeSimplexQuiver.quiv⦄
-        ((Paths.of FreeSimplexQuiver.quiv).obj (FreeSimplexQuiver.wrap n)))
+  -- `σ i` is a split epimorphism thanks to the simplicial identities.
+  unfoldable pub split_epi_σ : {n : ℕ} (i : Fin (n + 1)) → SplitEpi (σ i)
+  split_epi_σ i = record { section_ = δ (Fin.cast_succ i); id' = in_eq δ-comp-σ_self }
 
-unfoldable pub from SimplexCategoryGenRel use coded as SimplexCategoryGenRel-coded
-pub from SimplexCategoryGenRel use category as SimplexCategoryGenRel-category
+  instance pub is_split_epi_σ : {n : ℕ} {i : Fin (n + 1)} → IsSplitEpi (σ i)
+  is_split_epi_σ {i} = IsSplitEpi.mk' (split_epi_σ i)
 
-pub mod FreeSimplexQuiver where
-  instance abbrev pub wrap-cast : Wrap FreeSimplexQuiver
-  wrap-cast = record { Inner = ℕ; fn = wrap }
+  -- Auxiliary predicate to express that a morphism is purely a composition of `σ i`s.
+  abbrev pub P_σ : MorphismProperty (category ˢᵗ)
+  P_σ = MorphismProperty.multiplicative_closure degeneracies
 
-pub from FreeSimplexQuiver use wrap-cast as FreeSimplexQuiver-wrap-cast
+  -- Auxiliary predicate to express that a morphism is purely a composition of `δ i`s.
+  abbrev pub P_δ : MorphismProperty (category ˢᵗ)
+  P_δ = MorphismProperty.multiplicative_closure faces
 
-pub mod SimplexCategoryGenRel where
-  unfoldable abbrev pub δ-cast_quotient_hom :
-      {a : ℕ}
-      (x : let instance i = Pathsᶜ FreeSimplexQuiver.quiv in
-        (CategoryTheory.Quotient.functor FreeSimplexQuiver.hom_rel).obj
-          ((Paths.of FreeSimplexQuiver.quiv).obj (⇑ a))
-        ⟶ₛ (CategoryTheory.Quotient.functor FreeSimplexQuiver.hom_rel).obj
-            ((Paths.of FreeSimplexQuiver.quiv).obj (⇑ (a + 1))))
-      → mk a ⟶ₛ mk (a + 1)
-  unfolding SimplexCategoryGenRel
-  δ-cast_quotient_hom x = x
+  pub P_σ-σ : {n : ℕ} (i : Fin (n + 1)) → El (P_σ (mk (n + 1)) (mk n) (σ i))
+  P_σ-σ i = MorphismProperty.multiplicative_closure-of _ (degeneracies-σ i)
 
-  -- `δ i` is the `i`-th face map
-  -- `mk n ⟶ₛ mk (n + 1)`.
-  abbrev pub δ : {n : ℕ} (i : Fin (n + 2)) → mk n ⟶ₛ mk (n + 1)
-  δ {n} i =
-      let instance j = Pathsᶜ FreeSimplexQuiver.quiv in
-      δ-cast_quotient_hom (
-        CategoryTheory.Quotient.functor FreeSimplexQuiver.hom_rel
-        $₁ Paths.of FreeSimplexQuiver.quiv
-        $q ⇑
-            {F = FreeSimplexQuiver.wrap n
-              ⟶q⟨ FreeSimplexQuiver.quiv ⟩ FreeSimplexQuiver.wrap (n + 1)}
-            (FreeSimplexQuiver.Hom.δ-at i))
+  pub P_δ-δ : {n : ℕ} (i : Fin (n + 2)) → El (P_δ (mk n) (mk (n + 1)) (δ i))
+  P_δ-δ i = MorphismProperty.multiplicative_closure-of _ (faces-δ i)
 
-pub mod Quiver where
-  unfoldable abbrev pub Hom-cast_gen_rel_hom :
-      {a : ℕ}
-      (x : let instance i = Pathsᶜ FreeSimplexQuiver.quiv in
-        (CategoryTheory.Quotient.functor FreeSimplexQuiver.hom_rel).obj
-          ((Paths.of FreeSimplexQuiver.quiv).obj (⇑ (a + 1)))
-        ⟶ₛ (CategoryTheory.Quotient.functor FreeSimplexQuiver.hom_rel).obj
-            ((Paths.of FreeSimplexQuiver.quiv).obj (⇑ a)))
-      → SimplexCategoryGenRel.mk (a + 1) ⟶ₛ SimplexCategoryGenRel.mk a
-  unfolding SimplexCategoryGenRel
-  Hom-cast_gen_rel_hom x = x
+  -- All `P_σ` are split epis as composition of such.
+  pub IsSplitEpi-P-σ :
+      {x y : SimplexCategoryGenRel} {e : x ⟶ₛ y} (he : El (P_σ x y e)) → IsSplitEpi e
+  IsSplitEpi-P-σ {e} he = dec (
+      MorphismProperty.multiplicative_closure-rec
+        (λ a b c.
+          degeneracies-rec {motive = λ _ _ f _. El (IsSplitEpiᵖ f)}
+            λ n i. enc (is_split_epi_σ {i = i}))
+        (λ a. enc (IsSplitEpi.of_iso (𝟙ᶜ {0, 0} a)))
+        (λ a b c f g _ h ih.
+          degeneracies-rec
+            {motive = λ Y _ g _. El (∀ᵖ λ (f' : a ⟶ₛ Y). IsSplitEpiᵖ f' →ᵖ IsSplitEpiᵖ (f' ≫ g))}
+            (λ n i. in_all λ f'.
+              in_all
+                λ hm. enc (is_split_epi_comp {f = f'} ⦃hf = dec hm⦄ ⦃hg = is_split_epi_σ {i = i}⦄))
+            h
+          ⬝ f
+          ⬝ ih)
+        he)
 
-pub mod SimplexCategoryGenRel where
-  -- `σ i` is the `i`-th degeneracy map
-  -- `mk (n + 1) ⟶ₛ mk n`.
-  abbrev pub σ : {n : ℕ} (i : Fin (n + 1)) → mk (n + 1) ⟶ₛ mk n
-  σ {n} i =
-      let instance j = Pathsᶜ FreeSimplexQuiver.quiv in
-      Quiver.Hom-cast_gen_rel_hom (
-        CategoryTheory.Quotient.functor FreeSimplexQuiver.hom_rel
-        $₁ Paths.of FreeSimplexQuiver.quiv
-        $q ⇑
-            {F = FreeSimplexQuiver.wrap (n + 1)
-              ⟶q⟨ FreeSimplexQuiver.quiv ⟩ FreeSimplexQuiver.wrap n}
-            (FreeSimplexQuiver.Hom.σ-at i))
+  -- All `P_δ` are split monos as composition of such.
+  pub IsSplitMono-P-δ :
+      {x y : SimplexCategoryGenRel} {m : x ⟶ₛ y} (hm : El (P_δ x y m)) → IsSplitMono m
+  IsSplitMono-P-δ hm = dec (
+      MorphismProperty.multiplicative_closure-rec
+        (λ a b c.
+          faces-rec {motive = λ _ _ f _. El (IsSplitMonoᵖ f)} λ n i. enc (is_split_mono_δ {i = i}))
+        (λ a. enc (IsSplitMono.of_iso (𝟙ᶜ {0, 0} a)))
+        (λ a b c f g _ h ih.
+          faces-rec
+            {motive = λ Y _ g _. El (∀ᵖ λ (f' : a ⟶ₛ Y). IsSplitMonoᵖ f' →ᵖ IsSplitMonoᵖ (f' ≫ g))}
+            (λ n i. in_all λ f'.
+              in_all λ hk.
+                enc (is_split_mono_comp {g = f'} ⦃hf = is_split_mono_δ {i = i}⦄ ⦃hg = dec hk⦄))
+            h
+          ⬝ f
+          ⬝ ih)
+        hm)
 
-  -- The length of an object of `SimplexCategoryGenRel`.
-  unfoldable pub len : (x : SimplexCategoryGenRel) → ℕ
-  len x = FreeSimplexQuiver.unwrap (⇓ (unwrap x).as')
+  pub IsSplitEpi-to_simplex_category-map_of_P-σ :
+      {x y : SimplexCategoryGenRel} {e : x ⟶ₛ y} (he : El (P_σ x y e))
+      → IsSplitEpi (to_simplex_category $₁ e)
+  IsSplitEpi-to_simplex_category-map_of_P-σ he = IsSplitEpi.mk (Nonempty.intro
+        (SplitEpi.map (Nonempty.some (IsSplitEpi-P-σ he).exists_split_epi') to_simplex_category))
 
-  pub mk-len : (n : ℕ) → len (mk n) ≡ n
-  unfolding FreeSimplexQuiver.unwrap Paths.unwrap SimplexCategoryGenRel len
-  mk-len n = refl
+  pub IsSplitMono-to_simplex_category-map_of_P-δ :
+      {x y : SimplexCategoryGenRel} {m : x ⟶ₛ y} (hm : El (P_δ x y m))
+      → IsSplitMono (to_simplex_category $₁ m)
+  IsSplitMono-to_simplex_category-map_of_P-δ hm = IsSplitMono.mk (Nonempty.intro
+        (SplitMono.map (Nonempty.some (IsSplitMono-P-δ hm).exists_split_mono') to_simplex_category))
 
-  pub data Facesᴰ : (X Y : SimplexCategoryGenRel) → (X ⟶ₛ Y) → Type 0 where
-    faces-δᴰ : (n : ℕ) (i : Fin (n + 2))
-        → Facesᴰ
-            (SimplexCategoryGenRel.mk n)
-            (SimplexCategoryGenRel.mk (n + 1))
-            (SimplexCategoryGenRel.δ {n = n} i)
-
-  -- A morphism is called a face if it is a `δ i` for some `i : Fin (n + 2)`.
-  unfoldable pub faces : MorphismProperty (category ˢᵗ)
-  faces X Y x = ⟪ Facesᴰ X Y x ⟫
-
-  pub faces-δ : {n : ℕ} (i : Fin (n + 2)) → El (faces (mk n) (mk (n + 1)) (δ i))
-  unfolding faces
-  faces-δ {n} i = prf (faces-δᴰ n i)
-
-  mod _ {ℓ} {motive : (X Y : SimplexCategoryGenRel) (x : X ⟶ₛ Y) → El (faces X Y x) → Type ℓ}
-      ⦃m_motive : (X Y : SimplexCategoryGenRel) (x : X ⟶ₛ Y) (t : El (faces X Y x))
-        → Mere (motive X Y x t)⦄ where
-    pub faces-rec :
-        (δ' : (n : ℕ) (i : Fin (n + 2)) → motive (mk n) (mk (n + 1)) (δ i) (faces-δ i))
-        {X Y : SimplexCategoryGenRel} {x : X ⟶ₛ Y} (t : El (faces X Y x))
-        → motive X Y x t
-    unfolding faces
-    faces-rec δ' {X} {Y} {x} t = unbox (
-        Prf.ind
-          (λ (t : Facesᴰ X Y x). elim t as (λ X Y x t. El ⟪ motive X Y x (prf t) ⟫) [
-            | faces-δᴰ n i ↦ prf (δ' n i)
-          ])
-          t)
-
-    pub faces-cases_on :
-        {X Y : SimplexCategoryGenRel} {x : X ⟶ₛ Y} (t : El (faces X Y x))
-        (δ' : (n : ℕ) (i : Fin (n + 2)) → motive (mk n) (mk (n + 1)) (δ i) (faces-δ i))
-        → motive X Y x t
-    faces-cases_on t δ' = faces-rec δ' t
-
-  pub data Degeneraciesᴰ : (X Y : SimplexCategoryGenRel) → (X ⟶ₛ Y) → Type 0 where
-    degeneracies-σᴰ : (n : ℕ) (i : Fin (n + 1))
-        → Degeneraciesᴰ
-            (SimplexCategoryGenRel.mk (n + 1))
-            (SimplexCategoryGenRel.mk n)
-            (SimplexCategoryGenRel.σ {n = n} i)
-
-  -- A morphism is called a degeneracy if it is a `σ i` for some `i : Fin (n + 1)`.
-  unfoldable pub degeneracies : MorphismProperty (category ˢᵗ)
-  degeneracies X Y x = ⟪ Degeneraciesᴰ X Y x ⟫
-
-  pub degeneracies-σ : {n : ℕ} (i : Fin (n + 1)) → El (degeneracies (mk (n + 1)) (mk n) (σ i))
-  unfolding degeneracies
-  degeneracies-σ {n} i = prf (degeneracies-σᴰ n i)
-
-  pub degeneracies-rec {ℓ} :
-      {motive : (X Y : SimplexCategoryGenRel) (x : X ⟶ₛ Y) → El (degeneracies X Y x) → Type ℓ}
-      ⦃m_motive : (X Y : SimplexCategoryGenRel) (x : X ⟶ₛ Y) (t : El (degeneracies X Y x))
-        → Mere (motive X Y x t)⦄
-      (σ' : (n : ℕ) (i : Fin (n + 1)) → motive (mk (n + 1)) (mk n) (σ i) (degeneracies-σ i))
-      {X Y : SimplexCategoryGenRel} {x : X ⟶ₛ Y} (t : El (degeneracies X Y x))
-      → motive X Y x t
-  unfolding degeneracies
-  degeneracies-rec {motive} σ' {X} {Y} {x} t = unbox (
-      Prf.ind
-        (λ (t : Degeneraciesᴰ X Y x). elim t as (λ X Y x t. El ⟪ motive X Y x (prf t) ⟫) [
-          | degeneracies-σᴰ n i ↦ prf (σ' n i)
-        ])
-        t)
-
-  -- A morphism is a generator if it is either a face or a degeneracy.
-  abbrev pub generators : MorphismProperty (category ˢᵗ)
-  generators = faces ⊔ degeneracies
-
-  pub generators-δ : {n : ℕ} (i : Fin (n + 2)) → El (generators (mk n) (mk (n + 1)) (δ i))
-  unfolding ◌≤ᵖ◌
-  generators-δ i = le-sup_left {a = faces} {b = degeneracies} ⬝ _ ⬝ _ ⬝ _ ⬝ faces-δ i
-
-  pub generators-σ : {n : ℕ} (i : Fin (n + 1)) → El (generators (mk (n + 1)) (mk n) (σ i))
-  unfolding ◌≤ᵖ◌
-  generators-σ i = le-sup_right {a = faces} {b = degeneracies} ⬝ _ ⬝ _ ⬝ _ ⬝ degeneracies-σ i
-
-  -- A property is true for every morphism iff it holds for generators and is multiplicative.
-  pub multiplicative_closure-is_generator-eq-top :
-      MorphismProperty.multiplicative_closure generators ≡ ⊤
-  unfolding CategoryStruct-comp CategoryStruct-id CategoryTheory.Quotient.comp FreeSimplexQuiver
-      Paths Quiver.Hom-cast_gen_rel_hom δ-cast_quotient_hom ◌≤ᵖ◌
-  multiplicative_closure-is_generator-eq-top =
-      let instance 𝒫 = Paths.category_paths {0, 0} FreeSimplexQuiver in
-      le_antisymm (le-top {α = MorphismProperty (category ˢᵗ)}) (
-        in_all₃ λ x y f. in_all λ _.
-          CategoryTheory.Quotient.induction FreeSimplexQuiver.hom_rel
-            {P = λ a b g. El (MorphismProperty.multiplicative_closure generators a b g)}
-            (λ a b g.
-              Paths.induction
-                (λ a b g. El (
-                  MorphismProperty.multiplicative_closure generators
-                    ((CategoryTheory.Quotient.functor ⦃𝒞 = _⦄ FreeSimplexQuiver.hom_rel).obj a)
-                    ((CategoryTheory.Quotient.functor ⦃𝒞 = _⦄ FreeSimplexQuiver.hom_rel).obj b)
-                    (CategoryTheory.Quotient.functor ⦃𝒞 = _⦄ FreeSimplexQuiver.hom_rel $₁ g)))
-                (λ v.
-                  MorphismProperty.id-mem (MorphismProperty.multiplicative_closure generators) _)
-                (λ u v w p q hp.
-                  MorphismProperty.comp-mem (MorphismProperty.multiplicative_closure generators) _ _
-                    hp (MorphismProperty.multiplicative_closure-of _ (gen v w q)))
-                g)
-            f)
-    where
-      gen : (v w : FreeSimplexQuiver) (q : v ⟶q⟨ FreeSimplexQuiver.quiv ⟩ w)
-          → El (
-              generators
-                ((CategoryTheory.Quotient.functor ⦃𝒞 = _⦄ FreeSimplexQuiver.hom_rel).obj v)
-                ((CategoryTheory.Quotient.functor ⦃𝒞 = _⦄ FreeSimplexQuiver.hom_rel).obj w)
-                (CategoryTheory.Quotient.functor ⦃𝒞 = _⦄ FreeSimplexQuiver.hom_rel
-                  $₁ Paths.of FreeSimplexQuiver.quiv
-                  $q q))
-      gen _ _ record { out = FreeSimplexQuiver.Hom.δ i } = generators-δ i
-      gen _ _ record { out = FreeSimplexQuiver.Hom.σ i } = generators-σ i
-
-  mod _ (P : MorphismProperty (category ˢᵗ)) (id : (n : ℕ) → El (P (mk n) (mk n) (𝟙ₛ (mk n)))) where
-    -- An unrolled version of the induction principle obtained in the previous lemma.
-    pub hom_induction :
-        (comp_δ : (n m : ℕ) (u : mk n ⟶ₛ mk m) (i : Fin (m + 2))
-          → El (P (mk n) (mk m) u)
-          → El (P (mk n) (mk (m + 1)) (u ≫ δ i)))
-        (comp_σ : (n m : ℕ) (u : mk n ⟶ₛ mk (m + 1)) (i : Fin (m + 1))
-          → El (P (mk n) (mk (m + 1)) u)
-          → El (P (mk n) (mk m) (u ≫ σ i)))
-        {a b : SimplexCategoryGenRel} (f : a ⟶ₛ b)
-        → El (P a b f)
-    unfolding FreeSimplexQuiver Paths SimplexCategoryGenRel
-    hom_induction comp_δ comp_σ {a} {b} f =
-        let h =
-          subst (λ p. El (p a b f)) (sym multiplicative_closure-is_generator-eq-top)
-            (MorphismProperty.top_apply f) in
-        MorphismProperty.multiplicative_closure-rec
-          (λ _ _ _ h.
-            or_elim (out_or h)
-              (faces-rec {motive = λ x y f _. El (P x y f)}
-                λ n i. rw Category.id-comp at (comp_δ n n (𝟙ₛ (mk n)) i (id n)))
-              (degeneracies-rec {motive = λ x y f _. El (P x y f)}
-                λ n i. rw Category.id-comp at (comp_σ (n + 1) n (𝟙ₛ (mk (n + 1))) i (id (n + 1)))))
-          (λ n. id n.as')
-          (λ x _ _ f _ _ hg hrec.
-            or_elim (out_or hg)
-              (λ h.
-                faces-rec {motive = λ y z g _. (f : x ⟶ₛ y) → El (P x y f) → El (P x z (f ≫ g))}
-                  (λ n i f. comp_δ x.as' n f i) h f hrec)
-              λ h.
-                degeneracies-rec
-                  {motive = λ y z g _. (f : x ⟶ₛ y) → El (P x y f) → El (P x z (f ≫ g))}
-                  (λ n i f. comp_σ x.as' n f i) h f hrec)
-          h
-
-    -- An induction principle for reasoning about morphisms in SimplexCategoryGenRel, where we
-    -- compose with generators on the right.
-    pub hom_induction' :
-        (δ_comp : (n m : ℕ) (u : mk (m + 1) ⟶ₛ mk n) (i : Fin (m + 2))
-          → El (P (mk (m + 1)) (mk n) u)
-          → El (P (mk m) (mk n) (δ i ≫ u)))
-        (σ_comp : (n m : ℕ) (u : mk m ⟶ₛ mk n) (i : Fin (m + 1))
-          → El (P (mk m) (mk n) u)
-          → El (P (mk (m + 1)) (mk n) (σ i ≫ u)))
-        {a b : SimplexCategoryGenRel} (f : a ⟶ₛ b)
-        → El (P a b f)
-    unfolding FreeSimplexQuiver Paths SimplexCategoryGenRel
-    hom_induction' δ_comp σ_comp {a} {b} f =
-        let e : MorphismProperty.multiplicative_closure' generators ≡ ⊤ =
-          sym (MorphismProperty.multiplicative_closure-eq-multiplicative_closure' generators)
-          ∙ multiplicative_closure-is_generator-eq-top in
-        let h : El (MorphismProperty.multiplicative_closure' generators a b f) =
-          subst (λ Q. El (Q a b f)) (sym e) (MorphismProperty.top_apply f) in
-        MorphismProperty.multiplicative_closure'-rec
-          (λ _ _ _ h.
-            or_elim (out_or h)
-              (faces-rec {motive = λ x y f _. El (P x y f)}
-                λ n i. rw Category.comp-id at (δ_comp (n + 1) n (𝟙ₛ (mk (n + 1))) i (id (n + 1))))
-              (degeneracies-rec {motive = λ x y f _. El (P x y f)}
-                λ n i. rw Category.comp-id at (σ_comp n n (𝟙ₛ (mk n)) i (id n))))
-          (λ n. id n.as')
-          (λ _ _ z _ g hf _ hrec.
-            or_elim (out_or hf)
-              (λ h.
-                faces-rec {motive = λ x y f _. (g : y ⟶ₛ z) → El (P y z g) → El (P x z (f ≫ g))}
-                  (λ n i g. δ_comp z.as' n g i) h g hrec)
-              λ h.
-                degeneracies-rec
-                  {motive = λ x y f _. (g : y ⟶ₛ z) → El (P y z g) → El (P x z (f ≫ g))}
-                  (λ n i g. σ_comp z.as' n g i) h g hrec)
-          h
-
-  unfoldable abbrev pub rec-cast {ℓ} :
-      {α : SimplexCategoryGenRel → Type ℓ} {a : SimplexCategoryGenRel} (x : α (mk (len a))) → α a
+  pub eq-or-len-le_of_P-δ : {x y : SimplexCategoryGenRel} {f : x ⟶ₛ y} (h_δ : El (P_δ x y f))
+      → ∃ (λ (h : x ≐ y). f ≡ eq_to_hom (category ˢᵗ) h) ∨₁ len x < len y
   unfolding FreeSimplexQuiver Paths SimplexCategoryGenRel len
-  rec-cast x = x
+  eq-or-len-le_of_P-δ h_δ =
+      let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
+      MorphismProperty.multiplicative_closure-rec
+        {motive = λ x y f _. ∃ (λ (h : x ≐ y). f ≡ eq_to_hom (category ˢᵗ) h) ∨₁ len x < len y}
+        (λ _ _ _ hx.
+          faces-cases_on
+            {motive = λ x y f _. ∃ (λ (h : x ≐ y). f ≡ eq_to_hom (category ˢᵗ) h) ∨₁ len x < len y}
+            hx λ n _. or_inr (simp (mk-len, lt-add_iff_pos_right n) zero-lt-one))
+        (λ _. or_inl (∣ (in_refl, simp eq_to_hom_refl) ∣₁))
+        (λ x _ _ _ _ _ hg h'.
+          or_elim h'
+            (λ h. obtain h λ e _. or_inr (
+              faces-cases_on {motive = λ y z _ _. x ≡ y → len x < len z} hg
+                (λ _ _ e. rw e (Nat.lt-add-one _)) (dec e)))
+            λ h'. or_inr (
+              faces-cases_on {motive = λ y z _ _. len x < len y → len x < len z} hg
+                (λ _ _. Nat.lt-succ_of_lt) h'))
+        h_δ
 
-  -- An induction principle for reasoning about objects in `SimplexCategoryGenRel`. This should be
-  -- used instead of identifying an object with `mk` of its `len`.
-  unfoldable pub rec {ℓ} :
-      {P : SimplexCategoryGenRel → Type ℓ} (H : (n : ℕ) → P (SimplexCategoryGenRel.mk n))
-      (x : SimplexCategoryGenRel)
-      → P x
-  rec {P} H x = SimplexCategoryGenRel.rec-cast {α = P} (H (SimplexCategoryGenRel.len x))
+  -- An auxiliary lemma to show that one can always use the simplicial identities to simplify a term
+  -- in the form `δ ≫ σ` into either an identity, or a term of the form `σ ≫ δ`. This is the crucial
+  -- special case to induct on to get an epi-mono factorization for all morphisms.
+  switch-δ-σ : {n : ℕ} (i : Fin (n + 2)) (i' : Fin (n + 3))
+      → δ i' ≫ σ i ≡ 𝟙ₛ (mk (n + 1))
+        ∨₁ ∃₂ λ (j : Fin (n + 1)) (j' : Fin (n + 2)). δ i' ≫ σ i ≡ σ j ≫ δ j'
+  switch-δ-σ i i' =
+      or_elim (lt_trichotomy (Fin.cast_succ i) i')
+        (λ h.
+          or_elim (lt-or-eq_of_le (Fin.cast_succ-lt_iff_succ-le.0 h))
+            (λ h2. obtain (Fin.eq-succ_of_ne-zero (Fin.ne-zero_of_lt h2)) λ k ek.
+              let h3 = Fin.succ-lt-succ_iff.0 (rw ek at h2) in
+              obtain (Fin.eq-cast_succ_of_ne-last (Fin.ne-last_of_lt h3))
+                λ j ej. or_inr (∣ (j, ∣ (k, rw (ek, ← ej) (δ-comp-σ_of_gt (rw ej h3))) ∣₁) ∣₁))
+            λ e. or_inl (rw (← e) δ-comp-σ-succ))
+        λ h.
+          or_elim h (λ e. or_inl (rw (← e) δ-comp-σ_self))
+            λ h. obtain (Fin.eq-cast_succ_of_ne-last (Fin.ne-last_of_lt h)) λ k ek.
+              let h3 = Fin.cast_succ-lt-cast_succ_iff.0 (rw (← ek) at h) in
+              obtain (Fin.eq-succ_of_ne-zero (Fin.ne-zero_of_lt h3)) λ j ej. or_inr (
+                ∣ (j,
+                  ∣ (k,
+                    rw (← ek, ej) (δ-comp-σ_of_le (Fin.le-cast_succ_iff.1 (rw ej at h3)))) ∣₁) ∣₁)
 
-  mod _ {x y : SimplexCategoryGenRel} where
-    -- A basic extensionality lemma for objects of `SimplexCategoryGenRel`.
-    pub ext : (h : len x ≡ len y) → x ≡ y
-    unfolding FreeSimplexQuiver Paths SimplexCategoryGenRel len
-    ext h = ap (λ m. record { as' = m }) h
+  -- A low-dimensional special case of the previous
+  switch-δ-σ₀ : (i : Fin 1) (i' : Fin 2) → δ i' ≫ σ i ≡ 𝟙ₛ (mk 0)
+  switch-δ-σ₀ record { val = zero; .. } record { val = zero; .. } = δ-comp-σ_self
+  switch-δ-σ₀ record { val = zero; .. } record { val = suc zero; .. } = δ-comp-σ-succ
+  switch-δ-σ₀ record { val = zero; .. } record { val = suc (suc k); bound = h' } =
+      absurd (omega nat_arith)
+  switch-δ-σ₀ record { val = suc k; bound = h } i' = absurd (omega nat_arith)
 
-    pub ext_iff : x ≡ y ↔ len x ≡ len y
-    ext_iff = (ap len, ext)
+  factor-δ-σ : {n : ℕ} (i : Fin (n + 1)) (i' : Fin (n + 2))
+      → ∃ λ (z : SimplexCategoryGenRel).
+        ∃₄ λ (e : mk n ⟶ₛ z) (m : z ⟶ₛ mk n) (_ : El (P_σ (mk n) z e)) (_ : El (P_δ z (mk n) m)).
+          δ i' ≫ σ i ≡ e ≫ m
+  factor-δ-σ {n = zero} _ _ =
+      let instance j = Paths.category_paths {0, 0} FreeSimplexQuiver in
+      let X = mk 0 in
+      witness₂ X (𝟙ᶜ X) (
+        witness₃ (𝟙ᶜ X) (MorphismProperty.id-mem P_σ X) (MorphismProperty.id-mem P_δ X)
+          (rw (switch-δ-σ₀, Category.comp-id)))
+  factor-δ-σ {n = suc n} i i' =
+      let X = mk (n + 1) in
+      or_elim (switch-δ-σ i i')
+        (λ h. witness₂ X (𝟙ᶜ X) (
+          witness₃ (𝟙ᶜ X) (MorphismProperty.id-mem P_σ X) (MorphismProperty.id-mem P_δ X)
+            (rw (h, Category.comp-id))))
+        λ h. obtain₂ h λ j j' h. witness₂ (mk n) (σ j) (witness₃ (δ j') (P_σ-σ j) (P_δ-δ j') h)
 
-  mod _ {n : ℕ} {i j : Fin (n + 2)} (H : i ≤ j) where
-    pub δ-comp-δ : δ i ≫ δ (Fin.succ j) ≡ δ j ≫ δ (Fin.cast_succ i)
-    unfolding CategoryTheory.Quotient.comp FreeSimplexQuiver SimplexCategoryGenRel
-    δ-comp-δ =
-        unfold CategoryStruct-comp in
-        let instance k = Pathsᶜ FreeSimplexQuiver.quiv in
-        CategoryTheory.Quotient.sound FreeSimplexQuiver.hom_rel
-          (FreeSimplexQuiver.hom_rel-δ_comp_δ H)
+  -- An auxiliary lemma that shows there exists a factorization as a `P_σ`
+  -- followed by a `P_δ` for morphisms of the form f ≫ σ i where f satisfies
+  -- `P_δ`.
+  factor-P-δ-σ :
+      {n : ℕ} (i : Fin (n + 1)) {x : SimplexCategoryGenRel} (f : x ⟶ₛ mk (n + 1))
+      (hf : El (P_δ x (mk (n + 1)) f))
+      → ∃ λ (z : SimplexCategoryGenRel).
+        ∃₄ λ (e : x ⟶ₛ z) (m : z ⟶ₛ mk n) (_ : El (P_σ x z e)) (_ : El (P_δ z (mk n) m)).
+          f ≫ σ i ≡ e ≫ m
+  unfolding FreeSimplexQuiver Paths SimplexCategoryGenRel len
+  factor-P-δ-σ {n} i f hf =
+      MorphismProperty.multiplicative_closure-rec {motive = λ X Z g _. F X Z g}
+        (λ X Y g. faces-rec {motive = λ X Y g _. F X Y g} λ a k j. factor-δ-σ j k)
+        (λ X j. witness₂ _ (S (L X) j) (
+          witness₃ (𝟙ₛ _) (PS _ j) (MorphismProperty.multiplicative_closure-id _)
+            (Category.id-comp _ ∙ sym (Category.comp-id _))))
+        (λ X Y Z g h hg hh.
+          faces-rec {motive = λ Y Z h _. (g : X ⟶ₛ Y) → El (P_δ X Y g) → F X Y g → F X Z (g ≫ h)}
+            (c X) hh g hg)
+        hf i
+    where
+      M : ℕ → SimplexCategoryGenRel
+      M = mk
 
-    pub δ-comp-δ_assoc : {Z : SimplexCategoryGenRel} (h : mk (n + 1 + 1) ⟶ₛ Z)
-        → δ i ≫ δ (Fin.succ j) ≫ h ≡ δ j ≫ δ (Fin.cast_succ i) ≫ h
-    δ-comp-δ_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' δ-comp-δ h ∙ Category.assoc _ _ h
+      L : SimplexCategoryGenRel → ℕ
+      L = len
 
-  mod _ {n : ℕ} {i : Fin (n + 2)} {j : Fin (n + 1)} (H : i ≤ Fin.cast_succ j) where
-    pub δ-comp-σ_of_le : δ (Fin.cast_succ i) ≫ σ (Fin.succ j) ≡ σ j ≫ δ i
-    unfolding CategoryStruct-comp CategoryTheory.Quotient.comp SimplexCategoryGenRel
-    δ-comp-σ_of_le =
-        let instance k = Paths.category_paths {0, 0} FreeSimplexQuiver in
-        CategoryTheory.Quotient.sound FreeSimplexQuiver.hom_rel
-          (FreeSimplexQuiver.hom_rel-δ_comp_σ_of_le H)
+      pd : ℕ → ℕ
+      pd zero = zero
+      pd (suc k) = k
 
-    pub δ-comp-σ_of_le_assoc : {Z : SimplexCategoryGenRel} (h : mk (n + 1) ⟶ₛ Z)
-        → δ (Fin.cast_succ i) ≫ σ (Fin.succ j) ≫ h ≡ σ j ≫ δ i ≫ h
-    δ-comp-σ_of_le_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' δ-comp-σ_of_le h ∙ Category.assoc _ _ h
+      S : (k : ℕ) → Fin k → M k ⟶ₛ M (pd k)
+      S zero j = Fin.elim0 j
+      S (suc k) j = σ j
 
-  mod _ {n : ℕ} {i : Fin (n + 1)} where
-    pub δ-comp-σ_self : δ (Fin.cast_succ i) ≫ σ i ≡ 𝟙ₛ (mk n)
-    unfolding CategoryTheory.Quotient.comp FreeSimplexQuiver SimplexCategoryGenRel
-    δ-comp-σ_self =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        let instance j = Pathsᶜ FreeSimplexQuiver.quiv in
-        CategoryTheory.Quotient.sound FreeSimplexQuiver.hom_rel
-          FreeSimplexQuiver.hom_rel-δ_comp_σ_self
+      PS : (k : ℕ) (j : Fin k) → El (P_σ (M k) (M (pd k)) (S k j))
+      PS zero j = Fin.elim0 j
+      PS (suc k) j = P_σ-σ j
 
-    pub δ-comp-σ_self_assoc :
-        {Z : SimplexCategoryGenRel} (h : mk n ⟶ₛ Z) → δ (Fin.cast_succ i) ≫ σ i ≫ h ≡ h
-    δ-comp-σ_self_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' δ-comp-σ_self h ∙ Category.id-comp h
+      E : (X Z : SimplexCategoryGenRel) (g : X ⟶ₛ Z) (j : Fin (L Z)) → Type 0
+      E X Z g j = ∃ λ (w : SimplexCategoryGenRel).
+          ∃₄
+            λ (e : X ⟶ₛ w) (m : w ⟶ₛ M (pd (L Z))) (_ : El (P_σ X w e))
+                (_ : El (P_δ w (M (pd (L Z))) m)).
+              g ≫ S (L Z) j ≡ e ≫ m
 
-    pub δ-comp-σ-succ : δ (Fin.succ i) ≫ σ i ≡ 𝟙ₛ (mk n)
-    unfolding CategoryTheory.Quotient.comp FreeSimplexQuiver SimplexCategoryGenRel
-    δ-comp-σ-succ =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        let instance j = Pathsᶜ FreeSimplexQuiver.quiv in
-        CategoryTheory.Quotient.sound FreeSimplexQuiver.hom_rel
-          FreeSimplexQuiver.hom_rel-δ_comp_σ_succ
+      F : (X Z : SimplexCategoryGenRel) → X ⟶ₛ Z → Type 0
+      F X Z g = (j : Fin (L Z)) → E X Z g j
 
-    pub δ-comp-σ-succ_assoc :
-        {Z : SimplexCategoryGenRel} (h : mk n ⟶ₛ Z) → δ (Fin.succ i) ≫ σ i ≫ h ≡ h
-    δ-comp-σ-succ_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' δ-comp-σ-succ h ∙ Category.id-comp h
+      o : {X : SimplexCategoryGenRel} {a : ℕ} (g : X ⟶ₛ M a)
+          → El (P_δ X (M a) g)
+          → (u : M a ⟶ₛ M (a + 1)) (j : Fin (a + 1)) → u ≫ σ j ≡ 𝟙ₛ (M a)
+          → E X (M (a + 1)) (g ≫ u) j
+      o {X} g hg u j h = witness₂ X (𝟙ₛ X) (
+          witness₃ g (MorphismProperty.id-mem P_σ X) hg
+            (Category.assoc g u _ ∙ ap (g ≫◌) h ∙ Category.comp-id g ∙ sym (Category.id-comp g)))
 
-  mod _ {n : ℕ} {i : Fin (n + 2)} {j : Fin (n + 1)} (H : Fin.cast_succ j < i) where
-    pub δ-comp-σ_of_gt : δ (Fin.succ i) ≫ σ (Fin.cast_succ j) ≡ σ j ≫ δ i
-    unfolding CategoryTheory.Quotient.comp FreeSimplexQuiver SimplexCategoryGenRel
-    δ-comp-σ_of_gt =
-        unfold CategoryStruct-comp in
-        let instance k = Pathsᶜ FreeSimplexQuiver.quiv in
-        CategoryTheory.Quotient.sound FreeSimplexQuiver.hom_rel
-          (FreeSimplexQuiver.hom_rel-δ_comp_σ_of_gt H)
+      c : (X : SimplexCategoryGenRel) (a : ℕ) (k : Fin (a + 2)) (g : X ⟶ₛ M a)
+          → El (P_δ X (M a) g)
+          → F X (M a) g
+          → (j : Fin (a + 1)) → E X (M (a + 1)) (g ≫ δ k) j
+      c X zero k g hg ih j = o g hg _ j (switch-δ-σ₀ j k)
+      c X (suc a) k g hg ih j = or_elim (switch-δ-σ {n = a} j k) (o g hg _ j) λ h.
+          obtain₂ h λ j₁ j' h. obtain₂ (ih j₁) λ w e r. obtain₂ r λ m he r. obtain r λ hm fac.
+            witness₂ w e (
+              witness₃ (m ≫ δ j') he
+                (MorphismProperty.multiplicative_closure-comp_of m _ hm (faces-δ j'))
+                (Category.assoc g _ _
+                  ∙ ap (g ≫◌) h
+                  ∙ sym (Category.assoc g _ _)
+                  ∙ ap (◌≫ δ j') fac
+                  ∙ Category.assoc e m _))
 
-    pub δ-comp-σ_of_gt_assoc : {Z : SimplexCategoryGenRel} (h : mk (n + 1) ⟶ₛ Z)
-        → δ (Fin.succ i) ≫ σ (Fin.cast_succ j) ≫ h ≡ σ j ≫ δ i ≫ h
-    δ-comp-σ_of_gt_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' δ-comp-σ_of_gt h ∙ Category.assoc _ _ h
+  -- Any morphism in `SimplexCategoryGenRel` can be decomposed as a `P_σ`
+  -- followed by a `P_δ`.
+  pub exists_P-σ-P-δ-factorization : {x y : SimplexCategoryGenRel} (f : x ⟶ₛ y)
+      → ∃ λ (z : SimplexCategoryGenRel).
+        ∃₄ λ (e : x ⟶ₛ z) (m : z ⟶ₛ y) (_ : El (P_σ x z e)) (_ : El (P_δ z y m)). f ≡ e ≫ m
+  exists_P-σ-P-δ-factorization f = dec (
+      hom_induction
+        (λ a b g.
+          ∃ᵖ λ z. ∃ᵖ λ e. ∃ᵖ λ m. ∃ᵖ λ (_ : El (P_σ a z e)). ∃ᵖ λ (_ : El (P_δ z b m)). g ≡ᵖ e ≫ m)
+        (λ n. enc (
+          pk (𝟙ₛ (mk n)) (𝟙ₛ _) (MorphismProperty.multiplicative_closure-id _)
+            (MorphismProperty.multiplicative_closure-id _) (sym (Category.comp-id _))))
+        (λ n k u i h. enc (hδ u i (dec h))) (λ n k u i h. enc (hσ u i (dec h))) f)
+    where
+      pk : {a b w : SimplexCategoryGenRel} {g : a ⟶ₛ b} (e : a ⟶ₛ w) (m : w ⟶ₛ b)
+          → El (P_σ a w e)
+          → El (P_δ w b m)
+          → g ≡ e ≫ m
+          → ∃ λ z. ∃₄ λ e m (_ : El (P_σ a z e)) (_ : El (P_δ z b m)). g ≡ e ≫ m
+      pk e m he hm p = ∣ (_, ∣ (e, ∣ (m, ∣ (he, ∣ (hm, p) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁
 
-  mod _ {n : ℕ} {i j : Fin (n + 1)} (H : i ≤ j) where
-    pub σ-comp-σ : σ (Fin.cast_succ i) ≫ σ j ≡ σ (Fin.succ j) ≫ σ i
-    unfolding CategoryTheory.Quotient.comp FreeSimplexQuiver SimplexCategoryGenRel
-    σ-comp-σ =
-        unfold CategoryStruct-comp in
-        let instance k = Pathsᶜ FreeSimplexQuiver.quiv in
-        CategoryTheory.Quotient.sound FreeSimplexQuiver.hom_rel
-          (FreeSimplexQuiver.hom_rel-σ_comp_σ H)
+      hδ : {a : SimplexCategoryGenRel} {k : ℕ} (u : a ⟶ₛ mk k) (i : Fin (k + 2))
+          → (∃ λ z. ∃₄ λ e m (_ : El (P_σ a z e)) (_ : El (P_δ z (mk k) m)). u ≡ e ≫ m)
+          → ∃ λ z. ∃₄ λ e m (_ : El (P_σ a z e)) (_ : El (P_δ z (mk (k + 1)) m)). u ≫ δ i ≡ e ≫ m
+      hδ u i h =
+          let d = δ i in
+          obtain h λ z h1. obtain h1 λ e h2. obtain h2 λ m h3. obtain h3 λ he h4. obtain h4 λ hm p.
+            pk e (m ≫ d) he (MorphismProperty.multiplicative_closure-comp_of m d hm (faces-δ i))
+              (ap (◌≫ d) p ∙ Category.assoc e m d)
 
-    pub σ-comp-σ_assoc : {Z : SimplexCategoryGenRel} (h : mk n ⟶ₛ Z)
-        → σ (Fin.cast_succ i) ≫ σ j ≫ h ≡ σ (Fin.succ j) ≫ σ i ≫ h
-    σ-comp-σ_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' σ-comp-σ h ∙ Category.assoc _ _ h
+      hσ : {a : SimplexCategoryGenRel} {k : ℕ} (u : a ⟶ₛ mk (k + 1)) (i : Fin (k + 1))
+          → (∃ λ z. ∃₄ λ e m (_ : El (P_σ a z e)) (_ : El (P_δ z (mk (k + 1)) m)). u ≡ e ≫ m)
+          → ∃ λ z. ∃₄ λ e m (_ : El (P_σ a z e)) (_ : El (P_δ z (mk k) m)). u ≫ σ i ≡ e ≫ m
+      hσ u i h =
+          let s = σ i in
+          obtain h λ z h1. obtain h1 λ e h2. obtain h2 λ m h3. obtain h3 λ he h4. obtain h4 λ hm p.
+            obtain (factor-P-δ-σ i m hm) λ z' q1. obtain q1 λ e' q2. obtain q2 λ m' q3.
+              obtain q3 λ he' q4. obtain q4 λ hm' p'.
+                pk (e ≫ e') m' (MorphismProperty.comp-mem P_σ e e' he he') hm'
+                  (ap (◌≫ s) p ∙ Category.assoc e m s ∙ ap (e ≫◌) p' ∙ sym (Category.assoc e e' m'))
 
-  pub δ-comp-δ_nat-succ-lt : {n : ℕ} (j : ℕ) (hj : j < n + 2) → j + 1 < n + 1 + 2
-  δ-comp-δ_nat-succ-lt j hj = omega only (nat_arith, hj)
+  instance pub has_factorization_p_σ_p_δ : MorphismProperty.HasFactorization P_σ P_δ
+  has_factorization_p_σ_p_δ = MorphismProperty.HasFactorization.mk λ X Y f.
+      obtain (exists_P-σ-P-δ-factorization f) λ z r. obtain r λ e r. obtain r λ m r.
+        obtain r λ he r. obtain r λ hm fac. dec (Nonempty.intro
+            (record { Z = z; i = e; p = m; fac' = in_eq (sym fac); hi' = he; hp' = hm }))
 
-  mod _ {n : ℕ} (i : ℕ) where
-    pub δ-comp-δ_nat-lt-cast_succ : (hi : i < n + 2) → i < n + 1 + 2
-    δ-comp-δ_nat-lt-cast_succ hi = omega only (nat_arith, hi)
-
-    -- A version of `δ-comp-δ` with indices in ℕ satisfying relevant
-    -- inequalities.
-    pub δ-comp-δ_nat : (j : ℕ) (hi : i < n + 2) (hj : j < n + 2) (H : i ≤ j)
-        → δ (Fin.mk i hi) ≫ δ (Fin.mk (j + 1) (δ-comp-δ_nat-succ-lt j hj))
-          ≡ δ (Fin.mk j hj) ≫ δ (Fin.mk i (δ-comp-δ_nat-lt-cast_succ hi))
-    δ-comp-δ_nat j hi hj H = δ-comp-δ (Fin.mk-le-mk.1 H)
-
-    pub σ-comp-σ_nat-lt-cast_succ : (hi : i < n + 1) → i < n + 1 + 1
-    σ-comp-σ_nat-lt-cast_succ hi = omega only (nat_arith, hi)
-
-  pub σ-comp-σ_nat-succ-lt : {n : ℕ} (j : ℕ) (hj : j < n + 1) → j + 1 < n + 1 + 1
-  σ-comp-σ_nat-succ-lt j hj = omega only (nat_arith, hj)
-
-  -- A version of `σ-comp-σ` with indices in ℕ satisfying relevant inequalities.
-  pub σ-comp-σ_nat : {n : ℕ} (i j : ℕ) (hi : i < n + 1) (hj : j < n + 1) (H : i ≤ j)
-      → σ (Fin.mk i (σ-comp-σ_nat-lt-cast_succ i hi)) ≫ σ (Fin.mk j hj)
-        ≡ σ (Fin.mk (j + 1) (σ-comp-σ_nat-succ-lt j hj)) ≫ σ (Fin.mk i hi)
-  σ-comp-σ_nat i j hi hj H = σ-comp-σ (Fin.mk-le-mk.1 H)
-
-  abbrev pub to_simplex_category-cases {ℓ} :
-      (motive : (X Y : FreeSimplexQuiver) → (X ⟶q⟨ FreeSimplexQuiver.quiv ⟩ Y) → Type ℓ)
-      (X Y : FreeSimplexQuiver) (f : X ⟶q⟨ FreeSimplexQuiver.quiv ⟩ Y)
-      (h₁ : (n : ℕ) (i : Fin (n + 2))
-        → motive
-            (FreeSimplexQuiver.mk n)
-            (FreeSimplexQuiver.mk (n + 1))
-            (⇑ (FreeSimplexQuiver.Hom.δ-at i)))
-      (h₂ : (n : ℕ) (i : Fin (n + 1))
-        → motive
-            (FreeSimplexQuiver.mk (n + 1))
-            (FreeSimplexQuiver.mk n)
-            (⇑ (FreeSimplexQuiver.Hom.σ-at i)))
-      → motive X Y f
-  to_simplex_category-cases motive X Y f h₁ h₂ = elim (⇓ f) as (λ x x' x''. motive x x' (⇑ x'')) [
-    | FreeSimplexQuiver.Hom.δ {n} i ↦ h₁ n i
-    | FreeSimplexQuiver.Hom.σ {n} i ↦ h₂ n i
-  ]
-
-pub mod FreeSimplexQuiver where
-  instance abbrev pub unwrap-cast : Unwrap FreeSimplexQuiver
-  unwrap-cast = record { Inner = ℕ; fn = unwrap }
-
-pub from FreeSimplexQuiver use unwrap-cast as FreeSimplexQuiver-unwrap-cast
-
-pub mod SimplexCategoryGenRel where
-  unfoldable abbrev pub to_simplex_category-cast_fin :
-      {a : ℕ} (x : Fin (a + 2)) → Fin (⇓ (FreeSimplexQuiver.mk a) + 2)
-  unfolding FreeSimplexQuiver
-  to_simplex_category-cast_fin x = x
-
-  unfoldable abbrev pub to_simplex_category-cast_delta_hom :
-      {a : ℕ} (x : ⦋ ⇓ (FreeSimplexQuiver.mk a) ⦌ ⟶ₛ ⦋ ⇓ (FreeSimplexQuiver.mk a) + 1 ⦌)
-      → ⦋ ⇓ (FreeSimplexQuiver.mk a) ⦌ ⟶ₛ ⦋ ⇓ (FreeSimplexQuiver.mk (a + 1)) ⦌
-  unfolding FreeSimplexQuiver
-  to_simplex_category-cast_delta_hom x = x
-
-  unfoldable abbrev pub to_simplex_category-cast_sigma_hom : {a : ℕ} (x : ⦋ a + 1 ⦌ ⟶ₛ ⦋ a ⦌)
-      → ⦋ ⇓ (FreeSimplexQuiver.mk (a + 1)) ⦌ ⟶ₛ ⦋ ⇓ (FreeSimplexQuiver.mk a) ⦌
-  unfolding FreeSimplexQuiver
-  to_simplex_category-cast_sigma_hom x = x
-
-  pub to_simplex_category-map-Respects :
-      let instance i = Pathsᶜ FreeSimplexQuiver.quiv in
-      (x x' : Paths FreeSimplexQuiver) (x'' x₃ : x ⟶ₛ x')
-      → El (FreeSimplexQuiver.hom_rel x x' x'' x₃)
-      → Paths.lift (record {
-        obj = λ a. ⦋ FreeSimplexQuiver.unwrap a ⦌;
-        map = λ X Y f.
-            to_simplex_category-cases
-              (λ X Y _. ⦋ FreeSimplexQuiver.unwrap X ⦌ ⟶ₛ ⦋ FreeSimplexQuiver.unwrap Y ⦌)
-              X Y f
-              (λ n i.
-                to_simplex_category-cast_delta_hom {a = n}
-                  (SimplexCategory.δ (to_simplex_category-cast_fin {a = n} i)))
-              λ n i. to_simplex_category-cast_sigma_hom (SimplexCategory.σ i);
-      })
-          $₁ x''
-        ≐ Paths.lift (record {
-          obj = λ a. ⦋ FreeSimplexQuiver.unwrap a ⦌;
-          map = λ X Y f.
-              to_simplex_category-cases
-                (λ X Y _. ⦋ FreeSimplexQuiver.unwrap X ⦌ ⟶ₛ ⦋ FreeSimplexQuiver.unwrap Y ⦌)
-                X Y f
-                (λ n i.
-                  to_simplex_category-cast_delta_hom {a = n}
-                    (SimplexCategory.δ (to_simplex_category-cast_fin {a = n} i)))
-                λ n i. to_simplex_category-cast_sigma_hom (SimplexCategory.σ i);
-        })
-          $₁ x₃
-  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe FreeSimplexQuiver OrderHom.comp
-      OrderHom.id Paths.unwrap Quiver.Hom-to_path Quiver.Path.comp SimplexCategory.Hom.comp
-      SimplexCategory.Hom.id SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom ◌≡ᵖ◌
-  to_simplex_category-map-Respects x x' f g h =
-      let L = Paths.lift (record {
-        obj = SimplexCategory.mk;
-        map = λ X Y f.
-            to_simplex_category-cases
-              (λ X Y _. ◌⟶ₛ◌ ⦃𝒞 = SimplexCategory.small_category⦄ ⦋ X ⦌ ⦋ Y ⦌) X Y f
-              (λ n. SimplexCategory.δ) λ n. SimplexCategory.σ;
-      }) in
-      FreeSimplexQuiver.hom_rel-rec {motive = λ X Y a b _. El (◌$₁◌ L a ≡ᵖ ◌$₁◌ L b)}
-        (λ n _ _ H. in_eq (SimplexCategory.δ-comp-δ H))
-        (λ n _ _ H. in_eq (SimplexCategory.δ-comp-σ_of_le H))
-        (λ n i. in_eq SimplexCategory.δ-comp-σ_self) (λ n i. in_eq SimplexCategory.δ-comp-σ-succ)
-        (λ n _ _ H. in_eq (SimplexCategory.δ-comp-σ_of_gt H))
-        (λ n _ _ H. in_eq (SimplexCategory.σ-comp-σ H)) h
-
-  unfoldable abbrev pub to_simplex_category-cast :
-      (x : let instance i = Pathsᶜ FreeSimplexQuiver.quiv in
-        ⌜ CategoryTheory.Quotient FreeSimplexQuiver.hom_rel ⌝ₛ ⥤ ⌜ SimplexCategory ⌝ₛ)
-      → ⌜ SimplexCategoryGenRel ⌝ₛ ⥤ ⌜ SimplexCategory ⌝ₛ
-  unfolding SimplexCategoryGenRel
-  to_simplex_category-cast x = x
-
-  -- The canonical functor from `SimplexCategoryGenRel` to SimplexCategory, which exists as the
-  -- simplicial identities hold in `SimplexCategory`.
-  abbrev pub to_simplex_category : ⌜ SimplexCategoryGenRel ⌝ₛ ⥤ ⌜ SimplexCategory ⌝ₛ
-  to_simplex_category = to_simplex_category-cast (
-      CategoryTheory.Quotient.lift ⦃𝒞 = _⦄ FreeSimplexQuiver.hom_rel
-        (Paths.lift (record {
-          obj = λ a. ⦋ FreeSimplexQuiver.unwrap a ⦌;
-          map = λ X Y f.
-              to_simplex_category-cases
-                (λ X Y _. ⦋ FreeSimplexQuiver.unwrap X ⦌ ⟶ₛ ⦋ FreeSimplexQuiver.unwrap Y ⦌) X Y f
-                (λ n i. to_simplex_category-cast_delta_hom (SimplexCategory.δ
-                    (to_simplex_category-cast_fin i)))
-                λ n i. to_simplex_category-cast_sigma_hom (SimplexCategory.σ i);
-        }))
-        to_simplex_category-map-Respects)
-
-  pub to_simplex_category-obj-mk : (n : ℕ) → to_simplex_category.obj (mk n) ≡ ⦋ n ⦌
-  unfolding FreeSimplexQuiver.unwrap Paths.unwrap SimplexCategoryGenRel
-  to_simplex_category-obj-mk n = refl
-
-  unfoldable abbrev pub to_simplex_category-map-δ-cast : {a : ℕ} (x : ⦋ a ⦌ ⟶ₛ ⦋ a + 1 ⦌)
-      → to_simplex_category.obj (mk a) ⟶ₛ to_simplex_category.obj (mk (a + 1))
-  unfolding FreeSimplexQuiver Paths SimplexCategoryGenRel
-  to_simplex_category-map-δ-cast x = x
-
-  pub to_simplex_category-map-δ : {n : ℕ} (i : Fin (n + 2))
-      → to_simplex_category $₁ δ i ≡ to_simplex_category-map-δ-cast (SimplexCategory.δ i)
-  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe OrderHom.comp OrderHom.id
-      Quiver.Hom-to_path SimplexCategory.Hom.comp SimplexCategory.Hom.id SimplexCategory.Hom.mk
-      SimplexCategory.Hom.to_order_hom to_simplex_category-map-δ-cast
-  to_simplex_category-map-δ i = refl
-
-  unfoldable abbrev pub to_simplex_category-map-σ-cast : {a : ℕ} (x : ⦋ a + 1 ⦌ ⟶ₛ ⦋ a ⦌)
-      → to_simplex_category.obj (mk (a + 1)) ⟶ₛ to_simplex_category.obj (mk a)
-  unfolding FreeSimplexQuiver Paths SimplexCategoryGenRel
-  to_simplex_category-map-σ-cast x = x
-
-  pub to_simplex_category-map-σ : {n : ℕ} (i : Fin (n + 1))
-      → to_simplex_category $₁ σ i ≡ to_simplex_category-map-σ-cast (SimplexCategory.σ i)
-  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe OrderHom.comp OrderHom.id
-      Quiver.Hom-to_path SimplexCategory.Hom.comp SimplexCategory.Hom.id SimplexCategory.Hom.mk
-      SimplexCategory.Hom.to_order_hom to_simplex_category-map-σ-cast
-  to_simplex_category-map-σ i = refl
-
-  pub to_simplex_category-len :
-      {x : SimplexCategoryGenRel} → (to_simplex_category.obj x).len ≡ len x
-  unfolding SimplexCategoryGenRel len
-  to_simplex_category-len = refl
-
-  instance abbrev pub unwrap-cast : Unwrap SimplexCategoryGenRel
-  unwrap-cast = record {
-    Inner = CategoryTheory.Quotient ⦃𝒞 = Pathsᶜ FreeSimplexQuiver.quiv⦄ FreeSimplexQuiver.hom_rel;
-    fn = unwrap;
-  }
-
-  instance abbrev pub wrap-cast : Wrap SimplexCategoryGenRel
-  wrap-cast = record {
-    Inner = CategoryTheory.Quotient ⦃𝒞 = Pathsᶜ FreeSimplexQuiver.quiv⦄ FreeSimplexQuiver.hom_rel;
-    fn = wrap;
-  }
-
-pub from SimplexCategoryGenRel use wrap-cast as SimplexCategoryGenRel-wrap-cast
-pub from SimplexCategoryGenRel use unwrap-cast as SimplexCategoryGenRel-unwrap-cast
-
--- ── rulesets
-pub ruleset simps = (SimplexCategoryGenRel.to_simplex_category-len, SimplexCategoryGenRel.mk-len,
-    SimplexCategoryGenRel.to_simplex_category-obj-mk,
-    SimplexCategoryGenRel.to_simplex_category-map-δ,
-    SimplexCategoryGenRel.to_simplex_category-map-σ)
+pub from SimplexCategoryGenRel use
+    is_split_mono_δ as SimplexCategoryGenRel-is_split_mono_δ,
+    is_split_epi_σ as SimplexCategoryGenRel-is_split_epi_σ,
+    has_factorization_p_σ_p_δ as SimplexCategoryGenRel-has_factorization_p_σ_p_δ

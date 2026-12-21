@@ -1,35 +1,56 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where each field of a struct has its numbers.
+-- Code that fills an area from its start, and the list that it leaves.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌
-from RattleAssembly.Body use Kind, Value, count_of, cut, field, number_at, pieces, size_of
-from RattleAssembly.State use Size
-from native.Bool use ltb
-from std.Bool use cond, false, true
-from std.Path use ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleAssembly.Proofs.Running use stored
+from RattleAssembly.State use Size, lane
+from native.List use get_or, length
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-mod _ (kind rest : Kind) (it : Value (field kind rest)) where
-  abbrev size : Size
-  size = size_of (field kind rest)
+pub record IsFilled (count : ℕ) (before after elements : ℕ → ℕ) : Type 0 where
+  pub below : (i : ℕ) → i < count → elements i ≡ after i
+  pub above : (i : ℕ) → count ≤ i → elements i ≡ before i
 
-  abbrev first : ℕ
-  first = pieces size (size_of kind) * count_of kind
+pub unfilled : {before after : ℕ → ℕ} → IsFilled 0 before after before
+unfilled = record { below = λ i is_in. absurd omega; above = λ _ _. refl }
 
-  abbrev here : ℕ → ℕ
-  here = cut size (size_of kind) (number_at kind it.0)
+pub fills : {index : ℕ} {before after elements : ℕ → ℕ} {size : Size} {count value : ℕ}
+    → IsFilled index before after elements
+    → ((k : ℕ) → k < count → lane size k value ≡ after (index + k))
+    → IsFilled (index + count) before after (stored size index count value elements)
+unfolding stored
+fills {index = index} filled lanes = record {
+  below = λ i is_in. grind_qf (filled.below i, lanes (i - index));
+  above = λ i is_past. grind_qf (filled.above i);
+}
 
-  abbrev later : ℕ → ℕ
-  later = cut size (size_of rest) (number_at rest it.1)
+pub tabulated : (count : ℕ) → (ℕ → ℕ) → List ℕ
+tabulated zero _ = []
+tabulated (suc count) f = f 0 ∷ tabulated count λ i. f (suc i)
 
-  pub in_field : (i : ℕ) → i < first → number_at (field kind rest) it i ≡ here i
-  in_field i less =
-      let is_early : ltb i first ≡ true = grind only less in
-      λ t. cond (is_early t) (here i) (later (i - first))
+pub length-tabulated : (count : ℕ) (f : ℕ → ℕ) → length (tabulated count f) ≡ count
+unfolding tabulated
+length-tabulated zero f = refl
+length-tabulated (suc count) f = omega (length-tabulated count λ i. f (suc i))
 
-  pub after_field : (i : ℕ) → number_at (field kind rest) it (first + i) ≡ later i
-  after_field i =
-      let is_late : ltb (first + i) first ≡ false = grind only tt in
-      let same : first + i - first ≡ i = omega in
-      λ t. cond (is_late t) (here (first + i)) (later (same t))
+pub get_or-tabulated :
+    (count : ℕ) (f : ℕ → ℕ) (i : ℕ) → i < count → get_or (tabulated count f) i 0 ≡ f i
+unfolding tabulated
+get_or-tabulated zero f i is_in = absurd omega
+get_or-tabulated (suc count) f zero _ = refl
+get_or-tabulated (suc count) f (suc i) is_in = get_or-tabulated count (λ i. f (suc i)) i omega
+
+pub is_tabulated : (count : ℕ) (f : ℕ → ℕ) (all : List ℕ)
+    → length all ≡ count
+    → ((i : ℕ) → i < count → get_or all i 0 ≡ f i)
+    → all ≡ tabulated count f
+unfolding tabulated
+is_tabulated zero f [] _ _ = refl
+is_tabulated zero f (_ ∷ rest) has_length _ = absurd omega
+is_tabulated (suc count) f [] has_length _ = absurd omega
+is_tabulated (suc count) f (first ∷ rest) has_length each =
+    let later = is_tabulated count (λ i. f (suc i)) rest omega λ i is_in. each (suc i) omega in
+    let head = each 0 omega in λ i. head i ∷ later i

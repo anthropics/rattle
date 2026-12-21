@@ -1,4 +1,4 @@
--- ===-- Range reduction for double precision sin/cos/tan -*- C++ --------*-===//
+-- ===-- Collection of utils for atan/atan2 ----------------------*- C++ -*-===//
 --
 -- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 -- See https://llvm.org/LICENSE.txt for license information.
@@ -7,490 +7,219 @@
 -- ===----------------------------------------------------------------------===//
 -- Modified by Anthropic, 2026-12-14
 
--- One lane of each function in `faithful/`.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
-use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
-use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
-use Rattle.core.specs.Numbers.Elementary.Models.Power as Power
-use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
-from Rattle.core.specs.Numbers.F64 use narrowed
-from RattleFloats.Ieee use
-    Float, Format, add, binary32, binary64, canonical_nan, canonicalize, div, hid, le, lt, mul,
-    mul_add, of_bits, ones, sub, to_bits, top, with_sign
-from RattleFloats.Support.Numbers use leb, ltb
-from std.Bool use Bool, cond, false, ◌&&◌
+-- What `nearest/arc.rt` computes, and the table of `tables/angles.rt`.
+
+from Prim.Native.Nat use min, ℕ, ◌%◌
+use Rattle.core.specs.Numbers.Elementary.Models.Double as D
+from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
+from Rattle.core.specs.Numbers.Elementary.Models.Estimate use one, quotient
+from Rattle.core.specs.Numbers.Elementary.Models.Exp use nearest_steps
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use
+    abs, lit, mul_add, neg, sqrt, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
+from RattleIeee.Compare use lt
+from RattleIeee.Float use Float, canonicalize
+from std.Bool use Bool, cond
 from std.List use List, [], ◌∷◌
 
-abbrev pub Constant : Type 0
-Constant = Float × Float
-
-abbrev pub constant : Format → Constant → Float
-constant binary32 it = canonicalize it.0
-constant binary64 it = canonicalize it.1
-
-abbrev pub both : (narrow wide : ℕ) → Constant
-both narrow wide = (of_bits binary32 narrow, of_bits binary64 wide)
-
-abbrev pub lit : Format → (narrow wide : ℕ) → Float
-lit f narrow wide = constant f (both narrow wide)
-
-abbrev pub shift : Format → Float
-shift f = lit f 0x4b400000 0x4338000000000000
-
-abbrev pub one : Format → Float
-one f = lit f 0x3f800000 0x3ff0000000000000
-
-abbrev pub half : Format → Float
-half f = lit f 0x3f000000 0x3fe0000000000000
-
-unfoldable pub if_below : (x y first second : Float) → Float
-if_below x y first second = cond (lt x y) first second
-
--- A result, and whether its argument was in range.
-abbrev pub Attempt : Type 0
-Attempt = Float × Bool
-
--- ---- Bits
-
-abbrev pub plus_low_bits : Format → (weight : ℕ) (x shifted : Float) → Float
-plus_low_bits f weight x shifted =
-    canonicalize
-      (of_bits f ((to_bits f x + to_bits f shifted * weight % (2 * top f)) % (2 * top f)))
-
-unfoldable pub scaled : Format → (x shifted : Float) → Float
-scaled f = plus_low_bits f (hid f)
-
-unfoldable pub flipped : Format → (x shifted : Float) → Float
-flipped f = plus_low_bits f (top f)
-
--- The bits of the last float below the root of 1 / 2, and those of the shift.
-abbrev pub root_bits : Format → ℕ
-root_bits binary32 = 0x3f3504f3
-root_bits binary64 = 0x3fe6a09e667f3bcc
-
-abbrev pub shift_bits : Format → ℕ
-shift_bits binary32 = 0x4b400000
-shift_bits binary64 = 0x4338000000000000
-
-unfoldable pub doublings : Format → Float → Float
-doublings f x =
-    let biased = (top f + root_bits f + 2 * top f - to_bits f x) % (2 * top f) / hid f in
-    canonicalize (of_bits f ((biased + (shift_bits f - top f / hid f)) % (2 * top f)))
-
-unfoldable pub is_within : Format → (limit : Constant) → Float → Bool
-is_within f limit x = le (with_sign false x) (constant f limit)
-
-unfoldable pub is_normal : Format → Float → Bool
-is_normal f x = leb (hid f) (to_bits f x) && ltb (to_bits f x) (ones f * hid f)
-
--- ---- Polynomials, whose coefficients are given as bits
-
-abbrev pub horner : Format → List ℕ → Float → Float
-horner f [] _ = canonical_nan
-horner f [ last ] _ = canonicalize (of_bits f last)
-horner f (first ∷ later) x = mul_add f x (horner f later x) (canonicalize (of_bits f first))
-
-abbrev pub by_pairs : Format → List ℕ → Float → Float
-by_pairs f (even ∷ odd ∷ next ∷ later) x =
-    mul_add f (mul f x x) (by_pairs f (next ∷ later) x) (horner f [ even, odd ] x)
-by_pairs f last x = horner f last x
-
-abbrev pub exp_terms : Format → List ℕ
-exp_terms binary32 = [ 0x3f000000, 0x3e2aaa47, 0x3d2aaa6d, 0x3c091def, 0x3ab6ae78 ]
-exp_terms binary64 = [ 0x3fe000000000000c, 0x3fc555555555555c, 0x3fa555555554fe1b,
-    0x3f8111111110e8dc, 0x3f56c16c18601cf1, 0x3f2a01a01b4f1dda, 0x3efa01995c8fcf1e,
-    0x3ec71ddec6f8a0e9, 0x3e928b0e99f1218c, 0x3e5af724a8d97066 ]
-
-abbrev pub exp2_terms : Format → List ℕ
-exp2_terms binary32 = [ 0x3e75fdf2, 0x3d6357b9, 0x3c1d93b2, 0x3aaf86e6, 0x39230af1 ]
-exp2_terms binary64 = [ 0x3fcebfbdff82c5a5, 0x3fac6b08d704a18a, 0x3f83b2ab6fb9ff5c,
-    0x3f55d87fe78870f3, 0x3f24309130f2dec3, 0x3eeffcbfce4359df, 0x3eb62bfc6d0a2bca,
-    0x3e7b5241023f6c78, 0x3e3e61ca1af39a08, 0x3dfeb1a0645db886 ]
-
-abbrev pub atanh_terms : Format → List ℕ
-atanh_terms binary32 = [ 0x3eaaaabd, 0x3e4caf6b, 0x3e18f044 ]
-atanh_terms binary64 = [ 0x3fd5555555555592, 0x3fc999999997ff32, 0x3fc24924941dfb39,
-    0x3fbc71c52158c1fe, 0x3fb74663cb7ba395, 0x3fb39a1ecddfcd85, 0x3fb2f039f3045e9a ]
-
-abbrev pub tail_terms : Format → List ℕ
-tail_terms binary32 = [ 0x3f1999c0, 0x3edb3de0, 0x3eb3dc65 ]
-tail_terms binary64 = [ 0x3fe3333333333464, 0x3fdb6db6db683c26, 0x3fd555555a20b5c2,
-    0x3fd1745af6afd833, 0x3fcd8ae61eb42dff, 0x3fc973fe10721f29, 0x3fc9563f1ab693cd ]
-
-abbrev pub sine_terms : Format → List ℕ
-sine_terms binary32 = [ 0xbd2aaa90, 0x3c088723, 0xb94fac0b, 0x362e4153 ]
-sine_terms binary64 = [ 0xbfa5555555555553, 0x3f811111111110a2, 0xbf2a01a01a012e06,
-    0x3ec71de3a51d8d88, 0xbe5ae64547eb1af5, 0x3de6123b8ae95d88, 0xbd6ae3e7e0b107f9,
-    0x3ce87b18e6f044cd ]
-
-abbrev pub tanh_terms : Format → List ℕ
-tanh_terms binary32 = [ 0xbeaaaaa7, 0x3e0882d2, 0xbd57f166 ]
-tanh_terms binary64 = [ 0xbfd55555555554bd, 0x3fc11111110e0d32, 0xbfaba1ba1174aafb,
-    0x3f9664eca1b3e827, 0xbf8223c83a5e8a87, 0x3f6c3868829ed98b ]
-
-abbrev pub curve : Format → List ℕ → Float → Float
-curve binary32 = horner binary32
-curve binary64 = by_pairs binary64
-
-abbrev pub exp_curve : Format → Float → Float
-exp_curve f = curve f (exp_terms f)
-
-abbrev pub exp2_curve : Format → Float → Float
-exp2_curve f = curve f (exp2_terms f)
-
-abbrev pub atanh_curve : Format → Float → Float
-atanh_curve f = horner f (atanh_terms f)
-
-abbrev pub atanh_tail : Format → Float → Float
-atanh_tail f = horner f (tail_terms f)
-
-abbrev pub sine_curve : Format → Float → Float
-sine_curve f = horner f (sine_terms f)
-
-abbrev pub tanh_curve : Format → Float → Float
-tanh_curve f = horner f (tanh_terms f)
-
--- ---- Exponentials
-
-abbrev pub ln_2_high : Constant
-ln_2_high = both 0x3f317218 0x3fe62e42fefa39ef
-
-abbrev pub power : Format → (slope curve r : Float) → Float
-power f slope curve r = mul_add f r (mul_add f r curve slope) (one f)
-
-abbrev pub exp_limit : Constant
-exp_limit = both 0x42ad0000 0x4086180000000000
-
-abbrev pub per_two : Format → Float
-per_two f = lit f 0x3fb8aa3b 0x3ff71547652b82fe
-
-abbrev pub back_high : Format → Float
-back_high f = lit f 0xbf317218 0xbfe62e42fefa39ef
-
-abbrev pub back_low : Format → Float
-back_low f = lit f 0x3102e308 0xbc7abc9e3b39803f
-
-abbrev pub exp_parts : Format → Float → Float × Float
-exp_parts f x =
-    let shifted = mul_add f x (per_two f) (shift f) in
-    let twos = sub f shifted (shift f) in
-    let r = mul_add f twos (back_low f) (mul_add f twos (back_high f) x) in
-    (power f (one f) (exp_curve f r) r, shifted)
-
-abbrev pub exp_attempt : Format → Float → Attempt
-exp_attempt f x = (scaled f (exp_parts f x).0 (exp_parts f x).1, is_within f exp_limit x)
-
-abbrev pub exp2_limit : Constant
-exp2_limit = both 0x42fa0000 0x408fe80000000000
-
-abbrev pub exp2_parts : Format → Float → Float × Float
-exp2_parts f x =
-    let shifted = add f x (shift f) in
-    let r = sub f x (sub f shifted (shift f)) in
-    (power f (constant f ln_2_high) (exp2_curve f r) r, shifted)
-
-abbrev pub exp2_attempt : Format → Float → Attempt
-exp2_attempt f x = (scaled f (exp2_parts f x).0 (exp2_parts f x).1, is_within f exp2_limit x)
-
--- ---- Logarithms
-
-abbrev pub Pair : Type 0
-Pair = Constant × Constant
-
-abbrev pub below_shift : Format → Float
-below_shift f = lit f 0x4b3fffff 0x4337ffffffffffff
-
-abbrev pub ratio : Format → (m : Float) → Float
-ratio f m = div f (sub f (half f) m) (add f (half f) m)
-
--- The logarithm but for its twos' high part.
-abbrev pub log_rest : Format → (of_two factor : Pair) (twos m : Float) → Float
-log_rest f of_two factor twos m =
-    let gap = sub f (half f) m in
-    let s = ratio f m in
-    let square = mul f s s in
-    let low = mul_add f (mul f s square) (atanh_curve f square) (mul_add f s gap (sub f gap s)) in
-    let lows = mul_add f s (constant f factor.1) (mul f twos (constant f of_two.1)) in
-    mul_add f s (constant f factor.0) (mul_add f low (constant f factor.0) lows)
-
-abbrev pub logarithm : Format → (of_two factor : Pair) → Float → Attempt
-logarithm f of_two factor x =
-    let shifted = doublings f x in
-    let twos = sub f (below_shift f) shifted in
-    (mul_add f twos (constant f of_two.0) (log_rest f of_two factor twos (scaled f x shifted)),
-      is_normal f x)
-
-abbrev pub ln_of_two : Pair
-ln_of_two = (ln_2_high, both 0xb102e308 0x3c7abc9e3b39803f)
-
-abbrev pub ln_factor : Pair
-ln_factor = (both 0xc0000000 0xc000000000000000, both 0 0)
-
-abbrev pub ln_attempt : Format → Float → Attempt
-ln_attempt f = logarithm f ln_of_two ln_factor
-
-abbrev pub log2_of_two : Pair
-log2_of_two = (both 0x3f800000 0x3ff0000000000000, both 0 0)
-
-abbrev pub log2_factor : Pair
-log2_factor = (both 0xc038aa3b 0xc0071547652b82fe, both 0xb3257060 0xbc8777d0ffda0d24)
-
-abbrev pub log2_attempt : Format → Float → Attempt
-log2_attempt f = logarithm f log2_of_two log2_factor
-
-abbrev pub log10_of_two : Pair
-log10_of_two = (both 0x3e9a209b 0x3fd34413509f79ff, both 0xb2760860 0xbc49dc1da994fd21)
-
-abbrev pub log10_factor : Pair
-log10_factor = (both 0xbf5e5bd9 0xbfebcb7b1526e50e, both 0x32ad91af 0xbc795355baaafad3)
-
-abbrev pub log10_attempt : Format → Float → Attempt
-log10_attempt f = logarithm f log10_of_two log10_factor
-
--- ---- Powers
-
-abbrev pub two_high : Format → Float
-two_high f = lit f 0xbf851580 0xbff0a2b000000000
-
-abbrev pub two_low : Format → Float
-two_low f = lit f 0xb60fceeb 0xbec1f9dd5b9b40d7
-
-abbrev pub minus_two_low : Format → Float
-minus_two_low f = lit f 0x360fceeb 0x3ec1f9dd5b9b40d7
-
-abbrev pub twos_per_product : Format → Float
-twos_per_product f = lit f 0x3f76384f 0x3feec709dc3a03fd
-
-abbrev pub three : Format → Float
-three f = lit f 0x40400000 0x4008000000000000
-
-abbrev pub two_thirds : Format → Float
-two_thirds f = lit f 0x3f2aaaab 0x3fe5555555555555
-
-abbrev pub minus_three_halves : Format → Float
-minus_three_halves f = lit f 0xbfc00000 0xbff8000000000000
-
-abbrev pub ln_high : Format → (twos m : Float) → Float
-ln_high f twos m =
-    let s = ratio f m in mul_add f s (mul_add f s s (three f)) (mul f twos (two_high f))
-
-abbrev pub ln_low : Format → (twos m : Float) → Float
-ln_low f twos m =
-    let gap = sub f (half f) m in
-    let s = ratio f m in
-    let inner = mul_add f s s (three f) in
-    let lost = div f (mul_add f s gap (sub f gap s)) (sub f (one f) s) in
-    let left = mul_add f s inner (sub f (mul f twos (two_high f)) (ln_high f twos m)) in
-    let square = mul f s s in
-    let later =
-      mul_add f (mul f square square) (atanh_tail f square)
-        (mul_add f s s (sub f (three f) inner)) in
-    mul_add f s later (mul_add f lost (three f) (mul_add f twos (two_low f) left))
-
-abbrev pub long_exp : Format → (rough excess : Float) → Float
-long_exp f rough excess =
-    let high = mul_add f (sub f rough excess) (two_thirds f) (one f) in
-    let r = sub f high (one f) in
-    let lost = mul f (sub f (mul_add f r (minus_three_halves f) rough) excess) (two_thirds f) in
-    let bend = mul f (mul f r r) (exp_curve f r) in
-    add f high (mul_add f lost (add f high bend) bend)
-
-abbrev pub negated_product : Format → (y high : Float) → Float
-negated_product f y high = mul f (sub f (lit f 0 0) y) high
-
-abbrev pub raised : Format → (y high low : Float) → Float × Float
-raised f y high low =
-    let product = negated_product f y high in
-    let excess = mul_add f y low (mul_add f y high product) in
-    let shifted = mul_add f (sub f product excess) (twos_per_product f) (shift f) in
-    let twos = sub f shifted (shift f) in
-    (long_exp f (mul_add f twos (two_high f) product) (mul_add f twos (minus_two_low f) excess),
-      shifted)
-
-abbrev pub long_ln : Format → Float → Float × Float
-long_ln f x =
-    let twos = sub f (below_shift f) (doublings f x) in
-    let m = scaled f x (doublings f x) in (ln_high f twos m, ln_low f twos m)
-
-abbrev pub powf_parts : Format → (x y : Float) → Float × Float
-powf_parts f x y = raised f y (long_ln f x).0 (long_ln f x).1
-
-abbrev pub exponent_limit : Constant
-exponent_limit = both 0x60ad78ec 0x4415af1d78b58c40
-
-abbrev pub product_limit : Constant
-product_limit = both 0x43010000 0x4060200000000000
-
-abbrev pub powf_attempt : Format → (x y : Float) → Attempt
-powf_attempt f x y = (scaled f (powf_parts f x y).0 (powf_parts f x y).1,
-    is_normal f x
-      && (is_within f exponent_limit y
-          && is_within f product_limit (negated_product f y (long_ln f x).0)))
-
--- ---- Angles
-
-abbrev pub angle_limit : Constant
-angle_limit = both 0x47000000 0x41cdcd6500000000
-
-abbrev pub per_half_turn : Format → Float
-per_half_turn f = lit f 0x3ea2f983 0x3fd45f306dc9c883
-
-abbrev pub quarter_turn : Format → Float
-quarter_turn f = lit f 0x3fc90fdb 0x3ff921fb54442d18
-
-abbrev pub pi_high : Format → Float
-pi_high f = lit f 0x40490fda 0x400921fb54442d18
-
-abbrev pub minus_pi_high : Format → Float
-minus_pi_high f = lit f 0xc0490fda 0xc00921fb54442d18
-
-abbrev pub pi_middle : Format → Float
-pi_middle f = lit f 0x34222169 0x3ca1a62633145c07
-
-abbrev pub pi_low : Format → Float
-pi_low f = lit f 0xa7772ced 0xb92f1976b7ed8fbc
-
-abbrev pub rest : Format → (count rough : Float) → Float
-rest f count rough = sub f rough (mul f count (pi_middle f))
-
-abbrev pub excess : Format → (count rough : Float) → Float
-excess f count rough =
-    mul_add f count (pi_low f) (mul_add f count (pi_middle f) (sub f (rest f count rough) rough))
-
-abbrev pub minus_eighth : Format → Float
-minus_eighth f = lit f 0xbe000000 0xbfc0000000000000
-
-abbrev pub minus_one : Format → Float
-minus_one f = lit f 0xbf800000 0xbff0000000000000
-
-abbrev pub cosine_slope : Format → Float
-cosine_slope f = lit f 0x3ed1eb85 0x3fda3d70a3d70a3d
-
-abbrev pub small_sin : Format → (r excess : Float) → Float
-small_sin f r excess =
-    let eighth = mul f r (minus_eighth f) in
-    let high = mul_add f eighth r (one f) in
-    let square = mul f r r in
-    let low = mul_add f square (sine_curve f square) (mul_add f eighth r (sub f (one f) high)) in
-    let minus_cosine = mul_add f square (cosine_slope f) (minus_one f) in
-    mul_add f r high (mul_add f r low (mul f excess minus_cosine))
-
-abbrev pub sin_parts : Format → Float → Float × Float
-sin_parts f x =
-    let shifted = mul_add f x (per_half_turn f) (shift f) in
-    let count = sub f shifted (shift f) in
-    let rough = mul_add f count (minus_pi_high f) x in
-    (small_sin f (rest f count rough) (excess f count rough), shifted)
-
-abbrev pub sin_attempt : Format → Float → Attempt
-sin_attempt f x = (flipped f (sin_parts f x).0 (sin_parts f x).1, is_within f angle_limit x)
-
-abbrev pub cos_parts : Format → Float → Float × Float
-cos_parts f x =
-    let shifted = mul_add f (add f x (quarter_turn f)) (per_half_turn f) (shift f) in
-    let count = sub f (sub f shifted (shift f)) (half f) in
-    let rough = mul_add f count (minus_pi_high f) x in
-    let gained = sub f (mul_add f count (pi_high f) rough) x in
-    (small_sin f (rest f count rough) (add f (excess f count rough) gained), shifted)
-
-abbrev pub cos_attempt : Format → Float → Attempt
-cos_attempt f x = (flipped f (cos_parts f x).0 (cos_parts f x).1, is_within f angle_limit x)
-
--- ---- The hyperbolic tangent
-
-abbrev pub least_size : Format → Float
-least_size f = lit f 0x3089705f 0x3e112e0be826d695
-
-abbrev pub saturation : Format → Float
-saturation f = lit f 0x41a00000 0x4034000000000000
-
-abbrev pub twos_per_size : Format → Float
-twos_per_size f = lit f 0xc038aa3b 0xc0071547652b82fe
-
-abbrev pub step_high : Format → Float
-step_high f = lit f 0x3eb17218 0x3fd62e42fefa39ef
-
-abbrev pub step_low : Format → Float
-step_low f = lit f 0xb082e308 0x3c6abc9e3b39803f
-
-abbrev pub coarse : Format → Float
-coarse f = lit f 0x46400000 0x4298000000000000
-
-abbrev pub tanh_bend : Format → (r : Float) → Float
-tanh_bend f r = mul f (mul f r r) (tanh_curve f (mul f r r))
-
-abbrev pub inverse : Format → (power t : Float) → Float
-inverse f power t = div f (one f) (mul_add f (sub f (one f) power) t (add f (one f) power))
-
-abbrev pub guess : Format → (power t : Float) → Float
-guess f power t =
-    sub f
-      (mul_add f (mul_add f (add f (one f) power) t (sub f (one f) power)) (inverse f power t)
-        (coarse f))
-      (coarse f)
-
-abbrev pub corrected : Format → (power r low t : Float) → Float
-corrected f power r low t =
-    let q = guess f power t in
-    let below = sub f (one f) q in
-    let above = mul_add f q power power in
-    let slope = add f below above in
-    mul_add f (mul_add f low slope (mul_add f r slope (sub f below above))) (inverse f power t) q
-
-abbrev pub tanh_of_size : Format → (size twos power : Float) → Float
-tanh_of_size f size twos power =
-    let r = mul_add f twos (step_high f) size in
-    let t = mul_add f r (tanh_bend f r) r in
-    let low = mul_add f r (tanh_bend f r) (mul f twos (step_low f)) in
-    if_below twos (lit f 0 0) (corrected f power r low t) t
-
-abbrev pub tanh_parts : Format → Float → Float × Float
-tanh_parts f x =
-    let size = if_below (saturation f) x (saturation f) x in
-    let shifted = mul_add f size (twos_per_size f) (shift f) in
-    (tanh_of_size f size (sub f shifted (shift f)) (scaled f (one f) shifted), shifted)
-
-abbrev pub not_tiny : Format → (size : Float) → Float
-not_tiny f size = if_below (least_size f) size size (least_size f)
-
-abbrev pub at_least : (low y : Float) → Float
-at_least low y = if_below y low low y
-
-abbrev pub clamped : Format → (high x : Float) → Float
-clamped f high x = at_least (sub f (lit f 0 0) high) (if_below high x high x)
-
-abbrev pub tanh : Format → Float → Float
-tanh f x = clamped f (tanh_parts f (not_tiny f (with_sign false x))).0 x
-
--- ---- The methods
-
-abbrev pub scalar : Format → (wide : Float) → Float
-scalar binary32 wide = narrowed wide
-scalar binary64 wide = wide
-
-abbrev pub settled : (Format → Float → Attempt) → (wide : Float → Float) → Format → Float → Float
-settled attempt wide f x = cond (attempt f x).1 (attempt f x).0 (scalar f (wide x))
-
-abbrev pub exp : Format → Float → Float
-exp = settled exp_attempt Exp.exp64
-
-abbrev pub exp2 : Format → Float → Float
-exp2 = settled exp2_attempt Exp.exp2
-
-abbrev pub ln : Format → Float → Float
-ln = settled ln_attempt Log.ln64
-
-abbrev pub log2 : Format → Float → Float
-log2 = settled log2_attempt Log.log2
-
-abbrev pub log10 : Format → Float → Float
-log10 = settled log10_attempt Log.log10
-
-abbrev pub sin : Format → Float → Float
-sin = settled sin_attempt Trig.sin
-
-abbrev pub cos : Format → Float → Float
-cos = settled cos_attempt Trig.cos
-
-abbrev pub powf : Format → (x y : Float) → Float
-powf f x = settled (λ f. powf_attempt f x) (Power.powf x) f
+abbrev pub angles : List (List Float)
+angles = [
+  [ lit 0x0000000000000000, lit 0x0000000000000000 ],
+  [ lit 0x3f80202aa9db2ea1, lit 0x3beb9e2259cedd2c ],
+  [ lit 0x3f9040aa9d876414, lit 0xbc3fc7edda853bc2 ],
+  [ lit 0x3f98923f9aed4a66, lit 0xbbedd5b37748a7f4 ],
+  [ lit 0x3fa082a9d2ea2cb8, lit 0xbc278a2e0071db6e ],
+  [ lit 0x3fa4cd32ba48c84f, lit 0x3c21690539485768 ],
+  [ lit 0x3fa928f96e6fbb9f, lit 0x3c49f85a99424c66 ],
+  [ lit 0x3fad963c4899f094, lit 0x3c157de8d769de65 ],
+  [ lit 0x3fb10a9c765f3724, lit 0xbc4f8333a16347e4 ],
+  [ lit 0x3fb3531611c77bfe, lit 0xbc5ecd0b5b16f757 ],
+  [ lit 0x3fb5a4a8d902648c, lit 0xbc57250eb7ba30e2 ],
+  [ lit 0x3fb7ff7217358c53, lit 0xbc4abf87fa7e9c8d ],
+  [ lit 0x3fba638e696c9002, lit 0xbc52d3eafee8ef5d ],
+  [ lit 0x3fbcd119a687eaec, lit 0xbc5b37a704467a88 ],
+  [ lit 0x3fbf482ec5d937cc, lit 0x3c5b0cd6f7757099 ],
+  [ lit 0x3fc0e473e2350450, lit 0xbc57e8bc5cf8eb26 ],
+  [ lit 0x3fc229aec47638dd, lit 0xbc6dea9c4393d894 ],
+  [ lit 0x3fc373d3e32b470a, lit 0x3c4618e3e3418eb1 ],
+  [ lit 0x3fc4c2ee6e965890, lit 0x3c51f3047409cc75 ],
+  [ lit 0x3fc61708ddc057fa, lit 0x3c5eb34b2768da64 ],
+  [ lit 0x3fc7702cddd7d574, lit 0x3c34829f69a9608c ],
+  [ lit 0x3fc8ce6340f58537, lit 0x3c65231e4c8e31e6 ],
+  [ lit 0x3fca31b3ec4e7b9e, lit 0xbc682a7fd2210ed6 ],
+  [ lit 0x3fcb9a25c5de3ab9, lit 0xbc65a983d2e6b232 ],
+  [ lit 0x3fcd07bea194b991, lit 0x3c632d08608ea363 ],
+  [ lit 0x3fce7a832e16c413, lit 0x3c6510251c4e6417 ],
+  [ lit 0x3fcff276e12169bd, lit 0x3c5feee07a63ce6c ],
+  [ lit 0x3fd0b7cdf1d1d27c, lit 0x3c7cef0de13b67fa ],
+  [ lit 0x3fd178f97ed1f891, lit 0x3c24f2b8b1803e6e ],
+  [ lit 0x3fd23cbdc1051219, lit 0x3c79b1def9bc6335 ],
+  [ lit 0x3fd303199d344619, lit 0xbc6f2dd4577665c1 ],
+  [ lit 0x3fd3cc0b2970fffc, lit 0x3c72670ea46983d8 ],
+  [ lit 0x3fd4978fa3269ee1, lit 0x3c62419a87f2a458 ],
+  [ lit 0x3fd565a3655c46e0, lit 0xbc4435caadf2b22d ],
+  [ lit 0x3fd63641df399041, lit 0x3bec35ad780882b8 ],
+  [ lit 0x3fd709658ae1fdc4, lit 0x3c60d58968bccf9b ],
+  [ lit 0x3fd7df07e4bc3634, lit 0xbc64cb8efd0d1fe6 ],
+  [ lit 0x3fd8b721633aef18, lit 0x3c62cb05ba575b2e ],
+  [ lit 0x3fd991a96f3e3f0b, lit 0x3c5f7d030ad0a196 ],
+  [ lit 0x3fda6e965d24a639, lit 0x3c695f8813fb26e7 ],
+  [ lit 0x3fdb4ddd66a37b40, lit 0xbc14022cb817b68c ],
+  [ lit 0x3fdc2f72a57e8a4f, lit 0xbc420ae423314794 ],
+  [ lit 0x3fdd13490f368ce7, lit 0xbc738881599327b1 ],
+  [ lit 0x3fddf95271c5ab27, lit 0xbc5b773d760650e0 ],
+  [ lit 0x3fdee17f71806e65, lit 0xbc7001e0f77c0e86 ],
+  [ lit 0x3fdfcbbf88306aeb, lit 0xbc6877cb8cd296e3 ],
+  [ lit 0x3fe05c0082be345c, lit 0x3c79c5fa2be32a12 ],
+  [ lit 0x3fe0d3188857fb67, lit 0x3c6a3c0a5a37ff51 ],
+  [ lit 0x3fe14b1dd5f90ce1, lit 0xbc6212d570a63fa2 ],
+  [ lit 0x3fe1c405dc7c174b, lit 0xbc8572fd1238ba59 ],
+  [ lit 0x3fe23dc57f9f94f0, lit 0xbc7d3f8c206e4f20 ],
+  [ lit 0x3fe2b85119e90b8f, lit 0xbc802939eb66e742 ],
+  [ lit 0x3fe3339c81509658, lit 0xbc80c2cfe38ab432 ],
+  [ lit 0x3fe3af9b0cb47c7e, lit 0xbc789e88ced70423 ],
+  [ lit 0x3fe42c3f9a12947d, lit 0x3c783f2edfb42400 ],
+  [ lit 0x3fe4a97c95831f4f, lit 0xbc8ca5543b9df700 ],
+  [ lit 0x3fe5274400eea72b, lit 0xbc8c8ca264844338 ],
+  [ lit 0x3fe5a5877c764c20, lit 0xbc749297643f5e54 ],
+  [ lit 0x3fe624384f83cef6, lit 0x3c8d4592dc95e3ba ],
+  [ lit 0x3fe6a3477274a265, lit 0xbc89b27391f76302 ],
+  [ lit 0x3fe722a598d15d3a, lit 0xbc85753f60b51200 ],
+  [ lit 0x3fe7a2433c011f76, lit 0xbc86416ad3f40f08 ],
+  [ lit 0x3fe82210a666e167, lit 0x3c70ab10976d0120 ],
+  [ lit 0x3fe8a1fdfed53f4e, lit 0xbc7222ad7cecd7f8 ],
+  [ lit 0x3fe921fb54442d18, lit 0x3c81a62633145c07 ],
+  [ lit 0x3fe9a1f8a9b31ae3, lit 0xbc83a25cdb60dbf6 ],
+  [ lit 0x3fea21e6022178c9, lit 0x3c8af6c41a72377e ],
+  [ lit 0x3feaa1b36c873abb, lit 0xbc69c923178ce3a9 ],
+  [ lit 0x3feb21510fb6fcf7, lit 0xbc6cf9d0e488d7c8 ],
+  [ lit 0x3feba0af3613b7cc, lit 0xbc580a003eff2782 ],
+  [ lit 0x3fec1fbe59048b3a, lit 0x3c681ae6264b514f ],
+  [ lit 0x3fec9e6f2c120e11, lit 0xbc826a67e7b798c8 ],
+  [ lit 0x3fed1cb2a799b306, lit 0xbc13889aa9825d4b ],
+  [ lit 0x3fed9a7a13053ae2, lit 0xbbfcbebc72a1e3bb ],
+  [ lit 0x3fee17b70e75c5b3, lit 0x3c872cb4f64ea60e ],
+  [ lit 0x3fee945b9bd3ddb3, lit 0xbc80646f326bc5e1 ],
+  [ lit 0x3fef105a2737c3d9, lit 0xbc77e1c76c992780 ],
+  [ lit 0x3fef8ba58e9f4ea2, lit 0xbc7914f35ce0c161 ],
+  [ lit 0x3ff00318947462a0, lit 0x3c98f6093b2fefcf ],
+  [ lit 0x3ff03ff866062173, lit 0xbc6d02da1e7a3667 ],
+  [ lit 0x3ff07c6c6947a6a8, lit 0xbc882efe3dadb80a ],
+  [ lit 0x3ff0b86f10182f65, lit 0xbc91a15b1832a3e3 ],
+  [ lit 0x3ff0f3fb12e512ea, lit 0x3c86694f50372305 ],
+  [ lit 0x3ff12f0b7238125e, lit 0xbc9b4ae05b51511d ],
+  [ lit 0x3ff1699b77e4117f, lit 0x3c769a79c3cd7ea2 ],
+  [ lit 0x3ff1a3a6b7d2c24f, lit 0xbc9ca265f58b3eeb ],
+  [ lit 0x3ff1dd29107689df, lit 0xbc9977b97686da0d ],
+  [ lit 0x3ff2161eaae48a85, lit 0xbc9dc982abd219bc ],
+  [ lit 0x3ff24e83fa9b4e48, lit 0x3c91ba285fcc73bd ],
+  [ lit 0x3ff28655bcfb038a, lit 0xbc585cacf6b08d61 ],
+  [ lit 0x3ff2bd90f8749d55, lit 0x3c9fae56026751ee ],
+  [ lit 0x3ff2f432fb757152, lit 0x3c8e998af792e142 ],
+  [ lit 0x3ff32a395b151f8b, lit 0x3c943f9812b60004 ],
+  [ lit 0x3ff35fa1f18bada7, lit 0x3c8f16ea0bf98427 ],
+  [ lit 0x3ff3946adc75c908, lit 0x3c5a29f7d655af69 ],
+  [ lit 0x3ff3c8927aed1b60, lit 0x3c9247d48883f198 ],
+  [ lit 0x3ff3fc176b7a8560, lit 0xbc4441a3bd3f1083 ],
+  [ lit 0x3ff42ef889e7ed19, lit 0x3c8a18c513f3f622 ],
+  [ lit 0x3ff46134ecf71b92, lit 0x3c762f82f80ca2fc ],
+  [ lit 0x3ff492cbe402e892, lit 0xbc7319462d6af319 ],
+  [ lit 0x3ff4c3bcf48faef4, lit 0x3c57c40c1b15b8a0 ],
+  [ lit 0x3ff4f407d7cfb879, lit 0x3c84d4c5758b0411 ],
+  [ lit 0x3ff523ac781fffe1, lit 0xbc9858c7d491e0e0 ],
+  [ lit 0x3ff552aaee815496, lit 0xbc81f7bce0eae0f8 ],
+  [ lit 0x3ff58103801195e6, lit 0x3c7d02149c0a1e6a ],
+  [ lit 0x3ff5aeb69b8865c1, lit 0x3c88b6ad5ae2649a ],
+  [ lit 0x3ff5dbc4d6ba5da5, lit 0xbc9b5489d2a7821e ],
+  [ lit 0x3ff6082eec257c71, lit 0x3c9701c2698295ca ],
+  [ lit 0x3ff633f5b889326a, lit 0xbc8d57c8952492f7 ],
+  [ lit 0x3ff65f1a388c2219, lit 0xbc31439fd88c67d7 ],
+  [ lit 0x3ff6899d86716206, lit 0x3c9086f5ebd3bf40 ],
+  [ lit 0x3ff6b380d7dec437, lit 0x3c4eabe27f49f22c ],
+  [ lit 0x3ff6dcc57bb565fd, lit 0xbc929c86447928e7 ],
+  [ lit 0x3ff7056cd7fd8c8e, lit 0x3c9324b1f8e3eab9 ],
+  [ lit 0x3ff72d7867e6999b, lit 0x3c9ff558c39d04fd ],
+  [ lit 0x3ff754e9b9dbae6a, lit 0xbc9ca65f5ca73c51 ],
+  [ lit 0x3ff77bc26dad6418, lit 0x3c85a6c9c605d5f9 ],
+  [ lit 0x3ff7a20432d0d453, lit 0x3c79f089cba143ad ],
+  [ lit 0x3ff7c7b0c6b406d0, lit 0xbc9ce788e17000eb ],
+  [ lit 0x3ff7ecc9f327b558, lit 0x3c9b92f6e8c5cb7c ],
+  [ lit 0x3ff811518cde39a6, lit 0x3c6511fe80fbb230 ],
+  [ lit 0x3ff8354971ff5d94, lit 0xbc966f57b5c30dd8 ],
+  [ lit 0x3ff858b388d0af3b, lit 0x3c92d6635e4a49a4 ],
+  [ lit 0x3ff87b91be71e6d6, lit 0xbc88f957aebc6950 ],
+  [ lit 0x3ff89de605acdbb3, lit 0xbc9e2ac570eac042 ],
+  [ lit 0x3ff8bfb255d877ef, lit 0xbc94561f167cbae4 ],
+  [ lit 0x3ff8e0f8a9ce0f88, lit 0xbc5daba15818f0a1 ],
+  [ lit 0x3ff901bafef076bb, lit 0x3c522b26ec9222b4 ],
+  [ lit 0x3ff921fb54442d18, lit 0x3c91a62633145c07 ],
+]
+
+unfoldable pub mark : (steps : ℕ) → Double
+mark steps =
+    let row = at_or angles (min (steps % 256) 128) [] in
+    (canonicalize (at_or row 0 (lit 0)), canonicalize (at_or row 1 (lit 0)))
+
+unfoldable pub blend : Double → Float → Double → Float → Double
+blend a p b q =
+    let first = D.product a.0 p in
+    let second = D.product b.0 q in
+    let highs = D.sum first.0 second.0 in
+    (highs.0, highs.1 + (mul_add a.1 p first.1 + mul_add b.1 q second.1))
+
+unfoldable pub small_angle : Double → Double
+small_angle slope =
+    let square = slope.0 * slope.0 in
+    let lower = mul_add square (lit 0x3fc999999999999a) (lit 0xbfd5555555555555) in
+    let upper = mul_add square (lit 0x3fbc71c71c71c71c) (lit 0xbfc2492492492492) in
+    let fourth = square * square in
+    (slope.0,
+      mul_add (square * slope.0) (mul_add fourth upper lower)
+        (mul_add (fourth - square) slope.1 slope.1))
+
+abbrev pub marks : Float
+marks = lit 0x4060000000000000
+
+unfoldable pub angle : (y x : Double) → Double
+angle y x =
+    let (rise, steps) = nearest_steps (y.0 / (x.0 + y.0)) marks in
+    let run = marks - rise in
+    D.add (mark steps) (small_angle (quotient (blend y run x (neg rise)) (blend x run y rise)))
+
+abbrev pub other_square : (less : Double) → Float → Double
+other_square less x =
+    let more = D.product less.0 x in
+    let square = D.fast_sum less.0 more.0 in
+    (square.0, mul_add less.1 x less.1 + (more.1 + square.1))
+
+abbrev pub root_of : Double → Double
+root_of square =
+    let root = sqrt square.0 in
+    (root, (mul_add root (neg root) square.0 + square.1) / (root + root))
+
+unfoldable pub other_side : Float → Double
+other_side x = root_of (other_square (D.fast_sum one (neg x)) x)
+
+abbrev pub by_sign : Float → (below above : Double) → Double
+by_sign x below above = (cond (lt x (lit 0)) below.0 above.0, cond (lt x (lit 0)) below.1 above.1)
+
+abbrev pub half_turn : Double
+half_turn = (lit 0x400921fb54442d18, lit 0x3ca1a62633145c07)
+
+abbrev pub atan : Float → Double
+atan x = let size = angle (D.exactly (abs x)) (D.exactly one) in by_sign x (D.neg size) size
+
+abbrev pub asin : Float → Double
+asin x = let size = angle (D.exactly (abs x)) (other_side (abs x)) in by_sign x (D.neg size) size
+
+abbrev pub obtuse : (acute : Double) → Double
+obtuse acute = D.add half_turn (D.neg acute)
+
+abbrev pub acos : Float → Double
+acos x =
+    let acute = angle (other_side (abs x)) (D.exactly (abs x)) in by_sign x (obtuse acute) acute
+
+abbrev pub atan2 : (rise run : Float) (is_left : Bool) → Double
+atan2 rise run is_left =
+    let acute = angle (D.exactly rise) (D.exactly run) in
+    (cond is_left (obtuse acute).0 acute.0, cond is_left (obtuse acute).1 acute.1)

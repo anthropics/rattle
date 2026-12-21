@@ -2,25 +2,21 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
-from Rattle.encoding.specs.Primitives use compact, text
-from Rattle.types.specs.Formats.Items.ItemVisibility use format as format_of_Visibility
-from Rattle.types.specs.Formats.TableTy use format as format_of_Ty
-from Rattle.types.types use definition-Field as Of-Field
-from RattleLemmas.Widths use w32
+from Rattle.encoding.specs.Formats.U32 use format as format_of_u32
+from Rattle.types.types use definition-footprint-Footprint as Of-Footprint
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-Field
+abbrev pub format : Format Of-Footprint
 format = do
-  name ← text
-  position ← compact w32
-  visibility ← format_of_Visibility
-  is_pinned ← format_of_bool
-  ty ← format_of_Ty
+  size ← format_of_u32
+  align ← format_of_u32
+  niche_offset ← format_of_u32
+  niche_size ← format_of_u32
+  niche_count ← format_of_u32
   return (record {
-    name = name;
-    position = position;
-    visibility = visibility;
-    is_pinned = is_pinned;
-    ty = ty;
+    size = size;
+    align = align;
+    niche_offset = niche_offset;
+    niche_size = niche_size;
+    niche_count = niche_count;
   })

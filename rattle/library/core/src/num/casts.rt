@@ -1,150 +1,51 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Casts that have no precondition. The dialect's `as` from a float calls them.
+//! The constants of mathematics, as in `f64::consts::PI`, and the limits again under the modules' names.
 
-use crate::intrinsics::{choose_bits, rounding_cast, saturating_cast, truncating_cast};
-use crate::num::MaybeNan;
+macro_rules! constants {
+    ($($T:ident)*) => {$(
+        pub mod $T {
+            pub const RADIX: u32 = <$T>::RADIX;
+            pub const MANTISSA_DIGITS: u32 = <$T>::MANTISSA_DIGITS;
+            pub const DIGITS: u32 = <$T>::DIGITS;
+            pub const MIN_EXP: i32 = <$T>::MIN_EXP;
+            pub const MAX_EXP: i32 = <$T>::MAX_EXP;
+            pub const MIN_10_EXP: i32 = <$T>::MIN_10_EXP;
+            pub const MAX_10_EXP: i32 = <$T>::MAX_10_EXP;
+            pub const MIN: $T = <$T>::MIN;
+            pub const MAX: $T = <$T>::MAX;
+            pub const MIN_POSITIVE: $T = <$T>::MIN_POSITIVE;
+            pub const EPSILON: $T = <$T>::EPSILON;
+            pub const NAN: $T = <$T>::NAN;
+            pub const INFINITY: $T = <$T>::INFINITY;
+            pub const NEG_INFINITY: $T = <$T>::NEG_INFINITY;
 
-#[lang = "float_cast"]
-pub trait FloatCast<To> {
-    ghost cast_gives: { Self → To → Type 0 } = { λ _ _. ⊤ };
-
-    const fn cast(self) -> To
-        ensures { cast_gives self result };
-}
-
-impl FloatCast<f32> for f32 {
-    ghost cast_gives = { λ value result. result ≡ value };
-
-    #[inline]
-    const fn cast(self) -> f32 {
-        self
-    }
-}
-
-impl FloatCast<f64> for f32 {
-    ghost cast_gives = { specs.float_operators.IsRounded specs.floats.binary64 };
-
-    #[inline]
-    const fn cast(self) -> f64 {
-        choose_bits(rounding_cast::<_, MaybeNan<f64>>(self))
-    }
-}
-
-impl FloatCast<f32> for f64 {
-    ghost cast_gives = { specs.float_operators.IsRounded specs.floats.binary32 };
-
-    #[inline]
-    const fn cast(self) -> f32 {
-        choose_bits(rounding_cast::<_, MaybeNan<f32>>(self))
-    }
-}
-
-impl FloatCast<f64> for f64 {
-    ghost cast_gives = { λ value result. result ≡ value };
-
-    #[inline]
-    const fn cast(self) -> f64 {
-        self
-    }
-}
-
-macro_rules! to_integers {
-    ($value_of:path: $($T:ident $At:path),*) => {$(
-        to_integers!(f32 => $T, $At, $value_of);
-        to_integers!(f64 => $T, $At, $value_of);
-    )*};
-    ($Float:ident => $T:ident, $At:path, $value_of:path) => {
-        impl FloatCast<$T> for $Float {
-            ghost cast_gives = { λ value result. $At usize_bits λ bits. result ≡ $value_of bits value };
-
-            #[inline]
-            const fn cast(self) -> $T {
-                saturating_cast(self)
+            pub mod consts {
+                pub const PI: $T = 3.141592653589793238463;
+                pub const TAU: $T = 6.283185307179586476925;
+                pub const GOLDEN_RATIO: $T = 1.618033988749894848205;
+                pub const EULER_GAMMA: $T = 0.5772156649015328606065;
+                pub const FRAC_PI_2: $T = 1.570796326794896619231;
+                pub const FRAC_PI_3: $T = 1.047197551196597746154;
+                pub const FRAC_PI_4: $T = 0.7853981633974483096157;
+                pub const FRAC_PI_6: $T = 0.5235987755982988730771;
+                pub const FRAC_PI_8: $T = 0.3926990816987241548078;
+                pub const FRAC_1_PI: $T = 0.3183098861837906715378;
+                pub const FRAC_2_PI: $T = 0.6366197723675813430755;
+                pub const FRAC_2_SQRT_PI: $T = 1.128379167095512573896;
+                pub const SQRT_2: $T = 1.414213562373095048802;
+                pub const FRAC_1_SQRT_2: $T = 0.7071067811865475244008;
+                pub const E: $T = 2.718281828459045235360;
+                pub const LOG2_E: $T = 1.442695040888963407360;
+                pub const LOG2_10: $T = 3.321928094887362347870;
+                pub const LOG10_E: $T = 0.4342944819032518276511;
+                pub const LOG10_2: $T = 0.3010299956639811952137;
+                pub const LN_2: $T = 0.6931471805599453094172;
+                pub const LN_10: $T = 2.302585092994045684018;
             }
         }
-    };
+    )*};
 }
 
-to_integers! {
-    specs::Numbers::Int::Conversions::float_as_unsigned:
-    u8 specs::Numbers::Int::At8,
-    u16 specs::Numbers::Int::At16,
-    u32 specs::Numbers::Int::At32,
-    u64 specs::Numbers::Int::At64,
-    usize specs::Numbers::Int::AtWord
-}
-to_integers! {
-    specs::Numbers::Int::Conversions::float_as_signed:
-    i8 specs::Numbers::Int::At8,
-    i16 specs::Numbers::Int::At16,
-    i32 specs::Numbers::Int::At32,
-    i64 specs::Numbers::Int::At64,
-    isize specs::Numbers::Int::AtWord
-}
-
-// ---- 128 bits, from the float's own bits, since O3 declines MIR's cast to them
-
-const fn to_u128(x: f64) -> u128
-    ensures { result ≡ specs.conversions.float_as_unsigned 128 x }
-{
-    if !(x >= 18446744073709551616.0) {
-        return truncating_cast(saturating_cast::<f64, u64>(x));
-    }
-
-    // The value is the 53 digits times 2^(exponent - 1075), and 2^128 has the exponent 1151.
-    let bits = x.to_bits();
-    let exponent = bits >> 52;
-    if exponent >= 1151 {
-        return !0;
-    }
-    truncating_cast::<u64, u128>(bits % (1 << 52) + (1 << 52)) << (exponent - 1075)
-}
-
-const fn to_i128(x: f64) -> i128
-    ensures { result ≡ specs.conversions.float_as_signed 128 x }
-{
-    let size = to_u128(x.abs());
-    if size >> 127 != 0 {
-        return if x < 0.0 { i128::MIN } else { i128::MAX };
-    }
-    let size: i128 = truncating_cast(size);
-    if x < 0.0 { -size } else { size }
-}
-
-impl FloatCast<u128> for f64 {
-    ghost cast_gives = { λ value result. result ≡ specs.conversions.float_as_unsigned 128 value };
-
-    #[inline]
-    const fn cast(self) -> u128 {
-        to_u128(self)
-    }
-}
-
-impl FloatCast<i128> for f64 {
-    ghost cast_gives = { λ value result. result ≡ specs.conversions.float_as_signed 128 value };
-
-    #[inline]
-    const fn cast(self) -> i128 {
-        to_i128(self)
-    }
-}
-
-impl FloatCast<u128> for f32 {
-    ghost cast_gives = { λ value result. result ≡ specs.conversions.float_as_unsigned 128 value };
-
-    #[inline]
-    const fn cast(self) -> u128 {
-        to_u128(FloatCast::cast(self))
-    }
-}
-
-impl FloatCast<i128> for f32 {
-    ghost cast_gives = { λ value result. result ≡ specs.conversions.float_as_signed 128 value };
-
-    #[inline]
-    const fn cast(self) -> i128 {
-        to_i128(FloatCast::cast(self))
-    }
-}
+constants!(f32 f64);

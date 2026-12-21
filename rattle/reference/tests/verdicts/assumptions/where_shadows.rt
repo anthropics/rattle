@@ -1,13 +1,15 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: mismatched types
+//= invalid: a bound doesn't hold
 
-trait A {
+trait N {}
+trait B {
     type X;
 }
-impl<T> A for T {
-    type X = u8;
+trait A: B where
+    Self::X: N,
+{
 }
-fn h<T: A>(x: <T as A>::X) -> u8 { x }
+fn h<T: A>() {}
 fn main() -> u8 { 0 }

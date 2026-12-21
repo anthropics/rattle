@@ -1,14 +1,17 @@
--- expect: reject [Unsolved] d
+-- expect: reject [BoundaryMismatch] t
+-- message: where `j = 0 ∧ i = 0` this text is `sel {A = G 0 0} 1 (l2 0) (l2 0)`, but as elaborated under `i = 0` it is
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- reject/cubical/BranchesOfADisjunctiveFaceDisagree with no system written: a term at `[ i = 0 ∨ j = 0 ] → ℕ` is
--- elaborated once in each branch too (s4 §4.8), and waits likewise.
+-- Text at `[φ ∨ ψ] → A` is elaborated once under each alternative, and the results must agree where the alternatives overlap. Here `search` takes
+-- `l1 j` and `l3 j` under `i = 0`, and `l2 i` under `j = 0`. Which of them counts hangs on the blank `x`, which a later `let` decides, so the comparison
+-- waits and fails late.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+abbrev sel : {A : Type 0} → ℕ → A → A → A
+sel zero a b = a
+sel (suc n) a b = b
 
-abbrev d : ℕ
-d = let n : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ = (λ i j. _) in let e1 : (j : 𝕀) → Eq ℕ (n 0 j) zero = (λ j. rfl) in let e2 : (i : 𝕀) → Eq ℕ (n i 0) (suc zero) = (λ i. rfl) in zero
+t : (G : 𝕀 → 𝕀 → Type 0) (l1 l3 : (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) → ℕ
+t G l1 l3 l2 i j = let x : ℕ = _ in let r : [ 0 = i ∨ 0 = j ] → G i j = sel x (search only (l1 j, l2 i)) (search only (l3 j, l2 i)) in let e : Id {0} ℕ x (suc zero) = refl in zero

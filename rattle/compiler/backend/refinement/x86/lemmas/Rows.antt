@@ -1,456 +1,310 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From a row, which says what one instruction does to a simple core,
--- to `Step`.
+-- What `syscall` does to the registers.
+--
+-- This restates parts of the model's definition of it.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
-from Rattle.x86_processor.specs.Instruction use
-    Answers, Attempt, GetsTo, Host, IsAccess, IsAllowed, IsAtSubset, IsAtomic, KeepsControl, MayRun,
-    Progress, Registers, Retries, Step, after_fault, at_first, beginning, begins, continues, fences,
-    fetches, grants_write, is_access, is_kernel_entry, left_by, loads, location, modifies, picks,
-    retires, stores, translates
-pub from Rattle.x86_processor.specs.Internal.Showing use Shows
-from Rattle.x86_processor.specs.Lemmas.Attempt use
-    IsOnTrack, can_is_granted, control_is_kernel, environment, granted, on_track_is_allowed,
-    permissions, space_of, stays_on_track
-from Rattle.x86_processor.specs.Lemmas.Text use
-    HasInstruction, enters_kernel, is_at_subset, is_no_entry
-from Rattle.x86_processor.specs.Subset use IsInSubset
-from RattleFunction.Processor use Access, Cpu, Image, Rights, atomic, reads, updates, writes
-from RattleLanguage.Bytes use Range
-from RattleLemmas.Memory use can_read, can_write
-from RattleLemmas.Processor use Core, State, set_mem
-from RattleLemmas.Proofs.Tests use cond_of_false, cond_of_true
-from RattleLists.Cases use by_test
-from RattleX86Execution.Environment use Environment, HasBytes, IsPaging, to_physical
-from RattleX86Execution.Proofs.Representation use
-    Represents-set_mem, Represents-with_flags, Represents-with_raised, Represents_is_user
-from RattleX86Execution.Proofs.Saving use saving_wp-TreeWp
-from RattleX86Execution.Proofs.Trees use TreeWp_weaken_both
-from RattleX86Execution.Representation use ExecutesRestartably, Represents, View, without_memory
-from RattleX86Execution.User use IsEnabled, fixed_part
-from RattleX86Instructions.Atomicity use at_most_once
-from RattleX86Instructions.Cycle use IsAt, IsCode
-from RattleX86Instructions.Proofs.Cycle use TreeWp-run, Wp-instructionCycle
-from RattleX86Instructions.Vectors use enables_unit
-from X86.Base.Address use Contents
-from X86.Base.Bits use toNat
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.x86_processor.specs.Instruction use IsOrdinary, registers_of
+from X86.Base.Address use Loc, Size32Up-wrap
+from X86.Base.Bits use Bits, bit, field, ofBool, ofFlags, ofNat, setBit, slice, splice, toNat, zext
 use X86.Base.Table
-from X86.Insn.ExecUnit use Instr-unit
-from X86.Machine.Memory use RmwKind
-from X86.Machine.Prog use Exit, Prog
-from X86.Machine.Request use Req, Req-Ans
-from X86.State.Control use Xcr0
-from X86.State.Interrupt use Exception
-from X86.State.Regs use Gpr-ofNumber, Regs
-from X86.State.Translation use AccessKind
-use X86.Std.List as L
+from X86.Config.Config use CpuModel
+from X86.Config.Quirk use CpuModel-hasQuirk, Quirk
+from X86.Init use eqNat, !◌, if◌then◌else◌, ~~~◌, ◌&&&◌, ◌<<<◌, ◌>>>◌, ◌^^^◌, ◌|||◌
+from X86.Insn.Instr use exec
+from X86.Insn.System.FarInstr use run
+from X86.Insn.System.KernelEntry use checkFastTarget, execSyscall, syscallLongMode
+from X86.Machine.Prog use Prog, bind
+from X86.Sem.Access use linearAddress
+from X86.Sem.Breakpoint use dropHeldHits
+from X86.Sem.ControlFlow use setSsp, setTracker
+from X86.Sem.Fault use gpIf
+from X86.Sem.Registers use setGpr, setMonitored, setRflags
+from X86.Sem.SegmentLoad use noteFarTransfer, selectCode, setCode, setSegment, widenFrom
+use X86.Sem.Segmentation
+from X86.Sem.Segmentation use canonical
+from X86.Sem.Sem use
+    Env, cpu, lift, modifyRegs, pure, quirk, raiseIf, regs, showsIf, void, when, ◌>>=◌
+from X86.Sem.ShadowFrame use enterShadowFast
+from X86.Sem.Stack use checkTarget, stackBits
+from X86.State.Cet use CetControl-ofBits, Tracker
+from X86.State.Control use
+    Cr0-ofBits, Cr4-linearBits, Flags-ofBits, Flags-toBits, SystemFlags-ofBits, SystemFlags-toBits
+from X86.State.Debug use PendingBreakpoint-hits
+from X86.State.Mode use
+    CodeSize-mode, Mode, Regs-addressWidth, Regs-cetControl, Regs-in64BitMode, Regs-inUserMode,
+    Regs-mode, Regs-shadowActive, Regs-shadowEnabled, Regs-tracking, Regs-trapDue, Regs-withTracker,
+    is64Bit
+use X86.State.Regs
+from X86.State.Regs use Gpr, HiddenRegs-initial, InterruptShadow, Regs, eqGpr, rflags
+from X86.State.Segment use Segment, Selector-plus, flat, flatCode64, flatData, ring0
+use X86.Std.BitVec
+from X86.Std.List use List, [], all, foldl, ◌∷◌
+from X86.Syntax.General use FarInstr
 from X86.Syntax.Instr use Instr
-from X86.Syntax.Operand use Encoding
-from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌, ◌||◌
-from std.Option use Option, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from X86User.Machine.Entry use NothingPending, SyscallEntry, nullDataSegments, syscallContext
+from X86User.Machine.UserConfig use UserConfig, UserMode
+from native.Bits use digit_laws, test_bit, test_bit_def, zero-bit_and
+from native.Bool use eqb
+from std.Bool use Bool, and-false, false, true, ◌&&◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
--- Linux has turned on the registers that this encoding needs.
-abbrev pub Enables : Host → Encoding → Type 0
-Enables _ Encoding.legacy = Unit
-Enables host Encoding.vex =
-    host.config.osxsave && host.config.xcr0.sse && host.config.xcr0.avx ≡ true
-Enables host Encoding.evex =
-    let on = host.config.xcr0 in
-    (host.config.osxsave && on.sse && on.avx ≡ true)
-    × (on.opmask && on.zmmHi256 && on.hi16Zmm ≡ true)
-
-mod _ {host : Host} {image : Image} {rights : Rights} {cpu : Cpu Registers}
-    (attempt : Attempt host image rights cpu) where
-  is_on : (encoding : Encoding) → Enables host encoding → IsEnabled attempt.start encoding
-  is_on Encoding.legacy _ = tt
-  is_on Encoding.vex enabled =
-      let own = rw (← attempt.is_ordinary.1.xcr0.0) at enabled in
-      grind_qf (attempt.is_ordinary.1.osxsave, own)
-  is_on Encoding.evex enabled =
-      let own = rw (← attempt.is_ordinary.1.xcr0.0) at enabled in
-      (grind_qf (attempt.is_ordinary.1.osxsave, own.0), grind_qf own.1)
-
-  same_width : attempt.start.xcr0.zmmHi256 ≡ host.config.xcr0.zmmHi256
-  same_width = ap (λ (on : Xcr0). on.zmmHi256) attempt.is_ordinary.1.xcr0.0
-
-  pub keeps_control : (r : Regs) → fixed_part r ≡ fixed_part attempt.start → KeepsControl attempt r
-  keeps_control r same = control_is_kernel r ∙ same ∙ sym (control_is_kernel attempt.start)
-
-  mod _ (Again : Contents → Type 0) (Spoils : (Regs → Regs) → Type 0) where
-    holds_at_start : (mem : ℕ → ℕ)
-        → ((address : ℕ) → cpu.bytes address ≡ mem address)
-        → HasBytes (environment attempt Again Spoils) mem attempt.contents
-    unfolding to_physical
-    holds_at_start mem same = record {
-      out = λ address may.
-          (attempt.has_bytes address (granted attempt AccessKind.read address may)).0
-          ∙ same address;
-    }
-
-    pub at_start : {instruction : Instr} {pc next : ℕ}
-        → toNat cpu.registers.rip ≡ pc
-        → HasInstruction host image pc instruction next
-        → IsAt (environment attempt Again Spoils) attempt.start attempt.contents instruction next
-    at_start {pc} is_at code =
-        let here : toNat attempt.start.rip ≡ pc =
-          ap (λ (it : Registers). toNat it.rip) attempt.has_registers ∙ is_at in
-        record {
-          mem = cpu.bytes;
-          has_bytes = holds_at_start cpu.bytes λ _. refl;
-          bytes = code.bytes;
-          is_code =
-              subst⁻¹ (λ it. IsCode (environment attempt Again Spoils) cpu.bytes it code.bytes) here
-                λ i b listed.
-                  let found = code.in_image i b listed in
-                  (can_is_granted attempt AccessKind.execute (pc + i) ∙ rw (found.0, found.1),
-                    sym (attempt.has_image (pc + i) (toNat b) found.0 found.1).0);
-          decodes = code.decodes attempt.core;
-          ends = code.ends ∙ ap (◌+ L.length code.bytes) (sym here);
+-- What the kernel is given by `syscall`.
+pub record IsSystemCall (start r : Regs) : Type 0 where
+  pub leaves_user_mode : Regs-inUserMode r ≡ false
+  pub is_modeled : SyscallEntry start r
+  pub is_ordinary : IsOrdinary (syscallContext start r)
+  pub flags : Bits 64
+  pub registers :
+      registers_of (syscallContext start r)
+      ≡ let next = BitVec.add start.rip (ofNat 64 2) in
+        record (registers_of start.user) {
+          rip = next;
+          gpr = Table.set (Table.set start.gpr Gpr.rcx next) Gpr.r11 flags;
+          resumes = false;
         }
 
-    mod _ {view : View} {core : Core view.isa} {pc : ℕ} where
-      pub related_at_start :
-          Shows host view core pc cpu
-          → core.perm ≡ permissions image rights
-          → Represents view
-              (environment attempt Again Spoils)
-              core pc attempt.start attempt.contents
-      related_at_start shown has_rights =
-          let own =
-            subst⁻¹ (λ it. Shows host view core pc (record cpu { registers = it }))
-              attempt.has_registers shown in
-          record {
-            same_fixed = refl;
-            rip = own.rip;
-            gpr = own.gpr;
-            flags = own.flags;
-            vec = λ n small. rw same_width (own.vec n small).0;
-            mask = own.mask;
-            perm = has_rights;
-            mem = holds_at_start core.mem own.bytes;
-            vec_fits = λ n small. (own.vec n small).1;
-          }
+-- ## The trap flag, which is bit 8 of the flags
 
-      pub shows_what_is_left : {r : Regs} {contents : Contents}
-          → Represents view (environment attempt Again Spoils) core pc r contents
-          → ((address : ℕ)
-              → grants_write rights address ≡ false
-              → cpu.bytes address ≡ core.mem address)
-          → Shows host view core pc (left_by attempt r contents)
-      unfolding to_physical
-      shows_what_is_left related unwritten = record {
-        rip = related.rip;
-        gpr = related.gpr;
-        flags = related.flags;
-        vec = λ n small. (rw (← same_width) (related.vec n small), related.vec_fits n small);
-        mask = related.mask;
-        bytes = λ address.
-            by_test (grants_write rights address)
-              (λ may.
-                cond_of_true _ _ _ may
-                ∙ related.mem.out address (can_is_granted attempt AccessKind.read address ∙ rw may))
-              λ may_not. cond_of_false _ _ _ may_not ∙ unwritten address may_not;
-      }
+abbrev IsClear : {width : ℕ} → Bits width → (place : ℕ) → Type 0
+IsClear word place = test_bit (toNat word) place ≡ false
 
-  -- One attempt. If it faults, it has changed only the bytes that the instruction overwrites.
-  mod _ {view : View} {encoding : Encoding} {f : ℕ → Core view.isa → Option (State view.isa)}
-      {instruction : Instr} (row : ExecutesRestartably view encoding f instruction)
-      {core : Core view.isa} {pc next : ℕ} {after : State view.isa}
-      (shown : Shows host view core pc cpu) (has_rights : core.perm ≡ permissions image rights)
-      (ran : f next core ≡ some after) where
-    abbrev KeepsOthers : Contents → Type 0
-    KeepsOthers contents =
-        ((address : ℕ)
-          → can_read (permissions image rights address) ≡ true
-          → row.overwrites.is_written (without_memory core) address ≡ false
-          → Table.get contents (to_physical attempt.frame_of address)
-            ≡ Table.get attempt.contents (to_physical attempt.frame_of address))
-        × (attempt.may_page ≡ true)
+set_bit_is_clear : {width : ℕ} (word : Bits width) (place index : ℕ) (value : Bool)
+    → place < width
+    → IsClear word place
+    → (eqb index place && value) ≡ false
+    → IsClear (setBit word index value) place
+unfolding setBit splice slice zext ofBool BitVec.setWidth ◌^^^◌ ◌<<<◌ ◌>>>◌
+set_bit_is_clear word place index true fits clear other =
+    simp (BitVec.toNat_ofNat, digit_laws) grind_qf
+set_bit_is_clear word place index false fits clear other =
+    simp (BitVec.toNat_ofNat, digit_laws) grind_qf
 
-    abbrev IsRestartable : Regs → Type 0
-    IsRestartable r =
-        Represents view (environment attempt (λ _. Unit {0}) λ _. ⊥) core pc r attempt.contents
+set_bits_is_clear : (flags : List (ℕ × Bool)) (word : Bits 64)
+    → IsClear word 8
+    → all flags (λ flag. ! (eqb flag.0 8 && flag.1)) ≡ true
+    → IsClear (foldl (λ so_far flag. setBit so_far flag.0 flag.1) word flags) 8
+set_bits_is_clear [] word clear others = clear
+set_bits_is_clear (flag ∷ rest) word clear others =
+    set_bits_is_clear rest (setBit word flag.0 flag.1)
+      (set_bit_is_clear word 8 flag.0 flag.1 omega clear grind_qf) grind_qf
 
-    abbrev IsHarmless : (Regs → Regs) → Type 0
-    IsHarmless change = (r : Regs) → IsRestartable r → IsRestartable (change r)
+of_flags_is_clear : (flags : List (ℕ × Bool))
+    → all flags (λ flag. ! (eqb flag.0 8 && flag.1)) ≡ true
+    → IsClear (ofFlags 64 flags) 8
+unfolding ofFlags
+of_flags_is_clear flags =
+    set_bits_is_clear flags (ofNat 64 0) (simp (BitVec.toNat_ofNat, digit_laws))
 
-    abbrev own_environment : Environment
-    own_environment = environment attempt KeepsOthers IsHarmless
+bit_of_clear : (word : Bits 64) → IsClear word 8 → bit word 8 ≡ false
+unfolding bit BitVec.getLsbD ◌>>>◌ BitVec.toNat BitVec.ofNat
+bit_of_clear word clear = grind_qf (test_bit_def (toNat word) 8)
 
-    abbrev Faulted : Exception → Regs → Contents → Type 0
-    Faulted fault saved contents = IsPaging own_environment contents fault × IsRestartable saved
+masked_is_clear : {width : ℕ} (left right mask : Bits width)
+    → IsClear left 8
+    → IsClear right 8
+    → IsClear ((left ||| right) &&& mask) 8
+unfolding ◌&&&◌ ◌|||◌
+masked_is_clear left right mask left_clear right_clear =
+    simp (BitVec.toNat_ofNat, digit_laws) grind_qf
 
-    abbrev Retired : Regs → Regs → Contents → Type 0
-    Retired r _ contents = Represents view own_environment after.core after.pc r contents
+trap_flag_stays_clear : (r : Regs) (mask : Bits 64)
+    → r.systemFlags.tf ≡ false
+    → (SystemFlags-ofBits (rflags r &&& mask)).tf ≡ false
+unfolding SystemFlags-ofBits rflags Flags-toBits SystemFlags-toBits
+trap_flag_stays_clear r mask clear = bit_of_clear _ (
+    masked_is_clear (Flags-toBits r.flags) (SystemFlags-toBits r.systemFlags) mask
+      (of_flags_is_clear _ refl) (of_flags_is_clear _ (rw clear)))
 
-    row_is_on_track :
-        enables_unit encoding (Instr-unit instruction) ≡ true
-        → Enables host encoding
-        → HasInstruction host image pc instruction next
-        → view.forget row.is_lost core.flags ≡ core.flags
-        → after.pc < 2 ^ 47
-        → (now : Progress) → GetsTo attempt now
-        → IsOnTrack attempt IsHarmless Faulted Retired now
-    row_is_on_track unit enabled code dulled low =
-        stays_on_track attempt IsHarmless Faulted Retired (refl,
-          saving_wp-TreeWp {space = space_of attempt IsHarmless} IsRestartable
-            (λ change r harmless related.
-              (keeps_control _ (harmless r related).same_fixed, harmless r related))
-            {Faults = Faulted} {Then = Retired} (related_at_start _ _ shown has_rights)
-            (TreeWp_weaken_both
-              (TreeWp-run (
-                Wp-instructionCycle {env = own_environment} row unit (is_on encoding enabled)
-                  (related_at_start _ _ shown has_rights)
-                  (record {
-                    out = λ contents outside. record {
-                      can_page = record { out = λ paging. (outside.out, paging) };
-                      can_raise = λ flags r related. Represents-with_raised related (flags r);
-                    };
-                  })
-                  (record {
-                    out = λ flags forward is_known r related.
-                        Represents-with_flags related
-                          (forward ∙ sym (Represents_is_user related).copies_forward)
-                          (rw dulled at is_known);
-                  })
-                  (at_start _ _ shown.rip code) ran low))
-              (λ fault contents raised _ related. (raised, related))
-              λ r contents related _ _. related))
+-- ## What holds in user mode
 
-    is_paging : (fault : Exception) (contents : Contents)
-        → IsPaging own_environment contents fault
-        → IsAllowed attempt (Prog.exit (Exit.raise fault)) × KeepsOthers contents
-    is_paging _ _ (IsPaging.paged_out {kind} may kept) =
-        ((granted attempt kind _ may, kept.1), kept)
+mod _ {config : UserConfig} (r : Regs) (user : UserMode config r.system) where
+  is_long_mode : IsOrdinary r.user → Regs-mode r ≡ Mode.long64
+  unfolding Regs-mode CodeSize-mode Cr0-ofBits bit BitVec.getLsbD ◌>>>◌ BitVec.toNat BitVec.ofNat
+  is_long_mode ordinary =
+      let active : r.efer.lma ≡ true = grind_qf only user.longMode in
+      simp (user.cr0, active, ordinary.is_64_bit.0, ordinary.is_64_bit.1)
 
-    row_is_allowed : (now : Progress)
-        → IsOnTrack attempt IsHarmless Faulted Retired now
-        → IsAllowed attempt now.rest
-    row_is_allowed now on_track =
-        on_track_is_allowed attempt IsHarmless Faulted Retired
-          (λ fault _ contents faulted. (is_paging fault contents faulted.0).0)
-          (λ _ _ _ related. keeps_control _ related.same_fixed) now.rest now.saved now.contents
-          on_track.1
+  has_no_shadow_stack : Regs-shadowEnabled r ≡ false
+  unfolding Regs-shadowEnabled Regs-cetControl Regs-inUserMode CetControl-ofBits bit BitVec.getLsbD
+      ◌>>>◌ BitVec.toNat BitVec.ofNat
+  has_no_shadow_stack = rw (user.ring3, user.noCet) (and-false _)
 
-    can_restart : (fault : Exception) (saved : Regs) (contents : Contents)
-        → Faulted fault saved contents
-        → let left = left_by attempt saved contents in
-          Shows host view (set_mem core left.bytes) pc left
-          × ((address : ℕ)
-              → row.overwrites.is_written (without_memory core) address ≡ false
-              → left.bytes address ≡ core.mem address)
-    unfolding to_physical
-    can_restart fault saved contents (raised, related) =
-        let left = left_by attempt saved contents in
-        let old =
-          λ (address : ℕ) (may : can_read (permissions image rights address) ≡ true)
-              (other : row.overwrites.is_written (without_memory core) address ≡ false).
-            ap toNat ((is_paging fault contents raised).1.0 address may other)
-            ∙ related.mem.out address may in
-        let is_other : (address : ℕ)
-            → grants_write rights address ≡ false
-            → row.overwrites.is_written (without_memory core) address ≡ false =
-          λ address may_not.
-            by_test (row.overwrites.is_written (without_memory core) address)
-              (λ overwritten. absurd (false≢true (
-                  sym may_not
-                  ∙ granted attempt AccessKind.write address (
-                      ap (λ it. can_write (it address)) (sym has_rights)
-                      ∙ row.overwrites.writable next core after ran address overwritten))))
-              λ other. other in
-        let in_memory : HasBytes (environment attempt (λ _. Unit {0}) λ _. ⊥) left.bytes contents =
-          record {
-            out = λ address may.
-                by_test (grants_write rights address)
-                  (λ writable. sym (cond_of_true _ _ _ writable))
-                  λ may_not.
-                    old address may (is_other address may_not)
-                    ∙ sym (cond_of_false _ _ _ may_not ∙ shown.bytes address);
-          } in
-        (shows_what_is_left _ _ (Represents-set_mem related in_memory)
-            λ address may_not. sym (cond_of_false _ _ _ may_not),
-          λ address other.
-            by_test (grants_write rights address)
-              (λ may.
-                cond_of_true _ _ _ may
-                ∙ old address (can_is_granted attempt AccessKind.read address ∙ rw may) other)
-              λ may_not. cond_of_false _ _ _ may_not ∙ shown.bytes address)
+  entry_is_canonical : canonical r r.lstar ≡ true
+  unfolding canonical Cr4-linearBits field slice zext BitVec.setWidth ◌>>>◌ ~~~◌ BitVec.toNat
+      BitVec.ofNat
+  entry_is_canonical = grind_qf only (user.lstar, BitVec.toNat_lt r.lstar)
 
--- Under atomic rights, every attempt at the instruction at `pc` makes just that access.
-abbrev pub KeepsAtomicity : Host → Image → Rights → (pc : ℕ) (gpr : ℕ → ℕ) → Type 0
-KeepsAtomicity host image rights pc gpr =
-    (access : Access)
-    → rights ≡ atomic access
-    → (cpu : Cpu Registers) → toNat cpu.registers.rip ≡ pc
-    → ((n : ℕ) → n < 16 → toNat (Table.get cpu.registers.gpr (Gpr-ofNumber n)) ≡ gpr n)
-    → (attempt : Attempt host image rights cpu) (now : Progress) → GetsTo attempt now
-    → IsAtomic attempt access now.has_accessed now.rest
+is_64_bit : (r : Regs) → Regs-mode r ≡ Mode.long64 → Regs-in64BitMode r ≡ true
+unfolding Regs-in64BitMode is64Bit
+is_64_bit r long = rw long
 
-mod _ {host : Host} {image : Image} (rights : Rights) {view : View} {encoding : Encoding}
-    {f : ℕ → Core view.isa → Option (State view.isa)} {instruction : Instr}
-    (row : ExecutesRestartably view encoding f instruction)
-    (unit : enables_unit encoding (Instr-unit instruction) ≡ true) (enabled : Enables host encoding)
-    {core : Core view.isa} {pc next : ℕ} {after : State view.isa} {cpu : Cpu Registers}
-    (code : HasInstruction host image pc instruction next) (shown : Shows host view core pc cpu)
-    (has_rights : core.perm ≡ permissions image rights)
-    (dulled : view.forget row.is_lost core.flags ≡ core.flags) (ran : f next core ≡ some after)
-    (low : after.pc < 2 ^ 47) where
-  abbrev IsStillDue : Cpu Registers → Type 0
-  IsStillDue last =
-      (mem : ℕ → ℕ) × Shows host view (set_mem core mem) pc last
-      × ((address : ℕ)
-          → row.overwrites.is_written (without_memory core) address ≡ false
-          → mem address ≡ core.mem address)
+no_trap_is_due : (r : Regs) → NothingPending r.hidden → Regs-trapDue r ≡ false
+unfolding Regs-trapDue HiddenRegs-initial PendingBreakpoint-hits ◌&&&◌ BitVec.toNat BitVec.ofNat
+no_trap_is_due r quiet = rw (quiet, zero-bit_and)
 
-  runs_again :
-      {last : Cpu Registers} (due : IsStillDue last) → f next (set_mem core due.0) ≡ some after
-  runs_again due = row.overwrites.ignores next core due.0 due.2 ∙ ran
+-- ## The steps of the instruction
 
-  retry_is_on_track :
-      {last : Cpu Registers} (due : IsStillDue last) (attempt : Attempt host image rights last)
-      (now : Progress)
-      → GetsTo attempt now
-      → IsOnTrack attempt
-          (IsHarmless attempt row due.1 has_rights (runs_again due))
-          (Faulted attempt row due.1 has_rights (runs_again due))
-          (Retired attempt row due.1 has_rights (runs_again due))
-          now
-  retry_is_on_track due attempt =
-      row_is_on_track attempt row due.1 has_rights (runs_again due) unit enabled code dulled low
+add_zero : (word : Bits 64) → BitVec.add word (ofNat 64 0) ≡ word
+unfolding BitVec.add BitVec.toNat BitVec.ofNat
+add_zero word = BitVec.ext _ _ (omega (BitVec.toNat_lt word))
 
-  stays_due : (last : Cpu Registers) → Retries host image rights cpu last → IsStillDue last
-  stays_due _ at_first = (core.mem, shown, λ _ _. refl)
-  stays_due _ (after_fault {fault} attempt now earlier gets faulted) =
-      let due = stays_due _ earlier in
-      let ended = subst (λ rest. GetsTo attempt (record now { rest = rest })) faulted gets in
-      let again =
-        can_restart attempt row due.1 has_rights (runs_again due) fault now.saved now.contents
-          (retry_is_on_track due attempt _ ended).1 in
-      (_, again.0, λ address other. again.1 address other ∙ due.2 address other)
+code_is_flat : (r : Regs) (offset : Bits 64)
+    → Regs-in64BitMode r ≡ true
+    → Segmentation.start r Regs.Seg.cs offset ≡ offset
+unfolding Segmentation.start Segmentation.longModeBase Regs-addressWidth Size32Up-wrap zext
+    BitVec.setWidth BitVec.add BitVec.toNat BitVec.ofNat
+code_is_flat r offset wide = rw wide (BitVec.ext _ _ (omega (BitVec.toNat_lt offset)))
 
-  pub row_may_run :
-      enters_kernel instruction ≡ false
-      → IsInSubset host.uses_avx512 instruction
-      → KeepsAtomicity host image rights pc core.gpr
-      → MayRun host image rights cpu
-  unfolding MayRun
-  row_may_run stays is_in is_atomic =
-      (ap (is_kernel_entry image) shown.rip ∙ is_no_entry code stays,
-        λ last attempt now earlier gets.
-          let due = stays_due last earlier in
-          let on_track = retry_is_on_track due attempt now gets in
-          (on_track.0, row_is_allowed attempt row due.1 has_rights (runs_again due) now on_track,
-            λ access same. is_atomic access same last due.1.rip due.1.gpr attempt now gets),
-        λ last earlier.
-          subst⁻¹ (IsAtSubset host image) (stays_due last earlier).1.rip (is_at_subset code is_in))
+abbrev with_code : Regs → Segment → Loc → Regs
+with_code r code monitored = record r {
+  cs = record code { selector.rpl = ring0 };
+  cpl = ring0;
+  monitored = monitored;
+}
 
-  pub row_steps :
-      ((address : ℕ)
-        → can_write (core.perm address) ≡ false
-        → after.core.mem address ≡ core.mem address)
-      → (new : Cpu Registers) → Step host image rights cpu new
-      → Shows host view after.core after.pc new
-  row_steps unwritten _ (retires attempt now r earlier gets retired) =
-      let due = stays_due _ earlier in
-      let ended = subst (λ rest. GetsTo attempt (record now { rest = rest })) retired gets in
-      shows_what_is_left attempt _ _ (retry_is_on_track due attempt _ ended).1 λ address may_not.
-        let cannot : can_write (core.perm address) ≡ false =
-          ap (λ it. can_write (it address)) has_rights
-          ∙ can_is_granted attempt AccessKind.write address
-          ∙ may_not in
-        due.1.bytes address
-        ∙ due.2 address (
-            by_test (row.overwrites.is_written (without_memory core) address)
-              (λ overwritten. absurd (false≢true
-                  (sym cannot ∙ row.overwrites.writable next core after ran address overwritten)))
-              λ other. other)
-        ∙ sym (unwritten address cannot)
+-- The registers in the kernel. The last three arguments depend on the processor and its setup.
+abbrev entered : Regs → (monitored : Loc) (shadow_stack : Bits 64) → Tracker → Regs
+entered r monitored shadow_stack tracker =
+    record (with_code r (flatCode64 r.star.kernel ring0) monitored) {
+      rip = r.lstar;
+      gpr = Table.set (Table.set r.gpr Gpr.rcx r.rip) Gpr.r11 (rflags r);
+      ss = flatData (Selector-plus r.star.kernel (ofNat 13 1)) ring0;
+      flags = Flags-ofBits (rflags r &&& ~~~ r.fmask);
+      systemFlags = SystemFlags-ofBits (rflags r &&& ~~~ r.fmask);
+      ssp = shadow_stack;
+      cet.kernel.tracker = tracker;
+    }
 
--- ## Instructions that make at most one access
+mod _ (environment : Env) where
+  unfolding ◌>>=◌ bind pure regs modifyRegs when quirk cpu
 
-mod _ {host : Host} {image : Image} {rights : Rights} {cpu : Cpu Registers}
-    (attempt : Attempt host image rights cpu) where
-  abbrev pub AsksOnce :
-      (Touch : Req → Type 0) (in_the_end : Bool) → Prog Regs → (has_accessed : Bool) → Type 0
-  AsksOnce Touch in_the_end =
-      at_most_once (space_of attempt λ _. ⊥) Touch attempt.contents
-        λ _ touched. touched ≡ in_the_end
+  -- Only some processors check the target, and it passes.
+  checks_target : (r : Regs) (target : Bits 64)
+      → Regs-mode r ≡ Mode.long64
+      → canonical r target ≡ true
+      → checkFastTarget target environment r ≡ Prog.ret (tt, r)
+  unfolding checkFastTarget checkTarget void lift linearAddress Segmentation.linear
+      Segmentation.flat Segmentation.checked Segmentation.canonicalRange
+  checks_target r target long fits =
+      let passes : checkTarget target environment r ≡ Prog.ret (tt, r) =
+        simp (long, code_is_flat r target (is_64_bit r long), add_zero, fits) in
+      grind_qf only passes
 
-  mod _ (Touch : Req → Type 0) (in_the_end : Bool)
-      (accesses : (request : Req) → Touch request → is_access request ≡ true) where
-    abbrev IsSingle : Prog Regs → Contents → (has_accessed : Bool) → Type 0
-    IsSingle rest contents has_accessed =
-        AsksOnce Touch in_the_end rest has_accessed
-        × (has_accessed ≡ false → contents ≡ attempt.contents)
+  -- Some processors stop monitoring memory when the code segment changes.
+  sets_code : (r : Regs) (code : Segment)
+      → Regs-in64BitMode r ≡ true
+      → (monitored : Loc) × (setCode code ring0 environment r
+          ≡ Prog.ret (tt, with_code r code monitored))
+  unfolding setCode selectCode widenFrom noteFarTransfer setMonitored
+  sets_code r code wide =
+      (if CpuModel-hasQuirk environment.cpu Quirk.farTransferEndsMonitor then [] else r.monitored,
+        grind_qf)
 
-    single_answered :
-        {saved new_saved : Regs} {contents new_contents : Contents} {request : Req}
-        {answer : Req-Ans request} (next : Req-Ans request → Prog Regs) (has_accessed : Bool)
-        → Answers attempt saved contents request answer new_saved new_contents
-        → IsSingle (Prog.ask request next) contents has_accessed
-        → IsSingle (next answer) new_contents (is_access request || has_accessed)
-    single_answered _ false (translates says) holds = (holds.0.1 _ says, holds.1)
-    single_answered next false (fetches {loc}) holds =
-        (subst⁻¹ (λ it. AsksOnce Touch in_the_end (next (some (L.map (Table.get it) loc))) false)
-            (holds.1 refl) holds.0.1,
-          holds.1)
-    single_answered _ false loads holds = (holds.0.2 _, λ never. absurd (false≢true (sym never)))
-    single_answered _ false stores holds = (holds.0.2 _, λ never. absurd (false≢true (sym never)))
-    single_answered _ false modifies holds = (holds.0.2 _, λ never. absurd (false≢true (sym never)))
-    single_answered _ false fences holds = (holds.0.2 _, λ never. absurd (false≢true (sym never)))
-    single_answered {request} _ false _ holds = absurd (false≢true (accesses request holds.0.1))
-    single_answered _ true (picks _) holds = absurd (false≢true (sym holds.0.0))
-    single_answered _ true _ holds = absurd (false≢true (sym holds.0.0))
+  enters_shadow_stack : (old r : Regs)
+      → Regs-shadowEnabled old ≡ false
+      → (shadow_stack : Bits 64) × (enterShadowFast old environment r
+          ≡ Prog.ret (tt, record r { ssp = shadow_stack }))
+  unfolding enterShadowFast Regs-shadowActive setSsp
+  enters_shadow_stack old r off = (if Regs-shadowActive r then ofNat 64 0 else r.ssp, grind_qf)
 
-    stays_single :
-        AsksOnce Touch in_the_end (beginning attempt).rest false
-        → (now : Progress) → GetsTo attempt now
-        → IsSingle now.rest now.contents now.has_accessed
-    stays_single first _ begins = (first, λ _. refl)
-    stays_single first _ (continues {next} {has_accessed} before answers) =
-        single_answered next has_accessed answers (stays_single first _ before)
+  sets_tracker : (r : Regs)
+      → r.cpl ≡ ring0
+      → (tracker : Tracker) × (setTracker Tracker.waiting environment r
+          ≡ Prog.ret (tt, record r { cet.kernel.tracker = tracker }))
+  unfolding setTracker Regs-withTracker Regs-cetControl
+  sets_tracker r level =
+      let in_kernel : Regs-inUserMode r ≡ false =
+        unfold Regs-inUserMode BitVec.toNat BitVec.ofNat in rw level in
+      (if Regs-tracking r then Tracker.waiting else r.cet.kernel.tracker, grind_qf only in_kernel)
 
-    pub keeps_asking_once :
-        AsksOnce Touch in_the_end (beginning attempt).rest false
-        → (now : Progress) → GetsTo attempt now
-        → AsksOnce Touch in_the_end now.rest now.has_accessed
-    keeps_asking_once first now gets = (stays_single first now gets).0
+  takes_long_mode : {config : UserConfig} (r : Regs)
+      → UserMode config r.system
+      → NothingPending r.hidden
+      → exec (Instr.far FarInstr.syscall) environment r ≡ syscallLongMode environment r
+  unfolding exec run execSyscall dropHeldHits
+  takes_long_mode r user quiet = grind_qf only (user.syscall, user.longMode, no_trap_is_due r quiet)
 
-  mod _ (access : Access) (Touch : Req → Type 0)
-      (is_it : (request : Req)
-        → Touch request
-        → (is_access request ≡ true) × IsAccess attempt access request) where
-    has_retired :
-        (rest : Prog Regs) → AsksOnce Touch true rest true → (r : Regs) × (rest ≡ Prog.ret r)
-    has_retired (Prog.ret r) _ = (r, refl)
-    has_retired (Prog.exit (Exit.raise _)) never = absurd (false≢true (sym never))
-    has_retired (Prog.exit _) never = absurd never
-    has_retired (Prog.ask (Req.fetch _) _) holds = absurd (false≢true (sym holds.0))
-    has_retired (Prog.ask _ _) holds = absurd (false≢true (sym holds.0))
+  enters_kernel : {config : UserConfig} (r : Regs)
+      → IsOrdinary r.user
+      → UserMode config r.system
+      → NothingPending r.hidden
+      → (monitored : Loc) × (shadow_stack : Bits 64) × (tracker : Tracker) × (exec
+            (Instr.far FarInstr.syscall)
+            environment r
+          ≡ Prog.ret (tt, entered r monitored shadow_stack tracker))
+  unfolding syscallLongMode showsIf gpIf raiseIf stackBits setGpr setSegment Regs.setSegment
+      setRflags
+  enters_kernel r ordinary user quiet =
+      let long = is_long_mode r user ordinary in
+      let wide = is_64_bit r long in
+      let fits = entry_is_canonical r user in
+      let (monitored, code) = sets_code r (flatCode64 r.star.kernel ring0) wide in
+      let (shadow_stack, shadow) =
+        enters_shadow_stack r (with_code r (flatCode64 r.star.kernel ring0) monitored)
+          (has_no_shadow_stack r user) in
+      let (tracker, tracks) =
+        sets_tracker (entered r monitored shadow_stack r.cet.kernel.tracker) refl in
+      (monitored, shadow_stack, tracker,
+        takes_long_mode r user quiet
+          ∙ rw (wide, checks_target r r.lstar long fits, fits, code, shadow) tracks)
 
-    single_is_atomic : (rest : Prog Regs) (has_accessed : Bool)
-        → AsksOnce Touch true rest has_accessed
-        → IsAtomic attempt access has_accessed rest
-    single_is_atomic (Prog.ret _) _ holds = holds
-    single_is_atomic (Prog.exit (Exit.raise _)) _ holds = holds
-    single_is_atomic (Prog.exit _) _ never = absurd never
-    single_is_atomic (Prog.ask (Req.translate _ _) _) _ holds =
-        (holds.0, λ never. absurd (false≢true never))
-    single_is_atomic (Prog.ask (Req.fetch _) _) _ holds =
-        (holds.0, λ never. absurd (false≢true never))
-    single_is_atomic (Prog.ask request next) _ holds = (holds.0,
-        λ _. ((is_it request holds.1).1, λ answer. has_retired (next answer) (holds.2 answer)))
+-- ## The whole instruction
 
-    pub once_is_atomic :
-        AsksOnce Touch true (beginning attempt).rest false
-        → (now : Progress) → GetsTo attempt now
-        → IsAtomic attempt access now.has_accessed now.rest
-    once_is_atomic first now gets =
-        single_is_atomic now.rest now.has_accessed
-          (keeps_asking_once Touch true (λ request it. (is_it request it).0) first now gets)
-
-  abbrev pub Makes : Access → Req → Type 0
-  Makes access request = (is_access request ≡ true) × IsAccess attempt access request
+pub system_call : (config : UserConfig) (model : CpuModel) (start : Regs) (next : Bits 64)
+    → IsOrdinary start.user × UserMode config start.system × NothingPending start.hidden
+    → toNat next ≡ toNat start.rip + 2
+    → (r : Regs) × (r.systemFlags.tf ≡ false)
+      × IsSystemCall start r
+      × (exec
+            (Instr.far FarInstr.syscall)
+            (record { cpu = model; start = start })
+            (record start {
+              user = record start.user { rip = next; systemFlags.rf = false };
+              hidden.interruptShadow = InterruptShadow.none;
+            })
+          ≡ Prog.ret (tt, r))
+unfolding syscallContext HiddenRegs-initial Regs-withTracker Regs-cetControl Regs-inUserMode
+    flatCode64 flat nullDataSegments rflags Table.get Table.set BitVec.add BitVec.toNat BitVec.ofNat
+system_call config model start next (ordinary, user, quiet) is_next =
+    let fetched = record start {
+      rip = next;
+      systemFlags.rf = false;
+      interruptShadow = InterruptShadow.none;
+    } in
+    let (monitored, shadow_stack, tracker, runs) =
+      enters_kernel (record { cpu = model; start = start }) fetched (assumption only ordinary) user
+        λ i. record (quiet i) { interruptShadow = InterruptShadow.none } in
+    let returns : next ≡ BitVec.add start.rip (ofNat 64 2) =
+      BitVec.ext _ _ (omega only (is_next, BitVec.toNat_lt next)) in
+    let r = entered fetched monitored shadow_stack tracker in
+    (r, trap_flag_stays_clear fetched (~~~ start.fmask) ordinary.has_no_traps.0,
+      record {
+        leaves_user_mode = refl;
+        is_modeled = record {
+          system = refl;
+          hidden =
+              (λ i. record (quiet i) {
+                interruptShadow = InterruptShadow.none;
+                monitored = monitored;
+              },
+                refl);
+          entry = refl;
+          code = refl;
+          stack = refl;
+          «data» = ordinary.is_flat;
+          kept = refl;
+          flags = refl;
+          systemFlags = refl;
+        };
+        is_ordinary = assumption only ordinary;
+        flags = rflags fetched;
+        registers = λ i. record (registers_of start.user) {
+          rip = returns i;
+          gpr = Table.set (Table.set start.gpr Gpr.rcx (returns i)) Gpr.r11 (rflags fetched);
+          resumes = false;
+        };
+      },
+      runs)

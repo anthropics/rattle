@@ -1,25 +1,27 @@
 -- expect: accept
+-- nf: use
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A clause whose whole body is an empty `elim`, with a `where` block whose function `cnt` is ALocalElimOnTheValueOfARecursiveCall's: admitted as
--- there (matches §9.7, §12.3). Guards against a refusal with `ClauseNotConfirmed`.
+-- The patterns make `c` and `b` one value. A case of `elim c [ … ]` may not use `c`, the variable the `elim` names
+-- (`ScrutineeInCase`: the eliminator does not substitute it, docs/elaborator/s4 §4.10). It may use `b`, which means what it
+-- means everywhere in the clause. In a `where` block each name has an entry of its own (matches §9.7).
+-- (While a block was elaborated in the clause compiler's context this was refused, but only because the first clause has a variable
+-- at the first argument: the vector is then split first, and the two names stood for one entry there. With a constructor
+-- in that place the same text was admitted.)
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data ⊥ : Type 0 where
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vnil : Vec A zero
+  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-data Q : ℕ → Type 0 where
-  q : (k : ℕ) → Q k
-
-data W : ℕ → Type 0 where
-  w0 : W zero
-  ws : {m : ℕ} → W m → ((k : ℕ) → Q k) → W (suc m)
-
-abbrev no : ℕ → (ℕ → ⊥) → ℕ
-no zero k = zero
-no (suc n) k = elim (k (cnt zero w0)) [ ]
+abbrev g0 : (l0 : ℕ) → Vec ℕ l0 → ℕ
+g0 n vnil = zero
+g0 (suc c) (vcons {n = b} x y) = k1
   where
-  cnt : (n : ℕ) → W n → ℕ
-  cnt n w0 = zero
-  cnt n (ws {m} x mk) = elim (mk (cnt m x)) [ q k ↦ suc k ]
+    k1 : ℕ
+    k1 = elim c [ suc d ↦ b | zero ↦ zero ]
+
+abbrev «use» : ℕ
+«use» = g0 (suc (suc zero)) (vcons zero (vcons zero vnil))

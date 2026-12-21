@@ -1,325 +1,224 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A program whose operands are renamed, whose branches are settled, or whose words are loaded at
--- once, keeps its shape.
+-- A program follows another step for step, by what is known of the other's state and memory.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.flat.specs.Passes.Recalling use decided
-from Rattle.flat_ir.specs.Lemmas.Positions use
-    is_inside, listed_at, op_found, target_exists, target_is_bound
-from Rattle.flat_ir.specs.Program use
-    AreBetween, Binds, IsLoop, IsOperand, IsShaped, Program, SameHeader, has_right_sides,
-    has_true_class, is_frame_of, is_jump_to, is_label, is_loop, is_loop_end, is_silent, is_valid,
-    key_of, kind_at, mentions, op_at, target, third
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_sweeping.specs.Lemmas.Targets use lands_on
-from RattleFunction.Proofs.Blocks use any_at, any_found, by_test
-from native.Bool use eqb
-from native.List use length
-from std.Bool use Bool, false, true
+from Prim.Native.Nat use ℕ
+from Rattle.flat_ir.specs.Meaning use
+    Move, State, act, calls, copies, goes, halts, meaning, move, or_stuck, perform, reads, returns,
+    writes
+from Rattle.flat_ir.specs.Program use Placement, Program
+from Rattle.flat_rules.specs.Lemmas.Lockstep use stores_or_not, written
+from Rattle.flat_rules.specs.Lemmas.Sound use After
+from Rattle.flat_rules.specs.Lockstep use Again, Together
+use Rattle.wide_run.specs.Lemmas.Trailing
+from Rattle.wide_run.specs.Lemmas.Trailing use
+    Trails, Trails-refines, both_call, both_return, opens_now, source_arrives, target_steps
+from Rattle.wide_run.specs.Run use AreBytes, Around, Bytes, Junk, Mem, go, load, refill, store, ◌⊑◌
+from RattleLanguage.Options use ◌>>=◌
+from RattleLemmas.Proofs.Memory use store_bytes-lt
+from std.Bool use false
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, ◌≡◌
 
-abbrev pub PutsTogether : Kind → Type 0
-PutsTogether kind = (kind ≡ Kind.Insert) ⊎ (kind ≡ Kind.Alu)
+-- Whatever memory comes to hold.
+abbrev pub Anyhow : (State → Mem → Type 0) → Mem → State → Type 0
+Anyhow Knows m later = (at : Bytes) (world : Around) → Knows later (refill m at world)
 
-pub data Touch (old new : Op) : Type 0 where
-  renames : (a b : ℕ) → new ≡ record old { a = a; b = b } → eqb a 0 ≡ eqb old.a 0 → Touch old new
-  settles : (holds : Bool) → old.kind ≡ Kind.Branch → new ≡ decided old holds → Touch old new
-  merges : PutsTogether old.kind → new.kind ≡ Kind.Load → Touch old new
+-- It holds again after the move.
+abbrev pub Lasts : (State → Mem → Type 0) → Mem → Move → Type 0
+Lasts Knows m (goes next) = (junk : Junk) → Knows (next junk) m
+Lasts Knows m (reads size address next) =
+    (bits : ℕ) (later : State)
+    → load m size address ≡ some bits
+    → next bits ≡ some later
+    → Knows later m
+Lasts Knows m (writes size address bits later) = Knows later (written m size address bits)
+Lasts Knows m (copies _ _ _ later) = Anyhow Knows m later
+Lasts Knows m (calls _ _ next) = (results : List ℕ) → Anyhow Knows m (next results)
+Lasts _ _ _ = Unit {0}
 
--- Of the kinds that take another's place.
-abbrev IsNone : Kind → Type 0
-IsNone kind = ¬ (kind ≡ Kind.Jump) × ¬ (kind ≡ Kind.Nothing) × ¬ (kind ≡ Kind.Load)
+pub joined : {First : State → Type 0} {One Other Then : State → Mem → Type 0} (m : Mem) (own : Move)
+    → ((later : State) (n : Mem) → First later → One later n → Other later n → Then later n)
+    → After own First
+    → Lasts One m own
+    → Lasts Other m own
+    → Lasts Then m own
+joined _ (goes _) so a b c = λ junk. so _ _ (a junk) (b junk) (c junk)
+joined _ (reads _ _ _) so a b c = λ bits later found next.
+    so _ _ (a bits later next) (b bits later found next) (c bits later found next)
+joined _ (writes _ _ _ _) so a b c = so _ _ a b c
+joined _ (copies _ _ _ _) so a b c = λ at world. so _ _ a (b at world) (c at world)
+joined _ (calls _ _ _) so a b c =
+    λ results at world. so _ _ (a results) (b results at world) (c results at world)
+joined _ halts _ _ _ _ = tt
+joined _ (returns _) _ _ _ _ = tt
 
-mod _ {old new : Op} where
-  -- A test that reads neither operand, and tells no branch from what takes its place.
-  by_form : {A : Type 0} (read : Op → A)
-      → ((a b : ℕ) → read (record old { a = a; b = b }) ≡ read old)
-      → (old.kind ≡ Kind.Branch → (holds : Bool) → read (decided old holds) ≡ read old)
-      → (PutsTogether old.kind → new.kind ≡ Kind.Load → read new ≡ read old)
-      → Touch old new
-      → read new ≡ read old
-  by_form read plain _ _ (renames a b same _) = ap read same ∙ plain a b
-  by_form read _ branch _ (settles holds kind same) = ap read same ∙ branch kind holds
-  by_form _ _ _ merged (merges was is) = merged was is
+pub both_last : (One Other : State → Mem → Type 0) (m : Mem) (own : Move)
+    → Lasts One m own
+    → Lasts Other m own
+    → Lasts (λ later n. One later n × Other later n) m own
+both_last _ _ _ (goes _) a b = λ junk. (a junk, b junk)
+both_last _ _ _ (reads _ _ _) a b =
+    λ bits later found next. (a bits later found next, b bits later found next)
+both_last _ _ _ (writes _ _ _ _) a b = (a, b)
+both_last _ _ _ (copies _ _ _ _) a b = λ at world. (a at world, b at world)
+both_last _ _ _ (calls _ _ _) a b = λ results at world. (a results at world, b results at world)
+both_last _ _ _ halts _ _ = tt
+both_last _ _ _ (returns _) _ _ = tt
 
-  both_ways : {P : Bool → Type 0} → P true → P false → (holds : Bool) → P holds
-  both_ways first _ true = first
-  both_ways _ second false = second
+pub only_if_so : {Is : Type 0} {Then : State → Mem → Type 0} (m : Mem) (own : Move)
+    → Lasts Then m own
+    → Lasts (λ later n. Is → Then later n) m own
+only_if_so _ (goes _) lasts = λ junk _. lasts junk
+only_if_so _ (reads _ _ _) lasts = λ bits later found next _. lasts bits later found next
+only_if_so _ (writes _ _ _ _) lasts = λ _. lasts
+only_if_so _ (copies _ _ _ _) lasts = λ at world _. lasts at world
+only_if_so _ (calls _ _ _) lasts = λ results at world _. lasts results at world
+only_if_so _ halts _ = tt
+only_if_so _ (returns _) _ = tt
 
-  mod _ (name : ℕ) (touch : Touch old new) where
-    keeps_label : is_label name new ≡ is_label name old
-    keeps_label =
-        by_form (is_label name) (λ _ _. refl) (λ kind. both_ways (rw kind) (rw kind))
-          (λ was is. elim was [ inl kind ↦ rw (kind, is) | inr kind ↦ rw (kind, is) ]) touch
+mod _ (old new : Program) (placement : Placement)
+    (Near : (symbol : ℕ → ℕ) (rank : ℕ) (source target : State) → Type 0)
+    (Knows : State → Mem → Type 0) where
+  abbrev Both : State → State → Mem → Type 0
+  Both source target m = Again old new placement m.space.symbol (Near m.space.symbol) source target
 
-    keeps_loop : is_loop name new ≡ is_loop name old
-    keeps_loop =
-        by_form (is_loop name) (λ _ _. refl) (λ kind. both_ways (rw kind) (rw kind))
-          (λ was is. elim was [ inl kind ↦ rw (kind, is) | inr kind ↦ rw (kind, is) ]) touch
+  abbrev Alike : State → Mem → State → Mem → Type 0
+  Alike source m target n = (m ≡ n) × AreBytes m.at × Knows source m × Both source target m
 
-    keeps_end : is_loop_end name new ≡ is_loop_end name old
-    keeps_end =
-        by_form (is_loop_end name) (λ _ _. refl) (λ kind. both_ways (rw kind) (rw kind))
-          (λ was is. elim was [ inl kind ↦ rw (kind, is) | inr kind ↦ rw (kind, is) ]) touch
+  abbrev Keeps : State → State → Mem → Type 0
+  Keeps source target m =
+      Trails (meaning old placement) (meaning new placement) Alike false source m target m
 
-    keeps_frame : is_frame_of name new ≡ is_frame_of name old
-    keeps_frame =
-        by_form (is_frame_of name) (λ _ _. refl) (λ kind. both_ways (rw kind) (rw kind))
-          (λ was is. elim was [ inl kind ↦ rw (kind, is) | inr kind ↦ rw (kind, is) ]) touch
+  -- The target reads what the source has read before.
+  abbrev pub ReadsAgain : (source target : State) → Mem → Type 0
+  ReadsAgain source target m =
+      (next later : State) × (move old placement source m.space.symbol ≡ goes λ _. next)
+      × (act new placement target m ≡ go (λ _. later) m)
+      × Both next later m
 
-  had_jump : (name : ℕ) → Touch old new → is_jump_to name new ≡ true → is_jump_to name old ≡ true
-  had_jump _ (renames _ _ same _) is_it = rw same at is_it
-  had_jump _ (settles true kind same) is_it = rw kind (rw same at is_it)
-  had_jump _ (settles false _ same) is_it = absurd (cc only (rw same at is_it))
-  had_jump _ (merges _ is) is_it = absurd (cc only (rw is at is_it))
+  mod _ (source target : State) (m : Mem) (are_bytes : AreBytes m.at) where
+    both_step : (next later : State) (after : Mem)
+        → act old placement source m ≡ go (λ _. next) after
+        → act new placement target m ≡ go (λ _. later) after
+        → AreBytes after.at × Knows next after × Both next later after
+        → Keeps source target m
+    both_step _ _ after mine theirs both =
+        target_steps _ after theirs
+          λ junk. source_arrives _ after mine junk (refl, both.0, both.1, both.2)
 
-  -- All but the operands, of what is no branch.
-  pub record IsLike : Type 0 where
-    pub kind : new.kind ≡ old.kind
-    pub c : new.c ≡ old.c
-    pub d : new.d ≡ old.d
-    pub class : new.class ≡ old.class
-    pub key : key_of new ≡ key_of old
-    pub silent : is_silent new ≡ is_silent old
+    both_write : (size address bits : ℕ) (next later : State)
+        → act old placement source m ≡ perform (writes size address bits next) m
+        → act new placement target m ≡ perform (writes size address bits later) m
+        → Knows next (written m size address bits) × Both next later m
+        → Keeps source target m
+    both_write size address bits next later mine theirs both =
+        elim (stores_or_not m size address bits) [
+          | inl refused ↦ Trailing.source_halts (rw refused at mine)
+          | inr done ↦
+              both_step next later _ (rw done at mine) (rw done at theirs)
+                (store_bytes-lt m.at size address bits are_bytes, both.0, both.1)
+        ]
 
-  renamed_like : (a b : ℕ) → new ≡ record old { a = a; b = b } → eqb a 0 ≡ eqb old.a 0 → IsLike
-  renamed_like _ _ same any = record {
-    kind = rw same;
-    c = rw same;
-    d = rw same;
-    class = rw same;
-    key = rw same;
-    silent = rw (same, any);
-  }
+    both_read : (next later : ℕ → Option State) (found : Option ℕ)
+        → act old placement source m ≡ or_stuck (found >>= next >>= λ it. some (go (λ _. it) m))
+        → act new placement target m ≡ or_stuck (found >>= later >>= λ it. some (go (λ _. it) m))
+        → ((bits : ℕ) (s : State) → found ≡ some bits → next bits ≡ some s → Knows s m)
+        → ((bits : ℕ) (s : State)
+            → next bits ≡ some s
+            → (t : State) × (later bits ≡ some t) × Both s t m)
+        → Keeps source target m
+    both_read _ _ none mine _ _ _ = Trailing.source_halts mine
+    both_read next later (some bits) mine theirs lasts both = by_next (next bits) refl
+      where
+        by_next : (found : Option State) → next bits ≡ found → Keeps source target m
+        by_next none missing = Trailing.source_halts (rw missing at mine)
+        by_next (some s) found =
+            let (t, also, again) = both bits s found in
+            both_step s t m (rw found at mine) (rw also at theirs)
+              (are_bytes, lasts bits s refl found, again)
 
-  like_old : Touch old new → ¬ (old.kind ≡ Kind.Branch) × ¬ (PutsTogether old.kind) → IsLike
-  like_old (renames a b same any) _ = renamed_like a b same any
-  like_old (settles _ kind _) other = absurd (other.0 kind)
-  like_old (merges was _) other = absurd (other.1 was)
+    both_copy : (size to : ℕ) (next later : State) (found : Option ℕ)
+        → act old placement source m
+          ≡ or_stuck (found >>= store m size to >>= λ after. some (go (λ _. next) after))
+        → act new placement target m
+          ≡ or_stuck (found >>= store m size to >>= λ after. some (go (λ _. later) after))
+        → Anyhow Knows m next × Both next later m
+        → Keeps source target m
+    both_copy _ _ _ _ none mine _ _ = Trailing.source_halts mine
+    both_copy size to next later (some bits) mine theirs both =
+        both_write size to bits next later mine theirs (both.0 _ _, both.1)
 
-  like_new : Touch old new → IsNone new.kind → IsLike
-  like_new (renames a b same any) _ = renamed_like a b same any
-  like_new (settles true _ same) other = absurd (other.0 (rw same))
-  like_new (settles false _ same) other = absurd (other.1 (rw same))
-  like_new (merges _ is) other = absurd (other.2 is)
+    together : (mine theirs : Move)
+        → act old placement source m ≡ perform mine m
+        → act new placement target m ≡ perform theirs m
+        → Lasts Knows m mine
+        → Together old new placement m.space.symbol (Near m.space.symbol) mine theirs
+        → Keeps source target m
+    together (goes next) (goes later) mine theirs lasts both =
+        target_steps later m theirs
+          λ junk. source_arrives next m mine (both junk).0 (refl, are_bytes, lasts _, (both junk).1)
+    together (reads size address next) (reads _ _ later) mine theirs lasts (own, at, both) =
+        both_read next later (load m size address) mine (rw (← own, ← at) at theirs) lasts both
+    together (writes size address bits next) (writes _ _ _ later) mine theirs lasts
+          (own, at, word, both) =
+        both_write size address bits next later mine (rw (← own, ← at, ← word) at theirs)
+          (lasts, both)
+    together (copies size from to next) (copies _ _ _ later) mine theirs lasts
+          (own, first, at, both) =
+        both_copy size to next later (load m size from) mine (rw (← own, ← first, ← at) at theirs)
+          (lasts, both)
+    together (calls number words _) (calls _ _ _) mine theirs lasts (own, sent, both) =
+        both_call number words _ _ mine (rw (← own, ← sent) at theirs)
+          λ results _ _ junk are_words bytes _.
+            opens_now junk (refl, bytes, lasts results _ _, both results are_words)
+    together (returns words) (returns _) mine theirs _ sent =
+        both_return words mine (rw (← sent) at theirs)
+    together _ _ _ _ _ never = absurd never
 
--- It may stand for the other as an operand.
-abbrev pub Suits : (old new : Program) (index other : ℕ) → Type 0
-Suits old new index other =
-    ((op_at new other).class ≡ (op_at old index).class) × (eqb other 0 ≡ eqb index 0)
+  abbrev pub Watches : Type 0
+  Watches =
+      (source target : State) (m : Mem)
+      → AreBytes m.at
+      → Knows source m
+      → Both source target m
+      → (move old placement source m.space.symbol ≡ halts)
+        ⊎ Lasts Knows m (move old placement source m.space.symbol)
+          × (Together old new placement m.space.symbol (Near m.space.symbol)
+                (move old placement source m.space.symbol)
+                (move new placement target m.space.symbol)
+              ⊎ ReadsAgain source target m)
 
-mod _ (old new : Program) (op : Op) {a b : ℕ} (first : Suits old new op.a a)
-    (second : Suits old new op.b b) where
-  pub same_class : (kind : Kind)
-      → let own = record op { kind = kind } in
-        has_true_class new (record own { a = a; b = b }) ≡ has_true_class old own
-  same_class Kind.Extend = rw first.0
-  same_class Kind.Shift = rw (first.0, second.1)
-  same_class _ = refl
+  onward :
+      Watches
+      → (source : State) (m : Mem) (target : State) (n : Mem) → Alike source m target n
+      → Trails (meaning old placement) (meaning new placement) Alike false source m target n
+  onward watches source m target _ (same, bytes, knows, both) =
+      subst (Trails (meaning old placement) (meaning new placement) Alike false source m target)
+        same
+        (elim (watches source target m bytes knows both) [
+          | inl stops ↦ Trailing.source_halts (ap (λ it. perform it m) stops)
+          | inr (lasts, inl moves) ↦ together source target m bytes _ _ refl refl lasts moves
+          | inr (lasts, inr (next, later, mine, theirs, again)) ↦
+              both_step source target m bytes next later m (ap (λ it. perform it m) mine) theirs
+                (bytes, subst (Lasts Knows m) mine lasts λ _. 0, again)
+        ])
 
-  pub same_sides : (kind : Kind)
-      → let own = record op { kind = kind } in
-        (op_at new (third own)).class ≡ (op_at old (third own)).class
-        → new.is_float op.c ≡ old.is_float op.c
-        → has_right_sides new (record own { a = a; b = b }) ≡ has_right_sides old own
-  -- The first clause only splits the cases.
-  same_sides Kind.Nothing _ _ = cc only (first.0, first.1, second.0, second.1)
-  same_sides _ last side = cc only (first.0, first.1, second.0, second.1, last, side)
-
--- What the new operation has to meet by itself.
-pub record Fits (program : Program) (position : ℕ) : Type 0 where
-  pub operands :
-      0 < position
-      → let op = op_at program position in
-        IsOperand program position op.a
-        × IsOperand program position op.b
-        × IsOperand program position (third op)
-  pub is_valid : 0 < position → is_valid (op_at program position) ≡ true
-  pub byte :
-      (kind_at program position ≡ Kind.Compare) ⊎ (kind_at program position ≡ Kind.Branch)
-      → (op_at program position).width ≡ 1
-      → kind_at program (op_at program position).b ≡ Kind.Constant
-  pub class : has_true_class program (op_at program position) ≡ true
-  pub sides : has_right_sides program (op_at program position) ≡ true
-
-pub record Touches (old new : Program) : Type 0 where
-  pub header : SameHeader old new
-  pub same_size : (length new.ops ≡ length old.ops) × (new.is_float ≡ old.is_float)
-  pub each : (position : ℕ) → Touch (op_at old position) (op_at new position)
-  pub first : op_at new 0 ≡ op_at old 0
-
-mod _ {old new : Program} (it : Touches old new) where
-  mod _ (name position : ℕ) where
-    pub same_label : is_label name (op_at new position) ≡ is_label name (op_at old position)
-    same_label = keeps_label name (it.each position)
-
-    pub same_loop : is_loop name (op_at new position) ≡ is_loop name (op_at old position)
-    same_loop = keeps_loop name (it.each position)
-
-    same_end : is_loop_end name (op_at new position) ≡ is_loop_end name (op_at old position)
-    same_end = keeps_end name (it.each position)
-
-    pub was_jump :
-        is_jump_to name (op_at new position) ≡ true → is_jump_to name (op_at old position) ≡ true
-    was_jump = had_jump name (it.each position)
-
-    was_bound : Binds new position name → Binds old position name
-    was_bound binds = rw (same_label, same_loop) at binds
-
-  was_loop : (name start end : ℕ) → IsLoop new name start end → IsLoop old name start end
-  was_loop name start end loop = record {
-    starts = sym (same_loop name start) ∙ loop.starts;
-    ends = sym (same_end name end) ∙ loop.ends;
-  }
-
-  is_still_loop : (name start end : ℕ) → IsLoop old name start end → IsLoop new name start end
-  is_still_loop name start end loop = record {
-    starts = same_loop name start ∙ loop.starts;
-    ends = same_end name end ∙ loop.ends;
-  }
-
-  pub mentions_less : (object : ℕ) → mentions old object ≡ false → mentions new object ≡ false
-  mentions_less object unused =
-      by_test (mentions new object)
-        (λ named.
-          let (position, op, found, is_it) = any_found (is_frame_of object) new.ops named in
-          let was : is_frame_of object (op_at old position) ≡ true =
-            sym (keeps_frame object (it.each position))
-            ∙ rw (op_found new position op found) is_it in
-          absurd (
-            cc only (unused,
-              any_at (is_frame_of object) old.ops position (op_at old position)
-                (listed_at old position (is_inside old position λ never. cc only (rw never at was)))
-                was)))
-        λ other. other
-
-  mod _ (shaped : IsShaped old) where
-    pub still_lands :
-        (from name to : ℕ) → target old from name ≡ some to → target new from name ≡ some to
-    still_lands from name to found =
-        let (other, also) =
-          target_exists new from name to
-            (rw (same_label name to, same_loop name to) (target_is_bound old from name to found)) in
-        let bound = λ (program : Program) (place : ℕ) (is : target program from name ≡ some place).
-          let result : Binds program place name = elim (lands_on program from name place is) [
-            | inl ahead ↦ inl ahead.1
-            | inr behind ↦ inr behind.1
-          ] in
-          result in
-        also
-        ∙ ap some (
-            shaped.binds_once name other to (was_bound name other (bound new other also))
-              (bound old to found))
-
-    still_between : (kind : Kind) (from to : ℕ)
-        → (kind ≡ Kind.Incoming) ⊎ (kind ≡ Kind.Outgoing)
-        → AreBetween old kind from to
-        → AreBetween new kind from to
-    still_between _ _ _ other among between after before =
-        let was = among between after before in
-        let like = like_old (it.each between) (λ never. grind_qf only (other, rw never at was),
-          λ never. elim never [
-            | inl kind ↦ grind_qf only (other, rw kind at was)
-            | inr kind ↦ grind_qf only (other, rw kind at was)
-          ]) in
-        rw (like.silent, like.kind) was
-
-    mod _ (position : ℕ) {kind : Kind} (is_it : kind_at new position ≡ kind)
-        (other : IsNone kind) where
-      was_like : IsLike {old = op_at old position} {new = op_at new position}
-      was_like = like_new (it.each position) (rw is_it other)
-
-      was_kind : kind_at old position ≡ kind
-      was_kind = sym was_like.kind ∙ is_it
-
-    neither : {kind : Kind}
-        → (kind ≡ Kind.Frame) ⊎ (kind ≡ Kind.Incoming) ⊎ (kind ≡ Kind.Outgoing)
-        → IsNone kind
-    neither among = (λ never. grind_qf only (never, among), λ never. grind_qf only (never, among),
-        λ never. grind_qf only (never, among))
-
-    kept : (position : ℕ)
-        → (kind_at old position ≡ Kind.Call) ⊎ (kind_at old position ≡ Kind.Return)
-        → IsLike {old = op_at old position} {new = op_at new position}
-    kept position ends =
-        like_old (it.each position)
-          (λ never. grind_qf only (never, ends), λ never. grind_qf only (never, ends))
-
-    pub is_shaped : ((position : ℕ) → Fits new position) → IsShaped new
-    is_shaped fits = record {
-      is_small = (rw it.same_size.0 shaped.is_small.0, rw it.header.objects shaped.is_small.1,
-          rw it.header.stack_parameters shaped.is_small.2);
-      starts_with_any =
-          let found = op_found old 0 _ shaped.starts_with_any in
-          let some_ops = is_inside old 0 λ never. cc only (rw found at never) in
-          listed_at new 0 (rw it.same_size.0 some_ops) ∙ ap some (it.first ∙ found);
-      operands_come_first = λ position. (fits position).operands;
-      are_valid = λ position. (fits position).is_valid;
-      bytes_meet_constants = λ position. (fits position).byte;
-      classes_are_true = λ position. (fits position).class;
-      sides_are_right = λ position. (fits position).sides;
-      frames_exist = λ position kind.
-          let other = neither (inl refl) in
-          rw ((was_like position kind other).c, it.header.objects)
-            (shaped.frames_exist position (was_kind position kind other));
-      frames_point_inside = λ position kind.
-          let other = neither (inl refl) in
-          let like = was_like position kind other in
-          rw (like.c, like.d, it.header.objects)
-            (shaped.frames_point_inside position (was_kind position kind other));
-      words_come_first = λ position kind.
-          let (from, earlier, among, opens) =
-            shaped.words_come_first position (was_kind position kind (neither (inr (inl refl)))) in
-          (from, earlier, still_between Kind.Incoming from position (inl refl) among,
-            elim opens [
-              | inl none_before ↦ inl none_before
-              | inr call ↦ inr ((kept from (inl call)).kind ∙ call)
-            ]);
-      words_go_last = λ position kind.
-          let (to, ahead, among, ends) =
-            shaped.words_go_last position (was_kind position kind (neither (inr (inr refl)))) in
-          (to, ahead, still_between Kind.Outgoing position to (inr refl) among,
-            rw (kept to ends).kind ends);
-      keys_differ = λ one other earlier kinds among.
-          let outgoing = neither (inr (inr refl)) in
-          let first = was_kind one kinds.0 outgoing in
-          let (to, ahead, before, ends) = shaped.words_go_last one first in
-          let like = kept to ends in
-          let beyond : ¬ (to < other) = λ inside.
-            grind_qf only (rw (like.silent, like.kind) at (among to ahead inside), ends) in
-          rw ((was_like one kinds.0 outgoing).key, (was_like other kinds.1 outgoing).key)
-            (shaped.keys_differ one other earlier (first, was_kind other kinds.1 outgoing)
-              λ between after within. before between after (omega only (within, beyond)));
-      jumps_land = λ name from is_jump.
-          let (to, found) = shaped.jumps_land name from (was_jump name from is_jump) in
-          (to, still_lands from name to found);
-      loops_have_one_way_in = λ outer begin end name from to loop is_jump is_it.
-          shaped.loops_have_one_way_in outer begin end name from to (was_loop outer begin end loop)
-            (was_jump name from is_jump) (sym (same_label name to) ∙ is_it);
-      binds_once = λ name first second one other.
-          shaped.binds_once name first second (was_bound name first one)
-            (was_bound name second other);
-      loops_end = λ name begin is_it.
-          let (end, loop) = shaped.loops_end name begin (sym (same_loop name begin) ∙ is_it) in
-          (end, is_still_loop name begin end loop);
-      ends_once = λ name end is_it.
-          let (begin, loop, earlier, only) =
-            shaped.ends_once name end (sym (same_end name end) ∙ is_it) in
-          (begin, is_still_loop name begin end loop, earlier,
-            λ other also. only other (sym (same_end name other) ∙ also));
-      loops_nest = λ outer inner begin end inner_begin inner_end loop other.
-          shaped.loops_nest outer inner begin end inner_begin inner_end
-            (was_loop outer begin end loop) (was_loop inner inner_begin inner_end other);
-      jumps_stay_inside = λ name begin end from loop is_jump.
-          shaped.jumps_stay_inside name begin end from (was_loop name begin end loop)
-            (was_jump name from is_jump);
-      jumps_go_forward = λ name from to is_jump is_it.
-          shaped.jumps_go_forward name from to (was_jump name from is_jump)
-            (sym (same_label name to) ∙ is_it);
-      scopes_come_first = rw it.header.objects shaped.scopes_come_first;
-      are_aligned = rw it.header.objects shaped.are_aligned;
-    }
+  pub by_watching :
+      ((base : ℕ) (words : List ℕ) (junk : Junk) (m : Mem)
+        → Knows ((meaning old placement).enter base words junk) m
+          × Both
+              ((meaning old placement).enter base words junk)
+              ((meaning new placement).enter base words junk)
+              m)
+      → Watches
+      → meaning old placement ⊑ meaning new placement
+  unfolding ◌⊑◌
+  by_watching starts watches =
+      Trails-refines (meaning old placement) (meaning new placement) Alike (onward watches) _ refl
+        λ base words m _ junk _ _ fresh.
+          opens_now junk
+            (refl, fresh.bytes, (starts base words junk _).0, (starts base words junk m).1)

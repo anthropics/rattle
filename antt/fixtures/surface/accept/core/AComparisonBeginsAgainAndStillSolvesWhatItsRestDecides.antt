@@ -1,21 +1,44 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `g f ?p ?w ≟ g f u v` is unfolded for want of `p`, which the first field decides. The comparison then begins again.
--- The new attempt gives up at `w`, so both calls are unfolded once more, and the end of the second field decides `w`.
+-- The pattern says that `{G}` is `(a : ?A₀) × ?A₁ a`. Then
+-- `v : ?A₁ p.0`, for the pair's unseen variable `p`, and its use gives `?A₁ p.0 ≟ Vec ℕ p.0`. By η at a record type `p.0` is a variable of its
+-- own, so it has a position in that spine: `?A₁ := λ a. Vec ℕ a`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-record Two : Type 0 where
-  first : ℕ
-  rest : ℕ → ℕ
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
 
-abbrev g : ((ℕ → ℕ) → ℕ) → ℕ → ℕ → Two
-g f p w = record { first = p; rest = λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. w)))))))))))))))))))))))) }
+plus : ℕ → ℕ → ℕ
+plus a b = a
 
-k : (P : Two → Type 0) → (f : (ℕ → ℕ) → ℕ) → {p w r : ℕ} → P (g f p w) → Id ℕ r r → Id ℕ w w
-k P f x y = refl
+abbrev len : (n : ℕ) → Vec ℕ n → ℕ
+len n v = n
 
-t : (P : Two → Type 0) → (f : (ℕ → ℕ) → ℕ) → (u v : ℕ) → P (g f u v) → Id ℕ u u → ℕ
-t P f u v x y = let e = k P f x y in let same : Id ℕ v v = e in zero
+abbrev len₂ : (n m : ℕ) → Vec ℕ (plus n m) → ℕ
+len₂ n m v = n
+
+abbrev one : {G : Type 0} → (G → ℕ) → ℕ
+one f = zero
+
+abbrev two : ℕ
+two = one (λ (n, v). len n v)
+
+abbrev three : ℕ
+three = one (λ (n, m, v). len₂ n m v)
+
+abbrev nested : ℕ
+nested = one (λ ((a, b), c). plus b (len a c))
+
+abbrev a-let-pattern : ℕ
+a-let-pattern = one (λ q. let (n, v) = q in len n v)
+
+-- a projection that the author writes, at a blank that is applied to it
+abbrev pair : (B : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 → ℕ) → ℕ
+pair B f = zero
+
+abbrev written : ℕ
+written = pair _ (λ q b. len q.0 b)

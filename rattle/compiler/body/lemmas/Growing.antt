@@ -1,576 +1,266 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each step of a builder does to its places.
+-- How whole statements nest, with no fuel: what a body is made of, and induction over it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Internal.Placing use
-    HasEntry, HasPlaces, IsFlagged, IsListed, IsPlace, IsRoot, Leads, ListsNone, Placing, fresh,
-    place_at, placing
-from Rattle.body.specs.Storage use
-    Stored, all_from, has_its_flag, is_flagged, is_place, is_reached_by, is_root, same_step
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Storage use Stored, arms_fill, contents_fill, is_body, is_body_within, within
 from Rattle.body.types use
-    function-Declaration as Declaration, handle-Variable as Variable, place-Entry as Entry,
-    place-Place as Place, place-Step as Step
-from Rattle.types.types use table-Ty as Ty
-from RattleLanguage.Options use any
-from RattleLemmas.Proofs.Lists.Appending use get_elem?-push
-from RattleLemmas.Proofs.Tests use
-    and_of_both, eq_of_eqb, eqb_of_eq, ltb_of_lt, not-eqb_of_ne, or_of_neither
+    function-Node as Node, handle-Arm as Arm, handle-Body as Body, handle-Extent as Extent,
+    statement-Statement as Statement
+from RattleLemmas.Proofs.Tests use eq_of_eqb, eqb_of_eq, lt_of_ltb, ltb_of_lt, not-ltb_of_le
 from RattleLemmas.Tests use IsTrue
-from RattleLists.Cases use below_or_beyond, both_true, same_or_not, same_some, test_of
-from RattleLists.Elements use at_front, at_other, at_set, is_below, still_at
-from native.Bool use eqb
-from native.List use get_elem?, get_elem?-eq-get_or, length, length-append, length-set, set, take
-from std.Bool use Bool, false, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from RattleLists.Cases use below_or_beyond, same_some
+from RattleLists.Elements use is_below
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, false, true≢false, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
 from std.Option use Option, none as None, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  none_past : (entries : List A) (index : ℕ) (found : A)
-      → length entries ≤ index
-      → get_elem? entries index ≡ Some found
-      → ⊥
-  none_past entries index found past there = omega (is_below entries index {a = found} there)
+abbrev pub bodies_of : List Arm → (last : Body) → List Extent
+bodies_of [] last = [ last.field-0 ]
+bodies_of (first ∷ rest) last = first.body.field-0 ∷ bodies_of rest last
 
-  pub only_last : (entries : List A) (last : A) (index : ℕ) (found : A)
-      → length entries ≤ index
-      → get_elem? (entries ++ [ last ]) index ≡ Some found
-      → (index ≡ length entries) × (last ≡ found)
-  only_last entries last index found past there =
-      let at : index ≡ length entries =
-        omega (is_below (entries ++ [ last ]) index {a = found} there,
-          length-append entries [ last ]) in
-      (at,
-        same_some {a = last} {b = found} (sym (get_elem?-push entries last index (sym at)) ∙ there))
+-- The bodies directly inside a statement, in written order.
+abbrev pub contents : (arms : List Arm) → Statement → List Extent
+contents _ (Statement.Scope _ body) = [ body.field-0 ]
+contents _ (Statement.Block body) = [ body.field-0 ]
+contents _ (Statement.Loop body) = [ body.field-0 ]
+contents _ (Statement.Await _ body) = [ body.field-0 ]
+contents _ (Statement.Branch _ on_true on_false) = [ on_true.field-0, on_false.field-0 ]
+contents arms (Statement.Switch _ its last) = bodies_of (within arms its.field-0) last
+contents _ _ = []
 
-  all_from_each : (start : ℕ) (test : ℕ → A → Bool) (entries : List A)
-      → ((index : ℕ) (found : A)
-          → get_elem? entries index ≡ Some found
-          → IsTrue (test (index + start) found))
-      → IsTrue (all_from start test entries)
-  all_from_each _ _ [] _ = refl
-  all_from_each start test (first ∷ rest) each =
-      let here : 0 + start ≡ start = omega in
-      and_of_both (test start first) (all_from (start + 1) test rest)
-        (rw here at (each 0 first refl))
-        (all_from_each (start + 1) test rest λ index found there.
-          let further : suc index + start ≡ index + (start + 1) = omega in
-          rw further at (each (suc index) found there))
+-- The extents follow each other from `start` to `end`.
+abbrev pub Fill : (Extent → Type 0) → (start : ℕ) → List Extent → (end : ℕ) → Type 0
+Fill _ start [] end = start ≡ end
+Fill Holds start (first ∷ rest) end =
+    (first.start ≡ start) × Holds first × Fill Holds first.end rest end
 
-  pub all_of_each : (test : ℕ → A → Bool) (entries : List A)
-      → ((index : ℕ) (found : A) → get_elem? entries index ≡ Some found → IsTrue (test index found))
-      → IsTrue (all_from 0 test entries)
-  all_of_each test entries each =
-      all_from_each 0 test entries λ index found there.
-        let here : index + 0 ≡ index = omega in rw here (each index found there)
+abbrev pub AreForward : (Extent → Type 0) → Type 0
+AreForward Holds = (extent : Extent) → Holds extent → extent.start ≤ extent.end
 
-  none_below : (test : A → Bool) (count : ℕ) (entries : List A)
-      → ((index : ℕ) (found : A)
-          → index < count
-          → get_elem? entries index ≡ Some found
-          → test found ≡ false)
-      → any test (take count entries) ≡ false
-  none_below _ zero _ _ = refl
-  none_below _ (suc _) [] _ = refl
-  none_below test (suc count) (first ∷ rest) each =
-      or_of_neither (test first) (any test (take count rest)) (each 0 first omega refl)
-        (none_below test count rest λ index found below. each (suc index) found omega)
+mod _ (Holds : Extent → Type 0) (forward : AreForward Holds) where
+  pub Fill-le :
+      (start : ℕ) (extents : List Extent) (end : ℕ) → Fill Holds start extents end → start ≤ end
+  Fill-le _ [] _ same = omega
+  Fill-le _ (first ∷ rest) end (starts, holds, later) =
+      omega (forward first holds, Fill-le first.end rest end later)
 
--- The parts of `is_built` that speak of places
+  pub Fill-map : (Follows : Extent → Type 0) (low start : ℕ) (extents : List Extent) (end : ℕ)
+      → ((extent : Extent) → low ≤ extent.start → extent.end ≤ end → Holds extent → Follows extent)
+      → low ≤ start
+      → Fill Holds start extents end
+      → Fill Follows start extents end
+  Fill-map _ _ _ [] _ _ _ same = same
+  Fill-map Follows low start (first ∷ rest) end each above (starts, holds, later) = (starts,
+      each first omega (Fill-le first.end rest end later) holds,
+      Fill-map Follows low first.end rest end each (omega (forward first holds)) later)
 
-mod _ (it : Stored) (has : HasPlaces (placing it)) where
-  place_passes :
-      (place : ℕ) (root : Variable) (ty : Ty) (from : Option (Place × Step))
-      (last_child earlier_sibling : Option Place) (flag : Option ℕ)
-      → IsPlace (placing it) place root ty from
-      → IsTrue (
-          is_place it place (record {
-            root = root;
-            ty = ty;
-            from = from;
-            last_child = last_child;
-            earlier_sibling = earlier_sibling;
-            flag = flag;
-          }))
-  place_passes place root ty None _ _ _ is =
-      rw (is.is_root, is.is_declared, is.has_type, eqb_of_eq place place refl)
-        (eqb_of_eq ty.index ty.index refl)
-  place_passes place root _ (Some (parent, step)) _ _ _ is =
-      rw (ltb_of_lt parent.field-0 place is.is_later, is.has_parent, is.same_root,
-        eqb_of_eq root.field-0 root.field-0 refl,
-        none_below (is_reached_by parent step) place it.places is.is_first)
-
-  pub places_pass : IsTrue (all_from 0 (is_place it) it.places)
-  places_pass = all_of_each (is_place it) it.places λ place entry there.
-      place_passes place entry.root entry.ty entry.from entry.last_child entry.earlier_sibling
-        entry.flag (has.places place entry there)
-
-  pub roots_pass : IsTrue (all_from 0 (is_root it) it.roots)
-  roots_pass = all_of_each (is_root it) it.roots λ variable place there.
-      let (entry, found, (root, from)) = has.roots variable place there in
-      rw (found, from, eqb_of_eq entry.root.field-0 variable root)
-
-  pub flags_pass : IsTrue (all_from 0 (has_its_flag it) it.places)
-  flags_pass =
-      all_of_each (has_its_flag it) it.places
-        λ place entry there. by_flag place entry there entry.flag refl
-    where
-      by_flag : (place : ℕ) (entry : Entry)
-          → get_elem? it.places place ≡ Some entry
-          → (flag : Option ℕ) → entry.flag ≡ flag
-          → IsTrue (has_its_flag it place entry)
-      by_flag _ _ _ None is = rw is
-      by_flag place entry there (Some flag) is =
-          rw (is, has.flags place entry flag there is) (eqb_of_eq place place refl)
-
-  pub flagged_pass : IsTrue (all_from 0 (is_flagged it) it.flagged)
-  flagged_pass = all_of_each (is_flagged it) it.flagged λ flag place there.
-      let (_, found, its) = has.flagged flag place there in
-      rw (found, its) (eqb_of_eq flag flag refl)
-
--- Growing
-
-abbrev IsPushedBefore : List Entry → (first later : Option Place) → Type 0
-IsPushedBefore places first later =
-    (place : Place) × (first ≡ Some place)
-    × HasEntry places place.field-0 λ entry. entry.earlier_sibling ≡ later
-
--- An entry keeps all but its last child, and a flag that it lacked.
-record IsKept (places : List Entry) (old new : Entry) : Type 0 where
-  root : new.root ≡ old.root
-  ty : new.ty ≡ old.ty
-  from : new.from ≡ old.from
-  earlier_sibling : new.earlier_sibling ≡ old.earlier_sibling
-  last_child :
-      (new.last_child ≡ old.last_child) ⊎ IsPushedBefore places new.last_child old.last_child
-  flag : (flag : ℕ) → old.flag ≡ Some flag → new.flag ≡ Some flag
-
-kept_whole : (places : List Entry) (entry : Entry) → IsKept places entry entry
-kept_whole _ _ = record {
-  root = refl;
-  ty = refl;
-  from = refl;
-  earlier_sibling = refl;
-  last_child = inl refl;
-  flag = λ _ same. same;
-}
-
-abbrev AreKept : (old new : List Entry) → Type 0
-AreKept old new =
-    (place : ℕ) (entry : Entry)
-    → get_elem? old place ≡ Some entry
-    → HasEntry new place (IsKept new entry)
-
-abbrev Stay : {A : Type 0} (old new : List A) → Type 0
-Stay {A} old new =
-    (index : ℕ) (found : A) → get_elem? old index ≡ Some found → get_elem? new index ≡ Some found
-
-record Grows (old new : Placing) : Type 0 where
-  places : AreKept old.places new.places
-  roots : Stay old.roots new.roots
-  flagged : Stay old.flagged new.flagged
-  declarations : (variable : ℕ) (declared : Declaration)
-      → get_elem? old.declarations variable ≡ Some declared
-      → (now : Declaration) × (get_elem? new.declarations variable ≡ Some now)
-        × (now.ty ≡ declared.ty)
-  root_count : length new.roots ≡ length new.declarations
-  new_place : (place : ℕ) (entry : Entry)
-      → length old.places ≤ place
-      → get_elem? new.places place ≡ Some entry
-      → IsPlace new place entry.root entry.ty entry.from
-  new_root : (variable : ℕ) (place : Place)
-      → length old.roots ≤ variable
-      → get_elem? new.roots variable ≡ Some place
-      → IsRoot new variable place
-  new_flag : (place : ℕ) (entry : Entry) (flag : ℕ)
-      → get_elem? new.places place ≡ Some entry
-      → entry.flag ≡ Some flag
-      → HasEntry old.places place (λ was. was.flag ≡ Some flag)
-        ⊎ (get_elem? new.flagged flag ≡ Some (place_at place))
-  new_flagged : (flag : ℕ) (place : Place)
-      → length old.flagged ≤ flag
-      → get_elem? new.flagged flag ≡ Some place
-      → IsFlagged new flag place
-
-mod _ (old new : List Entry) (kept : AreKept old new) where
-  still_leads : (steps : ℕ) (next : Option Place) (place : ℕ)
-      → Leads old steps next place
-      → Leads new steps next place
-  still_leads zero _ _ here = here
-  still_leads (suc _) None _ never = never
-  still_leads (suc steps) (Some next) place (entry, found, later) =
-      let (now, there, is) = kept next.field-0 entry found in
-      (now, there,
-        subst (λ it. Leads new steps it place) (sym is.earlier_sibling)
-          (still_leads steps entry.earlier_sibling place later))
-
-  still_listed : (was now : Entry) (place : ℕ)
-      → IsKept new was now
-      → IsListed old was.last_child place
-      → IsListed new now.last_child place
-  still_listed was now place is (steps, leads) =
-      let later = still_leads steps was.last_child place leads in
-      elim is.last_child [
-        | inl same ↦ (steps, subst (λ it. Leads new steps it place) (sym same) later)
-        | inr (first, is_first, (entry, found, earlier)) ↦ (suc steps,
-            subst (λ it. Leads new (suc steps) it place) (sym is_first)
-              (entry, found, subst (λ it. Leads new steps it place) (sym earlier) later))
+  pub Fill-find : (point start : ℕ) (extents : List Extent) (end : ℕ)
+      → start ≤ point
+      → point < end
+      → Fill Holds start extents end
+      → (extent : Extent) × Holds extent
+        × (extent.start ≤ point)
+        × (point < extent.end)
+        × (extent.end ≤ end)
+  Fill-find _ _ [] _ above below same = absurd omega
+  Fill-find point start (first ∷ rest) end above below (starts, holds, later) =
+      elim (below_or_beyond point first.end) [
+        | inl inside ↦ (first, holds, omega, inside, Fill-le first.end rest end later)
+        | inr past ↦ Fill-find point first.end rest end past below later
       ]
 
-  was_there : (place : ℕ) (entry : Entry)
-      → place < length old
-      → get_elem? new place ≡ Some entry
-      → HasEntry old place λ was. IsKept new was entry
-  was_there place entry inside found =
-      let was = get_elem?-eq-get_or old entry {n = place} inside in
-      let (now, there, is) = kept place _ was in
-      (_, was, subst (IsKept new _) (same_some {a = now} {b = entry} (sym there ∙ found)) is)
+mod _ (it : Stored) where
+  mod _ (test : Extent → Bool) where
+    abbrev Passes : Extent → Type 0
+    Passes extent = IsTrue (test extent)
 
-mod _ (old new : Placing) (grows : Grows old new) where
-  place_stays : (place : ℕ) (root : Variable) (ty : Ty) (from : Option (Place × Step))
-      → place < length old.places
-      → IsPlace old place root ty from
-      → IsPlace new place root ty from
-  place_stays place root _ None _ is =
-      let (now, there, same) = grows.declarations root.field-0 is.declared is.is_declared in
+    arms_are_filled : (start end : ℕ) (arms : List Arm) (last : Body)
+        → IsTrue (arms_fill it test start arms last && eqb last.field-0.end end)
+          ↔ Fill Passes start (bodies_of arms last) end
+    arms_are_filled start end [] last = (λ passes. grind, λ fills. grind)
+    arms_are_filled start end (first ∷ rest) last =
+        let later = arms_are_filled first.body.field-0.end end rest last in
+        (λ passes. (grind, grind_qf, later.0 grind_qf),
+          λ fills. let others = later.1 fills.2 in grind)
+
+    pub contents_are_filled : (start end : ℕ) (statement : Statement)
+        → IsTrue (contents_fill it test start end statement)
+          ↔ Fill (λ extent. IsTrue (test extent)) start (contents it.arms statement) end
+    contents_are_filled start end (Statement.Scope _ body) = arms_are_filled start end [] body
+    contents_are_filled start end (Statement.Block body) = arms_are_filled start end [] body
+    contents_are_filled start end (Statement.Loop body) = arms_are_filled start end [] body
+    contents_are_filled start end (Statement.Await _ body) = arms_are_filled start end [] body
+    contents_are_filled start end (Statement.Branch _ on_true on_false) =
+        arms_are_filled start end
+          [ record { keys = record { start = 0; end = 0 }; body = on_true } ] on_false
+    contents_are_filled start end (Statement.Switch _ arms last) =
+        arms_are_filled start end (within it.arms arms.field-0) last
+    contents_are_filled start end _ = (eq_of_eqb start end, eqb_of_eq start end)
+
+  -- The extent begins with this statement, and its contents and the rest of the extent are as said.
+  pub record Begins (Holds : Extent → Type 0) (extent : Extent) (node : Node) : Type 0 where
+    pub is_there : get_elem? it.nodes extent.start ≡ Some node
+    pub moves_on : extent.start < node.end.field-0
+    pub inside : Fill Holds (extent.start + 1) (contents it.arms node.statement) node.end.field-0
+    pub rest : Holds (record extent { start = node.end.field-0 })
+
+  pub Begins-map : (Holds Follows : Extent → Type 0) (extent : Extent) (node : Node)
+      → AreForward Holds
+      → ((part : Extent)
+          → extent.start < part.start
+          → part.end ≤ extent.end
+          → Holds part
+          → Follows part)
+      → Begins Holds extent node
+      → Begins Follows extent node
+  Begins-map Holds Follows extent node forward each begins =
+      let rest = record extent { start = node.end.field-0 } in
+      let ends_inside : node.end.field-0 ≤ extent.end = forward rest begins.rest in
       record {
-        is_root = grows.roots root.field-0 (place_at place) is.is_root;
-        declared = now;
-        is_declared = there;
-        has_type = same ∙ is.has_type;
-      }
-  place_stays place _ _ (Some (parent, step)) inside is =
-      let (now, there, kept) = grows.places parent.field-0 is.above is.has_parent in
-      record {
-        is_later = is.is_later;
-        above = now;
-        has_parent = there;
-        same_root = kept.root ∙ is.same_root;
-        is_listed =
-            still_listed old.places new.places grows.places is.above now place kept is.is_listed;
-        is_first = λ earlier other below found.
-            let (was, also, same) =
-              was_there old.places new.places grows.places earlier other omega found in
-            rw same.from (is.is_first earlier was below also);
+        is_there = begins.is_there;
+        moves_on = begins.moves_on;
+        inside =
+            Fill-map Holds forward Follows (extent.start + 1) (extent.start + 1)
+              (contents it.arms node.statement) node.end.field-0
+              (λ part above below. each part omega omega) omega begins.inside;
+        rest = each rest begins.moves_on omega begins.rest;
       }
 
-  was_among : {A : Type 0} (before after : List A) (index : ℕ) (found : A)
-      → Stay before after
-      → index < length before
-      → get_elem? after index ≡ Some found
-      → get_elem? before index ≡ Some found
-  was_among before after index found stay inside there =
-      let was = get_elem?-eq-get_or before found {n = index} inside in
-      was ∙ sym (stay index _ was) ∙ there
+  abbrev IsWithin : (fuel : ℕ) → Extent → Type 0
+  IsWithin fuel extent = IsTrue (is_body_within it fuel extent)
 
-  places_grow : HasPlaces old → HasPlaces new
-  places_grow has = record {
-    places = λ place entry found. elim (below_or_beyond place (length old.places)) [
-      | inr past ↦ grows.new_place place entry past found
-      | inl inside ↦
-          let (was, also, same) =
-            was_there old.places new.places grows.places place entry inside found in
-          rw (same.root, same.ty, same.from)
-            (place_stays place was.root was.ty was.from inside (has.places place was also))
-    ];
-    roots = λ variable place found. elim (below_or_beyond variable (length old.roots)) [
-      | inr past ↦ grows.new_root variable place past found
-      | inl inside ↦
-          let (was, also, (root, from)) =
-            has.roots variable place
-              (was_among old.roots new.roots variable place grows.roots inside found) in
-          let (now, there, same) = grows.places place.field-0 was also in
-          (now, there, (ap (λ (it : Variable). it.field-0) same.root ∙ root, same.from ∙ from))
-    ];
-    root_count = grows.root_count;
-    flags = λ place entry flag found is. elim (grows.new_flag place entry flag found is) [
-      | inl (was, also, its) ↦
-          grows.flagged flag (place_at place) (has.flags place was flag also its)
-      | inr there ↦ there
-    ];
-    flagged = λ flag place found. elim (below_or_beyond flag (length old.flagged)) [
-      | inr past ↦ grows.new_flagged flag place past found
-      | inl inside ↦
-          let (was, also, its) =
-            has.flagged flag place
-              (was_among old.flagged new.flagged flag place grows.flagged inside found) in
-          let (now, there, same) = grows.places place.field-0 was also in
-          (now, there, same.flag flag its)
-    ];
-  }
-
-pub no_places : HasPlaces (record { declarations = []; places = []; roots = []; flagged = [] })
-no_places = record {
-  places = λ _ _ found. absurd cc;
-  roots = λ _ _ found. absurd cc;
-  root_count = refl;
-  flags = λ _ _ _ found _. absurd cc;
-  flagged = λ _ _ found. absurd cc;
-}
-
--- A flag in a list that got one more entry, which has none.
-flag_was_there : (places : List Entry) (last : Entry) (place : ℕ) (entry : Entry) (flag : ℕ)
-    → last.flag ≡ None
-    → get_elem? (places ++ [ last ]) place ≡ Some entry
-    → entry.flag ≡ Some flag
-    → HasEntry places place λ was. was.flag ≡ Some flag
-flag_was_there places last place entry flag none found is =
-    elim (below_or_beyond place (length places)) [
-      | inl inside ↦ (entry, sym (at_front places [ last ] place inside) ∙ found, is)
-      | inr past ↦ let (_, same) = only_last places last place entry past found in absurd cc
-    ]
-
-mod _ (old : Placing) (has : HasPlaces old) where
-  -- `declare`
-  pub variable_is_added : (declared : Declaration)
-      → let root : Variable = record { field-0 = length old.roots } in
-        HasPlaces (record old {
-          declarations = old.declarations ++ [ declared ];
-          places = old.places ++ [ fresh root declared.ty None None ];
-          roots = old.roots ++ [ place_at (length old.places) ];
-        })
-  variable_is_added declared =
-      let root : Variable = record { field-0 = length old.roots } in
-      let entry = fresh root declared.ty None None in
-      let place = place_at (length old.places) in
-      let new = record old {
-        declarations = old.declarations ++ [ declared ];
-        places = old.places ++ [ entry ];
-        roots = old.roots ++ [ place ];
-      } in
-      places_grow old new
-        (record {
-          places = λ at was found.
-              (was, still_at old.places [ entry ] at {a = was} found, kept_whole new.places was);
-          roots = λ i' x'. still_at old.roots [ place ] i' {a = x'};
-          flagged = λ _ _ found. found;
-          declarations = λ at was found.
-              (was, still_at old.declarations [ declared ] at {a = was} found, refl);
-          root_count = omega (has.root_count, length-append old.roots [ place ],
-              length-append old.declarations [ declared ]);
-          new_place = λ at its past found.
-              let (index, same) = only_last old.places entry at its past found in
-              rw (index, ← same)
-                (record {
-                  is_root = get_elem?-push old.roots place root.field-0 refl;
-                  declared = declared;
-                  is_declared =
-                      get_elem?-push old.declarations declared root.field-0 (sym has.root_count);
-                  has_type = refl;
-                });
-          new_root = λ at its past found.
-              let (index, same) = only_last old.roots place at its past found in
-              subst (IsRoot new at) same
-                (entry, get_elem?-push old.places entry place.field-0 refl, (sym index, refl));
-          new_flag = λ at its flag found is.
-              inl (flag_was_there old.places entry at its flag refl found is);
-          new_flagged = λ at its past found. absurd (none_past old.flagged at its past found);
-        })
-        has
-
-  pub flag_is_added : (place : Place) (was : Entry)
-      → get_elem? old.places place.field-0 ≡ Some was
-      → was.flag ≡ None
-      → HasPlaces (record old {
-        places = set old.places place.field-0 (record was { flag = Some (length old.flagged) });
-        flagged = old.flagged ++ [ place ];
-      })
-  flag_is_added place was there none =
-      let flag = length old.flagged in
-      let now = record was { flag = Some flag } in
-      let new = record old {
-        places = set old.places place.field-0 now;
-        flagged = old.flagged ++ [ place ];
-      } in
-      let is_set =
-        at_set old.places place.field-0 now (is_below old.places place.field-0 {a = was} there) in
-      places_grow old new
-        (record {
-          places = λ at its found. elim (same_or_not at place.field-0) [
-            | inl here ↦
-                let same = same_some {a = was} {b = its} (sym there ∙ rw here at found) in
-                (now, rw here is_set,
-                  subst (λ it. IsKept new.places it now) same
-                    (record {
-                      root = refl;
-                      ty = refl;
-                      from = refl;
-                      earlier_sibling = refl;
-                      last_child = inl refl;
-                      flag = λ _ some. absurd cc;
-                    }))
-            | inr apart ↦ (its, at_other old.places place.field-0 at now apart ∙ found,
-                kept_whole new.places its)
-          ];
-          roots = λ _ _ found. found;
-          flagged = λ i' x'. still_at old.flagged [ place ] i' {a = x'};
-          declarations = λ _ its found. (its, found, refl);
-          root_count = has.root_count;
-          new_place = λ at its past found.
-              absurd (
-                none_past new.places at its (omega (length-set old.places place.field-0 now))
-                  found);
-          new_root = λ at its past found. absurd (none_past old.roots at its past found);
-          new_flag = λ at its other found is. elim (same_or_not at place.field-0) [
-            | inl here ↦
-                let same = same_some {a = now} {b = its} (sym is_set ∙ rw here at found) in
-                let number : flag ≡ other =
-                  same_some {a = flag} {b = other} (ap (λ (it : Entry). it.flag) same ∙ is) in
-                inr (rw here (get_elem?-push old.flagged place other number))
-            | inr apart ↦
-                inl (its, sym (at_other old.places place.field-0 at now apart) ∙ found, is)
-          ];
-          new_flagged = λ at its past found.
-              let (index, same) = only_last old.flagged place at its past found in
-              subst (IsFlagged new at) same (now, is_set, ap Some (sym index));
-        })
-        has
-
-  -- A place that is one step from its parent is among the parent's children.
-  none_is_reached : (parent : Place) (above : Entry) (step : Step)
-      → get_elem? old.places parent.field-0 ≡ Some above
-      → ListsNone old.places above.last_child parent step
-      → (place : ℕ) (entry : Entry) → get_elem? old.places place ≡ Some entry
-      → is_reached_by parent step entry ≡ false
-  none_is_reached parent above step there none place entry found =
-      by_origin entry.from refl (has.places place entry found)
+  first_within : (fuel : ℕ) (extent : Extent)
+      → IsWithin (suc fuel) extent
+      → (extent.start ≡ extent.end) ⊎ ((node : Node) × Begins (IsWithin fuel) extent node)
+  first_within fuel extent passes = elim (below_or_beyond extent.start extent.end) [
+    | inr past ↦ inl (eq_of_eqb _ _ (rw (not-ltb_of_le extent.start extent.end past) at passes))
+    | inl before ↦ inr (by_entry _ refl (rw (ltb_of_lt extent.start extent.end before) at passes))
+  ]
     where
-      by_origin : (from : Option (Place × Step))
-          → entry.from ≡ from
-          → IsPlace old place entry.root entry.ty from
-          → is_reached_by parent step entry ≡ false
-      by_origin None is _ = rw is
-      by_origin (Some (its_parent, its_step)) is child =
-          elim (same_or_not parent.field-0 its_parent.field-0) [
-            | inr apart ↦ rw (is, not-eqb_of_ne parent.field-0 its_parent.field-0 apart)
-            | inl here ↦
-                let same =
-                  same_some {a = child.above} {b = above}
-                    (sym child.has_parent ∙ rw here at there) in
-                none place entry found (
-                  subst (λ (it : Entry). IsListed old.places it.last_child place) same
-                    child.is_listed)
-          ]
+      by_entry : (entry : Option Node)
+          → get_elem? it.nodes extent.start ≡ entry
+          → IsTrue (elim entry [
+            | Some node ↦
+                ltb extent.start node.end.field-0
+                && contents_fill it
+                    (is_body_within it fuel)
+                    (extent.start + 1)
+                    node.end.field-0 node.statement
+                && is_body_within it fuel (record extent { start = node.end.field-0 })
+            | None ↦ false
+          ])
+          → (node : Node) × Begins (IsWithin fuel) extent node
+      by_entry None _ never = absurd (true≢false (sym never))
+      by_entry (Some node) found holds = (node,
+          record {
+            is_there = found;
+            moves_on = lt_of_ltb extent.start node.end.field-0 grind_qf;
+            inside =
+                (contents_are_filled (is_body_within it fuel) (extent.start + 1) node.end.field-0
+                    node.statement).0
+                  grind_qf;
+            rest = grind_qf;
+          })
 
-  -- `intern`
-  pub child_is_added : (parent : Place) (above : Entry) (step : Step) (ty : Ty)
-      → get_elem? old.places parent.field-0 ≡ Some above
-      → ListsNone old.places above.last_child parent step
-      → HasPlaces (record old {
-        places =
-            set
-              (old.places ++ [ fresh above.root ty (Some (parent, step)) above.last_child ])
-              parent.field-0
-              (record above { last_child = Some (place_at (length old.places)) });
-      })
-  child_is_added parent above step ty there none =
-      let place = place_at (length old.places) in
-      let entry = fresh above.root ty (Some (parent, step)) above.last_child in
-      let longer = old.places ++ [ entry ] in
-      let now = record above { last_child = Some place } in
-      let new = record old { places = set longer parent.field-0 now } in
-      let inside = is_below old.places parent.field-0 {a = above} there in
-      let is_set = at_set longer parent.field-0 now (omega (length-append old.places [ entry ])) in
-      let is_pushed : get_elem? new.places place.field-0 ≡ Some entry =
-        at_other longer parent.field-0 place.field-0 now omega
-        ∙ get_elem?-push old.places entry place.field-0 refl in
-      let kept : AreKept old.places new.places = λ at its found.
-        elim (same_or_not at parent.field-0) [
-          | inl here ↦
-              let same = same_some {a = above} {b = its} (sym there ∙ rw here at found) in
-              (now, rw here is_set,
-                subst (λ it. IsKept new.places it now) same
-                  (record {
-                    root = refl;
-                    ty = refl;
-                    from = refl;
-                    earlier_sibling = refl;
-                    last_child = inr (place, refl, (entry, is_pushed, refl));
-                    flag = λ _ some. some;
-                  }))
-          | inr apart ↦ (its,
-              at_other longer parent.field-0 at now apart
-                ∙ still_at old.places [ entry ] at {a = its} found,
-              kept_whole new.places its)
-        ] in
-      places_grow old new
-        (record {
-          places = kept;
-          roots = λ _ _ found. found;
-          flagged = λ _ _ found. found;
-          declarations = λ _ its found. (its, found, refl);
-          root_count = has.root_count;
-          new_place = λ at its past found.
-              let (index, same) =
-                only_last old.places entry at its past
-                  (sym (at_other longer parent.field-0 at now omega) ∙ found) in
-              rw (index, ← same)
-                (record {
-                  is_later = inside;
-                  above = now;
-                  has_parent = is_set;
-                  same_root = refl;
-                  is_listed = (0, refl);
-                  is_first = λ earlier other below also.
-                      let (was, was_found, is) =
-                        was_there old.places new.places kept earlier other below also in
-                      rw is.from
-                        (none_is_reached parent above step there none earlier was was_found);
-                });
-          new_root = λ at its past found. absurd (none_past old.roots at its past found);
-          new_flag = λ at its flag found is. inl (elim (same_or_not at parent.field-0) [
-            | inl here ↦
-                let same = same_some {a = now} {b = its} (sym is_set ∙ rw here at found) in
-                (above, rw here there, ap (λ (it : Entry). it.flag) same ∙ is)
-            | inr apart ↦
-                flag_was_there old.places entry at its flag refl
-                  (sym (at_other longer parent.field-0 at now apart) ∙ found) is
-          ]);
-          new_flagged = λ at its past found. absurd (none_past old.flagged at its past found);
-        })
-        has
+  within_is_forward : (fuel : ℕ) → AreForward (IsWithin fuel)
+  within_is_forward zero _ never = absurd (true≢false (sym never))
+  within_is_forward (suc fuel) extent passes =
+      let later = within_is_forward fuel in
+      elim (first_within fuel extent passes) [
+        | inl same ↦ omega
+        | inr (node, begins) ↦
+            omega (begins.moves_on, later (record extent { start = node.end.field-0 }) begins.rest)
+      ]
 
--- `find`
+  within_from_first : (fuel : ℕ) (extent : Extent) (node : Node)
+      → Begins (IsWithin fuel) extent node
+      → IsWithin (suc fuel) extent
+  within_from_first fuel extent node begins =
+      let before : extent.start < extent.end = omega (begins.moves_on,
+        within_is_forward fuel (record extent { start = node.end.field-0 }) begins.rest) in
+      rw (ltb_of_lt extent.start extent.end before, begins.is_there,
+          ltb_of_lt extent.start node.end.field-0 begins.moves_on,
+          (contents_are_filled (is_body_within it fuel) (extent.start + 1) node.end.field-0
+              node.statement).1
+            begins.inside)
+        begins.rest
 
-steps_are_same : (a b : Step) → IsTrue (same_step a b) → a ≡ b
-steps_are_same Step.Deref Step.Deref _ = refl
-steps_are_same (Step.Field _) (Step.Field _) same = grind_qf
-steps_are_same (Step.Payload _ _) (Step.Payload _ _) same = grind_qf
-steps_are_same (Step.Element _) (Step.Element _) same = grind_qf
-steps_are_same _ _ never = absurd cc
+  within_if_empty :
+      (fuel : ℕ) (extent : Extent) → extent.start ≡ extent.end → IsWithin (suc fuel) extent
+  within_if_empty fuel extent same =
+      rw (not-ltb_of_le extent.start extent.end omega) (eqb_of_eq extent.start extent.end same)
 
-other_origin : (parent : Place) (step : Step) (entry : Entry) (from : Option (Place × Step))
-    → entry.from ≡ from
-    → from ≢ Some (parent, step)
-    → is_reached_by parent step entry ≡ false
-other_origin _ _ _ None is _ = rw is
-other_origin parent step _ (Some (its_parent, its_step)) is differs =
-    elim (test_of (eqb parent.field-0 its_parent.field-0 && same_step step its_step)) [
-      | inr apart ↦ rw is apart
-      | inl both ↦
-          let (parents, steps) = both_true _ _ both in
-          let number = eq_of_eqb parent.field-0 its_parent.field-0 parents in
-          let same : parent ≡ its_parent = λ i. record { field-0 = number i } in
-          absurd (differs (rw (same, steps_are_same step its_step steps)))
-    ]
+  -- Any fuel will do that is more than the points that are left.
+  enough_fuel : (fuel other : ℕ) (extent : Extent)
+      → length it.nodes - extent.start < other
+      → IsWithin fuel extent
+      → IsWithin other extent
+  enough_fuel zero _ _ _ never = absurd (true≢false (sym never))
+  enough_fuel (suc _) zero _ enough _ = absurd omega
+  enough_fuel (suc fuel) (suc other) extent enough passes =
+      let later = enough_fuel fuel other in
+      elim (first_within fuel extent passes) [
+        | inl same ↦ within_if_empty other extent same
+        | inr (node, begins) ↦
+            let inside = is_below it.nodes extent.start {a = node} begins.is_there in
+            within_from_first other extent node (
+              Begins-map (IsWithin fuel) (IsWithin other) extent node (within_is_forward fuel)
+                (λ part above _. later part omega) begins)
+      ]
 
-mod _ (places : List Entry) (parent : Place) (step : Step) where
-  pub none_lists_none : ListsNone places None parent step
-  none_lists_none _ _ _ (zero, never) = absurd cc
-  none_lists_none _ _ _ (suc _, never) = absurd never
+  abbrev pub IsBody : Extent → Type 0
+  IsBody extent = IsTrue (is_body it extent)
 
-  pub one_more_lists_none : (child : Place) (entry : Entry)
-      → get_elem? places child.field-0 ≡ Some entry
-      → entry.from ≢ Some (parent, step)
-      → ListsNone places entry.earlier_sibling parent step
-      → ListsNone places (Some child) parent step
-  one_more_lists_none child entry there differs _ place its found (zero, here) =
-      let is_here : child ≡ place_at place = same_some here in
-      rw (same_some {a = its} {b = entry} (sym found ∙ rw is_here at there))
-        (other_origin parent step entry entry.from refl differs)
-  one_more_lists_none _ entry there _ earlier place its found (suc steps, (also, again, leads)) =
-      earlier place its found
-        (steps, rw (same_some {a = also} {b = entry} (sym again ∙ there)) at leads)
+  pub body_is_forward : AreForward IsBody
+  body_is_forward = within_is_forward (suc (length it.nodes))
+
+  pub empty_is_body : (extent : Extent) → extent.start ≡ extent.end → IsBody extent
+  empty_is_body = within_if_empty (length it.nodes)
+
+  pub body_from_first : (extent : Extent) (node : Node) → Begins IsBody extent node → IsBody extent
+  body_from_first extent node begins =
+      let fuel = suc (length it.nodes) in
+      enough_fuel (suc fuel) fuel extent omega (within_from_first fuel extent node begins)
+
+  pub first_of_body : (extent : Extent) (node : Node)
+      → IsBody extent
+      → extent.start < extent.end
+      → get_elem? it.nodes extent.start ≡ Some node
+      → Begins IsBody extent node
+  first_of_body extent node holds before found =
+      let fuel = length it.nodes in
+      elim (first_within fuel extent holds) [
+        | inl same ↦ absurd omega
+        | inr (its, begins) ↦
+            subst (Begins IsBody extent)
+              (same_some {a = its} {b = node} (sym begins.is_there ∙ found))
+              (Begins-map (IsWithin fuel) IsBody extent its (within_is_forward fuel)
+                (λ part _ _. enough_fuel fuel (suc fuel) part omega) begins)
+      ]
+
+  mod _ (Claim : Extent → Type 0)
+      (if_empty : (extent : Extent) → extent.start ≡ extent.end → Claim extent)
+      (if_begun : (extent : Extent) (node : Node)
+        → Begins (λ part. IsBody part × Claim part) extent node
+        → Claim extent) where
+    claim_within :
+        (fuel : ℕ) (extent : Extent) → IsWithin fuel extent → IsBody extent × Claim extent
+    claim_within zero _ never = absurd (true≢false (sym never))
+    claim_within (suc fuel) extent passes =
+        let later = claim_within fuel in
+        (enough_fuel (suc fuel) (suc (length it.nodes)) extent omega passes,
+          elim (first_within fuel extent passes) [
+            | inl same ↦ if_empty extent same
+            | inr (node, begins) ↦ if_begun extent node (
+                Begins-map (IsWithin fuel) (λ part. IsBody part × Claim part) extent node
+                  (within_is_forward fuel) (λ part _ _. later part) begins)
+          ])
+
+    pub by_nesting : (extent : Extent) → IsBody extent → Claim extent
+    by_nesting extent holds = (claim_within (suc (length it.nodes)) extent holds).1

@@ -1,19 +1,22 @@
 -- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": with no symbol assumed T is a neutral type, and coe along it is stuck (no regularity).
--- twin: accept/sealed/AReferenceLookedThroughOutsideItsSymbolComputesUnderIt.core.antt; its `row`; broken: the hypothesis Υ υT
+-- docs/kernel/sealed.md, "A reference to a sealed constant": the end of a line through a stuck reference is the stuck reference, not its term.
+-- Twin of accept/sealed/AStuckReferenceUnderADimension.core.antt.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υT
+symbol υf
 
-δT : Type 0
-δT = ℕ
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-claim : (x : T) → (P : T → Type 0) → P (coe 0 1 (i. T) x) → P x
-claim = λ x P p. p
+line : Path ℕ (f zero) (f zero)
+line = ⟨i⟩ f zero
+
+claim : (P : ℕ → Type 0) → P (line @ 0) → P (suc (suc zero))
+claim = λ P x. x

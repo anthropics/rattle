@@ -1,336 +1,338 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The laws of constructors: each is injective in the fields whose types name no earlier one, and two are apart.
-//! Equal record values have equal fields. A use of a law is an equation, whose proof is read when the goal's proof takes it.
+//! The means, in order, and the proofs that are tried once the sides are joined.
+//!
+//! Computing is what costs, so the equations as written come first, then all on small shares of steps, then what the goal needs,
+//! then all on whole shares. What may change the way of a proof that these find comes after them.
 
-use super::graph::{Id, Met, Place, Shape};
-use super::proof::Proof;
-use super::shares::Bound;
-use super::{By, Cc, Equation};
-use antt_values::{ConId, Map, Node, Set, Tm, Val, View};
+use super::classes::{Classes, Why};
+use super::proof::{Manner, Proof};
+use super::{By, Cc};
+use antt_values::{Node, Set, Tm, Val};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Law {
-    /// the field of this number
-    Injective(u32),
+/// The steps for the proofs without one or another equation.
+const FOR_OTHER_PROOFS: u64 = 1_000_000;
+
+/// The proofs from one set of equations, in the order in which they are tried.
+pub const MANNERS: [Manner; 8] = {
+    const fn manner(by_parts: bool, at_once: bool, from_the_end: bool, carries: bool) -> Manner {
+        Manner {
+            by_parts,
+            at_once,
+            from_the_end,
+            compares: false,
+            carries,
+        }
+    }
+    [
+        manner(false, true, false, false),
+        manner(true, true, false, false),
+        manner(false, false, false, false),
+        manner(true, false, false, false),
+        manner(false, false, true, false),
+        manner(true, false, true, false),
+        manner(false, false, false, true),
+        manner(true, false, false, true),
+    ]
+};
+
+pub enum Came {
+    Proof(Proof),
     Apart,
-    EqualFields(u32),
-}
-
-/// Why nothing was concluded, or not of a field.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Not {
-    PathConstructor,
-    Dependent(u32),
-    IllTyped,
-    OpenEntry,
-}
-
-#[derive(Clone, Default)]
-pub struct Laws {
-    pub on: bool,
-    pub of_records: bool,
-    /// the uses that were found
-    uses: Map<([Id; 2], Law), u32>,
-    /// pairs from which nothing follows, since the proof that they are equal is refused
-    pub refused: Set<[Id; 2]>,
-    pub not_concluded: Vec<([Id; 2], Not)>,
-    /// the literals whose outermost constructor has been written out
-    pub peeled: Set<Id>,
-    /// the first two different literals that were joined
-    pub literals: Option<[Id; 2]>,
-    pub broken_off: bool,
-    /// the steps that went into proofs of their own, and whether these have met the bound
-    proving: u64,
-    given_up: bool,
-    /// of a term that a use has for a side, how many uses lie one under another there
-    depth: Map<Id, u64>,
+    /// the first proof, and what else was tried
+    IllTyped(Proof, &'static str),
+    /// an entry is at fault
+    No(Box<crate::No>),
 }
 
 impl Cc<'_, '_, '_> {
-    /// Uses the laws in the classes where such terms have met, until one has given something. Whether one has.
-    pub fn uses_laws(&mut self) -> bool {
-        let unions = |cc: &Self| (cc.s.classes.waiting(), cc.s.classes.unions);
-        let before = unions(self);
-        let on = self.s.laws.on && !self.s.laws.given_up;
-        while on && unions(self) == before && !self.s.classes.met.is_empty() {
-            if self.shares.left(Bound::StepsOfLaws) == 0 {
-                self.breaks_off();
-                return false;
-            }
-            let class = self.s.classes.met.pop_front().expect("a class");
-            self.on_share(Bound::StepsOfLaws, |cc| cc.relates(class));
-        }
-        unions(self) != before
+    pub fn tries_the_means(&mut self) -> Came {
+        self.in_order().err().unwrap_or(Came::Apart)
     }
 
-    fn breaks_off(&mut self) {
-        if !std::mem::replace(&mut self.s.laws.broken_off, true) {
-            self.shares.met(Bound::StepsOfLaws);
+    /// `Err`: what it has come to before the last means.
+    fn in_order(&mut self) -> Result<(), Came> {
+        self.tries(Self::close)?;
+        self.tries(Self::cheaply)?;
+        if self.for_search {
+            return self.tries(Self::ahead);
+        }
+        if self.an_entry_waits() {
+            self.tries(Self::in_full)?;
+            self.tries_late()?;
+            if self.seeks_instances_widely() {
+                self.tries(Self::in_full)?;
+                self.tries_late()?;
+            }
+            return Ok(());
+        }
+        let cut = self.shares.ran_out;
+        if !cut {
+            self.tries_late()?;
+            self.by_lambdas()?;
+        }
+        self.tries(Self::ahead)?;
+        if cut {
+            self.outside_in()?;
+        }
+        self.tries(Self::in_full)?;
+        self.tries_late()?;
+        self.by_lambdas()?;
+        self.last_try()
+    }
+
+    /// A means, which tells whether it has joined the sides.
+    pub fn tries(&mut self, means: fn(&mut Self) -> bool) -> Result<(), Came> {
+        match means(self).then(|| self.proof()) {
+            None | Some(Came::Apart) => Ok(()),
+            Some(Came::IllTyped(first, how)) => Err(match self.plain_proof(&first) {
+                Some(it) => Came::Proof(it),
+                None if self.s.late.has_run => Came::Apart,
+                None => Came::IllTyped(first, how),
+            }),
+            Some(came) => Err(came),
         }
     }
 
-    /// The proof is refused. If a use of a law in it has no proof of its own, the classes are made anew without it, and its steps come back;
-    /// if the steps for such proofs are spent, without any law. Then: whether the sides are still joined.
-    pub fn gives_up_a_law(&mut self, proof: &Proof) -> Option<bool> {
-        let premise = |it: &(u32, _)| match self.s.equations[it.0 as usize].by {
-            By::Law { from, .. } => from,
-            _ => unreachable!("a law's"),
-        };
-        let all = Vec::from_iter(proof.laws.iter().map(premise));
-        let (before, began) = ((!all.is_empty()).then(|| self.s.clone())?, self.tc.steps());
-        let left = Bound::StepsOfLaws
-            .most()
-            .saturating_sub(before.laws.proving);
-        let refused = |cc: &mut Self| all.into_iter().find(|&it| !cc.are_shown_equal(it));
-        match crate::tc::within(self, |cc| cc.tc, left, refused) {
-            Some(None) => {
-                self.s.laws.proving += self.tc.steps() - began;
-                return None;
-            }
-            Some(Some(from)) => {
-                self.s.laws.refused.insert(from);
-                self.not_concluded(from, Not::IllTyped);
-            }
-            None => {
-                self.s = before;
-                self.s.laws.given_up = true;
-                self.breaks_off();
-            }
+    /// A means that counts only if its proof checks, and else leaves nothing behind.
+    pub fn tries_aside(&mut self, steps: u64, means: fn(&mut Self) -> bool) -> Result<(), Came> {
+        let before = (self.s.clone(), self.shares.clone());
+        let work = |cc: &mut Self| cc.tries(means);
+        if let Some(Err(proof @ Came::Proof(_))) = crate::tc::within(self, |cc| cc.tc, steps, work)
+        {
+            return Err(proof);
         }
-        self.shares.gets_back(Bound::StepsOfLaws);
-        let joined = self.closes_anew();
-        self.s.laws.proving += self.tc.steps() - began;
-        Some(joined)
+        (self.s, self.shares) = before;
+        Ok(())
     }
 
-    /// Has the laws look at every class again.
-    pub fn laws_look_again(&mut self) {
+    fn cheaply(&mut self) -> bool {
+        self.shares.anew(true);
+        self.computing_fields_and_laws() || self.computes_the_sides()
+    }
+
+    fn in_full(&mut self) -> bool {
+        let had_fields = (self.s.equations.iter()).any(|it| matches!(it.by, By::Field(_)));
+        let met = self.shares.spent_ones();
+        self.shares.anew(false);
+        self.shares.reads_long_types = true;
+        if self.close() || self.ahead_at_length() || self.computing_fields_and_laws() {
+            return true;
+        }
+        // (the steps that fields bring have not come with them, if they came early)
+        if had_fields && self.shares.spent_ones() > met && self.shares.once_more() {
+            self.shares.anew(false);
+            if self.computes_all() {
+                return true;
+            }
+        }
+        self.computes_the_sides()
+    }
+
+    fn computing_fields_and_laws(&mut self) -> bool {
+        let (small, cut) = (self.shares.small, |cc: &Self| {
+            cc.shares.small && cc.shares.ran_out
+        });
+        if self.computes_all() || cut(self) {
+            return self.joined();
+        }
+        if self.takes_the_fields() {
+            self.shares.anew(small);
+            if self.close() || self.computes_all() || cut(self) {
+                return self.joined();
+            }
+        }
+        self.s.laws.on = true;
+        let unions = self.s.classes.unions;
+        self.close() || unions < self.s.classes.unions && self.computes_all()
+    }
+
+    /// The term, with its type written if the kernel would not infer it.
+    pub fn inferred(&mut self, term: Tm, ty: Val) -> Tm {
+        if self.tc.m.infers(term) {
+            return term;
+        }
+        let ty = self.tc.m.quote(self.cx, ty);
+        self.tc.mk(Node::The(ty, term))
+    }
+
+    /// The fields of hypotheses and listed terms that are paths, each with its type and the number of the listed term that has it.
+    pub fn paths_among_fields(&mut self) -> &[(Tm, Val, Option<usize>)] {
+        if self.fields.is_none() {
+            let (listed, cx) = (self.listed.len(), self.cx);
+            // (the walk has bounds, and what was bound last is nearest to the goal)
+            let mut roots = self.listed.clone();
+            roots.extend(self.hypotheses().into_iter().rev());
+            let values = Vec::from_iter(
+                roots
+                    .iter()
+                    .map(|it| (self.tc.m.eval_in(cx.env, it.0), it.1)),
+            );
+            let found = crate::fields::of(self.tc, cx.depth, &values);
+            let mut paths = Vec::new();
+            for it in &found.fields {
+                if self.stated(it.ty).is_some() && !self.tc.is_open(cx, it.value) {
+                    let root = self.inferred(roots[it.root].0, roots[it.root].1);
+                    let term = found.projected(self.tc, it, root);
+                    paths.push((term, it.ty, (it.root < listed).then_some(it.root)));
+                }
+            }
+            (self.fields, self.missed) = (Some(paths), found.missed);
+        }
+        self.fields.as_deref().expect("walked")
+    }
+
+    /// Whether they gave an equation.
+    pub fn takes_the_fields(&mut self) -> bool {
+        if std::mem::replace(&mut self.s.has_fields, true) {
+            return false;
+        }
+        let before = self.s.equations.len();
+        for (term, ty, of) in self.paths_among_fields().to_vec() {
+            if let Some(ends) = self.stated(ty) {
+                self.takes(term, ends, By::Field(of));
+            }
+        }
+        before < self.s.equations.len()
+    }
+
+    /// The classes anew, from the equations but the one that is left out, and from what was computed. Whether the sides are joined.
+    pub fn closes_anew(&mut self) -> bool {
         let s = &mut self.s;
-        for n in s.graph.ids() {
-            if s.classes.root(n) == n && s.classes.built(n).len() > 1 {
-                s.classes.apart(n).1 = 0;
-                s.classes.met.push_back(n);
+        s.classes = Classes::of(&s.graph);
+        for (it, e) in s.equations.iter().zip(0..) {
+            if it.is_given(s.left_out, s.plain) {
+                s.classes.join(it.sides[0], it.sides[1], Why::By(e));
             }
         }
+        (s.computed.iter()).for_each(|&[a, b]| s.classes.join(a, b, Why::Computes));
+        s.forms.joined_by_eta = 0;
+        self.close()
     }
 
-    /// Holds each term that is new to the class against those that stand apart in it: one of each type, but where a proof was refused.
-    fn relates(&mut self, class: Id) {
-        let (mut kept, held) = std::mem::take(self.s.classes.apart(class));
-        let mut new = kept.split_off(held);
-        new.sort();
-        for y in new {
-            if !self.s.laws.of_records && matches!(self.s.graph[y].shape, Shape::Rec(_)) {
-                kept.push(y);
-                continue;
+    /// The first of the proofs in these manners that is new and checks; else the first.
+    pub fn some_proof(&mut self, manners: &[Manner], tried: &mut Set<Tm>) -> Result<Proof, Proof> {
+        let (ty, mut first) = (self.written(self.goal.ty, Val::NONE), None);
+        for &manner in manners {
+            let it = self.read_off(self.goal.sides, ty, manner);
+            if tried.insert(it.body) {
+                let path = self.tc.path(it.body);
+                if (self.tc.check(self.cx, path, self.goal.path)).is_ok() {
+                    return Ok(it);
+                }
             }
-            self.tc.spend(1 + kept.len() as u64);
-            let serves = (0..kept.len()).filter(|&k| self.held_against(kept[k], y));
-            match serves.min() {
-                // (the one that was met first stands for both)
-                Some(k) if !self.s.graph.is_literal(y) => kept[k] = kept[k].min(y),
-                Some(_) => {}
-                None if !self.s.laws.refused.is_empty() && self.held_against_another(y) => {}
-                None => kept.push(y),
-            }
+            first.get_or_insert(it);
         }
-        let held = kept.len();
-        *self.s.classes.apart(class) = (kept, held);
+        Err(first.expect("a manner"))
     }
 
-    fn held_against_another(&mut self, y: Id) -> bool {
-        let all = self.s.classes.built(y).len();
-        self.tc.spend(all as u64);
-        (0..all).any(|k| {
-            let x = self.s.classes.built(y)[k];
-            x < y && self.held_against(x, y)
+    /// What `work` finds in the steps up to this count; if it finds nothing, it leaves nothing behind. `None`: it was broken off.
+    pub fn aside<T>(
+        &mut self,
+        upto: u64,
+        work: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<Option<T>> {
+        let (left, before) = (upto.saturating_sub(self.tc.steps()), self.s.clone());
+        let done = crate::tc::within(self, |cc| cc.tc, left, work);
+        if !matches!(done, Some(Some(_))) {
+            self.s = before;
+        }
+        done
+    }
+
+    /// Whether a proof that the two are equal checks.
+    pub fn are_shown_equal(&mut self, from: [super::Id; 2]) -> bool {
+        let ty = self.ty(from[0]);
+        let ty = self.written(ty, Val::NONE);
+        let [family, a, b] = [ty, self.s.graph[from[0]].term, self.s.graph[from[1]].term];
+        let family = self.tc.m.shift(family, 1);
+        let stated = self.tc.path_type(family, a, b);
+        let stated = self.tc.m.eval_in(self.cx.env, stated);
+        [false, true].into_iter().any(|by_parts| {
+            let manner = Manner {
+                by_parts,
+                at_once: false,
+                ..Manner::FIRST
+            };
+            let body = self.read_off(from, ty, manner).body;
+            let path = self.tc.path(body);
+            self.tc.check(self.cx, path, stated).is_ok()
         })
     }
 
-    /// Whether the laws have said all that they say of the second by saying it of the first.
-    fn held_against(&mut self, x: Id, y: Id) -> bool {
-        let (graph, pair) = (&self.s.graph, [x.min(y), x.max(y)]);
-        let serves = match pair.map(|it| graph[it].shape) {
-            _ if self.s.laws.refused.contains(&pair) => false,
-            [Shape::Con(c), Shape::Con(d)] => self.constructors(pair, [c, d]),
-            [Shape::Rec(a), Shape::Rec(b)] => a == b && self.records(pair),
-            [Shape::Rec(_), _] | [_, Shape::Rec(_)] => false,
-            _ => {
-                let literals = pair.map(|it| graph.is_literal(it));
-                if literals == [true; 2] {
-                    self.s.laws.literals.get_or_insert(pair);
-                }
-                // (the constructor's application speaks for the literal from here on)
-                (pair.into_iter().zip(literals))
-                    .for_each(|(it, is)| _ = is.then(|| self.peels(it)));
-                self.s.graph.is_literal(y)
-            }
-        };
-        serves && !self.s.laws.refused.contains(&pair)
-    }
-
-    /// Joins a literal to its outermost constructor's application.
-    pub fn peels(&mut self, n: Id) {
-        if !self.s.laws.peeled.insert(n) {
-            return;
+    /// The sides are joined.
+    fn proof(&mut self) -> Came {
+        if self.an_entry_waits() {
+            return self.proof_with_instances();
         }
-        let (v, ty) = (self.val(n), self.ty(n));
-        let (c, fields) = self.tc.m.peel(v);
-        let fields = Vec::from_iter(
-            fields
-                .to_vec()
-                .into_iter()
-                .map(|it| self.tc.m.quote(self.cx, it)),
-        );
-        let t = self.tc.mk(Node::Con(c, &fields));
-        let peeled = self.take(t, Place::At(ty), Met::Normal);
-        let depth = self.s.laws.depth.get(&n).copied();
-        self.s.laws.depth.extend(depth.map(|it| (peeled, it)));
-        self.computes(n, peeled);
-    }
-
-    fn not_concluded(&mut self, pair: [Id; 2], why: Not) {
-        self.s.laws.not_concluded.push((pair, why));
-    }
-
-    fn constructors(&mut self, pair: [Id; 2], [c, d]: [ConId; 2]) -> bool {
-        let ((of, data, con, info), other) = (self.tc.m.con_of(c), self.tc.m.con_of(d));
-        let one = |cc: &mut Self| cc.s.graph[pair[0]].tells || cc.at_one_type(pair[0], pair[1]);
-        if (of, con.sort) != (other.0, other.2.sort) || !one(self) {
-            return false;
-        }
-        if data.cons.iter().any(|it| it.dims > 0) {
-            self.not_concluded(pair, Not::PathConstructor);
-        } else if c != d {
-            self.gives(pair, Law::Apart, self.goal.sides);
-        } else {
-            for (k, &dependent) in (0..).zip(&info.dependent) {
-                self.field(pair, k, Law::Injective(k), dependent);
-            }
-        }
-        true
-    }
-
-    fn records(&mut self, pair: [Id; 2]) -> bool {
-        if !self.at_one_type(pair[0], pair[1]) {
-            return false;
-        }
-        let ty = self.ty(pair[0]);
-        let ty = self.tc.m.force(ty);
-        let Some((_, fields, _)) = self.tc.m.record_fields(ty) else {
-            return false;
-        };
-        let declared = crate::fields::declared_record(self.tc.m, ty);
-        for (k, &field) in (0..).zip(fields) {
-            if !declared.is_some_and(|r| self.tc.field_hidden(r, k)) {
-                let dependent = self.tc.m.terms.mentions(field, 0, k);
-                self.field(pair, k, Law::EqualFields(k), dependent);
-            }
-        }
-        true
-    }
-
-    fn field(&mut self, pair: [Id; 2], k: u32, law: Law, dependent: bool) {
-        let sides = pair.map(|it| self.s.graph.parts(it)[k as usize]);
-        if self.s.classes.same(sides[0], sides[1]) {
-            return;
-        }
-        if dependent {
-            return self.not_concluded(pair, Not::Dependent(k));
-        }
-        self.gives(pair, law, sides);
-    }
-
-    fn gives(&mut self, from: [Id; 2], law: Law, sides: [Id; 2]) {
-        if !self.s.laws.uses.contains_key(&(from, law)) && !self.may_conclude(from) {
-            return;
-        }
-        // (its proof holds those of the uses under it, and the price keeps that from nesting without end)
-        let under = from.iter().filter_map(|it| self.s.laws.depth.get(it)).max();
-        let depth = 1 + under.copied().unwrap_or(0);
-        self.tc.spend(2 * depth);
-        self.s.laws.depth.extend(sides.map(|it| (it, depth)));
-        let next = self.s.equations.len() as u32;
-        let e = *self.s.laws.uses.entry((from, law)).or_insert(next);
-        if e == next {
-            let (by, term) = (By::Law { law, from }, Tm(0));
-            self.s.equations.push(Equation { sides, term, by });
-        }
-        self.s
-            .classes
-            .join(sides[0], sides[1], super::classes::Why::By(e));
-    }
-
-    /// What the law makes of `body`, which goes from one of `from` to the other along the innermost of `depth` dimensions; `ty` is their type, outside these.
-    pub fn concluded(&mut self, law: Law, from: [Id; 2], (body, ty): (Tm, Tm), depth: u32) -> Tm {
-        let (shape, its) = (self.s.graph[from[0]].shape, self.ty(from[0]));
-        if let (Law::EqualFields(k), Shape::Rec(labels)) = (law, shape) {
-            let label = self.tc.m.terms.labels(labels)[k as usize];
-            let t = self.tc.mk(Node::Proj(body, label));
-            return self.tc.m.reduced(t);
-        }
-        let Shape::Con(own) = shape else {
-            unreachable!("a constructor")
-        };
-        // A function by cases into one type: at this constructor the field or the goal's left side, elsewhere the first's field or the right side.
-        let (into, elsewhere) = match law {
-            Law::Injective(k) => (
-                self.type_of_part(from[0], k as usize),
-                self.s.graph.parts(from[0])[k as usize],
-            ),
-            _ => (self.goal.ty, self.goal.sides[1]),
-        };
-        let level = self.tc.m.sort_of(self.cx.depth, into).level();
-        let (into, its) = (self.written(into, Val::NONE), self.tc.m.force(its));
-        let ty = match self.tc.m.node(self.tc.m.terms.head_of(ty)) {
-            Node::Data(..) => ty,
-            _ => self.written(its, Val::NONE),
-        };
-        let m = &mut *self.tc.m;
-        let (View::Data(d, sort, ..), Ok(level)) = (m.view(its), level) else {
-            return body;
-        };
-        let (data, (former, args)) = (m.data(d), m.terms.applied(ty));
-        let levels = m
-            .terms
-            .levels(m.terms.levels_at(former).expect("a data type"));
-        let levels = m.levels(&[levels, &[level]].concat());
-        let args = Vec::from_iter(args.iter().map(|&it| m.shift(it, depth)));
-        let (params, indices) = args.split_at(data.params.len());
-        let mut shared = params.to_vec();
-        for it in &data.sorts {
-            let binds = it.indices.len() as u32 + 1;
-            let motive = m.shift(into, depth + binds);
-            shared.push(m.out().lams(binds, motive));
-        }
-        // (if the field is of the type itself, each other constructor goes to itself, so that a chain of uses has one function)
-        let itself = |k: u32| {
-            let field = &data.info().cons[(own.0 - data.first_con.0) as usize].recs[k as usize];
-            indices.is_empty()
-                && field
-                    .as_ref()
-                    .is_some_and(|it| (it.sort, it.doms) == (sort, 0))
-        };
-        for ((c, info), con) in (data.first_con.0..).zip(&data.info().cons).zip(&data.cons) {
-            let upto = |k: usize| (k + info.recs[..k].iter().flatten().count()) as u32;
-            let binds = upto(info.fields.len());
-            let value = match law {
-                Law::Injective(k) if c == own.0 => m.out().var(binds - 1 - upto(k as usize)),
-                Law::Injective(k) if con.sort == sort && itself(k) => {
-                    let fields = (0..info.fields.len()).map(|k| m.out().var(binds - 1 - upto(k)));
-                    let fields = Vec::from_iter(fields);
-                    m.out().mk(Node::Con(ConId(c), &fields))
-                }
-                _ if c == own.0 => m.shift(self.s.graph[self.goal.sides[0]].term, depth + binds),
-                _ => m.shift(self.s.graph[elsewhere].term, depth + binds),
+        let (mut tried, upto) = (Set::default(), self.tc.steps() + FOR_OTHER_PROOFS);
+        let first = loop {
+            let first = match self.some_proof(&MANNERS[..1], &mut tried) {
+                Ok(it) => return Came::Proof(it),
+                Err(first) => first,
             };
-            shared.push(m.out().lams(binds, value));
+            match self.aside(upto, |cc| cc.some_proof(&MANNERS[1..], &mut tried).ok()) {
+                Some(Some(it)) => return Came::Proof(it),
+                Some(None) => {}
+                None => return Came::IllTyped(first, "NotSinceTheStepsWereSpent"),
+            }
+            match self.gives_up_a_law(&first) {
+                None => break first,
+                Some(false) => return Came::Apart,
+                Some(true) => {}
+            }
+        };
+        let equation = |e: u32| &self.s.equations[e as usize];
+        let given = |e: &u32| !matches!(equation(*e).by, By::Law { .. });
+        let taken = first.takes().into_iter().filter(given);
+        let taken = Vec::from_iter(taken.map(|e| equation(e).term));
+        for &it in taken.iter().rev() {
+            let without = |cc: &mut Self| {
+                cc.s.left_out = Some(it);
+                cc.closes_anew()
+                    .then(|| cc.some_proof(&MANNERS, &mut tried).ok())?
+            };
+            match self.aside(upto, without) {
+                Some(Some(it)) => return Came::Proof(it),
+                Some(None) => {}
+                None => return Came::IllTyped(first, "WithoutSome"),
+            }
         }
-        let by_cases = Node::Elim(d, sort, levels, shared.len() as u32, indices.len() as u32);
-        let by_cases = m.reference(by_cases);
-        self.tc
-            .app(by_cases, &[&shared[..], indices, &[body]].concat())
+        let comparing = MANNERS.map(|it| Manner {
+            compares: true,
+            ..it
+        });
+        if let Some(Some(it)) = self.aside(upto, |cc| cc.some_proof(&comparing, &mut tried).ok()) {
+            return Came::Proof(it);
+        }
+        let how = if taken.is_empty() {
+            "NothingToLeaveOut"
+        } else {
+            "WithoutEach"
+        };
+        Came::IllTyped(first, how)
+    }
+
+    /// A proof by the list, the hypotheses and computing alone, in the place of one through a field or a law that was refused.
+    fn plain_proof(&mut self, refused: &Proof) -> Option<Proof> {
+        let by = |e: &u32| {
+            matches!(
+                self.s.equations[*e as usize].by,
+                By::Field(_) | By::Law { .. }
+            )
+        };
+        (!self.for_search && refused.takes().iter().any(by)).then_some(())?;
+        let (before, small) = (self.s.clone(), self.shares.small);
+        (self.s.plain, self.s.laws.on) = (true, false);
+        self.shares.anew(false);
+        self.shares.reads_long_types = true;
+        if (self.closes_anew() || self.computes_all())
+            && let Came::Proof(it) = self.proof()
+        {
+            return Some(it);
+        }
+        (self.s, self.shares.small) = (before, small);
+        None
     }
 }

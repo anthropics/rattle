@@ -1,8 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prelude use ℕ, zero, Bool, true, false
-
-abbrev pub f : (i : 𝕀) → (Bool → ℕ) [ i = 0 ↦ λ _. zero ]
-f i true = zero
-f i false = zero
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+pub data Bool : Type 0 where
+  true : Bool
+  false : Bool
+pub data Tr (A : Type 0) : Type 0 where
+  inc : A → Tr A
+  squash : (x y : Tr A) (i : 𝕀) → Tr A [ i = 0 ↦ x | i = 1 ↦ y ]

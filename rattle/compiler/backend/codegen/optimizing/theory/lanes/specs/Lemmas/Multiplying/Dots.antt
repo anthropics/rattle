@@ -1,271 +1,253 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Four products of bytes added up: on the even bytes and the odd bytes apart, and, where the bytes
--- of one factor are small, by `MulAddBytes`.
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use Doubles, lane, per, result, units
-from Rattle.lanes_theory.specs.Lemmas.Bits use Each-and, is_true, lane_and
-from Rattle.lanes_theory.specs.Lemmas.Each use get-map, get_zip2, lane-Each, lane-shr, word_lane
-from Rattle.lanes_theory.specs.Lemmas.Folds.Sums use get_pairs, lane-mul-add_small
-from Rattle.lanes_theory.specs.Lemmas.Words use
-    lane-cut, lane-joined, lane-lt, lane_halves, lane_splat, lanes_decide
+-- Lanes at twice their width, and their products.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.lanes_theory.specs.Lane use Doubles, result, units
+from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
 from Rattle.mid.specs.Lanes use on_lanes
 from Rattle.mid.specs.Ops use bin
 from Rattle.mid.types use BinOp, LaneOp, VectorOp
 from Rattle.wide_run.specs.Run use Floats
 from RattleLanguage.Options use pair_up
-from RattleLemmas.Lanes use join_lanes, lanes, pair_sums, saturate_signed
-from RattleLemmas.Proofs.Lanes.Joining use length-lanes
-from RattleLemmas.Proofs.Lists.Pairs use length-pair_up_of_eq
-from RattleLemmas.Proofs.Tests use Passes-ltb
-from RattleLemmas.Proofs.Widths use to_ℤ-pos
-from RattleLemmas.Proofs.Words use truncate-lt
-from RattleLemmas.Widths use of_ℤ, w16, w32, w64, w8
-from RattleLemmas.Words use shift_right, sign_extend, truncate
-from native.Bits use bit_and-two-pow-sub-one
-from native.Bool use ltb
-from native.List use get_or, length, length-map
-from native.Nat use mod-eq_of_lt, mul-le-mul
+from RattleLemmas.Digits use of_digits as number_l, to_digits
+from RattleLemmas.Lanes use join_lanes, lanes
+from RattleLemmas.Proofs.Lanes.Halves use lanes-low_word
+from RattleLemmas.Proofs.Widths use Fits-of_ℤ, FitsSigned-to_ℤ
+from RattleLemmas.Widths use Width as W, bits, bytes, to_ℤ, w16, w32, w64, w8
+from RattleLemmas.Words use sign_extend, truncate, twice
+from native.Bits use two-pow-pos
+from native.List use length
+from native.Nat use
+    add-mul-div_left, add-mul-mod_self_left, div-eq_of_lt, mod-eq_of_lt, mod-lt, mod-mod, zero-add
+from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌∷◌
 from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
--- the even bytes of a word, each in a lane of 16 bits, and the odd ones
-abbrev pub evens : Floats → ℕ → ℕ
-evens φ a = result φ (LaneOp.Each BinOp.And) Width.W64 a 0x00FF00FF00FF00FF
+-- a lane at twice its width, with its sign or with zeros
+abbrev pub long : Bool → W → ℕ → ℕ
+long true w x = sign_extend w (twice w) x
+long false w x = x
 
-abbrev pub odds : Floats → ℕ → ℕ
-odds φ a = result φ (LaneOp.Vector VectorOp.Shr) Width.W16 a 8
+-- the low half of a word, or its high half
+abbrev pub half : Bool → ℕ → ℕ
+half false a = truncate w64 a
+half true a = truncate w64 a / 2 ^ 32
 
-even_byte :
-    (φ : Floats) (a t r : ℕ) → t < 4 → r ≡ 2 * t → lane Width.W16 (evens φ a) t ≡ lane Width.W8 a r
-even_byte φ a t r l e =
-    let halves = lane_halves Width.W8 Width.W16 a t Doubles.bytes_halves l in
-    let masked =
-      ap (λ (z : ℕ). lane Width.W16 z t) (Each-and φ Width.W64 a 0x00FF00FF00FF00FF)
-      ∙ lane_and Width.W16 _ _ t
-      ∙ ap₂ bit_and (lane-cut Width.W16 a t l) (lane-cut Width.W16 0x00FF00FF00FF00FF t l) in
-    rw e (
-      masked
-      ∙ ap (bit_and (lane Width.W16 a t)) (lane_splat Width.W16 255 t l)
-      ∙ bit_and-two-pow-sub-one 8 (lane Width.W16 a t)
-      ∙ ap (λ (z : ℕ). z % 2 ^ 8) halves
-      ∙ omega (lane-lt Width.W8 a (2 * t)))
+-- the lanes of that half, at twice their width
+abbrev pub spread : Bool → Bool → Width → ℕ → ℕ
+spread signed high w a =
+    truncate w64
+      (join_lanes (twice (width w)) (map (long signed (width w)) (lanes 4 (width w) (half high a))))
 
-odd_byte : (φ : Floats) (a t r : ℕ)
-    → t < 4
-    → r ≡ 2 * t + 1
-    → lane Width.W16 (odds φ a) t ≡ lane Width.W8 a r
-odd_byte φ a t r l e =
-    let p = lane Width.W8 a (2 * t) in
-    let q = lane Width.W8 a (2 * t + 1) in
-    let halves = lane_halves Width.W8 Width.W16 a t Doubles.bytes_halves l in
-    let high : (p + 2 ^ 8 * q) / 2 ^ 8 % 2 ^ 16 ≡ q =
-      omega (lane-lt Width.W8 a (2 * t), lane-lt Width.W8 a (2 * t + 1)) in
-    lane-shr φ Width.W16 a 8 t l
-    ∙ ap (λ (z : ℕ). truncate w16 (shift_right w16 z 8)) halves
-    ∙ high
-    ∙ ap (lane Width.W8 a) (sym e)
+abbrev pub long_op : Bool → LaneOp
+long_op false = LaneOp.Vector VectorOp.MulLongLow
+long_op true = LaneOp.Vector VectorOp.MulLongHigh
 
-abbrev pub four : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ
-four A B j =
-    (A (4 * j) * B (4 * j) + A (4 * j + 1) * B (4 * j + 1))
-    + (A (4 * j + 2) * B (4 * j + 2) + A (4 * j + 2 + 1) * B (4 * j + 2 + 1))
+-- ---- lists
+digits_number : (p : ℕ)
+    → 0 < p
+    → (xs : List ℕ)
+    → to_digits p (length xs) (number_l p (map (λ x. x % p) xs)) ≡ map (λ x. x % p) xs
+digits_number p h [] = refl
+digits_number p h (x ∷ xs) =
+    let n = number_l p (map (λ y. y % p) xs) in
+    let down : (x % p + p * n) / p ≡ n =
+      add-mul-div_left (x % p) n h
+      ∙ ap (λ (k : ℕ). k + n) (div-eq_of_lt (mod-lt x h))
+      ∙ zero-add n in
+    ap₂ (λ (y : ℕ) (l : List ℕ). y ∷ l) (add-mul-mod_self_left (x % p) p n ∙ mod-mod x p)
+      (ap (to_digits p (length xs)) down ∙ digits_number p h xs)
 
--- the lines that add the products of the even bytes to those of the odd bytes
-abbrev pub by_parts : Floats → Width → Width → ℕ → ℕ → ℕ
-by_parts φ u v a b =
-    result φ (LaneOp.Each BinOp.Add) Width.W32
-      (result φ (LaneOp.Vector VectorOp.MulAdd) u (evens φ a) (evens φ b))
-      (result φ (LaneOp.Vector VectorOp.MulAdd) v (odds φ a) (odds φ b))
+of_digits : (v : W) (xs : List ℕ)
+    → length xs ≡ 8 / bytes v
+    → lanes 8 v (join_lanes v xs) ≡ map (truncate v) xs
+unfolding lanes join_lanes
+of_digits v xs e =
+    ap (λ (n : ℕ). to_digits (2 ^ bits v) n (join_lanes v xs)) (sym e)
+    ∙ digits_number (2 ^ bits v) (two-pow-pos (bits v)) xs
 
-pub lane-by_parts : (φ : Floats) (u v : Width) (a b i : ℕ)
-    → i < 2
-    → lane Width.W32 (by_parts φ u v a b) i
-      ≡ truncate w32 (four (lane Width.W8 a) (lane Width.W8 b) i)
-unfolding bin
-lane-by_parts φ u v a b i l =
-    let A = lane Width.W8 a in
-    let B = lane Width.W8 b in
-    let even : (c t : ℕ) → t < 4 → lane Width.W16 (evens φ c) t < 2 ^ 15 =
-      λ c t m. omega (even_byte φ c t (2 * t) m refl, lane-lt Width.W8 c (2 * t)) in
-    let odd : (c t : ℕ) → t < 4 → lane Width.W16 (odds φ c) t < 2 ^ 15 =
-      λ c t m. omega (odd_byte φ c t (2 * t + 1) m refl, lane-lt Width.W8 c (2 * t + 1)) in
-    let times = λ (s t : ℕ). s * t in
-    let E = A (4 * i) * B (4 * i) + A (4 * i + 2) * B (4 * i + 2) in
-    let O = A (4 * i + 1) * B (4 * i + 1) + A (4 * i + 2 + 1) * B (4 * i + 2 + 1) in
-    let first : lane Width.W32 (result φ (LaneOp.Vector VectorOp.MulAdd) u (evens φ a) (evens φ b))
-          i
-        ≡ E =
-      lane-mul-add_small φ u (evens φ a) (evens φ b) i l (even a) (even b)
-      ∙ ap₂ (λ (s t : ℕ). s + t)
-          (ap₂ times (even_byte φ a (2 * i) (4 * i) omega omega)
-            (even_byte φ b (2 * i) (4 * i) omega omega))
-          (ap₂ times (even_byte φ a (2 * i + 1) (4 * i + 2) omega omega)
-            (even_byte φ b (2 * i + 1) (4 * i + 2) omega omega)) in
-    let second : lane Width.W32 (result φ (LaneOp.Vector VectorOp.MulAdd) v (odds φ a) (odds φ b)) i
-        ≡ O =
-      lane-mul-add_small φ v (odds φ a) (odds φ b) i l (odd a) (odd b)
-      ∙ ap₂ (λ (s t : ℕ). s + t)
-          (ap₂ times (odd_byte φ a (2 * i) (4 * i + 1) omega omega)
-            (odd_byte φ b (2 * i) (4 * i + 1) omega omega))
-          (ap₂ times (odd_byte φ a (2 * i + 1) (4 * i + 2 + 1) omega omega)
-            (odd_byte φ b (2 * i + 1) (4 * i + 2 + 1) omega omega)) in
-    let order : E + O ≡ four A B i = omega in
-    let once : (z : ℕ) → z % 2 ^ 32 % 2 ^ 32 ≡ z % 2 ^ 32 = λ z. omega in
-    lane-Each φ BinOp.Add Width.W32
-      (result φ (LaneOp.Vector VectorOp.MulAdd) u (evens φ a) (evens φ b))
-      (result φ (LaneOp.Vector VectorOp.MulAdd) v (odds φ a) (odds φ b)) i l
-    ∙ ap₂ (λ (s t : ℕ). (s + t) % 2 ^ 32 % 2 ^ 32) first second
-    ∙ once (E + O)
-    ∙ ap (truncate w32) order
+-- the lanes of a word that is made of lanes
+pub word_lanes : (v : W) (xs : List ℕ)
+    → bits v ≤ 64
+    → length xs ≡ 8 / bytes v
+    → lanes 8 v (truncate w64 (join_lanes v xs)) ≡ map (truncate v) xs
+word_lanes v xs h e = lanes-low_word v (join_lanes v xs) h ∙ of_digits v xs e
 
--- an unsigned byte times a signed one
-abbrev times : ℕ → ℕ → ℕ
-times x y = x * sign_extend w8 w32 y
+-- what f makes of each digit is below m
+pub uncut_digits : (p m : ℕ) (f : ℕ → ℕ)
+    → 0 < p
+    → ((x : ℕ) → x < p → f x < m)
+    → (n a : ℕ) → map (λ y. y % m) (map f (to_digits p n a)) ≡ map f (to_digits p n a)
+uncut_digits p m f pos small zero a = refl
+uncut_digits p m f pos small (suc n) a =
+    ap₂ (λ (y : ℕ) (l : List ℕ). y ∷ l) (mod-eq_of_lt (small (a % p) (mod-lt a pos)))
+      (uncut_digits p m f pos small n (a / p))
 
-product_at : (a b k : ℕ)
-    → k < 8
-    → get_or (pair_up times (lanes 8 w8 (truncate w64 a)) (lanes 8 w8 (truncate w64 b))) k 0
-      ≡ times (lane Width.W8 a k) (lane Width.W8 b k)
-product_at a b k h =
-    let xs = lanes 8 w8 (truncate w64 a) in
-    let ys = lanes 8 w8 (truncate w64 b) in
-    let many : length xs ≡ 8 = length-lanes 8 w8 (truncate w64 a) in
-    let same : length xs ≡ length ys = many ∙ sym (length-lanes 8 w8 (truncate w64 b)) in
-    get_zip2 times xs ys k (rw many h) same
-    ∙ ap₂ times (word_lane Width.W8 a k h) (word_lane Width.W8 b k h)
+pub long-lt : (signed : Bool) (w u : Width)
+    → Doubles w u
+    → (x : ℕ) → x < 2 ^ bits (width w)
+    → long signed (width w) x < 2 ^ bits (twice (width w))
+long-lt true w u Doubles.bytes_halves x h =
+    let s = (FitsSigned-to_ℤ w8 x).fits in
+    (Fits-of_ℤ w16 (to_ℤ w8 x) (record { fits = omega s })).fits
+long-lt true w u Doubles.halves_quarters x h =
+    let s = (FitsSigned-to_ℤ w16 x).fits in
+    (Fits-of_ℤ w32 (to_ℤ w16 x) (record { fits = omega s })).fits
+long-lt true w u Doubles.quarters_word x h =
+    let s = (FitsSigned-to_ℤ w32 x).fits in
+    (Fits-of_ℤ w64 (to_ℤ w32 x) (record { fits = omega s })).fits
+long-lt false w u Doubles.bytes_halves x h = omega
+long-lt false w u Doubles.halves_quarters x h = omega
+long-lt false w u Doubles.quarters_word x h = omega
 
-pairs_long : (xs : List ℕ) (i : ℕ) → 2 * i + 1 < length xs → i < length (pair_sums xs)
-pairs_long [] i l = absurd omega
-pairs_long [ x ] i l = absurd omega
-pairs_long (x ∷ y ∷ xs) zero l = omega
-pairs_long (x ∷ y ∷ xs) (suc i) l = omega (pairs_long xs i omega)
+pub uncut_long : (signed : Bool) (w u : Width)
+    → Doubles w u
+    → (n a : ℕ)
+    → map (truncate (twice (width w))) (map (long signed (width w)) (lanes n (width w) a))
+      ≡ map (long signed (width w)) (lanes n (width w) a)
+unfolding lanes
+uncut_long signed w u d n a =
+    uncut_digits (2 ^ bits (width w)) (2 ^ bits (twice (width w))) (long signed (width w))
+      (two-pow-pos _) (long-lt signed w u d) (n / bytes (width w)) a
 
-pub lane-MulAddBytes : (φ : Floats) (w : Width) (a b i : ℕ)
-    → i < per Width.W16
-    → lane Width.W16 (result φ (LaneOp.Vector VectorOp.MulAddBytes) w a b) i
-      ≡ truncate w16 (
-          saturate_signed w16 (
-            truncate w32 (
-              times (lane Width.W8 a (2 * i)) (lane Width.W8 b (2 * i))
-              + times (lane Width.W8 a (2 * i + 1)) (lane Width.W8 b (2 * i + 1)))))
+-- a function of mapped lanes, once cut
+pub zip_maps : (v : W) (g f : ℕ → ℕ → ℕ) (p q : ℕ → ℕ)
+    → ((x y : ℕ) → truncate v (f (p x) (q y)) ≡ truncate v (g x y))
+    → (xs ys : List ℕ)
+    → map (truncate v) (pair_up f (map p xs) (map q ys)) ≡ map (truncate v) (pair_up g xs ys)
+zip_maps v g f p q same [] ys = refl
+zip_maps v g f p q same (x ∷ xs) [] = refl
+zip_maps v g f p q same (x ∷ xs) (y ∷ ys) =
+    ap₂ (λ (z : ℕ) (l : List ℕ). z ∷ l) (same x y) (zip_maps v g f p q same xs ys)
+
+pub joined_same : (v : W) (xs ys : List ℕ)
+    → map (truncate v) xs ≡ map (truncate v) ys
+    → join_lanes v xs ≡ join_lanes v ys
+unfolding join_lanes
+joined_same v xs ys e = ap (number_l (2 ^ bits v)) e
+
+-- ---- widening
+pub extend_low : (φ : Floats) (w : Width) (x a : ℕ)
+    → result φ (LaneOp.Vector VectorOp.ExtendLow) w x a ≡ spread true false w a
 unfolding on_lanes
-lane-MulAddBytes φ w a b i h =
-    let xs = lanes 8 w8 (truncate w64 a) in
-    let ys = lanes 8 w8 (truncate w64 b) in
-    let same : length xs ≡ length ys =
-      length-lanes 8 w8 (truncate w64 a) ∙ sym (length-lanes 8 w8 (truncate w64 b)) in
-    let zs = pair_up times xs ys in
-    let many : length zs ≡ 8 =
-      length-pair_up_of_eq times xs ys same ∙ length-lanes 8 w8 (truncate w64 a) in
-    let enough : 2 * i + 1 < length zs = rw many omega in
-    let sums = pair_sums zs in
-    let held : i < length sums = pairs_long zs i enough in
-    let cuts = map (truncate w32) sums in
-    let kept : i < length cuts = rw (length-map sums (truncate w32)) held in
-    lane-cut Width.W16 (join_lanes w16 (map (saturate_signed w16) cuts)) i h
-    ∙ lane-joined Width.W16 (map (saturate_signed w16) cuts) i
-    ∙ ap (truncate w16) (
-        get-map (saturate_signed w16) cuts i kept
-        ∙ ap (saturate_signed w16) (
-            get-map (truncate w32) sums i held
-            ∙ ap (truncate w32) (
-                get_pairs zs i enough
-                ∙ ap₂ (λ (p q : ℕ). p + q) (product_at a b (2 * i) omega)
-                    (product_at a b (2 * i + 1) omega))))
+extend_low φ w x a = refl
 
--- each two bytes of the word come to at most 127
-abbrev pub SmallPairs : ℕ → Type 0
-SmallPairs m = (k : ℕ) → k < 4 → lane Width.W8 m (2 * k) + lane Width.W8 m (2 * k + 1) < 128
+pub extend_high : (φ : Floats) (w : Width) (x a : ℕ)
+    → result φ (LaneOp.Vector VectorOp.ExtendHigh) w x a ≡ spread true true w a
+unfolding on_lanes
+extend_high φ w x a = refl
 
--- the bytes of a pair, as a loop reads them
-shifted_lane : (m k : ℕ) → k < 4 → lane Width.W16 m k ≡ m / 2 ^ (16 * k) % 2 ^ 16
-unfolding lane
-shifted_lane m zero l = refl
-shifted_lane m (suc zero) l = refl
-shifted_lane m (suc (suc zero)) l = refl
-shifted_lane m (suc (suc (suc zero))) l = refl
-shifted_lane m (suc (suc (suc (suc k)))) l = absurd omega
+-- ---- products
+pub long_is : (φ : Floats) (high : Bool) (w : Width) (a b : ℕ)
+    → result φ (long_op high) w a b
+      ≡ truncate w64 (
+          join_lanes (twice (width w)) (
+            pair_up
+              (λ x y. long true (width w) x * long true (width w) y)
+              (lanes 4 (width w) (half high a))
+              (lanes 4 (width w) (half high b))))
+unfolding on_lanes
+long_is φ false w a b = refl
+long_is φ true w a b = refl
 
-pub pair_at : (m k : ℕ)
-    → k < 4
-    → m / 2 ^ (16 * k) % 2 ^ 8 + m / 2 ^ (16 * k) / 2 ^ 8 % 2 ^ 8 < 128
-    → lane Width.W8 m (2 * k) + lane Width.W8 m (2 * k + 1) < 128
-pair_at m k l small =
-    let whole = shifted_lane m k l in
-    let halves = lane_halves Width.W8 Width.W16 m k Doubles.bytes_halves l in
-    omega (lane-lt Width.W8 m (2 * k), lane-lt Width.W8 m (2 * k + 1))
+spread_length : (f : ℕ → ℕ) (w u : Width)
+    → Doubles w u
+    → (a : ℕ) → length (map f (lanes 4 (width w) a)) ≡ 8 / bytes (twice (width w))
+unfolding lanes
+spread_length f w u Doubles.bytes_halves a = refl
+spread_length f w u Doubles.halves_quarters a = refl
+spread_length f w u Doubles.quarters_word a = refl
 
-plain_byte : (y : ℕ) → y < 2 ^ 7 → sign_extend w8 w32 y ≡ y
-plain_byte y small = ap (of_ℤ w32) (to_ℤ-pos w8 y small)
+twice_is : (w u : Width) → Doubles w u → (width u ≡ twice (width w)) × (bits (twice (width w)) ≤ 64)
+twice_is w u Doubles.bytes_halves = (refl, omega)
+twice_is w u Doubles.halves_quarters = (refl, omega)
+twice_is w u Doubles.quarters_word = (refl, omega)
 
-nearest_is : (z : ℕ) → z < 2 ^ 15 → saturate_signed w16 z ≡ z
-nearest_is z small =
-    rw (to_ℤ-pos w32 z omega, is_true (ltb z (2 ^ 15)) (Passes-ltb z (2 ^ 15) small)) refl
+spread_lanes : (signed high : Bool) (w u : Width)
+    → Doubles w u
+    → (a : ℕ)
+    → lanes 8 (twice (width w)) (truncate w64 (spread signed high w a))
+      ≡ map (long signed (width w)) (lanes 4 (width w) (half high a))
+spread_lanes signed high w u d a =
+    let v = twice (width w) in
+    let xs = map (long signed (width w)) (lanes 4 (width w) (half high a)) in
+    ap (lanes 8 v) (mod-mod (join_lanes v xs) (2 ^ 64))
+    ∙ word_lanes v xs (twice_is w u d).1 (spread_length _ w u d _)
+    ∙ uncut_long signed w u d 4 (half high a)
 
--- no sum reaches the limit
-pub lane-MulAddBytes_small : (φ : Floats) (w : Width) (a b i : ℕ)
-    → i < 4
-    → SmallPairs b
-    → (lane Width.W16 (result φ (LaneOp.Vector VectorOp.MulAddBytes) w a b) i
-        ≡ lane Width.W8 a (2 * i) * lane Width.W8 b (2 * i)
-          + lane Width.W8 a (2 * i + 1) * lane Width.W8 b (2 * i + 1))
-      × (lane Width.W8 a (2 * i) * lane Width.W8 b (2 * i)
-            + lane Width.W8 a (2 * i + 1) * lane Width.W8 b (2 * i + 1)
-          < 2 ^ 15)
-lane-MulAddBytes_small φ w a b i h small =
-    let x₀ = lane Width.W8 a (2 * i) in
-    let x₁ = lane Width.W8 a (2 * i + 1) in
-    let y₀ = lane Width.W8 b (2 * i) in
-    let y₁ = lane Width.W8 b (2 * i + 1) in
-    let sum : y₀ + y₁ < 128 = small i h in
-    let first : x₀ * y₀ ≤ 255 * y₀ = mul-le-mul (omega (lane-lt Width.W8 a (2 * i))) omega in
-    let second : x₁ * y₁ ≤ 255 * y₁ = mul-le-mul (omega (lane-lt Width.W8 a (2 * i + 1))) omega in
-    let fits : x₀ * y₀ + x₁ * y₁ < 2 ^ 15 = omega in
-    let cut_wide : truncate w32 (x₀ * y₀ + x₁ * y₁) ≡ x₀ * y₀ + x₁ * y₁ = mod-eq_of_lt omega in
-    let cut_narrow : truncate w16 (x₀ * y₀ + x₁ * y₁) ≡ x₀ * y₀ + x₁ * y₁ = mod-eq_of_lt omega in
-    (lane-MulAddBytes φ w a b i h
-        ∙ rw (plain_byte y₀ omega, plain_byte y₁ omega, cut_wide,
-              nearest_is (x₀ * y₀ + x₁ * y₁) fits)
-            cut_narrow,
-      fits)
+-- the product of lanes that were widened alike is the long product
+pub long_product : (φ : Floats) (high : Bool) (w u : Width)
+    → Doubles w u
+    → (a b : ℕ)
+    → result φ (LaneOp.Each BinOp.Mul) u (spread true high w a) (spread true high w b)
+      ≡ result φ (long_op high) w a b
+unfolding on_lanes bin
+long_product φ high w u d a b =
+    let v = twice (width w) in
+    let f = long true (width w) in
+    let xs = lanes 4 (width w) (half high a) in
+    let ys = lanes 4 (width w) (half high b) in
+    let same : join_lanes v (pair_up (bin BinOp.Mul v) (map f xs) (map f ys))
+        ≡ join_lanes v (pair_up (λ x y. f x * f y) xs ys) =
+      joined_same v _ _ (
+        zip_maps v (λ x y. f x * f y) (bin BinOp.Mul v) f f
+          (λ x y. mod-mod (f x * f y) (2 ^ bits v)) xs ys) in
+    ap
+      (λ (t : W). truncate w64 (
+        join_lanes t (
+          pair_up (bin BinOp.Mul t) (lanes 8 t (truncate w64 (spread true high w a)))
+            (lanes 8 t (truncate w64 (spread true high w b))))))
+      (twice_is w u d).0
+    ∙ ap₂ (λ (p q : List ℕ). truncate w64 (join_lanes v (pair_up (bin BinOp.Mul v) p q)))
+        (spread_lanes true high w u d a) (spread_lanes true high w u d b)
+    ∙ ap (truncate w64) same
+    ∙ sym (long_is φ high w a b)
 
--- the same sums in two steps
-abbrev pub weighed : Floats → ℕ → ℕ → ℕ
-weighed φ a b =
-    result φ (LaneOp.Vector VectorOp.MulAdd) Width.W16
-      (result φ (LaneOp.Vector VectorOp.MulAddBytes) Width.W8 a b) (units Width.W16)
+-- ---- one number in each lane
+cons : {x y : ℕ} {xs ys : List ℕ} → x ≡ y → xs ≡ ys → x ∷ xs ≡ y ∷ ys
+cons p q = ap₂ (λ (z : ℕ) (l : List ℕ). z ∷ l) p q
 
-pub by_bytes :
-    (φ : Floats) (u v : Width) (a b : ℕ) → SmallPairs b → by_parts φ u v a b ≡ weighed φ a b
-by_bytes φ u v a b small =
-    let p = result φ (LaneOp.Vector VectorOp.MulAddBytes) Width.W8 a b in
-    let A = lane Width.W8 a in
-    let B = lane Width.W8 b in
-    let one : (k : ℕ) → k < 4 → lane Width.W16 (units Width.W16) k ≡ 1 =
-      λ k l. lane_splat Width.W16 1 k l in
-    let at : (k r : ℕ)
-        → k < 4
-        → r ≡ 2 * k
-        → lane Width.W16 p k ≡ A r * B r + A (r + 1) * B (r + 1) =
-      λ k r l e. rw e (lane-MulAddBytes_small φ Width.W8 a b k l small).0 in
-    let fits : (k : ℕ) → k < 4 → lane Width.W16 p k < 2 ^ 15 =
-      λ k l. let s = lane-MulAddBytes_small φ Width.W8 a b k l small in rw s.0 s.1 in
-    lanes_decide Width.W32 _ _ (truncate-lt w64 _) (truncate-lt w64 _) λ i l.
-      let few : i < 2 = l in
-      let low = at (2 * i) (4 * i) omega omega in
-      let high = at (2 * i + 1) (4 * i + 2) omega omega in
-      let low_fits : A (4 * i) * B (4 * i) + A (4 * i + 1) * B (4 * i + 1) < 2 ^ 15 =
-        rw low at (fits (2 * i) omega) in
-      let high_fits : A (4 * i + 2) * B (4 * i + 2) + A (4 * i + 2 + 1) * B (4 * i + 2 + 1)
-          < 2 ^ 15 =
-        rw high at (fits (2 * i + 1) omega) in
-      let plain =
-        lane-mul-add_small φ Width.W16 p (units Width.W16) i few fits λ k m. rw (one k m) omega in
-      let same : lane Width.W16 p (2 * i) * lane Width.W16 (units Width.W16) (2 * i)
-            + lane Width.W16 p (2 * i + 1) * lane Width.W16 (units Width.W16) (2 * i + 1)
-          ≡ four A B i =
-        rw (one (2 * i) omega, one (2 * i + 1) omega, low, high) omega in
-      lane-by_parts φ u v a b i few ∙ mod-eq_of_lt omega ∙ sym same ∙ sym plain
+abbrev repeated : Width → ℕ → List ℕ
+repeated Width.W8 n = [ n, n, n, n ]
+repeated Width.W16 n = [ n, n ]
+repeated Width.W32 n = [ n ]
+repeated Width.W64 n = []
+
+splat_lanes : (high : Bool) (w u : Width)
+    → Doubles w u
+    → (n : ℕ) → n < 2 ^ bits (width w)
+    → lanes 4 (width w) (half high (n * units w % 2 ^ 64)) ≡ repeated w n
+unfolding lanes
+splat_lanes false w u Doubles.bytes_halves n h =
+    cons omega (cons omega (cons omega (cons omega refl)))
+splat_lanes true w u Doubles.bytes_halves n h =
+    cons omega (cons omega (cons omega (cons omega refl)))
+splat_lanes false w u Doubles.halves_quarters n h = cons omega (cons omega refl)
+splat_lanes true w u Doubles.halves_quarters n h = cons omega (cons omega refl)
+splat_lanes false w u Doubles.quarters_word n h = cons omega refl
+splat_lanes true w u Doubles.quarters_word n h = cons omega refl
+
+joined_repeated : (f : ℕ → ℕ) (w u : Width)
+    → Doubles w u
+    → (n d : ℕ) → f n ≡ d
+    → d < 2 ^ bits (width u)
+    → truncate w64 (join_lanes (twice (width w)) (map f (repeated w n))) ≡ d * units u
+unfolding join_lanes
+joined_repeated f w u Doubles.bytes_halves n d e h = rw e omega
+joined_repeated f w u Doubles.halves_quarters n d e h = rw e omega
+joined_repeated f w u Doubles.quarters_word n d e h = rw e omega
+
+pub spread_splat : (signed high : Bool) (w u : Width)
+    → Doubles w u
+    → (n d : ℕ) → n < 2 ^ bits (width w)
+    → long signed (width w) n ≡ d
+    → d < 2 ^ bits (width u)
+    → spread signed high w (n * units w % 2 ^ 64) ≡ d * units u
+spread_splat signed high w u k n d h e l =
+    ap
+      (λ (xs : List ℕ).
+        truncate w64 (join_lanes (twice (width w)) (map (long signed (width w)) xs)))
+      (splat_lanes high w u k n h)
+    ∙ joined_repeated (long signed (width w)) w u k n d e l

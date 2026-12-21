@@ -1,19 +1,38 @@
-error: no bound in scope and no impl shows what this type needs
-  --> own_types.rt:15:19
-   |
-15 |     type Second = Ahead<u8>;
-   |                   ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: nothing named `Missing` is in scope
-  --> own_types.rt:20:19
-   |
-20 |     type Second = Missing;
-   |                   ^^^^^^^
+struct Private;
 
-error: no bound in scope and no impl shows what this type needs
-  --> own_types.rt:25:20
-   |
-25 | impl<I> Marked for Ahead<I> where Self: Pair {}
-   |                    ^^^^^
+trait Own {
+    type Out;
+}
 
-found 3 errors
+pub struct Public<T>(T);
+
+pub trait Gives {
+    type Out;
+}
+
+pub trait Lends {
+    type Out<'a>;
+}
+
+// These are accepted, since each header is private too.
+
+impl Gives for Public<Private> {
+    type Out = Private;
+}
+
+impl Own for u8 {
+    type Out = Private;
+}
+
+// These aren't.
+
+impl Gives for u8 {
+    type Out = Public<Private>;
+}
+
+impl Lends for u8 {
+    type Out<'a> = &'a Private;
+}

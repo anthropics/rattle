@@ -1,217 +1,133 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A thread that has returned frees its thread locals.
+-- A store lands in a process and its tidy form together, and that is the last kind of step.
 
-from Prim.Native.Nat use ℕ
-from RattleBehavior.Behavior use Ledger
-from RattleBehavior.Budget use Usage
-from RattleDenotation.Operations use on_memory, plain
-from RattleDenotation.Platform use Event
-from RattleFunction.Frames use Frame
-from RattleFunction.Operations use at_builtin, resumed
 from RattleFunction.Processor use Processor
-from RattleInstances.Machine use cleans_up, schedules
-from RattleLanguage.MemoryOp use free_thread_local
-from RattleLanguage.Options use bind
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Value use BlockId, Pointer, Value
-from RattleMachine.Thread use Thread, at_node
-from RattleMachine.World use World, perform_plain
+from RattleMachine.Machine use ending
 from RattleMemory.Memory use ThreadId
-from RattleMemory.Result use done
-from RattleMemory.ThreadLocals use cleanup
-from RattleThreads.Buffers use assigned
-from RattleThreads.Build use source_in
-from RattleThreads.Proofs.Foresight use Tags
-from RattleThreads.Proofs.Forward use IsRecent, no_stretch, starts_with
-from RattleThreads.Proofs.Protocol use Spare, no_spare
-from RattleThreads.Proofs.SharingLaws use CleansUp, Cleanups, no_cleanups, then_cleanup
-from RattleThreads.Proofs.Steps.Invariant use Books, Ghost, Premises, slice_of
-from RattleThreads.Proofs.Steps.Mir use
-    Does, does_perform, keeps_the_rest, request_is_defined, stays_safe
-from RattleThreads.Proofs.Steps.Moves use
-    GhostLeads, Moves, assigned_elsewhere, assigned_here, balances_after_step, books_after_step,
-    moves_then, no_moves, same_calls_of, same_refusals_of, set_elsewhere, set_here, stepped,
-    takes_step
-from RattleThreads.Proofs.Steps.Owing use owed_by, owes_nothing
-from RattleThreads.Proofs.Steps.Sleepers use is_awake, naps_of, no_naps
-from RattleTrees.Node use ret
-from RattleTrees.Proofs.Tree use root-node
-from RattleTrees.Tree use pure
-from native.List use drop, get_elem?, length-set
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none-ne-some, some
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from RattleMemory.Proofs.Memory use is_clear
+from RattleThreads.Buffers use IsWithin, Patch, Store, assigned, no_patch, patched
+from RattleThreads.Machine use
+    Label, Process, ProcessStep, by_kernel, by_user, flushes, flushes_early
+from RattleThreads.Proofs.Foresight use Foresight
+from RattleThreads.Proofs.Steps.Background use follows_landing, follows_leak
+from RattleThreads.Proofs.Steps.Invariant use Delay, Ghost, Premises
+from RattleThreads.Proofs.Steps.Outer use
+    IsEnding, KeepsCore, kernel_keeps_core, only_memory, user_keeps_core
+from RattleThreads.Proofs.Steps.Tidied use HasCore
+from RattleThreads.Proofs.Steps.Tidy use spoiled_by
+from RattleThreads.Proofs.Steps.Veil use
+    Split, VeilsPatch, VeilsStores, has_address, patched_alike, stores_joined, stores_split,
+    veiled_assigned, veiled_within
+from RattleThreads.Runs use is_advance_of
+from RattleTrees.Tree.Encoding use split
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst, ◌≡◌
 
-mod _ {processor : Processor} (given : Premises processor) (id : ThreadId) (tags : Tags) (count : ℕ)
-    (trace : List Event) (ledger : Ledger) (ghost : Ghost processor) where
-  -- MIR's thread has got this far, and nothing else of the ghost has changed.
-  pub record HasCleaned (world : World) (thread : Thread) : Type 0 where
-    pub threads : List Thread
-    pub used : Usage
-    pub frames : ThreadId → List Frame
-    pub spares : ThreadId → Option Spare
-    pub has_spare : spares id ≡ some no_spare
-    pub books : Books given count trace ledger (record ghost {
-      threads = threads;
-      world = world;
-      used = used;
-      frames = frames;
-      spares = spares;
-    })
-    pub moved : Bool
-    pub so_far : Moves given id tags moved ghost (record ghost {
-      threads = threads;
-      world = world;
-      used = used;
-      frames = frames;
-      spares = spares;
-    })
-    pub found : get_elem? threads id ≡ some thread
-    pub awake : naps_of id world.sleepers ≡ no_naps
-
-  mod _ (value : Value) where
-    abbrev freeing : Pointer → (size : ℕ) → Thread
-    freeing pointer size =
-        at_builtin (on_memory (free_thread_local pointer size)) (λ _. pure value) []
-
-    starts_freeing : {world : World}
-        → HasCleaned world (at_node (ret value) [])
-        → (block : BlockId) (pointer : Pointer) (size : ℕ)
-        → bind (get_elem? world.memory block) (cleanup id block)
-          ≡ some (free_thread_local pointer size)
-        → HasCleaned world (freeing pointer size)
-    starts_freeing {world} it block pointer size is_copy =
-        let before = record ghost {
-          threads = it.threads;
-          world = world;
-          used = it.used;
-          frames = it.frames;
-          spares = it.spares;
-        } in
-        let after =
-          record (stepped given id before (at_node (ret value) []) (freeing pointer size) world) {
-            spares = assigned it.spares id (some no_spare);
-          } in
-        let leads : GhostLeads given id tags true before after = ([ id ],
-          starts_with
-            (schedules it.threads world id _ it.found (is_awake id world it.awake)
-              (cleans_up value block (free_thread_local pointer size) is_copy))
-            (λ _ write never. absurd (none-ne-some write never)) no_stretch,
-          grind_qf only tt) in
-        let one : Moves given id tags true before after = record {
-          leads = leads;
-          others = λ other differs i. record (slice_of before other) {
-            spare = assigned_elsewhere it.spares id (some no_spare) other differs i;
-            thread = set_elsewhere it.threads id other (freeing pointer size) differs i;
-            frames = assigned_elsewhere it.frames id (drop 1 (it.frames id)) other differs i;
-          };
-          owes = owes_nothing (ap owed_by (assigned_here it.spares id (some no_spare)));
-        } in
-        record {
-          threads = after.threads;
-          used = after.used;
-          frames = after.frames;
-          spares = after.spares;
-          has_spare = assigned_here it.spares id (some no_spare);
-          books =
-              subst (λ shown. Books given count shown ledger after) it.books.same_trace
-                (books_after_step given id it.books (at_node (ret value) []) after.threads world
-                  count ledger after.spares
-                  (stays_safe (source_in given.build) (IsRecent tags) leads.1 it.books.is_safe)
-                  (length-set it.threads id (freeing pointer size) ∙ it.books.same_count)
-                  it.books.few_failures
-                  (balances_after_step given id it.books (freeing pointer size) it.found
-                    it.has_spare (same_refusals_of given id it.books refl)));
-          moved = it.moved || true;
-          so_far = moves_then given id it.so_far one;
-          found = set_here it.threads id _ (freeing pointer size) it.found;
-          awake = it.awake;
-        }
-
-    has_freed : {world : World} (later : World) (pointer : Pointer) (size : ℕ)
-        → HasCleaned world (freeing pointer size)
-        → perform_plain x86_64 id (free_thread_local pointer size) tt world ≡ done (tt, later)
-        → HasCleaned later (resumed (pure value) [])
-    has_freed {world} later pointer size it went =
-        let before = record ghost {
-          threads = it.threads;
-          world = world;
-          used = it.used;
-          frames = it.frames;
-          spares = it.spares;
-        } in
-        let after =
-          record (stepped given id before (freeing pointer size) (resumed (pure value) []) later) {
-            spares = assigned it.spares id (some no_spare);
-          } in
-        let rest =
-          keeps_the_rest id (plain (free_thread_local pointer size)) tt tt world later tt went in
-        let does : Does (source_in given.build) (IsRecent tags) id world (freeing pointer size)
-            (resumed (pure value) []) later =
-          does_perform (plain (free_thread_local pointer size)) (λ _. pure value) [] tt tt later
-            went λ _ write never. absurd (none-ne-some write never) in
-        let taken =
-          takes_step given id it.books tags no_spare ledger does it.found it.has_spare it.awake
-            (same_refusals_of given id it.books rest.0) in
-        let one : Moves given id tags true before after = record {
-          leads = taken.1;
-          others = λ other differs.
-              taken.2 other differs
-              ∙ ap (λ sleepers. record (slice_of before other) { naps = naps_of other sleepers })
-                  rest.1;
-          owes = owes_nothing (ap owed_by (assigned_here it.spares id (some no_spare)));
-        } in
-        record {
-          threads = after.threads;
-          used = after.used;
-          frames = after.frames;
-          spares = after.spares;
-          has_spare = assigned_here it.spares id (some no_spare);
-          books =
-              subst (λ shown. Books given count shown ledger after)
-                (same_calls_of given id it.books rest.0) taken.0;
-          moved = it.moved || true;
-          so_far = moves_then given id it.so_far one;
-          found = set_here it.threads id _ (resumed (pure value) []) it.found;
-          awake = ap (naps_of id) rest.1 ∙ it.awake;
-        }
-
-    cleans_all :
-        HasCleaned ghost.world (at_node (ret value) [])
-        → {world : World} → Cleanups id ghost.world world
-        → HasCleaned world (at_node (ret value) [])
-    cleans_all first no_cleanups = first
-    cleans_all first {world} (then_cleanup earlier block pointer size is_copy went) =
-        subst (λ it. HasCleaned world (at_node it [])) (root-node (ret value))
-          (has_freed world pointer size
-            (starts_freeing (cleans_all first earlier) block pointer size is_copy) went)
-
-    mod _ (books : Books given count trace ledger ghost)
-        (found : get_elem? ghost.threads id ≡ some (at_node (ret value) []))
-        (has_none : ghost.spares id ≡ some no_spare)
-        (awake : naps_of id ghost.world.sleepers ≡ no_naps) where
-      pub cleaned : {world : World}
-          → Cleanups id ghost.world world
-          → HasCleaned world (at_node (ret value) [])
-      cleaned = cleans_all (record {
-        threads = ghost.threads;
-        used = ghost.used;
-        frames = ghost.frames;
-        spares = ghost.spares;
-        has_spare = has_none;
-        books = books;
-        moved = false;
-        so_far = no_moves given id tags ghost;
-        found = found;
-        awake = awake;
+mod _ {processor : Processor} (given : Premises processor) {now : Process processor}
+    {old : Foresight} {delays : ThreadId → Delay given.protocol.Rank} {ghost : Ghost processor}
+    (has : HasCore given now old delays ghost) (id : ThreadId) where
+  landing_keeps_core : (oldest : Store) (rest clean : List Store)
+      → VeilsStores (spoiled_by now) id (oldest ∷ rest) clean
+      → has.clean.buffers id ≡ clean
+      → KeepsCore given has id false (record now {
+        memory = record {
+          ram = patched oldest.patch now.memory.ram;
+          buffers = assigned now.memory.buffers id rest;
+        };
       })
+  landing_keeps_core _ _ [] veils _ = absurd veils
+  landing_keeps_core oldest rest (first ∷ others) veils had =
+      only_memory given has id
+        (record {
+          ram = patched oldest.patch now.memory.ram;
+          buffers = assigned now.memory.buffers id rest;
+        })
+        (record {
+          ram = patched first.patch has.clean.ram;
+          buffers = assigned has.clean.buffers id others;
+        })
+        (record {
+          ram =
+              patched_alike (spoiled_by now) id oldest.patch first.patch now.memory.ram
+                has.clean.ram veils.0 has.veils.ram;
+          buffers = veiled_assigned has.veils id rest others veils.2;
+        })
+        (follows_landing given id has.core first others had)
 
-      pub cleans_up_safely : CleansUp id ghost.world
-      cleans_up_safely world block pointer size earlier is_copy =
-          let there = starts_freeing (cleaned earlier) block pointer size is_copy in
-          request_is_defined (source_in given.build) given.is_x86 there.threads world id
-            (is_awake id world there.awake) there.books.is_safe
-            (plain (free_thread_local pointer size)) (λ _. pure value) [] there.found tt
+  leak_keeps_core : (older : List Store) (patch : Patch) (newer : List Store) (remains : Bool)
+      → Split
+          (spoiled_by now)
+          id older
+          (record { patch = patch; is_unordered = true })
+          newer
+          (has.clean.buffers id)
+      → IsWithin patch (λ address. not (has_address older address))
+      → KeepsCore given has id false (record now {
+        memory = record {
+          ram = patched patch now.memory.ram;
+          buffers = assigned now.memory.buffers id (
+              older ++ record { patch = cond remains patch no_patch; is_unordered = true } ∷ newer);
+        };
+      })
+  leak_keeps_core older patch newer remains split is_clear =
+      let left = λ (it : Patch).
+        let store : Store = record { patch = cond remains it no_patch; is_unordered = true } in
+        store in
+      let still_veiled =
+        elim remains
+          as (λ it.
+            VeilsPatch (spoiled_by now) id (cond it patch no_patch)
+              (cond it split.patch no_patch)) [ true ↦ split.here | false ↦ inl refl ] in
+      only_memory given has id
+        (record {
+          ram = patched patch now.memory.ram;
+          buffers = assigned now.memory.buffers id (older ++ left patch ∷ newer);
+        })
+        (record {
+          ram = patched split.patch has.clean.ram;
+          buffers =
+              assigned has.clean.buffers id
+                (split.clean_older ++ left split.patch ∷ split.clean_newer);
+        })
+        (record {
+          ram =
+              patched_alike (spoiled_by now) id patch split.patch now.memory.ram has.clean.ram
+                split.here has.veils.ram;
+          buffers = veiled_assigned has.veils id _ _ (
+              stores_joined (spoiled_by now) id older split.clean_older (left patch ∷ newer)
+                (left split.patch ∷ split.clean_newer) split.before
+                (still_veiled, refl, split.after));
+        })
+        (follows_leak given id has.core split.clean_older split.patch split.clean_newer remains
+          split.joins
+          λ address inside.
+            grind_qf only
+              (is_clear address
+                  (veiled_within (spoiled_by now) id patch split.patch split.here address inside),
+                split.fewer address))
+
+  pub step_keeps_core : {label : Label} {after : Process processor}
+      → ProcessStep given.build.host now id label after
+      → KeepsCore given has id (is_advance_of id label) after
+        ⊎ ((registers : processor.Registers) × IsEnding given has id registers after)
+  step_keeps_core (by_user is_at step) = inl (user_keeps_core given has id step is_at)
+  step_keeps_core (by_kernel {registers} is_at step) =
+      elim (kernel_keeps_core given has id registers step is_at) [
+        | inl goes ↦ inl goes
+        | inr ending ↦ inr (registers, ending)
+      ]
+  step_keeps_core (flushes oldest rest had) = inl (
+      landing_keeps_core oldest rest (has.clean.buffers id)
+        (subst (λ it. VeilsStores (spoiled_by now) id it (has.clean.buffers id)) had
+          (has.veils.buffers id))
+        refl)
+  step_keeps_core (flushes_early older patch newer remains had is_clear) = inl (
+      leak_keeps_core older patch newer remains
+        (stores_split (spoiled_by now) id older _ newer (has.clean.buffers id) (
+          subst (λ it. VeilsStores (spoiled_by now) id it (has.clean.buffers id)) had
+            (has.veils.buffers id)))
+        is_clear)

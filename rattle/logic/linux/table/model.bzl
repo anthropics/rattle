@@ -1,71 +1,20 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-"""Takes files from the model of x86, and only those that a lock has the sums of."""
-
-def _find(rctx):
-    """Returns the folder that $X86_MODEL names, or else the one beside this workspace."""
-    named = rctx.getenv("X86_MODEL")
-    if named:
-        return rctx.path(named)
-    workspace = rctx.path(Label("//:MODULE.bazel")).realpath.dirname
-    beside = workspace.dirname.get_child("x86-model")
-    rctx.watch(beside)
-    if beside.exists:
-        return beside
-    fail("%s is missing: put the model of x86 there, or set X86_MODEL to its absolute path" % beside)
-
-def _without_license(text):
-    """A release begins each file with a comment that the lock's sums leave out."""
-    if text.startswith("-- Copyright "):
-        lines = text.split("\n")
-        for at, line in enumerate(lines):
-            if line.startswith(("-- SPDX-License-Identifier: ", "-- Modified by ")):
-                return "\n".join(lines[at + 1:])
-            if not line.startswith("--"):
-                break
-    return text
-
-def _path(line):
-    sum, _, path = line.partition("  ")
-    if not sum.isalnum() or path.startswith("/") or ".." in path:
-        fail("This line of a lock isn't a sum and a path inside the model: " + line)
-    return path
-
-def _others(model, paths):
-    """Returns what else is in the libraries that have these files."""
-    known = {}
-    for path in paths:
-        parts = path.split("/")
-        for end in range(3, len(parts) + 1):
-            known[model.get_child(*parts[:end])] = None
-    return [it for folder in known if folder.is_dir for it in folder.readdir() if it not in known]
-
-def copy_model(rctx, lock, is_whole = False):
-    """Copies a lock's files to locked/, and fails if one is missing or differs.
-
-    Args:
-      rctx: the repository's context.
-      lock: the label of a list that sha256sum wrote.
-      is_whole: whether to fail if their libraries have any other file.
-
-    Returns:
-      Their paths, which are like x86/antt/X86/Base/Bits.antt.
-    """
-    paths = [_path(line) for line in rctx.read(lock).splitlines()]
-    model = _find(rctx)
-    differs = "The model of x86 in %s differs from %s:\n" % (model, rctx.path(lock))
-
-    for path in paths:
-        file = model.get_child(path)
-        if not file.exists:
-            fail(differs + path + " is missing")
-        rctx.file("locked/" + path, _without_license(rctx.read(file)), executable = False)
-
-    compared = rctx.execute(["sha256sum", "--check", "--quiet", "--strict", lock], working_directory = "locked")
-    if compared.return_code:
-        fail(differs + compared.stdout + compared.stderr)
-    others = _others(model, paths) if is_whole else []
-    if others:
-        fail(differs + "%s isn't in the lock" % others[0])
-    return paths
+584a503329b870a7c901fa6d7eae65901c89a86f953cf54cd0347162267062da  x86/antt/X86/Base/Bits.antt
+d1d481339ec630ef72ffe9ee58f31718ed76e5189311179027f362440a27f3a7  x86/antt/X86/Base/Prelude.antt
+7fa445672d3457ba4c424309547966b161bace717b3adb2448ba9b3cabfba1e7  x86/antt/X86/Init.antt
+2363cfd95ca8a2c5b2ec4bb91fe4872e15f1138e0197befca49818b8052bd52b  x86/antt/X86/Init/Basic.antt
+5c918e056de8c0c44124f7bcafcc2fa3213fe1086f6378a47c1433edb2df2896  x86/antt/X86/Std/BitVec.antt
+7efcbc72fd5a9baaf23c1da1c6b0a921c579e282f9d67554c7a1c67e2523fdde  x86/antt/X86/Std/Fin.antt
+6541f71c69f785d2ee0aea77b2ca48e8a4926fd6a2b1ca1e48bbf2e609e26138  x86/antt/X86/Std/Int.antt
+cec62dec3e4cc03ea34d4b6f929c7a9026d7bc16709f5038f52d888be9066621  x86/antt/X86/Std/List.antt
+905705cf23469c2fbd68f9f85d0f7652c7492347d83d05e7c9a7cd9aae80bebb  x86/antt/X86/Std/Nat.antt
+bd1ed789f58a8735d4f8b68fffc84cabaea2249e33dd9e4861cc5a1f1515d3bc  x86/antt/X86/Std/Option.antt
+ad1ff2af189acbdf4dec7679eb44f87ac615cf3be37f3b785f5bdf81a29b5e6c  x86-user/antt/X86User/Abi/Commands.antt
+62542a7a2a48f6bd68e1a925c7c284275d670f6cd2e0c37bca6b3869880cf736  x86-user/antt/X86User/Abi/ElfNumbers.antt
+b77426d16a5f644e88da81fee12e536d3339370a9a6a2726d5d44a3afc96dbf3  x86-user/antt/X86User/Abi/Errno.antt
+46ac5a17430293f2be8ea3420d189c7cfad29b8b85e11288d3c4f40e35759e8d  x86-user/antt/X86User/Abi/Flags.antt
+9a9a1f255cdfd34bae101188c9d74ec6249508c62060d3afe15e990df9cc5fa8  x86-user/antt/X86User/Abi/Sysno.antt
+bd7c8795f300f2f11a0d5f1339d54ae5b2ea3cc58238a92bfcbdfb0a760ff5de  x86-user/antt/X86User/Abi/Wait.antt
+24523773133c047325b7cb3b9cda9be57c250d0014d5431108e99e8538f71cfb  x86-user/antt/X86User/Linux/External/Checks.antt
+ff4ebf5a441c7fc1562e10eb9ca2d8a36da72b3b4a10f416d0f37274207b4492  x86-user/antt/X86User/Linux/External/Rows.antt
+340a3be0bdccad01df86e3b055e29ec22c4a119a84d0c6a33e8ef69ea073a2a2  x86-user/antt/X86User/Linux/External/Signature.antt
+b2744305c38e8328eeeb1d7f40ee5062fdb43a82f45b5b779358ee0b97d22e32  x86-user/antt/X86User/Machine/Interface.antt

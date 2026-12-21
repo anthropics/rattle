@@ -1,117 +1,200 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The second writing of the encoding is held to the digests of the first, `antt_text::digest`: over every item
-//! of every accept fixture's session, the prelude's among them; and, for the definitions of every
-//! seventh fixture, over every subterm, by that module's public hash of a term.
+//! Sessions that no core fixture makes: an assumed definition, items on trust, a native literal.
 
 mod common;
 
-use antt_export::{file, lister, stream};
-use antt_terms::globals::ItemRef;
-use antt_text::hash::{Digest, Sha256};
+use antt_elab::session::kernel::{core_session, judged};
+use antt_export::stream;
+use antt_terms::level::Level;
+use antt_terms::syntax::{Lit, Tm};
+use antt_text::hash::Sha256;
 
-fn sha256(m: &[u8]) -> Digest {
-    let mut h = Sha256::new();
-    h.update(m);
-    h.finish()
+const TEXT: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+two : ℕ
+two = suc (suc zero)
+";
+
+/// How many items every session begins with: the kernel's prelude.
+fn prelude() -> usize {
+    antt_export::lister::list(&antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED)).len()
 }
 
-/// SHA-256 of each message is the digest the kernel holds for it.
+/// A definition admitted by its type alone: the session is not clean, the item's admission is 2, and
+/// its body's message is the fixed string, which hashes to `antt_text::digest`'s digest.
 ///
-/// This fails if a byte of the stream or of a message's framing is not the kernel's.
+/// This fails if the session's byte or the admission's is a constant, if 2 and 3 are exchanged, or
+/// if the assumed body's message is not the kernel's.
 #[test]
-fn every_message_hashes_to_the_kernels_digest() {
-    let (mut defs, mut datas, mut records, mut paths) = (0, 0, 0, 0);
-    for (file, g) in common::sessions() {
-        for l in lister::list(&g) {
-            for (k, (digest, m)) in l
-                .digests
-                .iter()
-                .zip(file::messages::<Vec<u8>>(&g, l.item))
-                .enumerate()
-            {
-                assert_eq!(sha256(&m), *digest, "{file}: {}, message {k}", l.name);
-            }
-            match l.item {
-                ItemRef::Def(_) => defs += 1,
-                ItemRef::Record(_) => records += 1,
-                ItemRef::Data(x) => {
-                    datas += 1;
-                    let d = g.data(x).expect("listed");
-                    paths += d.cons.iter().filter(|c| c.path.is_some()).count();
-                }
-            }
+fn an_assumed_definition_is_said_to_be_one() {
+    let mut s = core_session(antt_terms::StackBudget::UNLIMITED);
+    s.load(TEXT).expect("admitted");
+    let mut g = s.into_globals();
+    let ty = g.terms().add(Tm::Type(g.terms().level(Level::constant(0))));
+    g.add_assumed_definition("axiom", &[], ty).expect("a type");
+    let read = common::reader::read(&common::written(&g), "a build", "a test");
+    assert!(!read.clean);
+    let mut expected = vec![1; prelude() + 2];
+    expected.push(2);
+    assert_eq!(read.admissions, expected);
+    assert_eq!(read.names.last().map(String::as_str), Some("axiom"));
+}
+
+/// Items taken on trust: the session is not clean and each one's admission is 3; the prelude's stay 1.
+#[test]
+fn items_on_trust_are_said_to_be() {
+    let mut s = core_session(antt_terms::StackBudget::UNLIMITED);
+    let grant = antt_terms::trust::TrustedAdmission::granted_by_the_user();
+    s.load_trusted(TEXT, grant).expect("in scope");
+    let g = s.into_globals();
+    let read = common::reader::read(&common::written(&g), "a build", "a test");
+    assert!(!read.clean);
+    let mut expected = vec![1; prelude()];
+    expected.extend([3, 3]);
+    assert_eq!(read.admissions, expected);
+}
+
+#[derive(Debug)]
+struct AnExtension;
+impl antt_terms::native::NativeExtension for AnExtension {
+    fn name(&self) -> &'static str {
+        "an-extension"
+    }
+    fn summary(&self) -> &'static str {
+        "for these tests"
+    }
+}
+static EXTENSIONS: &[antt_terms::native::ExtensionRef] = &[&AnExtension];
+
+/// A session with a native extension enabled is not clean, whatever it holds.
+#[test]
+fn a_session_with_an_extension_enabled_is_not_clean() {
+    let registry = antt_terms::native::NativeRegistry::new(EXTENSIONS);
+    let set = registry.select("an-extension").expect("registered");
+    let g = antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED).with_natives(set);
+    let read = common::reader::read(&common::written(&g), "a build", "a test");
+    assert!(!read.clean);
+    assert_eq!(read.admissions, vec![1; prelude()]);
+}
+
+/// A native literal's record, which no fixture of the core format holds: the stream of a literal, and
+/// of a term that holds two, hashes as the kernel's public hash of a term does.
+///
+/// This fails if the literal's tag, or the order or framing of its two fields, is not the kernel's.
+#[test]
+fn a_native_literal_is_written_as_the_kernel_hashes_it() {
+    /// Names for a term that refers to nothing but an extension.
+    struct OnlyExtensions;
+    impl antt_text::digest::RefNames for OnlyExtensions {
+        fn def_name(&self, _: antt_terms::syntax::DefId) -> std::sync::Arc<str> {
+            unreachable!()
+        }
+        fn sort_name(&self, _: antt_terms::syntax::SortRef) -> std::sync::Arc<str> {
+            unreachable!()
+        }
+        fn con_key(
+            &self,
+            _: antt_terms::syntax::ConRef,
+        ) -> (std::sync::Arc<str>, std::sync::Arc<str>) {
+            unreachable!()
+        }
+        fn record_name(&self, _: antt_terms::syntax::RecordId) -> std::sync::Arc<str> {
+            unreachable!()
+        }
+        fn ext_name(&self, _: antt_terms::native::ExtIx) -> &'static str {
+            "an extension"
         }
     }
-    // (so that the test cannot come to hold nothing of a kind)
-    assert!(
-        defs > 2000 && datas > 100 && records > 10 && paths > 10,
-        "{defs} definitions, {datas} data and {records} record declarations, {paths} path constructors"
-    );
-}
-
-/// The stream of every node that a definition reaches hashes to the kernel's public hash of that
-/// term.
-///
-/// This fails if a form's record is wrong in a way that some whole item's digest does not show.
-#[test]
-fn every_subterm_of_a_definition_hashes_as_the_kernel_hashes_it() {
-    let mut nodes = 0;
-    for (file, g) in common::sessions().step_by(7) {
-        let ts = g.terms();
-        for d in g.defs().iter().flatten() {
-            let mut todo: Vec<_> = [Some(d.ty), d.body.term()].into_iter().flatten().collect();
-            let mut met = std::collections::HashSet::new();
-            while let Some(t) = todo.pop() {
-                if !met.insert(t) {
-                    continue;
-                }
-                let mut m = Vec::new();
-                stream::root(ts, &g, t, &mut m);
-                let theirs = antt_text::digest::hash_term(ts, &g, t);
-                assert_eq!(sha256(&m), theirs, "{file}: in {}", d.name);
-                todo.extend(ts.children(t));
-                nodes += 1;
-            }
-        }
+    let g = antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED);
+    let ts = g.terms();
+    let registry = antt_terms::native::NativeRegistry::new(EXTENSIONS);
+    let (ext, _) = registry.get("an-extension").expect("registered");
+    let lit = |bytes: &[u8]| {
+        let (id, _) = ts.lit(Lit {
+            ext,
+            bytes: bytes.into(),
+        });
+        ts.add(Tm::Lit(id))
+    };
+    let (a, b) = (lit(b"\x01\x02\x03"), lit(b""));
+    for t in [a, b, ts.add(Tm::App(a, b))] {
+        let mut m = Vec::new();
+        stream::root(ts, &OnlyExtensions, t, &mut m);
+        let mut h = Sha256::new();
+        h.update(&m);
+        assert_eq!(
+            h.finish(),
+            antt_text::digest::hash_term(ts, &OnlyExtensions, t)
+        );
     }
-    assert!(nodes > 10_000, "only {nodes} nodes");
 }
 
-/// The list is complete; each item's name, looked up in the kernel, gives that item; an item
-/// mentions only items that stand before it; and no two begin at one place, so that the order does
-/// not depend on how a tie is settled.
+/// A whole file of a session in which an ADMITTED item holds a literal: `u = g 3`, with `3` a literal of
+/// the sort `M`, which `u`'s streams do not name. The reader takes the file; the session is not
+/// clean; every item is checked; and `u` mentions `M`'s declaration all the same.
 ///
-/// This fails if the lister leaves an item out, gives one another's name, or the order stops being
-/// one in which a reader meets every item after what it depends on.
+/// This fails if the literal's record in an item's message is not the kernel's, or if the hidden
+/// mention that the document speaks of is no longer there.
 #[test]
-fn the_list_is_whole_and_in_an_order_that_puts_an_item_after_what_it_mentions() {
+fn an_admitted_item_with_a_literal_mentions_the_literals_sort() {
     use antt_terms::globals::DataName;
-    for (file, g) in common::sessions() {
-        let items = lister::list(&g);
-        assert_eq!(items.len(), g.item_refs().count(), "{file}");
-        let place = |r| items.iter().position(|l| l.item == r).expect("listed");
-        for (n, l) in items.iter().enumerate() {
-            let (found, mentions) = match l.item {
-                ItemRef::Def(d) => (
-                    g.lookup(&l.name) == Some(d),
-                    &g.def(d).expect("listed").mentions,
-                ),
-                ItemRef::Data(x) => (
-                    matches!(g.lookup_data(&l.name), Some(DataName::Sort(s)) if s.data == x && s.sort == 0),
-                    &g.data(x).expect("listed").mentions,
-                ),
-                ItemRef::Record(r) => (
-                    matches!(g.lookup_data(&l.name), Some(DataName::Record(q)) if q == r),
-                    &g.record(r).expect("listed").mentions,
-                ),
-            };
-            assert!(found, "{file}: the kernel knows {} as another item", l.name);
-            for &m in mentions {
-                assert!(place(m) < n, "{file}: {} mentions a later item", l.name);
-            }
-            assert!(n == 0 || items[n - 1].block < l.block, "{file}: {}", l.name);
-        }
-    }
+    const M: &str = antt_native::nat::SORT;
+    let registry = antt_terms::native::NativeRegistry::new(antt_native::ALL);
+    let set = registry.select("nat").expect("registered");
+    let (nat, _) = registry.get("nat").expect("registered");
+    let globals = antt_terms::Globals::on(antt_terms::StackBudget::UNLIMITED).with_natives(set);
+    let mut s = antt_text::Session::with_globals(judged(globals));
+    s.load(&format!(
+        "data \"{M}\" : Type 0 where\n  zero : \"{M}\"\n  suc : \"{M}\" → \"{M}\"\n\n\
+         data U : Type 0 where\n  tt : U\n\ng : \"{M}\" → U\ng = λ _. tt\n"
+    ))
+    .expect("admitted");
+    let mut g = s.into_globals();
+    let sort = |g: &antt_terms::Globals, name: &str| match g.lookup_data(name) {
+        Some(DataName::Sort(s)) => s,
+        _ => panic!("{name} is a sort"),
+    };
+    let (m, u) = (sort(&g, M), sort(&g, "U"));
+    g.bind_native_literals(nat, m).expect("bound");
+    let function = g.lookup("g").expect("admitted");
+    let (ty, body) = {
+        let ts = g.terms();
+        let none = ts.level_args(&[]);
+        let (three, _) = ts.lit(Lit {
+            ext: nat,
+            bytes: vec![3].into(),
+        });
+        let (f, a) = (ts.add(Tm::Def(function, none)), ts.add(Tm::Lit(three)));
+        (ts.add(Tm::DataTy(u, none)), ts.add(Tm::App(f, a)))
+    };
+    let item = g.add_definition("u", &[], ty, body).expect("checked");
+    let read = common::reader::read(&common::written(&g), "a build", "a test");
+    assert!(!read.clean && read.admissions.iter().all(|&a| a == 1));
+    assert_eq!(read.names.last().map(String::as_str), Some("u"));
+    let of_m = read.names.iter().position(|n| n == M).expect("listed") as u32;
+    assert!(
+        read.mentions.last().expect("u").contains(&of_m),
+        "the file's mentions lack M"
+    );
+    let mentions = &g.def(item).expect("admitted").mentions;
+    assert!(
+        mentions.contains(&antt_terms::globals::ItemRef::Data(m.data)),
+        "{mentions:?}"
+    );
+    // (a part names the sort too, and its header the extension)
+    let (whole, mut part) = ([antt_terms::globals::ItemRef::Def(item)], Vec::new());
+    (antt_export::part::Part::of(&g, &whole, &|_| false).expect("it has its body"))
+        .write(&common::HEADER, &|_| Vec::new(), &mut part)
+        .expect("written");
+    let operations =
+        (antt_native::nat::OPS.iter()).map(|it| format!("\nnative nat operation {it}"));
+    let operations = String::from_iter(operations);
+    let said = &format!("a test\nnative nat\nnative nat type {M}{operations}");
+    let part = common::reader::read_a_part(&part, "a build", said);
+    assert_eq!(part.names, [M, "U", "g", "u"]);
 }

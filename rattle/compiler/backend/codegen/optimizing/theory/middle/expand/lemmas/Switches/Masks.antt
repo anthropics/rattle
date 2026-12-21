@@ -1,555 +1,333 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A node of a switch's tree that tests a bit of a mask: the keys that lead to one block, and the
--- rows that are left.
-from Prim.Native.Nat use bit_or, min, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.bits_theory.specs.Lemmas.Bit use bit-pow, bit-zero, bit_or_lem
+-- An insertion sort of a switch's rows, as what each row of the function holds.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.expand_theory.specs.Choosing use
-    Chooses, Going, InReach, Inserted, Inside, Leads, Learns, Marks, Placed, Rebased, Rising,
-    SameBelow, SetOf, Settled, Sifted, Sifts, Stays, Without, case_at, cases_of, else_of, has_gaps,
-    hits, key_at, slot, sorted_from, to_at
-from Rattle.expand_theory.specs.Lemmas.Parked use patched
-from Rattle.expand_theory.specs.Lemmas.Running use Lines-then, lines_none
-from Rattle.expand_theory.specs.Lemmas.Steps use prefix-closed
-from Rattle.expand_theory.specs.Lemmas.Switches.Cases use Lacks, cases_later, cases_step, run
-from Rattle.expand_theory.specs.Lemmas.Switches.Nodes use tested_eq, tested_ugt
-from Rattle.expand_theory.specs.Lemmas.Switches.Picking use
-    Picks-branch_at, Picks-weaken, against, number_of, picks_at_one, picks_at_weaken, tested
-from Rattle.expand_theory.specs.Lemmas.Switches.Sorting use cases_last, pair, target-append
-from Rattle.expand_theory.specs.Lemmas.Switches.Switch use picks_line
-from Rattle.expand_theory.specs.Lemmas.Switches.Tables use Lines-SameBelow, keyed_between
-from Rattle.expand_theory.specs.Lemmas.Switches.Tree use Legs-one, node_of
-from Rattle.expand_theory.specs.Running use Into
-from Rattle.ids.types use Case, Label, Run
+    SameBelow, Settled, case_at, cases_of, key_at, no_case, sorted_from, to_at, with_cases
+from Rattle.expand_theory.specs.Lemmas.Switches.Cases use
+    Lacks, cases_step, run, target-Lacks, target_found
+from Rattle.ids.types use Case, Run
 from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_build.specs.Lemmas.Pushes use prefix_then
-from Rattle.lower_build.specs.Written use Prefix
-from Rattle.machine.specs.Sizes use size
-from Rattle.machine.types use Size
-from Rattle.mid.specs.Graph use branch, plain
-from Rattle.mid.specs.Grown use Sized, closed
-from Rattle.mid.specs.Meaning use Regs, effect, set, target, test
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use
-    BinOp, Cond, Func, Inst, Operand, Otherwise, Reg-Type as Reg, Term, Test-Type as Test
-from Rattle.wide_run.specs.Run use Mem
-from RattleLanguage.Bits use bit_at
-from RattleLemmas.Proofs.Memory use update_other, update_same
+from Rattle.mid.specs.Grown use Sized, case_row
+from Rattle.mid.specs.Meaning use target
+from Rattle.mid.specs.TheConstants use LISTS
+from Rattle.mid.types use Func
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
 from RattleLemmas.Proofs.Tests use
-    Passes-eqb_self, Passes-leb, Passes-ltb, eq_of_Passes-eqb, false_unless_Passes,
-    le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Words use truncate
-from native.Bits use bit_and-two-pow-sub-one
-from native.Bool use eqb, leb, ltb
+    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
+from native.Bool use eqb
 from native.Decide use dec_lt, ℕ_discrete
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, true≢false, ◌&&◌, ◌||◌
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from native.List use get_elem?, get_or, get_or-set_same, length, length-set, set
+from std.Bool use cond, false
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌≢◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- the keys that lead to a block
-pub hits-Lacks : (o : Func) (first n to x : ℕ)
-    → first + n ≤ length o.cases
-    → Lacks o first n x
-    → hits (cases_of o (run first n)) to x ≡ false
-hits-Lacks o first zero to x room lacks = refl
-hits-Lacks o first (suc n) to x room lacks =
-    rw (cases_step o first n omega,
-        false_unless_Passes (eqb (key_at o first) x)
-          λ t. lacks first omega omega (eq_of_Passes-eqb _ _ t))
-      (hits-Lacks o (suc first) n to x omega λ i far near. lacks i omega omega)
+abbrev pub pair : Case → ℕ × ℕ
+pair c = (c.key, c.to.id)
 
-pub hits_found : (o : Func) (first n to x i : ℕ)
-    → first + n ≤ length o.cases
-    → first ≤ i
-    → i < first + n
-    → key_at o i ≡ x
-    → Lacks o first (i - first) x
-    → hits (cases_of o (run first n)) to x ≡ eqb (to_at o i) to
-hits_found o first zero to x i room far near is before = absurd omega
-hits_found o first (suc n) to x i room far near is before = elim (ℕ_discrete first i) [
+pub target-append : (xs ys : List (ℕ × ℕ)) (d : Option ℕ) (x : ℕ)
+    → target (xs ++ ys) d x ≡ target xs (target ys d x) x
+target-append [] ys d x = refl
+target-append (c ∷ cs) ys d x = ap (cond (eqb c.0 x) (some c.1)) (target-append cs ys d x)
+
+mod _ (o : Func) where
+  pub cases_append : (a m n : ℕ)
+      → a + m + n ≤ length o.cases
+      → cases_of o (run a (m + n)) ≡ cases_of o (run a m) ++ cases_of o (run (a + m) n)
+  cases_append a zero n room =
+      let e : zero + n ≡ n = omega in let f : a + zero ≡ a = omega in rw (e, f) refl
+  cases_append a (suc m) n room =
+      let e : suc m + n ≡ suc (m + n) = omega in
+      let f : a + suc m ≡ suc a + m = omega in
+      rw (e, f, cases_step o a (m + n) omega, cases_step o a m omega)
+        (ap (λ (l : List (ℕ × ℕ)). (key_at o a, to_at o a) ∷ l) (cases_append (suc a) m n omega))
+
+-- a row more of a run
+pub cases_last : (o : Func) (a k : ℕ)
+    → a + k < length o.cases
+    → cases_of o (run a (suc k)) ≡ cases_of o (run a k) ++ pair (case_at o (a + k)) ∷ []
+cases_last o a k room =
+    let e : suc k ≡ k + 1 = omega in
+    ap (λ (n : ℕ). cases_of o (run a n)) e
+    ∙ cases_append o a k 1 omega
+    ∙ ap (λ (l : List (ℕ × ℕ)). cases_of o (run a k) ++ l) (cases_step o (a + k) 0 room)
+
+-- rows that are the same, perhaps at other places
+pub cases_same : (o o' : Func) (a b n : ℕ)
+    → a + n ≤ length o.cases
+    → b + n ≤ length o'.cases
+    → ((k : ℕ) → k < n → case_at o' (b + k) ≡ case_at o (a + k))
+    → cases_of o' (run b n) ≡ cases_of o (run a n)
+cases_same o o' a b zero r r' same = refl
+cases_same o o' a b (suc n) r r' same =
+    let e : a + zero ≡ a = omega in
+    let f : b + zero ≡ b = omega in
+    let head : case_at o' b ≡ case_at o a = rw (e, f) at (same zero omega) in
+    cases_step o' b n omega
+    ∙ ap₂ (λ (p : ℕ × ℕ) (l : List (ℕ × ℕ)). p ∷ l) (ap (λ (x : Case). (x.key, x.to.id)) head)
+        (cases_same o o' (suc a) (suc b) n omega omega λ k l.
+          let p : suc a + k ≡ a + suc k = omega in
+          let q : suc b + k ≡ b + suc k = omega in rw (p, q) (same (suc k) omega))
+    ∙ sym (cases_step o a n omega)
+
+-- the key of the case is in the rows already: it changes nothing
+pub inserted_same : (o : Func) (first at : ℕ) (c : Case)
+    → o.ncases ≤ length o.cases
+    → Settled first o
+    → first ≤ at
+    → at < o.ncases
+    → key_at o at ≡ c.key
+    → (d : Option ℕ) (x : ℕ)
+    → target (cases_of o (sorted_from o first)) d x
+      ≡ target (cases_of o (sorted_from o first)) (target [ pair c ] d x) x
+inserted_same o first at c room settled far near is d x = elim (ℕ_discrete c.key x) [
   | yes same ↦
-      rw (cases_step o first n omega, same, is, true_of_Passes (eqb x x) (Passes-eqb_self x)) refl
-  | no other ↦
-      rw (cases_step o first n omega,
-          false_unless_Passes (eqb (key_at o first) x)
-            λ t. before first omega omega (eq_of_Passes-eqb _ _ t))
-        (hits_found o (suc first) n to x i omega omega omega is λ j l u. before j omega omega)
+      let n = o.ncases - first in
+      let earlier : (j : ℕ) → first ≤ j → j < at → key_at o j ≢ x =
+        λ j u v e. let less = settled.1.1 j at u v omega in omega in
+      let hit : (y : Option ℕ) → target (cases_of o (run first n)) y x ≡ some (to_at o at) =
+        λ y. target_found o first n x at y omega far omega (is ∙ same) earlier in
+      hit d ∙ sym (hit _)
+  | no other ↦ rw (false_unless_Passes (eqb c.key x) λ u. other (eq_of_Passes-eqb _ _ u)) refl
 ]
 
-hits_target :
-    (cs : List (ℕ × ℕ)) (to x : ℕ) (d : Option ℕ) → hits cs to x ≡ true → target cs d x ≡ some to
-hits_target [] to x d e = absurd (true≢false (sym e))
-hits_target (c ∷ cs) to x d e = by (eqb c.0 x) (hits_target cs to x d) e
-  where
-    by : (b : Bool)
-        → (hits cs to x ≡ true → target cs d x ≡ some to)
-        → cond b (eqb c.1 to) (hits cs to x) ≡ true
-        → cond b (some c.1) (target cs d x) ≡ some to
-    by true rest h = ap some (eq_of_Passes-eqb c.1 to (rw h tt))
-    by false rest h = rest h
+-- the rows of o' are those of o with the case among them at the row at
+pub record Moved (o o' : Func) (first at : ℕ) (c : Case) : Type 0 where
+  pub count : o'.ncases ≡ o.ncases + 1
+  pub below : (j : ℕ) → j < at → case_at o' j ≡ case_at o j
+  pub here : case_at o' at ≡ c
+  pub above : (j : ℕ) → at ≤ j → j < o.ncases → case_at o' (j + 1) ≡ case_at o j
 
-hits_before :
-    (xs ys : List (ℕ × ℕ)) (to x : ℕ) → hits (xs ++ ys) to x ≡ false → hits xs to x ≡ false
-hits_before [] ys to x e = refl
-hits_before (c ∷ cs) ys to x e = by (eqb c.0 x) (hits_before cs ys to x) e
-  where
-    by : (b : Bool)
-        → (hits (cs ++ ys) to x ≡ false → hits cs to x ≡ false)
-        → cond b (eqb c.1 to) (hits (cs ++ ys) to x) ≡ false
-        → cond b (eqb c.1 to) (hits cs to x) ≡ false
-    by true rest h = h
-    by false rest h = rest h
+mod _ (o o' : Func) (first at : ℕ) (c : Case) (moved : Moved o o' first at c)
+    (room : o.ncases ≤ length o.cases) (room' : o'.ncases ≤ length o'.cases)
+    (settled : Settled first o) (far : first ≤ at) (near : at ≤ o.ncases)
+    (lower : (j : ℕ) → first ≤ j → j < at → key_at o j < c.key)
+    (higher : (j : ℕ) → at ≤ j → j < o.ncases → c.key < key_at o j) where
+  abbrev n : ℕ
+  n = o.ncases
 
--- a last row that leads to the block decides nothing for a number that goes elsewhere
-target_passed : (xs : List (ℕ × ℕ)) (k to x : ℕ) (d : Option ℕ)
-    → hits (xs ++ (k, to) ∷ []) to x ≡ false
-    → target (xs ++ (k, to) ∷ []) d x ≡ target xs d x
-target_passed [] k to x d e = by (eqb k x) e
-  where
-    by : (b : Bool) → cond b (eqb to to) false ≡ false → cond b (some to) d ≡ d
-    by true h = absurd (true≢false (sym (true_of_Passes (eqb to to) (Passes-eqb_self to)) ∙ h))
-    by false h = refl
-target_passed (c ∷ cs) k to x d e = by (eqb c.0 x) (target_passed cs k to x d) e
-  where
-    by : (b : Bool)
-        → (hits (cs ++ (k, to) ∷ []) to x ≡ false → target (cs ++ (k, to) ∷ []) d x ≡ target cs d x)
-        → cond b (eqb c.1 to) (hits (cs ++ (k, to) ∷ []) to x) ≡ false
-        → cond b (some c.1) (target (cs ++ (k, to) ∷ []) d x) ≡ cond b (some c.1) (target cs d x)
-    by true rest h = refl
-    by false rest h = rest h
+  key_below : (j : ℕ) → j < at → key_at o' j ≡ key_at o j
+  key_below j l = ap (λ (x : Case). x.key) (moved.below j l)
 
--- ---- the rows that are left
-abbrev pub Sifting : Func → Run → ℕ → Func → ℕ → Type 0
-Sifting o₀ r to o k =
-    Whole o₀
-    × SameBelow o₀.ncases o₀ o
-    × Settled o₀.ncases o
-    × ((d : Option ℕ) (x : ℕ)
-        → hits (cases_of o₀ (run r.first k)) to x ≡ false
-        → target (cases_of o₀ (run r.first k)) d x
-          ≡ target (cases_of o (sorted_from o o₀.ncases)) d x)
+  key_here : key_at o' at ≡ c.key
+  key_here = ap (λ (x : Case). x.key) moved.here
 
-pub Sifting-start : (o : Func) (r : Run) (to : ℕ) → Whole o → Sifting o r to o 0
-Sifting-start o r to whole =
-    let none_left : o.ncases - o.ncases ≡ 0 = omega in
-    (whole, (refl, λ i l. refl), (omega, (omega, λ i j u v w. absurd omega)),
-      λ d x e. rw none_left refl)
+  key_above : (j : ℕ) → at ≤ j → j < n → key_at o' (j + 1) ≡ key_at o j
+  key_above j l u = ap (λ (x : Case). x.key) (moved.above j l u)
 
-pub Sifting-keep : (o₀ o o' : Func) (r : Run) (to k : ℕ) (c : Case)
-    → r.first + k < length o₀.cases
-    → c ≡ case_at o₀ (r.first + k)
-    → Sifting o₀ r to o k
-    → Whole o'
-    → Inserted o₀.ncases c o o'
-    → Sifting o₀ r to o' (suc k)
-Sifting-keep o₀ o o' r to k c room is (before, (same, rows), settled, targets) whole' inserted =
-    let (w, (same', rows'), more) = inserted whole' in
-    let (settled', targets') = more settled in
-    let xs = cases_of o₀ (run r.first k) in
-    let split : cases_of o₀ (run r.first (suc k)) ≡ xs ++ pair c ∷ [] =
-      rw is (cases_last o₀ r.first k room) in
-    (before, (same' ∙ rw same refl, λ i l. rows' i l ∙ rows i l), settled',
-      λ d x e.
-        let early = hits_before xs [ pair c ] to x (rw split at e) in
-        rw (split, target-append xs [ pair c ] d x)
-          (targets (target [ pair c ] d x) x early ∙ sym (targets' d x)))
-
-pub Sifting-pass : (o₀ o : Func) (r : Run) (to k : ℕ)
-    → r.first + k < length o₀.cases
-    → to_at o₀ (r.first + k) ≡ to
-    → Sifting o₀ r to o k
-    → Sifting o₀ r to o (suc k)
-Sifting-pass o₀ o r to k room is (before, same, settled, targets) =
-    let xs = cases_of o₀ (run r.first k) in
-    let key = key_at o₀ (r.first + k) in
-    let split : cases_of o₀ (run r.first (suc k)) ≡ xs ++ (key, to) ∷ [] =
-      cases_last o₀ r.first k room ∙ ap (λ (t : ℕ). xs ++ (key, t) ∷ []) is in
-    (before, same, settled,
-      λ d x e.
-        let late : hits (xs ++ (key, to) ∷ []) to x ≡ false = rw split at e in
-        rw split (target_passed xs key to x d late ∙ targets d x (hits_before xs _ to x late)))
-
-pub Without-of : (o₀ o : Func) (r rest : Run) (to : ℕ)
-    → Sized o₀
-    → Sized o
-    → (Whole o → Sifting o₀ r to o r.len)
-    → o₀.ncases ≤ o.ncases
-    → rest.first ≡ o₀.ncases
-    → rest.len ≡ o.ncases - o₀.ncases
-    → Without o₀ o r to rest
-Without-of o₀ o r rest to sized₀ sized all more first_is len_is =
-    (Lines-SameBelow o₀ o sized₀ sized more λ whole. ((all whole).0, (all whole).1),
-      λ whole.
-        let (before, same_rows, settled, targets) = all whole in
-        let is : rest ≡ sorted_from o o₀.ncases = rw (first_is, len_is) refl in
-        (rw is settled.1, λ d x e. rw is (targets d x e)))
-
--- ---- the bits of a mask
-pub Marks-none : (P : ℕ → Bool) → Marks 0 0 P
-Marks-none P j =
-    bit-zero j ∙ rw (false_unless_Passes (ltb j 0) λ t. omega (lt_of_Passes-ltb j 0 t)) refl
-
-or_none : (a : Bool) → (a || false) ≡ a
-or_none true = refl
-or_none false = refl
-
-or_all : (a : Bool) → (a || true) ≡ true
-or_all true = refl
-or_all false = refl
-
-and_none : (a : Bool) → (a && false) ≡ false
-and_none true = refl
-and_none false = refl
-
-below_next : (j k : ℕ) → j ≢ k → ltb j (k + 1) ≡ ltb j k
-below_next j k apart = elim (dec_lt j k) [
-  | yes l ↦
-      true_of_Passes _ (Passes-ltb j (k + 1) omega) ∙ sym (true_of_Passes _ (Passes-ltb j k l))
-  | no l ↦
-      false_unless_Passes _ (λ t. omega (lt_of_Passes-ltb j (k + 1) t))
-      ∙ sym (false_unless_Passes _ λ t. l (lt_of_Passes-ltb j k t))
-]
-
-pub Marks-set :
-    (m k : ℕ) (P : ℕ → Bool) → P k ≡ true → Marks k m P → Marks (k + 1) (bit_or m (2 ^ k)) P
-Marks-set m k P here h j =
-    bit_or_lem m (2 ^ k) j ∙ ap (λ t. bit_at m j || t) (bit-pow k j) ∙ elim (ℕ_discrete j k) [
-      | yes e ↦
-          rw (e, true_of_Passes _ (Passes-eqb_self k), here,
-              true_of_Passes (ltb k (k + 1)) (Passes-ltb k (k + 1) omega))
-            (or_all (bit_at m k))
-      | no e ↦
-          rw (false_unless_Passes (eqb j k) λ t. e (eq_of_Passes-eqb j k t), below_next j k e)
-            (or_none (bit_at m j) ∙ h j)
+  rises :
+      (i j : ℕ) → first ≤ i → i < j → j < first + (o'.ncases - first) → key_at o' i < key_at o' j
+  rises i j u v w = elim (dec_lt j at) [
+    | yes low ↦ rw (key_below i omega, key_below j low) (settled.1.1 i j u v omega)
+    | no not_low ↦ elim (ℕ_discrete j at) [
+      | yes same ↦ let less = lower i u omega in rw (key_below i omega, same, key_here) less
+      | no above ↦
+          let e : j - 1 + 1 ≡ j = omega in
+          let top = rw e at (key_above (j - 1) omega (omega moved.count)) in
+          elim (dec_lt i at) [
+            | yes i_low ↦
+                rw (key_below i i_low, top) (settled.1.1 i (j - 1) u omega (omega moved.count))
+            | no i_not_low ↦ elim (ℕ_discrete i at) [
+              | yes i_here ↦ rw (i_here, key_here, top) (higher (j - 1) omega (omega moved.count))
+              | no i_above ↦
+                  let f : i - 1 + 1 ≡ i = omega in
+                  let bottom = rw f at (key_above (i - 1) omega (omega moved.count)) in
+                  rw (bottom, top) (settled.1.1 (i - 1) (j - 1) omega omega (omega moved.count))
+            ]
+          ]
     ]
-
-pub Marks-clear : (m k : ℕ) (P : ℕ → Bool) → P k ≡ false → Marks k m P → Marks (k + 1) m P
-Marks-clear m k P here h j = h j ∙ elim (ℕ_discrete j k) [
-  | yes e ↦ rw (e, here) (and_none (ltb k k) ∙ sym (and_none (ltb k (k + 1))))
-  | no e ↦ rw (below_next j k e) refl
-]
-
-slot_above : (least x : ℕ) → least ≤ x → slot least x ≡ min (x - least) 63
-slot_above least x l = rw (true_of_Passes (leb least x) (Passes-leb least x l)) refl
-
-slot_below : (least x : ℕ) → x < least → slot least x ≡ 63
-slot_below least x l =
-    rw (false_unless_Passes (leb least x) λ t. omega (le_of_Passes-leb least x t)) refl
-
-pub slot_in : (least x : ℕ) → least ≤ x → x ≤ least + 63 → slot least x ≡ x - least
-slot_in least x l u = slot_above least x l ∙ omega
-
-pub slot_out : (least x : ℕ) → ¬ InReach least x → slot least x ≡ 63
-slot_out least x out = elim (dec_lt x least) [
-  | yes l ↦ slot_below least x l
-  | no l ↦ elim (dec_lt x (least + 63)) [
-    | yes u ↦ absurd (out (omega, u))
-    | no u ↦ slot_above least x omega ∙ omega
   ]
-]
 
-pub in_reach : (least x : ℕ) (P : Type 0) → (InReach least x → P) → (¬ InReach least x → P) → P
-in_reach least x P inside outside = elim (dec_lt x least) [
-  | yes l ↦ outside λ r. omega r.0
-  | no l ↦ elim (dec_lt x (least + 63)) [ yes u ↦ inside (omega, u) | no u ↦ outside λ r. u r.1 ]
-]
+  pub inserted_rising : Settled first o'
+  inserted_rising = (omega (moved.count, settled.0), (omega (moved.count, settled.0), rises))
 
-pub SetOf-of : (o : Func) (r : Run) (to least m : ℕ)
-    → r.first + r.len ≤ length o.cases
-    → Rising o r
-    → 0 < r.len
-    → least ≤ key_at o r.first
-    → key_at o (r.first + r.len - 1) < least + 63
-    → Marks 63 m (λ j. hits (cases_of o r) to (least + j))
-    → SetOf (cases_of o r) to least m
-SetOf-of o r to least m room rising some_rows low high marks =
-    let cs = cases_of o r in
-    let keyed : (x l : ℕ) → target cs none x ≡ some l → InReach least x =
-      λ x l e. let k = keyed_between o r x l room rising some_rows e in (omega k.0, omega k.1) in
-    (λ x.
-        in_reach least x (bit_at m (slot least x) ≡ hits cs to x)
-          (λ inside.
-            let back : least + (x - least) ≡ x = omega inside.0 in
-            rw (slot_in least x inside.0 (omega inside.1)) (
-              marks (x - least)
-              ∙ rw
-                  (true_of_Passes (ltb (x - least) 63)
-                      (Passes-ltb _ 63 (omega (inside.0, inside.1))),
-                    back)
-                  refl))
-          λ outside. rw (slot_out least x outside) (
-            marks 63
-            ∙ sym (
-                false_unless_Passes (hits cs to x)
-                  λ t. outside (keyed x to (hits_target cs to x none (true_of_Passes _ t))))),
-      keyed)
+  pub inserted_target : (d : Option ℕ) (x : ℕ)
+      → target (cases_of o' (sorted_from o' first)) d x
+        ≡ target (cases_of o (sorted_from o first)) (target [ pair c ] d x) x
+  inserted_target d x =
+      let m = at - first in
+      let k = n - at in
+      let start : first + m ≡ at = omega in
+      let len : o'.ncases - first ≡ m + suc k = omega (moved.count, settled.0) in
+      let len₀ : n - first ≡ m + k = omega settled.0 in
+      let low : cases_of o' (run first m) ≡ cases_of o (run first m) =
+        cases_same o o' first first m omega (omega moved.count)
+          λ j l. moved.below (first + j) omega in
+      let high : cases_of o' (run (suc at) k) ≡ cases_of o (run at k) =
+        cases_same o o' at (suc at) k omega (omega moved.count) λ j l.
+          let e : suc at + j ≡ at + j + 1 = omega in rw e (moved.above (at + j) omega omega) in
+      let split' : cases_of o' (run first (m + suc k))
+          ≡ cases_of o' (run first m) ++ (c.key, c.to.id) ∷ cases_of o' (run (suc at) k) =
+        cases_append o' first m (suc k) (omega moved.count)
+        ∙ ap (λ (l : List (ℕ × ℕ)). cases_of o' (run first m) ++ l)
+            (rw start (
+              cases_step o' at k (omega moved.count)
+              ∙ ap (λ (x : Case). (x.key, x.to.id) ∷ cases_of o' (run (suc at) k)) moved.here)) in
+      let split : cases_of o (run first (m + k))
+          ≡ cases_of o (run first m) ++ cases_of o (run at k) =
+        rw start at (cases_append o first m k omega) in
+      let lacks : Lacks o at k c.key = λ j u v e. let more = higher j u omega in omega in
+      rw (len, len₀, split', split, low, high,
+          target-append (cases_of o (run first m)) ((c.key, c.to.id) ∷ cases_of o (run at k)) d x,
+          target-append (cases_of o (run first m)) (cases_of o (run at k)) (target [ pair c ] d x)
+            x)
+        (ap (λ (y : Option ℕ). target (cases_of o (run first m)) y x)
+          (elim (ℕ_discrete c.key x) [
+            | yes same ↦
+                rw (same, true_of_Passes (eqb x x) (Passes-eqb_self x))
+                  (sym (target-Lacks o at k x _ omega (rw same at lacks)))
+            | no other ↦
+                rw (false_unless_Passes (eqb c.key x) λ u. other (eq_of_Passes-eqb _ _ u)) refl
+          ]))
 
--- ---- lines that compute what the test reads
-pub Learns-plain : (o : Func) (on : Reg) (lo hi : ℕ) (P : Regs → Type 0)
-    → ((ρ : Regs) → Inside on.id lo hi ρ → P ρ)
-    → Learns o o on lo hi P
-Learns-plain o on lo hi P says = ([], lines_none o,
-    λ whole old G G' cs d c below known picks.
-      Picks-weaken old G G' d on.id cs cs _ (Inside on.id lo hi) c (λ ρ k. (k, says ρ k))
-        (λ ρ l k p. p) picks)
+-- ---- the loop of sorted
+pub get_of_get_or : {A : Type 0} (a b : List A) (i : ℕ) (d : A)
+    → i < length a
+    → i < length b
+    → get_or a i d ≡ get_or b i d
+    → get_elem? a i ≡ get_elem? b i
+get_of_get_or [] b i d l u e = absurd omega
+get_of_get_or (x ∷ xs) [] i d l u e = absurd omega
+get_of_get_or (x ∷ xs) (y ∷ ys) zero d l u e = ap some e
+get_of_get_or (x ∷ xs) (y ∷ ys) (suc i) d l u e = get_of_get_or xs ys i d omega omega e
 
-pub Learns-so : (o o' : Func) (on : Reg) (lo hi : ℕ) (P Q : Regs → Type 0)
-    → Learns o o' on lo hi P
-    → ((ρ : Regs) → Inside on.id lo hi ρ → P ρ → Q ρ)
-    → Learns o o' on lo hi Q
-Learns-so o o' on lo hi P Q learns so = (learns.0, learns.1,
-    λ whole old G G' cs d c below known picks.
-      learns.2 whole old G G' cs d c below known (
-        Picks-weaken old G G' d on.id cs cs _ _ c (λ ρ k. (k.0, so ρ k.0 k.1)) (λ ρ l k p. p)
-          picks))
+-- k rows of the run are sorted into o, from the row first on
+abbrev pub Sorting : Func → Run → Func → ℕ → Func → ℕ → Type 0
+Sorting f cases o₀ first o k =
+    Whole o₀
+    × SameBelow first o₀ o
+    × Settled first o
+    × ((d : Option ℕ) (x : ℕ)
+        → target (cases_of f (run cases.first k)) d x
+          ≡ target (cases_of o (sorted_from o first)) d x)
 
--- One more line. K relates the number to what the register that the line reads holds, and K' to
--- what the line writes.
-pub Learns-line :
-    (o g o' : Func) (on : Reg) (lo hi : ℕ) (a r : Reg) (i : Inst) (value : ℕ → ℕ)
-    (K K' : ℕ → ℕ → Type 0)
-    → Learns o g on lo hi (λ ρ. K (number_of on ρ) (ρ a.id))
-    → Into g o' i r
-    → ((area : ℕ) (ρ : Regs) (m : Mem) → effect area ρ m i ≡ some (set r.id (value (ρ a.id))))
-    → ((x y : ℕ) → K x y → K' x (value y))
-    → Learns o o' on lo hi λ ρ. K' (number_of on ρ) (ρ r.id)
-Learns-line o g o' on lo hi a r i value K K' learns into does so = (learns.0 ++ plain i ∷ [],
-    Lines-then o g o' learns.0 [ plain i ] learns.1 into.0,
-    λ whole old G G' cs d c below known picks.
-      let wg = (into.0.0 whole).0 in
-      let more = (learns.1.0 wg).2 in
-      let (far, held) = into.1 whole in
-      let new : Passes (old r.id) → ⊥ = λ t. let near = below r.id t in omega in
-      let other : on.id ≢ r.id = λ e. let near = below on.id known in omega in
-      rw (append_assoc learns.0 [ plain i ] c.0) (
-        learns.2 wg old G G' cs d (plain i ∷ c.0, c.1) below known
-          (picks_line old G G' cs d on.id _ i r.id (λ ρ. value (ρ a.id)) c new other does
-            (Picks-weaken old G G' d on.id cs cs _ _ c
-              (λ ρ (ρ₀, k, is).
-                let same_on : ρ on.id ≡ ρ₀ on.id =
-                  rw is (update_other ρ₀ r.id (value (ρ₀ a.id)) on.id other) in
-                let at_r : ρ r.id ≡ value (ρ₀ a.id) =
-                  rw is (update_same ρ₀ r.id (value (ρ₀ a.id))) in
-                (rw same_on k.0, rw (at_r, same_on) (so _ _ k.1)))
-              (λ ρ l k p. p) picks))))
+-- ---- the loop of insert that moves rows up
+-- o₁ has the new row last; in x the rows above i have moved up by one
+abbrev pub Shifted : Func → Func → ℕ → ℕ → Type 0
+Shifted o₁ x at i =
+    (at ≤ i)
+    × (i < o₁.ncases)
+    × (x ≡ with_cases o₁ x.cases o₁.ncases)
+    × (length x.cases ≡ length o₁.cases)
+    × ((j : ℕ) → j ≤ i → case_at x j ≡ case_at o₁ j)
+    × ((j : ℕ) → i < j → j < o₁.ncases → case_at x j ≡ case_at o₁ (j - 1))
 
-abbrev Index : ℕ → ℕ → ℕ → Type 0
-Index least x y = (x < 2 ^ 64) × (y % 2 ^ 64 ≡ (x + 2 ^ 64 - least) % 2 ^ 64)
+pub Shifted-start : (o₁ : Func) (at : ℕ) → at < o₁.ncases → Shifted o₁ o₁ at (o₁.ncases - 1)
+Shifted-start o₁ at near = (omega, omega, refl, refl, λ j l. refl, λ j u v. absurd omega)
 
-Learns-Rebased : (o o' : Func) (on index : Reg) (least lo hi : ℕ)
-    → Rebased o o' on least index
-    → Learns o o' on lo hi λ ρ. Index least (number_of on ρ) (ρ index.id)
-Learns-Rebased o o' on index least lo hi rebased =
-    Learns-so o o' on lo hi _ _
-      (rebased.0, rebased.1, λ whole old G G' cs d c. rebased.2 whole old G G' cs d c lo hi)
-      λ ρ k e. (omega, e)
+pub Shifted-step : (o₁ x : Func) (at i : ℕ) (x' : Func)
+    → Shifted o₁ x at i
+    → at < i
+    → (x' ≡ with_cases x (set x.cases i (case_at x (i - 1))) x.ncases)
+    → i < length x.cases
+    → Shifted o₁ x' at (i - 1)
+Shifted-step o₁ x at i x' (far, near, same, long, low, high) more is room =
+    let v = case_at x (i - 1) in
+    let row : (j : ℕ) → j ≢ i → case_at x' j ≡ case_at x j =
+      λ j other. rw is (get_or-set_other x.cases i j v no_case other) in
+    let top : case_at x' i ≡ v = rw is (get_or-set_same x.cases i v no_case room) in
+    let cs = set x.cases i v in
+    let cases_is : x'.cases ≡ cs = ap (λ (y : Func). y.cases) is in
+    let count : x.ncases ≡ o₁.ncases = ap (λ (y : Func). y.ncases) same in
+    let at₂ : x' ≡ with_cases x cs o₁.ncases = rw count at is in
+    (omega, omega,
+      at₂
+        ∙ ap (λ (y : Func). with_cases y cs o₁.ncases) same
+        ∙ ap (λ (k : List Case). with_cases o₁ k o₁.ncases) (sym cases_is),
+      rw is (length-set x.cases i v ∙ long), λ j l. row j (λ e. omega) ∙ low j omega,
+      λ j u w. elim (ℕ_discrete j i) [
+        | yes eq ↦ rw eq (top ∙ low (i - 1) omega)
+        | no other ↦ row j other ∙ high j omega w
+      ])
 
-index_in :
-    (least x y : ℕ) → Index least x y → least ≤ x → x ≤ least + 63 → y % 2 ^ 64 ≡ slot least x
-index_in least x y index l u =
-    let word = index.0 in let is = index.1 in omega ∙ sym (slot_in least x l u)
+-- the last step: the case takes its place
+pub Shifted-end : (o o₁ x : Func) (first at i : ℕ) (c : Case) (x' : Func)
+    → Shifted o₁ x at i
+    → i ≤ at
+    → (o₁ ≡ case_row o c)
+    → (x' ≡ with_cases x (set x.cases at c) x.ncases)
+    → at < length x.cases
+    → o.ncases < length o.cases
+    → Moved o x' first at c
+Shifted-end o o₁ x first at i c x' (far, near, same, long, low, high) done at₁ is room room' =
+    let same_at : i ≡ at = omega in
+    let row : (j : ℕ) → j ≢ at → case_at x' j ≡ case_at x j =
+      λ j other. rw is (get_or-set_other x.cases at j c no_case other) in
+    let old : (j : ℕ) → j < o.ncases → case_at o₁ j ≡ case_at o j =
+      λ j l. rw at₁ (get_or-set_other o.cases o.ncases j c no_case λ e. omega) in
+    let count₁ : o₁.ncases ≡ o.ncases + 1 = ap (λ (y : Func). y.ncases) at₁ in
+    let count : x'.ncases ≡ o₁.ncases = rw is (ap (λ (y : Func). y.ncases) same) in
+    record {
+      count = count ∙ count₁;
+      below = λ j l. row j (λ e. omega) ∙ low j omega ∙ old j omega;
+      here = rw is (get_or-set_same x.cases at c no_case room);
+      above = λ j u v.
+          let e : j + 1 - 1 ≡ j = omega in
+          row (j + 1) (λ q. omega) ∙ rw e at (high (j + 1) omega omega) ∙ old j v;
+    }
 
-pub Placed-gapless : (o o' : Func) (on index : Reg) (ot : Otherwise) (least lo hi : ℕ)
-    → has_gaps ot ≡ false
-    → Rebased o o' on least index
-    → Placed o o' on ot least lo hi index
-Placed-gapless o o' on index ot least lo hi flat rebased =
-    Learns-so o o' on lo hi _ _ (Learns-Rebased o o' on index least lo hi rebased)
-      λ ρ k e going. let r = going flat in index_in least _ _ e r.0 (omega r.1)
+-- insert, where the key is new
+pub inserted_new : (o o₁ x x' : Func) (first at i : ℕ) (c : Case)
+    → Shifted o₁ x at i
+    → i ≤ at
+    → first ≤ at
+    → at ≤ o.ncases
+    → (o₁ ≡ case_row o c)
+    → (x' ≡ with_cases x (set x.cases at c) x.ncases)
+    → at < length x.cases
+    → o.ncases < length o.cases
+    → x'.ncases ≤ length x'.cases
+    → o.full ≡ false
+    → (Settled first o → (j : ℕ) → first ≤ j → j < at → key_at o j < c.key)
+    → (Settled first o → (j : ℕ) → at ≤ j → j < o.ncases → c.key < key_at o j)
+    → Whole o
+      × SameBelow first o x'
+      × (Settled first o
+          → Settled first x'
+            × ((d : Option ℕ) (y : ℕ)
+                → target (cases_of x' (sorted_from x' first)) d y
+                  ≡ target (cases_of o (sorted_from o first)) (target [ (c.key, c.to.id) ] d y) y))
+inserted_new o o₁ x x' first at i c shifted done far near at₁ is room room' room'' whole lower
+      higher =
+    let moved = Shifted-end o o₁ x first at i c x' shifted done at₁ is room room' in
+    let cs = set x.cases at c in
+    let count : x.ncases ≡ x'.ncases = ap (λ (y : Func). y.ncases) (sym is) in
+    let cases_is : cs ≡ x'.cases = ap (λ (y : Func). y.cases) (sym is) in
+    let at₂ : x' ≡ with_cases x cs x.ncases = is in
+    let at₃ : with_cases x cs x.ncases ≡ with_cases o₁ cs x.ncases =
+      ap (λ (y : Func). with_cases y cs x.ncases) shifted.2 in
+    let at₄ : with_cases o₁ cs x.ncases ≡ with_cases o cs x.ncases =
+      ap (λ (y : Func). with_cases y cs x.ncases) at₁ in
+    let at₅ : with_cases o cs x.ncases ≡ with_cases o x'.cases x'.ncases =
+      ap₂ (with_cases o) cases_is count in
+    (whole, (at₂ ∙ at₃ ∙ at₄ ∙ at₅, λ j l. moved.below j omega),
+      λ settled.
+        (inserted_rising o x' first at c moved omega room'' settled far near (lower settled)
+            (higher settled),
+          inserted_target o x' first at c moved omega room'' settled far near (lower settled)
+            (higher settled)))
 
-pub Placed-known : (o o' : Func) (on index : Reg) (ot : Otherwise) (least lo hi : ℕ)
-    → least ≤ lo
-    → hi ≤ least + 63
-    → Rebased o o' on least index
-    → Placed o o' on ot least lo hi index
-Placed-known o o' on index ot least lo hi low high rebased =
-    Learns-so o o' on lo hi _ _ (Learns-Rebased o o' on index least lo hi rebased)
-      λ ρ k e going. index_in least _ _ e (omega k.0) (omega k.1)
-
-abbrev held_line : Reg → Reg → Inst
-held_line r index = Inst.Select (against Cond.Ugt index 63) r (Operand.Imm 63) (Operand.Reg index)
-
-abbrev held_value : ℕ → ℕ
-held_value y = cond (ltb 63 (y % 2 ^ 64)) 63 y
-
-held_effect : (r index : Reg) (area : ℕ) (ρ : Regs) (m : Mem)
-    → effect area ρ m (held_line r index) ≡ some (set r.id (held_value (ρ index.id)))
-unfolding effect
-held_effect r index area ρ m = rw (tested_ugt index 63 ρ omega) refl
-
-held_slot :
-    (least x y : ℕ) → least < 2 ^ 63 → Index least x y → held_value y % 2 ^ 64 ≡ slot least x
-held_slot least x y small index =
-    let word = index.0 in
-    let is = index.1 in
-    elim (dec_lt 63 (y % 2 ^ 64)) [
-      | yes far ↦
-          rw (true_of_Passes (ltb 63 (y % 2 ^ 64)) (Passes-ltb 63 _ far))
-            (sym (slot_out least x λ r. omega (r.0, r.1)))
-      | no near ↦
-          rw (false_unless_Passes (ltb 63 (y % 2 ^ 64)) λ t. near (lt_of_Passes-ltb 63 _ t))
-            (index_in least x y index omega omega)
-    ]
-
-pub Placed-held : (o g o' : Func) (on index r : Reg) (ot : Otherwise) (least lo hi : ℕ)
-    → least < 2 ^ 63
-    → Rebased o g on least index
-    → Into g o' (held_line r index) r
-    → Placed o o' on ot least lo hi r
-Placed-held o g o' on index r ot least lo hi small rebased into =
-    Learns-line o g o' on lo hi index r (held_line r index) held_value (Index least)
-      (λ x z. Going ot least x → z % 2 ^ 64 ≡ slot least x)
-      (Learns-Rebased o g on index least lo hi rebased) into (held_effect r index)
-      λ x y e going. held_slot least x y small e
-
--- ---- the test
-pub Sifted-one : (o : Func) (on : Reg) (ot : Otherwise) (least key lo hi : ℕ)
-    → least < 2 ^ 63
-    → InReach least key
-    → Sifted o o on ot least (2 ^ (key - least)) lo hi (against Cond.Eq on key)
-Sifted-one o on ot least key lo hi small reach = Learns-plain o on lo hi _ λ ρ k going.
-    let x = number_of on ρ in
-    let low = reach.0 in
-    let high = reach.1 in
-    tested_eq on key ρ omega
-    ∙ elim (ℕ_discrete x key) [
-      | yes same ↦
-          rw (same, slot_in least key low omega)
-            (true_of_Passes _ (Passes-eqb_self key)
-              ∙ sym (true_of_Passes _ (Passes-eqb_self (key - least))))
-      | no other ↦
-          false_unless_Passes _ (λ t. other (eq_of_Passes-eqb _ _ t))
-          ∙ sym (
-              false_unless_Passes _ λ t.
-                let e = eq_of_Passes-eqb (slot least x) (key - least) t in
-                in_reach least x ⊥
-                  (λ r. let s = slot_in least x r.0 (omega r.1) in other (omega r.0))
-                  λ out. let s = slot_out least x out in omega)
-    ]
-    ∙ sym (bit-pow (key - least) (slot least x))
-
-slot_small : (least x : ℕ) → slot least x ≤ 63
-slot_small least x = elim (dec_lt x least) [
-  | yes l ↦ let s = slot_below least x l in omega
-  | no l ↦ let s = slot_above least x omega in omega
-]
-
-abbrev down_line : Reg → ℕ → Reg → Inst
-down_line r m at = Inst.Bin BinOp.Shr Size.S64 r (Operand.Imm m) (Operand.Reg at)
-
-abbrev bit_line : Reg → Reg → Inst
-bit_line r down = Inst.Bin BinOp.And Size.S64 r (Operand.Reg down) (Operand.Imm 1)
-
-abbrev word : BinOp → ℕ → ℕ → ℕ
-word op a b = bin op (size Size.S64) (truncate (size Size.S64) a) (truncate (size Size.S64) b)
-
-down_effect : (r at : Reg) (n area : ℕ) (ρ : Regs) (m : Mem)
-    → effect area ρ m (down_line r n at) ≡ some (set r.id (word BinOp.Shr n (ρ at.id)))
-unfolding effect
-down_effect r at n area ρ m = refl
-
-bit_effect : (r down : Reg) (area : ℕ) (ρ : Regs) (m : Mem)
-    → effect area ρ m (bit_line r down) ≡ some (set r.id (word BinOp.And (ρ down.id) 1))
-unfolding effect
-bit_effect r down area ρ m = refl
-
-down_is : (m y s : ℕ) → m < 2 ^ 64 → s ≤ 63 → y % 2 ^ 64 ≡ s → word BinOp.Shr m y ≡ m / 2 ^ s
-unfolding bin
-down_is m y s small few is =
-    let whole : m % 2 ^ 64 ≡ m = omega in
-    let count : y % 2 ^ 64 % 64 ≡ s = omega in rw (whole, count) refl
-
-low_is : (z : ℕ) → word BinOp.And z 1 ≡ z % 2
-unfolding bin
-low_is z = bit_and-two-pow-sub-one 1 (z % 2 ^ 64) ∙ omega
-
-is_set : (b : ℕ) → b < 2 → not (eqb (b % 2 ^ 64) 0) ≡ eqb b 1
-is_set zero h = refl
-is_set (suc zero) h = refl
-is_set (suc (suc b)) h = absurd omega
-
-tested_ne : (r : Reg) (ρ : Regs) → test ρ (against Cond.Ne r 0) ≡ not (eqb (number_of r ρ) 0)
-unfolding compare
-tested_ne r ρ = tested Cond.Ne r 0 ρ omega
-
-pub Sifted-bit : (o g₁ g₂ o' : Func) (on at down r : Reg) (ot : Otherwise) (least m lo hi : ℕ)
-    → m < 2 ^ 64
-    → Placed o g₁ on ot least lo hi at
-    → Into g₁ g₂ (down_line down m at) down
-    → Into g₂ o' (bit_line r down) r
-    → Sifted o o' on ot least m lo hi (against Cond.Ne r 0)
-Sifted-bit o g₁ g₂ o' on at down r ot least m lo hi small placed first second =
-    let shifted = λ (x z : ℕ). Going ot least x → z ≡ m / 2 ^ slot least x in
-    let cleared = λ (x z : ℕ). Going ot least x → z ≡ m / 2 ^ slot least x % 2 in
-    let one =
-      Learns-line o g₁ g₂ on lo hi at down (down_line down m at) (word BinOp.Shr m)
-        (λ x y. Going ot least x → y % 2 ^ 64 ≡ slot least x) shifted placed first
-        (down_effect down at m) λ x y e going. down_is m y _ small (slot_small least x) (e going) in
-    let two =
-      Learns-line o g₂ o' on lo hi down r (bit_line r down) (λ z. word BinOp.And z 1) shifted
-        cleared one second (bit_effect r down)
-        λ x z e going. low_is z ∙ ap (λ (n : ℕ). n % 2) (e going) in
-    Learns-so o o' on lo hi _ _ two λ ρ k e going.
-      tested_ne r ρ ∙ rw (e going) (is_set (m / 2 ^ slot least (number_of on ρ) % 2) omega)
-
--- ---- the node
-going_on : (cs : List (ℕ × ℕ)) (ot : Otherwise) (least x l : ℕ)
-    → ((x l : ℕ) → target cs none x ≡ some l → InReach least x)
-    → target cs (else_of ot) x ≡ some l
-    → Going ot least x
-going_on cs Otherwise.Stuck least x l keyed picked flat = keyed x l picked
-going_on cs (Otherwise.Goto g) least x l keyed picked flat = absurd (true≢false flat)
-
-pub Chooses-set :
-    (o o₁ g g₁ g₂ o' : Func) (h : ℕ) (on : Reg) (ot : Otherwise) (r rest : Run) (lo hi least m : ℕ)
-    (t : Test) (to other : Label)
-    → SetOf (cases_of o r) to.id least m
-    → Without o o₁ r to.id rest
-    → Sifted o₁ g on ot least m lo hi t
-    → (Whole g₁ → g₁ ≡ closed g h Term.Stuck)
-    → Leads g₁ g₂ on.id ot rest lo hi other.id
-    → Stays g₁ g₂ g₁.nblocks
-    → (o' ≡ patched g₂ h (Term.Branch t to other))
-    → Chooses o o' h on.id ot r lo hi
-Chooses-set o o₁ g g₁ g₂ o' h on ot r rest lo hi least m t to other members without sifted parking
-      leg stays at whole =
-    let w₂ : Whole g₂ = rw at at whole in
-    let y = leg w₂ in
-    let at₁ = parking y.0 in
-    let wg : Whole g = rw at₁ at y.0 in
-    let x₁ = sifted.1.0 wg in
-    let x₀ = without.0.0 x₁.0 in
-    let left = without.1 x₁.0 in
-    let ls = sifted.0 in
-    let d = else_of ot in
-    let cs = cases_of o r in
-    let In = Inside on.id lo hi in
-    let end_is = branch t to.id other.id in
-    let prefix₁ : Prefix o₁ g₁ = prefix_then x₁.1 (rw at₁ (prefix-closed g h Term.Stuck)) in
-    let regs : o.nregs ≤ g₁.nregs = rw at₁ (omega (x₀.2, x₁.2)) in
-    let same : cases_of g₁ rest ≡ cases_of o₁ rest = cases_later o₁ g₁ rest prefix₁ left.0.0 in
-    let says : (ρ : Regs) (l : ℕ)
-        → Sifts t on ot least m ρ
-        → target cs d (number_of on ρ) ≡ some l
-        → test ρ t ≡ hits cs to.id (number_of on ρ) =
-      λ ρ l s picked. s (going_on cs ot least _ l members.1 picked) ∙ members.0 _ in
-    let legs =
-      Legs-one o.nregs g₁ g₂ on.id ot rest lo hi other.id cs In (ls, end_is) (λ x. regs) leg
-        λ old G G' below known at_other. rw (append-nil ls) at (
-          sifted.2 wg old G G' cs d ([], end_is) (λ z u. let near = below z u in omega x₀.2) known
-            (Picks-branch_at old G G' d on.id cs (λ ρ. In ρ × Sifts t on ot least m ρ) t to.id
-              other.id
-              (picks_at_one old G G' d on.id cs _ to.id λ ρ l k picked.
-                some-injective _ _
-                  (sym picked ∙ hits_target cs to.id _ d (sym (says ρ l k.0.1 picked) ∙ k.1)))
-              (picks_at_weaken old G G' d on.id (cases_of g₁ rest) cs In _ other.id (λ ρ k. k.0.0)
-                (λ ρ l k picked.
-                  rw same (sym (left.1 d _ (sym (says ρ l k.0.1 picked) ∙ k.1)) ∙ picked))
-                at_other))) in
-    node_of o g g₁ g₂ o' h on.id cs d In ls (Term.Branch t to other) end_is
-      (Lines-then o o₁ g [] ls without.0 sifted.1) parking legs stays at (λ f q. refl) whole
+-- a function with other rows of cases is as large as it was
+pub Sized-rows : (o x : Func) (cs : List Case) (n : ℕ)
+    → Sized o
+    → (x ≡ with_cases o cs n)
+    → length cs ≡ length o.cases
+    → n ≤ LISTS
+    → Sized x
+Sized-rows o x cs n s at long few = rw at (record {
+  blocks = s.blocks;
+  insts = s.insts;
+  operands = s.operands;
+  results = s.results;
+  cases = long ∙ s.cases;
+  classes = s.classes;
+  nblocks = s.nblocks;
+  ninsts = s.ninsts;
+  noperands = s.noperands;
+  nresults = s.nresults;
+  ncases = few;
+  nregs = s.nregs;
+})

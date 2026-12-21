@@ -1,765 +1,790 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A solved metavariable whose solution is the record of one variable's projections is shown as that variable (spec §5.2).
-//!
-//! In each text a function takes a record `u` and then something whose type names `u` through its projections alone. A call in a BODY leaves `u`
-//! blank. So the blank is met through a projection, is split into its fields, and each field is solved by a projection of the variable.
+//! A type mismatch whose two types cannot be shown computed points at the place where conversion found them different
+//! (`crate::elab::refused`).
 
-use crate::session::{CheckOptions, Checked, DeclReport, Status, check_file_with};
-use antt_terms::syntax::{Tm, TmId};
+use crate::elab::error::ElabErrorKind as EK;
+use crate::session::{CheckOptions, Checked, MemoryModules, check_with};
 
+/// `Row b big` takes more steps to compute than a display has, so a type that holds it has no computed form to show.
 const PRE: &str = "\
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+data Bool : Type 0 where
+  false true : Bool
 
-ap : {A B : Type 0} (f : A → B) {a b : A} → a ≡ b → f a ≡ f b
-ap f p = λ i. f (p i)
+abbrev T : Bool → Type 0
+T false = ⊥
+T true = Unit {0}
 
-data L (A : Type 0) : Type 0 where
-  nil : L A
-  cons : A → L A → L A
+abbrev ten : ℕ → ℕ
+ten n = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc n)))))))))
 
-data At (A : Type 0) (a : A) : Type 0 where
-  at : At A a
+abbrev plus : ℕ → ℕ → ℕ
+plus zero k = k
+plus (suc j) k = suc (plus j k)
 
-P : ℕ → Type 0
-P n = ℕ
+abbrev times : ℕ → ℕ → ℕ
+times zero m = zero
+times (suc n) m = plus m (times n m)
 
-record M : Type 1 where
-  car : Type 0
-  op : car → car → car
-  one : car
+abbrev odd : ℕ → Bool → Bool
+odd zero b = b
+odd (suc n) false = odd n true
+odd (suc n) true = odd n false
 
-data H (A : Type 0) (op : A → A → A) (one : A) : Type 0 where
-  mk : H A op one
+-- (`none n` gives each row a call of its own: with `zero` the rows would share their sums)
+abbrev none : ℕ → ℕ
+none n = zero
 
-abbrev Heap : M → Type 0
-Heap u = H u.car u.op u.one
+data Counted : ℕ → Type 0 where
+  counted : (n : ℕ) → Counted n
 
-put : (u : M) → Heap u → ℕ
-put u h = zero
+abbrev Row : Bool → ℕ → Type 0
+Row b zero = ⊥
+Row b (suc n) = T (odd (times (suc n) (ten (ten (none n)))) b) × Counted (times (suc n) (ten (ten (none n)))) × Row b n
 
-abbrev Both : ℕ × ℕ → Type 0
-Both u = At ℕ u.0 × At ℕ u.1
+abbrev big : ℕ
+big = times (ten zero) (ten zero)
 
-pair : (u : ℕ × ℕ) → Both u → ℕ
-pair u h = zero
+data Box : ℕ → Type 0 where
+  box : (n : ℕ) → Box n
 
-
-first : (u : M) (h : Heap u) → P (put u h) → ℕ
-first u h p = zero
-
-both : (u : ℕ × ℕ) (h : Both u) → P (pair u h) → ℕ
-both u h p = zero
+data Two (A B : Type 0) : Type 0 where
+  two : A → B → Two A B
 
 ";
 
 fn check(text: &str) -> Checked {
-    check_within(text, u64::MAX)
-}
-
-/// [`check`], under a step limit of `steps` if that is less than antt's own.
-fn check_within(text: &str, steps: u64) -> Checked {
     let src = format!("{PRE}{text}");
     antt_terms::with_large_stack(move |stack| {
-        let limits = antt_terms::store::Limits::on(stack);
-        let options = CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::under(limits.with_max_steps(steps.min(limits.max_steps)))
-        };
-        check_file_with(&src, options)
+        let modules = &mut MemoryModules(Default::default());
+        check_with(&src, "lib.App", modules, CheckOptions::on(stack))
     })
 }
 
-fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
-    (c.decls.iter().find(|d| d.name == name))
-        .unwrap_or_else(|| panic!("no {name}: {:?}", c.stopped))
+/// The words of `name`'s type mismatch.
+fn mismatch(c: &Checked, name: &str) -> String {
+    let d = c.decls.iter().find(|d| d.name == name).expect(name);
+    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
+    e.message.to_string()
 }
 
-/// The type of `name`'s one goal, as stated.
-fn goal(c: &Checked, name: &str) -> String {
-    let [goal] = &decl(c, name).goals[..] else {
-        panic!("{name} has not one goal: {:?}", decl(c, name).errors)
-    };
-    goal.goal.as_ref().expect("a type").glued.clone()
-}
+const SILENT: &str = "what the two types compute to is not shown";
+const POINTS: &str = "compared part by part, the two types first differ ";
 
-#[track_caller]
-fn admitted(c: &Checked, name: &str) {
-    let d = decl(c, name);
-    assert_eq!(d.status, Status::Admitted, "{name}: {:?}", d.errors);
-}
-
-/// Bare projections in the hypothesis's type, and an `abbrev` on both sides, which must be unfolded since it need not be injective.
-#[test]
-fn a_blank_found_through_its_projections_is_shown_as_the_variable() {
-    let c = check(
-        "bare : (w : M) (h : H w.car w.op w.one) → ℕ
-bare w h = first _ h ?
-
-folded : (w : M) (h : Heap w) → ℕ
-folded w h = first _ h ?
-",
-    );
-    assert_eq!(goal(&c, "bare"), "P (put w h)");
-    assert_eq!(goal(&c, "folded"), "P (put w h)");
-}
-
-/// η holds at every record type: one with no name, `×`, a record of records, a record with a path for a field. And under whatever the
-/// telescope binds: a dimension, the proof of a face.
-#[test]
-fn at_every_record_type_and_under_every_binder() {
-    let c = check(
-        "abbrev K : record { x : ℕ; y : ℕ } → Type 0
-K u = At ℕ u.x × At ℕ u.y
-k : (u : record { x : ℕ; y : ℕ }) (h : K u) → At (record { x : ℕ; y : ℕ }) u → ℕ
-k u h p = zero
-no-name : (r : record { x : ℕ; y : ℕ }) (h : K r) → ℕ
-no-name r h = k _ h ?
-
-product : (r : ℕ × ℕ) (h : Both r) → ℕ
-product r h = both _ h ?
-
-record In : Type 0 where
-  a : ℕ
-  b : ℕ
-record Out : Type 0 where
-  i : In
-  c : ℕ
-abbrev N : Out → Type 0
-N u = (At ℕ u.i.a × At ℕ u.i.b) × At ℕ u.c
-n : (u : Out) (h : N u) → At Out u → ℕ
-n u h p = zero
-nested : (r : Out) (h : N r) → ℕ
-nested r h = n _ h ?
-
-record Loop : Type 0 where
-  a : ℕ
-  p : a ≡ a
-abbrev Lp : Loop → Type 0
-Lp u = At ℕ u.a × At (u.a ≡ u.a) u.p
-l : (u : Loop) (h : Lp u) → At Loop u → ℕ
-l u h p = zero
-a-path : (r : Loop) (h : Lp r) → ℕ
-a-path r h = l _ h ?
-
-a-dimension : (r : ℕ × ℕ) (h : Both r) (i : 𝕀) → ℕ
-a-dimension r h i = both _ h ?
-
-a-face : (r : ℕ × ℕ) (h : Both r) (i : 𝕀) → [ i = 0 ] → ℕ
-a-face r h i = [ i = 0 ↦ both _ h ? ]
-",
-    );
-    assert_eq!(goal(&c, "no-name"), "At record {x : ℕ; y : ℕ} r");
-    assert_eq!(goal(&c, "product"), "P (pair r h)");
-    assert_eq!(goal(&c, "nested"), "At Out r");
-    assert_eq!(goal(&c, "a-path"), "At Loop r");
-    assert_eq!(goal(&c, "a-dimension"), "P (pair r h)");
-    assert_eq!(goal(&c, "a-face"), "P (pair r h)");
-}
-
-/// A field at a record type with no field is filled with `record {}`, whatever stands in the other fields. That is `r.u` by the same η.
-#[test]
-fn a_field_whose_type_has_one_element_says_nothing_against_it() {
-    let c = check(
-        "record WithUnit : Type 0 where
-  a : ℕ
-  u : record {}
-abbrev W : WithUnit → Type 0
-W u = At ℕ u.a
-f : (u : WithUnit) (h : W u) → At WithUnit u → ℕ
-f u h p = zero
-t : (r : WithUnit) (h : W r) → ℕ
-t r h = f _ h ?
-",
-    );
-    assert_eq!(goal(&c, "t"), "At WithUnit r");
-}
-
-/// A projection goes by the field's name. So the literal reads as the record of `w`'s projections where `w` is of a richer record type, and where it is
-/// of the same record type at another parameter, which no field's type mentions. In both `w` is no element of the blank's type: its declared
-/// type and the blank's are two trees. At the same parameter they are one.
-#[test]
-fn a_variable_of_another_type_is_not_shown_for_the_record() {
-    let c = check(
-        "record Richer : Type 1 where
-  car : Type 0
-  op : car → car → car
-  one : car
-  more : car
-
-richer : (w : Richer) (h : H w.car w.op w.one) → ℕ
-richer w h = first _ h ?
-
-record Ph (A : Type 0) : Type 0 where
-  n : ℕ
-  m : ℕ
-abbrev K : Ph ℕ → Type 0
-K u = At ℕ u.n × At ℕ u.m
-k : (u : Ph ℕ) (h : K u) → At (Ph ℕ) u → ℕ
-k u h p = zero
-phantom : (w : Ph (ℕ → ℕ)) (h : At ℕ w.n × At ℕ w.m) → ℕ
-phantom w h = k _ h ?
-
-the-same : (w : Ph ℕ) (h : At ℕ w.n × At ℕ w.m) → ℕ
-the-same w h = k _ h ?
-",
-    );
-    assert_eq!(
-        goal(&c, "richer"),
-        "P (put record {car = w.car; op = w.op; one = w.one} h)"
-    );
-    assert_eq!(goal(&c, "phantom"), "At (Ph ℕ) record {n = w.n; m = w.m}");
-    assert_eq!(goal(&c, "the-same"), "At (Ph ℕ) w");
-}
-
-/// The variable's declared type stands under the binders before it, and the blank's under all of them: here both mention `A`, which is bound first,
-/// and `w` is followed by two more.
-#[test]
-fn the_two_types_may_mention_an_earlier_binder() {
-    let c = check(
-        "f : (A : Type 0) (u : A × A) (h : At A u.0 × At A u.1) → At (A × A) u → ℕ
-f A u h p = zero
-t : (A : Type 0) (w : A × A) (n : ℕ) (h : At A w.0 × At A w.1) → ℕ
-t A w n h = f A _ h ?
-",
-    );
-    assert_eq!(goal(&c, "t"), "At (A × A) w");
-}
-
-/// What is solved is filled in before the two types are held together: in the first text the blank's type is `?A × ?A`, and in the second its closed type
-/// ends in a solved metavariable past the telescope. And a line of the context is filled in as the goal is.
-#[test]
-fn the_two_types_and_a_goals_lines_are_filled_in() {
-    let c = check(
-        "poly : {A : Type 0} (u : A × A) (h : At A u.0 × At A u.1) → At (A × A) u → ℕ
-poly u h p = zero
-
-a-solved-blank-in-the-type : (r : ℕ × ℕ) (h : At ℕ r.0 × At ℕ r.1) → ℕ
-a-solved-blank-in-the-type r h = poly _ h ?
-
-past-the-telescope : (k : ℕ × ℕ) (h : (n : ℕ) → Both k) → ℕ
-past-the-telescope k h = let u : _ = _ in let a : At (ℕ → ℕ × ℕ) u = at in let g : (n : ℕ) → Both (u n) = h in let z : ℕ → At (ℕ → ℕ × ℕ) u = λ u. ? in zero
-
-a-line : (r : ℕ × ℕ) (h : Both r) → ℕ
-a-line r h = let q : At ℕ (pair _ h) = at in both r h ?
-",
-    );
-    assert_eq!(goal(&c, "a-solved-blank-in-the-type"), "At (ℕ × ℕ) r");
-    assert_eq!(goal(&c, "past-the-telescope"), "At (ℕ → ℕ × ℕ) (λ x. k)");
-    let d = decl(&c, "a-line");
-    let entry = (d.goals[0].context.iter())
-        .find(|e| e.name == "q")
-        .expect("a line");
-    assert_eq!(entry.ty.as_ref().expect("a type").glued, "At ℕ (pair r h)");
-}
-
-/// One variable, and each field its own projection.
-#[test]
-fn two_variables_or_other_fields_are_no_record_of_projections() {
-    let c = check(
-        "two : (r s : ℕ × ℕ) (h : At ℕ r.0 × At ℕ s.1) → ℕ
-two r s h = both _ h ?
-
-swapped : (r : ℕ × ℕ) (h : At ℕ r.1 × At ℕ r.0) → ℕ
-swapped r h = both _ h ?
-",
-    );
-    assert_eq!(goal(&c, "two"), "P (pair (r.0, s.1) h)");
-    assert_eq!(goal(&c, "swapped"), "P (pair (r.1, r.0) h)");
-}
-
-/// Only a variable is shown for its record. An application is not, be it of a variable of the context to a constant, to a dimension, or to
-/// a binder of the solution's own (`λ x. r x`, which would want Π's η as well).
-#[test]
-fn an_application_is_not_shown_for_the_record() {
-    let c = check(
-        "to-a-constant : (f : ℕ → M) (h : Heap (f zero)) → ℕ
-to-a-constant f h = first _ h ?
-
-to-a-dimension : (r : ℕ × ℕ) (q : r ≡ r) (h : (i : 𝕀) → Both (q i)) (i : 𝕀) → ℕ
-to-a-dimension r q h i = both _ (h i) ?
-
-abbrev Each : (ℕ → ℕ × ℕ) → Type 0
-Each u = (n : ℕ) → At ℕ (u n).0 × At ℕ (u n).1
-each : (u : ℕ → ℕ × ℕ) (h : Each u) → At (ℕ → ℕ × ℕ) u → ℕ
-each u h p = zero
-to-its-own-binder : (r : ℕ → ℕ × ℕ) (h : Each r) → ℕ
-to-its-own-binder r h = each _ h ?
-",
-    );
-    assert_eq!(
-        goal(&c, "to-a-constant"),
-        "P (put record {car = (f 0).car; op = (f 0).op; one = (f 0).one} h)"
-    );
-    assert_eq!(
-        goal(&c, "to-a-dimension"),
-        "P (pair ((q i).0, (q i).1) (h i))"
-    );
-    assert_eq!(
-        goal(&c, "to-its-own-binder"),
-        "At (ℕ → ℕ × ℕ) (λ x. ((r x).0, (r x).1))"
-    );
-}
-
-/// A refusal writes the record of a term's projections as the term, where its other side has the same call of that term.
-#[test]
-fn a_refusal_spells_a_record_as_its_other_side_does() {
-    let c = check(
-        "data E (n : ℕ) : Type 0 where
-  e : E n
-
-two : (u v : M) → Heap u → Heap v → ℕ → ℕ
-two u v h k n = n
-
-law : (u v : M) (h : Heap u) (k : Heap v) → E (two u v h k zero)
-law u v h k = e
-
-t : (f : ℕ → M) (h : Heap (f zero)) (k : Heap (f (suc zero))) → E (two (f zero) (f (suc zero)) h k (suc zero))
-t f h k = law _ _ h k
-
-rich : (f : ℕ → (ℕ × ℕ × ℕ)) (h : Both ((f zero).0, (f zero).1)) → E (pair ((f zero).0, (f zero).1) h) → ℕ
-rich f h x = x
-",
-    );
-    let said = |name| decl(&c, name).errors[0].words().into_owned();
-    let both =
-        "expected type `E (two (f 0) (f 1) h k 1)`, but this has type `E (two (f 0) (f 1) h k 0)`";
-    assert!(said("t").contains(both), "{}", said("t"));
-    let kept = "`E (pair ((f 0).0, (f 0).1) h)`";
-    assert!(said("rich").contains(kept), "{}", said("rich"));
-}
-
-/// The variable may be one that the solution binds itself, past the blank's telescope: a blank of a function type that was met applied.
-#[test]
-fn the_variable_may_be_a_binder_of_the_solution() {
-    let c = check(
-        "abbrev Each : (ℕ × ℕ → ℕ × ℕ) → Type 0
-Each u = (p : ℕ × ℕ) → At ℕ (u p).0 × At ℕ (u p).1
-each : (u : ℕ × ℕ → ℕ × ℕ) (h : Each u) → At (ℕ × ℕ → ℕ × ℕ) u → ℕ
-each u h p = zero
-t : (h : (p : ℕ × ℕ) → At ℕ p.0 × At ℕ p.1) → ℕ
-t h = each _ h ?
-",
-    );
-    assert_eq!(goal(&c, "t"), "At (ℕ × ℕ → ℕ × ℕ) (λ x. x)");
-}
-
-/// A goal is recorded when its hole is met, and the solutions are judged when the task ends. The blank is solved before the hole is met, or after
-/// it; or it is a second blank, which a comparison with the first one solves; or the declaration is refused after the hole.
-#[test]
-fn a_goal_is_filled_in_with_the_variable_whenever_the_blank_was_solved() {
-    let c = check(
-        "before : (w : M) (h : Heap w) → ℕ
-before w h = first _ h ?
-
-last : (u : M) → P (put u mk) → Heap u → ℕ
-last u p h = zero
-after : (w : M) (h : Heap w) → ℕ
-after w h = last _ ? h
-
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-Q : ℕ × ℕ → Type 0
-Q u = ℕ
-two : (u v : ℕ × ℕ) → Both u → Eq (ℕ × ℕ) u v → Q v → ℕ
-two u v h e q = zero
-second : (z : ℕ) (r : ℕ × ℕ) (h : Both r) → ℕ
-second z r h = two _ _ h rfl ?
-
-refused : (w : M) (h : Heap w) → ℕ
-refused w h = first _ h ? zero
-",
-    );
-    assert_eq!(goal(&c, "before"), "P (put w h)");
-    assert_eq!(goal(&c, "after"), "P (put w mk)");
-    assert_eq!(goal(&c, "second"), "Q r");
-    assert_eq!(goal(&c, "refused"), "P (put w h)");
-    assert_eq!(decl(&c, "refused").status, Status::Rejected);
-}
-
-/// Also in a type that mentions `Prim.tr`, which the display tidies.
-#[test]
-fn a_goal_that_is_tidied_names_no_solved_metavariable() {
-    let c = check(
-        "moved : (u : M) (h : Heap u) (a b : ℕ) (e : Prim.Id ℕ a b) → P (Prim.tr ℕ a (λ _. ℕ) b e (put u h)) → ℕ
-moved u h a b e p = zero
-t : (w : M) (h : Heap w) (a b : ℕ) (e : Prim.Id ℕ a b) → ℕ
-t w h a b e = moved _ h a b e ?
-",
-    );
-    let goal = goal(&c, "t");
-    assert!(goal.contains("put w h") && !goal.contains('?'), "{goal}");
-}
-
-/// A blank in a signature is respelled before the body is read.
-#[test]
-fn a_blank_in_a_signature_is_shown_as_the_variable() {
-    let c = check(
-        "t : (w : M) (h : Heap w) → P (put _ h)
-t w h = ?
-",
-    );
-    assert_eq!(goal(&c, "t"), "P (put w h)");
-}
-
-/// What the author defined is not what the text left to a comparison: a `where` function whose body is the record of its argument's projections is
-/// shown as it computes.
-#[test]
-fn a_definition_of_the_authors_is_shown_as_it_is() {
-    let c = check(
-        "t : (r : ℕ × ℕ) (h : Both r) → ℕ
-t r h = both (again r) h ?
-  where
-    again : ℕ × ℕ → ℕ × ℕ
-    again s = (s.0 , s.1)
-",
-    );
-    assert_eq!(goal(&c, "t"), "P (pair (r.0, r.1) h)");
-}
-
-/// Whether a record literal stands anywhere in `t`.
-fn holds_a_literal(c: &Checked, t: TmId) -> bool {
-    let ts = c.globals.terms();
-    let (mut todo, mut seen) = (vec![t], crate::hash::Set::<TmId>::default());
-    while let Some(t) = todo.pop() {
-        if !seen.insert(t) {
-            continue;
-        }
-        if matches!(ts.get(t), Tm::Rec(_)) {
-            return true;
-        }
-        ts.each_child(t, &mut |part| todo.push(part));
-    }
-    false
-}
-
-/// What goes to the kernel holds the term and not the record of its fields, in a type and in a body.
-#[test]
-fn the_kernels_term_holds_no_record() {
-    let c = check(
-        "abbrev t : (w : M) (h : Heap w) → P (put _ h) → ℕ
-t w h p = put _ h
-",
-    );
-    admitted(&c, "t");
-    let d = c.lookup_written("t").expect("admitted");
-    let def = c.globals.def(d).expect("admitted");
-    let antt_terms::globals::DefBody::Checked(body) = def.body else {
-        panic!("an `abbrev` has its body")
-    };
-    assert!(!holds_a_literal(&c, def.ty) && !holds_a_literal(&c, body));
-}
-
-/// The record stays where the term has another type or is a call, and goes for a nested record and a field of a variable.
-#[test]
-fn a_term_stands_for_its_record_at_the_same_type_alone() {
-    let c = check(
-        "record Richer : Type 1 where
-  car : Type 0
-  op : car → car → car
-  one : car
-  more : ℕ
-
-record Two : Type 1 where
-  l : M
-  r : M
-
-two : (u : Two) → Heap u.l → Heap u.r → ℕ
-two u h k = zero
-
-made : ℕ → M
-made n = record { car = ℕ; op = λ a b. a; one = n }
-
-abbrev richer : (w : Richer) → H w.car w.op w.one → ℕ
-richer w h = put _ h
-
-abbrev nested : (w : Two) → Heap w.l → Heap w.r → ℕ
-nested w h k = two _ h k
-
-abbrev field : (w : Two) → Heap w.l → ℕ
-field w h = put _ h
-
-abbrev call : (n : ℕ) → Heap (made n) → ℕ
-call n h = put _ h
-",
-    );
-    for (name, stays) in [
-        ("richer", true),
-        ("nested", false),
-        ("field", false),
-        ("call", true),
-    ] {
-        admitted(&c, name);
-        let def = (c.globals.def(c.lookup_written(name).expect("admitted"))).expect("admitted");
-        let antt_terms::globals::DefBody::Checked(body) = def.body else {
-            panic!("an `abbrev` has its body")
-        };
-        assert_eq!(holds_a_literal(&c, body), stays, "{name}");
+/// The clause that points, from [`POINTS`] on, if the message has one. Beside long types it leads.
+fn points(said: &str) -> Option<&str> {
+    let at = said.find(POINTS)?;
+    let clause = &said[at + POINTS.len()..];
+    if at == 0 {
+        clause.split("; ").next()
+    } else {
+        Some(clause)
     }
 }
 
-/// Index unification takes `w` against `(a , b)` as it takes `(w.0, w.1)`. The blank stands in a signature, in a `let` of each of two clauses, and in
-/// a transparent body that a later declaration matches on.
+/// The two types differ in one number, beside a part that cannot be computed. The pair is shown, the right way round.
 #[test]
-fn a_match_at_a_blank_that_is_such_a_record_is_admitted() {
+fn the_pair_at_which_conversion_refused_is_shown() {
     let c = check(
-        "data Tg : (u : ℕ × ℕ) → Both u → Type 0 where
-  tg : (a b : ℕ) (g : Both (a , b)) → Tg (a , b) g
-
-mod _ (w : ℕ × ℕ) (h : Both w) where
-  in-a-signature : Tg _ h → ℕ
-  in-a-signature (tg a b g) = a
-
-  in-two-clauses : L ℕ → Tg (w.0 , w.1) h → ℕ
-  in-two-clauses nil y = let x : Tg _ h = y in elim x [ tg a b g ↦ a ]
-  in-two-clauses (cons c cs) y = let x : Tg _ h = y in elim x [ tg a b g ↦ b ]
-
-abbrev T : (w : ℕ × ℕ) (h : Both w) → Type 0
-T w h = Tg _ h
-
-mod _ (w : ℕ × ℕ) (h : Both w) where
-  in-an-earlier-body : T w h → ℕ
-  in-an-earlier-body (tg a b g) = a
+        "f : (b : Bool) → Two (Row b big) (Box zero) → Two (Row b big) (Box (suc zero))
+f b x = x
 ",
     );
-    for name in ["in-a-signature", "in-two-clauses", "in-an-earlier-body"] {
-        admitted(&c, name);
-    }
+    let said = mismatch(&c, "f");
+    assert!(said.contains(SILENT), "{said}");
+    assert_eq!(
+        points(&said),
+        Some("where one has `1` (expected) and the other has `0` (found)"),
+        "{said}"
+    );
 }
 
-const BIND: &str = "\
-mkp : {A : Type 0} → A → A × A
-mkp a = (a , a)
+/// Long types that have no normal form within the display's steps, but can be shown computed: the pair is found in what is shown.
+#[test]
+fn the_pair_is_told_of_long_types_that_are_shown_with_no_normal_form() {
+    let c = check(
+        "abbrev Waits : Bool → ℕ → Type 0
+Waits b zero = ⊥
+Waits b (suc n) = T (odd (times (suc n) (ten (ten (none n)))) b) × Waits b n
 
-bind : {A : Type 0} → A → (A → ℕ) → ℕ
-bind a f = f a
+f : (b : Bool) → Two (Waits b big) (Box zero) → Two (Waits b big) (Box (suc zero))
+f b x = x
+",
+    );
+    let said = mismatch(&c, "f");
+    assert!(
+        said.contains("differ only where one has `1` (expected) and the other has `0` (found)"),
+        "{said}"
+    );
+}
 
-";
+/// A half that cites a block's `abbrev` by its twin is shown like any other. No text can name a twin, but none has to: a refusal outside
+/// the block prints the `abbrev`'s body in its place.
+#[test]
+fn a_pair_that_cites_a_twin_is_shown() {
+    let c = check(
+        "mod _ (f : ℕ → ℕ) (w : Box zero) where
+  abbrev wrap : ℕ → ℕ
+  wrap n = f n
 
-/// `last` under `n` binders `p1` … `pn`, each of the type of pairs of the one before: the type of the `n`-th, written out, has 2ⁿ⁺¹ leaves.
-fn under_binds(n: usize, last: &str) -> String {
-    let binds = (1..=n).map(|i| match i {
-        1 => "bind (mkp zero) (λ p1. ".to_string(),
-        _ => format!("bind (mkp p{}) (λ p{i}. ", i - 1),
+  lem : (b : Bool) (p : ℕ → ℕ) (n : ℕ) → Two (Row b big) (Box (p (wrap n))) → Two (Row b big) (Box (p (wrap n)))
+  lem b p n x = x
+
+t : (f : ℕ → ℕ) (w : Box zero) (b : Bool) (p q : ℕ → ℕ) (n : ℕ) → Two (Row b big) (Box (p (f n))) → Two (Row b big) (Box (q (f n)))
+t f w b p q n x = lem f w b p n x
+",
+    );
+    let said = mismatch(&c, "t");
+    assert!(said.contains(SILENT), "{said}");
+    assert_eq!(
+        points(&said),
+        Some("where one has `q (f n)` (expected) and the other has `p (f n)` (found)"),
+        "{said}"
+    );
+}
+
+/// Under a binder that conversion went under, and with the clause's own names for the variables of the context, not the signature's. Where a half
+/// shows such a binder, which the refusal's place does not bind, the sentence says beneath what the two stand.
+#[test]
+fn variables_have_the_names_that_the_refusal_gives_them() {
+    let c = check(
+        "h : (b : Bool) (p q : ℕ) → (ℕ → Two (Row b big) (Box p)) → ℕ → Two (Row b big) (Box q)
+h b q p x = x
+
+k : (b : Bool) → ((n : ℕ) → Two (Row b big) (Box n)) → (n : ℕ) → Two (Row b big) (Box (suc n))
+k b x = x
+",
+    );
+    assert_eq!(
+        points(&mismatch(&c, "h")),
+        Some("where one has `p` (expected) and the other has `q` (found)")
+    );
+    assert_eq!(
+        points(&mismatch(&c, "k")),
+        Some("where, beneath `(n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)")
+    );
+    // (and as data)
+    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
+    let beneath = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
+        crate::elab::error::Related::RefusedAt { beneath, .. } => Some(&**beneath),
+        _ => None,
     });
-    binds.collect::<String>() + last + &")".repeat(n)
+    assert_eq!(beneath, Some("(n : ℕ)"));
 }
 
-/// The blank's closed type is not filled in whole: that writes each entry of its telescope out once for each mention, and met the step limit at
-/// 24 binders. A finished text stays under 100,000 steps. With a goal, each reading and each filling in stops at the display's ceiling.
+/// The binders go out with the two halves among the report's terms, so that a program can paste `λ (n : ℕ) (v : Box n). suc n` at the refusal's place,
+/// where `suc n` names nothing. A later binder's type is printed beneath the earlier ones. The refusal's two types stand beneath nothing.
 #[test]
-fn a_blank_under_many_binders_costs_no_more_than_the_displays_ceilings() {
-    let with = |last: &str| {
-        let nest = under_binds(24, last);
-        check(&format!(
-            "{BIND}t : (r : ℕ × ℕ) (h : Both r) → ℕ\nt r h = {nest}\n"
-        ))
-    };
-    let finished = with("pair _ h");
-    admitted(&finished, "t");
-    assert!(decl(&finished, "t").steps.elaboration < 100_000);
-    let sketch = with("both _ h ?");
-    assert_eq!(decl(&sketch, "t").status, Status::HasHoles);
-    let steps = decl(&sketch, "t").steps.elaboration;
-    assert!(steps < 500_000, "{steps}");
+fn the_terms_of_the_pair_say_beneath_which_binders_they_stand() {
+    let c = check(
+        "k : (b : Bool) → ((n : ℕ) (v : Box n) → Two (Row b big) (Box n)) → (n : ℕ) (v : Box n) → Two (Row b big) (Box (suc n))
+k b x = x
+",
+    );
+    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
+    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
+    let mut o = serde_json::json!({});
+    crate::report::terms_json(&mut o, &e.message);
+    crate::report::beneath_json(&mut o, &e.message, &e.related);
+    let said: Vec<(&str, Option<&str>)> = (o["terms"].as_array().expect("terms").iter())
+        .map(|t| (t["text"].as_str().expect("text"), t["beneath"].as_str()))
+        .collect();
+    let beneath = Some("(n : ℕ) (v : Box n)");
+    assert_eq!(said.len(), 4, "{said:?}");
+    assert!(
+        said[..2].iter().all(|(_, beneath)| beneath.is_none()),
+        "{said:?}"
+    );
+    assert_eq!(said[2..], [("suc n", beneath), ("n", beneath)], "{said:?}");
 }
 
-/// Nor are the two types that are held together filled in where they could be larger than a value that is shown. The second blank's type is the type
-/// of the sixteenth binder, 2¹⁷ leaves if written out. It is judged because the declaration has a goal, elsewhere. The same text without the goal
-/// costs as much to elaborate, so the difference is what the goal costs, with all that is judged for it.
+/// A binder's type that shows a variable which the clause passes over cannot be pasted at the refusal's place. The data then has the binders' names alone, which a `λ` takes;
+/// the sentence keeps the type, which tells its reader what the binder is.
 #[test]
-fn a_blank_of_a_type_too_large_to_show_is_left_as_it_is() {
-    let steps = |first: &str, status: Status| {
-        let nest = under_binds(16, "f _ (mk2 p16) at");
+fn a_binders_type_that_shows_a_variable_which_the_clause_passes_over_is_left_out_of_the_data() {
+    let c = check(
+        "k : {M : Type 0} (b : Bool) → ((m : M) (n : ℕ) → Two (Row b big) (Box n)) → (m : M) (n : ℕ) → Two (Row b big) (Box (suc n))
+k b x = x
+",
+    );
+    assert_eq!(
+        points(&mismatch(&c, "k")),
+        Some(
+            "where, beneath `(m : M) (n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)"
+        )
+    );
+    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
+    let beneath = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
+        crate::elab::error::Related::RefusedAt { beneath, .. } => Some(&**beneath),
+        _ => None,
+    });
+    assert_eq!(beneath, Some("m n"));
+}
+
+/// A variable that only the pair shows, and that the clause passes over, is listed as not in scope. A binder that the pair stands beneath is not.
+#[test]
+fn a_variable_that_only_the_pair_shows_is_listed_as_not_in_scope() {
+    let c = check(
+        "abbrev W : {M : Type 0} → M → Bool → Type 0
+W {M = M} m b = (n : ℕ) → Two (Row b big) (Two M (Box n))
+
+k : {M : Type 0} (m : M) (b : Bool) → W m b → (n : ℕ) → Two (Row b big) (Box n)
+k m b x = x
+",
+    );
+    assert_eq!(
+        points(&mismatch(&c, "k")),
+        Some(
+            "where, beneath `(n : ℕ)`, one has `Box n` (expected) and the other has `Two M (Box n)` (found)"
+        )
+    );
+    let d = c.decls.iter().find(|d| d.name == "k").expect("k");
+    let listed: Vec<&str> = (d.errors.iter().flat_map(|e| &e.related))
+        .filter_map(|r| match r {
+            crate::elab::error::Related::NotInScope { name } => Some(&**name),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(listed, ["M"]);
+}
+
+/// What stands beneath must itself be fit to paste, as the two halves are.
+/// A type is spelled as the sentence spells a term: a call of an abbrev that is stuck is shown as that call, not as the raw eliminator that it computes to.
+/// A name that is a reserved word is escaped, as a text writes it, and one that stands escaped already is not escaped twice.
+#[test]
+fn the_binders_are_spelled_as_a_text_spells_them() {
+    for (binders, n, beneath) in [
+        (
+            "(m : ℕ) (v : T (odd m b))",
+            "m",
+            "(m : ℕ) (v : T (odd m b))",
+        ),
+        ("(m : ℕ) (v : Row b m)", "m", "(m : ℕ) (v : Row b m)"),
+        ("(«in» : ℕ)", "«in»", "(«in» : ℕ)"),
+        ("(«use» : ℕ)", "«use»", "(«use» : ℕ)"),
+        ("(max_len : ℕ)", "max_len", "(max_len : ℕ)"),
+    ] {
         let c = check(&format!(
-            "{BIND}mk2 : {{A : Type 0}} (u : A × A) → At A u.0 × At A u.1
-mk2 u = (at , at)
-
-f : {{A : Type 0}} (u : A × A) (h : At A u.0 × At A u.1) → At (A × A) u → ℕ
-f u h p = zero
-
-fst : ℕ → ℕ → ℕ
-fst a b = a
-
-t : (r : ℕ × ℕ) (h : Both r) (q : P (pair r h)) → ℕ
-t r h q = fst (both _ h {first}) ({nest})
+            "k : (b : Bool) → ({binders} → Two (Row b big) (Box {n})) → {binders} → Two (Row b big) (Box (suc {n}))
+k b x = x
 "
         ));
-        assert_eq!(decl(&c, "t").status, status, "{:?}", decl(&c, "t").errors);
-        decl(&c, "t").steps.elaboration
-    };
-    let (sketch, finished) = (steps("?", Status::HasHoles), steps("q", Status::Admitted));
-    assert!(sketch < finished + 100_000, "{sketch} against {finished}");
+        let said = format!(
+            "where, beneath `{beneath}`, one has `suc {n}` (expected) and the other has `{n}` (found)"
+        );
+        assert_eq!(points(&mismatch(&c, "k")), Some(&*said), "{binders}");
+    }
 }
 
-/// `w`'s parameter and the blank's are equal only by a computation of 10⁸ steps, or are not equal, and no field mentions them: the
-/// texts are admitted in few steps, and a goal shows the record. Where the two are spelled alike, it shows `w`.
+/// A type that cannot be pasted is not given as if it could: the binders are then their names alone, in the sentence and in the data. Such is a type that
+/// holds a mark, for a name that the place cannot write or on a name that a nearer one hides, one that names a definition which antt lifted out and no
+/// text can name, and one that antt does not write out. (No text here reaches the marks `x@1` and `_@0`.)
 #[test]
-fn two_types_that_only_a_long_computation_tells_apart_are_not_compared() {
+fn a_type_that_cannot_be_pasted_leaves_the_names_alone() {
+    let k = |binders: &str| {
+        format!(
+            "k : (b : Bool) → ({binders} → Two (Row b big) (Box n)) → {binders} → Two (Row b big) (Box (suc n))
+k b x = x
+"
+        )
+    };
+    let told = |c: &Checked| {
+        let d = c.decls.iter().find(|d| d.name == "k").expect("k");
+        let data = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
+            crate::elab::error::Related::RefusedAt { beneath, .. } => Some(beneath.clone()),
+            _ => None,
+        });
+        (points(&mismatch(c, "k")).map(str::to_string), data)
+    };
+    let pair = "one has `suc n` (expected) and the other has `n` (found)";
+    let alone = |names: &str| {
+        (
+            Some(format!("where, beneath the binders `{names}`, {pair}")),
+            Some(names.to_string()),
+        )
+    };
+    // a mark: `W3` is a public abbrev of `S`, which is private to another module. (The road that this text takes is a gap, and not the rule: the abbrev
+    // stands in a module below `S`'s, and a private type of a module above is not looked at yet. When that is cured this
+    // text is refused, and this part wants another road or goes.)
+    let src = format!("from A.M.C use W3\n\n{PRE}{}", k("(n : ℕ) (v : W3)"));
+    let c = antt_terms::with_large_stack(move |stack| {
+        let m = "pub mod C\n\ndata S : Type 0 where\n  s0 : S\n";
+        let below = "from A.M use S\n\nabbrev pub W3 : Type 0\nW3 = S\n";
+        let files = [("A.M", m), ("A.M.C", below)].map(|(n, t)| (n.to_string(), t.to_string()));
+        let modules = &mut MemoryModules(files.into_iter().collect());
+        check_with(&src, "lib.App", modules, CheckOptions::on(stack))
+    });
+    assert!(c.stopped.is_none(), "{:?}", c.stopped);
+    assert_eq!(told(&c), alone("n v"));
+    // (In `G i m`'s record type the label `i` hides the dimension, and the type mentions `m`, which stands after it. The field's binder gives way, and that can be pasted.)
     let c = check(
+        "At : 𝕀 → ℕ → Type 0
+At j m = ℕ
+
+abbrev G : 𝕀 → ℕ → Type 0
+G j m = record { i : ℕ ; y : At j m }
+
+k : (i : 𝕀) (m : ℕ) → ((r : G i m) (n : ℕ) → Two (Row true big) (Box n)) → (r : G i m) (n : ℕ) → Two (Row true big) (Box (suc n))
+k i m y = y
+",
+    );
+    let typed = "(r : record {i as i' : ℕ; y : At i m}) (n : ℕ)";
+    assert_eq!(told(&c).1.as_deref(), Some(typed));
+    // (so too where it hides a term)
+    let c = check(
+        "abbrev G : ℕ → Type 0
+G n = record { x : ℕ ; y : Box n }
+
+k : (x : ℕ) → ((r : G x) (n : ℕ) → Two (Row true big) (Box n)) → (r : G x) (n : ℕ) → Two (Row true big) (Box (suc n))
+k x y = y
+",
+    );
+    let typed = "(r : record {x as x' : ℕ; y : Box x}) (n : ℕ)";
+    assert_eq!(
+        told(&c),
+        (
+            Some(format!("where, beneath `{typed}`, {pair}")),
+            Some(typed.to_string())
+        )
+    );
+    // a lifted name: what `unfold … in` makes
+    let c = check(&format!(
         "infixl 6 ◌+◌
 ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
 
-infixl 7 ◌*◌
-◌*◌ : ℕ → ℕ → ℕ
-zero * n = zero
-suc m * n = n + (m * n)
+abbrev U : ℕ → Type 0
+U m = unfold ◌+◌ in Box (m + zero)
 
-abbrev n10 : ℕ
-n10 = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))
-
-record Ph (n : ℕ) : Type 0 where
-  a : ℕ
-  b : ℕ
-
-abbrev K : (n : ℕ) → Ph n → Type 0
-K n u = At ℕ u.a × At ℕ u.b
-
-k : (n : ℕ) (u : Ph n) → K n u → ℕ
-k n u h = zero
-
-kh : (n : ℕ) (u : Ph n) → K n u → At (Ph n) u → ℕ
-kh n u h p = zero
-
-same : (w : Ph (n10 * n10 * n10 * n10 * n10 * n10 * n10 * n10)) (h : At ℕ w.a × At ℕ w.b) → ℕ
-unfolding ◌+◌ ◌*◌
-same w h = k (n10 * n10 * n10 * n10 * (n10 * n10 * n10 * n10)) _ h
-
-other : (w : Ph (n10 * n10 * n10 * n10 * n10 * n10 * n10 * n10)) (h : At ℕ w.a × At ℕ w.b) → ℕ
-unfolding ◌+◌ ◌*◌
-other w h = k (suc (n10 * n10 * n10 * n10 * (n10 * n10 * n10 * n10))) _ h
-
-same-shown : (w : Ph (n10 * n10 * n10 * n10 * n10 * n10 * n10 * n10)) (h : At ℕ w.a × At ℕ w.b) → ℕ
-unfolding ◌+◌ ◌*◌
-same-shown w h = kh (n10 * n10 * n10 * n10 * (n10 * n10 * n10 * n10)) _ h ?
-
-other-shown : (w : Ph (n10 * n10 * n10 * n10 * n10 * n10 * n10 * n10)) (h : At ℕ w.a × At ℕ w.b) → ℕ
-unfolding ◌+◌ ◌*◌
-other-shown w h = kh (suc (n10 * n10 * n10 * n10 * (n10 * n10 * n10 * n10))) _ h ?
-
-spelled-alike : (w : Ph (n10 * n10 * n10 * n10 * n10 * n10 * n10 * n10)) (h : At ℕ w.a × At ℕ w.b) → ℕ
-unfolding ◌+◌ ◌*◌
-spelled-alike w h = kh (n10 * n10 * n10 * n10 * n10 * n10 * n10 * n10) _ h ?
-",
-    );
-    for name in ["same", "other"] {
-        admitted(&c, name);
-        let steps = &decl(&c, name).steps;
-        assert!(steps.kernel < 1_000 && steps.elaboration < 1_000, "{name}");
-    }
-    for name in ["same-shown", "other-shown"] {
-        assert!(
-            goal(&c, name).ends_with(" record {a = w.a; b = w.b}"),
-            "{name}"
-        );
-        assert!(decl(&c, name).steps.elaboration < 2_000, "{name}");
-    }
-    assert!(goal(&c, "spelled-alike").ends_with(") w"));
-}
-
-/// However many such solutions a task has.
-#[test]
-fn many_such_solutions_are_shown_as_variables() {
-    let with = |blanks: usize| {
-        // (each `x` hides the one before: a goal would name one in place of the record)
-        let lets = "let x : ℕ = pair _ h in ".repeat(blanks - 1) + "let x : ℕ = zero in ";
-        check(&format!(
-            "t : (r : ℕ × ℕ) (h : Both r) → ℕ\nt r h = {lets}both _ h ?\n"
-        ))
-    };
-    assert_eq!(goal(&with(256), "t"), "P (pair r h)");
-    assert_eq!(goal(&with(257), "t"), "P (pair r h)");
-    // (a blank of a type with one element is solved by `record {}`, which is the record of nothing's projections)
-    let units: String = (1..=300)
-        .map(|i| format!("let u{i} : record {{}} = _ in "))
-        .collect();
-    let c = check(&format!(
-        "t : (r : ℕ × ℕ) (h : Both r) → ℕ\nt r h = {units}both _ h ?\n"
+{}",
+        k("(n : ℕ) (v : U n)")
     ));
-    assert_eq!(goal(&c, "t"), "P (pair r h)");
+    assert_eq!(told(&c), alone("n v"));
+    // a type that antt does not write out
+    let c = check(&format!(
+        "abbrev Dbl : ℕ → Type 0
+Dbl zero = ℕ
+Dbl (suc n) = Dbl n × Dbl n
+
+{}",
+        k("(v : Dbl big) (n : ℕ)")
+    ));
+    assert_eq!(told(&c), alone("v n"));
 }
 
-/// A draft: `blanks` lines `let xᵢ : P (pair _ h) = q0`, then `holes` holes, under `hypotheses` hypotheses.
-fn draft(blanks: usize, holes: usize, hypotheses: usize) -> String {
-    let over = |n: usize, each: &dyn Fn(usize) -> String| (0..n).map(each).collect::<String>();
-    format!(
-        "t : (r : ℕ × ℕ) (h : Both r){} → ℕ\nt r h{} = {}{}zero\n",
-        over(hypotheses, &|i| format!(" (q{i} : P (pair r h))")),
-        over(hypotheses, &|i| format!(" q{i}")),
-        over(blanks, &|i| format!("let x{i} : P (pair _ h) = q0 in ")),
-        over(holes, &|i| format!("let y{i} : P zero = ? in ")),
-    )
-}
-
-/// Of the lines `xᵢ` of `t`'s goal number `at`: how many show the variable, and how many the record.
-fn lines_of(c: &Checked, at: usize) -> (usize, usize) {
-    let lines = (decl(c, "t").goals[at].context.iter()).filter(|e| e.name.starts_with('x'));
-    let types: Vec<&str> = lines
-        .map(|e| &*e.ty.as_ref().expect("a type").glued)
-        .collect();
-    let showing = |ty: &str| types.iter().filter(|t| **t == ty).count();
-    (showing("P (pair r h)"), showing("P (pair (r.0, r.1) h)"))
-}
-
-/// Each goal of a draft shows the variable on each line, also in a large one under a low step limit.
+/// The three ways in which the binders are written otherwise than by name and type. None of them arises in `lib` or the ports, so only these texts hold
+/// them. A binder that has no name and that nothing shows is written `_`. Where the types take more than the sentence has room for, the sentence has the
+/// names alone, which a `λ` takes too, and the data has the types. Where a type is cut, both have the names alone.
 #[test]
-fn the_goals_of_a_large_draft_show_the_variables() {
-    let small = check(&draft(8, 24, 20));
-    for at in 0..24 {
-        assert_eq!(lines_of(&small, at), (8, 0), "goal {at}");
-    }
-    let large = check_within(&draft(128, 150, 128), 5_000_000);
-    let t = decl(&large, "t");
-    assert_eq!(t.status, Status::HasHoles, "{:?}", t.errors);
-    assert_eq!(t.goals.len(), 150);
-    for at in 0..150 {
-        assert_eq!(lines_of(&large, at), (128, 0), "goal {at}");
-    }
-}
-
-/// The print that this was built for, in a made-up text of its shape. A function of a block takes the block's `Hp` and `A` and uses neither,
-/// so the recursive call that a fired clause leaves tells nothing of them, and the printer takes for each a variable of the context that has its
-/// declared type. It holds the types against each other as terms: `Both 𝓤` and `Both (𝓤.0, 𝓤.1)` differ. What is printed is admitted.
-#[test]
-fn an_argument_that_nothing_tells_is_found_once_the_told_one_is_the_variable() {
+fn the_binders_where_a_name_or_a_type_is_wanting() {
+    let beneath_of = |c: &Checked| {
+        let d = c.decls.iter().find(|d| d.name == "k").expect("k");
+        (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
+            crate::elab::error::Related::RefusedAt { beneath, .. } => Some(beneath.clone()),
+            _ => None,
+        })
+    };
+    let pair = "one has `suc n` (expected) and the other has `n` (found)";
+    // no name
     let c = check(
-        "mod _ (𝓤 : ℕ × ℕ) (Hp : Both 𝓤) (A : Both 𝓤 × ℕ) where
-  cnt : L ℕ → Both 𝓤 → ℕ
-  cnt nil w = zero
-  cnt (cons x xs) w = suc (cnt xs w)
-
-stated : (𝓤 : ℕ × ℕ) (Hp : Both 𝓤) (A : Both 𝓤 × ℕ) (w : Both 𝓤) (x : ℕ) (xs : L ℕ) → ℕ
-unfolding cnt
-stated 𝓤 Hp A w x xs = let e : cnt _ Hp A (cons x xs) w ≡ suc zero = ap suc ? in zero
-
-back : (𝓤 : ℕ × ℕ) (Hp : Both 𝓤) (A : Both 𝓤 × ℕ) (w : Both 𝓤) (x : ℕ) (xs : L ℕ) → cnt 𝓤 Hp A xs w ≡ 0 → ℕ
-unfolding cnt
-back 𝓤 Hp A w x xs q = let e : cnt _ Hp A (cons x xs) w ≡ suc zero = ap suc q in zero
+        "k : (b : Bool) → (Bool → (n : ℕ) → Two (Row b big) (Box n)) → Bool → (n : ℕ) → Two (Row b big) (Box (suc n))
+k b x = x
 ",
     );
-    assert_eq!(goal(&c, "stated"), "cnt 𝓤 Hp A xs w ≡ 0");
-    admitted(&c, "back");
+    let said = format!("where, beneath `(_ : Bool) (n : ℕ)`, {pair}");
+    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
+    assert_eq!(beneath_of(&c).as_deref(), Some("(_ : Bool) (n : ℕ)"));
+    // a long type
+    let long = format!("{}Two ℕ ℕ{}", "Two ℕ (".repeat(59), ")".repeat(59));
+    let c = check(&format!(
+        "k : (b : Bool) → ((w : {long}) (n : ℕ) → Two (Row b big) (Box n)) → (w : {long}) (n : ℕ) → Two (Row b big) (Box (suc n))
+k b x = x
+"
+    ));
+    let said = format!("where, beneath the binders `w n`, {pair}");
+    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
+    assert_eq!(beneath_of(&c), Some(format!("(w : {long}) (n : ℕ)")));
+    // a type past the cap at which a print is cut
+    let longer = format!("{}Two ℕ ℕ{}", "Two ℕ (".repeat(599), ")".repeat(599));
+    let c = check(&format!(
+        "k : (b : Bool) → ((w : {longer}) (n : ℕ) → Two (Row b big) (Box n)) → (w : {longer}) (n : ℕ) → Two (Row b big) (Box (suc n))
+k b x = x
+"
+    ));
+    let said = format!("where, beneath the binders `w n`, {pair}");
+    assert_eq!(points(&mismatch(&c, "k")), Some(&*said));
+    assert_eq!(beneath_of(&c).as_deref(), Some("w n"));
+    // The pair is printed beside it as it is beside a short type. Where a SIDE is cut, both sides are written with nothing left out; that a binder's
+    // type is cut is no ground for that: `idl {A = ℕ} n` in both, not `idl {0} {A = ℕ} n` in the second.
+    for w in ["ℕ", &*longer] {
+        let c = check(&format!(
+            "idl {{ℓ}} : {{A : Type ℓ}} → A → A
+idl a = a
+
+k : (b : Bool) → ((w : {w}) (n : ℕ) → Two (Row b big) (Box (idl n))) → (w : {w}) (n : ℕ) → Two (Row b big) (Box (suc (idl n)))
+k b x = x
+"
+        ));
+        let said = mismatch(&c, "k");
+        let halves =
+            "one has `suc (idl {A = ℕ} n)` (expected) and the other has `idl {A = ℕ} n` (found)";
+        assert!(said.contains(halves), "{:?}", points(&said));
+    }
 }
 
-/// A tuple that the text writes is shown as written, also where its check waited under a `let`.
+/// A binder's type that begins with a bracket is written whole like any other: the binders do not fall back to their names alone. A binder that the
+/// types name keeps that name though neither half shows it.
 #[test]
-fn a_written_tuple_whose_check_waited_under_a_let_is_shown_as_written() {
+fn the_binders_are_written_as_a_lambda_takes_them() {
     let c = check(
-        "at-both : {A : Type 0} (a : A) → A → (F : A → Type 0) → F a → ℕ
-at-both _ _ _ _ = zero
-
-waited : ℕ × ℕ → ℕ
-waited u = let z = zero in at-both (u.0, u.1) u (At (ℕ × ℕ)) ?
+        "k : (b : Bool) → ((f : (m : ℕ) → Box m) (u : Bool) (n : ℕ) → Two (Row b big) (Box n)) → (f : (m : ℕ) → Box m) (u : Bool) (n : ℕ) → Two (Row b big) (Box (suc n))
+k b x = x
 ",
     );
-    assert_eq!(goal(&c, "waited"), "At (ℕ × ℕ) (u.0, u.1)");
+    assert_eq!(
+        points(&mismatch(&c, "k")),
+        Some(
+            "where, beneath `(f : (m : ℕ) → Box m) (u : Bool) (n : ℕ)`, one has `suc n` (expected) and the other has `n` (found)"
+        )
+    );
+}
+
+/// What a side waits for is named, as the reader writes it.
+#[test]
+fn a_definition_that_a_side_waits_for_is_named() {
+    let c = check(
+        "one : ℕ
+one = suc zero
+
+s : (b : Bool) → Two (Row b big) (Box one) → Two (Row b big) (Box (suc zero))
+s b x = x
+",
+    );
+    assert_eq!(
+        points(&mismatch(&c, "s")),
+        Some(
+            "where one has `1` (expected) and the other has `one` (found): the comparison waits for `one`, which does not unfold here"
+        )
+    );
+}
+
+/// A definition of another module that no line brings is named whole; behind `package.` where something nearer than the libraries is spelled like the first segment, as on the
+/// `use` line that the term beside it supposes. (Under `use lib.Th as A` a text reads `A.C.one` through the qualifier.)
+#[test]
+fn a_definition_that_a_side_waits_for_is_named_behind_package_where_its_first_segment_is_hidden() {
+    const NAT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
+    let rest = PRE.strip_prefix(NAT).expect("it begins so");
+    for (header, module) in [("use lib.Th as A\n", "package.A.C"), ("", "A.C")] {
+        let whole = format!("{module}.one");
+        let src = format!(
+            "{header}from {module} use ℕ, zero, suc\n\n{rest}s : (b : Bool) → Two (Row b big) (Box {whole}) → Two (Row b big) (Box (suc zero))\ns b x = x\n"
+        );
+        let c = antt_terms::with_large_stack(move |stack| {
+            let files = [
+                ("A.C", format!("pub {NAT}pub one : ℕ\none = suc zero\n")),
+                ("lib.Th", "pub from A.C use ℕ\n".to_string()),
+            ];
+            let modules =
+                &mut MemoryModules(files.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
+            check_with(&src, "lib.App", modules, CheckOptions::on(stack))
+        });
+        assert_eq!(
+            points(&mismatch(&c, "s")),
+            Some(&*format!(
+                "where one has `1` (expected) and the other has `one` (found): the comparison waits for `{whole}`, which does not unfold here\n\
+                 (to paste this, add: from {module} use one)"
+            ))
+        );
+        // (and as data)
+        let d = c.decls.iter().find(|d| d.name == "s").expect("s");
+        let waits_for = (d.errors.iter().flat_map(|e| &e.related)).find_map(|r| match r {
+            crate::elab::error::Related::RefusedAt { waits_for, .. } => Some(waits_for.clone()),
+            _ => None,
+        });
+        assert_eq!(waits_for, Some(vec![whole]));
+    }
+}
+
+/// The same goes out as data.
+#[test]
+fn the_pair_is_under_related_too() {
+    let c = check(
+        "one : ℕ
+one = suc zero
+
+s : (b : Bool) → Two (Row b big) (Box one) → Two (Row b big) (Box (suc zero))
+s b x = x
+",
+    );
+    let d = c.decls.iter().find(|d| d.name == "s").expect("s");
+    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
+    let found = e.related.iter().find_map(|r| match r {
+        crate::elab::error::Related::RefusedAt {
+            sides, waits_for, ..
+        } => {
+            let sides = sides.as_ref().expect("a pair that can be read");
+            let halves = sides
+                .each_ref()
+                .map(|(is, half)| format!("{is}: {}", &*half.print()));
+            Some((halves, waits_for.clone()))
+        }
+        _ => None,
+    });
+    assert_eq!(
+        found,
+        Some((
+            ["expected: 1".to_string(), "found: one".to_string()],
+            vec!["one".to_string()]
+        ))
+    );
+}
+
+/// While anything of the declaration is open, "different" may only mean "not yet known": nothing is said. Here it is a hole that has
+/// nothing to do with the two types; conversion reads more than them, so the test is not finer.
+#[test]
+fn nothing_is_said_while_something_is_open() {
+    let c = check(
+        "o : (b : Bool) → Two (Row b big) (Box zero) → Two ℕ (Two (Row b big) (Box (suc zero)))
+o b x = two ? x
+",
+    );
+    let said = mismatch(&c, "o");
+    assert!(said.contains(SILENT), "{said}");
+    assert_eq!(points(&said), None, "{said}");
+}
+
+/// Two functions that wait on one variable are compared by the code that they were compiled to: parameters, motives and cases. The two
+/// first differ in a case, `zero` against `n`, which no author wrote. Nothing of it is shown. What such a computation waits for is said, if
+/// that is a definition.
+#[test]
+fn the_code_of_two_eliminations_that_wait_is_not_shown() {
+    let c = check(
+        "abbrev double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
+
+e : (b : Bool) (n : ℕ) → Two (Row b big) (Box (double n)) → Two (Row b big) (Box (plus n n))
+e b n x = x
+
+shut : ℕ
+shut = zero
+
+w : (b : Bool) → Two (Row b big) (Box (double shut)) → Two (Row b big) (Box (plus shut shut))
+w b x = x
+",
+    );
+    let said = mismatch(&c, "e");
+    assert!(said.contains(SILENT), "{said}");
+    assert_eq!(points(&said), None, "{said}");
+    assert_eq!(
+        points(&mismatch(&c, "w")),
+        Some("at a computation that waits for `shut`, which does not unfold here")
+    );
+}
+
+/// The same where the first difference in that code can be read, and would be shown: two motives, `ℕ → ℕ` and `List`.
+#[test]
+fn a_motive_is_not_shown() {
+    let c = check(
+        "data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
+
+abbrev app : List → List → List
+app nil ys = ys
+app (cons x xs) ys = cons x (app xs ys)
+
+abbrev map : (ℕ → ℕ) → List → List
+map f nil = nil
+map f (cons x xs) = cons (f x) (map f xs)
+
+data BoxL : List → Type 0 where
+  boxL : (l : List) → BoxL l
+
+m : (b : Bool) (f : ℕ → ℕ) (xs ys : List) → Two (Row b big) (BoxL (map f (app xs ys)))
+  → Two (Row b big) (BoxL (app (map f xs) (map f ys)))
+m b f xs ys x = x
+",
+    );
+    let said = mismatch(&c, "m");
+    assert!(said.contains(SILENT), "{said}");
+    assert_eq!(points(&said), None, "{said}");
+}
+
+/// Where the two types differ at their heads, the pair would be the two types over again.
+#[test]
+fn the_two_types_are_not_shown_again() {
+    let c = check(
+        "data Other (A B : Type 0) : Type 0 where
+  other : A → B → Other A B
+
+r : (b : Bool) → Two (Row b big) ℕ → Other (Row b big) ℕ
+r b x = x
+",
+    );
+    let said = mismatch(&c, "r");
+    assert!(said.contains(SILENT), "{said}");
+    assert_eq!(points(&said), None, "{said}");
+}
+
+/// An argument that a definition drops is compared in an optimistic attempt, which is no necessary part of the comparison. What differs there is
+/// passed over, also two eliminations that wait.
+#[test]
+fn what_differs_in_an_attempt_is_passed_over() {
+    let c = check(
+        "abbrev double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
+
+abbrev K : ℕ → ℕ → ℕ
+K dropped kept = kept
+
+a : (b : Bool) (n : ℕ) → Two (Row b big) (Two (Box (K (double n) zero)) (Box zero))
+  → Two (Row b big) (Two (Box (K (plus n n) zero)) (Box (suc zero)))
+a b n x = x
+",
+    );
+    assert_eq!(
+        points(&mismatch(&c, "a")),
+        Some("where one has `1` (expected) and the other has `0` (found)")
+    );
+}
+
+/// Two projections differ on sight, after the arguments before them were staged, and those hold. So the judgment that does not hold is not the
+/// last that the handler was consulted on.
+#[test]
+fn a_refusal_that_was_met_after_other_judgments_were_staged_is_found() {
+    let c = check(
+        "q : (b : Bool) (p : ℕ → ℕ × ℕ) → Two (Row b big) (Box (p (plus zero zero)).0) → Two (Row b big) (Box (p zero).1)
+q b p x = x
+",
+    );
+    assert_eq!(
+        points(&mismatch(&c, "q")),
+        Some("where one has `(p 0).1` (expected) and the other has `(p (plus 0 0)).0` (found)")
+    );
+}
+
+/// The other silent clause: the two computed texts agree for as many bytes as are printed. (They differ in two pairs, so the one
+/// pair is not there to be told.)
+#[test]
+fn two_computed_texts_that_agree_as_far_as_they_are_printed_get_the_clause() {
+    let c = check(
+        "abbrev Nest : ℕ → Type 0 → Type 0
+Nest zero X = X
+Nest (suc n) X = Two ℕ (Nest n X)
+
+abbrev deep : ℕ
+deep = times (ten (ten zero)) (ten (ten (ten zero)))
+
+i : Nest deep (Two (Box zero) (Box zero)) → Nest deep (Two (Box (suc zero)) (Box (suc (suc zero))))
+i x = x
+",
+    );
+    let said = mismatch(&c, "i");
+    assert!(
+        said.contains("bytes of the two types are identical"),
+        "{said}"
+    );
+    assert_eq!(
+        points(&said),
+        Some("where one has `1` (expected) and the other has `0` (found)"),
+        "{said}"
+    );
+}
+
+/// A mismatch whose computed forms are shown is run once, and says what it said.
+#[test]
+fn a_mismatch_that_shows_what_its_types_compute_to_is_left_alone() {
+    let c = check(
+        "p : Box zero → Box (suc zero)
+p x = x
+",
+    );
+    let said = mismatch(&c, "p");
+    assert!(!said.contains(SILENT) && points(&said).is_none(), "{said}");
+}
+
+/// Of two types of paths the ends are compared, so a refused `refl` is pointed at too. Where nothing on the way waits for a definition, no `unfolding` line is advised or tried; where something does, it is.
+#[test]
+fn a_refused_refl_is_pointed_at_by_its_ends() {
+    let c = check(
+        "abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path A a a
+refl {a = a} = λ _. a
+
+shut : ℕ → ℕ
+shut n = n
+
+abbrev Both : ℕ → Bool → ℕ → Type 0
+Both n b m = Two (Box n) (Two (Row b big) (Box (shut m)))
+
+apart : (b : Bool) (m : ℕ) → Path (Type 0) (Both 0 b m) (Both 1 b m)
+apart b m = refl
+
+waits : (b : Bool) (m : ℕ) → Path (Type 0) (Both m b m) (Both (shut m) b m)
+waits b m = refl
+
+One : Type 0
+One = Unit {0}
+
+by-eta : (b : Bool) (P : One → Type 0) (x y : One) → Path (Type 0) (Two (P x) (Two One (Row b big))) (Two (P y) (Two One (Row b big)))
+by-eta b P x y = refl
+
+three : ℕ → ℕ
+three n = 3
+
+both : (b : Bool) {n : ℕ} → Box (three n) → Path (Type 0) (Two (Row b big) (Two (Box (three 5)) (Box n))) (Two (Row b big) (Two (Box (three 5)) (Box 1))) → ℕ
+both b x e = zero
+
+solved : (b : Bool) → Box (three 0) → ℕ
+solved b x = both b x refl
+",
+    );
+    let said = mismatch(&c, "apart");
+    let pair = "where one has `1` (expected) and the other has `0` (found)";
+    assert_eq!(points(&said), Some(pair), "{said}");
+    let tried = |name| {
+        let d = c.decls.iter().find(|d| d.name == name).expect("reported");
+        d.unfolding_help.is_some()
+    };
+    assert!(!said.contains("unfolding") && !tried("apart"), "{said}");
+    let said = mismatch(&c, "waits");
+    assert!(
+        said.contains("waits for `shut`") && tried("waits"),
+        "{said}"
+    );
+    // (nor where a shut type may have one element, or a blank was solved beneath a shut call)
+    for name in ["by-eta", "solved"] {
+        assert!(tried(name), "{}", mismatch(&c, name));
+    }
+}
+
+/// The second side of a refused `refl` is put together from the first, and two sides that are cut are printed again without being computed again.
+#[test]
+fn the_normal_forms_of_a_refused_refl_take_one_task() {
+    let src = format!(
+        "{PRE}abbrev refl {{ℓ}} : {{A : Type ℓ}} {{a : A}} → Path A a a\nrefl {{a = a}} = λ _. a\n\n\
+         abbrev up : ℕ → ℕ → ℕ\nup zero k = k\nup (suc n) k = suc (up n k)\n\nt : (k : ℕ) → Path ℕ (up 900 k) (up 900 (suc k))\nt k = refl\n"
+    );
+    let (c, begun) = antt_terms::with_large_stack(move |stack| {
+        let modules = &mut MemoryModules(Default::default());
+        let c = check_with(&src, "lib.App", modules, CheckOptions::on(stack));
+        (c, crate::session::NORMAL_FORMS_BEGUN.get())
+    });
+    let said = mismatch(&c, "t");
+    let pair = "where one has `suc k` (expected) and the other has `k` (found)";
+    assert!(said.contains(pair), "{said}");
+    assert_eq!(begun, 1);
+    // (not where the ends differ in a binder's name, which the print shows)
+    let c = check(
+        "abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path A a a\nrefl {a = a} = λ _. a\n\n\
+         t : Path (ℕ → ℕ) (λ a. plus 1 a) (λ a. a)\nt = refl {A = ℕ → ℕ} {a = λ z. plus 1 z}\n",
+    );
+    assert!(mismatch(&c, "t").contains("(λ z. suc z) (λ z. suc z)`"));
 }

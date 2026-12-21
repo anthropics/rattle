@@ -1,194 +1,314 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a line does that reads its last operand from memory.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Vreg, Width
-from Rattle.wide_low.specs.Meaning use core
+-- A walk's names against the registers of both functions.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
+from Rattle.wide_low.specs.Meaning use core, get, holds_bits, put_both
 from Rattle.wide_low.types use Loc
-from Rattle.wide_run.specs.Run use Mem as Memory, perm_of
-from Rattle.wide_x64_low.specs.Low use Regs
-from Rattle.x64.specs.Meaning use meaning
-from Rattle.x64.specs.Packed use whole_val
-from Rattle.x64.specs.Places use xm_of
-from Rattle.x64.specs.State use address
-from Rattle.x64.specs.Vectors use longer
-from Rattle.x64.types use
-    Mem-Type as Mem, Op-Type as Op, Xm, vector-LaneOp as LaneOp, vector-Long as Long,
-    vector-Mix as Mix, vector-Whole as Whole
-from Rattle.x64_double_theory.specs.Doubled.Lines use Follows
-from Rattle.x64_double_theory.specs.Lemmas.Holds use Small, over_of
-from Rattle.x64_double_theory.specs.Lemmas.Numbers use Env, Fetched, Valid, ValueIs
-from Rattle.x64_double_theory.specs.Lemmas.Numbers.Growing use extends-then, name-grows, value-grows
-from Rattle.x64_double_theory.specs.Lemmas.Shapes use Gives, Named, extended-both
-from Rattle.x64_double_theory.specs.Lemmas.Values.Bytes use allowed-two, load-two
-from Rattle.x64_double_theory.specs.Lemmas.Values.Forms use zips-holds
-from Rattle.x64_double_theory.specs.Lemmas.Values.Wide use
-    Parts, fma-parts, mapped-parts, vector-parts, widen-parts
-from Rattle.x64_double_theory.specs.Table use Gets, Table, Zips
-from Rattle.x64_halves.types use Name, Term, Value
-from Rattle.x64_theory.specs.Lemmas.Bounds use Whole-lt
-from Rattle.x64_theory.specs.Lemmas.Packed use extend_law
-from Rattle.x64_theory.specs.Lemmas.Runs use fmas, grown_lanes, long-widen, mixed_is
-from RattleLemmas.Instructions use move, perform, to_whole
-from RattleLemmas.Lanes use high_word, lanewise, low_word
-from RattleLemmas.Memory use allowed, can_read, load_bytes
-from RattleLemmas.Processor use set_vec, set_whole
-from RattleLemmas.Proofs.Tests use true_of_Passes
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use w128
-from RattleLemmas.Words use twice
-from std.Bool use Bool, false, true
-from std.Option use some
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.wide_run.specs.Run use AreBytes, Mem as Memory
+from Rattle.wide_x64_low.specs.Low use Regs, x64
+from Rattle.x64_double_theory.specs.Doubled.Lines use Plain
+from Rattle.x64_double_theory.specs.Doubled.Views use
+    View, at, set_after, set_before, set_both_before, with_table
+from Rattle.x64_double_theory.specs.Lemmas.Numbers use Env, Valid, ValueIs
+from Rattle.x64_double_theory.specs.Lemmas.Numbers.Growing use Extends, forgot-valid, value-grows
+from Rattle.x64_double_theory.specs.Table use Table, forgot, unknown
+from Rattle.x64_halves.types use Halves, Value
+from RattleLemmas.Memory use update
+from RattleLemmas.Processor use IsWellFormed
+from RattleLemmas.Proofs.Memory use update-lt
+from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb
+from RattleLemmas.Widths use bytes
+from native.Bool use eqb
+from std.Bool use cond, false, true
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
-pub vector-from : (ρ : Regs) (m : Memory) (by : Whole) (d x : Vreg) (at : Mem) (n : ℕ)
-    → Fetched ρ.gpr m at n
-    → perform (meaning (Op.Vector by d x (Xm.Mem at))) (core ρ m)
-      ≡ some (set_vec (core ρ m) d.n (whole_val by (ρ.vec x.n) n))
-unfolding perform meaning
-vector-from ρ m by d x at n h = rw (true_of_Passes _ h.may, h.equal)
+-- the half above the low one
+abbrev pub over_of : Regs → ℕ → ℕ
+over_of ρ x = ρ.high x % 2 ^ 128
 
--- the 256 bits at an address, by their halves
-record Both (ρ : Regs) (m : Memory) (at : Mem) (lo hi : ℕ) : Type 0 where
-  may : Passes (allowed can_read (perm_of m) 32 (address ρ.gpr at))
-  value : load_bytes m.at 32 (address ρ.gpr at) ≡ (lo + 2 ^ 128 * hi) % 256 ^ 32
-  high : hi % 2 ^ 128 ≡ hi
+pub over-fits : (h : ℕ) → h % 2 ^ 128 < 2 ^ 128
+over-fits h = omega
 
-both : (ρ : Regs) (m : Memory) (at at' : Mem) (lo hi : ℕ)
-    → Follows at at'
-    → Fetched ρ.gpr m at lo
-    → Fetched ρ.gpr m at' hi
-    → lo < 2 ^ 128
-    → hi < 2 ^ 128
-    → Both ρ m at lo hi
-both ρ m at at' lo hi n f f' fits fits' =
-    let p = address ρ.gpr at in
-    let next : address ρ.gpr at' ≡ p + 16 = n ρ.gpr ∙ omega f.below in
-    let value : load_bytes m.at 32 p ≡ lo + 2 ^ 128 * hi =
-      load-two m.at 16 p
-      ∙ ap₂ (λ (a b : ℕ). a + 256 ^ 16 * b) (sym f.equal) (sym (rw next at f'.equal)) in
-    record {
-      may = allowed-two can_read (perm_of m) 16 p f.may (rw (← next) f'.may);
-      value = value ∙ omega;
-      high = omega;
-    }
+pub record Vecs (E : Env) (σ : View) (src over vec up : ℕ → ℕ) : Type 0 where
+  pub before : (x : ℕ) → ValueIs E (σ.before x).low (src x)
+  pub above : (x : ℕ) → ValueIs E (σ.before x).high (over x)
+  pub low : (x : ℕ) → ValueIs E (σ.after x).low (vec x)
+  pub high : (x : ℕ) → ValueIs E (σ.after x).high (up x)
 
-high_as : {R lo x y : ℕ} (g : ℕ → ℕ) → x ≡ y → Parts R lo (g x) → Parts R lo (g y)
-high_as g e p = record { low = p.low; high = p.high ∙ ap g e }
+-- all that stands equal on both sides
+pub record Tied (ρ ρ' : Regs) : Type 0 where
+  pub gpr : ρ.gpr ≡ ρ'.gpr
+  pub flags : ρ.flags ≡ ρ'.flags
+  pub ins : ρ.ins ≡ ρ'.ins
+  pub outs : ρ.outs ≡ ρ'.outs
 
-mod _ (ρ : Regs) (m : Memory) (s : Small ρ) (at at' : Mem) (lo hi : ℕ) (n : Follows at at')
-    (f : Fetched ρ.gpr m at lo) (f' : Fetched ρ.gpr m at' hi) (fits : lo < 2 ^ 128)
-    (fits' : hi < 2 ^ 128) where
-  pub vector-both-from : (by : Whole) (d x : Vreg)
-      → Gives
-          (Long.Vector by d x (Xm.Mem at))
-          ρ m d.n
-          (whole_val by (ρ.vec x.n) lo)
-          (whole_val by (over_of ρ x.n) hi)
-  unfolding perform meaning longer
-  vector-both-from by d x =
-      let B = both ρ m at at' lo hi n f f' fits fits' in
+-- each location's number fits it
+abbrev pub Small : Regs → Type 0
+Small ρ = (x : Loc) → get ρ x < 2 ^ holds_bits x
+
+abbrev pub wf :
+    (ρ : Regs) (m : Memory) → Small ρ → AreBytes m.at → IsWellFormed {I = x64.isa} (core ρ m)
+wf ρ m s b = (λ r. s (Loc.Gpr (record { n = r })), λ x. s (Loc.Xmm (record { n = x })), b)
+
+pub record Rel (E : Env) (σ : View) (ρ ρ' : Regs) (m : Memory) : Type 0 where
+  pub vecs : Vecs E σ ρ.vec (over_of ρ) ρ'.vec (over_of ρ')
+  pub valid : Valid E σ.table ρ'.gpr m
+  pub tied : Tied ρ ρ'
+  pub small : Small ρ
+  pub small' : Small ρ'
+  pub bytes : AreBytes m.at
+
+abbrev pub on_vec : Regs → ℕ → ℕ → ℕ → Regs
+on_vec ρ d v h = record {
+  gpr = ρ.gpr;
+  vec = update ρ.vec d v;
+  high = update ρ.high d h;
+  mask = ρ.mask;
+  flags = ρ.flags;
+  ins = ρ.ins;
+  outs = ρ.outs;
+}
+
+pub small-vec : (ρ : Regs) (d n h : ℕ) → Small ρ → n < 2 ^ 128 → Small (on_vec ρ d n h)
+small-vec ρ d n h s l (Loc.Gpr r) = s (Loc.Gpr r)
+small-vec ρ d n h s l (Loc.Xmm x) =
+    update-lt ρ.vec d n _ (λ q. s (Loc.Xmm (record { n = q }))) l x.n
+small-vec ρ d n h s l (Loc.In k) = s (Loc.In k)
+small-vec ρ d n h s l (Loc.Out k) = s (Loc.Out k)
+
+pub at-holds : {A : Type 0} (P : A → ℕ → Type 0) (f : ℕ → A) (g : ℕ → ℕ) (d : ℕ) (v : A) (n : ℕ)
+    → P v n
+    → ((x : ℕ) → P (f x) (g x))
+    → (x : ℕ) → P (at f d v x) (update g d n x)
+unfolding at update
+at-holds P f g d v n p q x = elim (eqb x d) as (λ b. P (cond b v (f x)) (cond b n (g x))) [
+  | true ↦ p
+  | false ↦ q x
+]
+
+pub at_same : {A : Type 0} (P : A → ℕ → Type 0) (f : ℕ → A) (g : ℕ → ℕ) (d : ℕ) (v : A)
+    → P v (g d)
+    → ((x : ℕ) → P (f x) (g x))
+    → (x : ℕ) → P (at f d v x) (g x)
+unfolding at
+at_same P f g d v p q x =
+    elim (eqb x d) as (λ b. eqb x d ≡ b → P (cond b v (f x)) (g x)) [
+      | true ↦ λ e. subst (λ y. P v (g y)) (sym (eq_of_Passes-eqb x d (rw e tt))) p
+      | false ↦ λ e. q x
+    ]
+      refl
+
+abbrev pub keep_vecs : {E : Env} {σ : View} (t : Table) {src over vec up : ℕ → ℕ}
+    → Vecs E σ src over vec up
+    → Vecs E (with_table σ t) src over vec up
+keep_vecs t v = record { before = v.before; above = v.above; low = v.low; high = v.high }
+
+-- the numbers of each register, by how they are written
+pub vecs-by : (E : Env) (σ : View) (a o b c a' o' b' c' : ℕ → ℕ)
+    → Vecs E σ a o b c
+    → ((x : ℕ) → a x ≡ a' x)
+    → ((x : ℕ) → o x ≡ o' x)
+    → ((x : ℕ) → b x ≡ b' x)
+    → ((x : ℕ) → c x ≡ c' x)
+    → Vecs E σ a' o' b' c'
+vecs-by E σ a o b c a' o' b' c' h p s q r = record {
+  before = λ x. subst (ValueIs E (σ.before x).low) (p x) (h.before x);
+  above = λ x. subst (ValueIs E (σ.before x).high) (s x) (h.above x);
+  low = λ x. subst (ValueIs E (σ.after x).low) (q x) (h.low x);
+  high = λ x. subst (ValueIs E (σ.after x).high) (r x) (h.high x);
+}
+
+pub over_up : (h : ℕ → ℕ) (d a x : ℕ)
+    → update h d a x % 2 ^ 128 ≡ update (λ y. h y % 2 ^ 128) d (a % 2 ^ 128) x
+unfolding update
+over_up h d a x =
+    elim (eqb x d) as (λ b. cond b a (h x) % 2 ^ 128 ≡ cond b (a % 2 ^ 128) (h x % 2 ^ 128)) [
+      | true ↦ refl
+      | false ↦ refl
+    ]
+
+pub small_plain :
+    (ρ : Regs) (a : Loc) (v h : ℕ) → Plain a → v < 2 ^ 64 → Small ρ → Small (put_both ρ a v h)
+small_plain ρ (Loc.Gpr r) v h p l s (Loc.Gpr q) =
+    update-lt ρ.gpr r.n v _ (λ y. s (Loc.Gpr (record { n = y }))) l q.n
+small_plain ρ (Loc.Gpr r) v h p l s (Loc.Xmm q) = s (Loc.Xmm q)
+small_plain ρ (Loc.Gpr r) v h p l s (Loc.In q) = s (Loc.In q)
+small_plain ρ (Loc.Gpr r) v h p l s (Loc.Out q) = s (Loc.Out q)
+small_plain ρ (Loc.Xmm r) v h p l s x = absurd p
+small_plain ρ (Loc.In k) v h p l s (Loc.Gpr q) = s (Loc.Gpr q)
+small_plain ρ (Loc.In k) v h p l s (Loc.Xmm q) = s (Loc.Xmm q)
+small_plain ρ (Loc.In k) v h p l s (Loc.In q) = update-lt ρ.ins k v _ (λ y. s (Loc.In y)) l q
+small_plain ρ (Loc.In k) v h p l s (Loc.Out q) = s (Loc.Out q)
+small_plain ρ (Loc.Out k) v h p l s (Loc.Gpr q) = s (Loc.Gpr q)
+small_plain ρ (Loc.Out k) v h p l s (Loc.Xmm q) = s (Loc.Xmm q)
+small_plain ρ (Loc.Out k) v h p l s (Loc.In q) = s (Loc.In q)
+small_plain ρ (Loc.Out k) v h p l s (Loc.Out q) = update-lt ρ.outs k v _ (λ y. s (Loc.Out y)) l q
+
+tied-plain : (ρ ρ' : Regs) (a : Loc) (v h h' : ℕ)
+    → Plain a
+    → Tied ρ ρ'
+    → Tied (put_both ρ a v h) (put_both ρ' a v h')
+tied-plain ρ ρ' (Loc.Gpr r) v h h' p t = record {
+  gpr = ap (λ (f : ℕ → ℕ). update f r.n v) t.gpr;
+  flags = t.flags;
+  ins = t.ins;
+  outs = t.outs;
+}
+tied-plain ρ ρ' (Loc.Xmm r) v h h' p t = absurd p
+tied-plain ρ ρ' (Loc.In k) v h h' p t = record {
+  gpr = t.gpr;
+  flags = t.flags;
+  ins = ap (λ (f : ℕ → ℕ). update f k v) t.ins;
+  outs = t.outs;
+}
+tied-plain ρ ρ' (Loc.Out k) v h h' p t = record {
+  gpr = t.gpr;
+  flags = t.flags;
+  ins = t.ins;
+  outs = ap (λ (f : ℕ → ℕ). update f k v) t.outs;
+}
+
+abbrev Numbers : Env → View → Regs → Regs → Type 0
+Numbers E σ ρ ρ' = Vecs E σ ρ.vec (over_of ρ) ρ'.vec (over_of ρ')
+
+plain-vecs : (E : Env) (σ : View) (ρ ρ' : Regs) (a : Loc) (v h h' : ℕ)
+    → Plain a
+    → Numbers E σ ρ ρ'
+    → Numbers E σ (put_both ρ a v h) (put_both ρ' a v h')
+plain-vecs E σ ρ ρ' (Loc.Gpr r) v h h' p s = s
+plain-vecs E σ ρ ρ' (Loc.Xmm r) v h h' p s = absurd p
+plain-vecs E σ ρ ρ' (Loc.In k) v h h' p s = s
+plain-vecs E σ ρ ρ' (Loc.Out k) v h h' p s = s
+
+-- a place that no name stands for takes one number on both sides
+pub plain-rel : {σ : View} {ρ ρ' : Regs} {m : Memory} (E : Env) (a : Loc) (v h h' : ℕ)
+    → Plain a
+    → v < 2 ^ 64
+    → Rel E σ ρ ρ' m
+    → Rel E (with_table σ (forgot σ.table)) (put_both ρ a v h) (put_both ρ' a v h') m
+plain-rel {σ = σ} {ρ} {ρ'} {m} E a v h h' p l r = record {
+  vecs = keep_vecs (forgot σ.table) (plain-vecs E σ ρ ρ' a v h h' p r.vecs);
+  valid = forgot-valid E σ.table ρ'.gpr _ m m r.valid;
+  tied = tied-plain ρ ρ' a v h h' p r.tied;
+  small = small_plain ρ a v h p l r.small;
+  small' = small_plain ρ' a v h' p l r.small';
+  bytes = r.bytes;
+}
+
+mod _ (E E' : Env) (k : Extends E E') where
+  pub grown-vecs : (σ : View) (t : Table) (src over vec high : ℕ → ℕ)
+      → Vecs E σ src over vec high
+      → Vecs E' (with_table σ t) src over vec high
+  grown-vecs σ t src over vec high h = record {
+    before = λ x. value-grows E E' k _ _ (h.before x);
+    above = λ x. value-grows E E' k _ _ (h.above x);
+    low = λ x. value-grows E E' k _ _ (h.low x);
+    high = λ x. value-grows E E' k _ _ (h.high x);
+  }
+
+  -- the two registers are given the new number n
+  pub wrote-vecs : {σ : View} {t : Table} (v : Value) (x l n o u : ℕ) (src over vec up : ℕ → ℕ)
+      → Vecs E σ src over vec up
+      → ValueIs E' v n
+      → Vecs E'
+          (set_after (set_before (with_table σ t) x v) l v unknown)
+          (update src x n)
+          (update over x o)
+          (update vec l n)
+          (update up l u)
+  wrote-vecs {σ} {t} v x l n o u src over vec up h p =
+      let g = grown-vecs σ t src over vec up h in
       record {
-        R =
-            lanewise 32 w128 (whole_val by) ((ρ.vec x.n + 2 ^ 128 * ρ.high x.n) % 256 ^ 32)
-              ((lo + 2 ^ 128 * hi) % 256 ^ 32);
-        run = rw (true_of_Passes _ B.may, B.value) refl;
-        parts =
-            high_as (whole_val by (over_of ρ x.n)) B.high
-              (vector-parts _ (ρ.high x.n) lo hi (s (Loc.Xmm x)) fits (whole_val by) (Whole-lt by));
+        before =
+            at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.low n) σ.before src x
+              (record { low = v; high = unknown }) n p g.before;
+        above =
+            at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.high n) σ.before over x
+              (record { low = v; high = unknown }) o (tt, tt) g.above;
+        low =
+            at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.low n) σ.after vec l
+              (record { low = v; high = unknown }) n p g.low;
+        high =
+            at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.high n) σ.after up l
+              (record { low = v; high = unknown }) u (tt, tt) g.high;
       }
 
-  fma-runs : (t : Mix) (d x : Vreg)
-      → perform (meaning (Op.Long (Long.Mix t d x (Xm.Mem at)))) (core ρ m)
-        ≡ some (
-            set_whole (core ρ m) d.n (
-              fmas 32 t
-                ((ρ.vec x.n + 2 ^ 128 * ρ.high x.n) % 256 ^ 32)
-                ((lo + 2 ^ 128 * hi) % 256 ^ 32)
-                ((ρ.vec d.n + 2 ^ 128 * ρ.high d.n) % 256 ^ 32)))
-  unfolding perform meaning longer
-  fma-runs t d x =
-      let B = both ρ m at at' lo hi n f f' fits fits' in
-      rw (true_of_Passes _ B.may, B.value)
-        (ap (λ (v : ℕ). some (set_whole (core ρ m) d.n v)) (mixed_is 32 t _ _ _ refl))
+  -- the function before has new numbers in the register d
+  pub rel-both : {σ : View} {t : Table} {ρ ρ' : Regs} {m : Memory} (l u : Value) (d n h : ℕ)
+      → Rel E σ ρ ρ' m
+      → Valid E' t ρ'.gpr m
+      → ValueIs E' l n
+      → ValueIs E' u (h % 2 ^ 128)
+      → n < 2 ^ 128
+      → Rel E' (set_both_before (with_table σ t) d l u) (on_vec ρ d n h) ρ' m
+  rel-both {σ} {t} {ρ} {ρ'} l u d n h r a p q f =
+      let g = grown-vecs σ t _ _ _ _ r.vecs in
+      let v : Halves = record { low = l; high = u } in
+      let moved : Vecs E' (set_both_before (with_table σ t) d l u) (update ρ.vec d n)
+          (update (over_of ρ) d (h % 2 ^ 128)) ρ'.vec (over_of ρ') =
+        record {
+          before =
+              at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.low n) σ.before _ d v _ p g.before;
+          above = at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.high n) σ.before _ d v _ q g.above;
+          low = g.low;
+          high = g.high;
+        } in
+      record {
+        vecs =
+            vecs-by E' _ _ _ _ _ _ _ _ _ moved (λ x. refl) (λ x. sym (over_up ρ.high d h x))
+              (λ x. refl) λ x. refl;
+        valid = a;
+        tied = record {
+          gpr = r.tied.gpr;
+          flags = r.tied.flags;
+          ins = r.tied.ins;
+          outs = r.tied.outs;
+        };
+        small = small-vec ρ d n h r.small f;
+        small' = r.small';
+        bytes = r.bytes;
+      }
 
-  pub fma-both-from : (t : Mix) (d x : Vreg)
-      → Gives
-          (Long.Mix t d x (Xm.Mem at))
-          ρ m d.n
-          (fmas 16 t (ρ.vec x.n) lo (ρ.vec d.n))
-          (fmas 16 t (over_of ρ x.n) hi (over_of ρ d.n))
-  fma-both-from Mix.Singles d x = record {
-    R = _;
-    run = fma-runs Mix.Singles d x;
-    parts =
-        high_as (λ y. fmas 16 Mix.Singles (over_of ρ x.n) y (over_of ρ d.n))
-          (both ρ m at at' lo hi n f f' fits fits').high
-          (fma-parts Width.W32 _ _ _ lo hi _ (ρ.high d.n) (s (Loc.Xmm x)) fits (s (Loc.Xmm d)));
-  }
-  fma-both-from Mix.Doubles d x = record {
-    R = _;
-    run = fma-runs Mix.Doubles d x;
-    parts =
-        high_as (λ y. fmas 16 Mix.Doubles (over_of ρ x.n) y (over_of ρ d.n))
-          (both ρ m at at' lo hi n f f' fits fits').high
-          (fma-parts Width.W64 _ _ _ lo hi _ (ρ.high d.n) (s (Loc.Xmm x)) fits (s (Loc.Xmm d)));
-  }
-  fma-both-from Mix.Tops d x = record {
-    R = _;
-    run = fma-runs Mix.Tops d x;
-    parts =
-        high_as (λ y. fmas 16 Mix.Tops (over_of ρ x.n) y (over_of ρ d.n))
-          (both ρ m at at' lo hi n f f' fits fits').high
-          (fma-parts Width.W8 _ _ _ lo hi _ (ρ.high d.n) (s (Loc.Xmm x)) fits (s (Loc.Xmm d)));
-  }
+  pub rel-before : {σ : View} {t : Table} {ρ ρ' : Regs} {m : Memory} (v : Value) (d n h : ℕ)
+      → Rel E σ ρ ρ' m
+      → Valid E' t ρ'.gpr m
+      → ValueIs E' v n
+      → n < 2 ^ 128
+      → Rel E' (set_before (with_table σ t) d v) (on_vec ρ d n h) ρ' m
+  rel-before v d n h r a p f = rel-both v unknown d n h r a p (tt, tt) f
 
-widen-runs : (ρ : Regs) (m : Memory) (s : Bool) (w : Width) (d : Vreg) (at : Mem) (v : ℕ)
-    → Fetched ρ.gpr m at v
-    → perform (meaning (Op.Long (Long.Widen s w d (Xm.Mem at)))) (core ρ m)
-      ≡ some (set_whole (core ρ m) d.n (grown_lanes 16 s (width w) (twice (width w)) v))
-unfolding perform
-widen-runs ρ m s w d at v h =
-    long-widen (core ρ m) s w d (Xm.Mem at) ∙ rw (true_of_Passes _ h.may, h.equal) refl
-
-pub widen-from :
-    {t t₁ t₂ : Table} {lv hv : Value} (w : Width) (d : Vreg) (at : Mem) (E : Env) (ρ : Regs)
-    (m : Memory) (a : Value) (v : ℕ)
-    → Valid E t ρ.gpr m
-    → Zips t w a.low Name.Zero lv t₁
-    → Zips t₁ w a.high Name.Zero hv t₂
-    → ValueIs E a v
-    → Fetched ρ.gpr m at v
-    → Named E t₂ ρ.gpr m (Long.Widen false w d (Xm.Mem at)) ρ m d.n lv hv
-widen-from {lv = lv} w d at E ρ m a v h z z' p f =
-    let G₁ = zips-holds ρ.gpr m E (low_word v) 0 z h omega omega p.0 refl in
-    let G₂ =
-      zips-holds ρ.gpr m G₁.env (high_word v) 0 z' G₁.valid omega omega
-        (name-grows E G₁.env G₁.extends _ _ p.1) refl in
-    record {
-      env = G₂.env;
-      extends = extends-then E G₁.env G₂.env G₁.extends G₂.extends;
-      valid = G₂.valid;
-      R = _;
-      lo = _;
-      hi = _;
-      run = widen-runs ρ m false w d at v f;
-      parts = widen-parts w v;
-      low = value-grows G₁.env G₂.env G₂.extends lv _ G₁.named;
-      high = G₂.named;
-    }
-
-pub extend-from :
-    {t t₁ t₂ : Table} {lv hv : Value} (w : Width) (d : Vreg) (at : Mem) (E : Env) (ρ : Regs)
-    (m : Memory) (a : Value) (v : ℕ)
-    → Valid E t ρ.gpr m
-    → Gets t (Term.Extend (Whole.Lanes LaneOp.Extend w) a.low) lv t₁
-    → Gets t₁ (Term.Extend (Whole.Lanes LaneOp.Extend w) a.high) hv t₂
-    → ValueIs E a v
-    → Fetched ρ.gpr m at v
-    → Named E t₂ ρ.gpr m (Long.Widen true w d (Xm.Mem at)) ρ m d.n lv hv
-extend-from w d at E ρ m a v h z z' p f =
-    extended-both E ρ.gpr m ρ m a v _ h z z' p.0 p.1 (widen-runs ρ m true w d at v f)
-      (simp extend_law (mapped-parts w _ v))
+  -- the function after has new numbers in the register d
+  pub rel-after : {σ : View} {t : Table} {ρ ρ' : Regs} {m : Memory} (l u : Value) (d n h : ℕ)
+      → Rel E σ ρ ρ' m
+      → Valid E' t ρ'.gpr m
+      → ValueIs E' l n
+      → ValueIs E' u (h % 2 ^ 128)
+      → n < 2 ^ 128
+      → Rel E' (set_after (with_table σ t) d l u) ρ (on_vec ρ' d n h) m
+  rel-after {σ} {t} {ρ} {ρ'} l u d n h r a p q f =
+      let g = grown-vecs σ t _ _ _ _ r.vecs in
+      let v : Halves = record { low = l; high = u } in
+      let moved : Vecs E' (set_after (with_table σ t) d l u) ρ.vec (over_of ρ) (update ρ'.vec d n)
+          (update (over_of ρ') d (h % 2 ^ 128)) =
+        record {
+          before = g.before;
+          above = g.above;
+          low = at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.low n) σ.after _ d v _ p g.low;
+          high = at-holds (λ (a : Halves) (n : ℕ). ValueIs E' a.high n) σ.after _ d v _ q g.high;
+        } in
+      record {
+        vecs =
+            vecs-by E' _ _ _ _ _ _ _ _ _ moved (λ x. refl) (λ x. refl) (λ x. refl)
+              λ x. sym (over_up ρ'.high d h x);
+        valid = a;
+        tied = record {
+          gpr = r.tied.gpr;
+          flags = r.tied.flags;
+          ins = r.tied.ins;
+          outs = r.tied.outs;
+        };
+        small = r.small;
+        small' = small-vec ρ' d n h r.small' f;
+        bytes = r.bytes;
+      }

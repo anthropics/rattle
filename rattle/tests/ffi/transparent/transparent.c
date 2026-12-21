@@ -1,8 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-#include <stdint.h>
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//tests:defs.bzl", "program_test")
 
-typedef struct { float weight, share; int32_t handle; uint32_t spare; } Entry;
+cc_library(
+    name = "turns",
+    srcs = ["turns.c"],
+)
 
-Entry filled(Entry it) { return (Entry){it.weight * 2, it.weight, it.handle + 1, 7}; }
+program_test(
+    name = "two_words",
+    cc_deps = [":turns"],
+    interpret = False,
+    optimize_too = True,
+    proved = False,
+    deps = ["//library/std"],
+)

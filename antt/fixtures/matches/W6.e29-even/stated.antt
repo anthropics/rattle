@@ -1,19 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use even
-
--- the clauses, stated of the compiler's term
-abbrev cl-even-0 : Id (Bool) (even zero) (true)
-cl-even-0  = refl
-abbrev cl-even-1 : Id (Bool) (even (suc zero)) (false)
-cl-even-1  = refl
-abbrev cl-even-2 : (n₁ : ℕ) → Id (Bool) (even (suc (suc n₁))) (even n₁)
-cl-even-2 n₁ = refl
-abbrev wl-even-0 : (a₅ : ℕ) → Id (Bool) (even zero) (true)
-wl-even-0 a₅ = refl
-abbrev wl-even-1 : (a₆ : ℕ) (f1₃ : ℕ) → Id (Bool) (even (suc zero)) (false)
-wl-even-1 a₆ f1₃ = refl
-abbrev wl-even-2 : (a₇ : ℕ) (f1₄ : ℕ) (f1₅ : ℕ) → Id (Bool) (even (suc (suc f1₅))) (even f1₅)
-wl-even-2 a₇ f1₄ f1₅ = refl
+=== weaken
+3.8 root: [n : ℕ , a₁ : Fin n ⊢ Fin (suc n)]
+11.3: node ind on a₁ (Fin n); serves calls (weaken i); reach Σ = (n) named by: n (an index)
+split a₁ : Fin n ; Δ₂ = () [ind, Σ = (n)]
+case fz: [n₂ : ℕ , n₃ : ℕ , q₁ : suc n₂ ≗ n₃ ⊢ Fin (suc n₃)]
+  in hand q₁ : suc n₂ ≗ n₃ at ℕ place [0]
+  Binder (scrutinee side): n₃ ≔ suc n₂ by J; Ξ = () → [n₂ : ℕ ⊢ Fin (suc (suc n₂))]
+  leaf of clause 0: [n₂ : ℕ ⊢ Fin (suc (suc n₂))]
+case fs: [n₅ : ℕ , i₁ : Fin n₅ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₅ n₁) → Fin (suc n₁) , n₆ : ℕ , q₃ : suc n₅ ≗ n₆ ⊢ Fin (suc n₆)]
+  in hand q₃ : suc n₅ ≗ n₆ at ℕ place [0]
+  Binder (scrutinee side): n₆ ≔ suc n₅ by J; Ξ = () → [n₅ : ℕ , i₁ : Fin n₅ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₅ n₁) → Fin (suc n₁) ⊢ Fin (suc (suc n₅))]
+  leaf of clause 1: [n₅ : ℕ , i₁ : Fin n₅ , h₁ : (n₁ : ℕ) → (e₁ : Id ℕ n₅ n₁) → Fin (suc n₁) ⊢ Fin (suc (suc n₅))]
+  11.8: weaken i ↦ ind node on a₁; part i₁; Σ := (n₅); Δ₂ := ()
+WALK clause 0: Λ has 4 binders: †n₈ †a₃ n₉ †a₄
+WALK clause 1: Λ has 6 binders: †n₁₀ †a₅ n₁₁ †f2₁ †a₆ f2₂

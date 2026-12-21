@@ -1,10 +1,16 @@
--- expect: reject [InvalidSignature] T
+-- expect: reject [InvalidSignature] W
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Faces "are terms of the closed grammar" (docs/kernel/hits.md, "This stage"), a composition's cap too: BdryTm has
--- fhcom r s (m; ψ ↦ j.m) (docs/kernel/signatures.md). The cap has the sort's type, but an ascription is no boundary term.
--- Twin: accept/hits/CompositeFaceWithACapOutsideTheGrammarTwin.
+-- In a face's composite EACH tube is a boundary term, "each tube with its own" (docs/kernel/theory-data.md, 17.3,
+-- row B5, and S7). The first tube is one. The second holds a constructor's external argument that is zero by β,
+-- but it holds W and the recursive field w.
+-- Twin: accept/hits/CompositeFaceWithASecondTubeThatIsNoBoundaryTermTwin.
 
-data T (A : Type 0) (x : A) : Type 0 where
-  pt : T A x
-  ln : (i : 𝕀) → T A x [i = 0 ↦ hcom 0 1 (T A x) [] (the (T A x) pt)]
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data W : Type 0 where
+  node : ℕ → W
+  cell : (w : W) → (i j : 𝕀) → W
+    [i = 0 ↦ hcom 0 1 W [j = 0 ↦ _. node zero | j = 1 ↦ _. node ((the (W → ℕ) (λ _. zero)) w)] (node zero)]

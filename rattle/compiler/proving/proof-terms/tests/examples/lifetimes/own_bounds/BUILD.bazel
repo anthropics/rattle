@@ -1,9 +1,9 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! Lifetimes in the bounds of a trait's generic method.
 
-rattle_library(
-    name = "own_bounds",
-    deps = ["//library/std"],
-)
+mod outliving;
+mod passed_on;
+mod picked;
+mod related;

@@ -1,40 +1,42 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `where`-bound function, `inner`, that raises its first argument and descends on its second. A clause's `where` block is
--- elaborated when the clause is read, before the enclosing function is compiled. No second attempt is made (matches §4.10).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- A block's `where` functions are written out where they are used. One that stands under `φ ∨ ψ` is a split, and its arguments go into the branches.
+data T : Type 0 where
+  k0 k1 : T
+  un : T → T
+  bin : T → T → T
 
-data Bool : Type 0 where
-  true false : Bool
+abbrev mutual
+  f : T → T
+  f (un n) = bin (swap 1 n k0) (bin (pair 0).1 (g n))
+    where
+      swap : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → T → T → T
+      swap i a b = inner i a b
+        where
+          inner : (j : 𝕀) → [ j = 0 ∨ j = 1 ] → T → T → T
+          inner j c d = bin d c
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+      pair : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → T × T
+      pair i = (k0, n)
+  f _ = k0
 
-abbrev outer : ℕ → ℕ
-outer zero = zero
-outer (suc a) = inner a a where
-  inner : ℕ → ℕ → ℕ
-  inner zero zero = zero
-  inner zero (suc m) = m
-  inner (suc n) zero = n
-  inner (suc n) (suc m) = inner (suc (suc n)) m
+  g : T → T
+  g (un n) = f n
+  g _ = k1
 
--- inner 2 2 = inner 3 1 = inner 4 0 = 3
-abbrev outerIs : Eq ℕ (outer (suc (suc (suc zero)))) (suc (suc (suc zero)))
-outerIs = rfl
+f_is : Id T (f (un k1)) (bin (bin k0 k1) (bin k1 k1))
+f_is = refl
 
--- the same helper two blocks deep
-abbrev nested : Bool → ℕ → ℕ
-nested true a = h a where
-  h : ℕ → ℕ
-  h zero = zero
-  h (suc a) = inner a a where
-    inner : ℕ → ℕ → ℕ
-    inner zero zero = zero
-    inner zero (suc m) = m
-    inner (suc n) zero = n
-    inner (suc n) (suc m) = inner (suc (suc n)) m
-nested false a = a
+-- Where a face holds as it is written, its branch alone is taken: with both, this term would double at each call.
+mutual
+  deep : T → T
+  deep (un n) = bin (other n) (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n (second 1 n n))))))))))))))))))))))))
+    where
+      second : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → T → T → T
+      second i a b = un b
+  deep _ = k0
+
+  other : T → T
+  other (un n) = deep n
+  other _ = k1

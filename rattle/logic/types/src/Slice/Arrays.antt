@@ -1,555 +1,500 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The laws of arrays.
-mod Arrays {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, never
-from RattleAssertions.Quantifiers use exists, for_any, given, truth
-from RattleAssertions.Shares use Share, whole
-from RattleLanguage.Options use repeat
-from RattleLanguage.Target use address_space
-from RattleLanguage.Types use Concrete, array_of
-from RattleLanguage.Value use Pointer, Value, aggregate, next_value, to_values
+-- A slice of `u8` as the bytes that a system call takes.
+mod Buffers {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use step_to
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use Share, half, whole
+from RattleDenotation.Coroutine use inside
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use
+    Bytes, Range, byte_number, from_list, in_range, overwrite, range, read_number
+from RattleLanguage.Layout use Layout
+from RattleLanguage.Layout.Scalars use int_layout, is_byte
+from RattleLanguage.Options use all, bind
+from RattleLanguage.Syntax use Ty, u8
+from RattleLanguage.Target use address_space, big_endian, little_endian
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Byte, Pointer, Value, byte, from_bits, int, no_provenance, uninit
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Atom {𝓁} use has_remainder, has_variant
-from RattleOwnership.Builtin {𝓁} use
-    HasBuiltins, concretes, ffields, fshared_fields, fshared_padding, spread, trimmed,
-    variant_concretes
-from RattleOwnership.Formula {𝓁} use fatom
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Formula {𝓁} use fpoints
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, place, shared
-from RattleOwnership.Model use Model, listed, model_at, number, pair, unlisted
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, args, concrete_of, item, nothing, sub_args, sub_datum, sub_nothing
-from RattleOwnership.Place {𝓁} use remainder
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use variant
+from RattleOwnership.Meaning {𝓁} use place, shared
+from RattleOwnership.Model use Model, listed, number, number_of, unlisted
+from RattleOwnership.Place {𝓁} use out_of, points, raw_bytes, some_share
+from RattleOwnership.References use numbers_of, scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use
-    Array, ArrayStands, HasLength, array_arguments, array_id, array_type, as_struct, element_at,
-    element_names, fshared_slice
+from RattleOwnership.Slice {𝓁} use Array, U8
 from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
-from RattleOwnership.Tokens use Token, entire
-from RattleOwnership.Values use HasVariants, IsPlace, field_pointer, type_align, type_size
-from RattleSep.Derived {𝓁} use anything
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Arrays {𝓁} use array_size, no_remainder, run_place
-from RattleSep.Places.Laws {𝓁} use points_place, tag_place
-from RattleSep.Places.Offsets {𝓁} use element_pointer
-from RattleSep.Places.Typing use array_variants, size_fits
+from RattleOwnership.Tokens use Token, before, halved
+from RattleOwnership.Values use
+    AreBytes, IsValidTarget, Represents, int_type, layout_for, or_else, type_size
+from RattleSep.Memory {𝓁} use byte_split
+from RattleSep.Operations.Plain {𝓁} use trimmed, trimmed_at
+from RattleSep.Operations.SystemCalls {𝓁} use Spells, overwrite_start, spells_alike
+from RattleSep.Places.Padding {𝓁} use
+    Halves, any_smaller, common_share, pick_share, share_of_same, share_then
+from RattleSep.Places.Runs {𝓁} use byte_rejoin
+from RattleSep.Places.Shapes use either_way, int_aligned
+from RattleSep.Places.Typing use int_typed, layout_is
 from RattleSep.Quantifiers use learned
-from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.Script {𝓁} use putting_off, resuming, ◌▸◌
+from RattleSep.State.Accessing {𝓁} use overwrite_is
+from RattleSep.Statements.Operands {𝓁} use same_bits
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assuming, comm, first, forget, itself, mono, second, ◌⨾◌
+    add_emp, alone, along, applied, assoc', assuming, comm, drop_emp, first, forget, itself, mono,
+    rotate, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use
-    choosing, for_all, for_each, for_each_beside, give, picking
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
 from RattleSpecs.Proofs.SepScript {𝓁} use
     begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Frozen {𝓁} use AllFreeze, Freezes, data_freezes
-from RattleTypes.Builtin.Owned {𝓁} use
-    data_pack, field_places, fields_place_of, place_fields, place_in, sub_data, sub_item_as
-from RattleTypes.Builtin.Shared {𝓁} use
-    borrow_represented, data_begins, data_view, look_data, read_close, some_twice, variant_open
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Name {𝓁} use same_concrete
-from RattleTypes.Rules.Borrows {𝓁} use fracture, lend, within
-from RattleTypes.Rules.Ownership {𝓁} use Shares, look, pack, pack_shared, subtype, unpack
-from RattleTypes.Setting {𝓁} use borrow
+from RattleTriples.Locations use offset_by
+from RattleTriples.Memory {𝓁} use byte_at, bytes_at
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Builtin.Owned {𝓁} use scalar_place_in, scalar_place_out
+from RattleTypes.Builtin.Shared {𝓁} use look_scalar, read_close, read_open
 from RattleTypes.Slice {𝓁} use HasSlices
+from RattleTypes.Slice.Arrays {𝓁} use IsArrayAt, array_end, array_facts, array_places, places_array
 from RattleTypes.Slice.Elements {𝓁} use
-    first_element, later_element, listed_length, next_element, one_place, places, places_join,
-    shared_places, shared_places_below, shared_places_included, shared_places_twice
-from native.List use length, length-append, length-set, set
-from std.Bool use false
-from std.List use List, [], ◌++◌, ◌∷◌
+    next_element, places, same_address, shared_places, unlisted_listed
+from RattleTypes.Slice.References {𝓁} use shared_slice
+from native.Bool use ltb
+from native.List use length, length-map, take
+from std.Bool use cond, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub element_types :
-    (T : Name) (count : ℕ) → repeat count (concrete_of T) ≡ concretes (element_names T count)
-unfolding element_names
-element_types T zero = refl
-element_types T (suc count) = ap (λ rest. concrete_of T ∷ rest) (element_types T count)
+abbrev pub byte_value : Byte → ℕ
+byte_value x = or_else 0 (byte_number x)
 
-elements_trimmed :
-    (T : Name) (ms : List Model) → trimmed (element_names T (length ms)) (listed ms) ≡ listed ms
-unfolding element_names
-elements_trimmed T [] = refl
-elements_trimmed T (m ∷ ms) = ap (pair m) (elements_trimmed T ms)
+abbrev pub IsNumber : Byte → Type 0
+IsNumber x = (byte_number x ≡ some (byte_value x)) × byte_value x < 256
 
-sub_elements : {U T : Name}
-    → Subtype U T
-    → (count : ℕ) → Subtype (element_names U count) (element_names T count)
-unfolding element_names
-sub_elements below zero = sub_nothing
-sub_elements below (suc count) = sub_args below (sub_elements below count)
+abbrev pub AreNumbers : (count : ℕ) → Bytes → Type 0
+AreNumbers count xs = (i : ℕ) → i < count → IsNumber (xs i)
 
-pub sub_array : {U T : Name} (count : ℕ) → Subtype U T → Subtype (Array U count) (Array T count)
-sub_array count below =
-    sub_item_as (ap (λ c. array_of c count) (same_concrete below)) (sub_args sub_datum below)
+abbrev pub byte_models : (count : ℕ) → Bytes → List Model
+byte_models zero xs = []
+byte_models (suc count) xs = number (byte_value (xs 0)) ∷ byte_models count λ i. xs (suc i)
 
-abbrev Varies : (c b : Name) → Type (𝓁 + 1)
-Varies c b =
-    Subtype (as_struct c) (as_struct b) × ((m r : Model) → ArrayStands c m r → ArrayStands b m r)
+pub byte_count : (count : ℕ) (xs : Bytes) → length (byte_models count xs) ≡ count
+byte_count zero xs = refl
+byte_count (suc count) xs = ap suc (byte_count count λ i. xs (suc i))
 
-varies_below : (T : Name) (count : ℕ) (c : Name)
-    → Subtype c (array_arguments T count)
-    → Varies c (array_arguments T count)
-varies_below T count _ (sub_args sub_datum below) =
-    (sub_data (ap (λ c. array_of c count) (same_concrete below))
-        (sub_args (sub_elements below count) sub_nothing),
-      λ _ _ h. h)
+abbrev with_first : Byte → Bytes → Bytes
+with_first x xs zero = x
+with_first x xs (suc i) = xs i
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (T : Name) where
-  abbrev AreElements : (ℕ → Pointer) → Pointer → (count : ℕ) → Type 0
-  AreElements address p count = (i : ℕ) → i < count → address i ≡ element_at T p i
+-- ---- After a read
 
-  head_address : {address : ℕ → Pointer} (p : Pointer) (count : ℕ)
-      → AreElements address p (suc count)
-      → address 0 ≡ p
-  head_address p count each = each 0 omega ∙ first_element T p
+abbrev as_bytes : List ℕ → Bytes
+as_bytes numbers = from_list (map (λ n. byte (n % 256) no_provenance) numbers)
 
-  tail_addresses : (address : ℕ → Pointer) (p : Pointer) (count : ℕ)
-      → AreElements address p (suc count)
-      → AreElements (λ i. address (suc i)) (next_element T p) count
-  tail_addresses address p count each i below = each (suc i) omega ∙ later_element T p i
+as_numbers : (numbers : List ℕ) → AreNumbers (length numbers) (as_bytes numbers)
+as_numbers [] i below = absurd omega
+as_numbers (n ∷ rest) zero below = (refl, omega)
+as_numbers (n ∷ rest) (suc i) below = as_numbers rest i omega
 
-  from_fields : (last : Assertion) (ms : List Model) (address : ℕ → Pointer) (p : Pointer)
-      → AreElements address p (length ms)
-      → field_places (element_names T (length ms)) (listed ms) address last ⊢ places T p ms
-  unfolding element_names
-  from_fields last [] address p each = forget
-  from_fields last (m ∷ rest) address p each =
-      mono (along (place T m) (head_address {address = address} p (length rest) each)) (
-        from_fields last rest (λ i. address (suc i)) (next_element T p)
-          (tail_addresses address p (length rest) each))
+overwritten_numbers : (count : ℕ) (numbers : List ℕ) (old : Bytes)
+    → AreNumbers count old
+    → AreNumbers count (overwrite_start numbers old)
+overwritten_numbers count numbers old before i below =
+    let r = range 0 (length numbers) in
+    subst IsNumber (sym (overwrite_is r (as_bytes numbers) old i)) (
+      either_way IsNumber (in_range r i) (as_bytes numbers (i - 0)) (old i)
+        (λ inside. as_numbers numbers (i - 0) (grind only inside)) λ _. before i below)
 
-  to_fields : (last : Assertion) (ms : List Model) (address : ℕ → Pointer) (p : Pointer)
-      → AreElements address p (length ms)
-      → emp ⊢ last
-      → places T p ms ⊢ field_places (element_names T (length ms)) (listed ms) address last
-  unfolding element_names
-  to_fields last [] address p each free = free
-  to_fields last (m ∷ rest) address p each free =
-      mono (along (place T m) (sym (head_address {address = address} p (length rest) each))) (
-        to_fields last rest (λ i. address (suc i)) (next_element T p)
-          (tail_addresses address p (length rest) each) free)
+are_bytes : (numbers : List ℕ) → AreBytes (as_bytes numbers)
+are_bytes [] _ = refl
+are_bytes (n ∷ _) zero = let small : n % 256 < 256 = omega in grind_qf only small
+are_bytes (_ ∷ rest) (suc i) = are_bytes rest i
 
-  from_shared_fields : (κ : Lifetime) (ms : List Model) (address : ℕ → Pointer) (p : Pointer)
-      → AreElements address p (length ms)
-      → mean (fshared_fields κ (element_names T (length ms)) (listed ms) address)
-        ⊢ shared_places T κ p ms
-  unfolding element_names
-  from_shared_fields κ [] address p each = itself
-  from_shared_fields κ (m ∷ rest) address p each =
-      mono (along (shared T κ m) (head_address {address = address} p (length rest) each)) (
-        from_shared_fields κ rest (λ i. address (suc i)) (next_element T p)
-          (tail_addresses address p (length rest) each))
+overwritten_bytes :
+    (r : Range) (new old : Bytes) → AreBytes new → AreBytes old → AreBytes (overwrite r new old)
+overwritten_bytes r new old are_new are_old i =
+    ap is_byte (overwrite_is r new old i)
+    ∙ either_way (λ x. is_byte x ≡ true) (in_range r i) (new (i - r.start)) (old i)
+        (λ _. are_new (i - r.start)) λ _. are_old i
 
-  to_shared_fields : (κ : Lifetime) (ms : List Model) (address : ℕ → Pointer) (p : Pointer)
-      → AreElements address p (length ms)
-      → shared_places T κ p ms
-        ⊢ mean (fshared_fields κ (element_names T (length ms)) (listed ms) address)
-  unfolding element_names
-  to_shared_fields κ [] address p each = itself
-  to_shared_fields κ (m ∷ rest) address p each =
-      mono (along (shared T κ m) (sym (head_address {address = address} p (length rest) each))) (
-        to_shared_fields κ rest (λ i. address (suc i)) (next_element T p)
-          (tail_addresses address p (length rest) each))
+spelled_out :
+    (numbers : List ℕ) → all (λ n. ltb n 256) numbers ≡ true → Spells numbers (as_bytes numbers)
+spelled_out [] h = tt
+spelled_out (n ∷ rest) h =
+    let parts : n < 256 × (all (λ k. ltb k 256) rest ≡ true) = grind_qf only h in
+    let e : n % 256 ≡ n = omega only parts.0 in (ap some e, spelled_out rest parts.1)
 
-  abbrev pub array_variant : (count : ℕ) → Name
-  array_variant count = args (element_names T count) nothing
+spelled_start : (numbers : List ℕ) (count : ℕ) (xs : Bytes)
+    → length numbers ≤ count
+    → Spells numbers xs
+    → take (length numbers) (map number_of (byte_models count xs)) ≡ numbers
+spelled_start [] count xs inside spelled = refl
+spelled_start (n ∷ rest) zero xs inside spelled = absurd omega
+spelled_start (n ∷ rest) (suc count) xs inside spelled =
+    let others = spelled_start rest count (λ i. xs (suc i)) omega spelled.1 in
+    λ j. or_else 0 (spelled.0 j) ∷ others j
 
-  pub array_declared : (count : ℕ)
-      → HasVariants (array_of (concrete_of T) count) false (variant_concretes (array_variant count))
-  array_declared count =
-      subst (λ types. HasVariants (array_of (concrete_of T) count) false [ types ])
-        (element_types T count) (array_variants (concrete_of T) count)
+mod _ (count : ℕ) (old : Bytes) (got : List ℕ) where
+  -- What a system call leaves in a buffer that it fills.
+  abbrev pub after_filling : Bytes
+  after_filling = overwrite_start got (trimmed count old)
 
-  abbrev pub IsArrayAt : (count : ℕ) → Pointer → Type 0
-  IsArrayAt count p = IsPlace (array_of (concrete_of T) count) p
+  pub filled_numbers : AreNumbers count old → AreNumbers count after_filling
+  filled_numbers before =
+      overwritten_numbers count got (trimmed count old)
+        λ i below. subst IsNumber (sym (trimmed_at count old i below)) (before i below)
 
-  -- Where MIR finds an element.
-  pub element_address : {count : ℕ} {p : Pointer}
-      → IsArrayAt count p
-      → (i : ℕ) → i < count
-      → field_pointer (array_of (concrete_of T) count) 0 i p ≡ element_at T p i
-  element_address {p = p} is i below = element_pointer is.valid_target is.has_layout i below p
+  pub filled_prefix : AreNumbers (length got) after_filling
+  filled_prefix i below =
+      let r = range 0 (length got) in
+      let under = trimmed count old in
+      subst IsNumber (sym (overwrite_is r (as_bytes got) under i)) (
+        either_way IsNumber (in_range r i) (as_bytes got (i - 0)) (under i)
+          (λ _. as_numbers got (i - 0) (omega only below))
+          λ outside. absurd (grind only (below, outside)))
 
-  pub array_end : {count : ℕ} {p : Pointer}
-      → IsArrayAt count p
-      → (element_at T p count).address < address_space S.declarations.target
-  array_end is = omega only (is.in_space, (array_size is.valid_target is.has_layout).0)
+  pub filled_bytes : AreBytes old → AreBytes after_filling
+  filled_bytes before =
+      overwritten_bytes (range 0 (length got)) (as_bytes got) (trimmed count old) (are_bytes got)
+        (overwritten_bytes (range 0 count) old (λ _. uninit) before λ _. refl)
 
-  pub array_fits : {count : ℕ} {p : Pointer}
-      → IsArrayAt count p
-      → count * type_size (concrete_of T) < address_space S.declarations.target / 2
-  array_fits is = omega only (size_fits is.has_layout, (array_size is.valid_target is.has_layout).0)
+  pub filled_start :
+      length got ≤ count × (all (λ n. ltb n 256) got ≡ true)
+      → take (length got) (numbers_of (listed (byte_models count after_filling))) ≡ got
+  filled_start parts =
+      let new = after_filling in
+      let r = range 0 (length got) in
+      let under = trimmed count old in
+      ap (λ ms. take (length got) (map number_of ms)) (unlisted_listed (byte_models count new))
+      ∙ spelled_start got count new parts.0 (
+          spells_alike got (as_bytes got) new
+            (λ i below.
+              let facts : (in_range r i ≡ true) × (i - 0 ≡ i) = grind only below in
+              overwrite_is r (as_bytes got) under i ∙ λ j.
+              cond (facts.0 j) (as_bytes got (facts.1 j)) (under i))
+            (spelled_out got parts.1))
 
-  pub array_aligned :
-      {count : ℕ} {p : Pointer} → IsArrayAt count p → p.address % type_align (concrete_of T) ≡ 0
-  array_aligned {p = p} is =
-      ap (λ a. p.address % a) (sym (array_size is.valid_target is.has_layout).1) ∙ is.aligned
+-- ---- One byte
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ (T : Name) where
-  pub array_pack : (count : ℕ) {m r : Model} (v : Value)
-      → ArrayStands (array_arguments T count) m r
-      → own (as_struct (array_arguments T count)) r v ⊢ own (Array T count) m v
-  array_pack count {m} {r} v stands =
-      choosing _ (r, stands) itself
-      ⨾ pack m v A.arrays (array_of (concrete_of T) count) (array_arguments T count)
+mod _ ⦃D : Declarations⦄ where
+  byte_layout : layout_for (int_type u8) ≡ int_layout D.target u8
+  byte_layout = layout_is (int_type u8) (int_layout D.target u8) refl
 
-  pub array_unpack : (count : ℕ) (m : Model) (v : Value)
-      → let a = array_arguments T count in
-        own (Array T count) m v
-        ⊢ exists λ (z : (r : Model) × ArrayStands a m r). own (as_struct a) z.0 v
-  array_unpack count m v = unpack _ _ _ A.arrays (array_arguments T count) λ b below.
-      let varies = varies_below T count b below in
-      for_each λ z. choosing _ (z.0, varies.1 m z.0 z.1) (subtype _ _ varies.0)
+  pub byte_size : type_size (int_type u8) ≡ 1
+  byte_size = ap (λ (l : Layout). l.size) byte_layout
 
-  -- ---- By value
+  abbrev decoded : Option ℕ → Option Value
+  decoded found = bind found λ n. some (int u8 (from_bits u8 (n + 256 * 0)))
 
-  abbrev pub own_elements : List Model → List Value → Assertion
-  own_elements [] [] = emp
-  own_elements (m ∷ ms) (v ∷ vs) = own T m v ∗ own_elements ms vs
-  own_elements _ _ = never
+  byte_decodes : (b : Bytes) → (layout_for (int_type u8)).decode b ≡ decoded (byte_number (b 0))
+  byte_decodes b =
+      let as_value = λ (bits : ℕ). some (int u8 (from_bits u8 bits)) in
+      ap (λ (l : Layout). l.decode b) byte_layout
+      ∙ ap (λ n. bind n as_value)
+          (elim D.target.endianness
+            as (λ order. read_number order 1 b ≡ read_number little_endian 1 b) [
+              | little_endian ↦ refl
+              | big_endian ↦ refl
+            ])
+      ∙ elim (byte_number (b 0))
+          as (λ o. bind (bind o λ n. some (n + 256 * 0)) as_value ≡ decoded o) [
+            | some _ ↦ refl
+            | none ↦ refl
+          ]
 
-  as_fields : (ms : List Model) (vs : List Value)
-      → let names = element_names T (length ms) in
-        own_elements ms vs
-        ⊢ given
-            (spread names (to_values vs) ≡ to_values vs)
-            (mean (ffields names (listed ms) (to_values vs)))
-  unfolding element_names
-  as_fields [] [] = give refl
-  as_fields [] (_ ∷ _) = anything
-  as_fields (_ ∷ _) [] = anything
-  as_fields (m ∷ ms) (v ∷ vs) =
-      mono itself (as_fields ms vs)
-      ⨾ comm _ _
-      ⨾ for_each_beside _ _ λ e. comm _ _ ⨾ give (ap (next_value v) e)
+  small_decodes : (n : ℕ) → n < 256 → decoded (some n) ≡ some (int u8 (pos n))
+  small_decodes n small =
+      let same_number : n + 256 * 0 ≡ n = omega in
+      ap (λ k. some (int u8 k)) (ap (from_bits u8) same_number ∙ same_bits u8 n (grind only small))
 
-  -- `[a, b, ..]`
-  pub array_in : (ms : List Model) (vs : List Value)
-      → own_elements ms vs
-        ⊢ own
-            (Array T (length ms))
-            (listed ms)
-            (aggregate (array_of (concrete_of T) (length ms)) 0 (to_values vs))
-  array_in ms vs =
-      let c = array_of (concrete_of T) (length ms) in
-      as_fields ms vs
-      ⨾ for_each λ e.
-        data_pack {c = c} {variants = array_variant T (length ms)} {m = variant 0 ms}
-          {v = aggregate c 0 (to_values vs)}
-          (record {
-            in_range = refl;
-            model_is = refl;
-            is_trimmed = elements_trimmed T ms;
-            value_is = ap (aggregate c 0) e;
-          })
-        ⨾ array_pack (length ms) _ (listed_length ms refl, refl)
+  number_if_decodes : (x : Byte) (v : Value)
+      → is_byte x ≡ true
+      → decoded (byte_number x) ≡ some v
+      → IsNumber x × (int u8 (pos (byte_value x)) ≡ v)
+  number_if_decodes uninit v good e = absurd cc
+  number_if_decodes (byte n _) v good e =
+      let small : n < 256 = grind_qf only good in
+      ((refl, small), ap (or_else v) (sym (small_decodes n small) ∙ e))
 
-  pub array_has_length :
-      (count : ℕ) (m : Model) (v : Value) → own (Array T count) m v ⊢ truth (HasLength count m)
-  array_has_length count m v = array_unpack count m v ⨾ for_each λ z. forget ⨾ give z.1.0
+  number_is_byte : (x : Byte) → IsNumber x → is_byte x ≡ true
+  number_is_byte uninit is = refl
+  number_is_byte (byte n _) is = let small : n < 256 = is.1 in grind_qf only small
 
-  -- ---- Sharing
-
-  abbrev pub array_view : (count : ℕ) → Lifetime → Model → Pointer → Assertion
-  array_view count κ m p = given (IsArrayAt T count p) (mean (fshared_slice T κ p count m))
-
-  -- A `&[T]` is a `&` to an array of its length, if one could lie there.
-  pub shared_array : (count : ℕ) (κ : Lifetime) (m : Model) (p : Pointer)
-      → IsArrayAt T count p
-      → mean (fshared_slice T κ p count m) ⇛ shared (Array T count) κ m p
-  shared_array count κ m p is =
-      entailed (give is)
-      ▸ pack_shared emp A.arrays (array_of (concrete_of T) count) (array_arguments T count) κ m p is
-
-  view_of_parts : {κ : Lifetime} (G : Assertion) (count : ℕ) (τ : Token) (m : Model) (p : Pointer)
-      → τ.lifetime ⊑ κ
-      → HasLength count m
-      → let c = array_of (concrete_of T) count in
-        Update
-          (world G)
-          (data_view c (array_variant T count) κ (pair (number 0) m) p ∗ alive τ)
-          (array_view count κ m p ∗ alive τ)
-  view_of_parts {κ} G count τ m p lasts long = by do
-    begin [ "parts", "alive" ]
-    let c = array_of (concrete_of T) count
-    let address = λ (i : ℕ). field_pointer c 0 i p
-    let ms = unlisted m
-    have [ "parts" ] [ "tag", "fields" ] itself
-    update [ "tag", "alive" ] [ "tag" ] (variant_open G τ c p 0 lasts)
-    q ← obtain "tag" itself
-    is ← learn [ "tag" ] (second _ ⨾ tag_place c q p 0)
-    update [ "tag" ] [ "alive" ] (read_close G κ τ (fatom (has_variant c q p 0)))
-    finish [ "fields", "alive" ] (
-        mono
-          (along (λ n. mean (fshared_fields κ (element_names T n) m address)) (sym long.1)
-            ⨾ along (λ x. mean (fshared_fields κ (element_names T (length ms)) x address))
-                (sym long.0)
-            ⨾ from_shared_fields T κ ms address p
-                (λ i below. element_address T is i (omega only (below, long.1)))
-            ⨾ give (long, array_end T is, array_fits T is, array_aligned T is)
-            ⨾ give is)
-          itself)
-
-  -- A `&` to the struct of its elements is a `&` to the array.
-  pub struct_shared : {κ : Lifetime} (count : ℕ) (τ : Token) (m : Model) (p : Pointer)
-      → τ.lifetime ⊑ κ
-      → HasLength count m
-      → shared (as_struct (array_arguments T count)) κ (pair (number 0) m) p ∗ alive τ
-        ⇛ shared (Array T count) κ m p ∗ alive τ
-  struct_shared {κ} count τ m p lasts long = by do
-    begin [ "both" ]
-    update [ "both" ] [ "both" ]
-        (look_data (array_variant T count) τ (pair (number 0) m) p (array_declared T count) lasts)
-    update [ "both" ] [ "view", "alive" ] (view_of_parts emp count τ m p lasts long)
-    is ← obtain "view" itself
-    update [ "view" ] [ "array" ] (shared_array count κ m p is)
-    finish [ "array", "alive" ] itself
-
-  -- In read-only memory it needs no token.
-  pub struct_frozen : (count : ℕ) (m : Model) (p : Pointer)
-      → HasLength count m
-      → shared (as_struct (array_arguments T count)) [] (pair (number 0) m) p
-        ⇛ shared (Array T count) [] m p
-  unfolding alive
-  struct_frozen count m p long =
-      entailed alone
-      ▸ struct_shared count (record { lifetime = []; portions = λ _. entire }) m p ⊑_static long
-      ▸ entailed (first _)
-
-  array_shares : {Q : Assertion} (count : ℕ) (ϝ κ β : Lifetime) (m : Model) (p : Pointer)
-      → array_view count κ m p ⊢ Q
-      → Shares (Array T count) (array_type (array_arguments T count)) ϝ κ β m p Q
-  array_shares count ϝ κ β m p result = record {
-    begins = λ r G σ lasts caller. by do
-      begin [ "both" ]
-      let a = array_arguments T count
-      update [ "both" ] [ "both" ] (
-          borrow_represented (Array T count) (as_struct a) (ArrayStands a) r m p G σ lasts refl
-            (array_unpack count m) λ _ v stands. array_pack count v stands)
-      z ← obtain "both" itself
-      have [ "both" ] [ "both" ]
-          (along (λ n. borrow β (flent_place (as_struct a) r n p) ∗ alive σ) (sym z.1.1))
-      update [ "both" ] [ "lent", "alive" ] (
-          data_begins (array_variant T count) (array_declared T count) ϝ β (pair (number 0) m) p r G
-            σ lasts caller)
-      have [ "lent" ] [ "_", "parts" ] itself
-      update [ "parts", "alive" ] [ "both" ] (view_of_parts G count σ m p lasts z.1.0)
-      finish [ "both" ] itself;
-    begins_pinned = tt;
-    twice = some_twice λ _. some_twice λ _. shared_places_twice T β p (unlisted m);
-    shortens = by do
-      from [ "included", "view" ]
-      is ← obtain "view" itself
-      fits ← obtain "view" itself
-      exact [ "included", "view" ]
-          (shared_places_included T κ β p (unlisted m) ⨾ give fits ⨾ give is ⨾ result);
-  }
-
-  -- ---- In read-only memory
-
-  abbrev pub ElementsFreeze : List Model → List Value → Type (𝓁 + 1)
-  ElementsFreeze [] [] = Unit {𝓁 + 1}
-  ElementsFreeze (m ∷ ms) (v ∷ vs) = Freezes T m v × ElementsFreeze ms vs
-  ElementsFreeze _ _ = ⊥ × Unit {𝓁 + 1}
-
-  as_frozen_fields : (ms : List Model) (vs : List Value)
-      → ElementsFreeze ms vs
-      → let names = element_names T (length ms) in
-        (spread names (to_values vs) ≡ to_values vs) × AllFreeze names (listed ms) (to_values vs)
-  unfolding element_names
-  as_frozen_fields [] [] _ = (refl, tt)
-  as_frozen_fields [] (_ ∷ _) clash = absurd clash.0
-  as_frozen_fields (_ ∷ _) [] clash = absurd clash.0
-  as_frozen_fields (m ∷ ms) (v ∷ vs) (this, later) =
-      let (e, fields) = as_frozen_fields ms vs later in (ap (next_value v) e, (this, fields))
-
-  pub array_freezes : (ms : List Model) (vs : List Value)
-      → ElementsFreeze ms vs
-      → Freezes
-          (Array T (length ms))
-          (listed ms)
-          (aggregate (array_of (concrete_of T) (length ms)) 0 (to_values vs))
-  array_freezes ms vs each =
-      let c = array_of (concrete_of T) (length ms) in
-      let (e, fields) = as_frozen_fields ms vs each in
-      let struct =
-        data_freezes {c = c} {m = variant 0 ms} {v = aggregate c 0 (to_values vs)}
-          (array_variant T (length ms)) (array_declared T (length ms))
-          (record {
-            in_range = refl;
-            model_is = refl;
-            is_trimmed = elements_trimmed T ms;
-            value_is = ap (aggregate c 0) e;
-          })
-          fields in
+  represents :
+      IsValidTarget D.target
+      → (p : Pointer) (x : Byte) → 0 < p.address
+      → p.address + 1 < address_space D.target
+      → IsNumber x
+      → Represents (int_type u8) p (int u8 (pos (byte_value x))) λ _. x
+  represents valid p x not_null in_space is =
+      let small = is.1 in
+      let typed = int_typed u8 (pos (byte_value x)) (grind only small) in
       record {
-        shares = λ q p.
-            struct.shares q p ▸ struct_frozen (length ms) (listed ms) p (listed_length ms refl);
+        place = record {
+          has_layout = typed.has_layout;
+          valid_target = valid;
+          aligned =
+              ap (λ (l : Layout). p.address % l.align) byte_layout
+              ∙ int_aligned valid u8 p.address omega;
+          not_null = not_null;
+          in_space = omega only (in_space, byte_size);
+        };
+        typed = typed;
+        decodes = byte_decodes (λ _. x) ∙ ap decoded is.0 ∙ small_decodes (byte_value x) small;
+        are_bytes = λ _. number_is_byte x is;
       }
 
-  -- ---- In place
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  at_start : (p : Pointer) → offset_by p 0 ≡ p
+  at_start p = same_address p (p.address + 0) p.address omega
 
-  pub array_facts : (count : ℕ) (m : Model) (p : Pointer)
-      → place (Array T count) m p ⊢ truth (HasLength count m × IsArrayAt T count p)
-  array_facts count m p = for_each λ v.
-      mono (points_place _ _ _ _) (array_has_length count m v)
-      ⨾ for_each_beside _ _ λ is. second _ ⨾ for_each λ long. give (long, is)
+  past_first : (p : Pointer) (n : ℕ) → offset_by p (suc n) ≡ offset_by (next_element U8 p) n
+  past_first p n =
+      same_address p (p.address + suc n) ((next_element U8 p).address + n) (omega only byte_size)
 
-  listed_out : (ms : List Model) (p : Pointer)
-      → IsArrayAt T (length ms) p
-      → place (Array T (length ms)) (listed ms) p ⊢ places T p ms
-  listed_out ms p is =
-      let count = length ms in
-      let struct = as_struct (array_arguments T count) in
-      let c = array_of (concrete_of T) count in
-      for_each λ v.
-        mono itself
-          (array_unpack count (listed ms) v ⨾ for_each λ z. along (λ r. own struct r v) (sym z.1.1))
-        ⨾ place_in (variant 0 ms) p v struct
-        ⨾ place_fields (array_variant T count) (variant 0 ms) p (array_declared T count)
-        ⨾ from_fields T (remainder c whole p 0) ms (λ i. field_pointer c 0 i p) p
-            (element_address T is)
+  first_out : (q : Share) (p : Pointer) (n : ℕ) (xs : Bytes)
+      → bytes_at q p (suc n) xs
+        ⊢ byte_at q p (xs 0) ∗ bytes_at q (next_element U8 p) n λ i. xs (suc i)
+  unfolding bytes_at
+  first_out q p zero xs = mono (along (λ r. byte_at q r (xs 0)) (at_start p)) itself
+  first_out q p (suc n) xs =
+      mono (along (λ r. byte_at q r (xs (suc n))) (past_first p n)) (first_out q p n xs)
+      ⨾ rotate _ _ _
 
-  pub array_places :
-      (count : ℕ) (m : Model) (p : Pointer) → place (Array T count) m p ⊢ places T p (unlisted m)
-  array_places count m p =
-      learned _ (array_facts count m p)
+  first_in : (q : Share) (p : Pointer) (n : ℕ) (xs : Bytes)
+      → byte_at q p (xs 0) ∗ bytes_at q (next_element U8 p) n (λ i. xs (suc i))
+        ⊢ bytes_at q p (suc n) xs
+  unfolding bytes_at
+  first_in q p zero xs = mono (along (λ r. byte_at q r (xs 0)) (sym (at_start p))) itself
+  first_in q p (suc n) xs =
+      rotate _ _ _
+      ⨾ mono (along (λ r. byte_at q r (xs (suc n))) (sym (past_first p n))) (first_in q p n xs)
+
+  no_bytes : (q : Share) (p : Pointer) (xs : Bytes) → emp ⊢ bytes_at q p 0 xs
+  unfolding bytes_at
+  no_bytes q p xs = itself
+
+  abbrev ByteOf : Model → Type 0
+  ByteOf m = (x : Byte) × IsNumber x × (byte_number x ≡ some (number_of m))
+
+  byte_out : (q : Share) (p : Pointer) (m : Model) (v : Value)
+      → scalar_model v ≡ m
+      → points (int_type u8) q p v
+        ⊢ exists λ (z : ByteOf m). out_of (byte_at q p z.0) (points (int_type u8) q p v)
+  unfolding points
+  byte_out q p m v is_model = for_each λ b. for_each λ it.
+      let (is, e) =
+        number_if_decodes (b 0) v (it.are_bytes 0) (sym (byte_decodes b) ∙ it.decodes) in
+      along (λ n. bytes_at q p n b) byte_size
+      ⨾ first_out q p 0 b
+      ⨾ choosing _ (b 0, is, is.0 ∙ ap (λ x. some (number_of x)) (ap scalar_model e ∙ is_model))
+          (mono itself (
+            assuming _ _ _ (
+              comm _ _
+              ⨾ first_in q p 0 b
+              ⨾ along (λ n. bytes_at q p n b) (sym byte_size)
+              ⨾ choosing _ b (give it))))
+
+  byte_in : (p : Pointer) (x : Byte)
+      → 0 < p.address
+      → p.address + 1 < address_space S.declarations.target
+      → IsNumber x
+      → byte_at whole p x ⊢ points (int_type u8) whole p (int u8 (pos (byte_value x)))
+  unfolding points
+  byte_in p x not_null in_space is =
+      alone
+      ⨾ mono itself (no_bytes whole (next_element U8 p) λ _. x)
+      ⨾ first_in whole p 0 (λ _. x)
+      ⨾ along (λ n. bytes_at whole p n λ _. x) (sym byte_size)
+      ⨾ choosing _ (λ (_ : ℕ). x) (give (represents S.valid_target p x not_null in_space is))
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  -- ---- Owned
+
+  places_bytes : (p : Pointer) (ms : List Model)
+      → places U8 p ms
+        ⊢ exists λ (z : (xs : Bytes) × Spells (map number_of ms) xs × AreNumbers (length ms) xs).
+          bytes_at whole p (length ms) z.0
+  places_bytes p [] =
+      choosing _ (λ _. uninit, tt, λ i below. absurd omega) (no_bytes whole p λ _. uninit)
+  places_bytes p (m ∷ rest) = by do
+    from [ "head", "tail" ]
+    v ← obtain "head" (scalar_place_out (Ty.int u8) m p)
+    x ← obtain "head" (byte_out whole p m v.0 v.1)
+    z ← obtain "tail" (places_bytes (next_element U8 p) rest)
+    let xs = with_first x.0 z.0
+    let numbers : AreNumbers (suc (length rest)) xs = elim [
+      | zero ↦ λ _. x.1
+      | suc i ↦ λ below. z.2 i omega
+    ]
+    exact [ "head", "tail" ] (
+        choosing _ (xs, (x.2, z.1), numbers)
+          (mono (first _) itself ⨾ first_in whole p (length rest) xs))
+
+  bytes_places : (count : ℕ) (p : Pointer) (xs : Bytes)
+      → 0 < p.address
+      → p.address + count < address_space S.declarations.target
+      → AreNumbers count xs
+      → bytes_at whole p count xs ⊢ places U8 p (byte_models count xs)
+  bytes_places zero p xs not_null in_space numbers = forget
+  bytes_places (suc count) p xs not_null in_space numbers =
+      first_out whole p count xs
+      ⨾ mono
+          (byte_in p (xs 0) not_null (omega only in_space) (numbers 0 omega)
+            ⨾ scalar_place_in (Ty.int u8) p _)
+          (bytes_places count (next_element U8 p) (λ i. xs (suc i)) (omega only not_null)
+            (omega only (in_space, byte_size)) λ i below. numbers (suc i) (omega only below))
+
+  -- Only the first bytes need be initialized.
+  pub start_places : (count rest : ℕ) (p : Pointer) (xs : Bytes)
+      → 0 < p.address
+      → p.address + count < address_space S.declarations.target
+      → AreNumbers count xs
+      → AreBytes xs
+      → bytes_at whole p (count + rest) xs
+        ⊢ places U8 p (byte_models count xs) ∗ raw_bytes (offset_by p count) rest
+  unfolding raw_bytes
+  start_places zero rest p xs _ _ _ good =
+      along {x = 0 + rest} {y = rest} (λ n. bytes_at whole p n xs) omega
+      ⨾ along (λ r. bytes_at whole r rest xs) (sym (at_start p))
+      ⨾ add_emp
+      ⨾ mono itself (choosing _ xs (give good))
+  start_places (suc count) rest p xs not_null in_space numbers good =
+      along {x = suc count + rest} {y = suc (count + rest)} (λ n. bytes_at whole p n xs) omega
+      ⨾ first_out whole p (count + rest) xs
+      ⨾ mono
+          (byte_in p (xs 0) not_null (omega only in_space) (numbers 0 omega)
+            ⨾ scalar_place_in (Ty.int u8) p _)
+          (start_places count rest (next_element U8 p) (λ i. xs (suc i)) (omega only not_null)
+            (omega only (in_space, byte_size)) (λ i below. numbers (suc i) (omega only below))
+            λ i. good (suc i))
+      ⨾ assoc' _ _ _
+      ⨾ mono itself (along (λ r. raw_bytes r rest) (sym (past_first p count)))
+
+  pub array_bytes : ⦃A : HasSlices⦄ (count : ℕ) (m : Model) (p : Pointer)
+      → place (Array U8 count) m p
+        ⊢ exists
+            λ (z : (xs : Bytes) × Spells (numbers_of m) xs
+                × AreNumbers count xs
+                × IsArrayAt U8 count p).
+              bytes_at whole p count z.0
+  array_bytes count m p =
+      learned _ (array_facts U8 count m p)
       ⨾ for_each λ facts.
-        along (λ n. place (Array T n) m p) (sym facts.0.1)
-        ⨾ along (λ x. place (Array T (length (unlisted m))) x p) (sym facts.0.0)
-        ⨾ listed_out (unlisted m) p (subst (λ n. IsArrayAt T n p) (sym facts.0.1) facts.1)
+        array_places U8 count m p
+        ⨾ places_bytes p (unlisted m)
+        ⨾ for_each λ z.
+          choosing _ (z.0, z.1, subst (λ n. AreNumbers n z.0) facts.0.1 z.2, facts.1)
+            (along (λ n. bytes_at whole p n z.0) facts.0.1)
 
-  listed_in : (ms : List Model) (p : Pointer)
-      → IsArrayAt T (length ms) p
-      → places T p ms ⊢ place (Array T (length ms)) (listed ms) p
-  listed_in ms p is =
-      let count = length ms in
-      let c = array_of (concrete_of T) count in
-      to_fields T (remainder c whole p 0) ms (λ i. field_pointer c 0 i p) p (element_address T is)
-        (no_remainder whole is)
-      ⨾ fields_place_of (array_variant T count) (array_declared T count) 0 refl (listed ms)
-          (elements_trimmed T ms) p
-      ⨾ for_each λ v.
-        mono itself (array_pack count {m = listed ms} v (listed_length ms refl, refl))
-        ⨾ place_in (listed ms) p v (Array T count)
+  pub bytes_array : ⦃A : HasSlices⦄ {count : ℕ} {p : Pointer} (xs : Bytes)
+      → IsArrayAt U8 count p
+      → AreNumbers count xs
+      → bytes_at whole p count xs ⊢ place (Array U8 count) (listed (byte_models count xs)) p
+  bytes_array {count} {p} xs is numbers =
+      let total = ap (λ size. count * size) byte_size in
+      bytes_places count p xs is.not_null (omega only (array_end U8 is, total)) numbers
+      ⨾ places_array U8 (byte_models count xs) is (byte_count count xs)
 
-  pub places_array : {count : ℕ} {p : Pointer} (ms : List Model)
-      → IsArrayAt T count p
-      → length ms ≡ count
-      → places T p ms ⊢ place (Array T count) (listed ms) p
-  places_array {p = p} ms is e =
-      listed_in ms p (subst (λ n. IsArrayAt T n p) (sym e) is)
-      ⨾ along (λ n. place (Array T n) (listed ms) p) e
+  -- ---- Shared. Each element has a borrow of its own, and all are opened at one share.
 
-  -- `array[i]`
-  pub array_element : (count : ℕ) (m : Model) (p : Pointer) (i : ℕ)
-      → i < count
-      → place (Array T count) m p
-        ⊢ place T (model_at (unlisted m) i) (element_at T p i)
-          ∗ for_any λ w.
-            place T w (element_at T p i) -∗ place (Array T count) (listed (set (unlisted m) i w)) p
-  array_element count m p i below =
-      learned _ (array_facts count m p)
-      ⨾ for_each λ facts.
-        let ms = unlisted m in
-        array_places count m p
-        ⨾ one_place T p ms i (omega only (below, facts.0.1))
-        ⨾ mono itself (
-            for_all λ w. assuming _ _ _ (
-              mono (picking (λ x. place T x (element_at T p i) -∗ places T p (set ms i x)) w) itself
-              ⨾ applied _
-              ⨾ places_array (set ms i w) facts.1 (length-set ms i w ∙ facts.0.1)))
+  abbrev gives_back : Token → Assertion
+  gives_back τ = step_to (world emp) emp (alive τ)
 
-  pub front_array : {count : ℕ} {p : Pointer}
-      → IsArrayAt T count p
-      → (middle : ℕ) → middle ≤ count
-      → IsArrayAt T middle p
-  front_array {p = p} is middle within =
-      subst (IsArrayAt T middle) (first_element T p) (run_place is 0 middle omega)
-
-  pub arrays_join : {count : ℕ} {p : Pointer}
-      → IsArrayAt T count p
-      → (middle : ℕ) → middle ≤ count
-      → (a b : Model)
-      → place (Array T middle) a p ∗ place (Array T (count - middle)) b (element_at T p middle)
-        ⊢ place (Array T count) (listed (unlisted a ++ unlisted b)) p
-  arrays_join {count} {p} is middle within a b = by do
-    from [ "a", "b" ]
-    front ← learn [ "a" ] (array_facts middle a p)
-    back ← learn [ "b" ] (array_facts (count - middle) b (element_at T p middle))
-    exact [ "a", "b" ] (
-        mono (array_places middle a p) (
-          array_places (count - middle) b (element_at T p middle)
-          ⨾ along (λ n. places T (element_at T p n) (unlisted b)) (sym front.0.1))
-        ⨾ places_join T p (unlisted a) (unlisted b)
-        ⨾ places_array (unlisted a ++ unlisted b) is
-            (omega only (length-append (unlisted a) (unlisted b), front.0.1, back.0.1, within)))
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ (T : Name) where
-  shares_below : (count : ℕ) (ϝ κ : Lifetime) (m : Model) (p : Pointer) (b : Name) (β : Lifetime)
-      → Subtype b (array_arguments T count)
-      → Shares
-          (item (array_of (concrete_of T) count) array_id b)
-          (array_type b)
-          ϝ κ β m p
-          (array_view T count κ m p)
-  shares_below count ϝ κ m p _ β (sub_args {b = U} sub_datum below) =
-      let a = array_arguments U count in
-      let e = same_concrete below in
-      let Fits = λ (c : Concrete). IsPlace (array_of c count) p in
-      subst
-        (λ c.
-          Shares (item (array_of c count) array_id a) (array_type a) ϝ κ β m p
-            (array_view T count κ m p))
-        e
-        (array_shares U count ϝ κ β m p (
-          for_each λ found. for_each λ fits.
-            let is = subst Fits e found in
-            shared_places_below below ⊑_refl p (unlisted m)
-            ⨾ give (fits.0, array_end T is, array_fits T is, array_aligned T is)
-            ⨾ give is))
-
-  -- A `&` to an array is a `&[T]`.
-  pub look_array : {κ : Lifetime} (count : ℕ) (τ : Token) (m : Model) (p : Pointer)
+  open_byte : {κ : Lifetime} (τ : Token) (m : Model) (p : Pointer)
       → τ.lifetime ⊑ κ
-      → shared (Array T count) κ m p ∗ alive τ
-        ⇛ given (IsArrayAt T count p) (mean (fshared_slice T κ p count m)) ∗ alive τ
-  look_array {κ} count τ m p lasts =
-      look _ _ _ _ _ A.arrays (array_arguments T count) lasts (shares_below count τ.lifetime κ m p)
+      → shared U8 κ m p ∗ alive τ
+        ⇛ exists λ (z : ByteOf m). some_share (λ q. byte_at q p z.0) (gives_back τ)
+  open_byte {κ} τ m p lasts = by do
+    begin [ "both" ]
+    update [ "both" ] [ "byte", "alive" ] (look_scalar (Ty.int u8) τ m p lasts)
+    v ← obtain "byte" itself
+    update [ "byte", "alive" ] [ "both" ] (read_open emp τ (int_type u8) p v.0 lasts)
+    r ← obtain "both" itself
+    have [ "both" ] [ "opened", "byte" ] itself
+    z ← obtain "byte" (byte_out r p m v.0 v.1)
+    have [ "byte" ] [ "byte", "back" ] itself
+    let Φ = λ (q : Share). byte_at q p z.0
+    let halves : Halves Φ = record {
+      split = λ q. byte_split q p z.0;
+      join = λ q. byte_rejoin q p z.0 z.0;
+    }
+    finish [ "byte", "back", "opened" ] (
+        choosing _ z (
+          mono (any_smaller halves r) itself
+          ⨾ share_then Φ _ _ (gives_back τ) (
+              putting_off _ emp (
+                entailed (first _ ⨾ assoc' _ _ _ ⨾ mono (comm _ _ ⨾ applied _) itself ⨾ comm _ _)
+                ▸ read_close emp κ τ (fpoints (int_type u8) r p v.0)))))
 
-  -- The shared elements as a struct's fields, with its padding, which is empty. A copy reads both.
-  pub array_fields : (count : ℕ) (κ : Lifetime) (m : Model) (p : Pointer)
-      → IsArrayAt T count p
-      → HasLength count m
-      → let c = array_of (concrete_of T) count in
-        shared_places T κ p (unlisted m)
-        ⇛ mean (fshared_padding c (array_variant T count) κ (pair (number 0) m) p)
-          ∗ mean (fshared_fields κ (element_names T count) m λ i. field_pointer c 0 i p)
-  array_fields count κ m p is long = by do
-    begin [ "elements" ]
-    let c = array_of (concrete_of T) count
-    let address = λ (i : ℕ). field_pointer c 0 i p
-    let ms = unlisted m
-    let padding = λ (r : Share). fatom (has_remainder c r p 0)
-    let is_trimmed : trimmed (element_names T count) m ≡ m =
-        subst (λ n. trimmed (element_names T n) m ≡ m) long.1
-          (subst (λ x. trimmed (element_names T (length ms)) x ≡ x) long.0 (elements_trimmed T ms))
-    have [] [ "padding" ] (no_remainder whole is)
-    update [ "padding" ] [ "padding", "_" ] (lend emp κ (padding whole))
-    update [ "padding" ] [ "padding" ] (fracture emp κ padding whole)
-    finish [ "padding", "elements" ] (
-        mono (give (refl, refl, is_trimmed)) (
-          to_shared_fields T κ ms address p
-            (λ i below. element_address T is i (omega only (below, long.1)))
-          ⨾ along (λ x. mean (fshared_fields κ (element_names T (length ms)) x address)) long.0
-          ⨾ along (λ n. mean (fshared_fields κ (element_names T n) m address)) long.1))
+  open_all : {κ : Lifetime} (ms : List Model) (τ : Token) (p : Pointer)
+      → τ.lifetime ⊑ κ
+      → shared_places U8 κ p ms ∗ alive τ
+        ⇛ exists λ (z : (xs : Bytes) × Spells (map number_of ms) xs).
+          some_share (λ q. bytes_at q p (length ms) z.0) (gives_back τ)
+  open_all [] τ p lasts =
+      let xs : Bytes = λ _. uninit in
+      let Φ = λ (q : Share). bytes_at q p 0 xs in
+      let halves : Halves Φ = record {
+        split = λ q. forget ⨾ add_emp ⨾ mono (no_bytes (half q) p xs) (no_bytes (half q) p xs);
+        join = λ q. forget ⨾ no_bytes q p xs;
+      } in
+      entailed (
+        choosing _ (xs, tt)
+          (mono (no_bytes whole p xs ⨾ any_smaller halves whole) itself
+            ⨾ share_then Φ _ _ (gives_back τ) (second _ ⨾ putting_off _ emp (entailed (first _)))))
+  open_all (m ∷ rest) τ p lasts = by do
+    begin [ "all", "alive" ]
+    have [ "all" ] [ "head", "tail" ] itself
+    have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
+    update [ "head", "alive" ] [ "head" ] (open_byte (halved τ) m p lasts)
+    update [ "tail", "spare" ] [ "tail" ] (open_all rest (halved τ) (next_element U8 p) lasts)
+    x ← obtain "head" itself
+    z ← obtain "tail" itself
+    let xs = with_first x.0 z.0
+    let Φ = λ (q : Share). bytes_at q p (suc (length rest)) xs
+    let both = gives_back (halved τ) ∗ gives_back (halved τ)
+    let rejoin : both ⊢ gives_back τ = putting_off both emp (
+        by do
+          begin [ "both", "_" ]
+          have [ "both" ] [ "a", "b" ] itself
+          update [ "a" ] [ "a" ] (entailed alone ▸ resuming emp)
+          update [ "b" ] [ "b" ] (entailed alone ▸ resuming emp)
+          finish [ "a", "b" ] (alive_join τ))
+    finish [ "head", "tail" ] (
+        choosing _ (xs, (x.2, z.1))
+          (common_share _ _ _ _
+            ⨾ share_of_same _ Φ both (λ q.
+              first_in q p (length rest) xs
+              ⨾ alone
+              ⨾ mono itself (assuming _ _ _ (drop_emp ⨾ first_out q p (length rest) xs)))
+            ⨾ alone
+            ⨾ share_then Φ both emp (gives_back τ) (first _ ⨾ rejoin)))
+
+  -- `resuming` gives the token back.
+  pub open_bytes : {κ : Lifetime} (τ : Token) (p : Pointer) (count : ℕ) (m : Model)
+      → τ.lifetime ⊑ κ
+      → shared_slice U8 κ p count m ∗ alive τ
+        ⇛ exists
+            λ (z : Share
+                × (xs : Bytes) × Spells (numbers_of m) xs
+                × (length (numbers_of m) ≡ count)).
+              let bytes = bytes_at z.0 p (length (numbers_of m)) z.1 in
+              bytes ∗ step_to (world emp) bytes (alive τ)
+  open_bytes τ p count m lasts = by do
+    begin [ "slice", "alive" ]
+    is ← obtain "slice" itself
+    update [ "slice", "alive" ] [ "bytes" ] (open_all (unlisted m) τ p lasts)
+    z ← obtain "bytes" itself
+    let same_length = length-map (unlisted m) number_of
+    q ← obtain "bytes" (
+        along (λ n. some_share (λ r. bytes_at r p n z.0) (gives_back τ)) (sym same_length)
+        ⨾ pick_share _ _)
+    finish [ "bytes" ] (
+        choosing _ (q, z.0, z.1, same_length ∙ is.0.1)
+          (mono itself (putting_off _ _ (entailed (applied _ ⨾ alone) ▸ resuming emp))))

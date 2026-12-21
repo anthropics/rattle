@@ -1,141 +1,229 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topology on the integers
+-- # Topology of irrational numbers
 --
--- The structure of a metric space on `ℤ` is introduced in this file, induced from `ℝ`.
+-- In this file we prove the following theorems:
+--
+-- * `IsGδ.set_of_pred-Irrational`, `Dense.irrational`, `Eventually.residual-Irrational`: irrational
+--   numbers form a dense Gδ set;
+--
+-- * `Irrational.Eventually-forall_le-dist-cast-div`,
+--   `Irrational.Eventually-forall_le-dist-cast-div_of_denom-le`: a sufficiently small neighborhood
+--   of an irrational number is disjoint with the set of rational numbers with bounded denominator.
+--
+-- We also provide `OrderTopology`, `NoMinOrder`, `NoMaxOrder`, and `DenselyOrdered`
+-- instances for `Subtype λ x. Irrationalᵖ x`.
+--
+-- ## Tags
+--
+-- irrational, residual
 
+from mathlib.Algebra.Arithmetic.Rat use ℚ
 use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Data.Int.Interval use Int-locally_finite_order
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Instances.Parts.Ring use
-    add_groups, basics, class_codes, integers, ordered_rings, real_field
-use mathlib.Logic.Pairwise.Pairwise
-use mathlib.Order.Bounds.Basic.BddAbove
-use mathlib.Order.Bounds.Basic.BddBelow
-from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-from mathlib.Order.Filter.Cofinite use cofinite
-from mathlib.Order.Filter.Defs use Filter-has_sup
-from mathlib.Order.Int.ConditionallyCompleteOrder use Int-conditionally_complete_linear_order
+use mathlib.Algebra.Field.Defs.Semifield
+use mathlib.Algebra.GroupWithZero.Units.Basic.CommGroupWithZero
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Rat use ℚ_coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Basic.Real.Basic use
+    Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-div_inv_monoid, Real-field,
+    Real-has_int_cast, Real-has_inv, Real-has_le, Real-has_lt, Real-has_mul, Real-has_nat_cast,
+    Real-has_one, Real-has_rat_cast, Real-has_sub, Real-is_ordered_add_monoid,
+    Real-is_strict_ordered_ring, Real-linear_order, Real-partial_order, Real-preorder,
+    Real-zero_le_one_class, ℝ
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Data.Subtype.Order use Subtype-has_lt
+from mathlib.Data.Rat.Encodable use Rat-encodable
+from mathlib.Logic.Encodable.Basic use Encodable-countable
+from mathlib.NumberTheory.Real.Irrational use Irrational, Irrationalᵖ, exists_Irrational_btwn
+use mathlib.Order.Basic.DenselyOrdered
+use mathlib.Order.Basic.Subtype
+from mathlib.Order.Max use NoMaxOrder, NoMinOrder
+use mathlib.Order.Max.NoMaxOrder
+use mathlib.Order.Max.NoMinOrder
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_monoid_with_one, CommRing-to_non_assoc_comm_ring,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
-    Ring-to_add_group_with_one, Ring-to_semiring, abs-pos, sub-ne-zero, zero-add, zero-lt-one, ℤ#,
-    ℤ↑, #◌, ∣◌∣, ⌈◌⌉, ⌊◌⌋
-from mathlib.Prelude.Base use dec, refl, ℤ, 𝟙, -◌, ◌+◌, ◌-◌, ◌∈ᵖ◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌
-from mathlib.Prelude.Basic use Pairwise, Set, ◌⁻¹'◌
-use mathlib.Topology.Compactness.Compact.Filter
-from mathlib.Topology.Defs.Induced use IsClosedEmbedding
-from mathlib.Topology.Instances.Discrete use OrderTopology-of_linear_locally_finite
-from mathlib.Topology.MetricSpace.Basic use Real-metric_space
-use mathlib.Topology.MetricSpace.Basic.IsUniformEmbedding
-use mathlib.Topology.MetricSpace.Basic.Metric
-use mathlib.Topology.MetricSpace.Bounded.IsOrderBornology
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.ProperSpace use ProperSpace
-use mathlib.Topology.MetricSpace.ProperSpace.ProperSpace
-from mathlib.Topology.MetricSpace.Pseudo.Defs use
-    Dist, Dist-dist, PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_uniform_space, Real-pseudo_metric_space, ball, closed_ball, dist
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Real
-from mathlib.Topology.Order.Basic use OrderTopology-to_order_closed_topology
-from mathlib.Topology.Order.Bornology use IsOrderBornology
-from mathlib.Topology.Order.Compact use
-    ConditionallyCompleteLinearOrder-to_compact_icc_space, cocompact-eq-at_bot-at_top
-from mathlib.Topology.Order.Defs use Int-discrete_topology, Int-topological_space
-from mathlib.Topology.UniformSpace.Basic use Int-uniform_space
-from mathlib.Topology.UniformSpace.Defs use IsUniformEmbedding, UniformSpace-to_topological_space
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use add-one-le_iff
-  pub from mathlib.Algebra.Order.Floor.Ring.Int use preimage-Icc, preimage-Ioo
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-le
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-one, cast-sub
-  pub from mathlib.Topology.UniformSpace.Basic.Int use uniform_space
+    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one,
+    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommRing-to_non_unital_comm_ring,
+    DivInvMonoid-to_div, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, GroupWithZero-to_monoid_with_zero,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
+    MonoidWithZero-to_mul_action_with_zero, MulZeroClass-to_zero, Nat-has_le, NegZeroClass-to_zero,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Real-floor_ring,
+    Ring-to_add_group_with_one, Ring-to_semiring, Semifield-to_division_semiring,
+    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionMonoid-to_sub_neg_zero_monoid, div-eq-inv-mul,
+    is_left_cancel_add_of_add_left_reflect_le, lt-add_iff_pos_right, sub-lt_self_iff, zero-lt-one,
+    ℕ↑, ℤ↑
+from mathlib.Prelude.Base use
+    El-coded, El-encodes, El-mere, Subtype, dec, enc, in_all, in_and, in_eq, in_ex, obtain, out_eq,
+    out_ex, out_false, sym, Π_coded, Π_encodes, Σ_coded, Ω_coded, ℕ, ℤ, ℤ_coded, ∀ᵖ, ∥∥₁_map,
+    ∥∥₁_mere, ⊥_encodes, ⊥_mere, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∉◌, ◌≤ᵖ◌,
+    ◌⬝◌
+from mathlib.Prelude.Basic use
+    DenselyOrdered, LinearOrder-to_partial_order, PartialOrder-to_preorder, Preorder-to_le, Set,
+    Set-has_inter, Set-has_membership, Subtype-preorder, not-lt, set_of
+from mathlib.Prelude.Topology use
+    Dense, Eventuallyᵖ, Int-topological_space, IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_separately_continuous_mul,
+    IsTopologicalRing-to_is_semitopological_ring, OrderTopology, PseudoMetricSpace-to_dist,
+    PseudoMetricSpace-to_uniform_space, Real-is_topological_ring, Real-order_topology,
+    Real-pseudo_metric_space, SeparatelyContinuousMul-to_continuous_smul, Subtype-topological_space,
+    UniformSpace-to_topological_space, ball, dist, dist_comm, ge-mem-nhds, induced-OrderTopology,
+    ∀ᶠ, 𝓝◌
+use mathlib.Topology.Bases.IsTopologicalBasis
+from mathlib.Topology.GDelta.Basic use IsGδ, residual, residual_of_Dense-Gδ
+use mathlib.Topology.Instances.Int.Int
+use mathlib.Topology.Instances.Real.Lemmas.Real
+use mathlib.Topology.Maps.Basic.IsClosedEmbedding
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.Order.T5 use OrderTopology-t5_space
+from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
+use std.Logic.Iff
+pub mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
+pub mod Irrational where
+  pub from mathlib.NumberTheory.Real.Irrational.Irrational use
+      add-nat_cast, inv_iff, mul-int_cast_iff, sub-nat_cast
+mod IsClosedMap where
+  pub from mathlib.Topology.Algebra.ConstMulAction.IsClosedMap use smul₀
+  pub from mathlib.Topology.Maps.Basic.IsClosedMap use IsClosed-range, comp
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.NumberTheory.Real.Irrational.Nat use not-Irrational
+mod Rat where
+  pub from mathlib.Algebra.Field.Defs.Rat use cast_def
+  pub from mathlib.Base.Rat.Rat use den, num
+  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-lt
 
 mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
+
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use range
+    pub from mathlib.Topology.Separation.GDelta.Set.Countable use IsGδ-compl
 
   pub mod Finite where
-    pub from mathlib.Order.Interval.Finset.Defs.Set.Finite use icc
-    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use le_nat
+    pub from mathlib.Order.Filter.Finite.Set.Finite use Eventually_all
 
-pub mod Int where
-  instance abbrev pub has_dist : Dist ℤ
-  has_dist = record { dist = λ x y. Dist-dist (ℤ↑ {R = ℝ} x) (ℤ↑ y) }
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-  pub dist-eq : (x y : ℤ) → dist x y ≡ ∣ ℤ↑ x - ℤ↑ y ∣
-  unfolding dist
-  dist-eq x y = refl
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-  pub dist-eq' : (m n : ℤ) → dist m n ≡ ℤ↑ (∣ m - n ∣)
-  dist-eq' m n = rw (dist-eq, cast-abs {R = ℝ} {a = m - n}, cast-sub {R = ℝ} m n)
+pub mod IsGδ where
+  pub set_of_pred-Irrational : IsGδ (set_of λ (x : ℝ). Irrationalᵖ x)
+  unfolding Irrationalᵖ
+  set_of_pred-Irrational = Set.Countable.IsGδ-compl (Set.Countable.range ℚ↑)
 
-  pub dist-cast_real : (x y : ℤ) → dist (ℤ↑ {R = ℝ} x) (ℤ↑ y) ≡ dist x y
-  unfolding dist
-  dist-cast_real x y = refl
+pub mod Dense where
+  pub irrational : Dense (set_of λ (x : ℝ). Irrationalᵖ x)
+  unfolding Set Set.Ioo Set.inter ◌∈ᵖ◌
+  irrational = (IsTopologicalBasis.Dense-iff Real.IsTopologicalBasis-Ioo_rat).1 λ o ho _.
+      obtain (Set.mem-i_union.0 ho) λ a h. obtain (Set.mem-i_union.0 h) λ b h.
+        obtain (Set.mem-i_union.0 h) λ l h.
+          obtain (exists_Irrational_btwn (Rat.cast-lt.1 l)) λ r hr.
+            rw (Set.mem-singleton_iff.0 h)
+              (Set.Nonempty.fold (∣ (r, in_and (in_and hr.1.0 hr.1.1) hr.0) ∣₁))
 
-  pub Pairwise-one-le-dist : Pairwise λ (m n : ℤ). 𝟙 ≤ᵖ dist m n
-  Pairwise-one-le-dist = Pairwise.fold λ m n hne.
-      let a : ℤ# 1 ≤ ∣ m - n ∣ =
-        rw (← zero-add (ℤ# 1)) (add-one-le_iff.1 (abs-pos.1 (sub-ne-zero.1 hne))) in
-      let b = (cast-le {R = ℝ} ⦃h = NeZero.char_zero_one⦄).1 a in
-      rw dist-eq (rw (cast-one {R = ℝ}, cast-abs {R = ℝ} {a = m - n}, cast-sub {R = ℝ}) at b)
+pub mod Eventually where
+  pub residual-Irrational : ∀ᶠ (residual ℝ) λ x. Irrationalᵖ x
+  unfolding Eventuallyᵖ
+  residual-Irrational = residual_of_Dense-Gδ IsGδ.set_of_pred-Irrational Dense.irrational
 
-  pub IsUniformEmbedding-coe_real : IsUniformEmbedding (ℤ↑ {R = ℝ})
-  unfolding dist
-  IsUniformEmbedding-coe_real =
-      Metric.IsUniformEmbedding-bot_of_Pairwise-le-dist (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-        Pairwise-one-le-dist
+pub mod Irrational where
+  instance pub order_topology_subtype_real : OrderTopology (Subtype λ (x : ℝ). Irrationalᵖ x)
+  unfolding Set Set.Ioo ◌<ᵖ◌ ◌∈ᵖ◌
+  order_topology_subtype_real =
+      induced-OrderTopology (λ a. a.0) (λ _ _. Iff.rfl)
+        λ x x' hlt.
+          obtain (exists_Irrational_btwn hlt) λ z (hz, (hxz, hzy)). ∣ ((z, hz), in_and hxz hzy) ∣₁
 
-  pub IsClosedEmbedding-coe_real : IsClosedEmbedding (ℤ↑ {R = ℝ})
-  unfolding dist
-  IsClosedEmbedding-coe_real =
-      Metric.IsClosedEmbedding-of_Pairwise-le-dist (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-        Pairwise-one-le-dist
+  instance pub no_max_order_subtype_real : NoMaxOrder (Subtype λ (x : ℝ). Irrationalᵖ x)
+  no_max_order_subtype_real =
+      let z : 𝟘 < ℕ↑ 1 = rw Nat.cast-one (zero-lt-one ⦃h = NeZero.char_zero_one⦄) in
+      NoMaxOrder.intro λ (x, hx). ∣ ((x + ℕ↑ 1, add-nat_cast hx 1),
+        Subtype.mk-lt-mk.1 (
+          (lt-add_iff_pos_right
+              ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
+                ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
+                  ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
+              x).1
+            z)) ∣₁
 
-  instance abbrev pub metric_space : MetricSpace ℤ
-  metric_space = record {
-    to_pseudo_metric_space =
-        record (IsUniformEmbedding.comap_metric_space ℤ↑
-          IsUniformEmbedding-coe_real).to_pseudo_metric_space { to_uniform_space = uniform_space };
-    eq_of_dist_eq_zero' =
-        (IsUniformEmbedding.comap_metric_space ℤ↑ IsUniformEmbedding-coe_real).eq_of_dist_eq_zero';
-  }
+  instance pub no_min_order_subtype_real : NoMinOrder (Subtype λ (x : ℝ). Irrationalᵖ x)
+  no_min_order_subtype_real =
+      let z : 𝟘 < ℕ↑ 1 = rw Nat.cast-one (zero-lt-one ⦃h = NeZero.char_zero_one⦄) in
+      NoMinOrder.intro λ (x, hx). ∣ ((x - ℕ↑ 1, sub-nat_cast hx 1),
+        Subtype.mk-lt-mk.1 (
+          (sub-lt_self_iff
+              ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
+                ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
+                  ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
+              x).1
+            z)) ∣₁
 
-  pub preimage-ball : (x : ℤ) (r : ℝ) → ℤ↑ {R = ℝ} ⁻¹' ball (ℤ↑ x) r ≡ ball x r
-  unfolding Set ball ◌∈ᵖ◌ dist
-  preimage-ball x r = refl
+  instance pub densely_ordered_subtype_real : DenselyOrdered (Subtype λ (x : ℝ). Irrationalᵖ x)
+  densely_ordered_subtype_real = DenselyOrdered.intro λ a b h.
+      ∥∥₁_map (exists_Irrational_btwn (Subtype.mk-lt-mk.0 h))
+        λ (z, (hz, (p, q))). ((z, hz), (Subtype.mk-lt-mk.1 p, Subtype.mk-lt-mk.1 q))
 
-  pub preimage-closed_ball : (x : ℤ) (r : ℝ) → ℤ↑ {R = ℝ} ⁻¹' closed_ball (ℤ↑ x) r ≡ closed_ball x r
-  unfolding Set closed_ball ◌∈ᵖ◌ dist
-  preimage-closed_ball x r = refl
+  pub Eventually-forall_le-dist-cast-div : {x : ℝ} (hx : Irrational x) (n : ℕ)
+      → ∀ᶠ (𝓝 𝟘) λ (ε : ℝ). ∀ᵖ λ (m : ℤ). ε ≤ᵖ dist x (ℤ↑ m / ℕ↑ n)
+  unfolding Set Set.range ball ◌∈ᵖ◌ ◌≤ᵖ◌
+  Eventually-forall_le-dist-cast-div {x} hx n =
+      let B : x ∉ Set.range {α = ℝ} λ (m : ℤ). ℕ↑ n ⁻¹ * ℤ↑ m = λ a. obtain (out_ex a) λ _ h.
+        Nat.not-Irrational n (simp (mul-int_cast_iff, inv_iff) at (rw (← out_eq h) at hx)).1 in
+      obtain
+        (Metric.mem-nhds_iff.0 (
+          IsOpen.mem-nhds
+            (IsClosedMap.IsClosed-range (
+              IsClosedMap.comp (IsClosedMap.smul₀ (ℕ↑ {R = ℝ} n ⁻¹))
+                (IsClosedEmbedding.is_closed_map Int.IsClosedEmbedding-coe_real))).is_open_compl'
+            (dec (enc B))))
+        λ e (q, s). Eventually.mono (ge-mem-nhds q) λ d k. in_all λ m. (not-lt {b = d}).0 λ l.
+          out_false (
+            Set.Subset.unfold s _ (
+              Set.Subset.unfold (Metric.ball-subset-ball {x = x} {ε₁ = d} (dec k)) (ℤ↑ m / ℕ↑ n)
+                (dec (rw (dist_comm x _) at l)))
+            ⬝ in_ex m (
+                in_eq (sym (
+                  div-eq-inv-mul
+                    ⦃mα = CommGroupWithZero.to_division_comm_monoid
+                      ⦃gG₀ = Semifield.to_comm_group_with_zero⦄⦄
+                    _ _))))
 
-  pub ball-eq-Ioo : (x : ℤ) (r : ℝ) → ball x r ≡ Set.Ioo ⌊ ℤ↑ x - r ⌋ ⌈ ℤ↑ x + r ⌉
-  ball-eq-Ioo x r = rw (← preimage-ball x r, Real.ball-eq-Ioo (ℤ↑ x) r) preimage-Ioo
+  pub Eventually-forall_le-dist-cast-div_of_denom-le : {x : ℝ} (hx : Irrational x) (n : ℕ)
+      → ∀ᶠ (𝓝 𝟘) λ (ε : ℝ). ∀ᵖ λ (k : ℕ). k ≤ᵖ n →ᵖ ∀ᵖ λ (m : ℤ). ε ≤ᵖ dist x (ℤ↑ m / ℕ↑ k)
+  unfolding Set ◌∈ᵖ◌
+  Eventually-forall_le-dist-cast-div_of_denom-le hx n =
+      (Set.Finite.Eventually_all (Set.Finite.le_nat n)).1
+        λ k _. Eventually-forall_le-dist-cast-div hx k
 
-  pub closed_ball-eq-Icc : (x : ℤ) (r : ℝ) → closed_ball x r ≡ Set.Icc ⌈ ℤ↑ x - r ⌉ ⌊ ℤ↑ x + r ⌋
-  closed_ball-eq-Icc x r =
-      rw (← preimage-closed_ball x r, Real.closed_ball-eq-Icc, preimage-Icc {R = ℝ})
+  pub Eventually-forall_le-dist-cast-Rat_of_den-le : {x : ℝ} (hx : Irrational x) (n : ℕ)
+      → ∀ᶠ (𝓝 𝟘) λ (ε : ℝ). ∀ᵖ λ (r : ℚ). Rat.den r ≤ᵖ n →ᵖ ε ≤ᵖ dist x (ℚ↑ r)
+  Eventually-forall_le-dist-cast-Rat_of_den-le hx n =
+      Eventually.mono (Eventually-forall_le-dist-cast-div_of_denom-le hx n)
+        λ ε H. in_all λ r. in_all λ hr. rw (Rat.cast_def {K = ℝ} r) (H ⬝ Rat.den r ⬝ hr ⬝ Rat.num r)
 
-  instance pub proper_space : ProperSpace ℤ
-  proper_space = ProperSpace.mk (dec
-        (in_all₂ λ x r. rw (closed_ball-eq-Icc x r) (Set.Finite.is_compact (Set.Finite.icc _ _))))
-
-  instance pub is_order_bornology : IsOrderBornology ℤ
-  is_order_bornology =
-      IsOrderBornology.of_is_compact_icc (# 0) (λ r. rw (closed_ball-eq-Icc (# 0) r) BddBelow.icc)
-        λ r. rw (closed_ball-eq-Icc (# 0) r) BddAbove.icc
-
-  pub cofinite-eq : cofinite {α = ℤ} ≡ at_bot ⊔ at_top
-  cofinite-eq = rw (← Filter.cocompact-eq-cofinite ℤ, cocompact-eq-at_bot-at_top)
-
-pub from Int use
-    has_dist as Int-has_dist, metric_space as Int-metric_space, proper_space as Int-proper_space,
-    is_order_bornology as Int-is_order_bornology
-
--- ── rulesets
-pub ruleset simps = (Int.cofinite-eq, Int.dist-cast_real)
+pub from Irrational use
+    order_topology_subtype_real as Irrational-order_topology_subtype_real,
+    no_max_order_subtype_real as Irrational-no_max_order_subtype_real,
+    no_min_order_subtype_real as Irrational-no_min_order_subtype_real,
+    densely_ordered_subtype_real as Irrational-densely_ordered_subtype_real

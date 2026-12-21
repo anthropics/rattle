@@ -1,62 +1,48 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two literals give up the layers that they share in one step (matches §7.12). The term unfolds to the single steps, so an instance
--- that turns a side into a literal changes no function.
-from Prim.Native.Nat use ℕ, suc
-from Prim.Native.Char use Char
-from Prim.Native.String use String
+-- The `nat` extension's module has the numbers, operations and types of `std.Nat`.
+-- `min` and `max` are native: the extension
+-- answers at numerals, and the three clauses of each are lemmas for anything else. `pred` peels one layer.
+use Prim.Native.Nat.max
+use Prim.Native.Nat.min
+from Prim.Native.Nat use ℕ, zero, suc, one, two, three, pred, min, max, ◌*◌, ◌<◌, ◌∣◌, Fin, zero-le, suc-le-suc
 
-data T : ℕ → Type 0 where
-  six : T 6
-  any : (n : ℕ) → T n
+abbrev names : Id ℕ (suc three) 4
+names = refl
 
--- `six` is refuted layer by layer: the other side is no literal
-abbrev general : (j : ℕ) → T (suc (suc (suc (suc (suc (suc (suc j))))))) → ℕ
-general j (any n) = n
+abbrev smaller : Id ℕ (min 123456789012345678901234567890 98765432109876543210) 98765432109876543210
+smaller = refl
 
--- and here in one step
-abbrev at-ten : T 10 → ℕ
-at-ten (any n) = n
+abbrev larger : Id ℕ (max 123456789012345678901234567890 98765432109876543210) 123456789012345678901234567890
+larger = refl
 
-one-function : (x : T 10) → Id ℕ (general 3 x) (at-ten x)
-one-function x = refl
+abbrev before : Id ℕ (pred 123456789012345678901234567890) 123456789012345678901234567889
+before = refl
 
--- a goal that names the matched value, at equal literals
-data P : T 6 → Type 0 where
-  p : (x : T 6) → P x
+abbrev before-zero : Id ℕ (pred 0) 0
+before-zero = refl
 
-abbrev names-it : (x : T 6) → P x
-names-it six = p six
-names-it (any n) = p (any n)
+-- the clauses, at variables
+abbrev min-zero : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min zero m | i = 1 ↦ zero ]
+min-zero m = min.zero m
 
-computes : Id (P six) (names-it six) (p six)
-computes = refl
+abbrev max-zero : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ max zero m | i = 1 ↦ m ]
+max-zero m = max.zero m
 
--- a local match
-local : T 6 → ℕ
-local x = elim x [ six ↦ 1 | any n ↦ n ]
+abbrev min-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min (suc n) (suc m) | i = 1 ↦ suc (min n m) ]
+min-suc n m = min.suc-suc n m
 
--- a goal in a larger universe
-large : T 6 → Type 0
-large six = ℕ
-large (any n) = T n
+abbrev max-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ max (suc n) (suc m) | i = 1 ↦ suc (max n m) ]
+max-suc n m = max.suc-suc n m
 
-data Op : String → Type 0 where
-  add : Op "add"
-  adc : Op "adc"
-  mov : Op "mov"
-  movzx : Op "movzx"
+-- a numeral beside a variable: the lemma meets the numeral as the constructor term that it abbreviates
+abbrev min-two : (m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ min 2 (suc (suc m)) | i = 1 ↦ suc (min 1 (suc m)) ]
+min-two m = min.suc-suc 1 (suc m)
 
-abbrev width : Op "movzx" → ℕ
-width movzx = 8
+-- divisibility and the numbers below a bound
+abbrev three-divides : 3 ∣ 369369369369369369369
+three-divides = ∣ (123123123123123123123, λ i. 369369369369369369369) ∣₁
 
-width-computes : Id ℕ (width movzx) 8
-width-computes = refl
-
-data Letter : Char → Type 0 where
-  a : Letter "a"
-  b : Letter "b"
-
-abbrev second : Letter "b" → ℕ
-second b = 2
+abbrev below : Fin 2
+below = (1, suc-le-suc (suc-le-suc zero-le))

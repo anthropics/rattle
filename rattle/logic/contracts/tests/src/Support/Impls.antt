@@ -1,186 +1,219 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Linking a test's impls of `Send` and `Sync`.
+-- Showing that a call doesn't return, by a finite run after which nobody has to move.
 
-mod Impls {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Crate {𝓁} use Crate, Exports
-from RattleContracts.Main {𝓁} use Executable, interface_for, program_for
-from RattleContracts.Proofs.Exports {𝓁} use ToProve
-from RattleContracts.Proofs.Marking {𝓁} use
-    EachFits, RuleFits, as_linked, data_earns, each_linked, fn_pointer_earns, linked_marks,
-    mut_earns, ref_earns, rule_fits, scalar_earns
-from RattleContracts.Theorem {𝓁} use Linkable, Seeing, SeesEach, crate_theorem, using_only
-from RattleLanguage.Types use Declarations
-from RattleOwnership.Builtin {𝓁} use data_type, mut_type, ref_type, scalar_type
-from RattleOwnership.Formula {𝓁} use Definition, Interface
-from RattleOwnership.Marking {𝓁} use IsEarned, Rule, Rules, mark_by, rule_for, to_right, unfixing
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Needs use Mark
-from RattleOwnership.Setting {𝓁} use IsMarked, Setting, the_base
-from RattleOwnership.Stored.Meaning {𝓁} use or_no_type
-from RattleSpecs.Ambient {𝓁} use Globals, HasGlobals
-from RattleSpecs.Marking {𝓁} use always, if_part_is_sync, like_part
-from RattleSpecs.Objects {𝓁} use fn_pointer_type
-from RattleSpecs.Runtime {𝓁} use HasRuntime
-from RattleTypes.Marking {𝓁} use FollowsEach
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use Lift
-from std.Option use Option, some
-from std.Path use refl, subst, sym, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from RattleContractsTests.Support.Stalling use next_call
+from RattleContractsTests.Support.Turns use
+    Continuing, RunsOn, at_top, beginning, begins_there, both_true, is_done, is_fair_and_quiet,
+    is_stuck, one_earlier, stays_stuck, step_before
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use mover
+from RattleMachine.Machine use
+    Starts, State, Step, Steps, first_step, halted, is_asleep, no_steps, pauses, running, schedules
+from RattleMachine.Proofs.Fairness use as_run
+from RattleMachine.Thread use Caller, Thread, at_node
+from RattleMachine.World use World
+from RattleMachineTests.Deadlock use Point, Turns, at_script, state_at
+from RattleMachineTests.Run use
+    ScriptThread, advance, by_cases, first_memory, live, thread_of, thread_present
+from RattleMachineTests.Script use no_scripts
+from RattleMemory.Memory use ThreadId
+from RattleSep.Conclusion use CallReturns, may_hang, thread_in
+from RattleTrees.Tree use op
+from RattleTriples.Outside use Outside
+from native.Bool use ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inr
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- One type's impls, with their proof.
-pub record Earned : Type (𝓁 + 1) where
-  pub id : ℕ
-  pub definition : Declarations → Name → Definition
-  pub rule : Rule
-  pub relied_on : Rules
-  pub proof : (D : Declarations) → IsEarned relied_on (definition D) rule
+abbrev pub depth_of : Option Thread → ℕ
+depth_of (some (at_node _ callers)) = length callers
+depth_of none = 0
 
-abbrev pub earned :
-    (id : ℕ) (definition : Declarations → Name → Definition) (rule : Rule) (relied_on : Rules)
-    → ((D : Declarations) → IsEarned relied_on (definition D) rule)
-    → Earned
-earned id definition rule relied_on proof = record {
-  id = id;
-  definition = definition;
-  rule = rule;
-  relied_on = relied_on;
-  proof = proof;
-}
+mod _ (program : Program) (outside : Outside) (caller : ThreadId) where
+  abbrev pub is_below : (depth : ℕ) → State → Bool
+  is_below depth state = ltb depth (depth_of (thread_in state caller))
 
-abbrev pub rules_of : List Earned → Rules
-rules_of [] = []
-rules_of (first ∷ rest) = (first.id, first.rule) ∷ rules_of rest
+  abbrev pub StaysBelow : (depth : ℕ) → State → Type 0
+  StaysBelow depth state =
+      (it : RunsOn program outside state) × ((k : ℕ)
+        → is_below depth ((as_run it.run).state k) ≡ true)
 
-abbrev pub built_in : List Earned
-built_in = [ earned 0 (λ _. scalar_type) always [] λ _. scalar_earns,
-    earned 1 (λ _. mut_type) (like_part [ to_right, unfixing ]) [] λ _. mut_earns,
-    earned 2 (λ _. ref_type) (if_part_is_sync [ to_right ]) [] λ _. ref_earns,
-    earned 3 (λ D. data_type ⦃D = D⦄) (like_part [ to_right ]) [] λ D. data_earns ⦃D = D⦄,
-    earned 10 (λ _. fn_pointer_type) always [ (10, always) ] λ _. fn_pointer_earns ]
+  abbrev pub Checked : (depth : ℕ) → Point program → Type 0
+  Checked depth point = (ok : Bool) × (ok ≡ true → StaysBelow depth (state_at program point))
 
--- These, and the built-in types'.
-abbrev pub rules_with : List Earned → Rules
-rules_with more = rules_of (built_in ++ more)
+  mod _ (depth : ℕ) where
+    pub at_rest : (point : Point program)
+        → (is_below depth (state_at program point) && is_stuck program outside point) ≡ true
+        → StaysBelow depth (state_at program point)
+    at_rest point ok =
+        let (below, stuck) =
+          both_true (is_below depth (state_at program point)) (is_stuck program outside point) ok in
+        let it = stays_stuck program outside point stuck in
+        (it.0, λ k. ap (is_below depth) (it.1 k) ∙ below)
 
-abbrev pub with_impls : List Earned → Executable → Executable
-with_impls more e = record e { rules = some (rules_with more) }
+    pub below_before : (threads : List Thread) (w : World) (after : State)
+        → Step program (running threads w) after
+        → is_below depth (running threads w) ≡ true
+        → StaysBelow depth after
+        → StaysBelow depth (running threads w)
+    below_before threads w after step below it =
+        (one_earlier program outside threads w after step it.0,
+          elim [ zero ↦ below | suc k ↦ it.1 k ])
 
--- For a program that the heap's crates will join.
-abbrev pub with_own_impls : List Earned → Executable → Executable
-with_own_impls own e = record e { rules = some (rules_of own) }
+    -- The thread runs until it sleeps or may hang.
+    abbrev pub until_at_rest :
+        (me fuel : ℕ) (afterwards : (point : Point program) → Checked depth point)
+        (point : Point program)
+        → Checked depth point
+    until_at_rest me (suc fuel) afterwards (live threads w) =
+        let here = λ (_ : Unit {0}). afterwards (live threads w) in
+        let by_thread : (found : Option ScriptThread)
+            → get_elem? threads me ≡ found
+            → Checked depth (live threads w) =
+          elim [
+            | none ↦ λ _. here tt
+            | some it ↦ λ present.
+                by_cases (is_asleep w me) (λ _. here tt)
+                  λ awake.
+                    by_cases (may_hang outside (at_script it)) (λ _. here tt)
+                      λ _. elim (advance program (no_scripts program) threads w me 0 it.0 it.1) [
+                        | some (next, proof) ↦
+                            let below = is_below depth (state_at program (live threads w)) in
+                            let rest = until_at_rest me fuel afterwards next in
+                            (below && rest.0,
+                              λ ok.
+                                let parts = both_true below rest.0 ok in
+                                below_before _ w _
+                                  (schedules _ w me (thread_of it)
+                                    (thread_present threads me it present) (awake tt) (proof tt))
+                                  parts.0 (rest.1 parts.1))
+                        | none ↦ here tt
+                      ]
+          ] in
+        by_thread (get_elem? threads me) refl
+    until_at_rest _ _ afterwards point = afterwards point
 
-abbrev pub marks_with : List Earned → Name → Mark
-marks_with more = mark_by (rule_for (rules_with more))
+    abbrev pub all_at_rest : Turns → (point : Point program) → Checked depth point
+    all_at_rest [] point =
+        (is_below depth (state_at program point) && is_stuck program outside point, at_rest point)
+    all_at_rest (turn ∷ rest) point = until_at_rest turn.0 turn.1 (all_at_rest rest) point
 
-mod _ (rules : ℕ → Rule) (it : Interface) (D : Declarations) where
-  abbrev pub Entries : List Earned → Type (𝓁 + 1)
-  Entries [] = Unit {𝓁 + 1}
-  Entries (_ ∷ rest) = Option (Name → Definition) × Rules × Entries rest
+  pub record Unreturned (i : Invocation) (state : State) : Type 0 where
+    pub it : RunsOn program outside state
+    pub since : ℕ
+    pub next : Caller
+    pub callers : List Caller
+    pub called : mover (it.run.step since) ≡ some (caller, at_node (op (inr i) next) callers)
+    pub stays : (k : ℕ) → since < k → is_below (length callers) ((as_run it.run).state k) ≡ true
 
-  abbrev pub in_the_program : (all : List Earned) → Entries all
-  in_the_program [] = tt
-  in_the_program (first ∷ rest) =
-      (it.types first.id, as_linked rules first.relied_on, in_the_program rest)
-
-  abbrev pub as_proved : (all : List Earned) → Entries all
-  as_proved [] = tt
-  as_proved (first ∷ rest) = (some (first.definition D), first.relied_on, as_proved rest)
-
-  each_fits :
-      (all : List Earned) → in_the_program all ≡ as_proved all → EachFits rules it (rules_of all)
-  each_fits [] _ = tt
-  each_fits (first ∷ rest) same =
-      (subst (λ found. RuleFits rules (λ a. or_no_type a found) first.rule) (sym λ i. (same i).0)
-          (rule_fits rules first.relied_on (first.definition D) first.rule (λ i. (same i).1)
-            (first.proof D)),
-        each_fits rest λ i. (same i).2)
-
--- The program has those types, and no two rules for one. `(refl, refl)` proves it.
-abbrev pub HasImpls : Executable → List Earned → Type (𝓁 + 1)
-HasImpls e more =
-    let rules = rule_for (rules_with more) in
-    let D = (program_for e).declarations in
-    (in_the_program rules (interface_for e) D (built_in ++ more)
-      ≡ as_proved rules (interface_for e) D (built_in ++ more))
-    × (as_linked rules (rules_with more) ≡ rules_with more)
-
--- Some of a program's rules. The first equation is `refl`.
-pub some_followed : {mark : Name → Mark} (more : List Earned) (rules : Rules)
-    → as_linked (rule_for (rules_with more)) rules ≡ rules
-    → marks_with more ≡ mark
-    → FollowsEach mark rules
-some_followed more rules among is =
-    subst (λ (mark : Name → Mark). FollowsEach mark rules) is
-      (subst (FollowsEach (marks_with more)) among (each_linked (rule_for (rules_with more)) rules))
-
-mod _ (e : Executable) (more : List Earned) (has : HasImpls e more) where
-  pub are_marked : IsMarked (interface_for e) (marks_with more)
-  are_marked = linked_marks (interface_for e) (rules_with more) (
-      each_fits (rule_for (rules_with more)) (interface_for e) (program_for e).declarations
-        (built_in ++ more) has.0)
-
-  pub are_followed :
-      {mark : Name → Mark} → marks_with more ≡ mark → FollowsEach mark (rules_with more)
-  are_followed is =
-      subst (λ (mark : Name → Mark). FollowsEach mark (rules_with more)) is
-        (subst (FollowsEach (marks_with more)) has.1
-          (each_linked (rule_for (rules_with more)) (rules_with more)))
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {c : Crate} {uses : List Exports} where
-  -- A crate that is proved in any program with these rules, on any target that supports it.
-  pub apart_following : (rules : Rules)
-      → FollowsEach S.mark rules
-      → (Supports : Declarations → Type 0) → Supports S.declarations
-      → SeesEach uses
-      → ((R : Resources) (S : Setting ⦃R = R⦄)
-          → HasRuntime ⦃R = R⦄ ⦃S = S⦄
-          → FollowsEach S.mark rules
-          → Supports S.declarations
-          → Seeing ⦃R = R⦄ ⦃S = S⦄ uses (ToProve ⦃R = R⦄ ⦃S = S⦄ c))
-      → Linkable c
-  apart_following rules each Supports met sees proof runtime =
-      let assumptions = record (using_only uses) {
-        Requires = λ D _ _ _. Lift {0, 𝓁 + 1} (Supports D);
-        marks = some S.mark;
-      } in
+  pub calling :
+      (i : Invocation) (threads : List Thread) (w : World) (thread : Thread) (after : State)
+      (step : Step program (running threads w) after)
+      → mover step ≡ some (caller, thread)
+      → next_call thread ≡ some i
+      → StaysBelow (depth_of (some thread)) after
+      → Unreturned i (running threads w)
+  calling i threads w (at_node (op (inr j) next) callers) _ step moved is below =
+      let first =
+        subst
+          (λ state.
+            (it : Step program (running threads w) state) × (mover it
+              ≡ some (caller, at_node (op (inr i) next) callers)))
+          below.0.starts (step,
+            moved ∙ λ k.
+              some (caller, at_node (op (inr (some-injective j i is k)) next) callers)) in
       record {
-        assumptions = assumptions;
-        theorem = crate_theorem c assumptions λ resources setting given has.
-            proof resources setting given
-              (subst (λ (mark : Name → Mark). FollowsEach mark rules) has.1.0 each) has.0.lower;
-        runtime = runtime;
-        met = (record { lower = met }, (refl, tt));
-        sees = sees;
-        relied_on = tt;
+        it = step_before program outside threads w below.0 first.0;
+        since = 0;
+        next = next;
+        callers = callers;
+        called = first.1;
+        stays = elim [ zero ↦ λ late. absurd omega | suc k ↦ λ _. below.1 k ];
       }
+  calling i _ _ _ _ _ _ is _ = absurd (none-ne-some i is)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {c : Crate} {uses : List Exports} where
-  -- The same for one that asks any fact of the marks, and something of the program's globals.
-  pub apart_knowing : (Holds : (Name → Mark) → Type 0)
-      → Holds S.mark
-      → (Requires : Declarations → Globals → Type (𝓁 + 1)) (G : HasGlobals)
-      → Requires S.declarations G.globals
-      → SeesEach uses
-      → ((R : Resources) (S : Setting ⦃R = R⦄) (runtime : HasRuntime ⦃R = R⦄ ⦃S = S⦄)
-          → Holds S.mark
-          → Requires S.declarations runtime.globals.globals
-          → Seeing ⦃R = R⦄ ⦃S = S⦄ uses (ToProve ⦃R = R⦄ ⦃S = S⦄ c))
-      → Linkable c
-  apart_knowing Holds holds Requires G met sees proof runtime =
-      let assumptions = record (using_only uses) {
-        Requires = λ D globals _ _. Requires D globals;
-        marks = some S.mark;
-      } in
-      record {
-        assumptions = assumptions;
-        theorem = crate_theorem c assumptions λ resources setting given has.
-            proof resources setting given (subst Holds has.1.0 holds) has.0;
-        runtime = record runtime { globals = G };
-        met = (met, (refl, tt));
-        sees = sees;
-        relied_on = tt;
-      }
+  -- The call that `caller` makes next, if these turns leave everyone at rest with it unreturned.
+  abbrev pub stuck_call :
+      Turns
+      → (point : Point program)
+      → (found : Option Invocation) × ((i : Invocation)
+          → found ≡ some i
+          → Unreturned i (state_at program point))
+  stuck_call turns (live threads w) =
+      let Result =
+        (found : Option Invocation) × ((i : Invocation)
+          → found ≡ some i
+          → Unreturned i (state_at program (live threads w))) in
+      let nothing : Result = (none, λ i never. absurd (none-ne-some i never)) in
+      let by_thread : (found : Option ScriptThread) → get_elem? threads caller ≡ found → Result =
+        elim [
+          | none ↦ λ _. nothing
+          | some it ↦ λ present.
+              by_cases (is_asleep w caller) (λ _. nothing)
+                λ awake. elim (advance program (no_scripts program) threads w caller 0 it.0 it.1) [
+                  | some (next, proof) ↦
+                      let rest = all_at_rest (depth_of (some (thread_of it))) turns next in
+                      by_cases rest.0
+                        (λ ok. (next_call (at_script it),
+                          λ i is.
+                            calling i _ w (thread_of it) _
+                              (schedules _ w caller (thread_of it)
+                                (thread_present threads caller it present) (awake tt) (proof tt))
+                              refl (ap next_call (sym (at_top it)) ∙ is) (rest.1 (ok tt))))
+                        λ _. nothing
+                  | none ↦ nothing
+                ]
+        ] in
+      by_thread (get_elem? threads caller) refl
+  stuck_call _ _ = (none, λ i never. absurd (none-ne-some i never))
+
+  mod _ (i : Invocation) where
+    still_unreturned : {a b : State} → Steps program a b → Unreturned i b → Unreturned i a
+    still_unreturned (no_steps _) it = it
+    still_unreturned (first_step {a = halted _ _} (pauses _) rest) it = still_unreturned rest it
+    still_unreturned (first_step {a = running threads w} step rest) it =
+        let later = still_unreturned rest it in
+        record {
+          it = one_earlier program outside threads w _ step later.it;
+          since = suc later.since;
+          next = later.next;
+          callers = later.callers;
+          called = later.called;
+          stays = elim [ zero ↦ λ late. absurd omega | suc k ↦ λ late. later.stays k omega ];
+        }
+
+    refutes : {state : State} → Unreturned i state → ¬ (CallReturns program outside i state)
+    refutes u returns =
+        returns (is_fair_and_quiet program outside u.it) caller u.since u.next u.callers u.called
+          λ k v late back.
+            let below =
+              sym (ap (λ found. ltb (length u.callers) (depth_of found)) back) ∙ u.stays k late in
+            grind only below
+
+  mod _ (main : Invocation) (before : Continuing program) (after : Turns) where
+    abbrev pub finds_stuck_call : Option Invocation
+    finds_stuck_call =
+        cond (is_done (first_memory program (no_scripts program)))
+          (stuck_call after (before (beginning program main)).0).0 none
+
+    pub stays_inside : (i : Invocation)
+        → finds_stuck_call ≡ some i
+        → ¬ (
+            (initial : State) → Starts program main initial → CallReturns program outside i initial)
+    stays_inside i found returns =
+        let later = before (beginning program main) in
+        let it = stuck_call after later.0 in
+        by_cases (is_done (first_memory program (no_scripts program)))
+          (λ loads.
+            refutes i
+              (still_unreturned i (later.1 tt)
+                (it.1 i (ap (λ b. cond b it.0 none) (sym (loads tt)) ∙ found)))
+              (returns _ (begins_there program main (loads tt))))
+          λ fails. none-ne-some i (ap (λ b. cond b it.0 none) (sym (fails tt)) ∙ found)

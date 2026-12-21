@@ -1,202 +1,313 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
--- Delivery with CR4.FRED set. Every event goes to one of two entry points, for user and for
--- kernel code, and the frame says which event it was. SDM 3A 8.3.
+-- What every mode of delivery shares: the table entry that names a handler, and the frame saved
+-- for it.
+use X86.Base.Address.{Loc}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+use X86.Base.Size.{Size, Size32Up}
 use X86.Base.Table
-use X86.Config.Choice.{Choice}
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
+use X86.Config.Choice.Choice.{
+  debugTrapsInexact, doubleFaultFrameFree, faultClearsRf, fetchBitNeedsNxe, framePushedInOrder,
+  gateRightsFree, gdFaultClearsRf, shadowFrameFirst, trapResumeFlagFree,
+}
 use X86.Config.Quirk.{Quirk}
-use X86.Delivery.EventKind
-use X86.Delivery.EventKind.{
-  EventKind, Interrupt-faultCode, Interrupt-isDoubleFault, Interrupt-kind, Interrupt-setsExt,
-  eqEventKind,
-}
-use X86.Delivery.Gate.{
-  Delivery-errorCode, Delivery-savedFrame, Delivery-writeWords, ReturnFrame-interrupted,
-}
+use X86.Delivery.EventKind.{Interrupt-setsExt}
 use X86.Init.{
-  Bool, List, Option, [], addNat, eqBits, false, none, some, subBits, true, !◌, if◌then◌else◌, ~~~◌,
-  ◌!=◌, ◌#◌, ◌&&&◌, ◌&&◌, ◌+++◌, ◌-◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
+  Bool, List, Nat, Option, [], addBits, addNat, divNat, eqBits, false, mulNat, none, some, true, !◌,
+  if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌*◌, ◌+◌, ◌/◌, ◌==◌, ◌>>>◌, ◌|||◌, ◌||◌, ◌∷◌,
 }
-use X86.Sem.Breakpoint.{currentHits, resetDue}
-use X86.Sem.ControlFlow.{addSsp, setSsp, setTracker}
-use X86.Sem.Fault.{stuckUnless}
-use X86.Sem.Registers.{gpr, setGpr, setRflags}
-use X86.Sem.SegmentLoad.{setCode, setSegment, swapGs}
-use X86.Sem.Segmentation
+use X86.Sem.Access.{linearAligned, locateLinear, storeFrame}
+use X86.Sem.ControlFlow.{setTracker}
+use X86.Sem.Fault.{stuckIf}
+use X86.Sem.Physical
+use X86.Sem.Physical.{MoveSource}
+use X86.Sem.Registers.{setSystemFlags}
 use X86.Sem.Sem.{
-  Sem, anyBool, cpu, modifyRegs, onFault, persist, pure, quirk, raise, raiseIf, regs, startRegs,
-  usually, when, ◌>>=◌, ◌>>◌,
+  Sem, anyBits, anyBool, anyOf, lift, modifyRegs, onFault, par, pure, quirk, raise, raiseIf, regs,
+  scratch, shows, showsIf, startRegs, usuallyIf, ◌>>=◌, ◌>>◌,
 }
-use X86.Sem.ShadowFrame.{pushShadowFrame, saveUserSsp}
+use X86.Sem.ShadowFrame.{enterShadow}
+use X86.Sem.Stack.{checkTarget, pushTo, stackOffset}
 use X86.State.Cet.{Tracker}
-use X86.State.Debug.{Dr6-ofBits}
-use X86.State.Fred
-use X86.State.Fred.{Fred, StackLevel}
+use X86.State.Control.{Flags-toBits, SystemFlags-toBits}
+use X86.State.Descriptor
+use X86.State.Descriptor.{Descriptor}
 use X86.State.Interrupt.{
-  DebugCause, DebugCause-record, ErrorIndex, Exception-withExternal, Interrupt, SoftwareKind,
-  exceptionClass as Interrupt-exceptionClass, isNmi as Interrupt-isNmi, vector as Interrupt-vector,
+  ControlFault-toBits, ErrorCode, ErrorCode-toBits, Exception, Exception-withExternal, Interrupt,
+  isSoftware as Interrupt-isSoftware,
 }
-use X86.State.Interrupt.Exception.{debug, generalProtection, pageFault, stackFault, xfd}
-use X86.State.Mode.{Regs-awaitsEndbranch, Regs-in64BitMode, Regs-inUserMode, Regs-shadowActive}
-use X86.State.Regs.{Gpr, InterruptShadow, Regs, Seg, eqInterruptShadow}
+use X86.State.Interrupt.DebugCause.{memory, registerAccess, taskSwitch}
+use X86.State.Interrupt.Exception.{
+  alignmentCheck, boundRange, controlProtection, debug, deviceNotAvailable, divideError,
+  doubleFault, generalProtection, invalidOpcode, invalidTss, pageFault, segmentNotPresent,
+  simdError, stackFault, virtualization, x87Error, xfd,
+}
+use X86.State.Interrupt.Interrupt.{exception, injected, nmi, software}
+use X86.State.Mode.{Regs-addressWidth, Regs-in64BitMode, Regs-inUserMode, Regs-shadowActive}
+use X86.State.Regs.{Gpr, Regs, Seg}
 use X86.State.Segment
-use X86.State.Segment.{Selector-plus, Selector-toBits, ring0}
-use X86.State.Translation.{Privilege}
+use X86.State.Segment.{Segment, Selector, Selector-ofBits, Selector-toBits, ring3}
+use X86.State.Translation.{
+  Access, Access-isFetch, Access-isShadow, Access-isUser, Access-stores, PageFaultCause, Privilege,
+  eqPageFaultCause, eqPrivilege,
+}
+use X86.State.Translation.AccessKind.{write}
+use X86.State.Translation.PageFaultCause.{notEnclave, notPresent, protectionKey, reservedBit}
+use X86.State.Translation.Privilege.{implicit, supervisor, user}
+use X86.State.Uintr
 use X86.Std.BitVec
 use X86.Std.List
 use X86.Std.Option
 
-unfoldable pub setFred : (f : Fred → Fred) (r : Regs) → Regs
-setFred f r = record r { fred = f r.fred }
+-- An interrupt or trap gate: the IDT entry of a handler.
+pub record Gate : Type 0 where
+  pub selector : Selector
+  pub target : Bits 64
+  -- A trap gate leaves the interrupt flag as it was.
+  pub isTrap : Bool
+  -- A dedicated stack from 1 to 7, only in long mode, or 0 for the usual one.
+  pub stack : Bits 3
 
-unfoldable pub Regs-fredSsp : (r : Regs) (level : StackLevel) → Bits 64
-Regs-fredSsp r level =
-    let own : List (Bits 2 × Bits 64) =
-      [ (1 # 2, r.fred.ssp1), (2 # 2, r.fred.ssp2), (3 # 2, r.fred.ssp3) ] in
-    Option.getD (List.lookup level own) (Table.get r.cet.plSsp ring0)
+unfoldable pub ofEntry : (r : Regs) (g upper : Descriptor) → Gate
+ofEntry r g upper = record {
+  selector = Descriptor.gateSelector g;
+  target = Descriptor.gateTarget g r upper;
+  isTrap = Descriptor.hasType g r Descriptor.trapGate;
+  stack = if r.efer.lma then Bits.slice g.bits 32 3 else 0 # 3;
+}
 
--- The bits of DR6 for `cause` alone.
-unfoldable pub DebugCause-alone : (cause : DebugCause) (hits : Bits 4) (busLock : Bool) → Bits 64
-DebugCause-alone cause hits busLock =
-    let d = DebugCause-record (Dr6-ofBits (0 # 64)) hits cause in
-    Bits.zext 64 d.hits ||| Bits.ofFlags 64 [ (11, busLock), (13, d.bd), (14, d.bs) ]
+-- The level at which a handler runs when it is entered from level `cpl`.
+unfoldable pub Segment-handlerLevel : (cs : Segment) (cpl : Bits 2) → Bits 2
+Segment-handlerLevel cs cpl = if Segment.conforming cs then cpl else cs.dpl
 
-unfoldable pub Fred-isCall : Interrupt → Bool
-Fred-isCall (Interrupt.software SoftwareKind.interrupt _) = true
-Fred-isCall (Interrupt.software SoftwareKind.systemCall _) = true
-Fred-isCall _ = false
+-- What delivery saves and IRET restores.
+pub record ReturnFrame : Type 0 where
+  pub rip : Bits 64
+  pub cs : Selector
+  pub rflags : Bits 64
+  pub rsp : Bits 64
+  pub ss : Selector
 
-unfoldable pub Fred-eventLevel : (f : Fred) → Interrupt → StackLevel
-Fred-eventLevel f (Interrupt.external _) = f.config.interruptLevel
-Fred-eventLevel f e =
-    if Fred-isCall e then 0 # 2 else Bits.lane f.stklvls 2 (Bits.toNat (Interrupt-vector e))
+-- Lowest address first.
+unfoldable pub ReturnFrame-words : (f : ReturnFrame) → List (Bits 64)
+ReturnFrame-words f = [ f.rip, Bits.zext 64 (Selector-toBits f.cs), f.rflags, f.rsp,
+    Bits.zext 64 (Selector-toBits f.ss) ]
 
-unfoldable pub Fred-debugData : (cause : DebugCause) → Sem (Bits 64)
-Fred-debugData cause = do
-  start ← startRegs
-  let hits = (← currentHits start cause) &&& (← regs).debug.dr6.hits
-  pure (DebugCause-alone cause hits start.busLockDue)
+-- `r` with the saved return address, which differs only after a double fault.
+unfoldable pub ReturnFrame-interrupted : (f : ReturnFrame) (r : Regs) → Regs
+ReturnFrame-interrupted f r = record r { rip = f.rip; cs.selector = f.cs }
 
-unfoldable pub Fred-eventData : Interrupt → Sem (Bits 64)
-Fred-eventData (Interrupt.exception (pageFault address _ _)) = pure address
-Fred-eventData (Interrupt.exception (xfd components)) = pure components
-Fred-eventData (Interrupt.exception (debug cause)) = Fred-debugData cause
-Fred-eventData (Interrupt.nmi sources) = do
-  pure (if CpuModel-has (← cpu) Feature.nmiSource then Bits.zext 64 sources else 0 # 64)
-Fred-eventData _ = pure (0 # 64)
+unfoldable pub frameFault : {α : Type 0} (code : ErrorCode) → Exception → Sem α
+frameFault code (stackFault _) = raise (stackFault code)
+frameFault code e = raise (Exception-withExternal code.external e)
 
--- Whether the frame records the delay after STI. SDM 3A 8.3.2.1 and 8.3.5 agree only on
--- hardware exceptions.
-unfoldable pub Fred-followsSti : (e : Interrupt) (nested : Bool) → Sem Bool
-Fred-followsSti e nested = do
-  if (← startRegs).interruptShadow != InterruptShadow.sti then pure false else do
-    if (Interrupt-kind e == EventKind.hardwareException && ! nested)
-          || Option.isSome (← regs).virt.injected
-        then pure true
-        else if Interrupt-isNmi e then usually Choice.fredDropsStiDelay true
-        else anyBool
-
-unfoldable pub Fred-marksNestedException : (r : Regs) (e : Interrupt) (nested : Bool) → Bool
-Fred-marksNestedException r e nested =
-    nested && (! Interrupt-isDoubleFault e || Option.isSome r.virt.injected)
-
--- The bits saved above SS. The length is zero unless an instruction asked for the event.
-unfoldable pub Fred-eventInfo : (e : Interrupt) (nested delayed : Bool) → Sem (Bits 48)
-Fred-eventInfo e nested delayed = do
+-- For one push of a transfer to level `cpl` through a gate. CR4.SMAP bars the kernel from user
+-- pages unless the AC flag is set, and neither manual says whether the flag covers these pushes.
+-- It usually does, unless `ignoresAc`.
+unfoldable pub framePrivilege : (ignoresAc : Bool) (cpl : Bits 2) → Sem Privilege
+framePrivilege ignoresAc cpl = do
   r ← regs
-  let length = Bits.zext 4 (r.rip - (← startRegs).rip)
-  let origin = Bits.ofFlags 8 [ (5, Regs-in64BitMode r), (6, Fred-marksNestedException r e nested) ]
+  if cpl == ring3 then pure user else do
+    if (← usuallyIf gateRightsFree ignoresAc (r.cr4.smap && r.systemFlags.ac))
+        then pure implicit
+        else pure (supervisor r.systemFlags.ac)
+
+-- The stack slot `i` places below the stack pointer, for a push through a gate.
+unfoldable pub frameSlot : (ignoresAc : Bool) (n i : Nat) → Sem Loc
+frameSlot ignoresAc n i = do
+  r ← regs
+  la ← linearAligned Seg.ss (← stackOffset (BitVec.neg (Bits.ofNat 64 (i * (n / 8))))) (n / 8) write
+  lift (
+      Physical.locate la (n / 8) (record {
+        kind = write;
+        privilege = (← framePrivilege ignoresAc r.cpl);
+        width = Regs-addressWidth r;
+      }))
+
+-- Push the frame of a transfer through a gate. A full stack reports `code`. After the old stack
+-- come `copied` parameters.
+unfoldable pub pushGateFrame :
+    {n : Nat} (code : ErrorCode) (copied : Nat) (frame : List (Sem (MoveSource n)))
+    (target : Bits 64)
+    → Sem Unit
+pushGateFrame {n} code copied frame target = do
+  inOrder ← shows framePushedInOrder
+  ignoresAc ← quirk Quirk.gateCopiesIgnoreAc
+  let slot : Nat → Sem Loc =
+      λ i. onFault (frameSlot (ignoresAc && 2 <ᵇ i && i ≤ᵇ 2 + copied) n i) (frameFault code)
+  onFault (pushTo inOrder slot frame (checkTarget target))
+      λ e. raise (Exception-withExternal code.external e)
+
+unfoldable pub Delivery-reportsFetch : (acc : Access) → Sem Bool
+Delivery-reportsFetch acc = do
+  r ← regs
+  if (← showsIf fetchBitNeedsNxe (! (r.efer.nxe && r.cr4.pae)))
+      then anyBool
+      else pure (Access-isFetch acc && ((r.efer.nxe && r.cr4.pae) || r.cr4.smep))
+
+-- SDM 3A 5.7, APM 2 8.4.2.
+unfoldable pub Delivery-pageFaultCode : (acc : Access) (cause : PageFaultCause) → Sem (Bits 64)
+Delivery-pageFaultCode acc cause = do
   pure (
-      length
-      +++ origin
-      +++ Bits.ofNat 4 (EventKind.number (Interrupt-kind e))
-      +++ Bits.zext 16 (Interrupt-vector e)
-      +++ Bits.ofFlags 16
-          [ (0, delayed), (1, Fred-isCall e), (2, Interrupt-kind e == EventKind.nmi) ])
+      Bits.ofFlags 64 [
+        (0, cause != notPresent),
+        (1, Access-stores acc),
+        (2, Access-isUser acc),
+        (3, cause == reservedBit),
+        (4, (← Delivery-reportsFetch acc)),
+        (5, cause == protectionKey),
+        (6, Access-isShadow acc),
+        (15, cause == notEnclave),
+      ])
 
--- The bits saved above CS.
-unfoldable pub Fred-kernelInfo : (r : Regs) → Bits 48
-Fred-kernelInfo r =
-    if Regs-inUserMode r
-    then 0 # 48
-    else Bits.zext 48 (Bits.ofBool 1 (Regs-awaitsEndbranch r) +++ r.fred.config.level)
+unfoldable pub Delivery-errorCode : Interrupt → Sem (Option (Bits 64))
+Delivery-errorCode (exception (invalidTss c)) = pure (some (ErrorCode-toBits c))
+Delivery-errorCode (exception (segmentNotPresent c)) = pure (some (ErrorCode-toBits c))
+Delivery-errorCode (exception (stackFault c)) = pure (some (ErrorCode-toBits c))
+Delivery-errorCode (exception (generalProtection c)) = pure (some (ErrorCode-toBits c))
+Delivery-errorCode (exception doubleFault) = pure (some (0 # 64))
+Delivery-errorCode (injected x) = pure (Option.map (Bits.zext 64) x.errorCode)
+Delivery-errorCode (exception (alignmentCheck external)) = pure (some (Bits.ofBool 64 external))
+Delivery-errorCode (exception (controlProtection cause)) = pure (some (ControlFault-toBits cause))
+Delivery-errorCode (exception (pageFault _ acc cause)) = do
+  pure (some (← Delivery-pageFaultCode acc cause))
+Delivery-errorCode (exception divideError) = pure none
+Delivery-errorCode (exception (debug _)) = pure none
+Delivery-errorCode (exception boundRange) = pure none
+Delivery-errorCode (exception invalidOpcode) = pure none
+Delivery-errorCode (exception deviceNotAvailable) = pure none
+Delivery-errorCode (exception (xfd _)) = pure none
+Delivery-errorCode (exception x87Error) = pure none
+Delivery-errorCode (exception simdError) = pure none
+Delivery-errorCode (exception virtualization) = pure none
+Delivery-errorCode (software _ _) = pure none
+Delivery-errorCode (Interrupt.external _) = pure none
+Delivery-errorCode (nmi _) = pure none
 
--- The level of the stack to switch to, if any.
-unfoldable pub Fred-newStack : (r : Regs) (e : Interrupt) (nested : Bool) → Option StackLevel
-Fred-newStack r e nested =
-    let level = Fred-eventLevel r.fred e in
-    if Regs-inUserMode r then some (if nested || Interrupt-isDoubleFault e then level else 0 # 2)
-    else if Bits.ult r.fred.config.level level then some level
-    else none
+-- A fault that may come from receiving a user interrupt, which leaves RF as it is. `notified`
+-- says that the access to the descriptor could have raised it, `long` that 64-bit code was running.
+unfoldable pub Delivery-mayKeepResumeFlag : (r : Regs) (notified long : Bool) → Bool
+Delivery-mayKeepResumeFlag r notified long =
+    r.cr4.uintr && (notified || (long && Uintr.pending r.uintr && r.uintr.uif && Regs-inUserMode r))
 
--- The new stack's pointer, or the current one less `skippedLines` and aligned down to 64.
-unfoldable pub Fred-stackTop : (r : Regs) → Option StackLevel → Bits 64
-Fred-stackTop r (some level) = Table.get r.fred.rsp level
-Fred-stackTop r none =
-    (Table.get r.gpr Gpr.rsp - Bits.zext 64 (r.fred.config.skippedLines +++ 0 # 6)) &&& ~~~ 63 # 64
+-- A switch of tasks may have raised the fault in the new task.
+unfoldable pub Delivery-mayBeInNewTask : (r : Regs) → Bool
+Delivery-mayBeInNewTask r = ! r.efer.lma && r.cr0.ts && Option.isSome r.delivering
 
--- SDM 3A 8.3.4 and 8.3.5 give different error codes for a misaligned shadow stack.
-unfoldable pub Fred-switchShadow : (e : Interrupt) → Option StackLevel → Sem Unit
-Fred-switchShadow e (some level) = do
-  let ssp = Regs-fredSsp (← regs) level
-  when (Bits.bit ssp 2) do
-    raise (generalProtection
-          (record { index = ErrorIndex.none; external = Interrupt-setsExt e && (← anyBool) }))
-  setSsp ssp
-Fred-switchShadow e none = do when (← regs).fred.config.skipsSlot (addSsp (BitVec.neg (8 # 64)))
-
-unfoldable pub Fred-saveShadow : (old : Regs) (external : Bool) → Sem Unit
-Fred-saveShadow old external =
-    if Regs-inUserMode old
-    then saveUserSsp old
-    else onFault (pushShadowFrame old (Fred-kernelInfo old) false)
-        λ e. raise (Exception-withExternal external e)
-
--- Pending debug traps are dropped.
-unfoldable pub Fred-startHandler : (rip rsp : Bits 64) (level : StackLevel) → Sem Unit
-Fred-startHandler rip rsp level = do
-  setGpr Gpr.rsp rsp
-  setRflags (0 # 64)
-  setTracker Tracker.idle
-  modifyRegs (resetDue false)
-  modifyRegs (setFred λ x. Fred.atLevel x level)
-  modifyRegs λ r. record r { rip = rip; interruptShadow = InterruptShadow.none; delivering = none }
-
--- Events in user code enter at the start of the handler page, others 256 bytes in.
-unfoldable pub Fred-enter : (e : Interrupt) → Sem Unit
-Fred-enter e = do
-  stuckUnless (← quirk Quirk.fredDocumented)
+unfoldable pub Delivery-faultResumeFlag : (mayClear notified : Bool) → Sem Bool
+Delivery-faultResumeFlag mayClear notified = do
   r ← regs
-  let nested =
-      (Option.isSome (← startRegs).delivering && ! Interrupt-isNmi e)
-      || Option.any (λ x. x.nestedException) r.virt.injected
-  delayed ← Fred-followsSti e nested
-  info ← Fred-eventInfo e nested delayed
-  persist λ s. record s {
-    interruptShadow = if delayed then InterruptShadow.sti else InterruptShadow.none;
-    delivering = some (Interrupt-exceptionClass e);
+  start ← startRegs
+  let mayKeep =
+      Delivery-mayBeInNewTask start
+      || Delivery-mayKeepResumeFlag r notified (Regs-in64BitMode start)
+  if (← showsIf faultClearsRf mayClear) then pure false
+      else if mayKeep then anyOf true [ r.systemFlags.rf ]
+      else pure true
+
+unfoldable pub Delivery-usualResumeFlag : (kept : Bool) → Sem Bool
+Delivery-usualResumeFlag kept = do
+  if (← shows trapResumeFlagFree) then anyBool else do pure ((← regs).systemFlags.rf && kept)
+
+-- Faults save RF as 1. A double fault, a #GP, a page fault in a system table, or one that a switch
+-- of tasks may cause, may save 0. One in a new task, or from receiving a user interrupt, may keep
+-- RF. The manuals differ on traps. SDM 3B 20.3.1.1, APM 2 3.1.6.
+unfoldable pub Delivery-savedResumeFlag : Interrupt → Sem Bool
+Delivery-savedResumeFlag (exception doubleFault) = Delivery-faultResumeFlag true true
+Delivery-savedResumeFlag (exception (invalidTss _)) = Delivery-faultResumeFlag true false
+Delivery-savedResumeFlag (exception (segmentNotPresent _)) = do
+  Delivery-faultResumeFlag (! (← regs).efer.lma) false
+Delivery-savedResumeFlag (exception (stackFault _)) = do
+  Delivery-faultResumeFlag (! (← regs).efer.lma) false
+Delivery-savedResumeFlag (exception (alignmentCheck _)) = do
+  Delivery-faultResumeFlag (! (← regs).efer.lma) false
+Delivery-savedResumeFlag (exception (pageFault address acc _)) = do
+  let mayClear = acc.privilege == implicit || Delivery-mayBeInNewTask (← startRegs)
+  Delivery-faultResumeFlag mayClear (address >>> 4 == (← regs).uintr.upidAddr >>> 4)
+Delivery-savedResumeFlag (exception (generalProtection code)) =
+    Delivery-faultResumeFlag true code.external
+Delivery-savedResumeFlag (exception (debug memory)) = do
+  if (← regs).systemFlags.rf then pure true else shows trapResumeFlagFree
+Delivery-savedResumeFlag (exception (debug taskSwitch)) = do
+  if (← regs).systemFlags.rf then anyBool else shows debugTrapsInexact
+Delivery-savedResumeFlag (exception (debug registerAccess)) = do
+  Delivery-usualResumeFlag (! (← shows gdFaultClearsRf))
+Delivery-savedResumeFlag (exception (debug _)) = Delivery-usualResumeFlag true
+Delivery-savedResumeFlag (exception _) = Delivery-faultResumeFlag false false
+Delivery-savedResumeFlag _ = do pure (← regs).systemFlags.rf
+
+-- Under `doubleFaultFrameFree` a double fault saves any return address.
+unfoldable pub Delivery-savedFrame : (e : Interrupt) (cs : Selector) → Sem ReturnFrame
+Delivery-savedFrame e cs = do
+  r ← regs
+  let flags = record r.systemFlags { rf = (← Delivery-savedResumeFlag e) }
+  let frame : ReturnFrame = record {
+    rip = r.rip;
+    cs = cs;
+    rflags = Flags-toBits r.flags ||| SystemFlags-toBits flags;
+    rsp = Table.get r.gpr Gpr.rsp;
+    ss = r.ss.selector;
   }
-  let code = Interrupt-faultCode e ErrorIndex.none
-  let entry = r.fred.config.handlerPage +++ (if Regs-inUserMode r then 0 # 12 else 0x100 # 12)
-  let stack = Fred-newStack r e nested
-  let top = Fred-stackTop r stack - 64 # 64
-  raiseIf (! Segmentation.canonical r entry) (generalProtection code)
-  frame ← Delivery-savedFrame e r.cs.selector
-  let «data» = Option.getD (Option.map (λ x. x.«data») r.virt.injected) (← Fred-eventData e)
-  when (Regs-inUserMode r) (setCode (Segment.flatCode64 r.star.kernel ring0) ring0)
-  when (Regs-shadowActive (← regs)) (Fred-switchShadow e stack)
-  Delivery-writeWords (pure Privilege.implicit) (raise (stackFault code)) top
-      [ Option.getD (← Delivery-errorCode e) (0 # 64), frame.rip,
-        Fred-kernelInfo r +++ Selector-toBits frame.cs, frame.rflags, (← gpr Gpr.rsp),
-        info +++ Selector-toBits frame.ss, «data», 0 # 64 ]
-      (pure tt)
-  when (Regs-shadowActive r) (Fred-saveShadow (ReturnFrame-interrupted frame r) code.external)
-  when (Regs-inUserMode r) do
-    setSegment Seg.ss (Segment.flatData (Selector-plus (← regs).cs.selector (1 # 13)) ring0)
-    swapGs
-  Fred-startHandler entry top (Option.getD stack r.fred.config.level)
+  elim e [
+    | exception doubleFault ↦ do
+      if (← shows doubleFaultFrameFree)
+          then do pure (record frame { rip = (← anyBits 64); cs = Selector-ofBits (← anyBits 16) })
+          else pure frame
+    | _ ↦ pure frame
+  ]
+
+unfoldable pub Delivery-writeWords :
+    (privilege : Sem Privilege) (refused : Sem Unit) (top : Bits 64) (words : List (Bits 64))
+    (guard : Sem Unit)
+    → Sem Unit
+Delivery-writeWords privilege refused top words guard = do
+  let slot : Nat → Sem Loc = λ k. do
+    locateLinear (← regs) (top + Bits.ofNat 64 (8 * k)) 8
+        (record { kind = write; privilege = (← privilege); width = Size32Up.b64 }) refused
+  storeFrame (← shows framePushedInOrder)
+      (List.map (λ x. do pure (record { src = MoveSource.value x.0; dst = (← slot x.1) }))
+        (List.reverse (List.zipIdx words)))
+      guard
+
+-- Check the first 8 bytes of an IDT entry.
+unfoldable pub Delivery-admitGate :
+    (e : Interrupt) (code : ErrorCode) (g : Descriptor) → Sem Descriptor
+Delivery-admitGate e code g = do
+  r ← regs
+  let handles : Bool =
+      List.any [ Descriptor.interruptGate, Descriptor.trapGate ] (Descriptor.hasType g r)
+      || Descriptor.isTaskGate g r
+  raiseIf (! handles || (Interrupt-isSoftware e && Bits.ult (Descriptor.dpl g) r.cpl))
+      (generalProtection code)
+  raiseIf (! Descriptor.present g) (segmentNotPresent code)
+  pure g
+
+unfoldable pub Delivery-mayMarkExternal : {α : Type 0} (e : Interrupt) (m : Sem α) → Sem α
+Delivery-mayMarkExternal e m =
+    onFault m λ fault. do raise (Exception-withExternal (Interrupt-setsExt e && (← anyBool)) fault)
+
+-- `push` the frame and save it on the shadow stack. In long mode the pushes change no register,
+-- and the lookup of a `dedicated` shadow stack may come anywhere among them. A user-mode handler's
+-- shadow stack is not modelled in long mode.
+unfoldable pub Delivery-saveFrames :
+    (e : Interrupt) (old : Regs) (size : Size) (dedicated : Sem (Option (Bits 64)))
+    (push : Sem Unit)
+    → Sem Unit
+Delivery-saveFrames e old size dedicated push = do
+  r ← regs
+  stuckIf (r.efer.lma && Regs-shadowActive r && Regs-inUserMode r)
+  let lookup = Delivery-mayMarkExternal e dedicated
+  let shadow : Option (Bits 64) → Sem Unit =
+      λ stack. Delivery-mayMarkExternal e (enterShadow old size stack)
+  if (← showsIf shadowFrameFirst (Regs-shadowActive r)) then do shadow (← lookup); push
+   else if r.efer.lma && Regs-shadowActive r then do shadow (← par (scratch push) lookup).1
+    else do push; shadow none
+
+unfoldable pub Delivery-startHandler : (gate : Gate) → Sem Unit
+Delivery-startHandler gate = do
+  setSystemFlags
+      λ f. record f { tf = false; nt = false; rf = false; vm = false; ie = f.ie && gate.isTrap }
+  modifyRegs λ s. record s { rip = gate.target }
+  setTracker Tracker.waiting

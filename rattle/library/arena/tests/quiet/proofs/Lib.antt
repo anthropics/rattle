@@ -1,51 +1,38 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.alloc.contracts {𝓁} use
-    alloc-Global-Value, alloc-impl-Allocator-for-Global-members as global
-from Rattle.alloc.specs.Vec use by_allocator
-from Rattle.quiet.crate.needs {𝓁} use add-needs, shuffle-needs
-from RattleDenotation.Operations use Builtin, on_world, plain
-from RattleDescriptions.Calls use ThisCall
-from RattleDescriptions.Mode {𝓁} use Effects, in_both, no_effects, panics_only_if
-from RattleLanguage.MemoryOp use map_pages
-from RattleOwnership.References use RefValue
-from std.Logic use Lift, inl, inr
+//! A vector grows in an arena with no call to the kernel, not even one that the runtime makes.
 
--- The arena's limit, and its crate's mark.
-abbrev quiet : Effects
-quiet = in_both no_effects (panics_only_if (Lift {0, 𝓁} ⊥))
+use arena::{Arena, Bump};
+use std::alloc::Global;
 
-is_quiet : (A : Type 0) (operation : Builtin)
-    → ¬ (by_allocator {A = A} (λ _ _ _. quiet) (λ _ _ _ _. quiet) (λ _ _ _. quiet)
-        (λ _ _ _ _ _. quiet) operation)
-is_quiet _ _ (inl does) = (((does.1).1).1).0.lower
-is_quiet _ _ (inr (inl does)) = ((((does.1).1).1).1).0.lower
-is_quiet _ _ (inr (inr (inl does))) = (((does.1).1).1).0.lower
-is_quiet _ _ (inr (inr (inr (inl does)))) = (((((does.1).1).1).1).1).0.lower
-is_quiet _ _ (inr (inr (inr (inr never)))) = never.lower
+type Numbers<'a> = Vec<u8, &'a Bump>;
 
--- The global heap may map pages, so the same goal is false of it.
-the_heap_is_not : (call : ThisCall) → RefValue alloc-Global-Value
-    → by_allocator (global.allocate-allows call) (global.deallocate-allows call)
-        (global.allocate_zeroed-allows call) (global.reallocate-allows call)
-        (on_world (plain (map_pages 4096)))
-the_heap_is_not _ heap = inl (heap, (1, (1, inl (record { fits = omega }))))
+/// It makes no system call, maps nothing, never waits or wakes, and never panics.
+fn shuffle(numbers: &mut Numbers<'_>, number: u8) -> u8
+    spec { λ run. limited_to (λ _ _ _. no_effects) this-clauses run }
+{
+    let Ok(()) = numbers.try_push(number) else { return 1 };
+    let Ok(()) = numbers.try_push(2) else { return 2 };
+    let Some(last) = numbers.pop() else { return 3 };
+    let Ok(()) = numbers.push_within_capacity(last) else { return 4 };
 
-pub shuffle : shuffle-needs
-shuffle = record {
-  try_push-allowed = λ _ operation _ both.
-      (elim both.0 [ inl does ↦ absurd (is_quiet _ operation does) | inr never ↦ never ], tt);
-  try_push-2-allowed = λ _ operation _ both.
-      (elim both.0 [ inl does ↦ absurd (is_quiet _ operation does) | inr never ↦ never ], tt);
-  at-requires = λ known. grind;
+    if numbers.len() == 0 { 5 } else { *std::vec::at(numbers, 0) }
 }
 
-pub add : add-needs
-add = record {
-  push-allowed = λ _ operation _ both.
-      (elim both.0 [ inl does ↦ absurd (is_quiet _ operation does) | inr runs_out ↦ runs_out ], tt);
-  returns = λ known. known.push.ensures.value;
+/// The same, except that it aborts if the arena is full.
+fn add(numbers: &mut Numbers<'_>, number: u8)
+    ensures { numbers.new ≡ numbers.old ++ [ number ] }
+    spec { λ run. limited_to (λ _ _ _. runs_out_of_heap) this-clauses run }
+{
+    numbers.push(number);
+}
+
+fn main() -> u8 {
+    let Ok(arena) = Arena::new_in(64, Global) else { return 6 };
+    let mut numbers = Vec::new_in(&*arena);
+
+    let first = shuffle(&mut numbers, 42);
+    add(&mut numbers, 7);
+    first
 }

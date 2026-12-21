@@ -1,45 +1,59 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call leaves a fact of other registers alone, and no held word and no fact of its result.
+-- A held word outlasts a store beside it, and not a store by another register with no test.
 from Prim.Native.Nat use ℕ
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Meaning use Regs, assign
-from Rattle.mid.types use Addr, Base, Index, Reg-Type as Reg
-from Rattle.versions_theory.specs.Lemmas.Facts use Called, Survives
-from Rattle.versions_theory.specs.Versioned use Fact, Known, held, readable, same
+from Rattle.mid.specs.Meaning use Regs, address, effect, write
+from Rattle.mid.types use Addr, Base, Index, Inst, Operand
+from Rattle.versions_theory.specs.Lemmas.Facts use Follows, Follows-held, Misses-near, Writes-Store
+from Rattle.versions_theory.specs.Versioned use Fact, Known, held
+from Rattle.wide_run.specs.Run use Mem, load, refill, store
 from RattleIntegers.Integer use pos
-from RattleLemmas.Memory use update
-from std.List use [], ◌∷◌
+from RattleLemmas.Memory use allowed, load_bytes, store_bytes, writable
+from std.Bool use false, true
 from std.Option use some, some-injective
 from std.Path use refl, ◌≡◌
 
-abbrev reg : ℕ → Reg
-reg r = record { id = r }
+abbrev at : ℕ → ℕ → Addr
+at r disp = record { base = Base.Reg record { id = r }; index = Index.None; disp = pos disp }
 
-abbrev at : Addr
-at = record { base = Base.Reg (reg 0); index = Index.None; disp = pos 0 }
+abbrev byte : Fact
+byte = held Width.W8 (at 0 0) record { id = 2 }
 
-abbrev only : Fact → Known
-only x k = some x
+abbrev only : Known
+only k = some byte
 
-pub others : Called (only (same (reg 1) (reg 2))) [ 3 ] (only (same (reg 1) (reg 2)))
-others k x e =
-    (e, rw (← some-injective (same (reg 1) (reg 2)) x e) (tt, ((λ q. omega, (λ q. omega, tt)), tt)))
+abbrev seven : Addr → Inst
+seven a = Inst.Store Width.W8 a (Operand.Imm 7)
 
-pub no_held_word : ¬ (Called (only (held Width.W8 at (reg 2))) [] (only (held Width.W8 at (reg 2))))
-no_held_word called = (called 0 _ refl).1.0
+pub beside : Follows only (seven (at 0 8)) byte
+beside =
+    Follows-held only 0 Width.W8 (at 0 0) record { id = 2 } (seven (at 0 8)) (at 0 8) 1 refl
+      (Writes-Store Width.W8 (at 0 8) (Operand.Imm 7))
+      (Misses-near only (at 0 8) (at 0 0) 1 8 8 Width.W8 omega (refl, refl, omega, refl) refl omega)
 
-pub no_readable_word : ¬ (Survives [] (readable Width.W8 at))
-no_readable_word left = left.0
+abbrev zeros : Mem
+zeros = record {
+  space = record {
+    fixed = λ x. true;
+    heap = λ x. false;
+    floats = record { nan = λ f a b. 0; nan3 = λ f a b c. 0; above = λ f w a. 0 };
+    symbol = λ x. 0;
+    rom = λ x. false;
+  };
+  at = λ x. 0;
+  world = record { held = λ x. writable };
+}
 
-pub no_result : ¬ (Called (only (same (reg 1) (reg 2))) [ 2 ] (only (same (reg 1) (reg 2))))
-no_result called = (called 0 _ refl).1.1.0.1.0 refl
+abbrev low : Regs
+low r = 0
 
-abbrev zeros : Regs
-zeros r = 0
-
--- and rightly: the result may come back as another number
-pub parted : ¬ (assign zeros [ 2 ] [ 7 ] 1 ≡ assign zeros [ 2 ] [ 7 ] 2)
-unfolding update
-parted e = let seen : 0 ≡ 7 = e in omega
+pub untested : ¬ (Follows only (seven (at 1 0)) byte)
+unfolding effect address load store allowed load_bytes store_bytes
+untested follows =
+    let after = refill zeros (store_bytes zeros.at 1 0 7) zeros.world in
+    let kept =
+      follows 0 low zeros (write after) 0 (λ k x e. rw (← some-injective byte x e) refl, λ x. omega)
+        refl in
+    let seen : 7 ≡ 0 = some-injective 7 0 kept in omega

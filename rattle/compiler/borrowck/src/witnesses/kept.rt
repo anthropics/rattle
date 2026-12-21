@@ -1,185 +1,154 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Along a chain of calls, as of an iterator's adapters, each witness has those of the earlier calls inside.
-//! So a call may reuse the evidence that an earlier one found, with its origins.
-//!
-//! Two uses then have one origin where each had its own, which only adds paths. So a body that passes would
-//! have passed anyway, unless a rule looked at single flows. Any other body is walked again, keeping nothing.
+//! Evidence that has only the caller's origins. An inferred origin's flows hold at one step, so evidence
+//! that has one can't serve a later step, even if finding it added none.
 
-use crate::ids::{EvidenceId, OriginId};
+ghost { from Rattle.borrowck.specs.Ids.Tables use HasEvidence, IsInstance, IsSource };
+ghost { from RattleLemmas.Quantifiers use All };
+
+use crate::ids::{EvidenceId, key};
 use crate::origins::Holder;
-use base::Id;
-use limits::MAX_UNSHARED_ORIGINS;
-use types::Ty;
+use crate::range::IdRange;
+use crate::regions::{Argument, Instance, Region, Regions};
+use crate::tables::Tables;
+use crate::witnesses::Source;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Reuse {
-    Nothing,
-    /// A closure often has to be walked again, to find the bounds that it passes on.
-    Large,
-    All,
+enum Mark {
+    Unknown,
+    Lasts,
+    Lapses,
 }
 
+/// What is known of each row of evidence.
 #[derive(Drop)]
-pub struct Kept {
-    /// Each with its first origin.
-    pub types: Vec<(Ty, OriginId)>,
-    /// By type, how many origins it took to find what is kept.
-    origins: Vec<u32>,
-    pub reuse: Reuse,
-    /// Whether the flows differ from those of a walk that keeps nothing, and whether that may matter.
-    pub differs: bool,
-    pub is_in_doubt: bool,
-
-    /// The first evidence that was found for the call that is being related, if one is.
-    call: Option<EvidenceId>,
-    has_call_reused: bool,
-    has_call_opened: bool,
-
-    /// The next origin when a lifetime was last tied to the step's other types.
-    tied_before: Option<OriginId>,
-    /// The first evidence that was found for the outermost witness.
-    outermost: EvidenceId,
-    /// Since it began: the oldest inferred origin that was assumed to outlive a
-    /// placeholder, and at least as many origins as reusing has saved.
-    oldest_assumed: u32,
-    saved: u32,
+pub struct Lasting {
+    marks: Vec<Mark>,
+    /// Then none lasts, since an opened `dyn`'s origins are the caller's only until the walk ends.
+    pub has_openings: bool,
 }
 
-impl Kept {
+impl Lasting {
     pub fn new() -> Self {
-        Kept {
-            types: Vec::new(),
-            origins: Vec::new(),
-            reuse: Reuse::Nothing,
-            differs: false,
-            is_in_doubt: false,
-            call: None,
-            has_call_reused: false,
-            has_call_opened: false,
-            tied_before: None,
-            outermost: Id::new(0),
-            oldest_assumed: u32::MAX,
-            saved: 0,
+        Lasting {
+            marks: Vec::new(),
+            has_openings: false,
         }
     }
 
     pub fn clear(&mut self) {
-        self.types.clear();
-        self.origins.clear();
-        self.reuse = Reuse::Nothing;
-        self.differs = false;
-        self.is_in_doubt = false;
-        self.call = None;
-        self.tied_before = None;
-        self.saved = 0;
+        self.marks.clear();
+        self.has_openings = false;
     }
 
-    #[inline]
-    pub fn enter_call(&mut self, first: EvidenceId) {
-        self.call = Some(first);
-        self.has_call_reused = false;
-        self.has_call_opened = false;
-    }
-
-    #[inline]
-    pub fn leave_call(&mut self) {
-        self.call = None;
-    }
-
-    #[inline]
-    pub fn enter_outermost(&mut self, first: EvidenceId) {
-        self.outermost = first;
-        self.oldest_assumed = u32::MAX;
-        self.saved = 0;
-    }
-
-    #[inline]
-    pub fn is_from_before(&self, id: EvidenceId) -> bool {
-        id < self.outermost
-    }
-
-    /// It is 0 for evidence that isn't kept for later calls.
-    #[inline]
-    pub fn origins_of(&self, ty: Ty) -> u32 {
-        match self.origins.get(ty.index() as usize) {
-            Some(origins) => *origins,
-            None => 0,
+    /// Whether this evidence lasts, with all that it leads to.
+    pub fn includes(&mut self, tables: &Tables, id: EvidenceId) -> bool
+        requires { HasEvidence tables.now id }
+    {
+        let (mut pending, mut met) = (vec![id], Vec::new());
+        while let Some(next) = pending.pop() {
+            let known = self.mark(next, Mark::Lasts);
+            if known == Mark::Lasts {
+                continue;
+            }
+            met.push(next);
+            if known == Mark::Lapses || !lasts_by_parts(tables, next, &mut pending) {
+                for &taken_back in met.as_slice() {
+                    self.mark(taken_back, Mark::Unknown);
+                }
+                // A row never loses an origin.
+                self.mark(next, Mark::Lapses);
+                self.mark(id, Mark::Lapses);
+                return false;
+            }
         }
-    }
-
-    #[inline]
-    pub fn set_origins(&mut self, ty: Ty, origins: u32) {
-        let index = ty.index() as usize;
-        if self.origins.len() <= index {
-            self.origins.resize(index + 1, 0);
-        }
-        self.origins[index] = origins;
-    }
-
-    /// Whether to reuse evidence that took this many origins to find. Finding it again mustn't be
-    /// what reads a promise.
-    pub fn reuses(&mut self, known: EvidenceId, origins: u32, may_read_promises: bool) -> bool {
-        let Some(first) = self.call else {
-            return false;
-        };
-        let is_large = origins > MAX_UNSHARED_ORIGINS;
-        if !is_large && (known >= first || self.reuse == Reuse::Large) {
-            return false;
-        } else if self.has_call_opened || self.is_in_doubt || may_read_promises {
-            // An equal part of the same witness would have shared it.
-            self.differs |= known >= first;
-            self.is_in_doubt |= known >= first;
-            return false;
-        }
-        self.differs = true;
-        self.has_call_reused = true;
-        self.saved = self.saved.saturating_add(origins);
         true
     }
 
-    /// After reuse, origins may be the same only here, so another walk may have to read this again.
+    /// Gives the mark that it had.
     #[inline]
-    pub fn note_recent(&mut self, ty: Ty) {
-        if self.call.is_some() && self.has_call_reused {
-            let origins = self.origins_of(ty);
-            self.saved = self.saved.saturating_add(origins);
-            self.is_in_doubt |= origins == 0;
+    fn mark(&mut self, id: EvidenceId, mark: Mark) -> Mark {
+        let index = id.index() as usize;
+        if self.marks.len() <= index {
+            self.marks.resize(index + 1, Mark::Unknown);
+        }
+        std::mem::replace(&mut self.marks[index], mark)
+    }
+}
+
+/// Whether it lasts if the evidence that it has does, which is added to `pending`.
+fn lasts_by_parts(tables: &Tables, id: EvidenceId, pending: &mut Vec<EvidenceId>) -> bool
+    requires id { HasEvidence tables.now id }
+    requires pending { All (HasEvidence tables.now) pending.old }
+    ensures { All (HasEvidence tables.now) pending.new }
+{
+    let it = tables.evidence(id);
+    it.opened.is_empty()
+        && instance_lasts(tables, it.of, pending)
+        && arguments_last(tables, it.fixed, pending)
+        && source_lasts(tables, it.source, pending)
+}
+
+fn source_lasts(tables: &Tables, source: Source, pending: &mut Vec<EvidenceId>) -> bool
+    requires source { IsSource tables.now source }
+    requires pending { All (HasEvidence tables.now) pending.old }
+    ensures { All (HasEvidence tables.now) pending.new }
+{
+    match source {
+        Source::Impl(_, instance) => instance_lasts(tables, instance, pending),
+        Source::Pointer { output } => are_callers(tables, output),
+        Source::Opaque(_) | Source::Other => true,
+        Source::Applied { .. } | Source::General { .. } => false,
+    }
+}
+
+fn instance_lasts(tables: &Tables, instance: Instance, pending: &mut Vec<EvidenceId>) -> bool
+    requires instance { IsInstance tables.now instance }
+    requires pending { All (HasEvidence tables.now) pending.old }
+    ensures { All (HasEvidence tables.now) pending.new }
+{
+    instance.binder.is_empty()
+        && are_callers(tables, instance.lifetimes)
+        && arguments_last(tables, instance.arguments, pending)
+}
+
+fn arguments_last(
+    tables: &Tables,
+    arguments: IdRange<key::Argument>,
+    pending: &mut Vec<EvidenceId>,
+) -> bool
+    requires arguments { arguments.end ≤ tables.now.arguments }
+    requires pending { All (HasEvidence tables.now) pending.old }
+    ensures { All (HasEvidence tables.now) pending.new }
+{
+    for index in 0..arguments.len() {
+        let mut argument = tables.argument(arguments.at(index));
+        while let Argument::FixedIn(_, inner) = argument {
+            argument = tables.argument(inner);
+        }
+        match argument {
+            Argument::Type(regions) | Argument::Fixed(_, regions) if are_callers(tables, regions) =>
+                {}
+            Argument::Witness(id) | Argument::FixedWitness(_, id) => pending.push(id),
+            Argument::Assumed(..) => {}
+            _ => return false,
         }
     }
+    true
+}
 
-    /// At least as many origins as a witness takes, which added these.
-    #[inline]
-    pub fn with_saved(&self, added: u32) -> u32 {
-        added.saturating_add(self.saved)
-    }
-
-    /// Whether reading a witness, from this origin on, would go the same way in a later call. Under a
-    /// `for<..>`, one that equal parts share isn't kept, since the call can't reuse it.
-    pub fn may_keep(&self, first: OriginId, is_shared: bool) -> bool {
-        self.call.is_some()
-            && self.reuse != Reuse::Nothing
-            && !self.is_in_doubt
-            && !(is_shared && self.has_call_opened)
-            && self.oldest_assumed >= first.index()
-            && !matches!(self.tied_before, Some(next) if next >= first)
-    }
-
-    /// The rules for placeholders look at the step's flows one by one.
-    #[inline]
-    pub fn note_binder(&mut self, count: u32, holder: Holder) {
-        if count > 0 && matches!(holder, Holder::Placeholder) {
-            self.is_in_doubt |= self.call.is_some() && self.has_call_reused;
-            self.has_call_opened = true;
+pub fn are_callers(tables: &Tables, regions: Regions) -> bool
+    requires { regions.end ≤ tables.now.regions }
+{
+    for index in 0..regions.len() {
+        if let Region::Origin(origin) | Region::Applied { family: origin, .. } = tables.region(
+            regions.at(index),
+        )
+            && !matches!(tables.holder(origin), Holder::Caller)
+        {
+            return false;
         }
     }
-
-    pub fn note_assumed(&mut self, origin: OriginId) {
-        self.oldest_assumed = self.oldest_assumed.min(origin.index());
-    }
-
-    pub fn note_tied(&mut self, next: OriginId) {
-        self.tied_before = Some(next);
-    }
+    true
 }

@@ -3,264 +3,296 @@
 -- Authors: Moritz Doll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Montel spaces
+-- # The topology of pointwise convergence is locally convex
 --
--- A Montel space is a topological vector space `E` that has the Heine-Borel property: every closed
--- and (von Neumann) bounded set is compact.
+-- We prove that the topology of pointwise convergence is induced by a family of seminorms and
+-- that it is locally convex in the topological sense
 --
--- Note that we are not requiring that `E` is a barrelled space, so the usual definition of a Montel
--- space would be `⦃_ : MontelSpace 𝕜 E⦄ ⦃_ : BarreledSpace 𝕜 E⦄`.
---
--- * `MontelSpace.FiniteDimensional-of_NormedSpace`: every normed Montel space is finite
---   dimensional.
--- * `ContinuousLinearEquiv.to_compact_convergence_clm`: if `E` is a Montel space then topology of
---   compact convergence and the strong topology on `E →SL⟨ σ ⟩ F` coincide. We record this as a
---   continuous linear equivalence between `E →SL⟨ σ ⟩ F` and `CompactConvergenceClm σ E F`. This is
---   Proposition 34.5 in [F. Trèves][treves1967].
---
--- ## References
--- * [F. Trèves, *Topological vector spaces, distributions and kernels*][treves1967]
+-- * `PointwiseConvergenceClm.seminorm`: the seminorms on `PointwiseConvergenceClm σ E F` given by
+--   `λ A. ‖ A x ‖` for fixed `x : E`.
+-- * `PointwiseConvergenceClm.with_seminorms`: the topology is induced by the seminorms.
+-- * `PointwiseConvergenceClm.locally_convex_space`: `PointwiseConvergenceClm σ E F` is locally
+--   convex.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
+from mathlib.Algebra.Group.IsApply use neg_apply, smul_apply, zero_apply
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
-use mathlib.Analysis.LocallyConvex.Bounded.Bornology
-use mathlib.Analysis.LocallyConvex.Bounded.IsCompact
-use mathlib.Analysis.LocallyConvex.Bounded.NormedSpace
-use mathlib.Analysis.Normed.Module.FiniteDimension.FiniteDimensional
+use mathlib.Analysis.LocallyConvex.StrongTopology.UniformConvergenceClm
+use mathlib.Analysis.LocallyConvex.WithSeminorms.IsInducing
+use mathlib.Analysis.LocallyConvex.WithSeminorms.SeminormFamily
+use mathlib.Analysis.LocallyConvex.WithSeminorms.WithSeminorms
+from mathlib.Analysis.Normed.Module.Seminorm.Basic use
+    Seminorm, Seminorm-coded, Seminorm-fun_like-coe, Seminorm-has_smul, Seminorm-order_bot,
+    Seminorm-semilattice_sup
+from mathlib.Analysis.Normed.Module.Seminorm.Norm use norm_seminorm
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.GroupTheory.GroupAction.Hom use DistribMulActionSemiHomClass-to_add_monoid_hom_class
-from mathlib.Instances.Parts.Analysis use
-    algebra_homs, basics, class_codes, continuous_linear_maps, direct_sums, fields, modules,
-    normed_spaces, real_field, sets
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.LinearAlgebra.Pi.LinearMap
+use mathlib.Order.Directed.DirectedOn
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddZero-to_zero,
-    CommMonoid-to_monoid, CommRing-to_comm_monoid, DivisionRing-to_ring, Field-to_comm_ring,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, Module, NegZeroClass-to_zero,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, map-zero,
-    zero-lt-one, ◌→+*◌, ◌≃ₗ⟨◌⟩◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddSemigroup-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
+    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Function-has_smul,
+    IsScalarTower-left, LinearEquiv-equiv_like, LinearMap-fun_like-coe, Module,
+    Module-to_distrib_mul_action, Monoid-to_mul_action, MulZeroClass-to_zero, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group, Pi-has_module,
+    Ring-to_semiring, RingHom-fun_like-coe, RingHomInvPair-ids, SMulCommClass,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_sub_neg_zero_monoid,
+    distrib_of_semiring, mul_zero_class_of_semiring, smul_comm_class_self, ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
 from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NormedAddCommGroup, NormedField, NormedField-to_field, NormedSpace,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing,
-    SeminormedRing-to_pseudo_metric_space
+    NnReal-coded, NnReal-has_smul, NnReal-mul_action, NnReal-semiring, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
+    NormedField, NormedField-to_field, NormedField-to_norm, NormedField-to_normed_comm_ring,
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    NormedSpace-to_norm_smul_class, Real-has_le, Real-has_lt, Real-has_mul, Real-has_zero,
+    Real-preorder, RingHomIsometric-ids, SeminormFamily,
+    SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space,
+    SeminormedRing-to_ring, WithSeminorms, norm, norm-WithSeminorms, norm-add-le, norm-neg,
+    norm-zero, norm_add_group_seminorm, ℝ, ℝ≥0, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, SMul, Zero, by_prf, dec, in_all, in_and, refl, Ω, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁,
-    ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Set, ◌⊆◌
+    Coded, El, El-encodes, El-mere, Nonempty, ap, in_eq, in_ex, in_refl, obtain, out_ex, Π_coded,
+    Π_encodes, Ω_coded, ℚ_coded, ∀ᵖ, ∃, ∃₂ᵖ, ∅, ∥∥₁_mere, 𝟘, -◌, ↥◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∙◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_lattice, Equiv-equiv_like-coe, EquivLike-to_fun_like, Finiteᵖ,
+    Finset, Finset-set_like, Lattice-to_semilattice_sup, PUnit-coded, PUnit-unique, PartialOrder,
+    PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup, SemilatticeSup-to_partial_order, Set,
+    Set-Elem-sort, Set-complete_atomic_boolean_algebra, Set-has_empty_collection,
+    SetLike-has_membership, Sigma-coded, Unit', le_of_eq, le_trans, set_of, smul_of_mul
 from mathlib.Prelude.Topology use
-    CompleteSpace, Continuous, ContinuousAtᵖ, ContinuousLinearMap-add_monoid, IsClosed, IsCompact,
-    IsTopologicalAddGroup, T1Space, TopologicalSpace, closure, subset-closure, ◌→SL⟨◌⟩◌
-use mathlib.Topology.Algebra.Group.Neighborhood.Continuous
-from mathlib.Topology.Algebra.Group.Torsor use is_topological_add_torsor
-use mathlib.Topology.Algebra.Group.Torsor.IsTopologicalAddTorsor
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ◌≃L⟨◌⟩◌
-from mathlib.Topology.Algebra.Module.Spaces.CompactConvergenceClm use CompactConvergenceClm
-use mathlib.Topology.Algebra.Module.Spaces.CompactConvergenceClm.CompactConvergenceClm
-use mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap
+    Continuous, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, Filter, IsInducing,
+    IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add, Pi-topological_space,
+    PseudoMetricSpace-to_uniform_space, Tendsto, TopologicalSpace,
+    UniformSpace-to_topological_space, at_top, ∀ᶠ, ◌→L⟨◌⟩◌, ◌→SL⟨◌⟩◌, 𝓝◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.Module.LocallyConvex use LocallyConvexSpace
+from mathlib.Topology.Algebra.Module.Spaces.PointwiseConvergenceClm use PointwiseConvergenceClm
 from mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm use
     UniformConvergenceClm, UniformConvergenceClm-add_comm_group, UniformConvergenceClm-coded,
-    UniformConvergenceClm-fun_like-coe, UniformConvergenceClm-has_module,
-    UniformConvergenceClm-is_topological_add_group, UniformConvergenceClm-topological_space
-use mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm.UniformConvergenceClm
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
-use mathlib.Topology.Closure.IsClosed
-use mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric
-use mathlib.Topology.Order.Defs.IsOpen
-pub mod ContinuousLinearEquiv where
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use symm
+    UniformConvergenceClm-fun_like, UniformConvergenceClm-fun_like-coe,
+    UniformConvergenceClm-has_module, UniformConvergenceClm-is_neg_apply,
+    UniformConvergenceClm-is_smul_apply, UniformConvergenceClm-is_zero_apply,
+    UniformConvergenceClm-topological_space
+use mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm.ContinuousLinearMap
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+use mathlib.Topology.Maps.Basic.IsEmbedding
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, sigma_congr_right, trans
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use sigma_punit, sigma_unique
 
-mod Filter where
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-iff
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
 
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+
+pub mod PointwiseConvergenceClm where
+  pub from mathlib.Topology.Algebra.Module.Spaces.PointwiseConvergenceClm.PointwiseConvergenceClm use
+      IsEmbedding-coe_fn
+
+mod Seminorm where
+  pub from mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm use
+      Finset-sup-smul, le-Finset-sup_apply, le_def
+  unfoldable pub from mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm use comp
+
+  pub mod IsBounded where
+    pub from mathlib.Analysis.LocallyConvex.WithSeminorms.Seminorm.IsBounded use fold
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use empty, union
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A Montel space is a topological vector space that has the Heine-Borel property: every closed and
--- (von Neumann) bounded set is compact.
---
--- Note that we are not requiring that `E` is a barrelled space, so the usual definition of a Montel
--- space would be `⦃_ : MontelSpace 𝕜 E⦄ ⦃_ : BarreledSpace 𝕜 E⦄`.
-pub record MontelSpace {ℓ κ} (𝕜 : Type ℓ) (E : Type κ) ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃zeroE : Zero E⦄
-    ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ : Type κ where
-  pub heine_borel' : (s : Set E) → IsClosed s → Bornology.IsVonNBounded 𝕜 s → IsCompact s
-
-abbrev pub MontelSpaceᵖ {ℓ κ} :
-    (𝕜 : Type ℓ) (E : Type κ) ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃zeroE : Zero E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
-    ⦃tE : TopologicalSpace E⦄
-    → Ω
-MontelSpaceᵖ 𝕜 E = ⟪ MontelSpace 𝕜 E ⟫
-
-pub mod MontelSpace where
-  instance abbrev pub encodes {ℓ κ} :
-      {𝕜 : Type ℓ} {E : Type κ} ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃zeroE : Zero E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄
-      → Enc (MontelSpace 𝕜 E)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ κ} :
-      {𝕜 : Type ℓ} {E : Type κ} ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃zeroE : Zero E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄
-      → Mere (MontelSpace 𝕜 E)
-  mere = Root.mere λ x _ _. x
-
-  pub mk {ℓ κ} :
-      {𝕜 : Type ℓ} {E : Type κ} ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃zeroE : Zero E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
-      ⦃tE : TopologicalSpace E⦄
-      (heine_borel : (s : Set E) → IsClosed s → Bornology.IsVonNBounded 𝕜 s → IsCompact s)
-      → MontelSpace 𝕜 E
-  mk heine_borel = record { heine_borel' = heine_borel }
-
-  pub heine_borel {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-      ⦃zeroE : Zero E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃i : MontelSpace 𝕜 E⦄
-      (s : Set E)
-      → IsClosed s
-      → Bornology.IsVonNBounded 𝕜 s
-      → IsCompact s
-  heine_borel ⦃i⦄ = i.heine_borel'
-
-  pub IsCompact-of_IsClosed_of_IsVonNBounded {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-      ⦃zeroE : Zero E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ ⦃hm : MontelSpace 𝕜 E⦄
-      {s : Set E} (h_closed : IsClosed s) (h_bounded : Bornology.IsVonNBounded 𝕜 s)
-      → IsCompact s
-  IsCompact-of_IsClosed_of_IsVonNBounded 𝕜 {s} h_closed h_bounded = heine_borel s h_closed h_bounded
-
-  pub FiniteDimensional-of_NormedSpace {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
-      ⦃hM : MontelSpace 𝕜 E⦄
-      → FiniteDimensional 𝕜 E
-  FiniteDimensional-of_NormedSpace {𝕜} {E} =
-      FiniteDimensional.of_IsCompact-closed_ball₀ 𝕜 (zero-lt-one ⦃h = NeZero.char_zero_one⦄) (
-        IsCompact-of_IsClosed_of_IsVonNBounded 𝕜 Metric.IsClosed-closed_ball
-          (NormedSpace.IsVonNBounded-closed_ball 𝕜 E _))
-
-pub from MontelSpace use encodes as MontelSpace-encodes, mere as MontelSpace-mere
-
-pub mod LinearEquiv where
-  unfoldable abbrev pub to_compact_convergence_clm-cast {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃fα₁ : NormedField α₁⦄
-      ⦃fα₂ : NormedField α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ {α₄ : Type ν} ⦃cα₄ : Coded α₄⦄
-      ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃tα₃ : TopologicalSpace α₃⦄
-      ⦃gα₄ : AddCommGroup α₄⦄ ⦃modα₂α₄ : Module α₂ α₄⦄ ⦃tα₄ : TopologicalSpace α₄⦄
-      ⦃tagα₄ : IsTopologicalAddGroup α₄⦄ ⦃csmα₂α₄ : ContinuousSMul α₂ α₄⦄ {a : α₁ →+* α₂}
-      (x : (α₃ →SL⟨ a ⟩ α₄) ≃ₗ⟨ α₂ ⟩ (α₃ →SL⟨ a ⟩ α₄))
-      → (α₃ →SL⟨ a ⟩ α₄) ≃ₗ⟨ α₂ ⟩ CompactConvergenceClm a α₃ α₄
-  unfolding DFunLike.coe UniformConvergenceClm
-  to_compact_convergence_clm-cast x = x
-
-  -- The linear equivalence that sends a continuous linear map to the type copy endowed with the
-  -- topology of compact convergence.
-  --
-  -- This definition is only used to prove the continuous linear equivalence.
-  unfoldable pub to_compact_convergence_clm {ℓ κ μ ν} :
-      {𝕜₁ : Type ℓ} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄
-      ⦃f𝕜₂ : NormedField 𝕜₂⦄ (σ : 𝕜₁ →+* 𝕜₂) (E : Type μ) ⦃cE : Coded E⦄ (F : Type ν) ⦃cF : Coded F⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃tE : TopologicalSpace E⦄ ⦃gF : AddCommGroup F⦄
-      ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-      ⦃csm𝕜₂F : ContinuousSMul 𝕜₂ F⦄
-      → (E →SL⟨ σ ⟩ F) ≃ₗ⟨ 𝕜₂ ⟩ CompactConvergenceClm σ E F
-  to_compact_convergence_clm {𝕜₂} σ E F = to_compact_convergence_clm-cast (refl 𝕜₂ (E →SL⟨ σ ⟩ F))
-
-pub mod ContinuousLinearEquiv where
+pub mod PointwiseConvergenceClm where
   mod _ {ℓ κ} {𝕜₁ : Type ℓ} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄
       ⦃f𝕜₂ : NormedField 𝕜₂⦄ where
+    -- The family of seminorms that induce the topology of pointwise convergence, namely `‖ A x ‖`
+    -- for all `x : E`.
+    unfoldable pub seminorm {μ ν} :
+        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄
+        ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ : 𝕜₁ →+* 𝕜₂} (x : E)
+        → Seminorm 𝕜₂ (PointwiseConvergenceClm σ E F)
+    seminorm {E} {F} {σ} x = record {
+      to_add_group_seminorm = record {
+        to_fun = λ A. ‖ ⟦ A ⟧ x ‖;
+        map_zero'' = in_eq (
+            ap (norm {E = F}) (zero_apply {F = PointwiseConvergenceClm σ E F} x)
+            ∙ norm-zero {E = F});
+        add_le'' =
+            unfold DFunLike.coe UniformConvergenceClm in
+            λ A B. norm-add-le (⟦ A.to_linear_map ⟧ x) (⟦ B.to_linear_map ⟧ x);
+        neg'' = λ _. in_eq (
+            simp (neg_apply {F = PointwiseConvergenceClm σ E F} {α = E} {β = F} _,
+              norm-neg {E = F} _));
+      };
+      smul'' = in_all₂ λ _ _. in_eq (
+          simp (smul_apply {M = 𝕜₂} {F = PointwiseConvergenceClm σ E F} {α = E} {β = F} _,
+            norm-smul {α = 𝕜₂} {β = F}));
+    }
+
     mod _ {μ ν} (σ : 𝕜₁ →+* 𝕜₂) (E : Type μ) ⦃cE : Coded E⦄ (F : Type ν) ⦃cF : Coded F⦄
-        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜₁E : ContinuousSMul 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄
-        ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
-        ⦃csm𝕜₂F : ContinuousSMul 𝕜₂ F⦄ ⦃t1E : T1Space E⦄ ⦃mon𝕜₁E : MontelSpace 𝕜₁ E⦄ where
-      pub to_compact_convergence_clm-Continuous-inv_fun :
-          Continuous (LinearEquiv.to_compact_convergence_clm σ E F).inv_fun
-      unfolding DFunLike.coe
-      to_compact_convergence_clm-Continuous-inv_fun =
-          let C = CompactConvergenceClm σ E F in
-          let e = LinearEquiv.symm (LinearEquiv.to_compact_convergence_clm σ E F) in
-          let i =
-            DistribMulActionSemiHomClass-to_add_monoid_hom_class {M = 𝕜₂} {N = 𝕜₂}
-              ⦃i = SemilinearMapClass.distrib_mul_action_semi_hom_class _ {σ = RingHom.id 𝕜₂}⦄ in
-          Continuous.of_ContinuousAt-zero {G = C} {M = E →SL⟨ σ ⟩ F} ⦃amhG = i⦄ e
-            unfold ContinuousAtᵖ in
-              rw
-                (map-zero {M = C} {N = E →SL⟨ σ ⟩ F}
-                  ⦃zhF = mathlib.Algebra.Group.Hom.Defs.AddMonoidHomClass-to_zero_hom_class ⦃i = i⦄⦄
-                  e)
-                ((Filter.HasBasis.Tendsto-iff CompactConvergenceClm.HasBasis-nhds-zero
-                    ContinuousLinearMap.HasBasis-nhds-zero).1
-                  λ s h. ∣ ((closure s.0, s.1),
-                    (in_and
-                      (MontelSpace.IsCompact-of_IsClosed_of_IsVonNBounded 𝕜₁ IsClosed.closure (
-                        Bornology.IsVonNBounded.closure
-                          ⦃regE = IsTopologicalAddTorsor.regular_space {V = E} {P = E}⦄ (h ⬝₀)))
-                      (h ⬝₁),
-                    λ f hf.
-                      unfold Equiv.refl LinearEquiv.to_compact_convergence_clm
-                        LinearEquiv.to_compact_convergence_clm-cast LinearEquiv.refl Set
-                        UniformConvergenceClm ◌∈ᵖ◌ in
-                      in_all λ x. in_all λ hx.
-                        hf
-                        ⬝ x
-                        ⬝ let k : s.0 ⊆ closure s.0 =
-                            unfold Set Set.Subsetᵖ ◌≤ᵖ◌ in subset-closure in
-                          Set.mem_of_subset_of_mem k hx)) ∣₁)
+        ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ where
+      -- The family of seminorms that induce the topology of pointwise convergence, namely `‖ A x ‖`
+      -- for all `x : E`.
+      abbrev pub seminorm_family : SeminormFamily 𝕜₂ (PointwiseConvergenceClm σ E F) E
+      seminorm_family = seminorm
 
-      -- If `E` is a Montel space, then the strong topology on `E →L⟨ 𝕜 ⟩ F` coincides with the
-      -- topology of compact convergence.
+      -- The map from `PointwiseConvergenceClm σ E F` to `E → F` taking a map to its underlying
+      -- function, as a linear map.
       --
-      -- We realize this equality in terms of a continuous linear equivalence between the type
-      -- synonyms.
-      unfoldable pub to_compact_convergence_clm :
-          (E →SL⟨ σ ⟩ F) ≃L⟨ 𝕜₂ ⟩ CompactConvergenceClm σ E F
-      to_compact_convergence_clm =
-          let x : (E →SL⟨ σ ⟩ F) ≃ₗ⟨ 𝕜₂ ⟩ CompactConvergenceClm σ E F =
-            LinearEquiv.to_compact_convergence_clm σ E F in
-          record {
-            to_linear_equiv = x;
-            continuous_to_fun' =
-                unfold DFunLike.coe LinearEquiv.to_compact_convergence_clm LinearEquiv.refl Set
-                  Set.Subsetᵖ Set.Unwrapᵖ UniformConvergenceClm ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                record {
-                  is_open_preimage' = λ s hs. IsOpen.mono ⦃cα = CompactConvergenceClm.coded⦄ hs (
-                      UniformConvergenceClm.TopologicalSpace-mono σ F
-                        (dec (Set.Subset.fold λ x hx. IsCompact.is_von_n_bounded 𝕜₁ hx)));
-                };
-            continuous_inv_fun' = to_compact_convergence_clm-Continuous-inv_fun;
-          }
+      -- The topology on `PointwiseConvergenceClm σ E F` is induced by this map.
+      unfoldable pub inducing_fn : PointwiseConvergenceClm σ E F →ₗ⟨ 𝕜₂ ⟩ (E → F)
+      inducing_fn = record {
+        to_add_hom = record {
+          to_fun = λ f. ⟦ f ⟧;
+          map_add'' = unfold DFunLike.coe UniformConvergenceClm in λ _ _. in_refl;
+        };
+        map_smul'' = unfold DFunLike.coe UniformConvergenceClm in in_all₂ λ _ _. in_refl;
+      }
 
-    mod _ {μ ν} {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄
-        ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃csm𝕜₁E : ContinuousSMul 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csm𝕜₂F : ContinuousSMul 𝕜₂ F⦄
-        ⦃t1E : T1Space E⦄ ⦃mon𝕜₁E : MontelSpace 𝕜₁ E⦄ {σ : 𝕜₁ →+* 𝕜₂} where
-      pub to_compact_convergence_clm_apply :
-          (f : E →SL⟨ σ ⟩ F) (x : E) → ⟦ ⟦ to_compact_convergence_clm σ E F ⟧ f ⟧ x ≡ ⟦ f ⟧ x
-      unfolding to_compact_convergence_clm DFunLike.coe LinearEquiv.to_compact_convergence_clm
-          LinearEquiv.refl UniformConvergenceClm
-      to_compact_convergence_clm_apply f x = refl
+      pub IsInducing-inducing_fn : IsInducing ⟦ inducing_fn ⟧
+      unfolding DFunLike.coe inducing_fn
+      IsInducing-inducing_fn = IsEmbedding.is_inducing (IsEmbedding-coe_fn σ E F)
 
-      pub to_compact_convergence_clm_symm_apply : (f : CompactConvergenceClm σ E F) (x : E)
-          → ⟦ ⟦ symm (to_compact_convergence_clm σ E F) ⟧ f ⟧ x ≡ ⟦ f ⟧ x
-      unfolding to_compact_convergence_clm symm DFunLike.coe LinearEquiv.to_compact_convergence_clm
-          LinearEquiv.refl UniformConvergenceClm
-      to_compact_convergence_clm_symm_apply f x = refl
+    pub with_seminorms {μ ν} :
+        {E : Type μ} ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄
+        ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ : 𝕜₁ →+* 𝕜₂}
+        → WithSeminorms (seminorm_family σ E F)
+    unfolding DFunLike.coe Equiv.sigma_congr_right Equiv.sigma_punit Equiv.sigma_unique Equiv.trans
+        LinearMap.proj inducing_fn seminorm Seminorm.comp SeminormFamily.comp SeminormFamily.sigma
+        norm_add_group_seminorm norm_seminorm
+    with_seminorms ⦃cE⦄ {F} =
+        IsInducing.with_seminorms
+          (WithSeminorms.congr_equiv (WithSeminorms.pi λ _. norm-WithSeminorms 𝕜₂ F)
+            (Equiv.symm ⦃cβ = cE⦄ (Equiv.sigma_unique _ λ _. Unit')))
+          {f = inducing_fn _ _ _} (IsInducing-inducing_fn _ _ _)
 
--- ── rulesets
-pub ruleset simps = (ContinuousLinearEquiv.to_compact_convergence_clm_apply,
-    ContinuousLinearEquiv.to_compact_convergence_clm_symm_apply)
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {α : Type ℓ₁} ⦃cα : Coded α⦄ {𝕜₁ : Type ℓ₂} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type ℓ₃}
+      ⦃c𝕜₂ : Coded 𝕜₂⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄ {E : Type ℓ₄} ⦃cE : Coded E⦄
+      {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ where
+    pub Tendsto-nhds :
+        {σ : 𝕜₁ →+* 𝕜₂} {f : Filter α} (u : α → PointwiseConvergenceClm σ E F)
+        (y₀ : PointwiseConvergenceClm σ E F)
+        → Tendsto u f (𝓝 y₀) ↔ ((x : E) (ε : ℝ) → 𝟘 < ε → ∀ᶠ f λ k. ‖ ⟦ u k ⟧ x - ⟦ y₀ ⟧ x ‖ <ᵖ ε)
+    unfolding DFunLike.coe seminorm UniformConvergenceClm
+    Tendsto-nhds u y₀ =
+        WithSeminorms.Tendsto-nhds ⦃cE = _⦄ ⦃gE = _⦄ ⦃mod𝕜E = _⦄ ⦃tE = _⦄ with_seminorms u y₀
+
+    pub Tendsto-nhds-at_top :
+        ⦃lα : SemilatticeSup α⦄ ⦃neα : Nonempty α⦄ {σ : 𝕜₁ →+* 𝕜₂}
+        (u : α → PointwiseConvergenceClm σ E F) (y₀ : PointwiseConvergenceClm σ E F)
+        → Tendsto u at_top (𝓝 y₀) ↔ (
+            (x : E) (ε : ℝ) → 𝟘 < ε → ∃ λ (k₀ : α). (k : α) → k₀ ≤ k → ‖ ⟦ u k ⟧ x - ⟦ y₀ ⟧ x ‖ < ε)
+    unfolding DFunLike.coe seminorm UniformConvergenceClm
+    Tendsto-nhds-at_top u y₀ =
+        WithSeminorms.Tendsto-nhds-at_top ⦃cE = _⦄ ⦃gE = _⦄ ⦃mod𝕜E = _⦄ ⦃tE = _⦄ with_seminorms u y₀
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜₁ : Type ℓ₁} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄
+      {𝕜₃ : Type ℓ₃} ⦃c𝕜₃ : Coded 𝕜₃⦄ ⦃f𝕜₁ : NormedField 𝕜₁⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄
+      ⦃f𝕜₃ : NormedField 𝕜₃⦄ {D : Type ℓ₄} ⦃cD : Coded D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄
+      {σ : 𝕜₁ →+* 𝕜₂} {τ : 𝕜₃ →+* 𝕜₂} (F : Type ℓ₆) ⦃cF : Coded F⦄ (G : Type ℓ₇) ⦃cG : Coded G⦄
+      ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ ⦃gD : AddCommGroup D⦄
+      ⦃tD : TopologicalSpace D⦄ ⦃mod𝕜₃D : Module 𝕜₃ D⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃n𝕜₂G : NormedSpace 𝕜₂ G⦄ (A : (E →SL⟨ σ ⟩ F) →ₗ⟨ 𝕜₂ ⟩ D →SL⟨ τ ⟩ G)
+      (hbound : (f : D)
+        → El (
+            ∃₂ᵖ λ (s : Finset E) (C : ℝ≥0). ∀ᵖ λ (B : E →SL⟨ σ ⟩ F).
+              ∃₂ᵖ λ (g : E) (_ : g ∈ s). ‖ ⟦ ⟦ A ⟧ B ⟧ f ‖ ≤ᵖ C • ‖ ⟦ B ⟧ g ‖)) where
+    pub mk_clm-cont :
+        Continuous
+          ((ContinuousLinearMap.to_uniform_convergence_clm τ G
+              (set_of λ s. Finiteᵖ (↥ s))).to_linear_map
+            ∘ₗ A
+            ∘ₗ (LinearEquiv.symm (
+                ContinuousLinearMap.to_uniform_convergence_clm σ F
+                  (set_of λ s. Finiteᵖ (↥ s)))).to_linear_map).to_fun
+    unfolding Cut.one Cut.zero DFunLike.coe Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left
+        Nat.shift_right Nat.sub
+    mk_clm-cont =
+        WithSeminorms.Continuous-of_IsBounded {τ₁₂ = RingHom.id 𝕜₂}
+          (with_seminorms {E = E} {F = F} {σ = σ}) (with_seminorms {E = D} {F = G} {σ = τ})
+          ((ContinuousLinearMap.to_uniform_convergence_clm τ G
+              (set_of λ s. Finiteᵖ (↥ s))).to_linear_map
+            ∘ₗ A
+            ∘ₗ (LinearEquiv.symm (
+                ContinuousLinearMap.to_uniform_convergence_clm σ F
+                  (set_of λ s. Finiteᵖ (↥ s)))).to_linear_map)
+          (Seminorm.IsBounded.fold λ f. obtain (out_ex (hbound f)) λ s h₀. obtain (out_ex h₀) λ C h.
+            ∣ (s,
+              ∣ (C,
+                le_trans
+                  (Seminorm.le_def.1 λ B.
+                    obtain
+                      (out_ex (
+                        h
+                        ⬝ ⟦ LinearEquiv.symm (
+                              ContinuousLinearMap.to_uniform_convergence_clm σ {E = E} F
+                                (set_of λ s. Finiteᵖ (↥ s))) ⟧
+                            B))
+                      λ g h₁. obtain (out_ex h₁) λ hg h₂.
+                        le_trans
+                          (unfold ContinuousLinearMap.to_uniform_convergence_clm Equiv.refl
+                              LinearEquiv.refl seminorm Seminorm.comp in
+                            h₂)
+                          (Seminorm.le-Finset-sup_apply hg))
+                  (le_of_eq (Seminorm.Finset-sup-smul (seminorm_family σ E F) s C))) ∣₁) ∣₁)
+
+    -- Define a continuous linear map between `PointwiseConvergenceClm σ E F` and
+    -- `PointwiseConvergenceClm τ D G`.
+    --
+    -- Use `PointwiseConvergenceClm.precomp` for the special case of the adjoint operator.
+    unfoldable pub mk_clm : PointwiseConvergenceClm σ E F →L⟨ 𝕜₂ ⟩ PointwiseConvergenceClm τ D G
+    mk_clm =
+        let x : UniformConvergenceClm σ {E = E} F (set_of λ s. Finiteᵖ (↥ s))
+            →ₗ⟨ 𝕜₂ ⟩ UniformConvergenceClm τ {E = D} G (set_of λ s. Finiteᵖ (↥ s)) =
+          (ContinuousLinearMap.to_uniform_convergence_clm τ G
+            (set_of λ s. Finiteᵖ (↥ s))).to_linear_map
+          ∘ₗ A
+          ∘ₗ (LinearEquiv.symm (
+              ContinuousLinearMap.to_uniform_convergence_clm σ F
+                (set_of λ s. Finiteᵖ (↥ s)))).to_linear_map in
+        record { to_linear_map = x; cont' = mk_clm-cont }
+
+  instance pub locally_convex_space {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {𝕜₁ : Type ℓ₂} ⦃c𝕜₁ : Coded 𝕜₁⦄ {𝕜₂ : Type ℓ₃} ⦃c𝕜₂ : Coded 𝕜₂⦄
+      ⦃f𝕜₁ : NormedField 𝕜₁⦄ ⦃f𝕜₂ : NormedField 𝕜₂⦄ {E : Type ℓ₄} ⦃cE : Coded E⦄ {F : Type ℓ₅}
+      ⦃cF : Coded F⦄ ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄
+      ⦃gF : AddCommGroup F⦄ ⦃tF : TopologicalSpace F⦄ ⦃tagF : IsTopologicalAddGroup F⦄
+      ⦃mod𝕜₂F : Module 𝕜₂ F⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃modRF : Module R F⦄
+      ⦃ccsmRF : ContinuousConstSMul R F⦄ ⦃lcRF : LocallyConvexSpace R F⦄
+      ⦃sc𝕜₂ : SMulCommClass 𝕜₂ R F⦄ {σ : 𝕜₁ →+* 𝕜₂}
+      → LocallyConvexSpace R (PointwiseConvergenceClm σ E F)
+  unfolding Set Set.Finiteᵖ Set.Nonemptyᵖ ◌∈ᵖ◌
+  locally_convex_space {R} =
+      UniformConvergenceClm.locally_convex_space R (set_of λ s. Finiteᵖ (↥ s))
+        (in_ex ∅ Set.Finite.empty) (DirectedOn.of_sup-mem λ _ _. Set.Finite.union)
+
+pub from PointwiseConvergenceClm use
+    locally_convex_space as PointwiseConvergenceClm-locally_convex_space

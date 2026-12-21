@@ -1,406 +1,275 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes literals and matches as the blocks of a deflate stream.
+//! Bits into bytes, the lowest first.
 
-#![total]
-
-mod block;
-mod codes;
-mod cuts;
-mod header;
-mod lengths;
-mod sink;
-mod spelling;
-mod third_party;
-mod tokens;
-mod wide;
-
-pub use common::{distance_extra, length_extra, length_symbol};
-pub use cuts::log;
-pub use tokens::{ALL, NEAR};
-use block::{write_block, write_stored};
-use common::distance_symbol;
+use crate::spelling::{MOST_BITS, Spelling};
+use crate::wide::put_wide;
+use bytes::store64;
+use common::Target;
 use core::marker::Model;
-use core::slice::chunk_at_mut;
-use cuts::Marks;
-use sink::Sink;
-use spelling::Tables;
-use tokens::{move_down, pairs, span};
 
-/// Writes a stream of stored blocks, and gives its length.
-pub fn store(input: &[u8], out: &mut [u8]) -> usize
-    requires { specs.deflate_bound (length input.now) ≤ length out.old }
-    ensures { specs.Deflated input.now out.new result }
-{
-    let mut sink = Sink::new(out, 0);
-    write_stored(input, 0, input.len(), true, &mut sink);
-    sink.align();
-    sink.finish()
+const BUFFER: usize = 16384;
+
+/// A place in a buffer. The bits of a byte that is not full wait in `word`.
+#[derive(Clone, Copy)]
+pub(crate) struct Cursor {
+    pub(crate) at: usize,
+    pub(crate) word: u64,
+    pub(crate) count: u64,
+    ghost few: { count < 8 },
+    ghost fits: { word < 2 ^ count },
 }
 
-/// A stream for `input` that is being written. The blocks so far stand for the bytes up to `from`, and
-/// the tokens that wait for those after.
-#[derive(Drop)]
-pub struct Blocks<'a> {
-    input: &'a [u8],
-    from: usize,
-    tokens: Vec<u32>,
-    count: usize,
-    sink: Sink<'a>,
-    tables: Box<Tables>,
-    // What follows only guides choices.
-    seen: [u32; ALL],
-    marks: Marks,
-    apart: usize,
-    is_thorough: bool,
-    ghost room: { count ≤ length tokens },
-    ghost waiting: { specs.Walks input.now from (take count tokens) },
-    ghost written: { specs.Decodes false sink.bits (take from input.now) },
-}
-
-impl<'a> Model for Blocks<'a> {
-    ghost Value = { specs.Progress };
-    ghost Blocks = {
-        λ input from tokens count sink _ _ _ _ _. specs.progress input.now sink.last from tokens count
-    };
-    ghost any = { specs.progress [] [] 0 [] 0 };
-}
-
-impl<'a> Blocks<'a> {
-    /// The stream goes to the start of `out`. Up to `capacity` tokens wait, and blocks may end about
-    /// `apart` tokens apart. A thorough writer tries more codes, and a wide one uses `put_wide`.
-    pub fn new(
-        input: &'a [u8],
-        out: &'a mut [u8],
-        capacity: usize,
-        apart: usize,
-        is_thorough: bool,
-        is_wide: bool,
-    ) -> Blocks<'a>
-        ensures kept { (result.input ≡ input.now) × (result.last ≡ out.new) × (result.capacity ≡ capacity) }
-        ensures start { (result.at ≡ 0) × (result.room ≡ capacity) }
+impl Cursor {
+    #[inline(always)]
+    fn put(&mut self, value: u64, n: u64, buffer: &mut [u8])
+        requires fits { value < 2 ^ n }
+        requires few { n ≤ types.spelling-MOST_BITS }
+        requires room { (self.old.at + 8 ≤ length buffer.old) × (length buffer.old ≤ types.sink-BUFFER) }
+        ensures bits {
+            specs.written buffer.new self.new.at self.new.word self.new.count
+            ≡ specs.written buffer.old self.old.at self.old.word self.old.count ++ specs.lsb n value
+        }
+        ensures near { self.new.at ≤ self.old.at + 7 }
     {
-        let mut tokens = Vec::new();
-        tokens.extend_zeroed(capacity);
-        let (sink, tables, marks) = (
-            Sink::new(out, input.len()),
-            Box::new(Tables::new(is_wide)),
-            Marks::new(),
+        let word = self.word | value << self.count;
+        let count = self.count + n;
+        store64(buffer, self.at, word);
+        *self = Cursor {
+            at: self.at + (count / 8) as usize,
+            word: word >> (count & 56),
+            count: count % 8,
+        };
+    }
+
+    /// Writes up to `most` pairs of tokens from `from` on, while both fit a word and the buffer has room.
+    /// Returns where it stopped.
+    #[inline(never)]
+    fn put_pairs(
+        &mut self,
+        tokens: &[u32],
+        from: usize,
+        most: usize,
+        s: &Spelling,
+        buffer: &mut [u8],
+    ) -> usize
+        requires inside { from ≤ length tokens.now }
+        requires shaped { specs.All specs.IsToken tokens.now }
+        requires room { (self.old.at ≤ length buffer.old) × (length buffer.old ≤ types.sink-BUFFER) }
+        ensures inside { (from ≤ result) × (result ≤ length tokens.now) }
+        ensures bits {
+            specs.written buffer.new self.new.at self.new.word self.new.count
+            ≡ specs.written buffer.old self.old.at self.old.word self.old.count
+              ++ specs.tokens_bits s.now.near.now s.now.far.now (drop from (take result tokens.now))
+        }
+        ensures coded {
+            specs.All (specs.IsCoded s.now.near.now s.now.far.now) (drop from (take result tokens.now))
+        }
+        ensures room { self.new.at ≤ length buffer.old }
+    {
+        let (s, mut cursor, mut i) = (*s, *self, from);
+        let end = from
+            + ((tokens.len() - from) / 2)
+                .min((buffer.len() - cursor.at) / 8)
+                .min(most)
+                * 2;
+        'pairs: while i < end {
+            let (low, n) = s.spell(tokens[i]);
+            let (high, k) = s.spell(tokens[i + 1]);
+            if n + k > MOST_BITS {
+                break;
+            }
+            cursor.put(low | high << n, n + k, buffer);
+            i += 2;
+        }
+        *self = cursor;
+        i
+    }
+
+    /// The same, by sixteen tokens.
+    #[inline(always)]
+    fn put_turns(&mut self, tokens: &[u32], from: usize, s: &Spelling, buffer: &mut [u8]) -> usize
+        requires wide { s.now.is_wide ≡ true }
+        requires inside { from ≤ length tokens.now }
+        requires shaped { specs.All specs.IsToken tokens.now }
+        requires room { (self.old.at ≤ length buffer.old) × (length buffer.old ≤ types.sink-BUFFER) }
+        ensures inside { (from ≤ result) × (result ≤ length tokens.now) }
+        ensures bits {
+            specs.written buffer.new self.new.at self.new.word self.new.count
+            ≡ specs.written buffer.old self.old.at self.old.word self.old.count
+              ++ specs.tokens_bits s.now.near.now s.now.far.now (drop from (take result tokens.now))
+        }
+        ensures coded {
+            specs.All (specs.IsCoded s.now.near.now s.now.far.now) (drop from (take result tokens.now))
+        }
+        ensures room { self.new.at ≤ length buffer.old }
+    {
+        let mut cursor = [self.at as u64, self.word, self.count];
+        let done = put_wide(
+            tokens.split_at(from).1,
+            &s.tables.codes,
+            &s.tables.symbols,
+            buffer,
+            &mut cursor,
         );
-        Blocks {
-            input,
-            from: 0,
-            tokens,
-            count: 0,
-            sink,
-            tables,
-            seen: [0; ALL],
-            marks,
-            apart,
-            is_thorough,
+        *self = Cursor {
+            at: cursor[0] as usize,
+            word: cursor[1],
+            count: cursor[2],
+        };
+        from + done
+    }
+}
+
+/// Moves the `at` bytes in the buffer to `out` if a word doesn't fit after them. Returns how many are left.
+#[inline(always)]
+fn make_room(buffer: &[u8], at: usize, out: &mut Target) -> usize
+    requires { (at ≤ length buffer.now) × (8 ≤ length buffer.now) }
+    ensures last { out.new.last ≡ out.old.last }
+    ensures same { out.new.bytes ++ take result buffer.now ≡ out.old.bytes ++ take at buffer.now }
+    ensures room { result + 8 ≤ length buffer.now }
+{
+    if at <= buffer.len() - 8 {
+        return at;
+    }
+    out.extend(&buffer[..at]);
+    0
+}
+
+/// Bits go through a small buffer to `out`.
+#[derive(Drop)]
+pub(crate) struct Sink<'a> {
+    out: Target<'a>,
+    buffer: Vec<u8>,
+    cursor: Cursor,
+    ghost inside: { cursor.at ≤ length buffer },
+    ghost sized: { (8 ≤ length buffer) × (length buffer ≤ types.sink-BUFFER) },
+}
+
+impl<'a> Model for Sink<'a> {
+    ghost Value = { specs.Stream };
+    ghost Sink = { λ out buffer cursor. specs.stream out (specs.written buffer cursor.at cursor.word cursor.count) };
+    ghost any = { record { last = []; bits = [] } };
+}
+
+impl<'a> Sink<'a> {
+    pub(crate) fn new(out: &'a mut [u8], expected: usize) -> Sink<'a>
+        ensures { (result.last ≡ out.new) × (result.bits ≡ []) }
+    {
+        let buffer =
+            vec![0; if expected < 64 { 64 } else if expected < BUFFER { expected } else { BUFFER }];
+        Sink {
+            out: Target::new(out),
+            buffer,
+            cursor: Cursor {
+                at: 0,
+                word: 0,
+                count: 0,
+            },
         }
     }
 
-    /// How many more tokens fit.
-    #[inline(always)]
-    pub fn room(&self) -> usize
-        ensures { result ≡ self.now.room }
+    /// Empties the buffer. It gives the place in the stream, to which `rewind` goes back.
+    pub(crate) fn drain(&mut self) -> Cursor
+        ensures same { self.new ≡ self.old }
+        ensures place { specs.IsPlace self.old.bits result.at result.word result.count }
     {
-        self.tokens.len() - self.count
-    }
-
-    #[inline(always)]
-    fn push(&mut self, token: u32)
-        requires room { 0 < self.old.room }
-        requires next { specs.IsToken token × specs.IsAt self.old.input self.old.at (specs.item token) }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves {
-            (self.new.at ≡ self.old.at + specs.width (specs.item token)) × (self.new.room + 1 ≡ self.old.room)
+        let Cursor { at, word, count } = self.cursor;
+        self.out.extend(&self.buffer[..at]);
+        self.cursor = Cursor { at: 0, word, count };
+        Cursor {
+            at: self.out.len(),
+            word,
+            count,
         }
-    {
-        self.tokens[self.count] = token;
-        self.count += 1;
     }
 
-    #[inline(always)]
-    fn see(&mut self, symbol: usize, times: u32)
-        requires { symbol < types.tokens-ALL }
-        ensures { self.new ≡ self.old }
+    pub(crate) fn rewind(&mut self, place: Cursor)
+        requires { place.at * 8 ≤ length self.old.bits }
+        ensures last { self.new.last ≡ self.old.last }
+        ensures bits { self.new.bits ≡ take (place.at * 8) self.old.bits ++ specs.lsb place.count place.word }
     {
-        self.seen[symbol] = self.seen[symbol].wrapping_add(times);
+        self.out.extend(&self.buffer[..self.cursor.at]);
+        self.out.truncate(place.at);
+        self.cursor = Cursor {
+            at: 0,
+            word: place.word,
+            count: place.count,
+        };
     }
 
-    #[inline(always)]
-    pub fn literal(&mut self, byte: u8)
-        requires room { 0 < self.old.room }
-        requires next { specs.get_elem? self.old.input self.old.at ≡ Some byte }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ self.old.at + 1) × (self.new.room + 1 ≡ self.old.room) }
+    /// Writes the `n` bits of `value`.
+    #[inline]
+    pub(crate) fn put(&mut self, value: u64, n: u64)
+        requires fits { value < 2 ^ n }
+        requires few { n ≤ types.spelling-MOST_BITS }
+        ensures { self.new ≡ specs.and self.old (specs.lsb n value) }
     {
-        self.push(byte as u32);
-        self.see(byte as usize, 1);
+        let mut cursor = self.cursor;
+        cursor.at = make_room(&self.buffer, cursor.at, &mut self.out);
+        cursor.put(value, n, &mut self.buffer);
+        self.cursor = cursor;
     }
 
-    /// A literal if `more` is 1, with no branch.
-    #[inline(always)]
-    pub fn literal_if(&mut self, byte: u8, more: u32)
-        requires room { (0 < self.old.room) × (more ≤ 1) }
-        requires next { specs.get_elem? self.old.input self.old.at ≡ Some byte }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ self.old.at + more) × (self.new.room + more ≡ self.old.room) }
+    /// Fills the last byte with zeros.
+    pub(crate) fn align(&mut self)
+        ensures { self.new ≡ specs.and self.old (specs.padding self.old.bits) }
     {
-        self.push_if(byte, more as usize);
-        self.see(byte as usize, more);
+        self.put(0, (8 - self.cursor.count) % 8);
     }
 
-    /// The same, without counting it.
-    #[inline(always)]
-    fn push_if(&mut self, byte: u8, more: usize)
-        requires room { (0 < self.old.room) × (more ≤ 1) }
-        requires next { more ≡ 1 → specs.get_elem? self.old.input self.old.at ≡ Some byte }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ self.old.at + more) × (self.new.room + more ≡ self.old.room) }
+    pub(crate) fn put_bytes(&mut self, bytes: &[u8])
+        requires { length self.old.bits % 8 ≡ 0 }
+        ensures { self.new ≡ specs.and self.old (specs.bits bytes.now) }
     {
-        self.tokens[self.count] = byte as u32;
-        self.count += more;
+        self.out.extend(&self.buffer[..self.cursor.at]);
+        self.out.extend(bytes);
+        self.cursor.at = 0;
     }
 
-    /// The first `len` of the next 16 bytes as literals, with no branch. It leaves them for `see_all` to count.
-    #[inline(always)]
-    pub fn run(&mut self, next: [u8; 16], len: usize, last: u8)
-        requires room { (8 < self.old.room) × (len ≤ 16) }
-        requires next { next ≡ take 16 (drop self.old.at self.old.input) }
-        requires last { specs.get_elem? self.old.input (self.old.at + len - 1) ≡ Some last }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ self.old.at + len) × (self.old.room ≤ self.new.room + len) }
-    {
-        *chunk_at_mut(&mut self.tokens, self.count) = pairs(next);
-        self.count += len / 2;
-        self.push_if(last, len % 2);
-    }
-
-    /// Counts literals that `run` wrote.
-    pub fn see_all(&mut self, literals: &[u8])
-        ensures { self.new ≡ self.old }
+    /// Writes the tokens up to the first that has no code. Returns how many.
+    pub(crate) fn put_tokens(&mut self, tokens: &[u32], s: &Spelling) -> usize
+        requires { specs.All specs.IsToken tokens.now }
+        ensures bits {
+            self.new
+            ≡ specs.and self.old (specs.tokens_bits s.now.near.now s.now.far.now (take result tokens.now))
+        }
+        ensures coded { specs.All (specs.IsCoded s.now.near.now s.now.far.now) (take result tokens.now) }
     {
         let mut i = 0;
-        'literals: while i < literals.len() {
-            self.see(literals[i] as usize, 1);
-            i += 1;
-        }
-    }
-
-    /// The bytes from `from` to `to`, each as a literal.
-    #[inline(always)]
-    pub fn literals(&mut self, from: usize, to: usize)
-        requires inside { (from ≡ self.old.at) × (from ≤ to) × (to ≤ length self.old.input) }
-        requires room { to ≤ from + self.old.room }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ to) × (self.old.room + from ≤ self.new.room + to) }
-    {
-        let (input, mut at) = (self.input, from);
-        if at < to {
-            'pairs: while to - at > 2 {
-                self.pair(input[at], input[at + 1], 1);
-                at += 2;
+        'tokens: while i < tokens.len() {
+            let (bits, n) = s.spell(tokens[i]);
+            if n > MOST_BITS {
+                break;
             }
-            self.pair(input[at], input[to - 1], (to - 1 - at) as u32);
-        }
-    }
-
-    /// A literal, and a second in the same token if `more` is 1.
-    #[inline(always)]
-    pub fn pair(&mut self, one: u8, two: u8, more: u32)
-        requires room { (0 < self.old.room) × (more ≤ 1) }
-        requires one { specs.get_elem? self.old.input self.old.at ≡ Some one }
-        requires two { specs.get_elem? self.old.input (self.old.at + more) ≡ Some two }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ self.old.at + 1 + more) × (self.new.room + 1 ≡ self.old.room) }
-    {
-        self.push(one as u32 + (256 + two as u32) * more * 0x80_0000);
-        self.see(one as usize, 1);
-        self.see(two as usize, more);
-    }
-
-    #[inline(always)]
-    pub fn repeat(&mut self, distance: usize, len: usize)
-        requires room { 0 < self.old.room }
-        requires next { specs.IsMatch self.old.input self.old.at distance len }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ self.old.at + len) × (self.new.room + 1 ≡ self.old.room) }
-    {
-        let (near, far) = (257 + length_symbol(len), distance_symbol(distance));
-        self.push((len + 253 + (distance - 1) * 512 + (far + 1) * 0x100_0000) as u32);
-        self.see(near, 1);
-        self.see(NEAR + far, 1);
-    }
-
-    /// A literal if `len` is 1 and else a match. It works out both and then selects, so it needs no jump.
-    #[inline(always)]
-    pub fn either(&mut self, byte: u8, distance: usize, len: usize)
-        requires room { (0 < self.old.room) × (1 ≤ distance) × (distance ≤ 32768) × (len ≤ 258) }
-        requires literal { len < 3 → (len ≡ 1) × (specs.get_elem? self.old.input self.old.at ≡ Some byte) }
-        requires repeat { 3 ≤ len → specs.IsMatch self.old.input self.old.at distance len }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures moves { (self.new.at ≡ self.old.at + len) × (self.new.room + 1 ≡ self.old.room) }
-    {
-        // The remainder keeps a match's length, and makes 1 a length too.
-        let (near, far) = (
-            257 + length_symbol((len + 253) % 256 + 3),
-            distance_symbol(distance),
-        );
-        let repeat = (len + 253 + (distance - 1) * 512 + (far + 1) * 0x100_0000) as u32;
-        let token = if len < 3 { byte as u32 } else { repeat };
-        self.push(token);
-        // A literal's token is below every length symbol, and a match's is above.
-        self.see(near.min(token as usize), 1);
-        self.see(NEAR + far, (len >= 3) as u32);
-    }
-
-    /// How often each symbol was seen so far, modulo 2^32. Those of distances start at `NEAR`.
-    #[inline(always)]
-    pub fn seen(&self) -> &[u32; ALL] {
-        &self.seen
-    }
-
-    /// Makes room for so many tokens. A block of tokens ends only where this was called, or with the input.
-    pub fn reserve(&mut self, at: usize, room: usize)
-        requires { (at ≡ self.old.at) × (room ≤ self.old.capacity) }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures room { (self.new.at ≡ self.old.at) × (room ≤ self.new.room) }
-    {
-        if self.room() < room {
-            self.write_front();
-            if self.room() < room.max(self.count) {
-                self.write_rest(at);
-            }
-        } else if self
-            .count
-            .wrapping_sub(self.marks.place(self.marks.len() - 1))
-            >= self.apart
-        {
-            self.marks.add(self.count, &self.seen);
-        }
-    }
-
-    /// Ends the stream, and gives its length, which may be more than fits.
-    pub fn finish(mut self) -> usize
-        requires { self.at ≡ length self.input }
-        ensures { result ≤ length self.last → specs.Deflates self.input (take result self.last) }
-    {
-        self.write_front();
-        let counts = self.marks.since(0, &self.seen);
-        let Blocks {
-            input,
-            from,
-            tokens,
-            count,
-            mut sink,
-            mut tables,
-            is_thorough,
-            ..
-        } = self;
-        write_block(
-            input,
-            from,
-            input.len(),
-            &tokens[..count],
-            &counts,
-            is_thorough,
-            true,
-            &mut tables,
-            &mut sink,
-        );
-        sink.align();
-        sink.finish()
-    }
-
-    /// Writes all the blocks that the tokens should be cut into but the last.
-    fn write_front(&mut self)
-        ensures kept { specs.Keeps self.old self.new }
-        ensures at { self.new.at ≡ self.old.at }
-    {
-        self.marks.add(self.count, &self.seen);
-        let done = write_parts(
-            self.input,
-            &mut self.from,
-            &self.tokens[..self.count],
-            &mut self.marks,
-            self.is_thorough,
-            &mut self.tables,
-            &mut self.sink,
-        );
-        move_down(&mut self.tokens, done, self.count);
-        self.count -= done;
-    }
-
-    /// Writes the tokens as one block.
-    fn write_rest(&mut self, to: usize)
-        requires { to ≡ self.old.at }
-        ensures kept { specs.Keeps self.old self.new }
-        ensures room { (self.new.at ≡ self.old.at) × (self.new.room ≡ self.old.capacity) }
-    {
-        if self.count > 0 {
-            let (tokens, counts) = (&self.tokens[..self.count], self.marks.since(0, &self.seen));
-            let (t, sink) = (&mut self.tables, &mut self.sink);
-            write_block(
-                self.input,
-                self.from,
-                to,
+            self.put(bits, n);
+            // Eight pairs step past the tokens that stopped `put_wide`.
+            i = self.cursor.put_pairs(
                 tokens,
-                &counts,
-                self.is_thorough,
-                false,
-                t,
-                sink,
+                i + 1,
+                if s.is_wide { 8 } else { BUFFER },
+                s,
+                &mut self.buffer,
             );
-            (self.from, self.count) = (to, 0);
+            if s.is_wide {
+                i = self.cursor.put_turns(tokens, i, s, &mut self.buffer);
+            }
         }
-        self.marks.start_at(self.marks.len() - 1);
+        i
     }
-}
 
-/// Does that for `write_front`. Returns how many tokens it wrote.
-fn write_parts(
-    input: &[u8],
-    from: &mut usize,
-    tokens: &[u32],
-    marks: &mut Marks,
-    is_thorough: bool,
-    t: &mut Tables,
-    sink: &mut Sink,
-) -> usize
-    requires tokens { specs.Walks input.now from.old tokens.now }
-    requires open { specs.Decodes false sink.old.bits (take from.old input.now) }
-    ensures rest { (result ≤ length tokens.now) × specs.Walks input.now from.new (drop result tokens.now) }
-    ensures span { from.new + specs.span (drop result tokens.now) ≡ from.old + specs.span tokens.now }
-    ensures last { sink.new.last ≡ sink.old.last }
-    ensures blocks { specs.Decodes false sink.new.bits (take from.new input.now) }
-{
-    let ends = marks.plan();
-    let (mut mark, mut done) = (0, 0);
-    'blocks: loop {
-        let next = ends[mark] as usize;
-        let end = marks.place(next);
-        if next <= mark || next + 1 >= marks.len() || end < done || end > tokens.len() {
-            break;
-        }
-        let part = &tokens[done..end];
-        let to = *from + span(part, input.len());
-        write_block(
-            input,
-            *from,
-            to,
-            part,
-            &marks.between(mark, next),
-            is_thorough,
-            false,
-            t,
-            sink,
-        );
-        (*from, mark, done) = (to, next, end);
+    /// Gives the count of bytes.
+    pub(crate) fn finish(self) -> usize
+        requires { length self.bits % 8 ≡ 0 }
+        ensures { (bytes : List ℕ) × specs.Holds self.last result bytes × (specs.bits bytes ≡ self.bits) }
+    {
+        let Sink {
+            mut out,
+            buffer,
+            cursor,
+        } = self;
+        out.extend(&buffer[..cursor.at]);
+        out.finish()
     }
-    marks.start_at(mark);
-    done
 }

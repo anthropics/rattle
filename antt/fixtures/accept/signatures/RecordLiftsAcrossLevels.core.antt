@@ -1,24 +1,21 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `Lift`: declared at α ⊔ β with its field at α, so that for a free β the record sits strictly above
--- its field (docs/kernel/signatures.md, "Record declarations": the declared level is an upper bound).
--- This is how a type is placed higher in a hierarchy without cumulativity.
+-- The same literal checks at both the nominal and the structural type (literals carry no type;
+-- core.md: the structural former "supplies the literals, projections, β and η of declared records too").
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
 
-record Lift {α β} (A : Type α) : Type (α ⊔ β) where
-  lower : A
+record P1 : Type 0 where
+  fst : ℕ
+  snd : ℕ
 
-l3 : Type 3
-l3 = Lift {0, 3} ℕ
+a : P1
+a = record {fst = zero; snd = suc zero}
 
-x : Lift {0, 3} ℕ
-x = record {lower = zero}
+b : {fst : ℕ; snd : ℕ}
+b = record {fst = a.fst; snd = a.snd}
 
-poly {α β} : (A : Type α) → A → Lift {α, β} A
-poly = λ A a. record {lower = a}
-
-eta {α β} : (A : Type α) → (P : Lift {α, β} A → Type 0) → (x : Lift {α, β} A) → P x → P (record {lower = x.lower})
-eta = λ A P x p. p
+c : P1
+c = record {fst = b.fst; snd = b.snd}

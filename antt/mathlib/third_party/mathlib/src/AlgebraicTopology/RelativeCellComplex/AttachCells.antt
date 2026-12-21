@@ -3,457 +3,292 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Attaching cells
+-- # Relative cell complexes
 --
--- Given a family of morphisms `g a : A a ⟶ B a` and a morphism `f : X₁ ⟶ X₂`,
--- we introduce a structure `AttachCells g f` which expresses that `X₂`
--- is obtained from `X₁` by attaching cells of the form `g a`. It means that
--- there is a pushout diagram of the form
--- ```
--- ⨿ i, A (π i) -----> X₁
---   |                 |f
---   v                 v
--- ⨿ i, B (π i) -----> X₂
--- ```
--- In other words, the morphism `f` is a pushout of coproducts of morphisms
--- of the form `g a : A a ⟶ B a`, see `Nonempty.AttachCells_iff`.
+-- In this file, we define a structure `RelativeCellComplex` which expresses
+-- that a morphism `f : X ⟶ Y` is a transfinite composition of morphisms,
+-- all of which consist in attaching cells. Here, we allow a different
+-- family of authorized cells at each step. For example, (relative)
+-- CW-complexes are defined in the file `mathlib.Topology.CwComplex.Abstract.Basic`
+-- by requiring that at the `n`th step, we attach `n`-disks along their
+-- boundaries.
 --
--- See the file `mathlib.AlgebraicTopology.RelativeCellComplex.Basic` for transfinite compositions
--- of morphisms `f` with `AttachCells g f` structures.
+-- This structure `RelativeCellComplex` is also used in the
+-- formalization of the small object argument,
+-- see the file `mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument`.
+--
+-- ## References
+-- * https://ncatlab.org/nlab/show/small+object+argument
 
+from mathlib.AlgebraicTopology.RelativeCellComplex.AttachCells use AttachCells, AttachCells-coded
+use mathlib.AlgebraicTopology.RelativeCellComplex.AttachCells.AttachCells
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Arrow use Arrow-category, Arrowᶜ
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
+use mathlib.CategoryTheory.Category.Preorder.Preorder
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EqToHom use eq_to_iso
-use mathlib.CategoryTheory.Iso.Functor
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.Products use Cofan
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use
-    IsPushout, IsPushout-encodes, IsPushout-mere, IsPushoutᵖ
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Classical.Exists
-from mathlib.Instances.Parts.Base use basics
+from mathlib.CategoryTheory.Limits.Shapes.Preorder.TransfiniteCompositionOfShape use
+    TransfiniteCompositionOfShape, TransfiniteCompositionOfShape-coded,
+    TransfiniteCompositionOfShape-is_well_order_continuous
+use mathlib.CategoryTheory.Limits.Shapes.Preorder.TransfiniteCompositionOfShape.TransfiniteCompositionOfShape
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout-encodes
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.Instances.Parts.Category use basics, categories, lattices, sets
+use mathlib.Order.BoundedOrder.Basic.IsMin
+use mathlib.Order.Defs.Lattice.Lattice
+use mathlib.Order.Interval.Set.Defs.Set
+from mathlib.Order.Max use IsMax, IsMaxᵖ
+from mathlib.Order.SuccPred.Basic use SuccOrder
+use mathlib.Order.SuccPred.Basic.Order
+from mathlib.Order.SuccPred.Limit use Order-IsSuccLimit-encodes
+use mathlib.Order.SuccPred.Limit.SuccOrder
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, U, ap, codes, enc, in_all, in_eq, in_ex, in_exists, law, nonempty_elim,
-    obtain, out_eq, out_ex, refl, sym, unbox, Ω, ⇓, ∃, ∥∥₁_map, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧,
-    ⟨◌⟩
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, ◌∘◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Cocone, Cocone-coded, Comma-coded,
-    Discrete-coded, Functor-category, Functor-coded, IsColimit, IsColimit-coded, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, discrete_category, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from std.Equiv use ◌≃◌
-mod IsPushout where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPushout use of_iso
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use hom_ext
+    Coded, El, by_fields, by_law, codes, dec, enc, in_all, in_eq, in_ex, in_not, out_not, refl, sym,
+    via, Σ_coded, ⇓, ¬ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
+from mathlib.Prelude.Basic use
+    LinearOrder, OrderBot, OrderBot-to_bot, SemilatticeInf-to_partial_order, Set,
+    Subtype-partial_order, WellFoundedLt
+from mathlib.Prelude.Category use Category, cancel_Epiᵖ, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Limits.Shapes.Preorder.WellOrderContinuous.Functor use
+      is_colimit_of_is_well_order_continuous
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      of_homs, of_homs-mk, of_homs_iff
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use of_homs
   pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      ColimitsOfShapeᴰ, colimits_of_shape-mk, colimits_of_shape-mkᴰ, coproducts, coproducts_iff
+      colimits_of_shape-le-coproducts, colimits_of_shape-mk', coproducts
+  pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
+      TransfiniteCompositionOfShape
   unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
       functor_category
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      colimits_of_shape, pushouts
-pub mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use pushouts
 
--- Given a family of morphisms `g a : A a ⟶ B a` and a morphism `f : X₁ ⟶ X₂`,
--- this structure contains the data and properties which expresses that `X₂`
--- is obtained from `X₁` by attaching cells of the form `g a`.
-pub record AttachCells {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ}
-    {A B : α → C} (g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a) {X₁ X₂ : C} (f : X₁ ⟶⟨ 𝒞 ⟩ X₂)
-    : Type (μ ⊔ ℓ ⊔ κ ⊔ (ν + 1)) where
-  -- the index type of the cells
-  pub ι : U {ν}
-  -- for each `i : ι`, we shall attach a cell given by the morphism `g (π i)`.
-  pub π : ι.carrier → α
-  -- a colimit cofan which gives the coproduct of the object `A (π i)`
-  pub cofan₁ : Cofan ⦃cβ = ι.coded⦄ 𝒞 λ i. A (π i)
-  -- a colimit cofan which gives the coproduct of the object `B (π i)`
-  pub cofan₂ : Cofan ⦃cβ = ι.coded⦄ 𝒞 λ i. B (π i)
-  -- `cofan₁` is colimit
-  pub is_colimit₁ : let instance cι = ι.coded in IsColimit cofan₁
-  -- `cofan₂` is colimit
-  pub is_colimit₂ : let instance cι = ι.coded in IsColimit cofan₂
-  -- the coproduct of the maps `g (π i) : A (π i) ⟶ B (π i)` for all `i : ι`.
-  pub m : cofan₁.pt ⟶⟨ 𝒞 ⟩ cofan₂.pt
-  pub hm' :
-      let instance cι = ι.coded in
-      (i : ι.carrier)
-      → Cofan.inj {f = λ i. A (π i)} cofan₁ i ≫ m ≐ g (π i) ≫ Cofan.inj {f = λ i. B (π i)} cofan₂ i
-  -- the top morphism of the pushout square
-  pub g₁ : cofan₁.pt ⟶⟨ 𝒞 ⟩ X₁
-  -- the bottom morphism of the pushout square
-  pub g₂ : cofan₂.pt ⟶⟨ 𝒞 ⟩ X₂
-  pub is_pushout' : IsPushout g₁ m f g₂
+-- Let `J` be a well-ordered type. Assume that for each `j : J`, we
+-- have a family `basic_cell j` of morphisms. A relative cell complex
+-- is a morphism `f : X ⟶ Y` which is a transfinite composition of morphisms
+-- in such a way that at the step `j : J`, we attach cells in the family `basic_cell j`.
+pub record RelativeCellComplex {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄
+    ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ {α : J → Type ℓ₄} {A B : (j : J) → α j → C}
+    (basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type (ℓ₄ ⊔ ℓ₁ ⊔ ℓ₂ ⊔ (ℓ₅ + 1) ⊔ ℓ₃) where
+  pub to_transfinite_composition_of_shape : TransfiniteCompositionOfShape J f
+  pub open to_transfinite_composition_of_shape use *
+  -- If `j` is not the maximum element, `F.obj (Order.succ j)` is obtained
+  -- from `F.obj j` by attaching cells in the family of morphisms `basic_cell j`.
+  pub attach_cells : (j : J)
+      → El (¬ᵖ IsMaxᵖ j)
+      → AttachCells {ℓ₁, ℓ₂, ℓ₄, ℓ₅}
+          (basic_cell j)
+          (to_transfinite_composition_of_shape.F $₁ hom_of_le (Order.le-succ j))
 
-pub mod AttachCells where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} where
-    mod _ ⦃cα : Coded α⦄ {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C}
-        {f : X₁ ⟶⟨ 𝒞 ⟩ X₂} where
-      instance pub coded {ν} : Coded (AttachCells {ℓ, κ, μ, ν} g f)
-      coded = hlevel (codes, Discrete.coded, Cocone.coded, IsColimit.coded, Quiver.Hom-coded)
+pub mod RelativeCellComplex where
+  instance pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+      ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄
+      {α : J → Type ℓ₄} ⦃cα : (a : J) → Coded (α a)⦄ {A B : (j : J) → α j → C}
+      {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      → Coded (RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f)
+  coded = hlevel (codes, TransfiniteCompositionOfShape.coded, AttachCells.coded)
 
-      pub hm {ν} : (s : AttachCells {ℓ, κ, μ, ν} g f) (i : s.ι.carrier)
-          → let instance cs = s.ι.coded in
-            Cofan.inj s.cofan₁ i ≫ s.m ≡ g (s.π i) ≫ Cofan.inj s.cofan₂ i
-      hm s i = out_eq (s.hm' i)
+pub from RelativeCellComplex use coded as RelativeCellComplex-coded
 
-      pub hm_assoc {ν} :
-          (s : AttachCells {ℓ, κ, μ, ν} g f) (i : s.ι.carrier) {Z : C} (h : s.cofan₂.pt ⟶⟨ 𝒞 ⟩ Z)
-          → let instance cs = s.ι.coded in
-            Cofan.inj s.cofan₁ i ≫ s.m ≫ h ≡ g (s.π i) ≫ Cofan.inj s.cofan₂ i ≫ h
-      hm_assoc s i h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (out_eq (s.hm' i)) h
-          ∙ Category.assoc _ _ h
+abbrev pub RelativeCellComplex-attach_cells {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+    ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄
+    {α : J → Type ℓ₄} {A B : (j : J) → α j → C}
+    {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+    (s : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f) (j : J) (hj : ¬ IsMax j)
+    → AttachCells {ℓ₁, ℓ₂, ℓ₄, ℓ₅} (basic_cell j) (s.F $₁ hom_of_le (Order.le-succ j))
+RelativeCellComplex-attach_cells s j hj = s.attach_cells j (in_not hj)
 
-      pub pushouts-coproducts {ν} : (c : AttachCells {ℓ, κ, μ, ν} g f)
-          → El (
-              MorphismProperty.pushouts
-                (MorphismProperty.coproducts {ℓ, κ, ν} (MorphismProperty.of_homs g))
-                X₁ X₂ f)
-      unfolding MorphismProperty.functor_category MorphismProperty.pushouts
-      pushouts-coproducts c =
-          let instance cc = c.ι.coded in
-          let s : Cocone (Discrete.functor 𝒞 λ i. A (c.π i)) = record {
-            pt = c.cofan₂.pt;
-            ι = Discrete.nat_trans (λ x. g (c.π x.as')) ≫ c.cofan₂.ι;
-          } in
-          let e : c.m ≡ c.is_colimit₁.desc s = IsColimit.hom_ext c.is_colimit₁ λ x.
-            rw (IsColimit.fac c.is_colimit₁ s x)
-              unfold CategoryStruct-comp in out_eq (c.hm' x.as') in
-          in_ex c.cofan₁.pt (
-            in_ex c.cofan₂.pt (
-              in_ex c.m (
-                in_ex c.g₁ (
-                  in_ex c.g₂ (
-                    in_ex
-                      (rw e (
-                        (MorphismProperty.coproducts_iff _ _).1 (
-                          ∣ (c.ι,
-                            MorphismProperty.colimits_of_shape-mk
-                              (Discrete.functor 𝒞 λ i. A (c.π i))
-                              (Discrete.functor 𝒞 λ i. B (c.π i)) c.cofan₁ c.cofan₂ c.is_colimit₁
-                              c.is_colimit₂ (Discrete.nat_trans λ x. g (c.π x.as'))
-                              (in_all λ i. MorphismProperty.of_homs-mk (c.π i.as'))) ∣₁)))
-                      (enc c.is_pushout'))))))
+pub mod RelativeCellComplex where
+  -- The index type of cells in a relative cell complex.
+  pub record Cells {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      {J : Type ℓ₃} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
+      ⦃wflJ : WellFoundedLt J⦄ {α : J → Type ℓ₄} {A B : (j : J) → α j → C}
+      {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+      (c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f) : Type (ℓ₅ ⊔ ℓ₃) where
+    -- the step where the cell is added
+    pub j : J
+    pub hj' : ¬ IsMax j
+    -- the index of the cell
+    pub k : (c.attach_cells j (in_not hj')).ι.carrier
+
+  pub mod Cells where
+    instance abbrev pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄
+        {α : J → Type ℓ₄} {A B : (j : J) → α j → C}
+        {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        {c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f}
+        → Coded (Cells c)
+    coded {c} =
+        by_fields (_ × (_ × _)) (λ s. (s.j, (s.hj', s.k)))
+          (λ t. record { j = t.0; hj' = t.1.0; k = t.1.1 }) (λ _. Id.refl)
+          ⦃c = Σ_coded
+            ⦃b = λ j.
+              Σ_coded ⦃a = by_law λ _ _. Id.refl⦄
+                ⦃b = λ hj. (c.attach_cells j (in_not hj)).ι.coded⦄⦄⦄
+
+    pub hj {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄
+        {α : J → Type ℓ₄} {A B : (j : J) → α j → C}
+        {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        {c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f} (s : Cells c)
+        → ¬ IsMax s.j
+    hj s = s.hj'
+
+  from Cells use coded as Cells-coded
+
+  pub mod Cells where
+    -- Given a cell `γ` in a relative cell complex, this is the corresponding
+    -- index in the family of morphisms `basic_cell γ.j`.
+    abbrev pub i {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄
+        {α : J → Type ℓ₄} {A B : (j : J) → α j → C}
+        {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        {c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f} (γ : Cells c)
+        → α γ.j
+    i {c} γ = (c.attach_cells γ.j (in_not γ.hj')).π γ.k
 
     -- The inclusion of a cell.
-    unfoldable pub cell {ν} :
-        {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-        (c : AttachCells {ℓ, κ, μ, ν} g f) (i : c.ι.carrier)
-        → B (c.π i) ⟶⟨ 𝒞 ⟩ X₂
-    cell {B} c i = Cofan.inj ⦃cβ = c.ι.coded⦄ {f = λ i. B (c.π i)} c.cofan₂ i ≫ c.g₂
+    unfoldable pub ι {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄
+        {α : J → Type ℓ₄} {A B : (j : J) → α j → C}
+        {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        {c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f} (γ : Cells c)
+        → B γ.j (Cells.i γ) ⟶⟨ 𝒞 ⟩ Y
+    ι {c} γ =
+        AttachCells.cell (c.attach_cells γ.j (in_not γ.hj')) γ.k ≫ (⇓ c.incl).app (Order.succ γ.j)
 
-    pub cell_def {ν} :
-        ⦃cα : Coded α⦄ {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-        (c : AttachCells {ℓ, κ, μ, ν} g f) (i : c.ι.carrier)
-        → cell c i ≡ Cofan.inj ⦃cβ = c.ι.coded⦄ c.cofan₂ i ≫ c.g₂
-    unfolding cell
-    cell_def c i = refl
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃}
+      ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
+      ⦃wflJ : WellFoundedLt J⦄ where
+    pub hom_ext {ℓ₄ ℓ₅} :
+        {α : J → Type ℓ₄} ⦃cα : (a : J) → Coded (α a)⦄ {A B : (j : J) → α j → C}
+        {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        (c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f) {Z : C} {φ₁ φ₂ : Y ⟶⟨ 𝒞 ⟩ Z}
+        (h₀ : f ≫ φ₁ ≡ f ≫ φ₂) (h : (γ : Cells c) → Cells.ι γ ≫ φ₁ ≡ Cells.ι γ ≫ φ₂)
+        → φ₁ ≡ φ₂
+    unfolding Cells.ι Set.Iio
+    hom_ext {α} {Y} c {φ₁} {φ₂} h₀ h =
+        let instance ic =
+          TransfiniteCompositionOfShape-is_well_order_continuous
+            c.to_transfinite_composition_of_shape in
+        let instance ic' = Iso.is_iso_inv c.iso_bot in
+        IsColimit.hom_ext c.is_colimit λ j. dec (
+          SuccOrder.limit_rec_on j
+            (λ _ hj. rw (IsMin.eq-bot hj) (
+              simp (← cancel_Epiᵖ c.iso_bot.inv, TransfiniteCompositionOfShape.fac_assoc)
+                (in_eq h₀)))
+            (λ j hj hj'. in_eq (
+              AttachCells.hom_ext (c.attach_cells j hj)
+                (simp
+                  (NatTrans.naturality_assoc {G = (Functor.const ⌜ J ⌝ₛ 𝒞).obj Y}, Category.id-comp)
+                  (dec hj'))
+                λ i.
+                  sym (Category.assoc (AttachCells.cell (c.attach_cells j hj) i) _ φ₁)
+                  ∙ h (record { j = j; hj' = out_not hj; k = i })
+                  ∙ Category.assoc (AttachCells.cell (c.attach_cells j hj) i) _ φ₂))
+            λ j hj hj'. in_eq (
+              IsColimit.hom_ext (Functor.is_colimit_of_is_well_order_continuous c.F j (dec hj))
+                λ (k, hk).
+                  unfold DFunLike.coe Set ◌∈ᵖ◌ in
+                  let semilat = Lattice.to_semilattice_inf in
+                  let J_cat = Preorder.small_category J ⦃oα = semilat.to_preorder⦄ in
+                  via (hj' k hk) (
+                    simp
+                      (NatTrans.naturality_assoc {C = J}
+                          {G = (Functor.const (⌜◌⌝ₛ J ⦃i = J_cat⦄) 𝒞).obj Y},
+                        Category.id-comp))))
 
-    pub cell_def_assoc {ν} :
-        ⦃cα : Coded α⦄ {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-        (c : AttachCells {ℓ, κ, μ, ν} g f) (i : c.ι.carrier) {Z : C} (h : X₂ ⟶⟨ 𝒞 ⟩ Z)
-        → cell c i ≫ h ≡ Cofan.inj ⦃cβ = c.ι.coded⦄ c.cofan₂ i ≫ c.g₂ ≫ h
-    cell_def_assoc c i h = Reassoc.eq-whisker' (cell_def c i) h ∙ Category.assoc _ _ h
+    -- If `f` is a relative cell complex with respect to a constant
+    -- family of morphisms `g`, then `f` is a transfinite composition
+    -- of pushouts of coproducts of morphisms in the family `g`.
+    unfoldable pub transfinite_composition_of_shape {ℓ₄ ℓ₅} :
+        {α : Type ℓ₄} ⦃cα : Coded α⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {A B : α → C}
+        (g : (i : α) → A i ⟶⟨ 𝒞 ⟩ B i)
+        (c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} (λ (_ : J). g) f)
+        → MorphismProperty.TransfiniteCompositionOfShape
+            (MorphismProperty.pushouts
+              (MorphismProperty.coproducts {ℓ₁, ℓ₂, ℓ₅} (MorphismProperty.of_homs g)))
+            J f
+    transfinite_composition_of_shape {f} g c =
+        let x : TransfiniteCompositionOfShape J f = c.to_transfinite_composition_of_shape in
+        record {
+          to_transfinite_composition_of_shape = x;
+          map_mem' = λ j hj. AttachCells.pushouts-coproducts (c.attach_cells j (in_not hj));
+        }
 
-    pub hom_ext {ν} :
-        ⦃cα : Coded α⦄ {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-        (c : AttachCells {ℓ, κ, μ, ν} g f) {Z : C} {φ φ' : X₂ ⟶⟨ 𝒞 ⟩ Z} (h₀ : f ≫ φ ≡ f ≫ φ')
-        (h : (i : c.ι.carrier) → cell c i ≫ φ ≡ cell c i ≫ φ')
-        → φ ≡ φ'
-    unfolding cell
-    hom_ext c h₀ h =
-        let instance code₁ = c.ι.coded in
-        IsPushout.hom_ext c.is_pushout' h₀ (
-          Cofan.IsColimit.hom_ext c.is_colimit₂ _ _
-            λ i. sym (Category.assoc _ _ _) ∙ h i ∙ Category.assoc _ _ _)
+    pub transfinite_composition_of_shape-to_transfinite_composition_of_shape {ℓ₄ ℓ₅} :
+        {α : Type ℓ₄} ⦃cα : Coded α⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {A B : α → C}
+        (g : (i : α) → A i ⟶⟨ 𝒞 ⟩ B i)
+        (c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} (λ (_ : J). g) f)
+        → (transfinite_composition_of_shape g c).to_transfinite_composition_of_shape
+          ≡ c.to_transfinite_composition_of_shape
+    unfolding transfinite_composition_of_shape
+    transfinite_composition_of_shape-to_transfinite_composition_of_shape g c = refl
 
-    -- If `f` and `f'` are isomorphic morphisms and the target of `f`
-    -- is obtained by attaching cells to the source of `f`,
-    -- then the same holds for `f'`.
-    abbrev pub of_arrow_iso {ν} :
-        {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-        (c : AttachCells {ℓ, κ, μ, ν} g f) {Y₁ Y₂ : C} {f' : Y₁ ⟶⟨ 𝒞 ⟩ Y₂}
-        (e : Arrow.mk f ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk f')
-        → AttachCells {ℓ, κ, μ, ν} g f'
-    of_arrow_iso c e = record {
-      ι = c.ι;
-      π = c.π;
-      cofan₁ = c.cofan₁;
-      cofan₂ = c.cofan₂;
-      is_colimit₁ = c.is_colimit₁;
-      is_colimit₂ = c.is_colimit₂;
-      m = c.m;
-      hm' = unfold law in c.hm';
-      g₁ = c.g₁ ≫ Arrow.left_func 𝒞 $₁ e.hom;
-      g₂ = c.g₂ ≫ Arrow.right_func 𝒞 $₁ e.hom;
-      is_pushout' =
-          unfold law in
-          IsPushout.of_iso c.is_pushout' (Iso.refl 𝒞 c.cofan₁.pt)
-            (Functor.map_iso (Arrow.left_func 𝒞) e) (Iso.refl 𝒞 c.cofan₂.pt)
-            (Functor.map_iso (Arrow.right_func 𝒞) e) (simp Category.id-comp)
-            (simp (Category.comp-id, Category.id-comp)) (simp Arrow.w_mk_right)
-            (simp Category.id-comp);
+    -- If `f` is a relative cell complex, then `f` is a transfinite composition of pushouts of
+    -- coproducts of morphisms in `I : MorphismProperty C` if for any
+    -- `s : Cells c`, the morphism
+    -- `basic_cell s.j (Cells-i s)` belongs to `I`.
+    unfoldable pub transfinite_composition_of_shape' {ℓ₄ ℓ₅} :
+        {α : J → Type ℓ₄} ⦃cα : (a : J) → Coded (α a)⦄ {A B : (j : J) → α j → C}
+        {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        (c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f) {I : MorphismProperty (𝒞 ˢᵗ)}
+        (hc : (s : Cells c)
+          → El (I (A s.j (Cells.i s)) (B s.j (Cells.i s)) (basic_cell s.j (Cells.i s))))
+        → MorphismProperty.TransfiniteCompositionOfShape
+            (MorphismProperty.pushouts (MorphismProperty.coproducts {ℓ₁, ℓ₂, ℓ₅} I))
+            J f
+    unfolding MorphismProperty.functor_category MorphismProperty.pushouts ◌≤ᵖ◌
+    transfinite_composition_of_shape' {A} {B} {basic_cell} c {I} hc = record {
+      to_transfinite_composition_of_shape = c.to_transfinite_composition_of_shape;
+      map_mem' = λ j hj.
+          let a = c.attach_cells j (in_not hj) in
+          let instance chj = a.ι.coded in
+          in_ex a.cofan₁.pt (
+            in_ex a.cofan₂.pt (
+              in_ex a.m (
+                in_ex a.g₁ (
+                  in_ex a.g₂ (
+                    in_ex
+                      (MorphismProperty.colimits_of_shape-le-coproducts I a.ι.carrier
+                        ⬝ a.cofan₁.pt
+                        ⬝ a.cofan₂.pt
+                        ⬝ a.m
+                        ⬝ MorphismProperty.colimits_of_shape-mk'
+                            (Discrete.functor 𝒞 λ i. A j (a.π i))
+                            (Discrete.functor 𝒞 λ i. B j (a.π i)) a.cofan₁ a.cofan₂ a.is_colimit₁
+                            a.is_colimit₂ (Discrete.nat_trans λ x. basic_cell j (a.π x.as'))
+                            (in_all λ x. hc (record { j = j; hj' = hj; k = x.as' })) a.m
+                            λ x. AttachCells.hm a x.as')
+                      (enc a.is_pushout'))))));
     }
 
-    mod _ {ν} ⦃cα : Coded α⦄ {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C}
-        {f : X₁ ⟶⟨ 𝒞 ⟩ X₂} (c : AttachCells {ℓ, κ, μ, ν} g f) {Y₁ Y₂ : C} {f' : Y₁ ⟶⟨ 𝒞 ⟩ Y₂}
-        (e : Arrow.mk f ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk f') where
-      pub of_arrow_iso-is_colimit₁ : (of_arrow_iso c e).is_colimit₁ ≡ c.is_colimit₁
-      of_arrow_iso-is_colimit₁ = refl
+    pub transfinite_composition_of_shape'-to_transfinite_composition_of_shape {ℓ₄ ℓ₅} :
+        {α : J → Type ℓ₄} ⦃cα : (a : J) → Coded (α a)⦄ {A B : (j : J) → α j → C}
+        {basic_cell : (j : J) (i : α j) → A j i ⟶⟨ 𝒞 ⟩ B j i} {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        (c : RelativeCellComplex {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅} basic_cell f) {I : MorphismProperty (𝒞 ˢᵗ)}
+        (hc : (s : Cells c)
+          → El (I (A s.j (Cells.i s)) (B s.j (Cells.i s)) (basic_cell s.j (Cells.i s))))
+        → (transfinite_composition_of_shape' c {I = I} hc).to_transfinite_composition_of_shape
+          ≡ c.to_transfinite_composition_of_shape
+    unfolding transfinite_composition_of_shape'
+    transfinite_composition_of_shape'-to_transfinite_composition_of_shape c hc = refl
 
-      pub of_arrow_iso-ι : (of_arrow_iso c e).ι ≡ c.ι
-      of_arrow_iso-ι = refl
-
-      pub of_arrow_iso-g₁ : (of_arrow_iso c e).g₁ ≡ c.g₁ ≫ Arrow.left_func 𝒞 $₁ e.hom
-      of_arrow_iso-g₁ = refl
-
-      pub of_arrow_iso-m : (of_arrow_iso c e).m ≡ c.m
-      of_arrow_iso-m = refl
-
-      pub of_arrow_iso-cofan₁ : (of_arrow_iso c e).cofan₁ ≡ c.cofan₁
-      of_arrow_iso-cofan₁ = refl
-
-      pub of_arrow_iso-cofan₂ : (of_arrow_iso c e).cofan₂ ≡ c.cofan₂
-      of_arrow_iso-cofan₂ = refl
-
-      pub of_arrow_iso-is_colimit₂ : (of_arrow_iso c e).is_colimit₂ ≡ c.is_colimit₂
-      of_arrow_iso-is_colimit₂ = refl
-
-      pub of_arrow_iso-π : (a : c.ι.carrier) → (of_arrow_iso c e).π a ≡ c.π a
-      of_arrow_iso-π a = refl
-
-      pub of_arrow_iso-g₂ : (of_arrow_iso c e).g₂ ≡ c.g₂ ≫ Arrow.right_func 𝒞 $₁ e.hom
-      of_arrow_iso-g₂ = refl
-
-  pub is_pushout {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} {A B : α → C}
-      {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-      (s : AttachCells {ℓ, κ, μ, ν} g f)
-      → IsPushout s.g₁ s.m f s.g₂
-  is_pushout s = s.is_pushout'
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {α : Type ℓ₃} where
-    -- This definition allows the replacement of the `ι` field of
-    -- a `AttachCells g f` structure by an equivalent type.
-    abbrev pub reindex {ℓ₄ ℓ₅} :
-        {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-        (c : AttachCells {ℓ₁, ℓ₂, ℓ₃, ℓ₄} g f) {ι' : Type ℓ₅} ⦃cι' : Coded ι'⦄
-        (e : ι' ≃ c.ι.carrier)
-        → AttachCells {ℓ₁, ℓ₂, ℓ₃, ℓ₅} g f
-    reindex {A} {B} c {ι'} e =
-        let instance cc = c.ι.coded in
-        record {
-          ι = ⟨ ι' ⟩;
-          π = λ i'. c.π (⟦ e ⟧ i');
-          cofan₁ =
-              Cofan.mk c.cofan₁.pt λ (i' : ι'). Cofan.inj {f = λ i. A (c.π i)} c.cofan₁ (⟦ e ⟧ i');
-          cofan₂ =
-              Cofan.mk c.cofan₂.pt λ (i' : ι'). Cofan.inj {f = λ i. B (c.π i)} c.cofan₂ (⟦ e ⟧ i');
-          is_colimit₁ = IsColimit.whisker_equivalence c.is_colimit₁ (Discrete.equivalence e);
-          is_colimit₂ = IsColimit.whisker_equivalence c.is_colimit₂ (Discrete.equivalence e);
-          m = c.m;
-          hm' = unfold law in let instance cc = c.ι.coded in λ i'. c.hm' (⟦ e ⟧ i');
-          g₁ = c.g₁;
-          g₂ = c.g₂;
-          is_pushout' = c.is_pushout';
-        }
-
-    mod _ {ℓ₄ ℓ₅} ⦃cα : Coded α⦄ {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C}
-        {f : X₁ ⟶⟨ 𝒞 ⟩ X₂} (c : AttachCells {ℓ₁, ℓ₂, ℓ₃, ℓ₄} g f) {ι' : Type ℓ₅} ⦃cι' : Coded ι'⦄
-        (e : ι' ≃ c.ι.carrier) where
-      pub reindex-π : (i' : ι') → let instance cc = c.ι.coded in (reindex c e).π i' ≡ c.π (⟦ e ⟧ i')
-      reindex-π i' = refl
-
-      pub reindex-cofan₂ :
-          let instance cc = c.ι.coded in
-          (reindex c e).cofan₂ ≡ Cofan.mk c.cofan₂.pt λ i'. Cofan.inj c.cofan₂ (⟦ e ⟧ i')
-      reindex-cofan₂ = refl
-
-      pub reindex-is_colimit₁ :
-          let instance cc = c.ι.coded in
-          (reindex c e).is_colimit₁
-          ≡ IsColimit.whisker_equivalence c.is_colimit₁ (Discrete.equivalence e)
-      reindex-is_colimit₁ = refl
-
-      pub reindex-ι : (reindex c e).ι ≡ ⟨ ι' ⟩
-      reindex-ι = refl
-
-      pub reindex-is_colimit₂ :
-          let instance cc = c.ι.coded in
-          (reindex c e).is_colimit₂
-          ≡ IsColimit.whisker_equivalence c.is_colimit₂ (Discrete.equivalence e)
-      reindex-is_colimit₂ = refl
-
-      pub reindex-g₁ : (reindex c e).g₁ ≡ c.g₁
-      reindex-g₁ = refl
-
-      pub reindex-cofan₁ :
-          let instance cc = c.ι.coded in
-          (reindex c e).cofan₁ ≡ Cofan.mk c.cofan₁.pt λ i'. Cofan.inj c.cofan₁ (⟦ e ⟧ i')
-      reindex-cofan₁ = refl
-
-      pub reindex-g₂ : (reindex c e).g₂ ≡ c.g₂
-      reindex-g₂ = refl
-
-      pub reindex-m : (reindex c e).m ≡ c.m
-      reindex-m = refl
-
-    -- If a family of maps `g` is contained in another family `g'` (up to isomorphisms),
-    -- if `f : X₁ ⟶ X₂` is a morphism, and `X₂` is obtained from `X₁` by attaching cells
-    -- of the form `g`, then it is also obtained by attaching cells of the form `g'`.
-    unfoldable pub reindex_cell_types {ℓ₄ ℓ₅} :
-        {A B : α → C} {g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a} {X₁ X₂ : C} {f : X₁ ⟶⟨ 𝒞 ⟩ X₂}
-        (c : AttachCells {ℓ₁, ℓ₂, ℓ₃, ℓ₄} g f) {α' : Type ℓ₅} {A' B' : α' → C}
-        (g' : (i' : α') → A' i' ⟶⟨ 𝒞 ⟩ B' i') (a : α → α')
-        (ha : (i : α) → Arrow.mk (g i) ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk (g' (a i)))
-        → AttachCells {ℓ₁, ℓ₂, ℓ₅, ℓ₄} g' f
-    unfolding CategoryStruct-comp
-    reindex_cell_types c g' a ha =
-        let instance cc = c.ι.coded in
-        let k₁ =
-          Cofan.mk c.cofan₁.pt λ i. Arrow.left_func 𝒞 $₁ (ha (c.π i)).inv ≫ Cofan.inj c.cofan₁ i in
-        let k₂ =
-          Cofan.mk c.cofan₂.pt λ i. Arrow.right_func 𝒞 $₁ (ha (c.π i)).inv ≫ Cofan.inj c.cofan₂ i in
-        record {
-          ι = c.ι;
-          π = a ∘ c.π;
-          cofan₁ = k₁;
-          cofan₂ = k₂;
-          is_colimit₁ =
-              let e = Discrete.nat_iso λ x. Functor.map_iso (Arrow.left_func 𝒞) (ha (c.π x.as')) in
-              (IsColimit.precompose_hom_equiv e k₁).0 (
-                IsColimit.of_iso_colimit c.is_colimit₁ (
-                  Cofan.ext (Iso.refl 𝒞 c.cofan₁.pt) λ _. in_eq (
-                    simp
-                      (Category.comp-id, Discrete.nat_iso-hom-app, Arrow.hom-inv-id_left_assoc))));
-          is_colimit₂ =
-              let e = Discrete.nat_iso λ x. Functor.map_iso (Arrow.right_func 𝒞) (ha (c.π x.as')) in
-              (IsColimit.precompose_hom_equiv e k₂).0 (
-                IsColimit.of_iso_colimit c.is_colimit₂ (
-                  Cofan.ext (Iso.refl 𝒞 c.cofan₂.pt) λ _. in_eq (
-                    simp
-                      (Category.comp-id, Discrete.nat_iso-hom-app, Arrow.hom-inv-id_right_assoc))));
-          m = c.m;
-          hm' = λ i. in_eq (simp (Category.assoc, out_eq (c.hm' i), Arrow.w_mk_right_assoc));
-          g₁ = c.g₁;
-          g₂ = c.g₂;
-          is_pushout' = c.is_pushout';
-        }
-
-pub from AttachCells use coded as AttachCells-coded
-
-pub mod Nonempty where
-  pub AttachCells_iff {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} ⦃cα : Coded α⦄ {A B : α → C}
-      (g : (a : α) → A a ⟶⟨ 𝒞 ⟩ B a) {X₁ X₂ : C} (f : X₁ ⟶⟨ 𝒞 ⟩ X₂)
-      → Nonempty (AttachCells {ℓ, κ, μ, ν} g f)
-        ↔ El (
-            MorphismProperty.pushouts
-              (MorphismProperty.coproducts {ℓ, κ, ν} (MorphismProperty.of_homs g))
-              X₁ X₂ f)
-  unfolding CategoryStruct-comp MorphismProperty.colimits_of_shape MorphismProperty.functor_category
-      MorphismProperty.pushouts
-  AttachCells_iff {C} ⦃𝒞⦄ {α} {A} {B} g {X₁} {X₂} f =
-      (λ h. nonempty_elim h AttachCells.pushouts-coproducts,
-        λ h. obtain (out_ex h) λ Y₁ h. obtain (out_ex h) λ Y₂ h. obtain (out_ex h) λ m h.
-          obtain (out_ex h) λ g₁ h. obtain (out_ex h) λ g₂ h. obtain (out_ex h) λ hm sq.
-            obtain ((MorphismProperty.coproducts_iff _ m).0 hm)
-              λ J. Prf.ind λ d. go J Y₁ Y₂ m d g₁ g₂ sq)
-    where
-      go : (J : U {ν})
-          → let instance cJ = J.coded in
-            (Y₁ Y₂ : C) (m : Y₁ ⟶⟨ 𝒞 ⟩ Y₂)
-            → MorphismProperty.ColimitsOfShapeᴰ
-                (MorphismProperty.of_homs g)
-                (discrete_category J.carrier)
-                Y₁ Y₂ m
-            → (g₁ : Y₁ ⟶⟨ 𝒞 ⟩ X₁) (g₂ : Y₂ ⟶⟨ 𝒞 ⟩ X₂) → El (IsPushoutᵖ g₁ m f g₂)
-            → Nonempty (AttachCells {ℓ, κ, μ, ν} g f)
-      go J _ _ _ (MorphismProperty.colimits_of_shape-mkᴰ F₁ F₂ c₁ c₂ h₁ h₂ φ hφ) g₁ g₂ sq =
-          let instance cJ = J.coded in
-          intro (record {
-            ι = J;
-            π = π;
-            cofan₁ = cof₁;
-            cofan₂ = cof₂;
-            is_colimit₁ =
-                ⟦ IsColimit.precompose_hom_equiv {F = F₁} (Discrete.nat_iso λ j. e₁ j.as') cof₁ ⟧ (
-                  IsColimit.of_iso_colimit h₁ (
-                    Cocone.ext (Iso.refl 𝒞 c₁.pt) λ j. in_eq (
-                      Category.comp-id _
-                      ∙ sym (Iso.hom-inv-id_assoc (e₁ j.as') _)
-                      ∙ ap (◌≫ ((e₁ j.as').inv ≫ (⇓ c₁.ι).app j))
-                          (sym (Discrete.nat_iso-hom-app (λ j. e₁ j.as') j)))));
-            is_colimit₂ =
-                ⟦ IsColimit.precompose_hom_equiv {F = F₂} (Discrete.nat_iso λ j. e₂ j.as') cof₂ ⟧ (
-                  IsColimit.of_iso_colimit h₂ (
-                    Cocone.ext (Iso.refl 𝒞 c₂.pt) λ j. in_eq (
-                      Category.comp-id _
-                      ∙ sym (Iso.hom-inv-id_assoc (e₂ j.as') _)
-                      ∙ ap (◌≫ ((e₂ j.as').inv ≫ (⇓ c₂.ι).app j))
-                          (sym (Discrete.nat_iso-hom-app (λ j. e₂ j.as') j)))));
-            m = h₁.desc (record { pt = c₂.pt; ι = φ ≫ c₂.ι });
-            hm' = λ i. in_eq (
-                Category.assoc _ _ _
-                ∙ ap ((e₁ i).inv ≫◌) (IsColimit.fac h₁ _ (record { as' = i }))
-                ∙ Arrow.w_mk_right_assoc (e i).inv _);
-            g₁ = g₁;
-            g₂ = g₂;
-            is_pushout' = unbox sq;
-          })
-        where
-          P : J.carrier → α → Ω
-          P i a =
-              let instance cJ = J.coded in
-              Arrow.mk ((⇓ φ).app (record { as' = i })) ≡ᵖ Arrow.mk (g a)
-
-          ex : (i : J.carrier) → ∃ λ (a : α). El (P i a)
-          ex i =
-              ∥∥₁_map ((MorphismProperty.of_homs_iff g _).0 (hφ ⬝ record { as' = i }))
-                λ (a, h). (a, enc h)
-
-          π : J.carrier → α
-          π i = Exists.choose (in_exists (ex i))
-
-          e :
-              let instance cJ = J.coded in
-              (i : J.carrier)
-              → Arrow.mk ((⇓ φ).app (record { as' = i })) ≅⟨ Arrowᶜ 𝒞 ⟩ Arrow.mk (g (π i))
-          e i =
-              let instance cJ = J.coded in
-              eq_to_iso (Arrowᶜ 𝒞) (Exists.choose_spec (in_exists (ex i)))
-
-          e₁ :
-              let instance cJ = J.coded in
-              (i : J.carrier) → F₁.obj (record { as' = i }) ≅⟨ 𝒞 ⟩ A (π i)
-          e₁ i = let instance cJ = J.coded in Functor.map_iso (Arrow.left_func 𝒞) (e i)
-
-          e₂ :
-              let instance cJ = J.coded in
-              (i : J.carrier) → F₂.obj (record { as' = i }) ≅⟨ 𝒞 ⟩ B (π i)
-          e₂ i = let instance cJ = J.coded in Functor.map_iso (Arrow.right_func 𝒞) (e i)
-
-          cof₁ : let instance cJ = J.coded in Cofan 𝒞 λ i. A (π i)
-          cof₁ =
-              let instance cJ = J.coded in
-              Cofan.mk c₁.pt λ i. (e₁ i).inv ≫ (⇓ c₁.ι).app (record { as' = i })
-
-          cof₂ : let instance cJ = J.coded in Cofan 𝒞 λ i. B (π i)
-          cof₂ =
-              let instance cJ = J.coded in
-              Cofan.mk c₂.pt λ i. (e₂ i).inv ≫ (⇓ c₂.ι).app (record { as' = i })
+pub from RelativeCellComplex.Cells use coded as RelativeCellComplex-Cells-coded
 
 -- ── rulesets
-pub ruleset simps = (AttachCells.hm, AttachCells.hm_assoc)
+pub ruleset simps =
+    (RelativeCellComplex.transfinite_composition_of_shape-to_transfinite_composition_of_shape,
+      RelativeCellComplex.transfinite_composition_of_shape'-to_transfinite_composition_of_shape)

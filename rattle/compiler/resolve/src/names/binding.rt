@@ -1,172 +1,175 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What one name means.
+//! Two small sets, which spare most names that mean nothing a search, and most others the loose lists.
 
-ghost { from Rattle.resolve.specs.Formats.NamesBinding use format as format_of_Binding };
-ghost { from Rattle.resolve.specs.Formats.NamesBindingNamespace use format as format_of_Namespace };
-ghost { from Rattle.resolve.specs.Formats.NamesBindingTarget use format as format_of_Target };
+use super::loose::list;
+use super::{Binding, Names, Namespace, std_preludes};
+use base::{ItemId, ItemIndex};
+use std::sync::Arc;
 
-use base::{ItemId, Name};
-use encoding::{DecodeError, DecodeErrorKind, Decoder, Encode, Encoder, compact};
-use types::Visibility;
+const IN_PRELUDE: usize = 0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Namespace {
-    /// Also modules, traits and every variant.
-    Types,
-    Values,
-    /// The macros that a path or an import can name.
-    Macros,
-    /// A module's own `macro_rules!`, which the modules inside it see too.
-    Rules,
+const ELSEWHERE: usize = 1;
+
+/// What may give a module a name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Binders {
+    None,
+    Preludes,
+    Any,
 }
 
-impl Namespace {
-    /// Makes a name's key differ from one namespace to another.
-    pub(super) fn mark(self, key: ItemId) -> ItemId {
-        match self {
-            Namespace::Types => key,
-            Namespace::Values => ItemId::from_bits(!key.to_bits()),
-            Namespace::Macros => ItemId::from_bits(key.to_bits() ^ 1),
-            Namespace::Rules => ItemId::from_bits(key.to_bits() ^ 2),
+/// Each may list too much, since unbinding a name leaves it here.
+#[derive(Drop)]
+pub(super) struct Common {
+    lists: [ItemId; 4],
+    /// The hash of each name in the crate's modules, in what a glob opens, or in a prelude. Those that
+    /// only a prelude has are at `IN_PRELUDE`.
+    names: ItemIndex,
+    /// What the names in the loose lists `native` and `prelude` mean.
+    listed: ItemIndex,
+}
+
+/// The part that the first libraries give, for every crate that starts with them.
+#[derive(Drop)]
+pub(super) struct Start {
+    common: Common,
+    libraries: usize,
+    prelude: Option<ItemId>,
+}
+
+impl Common {
+    fn new() -> Self {
+        let lists = [
+            list("std", "native"),
+            list("core", "native"),
+            list("std", "prelude"),
+            list("core", "prelude"),
+        ];
+        Common {
+            lists,
+            names: ItemIndex::new(),
+            listed: ItemIndex::new(),
         }
     }
 
-    /// Orders an interface's bindings of one name. Only the top two bits are used.
-    pub(crate) fn rank(self) -> u64 {
-        match self {
-            Namespace::Types => 0,
-            Namespace::Values => 0x4000_0000_0000_0000,
-            Namespace::Macros => 0x8000_0000_0000_0000,
-            Namespace::Rules => 0xc000_0000_0000_0000,
-        }
-    }
-}
-
-impl Encode for Namespace {
-    ghost format = { format_of_Namespace };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        match self {
-            Namespace::Types => 0u8.encode(out),
-            Namespace::Values => 1u8.encode(out),
-            Namespace::Macros => 2u8.encode(out),
-            Namespace::Rules => 3u8.encode(out),
+    fn copy(&self) -> Self {
+        Common {
+            lists: self.lists,
+            names: self.names.copy_with_room(0),
+            listed: self.listed.copy_with_room(0),
         }
     }
 
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        match u8::decode(input)? {
-            0 => Ok(Namespace::Types),
-            1 => Ok(Namespace::Values),
-            2 => Ok(Namespace::Macros),
-            3 => Ok(Namespace::Rules),
-            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
-        }
-    }
-}
-
-/// What a name refers to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Target {
-    Module(ItemId),
-    Item(ItemId),
-    Variant(ItemId, u32),
-}
-
-impl Target {
-    pub(crate) fn id(self) -> ItemId {
-        match self {
-            Target::Module(id) | Target::Item(id) | Target::Variant(id, _) => id,
+    #[inline]
+    pub(super) fn add(&mut self, binding: &Binding) {
+        self.names.insert(key_of(binding), ELSEWHERE);
+        if self.lists.contains(&binding.parent) {
+            self.listed.insert(binding.target.id(), 0);
         }
     }
 }
 
-impl Encode for Target {
-    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+fn key_of(binding: &Binding) -> ItemId {
+    binding.namespace.mark(ItemId::root(binding.name.as_str()))
+}
 
-    ghost format = { format_of_Target };
+impl Names {
+    /// Call this once the libraries and the preludes are known. A change to either drops the sets.
+    pub(super) fn list_common(&mut self)
+        ensures { self.new.index ≡ self.old.index }
+    {
+        let (mut common, first) = match &self.start {
+            Some(it) if it.prelude == self.prelude => (it.common.copy(), it.libraries),
+            _ => (Common::new(), 0),
+        };
+        self.add_preludes(&self.std_preludes, first, &mut common);
 
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        match self {
-            Target::Module(it) => {
-                0u8.encode(out);
-                it.encode(out);
-            }
-            Target::Item(it) => {
-                1u8.encode(out);
-                it.encode(out);
-            }
-            Target::Variant(first, second) => {
-                2u8.encode(out);
-                first.encode(out);
-                compact::encode(*second, out);
-            }
+        let mut modules = vec![self.root];
+        modules.extend(self.modules.keys());
+        'globs: for &(_, from, _) in &self.globs {
+            modules.push(from);
+        }
+        'shared: for binding in self.shared_in(&modules, 0) {
+            common.add(binding);
+        }
+        'added: for binding in self.added() {
+            common.add(binding);
+        }
+        self.common = Some(common);
+    }
+
+    /// Call this before copying the libraries. It lists every prelude that a copy may have.
+    pub(crate) fn list_for_copies(&mut self)
+        ensures { self.new.index ≡ self.old.index }
+    {
+        let mut common = Common::new();
+        self.add_preludes(&std_preludes(true), 0, &mut common);
+        self.start = Some(Arc::new(Start {
+            common,
+            libraries: self.libraries.len(),
+            prelude: self.prelude,
+        }));
+    }
+
+    /// What the libraries from `first` on have in these, in `core`'s and in the loose lists.
+    fn add_preludes(&self, of_std: &[ItemId], first: usize, common: &mut Common) {
+        for binding in self.shared_in(&common.lists, first) {
+            common.listed.insert(binding.target.id(), 0);
+        }
+
+        let mut preludes = of_std.to_vec();
+        preludes.extend(self.prelude);
+        for binding in self.shared_in(&preludes, first) {
+            common.names.insert(key_of(binding), IN_PRELUDE);
         }
     }
 
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        match u8::decode(input)? {
-            0 => Ok(Target::Module(ItemId::decode(input)?)),
-            1 => Ok(Target::Item(ItemId::decode(input)?)),
-            2 => Ok(Target::Variant(ItemId::decode(input)?, compact::decode(input)?)),
-            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+    fn shared_in(&self, modules: &[ItemId], first: usize) -> Vec<&Binding> {
+        let mut bindings = Vec::new();
+        for &module in modules {
+            self.push_shared_from(first, module, &mut bindings);
+        }
+        bindings
+    }
+
+    #[inline]
+    pub(super) fn note_common(&mut self, binding: &Binding) {
+        if let Some(common) = &mut self.common {
+            common.add(binding);
         }
     }
-}
 
-/// A name in a module or an enum.
-#[derive(Clone, Drop, PartialEq)]
-pub(crate) struct Binding {
-    pub(crate) parent: ItemId,
-    pub(crate) name: Name,
-    pub(crate) namespace: Namespace,
-    pub(crate) target: Target,
-    pub(crate) visibility: Visibility,
-}
-
-impl Binding {
-    pub(crate) fn key(&self) -> ItemId {
-        self.parent.child(self.name.as_str())
+    /// Adds the names that the libraries give a module or an enum.
+    pub(super) fn note_shared(&mut self, from: ItemId) {
+        let Some(mut common) = self.common.take() else {
+            return;
+        };
+        for binding in self.shared_in(&[from], 0) {
+            common.add(binding);
+        }
+        self.common = Some(common);
     }
 
-    pub(crate) fn has_name_of(&self, other: &Binding) -> bool {
-        self.parent == other.parent && self.namespace == other.namespace && self.name == other.name
+    #[inline(always)]
+    pub(super) fn binders_of(&self, module: ItemId, name: &str, namespace: Namespace) -> Binders {
+        let Some(common) = &self.common else {
+            return Binders::Any;
+        };
+        match common.names.get(namespace.mark(ItemId::root(name))) {
+            Some(ELSEWHERE) => Binders::Any,
+            _ if module != self.root && !self.modules.contains_key(&module) => Binders::Any,
+            Some(_) => Binders::Preludes,
+            None => Binders::None,
+        }
     }
 
-    pub(super) fn is_module_or_macro(&self) -> bool {
-        matches!(self.target, Target::Module(_))
-            || matches!(self.namespace, Namespace::Macros | Namespace::Rules)
-    }
-}
-
-impl Encode for Binding {
-    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-
-    ghost format = { format_of_Binding };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.parent.encode(out);
-        self.name.encode(out);
-        self.namespace.encode(out);
-        self.target.encode(out);
-        self.visibility.encode(out);
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        Ok(Binding {
-            parent: ItemId::decode(input)?,
-            name: Name::decode(input)?,
-            namespace: Namespace::decode(input)?,
-            target: Target::decode(input)?,
-            visibility: Visibility::decode(input)?,
-        })
+    #[inline]
+    pub(super) fn may_be_listed(&self, id: ItemId) -> bool {
+        match &self.common {
+            Some(common) => common.listed.get(id).is_some(),
+            None => true,
+        }
     }
 }

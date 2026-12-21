@@ -1,85 +1,144 @@
--- Copyright (c) 2025 Ansar Azhdarov. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Ansar Azhdarov
+-- Authors: Joël Riou, Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # Teichmuller-Tukey
+-- # Transfinite iteration of a function `I → I`
 --
--- This file defines the notion of being of finite character for a family of sets and proves the
--- Teichmuller-Tukey lemma.
+-- Given `φ : I → I` where `SupSet I`, we define the `j`th transfinite iteration of `φ`
+-- for any `j : J`, with `J` a well-ordered type: this is `transfinite_iterate φ j : I → I`.
+-- If `i₀ : I`, then `transfinite_iterate φ ⊥ₒ i₀ ≡ i₀`; if `j` is a non-maximal element,
+-- then `transfinite_iterate φ (Order.succ j) i₀ ≡ φ (transfinite_iterate φ j i₀)`; and
+-- if `j` is a limit element, `transfinite_iterate φ j i₀` is the supremum
+-- of the `transfinite_iterate φ l i₀` for `l < j`.
 --
--- ## Main definitions
---
--- - `Order.IsOfFiniteCharacter` : A family of sets `F` is of finite character iff for every set
---   `X`, `X ∈ F` iff every finite subset of `X` is in `F`.
---
--- ## Main results
---
--- - `Order.IsOfFiniteCharacter.exists_Maximal` : Teichmuller-Tukey lemma, saying that every
---   nonempty family of finite character has a maximal element.
---
--- ## References
---
--- - <https://en.wikipedia.org/wiki/Teichm%C3%BCller%E2%80%93Tukey_lemma>
+-- If `I` is a complete lattice, we show that `λ j. transfinite_iterate φ j i₀` is a monotone
+-- function if `i ≤ φ i` for all `i`. Moreover, if `i < φ i` when `i ≢ ⊤`, we show that there exists
+-- `j : J` such that the `j`-th transfinite iterate of `φ` starting from `i₀` is `⊤` if we assume
+-- that `λ j. transfinite_iterate φ j i₀ : J → I` is not injective (which shall hold when we know
+-- `Cardinal.mk I < Cardinal.mk J`).
 
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Set.Finite.Lattice.DirectedOn
-use mathlib.Order.Preorder.Chain.IsChain
-from mathlib.Order.Zorn use zorn_subset-Nonempty
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.Order.Classes use Std-IsLinearOrder-to_is_linear_preorder
+from mathlib.Instances.Parts.Order use basics, lattices
+use mathlib.Order as Up
+use mathlib.Order.BoundedOrder.Basic.IsMin
+use mathlib.Order.Interval.Set.Defs.Set
+from mathlib.Order.Max use IsMax, not-IsMax_iff
+from mathlib.Order.SuccPred.Basic use SuccOrder
+from mathlib.Order.SuccPred.Limit use Order-IsSuccLimit-encodes
+use mathlib.Order.SuccPred.Limit.SuccOrder
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, El-reads, code_of, dec_iff, enc_iff, in_all, obtain,
-    Π_encodes, Π_reads, Ω, ∀ᵖ, ∃, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≤ᵖ◌, ◌⟺◌, ◌⬝◌
+    Coded, El, by_em, dec, in_all, or_elim, out_not, refl, suppose_not, sym, ∃, ↥◌, ◌<◌, ◌→ᵖ◌, ◌∈ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteSemilatticeInf-to_partial_order, Le-le-refl, Maximal, PartialOrder-to_preorder, Set,
-    Set-coded, Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership, ⋃₀◌, ◌⊆ᵖ◌, ◌⊆◌
+    BoundedOrder-to_order_top, CompleteLattice, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Injective, IsMin-iff_eq-bot, LinearOrder,
+    Monotone, OrderBot, OrderBot-to_bot, OrderTop-to_top, Pi-sup_set,
+    SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_membership, SupSet, WellFoundedLt,
+    i_sup_apply, id, is_linear_order', is_partial_order, lawful_order_lt', le-bot_iff, le-i_sup,
+    le_of_lt, le_refl, le_trans, lt-or-eq_of_le, lt_of_lt_of_le, lt_self_iff_false, ⊤, ⊥ₒ, ◌∘◌, ⨆◌
+from std.Logic use ◌≢◌
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, Finiteᵖ
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use subset-s_union_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+mod Grind where
+  pub mod Order where
+    pub from mathlib.Core.Grind.Order.Grind.Order use eq_of_le_of_le, le_of_not-lt
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use fold, «unfold»
 
-pub mod Order where
-  unfoldable pub IsOfFiniteCharacterᵖ {ℓ} : {α : Type ℓ} (F : Set (Set α)) → Ω
-  IsOfFiniteCharacterᵖ {α} F =
-      code_of ((x : Set α) → x ∈ᵖ F ⟺ ∀ᵖ λ (y : Set α). y ⊆ᵖ x →ᵖ Set.Finiteᵖ y →ᵖ y ∈ᵖ F)
+mod Order where
+  pub from mathlib.Order.SuccPred.Basic.Order use lt-succ_iff_of_not-IsMax, succ, succ-le_of_lt
+  pub from mathlib.Order.SuccPred.Limit.Order use IsSuccLimit
 
-  -- A family of sets `F` is of finite character iff for every set `X`, `X ∈ F` iff every finite
-  -- subset of `X` is in `F`
-  abbrev pub IsOfFiniteCharacter {ℓ} : {α : Type ℓ} (F : Set (Set α)) → Type 0
-  IsOfFiniteCharacter F = El (IsOfFiniteCharacterᵖ F)
+mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃supI : SupSet I⦄ (φ : I → I) {J : Type κ} ⦃cJ : Coded J⦄
+    ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ where
+  -- The `j`th-iteration of a function `φ : I → I` when `j : J` belongs to
+  -- a well-ordered type.
+  unfoldable pub transfinite_iterate : (j : J) → I → I
+  unfolding Set Set.Iio ◌∈ᵖ◌
+  transfinite_iterate j a =
+      SuccOrder.limit_rec_on j (λ _ _. id) (λ _ _ g. φ ∘ g)
+        (λ y _ h. ⨆ λ (x : ↥ (Set.Iio y)). h x.0 x.1) a
 
-  pub mod IsOfFiniteCharacter where
-    pub fold {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {F : Set (Set α)}
-        (h : (x : Set α) → x ∈ F ↔ ((y : Set α) → y ⊆ x → Set.Finite y → y ∈ F))
-        → IsOfFiniteCharacter F
-    unfolding IsOfFiniteCharacterᵖ
-    fold h = in_all λ x. enc_iff (h x)
+  pub transfinite_iterate-bot : ⦃oJ'' : OrderBot J⦄ (i₀ : I) → transfinite_iterate ⊥ₒ i₀ ≡ i₀
+  unfolding transfinite_iterate
+  transfinite_iterate-bot i₀ =
+      let IsMin-iff_eq-bot = IsMin-iff_eq-bot {α = J} in
+      rw (SuccOrder.limit_rec_on-IsMin _ _ _ (IsMin-iff_eq-bot.1 refl)) refl
 
-    pub «unfold» {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {F : Set (Set α)} (h : IsOfFiniteCharacter F) (x : Set α)
-        → x ∈ F ↔ ((y : Set α) → y ⊆ x → Set.Finite y → y ∈ F)
-    unfolding IsOfFiniteCharacterᵖ
-    «unfold» h x = dec_iff (h ⬝ x)
+  pub transfinite_iterate-succ : (i₀ : I) (j : J) (hj : ¬ IsMax j)
+      → transfinite_iterate (Order.succ j) i₀ ≡ φ (transfinite_iterate j i₀)
+  unfolding transfinite_iterate
+  transfinite_iterate-succ i₀ j hj = rw (SuccOrder.limit_rec_on-succ_of_not-IsMax _ _ _ hj) refl
 
-    -- **Teichmuller-Tukey lemma**. Every nonempty family of finite character has a maximal element.
-    pub exists_Maximal {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {F : Set (Set α)} (hF : IsOfFiniteCharacter F) {x : Set α}
-        (xF : x ∈ F)
-        → ∃ λ (m : Set α). x ⊆ m × Maximal (◌∈ᵖ F) m
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    exists_Maximal {F} hF {x} xF =
-        zorn_subset-Nonempty F
-          (λ c cF cch cne. ∣ (⋃₀ c,
-            ((«unfold» hF (⋃₀ c)).1 λ s sc sfin.
-              obtain
-                (DirectedOn.exists_mem-subset_of_Finite_of_subset-s_union cne
-                  (IsChain.directed_on cch) sfin sc)
-                λ t tp. («unfold» hF t).0 (Set.Subset.unfold cF t tp.0) s tp.1 sfin,
-            λ s. Set.subset-s_union_of_mem)) ∣₁)
-          x xF
+  pub transfinite_iterate-limit : (i₀ : I) (j : J) (hj : Order.IsSuccLimit j)
+      → transfinite_iterate j i₀ ≡ ⨆ λ (x : ↥ (Set.Iio j)). transfinite_iterate x.0 i₀
+  unfolding transfinite_iterate
+  transfinite_iterate-limit i₀ j hj =
+      rw (SuccOrder.limit_rec_on_of_IsSuccLimit _ _ _ hj, i_sup_apply) refl
+
+pub mod Monotone where
+  mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃lI : CompleteLattice I⦄ (φ : I → I) (i₀ : I) {J : Type κ}
+      ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
+      ⦃wflJ : WellFoundedLt J⦄ where
+    pub transfinite_iterate : (hφ : (i : I) → i ≤ φ i)
+        → Monotone λ (j : J). Up.TransfiniteIteration.transfinite_iterate φ j i₀
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    transfinite_iterate hφ = Monotone.fold λ k j hkj. dec (
+        SuccOrder.limit_rec_on j
+          {motive = λ j. El (
+            k ≤ᵖ j
+            →ᵖ Up.TransfiniteIteration.transfinite_iterate φ k i₀
+              ≤ᵖ Up.TransfiniteIteration.transfinite_iterate φ j i₀)}
+          (λ a hk.
+            in_all λ h. rw (IsMin.eq-bot hk, le-bot_iff.0 (rw (IsMin.eq-bot hk) at h)) (le_refl _))
+          (λ k' hk' ih. in_all λ h.
+            or_elim (lt-or-eq_of_le (dec h))
+              (λ lt.
+                le_trans {b = Up.TransfiniteIteration.transfinite_iterate φ k' i₀}
+                  (dec (ih ⬝ (Order.lt-succ_iff_of_not-IsMax (out_not hk')).0 lt))
+                  (rw (transfinite_iterate-succ _ _ _ (out_not hk')) (hφ _)))
+              λ e. rw e (le_refl _))
+          (λ k' hk' _. in_all λ h.
+            or_elim (lt-or-eq_of_le (dec h))
+              (λ lt.
+                rw (transfinite_iterate-limit φ i₀ k' (dec hk'))
+                  (le-i_sup (λ x. Up.TransfiniteIteration.transfinite_iterate φ x.0 i₀) (k, lt)))
+              λ e. rw e (le_refl _))
+        ⬝ hkj)
+
+mod _ {ℓ κ} {I : Type ℓ} ⦃cI : Coded I⦄ ⦃lI : CompleteLattice I⦄ (φ : I → I) (i₀ : I) {J : Type κ}
+    ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
+    ⦃wflJ : WellFoundedLt J⦄ where
+  pub top-mem-range-transfinite_iterate :
+      (hφ' : (i : I) → i ≢ ⊤ → i < φ i) (φtop : φ ⊤ ≡ ⊤)
+      (H : ¬ Injective λ (j : J). transfinite_iterate φ j i₀)
+      → ∃ λ (j : J). transfinite_iterate φ j i₀ ≡ ⊤
+  top-mem-range-transfinite_iterate hφ' φtop H = suppose_not λ hne. H (
+      Injective.fold λ a b e.
+        Grind.Order.eq_of_le_of_le (Grind.Order.le_of_not-lt λ h. key hne b a h (sym e))
+          (Grind.Order.le_of_not-lt λ h. key hne a b h e))
+    where
+      hφ : (i : I) → i ≤ φ i
+      hφ i = by_em (i ≡ ⊤) (λ h. rw (h, φtop) (le_refl ⊤)) λ n. le_of_lt (hφ' i n)
+
+      key :
+          ¬ (∃ λ (j : J). transfinite_iterate φ j i₀ ≡ ⊤)
+          → (a b : J) → a < b
+          → transfinite_iterate φ a i₀ ≡ transfinite_iterate φ b i₀
+          → ⊥
+      key hne a b h e =
+          let lt : transfinite_iterate φ a i₀ < transfinite_iterate φ b i₀ =
+            lt_of_lt_of_le (hφ' _ λ t. hne (∣ (a, t) ∣₁)) (
+              rw (← transfinite_iterate-succ φ i₀ a (not-IsMax_iff.1 (∣ (b, h) ∣₁))) (
+                Monotone.unfold ((Monotone.transfinite_iterate φ i₀) hφ) _ _
+                  (Order.succ-le_of_lt h))) in
+          (lt_self_iff_false _).0 (rw e at lt)
+
+-- ── rulesets
+pub ruleset simps = (transfinite_iterate-bot)
